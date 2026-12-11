@@ -58,6 +58,7 @@ import { BUILT_CLASSES, mleg } from "./types";
 import { HARD_COST_PSF, SOFT_COST, CONTINGENCY, siteSeason } from "./value";
 import { pushNewsPublic } from "./market";
 import { why, whyNation, whyOnce } from "./why";
+import { normCdf } from "./negotiation";
 
 const OHP = 0.12, BID_SLOPE = 0.35, BID_SD = 0.06;
 /** Head-office overhead (general and administrative) on what a contractor bills: CFMA's annual survey, ~3-4% of revenue [S] (not a job's general conditions, which RSMeans puts at 5-15% of cost and which sit in the bid). */
@@ -485,6 +486,93 @@ export function tickContractors(s: GameState): number {
   // keep the book small: drop the long-failed
   B.firms = B.firms.filter((f) => f.failedM === undefined || s.month - f.failedM < 120);
   return B.idx;
+}
+
+/**
+ * THE TENDER A TYPICAL BUILDER EXPECTS, BY THE JOB'S SIZE (2026-12-11).
+ *
+ * The land market's residual prices what a typical builder can pay for the
+ * dirt, and it priced the hard cost at the cost index: the town's average
+ * winning bid. But the bid a job is let at is not the average one. Part of
+ * it is the builder's season (each bidder's estimate of this site's drawings,
+ * BID_SD, keyed on the site and its season: value.ts siteSeason), which is
+ * the builder's and stays on the job. Part of it is not: a contractor's
+ * markup rises with how far the job overbooks its crews, and a 50,000 sf job
+ * overbooks them twice as far as a 25,000 sf one for whoever builds it.
+ * Measured (tools/tender-size.mjs, seeds 550991, 12007 and 11 at months 24,
+ * 72, 144 and 216, 400 sites a size): see the table in the PR and in the
+ * tool's header.
+ *
+ * So the residual prices each scheme at the tender its size is expected to
+ * draw: the expected LOWEST bid over every bidder's estimate error, each
+ * local contractor bidding from its own book (and only those whose bonding
+ * the job fits), the out-of-town builder at its own price. One bid function,
+ * the same as tenderQuote; only the estimate errors are integrated out
+ * instead of read for one site. Struck once a month as the month closes
+ * (sim.ts tickMonth, strikeExpectedTenders), on the books the desk quotes
+ * against until the next month: struck at the contractors' own tick it missed
+ * the month's groundbreaks and crew queue, and sat 3-5% off the desk's
+ * tenders at every size in some months (seeds 550991 m216, 12007 m72). At
+ * EXP_LOADS job sizes, read by interpolation (expectedTenderRatio), so the
+ * residual's hot path reads an array and not the contractors' books.
+ *
+ * E[min_i X_i] for independent X_i ~ N(a_i, BID_SD^2) is
+ * lo + integral from lo of prod_i (1 - Phi((x - a_i)/BID_SD)) dx, with lo far
+ * enough under the lowest mean that the survival is 1 there [D].
+ */
+/** The job sizes the expected tender is struck at, in typical jobs (GC_JOB_SF): 1,300 to 520,000 sf. */
+const EXP_LOADS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 8, 12, 20];
+function expectedLowest(means: number[]): number {
+  if (!means.length) return NaN;
+  const lo = Math.min(...means) - 7 * BID_SD, hi = Math.min(...means) + 7 * BID_SD;
+  const N = 140, dx = (hi - lo) / N;
+  let area = 0;
+  for (let k = 0; k <= N; k++) {
+    const x = lo + k * dx;
+    let surv = 1;
+    for (const a of means) surv *= 1 - normCdf((x - a) / BID_SD);
+    area += (k === 0 || k === N ? 0.5 : 1) * surv;
+  }
+  return lo + area * dx;
+}
+/** Strike the month's expected tenders onto the economy (`econ.tenderExp`); nothing before the contractors have a book. */
+export function strikeExpectedTenders(s: GameState): void {
+  const B = s.econ.gcs;
+  if (B) s.econ.tenderExp = expectedTenders(s, B);
+}
+function expectedTenders(s: GameState, B: ContractorBook): { loads: number[]; markup: number[] } {
+  const e = s.econ, cap = workforce(e), unit = crewMonthValue(e);
+  const live = B.firms.filter((f) => f.failedM === undefined);
+  const booked = backlogs(s, B);
+  const markup = EXP_LOADS.map((load) => {
+    const bondable = B.funded ? live.filter((f) => ((booked.get(f.id) ?? 0) + load) * unit * JOB_MONTHS <= BOND_MULT * Math.max(0, f.cash)) : live;
+    const means = bondable.map((f) => OHP + BID_SLOPE * (((booked.get(f.id) ?? 0) + load) / Math.max(1e-6, f.share * cap) - 1));
+    means.push(OHP + TRAVEL + SITE_TEAM_TRAVEL / Math.max(1e-6, load));
+    return expectedLowest(means);
+  });
+  return { loads: EXP_LOADS, markup };
+}
+/**
+ * The hard cost a typical builder expects a job of `gsf` gross feet to be let
+ * at, against the cost index (`econ.costIdx`, which carries the town's average
+ * winning bid): 1 before the contractors have a book. Linear in the log of
+ * the size between the struck sizes, flat past the ends.
+ */
+export function expectedTenderRatio(e: Econ, gsf: number): number {
+  const T = e.tenderExp;
+  if (!T || !(gsf > 0) || !(e.costInputIdx! > 0) || !(e.costIdx > 0)) return 1;
+  const load = gsf / GC_JOB_SF, L = T.loads, M = T.markup;
+  let m: number;
+  if (load <= L[0]) m = M[0];
+  else if (load >= L[L.length - 1]) m = M[M.length - 1];
+  else {
+    let i = 1;
+    while (L[i] < load) i++;
+    const t = Math.log(load / L[i - 1]) / Math.log(L[i] / L[i - 1]);
+    m = M[i - 1] + t * (M[i] - M[i - 1]);
+  }
+  const r = (1 + m) / (e.costIdx / e.costInputIdx!);
+  return Number.isFinite(r) && r > 0 ? r : 1;
 }
 
 type PlayerJob = { bbl: string; hardCost: number; costTotal: number; contingency: number; contingencyUsed: number; equityBudget: number; deliverM: number; startM: number; events?: number; setbackLog?: DevSetback[]; gc?: number; gcBid?: number };

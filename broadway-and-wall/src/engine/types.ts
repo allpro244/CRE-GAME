@@ -2827,6 +2827,8 @@ export interface Econ {
   crewWorkforce?: number; crewSteady?: number; crewOwed?: number;
   /** The town's named general contractors and the index of their winning bids (contractors.ts). */
   gcs?: import("./contractors").ContractorBook;
+  /** The tender a typical builder expects by the job's size, struck monthly from the contractors' books (contractors.ts expectedTenders): the land residual's hard cost. */
+  tenderExp?: { loads: number[]; markup: number[] };
   /**
    * What a building's inputs cost (materials and site labour) before the
    * contractor's markup; `costIdx` is this times one plus the average winning

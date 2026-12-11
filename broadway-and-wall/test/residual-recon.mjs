@@ -80,14 +80,18 @@ for (const seed of SEEDS) {
       //    LAND'S") the tape prices the ground (siteGroundMult) and the
       //    builder's crews and season stay on the job, so the identity is
       //    asked at the ground's cost (`costMult`).
-      //  - THE INDEX BID, NOT THIS JOB'S TENDER. Since a6026b4 (2026-12-09)
+      //  - THE EXPECTED TENDER, NOT THIS JOB'S. Since a6026b4 (2026-12-09)
       //    the desk prices the hard cost at its own tender (contractors.ts
       //    tenderQuote: the contractors' books this month and each bidder's
-      //    estimate for this site's season). That is the builder's season as
-      //    well; the land prices the town's cost index, which is the average
-      //    winning bid. Asked here with the contractors' book left off the
-      //    econ, which is the path tenderQuote already takes before the
-      //    contractors have a book: priced at the index.
+      //    estimate for this site's season). The bidders' estimates are the
+      //    builder's season; the land prices the tender a typical builder
+      //    expects for the job's size, with those errors integrated out
+      //    (contractors.ts expectedTenderRatio, 2026-12-11: a job's markup
+      //    rises with how far it overbooks the crews, so a 130,000 sf job is
+      //    let 15-35% dearer than a 3,000 sf one, tools/tender-size.mjs).
+      //    Asked here with the contractors' book left off the econ, which is
+      //    the path tenderQuote takes before the contractors have a book: the
+      //    desk then prices the expected tender, as the land does.
       //  - THE RESIDUAL'S LEAD. Since 7.07 (#1074, 2026-12-08) the residual
       //    reads a builder's lead to its start (PLAN_LEAD_M: entitlement and
       //    closing) and the desk was asked for a start now.
@@ -98,10 +102,11 @@ for (const seed of SEEDS) {
       // 19 (the builder's season was the bulk of it); at the ground's cost and
       // the index, 90 (industrial +0.65%, retail -2.8%, both the lead); with
       // the lead too, 1.000000 on all 94. The tender alone at the ground's
-      // cost: 56 of 94 (bid ratio p05 0.93 / p50 1.01 / p95 1.10).
+      // cost: 56 of 94 (bid ratio p05 0.93 / p50 1.01 / p95 1.10). (Then at
+      // the index; since 2026-12-11 both ends price the expected tender.)
       const ground = E.siteGroundMult(bbl, g.seed);
-      const atIndex = { ...g, econ: { ...g.econ, gcs: undefined } };
-      const plan = E.planDevelopment(atIndex, parcels, bbl, sc.use, sc.floors, cov, "gmp",
+      const atExpected = { ...g, econ: { ...g.econ, gcs: undefined } };
+      const plan = E.planDevelopment(atExpected, parcels, bbl, sc.use, sc.floors, cov, "gmp",
         undefined, { ...(sc.product ? { product: sc.product } : {}), costMult: ground, leadM: E.PLAN_LEAD_M[sc.use] }, undefined, 0.5, sc.psf * rec.lotArea);
       const h = plan ? plan.hurdleRatio : NaN;
       hs.push(h);

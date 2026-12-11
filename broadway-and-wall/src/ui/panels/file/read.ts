@@ -114,6 +114,12 @@ export interface FlatsRead {
   /** $/sf/yr the let flats pay, and where a flat re-lets */
   roll: number; mark: number;
   rentable: number;
+  /** the leases, as the households hold them (Holding.flats): flats on each, a flat's rent a month, the month it ends; null before the households let the block */
+  leases: { flats: number; rentMo: number; endM: number }[] | null;
+  /** flats whose leases end in each of the next twelve months (index 0: next month) */
+  expiries: number[];
+  /** this month at the door: the leads that toured, how many would pay the ask, signed, left; the leasing office's read of the ask ($/sf/yr) and a flat's wait at yours (months) */
+  door: { leads: number; yes: number; signed: number; left: number; office: number | null; waitM: number; ask: number } | null;
 }
 
 export interface DebtRead {
@@ -179,6 +185,29 @@ export interface FileRead {
   abatement: number;
   tours12: number;
   plateSf: number;
+}
+
+/** The flats as the households let them: the roll, the leases by when they end, and this month's door. */
+function flatsRead(rec: ParcelRecord, game: GameState, h: Holding, total: number, leased: number): FlatsRead {
+  const unitSf = avgUnitSf(rec), month = game.month, f = h.flats;
+  const leases = f?.l ? f.l
+    .map((x) => ({ flats: Math.round(x.sf / Math.max(1, unitSf)), rentMo: (x.rent * unitSf) / 12, endM: x.endM }))
+    .filter((x) => x.flats > 0)
+    .sort((p, q) => p.endM - q.endM || p.rentMo - q.rentMo) : null;
+  const expiries = new Array(12).fill(0) as number[];
+  for (const x of leases ?? []) { const k = x.endM - month - 1; if (k >= 0 && k < 12) expiries[k] += x.flats; }
+  const live = f !== undefined && f.m >= month - 1;
+  return {
+    total, leased, unitSf,
+    roll: flatsRollPsf(rec, game.econ, h), mark: flatsMarkPsf(rec, game.econ, h),
+    rentable: useRentableSf(rec, "multifamily"),
+    leases, expiries,
+    door: live && f ? {
+      leads: f.ld ?? 0, yes: f.yes, signed: Math.round(f.in), left: f.out,
+      office: f.px !== undefined && f.mkt ? f.mkt * Math.exp(f.px) : null,
+      waitM: f.fm ?? 0, ask: f.ask ?? flatsMarkPsf(rec, game.econ, h),
+    } : null,
+  };
 }
 
 /** A stable 0..1 from a string: which flats are drawn empty must not shuffle from month to month. */
@@ -362,11 +391,7 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
     });
   }
 
-  const flats: FlatsRead | null = mf ? {
-    total: mf.total, leased: mf.leased, unitSf: avgUnitSf(rec),
-    roll: flatsRollPsf(rec, game.econ, h), mark: flatsMarkPsf(rec, game.econ, h),
-    rentable: useRentableSf(rec, "multifamily"),
-  } : null;
+  const flats: FlatsRead | null = mf ? flatsRead(rec, game, h, mf.total, mf.leased) : null;
 
   // ---- debt
   const loan = h.loan;

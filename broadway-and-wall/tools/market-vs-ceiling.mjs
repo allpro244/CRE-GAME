@@ -45,7 +45,13 @@ for (let m = 0; m < MONTHS; m++) {
     const postEff = postFace * (1 - E.currentPackage(g.econ, h, l.use));
     const open = E.netEffectivePsf(l, l.rentPsf, l.tiPsf, l.freeM, l.bumpPct ?? 0);
     rows.push({ m: g.month, use: l.use, kind: l.kind, mkt, post: postEff / mkt, open: open / mkt,
-      ceil: (l.resNE ?? open) / mkt, vac: g.econ.cityVac?.[l.use] ?? null, dark: h.darkMs ?? 0 });
+      ceil: (l.resNE ?? open) / mkt,
+      // the tour's read (leasing.ts tourOpen), each as a share of the shown market:
+      // the post it was read at, the firm's surplus here at that post, its surplus at
+      // the runner-up at that landlord's post, the runner-up's post and how far it would come down
+      ...(l.tourRead ? { tPost: l.tourRead.post / mkt, joint: l.tourRead.joint / mkt, altJoint: l.tourRead.altJoint !== undefined ? l.tourRead.altJoint / mkt : null,
+        altPost: l.tourRead.altPost !== undefined ? l.tourRead.altPost / mkt : null, altGive: l.tourRead.altGive !== undefined ? l.tourRead.altGive / mkt : null, taste: l.tasteU ?? null } : {}),
+      vac: g.econ.cityVac?.[l.use] ?? null, dark: h.darkMs ?? 0 });
   }
   if (g.month % 12 === 0) years.push({ y: g.month / 12, vac: { ...(g.econ.cityVac ?? {}) }, eff: { ...(g.econ.effRentIdx ?? {}) } });
   // sign what comes, as a player would

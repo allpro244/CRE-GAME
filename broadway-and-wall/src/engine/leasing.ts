@@ -2527,10 +2527,10 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         // option and reads the street afresh (offerForPlayer).
         const tour = partyTour[k];
         const hb = holdBack(s, firmNow, use as "office" | "retail" | "industrial", false);
-        const { bid, res, tasteU } = tour?.opt
+        const { bid, res, tasteU, read: tourRead } = tour?.opt
           ? tourOpen(tour.opt, tour.alt, postEff, hb.share)
           : { ...offerForPlayer(s, parcels, firmNow, use, sf, rec, bScore,
-            useRentPsfYr(rec, s.econ, h.condition, use, h.condIdx), postEff, termM), tasteU: undefined };
+            useRentPsfYr(rec, s.econ, h.condition, use, h.condIdx), postEff, termM), tasteU: undefined, read: undefined };
         // a firm whose most here is nothing writes no letter: it walks
         if (!(bid > 0)) { releaseSeeker(s, seeker.fid); continue; }
         // ONE NET-EFFECTIVE RULE (letterTerms): the tenant pays `offerEff`,
@@ -2549,6 +2549,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
           name: seeker.name,
           ...(seeker.fid !== undefined ? { fid: seeker.fid } : {}),
           ...(tasteU !== undefined ? { tasteU } : {}),
+          ...(tourRead ? { tourRead } : {}),
           sector,
           credit,
           sf,
@@ -3855,13 +3856,15 @@ export function tourOpen(
   postEff: number,
   /** the share of the gap to the landlord's reservation the firm holds back in its first letter (streetRolls.ts holdBack) */
   hold = 0,
-): { bid: number; res: number; tasteU: number | undefined } {
+): { bid: number; res: number; tasteU: number | undefined; read: NonNullable<LOI["tourRead"]> } {
   const now = postEff === opt.post ? opt : { post: postEff, res: opt.res * (postEff / opt.post), joint: opt.post + opt.joint - postEff };
   const res = firmWalkAway(now, alt);
-  if (now.joint + now.post - now.res < 0) return { bid: 0, res, tasteU: opt.u };
+  const r4 = (x: number) => +x.toFixed(4);
+  const read = { post: r4(now.post), joint: r4(now.joint), ...(alt ? { altJoint: r4(alt.joint), altPost: r4(alt.post), altGive: r4(alt.post - alt.res) } : {}) };
+  if (now.joint + now.post - now.res < 0) return { bid: 0, res, tasteU: opt.u, read };
   const settle = dealEff(now, alt);
   const open = settle - Math.max(0, settle - now.res) * hold;
-  return { bid: Math.min(1, open / postEff), res, tasteU: opt.u };
+  return { bid: Math.min(1, open / postEff), res, tasteU: opt.u, read };
 }
 
 export function stampReservation(loi: LOI, offerEff: number, res: number | undefined, clock?: { patienceM?: number; altBbl?: string }): void {

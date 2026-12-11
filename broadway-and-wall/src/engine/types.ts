@@ -380,6 +380,16 @@ export interface LOI {
   awaitM?: number;
   /** The firm's taste for this suite, from the tour that brought it (streetRolls.ts Option.u): carried onto the lease it signs (Tenant.tasteU). */
   tasteU?: number;
+  /**
+   * WHY THE FIRM'S MOST IS WHAT IT IS (a tour's letter, leasing.ts tourOpen),
+   * effective $/sf a year at the post the letter was written against: the
+   * firm's surplus here at the post (`joint`), its surplus at its runner-up at
+   * that landlord's post (`altJoint`) and how far that landlord would come
+   * down (`altGive`, its post less its reservation). The firm's most is
+   * post + joint - altJoint - altGive (firmWalkAway). A read for the desk and
+   * the probes (tools/market-vs-ceiling.mjs); nothing decides on it.
+   */
+  tourRead?: { post: number; joint: number; altJoint?: number; altPost?: number; altGive?: number };
   openTiPsf?: number;
   openFreeM?: number;
   openBumpPct?: number;

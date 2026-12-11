@@ -713,9 +713,14 @@ export interface Holding {
   /** The last tenant that filed and went dark here — read by the docket the month it happens. */
   wentDark?: { q: number; name: string; sf: number; share: number };
   makeReady?: { sf: number; readyM: number; use?: BuiltClass; blockId?: number }[]; // vacated space being turned; unleasable until ready
-  // A leasing exclusive, from saves before 2026-12-11. Nothing reads it: the
-  // player has no exclusive to hire (leasing.ts EXCLUSIVE_FEE).
+  // A listing exclusive. The house launches the space to every shop in town
+  // (leasing.ts reachOf) and is paid 6% of the base rent over the term of
+  // every new lease signed while it holds the file, in place of the tenant's
+  // broker's 4% — see exclusiveFeeRate. It does not negotiate or sign. It
+  // lapses when the building fills.
   broker?: boolean;
+  /** When each leg's empty space came on the market, by its average suite, and the feet then (leasing.ts ageMarketedSpace). */
+  mktSince?: Partial<Record<BuiltClass, { m: number; sf: number }>>;
   // Somebody else's building stands on this dirt. It earns ground rent instead
   // of costing carry, and it is not yours to build on until the term is up.
   groundLeased?: boolean;
@@ -4981,6 +4986,12 @@ export interface GameState {
    * A save from before this carried a single `exchange` (save.ts migrates it).
    */
   exchanges: Exchange1031[];
+  /**
+   * This month's purchases, at the price no live exchange took: a sale that
+   * closes later in the same month counts them as its replacement
+   * (actions.ts openExchange). Only the current month's entries are kept.
+   */
+  exchangeBuys?: { bbl: string; price: number; m: number }[];
   taxesPaid: number;
   /**
    * THE LOSS THAT SHELTERS NEXT YEAR. Depreciation exists to make a paper loss

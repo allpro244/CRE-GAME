@@ -1488,6 +1488,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
     // treated the fee owner as the operator. Skip the entire holding loop, and
     // strip any operating attachments left on older saves.
     if (h.groundLeased) {
+      delete h.broker;
       delete h.leasingHold;
       delete h.specSuites;
       delete h.makeReady;
@@ -1783,6 +1784,22 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       h.makeReady = h.makeReady.filter((m) => m.readyM > q);
       if (!h.makeReady.length) delete h.makeReady;
     }
+    // A LEASING EXCLUSIVE IS NOT A RETAINER, and charging one had the
+    // economics exactly backwards: the invoice was largest on the building
+    // that was emptiest and nothing at all arrived on the day a lease was
+    // finally signed. No house in the business works that way. They tour the
+    // space for nothing for as long as it takes and are paid a commission at
+    // the signing, which is charged where every other leasing commission in
+    // this file is charged — inside loiSigningCost, at the rate
+    // exclusiveFeeRate returns.
+    //
+    // The lapse survives the change and matters more without the retainer
+    // than it did with one. An exclusive on a building with nothing left to
+    // lease has no subject, and a free exclusive left on the file forever
+    // would quietly take six points of every new lease in a full building for
+    // work nobody did.
+    if (h.broker && vacantSf(rec, h) <= 500) delete h.broker;
+    ageMarketedSpace(rec, h, q);
 
     // --- credit events ------------------------------------------------------
     // Tenants fail. They fail far more often in a downturn, far more often
@@ -2620,7 +2637,8 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
     }
   }
 
-  // Two hands answer a letter: the building's auto-lease, or the owner's.
+  // Two hands answer a letter: the building's auto-lease, or the owner's. A
+  // listing exclusive works the phones and does not sign.
   autoLeaseDesk(s, parcels);
 }
 
@@ -3181,7 +3199,8 @@ export function autoLeaseYear(s: GameState): {
  *
  * Two hands answer a letter: the building's auto-lease, or the owner. On
  * auto-lease only the letters it refers (a major lease, `isMajorLease`) come
- * up; otherwise every letter does. The fee owner of a ground-leased lot is not the landlord.
+ * up; otherwise every letter does. A listing exclusive markets the space and
+ * does not sign. The fee owner of a ground-leased lot is not the landlord.
  */
 export function loiNeedsPrincipal(s: GameState, l: LOI): boolean {
   const h = s.holdings[l.bbl];
@@ -3190,20 +3209,149 @@ export function loiNeedsPrincipal(s: GameState, l: LOI): boolean {
   return true;
 }
 
-// What the trade charges to let a new building: the leasing commission a
-// development's pro forma carries (proforma.ts lcPsf).
+// What a listing exclusive is paid on every new lease signed while it holds the file.
 // [S~] Leasing commissions run ~4-6% of aggregate base rent over the term
 // (A.CRE glossary "Leasing Commissions"; cove.is glossary, citing CBRE); an
 // exclusive agent at 6% is the top of that range.
-//
-// THE PLAYER HAS NO LEASING EXCLUSIVE TO HIRE (2026-12-11). It raised the
-// commission to these six points and, since the player's space joined the
-// street's tour book (2026-11-11), bought nothing for them: the firm's office
-// (types.ts firmOverheadAnnual) already pays for leasing at the market's
-// standard, the pace no firm on the street exceeds (rivals.ts leaseW, capped
-// at 1). A lift over that would be a number, not a mechanism. Old saves'
-// Holding.broker flags are ignored.
 export const EXCLUSIVE_FEE = 0.06;
+/**
+ * WHAT THE SIX POINTS BUY: REACH (2026-12-11).
+ *
+ * A looking firm's broker can only shortlist space it knows is on the market.
+ * When a suite comes free, the word spreads: the landlord's own desk tells the
+ * shops it deals with, the listing services pick it up, and month by month
+ * more of the town's tenant reps know. A listing exclusive launches the space
+ * to every shop at once (the brochure, the listing, the broker blast) and
+ * works the calls. That is the whole of what the fee buys. It does not make
+ * the building better, cheaper or more attractive: a firm shown it still
+ * weighs it by the same value, post and move, and signs the best suite on its
+ * list (streetRolls.ts shop). It only puts the space on more lists sooner.
+ *
+ * `reachOf` is the share of the town's tenant reps who know a leg's space is
+ * on the market, after `ageM` months, and it multiplies that building's
+ * weight in the shortlist draw (the chance the broker can put it on the list
+ * at all). The same law reads every landlord, the street's and the player's;
+ * the street's buildings are let by their owners' own desks.
+ *
+ *   LISTED_REACH 0.95  the most a listing reaches: 95 percent of the leading
+ *     1000 brokerages rely on CoStar's listings (NAREIT, as quoted in D'Lima
+ *     & Smith, "Search Frictions and Time to Lease Heterogeneity for Office
+ *     Properties", AEA 2023 preliminary draft, section 3) [S]. An exclusive
+ *     reaches it the month it takes the file.
+ *   DESK_REACH_MO 0.51  the share of the shops still in the dark that the
+ *     owner's own desk reaches each month. Calibrated [S] to the same paper's
+ *     hazard model (Table 2, column 4, 57,816 CoStar office leases): local
+ *     owners lease with a hazard exp(0.0667) = 1.069 times non-local owners',
+ *     which the authors read as an informational advantage in the search; a
+ *     local listing house is how an owner buys that presence. Over the
+ *     median spell, 456 days = 15 months (Table 1), a desk that reaches the
+ *     fraction r of the rest each month averages
+ *     1 - (1/15) sum_{t=1..15} (1-r)^t of the listing's reach; that is 1/1.069
+ *     at r = 0.508 [D]. So over a typical spell an exclusive brings about 7%
+ *     more tours, front-loaded: double in the first month, even after four.
+ *
+ * Read on the age of the space (the street's `vac`, sf-weighted; the
+ * holding's `mktSince`, the same bookkeeping), so the reach of a leg is the
+ * reach of its average suite [D: an approximation; a suite-by-suite record
+ * would be exact].
+ */
+export const LISTED_REACH = 0.95;
+const REACH_USES = ["office", "retail", "industrial"] as const;
+/**
+ * HOW LONG EACH LEG'S EMPTY SPACE HAS BEEN ON THE MARKET (Holding.mktSince),
+ * kept the way the street keeps its own (streetRolls.ts, `vac`/`vsf`): space
+ * that comes on is new to the market and brings the average age down by its
+ * share; a letting takes space of the average age and leaves it; a leg with
+ * nothing lettable left is off the market. Read by `reachOf` through the tour
+ * book (streetRolls.ts marketView).
+ */
+export function ageMarketedSpace(rec: ParcelRecord, h: Holding, m: number) {
+  for (const k of REACH_USES) {
+    if (!(useRentableSf(rec, k) > 0)) continue;
+    const a = useVacantSf(rec, h, k, m);
+    const on = a >= minLettableSf(rec, k) && !h.leasingHold;
+    const was = h.mktSince?.[k];
+    if (!on) { if (was) { delete h.mktSince![k]; if (!Object.keys(h.mktSince!).length) delete h.mktSince; } continue; }
+    h.mktSince ??= {};
+    if (!was) { h.mktSince[k] = { m, sf: Math.round(a) }; continue; }
+    if (a > was.sf) was.m = +(was.m + (m - was.m) * (a - was.sf) / a).toFixed(2);
+    was.sf = Math.round(a);
+  }
+}
+/** Months the leg's empty space has been on the market, by its average suite. */
+export function marketedAgeM(h: Holding, k: BuiltClass, m: number): number {
+  const at = h.mktSince?.[k];
+  return at ? Math.max(0, m - at.m) : 0;
+}
+// [D] calibrated to D'Lima & Smith (2022) Table 2 col. 4 and Table 1, derivation above
+export const DESK_REACH_MO = 0.51;
+export function reachOf(ageM: number, exclusive: boolean): number {
+  if (exclusive) return LISTED_REACH;
+  return LISTED_REACH * (1 - Math.pow(1 - DESK_REACH_MO, Math.max(0, ageM) + 1));
+}
+
+/**
+ * WHEN AN EXCLUSIVE PAYS, by the reach law above: the months sooner a leg's
+ * space starts paying rent with an exclusive than with the owner's desk, from
+ * where its space stands now (`ageM` months on the market), at the market's
+ * pace (`monthsToLet`, the months to let space every shop knows of). Each
+ * month the space lets with a hazard 1/monthsToLet times its reach over the
+ * listing's; the gain is the difference in expected months to let [D].
+ *
+ * It pays when those months of rent are worth more than the exclusive's extra
+ * points over the tenant's broker's commission, on the term the space lets
+ * for: (EXCLUSIVE_FEE - TENANT_REP_FEE) x termM months of rent. Fresh space
+ * gains about a month; space already known gains nearly nothing; so a house
+ * is worth hiring on freshly emptied space let on shorter terms, and not on
+ * space that has sat. Every firm on the street decides by this rule
+ * (rivals.ts), and the player can read the same numbers.
+ */
+export function exclusiveGainM(ageM: number, monthsToLet: number): number {
+  const lam = 1 / Math.max(1, monthsToLet);
+  let sIn = 1, sEx = 1, eIn = 0, eEx = 0;
+  for (let t = 0; t < 600 && sIn > 1e-6; t++) {
+    eIn += sIn; eEx += sEx;
+    sIn *= 1 - lam * reachOf(ageM + t, false) / LISTED_REACH;
+    sEx *= 1 - lam;
+  }
+  return eIn - eEx;
+}
+export function exclusivePays(ageM: number, monthsToLet: number, termM: number): boolean {
+  return exclusiveGainM(ageM, monthsToLet) > (EXCLUSIVE_FEE - TENANT_REP_FEE) * termM;
+}
+/** The tenant's broker's commission on a new lease, which the landlord pays [S~: the bottom of the 4-6% of aggregate base rent above, A.CRE / CBRE]. */
+export const TENANT_REP_FEE = 0.04;
+
+/**
+ * WHAT A LEASING EXCLUSIVE COSTS, AND WHEN.
+ *
+ * A house that takes a building on exclusively is paid six percent of the
+ * base rent over the whole term of each NEW lease signed while it holds the
+ * file — rentPsf × sf × termM/12 — at the signing, and nothing in the months
+ * the space does not move. There is no retainer.
+ *
+ * It REPLACES the 4% a new lease always pays rather than stacking on it. That
+ * 4% is the tenant's broker's commission, which a landlord pays on a leased
+ * deal whether or not it uses a listing house; the owner's own leasing staff
+ * are paid through the firm's office (types.ts firmOverheadAnnual) and take
+ * no commission. Under an exclusive the six points cover both sides: the
+ * listing house pays the tenant rep out of them. So the exclusive costs two
+ * extra points on every new lease, including the ones the desk would have
+ * signed anyway, which is what keeps it a choice and not free money.
+ *
+ * Renewals are carved out (the sitting tenant was not found by the house) and
+ * stay at the 2% renewal rate [S~: exclusive listing agreements commonly
+ * exclude existing tenants or pay a reduced renewal fee].
+ *
+ * IT IS KEYED ON THE MANDATE, NOT ON WHOSE HAND SIGNS: six points on every new
+ * lease signed while the house holds the file (Holding.broker). Otherwise an
+ * owner could take the reach and never pay for it.
+ */
+export function exclusiveFeeRate(h: Holding | undefined, loi?: Pick<LOI, "kind">): number | undefined {
+  if (!h?.broker) return undefined;
+  if (loi && loi.kind !== "new" && loi.kind !== "prelease") return undefined;
+  return EXCLUSIVE_FEE;
+}
 
 // ------------------------------------------------------------- pre-built space
 //
@@ -3876,9 +4024,9 @@ export function vehiclePurse(s: GameState): number {
   return s.fund && !s.fund.settled ? Math.max(0, s.fund.cash) + Math.max(0, s.fund.uncalled) : 0;
 }
 
-/** The fee the principal pays on their own signing: 4% on a new lease, 2% on a renewal. */
-function principalFee(_h: Holding | undefined, loi: LOI): number {
-  return loi.kind === "new" || loi.kind === "prelease" ? 0.04 : RENEWAL_SELF_FEE;
+/** The commission on a signing: an exclusive's 6% on a new lease, else the tenant's broker's 4% (new) or 2% (renewal). */
+function principalFee(h: Holding | undefined, loi: LOI): number {
+  return exclusiveFeeRate(h, loi) ?? (loi.kind === "new" || loi.kind === "prelease" ? TENANT_REP_FEE : RENEWAL_SELF_FEE);
 }
 
 /**
@@ -3970,7 +4118,7 @@ function counterBack(loi: LOI, target: number, ask: { rentPsf: number; tiPsf: nu
 const RENEWAL_SELF_FEE = 0.02;
 function leaseCosts(loi: LOI, feeRate?: number): { ti: number; lc: number } {
   const ti = loi.tiPsf * loi.sf;
-  const rate = feeRate ?? (loi.kind === "new" || loi.kind === "prelease" ? 0.04 : RENEWAL_SELF_FEE);
+  const rate = feeRate ?? (loi.kind === "new" || loi.kind === "prelease" ? TENANT_REP_FEE : RENEWAL_SELF_FEE);
   const lc = loi.rentPsf * loi.sf * (loi.termM / 12) * rate;
   return { ti: Math.round(ti), lc: Math.round(lc) };
 }
@@ -4514,10 +4662,14 @@ export function respondLOI(
   }
 
   let drawn = 0;
+  // Whoever holds the file the day the letter is signed is who gets paid: an
+  // exclusive on this building takes six points of the base rent over the
+  // term of a new lease instead of the tenant's broker's 4% (exclusiveFeeRate).
   const sign = (l: LOI): string | null => {
+    const fee = exclusiveFeeRate(h, l);
     // a pre-lease is recorded on the job; its money moves at delivery
     if (l.kind === "prelease") return commitPrelease(next, l, rec);
-    const cost = loiSigningCash(l);
+    const cost = loiSigningCash(l, fee);
     // A FUND DEED'S LEASE IS PAID BY THE FUND. The cheque settles through the
     // vehicle (settleVehicleDeedFlow: its cash, then a call on uncalled
     // commitments, which an LPA allows for an existing investment); only what
@@ -4551,7 +4703,7 @@ export function respondLOI(
     if (!holding) return "You no longer control that building.";
     const flagged = next as GameState & { _signFailed?: string };
     delete flagged._signFailed;
-    signLoi(next, rec, holding, l);
+    signLoi(next, rec, holding, l, fee);
     // signLoi has one path that legitimately signs nothing — the space it was
     // written against went while the letter sat on the desk. That has to come
     // back as an ERROR the player sees, not as silence.

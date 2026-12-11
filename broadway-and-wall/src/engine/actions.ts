@@ -286,9 +286,27 @@ export function exchangesStillToBuy(s: GameState): number {
  * finds no replacement costs nothing but the tax that was due anyway, paid
  * when the window closes (sim.ts). Returns the exchange opened.
  */
-export function openExchange(next: GameState, ex: Omit<Exchange1031, "deadlineM" | "replaced" | "rolled">): Exchange1031 {
+export function openExchange(
+  next: GameState, ex: Omit<Exchange1031, "deadlineM" | "replaced" | "rolled">,
+  /** the deeds this sale relinquishes: never their own replacement */
+  sold: string[] = [],
+): Exchange1031 {
   const e: Exchange1031 = { ...ex, deadlineM: next.month + EXCHANGE_WINDOW_M, replaced: 0, rolled: 0 };
   next.exchanges = [...liveExchanges(next), e].sort((a, b) => a.deadlineM - b.deadlineM);
+  // A BUILDING BOUGHT EARLIER THE SAME MONTH IS REPLACEMENT PROPERTY TOO. The
+  // order two closings fall in inside one month is the order the desk happened
+  // to process them, not a decision: a buy and a sale in the same month are
+  // one exchange whichever signed first. (A buy before the sale is a reverse
+  // exchange in life — the replacement parked with an accommodation
+  // titleholder until the sale closes, Rev. Proc. 2000-37 — and the firm's
+  // standing intermediary arrangement covers it.) The price those purchases
+  // did not already put into an earlier exchange applies now.
+  const pend = (next.exchangeBuys ?? []).filter((b) => b.m === next.month && b.price > 0 && !sold.includes(b.bbl) && next.holdings[b.bbl]);
+  next.exchangeBuys = (next.exchangeBuys ?? []).filter((b) => b.m === next.month && !pend.includes(b));
+  if (pend.length) {
+    applyExchangeReplacement(next, pend.map((b) => ({ h: next.holdings[b.bbl], price: b.price })),
+      pend.length === 1 ? "the building bought earlier this month" : `${pend.length} buildings bought earlier this month`);
+  }
   return e;
 }
 
@@ -321,10 +339,24 @@ export function openExchange(next: GameState, ex: Omit<Exchange1031, "deadlineM"
  * no qualified intermediary and the seller keeps the proceeds.
  */
 export function applyExchangeReplacement(next: GameState, deeds: { h: Holding; price: number }[], what: string): void {
-  if (!liveExchanges(next).length) return;
   let q = deeds.reduce((a, d) => a + Math.max(0, d.price), 0);
   if (q <= 0) return;
   const qAll = q;
+  // Whatever price no live exchange takes waits out the month: a sale that
+  // closes later this month opens an exchange it counts toward (openExchange).
+  const remember = (left: number) => {
+    const keep = (next.exchangeBuys ?? []).filter((b) => b.m === next.month);
+    if (left > 0) {
+      let rest = left;
+      deeds.forEach((x, i) => {
+        const share = i === deeds.length - 1 ? rest : Math.round(left * Math.max(0, x.price) / qAll);
+        rest -= share;
+        if (share > 0 && x.h.bbl) keep.push({ bbl: x.h.bbl, price: share, m: next.month });
+      });
+    }
+    if (keep.length || next.exchangeBuys) next.exchangeBuys = keep;
+  };
+  if (!liveExchanges(next).length) { remember(q); return; }
   const keep: Exchange1031[] = [];
   for (const ex of liveExchanges(next)) {
     const P = ex.minPrice, G = Math.max(0, ex.rolledGain), Q0 = ex.replaced ?? 0;
@@ -358,6 +390,7 @@ export function applyExchangeReplacement(next: GameState, deeds: { h: Holding; p
     });
   }
   next.exchanges = keep;
+  remember(q);
 }
 
 // Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `executePurchaseUncapped`.
@@ -612,7 +645,7 @@ function executePurchaseUncapped(
   // replacement, after all of them have conveyed (portfoliosale.ts).
   // A co-owned deed is replacement property at the sponsor's own share of the
   // price (§1031 runs taxpayer by taxpayer — vehicles.ts exchangeMinPrice).
-  if (!entity && !fromFund && !opts?.noExchange && liveExchanges(next).length) {
+  if (!entity && !fromFund && !opts?.noExchange) {
     applyExchangeReplacement(next, [{ h: holding, price: coShare ? Math.round(price * (1 - coShare)) : price }], rec.address);
   }
   // A DISTRESSED DEED ARRIVES DISTRESSED. The seller's urgency was priced in
@@ -1738,7 +1771,8 @@ export function tickGroundLeases(s: GameState, parcels: ParcelTable) {
     delete h.groundOffer;
     h.groundLeased = true;
     // You are no longer the landlord — drop every operating attachment that
-    // would otherwise keep firing LOIs, capital-plan cuts, etc.
+    // would otherwise keep firing LOIs, exclusives, capital-plan cuts, etc.
+    delete h.broker;
     delete h.leasingHold;
     delete h.specSuites;
     delete h.makeReady;
@@ -3958,7 +3992,7 @@ export function acceptSaleOffer(s: GameState, parcels: ParcelTable, bbl: string)
     // rolled is the owner's (saleGains().owner), and so is the price the
     // replacement has to match. A JV partner's share is not the sponsor's to
     // exchange.
-    openExchange(next, { deferredTax: tax, rolledGain: gain, minPrice: exchangeMinPrice(s, h, offer.price), what: rec.address });
+    openExchange(next, { deferredTax: tax, rolledGain: gain, minPrice: exchangeMinPrice(s, h, offer.price), what: rec.address }, [bbl]);
   } else if (tax > 0) {
     // The sponsor's own tax — on a fund deed, its co-invest share of the
     // vehicle's gain, from its own account (sponsorsSaleTax).
@@ -4939,6 +4973,60 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
   reviewTape(s, parcels);
 }
 
+// Toggle a leasing broker exclusive on an owned commercial building.
+export function setBroker(s: GameState, parcels: ParcelTable, bbl: string, on: boolean): { s: GameState; err?: string } {
+  const h = s.holdings[bbl];
+  const rec = resolveRec(parcels, s, bbl);
+  if (!h || !rec) return { s, err: "You don't own that." };
+  if (h.groundLeased) return { s, err: "The ground lessee leases that building." };
+  if (on && !isCommercial(rec)) return { s, err: "Leasing brokers cover commercial space only." };
+  const next = clone(s);
+  const nh = next.holdings[bbl];
+  if (on) nh.broker = true; else delete nh.broker;
+  next.news.unshift({
+    q: next.month, kind: "info",
+    text: on
+      ? `Leasing exclusive · ${rec.address} · every tenant rep hears of the space now; 6% of base rent over the term of each new lease signed. You still negotiate and sign.`
+      : `Leasing exclusive ended · ${rec.address}. Back to the tenant's broker's 4% on a new lease, 2% on a renewal.`,
+  });
+  return { s: next };
+}
+
+/**
+ * THE EXCLUSIVE, ACROSS THE WHOLE BOOK.
+ *
+ * The same argument as `setOpsPolicy`: whether the house works your phones is a
+ * standing decision about how you run buildings, and a principal with twenty
+ * deeds takes it once. Doing it per building meant twenty clicks for one policy,
+ * and it is the same fee on every one of them.
+ *
+ * Multifamily is skipped rather than refused, because a mixed book is the normal
+ * case and an error on the one apartment block should not stop the other
+ * nineteen — the engine already says a broker does not work flats.
+ */
+export function setBrokerAll(s: GameState, parcels: ParcelTable, on: boolean): { s: GameState; err?: string; msg?: string } {
+  const next = clone(s);
+  let n = 0, skipped = 0;
+  for (const h of Object.values(next.holdings)) {
+    const rec = resolveRec(parcels, next, h.bbl);
+    if (!rec || rec.class === "land" || !rec.bldgArea) continue;
+    // Ground-leased fees look built after the lessee opens — they are not yours to let.
+    if (h.groundLeased) { skipped++; continue; }
+    if (!isCommercial(rec)) { skipped++; continue; }
+    if (on === !!h.broker) continue;
+    if (on) h.broker = true; else delete h.broker;
+    n++;
+  }
+  if (!n) return { s, err: on ? "Every commercial building already has a leasing broker." : "No building has a leasing broker." };
+  next.news.unshift({
+    q: next.month, kind: "info",
+    text: on
+      ? `Leasing exclusive · ${n} building${n === 1 ? "" : "s"} · every tenant rep hears of the space now; 6% of base rent over the term of each new lease signed. You still review every LOI.`
+        + (skipped ? ` ${skipped} residential building${skipped === 1 ? "" : "s"} excluded.` : "")
+      : `Leasing exclusive ended · ${n} building${n === 1 ? "" : "s"}. Back to the tenant's broker's 4% on a new lease, 2% on a renewal.`,
+  });
+  return { s: next, msg: on ? `${n} listing exclusive${n === 1 ? "" : "s"}. Brokers source; you sign.` : `${n} exclusive${n === 1 ? "" : "s"} ended.` };
+}
 
 // Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `startRenovationUncapped`.
 export function startRenovation(...a: Parameters<typeof startRenovationUncapped>): ReturnType<typeof startRenovationUncapped> {

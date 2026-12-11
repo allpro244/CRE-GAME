@@ -169,3 +169,83 @@ share.
 - A small building gains little.
 - No new multiplier, no unsourced constant, conserve passes, and the
   mechanism audit does not go up.
+
+## Built (2026-12-11): the reach version
+
+The owner chose reach (channel 2). What was built, in one PR:
+
+- **The law** (`leasing.ts` `reachOf`): the share of the town's tenant reps
+  who know a leg's space is on the market. It multiplies the building's
+  weight in every looking firm's shortlist draw (`streetRolls.ts` `shop`, and
+  `stayOdds`, the renewal read), for the street's buildings and the
+  player's alike. It changes nothing about what a firm signs once shown.
+  - The most a listing reaches: `LISTED_REACH` 0.95. 95% of the leading
+    1000 brokerages rely on CoStar (NAREIT, quoted in D'Lima & Smith 2022) [S].
+  - An exclusive reaches it the month it takes the file.
+  - The owner's own desk reaches `DESK_REACH_MO` = 0.51 of the shops still in
+    the dark each month. That is calibrated [D] so that over the median
+    15-month spell (D'Lima & Smith, Table 1) an exclusive's reach averages
+    exp(0.0667) = 1.069 times the desk's. 0.0667 is the paper's local-owner
+    hazard coefficient (Table 2, column 4), which the authors read as an
+    informational advantage in the search.
+- **Age of the space**: `Holding.mktSince` (`ageMarketedSpace`) is kept the
+  way the street keeps `vac`/`vsf`, so one rule reads both.
+- **The fee** (`exclusiveFeeRate(h, loi)`): 6% on new leases in place of the
+  tenant's broker's 4%; renewals stay at 2%. No retainer. The exclusive lapses
+  when the building is full.
+- **The UI**: the levers removed in `eac6eb6` come back. Their text now says
+  what the broker buys (reach) and what it costs.
+
+Measured (`tools/broker-draw.mjs`, 4 towns, 12 emptied buildings each,
+letters declined so the space stays empty):
+
+| window | letters in-house | with a broker | ratio |
+|---|---|---|---|
+| first 3 months | 21 | 24 | x1.14 (office x1.75, sheds x1.75, shops x0.77 on 10-13 letters) |
+| 18 months | 210 | 220 | x1.05 |
+
+So a broker roughly doubles the early tours on fresh space and adds about 5%
+over a long vacancy, for two extra points on every new lease. That trade
+pays on a big, freshly emptied building and hardly at all on a small one.
+
+Not built yet: rival firms hiring exclusives on the same terms (parity). The
+street's buildings are all let by their owners' desks today.
+
+## Firms hire by the same rule (2026-12-11)
+
+`exclusivePays(ageM, monthsToLet, termM)` in `leasing.ts` is the one rule:
+- The months sooner a house would let the space (`exclusiveGainM`: the
+  difference in expected months to let, with the hazard scaled by reach).
+- Against the extra points in months of rent: (6% − 4%) × term.
+
+A firm (`rivals.ts`) signs an exclusive on a building when any empty leg
+passes, and the mandate lapses when the building fills. A street letting
+under a firm's exclusive pays the house its two extra points from the firm's
+cash, with a money leg. The player's lever shows the same sum for the
+building's biggest empty leg.
+
+| months on the market | 0 | 1 | 2 | 4 | 8 |
+|---|---|---|---|---|---|
+| months sooner with a house (12-month market) | 0.91 | 0.44 | 0.21 | 0.05 | 0.00 |
+
+The extra points cost 0.02 × term: 0.72 months on a 3-year lease, 1.44 on
+6 years and 1.92 on 8. At the market's lease terms (`LEASE_TERM_M`: office
+96, retail 84, industrial 72 months) **a broker never pays on reach alone,
+and in a 10-year run (seed 0) no firm hired one.** It would pay on fresh
+space let for about 4 years or less (D'Lima & Smith's mean lease was 35
+months). That is the honest result of the calibration: in this model a
+listing house is bought for reach, and reach is worth about a month. If
+brokers should matter more, the next real thing to model is what else a
+house does (pricing the space, negotiating), not a bigger reach.
+
+Not tested by a run: the street fee path (no firm hires, so it never fires).
+
+## Paired check against main (2026-12-11)
+
+`tools/baseline-paired.mjs`, 10 seeds × 300 months, main (2f892b3) against
+this branch: no standing metric moved beyond re-roll noise. One of 52 sat at
+|t| = 2.01 (land.p90 −8.7% ± 4.3%, 3 of 10 seeds up), about what 52 tests
+give by chance. Office vacancy −4.8% ± 3.9% (t −1.2), office rent +1.2%
+(t 0.6). The city-invariants run (HORIZON=120) fails on main and on this
+branch with the same kind of violation (listings asking 40-56% under
+appraisal), so that failure is older than this work.

@@ -314,7 +314,7 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
                   : a.key !== "top" && fits && !fits.includes("second:bays") ? "No front here is three bays wide" : undefined;
                 return <Chip key={a.key} on={!glassFront && design.second?.at === a.key} disabled={!!why} title={why ? `${a.blurb} · ${why}` : a.blurb} onClick={() => setDesign({ second: { facade: secondMat, at: a.key } })}>{a.name}</Chip>;
               })}
-              {glassFront && <span className="bd-terms bd-inline">Glass is the whole wall here: choose a solid facade for a second material</span>}
+              {glassFront && <span className="bd-terms bd-inline" title="Glass is the whole wall here: choose a solid facade for a second material">All glass</span>}
             </div>
           </div>
           {design.second && !glassFront && <div className="bd-pair">

@@ -397,7 +397,7 @@ export function StackEditor({ site, design, setDesign }: { site: StackSite; desi
       <div className="bd-terms">
         {keptPct !== null ? <>Keeps {keptPct}% of {what}'s floor area · {skinPct! >= 0 ? "+" : ""}{skinPct}% facade per sf</> : "Measuring…"}
         {cur > 0 && ` · this tier steps back up to ${maxHere} ft`}
-        {" · "}every floor keeps {STACK_MIN_SF.toLocaleString()} sf (two stairs, a lift)
+        {" · "}<span title="Two stairs and a lift">every floor keeps {STACK_MIN_SF.toLocaleString()} sf</span>
       </div>
     </div>
   );

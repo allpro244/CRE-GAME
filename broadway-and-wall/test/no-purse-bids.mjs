@@ -12,6 +12,9 @@
 // no bid is under the seller's floor (purseFloor) while the firm could not
 // fund its own shaded number. A firm that values the deed under the floor and
 // can fund that still bids it (evidence the round prints); that is allowed.
+// And a firm whose number and purse both clear the floor never shades its bid
+// under it (2026-12-11, propmarket.ts overFloor: Riley & Samuelson 1981) — a
+// bid under the reserve cannot win; the room's shading put such bids there.
 import { assertFreshBundle } from "./fresh.mjs";
 assertFreshBundle();
 import { dirname, join } from "node:path";
@@ -31,6 +34,7 @@ const C = loadCity(0, E.normalizeParcels);
 const parcels = JSON.parse(JSON.stringify(C.parcels));
 let g = E.firstListings(E.newGame(12007, parcels, undefined, undefined), parcels, C.bbls);
 let rounds = 0, bids = 0, ownUnderFloor = 0;
+const shadedUnder = [];
 const bad = [];
 for (let m = 0; m < MONTHS; m++) {
   if (m % 2 === 1) {
@@ -47,14 +51,18 @@ for (let m = 0; m < MONTHS; m++) {
         const purse = (b.afford ?? Infinity) < want - 1000;
         if (purse && b.bid < floor) bad.push(`m${g.month} ${rec.address}: ${b.r.name} bid ${money(b.bid)} (ask ${money(li.ask)}, floor ${money(floor)}) on a purse of ${money(b.afford)} against its own ${money(want)}`);
         if (!purse && b.bid < floor) ownUnderFloor++;
+        // a bidder whose number and purse both clear the floor never shades under it (propmarket.ts overFloor)
+        if (b.max >= floor && (b.afford ?? Infinity) >= floor && b.bid < floor) shadedUnder.push(`m${g.month} ${rec.address}: ${b.r.name} bid ${money(b.bid)} under the floor ${money(floor)} on its own ${money(b.max)}, purse ${money(b.afford)}`);
       }
     }
   }
   g = E.advanceQuarter(g, parcels, C.bbls, C.adjacency);
 }
 for (const t of bad.slice(0, 5)) console.log(`  purse bid: ${t}`);
+for (const t of shadedUnder.slice(0, 5)) console.log(`  shaded under the floor: ${t}`);
 // coverage: the rounds ran and drew bids, or the zero below means nothing
 ok(`rounds held (${rounds}) and bids drawn (${bids})`, rounds >= 50 && bids >= 100);
 ok(`firms that value a deed under the seller's floor still bid their own number (${ownUnderFloor})`, ownUnderFloor >= 1);
 ok(`no bid is a purse under the seller's floor (${bad.length})`, bad.length === 0);
+ok(`no bidder that clears the floor shades under it (${shadedUnder.length})`, shadedUnder.length === 0);
 console.log("no-purse-bids: OK");

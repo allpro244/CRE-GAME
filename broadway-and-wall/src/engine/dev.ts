@@ -5,7 +5,7 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, tradeAreaDemand } from "./value";
+import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, siteGroundMult, tradeAreaDemand } from "./value";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { rentMultOf } from "./regime";
 import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, JobSaid, MerchantBook, Rival, UseMix } from "./types";
@@ -1140,7 +1140,7 @@ export function planDevelopment(
   // at the index, the plan and the contract were two numbers (see
   // contractors.ts tenderQuote for the measurement). One rule for whoever is
   // planning: the player's desk, a firm, the street.
-  const customC = { ...(custom ?? {}), costMult: custom?.costMult ?? projectCostMult(s, bbl, use), product: productIn, bidOf: (gsf: number) => tenderQuote(s, bbl, gsf) };
+  const customC = { ...(custom ?? {}), costMult: custom?.costMult ?? projectCostMult(s, bbl, use, rec.siteAt?.ground ?? siteGroundMult(parcels, bbl)), product: productIn, bidOf: (gsf: number) => tenderQuote(s, bbl, gsf) };
   const pf = developmentProForma(rec, s.econ, {
     use, floors, coverage, contract, spec, custom: customC, ltcWanted, leadM: custom?.leadM,
     quote: (mix, preReserve) => {
@@ -1521,8 +1521,8 @@ function startAdaptiveReuseUncapped(
  *
  * The player's desk is not drawn — the player gets the desk's real quotes.
  */
-export function projectCostMult(s: GameState, bbl: string, use: DevUse): number {
-  return siteCostMult(bbl, use, s.month, s.seed);
+export function projectCostMult(s: GameState, bbl: string, use: DevUse, ground: number): number {
+  return siteCostMult(bbl, use, s.month, s.seed, ground);
 }
 
 export function underwriteDevelopment(
@@ -1535,7 +1535,7 @@ export function underwriteDevelopment(
 ): DevelopmentUnderwriting | null {
   const plan = planDevelopment(
     s, parcels, bbl, use, floors, coverage, "gmp",
-    ltcWanted, { costMult: projectCostMult(s, bbl, use), ...(product ? { product } : {}), ...(leadM > 0 ? { leadM } : {}) }, undefined, spec, landBasisOverride,
+    ltcWanted, { costMult: projectCostMult(s, bbl, use, siteGroundMult(parcels, bbl)), ...(product ? { product } : {}), ...(leadM > 0 ? { leadM } : {}) }, undefined, spec, landBasisOverride,
   );
   if (!plan) return null;
   const financeable = plan.ltcMax > 0 && plan.commitment > 0;

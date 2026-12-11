@@ -1101,7 +1101,7 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       // A site's advantages are capitalised into what it sells for (Ricardo):
       // the same cost on both sides of the trade.
       // ...THE GROUND'S ADVANTAGES, NOT THE BUILDER'S (2026-12-11): the price
-      // carries the lot's persistent ground draw (`siteGroundMult`); the crews
+      // carries the lot's ground (`siteGroundMult`, its distance from the water); the crews
       // and the season are the builder's and stay on the job (see siteCostMult).
       const pf = proForma(use, floors, coverage, farUse, undefined, custom.costMult, (uw) => developmentProForma(rec, econ, {
         use, floors, coverage, contract: "gmp", spec: 0.5, lean: true,
@@ -1430,17 +1430,20 @@ function ownerErr(bbl: string): number {
  * TWO PARTS, AND ONLY ONE OF THEM IS THE LAND'S (2026-12-11). The spread is
  * the site's and its builder's, and they are not the same kind of thing:
  *
- *   - THE GROUND (`siteGroundMult`): soil, rock, water table, the shape of
- *     the plot. It is the lot's and nobody else's, it never turns over, and
- *     it is capitalised into what the dirt sells for (Ricardo) — the
- *     2026-11-19 finding stands for it: a lot that really is cheaper to build
- *     on sells for more, or its buyer keeps the difference and the town's
- *     builders queue up for it.
+ *   - THE GROUND (`siteGroundMult`): what is under the lot. It is the lot's
+ *     and nobody else's, it never turns over, and it is capitalised into what
+ *     the dirt sells for (Ricardo) — the 2026-11-19 finding stands for it: a
+ *     lot that really is cheaper to build on sells for more, or its buyer
+ *     keeps the difference and the town's builders queue up for it.
  *   - THE BUILDER AND THE SEASON: whose crews and subs, that year's book,
  *     the assemblage in hand. It belongs to whoever controls the site, turns
  *     over with control about every five years (staggered by lot), and is
  *     NOT the land's — the next owner brings their own. It is the builder's
  *     development profit (or loss), booked on the job and not in the price.
+ *     (The tender, contractors.ts, is a different and smaller thing: the
+ *     winning bid's spread across sites for one job is ~5% between the
+ *     quartiles, against ~24% for this draw — measured, seed 7777, years 35
+ *     and 50 — so it does not stand in for the builder's season.)
  *
  * Both were priced into the land, and the land is a residual (value less a
  * cost that runs 70-85% of it), so a +/-15% cost draw became a 2-4x gap
@@ -1449,11 +1452,13 @@ function ownerErr(bbl: string): number {
  * (measured, seed 7777, years 35 and 50: 17% of neighbouring vacant pairs of
  * one zoning sat 3x or more apart; with the draw out of the price, none).
  *
- * The ground's share: site work and foundations run about 10-15% of a
- * building's hard cost (RSMeans division shares) and bad ground can double
- * them, so about +/-6% of the whole [K: judgement from those shares, stated].
- * The builder's part is the rest of the same total spread, so a job costs
- * what it did in distribution: sqrt(0.15^2 - 0.06^2) ~ 0.137.
+ * THE GROUND IS GEOGRAPHY, NOT A DICE ROLL (2026-12-11). It was a second
+ * hashed draw per lot, independent of the lot next door — but ground
+ * conditions are spatially continuous: the lot beside yours sits on the same
+ * soil. What this map knows about the ground is how far each lot is from the
+ * water (`shoreM`), and that is the condition that dominates foundation cost
+ * in a harbour town: the waterline is made land and high groundwater, so it
+ * builds on piles behind dewatered, braced excavations. See SITE_FILL.
  */
 export const SITE_COST_SIGMA = 0.15;
 const SITE_COST_TERM_M = 60;
@@ -1464,15 +1469,46 @@ export function siteSeason(bbl: string, month: number): number {
   const phase = (h >>> 0) % SITE_COST_TERM_M;
   return Math.floor((month + phase) / SITE_COST_TERM_M);
 }
-/** The ground's log spread: site work and foundations, ~10-15% of hard cost, doubled on bad ground (2026-12-11) [K: judgement from RSMeans division shares, see above]. */
-export const SITE_GROUND_SIGMA = 0.06;
-/** The builder's and the season's: the rest of the total spread [D: sqrt(SITE_COST_SIGMA^2 - SITE_GROUND_SIGMA^2)]. */
-const SITE_BUILDER_SIGMA = Math.sqrt(SITE_COST_SIGMA * SITE_COST_SIGMA - SITE_GROUND_SIGMA * SITE_GROUND_SIGMA);
-/** The ground's part of a site's cost: the lot's own, persistent, and priced into its land (see above). */
-export function siteGroundMult(bbl: string, seed: number): number {
-  return Math.exp(SITE_GROUND_SIGMA * hashNormal(`${bbl}|ground|${seed}`));
+/**
+ * WHAT BUILDING BY THE WATER COSTS (`siteGroundMult`): `premium` on the hard
+ * cost at the waterline, fading inland over `reachM`. Foundations and site
+ * work are about 10-15% of a building's hard cost (RSMeans division shares)
+ * and piling, dewatering and braced excavation on made ground roughly double
+ * them, so about +12% at the water; harbour fill runs one to a few blocks in
+ * from the old shoreline, so the premium is gone a few hundred metres inland
+ * (about 37% of it left at 100 m, 5% at 300 m) [K: judgement from those
+ * shares and the extent of urban harbour fill, one mechanism's two numbers].
+ */
+const SITE_FILL = { premium: 0.12, reachM: 100 };
+/** The builder's and the season's part of a site's cost: the whole sourced spread, the ground being geography [D: SITE_COST_SIGMA]. */
+const SITE_BUILDER_SIGMA = SITE_COST_SIGMA;
+/**
+ * AGAINST THE TOWN'S OWN TYPICAL SITE. The cost index is the town's (its
+ * contractors' winning bids, contractors.ts), so it already carries the
+ * ground a typical job here is built on; the lot's term is the difference
+ * from that, normalised so the town's lot-area-weighted mean is exactly 1
+ * [D: the index is the typical site]. Taken raw it put 3.4% on every job in
+ * the reference town (a harbour town: 441 of 1,473 lots within 100 m of the
+ * water), a level shift and not a spread, which moved office rent +12%
+ * (paired baseline, six seeds, t 2.2) through the starts it priced out.
+ */
+const GROUND_MEAN = new WeakMap<Record<string, ParcelRecord>, { v: number; mean: number }>();
+function groundRaw(shoreM: number | undefined): number {
+  return shoreM !== undefined && shoreM >= 0 ? 1 + SITE_FILL.premium * Math.exp(-shoreM / SITE_FILL.reachM) : 1;
 }
-export function siteCostMult(bbl: string, use: string, month: number, seed: number): number {
+/** The ground's part of a site's cost: the lot's own, persistent, priced into its land (see above). */
+export function siteGroundMult(parcels: Record<string, ParcelRecord>, bbl: string): number {
+  const v = tableVersion(parcels);
+  let hit = GROUND_MEAN.get(parcels);
+  if (!hit || hit.v !== v) {
+    let w = 0, x = 0;
+    for (const b in parcels) { const p = parcels[b]; if (!(p?.lotArea > 0)) continue; w += p.lotArea; x += p.lotArea * groundRaw(p.shoreM); }
+    hit = { v, mean: w > 0 ? x / w : 1 };
+    GROUND_MEAN.set(parcels, hit);
+  }
+  return groundRaw(parcels[bbl]?.shoreM) / hit.mean;
+}
+export function siteCostMult(bbl: string, use: string, month: number, seed: number, ground: number): number {
   const epoch = siteSeason(bbl, month);
   // ONE DRAW PER SITE, NOT PER USE (2026-12-02). The draw is the site's and
   // its controller's — ground, assemblage, crews, the season's book — so it
@@ -1482,7 +1518,7 @@ export function siteCostMult(bbl: string, use: string, month: number, seed: numb
   // same lot (12 storeys, metro-0), and every best-use choice picked the
   // luckiest of several draws. `use` stays in the signature for the callers.
   void use;
-  return siteGroundMult(bbl, seed) * Math.exp(SITE_BUILDER_SIGMA * hashNormal(`${bbl}|${epoch}|${seed}`));
+  return ground * Math.exp(SITE_BUILDER_SIGMA * hashNormal(`${bbl}|${epoch}|${seed}`));
 }
 /**
  * The site's cost AS THE LAND MARKET PRICES IT, on a resolved record: the
@@ -1491,7 +1527,7 @@ export function siteCostMult(bbl: string, use: string, month: number, seed: numb
  */
 function recCostMult(rec: ParcelRecord, use: string): number {
   void use;
-  return rec.siteAt ? siteGroundMult(rec.bbl, rec.siteAt.seed) : 1;
+  return rec.siteAt?.ground ?? 1;
 }
 
 /** A standard normal hashed off a key: deterministic, persistent, never the RNG. */
@@ -3317,10 +3353,10 @@ export function resolveRec(parcels: Record<string, ParcelRecord>, s: GameState, 
   // table's record needs copying before it is stamped; the fresh copy is
   // stamped in place — the same keys, in the same order, with the same values
   // as copying it again would give.
-  if (r === parcels[bbl]) return stampTradeDraw(s, parcels, { ...r, cornice: corniceDatum(s, parcels, r.block), maturity: townMaturity(s), siteAt: { m: s.month, seed: s.seed } });
+  if (r === parcels[bbl]) return stampTradeDraw(s, parcels, { ...r, cornice: corniceDatum(s, parcels, r.block), maturity: townMaturity(s), siteAt: { m: s.month, seed: s.seed, ground: siteGroundMult(parcels, bbl) } });
   r.cornice = corniceDatum(s, parcels, r.block);
   r.maturity = townMaturity(s);
-  r.siteAt = { m: s.month, seed: s.seed };
+  r.siteAt = { m: s.month, seed: s.seed, ground: siteGroundMult(parcels, bbl) };
   return stampTradeDraw(s, parcels, r);
 }
 

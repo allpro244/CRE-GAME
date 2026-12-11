@@ -81,8 +81,12 @@ for (const seed of SEEDS) {
       // with a positive residual are mostly the cheap-to-build draws (site
       // cost is lognormal, sigma 0.15), so pricing them at the average read
       // them low. At the site's cost: 1.000 on every lot. Tolerance unchanged.
+      // ...AT THE LAND'S COST, NOT THE BUILDER'S (2026-12-11): the tape now
+      // prices the ground (value.ts siteGroundMult, the lot's distance from
+      // the water) and leaves the builder's own season to the builder, so
+      // the identity is asked of a builder at the land market's cost.
       const plan = E.planDevelopment(g, parcels, bbl, sc.use, sc.floors, cov, "gmp",
-        undefined, { ...(sc.product ? { product: sc.product } : {}) }, undefined, 0.5, sc.psf * rec.lotArea);
+        undefined, { costMult: E.siteGroundMult(parcels, bbl), ...(sc.product ? { product: sc.product } : {}) }, undefined, 0.5, sc.psf * rec.lotArea);
       const h = plan ? plan.hurdleRatio : NaN;
       hs.push(h);
       uses[sc.product ?? sc.use] = (uses[sc.product ?? sc.use] ?? 0) + 1;

@@ -105,7 +105,7 @@ for (const k of E.PRODUCT_KEYS) {
   const raw = p.hardCost / PL / 1.04;
   const shell = P.shellPsf + P.powerPsf;
   const perSf = raw / st.gsf;
-  const costMult = E.projectCostMult(g, site, P.use);
+  const costMult = E.projectCostMult(g, site, P.use, E.siteGroundMult(parcels, site));
   const adj = perSf / costMult;
   ok(adj >= shell && adj <= shell + 2 * (st.pavedSf / st.gsf) * P.pavePsf + 2 * (st.openSf / st.gsf) * P.openPsf + 1, `${k}: hard cost $${adj.toFixed(0)}/sf (2024) against a $${shell} shell`);
   // RENT

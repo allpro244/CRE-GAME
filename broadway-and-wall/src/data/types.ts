@@ -48,7 +48,7 @@ export interface ParcelRecord {
    * `siteCostMult`, the draw dev.ts `projectCostMult` books the job at).
    * Absent on a record nobody resolved.
    */
-  siteAt?: { m: number; seed: number };
+  siteAt?: { m: number; seed: number; ground?: number };
   floors: number;
   yearBuilt: number;
   unitsRes: number;

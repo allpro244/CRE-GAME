@@ -869,54 +869,71 @@ function BankView({ p }: { p: DevPlan }) {
   return null;
 }
 
+/** Dollars a foot, as a pro forma writes them: whole dollars from $100, cents below. */
+function perFoot(v: number, feet: number): string {
+  const x = Math.abs(v) / feet;
+  return `$${x >= 100 ? Math.round(x).toLocaleString("en-US") : x.toFixed(2)}`;
+}
+
 /**
  * THE PRO FORMA, LINE BY LINE: the costs as quoted (the builder's budget, the
- * bank's reserves and fee, the land) and the income on your figures.
+ * bank's reserves and fee, the land) and the income on your figures, each
+ * line also a foot (owner, 2026-12-11): the costs on the building's gross
+ * feet, as a builder quotes them; the income on the rentable feet a tenant
+ * pays on (each use's own, where the scheme mixes them); the value and the
+ * profit on the gross feet.
  */
 function YourProFormaTable({ d }: { d: DeskScheme }) {
   const p = d.plan!;
   const y = yourProForma(p, d.draft.study);
-  const row = (k: string, v: number | null, o: { sub?: string; neg?: boolean; total?: boolean } = {}) => (
+  const gross = p.sf;
+  const rentable = (y ? y.lines.reduce((t, l) => t + l.sf, 0) : 0) || p.rentable;
+  const row = (k: string, v: number | null, o: { sub?: string; neg?: boolean; total?: boolean; per?: number } = {}) => (
     <tr className={o.total ? "pf-total" : undefined}><td>{k}{o.sub && <span className="pf-sub"> {o.sub}</span>}</td>
-      <td className="mono">{v === null ? "—" : o.neg ? `(${usd(Math.abs(v))})` : usd(v)}</td></tr>
+      <td className="mono">{v === null ? "—" : o.neg ? `(${usd(Math.abs(v))})` : usd(v)}</td>
+      <td className="mono pf-psf">{v === null || !(o.per && o.per > 0) ? "" : o.neg ? `(${perFoot(v, o.per)})` : perFoot(v, o.per)}</td></tr>
   );
+  const head = (per: string) => <tr className="pf-colh"><td /><td>Total</td><td>{per}</td></tr>;
   const debt = p.commitment > 0 ? p.commitment * p.ratePct / 100 : 0;
+  const G = { per: gross }, R = { per: rentable };
   return (
     <div className="bd-proforma">
-      <div className="pf-head">Costs, as quoted</div>
+      <div className="pf-head">Costs, as quoted <span className="pf-sub">· {sf(Math.round(gross))} gross</span></div>
       <table className="pf-table"><tbody>
-        {row("Construction", p.hardCost, p.bid ? { sub: `${p.bid.name}'s bid` } : {})}
-        {row("Design, fees and permits", p.softCost)}
-        {p.demo > 0 && row("Demolition", p.demo)}
-        {row("Contingency", p.contingency)}
-        {row("Leasing and lease-up reserve", p.leaseUp)}
-        {row("Interest reserve", p.interestReserve, { sub: p.commitment > 0 ? `${usd(p.commitment)} at ${pct2(p.ratePct)}` : "no loan" })}
-        {p.pointsCost > 0 && row("Lender's fee", p.pointsCost)}
-        {row("Land", p.landBasis + p.landCarry, { sub: "what you paid, and carrying it while it builds" })}
-        {row("Total cost", p.basisTotal, { total: true })}
+        {head("$/sf")}
+        {row("Construction", p.hardCost, { ...G, ...(p.bid ? { sub: `${p.bid.name}'s bid` } : {}) })}
+        {row("Design, fees and permits", p.softCost, G)}
+        {p.demo > 0 && row("Demolition", p.demo, G)}
+        {row("Contingency", p.contingency, G)}
+        {row("Leasing and lease-up reserve", p.leaseUp, G)}
+        {row("Interest reserve", p.interestReserve, { ...G, sub: p.commitment > 0 ? `${usd(p.commitment)} at ${pct2(p.ratePct)}` : "no loan" })}
+        {p.pointsCost > 0 && row("Lender's fee", p.pointsCost, G)}
+        {row("Land", p.landBasis + p.landCarry, { ...G, sub: "what you paid, and carrying it while it builds" })}
+        {row("Total cost", p.basisTotal, { ...G, total: true })}
       </tbody></table>
-      <div className="pf-head">Income, on your figures</div>
+      <div className="pf-head">Income, on your figures <span className="pf-sub">· {sf(Math.round(rentable))} rentable</span></div>
       <table className="pf-table"><tbody>
+        {head("$/sf")}
         {y ? y.lines.map((l) => (
           <Fragment key={l.use}>
-            {y.lines.length > 1 && <tr><td colSpan={2} className="pf-sub">{devUseLabel(l.use)} · {sf(Math.round(l.sf))} rentable</td></tr>}
-            {row("Rent at full occupancy", l.gpr, { sub: y.lines.length > 1 ? undefined : `${sf(Math.round(l.sf))} rentable` })}
-            {row("Less vacancy", l.vacancy, { neg: true, sub: l.gpr > 0 ? `${(100 - (l.vacancy / l.gpr) * 100).toFixed(1).replace(/\.0$/, "")}% leased` : undefined })}
-            {l.recovered > 0 && row("Plus costs tenants pay back", l.recovered)}
-            {row("Operating costs", l.opex, { neg: true, sub: `$${(l.sf > 0 ? l.opex / l.sf : 0).toFixed(2)}/sf, as budgeted` })}
-            {row("Management", l.mgmt, { neg: true, sub: "4% of income" })}
+            {y.lines.length > 1 && <tr><td colSpan={3} className="pf-sub">{devUseLabel(l.use)} · {sf(Math.round(l.sf))} rentable</td></tr>}
+            {row("Rent at full occupancy", l.gpr, { per: l.sf })}
+            {row("Less vacancy", l.vacancy, { neg: true, per: l.sf, sub: l.gpr > 0 ? `${(100 - (l.vacancy / l.gpr) * 100).toFixed(1).replace(/\.0$/, "")}% leased` : undefined })}
+            {l.recovered > 0 && row("Plus costs tenants pay back", l.recovered, { per: l.sf })}
+            {row("Operating costs", l.opex, { neg: true, per: l.sf, sub: "as budgeted" })}
+            {row("Management", l.mgmt, { neg: true, per: l.sf, sub: "4% of income" })}
           </Fragment>
-        )) : <tr><td colSpan={2} className="pf-sub">Fill in your market study to see the income.</td></tr>}
-        {y && y.contractNoi > 0 && row("Signed lease", y.contractNoi, { sub: "a contract, not an estimate" })}
-        {row("Net operating income", y ? y.noi : null, { total: true })}
-        {row("Interest on the loan", debt, { neg: true, sub: p.commitment > 0 ? "interest-only, as quoted" : "no loan" })}
-        {row("Cash after interest", y ? y.noi - debt : null, { total: true })}
+        )) : <tr><td colSpan={3} className="pf-sub">Fill in your market study to see the income.</td></tr>}
+        {y && y.contractNoi > 0 && row("Signed lease", y.contractNoi, { ...R, sub: "a contract, not an estimate" })}
+        {row("Net operating income", y ? y.noi : null, { ...R, total: true })}
+        {row("Interest on the loan", debt, { ...R, neg: true, sub: p.commitment > 0 ? "interest-only, as quoted" : "no loan" })}
+        {row("Cash after interest", y ? y.noi - debt : null, { ...R, total: true })}
       </tbody></table>
       <table className="pf-table pf-returns"><tbody>
-        {row("Income given up while it lets", y ? y.forgone : null, { sub: "on your months, beyond the reserve" })}
-        <tr><td>Yield on cost</td><td className="mono">{y ? pct2(y.yoc) : "—"}</td></tr>
-        {row("Worth when let", y ? y.value : null, { sub: y ? `at ${pct2(y.exitYield)}: your cap plus the owner's tax` : undefined })}
-        {row("Profit", y ? y.profit : null, { total: true, neg: !!y && y.profit < 0 })}
+        {row("Income given up while it lets", y ? y.forgone : null, { ...R, sub: "on your months, beyond the reserve" })}
+        <tr><td>Yield on cost</td><td className="mono">{y ? pct2(y.yoc) : "—"}</td><td /></tr>
+        {row("Worth when let", y ? y.value : null, { ...G, sub: y ? `at ${pct2(y.exitYield)}: your cap plus the owner's tax` : undefined })}
+        {row("Profit", y ? y.profit : null, { ...G, total: true, neg: !!y && y.profit < 0 })}
       </tbody></table>
     </div>
   );

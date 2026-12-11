@@ -1419,7 +1419,6 @@ export const CROWN_CHOICES: { key: NonNullable<BuildingDesign["crown"]>; name: s
   { key: "setback", name: "Setback", minFloors: 6 },
   { key: "mast", name: "Crown and mast", minFloors: 6 },
   { key: "spire", name: "Spire", minFloors: 8 },
-  { key: "cake", name: "Wedding cake", minFloors: 10 },
 ];
 /** The fewest floors any crown is offered from. */
 export const CROWN_MIN_FLOORS = Math.min(...CROWN_CHOICES.map((c) => c.minFloors));
@@ -1429,7 +1428,23 @@ export const crownFits = (crown: string | undefined, floors: number) => {
   return !!c && floors >= c.minFloors;
 };
 
-type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"]; second?: BuildingDesign["second"]; corner?: BuildingDesign["corner"] };
+/**
+ * WHAT THE PLAYER NAMED, FIELD BY FIELD (owner, 2026-12-11: "once you make a
+ * change or two in the build desk they dont do anything"). Each field
+ * overrides only what it names; everything left out is the street's, so a
+ * roof, a crown, a corner or a second material never repaints or reshapes
+ * the rest of the building. `paint` is set only where the player chose a
+ * facade or a trim: that, and only that, replaces the owner's paint scheme
+ * (livery) and the street's own second cladding.
+ */
+type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"]; second?: BuildingDesign["second"]; corner?: BuildingDesign["corner"]; paint?: boolean; noSecond?: boolean };
+/**
+ * The look for a part that is not the building's main body (a podium, an
+ * upper tier, a crown): the player's second material goes on the body only,
+ * so its corners and stripes are not repeated on every step, and a roof they
+ * named goes on the top only.
+ */
+const partOv = (ov: VolumeOv | undefined): VolumeOv | undefined => ov ? { ...ov, roof: undefined, ...(ov.second ? { second: undefined, noSecond: true } : {}) } : undefined;
 
 /**
  * WHAT THE NEW CENTURY STANDS OUT OF ITS WALLS. From about 2005 a mid-rise
@@ -1476,6 +1491,31 @@ const SECOND_OF: Record<string, string[]> = {
   timber: ["metalpanel", "fibercement"], modern: ["glass", "stackbrick"], daylight: ["metalpanel", "stackbrick"],
 };
 const SECOND_AT = ["corners", "middle", "stripes", "top"] as const;
+/**
+ * THE SECOND MATERIALS THE BUILD DESK OFFERS, by the front's own family:
+ * the pairs that are built (a brick block with stone dressings or a glass
+ * corner, a panel block with a brick base, a timber front with metal), the
+ * street's own pairs first (SECOND_OF). A curtain wall takes none: its frame
+ * is the one material, and the map draws none on it (addVolume).
+ */
+const SECOND_PAIRS: Record<string, string[]> = {
+  metalpanel: ["stackbrick", "glass", "fibercement", "blackglass"], fibercement: ["metalpanel", "timber", "stackbrick"],
+  rainscreen: ["glass", "stackbrick", "metalpanel"], stackbrick: ["metalpanel", "glass", "newstone"], newstone: ["glass", "metalpanel", "blackglass"],
+  timber: ["metalpanel", "fibercement", "glass"], modern: ["glass", "stackbrick", "metalpanel"], daylight: ["metalpanel", "stackbrick"],
+  brick: ["newstone", "glass", "metalpanel", "blackglass"], buff: ["newstone", "glass", "metalpanel"], brownstone: ["newstone", "glass"],
+  whitebrick: ["metalpanel", "glass", "stackbrick"], clapboard: ["timber", "fibercement", "stackbrick"], georgian: ["newstone", "glass"],
+  tudor: ["stackbrick", "newstone", "timber"], stucco: ["newstone", "timber", "stackbrick"], stone: ["glass", "blackglass", "metalpanel"],
+  deco: ["newstone", "metalpanel", "blackglass"], decobrick: ["newstone", "metalpanel", "blackglass"], castiron: ["newstone", "glass", "blackglass"],
+  gothic: ["newstone", "glass"], romanesque: ["newstone", "glass"], terracotta: ["newstone", "glass", "blackglass"], moderne: ["glass", "metalpanel"],
+  industrial: ["metalpanel", "glass", "stackbrick"], precast: ["glass", "metalpanel", "newstone"], pomo: ["glass", "newstone", "stackbrick"],
+  midcentury: ["glass", "metalpanel"], brutalist: ["glass", "metalpanel"], ribbon: ["metalpanel", "newstone"], grid: ["metalpanel", "newstone"],
+};
+/** The second materials the desk offers on a front of this family, best first. */
+export function secondChoicesFor(fam: string): string[] {
+  const f = baseOf(fam);
+  const spec = FAMILY_SPECS.find((s) => s.key === f);
+  return (SECOND_PAIRS[f] ?? (spec?.masonry ? ["newstone", "glass", "metalpanel"] : ["glass", "metalpanel", "stackbrick"])).filter((m) => m !== f);
+}
 function streetSecond(famKey: string, cls: string, year: number, seedK: number, depth: BuildingDesign["depth"]): BuildingDesign["second"] {
   if (year < 2005 || (depth && depth !== "bands")) return undefined;
   if (cls !== "multifamily" && cls !== "mixed" && cls !== "hotel" && cls !== "office") return undefined;
@@ -1678,13 +1718,13 @@ function streetCorner(fam: string, cls: string, year: number, z1: number, seedK:
   return undefined;
 }
 /** Cut (or round) each convex corner of a counter-clockwise ring by frac of its shorter edge, at most maxM metres. */
-function chamferRing(r: P2[], frac: number, maxM: number, round: boolean): P2[] {
+function chamferRing(r: P2[], frac: number, maxM: number, round: boolean, only?: (i: number) => boolean): P2[] {
   const n = r.length, out: P2[] = [];
   for (let i = 0; i < n; i++) {
     const p = r[(i + n - 1) % n], c = r[i], q = r[(i + 1) % n];
     const l1 = Math.hypot(c[0] - p[0], c[1] - p[1]), l2 = Math.hypot(q[0] - c[0], q[1] - c[1]);
     const cross = (c[0] - p[0]) * (q[1] - c[1]) - (c[1] - p[1]) * (q[0] - c[0]);
-    if (cross <= 0 || l1 < 1 || l2 < 1) { out.push(c); continue; }
+    if (cross <= 0 || l1 < 1 || l2 < 1 || (only && !only(i))) { out.push(c); continue; }
     const d = Math.min(maxM, frac * Math.min(l1, l2));
     const a: P2 = [c[0] - ((c[0] - p[0]) / l1) * d, c[1] - ((c[1] - p[1]) / l1) * d];
     const b: P2 = [c[0] + ((q[0] - c[0]) / l2) * d, c[1] + ((q[1] - c[1]) / l2) * d];
@@ -2798,7 +2838,7 @@ export class RealCityLayer {
    * ones. The height and footprint are the building's own; only the shape of
    * the volume within them changes. Looks only.
    */
-  private massing(ring0: P2[], z0: number, H: number, fam: string, t: number[], bbl: string, k: number, shop: boolean, cls: string, year: number): P2[] {
+  private massing(ring0: P2[], z0: number, H: number, fam: string, t: number[], bbl: string, k: number, shop: boolean, cls: string, year: number, ov?: VolumeOv): P2[] {
     if (ringArea(ring0) < 0) ring0 = ring0.slice().reverse();
     let cx = 0, cy = 0;
     for (const [x, y] of ring0) { cx += x / ring0.length; cy += y / ring0.length; }
@@ -2850,11 +2890,24 @@ export class RealCityLayer {
       : [["straight", 0.4], ["podium", 0.2], ["chamfer", simple ? 0.15 : 0], ["round", simple ? 0.1 : 0], ["notch", quad ? 0.08 : 0], ["tiers", 0.1]];
     const m = pick(h(0x6a55), opts) as M;
     let ring = ring0;
-    if (m === "chamfer" || m === "podium+chamfer") ring = chamferRing(ring, 0.12 + 0.12 * h(0x1c), 7, false);
-    if (m === "round" || m === "round+tiers") ring = chamferRing(ring, 0.18 + 0.1 * h(0x1d), 9, true);
+    // the player's corners, where they named them, replace the massing's own
+    // cut or round, and ride on every tier (each tier's own outline)
+    const pc = ov?.corner;
+    if (!pc && (m === "chamfer" || m === "podium+chamfer")) ring = chamferRing(ring, 0.12 + 0.12 * h(0x1c), 7, false);
+    if (!pc && (m === "round" || m === "round+tiers")) ring = chamferRing(ring, 0.18 + 0.1 * h(0x1d), 9, true);
+    const C = (r: P2[]) => pc === "chamfer" || pc === "round" ? this.cornered(r, pc) : r;
+    let ground: { r: P2[]; top: number } | null = null;
     if (m === "notch") ring = notchRing(ring, Math.min(5, rad * (0.12 + 0.08 * h(0x1e))));
-    const vol = (r: P2[], za: number, zb: number, top: boolean, sh = false, fk = fam) =>
-      this.addVolume(r, za, zb, fk, t, bbl, true, top, k, sh, false, top || sh ? cls : "", year);
+    // the player's look rides on every tier of its own family; a roof the
+    // player named goes on the top tier only
+    // the second material on the body (the shaft, not the podium or the
+    // tiers over it)
+    const ovPart = partOv(ov);
+    const vol = (r: P2[], za: number, zb: number, top: boolean, sh = false, fk = fam, body = false) => {
+      if (za <= z0 + 0.01 && (!ground || zb > ground.top)) ground = { r, top: zb };
+      this.addVolume(C(r), za, zb, fk, t, bbl, true, top, k, sh, false, top || sh ? cls : "", year,
+        fk !== fam || !ov ? undefined : { ...(body ? ov : ovPart), roof: top ? ov.roof : undefined });
+    };
     let topRing = ring;
     const podiumH = Math.min(24, Math.max(8, H * (0.12 + 0.08 * h(0x2a))));
     const podFam = GLASSY.has(fam)
@@ -2864,16 +2917,16 @@ export class RealCityLayer {
       topRing = inset(ring, 3 + 4 * h(0x2c));
       if (m === "podium+tiers") {
         const z1 = podiumH + (H - podiumH) * (0.6 + 0.15 * h(0x2d));
-        vol(topRing, podiumH, z1, false);
+        vol(topRing, podiumH, z1, false, false, fam, true);
         topRing = inset(topRing, 2.5 + 2 * h(0x2e));
         vol(topRing, z1, H, true);
-      } else vol(topRing, podiumH, H, true);
+      } else vol(topRing, podiumH, H, true, false, fam, true);
     } else if (m === "tiers" || m === "round+tiers") {
       const n = 2 + Math.floor(h(0x3a) * 3);   // two to four tiers
       let za = z0, r = ring;
       for (let i = 0; i < n; i++) {
         const zb = i === n - 1 ? H : z0 + (H - z0) * (0.45 + (0.5 * (i + 1)) / n) * (0.9 + 0.1 * h(0x3b + i));
-        vol(r, za, Math.min(H, zb), i === n - 1, i === 0 && shop);
+        vol(r, za, Math.min(H, zb), i === n - 1, i === 0 && shop, fam, i === 0);
         za = Math.min(H, zb); topRing = r;
         r = inset(r, 2 + 2.5 * h(0x3f + i));
       }
@@ -2883,7 +2936,7 @@ export class RealCityLayer {
       for (let i = 0; i < n; i++) {
         const zb = z0 + ((H - z0) * (i + 1)) / n;
         const r = shrink(ring, 1 - 0.3 * (i / (n - 1)));
-        vol(r, za, zb, i === n - 1, i === 0 && shop);
+        vol(r, za, zb, i === n - 1, i === 0 && shop, fam, true);
         za = zb; topRing = r;
       }
     } else if (m === "twist") {
@@ -2894,7 +2947,7 @@ export class RealCityLayer {
       for (let i = 0; i < n; i++) {
         const zb = z0 + ((H - z0) * (i + 1)) / n, a = (turn * i) / (n - 1), ca = Math.cos(a), sa = Math.sin(a);
         const r = ring.map(([x, y]) => [cx + ((x - cx) * ca - (y - cy) * sa) * 0.86, cy + ((x - cx) * sa + (y - cy) * ca) * 0.86] as P2);
-        vol(r, za, zb, i === n - 1, i === 0 && shop);
+        vol(r, za, zb, i === n - 1, i === 0 && shop, fam, true);
         za = zb; topRing = r;
       }
       this.feat("twist", bbl);
@@ -2910,14 +2963,53 @@ export class RealCityLayer {
       const t1: P2[] = [A, lerp(A, B, 0.5 - g), lerp(D, C, 0.5 - g), D];
       const t2: P2[] = [lerp(A, B, 0.5 + g), B, C, lerp(D, C, 0.5 + g)];
       const h2 = base + (H - base) * (0.7 + 0.15 * h(0x4c));
-      vol(t1, base, H, true);
-      vol(t2, base, h2, true);
+      vol(t1, base, H, true, false, fam, true);
+      vol(t2, base, h2, true, false, fam, true);
       topRing = t1;
     } else {
-      vol(ring, z0, H, true, shop);
+      vol(ring, z0, H, true, shop, fam, true);
     }
-    this.lookSig.set(bbl, `${this.variantOf(fam, k)}|${m}`);
-    return topRing;
+    // a corner tower stands at the foot of the tower, a storey over its lowest tier
+    const g = ground as { r: P2[]; top: number } | null;
+    if (pc === "tower" && g) this.cornerTurret(g.r, z0, g.top, fam, t, bbl, k, shop, year, ov);
+    this.lookSig.set(bbl, `${ov?.variant ?? this.variantOf(fam, k)}|${m}`);
+    return C(topRing);
+  }
+
+  /**
+   * THE CROWN THE PLAYER NAMED, inside the building's priced height: from zc
+   * (where the body stops) to H. A setback is the top floor or two set back
+   * behind a terrace; a spire's two narrowing tiers are the top floors, the
+   * spire itself above; a crown and mast is a louvred plant box on the roof
+   * (no windows: it is not a storey) carrying a full-size mast. A crown has
+   * no second material and no roof of the player's (partOv).
+   */
+  private playerCrown(ring: P2[], zc: number, H: number, fam: string, t: number[], bbl: string, k: number, kind: "setback" | "spire" | "mast", ov?: VolumeOv) {
+    ov = partOv(ov);
+    let cx = 0, cy = 0;
+    for (const [x, y] of ring) { cx += x / ring.length; cy += y / ring.length; }
+    const shrink = (r: P2[], f: number) => r.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f] as P2);
+    const d2 = this.deedOf(bbl);
+    if (kind === "setback" && H - zc > 1) {
+      this.addVolume(shrink(ring, 0.8), zc, H, fam, t, bbl, true, true, k, false, false, "", 0, ov);
+    } else if (kind === "spire") {
+      // (a top tier with no floors to spare keeps them and carries the spire alone)
+      const z2 = zc + (H - zc) * 0.6;
+      if (H - zc > 1) {
+        this.addVolume(shrink(ring, 0.78), zc, z2, fam, t, bbl, false, false, k, false, false, "", 0, ov);
+        this.addVolume(shrink(ring, 0.56), z2, H, fam, t, bbl, true, false, k, false, false, "", 0, ov);
+      }
+      this.putInst("spire", cx, cy, H, 1 + Math.max(0, H - 60) / 120, 0, bbl);
+      d2.height = Math.max(d2.height, H + 8);
+    } else if (kind === "mast") {
+      const v = ov?.variant ?? this.variantOf(fam, k);
+      // louvres on a panel or glass front; a plain box behind a masonry one
+      const plant = !this.families[fam]?.masonry && `${v}@screen` in this.families ? `${v}@screen` : "plain";
+      this.addVolume(shrink(ring, 0.72), H, H + 4, plant, plant === "plain" ? [0.9, 0.9, 0.9] : t, bbl, true, false, k);
+      this.putInst("mast", cx, cy, H + 4, 1, 0, bbl);
+      d2.height = Math.max(d2.height, H + 8);
+    }
+    this.feat("crown:" + kind, bbl);
   }
 
   /**
@@ -2928,6 +3020,8 @@ export class RealCityLayer {
    */
   private towerTop(ring: P2[], z1: number, top: number, fam: string, t: number[], bbl: string, k: number,
     kind: "auto" | "none" | "setback" | "spire" | "mast", ov?: VolumeOv) {
+    // a crown is not the body: no second material repeated on it
+    ov = partOv(ov);
     const fb = baseOf(fam);
     const glassy = GLASSY.has(fam);
     if (kind === "none") return;
@@ -3860,7 +3954,7 @@ export class RealCityLayer {
       us.push(us[i] + (f ? (L < 0.05 ? 0 : Math.max(1, Math.round(L / f.bayW))) : L / 4));
     }
     const fh = f ? f.floorH : 4;
-    Wb.painted(f && !ov ? liveryFor(fk0, k) : null, () => {
+    Wb.painted(f && !ov?.paint ? liveryFor(fk0, k) : null, () => {
       for (let s = 0; s + 1 < secs.length; s++) {
         const A = secs[s], Bs = secs[s + 1], dz = Bs.z - A.z;
         for (let i = 0; i < n; i++) {
@@ -4516,7 +4610,7 @@ export class RealCityLayer {
    * second cladding out of its face. Streamline Moderne rounds its corners.
    * Same height and footprint as the deed's; only the shape changes.
    */
-  private styledVolume(ring: P2[], z0: number, z1: number, fam: string, t: number[], bbl: string, k: number, shop: boolean, cls: string, year: number, ov?: VolumeOv) {
+  private styledVolume(ring: P2[], z0: number, z1: number, fam: string, t: number[], bbl: string, k: number, shop: boolean, cls: string, year: number, ov?: VolumeOv, pitched = false) {
     if (ringArea(ring) < 0) ring = ring.slice().reverse();
     const style = styleOf(fam, year, z1);
     let rad = Infinity;
@@ -4525,63 +4619,94 @@ export class RealCityLayer {
     const h = (n: number) => hash01(k ^ n, this.seed);
     const fh = this.families[fam]?.floorH ?? 3.4;
     const ok = (r: P2[] | null): r is P2[] => !!r && r.length === ring.length && ringArea(r) > 0.3 * ringArea(ring) && r.every(([x, y]) => PolyGrid.inRing(ring, x, y));
-    if (!ov && simple && z0 < 0.5) {
+    // the style's own shape stands under whatever the player named; their
+    // look rides on its parts, a roof they named on the top part only
+    const ovLow = partOv(ov);
+    const vsig = ov?.variant ?? this.variantOf(fam, k);
+    // THE PLAYER'S CORNERS ride on every part of the style's shape (owner,
+    // 2026-12-11: "why do the corner settings only affect certain styles"):
+    // each part's own outline is cut or rounded, and a pitched roof is laid
+    // over the cut corners from the uncut outline (addVolume's quad)
+    const pc = ov?.corner;
+    const C = (r: P2[]) => pc === "chamfer" || pc === "round" ? this.cornered(r, pc) : r;
+    const Q = (r: P2[]) => r.length === 4 && C(r) !== r ? r : undefined;
+    if (simple && z0 < 0.5) {
       if (style === "brutalist" && z1 > 12 && h(0xb701) < 0.7) {
         const base = insetRing(ring, 2.4 + 1.6 * h(0xb702));
         if (ok(base)) {
           const b1 = z0 + Math.max(4.6, (z1 - z0) * (0.18 + 0.12 * h(0xb703)));
-          this.addVolume(base, z0, b1, fam, t, bbl, false, false, k, false, false, cls, year);
+          this.addVolume(C(base), z0, b1, fam, t, bbl, false, false, k, false, false, cls, year, ovLow);
           // a second step out on the taller ones
           const mid = z1 > 30 && h(0xb704) < 0.5 ? insetRing(ring, 1.1) : null;
           if (ok(mid)) {
             const b2 = b1 + (z1 - b1) * 0.3;
-            this.addVolume(mid, b1, b2, fam, t, bbl, false, false, k, false, false, "", year);
-            this.soffit(mid, base, b1, bbl, [0.62, 0.61, 0.58]);
-            this.addVolume(ring, b2, z1, fam, t, bbl, true, true, k, false, false, cls, year);
-            this.soffit(ring, mid, b2, bbl, [0.62, 0.61, 0.58]);
+            this.addVolume(C(mid), b1, b2, fam, t, bbl, false, false, k, false, false, "", year, ovLow);
+            this.soffit(C(mid), C(base), b1, bbl, [0.62, 0.61, 0.58]);
+            this.addVolume(C(ring), b2, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov, false, Q(ring));
+            this.soffit(C(ring), C(mid), b2, bbl, [0.62, 0.61, 0.58]);
           } else {
-            this.addVolume(ring, b1, z1, fam, t, bbl, true, true, k, false, false, cls, year);
-            this.soffit(ring, base, b1, bbl, [0.62, 0.61, 0.58]);
+            this.addVolume(C(ring), b1, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov, false, Q(ring));
+            this.soffit(C(ring), C(base), b1, bbl, [0.62, 0.61, 0.58]);
           }
-          this.lookSig.set(bbl, `${this.variantOf(fam, k)}|cantilever`); this.feat("cantilever", bbl);
-          return ring;
+          if (pc === "tower") this.cornerTurret(ring, z0, z1, fam, t, bbl, k, shop, year, ov);
+          this.lookSig.set(bbl, `${vsig}|cantilever`); this.feat("cantilever", bbl);
+          return C(ring);
         }
       }
       if (style === "contemporary" && z1 > 10 && h(0xc701) < 0.6) {
         const top = insetRing(ring, 2.2 + 1.2 * h(0xc702));
         if (ok(top)) {
           const zt = z1 - fh;
-          this.addVolume(ring, z0, zt, fam, t, bbl, true, false, k, shop, false, cls, year);
-          this.addVolume(top, zt, z1, fam, t, bbl, true, true, k, false, false, cls, year);
+          this.addVolume(C(ring), z0, zt, fam, t, bbl, true, false, k, shop, false, cls, year, ov ? { ...ov, roof: undefined } : undefined);
+          this.addVolume(C(top), zt, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov ? { ...ovLow, roof: ov.roof } : undefined, false, Q(top));
           this.popOuts(ring, fam, k, zt, bbl);
-          this.lookSig.set(bbl, `${this.variantOf(fam, k)}|setback`); this.feat("setback", bbl);
-          return top;
+          if (pc === "tower") this.cornerTurret(ring, z0, zt, fam, t, bbl, k, shop, year, ov);
+          this.lookSig.set(bbl, `${vsig}|setback`); this.feat("setback", bbl);
+          return C(top);
         }
       }
-      if (style === "moderne" && h(0x30d1) < 0.75) { ring = chamferRing(ring, 0.24, 5.5, true); this.feat("rounded", bbl); }
+      // a Moderne front rounds its corners, unless the player named theirs
+      if (style === "moderne" && !pc && h(0x30d1) < 0.75) { ring = chamferRing(ring, 0.24, 5.5, true); this.feat("rounded", bbl); }
     }
     // THE CORNERS (BuildingDesign.corner): the player's, or the street's own
-    // (streetCorner); a Moderne front that already rounded keeps its curve
-    const corner = ov ? ov.corner : z0 < 0.5 && simple && style !== "moderne" ? streetCorner(fam, cls, year, z1, k) : undefined;
+    // (streetCorner); a Moderne front that already rounded keeps its curve;
+    // "square" is the player's square corner, the street's own put aside
+    const corner = pc ?? (z0 < 0.5 && simple && style !== "moderne" ? streetCorner(fam, cls, year, z1, k) : undefined);
+    let quad: P2[] | undefined;
     if (corner === "chamfer" || corner === "round") {
-      const r = chamferRing(ring, corner === "round" ? 0.22 : 0.14, corner === "round" ? 6 : 4, corner === "round");
-      if (ringArea(r) > 0.6 * ringArea(ring)) { ring = r; this.feat(corner === "round" ? "rounded" : "chamfered", bbl); }
+      const r = this.cornered(ring, corner);
+      if (r !== ring) { quad = ring.length === 4 ? ring : undefined; ring = r; this.feat(corner === "round" ? "rounded" : "chamfered", bbl); }
     }
-    const turret = corner === "tower" && z1 - z0 >= 3 * fh ? turretRing(ring) : null;
-    this.addVolume(ring, z0, z1, fam, t, bbl, true, true, k, shop, false, cls, year, ov);
-    if (turret) {
-      // in the second material where the front has one; a period masonry
-      // tower wears a pyramid, anything else a parapet
-      const sec = ov?.second && this.families[ov.second.facade] ? ov.second.facade : null;
-      const tf = sec ? baseOf(sec) : fam;
-      const hipT = !sec && TURRET_HIP.has(baseOf(fam));
-      const zA = z0 + (shop ? Math.min(4.6, fh * 1.3) : 0), zT = z1 + fh * (hipT ? 1.25 : 1 + 0.4 * h(0x70e1));
-      const tov: VolumeOv | undefined = ov ? { ...ov, variant: sec ?? ov.variant, second: undefined, roof: undefined } : undefined;
-      this.addVolume(turret, zA, zT, tf, sec ? [1, 1, 1] : t, bbl, true, false, k, false, hipT, "", year, tov, hipT);
-      this.feat("turret", bbl);
-    }
-    if (style === "contemporary" && !ov && z0 < 0.5 && z1 > 7) this.popOuts(ring, fam, k, z1, bbl);
+    this.addVolume(ring, z0, z1, fam, t, bbl, true, true, k, shop, pitched, cls, year, ov, false, quad);
+    if (corner === "tower") this.cornerTurret(ring, z0, z1, fam, t, bbl, k, shop, year, ov);
+    if (style === "contemporary" && z0 < 0.5 && z1 > 7) this.popOuts(ring, fam, k, z1, bbl);
     return ring;
+  }
+
+  /** A ring with its convex corners cut ("chamfer") or rounded, where that keeps most of the floor; the ring itself otherwise. */
+  private cornered(ring: P2[], corner: "chamfer" | "round", only?: (i: number) => boolean): P2[] {
+    const r0 = ringArea(ring) < 0 ? ring.slice().reverse() : ring;
+    const r = chamferRing(r0, corner === "round" ? 0.22 : 0.14, corner === "round" ? 6 : 4, corner === "round", only);
+    if (r.length === r0.length || !(ringArea(r) > 0.6 * ringArea(r0))) return ring;
+    return r;
+  }
+
+  /**
+   * A CORNER TOWER at the best right-angled corner of the ring, from z0 to a
+   * storey or so over z1: in the second material where the front has one; a
+   * period masonry tower wears a pyramid, anything else a parapet.
+   */
+  private cornerTurret(ring: P2[], z0: number, z1: number, fam: string, t: number[], bbl: string, k: number, shop: boolean, year: number, ov?: VolumeOv) {
+    const fh = this.families[fam]?.floorH ?? 3.4;
+    const turret = z1 - z0 >= 3 * fh ? turretRing(ringArea(ring) < 0 ? ring.slice().reverse() : ring) : null;
+    if (!turret) return;
+    const sec = ov?.second && this.families[ov.second.facade] ? ov.second.facade : null;
+    const tf = sec ? baseOf(sec) : fam;
+    const hipT = !sec && TURRET_HIP.has(baseOf(fam));
+    const zA = z0 + (shop ? Math.min(4.6, fh * 1.3) : 0), zT = z1 + fh * (hipT ? 1.25 : 1 + 0.4 * hash01(k ^ 0x70e1, this.seed));
+    const tov: VolumeOv | undefined = ov ? { ...ov, variant: sec ?? ov.variant, second: undefined, roof: undefined, corner: undefined } : undefined;
+    this.addVolume(turret, zA, zT, tf, sec ? [1, 1, 1] : t, bbl, true, false, k, false, hipT, "", year, tov, hipT);
+    this.feat("turret", bbl);
   }
 
   /**
@@ -4855,7 +4980,7 @@ export class RealCityLayer {
     const out = (a: P2, b: P2) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / L, -(b[0] - a[0]) / L, 0]; };
     const uvW = (p: number[]) => [(p[0] + p[1]) / f.bayW * 0.7, p[2] / f.floorH];
     const L1 = Math.hypot(B[0] - A[0], B[1] - A[1]), slope = Math.hypot(Math.hypot(D[0] - A[0], D[1] - A[1]), rise);
-    W.painted(ov ? null : liveryFor(fam, k), () => {
+    W.painted(ov?.paint ? null : liveryFor(fam, k), () => {
       W.quad([C[0], C[1], z], [D[0], D[1], z], [D[0], D[1], z + rise], [C[0], C[1], z + rise], out(C, D), [[0, z / f.floorH], [L1 / f.bayW, z / f.floorH], [L1 / f.bayW, (z + rise) / f.floorH], [0, (z + rise) / f.floorH]], tint);
       W.face([[B[0], B[1], z], [C[0], C[1], z], [C[0], C[1], z + rise]], out(B, C), tint, uvW);
       W.face([[D[0], D[1], z], [A[0], A[1], z], [D[0], D[1], z + rise]], out(D, A), tint, uvW);
@@ -5127,7 +5252,7 @@ export class RealCityLayer {
   }
 
   /** One volume: walls in its family, a roof, and its trim. */
-  private addVolume(ring: P2[], z0: number, z1: number, famKey: string, tint: number[], bbl: string, crown: boolean, plant: boolean, seedK: number, shop = false, pitched = false, cls = "", year = 0, ov?: VolumeOv, hip = false) {
+  private addVolume(ring: P2[], z0: number, z1: number, famKey: string, tint: number[], bbl: string, crown: boolean, plant: boolean, seedK: number, shop = false, pitched = false, cls = "", year = 0, ov?: VolumeOv, hip = false, quad?: P2[]) {
     const fam = this.families[famKey];
     if (bbl && !this.sandbox) { let l = this.volLog.get(bbl); if (!l) this.volLog.set(bbl, (l = [])); l.push({ r: ring, z0, z1 }); }
     if (ringArea(ring) < 0) ring = ring.slice().reverse();     // counter-clockwise: outward normals
@@ -5137,7 +5262,9 @@ export class RealCityLayer {
     let ringC = [0, 0];
     for (const [x, y] of ring) { ringC[0] += x / ring.length; ringC[1] += y / ring.length; }
     let rad = 0; for (const [x, y] of ring) rad += Math.hypot(x - ringC[0], y - ringC[1]) / ring.length;
-    const mans = ov?.roof ? ov.roof === "mansard" && crown && rad > 4 && z1 - z0 > 6
+    // the player's mansard is slate over masonry (the desk offers it on
+    // nothing else; an old design that asked for it on glass draws flat)
+    const mans = ov?.roof ? ov.roof === "mansard" && fam.masonry && crown && rad > 4 && z1 - z0 > 6
       : crown && plant && !pitched && year > 1855 && year < 1915 && rad > 5
       && (famKey === "brick" || famKey === "buff" || famKey === "brownstone" || famKey === "stone" || famKey === "castiron")
       && z1 - z0 > 9 && z1 < 34 && hash01(seedK ^ 0x3a5, 7) < 0.4;
@@ -5145,16 +5272,16 @@ export class RealCityLayer {
     const style: ArchStyle = styleOf(famKey, year, z1);
     // THE FRONT'S DEPTH: the player's choice, or what a building of the new
     // century on this street does (streetDepth); undefined keeps the period's
-    const depth = ov?.depth ?? (ov ? undefined : streetDepth(famKey, cls, year, seedK));
+    const depth = ov?.depth ?? streetDepth(famKey, cls, year, seedK);
     // THE SECOND MATERIAL (BuildingDesign.second): the player's, or what a
     // building of the new century on this street does (streetSecond)
-    const second0 = ov?.second ?? (ov ? undefined : streetSecond(famKey, cls, year, seedK, depth));
+    const second0 = ov?.noSecond ? undefined : ov?.second ?? (ov?.paint ? undefined : streetSecond(famKey, cls, year, seedK, depth));
     const second = second0 && this.families[second0.facade] && !fam.glass && baseOf(second0.facade) !== baseOf(famKey)
       && (second0.at !== "top" || (zw - z0) / fam.floorH >= 4) ? second0 : undefined;
     // the owner's paint: a scheme per deed, only on the building's own
     // elevation (a shop storey and a lobby keep theirs), and never over a
     // design the player chose from a swatch
-    const livery = ov ? null : liveryFor(famKey, seedK);
+    const livery = ov?.paint ? null : liveryFor(famKey, seedK);
     if (bbl && z0 < 0.5 && !this.sandbox) this.looks.set(bbl, `${ov?.variant ?? this.variantOf(famKey, seedK)}|${tint.join(",")}|${livery?.key ?? "-"}`);
     // THE WINDOWS' OWN STONE (SKYLINE_LOOK_PLAN round 21): every punched
     // window gets a real sill under it, and on a masonry front a lintel or a
@@ -5180,7 +5307,9 @@ export class RealCityLayer {
       const wallName = "w:" + fk;
       const W = this.buf(wallName);
       // the derived top wears the building's own paint
-      W.painted(own ? livery : null, () => wallsOf(wallName, f, W, za, zb, vOff, tn, rr, own && fk0 === famKey ? second : undefined));
+      // the second material carries on up through the building's own top
+      // storey (an attic or a plant screen), so a stripe or a corner runs to the cornice
+      W.painted(own ? livery : null, () => wallsOf(wallName, f, W, za, zb, vOff, tn, rr, own ? second : undefined));
     };
     // THE BODY AND ITS TOP (topSpec). From lo to the wall head, ending in an
     // attic storey on a masonry front of four floors or more, or a louvred
@@ -5245,15 +5374,23 @@ export class RealCityLayer {
       const tops = sec?.at === "top";
       const nFl = Math.round((zw - vOff) / f.floorH);
       const zS = tops ? vOff + (nFl - (nFl >= 8 ? 2 : 1)) * f.floorH : Infinity;
-      const tAlt = (() => { const t = TINTS[baseOf(sec?.facade ?? "")] ?? [[1, 1, 1]]; return t[Math.floor(hash01(seedK ^ 0x5ec3, 3) * t.length)]; })();
+      // one colour per material, the same on every building (it was drawn
+      // per lot, so the same choice came out a different shade on each)
+      const tAlt = TINTS[baseOf(sec?.facade ?? "")]?.[0] ?? [1, 1, 1];
       const baysOf = (i: number) => { const a = rr[i], b = rr[(i + 1) % rr.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return L < 0.05 ? 0 : Math.max(1, Math.round(L / f.bayW)); };
+      // THE BAYS IT TAKES (owner, 2026-12-11: "often it will just not look
+      // right"). Every rule is symmetric about the front's middle and leaves
+      // the main material at both ends: a front under three bays keeps one
+      // material (a corner rule used to turn it whole, so a narrow lot came
+      // out all glass); stripes mirror from both ends (they ran off one end
+      // on an even count); the centre is about a third, centred, with at
+      // least a bay of the main wall each side.
       const altBay = (bays: number, k: number): boolean => {
-        if (!sec || tops || k < 0 || k >= bays) return false;
-        // a run of one or two bays at a corner turns whole
-        if (sec.at === "corners") return bays < 3 || k === 0 || k === bays - 1;
-        if (sec.at === "stripes") return bays >= 3 && k % 2 === 1 && k < bays - 1;
-        if (bays < 5) return false;
-        let c = Math.max(1, Math.round(bays / 3)); if ((bays - c) % 2) c++;
+        if (!sec || tops || k < 0 || k >= bays || bays < 3) return false;
+        if (sec.at === "corners") return k === 0 || k === bays - 1;
+        if (sec.at === "stripes") return Math.min(k, bays - 1 - k) % 2 === 1;
+        let c = Math.max(1, Math.round(bays / 3));
+        if ((bays - c) % 2) c = c > 1 && (c + 1) / bays > 0.45 ? c - 1 : c + 1;
         const k0 = (bays - c) / 2;
         return k >= k0 && k < k0 + c;
       };
@@ -5573,7 +5710,7 @@ export class RealCityLayer {
       walls("lobby", z0, lh, 0, [1, 1, 1]);
       mainWalls(lh);
       if (bbl) this.entrance(ring, bbl, famKey, cls, seedK, z1, true);
-    } else if (want === "stone" ? zw > this.families.rustic.floorH + 2.5 : !want && z0 < 0.5 && zw > 16 && !ov && hash01(seedK ^ 0x5b5, 3) < (RUSTIC_BASE[famKey] ?? 0)) {
+    } else if (want === "stone" ? zw > this.families.rustic.floorH + 2.5 : !want && z0 < 0.5 && zw > 16 && hash01(seedK ^ 0x5b5, 3) < (RUSTIC_BASE[famKey] ?? 0)) {
       // A STONE FRONT STANDS ON A RUSTICATED BASE: the ground storey in long
       // channelled blocks with round-headed openings, the string course over
       // it, the elevation proper above — Beaux-Arts, Romanesque, deco.
@@ -5599,7 +5736,10 @@ export class RealCityLayer {
     // roof
     const R = this.buf("roof");
     const r0 = R.count;
-    const rc = roofTone(famKey, cls, pitched || mans, seedK);
+    // a mansard the player named is slate, now and then copper gone green
+    // (it took a pitched roof's tone, which is as often terracotta tile)
+    const rc = mans && ov?.roof === "mansard" ? (() => { const r = hash01(seedK ^ 0x3a6, 7); return r < 0.7 ? [0.42, 0.43, 0.47] : r < 0.88 ? [0.33, 0.34, 0.37] : [0.5, 0.68, 0.6]; })()
+      : roofTone(famKey, cls, pitched || mans, seedK);
     // the long side of a four-sided footprint, for the gable, hip and sawtooth
     const longSide = () => {
       let li = 0, ll = -1;
@@ -5684,6 +5824,43 @@ export class RealCityLayer {
         Wg.face([[B[0], B[1], z1], [C[0], C[1], z1], M1], [C[1] - B[1], -(C[0] - B[0]), 0], tint, uvG);
         Wg.face([[D[0], D[1], z1], [A[0], A[1], z1], M2], [A[1] - D[1], -(A[0] - D[0]), 0], tint, uvG);
       });
+      this.note(bbl, "w:" + vk, g0);
+    } else if (pitched && quad && quad.length === 4 && ring.length > 4) {
+      // A PITCHED ROOF OVER CUT OR ROUNDED CORNERS. The ridge is the uncut
+      // outline's (a gable's the full length, a hip's pulled in); every wall
+      // of the cut outline runs up from its eave to the nearest point of the
+      // ridge, so the slopes close over the cut corners. A face that stands
+      // upright is a gable end, in the building's own wall.
+      const Q = ringArea(quad) < 0 ? quad.slice().reverse() : quad;
+      let li = 0, ll = -1;
+      for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > ll) { ll = L; li = i; } }
+      const A = Q[li], B = Q[(li + 1) % 4], C = Q[(li + 2) % 4], D = Q[(li + 3) % 4];
+      const short = Math.min(Math.hypot(C[0] - B[0], C[1] - B[1]), Math.hypot(A[0] - D[0], A[1] - D[1]));
+      const isHip = hip || ov?.roof === "hip";
+      const rise = isHip ? Math.min(4.0, short * 0.38) : Math.min(4.5, short * 0.42);
+      const M1 = [(B[0] + C[0]) / 2, (B[1] + C[1]) / 2], M2 = [(D[0] + A[0]) / 2, (D[1] + A[1]) / 2];
+      const tt = isHip ? Math.min(0.45, (short / 2) / Math.max(ll, 1)) : 0;
+      const H1 = [M1[0] + (M2[0] - M1[0]) * tt, M1[1] + (M2[1] - M1[1]) * tt], H2 = [M2[0] + (M1[0] - M2[0]) * tt, M2[1] + (M1[1] - M2[1]) * tt];
+      const rx = H1[0] - H2[0], ry = H1[1] - H2[1], r2 = Math.max(1e-6, rx * rx + ry * ry);
+      const proj = (p: P2) => { const u = Math.max(0, Math.min(1, ((p[0] - H2[0]) * rx + (p[1] - H2[1]) * ry) / r2)); return [H2[0] + rx * u, H2[1] + ry * u, z1 + rise]; };
+      const vk = ov?.variant ?? this.variantOf(famKey, seedK);
+      const Wg = this.buf("w:" + vk), g0 = Wg.count;
+      const uvG = (p: number[]) => [(p[0] + p[1]) / fam.bayW * 0.7, p[2] / fam.floorH];
+      const ends: { pts: number[][]; n: number[] }[] = [];
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i + 1) % ring.length];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L < 0.05) continue;
+        const pa = proj(a), pb = proj(b), nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L;
+        const same = Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) < 0.02;
+        const pts = same ? [[a[0], a[1], z1], [b[0], b[1], z1], pb] : [[a[0], a[1], z1], [b[0], b[1], z1], pb, pa];
+        // upright: the ridge point stands over the eave line itself
+        const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        const off = (pb[0] - mx) * nx + (pb[1] - my) * ny;
+        if (same && !isHip && Math.abs(off) < 0.25) ends.push({ pts, n: [nx, ny, 0] });
+        else R.face(pts, [nx, ny, 0.6], rc);
+      }
+      Wg.painted(livery, () => { for (const e of ends) Wg.face(e.pts, e.n, tint, uvG); });
       this.note(bbl, "w:" + vk, g0);
     } else {
       let tris: number[][] = [];
@@ -5791,7 +5968,7 @@ export class RealCityLayer {
       }
       // QUOINS. The corners of a Georgian or Beaux-Arts front are dressed in
       // alternating long and short blocks, proud of the wall.
-      if (z0 < 0.5 && zw - z0 > 5 && !ov && hash01(seedK ^ 0x9017, 3) < (QUOIN_P[famKey] ?? 0)) {
+      if (z0 < 0.5 && zw - z0 > 5 && hash01(seedK ^ 0x9017, 3) < (QUOIN_P[famKey] ?? 0)) {
         const qz0 = baseH || 0, qh = 0.62;
         for (let i = 0; i < ring.length; i++) {
           const pv = ring[(i + ring.length - 1) % ring.length], c = ring[i], nx0 = ring[(i + 1) % ring.length];
@@ -10357,10 +10534,11 @@ export class RealCityLayer {
       const base = d.facade.split("#")[0];
       if (this.families[base]) { fam = base; variant = this.families[d.facade] ? d.facade : base; }
     }
-    // a design counts as the player's only where they chose something: an
-    // untouched design is the street's choice, paint scheme and style shape
-    // included, exactly as an undesigned building
-    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base || d.depth || d.second || d.corner) ? { variant, trim: d.trim, roof: d.roof, base: d.base, depth: d.depth, second: d.second, corner: d.corner } : undefined;
+    // a design counts as the player's only where they chose something, and
+    // only in what they chose (VolumeOv): a roof, a crown or a corner keeps
+    // the street's massing, style shape, layout, paint and base; only a
+    // facade or a trim repaints, and only a form reshapes
+    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base || d.depth || d.second || d.corner) ? { variant, trim: d.trim, roof: d.roof, base: d.base, depth: d.depth, second: d.second, corner: d.corner, paint: !!(d.facade || d.trim !== undefined) } : undefined;
     const pitched = !!d && (d.roof === "gable" || d.roof === "hip") && ring.length === 4;
     const tints = TINTS[fam];
     const tint = d?.facade ? [1, 1, 1] : tints[Math.floor(hash01(k, this.seed) * tints.length)];
@@ -10387,6 +10565,12 @@ export class RealCityLayer {
     // nothing and the tower stood in its ordinary massing while the picker
     // still showed the form as chosen. The preview now runs every form dry on
     // the lot as drawn and tells the desk which fit, so it can say so.
+    const named = d?.signature ? SIGNATURE_BY_KEY.get(d.signature as SignatureKey) : undefined;
+    const sigKey = named && formFits(named, h) ? named.key
+      : !formKey && !d?.signature && TOWER_FAMS.has(fam) && fam !== "brutalist"
+        ? this.autoSignature(it.bbl, ring, h, fam, k, it.year && it.year > 1800 ? it.year : 2000, this.sandbox || it.bbl === this.preview?.bbl) : null;
+    // what the desk is told, once the building is drawn (the layout it took is known then)
+    let previewFits: string[] | null = null;
     if (this.preview && it.bbl === this.preview.bbl && this.onPreviewFits) {
       const fitsNow = SIGNATURE_FORMS.filter((f) => formFits(f, h) && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, f.key, ov, true, d?.stack)).map((f) => f.key);
       // ...and whether it can carry a pitched roof: the gable and hip are cut
@@ -10394,61 +10578,95 @@ export class RealCityLayer {
       // On a form, that is its top tier's outline.
       const topNow = formKey ? (formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[] }[] | null)?.at(-1)?.ring ?? ring : ring;
       if (topNow.length === 4) fitsNow.push("roof:gable", "roof:hip");
-      this.onPreviewFits(fitsNow);
+      // ...and the front it is drawn in, so the desk offers the second
+      // materials this family pairs with, or says why there are none
+      fitsNow.push(`fam:${fam}`);
+      // a second material by the bay needs a front three bays wide (addVolume's altBay)
+      const bw = this.families[fam]?.bayW ?? 3;
+      if (ring.some((p, i) => { const q = ring[(i + 1) % ring.length]; return Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / bw) >= 3; })) fitsNow.push("second:bays");
+      if (this.families[fam]?.glass) fitsNow.push("front:glass");
+      // a tower the street gives a landmark form keeps it, top and all
+      if (sigKey && !named && fitsNow.includes(sigKey)) fitsNow.push("street:landmark");
+      if (this.families[fam]?.masonry) fitsNow.push("front:masonry");
+      // a corner tower needs a square corner with two long enough fronts
+      if (turretRing(ringArea(ring) < 0 ? ring.slice().reverse() : ring)) fitsNow.push("corner:tower");
+      previewFits = fitsNow;
     }
-    const named = d?.signature ? SIGNATURE_BY_KEY.get(d.signature as SignatureKey) : undefined;
-    const sigKey = named && formFits(named, h) ? named.key
-      : !ov && !d?.crown && !d?.signature && TOWER_FAMS.has(fam) && fam !== "brutalist"
-        ? this.autoSignature(it.bbl, ring, h, fam, k, it.year && it.year > 1800 ? it.year : 2000, this.sandbox || it.bbl === this.preview?.bbl) : null;
     if (sigKey && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, sigKey, ov, false, named ? d?.stack : undefined)) {
       this.dynHeight.set(it.bbl, h);
+      if (previewFits) this.onPreviewFits?.(previewFits);
       return;
     }
     // THE PLAYER'S FORM (citygen/forms.mjs): a setback, a court, a tower on a
     // base — the same tiers the desk measured for the pro forma.
     const tiers = formKey && !named ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[]; base: number; top: number }[] | null : null;
     let topZ = h;
+    // THE CROWN THE PLAYER NAMED STANDS INSIDE THE PRICED HEIGHT (owner,
+    // 2026-12-11: "some roof and crown settings affect the building shape").
+    // A setback or a spire used to be laid on top of the full building as
+    // extra windowed storeys (a spire was three) that no floor count held;
+    // now its tiers are the top floors themselves, set back. A mast's plant
+    // box is not a storey: it is louvred, not windowed, on the roof.
+    const crownKind: "auto" | "none" | "setback" | "spire" | "mast" = d?.roof ? "none" : d?.crown && crownFits(d.crown, it.floors) ? d.crown as "none" | "setback" | "spire" | "mast" : "auto";
+    const storey = h / Math.max(1, it.floors);
+    const crownFl = crownKind === "setback" ? (it.floors >= 20 ? 2 : 1) : crownKind === "spire" ? (it.floors >= 30 ? 5 : 3) : 0;
+    let take = crownFl * storey;
+    let layout: "row" | "court" | null = null;
     if (tiers) {
       // THE TOP is the tallest tier, not the last one listed: an L-plan's end
       // wing or a Y-plan's third wing is drawn last and stands lower, and a
       // crown laid at the building's height on its footprint hung in the air
       let ti = tiers.length - 1;
       tiers.forEach((tr, i) => { if (tr.top > tiers[ti].top + 0.01) ti = i; });
+      // the body, for the second material: the tier with the most wall
+      let bi = 0;
+      tiers.forEach((tr, i) => { if (tr.top - tr.base > tiers[bi].top - tiers[bi].base + 0.01) bi = i; });
+      // the crown's floors come off the top tier, where it has them to give
+      if (take > 0 && tiers[ti].top - tiers[ti].base >= take + 2 * storey) tiers[ti] = { ...tiers[ti], top: tiers[ti].top - take };
+      else take = 0;
+      // the player's corners on every tier's own outline; a corner tower at
+      // the foot of the tallest-standing ground tier
+      const pc = d?.corner;
+      const C = (r: P2[]) => pc === "chamfer" || pc === "round" ? this.cornered(r, pc) : r;
       tiers.forEach((tr, i) => {
         const last = i === ti;
         // a pitched roof the player chose goes on the top tier (it was
         // dropped on every form, so a gable or a hip drew flat)
         const pitchTop = last && tr.ring.length === 4 && (d?.roof === "gable" || d?.roof === "hip");
-        this.addVolume(tr.ring, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, pitchTop, tr.base < 0.5 || last ? it.cls : "", 0, ov);
+        const r = C(tr.ring);
+        this.addVolume(r, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, pitchTop, tr.base < 0.5 || last ? it.cls : "", 0, !ov ? ov : { ...(i === bi ? ov : partOv(ov)), roof: last ? ov.roof : undefined }, false, r !== tr.ring ? tr.ring : undefined);
       });
-      topRing = tiers[ti].ring;
-      topZ = tiers[ti].top;
-    } else if (d?.crown === "cake" && crownFits("cake", it.floors)) {
-      // the wedding cake: a full-lot base, a terrace, a slim shaft
-      const at = (f: number) => ring.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f] as P2);
-      const h1 = h * 0.55, h2 = h * 0.82;
-      this.addVolume(ring, 0, h1, fam, tint, it.bbl, true, false, k, shop, false, it.cls, 0, ov);
-      this.addVolume(at(0.84), h1, h2, fam, tint, it.bbl, true, false, k, false, false, "", 0, ov);
-      topRing = at(0.68);
-      this.addVolume(topRing, h2, h, fam, tint, it.bbl, true, true, k, false, false, it.cls, 0, ov);
-    } else if (!d?.crown && this.lotMassing(ring, h, fam, tint, it, k, shop, pitched, ov, !!d?.facade)) {
-      // a low building on a wide lot: a row of houses or a block round a court
+      if (pc === "tower") {
+        let gi = -1;
+        tiers.forEach((tr, i) => { if (tr.base < 0.5 && (gi < 0 || tr.top > tiers[gi].top)) gi = i; });
+        if (gi >= 0) this.cornerTurret(tiers[gi].ring, 0, tiers[gi].top, fam, tint, it.bbl, k, shop, it.year && it.year > 1800 ? it.year : 2000, ov);
+      }
+      topRing = C(tiers[ti].ring);
+      topZ = tiers[ti].top + take;
+    } else if ((layout = this.lotMassing(ring, h, fam, tint, it, k, shop, pitched, ov, !!d?.facade))) {
+      // a low building on a wide lot: a row of houses or a block round a
+      // court has no one top to crown (the desk says so)
+      take = -1;
     } else {
       const yr = it.year && it.year > 1800 ? it.year : 2000;
       // a tower nobody designed takes its period's massing, as the
       // generator's towers do; a designed one keeps the player's shape
-      if (!ov && !d?.crown && h >= 40 && TOWER_FAMS.has(fam) && fam !== "brutalist") topRing = this.massing(ring, 0, h, fam, tint, it.bbl, k, shop, it.cls, yr);
-      else if (!pitched && (!(d?.roof) || d?.corner)) topRing = this.styledVolume(ring, 0, h, fam, tint, it.bbl, k, shop, it.cls, yr, ov);
-      else this.addVolume(ring, 0, h, fam, tint, it.bbl, true, true, k, shop, pitched, it.cls, yr, ov);
+      // massing or the style's own shape stands whatever else the player
+      // named (a roof or a crown used to drop both, so one click reshaped it)
+      if (take >= h - 2 * storey) take = 0;
+      if (h >= 40 && TOWER_FAMS.has(fam) && fam !== "brutalist") topRing = this.massing(ring, 0, h - take, fam, tint, it.bbl, k, shop, it.cls, yr, ov);
+      else topRing = this.styledVolume(ring, 0, h - take, fam, tint, it.bbl, k, shop, it.cls, yr, ov, pitched);
     }
     if (!it.construction) {
       // a crown the player named; otherwise the period's own. A roof the
       // player named IS the top: the period's crown is not drawn over it
       // (it was, so "Flat" on a tower still grew a stepped crown, and a
       // gable or a mansard was laid on each step of it).
-      const kind = d?.roof ? "none" : d?.crown && d.crown !== "cake" && crownFits(d.crown, it.floors) ? d.crown : "auto";
-      this.towerTop(topRing, topZ, topZ, fam, tint, it.bbl, k, kind as "auto" | "none" | "setback" | "spire" | "mast", ov);
+      if (take < 0) { if (crownKind === "auto") this.towerTop(topRing, topZ, topZ, fam, tint, it.bbl, k, "auto", ov); }
+      else if (crownKind === "setback" || crownKind === "spire" || crownKind === "mast") this.playerCrown(topRing, topZ - take, topZ, fam, tint, it.bbl, k, crownKind, ov);
+      else this.towerTop(topRing, topZ, topZ, fam, tint, it.bbl, k, crownKind, ov);
     }
+    if (previewFits) this.onPreviewFits?.(layout ? [...previewFits, `layout:${layout}`] : previewFits);
     // every deed of the site carries the building's height, so a pointer on
     // any part of it picks the building (pickAt) and nothing is drawn as an
     // empty lot under it
@@ -10460,11 +10678,11 @@ export class RealCityLayer {
    * across a 60 m frontage were never built as one slab under one roof: a
    * street style goes up as a ROW of houses, each its own frontage, paint
    * and roofline; a big apartment or office block as a PERIMETER BLOCK, four
-   * wings round a light court. Four-sided footprints only; returns false
-   * where the building stays one volume.
+   * wings round a light court. Four-sided footprints only; returns the
+   * layout drawn, or null where the building stays one volume.
    */
-  private lotMassing(ring: P2[], h: number, fam: string, tint: number[], it: PlayerItem, k: number, shop: boolean, pitched: boolean, ov: VolumeOv | undefined, chose: boolean): boolean {
-    if (ring.length !== 4 || h > 26) return false;
+  private lotMassing(ring: P2[], h: number, fam: string, tint: number[], it: PlayerItem, k: number, shop: boolean, pitched: boolean, ov: VolumeOv | undefined, chose: boolean): "row" | "court" | null {
+    if (ring.length !== 4 || h > 26) return null;
     if (ringArea(ring) < 0) ring = ring.slice().reverse();
     const yr = it.year && it.year > 1800 ? it.year : 2000;
     // edge i of the four, wrapping: li + 3 runs past the end of the ring
@@ -10475,6 +10693,7 @@ export class RealCityLayer {
     const housing = it.cls === "multifamily" || it.cls === "retail" || it.cls === "mixed";
     const rowStyle = (style === "victorian" || style === "vernacular" || style === "tudor" || style === "spanish") && !GLASSY.has(fam) && !TOWER_FAMS.has(fam) && h <= 19;
     const lerp = (a: P2, b: P2, t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const pc = ov?.corner === "chamfer" || ov?.corner === "round" ? ov.corner : undefined;
     if (rowStyle && housing && L > 24 && S < 40) {
       // the row: frontages of 6-9 m along the long side (a brownstone is 6,
       // a walk-up 7.5, a two-flat 9), each house its own deed-seed, so its
@@ -10486,25 +10705,41 @@ export class RealCityLayer {
         const t0 = j / n, t1 = (j + 1) / n, kj = (k * 31 + j * 7919) >>> 0;
         const r: P2[] = [lerp(A, B, t0), lerp(A, B, t1), lerp(D, C, t1), lerp(D, C, t0)];
         const tn = chose ? tint : (TINTS[fam] ?? [[1, 1, 1]])[Math.floor(hash01(kj, this.seed) * (TINTS[fam]?.length ?? 1))];
-        this.addVolume(r, 0, h, fam, tn, it.bbl, true, true, kj, shop, pitched, it.cls, yr, ov);
+        // the player's corners are the row's own: the outer corners of the
+        // end houses, not every party wall
+        const rc = pc && (j === 0 || j === n - 1) ? this.cornered(r, pc, (i) => j === 0 && (i === 0 || i === 3) || j === n - 1 && (i === 1 || i === 2)) : r;
+        this.addVolume(rc, 0, h, fam, tn, it.bbl, true, true, kj, shop, pitched, it.cls, yr, ov, false, rc !== r ? r : undefined);
       }
+      if (ov?.corner === "tower") this.cornerTurret(ring, 0, h, fam, tint, it.bbl, k, shop, yr, ov);
       this.feat("row", it.bbl);
-      return true;
+      return "row";
     }
     if (S > 34 && L > 34 && it.cls !== "industrial" && it.cls !== "retail") {
       // the perimeter block: wings 11-14 m deep, the depth a floor can be
       // lit from both faces, round an open court
       const dw = Math.min(14, Math.max(11, S * 0.26));
       const inner = insetRing(ring, dw);
-      if (!inner || inner.length !== 4 || ringArea(inner) < 0.12 * ringArea(ring)) return false;
+      if (!inner || inner.length !== 4 || ringArea(inner) < 0.12 * ringArea(ring)) return null;
+      // the player's corners on the block's outer corners: each corner's cut
+      // (or curve) is split at its middle between the two wings that meet there
+      const cut = pc ? this.cornered(ring, pc) : ring;
+      const m = cut.length / 4;
+      const per = cut !== ring && Number.isInteger(m) ? [0, 1, 2, 3].map((i) => cut.slice(i * m, i * m + m)) : null;
+      const half = (pts: P2[], first: boolean): P2[] => {
+        if (pts.length % 2) { const c = (pts.length - 1) / 2; return first ? pts.slice(0, c + 1) : pts.slice(c); }
+        const mid: P2 = [(pts[0][0] + pts[pts.length - 1][0]) / 2, (pts[0][1] + pts[pts.length - 1][1]) / 2];
+        return first ? [...pts.slice(0, pts.length / 2), mid] : [mid, ...pts.slice(pts.length / 2)];
+      };
       for (let i = 0; i < 4; i++) {
         const r: P2[] = [ring[i], ring[(i + 1) % 4], inner[(i + 1) % 4], inner[i]];
-        this.addVolume(r, 0, h, fam, tint, it.bbl, true, i === li, k, shop && (i === li || i === (li + 2) % 4), pitched, it.cls, yr, ov);
+        const rc: P2[] = per ? [...half(per[i], false), ...half(per[(i + 1) % 4], true), inner[(i + 1) % 4], inner[i]] : r;
+        this.addVolume(rc, 0, h, fam, tint, it.bbl, true, i === li, k, shop && (i === li || i === (li + 2) % 4), pitched, it.cls, yr, ov, false, per ? r : undefined);
       }
+      if (ov?.corner === "tower") this.cornerTurret(ring, 0, h, fam, tint, it.bbl, k, shop, yr, ov);
       this.feat("court", it.bbl);
-      return true;
+      return "court";
     }
-    return false;
+    return null;
   }
 
   setPlayerBuildings(items0: PlayerItem[], force = false) {

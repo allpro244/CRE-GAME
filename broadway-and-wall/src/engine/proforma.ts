@@ -62,11 +62,12 @@ import { BUILT_CLASSES, CONSTRUCTION_LENDER } from "./types";
 import { productOf, productCapSpread, layoutProduct, productHardCostBase, productBuildMonths, anchorShare, type ProductKey, type ProductSite } from "./products";
 import { openingVac, CITY_STOCK, BUILD_MONTHS, PLAN_LEAD_M, forwardVacancy, turnoverYr, reletMonths, betweenTenantsSf, LEASE_TERM_M } from "./market";
 import { packageOf } from "./space";
-import { AGENT_FEE } from "./leasing";
+import { EXCLUSIVE_FEE } from "./leasing";
 import {
   HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult,
-  rentableRatio, marketRentPsfYr, opexPsf, locOpexMult, RECOVERY_RATE, MGMT_FEE, noiYr, noiLines, devNoiTriple, capRateFor,
+  rentableRatio, marketRentPsfYr, useRentPsfYr, opexPsf, locOpexMult, RECOVERY_RATE, MGMT_FEE, noiYr, noiLines, devNoiTriple, capRateFor, useRentableSf,
   taxRate, taxBorneShare, physicalMaxFloors, scoreVacOf, overallScore, locationRentMult, DEV_MARGIN, idleLandCarryRate,
+  legMemoOpen, legMemoClose, legMemoNow,
 } from "./value";
 
 const clampP = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -454,23 +455,11 @@ export const clamp01 = (x: number) => Math.max(0, Math.min(1, x ?? 0.5));
 
 // The buildable envelope, and nothing else. Ashport has no use districts —
 // any class on any lot — so the only limit is how much floor area the FAR
-// allows, and how much of the lot you choose to cover with it.
-// ...WITH ONE EXCEPTION: land zoned for agriculture (the region map's farms)
-// carries no building envelope at all until the board rezones it
-// (landdev.ts) — the town-wide FAR-2 floor is for town lots, not for a field.
+// allows, and how much of the lot you choose to cover with it. Every town lot
+// carries at least FAR 2 (a walk-up).
 export function farMaxFor(rec: { farMaxComm: number; farMaxRes: number; zoneDist?: string }): number {
-  // farmland, and a plat's common land (OS: its parks and pond, landdev.ts hoaRecords), carry no envelope
-  if (rec.zoneDist === "AG" || rec.zoneDist === "OS") return 0;
-  // A SUBURBAN DISTRICT MEANS WHAT IT SAYS. The town-wide FAR-2 floor is the
-  // island's (every downtown lot carries at least a walk-up); a rezoning to
-  // R-2 at FAR 0.6 is the board granting houses and two-flats, and flooring it
-  // at 2 handed every plat lot a three-storey apartment envelope nobody
-  // approved (landdev.ts REZONE).
-  if (LOW_DENSITY_ZONES.has(rec.zoneDist ?? "")) return Math.max(rec.farMaxComm, rec.farMaxRes);
   return Math.max(rec.farMaxComm, rec.farMaxRes, 2);
 }
-/** Districts whose stated envelope is the envelope: the region's suburban residential zones (landdev.ts; an unpacked neighbourhood's R-1, unpack.ts; a farm rezoned for a neighbourhood centre, C-N, towngrowth.ts). */
-export const LOW_DENSITY_ZONES: ReadonlySet<string> = new Set(["R-2", "R-1", "C-N"]);
 
 /**
  * THE SAME CAP, STATED AS A SHARE, so the dial and the planner cannot hold
@@ -683,6 +672,26 @@ export function maxFloorsFor(
   return byUse === undefined ? physical : Math.min(physical, byUse);
 }
 
+/**
+ * THE ZONING ENVELOPE OF A USE ON A LOT: every footprint a new building may
+ * take, widest first, in whole percents of the lot, and the storeys the lot
+ * carries at each (maxFloorsFor). The build desk draws its outline from this,
+ * finds the widest plate for a height in it and reads the tallest scheme off
+ * it, so the drawing, the dial and the priced plan are one reading.
+ *
+ * Whole percents are the desk's own unit (a draft stores coverage to two
+ * places). Three loops used to walk the range by adding 0.01 or 0.05 in
+ * floating point; the sum drifts, so a footprint could pass at 0.6500000001
+ * and be stored as 0.65, where one storey fewer fits. The desk then drew nine
+ * floors and the engine priced eight (measured 2026-12-08: 135 of 16,387
+ * schemes on 400 lots).
+ */
+export function zoningEnvelope(rec: Parameters<typeof maxFloorsFor>[0], use: DevUse): { c: number; f: number }[] {
+  const out: { c: number; f: number }[] = [];
+  for (let i = Math.round(maxCoverageFor(use) * 100), lo = Math.round(MIN_COVERAGE * 100); i >= lo; i--) out.push({ c: i / 100, f: maxFloorsFor(rec, i / 100, use) });
+  return out;
+}
+
 // The parcel as it will exist once the building is up — what the rent, the
 // cap rate and the leasing costs all have to be read against.
 // ...AS IT WILL BE DELIVERED. This took `devMix(use)` and ignored the
@@ -721,9 +730,7 @@ export function marketConstructionQuote(econ: Econ, mix: UseMix, costTotal = 0):
  * pitch, published on econ.deskPx), the same law the player's quotes are
  * priced on (`deskQuote`). A named desk, or the regional volume desk. Every
  * construction coupon in the engine is this: rival takeovers of a stalled job
- * (rivals.ts), home builders' lines (homes.ts) and the builder's residual
- * (homeprice.ts) and land developers' A&D loans (growth.ts, on the desk's
- * land-loan loss class) each carried a private flat spread (2.4, or 2.6 + 0.6).
+ * (rivals.ts) once carried a private flat spread (2.4, or 2.6 + 0.6).
  */
 export function constructionRatePct(e: Pick<Econ, "indexRate"> & Partial<Pick<Econ, "deskPx">>, lender?: string, rel = 0, cls: "construction" | "land" = "construction"): number {
   const desks = constructionDesks();
@@ -978,6 +985,14 @@ export interface ProFormaInput {
     shell?: boolean;
     /** This project's hard cost against the market index — see `projectCostMult` (dev.ts). */
     costMult?: number;
+    /**
+     * This job's own tender, for the gross feet the scheme comes to
+     * (contractors.ts tenderQuote, bound to the state by dev.ts
+     * planDevelopment): the bid it would be let at today against the index
+     * `econ.costIdx` carries. Absent, the job is priced at the index (the land
+     * market's residual, which prices a typical job and not this one).
+     */
+    bidOf?: (gsf: number) => { gc: number; name: string; markup: number; ratio: number } | null;
     /** A chosen building form (BuildingDesign.form): floor area kept and facade per sf, against the plain block. */
     form?: { retained: number; skin: number };
     /**
@@ -1024,6 +1039,8 @@ export interface ProForma {
   gsf: number;
   rentable: number;
   hardCost: number;
+  /** The tender the hard cost was struck on (custom.bidOf): the contractor and its markup over direct cost. */
+  bid?: { gc: number; name: string; markup: number };
   softCost: number;
   demo: number;
   contingency: number;
@@ -1045,6 +1062,17 @@ export interface ProForma {
   leaseUpForgone: number;
   /** Everything in the basis except the dirt: build, reserves, points. */
   nonLandBasis: number;
+  /**
+   * THE FACTS UNDER THE INCOME, BY USE, for a pro forma the player fills in
+   * with its own market view (engine/yourStudy.ts): each use's rentable
+   * feet, its operating cost a year and the share of it tenants pay back.
+   * The same stack `noiLines` reads. Absent on a lean pricing.
+   */
+  useLines?: Partial<Record<BuiltClass, { sf: number; opex: number; recovery: number; street: number }>>;
+  /** The share of the building whose income is the market's (the rest is a signed build-to-suit or anchor lease). */
+  marketShare: number;
+  /** The empty floors' running cost and the unpaid coupon, already in the lease-up budget (`leaseUp`): not counted again in the income forgone. */
+  leaseUpCovered: number;
   stabNoi: number;
   /** The market share's income stack, line by line (value.ts noiLines): adds up to the market part of `stabNoi`; a build-to-suit share is the difference. */
   noiLines: ReturnType<typeof noiLines>;
@@ -1101,7 +1129,26 @@ export type LtcSizedBy =
 const TAKEOUT_LEASE_M = 24;
 /** The coverage a mini-perm converts on, on income in place (1.20-1.30x on construction and mini-perm term sheets) [S~]. */
 const DSCR_TAKEOUT = 1.25;
+function useLinesOf(asBuilt: ParcelRecord, econ: Econ, mix: UseMix): NonNullable<ProForma["useLines"]> {
+  const out: NonNullable<ProForma["useLines"]> = {};
+  for (const k in mix) {
+    const u = k as BuiltClass;
+    if (!((mix[u] ?? 0) > 0)) continue;
+    const sf = useRentableSf(asBuilt, u);
+    // `street`: today's asking rent for this use in a building like this one
+    // (new, its quality, its location; value.ts useRentPsfYr at today's
+    // rents, not the underwritten forward ones): what the "street rents"
+    // button writes into the player's study, to change as it likes.
+    out[u] = { sf, opex: sf * opexPsf(u, econ, false) * locOpexMult(asBuilt, econ, u), recovery: RECOVERY_RATE[u], street: useRentPsfYr(asBuilt, econ, "good", u) };
+  }
+  return out;
+}
 export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaInput): ProForma | null {
+  // (the rent legs of this pro forma's own building are read once: value.ts legMemoOpen)
+  const outer = legMemoNow();
+  try { return developmentProFormaOf(rec, econ, o); } finally { legMemoClose(outer); }
+}
+function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput): ProForma | null {
   if (!rec || !rec.lotArea) return null;
   const spec = o.spec ?? 0.5;
   const contract: Contract = o.contract ?? "gmp";
@@ -1112,8 +1159,8 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   // rules below (the 60% street-wall base, the plate ladder) are about a
   // building on a street, and a centre or a distribution box is not one.
   const prod = custom?.product && !custom.shell ? productOf(custom.product.key) : undefined;
-  // the grocer's own store is underwritten on its sales; where they are not known (the islands) there is no such scheme
-  if (prod?.key === "grocery" && rec.grocerSales === undefined) return null;
+  // the grocer's own store is underwritten on its sales, which no lot here knows: there is no such scheme
+  if (prod?.key === "grocery") return null;
   if (custom?.product && (!prod || prod.use !== o.use)) return null;
   const site = prod ? layoutProduct(prod, rec.lotArea, o.coverage) : null;
   if (prod && !site) return null;
@@ -1134,11 +1181,20 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   // plate gives up a tenth of itself and a narrow one gives up a third.
   // A FORM keeps less floor than the block it is cut from (a court, a
   // setback's terraces) and wraps it in more wall: both measured on the
-  // form's own tiers (citygen/forms.mjs formMetrics), 1 for the plain block
-  // (never above 1: a podium that fills the lot past the scheme's coverage
-  // is not floor area the coverage limit lets it have)
+  // form's own tiers (citygen/forms.mjs formMetrics), 1 for the plain block.
+  // NEVER ABOVE 1, and the bound is a definition, not a rail: every form is
+  // cut from the block on the scheme's footprint (forms.mjs onFootprint,
+  // heldIn), because the coverage limit is the ground floor's too. It was a
+  // rail until 2026-12-08: the retail base and the podium were drawn to the
+  // lot line and measured up to 1.75, on all 10,527 of their offers across
+  // the reference town's vacant lots (0 since; test/build-studio.mjs fails
+  // on the first). A design saved before that still carries its old measure
+  // and is priced, and drawn (RealCity buildItem), as the block.
   // (a product's form is its site plan: no form, no facade multiplier)
-  const formKept = custom?.form && !site ? clampP(custom.form.retained, 0.3, 1) : 1;
+  // The low bound is a guard against a bad number, not a floor on the form:
+  // a steep pyramid of the player's own steps keeps a fifth of the block or
+  // less, and a 0.3 rail there priced floors the drawing does not have.
+  const formKept = custom?.form && !site ? clampP(custom.form.retained, 0.05, 1) : 1;
   const formSkin = custom?.form && !site ? clampP(custom.form.skin, 0.8, 3) : 1;
   const plate = rec.lotArea * cov * formKept;
   // GROSS is what we store and what zoning/cost read. Rentable is what you
@@ -1146,7 +1202,7 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   // which is why every new building's income used to be struck on cores.
   const envelope = rec.lotArea * (o.envelopeFar ?? farMaxFor(rec));
   // A product inside its envelope draws its site plan; one the envelope cannot
-  // hold (a farm, FAR 0) is not offered — shrinking it would be another building.
+  // hold is not offered — shrinking it would be another building.
   if (site && site.gsf > envelope + 1) return null;
   const gsf = site ? site.gsf : Math.round(Math.min(rec.lotArea * cov * fl * formKept, envelope) / 100) * 100;
   const rentable = Math.round((gsf * rentableRatio(plate, fl)) / 100) * 100;
@@ -1176,9 +1232,14 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   // A product is priced as its own job — shell, power, the paved acres and the
   // landscaped ones (products.ts) — and then exactly as every other building:
   // the cost index, the contract, the spec, this site's own bid.
+  // ...and at THIS JOB'S OWN BID, not the town's average one: the tender is
+  // run for the feet the scheme came to, and the hard cost is direct cost
+  // times one plus the bid that won it (contractors.ts tenderQuote).
+  const bid = custom?.bidOf?.(gsf) ?? null;
+  const bidK = bid ? bid.ratio : 1;
   const hardCost = site && prod
-    ? Math.round(productHardCostBase(prod, site) * econ.costIdx * (1 + CONTRACT_PREMIUM[contract]) * specK * (custom?.costMult ?? 1))
-    : Math.round(gsf * overMix(mix, (u) => HARD_COST_PSF[u] * constructionTypeMult(u, fl)) * econ.costIdx * heightPremium(fl) * (1 + CONTRACT_PREMIUM[contract]) * specK * (custom?.costMult ?? 1) * (1 + EXTERIOR_CLOSURE_SHARE * (formSkin - 1)));
+    ? Math.round(productHardCostBase(prod, site) * econ.costIdx * bidK * (1 + CONTRACT_PREMIUM[contract]) * specK * (custom?.costMult ?? 1))
+    : Math.round(gsf * overMix(mix, (u) => HARD_COST_PSF[u] * constructionTypeMult(u, fl)) * econ.costIdx * bidK * heightPremium(fl) * (1 + CONTRACT_PREMIUM[contract]) * specK * (custom?.costMult ?? 1) * (1 + EXTERIOR_CLOSURE_SHARE * (formSkin - 1)));
   const softCost = Math.round(hardCost * SOFT_COST);
   const demo = !o.asIfVacant ? wreckCost(rec.bldgArea, econ.costIdx) : 0;
   const contingency = Math.round((hardCost + softCost) * CONTINGENCY);
@@ -1194,6 +1255,7 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   const asBuilt = prod
     ? ({ ...asBuilt0, product: prod.key, ...(draw !== undefined ? { retailDraw: draw } : {}) } as ParcelRecord)
     : asBuilt0;
+  legMemoOpen(asBuilt);
 
   // THE LEASE-UP RESERVE.
   //
@@ -1242,7 +1304,7 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   const rentPsf0 = marketRentPsfYr(asBuilt, uw, "good");
   // A product's spec space pays its own commission on its own term (products.ts lcPct x termY).
   // THE COMMISSION IS THE STREET'S (2026-11-22): a new building is let by a
-  // leasing exclusive, paid AGENT_FEE (6%, the top of the 4-6% of aggregate
+  // leasing exclusive, paid EXCLUSIVE_FEE (6%, the top of the 4-6% of aggregate
   // base rent the trade charges; leasing.ts, sourced there) on the FACE rent
   // over the market's lease term for the use (LEASE_TERM_M, sourced in
   // market.ts) — the same law the player's exclusive pays. The face is the
@@ -1252,7 +1314,7 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   const lcPsf = prod
     ? rentPsf0 * prod.lease.termY * prod.lcPct
     : rentPsf0 * overMix(mix, (u) => (u === "multifamily" ? 0
-      : (LEASE_TERM_M[u] / 12) * AGENT_FEE / Math.max(0.05, 1 - packageOf(econ, u))));
+      : (LEASE_TERM_M[u] / 12) * EXCLUSIVE_FEE / Math.max(0.05, 1 - packageOf(econ, u))));
   // LEASE-UP DURATION IS WHAT THE MARKET LETS (2026-11-07). A new building
   // lets from every tenant shopping — growth and every tenant whose lease is
   // up (flight to quality) — and wins them in proportion to its share of the
@@ -1372,7 +1434,9 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   const marketStabNoi = noi3 ? noi3.uw : noiYr(asBuilt, uw, "good", true, undefined, stabOccOf);
   const stabLines = (o.lean ? undefined : noi3 ? noi3.lines : noiLines(asBuilt, uw, "good", true, undefined, stabOccOf)) as ReturnType<typeof noiLines>;
   let stabNoi = marketStabNoi;
+  let marketShare = 1;
   if (btsShare > 0 && bts) {
+    marketShare = 1 - btsShare;
     const opex = overMix(mix, (u) => opexPsf(u, econ, false) * locOpexMult(asBuilt, econ, u));
     const recovery = overMix(mix, (u) => RECOVERY_RATE[u]);
     const egiPsf = bts.rentPsf + opex * recovery;
@@ -1391,20 +1455,8 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
     for (const a of prod.anchors) {
       const each = Math.floor((rentable * a.share) / a.n);
       if (each <= 0) continue;
-      // A GROCER PAYS OUT OF ITS SALES (region: rec.grocerSales, towngrowth.ts).
-      // Where the trade area's food spending is known, the grocer's rent is
-      // what its sales carry: a food retailer's whole occupancy cost — base
-      // rent plus the NNN charges — runs a median 3.16% of sales (Karabus
-      // food-retail occupancy survey: 2.43-4.88%, median 3.16%; appraisal
-      // practice caps grocers' total occupancy near 4%) [S]. The NNN part is
-      // what this building recovers from it (the same opex and recovery the
-      // NOI stack below charges), so the base rent is the rest. Elsewhere
-      // (the islands) it is the inline rent times the product's ratio, as before.
-      let rentRaw = rentPsf0 * a.rentRatio;
-      if (a.label === "grocer" && rec.grocerSales !== undefined) {
-        const nnn = overMix(mix, (u) => opexPsf(u, econ, false) * locOpexMult(asBuilt, econ, u)) * overMix(mix, (u) => RECOVERY_RATE[u]);
-        rentRaw = Math.max(0, (GROCER_OCCUPANCY * rec.grocerSales) / (each * a.n) - nnn);
-      }
+      // an anchor's rent is the inline rent times the product's ratio
+      const rentRaw = rentPsf0 * a.rentRatio;
       for (let i = 0; i < a.n; i++) {
         anchors.push({
           name: "", sector: prod.use === "industrial" ? "logistics" : a.label === "big box" ? "apparel" : "food",
@@ -1427,6 +1479,7 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
     }
     const inlineShare = Math.max(0, 1 - anchorSf / Math.max(1, rentable));
     stabNoi = marketStabNoi * inlineShare + aNoi;
+    marketShare = inlineShare;
   }
   // THE EXIT YIELD IS THE MARKET'S CAP PLUS THE PROPERTY TAX, and nothing is
   // counted twice. `stabNoi` is NOI BEFORE property tax (value.ts noiYr: the
@@ -1693,9 +1746,12 @@ export function developmentProForma(rec: ParcelRecord, econ: Econ, o: ProFormaIn
   return {
     asBuilt, mix, floors: fl, coverage: cov, gsf, rentable,
     hardCost, softCost, demo, contingency, leaseUp, anchorCost, costTotal, months,
+    ...(bid ? { bid: { gc: bid.gc, name: bid.name, markup: bid.markup } } : {}),
     ltc, ltcMax, ltcSizedBy, ratePct, lender: cq.lender, points: cq.points, commitment, interestReserve, pointsCost,
     leaseUpForgone,
     nonLandBasis: costTotal + interestReserve + pointsCost,
+    marketShare, leaseUpCovered: Math.round((carry + deficit) * (1 - btsShare)),
+    ...(o.lean ? {} : { useLines: useLinesOf(asBuilt, econ, mix) }),
     stabNoi, noiLines: stabLines, exitCap, capToday, exitYieldPct, taxYr1, abate,
     landCarryRate: landCarryFactor(months, econ),
     bts, btsShare,

@@ -24,6 +24,7 @@
 // boulevard — each of which draws its own surface. A rasterized coverage
 // metric is computed at the end and printed, so a regression shows up as a
 // number instead of as a screenshot somebody has to notice.
+import { OPENING_YEAR } from "./opening.mjs";
 import {
   mulberry32, makeProjection, polygonArea, ringArea, centroid,
   insetRing, insetRingPerp, clipRingHalfPlane, bboxOfRing,
@@ -401,11 +402,11 @@ const TOWER_H_CORE = 29;
 export const FLAVOR = {
   // `assemble` is how hard the twentieth century bought this district up and
   // threw the lots together. Downtown hardest, row housing barely at all.
-  core:       { lot: [380, 1050, 170, 32, 7],  far: 15, vac: 0.26, towerGate: 1.0,  maxFloors: 99, assemble: 1.30, matGain: 1.00, yr: [1925, 1960, 0.30, 1960, 2018], massAspect: 0.88, heightSpread: 1.05 },
+  core:       { lot: [380, 1050, 170, 32, 7],  far: 15, vac: 0.26, towerGate: 1.0,  maxFloors: 99, assemble: 1.30, matGain: 1.00, yr: [1925, 1960, 0.30, 1960, OPENING_YEAR], massAspect: 0.88, heightSpread: 1.05 },
   old:        { lot: [320, 1050, 150, 27, 14], far: 12, vac: 0.26, towerGate: 0.5,  maxFloors: 14, assemble: 0.85, matGain: 0.72, yr: [1885, 1945, 0.70, 1950, 1990], massAspect: 0.95, heightSpread: 0.85 },
   resi:       { lot: [400, 900, 180, 26, 6],   far: 7,  vac: 0.32, towerGate: 0.03, maxFloors: 7,  assemble: 0.40, matGain: 0.26, yr: [1900, 1950, 0.60, 1955, 1995], massAspect: 1.0, heightSpread: 0.75 },
   industrial: { lot: [800, 2300, 340, 46, 5],  far: 6,  vac: 0.40, towerGate: 0.0,  maxFloors: 5,  assemble: 1.05, matGain: 0.10, yr: [1915, 1978, 1.00, 1915, 1978], massAspect: 1.38, heightSpread: 0.45 },
-  modern:     { lot: [430, 1250, 195, 36, 6],  far: 13, vac: 0.42, towerGate: 0.12, maxFloors: 40, assemble: 1.00, matGain: 0.88, yr: [1972, 2024, 1.00, 1972, 2024], massAspect: 0.92, heightSpread: 1.0 },
+  modern:     { lot: [430, 1250, 195, 36, 6],  far: 13, vac: 0.42, towerGate: 0.12, maxFloors: 40, assemble: 1.00, matGain: 0.88, yr: [1972, OPENING_YEAR, 1.00, 1972, OPENING_YEAR], massAspect: 0.92, heightSpread: 1.0 },
 };
 
 // WHAT GETS BUILT WHERE.
@@ -4143,6 +4144,9 @@ export function generateCity(cfg) {
     const x = best.c[0] * (1 - t) + s.xy[0] * t;
     const y = best.c[1] * (1 - t) + s.xy[1] * t;
     if (!inRing([x, y], best.ring) || inWater([x, y])) continue;
+    // not on an ordinary green: a 16 m stone block a third of the way in sat
+    // on the park's hub, through its column and across its walks
+    if ((cfg.parks?.[PARKS_M.indexOf(best.ring)]?.flavour ?? "park") === "park") continue;
     const ang = cfg.districts[Object.keys(cfg.districts)[0]]?.bearingDeg ?? 0;
     addDeco(rect(x, y, 16, 10, ang), 6.4, 0, "civic");
     addDeco(rect(x, y, 17.4, 11.2, ang), 8.6, 6.4, "civicroof");
@@ -4246,7 +4250,23 @@ export function generateCity(cfg) {
         let cx = 0, cy = 0;
         for (let k = 0; k < ring.length - 1; k++) { cx += ring[k][0]; cy += ring[k][1]; }
         cx /= ring.length - 1; cy /= ring.length - 1;
-        const f = want > 40 ? 0.52 : want > 28 ? 0.62 : 0.74;
+        let f = want > 40 ? 0.52 : want > 28 ? 0.62 : 0.74;
+        // PLAN 21: AND IT STILL COVERS ITS LOT (owner, 2026-12-11: "this
+        // building takes up way too little of the land area"). The pull-in
+        // above ran after the coverage floor every other building is held to
+        // (MIN_COVER, the owner's call of Oct 2026: a thin shaft on an empty
+        // lot reads as a bug), so the one building the whole town looks at
+        // stood on 15-25% of its lot in a field of lawn: measured on a
+        // generated town, a 44-floor office tower on 450 m2 of a 2,620 m2
+        // lot, a 4,800 sf plate, which is a lift core with a corridor round
+        // it and not an office floor. A real tall tower gets its slenderness
+        // above a base that fills the lot (the massing step draws the
+        // setbacks), not by leaving the lot empty. The pull-in now stops at
+        // the floor; a footprint already at the floor is left where it is.
+        if (PLAN_V >= 21) {
+          const cov0 = polygonArea([ring.map((q) => proj.toXY(q))]) / site.areaM2;
+          f = Math.min(1, Math.max(f, Math.sqrt(MIN_COVER / Math.max(cov0, 1e-6))));
+        }
         bf.geometry.coordinates[0] = ring.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f]);
         pp.bldgarea = Math.round(pp.bldgarea * f * f);
         pp.assesstot = pp.assessland + Math.round(pp.bldgarea * rr(220, 360) * 0.45);
@@ -4342,30 +4362,10 @@ export function generateCity(cfg) {
     pathFeatures.push(...out);
   }
 
-  // the bandstand on the town's principal green — not on a cemetery or battery
-  const biggestFlavour = cfg.parks[PARKS_M.findIndex((r) => r === biggestPark)]?.flavour ?? "park";
-  if (biggestPark && biggestFlavour === "park") {
-    const c = centroid(biggestPark);
-    // deck, a ring of posts read as a narrow drum, then a roof that oversails
-    // it — the silhouette everybody recognises. The old version put a cap the
-    // same width as the base and it read as an oil tank.
-    const ring8 = (r2, sc = 1) => {
-      const out = [];
-      for (let k = 0; k < 8; k++) {
-        const a2 = (k / 8) * Math.PI * 2 + 0.39;
-        out.push([bx + r2 * sc * Math.cos(a2), by + r2 * sc * Math.sin(a2)]);
-      }
-      return out;
-    };
-    const bx = c[0] + 15, by = c[1];
-    if (!inWater([bx, by])) {
-      addDeco(ring8(5.4), 0.9, 0, "banddeck");        // the deck, a step up
-      addDeco(ring8(4.1), 3.6, 0.9, "bandpost");      // the open bay between posts
-      addDeco(ring8(6.2), 4.6, 3.6, "bandroof");      // the oversailing roof
-      addDeco(ring8(3.0), 5.6, 4.6, "bandroof");      // and its little cupola
-      addDeco(ring8(0.9), 6.6, 5.6, "bandroof");
-    }
-  }
+  // (no bandstand here: the renderer stands its own open one — a plinth,
+  // eight iron columns and an ogee roof — on the principal green. Built from
+  // stacked deco prisms it could only ever be a solid drum, which read as a
+  // tower or an oil tank by the pond.)
   // Trees on the promenade's landward side — the harbor-front everybody
   // actually strolls. The walk itself was already laid (and split at creek
   // mouths) before the dry-land pass above.

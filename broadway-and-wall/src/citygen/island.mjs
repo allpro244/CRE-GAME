@@ -2328,6 +2328,29 @@ export function islandConfig(seed, opts = {}) {
     { key: "greens", w: 0.22, n: [2, 3], big: [240, 288], rest: [120, 184] },
     { key: "sparse", w: 0.26, n: [1, 2], big: [88, 136], rest: [56, 76] },
   ];
+  // FEWER BIG PARKS (CITY_PLAN 20, owner 2026-12-08: "maybe less large
+  // parks"). Measured over 40 islands under plan 19, the largest green ran to
+  // 147,000 m² — fifteen blocks of a town this size laid to grass — and one
+  // town in six drew the great-park programme. Real downtowns of this scale
+  // (a port of a few square kilometres) keep their green as squares and
+  // neighbourhood parks of one to four blocks; a reservation the size of a
+  // district belongs to a metropolis. From plan 20 the dominant park is cut
+  // to about half its old area (great 220-290 m across, was 336-448; greens
+  // 170-210, was 240-288; a common 130-170), the great programme drawn half
+  // as often and the city of squares and the commons more often. The count
+  // per programme is unchanged. Plans before 20 keep the old table so a save
+  // rebuilds the town it was cut on. (Sizes are a judgement against the
+  // block scale [K], not a calibrated figure.)
+  if ((opts.planV ?? 3) >= 20) {
+    const P20 = {
+      great: { w: 0.08, big: [220, 290], rest: [52, 76] },
+      squares: { w: 0.22, big: [70, 96], rest: [44, 72] },
+      commons: { w: 0.24, big: [130, 170], rest: [80, 120] },
+      greens: { w: 0.16, big: [170, 210], rest: [96, 140] },
+      sparse: { w: 0.28, big: [80, 120], rest: [50, 70] },
+    };
+    for (const p of PARK_PROGRAMMES) Object.assign(p, P20[p.key]);
+  }
   // MEASURED AND NOT A PROBLEM. Two things were suspected here and neither
   // held. The programme is drawn without asking whether the island can seat it
   // — but over 150 towns the great park was seatable at full size on every one

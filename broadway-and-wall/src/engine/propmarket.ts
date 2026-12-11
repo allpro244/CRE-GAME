@@ -37,7 +37,7 @@
 // advance, widen the spread and tighten coverage, so each buyer's capital
 // stack carries more of its own expensive equity, so it pays less. Nothing
 // here says "spreads widen in a crunch".
-import { noteApprCheck, rawMarketAppraisal, assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf, useRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, residualSchemeLive, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr, leaseUpGapNoiYr, stabilisedOccupancy, rentableSf, scoreVacOf, locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M, vacantPossessionCost, BUYOUT_PREMIUM, occupancy, streetCondition, streetCondIdx, type Disclosure } from "./value";
+import { noteApprCheck, rawMarketAppraisal, assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf, useRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, residualSchemeLive, hiddenFromStreet, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr, leaseUpGapNoiYr, stabilisedOccupancy, rentableSf, scoreVacOf, locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M, vacantPossessionCost, BUYOUT_PREMIUM, occupancy, streetCondition, streetCondIdxAt, condIdxForGrade, type Disclosure } from "./value";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { ApprIndex, BuiltClass, CapPrint, CapRead, Condition, Econ, GameState, Listing, Rival } from "./types";
 import { CAP_PLAN_RATE, START_YEAR } from "./types";
@@ -49,7 +49,6 @@ import { productCapSpread } from "./products";
 import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./debt";
 import { TI_ASK, renewalRefreshShare, ownerDisclosure } from "./leasing";
 import { livingRivals, ownerOf, deployDiscountPp, contractedEquity, dealLtvCap, ltvCeiling, lineRoom, dealCallable, callForShort, ticketOf, withTicketMemo, dealRoom, inHandCounts, packageRoom, gainsTaxOn, streetSaleCost, firmMaxPrice, landBanker, buildsByMandate, reserveOf, exiting, staffOf, gradeOf, spreadAdj, deedCondIdx } from "./rivals";
-import { tickDown } from "./negotiation";
 import { firmLimit, buildEquityOf, boxAdmits, newRoom, firmAssetRate, INCOME_PLANS, ownRead, type Room, type PlanOpts } from "./plans";
 import { mindOf, deedEndM, deedHeldM, capitalRow, type PlanKind } from "./firmMind";
 export { VALUATION_SD };
@@ -187,6 +186,8 @@ export interface DealView {
  * biggest cheque priced every stabilised building on hard money.
  */
 const BANK_DESKS = ["savings", "harbor"], BRIDGE_DESKS = ["cordage"];
+/** dealView's loan when it asks no desk (noLoan). */
+const NO_LOAN: { principal: number; ratePct: number; product?: string } = { principal: 0, ratePct: 0 }; // [M] the no-loan case: nothing borrowed
 function streetLoan(s: GameState, rec: ParcelRecord, cond: Condition, condIdx: number, price: number, noi: number, desks: string[]) {
   const stab = stabViewFor(rec, s.econ, cond, price, condIdx);
   return streetRefiProceeds(s, price, noi, 0.95, stab, desks);
@@ -259,6 +260,14 @@ export function dealView(
   stabilised = false,
   /** the roll its owner holds (leasing.ts ownerDisclosure): an owner reads its own paper where nothing is disclosed */
   own?: Disclosure | null,
+  /**
+   * A READ THAT NEVER LOOKS AT THE LOAN (perf, 2026-12-07): a party's own read
+   * of value (plans.ts ownRead) reads the income, the roll and the plant, never
+   * the desks' loan, so a view struck only for it asks no desk: debtA, debtCap
+   * and rd are 0 and there is no rdCurve. Never for a view a bid, a cheque or a
+   * plan reads.
+   */
+  noLoan = false,
 ): DealView | null {
   if (rec.class === "land" || !(rec.bldgArea > 0) || !(pRef > 0)) return null;
   const e = s.econ;
@@ -266,8 +275,10 @@ export function dealView(
   const c = li?.cond ?? cond ?? streetCondition(s, rec);
   // the building as it stands — the same reading the appraiser takes (marketAppraisal);
   // a street deed some work left in this grade, on that work's index (step 8 8.20)
-  const qStreet = streetCondIdx(s, rec);
-  const qSeen = li?.condIdx ?? condIdx ?? s.holdings?.[bbl]?.condIdx ?? (qStreet !== null && condGrade(qStreet) === c ? qStreet : initialCondIdx(rec, s.month, c));
+  const qStreet = streetCondIdxAt(s, rec);
+  // your deed's own condition is yours until you disclose it (value.ts hiddenFromStreet)
+  const qOwn = hiddenFromStreet(s, bbl) ? undefined : s.holdings?.[bbl]?.condIdx;
+  const qSeen = li?.condIdx ?? condIdx ?? qOwn ?? (condGrade(qStreet) === c ? qStreet : condIdxForGrade(s, rec, c));
   // ON THE COURTHOUSE STEPS THE BUYER SEES ONLY THE OUTSIDE (2026-11-11). A
   // foreclosure sells as-is: no access to inspect, no estoppels, no rent roll,
   // cash at the hammer. So a bidder there underwrites the worst the building
@@ -306,8 +317,8 @@ export function dealView(
   // refinanced onto permanent paper later. `steps` sizes the bid on the bridge
   // sheet only.
   let desks = steps ? BRIDGE_DESKS : BANK_DESKS;
-  let q1 = streetLoan(s, rec, c, q, pRef, noiAT, desks);
-  if (!(q1.principal > 0)) { desks = BRIDGE_DESKS; q1 = streetLoan(s, rec, c, q, pRef, noiAT, desks); }
+  let q1 = noLoan ? NO_LOAN : streetLoan(s, rec, c, q, pRef, noiAT, desks);
+  if (!noLoan && !(q1.principal > 0)) { desks = BRIDGE_DESKS; q1 = streetLoan(s, rec, c, q, pRef, noiAT, desks); }
   let debtA = 0, debtCap = 0;
   if (q1.principal > 0) {
     debtA = q1.principal / pRef;
@@ -692,12 +703,13 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     // THE LISTING BROKER CALLS ITS OWN BUYERS FIRST (beliefs.ts hearsOfListing).
     if (!hearsOfListing(s, r, li)) continue;
     if (dealRoom(s, r, rec.bbl, (inHand ??= inHandCounts(s, rec.bbl))) <= 0) continue;
-    if (li.ask < ticketOf(s, parcels, r)) continue;
     // ON THE COURTHOUSE STEPS (open outcry, as-is, no inspection, cash at the
     // hammer) only a mandate that buys physical risk as it stands bids: the
     // opportunity and value-add funds, the private operators, the builders.
     // A fiduciary core vehicle buys nothing it cannot inspect (box.worn false).
+    // (Asked before the ticket, which reads the firm's whole position: both only read.)
     if (li.open && !mindOf(s, r).box.worn) continue;
+    if (li.ask < ticketOf(s, parcels, r)) continue;
     room.push(r);
   }
   const n = room.length;
@@ -970,9 +982,11 @@ export function sellerTerms(
   const listed = s.listings?.some((l) => l.bbl === bbl);
   const qOwn = ownerOf(s, bbl)?.id === r.id ? deedCondIdx(s, r, rec) : undefined;
   const own = listed ? null : ownerDisclosure(s, rec, bbl, grade, qOwn);
-  const view0 = dealView(s, rec, bbl, Math.max(1, mark), grade, qOwn, false, false, own);
+  // the first view is read for its income only (ownRead), so no desk is asked (dealView noLoan); where
+  // it is kept (no read), it is struck again with its loan
+  const view0 = dealView(s, rec, bbl, Math.max(1, mark), grade, qOwn, false, false, own, true);
   const read = view0 ? Math.max(landValue(rec, s.econ), ownRead(s, r, rec, view0)) : mark;
-  const view = view0 && read > 0 ? dealView(s, rec, bbl, read, grade, qOwn, false, false, own) ?? view0 : view0;
+  const view = view0 && read > 0 ? dealView(s, rec, bbl, read, grade, qOwn, false, false, own) : view0 && dealView(s, rec, bbl, Math.max(1, mark), grade, qOwn, false, false, own);
   // WHAT IT IS WORTH TO KEEP: its own best plan for the building, as its
   // owner — no buyer's closing, no new loan's points (plans.ts firmLimit,
   // owner). The same plans it bids from, so a firm does not buy at one
@@ -1205,10 +1219,15 @@ const TAPE_MAX = 600;
 /** The reference building a class's cap is quoted for: mid location, standard condition, market spec. */
 export const CAP_REF_X: [number, number, number] = [0.5, 0.6, 0.5];
 
+/** A deed's index at a grade: a firm's reads the age curve under its grade (rivals.ts assetIdx), a street deed the street's (condIdxForGrade). */
+function deedIdx(s: GameState, rec: ParcelRecord, cond: Condition): number {
+  return ownerOf(s, rec.bbl) ? initialCondIdx(rec, s.month, cond) : condIdxForGrade(s, rec, cond);
+}
+
 function features(s: GameState, rec: ParcelRecord, cond: Condition, condIdx?: number): [number, number, number] {
   return [
     clamp(demandLinear(rec.demandScore) / 100, 0, 1),
-    clamp(condIdx ?? initialCondIdx(rec, s.month, cond), 0, 1),
+    clamp(condIdx ?? deedIdx(s, rec, cond), 0, 1),
     clamp(rec.buildSpec ?? 0.5, 0, 1),
   ];
 }
@@ -1237,7 +1256,7 @@ export function impliedCap(s: GameState, rec: ParcelRecord, bbl: string, price: 
   if (!(price > 0) || rec.class === "land" || !(rec.bldgArea > 0)) return null;
   const e = s.econ;
   // the condition the appraisal reads (marketAppraisal) when the deal did not say
-  condIdx ??= s.holdings?.[bbl]?.condIdx ?? initialCondIdx(rec, s.month, cond);
+  condIdx ??= s.holdings?.[bbl]?.condIdx ?? deedIdx(s, rec, cond);
   const income = incomeValueAsIs(rec, e, cond, condIdx);
   if (!(income > landValue(rec, e) * 1.02)) return null;
   const mv = rawMarketAppraisal(s, rec, bbl, cond, parcels);
@@ -1293,8 +1312,10 @@ export function printTrade(
   const condIdx = li?.condIdx ?? s.holdings?.[rec.bbl]?.condIdx;
   const c = impliedCap(s, rec, rec.bbl, price, cond, condIdx, parcels);
   if (c === null) return;
-  // the market check on the appraisal (value.ts marketAdj): what was paid against the raw appraisal
-  noteApprCheck(s, rec, price, rawMarketAppraisal(s, rec, rec.bbl, cond, parcels));
+  // the market check on the appraisal (value.ts marketAdj): what was paid against the raw appraisal,
+  // on a sale that is evidence of market value — marketed, and no seller under compulsion (USPAP: no
+  // undue stimulus), the same sales the cap grid's columns set apart from the survey's level (zCap)
+  if (!distress && !offMarket && !(li?.reason && li.reason !== "voluntary")) noteApprCheck(s, rec, price, rawMarketAppraisal(s, rec, rec.bbl, cond, parcels));
   const k = rec.class as BuiltClass;
   const id = why(s, {
     k: "market.trade", a: "rival", name: buyer, bbl: rec.bbl,
@@ -1302,7 +1323,7 @@ export function printTrade(
     t: `${buyer} paid ${money(price)} for ${rec.address} · cap ${c.toFixed(2)}%${distress ? " · distress sale" : offMarket ? " · never listed" : ""} · from ${seller}`,
   }, [li?.whyId]);
   // the location risk premium the price carried, on the condition the appraisal read (impliedCap)
-  const lp = locRiskPremium(s.econ, rec, k, condIdx ?? initialCondIdx(rec, s.month, cond)).prem;
+  const lp = locRiskPremium(s.econ, rec, k, condIdx ?? deedIdx(s, rec, cond)).prem;
   pushPrint(s, {
     m: s.month, k, bbl: rec.bbl, kind: "t", c, x: features(s, rec, cond, condIdx),
     w: distress || offMarket ? 0.5 : 1, why: id,
@@ -1345,8 +1366,13 @@ export function noteRoundFailed(s: GameState, parcels: ParcelTable, rec: ParcelR
   // site is not a floor under what the building is worth let
   const top = round.bids.find(incomeBid);
   if (!top) return;
-  // the market check on the appraisal: the most anyone in the room would pay, against the raw appraisal
-  noteApprCheck(s, rec, tickDown(Math.min(top.max, top.afford ?? top.max)), rawMarketAppraisal(s, rec, li.bbl, v.cond, parcels));
+  // NOT THE APPRAISAL'S MARKET CHECK (2026-12-08). A refused bid only bounds
+  // market value (zCap), and it was read there as a price: measured, seed
+  // 12007 over ten years, walk-aways were 96% of the check's evidence, one
+  // unsold listing entered once a month it stood (12-22 rounds a building),
+  // and its median (0.86-0.88 of the raw appraisal) sat under the marketed
+  // trades' (0.92-0.97) because a round fails when the room is low. The
+  // check reads closed sales only (value.ts marketAdj).
   const cb = impliedCap(s, rec, li.bbl, top.bid, v.cond, v.condIdx, parcels);
   const ca = impliedCap(s, rec, li.bbl, li.ask, v.cond, v.condIdx, parcels);
   if (cb === null || ca === null) return;
@@ -2219,7 +2245,7 @@ export function bankerHoldValue(s: GameState, r: Rival, rec: ParcelRecord, waitO
 
 /** `waitOnly`: the lot's worth to a holder who does NOT sell this year — what a builder's bid has to beat for a banker to let it go. */
 export function holdValueFor(s: GameState, bv: BankerView, rec: ParcelRecord, waitOnly = false): number {
-  if (!(rec.lotArea > 0) || rec.ag || rec.homeLot || rec.tract) return 0;
+  if (!(rec.lotArea > 0)) return 0;
   const e = s.econ;
   if (bankMemo.e !== e || bankMemo.m !== s.month) bankMemo = { e, m: s.month, scheme: new Map(), val: new Map(), vol: new Map() };
   // the record is in the key: a firm's moves inside the month (a loan closed, a default; steps 9.08a-b)
@@ -2366,11 +2392,9 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
   return { bids, n };
 }
 
-/**
- * Which lots a price is evidence about the land level on: every urban lot,
- * whoever buys it and whatever priced it (2026-11-21). A farm, a plat lot or a
- * subdivision tract trades to its own buyer (the farmer, the homebuilder, the
- * land developer), and the urban texture says nothing about it.
+/*
+ * Which lots a price is evidence about the land level on: every lot, whoever
+ * buys it and whatever priced it (2026-11-21).
  *
  * It used to be only the lots the texture FLOOR priced, because a builder's
  * purchase of a lot its residual priced sat above the floor by construction
@@ -2382,9 +2406,6 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
  * the comps desk (comps.ts) read every sale. One tape now: the same prints,
  * at the same weights (comps.ts landEvidenceWeight).
  */
-function urbanLot(rec: ParcelRecord): boolean {
-  return !(rec.ag || rec.homeLot || rec.tract);
-}
 
 /** A lot's columns: location against mid-town, lot size against the standard lot (plottage), and what kind of evidence it is. */
 function landX(rec: ParcelRecord): [number, number] {
@@ -2498,10 +2519,10 @@ function pushLandPrint(s: GameState, p: { m: number; L: number; w: number; kind:
  * appraiser adjusts a comparable; what is left is what dirt in this town
  * sells for. Each print is a level in its own right — the floor is
  * proportional to the level, so the print does not depend on the level it was
- * struck at. (Which lots count, and why not the builder-priced ones: urbanLot.)
+ * struck at. (Which lots count: every lot, see above.)
  */
 function impliedLandLevel(s: GameState, rec: ParcelRecord, price: number): number | null {
-  if (!(price > 0) || !(rec.lotArea > 0) || !urbanLot(rec)) return null;
+  if (!(price > 0) || !(rec.lotArea > 0)) return null;
   const mark = landRead(rec, s.econ).texture * rec.lotArea;
   if (!(mark > 0)) return null;
   const L = s.econ.landIdx * price / mark;
@@ -2547,7 +2568,7 @@ export function noteLandRoundFailed(s: GameState, rec: ParcelRecord, li: Listing
 export function tickLandRead(s: GameState): void {
   const e = s.econ;
   // WHAT EVERY ARM'S-LENGTH BUYER PAID for texture-priced dirt, builders and
-  // land bankers alike (urbanLot). The level is the land index (landIndex):
+  // land bankers alike. The level is the land index (landIndex):
   // closed sales at full weight (USPAP: the sales comparison), a round that
   // did not close and a broker's indication at half, each restated through
   // the grid's own measure of how such evidence sits against a sale. The
@@ -2720,7 +2741,7 @@ function landSurveyPrints(s: GameState, parcels: ParcelTable, slice?: number): {
   const recs: ParcelRecord[] = [];
   for (const bbl of Object.keys(parcels)) {
     const rec = resolveRec(parcels, s, bbl);
-    if (rec && (rec.class === "land" || !(rec.bldgArea > 0)) && rec.lotArea > 0 && !rec.ag && !rec.homeLot && !rec.tract) recs.push(rec);
+    if (rec && (rec.class === "land" || !(rec.bldgArea > 0)) && rec.lotArea > 0) recs.push(rec);
   }
   if (!recs.length) return null;
   recs.sort((a, b) => a.demandScore - b.demandScore || (a.bbl < b.bbl ? -1 : 1));

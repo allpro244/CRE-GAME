@@ -20,14 +20,15 @@ import { dscr } from "@/engine/debt";
 import { walt } from "@/engine/leasing";
 import { ownerAt } from "@/engine/ownership";
 import { useStore } from "@/state/store";
+import { FirmLink } from "@/ui/FirmLink";
 import { usd, sf } from "@/ui/format";
 import { band, useLabel, occRead, occLabel, occTitle } from "@/ui/panels/shared";
 
-function Fig({ k, v, bad, title }: { k: string; v: string; bad?: boolean; title?: string }) {
+function Fig({ k, v, bad, warn, title }: { k: string; v: string; bad?: boolean; warn?: boolean; title?: string }) {
   return (
     <div className="glance-fig" title={title}>
       <div className="glance-k">{k}</div>
-      <div className={"glance-v mono" + (bad ? " neg" : "")}>{v}</div>
+      <div className={"glance-v mono" + (bad ? " neg" : warn ? " warn" : "")}>{v}</div>
     </div>
   );
 }
@@ -74,7 +75,6 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   if (avgRent !== null) facts.push(`rent $${avgRent.toFixed(2)}/sf avg · market $${mktRent.toFixed(2)}`);
   if (h && h.tenants.length) facts.push(`WALT ${walt(h, game.month).toFixed(1)} y`);
   if (dirt) facts.push(`buildable ${sf(maxBuildable(rec).gsf)}`);
-  if (owner) facts.push(owner.name);
   // what the building trades at a foot: the ask when it is listed, else the mark
   const pricePsf = !dirt ? (listing && !h ? listing.ask : value) / rec.bldgArea : null;
 
@@ -104,7 +104,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
               title={listing && !h ? `In-place NOI ${usd(inPlace(rec, game, bbl, listing.ask).noi)} / yr` : undefined}
               bad={noiYr < 0} />
             <Fig k="Occupancy" v={occ ? occLabel(occ) : `${(ip.occ * 100).toFixed(0)}%`} title={occ ? occTitle(occ) : undefined}
-              bad={(occ ? occ.lettableOcc : ip.occ) < 0.75} />
+              warn={(occ ? occ.lettableOcc : ip.occ) < 0.75} />
             {pricePsf !== null && <Fig k={listing && !h ? "Ask / sf" : "Value / sf"} v={`$${pricePsf.toFixed(0)}`}
               title={`${listing && !h ? "Ask" : "Appraisal"} ÷ ${sf(rec.bldgArea)} gross`} />}
             {h
@@ -115,7 +115,10 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
           </>
         )}
       </div>
-      <div className="glance-facts">{useLabel(rec)} · {facts.join(" · ")}</div>
+      <div className="glance-facts">{useLabel(rec)} · {facts.join(" · ")}{owner && <> · {owner.operator
+        ? <FirmLink name={owner.name} id={owner.id} />
+        : <button type="button" className="glance-owner" title="Who they are and how they sell: on the property's file"
+            onClick={() => { st.openProperty(bbl, "deal"); }}>{owner.name}</button>}</>}</div>
       {alert && (
         <button type="button" className="glance-alert" onClick={() => open(alert.tab)}>{alert.text} →</button>
       )}

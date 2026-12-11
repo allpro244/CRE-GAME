@@ -26,7 +26,7 @@ export const MODULES = [
   "tenantMarket",
   "sim", "leasing", "actions", "credit", "value", "dev", "debt", "demand",
   "invariants", "rivals", "sponsor", "mix", "acquire", "comps", "propmarket", "market",
-  "zoning", "landdev", "lotcode", "lotsplit", "lotsplitGeom", "products", "platdesign", "homes", "homeprice", "growth", "roads", "towngrowth", "unpack", "lenders", "proforma", "workout", "portfolio", "portfoliosale", "auction", "notes",
+  "zoning", "lotcode", "lotsplit", "lotsplitGeom", "products", "homeprice", "lenders", "proforma", "yourStudy", "workout", "portfolio", "portfoliosale", "auction", "notes",
   "privateCredit", "broker", "loanbook", "casualty", "amortize", "pricing", "ledger", "rivalDebt", "corporate", "firmLog",
   // firmMind: what each firm is (COMPETITORS_DATA_MODEL.md, the competitor rebuild).
   "firmMind", "plans",
@@ -60,6 +60,10 @@ export const MODULES = [
   "firmDeals",
   // streetLoans: the private owners' mortgages, loan by loan (ONE_ECONOMY_PLAN.md step 5).
   "streetLoans",
+  // streetRolls: the street's firms and their search; leaseOutlook reads who could take one of the player's empty legs.
+  "streetRolls",
+  // tenantBooks: every tenant's own accounts (sales, costs, rent, debt, cash) — what decides whether it pays.
+  "tenantBooks",
   // absorption carries staleDiscount and leasingOdds — how an owner's ask falls
   // on space that will not let, which the harness bots have to read rather than
   // guess at. space carries the submarket roll-up.

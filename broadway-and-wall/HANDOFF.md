@@ -73,7 +73,7 @@ Recent additions worth knowing about:
 |---|---|---|
 | `pnpm check` | ~20s | a moved standing number, a broken ledger, a stale bundle |
 | `pnpm gate` | ~3 min | a violated identity, a broken city invariant. **Must pass before committing anything that moves money.** |
-| `pnpm baseline:check` | ~50s | a standing number that moved without anybody noticing |
+| `pnpm baseline:check` | ~17 min (4 cores) | a standing number that moved without anybody noticing |
 | `pnpm report` | 10–30 min | the lettered tests A–M. Report, not gate — the owner's explicit call, twice. Do not re-promote them. |
 | `pnpm playtest` | ~6 min | the economy from the player's chair: what an empty building costs, whether the ask reads the roll, whether anything stabilises, whether the labour market has a cycle |
 | `pnpm inflation` | ~2 min | the price level and real rent growth against observed bands. **Two of its bands fail today and did before the Aug-2026 work — see PLAYTEST_FIX_PLAN §"what is left".** |

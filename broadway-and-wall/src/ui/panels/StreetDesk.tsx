@@ -85,7 +85,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
   // them (assets + cash − equity) — so the row cannot disagree with the rank.
   const mine = derive(game, "street.mine", () => {
     const gav = portfolioMark(game, parcels).gav;
-    const cash = Math.max(0, game.cash);
+    const cash = game.cash;
     const debt = Math.max(0, gav + game.cash - playerEquity);
     const buildings = Object.keys(game.holdings).filter((b) => !game.merged?.[b]).length;
     return { gav, cash, debt, buildings, ltv: gav > 0 ? debt / gav : 0 };
@@ -136,11 +136,11 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
                   <Row k="Max LTV" v={`${(mindOf(game, r).ltvMax * 100).toFixed(0)}% LTV`} bad={m.ltv > mindOf(game, r).ltvMax}
                     title="The most its mandate lets it carry (its kind of money's ceiling)" />
                   {r.occ !== undefined && (
-                    <Row k="Portfolio occupancy" v={`${(r.occ * 100).toFixed(0)}%`} bad={r.occ < 0.8} />
+                    <Row k="Portfolio occupancy" v={`${(r.occ * 100).toFixed(0)}%`} warn={r.occ < 0.8} />
                   )}
                   <Row k="Portfolio condition"
                     v={`${CONDITION_WORD[rivalCondition(r)]} · ${usd(r.capexYr ?? 0)} capex YTD`}
-                    bad={(r.condIdx ?? 1) < 0.55} />
+                    warn={(r.condIdx ?? 1) < 0.55} />
                   <Row k="Distributed to date" v={usd(r.distributed ?? 0)}
                     title="Paid out · not on balance sheet" />
                   <Row k="Founded" v={r.bornM > 0 ? monthLabel(r.bornM) : "pre-start"} />
@@ -205,14 +205,14 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
     {
       id: YOU, name: firmName(game), you: true, dead: false, capital: "Yours", bldgs: mine.buildings, gav: mine.gav,
       debt: mine.debt, eq: playerEquity, ltv: mine.gav > 0 ? mine.ltv : null, cash: mine.cash, deals: yours,
-      status: `${rank} of ${live.length + 1} by net equity`, from: "",
+      status: `${rank} of ${live.length + 1} by net equity (${live.length} competing firms and yours)`, from: "",
     },
     ...marked.map(({ r, m }): FirmRow => {
       const dead = r.failedM !== undefined;
       return {
         id: r.id, name: r.name, you: false, dead, capital: labelOf(game, r),
         bldgs: r.bbls.length, gav: dead ? null : m.aum, debt: dead ? null : r.debt, eq: dead ? null : rivalEquity(m, r),
-        ltv: dead || m.aum <= 0 ? null : m.ltv, cash: dead ? null : Math.max(0, r.cash), deals: deals.get(r.id) ?? 0,
+        ltv: dead || m.aum <= 0 ? null : m.ltv, cash: dead ? null : r.cash, deals: deals.get(r.id) ?? 0,
         status: statusOf(r, m), from: r.spawnedFrom?.firmName ?? "",
       };
     }),
@@ -235,7 +235,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
         </div>
       )}
       <div className="grid" style={{ marginBottom: 8 }}>
-        <Row k="Your rank" v={`${rank} of ${live.length + 1} by equity`} strong bad={rank > (live.length + 1) / 2} />
+        <Row k="Your rank" v={`${rank} of ${live.length + 1} by equity (${live.length} firms and yours)`} strong bad={rank > (live.length + 1) / 2} />
         <Row k="Largest firm" v={`${board[0].name} · ${usd(board[0].eq)}`} />
         <Row k="Buyer demand" v={appetite < 0.6 ? "none" : appetite < 0.9 ? "thin" : appetite > 1.15 ? "strong" : "normal"} />
         {/* THE DOOR TO THE STREET: firmEntryPitch is the engine's own raise
@@ -322,11 +322,14 @@ const FIRM_COLS: Col<FirmRow>[] = [
   { id: "style", label: "Capital", get: (r) => r.capital },
   { id: "gav", label: "Assets", get: (r) => r.gav, fmt: "usd" },
   { id: "debt", label: "Debt", get: (r) => r.debt, fmt: "usd" },
+  // Playtest 2026-12-07: Assets − Debt ≠ Net equity on every row, because
+  // equity carries cash (standing.ts rivalEquity: assets − debt + cash) and
+  // the Cash column was hidden. It shows, between them, so the row adds up.
+  { id: "cash", label: "Cash", get: (r) => r.cash, fmt: "usd", tone: (r) => ((r.cash ?? 0) < 0 ? "neg" : undefined) },
   { id: "eq", label: "Net equity", get: (r) => r.eq, fmt: "usd", tone: (r) => ((r.eq ?? 0) < 0 ? "neg" : undefined) },
   { id: "ltv", label: "LTV", get: (r) => r.ltv, fmt: "pct", tone: (r) => ((r.ltv ?? 0) > 0.8 ? "neg" : undefined) },
   { id: "deals", label: "Deals 12m", get: (r) => r.deals, fmt: "n" },
   { id: "bldgs", label: "Buildings", get: (r) => r.bldgs, fmt: "n", hidden: true },
-  { id: "cash", label: "Cash", get: (r) => r.cash, fmt: "usd", hidden: true },
   { id: "status", label: "Status", get: (r) => r.status, hidden: true },
 ];
 

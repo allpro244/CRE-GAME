@@ -128,3 +128,21 @@ button.tl-row:focus-visible { background: rgba(43, 37, 26, 0.06); }
 }
 .tl-founding .tl-glyph-inline { color: var(--gold); margin-right: 6px; }
 .tl-empty .btn { margin-top: 10px; }
+
+/* ---- what you built: you said, it did (ui/panels/file/SaidDid.tsx) ---- */
+.br-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 22px; margin: 2px 0 12px; }
+.br-sum > div { display: grid; gap: 1px; padding-left: 10px; border-left: 2px solid var(--line); }
+.br-sum span { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-dim); }
+.br-sum b { font-family: var(--mono); font-size: 15px; font-weight: 600; }
+.br-sum em { font-style: normal; font-size: 11.5px; line-height: 1.35; color: var(--ink-dim); }
+.br-tbl th small { display: block; font-weight: 400; font-size: 10.5px; letter-spacing: 0; text-transform: none; color: var(--ink-dim); }
+.br-tbl td { vertical-align: top; }
+.br-tbl td small { display: block; font-size: 11px; color: var(--ink-dim); }
+.br-row { cursor: pointer; }
+.br-cell { display: grid; gap: 0; }
+.br-cell + .br-cell { margin-top: 4px; }
+.br-cell em { font-style: normal; font-family: var(--mono); font-size: 11.5px; color: var(--ink-dim); white-space: nowrap; }
+.br-cell b { font-family: var(--mono); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.br-bad { color: var(--danger); }
+.br-good { color: var(--success, var(--teal)); }
+.br-dim { color: var(--ink-dim); }

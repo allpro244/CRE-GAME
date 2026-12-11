@@ -5,10 +5,11 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, condGrade, condCeiling, openingCondIdx, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, tradeAreaDemand, HOMES_ONLY_ZONES } from "./value";
+import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, tradeAreaDemand } from "./value";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { rentMultOf } from "./regime";
-import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, MerchantBook, Rival, UseMix } from "./types";
+import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, JobSaid, MerchantBook, Rival, UseMix } from "./types";
+import { yourProForma, usesOf, type YourStudy } from "./yourStudy";
 import { hash01 } from "./hash";
 import { creditOfSize } from "./tenantMarket";
 import { BUILT_CLASSES, cloneState, raiseAlert, coShareOn, logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel, serviceSpec, planSpec, START_YEAR, mleg, rk, firmOverheadAnnual, autoLeaseOnClose } from "./types";
@@ -17,7 +18,6 @@ import { demandNow, demandModel, nudgeBlockDemand, isCivicLand } from "./demand"
 import { rng, rrange, openingVac, CITY_STOCK, SECTOR_LABEL, addStock, retireStock, refPipeShare, residenceVac, housableStock, payrollGrowth12, BUILD_MONTHS, COMPLETION_SHARE, PLAN_LEAD_M } from "./market";
 import { closeRecord, openRecord } from "./firmRecord";
 import { firmShort } from "./firm";
-import { isHoaBbl } from "./landdev";
 import { productOf, ANCHOR_NAMES, type ProductKey, type ProductSite } from "./products";
 export { zoneUseBar };
 export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from "./value";
@@ -25,12 +25,12 @@ export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from 
 // a lot can physically carry and value.ts cannot import this file. Re-exported
 // so it is still `physicalMaxFloors` from "@/engine/dev" everywhere else.
 export { physicalMaxFloors, plateEfficiency } from "./value";
-import { depositFor, depositsOn, genAnchorTenant, leasableUses, minLettableSf, pickName, pickSector, useVacantSf } from "./leasing";
-import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, transferDeed, poolHeld, firmHurdle, noteDeployed, livingRivals, boxBuilds, buildsWithoutBank, positionOf, dealPartners, dealPitch, sponsorShareOf, LOOKS_PER_CLOSE, firstCloseOf, firstClosedThisYear, noteFirstClose, type JvDeal, spinOnEnd, conveyedCondIdx, takeConveyedCond } from "./rivals";
+import { depositFor, depositsOn, genAnchorTenant, leasableUses, pickName, pickSector, useVacantSf, preleaseStep, preleaseOnAuto, firmTakesPrelease, deliveryRiskDiscount, signLoi, exclusiveFeeRate } from "./leasing";
+import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, transferDeed, poolHeld, firmHurdle, noteDeployed, boxBuilds, buildsWithoutBank, positionOf, dealPartners, dealPitch, sponsorShareOf, LOOKS_PER_CLOSE, firstCloseOf, firstClosedThisYear, noteFirstClose, type JvDeal, spinOnEnd, conveyedCondIdx, takeConveyedCond } from "./rivals";
 import { mindOf, capitalRow, type CapitalSource } from "./firmMind";
 import { DEPOSIT_PCT } from "./acquire";
-import { hasFreeSlot, sizeDevTeam, tickDevTeams, teamFor, devRoom, notePencil, devTeamCostMonthly, PROJECTS_PER_PM } from "./devTeam";
-import { deskWithRoom } from "./rivalDebt";
+import { sizeDevTeam, tickDevTeams, teamFor, devRoom, notePencil, devTeamCostMonthly, PROJECTS_PER_PM } from "./devTeam";
+import { deskWithRoom, lineRatePct } from "./rivalDebt";
 import { ownerSells } from "./streetLoans";
 import { devScheme } from "./plans";
 import { schemeUpkeep, bankerHoldValue, type Upkeep } from "./propmarket";
@@ -96,7 +96,7 @@ export { HARD_COST_PSF, SOFT_COST, CONTINGENCY } from "./value";
 export {
   MIXED_STACK, normalizeMix, devMix, dominantOf, CONTRACT_PREMIUM, reserveFor, specCostMult,
   farMaxFor, maxRetailShare, withStreetRetail, capRetail, maxFloorsFor,
-  MAX_COVERAGE, MIN_COVERAGE, maxCoverageFor, wreckCost,
+  MAX_COVERAGE, MIN_COVERAGE, maxCoverageFor, zoningEnvelope, wreckCost,
 } from "./proforma";
 export type { ConstructionQuote } from "./proforma";
 import {
@@ -104,8 +104,6 @@ import {
   dominantOf,
   overMix,
   leaseUpMonths,
-  grossLettingsMo,
-  specShare,
   constructionDesks,
   deskQuote,
   clamp01,
@@ -126,6 +124,7 @@ import type { ConstructionQuote, LtcSizedBy } from "./proforma";
 import { money } from "./money";
 import { beliefOf, whyBelief } from "./beliefs";
 import { why } from "./why";
+import { tenderQuote, signContract, takeoverPrice, OUT_OF_TOWN } from "./contractors";
 import { consentFor, purseOf } from "./vehicles";
 import { formSyndication, maxOutside, settleSyndications, syndicateBar, chargeDevFee } from "./syndicate";
 import { heldByRaises, PITCH_MULT, drawRivalRaise, poolLeft } from "./investors";
@@ -157,6 +156,15 @@ import { reoReserve } from "./holderFloor";
  * what gets built on this lot — now has one answer. The player's desk is
  * untouched: it chooses its own footprint up to the same limit.
  */
+/**
+ * Whether a design's shape is priced (BuildingDesign.formRetained / formSkin):
+ * a form, or the player's own steps on a landmark (a landmark alone is priced
+ * as the block; its steps are measured against it, RealCity.stackOn).
+ */
+export function designShaped(d: BuildingDesign): boolean {
+  return !!d.form || (!!d.signature && (d.stack?.length ?? 0) > 1);
+}
+
 export function cityCoverage(use: DevUse): number {
   return maxCoverageFor(use);
 }
@@ -454,7 +462,7 @@ function publicOpenings(s: GameState, parcels: ParcelTable): void {
     if (w.m < s.month - 1) continue;
     if ((s.cityJobs ?? []).some((j) => j.bbl === w.bbl) || (s.cityPlans ?? []).some((p) => p.bbl === w.bbl)) continue;
     const rec = resolveRec(parcels, s, w.bbl);
-    if (!rec || rec.homeLot || !(rec.lotArea > 0) || s.holdings[w.bbl] || s.developments[w.bbl] || isCivicLand(s, w.bbl)) continue;
+    if (!rec || !(rec.lotArea > 0) || s.holdings[w.bbl] || s.developments[w.bbl] || isCivicLand(s, w.bbl)) continue;
     const standing = rec.class !== "land" && rec.bldgArea > 0;
     if (standing && !worthClearing(s, rec)) continue;
     const probe = founderProbe(s, "merchant_builder", w.bbl);
@@ -663,6 +671,14 @@ export interface DevPlan {
   far: number;
   farMax: number;
   hardCost: number;
+  /**
+   * THE TENDER THE HARD COST IS STRUCK ON (contractors.ts tenderQuote): the
+   * contractor that would win this job today and its markup over direct
+   * cost. The job that breaks ground on this plan signs with that contractor
+   * at that markup (signContract), so the budget and the contract are one
+   * number. Absent only before the town's contractors have a book.
+   */
+  bid?: { gc: number; name: string; markup: number };
   softCost: number;
   contingency: number;
   demo: number;
@@ -672,6 +688,10 @@ export interface DevPlan {
   basisTotal: number;   // construction plus land: the money that goes in
   /** Income not earned while it lets (proforma.ts leaseUpForgone): with `basisTotal`, the denominator of yield on cost. */
   leaseUpForgone?: number;
+  /** For a pro forma on the player's own market view (yourStudy.ts): proforma.ts useLines, marketShare, leaseUpCovered. */
+  useLines?: import("./proforma").ProForma["useLines"];
+  marketShare?: number;
+  leaseUpCovered?: number;
   leaseUp: number;    // fit-out, commissions and carry until it is full
   costTotal: number;
   ltc: number;
@@ -1114,7 +1134,13 @@ export function planDevelopment(
   const productIn = prodT
     ? { key: prodT.key, ...(prodT.tradeRadiusM && prodT.anchors.length ? { draw: rec.tradeDraw?.[prodT.tradeRadiusM] ?? tradeAreaDemand(s, parcels, bbl, prodT.tradeRadiusM) } : {}) }
     : undefined;
-  const customC = { ...(custom ?? {}), costMult: custom?.costMult ?? projectCostMult(s, bbl, use), product: productIn };
+  // ...AND ITS OWN TENDER (2026-12-09). The site's draw above is the ground
+  // and the builder; what a contractor charges to take the job on is a bid,
+  // and it depends on the job's size against that contractor's crews. Priced
+  // at the index, the plan and the contract were two numbers (see
+  // contractors.ts tenderQuote for the measurement). One rule for whoever is
+  // planning: the player's desk, a firm, the street.
+  const customC = { ...(custom ?? {}), costMult: custom?.costMult ?? projectCostMult(s, bbl, use), product: productIn, bidOf: (gsf: number) => tenderQuote(s, bbl, gsf) };
   const pf = developmentProForma(rec, s.econ, {
     use, floors, coverage, contract, spec, custom: customC, ltcWanted, leadM: custom?.leadM,
     quote: (mix, preReserve) => {
@@ -1191,7 +1217,7 @@ export function planDevelopment(
   const plan: DevPlan = {
     use, mix, floors: pf.floors, coverage: pf.coverage, contract, sf: pf.gsf,
     far: +(pf.gsf / rec.lotArea).toFixed(1), farMax,
-    hardCost, softCost, contingency, demo, leaseUp, leaseUpForgone, costTotal, landBasis, landCarry, basisTotal,
+    hardCost, ...(pf.bid ? { bid: pf.bid } : {}), softCost, contingency, demo, leaseUp, leaseUpForgone, useLines: pf.useLines, marketShare: pf.marketShare, leaseUpCovered: pf.leaseUpCovered, costTotal, landBasis, landCarry, basisTotal,
     stabNoi, noiLines: pf.noiLines, exitYield: exitYieldPct, taxYr1: pf.taxYr1, taxAbate: pf.abate,
     marketCap: exitCap, capToday: pf.capToday, taxLoadPct: exitYieldPct - exitCap,
     ltc, ltcMax, ltcSizedBy: pf.ltcSizedBy, commitment, interestReserve, ratePct,
@@ -1438,10 +1464,12 @@ function startAdaptiveReuseUncapped(
     leaseUpReserve: plan.leaseUp, equityBudget: plan.equity,
     equitySpent: plan.equityAtClose, equityPrefunded: plan.equityAtClose,
     ratePct: plan.ratePct, startM: next.month, taxAbate: abatementAtStart(next.econ), deliverM: next.month + plan.months,
-    baseMonths: plan.months, piped: true, signed: [], events: 0,
+    baseMonths: plan.months, piped: true, signed: [], events: 0, setbackLog: [], said: saidAt(next.month, plan, s.holdings[bbl]?.devDraft?.study),
     mode: "reuse", reuseFrom: oldMix,
     reuseOldSf: rentableSf(rec),
   };
+  // the contract is signed today, at the bid the plan was priced on
+  signContract(next, next.developments[bbl], plan.bid, "player");
   recordPropertyEvent(next, bbl, {
     kind: "build-start", use: target, sf: plan.sf, floors: plan.floors,
     party: firmShort(next), outcome: `Adaptive reuse from ${rec.class}`,
@@ -2153,6 +2181,15 @@ export type TakeoutKind = "float" | "cap" | "fixed";
  *  lending momentum release); a mini-perm on a fresh building prices a little
  *  over [S~]. */
 export const MINI_PERM_SPREAD = 2.1;
+/**
+ * THE TAKEOUT'S CLOCK (deliver, below): the construction loan rolls into a
+ * mini-perm that is interest-only for two years and falls due in five, the
+ * three-plus-two or five-year construction takeout of the term sheets [S~:
+ * construction and mini-perm term sheets, as TAKEOUT_LEASE_M in proforma.ts].
+ * Named so the job's calendar reads the same months the delivery writes.
+ */
+export const MINI_PERM_IO_M = 24;
+export const MINI_PERM_TERM_M = 60;
 export function takeoutHedgeCost(plan: { commitment: number; months: number }, kind: TakeoutKind): number {
   if (!(plan.commitment > 0) || kind === "float") return 0;
   if (kind === "fixed") return Math.round(plan.commitment * TAKEOUT_LOCK_FEE);
@@ -2293,6 +2330,33 @@ export function groundbreakPurse(s: GameState, parcels: ParcelTable, bbl: string
 export function startDevelopment(...a: Parameters<typeof startDevelopmentUncapped>): ReturnType<typeof startDevelopmentUncapped> {
   return withinAdvanceCap(a[0], startDevelopmentUncapped(...a));
 }
+/**
+ * WHAT THE PLAYER SAID, STAMPED AS THE GROUND BREAKS (types.ts JobSaid): the
+ * plan's budget and programme, the study on the lot's draft, and the player's
+ * own pro forma on it. Copied, so a later edit to the draft cannot rewrite it.
+ */
+function saidAt(m: number, plan: { costTotal: number; months: number }, study?: YourStudy): JobSaid {
+  const out: JobSaid = { startM: m, cost: Math.round(plan.costTotal), months: plan.months };
+  if (study) {
+    // only the uses this scheme has: the draft can still hold a rent written for an earlier scheme on the lot
+    const mine = "useLines" in plan ? usesOf(plan as DevPlan) : [];
+    const only = (by?: Partial<Record<BuiltClass, number>>) => {
+      const o: Partial<Record<BuiltClass, number>> = {};
+      for (const u of mine) if (by?.[u] !== undefined) o[u] = by[u];
+      return o;
+    };
+    out.study = {
+      ...(study.rent ? { rent: only(study.rent) } : {}),
+      ...(study.vac ? { vac: only(study.vac) } : {}),
+      ...(study.leaseUpM !== undefined ? { leaseUpM: study.leaseUpM } : {}),
+      ...(study.cap !== undefined ? { cap: study.cap } : {}),
+    };
+    const y = "useLines" in plan ? yourProForma(plan as DevPlan, study) : null;
+    if (y) out.yours = { noi: Math.round(y.noi), value: Math.round(y.value), yoc: +y.yoc.toFixed(3), profit: Math.round(y.profit) };
+  }
+  return out;
+}
+
 function startDevelopmentUncapped(
   s: GameState, parcels: ParcelTable, bbl: string, use: DevUse,
   floors: number, coverage = 0.6,
@@ -2319,7 +2383,6 @@ function startDevelopmentUncapped(
   if (!s.holdings[bbl]) return { s, err: "Buy the land first." };
   if (rec.class !== "land") return { s, err: "Demolish the existing building first." };
   if (s.developments[bbl]) return { s, err: "Construction is already underway." };
-  if (s.homes?.units[bbl]) return { s, err: "A house is already going up on it." };
   // You cannot break ground on a site you are trying to sell. Somebody is
   // marketing this lot to buyers right now.
   if (s.holdings[bbl].sale) return { s, err: "It is listed for sale. Withdraw the listing first." };
@@ -2339,7 +2402,7 @@ function startDevelopmentUncapped(
     custom = { ...custom, bts: signed && signed.name === custom.bts.name && signed.signedM === custom.bts.signedM ? signed : undefined };
   }
   // the design's form is priced as the desk priced it
-  if (custom?.design?.form && !(custom as { form?: unknown }).form)
+  if (custom?.design && designShaped(custom.design) && !(custom as { form?: unknown }).form)
     custom = { ...custom, form: { retained: custom.design.formRetained ?? 1, skin: custom.design.formSkin ?? 1 } } as typeof custom;
   const plan = planDevelopment(s, parcels, bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec);
   if (!plan) return { s, err: "Too small to build. Add floors or lot coverage." };
@@ -2558,10 +2621,13 @@ function startDevelopmentUncapped(
       anchors: nameAnchors(bbl, next.month, plan.product.key, plan.product.anchors),
       ...(plan.product.draw !== undefined ? { draw: plan.product.draw } : {}),
     } : {}),
-    events: 0,
+    events: 0, setbackLog: [],
+    said: saidAt(next.month, plan, s.holdings[bbl].devDraft?.study),
     // the look is the player's; nothing priced reads it
     ...(custom?.design ? { design: { ...custom.design } } : {}),
   } satisfies Development;
+  // the contract is signed today, at the bid the plan was priced on
+  signContract(next, next.developments[bbl], plan.bid, "player");
   dropBtsProspect(next, bbl);
   if (next.holdings[bbl]?.btsOffer) delete next.holdings[bbl].btsOffer;
   recordPropertyEvent(next, bbl, {
@@ -2573,7 +2639,7 @@ function startDevelopmentUncapped(
   });
   next.news.unshift({
     q: next.month, kind: "deal",
-    text: `Groundbreaking · ${rec.address}: ${plan.floors} floors, ${(plan.sf / 1000).toFixed(0)}k sf of ${use === "mixed" ? "mixed-use" : use} at ${plan.far} FAR on a ${contract === "gmp" ? "guaranteed max price" : "cost-plus"} contract. $${(plan.costTotal / 1e6).toFixed(1)}M budget, ${(plan.ltc * 100).toFixed(0)}% funded by ${plan.lender}, ${plan.bts ? `for ${plan.bts.name} on a ${Math.round(plan.bts.termM / 12)}-year build-to-suit` : "on spec"}. Delivery ${monthLabel(next.month + plan.months)}.`,
+    text: `Groundbreaking · ${rec.address}: ${plan.floors} floor${plan.floors === 1 ? "" : "s"}, ${(plan.sf / 1000).toFixed(0)}k sf of ${use === "mixed" ? "mixed-use" : use} at ${plan.far} FAR on a ${contract === "gmp" ? "guaranteed max price" : "cost-plus"} contract. $${(plan.costTotal / 1e6).toFixed(1)}M budget, ${(plan.ltc * 100).toFixed(0)}% funded by ${plan.lender}, ${plan.bts ? `for ${plan.bts.name} on a ${Math.round(plan.bts.termM / 12)}-year build-to-suit` : "on spec"}. Delivery ${monthLabel(next.month + plan.months)}.`,
   });
   if (outside > 0) {
     settleSyndications(next, parcels, false, bbl);
@@ -2612,7 +2678,7 @@ function startDevelopmentUncapped(
  */
 export function takeoverEquityNeed(
   s: GameState, parcels: ParcelTable, bbl: string,
-  half: { use: string; sf: number; floors: number; progress: number; costToComplete: number },
+  half: { use: string; sf: number; floors: number; progress: number; costToComplete: number; gcBid?: number },
 ): number {
   const rec = resolveRec(parcels, s, bbl);
   if (!rec || !rec.lotArea) return 0;
@@ -2620,14 +2686,15 @@ export function takeoverEquityNeed(
   const coverage = Math.max(0.08, Math.min(0.9, half.sf / Math.max(1, rec.lotArea * floors)));
   const plan = planDevelopment(s, parcels, bbl, half.use as DevUse, floors, coverage, "gmp", undefined, { vested: true, shell: true });
   if (!plan) return 0;
-  const remaining = Math.max(0, Math.round(half.costToComplete)) + plan.leaseUp;
+  // the work left, re-let at today's bid (the same number takeoverDevelopment starts on)
+  const remaining = takeoverPrice(s, bbl, half.sf, half.costToComplete, half.gcBid).cost + plan.leaseUp;
   const commitment = Math.round(remaining * Math.max(0.35, plan.ltc - 0.12));
   return Math.max(0, remaining - commitment) + Math.round(remaining * 0.06);
 }
 
 export function takeoverDevelopment(
   s: GameState, parcels: ParcelTable, bbl: string,
-  half: { use: string; sf: number; floors: number; progress: number; costToComplete: number },
+  half: { use: string; sf: number; floors: number; progress: number; costToComplete: number; gcBid?: number },
 ) {
   const rec = resolveRec(parcels, s, bbl);
   if (!rec || !rec.lotArea || s.developments[bbl]) return;
@@ -2637,9 +2704,11 @@ export function takeoverDevelopment(
   const plan = planDevelopment(s, parcels, bbl, use, floors, coverage, "gmp", undefined, { vested: true, shell: true });
   if (!plan) return;
   const done = Math.max(0, Math.min(0.95, half.progress));
-  // What is left to build, plus the lease-up money — which the dead sponsor's
-  // budget no longer contains, because they spent it staying alive.
-  const remaining = Math.max(0, Math.round(half.costToComplete)) + plan.leaseUp;
+  // What is left to build, re-let at this job's bid today (contractors.ts
+  // takeoverPrice), plus the lease-up money — which the dead sponsor's budget
+  // no longer contains, because they spent it staying alive.
+  const relet = takeoverPrice(s, bbl, half.sf, half.costToComplete, half.gcBid);
+  const remaining = relet.cost + plan.leaseUp;
   const months = Math.max(3, Math.round(plan.months * (1 - done)) + 2);   // a stalled job restarts slowly
   // A takeover is financed, but not on construction-loan terms: the lender is
   // pricing a job somebody already failed at, so less of it and dearer.
@@ -2661,8 +2730,11 @@ export function takeoverDevelopment(
     // deliveryQueue; reschedule to the takeover finish date.
     piped: true,
     signed: [],
-    events: 0,
+    events: 0, setbackLog: [],
+    said: saidAt(s.month, { costTotal: remaining, months }),
   } satisfies Development;
+  // the work left is let today, at the bid it was priced on
+  signContract(s, s.developments[bbl], relet.bid, "player");
   rescheduleSupplyProject(s, bbl, s.month + months);
   s.cityJobs = (s.cityJobs ?? []).filter((j) => j.bbl !== bbl);
   s.news.unshift({
@@ -2740,6 +2812,9 @@ function demolishUncapped(s: GameState, parcels: ParcelTable, bbl: string): { s:
   nh.condition = "standard";
   nh.lastCapM = s.month;
   next.lois = next.lois.filter((l) => l.bbl !== bbl);
+  // A cleared site is appraised as one the day it is cleared (value.ts
+  // restrikeAppraisal), not carried at the January building figure.
+  restrikeAppraisal(next, parcels, bbl);
   next.news.unshift({
     q: next.month, kind: "warn",
     text: `Demolished · ${rec.address} · ${money(cost)}. Vacant site.`,
@@ -3050,6 +3125,7 @@ export function tickDevelopments(s: GameState, parcels: ParcelTable) {
         d.hardCost += overrun;
         d.equityBudget += overrun;
         d.events++;
+        d.setbackLog?.push({ m: s.month, kind: "change", cost: extra, overrun });
         s.news.unshift({
           q: s.month, kind: overrun > 0 ? "warn" : "info",
           text: overrun > 0
@@ -3057,9 +3133,11 @@ export function tickDevelopments(s: GameState, parcels: ParcelTable) {
             : `Change orders at ${rec.address}: ${money(extra)}, absorbed by the contingency.`,
         });
       } else if (roll < 0.055) {
-        d.deliverM += 1 + Math.round(rng(s, "dev"));
+        const lateM = 1 + Math.round(rng(s, "dev"));
+        d.deliverM += lateM;
         syncDevCohorts(s, d);
         d.events++;
+        d.setbackLog?.push({ m: s.month, kind: "delay", months: lateM });
         s.news.unshift({ q: s.month, kind: "warn", text: `Delay · ${rec.address} · weather and inspections · delivery now ${monthLabel(d.deliverM)}.` });
       } else if (roll < 0.062) {
         // a sub goes under: time AND money, and the GMP does not help much.
@@ -3070,9 +3148,11 @@ export function tickDevelopments(s: GameState, parcels: ParcelTable) {
         d.contingencyUsed += fromContingency;
         const overrun = extra - fromContingency;
         d.costTotal += overrun; d.hardCost += overrun; d.equityBudget += overrun;
-        d.deliverM += 2 + Math.round(rng(s, "dev") * 3);
+        const lateM = 2 + Math.round(rng(s, "dev") * 3);
+        d.deliverM += lateM;
         syncDevCohorts(s, d);
         d.events++;
+        d.setbackLog?.push({ m: s.month, kind: "sub", cost: extra, overrun, months: lateM });
         s.news.unshift({
           q: s.month, kind: "warn",
           text: `Subcontractor default · ${rec.address} · ${money(extra)} to re-tender · delivery now ${monthLabel(d.deliverM)}.`,
@@ -3099,37 +3179,21 @@ export function tickDevelopments(s: GameState, parcels: ParcelTable) {
  * opens half-full and covers itself from month one.
  */
 /**
- * HOW MUCH OF A BUILDING IS SPOKEN FOR ON THE DAY IT OPENS, by class.
+ * PRE-LEASING WHILE IT GOES UP — BY LETTER, NOT BY CEILING (2026-12-11).
  *
- * These are the two facts about pre-letting that the old model got by
- * accident and mostly got wrong. It ran one probability for every class, so
- * how full a building opened was decided by HOW LONG IT TOOK TO BUILD: a
- * 31-month office tower got twenty-odd chances to sign somebody and opened a
- * median 66% let, while a 12-month shed got eight and opened empty every
- * single time. Duration is a real influence — a longer build genuinely has
- * more time to lease — but it is not the reason retail pre-lets and sheds do
- * not, and it produced an office market where spec towers open two-thirds
- * full. Real spec office opens 0-30% pre-let.
+ * A frame earns its fair share of the month's lettings from the tenants who
+ * commit that far ahead (leasing.ts preleaseStep), and when a tenant's worth
+ * has built up that firm writes a letter of intent. On the player's job it
+ * lands on the Deals desk (accept, counter, pass; the auto-lease desk answers
+ * it when the deed is on auto); on a competitor's job the firm answers it by
+ * the same rule at its own cost of money (leasing.ts firmTakesPrelease).
+ * Accepted letters ride on the job and are signed the month it delivers.
  *
- * The monthly odds a prospect signs are the market's own lettings at fair
- * share (`tickConstructionLeasing`). `ceiling` is the share of the building
- * that can be spoken for at delivery, and it is a fact about how each product
- * is actually let:
- *
- *   retail      Anchors sign before ground breaks — that is what an anchor IS,
- *               and it is how the centre gets financed. An anchored scheme is
- *               well over half pre-let on opening day.
- *   office      A tenant with a lease expiring in two years will take space in
- *               a building they can walk. Most will not sign against a hole in
- *               the ground, so the honest spec number is a third at the very
- *               best and usually much less.
- *   industrial  Bimodal in life: a shed is either build-to-suit and 100% let
- *               before a spade goes in, or it is pure spec and opens empty.
- *               Build-to-suit is a different product and is not modelled yet,
- *               so what is left here is the spec leg — thin.
- *   multifamily Flats do not pre-let in the commercial sense. They lease from
- *               a trailer thirty days out, which arrives as h.occ at delivery
- *               rather than as signed leases. Nearly nothing here.
+ * The per-class ceilings that stood here (retail 0.62, office 0.32, sheds
+ * 0.22, flats 0.08) were a rail every spec job ran into: an office opened 10-30%
+ * let because the cap said so, not because of any tenant. How much lets now is
+ * how many tenants commit that early in this market. Flats take no letters —
+ * they lease from a trailer at delivery (below, FLATS LEASE FROM A TRAILER).
  */
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /**
@@ -3143,89 +3207,39 @@ function onSchedule(s: GameState, key: string, rate: number): number {
   const x = (s.month - 1) * rate + hash01(`${s.seed}:sched:${key}`);
   return Math.floor(x + rate) - Math.floor(x);
 }
-const PRELET: Record<BuiltClass, { ceiling: number }> = {
-  retail: { ceiling: 0.62 },
-  office: { ceiling: 0.32 },
-  industrial: { ceiling: 0.22 },
-  multifamily: { ceiling: 0.08 },
-};
-
 export function tickConstructionLeasing(s: GameState, parcels: ParcelTable) {
   for (const d of Object.values(s.developments)) {
     if (d.bts) continue; // named anchor already committed the building
     const rec = parcels[d.bbl];
-    if (!rec) continue;
-    const span = Math.max(1, d.deliverM - d.startM);
-    const t = (s.month - d.startM) / span;
-    // you cannot show space that is not enclosed
-    if (t < 0.35) continue;
-    if (!d.signed) d.signed = [];
-    const takenSf = d.signed.reduce((a, x) => a + x.sf, 0);
-    // (a product's anchors already hold their share of it)
-    const leasable = Math.round(d.sf * specShare(d.mix ?? devMix(d.use)))
-      - (d.anchors ?? []).reduce((a, x) => a + x.sf, 0);
-    if (leasable <= 0) continue;
-
-    const lead = dominantOf(d.mix ?? devMix(d.use));
-    const pre = PRELET[lead] ?? PRELET.office;
-    // THE CEILING BINDS BEFORE THE DICE DO. Past it, the space that is left is
-    // the space that gets let after the building opens — which is the lease-up
-    // risk the developer is being paid to carry, and the thing this model
-    // exists to make real.
-    const mix = d.mix ?? devMix(d.use);
-    const asBuilt = {
-      ...rec,
-      class: dominantOf(mix),
-      bldgArea: d.sf,
-      floors: d.floors,
-      mix,
-    };
-    const openSf = Math.round(leasable * pre.ceiling) - takenSf;
-    // Same floor delivery uses when it converts `signed` into a rent-roll row.
-    const floorSf = minLettableSf(asBuilt, lead);
-    if (openSf < floorSf) continue;
-
-    // A TIGHT MARKET LETS A BUILDING BEFORE IT OPENS; A GLUT DOES NOT — and
-    // which one it is, is what the market lets (2026-11-07). A tenant shopping
-    // picks among the space on offer, standing and coming, so the frame wins
-    // lettings in proportion to its share of it (fair share, B8): expected
-    // pre-let feet a month = gross lettings a month (`grossLettingsMo`) x its
-    // open feet / (vacant + sublet + pipeline). A letter is a draw of 16-50%
-    // of the open feet (mean a third), so the month's odds are three times
-    // that share of the lettings. This read the class's vacancy against a
-    // "natural" rate, the pipeline, the credit window and the class pencil,
-    // at a per-class rate.
-    const e = s.econ;
-    const stk = Math.max(1, e.stock?.[lead] ?? 0);
-    const onOffer = (e.cityVac?.[lead] ?? openingVac(lead)) * stk + Math.max(0, e.sublet?.[lead] ?? 0) + Math.max(0, e.pipeline?.[lead] ?? 0);
-    const fair = grossLettingsMo(e, lead) / Math.max(openSf, onOffer);
-    const months = Math.max(1, d.deliverM - s.month);
-    // interest builds as the date approaches — the risk a tenant is taking
-    // shrinks, and so does what they will hold out for
-    const near = clamp(1.35 - months / 18, 0.35, 1.35);
-    // The frame earns its share of the month's lettings as interest, in feet
-    // (fair share x nearness; capped as before at 0.42 of a mean letter a
-    // month), and a tenant signs once a mean letter's worth — a third of the
-    // open feet, never under a plate — has built up. Deterministic: the flow
-    // the odds used to stand for, not a coin on it.
-    const letter = Math.max(floorSf, Math.round(openSf / 3));
-    d.preletAcc = (d.preletAcc ?? 0) + clamp(3 * fair * near, 0, 0.42) * openSf / 3;
-    if (d.preletAcc < letter) continue;
-
-    // The building is plates. A construction letter is a size, not a bite of
-    // a pre-cut suite — rounding a 4,000 ft letter up to a 26,000 ft HQ was
-    // the 1/1-at-8% bug.
-    const sfLet = Math.min(openSf, Math.round(d.preletAcc));
-    d.preletAcc = Math.max(0, d.preletAcc - sfLet);
-    // The delivery-risk discount: steep when the building is a frame and a
-    // promise, nearly gone by the time the scaffolding comes down.
-    const discount = clamp(1 - (0.16 * (months / Math.max(1, span))), 0.86, 0.99);
-    d.signed.push({ sf: sfLet, use: lead, discount, name: "" });
+    const h = s.holdings[d.bbl];
+    if (!rec || !h || h.groundLeased) continue;
+    const pending = s.lois.reduce((a, l) => a + (l.kind === "prelease" && l.bbl === d.bbl ? l.sf : 0), 0);
+    const out = preleaseStep(s, rec, d, h, pending);
+    if (!out) continue;
+    const l = out.loi;
+    s.lois.push(l);
+    // on auto the desk's own line (agreed / passed / referred) is the news
+    if (preleaseOnAuto(s, d.bbl)) continue;
+    const off = 1 - deliveryRiskDiscount(d.deliverM - s.month, d.deliverM - d.startM);
     s.news.unshift({
-      q: s.month, kind: "deal",
-      text: `Let before it opens: ${(sfLet / 1000).toFixed(0)}k sf at ${rec.address}, ${((1 - discount) * 100).toFixed(0)}% under market (delivery risk). `
-        + `${(((takenSf + sfLet) / Math.max(1, leasable)) * 100).toFixed(0)}% pre-leased.`,
+      q: s.month, kind: "deal", bbl: d.bbl,
+      text: `Pre-lease offer · ${rec.address} (under construction, delivers ${monthLabel(d.deliverM)}): ${l.name} wants `
+        + `${Math.round(l.sf).toLocaleString()} sf at $${l.rentPsf.toFixed(2)}/sf for ${Math.round(l.termM / 12)} yrs from delivery, `
+        + `${Math.round(off * 100)}% under the market deal for the delivery risk. Not signed: on your Deals desk until ${monthLabel(l.expiresM - 1)}.`,
     });
+  }
+  // A COMPETITOR'S JOB FACES THE SAME TENANTS (PARITY_PLAN): the same letters,
+  // answered by its own leasing rule; what it takes moves in at delivery.
+  for (const j of s.cityJobs ?? []) {
+    if (!j.firmId || j.orphaned || j.groundLease || s.month >= j.deliverM) continue;
+    const r = s.rivals.find((x) => x.id === j.firmId);
+    const rec = parcels[j.bbl];
+    if (!r || !rec) continue;
+    const out = preleaseStep(s, rec, j, undefined, 0);
+    if (!out) continue;
+    if (firmTakesPrelease(s, out.rec, out.h, out.loi, lineRatePct(s, r), r.cash < 0)) {
+      (j.signed ??= []).push({ sf: out.loi.sf, use: out.loi.use ?? "office", discount: 1, name: out.loi.name, loi: out.loi });
+    }
   }
 }
 
@@ -3426,32 +3440,6 @@ function deliver(s: GameState, parcels: ParcelTable, d: Development, rec: { addr
     });
   }
 
-  // TENANTS WHO SIGNED WHILE IT WAS GOING UP. They took delivery risk on a
-  // hole in the ground and were paid for it in rent; now the building exists
-  // and they move in. Place them on the stack at the size they signed. A job
-  // that let well during construction opens part-full and covers its mini-perm;
-  // one that let nothing opens empty, which is the developer's real risk.
-  let placed = 0, lostSf = 0;
-  for (const sg of d.signed ?? []) {
-    const built = resolveRec(parcels, s, d.bbl);
-    if (!built) { lostSf += sg.sf; continue; }
-    const use = sg.use as BuiltClass;
-    if (genAnchorTenant(s, built, h, sg.sf, sg.discount, use)) { placed++; continue; }
-    const vac = useVacantSf(built, h, use, s.month);
-    if (vac >= 1 && genAnchorTenant(s, built, h, vac, sg.discount, use)) {
-      placed++;
-      continue;
-    }
-    lostSf += sg.sf;
-  }
-  if (lostSf > 0) {
-    s.news.unshift({
-      q: s.month, kind: "warn",
-      text: `${rec.address} opened; ${(lostSf / 1000).toFixed(1)}k sf of pre-leases could not take possession `
-        + `(space below minimum size). ${placed} pre-lease${placed === 1 ? "" : "s"} moved in.`,
-    });
-  }
-
   // EVERY FOOT NOBODY MOVED INTO IS SHELL. The next tenant through the door
   // needs a first-generation build-out, not a refresh of somebody else's.
   {
@@ -3502,9 +3490,9 @@ function deliver(s: GameState, parcels: ParcelTable, d: Development, rec: { addr
     // pace takes longer than that, so every job arrived at its balloon still
     // half empty and un-refinanceable. A construction takeout is a three-plus
     // -two or a five-year in practice, and interest-only while it fills.
-    ioUntilM: s.month + 24,
+    ioUntilM: s.month + MINI_PERM_IO_M,
     amortYears: 30,
-    maturityM: s.month + 60,
+    maturityM: s.month + MINI_PERM_TERM_M,
     monthlyPmt: Math.round(((d.loanBalance + carried) * takeRate) / 100 / 12),
     minDSCR: 1.05,
     maxLTV: 0.9,
@@ -3524,22 +3512,73 @@ function deliver(s: GameState, parcels: ParcelTable, d: Development, rec: { addr
     ...(heldReserve > 0 ? { leaseUpRoom: heldReserve } : {}),
   };
   bumpLenderRel(s, d.lender ?? CONSTRUCTION_LENDER, 2);   // a job delivered is the best line in the file
-  // A NEW BUILDING FOLLOWS THE HOUSE SETTING. It opens on auto-lease only
-  // when "New buildings" on the Leasing page says so (autoLeaseOnClose, the
-  // same test a purchase closes on). It used to switch auto on at every
-  // delivery regardless, so a firm with auto-lease off found a building it
-  // had built being leased by the team: two triggers for one setting
-  // (owner, 2026-12-07). Major leases still come to you (leasing.ts isMajorLease).
+  // TENANTS WHO SIGNED WHILE IT WAS GOING UP. They took delivery risk on a
+  // hole in the ground and were paid for it in rent; now the building exists
+  // and they move in. A letter the owner accepted is signed today exactly as
+  // written (signLoi: its rent, term, free months and bump, the fit-out drawn
+  // from the lease-up reserve the takeout just set up, the commission and the
+  // deposit through the books). An entry from an older save carries only a
+  // size and a discount and is placed at market as it always was. A job that
+  // let well during construction opens part-full and covers its mini-perm;
+  // one that let nothing opens empty, which is the developer's real risk.
+  // Letters still open die with the job: the tenant tours it as a building.
+  s.lois = s.lois.filter((l) => !(l.kind === "prelease" && l.bbl === d.bbl));
+  let placed = 0, lostSf = 0;
+  for (const sg of d.signed ?? []) {
+    const built = resolveRec(parcels, s, d.bbl);
+    if (!built) { lostSf += sg.sf; continue; }
+    const use = sg.use as BuiltClass;
+    if (sg.loi) {
+      const flagged = s as GameState & { _signFailed?: string };
+      delete flagged._signFailed;
+      const before = h.tenants.length;
+      signLoi(s, built, h, { ...sg.loi, kind: "new", expiresM: s.month + 1 }, exclusiveFeeRate(h));
+      const failed = !!flagged._signFailed || h.tenants.length <= before;
+      delete flagged._signFailed;
+      if (failed) lostSf += sg.sf; else placed++;
+      continue;
+    }
+    if (genAnchorTenant(s, built, h, sg.sf, sg.discount, use)) { placed++; continue; }
+    const vac = useVacantSf(built, h, use, s.month);
+    if (vac >= 1 && genAnchorTenant(s, built, h, vac, sg.discount, use)) {
+      placed++;
+      continue;
+    }
+    lostSf += sg.sf;
+  }
+  if (lostSf > 0) {
+    s.news.unshift({
+      q: s.month, kind: "warn",
+      text: `${rec.address} opened; ${(lostSf / 1000).toFixed(1)}k sf of pre-leases could not take possession `
+        + `(space below minimum size). ${placed} pre-lease${placed === 1 ? "" : "s"} moved in.`,
+    });
+  }
+  // A NEW BUILDING JOINS AUTO-LEASE BY THE FIRM'S DEFAULT for new deeds, the
+  // same rule a purchase closes on (types.ts autoLeaseOnClose), unless you
+  // already set it. Major leases still come to you (leasing.ts isMajorLease).
   // A NEW BUILDING LETS. "Stop letting" (leasingHold) is how the old one was
   // emptied for this — buying out the leases sets it — and nothing cleared
   // it through the demolition and the build, so the delivery opened with
   // letting stopped and its flats never let (owner, Oct 2026).
   delete h.leasingHold;
-  if (h.autoLease === undefined && !h.groundLeased && autoLeaseOnClose(s)) {
+  if (h.autoLease === undefined && !h.groundLeased) {
     const built = resolveRec(parcels, s, d.bbl);
-    if (built && leasableUses(built).length) h.autoLease = true;
+    if (built && leasableUses(built).length && autoLeaseOnClose(s)) h.autoLease = true;
   }
   delete s.developments[d.bbl];
+  // THE C OF O BRINGS AN AS-COMPLETE APPRAISAL (value.ts restrikeAppraisal):
+  // the one the takeout lender orders, struck the day the takeout loan sits on
+  // the deed. Struck after the job leaves the books, so the deed is valued as
+  // the building, not as a job in the ground carried at cost.
+  restrikeAppraisal(s, parcels, d.bbl);
+  // WHAT YOU SAID AND WHAT IT CAME TO, KEPT (types.ts BuiltRecord): no money, no draw, read by no firm.
+  if (d.said) {
+    (s.builtRecords ??= []).push({
+      bbl: d.bbl, use: d.use, sf: d.sf, floors: d.floors, said: d.said, openedM: s.month,
+      cost: Math.round(d.costTotal - saved), setbacks: d.events,
+      ...(h.yrApprV !== undefined ? { appraised: h.yrApprV } : {}),
+    });
+  }
   // (no flat bump on the land: what a building does to its block's ground
   // arrives through the block's demand — value.ts resolveBase, liveDemand)
 
@@ -3553,7 +3592,7 @@ function deliver(s: GameState, parcels: ParcelTable, d: Development, rec: { addr
     title: `${rec.address} has delivered`,
     body: `${(d.sf / 1000).toFixed(0)}k sf of ${d.use}, ${d.events === 0 ? "on programme" : `after ${d.events} problem${d.events > 1 ? "s" : ""}`}, $${(d.costTotal / 1e6).toFixed(1)}M all in`
       + (saved > 0 ? `, with ${money(saved)} of contingency returned` : "")
-      + `. The mini-perm matures ${monthLabel(s.month + 60)} — stabilise it before then.`,
+      + `. The mini-perm matures ${monthLabel(s.month + MINI_PERM_TERM_M)} — stabilise it before then.`,
   });
 }
 
@@ -4245,7 +4284,15 @@ const TYPICAL_SF = 26_000;
 function jobLoad(s: GameState): number {
   let load = 0;
   // (a job whose groundbreak is still ahead holds no crew yet: casualty.ts)
-  for (const j of s.cityJobs ?? []) if (!j.orphaned && j.startM <= s.month) load += Math.max(0, j.sf ?? 0) / TYPICAL_SF;
+  // (...and one the out-of-town builder holds is built by crews it brought: contractors.ts OUT_OF_TOWN)
+  for (const j of s.cityJobs ?? []) if (!j.orphaned && j.startM <= s.month && j.gc !== OUT_OF_TOWN) load += Math.max(0, j.sf ?? 0) / TYPICAL_SF;
+  // THE PLAYER'S JOBS TAKE CREWS TOO (2026-12-09). This read the firms' and
+  // the street's jobs alone, so a tower the player put up filled a
+  // contractor's order book (contractors.ts liveJobs counts it) and moved
+  // its bids, but the town's trades never saw it: utilisation, the workforce
+  // that grows toward the work, and the land market's count of builders all
+  // read a town that was not building it. One order book.
+  for (const d of Object.values(s.developments ?? {})) if (d.startM <= s.month && d.gc !== OUT_OF_TOWN) load += Math.max(0, d.sf ?? 0) / TYPICAL_SF;
   return load;
 }
 
@@ -4344,19 +4391,7 @@ function demolishFor(s: GameState, parcels: ParcelTable, bbl: string, rec: NonNu
   s.news.unshift({ q: s.month, kind: yours ? "event" : "info", bbl, text: `Teardown · ${rec.address} (built ${rec.yearBuilt || "earlier"}): ${firm.name} bought it under contract and is clearing it for ${use}.` });
 }
 
-/**
- * WHERE A REDEVELOPER LOOKS: the town's deeds. On the region map the parcel
- * table also holds the farms, every lot of every plat and the houses on them,
- * the plats' common ground and the unpacked neighbourhoods' family homes —
- * none of which a teardown buyer scouts (a field has nothing to tear down; a
- * plat's lots are held to houses by their covenants and its homes-only
- * district, value.ts HOMES_ONLY_ZONES). Drawing the month's sample from all of
- * them meant the looks at the town thinned as the county was platted: on seed 1
- * the table grew 2,026 -> 4,589 deeds in thirty years, so the inner ring was
- * looked at less than half as often by the end, just as its land rose 5x.
- * An island has none of them, so its scope is its whole table, the same list,
- * drawn the same way.
- */
+/** WHERE A REDEVELOPER LOOKS: the town's deeds, the whole table. */
 let SCOPE: { n: number; first: string | undefined; list: string[]; set?: Set<string> } | null = null;
 /** teardownScope as a set, for a canvass asking one lot at a time. */
 function teardownSet(parcels: ParcelTable, bbls: string[]): Set<string> {
@@ -4365,14 +4400,8 @@ function teardownSet(parcels: ParcelTable, bbls: string[]): Set<string> {
 }
 function teardownScope(parcels: ParcelTable, bbls: string[]): string[] {
   if (SCOPE && SCOPE.n === bbls.length && SCOPE.first === bbls[0]) return SCOPE.list;
-  const list: string[] = [];
-  let all = true;
-  for (const b of bbls) {
-    const p = parcels[b];
-    if (p && (p.tract || p.ag || p.homeLot || isHoaBbl(b) || HOMES_ONLY_ZONES.has(p.zoneDist ?? ""))) { all = false; continue; }
-    list.push(b);
-  }
-  SCOPE = { n: bbls.length, first: bbls[0], list: all ? bbls : list };
+  void parcels;
+  SCOPE = { n: bbls.length, first: bbls[0], list: bbls };
   return SCOPE.list;
 }
 
@@ -4884,7 +4913,10 @@ export function tickCityGrowth(
         });
       }
     } else if (j.firmId) {
-      // If it had a name on it, the name now owns a building.
+      // If it had a name on it, the name now owns a building — and the
+      // tenants its firm signed while it went up move in when its street roll
+      // opens (streetRolls.ts syncStreetRolls).
+      if (j.signed?.length) (s.econ.preleased ??= {})[j.bbl] = j.signed;
       jobDelivered(s, parcels, j.bbl, j.firmId, j.cost ?? 0);
     } else if (j.merchant) {
       const b = builderById(s, j.builderId);
@@ -5078,13 +5110,13 @@ function firmDevReview(
     if (seen.has(bbl)) return false;
     seen.add(bbl);
     if (s.holdings[bbl] || s.developments[bbl]) return false;
-    if (parcels[bbl]?.homeLot || jobAt.has(bbl) || s.merged?.[bbl]) return false;
+    if (jobAt.has(bbl) || s.merged?.[bbl]) return false;
     const filed = planAt.get(bbl);
     // a rival's proposal this month is still open to a higher limit (7.12); any other is under contract
     if (filed && !(filed.firmId && filed.firmId !== r.id && filed.decidedM === s.month && filed.contract)) return false;
     if (isCivicLand(s, bbl) || ownerOf(s, bbl)) return false;
     const rec = resolveRec(parcels, s, bbl);
-    if (!rec || rec.homeLot) return false;
+    if (!rec) return false;
     if (rec.class === "land" || !(rec.bldgArea > 0)) return rec.lotArea >= 1500;
     // A STANDING BUILDING (step 7 PR 7.14): in the teardown scope, its holder
     // on record to sign with, not ground-leased or landmarked, and worth more
@@ -5312,10 +5344,16 @@ export { PLAN_LEAD_M };
  *   filed_k   = the town's `cityPlans` by lead class, plus the player's open
  *               offerings (an offering is a filing: parity)
  *   filedAt   = the same by lot, so a study leaves its own scheme out
- *   planRho_k = started / (started + walked) over the plans of class k
- *               resolved in the trailing lead window [D]; 1 before any has
- *               resolved (a permit counts in full until the town has its own
- *               conversion rate)
+ *   planRho_k = (started + 1) / (started + walked + 1) over the plans of
+ *               class k resolved in the trailing lead window [D]: the prior
+ *               that a permit counts in full (1 before any has resolved) kept
+ *               as ONE observation beside the town's own record, not thrown
+ *               away at the first [K: one pseudo-count, the least weight a
+ *               prior can carry]. As a bare ratio it flipped from 1 to 0 on a
+ *               single walk-away: seed 7919 month 21, five industrial plans
+ *               walked at once and 314k sf still on file stopped counting,
+ *               the class's forward vacancy fell 14.3% -> 5.7% in a month and
+ *               every shed residual's NOI rose 11-12% with it.
  * A snapshot once a month, like `econ.pipeline` (supply.ts syncSupplyViews):
  * a plan decided this month reaches the others' studies next month, so no
  * look depends on the order the month's looks ran in.
@@ -5339,7 +5377,7 @@ export function syncFiledPlans(s: GameState): void {
   for (const k of BUILT_CLASSES) {
     let n = 0, st = 0;
     for (const o of out) if (o.k === k && o.m > s.month - PLAN_LEAD_M[k]) { n++; if (o.started) st++; }
-    if (n > 0) rho[k] = st / n;
+    rho[k] = (st + 1) / (n + 1);
   }
   const same = (a?: Record<string, number>, b?: Record<string, number>) => !!a && !!b && BUILT_CLASSES.every((k) => a[k] === b[k]);
   if (!same(e.filed, filed)) e.filed = filed;
@@ -5756,6 +5794,8 @@ function breakCityGround(
       logFirm(s, firm, "build", `Building at ${rec.address} when the game opened: ${floors} floors of ${use}`, bbl, plan.costTotal);
     }
   }
+  // the contract is signed the day the job starts, at the bid its plan was priced on (contractors.ts; one rule with the player's)
+  { const j = (s.cityJobs ?? []).find((x) => x.bbl === bbl && x.startM === startM); if (j) signContract(s, j, plan.bid, "firm"); }
   recordPropertyEvent(s, bbl, {
     kind: "build-start",
     use,
@@ -5771,54 +5811,6 @@ function breakCityGround(
   }
   s.month = nowM;
   return true;
-}
-
-/**
- * A BUILDING THE TRADE AREA CALLS FOR (the region map's growth, towngrowth.ts):
- * a grocery-anchored centre where enough households live without one. The
- * site, the size and the anchor are the trade area's; the building is a
- * firm's (step 7 PR 7.20). The grocer's lease is the product's signed anchor
- * paper (products.ts), so the pro forma lets it before the slab and the
- * construction desk sizes its advance on it (proforma.ts: the anchors' credit
- * advance). The scheme goes to the firm that would make the most of it: among
- * firms with a free place in their development team (devTeam.ts hasFreeSlot)
- * whose box holds retail and who can fund it their own way, the one whose
- * limit for the land beats today's price by most, B - price = basis x
- * (h / bar - 1) [D, as in developerLook] -- a scheme none of them clears is
- * not built. If that firm's balance sheet cannot carry it, the next one's
- * is asked; there is no contest and no anonymous builder. (The board's
- * rezoning coin, towngrowth.ts C_ODDS, is the board's and stays.)
- */
-export function startTradeAreaBuilding(
-  s: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null,
-  bbl: string, use: DevUse, floors: number, plate: number, product?: ProductKey,
-): boolean {
-  const rec = resolveRec(parcels, s, bbl);
-  if (!rec) return false;
-  const u = underwriteDevelopment(s, parcels, bbl, use, floors, plate, undefined, 0.5, undefined, product);
-  if (!u) return false;
-  const lead = dominantOf(devMix(use));
-  // the month's equity-stretch memory, written at the first start test as before (firmHurdle reads it)
-  equityStretch(s);
-  const bids: { r: Rival; surplus: number }[] = [];
-  for (const r of livingRivals(s)) {
-    if (!hasFreeSlot(s, r)) continue;
-    const box = mindOf(s, r).box.classes;
-    if (box && !box.includes(lead)) continue;
-    // funded its own way: on the desk's advance, or on its own money
-    if (!u.financeable && !buildsWithoutBank(s, r)) continue;
-    // every firm on its own mind (firmHurdle); a builder firm's habits are no longer read (7.22)
-    if (!boxBuilds(s, r, use)) continue;
-    const h = firmHurdle(s, r, u.plan, use);
-    if (!Number.isFinite(h)) continue;
-    const surplus = u.plan.basisTotal * (h - 1);
-    if (surplus >= 0) bids.push({ r, surplus });
-  }
-  bids.sort((a, b) => b.surplus - a.surplus || (a.r.id < b.r.id ? -1 : 1));
-  for (const { r } of bids) {
-    if (breakCityGround(s, parcels, adjacency, bbl, rec, use, floors, plate, { decided: true, product, firmId: r.id })) return true;
-  }
-  return false;
 }
 
 /**
@@ -5937,11 +5929,11 @@ function openingProject(
   const jobAt = new Set((s.cityJobs ?? []).map((j) => j.bbl));
   while (walk.at < walk.lots.length) {
     const bbl = walk.lots[walk.at++];
-    if (s.holdings[bbl] || s.developments[bbl] || s.merged?.[bbl] || jobAt.has(bbl) || parcels[bbl]?.homeLot) continue;
+    if (s.holdings[bbl] || s.developments[bbl] || s.merged?.[bbl] || jobAt.has(bbl)) continue;
     if ((s.cityPlans ?? []).some((p) => p.bbl === bbl || p.assemble?.includes(bbl))) continue;
     if (isCivicLand(s, bbl) || ownerOf(s, bbl)) continue;
     const rec = resolveRec(parcels, s, bbl);
-    if (!rec || rec.homeLot || rec.class !== "land" || rec.lotArea < 1500) continue;
+    if (!rec || rec.class !== "land" || rec.lotArea < 1500) continue;
     const ds0 = devScheme(s, r, rec);
     if (!ds0) continue;
     const use: DevUse = ds0.use === "retail" && retailWantsMixed(rec) ? "mixed" : ds0.use;

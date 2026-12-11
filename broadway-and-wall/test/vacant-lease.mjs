@@ -128,11 +128,10 @@ console.log("\nVACANT OFFICE — tours, the desk, and the rent column\n");
   check(vsAsk >= 0.90, `against today's ask it clears the default floor (${(vsAsk * 100).toFixed(0)}% of current ask)`);
 
   g.lois = [loi];
-  g.agent = true;
-  g.leasingPlan = E.starterPlan();
+  g.holdings[bought].autoLease = true;
   g.cash = Math.max(g.cash, 20_000_000);
   const before = g.holdings[bought].tenants.length;
-  E.runLeasingAgent(g, parcels);
+  E.autoLeaseDesk(g, parcels);
   const signed = g.holdings[bought].tenants.length > before;
   const passed = (g.news ?? []).some((n) => /passed on Stale Floor LLC/i.test(n.text ?? ""));
   check(signed && !passed, signed

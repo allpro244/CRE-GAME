@@ -110,5 +110,35 @@ function invariant(g, h, bbl, px) {
   check(viol === 0, `in play, the floor at the purchase covers the price paid grossed up (${viol} violations)`);
 }
 
+// 3. WHAT HOLDING REVEALS (revealHolding): a holder of record found holding a
+//    deed at the opening bought it in its in-service year at that year's
+//    market, the US commercial property index over CPI-U (realCreLevel), so
+//    the price its premium is read on is today's value at that level, and
+//    its tax basis is the same price in that year's dollars.
+{
+  check(E.realCreLevel(2000) === 1 && E.realCreLevel(1993) < 0.8 && E.realCreLevel(1989) > 1.05 && E.realCreLevel(1980) > 1.1,
+    `the real level: 1980 ${E.realCreLevel(1980).toFixed(2)}, 1989 ${E.realCreLevel(1989).toFixed(2)}, 1993 ${E.realCreLevel(1993).toFixed(2)}, 2000 1.00`);
+  const g = E.firstListings(E.newGame(7919, P), P, c.bbls);
+  let n = 0, off = 0, basisOff = 0, under = 0, overp = 0;
+  for (const [bbl, r] of Object.entries(g.holderPrem ?? {})) {
+    if (!r.held || r.m !== 0) continue;
+    const h = E.holderOf(g, P, bbl);
+    const rec = E.resolveRec(P, g, bbl);
+    if (!h || h.id !== r.holderId || !rec) continue;
+    const hv = E.holderView(g, rec, bbl, h.id);
+    if (!hv) continue;
+    const b = E.holderBasis(g, rec, bbl, h, hv.value);
+    if (b.boughtM !== null || b.inServiceY >= 2000) continue;
+    n++;
+    const want = hv.value * E.realCreLevel(b.inServiceY);
+    if (Math.abs(r.px / want - 1) > 0.01) off++;
+    if (Math.abs(b.B / (want * E.cpiAt(b.inServiceY) / E.cpiAt(2000)) - 1) > 0.01) basisOff++;
+    if (want < hv.value * 0.98) under++; else if (want > hv.value * 1.02) overp++;
+  }
+  check(n > 50 && off === 0, `${n} holdings read at the opening: each on today's value at its in-service year's real level (${off} off)`);
+  check(basisOff === 0, `and its tax basis is the same price in that year's dollars (${basisOff} off)`);
+  check(under > 0 && overp > 0, `bought under today's level ${under}, over it ${overp}: the holders differ by when they bought`);
+}
+
 if (bad) { console.log(`\nrevealed-premium: ${bad} FAILED`); process.exit(1); }
 console.log("\nrevealed-premium: all clear");

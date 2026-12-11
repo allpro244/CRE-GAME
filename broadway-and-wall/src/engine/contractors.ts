@@ -7,7 +7,11 @@
 // overhead. Every job that breaks ground — yours, a rival's, the street's —
 // goes out to tender, each contractor bids it from its OWN order book and
 // the input costs of the day, the lowest bid wins, and the city's cost index
-// is the average of the winning bids. A contractor that won too much in a
+// is the average of the winning bids. A plan is priced on the tender of its
+// own job, and the job signs at that bid the day it breaks ground
+// (tenderQuote, signContract). One more builder bids every tender from
+// outside the town, at a price that does not depend on the town's order
+// book (OUT_OF_TOWN): it is what a job too big for the locals is let at. A contractor that won too much in a
 // boom carries a crew it cannot feed when the work dries up, bids under cost
 // to keep it, loses money and fails; its jobs are re-tendered and its men
 // leave the trade.
@@ -49,9 +53,9 @@
 // their own, like a rival's.
 //
 // [S] a fact with a source, [D] derived, [K] a shape parameter (CLAUDE.md).
-import type { BuiltClass, Econ, GameState } from "./types";
+import type { BuiltClass, DevSetback, Econ, GameState } from "./types";
 import { BUILT_CLASSES, mleg } from "./types";
-import { HARD_COST_PSF, SOFT_COST, CONTINGENCY } from "./value";
+import { HARD_COST_PSF, SOFT_COST, CONTINGENCY, siteSeason } from "./value";
 import { pushNewsPublic } from "./market";
 import { why, whyNation, whyOnce } from "./why";
 
@@ -78,6 +82,75 @@ const N_GC = 5, ENTRANT_SHARE = 0.08;
  * what a loss-making year costs it beyond the loss.
  */
 const BOND_MULT = 25;
+/**
+ * THE OUT-OF-TOWN BUILDER (2026-12-09). The town's own contractors were the
+ * only bidders, so a job they were too booked for had no other price: each
+ * bid climbs BID_SLOPE for every unit its book runs past its crews, without
+ * limit. Measured on the reference town (seed 12007, eight years): a 26,000
+ * sf job bid about at the index, 130,000 sf 23-41% over direct cost, 260,000
+ * sf (half the town's whole construction workforce) 34-62%; a 38,600 sf
+ * office in a browser game's second month drew a lowest bid of 44%. BID_SLOPE
+ * was calibrated on bids 10-15% under cost in a lull and 15-30% over in a
+ * boom; 44-62% is the line run past everything it was fitted to.
+ *
+ * What bounds it in life is that the trade is not closed. A regional or
+ * national builder will take a job the locals cannot staff: it brings its
+ * crews and pays them to live away from home. Its price does not depend on
+ * how booked this town is; it is the same direct cost, the same overhead and
+ * profit, plus the travel:
+ *
+ *   TRAVEL = labour's share of hard cost x per diem / a day's loaded pay
+ *          = 0.45 x $178 / (8 h x $50.92) = 0.197
+ *
+ *   0.45    on-site labour's share of hard cost: the cost index's own
+ *           LABOUR_SHARE (market.ts; RSMeans / BLS construction cost shares) [S]
+ *   $178    the federal standard per diem for a day away, lodging $110 and
+ *           meals $68 (GSA, FY2025 and FY2026 standard CONUS rate); private
+ *           contractors pay travelling craft $125-180 a day [S]
+ *   $50.92  an hour of construction labour to its employer, wages $35.47 and
+ *           benefits $15.45 (BLS Employer Costs for Employee Compensation,
+ *           construction, December 2025) [S]
+ *
+ * A ratio of two prices of the same year, so it holds in any year's dollars.
+ * The builder bids every tender, the reference one included, with the same
+ * estimating error as anybody (BID_SD), and wins when the lowest local bid is
+ * above its own: about 32% over direct cost, just past the top of what the
+ * local bids were calibrated on. Its crews are not the town's, so a job it
+ * builds loads no local contractor's book and no local crew (dev.ts jobLoad),
+ * its margin is earned outside the town (no book here, like the nation's
+ * other firms), and it does not fail on this town's cycle. It is not in
+ * `firms`; a job it holds carries OUT_OF_TOWN as its contractor.
+ */
+/** A day away, in days of a site worker's loaded pay: the $178 per diem over 8 h at $50.92 (above) [S]. */
+const PER_DIEM_DAY = 178 / (8 * 50.92);
+const TRAVEL = 0.45 * PER_DIEM_DAY;
+/**
+ * ...AND ITS SITE TEAM (2026-12-09). The crews are in proportion to the work;
+ * the people who run a site are not. A superintendent, a project manager and
+ * the site office are a job's general conditions, which run 5-15% of cost
+ * (RSMeans, as OVERHEAD above) [S]: on a typical job, the midpoint. Brought
+ * from out of town they live away at the same per diem (their pay taken as a
+ * site worker's, which understates nothing the per diem does not) [D]. That
+ * is a sum per job, not per foot, so as a markup it is this over the job's
+ * load in typical jobs: 4.4% on a typical job, 17% on a 6,500 sf one. The
+ * out-of-town builder was taking small jobs whenever the town was booked, at
+ * the price of a large one; a national builder does not mobilise a site team
+ * for a corner shop, and this is why.
+ */
+const SITE_TEAM_TRAVEL = 0.10 * PER_DIEM_DAY;
+/** The out-of-town builder's id on a job (`gc`), and its name. The town's own contractors are numbered from 1. */
+export const OUT_OF_TOWN = -1;
+export const OUT_OF_TOWN_NAME = "Continental Builders (out of town)";
+const OUTSIDER: Contractor = Object.freeze({ id: OUT_OF_TOWN, name: OUT_OF_TOWN_NAME, share: 0, cash: 0, foundedM: 0, won: 0 });
+/** The out-of-town builder's bid on a job of `load` typical jobs: overhead and profit, its crews' travel, its site team's travel spread over the job, and its own estimate's error. */
+function outsideBid(key: string, load: number): number { return OHP + TRAVEL + SITE_TEAM_TRAVEL / Math.max(1e-6, load) + estimateError(key); }
+/** Who holds a job, by the id on it: one of the town's contractors, or the out-of-town builder. Null for a contractor since gone (the job is out to tender). */
+export function contractorName(e: Econ, gc: number | undefined): string | null {
+  if (gc === undefined) return null;
+  if (gc === OUT_OF_TOWN) return OUT_OF_TOWN_NAME;
+  return e.gcs?.firms.find((f) => f.id === gc && f.failedM === undefined)?.name ?? null;
+}
+
 /** The floor area of a typical job (dev.ts TYPICAL_SF): one crew-load. */
 export const GC_JOB_SF = 26_000;
 /** A typical job's months in the ground (BUILD_MONTHS, stock-weighted). */
@@ -114,7 +187,11 @@ export interface ContractorBook {
   funded?: boolean;
   /** this month's winning bids, for the page and probes */
   last?: { m: number; bids: { who: string; gc: string; markup: number; sf: number }[] };
+  /** contracts signed at a groundbreak since the last month's index was struck (signContract): they are winning bids too, and the index counts them */
+  signed?: { who: string; gc: string; markup: number; sf: number; w: number }[];
 }
+/** A job's own tender, quoted: who would win it today and at what markup over direct cost, and that price against the cost index a plan is otherwise priced at. */
+export interface TenderQuote { gc: number; name: string; markup: number; ratio: number }
 
 type Job = { bbl: string; sf: number; startM: number; deliverM: number; use?: string; gc?: number; gcBid?: number; orphaned?: boolean };
 
@@ -178,10 +255,122 @@ function backlogs(s: GameState, B: ContractorBook): Map<number, number> {
   return m;
 }
 
+/** One bidder's estimate against another's on the same drawings (BID_SD): one error per bidder per tender, whoever the bidder is. */
+function estimateError(key: string): number { return BID_SD * hashNormal(key); }
+/**
+ * WHOSE ESTIMATE, OF WHAT (2026-12-09). A bidder's error is its reading of
+ * the drawings and the site: the takeoff it measured, the subs it called, the
+ * ground it priced. Asked again about the same site it gives the same reading.
+ * This was keyed on the month, so the same drawings came back with a fresh
+ * error every month: a 260,000 sf job's lowest bid swung from 16% to 41% over
+ * direct cost on that draw alone, and a player could wait for a lucky month.
+ * Keyed now on the site and its season (value.ts siteSeason, the same five-
+ * year control period the site's cost draw turns over with) and the bidder.
+ * What a bid still moves with month to month is real: the bidder's order book
+ * (`markup`) and the inputs (the cost index).
+ */
+const bidKey = (s: GameState, bbl: string, who: number | "out") => `${s.seed}|bid|${bbl}|${siteSeason(bbl, s.month)}|${who}`;
+
 /** One contractor's markup on a job of `load`, given its book. */
 function markup(f: Contractor, booked: number, load: number, cap: number, key: string): number {
   const u = (booked + load) / Math.max(1e-6, f.share * cap);
-  return OHP + BID_SLOPE * (u - 1) + BID_SD * hashNormal(key);
+  return OHP + BID_SLOPE * (u - 1) + estimateError(key);
+}
+
+/** The lowest bid on a job of `load` today, each contractor bidding from its own book; a contractor whose bonding the job would pass does not bid. */
+function lowestBid(s: GameState, B: ContractorBook, live: Contractor[], booked: Map<number, number>, cap: number, unit: number, bbl: string, load: number): { f: Contractor; m: number } | null {
+  let best: Contractor | undefined, bm = Infinity;
+  const bondable = B.funded ? live.filter((f) => ((booked.get(f.id) ?? 0) + load) * unit * JOB_MONTHS <= BOND_MULT * Math.max(0, f.cash)) : live;
+  // (A job no local contractor could bond used to be bid by all of them
+  // anyway, so that it had a bidder at all. It has one now.)
+  for (const f of bondable) {
+    const m = markup(f, booked.get(f.id) ?? 0, load, cap, bidKey(s, bbl, f.id));
+    if (m < bm) { bm = m; best = f; }
+  }
+  // ...and the out-of-town builder, whose price is not this town's order book
+  const out = outsideBid(bidKey(s, bbl, "out"), load);
+  if (out < bm) { bm = out; best = OUTSIDER; }
+  return best ? { f: best, m: bm } : null;
+}
+
+/**
+ * THE PRICE A JOB WOULD BE LET AT TODAY (2026-12-09). A developer has the
+ * contractor's number before the loan closes: the drawings go out to tender,
+ * the bids come back, and the budget and the loan are struck on the one that
+ * won. The plan used to be priced at the INDEX, the town's average winning
+ * bid, and the contract was then let at this job's own bid a month after
+ * ground broke; the difference landed as a change order. The same quantity
+ * with two answers (CLAUDE.md, fake number three), and not a small one: a
+ * contractor's markup rises with how far the job overbooks its crews, so a
+ * job larger than the town usually builds is let well above the average.
+ * Measured on two seeds over twenty years (254 awards): under 40,000 sf the
+ * contract landed 14% under to 15% over the plan (median 1% under); over
+ * 40,000 sf, a median 11% over and up to 27%; a 16-floor office the player
+ * drew was let $6.24M over a $23.5M plan, $5.19M of it onto equity.
+ *
+ * This is that tender, run on the day's books without awarding anything: the
+ * same bid function, the same contractors, the same key (so a job that breaks
+ * ground the month it is priced signs at exactly this number, signContract).
+ * `ratio` is the bid against the index the cost index already carries: a
+ * plan's hard cost times it is direct cost times one plus this job's bid.
+ * Reads only. Null before the contractors have a book (the opening month),
+ * where a plan is priced at the index as before.
+ */
+export function tenderQuote(s: GameState, bbl: string, sf: number): TenderQuote | null {
+  const e = s.econ, B = e.gcs;
+  if (!B || !(sf > 0)) return null;
+  const live = B.firms.filter((f) => f.failedM === undefined);
+  const win = lowestBid(s, B, live, backlogs(s, B), workforce(e), crewMonthValue(e), bbl, sf / GC_JOB_SF);
+  if (!win || !Number.isFinite(win.m)) return null;
+  // the index a plan's costIdx carries: costIdx = costInputIdx x (1 + index) (market.ts)
+  const atIndex = e.costInputIdx !== undefined && e.costInputIdx > 0 ? e.costIdx / e.costInputIdx : 1 + B.idx;
+  if (!(atIndex > 0) || !Number.isFinite(atIndex)) return null;
+  return { gc: win.f.id, name: win.f.name, markup: win.m, ratio: (1 + win.m) / atIndex };
+}
+
+/**
+ * A STALLED FRAME, RE-LET (2026-12-09). Whoever takes over a job a sponsor
+ * could not finish re-lets what is left to build: the dead sponsor's cost to
+ * complete was priced at its own contractor's bid (`wasBid`), and the work
+ * left goes out to tender again today, at this job's own bid. The hard share
+ * of the cost to complete is repriced by the ratio of the two; the takeover's
+ * budget and loan are struck on that, and the job signs at the new bid. It
+ * used to start at the dead sponsor's number and be let a month later, the
+ * difference landing as a change order. A frame whose contractor is not on
+ * record (a save from before this) is repriced against the index, which is
+ * what the award did.
+ */
+export function takeoverPrice(s: GameState, bbl: string, sf: number, costToComplete: number, wasBid: number | undefined): { cost: number; bid?: { gc: number; name: string; markup: number } } {
+  const q = tenderQuote(s, bbl, sf);
+  const was = wasBid ?? s.econ.gcs?.idx;
+  if (!q || was === undefined || !Number.isFinite(was)) return { cost: Math.max(0, Math.round(costToComplete)) };
+  const hardLeft = Math.max(0, costToComplete) * hardShare();
+  const cost = Math.max(0, Math.round(costToComplete + hardLeft * ((1 + q.markup) / (1 + was) - 1)));
+  return { cost, bid: { gc: q.gc, name: q.name, markup: q.markup } };
+}
+
+/**
+ * THE CONTRACT IS SIGNED AT THE GROUNDBREAK, at the bid the plan was priced
+ * on (tenderQuote, carried on the plan). The job has its contractor and its
+ * price from day one, so the month's tender passes it by and no award moves
+ * its budget; the index still counts the bid (`signed`). A job with no quote
+ * on its plan (a takeover of a stalled frame, a save from before this) is
+ * tendered in the month's tick as it always was.
+ */
+export function signContract(s: GameState, job: { bbl: string; sf: number; gc?: number; gcBid?: number }, bid: { gc: number; markup: number } | undefined, who: "player" | "firm"): void {
+  const B = s.econ.gcs;
+  const f = bid && (bid.gc === OUT_OF_TOWN ? OUTSIDER : B?.firms.find((x) => x.id === bid.gc && x.failedM === undefined));
+  if (!B || !bid || !f) return;
+  job.gc = f.id; job.gcBid = bid.markup;
+  if (f !== OUTSIDER) f.won++;
+  (B.signed ??= []).push({ who, gc: f.name, markup: bid.markup, sf: job.sf, w: loadOf(job as Job) });
+  if (who !== "player") return;
+  const id = why(s, {
+    k: "contractor.award", a: "firm", name: f.name, bbl: job.bbl,
+    n: { markup: bid.markup, index: B.idx, delta: 0 },
+    t: `${f.name} signed your job at ${(bid.markup * 100).toFixed(1)}% over direct cost · index ${(B.idx * 100).toFixed(1)}% · the price in your plan`,
+  }, [whyTrades(s)]);
+  s.news.unshift({ q: s.month, kind: "info", why: id, text: `Contract signed · ${f.name} is building your job at the price in your plan.` });
 }
 
 /**
@@ -196,24 +385,22 @@ export function tickContractors(s: GameState): number {
   const live = B.firms.filter((f) => f.failedM === undefined);
   const booked = backlogs(s, B);
   const unit = crewMonthValue(e);
-  const bids: { who: string; gc: string; markup: number; sf: number; w: number }[] = [];
+  // contracts signed at a groundbreak since the last index are winning bids too
+  const bids: { who: string; gc: string; markup: number; sf: number; w: number }[] = B.signed ?? [];
+  delete B.signed;
 
   // ---- the tenders: every job that broke ground and has no contractor
   for (const { job, who } of liveJobs(s)) {
-    if (job.gc !== undefined && live.some((f) => f.id === job.gc)) continue;
+    if (job.gc === OUT_OF_TOWN || (job.gc !== undefined && live.some((f) => f.id === job.gc))) continue;
     const load = loadOf(job);
-    let best: Contractor | undefined, bm = Infinity;
-    const bondable = B.funded ? live.filter((f) => ((booked.get(f.id) ?? 0) + load) * unit * JOB_MONTHS <= BOND_MULT * Math.max(0, f.cash)) : live;
-    for (const f of bondable.length ? bondable : live) {
-      const m = markup(f, booked.get(f.id) ?? 0, load, cap, `${s.seed}|bid|${job.bbl}|${job.startM}|${f.id}|${s.month}`);
-      if (m < bm) { bm = m; best = f; }
-    }
-    if (!best) break;
+    const win = lowestBid(s, B, live, booked, cap, unit, job.bbl, load);
+    if (!win) break;
+    const best = win.f, bm = win.m;
     const reTender = job.gc !== undefined;
     const prevBid = job.gcBid;
     job.gc = best.id; job.gcBid = bm;
-    best.won++;
-    booked.set(best.id, (booked.get(best.id) ?? 0) + load);
+    // (the out-of-town builder's crews are its own: no book here to add the job to)
+    if (best !== OUTSIDER) { best.won++; booked.set(best.id, (booked.get(best.id) ?? 0) + load); }
     bids.push({ who, gc: best.name, markup: bm, sf: job.sf, w: load });
     if (who === "player") awardPlayer(s, job as unknown as PlayerJob, best, bm, reTender, prevBid);
     else if (who === "firm") awardFirm(job as Job & { cost?: number; spent?: number }, bm, B.idx, reTender, prevBid);
@@ -221,10 +408,20 @@ export function tickContractors(s: GameState): number {
   // ---- the reference tender: one standard job, quoted, not built
   let ref = Infinity;
   for (const f of live) ref = Math.min(ref, markup(f, booked.get(f.id) ?? 0, 1, cap, `${s.seed}|ref|${s.month}|${f.id}`));
+  ref = Math.min(ref, outsideBid(`${s.seed}|ref|${s.month}|out`, 1));
   if (!Number.isFinite(ref)) ref = OHP;
   const wSum = bids.reduce((a, b) => a + b.w, 0) + 1;
   const monthMarkup = (bids.reduce((a, b) => a + b.w * b.markup, 0) + ref) / wSum;
-  B.idx = Number.isFinite(B.idx) ? B.idx + INDEX_RHO * (monthMarkup - B.idx) : monthMarkup;
+  // THE INDEX OPENS AT THE DAY'S PRICE (2026-12-09). The first month tenders
+  // every frame standing at the opening at once, each into books emptier than
+  // the last (the order it was let in years ago), so their average was the
+  // bid of a town with nothing on: about ten points under what a job is quoted
+  // once they are all booked (seed 12007: -4% against +6% for a typical job).
+  // The index opened there and took the best part of a year to climb out of
+  // it, and with the cost index struck to hold the day's cost, that climb was
+  // a 10% rise in every building cost in the first year, from nothing. It
+  // opens now at the reference tender quoted against the books as they stand.
+  B.idx = Number.isFinite(B.idx) ? B.idx + INDEX_RHO * (monthMarkup - B.idx) : ref;
   B.last = { m: s.month, bids: bids.map(({ w, ...b }) => { void w; return b; }) };
 
   // ---- the contractors' books: capital struck the first month the workforce is known
@@ -290,15 +487,18 @@ export function tickContractors(s: GameState): number {
   return B.idx;
 }
 
-type PlayerJob = { bbl: string; hardCost: number; costTotal: number; contingency: number; contingencyUsed: number; equityBudget: number; deliverM: number; startM: number; events?: number; gc?: number; gcBid?: number };
+type PlayerJob = { bbl: string; hardCost: number; costTotal: number; contingency: number; contingencyUsed: number; equityBudget: number; deliverM: number; startM: number; events?: number; setbackLog?: DevSetback[]; gc?: number; gcBid?: number };
 
 /**
- * YOUR JOB'S PRICE IS ITS OWN BID. The plan was priced at the index — the
- * average winning bid — and the contract is the bid this job actually won:
- * above the index, the difference is a change order (contingency first, then
- * your equity); below it, buyout savings go into the contingency, which comes
- * back to you at delivery if unspent. Both move money only through the
- * budget the draws already book.
+ * YOUR JOB'S PRICE IS ITS OWN BID. A job that broke ground on a plan is
+ * signed at the plan's own bid (signContract) and never comes here for its
+ * first contract. What does: a RE-TENDER after its contractor failed, priced
+ * against the bid it held, on what is left to build; and a job with no quote
+ * on its plan (a takeover of a stalled frame, a save from before 2026-12-09),
+ * priced against the index. Above the reference, the difference is a change
+ * order (contingency first, then your equity); below it, buyout savings go
+ * into the contingency, which comes back to you at delivery if unspent. Both
+ * move money only through the budget the draws already book.
  */
 function awardPlayer(s: GameState, d: PlayerJob, f: Contractor, bm: number, reTender: boolean, prevBid?: number) {
   const ref = reTender ? (prevBid ?? s.econ.gcs!.idx) : s.econ.gcs!.idx;
@@ -312,6 +512,9 @@ function awardPlayer(s: GameState, d: PlayerJob, f: Contractor, bm: number, reTe
     d.contingencyUsed += fromC;
     const over = delta - fromC;
     d.costTotal += over; d.hardCost += over; d.equityBudget += over;
+    // on the job's own record, dated, with the other things that cost it (types.ts DevSetback)
+    d.events = (d.events ?? 0) + 1;
+    d.setbackLog?.push({ m: s.month, kind: reTender ? "retender" : "bid", cost: delta, overrun: over });
   } else if (delta < 0) {
     d.contingency += -delta;
   }
@@ -382,8 +585,10 @@ function fail(s: GameState, B: ContractorBook, f: Contractor) {
       // completion contractor takes months: two to five here [S: surety
       // industry, takeover after default 60-150 days].
       const d = job as unknown as PlayerJob & { deliverM: number };
-      d.deliverM += 2 + Math.round(3 * hash01(`${s.seed}|gcfail|${f.id}|${job.bbl}`));
+      const lateM = 2 + Math.round(3 * hash01(`${s.seed}|gcfail|${f.id}|${job.bbl}`));
+      d.deliverM += lateM;
       d.events = (d.events ?? 0) + 1;
+      d.setbackLog?.push({ m: s.month, kind: "gc", months: lateM });
       mine.push(job.bbl);
     }
   }

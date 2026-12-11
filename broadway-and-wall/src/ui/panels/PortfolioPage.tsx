@@ -1,12 +1,15 @@
 import { FirmLink } from "@/ui/FirmLink";
-import { useState, useEffect, useRef, Fragment } from "react";
+import { useState, useEffect, useMemo, useRef, Fragment } from "react";
 import { derive } from "@/ui/derive";
 import type { ReactNode } from "react";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { returnsToDate } from "@/engine/standing";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/engine/types";
-import type { BuiltClass, GameState } from "@/engine/types";
+import type { BuiltClass, GameState, Holding } from "@/engine/types";
+import type { ParcelRecord } from "@/data/types";
+import type { PropertyTab } from "@/state/store";
+import { buildDocket, type DocketItem } from "@/ui/docket/build";
 import { deedMark, deedDebtService } from "@/ui/deedMarks";
 import { managedRentPsfYr, resolveRec, isLeasedFee, flatsRollPsf, useRentableSf, scoreParts } from "@/engine/value";
 import { demandNow } from "@/engine/demand";
@@ -20,7 +23,6 @@ import { taxAppealQuote } from "@/engine/tax";
 import type { PortfolioQuote, PortfolioSettlement } from "@/engine/portfolio";
 import { FACILITY_MIN_ASSETS } from "@/engine/facility";
 import { usd, sf, usdSigned, pctSigned } from "@/ui/format";
-import { platHomesView } from "@/engine/homes";
 import { ListSection, GroundLeaseSection, describeInstructions } from "@/ui/panels/AcquireDesk";
 import { RefiSection } from "@/ui/panels/RefiDesk";
 import { AssembleSection, canAssembleFromBook } from "@/ui/panels/PropertyDesks";
@@ -34,16 +36,19 @@ export function PortfolioPage() {
   const parcels = useStore((s) => s.parcels)!;
   const game = useStore((s) => s.game)!;
   const adjacency = useStore((s) => s.adjacency);
-  const select = useStore((s) => s.select);
   const setPage = useStore((s) => s.setPage);
   // Child deeds of an assemblage keep a $0 holding for title — they are not
   // separate assets. Show the site once, under the parent.
   const holdings = Object.values(game.holdings).filter((h) => !game.merged?.[h.bbl]);
+  const snooze = useStore((s) => s.docketSnooze);
+  const docket = useMemo(() => buildDocket(game, parcels, snooze, true), [game, parcels, snooze]);
   const { delistSale, focus } = useStore.getState();
-  // Opening the record and finding the building are the same action now: the
-  // panel changes AND the camera moves, so the thing you are reading about is
-  // behind the page you are reading. A book of addresses was not a place.
-  const go = (bbl: string) => { select(bbl); focus(bbl); setPage("property"); };
+  // A ROW IS A PLACE: clicking one puts the camera on the building and shows
+  // it, as a click on the map does (playtest 2026-12-07: the row opened the
+  // property file over the whole map, so the flight happened behind it and
+  // the player never saw where the building was). The docked card opens the
+  // file; the row's chips still open it straight to the answer they need.
+  const go = (bbl: string) => { focus(bbl, true); };
   // Which row has its refinancing panel open. Repricing a loan is a portfolio
   // decision — you do it while looking at the maturity wall, not after opening
   // one building's record and scrolling past its rent roll.
@@ -186,17 +191,12 @@ export function PortfolioPage() {
     return ((av as number) - (bv as number)) * dir;
   };
   rows.sort(cmp);
-  // A SUBDIVISION IS ONE LINE (owner: platted lots were a holding each): every lot of a
-  // plat folds into one neighbourhood row — its lots, how many are still yours, and the
-  // sums — and the lot rows themselves leave the book. A click opens the first lot,
-  // whose card is the plat's Lots desk.
-  const hoods = new Map<string, PRow[]>();
-  for (const r of rows) if (r.rec?.homeLot && r.rec.block) hoods.set(r.rec.block, [...(hoods.get(r.rec.block) ?? []), r]);
-  const shown = rows.filter((r) => !(r.rec?.homeLot && r.rec.block));
   const totCF = portfolioPropertyMonthlyCF(game, parcels);
   const ranked = sort.key === "noi" && sort.dir === -1;
   // Property … menu. Extra lead cells when ranking or bundling.
   const bookCols = 14 + (ranked ? 1 : 0) + (bundling ? 1 : 0);
+  // NEEDS YOU (UI_IMPROVEMENTS_PLAN §5): the map docket's own rows, by building
+  const needs = needsByBbl(docket);
   const schemes = holdings.filter((h) => h.devDraft && !game.developments[h.bbl]);
   const assessmentWatch = holdings.flatMap((h) => {
     const q = taxAppealQuote(game, parcels, h.bbl);
@@ -340,7 +340,7 @@ export function PortfolioPage() {
           const po = portfolioOccupancy(game, parcels);
           return (
             <Big label="Occupancy" value={po ? (100 * po.occ).toFixed(1) + "%" : "—"}
-              bad={!!po && po.occ < 0.8}
+              warn={!!po && po.occ < 0.8}
               title={po
                 ? `${sf(po.leasedSf)} let of ${sf(po.lettableSf)} lettable`
                 : "No operated buildings"} />
@@ -389,31 +389,31 @@ export function PortfolioPage() {
               <Row
                 k="Largest tenant"
                 v={`${exposure.topTenant.name} · ${(exposure.topTenant.share * 100).toFixed(0)}% of rent`}
-                bad={exposure.topTenant.share > 0.2}
+                warn={exposure.topTenant.share > 0.2}
               />
             )}
             {exposure.topSector && (
               <Row
                 k="Largest sector"
                 v={`${exposure.topSector.name} · ${(exposure.topSector.share * 100).toFixed(0)}% of rent`}
-                bad={exposure.topSector.share > 0.4}
+                warn={exposure.topSector.share > 0.4}
               />
             )}
             <Row
               k="Rolling within 2 yrs"
               v={`${(exposure.rollShare * 100).toFixed(0)}% of rent`}
-              bad={exposure.rollShare > 0.3}
+              warn={exposure.rollShare > 0.3}
             />
             <Row
               k="Floating-rate debt"
               v={`${(exposure.floatShare * 100).toFixed(0)}% of debt`}
-              bad={exposure.floatShare > 0.5}
+              warn={exposure.floatShare > 0.5}
             />
-            <Row k="Weighted avg maturity" v={`${exposure.wam.toFixed(1)} yrs`} bad={exposure.wam < 3} />
+            <Row k="Weighted avg maturity" v={`${exposure.wam.toFixed(1)} yrs`} warn={exposure.wam < 3} />
             <Row
               k="Maturing within 3 yrs"
               v={`${usd(exposure.matWall)} · ${(exposure.wallShare * 100).toFixed(0)}% of debt`}
-              bad={exposure.wallShare > 0.4}
+              warn={exposure.wallShare > 0.4}
             />
           </div>
           {/* The year-by-year shape of the roll and the wall lives on the
@@ -515,13 +515,14 @@ export function PortfolioPage() {
           the tooltip of the cell it explained. How the building is run lives
           on its own page's Operations tab and on Leasing. */}
       {/* the book scrolls sideways inside its card on a narrow window, rather than running off it */}
+      <ExposureBar rows={rows} />
       <div className="book-wrap">
       <table className="tbl tbl-book tbl-book-one">
         <thead>
           <tr>
             {bundling && <th></th>}
             {ranked && <th className="num">#</th>}
-            <H k="addr" label="Property" desc={false} />
+            <H k="addr" label="Property" desc={false} title="Chips: what the map's docket is waiting on you for here · click one to open the file where it is answered" />
             <H k="cls" label="Type" desc={false} title="What the building is: office, retail, flats, industrial, land" />
             <H k="area" label="sf" num />
             <H k="occ" label="Occ" num />
@@ -538,33 +539,7 @@ export function PortfolioPage() {
           </tr>
         </thead>
         <tbody>
-          {[...hoods].map(([block, lots]) => {
-            const sum = (f: (r: PRow) => number) => lots.reduce((a, r) => a + f(r), 0);
-            const v = platHomesView(game, parcels, block);
-            const name = parcels[block]?.address ?? "Subdivision";
-            return (
-              <tr key={"hood:" + block} onClick={() => go(lots[0].h.bbl)} className="book-hood">
-                {bundling && <td></td>}
-                {ranked && <td></td>}
-                <td className="book-addr"
-                  title={`${lots.length} lots yours${v ? ` of ${v.lots} · ${v.lots - v.left} sold · ${v.pace.toFixed(1)}/mo` : ""}`}>
-                  {name} <span className="dim">· {lots.length} lots</span>
-                </td>
-                <td className="book-type">Home lots</td>
-                <td className="num mono">{sf(sum((r) => r.rec?.lotArea ?? 0))}</td>
-                <td className="num mono">—</td>
-                <td className="num mono">—</td>
-                <td className="num mono">{usd(sum((r) => r.noi))}</td>
-                <td className="num mono">{usd(sum((r) => r.v))}</td>
-                <td className="num mono">{usd(sum((r) => r.debt))}</td>
-                <td className="num mono">—</td>
-                <td className="num mono">{usd(sum((r) => r.cf))}</td>
-                <td className="num mono">—</td>
-                <td></td>
-              </tr>
-            );
-          })}
-          {shown.map(({ h, rec, v, noi, cf, occ, or, debt, ds, dscr: cover, walt: wl, dmd, score }, i) => {
+          {rows.map(({ h, rec, v, noi, cf, occ, or, debt, ds, dscr: cover, walt: wl, dmd, score }, i) => {
             const wk = game.workouts?.[h.bbl];
             // a crane on your own dirt is a status, not a secret
             const dv = game.developments[h.bbl];
@@ -691,8 +666,18 @@ export function PortfolioPage() {
               )}
               {ranked && <td className="num dim">{i + 1}</td>}
               <td className="book-prop" title={propTitle || undefined}>
-                {rec?.address ?? h.bbl}
-                {bits.length > 0 && <span className={wk ? "neg" : "dim"}> · {bits.join(" · ")}</span>}
+                <div className="book-prop-in">
+                <span className="book-addr">{rec?.address ?? h.bbl}
+                {bits.length > 0 && <span className={wk ? "neg" : "dim"}> · {bits.join(" · ")}</span>}</span>
+                {/* NEEDS YOU (§5): the docket's rows for this building, a chip each */}
+                <span className="book-needs">
+                {(needs.get(h.bbl) ?? []).slice(0, 1).map((n) => (
+                  <button key={n.key} type="button" className={"chip book-need" + (n.red ? " book-need-red" : "")} title={n.title}
+                    onClick={(e) => { e.stopPropagation(); useStore.getState().openProperty(h.bbl, n.tab); }}>{n.label}</button>
+                ))}
+                {(needs.get(h.bbl)?.length ?? 0) > 1 && <span className="dim book-need-more" title={needs.get(h.bbl)!.slice(1).map((n) => n.title).join("\n")}>+{needs.get(h.bbl)!.length - 1}</span>}
+                </span>
+                </div>
               </td>
               <td className="book-type">{h.groundLeased ? "Leased fee" : rec ? useLabel(rec) : "—"}</td>
               <td className="num" title={h.groundLeased
@@ -700,7 +685,7 @@ export function PortfolioPage() {
                 : rec && rec.bldgArea
                   ? `${usd(v / rec.bldgArea)}/sf of value · ${usd(noi / rec.bldgArea)}/sf of NOI${avgUnitSf(rec) > 0 ? ` · ${sf(avgUnitSf(rec))}/flat` : ""}`
                   : "vacant land"}>
-                {h.groundLeased || !rec || !rec.bldgArea ? "—" : sf(rec.bldgArea)}
+                {h.groundLeased || !rec || !rec.bldgArea ? "—" : Math.round(rec.bldgArea).toLocaleString()}
               </td>
               <td
                 className="num book-occ"
@@ -716,7 +701,7 @@ export function PortfolioPage() {
                   : h.groundLeased || rec?.class === "land" || !or ? "—"
                     // a table cell, not a sentence: "fully let · 1,564 sf unlettable" ran
                     // across the Rent and NOI columns. The remainder stays in the tooltip.
-                    : or.fullyLet ? "fully let" : occLabel(or)}
+                    : <><Trend h={h} i={1} label="Occupancy" fmt={(x) => `${Math.round(x / 10)}%`} />{or.fullyLet ? "fully let" : occLabel(or)}</>}
               </td>
               {/* WHAT THE ROLL ACTUALLY COLLECTS, per foot. The market
                   benchmark is weighted the way the roll is (each tenant's own
@@ -730,7 +715,7 @@ export function PortfolioPage() {
                     (a, t) => a + t.sf * managedRentPsfYr(rec, game.econ, h, t.use ?? (rec.class as BuiltClass)), 0) / leased;
                   const gap = ((roll / leased) / Math.max(1, mkt) - 1) * 100;
                   return (
-                    <td className={"num" + ((roll / leased) < mkt * 0.92 ? " neg" : "")}
+                    <td className={"num" + ((roll / leased) < mkt * 0.92 ? " warn" : "")}
                       title={`Market ~$${mkt.toFixed(2)}/sf for this space · ${gap >= 0 ? "+" : ""}${gap.toFixed(0)}% vs market`}>
                       ${(roll / leased).toFixed(2)}
                     </td>
@@ -743,14 +728,14 @@ export function PortfolioPage() {
                 }
                 return <td className="num dim">—</td>;
               })()}
-              <td className={"num" + (noi < 0 ? " neg" : "")}>{usd(noi)}</td>
+              <td className={"num book-trend" + (noi < 0 ? " neg" : "")}><Trend h={h} i={3} label="NOI" fmt={(x) => usd(x)} />{usd(noi)}</td>
               <td className="num" title={`Cost ${usd(h.costBasis)}${!h.groundLeased && rec && rec.bldgArea > 0 ? ` · $${(h.costBasis / rec.bldgArea).toFixed(0)}/sf` : ""} · gain ${g > 0 ? "+" : ""}${usd(g)} (${pctG >= 0 ? "+" : "−"}${Math.abs(pctG).toFixed(0)}%) · ${(g / Math.max(1, (game.month - h.boughtM) / 12) / Math.max(1, h.costBasis) * 100).toFixed(1)}%/yr over ${((game.month - h.boughtM) / 12).toFixed(1)} yrs`}>
                 {usd(v)}
               </td>
               <td className="num" title={debt > 0 ? `Equity ${usd(v - debt)} · debt service ${usd(ds)}/mo` : "Unencumbered"}>
                 {debt > 0 ? usd(debt) : "—"}
               </td>
-              <td className={"num" + (cover !== null && cover < 1.2 ? " neg" : "")}>
+              <td className={"num" + (cover !== null && cover < 1 ? " neg" : cover !== null && cover < 1.2 ? " warn" : "")}>
                 {cover === null ? "—" : cover.toFixed(2) + "x"}
               </td>
               <td className={"num nowrap" + (cf < 0 ? " neg" : "")}>{usd(cf)}</td>
@@ -801,7 +786,7 @@ export function PortfolioPage() {
                 {parcels[dv.bbl]?.address ?? dv.bbl}
                 <span className="dim"> · building · {monthLabel(dv.deliverM)}</span>
               </td>
-              <td className="num dim">{sf(dv.sf)}</td>
+              <td className="num dim">{Math.round(dv.sf).toLocaleString()}</td>
               <td className="num dim">{(dv.signed?.length ?? 0)
                 ? `${((dv.signed!.reduce((a, x) => a + x.sf, 0) / Math.max(1, dv.sf)) * 100).toFixed(0)}% pre`
                 : "—"}</td>
@@ -820,6 +805,31 @@ export function PortfolioPage() {
             </tr>
           ))}
         </tbody>
+        {rows.length > 1 && (() => {
+          // THE BOOK IN ONE LINE (§5): sums, and occupancy weighted by the feet it is measured on
+          const T = (f: (r: PRow) => number) => rows.reduce((a, r) => a + f(r), 0);
+          const sfT = T((r) => (r.or && r.rec ? r.rec.bldgArea : 0));
+          const occT = sfT > 0 ? T((r) => (r.or && r.rec ? r.occ * r.rec.bldgArea : 0)) / sfT : null;
+          return (
+            <tfoot>
+              <tr className="book-total">
+                {bundling && <td></td>}
+                {ranked && <td></td>}
+                <td>Total · {rows.length}</td>
+                <td></td>
+                <td className="num">{Math.round(T((r) => (r.h.groundLeased || !r.rec ? 0 : r.rec.bldgArea))).toLocaleString()}</td>
+                <td className="num">{occT === null ? "—" : `${Math.round(occT * 100)}%`}</td>
+                <td></td>
+                <td className={"num" + (T((r) => r.noi) < 0 ? " neg" : "")}>{usd(T((r) => r.noi))}</td>
+                <td className="num">{usd(T((r) => r.v))}</td>
+                <td className="num">{usd(T((r) => r.debt))}</td>
+                <td></td>
+                <td className={"num" + (T((r) => r.cf) < 0 ? " neg" : "")}>{usd(T((r) => r.cf))}</td>
+                <td colSpan={5}></td>
+              </tr>
+            </tfoot>
+          );
+        })()}
       </table>
       </div>
       {/* TAX APPEALS ARE HOUSEKEEPING, not the headline — and their desk is
@@ -1147,7 +1157,7 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
             </div>
             <div className="btn-row">
               {!inbound && (
-                <Slider min={Math.round(q.indicative * 0.8)} max={Math.round(q.sumOfParts * 1.05)} step={250_000}
+                <Slider min={Math.round(q.indicative * 0.8)} max={Math.round(Math.max(q.sumOfParts * 1.05, q.indicative * 2))} step={250_000}
                   value={live.ask} onChange={(v: number) => repricePortfolioSale(v)} label="Ask" format={(v: number) => usd(v)} />
               )}
               <button className="btn" onClick={() => { pullPortfolio(); clear(); }}>
@@ -1204,7 +1214,8 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
                 ? "Typical bundle discount."
                 : "Minimal discount."}
           </div>
-          <Slider min={80} max={112} step={1} value={askPct} onChange={setAskPct}
+          {/* up to double the indication (owner, 2026-12-07: "list for 100% more if you want"); the market, not the slider, says no */}
+          <Slider min={80} max={200} step={1} value={askPct} onChange={setAskPct}
             label="Ask vs indication" format={(v: number) => `${v}% · ${usd(Math.round(q.indicative * (v / 100)))}`} />
           <div className="hint">Listing goes stale at 9 months.</div>
           <div className="btn-row">
@@ -1268,6 +1279,67 @@ function ReturnsToDate() {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+
+/** A row's trend over the hold, from Holding.hist ([month, occ×1000, rent×100, NOI/yr]); hover reads first and last. */
+function Trend({ h, i, label, fmt }: { h: Holding; i: number; label: string; fmt: (x: number) => string }) {
+  const rows = (h.hist ?? []).slice(-24);
+  if (rows.length < 3) return null;
+  const v = rows.map((r) => r[i]);
+  const lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
+  const d = v.map((x, k) => `${((k / (v.length - 1)) * 28).toFixed(1)},${(11 - ((x - lo) / span) * 10).toFixed(1)}`).join(" ");
+  const up = v[v.length - 1] >= v[0];
+  return (
+    <svg className={"book-spark" + (up ? "" : " down")} viewBox="0 0 28 12" width={28} height={12}
+      aria-label={`${label}: ${fmt(v[0])} in ${monthLabel(rows[0][0])} to ${fmt(v[v.length - 1])} in ${monthLabel(rows[rows.length - 1][0])}`}>
+      <title>{`${label}: ${fmt(v[0])} (${monthLabel(rows[0][0])}) → ${fmt(v[v.length - 1])} (${monthLabel(rows[rows.length - 1][0])})`}</title>
+      <polyline points={d} />
+    </svg>
+  );
+}
+
+type Need = { key: string; label: string; title: string; red: boolean; tab: PropertyTab };
+/** The docket's rows that name a building, as chips: a word, the row's own sentence on hover, the file tab that answers it. */
+function needsByBbl(items: DocketItem[]): Map<string, Need[]> {
+  const out = new Map<string, Need[]>();
+  for (const it of items) {
+    if (it.more !== undefined || it.key.startsWith("news:")) continue;
+    const b = it.bbl ?? it.attnKey?.split(":")[1];
+    if (!b || !/^\d{6,}$/.test(b)) continue;
+    const head = it.key.split(":")[0];
+    const label = head === "loi" ? "Letter" : head === "tenant-ask" ? "Tenant ask" : head === "sweep" ? "Sweep"
+      : head.includes("balloon") ? "Loan due" : head === "roll-cluster" || head === "lease-roll" ? "Rollover"
+      : head === "deliver" || head === "delivered" ? "Delivery" : head === "arrears" ? "Arrears" : head === "offer" ? "Offer"
+      : head === "nonrenew" ? "Notice" : it.cat === "capital" ? "Debt" : "To do";
+    const tab: PropertyTab = it.cat === "capital" ? "money" : head === "offer" ? "deal"
+      : head === "loi" || head === "tenant-ask" || head === "roll-cluster" || head === "lease-roll" || head === "nonrenew" ? "leasing" : "summary";
+    const red = !!it.urgent || (it.due !== undefined && it.due - (useStore.getState().game?.month ?? 0) <= 1);
+    out.set(b, [...(out.get(b) ?? []), { key: it.key, label, title: it.sub ? `${it.title} · ${it.sub}` : it.title, red, tab }]);
+  }
+  return out;
+}
+
+/** Where the value sits by type, drawn: one stacked bar, a legend with each share (§5). */
+function ExposureBar({ rows }: { rows: { h: Holding; rec?: ParcelRecord | null; v: number }[] }) {
+  const by = new Map<string, number>();
+  for (const r of rows) {
+    const k = r.h.groundLeased ? "Leased fee" : r.rec ? useLabel(r.rec) : "Other";
+    by.set(k, (by.get(k) ?? 0) + Math.max(0, r.v));
+  }
+  const tot = [...by.values()].reduce((a, b) => a + b, 0);
+  if (tot <= 0 || rows.length < 2) return null;
+  const parts = [...by.entries()].sort((a, b) => b[1] - a[1]);
+  return (
+    <div className="book-expo" aria-label="Value by type">
+      <div className="book-expo-bar">
+        {parts.map(([k, v], i) => <i key={k} className={"book-expo-s s" + Math.min(i, 5)} style={{ width: `${(v / tot) * 100}%` }} title={`${k}: ${usd(v)} · ${Math.round((v / tot) * 100)}%`} />)}
+      </div>
+      <div className="book-expo-key">
+        {parts.map(([k, v], i) => <span key={k}><i className={"book-expo-s s" + Math.min(i, 5)} />{k} <b className="mono">{Math.round((v / tot) * 100)}%</b></span>)}
+      </div>
     </div>
   );
 }

@@ -378,14 +378,6 @@ function logJob(h, rec, pick, kind) {
 
 // ---------------------------------------------------------------- leasing
 function lease() {
-  if (!g.leasingPlan) {
-    g = structuredClone(g);
-    for (const u of ["office", "retail", "industrial"]) E.patchPlanRow(g, u, { targetNePct: 0.95, patienceM: 12 });
-  }
-  if (g.lois.some((l) => E.loiNeedsPrincipal(g, l))) {
-    const r = E.clearTrayAgainstPlan(g, parcels);
-    g = r.s; bump("lettersSigned", r.signed);
-  }
   let guard = 0;
   while (guard++ < 80) {
     const loi = g.lois.find((l) => E.loiNeedsPrincipal(g, l) && !l._seen);

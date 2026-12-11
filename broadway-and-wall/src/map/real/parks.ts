@@ -461,15 +461,26 @@ export function parkGeom(kind: string): { g: THREE.BufferGeometry; mat: "vc" | "
     case "duck": return { g: mc([[new THREE.SphereGeometry(0.18, 8, 6).scale(1.5, 0.9, 0.7).translate(0, 0, 0.05), [1, 1, 1]], [new THREE.SphereGeometry(0.09, 8, 6).translate(0.2, 0, 0.2), [0.16, 0.36, 0.2]], [bx(0.09, 0.05, 0.03, 0.31, 0, 0.17), [0.9, 0.72, 0.2]]]), mat: "vc", colored: true };
     // a weeping willow's crown: a dome and a long skirt of hanging leaf down
     // to head height, darker inside; the trunk is the ordinary trunk
+    // a weeping willow: a broad, lopsided dome, and the curtain hanging from
+    // it as overlapping lobes of uneven length — a ragged hem, no gaps. (A
+    // ring of sixteen even strands under a dome read as a colonnaded rotunda
+    // standing by the pond.)
     case "willow": {
       const parts: [THREE.BufferGeometry, number[]][] = [];
-      parts.push([new THREE.SphereGeometry(3.4, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1, 0.55).translate(0, 0, 6.6), [1.05, 1.08, 0.9]]);
       let s2 = 71; const r = () => (s2 = (s2 * 16807) % 2147483647) / 2147483647;
-      for (let k = 0; k < 16; k++) {
-        const a = (k / 16) * Math.PI * 2 + r() * 0.2, R = 2.9 + r() * 0.6, h = 3.6 + r() * 1.6;
-        parts.push([new THREE.CylinderGeometry(0.75, 0.35, h, 5, 1, false).rotateX(Math.PI / 2).translate(Math.cos(a) * R, Math.sin(a) * R, 6.7 - h / 2), [0.78 + r() * 0.2, 0.82 + r() * 0.2, 0.7]]);
+      const lobe = (rad: number, sx: number, sy: number, sz: number, x: number, y: number, z: number, col: number[]) =>
+        parts.push([new THREE.SphereGeometry(rad, 9, 7).scale(sx, sy, sz).translate(x, y, z), col]);
+      // the crown, pushed a little off the trunk the way a bank willow leans to the light
+      lobe(3.6, 1.05, 0.95, 0.5, 0.5, 0.2, 7.0, [0.95, 1.0, 0.86]);
+      lobe(2.6, 1, 1, 0.65, -0.6, 0.4, 7.8, [1.0, 1.04, 0.9]);
+      // the curtain: eleven lobes round an uneven ring, long and short, overlapping
+      for (let k = 0; k < 11; k++) {
+        const a = (k / 11) * Math.PI * 2 + (r() - 0.5) * 0.35, R = 2.6 + r() * 1.1, len = 2.1 + r() * 1.3;
+        const zc = 6.6 - len * 1.05;
+        lobe(1.35 + r() * 0.35, 1, 0.85, len / 1.35, 0.5 + Math.cos(a) * R, 0.2 + Math.sin(a) * R, zc, [0.82 + r() * 0.16, 0.86 + r() * 0.16, 0.72]);
       }
-      parts.push([new THREE.SphereGeometry(2.6, 10, 6).scale(1, 1, 0.6).translate(0, 0, 5.8), [0.55, 0.58, 0.5]]);
+      // shade inside the curtain, so it never reads hollow
+      lobe(2.4, 1, 1, 1.2, 0.4, 0.2, 4.6, [0.55, 0.58, 0.5]);
       return { g: mc(parts), mat: "leaf", colored: true };
     }
     // a section of square railing: spear-topped iron bars on a stone kerb, 2.5 m
@@ -536,29 +547,3 @@ export function parkGeom(kind: string): { g: THREE.BufferGeometry; mat: "vc" | "
   return null;
 }
 
-/** Long meadow grass, a few metres a tile: tussocks and seed heads, white-based so the season tints it. */
-export function longGrassTex(): THREE.CanvasTexture {
-  const N = 256;
-  const { c, g } = makeCanvas(N, N);
-  let s = 5113; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  g.fillStyle = "#e6ead2"; g.fillRect(0, 0, N, N);
-  for (let i = 0; i < 5000; i++) {
-    const x = rnd() * N, y = rnd() * N, l = 3 + rnd() * 6, d = rnd() < 0.55;
-    g.strokeStyle = d ? `rgba(${70 + rnd() * 30 | 0},${90 + rnd() * 30 | 0},${40},0.4)` : `rgba(255,250,215,0.35)`;
-    g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 3, y - l); g.stroke();
-  }
-  return finish(c);
-}
-/** Wildflowers on a transparent ground: buttercup, ox-eye daisy, cornflower, clover, poppy. */
-export function bloomTex(): THREE.CanvasTexture {
-  const N = 256;
-  const { c, g } = makeCanvas(N, N);
-  let s = 6007; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const COLS = ["#f4d23a", "#f7f5ec", "#5c78d6", "#c56aa6", "#d8362c"];
-  for (let i = 0; i < 2400; i++) {
-    const x = rnd() * N, y = rnd() * N, r = 1.2 + rnd() * 2;
-    g.fillStyle = COLS[(rnd() * rnd() * COLS.length) | 0];
-    g.beginPath(); g.arc(x, y, r, 0, 6.28); g.fill();
-  }
-  return finish(c);
-}

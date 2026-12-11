@@ -1,8 +1,8 @@
-import { exportSaveText, importSaveText } from "@/engine/save";
+import { exportSaveText, importSaveText, listSaves, type SaveMeta } from "@/engine/save";
 import { useEffect, useState } from "react";
 import "@/ui/cleanup-leasing.css";
 import { BuyingPreset } from "@/ui/next/InterfaceSwitch";
-import { useStore } from "@/state/store";
+import { useStore, rewindPrefix } from "@/state/store";
 import { monthLabel } from "@/engine/types";
 import type { GameState } from "@/engine/types";
 import { usd } from "@/ui/format";
@@ -10,7 +10,7 @@ import { soundOn, setSoundOn, play } from "@/ui/Sounds";
 import { pendingTerm, glossId, glossaryEntries } from "@/ui/Glossary";
 import { Row } from "@/ui/panels/shared";
 import { themePref, setThemePref, type ThemePref } from "@/ui/theme";
-import { CLOCK_OPTIONS, describeSetup } from "@/engine/setup";
+import { CLOCK_OPTIONS, describeSetup, isIronman } from "@/engine/setup";
 
 export function PrimerPage() {
   const game = useStore((s) => s.game)!;
@@ -201,8 +201,6 @@ export function SettingsPage() {
   const muteAlertKind = useStore((s) => s.muteAlertKind);
   const setAlertsOff = useStore((s) => s.setAlertsOff);
   const fpsOn = useStore((s) => s.fpsOn);
-  const regionCountry = useStore((s) => s.regionCountry);
-  const setRegionCountry = useStore((s) => s.setRegionCountry);
   const setFpsOn = useStore((s) => s.setFpsOn);
   const graphics = useStore((s) => s.graphics);
   const diorama = useStore((s) => s.diorama);
@@ -299,19 +297,6 @@ export function SettingsPage() {
         label="Hover card"
         detail="Point at a building on the map to see its owner, occupancy, rent, value and asking price. Off, the map stays clean and a click still opens the building. Also on the map's bottom strip as Stats."
       />
-      <div className="setting-row">
-        <div className="setting-text" title={"Extended: the country past the edge is drawn — farms, quarries, the airport, the rail yard. Background only, never for sale.\n\n"
-          + "Original: the region map as it has always been, water to the edge. The island maps are the same either way."}>
-          <span className="has-gloss" style={{ fontWeight: 600 }}>Region map edge</span>
-        </div>
-        <div className="seg" role="radiogroup" aria-label="Region map edge">
-          {([[false, "Original"], [true, "Extended"]] as const).map(([v, label]) => (
-            <button key={label} type="button" role="radio" aria-checked={regionCountry === v}
-              className={"seg-btn" + (regionCountry === v ? " on" : "")}
-              onClick={() => setRegionCountry(v)}>{label}</button>
-          ))}
-        </div>
-      </div>
       <Toggle
         on={fpsOn}
         set={setFpsOn}
@@ -326,6 +311,7 @@ export function SettingsPage() {
       <div className="page-section" style={{ marginTop: 10 }} title="Looks only — the city, its numbers and your save are the same at every setting. If the map stutters, step down one.">Graphics</div>
       <div className="btn-row">
         {([
+          ["ultra", "Ultra", "For an RTX 5070 Ti class card: everything on Extreme, and the city drawn into a frame of its own before it reaches the screen: shading in every corner from real depth, glints that glow, focus by distance, the sky and the far shore at the horizon. Step down to Extreme if the map stutters."],
           ["extreme", "Extreme", "For an RTX 4070 / 5070 Ti class card: everything on Max, drawn at 2x your screen's pixels, 16x texture filtering, sharper reflections, the city drawn further out. Step down to Max if the map stutters."],
           ["max", "Max", "For a strong graphics card: drawn at 1.5x your screen's pixels and scaled down, the sharpest sun shadows, props drawn twice as far."],
           ["high", "High", "The full picture: sharp shadows, native pixel density, every prop and passer-by."],
@@ -358,6 +344,7 @@ export function SettingsPage() {
 export function SavesPage() {
   const devGrant = useStore((s) => s.devGrant);
   const game = useStore((s) => s.game);
+  if (isIronman(game)) return <IronmanSaves />;
   return (
     <div>
       <SaveSlots />
@@ -369,6 +356,70 @@ export function SavesPage() {
           {game && <span className="dim mono" style={{ margin: "auto 0" }}>cash {usd(game.cash)}</span>}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * IRONMAN: the Saves page has nothing to offer but the fact of the one save.
+ * No naming, no loading, no export, no testing money (engine/setup.ts).
+ */
+function IronmanSaves() {
+  const auto = useStore((s) => s.autosave);
+  return (
+    <div className="page-section">
+      <div className="page-section-head">Ironman</div>
+      <div>One save, written by the game. Every decision stands.</div>
+      <div className="dim mono" style={{ marginTop: 6 }}>
+        {auto.err ? `Last save failed: ${auto.err}` : auto.month !== null ? `Saved ${monthLabel(auto.month)}` : "Not saved yet"}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * ONCE A YEAR, KEPT (owner, 2026-12-07: "create an autosave mechanic, once a
+ * year"). The store already keeps the first autosave of each of this run's
+ * last five calendar years (writeRewind); they were only offered on the
+ * game-over card. Here they can be loaded mid-game. Loading one discards
+ * everything since, so it asks first.
+ */
+function YearlySaves() {
+  const game = useStore((s) => s.game);
+  const seed = game?.seed;
+  const month = game?.month ?? 0;
+  const [points, setPoints] = useState<SaveMeta[]>([]);
+  const [ask, setAsk] = useState<string | null>(null);
+  useEffect(() => {
+    if (seed === undefined) return;
+    let live = true;
+    void listSaves().then((all) => {
+      if (!live) return;
+      const pre = rewindPrefix(seed);
+      setPoints(all.filter((m) => m.slot.startsWith(pre)).sort((a, b) => b.month - a.month));
+    }).catch(() => { /* no save store */ });
+    return () => { live = false; };
+  }, [seed, month]);
+  if (seed === undefined) return null;
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div className="page-section-head" title="The game keeps a copy of this campaign from the start of each of its last five years. Load one to go back; everything after it is lost unless you saved it under a name.">Yearly autosaves</div>
+      {!points.length && <div className="dim">None yet: the first is written as this year begins.</div>}
+      {points.map((m) => (
+        <div key={m.slot} className="slot-row">
+          <div>
+            <div className="slot-name">{monthLabel(m.month)}</div>
+            <div className="slot-meta mono">{usd(m.cash)} cash · saved {new Date(m.savedAt).toLocaleDateString()}</div>
+          </div>
+          <div className="btn-row" style={{ margin: 0 }}>
+            {ask === m.slot ? <>
+              <span className="dim" style={{ alignSelf: "center" }}>Everything after {monthLabel(m.month)} is lost.</span>
+              <button className="btn btn-sell" onClick={() => { setAsk(null); void useStore.getState().loadFrom(m.slot); }}>Go back</button>
+              <button className="btn" onClick={() => setAsk(null)}>Cancel</button>
+            </> : <button className="btn btn-buy" disabled={m.month >= month} title={m.month >= month ? "This is where you are" : undefined} onClick={() => setAsk(m.slot)}>Load</button>}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -450,6 +501,7 @@ export function SaveSlots() {
           </div>
         ))}
         {!slots.length && <div className="dim">None</div>}
+        <YearlySaves />
         {(() => {
           const doomed = killSlot === null ? undefined : slots.find((s2) => s2.slot === killSlot);
           if (!doomed) return null;

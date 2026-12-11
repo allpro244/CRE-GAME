@@ -126,11 +126,17 @@ export interface PencilSite {
  */
 export function sitesThatPencil(s: GameState, parcels: ParcelTable, limit = 12): PencilSite[] {
   const listed = new Set(s.listings.map((l) => l.bbl));
+  // A lot somebody has broken ground on is a construction site, not a site
+  // (2026-12-11): it was listed here, the owner quoted, agreed a counter, and
+  // the closing refused it ("Crane on site", actions.ts buy). Same rule as the
+  // tape (sim.ts refreshListings): a stalled job a receiver sells half-built
+  // is `orphaned` and is not excluded.
+  const building = new Set((s.cityJobs ?? []).filter((j) => !j.orphaned).map((j) => j.bbl));
   const out: PencilSite[] = [];
   for (const bbl of Object.keys(parcels)) {
     const raw = parcels[bbl];
     if (!raw || raw.class !== "land" || (raw.bldgArea ?? 0) > 0) continue;
-    if (s.holdings[bbl] || listed.has(bbl) || s.developments?.[bbl] || s.groundLeases?.[bbl]) continue;
+    if (s.holdings[bbl] || listed.has(bbl) || building.has(bbl) || s.developments?.[bbl] || s.groundLeases?.[bbl]) continue;
     if (s.landmarks?.[bbl] !== undefined || s.civicLand?.[bbl] || s.merged?.[bbl]) continue;
     const rec = resolveRec(parcels, s, bbl);
     if (!rec || rec.class !== "land" || rec.bldgArea > 0 || !(rec.lotArea > 0)) continue;

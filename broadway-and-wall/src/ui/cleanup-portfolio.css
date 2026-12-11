@@ -4,9 +4,16 @@
 .tbl.tbl-book-one td { vertical-align: middle; white-space: nowrap; }
 /* the desk opened under a row (List, Refi, Ground lease, Assemble) wraps as before */
 .tbl.tbl-book-one td[colspan] { white-space: normal; vertical-align: top; }
-.tbl-book-one td.book-prop {
-  max-width: 340px; overflow: hidden; text-overflow: ellipsis;
+/* The address takes what the figures leave (max-width 0 lets the column
+   shrink below its text): a long street name ends in "…" with the full name
+   on hover, the Needs-you chips stay whole, and the book never runs past its
+   card, which used to clip Demand and Score at 1440 px. */
+.app .tbl.tbl-book-one td.book-prop {
+  width: 100%; min-width: 150px; max-width: 0; overflow: hidden; text-overflow: ellipsis;
 }
+.book-prop-in { display: flex; align-items: center; min-width: 0; }
+.book-addr { min-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.book-prop-in .book-needs { flex: none; }
 .tbl.tbl-book-one td.book-occ { white-space: nowrap; line-height: inherit; }
 .tbl-book-one td:last-child { width: 1%; text-align: right; }
 
@@ -30,3 +37,11 @@
 
 .book-exposure-links { display: flex; justify-content: flex-end; gap: 14px; margin-top: 4px; font-size: 12px; }
 .app .book-wrap { max-width: 100%; overflow-x: auto; }
+.book-need-more { font-size: 11px; margin-left: -2px; }
+/* The figures sit 8 px apart, not 12 (the base table pads the right), and the sf column drops the unit its
+   header already gives: together they keep the book inside its card at
+   1280 px, where it used to scroll sideways. */
+.app .tbl.tbl-book-one th:not(:last-child), .app .tbl.tbl-book-one td:not(:last-child) { padding-right: 8px; }
+/* Below 1366 px the book is set in 12 px so all thirteen figures fit beside
+   the address without a sideways scroll. */
+@media (max-width: 1366px) { .app .tbl.tbl-book-one { font-size: 12px; } }

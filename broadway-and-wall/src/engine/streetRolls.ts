@@ -45,9 +45,9 @@
 import { noteLet } from "./letRecord";
 import { renewalAsk } from "./citygov";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
-import type { BuiltClass, Condition, Credit, Econ, GameState, Tenant } from "./types";
+import type { BuiltClass, Condition, Credit, Econ, GameState, PreLet, Tenant } from "./types";
 import { START_YEAR } from "./types";
-import { resolveRec, useRentableSf, overallScore, initialCondIdx, useRentPsfYr, useOccupancy, N_BANDS, swingOf, locBandOf, locScoreOf, locationRentMult } from "./value";
+import { resolveRec, useRentableSf, overallScore, initialCondIdx, condIdxForGrade, useRentPsfYr, useOccupancy, N_BANDS, swingOf, locBandOf, locScoreOf, locationRentMult, openingCondIdx } from "./value";
 import { renewalRefreshShare, isCommercial, bumpOf, minLettableSf, streetLease, expenseLoadPsf, tenantExpensePsfYr, leaseBasis, pickSector, pickName, termBandM, depositFor, chosenTermM, useVacantSf, vacantSf } from "./leasing";
 import { gradeOf } from "./rivals";
 import { tickTenantFin, tenantInsolvent, BACKGROUND_FAIL, entrantMargin, rentCapacity, finGrade, revAnchor } from "./tenantBooks";
@@ -355,9 +355,115 @@ function industryMap(s: GameState): Map<number, number> {
   return out;
 }
 
+/**
+ * ONE MONTH OF A FIRM'S HEADCOUNT — THE SAME RULE IN EVERY BUILDING
+ * (2026-12-08). The street's firms (tickFirms below) and the player's tenants
+ * (leasing.ts) staff by this one rule. The player's tenants had their own:
+ * staff x (1 + 1.6 x the trade's momentum + a draw of +-0.4%) a month, held
+ * in [0.4, 2.6]. Momentum is a growth-against-trend clock in units of its
+ * own, up to 5% a month, so a firm in the player's building swung three to
+ * four times its industry's employment: measured, seed 11, logistics tenants
+ * -42% with the industry -14% over eight years, apparel -37% against -10% at
+ * year four, law +36% against +9%. Sales follow staff (tenantBooks.ts), so a
+ * trade that softened a little failed the player's tenants while the same
+ * firms across the street hardly noticed. `c` is the building's walking
+ * catchment's share of the town (shops only); returns the firm's change in
+ * its own fortune this month, which the street's month averages by trade.
+ *
+ * How a firm's staff answers its own run of sales (`fz` below): heads move by
+ * exp(0.7 x its sales surprise against its trade's) — the same 0.7 in the
+ * trade's mean (`dzBar`, tickFirms), or the luck does not net out.
+ * LUCK NETS OUT IN HEADS, NOT IN LOGS (2026-12-11). The trade's mean surprise
+ * (`dzBar`) was the heads-weighted mean of the surprises, so the luck summed
+ * to zero in logs; but heads move by exp() of it, and the mean of exp(x) over
+ * an x with mean zero is over one (Jensen). Every month the town's firms
+ * hired about a quarter of the surprises' variance more heads than their
+ * trades employ. Measured, town 0 seed 31: in the opening's twelve years,
+ * an economy held still, office staff rose 13% and office occupancy ran
+ * from its 95.3% target to 97.9%, so the game opened on 2.1% office vacancy
+ * and office rents rose for a decade while the space worked off. `dzBar` is
+ * now the surprise at which the heads-weighted mean of exp(0.7 x)
+ * is one: what one firm wins from its rivals, another loses, in heads.
+ */
+export function staffMonth(s: GameState, t: Tenant, k: BuiltClass, c?: number, indOf?: Map<number, number>): number {
+  const e = s.econ, eco = e.eco;
+  indOf ??= indNow(s) ?? industryMap(s);
+  const ind = t.ind ?? (t.fid !== undefined ? indOf.get(t.fid) : undefined);
+  const iEmp = ind !== undefined ? eco?.emp?.[ind] : undefined;
+  const known = iEmp !== undefined && iEmp > 0;
+  const emp = known ? iEmp : 1;
+  const prev = known ? (t.empInd ?? emp) : 1;
+  if (known) t.empInd = emp;
+  // a shop: and its walking catchment's share of the town's people
+  let catchR = 1;
+  if (k === "retail" && c !== undefined && c > 0) { if (t.catch !== undefined && t.catch > 0) catchR = Math.pow(c / t.catch, CATCHMENT); t.catch = c; }
+  const zNow = t.fin?.z ?? 0;
+  const dz = zNow - ((t as Tenant & { zSeen?: number }).zSeen ?? zNow);
+  (t as Tenant & { zSeen?: number }).zSeen = zNow;
+  // ...AND WHERE THE ISLAND HOLDS MORE OF ITS INDUSTRY THAN THE
+  // INDUSTRY'S WORK SUPPORTS (step 2: its share of the industry's
+  // employment at the opening, `islandFill` last month), its firms shed
+  // the excess at the pace new firms fill a shortfall (FORM_M). Half of a
+  // swing is the sitting firms', half new firms' or closures', in both
+  // directions; without this a shrinking industry's sitting firms kept
+  // staff its sales no longer paid for, since no entrant was there to
+  // take the other half. (A first cut took the whole fall on the sitting
+  // firms and a square root of the rise, which ratcheted every firm down
+  // in an industry whose employment merely wobbled: measured, a tech
+  // tenant's sales -58% since signing with its industry -1% on its year.)
+  const r = emp / Math.max(1e-6, prev);
+  const over = ind !== undefined ? Math.max(1, e.islandFill?.[ind] ?? 1) : 1;
+  const shed = over > 1 && COMM.includes(k as Comm) ? Math.pow(over, -1 / FORM_M[k as Comm]) : 1;
+  const fz = Math.exp(0.7 * (dz - (e.dzBar?.[t.sector] ?? 0)));
+  t.staff = Math.max(0.05, Math.min(60, (t.staff ?? 1) * Math.sqrt(r) * shed * catchR * fz));
+  // the heads its own fortune hired or shed, which its sales already carry (tenantBooks.ts `staffZ`)
+  if (t.fin) t.fin.staffZ = (t.fin.staffZ ?? 1) * fz;
+  return dz;
+}
+
+/**
+ * A building's walking catchment's share of the town's people this month
+ * (demand.ts `blockFoot`), as the street's month reads it (marketView
+ * `catchOf`): for the player's shops, which staff by the same rule.
+ */
+const FOOT_TOT = new WeakMap<object, number>();
+export function catchShareOf(s: GameState, parcels: ParcelTable, bbl: string): number | undefined {
+  const foot = s.blockFoot;
+  if (!foot) return undefined;
+  let tot = FOOT_TOT.get(foot);
+  if (tot === undefined) { tot = 0; for (const v of Object.values(foot)) tot += v; FOOT_TOT.set(foot, tot); }
+  const id = demandModel(parcels).ofBbl.get(bbl);
+  const v = id !== undefined ? foot[id] : undefined;
+  return v !== undefined && tot > 0 ? v / tot : undefined;
+}
+
 /** Headcount in reference feet — what the firm counts for against the town's demand. */
 function firmHc(t: Tenant): number {
   return (t.hcRef ?? t.sf) * (t.staff ?? 1) / Math.max(0.2, t.staffSign ?? 1);
+}
+
+/**
+ * A FIRM'S PRE-LETS TAKE POSSESSION: each accepted letter becomes a street
+ * lease on its own face rent, term, free months and bump, from today, up to
+ * the rentable feet of its use (a physical bound). A street lease carries no
+ * cash allowance (signAt: the package is free months), and neither does this.
+ */
+function movePreleasedIn(s: GameState, rec: ParcelRecord, pre: PreLet[]): Tenant[] {
+  const out: Tenant[] = [];
+  const condIdx = openingCondIdx(rec.buildSpec ?? 0.5);
+  for (const p of pre) {
+    const l = p.loi;
+    const use = (l?.use ?? p.use) as BuiltClass;
+    if (!l || use === "multifamily") continue;
+    const left = useRentableSf(rec, use) - out.reduce((a, t) => a + (t.use === use ? t.sf : 0), 0);
+    const sf = Math.min(l.sf, left);
+    if (sf < Math.min(l.sf, minLettableSf(rec, use))) continue;
+    const mkt = useRentPsfYr(rec, s.econ, "good", use, condIdx);
+    const t = streetLease(s, rec, "good", condIdx, use, sf, { name: l.name, sector: l.sector, credit: l.credit }, mkt > 0 ? l.rentPsf / mkt : 1, l.termM, l.freeM);
+    t.bumpPct = bumpOf(l);
+    out.push(t);
+  }
+  return out;
 }
 
 /** Buildings join and leave the street. */
@@ -368,6 +474,7 @@ export function syncStreetRolls(s: GameState, parcels: ParcelTable, bbls: string
   for (const bbl of bbls) {
     const rec = eligible(s, parcels, bbl);
     const has = e.streetRolls[bbl];
+    if (!rec || has) { if (e.preleased?.[bbl]) delete e.preleased[bbl]; }
     if (!rec) {
       if (has) {
         // Its firms are not demolished with it: the ones mid-lease go looking.
@@ -392,8 +499,13 @@ export function syncStreetRolls(s: GameState, parcels: ParcelTable, bbls: string
     // street, OPENING_YEARS before the game: every lease a player meets on
     // the first day — when it started, how long it runs, what it pays — is
     // one a firm signed at the market of the month it signed.
-    e.streetRolls[bbl] = { t: [] };
+    // ...UNLESS ITS FIRM PRE-LET IT (leasing.ts firmTakesPrelease): the
+    // tenants it signed while it went up move in on the paper they signed.
+    const pre = e.preleased?.[bbl];
+    if (pre) delete e.preleased![bbl];
+    e.streetRolls[bbl] = { t: pre ? movePreleasedIn(s, rec, pre) : [] };
   }
+  if (e.preleased && !Object.keys(e.preleased).length) delete e.preleased;
   // A seeker holding over in a building that has left the street goes with it (it was looking anyway).
   if (e.seekers) e.seekers = e.seekers.filter((k) => !k.from || !!e.streetRolls![k.from]);
   syncFlats(s, parcels, bbls, opening);
@@ -464,7 +576,7 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
     const rec = resolveRec(parcels, s, bbl);
     if (!rec) return null;
     const cond = gradeOf(s, rec);
-    const condIdx = initialCondIdx(rec, m, cond);
+    const condIdx = owners.has(bbl) ? initialCondIdx(rec, m, cond) : condIdxForGrade({ month: m, deedCond: s.deedCond }, rec, cond);
     const owner = owners.get(bbl);
     const care = owner ? owner.leaseW ?? 1 : 1;
     // AN OWNER UNDER PRESSURE: a firm under water, or a private holder whose
@@ -584,6 +696,25 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
     }
     return (goingMemo[k] = w > 0 ? Math.exp(v / w) : 1);
   };
+  // WHAT THE STREET IS ASKING, by class: the posted effective rent of the
+  // street's books with space to let over their addresses' market rents,
+  // feet-weighted in logs (as `going`, over the listings a broker would show).
+  // A player's space coming back to market is listed here (below).
+  const askingMemo: Partial<Record<Comm, number>> = {};
+  const asking = (k: Comm): number | undefined => {
+    if (k in askingMemo) return askingMemo[k];
+    let w = 0, v = 0;
+    for (const [bbl, roll] of rollList) {
+      const L = roll.ask?.[k];
+      if (!L || !(L.a > 0) || roll.vac?.[k] === undefined) continue;
+      const b = blds.get(bbl) ?? bld(bbl);
+      const mkt = b?.mkt[k] ?? 0, cap = b?.cap[k] ?? 0;
+      const post = L.a * (1 - L.c);
+      if (!(mkt > 0) || !(cap > 0) || !(post > 0)) continue;
+      w += cap; v += cap * Math.log(post / mkt);
+    }
+    return (askingMemo[k] = w > 0 ? Math.exp(v / w) : undefined);
+  };
   // each trade's payroll, this month against last: the term a firm signs reads it (see THE TERM IS CHOSEN TOO)
   const gTradeOf = (sec: string) => {
     const bk = e.firmBooks?.[sec as Tenant["sector"]], prevE = e.tradeEmpPrev?.[sec];
@@ -599,7 +730,7 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
     const mkt = b.mkt[k] ?? 0;
     const L = bookOf(b, roll, k);
     const post = postedEff(L, e, k, mkt, stay);
-    const res = reservation(L, k, post, termM, stay, b.stressed, monthsToLet(k));
+    const res = reservation(L, k, post, termM, stay, b.stressed, monthsToLet(k), e);
     const pc = placeCost(firm.fid !== undefined ? ctx.pts.get(firm.fid) : undefined, b.pos, hourCost(firm));
     const worth = worthOf(firm, k, mkt, b.sc[k] ?? 50, take, pc.cost, k === "retail" ? footRel(b.bbl) : undefined, rentCapacity(s.econ, firm, k));
     const move = !stay && moving ? moveCostPsfYr(e, k, termM, firm) : 0;
@@ -807,7 +938,7 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
         // The player's book is the street's book (absorption.ts
         // currentAskPsfYr), so it has the same reservation; a building whose
         // book has not opened yet keeps its post.
-        const res = p.book && p.book.a > 0 ? reservation(p.book, k, p.post, termM, false, false, monthsToLet(k)) : p.post;
+        const res = p.book && p.book.a > 0 ? reservation(p.book, k, p.post, termM, false, false, monthsToLet(k), e) : p.post;
         if (joint + p.post - res < 0) continue;   // no lease at a loss, the street's test (below)
         out.push({ bbl: p.bbl, take, mkt: p.mkt, ff: footFactor(k, k === "retail" ? footRel(p.bbl) : undefined), ask: p.post, post: p.post, res, worth, move, joint, u, dLink: pc.dLink, dWork: pc.dWork, player: true });
         continue;
@@ -842,7 +973,7 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
     out.sort((a, b) => b.joint - a.joint);
     return out;
   };
-  return { R, m, owners, blds, bld, letOf, notReady, availOf, catchOf, foot, ctx, recOf, footRel, vacShare, bookOf, monthsToLet, going, loadOf, typLoad, expOf, gTradeOf, termOf, value, shop, availIn, noteRoll, rollList, streetOf, candBld, candFloor, availC };
+  return { R, m, owners, blds, bld, letOf, notReady, availOf, catchOf, foot, ctx, recOf, footRel, vacShare, bookOf, monthsToLet, going, asking, loadOf, typLoad, expOf, gTradeOf, termOf, value, shop, availIn, noteRoll, rollList, streetOf, candBld, candFloor, availC };
 }
 /** The street as the player's leasing desk's prospects see it this month (one view a month). */
 const DESK_VIEW = new WeakMap<GameState, { m: number; v: ReturnType<typeof marketView> }>();
@@ -921,7 +1052,7 @@ export function offerForPlayer(s: GameState, parcels: ParcelTable, firm: Tenant,
   // the post. The player's tenants open there by the same rule. A firm whose
   // most is under what the landlord would go to offers its most.
   const L = hh?.ask?.[k];
-  const resL = reservation({ a: L?.a ?? postEff, c: L?.c ?? 0, t: L?.t ?? searchMonths(k), m: L?.m ?? s.month } as LandlordAsk, k, postEff, termM, sitting, false, V.monthsToLet(k));
+  const resL = reservation({ a: L?.a ?? postEff, c: L?.c ?? 0, t: L?.t ?? searchMonths(k), m: L?.m ?? s.month } as LandlordAsk, k, postEff, termM, sitting, false, V.monthsToLet(k), s.econ);
   const settle = rMax >= resL ? Math.max(resL, Math.min(postEff, (resL + rMax) / 2)) : rMax;
   // ...AND A FIRM WITH TIME OPENS UNDER IT (2026-12-01). The letter opened at
   // the settle point itself, so it left nothing to negotiate: half of new
@@ -1086,7 +1217,11 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
   const m = s.month;
   e.seekers ??= [];
   const V = marketView(s, parcels);
-  const { owners, blds, bld, letOf, availOf, catchOf, ctx, recOf, bookOf, termOf, value, shop, noteRoll } = V;
+  const { owners, blds, bld, letOf, availOf, catchOf, ctx, recOf, bookOf, termOf, value, shop, noteRoll, rollList } = V;
+  // (`rollList` is `Object.entries(R)` as the view was built: no roll joins or leaves the street
+  // inside the month's tick (syncStreetRolls does that, between months), so every pass below
+  // walks the same rolls in the same order without listing them again — pure performance;
+  // changes no number.)
   const seeking = new Map<number, Seeker>();
   for (const k of e.seekers) seeking.set(k.fid, k);
   const ratio = (k: Comm) => e.streetSpace?.[k] && (e.streetSpace[k] as { ratio?: number }).ratio || 1;
@@ -1210,7 +1345,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     return lease;
   };
   // ---- 1. the firms in the street's buildings: books, failures, expiries
-  for (const [bbl, roll] of Object.entries(R)) {
+  for (const [bbl, roll] of rollList) {
     const b = bld(bbl);
     if (!b) continue;
     if (roll.ready) { roll.ready = roll.ready.filter((r) => r.readyM > m); if (!roll.ready.length) delete roll.ready; }
@@ -1228,38 +1363,9 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
       // the employment the city's books say its industry staffs to (economy.ts
       // `staff`), month on month; a firm the books have not met yet keeps its
       // staff for the month.
-      const ind = t.ind ?? indOf.get(t.fid!);
-      const iEmp = ind !== undefined ? eco?.emp?.[ind] : undefined;
-      const known = iEmp !== undefined && iEmp > 0;
-      const emp = known ? iEmp : 1;
-      const prev = known ? (t.empInd ?? emp) : 1;
-      if (known) t.empInd = emp;
-      // a shop: and its walking catchment's share of the town's people
-      let catchR = 1;
-      if (k === "retail") {
-        const c = catchOf(bbl);
-        if (c !== undefined && c > 0) { if (t.catch !== undefined && t.catch > 0) catchR = Math.pow(c / t.catch, CATCHMENT); t.catch = c; }
-      }
-      const zNow = t.fin?.z ?? 0;
-      const dz = zNow - ((t as Tenant & { zSeen?: number }).zSeen ?? zNow);
-      (t as Tenant & { zSeen?: number }).zSeen = zNow;
       const za = (dzAcc[t.sector] ??= [0, 0]), hw = firmHc(t);
-      za[0] += hw * dz; za[1] += hw;
-      // ...AND WHERE THE ISLAND HOLDS MORE OF ITS INDUSTRY THAN THE
-      // INDUSTRY'S WORK SUPPORTS (step 2: its share of the industry's
-      // employment at the opening, `islandFill` last month), its firms shed
-      // the excess at the pace new firms fill a shortfall (FORM_M). Half of a
-      // swing is the sitting firms', half new firms' or closures', in both
-      // directions; without this a shrinking industry's sitting firms kept
-      // staff its sales no longer paid for, since no entrant was there to
-      // take the other half. (A first cut took the whole fall on the sitting
-      // firms and a square root of the rise, which ratcheted every firm down
-      // in an industry whose employment merely wobbled: measured, a tech
-      // tenant's sales -58% since signing with its industry -1% on its year.)
-      const r = emp / Math.max(1e-6, prev);
-      const over = ind !== undefined ? Math.max(1, e.islandFill?.[ind] ?? 1) : 1;
-      const shed = over > 1 && COMM.includes(k) ? Math.pow(over, -1 / FORM_M[k as Comm]) : 1;
-      t.staff = Math.max(0.05, Math.min(60, (t.staff ?? 1) * Math.sqrt(r) * shed * catchR * Math.exp(0.7 * (dz - (e.dzBar?.[t.sector] ?? 0)))));
+      const dz = staffMonth(s, t, k, k === "retail" ? catchOf(bbl) : undefined, indOf);
+      za[0] += hw * Math.exp(0.7 * dz); za[1] += hw;   // 0.7: staffMonth's own (fz)
       // The contractual bump on each anniversary — NOT IN THE PRE-HISTORY
       // (2026-12-01). The opening's years run at today's prices: nothing in
       // them inflates, so the market a firm signs at in year -12 is today's.
@@ -1455,7 +1561,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
   const space: NonNullable<GameState["econ"]["streetSpace"]> = {};
   const scores: Record<Comm, { sc: number; cap: number }[]> = { office: [], retail: [], industrial: [] };
   for (const k of COMM) space[k] = { let: 0, cap: 0, seek: 0, byBand: { stock: new Array(N_BANDS).fill(0), occ: new Array(N_BANDS).fill(0) } };
-  for (const [bbl, roll] of Object.entries(R)) {
+  for (const [bbl, roll] of rollList) {
     const b = bld(bbl);
     if (!b) continue;
     for (const k of COMM) {
@@ -1471,7 +1577,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
   }
   for (const h of Object.values(s.holdings)) for (const t of h.tenants ?? []) if (COMM.includes(useOf(t))) ensureFirm(s, t);
   for (const sk of e.seekers) if (sk.t) space[sk.use]!.seek += sk.want;
-  e.dzBar = Object.fromEntries(Object.entries(dzAcc).map(([sec, [a, w]]) => [sec, w > 0 ? a / w : 0]));
+  e.dzBar = Object.fromEntries(Object.entries(dzAcc).map(([sec, [a, w]]) => [sec, w > 0 && a > 0 ? Math.log(a / w) / 0.7 : 0]));
   // each trade's payroll this month against last (its industries', economy.ts): the term a signing firm chooses reads it
   const tradeR: Record<string, number> = {};
   for (const [sec, b] of Object.entries(e.firmBooks ?? {})) tradeR[sec] = b.emp / Math.max(1e-6, e.tradeEmpPrev?.[sec] ?? b.emp);
@@ -1515,14 +1621,14 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     const d = heads - (t.hdNote ?? 0), mv = movers[k as Comm];
     if (!mv || Math.abs(d) > Math.abs(mv.d)) movers[k as Comm] = { t, d };
   };
-  for (const roll of Object.values(R)) for (const t of roll.t) tradeAdd(t, true);
+  for (const [, roll] of rollList) for (const t of roll.t) tradeAdd(t, true);
   for (const h of Object.values(s.holdings)) for (const t of h.tenants ?? []) tradeAdd(t, true);
   for (const sk of e.seekers) if (sk.t) tradeAdd(sk.t, false);
   e.firmJobs = Math.round(jobs);
   if (!opening && !growing) for (const k of COMM) {
     if (!noteDemand(s, k, needSf[k], named[k], movers[k])) continue;
     const mark = (t: Tenant) => { if (useOf(t) === k) t.hdNote = +tenantHeads(t).toFixed(2); };
-    for (const roll of Object.values(R)) roll.t.forEach(mark);
+    for (const [, roll] of rollList) roll.t.forEach(mark);
     for (const h of Object.values(s.holdings)) (h.tenants ?? []).forEach(mark);
     for (const sk of e.seekers) if (sk.t) mark(sk.t);
   }
@@ -1570,7 +1676,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
   if (tgt) e.islandFill = fill;
   // The suites on the market now, for firms sized by what is on offer.
   const suites: Record<Comm, { avail: number; sc: number }[]> = { office: [], retail: [], industrial: [] };
-  for (const [bbl, roll] of Object.entries(R)) {
+  for (const [bbl, roll] of rollList) {
     const b = blds.get(bbl);
     if (!b) continue;
     for (const k of COMM) {
@@ -1621,7 +1727,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     if (!opening && k === "industrial" && offWant !== undefined) {
       const pCap = e.playerNow?.sf?.[k] ?? 0, pLet = e.playerNow?.occ?.[k] ?? 0;
       let letMap = 0;
-      for (const roll of Object.values(R)) for (const t of roll.t) if (useOf(t) === k) letMap += t.sf;
+      for (const [, roll] of rollList) for (const t of roll.t) if (useOf(t) === k) letMap += t.sf;
       const mapCap = sp.cap + pCap, occAll = e.occupied?.[k] ?? 0;
       const offCap = Math.max(0, (e.stock?.[k] ?? 0) - mapCap), offOcc = Math.max(0, occAll - letMap - pLet);
       const avMap = Math.max(0, mapCap - letMap - pLet), avOff = Math.max(0, offCap - offOcc);
@@ -1768,7 +1874,15 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
       // with a fresh taste for the suite — one average draw against the
       // street's best of SHORTLIST, so the firm forgot why it came and five
       // letters in twelve opened at 0.45-0.53 of the post (seed 12007).
-      const o = opts[0], a = opts[1];
+      // ...AND ITS RUNNER-UP IS ANOTHER LANDLORD'S (2026-12-08). The runner-up
+      // is the firm's outside option, read as that landlord going to its own
+      // reservation to win it (tenantMarket.ts firmWalkAway). A second
+      // building of the player's is no such option: the player does not bid
+      // against itself. Measured (tools/ask-response.mjs, seeds 0-1, a
+      // portfolio emptied and posted 25-50% under market): 26-54% of tours
+      // named another of the player's buildings as the runner-up, and an
+      // office firm's most came out under a half-price post (0.93x it).
+      const o = opts[0], a = opts.slice(1).find((x) => !x.player);
       e.playerTours!.push({
         fid: sk.fid, bbl: o.bbl, use: sk.use, want: o.take, m,
         opt: { joint: o.joint, post: o.post, res: o.res, ...(o.u !== undefined ? { u: o.u } : {}) },
@@ -1871,7 +1985,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
   }
   if (signed.size) e.seekers = e.seekers.filter((k) => !signed.has(k.fid));
   // Where the street's empty space began, for the markdown it signs at.
-  for (const [bbl, roll] of Object.entries(R)) {
+  for (const [bbl, roll] of rollList) {
     const b = blds.get(bbl);
     if (!b) continue;
     for (const k of COMM) {
@@ -1912,7 +2026,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     // THE PACKAGES ON OFFER, over every landlord with space to let, by its
     // available feet (market.ts reads the effective rent through it).
     const pkgW: Record<Comm, number> = { office: 0, retail: 0, industrial: 0 }, pkgX: Record<Comm, number> = { office: 0, retail: 0, industrial: 0 };
-    for (const [bbl, roll] of Object.entries(R)) {
+    for (const [bbl, roll] of rollList) {
       const b = blds.get(bbl);
       if (!b) continue;
       for (const k of COMM) {
@@ -1942,7 +2056,32 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
         const a = Math.max(0, Math.round(useVacantSf(rec, h, k, m)));
         const vacNow = a >= minLettableSf(rec, k);
         h.askVac ??= {}; h.askVsf ??= {};
-        if (vacNow && h.askVac[k] === undefined) { h.askVac[k] = m; h.askVsf[k] = a; }
+        if (vacNow && h.askVac[k] === undefined) {
+          h.askVac[k] = m; h.askVsf[k] = a;
+          // SPACE BACK ON THE MARKET IS LISTED AT WHAT THE STREET IS ASKING
+          // (2026-12-08). A full building's book learns nothing from the
+          // market (no vacancy to review, `reviewAskByPatience`), so the
+          // player's book sat where its last letting left it and went back to
+          // market years stale. Measured (3 cities, five years, a player
+          // signing every letter): its shops' posted effective rent went
+          // 1.07x the address's market in year 1 to 0.70x in year 4 — one
+          // book moved $22.09 to $23.84 in four years while its market rose
+          // a quarter — and the letters, which open near the post, came in at
+          // a median -33% against the market the letter card shows. The
+          // street's own books posted 1.15-1.26x through the same years.
+          // The listing opens at the street's asking (`asking`: what its
+          // landlords post for space to let, over their market), the package
+          // the street's going one; the player's ask sits on it (askPremium)
+          // and the book's own evidence moves it from there. Not the comps:
+          // a deal signs at or under its post, so a listing at the comps
+          // would ratchet every relisting down.
+          const ratio = s.month > 0 && !opening ? V.asking(k) : undefined;
+          if (ratio !== undefined && Number.isFinite(ratio)) {
+            const c = compsPackage(e, k);
+            L.c = c;
+            L.a = +Math.max(0.01, ratio * mkt / Math.max(0.05, 1 - c)).toFixed(2);
+          }
+        }
         else if (!vacNow) { delete h.askVac[k]; delete h.askVsf[k]; }
         else {
           const prev = h.askVsf[k] ?? a;
@@ -1966,7 +2105,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     sp.let = 0; sp.seek = 0;
     sp.byBand!.occ.fill(0);
   }
-  for (const [bbl, roll] of Object.entries(R)) {
+  for (const [bbl, roll] of rollList) {
     const b = blds.get(bbl);
     if (!b) continue;
     for (const k of COMM) {
@@ -2078,6 +2217,80 @@ export function lookingFor(s: GameState, use: BuiltClass): { firms: number; sf: 
   let firms = 0, sf = 0;
   for (const k of s.econ.seekers ?? []) if (k.use === use) { firms++; sf += k.want; }
   return { firms, sf };
+}
+
+/** Who of the firms looking could take one of the player's empty legs, and why the rest do not (`leaseOutlook`). */
+export interface LeaseOutlook {
+  /** every firm in town looking for this kind of space (`lookingFor`) */
+  looking: number;
+  /** of them, the ones whose need this space can hold: what the broker shows them (`shop`, REQ_FIT) */
+  fit: number;
+  /** of those, how many would sign here rather than nothing at the least this landlord takes: the sum of each firm's chance over its taste */
+  would: number;
+  /** medians over the firms that fit, $/sf/yr: what the space is worth to them, the least you take, their move, the bills over the town's typical */
+  worth: number; res: number; move: number; bills: number;
+  /** median of what the firm's trade can pay against the market rent (tenantBooks.ts rentCapacity), and the market rent here */
+  capacity: number; mkt: number;
+}
+
+/**
+ * WHY NOBODY TOURS (playtest 2026-12-07). The lever read "134 firms looking
+ * for retail" over a new shop that drew no tour in 26 months: the count was
+ * every firm in town looking, whatever its size and whatever the space was
+ * worth to it. A firm tours the player's space only when its broker shows it
+ * (its need fits: `shop`'s REQ_FIT) and it would rather sign there, at the
+ * least this landlord's book takes (its reservation), than sign nothing — the
+ * participation test `shop` applies to the player's space and the street's
+ * alike. This reads that test for every firm looking, with the same numbers
+ * `shop` uses (worthOf, the move, the bills against the town's, the book's
+ * reservation), so the screen says how many could take the space and what
+ * stands between them and it. The firm's own taste is not known until it
+ * tours, so each firm counts its chance over the logit taste `shop` draws
+ * (standard Gumbel, TASTE): P(u >= -surplus / (TASTE * rent)) = 1 - exp(-exp(surplus / (TASTE * rent))) [D: the
+ * Gumbel tail, no new number]. Reads only; draws nothing.
+ */
+export function leaseOutlook(s: GameState, parcels: ParcelTable, bbl: string, use: BuiltClass): LeaseOutlook | null {
+  if (!COMM.includes(use as Comm)) return null;
+  const k = use as Comm;
+  const h = s.holdings[bbl], rec = resolveRec(parcels, s, bbl);
+  if (!h || !rec) return null;
+  const e = s.econ, m = s.month;
+  const avail = Math.max(0, Math.round(useVacantSf(rec, h, k, m)));
+  const condIdx = h.condIdx ?? initialCondIdx(rec, m);
+  const mkt = useRentPsfYr(rec, e, h.condition, k, condIdx);
+  const post = currentAskPsfYr(rec, e, h, k) * (1 - currentPackage(e, h, k));
+  if (!(avail > 0) || !(mkt > 0) || !(post > 0)) return null;
+  const V = deskView(s, parcels);
+  const sc = overallScore(rec, e, k, condIdx), load = expenseLoadPsf(rec, e, h.condition, k, h.assessed), pos = posOf(rec), book = h.ask?.[k];
+  const ff = k === "retail" ? V.footRel(bbl) : undefined;
+  const scale = TASTE[k] * goingRent(k, mkt, V.going(k));
+  let looking = 0, fit = 0, would = 0;
+  const W: number[] = [], Rs: number[] = [], Mv: number[] = [], B: number[] = [], C: number[] = [];
+  for (const sk of e.seekers ?? []) {
+    if (sk.use !== k) continue;
+    looking++;
+    if (sk.from === bbl || avail < sk.want * REQ_FIT[k]) continue;
+    const firm = firmOf(s, sk);
+    if (!firm) continue;
+    fit++;
+    const termM = V.termOf(firm);
+    const take = Math.min(sk.want, avail);
+    const cap = rentCapacity(e, firm, k);
+    const pc = placeCost(firm.fid !== undefined ? V.ctx.pts.get(firm.fid) : undefined, pos, hourCost(firm));
+    const worth = worthOf(firm, k, mkt, sc, take, pc.cost, ff, cap);
+    const move = sk.from || sk.fromPlayer ? moveCostPsfYr(e, k, termM, firm) : 0;
+    const res = book && book.a > 0 ? reservation(book, k, post, termM, false, false, V.monthsToLet(k), s.econ) : post;
+    const bills = V.expOf(k, load, termM) - V.expOf(k, V.typLoad(k), termM);
+    const surplus = worth - bills - move - res;
+    would += scale > 0 ? 1 - Math.exp(-Math.exp(surplus / scale)) : surplus >= 0 ? 1 : 0;
+    W.push(worth); Rs.push(res); Mv.push(move); B.push(bills); C.push(cap);
+  }
+  const med = (a: number[]) => {
+    if (!a.length) return 0;
+    const b = [...a].sort((x, y) => x - y), i = b.length >> 1;
+    return b.length % 2 ? b[i] : (b[i - 1] + b[i]) / 2;
+  };
+  return { looking, fit, would, worth: med(W), res: med(Rs), move: med(Mv), bills: med(B), capacity: med(C), mkt };
 }
 
 /** The firm a player's-desk tour is for (it chose the building: shop → e.playerTours): in talks there from now. */
@@ -2524,15 +2737,32 @@ export function tickStreetFlats(s: GameState, parcels: ParcelTable, housed?: num
     for (const f of fs) {
       // Same-month cohorts at one rent are one lease line; tiny remnants fold in.
       if (f.roll.l) {
-        const byKey = new Map<string, { sf: number; rent: number; endM: number }>();
+        // (keyed on the end month, then the rent among that month's lines, in
+        // first-seen order: the same lines, sums and order as a string key
+        // `${endM}|${rent}` — two numbers print alike exactly when they are
+        // equal, NaN with NaN and -0 with 0 — without building a string per
+        // line; each line copied once and its feet rounded in place. Pure
+        // performance; changes no number.)
+        type Line = { sf: number; rent: number; endM: number };
+        const byEnd = new Map<number, Line[]>();
+        const out: Line[] = [];
         for (const x of f.roll.l) {
           if (!(x.sf > 0.5)) continue;
-          const key = `${x.endM}|${x.rent}`;
-          const y = byKey.get(key);
-          if (y) y.sf += x.sf; else byKey.set(key, { ...x });
+          const same = byEnd.get(x.endM);
+          let y: Line | undefined;
+          if (same) for (let i = 0; i < same.length; i++) {
+            const r = same[i].rent;
+            if (r === x.rent || (r !== r && x.rent !== x.rent)) { y = same[i]; break; }
+          }
+          if (y) { y.sf += x.sf; continue; }
+          y = { ...x };
+          out.push(y);
+          if (same) same.push(y); else byEnd.set(x.endM, [y]);
         }
-        f.roll.l = [...byKey.values()].map((x) => ({ ...x, sf: Math.round(x.sf) }));
-        f.roll.occ = f.roll.l.reduce((a, x) => a + x.sf, 0);
+        let occ = 0;
+        for (let i = 0; i < out.length; i++) { const y = out[i]; y.sf = Math.round(y.sf); occ += y.sf; }
+        f.roll.l = out;
+        f.roll.occ = occ;
       }
       f.roll.occ = Math.round(f.roll.occ);
       const vacant = f.cap - f.roll.occ > f.unit;

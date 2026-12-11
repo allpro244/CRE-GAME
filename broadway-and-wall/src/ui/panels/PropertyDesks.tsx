@@ -114,7 +114,7 @@ export function AssetHistory({ bbl }: { bbl: string }) {
     <div className="deal">
       <div className="deal-head">Track record · {yrs.toFixed(1)} yrs</div>
       <div className="grid">
-        <Row k="Occupancy" v={`${occ[occ.length - 1].toFixed(0)}% · ${dOcc >= 0 ? "+" : ""}${dOcc.toFixed(0)}pp since purchase`} bad={dOcc < -5} />
+        <Row k="Occupancy" v={`${occ[occ.length - 1].toFixed(0)}% · ${dOcc >= 0 ? "+" : ""}${dOcc.toFixed(0)}pp since purchase`} warn={dOcc < -5} />
         <Row k="In-place rent" v={`$${rent[rent.length - 1].toFixed(2)}/sf · ${dRent >= 0 ? "+" : ""}${dRent.toFixed(0)}% · ${(Math.pow(1 + dRent / 100, 1 / yrs) - 1 >= 0 ? "+" : "")}${((Math.pow(1 + dRent / 100, 1 / yrs) - 1) * 100).toFixed(1)}%/yr`} />
         <Row k="NOI" v={`${usd(noi[noi.length - 1])}/yr`} bad={noi[noi.length - 1] < 0} strong />
       </div>
@@ -361,7 +361,7 @@ export function LettingOdds({ bbl }: { bbl: string }) {
             <div className="grid">
               <Row k="Vacant" v={sf(Math.round(o.availSf))} />
               <Row k="Firms looking in town" v={`${look.firms} · ${sf(Math.round(look.sf))} between them`} bad={look.firms === 0} />
-              <Row k="Ask vs market" v={`${ask.toFixed(2)} vs ${mkt.toFixed(2)}`} bad={ask > mkt * 1.04} />
+              <Row k="Ask vs market" v={`${ask.toFixed(2)} vs ${mkt.toFixed(2)}`} warn={ask > mkt * 1.04} />
             </div>
           </div>
         );
@@ -495,16 +495,6 @@ export function ResidualRead({ bbl }: { bbl: string }) {
   const USE_LABEL: Record<string, string> = {
     office: "office", multifamily: "flats", retail: "shops", industrial: "industrial",
   };
-  if (rec.homeLot) {
-    // A PLAT LOT (zoned for houses): the homebuilder's residual is the market — see the homes desk.
-    return (
-      <div className="grid">
-        <Row k="Zoned" v={`${rec.zoneDist} · houses only`} strong />
-        <Row k="Homebuilder bid" v={`${usd(Math.round((read.homes ?? 0) * lot))} · $${(read.homes ?? 0).toFixed(2)}/sf after sell-out`} />
-        <Row k="Market land value" v={`${usd(Math.round(read.psf * lot))} · $${read.psf.toFixed(2)}/sf · ${read.winner === "homes" ? "set by homebuilder" : "set by farm value"}`} />
-      </div>
-    );
-  }
   if (read.winner === "builder" && s) {
     return (
       <div className="grid">
@@ -715,11 +705,6 @@ export function canAssembleFromBook(
 }
 
 export function LandDesk({ bbl }: { bbl: string }) {
-  // (a farm's rezoning is the Land development card's: R-2 and a plat, not a FAR request)
-  const game = useHeldGame(bbl);
-  const parcels = useStore((s) => s.parcels)!;
-  const rec = resolveRec(parcels, game, bbl) ?? parcels[bbl];
-  if (rec && (rec.ag || rec.zoneDist === "AG")) return null;
   return <LandDeskLive bbl={bbl} />;
 }
 

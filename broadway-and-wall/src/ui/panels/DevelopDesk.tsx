@@ -1,5 +1,5 @@
 // Ground-up development and adaptive reuse desks.
-// The Build desk itself is ui/next/BuildDesk.tsx (five choices and a verdict);
+// The Build desk itself is ui/next/BuildDesk.tsx (shelved, ?ui=next);
 // this file routes a lot to it (or to the land desk, or to adaptive reuse) and
 // gives the map card its one-line answer. Every scheme is read by
 // ui/next/scheme.ts deskScheme, so the card, the desk and the footer agree.
@@ -8,14 +8,13 @@ import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import type { GameState } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
-import LandDesk from "@/ui/panels/LandDesk";
 import { resolveRec } from "@/engine/value";
 import { heldByRaises } from "@/engine/raise";
 import { adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse } from "@/engine/dev";
 import { usd, sf } from "@/ui/format";
 import { useLabel, Row, LocSplitHint, Verdict } from "@/ui/panels/shared";
 import { BuildDesk, schemeName } from "@/ui/next/BuildDesk";
-import { deskScheme, verdictNote, verdictTone } from "@/ui/next/scheme";
+import { deskScheme } from "@/ui/next/scheme";
 
 export function ReuseSection({ bbl }: { bbl: string }) {
   const game = useHeldGame(bbl);
@@ -68,11 +67,9 @@ export function ReuseSection({ bbl }: { bbl: string }) {
             <Row k="Opportunity cost in basis" v={usd(plan.landBasis)} />
             <Row k="Equity required" v={usd(equity)} strong bad={short > 0} title={plan ? `Plus a ${usd(devFundingNeed(plan).margin)} overrun cushion (6% of cost) you must be able to fund` : undefined} />
             <Row k="Delivery" v={`${plan.months} months`} />
-            <Row k="Yield / hurdle" v={`${plan.yieldOnCost.toFixed(2)}% / ${plan.requiredYield.toFixed(2)}%`}
-              strong bad={plan.hurdleRatio < 1} />
           </div>
-          {/* The merchant's line only: whether to convert below it is the owner's call, as on a new building. */}
-          <div className="hint">{verdictNote(plan, null)}</div>
+          {/* No verdict: what the homes let for is your market study, written in the property file's Build tab. */}
+          <div className="hint">What it earns is your market study: open the property file's Build tab to write it.</div>
           <LocSplitHint need={equity} game={game} parcels={parcels} />
           <button className="btn btn-buy"
             disabled={short > 0}
@@ -87,23 +84,7 @@ export function ReuseSection({ bbl }: { bbl: string }) {
   );
 }
 
-// FARMLAND HAS NO ENVELOPE. An agricultural tract (zone AG, FAR 0) is not a
-// building site: the minimum-coverage floor used to draw a 447,000 sf plate on
-// seventeen acres of corn. Its path is the Land development card — rezone, plat.
 export function DevelopSection({ bbl }: { bbl: string }) {
-  const game = useHeldGame(bbl);
-  const parcels = useStore((s) => s.parcels)!;
-  const rec = resolveRec(parcels, game, bbl) ?? parcels[bbl];
-  // ...its desk is the land development desk: lay out the subdivision, entitle it, build its streets
-  if (rec && rec.ag && rec.tract) return <LandDesk bbl={bbl} />;
-  if (rec && (rec.ag || rec.zoneDist === "AG")) {
-    return (
-      <div className="deal">
-        <div className="deal-head">Develop this lot</div>
-        <div className="hint">Zoned AG · no building envelope. Rezone and plat it on the Overview tab (Land development).</div>
-      </div>
-    );
-  }
   return <DevelopSectionLive bbl={bbl} />;
 }
 
@@ -120,7 +101,7 @@ export function heldScheme(game: GameState, parcels: ParcelTable, bbl: string) {
   return deskScheme(game, parcels, bbl);
 }
 
-/** THE BUILD DESK, FROM THE MAP CARD: the answer and a door. */
+/** THE BUILD DESK, FROM THE MAP CARD: the scheme's cost and a door (its returns are the player's own study, owner 2026-12-08). */
 export function DevelopGlance({ bbl }: { bbl: string }) {
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
@@ -136,12 +117,10 @@ export function DevelopGlance({ bbl }: { bbl: string }) {
       </div>
       {plan ? (
         <Verdict
-          label={`Yield on cost · ${schemeName(d)} · ${sf(plan.sf)}`}
-          value={`${plan.yieldOnCost.toFixed(2)}%`}
-          tone={verdictTone(plan.hurdleRatio, d.street)}
-          note={`${d.verdictNote ?? ""} ${plan.hurdleRatio >= 1
-            ? `${usd(closeCheque)} at groundbreak, ${usd(plan.equity + plan.pointsCost + d.siteDebt)} all in, ${plan.months} months.`
-            : `${plan.requiredYield.toFixed(2)}% is required on cost for a merchant's margin.`}`}
+          label={`Total cost · ${schemeName(d)} · ${sf(plan.sf)}`}
+          value={usd(plan.basisTotal)}
+          tone="flat"
+          note={`${usd(closeCheque)} at groundbreak, ${usd(plan.equity + plan.pointsCost + d.siteDebt)} all in, ${plan.months} months. What it earns is your market study: open the build studio to write it.`}
         />
       ) : (
         <div className="hint">{d.bar ?? `No scheme prices on this lot — ${sf(d.rec.lotArea)} of land.`}</div>

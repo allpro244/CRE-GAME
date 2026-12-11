@@ -26,7 +26,6 @@ export type SupplySource =
   | "rival"
   | "player"
   | "ground-lease"
-  | "homes"
   | "legacy";
 
 /** One physical project in the city's authoritative delivery queue. */
@@ -134,20 +133,7 @@ export interface FirmBook {
   cover: number; margin: number;
 }
 
-/**
- * WHO SIGNED A LEASE ON YOUR BOOK: you, the building's auto-lease, the firm's
- * leasing agent, property management (renewals), or a pre-lease signed while
- * the building was going up that moved in at delivery.
- */
-export type LeaseSigner = "you" | "auto" | "agent" | "mgmt" | "prelease";
-
 export interface Tenant {
-  /**
-   * Who signed this lease, or its latest renewal or expansion, on your book
-   * (leasing.ts signLoi). Absent: the lease came with the building, or was
-   * signed before this was recorded.
-   */
-  signedBy?: LeaseSigner;
   /**
    * Its taste for the suite it signed (a standard Gumbel draw, streetRolls.ts
    * `value`), kept for the life of the match: what made it choose this
@@ -299,6 +285,15 @@ export interface TenantAsk {
   giveSf?: number;
 }
 
+/**
+ * A TENANT WHO SIGNED WHILE THE BUILDING WAS GOING UP. `loi` is the letter
+ * the owner (or its auto-lease desk, or a firm's own leasing rule) accepted:
+ * delivery signs exactly that paper. Entries from before 2026-12-11 carry
+ * only the size and the delivery-risk discount, and are placed at market x
+ * discount as they always were.
+ */
+export interface PreLet { sf: number; use: string; discount: number; name: string; loi?: LOI }
+
 export interface LOI {
   id: number;
   bbl: string;
@@ -312,7 +307,15 @@ export interface LOI {
    * back for a full-term tenant at a better number and risk the incumbent
    * outgrowing you and leaving at the roll.
    */
-  kind: "new" | "renewal" | "expansion";
+  kind: "new" | "renewal" | "expansion" | "prelease";
+  /**
+   * `prelease`: a tenant offering to take space in a building still going up
+   * (leasing.ts writePreleaseLetter). Accepting records it on the job
+   * (Development.signed / the city job's `signed`); the lease starts, and its
+   * fit-out, commission and deposit move, the month the building delivers.
+   * This is that month, as it stood when the letter was written.
+   */
+  deliverM?: number;
   name: string;
   /** The quality the tenant is shopping for, 1-100, on the same scale as `overallScore` (TENANT_TIERS_PLAN.md). Absent on letters written before it. */
   quality?: number;
@@ -392,9 +395,8 @@ export interface LOI {
    */
   tourId?: number;
   /**
-   * THE DESK SENT THIS BACK. Agent / renewal management left it on your desk
-   * because it missed the auto-sign mandate but cleared the pass line. The
-   * interrupt modal shows these even while the agent holds the book.
+   * AUTO-LEASE SENT THIS UP: a major lease (leasing.ts isMajorLease) on a
+   * building on auto-lease, left for the owner to answer.
    */
   referred?: boolean;
   /** Vacant block this letter is written on. Absent on old letters. */
@@ -414,12 +416,6 @@ export interface LOI {
   openTermM?: number;
   /** The term the landlord last asked for, for the final-conversation grid. */
   askedTermM?: number;
-  /**
-   * Why the plan desk left this letter for the principal (Phase 3).
-   * Phase 4 renders these on the docket. Absent on letters the desk signed,
-   * declined, or never saw.
-   */
-  docketReason?: string;
 }
 
 /**
@@ -588,8 +584,6 @@ export interface Loan {
    * the building covers its debt.
    */
   leaseUpRoom?: number;
-  /** An acquisition-and-development note (platdesign.ts): split across a plat's lots, each lot sale pays off its share. */
-  ad?: boolean;
   /**
    * WHO IS ACTUALLY HOLDING IT.
    *
@@ -803,21 +797,17 @@ export interface Holding {
   /**
    * AUTO-LEASE: every letter at this building — new tenants, renewals,
    * expansions, and tenants' relief or give-back requests — is answered for
-   * you by the stance above and the firm's concession limit, and none of it reaches
-   * your desk. Fill signs what comes; Market signs near your ask and counters
-   * the rest to it; Push holds out over your ask. Same terms, same commission
-   * and the same tenant reactions as clicking the buttons yourself (see
-   * autoLeaseDesk).
+   * you by one rule (leasing.ts autoAccept) inside the concession caps, and
+   * only a major lease reaches your desk. Same terms, same commission and the
+   * same tenant reactions as clicking the buttons yourself (see autoLeaseDesk).
    */
   autoLease?: boolean;
   /**
-   * AUTO-LEASE FIT-OUT CAP, $/sf per year of term, in OPENING-YEAR dollars
-   * (read × econ.costIdx, so it tracks construction cost the way the asks do).
-   * Undefined: no cap beyond the firm's concession limit (GameState.
-   * autoConcessions), which applies on top of it. A per-building override
-   * from before the firm-wide limit existed; the panel shows it only when set.
+   * THIS BUILDING'S AUTO-LEASE CONCESSION CAPS (leasing.ts AutoCaps): free
+   * rent and fit-out, each in months of rent per year of term. Each one set
+   * here overrides the firm's (GameState.autoCaps); unset falls back to it.
    */
-  autoTiCapPsfYr?: number;
+  autoCaps?: { free?: number; ti?: number };
   /**
    * HOW LONG THIS SPACE HAS BEEN SITTING, in months, reset by any signature.
    *
@@ -851,13 +841,6 @@ export interface Holding {
   askVac?: Partial<Record<"office" | "retail" | "industrial", number>>;
   /** Feet of each kind on offer last month, for the age bookkeeping. */
   askVsf?: Partial<Record<"office" | "retail" | "industrial", number>>;
-  /**
-   * "I SIGN HERE." Letters on this building come to the principal whoever
-   * holds the pen on the rest of the book — the trophy tower, the building
-   * in lease-up. The firm-wide pen is all or nothing; this is how a
-   * principal keeps the leases that matter and hands over the forty shops.
-   */
-  principalSigns?: boolean;
   /**
    * STOP LETTING IT.
    *
@@ -1022,6 +1005,27 @@ export interface BuildingDesign {
   base?: "lobby" | "stone" | "columns" | "arcade" | "plain";
   /** how a tall building finishes */
   crown?: "none" | "setback" | "spire" | "mast" | "cake";
+  /**
+   * THE FRONT'S DEPTH: what stands out of the wall. Floor bands (slab edges
+   * run out as white ledges), window frames (a box round every window),
+   * stacked balconies, loggias (balconies set into the wall), a deep grid (piers and spandrels as an egg-crate), or
+   * pop-out bays (glass and metal boxes up the street front); "flat" strips
+   * the period's own relief. Absent = what the facade's period does.
+   */
+  depth?: "flat" | "bands" | "frames" | "balconies" | "grid" | "bays" | "loggias";
+  /**
+   * A SECOND MATERIAL on the front: whole bays clad in another facade (a
+   * family key, e.g. "glass", "stackbrick"), standing a little proud of the
+   * main wall. `at`: the bays at every corner, a centre section on each
+   * front, alternate pairs of bays as stripes, or the top floors.
+   */
+  second?: { facade: string; at: "corners" | "middle" | "stripes" | "top" };
+  /**
+   * THE CORNERS: cut on the diagonal, rounded, or a corner tower (a square
+   * volume standing proud of both fronts at the best right-angled corner,
+   * rising a storey or so over the roof). Absent = square corners.
+   */
+  corner?: "chamfer" | "round" | "tower";
   /** a landmark form for a tower (a key of src/map/real/signature.ts SIGNATURE_FORMS); it replaces the massing and the crown */
   signature?: string;
   /**
@@ -1045,6 +1049,13 @@ export interface BuildingDesign {
   form?: string;
   formRetained?: number;
   formSkin?: number;
+  /**
+   * THE PLAYER'S OWN STEPS, where form is "custom" (citygen/forms.mjs
+   * stackTiers): tiers from the ground up, each so many floors and stepped
+   * back so many feet on every side from the one below. Measured into
+   * formRetained and formSkin like any form.
+   */
+  stack?: { floors: number; insetFt: number }[];
 }
 
 export interface DevDraft {
@@ -1071,6 +1082,8 @@ export interface DevDraft {
   takeout?: "float" | "cap" | "fixed";
   /** A product type (products.ts) for a retail or industrial scheme; absent = a street building. */
   product?: string;
+  /** Your own market study for the scheme (yourStudy.ts): rent, vacancy, months to let, exit cap. Read by the studio's pro forma only. */
+  study?: import("./yourStudy").YourStudy;
 }
 
 export interface BtsCommitment {
@@ -1231,7 +1244,7 @@ export interface Development {
   // so this is earned during construction rather than bought before it — the
   // building that lets well on the way up opens covering its mini-perm, and
   // the one that lets nothing opens empty.
-  signed?: { sf: number; use: string; discount: number; name: string }[];
+  signed?: PreLet[];
   /** Pre-let interest earned, sf: the frame's fair share of the class's lettings, accumulated until a tenant's worth signs. */
   preletAcc?: number;
   /** Named tenant committed before groundbreak; absent means ordinary spec. */
@@ -1240,6 +1253,67 @@ export interface Development {
   reuseFrom?: UseMix;
   reuseOldSf?: number;
   events: number;         // how many things have gone wrong
+  /**
+   * Each of those, dated, as it happened: what it cost, how much of that the
+   * contingency did not cover, and the months it added. A record only: the
+   * money and the date moved where the setback happened (dev.ts). Absent on a
+   * job begun before 2026-12-08, which has the count alone.
+   */
+  setbackLog?: DevSetback[];
+  /** What you said when the ground broke: the budget, the programme and your study (JobSaid). Absent on a job begun before 2026-12-08. */
+  said?: JobSaid;
+}
+
+/**
+ * WHAT YOU SAID WHEN THE GROUND BROKE (BUILD_DESK_PLAN 5.1): the budget and
+ * the programme the plan priced, the market study you wrote for the scheme
+ * (yourStudy.ts) and what your own pro forma made of it that day. Kept on the
+ * job and then with the building (BuiltRecord), so that what it did can be set
+ * beside what you said. A record only: it moves no money, draws nothing, and
+ * no firm, lender or buyer reads it.
+ */
+export interface JobSaid {
+  startM: number;
+  /** The budget the plan priced, all in, contingency included, $. */
+  cost: number;
+  /** The programme, months from the groundbreak to the opening. */
+  months: number;
+  /** Your four market figures as they stood that day; absent if you wrote none. */
+  study?: import("./yourStudy").YourStudy;
+  /** Your pro forma on that study (yourStudy.ts yourProForma); absent while the study was unfinished. */
+  yours?: { noi: number; value: number; yoc: number; profit: number };
+}
+
+/**
+ * A BUILDING YOU BUILT, KEPT. Written the day it opens and never changed:
+ * what you said (JobSaid) and what the job came to. It stays on the state
+ * after the deed is sold, so your record as a builder outlives the building's
+ * time on your books. A record only.
+ */
+export interface BuiltRecord {
+  bbl: string;
+  use: DevUse;
+  sf: number;
+  floors: number;
+  said: JobSaid;
+  openedM: number;
+  /** What the job cost, all in, with the unspent contingency handed back, $. */
+  cost: number;
+  setbacks: number;
+  /** The as-complete appraisal struck the day it opened (value.ts restrikeAppraisal), $. */
+  appraised?: number;
+}
+
+/** One thing that went wrong on a job: the contract let (or re-let) above the estimate, a change order, a delay, a subcontractor that failed, or the general contractor itself failing. */
+export interface DevSetback {
+  m: number;
+  kind: "bid" | "retender" | "change" | "delay" | "sub" | "gc";
+  /** What it cost, $ (a delay costs time only). */
+  cost?: number;
+  /** The part of the cost the contingency did not cover, $, funded by the sponsor. */
+  overrun?: number;
+  /** Months added to the delivery date. */
+  months?: number;
 }
 
 // A delivered development overrides the static parcel record.
@@ -1271,7 +1345,7 @@ export interface BuiltOverride {
   draw?: number;
   /** The anchors' names: the draw holds while one of them is in occupation. */
   anchors?: string[];
-  /** A detached house (homes.ts): drawn as a house, not a block. */
+  /** A detached house: drawn as a house, not a block. */
   house?: boolean;
 }
 
@@ -1308,7 +1382,8 @@ export interface Listing {
   // clearing it, and whoever buys inherits the steel that is already up and
   // the bill for the rest. Buying one starts a development at that progress
   // rather than at a hole in the ground.
-  halfBuilt?: { use: string; sf: number; floors: number; progress: number; costToComplete: number };
+  /** `gcBid`: the markup the dead sponsor's contractor held the job at (contractors.ts takeoverPrice), when it had one. */
+  halfBuilt?: { use: string; sf: number; floors: number; progress: number; costToComplete: number; gcBid?: number };
   /** The month the player last put a number to this seller (actions.ts buyListing): one offer a month, as the round. */
   offeredM?: number;
   /**
@@ -1492,78 +1567,6 @@ export interface GroundLease {
   builtM?: number;
 }
 
-/** A tract's rezoning from agriculture to a residential district (landdev.ts). */
-export interface EntitlementApplication {
-  bbl: string;
-  filedM: number;
-  decideM: number;
-  cost: number;
-  odds: number;
-  lotSf: number;
-  /** the lots the preliminary plat shows, as filed */
-  lots: number;
-  /** the plat drawn on the design desk, filed with the application (platdesign.ts) */
-  design?: PlatDesign;
-}
-
-/** What the design desk's palette sets down on a plat (platdesign.ts AMENITIES). */
-export type AmenityKind = "pocket" | "park" | "greenway" | "playground" | "pool" | "entry" | "fields";
-/**
- * A PLAT AS THE PLAYER DREW IT (the subdivision design desk; geometry
- * citygen/region/platdesign.mjs, economics engine/platdesign.ts). Positions
- * are the region's canonical metres. Lot edits name the BASE plat's lots —
- * the lots the street pattern, mix, turn and shift produce before any claim —
- * so they hold while amenities move.
- */
-export interface PlatDesign {
-  layout: "grid" | "loops" | "culdesac";
-  /** share of 5,000 / 7,500 / 10,000 / 15,000 sf lots */
-  mix: Partial<Record<5000 | 7500 | 10000 | 15000, number>>;
-  /** degrees the street pattern is turned from the tract's long side, and metres it is slid */
-  rot: number;
-  shift: [number, number];
-  /** where the detention pond sits (absent: the dry ground nearest the water) */
-  pond?: [number, number];
-  amen: { k: AmenityKind; at: [number, number] | null }[];
-  open: number[];
-  merge: number[];
-  split: number[];
-}
-
-/**
- * A SUBDIVISION, AS A RECIPE (landdev.ts). The lots are regenerated from this
- * record on every load — the parent tract, the lot size and each lot's area
- * and frontage — so a three-hundred-lot plat costs one record in a save.
- */
-export interface PlatRecord {
-  parent: string;
-  /** "grid": the land card's plain grid (citygen platTractLots); "design": drawn on the design desk; "industrial": a park's spine road and 2-20 acre lots (products.ts) */
-  template: "grid" | "design" | "industrial";
-  lotSf: number;
-  startM: number;
-  doneM: number;
-  /** horizontal development: streets, water, sewer, power, and the impact fees (and a design's amenities) */
-  cost: number;
-  /**
-   * each lot: area (sf), frontage and depth (ft) — the geometry is redrawn from the tract by citygen —
-   * and `p`, the premium on the price of a house there from the plat's amenities (platdesign.ts lotPremium)
-   */
-  lots: { a: number; f: number; d: number; p?: number }[];
-  /** the design that redraws it (template "design") */
-  design?: PlatDesign;
-  /** the amenities built, each a deed of the homeowners' association: land (sf) and what it cost */
-  amen?: { k: AmenityKind; sf: number; cost: number }[];
-  /** the association's other common land: the detention pond's, and lots given to open space (sf) */
-  common?: { pond: number; open: number };
-  done?: boolean;
-}
-
-/**
- * ONE HOUSE ON ONE LOT (homes.ts), a homebuilder's (`by`). Built: `spent`
- * reaches `budget` and the month reaches `doneM`. Sold: a buyer signs
- * (`soldM`, `price`) and closes the month the house is finished (`closedM`);
- * the lot then leaves the market as a family's home.
- */
 /**
  * ONE LOT SPLIT (lotsplit.ts). The parent keeps its BBL on the lot that keeps its
  * building (on vacant land, the largest lot): the remainder parcel, as most
@@ -1599,89 +1602,6 @@ export interface SplitRecord {
   done?: boolean;
   /** refused by the board (major) or lapsed (the deed changed under it): why */
   lapsed?: string;
-}
-
-export interface HomeUnit {
-  bbl: string;
-  parent: string;
-  by: string;
-  sf: number;
-  startM: number;
-  doneM: number;
-  /** vertical construction plus the builder's overhead */
-  budget: number;
-  spent: number;
-  /** what the lot cost the builder */
-  lotCost: number;
-  /** the builder's loan against this house and lot, released at the closing */
-  loan?: number;
-  price?: number;
-  soldM?: number;
-  closedM?: number;
-  /** the month the house stood finished (value.ts resolveRec reads it as a house on the lot) */
-  builtM?: number;
-  /** who bought it: a household to live in ("owner"), or a single-family-rental investor ("sfr") */
-  tenure?: "owner" | "sfr";
-}
-/**
- * A homebuilder's offer for your finished lots on one plat. "takedown": it
- * buys `lots` of them a few a month as it starts houses, at a fixed price a
- * square foot of lot. "bulk": it buys them all now, at its residual
- * discounted for the months it will carry them.
- */
-export interface LotOffer {
-  parent: string;
-  builder: string;
-  kind: "takedown" | "bulk";
-  lots: number;
-  psf: number;
-  madeM: number;
-  expiresM: number;
-}
-/** An accepted takedown: the builder buys `left` more of your lots on the plat at `psf`, as it starts houses. */
-export interface LotContract extends LotOffer {
-  left: number;
-  taken: number;
-}
-/** Your plat listed to the homebuilders: the asking price a square foot of lot, and whether you want it sold whole. */
-export interface LotListing {
-  parent: string;
-  askPsf: number;
-  bulk: boolean;
-  listedM: number;
-}
-/** Your lot sales on one plat, to date. */
-export interface PlatPL {
-  lotsSold: number;
-  /** gross price, net after closing costs, and the basis of the lots sold */
-  lotRevenue: number; lotProceeds: number; lotBasis: number;
-}
-/**
- * A HOMEBUILDER'S BOOKS (homes.ts). Its own money (`cash`, from `capital` at
- * founding), its acquisition, development and construction loan at a real
- * desk (`debt` at `lender`, on that desk's book through loanbook.ts), and the
- * months it has been unable to pay its way (`stressMs`); three of those and
- * it fails, its lender takes the houses and lots and charges the shortfall.
- */
-export interface HomeBuilder {
-  name: string; sinceM: number;
-  capital: number; cash: number; debt: number; lender?: string;
-  interestPaid: number; stressMs?: number; failedM?: number;
-  lots: number; lotSpend: number; started: number; closed: number; revenue: number; cost: number;
-}
-export interface HomesState {
-  units: Record<string, HomeUnit>;
-  /** lots a builder owns and has not yet started a house on, by BBL: who, what it paid, and what it borrowed on it */
-  held?: Record<string, { by: string; cost: number; loan?: number }>;
-  builders: Record<string, HomeBuilder>;
-  offers?: Record<string, LotOffer>;
-  contracts?: Record<string, LotContract>;
-  listings?: Record<string, LotListing>;
-  pl?: Record<string, PlatPL>;
-  /** the town's population, the last thirteen months */
-  popHist?: number[];
-  /** single-family-rental investors' share of closings owed and not yet taken, in houses (homes.ts sfrShare) */
-  sfrAcc?: number;
 }
 
 export interface VarianceApplication {
@@ -2050,7 +1970,7 @@ export interface MerchantBook {
 export interface Alert {
   id: number;
   q: number;                 // the month it fired
-  kind: "swan" | "bank" | "portfolio" | "ground" | "sale" | "fed" | "delivered";
+  kind: "swan" | "bank" | "portfolio" | "ground" | "sale" | "fed" | "delivered" | "tenant";
   tone: "bad" | "good";      // a black swan or a white one
   title: string;
   body: string;
@@ -2298,12 +2218,14 @@ export interface Econ {
   districtHeat?: Record<string, number>;
   /**
    * THE COMPARABLE LAND SALES, by district (comps.ts tickLandComps, quarterly):
-   * the recency-weighted median price per square foot of zoned envelope of the
-   * district's arm's-length land prints, in dollars of the quarter it was read
-   * (`cpi` then), and the evidence behind it in prints (full weight fresh,
-   * halving a year). value.ts readLand reconciles it with the residual.
+   * the recency-weighted median of the district's arm's-length land prints,
+   * each as its price over the lot's own income approach on the day it closed
+   * (`r`), and the evidence behind it in prints (full weight fresh, halving a
+   * year). value.ts readLand carries it to a lot through that lot's own
+   * income approach and reconciles it with the residual. (An old save's
+   * per-envelope `ppb` is not read; the next quarter rewrites the table.)
    */
-  landComps?: Record<string, { ppb: number; w: number; n: number; cpi: number }>;
+  landComps?: Record<string, { r: number; w: number; n: number }>;
   /** The opening seed's remaining weight, in prints (the stamp read at the opening survey's level, ageing like a print), and the month it was dated. */
   landSeedW?: number;
   landSeedM?: number;
@@ -2572,6 +2494,8 @@ export interface Econ {
   streetCohorts?: Partial<Record<BuiltClass, import("./tenantBooks").StreetCohort[]>>;
   /** Every standing commercial building the player does not own, and its tenants (streetRolls.ts). */
   streetRolls?: Record<string, import("./streetRolls").StreetRoll>;
+  /** A firm's building that delivered with tenants signed during construction: they move in when its street roll opens (streetRolls.ts syncStreetRolls). */
+  preleased?: Record<string, PreLet[]>;
   /** Share of the street's let space whose tenants failed beyond the background this month, by class. */
   streetFailShare?: Record<string, number>;
   /** The street's recent move-outs, newest last, capped: tenants that went dark, and tenants that left at lease end. */
@@ -2987,26 +2911,6 @@ export interface Econ {
   costIdx: number; // construction & operating cost inflation
   /** This town's dollars against the reference table, drawn per seed at the opening (market.ts). */
   priceLevel?: number;
-  /** THE FOR-SALE HOUSING MARKET (region map, homes.ts / homeprice.ts): the going new-house $/sf and each plat's sell-out. */
-  homes?: import("./homeprice").HomeMarket;
-  /** New houses closed on the plats (homes.ts), and the town's occupied flats when the first one closed: each house is a household no longer renting a flat. */
-  newHomes?: number;
-  newHomesRef?: number;
-  /** Population growth over the last twelve months (homes.ts), the household growth the new-house demand reads. */
-  homesG12?: number;
-  /** Bumped whenever `homes` is rewritten, so the land memo (value.ts LAND_SCALARS) never serves a stale lot price. */
-  homesStamp?: number;
-  /**
-   * THE LAND DEVELOPER'S BID FOR A FARM TRACT, $/sf (growth.ts): what a
-   * subdivision on it is worth today net of the board, the streets and the
-   * sell-out, at the market's median developer. The land read prices a tract
-   * at the larger of this and its farm-use value. Rewritten each quarter.
-   */
-  tractBid?: Record<string, number>;
-  /** The same bids as appraised: re-marked each January, or at a tract's first bid (growth.ts). What a farm is marked and asked at. */
-  tractMark?: Record<string, number>;
-  /** Bumped whenever `tractBid` is rewritten (value.ts LAND_SCALARS). */
-  growthStamp?: number;
   /** Real construction cost at the opening — the mainland's real rent anchor (`locEff`). */
   costAnchorReal?: number;
   /** Island-vs-mainland location choice per class, smoothed at lease rollover (market.ts). */
@@ -3229,7 +3133,7 @@ export interface Econ {
    * (dev.ts syncFiledPlans: the town's `cityPlans` plus an open offering of
    * the player's). `filedAt` the same by lot, so a study can leave its own
    * scheme out; `planRho` the share of resolved plans that started over the
-   * trailing lead window (1 before any resolved); `planOutcomes` that window.
+   * trailing lead window, with the prior "a permit counts in full" kept as one observation ((started + 1) / (resolved + 1)); `planOutcomes` that window.
    */
   filed?: Record<BuiltClass, number>;
   filedAt?: Record<string, Partial<Record<BuiltClass, number>>>;
@@ -3862,12 +3766,6 @@ export interface Rival {
    * clock retires them once they have had a fair window to redeploy.
    */
   emptyMs?: number;
-  /**
-   * The month the firm last put an offer to a seller as a buyer (firmDeals.ts
-   * postStanding on a firm's side): an evergreen vehicle with an empty book
-   * that has made none across a review cycle winds up (rivals.ts, step 9.03).
-   */
-  lastBidM?: number;
   // Cost basis of the book, in aggregate. Not per building — that is the one
   // thing about a rival's accounts nobody needs to see — but enough to tax a
   // gain honestly when they sell, which is a cost the player has always paid
@@ -4068,66 +3966,6 @@ export interface Beat {
 /** Who is on the other side of the table, and therefore what they want. */
 export type SellerKind = "estate" | "institution" | "partnership" | "developer" | "local" | "lender";
 
-/**
- * POSTED LEASING PLAN — LEASING_OVERHAUL_PLAN.md Phase 3.
- *
- * One sheet the desk and the principal clear against. `quotePct` is an ask
- * versus model market and is NOT capped at par; the cost of a high sheet is
- * time-on-market, priced by the same indifference model as a counter.
- */
-/**
- * ONE ROW OF THE LEASING SHEET — two dials and some optional guardrails.
- *
- * The sheet used to be seven sliders per asset type (ask, floor, TI cap,
- * free-rent cap, hold, step, lowest ask) plus a term band and a credit
- * floor, and most of them were FILTERS: a tenant who wanted $60 of fit-out
- * against a $40 cap was docketed or chopped, a five-year term against a
- * three-to-fifteen band came back to the principal, whatever it was worth.
- * The owner's read: "it feels like you're cutting out potential prospects".
- * It was. The tenant decides on net effective (`tenantCounterOutcome`), not
- * on the shape of the package, so a mandate written in package caps turned
- * away deals the market would have done.
- *
- * A mandate in life is written in economics: the least you will take, and
- * how long you will wait for it. The desk restructures any letter to get
- * there — more fit-out is paid for in rent, not refused (`planCounterTerms`).
- * Nobody is turned away for the shape of their ask, only for price.
- */
-export interface PlanRow {
-  /**
-   * THE ONE NUMBER: the least net effective the desk signs, as a share of
-   * the letter's market (face after free rent, less the allowance amortised
-   * over the term, plus what the bump is worth — `loiMandateScore`). The
-   * desk asks what the street is signing or this, whichever is higher.
-   */
-  targetNePct: number;
-  /**
-   * Months a space may sit dark (`Holding.darkMs`) at the target before the
-   * desk meets the market — asks and signs at what the street is signing
-   * this month (`marketClearingPct`, the effective/face index), if that is
-   * under the target. Zero meets the market as soon as space is dark.
-   */
-  patienceM: number;
-  /**
-   * GUARDRAILS, off when absent or zero. Treasury, not pricing: the most
-   * cash one signing may take (fit-out + commission + demising) — over it,
-   * the desk converts allowance into rent ("they build it") rather than
-   * refusing the tenant.
-   */
-  maxCashPerDeal?: number;
-  /** Decline covenants weaker than this… */
-  minCredit?: Credit;
-  /** …only on deals at least this big (0 or absent: every size). */
-  minCreditSf?: number;
-  /** Extra on the target by block shape. The market already prices shape via
-   *  `blockShapeMult`; this is the player's further hold. */
-  bandAdj?: { fullFloor?: number; remnant?: number };
-  /** Floors kept whole for a block user. A letter that breaks one dockets. */
-  holdBlocks?: { floorLo: number; floorHi: number; untilM?: number }[];
-}
-
-export type AutoConcessions = "lean" | "market" | "generous";
-
 /** One letter auto-lease settled. See GameState.autoLeaseLog. */
 export interface AutoLeaseEntry {
   m: number;
@@ -4135,71 +3973,11 @@ export interface AutoLeaseEntry {
   v: "signed" | "passed" | "walked" | "referred";
   /** Signed: the owner's net effective over the face market (loiMandateScore). */
   ne?: number;
-  /** Signed: net effective over the street's own deal for the space (1.0 = a market deal). */
+  /** Signed: net effective over the owner's ask with the street's package (1.0 = the ask). */
   deal?: number;
+  /** Signed: the rule's accept line that month, over the same ask (leasing.ts autoAccept). */
+  floor?: number;
   sf?: number;
-}
-
-/** Last-closed or in-progress quarter of desk activity. See GameState.deskDigest. */
-export interface DeskDigest {
-  startM: number;
-  signed: number;
-  signedNeSum: number;
-  walked: number;
-  declined: number;
-  referred: number;
-  vacMonths: number;
-  capitalOut: number;
-  sheetQuoteSum: number;
-  sheetQuoteN: number;
-}
-
-export interface LeasingPlan {
-  /** Class rows; `byBbl` wins when present. */
-  sheet: Partial<Record<BuiltClass, PlanRow>> & { byBbl?: Record<string, PlanRow> };
-  /** Total lease value ($) the desk may sign without the principal. */
-  authority: number;
-  /**
-   * HOW MUCH OF THE REVOLVER THE DESK MAY DRAW to fund a signing, $. Absent
-   * or zero: cash only, the treasury control `agentCanFund` describes. A
-   * desk does not get to lever the firm on its own say-so — but a principal
-   * can write that authority into the mandate once, and then a good lease is
-   * not referred back for want of a $16K cheque while the line sits undrawn.
-   * Measured: 35% of all referrals in the $1M fifty-year playthrough.
-   */
-  lineForFitOut?: number;
-  /**
-   * WHEN TWO TENANTS WANT THE SAME SPACE. "best" (default): the desk signs
-   * whichever nets more over the sheet, and refers only a genuine dead heat
-   * — within two points and on different covenants, which is judgement, not
-   * arithmetic. "mine": every competing tour comes to the principal.
-   * Measured: 46% of all referrals were competing tours.
-   */
-  tourRule?: "best" | "mine";
-  /**
-   * WHERE THE STARTING SHEET CAME FROM, for the one-line note on the
-   * Leasing page: the principal's own signings, or the default brief.
-   */
-  seededFrom?: { m: number; deals: number } | "default";
-  /**
-   * A STANDING ANSWER TO RENT-RELIEF LETTERS. In the fifty-year playthrough
-   * the same rule answered 122 of them by hand: grant when the tenant's own
-   * market is soft (re-letting would cost more than the cut), decline when it
-   * is tight. An asset manager writes that down once. Applies to relief
-   * letters only — a surrender (giveback) is a programming decision and stays
-   * with the principal, as does anything the rule does not cover when
-   * `otherwise` is "mine".
-   */
-  reliefRule?: {
-    /** Grant when city vacancy for the tenant's use is at or over this share. */
-    grantIfVacOver: number;
-    /** …and the tenant's covenant is at least this. */
-    minCredit: Credit;
-    /** …and the cut is no deeper than this share of the rent they pay. */
-    maxCutPct: number;
-    /** What the rule does with a letter it will not grant. */
-    otherwise: "decline" | "mine";
-  };
 }
 
 /**
@@ -4284,13 +4062,6 @@ export interface SynRecord {
 }
 
 export interface GameState {
-  /**
-   * The principal's own recent signings — month, use, net effective as a
-   * share of market. Read once, when a desk first takes the pen, to write the
-   * desk's sheet from what the principal has actually been signing
-   * (`seedPlanFromRecord`). Two years, at most sixty rows.
-   */
-  principalSigned?: { m: number; use: BuiltClass; ne: number }[];
   /** Which desk the firm banks with. See bankOf in lenders.ts. */
   bankId?: string;
   /**
@@ -4802,6 +4573,10 @@ export interface GameState {
     /** The general contractor building it (contractors.ts), and its bid's markup over direct cost. */
     gc?: number; gcBid?: number;
     listedM?: number;     // when the receiver put the frame on the tape
+    /** Tenants its firm signed while it was going up (leasing.ts firmPreleases): placed on the street roll at delivery. */
+    signed?: PreLet[];
+    /** Pre-let interest earned, sf — as on the player's Development. */
+    preletAcc?: number;
   }[];
   // Named starts owed back against the city's calibrated build rate — see
   // tickCityGrowth. A month with two rival groundbreakings is followed by
@@ -4867,37 +4642,21 @@ export interface GameState {
   varianceLog?: Record<string, { m: number; granted: boolean; far: number; cost: number; asked?: number; why?: import("./zoning").VarianceWhy }>;
   /** Pending hearings keyed by property; separate sites may run concurrently. */
   varianceApps?: Record<string, VarianceApplication>;
-  // ---- LAND DEVELOPMENT (landdev.ts; the region map, Phase 2) ----
-  /** Rezoning applications in front of the board, keyed by tract. */
-  entitlementApps?: Record<string, EntitlementApplication>;
-  /** Tracts the board rezoned: their new district and envelope (resolveRec applies it). */
-  rezoned?: Record<string, { zone: string; far: number; lotSf: number; m: number; lots?: number; design?: PlatDesign }>;
-  /** When the board last refused a rezoning on each tract: a substantially similar application waits a year (landdev.ts REFILE_BAR_M). */
-  rezoneRefusedM?: Record<string, number>;
-  /** Subdivisions, keyed by the parent tract: the recipe that regenerates the lots, and when they finish. */
-  plats?: Record<string, PlatRecord>;
-  /** Parent tracts retired into their lots (a deed with no land left; resolveRec). */
-  platted?: Record<string, number>;
   // ---- LOT SPLITS (lotsplit.ts): any deed cut by straight lines ----
   /** Every split filed, in the order filed: the recipe (the cuts and each lot's numbers) that regenerates the lots on load. */
   splits?: SplitRecord[];
   /** The last split lot number handed out (lot BBLs are 8e9 + this). */
   splitSeq?: number;
   /**
-   * THE ORDER THE TABLE WAS CUT IN (sim.ts restoreCuts): one entry per finished
-   * plat ("p:<tract>"), recorded split ("s:<id>") and unpacked neighbourhood
-   * ("u:<id>"), in the order each put its deeds into the parcel table. The BBL
-   * list's order is the order every loop in the engine walks the town, so a
-   * save rebuilt in any other order is a different game. Region only in
-   * practice; one short string per cut.
+   * THE ORDER THE TABLE WAS CUT IN (sim.ts restoreCuts): one entry per
+   * recorded split ("s:<id>"), in the order each put its deeds into the parcel
+   * table. The BBL list's order is the order every loop in the engine walks
+   * the town, so a save rebuilt in any other order is a different game. One
+   * short string per cut.
    */
   cutOrder?: string[];
-  /** When the board last refused a major subdivision on each deed (the twelve-month resubmittal bar, landdev.ts REFILE_BAR_M). */
+  /** When the board last refused a major subdivision on each deed (the twelve-month resubmittal bar). */
   splitRefusedM?: Record<string, number>;
-  /** ---- HOMEBUILDING (homes.ts; the region map, Phase 3) ---- the houses going up and sold on the plats, yours and the builders'. */
-  homes?: HomesState;
-  /** ---- THE REGION GROWING (growth.ts, roads.ts; the region map, Phase 4) ---- */
-  growth?: import("./growth").GrowthState;
   /** @deprecated legacy single-application save; migrated on the next filing/tick. */
   varianceApp?: VarianceApplication;
   landmarks?: Record<string, number>;        // bbl -> month designated
@@ -4914,8 +4673,6 @@ export interface GameState {
   blockFoot?: Record<string, number>;
   /** a block's employment advantage in demand points — its trades against the city's */
   blockJ?: Record<string, number>;
-  /** a block's drive-time access to the households added since the first count, in demand points (towngrowth.ts tickRooftops; region only) */
-  blockR?: Record<string, number>;
   /**
    * Civic works. A station, a park, a bridge — rumoured first, argued over,
    * funded, opened; the ground reprices at each step, and buying on the rumour
@@ -5229,49 +4986,18 @@ export interface GameState {
   depositInterestYr?: number;
   /** Promote received from the live fund this calendar year — taxed in January with the sponsor's income (fund.ts applyDistribute). */
   promoteIncomeYr?: number;
-  // Leasing agent on retainer: signs every LOI for you at a 6% commission
-  // instead of the 4%/2% you'd pay doing it yourself.
-  agent: boolean;
   /**
-   * WHAT THE DESK DID THIS MONTH while you were quiet.
-   *
-   * When the firm agent, your team, or renewal management holds the pen,
-   * letters stop interrupting you — only referrals do. A listing exclusive
-   * does not hold the pen. Without a scorecard a quiet month looks identical
-   * to a desk that is turning everyone away. Counts roll with `m`; readers
-   * treat a stale month as empty.
+   * THE FIRM'S AUTO-LEASE CONCESSION CAPS (leasing.ts AutoCaps): at most
+   * `free` months of free rent and `ti` months of rent in fit-out, each per
+   * year of term. Unset: net effective alone decides. A building's own caps
+   * (Holding.autoCaps) override these.
    */
-  deskMonth?: {
-    m: number;
-    signed: number;
-    passed: number;
-    referred: number;
-    walked: number;
-    countered: number;
-  };
-  /**
-   * HOW MUCH THE TEAM MAY GIVE AWAY ON AUTO-LEASE — the firm's one standing
-   * instruction on concessions, for every building on auto. Measured against
-   * the street's package for the letter in hand (`streetPackage`): "lean"
-   * gives at most the typical fit-out and free rent, "market" anything inside
-   * the range the market asks, "generous" whatever the tenant asks (priced
-   * through net effective, the old behaviour). Absent reads as "market".
-   */
-  autoConcessions?: AutoConcessions;
-  /**
-   * NEVER BELOW MARKET RENT on auto-lease: no lease, renewal or rent relief
-   * the team signs carries a face rent under the space's market rent
-   * (`autoMarketRentPsf`). Lowballs are countered up to it; a tenant who will
-   * not pay it is passed. The owner's instruction, not a market rule — what it
-   * costs is the tenants who walk. Absent reads as off; the app deals a new
-   * campaign with it on (state/townWorker.ts).
-   */
-  autoRentFloor?: boolean;
+  autoCaps?: { free?: number; ti?: number };
   /**
    * NEW BUILDINGS JOIN AUTO-LEASE: a building you buy (off the tape, off
-   * market, at auction or by taking a note's collateral) closes on auto-lease,
-   * and a building you build opens on it at delivery (dev.ts). Absent reads
-   * from the book: on when any building you own is on auto (`autoLeaseOnClose`).
+   * market, at auction or by taking a note's collateral) closes on auto-lease.
+   * Absent reads from the book: on when any building you own is on auto
+   * (`autoLeaseOnClose`). A building you build follows the same rule at delivery.
    */
   autoLeaseNew?: boolean;
   /** NO UNSOLICITED OFFERS: rivals do not ring to buy your buildings (Deals page). */
@@ -5290,59 +5016,6 @@ export interface GameState {
    * Leasing page. One row per letter it settled; trimmed as it is written.
    */
   autoLeaseLog?: AutoLeaseEntry[];
-  /**
-   * QUARTERLY DESK DIGEST — Phase 4. Accumulates while a plan is live;
-   * rolled into `deskDigestPrev` every three months so Leasing can show
-   * the last closed quarter. Absent on older saves.
-   */
-  deskDigest?: DeskDigest;
-  deskDigestPrev?: DeskDigest;
-  /**
-   * PROPERTY MANAGEMENT HAS THE RENEWALS, at the 2% the roll already pays.
-   *
-   * Narrower than `agent` above and deliberately so. The agent takes the whole
-   * book at 6% and signs everything, including the new leases — which is the
-   * interesting half, where you trade term for allowance and decide whether a
-   * covenant is worth a discount. This hands over only the RENEWALS: the sitting
-   * tenant, the paper that rolls whether you are paying attention or not.
-   *
-   * The 2% is not a new number. `leaseCosts` has always priced a renewal at 2%
-   * against a new lease's 4%, because a renewal is genuinely less work — no
-   * fit-out to negotiate, no tour, no covenant to underwrite. Engaging the desk
-   * does not change the commission; it changes who does the signing.
-   *
-   * The trade is a real one: a manager signs AT the market and never above it,
-   * so an owner who works their own renewals still beats one who does not — they
-   * just have to be there when the letter arrives.
-   */
-  renewalMgmt?: boolean;
-  /**
-   * THE POSTED LEASING PLAN — see LEASING_OVERHAUL_PLAN.md Phase 3.
-   *
-   * Asking sheet + hold-out + dollar authority. When this is present and a
-   * desk holds the pen, `clearAgainstPlan` is the one clearing engine for
-   * desk and (via the same tenant reaction) the principal. A save that loads
-   * with `agent` / `renewalMgmt` and no plan gets a starter
-   * sheet (`quotePct` 0.90, the old default sign line).
-   */
-  leasingPlan?: LeasingPlan;
-  /**
-   * SIGNING AUTHORITY, IN SQUARE FEET. A leasing manager's mandate in life is
-   * bounded by the size of the deal, not only by its price: under the limit
-   * the desk signs, over it the letter goes to the principal whatever the
-   * sheet says. Applies to EVERY delegation — the firm agent, a building's
-   * covering exclusive, renewal management — because it is an authority limit
-   * on the firm, not a setting on one channel. Undefined = no size limit,
-   * which is how every save before it behaved.
-   */
-  deskMaxSf?: number;
-  /**
-   * NOBODY SIGNS BUT YOU. One switch that overrides every delegation, for a
-   * principal who wants the whole rent roll in their own hand. The desks still
-   * tour space and still charge their fee for the ones they bring in; what
-   * they lose is the pen.
-   */
-  signOwnAll?: boolean;
   /** The player told the brokers to stop ringing. Nothing else changes. */
   brokersOff?: boolean;
   /**
@@ -5426,6 +5099,8 @@ export interface GameState {
   milestones: Record<string, number>;        // milestone id -> month achieved
   /** Permanent per-deed events, capped per BBL by engine/history.ts. */
   propertyLog?: Record<string, PropertyEvent[]>;
+  /** Every building the player has built, as it opened, oldest first (BuiltRecord). Read by the player's own pages only. */
+  builtRecords?: BuiltRecord[];
   // Every deed that has moved in this city, with the price. See comps.ts —
   // an appraisal is an opinion and a closed sale is a fact.
   comps?: Comp[];
@@ -5454,6 +5129,10 @@ export interface GameState {
   compsTotal?: number;
   /** Lifetime closed consideration (nominal $). Same reason as `compsTotal`. */
   compsVolume?: number;
+  /** Every building and lot that closed in the last 24 months, kept by age (comps.ts recordComp, salesYear): the twelve-month sales read Markets shows. A lot is k "land" with sf its lot area. */
+  salesTape?: { m: number; k: string; price: number; sf: number; d?: 1 }[];
+  /** The month `salesTape` began (a save from before it starts it at load); undefined is month 0. */
+  salesTapeFrom?: number;
   news: NewsItem[];
   /** THE CAUSE LEDGER (why.ts): what happened and why, for the player's "Why?" chains. Records only; nothing reads it to decide. */
   why?: import("./why").WhyLedger;
@@ -5906,6 +5585,52 @@ function probeUntagged(s: GameState, key: string, amt: number) {
  * the game reads.
  */
 export const memoCheck: { on: boolean; fresh: boolean; hits: number; misses: number } = { on: false, fresh: false, hits: 0, misses: 0 };
+/**
+ * Two plain-data values are the same read (perf memos keyed on a record a
+ * caller copies afresh, value.ts resolveRec): the same keys in the same order
+ * and every value the same (Object.is), objects and arrays compared the same
+ * way all the way down. Shared references short-cut.
+ */
+/**
+ * THE CITY'S SUPPLY AS A MONTH'S MEMOS READ IT (perf memos, 2026-12-07). A
+ * firm that breaks ground or tears down inside the firms' window moves the
+ * stock, the starts and the queue, and every value that reads vacancy moves
+ * with it. The window's memos (leasing.ts conveyedValue, rivals.ts markAsset
+ * and positionOf) keep this stamp beside each entry and miss when it differs.
+ * Found by MEMO_CHECK: a remembered conveyed value 0.17 dollars off a fresh
+ * one after a rival's start in the window (seed 12007, month 35).
+ */
+const SUPPLY_CLASSES = ["office", "retail", "multifamily", "industrial"] as const;
+export type SupplyStamp = unknown[];
+export function supplyStamp(e: Econ): SupplyStamp {
+  const o: unknown[] = [e.cohorts, e.pipeline, e.deliveryQueue, e.deliveryQueue?.length];
+  for (const k of SUPPLY_CLASSES) o.push(e.stock?.[k], e.darkSf?.[k], e.brokeMonth?.[k]);
+  return o;
+}
+export function sameSupply(a: SupplyStamp, e: Econ): boolean {
+  if (a[0] !== e.cohorts || a[1] !== e.pipeline || a[2] !== e.deliveryQueue || a[3] !== e.deliveryQueue?.length) return false;
+  let i = 4;
+  for (const k of SUPPLY_CLASSES) {
+    if (!Object.is(a[i++], e.stock?.[k]) || !Object.is(a[i++], e.darkSf?.[k]) || !Object.is(a[i++], e.brokeMonth?.[k])) return false;
+  }
+  return true;
+}
+export function sameData(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!sameData(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b) || Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (let i = 0; i < ka.length; i++) {
+    if (ka[i] !== kb[i] || !sameData((a as Record<string, unknown>)[ka[i]], (b as Record<string, unknown>)[ka[i]])) return false;
+  }
+  return true;
+}
 /** Two memo keys are the same read: equal length, and every entry the same value (Object.is: -0 is not 0). */
 export function sameKey(a: readonly unknown[], b: readonly unknown[]): boolean {
   if (a.length !== b.length) return false;
@@ -5926,7 +5651,7 @@ export function sameKey(a: readonly unknown[], b: readonly unknown[]): boolean {
  * the other in the same amount.
  *
  *   a    the account's owner: "rival:<id>", "bank:<name>", "holder:<id>",
- *        "landdev:<name>", "homebuilder:<name>", "builder:<id>", "gc:<id>",
+ *        "builder:<id>", "gc:<id>",
  *        "city", "fund", "player"
  *   f    which balance: "cash", "uncalled", "line", "capital", "debt"
  *   d    signed: what the balance moved by
@@ -6165,6 +5890,8 @@ export function cloneState<T>(s: T): T {
   if (moneyProbe.on) { const c = cloneStateRaw(s); mlineage(c as object, s as object); return c; }
   return cloneStateRaw(s);
 }
+/** cloneState without the money probe's lineage: a plain deep copy (structuredClone's result on plain data). */
+export function clonePlain<T>(s: T): T { return cloneStateRaw(s); }
 function cloneStateRaw<T>(s: T): T {
   if (typeof structuredClone === "function") {
     // The state is plain data — objects, arrays, primitives — and a plain

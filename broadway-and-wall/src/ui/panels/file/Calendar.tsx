@@ -93,7 +93,7 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
             <>
               <b>By {monthLabel(asOf)}</b>
               {f.tenants.length > 0 && <> · {gone.length} of {f.tenants.length} lease{f.tenants.length === 1 ? "" : "s"} ended
-                · <b className={goneRent > f.rollRentYr * 0.35 ? "pf-bad" : ""}>{f.rollRentYr > 0 ? Math.round((goneRent / f.rollRentYr) * 100) : 0}% of rent</b> ({usd(goneRent)}/yr)</>}
+                · <b className={goneRent > f.rollRentYr * 0.35 ? "pf-warn" : ""}>{f.rollRentYr > 0 ? Math.round((goneRent / f.rollRentYr) * 100) : 0}% of rent</b> ({usd(goneRent)}/yr)</>}
               {loanDue !== null && <> · loan {loanDue <= asOf ? <b className="pf-bad">already due</b> : `due ${loanDue - asOf} mo later`}</>}
               <button type="button" className="pf-link" onClick={() => setAsOf(null)}>Back to today</button>
             </>

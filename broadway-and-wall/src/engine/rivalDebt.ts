@@ -32,7 +32,7 @@
 //
 // Nothing here draws on the RNG stream.
 import type { CityLoan, CreditRecord, GameState, Rival } from "./types";
-import { mleg, rk } from "./types";
+import { memoCheck, mleg, rk } from "./types";
 import { bridgeDesk, matchedRate, noteCompetition, productById, productSpread, quote, streetRateAt, REFI_FEE, nameLimit, windowOpen, CAP_TERM_M, type StabView, relOn, relDiscountAt, bumpFile, covenantTestMonth, noteLoanClosed, noteLoanDefault, noteResolved, recordSpread, DEFAULT_DPD_M } from "./debt";
 import { capPremiumOn, monthlyPayment } from "./amortize";
 import { chargeLenderLoss, targetCapital, deskPxOf } from "./lenders";
@@ -190,10 +190,40 @@ export function syncDebt(s: GameState, r: Rival) {
  * sum is the one the walk would give, to the last bit. Only for passes that
  * write no loan (propmarket.ts bidRound's bids).
  */
-type LoanIdx = { L: unknown; desk: Map<string, { onDesk: number; byObl: Map<string, number> }> };
+type LoanIdx = { L: unknown; desk: Map<string, { onDesk: number; byObl: Map<string, number> }>; held?: boolean };
 let loanIdx: LoanIdx | null = null;
 export function withLoanIndex<T>(s: GameState, fn: () => T): T {
   const prev = loanIdx;
+  // inside a held pass (withLoanIndexHeld) the record is summed once for every round in it
+  if (prev?.held && prev.L === s.cityLoans) {
+    if (memoCheck.on && !sameIdx(prev, loanIndexOf(s))) throw new Error(`MEMO_CHECK withLoanIndex month ${s.month}: the loan record moved inside a held pass`);
+    return fn();
+  }
+  loanIdx = loanIndexOf(s);
+  try { return fn(); } finally { loanIdx = prev; }
+}
+/**
+ * A PASS THAT WRITES NO LOAN AT ALL (perf, 2026-12-07): the month's review of
+ * the tape builds every listing's room (firmDeals.ts reviewTape A) before any
+ * deal closes, and each room summed the whole record again. Inside this the
+ * record is summed once and every bid round reads that sum. The harness's
+ * check (types.ts memoCheck) sums it again at each round and throws if it moved.
+ */
+export function withLoanIndexHeld<T>(s: GameState, fn: () => T): T {
+  const prev = loanIdx;
+  loanIdx = { ...loanIndexOf(s), held: true };
+  try { return fn(); } finally { loanIdx = prev; }
+}
+function sameIdx(a: LoanIdx, b: LoanIdx): boolean {
+  if (a.desk.size !== b.desk.size) return false;
+  for (const [k, d] of a.desk) {
+    const e = b.desk.get(k);
+    if (!e || !Object.is(d.onDesk, e.onDesk) || d.byObl.size !== e.byObl.size) return false;
+    for (const [o, v] of d.byObl) if (!Object.is(e.byObl.get(o), v)) return false;
+  }
+  return true;
+}
+function loanIndexOf(s: GameState): LoanIdx {
   const desk: LoanIdx["desk"] = new Map();
   const L = s.cityLoans;
   if (L) for (const k in L) {
@@ -205,8 +235,7 @@ export function withLoanIndex<T>(s: GameState, fn: () => T): T {
     d.onDesk += v;
     if (x.obligorId !== undefined) d.byObl.set(x.obligorId, (d.byObl.get(x.obligorId) ?? 0) + v);
   }
-  loanIdx = { L, desk };
-  try { return fn(); } finally { loanIdx = prev; }
+  return { L, desk };
 }
 /** The street loans' part of a desk's book and of one borrower's exposure to it: from the pass's index when there is one. */
 function loansOn(s: GameState, lender: string, obligorId: string): { onDesk: number; exposure: number } | null {
@@ -725,9 +754,15 @@ export function dropDeed(s: GameState, r: Rival | undefined, bbl: string, why?: 
  * building, and the line out of whatever is left. Read by the disposal
  * decision and by every settlement, so the two cannot disagree.
  */
-export function saleRelief(s: GameState, r: Rival, bbl: string, price: number): number {
+export function saleRelief(s: GameState, r: Rival, bbl: string, price: number, keep = 0): number {
   const row = rowOn(s, r, bbl)?.balance ?? 0;
-  const afterRow = Math.max(0, price - row);
+  // `keep`: what the seller itself pays at the table out of the price (its
+  // selling costs and the gains tax). The line is paid down with what is left
+  // after them, not before: swept first, the costs came out of an empty
+  // account (seed 7919, month 6: Garrison Mutual Life sold at $1.506M, paid
+  // all of it to its line and ended the month $49,698 overdrawn by the
+  // closing's own costs).
+  const afterRow = Math.max(0, price - row - Math.max(0, keep));
   return Math.min(price, row) + Math.min(afterRow, r.lineBal ?? 0);
 }
 
@@ -738,8 +773,8 @@ export function saleRelief(s: GameState, r: Rival, bbl: string, price: number): 
  * Returns the debt retired out of the proceeds — the seller's cash is
  * `price − relief`.
  */
-export function settleSale(s: GameState, r: Rival, bbl: string, price: number): number {
-  const relief = saleRelief(s, r, bbl, price);
+export function settleSale(s: GameState, r: Rival, bbl: string, price: number, keep = 0): number {
+  const relief = saleRelief(s, r, bbl, price, keep);
   const row = rowOn(s, r, bbl);
   if (row) {
     delete s.cityLoans![bbl];

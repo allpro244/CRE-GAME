@@ -137,7 +137,10 @@ for (const { size, app } of runs) {
   check(streams(h) === before && again.length === N, `dealing draws nothing from the game's RNG (dealt again: ${again.length} firms, streams unmoved)`);
 
   // ---- the opening, printed
-  const book = (k) => firms.filter((r) => r.capital === k).reduce((a, r) => a + r.basis, 0);
+  // what each firm was dealt, at the value it was dealt at (the deal's own rows): its basis is
+  // restruck on the settled town after the surveys (rivals.ts restrikeOpeningBooks), the stock is not
+  const dealtV = new Map(T.rows.map((row) => [row.id, row.v]));
+  const book = (k) => firms.filter((r) => r.capital === k).reduce((a, r) => a + r.bbls.reduce((x, b) => x + (dealtV.get(b) ?? 0), 0), 0);
   const firmV = KINDS.reduce((a, k) => a + book(k), 0);
   const targetV = KINDS.reduce((a, k) => a + T.value[k], 0);
   const seatedV = T.rows.reduce((a, row) => a + row.v * KINDS.reduce((x, k) => x + E.foldShares(row.s, P.seats)[k], 0), 0);

@@ -99,6 +99,21 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
     const picks = g.listings.map((li) => ({ li, rec: E.resolveRec(parcels, g, li.bbl) })).filter((x) => x.rec && x.rec.class !== "land" && x.rec.bldgArea > 0 && !x.li.halfBuilt && !x.li.distress && x.li.roll).slice(0, 6);
     for (const { li, rec } of picks) {
       const grade = E.gradeOf(g, rec);
+      // THE INCOME FIGURE AND THE APPRAISAL ARE TWO NUMBERS SINCE 2026-12-01.
+      // The appraisal is the raw income figure times the market-conditions
+      // adjustment read off the class's closed sales (value.ts marketAdj;
+      // Fannie Mae B4-1.3-08), and the conveyed value and the mark are the
+      // income figure without it. This loop's own cash purchases at the ask
+      // are marketed, voluntary closings (propmarket.ts printTrade), so from
+      // a class's third one on they move the next listing's appraisal: seed
+      // 4242 at 2014b79^1, four industrial closings in month 0 at 1.00, 1.00,
+      // 1.06 and 1.04 of the raw figure put 191 Cathedral Ave's appraisal
+      // 4.2% over a raw figure, ask, conveyed value and mark that all read
+      // $324K; a 1.14 median read 175 Cathedral Ave at $1320K over $1156K.
+      // So the deed's numbers are held to the raw figure, the appraisal to
+      // the raw figure times that adjustment, and the lender to the appraisal.
+      const raw = E.rawMarketAppraisal(g, rec, li.bbl, grade, parcels);
+      const adj = E.marketAdj(g, rec);
       const appraisal = E.marketAppraisal(g, rec, li.bbl, grade, parcels);
       const conveyed = E.conveyedValue(g, rec, li.bbl, false);
       const lender = E.buyQuote(g, parcels, li.bbl, li.ask, "harbor", 1).appraised;
@@ -113,14 +128,14 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
       // the mark just as an increase comes out of it (1659 Old Federal St,
       // seed 7919: assessed $400K, bought at $244K, the cut is worth 9% of it).
       const taxDelta = Math.abs(li.ask - E.assetValue(rec, g.econ, li.cond ?? grade, li.condIdx)) * E.TAX_RATE;
-      const allowed = 0.04 + (appraisal > 0 ? (taxDelta / capUsed) / appraisal : 0);
-      const g1 = Math.abs(conveyed / appraisal - 1), g2 = Math.abs(mark / appraisal - 1), g3 = Math.abs(lender / appraisal - 1);
+      const allowed = 0.04 + (raw > 0 ? (taxDelta / capUsed) / raw : 0);
+      const g1 = Math.abs(conveyed / raw - 1), g2 = Math.abs(mark / raw - 1), g3 = Math.abs(lender / appraisal - 1), g4 = Math.abs(appraisal / (raw * adj) - 1);
       gaps.push(g1, g2); n++;
-      if (g1 > 0.04 || g3 > 0.001 || g2 > allowed) { bad++; console.log(`  ✗ ${rec.address} (${rec.class}): appraisal ${Math.round(appraisal / 1e3)}K conveyed ${Math.round(conveyed / 1e3)}K lender ${Math.round(lender / 1e3)}K mark after ${Math.round(mark / 1e3)}K (allowed ${pc(allowed)})`); }
+      if (g1 > 0.04 || g3 > 0.001 || g4 > 1e-9 || g2 > allowed) { bad++; console.log(`  ✗ ${rec.address} (${rec.class}): raw ${Math.round(raw / 1e3)}K × market check ${adj.toFixed(4)} = appraisal ${Math.round(appraisal / 1e3)}K; conveyed ${Math.round(conveyed / 1e3)}K lender ${Math.round(lender / 1e3)}K mark after ${Math.round(mark / 1e3)}K (allowed ${pc(allowed)})`); }
       g = r.s;
     }
   }
-  ok(n >= 12 && bad === 0, `${n} listings across eight seeds: ask basis, market appraisal, lender's appraisal and the mark after closing agree (worst gap ${pc(Math.max(...gaps))}; ${bad} outside the tax reset)`);
+  ok(n >= 12 && bad === 0, `${n} listings across eight seeds: ask basis and the mark after closing agree with the income appraisal, the market and lender's appraisals with it times the market check (worst gap ${pc(Math.max(...gaps))}; ${bad} outside the tax reset)`);
 }
 
 // --- 3. the ask sits in a band around the appraisal, by phase ---------------

@@ -10,16 +10,23 @@
  * touches this one, to fold it into the site. The site after the merger is
  * drawn on the plan as you pick.
  *
- * The card beside it: the land value and who sets it, then the levers —
+ * ASSEMBLY, FOUND (owner, 2026-12-07: "make the assembling land more
+ * intuitive, right now it's hard to find"). The Assemble lever is always here
+ * and says how it works — own the lot next door, have it empty, join — and
+ * lists the lots that touch this one even before you own any; the Build bench
+ * says what joining them would add (AssembleHint); a lot for sale that touches
+ * one of yours says so on its buying file.
+ *
+ * The card beside it: the land value, the lots sold nearby, then the levers —
  * Assemble, Zoning (a variance, asked for on a FAR ruler marked with the
- * block's densest lot), Ground lease, Neighbourhood. Facts, the position and
- * the farm and plat desks stay in the full land desk, one click away.
+ * block's densest lot), Ground lease, Neighbourhood. Facts and the position
+ * stay in the full land desk, one click away.
  *
  * Every figure is the engine's own: landRead, varianceQuote / varianceUse /
  * varianceFindings, groundLeaseQuote, leasedFeeValue, mergeCost,
  * assemblyPayoff, blockReport, ownerOf / holderOf.
  */
-import { createContext, useContext, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { createContext, useContext, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from "react";
 import { useStore } from "@/state/store";
 import { monthLabel, type GameState, type GroundReview } from "@/engine/types";
 import type { ParcelTable, ParcelRecord, Adjacency } from "@/data/types";
@@ -31,6 +38,7 @@ import {
 import { varianceQuote, varianceUse, varianceFindings, findingsLine } from "@/engine/zoning";
 import { ownerOf } from "@/engine/rivals";
 import { holderOf } from "@/engine/owners";
+import { LandComps } from "./LandComps";
 import { isCivicLand } from "@/engine/demand";
 import { blockReport } from "@/engine/demand";
 import { usd, sf } from "@/ui/format";
@@ -55,10 +63,6 @@ export function useSiteSel() {
   return useMemo(() => ({ pick, setPick, joins, setJoins, lens, setLens }), [pick, joins, lens]);
 }
 
-/** Farm tracts and plat lots keep their own desks (the land developer's and the lots desk) in the drawer. */
-export function siteFits(rec: ParcelRecord): boolean {
-  return !(rec.ag || rec.zoneDist === "AG" || rec.homeLot || rec.tract);
-}
 
 // ---------------------------------------------------------------- geometry
 
@@ -116,6 +120,66 @@ function nearLots(adj: Adjacency, deeds: string[], cap: number): string[] {
 }
 
 type Who = { kind: "you" | "firm" | "holder" | "city" | "none"; name: string };
+
+/** The site as it would be with `picked` folded in (the engine's own merged record). */
+function siteAfter(game: GameState, parcels: ParcelTable, bbl: string, picked: string[]): ParcelRecord | null {
+  if (!picked.length) return resolveRec(parcels, game, bbl);
+  const merged = { ...(game.merged ?? {}), ...Object.fromEntries(picked.flatMap((n) => siteDeeds(game, n)).filter((d) => d !== bbl).map((d) => [d, bbl])) };
+  return resolveRec(parcels, { ...game, merged }, bbl);
+}
+
+/** The lots that share a property line with this site and are not in it: who owns each, and whether it is empty. */
+export function useNextDoorLots(game: GameState, parcels: ParcelTable, bbl: string) {
+  const adjacency = useStore((s) => s.adjacency);
+  return useMemo(() => {
+    if (!adjacency) return [];
+    const deeds = siteDeeds(game, bbl);
+    const seen = new Set(deeds);
+    const out: { bbl: string; rec: ParcelRecord; who: Who; vacant: boolean }[] = [];
+    for (const d of deeds) for (const n of adjacency[d] ?? []) {
+      const root = game.merged?.[n] ?? n;
+      if (seen.has(root) || seen.has(n)) continue;
+      seen.add(root);
+      const r = resolveRec(parcels, game, root);
+      if (!r) continue;
+      out.push({ bbl: root, rec: r, who: whoOwns(game, parcels, root), vacant: r.class === "land" || !(r.bldgArea > 0) });
+    }
+    return out;
+  }, [adjacency, game, parcels, bbl]);
+}
+
+/**
+ * BUILD BIGGER, ON THE BUILD BENCH. What joining the lots next door adds, or
+ * what stands in the way, and one button to the Assemble lever.
+ */
+export function AssembleHint({ bbl, game, parcels, onOpen }: { bbl: string; game: GameState; parcels: ParcelTable; onOpen: () => void }) {
+  const ctx = useContext(SiteCtx);
+  const adjacency = useStore((s) => s.adjacency);
+  const { eligible, blocked } = useAssembleCandidates(game, parcels, adjacency, bbl);
+  const near = useNextDoorLots(game, parcels, bbl);
+  const rec = resolveRec(parcels, game, bbl);
+  if (!rec || game.groundLeases?.[bbl] || (!near.length && !eligible.length && !blocked.length)) return null;
+  const build = (r: ParcelRecord) => r.lotArea * Math.max(r.farMaxComm, r.farMaxRes);
+  let text: ReactNode, btn: string;
+  if (eligible.length) {
+    const after = siteAfter(game, parcels, bbl, eligible.map((x) => x.bbl)) ?? rec;
+    text = <><b>Build bigger.</b> {eligible.length === 1 ? "A lot" : `${eligible.length} lots`} of yours next door can join this site: <b>{sf(rec.lotArea)} → {sf(after.lotArea)}</b> of land, <b>{sf(Math.round(build(rec)))} → {sf(Math.round(build(after)))}</b> you may build.</>;
+    btn = eligible.length === 1 ? "Join it…" : "Join them…";
+  } else if (blocked.length) {
+    text = <><b>Build bigger.</b> Your lot next door at {blocked[0].rec?.address ?? blocked[0].bbl} cannot join yet: {blocked[0].why}{blocked[0].why?.endsWith("standing") ? " (demolish it first)" : ""}.</>;
+    btn = "See the site";
+  } else {
+    const vac = near.filter((x) => x.vacant).length;
+    text = <><b>Build bigger.</b> {near.length} {near.length === 1 ? "lot touches" : "lots touch"} this one{vac ? ` (${vac} empty)` : ""}. Buy one, and once it is empty it can join this site.</>;
+    btn = "See the lots next door";
+  }
+  return (
+    <div className="pf-asm-hint">
+      <span>{text}</span>
+      <button type="button" className="btn btn-sm" onClick={() => { if (eligible.length && ctx) ctx.setJoins(eligible.map((x) => x.bbl)); onOpen(); }}>{btn}</button>
+    </div>
+  );
+}
 function whoOwns(game: GameState, parcels: ParcelTable, b: string): Who {
   const root = game.merged?.[b] ?? b;
   if (game.holdings[root]) return { kind: "you", name: "You" };
@@ -313,12 +377,6 @@ export function SiteLensCtl() {
 
 // ---------------------------------------------------------------- the card
 
-const USE_WORD: Record<string, string> = { office: "office", multifamily: "flats", retail: "shops", industrial: "industrial" };
-const SET_BY: Record<string, string> = {
-  builder: "set by what a builder would pay", holder: "set by what a holder would pay", sales: "set by recent land sales",
-  texture: "set by the opening survey", farm: "set by farm value", homes: "set by a homebuilder", subdivider: "set by a subdivider",
-};
-
 export function SiteBench({ f, game, parcels, lever, setLever, onDesk }: {
   f: FileRead; game: GameState; parcels: ParcelTable; lever: LeverKey | null; setLever: (k: LeverKey | null) => void; onDesk: () => void;
 }) {
@@ -343,7 +401,6 @@ export function SiteBench({ f, game, parcels, lever, setLever, onDesk }: {
   const lot = Math.max(1, rec.lotArea);
   const gl = game.groundLeases?.[bbl];
   const vacant = rec.class === "land" && rec.bldgArea === 0;
-  const s = read.scheme;
   return (
     <div className="pf-bench">
       {ctx.pick && <NextDoor b={ctx.pick} game={game} parcels={parcels} siteBbl={bbl} />}
@@ -353,25 +410,9 @@ export function SiteBench({ f, game, parcels, lever, setLever, onDesk }: {
           <div><span>a foot of lot</span><b>${Math.round(read.psf).toLocaleString()}</b></div>
           <div><span>Lot</span><b>{sf(rec.lotArea)}</b></div>
         </div>
-        <div className="pf-fx-note">
-          {SET_BY[read.winner] ?? ""}.
-          {s && read.winner === "builder" ? ` Best use: ${USE_WORD[s.use] ?? s.use}, ${s.floors} floors, worth $${s.valuePsf.toFixed(0)}/sf against $${s.costPsf.toFixed(0)}/sf to build.`
-            : s ? ` Nothing pencils: the best scheme (${USE_WORD[s.use] ?? s.use}) leaves ${read.builder > 0 ? `$${read.builder.toFixed(0)}/sf` : "nothing"} for the land.`
-            : vacant ? " No use covers construction cost." : ""}
-        </div>
-        <div className="pf-site-bids" aria-label="What each buyer of the land would pay a foot">
-          {([["Builder", read.builder], ["Holder", read.holder], ["Sales", read.sales ?? 0]] as [string, number][]).filter(([, v]) => v > 0).map(([k, v]) => {
-            const top = Math.max(1, read.builder, read.holder, read.sales ?? 0, read.psf);
-            return (
-              <div key={k} className="pf-site-bid">
-                <span>{k}</span>
-                <i><em style={{ width: `${(Math.max(0, v) / top) * 100}%` }} /><b style={{ left: `${(read.psf / top) * 100}%` }} title="the price" /></i>
-                <span className="pf-mono">${Math.max(0, Math.round(v)).toLocaleString()}</span>
-              </div>
-            );
-          })}
-        </div>
+        <div className="pf-fx-note">The street's mark on the land, as your books carry it. What the lot can carry is your own study, in Build.</div>
       </div>
+      <LandComps game={game} parcels={parcels} bbl={bbl} />
 
       {gl ? <LeasedFee f={f} game={game} parcels={parcels} />
         : (
@@ -422,10 +463,12 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
   const adjacency = useStore((s) => s.adjacency);
   const { bbl, h } = f;
   const { eligible, blocked } = useAssembleCandidates(game, parcels, adjacency, bbl);
+  const near = useNextDoorLots(game, parcels, bbl);
   const rec = resolveRec(parcels, game, bbl);
   if (!rec || !h) return null;
   const children = siteDeeds(game, bbl).slice(1);
-  if (!children.length && !eligible.length && !blocked.length) return null;
+  const mineNear = new Set([...eligible, ...blocked].map((x) => x.bbl));
+  const others = near.filter((x) => !mineNear.has(x.bbl));
   const vacant = rec.class === "land" && rec.bldgArea === 0;
   const selfBlocked = !vacant ? `${useLabel(rec)} standing: demolish it first`
     : game.groundLeases?.[bbl] ? "ground-leased: end the lease first"
@@ -435,9 +478,7 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
   const pickedDeeds = picked.reduce((a, n) => a + siteDeeds(game, n).length, 0);
   const cost = mergeCost(game, siteDeeds(game, bbl).length + pickedDeeds);
   const payoff = picked.length ? assemblyPayoff(game, [bbl, ...picked]) : { due: 0, balance: 0, penalty: 0, deeds: [] as string[] };
-  const after = picked.length
-    ? resolveRec(parcels, { ...game, merged: { ...(game.merged ?? {}), ...Object.fromEntries(picked.flatMap((n) => siteDeeds(game, n)).filter((d) => d !== bbl).map((d) => [d, bbl])) } }, bbl) ?? rec
-    : rec;
+  const after = siteAfter(game, parcels, bbl, picked) ?? rec;
   const farAfter = Math.max(after.farMaxComm, after.farMaxRes);
   const rows: Fx[] = picked.length ? [
     { k: "Land", a: sf(rec.lotArea), b: sf(after.lotArea) },
@@ -453,8 +494,13 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
   }
   return (
     <Lever label="Assemble" open={open} onToggle={onToggle}
-      value={picked.length ? `${picked.length} picked` : children.length ? `${children.length + 1} deeds` : eligible.length ? `${eligible.length} can join` : "none can join"}
-      sub={children.length ? `one site of ${sf(rec.lotArea)}` : "fold in the vacant lots of yours next door"}>
+      value={picked.length ? `${picked.length} picked` : eligible.length ? `${eligible.length} can join` : children.length ? `${children.length + 1} deeds` : near.length ? "buy next door" : "none next door"}
+      sub={children.length ? `one site of ${sf(rec.lotArea)}` : "join the lots next door into one bigger site"}>
+      <ol className="pf-asm-steps">
+        <li className={eligible.length || blocked.length ? "done" : ""}><span><b>Own the lot next door.</b> It must share a property line with this one.</span></li>
+        <li className={eligible.length ? "done" : ""}><span><b>Empty it.</b> Every lot must be vacant: demolish what stands; no sale, ground lease or construction on it.</span></li>
+        <li className={picked.length ? "on" : ""}><span><b>Join them.</b> One deed, one bigger lot to build on. Survey, title and legal fees; any loan on a lot is paid off.</span></li>
+      </ol>
       {children.length > 0 && <div className="pf-lever-text">Already one site: {children.length + 1} deeds, {sf(rec.lotArea)} of land, {sf(Math.round(rec.lotArea * farMax))} buildable.</div>}
       {selfBlocked && (eligible.length > 0 || blocked.length > 0) && <div className="pf-lever-text pf-dim">Cannot assemble: {selfBlocked}. Every lot must be vacant.</div>}
       <div className="pf-site-list">
@@ -470,10 +516,22 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
           );
         })}
         {blocked.map((x) => (
-          <div key={x.bbl} className="pf-site-row off"><i aria-hidden>·</i><b>{x.rec?.address ?? x.bbl}</b><span>{x.why}</span></div>
+          <div key={x.bbl} className="pf-site-row off"><i aria-hidden>·</i><b>{x.rec?.address ?? x.bbl}</b><span>yours · {x.why}</span></div>
         ))}
       </div>
-      <Effect rows={rows} note={picked.length ? undefined : "Pick lots here or on the plan."} />
+      {others.length > 0 && <>
+        <div className="pf-sub-h">Next door, not yours{eligible.length + blocked.length === 0 ? ": buy one to start" : ""}</div>
+        <div className="pf-site-list">
+          {others.map((x) => (
+            <button key={x.bbl} type="button" className="pf-site-row ext" onMouseEnter={() => ctx.setPick(x.bbl)} onClick={() => ctx.setPick(x.bbl)}
+              title="Read it on the plan; open its file to buy it">
+              <i aria-hidden>›</i><b>{x.rec.address}</b>
+              <span>{x.vacant ? "empty" : useLabel(x.rec)} · {sf(x.rec.lotArea)} · {x.who.name}</span>
+            </button>
+          ))}
+        </div>
+      </>}
+      {(eligible.length > 0 || picked.length > 0) && <Effect rows={rows} note={picked.length ? undefined : "Pick lots here or on the plan."} />}
       {picked.length > 0 && !selfBlocked && (
         <Acts>
           <button type="button" className="btn btn-sm btn-buy" onClick={() => { useStore.getState().assemble([bbl, ...picked], { payoff: payoff.due > 0 }); ctx.setJoins([]); ctx.setPick(null); }}>

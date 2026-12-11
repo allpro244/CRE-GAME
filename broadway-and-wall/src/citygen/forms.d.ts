@@ -4,7 +4,19 @@ declare module "@/citygen/forms.mjs" {
   export interface PlayerForm { key: string; family: string; name: string; blurb: string; minFloors: number }
   export const PLAYER_FORMS: PlayerForm[];
   export interface FormIn { bbl: string; footprint: Ring; lotRing: Ring | null; hM: number; year: number; klass: string }
-  export function formTiers(o: FormIn & { form: string }): MassingTier[] | null;
+  export function schemeFootprint(lot: Ring, cov: number, centre?: [number, number]): Ring;
+  export function formTiers(o: FormIn & { form: string; stack?: StackTier[] }): MassingTier[] | null;
+  export interface StackTier { floors: number; insetFt: number }
+  export const CUSTOM_FORM: "custom";
+  export const STACK_MIN_SF: number;
+  export function stepIn(ring: Ring, m: number): Ring | null;
+  export function miterIn(ring: Ring, m: number): Ring | null;
+  export function stackBands(hM: number, stack: StackTier[]): { z0: number; z1: number; d: number }[];
+  export function applyStack(tiers: MassingTier[], hM: number, stack: StackTier[]): { tiers: MassingTier[] | null; bad: number };
+  export function stackTiers(o: { footprint: Ring; hM: number; stack: StackTier[] }): MassingTier[] | null;
+  export interface FloorSpan { wFt: number; dFt: number; sf: number; lo: number }
+  export function floorSpans(footprint: Ring, tiers: MassingTier[] | ((z: number) => Ring[]), hM: number, floors: number): FloorSpan[];
+  export function fitStack(stack: StackTier[], floors: number): StackTier[];
   export function formMetrics(footprint: Ring, tiers: MassingTier[], hM: number): { retained: number; skin: number };
   export function formsFor(o: FormIn & { floors: number }): (PlayerForm & { tiers: MassingTier[]; retained: number; skin: number })[];
 }

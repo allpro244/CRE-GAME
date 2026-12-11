@@ -165,18 +165,26 @@ const A_MEMO = new Map<string, number>();
  * second death (`last`) [M]. Ages are taken at whole years for the memo.
  */
 export function annuity(lives: Life[], delta: number, mode: "single" | "joint" | "last" = "single"): number {
-  const ls = lives.map((x) => ({ age: Math.max(0, Math.floor(x.age)), sex: x.sex }));
-  const key = `${mode}:${Math.round(delta * 1e4)}:${ls.map((x) => `${x.sex}${x.age}`).join(",")}`;
+  // (no arrays or objects a call: the memo is hit thousands of times a month,
+  // and a miss walks up to 12 x OMEGA months; the same sums in the same order)
+  const n = lives.length;
+  let key = `${mode}:${Math.round(delta * 1e4)}:`;
+  for (let j = 0; j < n; j++) key += `${j ? "," : ""}${lives[j].sex}${Math.max(0, Math.floor(lives[j].age))}`;
   const got = A_MEMO.get(key);
   if (got !== undefined) return got;
   const d = Math.round(delta * 1e4) / 1e4;
-  const S0 = ls.map((x) => survival(x.sex, x.age));
+  const ages = new Array<number>(n), sexes = new Array<Sex>(n), S0 = new Array<number>(n);
+  for (let j = 0; j < n; j++) {
+    ages[j] = Math.max(0, Math.floor(lives[j].age)); sexes[j] = lives[j].sex;
+    S0[j] = survival(sexes[j], ages[j]);
+  }
+  const pOf = (j: number, m: number) => (S0[j] > 0 ? survival(sexes[j], ages[j] + m / 12) / S0[j] : 0);
   let pv = 0;
   for (let m = 0; m < 12 * OMEGA; m++) {
-    const p = ls.map((x, j) => (S0[j] > 0 ? survival(x.sex, x.age + m / 12) / S0[j] : 0));
-    const pAll = p.reduce((a, b) => a * b, 1);
-    const pAny = 1 - p.reduce((a, b) => a * (1 - b), 1);
-    const alive = mode === "joint" ? pAll : mode === "last" ? pAny : p[0];
+    let alive: number;
+    if (mode === "joint") { alive = 1; for (let j = 0; j < n; j++) alive = alive * pOf(j, m); }
+    else if (mode === "last") { let q = 1; for (let j = 0; j < n; j++) q = q * (1 - pOf(j, m)); alive = 1 - q; }
+    else alive = pOf(0, m);
     if (!(alive > 1e-9)) break;
     pv += Math.exp(-d * m / 12) * alive / 12;
   }

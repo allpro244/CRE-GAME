@@ -18,9 +18,10 @@
 import type { BuildingDesign, Contract, DevDraft, DevUse, GameState, UseMix } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import {
-  planDevelopment, maxFloorsFor, maxCoverageFor, MIN_COVERAGE, maxRetailShare, zoneUseBar, devMix,
+  planDevelopment, maxFloorsFor, maxCoverageFor, MIN_COVERAGE, zoningEnvelope, maxRetailShare, zoneUseBar, devMix,
   devFundingNeed, groundbreakPurseForDesk, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes,
   townBuilderRead, tierProfit, type DevPlan,
+  designShaped,
 } from "@/engine/dev";
 import { landRead, resolveRec, DEV_MARGIN, BUILD_TIERS } from "@/engine/value";
 import { CONSTRUCTION_LENDER } from "@/engine/lenders";
@@ -49,19 +50,14 @@ export function legalUses(rec: Parameters<typeof zoneUseBar>[0], econ: GameState
   return DESK_USES.filter((u) => !zoneUseBar(rec, u, econ, u === "mixed" ? devMix("mixed", mixFor("mixed", floors)) : undefined, floors));
 }
 
-/** The tallest the use stands on this lot at any footprint it may cover. */
+/** The tallest the use stands on this lot at any footprint it may cover (proforma.ts zoningEnvelope). */
 export function topFloors(rec: Parameters<typeof maxFloorsFor>[0], use: DevUse): number {
-  const cap = maxCoverageFor(use);
-  let top = 1;
-  for (let c = MIN_COVERAGE; c <= cap + 1e-9; c += 0.05) top = Math.max(top, maxFloorsFor(rec, Math.min(c, cap), use));
-  return Math.max(top, maxFloorsFor(rec, cap, use));
+  return Math.max(1, ...zoningEnvelope(rec, use).map((e) => e.f));
 }
 
 /** The widest footprint (to the use's cap) that still carries `floors` storeys. */
 export function coverFor(rec: Parameters<typeof maxFloorsFor>[0], use: DevUse, floors: number): number {
-  const cap = maxCoverageFor(use);
-  for (let c = cap; c >= MIN_COVERAGE - 1e-9; c -= 0.01) if (maxFloorsFor(rec, c, use) >= floors) return +Math.max(MIN_COVERAGE, c).toFixed(2);
-  return MIN_COVERAGE;
+  return zoningEnvelope(rec, use).find((e) => e.f >= floors)?.c ?? MIN_COVERAGE;
 }
 
 /** The products (pad, centre, flex, box…) this lot's site plan can carry for a use. */
@@ -105,11 +101,20 @@ export function verdictTone(hurdleRatio: number, street: { h: number } | null): 
 }
 
 /**
+ * How many times the desk has read a scheme. The playtest bot counts these
+ * across a drag (tools/playtest.mjs, studio): one a move, however many levers
+ * are open. A count is the same on every machine; a timing is not.
+ */
+export const deskReads = { n: 0 };
+if (typeof window !== "undefined") (window as unknown as { __deskReads?: typeof deskReads }).__deskReads = deskReads;
+
+/**
  * `withStreet` asks the town whether it would build the scheme
  * (townBuilderRead). Only the scheme on screen asks; the sweep of starting
  * points (bestStarts) does not.
  */
 export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, over?: Draft, withStreet = true) {
+  deskReads.n++;
   const rec = resolveRec(parcels, game, bbl) ?? parcels[bbl];
   const draft: Draft = { ...(game.holdings[bbl]?.devDraft ?? {}), ...(over ?? {}) };
   const fresh = !game.holdings[bbl]?.devDraft && !over;
@@ -132,7 +137,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const groundRetail = draft.groundRetail ?? "auto";
   const prospect = game.btsProspects?.[bbl];
   const bts = prospect?.use === use && !product ? prospect : undefined;
-  const form = design.form ? { retained: design.formRetained ?? 1, skin: design.formSkin ?? 1 } : undefined;
+  const form = designShaped(design) ? { retained: design.formRetained ?? 1, skin: design.formSkin ?? 1 } : undefined;
   // the contract and the mixed stack are the player's (More, on the desk)
   const contract: Contract = draft.contract ?? "gmp";
   const custom = { mix: mixFor(use, floors, draft.split), bts, groundRetail, form, ...(product ? { product: product.key as ProductKey } : {}) };

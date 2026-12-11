@@ -53,7 +53,7 @@
 // No other stream moves when City Hall does.
 import type { Econ, GameState } from "./types";
 import { BUILT_CLASSES, START_YEAR, raiseAlert, mleg } from "./types";
-import { rng, pushNewsPublic, islandResidents, SF_PER_HOME, PEOPLE_PER_HOME, openingVac } from "./market";
+import { rng, pushNewsPublic, islandResidents, SF_PER_HOME, openingVac } from "./market";
 import { TAX_RATE, classValuePsf, isRevaluation } from "./value";
 import { why as whyEv, whyAt, whyMark, whyNation } from "./why";
 import { whyTown } from "./economy";
@@ -319,7 +319,7 @@ export interface CityGov {
   rentBurden0: number;
   /** The city's own record: elections, crises, the board — kept past the news wire's 120 lines. */
   log: { m: number; kind: "election" | "crisis" | "board" | "policy"; text: string }[];
-  hist: { yr: number; rev: number; spend: number; deficit: number; debt: number; spread: number; propRate: number; wageRate: number; service: number; platform: Platform; control: boolean }[];
+  hist: { yr: number; rev: number; spend: number; deficit: number; debt: number; spread: number; propRate: number; wageRate: number; service: number; platform: Platform; control: boolean; /** the assessment roll's total, $, the year it was levied on (value.ts annualAppraisals) */ roll?: number }[];
 }
 
 const zeroLines = (): BudgetLines => ({
@@ -380,19 +380,16 @@ export function renewalAsk(e: Econ, yearBuilt: number | undefined, ask: number, 
  * most of it across the water (since ONE_ECONOMY step 2, twice the old
  * engine's count, because the jobs off the commercial floors joined the
  * town's). City Hall taxes and serves the city: the people in the island's
- * flats (the register's island renters, economy.ts `economyToEngine`) and the
- * households in its plats' houses (homes.ts, each at PEOPLE_PER_HOME, with the
- * register's children per household); its payroll tax falls on the jobs on
- * its map (the named firms' heads). Before the books open, the island's
+ * flats (the register's island renters, economy.ts `economyToEngine`); its
+ * payroll tax falls on the jobs on its map (the named firms' heads). Before the books open, the island's
  * occupied flats (market.ts `islandResidents`) and the town's jobs stand in.
  */
 function cityPeople(e: Econ): { persons: number; kids: number; households: number } {
   const isl = e.eco?.island;
-  const plat = Math.max(0, e.newHomes ?? 0);
   const kidsPerHh = (e.ages?.kids ?? 0) / Math.max(1, e.eco?.households ?? ((e.population ?? 0) / HH_SIZE));
-  if (isl && isl.persons > 0) return { persons: isl.persons + plat * PEOPLE_PER_HOME, kids: isl.kids + plat * kidsPerHh, households: isl.households + plat };
+  if (isl && isl.persons > 0) return { persons: isl.persons, kids: isl.kids, households: isl.households };
   const r = islandResidents(e);
-  return { persons: r.residents + plat * PEOPLE_PER_HOME, kids: (r.homes + plat) * kidsPerHh, households: r.homes + plat };
+  return { persons: r.residents, kids: r.homes * kidsPerHh, households: r.homes };
 }
 
 // ---------------------------------------------------------------- the roll and the lines
@@ -408,7 +405,7 @@ export function marketRoll(e: Econ): { commercial: number; homes: number } {
   const households = cityPeople(e).households;
   const off = Math.max(0, households - islandResidents(e).homes);
   const owners = Math.min(off, households * OWN_RATE);
-  const homePrice = (e.homes?.psf ?? fundamentalHomePsf(e)) * HOME_SF;
+  const homePrice = fundamentalHomePsf(e) * HOME_SF;
   const flat = Math.max(0, classValuePsf(e, "multifamily")) * SF_PER_HOME;
   return { commercial, homes: owners * homePrice + (off - owners) * flat };
 }
@@ -735,6 +732,14 @@ function publish(e: Econ, g: CityGov) {
   e.taxMult = g.policy.propRate / TAX_RATE;
 }
 
+/** The assessment roll's total: the value the year's property tax was levied on. */
+function rollTotal(e: Econ): number | undefined {
+  if (!e.assessRoll) return undefined;
+  let t = 0;
+  for (const v of Object.values(e.assessRoll)) t += v;
+  return Math.round(t);
+}
+
 // ---------------------------------------------------------------- the budget
 function fiscalYear(s: GameState, g: CityGov) {
   const e = s.econ, m = s.month, P = g.policy;
@@ -743,7 +748,7 @@ function fiscalYear(s: GameState, g: CityGov) {
     g.lastFy = { ...JSON.parse(JSON.stringify(g.fy)), yr };
     const rev = revTotal(g.fy), op = opSpend(g.fy);
     g.hist.push({ yr, rev, spend: op + g.fy.spend.capital, deficit: rev - op - (g.fy.principal - g.fy.notesRepaid),
-      debt: cityDebt(g), spread: +g.spread.toFixed(2), propRate: P.propRate, wageRate: P.wageRate, service: +P.service.toFixed(3), platform: g.mayor.platform, control: !!g.control });
+      debt: cityDebt(g), spread: +g.spread.toFixed(2), propRate: P.propRate, wageRate: P.wageRate, service: +P.service.toFixed(3), platform: g.mayor.platform, control: !!g.control, roll: rollTotal(e) });
     if (g.hist.length > 150) g.hist.shift();
   }
   g.fy = zeroLines();

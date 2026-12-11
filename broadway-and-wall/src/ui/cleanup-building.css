@@ -22,3 +22,5 @@
   color: var(--neg); background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
 .app .glance-alert:hover { border-color: var(--neg); }
 .app .glance-acts { margin-top: 10px; }
+.app .glance-owner { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer;
+  text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; }

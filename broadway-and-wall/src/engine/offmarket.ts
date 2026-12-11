@@ -57,7 +57,7 @@ import { ownerFirm } from "./firms";
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
 import type { Condition, GameState, Rival } from "./types";
 import { rng } from "./market";
-import { assetValue, initialCondIdx, initialCondition, noiYr, resolveRec } from "./value";
+import { assetValue, condIdxForGrade, initialCondition, noiYr, resolveRec } from "./value";
 import { isCivicLand } from "./demand";
 import { holderOf, type Holder } from "./owners";
 import { livingRivals, dealRoom, dealLtvCap, ticketOf, positionOf, staffOf, exiting, REFI_LEAD_M } from "./rivals";
@@ -117,7 +117,7 @@ export function publicLeads(s: GameState): Map<string, { kind: LeadKind; since: 
 
 /**
  * What any desk reads of a deed this month: public facts, shared by every firm.
- * The building's underwriting (`view`, dealView: the desks' loan sized twice)
+ * The building's view (`view`, dealView with no loan: it only screens the mandate)
  * is read only for a firm whose ticket and purse the ask passes (perf,
  * 2026-12-04): most deeds a desk knocks on fail those first, and nothing the
  * view reads (the tape, your desks, the economy, the lenders) is written
@@ -212,14 +212,15 @@ export function deskCalls(s: GameState, parcels: ParcelTable, adjacency?: Adjace
       const d = readOf(bbl);
       if (!d || d.ask < ticket || d.ask * (1 + BUY_CLOSING - lev) > deployable) return null;
       if (s.negs?.[negId(bbl, { k: "firm", id: r.id })]?.state === "open") return null;
-      if (!d.land && d.view === undefined) d.view = dealView(s, d.rec, bbl, d.ask, d.grade);
+      // the view screens the mandate (boxAdmits: the grade, the empty space, the let share), never the loan: no desk is asked (dealView noLoan)
+      if (!d.land && d.view === undefined) d.view = dealView(s, d.rec, bbl, d.ask, d.grade, undefined, false, false, undefined, true);
       if (d.land ? !boxAdmits(s, parcels, r, d.rec) : !d.view || !boxAdmits(s, parcels, r, d.rec, d.view)) return null;
       // THE NAPKIN [D]: the building's income over the price, less the firm's own rate. Dirt
       // earns nothing until it is built on: a lot its mandate builds or banks goes to its number.
       let nap = 1;
       if (!d.land) {
         if (letUp) {
-          const cu = catchUpCapex(d.rec, initialCondIdx(d.rec, t, d.grade), s.econ.costIdx ?? 1, s.econ.m ?? t);
+          const cu = catchUpCapex(d.rec, condIdxForGrade({ month: t, deedCond: s.deedCond }, d.rec, d.grade), s.econ.costIdx ?? 1, s.econ.m ?? t);
           nap = noiYr(d.rec, s.econ, d.grade, true) / (d.ask + cu) - rate;
         } else nap = noiYr(d.rec, s.econ, d.grade) / d.ask - rate;
       }

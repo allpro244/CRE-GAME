@@ -36,42 +36,65 @@ const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); i
 const K = (x) => `$${Math.round(x / 1e3)}K`;
 const parcels = JSON.parse(JSON.stringify(P0));
 const adv = (g) => E.advanceMonth(g, parcels, bbls, adjacency);
-const B = "1000790004";
 const isQ = (m) => E.covenantTestMonth(m);
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 
 check(E.COVENANT_TRAIL_M === 12 && [2, 5, 8, 11].every(isQ) && ![0, 1, 3, 4].some(isQ),
   "the test is the trailing twelve months, struck in Mar / Jun / Sep / Dec");
 
-// p4's purchase: a Harbor loan on the building whose lease roll made four cures.
-let g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
-g = adv(g);
-const bought = E.buyListing(g, parcels, B, "harbor", 1);
-check(!bought.err && !!bought.s.holdings[B]?.loan, `bought ${B} on Harbor paper (${bought.err ?? "ok"})`);
-if (bought.err) process.exit(1);
-g = E.setAutoLease(bought.s, parcels, B, true);
+// p4's purchase: a Harbor loan on a let commercial building whose lease roll
+// trips the coverage test. The replay's building (1000790004) is no longer on
+// this tape (the generated city moved on), so the building is CHOSEN, not
+// hard-coded: the first let shop, shed or office listed in month 1 of seed
+// 12007 that, bought on Harbor paper with auto-lease on, pays a coverage cure
+// within 27 months. The claim is about the covenant, not about one lot.
+let g0 = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
+g0 = adv(g0);
+const candidates = g0.listings.filter((li) => {
+  const r = E.resolveRec(parcels, g0, li.bbl);
+  return r && ["retail", "industrial", "office"].includes(r.class) && r.bldgArea > 0 && li.roll && !li.distress && !li.halfBuilt;
+}).map((li) => li.bbl);
 
-console.log("\n(iii)/(iv) — the replay: coverage cures only at quarter ends, and they land on the covenant\n");
-const covMonths = [];
-const cures = [];
-let snapAtFullYear = null;
-for (let i = 0; i < 27; i++) {
-  const prev = g.holdings[B]?.loan;
-  const curedBefore = prev?.curedPaid ?? 0;
-  g = adv(g);
-  const h = g.holdings[B], L = h?.loan;
-  if (!L) break;
-  const R = E.resolveRec(parcels, g, B);
-  const covNews = g.news.filter((n) => n.q === g.month && /Covenant (cure|breach)/.test(n.text) && /DSCR/.test(n.text));
-  for (const n of covNews) covMonths.push(g.month);
-  const paid = (L.curedPaid ?? 0) - curedBefore;
-  if (paid > 0 && covNews.some((n) => /Covenant cure/.test(n.text))) {
-    const bm = g.booksMonthly.at(-1);
-    cures.push({ m: g.month, paid, d: E.dscr(R, g, h), min: L.minDSCR, borrowed: bm.borrowed, swept: L.sweep });
-    console.log(`  m${g.month}: coverage cure ${K(paid)}; T-12 DSCR after ${E.dscr(R, g, h)?.toFixed(3)} vs ${L.minDSCR.toFixed(2)}; books borrowed ${K(bm.borrowed)}`);
+/** Buy B on Harbor paper, auto-lease, and run 27 months, logging the coverage news and cures. */
+function replay(B) {
+  const bought = E.buyListing(g0, parcels, B, "harbor", 1);
+  if (bought.err || !bought.s.holdings[B]?.loan) return { err: bought.err ?? "no loan" };
+  let g = E.setAutoLease(bought.s, parcels, B, true);
+  const covMonths = [];
+  const cures = [];
+  let snapAtFullYear = null;
+  for (let i = 0; i < 27; i++) {
+    const prev = g.holdings[B]?.loan;
+    const curedBefore = prev?.curedPaid ?? 0;
+    g = adv(g);
+    const h = g.holdings[B], L = h?.loan;
+    if (!L) break;
+    const R = E.resolveRec(parcels, g, B);
+    const covNews = g.news.filter((n) => n.q === g.month && /Covenant (cure|breach)/.test(n.text) && /DSCR/.test(n.text));
+    for (const n of covNews) covMonths.push(g.month);
+    const paid = (L.curedPaid ?? 0) - curedBefore;
+    if (paid > 0 && covNews.some((n) => /Covenant cure/.test(n.text))) {
+      const bm = g.booksMonthly.at(-1);
+      cures.push({ m: g.month, paid, d: E.dscr(R, g, h), min: L.minDSCR, borrowed: bm.borrowed, swept: L.sweep });
+    }
+    if (!snapAtFullYear && (h.noi12?.length ?? 0) >= 12) snapAtFullYear = structuredClone(g);
   }
-  if (!snapAtFullYear && (h.noi12?.length ?? 0) >= 12) snapAtFullYear = structuredClone(g);
+  return { g, covMonths, cures, snapAtFullYear };
 }
+
+let B = null, run = null;
+for (const bbl of candidates.slice(0, 8)) {
+  const r = replay(bbl);
+  if (r.err) { console.log(`  (${bbl}: not bought on Harbor paper: ${r.err})`); continue; }
+  if (r.cures.length) { B = bbl; run = r; break; }
+  console.log(`  (${bbl}: no coverage cure in 27 months; next)`);
+}
+check(!!B, `a let commercial listing on seed 12007 whose lease roll trips the coverage test, bought on Harbor paper (${B ?? `none of ${candidates.length}`})`);
+if (!B) process.exit(1);
+let { g, covMonths, cures, snapAtFullYear } = run;
+
+console.log(`\n(iii)/(iv) — the replay on ${B} (${E.resolveRec(parcels, g0, B).class}): coverage cures only at quarter ends, and they land on the covenant\n`);
+for (const c of cures) console.log(`  m${c.m}: coverage cure ${K(c.paid)}; T-12 DSCR after ${c.d?.toFixed(3)} vs ${c.min.toFixed(2)}; books borrowed ${K(c.borrowed)}`);
 check(covMonths.every(isQ), `coverage cure / breach news only at quarter ends (months ${covMonths.join(", ") || "none"})`);
 const perQ = {};
 for (const c of cures) perQ[Math.floor(c.m / 3)] = (perQ[Math.floor(c.m / 3)] ?? 0) + 1;

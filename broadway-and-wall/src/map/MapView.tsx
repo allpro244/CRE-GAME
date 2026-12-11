@@ -1,3 +1,4 @@
+import { dressedContext } from "./parkWalks";
 import { jobTrouble } from "@/engine/jobTrouble";
 import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
@@ -20,7 +21,7 @@ import { civicCollection, civicWorks3d } from "./civic";
 import { siteDeeds } from "@/engine/actions";
 import type { ParcelTable } from "@/data/types";
 import Badges from "./Badges";
-import { esc, tipHtml, facilityTipHtml } from "./hoverCard";
+import { esc, tipHtml } from "./hoverCard";
 
 /**
  * AN ASSEMBLED SITE PAINTS AS ONE (owner, Oct 2026). A folded deed keeps its
@@ -120,8 +121,8 @@ function mapPaintSig(g: GameState | null | undefined): string {
 /** Canvas pixel density per graphics setting: Extreme supersamples at 2x native
  *  (to 4x), Max at 1.5x (to 3x), High is native, Medium caps a retina screen at
  *  1.25x, Low draws at 1x. */
-const ratioFor = (q: "low" | "medium" | "high" | "max" | "extreme", dpr: number) =>
-  q === "low" ? 1 : q === "medium" ? Math.min(dpr, 1.25) : q === "extreme" ? Math.min(4, dpr * 2) : q === "max" ? Math.min(3, dpr * 1.5) : dpr;
+const ratioFor = (q: "low" | "medium" | "high" | "max" | "extreme" | "ultra", dpr: number) =>
+  q === "low" ? 1 : q === "medium" ? Math.min(dpr, 1.25) : q === "extreme" || q === "ultra" ? Math.min(4, dpr * 2) : q === "max" ? Math.min(3, dpr * 1.5) : dpr;
 
 const CITY_CENTER: [number, number] = [-70.9, 41.1];
 
@@ -329,6 +330,77 @@ function hoodBoundaries(
 const liveMap = (m: maplibregl.Map | null): maplibregl.Map | null =>
   m && (m as unknown as { style?: unknown }).style ? m : null;
 
+/**
+ * KEEP THE EYE ABOVE THE ROOFS. MapLibre lets the camera zoom to 22, where at
+ * the default 55° pitch the eye is ~10 m up; the city stands far taller, so a
+ * wheel zoom over downtown ended with the camera inside a building and the
+ * screen filled with a clipped wall (playtest O9). Every camera update — wheel,
+ * drag, pitch, fly — passes through here: if the eye would sit lower than the
+ * tallest roof near the spot under it plus ROOF_CLEAR, the zoom backs off
+ * (same centre, pitch and bearing) until it clears. Backing off moves the eye
+ * back over other lots, so it checks again, a few times.
+ *
+ * The roofs are the city's own building volumes (the ones both the flat
+ * extrusions and the 3D city are drawn from), so the clamp holds while the 3D
+ * city is still building; once it is up, its own lot heights (a scheme risen
+ * since the city was cut) count too.
+ */
+const ROOF_CLEAR = 15;   // [D] metres of air between the eye and the roof: rooftop bulkheads, masts and crowns stand above a volume's top, and the near plane needs room
+const ROOF_REACH = 30;   // [D] metres round the eye searched for roofs: a wall closer than this fills the view
+const ROOF_CELL = 20;    // [D] metres per cell of the roof grid below; a volume marks every cell its box touches, so the grid errs high
+const M_PER_DEG = 111320;   // metres per degree of latitude (and of longitude at the equator)
+type RoofGrid = { kx: number; cells: Map<number, number> };
+const roofGrids = new WeakMap<object, RoofGrid>();
+function roofGrid(vols: BuildingVolume[]): RoofGrid {
+  let g = roofGrids.get(vols);
+  if (g) return g;
+  const lat0 = vols.find((v) => v.r?.length)?.r[0][1] ?? 0;
+  g = { kx: M_PER_DEG * Math.cos((lat0 * Math.PI) / 180), cells: new Map() };
+  for (const v of vols) {
+    if (!v.r?.length || !(v.z1 > 0)) continue;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [lon, lat] of v.r) { const x = lon * g.kx, y = lat * M_PER_DEG; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    for (let cx = Math.floor(x0 / ROOF_CELL); cx <= Math.floor(x1 / ROOF_CELL); cx++)
+      for (let cy = Math.floor(y0 / ROOF_CELL); cy <= Math.floor(y1 / ROOF_CELL); cy++) {
+        const k = cx * 1000003 + cy;
+        if ((g.cells.get(k) ?? 0) < v.z1) g.cells.set(k, v.z1);
+      }
+  }
+  roofGrids.set(vols, g);
+  return g;
+}
+function roofNear(lon: number, lat: number, r: number, layer: RealCityLayer | null): number {
+  const vols = useStore.getState().city?.buildings3d as BuildingVolume[] | undefined;
+  let top = layer?.roofNear(lon, lat, r) ?? 0;
+  if (vols?.length) {
+    const g = roofGrid(vols), x = lon * g.kx, y = lat * M_PER_DEG;
+    for (let cx = Math.floor((x - r) / ROOF_CELL); cx <= Math.floor((x + r) / ROOF_CELL); cx++)
+      for (let cy = Math.floor((y - r) / ROOF_CELL); cy <= Math.floor((y + r) / ROOF_CELL); cy++)
+        top = Math.max(top, g.cells.get(cx * 1000003 + cy) ?? 0);
+  }
+  return top;
+}
+function aboveRoofs(next: { zoom: number }, layer: RealCityLayer | null): { zoom?: number } {
+  // the "next" MapLibre hands over is a whole transform clone, camera queries included
+  const t = next as unknown as { zoom: number; setZoom?(z: number): void; getCameraLngLat?(): maplibregl.LngLat; getCameraAltitude?(): number };
+  if (!t.setZoom || !t.getCameraLngLat || !t.getCameraAltitude) return {};
+  const asked = t.zoom;
+  let zoom = asked;
+  for (let i = 0; i < 4; i++) {
+    // a map not laid out yet (no size) has no eye: its camera position is NaN and throws
+    const alt = t.getCameraAltitude();
+    if (!Number.isFinite(alt)) break;
+    const at = t.getCameraLngLat();
+    const need = roofNear(at.lng, at.lat, ROOF_REACH, layer) + ROOF_CLEAR;
+    if (!(alt < need)) break;
+    // the eye's height over the centre halves with every zoom level
+    zoom -= Math.log2(need / Math.max(alt, 1)) + 1e-3;
+    t.setZoom(zoom);
+  }
+  return zoom === asked ? {} : { zoom };
+}
+if (typeof window !== "undefined") (window as unknown as { __roofNear?: typeof roofNear }).__roofNear = roofNear;   // for playtests
+
 export default function MapView() {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -366,15 +438,6 @@ export default function MapView() {
   // the whole 3D city and flew the camera back to the opening shot (owner,
   // Oct 2026: "once a year ... resets your view and reloads the entire game").
   const cityKey = city?.manifest ?? null;
-  // THE REGION MAP'S EDGE (Settings): the country round the window is laid with the city, so turning it on
-  // or off rebuilds the map once. Islands have none, and are left alone.
-  const regionCountry = useStore((s) => s.regionCountry);
-  const regionCountrySeen = useRef(regionCountry);
-  useEffect(() => {
-    if (regionCountrySeen.current === regionCountry) return;
-    regionCountrySeen.current = regionCountry;
-    if (city?.facilities?.length) setGlReset((n) => n + 1);
-  }, [regionCountry, city]);
   const builtCityRef = useRef<typeof city>(null);
   const plantRef = useRef<((c: NonNullable<typeof city>) => void) | null>(null);
   /** The 3D city on screen now — not one still being built behind it. */
@@ -387,7 +450,7 @@ export default function MapView() {
     (async () => {
       const m = city.manifest as unknown as CityFrame;
       const frame = Array.isArray(m?.bbox) && Array.isArray(m?.core) ? m : FALLBACK;
-      const base = await resolveBaseStyle(city.context);
+      const base = await resolveBaseStyle(dressedContext(city.context));
       if (disposed || !el.current) return;
       // BOTH DIMENSIONS OF THE WINDOW, because the island has to fit in both.
       // Only the width was ever read, and the height was assumed to be the
@@ -402,7 +465,11 @@ export default function MapView() {
         style: composeStyle(base, city),
         ...shot.wide,
         minZoom: shot.wide.zoom - 0.9, // whole city stays in frame; tiles never vanish
-        maxPitch: 70,
+        // Ultra draws the sky and the far shore (real/sky.ts), so its camera may tip up to them
+        maxPitch: graphics === "ultra" ? 82 : 70,
+        // the eye never goes below the roofs round it (playtest O9: eleven
+        // wheel steps put it inside a tower) — see aboveRoofs
+        transformCameraUpdate: (next) => aboveRoofs(next, shownRef.current),
         attributionControl: { compact: true },
         canvasContextAttributes: { antialias: true },
         pixelRatio: ratioFor(graphics, dpr),
@@ -450,7 +517,7 @@ export default function MapView() {
         // the beautiful-buildings renderer: meshes with procedural facades
         // the 3D city, planted once here and again, in place, when the city grows
         const plant = (cityNow: NonNullable<typeof city>) => {
-            const volumes = cityNow.buildings3d as BuildingVolume[], ctx = cityNow.context as GeoJSON.FeatureCollection | null;
+            const volumes = cityNow.buildings3d as BuildingVolume[], ctx = dressedContext(cityNow.context) as GeoJSON.FeatureCollection | null;
             if (disposed || !volumes?.length) return;
             // the layer being replaced stays on screen until its successor is built
             //
@@ -586,9 +653,6 @@ export default function MapView() {
                 }
                 return out;
               })(),
-              // the region's background facilities and the country round the window (real/facilities.ts),
-              // only when the player has asked for them: off, the region map is the window it always was
-              ...(useStore.getState().regionCountry ? { facilities: cityNow.facilities, hinterland: cityNow.hinterland } : {}),
             }, (useStore.getState().game?.citySeed ?? 1) >>> 0);
             layer.setMonth(useStore.getState().game?.month ?? 0);
             // the foot-traffic gradient reads demand at plant time, so it has
@@ -621,7 +685,9 @@ export default function MapView() {
               shownRef.current = layer;
               map.setLayoutProperty("bw-bldg-3d", "visibility", "none");
               // the 3D city paints its own lane markings (RealCity.buildMarkings)
-              for (const id of ["lane-divider", "lane-double-a", "lane-double-b"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
+              // and zebras (buildCrossings): the flat map's copies, drawn a
+              // little off the 3D ones, were a second set of stripes under them
+              for (const id of ["lane-divider", "lane-double-a", "lane-double-b", "zebra", "street-dash"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
               setThreeReady(true);
             };
             map.addLayer(layer, old && map.getLayer(old.id) ? old.id : undefined);
@@ -690,8 +756,6 @@ export default function MapView() {
             if (!pt) return;
             const bbl = pickAt(pt);
             setHovered(bbl);
-            // off the market, a region facility under the pointer still answers to it (the card is the tooltip's)
-            if (!bbl && threeRef.current?.ready && threeRef.current.pickFacility(pt.x, pt.y)) map.getCanvas().style.cursor = "pointer";
           });
           pending = { x: e.point.x, y: e.point.y };
         });
@@ -706,17 +770,6 @@ export default function MapView() {
           const st = useStore.getState();
           if (bbl) { st.focus(bbl, true); return; }
           st.select(null);
-          // A REGION FACILITY IS LOOKED AT, NOT BOUGHT: the camera goes to it and frames the whole of it
-          const three = threeRef.current;
-          const fac = three?.ready ? three.pickFacility(e.point.x, e.point.y) : null;
-          const fr = fac ? three!.facilityFrame(fac.id) : null;
-          if (fr) {
-            const box = map.getContainer().getBoundingClientRect();
-            // the facility's reach fills about half the shorter side of the window
-            const mpp = (fr.radius * 2.2) / Math.max(320, Math.min(box.width, box.height));
-            const zoom = Math.log2((78271.517 * Math.cos((fr.center[1] * Math.PI) / 180)) / Math.max(0.05, mpp));
-            map.easeTo({ center: fr.center, zoom: Math.min(16, Math.max(map.getMinZoom(), zoom)), pitch: 52, duration: 1400, essential: true });
-          }
         });
         // A DOUBLE CLICK OPENS THE BUILDING'S FULL PAGE (owner, Oct 2026). On a
         // lot it is ours, not the map's zoom; on open ground it still zooms.
@@ -790,7 +843,7 @@ export default function MapView() {
     replantAt.current = performance.now();
     builtCityRef.current = city;
     const empty = { type: "FeatureCollection", features: [] } as GeoJSON.FeatureCollection;
-    (map.getSource("bw-context") as maplibregl.GeoJSONSource | undefined)?.setData((city.context ?? empty) as GeoJSON.FeatureCollection);
+    (map.getSource("bw-context") as maplibregl.GeoJSONSource | undefined)?.setData((dressedContext(city.context) ?? empty) as GeoJSON.FeatureCollection);
     (map.getSource("bw-buildings") as maplibregl.GeoJSONSource | undefined)?.setData((city.buildingFeatures ?? empty) as GeoJSON.FeatureCollection);
     const fc = city.parcelFeatures as GeoJSON.FeatureCollection | undefined;
     if (fc) (map.getSource("bw-parcels") as maplibregl.GeoJSONSource | undefined)?.setData({
@@ -1305,13 +1358,15 @@ export default function MapView() {
   // unreadable or shouting. Applied to an inner span, because MapLibre owns
   // the marker element's transform.
   const photoFrame = useStore((s) => s.photoFrame);
+  const placeNames = useStore((s) => s.placeNames);
   const labelsRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   useEffect(() => {
     const map = liveMap(mapRef.current);
     if (!map || !mapReady) return;
     const live = labelsRef.current;
     const want = new Map<string, { name: string; cls: string; ll: [number, number] }>();
-    if (!photoFrame) {
+    // the bar's Names switch takes every name off, as a photo frame does
+    if (!photoFrame && placeNames) {
       const fc = city?.context as { features: { geometry: { type: string; coordinates: [number, number] }; properties: Record<string, string> }[] } | null;
       for (const f of fc?.features ?? []) {
         if (f.properties.kind !== "label") continue;
@@ -1440,7 +1495,7 @@ export default function MapView() {
       map.off("zoom", fade);
       map.off("moveend", fade);
     };
-  }, [mapReady, city, paintSig, photoFrame, lens]);
+  }, [mapReady, city, paintSig, photoFrame, lens, placeNames]);
   // the markers themselves go only with the map
   useEffect(() => () => {
     for (const m of labelsRef.current.values()) m.remove();
@@ -1590,12 +1645,22 @@ export default function MapView() {
     // ...and the condition index every price reader in the engine uses: the
     // holding's own where it is yours, the age-derived reading elsewhere.
     const cond = new Map<string, number>();
+    // ...and the floors above them: the let share of the building's own use,
+    // so an emptying building shows bare floors behind its glass
+    const occ = new Map<string, number>();
     for (const bbl of layer.rangesByBBL.keys()) {
       const h = game.holdings[bbl];
       const rec = resolveRec(parcels, game, bbl);
       if (!rec || rec.class === "land" || !rec.bldgArea) continue;
       cond.set(bbl, condIdxOf(rec, game.month, h?.condition, h));
       const retailSf = useSf(rec, "retail");
+      {
+        const upperSf = rec.bldgArea - retailSf;
+        if (upperSf > 300 && rec.class !== "retail") {
+          if (h) occ.set(bbl, Math.max(0, Math.min(1, h.tenants.reduce((n, t) => n + ((t.use ?? rec.class) === "retail" ? 0 : t.sf), 0) / upperSf)));
+          else occ.set(bbl, useOccupancy(rec, game.econ, rec.class as Parameters<typeof useOccupancy>[2]));
+        }
+      }
       if (retailSf > 300) {
         if (h) {
           const let_ = h.tenants.reduce((n, t) => n + ((t.use ?? rec.class) === "retail" ? t.sf : 0), 0);
@@ -1627,6 +1692,7 @@ export default function MapView() {
       }
     }
     layer.setRetail(ret);
+    layer.setOccupancy(occ);
     layer.setCondition(cond);
     // the courthouse on the door: auction lots, noticed foreclosures, and
     // owned balloons inside eighteen months — cycle risk on the skyline.
@@ -1951,6 +2017,8 @@ export default function MapView() {
       const dpr = window.devicePixelRatio || 1;
       const want = ratioFor(graphics, dpr);
       if (map && map.getPixelRatio() !== want) map.setPixelRatio(want);
+      const tip = graphics === "ultra" ? 82 : 70;
+      if (map && map.getMaxPitch() !== tip) map.setMaxPitch(tip);
       mq?.removeEventListener("change", apply);
       mq = window.matchMedia(`(resolution: ${dpr}dppx)`);
       mq.addEventListener("change", apply);
@@ -2254,11 +2322,7 @@ export default function MapView() {
         ? (g ? resolveRec(table, g, hoveredBBL) : null) ?? table[hoveredBBL] : null;
       const r = container.getBoundingClientRect();
       if (!rec) {
-        // OUT IN THE REGION: a background facility's card — what it is, and that it is not for sale
-        const fac = !hoveredBBL && hoverCard ? threeRef.current?.pickFacility(e.clientX - r.left, e.clientY - r.top) : null;
-        if (!fac) { tip.style.display = "none"; tipKey = ""; return; }
-        const key = "fac|" + fac.id;
-        if (key !== tipKey) { tipKey = key; tip.innerHTML = facilityTipHtml(fac); }
+        tip.style.display = "none"; tipKey = ""; return;
       } else {
         // One card per lot and month: the same numbers the property panel
         // prints, read off the same functions, so the glance and the click agree.

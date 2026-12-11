@@ -1,11 +1,13 @@
 import { FirmLink } from "@/ui/FirmLink";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { GameState, LOI } from "@/engine/types";
+import type { ParcelTable } from "@/data/types";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { monthLabel, CREDIT_LABEL } from "@/engine/types";
-import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue } from "@/engine/value";
+import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue, useRentableSf } from "@/engine/value";
 import { APPROACH_LIFE_M } from "@/engine/sim";
-import { bumpOf, loiSigningCash, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, deskHoldsPen, deskMonthNow, previewTray } from "@/engine/leasing";
+import { bumpOf, loiSigningCash, loiSigningCost, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/engine/leasing";
 import { counterFrom, exchangeTaxAtRisk, sellerCashAtClose } from "@/engine/actions";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
@@ -15,75 +17,78 @@ import { LoiCounterDraft, LoiHero, loiMarketPsf, openingNe } from "@/ui/panels/L
 import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
 import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
+import { jobRead, shareOf } from "@/ui/panels/file/job";
 import { leasingDeskName, loiRead, saleOfferRead } from "@/ui/advisor";
 
+/** The card's figures, one read per letter, shared by the card and the side-by-side marks. */
+export function loiFigures(game: GameState, parcels: ParcelTable, loi: LOI) {
+  const market = loiMarketPsf(game, parcels, loi);
+  const ne = netEffectivePsf(loi, loi.rentPsf, loi.tiPsf, loi.freeM, bumpOf(loi));
+  const h = game.holdings[loi.bbl];
+  if (loi.kind === "prelease") {
+    // THE BUILDING IT WILL BE (letterView): what it pays from delivery, the
+    // share of it pre-leased with this letter, and what signing costs on the
+    // day it opens (nothing moves today)
+    const view = letterView(game, parcels, loi);
+    const out = view ? loiOutcome(view.rec, view.h, loi, loi.deliverM ?? game.month) : { contract: 0, occAfter: 0, waltAfter: 0 };
+    const pre = preleasedShare(game, parcels, loi.bbl);
+    const lettable = view ? leasableLettable(view.rec, loi) : 0;
+    return { market, ne, vsMkt: market > 0 ? ne / market - 1 : 0, cost: loiSigningCost(loi, exclusiveFeeRate(h)),
+      ...out, occAfter: Math.min(1, pre + (lettable > 0 ? loi.sf / lettable : 0)) };
+  }
+  const rec = parcels[loi.bbl];
+  const out = h && rec ? loiOutcome(rec, h, loi, game.month) : { contract: 0, occAfter: 0, waltAfter: 0 };
+  return { market, ne, vsMkt: market > 0 ? ne / market - 1 : 0, cost: loiSigningCash(loi, exclusiveFeeRate(h)), ...out };
+}
+
+/** The rentable feet of the use a pre-lease is for, in the building it will be. */
+function leasableLettable(rec: import("@/data/types").ParcelRecord, loi: LOI): number {
+  return useRentableSf(rec, (loi.use ?? "office") as Parameters<typeof useRentableSf>[1]);
+}
+
 /**
- * CLEAR THE TRAY AGAINST MY TERMS. With more than a couple of letters on the
- * desk, one pass reads all of them against your own number — what signs as
- * written, what gets countered, what cannot reach it, and what is yours to
- * decide (competing tours, expansions, the treasury) — and shows the three
- * piles before anything happens. Untick anything you want to answer by hand.
- * You still hold the pen; this is your Accept / Counter / Pass, in bulk.
+ * THE LETTERS, with TWO OFFERS FOR THE SAME SPACE side by side (§3b): a tour
+ * is one suite and only one of its letters can sign, so they share a row and
+ * the better figure in each is marked (more rent, worth and occupancy, less
+ * cost to sign), only where the letters differ.
  */
-export function TrayClear() {
+export function LoiGrid({ lois, go }: { lois: LOI[]; go: (bbl: string) => void }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const [open, setOpen] = useState(false);
-  const [skip, setSkip] = useState<number[]>([]);
-  const rows = previewTray(game, parcels);
-  if (rows.length < 2) return null;
-  // RENEWALS BY BUILDING. A building's rolling year is one negotiation
-  // pretending to be several; answer the lot against your terms in one go.
-  const byBldg = new Map<string, number[]>();
-  for (const r of rows) if (r.loi.kind === "renewal") byBldg.set(r.loi.bbl, [...(byBldg.get(r.loi.bbl) ?? []), r.loi.id]);
-  const batches = [...byBldg.entries()].filter(([, ids]) => ids.length >= 2);
-  const pile = (p: string) => rows.filter((r) => r.pile === p);
-  const label: Record<string, string> = { sign: "Sign", counter: "Counter", pass: "Pass", yours: "Your call" };
-  const counts = (["sign", "counter", "pass", "yours"] as const).map((p) => `${pile(p).length} ${label[p].toLowerCase()}`).join(" · ");
+  const sorted = [...lois].sort((a, b) => (b.referred ? 1 : 0) - (a.referred ? 1 : 0)
+    || (a.tourId ?? -a.id) - (b.tourId ?? -b.id) || a.id - b.id);
+  const groups: LOI[][] = [];
+  for (const l of sorted) {
+    const g = l.tourId !== undefined ? groups.find((x) => x[0].tourId === l.tourId) : undefined;
+    if (g) g.push(l); else groups.push([l]);
+  }
   return (
-    <div className="agent-bar" style={{ display: "block", marginBottom: 8 }}>
-      <div className="btn-row" style={{ justifyContent: "space-between" }}>
-        <div>
-          <div className="agent-title">{rows.length} LOIs</div>
-          <div className="agent-sub">{counts}</div>
-        </div>
-        <div className="btn-row">
-          <button className="btn" onClick={() => setOpen((o) => !o)}>{open ? "Hide" : "Preview"}</button>
-          <button className="btn btn-buy" onClick={() => { useStore.getState().clearTray(skip); setSkip([]); setOpen(false); }}>
-            Apply leasing plan to all
-          </button>
-        </div>
-      </div>
-      {batches.map(([bbl, ids]) => (
-        <div key={bbl} className="btn-row" style={{ marginTop: 6, justifyContent: "space-between" }}>
-          <span className="agent-sub">{parcels[bbl]?.address ?? bbl} · {ids.length} renewals</span>
-          <button className="btn" onClick={() => useStore.getState().clearTray(rows.map((r) => r.loi.id).filter((id) => !ids.includes(id)))}>
-            Apply plan to all {ids.length}
-          </button>
-        </div>
-      ))}
-      {open && (["sign", "counter", "pass", "yours"] as const).map((p) => pile(p).length ? (
-        <div key={p} style={{ marginTop: 8 }}>
-          <div className="page-section-head">{label[p]}</div>
-          {pile(p).map((r) => (
-            <label key={r.loi.id} className="loi-line" style={{ display: "flex", gap: 6, alignItems: "baseline" }}>
-              {p !== "yours" && (
-                <input type="checkbox" checked={!skip.includes(r.loi.id)}
-                  onChange={(e) => setSkip((sk) => e.target.checked ? sk.filter((x) => x !== r.loi.id) : [...sk, r.loi.id])} />
-              )}
-              <span><b>{r.loi.name}</b> · {parcels[r.loi.bbl]?.address ?? r.loi.bbl} · {Math.round(r.loi.sf).toLocaleString()} sf
-                {r.neScore !== undefined ? ` · nets ${(r.neScore * 100).toFixed(0)}%` : ""}
-                {r.counter ? ` → $${r.counter.rentPsf.toFixed(2)}/sf, same package` : ""}
-                {r.why ? <span className="dim"> · {r.why}</span> : null}</span>
-            </label>
-          ))}
-        </div>
-      ) : null)}
+    <div className="loi-grid">
+      {groups.map((g) => {
+        if (g.length === 1) return <LoiCard key={g[0].id} loi={g[0]} go={go} />;
+        const figs = g.map((l) => loiFigures(game, parcels, l));
+        const best = g.map(() => new Set<string>());
+        const keys: ["vsMkt" | "ne" | "contract" | "cost" | "occAfter", 1 | -1][] = [["vsMkt", 1], ["ne", 1], ["contract", 1], ["cost", -1], ["occAfter", 1]];
+        for (const [k, dir] of keys) {
+          const v = figs.map((f) => f[k]);
+          const top = dir > 0 ? Math.max(...v) : Math.min(...v);
+          const at = v.filter((x) => Math.abs(x - top) < 1e-6);
+          if (at.length === 1) best[v.findIndex((x) => Math.abs(x - top) < 1e-6)].add(k);
+        }
+        return (
+          <div key={"tour" + g[0].tourId} className="loi-same">
+            <div className="loi-same-h">{g.length} letters for the same space · only one can sign · <span className="loi-best-key">●</span> the better figure</div>
+            <div className="loi-same-row" style={{ gridTemplateColumns: `repeat(${g.length}, minmax(0, 1fr))` }}>
+              {g.map((l, i) => <LoiCard key={l.id} loi={l} go={go} best={best[i]} />)}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-export function LoiCard({ loi, go }: { loi: import("@/engine/types").LOI; go: (bbl: string) => void }) {
+export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; go: (bbl: string) => void; best?: Set<string> }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const loiFocusId = useStore((s) => s.loiFocusId);
@@ -103,33 +108,42 @@ export function LoiCard({ loi, go }: { loi: import("@/engine/types").LOI; go: (b
   // Whether signing draws the line — the same cash test the interrupt modal
   // passes to respondLoi. `fund: true` unconditionally was drawing the
   // revolver for players whose cash already covered the letter.
-  const short = cost > game.cash;
+  const pre = loi.kind === "prelease";
+  const short = !pre && cost > game.cash;
   const prevRent = loi.kind === "renewal" && loi.tenantIdx !== undefined ? h?.tenants[loi.tenantIdx]?.rentPsf : undefined;
   const final = loi.stage === "countered";
   const theirNe = openingNe(loi);
   const bump = bumpOf(loi);
   const nowNe = netEffectivePsf(loi, loi.rentPsf, loi.tiPsf, loi.freeM, bump);
+  const F = useMemo(() => loiFigures(game, parcels, loi), [game, parcels, loi]);
   // WHO ELSE IS CHASING THIS SPACE. The entire point of a tour is that you can
   // only have one of them, so the card has to say so before you press Accept.
   const rivalsOnTour = loi.tourId === undefined ? 0
     : game.lois.filter((l) => l.tourId === loi.tourId && l.id !== loi.id).length;
-  // YOUR TERMS ON THIS LETTER — the counter the clearing engine would put,
-  // read from your posted sheet or, without one, from what you have signed.
-  const [initial, setInitial] = useState<undefined | { rentPsf: number; tiPsf: number; freeM: number; bumpPct: number; termM: number }>(undefined);
-  const myTerms = () => {
-    const row = previewTray(game, parcels).find((r) => r.loi.id === loi.id);
-    if (row?.counter) { setInitial(row.counter); setCountering(true); }
-    else if (row?.pile === "sign") useStore.getState().respondLoi(loi.id, "accept", short);
-    else { setInitial(undefined); setCountering(true); }
-  };
   return (
     <div className="loi">
       <button className="loi-addr" onClick={() => go(loi.bbl)}>{rec?.address ?? loi.bbl}</button>
+      {pre && (
+        <div className="loi-line loi-prelease" title="A tenant offering to lease space in a building you are still building. Accepting commits the space; the lease starts, and its fit-out, commission and deposit move, the month the building delivers. They take a discount for the delivery risk, smaller the nearer it is to opening.">
+          <b>Pre-lease</b> · {rec?.address ?? loi.bbl} · under construction, delivers {monthLabel(loi.deliverM ?? game.month)}
+        </div>
+      )}
       <LoiHero loi={loi} />
-      <div className="loi-line">
-        <b>{loi.name}</b> <span className="mono">{CREDIT_LABEL[loi.credit]}</span> · {loi.sector}
-        {loi.kind === "renewal" && <span className="chip chip-renewal">RENEWAL</span>}
+      <div className="loi-line loi-who">
+        <b title={loi.name}>{loi.name}</b> <span className="chip loi-credit mono" title="Tenant credit">{CREDIT_LABEL[loi.credit]}</span> <span className="dim">{loi.sector}</span>
+        {/* the renewal's move against the rent it pays now rides on its chip
+            (it was a line of its own, and the card ran past 220 px) */}
+        {loi.kind === "renewal" && (() => {
+          const offer = loi.openRentPsf ?? loi.rentPsf;
+          const d = prevRent !== undefined && prevRent > 0 ? offer / prevRent - 1 : undefined;
+          return (
+            <span className="chip chip-renewal" title={prevRent !== undefined ? `Pays $${prevRent.toFixed(2)}/sf now · offered $${offer.toFixed(2)}` : undefined}>
+              RENEWAL{d !== undefined && <span className="mono"> {d >= 0 ? "+" : "−"}{Math.abs(d * 100).toFixed(1)}%</span>}
+            </span>
+          );
+        })()}
         {loi.kind === "expansion" && <span className="chip chip-expansion">EXPANSION</span>}
+        {pre && <span className="chip" title={`Pre-lease: moves in ${monthLabel(loi.deliverM ?? game.month)}`}>PRE-LEASE</span>}
         {loi.referred && <span className="chip" title="Referred by your desk · outside plan limits">REFERRED</span>}
         {rivalsOnTour > 0 && <span className="chip" title="Competing for the same space · only one can sign">{rivalsOnTour + 1} FOR SAME SPACE</span>}
         {final && <span className="chip">FINAL</span>}
@@ -139,17 +153,46 @@ export function LoiCard({ loi, go }: { loi: import("@/engine/types").LOI; go: (b
           Existing tenant · <Gloss term="coterminous">coterminous</Gloss> with current lease
         </div>
       )}
-      <div className="loi-line mono">
-        ${loi.rentPsf.toFixed(2)}/sf {recoveryOf(loi) === "nnn" ? "NNN" : recoveryOf(loi) === "base" ? "base-year" : "gross"} · {bump.toFixed(2)}%/yr
-        {loi.tiPsf > 0 ? ` · TI $${loi.tiPsf}` : " · no TI"}
-        {` · ${loi.freeM > 0 ? `${loi.freeM}\u00a0mo\u00a0free` : "no free rent"}`}
-      </div>
-      {prevRent !== undefined && (
-        <div className="loi-line mono" style={{ color: (loi.openRentPsf ?? loi.rentPsf) >= prevRent ? "#3a7d46" : "#a8402e" }}>
-          current ${prevRent.toFixed(2)} → offer ${(loi.openRentPsf ?? loi.rentPsf).toFixed(2)}
-          {" "}({(loi.openRentPsf ?? loi.rentPsf) >= prevRent ? "+" : ""}{((((loi.openRentPsf ?? loi.rentPsf) / prevRent) - 1) * 100).toFixed(1)}%)
-        </div>
-      )}
+      {/* THE CARD IS FIGURES (UI_IMPROVEMENTS_PLAN §3): what it pays against
+          the market, what it is worth, what it costs, what it leaves. Every
+          number is the engine's: netEffectivePsf, loiMarketPsf, loiOutcome,
+          loiSigningCash. The desk's sentence rides on the first figure's hover. */}
+      {(() => {
+        const read = loiRead(game, parcels, loi);
+        const mark = (k: string) => (best?.has(k) ? " loi-best" : "");
+        const vs = F.vsMkt;
+        return (
+          <div className="loi-figs">
+            <div className={"loi-fig loi-fig-lead" + mark("vsMkt")} title={read ? `${read} · ${leasingDeskName(game, loi.bbl)}` : `Net effective $${F.ne.toFixed(2)}/sf against the market's ~$${market.toFixed(2)}`}>
+              <span className="loi-fig-k">Rent vs market</span>
+              <b className={"mono" + (vs < -0.1 ? " warn" : "")}>{pctSigned(vs, 0)}</b>
+              <i className="loi-bar" aria-hidden><i style={{ left: "50%", width: `${Math.min(50, Math.abs(vs) * 250)}%`, transform: vs < 0 ? "translateX(-100%)" : undefined }} /></i>
+            </div>
+            <div className={"loi-fig" + mark("ne")} title={`Face $${loi.rentPsf.toFixed(2)}/sf ${recoveryOf(loi) === "nnn" ? "NNN" : recoveryOf(loi) === "base" ? "base-year" : "gross"} · ${bump.toFixed(2)}%/yr · ${loi.tiPsf > 0 ? `TI $${loi.tiPsf}/sf` : "no TI"} · ${loi.freeM > 0 ? `${loi.freeM} mo free` : "no free rent"}${!final && Math.abs(theirNe - nowNe) > 0.05 ? ` · opened $${theirNe.toFixed(2)}` : ""}`}>
+              <span className="loi-fig-k">Effective /sf</span><b className="mono">${F.ne.toFixed(2)}</b>
+            </div>
+            <div className={"loi-fig" + mark("contract")} title="Contract rent over the term: face rent stepping by its bump, nothing in the free months">
+              <span className="loi-fig-k">Worth over term</span><b className="mono">{usd(F.contract)}</b>
+            </div>
+            {pre ? (
+              <div className={"loi-fig" + mark("cost")} title={`Fit-out and ${h?.broker ? "6% exclusive broker fee" : "commission"}, paid the month it delivers (from the lease-up reserve first); nothing moves today`}>
+                <span className="loi-fig-k">At delivery</span><b className="mono">{usd(F.cost)}</b>
+              </div>
+            ) : (
+              <div className={"loi-fig" + mark("cost")} title={`Fit-out and demising less the deposit, on the day · ${h?.broker ? "6% exclusive broker fee" : "broker commission"} deferred`}>
+                <span className="loi-fig-k">To sign</span><b className={"mono" + (short ? " neg" : "")}>{usd(cost)}</b>{short && <em className="neg">cash short</em>}
+              </div>
+            )}
+            <div className={"loi-fig" + mark("occAfter")} title={pre ? "Share of the space pre-leased with this letter accepted, and its WALT from delivery" : "Lettable occupancy and WALT of the building with this lease signed"}>
+              <span className="loi-fig-k">{pre ? "Pre-leased after" : "Building after"}</span><b className="mono">{Math.round(F.occAfter * 100)}% · {F.waltAfter.toFixed(1)}y</b>
+            </div>
+            <div className="loi-fig">
+              <span className="loi-fig-k">Answer by</span>
+              <b className={"mono" + (loi.expiresM - 1 - game.month <= 1 ? " neg" : "")}>{monthLabel(loi.expiresM - 1)}</b>
+            </div>
+          </div>
+        );
+      })()}
       {/* THE CONVERSATION, on the card. When they come back at you the card
           used to silently overwrite the terms with the new ones, so there was
           no way to see what your counter had actually achieved. */}
@@ -166,31 +209,12 @@ export function LoiCard({ loi, go }: { loi: import("@/engine/types").LOI; go: (b
           {loi.counterBumpPct !== undefined ? ` · ${loi.counterBumpPct.toFixed(2)}%/yr` : ""}
         </div>
       )}
-      {/* NE on the card BEFORE you open Counter — otherwise Accept is a blind
-          click against a face rent the tenant is not even judging. */}
-      {/* The desk's read on the letter rides on the NE line's hover (UI
-          clean-up, 2026-11): numbers on the card, the sentence on demand. */}
-      {(() => {
-        const read = loiRead(game, parcels, loi);
-        return (
-          <div className={"loi-line mono" + (read ? " has-gloss" : "")}
-            title={read ? `${read} · ${leasingDeskName(game, loi.bbl)}` : undefined}>
-            NE ${nowNe.toFixed(2)}/sf
-            {" "}({pctSigned(nowNe / market - 1, 0)} vs market ~${market.toFixed(2)})
-            {!final && Math.abs(theirNe - nowNe) > 0.05 ? ` · opened $${theirNe.toFixed(2)}` : ""}
-          </div>
-        );
-      })()}
-      <div className="loi-line mono dim" title={`Net of deposit · ${h?.broker ? "6% exclusive broker fee" : "broker commission"} deferred`}>
-        to sign {usd(cost)} · expires {monthLabel(loi.expiresM - 1)}
-      </div>
       {countering && !final && !loi.countered && (
         <LoiCounterDraft
           loi={loi}
           market={market}
           feeRate={fee}
           fundShort={short}
-          initial={initial}
           onSend={(c) => { respondLoi(loi.id, "counter", short, c); setCountering(false); }}
           onBack={() => setCountering(false)}
         />
@@ -215,12 +239,7 @@ export function LoiCard({ loi, go }: { loi: import("@/engine/types").LOI; go: (b
             {final ? "Accept final" : "Accept"}
           </button>
           {!loi.countered && !final && (
-            <button className="btn" onClick={() => { setInitial(undefined); setCountering(true); }}>Counter…</button>
-          )}
-          {!loi.countered && !final && (
-            <button className="btn" title="Counter at your leasing plan's rent · signs if already met" onClick={myTerms}>
-              My terms
-            </button>
+            <button className="btn" onClick={() => setCountering(true)}>Counter…</button>
           )}
           <button className="btn" onClick={() => respondLoi(loi.id, "decline")}>Pass</button>
         </div>
@@ -497,14 +516,10 @@ export function DealsPage() {
             <div><b>Acquisitions:</b> offer on a listing or approach any owner · each handshake posts earnest money</div>
             <div><b>Leasing:</b> tenant LOIs for your vacant space</div>
             <div><b>Off-market:</b> broker calls on Marketplace</div>
-            {deskHoldsPen(game) && (() => {
-              const t = deskMonthNow(game);
-              return <div className="dim">Leasing desk signing{t ? ` · this month ${t.signed} signed, ${t.passed} passed, ${t.referred} referred, ${t.walked} walked` : ""}</div>;
-            })()}
           </div>
           <div className="btn-row">
             <button className="btn btn-buy" onClick={() => setPage("market")}>Marketplace →</button>
-            {Object.keys(game.holdings).length > 0 && <button className="btn" onClick={() => setPage("leasing")}>Leasing plan →</button>}
+            {Object.keys(game.holdings).length > 0 && <button className="btn" onClick={() => setPage("leasing")}>Leasing →</button>}
           </div>
         </section>
       )}
@@ -601,24 +616,15 @@ export function DealsPage() {
           );
         })()}
         {(() => {
-          // Only letters the principal still owns — covered / leased-fee paper is quiet.
+          // Only letters the owner answers — auto-lease and leased-fee paper is quiet.
           const desk = game.lois.filter((l) => loiNeedsPrincipal(game, l));
-          const quiet = deskHoldsPen(game);
-          // No letters, no section (the desk's own tally is on the empty-desk card).
           if (!desk.length) return null;
           return (
             <>
         <div className="page-section">
           LOIs · {desk.length}
-          {quiet ? " · referred" : ""}
         </div>
-        <TrayClear />
-        <div className="loi-grid">
-          {[...desk]
-            .sort((a, b) => (b.referred ? 1 : 0) - (a.referred ? 1 : 0)
-              || (a.tourId ?? -a.id) - (b.tourId ?? -b.id) || a.id - b.id)
-            .map((loi) => <LoiCard key={loi.id} loi={loi} go={go} />)}
-        </div>
+        <LoiGrid lois={desk} go={go} />
             </>
           );
         })()}
@@ -723,10 +729,9 @@ export function DealsPage() {
 function DevJobs({ go }: { go: (bbl: string) => void }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const jobs = Object.values(game.developments).sort((a, b) => a.deliverM - b.deliverM);
+  // one read of a job, shared with the property file's job bench (file/job.ts): the two cannot disagree
+  const jobs = Object.values(game.developments).sort((a, b) => a.deliverM - b.deliverM).map((d) => jobRead(game, parcels, d));
   if (!jobs.length) return <div className="dim">None</div>;
-  const pct = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)}%` : "—");
-  const gcName = (id?: number) => (id === undefined ? "—" : game.econ.gcs?.firms.find((f) => f.id === id)?.name ?? "—");
   return (
     <>
       <div className="page-section">Building · {jobs.length}</div>
@@ -745,31 +750,29 @@ function DevJobs({ go }: { go: (bbl: string) => void }) {
           </tr>
         </thead>
         <tbody>
-          {jobs.map((d) => {
-            const spent = d.buildSpent ?? d.equitySpent + d.drawn;
-            const signed = (d.signed ?? []).reduce((a, x) => a + x.sf, 0);
-            const stalled = d.repudiatedM !== undefined;
+          {jobs.map((j) => {
+            const d = j.d;
             return (
-              <tr key={d.bbl} onClick={() => go(d.bbl)} style={{ cursor: "pointer" }}
-                title={`${d.floors} fl · ${sf(d.sf)}${d.events > 0 ? ` · ${d.events} setback${d.events === 1 ? "" : "s"}` : ""}`}>
+              <tr key={j.bbl} onClick={() => go(j.bbl)} style={{ cursor: "pointer" }}
+                title={`${d.floors} fl · ${sf(d.sf)}${j.setbacks > 0 ? ` · ${j.setbacks} setback${j.setbacks === 1 ? "" : "s"}` : ""}`}>
                 <td>
-                  {resolveRec(parcels, game, d.bbl)?.address ?? parcels[d.bbl]?.address ?? d.bbl}
-                  {stalled && <span className="neg" title={d.replaceM !== undefined ? `Lender seized · replacement loan ${monthLabel(d.replaceM)}` : "Lender seized"}> · stalled</span>}
+                  {j.address}
+                  {j.stalled && <span className="neg" title={j.replaceM !== null ? `Lender seized · replacement loan ${monthLabel(j.replaceM)}` : "Lender seized"}> · stalled</span>}
                 </td>
                 <td>{devUseLabel(d.use)}</td>
-                <td className="num">{usd(d.costTotal)}</td>
-                <td className="num" title={usd(spent)}>{pct(spent, d.costTotal)}</td>
-                <td className={"num" + (d.contingency > 0 && d.contingencyUsed >= d.contingency ? " neg" : "")}
-                  title={`${usd(d.contingencyUsed)} of ${usd(d.contingency)}`}>
-                  {pct(d.contingencyUsed, d.contingency)}
+                <td className="num">{usd(j.budget)}</td>
+                <td className="num" title={usd(j.spent)}>{shareOf(j.spent, j.budget)}</td>
+                <td className={"num" + (j.contingencyOf > 0 && j.contingencyUsed >= j.contingencyOf ? " neg" : "")}
+                  title={`${usd(j.contingencyUsed)} of ${usd(j.contingencyOf)}`}>
+                  {shareOf(j.contingencyUsed, j.contingencyOf)}
                 </td>
-                <td className={"num" + (d.interestReserve > 0 && d.reserveUsed >= d.interestReserve ? " neg" : "")}
-                  title={`${usd(d.reserveUsed)} of ${usd(d.interestReserve)}`}>
-                  {pct(d.reserveUsed, d.interestReserve)}
+                <td className={"num" + (j.reserveOf > 0 && j.reserveUsed >= j.reserveOf ? " neg" : "")}
+                  title={`${usd(j.reserveUsed)} of ${usd(j.reserveOf)}`}>
+                  {shareOf(j.reserveUsed, j.reserveOf)}
                 </td>
-                <td className="num">{monthLabel(d.deliverM)}</td>
-                <td className="num" title={signed > 0 ? `${sf(signed)} of ${sf(d.sf)}` : undefined}>{pct(signed, d.sf)}</td>
-                <td>{gcName(d.gc)}</td>
+                <td className="num">{monthLabel(j.deliverM)}</td>
+                <td className="num" title={j.preletSf > 0 ? `${sf(j.preletSf)} of ${sf(d.sf)}` : undefined}>{shareOf(j.preletSf, d.sf)}</td>
+                <td>{j.gc ?? "—"}</td>
               </tr>
             );
           })}

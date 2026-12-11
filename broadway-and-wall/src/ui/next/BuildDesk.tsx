@@ -26,7 +26,7 @@ import { committedTotal } from "@/engine/investors";
 import { BUILD_TIERS, buildTier, COMMERCIAL_EFFECTIVE, RECOVERY_RATE } from "@/engine/value";
 import { START_YEAR, type DevDraft, type DevUse } from "@/engine/types";
 import { FACADE_STYLES } from "@/map/real/RealCity";
-import { Chip, FormChips, LookPicker, useLotForms } from "./LookPicker";
+import { Chip, FormChips, StepsRow, LookPicker, useLotForms } from "./LookPicker";
 import { usd, sf } from "@/ui/format";
 import { devUseLabel } from "@/ui/panels/shared";
 import { deskScheme, bestStarts, coverFor, productName, verdictTone, type DeskScheme } from "./scheme";
@@ -65,7 +65,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
   const setSize = (f: number) => set({ floors: f, cov: coverFor(rec, use, f) });
   const setUse = (u: DevUse) => {
     const fl = Math.max(1, floors);
-    const { form: _f, formRetained: _r, formSkin: _s, ...look } = design;
+    const { form: _f, formRetained: _r, formSkin: _s, stack: _st, ...look } = design;
     set({ use: u, product: undefined, floors: fl, cov: coverFor(rec, u, fl), design: look });
   };
 
@@ -186,6 +186,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
               <Row k="Form">
                 <FormChips design={design} forms={forms} floors={floors} setDesign={(nd) => set({ design: nd })} />
               </Row>
+              <StepsRow site={{ bbl, floors, cov, year, cls }} design={design} setDesign={(nd) => set({ design: nd })} product={!!d.product} />
             </Step>
           )}
 
@@ -343,7 +344,7 @@ export function ProForma({ plan }: { plan: DevPlan }) {
       <table className="pf-table pf-returns"><tbody>
         {row("Total cost (with land)", plan.basisTotal)}
         {row("Your equity", plan.equity)}
-        <tr><td>Yield on cost</td><td className="mono">{pct(plan.yieldOnCost)}</td></tr>
+        <tr><td>Yield on cost</td><td className="mono">{pct(plan.yieldOnCost / 100)}</td></tr>
         <tr><td>Cash-on-cash</td><td className="mono">{plan.equity > 0 ? pct(cf / plan.equity) : "—"}</td></tr>
         {row("Value on completion", value, { sub: `at ${pct2(plan.exitYield)} exit yield` })}
         {row("Development profit", profit, { total: true, neg: profit < 0 })}

@@ -85,6 +85,8 @@ export function Sec({ title, note, children }: { title: string; note?: React.Rea
 function thumbOf(key: string): string | null {
   try { return (window as unknown as { __three?: { facadeThumb?: (k: string) => string | null } }).__three?.facadeThumb?.(key) ?? null; } catch { return null; }
 }
+/** Whether a chosen facade is a curtain wall (glass group); false for "Fits the street". */
+const glassFrontOf = (facade: string | undefined) => FACADE_STYLES.find((f) => f.key === facade?.split("#")[0])?.group === "glass";
 /** A trim paint as the swatch shows it: the paint's tint over a stone base. */
 const paintCss = (rgb: number[]) => `rgb(${[214, 206, 190].map((b, i) => Math.round(Math.min(255, b * (rgb[i] ?? 1)))).join(",")})`;
 
@@ -198,12 +200,25 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
   // that fit its footprint, and whether its top is four-sided enough for a
   // pitched roof. Null while no preview is drawn; then nothing is greyed on it.
   const fits = useStore((s) => s.designSigFits);
+  // WHAT THE MAP DREW, so a choice it cannot draw is greyed with the reason
+  // up front instead of doing nothing: a tower the street gives a landmark
+  // form keeps that form and its top; a row of houses or a block round a
+  // court has no one top to crown; a mansard is slate over masonry.
+  const streetLandmark = !design.signature && !!fits?.includes("street:landmark");
+  const layout = fits?.includes("layout:court") ? "court" : fits?.includes("layout:row") ? "row" : null;
+  const masonryFront = fits ? fits.includes("front:masonry") : !glassFrontOf(design.facade);
+  const landmarkWhy = "This tower keeps the street's landmark form, top and all: choose a form under Landmark tower, or a facade, to change it";
   const tops = [
     ...ROOF_CHOICES.map((r) => ({ id: `roof:${r.key}`, name: r.name, patch: { roof: r.key, crown: undefined, signature: undefined } as Partial<BuildingDesign>,
       why: floors > r.maxFloors ? `Up to ${r.maxFloors} floors`
+        : streetLandmark ? landmarkWhy
+        : r.key === "mansard" && !masonryFront ? "A mansard is slate over a masonry front: choose a brick or stone facade for one"
         : (r.key === "gable" || r.key === "hip") && fits && !fits.includes(`roof:${r.key}`) ? "A pitched roof needs a four-sided top, and this one isn't" : undefined })),
     ...CROWN_CHOICES.map((c) => ({ id: `crown:${c.key}`, name: c.name, patch: { crown: c.key, roof: undefined, signature: undefined } as Partial<BuildingDesign>,
-      why: floors < c.minFloors ? `From ${c.minFloors} floors` : undefined })),
+      why: floors < c.minFloors ? `From ${c.minFloors} floors`
+        : streetLandmark ? landmarkWhy
+        : layout === "court" ? "This block stands round a court: it has no one top to crown"
+        : layout === "row" ? "This is a row of houses: it has no one top to crown" : undefined })),
   ];
   // a crown the desk no longer offers (the wedding cake, now the Setbacks
   // form) reads as the street's top, as the map draws it
@@ -213,7 +228,7 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
   // included, so the second materials offered are the ones it pairs with and
   // the map will draw: none on a curtain wall
   const famNow = fits?.find((t) => t.startsWith("fam:"))?.slice(4) ?? design.facade?.split("#")[0];
-  const glassFront = fits ? fits.includes("front:glass") : FACADE_STYLES.find((f) => f.key === famNow)?.group === "glass";
+  const glassFront = fits ? fits.includes("front:glass") : glassFrontOf(famNow);
   const secondMats = famNow ? secondChoicesFor(famNow) : ["glass", "metalpanel", "stackbrick"];
   const secondMat = design.second && secondMats.includes(design.second.facade) ? design.second.facade : secondMats[0];
   const secondShown = design.second && !secondMats.includes(design.second.facade) ? [...secondMats, design.second.facade] : secondMats;

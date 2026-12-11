@@ -4932,7 +4932,9 @@ export class RealCityLayer {
     let ringC = [0, 0];
     for (const [x, y] of ring) { ringC[0] += x / ring.length; ringC[1] += y / ring.length; }
     let rad = 0; for (const [x, y] of ring) rad += Math.hypot(x - ringC[0], y - ringC[1]) / ring.length;
-    const mans = ov?.roof ? ov.roof === "mansard" && crown && rad > 4 && z1 - z0 > 6
+    // the player's mansard is slate over masonry (the desk offers it on
+    // nothing else; an old design that asked for it on glass draws flat)
+    const mans = ov?.roof ? ov.roof === "mansard" && fam.masonry && crown && rad > 4 && z1 - z0 > 6
       : crown && plant && !pitched && year > 1855 && year < 1915 && rad > 5
       && (famKey === "brick" || famKey === "buff" || famKey === "brownstone" || famKey === "stone" || famKey === "castiron")
       && z1 - z0 > 9 && z1 < 34 && hash01(seedK ^ 0x3a5, 7) < 0.4;
@@ -5404,7 +5406,10 @@ export class RealCityLayer {
     // roof
     const R = this.buf("roof");
     const r0 = R.count;
-    const rc = roofTone(famKey, cls, pitched || mans, seedK);
+    // a mansard the player named is slate, now and then copper gone green
+    // (it took a pitched roof's tone, which is as often terracotta tile)
+    const rc = mans && ov?.roof === "mansard" ? (() => { const r = hash01(seedK ^ 0x3a6, 7); return r < 0.7 ? [0.42, 0.43, 0.47] : r < 0.88 ? [0.33, 0.34, 0.37] : [0.5, 0.68, 0.6]; })()
+      : roofTone(famKey, cls, pitched || mans, seedK);
     // the long side of a four-sided footprint, for the gable, hip and sawtooth
     const longSide = () => {
       let li = 0, ll = -1;
@@ -10006,6 +10011,8 @@ export class RealCityLayer {
     const sigKey = named && formFits(named, h) ? named.key
       : !formKey && !d?.signature && TOWER_FAMS.has(fam) && fam !== "brutalist"
         ? this.autoSignature(it.bbl, ring, h, fam, k, it.year && it.year > 1800 ? it.year : 2000, this.sandbox || it.bbl === this.preview?.bbl) : null;
+    // what the desk is told, once the building is drawn (the layout it took is known then)
+    let previewFits: string[] | null = null;
     if (this.preview && it.bbl === this.preview.bbl && this.onPreviewFits) {
       const fitsNow = SIGNATURE_FORMS.filter((f) => formFits(f, h) && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, f.key, ov, true, d?.stack)).map((f) => f.key);
       // ...and whether it can carry a pitched roof: the gable and hip are cut
@@ -10022,10 +10029,12 @@ export class RealCityLayer {
       if (this.families[fam]?.glass) fitsNow.push("front:glass");
       // a tower the street gives a landmark form keeps it, top and all
       if (sigKey && !named && fitsNow.includes(sigKey)) fitsNow.push("street:landmark");
-      this.onPreviewFits(fitsNow);
+      if (this.families[fam]?.masonry) fitsNow.push("front:masonry");
+      previewFits = fitsNow;
     }
     if (sigKey && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, sigKey, ov, false, named ? d?.stack : undefined)) {
       this.dynHeight.set(it.bbl, h);
+      if (previewFits) this.onPreviewFits?.(previewFits);
       return;
     }
     // THE PLAYER'S FORM (citygen/forms.mjs): a setback, a court, a tower on a
@@ -10042,6 +10051,7 @@ export class RealCityLayer {
     const storey = h / Math.max(1, it.floors);
     const crownFl = crownKind === "setback" ? (it.floors >= 20 ? 2 : 1) : crownKind === "spire" ? (it.floors >= 30 ? 5 : 3) : 0;
     let take = crownFl * storey;
+    let layout: "row" | "court" | null = null;
     if (tiers) {
       // THE TOP is the tallest tier, not the last one listed: an L-plan's end
       // wing or a Y-plan's third wing is drawn last and stands lower, and a
@@ -10063,7 +10073,7 @@ export class RealCityLayer {
       });
       topRing = tiers[ti].ring;
       topZ = tiers[ti].top + take;
-    } else if (this.lotMassing(ring, h, fam, tint, it, k, shop, pitched, ov, !!d?.facade)) {
+    } else if ((layout = this.lotMassing(ring, h, fam, tint, it, k, shop, pitched, ov, !!d?.facade))) {
       // a low building on a wide lot: a row of houses or a block round a
       // court has no one top to crown (the desk says so)
       take = -1;
@@ -10086,6 +10096,7 @@ export class RealCityLayer {
       else if (crownKind === "setback" || crownKind === "spire" || crownKind === "mast") this.playerCrown(topRing, topZ - take, topZ, fam, tint, it.bbl, k, crownKind, ov);
       else this.towerTop(topRing, topZ, topZ, fam, tint, it.bbl, k, crownKind, ov);
     }
+    if (previewFits) this.onPreviewFits?.(layout ? [...previewFits, `layout:${layout}`] : previewFits);
     // every deed of the site carries the building's height, so a pointer on
     // any part of it picks the building (pickAt) and nothing is drawn as an
     // empty lot under it
@@ -10098,11 +10109,11 @@ export class RealCityLayer {
    * across a 60 m frontage were never built as one slab under one roof: a
    * street style goes up as a ROW of houses, each its own frontage, paint
    * and roofline; a big apartment or office block as a PERIMETER BLOCK, four
-   * wings round a light court. Four-sided footprints only; returns false
-   * where the building stays one volume.
+   * wings round a light court. Four-sided footprints only; returns the
+   * layout drawn, or null where the building stays one volume.
    */
-  private lotMassing(ring: P2[], h: number, fam: string, tint: number[], it: PlayerItem, k: number, shop: boolean, pitched: boolean, ov: VolumeOv | undefined, chose: boolean): boolean {
-    if (ring.length !== 4 || h > 26) return false;
+  private lotMassing(ring: P2[], h: number, fam: string, tint: number[], it: PlayerItem, k: number, shop: boolean, pitched: boolean, ov: VolumeOv | undefined, chose: boolean): "row" | "court" | null {
+    if (ring.length !== 4 || h > 26) return null;
     if (ringArea(ring) < 0) ring = ring.slice().reverse();
     const yr = it.year && it.year > 1800 ? it.year : 2000;
     // edge i of the four, wrapping: li + 3 runs past the end of the ring
@@ -10127,22 +10138,22 @@ export class RealCityLayer {
         this.addVolume(r, 0, h, fam, tn, it.bbl, true, true, kj, shop, pitched, it.cls, yr, ov);
       }
       this.feat("row", it.bbl);
-      return true;
+      return "row";
     }
     if (S > 34 && L > 34 && it.cls !== "industrial" && it.cls !== "retail") {
       // the perimeter block: wings 11-14 m deep, the depth a floor can be
       // lit from both faces, round an open court
       const dw = Math.min(14, Math.max(11, S * 0.26));
       const inner = insetRing(ring, dw);
-      if (!inner || inner.length !== 4 || ringArea(inner) < 0.12 * ringArea(ring)) return false;
+      if (!inner || inner.length !== 4 || ringArea(inner) < 0.12 * ringArea(ring)) return null;
       for (let i = 0; i < 4; i++) {
         const r: P2[] = [ring[i], ring[(i + 1) % 4], inner[(i + 1) % 4], inner[i]];
         this.addVolume(r, 0, h, fam, tint, it.bbl, true, i === li, k, shop && (i === li || i === (li + 2) % 4), pitched, it.cls, yr, ov);
       }
       this.feat("court", it.bbl);
-      return true;
+      return "court";
     }
-    return false;
+    return null;
   }
 
   setPlayerBuildings(items0: PlayerItem[], force = false) {

@@ -60,14 +60,13 @@ function pencilRead(game: GameState, parcels: ParcelTable, bbls: readonly string
   }, [parcels, bbls]);
 }
 
-/** Opens Market › listings showing land (MarketPage `bw.market.filters`). */
+/** Opens Market › Land, the desk tab for dirt on and off the tape. */
 function openLandListings() {
-  try {
-    const KEY = "bw.market.filters";
-    const f = JSON.parse(localStorage.getItem(KEY) ?? "null") ?? {};
-    localStorage.setItem(KEY, JSON.stringify({ ...f, only: "land", watched: false }));
-  } catch { /* storage blocked: the page opens unfiltered */ }
-  useStore.getState().setPage("market");
+  // Land has its own tab on the Market desk (desks.ts). This used to open For
+  // sale filtered to `only: "land"` — but For sale is the building tape and has
+  // no Land chip, so it showed "0 of 108 · None match" with no visible filter,
+  // and the filter stayed saved for every later visit.
+  useStore.getState().setPage("land");
 }
 
 export function MarketsLand() {

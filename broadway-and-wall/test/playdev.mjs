@@ -178,8 +178,10 @@ function play(seed, verbose) {
     for (const h of Object.values(g.holdings)) {
       const rec = E.resolveRec(parcels, g, h.bbl);
       if (!rec || rec.class === "land" || g.developments[h.bbl]) continue;
-      const leased = h.tenants.reduce((a, t) => a + t.sf, 0);
-      const full = rec.bldgArea > 0 && leased > rec.bldgArea * 0.9;
+      // the engine's own roll occupancy: commercial tenants AND occupied flats
+      // (physicalOcc). Summing `tenants` alone read every apartment block as
+      // empty — flats live in h.occ — so it was marketed forever.
+      const full = E.physicalOcc(rec, h) > 0.9;
       if (!full && !h.broker) { const r = E.setBroker(g, parcels, h.bbl, true); if (!r.err) g = r.s; }
       if (full && h.broker) { const r = E.setBroker(g, parcels, h.bbl, false); if (!r.err) g = r.s; }
       if (!full && h.stance !== 1) g = E.setStance(g, h.bbl, 1);
@@ -234,9 +236,10 @@ function play(seed, verbose) {
         const rec = E.resolveRec(parcels, g, h.bbl);
         if (!rec || rec.class === "land" || h.deliveredM === undefined) continue;
         const seasoned = g.month - h.deliveredM > 30;
-        // leased square feet over building area — the same thing the panel shows
-        const leased = h.tenants.reduce((a, t) => a + t.sf, 0);
-        const occ = rec.bldgArea > 0 ? leased / rec.bldgArea : (h.occ ?? 0);
+        // the same occupancy the panel shows (physicalOcc: tenants plus flats).
+        // This summed `tenants` over gross area, so an apartment building read
+        // 0% let and the merchant bot never sold one (2026-12-11).
+        const occ = E.physicalOcc(rec, h);
         if (seasoned && occ > 0.82) {
           const v = E.holdingValue(rec, e, h, g.month);
           const r = E.listForSale(g, parcels, h.bbl, Math.round(v * 1.03));
@@ -372,9 +375,9 @@ function play(seed, verbose) {
     for (const h of Object.values(g.holdings)) {
       const rec = E.resolveRec(parcels, g, h.bbl);
       if (!rec || rec.class === "land" || h.deliveredM === undefined) continue;
-      const leased = h.tenants.reduce((a, t) => a + t.sf, 0);
-      if (leased < rec.bldgArea * 0.2) st.emptyMo++;
-      st.vacSf += Math.max(0, rec.bldgArea - leased);
+      const occ = E.physicalOcc(rec, h);
+      if (occ < 0.2) st.emptyMo++;
+      st.vacSf += Math.max(0, rec.bldgArea * (1 - occ));
     }
     const nw = E.netWorth(g, parcels);
     peakNW = Math.max(peakNW, nw);

@@ -613,7 +613,13 @@ function AlertBody() {
                 ? "Not listed · accept, counter or decline on Portfolio or Deals."
                 : "Respond on Portfolio or Deals before it expires."
               : goBuilt
-                ? "Auto-lease on at your rent setting."
+                // what the deed actually carries (dev.ts delivery sets it only
+                // by the firm's default, autoLeaseOnClose): a first building
+                // delivers with auto-lease OFF, and this line used to say it
+                // was on, so the player waited for leases nobody was signing
+                ? game.holdings[a.bbl!]?.autoLease
+                  ? "Auto-lease on at your rent setting. Major leases still come to you."
+                  : "Auto-lease is off: letters come to you to sign (Leasing)."
               : goFed
                 ? "Rates and inflation policy may change."
               : goSale

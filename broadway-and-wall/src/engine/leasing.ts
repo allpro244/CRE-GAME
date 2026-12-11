@@ -3244,6 +3244,38 @@ export function reachOf(ageM: number, exclusive: boolean): number {
 }
 
 /**
+ * WHEN AN EXCLUSIVE PAYS, by the reach law above: the months sooner a leg's
+ * space starts paying rent with an exclusive than with the owner's desk, from
+ * where its space stands now (`ageM` months on the market), at the market's
+ * pace (`monthsToLet`, the months to let space every shop knows of). Each
+ * month the space lets with a hazard 1/monthsToLet times its reach over the
+ * listing's; the gain is the difference in expected months to let [D].
+ *
+ * It pays when those months of rent are worth more than the exclusive's extra
+ * points over the tenant's broker's commission, on the term the space lets
+ * for: (EXCLUSIVE_FEE - TENANT_REP_FEE) x termM months of rent. Fresh space
+ * gains about a month; space already known gains nearly nothing; so a house
+ * is worth hiring on freshly emptied space let on shorter terms, and not on
+ * space that has sat. Every firm on the street decides by this rule
+ * (rivals.ts), and the player can read the same numbers.
+ */
+export function exclusiveGainM(ageM: number, monthsToLet: number): number {
+  const lam = 1 / Math.max(1, monthsToLet);
+  let sIn = 1, sEx = 1, eIn = 0, eEx = 0;
+  for (let t = 0; t < 600 && sIn > 1e-6; t++) {
+    eIn += sIn; eEx += sEx;
+    sIn *= 1 - lam * reachOf(ageM + t, false) / LISTED_REACH;
+    sEx *= 1 - lam;
+  }
+  return eIn - eEx;
+}
+export function exclusivePays(ageM: number, monthsToLet: number, termM: number): boolean {
+  return exclusiveGainM(ageM, monthsToLet) > (EXCLUSIVE_FEE - TENANT_REP_FEE) * termM;
+}
+/** The tenant's broker's commission on a new lease, which the landlord pays [S~: the bottom of the 4-6% of aggregate base rent above, A.CRE / CBRE]. */
+export const TENANT_REP_FEE = 0.04;
+
+/**
  * WHAT A LEASING EXCLUSIVE COSTS, AND WHEN.
  *
  * A house that takes a building on exclusively is paid six percent of the
@@ -3947,7 +3979,7 @@ export function vehiclePurse(s: GameState): number {
 
 /** The commission on a signing: an exclusive's 6% on a new lease, else the tenant's broker's 4% (new) or 2% (renewal). */
 function principalFee(h: Holding | undefined, loi: LOI): number {
-  return exclusiveFeeRate(h, loi) ?? (loi.kind === "new" || loi.kind === "prelease" ? 0.04 : RENEWAL_SELF_FEE);
+  return exclusiveFeeRate(h, loi) ?? (loi.kind === "new" || loi.kind === "prelease" ? TENANT_REP_FEE : RENEWAL_SELF_FEE);
 }
 
 /**
@@ -4039,7 +4071,7 @@ function counterBack(loi: LOI, target: number, ask: { rentPsf: number; tiPsf: nu
 const RENEWAL_SELF_FEE = 0.02;
 function leaseCosts(loi: LOI, feeRate?: number): { ti: number; lc: number } {
   const ti = loi.tiPsf * loi.sf;
-  const rate = feeRate ?? (loi.kind === "new" || loi.kind === "prelease" ? 0.04 : RENEWAL_SELF_FEE);
+  const rate = feeRate ?? (loi.kind === "new" || loi.kind === "prelease" ? TENANT_REP_FEE : RENEWAL_SELF_FEE);
   const lc = loi.rentPsf * loi.sf * (loi.termM / 12) * rate;
   return { ti: Math.round(ti), lc: Math.round(lc) };
 }

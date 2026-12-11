@@ -47,7 +47,7 @@ import { closeRecord, closeRecordMonth, deadRecordMonth, navOf, noteFlow, openRe
 export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
-import { dollarLevel, rng, newsChance, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
+import { dollarLevel, rng, newsChance, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown, LEASE_TERM_M } from "./market";
 import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition, condIdxForGrade, disclosureFor, assessedValue, contractNoiYr, holdingNOIYr, physicalOcc, lotStatementYr, siteAtWork } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
@@ -56,7 +56,7 @@ import { openingBuilders, cityCoverage, cityInfillCap, devMix, dominantOf, MAX_F
 import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, creditLenderRecovery, lenderByName, lenderPressure, reoAsk } from "./lenders";
 import { streetRefiProceeds, stabViewFor, streetInputs, noteResolved } from "./debt";
 import { LOC_LTV } from "./credit";
-import { stampApproach, conveyedValue, conveyedDeed, renewalIntent, streetVessel } from "./leasing";
+import { stampApproach, conveyedValue, conveyedDeed, renewalIntent, streetVessel, exclusivePays } from "./leasing";
 import { onSellerClock, openQuiet } from "./firmDeals";
 import { deskWillExtend, extensionFeePct, extensionMonths, NOTICE_M, FORECLOSE_M } from "./workout";
 import { recordComp } from "./comps";
@@ -67,7 +67,7 @@ import OPENING_FIRMS from "@/data/openingFirms.json";
 import { money } from "./money";
 import { FUND_EXTENSION_M, FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE, FUND_LP_REVIEW_M, deploymentPace, lpWouldEndPace } from "./fund";
 import { logFirm, milestone } from "./firmLog";
-import { developmentProForma, marketConstructionQuote, underwritingEcon, constructionRatePct } from "./proforma";
+import { developmentProForma, marketConstructionQuote, underwritingEcon, constructionRatePct, leaseUpMonthsOf } from "./proforma";
 import { shortSaleFloor, dealView, type DealView, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, BUY_CLOSING, schemeUpkeep } from "./propmarket";
 import { hasFreeSlot, teamFor, devRoom, sizeDevTeam, notePencil, devTeamCostMonthly } from "./devTeam";
 import { why } from "./why";
@@ -3231,6 +3231,22 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
   {
     const am = staffOf(s, r).am;
     r.leaseW = am !== undefined ? Math.min(1, (am * ASSETS_PER_AM) / r.bbls.length) : 1;
+  }
+  // A LISTING EXCLUSIVE, BY THE PLAYER'S RULE (leasing.ts exclusivePays): a
+  // firm signs one on a building whose empty space a house would let enough
+  // months sooner to cover its extra points on the term, at the market's
+  // months to let; the mandate holds while the building has space on the
+  // market and lapses when it fills, as the player's does.
+  {
+    const rolls = s.econ.streetRolls;
+    if (rolls) for (const bbl of r.bbls) {
+      const roll = rolls[bbl];
+      if (!roll) continue;
+      const legs = (["office", "retail", "industrial"] as const).filter((k) => roll.vac?.[k] !== undefined);
+      if (!legs.length) { delete roll.broker; continue; }
+      if (roll.broker) continue;
+      if (legs.some((k) => exclusivePays(s.month - roll.vac![k]!, leaseUpMonthsOf(s.econ, k, 0, 0, s.econ.cityVac?.[k] ?? 0, false), LEASE_TERM_M[k]))) roll.broker = true;
+    }
   }
   // AN ANCHOR WALKS — a real one now: the biggest of their tenants who went
   // dark or moved out this month (streetRolls.ts streetFailed), if it held a

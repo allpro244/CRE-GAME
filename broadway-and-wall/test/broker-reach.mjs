@@ -13,6 +13,7 @@
 //      (Holding.mktSince) and age a month a month;
 //   3. the fee: an exclusive takes 6% of a NEW lease's term base rent in place
 //      of the tenant's broker's 4%; a renewal stays at 2%;
+//   1b. the rule: it pays on fresh space let on a short term, not otherwise;
 //   4. the mandate: setBroker signs one on a commercial building and refuses
 //      flats; it lapses once the building has nothing left to let.
 //
@@ -35,6 +36,12 @@ ok(in0 < ex0 && in0 < in3 && in3 < in24 && in24 <= ex0, `the desk climbs: month 
 let avg = 0;
 for (let t = 0; t < 15; t++) avg += E.reachOf(t, false) / E.reachOf(t, true) / 15;
 ok(Math.abs(1 / avg - Math.exp(0.0667)) < 0.005, `over a 15-month spell the exclusive's reach is ${(1 / avg).toFixed(3)}x the desk's (target exp(0.0667) = ${Math.exp(0.0667).toFixed(3)})`);
+
+// 1b. when it pays (exclusivePays, the rule every firm and the lever read):
+// fresh space gains about a month; the extra two points cost 0.02 x term months
+const g0 = E.exclusiveGainM(0, 12), g8 = E.exclusiveGainM(8, 12);
+ok(g0 > 0.5 && g0 < 1.2 && g8 < 0.05, `fresh space lets ${g0.toFixed(2)} months sooner with a house; space 8 months on, ${g8.toFixed(2)}`);
+ok(E.exclusivePays(0, 12, 36) && !E.exclusivePays(0, 12, 96) && !E.exclusivePays(8, 12, 36), "it pays on fresh space let for three years, not for eight, and not on space that has sat");
 
 // 2-4 on a real building
 const { parcels, bbls, seed } = loadCity(0, E.normalizeParcels);

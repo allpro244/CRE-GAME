@@ -210,3 +210,32 @@ pays on a big, freshly emptied building and hardly at all on a small one.
 
 Not built yet: rival firms hiring exclusives on the same terms (parity). The
 street's buildings are all let by their owners' desks today.
+
+## Firms hire by the same rule (2026-12-11)
+
+`exclusivePays(ageM, monthsToLet, termM)` in `leasing.ts` is the one rule:
+- The months sooner a house would let the space (`exclusiveGainM`: the
+  difference in expected months to let, with the hazard scaled by reach).
+- Against the extra points in months of rent: (6% − 4%) × term.
+
+A firm (`rivals.ts`) signs an exclusive on a building when any empty leg
+passes, and the mandate lapses when the building fills. A street letting
+under a firm's exclusive pays the house its two extra points from the firm's
+cash, with a money leg. The player's lever shows the same sum for the
+building's biggest empty leg.
+
+| months on the market | 0 | 1 | 2 | 4 | 8 |
+|---|---|---|---|---|---|
+| months sooner with a house (12-month market) | 0.91 | 0.44 | 0.21 | 0.05 | 0.00 |
+
+The extra points cost 0.02 × term: 0.72 months on a 3-year lease, 1.44 on
+6 years and 1.92 on 8. At the market's lease terms (`LEASE_TERM_M`: office
+96, retail 84, industrial 72 months) **a broker never pays on reach alone,
+and in a 10-year run (seed 0) no firm hired one.** It would pay on fresh
+space let for about 4 years or less (D'Lima & Smith's mean lease was 35
+months). That is the honest result of the calibration: in this model a
+listing house is bought for reach, and reach is worth about a month. If
+brokers should matter more, the next real thing to model is what else a
+house does (pricing the space, negotiating), not a bigger reach.
+
+Not tested by a run: the street fee path (no firm hires, so it never fires).

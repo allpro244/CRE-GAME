@@ -679,7 +679,7 @@ function planTapeLooks(s: GameState, parcels: ParcelTable): void {
   for (const l of s.listings) if (!listedMOf.has(l.bbl)) listedMOf.set(l.bbl, l.listedM);
   for (const h of Object.values(s.holdings)) if (h.sale && !listedMOf.has(h.bbl)) listedMOf.set(h.bbl, h.sale.listedM);
   const left = new Map<Rival, number>();
-  withLoanIndexHeld(s, () => withTicketMemo(() => {
+  withLoanIndexHeld(s, () => withRoomMemo(() => {
     for (const r of s.rivals ?? []) {
       const k = (r.looks ??= { m: -1, used: 0, plan: [], seen: {} });
       k.m = s.month; k.used = 0; k.plan = []; k.L = Math.max(1, Math.floor(staffOf(s, r).L));
@@ -797,7 +797,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   // outside the index walked the whole record again (perf, 2026-12-11).
   const looks = !!li.tape && tapeLooks.on;
   const read: Rival[] = [];
-  withLoanIndex(s, () => {
+  withLoanIndex(s, () => withRoomMemo(() => {
   for (const r of livingRivals(s)) {
     if (r === seller || r.stressMs || r.failedM !== undefined || exiting(r)) continue;
     // a marketed listing is in the room of the firms with a look for it (tapeLook): asked first, it is the cheapest test
@@ -877,7 +877,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     if (debt > 0 && !deskWithRoom(s, r.id, debt, !!li.opening)) continue;
     bids.push({ r, max, bid, uw, afford, plan: lim.plan.label, kind: lim.plan.plan });
   }
-  });
+  }));
   // a firm that read it and put no bid in has passed at this ask (tapeLook)
   if (read.length) { const bid = new Set(bids.map((b) => b.r)); for (const r of read) if (!bid.has(r)) noteTapePass(r, li); }
   // EACH BIDDER SHADES AGAINST THE BIDDERS, NOT THE ROOM (2026-12-01). The
@@ -2035,7 +2035,7 @@ function surveyClass(s: GameState, parcels: ParcelTable, k: BuiltClass, want: nu
   const out: { c: number; x: [number, number, number]; bbl: string; lp: number }[] = [];
   // the survey only prices: each firm's ticket is read once for it (rivals.ts
   // withTicketMemo), and the loan record summed once (rivalDebt.ts withLoanIndexHeld)
-  withLoanIndexHeld(s, () => withTicketMemo(() => { for (let i = Math.floor(step / 2); i < recs.length; i += step) {
+  withLoanIndexHeld(s, () => withRoomMemo(() => { for (let i = Math.floor(step / 2); i < recs.length; i += step) {
     const rec = recs[i];
     const cond = initialCondition(rec);
     const mark = assetValue(rec, e, cond);
@@ -2488,7 +2488,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
   // (perf, 2026-12-11: each firm's line walked the whole record again).
   const looks = !!li.tape && tapeLooks.on;
   const read: Rival[] = [];
-  withLoanIndex(s, () => {
+  withLoanIndex(s, () => withRoomMemo(() => {
   for (const r of livingRivals(s)) {
     if (r === seller || r.stressMs || r.failedM !== undefined || exiting(r)) continue;
     if (looks && !tapeLook(s, parcels, r, li, true)) continue;
@@ -2523,7 +2523,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     if (!(bid > 0)) continue;
     bids.push({ r, max, bid, uw: { V: max, r: 0, rE: 0, rd: land.ratePct / 100, w: a, g: 0 }, afford: aff });
   }
-  });
+  }));
   if (read.length) { const bid = new Set(bids.map((b) => b.r)); for (const r of read) if (!bid.has(r)) noteTapePass(r, li); }
   bids.sort((x, y) => y.bid - x.bid);
   return { bids, n };

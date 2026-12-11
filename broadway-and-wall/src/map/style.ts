@@ -36,8 +36,28 @@ const EMPTY = { type: "FeatureCollection" as const, features: [] };
 const YARD_WINTER = { org: [0xc9, 0xbf, 0xa8], t: [[0xc4, 0xc0, 0xb2], [0xbf, 0xc1, 0xb4], [0xc8, 0xbf, 0xae], [0xbd, 0xc2, 0xb3], [0xc6, 0xbc, 0xb2]] };
 // SKYLINE_LOOK_PLAN round 2: a summer yard is lawn, and reads as lawn (restored round 26)
 const YARD_SUMMER = { org: [0xa4, 0xbc, 0x84], t: [[0x9e, 0xbc, 0x80], [0x97, 0xb8, 0x7c], [0xa6, 0xbb, 0x82], [0x93, 0xb6, 0x7e], [0xa2, 0xb8, 0x84]] };
-// lying snow: the yards and lawns go white, the asphalt stays dark
-const SNOW = [234, 238, 241];
+// lying snow: the yards and lawns go white, the asphalt stays dark. Settled
+// snow under a winter sky reads a cool blue-white (its shade is skylight),
+// and the city's warm grade had turned the old near-neutral one cream
+const SNOW = [230, 237, 246];
+const hexMix = (a: string, b: string, k: number) => {
+  const p = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const x = p(a), y = p(b);
+  return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, "0")).join("");
+};
+/**
+ * THE PONDS FREEZE. A park pond or a mill pond is still water a few feet deep:
+ * in a New York or Boston January it ices over, and snow lies on the ice.
+ * `ice` 0-1 (MapView: a deep winter with snow lying). Returns the fill and
+ * edge colours of the park ponds and the stream ponds.
+ */
+export function pondPaint(ice: number) {
+  const k = Math.max(0, Math.min(1, ice));
+  return {
+    park: hexMix("#a9cadf", "#dbe3ea", k), parkEdge: hexMix("#8fb3c9", "#a7b7c3", k),
+    stream: hexMix("#3f6e82", "#cfd9e1", k), streamEdge: hexMix("#2c5160", "#93a5b1", k),
+  };
+}
 export function blocksPaint(leaf: number, snow = 0): unknown {
   const k = Math.max(0, Math.min(1, leaf));
   const w = Math.max(0, Math.min(1, snow));

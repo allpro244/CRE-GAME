@@ -78,7 +78,7 @@ import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE, depreciableBasis, deprLifeYrs } fr
 import { firmTaxStatus, gainRates, lastSale, taxOnGain, yearOfMonth, reoReserve } from "./holderFloor";
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
-import { deskRoom, deskWithRoom, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, recordSpreadOf, bumpRivalRel, rivalRelOf, syncDebt, originationCost } from "./rivalDebt";
+import { deskRoom, deskWithRoom, withLoanIndex, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, recordSpreadOf, bumpRivalRel, rivalRelOf, syncDebt, originationCost } from "./rivalDebt";
 import { noteConcession, pFail, psaFailRate, sellerKeyOf } from "./acquire";
 import { closeRivalLedger, foldRivalLedger, moveRivalLedger, noteRivalOpex, poolRivalLedger, tagLedger, tagRivalDeed, tagRivalMonth, takeRivalLedger, takeRivalOpex } from "./rivalLedger";
 
@@ -3540,11 +3540,15 @@ function dryMedian(h: number[]): number {
  */
 export function recordDryPowder(s: GameState, parcels: ParcelTable): void {
   let dry = 0, held = 0;
-  for (const r of livingRivals(s)) {
-    if (r.builderProf) continue;
-    dry += positionOf(s, parcels, r).deployable;
-    held += Math.max(0, (r.aum ?? 0) - r.debt);
-  }
+  // a pass that reads every firm's position and writes no loan: the loan
+  // record is summed once for every firm's line (rivalDebt.ts withLoanIndex)
+  withLoanIndex(s, () => {
+    for (const r of livingRivals(s)) {
+      if (r.builderProf) continue;
+      dry += positionOf(s, parcels, r).deployable;
+      held += Math.max(0, (r.aum ?? 0) - r.debt);
+    }
+  });
   // to four places [M: the ratio is a share; finer adds nothing but save size]
   (s.dryHist ??= []).push(dry + held > 0 ? Math.round((dry / (dry + held)) * 1e4) / 1e4 : 0);
 }
@@ -6635,7 +6639,10 @@ function appraiseBooks(s: GameState, parcels: ParcelTable) {
 /** The deeds in quiet talks with a buyer (step 5 PR12c). */
 function quietTalkBbls(s: GameState): Set<string> {
   const out = new Set<string>();
-  for (const n of Object.values(s.negs ?? {})) if (n.via === "quiet" && n.state === "open") out.add(n.bbl);
+  // walked in place: the register runs to thousands of talks on a big map, and
+  // this is asked once per firm a month (perf, 2026-12-11)
+  const negs = s.negs;
+  if (negs) for (const k in negs) { const n = negs[k]; if (n.via === "quiet" && n.state === "open") out.add(n.bbl); }
   return out;
 }
 

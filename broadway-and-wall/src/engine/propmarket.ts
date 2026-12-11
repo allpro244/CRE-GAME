@@ -714,6 +714,13 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   // (2026-11-18: read off the seller, a good, 96%-let block of flats from an
   // estate was offered only to the town's distress funds and listed 42-45%
   // under its own appraisal — invariants, seed 4000).
+  const bids: Bid[] = [];
+  let n = 0;
+  // The room and the bids read the loan record and write none: one walk of it
+  // serves both (rivalDebt.ts withLoanIndex). The room's tickets read each
+  // firm's position, whose line asks its bank's room (deskRoom), and each ask
+  // outside the index walked the whole record again (perf, 2026-12-11).
+  withLoanIndex(s, () => {
   for (const r of livingRivals(s)) {
     if (r === seller || r.stressMs || r.failedM !== undefined || exiting(r)) continue;
     // THE LISTING BROKER CALLS ITS OWN BUYERS FIRST (beliefs.ts hearsOfListing).
@@ -728,11 +735,9 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     if (li.ask < ticketOf(s, parcels, r)) continue;
     room.push(r);
   }
-  const n = room.length;
-  const bids: Bid[] = [];
-  // The bids read the loan record and write none: one walk of it serves the room (rivalDebt.ts withLoanIndex).
+  n = room.length;
   const shared = newRoom(rec.bbl);
-  withLoanIndex(s, () => { for (const r of room) {
+  for (const r of room) {
     // a mandate with no plan for the building has no number: asked first (plans.ts boxAdmits)
     if (!boxAdmits(s, parcels, r, rec, view)) continue;
     // a marketed listing is valued only on one of its team's looks (tapeLook, step 6.25)
@@ -792,7 +797,8 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     if (debt + draw > 0 && (r.aum ?? 0) > 0 && r.debt / r.aum! > ceiling) continue;
     if (debt > 0 && !deskWithRoom(s, r.id, debt, !!li.opening)) continue;
     bids.push({ r, max, bid, uw, afford, plan: lim.plan.label, kind: lim.plan.plan });
-  } });
+  }
+  });
   // EACH BIDDER SHADES AGAINST THE BIDDERS, NOT THE ROOM (2026-12-01). The
   // first-price shade (SHADE / n, Vickrey 1961) counts the bidders in the
   // sale; it was read off `room` — every firm that heard of the deed and whose

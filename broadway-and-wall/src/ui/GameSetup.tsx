@@ -251,7 +251,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           ))}
           {row("Capital", (
             <div className="hs-inline">
-              {seg(START_CASH_CHOICES.map((v) => ({ id: v, label: usd(v), disabled: d.sandbox })), customCash || d.sandbox ? -1 : d.cash0, (v) => { up({ cash0: v }); setCashText(""); }, "Opening capital")}
+              {seg(START_CASH_CHOICES.map((v) => ({ id: v, label: shortUsd(v), disabled: d.sandbox })), customCash || d.sandbox ? -1 : d.cash0, (v) => { up({ cash0: v }); setCashText(""); }, "Opening capital")}
               <input id="setup-cash" className={"hs-input mono" + (customCash ? " on" : "")} inputMode="decimal" disabled={d.sandbox}
                 placeholder={`$${CASH_MIN / 1e6}–${CASH_MAX / 1e6}M`} aria-label="Custom capital in $M"
                 value={cashText} onChange={(e) => {
@@ -281,24 +281,6 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           {/* ------------------------------------------------------- the rules */}
           <div className="hs-sec">Rules</div>
           {row("Clock stops", seg(CLOCK_OPTIONS.map((c) => ({ id: c.id, label: c.label })), d.clock, (v) => up({ clock: v }), "What stops the clock"), CLOCK_LINE[d.clock])}
-          {row("Seed", (
-            <div className="hs-inline">
-              <input id="setup-seed-in" className="hs-input mono" inputMode="numeric" value={seedText} aria-label="Seed"
-                onChange={(e) => {
-                  setSeedText(e.target.value);
-                  const n = Number(e.target.value.replace(/\D/g, ""));
-                  if (Number.isFinite(n) && n > 0 && n <= 0xffffffff) setD((x) => ({ ...x, seed: n >>> 0 }));
-                }} />
-              <button type="button" className="hs-btn" onClick={() => up({ seed: randomSeed() })}>New</button>
-              <button type="button" className="hs-btn" onClick={() => { try { void navigator.clipboard?.writeText(String(d.seed)); } catch { /* no clipboard */ } }}>Copy</button>
-            </div>
-          ), "The same seed draws the same town.")}
-          {row("Mode", seg([
-            { id: "normal", label: "Standard" },
-            { id: "ironman", label: "Ironman" },
-            { id: "sandbox", label: "Sandbox" },
-          ], d.sandbox ? "sandbox" : d.ironman ? "ironman" : "normal", (v) => up({ sandbox: v === "sandbox", ironman: v === "ironman" }), "Mode"),
-            d.sandbox ? `${usd(SANDBOX_CASH)}, no bankruptcy, not scored.` : d.ironman ? "One save, kept by the game. No reloading: every decision stands." : "Save and load whenever you like.")}
           {loadError && <div className="start-err">{loadError}</div>}
         </div>
 
@@ -322,6 +304,35 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
               </div>
             </>
           )}
+              <div className="hs-card">
+                <div className="hs-card-k">Mode</div>
+                {seg([
+                  { id: "normal", label: "Standard" },
+                  { id: "ironman", label: "Ironman" },
+                  { id: "sandbox", label: "Sandbox" },
+                ], d.sandbox ? "sandbox" : d.ironman ? "ironman" : "normal", (v) => up({ sandbox: v === "sandbox", ironman: v === "ironman" }), "Mode")}
+                <div className="hs-card-note">{d.sandbox ? `${usd(SANDBOX_CASH)}, no bankruptcy, not scored.` : d.ironman ? "One save, kept by the game. Every decision stands." : "Save and load whenever you like."}</div>
+                <div className="hs-card-rule" />
+                <dl className="hs-card-facts">
+                  <dt>Firm</dt><dd>{d.firmName.trim() || firmPlaceholder}</dd>
+                  <dt>Capital</dt><dd className="mono">{shortUsd(opening)}</dd>
+                  <dt>Family book</dt><dd>{d.inherit ? `${d.inherit} buildings · ${HOME_LABEL[d.home].toLowerCase()}` : "none"}</dd>
+                  <dt>Rivals</dt><dd>{cr.firms} firms · you open {nth(rank)}</dd>
+                </dl>
+                <div className="hs-card-rule" />
+                <div className="hs-card-k">Seed</div>
+                <div className="hs-inline">
+                  <input id="setup-seed-in" className="hs-input mono" inputMode="numeric" value={seedText} aria-label="Seed"
+                    onChange={(e) => {
+                      setSeedText(e.target.value);
+                      const n = Number(e.target.value.replace(/\D/g, ""));
+                      if (Number.isFinite(n) && n > 0 && n <= 0xffffffff) setD((x) => ({ ...x, seed: n >>> 0 }));
+                    }} />
+                  <button type="button" className="hs-btn" onClick={() => up({ seed: randomSeed() })}>New</button>
+                  <button type="button" className="hs-btn" onClick={() => { try { void navigator.clipboard?.writeText(String(d.seed)); } catch { /* no clipboard */ } }}>Copy</button>
+                </div>
+                <div className="hs-card-note">The same seed draws the same town.</div>
+              </div>
         </aside>
       </div>
 
@@ -330,7 +341,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           <span className="start-foot-town">
             {d.sandbox && <span className="setup-badge">SANDBOX</span>}
             {d.ironman && !d.sandbox && <span className="setup-badge">IRONMAN</span>}
-            {`${cities.find((c) => c.id === d.island)?.name} · ${sizeName}`} · {devName} · {usd(opening)}
+            {`${cities.find((c) => c.id === d.island)?.name} · ${sizeName}`} · {devName} · {shortUsd(opening)}
           </span>
           <span className="start-foot-note">
             {summary ? summary + " · " : ""}seed <span className="mono">{d.seed}</span>
@@ -344,6 +355,11 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
       </div>
     </div>
   );
+}
+
+/** $2.5M, $20M, $1B: the setup page's money, without trailing zeros. */
+function shortUsd(v: number) {
+  return v >= 1e9 ? `$${+(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `$${+(v / 1e6).toFixed(2)}M` : usd(v);
 }
 
 // Lot count goes as the square of the scale. The standard island is about

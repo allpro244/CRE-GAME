@@ -88,17 +88,26 @@
 .hs-slider input[type="range"] { flex: 1; accent-color: #b07f1e; cursor: pointer; }
 .hs-slider-val { min-width: 110px; font: 600 13px system-ui, sans-serif; color: #2b251a; }
 .hs-town { display: flex; flex-direction: column; gap: 8px; align-self: start; position: sticky; top: 0; }
-.hs-plat { width: 100%; aspect-ratio: 1 / 1; border-radius: 6px; overflow: hidden; background: #a9c8dd; border: 1px solid rgba(0, 0, 0, 0.2); display: flex; transition: opacity 0.2s; }
+.hs-plat { width: 100%; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; background: #a9c8dd; border: 1px solid rgba(0, 0, 0, 0.2); display: flex; transition: opacity 0.2s; }
 .hs-town-cap { display: flex; align-items: center; gap: 10px; color: #f4ead2; }
 .hs-town-cap .hs-note { color: var(--chart-dim, #93aab6); margin: 0; }
 .hs-town-name { font: 600 17px Georgia, serif; }
 .hs-town-cap .hs-btn { margin-left: auto; }
 .hs-town-written { color: var(--chart-dim, #93aab6); font-size: 13px; padding: 12px; border: 1px dashed rgba(255, 255, 255, 0.25); border-radius: 6px; }
+.hs-card { border: 1px solid rgba(146, 110, 40, 0.4); border-radius: 6px; background: rgba(250, 244, 230, 0.96); color: #2b251a; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.hs-card-k { font: 700 10.5px system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #8a6420; }
+.hs-card-note { font-size: 11.5px; color: #6f6550; line-height: 1.4; }
+.hs-card-rule { height: 1px; background: rgba(146, 110, 40, 0.2); margin: 4px 0; }
+.hs-card-facts { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; font-size: 12.5px; }
+.hs-card-facts dt { color: #8a6420; }
+.hs-card-facts dd { margin: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hs-foot { padding-inline: max(16px, calc((100vw - 1320px) / 2)); }
 @media (max-width: 980px) {
   .hs-frame { grid-template-columns: minmax(0, 1fr); }
+  .hs-town { order: -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 14px; align-items: start; }
+  .hs-town > .hs-card { grid-column: 2; grid-row: 1 / span 2; }
   .hs-maps { grid-template-columns: minmax(0, 1fr); }
   .hs-town { position: static; }
-  .hs-plat { max-width: 420px; }
+  .hs-plat { max-width: none; }
 }
 .hs-in { margin: 0; }

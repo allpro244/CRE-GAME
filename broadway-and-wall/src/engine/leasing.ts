@@ -3,7 +3,7 @@
 // market against moving costs, and rollover risk that clusters.
 // Multifamily skips all of this and runs aggregate occupancy.
 import { TRADE_TO_INDUSTRY, INDUSTRY_INDEX, type Floor } from "./industries";
-import { flatRollStep } from "./citygov";
+import { flatRollMonth } from "./citygov";
 import { why, whyTenantBooks } from "./why";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { Approach, AutoLeaseEntry, BuiltClass, Condition, Credit, GameState, Holding, Listing, LOI, Sector } from "./types";
@@ -1541,15 +1541,16 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       const left = resSf * now * flatTurnover(e) / 12;
       h.occ = Math.min(0.99, Math.max(0, now + (won - left) / Math.max(1, resSf) + rrange(s, -0.002, 0.002, "leasing")));
       // AND THE RENT ROLL TURNS OVER. A twelfth of the leases reach the market
-      // each month; the rest pay what they signed. So in-place rent closes a
-      // twelfth of its gap to the market a month — loss-to-lease on the way
+      // each month; the rest pay what they signed — loss-to-lease on the way
       // up, the lag that keeps a full building's NOI from tracking the spot
-      // index on the way down.
+      // index on the way down. Every renter who signs this month — a renewal
+      // or a new move-in — signs at the owner's ask (the flats' rent setting,
+      // `flatsMarkPsf`), so a block in lease-up fills at the rent its owner
+      // set, not at last year's roll (citygov.ts flatRollMonth). A stabilised
+      // block's renewals are held to the guideline.
       const mkt = flatsMarkPsf(rec, s.econ, h);
       const inPlace = h.resRentPsf ?? mkt;
-      // ...unless the council has stabilised the block: then the renewals are
-      // held to the guideline and only the vacancies reprice (citygov.ts).
-      h.resRentPsf = +flatRollStep(s.econ, rec.yearBuilt, inPlace, mkt).toFixed(4);
+      h.resRentPsf = +flatRollMonth(s.econ, rec.yearBuilt, inPlace, mkt, resSf * now, left, won).toFixed(4);
     }
     const renovating = h.renovatingUntilM !== undefined && q < h.renovatingUntilM;
 

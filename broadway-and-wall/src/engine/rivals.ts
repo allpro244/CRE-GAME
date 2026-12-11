@@ -78,7 +78,7 @@ import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE, depreciableBasis, deprLifeYrs } fr
 import { firmTaxStatus, gainRates, lastSale, taxOnGain, yearOfMonth, reoReserve } from "./holderFloor";
 const CLASS_NOUN: Record<string, string> = { office: "office", multifamily: "apartments", retail: "retail", industrial: "industrial", land: "a site" };
 import { SURNAMES as OWNER_SURNAMES } from "./owners";
-import { deskRoom, deskWithRoom, withLoanIndex, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, recordSpreadOf, bumpRivalRel, rivalRelOf, syncDebt, originationCost } from "./rivalDebt";
+import { deskRoom, deskWithRoom, withLoanIndex, withLoanIndexHeld, lineBankOf, lineDeskInputs, loanBookTouched, renewRow, streetLoanCost, addToLine, amortizeRows, drawLine as lineDraw, dropDeed, markPayments, monthlyService, originateRow, payDown, rowOn, rowsOf, saleRelief, settleSale, recordSpreadOf, bumpRivalRel, rivalRelOf, syncDebt, originationCost } from "./rivalDebt";
 import { noteConcession, pFail, psaFailRate, sellerKeyOf } from "./acquire";
 import { closeRivalLedger, foldRivalLedger, moveRivalLedger, noteRivalOpex, poolRivalLedger, tagLedger, tagRivalDeed, tagRivalMonth, takeRivalLedger, takeRivalOpex } from "./rivalLedger";
 
@@ -5840,7 +5840,7 @@ function listShortSale(s: GameState, parcels: ParcelTable, r: Rival, only?: stri
   // on a forced sale (forcedSalePrice: a bid round asking every firm's ticket)
   // and nothing changes between deeds, so each firm's ticket is read once for
   // the loop (withTicketMemo; MEMO_CHECK works every hit out again).
-  withTicketMemo(() => { for (const bbl of only ? [only] : r.bbls) {
+  withLoanIndexHeld(s, () => withTicketMemo(() => { for (const bbl of only ? [only] : r.bbls) {
     if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
     const rec = resolveRec(parcels, s, bbl);
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
@@ -5854,7 +5854,7 @@ function listShortSale(s: GameState, parcels: ParcelTable, r: Rival, only?: stri
     // the building that bleeds most: its income less the interest on its loan
     const carry = noi - row.balance * (row.ratePct ?? 0) / 100;
     if (!pick || carry < pick.carry) pick = { bbl, rec, v, floor, carry };
-  } });
+  } }));
   if (!pick) return false;
   const round = (x: number) => Math.round(Math.max(0, x) / 1000) * 1000;
   s.listings.push(onSellerClock(s, {
@@ -5879,7 +5879,7 @@ export function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival,
   // on a forced sale (forcedSalePrice: a bid round asking every firm's ticket)
   // and nothing changes between deeds, so each firm's ticket is read once for
   // the loop (withTicketMemo; MEMO_CHECK works every hit out again).
-  withTicketMemo(() => { for (const bbl of r.bbls) {
+  withLoanIndexHeld(s, () => withTicketMemo(() => { for (const bbl of r.bbls) {
     if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
     const rec = resolveRec(parcels, s, bbl);
     if (!rec) continue;
@@ -5915,7 +5915,7 @@ export function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival,
     weighed?.push({ bbl, rec, o, net });
     if (!biggest || net > biggest.net) biggest = { bbl, rec, o, net };
     if (net >= need && (!pick || net < pick.net)) pick = { bbl, rec, o, net };
-  } });
+  } }));
   const sell = pick ?? biggest;
   // A closing the sponsor has to fund is not a source of cash. See the header.
   const listed = !!sell && sell.net > 0;
@@ -6226,7 +6226,7 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
   // lender a building it never asked for. `only` names it; a firm-wide
   // squeeze (no single loan at issue) still picks the weakest.
   // a weighing that writes no books: each firm's ticket read once for the loop (marketAssetToRaise)
-  withTicketMemo(() => { for (const bbl of only ? [only] : r.bbls) {
+  withLoanIndexHeld(s, () => withTicketMemo(() => { for (const bbl of only ? [only] : r.bbls) {
     if (s.holdings[bbl]) continue;
     // NOT A BUILDING ITS OWNER IS SELLING (2026-12-04). Its sale pays the loan
     // (the listing's reserve clears it: duressReserve, sellerTerms) or its
@@ -6265,7 +6265,7 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
       continue;
     }
     if (!worst || ratio < worst.ratio) worst = { bbl, rec, v, ratio };
-  } });
+  } }));
   // THE LOAN IN DEFAULT IS FORECLOSED, NOT THE FIRM (2026-10-14). A building
   // with equity in it is not handed back — and a forced sale that nets no cash
   // after the corporate line takes its share is refused (marketAssetToRaise)

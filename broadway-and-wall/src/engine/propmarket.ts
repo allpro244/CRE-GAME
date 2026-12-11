@@ -52,7 +52,7 @@ import { livingRivals, ownerOf, deployDiscountPp, contractedEquity, dealLtvCap, 
 import { firmLimit, buildEquityOf, boxAdmits, newRoom, firmAssetRate, INCOME_PLANS, ownRead, type Room, type PlanOpts } from "./plans";
 import { mindOf, deedEndM, deedHeldM, capitalRow, type PlanKind } from "./firmMind";
 export { VALUATION_SD };
-import { rowOn, deskWithRoom, withLoanIndex } from "./rivalDebt";
+import { rowOn, deskWithRoom, withLoanIndex, withLoanIndexHeld } from "./rivalDebt";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
 import { why, whyGet, whyNation } from "./why";
 import { beliefSignals, whyBelief, hearsOfListing, VALUATION_SD } from "./beliefs";
@@ -1952,8 +1952,9 @@ function surveyClass(s: GameState, parcels: ParcelTable, k: BuiltClass, want: nu
   if (!recs.length) return [];
   const step = Math.max(1, Math.floor(recs.length / want));
   const out: { c: number; x: [number, number, number]; bbl: string; lp: number }[] = [];
-  // the survey only prices: each firm's ticket is read once for it (rivals.ts withTicketMemo)
-  withTicketMemo(() => { for (let i = Math.floor(step / 2); i < recs.length; i += step) {
+  // the survey only prices: each firm's ticket is read once for it (rivals.ts
+  // withTicketMemo), and the loan record summed once (rivalDebt.ts withLoanIndexHeld)
+  withLoanIndexHeld(s, () => withTicketMemo(() => { for (let i = Math.floor(step / 2); i < recs.length; i += step) {
     const rec = recs[i];
     const cond = initialCondition(rec);
     const mark = assetValue(rec, e, cond);
@@ -2000,7 +2001,7 @@ function surveyClass(s: GameState, parcels: ParcelTable, k: BuiltClass, want: nu
     if (!px) continue;
     const c = surveyCap(s, rec, view, px);
     if (c !== null) out.push({ c, x: features(s, rec, cond, view.condIdx), bbl: rec.bbl, lp: +view.locPrem.toFixed(3) });
-  } });
+  } }));
   return out;
 }
 

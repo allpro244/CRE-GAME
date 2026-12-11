@@ -4161,21 +4161,22 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       extra -= a.wt[i]; occW -= a.wt[i];
       toMainland(R, r, i, pool, gone, true);
     }
-    // THE LEASING OFFICE'S PACE IS IN FLATS, NOT IN RECORDS (2026-12-01). It
-    // signs whole flats a month (`limU`, streetRolls `lim`, floored); a record
-    // here stands for `wIsland` of them, so the pace in records is that over
-    // the weight, carried from month to month (phased by the block, as the
-    // seekers' once-a-year looks are) — not floored each month. Floored, a
-    // block signing one flat a month on a weight-2 island (the biggest map)
-    // could sign nobody, ever: measured, seed 12007 metro, 64 blocks with
-    // flats empty and a pace of zero at month 3, 165 by month 6, and the
-    // island's flats 19% empty at year 1 rising to 39% as such blocks'
-    // tenants left and nobody replaced them. [M: a sampling artefact of the
-    // weighted register, not a fact about leasing.]
-    const pace = Math.floor(b.limU ?? 2) / r.wIsland, ph = b.idx % 12;
-    const lim = Math.floor((m + ph + 1) * pace) - Math.floor((m + ph) * pace);
-    const room = Math.max(0, Math.min(cap - (atStart.get(b.idx) ?? 0), cap - occW, lim * r.wIsland));
-    // `room` is what the leasing office can sign this month (its pace); `free` is its exposure, which is what its landlord prices against:
+    // WHAT A BLOCK CAN SIGN THIS MONTH IS ITS FLATS READY TO SHOW (2026-12-11):
+    // every flat empty since before the month (one freed this month is made
+    // ready first, MAKE_READY_M). It was also held to a leasing office's
+    // pace — 8% of the block or two flats a month, whichever was more
+    // (streetRolls MF_LEASEUP) — and that pace was the Census's measured
+    // ABSORPTION (86% of new apartments let within a year) used as a
+    // ceiling: an outcome of demand written in as a limit on it. It bound
+    // every month of a lease-up while leads were waiting (measured on a
+    // ten-flat block of the player's: two signed a month for five months
+    // with more at the door), so a block's lease-up was its size, not who
+    // came. The leads are the limit now: households tour on their own
+    // clocks (once a year across the water, `seekers`), each signs only a
+    // flat it wants at the ask, and a block delivered into a soft market
+    // waits for them. "Stop letting" (`leasingHold`, limU 0) signs nobody.
+    const room = b.limU === 0 ? 0 : Math.max(0, Math.min(cap - (atStart.get(b.idx) ?? 0), cap - occW));
+    // `room` is what the block can sign this month (its flats ready to show); `free` is its exposure, which is what its landlord prices against:
     // every flat standing empty and the ones expected on notice (NOTICE_M).
     //
     // A FULL BLOCK STILL HAS A DOOR (2026-11-07). Only blocks with a flat

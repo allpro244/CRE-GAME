@@ -439,6 +439,8 @@ export default function MapView() {
   // Oct 2026: "once a year ... resets your view and reloads the entire game").
   const cityKey = city?.manifest ?? null;
   const builtCityRef = useRef<typeof city>(null);
+  /** How many times a failed 3D build has been tried again on this map. */
+  const buildRetries = useRef(0);
   const plantRef = useRef<((c: NonNullable<typeof city>) => void) | null>(null);
   /** The 3D city on screen now — not one still being built behind it. */
   const shownRef = useRef<RealCityLayer | null>(null);
@@ -690,6 +692,15 @@ export default function MapView() {
               for (const id of ["lane-divider", "lane-double-a", "lane-double-b", "zebra", "street-dash"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
               setThreeReady(true);
             };
+            // a build that threw is tried once more, from scratch, with the
+            // city as it is now; a second failure leaves the flat city up and
+            // the reason in the Performance panel (RealCityLayer.buildState)
+            layer.onFailed = () => {
+              if (disposed || threeRef.current !== layer || buildRetries.current >= 1) return;
+              buildRetries.current++;
+              const again = builtCityRef.current;
+              setTimeout(() => { if (!disposed && threeRef.current === layer && again) plantRef.current?.(again); }, 1000);
+            };
             map.addLayer(layer, old && map.getLayer(old.id) ? old.id : undefined);
             // THE LOT LINE ABOVE THE MODEL. The parcel outline is drawn under
             // the 3D layer, and on a vacant lot the mesh lays grass and hedges
@@ -815,6 +826,7 @@ export default function MapView() {
       plantRef.current = null;
       builtCityRef.current = null;
       shownRef.current = null;
+      buildRetries.current = 0;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cityKey, glReset]);

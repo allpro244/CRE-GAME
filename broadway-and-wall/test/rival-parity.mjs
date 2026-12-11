@@ -180,5 +180,37 @@ console.log("\nRIVAL ECONOMIC PARITY\n");
   }
 }
 
+// ...AND A FUND THAT RINGS ABOUT A SLICE OF YOUR BOOK (portfolio.ts, the
+// unsolicited approach) values it the same way: deed by deed on its own
+// underwriting, from the street (propmarket.ts packageBids under asOutsider).
+// It was your own appraisal times a drawn premium, on deeds picked by your
+// true occupancy.
+{
+  const { bbls, adjacency } = loadCity(0, E.normalizeParcels);
+  let g = E.firstListings(E.newGame(4242, parcels, 900_000_000), parcels, bbls);
+  const mine = [];
+  for (const li of [...g.listings].sort((a, b) => b.ask - a.ask)) {
+    if (mine.length >= 3) break;
+    const rec = E.resolveRec(parcels, g, li.bbl);
+    if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || rec.class === "multifamily") continue;
+    const b = E.buyListing(g, parcels, li.bbl, "cash");
+    if (!b.err && b.s.holdings[li.bbl]?.tenants?.length) { g = b.s; mine.push(li.bbl); }
+  }
+  check(mine.length >= 2, `bought let commercial buildings for a slice (${mine.length})`);
+  if (mine.length >= 2) {
+    g = E.advanceMonth(g, parcels, bbls, adjacency);
+    const strip = () => { const s2 = structuredClone(g); for (const b of mine) s2.holdings[b] = { ...s2.holdings[b], tenants: [], condIdx: 0.2 }; return s2; };
+    const top = (s2, out = true) => { const f = () => E.packageBids(s2, parcels, mine); return (out ? E.asOutsider(f) : f())[0]; };
+    const full = top(g), empty = top(strip());
+    check(!!full && full.max > 0, `a firm values the slice from the street (${full ? full.r.name + " " + Math.round(full.max) : "no bid"})`);
+    if (full) {
+      check(!!empty && empty.r.id === full.r.id && empty.max === full.max, `its number does not move with your rolls (${Math.round(full.max)} let vs ${Math.round(empty?.max ?? 0)} empty and worn)`);
+      // can fail: read without the outsider scope, it moves
+      const inF = top(g, false), inE = top(strip(), false);
+      check(!inF || !inE || inF.max !== inE.max, `the check can fail: inside, the rolls move it (${Math.round(inF?.max ?? 0)} vs ${Math.round(inE?.max ?? 0)})`);
+    }
+  }
+}
+
 console.log("");
 process.exit(bad ? 1 : 0);

@@ -29,7 +29,7 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
   - Before, one firm's number for one deed moved $456K between the deed let and the deed empty and worn, with nothing disclosed.
   - `test/rival-parity.mjs` checks the number does not move before disclosure and does after.
 - `tools/firm-variety.mjs` is committed as the yardstick. Its baseline is in "Baseline" below.
-- **Left for a later PR:** the portfolio approach (portfolio.ts:916). It filters the player's deeds on their true occupancy and prices them on the player's own appraisal times a drawn premium.
+- The portfolio approach (portfolio.ts, the unsolicited call) now picks deeds by the let share the street sees and prices them deed by deed on the caller's own underwriting (`packageBids` under `asOutsider`). It used the player's true occupancy and the player's own appraisal times a drawn 1.00–1.09 (one draw removed: 143 → 142).
 
 ### 1. District knowledge, for both sides
 - Beliefs (beliefs.ts) are split by class and district. An owner reads exact numbers for its own buildings and districts, its broker's deals, and the lagged survey everywhere else.

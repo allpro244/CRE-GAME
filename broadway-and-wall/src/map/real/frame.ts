@@ -335,8 +335,13 @@ vec3 tap(vec2 uv) { return texture2D(tFrame, clamp(uv, uTexel, 1.0 - uTexel)).rg
 float cocAt(vec2 uv) {
   float d = length(posAt(uv));
   // what stands nearer than the focus blurs more gently than a lens would
-  // have it: a tower in the foreground is still something to read
-  float x = d > uFocus ? (d - uFocus) / max(d, 1.0) : 0.42 * (uFocus - d) / uFocus;
+  // have it: a tower in the foreground is still something to read.
+  // THE FAR CITY STAYS READABLE (owner, 2026-12-11: "want to see the city
+  // from a farther distance at a higher resolution"): past the focus the
+  // blur had grown to its full radius by twice the focus distance, so the
+  // skyline behind the block in view was a smear. It now tops out at about a
+  // fifth of the radius, a softness and no more. A looks choice.
+  float x = d > uFocus ? 0.25 * (d - uFocus) / max(d, 1.0) : 0.42 * (uFocus - d) / uFocus;
   return smoothstep(0.1, 0.52, x);
 }
 vec2 disc(int i) {
@@ -711,7 +716,8 @@ export class HdrFrame {
     c.uExposure.value = exposure;
     c.uFocusD.value = distM;
     c.uAO.value = 0.8 + 0.1 * this.toy;
-    c.uBloom.value = 0.22 / BLOOM_LEVELS;
+    // eased from 0.22 (owner, 2026-12-11: "the bloom is probably too much")
+    c.uBloom.value = 0.15 / BLOOM_LEVELS;
     c.uAOView.value = this.aoView ? 1 : 0;
     c.tBounce.value = bouncing ? this.bounceRT!.texture : null; c.uBounceK.value = bouncing ? this.bounce : 0;
     c.uEye.value.copy(eye);

@@ -216,3 +216,27 @@ firm weighing every deed it owns) is ~10.5% of a late giant month**, a full
 room of every firm for each deed. That is the next candidate: a firm under
 pressure asks its broker for an opinion of value, it does not hold an auction
 for each building it might sell. Not done here; it needs its own design.
+
+### Standing numbers (`pnpm baseline:check`, six seeds x 300 months)
+
+Run on main (2f9a9d99) and on this change, and on a variant with land rooms
+left uncapped, to see whether land moves came from the land rooms:
+
+| metric | main | this change | land uncapped |
+|---|---|---|---|
+| land.med $/sf | 35.0 | 30.2 | 23.6 |
+| land.p90 | 179 | 175 | 135 |
+| dev.affordableLotShare | 1.5% | 0.4% | 1.0% |
+| vac.office | 6.6% | 7.4% | 7.1% |
+| bank.chargeOffPct | 0.67% | 1.56% | 0.86% |
+| city.buildings | 1,192 | 1,188 | 1,195 |
+| city.employed | 42,665 | 42,336 | 42,388 |
+
+Everything else within ~2%. The two variants differ from each other as much
+as either differs from main, and in no consistent direction: this is the
+seed dispersion tools/baseline.mjs documents in its header (one change to who
+wins which deal re-rolls the century: per-seed moves of +60% to -56%, a
+cross-seed spread of 3.4x). The baseline cannot attribute these moves to the
+change at six seeds; nothing in it says the cap moved land or credit, and
+nothing says it did not. Recorded here so the next run that moves them is
+compared against these numbers, not against the older BASELINE.json.

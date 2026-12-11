@@ -2938,6 +2938,16 @@ export class RealCityLayer {
     for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > ll) { ll = L; li = i; } }
     const bear = Math.atan2(ring[(li + 1) % ring.length][1] - ring[li][1], ring[(li + 1) % ring.length][0] - ring[li][0]);
     const note = (c: string) => { const sg = this.lookSig.get(bbl); if (sg && !sg.includes("|c:")) this.lookSig.set(bbl, `${sg}|c:${c}`); };
+    // A MAST IS THE EXCEPTION (owner, 2026-12-11: "too many buildings spawning
+    // with spires"). Counted in a generated town, 26 of the 55 tops over 45 m
+    // carried a mast or a spire: half the glass crowns took a full 28 m mast
+    // whatever their height, and three deco towers in four ended in a point.
+    // On a real skyline it is the few tallest that carry one. So the chance
+    // rises with height, and the mast is sized to the tower under it. (Shape
+    // parameters by eye against skyline photographs; looks only.)
+    const mastP = top < 100 ? 0.08 : top < 160 ? 0.18 : 0.35;
+    const mastS = Math.min(1, Math.max(0.4, top / 200));
+    const mastTop = (z: number, s = 1, p = 1, x = cx, y = cy) => { if (hash01(k ^ 0x77, this.seed) < mastP * p) this.putInst("mast", x, y, z, s * mastS, 0, bbl); };
     // THE CROWNS OF THE LATER SKYLINE. Not every glass tower ends in a
     // plant box and a mast: a stepped crown, a lantern of
     // glass, a frame of fins carried up past the roof, a helipad, a sloped
@@ -2948,7 +2958,6 @@ export class RealCityLayer {
         : [["penthouse", 0.3], ["mech", 0.2], ["stepped", 0.15], ["fins", fb === "precast" || fb === "pomo" ? 0.1 : 0.04], ["flat", 0.15]];
       const c = pick(hash01(k ^ 0x7c0, this.seed), opts);
       note(c); this.feat("crown:" + c, bbl);
-      const mastTop = (z: number) => { if (hash01(k ^ 0x77, this.seed) < 0.5) this.putInst("mast", cx, cy, z, 1, 0, bbl); };
       if (c === "mech" || c === "mech2") {
         this.addVolume(shrink(ring, 0.86), z1, z1 + 5, fam, t, bbl, c === "mech", false, k, false, false, "", 0, ov);
         if (c === "mech2") this.addVolume(shrink(ring, 0.62), z1 + 5, z1 + 11, fam, t, bbl, true, false, k, false, false, "", 0, ov);
@@ -2959,7 +2968,8 @@ export class RealCityLayer {
         mastTop(z);
       } else if (c === "lantern") {
         this.addVolume(shrink(ring, 0.72), z1, z1 + 9, glassy ? "silverglass" : "glass", [1, 1, 1], bbl, true, false, k, false, false, "", 0, ov);
-        this.putInst("mast", cx, cy, z1 + 9, 1.2, 0, bbl);
+        // a lantern is the crown that most often carries one
+        mastTop(z1 + 9, 1.2, 2);
       } else if (c === "fins") {
         const fh = 6 + 5 * hash01(k ^ 0x7c2, this.seed);
         for (let i = 0; i < ring.length; i++) {
@@ -2984,7 +2994,7 @@ export class RealCityLayer {
         const short = Math.hypot(C[0] - B[0], C[1] - B[1]);
         const rise = Math.min(30, short * 0.9);
         this.prismTop(A, B, C, D, z1, rise, fam, t, bbl, k, ov);
-        this.putInst("mast", (C[0] + D[0]) / 2 * 0.7 + cx * 0.3, (C[1] + D[1]) / 2 * 0.7 + cy * 0.3, z1 + rise, 0.6, 0, bbl);
+        mastTop(z1 + rise, 0.6, 1.5, (C[0] + D[0]) / 2 * 0.7 + cx * 0.3, (C[1] + D[1]) / 2 * 0.7 + cy * 0.3);
         const d3 = this.deedOf(bbl); d3.height = Math.max(d3.height, z1 + rise);
         return;
       } else if (c === "penthouse") {
@@ -3000,14 +3010,16 @@ export class RealCityLayer {
     // Every pitched roof is built on the top's own outline, inset, so it can
     // never overhang the walls.
     if (kind === "auto" && (deco || STONE_TOWER.has(fam))) {
-      const c = deco ? pick(hash01(k ^ 0x7c1, this.seed), [["spire", 0.45], ["ziggurat", 0.3], ["piers", 0.25]])
+      // a spire is for a deco tower of real height; the rest end in tiers or piers
+      const c = deco ? pick(hash01(k ^ 0x7c1, this.seed), [["spire", top >= 90 ? 0.2 : 0], ["ziggurat", 0.45], ["piers", 0.35]])
         : pick(hash01(k ^ 0x7c1, this.seed), [["setback", 0.32], ["chateau", ring.length === 4 ? 0.3 : 0], ["setchateau", ring.length === 4 ? 0.18 : 0], ["pinnacles", fb === "terracotta" || fb === "stone" ? 0.2 : 0.05]]);
       note(c); this.feat("crown:" + c, bbl);
       const d2 = this.deedOf(bbl);
       if (c === "ziggurat") {
         let r = ring, z = z1;
         for (let i = 0; i < 4; i++) { r = shrink(r, 0.82); this.addVolume(r, z, z + 4.2 - i * 0.4, fam, t, bbl, true, false, k, false, false, "", 0, ov); z += 4.2 - i * 0.4; }
-        this.putInst("mast", cx, cy, z, 0.45, 0, bbl);
+        // a flagpole on some
+        if (hash01(k ^ 0x77, this.seed) < 0.3) this.putInst("mast", cx, cy, z, 0.35, 0, bbl);
         d2.height = Math.max(d2.height, z + 6);
         return;
       }
@@ -3028,7 +3040,7 @@ export class RealCityLayer {
         if (c === "setchateau") { r = shrink(ring, 0.8); this.addVolume(r, z1, z1 + 5, fam, t, bbl, true, false, k, false, false, "", 0, ov); z = z1 + 5; }
         const roofC = pick(hash01(k ^ 0x7c4, this.seed), [["#6f9f8a", 0.5], ["#5a5c62", 0.3], ["#5a4a3e", 0.1], ["#8aa898", 0.1]]);
         const rise = this.hipRoof(shrink(r, 0.94), z + 0.9, roofLin(roofC), bbl, 1.5, true);
-        this.putInst("mast", cx, cy, z + 0.9 + rise, 0.3, 0, bbl);
+        if (hash01(k ^ 0x77, this.seed) < 0.35) this.putInst("mast", cx, cy, z + 0.9 + rise, 0.3, 0, bbl);
         d2.height = Math.max(d2.height, z + rise + 4);
         return;
       }
@@ -3056,7 +3068,9 @@ export class RealCityLayer {
       const two = kind === "auto" && hash01(k ^ 0x5e7, this.seed) < 0.33;
       this.addVolume(shrink(ring, 0.86), z1, z1 + 5, fam, t, bbl, !two, false, k, false, false, "", 0, ov);
       if (two) this.addVolume(shrink(ring, 0.62), z1 + 5, z1 + 11, fam, t, bbl, true, false, k, false, false, "", 0, ov);
-      if (kind === "mast" || hash01(k ^ 0x77, this.seed) < 0.6) this.putInst("mast", cx, cy, z1 + (two ? 11 : 5), 1, 0, bbl);
+      // the player's own "Crown and mast" always has its mast, full size
+      if (kind === "mast") this.putInst("mast", cx, cy, z1 + (two ? 11 : 5), 1, 0, bbl);
+      else mastTop(z1 + (two ? 11 : 5));
     } else if (kind === "auto" && (fb === "ribbon" || fb === "grid")) {
       // the International Style keeps its plant in a plain penthouse box
       this.addVolume(shrink(ring, 0.62), z1, z1 + 4.5, "plain", [0.9, 0.9, 0.9], bbl, true, true, k);
@@ -6243,7 +6257,10 @@ export class RealCityLayer {
         if (D >= (service ? 9 : 12) && L >= 12 && (service || rnd() < 0.7)) {
           const P = this.buf("lot:work"), p0 = P.count, dd = Math.min(D - 0.5, service ? 14 : 20);
           const q = (t: number, o: number) => { const [x, y] = at(t, o); return [x, y, 0.028]; };
-          P.quad(q(0.5, 0.5), q(L - 0.5, 0.5), q(L - 0.5, dd), q(0.5, dd), [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], [j, j, j]);
+          // wound to face up: out from the wall is to the right of the wall's
+          // own direction, so wall-then-out is clockwise and was culled (the
+          // cars stood on the lawn with no asphalt under them)
+          P.quad(q(0.5, 0.5), q(0.5, dd), q(L - 0.5, dd), q(L - 0.5, 0.5), [0, 0, 1], [[0, 0], [0, 1], [1, 1], [1, 0]], [j, j, j]);
           this.note(bbl, "lot:work", p0);
           // a row of bays at the far side, cars nose-in
           for (let t = 2; t < L - 2; t += 2.6) {

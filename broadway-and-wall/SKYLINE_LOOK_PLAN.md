@@ -444,6 +444,23 @@ fixed in #231; the sweep is clean since.
   surfaces cost money: pricing them is an engine change for later, with the
   owner's say.
 
+- **Owner's notes, 2026-12-11.**
+  - *"Too many buildings spawning with spires."* A mast or a spire is now the
+    exception (`towerTop`): on a generated town 26 of 55 buildings over 45 m
+    had a pointed top, now 6. The odds rise with height (8% under 100 m, 18%
+    to 160 m, 35% above), a mast is scaled to its building, a deco crown takes
+    a spire one time in five and only from 90 m, and a château or ziggurat
+    flagpole is one in three. A crown the player names is always drawn.
+  - *"The bloom is probably too much… want to see the city from a farther
+    distance at a higher resolution."* Bloom is down about a third on High
+    (0.35 → 0.24) and Ultra (0.22 → 0.15). The far city keeps a quarter of
+    the model blur the foreground takes (High: the top of the frame; Ultra:
+    everything past the focus), so the skyline behind the block in view reads.
+  - The parking pad `backLot` lays behind post-war apartments, offices and
+    shops was wound face-down and never drawn, so the cars stood on the lawn.
+    It faces up now. The wider question of what the ground round a building
+    should be is open (see the owner's brief of the same day).
+
 ## Where it stands, and what is left
 
 Rounds 1–16 are on `main`, less the four night rounds. Against the session's starting point (same town,

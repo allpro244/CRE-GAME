@@ -2228,6 +2228,12 @@ export function approachOwner(
   if (!rec) return { s, err: "Unknown parcel." };
   if (s.holdings[bbl]) return { s, err: "You own it." };
   if (s.listings.some((l) => l.bbl === bbl)) return { s, err: "Already listed. See the Market tab." };
+  // the closing refuses a lot with somebody's live job on it (buy, above), so
+  // the owner does not get to quote one: a quote that cannot close is a
+  // negotiation that wastes the player's month
+  if ((s.cityJobs ?? []).some((j) => j.bbl === bbl && !j.orphaned)) {
+    return { s, err: "Crane on site: another owner is building. Not for sale until it completes or goes to a receiver." };
+  }
   const prior = s.approaches[bbl];
   // A refusal runs its OWN clock when it recorded one; everything else, and
   // every save written before doors had lengths, keeps the flat six months.

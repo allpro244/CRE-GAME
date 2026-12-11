@@ -1435,7 +1435,14 @@ export const crownFits = (crown: string | undefined, floors: number) => {
  * facade or a trim: that, and only that, replaces the owner's paint scheme
  * (livery) and the street's own second cladding.
  */
-type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"]; second?: BuildingDesign["second"]; corner?: BuildingDesign["corner"]; paint?: boolean };
+type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"]; second?: BuildingDesign["second"]; corner?: BuildingDesign["corner"]; paint?: boolean; noSecond?: boolean };
+/**
+ * The look for a part that is not the building's main body (a podium, an
+ * upper tier, a crown): the player's second material goes on the body only,
+ * so its corners and stripes are not repeated on every step, and a roof they
+ * named goes on the top only.
+ */
+const partOv = (ov: VolumeOv | undefined): VolumeOv | undefined => ov ? { ...ov, roof: undefined, ...(ov.second ? { second: undefined, noSecond: true } : {}) } : undefined;
 
 /**
  * WHAT THE NEW CENTURY STANDS OUT OF ITS WALLS. From about 2005 a mid-rise
@@ -2884,9 +2891,12 @@ export class RealCityLayer {
     if (m === "notch") ring = notchRing(ring, Math.min(5, rad * (0.12 + 0.08 * h(0x1e))));
     // the player's look rides on every tier of its own family; a roof the
     // player named goes on the top tier only
-    const ovLow: VolumeOv | undefined = ov ? { ...ov, roof: undefined } : undefined;
-    const vol = (r: P2[], za: number, zb: number, top: boolean, sh = false, fk = fam) =>
-      this.addVolume(r, za, zb, fk, t, bbl, true, top, k, sh, false, top || sh ? cls : "", year, fk === fam ? (top ? ov : ovLow) : undefined);
+    // the second material on the body (the shaft, not the podium or the
+    // tiers over it)
+    const ovPart = partOv(ov);
+    const vol = (r: P2[], za: number, zb: number, top: boolean, sh = false, fk = fam, body = false) =>
+      this.addVolume(r, za, zb, fk, t, bbl, true, top, k, sh, false, top || sh ? cls : "", year,
+        fk !== fam || !ov ? undefined : { ...(body ? ov : ovPart), roof: top ? ov.roof : undefined });
     let topRing = ring;
     const podiumH = Math.min(24, Math.max(8, H * (0.12 + 0.08 * h(0x2a))));
     const podFam = GLASSY.has(fam)
@@ -2896,16 +2906,16 @@ export class RealCityLayer {
       topRing = inset(ring, 3 + 4 * h(0x2c));
       if (m === "podium+tiers") {
         const z1 = podiumH + (H - podiumH) * (0.6 + 0.15 * h(0x2d));
-        vol(topRing, podiumH, z1, false);
+        vol(topRing, podiumH, z1, false, false, fam, true);
         topRing = inset(topRing, 2.5 + 2 * h(0x2e));
         vol(topRing, z1, H, true);
-      } else vol(topRing, podiumH, H, true);
+      } else vol(topRing, podiumH, H, true, false, fam, true);
     } else if (m === "tiers" || m === "round+tiers") {
       const n = 2 + Math.floor(h(0x3a) * 3);   // two to four tiers
       let za = z0, r = ring;
       for (let i = 0; i < n; i++) {
         const zb = i === n - 1 ? H : z0 + (H - z0) * (0.45 + (0.5 * (i + 1)) / n) * (0.9 + 0.1 * h(0x3b + i));
-        vol(r, za, Math.min(H, zb), i === n - 1, i === 0 && shop);
+        vol(r, za, Math.min(H, zb), i === n - 1, i === 0 && shop, fam, i === 0);
         za = Math.min(H, zb); topRing = r;
         r = inset(r, 2 + 2.5 * h(0x3f + i));
       }
@@ -2915,7 +2925,7 @@ export class RealCityLayer {
       for (let i = 0; i < n; i++) {
         const zb = z0 + ((H - z0) * (i + 1)) / n;
         const r = shrink(ring, 1 - 0.3 * (i / (n - 1)));
-        vol(r, za, zb, i === n - 1, i === 0 && shop);
+        vol(r, za, zb, i === n - 1, i === 0 && shop, fam, true);
         za = zb; topRing = r;
       }
     } else if (m === "twist") {
@@ -2926,7 +2936,7 @@ export class RealCityLayer {
       for (let i = 0; i < n; i++) {
         const zb = z0 + ((H - z0) * (i + 1)) / n, a = (turn * i) / (n - 1), ca = Math.cos(a), sa = Math.sin(a);
         const r = ring.map(([x, y]) => [cx + ((x - cx) * ca - (y - cy) * sa) * 0.86, cy + ((x - cx) * sa + (y - cy) * ca) * 0.86] as P2);
-        vol(r, za, zb, i === n - 1, i === 0 && shop);
+        vol(r, za, zb, i === n - 1, i === 0 && shop, fam, true);
         za = zb; topRing = r;
       }
       this.feat("twist", bbl);
@@ -2942,11 +2952,11 @@ export class RealCityLayer {
       const t1: P2[] = [A, lerp(A, B, 0.5 - g), lerp(D, C, 0.5 - g), D];
       const t2: P2[] = [lerp(A, B, 0.5 + g), B, C, lerp(D, C, 0.5 + g)];
       const h2 = base + (H - base) * (0.7 + 0.15 * h(0x4c));
-      vol(t1, base, H, true);
-      vol(t2, base, h2, true);
+      vol(t1, base, H, true, false, fam, true);
+      vol(t2, base, h2, true, false, fam, true);
       topRing = t1;
     } else {
-      vol(ring, z0, H, true, shop);
+      vol(ring, z0, H, true, shop, fam, true);
     }
     this.lookSig.set(bbl, `${ov?.variant ?? this.variantOf(fam, k)}|${m}`);
     return topRing;
@@ -2960,6 +2970,8 @@ export class RealCityLayer {
    */
   private towerTop(ring: P2[], z1: number, top: number, fam: string, t: number[], bbl: string, k: number,
     kind: "auto" | "none" | "setback" | "spire" | "mast", ov?: VolumeOv) {
+    // a crown is not the body: no second material repeated on it
+    ov = partOv(ov);
     const fb = baseOf(fam);
     const glassy = GLASSY.has(fam);
     if (kind === "none") return;
@@ -4274,7 +4286,7 @@ export class RealCityLayer {
     const ok = (r: P2[] | null): r is P2[] => !!r && r.length === ring.length && ringArea(r) > 0.3 * ringArea(ring) && r.every(([x, y]) => PolyGrid.inRing(ring, x, y));
     // the style's own shape stands under whatever the player named; their
     // look rides on its parts, a roof they named on the top part only
-    const ovLow: VolumeOv | undefined = ov ? { ...ov, roof: undefined } : undefined;
+    const ovLow = partOv(ov);
     const vsig = ov?.variant ?? this.variantOf(fam, k);
     if (simple && z0 < 0.5) {
       if (style === "brutalist" && z1 > 12 && h(0xb701) < 0.7) {
@@ -4302,8 +4314,8 @@ export class RealCityLayer {
         const top = insetRing(ring, 2.2 + 1.2 * h(0xc702));
         if (ok(top)) {
           const zt = z1 - fh;
-          this.addVolume(ring, z0, zt, fam, t, bbl, true, false, k, shop, false, cls, year, ovLow);
-          this.addVolume(top, zt, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov);
+          this.addVolume(ring, z0, zt, fam, t, bbl, true, false, k, shop, false, cls, year, ov ? { ...ov, roof: undefined } : undefined);
+          this.addVolume(top, zt, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov ? { ...ovLow, roof: ov.roof } : undefined);
           this.popOuts(ring, fam, k, zt, bbl);
           this.lookSig.set(bbl, `${vsig}|setback`); this.feat("setback", bbl);
           return top;
@@ -4899,7 +4911,7 @@ export class RealCityLayer {
     const depth = ov?.depth ?? streetDepth(famKey, cls, year, seedK);
     // THE SECOND MATERIAL (BuildingDesign.second): the player's, or what a
     // building of the new century on this street does (streetSecond)
-    const second0 = ov?.second ?? (ov?.paint ? undefined : streetSecond(famKey, cls, year, seedK, depth));
+    const second0 = ov?.noSecond ? undefined : ov?.second ?? (ov?.paint ? undefined : streetSecond(famKey, cls, year, seedK, depth));
     const second = second0 && this.families[second0.facade] && !fam.glass && baseOf(second0.facade) !== baseOf(famKey)
       && (second0.at !== "top" || (zw - z0) / fam.floorH >= 4) ? second0 : undefined;
     // the owner's paint: a scheme per deed, only on the building's own
@@ -4931,7 +4943,9 @@ export class RealCityLayer {
       const wallName = "w:" + fk;
       const W = this.buf(wallName);
       // the derived top wears the building's own paint
-      W.painted(own ? livery : null, () => wallsOf(wallName, f, W, za, zb, vOff, tn, rr, own && fk0 === famKey ? second : undefined));
+      // the second material carries on up through the building's own top
+      // storey (an attic or a plant screen), so a stripe or a corner runs to the cornice
+      W.painted(own ? livery : null, () => wallsOf(wallName, f, W, za, zb, vOff, tn, rr, own ? second : undefined));
     };
     // THE BODY AND ITS TOP (topSpec). From lo to the wall head, ending in an
     // attic storey on a masonry front of four floors or more, or a louvred
@@ -4996,7 +5010,9 @@ export class RealCityLayer {
       const tops = sec?.at === "top";
       const nFl = Math.round((zw - vOff) / f.floorH);
       const zS = tops ? vOff + (nFl - (nFl >= 8 ? 2 : 1)) * f.floorH : Infinity;
-      const tAlt = (() => { const t = TINTS[baseOf(sec?.facade ?? "")] ?? [[1, 1, 1]]; return t[Math.floor(hash01(seedK ^ 0x5ec3, 3) * t.length)]; })();
+      // one colour per material, the same on every building (it was drawn
+      // per lot, so the same choice came out a different shade on each)
+      const tAlt = TINTS[baseOf(sec?.facade ?? "")]?.[0] ?? [1, 1, 1];
       const baysOf = (i: number) => { const a = rr[i], b = rr[(i + 1) % rr.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return L < 0.05 ? 0 : Math.max(1, Math.round(L / f.bayW)); };
       // THE BAYS IT TAKES (owner, 2026-12-11: "often it will just not look
       // right"). Every rule is symmetric about the front's middle and leaves
@@ -9990,12 +10006,15 @@ export class RealCityLayer {
       // crown laid at the building's height on its footprint hung in the air
       let ti = tiers.length - 1;
       tiers.forEach((tr, i) => { if (tr.top > tiers[ti].top + 0.01) ti = i; });
+      // the body, for the second material: the tier with the most wall
+      let bi = 0;
+      tiers.forEach((tr, i) => { if (tr.top - tr.base > tiers[bi].top - tiers[bi].base + 0.01) bi = i; });
       tiers.forEach((tr, i) => {
         const last = i === ti;
         // a pitched roof the player chose goes on the top tier (it was
         // dropped on every form, so a gable or a hip drew flat)
         const pitchTop = last && tr.ring.length === 4 && (d?.roof === "gable" || d?.roof === "hip");
-        this.addVolume(tr.ring, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, pitchTop, tr.base < 0.5 || last ? it.cls : "", 0, last || !ov ? ov : { ...ov, roof: undefined });
+        this.addVolume(tr.ring, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, pitchTop, tr.base < 0.5 || last ? it.cls : "", 0, !ov ? ov : { ...(i === bi ? ov : partOv(ov)), roof: last ? ov.roof : undefined });
       });
       topRing = tiers[ti].ring;
       topZ = tiers[ti].top;

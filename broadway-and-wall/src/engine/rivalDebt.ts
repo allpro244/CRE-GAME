@@ -190,7 +190,20 @@ export function syncDebt(s: GameState, r: Rival) {
  * sum is the one the walk would give, to the last bit. Only for passes that
  * write no loan (propmarket.ts bidRound's bids).
  */
-type LoanIdx = { L: unknown; desk: Map<string, { onDesk: number; byObl: Map<string, number> }>; held?: boolean };
+type LoanIdx = {
+  L: unknown; desk: Map<string, { onDesk: number; byObl: Map<string, number> }>; held?: boolean;
+  /**
+   * THE FIRMS' LINES AND JOB LOANS, read once for the pass too (perf,
+   * 2026-12-11): every desk's room added each firm's drawn line and each of
+   * the borrower's construction loans by walking the whole roster and every
+   * job, at every ask. Kept in the roster's and the jobs' own order, so each
+   * sum below adds the same numbers in the same order as the walk.
+   * `R`/`J` are the roster and job list the index was read from.
+   */
+  R: unknown; J: unknown;
+  lines: Map<string, { id: string; bal: number }[]>;
+  jobs: Map<string, { lender: string | undefined; debt: number | undefined }[]>;
+};
 let loanIdx: LoanIdx | null = null;
 export function withLoanIndex<T>(s: GameState, fn: () => T): T {
   const prev = loanIdx;
@@ -235,7 +248,26 @@ function loanIndexOf(s: GameState): LoanIdx {
     d.onDesk += v;
     if (x.obligorId !== undefined) d.byObl.set(x.obligorId, (d.byObl.get(x.obligorId) ?? 0) + v);
   }
-  return { L, desk };
+  const lines: LoanIdx["lines"] = new Map();
+  for (const r of s.rivals ?? []) {
+    if (!((r.lineBal ?? 0) > 0) || r.lineBank === undefined) continue;
+    let a = lines.get(r.lineBank);
+    if (!a) lines.set(r.lineBank, (a = []));
+    a.push({ id: r.id, bal: r.lineBal! });
+  }
+  const jobs: LoanIdx["jobs"] = new Map();
+  for (const j of s.cityJobs ?? []) {
+    if (j.firmId === undefined) continue;
+    let a = jobs.get(j.firmId);
+    if (!a) jobs.set(j.firmId, (a = []));
+    a.push({ lender: j.lender, debt: j.debt });
+  }
+  return { L, desk, R: s.rivals, J: s.cityJobs, lines, jobs };
+}
+/** The pass's index when it was read from this state's loans, roster and jobs. */
+function sideIdx(s: GameState): LoanIdx | null {
+  const ix = loanIdx;
+  return ix && ix.L === s.cityLoans && ix.R === s.rivals && ix.J === s.cityJobs ? ix : null;
 }
 /** The street loans' part of a desk's book and of one borrower's exposure to it: from the pass's index when there is one. */
 function loansOn(s: GameState, lender: string, obligorId: string): { onDesk: number; exposure: number } | null {
@@ -267,6 +299,42 @@ const atOpening = (s: GameState, opening: boolean): boolean => opening || s.mont
 /** `opening`: the desks' room as the opening books it (`deskRoom` opening: three quarters of the book less what is on the record), for a deal struck before the first month has run — which month 0 always is (`atOpening`). */
 export function deskWithRoom(s: GameState, obligorId: string, amount: number, opening = false): boolean {
   opening = atOpening(s, opening);
+  const ix = sideIdx(s);
+  if (!ix) return deskWithRoomWalk(s, obligorId, amount, opening);
+  const v = deskWithRoomIx(s, ix, obligorId, amount, opening);
+  if (memoCheck.on && v !== deskWithRoomWalk(s, obligorId, amount, opening)) throw new Error(`MEMO_CHECK deskWithRoom ${obligorId} month ${s.month}: the index's lines or jobs differ from a walk`);
+  return v;
+}
+/** deskWithRoom off the pass's index (sideIdx): the same sums, in the same order, without walking the roster and the jobs. */
+function deskWithRoomIx(s: GameState, ix: LoanIdx, obligorId: string, amount: number, opening: boolean): boolean {
+  const lenders = s.lenders ?? [];
+  const acc = new Map<string, { onDesk: number; exposure: number }>();
+  for (const l of lenders) if (l.failedM === undefined && !acc.has(l.name)) acc.set(l.name, { onDesk: 0, exposure: 0 });
+  if (!acc.size) return false;
+  for (const [name, a] of acc) {
+    const d = ix.desk.get(name);
+    if (d) { a.onDesk = d.onDesk; a.exposure = d.byObl.get(obligorId) ?? 0; }
+  }
+  for (const [bank, xs] of ix.lines) {
+    const a = acc.get(bank);
+    if (!a) continue;
+    for (const x of xs) { a.onDesk += x.bal; if (x.id === obligorId) a.exposure += x.bal; }
+  }
+  for (const j of ix.jobs.get(obligorId) ?? []) {
+    if (!(j.debt ?? 0) || !j.lender) continue;
+    const a = acc.get(j.lender);
+    if (a) a.exposure += j.debt!;
+  }
+  for (const l of lenders) {
+    if (l.failedM !== undefined) continue;
+    const a = acc.get(l.name)!;
+    const nameRoom = nameLimit(l) - a.exposure;
+    const room = opening ? l.book * 0.75 - a.onDesk : l.capital / Math.max(0.01, targetCapital(l.name)) - l.book;
+    if (Math.min(nameRoom, room) >= amount) return true;
+  }
+  return false;
+}
+function deskWithRoomWalk(s: GameState, obligorId: string, amount: number, opening: boolean): boolean {
   // `deskRoom` for every live desk off ONE pass over the record: each desk's
   // totals accumulate in the same order, so each is the number deskRoom gives.
   const lenders = s.lenders ?? [];
@@ -311,6 +379,28 @@ export function deskWithRoom(s: GameState, obligorId: string, amount: number, op
 export function deskRoom(s: GameState, l: Lender, obligorId: string, opening = false): number {
   if (l.failedM !== undefined) return 0;
   opening = atOpening(s, opening);
+  const ix = sideIdx(s);
+  if (!ix) return deskRoomWalk(s, l, obligorId, opening);
+  const v = deskRoomIx(ix, l, obligorId, opening);
+  if (memoCheck.on) {
+    const w = deskRoomWalk(s, l, obligorId, opening);
+    if (!Object.is(v, w)) throw new Error(`MEMO_CHECK deskRoom ${l.name}/${obligorId} month ${s.month}: index ${v}, walk ${w}`);
+  }
+  return v;
+}
+/** deskRoom off the pass's index (sideIdx): the same sums, in the same order, without walking the roster and the jobs. */
+function deskRoomIx(ix: LoanIdx, l: Lender, obligorId: string, opening: boolean): number {
+  const d = ix.desk.get(l.name);
+  let onDesk = d ? d.onDesk : 0, exposure = d ? d.byObl.get(obligorId) ?? 0 : 0;
+  for (const x of ix.lines.get(l.name) ?? []) { onDesk += x.bal; if (x.id === obligorId) exposure += x.bal; }
+  for (const j of ix.jobs.get(obligorId) ?? []) if (j.lender === l.name) exposure += j.debt ?? 0;
+  const nameRoom = nameLimit(l) - exposure;
+  const room = opening
+    ? l.book * 0.75 - onDesk
+    : l.capital / Math.max(0.01, targetCapital(l.name)) - l.book;
+  return Math.min(nameRoom, room);
+}
+function deskRoomWalk(s: GameState, l: Lender, obligorId: string, opening: boolean): number {
   let exposure = 0, onDesk = 0;
   const L = s.cityLoans;
   const ix = loansOn(s, l.name, obligorId);

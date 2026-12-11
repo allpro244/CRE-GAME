@@ -3,6 +3,9 @@
 // Off means net effective alone decides (engine/leasing.ts AutoCaps).
 import { AUTO_CAP_MAX, type AutoCaps } from "@/engine/leasing";
 
+/** The size limits the policy offers, in sf (a menu, not a number the engine reads). */
+const AUTO_SF_STEPS = [2_500, 5_000, 10_000, 25_000, 50_000];
+
 function Stepper({ value, start, unit, title, onChange }: {
   value: number | undefined; start: number; unit: string; title: string;
   onChange: (v: number | undefined) => void;
@@ -36,4 +39,20 @@ export function TiCapStepper({ caps, set }: { caps: AutoCaps; set: (c: AutoCaps)
   return <Stepper value={caps.ti} start={0.5} unit="mo rent / yr"
     title="Most fit-out auto-lease gives, in months of the tenant's rent per year of term ($50/sf rent, 10 years, 0.5 = $20.83/sf). A letter asking more is countered once inside the cap."
     onChange={(ti) => set({ ...caps, ti })} />;
+}
+
+/** The size limit: auto-lease only letters under this many sf (Off is any size). */
+export function SfLimitStepper({ value, set }: { value: number | undefined; set: (v: number | undefined) => void }) {
+  const at = value === undefined ? -1 : AUTO_SF_STEPS.findIndex((x) => x >= value);
+  const go = (i: number) => set(i < 0 ? undefined : AUTO_SF_STEPS[Math.min(AUTO_SF_STEPS.length - 1, i)]);
+  return (
+    <span className="seg" role="group">
+      <button type="button" className="btn btn-sm" aria-label="Smaller" disabled={at === 0} onClick={() => go(at < 0 ? AUTO_SF_STEPS.length - 1 : at - 1)}>−</button>
+      <button type="button" className={"btn btn-sm mono" + (value !== undefined ? " btn-on" : "")}
+        onClick={() => go(value === undefined ? 2 : -1)}>
+        {value === undefined ? "Any size" : `Under ${value.toLocaleString()} sf`}
+      </button>
+      <button type="button" className="btn btn-sm" aria-label="Larger" disabled={at < 0} onClick={() => go(at + 1 >= AUTO_SF_STEPS.length ? -1 : at + 1)}>+</button>
+    </span>
+  );
 }

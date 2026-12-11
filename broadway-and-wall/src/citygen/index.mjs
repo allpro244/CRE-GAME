@@ -274,7 +274,7 @@ export const STREET_PLANS = [
 // cut on it rebuilds the same town (a save without `streets` is Classic).
 export const DEFAULT_STREETS = "natural";
 
-export const CITY_PLAN = 20;   // 20: fewer, smaller big parks (island.mjs PARK_PROGRAMMES); 19: each town's own mix of traded industries (specialty.mjs); 18: each building's use set by its metro's demand (demand.mjs); 15-17: the removed region map's
+export const CITY_PLAN = 21;   // 21: the tallest tower keeps the coverage floor every other building has (citygen.mjs THE PEAK); 20: fewer, smaller big parks (island.mjs PARK_PROGRAMMES); 19: each town's own mix of traded industries (specialty.mjs); 18: each building's use set by its metro's demand (demand.mjs); 15-17: the removed region map's
 
 /**
  * THE NATURAL TOWN'S CONFIG: the classic island minus its survey seams, plus

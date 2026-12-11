@@ -225,7 +225,7 @@ export default function SchemeViewer({ height = 300, hold = false, scheme }: {
         </div>
       )}
       <div style={{ position: "absolute", left: 8, top: 6, fontSize: 11, color: "#1e2a33", textShadow: "0 0 3px rgba(255,255,255,0.9)" }}>
-        {p ? `${p.floors} floors · ${Math.round(H || p.floors * FLOOR_M)} m · delivers ${year}` : "Choose a use and floors to see the building"}
+        {p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round(H || p.floors * FLOOR_M)} m · delivers ${year}` : "Choose a use and floors to see the building"}
       </div>
       <div className="btn-row" style={{ position: "absolute", right: 6, bottom: 6, gap: 4 }}>
         <button type="button" className={"btn btn-sm" + (spin ? " btn-on" : "")} title="Turntable" onClick={() => go({ spin: !spin })}>{spin ? "■" : "▶"}</button>

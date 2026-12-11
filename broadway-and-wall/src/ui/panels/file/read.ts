@@ -416,6 +416,7 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
  */
 function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "moves">): Move[] {
   const { h, rec, bbl, debt, memo } = f;
+  const month = game.month;
   const out: Move[] = [];
   const dev = game.developments[bbl];
   if (game.workouts?.[bbl]) {
@@ -427,7 +428,16 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   if (debt.sweep) {
     out.push({ key: "sweep", tone: "urgent", verb: "Cure the covenant", line: "Covenant breached: the lender is sweeping this building's cash.", act: { kind: "bench", mode: "debt", label: "Open the debt" } });
   } else if (debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr) {
-    out.push({ key: "dscr", tone: "urgent", verb: "Fix the coverage", line: `DSCR ${debt.dscr.toFixed(2)}× is under the ${debt.minDscr.toFixed(2)}× covenant, tested each quarter end.`, act: { kind: "bench", mode: "debt", label: "Open the debt" } });
+    // THE STABILISATION HOLIDAY (debt.ts serviceLoan): coverage is not tested
+    // for the first 12 months of a note, so a building that has just delivered
+    // and is still in free rent reads a negative trailing DSCR without being in
+    // breach. It was shown as an urgent breach the month it delivered.
+    const holidayUntil = h.loan ? (h.loan.holidayUntilM ?? h.loan.originM + 12) : month;
+    if (month < holidayUntil) {
+      out.push({ key: "dscr", tone: "watch", verb: "Coverage test coming", line: `Trailing DSCR ${debt.dscr.toFixed(2)}× against a ${debt.minDscr.toFixed(2)}× covenant. Not tested until ${monthLabel(holidayUntil)}; then each quarter end, on the trailing twelve months.`, act: { kind: "bench", mode: "debt", label: "Open the debt" } });
+    } else {
+      out.push({ key: "dscr", tone: "urgent", verb: "Fix the coverage", line: `DSCR ${debt.dscr.toFixed(2)}× is under the ${debt.minDscr.toFixed(2)}× covenant, tested each quarter end.`, act: { kind: "bench", mode: "debt", label: "Open the debt" } });
+    }
   }
   if (h.sale) {
     const bids = h.sale.bids?.filter((b) => !b.dropped).length ?? 0;

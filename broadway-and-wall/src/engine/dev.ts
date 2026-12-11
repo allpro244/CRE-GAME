@@ -25,7 +25,7 @@ export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from 
 // a lot can physically carry and value.ts cannot import this file. Re-exported
 // so it is still `physicalMaxFloors` from "@/engine/dev" everywhere else.
 export { physicalMaxFloors, plateEfficiency } from "./value";
-import { depositFor, depositsOn, genAnchorTenant, leasableUses, pickName, pickSector, useVacantSf, preleaseStep, preleaseOnAuto, firmTakesPrelease, deliveryRiskDiscount, signLoi, exclusiveFeeRate } from "./leasing";
+import { depositFor, depositsOn, genAnchorTenant, leasableUses, pickName, pickSector, useVacantSf, preleaseStep, preleaseOnAuto, firmTakesPrelease, deliveryRiskDiscount, signLoi } from "./leasing";
 import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, streetHurdle, streetRead, streetHasOwnMoney, hurdleAt, transferDeed, poolHeld, firmHurdle, noteDeployed, boxBuilds, buildsWithoutBank, positionOf, dealPartners, dealPitch, sponsorShareOf, LOOKS_PER_CLOSE, firstCloseOf, firstClosedThisYear, noteFirstClose, type JvDeal, spinOnEnd, conveyedCondIdx, takeConveyedCond } from "./rivals";
 import { mindOf, capitalRow, type CapitalSource } from "./firmMind";
 import { DEPOSIT_PCT } from "./acquire";
@@ -3532,7 +3532,7 @@ function deliver(s: GameState, parcels: ParcelTable, d: Development, rec: { addr
       const flagged = s as GameState & { _signFailed?: string };
       delete flagged._signFailed;
       const before = h.tenants.length;
-      signLoi(s, built, h, { ...sg.loi, kind: "new", expiresM: s.month + 1 }, exclusiveFeeRate(h));
+      signLoi(s, built, h, { ...sg.loi, kind: "new", expiresM: s.month + 1 });
       const failed = !!flagged._signFailed || h.tenants.length <= before;
       delete flagged._signFailed;
       if (failed) lostSf += sg.sf; else placed++;

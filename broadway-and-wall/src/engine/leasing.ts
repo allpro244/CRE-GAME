@@ -1461,7 +1461,6 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
     // treated the fee owner as the operator. Skip the entire holding loop, and
     // strip any operating attachments left on older saves.
     if (h.groundLeased) {
-      delete h.broker;
       delete h.leasingHold;
       delete h.specSuites;
       delete h.makeReady;
@@ -1757,21 +1756,6 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       h.makeReady = h.makeReady.filter((m) => m.readyM > q);
       if (!h.makeReady.length) delete h.makeReady;
     }
-    // A LEASING EXCLUSIVE IS NOT A RETAINER, and charging one had the
-    // economics exactly backwards: the invoice was largest on the building
-    // that was emptiest and nothing at all arrived on the day a lease was
-    // finally signed. No house in the business works that way. They tour the
-    // space for nothing for as long as it takes and are paid a commission at
-    // the signing, which is charged where every other leasing commission in
-    // this file is charged — inside loiSigningCost, at the rate
-    // exclusiveFeeRate returns.
-    //
-    // The lapse survives the change and matters more without the retainer
-    // than it did with one. An exclusive on a building with nothing left to
-    // lease has no subject, and a free exclusive left on the file forever
-    // would quietly take six points of every renewal in a full building for
-    // work nobody did.
-    if (h.broker && vacantSf(rec, h) <= 500) delete h.broker;
 
     // --- credit events ------------------------------------------------------
     // Tenants fail. They fail far more often in a downturn, far more often
@@ -2608,8 +2592,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
     }
   }
 
-  // Two hands answer a letter: the building's auto-lease, or the owner's. A
-  // listing exclusive works the phones and does not sign.
+  // Two hands answer a letter: the building's auto-lease, or the owner's.
   autoLeaseDesk(s, parcels);
 }
 
@@ -3150,8 +3133,7 @@ export function autoLeaseYear(s: GameState): {
  *
  * Two hands answer a letter: the building's auto-lease, or the owner. On
  * auto-lease only the letters it refers (a major lease, `isMajorLease`) come
- * up; otherwise every letter does. A listing exclusive markets the space and
- * does not sign. The fee owner of a ground-leased lot is not the landlord.
+ * up; otherwise every letter does. The fee owner of a ground-leased lot is not the landlord.
  */
 export function loiNeedsPrincipal(s: GameState, l: LOI): boolean {
   const h = s.holdings[l.bbl];
@@ -3160,55 +3142,20 @@ export function loiNeedsPrincipal(s: GameState, l: LOI): boolean {
   return true;
 }
 
-// What a listing exclusive is paid on every lease signed while it holds the file.
+// What the trade charges to let a new building: the leasing commission a
+// development's pro forma carries (proforma.ts lcPsf).
 // [S~] Leasing commissions run ~4-6% of aggregate base rent over the term
 // (A.CRE glossary "Leasing Commissions"; cove.is glossary, citing CBRE); an
 // exclusive agent at 6% is the top of that range.
+//
+// THE PLAYER HAS NO LEASING EXCLUSIVE TO HIRE (2026-12-11). It raised the
+// commission to these six points and, since the player's space joined the
+// street's tour book (2026-11-11), bought nothing for them: the firm's office
+// (types.ts firmOverheadAnnual) already pays for leasing at the market's
+// standard, the pace no firm on the street exceeds (rivals.ts leaseW, capped
+// at 1). A lift over that would be a number, not a mechanism. Old saves'
+// Holding.broker flags are ignored.
 export const EXCLUSIVE_FEE = 0.06;
-/**
- * WHAT THE SIX POINTS BUY: THE BUILDING'S DRAW ON THE TOUR BOOK, x1.45 while
- * an exclusive holds it (streetRolls.ts shop, the player's candidates). A
- * looking firm's broker draws its shortlist by each building's weight; a
- * house with the listing sends the space to every shop in town and works the
- * calls, so the building is shortlisted more often. What the firm then signs
- * is untouched: the same value, the same post, the same no-loss test, so a
- * firm shown the building more often still signs the best suite on its list.
- * Measured (tools/broker-draw.mjs, 8 cities x 24 months, space held empty,
- * letters declined): x1.19 letters overall, x1.28 office, x1.32 shops, x1.10
- * sheds, ranging x0.99-x1.40 by city. 1.45 is the lift the exclusive was
- * priced on when absorption.ts ran leasing (removed 2026-11-11, when the
- * player's space joined the street's tour book; the lift went with it while
- * the fee stayed) [K].
- */
-export const EXCLUSIVE_DRAW = 1.45;
-
-/**
- * WHAT A LEASING EXCLUSIVE COSTS, AND WHEN.
- *
- * A house that takes a building on exclusively is paid six percent of the base rent over the whole term — rentPsf × sf ×
- * termM/12 — handed over at the signing alongside the fit-out, and nothing
- * whatsoever in the months when the space does not move.
- *
- * It REPLACES the in-house rate rather than stacking on top of it. Signing a
- * letter yourself has always paid a commission inside loiSigningCost — 4% on
- * a new lease, 2% on a renewal — so an exclusive that added six on top would
- * be charging you twice for one transaction. The two or four extra points are
- * the entire price of the exclusive, and what they buy is the 45% lift in
- * tenant traffic (EXCLUSIVE_DRAW, read by streetRolls.ts shop). Cheap to hold on a dead
- * building, expensive precisely when it works, which is the deal a landlord
- * actually signs.
- *
- * IT IS KEYED ON THE MANDATE, NOT ON WHOSE HAND SIGNS, and that is the whole
- * of what an exclusive right to lease says: six points on every lease signed
- * while they hold the file (Holding.broker). Signing the letter yourself does
- * not make the fee 4%. If it did, an owner could buy the 45% traffic lift and
- * never pay for it: a strictly dominant configuration rather than a control.
- * The letter card says so out loud beside the cash-to-sign line, because a fee
- * you owe whoever signs is only fair if it is not a surprise.
- */
-export function exclusiveFeeRate(h: Holding | undefined): number | undefined {
-  return h?.broker ? EXCLUSIVE_FEE : undefined;
-}
 
 // ------------------------------------------------------------- pre-built space
 //
@@ -3881,9 +3828,9 @@ export function vehiclePurse(s: GameState): number {
   return s.fund && !s.fund.settled ? Math.max(0, s.fund.cash) + Math.max(0, s.fund.uncalled) : 0;
 }
 
-/** The fee the principal pays on their own signing: an exclusive's, else the in-house 4%/2%. */
-function principalFee(h: Holding | undefined, loi: LOI): number {
-  return exclusiveFeeRate(h) ?? (loi.kind === "new" || loi.kind === "prelease" ? 0.04 : RENEWAL_SELF_FEE);
+/** The fee the principal pays on their own signing: 4% on a new lease, 2% on a renewal. */
+function principalFee(_h: Holding | undefined, loi: LOI): number {
+  return loi.kind === "new" || loi.kind === "prelease" ? 0.04 : RENEWAL_SELF_FEE;
 }
 
 /**
@@ -4519,14 +4466,10 @@ export function respondLOI(
   }
 
   let drawn = 0;
-  // Whoever holds the file the day the letter is signed is who gets paid, and
-  // an exclusive on this building takes six points of the base rent over the
-  // term instead of the 4%/2% your own leasing department costs.
-  const fee = exclusiveFeeRate(h);
   const sign = (l: LOI): string | null => {
     // a pre-lease is recorded on the job; its money moves at delivery
     if (l.kind === "prelease") return commitPrelease(next, l, rec);
-    const cost = loiSigningCash(l, fee);
+    const cost = loiSigningCash(l);
     // A FUND DEED'S LEASE IS PAID BY THE FUND. The cheque settles through the
     // vehicle (settleVehicleDeedFlow: its cash, then a call on uncalled
     // commitments, which an LPA allows for an existing investment); only what
@@ -4560,7 +4503,7 @@ export function respondLOI(
     if (!holding) return "You no longer control that building.";
     const flagged = next as GameState & { _signFailed?: string };
     delete flagged._signFailed;
-    signLoi(next, rec, holding, l, fee);
+    signLoi(next, rec, holding, l);
     // signLoi has one path that legitimately signs nothing — the space it was
     // written against went while the letter sat on the desk. That has to come
     // back as an ERROR the player sees, not as silence.

@@ -154,7 +154,7 @@ export type Lens = "use" | "expiry" | "rent" | "credit";
 export type BenchMode = "todo" | "full" | "rent" | "earn" | "building" | "debt" | "sale" | "build" | "history" | "site";
 /** One control on a bench. */
 export type LeverKey =
-  | "ask" | "letters" | "minsize" | "broker" | "spec" | "floors" | "renew" | "payers" | "empty"
+  | "ask" | "letters" | "minsize" | "spec" | "floors" | "renew" | "payers" | "empty"
   | "service" | "tax" | "plan" | "works" | "gut"
   | "loan" | "paydown" | "refi" | "cap" | "second"
   | "stake" | "land"

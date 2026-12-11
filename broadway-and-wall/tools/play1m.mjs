@@ -223,8 +223,6 @@ function manageBook() {
     if (!built || g.developments[h.bbl]) continue;
     // exclusives on anything with real vacancy — a landlord would
     const occ = E.physicalOcc(rec, h);
-    if (occ < 0.8 && !h.broker && g.cash > reserve()) { const r = E.setBroker(g, parcels, h.bbl, true); if (r?.s && !r.err) { g = r.s; bump("decisions"); dc("broker"); } }
-    if (occ > 0.93 && h.broker) { const r = E.setBroker(g, parcels, h.bbl, false); if (r?.s && !r.err) { g = r.s; bump("decisions"); dc("broker"); } }
     // refinance: balloon inside a year, or a big cash-out at a better coupon
     const rolls = NEW && E.attentionItems(g, parcels).some((a) => a.key.startsWith(`balloon:${h.bbl}:`) && a.key.endsWith(":rolls"));
     const mat = h.loan && h.loan.maturityM - g.month <= 12 && !rolls;

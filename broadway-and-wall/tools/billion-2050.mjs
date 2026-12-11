@@ -146,14 +146,7 @@ function play(cfg) {
       if (!rec || rec.class === "land" || g.developments?.[h.bbl]) continue;
       const leased = (h.tenants ?? []).reduce((a, t) => a + t.sf, 0);
       const full = rec.bldgArea > 0 && leased > rec.bldgArea * 0.88;
-      if (!full && !h.broker) {
-        const r = E.setBroker(g, parcels, h.bbl, true);
-        if (!r.err) g = r.s;
-      }
-      if (full && h.broker) {
-        const r = E.setBroker(g, parcels, h.bbl, false);
-        if (!r.err) g = r.s;
-      }
+      // (the leasing exclusive it hired here was removed 2026-12-11: it bought nothing)
     }
 
     for (const h of Object.values(g.holdings)) {

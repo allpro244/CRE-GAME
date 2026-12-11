@@ -82,7 +82,6 @@ const rollOf = (g, bbl) => {
       g = r.s;
       g.holdings[bbl].tenants = [];
       g.holdings[bbl].makeReady = [];
-      g.holdings[bbl].broker = true;
     }
     const MO = 144;
     const to80 = { [lo.bbl]: null, [hi.bbl]: null };
@@ -137,7 +136,6 @@ const rollOf = (g, bbl) => {
   g = buy.s;
   g.built[site.bbl] = { class: "office", mix: { office: 1 }, bldgArea: addSf, floors: 20, yearBuilt: 2002 };
   g.holdings[site.bbl].tenants = [];
-  g.holdings[site.bbl].broker = true;
   E.addStock(g.econ, "office", addSf);
   // occupancy of the standing office stock around it, before
   const nbhood = bbls.map((b) => E.resolveRec(parcels, g, b))
@@ -411,7 +409,6 @@ const rollOf = (g, bbl) => {
       g = r.s;
       g.holdings[bbl].tenants = [];
       g.holdings[bbl].makeReady = [];
-      g.holdings[bbl].broker = true;
     }
     const seen = { [mid30.bbl]: new Set(), [mid70.bbl]: new Set() };
     for (let m = 0; m < 48; m++) {

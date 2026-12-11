@@ -52,6 +52,12 @@ export interface PlayerItem {
   design?: BuildingDesign;
   /** a trading ground floor (the scheme's mix carries retail); absent: read off cls */
   shops?: boolean;
+  /**
+   * a job site: the share of its schedule behind it (0 at the groundbreak, 1
+   * on delivery day), with heightM then the full height it will stand. Absent:
+   * heightM is the height standing, read as that share of floors x 3.55 m.
+   */
+  prog?: number;
   /** work has stopped on the site (the developer failed, its loan was cut off, the job stalled): the frame stands, the crane is gone */
   stopped?: boolean;
 }

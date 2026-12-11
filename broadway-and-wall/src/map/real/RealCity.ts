@@ -31,6 +31,7 @@ import { NearShadow, SHADOW_FRAME, installNearShadowChunk } from "./nearShadow";
 import { FlatBuf, GRASS_U, TURF_U, grassMaterial, inRing as inRingPk, parkGeom, segDist, settsTex, turfMaterial, walkTex } from "./parks";
 import { Traffic, type Car, type Crosser, type NetRaw } from "./traffic";
 import { person, personMat, lookOf, PERSON_GAIT } from "./people";
+import { siteStage, structureOf, cranePlaces, inRing, distToRing, chords, yardSpots, CRANE_COLOURS, FENCE_COLOURS, DIG_END, POUR_END } from "./site";
 import { MORE_FORMS, SIGNATURE_FORMS, SIGNATURE_BY_KEY, SIGNATURE_MIN_H, formInEra, formFits, ellipse, rect, chamfered, star8, roundTri, yPlan, turn, type SignatureKey } from "./signature";
 import { BOOK_PICKER } from "./patternbook/register";
 import type { FacadeGroup } from "./patternbook/types";
@@ -39,6 +40,8 @@ export type { CityCtx, PlayerItem };
 
 type Ctx = CityCtx;
 type P2 = [number, number];
+/** A tower crane's head: where it stands, how high the jib is, which way it points, its reach (as a stretch of the 27 m jib) and its paint. */
+type CraneAt = { x: number; y: number; z: number; r: number; sx: number; col: number[] };
 
 // ---- small helpers ---------------------------------------------------------
 
@@ -1959,7 +1962,7 @@ interface DynLayer {
   deeds: Map<string, Deed>;
   heights: Map<string, number>;
   bays: string[];
-  cranes: { mesh: THREE.InstancedMesh; at: { x: number; y: number; r: number }[] } | null;
+  cranes: { mesh: THREE.InstancedMesh; at: CraneAt[] } | null;
 }
 
 // ---- the layer -------------------------------------------------------------
@@ -1996,6 +1999,8 @@ export class RealCityLayer {
   private sun = new THREE.DirectionalLight(0xffe6c8, 3.4);
   private hemi = new THREE.HemisphereLight(0xc6d8ee, 0x8a7d6a, 0.6);
   private families: Record<string, Family> = {};
+  /** writes depth and no colour: the ground round a dug hole, so what is below street level shows only through the hole (buildSite) */
+  private maskMat = new THREE.MeshBasicMaterial({ colorWrite: false });
   private trimMat = new THREE.MeshStandardMaterial({ color: 0xd8d0be, roughness: 0.75, vertexColors: true, envMapIntensity: 0.3 });
   private darkMat = new THREE.MeshStandardMaterial({ color: 0x2a2d30, roughness: 0.5, metalness: 0.4, vertexColors: true });
   private roofMat = new THREE.MeshStandardMaterial({ color: 0x6b6862, roughness: 0.95, vertexColors: true, envMapIntensity: 0.15, map: roofTex() });
@@ -3891,56 +3896,341 @@ export class RealCityLayer {
   }
 
   /**
-   * A BUILDING SITE, BY STAGE. Plywood hoarding round the lot from the first
-   * day. Under a fifth of the way: a dug pit with an excavator in it. Past
-   * that: a frame rising floor by floor — columns and slabs — with the
-   * cladding following two floors behind it, so the top of a rising tower is
-   * always open steel and concrete, and the cladding closes the last of it
-   * just before delivery. Progress is the job's own (heightM / full height).
+   * A BUILDING SITE, BY STAGE (site.ts). The job is the building that was
+   * designed, going up: its own footprint, its own tiers, its own skin.
+   *
+   *  - THE DIG: a real hole, walled with piles and lagging, a ramp down one
+   *    side, an excavator loading a tipper; then the pour, with the pump's
+   *    boom out over a concrete mat and a mixer waiting behind it.
+   *  - THE FRAME, by how the building is framed (structureOf): a concrete
+   *    tower's slabs with the core climbing ahead, formwork and rebar on the
+   *    top deck and a screen round the top floors; a steel frame's primed
+   *    columns, edge beams and decks, its top floor still open beams; a low
+   *    timber building's subfloors and stud walls, house wrap on the floor
+   *    below them.
+   *  - THE SKIN: the building's own facade, following the frame up, on each
+   *    tier of its form.
+   *  - THE SITE: a fence round the lot in the site's paint, a shed over the
+   *    sidewalk, a hoist on the face, the site office, toilets, a skip and
+   *    stock in the yard, crews on the deck. A tower crane (two on a big
+   *    plate) climbing a couple of floors clear of the top, or a truck crane
+   *    on a low job. A tree and a flag the month it tops out.
+   *  - WORK STOPPED: no crane and no hoist, the steel rusting, the screen
+   *    gone in places, a blue tarp on the deck, a grey fence.
+   *
+   * Returns the height that stands, for picking.
    */
-  private buildSite(ring: P2[], it: PlayerItem, k: number, cx: number, cy: number) {
-    const FL = 3.55;
-    const full = Math.max(FL, it.floors * FL);
-    const h = Math.max(1, it.heightM);
-    const prog = Math.min(1, h / full);
-    // the hoarding, 1.5 m outside the footprint
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[i], b = ring[(i + 1) % ring.length];
-      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (L < 2) continue;
-      const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
-      const ox = uy * 1.5, oy = -ux * 1.5;      // outward for a counter-clockwise ring
-      for (let t = 1.2; t < L; t += 2.44) this.putInst("hoard", a[0] + ux * t + ox, a[1] + uy * t + oy, 0.15, 1, Math.atan2(uy, ux), it.bbl);
-    }
-    const tri = (z: number, buf: string, col: number[]) => {
+  private buildSite(ring: P2[], lot: P2[], it: PlayerItem, k: number, cx: number, cy: number,
+    look: { fam: string; tint: number[]; ov?: VolumeOv; shop: boolean; tiers: { ring: P2[]; base: number; top: number }[] | null },
+    craneAt: CraneAt[]): number {
+    const n = Math.max(1, Math.round(it.floors));
+    const full = it.prog !== undefined ? Math.max(3, it.heightM) : n * 3.55;
+    const FL = full / n;
+    const t = it.prog ?? Math.min(1, it.heightM / full);
+    const st = siteStage(t, n, it.stopped);
+    const kind = structureOf(it.cls, n);
+    const bbl = it.bbl, stopped = !!it.stopped;
+    const rnd = (s: number) => hash01(k, 900 + s);
+    const ccw = (r: P2[]) => (ringArea(r) < 0 ? r.slice().reverse() : r);
+    ring = ccw(ring); lot = ccw(lot);
+    const T = this.buf("trim");
+    // ---- the site's own paint ----
+    const fenceCol = stopped ? [0.5, 0.5, 0.48] : FENCE_COLOURS[Math.floor(rnd(1) * FENCE_COLOURS.length)];
+    const craneCol = CRANE_COLOURS[Math.floor(rnd(2) * CRANE_COLOURS.length)];
+    const SCREENS = [[0.93, 0.74, 0.16], [0.16, 0.34, 0.6], [0.92, 0.92, 0.9], [0.85, 0.36, 0.12]];
+    const screenCol = SCREENS[Math.floor(rnd(3) * SCREENS.length)];
+    const CONC = [0.74, 0.74, 0.72], FORM = [0.78, 0.58, 0.36], TIMBER = [0.86, 0.72, 0.5], WRAP = [0.94, 0.95, 0.96];
+    const STEEL = stopped ? [0.48, 0.27, 0.17] : rnd(4) < 0.5 ? [0.62, 0.22, 0.16] : [0.45, 0.48, 0.5];
+    const RUST = [0.55, 0.3, 0.18], DECK = [0.6, 0.62, 0.63], EARTH = [0.5, 0.38, 0.27];
+    const HIVIS = [[1, 0.55, 0.1], [0.85, 0.95, 0.2], [1, 0.55, 0.1]];
+    // ---- drawing helpers, all into one buffer ----
+    const t0 = T.count;
+    const flat = (r: P2[], z: number, col: number[], up = true) => {
       let tris: number[][] = [];
-      try { tris = THREE.ShapeUtils.triangulateShape(ring.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch { return; }
-      const B = this.buf(buf); const b0 = B.count;
-      for (const t of tris) B.tri([ring[t[0]][0], ring[t[0]][1], z], [ring[t[1]][0], ring[t[1]][1], z], [ring[t[2]][0], ring[t[2]][1], z], [0, 0, 1], col);
-      this.note(it.bbl, buf, b0);
+      try { tris = THREE.ShapeUtils.triangulateShape(r.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch { return; }
+      for (const tr of tris) {
+        const a = [r[tr[0]][0], r[tr[0]][1], z], b = [r[tr[1]][0], r[tr[1]][1], z], c = [r[tr[2]][0], r[tr[2]][1], z];
+        if (up) T.tri(a, b, c, [0, 0, 1], col); else T.tri(a, c, b, [0, 0, -1], col);
+      }
     };
-    if (prog < 0.2) {
-      tri(0.05, "trim", [0.62, 0.47, 0.33]);                   // the pit, raw earth
-      this.putInst("digger", cx, cy, 0.06, 1, hash01(k, 3) * 6.28, it.bbl);
-      return;
-    }
-    // the clad part, two floors (more early on) behind the frame
-    const lag = FL * (prog < 0.5 ? 3 : 2);
-    const clad = prog > 0.97 ? h : Math.max(0, h - lag);
-    if (clad > FL) this.addVolume(ring, 0, clad, "frame", [1, 1, 1], it.bbl, false, false, k);
-    // the open frame above it: a slab every floor, a column every 6 m round the edge
-    for (let z = Math.max(FL, Math.ceil(clad / FL) * FL); z <= h + 0.01; z += FL) tri(z, "trim", [0.82, 0.82, 0.8]);
-    if (h - clad > 0.5) {
-      for (let i = 0; i < ring.length; i++) {
-        const a = ring[i], b = ring[(i + 1) % ring.length];
+    // a band of wall round a ring, `out` metres outside it; facing out, in, or both
+    const band = (r: P2[], z0: number, z1: number, col: number[], out = 0, faces: "out" | "in" | "both" = "out", skip?: (i: number) => boolean) => {
+      if (z1 - z0 < 0.02) return;
+      for (let i = 0; i < r.length; i++) {
+        if (skip?.(i)) continue;
+        const a = r[i], b = r[(i + 1) % r.length];
         const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        const n = Math.max(1, Math.round(L / 6));
-        for (let j = 0; j < n; j++) {
-          const t = j / n;
-          this.putInst("steel", a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, clad, 1, 0, it.bbl, undefined, (h - clad) / 3.55);
+        if (L < 0.05) continue;
+        const nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L;
+        const A = [a[0] + nx * out, a[1] + ny * out], B = [b[0] + nx * out, b[1] + ny * out];
+        const uv = [[0, z0 / 4], [L / 4, z0 / 4], [L / 4, z1 / 4], [0, z1 / 4]];
+        if (faces !== "in") T.quad([A[0], A[1], z0], [B[0], B[1], z0], [B[0], B[1], z1], [A[0], A[1], z1], [nx, ny, 0], uv, col);
+        if (faces !== "out") T.quad([A[0], A[1], z1], [B[0], B[1], z1], [B[0], B[1], z0], [A[0], A[1], z0], [-nx, -ny, 0], uv, col);
+      }
+    };
+    // a slab with a visible edge
+    const slab = (r: P2[], z: number, col: number[], th = 0.3) => { flat(r, z, col); band(r, z - th, z, [col[0] * 0.92, col[1] * 0.92, col[2] * 0.92]); };
+    // a beam from p to q, its top at z
+    const beam = (p: P2, q: P2, z: number, w: number, d: number, col: number[]) => {
+      const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (L < 0.3) return;
+      const ux = (q[0] - p[0]) / L, uy = (q[1] - p[1]) / L, ox = -uy * w / 2, oy = ux * w / 2;
+      const P = (s: P2, o: number, zz: number) => [s[0] + ox * o, s[1] + oy * o, zz];
+      T.quad(P(p, -1, z), P(q, -1, z), P(q, 1, z), P(p, 1, z), [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], col);
+      T.face([P(p, 1, z - d), P(q, 1, z - d), P(q, 1, z), P(p, 1, z)], [-uy, ux, 0], col);
+      T.face([P(p, -1, z - d), P(q, -1, z - d), P(q, -1, z), P(p, -1, z)], [uy, -ux, 0], col);
+    };
+    const randIn = (r: P2[], s: number): P2 | null => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of r) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      for (let i = 0; i < 12; i++) {
+        const x = x0 + (x1 - x0) * rnd(s * 31 + i), y = y0 + (y1 - y0) * rnd(s * 37 + i + 500);
+        if (inRing(x, y, r) && distToRing(x, y, r) > 1.5) return [x, y];
+      }
+      return null;
+    };
+    const worker = (x: number, y: number, z: number, s: number) => this.putInst("person", x, y, z, 1, rnd(s) * 6.28, bbl, HIVIS[s % HIVIS.length]);
+
+    // ---- which sides face the street (the frontage) ----
+    const front = lot.map((a, i) => {
+      const b = lot[(i + 1) % lot.length];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 4) return false;
+      const nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L;
+      const g = this.groundAt((a[0] + b[0]) / 2 + nx * 4, (a[1] + b[1]) / 2 + ny * 4);
+      return g === "walk" || g === "road";
+    });
+    if (!front.some(Boolean)) {
+      // no street found beside the lot: call its longest side the front
+      let li = 0, lm = 0;
+      lot.forEach((a, i) => { const b = lot[(i + 1) % lot.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > lm) { lm = L; li = i; } });
+      front[li] = true;
+    }
+    const lotEdge = (i: number) => {
+      const a = lot[i], b = lot[(i + 1) % lot.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      return { a, b, L, ux: (b[0] - a[0]) / L, uy: (b[1] - a[1]) / L, nx: (b[1] - a[1]) / L, ny: -(b[0] - a[0]) / L };
+    };
+    // the footprint's side nearest the longest frontage: the hoist and the ramp go there
+    let fi = front.findIndex(Boolean), fl = 0;
+    front.forEach((f, i) => { if (f) { const L = lotEdge(i).L; if (L > fl) { fl = L; fi = i; } } });
+    const fe = lotEdge(fi);
+    const fmx = (fe.a[0] + fe.b[0]) / 2, fmy = (fe.a[1] + fe.b[1]) / 2;
+    let ri = 0, rd = Infinity;
+    ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]; const d = Math.hypot((a[0] + b[0]) / 2 - fmx, (a[1] + b[1]) / 2 - fmy); if (d < rd) { rd = d; ri = i; } });
+
+    // ---- the fence round the lot, and the shed over the sidewalk ----
+    if (st.fence) {
+      for (let i = 0; i < lot.length; i++) {
+        const e = lotEdge(i);
+        if (e.L < 2) continue;
+        for (let s = 1.22; s < e.L; s += 2.44) {
+          // a stopped job's fence leans and has gaps in it
+          if (stopped && rnd(1000 + i * 97 + s) < 0.12) continue;
+          const lean = stopped ? (rnd(2000 + i * 97 + s) - 0.5) * 0.25 : 0;
+          this.putInst("hoard", e.a[0] + e.ux * s + e.nx * 0.4, e.a[1] + e.uy * s + e.ny * 0.4, 0.02, 1, Math.atan2(e.uy, e.ux) + lean, bbl, fenceCol);
+        }
+        if (st.shed && front[i] && n >= 4) {
+          const shedCol = rnd(5) < 0.6 ? [0.2, 0.33, 0.24] : [0.22, 0.3, 0.45];
+          for (let s = 1.5; s + 1.4 < e.L; s += 3.0) this.putInst("shed", e.a[0] + e.ux * s + e.nx * 0.5, e.a[1] + e.uy * s + e.ny * 0.5, 0, 1, Math.atan2(e.uy, e.ux), bbl, shedCol);
         }
       }
     }
+    // ---- the yard: site office, toilets, skip, stock ----
+    const yard = yardSpots(lot, ring);
+    if (t < 0.95) {
+      const kinds: [string, number[]][] = [["trailer", rnd(6) < 0.5 ? [0.93, 0.93, 0.9] : [0.25, 0.38, 0.6]], ["toilet", rnd(7) < 0.5 ? [0.2, 0.42, 0.75] : [0.25, 0.55, 0.3]], ["skip", rnd(8) < 0.5 ? [0.85, 0.42, 0.12] : [0.25, 0.4, 0.3]], ["pallets", [0.72, 0.68, 0.6]]];
+      yard.slice(0, kinds.length).forEach((p, i) => {
+        if (stopped && i > 1) return;
+        const [kd, col] = kinds[i];
+        this.putInst(kd, p.x, p.y, 0.02, 1, p.r, bbl, col);
+        if (i === 0 && !stopped) worker(p.x + Math.cos(p.r) * 5.5, p.y + Math.sin(p.r) * 5.5, 0.02, 1);
+      });
+      if (stopped) for (let i = 0; i < 6; i++) { const p = randIn(lot, 60 + i); if (p && !inRing(p[0], p[1], ring)) this.putInst("bush", p[0], p[1], 0, 0.7 + rnd(70 + i) * 0.6, rnd(80 + i) * 6.28, bbl, [0.34, 0.45, 0.22], 0.6); }
+    }
+
+    // ---- THE DIG ----
+    if (st.dig) {
+      const depth = st.pour ? 6 : Math.max(1.5, 6 * Math.min(1, t / (DIG_END * 0.85)));
+      const z = -depth;
+      // the ground round the hole hides what lies under it: a skirt that writes
+      // depth and no colour, so the pit reads as a hole and not as an x-ray
+      const M = this.buf("mask"), m0 = M.count;
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i + 1) % ring.length], c = ring[(i + 2) % ring.length];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) continue;
+        const nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L, W = 40;
+        M.quad([a[0], a[1], -0.03], [b[0], b[1], -0.03], [b[0] + nx * W, b[1] + ny * W, -0.03], [a[0] + nx * W, a[1] + ny * W, -0.03], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], [1, 1, 1]);
+        const L2 = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1, mx = (c[1] - b[1]) / L2, my = -(c[0] - b[0]) / L2;
+        M.face([[b[0], b[1], -0.03], [b[0] + nx * W, b[1] + ny * W, -0.03], [b[0] + mx * W, b[1] + my * W, -0.03]], [0, 0, 1], [1, 1, 1]);
+      }
+      this.note(bbl, "mask", m0);
+      // the walls of the hole (soldier piles and lagging), its floor, a guard rail
+      band(ring, z, 0.05, [0.42, 0.36, 0.3], 0, "in");
+      band(ring, 0.05, 1.1, [0.92, 0.82, 0.2], 0.4, "both", (i) => rnd(3000 + i) < 0.15);
+      if (st.pour) {
+        // the mat, poured from the far end toward the ramp; rebar where it is not yet poured
+        flat(ring, z + 0.02, [0.55, 0.38, 0.26]);
+        const share = Math.min(1, (t - DIG_END) / (POUR_END - DIG_END));
+        const shrink = (f: number) => ring.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f] as P2);
+        flat(shrink(Math.sqrt(Math.max(0.05, share))), z + 0.35, [0.72, 0.72, 0.7]);
+        const pe = lotEdge(fi), px = fmx + pe.nx * 4.5, py = fmy + pe.ny * 4.5;
+        // the pump at the curb, its boom out over the work, a mixer behind it
+        if (!stopped) {
+          this.putInst("pumptruck", px, py, 0.02, 1, Math.atan2(-pe.ny, -pe.nx), bbl, [0.92, 0.92, 0.9]);
+          this.putInst("mixer", px + pe.ux * 12, py + pe.uy * 12, 0.02, 1, Math.atan2(pe.uy, pe.ux), bbl, [0.95, 0.95, 0.93]);
+          for (let i = 0; i < 4; i++) { const p = randIn(ring, 40 + i); if (p) worker(p[0], p[1], z + 0.35, i); }
+        }
+      } else {
+        flat(ring, z + 0.02, EARTH);
+        // the ramp down, along the side nearest the street
+        const a = ring[ri], b = ring[(ri + 1) % ring.length];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L > 14) {
+          const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, ix = -uy, iy = ux;   // inward for counter-clockwise
+          const len = Math.min(L * 0.7, depth * 6), s0 = L * 0.12;
+          const P = (s: number, o: number, zz: number) => [a[0] + ux * s + ix * o, a[1] + uy * s + iy * o, zz];
+          T.face([P(s0, 0.2, 0.02), P(s0, 5.2, 0.02), P(s0 + len, 5.2, z + 0.03), P(s0 + len, 0.2, z + 0.03)], [0, 0, 1], [0.58, 0.45, 0.32]);
+          T.face([P(s0, 5.2, 0.02), P(s0 + len, 5.2, z + 0.03), P(s0, 5.2, z + 0.03)], [ix, iy, 0], [0.46, 0.36, 0.27]);
+          if (!stopped) this.putInst("dumptruck", ...P(s0 + len + 6, 3.0, z + 0.03) as [number, number, number], 1, Math.atan2(uy, ux), bbl, [0.92, 0.72, 0.16]);
+        }
+        // the excavator, and a spoil heap
+        if (!stopped) {
+          this.putInst("digger", cx, cy, z + 0.03, 1, rnd(9) * 6.28, bbl);
+          for (let i = 0; i < 2; i++) { const p = randIn(ring, 50 + i); if (p) worker(p[0], p[1], z + 0.03, i); }
+        }
+      }
+      this.note(bbl, "trim", t0);
+      this.siteCrane(ring, cx, cy, -depth, 30, n, craneCol, st.crane, k, bbl, craneAt, yard);
+      return 1;
+    }
+
+    // ---- THE FRAME AND THE SKIN, tier by tier ----
+    const segs = (look.tiers?.length ? look.tiers : [{ ring, base: 0, top: full }]).map((s) => ({ ring: ccw(s.ring), base: s.base, top: s.top }));
+    const zFrame = st.frame * FL, zClad = st.clad >= n ? full : st.clad * FL;
+    let top = 0;
+    // the ground floor slab: the mat poured at the bottom of the dig is now the floor
+    for (const sg of segs) {
+      const zc = Math.min(sg.top, zClad), zf = Math.min(sg.top, zFrame);
+      if (zf <= sg.base + 0.05) continue;
+      top = Math.max(top, zf);
+      const groundShop = look.shop && sg.base < 0.5;
+      if (zc > sg.base + 0.5) {
+        const closed = zc >= sg.top - 0.01;
+        this.addVolume(sg.ring, sg.base, zc, look.fam, look.tint, bbl, closed, false, k, groundShop, false, sg.base < 0.5 ? it.cls : "", 0, look.ov);
+      }
+      if (zf <= Math.max(zc, sg.base) + 0.05) continue;
+      const z0 = Math.max(zc, sg.base);
+      const topLevel = Math.round(zf / FL);
+      // the levels of this tier above the skin
+      const levels: number[] = [];
+      for (let f = Math.floor(z0 / FL + 0.01) + 1; f <= topLevel; f++) levels.push(f * FL);
+      // columns round the edge, a metre in, every 6 m
+      const posts: P2[] = [];
+      sg.ring.forEach((a, i) => {
+        const b = sg.ring[(i + 1) % sg.ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L < 1) return;
+        const m = Math.max(1, Math.round(L / 6));
+        for (let j = 0; j < m; j++) {
+          const x = a[0] + (b[0] - a[0]) * (j / m), y = a[1] + (b[1] - a[1]) * (j / m);
+          posts.push([x + (cx - x) * 0.04, y + (cy - y) * 0.04]);
+        }
+      });
+      const zTopDeck = levels.length ? levels[levels.length - 1] : zf;
+      if (kind === "wood") {
+        // house wrap on the storey above the skin, stud walls above that
+        const zw = Math.min(zf, z0 + FL);
+        band(sg.ring, z0, zw, WRAP, 0.02);
+        for (const z of levels) flat(sg.ring, z, TIMBER);
+        for (let lv = zw; lv < zf - 0.1; lv += FL) {
+          sg.ring.forEach((a, i) => {
+            const b = sg.ring[(i + 1) % sg.ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+            for (let s = 1.22; s < L - 0.5; s += 2.44) this.putInst("studs", a[0] + ux * s - uy * 0.1, a[1] + uy * s + ux * 0.1, lv, 1, Math.atan2(uy, ux), bbl, TIMBER, FL - 0.05);
+          });
+        }
+      } else if (kind === "steel") {
+        // primed columns the full open height; an edge beam at every level,
+        // a metal deck on all but the top one, which is still open beams
+        for (const p of posts) this.putInst("steel", p[0], p[1], z0, 1, 0, bbl, STEEL, (zf - z0) / 3.55);
+        for (const z of levels) band(sg.ring, z - 0.45, z, STEEL, 0, "both");
+        levels.forEach((z, i) => { if (i < levels.length - 1 || st.toppedOut) slab(sg.ring, z - 0.1, DECK, 0.15); });
+        let li = 0, lm = 0;
+        sg.ring.forEach((a, i) => { const b = sg.ring[(i + 1) % sg.ring.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > lm) { lm = L; li = i; } });
+        const a = sg.ring[li], b = sg.ring[(li + 1) % sg.ring.length], ux = (b[0] - a[0]) / lm, uy = (b[1] - a[1]) / lm;
+        if (!st.toppedOut) {
+          for (const [p, q] of chords(sg.ring, ux, uy, 6)) beam(p, q, zTopDeck, 0.35, 0.5, STEEL);
+          for (const [p, q] of chords(sg.ring, -uy, ux, 3)) beam(p, q, zTopDeck - 0.5, 0.2, 0.3, STEEL);
+        }
+      } else {
+        // concrete: slabs with their edges, columns up the open floors
+        for (const p of posts) this.putInst("steel", p[0], p[1], z0, 1, 0, bbl, stopped ? [0.62, 0.6, 0.57] : CONC, (zf - z0) / 3.55);
+        levels.forEach((z, i) => slab(sg.ring, z, !st.toppedOut && i === levels.length - 1 ? FORM : CONC));
+        // rebar waiting on the column heads for the next lift
+        if (!st.toppedOut) for (const p of posts) this.putInst("rebar", p[0], p[1], zTopDeck, 1, 0, bbl, RUST);
+      }
+      // a blue tarp left on a stopped job's top deck
+      if (stopped && levels.length) {
+        const f = 0.45 + rnd(11) * 0.2;
+        flat(sg.ring.map(([x, y]) => [cx + (x - cx) * f + (rnd(12) - 0.5) * 4, cy + (y - cy) * f + (rnd(13) - 0.5) * 4] as P2), zTopDeck + 0.04, [0.2, 0.36, 0.7]);
+      }
+      // crews on the top deck
+      if (!stopped) for (let i = 0; i < (n > 10 ? 5 : 3); i++) { const p = randIn(sg.ring, 20 + i + Math.round(sg.base)); if (p) worker(p[0], p[1], zTopDeck, i); }
+      // the climbing screen round the top floors of a tower, while it rises
+      if (kind !== "wood" && n >= 8 && !st.toppedOut) {
+        band(sg.ring, Math.max(z0, zf - 1.8 * FL), zf + 1.2, screenCol, 0.7, "both", stopped ? (i) => rnd(4000 + i) < 0.45 : undefined);
+      }
+    }
+    // ---- the core, climbing ahead of a tower's slabs ----
+    let coreTop = top;
+    if (kind !== "wood" && n >= 8) {
+      let li = 0, lm = 0;
+      ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > lm) { lm = L; li = i; } });
+      const a = ring[li], b = ring[(li + 1) % ring.length], ux = (b[0] - a[0]) / lm, uy = (b[1] - a[1]) / lm;
+      let s0 = Infinity, s1 = -Infinity, o0 = Infinity, o1 = -Infinity;
+      for (const [x, y] of ring) { const s = (x - cx) * ux + (y - cy) * uy, o = -(x - cx) * uy + (y - cy) * ux; s0 = Math.min(s0, s); s1 = Math.max(s1, s); o0 = Math.min(o0, o); o1 = Math.max(o1, o); }
+      const hs = Math.min(9, (s1 - s0) * 0.16), ho = Math.min(6, (o1 - o0) * 0.17);
+      const C = (s: number, o: number): P2 => [cx + ux * s - uy * o, cy + uy * s + ux * o];
+      const core = ccw([C(-hs, -ho), C(hs, -ho), C(hs, ho), C(-hs, ho)]);
+      coreTop = st.toppedOut ? top + 3.2 : top + (kind === "concrete" ? 2 * FL : 0.5);
+      if (st.clad < n) { band(core, Math.max(0, zClad - FL), coreTop, [0.68, 0.68, 0.66]); flat(core, coreTop, [0.64, 0.64, 0.62]); }
+    }
+    // ---- the hoist up the street face ----
+    if (st.hoist) {
+      const a = ring[ri], b = ring[(ri + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L, s = 0.3 + rnd(14) * 0.4;
+      const hx = a[0] + (b[0] - a[0]) * s + nx * 1.2, hy = a[1] + (b[1] - a[1]) * s + ny * 1.2;
+      this.putInst("hoistmast", hx, hy, 0, 1, 0, bbl, undefined, top + 2.5);
+      this.putInst("hoistcar", hx - nx * 0.6, hy - ny * 0.6, top * rnd(15), 1, Math.atan2(b[1] - a[1], b[0] - a[0]), bbl, [0.92, 0.6, 0.12]);
+    }
+    // ---- topping out: a tree and a flag on the top ----
+    if (st.toppingOut) {
+      const p = randIn(ring, 90) ?? [cx, cy];
+      this.putInst("pine", p[0], p[1], top, 0.4, 0, bbl);
+      this.putInst("flag", p[0] + 2.5, p[1], top, 1, rnd(16) * 6.28, bbl, rnd(17) < 0.5 ? [0.8, 0.15, 0.15] : [0.15, 0.3, 0.7]);
+    }
+    this.note(bbl, "trim", t0);
+    this.siteCrane(ring, cx, cy, 0, Math.max(top, coreTop) + Math.max(9, 2.5 * FL), n, craneCol, st.crane, k, bbl, craneAt, yard);
+    return Math.max(1, top);
+  }
+
+  /**
+   * THE CRANE. A tower crane climbs with the building, its jib kept a couple
+   * of floors clear of the highest work, so it is never swallowed by the
+   * frame it is lifting; a low job (three floors or fewer) gets a truck crane
+   * in the yard instead.
+   */
+  private siteCrane(ring: P2[], cx: number, cy: number, z0: number, zTop: number, n: number, col: number[], on: boolean, k: number, bbl: string, craneAt: CraneAt[], yard: { x: number; y: number; r: number }[]) {
+    if (!on) return;
+    if (n <= 3) {
+      const p = yard[yard.length - 1];
+      if (p) this.putInst("mobilecrane", p.x, p.y, 0.02, 1, hash01(k, 33) * 6.28, bbl, col);
+      return;
+    }
+    const zz = Math.max(z0 + 22, zTop);
+    cranePlaces(ring, cx, cy).forEach((c, i) => {
+      this.putInst("cmast", c.x, c.y, z0, 1, 0, bbl, col, zz - z0);
+      craneAt.push({ x: c.x, y: c.y, z: zz, r: hash01(k, 31 + i) * 6.28, sx: c.reach / 27, col });
+    });
   }
 
   /**
@@ -6793,8 +7083,57 @@ export class RealCityLayer {
       case "pile": return { g: merge([cyl(0.28, 2.8, 0, 8)]), mat: new THREE.MeshStandardMaterial({ color: 0x4a3c30, roughness: 0.95 }) };
       case "railing": return { g: merge([box(0.08, 0.08, 1.05, -1.6, 0, 0), box(3.3, 0.06, 0.06, 0, 0, 1.0), box(3.3, 0.04, 0.04, 0, 0, 0.55)]), mat: new THREE.MeshStandardMaterial({ color: 0x2c3236, roughness: 0.5, metalness: 0.6 }) };
       case "bench": return { g: merge([box(1.8, 0.5, 0.08, 0, 0, 0.42), box(1.8, 0.06, 0.45, 0, 0.24, 0.5), box(0.08, 0.45, 0.42, -0.8, 0, 0), box(0.08, 0.45, 0.42, 0.8, 0, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.8 }) };
-      case "steel": return { g: merge([box(0.45, 0.45, 3.55, 0, 0, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0x8a5a3c, roughness: 0.6, metalness: 0.3 }) };
-      case "hoard": return { g: merge([box(2.42, 0.06, 2.4, 0, 0, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0xc9a46a, roughness: 0.9 }) };
+      // ---- THE JOB SITE (buildSite; site.ts) -------------------------------
+      // a column of the frame, 3.55 m and stretched to the height it stands
+      // (painted by the instance: concrete, primed steel, or rust on a stopped job)
+      case "steel": return { g: merge([box(0.45, 0.45, 3.55, 0, 0, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, metalness: 0.15 }), colored: true };
+      case "hoard": return { g: merge([box(2.42, 0.06, 2.4, 0, 0, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), colored: true };
+      // rebar dowels left standing out of a column head for the next lift
+      case "rebar": return { g: merge([-0.14, 0.14].flatMap((x) => [-0.14, 0.14].map((y) => box(0.05, 0.05, 1.3, x, y, 0)))), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.4 }), colored: true };
+      // a stud wall panel, 2.44 m wide and 1 m tall (stretched to the storey): plates and studs at 16 in
+      case "studs": return { g: merge([box(2.44, 0.14, 0.06, 0, 0, 0), box(2.44, 0.14, 0.06, 0, 0, 0.94), ...[0, 1, 2, 3, 4, 5, 6].map((i) => box(0.05, 0.14, 1, -1.2 + i * 0.4, 0, 0))]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), colored: true };
+      // a 3 m bay of sidewalk shed: a deck on posts over the footway, a plywood parapet (outward is -y)
+      case "shed": return { g: merge([box(3.0, 2.9, 0.3, 0, -1.45, 2.9), box(3.0, 0.06, 0.9, 0, -2.9, 3.2), box(0.16, 0.16, 2.9, -1.4, -2.8, 0), box(0.16, 0.16, 2.9, 1.4, -2.8, 0), box(0.16, 0.16, 2.9, -1.4, -0.1, 0), box(0.16, 0.16, 2.9, 1.4, -0.1, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), colored: true };
+      // a tower crane's mast: four chords, 1 m and stretched to its height (a lattice from any distance)
+      case "cmast": return { g: merge([-0.7, 0.7].flatMap((x) => [-0.7, 0.7].map((y) => box(0.22, 0.22, 1, x, y, 0)))), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.3 }), colored: true };
+      // its head, which slews: the slewing unit and cab, the tower top, a
+      // lattice jib 27 m long (stretched to the reach), the counter-jib and its
+      // ballast, the tie from the tower top, and the trolley with a load on the hook
+      case "chead": {
+        const parts = [box(2.2, 2.2, 2.0, 0, 0, 0), box(1.7, 1.5, 1.9, 1.4, 1.45, 0.1), box(0.9, 0.9, 5, 0, 0, 2.0),
+          box(27, 0.18, 0.18, 14.5, -0.55, 2.0), box(27, 0.18, 0.18, 14.5, 0.55, 2.0), box(27, 0.18, 0.18, 14.5, 0, 3.15),
+          box(10, 1.4, 0.4, -5.5, 0, 2.0), box(2.6, 2.2, 2.4, -9.2, 0, 0.6),
+          box(1.2, 1.3, 0.5, 18, 0, 1.4), box(0.07, 0.07, 13, 18, 0, -11.6), box(0.6, 0.6, 0.6, 18, 0, -12.2), box(3.0, 1.2, 0.6, 18, 0, -13.0)];
+        // the jib's web: a diagonal every 1.5 m between the bottom chords and the top one
+        for (let x = 1.5; x < 28; x += 1.5) parts.push(new THREE.BoxGeometry(0.12, 0.12, 1.6).rotateY((x / 1.5) % 2 ? 0.75 : -0.75).translate(x, 0, 2.6));
+        // the tie, tower top to the jib two thirds out, and back to the ballast
+        const tie = (x0: number, z0: number, x1: number, z1: number) => { const L = Math.hypot(x1 - x0, z1 - z0); parts.push(new THREE.BoxGeometry(L, 0.08, 0.08).rotateY(-Math.atan2(z1 - z0, x1 - x0)).translate((x0 + x1) / 2, 0, (z0 + z1) / 2)); };
+        tie(0, 7, 19, 3.3); tie(0, 7, -9, 3.0);
+        return { g: merge(parts), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.3 }), colored: true };
+      }
+      // a truck-mounted crane for a low job: chassis, cab and a raised telescopic boom
+      case "mobilecrane": return { g: merge([box(9, 2.5, 1.2, 0, 0, 0.6), box(2.2, 2.4, 1.8, 4.0, 0, 1.6), box(3.0, 2.2, 1.2, -1.5, 0, 1.8),
+        new THREE.BoxGeometry(18, 0.7, 0.7).rotateY(-0.95).translate(-1.5 + 9 * Math.cos(0.95), 0, 3.0 + 9 * Math.sin(0.95))]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.2 }), colored: true };
+      // the construction hoist: its mast (1 m, stretched) and its car
+      case "hoistmast": return { g: merge([box(0.9, 0.9, 1, 0, 0, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0x9a9c9e, roughness: 0.6, metalness: 0.4 }) };
+      case "hoistcar": return { g: merge([box(2.4, 1.9, 2.6, 0, -1.4, 0), box(2.5, 2.0, 0.2, 0, -1.4, 2.6)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), colored: true };
+      // the site office: a stacked pair of cabins' worth on skids
+      case "trailer": return { g: merge([box(9.0, 2.6, 2.7, 0, 0, 0.5), box(9.1, 2.7, 0.15, 0, 0, 3.2), box(9.0, 0.3, 0.5, 0, -1.0, 0), box(9.0, 0.3, 0.5, 0, 1.0, 0), box(1.2, 0.9, 0.5, 2.5, -1.7, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), colored: true };
+      case "toilet": return { g: merge([box(1.15, 1.15, 2.2, 0, 0, 0), box(1.25, 1.25, 0.12, 0, 0, 2.2), box(1.15, 1.15, 2.2, 1.3, 0, 0), box(1.25, 1.25, 0.12, 1.3, 0, 2.2)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), colored: true };
+      // a roll-off skip, its sides raked
+      case "skip": return { g: merge([box(5.0, 2.3, 1.5, 0, 0, 0.1), box(5.2, 0.12, 0.25, 0, -1.15, 1.6), box(5.2, 0.12, 0.25, 0, 1.15, 1.6)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }), colored: true };
+      // stock on pallets: block, board and drywall
+      case "pallets": return { g: merge([box(1.2, 1.0, 1.1, 0, 0, 0), box(1.2, 1.0, 0.8, 1.4, 0, 0), box(1.2, 1.0, 1.4, 0, 1.2, 0), box(2.6, 1.2, 0.6, 0.7, 2.6, 0), box(4.5, 0.6, 0.5, 4.2, 1.0, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), colored: true };
+      // trucks: tipper, concrete mixer, and the pump with its boom out over the work
+      case "dumptruck": return { g: merge([box(8.0, 2.3, 0.7, 0, 0, 0.45), box(2.2, 2.4, 2.1, 3.0, 0, 1.0), box(5.2, 2.5, 1.7, -1.0, 0, 1.15), ...[-2.8, -1.4, 3.0].flatMap((x) => [-1.0, 1.0].map((y) => new THREE.CylinderGeometry(0.55, 0.55, 0.45, 10).translate(x, y, 0.55)))]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), colored: true };
+      case "mixer": return { g: merge([box(8.0, 2.3, 0.7, 0, 0, 0.45), box(2.2, 2.4, 2.1, 3.0, 0, 1.0), new THREE.CylinderGeometry(1.25, 0.8, 4.6, 12).rotateZ(Math.PI / 2 - 0.2).translate(-1.0, 0, 2.5), ...[-2.8, -1.4, 3.0].flatMap((x) => [-1.0, 1.0].map((y) => new THREE.CylinderGeometry(0.55, 0.55, 0.45, 10).translate(x, y, 0.55)))]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), colored: true };
+      case "pumptruck": {
+        const seg = (x0: number, z0: number, x1: number, z1: number) => { const L = Math.hypot(x1 - x0, z1 - z0); return new THREE.BoxGeometry(L, 0.55, 0.55).rotateY(-Math.atan2(z1 - z0, x1 - x0)).translate((x0 + x1) / 2, 0, (z0 + z1) / 2); };
+        return { g: merge([box(10, 2.4, 0.8, 0, 0, 0.45), box(2.2, 2.4, 2.1, 4.2, 0, 1.0), box(2.0, 2.0, 1.4, -1.5, 0, 1.25), seg(-1.5, 2.6, 4, 14), seg(4, 14, 14, 15), seg(14, 15, 21, 6), seg(21, 6, 22, 2), box(4.0, 0.3, 0.3, 0, 1.6, 0.8), box(4.0, 0.3, 0.3, 0, -1.6, 0.8)]),
+          mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 }), colored: true };
+      }
+      // the topping-out flag on its pole
+      case "flag": return { g: merge([box(0.1, 0.1, 4.2, 0, 0, 0), box(1.8, 0.04, 1.1, 0.9, 0, 2.9)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), colored: true };
       case "digger": {
         // an excavator: tracks, cab, boom
         const g = merge([box(3.2, 2.6, 0.9, 0, 0, 0), box(2.2, 2.2, 1.6, 0, 0, 0.9), box(3.6, 0.5, 0.5, 2.4, 0, 2.2), box(0.5, 0.5, 2.2, 4.0, 0, 0.3)]);
@@ -7060,12 +7399,6 @@ export class RealCityLayer {
       }
       case "balc": return { g: merge([box(2.2, 1.3, 0.16, 0, 0.65, 0), box(2.2, 0.04, 1.0, 0, 1.28, 0.16), box(0.04, 1.3, 1.0, -1.1, 0.65, 0.16), box(0.04, 1.3, 1.0, 1.1, 0.65, 0.16)]),
         mat: new THREE.MeshStandardMaterial({ color: 0xc9c6bf, roughness: 0.6, metalness: 0.1 }) };
-      case "crane": {
-        // a tower crane: lattice mast as a slim box, slewing jib and counter-jib, cab and counterweight
-        const H = 46;
-        return { g: merge([box(1.6, 1.6, H), box(26, 1.0, 1.0, 9, 0, H), box(10, 1.0, 1.0, -7, 0, H), box(3.2, 1.8, 2.0, -10, 0, H - 2.0), box(1.8, 1.8, 2.2, 0.8, 0, H - 2.4), box(0.9, 0.9, 4, 0, 0, H + 1)]),
-          mat: new THREE.MeshStandardMaterial({ color: 0xd9a821, roughness: 0.55, metalness: 0.3 }) };
-      }
       default: {
         if (kind === "bandsman" || kind === "skater" || kind === "child") return this.geomFor("person");
         const pg = parkGeom(kind === "lawnsitter" || kind === "rower" ? "sitter" : kind);
@@ -9170,7 +9503,7 @@ export class RealCityLayer {
 
   /** Move every car and walker to where it is at time t (seconds): a patrol along its own block face that wraps. */
   private stepTraffic(t: number) {
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), craneScale = new THREE.Vector3();
     const big = new THREE.Vector3(PERSON_S, PERSON_S, PERSON_S);
     this.gait.value = t % 3600;
     PERSON_GAIT.value = this.gait.value;
@@ -9242,12 +9575,12 @@ export class RealCityLayer {
       this.cranes.at.forEach((c, i) => {
         const r = c.r + 1.1 * Math.sin(t * 0.11 + c.r * 3) + 0.45 * Math.sin(t * 0.29 + c.r);
         q.setFromEuler(e.set(0, 0, r));
-        this.cranes!.mesh.setMatrixAt(i, m4.compose(p.set(c.x, c.y, 0), q, one));
+        this.cranes!.mesh.setMatrixAt(i, m4.compose(p.set(c.x, c.y, c.z), q, craneScale.set(c.sx, 1, 1)));
       });
       this.cranes.mesh.instanceMatrix.needsUpdate = true;
     }
   }
-  private cranes: { mesh: THREE.InstancedMesh; at: { x: number; y: number; r: number }[] } | null = null;
+  private cranes: { mesh: THREE.InstancedMesh; at: CraneAt[] } | null = null;
   private walkers: Mover[] = [];
   /** dogs out with the park strollers, a lead's length ahead of them */
   private dogs: Mover[] = [];
@@ -9855,7 +10188,7 @@ export class RealCityLayer {
   private lastItems: PlayerItem[] = [];
 
   /** One player or rival building into the current buffers: a job site by stage, or the finished building in its design. */
-  private buildItem(it: PlayerItem, saveDeeds: Map<string, Deed>, craneAt: { x: number; y: number; r: number }[]) {
+  private buildItem(it: PlayerItem, saveDeeds: Map<string, Deed>, craneAt: CraneAt[]) {
     if (!(it.heightM > 0) || it.cls === "land") return;
     const lot = this.siteRing(it.bbl, saveDeeds);
     if (!lot) return;
@@ -9867,10 +10200,11 @@ export class RealCityLayer {
     if (this.siteKids.has(it.bbl)) [cx, cy] = ringCentroid(lot);
     const ring = schemeFootprint(lot, it.cov ?? 0, [cx, cy]) as P2[];
     const h = Math.max(3, it.heightM);
-    let fam = it.construction ? "frame" : familyFor(it.cls, it.year && it.year > 1800 ? it.year : 2000, h, hash01(keyOf(it.bbl) ^ 0x3c1f, this.seed));
+    let fam = familyFor(it.cls, it.year && it.year > 1800 ? it.year : 2000, h, hash01(keyOf(it.bbl) ^ 0x3c1f, this.seed));
     const k = keyOf(it.bbl);
-    // the developer's own design, where there is one (BuildingDesign)
-    const d = it.construction ? undefined : it.design;
+    // the developer's own design, where there is one (BuildingDesign); a job
+    // site wears it too, going up (buildSite)
+    const d = it.design;
     // A design measured before every form stood on the footprint (2026-12-08)
     // can carry a base drawn to the lot line: floor area kept above 1, which
     // the pro forma priced as the plain block (proforma.ts). It stands as the
@@ -9891,11 +10225,14 @@ export class RealCityLayer {
     const shop = it.shops ?? (it.cls === "retail" || it.cls === "mixed");
     let topRing = ring;
     if (it.construction) {
-      // a job site goes up in stages, not as a grey box (buildSite)
-      this.buildSite(ring, it, k, cx, cy);
-      for (const b of this.siteOf(it.bbl)) this.dynHeight.set(b, h);
-      // a crane is hired by the month: a site where work has stopped has none (owner, 2026-12-02)
-      if (!it.stopped) craneAt.push({ x: ring[0][0] * 0.7 + cx * 0.3, y: ring[0][1] * 0.7 + cy * 0.3, r: hash01(k, 31) * 6.28 });
+      // A JOB SITE GOES UP AS THE BUILDING THAT WAS DESIGNED (buildSite): its
+      // form's tiers and its own skin, the frame rising ahead of the skin. A
+      // landmark form is drawn as its footprint until it delivers. A crane is
+      // hired by the month: a site where work has stopped has none (owner,
+      // 2026-12-02).
+      const tiers = formKey && !d?.signature ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[]; base: number; top: number }[] | null : null;
+      const stands = this.buildSite(ring, lot, it, k, cx, cy, { fam: variant ?? this.variantOf(fam, k), tint, ov, shop, tiers }, craneAt);
+      for (const b of this.siteOf(it.bbl)) this.dynHeight.set(b, stands);
       return;
     }
     // A LANDMARK: the form the developer named, or, on a tower nobody
@@ -9972,7 +10309,6 @@ export class RealCityLayer {
     // any part of it picks the building (pickAt) and nothing is drawn as an
     // empty lot under it
     for (const b of this.siteOf(it.bbl)) this.dynHeight.set(b, h);
-    if (it.construction && !it.stopped) craneAt.push({ x: ring[0][0] * 0.7 + cx * 0.3, y: ring[0][1] * 0.7 + cy * 0.3, r: hash01(k, 31) * 6.28 });
   }
 
   /**
@@ -10052,7 +10388,7 @@ export class RealCityLayer {
 
   /** Rebuild one layer of the new stock if its items changed; the layer, or null when nothing did. */
   private buildDyn(layer: DynLayer, items: PlayerItem[], force: boolean): DynLayer | null {
-    const sig = items.map((i) => `${i.bbl}:${i.cls}:${i.heightM}:${i.floors}:${i.construction ? 1 : 0}${i.stopped ? "s" : ""}:${i.cov ?? 0}:${i.year ?? 0}:${i.shops ?? ""}:${i.design ? JSON.stringify(i.design) : ""}`).join("|");
+    const sig = items.map((i) => `${i.bbl}:${i.cls}:${i.heightM}:${i.prog ?? ""}:${i.floors}:${i.construction ? 1 : 0}${i.stopped ? "s" : ""}:${i.cov ?? 0}:${i.year ?? 0}:${i.shops ?? ""}:${i.design ? JSON.stringify(i.design) : ""}`).join("|");
     if (sig === layer.sig && !force) return null;
     layer.sig = sig;
     // A merged mesh owns its geometry; an instanced one owns only its instance
@@ -10066,7 +10402,7 @@ export class RealCityLayer {
     const saveBufs = this.bufs, saveDeeds = this.deeds, saveInst = this.instItems, saveHeight = this.dynHeight;
     this.bufs = new Map(); this.deeds = new Map(); this.instItems = new Map();
     this.dynHeight = layer.heights = new Map();
-    const craneAt: { x: number; y: number; r: number }[] = [];
+    const craneAt: CraneAt[] = [];
     layer.cranes = null;
     for (const it of items) {
       for (const b of this.siteOf(it.bbl)) this.flattenStatic(saveDeeds, b);
@@ -10076,17 +10412,23 @@ export class RealCityLayer {
     for (const [name, b] of this.bufs) {
       if (!b.count) continue;
       const mat = name.startsWith("w:") ? this.families[name.slice(2)].mat
-        : isRoof(name) ? this.roofMatOf(name) : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : this.lotMat(name) ?? this.trimMat;
+        : isRoof(name) ? this.roofMatOf(name) : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : name === "mask" ? this.maskMat : this.lotMat(name) ?? this.trimMat;
       const mesh = new THREE.Mesh(b.geometry(), mat);
-      mesh.castShadow = mesh.receiveShadow = name !== "contact";
+      mesh.castShadow = mesh.receiveShadow = name !== "contact" && name !== "mask";
       if (name === "contact") mesh.renderOrder = 2;
+      // the ground round a dug hole: drawn first, depth only (buildSite)
+      if (name === "mask") mesh.renderOrder = -1;
       layer.group.add(mesh); dynMeshes.set(name, mesh);
     }
     if (craneAt.length) {
-      const { g, mat } = this.sharedGeom("crane");
+      // the heads slew (animate); their masts are plain instances (buildSite)
+      const { g, mat } = this.sharedGeom("chead");
       const cm = new THREE.InstancedMesh(g, mat, craneAt.length);
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-      craneAt.forEach((c, i) => { q.setFromEuler(e.set(0, 0, c.r)); cm.setMatrixAt(i, m4.compose(new THREE.Vector3(c.x, c.y, 0), q, new THREE.Vector3(1, 1, 1))); });
+      craneAt.forEach((c, i) => {
+        q.setFromEuler(e.set(0, 0, c.r)); cm.setMatrixAt(i, m4.compose(new THREE.Vector3(c.x, c.y, c.z), q, new THREE.Vector3(c.sx, 1, 1)));
+        cm.setColorAt(i, new THREE.Color(c.col[0], c.col[1], c.col[2]));
+      });
       cm.castShadow = cm.receiveShadow = true;
       layer.group.add(cm);
       layer.cranes = { mesh: cm, at: craneAt };

@@ -1,10 +1,10 @@
 # Buyer screen and team reads — design for owner approval
 
-Status: **proposal, 2026-12-11. No engine code yet.** This changes who bids on
-what, so it moves numbers and needs the owner's yes and the economy checks
-below before it lands. Speed work that changes nothing is in
-`OPTIMIZATION_HANDOFF.md`; this is the part of the speed question that cannot
-be done without changing behaviour.
+Status: **approved by the owner 2026-12-11 and built** (`tapeLooks.on = true`,
+propmarket.ts `planTapeLooks` / `tapeLook`). Results are in "What landed"
+at the end. Speed work that changes nothing is in `OPTIMIZATION_HANDOFF.md`;
+this is the part of the speed question that could not be done without
+changing behaviour.
 
 ## The short answer: does it speed everything up?
 
@@ -154,3 +154,65 @@ tuned `L`.
 4. Flip `tapeLooks.on` if the gate passes; regenerate baselines with the
    reason in the commit.
 5. Same for `landBidRound` and off-tape leads.
+
+## What landed (2026-12-11)
+
+Built as one change, not five: the per-round filters could not be moved into a
+monthly screen bit-identically (a firm's deal room, ticket and position move
+within the month as deals close), so steps 2–4 went in together, measured
+against main with the cap off.
+
+- **Monthly screen** (`planTapeLooks`): ticket, ownership, heard-of-it, class
+  box, the mandate's plan (`boxAdmits`) and room for another deal
+  (`dealRoom`). The last two were added after a first cut: 19 of 45 wasted
+  reads (seed 4242, month 12) were firms with no plan for the building or no
+  room for another deal.
+- **Brokers place memoranda round by round**: each listing gets one read a
+  round, its shop's clients first, then by the firm's napkin; fresh memoranda
+  and cuts first, and among them the listing with the fewest interested
+  buyers first.
+- **Builders read on their team's looks** like everyone else.
+- **A firm that reads and does not bid has passed at that ask**; it is not
+  re-read until the ask is cut. A deal it bid on stays on its desk.
+- `landBidRound` uses the same reads (it already called `tapeLook`).
+
+### The market (four seeds, 36 months, the same town with the cap off and on)
+
+The snapshot gate (`test/tape-looks-gate.mjs`) does not pass on every seed:
+pooled, rooms without a bid went from 7.1% to 9.3% (94/1,320 to 112/1,201;
+per seed 7.7→6.3, 7.5→12.6, 2.7→5.3, 11.9→13.9), and the median best bid
+over appraisal was equal or higher (0.76→0.81, 0.67→0.73, 0.82→0.81,
+0.85→0.85). The same seed passed and failed between two runs of near-equal
+code, so the per-seed test is mostly noise at this sample size.
+
+What the snapshot cannot see is whether deeds still sell. Every listing
+followed through the 36 months (`clear` probe, both arms):
+
+| | sold | withdrawn | median months on market | mean listings on tape |
+|---|---|---|---|---|
+| cap off | 1,173 | 1,788 | 2–3 | 88 |
+| cap on  | 1,146 | 1,725 | 2–3 | 85 |
+
+Sales −2.3%, within seed-to-seed noise; time on market unchanged. The extra
+unbid rooms are deeds whose likely buyers had used the month's reads on other
+deeds (diagnosis, seed 4242: every firm that would have bid in the uncapped
+room had no look left; 67% of reads end in a bid; rooms that are read get
+3.3 bids). A deed nobody reads this month is canvassed again next month,
+which is the months a sale takes — the illiquidity CLAUDE.md asks for, not
+a market that stops.
+
+### Speed (giant map, saved states, 4 months, off/on alternated)
+
+| state | cap off | cap on |
+|---|---|---|
+| giant y20 | 9,197 / 8,996 ms | 8,105 / 8,135 ms (**−11%**) |
+| giant y2 | 5,235 / 5,963 ms | 5,087 / 5,317 ms (~−6%, noisy) |
+| default y20 | 1,308 / 1,275 ms | 1,381 / 1,207 ms (no change) |
+
+Tape rooms fell from ~20% of a late giant month to ~2%; the monthly screen
+costs ~3%. It is less than the 1.15–1.2x estimated because what is left in
+`bidRound` is not the tape: **`forcedSaleBid` (via `duressOffer`, a stressed
+firm weighing every deed it owns) is ~10.5% of a late giant month**, a full
+room of every firm for each deed. That is the next candidate: a firm under
+pressure asks its broker for an opinion of value, it does not hold an auction
+for each building it might sell. Not done here; it needs its own design.

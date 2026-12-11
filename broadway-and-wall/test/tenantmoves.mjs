@@ -30,7 +30,13 @@ const site = bbls.find((b) => {
 if (!site) throw new Error("no suitable office building in the city fixture");
 const rec0 = parcels[site];
 
-/** A campaign with one holding and one tenant on half the building. */
+/**
+ * A campaign with one holding and one tenant on half the building, signed for
+ * the people it had then (`staffSign: 1`) and now carrying `staff` of them.
+ * The fit is staff over staffSign (leasing.ts suiteFit, 2026-12-08), and a
+ * tenant with no staffSign is given its current staff as one (streetRolls.ts
+ * ensureFirm), so leaving it out seeds a tenant that fits its suite exactly.
+ */
 function seedGame(seed, staff) {
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
   g = { ...g, cash: 30_000_000 };
@@ -41,7 +47,7 @@ function seedGame(seed, staff) {
     tenants: [{
       name: "Meridian Underwriting", sector: "insurance", credit: 1,
       sf: sfT, rentPsf: 38, net: true, recovery: "nnn",
-      startM: g.month, endM: g.month + 60, use: "office", staff, deposit: 0,
+      startM: g.month, endM: g.month + 60, use: "office", staff, staffSign: 1, deposit: 0,
     }],
     loan: null, cfHistory: [], service: 0, plan: 1,
   };
@@ -112,7 +118,7 @@ const advance = (g, n) => {
         `${(before / 1000).toFixed(1)}k -> ${(t2.sf / 1000).toFixed(1)}k sf`);
       ok("the space lands in make-ready", (h2.makeReady ?? []).some((m) => m.sf === ask.giveSf));
       ok("the lawyer was paid through the ledger", granted.s.cash < cashBefore);
-      ok("the tenant now fits what they hold", (t2.staff ?? 1) * t2.sf <= t2.sf * 1.05 + 1);
+      ok("the tenant now fits what they hold", E.suiteFit(t2) <= 1.05, `fit ${E.suiteFit(t2).toFixed(2)}`);
     }
   }
 }

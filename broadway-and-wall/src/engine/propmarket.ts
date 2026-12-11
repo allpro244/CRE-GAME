@@ -55,7 +55,8 @@ export { VALUATION_SD };
 import { rowOn, deskWithRoom, withLoanIndex, withLoanIndexHeld } from "./rivalDebt";
 import { NOTICE_M, FORECLOSE_M } from "./workout";
 import { why, whyGet, whyNation } from "./why";
-import { beliefSignals, whyBelief, hearsOfListing, VALUATION_SD } from "./beliefs";
+import { beliefSignals, whyBelief, hearsOfListing, shopOf, VALUATION_SD } from "./beliefs";
+import { brokerIdFor } from "./broker";
 import { money } from "./money";
 import { propertyTimeline } from "./history";
 
@@ -624,74 +625,148 @@ const incomeBid = (b: Bid) => !b.kind || INCOME_PLANS.has(b.kind);
  * reads what firms think a deed is worth, not what they would bid.
  */
 /**
+ * THE MONTH'S READS, HANDED OUT BY THE LISTING BROKERS (2026-12-11,
+ * BUYER_SCREEN_PLAN.md; owner-approved). Once a month, at the first tape room:
+ *  1. EACH FIRM SCREENS THE TAPE off the teaser (class against its box, the ask
+ *     against its minimum ticket, whether it has heard of the deed yet, room
+ *     for another deal, a plan its mandate has for the deed) and
+ *     ranks what passes by its napkin (in-place income over the ask, less its
+ *     own rate; dirt its mandate builds or banks first). No underwriting yet.
+ *  2. EACH LISTING'S BROKER SENDS THE OFFERING MEMORANDUM ROUND BY ROUND: in
+ *     each round every listing (fresh memoranda and price cuts first) gets one
+ *     read from the best-placed firm still interested with a look left — the
+ *     shop's own clients first, then the firm whose napkin it fits best. A
+ *     broker canvasses until its buyers are spent; it does not let the town's
+ *     reads pile onto the same few deeds. (The cap's first cut let every firm
+ *     rank the tape alone, in the same order: 58-65% of rooms went unbid,
+ *     seed 12007, 2026-12-04.) Real marketed sales: an OM to dozens, a handful
+ *     of underwritings, 3-6 bids [S~: capital-markets practice].
+ * Sticky deals (read at this ask or lower and still pursued) and deals the
+ * firm read and passed on are not offered again until the ask is cut.
+ * Mutates every sheeted firm's look record. No draw.
+ */
+function planTapeLooks(s: GameState, parcels: ParcelTable): void {
+  type Offer = { b: string; ask: number; fresh: boolean; cands: { r: Rival; again: boolean; client: boolean; nap: number }[]; i: number; owner?: Rival | null };
+  const offers: Offer[] = [];
+  const byBbl = new Map<string, Offer>();
+  const listed = new Set<string>();
+  const add = (b: string, ask: number, listedM: number | undefined) => {
+    listed.add(b);
+    if (byBbl.has(b)) return;
+    const o: Offer = { b, ask, fresh: (listedM ?? s.month) >= s.month - 1, cands: [], i: 0 };
+    byBbl.set(b, o); offers.push(o);
+  };
+  for (const l of s.listings) add(l.bbl, l.ask, l.listedM);
+  for (const h of Object.values(s.holdings)) if (h.sale) add(h.bbl, h.sale.ask, h.sale.listedM);
+  const facts = new Map<string, { rec: ParcelRecord; land: boolean; noi: number; listedM?: number; broker: string; view: DealView | null; inHand: Map<string, number> } | null>();
+  const condOf = new Map<string, { cond?: Condition; condIdx?: number }>();
+  for (const h of Object.values(s.holdings)) if (h.sale) condOf.set(h.bbl, { cond: h.condition, condIdx: h.condIdx });
+  const factOf = (o: Offer, listedM: number | undefined) => {
+    let f = facts.get(o.b);
+    if (f === undefined) {
+      const x = resolveRec(parcels, s, o.b);
+      f = x ? { rec: x, land: x.class === "land" || !(x.bldgArea > 0), noi: 0, listedM, broker: brokerIdFor(s, o.b), view: null, inHand: inHandCounts(s, o.b) } : null;
+      if (f && !f.land) {
+        f.noi = noiYr(x!, s.econ, gradeOf(s, x!));
+        const h = condOf.get(o.b);
+        f.view = dealView(s, x!, o.b, o.ask, h?.cond, h?.condIdx, false);
+      }
+      facts.set(o.b, f);
+    }
+    return f;
+  };
+  const listedMOf = new Map<string, number | undefined>();
+  for (const l of s.listings) if (!listedMOf.has(l.bbl)) listedMOf.set(l.bbl, l.listedM);
+  for (const h of Object.values(s.holdings)) if (h.sale && !listedMOf.has(h.bbl)) listedMOf.set(h.bbl, h.sale.listedM);
+  const left = new Map<Rival, number>();
+  withLoanIndexHeld(s, () => withTicketMemo(() => {
+    for (const r of s.rivals ?? []) {
+      const k = (r.looks ??= { m: -1, used: 0, plan: [], seen: {} });
+      k.m = s.month; k.used = 0; k.plan = []; k.L = Math.max(1, Math.floor(staffOf(s, r).L));
+      for (const b of Object.keys(k.seen)) if (!listed.has(b)) delete k.seen[b];
+      if (k.pass) for (const b of Object.keys(k.pass)) if (!listed.has(b)) delete k.pass[b];
+      if (r.failedM !== undefined || r.stressMs || exiting(r)) continue;
+      left.set(r, k.L);
+      const m = mindOf(s, r), rate = firmAssetRate(s, r), ticket = ticketOf(s, parcels, r), shop = shopOf(s, r.id);
+      for (const o of offers) {
+        if (o.ask < ticket) continue;
+        const was = k.seen[o.b], passed = k.pass?.[o.b];
+        if (was !== undefined && o.ask >= was) continue;
+        // a firm that passed at this ask is called again only after the buyers who have not seen it
+        const again = passed !== undefined && o.ask >= passed;
+        if (o.owner === undefined) o.owner = ownerOf(s, o.b) ?? null;
+        if (o.owner === r) continue;
+        const listedM = listedMOf.get(o.b);
+        if (!hearsOfListing(s, r, { bbl: o.b, listedM })) continue;
+        const f = factOf(o, listedM);
+        if (!f) continue;
+        if (f.land ? m.box.land === "never" : m.box.classes && !m.box.classes.includes(f.rec.class as BuiltClass)) continue;
+        if (!f.land && !f.view) continue;
+        // a plan its mandate has for the deed (plans.ts boxAdmits) and room for another deal: both read off the teaser
+        if (!boxAdmits(s, parcels, r, f.rec, f.view ?? undefined)) continue;
+        if (dealRoom(s, r, o.b, f.inHand) <= 0) continue;
+        o.cands.push({ r, again, client: shop === f.broker, nap: f.land ? 1 : f.noi / Math.max(1, o.ask) - rate });
+        // a price cut on one it has read is a new memorandum: fresh to it
+        if (was !== undefined || (passed !== undefined && !again)) o.fresh = true;
+      }
+    }
+  }));
+  for (const o of offers) o.cands.sort((x, y) => Number(x.again) - Number(y.again) || Number(y.client) - Number(x.client) || y.nap - x.nap || (x.r.id < y.r.id ? -1 : x.r.id > y.r.id ? 1 : 0));
+  // fresh memoranda first; among them, the deed with the fewest interested buyers is placed first,
+  // so a firm that is one of few buyers for a deed is not spent on a deed with many
+  offers.sort((x, y) => Number(y.fresh) - Number(x.fresh) || x.cands.length - y.cands.length || (x.b < y.b ? -1 : x.b > y.b ? 1 : 0));
+  // round by round: each listing's broker places one memorandum a round
+  for (let placed = true; placed;) {
+    placed = false;
+    for (const o of offers) {
+      while (o.i < o.cands.length) {
+        const c = o.cands[o.i++];
+        const n = left.get(c.r) ?? 0;
+        if (n <= 0) continue;
+        left.set(c.r, n - 1);
+        c.r.looks!.plan.push(o.b);
+        placed = true;
+        break;
+      }
+    }
+  }
+}
+
+/**
  * A FIRM'S TEAM LOOKS AT SO MANY DEALS A MONTH (step 6.25; §5 teamOf L:
  * LOOKS_PER_CLOSE opportunities considered per close, Gompers, Kaplan &
- * Mukharlyamov 2016, at N closes a year). A marketed listing is underwritten
- * by a sheeted firm only when its team has a look for it:
- *  - STICKY: a listing it has already underwritten at this ask or lower stays
- *    on its desk (a deal it is pursuing is re-run, not re-found) and costs no
- *    new look; an ask cut is a new offering memorandum and takes a re-look.
- *  - THE MONTH'S LOOKS IN NAPKIN ORDER [D]: at its first tape room of the
- *    month the firm ranks the listings it hears of and is new to by the
- *    napkin offmarket.ts ranks its leads on (in-place income over the ask,
- *    less its own rate; dirt its mandate builds or banks first) and plans
- *    its L looks on the best. A listing that comes to market later in the
- *    month takes a look while any is left unplanned.
- * Builders without a sheet keep their own rules until step 7. Mutates the
- * firm's look record (r.looks). No draw.
- *
- * GATED OFF BY ITS OWN MEASUREMENT (tapeLooks.on; test/tape-looks-gate.mjs).
- * The cap lands only if it raises no zero-bid rooms and lowers no median
- * best bid over appraisal (the #834 test, propmarket.ts bidRound). Measured
- * 2026-12-04, seed 12007, rooms at months 6/12/24/36: off, 11 of 579 rooms
- * without a bid (1.9%), median best bid 0.96 of appraisal; on in pure napkin
- * order, 65% and 0.27; on with fresh memoranda and price cuts first, 58% and
- * 0.76, with 180-350 listings on the tape against 110-290. The town lists
- * far more deeds a month than its firms' teams can read at L, and a listing
- * no team reads sits unbid, as #834 found. It waits for the town's listing
- * volume (steps 7-9) to be re-measured, not for a tuned L.
+ * Mukharlyamov 2016, at N closes a year), builders included (their L is sized
+ * from their slots, dev.ts). A marketed listing is underwritten only on a
+ * look: one the brokers sent it this month (planTapeLooks), one it is already
+ * pursuing at this ask or lower (sticky), or, for a listing that comes to
+ * market after the month's plan, a look left unplanned. A listing it read and
+ * passed on is not re-read until the ask is cut (noteTapePass).
+ * `peek`: asks without spending a look. Mutates the firm's look record
+ * (r.looks). No draw.
  */
-export const tapeLooks = { on: false };
-export function tapeLook(s: GameState, parcels: ParcelTable, r: Rival, li: { bbl: string; ask: number }): boolean {
-  if (r.builderProf) return true;
+export const tapeLooks = { on: true };
+export function tapeLook(s: GameState, parcels: ParcelTable, r: Rival, li: { bbl: string; ask: number }, peek = false): boolean {
   const k = (r.looks ??= { m: -1, used: 0, plan: [], seen: {} });
+  if (k.m !== s.month) { planTapeLooks(s, parcels); k.m = s.month; }
+  const passed = k.pass?.[li.bbl];
+  if (passed !== undefined && li.ask >= passed && !k.plan.includes(li.bbl)) return false;
   const seenAsk = k.seen[li.bbl];
   if (seenAsk !== undefined && li.ask >= seenAsk) return true;
-  const L = Math.max(1, Math.floor(staffOf(s, r).L));
-  if (k.m !== s.month) {
-    k.m = s.month; k.used = 0;
-    const listed = new Set<string>();
-    for (const l of s.listings) listed.add(l.bbl);
-    for (const h of Object.values(s.holdings)) if (h.sale) listed.add(h.bbl);
-    for (const b of Object.keys(k.seen)) if (!listed.has(b)) delete k.seen[b];
-    const m = mindOf(s, r), rate = firmAssetRate(s, r), ticket = ticketOf(s, parcels, r);
-    const cands: { b: string; fresh: boolean; nap: number }[] = [];
-    const met = new Set<string>();
-    const consider = (b: string, ask: number, listedM?: number) => {
-      if (met.has(b)) return;
-      met.add(b);
-      const was = k.seen[b];
-      if (was !== undefined && ask >= was) return;
-      if (ask < ticket || ownerOf(s, b) === r || !hearsOfListing(s, r, { bbl: b, listedM })) return;
-      const x = resolveRec(parcels, s, b);
-      if (!x) return;
-      const land = x.class === "land" || !(x.bldgArea > 0);
-      if (land ? m.box.land === "never" : m.box.classes && !m.box.classes.includes(x.class as BuiltClass)) return;
-      // fresh: an offering memorandum out this month or last, or a price cut on one it has read
-      const fresh = was !== undefined || (listedM ?? s.month) >= s.month - 1;
-      cands.push({ b, fresh, nap: land ? 1 : noiYr(x, s.econ, gradeOf(s, x)) / Math.max(1, ask) - rate });
-    };
-    for (const l of s.listings) consider(l.bbl, l.ask, l.listedM);
-    for (const h of Object.values(s.holdings)) if (h.sale) consider(h.bbl, h.sale.ask, h.sale.listedM);
-    cands.sort((a, b) => Number(b.fresh) - Number(a.fresh) || b.nap - a.nap || (a.b < b.b ? -1 : a.b > b.b ? 1 : 0));
-    k.plan = cands.slice(0, L).map((c) => c.b);
-  }
   const i = k.plan.indexOf(li.bbl);
+  if (i < 0 && k.used + k.plan.length >= (k.L ??= Math.max(1, Math.floor(staffOf(s, r).L)))) return false;
+  if (peek) return true;
   if (i >= 0) k.plan.splice(i, 1);
-  else if (k.used + k.plan.length >= L) return false;
   k.used++;
   k.seen[li.bbl] = li.ask;
+  if (k.pass) delete k.pass[li.bbl];
   return true;
+}
+/** A firm that read a marketed listing and did not bid has passed at this ask (tapeLook). */
+function noteTapePass(r: Rival, li: { bbl: string; ask: number }): void {
+  const k = r.looks;
+  if (!k) return;
+  delete k.seen[li.bbl];
+  (k.pass ??= {})[li.bbl] = li.ask;
 }
 
 export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, li: Pick<Listing, "bbl" | "ask" | "distress" | "reserve" | "reason" | "receiverFor" | "loanBasis"> & { listedM?: number; open?: boolean; cond?: Condition; condIdx?: number; opening?: boolean; floor?: number; tape?: boolean }): { bids: Bid[]; n: number; view: DealView | null } {
@@ -720,9 +795,13 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   // serves both (rivalDebt.ts withLoanIndex). The room's tickets read each
   // firm's position, whose line asks its bank's room (deskRoom), and each ask
   // outside the index walked the whole record again (perf, 2026-12-11).
+  const looks = !!li.tape && tapeLooks.on;
+  const read: Rival[] = [];
   withLoanIndex(s, () => {
   for (const r of livingRivals(s)) {
     if (r === seller || r.stressMs || r.failedM !== undefined || exiting(r)) continue;
+    // a marketed listing is in the room of the firms with a look for it (tapeLook): asked first, it is the cheapest test
+    if (looks && !tapeLook(s, parcels, r, li, true)) continue;
     // THE LISTING BROKER CALLS ITS OWN BUYERS FIRST (beliefs.ts hearsOfListing).
     if (!hearsOfListing(s, r, li)) continue;
     if (dealRoom(s, r, rec.bbl, (inHand ??= inHandCounts(s, rec.bbl))) <= 0) continue;
@@ -741,7 +820,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     // a mandate with no plan for the building has no number: asked first (plans.ts boxAdmits)
     if (!boxAdmits(s, parcels, r, rec, view)) continue;
     // a marketed listing is valued only on one of its team's looks (tapeLook, step 6.25)
-    if (li.tape && tapeLooks.on && !tapeLook(s, parcels, r, li)) continue;
+    if (looks) { if (!tapeLook(s, parcels, r, li)) continue; read.push(r); }
     // ITS NUMBER IS ITS BEST PLAN'S VALUE (plans.ts firmLimit): what it would
     // do with the building, on its own return, leverage, horizon and views.
     const lim = firmLimit(s, parcels, r, rec, view, { room: shared });
@@ -799,6 +878,8 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     bids.push({ r, max, bid, uw, afford, plan: lim.plan.label, kind: lim.plan.plan });
   }
   });
+  // a firm that read it and put no bid in has passed at this ask (tapeLook)
+  if (read.length) { const bid = new Set(bids.map((b) => b.r)); for (const r of read) if (!bid.has(r)) noteTapePass(r, li); }
   // EACH BIDDER SHADES AGAINST THE BIDDERS, NOT THE ROOM (2026-12-01). The
   // first-price shade (SHADE / n, Vickrey 1961) counts the bidders in the
   // sale; it was read off `room` — every firm that heard of the deed and whose
@@ -2405,9 +2486,12 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
   // The room and the bids read the loan record and write none: one walk of it
   // serves every firm's line (rivalDebt.ts withLoanIndex), as in bidRound
   // (perf, 2026-12-11: each firm's line walked the whole record again).
+  const looks = !!li.tape && tapeLooks.on;
+  const read: Rival[] = [];
   withLoanIndex(s, () => {
   for (const r of livingRivals(s)) {
     if (r === seller || r.stressMs || r.failedM !== undefined || exiting(r)) continue;
+    if (looks && !tapeLook(s, parcels, r, li, true)) continue;
     // a firm whose mandate never buys dirt (a pension, a core fund, a
     // syndicator) is not in a land room; a builder or a land fund is, and its
     // number is its own plan for the lot (plans.ts: build now, or bank it)
@@ -2424,7 +2508,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
   for (const r of room) {
     // a mandate that neither builds the lot nor banks it has no number (plans.ts boxAdmits)
     if (!boxAdmits(s, parcels, r, rec)) continue;
-    if (li.tape && tapeLooks.on && !tapeLook(s, parcels, r, li)) continue;
+    if (looks) { if (!tapeLook(s, parcels, r, li)) continue; read.push(r); }
     // landMaxPrice's number, read with the map so a lot it means to build must
     // leave it the scheme's equity (plans.ts fundablePlan, buildEquityOf)
     const lim = rec.lotArea > 0 ? firmLimit(s, parcels, r, rec, undefined, { room: shared }) : null;
@@ -2440,6 +2524,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     bids.push({ r, max, bid, uw: { V: max, r: 0, rE: 0, rd: land.ratePct / 100, w: a, g: 0 }, afford: aff });
   }
   });
+  if (read.length) { const bid = new Set(bids.map((b) => b.r)); for (const r of read) if (!bid.has(r)) noteTapePass(r, li); }
   bids.sort((x, y) => y.bid - x.bid);
   return { bids, n };
 }

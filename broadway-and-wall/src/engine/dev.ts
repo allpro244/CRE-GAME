@@ -30,7 +30,7 @@ import { firmSeats, claimJob, jobDelivered, ownerOf, gradeOf, streetHurdle, stre
 import { mindOf, capitalRow, type CapitalSource } from "./firmMind";
 import { DEPOSIT_PCT } from "./acquire";
 import { sizeDevTeam, tickDevTeams, teamFor, devRoom, notePencil, devTeamCostMonthly, PROJECTS_PER_PM } from "./devTeam";
-import { deskWithRoom, lineRatePct } from "./rivalDebt";
+import { deskWithRoom, lineRatePct, withLoanIndex } from "./rivalDebt";
 import { ownerSells } from "./streetLoans";
 import { devScheme } from "./plans";
 import { schemeUpkeep, bankerHoldValue, type Upkeep } from "./propmarket";
@@ -5151,7 +5151,10 @@ function firmDevReview(
   // larger profit and the same access to a construction loan.
   const spec = 0.5;
   const lone = buildsWithoutBank(s, r);
-  for (const bbl of sites) {
+  // the sites are weighed against the desks' room for this firm (deskWithRoom)
+  // and nothing in the weighing writes a loan, a line or a job: the record is
+  // summed once for the loop (rivalDebt.ts withLoanIndex; perf, 2026-12-11)
+  withLoanIndex(s, () => { for (const bbl of sites) {
     const rec = resolveRec(parcels, s, bbl)!;
     const redev = standing.has(bbl);
     const ds = devScheme(s, r, rec, redev ? undefined : { parcels, adjacency });
@@ -5198,7 +5201,7 @@ function firmDevReview(
       if (contest && !(B > (contest.contract?.limit ?? Infinity))) { raiseContract(s, contest, B); continue; }
       cands.push({ bbl, rec, use, floors: ds.floors, plate, ...(ds.product ? { product: ds.product } : {}), kids, land, limit: B, plan: u.plan, deal, eq, surplus: B - land, redev, spec: tierSpec, ...(contest ? { contest } : {}) });
     } finally { s.merged = before; }
-  }
+  } });
   if (!cands.length) return;
   cands.sort((a, b) => b.surplus / Math.max(1, a.eq) - a.surplus / Math.max(1, b.eq) || (a.bbl < b.bbl ? -1 : 1));
   let deployable = positionOf(s, parcels, r).deployable;

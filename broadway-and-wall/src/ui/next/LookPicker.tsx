@@ -291,7 +291,8 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
             <div className="bd-opts">
               <Chip on={!design.second || glassFront} onClick={() => setDesign({ second: undefined })}>None</Chip>
               {SECOND_ATS.map((a) => {
-                const why = glassFront ? "A glass front takes no second cladding" : floors < a.minFloors ? `Needs ${a.minFloors}+ floors` : undefined;
+                const why = glassFront ? "A glass front takes no second cladding" : floors < a.minFloors ? `Needs ${a.minFloors}+ floors`
+                  : a.key !== "top" && fits && !fits.includes("second:bays") ? "No front here is three bays wide" : undefined;
                 return <Chip key={a.key} on={!glassFront && design.second?.at === a.key} disabled={!!why} title={why ? `${a.blurb} · ${why}` : a.blurb} onClick={() => setDesign({ second: { facade: secondMat, at: a.key } })}>{a.name}</Chip>;
               })}
               {glassFront && <span className="bd-terms bd-inline">Glass is the whole wall here: choose a solid facade for a second material</span>}

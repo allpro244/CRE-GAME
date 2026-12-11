@@ -4998,13 +4998,19 @@ export class RealCityLayer {
       const zS = tops ? vOff + (nFl - (nFl >= 8 ? 2 : 1)) * f.floorH : Infinity;
       const tAlt = (() => { const t = TINTS[baseOf(sec?.facade ?? "")] ?? [[1, 1, 1]]; return t[Math.floor(hash01(seedK ^ 0x5ec3, 3) * t.length)]; })();
       const baysOf = (i: number) => { const a = rr[i], b = rr[(i + 1) % rr.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return L < 0.05 ? 0 : Math.max(1, Math.round(L / f.bayW)); };
+      // THE BAYS IT TAKES (owner, 2026-12-11: "often it will just not look
+      // right"). Every rule is symmetric about the front's middle and leaves
+      // the main material at both ends: a front under three bays keeps one
+      // material (a corner rule used to turn it whole, so a narrow lot came
+      // out all glass); stripes mirror from both ends (they ran off one end
+      // on an even count); the centre is about a third, centred, with at
+      // least a bay of the main wall each side.
       const altBay = (bays: number, k: number): boolean => {
-        if (!sec || tops || k < 0 || k >= bays) return false;
-        // a run of one or two bays at a corner turns whole
-        if (sec.at === "corners") return bays < 3 || k === 0 || k === bays - 1;
-        if (sec.at === "stripes") return bays >= 3 && k % 2 === 1 && k < bays - 1;
-        if (bays < 5) return false;
-        let c = Math.max(1, Math.round(bays / 3)); if ((bays - c) % 2) c++;
+        if (!sec || tops || k < 0 || k >= bays || bays < 3) return false;
+        if (sec.at === "corners") return k === 0 || k === bays - 1;
+        if (sec.at === "stripes") return Math.min(k, bays - 1 - k) % 2 === 1;
+        let c = Math.max(1, Math.round(bays / 3));
+        if ((bays - c) % 2) c = c > 1 && (c + 1) / bays > 0.45 ? c - 1 : c + 1;
         const k0 = (bays - c) / 2;
         return k >= k0 && k < k0 + c;
       };
@@ -9962,6 +9968,9 @@ export class RealCityLayer {
       // ...and the front it is drawn in, so the desk offers the second
       // materials this family pairs with, or says why there are none
       fitsNow.push(`fam:${fam}`);
+      // a second material by the bay needs a front three bays wide (addVolume's altBay)
+      const bw = this.families[fam]?.bayW ?? 3;
+      if (ring.some((p, i) => { const q = ring[(i + 1) % ring.length]; return Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / bw) >= 3; })) fitsNow.push("second:bays");
       if (this.families[fam]?.glass) fitsNow.push("front:glass");
       // a tower the street gives a landmark form keeps it, top and all
       if (sigKey && !named && fitsNow.includes(sigKey)) fitsNow.push("street:landmark");

@@ -940,7 +940,8 @@ function DecisionBody({
             {loi.referred ? "Referred by your desk · " : ""}
             {loi.kind === "renewal" ? "Renewal"
               : loi.kind === "expansion" ? "Incumbent expansion"
-                : "Letter of intent"}
+                : loi.kind === "prelease" ? `Pre-lease · under construction, delivers ${monthLabel(loi.deliverM ?? game.month)}`
+                  : "Letter of intent"}
             {isFinal ? " · final" : ""}
           </div>
           <div className="modal-title">{loi.name}</div>
@@ -967,7 +968,8 @@ function DecisionBody({
                 title={short > 0 ? (fundable ? `Draws ${usd(short)} on the line for fit-out` : `Short ${usd(short)} · line has ${usd(line)}`) : undefined}
                 onClick={() => act("accept")}
               >
-                {short > 0 && fundable ? `Draw ${usd(short)} and sign` : isFinal ? `Accept final · ${usd(cost)}` : `Sign · ${usd(cost)}`}
+                {loi.kind === "prelease" ? (isFinal ? "Accept final · signs at delivery" : "Accept · signs at delivery")
+                  : short > 0 && fundable ? `Draw ${usd(short)} and sign` : isFinal ? `Accept final · ${usd(cost)}` : `Sign · ${usd(cost)}`}
               </button>
               {!isFinal && !loi.countered && (
                 <button className="btn" title="Rent, TI, free months, annual bump" onClick={() => setModalCounter(true)}>

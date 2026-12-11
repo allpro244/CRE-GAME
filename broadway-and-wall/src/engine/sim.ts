@@ -2310,7 +2310,9 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
       ? `${l.name} wants to expand — answer by ${monthLabel(l.expiresM - 1)}`
       : l.kind === "renewal"
         ? `Renewal from ${l.name} — answer by ${monthLabel(l.expiresM - 1)}`
-        : `LOI from ${l.name} — answer by ${monthLabel(l.expiresM - 1)}`;
+        : l.kind === "prelease"
+          ? `Pre-lease offer from ${l.name} (building under construction) — answer by ${monthLabel(l.expiresM - 1)}`
+          : `LOI from ${l.name} — answer by ${monthLabel(l.expiresM - 1)}`;
     out.push({ key: `loi:${l.id}`, label, lastM: l.expiresM - 1 });
   }
   // Tenant-relief letters expire in three months and a lapse is a refusal.

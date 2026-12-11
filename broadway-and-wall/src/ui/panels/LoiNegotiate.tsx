@@ -10,7 +10,7 @@ import type { ParcelTable } from "@/data/types";
 import { managedRentPsfYr, resolveRec } from "@/engine/value";
 import {
   bumpOf, DEFAULT_BUMP_PCT, loiSigningCost, loiSigningCash, depositAtSigning, netEffectivePsf,
-  termBandM, termPushBands,
+  termBandM, termPushBands, letterView,
 } from "@/engine/leasing";
 import { freeCeilM } from "@/engine/tenantMarket";
 import { usd, sf, pctSigned } from "@/ui/format";
@@ -20,8 +20,10 @@ import { Gloss } from "@/ui/Glossary";
 export function loiMarketPsf(
   game: GameState, parcels: ParcelTable, loi: LOI,
 ): number {
-  const rec = resolveRec(parcels, game, loi.bbl);
-  const h = game.holdings[loi.bbl];
+  // a pre-lease is priced as the building it will be (the lot is still a frame)
+  const view = loi.kind === "prelease" ? letterView(game, parcels, loi) : null;
+  const rec = view?.rec ?? resolveRec(parcels, game, loi.bbl);
+  const h = view?.h ?? game.holdings[loi.bbl];
   if (!rec || !h) return loi.rentPsf;
   return managedRentPsfYr(rec, game.econ, h, loi.use);
 }

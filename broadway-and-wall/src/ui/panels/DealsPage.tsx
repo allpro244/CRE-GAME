@@ -5,9 +5,9 @@ import type { ParcelTable } from "@/data/types";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { monthLabel, CREDIT_LABEL } from "@/engine/types";
-import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue } from "@/engine/value";
+import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue, useRentableSf } from "@/engine/value";
 import { APPROACH_LIFE_M } from "@/engine/sim";
-import { bumpOf, loiSigningCash, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, loiOutcome } from "@/engine/leasing";
+import { bumpOf, loiSigningCash, loiSigningCost, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/engine/leasing";
 import { counterFrom, exchangeTaxAtRisk, sellerCashAtClose } from "@/engine/actions";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
@@ -25,9 +25,25 @@ export function loiFigures(game: GameState, parcels: ParcelTable, loi: LOI) {
   const market = loiMarketPsf(game, parcels, loi);
   const ne = netEffectivePsf(loi, loi.rentPsf, loi.tiPsf, loi.freeM, bumpOf(loi));
   const h = game.holdings[loi.bbl];
+  if (loi.kind === "prelease") {
+    // THE BUILDING IT WILL BE (letterView): what it pays from delivery, the
+    // share of it pre-leased with this letter, and what signing costs on the
+    // day it opens (nothing moves today)
+    const view = letterView(game, parcels, loi);
+    const out = view ? loiOutcome(view.rec, view.h, loi, loi.deliverM ?? game.month) : { contract: 0, occAfter: 0, waltAfter: 0 };
+    const pre = preleasedShare(game, parcels, loi.bbl);
+    const lettable = view ? leasableLettable(view.rec, loi) : 0;
+    return { market, ne, vsMkt: market > 0 ? ne / market - 1 : 0, cost: loiSigningCost(loi, exclusiveFeeRate(h)),
+      ...out, occAfter: Math.min(1, pre + (lettable > 0 ? loi.sf / lettable : 0)) };
+  }
   const rec = parcels[loi.bbl];
   const out = h && rec ? loiOutcome(rec, h, loi, game.month) : { contract: 0, occAfter: 0, waltAfter: 0 };
   return { market, ne, vsMkt: market > 0 ? ne / market - 1 : 0, cost: loiSigningCash(loi, exclusiveFeeRate(h)), ...out };
+}
+
+/** The rentable feet of the use a pre-lease is for, in the building it will be. */
+function leasableLettable(rec: import("@/data/types").ParcelRecord, loi: LOI): number {
+  return useRentableSf(rec, (loi.use ?? "office") as Parameters<typeof useRentableSf>[1]);
 }
 
 /**
@@ -92,7 +108,8 @@ export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; 
   // Whether signing draws the line — the same cash test the interrupt modal
   // passes to respondLoi. `fund: true` unconditionally was drawing the
   // revolver for players whose cash already covered the letter.
-  const short = cost > game.cash;
+  const pre = loi.kind === "prelease";
+  const short = !pre && cost > game.cash;
   const prevRent = loi.kind === "renewal" && loi.tenantIdx !== undefined ? h?.tenants[loi.tenantIdx]?.rentPsf : undefined;
   const final = loi.stage === "countered";
   const theirNe = openingNe(loi);
@@ -106,6 +123,11 @@ export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; 
   return (
     <div className="loi">
       <button className="loi-addr" onClick={() => go(loi.bbl)}>{rec?.address ?? loi.bbl}</button>
+      {pre && (
+        <div className="loi-line loi-prelease" title="A tenant offering to lease space in a building you are still building. Accepting commits the space; the lease starts, and its fit-out, commission and deposit move, the month the building delivers. They take a discount for the delivery risk, smaller the nearer it is to opening.">
+          <b>Pre-lease</b> · {rec?.address ?? loi.bbl} · under construction, delivers {monthLabel(loi.deliverM ?? game.month)}
+        </div>
+      )}
       <LoiHero loi={loi} />
       <div className="loi-line loi-who">
         <b title={loi.name}>{loi.name}</b> <span className="chip loi-credit mono" title="Tenant credit">{CREDIT_LABEL[loi.credit]}</span> <span className="dim">{loi.sector}</span>
@@ -121,6 +143,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; 
           );
         })()}
         {loi.kind === "expansion" && <span className="chip chip-expansion">EXPANSION</span>}
+        {pre && <span className="chip" title={`Pre-lease: moves in ${monthLabel(loi.deliverM ?? game.month)}`}>PRE-LEASE</span>}
         {loi.referred && <span className="chip" title="Referred by your desk · outside plan limits">REFERRED</span>}
         {rivalsOnTour > 0 && <span className="chip" title="Competing for the same space · only one can sign">{rivalsOnTour + 1} FOR SAME SPACE</span>}
         {final && <span className="chip">FINAL</span>}
@@ -151,11 +174,17 @@ export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; 
             <div className={"loi-fig" + mark("contract")} title="Contract rent over the term: face rent stepping by its bump, nothing in the free months">
               <span className="loi-fig-k">Worth over term</span><b className="mono">{usd(F.contract)}</b>
             </div>
-            <div className={"loi-fig" + mark("cost")} title={`Fit-out and demising less the deposit, on the day · ${h?.broker ? "6% exclusive broker fee" : "broker commission"} deferred`}>
-              <span className="loi-fig-k">To sign</span><b className={"mono" + (short ? " neg" : "")}>{usd(cost)}</b>{short && <em className="neg">cash short</em>}
-            </div>
-            <div className={"loi-fig" + mark("occAfter")} title="Lettable occupancy and WALT of the building with this lease signed">
-              <span className="loi-fig-k">Building after</span><b className="mono">{Math.round(F.occAfter * 100)}% · {F.waltAfter.toFixed(1)}y</b>
+            {pre ? (
+              <div className={"loi-fig" + mark("cost")} title={`Fit-out and ${h?.broker ? "6% exclusive broker fee" : "commission"}, paid the month it delivers (from the lease-up reserve first); nothing moves today`}>
+                <span className="loi-fig-k">At delivery</span><b className="mono">{usd(F.cost)}</b>
+              </div>
+            ) : (
+              <div className={"loi-fig" + mark("cost")} title={`Fit-out and demising less the deposit, on the day · ${h?.broker ? "6% exclusive broker fee" : "broker commission"} deferred`}>
+                <span className="loi-fig-k">To sign</span><b className={"mono" + (short ? " neg" : "")}>{usd(cost)}</b>{short && <em className="neg">cash short</em>}
+              </div>
+            )}
+            <div className={"loi-fig" + mark("occAfter")} title={pre ? "Share of the space pre-leased with this letter accepted, and its WALT from delivery" : "Lettable occupancy and WALT of the building with this lease signed"}>
+              <span className="loi-fig-k">{pre ? "Pre-leased after" : "Building after"}</span><b className="mono">{Math.round(F.occAfter * 100)}% · {F.waltAfter.toFixed(1)}y</b>
             </div>
             <div className="loi-fig">
               <span className="loi-fig-k">Answer by</span>

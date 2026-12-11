@@ -1074,7 +1074,7 @@ say();
       evidence: `${cv.length} such listings; e.g. ${ex ? `${ex.run} bbl ${ex.bbl}, seen month ${ex.seenM} at ask ${$M(ex.ask)}, the room's best number ${$M(ex.top)} (${ex.n} firms in the room; mark ${$M(ex.mv)}; ${ex.seller}, ${ex.reason ?? "-"}), ${ex.soldM == null ? `came off unsold month ${ex.goneM}` : `sold month ${ex.soldM} at ${$M(ex.px)} to ${ex.buyer}`}` : "—"}.`,
       repro: ex ? `SIZES=${ex.run.split("#")[0]} SEEDS=${Number(ex.run.split("#")[1]) + 1} node tools/firm-iq.mjs   (bbl ${ex.bbl}, seen month ${ex.seenM})` : "node tools/firm-iq.mjs",
       smart_behaviour: "A buyer whose own underwriting clears the asking price signs at or near the ask before a rival does (a 'pre-emptive' bid); alternating offers that leave a covered ask open for months hand the deal to whoever moves first (Real Capital Analytics deal-timing data; standard broker practice of a call-for-offers date).",
-      likely_code: "src/engine/firmDeals.ts firmBook / firmMove (the opening b0 below the ask and the concession path), src/engine/propmarket.ts tapeLook (gated off), src/engine/beliefs.ts hearsOfListing" });
+      likely_code: "src/engine/firmDeals.ts firmBook / firmMove (the opening b0 below the ask and the concession path), src/engine/propmarket.ts tapeLook / planTapeLooks, src/engine/beliefs.ts hearsOfListing" });
   }
 }
 

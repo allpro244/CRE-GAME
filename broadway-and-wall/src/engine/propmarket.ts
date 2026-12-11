@@ -765,7 +765,7 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     // forcedSaleAsk already worked to this rule; this round and
     // landBidRound never did. No new constant: the floor is the seller's own
     // (listingReserve), and "near the reserve" is read as "at or above it".
-    const want = li.open ? max : shadedBid(max, n);
+    const want = li.open ? max : overFloor(shadedBid(max, n), max, floor);
     let bid = afford >= want ? want : afford >= floor ? afford : 0;
     bid = Math.round(bid / 1000) * 1000;
     if (!(bid > 0)) continue;
@@ -825,21 +825,44 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     for (const b of bids) { lo = Math.min(lo, b.max); sum += b.max; }
     const vL = Math.min(lo, (sum / nb) * (1 - shade()));
     for (const b of bids) {
-      const want = b.max - Math.max(0, b.max - vL) / nb;
+      // a bidder whose number clears the seller's floor shades from the floor,
+      // not from under it: its values are spread on [floor, vH] (overFloor)
+      const lo = b.max >= floor ? Math.max(vL, floor) : vL;
+      const want = b.max - Math.max(0, b.max - lo) / nb;
       const aff = b.afford ?? want;
-      const bid = Math.round((aff >= want ? want : Math.min(b.bid, aff)) / 1000) * 1000;
+      const bid = overFloor(Math.round((aff >= want ? want : Math.min(b.bid, aff)) / 1000) * 1000, Math.min(b.max, aff), floor);
       if (bid > 0 && bid < b.bid) b.bid = bid;
     }
   } else if (!li.open && nb > 0 && nb < n) {
     for (const b of bids) {
-      const want = shadedBid(b.max, nb);
+      const want = overFloor(shadedBid(b.max, nb), b.max, floor);
       const aff = b.afford ?? want;
-      const bid = Math.round((aff >= want ? want : Math.min(b.bid, aff)) / 1000) * 1000;
+      const bid = overFloor(Math.round((aff >= want ? want : Math.min(b.bid, aff)) / 1000) * 1000, Math.min(b.max, aff), floor);
       if (bid > 0 && bid < b.bid) b.bid = bid;
     }
   }
   bids.sort((x, y) => y.bid - x.bid);
   return { bids, n: li.open ? n : Math.max(1, nb), view };
+}
+
+/**
+ * NO BIDDER WHO CLEARS THE FLOOR SHADES UNDER IT (2026-12-11). A first-price
+ * bid is shaded under the bidder's own number to keep some of its surplus
+ * (shadedBid; the room's spread, bidRound). With a reserve, a bidder whose
+ * number clears it never bids under it: a bid under the reserve cannot win,
+ * so it gives up the whole surplus to save nothing, and the equilibrium bid
+ * of every value over the reserve is at least the reserve (Riley & Samuelson
+ * 1981, AER; Krishna, Auction Theory, ch. 2.5). The round shaded from the
+ * room's low end whatever the floor, so a firm valuing a building over the
+ * seller's floor, and able to fund the floor, bid under it: a bid that can
+ * never close and that the tape still read as the street's number (seed
+ * 12007, test/no-purse-bids). `cap` is what the bidder can pay (its number,
+ * and its purse where that is lower); a bidder whose cap is under the floor
+ * keeps its bid — its own number under the floor is evidence of what the
+ * street pays, and the purse rule drops a purse under it.
+ */
+function overFloor(bid: number, cap: number, floor: number): number {
+  return cap >= floor && bid < floor ? floor : bid;
 }
 
 /**
@@ -2399,7 +2422,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     const room$ = Math.max(0, roomOf(s, r));
     const avail = r.cash - contractedEquity(s, parcels, r, rec.bbl) + room$ - reserve - buildEquityOf(s, r, lim!.plan.inputs.build ?? 0);
     if (!(avail > 0)) continue;
-    const want = shadedBid(max, n), aff = avail / Math.max(0.05, 1 + BUY_CLOSING - a);
+    const want = overFloor(shadedBid(max, n), max, floor), aff = avail / Math.max(0.05, 1 + BUY_CLOSING - a);
     const bid = Math.round((aff >= want ? want : aff >= floor ? aff : 0) / 1000) * 1000;
     if (!(bid > 0)) continue;
     bids.push({ r, max, bid, uw: { V: max, r: 0, rE: 0, rd: land.ratePct / 100, w: a, g: 0 }, afford: aff });

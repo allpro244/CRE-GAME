@@ -58,6 +58,7 @@ export const SECOND_MATS: { key: string; name: string }[] = [
 
 /** How the building turns its corners (BuildingDesign.corner). */
 export const CORNERS: { key: NonNullable<BuildingDesign["corner"]>; name: string; blurb: string; minFloors: number }[] = [
+  { key: "square", name: "Square", blurb: "Square corners, whatever the street does", minFloors: 1 },
   { key: "chamfer", name: "Cut", blurb: "Corners cut on the diagonal", minFloors: 1 },
   { key: "round", name: "Rounded", blurb: "Corners rounded in a curve", minFloors: 1 },
   { key: "tower", name: "Corner tower", blurb: "A tower at the main corner, proud of both fronts and a storey over the roof (in the second material, if there is one)", minFloors: 3 },
@@ -323,10 +324,14 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
             </div>
           </div>}
         </Sec>
-        <Sec title="Corners" note={design.corner ? CORNERS.find((c) => c.key === design.corner)?.blurb : "Square corners. For a glass corner: Second material, Corners, Glass"}>
+        <Sec title="Corners" note={design.corner ? CORNERS.find((c) => c.key === design.corner)?.blurb : "As the street turns them, mostly square. For a glass corner: Second material, Corners"}>
           <div className="bd-opts">
-            <Chip on={!design.corner} onClick={() => setDesign({ corner: undefined })}>Square</Chip>
-            {CORNERS.map((c) => { const why = floors < c.minFloors ? `Needs ${c.minFloors}+ floors` : undefined; return <Chip key={c.key} on={design.corner === c.key} disabled={!!why} title={why ? `${c.blurb} · ${why}` : c.blurb} onClick={() => setDesign({ corner: c.key })}>{c.name}</Chip>; })}
+            <Chip on={!design.corner} title="As the street turns its corners" onClick={() => setDesign({ corner: undefined })}>Auto</Chip>
+            {CORNERS.map((c) => {
+              const why = floors < c.minFloors ? `Needs ${c.minFloors}+ floors`
+                : streetLandmark ? "The landmark form sets its own corners"
+                : c.key === "tower" && fits && !fits.includes("corner:tower") ? "No corner here is square with two fronts long enough for a tower" : undefined;
+              return <Chip key={c.key} on={design.corner === c.key} disabled={!!why} title={why ? `${c.blurb} · ${why}` : c.blurb} onClick={() => setDesign({ corner: c.key })}>{c.name}</Chip>; })}
           </div>
         </Sec>
         <Sec title="Roof and crown" note={topNow === "auto" ? "What the street does at this height" : tops.find((o) => o.id === topNow)?.name ?? (design.signature ? "Set by the landmark" : undefined)}>

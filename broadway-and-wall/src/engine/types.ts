@@ -1025,9 +1025,11 @@ export interface BuildingDesign {
   /**
    * THE CORNERS: cut on the diagonal, rounded, or a corner tower (a square
    * volume standing proud of both fronts at the best right-angled corner,
-   * rising a storey or so over the roof). Absent = square corners.
+   * rising a storey or so over the roof), on every part of the building;
+   * "square" holds square corners where the street would cut or round them.
+   * Absent = as the street turns its corners (most are square).
    */
-  corner?: "chamfer" | "round" | "tower";
+  corner?: "square" | "chamfer" | "round" | "tower";
   /** a landmark form for a tower (a key of src/map/real/signature.ts SIGNATURE_FORMS); it replaces the massing and the crown */
   signature?: string;
   /**

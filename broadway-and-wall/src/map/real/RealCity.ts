@@ -1715,13 +1715,13 @@ function streetCorner(fam: string, cls: string, year: number, z1: number, seedK:
   return undefined;
 }
 /** Cut (or round) each convex corner of a counter-clockwise ring by frac of its shorter edge, at most maxM metres. */
-function chamferRing(r: P2[], frac: number, maxM: number, round: boolean): P2[] {
+function chamferRing(r: P2[], frac: number, maxM: number, round: boolean, only?: (i: number) => boolean): P2[] {
   const n = r.length, out: P2[] = [];
   for (let i = 0; i < n; i++) {
     const p = r[(i + n - 1) % n], c = r[i], q = r[(i + 1) % n];
     const l1 = Math.hypot(c[0] - p[0], c[1] - p[1]), l2 = Math.hypot(q[0] - c[0], q[1] - c[1]);
     const cross = (c[0] - p[0]) * (q[1] - c[1]) - (c[1] - p[1]) * (q[0] - c[0]);
-    if (cross <= 0 || l1 < 1 || l2 < 1) { out.push(c); continue; }
+    if (cross <= 0 || l1 < 1 || l2 < 1 || (only && !only(i))) { out.push(c); continue; }
     const d = Math.min(maxM, frac * Math.min(l1, l2));
     const a: P2 = [c[0] - ((c[0] - p[0]) / l1) * d, c[1] - ((c[1] - p[1]) / l1) * d];
     const b: P2 = [c[0] + ((q[0] - c[0]) / l2) * d, c[1] + ((q[1] - c[1]) / l2) * d];
@@ -2885,17 +2885,24 @@ export class RealCityLayer {
       : [["straight", 0.4], ["podium", 0.2], ["chamfer", simple ? 0.15 : 0], ["round", simple ? 0.1 : 0], ["notch", quad ? 0.08 : 0], ["tiers", 0.1]];
     const m = pick(h(0x6a55), opts) as M;
     let ring = ring0;
-    if (m === "chamfer" || m === "podium+chamfer") ring = chamferRing(ring, 0.12 + 0.12 * h(0x1c), 7, false);
-    if (m === "round" || m === "round+tiers") ring = chamferRing(ring, 0.18 + 0.1 * h(0x1d), 9, true);
+    // the player's corners, where they named them, replace the massing's own
+    // cut or round, and ride on every tier (each tier's own outline)
+    const pc = ov?.corner;
+    if (!pc && (m === "chamfer" || m === "podium+chamfer")) ring = chamferRing(ring, 0.12 + 0.12 * h(0x1c), 7, false);
+    if (!pc && (m === "round" || m === "round+tiers")) ring = chamferRing(ring, 0.18 + 0.1 * h(0x1d), 9, true);
+    const C = (r: P2[]) => pc === "chamfer" || pc === "round" ? this.cornered(r, pc) : r;
+    let ground: { r: P2[]; top: number } | null = null;
     if (m === "notch") ring = notchRing(ring, Math.min(5, rad * (0.12 + 0.08 * h(0x1e))));
     // the player's look rides on every tier of its own family; a roof the
     // player named goes on the top tier only
     // the second material on the body (the shaft, not the podium or the
     // tiers over it)
     const ovPart = partOv(ov);
-    const vol = (r: P2[], za: number, zb: number, top: boolean, sh = false, fk = fam, body = false) =>
-      this.addVolume(r, za, zb, fk, t, bbl, true, top, k, sh, false, top || sh ? cls : "", year,
+    const vol = (r: P2[], za: number, zb: number, top: boolean, sh = false, fk = fam, body = false) => {
+      if (za <= z0 + 0.01 && (!ground || zb > ground.top)) ground = { r, top: zb };
+      this.addVolume(C(r), za, zb, fk, t, bbl, true, top, k, sh, false, top || sh ? cls : "", year,
         fk !== fam || !ov ? undefined : { ...(body ? ov : ovPart), roof: top ? ov.roof : undefined });
+    };
     let topRing = ring;
     const podiumH = Math.min(24, Math.max(8, H * (0.12 + 0.08 * h(0x2a))));
     const podFam = GLASSY.has(fam)
@@ -2957,8 +2964,11 @@ export class RealCityLayer {
     } else {
       vol(ring, z0, H, true, shop, fam, true);
     }
+    // a corner tower stands at the foot of the tower, a storey over its lowest tier
+    const g = ground as { r: P2[]; top: number } | null;
+    if (pc === "tower" && g) this.cornerTurret(g.r, z0, g.top, fam, t, bbl, k, shop, year, ov);
     this.lookSig.set(bbl, `${ov?.variant ?? this.variantOf(fam, k)}|${m}`);
-    return topRing;
+    return C(topRing);
   }
 
   /**
@@ -4320,63 +4330,90 @@ export class RealCityLayer {
     // look rides on its parts, a roof they named on the top part only
     const ovLow = partOv(ov);
     const vsig = ov?.variant ?? this.variantOf(fam, k);
+    // THE PLAYER'S CORNERS ride on every part of the style's shape (owner,
+    // 2026-12-11: "why do the corner settings only affect certain styles"):
+    // each part's own outline is cut or rounded, and a pitched roof is laid
+    // over the cut corners from the uncut outline (addVolume's quad)
+    const pc = ov?.corner;
+    const C = (r: P2[]) => pc === "chamfer" || pc === "round" ? this.cornered(r, pc) : r;
+    const Q = (r: P2[]) => r.length === 4 && C(r) !== r ? r : undefined;
     if (simple && z0 < 0.5) {
       if (style === "brutalist" && z1 > 12 && h(0xb701) < 0.7) {
         const base = insetRing(ring, 2.4 + 1.6 * h(0xb702));
         if (ok(base)) {
           const b1 = z0 + Math.max(4.6, (z1 - z0) * (0.18 + 0.12 * h(0xb703)));
-          this.addVolume(base, z0, b1, fam, t, bbl, false, false, k, false, false, cls, year, ovLow);
+          this.addVolume(C(base), z0, b1, fam, t, bbl, false, false, k, false, false, cls, year, ovLow);
           // a second step out on the taller ones
           const mid = z1 > 30 && h(0xb704) < 0.5 ? insetRing(ring, 1.1) : null;
           if (ok(mid)) {
             const b2 = b1 + (z1 - b1) * 0.3;
-            this.addVolume(mid, b1, b2, fam, t, bbl, false, false, k, false, false, "", year, ovLow);
-            this.soffit(mid, base, b1, bbl, [0.62, 0.61, 0.58]);
-            this.addVolume(ring, b2, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov);
-            this.soffit(ring, mid, b2, bbl, [0.62, 0.61, 0.58]);
+            this.addVolume(C(mid), b1, b2, fam, t, bbl, false, false, k, false, false, "", year, ovLow);
+            this.soffit(C(mid), C(base), b1, bbl, [0.62, 0.61, 0.58]);
+            this.addVolume(C(ring), b2, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov, false, Q(ring));
+            this.soffit(C(ring), C(mid), b2, bbl, [0.62, 0.61, 0.58]);
           } else {
-            this.addVolume(ring, b1, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov);
-            this.soffit(ring, base, b1, bbl, [0.62, 0.61, 0.58]);
+            this.addVolume(C(ring), b1, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov, false, Q(ring));
+            this.soffit(C(ring), C(base), b1, bbl, [0.62, 0.61, 0.58]);
           }
+          if (pc === "tower") this.cornerTurret(ring, z0, z1, fam, t, bbl, k, shop, year, ov);
           this.lookSig.set(bbl, `${vsig}|cantilever`); this.feat("cantilever", bbl);
-          return ring;
+          return C(ring);
         }
       }
       if (style === "contemporary" && z1 > 10 && h(0xc701) < 0.6) {
         const top = insetRing(ring, 2.2 + 1.2 * h(0xc702));
         if (ok(top)) {
           const zt = z1 - fh;
-          this.addVolume(ring, z0, zt, fam, t, bbl, true, false, k, shop, false, cls, year, ov ? { ...ov, roof: undefined } : undefined);
-          this.addVolume(top, zt, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov ? { ...ovLow, roof: ov.roof } : undefined);
+          this.addVolume(C(ring), z0, zt, fam, t, bbl, true, false, k, shop, false, cls, year, ov ? { ...ov, roof: undefined } : undefined);
+          this.addVolume(C(top), zt, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov ? { ...ovLow, roof: ov.roof } : undefined, false, Q(top));
           this.popOuts(ring, fam, k, zt, bbl);
+          if (pc === "tower") this.cornerTurret(ring, z0, zt, fam, t, bbl, k, shop, year, ov);
           this.lookSig.set(bbl, `${vsig}|setback`); this.feat("setback", bbl);
-          return top;
+          return C(top);
         }
       }
-      if (style === "moderne" && h(0x30d1) < 0.75) { ring = chamferRing(ring, 0.24, 5.5, true); this.feat("rounded", bbl); }
+      // a Moderne front rounds its corners, unless the player named theirs
+      if (style === "moderne" && !pc && h(0x30d1) < 0.75) { ring = chamferRing(ring, 0.24, 5.5, true); this.feat("rounded", bbl); }
     }
     // THE CORNERS (BuildingDesign.corner): the player's, or the street's own
-    // (streetCorner); a Moderne front that already rounded keeps its curve
-    const corner = ov?.corner ?? (z0 < 0.5 && simple && style !== "moderne" ? streetCorner(fam, cls, year, z1, k) : undefined);
+    // (streetCorner); a Moderne front that already rounded keeps its curve;
+    // "square" is the player's square corner, the street's own put aside
+    const corner = pc ?? (z0 < 0.5 && simple && style !== "moderne" ? streetCorner(fam, cls, year, z1, k) : undefined);
+    let quad: P2[] | undefined;
     if (corner === "chamfer" || corner === "round") {
-      const r = chamferRing(ring, corner === "round" ? 0.22 : 0.14, corner === "round" ? 6 : 4, corner === "round");
-      if (ringArea(r) > 0.6 * ringArea(ring)) { ring = r; this.feat(corner === "round" ? "rounded" : "chamfered", bbl); }
+      const r = this.cornered(ring, corner);
+      if (r !== ring) { quad = ring.length === 4 ? ring : undefined; ring = r; this.feat(corner === "round" ? "rounded" : "chamfered", bbl); }
     }
-    const turret = corner === "tower" && z1 - z0 >= 3 * fh ? turretRing(ring) : null;
-    this.addVolume(ring, z0, z1, fam, t, bbl, true, true, k, shop, pitched, cls, year, ov);
-    if (turret) {
-      // in the second material where the front has one; a period masonry
-      // tower wears a pyramid, anything else a parapet
-      const sec = ov?.second && this.families[ov.second.facade] ? ov.second.facade : null;
-      const tf = sec ? baseOf(sec) : fam;
-      const hipT = !sec && TURRET_HIP.has(baseOf(fam));
-      const zA = z0 + (shop ? Math.min(4.6, fh * 1.3) : 0), zT = z1 + fh * (hipT ? 1.25 : 1 + 0.4 * h(0x70e1));
-      const tov: VolumeOv | undefined = ov ? { ...ov, variant: sec ?? ov.variant, second: undefined, roof: undefined } : undefined;
-      this.addVolume(turret, zA, zT, tf, sec ? [1, 1, 1] : t, bbl, true, false, k, false, hipT, "", year, tov, hipT);
-      this.feat("turret", bbl);
-    }
+    this.addVolume(ring, z0, z1, fam, t, bbl, true, true, k, shop, pitched, cls, year, ov, false, quad);
+    if (corner === "tower") this.cornerTurret(ring, z0, z1, fam, t, bbl, k, shop, year, ov);
     if (style === "contemporary" && z0 < 0.5 && z1 > 7) this.popOuts(ring, fam, k, z1, bbl);
     return ring;
+  }
+
+  /** A ring with its convex corners cut ("chamfer") or rounded, where that keeps most of the floor; the ring itself otherwise. */
+  private cornered(ring: P2[], corner: "chamfer" | "round", only?: (i: number) => boolean): P2[] {
+    const r0 = ringArea(ring) < 0 ? ring.slice().reverse() : ring;
+    const r = chamferRing(r0, corner === "round" ? 0.22 : 0.14, corner === "round" ? 6 : 4, corner === "round", only);
+    if (r.length === r0.length || !(ringArea(r) > 0.6 * ringArea(r0))) return ring;
+    return r;
+  }
+
+  /**
+   * A CORNER TOWER at the best right-angled corner of the ring, from z0 to a
+   * storey or so over z1: in the second material where the front has one; a
+   * period masonry tower wears a pyramid, anything else a parapet.
+   */
+  private cornerTurret(ring: P2[], z0: number, z1: number, fam: string, t: number[], bbl: string, k: number, shop: boolean, year: number, ov?: VolumeOv) {
+    const fh = this.families[fam]?.floorH ?? 3.4;
+    const turret = z1 - z0 >= 3 * fh ? turretRing(ringArea(ring) < 0 ? ring.slice().reverse() : ring) : null;
+    if (!turret) return;
+    const sec = ov?.second && this.families[ov.second.facade] ? ov.second.facade : null;
+    const tf = sec ? baseOf(sec) : fam;
+    const hipT = !sec && TURRET_HIP.has(baseOf(fam));
+    const zA = z0 + (shop ? Math.min(4.6, fh * 1.3) : 0), zT = z1 + fh * (hipT ? 1.25 : 1 + 0.4 * hash01(k ^ 0x70e1, this.seed));
+    const tov: VolumeOv | undefined = ov ? { ...ov, variant: sec ?? ov.variant, second: undefined, roof: undefined, corner: undefined } : undefined;
+    this.addVolume(turret, zA, zT, tf, sec ? [1, 1, 1] : t, bbl, true, false, k, false, hipT, "", year, tov, hipT);
+    this.feat("turret", bbl);
   }
 
   /**
@@ -4922,7 +4959,7 @@ export class RealCityLayer {
   }
 
   /** One volume: walls in its family, a roof, and its trim. */
-  private addVolume(ring: P2[], z0: number, z1: number, famKey: string, tint: number[], bbl: string, crown: boolean, plant: boolean, seedK: number, shop = false, pitched = false, cls = "", year = 0, ov?: VolumeOv, hip = false) {
+  private addVolume(ring: P2[], z0: number, z1: number, famKey: string, tint: number[], bbl: string, crown: boolean, plant: boolean, seedK: number, shop = false, pitched = false, cls = "", year = 0, ov?: VolumeOv, hip = false, quad?: P2[]) {
     const fam = this.families[famKey];
     if (bbl && !this.sandbox) { let l = this.volLog.get(bbl); if (!l) this.volLog.set(bbl, (l = [])); l.push({ r: ring, z0, z1 }); }
     if (ringArea(ring) < 0) ring = ring.slice().reverse();     // counter-clockwise: outward normals
@@ -5494,6 +5531,43 @@ export class RealCityLayer {
         Wg.face([[B[0], B[1], z1], [C[0], C[1], z1], M1], [C[1] - B[1], -(C[0] - B[0]), 0], tint, uvG);
         Wg.face([[D[0], D[1], z1], [A[0], A[1], z1], M2], [A[1] - D[1], -(A[0] - D[0]), 0], tint, uvG);
       });
+      this.note(bbl, "w:" + vk, g0);
+    } else if (pitched && quad && quad.length === 4 && ring.length > 4) {
+      // A PITCHED ROOF OVER CUT OR ROUNDED CORNERS. The ridge is the uncut
+      // outline's (a gable's the full length, a hip's pulled in); every wall
+      // of the cut outline runs up from its eave to the nearest point of the
+      // ridge, so the slopes close over the cut corners. A face that stands
+      // upright is a gable end, in the building's own wall.
+      const Q = ringArea(quad) < 0 ? quad.slice().reverse() : quad;
+      let li = 0, ll = -1;
+      for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > ll) { ll = L; li = i; } }
+      const A = Q[li], B = Q[(li + 1) % 4], C = Q[(li + 2) % 4], D = Q[(li + 3) % 4];
+      const short = Math.min(Math.hypot(C[0] - B[0], C[1] - B[1]), Math.hypot(A[0] - D[0], A[1] - D[1]));
+      const isHip = hip || ov?.roof === "hip";
+      const rise = isHip ? Math.min(4.0, short * 0.38) : Math.min(4.5, short * 0.42);
+      const M1 = [(B[0] + C[0]) / 2, (B[1] + C[1]) / 2], M2 = [(D[0] + A[0]) / 2, (D[1] + A[1]) / 2];
+      const tt = isHip ? Math.min(0.45, (short / 2) / Math.max(ll, 1)) : 0;
+      const H1 = [M1[0] + (M2[0] - M1[0]) * tt, M1[1] + (M2[1] - M1[1]) * tt], H2 = [M2[0] + (M1[0] - M2[0]) * tt, M2[1] + (M1[1] - M2[1]) * tt];
+      const rx = H1[0] - H2[0], ry = H1[1] - H2[1], r2 = Math.max(1e-6, rx * rx + ry * ry);
+      const proj = (p: P2) => { const u = Math.max(0, Math.min(1, ((p[0] - H2[0]) * rx + (p[1] - H2[1]) * ry) / r2)); return [H2[0] + rx * u, H2[1] + ry * u, z1 + rise]; };
+      const vk = ov?.variant ?? this.variantOf(famKey, seedK);
+      const Wg = this.buf("w:" + vk), g0 = Wg.count;
+      const uvG = (p: number[]) => [(p[0] + p[1]) / fam.bayW * 0.7, p[2] / fam.floorH];
+      const ends: { pts: number[][]; n: number[] }[] = [];
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i + 1) % ring.length];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L < 0.05) continue;
+        const pa = proj(a), pb = proj(b), nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L;
+        const same = Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) < 0.02;
+        const pts = same ? [[a[0], a[1], z1], [b[0], b[1], z1], pb] : [[a[0], a[1], z1], [b[0], b[1], z1], pb, pa];
+        // upright: the ridge point stands over the eave line itself
+        const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        const off = (pb[0] - mx) * nx + (pb[1] - my) * ny;
+        if (same && !isHip && Math.abs(off) < 0.25) ends.push({ pts, n: [nx, ny, 0] });
+        else R.face(pts, [nx, ny, 0.6], rc);
+      }
+      Wg.painted(livery, () => { for (const e of ends) Wg.face(e.pts, e.n, tint, uvG); });
       this.note(bbl, "w:" + vk, g0);
     } else {
       let tris: number[][] = [];
@@ -10030,6 +10104,8 @@ export class RealCityLayer {
       // a tower the street gives a landmark form keeps it, top and all
       if (sigKey && !named && fitsNow.includes(sigKey)) fitsNow.push("street:landmark");
       if (this.families[fam]?.masonry) fitsNow.push("front:masonry");
+      // a corner tower needs a square corner with two long enough fronts
+      if (turretRing(ringArea(ring) < 0 ? ring.slice().reverse() : ring)) fitsNow.push("corner:tower");
       previewFits = fitsNow;
     }
     if (sigKey && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, sigKey, ov, false, named ? d?.stack : undefined)) {
@@ -10064,14 +10140,24 @@ export class RealCityLayer {
       // the crown's floors come off the top tier, where it has them to give
       if (take > 0 && tiers[ti].top - tiers[ti].base >= take + 2 * storey) tiers[ti] = { ...tiers[ti], top: tiers[ti].top - take };
       else take = 0;
+      // the player's corners on every tier's own outline; a corner tower at
+      // the foot of the tallest-standing ground tier
+      const pc = d?.corner;
+      const C = (r: P2[]) => pc === "chamfer" || pc === "round" ? this.cornered(r, pc) : r;
       tiers.forEach((tr, i) => {
         const last = i === ti;
         // a pitched roof the player chose goes on the top tier (it was
         // dropped on every form, so a gable or a hip drew flat)
         const pitchTop = last && tr.ring.length === 4 && (d?.roof === "gable" || d?.roof === "hip");
-        this.addVolume(tr.ring, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, pitchTop, tr.base < 0.5 || last ? it.cls : "", 0, !ov ? ov : { ...(i === bi ? ov : partOv(ov)), roof: last ? ov.roof : undefined });
+        const r = C(tr.ring);
+        this.addVolume(r, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, pitchTop, tr.base < 0.5 || last ? it.cls : "", 0, !ov ? ov : { ...(i === bi ? ov : partOv(ov)), roof: last ? ov.roof : undefined }, false, r !== tr.ring ? tr.ring : undefined);
       });
-      topRing = tiers[ti].ring;
+      if (pc === "tower") {
+        let gi = -1;
+        tiers.forEach((tr, i) => { if (tr.base < 0.5 && (gi < 0 || tr.top > tiers[gi].top)) gi = i; });
+        if (gi >= 0) this.cornerTurret(tiers[gi].ring, 0, tiers[gi].top, fam, tint, it.bbl, k, shop, it.year && it.year > 1800 ? it.year : 2000, ov);
+      }
+      topRing = C(tiers[ti].ring);
       topZ = tiers[ti].top + take;
     } else if ((layout = this.lotMassing(ring, h, fam, tint, it, k, shop, pitched, ov, !!d?.facade))) {
       // a low building on a wide lot: a row of houses or a block round a
@@ -10124,6 +10210,7 @@ export class RealCityLayer {
     const housing = it.cls === "multifamily" || it.cls === "retail" || it.cls === "mixed";
     const rowStyle = (style === "victorian" || style === "vernacular" || style === "tudor" || style === "spanish") && !GLASSY.has(fam) && !TOWER_FAMS.has(fam) && h <= 19;
     const lerp = (a: P2, b: P2, t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const pc = ov?.corner === "chamfer" || ov?.corner === "round" ? ov.corner : undefined;
     if (rowStyle && housing && L > 24 && S < 40) {
       // the row: frontages of 6-9 m along the long side (a brownstone is 6,
       // a walk-up 7.5, a two-flat 9), each house its own deed-seed, so its
@@ -10135,8 +10222,12 @@ export class RealCityLayer {
         const t0 = j / n, t1 = (j + 1) / n, kj = (k * 31 + j * 7919) >>> 0;
         const r: P2[] = [lerp(A, B, t0), lerp(A, B, t1), lerp(D, C, t1), lerp(D, C, t0)];
         const tn = chose ? tint : (TINTS[fam] ?? [[1, 1, 1]])[Math.floor(hash01(kj, this.seed) * (TINTS[fam]?.length ?? 1))];
-        this.addVolume(r, 0, h, fam, tn, it.bbl, true, true, kj, shop, pitched, it.cls, yr, ov);
+        // the player's corners are the row's own: the outer corners of the
+        // end houses, not every party wall
+        const rc = pc && (j === 0 || j === n - 1) ? this.cornered(r, pc, (i) => j === 0 && (i === 0 || i === 3) || j === n - 1 && (i === 1 || i === 2)) : r;
+        this.addVolume(rc, 0, h, fam, tn, it.bbl, true, true, kj, shop, pitched, it.cls, yr, ov, false, rc !== r ? r : undefined);
       }
+      if (ov?.corner === "tower") this.cornerTurret(ring, 0, h, fam, tint, it.bbl, k, shop, yr, ov);
       this.feat("row", it.bbl);
       return "row";
     }
@@ -10146,10 +10237,22 @@ export class RealCityLayer {
       const dw = Math.min(14, Math.max(11, S * 0.26));
       const inner = insetRing(ring, dw);
       if (!inner || inner.length !== 4 || ringArea(inner) < 0.12 * ringArea(ring)) return null;
+      // the player's corners on the block's outer corners: each corner's cut
+      // (or curve) is split at its middle between the two wings that meet there
+      const cut = pc ? this.cornered(ring, pc) : ring;
+      const m = cut.length / 4;
+      const per = cut !== ring && Number.isInteger(m) ? [0, 1, 2, 3].map((i) => cut.slice(i * m, i * m + m)) : null;
+      const half = (pts: P2[], first: boolean): P2[] => {
+        if (pts.length % 2) { const c = (pts.length - 1) / 2; return first ? pts.slice(0, c + 1) : pts.slice(c); }
+        const mid: P2 = [(pts[0][0] + pts[pts.length - 1][0]) / 2, (pts[0][1] + pts[pts.length - 1][1]) / 2];
+        return first ? [...pts.slice(0, pts.length / 2), mid] : [mid, ...pts.slice(pts.length / 2)];
+      };
       for (let i = 0; i < 4; i++) {
         const r: P2[] = [ring[i], ring[(i + 1) % 4], inner[(i + 1) % 4], inner[i]];
-        this.addVolume(r, 0, h, fam, tint, it.bbl, true, i === li, k, shop && (i === li || i === (li + 2) % 4), pitched, it.cls, yr, ov);
+        const rc: P2[] = per ? [...half(per[i], false), ...half(per[(i + 1) % 4], true), inner[(i + 1) % 4], inner[i]] : r;
+        this.addVolume(rc, 0, h, fam, tint, it.bbl, true, i === li, k, shop && (i === li || i === (li + 2) % 4), pitched, it.cls, yr, ov, false, per ? r : undefined);
       }
+      if (ov?.corner === "tower") this.cornerTurret(ring, 0, h, fam, tint, it.bbl, k, shop, yr, ov);
       this.feat("court", it.bbl);
       return "court";
     }

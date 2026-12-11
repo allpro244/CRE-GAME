@@ -543,16 +543,27 @@ export function ticketOf(s: GameState, parcels: ParcelTable | null | undefined, 
   const memo = TICKET_MEMO;
   if (memo && memo.s === s && memo.parcels === parcels) {
     const hit = memo.by.get(r);
-    if (hit !== undefined) return hit;
+    if (hit !== undefined) {
+      if (memoCheck.on) {
+        // the harness works every remembered ticket out again (test/memo-purity.mjs)
+        const again = ticketNow(s, parcels, r);
+        if (!Object.is(again, hit)) throw new Error(`MEMO_CHECK ticketOf ${r.id} month ${s.month}: remembered ${hit}, worked out ${again}`);
+      }
+      return hit;
+    }
   }
-  const e = minEquity(s, parcels, r);
-  const keep = 1 - mindOf(s, r).ltvTarget;
-  const v = e > 0 && keep > 0 ? e / keep : e;
+  const v = ticketNow(s, parcels, r);
   if (memo) {
     if (memo.s === undefined) { memo.s = s; memo.parcels = parcels; }
     if (memo.s === s && memo.parcels === parcels) memo.by.set(r, v);
   }
   return v;
+}
+
+function ticketNow(s: GameState, parcels: ParcelTable | null | undefined, r: Rival): number {
+  const e = minEquity(s, parcels, r);
+  const keep = 1 - mindOf(s, r).ltvTarget;
+  return e > 0 && keep > 0 ? e / keep : e;
 }
 
 /**
@@ -5824,8 +5835,12 @@ function callCapital(s: GameState, r: Rival, want: number): number {
  * deed (a balloon that has come due).
  */
 function listShortSale(s: GameState, parcels: ParcelTable, r: Rival, only?: string): boolean {
-  let pick: { bbl: string; rec: ParcelRecord; v: number; floor: number; carry: number } | null = null;
-  for (const bbl of only ? [only] : r.bbls) {
+  let pick = null as { bbl: string; rec: ParcelRecord; v: number; floor: number; carry: number } | null;
+  // A WEIGHING THAT WRITES NO BOOKS (perf, 2026-12-11): each deed is priced
+  // on a forced sale (forcedSalePrice: a bid round asking every firm's ticket)
+  // and nothing changes between deeds, so each firm's ticket is read once for
+  // the loop (withTicketMemo; MEMO_CHECK works every hit out again).
+  withTicketMemo(() => { for (const bbl of only ? [only] : r.bbls) {
     if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
     const rec = resolveRec(parcels, s, bbl);
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
@@ -5839,7 +5854,7 @@ function listShortSale(s: GameState, parcels: ParcelTable, r: Rival, only?: stri
     // the building that bleeds most: its income less the interest on its loan
     const carry = noi - row.balance * (row.ratePct ?? 0) / 100;
     if (!pick || carry < pick.carry) pick = { bbl, rec, v, floor, carry };
-  }
+  } });
   if (!pick) return false;
   const round = (x: number) => Math.round(Math.max(0, x) / 1000) * 1000;
   s.listings.push(onSellerClock(s, {
@@ -5857,10 +5872,14 @@ export function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival,
   // No local leverage figure here on purpose: the debt a sale retires is
   // `debtReleasedOnSale`'s answer and nobody else's. A second copy is how the
   // decision and the closing came to disagree on 134 of 135 sales.
-  let pick: { bbl: string; rec: ParcelRecord; o: DuressOffer; net: number } | null = null;
-  let biggest: { bbl: string; rec: ParcelRecord; o: DuressOffer; net: number } | null = null;
+  let pick = null as { bbl: string; rec: ParcelRecord; o: DuressOffer; net: number } | null;
+  let biggest = null as { bbl: string; rec: ParcelRecord; o: DuressOffer; net: number } | null;
   const weighed: { bbl: string; rec: ParcelRecord; o: DuressOffer; net: number }[] | undefined = duressProbe.weighed ? [] : undefined;
-  for (const bbl of r.bbls) {
+  // A WEIGHING THAT WRITES NO BOOKS (perf, 2026-12-11): each deed is priced
+  // on a forced sale (forcedSalePrice: a bid round asking every firm's ticket)
+  // and nothing changes between deeds, so each firm's ticket is read once for
+  // the loop (withTicketMemo; MEMO_CHECK works every hit out again).
+  withTicketMemo(() => { for (const bbl of r.bbls) {
     if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
     const rec = resolveRec(parcels, s, bbl);
     if (!rec) continue;
@@ -5896,7 +5915,7 @@ export function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival,
     weighed?.push({ bbl, rec, o, net });
     if (!biggest || net > biggest.net) biggest = { bbl, rec, o, net };
     if (net >= need && (!pick || net < pick.net)) pick = { bbl, rec, o, net };
-  }
+  } });
   const sell = pick ?? biggest;
   // A closing the sponsor has to fund is not a source of cash. See the header.
   const listed = !!sell && sell.net > 0;
@@ -6199,14 +6218,15 @@ export function reoTerm(s: GameState, lender: string): number {
  * negotiating with somebody who has nothing to sell.
  */
 function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, only?: string): boolean {
-  let worst: { bbl: string; rec: ParcelRecord; v: number; ratio: number } | null = null;
-  let fore: { bbl: string; rec: ParcelRecord; v: number; ratio: number; cov: number } | null = null;
+  let worst = null as { bbl: string; rec: ParcelRecord; v: number; ratio: number } | null;
+  let fore = null as { bbl: string; rec: ParcelRecord; v: number; ratio: number; cov: number } | null;
   // A MATURITY DEFAULT HANDS BACK THE BUILDING THAT DEFAULTED. The desk that
   // will not renew a loan takes THAT deed; giving it the firm's least-liked
   // building instead left the matured note outstanding and handed an unrelated
   // lender a building it never asked for. `only` names it; a firm-wide
   // squeeze (no single loan at issue) still picks the weakest.
-  for (const bbl of only ? [only] : r.bbls) {
+  // a weighing that writes no books: each firm's ticket read once for the loop (marketAssetToRaise)
+  withTicketMemo(() => { for (const bbl of only ? [only] : r.bbls) {
     if (s.holdings[bbl]) continue;
     // NOT A BUILDING ITS OWNER IS SELLING (2026-12-04). Its sale pays the loan
     // (the listing's reserve clears it: duressReserve, sellerTerms) or its
@@ -6245,7 +6265,7 @@ function deedInLieu(s: GameState, parcels: ParcelTable, r: Rival, why: string, o
       continue;
     }
     if (!worst || ratio < worst.ratio) worst = { bbl, rec, v, ratio };
-  }
+  } });
   // THE LOAN IN DEFAULT IS FORECLOSED, NOT THE FIRM (2026-10-14). A building
   // with equity in it is not handed back — and a forced sale that nets no cash
   // after the corporate line takes its share is refused (marketAssetToRaise)
@@ -8561,7 +8581,7 @@ export function positionOf(s: GameState, parcels: ParcelTable | null | undefined
  * resolved. Any difference reads it fresh. The harness's check (types.ts
  * memoCheck) works every hit out again and throws on any difference.
  */
-type PosHit = { parcels: ParcelTable; k: unknown[]; r: Rival; rows: unknown; recs: unknown; p: FirmPosition; sup: SupplyStamp };
+type PosHit = { parcels: ParcelTable; k: unknown[]; r: Record<string, unknown>; rows: unknown; recs: unknown; p: FirmPosition; sup: SupplyStamp };
 const POS_KEY: unknown[] = [];
 function windowPosition(w: NonNullable<typeof FIRM_WINDOW>, s: GameState, parcels: ParcelTable, r: Rival): FirmPosition {
   const k = POS_KEY;
@@ -8581,7 +8601,7 @@ function windowPosition(w: NonNullable<typeof FIRM_WINDOW>, s: GameState, parcel
     if (hardM - s.month <= REFI_LEAD_M) recs.push(resolveRec(parcels, s, x.bbl));
   }
   const hit = w.pos.get(r);
-  if (hit && hit.parcels === parcels && sameSupply(hit.sup, s.econ) && sameKey(hit.k, k) && sameData(hit.r, r) && sameData(hit.rows, rows) && sameData(hit.recs, recs)) {
+  if (hit && hit.parcels === parcels && sameSupply(hit.sup, s.econ) && sameKey(hit.k, k) && sameFirm(hit.r, r) && sameData(hit.rows, rows) && sameData(hit.recs, recs)) {
     memoCheck.hits++;
     if (memoCheck.on) {
       const again = readPosition(s, parcels, r);
@@ -8591,8 +8611,38 @@ function windowPosition(w: NonNullable<typeof FIRM_WINDOW>, s: GameState, parcel
   }
   memoCheck.misses++;
   const p = readPosition(s, parcels, r);
-  w.pos.set(r, { parcels, k: k.slice(), r: clonePlain(r), rows: clonePlain(rows), recs: clonePlain(recs), p, sup: supplyStamp(s.econ) });
+  w.pos.set(r, { parcels, k: k.slice(), r: firmCopy(r), rows: clonePlain(rows), recs: clonePlain(recs), p, sup: supplyStamp(s.econ) });
   return p;
+}
+
+/**
+ * THE FIRM AS ITS POSITION READS IT (perf, 2026-12-11): every field but its
+ * open deeds' cash ledgers (`deedCf`). Those ledgers are written by the month's
+ * books and the deals (rivalLedger.ts) and read only by the ledger's own
+ * functions and the deal look-back (dealReview.ts), whose result lands on
+ * `r.lb`, which is compared; nothing under readPosition reads them. They are
+ * half of a firm's size and grow every month a deed is held, and the
+ * position's key compared them whole at every ticket of every bid round:
+ * 8% of a month on the largest map at year 20. MEMO_CHECK works every hit
+ * out again (test/memo-purity.mjs).
+ */
+const POS_SKIP = "deedCf";
+function firmCopy(r: Rival): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(r)) if (key !== POS_SKIP) out[key] = (r as unknown as Record<string, unknown>)[key];
+  return clonePlain(out);
+}
+function sameFirm(a: unknown, r: Rival): boolean {
+  const o = a as Record<string, unknown>, b = r as unknown as Record<string, unknown>;
+  const ka = Object.keys(o), kb = Object.keys(b);
+  let j = 0;
+  for (let i = 0; i < kb.length; i++) {
+    const key = kb[i];
+    if (key === POS_SKIP) continue;
+    if (ka[j] !== key || !sameData(o[key], b[key])) return false;
+    j++;
+  }
+  return j === ka.length;
 }
 
 function readPosition(s: GameState, parcels: ParcelTable | null, r: Rival): FirmPosition {

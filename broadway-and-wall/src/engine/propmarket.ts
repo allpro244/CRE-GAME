@@ -2399,6 +2399,12 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
   const seller = ownerOf(s, rec.bbl);
   const room: Rival[] = [];
   let inHand: Map<string, number> | undefined;
+  const bids: Bid[] = [];
+  let n = 0;
+  // The room and the bids read the loan record and write none: one walk of it
+  // serves every firm's line (rivalDebt.ts withLoanIndex), as in bidRound
+  // (perf, 2026-12-11: each firm's line walked the whole record again).
+  withLoanIndex(s, () => {
   for (const r of livingRivals(s)) {
     if (r === seller || r.stressMs || r.failedM !== undefined || exiting(r)) continue;
     // a firm whose mandate never buys dirt (a pension, a core fund, a
@@ -2408,8 +2414,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     if (dealRoom(s, r, rec.bbl, (inHand ??= inHandCounts(s, rec.bbl))) <= 0) continue;
     room.push(r);
   }
-  const n = room.length;
-  const bids: Bid[] = [];
+  n = room.length;
   const floor = li.floor ?? purseFloor(li);
   // a lot is bought with equity and the land desk's half-advance (debt.ts "land")
   const land = streetRefiProceeds(s, li.ask, 0, 0.95);
@@ -2433,6 +2438,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     if (!(bid > 0)) continue;
     bids.push({ r, max, bid, uw: { V: max, r: 0, rE: 0, rd: land.ratePct / 100, w: a, g: 0 }, afford: aff });
   }
+  });
   bids.sort((x, y) => y.bid - x.bid);
   return { bids, n };
 }

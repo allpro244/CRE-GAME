@@ -239,3 +239,13 @@ brokers should matter more, the next real thing to model is what else a
 house does (pricing the space, negotiating), not a bigger reach.
 
 Not tested by a run: the street fee path (no firm hires, so it never fires).
+
+## Paired check against main (2026-12-11)
+
+`tools/baseline-paired.mjs`, 10 seeds × 300 months, main (2f892b3) against
+this branch: no standing metric moved beyond re-roll noise. One of 52 sat at
+|t| = 2.01 (land.p90 −8.7% ± 4.3%, 3 of 10 seeds up), about what 52 tests
+give by chance. Office vacancy −4.8% ± 3.9% (t −1.2), office rent +1.2%
+(t 0.6). The city-invariants run (HORIZON=120) fails on main and on this
+branch with the same kind of violation (listings asking 40-56% under
+appraisal), so that failure is older than this work.

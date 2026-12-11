@@ -5,7 +5,7 @@ import { useStore } from "@/state/store";
 import { monthLabel } from "@/engine/types";
 import type { Approach, GameState } from "@/engine/types";
 import { initialCondition, resolveRec, inPlace, proFormaNOIYr } from "@/engine/value";
-import { APPROACH_LIFE_M } from "@/engine/sim";
+import { approachLastM } from "@/engine/acquire";
 import { usd, sf } from "@/ui/format";
 import { useLabel, Row } from "@/ui/panels/shared";
 
@@ -22,7 +22,7 @@ import { useLabel, Row } from "@/ui/panels/shared";
 export function liveBrokerCalls(game: GameState): { bbl: string; a: Approach; lapseM: number }[] {
   return Object.entries(game.approaches)
     .filter(([bbl, a]) => a.inbound && !a.refused && !!a.ask && !game.holdings[bbl])
-    .map(([bbl, a]) => ({ bbl, a, lapseM: a.q + APPROACH_LIFE_M }))
+    .map(([bbl, a]) => ({ bbl, a, lapseM: approachLastM(a) }))
     .sort((x, y) => x.lapseM - y.lapseM || (y.a.ask ?? 0) - (x.a.ask ?? 0));
 }
 
@@ -53,9 +53,9 @@ export const brokerCallsAside = new Set<string>();
  * four of them at once and tell you which one is about to go away.
  *
  * THE CLOCK IS THE WHOLE POINT. An off-market file is worth something because
- * it is not on the tape and it will not be here next year: sim.ts drops the
- * approach `APPROACH_LIFE_M` months after it arrives — the engine's constant,
- * imported at the top of this file rather than copied — and it drops it whether
+ * it is not on the tape and it will not be here for long: sim.ts drops the
+ * approach the month after its last good month (acquire.ts `approachLastM`,
+ * imported at the top of this file rather than copied) — and it drops it whether
  * or not anybody read this page. A list you can ignore forever at no cost is
  * free optionality wearing a deal's clothes, so the count rides on the tab and
  * the countdown rides on the row, both of them the engine's own number.

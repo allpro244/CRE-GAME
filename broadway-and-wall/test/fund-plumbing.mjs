@@ -86,11 +86,10 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
     if (firm) firm.cash += 1e9;
     g.portfolioSale.bids = [{ name: firm?.name ?? "Test Buyer", firmId: firm?.id, price, expiresM: g.month + 3, limit: 1e12 }];
     const book = E.portfolioSettlement(g, parcels, g.portfolioSale.bbls, price);
-    const ex = E.acceptPortfolioBid(g, parcels, true);
-    ok("the fund's gain cannot roll into the sponsor's 1031", !!ex.err, ex.err ?? "closed into an exchange");
     const nw0 = E.netWorth(g, parcels);
     const a = E.acceptPortfolioBid(g, parcels);
     ok("accept closes", !a.err, a.err);
+    ok("the fund's gain does not roll into the sponsor's 1031", !a.err && !(a.s.exchanges?.length), `${a.s.exchanges?.length ?? 0} exchanges open`);
     if (!a.err) {
       const g1 = a.s;
       const dCash = g1.cash - g.cash;

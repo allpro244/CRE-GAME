@@ -107,7 +107,7 @@ if (atOffer) {
   check(JSON.stringify(auto.exits) === JSON.stringify(man.s.exits), "B: identical exit record");
   check(JSON.stringify(auto.deedCf ?? null) === JSON.stringify(man.s.deedCf ?? null), "B: identical deed ledgers");
   check((auto.loc?.balance ?? 0) === (man.s.loc?.balance ?? 0), "B: the revolver swept the same");
-  check(!auto.exchange, "B: never a 1031");
+  check(JSON.stringify(auto.exchanges ?? []) === JSON.stringify(man.s.exchanges ?? []), "B: the same 1031 as a manual accept");
 }
 
 // ---- C: decline anything below a number no offer reaches

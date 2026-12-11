@@ -325,7 +325,7 @@ export function ProForma({ plan }: { plan: DevPlan }) {
   const adj = L ? noi - (L.noi - tax) : 0;
   return (
     <div className="bd-proforma">
-      <div className="pf-head">Pro forma · stabilised year</div>
+      <div className="pf-head" title="The first year at stabilised occupancy">Stabilised pro forma</div>
       <table className="pf-table"><tbody>
         {L ? <>
           {row("Gross potential rent", L.gpr, { sub: `${sf(L.rentable)} × $${(L.rentable > 0 ? L.gpr / L.rentable : 0).toFixed(2)}/sf at 100% occupancy` })}
@@ -336,7 +336,7 @@ export function ProForma({ plan }: { plan: DevPlan }) {
           {row("Management", L.mgmt, { neg: true, sub: "4% of income" })}
           {row("Property tax", tax, { neg: true, sub: plan.taxAbate ? `after ${Math.round(plan.taxAbate.pct * 100)}% abatement` : undefined })}
           {Math.abs(adj) > 1 && row(plan.btsShare ? "Build-to-suit lease adjustment" : "Other adjustments", adj, { neg: adj < 0 })}
-        </> : <tr><td colSpan={2} className="pf-sub">Line detail not available for a conversion.</td></tr>}
+        </> : <tr><td colSpan={2} className="pf-sub" title="A conversion is priced on its whole income, without line detail">No line detail</td></tr>}
         {row("Net operating income", noi, { total: true })}
         {row("Debt service", debt, { neg: true, sub: plan.commitment > 0 ? `${usd(plan.commitment)} at ${pct2(plan.ratePct)}, interest-only` : "no loan" })}
         {row("Cash flow after debt", cf, { total: true, neg: cf < 0 })}
@@ -476,7 +476,7 @@ export function BuildSplit({ bbl, equity }: { bbl: string; equity: number }) {
   const share = fundShareOf(game, h);
   if (share > 0) {
     const fp = Math.round(share * 100);
-    return <div className="hint">Fund {fp}% · You {100 - fp}% — the deed's split; every equity draw and overrun call splits the same way.</div>;
+    return <div className="hint" title="The deed's split: every equity draw and overrun call splits the same way.">Fund {fp}% · You {100 - fp}%</div>;
   }
   if (h?.jv || game.syndications?.[bbl]) return null;
   return <FundSplit game={game} parcels={parcels} equity={equity} what="job" />;

@@ -43,6 +43,7 @@
  * stream, so the rest of the world's dice do not move with the street.
  */
 import { noteLet } from "./letRecord";
+import { dominantUse } from "./mix";
 import { renewalAsk } from "./citygov";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import type { BuiltClass, Condition, Credit, Econ, GameState, PreLet, Tenant } from "./types";
@@ -51,7 +52,7 @@ import { resolveRec, useRentableSf, overallScore, initialCondIdx, condIdxForGrad
 import { renewalRefreshShare, isCommercial, bumpOf, minLettableSf, streetLease, expenseLoadPsf, tenantExpensePsfYr, leaseBasis, pickSector, pickName, termBandM, depositFor, chosenTermM, useVacantSf, vacantSf, reachOf, marketedAgeM, EXCLUSIVE_FEE, TENANT_REP_FEE } from "./leasing";
 import { gradeOf } from "./rivals";
 import { tickTenantFin, tenantInsolvent, BACKGROUND_FAIL, entrantMargin, rentCapacity, finGrade, revAnchor } from "./tenantBooks";
-import { rng, rrange, reletMonths, recordDeal, FIRM_PROFILE, turnoverYr, priceLevel12, CONC_DEPTH, SECTOR_LABEL, SF_PER_JOB } from "./market";
+import { rng, rrange, makeReadyMonths, recordDeal, FIRM_PROFILE, turnoverYr, priceLevel12, CONC_DEPTH, SECTOR_LABEL, SF_PER_JOB } from "./market";
 import { staleDiscount, currentAskPsfYr, currentPackage } from "./absorption";
 import { leaseUpMonthsOf } from "./proforma";
 import { tenantQualityTerms } from "./bands";
@@ -490,8 +491,29 @@ export function syncStreetRolls(s: GameState, parcels: ParcelTable, bbls: string
     }
     if (has) continue;
     // A building the player has just sold keeps the tenants it had, books and all.
+    // ...AND ITS LISTING (2026-12-11): the asking-rent book and how long its
+    // space has sat on offer go with the deed, as they come with it on a
+    // purchase (leasing.ts genRentRoll). The space has been on the market as
+    // long as it has, whoever owns it, and the one rule (tenantMarket.ts
+    // reviewAsk: space dark past the market's months follows the comps down)
+    // prices it from there. The buyer's book used to open fresh at the comps
+    // while the seller's had opened at the street's asking (about 1.2x the
+    // market) with its dark clock restarted at purchase: measured, a player's
+    // office 81% empty asking 1.28x the market for eight months drew one tour,
+    // and the month after the sale it was 80% let at the comps.
     const sold = e.heldTenants?.[bbl];
-    if (sold) { e.streetRolls[bbl] = { t: structuredClone(sold).filter((t) => t.use !== "multifamily") }; continue; }
+    if (sold) {
+      const book = e.heldBooks?.[bbl];
+      e.streetRolls[bbl] = {
+        t: structuredClone(sold).filter((t) => t.use !== "multifamily"),
+        ...(book?.ask ? { ask: structuredClone(book.ask) } : {}),
+        ...(book?.vac ? { vac: { ...book.vac } } : {}),
+        ...(book?.vsf ? { vsf: { ...book.vsf } } : {}),
+        // the suites still being made ready: not showable for the new owner either
+        ...(book?.ready?.length ? { ready: book.ready.filter((r) => r.readyM > s.month).map((r) => ({ use: r.use ?? dominantUse(rec), sf: r.sf, readyM: r.readyM })) } : {}),
+      };
+      continue;
+    }
     // A delivery opens empty and leases up through the street's search below
     // — AND SO DOES EVERY BUILDING AT THE START OF THE TOWN'S PRE-HISTORY
     // (FORMULA_LEDGER #20). The opening street was a drawn roll per building
@@ -513,6 +535,10 @@ export function syncStreetRolls(s: GameState, parcels: ParcelTable, bbls: string
   syncFlats(s, parcels, bbls, opening);
   // What the player holds today, so a sale next month can carry it to the street.
   e.heldTenants = Object.fromEntries(Object.entries(s.holdings).map(([b, h]) => [b, h.tenants ?? []]));
+  e.heldBooks = Object.fromEntries(Object.entries(s.holdings).filter(([, h]) => h.ask || h.askVac || h.makeReady?.length).map(([b, h]) => {
+    const ready = (h.makeReady ?? []).filter((r) => r.readyM > s.month).map((r) => ({ ...(r.use ? { use: r.use as BuiltClass } : {}), sf: r.sf, readyM: r.readyM }));
+    return [b, { ...(h.ask ? { ask: h.ask } : {}), ...(h.askVac ? { vac: h.askVac } : {}), ...(h.askVsf ? { vsf: h.askVsf } : {}), ...(ready.length ? { ready } : {}) }];
+  }));
   if (opening) growOpeningStreet(s, parcels);
 }
 
@@ -1240,7 +1266,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
   const vacate = (roll: StreetRoll, t: Tenant, sf = t.sf) => {
     const k = useOf(t);
     handed[k] = (handed[k] ?? 0) + sf;
-    (roll.ready ??= []).push({ use: k, sf, readyM: m + Math.max(1, Math.round(reletMonths(k) * 0.5)) });
+    (roll.ready ??= []).push({ use: k, sf, readyM: m + makeReadyMonths(k) });
   };
   // A FIRM THAT RENEWS FOR LESS FLOOR HANDS THE REST BACK (2026-11-19): feet
   // its landlord has to make ready and let like any other, and lettings the
@@ -2351,7 +2377,7 @@ export function seekerSigned(s: GameState, fid: number): Partial<Tenant> | null 
   if (k.from && e.streetRolls?.[k.from] && firm) {
     const roll = e.streetRolls[k.from];
     roll.t = roll.t.filter((t) => t.fid !== fid);
-    (roll.ready ??= []).push({ use: k.use, sf: firm.sf, readyM: s.month + Math.max(1, Math.round(reletMonths(k.use) * 0.5)) });
+    (roll.ready ??= []).push({ use: k.use, sf: firm.sf, readyM: s.month + makeReadyMonths(k.use) });
     (e.streetFailed ??= []).push({ m: s.month, bbl: k.from, name: firm.name, fid: firm.fid, sf: firm.sf, use: k.use, why: "left" });
   }
   if (!firm) return null;

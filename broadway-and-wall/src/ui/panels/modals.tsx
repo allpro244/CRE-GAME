@@ -1,14 +1,13 @@
 import { isIronman } from "@/engine/setup";
 import { FirmLink } from "@/ui/FirmLink";
 import { Fragment, useEffect, useState } from "react";
-import { consentFor, exchangeMinPrice, partnerShare } from "@/engine/vehicles";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { useStore, rewindPrefix } from "@/state/store";
 import { listSaves, type SaveMeta } from "@/engine/save";
 import { monthLabel, CREDIT_LABEL, START_YEAR } from "@/engine/types";
 import { ownedHoldingValue, ownedMonthlyNoi, resolveRec, collateralAsIs, capRateFor } from "@/engine/value";
 import { ordinal } from "@/engine/standing";
-import { counterFrom, groundLeaseFreeReversion, saleProceedsToSeller, sellerCashAtClose } from "@/engine/actions";
+import { counterFrom, groundLeaseFreeReversion, saleClosesIntoExchange, saleExchangeNote, saleProceedsToSeller, sellerCashAtClose } from "@/engine/actions";
 import { MILESTONES, opportunitiesStop } from "@/engine/sim";
 import { loiSigningCash, exclusiveFeeRate, loiNeedsPrincipal } from "@/engine/leasing";
 import { depositFor as auctionDepositFor } from "@/engine/auction";
@@ -1043,11 +1042,11 @@ function DecisionBody({
       <SaleAcceptConfirm
         address={rec.address}
         price={offer.price}
-        net={sellerCashAtClose(game, parcels, h, offer.price, !!saleAcceptConfirm.exchange)}
-        exchange={saleAcceptConfirm.exchange}
+        net={sellerCashAtClose(game, parcels, h, offer.price)}
+        exchangeNote={saleExchangeNote(game, parcels, h, offer.price)}
         onCancel={() => setSaleAcceptConfirm(null)}
         onConfirm={() => {
-          acceptOffer(offerBbl!, saleAcceptConfirm.exchange);
+          acceptOffer(offerBbl!);
           setSaleAcceptConfirm(null);
         }}
       />
@@ -1092,7 +1091,9 @@ function DecisionBody({
           <Row k="Gain over basis" v={usd(proceeds.gain)} bad={proceeds.gain < 0} />
           {/* A fund deed's gain passes through the vehicle: the proceeds go to
               the fund, and the sponsor's own tax is its co-invest share. */}
-          {proceeds.tax > 0 && <Row k={onFund ? "Your share of gains tax" : "Capital-gains tax"} v={usd(proceeds.tax)} bad />}
+          {proceeds.tax > 0 && (saleClosesIntoExchange(game, h, proceeds.tax)
+            ? <Row k="Capital-gains tax · deferred (1031)" v={usd(proceeds.tax)} title={saleExchangeNote(game, parcels, h, offer.price) ?? undefined} />
+            : <Row k={onFund ? "Your share of gains tax" : "Capital-gains tax"} v={usd(proceeds.tax)} bad />)}
           {onFund && <Row k="To the fund" v={usd(proceeds.toSeller)} />}
           {!onFund && !!h.fundShare && game.fund && !game.fund.settled && <Row k={`To the fund (${Math.round(h.fundShare * 100)}%)`} v={usd(Math.round(proceeds.toSeller * h.fundShare))} />}
           <Row k="Net to you" v={usd(cashAtClose)} strong bad={cashAtClose < 0} />
@@ -1111,11 +1112,6 @@ function DecisionBody({
           <button className="btn btn-buy" onClick={() => setSaleAcceptConfirm({})}>
             Accept · net {usd(cashAtClose)}
           </button>
-          {proceeds.tax > 0 && !game.exchange && !onFund && !consentFor(game, h, "exchange") && (
-            <button className="btn btn-buy" title={`Defer the gain · buy at least ${usd(exchangeMinPrice(game, h, offer.price))} of replacement within 6 months${partnerShare(game, h) > 0 ? " (your share of the sale price)" : ""}; any shortfall is taxed`} onClick={() => setSaleAcceptConfirm({ exchange: true })}>
-              1031 · defer {usd(proceeds.tax)}
-            </button>
-          )}
           {!offer.countered && !offer.retrade && offer.counterM !== game.month && !saleCounter && (
             <button className="btn" onClick={() => { setScPx(counterFrom(h.sale!.ask, offer.price)); setSaleCounter(true); }}>
               Counter…

@@ -1024,6 +1024,24 @@ export function maturityReviews(s: GameState, parcels: ParcelTable): { review: S
   let svc: Map<string, number> | null = null;
   let deedsOf: Map<string, string[]> | null = null;
   const none = new Map<string, number>();
+  // every holder's exposure by desk, off ONE walk of the register: each sum
+  // starts at 0 and adds in the register's order, as holderExposures does, and
+  // nothing in this walk moves a balance until a holder borrows (holderBorrow),
+  // which drops it (perf, 2026-12-11: a big map's register runs to thousands
+  // of notes, and each note in its window walked all of them)
+  let exposures: Map<string, Map<string, number>> | null = null;
+  const exposureOf = (holderId: string): Map<string, number> => {
+    if (!exposures) {
+      exposures = new Map();
+      for (const k in L) {
+        const y = L[k];
+        let m = exposures.get(y.holderId);
+        if (!m) exposures.set(y.holderId, (m = new Map()));
+        m.set(y.lender, (m.get(y.lender) ?? 0) + y.balance * (y.share ?? 1));
+      }
+    }
+    return exposures.get(holderId) ?? new Map();
+  };
   for (const bbl of Object.keys(L)) {
     const x = L[bbl];
     if (!x) continue;
@@ -1034,7 +1052,7 @@ export function maturityReviews(s: GameState, parcels: ParcelTable): { review: S
     if (s.listings.some((l) => l.bbl === bbl) || s.holdings[bbl]) continue;
     let held: Map<string, number> | undefined;
     const takeout = deskQuotes(s, x.value, x.noiYr, { klass: x.klass })
-      .filter((q) => deskHasRoom(s, q.lender, x.holderId, Math.min(q.principal, x.balance), none, q.lender === x.lender ? x.balance : 0, held ??= holderExposures(s, x.holderId)))
+      .filter((q) => deskHasRoom(s, q.lender, x.holderId, Math.min(q.principal, x.balance), none, q.lender === x.lender ? x.balance : 0, held ??= exposureOf(x.holderId)))
       .reduce((a, q) => Math.max(a, q.principal), 0);
     const gap = Math.round(x.balance - takeout);
     if (gap <= 0) { delete x.gap; out.review.add(bbl); continue; }
@@ -1062,6 +1080,7 @@ export function maturityReviews(s: GameState, parcels: ParcelTable): { review: S
         const hm = holderMind(s, h);
         const others = (deedsOf.get(h.id) ?? []).filter((b) => b !== bbl && !s.holdings[b]);
         fund += holderBorrow(s, parcels, h.id, others, gap - fund, s.econ.indexRate + hm.premiumPp, hm.ltvTarget).raised;
+        exposures = null;
       }
     }
     if (fund >= gap) out.review.add(bbl); else out.duress.push(x);

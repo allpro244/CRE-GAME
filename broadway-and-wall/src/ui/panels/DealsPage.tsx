@@ -6,9 +6,9 @@ import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { monthLabel, CREDIT_LABEL } from "@/engine/types";
 import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue, useRentableSf } from "@/engine/value";
-import { APPROACH_LIFE_M } from "@/engine/sim";
+import { approachLastM } from "@/engine/acquire";
 import { bumpOf, loiSigningCash, loiSigningCost, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/engine/leasing";
-import { counterFrom, exchangeTaxAtRisk, sellerCashAtClose } from "@/engine/actions";
+import { counterFrom, exchangeTaxAtRisk, saleExchangeNote, sellerCashAtClose } from "@/engine/actions";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
 import { liveBrokerCalls } from "@/ui/panels/broker";
@@ -270,9 +270,9 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
     .filter(({ b }) => !b.dropped);
   const suggested = offer ? counterFrom(h?.sale?.ask ?? ask, offer.price) : 0;
   const value = h && parcels ? apMid(bbl, ask) : ask;
-  const closeNet = (px: number, ex = false) => {
+  const closeNet = (px: number) => {
     if (!h || !parcels) return 0;
-    return sellerCashAtClose(game, parcels, h, px, ex);
+    return sellerCashAtClose(game, parcels, h, px);
   };
   const counterBounds = offer
     ? (() => {
@@ -290,13 +290,13 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
           <SaleAcceptConfirm
             address={parcels?.[bbl]?.address ?? bbl}
             price={px}
-            net={closeNet(px, !!acceptConfirm.exchange)}
-            exchange={acceptConfirm.exchange}
+            net={closeNet(px)}
+            exchangeNote={parcels ? saleExchangeNote(game, parcels, h, px) : null}
             contract={acceptConfirm.bidIndex !== undefined}
             onCancel={() => setAcceptConfirm(null)}
             onConfirm={() => {
               if (acceptConfirm.bidIndex !== undefined) takeBid(bbl, acceptConfirm.bidIndex, h?.sale?.bids?.[acceptConfirm.bidIndex]?.name);
-              else acceptOffer(bbl, acceptConfirm.exchange);
+              else acceptOffer(bbl);
               setAcceptConfirm(null);
             }}
           />
@@ -447,7 +447,7 @@ export function DealsPage() {
       bbl,
       ask: a.ask,
       blind: a.ask === undefined && a.reserve !== undefined,
-      lapseM: a.q + APPROACH_LIFE_M,
+      lapseM: approachLastM(a),
     }))
     .sort((a, b) => a.lapseM - b.lapseM);
   const inbound = liveBrokerCalls(game);
@@ -466,12 +466,12 @@ export function DealsPage() {
 
   return (
     <div>
-      {game.exchange && (
-        <div className="hint exchange-clock">
-          ⏱ 1031: buy {usd(Math.max(0, game.exchange.minPrice - (game.exchange.replaced ?? 0)))} more by {monthLabel(game.exchange.deadlineM)} to defer all
-          {" "}· a shortfall is taxed (up to {usd(exchangeTaxAtRisk(game.exchange))})
+      {(game.exchanges ?? []).map((ex, i) => (
+        <div key={i} className="hint exchange-clock">
+          ⏱ 1031{ex.what ? ` (${ex.what})` : ""}: any purchase counts — buy {usd(Math.max(0, ex.minPrice - (ex.replaced ?? 0)))} more by {monthLabel(ex.deadlineM)} to defer all
+          {" "}· a shortfall is taxed (up to {usd(exchangeTaxAtRisk(ex))})
         </div>
-      )}
+      ))}
       <div className="btn-row" style={{ marginBottom: 10 }} role="tablist" aria-label="Deals desk">
         <button type="button" role="tab" aria-selected={desk === "live"}
           className={"btn" + (desk === "live" ? " btn-on" : "")}

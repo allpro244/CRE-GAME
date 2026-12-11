@@ -437,7 +437,7 @@ interface AppState {
   sellPortfolio: (bbls: string[], ask: number) => void;
   repricePortfolioSale: (ask: number) => void;
   counterPortfolioBid: (price: number) => void;
-  acceptPortfolio: (exchange?: boolean) => void;
+  acceptPortfolio: () => void;
   pullPortfolio: () => void;
   askForbearance: (bbl: string) => void;
   takeNote: (id: string) => void;
@@ -486,7 +486,7 @@ interface AppState {
   groundLease: (bbl: string, years: number, review?: import("@/engine/types").GroundReview) => void;
   pullGroundOffer: (bbl: string) => void;
   delistSale: (bbl: string) => void;
-  acceptOffer: (bbl: string, exchange?: boolean) => void;
+  acceptOffer: (bbl: string) => void;
   declineOffer: (bbl: string) => void;
   counterSale: (bbl: string, price: number) => void;
   counterBid: (bbl: string, index: number, price: number) => void;
@@ -1980,10 +1980,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  acceptPortfolio: (exchange) => {
+  acceptPortfolio: () => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = acceptPortfolioBid(game, parcels, exchange);
+    const r = acceptPortfolioBid(game, parcels);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(r.msg ?? "Closed.");
@@ -2343,23 +2343,22 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  acceptOffer: (bbl, exchange) => {
+  acceptOffer: (bbl) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = acceptSaleOffer(game, parcels, bbl, exchange);
+    const r = acceptSaleOffer(game, parcels, bbl);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     const n = r.s.exits?.length ?? 0;
-    // An exchange parks the proceeds with the intermediary, so the account's
-    // movement is not the sale's cash — the card leaves that row off.
     // The close sweeps idle cash against a drawn line, so the account's move
     // understates the proceeds by the paydown — added back. A vehicle deed's
     // proceeds land in the fund, not the account: no row.
     // A co-owned deed's account move is the sponsor's share — shown as is.
     const fundDeed = !!game.holdings[bbl]?.fundOwned;
     const paydown = (game.loc?.balance ?? 0) - (r.s.loc?.balance ?? 0);
-    if (n > (game.exits?.length ?? 0)) set({ exitCard: { i: n - 1, cash: exchange || fundDeed ? undefined : r.s.cash - game.cash + paydown } });
-    toast(exchange ? "Closed — the 1031 clock is running." : "Closed. Cash is position.");
+    if (n > (game.exits?.length ?? 0)) set({ exitCard: { i: n - 1, cash: fundDeed ? undefined : r.s.cash - game.cash + paydown } });
+    const opened = (r.s.exchanges?.length ?? 0) > (game.exchanges?.length ?? 0);
+    toast(opened ? "Closed — tax deferred: the 1031 clock is running." : "Closed. Cash is position.");
     void persist(r.s);
   },
 

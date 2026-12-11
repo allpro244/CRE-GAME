@@ -32,7 +32,7 @@ import { sweepLocIdleCash } from "./credit";
 import { leaveDeedCond, ownedHoldingValue, ownedHoldingNoiYr, resolveRec, holdingNOIYr, asIfOwned, rentableSf, useRentableSf, inPlace, asOutsider, marketAppraisal } from "./value";
 import { depositsOn, settleDeedPayablesAtExit } from "./leasing";
 import { recordComp } from "./comps";
-import { EXCHANGE_WINDOW_M, transferGroundLeaseOffBook, saleProceedsToSeller } from "./actions";
+import { EXCHANGE_WINDOW_M, openExchange, transferGroundLeaseOffBook, saleProceedsToSeller } from "./actions";
 import { FACILITY_MIN_ASSETS } from "./facility";
 import { sponsorStanding } from "./sponsor";
 import { money } from "./money";
@@ -608,7 +608,9 @@ export function portfolioSettlement(
     breakFee: sum((l) => l.breakFee),
     release: sum((l) => l.release),
     tax, toSeller, facilityDue,
-    netToYou: toSeller - tax - facilityDue,
+    // A book the sponsor owns closes into a 1031 (acceptPortfolioBid): the
+    // tax is due when the window closes, not at the table.
+    netToYou: toSeller - (live.length > 0 && onFundBook(s, live[0]) ? tax : 0) - facilityDue,
     toFund: live.length > 0 && onFundBook(s, live[0]),
   };
 }
@@ -621,13 +623,12 @@ export function portfolioSettlement(
  * same schedule the card and the desk print before you sign.
  */
 export function acceptPortfolioBid(
-  s: GameState, parcels: ParcelTable, exchange = false,
+  s: GameState, parcels: ParcelTable,
 ): { s: GameState; err?: string; msg?: string } {
   const ps = s.portfolioSale;
   const bid = ps?.bids?.[0];
   if (!ps || !bid) return { s, err: "No live indication." };
   if (s.month > bid.expiresM) return { s, err: "That indication lapsed." };
-  if (exchange && s.exchange) return { s, err: "One exchange at a time — close the live 1031 first." };
   // THE BIDDER PAYS, AND IT HAS TO STILL BE ABLE TO. A firm that has failed,
   // fallen into trouble or spent the money since it bid cannot close.
   const firm0 = bid.firmId
@@ -665,7 +666,9 @@ export function acceptPortfolioBid(
   // of four fund deeds lifted sponsor cash +$4.29M and net worth +36% in one
   // click, with the LPs' buildings gone and their vehicle not a dollar richer.
   const intoFund = live.length > 0 && onFundBook(next, live[0]);
-  if (exchange && intoFund) return { s, err: "Fund gains cannot roll into your own 1031." };
+  // Every taxable book the sponsor owns closes into a 1031 (actions.ts
+  // openExchange); the fund's gains are the vehicle's and pay at the close.
+  const exchange = !intoFund;
 
   // Same waterfall as acceptSaleOffer, deed by deed: loan and mezzanine,
   // kicker, break fee, facility release, deposits (including assemblage
@@ -755,10 +758,7 @@ export function acceptPortfolioBid(
   if (exchange && taxTotal > 0) {
     // The whole price is the owner's: a deed with a JV partner cannot ride in
     // a book (listPortfolio refuses it), so nothing here is a partner's share.
-    next.exchange = {
-      deferredTax: taxTotal, rolledGain: gainTotal, minPrice: bid.price,
-      deadlineM: next.month + EXCHANGE_WINDOW_M, replaced: 0, rolled: 0,
-    };
+    openExchange(next, { deferredTax: taxTotal, rolledGain: gainTotal, minPrice: bid.price, what: `the ${live.length}-building portfolio` });
   } else if (taxTotal > 0) {
     // The sponsor's own tax: on the fund's deeds, its co-invest share of the
     // vehicle's gain (sponsorsSaleTax, via saleProceedsToSeller) — the
@@ -797,7 +797,7 @@ export function acceptPortfolioBid(
         ? `${money(toFund)} to the fund after payoffs. `
           + (cashToYou < 0 ? `${money(-cashToYou)} of your own went to the facility. ` : "")
         : `${money(cashToYou)} to you after payoffs. `)
-      + (exchange
+      + (exchange && taxTotal > 0
         ? `1031 open: redeploy ${money(bid.price)} by ${monthLabel(next.month + EXCHANGE_WINDOW_M)} to defer all of it; any shortfall is taxed (up to ${money(taxTotal)}).`
         : taxTotal > 0 ? `${money(taxTotal)} of tax withheld.` : "No gain, no tax."),
   });

@@ -491,6 +491,12 @@ export function migrateSaveState(state: GameState): GameState {
   migrateFundPay(state);
   migrateFundDeployment(state);   // before the overdraft move, which reads `flows` as the save left it
   migrateVehicleOverdraft(state);
+  // One live 1031 became a list (every taxable sale opens its own).
+  {
+    const old = (state as GameState & { exchange?: GameState["exchanges"][number] | null }).exchange;
+    if (!Array.isArray(state.exchanges)) state.exchanges = old ? [old] : [];
+    delete (state as { exchange?: unknown }).exchange;
+  }
   // Older campaigns bump forward once shape migrations have run — EXCEPT
   // across a break the migration cannot repair. This is the "future hard
   // break" the note above anticipated: no rearrangement of the save's fields

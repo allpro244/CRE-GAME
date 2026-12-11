@@ -39,7 +39,7 @@ const YARD_SUMMER = { org: [0xa4, 0xbc, 0x84], t: [[0x9e, 0xbc, 0x80], [0x97, 0x
 // lying snow: the yards and lawns go white, the asphalt stays dark. Settled
 // snow under a winter sky reads a cool blue-white (its shade is skylight),
 // and the city's warm grade had turned the old near-neutral one cream
-const SNOW = [230, 237, 246];
+const SNOW = [222, 229, 237];
 const hexMix = (a: string, b: string, k: number) => {
   const p = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const x = p(a), y = p(b);
@@ -56,12 +56,12 @@ const hexMix = (a: string, b: string, k: number) => {
  * grey-white so they still read; a kerb is the plough's bank.
  */
 export const SNOW_GROUND: { layer: string; prop: string; from: string; to: string }[] = [
-  { layer: "sidewalk", prop: "fill-color", from: "#d2cfc6", to: "#dfe5ec" },
-  { layer: "curb", prop: "line-color", from: "#b9b5ab", to: "#f0f3f7" },
+  { layer: "sidewalk", prop: "fill-color", from: "#d2cfc6", to: "#c4c9ce" },
+  { layer: "curb", prop: "line-color", from: "#b9b5ab", to: "#dde2e8" },
   { layer: "park-paths", prop: "line-color", from: "#e3dbbe", to: "#c9d0d8" },
-  { layer: "land", prop: "fill-color", from: "#e2ddd0", to: "#e8edf4" },
-  { layer: "paveland", prop: "fill-color", from: "#bab5a6", to: "#d4dae2" },
-  { layer: "beach", prop: "fill-color", from: "#cdbb92", to: "#dfe2e2" },
+  { layer: "land", prop: "fill-color", from: "#e2ddd0", to: "#dde3ea" },
+  { layer: "paveland", prop: "fill-color", from: "#bab5a6", to: "#c3c8cd" },
+  { layer: "beach", prop: "fill-color", from: "#cdbb92", to: "#d3d2c8" },
 ];
 export function snowGroundColour(from: string, to: string, snow: number): string {
   return hexMix(from, to, Math.max(0, Math.min(1, snow)));

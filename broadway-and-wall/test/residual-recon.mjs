@@ -69,24 +69,42 @@ for (const seed of SEEDS) {
       // The scheme is the desk's own dials. (`coverage` is new with the
       // reconciliation; before it the residual built at usable/floors.)
       const cov = sc.coverage ?? sc.usable / sc.floors;
-      // AT THE SITE'S OWN COST. Every job carries its site's construction
-      // draw (dev.ts projectCostMult = siteCostMult(bbl, use, month, seed)).
-      // This file used to pin the desk to the average bid (costMult 1),
-      // because the tape then priced the town's median cost. Since #822
-      // (d89972c9, value.ts "THE SITE'S OWN COST IS IN ITS PRICE") the tape
-      // prices each lot at the same site draw (value.ts recCostMult), so the
-      // identity is asked at that cost: the desk's default. Measured at the
-      // average bid after #822 (seeds 550991,12007, month 0): 102 lots, hurdle
-      // p05 0.736 / p50 0.882 / p95 1.085, 12 within ±3%, because the lots
-      // with a positive residual are mostly the cheap-to-build draws (site
-      // cost is lognormal, sigma 0.15), so pricing them at the average read
-      // them low. At the site's cost: 1.000 on every lot. Tolerance unchanged.
-      // ...AT THE LAND'S COST, NOT THE BUILDER'S (2026-12-11): the tape now
-      // prices the ground (value.ts siteGroundMult, the lot's distance from
-      // the water) and leaves the builder's own season to the builder, so
-      // the identity is asked of a builder at the land market's cost.
-      const plan = E.planDevelopment(g, parcels, bbl, sc.use, sc.floors, cov, "gmp",
-        undefined, { costMult: E.siteGroundMult(parcels, bbl), ...(sc.product ? { product: sc.product } : {}) }, undefined, 0.5, sc.psf * rec.lotArea);
+      // AT THE LAND'S OWN COST, AT THE LAND'S OWN BID, ON THE LAND'S OWN
+      // CLOCK. The residual is what a typical builder can pay for the dirt,
+      // so the desk is asked as that builder:
+      //
+      //  - THE GROUND'S COST, NOT THIS BUILDER'S SEASON. Since #822 the tape
+      //    priced each lot at its whole site draw and this file asked the desk
+      //    at its default (projectCostMult, the same draw). Since 469750b
+      //    (2026-12-11, value.ts "TWO PARTS, AND ONLY ONE OF THEM IS THE
+      //    LAND'S") the tape prices the ground (siteGroundMult) and the
+      //    builder's crews and season stay on the job, so the identity is
+      //    asked at the ground's cost (`costMult`).
+      //  - THE INDEX BID, NOT THIS JOB'S TENDER. Since a6026b4 (2026-12-09)
+      //    the desk prices the hard cost at its own tender (contractors.ts
+      //    tenderQuote: the contractors' books this month and each bidder's
+      //    estimate for this site's season). That is the builder's season as
+      //    well; the land prices the town's cost index, which is the average
+      //    winning bid. Asked here with the contractors' book left off the
+      //    econ, which is the path tenderQuote already takes before the
+      //    contractors have a book: priced at the index.
+      //  - THE RESIDUAL'S LEAD. Since 7.07 (#1074, 2026-12-08) the residual
+      //    reads a builder's lead to its start (PLAN_LEAD_M: entitlement and
+      //    closing) and the desk was asked for a start now.
+      //
+      // Measured on main at 2f892b3e, seed 550991 month 72, 94 lots (70
+      // industrial, 24 retail): as the desk's default, hurdle p05 0.859 /
+      // p50 0.996 / p95 1.199, 19 within ±3%; without the tender only, still
+      // 19 (the builder's season was the bulk of it); at the ground's cost and
+      // the index, 90 (industrial +0.65%, retail -2.8%, both the lead); with
+      // the lead too, 1.000000 on all 94. The tender alone at the ground's
+      // cost: 56 of 94 (bid ratio p05 0.93 / p50 1.01 / p95 1.10).
+      // (the ground as the land prices it: value.ts recCostMult, since 245b547
+      // the lot's distance from the water, siteGroundMult)
+      const ground = rec.siteAt?.ground ?? 1;
+      const atIndex = { ...g, econ: { ...g.econ, gcs: undefined } };
+      const plan = E.planDevelopment(atIndex, parcels, bbl, sc.use, sc.floors, cov, "gmp",
+        undefined, { ...(sc.product ? { product: sc.product } : {}), costMult: ground, leadM: E.PLAN_LEAD_M[sc.use] }, undefined, 0.5, sc.psf * rec.lotArea);
       const h = plan ? plan.hurdleRatio : NaN;
       hs.push(h);
       uses[sc.product ?? sc.use] = (uses[sc.product ?? sc.use] ?? 0) + 1;

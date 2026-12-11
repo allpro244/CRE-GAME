@@ -1482,6 +1482,31 @@ const SECOND_OF: Record<string, string[]> = {
   timber: ["metalpanel", "fibercement"], modern: ["glass", "stackbrick"], daylight: ["metalpanel", "stackbrick"],
 };
 const SECOND_AT = ["corners", "middle", "stripes", "top"] as const;
+/**
+ * THE SECOND MATERIALS THE BUILD DESK OFFERS, by the front's own family:
+ * the pairs that are built (a brick block with stone dressings or a glass
+ * corner, a panel block with a brick base, a timber front with metal), the
+ * street's own pairs first (SECOND_OF). A curtain wall takes none: its frame
+ * is the one material, and the map draws none on it (addVolume).
+ */
+const SECOND_PAIRS: Record<string, string[]> = {
+  metalpanel: ["stackbrick", "glass", "fibercement", "blackglass"], fibercement: ["metalpanel", "timber", "stackbrick"],
+  rainscreen: ["glass", "stackbrick", "metalpanel"], stackbrick: ["metalpanel", "glass", "newstone"], newstone: ["glass", "metalpanel", "blackglass"],
+  timber: ["metalpanel", "fibercement", "glass"], modern: ["glass", "stackbrick", "metalpanel"], daylight: ["metalpanel", "stackbrick"],
+  brick: ["newstone", "glass", "metalpanel", "blackglass"], buff: ["newstone", "glass", "metalpanel"], brownstone: ["newstone", "glass"],
+  whitebrick: ["metalpanel", "glass", "stackbrick"], clapboard: ["timber", "fibercement", "stackbrick"], georgian: ["newstone", "glass"],
+  tudor: ["stackbrick", "newstone", "timber"], stucco: ["newstone", "timber", "stackbrick"], stone: ["glass", "blackglass", "metalpanel"],
+  deco: ["newstone", "metalpanel", "blackglass"], decobrick: ["newstone", "metalpanel", "blackglass"], castiron: ["newstone", "glass", "blackglass"],
+  gothic: ["newstone", "glass"], romanesque: ["newstone", "glass"], terracotta: ["newstone", "glass", "blackglass"], moderne: ["glass", "metalpanel"],
+  industrial: ["metalpanel", "glass", "stackbrick"], precast: ["glass", "metalpanel", "newstone"], pomo: ["glass", "newstone", "stackbrick"],
+  midcentury: ["glass", "metalpanel"], brutalist: ["glass", "metalpanel"], ribbon: ["metalpanel", "newstone"], grid: ["metalpanel", "newstone"],
+};
+/** The second materials the desk offers on a front of this family, best first. */
+export function secondChoicesFor(fam: string): string[] {
+  const f = baseOf(fam);
+  const spec = FAMILY_SPECS.find((s) => s.key === f);
+  return (SECOND_PAIRS[f] ?? (spec?.masonry ? ["newstone", "glass", "metalpanel"] : ["glass", "metalpanel", "stackbrick"])).filter((m) => m !== f);
+}
 function streetSecond(famKey: string, cls: string, year: number, seedK: number, depth: BuildingDesign["depth"]): BuildingDesign["second"] {
   if (year < 2005 || (depth && depth !== "bands")) return undefined;
   if (cls !== "multifamily" && cls !== "mixed" && cls !== "hotel" && cls !== "office") return undefined;
@@ -9923,6 +9948,10 @@ export class RealCityLayer {
     // nothing and the tower stood in its ordinary massing while the picker
     // still showed the form as chosen. The preview now runs every form dry on
     // the lot as drawn and tells the desk which fit, so it can say so.
+    const named = d?.signature ? SIGNATURE_BY_KEY.get(d.signature as SignatureKey) : undefined;
+    const sigKey = named && formFits(named, h) ? named.key
+      : !formKey && !d?.signature && TOWER_FAMS.has(fam) && fam !== "brutalist"
+        ? this.autoSignature(it.bbl, ring, h, fam, k, it.year && it.year > 1800 ? it.year : 2000, this.sandbox || it.bbl === this.preview?.bbl) : null;
     if (this.preview && it.bbl === this.preview.bbl && this.onPreviewFits) {
       const fitsNow = SIGNATURE_FORMS.filter((f) => formFits(f, h) && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, f.key, ov, true, d?.stack)).map((f) => f.key);
       // ...and whether it can carry a pitched roof: the gable and hip are cut
@@ -9930,12 +9959,14 @@ export class RealCityLayer {
       // On a form, that is its top tier's outline.
       const topNow = formKey ? (formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[] }[] | null)?.at(-1)?.ring ?? ring : ring;
       if (topNow.length === 4) fitsNow.push("roof:gable", "roof:hip");
+      // ...and the front it is drawn in, so the desk offers the second
+      // materials this family pairs with, or says why there are none
+      fitsNow.push(`fam:${fam}`);
+      if (this.families[fam]?.glass) fitsNow.push("front:glass");
+      // a tower the street gives a landmark form keeps it, top and all
+      if (sigKey && !named && fitsNow.includes(sigKey)) fitsNow.push("street:landmark");
       this.onPreviewFits(fitsNow);
     }
-    const named = d?.signature ? SIGNATURE_BY_KEY.get(d.signature as SignatureKey) : undefined;
-    const sigKey = named && formFits(named, h) ? named.key
-      : !formKey && !d?.signature && TOWER_FAMS.has(fam) && fam !== "brutalist"
-        ? this.autoSignature(it.bbl, ring, h, fam, k, it.year && it.year > 1800 ? it.year : 2000, this.sandbox || it.bbl === this.preview?.bbl) : null;
     if (sigKey && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, sigKey, ov, false, named ? d?.stack : undefined)) {
       this.dynHeight.set(it.bbl, h);
       return;

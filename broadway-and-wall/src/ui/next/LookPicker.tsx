@@ -14,7 +14,7 @@
  * Apart from the form, nothing priced reads the look: the 3D model draws it.
  */
 import { useEffect, useMemo, useState } from "react";
-import { FACADE_STYLES, FACADE_GROUPS, TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, type FacadeGroup } from "@/map/real/RealCity";
+import { FACADE_STYLES, FACADE_GROUPS, TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, secondChoicesFor, type FacadeGroup } from "@/map/real/RealCity";
 import { useStore } from "@/state/store";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/map/real/signature";
 import type { BuildingDesign } from "@/engine/types";
@@ -206,6 +206,15 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
       why: floors < c.minFloors ? `From ${c.minFloors} floors`
         : c.key === "cake" && design.form ? "The form already sets the setbacks: choose Plain block for this one" : undefined })),
   ];
+  // THE FRONT THE MAP DRAWS (RealCity onPreviewFits "fam:"), "Fits the street"
+  // included, so the second materials offered are the ones it pairs with and
+  // the map will draw: none on a curtain wall
+  const famNow = fits?.find((t) => t.startsWith("fam:"))?.slice(4) ?? design.facade?.split("#")[0];
+  const glassFront = fits ? fits.includes("front:glass") : FACADE_STYLES.find((f) => f.key === famNow)?.group === "glass";
+  const secondMats = famNow ? secondChoicesFor(famNow) : ["glass", "metalpanel", "stackbrick"];
+  const secondMat = design.second && secondMats.includes(design.second.facade) ? design.second.facade : secondMats[0];
+  const secondShown = design.second && !secondMats.includes(design.second.facade) ? [...secondMats, design.second.facade] : secondMats;
+  const matName = (k: string) => SECOND_MATS.find((m) => m.key === k)?.name ?? FACADE_STYLES.find((f) => f.key === k)?.name ?? k;
   const topNow = design.signature ? "signature" : design.crown ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
   const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from);
   const allStyles = FACADE_STYLES.filter((f) => f.group === groupNow);
@@ -276,22 +285,22 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
             {DEPTHS.map((d) => { const why = floors < d.minFloors ? `Needs ${d.minFloors}+ floors` : undefined; return <Chip key={d.key} on={design.depth === d.key} disabled={!!why} title={why ? `${d.blurb} · ${why}` : d.blurb} onClick={() => setDesign({ depth: d.key })}>{d.name}</Chip>; })}
           </div>
         </Sec>
-        <Sec title="Second material" note={design.second ? SECOND_ATS.find((a) => a.key === design.second!.at)?.blurb : "One material, as the facade is"}>
+        <Sec title="Second material" note={glassFront ? "A curtain wall is one material" : design.second ? SECOND_ATS.find((a) => a.key === design.second!.at)?.blurb : "One material, as the facade is"}>
           <div className="bd-pair">
             <span className="bd-pair-k">Where</span>
             <div className="bd-opts">
-              <Chip on={!design.second} onClick={() => setDesign({ second: undefined })}>None</Chip>
+              <Chip on={!design.second || glassFront} onClick={() => setDesign({ second: undefined })}>None</Chip>
               {SECOND_ATS.map((a) => {
-                const why = floors < a.minFloors ? `Needs ${a.minFloors}+ floors` : undefined;
-                const mat = design.second?.facade ?? (design.facade?.split("#")[0] === "glass" ? "stackbrick" : "glass");
-                return <Chip key={a.key} on={design.second?.at === a.key} disabled={!!why} title={why ? `${a.blurb} · ${why}` : a.blurb} onClick={() => setDesign({ second: { facade: mat, at: a.key } })}>{a.name}</Chip>;
+                const why = glassFront ? "A glass front takes no second cladding" : floors < a.minFloors ? `Needs ${a.minFloors}+ floors` : undefined;
+                return <Chip key={a.key} on={!glassFront && design.second?.at === a.key} disabled={!!why} title={why ? `${a.blurb} · ${why}` : a.blurb} onClick={() => setDesign({ second: { facade: secondMat, at: a.key } })}>{a.name}</Chip>;
               })}
+              {glassFront && <span className="bd-terms bd-inline">Glass is the whole wall here: choose a solid facade for a second material</span>}
             </div>
           </div>
-          {design.second && <div className="bd-pair">
+          {design.second && !glassFront && <div className="bd-pair">
             <span className="bd-pair-k">In</span>
             <div className="bd-opts">
-              {SECOND_MATS.filter((m) => m.key !== design.facade?.split("#")[0]).map((m) => <Chip key={m.key} on={design.second!.facade === m.key} onClick={() => setDesign({ second: { ...design.second!, facade: m.key } })}>{m.name}</Chip>)}
+              {secondShown.map((m) => <Chip key={m} on={design.second!.facade === m} onClick={() => setDesign({ second: { ...design.second!, facade: m } })}>{matName(m)}</Chip>)}
             </div>
           </div>}
         </Sec>

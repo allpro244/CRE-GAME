@@ -114,7 +114,7 @@ export interface FlatsRead {
   /** $/sf/yr the let flats pay, and where a flat re-lets */
   roll: number; mark: number;
   rentable: number;
-  /** the leases, as the households hold them (Holding.flats): flats on each, a flat's rent a month, the month it ends; null before the households let the block */
+  /** the leases, as the households hold them (Holding.flats), a row a month: the flats whose leases end then and their average rent a month; null before the households let the block */
   leases: { flats: number; rentMo: number; endM: number }[] | null;
   /** flats whose leases end in each of the next twelve months (index 0: next month) */
   expiries: number[];
@@ -190,10 +190,21 @@ export interface FileRead {
 /** The flats as the households let them: the roll, the leases by when they end, and this month's door. */
 function flatsRead(rec: ParcelRecord, game: GameState, h: Holding, total: number, leased: number): FlatsRead {
   const unitSf = avgUnitSf(rec), month = game.month, f = h.flats;
-  const leases = f?.l ? f.l
-    .map((x) => ({ flats: Math.round(x.sf / Math.max(1, unitSf)), rentMo: (x.rent * unitSf) / 12, endM: x.endM }))
-    .filter((x) => x.flats > 0)
-    .sort((p, q) => p.endM - q.endM || p.rentMo - q.rentMo) : null;
+  // one row a month: the flats whose leases end then, at their average rent
+  let leases: FlatsRead["leases"] = null;
+  if (f?.l) {
+    const by = new Map<number, { flats: number; rent: number }>();
+    for (const x of f.l) {
+      const n = x.sf / Math.max(1, unitSf);
+      const c = by.get(x.endM) ?? { flats: 0, rent: 0 };
+      c.flats += n; c.rent += n * (x.rent * unitSf) / 12;
+      by.set(x.endM, c);
+    }
+    leases = [...by.entries()]
+      .map(([endM, c]) => ({ flats: Math.round(c.flats), rentMo: c.flats > 0 ? c.rent / c.flats : 0, endM }))
+      .filter((x) => x.flats > 0)
+      .sort((p, q) => p.endM - q.endM);
+  }
   const expiries = new Array(12).fill(0) as number[];
   for (const x of leases ?? []) { const k = x.endM - month - 1; if (k >= 0 && k < 12) expiries[k] += x.flats; }
   const live = f !== undefined && f.m >= month - 1;

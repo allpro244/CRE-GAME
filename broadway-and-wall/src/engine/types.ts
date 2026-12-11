@@ -285,6 +285,15 @@ export interface TenantAsk {
   giveSf?: number;
 }
 
+/**
+ * A TENANT WHO SIGNED WHILE THE BUILDING WAS GOING UP. `loi` is the letter
+ * the owner (or its auto-lease desk, or a firm's own leasing rule) accepted:
+ * delivery signs exactly that paper. Entries from before 2026-12-11 carry
+ * only the size and the delivery-risk discount, and are placed at market x
+ * discount as they always were.
+ */
+export interface PreLet { sf: number; use: string; discount: number; name: string; loi?: LOI }
+
 export interface LOI {
   id: number;
   bbl: string;
@@ -298,7 +307,15 @@ export interface LOI {
    * back for a full-term tenant at a better number and risk the incumbent
    * outgrowing you and leaving at the roll.
    */
-  kind: "new" | "renewal" | "expansion";
+  kind: "new" | "renewal" | "expansion" | "prelease";
+  /**
+   * `prelease`: a tenant offering to take space in a building still going up
+   * (leasing.ts writePreleaseLetter). Accepting records it on the job
+   * (Development.signed / the city job's `signed`); the lease starts, and its
+   * fit-out, commission and deposit move, the month the building delivers.
+   * This is that month, as it stood when the letter was written.
+   */
+  deliverM?: number;
   name: string;
   /** The quality the tenant is shopping for, 1-100, on the same scale as `overallScore` (TENANT_TIERS_PLAN.md). Absent on letters written before it. */
   quality?: number;
@@ -1227,7 +1244,7 @@ export interface Development {
   // so this is earned during construction rather than bought before it — the
   // building that lets well on the way up opens covering its mini-perm, and
   // the one that lets nothing opens empty.
-  signed?: { sf: number; use: string; discount: number; name: string }[];
+  signed?: PreLet[];
   /** Pre-let interest earned, sf: the frame's fair share of the class's lettings, accumulated until a tenant's worth signs. */
   preletAcc?: number;
   /** Named tenant committed before groundbreak; absent means ordinary spec. */
@@ -2477,6 +2494,8 @@ export interface Econ {
   streetCohorts?: Partial<Record<BuiltClass, import("./tenantBooks").StreetCohort[]>>;
   /** Every standing commercial building the player does not own, and its tenants (streetRolls.ts). */
   streetRolls?: Record<string, import("./streetRolls").StreetRoll>;
+  /** A firm's building that delivered with tenants signed during construction: they move in when its street roll opens (streetRolls.ts syncStreetRolls). */
+  preleased?: Record<string, PreLet[]>;
   /** Share of the street's let space whose tenants failed beyond the background this month, by class. */
   streetFailShare?: Record<string, number>;
   /** The street's recent move-outs, newest last, capped: tenants that went dark, and tenants that left at lease end. */
@@ -4554,6 +4573,10 @@ export interface GameState {
     /** The general contractor building it (contractors.ts), and its bid's markup over direct cost. */
     gc?: number; gcBid?: number;
     listedM?: number;     // when the receiver put the frame on the tape
+    /** Tenants its firm signed while it was going up (leasing.ts firmPreleases): placed on the street roll at delivery. */
+    signed?: PreLet[];
+    /** Pre-let interest earned, sf — as on the player's Development. */
+    preletAcc?: number;
   }[];
   // Named starts owed back against the city's calibrated build rate — see
   // tickCityGrowth. A month with two rival groundbreakings is followed by

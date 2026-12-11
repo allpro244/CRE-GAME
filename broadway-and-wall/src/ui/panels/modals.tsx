@@ -1,3 +1,4 @@
+import { isIronman } from "@/engine/setup";
 import { FirmLink } from "@/ui/FirmLink";
 import { Fragment, useEffect, useState } from "react";
 import { consentFor, exchangeMinPrice, partnerShare } from "@/engine/vehicles";
@@ -946,7 +947,8 @@ function DecisionBody({
             {loi.referred ? "Referred by your desk · " : ""}
             {loi.kind === "renewal" ? "Renewal"
               : loi.kind === "expansion" ? "Incumbent expansion"
-                : "Letter of intent"}
+                : loi.kind === "prelease" ? `Pre-lease · under construction, delivers ${monthLabel(loi.deliverM ?? game.month)}`
+                  : "Letter of intent"}
             {isFinal ? " · final" : ""}
           </div>
           <div className="modal-title">{loi.name}</div>
@@ -973,7 +975,8 @@ function DecisionBody({
                 title={short > 0 ? (fundable ? `Draws ${usd(short)} on the line for fit-out` : `Short ${usd(short)} · line has ${usd(line)}`) : undefined}
                 onClick={() => act("accept")}
               >
-                {short > 0 && fundable ? `Draw ${usd(short)} and sign` : isFinal ? `Accept final · ${usd(cost)}` : `Sign · ${usd(cost)}`}
+                {loi.kind === "prelease" ? (isFinal ? "Accept final · signs at delivery" : "Accept · signs at delivery")
+                  : short > 0 && fundable ? `Draw ${usd(short)} and sign` : isFinal ? `Accept final · ${usd(cost)}` : `Sign · ${usd(cost)}`}
               </button>
               {!isFinal && !loi.countered && (
                 <button className="btn" title="Rent, TI, free months, annual bump" onClick={() => setModalCounter(true)}>
@@ -1201,16 +1204,18 @@ export function GameOverPage() {
             unclickable, so it looked like the game had simply eaten your
             saves. */}
         <PostMortem />
-        <RewindRow seed={game.seed} month={game.month} />
+        {!isIronman(game) && <RewindRow seed={game.seed} month={game.month} />}
         <div className="btn-row" style={{ marginTop: 16, justifyContent: "center" }}>
-          <button className="btn" onClick={() => useStore.getState().setPage("saves")}
-            title="Load an earlier save of this city">
-            ⛁ Load an earlier save
-          </button>
+          {!isIronman(game) && (
+            <button className="btn" onClick={() => useStore.getState().setPage("saves")}
+              title="Load an earlier save of this city">
+              ⛁ Load an earlier save
+            </button>
+          )}
           <button className="btn btn-buy" onClick={() => useStore.getState().newRun()}>Start a new run</button>
         </div>
         <div className="hint" style={{ textAlign: "center", marginTop: 10 }}>
-          New run = new city. Earlier saves restore this city.
+          {isIronman(game) ? "Ironman: this run is over." : "New run = new city. Earlier saves restore this city."}
         </div>
       </div>
     </div>

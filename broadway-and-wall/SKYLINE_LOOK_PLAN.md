@@ -458,8 +458,45 @@ fixed in #231; the sweep is clean since.
     everything past the focus), so the skyline behind the block in view reads.
   - The parking pad `backLot` lays behind post-war apartments, offices and
     shops was wound face-down and never drawn, so the cars stood on the lawn.
-    It faces up now. The wider question of what the ground round a building
-    should be is open (see the owner's brief of the same day).
+    It faces up now.
+- **The ground model** (owner, 2026-12-11: *"I want to get more thoughtful
+  about what we do with the land surrounding buildings, right now it is often
+  grass, and looks off"*). About a quarter of every built lot is open
+  (offices 21%, shops 25%, housing 26-29%, industry 25%, measured on three
+  towns), and `lotGrounds` laid all of it as lawn except industry's, with a
+  strip of paving along the street. Round 26 had gone the other way (one
+  paving over the whole lot) and that read wrong too: the fault is one
+  surface, not which one. `lotGround` now lays each lot as the few places its
+  open ground really is:
+  - *The yard*, by use, age and district (the lot's demand score: 62+ is
+    downtown, under 38 the edge). Industry an asphalt work yard; offices and
+    shops a concrete service court or an asphalt lot, never grass; housing
+    paved yards downtown, lawns and gardens at the edge, a mix between.
+  - *The front*: stone flags for an office or shop, concrete areaways before
+    1940, after it whatever the yard is, with a walk to the door across a lawn.
+  - *A lawn has edges*: a paved apron along the building, and a hedge or a
+    fence on its lot lines (three lots in four), so two lawns never run into
+    one field. A paved yard shows a kerb on its lot lines.
+  - *A court* (the building faces itself across open ground): flags with
+    planters and a tree in a grate, or a garden court with a path down the
+    middle. Never cars.
+  - *Cars only where a car can get*: a parking court is laid only where its
+    aisle runs clear, 3.2 m wide, to a street, and the drive is laid with it,
+    with painted bay lines. With no way in the yard stays a yard.
+  - *Grounds, not a field*: the lawn of a post-war apartment house is planted
+    with mature shade trees (one to about 260 m2 of open ground, [K]), none on
+    the car park.
+  - *A building put up during the game* gets the same ground by the same
+    function (`buildItem`); it used to stand on the block fill, lawn green all
+    summer.
+
+  Measured on a generated town (Town, Provincial, seed 4242): built lots'
+  ground is 13% lawn, 41% concrete, 43% asphalt, 2% stone flags; before, all
+  of it but industry's was lawn. Not done: an empty lot at the edge of town
+  is still a plain field or lawn (`dressEdge`, `dressLawnLot`), which is most
+  of the grass left in a young town; a shop with its car park in front; and
+  whether a quarter of every downtown lot should be open at all (the
+  generator's coverage, not the look).
 
 ## Where it stands, and what is left
 

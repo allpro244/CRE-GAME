@@ -412,8 +412,6 @@ function manage() {
       J(`DELIVERED #${job.n} ${rec.address} (${job.use} ${job.gsf.toLocaleString()} gsf): ${pct(occ, 0)} let day one, ${job.slip >= 0 ? "+" : ""}${job.slip} mo vs plan; value ${K(job.valueAtDelivery)} vs basis ${K(job.basisBooked)}; mini-perm ${K(job.miniPerm?.bal)} @${job.miniPerm?.rate}%; ${useKey(job.use)} vac ${pct(e.cityVac[useKey(job.use)])}`);
     }
     if (job && job.deliveredM !== undefined && job.stabM === undefined && occ >= 0.9) { job.stabM = g.month - job.deliveredM; J(`STABILISED #${job.n} ${rec.address} at ${job.stabM} mo (${pct(occ, 0)})`); }
-    if (occ < 0.85 && !h.broker) { const r = E.setBroker(g, parcels, h.bbl, true); if (r?.s && !r.err) g = r.s; }
-    if (occ > 0.93 && h.broker) { const r = E.setBroker(g, parcels, h.bbl, false); if (r?.s && !r.err) g = r.s; }
     // take out the mini-perm once stabilised, at the balloon, or pull equity (hold mode)
     const l = h.loan;
     if (l && !h.sale) {

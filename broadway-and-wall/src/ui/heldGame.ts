@@ -65,7 +65,6 @@ export function holdingDeskSig(g: GameState | null | undefined, bbl: string): st
     h?.loan?.maturityM,
     h?.loan?.sweep ? 1 : 0,
     h?.renovatingUntilM,
-    h?.broker ? 1 : 0,
     h?.leasingHold ? 1 : 0,
     h?.minLeaseSf ?? 0,
     h?.plan,

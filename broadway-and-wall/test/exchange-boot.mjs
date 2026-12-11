@@ -193,5 +193,44 @@ const ex = (P, G, T, extra = {}) => ({ deferredTax: T, rolledGain: G, minPrice: 
   }
 }
 
+// BUY FIRST, SELL LATER THE SAME MONTH: the purchase is the replacement all
+// the same. A purchase in an earlier month is not.
+for (const sameMonth of [true, false]) {
+  let s = structuredClone(g0);
+  s.exchanges = [];
+  s = E.executePurchase(s, parcels, A.bbl, A.ask, "cash", false, 1).s;
+  // the replacement, bought BEFORE the sale closes
+  const B0 = Math.round(A.ask * 1.7);
+  const buyB = E.executePurchase(s, parcels, B.bbl, Math.max(B.ask, B0), "cash", false, 1);
+  check(!buyB.err, `setup: bought the replacement first (${buyB.err ?? "ok"})`);
+  s = buyB.s;
+  if (!sameMonth) s = E.advanceMonth(s, parcels, bbls, adjacency);
+  const basisB = s.holdings[B.bbl].costBasis;
+  const rec = E.resolveRec(parcels, s, A.bbl);
+  let px = 0, firm;
+  for (const k of [1.6]) {
+    px = Math.round(A.ask * k);
+    firm = E.livingRivals(s).find((r) => !r.stressMs && E.rivalCanClose(s, parcels, { ...r, cash: r.cash + 1e9 }, rec, px, false, true));
+    if (firm) break;
+  }
+  s = E.listForSale(s, parcels, A.bbl, px, "quiet").s;
+  firm = firm && E.livingRivals(s).find((r) => r.id === firm.id);
+  if (firm) firm.cash += 1e9;
+  // a signed contract: the buyer is bound, so the close checks only its cheque
+  s.holdings[A.bbl].sale.offer = { price: px, expiresM: s.month + 2, from: firm?.name ?? "X", firmId: firm?.id, contract: true };
+  const q = E.saleProceedsToSeller(s, parcels, s.holdings[A.bbl], px);
+  const sold = E.acceptSaleOffer(s, parcels, A.bbl);
+  check(!sold.err && q.tax > 0, `${sameMonth ? "same month" : "a month apart"}: sold A at ${M(px)}, ${M(q.tax)} of tax (${sold.err ?? "ok"})`);
+  if (sold.err) continue;
+  const basisAfter = sold.s.holdings[B.bbl].costBasis;
+  if (sameMonth) {
+    check(sold.s.exchanges.length === 0 && basisAfter < basisB && taxes(sold.s) === taxes(s),
+      `bought B, then sold A the same month: the 1031 completes, ${M(basisB - basisAfter)} of gain rolled into B, no tax (${sold.s.exchanges.length} open)`);
+  } else {
+    check(sold.s.exchanges.length === 1 && basisAfter === basisB,
+      `B bought the month before A sold: not replacement property, the exchange stays open (${sold.s.exchanges.length} open)`);
+  }
+}
+
 console.log(bad ? `\n${bad} FAILED` : "\nall clear");
 process.exit(bad ? 1 : 0);

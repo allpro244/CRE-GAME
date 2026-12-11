@@ -309,7 +309,6 @@ console.log("\nFEE OWNER IS NOT THE LANDLORD\n");
   // After the lessee's tower is standing, resolveRec reads as a building —
   // and every landlord path used to treat the fee owner as the operator.
   let g6 = structuredClone(g);
-  g6.holdings[bbl].broker = true;
   g6.lois = [{
     id: 1, bbl, name: "Fake Tenant LLC", kind: "new", use: "office",
     sf: 10_000, rentPsf: 40, tiPsf: 60, freeM: 3, termM: 120,
@@ -329,7 +328,6 @@ console.log("\nFEE OWNER IS NOT THE LANDLORD\n");
     "no LOIs land on a ground-leased fee after the lessee opens");
   check(!(g6.asks ?? []).some((a) => a.bbl === bbl),
     "no tenant-relief asks on a ground-leased fee");
-  check(!g6.holdings[bbl].broker, "leasing exclusive is cleared / not kept on a leased fee");
   check(g6.holdings[bbl].tenants.length === 0, "fee owner has no rent roll of their own");
   const attn = E.attentionItems(g6).filter((a) =>
     a.key.startsWith("loi:") || a.key.startsWith("tenant-ask:")
@@ -346,8 +344,6 @@ console.log("\nFEE OWNER IS NOT THE LANDLORD\n");
   check(!!reno.err && /lessee/i.test(reno.err), "renovation refused while ground lease is live");
   const prog = E.startProgram(g6, parcels, bbl, "lobby");
   check(!!prog.err && /lessee/i.test(prog.err), "capital program refused while ground lease is live");
-  const brok = E.setBroker(g6, parcels, bbl, true);
-  check(!!brok.err && /lessee/i.test(brok.err), "leasing exclusive refused on a leased fee");
   const spec = E.buildSpecSuites(g6, parcels, bbl, "office", 5_000);
   check(!!spec.err && /lessee/i.test(spec.err), "spec suites refused on a leased fee");
 

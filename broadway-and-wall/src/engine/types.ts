@@ -713,10 +713,8 @@ export interface Holding {
   /** The last tenant that filed and went dark here — read by the docket the month it happens. */
   wentDark?: { q: number; name: string; sf: number; share: number };
   makeReady?: { sf: number; readyM: number; use?: BuiltClass; blockId?: number }[]; // vacated space being turned; unleasable until ready
-  // A listing exclusive. The house works the phones and is paid 6% of the
-  // base rent over the term of every lease signed while they hold the file,
-  // in place of the 4%/2% you pay doing it yourself — see exclusiveFeeRate.
-  // They do not negotiate or sign. It lapses when the building fills.
+  // A leasing exclusive, from saves before 2026-12-11. Nothing reads it: the
+  // player has no exclusive to hire (leasing.ts EXCLUSIVE_FEE).
   broker?: boolean;
   // Somebody else's building stands on this dirt. It earns ground rent instead
   // of costing carry, and it is not yours to build on until the term is up.

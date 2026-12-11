@@ -284,8 +284,6 @@ function manage() {
       if (dv.stabM === undefined && occ >= 0.9) { dv.stabM = age; J(`STABILISED ${rec.address} at ${age} months (${(occ * 100).toFixed(0)}%)`); }
     }
     // brokers on anything in lease-up
-    if (occ < 0.85 && !h.broker) { const r = E.setBroker(g, parcels, h.bbl, true); if (r?.s && !r.err) { g = r.s; bump("decisions"); bump("brokerOn"); } }
-    if (occ > 0.93 && h.broker) { const r = E.setBroker(g, parcels, h.bbl, false); if (r?.s && !r.err) { g = r.s; bump("decisions"); } }
     // take out the mini-perm once stabilised, or at the balloon
     const l = h.loan;
     if (l) {

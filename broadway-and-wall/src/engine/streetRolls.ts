@@ -369,6 +369,21 @@ function industryMap(s: GameState): Map<number, number> {
  * firms across the street hardly noticed. `c` is the building's walking
  * catchment's share of the town (shops only); returns the firm's change in
  * its own fortune this month, which the street's month averages by trade.
+ *
+ * How a firm's staff answers its own run of sales (`fz` below): heads move by
+ * exp(0.7 x its sales surprise against its trade's) — the same 0.7 in the
+ * trade's mean (`dzBar`, tickFirms), or the luck does not net out.
+ * LUCK NETS OUT IN HEADS, NOT IN LOGS (2026-12-11). The trade's mean surprise
+ * (`dzBar`) was the heads-weighted mean of the surprises, so the luck summed
+ * to zero in logs; but heads move by exp() of it, and the mean of exp(x) over
+ * an x with mean zero is over one (Jensen). Every month the town's firms
+ * hired about a quarter of the surprises' variance more heads than their
+ * trades employ. Measured, town 0 seed 31: in the opening's twelve years,
+ * an economy held still, office staff rose 13% and office occupancy ran
+ * from its 95.3% target to 97.9%, so the game opened on 2.1% office vacancy
+ * and office rents rose for a decade while the space worked off. `dzBar` is
+ * now the surprise at which the heads-weighted mean of exp(0.7 x)
+ * is one: what one firm wins from its rivals, another loses, in heads.
  */
 export function staffMonth(s: GameState, t: Tenant, k: BuiltClass, c?: number, indOf?: Map<number, number>): number {
   const e = s.econ, eco = e.eco;
@@ -1350,7 +1365,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
       // staff for the month.
       const za = (dzAcc[t.sector] ??= [0, 0]), hw = firmHc(t);
       const dz = staffMonth(s, t, k, k === "retail" ? catchOf(bbl) : undefined, indOf);
-      za[0] += hw * dz; za[1] += hw;
+      za[0] += hw * Math.exp(0.7 * dz); za[1] += hw;   // 0.7: staffMonth's own (fz)
       // The contractual bump on each anniversary — NOT IN THE PRE-HISTORY
       // (2026-12-01). The opening's years run at today's prices: nothing in
       // them inflates, so the market a firm signs at in year -12 is today's.
@@ -1562,7 +1577,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
   }
   for (const h of Object.values(s.holdings)) for (const t of h.tenants ?? []) if (COMM.includes(useOf(t))) ensureFirm(s, t);
   for (const sk of e.seekers) if (sk.t) space[sk.use]!.seek += sk.want;
-  e.dzBar = Object.fromEntries(Object.entries(dzAcc).map(([sec, [a, w]]) => [sec, w > 0 ? a / w : 0]));
+  e.dzBar = Object.fromEntries(Object.entries(dzAcc).map(([sec, [a, w]]) => [sec, w > 0 && a > 0 ? Math.log(a / w) / 0.7 : 0]));
   // each trade's payroll this month against last (its industries', economy.ts): the term a signing firm chooses reads it
   const tradeR: Record<string, number> = {};
   for (const [sec, b] of Object.entries(e.firmBooks ?? {})) tradeR[sec] = b.emp / Math.max(1e-6, e.tradeEmpPrev?.[sec] ?? b.emp);

@@ -2987,10 +2987,13 @@ export class RealCityLayer {
     const d2 = this.deedOf(bbl);
     if (kind === "setback" && H - zc > 1) {
       this.addVolume(shrink(ring, 0.8), zc, H, fam, t, bbl, true, true, k, false, false, "", 0, ov);
-    } else if (kind === "spire" && H - zc > 1) {
+    } else if (kind === "spire") {
+      // (a top tier with no floors to spare keeps them and carries the spire alone)
       const z2 = zc + (H - zc) * 0.6;
-      this.addVolume(shrink(ring, 0.78), zc, z2, fam, t, bbl, false, false, k, false, false, "", 0, ov);
-      this.addVolume(shrink(ring, 0.56), z2, H, fam, t, bbl, true, false, k, false, false, "", 0, ov);
+      if (H - zc > 1) {
+        this.addVolume(shrink(ring, 0.78), zc, z2, fam, t, bbl, false, false, k, false, false, "", 0, ov);
+        this.addVolume(shrink(ring, 0.56), z2, H, fam, t, bbl, true, false, k, false, false, "", 0, ov);
+      }
       this.putInst("spire", cx, cy, H, 1 + Math.max(0, H - 60) / 120, 0, bbl);
       d2.height = Math.max(d2.height, H + 8);
     } else if (kind === "mast") {

@@ -66,7 +66,7 @@ import { EXCLUSIVE_FEE } from "./leasing";
 import {
   HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult,
   rentableRatio, marketRentPsfYr, useRentPsfYr, opexPsf, locOpexMult, RECOVERY_RATE, MGMT_FEE, noiYr, noiLines, devNoiTriple, capRateFor, useRentableSf,
-  taxRate, taxBorneShare, physicalMaxFloors, scoreVacOf, overallScore, locationRentMult, DEV_MARGIN, idleLandCarryRate,
+  taxRate, taxBorneShare, physicalMaxFloors, scoreVacOf, overallScore, openingCondIdx, locationRentMult, DEV_MARGIN, idleLandCarryRate,
   legMemoOpen, legMemoClose, legMemoNow,
 } from "./value";
 
@@ -1129,7 +1129,7 @@ export type LtcSizedBy =
 const TAKEOUT_LEASE_M = 24;
 /** The coverage a mini-perm converts on, on income in place (1.20-1.30x on construction and mini-perm term sheets) [S~]. */
 const DSCR_TAKEOUT = 1.25;
-function useLinesOf(asBuilt: ParcelRecord, econ: Econ, mix: UseMix): NonNullable<ProForma["useLines"]> {
+function useLinesOf(asBuilt: ParcelRecord, econ: Econ, mix: UseMix, condIdx?: number): NonNullable<ProForma["useLines"]> {
   const out: NonNullable<ProForma["useLines"]> = {};
   for (const k in mix) {
     const u = k as BuiltClass;
@@ -1139,7 +1139,7 @@ function useLinesOf(asBuilt: ParcelRecord, econ: Econ, mix: UseMix): NonNullable
     // (new, its quality, its location; value.ts useRentPsfYr at today's
     // rents, not the underwritten forward ones): what the "street rents"
     // button writes into the player's study, to change as it likes.
-    out[u] = { sf, opex: sf * opexPsf(u, econ, false) * locOpexMult(asBuilt, econ, u), recovery: RECOVERY_RATE[u], street: useRentPsfYr(asBuilt, econ, "good", u) };
+    out[u] = { sf, opex: sf * opexPsf(u, econ, false) * locOpexMult(asBuilt, econ, u), recovery: RECOVERY_RATE[u], street: useRentPsfYr(asBuilt, econ, "good", u, condIdx) };
   }
   return out;
 }
@@ -1256,6 +1256,18 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
     ? ({ ...asBuilt0, product: prod.key, ...(draw !== undefined ? { retailDraw: draw } : {}) } as ParcelRecord)
     : asBuilt0;
   legMemoOpen(asBuilt);
+  // THE BUILDING AS IT OPENS (2026-12-11). Every read of the finished
+  // building below — its rent, its score in the market, its cap — is at the
+  // condition it opens in, the index delivery stamps on the deed (dev.ts:
+  // openingCondIdx of its spec, under its ceiling, which a new building's
+  // never binds). The desk read the grade's WORD ("good") with no index, so
+  // the cap read the grade's centre (0.865) and the rent read the score of
+  // the record it was handed — a bare lot's, yearBuilt 0, which the street's
+  // condition curve takes for a worn building (0.43, grade B) — under the
+  // good grade's rent multiplier. Measured on test/delivery-networth (seed
+  // 12007, 7-floor flats): rent $20.79/sf on the desk against $18.84 on the
+  // delivered deed, the cap 6.98% against 6.66%: one building, two answers.
+  const openIdx = openingCondIdx(spec);
 
   // THE LEASE-UP RESERVE.
   //
@@ -1301,7 +1313,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   // `marketRentPsfYr` already reads the EFFECTIVE index. This used to be
   // multiplied by effRentIdx/rentIdx a second time, so the desk's commissions
   // and its deficit were struck on a rent with the concessions taken off twice.
-  const rentPsf0 = marketRentPsfYr(asBuilt, uw, "good");
+  const rentPsf0 = marketRentPsfYr(asBuilt, uw, "good", openIdx);
   // A product's spec space pays its own commission on its own term (products.ts lcPct x termY).
   // THE COMMISSION IS THE STREET'S (2026-11-22): a new building is let by a
   // leasing exclusive, paid EXCLUSIVE_FEE (6%, the top of the 4-6% of aggregate
@@ -1362,7 +1374,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
 
   const tierVacOf = (u: BuiltClass) => {
     if (!econ.bands?.[u]) return undefined;
-    return scoreVacOf(econ, u, overallScore(asBuilt, econ, u));
+    return scoreVacOf(econ, u, overallScore(asBuilt, econ, u, openIdx));
   };
   const fwdMemo: Partial<Record<BuiltClass, number>> = {};
   const fwdOf = (u: BuiltClass) => (fwdMemo[u] ??= fwdOfRaw(u));
@@ -1430,9 +1442,9 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   // offer: the lease-up clock and the stabilised occupancy above.)
   // the underwritten, the lender's and the lender's floored NOI, one pass (value.ts devNoiTriple)
   const lenderOcc = (u: BuiltClass) => u === "multifamily" ? Math.min(stabOccOf(u), 1 - LENDER_MIN_UW_VACANCY) : stabOccOf(u);
-  const noi3 = asBuilt.class !== "land" && asBuilt.bldgArea ? devNoiTriple(asBuilt, uw, econ, stabOccOf, lenderOcc) : null;
-  const marketStabNoi = noi3 ? noi3.uw : noiYr(asBuilt, uw, "good", true, undefined, stabOccOf);
-  const stabLines = (o.lean ? undefined : noi3 ? noi3.lines : noiLines(asBuilt, uw, "good", true, undefined, stabOccOf)) as ReturnType<typeof noiLines>;
+  const noi3 = asBuilt.class !== "land" && asBuilt.bldgArea ? devNoiTriple(asBuilt, uw, econ, stabOccOf, lenderOcc, openIdx) : null;
+  const marketStabNoi = noi3 ? noi3.uw : noiYr(asBuilt, uw, "good", true, openIdx, stabOccOf);
+  const stabLines = (o.lean ? undefined : noi3 ? noi3.lines : noiLines(asBuilt, uw, "good", true, openIdx, stabOccOf)) as ReturnType<typeof noiLines>;
   let stabNoi = marketStabNoi;
   let marketShare = 1;
   if (btsShare > 0 && bts) {
@@ -1501,7 +1513,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   // (propmarket.ts dealView `prod`), so the scheme exits at the cap it would
   // trade at once built — one quantity, one answer.
   const prodSpread = productCapSpread(asBuilt.product);
-  const exitCap = capRateFor(asBuilt, uw, "good") + prodSpread;
+  const exitCap = capRateFor(asBuilt, uw, "good", openIdx) + prodSpread;
   // (`uw` overrides only the rent indices and capRateFor reads none of them, so
   // the live econ's cap is this one; read once)
   const capToday = exitCap;
@@ -1557,13 +1569,13 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   // value on current market rent; a forecast is the sponsor's equity risk).
   // A contracted lease (the build-to-suit overlay, stabNoi over the market's)
   // is income the bank does lend on.
-  const bankMarketNoi = noi3 ? noi3.bank : noiYr(asBuilt, econ, "good", true, undefined, stabOccOf);
+  const bankMarketNoi = noi3 ? noi3.bank : noiYr(asBuilt, econ, "good", true, openIdx, stabOccOf);
   // The lender's floor binds only on flats (`lenderOcc`). Where the building
   // has none, or its flats already underwrite below the floor, `lenderOcc` IS
   // `stabOccOf` and the second NOI stack is the first one again — pure
   // performance; changes no number.
   const lenderFloorBinds = mix.multifamily !== undefined && !(stabOccOf("multifamily") <= 1 - LENDER_MIN_UW_VACANCY);
-  const bankSpecNoi = lenderFloorBinds ? (noi3 ? noi3.spec : noiYr(asBuilt, econ, "good", true, undefined, lenderOcc)) : bankMarketNoi;
+  const bankSpecNoi = lenderFloorBinds ? (noi3 ? noi3.spec : noiYr(asBuilt, econ, "good", true, openIdx, lenderOcc)) : bankMarketNoi;
   const loanNoi = (stabNoi - marketStabNoi) + bankMarketNoi - (bankMarketNoi - bankSpecNoi) * (1 - contracted);
   if (preReserve > 0 && exitYieldPct > 0) {
     const ltvCap = 0.75 * (loanNoi / (exitYieldPct / 100)) / preReserve;
@@ -1751,7 +1763,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
     leaseUpForgone,
     nonLandBasis: costTotal + interestReserve + pointsCost,
     marketShare, leaseUpCovered: Math.round((carry + deficit) * (1 - btsShare)),
-    ...(o.lean ? {} : { useLines: useLinesOf(asBuilt, econ, mix) }),
+    ...(o.lean ? {} : { useLines: useLinesOf(asBuilt, econ, mix, openIdx) }),
     stabNoi, noiLines: stabLines, exitCap, capToday, exitYieldPct, taxYr1, abate,
     landCarryRate: landCarryFactor(months, econ),
     bts, btsShare,

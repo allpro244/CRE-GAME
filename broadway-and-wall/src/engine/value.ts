@@ -3886,8 +3886,23 @@ export function useOccupancy(rec: ParcelRecord, econ: Econ, use: BuiltClass, sta
     const vintage = Math.min(1.7, Math.max(0.5, 0.5 + age / 80));
     vacHere *= vintage / (econ.vintageMean ?? 1.0);
   }
+  // THE ADDRESS ONCE (2026-12-11). With the tiers live, the building's tier
+  // is read on its overall score, and the score is mostly its address
+  // (SCORE_LOC_WEIGHT: 0.55-0.80), so `vacNow` already carries location; the
+  // `loc` term added it a second time. Measured on the street's own rolls
+  // (every standing building's tenants, streetLetShare) against the tier's
+  // read, seed 12007 at months 32 and 93, sf-weighted: the slope of (let
+  // share − tier read) on `loc` ran −0.46 to +0.13 across the four classes,
+  // where a real location term reads 1.0; fringe flats let 95.1-95.3%
+  // against a tier read of 94.2-95.5% and tier+loc of 89.8-91.2%. So the
+  // appraisal and every bidder (propmarket.ts reads this stabilised) took
+  // ~4 points of occupancy off a fringe building and put ~4 on a prime one
+  // that its own market does not, and the build desk — which reads the
+  // tier alone (proforma.ts stabilisedVacancy) — disagreed with both about
+  // the same finished building. The term stands where the tiers do not (a
+  // scratch economy), the only place nothing else reads the address.
   // The 0.28-0.99 band is a guard, not a level.
-  const base = clamp(1 - vacHere + loc, 0.28, 0.99);
+  const base = clamp(1 - vacHere + (tierLive ? 0 : loc), 0.28, 0.99);
   // AS-IF-STABILISED IS THE SAME BUILDING WITHOUT THE CALENDAR. `stabilised`
   // asks for the occupancy this building runs at once it is no longer new —
   // which is what an appraiser means by the phrase, and what the stabilised
@@ -4806,14 +4821,16 @@ export function noiLines(
 export function devNoiTriple(
   rec: ParcelRecord, uw: Econ, econ: Econ,
   occOf: (use: BuiltClass) => number, lenderOcc: (use: BuiltClass) => number,
+  /** The condition it opens in (openingCondIdx): see proforma.ts THE BUILDING AS IT OPENS. */
+  condIdx?: number,
 ): { uw: number; bank: number; spec: number; lines: ReturnType<typeof noiLines> } {
   let rentU = 0, recU = 0, rentB = 0, recB = 0, rentS = 0, recS = 0, opex = 0, gpr = 0, rentable = 0;
   for (const use of uses(rec)) {
     const sf = useRentableSf(rec, use); if (sf <= 0) continue;
     const occ = occOf(use), occL = lenderOcc(use);
     const op = sf * opexPsf(use, uw, false) * locOpexMult(rec, uw, use);
-    const fullU = sf * useRentPsfYr(rec, uw, "good", use, undefined);
-    const fullB = sf * useRentPsfYr(rec, econ, "good", use, undefined);
+    const fullU = sf * useRentPsfYr(rec, uw, "good", use, condIdx);
+    const fullB = sf * useRentPsfYr(rec, econ, "good", use, condIdx);
     rentU += fullU * occ; rentB += fullB * occ; rentS += fullB * occL;
     gpr += fullU; rentable += sf; opex += op;
     recU += op * occ * RECOVERY_RATE[use]; recB += op * occ * RECOVERY_RATE[use]; recS += op * occL * RECOVERY_RATE[use];

@@ -22,7 +22,7 @@ import { mindOf, deedHeldM, deedEndM } from "./firmMind";
 import { holderFloor, holderView } from "./holderFloor";
 import { bidAt, buyerAnswer, deadlineRound, postedOpening, tickDown, PRICE_TICK, type BuyerBook, type BuyerMove } from "./negotiation";
 import { chaseEnds, classHazard, firmW, forgoneOf, limitToday, reviewTape, standingTop, walkToday } from "./firmDeals";
-import { genRentRoll, isCommercial, depositsOn, stampApproach, settleDeedPayablesAtExit } from "./leasing";
+import { genRentRoll, isCommercial, depositsOn, stampApproach, settleDeedPayablesAtExit, takeStreetListing } from "./leasing";
 import { releaseCost, RELEASE_PREMIUM, FACILITY_MIN_ASSETS } from "./facility";
 import { holderOf, offend, credit, isCold, relOf, relMult, coldOnDeed, coldRefuseMsg, holderTemper, type Holder } from "./owners";
 import { payOffDue, payOffLoan, loanLender, statedLtv, requiredDscr, noteResolved } from "./debt";
@@ -645,6 +645,14 @@ function executePurchaseUncapped(
     // a vehicle deed's into fund.cash.
     genRentRoll(next, rec, holding, wasDistress);
   }
+  // THE LISTING COMES WITH THE DEED (2026-12-11): the seller's asking-rent
+  // book and the age of its space on offer, read off the street's roll that
+  // is still standing at the closing (leasing.ts genRentRoll does the same on
+  // the other conveyances; streetRolls.ts carries the player's to the street
+  // on a sale). Without it the new owner's dark clock restarted here and its
+  // book opened at the street's asking, whatever the space had sat at.
+  // (the paper's roll path above does not run genRentRoll, which does it on the other)
+  if (paper) takeStreetListing(next, rec, holding);
   next.holdings[bbl] = holding;
   // A RECEIVER'S SITE MAY HAVE A BUILDING HALF ON IT. If it does, what you
   // just bought is a job, not a lot, and you take it on at the closing.

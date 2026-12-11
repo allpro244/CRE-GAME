@@ -1100,6 +1100,9 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
       // ran on into 20-25% vacancy, a quarter more office in five years.
       // A site's advantages are capitalised into what it sells for (Ricardo):
       // the same cost on both sides of the trade.
+      // ...THE GROUND'S ADVANTAGES, NOT THE BUILDER'S (2026-12-11): the price
+      // carries the lot's persistent ground draw (`siteGroundMult`); the crews
+      // and the season are the builder's and stay on the job (see siteCostMult).
       const pf = proForma(use, floors, coverage, farUse, undefined, custom.costMult, (uw) => developmentProForma(rec, econ, {
         use, floors, coverage, contract: "gmp", spec: 0.5, lean: true,
         envelopeFar: farUse, asIfVacant: true, rentMult, uw,
@@ -1421,11 +1424,36 @@ function ownerErr(bbl: string): number {
  * Comparable buildings of one type in one city spread about +/-15% around the
  * median between the quartiles (RSMeans square-foot costs, 25th/75th
  * percentile), a log spread near 0.2, some of it specification the engine
- * models separately — so each site draws its own hard cost, lognormal with
- * sigma 0.15 [S~: shape set from that spread]. It is a property of the site
- * and of whoever controls it (ground conditions, assemblage, the builder's
- * crews and subs), so it persists, and it turns over with control of the
- * site about every five years, staggered by lot. The job is booked at it.
+ * models separately — so each job draws its own hard cost, lognormal with
+ * sigma 0.15 in all [S~: shape set from that spread]. The job is booked at it.
+ *
+ * TWO PARTS, AND ONLY ONE OF THEM IS THE LAND'S (2026-12-11). The spread is
+ * the site's and its builder's, and they are not the same kind of thing:
+ *
+ *   - THE GROUND (`siteGroundMult`): soil, rock, water table, the shape of
+ *     the plot. It is the lot's and nobody else's, it never turns over, and
+ *     it is capitalised into what the dirt sells for (Ricardo) — the
+ *     2026-11-19 finding stands for it: a lot that really is cheaper to build
+ *     on sells for more, or its buyer keeps the difference and the town's
+ *     builders queue up for it.
+ *   - THE BUILDER AND THE SEASON: whose crews and subs, that year's book,
+ *     the assemblage in hand. It belongs to whoever controls the site, turns
+ *     over with control about every five years (staggered by lot), and is
+ *     NOT the land's — the next owner brings their own. It is the builder's
+ *     development profit (or loss), booked on the job and not in the price.
+ *
+ * Both were priced into the land, and the land is a residual (value less a
+ * cost that runs 70-85% of it), so a +/-15% cost draw became a 2-4x gap
+ * between neighbouring lots and a lot re-priced 0.2-6.4x overnight when its
+ * five-year draw turned over, with nothing in the city having moved
+ * (measured, seed 7777, years 35 and 50: 17% of neighbouring vacant pairs of
+ * one zoning sat 3x or more apart; with the draw out of the price, none).
+ *
+ * The ground's share: site work and foundations run about 10-15% of a
+ * building's hard cost (RSMeans division shares) and bad ground can double
+ * them, so about +/-6% of the whole [K: judgement from those shares, stated].
+ * The builder's part is the rest of the same total spread, so a job costs
+ * what it did in distribution: sqrt(0.15^2 - 0.06^2) ~ 0.137.
  */
 export const SITE_COST_SIGMA = 0.15;
 const SITE_COST_TERM_M = 60;
@@ -1435,6 +1463,14 @@ export function siteSeason(bbl: string, month: number): number {
   for (let i = 0; i < bbl.length; i++) { h ^= bbl.charCodeAt(i); h = Math.imul(h, 16777619); }
   const phase = (h >>> 0) % SITE_COST_TERM_M;
   return Math.floor((month + phase) / SITE_COST_TERM_M);
+}
+/** The ground's log spread: site work and foundations, ~10-15% of hard cost, doubled on bad ground (2026-12-11) [K: judgement from RSMeans division shares, see above]. */
+export const SITE_GROUND_SIGMA = 0.06;
+/** The builder's and the season's: the rest of the total spread [D: sqrt(SITE_COST_SIGMA^2 - SITE_GROUND_SIGMA^2)]. */
+const SITE_BUILDER_SIGMA = Math.sqrt(SITE_COST_SIGMA * SITE_COST_SIGMA - SITE_GROUND_SIGMA * SITE_GROUND_SIGMA);
+/** The ground's part of a site's cost: the lot's own, persistent, and priced into its land (see above). */
+export function siteGroundMult(bbl: string, seed: number): number {
+  return Math.exp(SITE_GROUND_SIGMA * hashNormal(`${bbl}|ground|${seed}`));
 }
 export function siteCostMult(bbl: string, use: string, month: number, seed: number): number {
   const epoch = siteSeason(bbl, month);
@@ -1446,11 +1482,16 @@ export function siteCostMult(bbl: string, use: string, month: number, seed: numb
   // same lot (12 storeys, metro-0), and every best-use choice picked the
   // luckiest of several draws. `use` stays in the signature for the callers.
   void use;
-  return Math.exp(SITE_COST_SIGMA * hashNormal(`${bbl}|${epoch}|${seed}`));
+  return siteGroundMult(bbl, seed) * Math.exp(SITE_BUILDER_SIGMA * hashNormal(`${bbl}|${epoch}|${seed}`));
 }
-/** The site's own cost on a resolved record (1 on one nobody resolved: the town's median). */
+/**
+ * The site's cost AS THE LAND MARKET PRICES IT, on a resolved record: the
+ * ground's part only (1 on a record nobody resolved: the town's median). The
+ * builder's part is the builder's, booked on the job (`projectCostMult`).
+ */
 function recCostMult(rec: ParcelRecord, use: string): number {
-  return rec.siteAt ? siteCostMult(rec.bbl, use, rec.siteAt.m, rec.siteAt.seed) : 1;
+  void use;
+  return rec.siteAt ? siteGroundMult(rec.bbl, rec.siteAt.seed) : 1;
 }
 
 /** A standard normal hashed off a key: deterministic, persistent, never the RNG. */

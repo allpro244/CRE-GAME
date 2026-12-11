@@ -158,7 +158,8 @@ constantly; the expensive ones exist for the faults the cheap one cannot see.
 
 | | cost | catches |
 |---|---|---|
-| `pnpm check` | ~20s | a moved standing number, a broken ledger, a stale bundle |
+| `pnpm conserve` | ~7 min | a dollar that moved with no ledger entry |
+| `pnpm check` | 1-2 h (nightly) | a moved standing number, a broken ledger, a stale bundle |
 | `pnpm gate` | minutes | a violated identity, a broken city invariant |
 | `pnpm report` · `pnpm stress` · `pnpm audit` | 10-30 min | a breached band, a dominant strategy, a backwards wire |
 | `pnpm test` | ~22 min | a state the engine should never be able to reach |
@@ -177,8 +178,11 @@ repo green. Nothing was out of balance. No band moved. The city was just quietly
 wrong, everywhere, and no harness in the repo was shaped to notice.
 
 So `BASELINE.json` is a committed record of ~31 standing numbers at a known
-commit, and `pnpm baseline:check` diffs the working tree against it. Seventeen
-seconds. It is a REPORT, not a gate: movement is not failure, because a fix that
+commit, and `pnpm baseline:check` diffs the working tree against it. It took
+seventeen seconds when it was written; the engine is slower now, and it takes
+about 17 minutes on four cores, one seed a process (2026-12-09; it ran 50+
+minutes one seed after another, and runs that long were stopped unread). Start
+it in the background before a long change, not after. It is a REPORT, not a gate: movement is not failure, because a fix that
 improves the world moves numbers. What it is for is making sure nobody moves one
 WITHOUT NOTICING. Regenerate with `pnpm baseline` when you have decided a move
 is correct — and say in the commit message why.
@@ -232,10 +236,11 @@ adversarial:
 - `pnpm stress` asks whether the world exists without the player, whether the
   player exists to the world, whether there is a dominant strategy, whether
   there is a money pump, and whether it survives its own bounds.
-- `pnpm conserve` reconciles cash against the ledger every month for fifty
-  years and fails on a single unexplained dollar. Run it after ANY change that
-  moves money — it is the cheapest test in the repo and the only one that can
-  see a payment nobody booked.
+- `pnpm conserve` reconciles cash against the ledger every month (three seeds,
+  twenty years, in parallel, ~7 min; `pnpm conserve:full` is seven seeds x
+  fifty years and runs nightly in `pnpm check`) and fails on a single
+  unexplained dollar. Run it after ANY change that moves money — it is the only
+  test that can see a payment nobody booked.
 - `pnpm money-audit` does the same for everybody else — the firms' cash,
   commitments, lines and loans, the banks' capital, the private owners, the
   builders, the contractors, City Hall, the fund vehicle — and nets every

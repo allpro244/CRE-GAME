@@ -22,6 +22,9 @@
  *   long shadow beside it.
  * - **frit** — ceramic dot frit fired onto the glass, dense at the head and
  *   spandrel and fading down the vision lite.
+ * - **checker** — the late-1980s two-tone unitised wall: every other lite has
+ *   an opaque shadow-box panel in its lower half, staggered floor to floor,
+ *   so the tower reads as a chequerboard of light and dark glass.
  *
  * Each family also says how its glass REFLECTS (the shader's uGlassP): the
  * reflectance face-on (a clear low-e lite ~0.1, a pyrolytic reflective coat
@@ -32,7 +35,7 @@
  */
 import { TILE, shade, type FamilySpec } from "./facades";
 
-export type CurtainKind = "stick" | "band" | "ssg" | "ibeam" | "mirror" | "fin" | "frit";
+export type CurtainKind = "stick" | "band" | "ssg" | "ibeam" | "mirror" | "fin" | "frit" | "checker";
 export interface CurtainSys {
   kind: CurtainKind;
   /** extra vertical lites per bay (1 = the bay is one lite) */
@@ -76,11 +79,13 @@ export const CURTAIN: Record<string, CurtainSys[]> = {
     { kind: "ibeam", cap: 8, refl: [0.16, 0.02, 0.01, 0.5] },
     { kind: "ibeam", cap: 6, lites: 2, refl: [0.18, 0.02, 0.01, 0.45] },
   ],
+  // (were bands like bronze's in another colour: now the chequer that makes
+  // an emerald tower its own, owner 2026-12-08 "make them more unique")
   greenglass: [
-    { kind: "band", cap: 5, lites: 2, transom: 0.3, refl: [0.26, 0.03, 0.02, 0.8] },
-    { kind: "band", cap: 5, transom: 0.3, refl: [0.26, 0.03, 0.02, 0.9] },
+    { kind: "checker", cap: 4, lites: 2, refl: [0.26, 0.03, 0.02, 0.8] },
+    { kind: "checker", cap: 3, lites: 3, refl: [0.26, 0.03, 0.02, 0.9] },
     { kind: "ssg", lites: 2, refl: [0.24, 0.025, 0.02, 0.75] },
-    { kind: "band", cap: 6, refl: [0.22, 0.03, 0.02, 0.9] },
+    { kind: "checker", cap: 5, lites: 1, refl: [0.22, 0.03, 0.02, 0.9] },
   ],
   silverglass: [
     { kind: "mirror", refl: [0.62, 0.05, 0.01, 0.2] },
@@ -279,6 +284,23 @@ export function paintCurtain(spec: FamilySpec, sys: CurtainSys, alb: Ctx, msk: C
           alb.fillStyle = shade(hex(capCol), 1.4); alb.fillRect(x - cap / 2, oy, 1.5, T);
         }
         hcap(head, 3); hcap(sill, 4);
+        break;
+      }
+      case "checker": {
+        spandrel(oy, sys.spand ?? shade(hex(spec.glassCol), 0.5), true);
+        // every other lite carries an opaque panel in its lower half, the
+        // pattern stepping one lite along at each floor
+        const lw = T / lites, pan = shade(hex(spec.glassCol), 0.42);
+        for (let bx = 0; bx < 2; bx++) for (let l = 0; l < lites; l++) {
+          if ((bx * lites + l + by) % 2) continue;
+          const x = bx * T + l * lw, py = head + hgtWin * 0.52;
+          alb.fillStyle = pan; alb.fillRect(x, py, lw, sill - py);
+          alb.fillStyle = "rgba(255,255,255,0.08)"; alb.fillRect(x, py, lw, 2);
+          orm.fillStyle = "rgb(0,100,140)"; orm.fillRect(x, py, lw, sill - py);
+        }
+        for (let bx = 0; bx <= 2; bx++) vcap(bx * T, oy, oy + T, cap, cap * 0.8);
+        for (let bx = 0; bx < 2; bx++) for (let l = 1; l < lites; l++) vcap(bx * T + l * lw, oy, oy + T, cap * 0.6, cap * 0.5);
+        hcap(head, cap * 0.8); hcap(sill, cap);
         break;
       }
       case "frit": {

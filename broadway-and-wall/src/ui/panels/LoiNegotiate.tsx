@@ -10,7 +10,7 @@ import type { ParcelTable } from "@/data/types";
 import { managedRentPsfYr, resolveRec } from "@/engine/value";
 import {
   bumpOf, DEFAULT_BUMP_PCT, loiSigningCost, loiSigningCash, depositAtSigning, netEffectivePsf,
-  termBandM, termPushBands,
+  termBandM, termPushBands, letterView,
 } from "@/engine/leasing";
 import { freeCeilM } from "@/engine/tenantMarket";
 import { usd, sf, pctSigned } from "@/ui/format";
@@ -20,8 +20,10 @@ import { Gloss } from "@/ui/Glossary";
 export function loiMarketPsf(
   game: GameState, parcels: ParcelTable, loi: LOI,
 ): number {
-  const rec = resolveRec(parcels, game, loi.bbl);
-  const h = game.holdings[loi.bbl];
+  // a pre-lease is priced as the building it will be (the lot is still a frame)
+  const view = loi.kind === "prelease" ? letterView(game, parcels, loi) : null;
+  const rec = view?.rec ?? resolveRec(parcels, game, loi.bbl);
+  const h = view?.h ?? game.holdings[loi.bbl];
   if (!rec || !h) return loi.rentPsf;
   return managedRentPsfYr(rec, game.econ, h, loi.use);
 }
@@ -427,9 +429,8 @@ export function LoiTermsGrid({
             k="Exclusive broker fee"
             v={`6% of ${usd(annual * (loi.termM / 12))} base rent · ${usd(Math.round(annual * (loi.termM / 12) * 0.06))} (included above)`}
             /* An exclusive right to lease is paid on every lease signed while it
-               holds the file. Taking the pen back on one letter — because it is
-               over your desk's signing authority, or because you sign the whole
-               book yourself — moves who decides, not who is paid. */
+               holds the file. Signing it yourself moves who decides, not who is
+               paid. */
             title="Owed regardless of signer · replaces in-house 4%/2%"
           />
         )}

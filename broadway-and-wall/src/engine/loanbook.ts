@@ -66,6 +66,8 @@ export interface BookLoan {
   originM?: number;
   /** The borrower's name, for the statement (the player is "You"; a firm or a holder by name). */
   name?: string;
+  /** The month the balloon is due, where the loan has one (term loans; not lines or construction). */
+  maturityM?: number;
 }
 
 const seniorLender = (l: { holder?: string; product: string }): string | undefined =>
@@ -105,7 +107,7 @@ export function cityLoanBook(s: GameState, parcels?: ParcelTable): BookLoan[] {
         out.push({
           holder, borrower: "player", kind: "senior", balance: h.loan.balance, status, bbl: h.bbl, klass: klassOf(h.bbl),
           cls: h.loan.product === "land" || h.loan.product === "tideLand" ? "land" : h.loan.product === "cordage" ? "junior" : "income",
-          ratePct: h.loan.ratePct, originM: h.loan.originM, name: "You",
+          ratePct: h.loan.ratePct, originM: h.loan.originM, name: "You", maturityM: h.loan.maturityM,
         });
       }
     }
@@ -113,7 +115,7 @@ export function cityLoanBook(s: GameState, parcels?: ParcelTable): BookLoan[] {
       const status: BookLoanStatus = (h.mezz.arrearsMs ?? 0) >= 1 || (w && !h.loan) ? "default" : w ? "watch" : "current";
       out.push({
         holder: h.mezz.holder ?? "Cordage Debt Partners", borrower: "player", kind: "mezz",
-        balance: h.mezz.balance, status, bbl: h.bbl, klass: klassOf(h.bbl), cls: "junior", ratePct: h.mezz.ratePct, name: "You",
+        balance: h.mezz.balance, status, bbl: h.bbl, klass: klassOf(h.bbl), cls: "junior", ratePct: h.mezz.ratePct, name: "You", maturityM: h.mezz.maturityM,
       });
     }
   }
@@ -122,6 +124,7 @@ export function cityLoanBook(s: GameState, parcels?: ParcelTable): BookLoan[] {
     out.push({
       holder: f.lender, borrower: "player", kind: "facility", balance: f.balance,
       status: (f.arrearsMs ?? 0) >= 1 ? "default" : f.sweep ? "watch" : "current", cls: "income", ratePct: f.ratePct, name: "You",
+      maturityM: f.maturityM,
     });
   }
   for (const d of Object.values(s.developments ?? {})) {
@@ -153,7 +156,7 @@ export function cityLoanBook(s: GameState, parcels?: ParcelTable): BookLoan[] {
       // A capped floater: the borrower's cap is paid by whoever sold it, not by
       // the desk — the desk earns its margin over the full index.
       ratePct: x.spread !== undefined && x.cap ? shortIndexOf(s.econ) + x.spread : x.ratePct,
-      originM: x.originM, name: firmName.get(x.obligorId),
+      originM: x.originM, name: firmName.get(x.obligorId), maturityM: x.maturityM,
     });
   }
   // The private owners' mortgages (streetLoans.ts): the families, partnerships
@@ -164,7 +167,7 @@ export function cityLoanBook(s: GameState, parcels?: ParcelTable): BookLoan[] {
     out.push({
       holder: x.lender, borrower: "h:" + x.holderId, kind: "senior", balance: x.balance * (x.share ?? 1), status: x.status,
       bbl: x.bbl, klass: x.klass, cls: x.klass === "land" ? "land" : x.product === "cordage" ? "junior" : "income",
-      ratePct: x.ratePct, originM: x.originM, name: x.holder,
+      ratePct: x.ratePct, originM: x.originM, name: x.holder, maturityM: x.maturityM,
     });
   }
   for (const r of s.rivals ?? []) {
@@ -174,15 +177,6 @@ export function cityLoanBook(s: GameState, parcels?: ParcelTable): BookLoan[] {
     out.push({
       holder: r.lineBank, borrower: r.id, kind: "line", balance: r.lineBal!,
       status: (r.stressMs ?? 0) >= 3 ? "default" : (r.stressMs ?? 0) > 0 ? "watch" : "current", cls: "income", name: r.name,
-    });
-  }
-  // The homebuilders' acquisition, development and construction lines (homes.ts).
-  for (const b of Object.values(s.homes?.builders ?? {})) {
-    if (b.failedM !== undefined || !(b.debt > 0) || !b.lender) continue;
-    out.push({
-      holder: b.lender, borrower: `hb:${b.name}`, kind: "construction", balance: Math.round(b.debt),
-      status: (b.stressMs ?? 0) >= 2 ? "default" : (b.stressMs ?? 0) > 0 ? "watch" : "current", klass: "construction",
-      cls: "construction", name: b.name,
     });
   }
   for (const j of s.cityJobs ?? []) {

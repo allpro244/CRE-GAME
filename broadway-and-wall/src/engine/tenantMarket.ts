@@ -332,10 +332,46 @@ export function goingRent(k: Comm, mkt: number, going = 1): number {
 export function bestMonthsToLet(eps: number, termM = NEXT_TERM_M): number {
   return termM / Math.max(1e-6, eps - 1);
 }
-/** The log step that would bring a post's months to let to the best: ln(Mbest / M) / ε. */
-export function darkCostStep(k: Comm, post: number, ref: number, monthsToLet: number): number {
+/**
+ * THIS POST'S MONTHS TO LET, from the market's. The market's clock
+ * (`monthsToLet`: the town's vacant feet over its lettings) is the clock of a
+ * building posting what the town posts (`ref`, the going rent). A post above
+ * it is shortlisted less (KEEN_POW) and, once toured, chosen less by the
+ * firm's logit (TASTE, SHORTLIST), so its months to let are the market's times
+ * exp of the same choice `askElasticity` differentiates: d ln M / d ln post
+ * is ε exactly. No new constant: the shape is the tenant's choice rule.
+ */
+export function postMonthsToLet(k: Comm, post: number, ref: number, monthsToLet: number): number {
+  const r = Math.max(1e-9, ref), p = Math.max(1e-9, post);
+  return monthsToLet * Math.exp(KEEN_POW[k] * Math.log(p / r) + ((p - r) / (TASTE[k] * r)) * (SHORTLIST / (SHORTLIST + 1)));
+}
+/**
+ * The log step that would bring a post's months to let to the best:
+ * ln(Mbest / M) / ε, with M THIS POST's months to let (postMonthsToLet).
+ *
+ * IT READ THE MARKET'S CLOCK AS THE POST'S (fixed 2026-12-10, playtest O1).
+ * The step then did not depend on where the post sat against the town's (only
+ * ε moved, and that never turns it round), so whenever the town let faster
+ * than the best months every book with space kept raising, however far over
+ * the going rent it already was: a ratchet with no level. Street books let in
+ * a couple of months and were reset by their lettings; a new 12-floor office
+ * (seed 7919, delivered m46, 48K sf) is dark for years, and its post went
+ * 1.00x to 1.37x its market in eight months while the street's books with
+ * space sat at 1.08-1.19x, it drew no tour for six months, and it was 45% let
+ * after three years while its appraisal (fair share at the market's clock)
+ * marked it near full. Read at its own post, a book over the going rent lets
+ * slower than the market and the step turns down, so each book heads for the
+ * level at which its own months to let are the best (about 8% over the going
+ * rent at a 16-month market), and the town's level still moves with the
+ * market's clock as before.
+ */
+export function darkCostStep(k: Comm, post: number, ref: number, monthsToLet: number, darkM?: number): number {
   const eps = askElasticity(k, post, ref);
-  return Math.log(bestMonthsToLet(eps) / Math.max(1e-6, monthsToLet)) / eps;
+  // ITS OWN TIME ON THE MARKET IS EVIDENCE TOO: space dark `darkM` months is
+  // letting at least that slowly at this post, whatever the clock predicts,
+  // so a book whose space sits past the best months cuts.
+  const own = Math.max(postMonthsToLet(k, post, ref, monthsToLet), darkM ?? 0);
+  return Math.log(bestMonthsToLet(eps) / Math.max(1e-6, own)) / eps;
 }
 
 // ---------------------------------------------------------------- the landlord's book
@@ -413,7 +449,7 @@ export function reviewAsk(L: LandlordAsk, e: Econ, k: Comm, mkt: number, opts: {
   const toComps = comps > 0 ? (Math.log(comps) - Math.log(L.a)) * pull : 0;
   let d = (opts.infl12 / 12) * months;
   // THE MONTH-DARK TRADE: the share of the year's step a month's review makes.
-  let step = mkt > 0 ? darkCostStep(k, L.a * (1 - L.c), goingRent(k, mkt, opts.going), opts.monthsToLet) * pull : 0;
+  let step = mkt > 0 ? darkCostStep(k, L.a * (1 - L.c), goingRent(k, mkt, opts.going), opts.monthsToLet, opts.darkM) * pull : 0;
   if (step < 0 && opts.stressed) step *= STRESS_MOVE;
   if (opts.darkM !== undefined) {
     // SPACE TO LET. Its own evidence: space that has sat longer than the
@@ -516,16 +552,37 @@ export function noteLetting(L: LandlordAsk, k: Comm, tom: number, share: number,
 }
 
 /**
- * WHAT THE LANDLORD WILL GO TO for a tenant with somewhere else to go: its
- * posted effective rent less what it expects to lose by waiting for the next
- * tenant instead — the months to let (the market's clock for office, its own
+ * WHAT THE LANDLORD WILL GO TO for a tenant with somewhere else to go: the
+ * rent r now that is worth as much to it as waiting W months for a tenant at
+ * its post p — W the months to let (the market's clock for office, its own
  * learned patience for shops and sheds; plus the make-ready when the tenant
- * would leave a suite it is sitting in), spread over the term — and less
- * again when it needs the cash.
+ * would leave a suite it is sitting in) — and less again when it needs the
+ * cash.
+ *
+ * THE SUITE RE-LETS EITHER WAY (2026-12-08). Signing now moves the whole
+ * cycle of lettings forward by W months; it does not save the next vacancy,
+ * which comes when this lease ends whoever signs it. So with V the worth of
+ * the suite empty at the post, V = δ^W (p·A_N + δ^N V), and signing r now
+ * is worth r·A_N + δ^N V; equal at
+ *     r = p · δ^W (1 - δ^N) / (1 - δ^(N+W)),
+ * N the term, A_N its annuity, δ the month's discount at the class's cap
+ * rate (a level rent discounted at the cap rate is a growing one at the cap
+ * rate plus growth, the appraisal's own identity: value.ts termAndReversion,
+ * r = yAll + growth). Undiscounted it is p·N/(N+W), the share of the cycle a
+ * suite earns that the pricing rule above already reads. It was
+ * p·(1 - W/N) floored at 0.4: the vacancy charged against this lease alone,
+ * as if the suite stood empty for good after it. That is close on a long
+ * lease and far too low on a short one — a 3-year lease with 18 months to
+ * let came to 0.50 of the post against 0.66 here, and the floor bound at
+ * W >= 0.6 N. [D: a definition; the cap rate is the engine's own.]
  */
-export function reservation(L: LandlordAsk, k: Comm, post: number, termM: number, sitting: boolean, stressed: boolean, monthsToLet: number): number {
-  const wait = (k === "office" ? monthsToLet : L.t) + (sitting ? MAKE_READY_M[k] : 0);
-  return post * Math.max(0.4, 1 - wait / Math.max(12, termM)) * (stressed ? STRESS_RES : 1);
+export function reservation(L: LandlordAsk, k: Comm, post: number, termM: number, sitting: boolean, stressed: boolean, monthsToLet: number, e: Pick<Econ, "capRate">): number {
+  const W = Math.max(0, (k === "office" ? monthsToLet : L.t) + (sitting ? MAKE_READY_M[k] : 0));
+  const N = Math.max(1, termM);
+  const cap = (e.capRate?.[k] ?? 6) / 100;
+  const d = Math.pow(1 + Math.max(1e-4, cap), -1 / 12);
+  const share = Math.pow(d, W) * (1 - Math.pow(d, N)) / (1 - Math.pow(d, N + W));
+  return post * share * (stressed ? STRESS_RES : 1);
 }
 
 /**
@@ -628,15 +685,21 @@ export function locCtx(s: GameState, recOf: (bbl: string) => ParcelRecord | null
   if (hit && hit.m === s.month) return hit;
   const at = new Map<number, [number, number]>();
   const heads = new Map<number, number>();
-  const place = (t: Tenant, bbl: string) => {
-    if (t.fid === undefined || t.use === "multifamily") return;
-    const rec = recOf(bbl);
-    const p = rec ? posOf(rec) : null;
-    if (p) at.set(t.fid, p);
-    heads.set(t.fid, tenantHeads(t));
+  // (a building's place is read once, at its first firm, and shared by the
+  // firms in it: it was resolved and measured again for every tenant, though
+  // only the record's centroid is read and the readers only read the point —
+  // pure performance; changes no number)
+  const placeAll = (ts: readonly Tenant[], bbl: string) => {
+    let p: [number, number] | null | undefined;
+    for (const t of ts) {
+      if (t.fid === undefined || t.use === "multifamily") continue;
+      if (p === undefined) { const rec = recOf(bbl); p = rec ? posOf(rec) : null; }
+      if (p) at.set(t.fid, p);
+      heads.set(t.fid, tenantHeads(t));
+    }
   };
-  for (const [bbl, roll] of Object.entries(s.econ.streetRolls ?? {})) for (const t of roll.t) place(t, bbl);
-  for (const [bbl, h] of Object.entries(s.holdings)) for (const t of h.tenants ?? []) place(t, bbl);
+  for (const [bbl, roll] of Object.entries(s.econ.streetRolls ?? {})) placeAll(roll.t, bbl);
+  for (const [bbl, h] of Object.entries(s.holdings)) placeAll(h.tenants ?? [], bbl);
   const pts = new Map<number, number[]>();
   const add = (fid: number, p: [number, number], hPerM: number, kind: number) => {
     let a = pts.get(fid);

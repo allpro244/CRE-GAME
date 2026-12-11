@@ -29,6 +29,8 @@ export const PLAN = new Set([
   "courtyard", "lightcourt", "dumbbell", "campanile", "endtowers",
   "twins", "cruciform", "shifted", "notch",
   "chamfertaper", "twist",
+  // player-only forms (forms.mjs), owner 2026-12-08: "add more styles of building shapes"
+  "lplan", "tplan", "hplan", "stepterrace", "skislope", "jenga", "obelisk", "hourglass", "pedestal", "slabtower", "yplan", "turned",
 ]);
 
 // ---- THE 1916 ENVELOPE, AND THE MODULE IT STEPS ON -------------------------
@@ -258,6 +260,19 @@ const spin = (r, cx, cy, a) => {
 };
 
 /**
+ * Whether a tier is a floor somebody builds (the NO PENCILS rule in
+ * massingStack, which every family there is held to): above walk-up height a
+ * lettable plate, and no thinner than 1:8. Exported so a tier drawn outside
+ * this file (forms.mjs, the player's base and the floors over it) is held to
+ * the same rule.
+ */
+export function tierStands(t, klass) {
+  if (t.top <= 22) return true;
+  const w = narrowestSpan(t.ring);
+  return w >= (klass === "office" ? 12 : 11) && t.top / w <= 8;
+}
+
+/**
  * The stack of volumes a building actually stands as, base first.
  *
  * `ring` is the FOOTPRINT in metres, open (no repeated last vertex). `lotRing`
@@ -298,12 +313,7 @@ export function massingStack({ ring, lotRing = null, hM, year, klass, u, familie
   // across for offices, 11 m otherwise (citygen.mjs PLATE_MIN_M). A form that
   // breaks either falls through to the plain building, whose height the
   // plate rule already bounds.
-  const minPlate = klass === "office" ? 12 : 11;
-  const fits = (t) => {
-    if (t.top <= 22) return true;
-    const w = narrowestSpan(t.ring);
-    return w >= minPlate && t.top / w <= 8;
-  };
+  const fits = (t) => tierStands(t, klass);
   const done = (name) => { if (out.length < 2 || !out.every(fits)) return null; return { name, tiers: out }; };
 
   // ---- the plan families, which any era can reach --------------------------
@@ -536,6 +546,242 @@ export function massingStack({ ring, lotRing = null, hM, year, klass, u, familie
           z = hM * t;
         }
         return ok >= 4 ? done("twist") : null;
+      }
+      // ---- PLAYER-ONLY FORMS (owner, 2026-12-08: "add more styles of
+      // building shapes"). Reached only through `families` (forms.mjs), so
+      // the generated city is unchanged. Salts 170+.
+      case "yplan": {
+        // THE Y-PLAN: three equal wings 120 degrees apart off a core. The
+        // answer to a tall residential plate that must keep every flat on a
+        // window and the corridor short — the Co-op City and Lefrak City
+        // towers, and, stretched, the plan of every supertall since the
+        // Burj. Each wing is a square-ended bar, all three the same length:
+        // the longest that fits the plate, with the core slid about the lot
+        // and the Y turned a quarter at a time to where it fits best. The
+        // wings step down a little one after another, which is how the type
+        // is nearly always built and what makes it read as a pinwheel.
+        // Salts 210+.
+        const baseTop = hM * (0.06 + 0.08 * u(210));
+        const sh = shrink(ringXY, side, 0.86) ?? ringXY;
+        const F = plateFrame(sh);
+        const w = Math.max(12, Math.min(22, Math.min(F.du, F.dv) * 0.4));
+        const back = w * 0.29;   // a wing's root, past the core's centre
+        const inRing = (x, y) => {
+          let c = false;
+          for (let i = 0, j = sh.length - 1; i < sh.length; j = i++) {
+            const [xi, yi] = sh[i], [xj, yj] = sh[j];
+            if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+          }
+          return c;
+        };
+        const wingRing = (cx, cy, phi, L) => {
+          const dx = F.ux * Math.cos(phi) + F.vx * Math.sin(phi), dy = F.uy * Math.cos(phi) + F.vy * Math.sin(phi);
+          const nx = -dy * (w / 2), ny = dx * (w / 2);
+          const ax = cx - dx * back, ay = cy - dy * back, bx = cx + dx * L, by = cy + dy * L;
+          return [[ax - nx, ay - ny], [bx - nx, by - ny], [bx + nx, by + ny], [ax + nx, ay + ny]];
+        };
+        const fitsAll = (cx, cy, turn, L) => [0, 1, 2].every((k) => wingRing(cx, cy, turn + (k * 2 * Math.PI) / 3, L).every(([x, y]) => inRing(x, y)));
+        let best = null;
+        for (const turn of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) for (let j = -4; j <= 4; j++) for (let i = -2; i <= 2; i++) {
+          const cu = (F.u0 + F.u1) / 2 + (j * F.du) / 20, cv = (F.v0 + F.v1) / 2 + (i * F.dv) / 16;
+          const cx = F.ux * cu + F.vx * cv, cy = F.uy * cu + F.vy * cv;
+          if (!fitsAll(cx, cy, turn, w * 0.6)) continue;
+          let lo = w * 0.6, hi = Math.max(F.du, F.dv);
+          for (let it = 0; it < 18; it++) { const m = (lo + hi) / 2; if (fitsAll(cx, cy, turn, m)) lo = m; else hi = m; }
+          if (!best || lo > best.L) best = { cx, cy, turn, L: lo };
+        }
+        // a wing, not a stub: each must reach out past its own width
+        if (!best || best.L < w * 1.1) return null;
+        const pref = u(211) < 0.5 ? 0 : 1;   // which wing stands tallest
+        const tops = [hM, hM * (0.9 + 0.06 * u(212)), hM * (0.8 + 0.08 * u(213))];
+        push(ringXY, 0, baseTop);
+        for (let k = 0; k < 3; k++) push(wingRing(best.cx, best.cy, best.turn + (k * 2 * Math.PI) / 3, best.L), baseTop, tops[(k + pref * 2) % 3]);
+        return done("Y-plan tower");
+      }
+      case "turned": {
+        // A TOWER TURNED ON ITS BASE: a square shaft set at 45 degrees to the
+        // street grid over a podium that keeps the street wall — every
+        // corner office a prow, and the tower catches the sun on four faces
+        // instead of two. Where the lot is too tight for the full square
+        // its points are cut off by the plate, which is how the prow ends
+        // up chamfered on a real one. Salts 215+.
+        const baseTop = hM * (0.1 + 0.12 * u(215));
+        const sh = shrink(ringXY, side, 0.9) ?? ringXY;
+        const F = plateFrame(sh);
+        const D = Math.min(F.du, F.dv) * (1.02 + 0.1 * u(216));
+        const cu = (F.u0 + F.u1) / 2, cv = (F.v0 + F.v1) / 2;
+        const cx = F.ux * cu + F.vx * cv, cy = F.uy * cu + F.vy * cv;
+        const s2 = Math.SQRT1_2;
+        const ax = (F.ux + F.vx) * s2, ay = (F.uy + F.vy) * s2;
+        const bx = (F.ux - F.vx) * s2, by = (F.uy - F.vy) * s2;
+        const half = D / (2 * Math.SQRT2);
+        const ca = cx * ax + cy * ay, cb = cx * bx + cy * by;
+        const t = clipBand(clipBand(sh, ax, ay, ca - half, ca + half), bx, by, cb - half, cb + half);
+        if (!t || baseTop < 4) return null;
+        push(ringXY, 0, baseTop);
+        push(t, baseTop, hM);
+        return done("turned tower");
+      }
+      case "lplan": {
+        // AN L: a wing down the long side and one across an end, the open
+        // corner a yard — the corner block that gives every flat two aspects.
+        const F = plateFrame(ringXY);
+        const d = Math.max(10, Math.min(16, F.dv * 0.48));
+        if (F.du < d * 2.2 || F.dv < d * 1.8) return null;
+        const lo = u(170) < 0.5, endLo = u(171) < 0.5;
+        const long = lo ? clipLo(ringXY, F.vx, F.vy, F.v0 + d) : clipHi(ringXY, F.vx, F.vy, F.v1 - d);
+        const rest = lo ? clipHi(ringXY, F.vx, F.vy, F.v0 + d) : clipLo(ringXY, F.vx, F.vy, F.v1 - d);
+        const end = endLo ? clipLo(rest, F.ux, F.uy, F.u0 + d) : clipHi(rest, F.ux, F.uy, F.u1 - d);
+        if (!long || !end) return null;
+        push(long, 0, hM);
+        push(end, 0, hM * (0.72 + 0.28 * u(172)));
+        return done("L-plan");
+      }
+      case "tplan": {
+        // A T: a bar along the street and a stem running back from its middle.
+        const F = plateFrame(ringXY);
+        const d = Math.max(10, Math.min(15, F.dv * 0.42));
+        const stem = Math.max(11, Math.min(F.du * 0.36, 18));
+        if (F.dv < d * 2.0 || F.du < stem * 2.2) return null;
+        const lo = u(173) < 0.5;
+        const bar = lo ? clipLo(ringXY, F.vx, F.vy, F.v0 + d) : clipHi(ringXY, F.vx, F.vy, F.v1 - d);
+        const back = lo ? clipHi(ringXY, F.vx, F.vy, F.v0 + d) : clipLo(ringXY, F.vx, F.vy, F.v1 - d);
+        const cu = (F.u0 + F.u1) / 2;
+        const st = clipBand(back, F.ux, F.uy, cu - stem / 2, cu + stem / 2);
+        if (!bar || !st) return null;
+        push(bar, 0, hM);
+        push(st, 0, hM * (0.8 + 0.2 * u(174)));
+        return done("T-plan");
+      }
+      case "hplan": {
+        // AN H: two full-depth end wings joined by a narrower middle, a light
+        // court each side of it — the hospital, the hotel, the apartment block.
+        const F = plateFrame(ringXY);
+        const e = Math.max(10, Math.min(16, F.du * 0.26));
+        const mid = Math.max(11, Math.min(F.dv * 0.42, 16));
+        if (F.du < e * 3 || F.dv < mid * 1.9) return null;
+        const A = clipLo(ringXY, F.ux, F.uy, F.u0 + e);
+        const B = clipHi(ringXY, F.ux, F.uy, F.u1 - e);
+        const cv = (F.v0 + F.v1) / 2;
+        const M = clipBand(clipBand(ringXY, F.ux, F.uy, F.u0 + e, F.u1 - e), F.vx, F.vy, cv - mid / 2, cv + mid / 2);
+        if (!A || !B || !M) return null;
+        push(A, 0, hM); push(B, 0, hM);
+        push(M, 0, hM * (0.82 + 0.18 * u(175)));
+        return done("H-plan");
+      }
+      case "stepterrace": {
+        // TERRACED ON ONE SIDE: the back stays a sheer wall and the front
+        // steps back at every few floors, a garden terrace on each step.
+        const F = plateFrame(ringXY);
+        const n = 3 + Math.floor(u(176) * 3);
+        const keep = Math.max(11, F.dv * 0.42);
+        const step = (F.dv - keep) / n;
+        if (step < 2.5) return null;
+        const lo = u(177) < 0.5;
+        let z = 0;
+        for (let k = 0; k <= n; k++) {
+          const top = hM * ((k + 1) / (n + 1));
+          const r = lo ? clipHi(ringXY, F.vx, F.vy, F.v0 + k * step) : clipLo(ringXY, F.vx, F.vy, F.v1 - k * step);
+          if (!push(r, z, top)) return null;
+          z = top;
+        }
+        return done("terraced");
+      }
+      case "skislope": {
+        // THE SKI SLOPE: the roof steps down the long way in many small
+        // steps, tall at one end and low at the other — the courtscraper's
+        // pyramid read from the side.
+        const F = plateFrame(ringXY);
+        const n = 5 + Math.floor(u(178) * 4);
+        const keep = Math.max(12, F.du * 0.3);
+        const step = (F.du - keep) / n;
+        if (step < 2) return null;
+        const lo = u(179) < 0.5, low = hM * (0.25 + 0.15 * u(180));
+        push(ringXY, 0, low);
+        let z = low;
+        for (let k = 1; k <= n; k++) {
+          const top = low + (hM - low) * (k / n);
+          const r = lo ? clipHi(ringXY, F.ux, F.uy, F.u0 + k * step) : clipLo(ringXY, F.ux, F.uy, F.u1 - k * step);
+          if (!push(r, z, top)) return null;
+          z = top;
+        }
+        return done("ski slope");
+      }
+      case "jenga": {
+        // THE JENGA STACK: blocks of three or four floors, each slid a few
+        // metres off the one below in both directions, so the tower is all
+        // cantilevers and corner balconies.
+        const blk = 3.55 * (3 + (u(181) < 0.5 ? 1 : 0));
+        const n = Math.max(4, Math.min(14, Math.round(hM / blk)));
+        const frac = 0.76;
+        const inset = (side * (1 - Math.sqrt(frac))) / 2;
+        const base = shrink(ringXY, side, frac);
+        if (!base) return null;
+        const F = plateFrame(ringXY);
+        let z = 0;
+        for (let k = 0; k < n; k++) {
+          const top = k === n - 1 ? hM : hM * ((k + 1) / n);
+          const ou = (u(182 + (k % 8)) - 0.5) * 1.8 * inset, ov = (u(190 + (k % 8)) - 0.5) * 1.8 * inset;
+          const r = k === 0 ? base : slide(base, F.ux * ou + F.vx * ov, F.uy * ou + F.vy * ov);
+          if (!push(r, z, top)) return null;
+          z = top;
+        }
+        return done("jenga stack");
+      }
+      case "obelisk": {
+        // A TAPERING TOWER: the plate narrows a little at every stage, so the
+        // tower leans in on all four sides as it rises.
+        const n = 8 + Math.floor(u(198) * 4);
+        const topFrac = 0.42 + 0.14 * u(199);
+        let z = 0;
+        for (let k = 0; k < n; k++) {
+          const t = k / (n - 1);
+          const plate = k === 0 ? ringXY : shrink(ringXY, side, 1 - (1 - topFrac) * t);
+          const top = hM * ((k + 1) / n);
+          if (!push(plate, z, top)) return null;
+          z = top;
+        }
+        return done("tapering tower");
+      }
+      case "hourglass": {
+        // THE HOURGLASS: the plate pinches in at the middle and swells back
+        // out at the top — the waisted tower.
+        const n = 9;
+        const pinch = 0.58 + 0.12 * u(200);
+        let z = 0;
+        for (let k = 0; k < n; k++) {
+          const t = k / (n - 1);
+          const f = 1 - (1 - pinch) * Math.sin(Math.PI * t);
+          const plate = f > 0.985 ? ringXY : shrink(ringXY, side, f);
+          const top = hM * ((k + 1) / n);
+          if (!push(plate, z, top)) return null;
+          z = top;
+        }
+        return done("hourglass");
+      }
+      case "pedestal": {
+        // ON A PEDESTAL: the lobby storeys pulled in under the full plate
+        // above, so the building hovers on a recessed glass base.
+        const lift = Math.min(hM * 0.2, 3.55 * (1 + (u(201) < 0.5 ? 1 : 0)) + 2.5);
+        const base = shrink(ringXY, side, 0.42 + 0.14 * u(202));
+        if (!base || lift < 4) return null;
+        push(base, 0, lift);
+        push(ringXY, lift, hM);
+        return done("pedestal");
+      }
+      case "slabtower": {
+        // SLAB AND TOWER: a long low slab with one tower carried up at an
+        // end — the hotel and its ballroom wing, the office and its podium.
+        const F = plateFrame(ringXY);
+        const tw = Math.max(14, Math.min(F.du * 0.38, 26));
+        if (F.du < tw * 1.8) return null;
+        const slabTop = hM * (0.3 + 0.18 * u(203));
+        const lo = u(204) < 0.5;
+        const t = lo ? clipLo(ringXY, F.ux, F.uy, F.u0 + tw) : clipHi(ringXY, F.ux, F.uy, F.u1 - tw);
+        if (!t) return null;
+        push(ringXY, 0, slabTop);
+        push(t, slabTop, hM);
+        return done("slab and tower");
       }
       default: return null;
     }

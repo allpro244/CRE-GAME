@@ -1,3 +1,4 @@
+import { isIronman } from "@/engine/setup";
 import { FirmLink } from "@/ui/FirmLink";
 import { Fragment, useEffect, useState } from "react";
 import { consentFor, exchangeMinPrice, partnerShare } from "@/engine/vehicles";
@@ -9,7 +10,7 @@ import { ownedHoldingValue, ownedMonthlyNoi, resolveRec, collateralAsIs, capRate
 import { ordinal } from "@/engine/standing";
 import { counterFrom, groundLeaseFreeReversion, saleProceedsToSeller, sellerCashAtClose } from "@/engine/actions";
 import { MILESTONES, opportunitiesStop } from "@/engine/sim";
-import { loiSigningCash, exclusiveFeeRate, loiNeedsPrincipal, planIsLive } from "@/engine/leasing";
+import { loiSigningCash, exclusiveFeeRate, loiNeedsPrincipal } from "@/engine/leasing";
 import { depositFor as auctionDepositFor } from "@/engine/auction";
 import { portfolioQuote, portfolioSettlement } from "@/engine/portfolio";
 import { fundableNow, locAvailable } from "@/engine/credit";
@@ -497,13 +498,13 @@ function cardStays(g: NonNullable<ReturnType<typeof useStore.getState>["game"]>,
 /** What "don't stop me for these" mutes, in the player's words. */
 const MUTE_LABEL: Record<string, string> = {
   bank: "bank failures", portfolio: "books and portfolio offers", ground: "ground-lease defaults",
-  sale: "bid lists on your sales", delivered: "deliveries",
+  sale: "bid lists on your sales", delivered: "deliveries", tenant: "large tenant defaults",
 };
 function alertTakesScreen(g: NonNullable<ReturnType<typeof useStore.getState>["game"]>, a: AlertRow): boolean {
   if (opportunitiesStop(g)) return true;
   // A new central-bank chair stops the game (owner, Oct 2026).
   // A swan is the event the city will date itself by — it takes the screen.
-  if (a.kind === "ground" || a.kind === "sale" || a.kind === "fed" || a.kind === "delivered" || a.kind === "swan") return true;
+  if (a.kind === "ground" || a.kind === "tenant" || a.kind === "sale" || a.kind === "fed" || a.kind === "delivered" || a.kind === "swan") return true;
   return a.kind === "portfolio" && a.tone === "good" && !!g.portfolioSale && !g.portfolioSale.unsolicited;
 }
 
@@ -546,6 +547,7 @@ function AlertBody() {
     sale: ["Sale failed", "Bids in"],
     fed: ["New central bank chair", "New central bank chair"],
     delivered: ["Building delivered", "Building delivered"],
+    tenant: ["Major tenant default", "Major tenant default"],
   };
   let kicker = (KICKER[a.kind] ?? ["Alert", "Alert"])[bad ? 0 : 1];
   // "Your portfolio" over a call you did not make reads as though the game has
@@ -567,6 +569,8 @@ function AlertBody() {
   const goBuilt = a.kind === "delivered" && !!a.bbl;
   // A fire or a campus has a place; show it.
   const goSwan = a.kind === "swan" && !!a.bbl;
+  // A major tenant gone: the space is now yours to re-let.
+  const goTenant = a.kind === "tenant" && !!a.bbl;
   // A GROUND LEASE MUST NOT LOOK LIKE A LEASE (owner, Oct 2026): "I got
   // offered a ground lease but thought it was a regular lease." Every ground
   // card — a lessee signing off your offer book, or one defaulting — gets its
@@ -610,11 +614,19 @@ function AlertBody() {
                 ? "Not listed · accept, counter or decline on Portfolio or Deals."
                 : "Respond on Portfolio or Deals before it expires."
               : goBuilt
-                ? "Auto-lease on at your rent setting."
+                // what the deed actually carries (dev.ts delivery sets it only
+                // by the firm's default, autoLeaseOnClose): a first building
+                // delivers with auto-lease OFF, and this line used to say it
+                // was on, so the player waited for leases nobody was signing
+                ? game.holdings[a.bbl!]?.autoLease
+                  ? "Auto-lease on at your rent setting. Major leases still come to you."
+                  : "Auto-lease is off: letters come to you to sign (Leasing)."
               : goFed
                 ? "Rates and inflation policy may change."
               : goSale
                 ? "Accept, call best-and-final, or counter · Deals → Your sales."
+              : goTenant
+                ? "The space goes to make-ready, then back on the market."
               : "No action required."}
         </div>
         <div className="modal-actions">
@@ -636,6 +648,11 @@ function AlertBody() {
           {goSwan && (
             <button className="btn" onClick={() => { dismissAlert(); useStore.getState().focus(a.bbl!); setPage("property"); }}>
               Show on map
+            </button>
+          )}
+          {goTenant && (
+            <button className="btn btn-buy" onClick={() => { dismissAlert(); useStore.getState().openProperty(a.bbl!, "leasing"); }}>
+              Open building
             </button>
           )}
           {goFed && (
@@ -696,11 +713,9 @@ function decisionAwake(g: ReturnType<typeof useStore.getState>["game"], popupsOf
   // on Portfolio unless the player asked for opportunities to interrupt.
   const opp = opportunitiesStop(g);
   if (g.portfolioSale?.bids?.[0] && (opp || !g.portfolioSale.unsolicited)) return true;
-  // Desk-covered letters stay quiet (agent / exclusive / renewals).
+  // Auto-lease letters stay quiet (only a referred major lease comes up).
   // Ground-leased fees never wake the modal — the lessee is the landlord.
-  // A live plan works exceptions on the docket, not a per-letter modal stream.
-  // …except a building set to "I sign": its letters always come up (owner)
-  if (g.lois.some((l) => loiNeedsPrincipal(g, l) && (!planIsLive(g) || !!g.holdings[l.bbl]?.principalSigns))) return true;
+  if (g.lois.some((l) => loiNeedsPrincipal(g, l))) return true;
   for (const h of Object.values(g.holdings)) {
     if (offerWantsAnswer(h.sale?.offer) && (opp || !h.sale!.unsolicited)) return true;
     // Live bids only — a best-and-final where everyone walked left bids.length
@@ -932,7 +947,8 @@ function DecisionBody({
             {loi.referred ? "Referred by your desk · " : ""}
             {loi.kind === "renewal" ? "Renewal"
               : loi.kind === "expansion" ? "Incumbent expansion"
-                : "Letter of intent"}
+                : loi.kind === "prelease" ? `Pre-lease · under construction, delivers ${monthLabel(loi.deliverM ?? game.month)}`
+                  : "Letter of intent"}
             {isFinal ? " · final" : ""}
           </div>
           <div className="modal-title">{loi.name}</div>
@@ -959,7 +975,8 @@ function DecisionBody({
                 title={short > 0 ? (fundable ? `Draws ${usd(short)} on the line for fit-out` : `Short ${usd(short)} · line has ${usd(line)}`) : undefined}
                 onClick={() => act("accept")}
               >
-                {short > 0 && fundable ? `Draw ${usd(short)} and sign` : isFinal ? `Accept final · ${usd(cost)}` : `Sign · ${usd(cost)}`}
+                {loi.kind === "prelease" ? (isFinal ? "Accept final · signs at delivery" : "Accept · signs at delivery")
+                  : short > 0 && fundable ? `Draw ${usd(short)} and sign` : isFinal ? `Accept final · ${usd(cost)}` : `Sign · ${usd(cost)}`}
               </button>
               {!isFinal && !loi.countered && (
                 <button className="btn" title="Rent, TI, free months, annual bump" onClick={() => setModalCounter(true)}>
@@ -1187,16 +1204,18 @@ export function GameOverPage() {
             unclickable, so it looked like the game had simply eaten your
             saves. */}
         <PostMortem />
-        <RewindRow seed={game.seed} month={game.month} />
+        {!isIronman(game) && <RewindRow seed={game.seed} month={game.month} />}
         <div className="btn-row" style={{ marginTop: 16, justifyContent: "center" }}>
-          <button className="btn" onClick={() => useStore.getState().setPage("saves")}
-            title="Load an earlier save of this city">
-            ⛁ Load an earlier save
-          </button>
+          {!isIronman(game) && (
+            <button className="btn" onClick={() => useStore.getState().setPage("saves")}
+              title="Load an earlier save of this city">
+              ⛁ Load an earlier save
+            </button>
+          )}
           <button className="btn btn-buy" onClick={() => useStore.getState().newRun()}>Start a new run</button>
         </div>
         <div className="hint" style={{ textAlign: "center", marginTop: 10 }}>
-          New run = new city. Earlier saves restore this city.
+          {isIronman(game) ? "Ironman: this run is over." : "New run = new city. Earlier saves restore this city."}
         </div>
       </div>
     </div>

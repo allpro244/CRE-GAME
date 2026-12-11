@@ -32,6 +32,17 @@
 //   be run on any. Target is under a minute in total. The expensive sweeps
 //   stay where they are.
 //
+//   IT IS NOT, ANY MORE (2026-12-09), and that is recorded rather than hidden.
+//   It ran in seventeen seconds when it was written. The engine it measures
+//   now takes about 1.7 s a month, so six seeds of 300 months one after
+//   another came to about fifty minutes, and a run that long was stopped
+//   rather than read. Each seed now runs in its own process, as many at once
+//   as the machine has cores (BASELINE_JOBS= to change it), which is the
+//   longest seed's time when there are cores enough: about 11 minutes on six
+//   cores, 17 on four. The seeds and the months are not cut to make it
+//   quicker: they are the measurement (see below). What would make it quick
+//   again is a faster engine (OPTIMIZATION_HANDOFF.md).
+//
 // AND IT MUST NOT MEASURE THE CLOCK. The first cut of this sampled everything
 // at month 300 and reported lot affordability as ZERO — which looked like a
 // catastrophic regression and was nothing of the kind. Affordability is
@@ -70,7 +81,8 @@
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { execSync } from "node:child_process";
+import { execSync, spawn } from "node:child_process";
+import { availableParallelism, cpus, tmpdir } from "node:os";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -415,18 +427,57 @@ function measure() {
     row["city.jobGrowth"] = +((g.econ.jobs ?? 0) / Math.max(1, start.jobs)).toFixed(4);
     for (const [k, v] of Object.entries(row)) (out[k] ??= []).push(v);
   }
-  if (process.env.DUMP) {
-    writeFileSync(process.env.DUMP, JSON.stringify({ seeds: SEEDS, rows: out }) + "\n");
-    console.log(`  wrote ${process.env.DUMP}`);
-    process.exit(0);
-  }
-  // the median across seeds, so one unlucky city cannot move the record
-  const final = {};
-  for (const [k, vals] of Object.entries(out)) final[k] = +med(vals).toFixed(4);
-  return final;
+  return out;
 }
 
-const now = measure();
+/**
+ * ONE PROCESS A SEED. The seeds do not share anything, so each runs in a
+ * child of its own (this file, one seed, its rows dumped to a file) and the
+ * rows are put back together in seed order. A child is this script with
+ * BASELINE_CHILD set, which measures and dumps and does nothing else.
+ */
+async function measureAll() {
+  if (process.env.BASELINE_CHILD || SEEDS.length < 2) return measure();
+  const jobs = Math.max(1, Math.min(SEEDS.length, Number(process.env.BASELINE_JOBS ?? (availableParallelism?.() ?? cpus().length))));
+  const self = fileURLToPath(import.meta.url);
+  const dumps = SEEDS.map((seed) => join(tmpdir(), `baseline-${process.pid}-${seed}.json`));
+  const t0 = Date.now();
+  console.log(`  ${SEEDS.length} seeds x ${MONTHS} months, ${jobs} at a time`);
+  let next = 0;
+  const one = () => new Promise((resolve, reject) => {
+    const i = next++;
+    if (i >= SEEDS.length) return resolve();
+    const t1 = Date.now();
+    const child = spawn(process.execPath, [self], {
+      stdio: ["ignore", "ignore", "inherit"],
+      env: { ...process.env, SEEDS: String(SEEDS[i]), DUMP: dumps[i], BASELINE_CHILD: "1" },
+    });
+    child.on("error", reject);
+    child.on("exit", (code) => {
+      if (code !== 0) return reject(new Error(`seed ${SEEDS[i]} exited ${code}`));
+      console.log(`  seed ${SEEDS[i]} done in ${((Date.now() - t1) / 60000).toFixed(1)} min`);
+      one().then(resolve, reject);
+    });
+  });
+  await Promise.all(Array.from({ length: jobs }, one));
+  const out = {};
+  for (const f of dumps) {
+    const { rows } = JSON.parse(readFileSync(f, "utf8"));
+    for (const [k, v] of Object.entries(rows)) (out[k] ??= []).push(...v);
+  }
+  console.log(`  measured in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
+  return out;
+}
+
+const rows = await measureAll();
+if (process.env.DUMP) {
+  writeFileSync(process.env.DUMP, JSON.stringify({ seeds: SEEDS, rows }) + "\n");
+  if (!process.env.BASELINE_CHILD) console.log(`  wrote ${process.env.DUMP}`);
+  process.exit(0);
+}
+// the median across seeds, so one unlucky city cannot move the record
+const now = {};
+for (const [k, vals] of Object.entries(rows)) now[k] = +med(vals).toFixed(4);
 const mode = process.argv[2] === "--check" ? "check" : "write";
 let commit = "unknown";
 try { commit = execSync("git rev-parse --short HEAD", { cwd: ROOT }).toString().trim(); } catch { /* not a repo */ }

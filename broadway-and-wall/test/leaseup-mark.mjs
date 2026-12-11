@@ -3,7 +3,7 @@
 //   pnpm engine && node test/leaseup-mark.mjs
 //
 // `leaseUpMark` values a new building "as-is on completion" — as-if-stabilised
-// less the fill cheque, the forgone income and the risk. It used to switch off
+// less the fill cheque and the forgone income. It used to switch off
 // at a fixed 19 / 38 months after delivery, whatever the roll looked like, and
 // the ordinary in-place blend took over the next month. Measured on player
 // deliveries (seed 12007, see the commit that added this): an office 88% let

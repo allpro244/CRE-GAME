@@ -18,7 +18,6 @@ const checks = [
   ["atomic title transfer", "title-transfer.mjs"],
   ["rival construction and cure parity", "rival-parity.mjs"],
   ["anonymous city construction capital", "city-anonymous-capital.mjs"],
-  ["delegated leasing mandate", "agent-mandate.mjs"],
   ["ground leases", "groundlease.mjs"],
   ["concurrent variances", "variance.mjs"],
   ["unified construction supply", "supplyqueue.mjs"],

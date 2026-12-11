@@ -89,7 +89,7 @@ export function normalize(raw: UseMix): UseMix {
 export function mixOf(rec: Pick<ParcelRecord, "class" | "bbl" | "floors" | "unitsRes"> & { mix?: UseMix }): UseMix {
   if (rec.mix) return rec.mix;
   const cls = rec.class as string;
-  if (cls === "land" || cls === "house") return {};   // a house (homes.ts) lets no commercial floor area
+  if (cls === "land" || cls === "house") return {};   // a house lets no commercial floor area
   if (cls === "mixed") return deriveMix(rec as ParcelRecord);
   // The same one-key object as `{ [cls]: 1 }`, as a literal shape (a computed key is the slow path).
   switch (cls) {
@@ -140,7 +140,19 @@ export function uses(rec: ParcelRecord): BuiltClass[] {
   let only: BuiltClass | undefined, n = 0;
   for (const k in m) { if (n++) break; only = k as BuiltClass; }
   if (n === 1) return [only!];
-  return (Object.keys(m) as BuiltClass[]).sort((a, b) => (m[b] ?? 0) - (m[a] ?? 0));
+  // Biggest first, ties in key order: a stable insertion sort, which on a few
+  // uses gives exactly the order Array.prototype.sort (stable) gave, without
+  // the sort's own work arrays — this runs in every income read.
+  const out: BuiltClass[] = [];
+  for (const k in m) {
+    const v = m[k as BuiltClass] ?? 0;
+    let j = out.length;
+    out.push(k as BuiltClass);
+    // move left past every key the comparator ranks after this one ((m[b] ?? 0) - (m[a] ?? 0) < 0 with a = k)
+    while (j > 0 && v - (m[out[j - 1]] ?? 0) > 0) { out[j] = out[j - 1]; j--; }
+    out[j] = k as BuiltClass;
+  }
+  return out;
 }
 
 /** The leg the building is filed under. */
@@ -148,7 +160,37 @@ export function dominantUse(rec: ParcelRecord): BuiltClass {
   return uses(rec)[0] ?? "office";
 }
 
-/** True when no single use carries the building. */
+/**
+ * OFFICES OR FLATS OVER SHOPS (owner, 2026-12-07: "if an apartment or office
+ * has a groundfloor retail, make sure it doesn't classify that as mixed use").
+ * The use upstairs when the building is that use and retail, and the retail is
+ * about the ground storey (no more than 1.25 floors' worth: a deeper or taller
+ * shop floor); null otherwise. A name only: rents, values and the per-use
+ * splits still read the whole mix.
+ */
+export function overShops(rec: ParcelRecord): "office" | "multifamily" | null {
+  if (rec.class === "land") return null;
+  const m = mixOf(rec);
+  const r = m.retail ?? 0;
+  if (!(r > 0.001)) return null;
+  const others = (Object.keys(m) as BuiltClass[]).filter((u) => u !== "retail" && (m[u] ?? 0) > 0.001);
+  if (others.length !== 1 || (others[0] !== "office" && others[0] !== "multifamily")) return null;
+  const floors = Math.max(1, rec.floors || 1);
+  return floors >= 2 && r <= 1.25 / floors ? others[0] : null;
+}
+
+/** What to call a building's uses: "office over ground-floor retail", else the split. */
+export function mixName(rec: ParcelRecord): string {
+  const up = overShops(rec);
+  return up ? `${USE_WORD[up]} over ground-floor retail` : mixLabel(rec);
+}
+
+/** True when no single use carries the building. Offices or flats over shops at grade (overShops) are not mixed-use. */
+export function readsMixed(rec: ParcelRecord): boolean {
+  return isMixedUse(rec) && !overShops(rec);
+}
+
+/** True when no single use carries the building (by floor area: the splits read this). */
 export function isMixedUse(rec: ParcelRecord): boolean {
   if (rec.class === "land") return false;
   const m = mixOf(rec);

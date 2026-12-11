@@ -11,7 +11,7 @@
  * and every panel are MapView's. Nothing here is read by the engine; nothing
  * here writes state.
  */
-import { formsFor, formTiers } from "@/citygen/forms.mjs";
+import { formsFor, formTiers, formMetrics, applyStack, floorSpans, stackBands, miterIn, schemeFootprint, STACK_MIN_SF, CUSTOM_FORM, type StackTier } from "@/citygen/forms.mjs";
 import * as THREE from "three";
 import { CLOUD, CLOUD_GLSL, CLOUD_BASE } from "./clouds";
 import { curtainOf, glassReflOf, paintCurtain } from "./curtain";
@@ -23,14 +23,18 @@ import type { BuildingDesign } from "@/engine/types";
 import type { CityCtx, PlayerItem } from "./ctx";
 import { siteOutline, ringCentroid } from "./siteRing";
 import { PostFX } from "./post";
-import { FlatBuf, GRASS_U, TURF_U, bloomTex, grassMaterial, inRing as inRingPk, longGrassTex, parkGeom, segDist, settsTex, turfMaterial, walkTex } from "./parks";
+import { HdrFrame, displayToScene, extendFar, jitterProj } from "./frame";
+import type { SkyState } from "./sky";
+import { MIRROR_PARS, MIRROR_U, addMirror, mirrorShader } from "./reflect";
+import { SKYLIGHT_GLSL, SKYLIGHT_U, SkyLight } from "./skylight";
+import { NearShadow, SHADOW_FRAME, installNearShadowChunk } from "./nearShadow";
+import { FlatBuf, GRASS_U, TURF_U, grassMaterial, inRing as inRingPk, parkGeom, segDist, settsTex, turfMaterial, walkTex } from "./parks";
 import { Traffic, type Car, type Crosser, type NetRaw } from "./traffic";
+import { person, personMat, lookOf, PERSON_GAIT } from "./people";
 import { MORE_FORMS, SIGNATURE_FORMS, SIGNATURE_BY_KEY, SIGNATURE_MIN_H, formInEra, formFits, ellipse, rect, chamfered, star8, roundTri, yPlan, turn, type SignatureKey } from "./signature";
 import { BOOK_PICKER } from "./patternbook/register";
-import { buildBackdrop, type Backdrop } from "./facilities";
-import type { RegionFacility } from "@/citygen/index.mjs";
 import type { FacadeGroup } from "./patternbook/types";
-import { TILE, TOWER_FAMS, FAMILY_SPECS, VARIANTS, TINTS, familyFor, roofTone, shade, pick, liveryFor, baseOf, FLAT_ROOFED, GLASSY, WALKUP, TANK_FAMS, STONE_TOWER, RUSTIC_BASE, BAY_P, QUOIN_P, styleOf, type ArchStyle, NO_PAINT, type FamilySpec, type Painter, type Livery } from "./facades";
+import { TILE, TOWER_FAMS, FAMILY_SPECS, VARIANTS, TINTS, familyFor, roofTone, roofKind, type RoofKind, shade, pick, liveryFor, baseOf, FLAT_ROOFED, GLASSY, WALKUP, TANK_FAMS, STONE_TOWER, RUSTIC_BASE, BAY_P, QUOIN_P, styleOf, type ArchStyle, NO_PAINT, type FamilySpec, type Painter, type Livery } from "./facades";
 export type { CityCtx, PlayerItem };
 
 type Ctx = CityCtx;
@@ -49,6 +53,12 @@ function keyOf(s: string): number {
   return h >>> 0;
 }
 /** A counter-clockwise ring pulled in by d metres (mitred, capped); null if it collapses. */
+/** distance from a point to the nearest edge of a ring */
+function ringDist(x: number, y: number, r: P2[]): number {
+  let d = Infinity;
+  for (let i = 0; i < r.length; i++) d = Math.min(d, segDist(x, y, r[i], r[(i + 1) % r.length]));
+  return d;
+}
 function insetRing(r: P2[], d: number): P2[] | null {
   const n = r.length;
   const out: P2[] = [];
@@ -127,7 +137,22 @@ interface Family {
   glass: boolean;    // gets a dark lobby base and a parapet cap
   /** the painted window within one bay and storey, and how it is dressed (real sills and lintels, round 21) */
   win: FamilySpec["win"]; lintel?: FamilySpec["lintel"]; winStyle?: FamilySpec["winStyle"]; punched: boolean;
+  /** piers proud of the wall on every bay line (FamilySpec.pier) */
+  pier?: [number, number];
+  /** the floor line's stone band or corbelled course, as a share of the storey from its foot (facadeDetail), and how far it stands out (m) */
+  belt?: [number, number, number];
+  /** a sunshade over each storey's windows (FamilySpec.brow) */
+  brow?: [number, number];
+  /** pop-out window frames (FamilySpec.pop), the stagger the windows are painted with, and the frame's colour */
+  pop?: [number, number]; jit: number; frameCol: string;
+  /** a white slab-edge band at every floor line (BuildingDesign.depth "bands") */
+  bands?: boolean;
+  /** loggias: alternate inner bays open as balconies set into the wall (BuildingDesign.depth) */
+  loggia?: boolean;
 }
+
+/** Ground storeys that bring their own foot: shopfronts (their stallrisers), lobbies, arcades, a rusticated base. */
+const NO_BASE = new Set(["shop", "lobby", "arcade", "rustic"]);
 
 /** Props too small to read from far off; Low and Medium drop the garden-scale ones too. */
 /** Families whose apartment fronts carry balconies (by the original family they behave like). */
@@ -150,6 +175,8 @@ const CROWD_COAT = [[0.30, 0.32, 0.38], [0.62, 0.58, 0.52], [0.20, 0.24, 0.30], 
   [0.93, 0.92, 0.88], [0.30, 0.42, 0.62], [0.78, 0.18, 0.16], [0.92, 0.70, 0.18], [0.16, 0.52, 0.56], [0.86, 0.46, 0.56], [0.95, 0.52, 0.18], [0.36, 0.56, 0.30]];
 /** People are drawn a touch over life size, so a figure still reads from the play camera. */
 const PERSON_S = 1.3;
+/** One full walk cycle (two steps), metres on the ground: a ~0.51 m step at life size (people.ts: hip ±0.31 rad on a 0.83 m leg), times PERSON_S. */
+const STRIDE = 1.02 * PERSON_S;
 /** Shop trades: canopy and fascia colours. Looks only. */
 interface Trade { awn: number[]; sign: number[] }
 const T = (awn: number[], sign: number[]): Trade => ({ awn, sign });
@@ -159,7 +186,7 @@ const PHARMACY = T([0.90, 0.90, 0.87], [0.10, 0.52, 0.34]), DINER = T([0.42, 0.1
 const HARDWARE = T([0.78, 0.44, 0.12], [0.16, 0.16, 0.16]), BAKERY = T([0.86, 0.76, 0.48], [0.38, 0.22, 0.12]);
 const SHOP_TRADES_UPTOWN = [BANK, BANK, APPAREL, APPAREL, CAFE, PHARMACY, DINER];
 const SHOP_TRADES_STREET = [CAFE, GROCER, GROCER, PHARMACY, DINER, HARDWARE, BAKERY, APPAREL];
-const FAR_PROPS_LOW = [...FAR_PROPS, "hedge", "fence", "railing", "bench", "parkhedge", "awning", "shopsign", "boards", "stoop", "dock", "hydrant", "bin", "shelter", "sigpost", "door", "marquee", "entcanopy", "dish", "solar", "pile", "bulk", "hvac", "tank", "skyl", "lift", "plantroom", "hatch", "exfan", "vent", "chimney", "split", "bush", "shoppier", "shopcorn", "juliet", "balcrail", "grate", "planter", "patio", "shed", "dumpster", "trailer", "pallets", "plpost", "plhead", "bedsoil", "stall", "stallstripe", "playset", "kiosk", "cannon", "obelisk", "tennis", "gatepier", "parkrail", "parterre"];
+const FAR_PROPS_LOW = [...FAR_PROPS, "hedge", "fence", "railing", "bench", "parkhedge", "awning", "shopsign", "boards", "stoop", "dock", "hydrant", "bin", "shelter", "sigpost", "door", "marquee", "entcanopy", "dish", "solar", "pile", "bulk", "hvac", "tank", "skyl", "lift", "plantroom", "hatch", "exfan", "vent", "chimney", "split", "bush", "shoppier", "shopcorn", "juliet", "balcrail", "balcsteel", "grate", "planter", "patio", "shed", "dumpster", "trailer", "pallets", "plpost", "plhead", "bedsoil", "stall", "stallstripe", "playset", "kiosk", "cannon", "obelisk", "tennis", "gatepier", "parkrail", "parterre"];
 
 function makeCanvas(w: number, h: number) {
   const c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -452,6 +479,8 @@ float sFbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += 
   // the light's space is the world's, eye-centred and unrotated
   normal = normalize(vec3(g * 0.5, 1.0));
 }`);
+    // Ultra: the harbour shows the quay and the towers standing on it (reflect.ts)
+    mirrorShader(sh, true);
   };
   mat.customProgramCacheKey = () => "bw-sea";
   return mat;
@@ -504,19 +533,56 @@ const REVEAL_FRAG = `
   vec3 rN = normalize(vNormal);
   vec3 rUp = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
   vec3 rT = normalize(cross(rUp, rN));
-  vec3 rV = normalize(-vViewPosition);
+  // toward the eye (three's vViewPosition already points from the surface to the eye;
+  // the sign was the wrong way round until Dec 2026, which turned every jamb, sill and room over)
+  vec3 rV = normalize(vViewPosition);
   float rn = max(dot(rV, rN), 0.15);
   float vu = dot(rV, rT) / rn, vv = dot(rV, rUp) / rn;
   // reveal depth over the opening's own width and height, in metres
   float ww = max((uWin.y - uWin.x) * uBay.x, 0.3), wh = max((uWin.w - uWin.z) * uBay.y, 0.3);
+  // THE REVEAL, TRACED (graphics pass, Dec 2026: "I wish the buildings had
+  // more 3d depth on their facade"). The eye's ray enters the opening and
+  // runs back to the glass; where it meets a jamb, the sill or the head on
+  // the way, the pixel shows that face — the wall's own texture folded round
+  // the edge of the opening (brick on a brick jamb, the stone sill's stone),
+  // lit by that face's own normal (recN, read at the normal stage), so the
+  // sill catches the sky and the jamb turns from the sun; and wherever the
+  // head or a jamb stands between the point and the sun, it is in shadow.
+  // No geometry: per pixel, from the family's real bay, storey and reveal.
   float dep = uReveal;
-  float jamb = vu > 0.0 ? step(xW, dep * vu / ww) : step(1.0 - xW, dep * -vu / ww);
-  float sill = vv > 0.0 ? step(tW, dep * vv / wh) : 0.0;
-  float head = vv < 0.0 ? step(1.0 - tW, dep * -vv / wh) : 0.0;
   float rk = winM * step(0.001, uReveal) * (1.0 - farK);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + vec3(0.05), jamb * rk);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.6, 0.56), sill * rk * (1.0 - jamb));
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.5, head * rk);
+  float px = xW * ww, py = tW * wh;
+  float dL = vu > 0.001 ? px / vu : 1e3, dR = vu < -0.001 ? (px - ww) / vu : 1e3;
+  float dS = vv > 0.001 ? py / vv : 1e3, dH = vv < -0.001 ? (py - wh) / vv : 1e3;
+  float dJ = min(dL, dR), dSH = min(dS, dH), dHit = min(dJ, dSH);
+  float jamb = step(dHit, dep) * step(0.001, rk);
+  float onJ = step(dJ, dSH);
+  // where the ray stops: on a face at depth dHit, or on the glass at the full depth
+  float dd = min(dHit, dep);
+  float hx = clamp(px - vu * dd, 0.0, ww), hy = clamp(py - vv * dd, 0.0, wh);
+  vec2 fold = onJ > 0.5
+    ? vec2(vu > 0.0 ? uWin.x - dd / uBay.x : uWin.y + dd / uBay.x, 1.0 - uWin.w + hy / uBay.y)
+    : vec2(uWin.x + hx / uBay.x, vv > 0.0 ? 1.0 - uWin.w - dd / uBay.y : 1.0 - uWin.z + dd / uBay.y);
+  vec3 faceCol = recessWall((cellC + fold) * 0.5, recGx, recGy);
+  recN = onJ > 0.5 ? (vu > 0.0 ? rT : -rT) : (vv > 0.0 ? rUp : -rUp);
+  recK = jamb * rk;
+  diffuseColor.rgb = mix(diffuseColor.rgb, faceCol, recK);
+  #if NUM_DIR_LIGHTS > 0
+  {
+    // the sun's shadow in the opening: from the point the eye reached, back
+    // out toward the sun; if it leaves the wall's plane outside the opening,
+    // the head or a jamb is in the way
+    vec3 sL = normalize(directionalLights[0].direction);
+    float sn = dot(sL, rN);
+    float su = dot(sL, rT) / max(sn, 0.05), sv = dot(sL, rUp) / max(sn, 0.05);
+    float ex = hx + su * dd, ey = hy + sv * dd;
+    float lit = step(0.0, ex) * step(ex, ww) * step(0.0, ey) * step(ey, wh) * step(0.0, sn);
+    // a face only takes the sun if it faces it
+    float faceSun = step(0.0, dot(sL, recN));
+    float shadeK = (1.0 - lit * mix(1.0, faceSun, jamb)) * rk * step(0.02, dd);
+    diffuseColor.rgb *= 1.0 - 0.42 * shadeK;
+  }
+  #endif
   // A ROOM BEHIND THE GLASS (SKYLINE_LOOK_PLAN round 24). The opening
   // used to stop at the pane: a flat dark rectangle with a painted jamb.
   // Each pixel of an unshaded pane now follows the eye's ray into a room the
@@ -542,6 +608,8 @@ const REVEAL_FRAG = `
     // seen from the street by day a room is much darker than the wall
     // round it: the light inside is a fraction of the sky's
     room *= mix(0.62, 0.32, clamp(dm / RD, 0.0, 1.0)) * (0.8 + 0.4 * wh2);
+    // an empty floor: bare concrete, nothing on and nobody in
+    room = mix(room, vec3(0.2, 0.2, 0.21) * mix(0.5, 0.2, clamp(dm / RD, 0.0, 1.0)), emptyK);
     float inK = winM * step(0.001, uReveal) * (1.0 - winShade) * (1.0 - jamb) * (1.0 - farK) * 0.8;
     diffuseColor.rgb = mix(diffuseColor.rgb, room, inK);
   }
@@ -550,6 +618,30 @@ const REVEAL_FRAG = `
   // blinds and curtains stay as drawn
   float sky = winM * step(0.001, uReveal) * (1.0 - winShade) * (1.0 - jamb) * (0.16 + 0.12 * clamp(vv, 0.0, 1.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.62, 0.72), sky);
+}
+`;
+
+/**
+ * The wall at a point of the texture other than the pixel's own, as the
+ * pixel would have drawn it there: the albedo times the vertex tint, then the
+ * owner's paint by the same mask (PAINT_FRAG). For the faces of a window's
+ * reveal (REVEAL_FRAG), which show the wall folded round the opening's edge.
+ * Explicit gradients: the folded point jumps, the mip level must not.
+ */
+const RECESS_PARS = `
+vec3 recessWall(vec2 uv, vec2 gx, vec2 gy) {
+  vec3 c = textureGrad(map, uv, gx, gy).rgb * diffuse;
+  #if defined( USE_COLOR )
+  c *= vColor.rgb;
+  #endif
+  vec4 m = textureGrad(emissiveMap, uv, gx, gy);
+  float pp = textureGrad(roughnessMap, uv, gx, gy).r;
+  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(c, vPaint.rgb * clamp(lum / uWallLum, 0.55, 1.5), (1.0 - pp) * (1.0 - m.g) * (1.0 - m.b) * vPaint.a);
+  c = mix(c, vTrimC * clamp(0.75 + 0.5 * lum / max(uTrimLum, 0.02), 0.85, 1.15), m.g * (1.0 - pp) * step(0.0, vTrimC.r));
+  c = mix(c, vAccC * clamp(0.75 + 0.5 * lum / max(uAccLum, 0.02), 0.8, 1.2), m.b * step(0.0, vAccC.r));
+  // the reveal is the wall, not the glass: where the fold still lands on a pane, take the wall's mean
+  return mix(c, vec3(uWallLum) * 1.6, pp);
 }
 `;
 
@@ -564,6 +656,16 @@ float tW = clamp((fC.y - (1.0 - uWin.w)) / max(uWin.w - uWin.z, 0.01), 0.0, 1.0)
 float xW = clamp((fC.x - uWin.x) / max(uWin.y - uWin.x, 0.01), 0.0, 1.0);
 float blindK = step(wh1, 0.3) * step(1.0 - tW, 0.2 + 0.7 * wh2);
 float curtK = step(0.3, wh1) * step(wh1, 0.46) * (step(xW, 0.24 + 0.12 * wh2) + step(0.76 - 0.12 * wh2, xW));
+// AN EMPTY FLOOR LOOKS EMPTY. The building's own vacant share (setOccupancy,
+// read from the game and never written) empties whole floors above the
+// shops, in an order fixed per building, so as space lets or empties the
+// same floors fill or clear: no blinds, no curtains, a bare unlit slab
+// behind the glass. Which floors is a drawing rule; how many is the game's.
+float occCode = floor(vOcc + 0.5);
+float vacShare = mod(occCode, 16.0) / 15.0;
+float floorOrder = fract(sin((cellC.y + floor(occCode / 16.0) * 7.13) * 91.3458) * 47453.5453);
+float emptyK = step(floorOrder, vacShare - 0.001) * step(0.5, cellC.y);
+blindK *= 1.0 - emptyK; curtK *= 1.0 - emptyK;
 // a curtain wall is one tinted, mirrored sheet: in daylight the blinds and
 // rooms behind it do not show, so its panes do not vary (uGlassy)
 blindK *= 1.0 - uGlassy; curtK *= 1.0 - uGlassy;
@@ -573,6 +675,7 @@ vec3 curtCol = mix(vec3(0.62, 0.5, 0.42), vec3(0.5, 0.52, 0.5), wh2);
 vec3 paneCol = diffuseColor.rgb * (1.0 + (wh2 - 0.5) * mix(0.36, 0.03, uGlassy));
 paneCol = mix(paneCol, blindCol * 0.42, blindK);
 paneCol = mix(paneCol, curtCol * 0.4, curtK * (1.0 - blindK));
+paneCol = mix(paneCol, paneCol * 0.42, emptyK * (1.0 - uGlassy));
 diffuseColor.rgb = mix(diffuseColor.rgb, paneCol, winM * (1.0 - farK * 0.7));
 roughnessFactor = mix(roughnessFactor, mix(clamp(roughnessFactor + (wh2 - 0.5) * max(mix(0.14, 0.01, uGlassy), uGlassP.z * 2.0), 0.02, 1.0), 0.85, winShade), winM);
 `;
@@ -604,10 +707,12 @@ roughnessFactor = mix(roughnessFactor, mix(clamp(roughnessFactor + (wh2 - 0.5) *
  */
 const GLASS_U = {
   gProbe: { value: 0 },
+  // how far out a front keeps its relief, rooms and mirror (1: fades from 320 m; Ultra, drawn at 2x the pixels, holds it twice as far)
+  gFar: { value: 1 },
   gEye: CLOUD.cloudEye, gOff: CLOUD.cloudOff, gCover: CLOUD.cloudCover, gCloudK: CLOUD.cloudK, gSun: CLOUD.cloudSun,
 };
 const GLASS_PARS = `
-uniform float gProbe, gCover, gCloudK;
+uniform float gProbe, gCover, gCloudK, gFar;
 uniform vec3 gEye, gSun;
 uniform vec2 gOff;
 float gHash(vec2 p) { p = 50.0 * fract(p * 0.3183099 + vec2(0.71, 0.113)); return fract(p.x * p.y * (p.x + p.y)); }
@@ -653,6 +758,11 @@ const GLASS_FRAG = `
       float lit = 0.5 + 0.5 * dot(normalize(gR.xy + 1e-4), normalize(gSun.xy + 1e-4));
       vec3 cc = mix(vec3(1.25, 1.3, 1.38), vec3(2.0, 1.96, 1.88), lit);
       L = mix(L, cc, c * clamp(1.0 - rr * 2.0, 0.0, 1.0));
+    }
+    // Ultra: what really stands across the street, where the last frame drew it (reflect.ts)
+    if (rr < 0.4) {
+      vec4 bwH = bwMirror(-vViewPosition, gR, 700.0);
+      L = mix(L, bwH.rgb, bwH.a * (1.0 - smoothstep(0.2, 0.4, rr)));
     }
     vec3 dc = diffuseColor.rgb;
     vec3 tn = dc / max(max(dc.r, max(dc.g, dc.b)), 0.02);
@@ -772,6 +882,37 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
     msk.g.fillStyle = mk; draw(msk.g);
   };
   const style = spec.winStyle ?? "rect";
+  const reveal = spec.glass ? 0 : revealDepth(spec);
+
+  // A masonry wall's windows are joinery, not holes: a family that names no
+  // glazing bars gets the sash of its walls' own era — a one-over-one
+  // double-hung with its meeting rail; under a round head, a transom where
+  // the arch springs and a fanlight's three bars; under a Gothic point, the
+  // mullion that forks into Y tracery. (Glass walls and the wide Chicago
+  // light keep their own; a family with `mullions` set keeps those.)
+  const sash = !spec.mullions && spec.masonry && !spec.glass && style !== "chicago";
+  const sashBars = (g: CanvasRenderingContext2D, a: number, b: number, r: number, y0w: number, y1w: number) => {
+    const top = y0w + r, cx = (a + b) / 2, half = (b - a) / 2;
+    g.lineWidth = 2;
+    // the meeting rail: half way down the sash below the head
+    const rail = top + (y1w - top) * 0.48;
+    g.beginPath(); g.moveTo(a, rail); g.lineTo(b, rail); g.stroke();
+    if (r <= 0) return;
+    // the spring line, under any head that rises
+    g.beginPath(); g.moveTo(a, top); g.lineTo(b, top); g.stroke();
+    g.lineWidth = 1.5;
+    if (style === "arch") {
+      // a fanlight: three bars from the centre of the spring line
+      for (const t of [0.25, 0.5, 0.75]) {
+        const th = Math.PI + t * Math.PI;
+        g.beginPath(); g.moveTo(cx, top); g.lineTo(cx + Math.cos(th) * half, top + Math.sin(th) * half); g.stroke();
+      }
+    } else if (style === "pointed") {
+      // Y tracery: the mullion up to the spring, forking into the point
+      g.beginPath(); g.moveTo(cx, y1w); g.lineTo(cx, top); g.stroke();
+      g.beginPath(); g.moveTo(cx, top); g.lineTo(cx - half * 0.55, y0w + r * 0.3); g.moveTo(cx, top); g.lineTo(cx + half * 0.55, y0w + r * 0.3); g.stroke();
+    }
+  };
   for (let by = 0; by < 2; by++) for (let bx = 0; bx < 2 && !spec.noWin; bx++) {
     // canvas y runs down; v runs up — the tile is drawn upside down so the
     // sill sits at the bottom of the floor in world space
@@ -841,6 +982,22 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
     for (const [a, b] of ops) {
       alb.g.globalAlpha = 1; alb.g.fillStyle = grad; shape(alb.g, a, b); alb.g.fill();
       alb.g.fillStyle = `rgba(255,255,255,${(k - 0.85) * 0.25})`; alb.g.fill();
+      // THE REVEAL'S SHADOW. Glass set back in a wall is in its own shade
+      // under the head and down one jamb, as deep as the wall is thick —
+      // clipped to the opening, so an arch or a Gothic point is shaded in
+      // its own shape (formerly a rectangle for the original families only)
+      if (reveal > 0.08) {
+        alb.g.save(); shape(alb.g, a, b); alb.g.clip();
+        const hh = 4 + reveal * 30, top = y0 + rise(a, b) * 0.5;
+        const hg = alb.g.createLinearGradient(0, y0, 0, top + hh);
+        hg.addColorStop(0, `rgba(0,0,0,${Math.min(0.45, reveal * 1.4)})`); hg.addColorStop(1, "rgba(0,0,0,0)");
+        alb.g.fillStyle = hg; alb.g.fillRect(a, y0, b - a, top + hh - y0);
+        const jw = 2 + reveal * 14;
+        const jg = alb.g.createLinearGradient(b - jw, 0, b, 0);
+        jg.addColorStop(0, "rgba(0,0,0,0)"); jg.addColorStop(1, `rgba(0,0,0,${Math.min(0.3, reveal * 0.9)})`);
+        alb.g.fillStyle = jg; alb.g.fillRect(b - jw, y0, jw, y1 - y0);
+        alb.g.restore();
+      }
       msk.g.fillStyle = "#000000"; shape(msk.g, a, b); msk.g.fill();
       // frame and glazing bars, in the accent
       for (const g of [alb.g, msk.g]) {
@@ -851,7 +1008,7 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
           g.lineWidth = 2;
           for (let i = 1; i < spec.mullions[0]; i++) { const x = a + (w2 * i) / spec.mullions[0]; g.beginPath(); g.moveTo(x, y0 + rise(a, b)); g.lineTo(x, y1); g.stroke(); }
           for (let i = 1; i < spec.mullions[1]; i++) { const y = y0 + (wh * i) / spec.mullions[1]; g.beginPath(); g.moveTo(a, y); g.lineTo(b, y); g.stroke(); }
-        }
+        } else if (sash) sashBars(g, a, b, rise(a, b), y0, y1);
       }
       // red marks the pane, for the per-window variation in the shader
       orm.g.fillStyle = `rgb(255,${Math.round(spec.glassRough * 255)},${Math.round(spec.glassMetal * 255)})`;
@@ -903,30 +1060,31 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
     sh.uniforms.uGlassy = { value: glassy ? 1 : 0 };
     sh.uniforms.uBay = { value: new THREE.Vector2(spec.bayW, spec.floorH) };
     sh.uniforms.uGlassP = { value: glassPU };
-    Object.assign(sh.uniforms, GLASS_U);
+    Object.assign(sh.uniforms, GLASS_U, MIRROR_U);
     // a masonry wall is deep, a panel or a timber frame shallow
     sh.uniforms.uReveal = { value: revealDepth(spec) };
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nattribute float aoh;\nattribute vec4 paint;\nattribute vec3 trimc;\nattribute vec3 accent;\nvarying float vLit;\nvarying float vAoH;\nvarying vec4 vPaint;\nvarying vec3 vTrimC;\nvarying vec3 vAccC;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGz = position.z;\nvAoH = aoh;\nvPaint = paint;\nvTrimC = trimc;\nvAccC = accent;")
-      .replace("attribute float aoh;", "attribute float aoh;\nvarying float vGz;");
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGz = position.z;\nvAoH = mod(aoh, 1000.0);\nvOcc = floor(aoh / 1000.0);\nvPaint = paint;\nvTrimC = trimc;\nvAccC = accent;")
+      .replace("attribute float aoh;", "attribute float aoh;\nvarying float vGz;\nvarying float vOcc;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vGz;\nvarying float vAoH;\nvarying vec4 vPaint;\nvarying vec3 vTrimC;\nvarying vec3 vAccC;\nuniform vec4 uWin;\nuniform vec2 uSeed;\nuniform float uWallLum, uTrimLum, uAccLum, uGlassy, uReveal;\nuniform vec2 uBay;\nuniform vec4 uGlassP;\n" + GLASS_PARS)
+      .replace("#include <common>", "#include <common>\nvarying float vGz;\nvarying float vOcc;\nvarying float vAoH;\nvarying vec4 vPaint;\nvarying vec3 vTrimC;\nvarying vec3 vAccC;\nuniform vec4 uWin;\nuniform vec2 uSeed;\nuniform float uWallLum, uTrimLum, uAccLum, uGlassy, uReveal;\nuniform vec2 uBay;\nuniform vec4 uGlassP;\n" + GLASS_PARS + MIRROR_PARS)
       // the street darkens the foot of every wall: bounce light from the sky
       // is blocked by the pavement and the buildings across the way. How far
       // up it climbs is the street's own: a few metres on an open avenue,
       // most of the way up the lower floors in a canyon of towers (vAoH).
       // The first metre is darkest, where wall meets pavement.
       .replace("#include <color_fragment>", PAINT_FRAG + "#include <color_fragment>\ndiffuseColor.rgb *= mix(0.6, 1.0, smoothstep(0.0, max(vAoH, 1.0), vGz)) * mix(0.82, 1.0, smoothstep(0.0, 1.2, vGz));")
+      .replace("void main() {", RECESS_PARS + "void main() {")
       .replace("#include <emissivemap_fragment>", "")
       .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n" + GLASS_FRAG)
       // FAR AWAY, CALM DOWN. Past a few hundred metres a window is a pixel,
       // and its relief and mirror-glass reflection alias into shimmering
       // stripes. Fade the normal map out and rough the glass up with
       // distance — what a camera sees of a far tower anyway.
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nfloat farK = smoothstep(320.0, 1300.0, length(vViewPosition));\nroughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.5), farK);\n" + WINDOW_VARIATION + REVEAL_FRAG)
-      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - farK * 0.6;\nmetalnessFactor *= 1.0 - winShade * winM;")
-      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, farK));\n" +
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nfloat farK = smoothstep(320.0 * gFar, 1300.0 * gFar, length(vViewPosition));\nroughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.5), farK);\nvec3 recN = vec3(0.0); float recK = 0.0; vec2 recGx = dFdx(vMapUv), recGy = dFdy(vMapUv);\n" + WINDOW_VARIATION + REVEAL_FRAG + "\nroughnessFactor = mix(roughnessFactor, 0.85, recK);")
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - farK * 0.6;\nmetalnessFactor *= 1.0 - winShade * winM;\nmetalnessFactor *= 1.0 - recK;")
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, farK));\nnormal = normalize(mix(normal, recN, recK));\n" +
         // OIL-CANNING. No curtain wall is one flat mirror: every pane is set
         // a fraction of a degree off true, so the city it reflects breaks
         // into a faint grid of slightly different images, pane by pane.
@@ -934,9 +1092,12 @@ function buildFamily(spec: FamilySpec, seed: number): Family {
         // past ~320 m (where it would shimmer). ~2.5 degrees at most.
         "normal = normalize(normal + vec3(wh1 - 0.5, wh2 - 0.5, fract(wh1 * 7.31) - 0.5) * (uGlassP.x > 0.0 ? uGlassP.y : 0.09) * uGlassy * winM * (1.0 - farK));");
   };
-  mat.customProgramCacheKey = () => "bw-real-facade-lit-ao-far-win-paint-reveal-oil-glass2";
+  mat.customProgramCacheKey = () => "bw-real-facade-lit-ao-far-win-paint-reveal-oil-glass2-occ-trace";
   return { key: spec.key, bayW: spec.bayW, floorH: spec.floorH, mat, masonry: spec.masonry, glass: spec.glass,
-    win: spec.win, lintel: spec.lintel, winStyle: spec.winStyle,
+    win: spec.win, lintel: spec.lintel, winStyle: spec.winStyle, pier: spec.pier, brow: spec.brow, pop: spec.pop, jit: spec.winJitter ?? 0, frameCol: spec.frameCol,
+    belt: ((d) => d?.belt === "band" ? [1 / 128, 7 / 128, 0.09] as [number, number, number] : d?.belt === "dentil" ? [1 / 128, 9 / 128, 0.06] as [number, number, number]
+      // a concrete frame's floor slab, its edge ~10 cm past the infill
+      : d?.belt === "slab" ? [0, 11 / 128, 0.1] as [number, number, number] : undefined)(detailOf(spec)),
     // a window in a wall, not a wall of glass: what can carry a sill
     punched: !spec.glass && !spec.noWin && !spec.winJitter && spec.win.y1 - spec.win.y0 < 0.8 && spec.win.x1 - spec.win.x0 < 0.86 };
 }
@@ -1032,6 +1193,56 @@ function roofTex(): THREE.CanvasTexture {
   return t;
 }
 
+/**
+ * THE OTHER ROOFINGS (owner 2026-12-08, "give the roofs their own textures").
+ * Same 16 m repeat and about the same mean as roofTex, so the vertex colour
+ * still sets the tone: only the surface changes.
+ *  - gravel: river-stone ballast or tar-and-gravel, a dense speckle of stones
+ *    of every shade, thinner in drifts where the wind has scoured it;
+ *  - tar: a built-up roof's flood coat, mottled, with the felt plies' faint
+ *    laps every metre and the odd crack;
+ *  - cap: a granulated cap sheet in metre-wide rolls, each a shade off the
+ *    next, a dark lap line at each roll's edge.
+ */
+function roofTexOf(kind: RoofKind): THREE.CanvasTexture {
+  if (kind === "membrane") return roofTex();
+  const { c, g } = makeCanvas(256, 256);
+  let s = kind === "gravel" ? 91 : kind === "tar" ? 173 : 239;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  if (kind === "gravel") {
+    g.fillStyle = "#dcdcdc"; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 26000; i++) {
+      const v = 150 + rnd() * 105 | 0, w = rnd() < 0.5 ? 1 : 2, warm = (rnd() - 0.5) * 18 | 0;
+      g.fillStyle = `rgb(${Math.min(255, v + warm)},${v},${Math.max(0, v - warm)})`; g.fillRect(rnd() * 256, rnd() * 256, w, w);
+    }
+    for (let i = 0; i < 9; i++) { g.fillStyle = "rgba(90,88,84,0.16)"; g.beginPath(); g.ellipse(rnd() * 256, rnd() * 256, 8 + rnd() * 22, 4 + rnd() * 10, rnd() * 3, 0, 7); g.fill(); }
+  } else if (kind === "tar") {
+    g.fillStyle = "#e4e4e4"; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 70; i++) {
+      const v = rnd() < 0.5 ? 0 : 255;
+      g.fillStyle = `rgba(${v},${v},${v},${0.05 + rnd() * 0.08})`;
+      g.beginPath(); g.ellipse(rnd() * 256, rnd() * 256, 6 + rnd() * 30, 4 + rnd() * 18, rnd() * 3, 0, 7); g.fill();
+    }
+    for (let y = 0; y < 256; y += 16) { g.fillStyle = "rgba(0,0,0,0.12)"; g.fillRect(0, y, 256, 1); }
+    g.strokeStyle = "rgba(0,0,0,0.18)"; g.lineWidth = 0.8;
+    for (let i = 0; i < 14; i++) { let x = rnd() * 256, y = rnd() * 256; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (rnd() - 0.5) * 18; y += (rnd() - 0.5) * 18; g.lineTo(x, y); } g.stroke(); }
+    for (let i = 0; i < 3000; i++) { const v = 190 + rnd() * 60 | 0; g.fillStyle = `rgba(${v},${v},${v},0.35)`; g.fillRect(rnd() * 256, rnd() * 256, 1, 1); }
+  } else {
+    for (let x = 0; x < 256; x += 16) {
+      const v = 226 + (rnd() - 0.5) * 22 | 0;
+      g.fillStyle = `rgb(${v},${v},${v - 2})`; g.fillRect(x, 0, 16, 256);
+      g.fillStyle = "rgba(0,0,0,0.22)"; g.fillRect(x, 0, 1, 256);
+      g.fillStyle = "rgba(255,255,255,0.25)"; g.fillRect(x + 1, 0, 1, 256);
+    }
+    for (let i = 0; i < 12000; i++) { const v = 170 + rnd() * 85 | 0; g.fillStyle = `rgba(${v},${v},${v},0.4)`; g.fillRect(rnd() * 256, rnd() * 256, 1, 1); }
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  t.repeat.set(0.25, 0.25);
+  return t;
+}
+/** A roof buffer: the membrane's "roof", or one of the other roofings' "roof:<kind>". */
+const isRoof = (name: string) => name === "roof" || name.startsWith("roof:");
+
 // AERIAL PERSPECTIVE. Air between the eye and a far building scatters sky
 // light into the view, so distance reads as a fade toward the haze colour —
 // the same #bdd1e6 the MapLibre sky fogs its ground to (style.ts skySpec), so
@@ -1044,6 +1255,8 @@ const HAZE = {
   hazeNear: { value: 300 },
   hazeFar: { value: 4000 },
   hazeCap: { value: 0.5 },
+  // not the haze's: the frame counter the near shadow turns its taps by (nearShadow.ts), which every lit material carries
+  bwFrame: SHADOW_FRAME,
 };
 // THE WIND IN THE TREES. A breeze moves a street tree's crown a hand's
 // breadth at the top and not at all at the trunk: each crown leans downwind
@@ -1081,6 +1294,19 @@ function addSway(mat: THREE.Material) {
 //   ?notraffic  cars and people still  (?post=off already drops the finishing pass)
 const PROBE = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 const NO_CLOUDS = PROBE.has("noclouds"), NO_SHADOWS = PROBE.has("noshadows"), NO_TRAFFIC = PROBE.has("notraffic");
+// ?nohdr: Ultra without its own frame (before/after review shots)
+const HDR_OFF = PROBE.has("nohdr");
+// ?nomirror: Ultra with the reflection probe only (reflect.ts)
+const MIRROR_OFF = PROBE.has("nomirror");
+// ?norefine: Ultra without the averaging of a resting view's frames (frame.ts)
+const REFINE_OFF = PROBE.has("norefine");
+// ?noskylight: Ultra with the sky lighting every place alike; ?nobounce: without the light thrown back by sunlit walls
+const SKYLIGHT_OFF = PROBE.has("noskylight"), BOUNCE_OFF = PROBE.has("nobounce");
+const SKY_RES = Number(PROBE.get("skyres") ?? 0) || 0;
+/** How many frames a view that has come to rest goes on being redrawn for, so its average fills in. */
+const REFINE_FRAMES = 48;
+// every lit material learns the near shadow map before the first one is compiled (nearShadow.ts)
+const NEAR_SHADOW_OK = installNearShadowChunk() && !PROBE.has("nonear");
 const hazed = new WeakSet<THREE.Material>();
 function addHaze(mat: THREE.Material) {
   if (hazed.has(mat)) return;
@@ -1095,19 +1321,23 @@ function addHaze(mat: THREE.Material) {
   const ck = k0 === "bw-sea" ? "0.3" : "1.0";
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
-    Object.assign(sh.uniforms, HAZE, CLOUD);
+    Object.assign(sh.uniforms, HAZE, CLOUD, SKYLIGHT_U);
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vHazeP;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvHazeP = mvPosition.xyz;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vHazeP;\nuniform vec3 hazeCol;\nuniform float hazeNear, hazeFar, hazeCap;" + CLOUD_GLSL)
+      .replace("#include <common>", "#include <common>\nvarying vec3 vHazeP;\nuniform vec3 hazeCol;\nuniform float hazeNear, hazeFar, hazeCap;" + CLOUD_GLSL + SKYLIGHT_GLSL)
+      // Ultra: the sky's light, by how much of the sky this place sees
+      // (skylight.ts), read a few metres out from the surface, in the air it faces
+      .replace("#include <lights_fragment_begin>", "#include <lights_fragment_begin>\nfloat bwSo = 1.0;\n#if defined( RE_IndirectDiffuse )\nif (bwSkyOn > 0.0) { bwSo = bwSkyOpen(vHazeP + cloudEye + geometryNormal * 3.0 + vec3(0.0, 0.0, 0.5)); irradiance *= bwSo; }\n#endif")
+      .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\n#if defined( RE_IndirectDiffuse )\niblIrradiance *= bwSo;\n#endif")
       // the view space is the world's, eye-centred and unrotated: the world
       // point is the eye plus the view offset (cloudEye, not cameraPosition)
       .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n{ float cs = cloudSunlight(vHazeP + cloudEye, " + ck + "); reflectedLight.directDiffuse *= cs; reflectedLight.directSpecular *= cs; }")
       .replace("gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) );", "gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() * cloudSunlight(vHazeP + cloudEye, 1.0) ) );")
       .replace("#include <fog_fragment>", `{ float hz = smoothstep(hazeNear, hazeFar, length(vHazeP)) * hazeCap; ${mix} }\n#include <fog_fragment>`);
   };
-  mat.customProgramCacheKey = () => k0 + "+haze+cloud" + (m.isShadowMaterial ? "s" : "");
+  mat.customProgramCacheKey = () => k0 + "+haze+cloud+sky" + (m.isShadowMaterial ? "s" : "");
   mat.needsUpdate = true;
 }
 
@@ -1168,23 +1398,106 @@ export const FACADE_STYLES: FacadeStyle[] = [
   { key: "pixel", group: "glass", name: "Fritted glass", era: "2010-today", maxFloors: 99, variants: ["White frit", "Grey", "Pale blue"] },
   ...BOOK_PICKER,
 ];
+// THE HEIGHTS A TOP IS OFFERED AT (owner, 2026-12-08: "a lot of these don't
+// work really any time"). They used to be gable and hip to 4 floors, mansard to
+// 12 and every crown from 15, which left a 5-14 storey building with Auto, Flat
+// and Mansard. Built practice is wider: pitched roofs on 6-8 storey walk-ups
+// and mansion blocks, mansards on 18-20 storey Beaux-Arts hotels (the Plaza,
+// 1907, 19 storeys), and a penthouse setback, a mast or a spire on a mid-rise
+// deco or office block. Looks only: nothing priced reads a roof or a crown.
 export const ROOF_CHOICES: { key: NonNullable<BuildingDesign["roof"]>; name: string; maxFloors: number }[] = [
   { key: "flat", name: "Flat", maxFloors: 999 },
-  { key: "gable", name: "Gable", maxFloors: 4 },
-  { key: "hip", name: "Hipped", maxFloors: 4 },
-  { key: "mansard", name: "Mansard", maxFloors: 12 },
+  { key: "gable", name: "Gable", maxFloors: 8 },
+  { key: "hip", name: "Hipped", maxFloors: 8 },
+  { key: "mansard", name: "Mansard", maxFloors: 20 },
 ];
-export const CROWN_CHOICES: { key: NonNullable<BuildingDesign["crown"]>; name: string }[] = [
-  { key: "none", name: "Flat top" },
-  { key: "setback", name: "Setback" },
-  { key: "mast", name: "Crown and mast" },
-  { key: "spire", name: "Spire" },
-  { key: "cake", name: "Wedding cake" },
+export const CROWN_CHOICES: { key: NonNullable<BuildingDesign["crown"]>; name: string; minFloors: number }[] = [
+  { key: "none", name: "Flat top", minFloors: 6 },
+  { key: "setback", name: "Setback", minFloors: 6 },
+  { key: "mast", name: "Crown and mast", minFloors: 6 },
+  { key: "spire", name: "Spire", minFloors: 8 },
+  { key: "cake", name: "Wedding cake", minFloors: 10 },
 ];
-/** Crowns are offered from this many floors. */
-export const CROWN_MIN_FLOORS = 15;
+/** The fewest floors any crown is offered from. */
+export const CROWN_MIN_FLOORS = Math.min(...CROWN_CHOICES.map((c) => c.minFloors));
+/** Whether a building of `floors` takes the named crown. */
+export const crownFits = (crown: string | undefined, floors: number) => {
+  const c = CROWN_CHOICES.find((x) => x.key === crown);
+  return !!c && floors >= c.minFloors;
+};
 
-type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"] };
+type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"]; second?: BuildingDesign["second"]; corner?: BuildingDesign["corner"] };
+
+/**
+ * WHAT THE NEW CENTURY STANDS OUT OF ITS WALLS. From about 2005 a mid-rise
+ * apartment block is rarely a flat front: balconies stacked up every other
+ * bay (steel on brick, glass on panel), white slab bands floor by floor, box
+ * frames round the windows, or on a stone or stacked-brick front a deep
+ * grid. Shares by eye from 2005-2020 infill in Brooklyn, Chicago, Seattle and
+ * Denver (looks only); the rest keep their family's own relief. The same
+ * building always draws the same answer (seedK).
+ */
+function streetDepth(famKey: string, cls: string, year: number, seedK: number): BuildingDesign["depth"] {
+  if (year < 2005) return undefined;
+  const fam = baseOf(famKey), r = hash01(seedK ^ 0xde97, 5);
+  const home = cls === "multifamily" || cls === "mixed" || cls === "hotel";
+  const pickD = (opts: [NonNullable<BuildingDesign["depth"]>, number][]) => {
+    let acc = 0;
+    for (const [d, w] of opts) { acc += w; if (r < acc) return d; }
+    return undefined;
+  };
+  if (home) {
+    if (fam === "metalpanel" || fam === "fibercement" || fam === "rainscreen" || fam === "timber") return pickD([["balconies", 0.3], ["bands", 0.22], ["frames", 0.14], ["loggias", 0.12]]);
+    if (fam === "stackbrick" || fam === "newstone") return pickD([["balconies", 0.25], ["grid", 0.25], ["bands", 0.15], ["loggias", 0.15]]);
+    if (fam === "brick") return pickD([["balconies", 0.35], ["bands", 0.15], ["loggias", 0.12]]);
+    return undefined;
+  }
+  if (cls === "office") {
+    if (fam === "stackbrick" || fam === "newstone") return pickD([["grid", 0.3]]);
+    if (fam === "metalpanel" || fam === "rainscreen") return pickD([["bands", 0.25]]);
+  }
+  return undefined;
+}
+
+/**
+ * WHAT THE NEW CENTURY CLADS IN TWO. From about 2005 an infill block is often
+ * two materials: a brick or a panel body with a glass corner, a centre
+ * section in a darker skin, alternate bays in another cladding, or the top
+ * storeys in metal. A share of the street's buildings of that era, by family,
+ * drawn from the building's seed. The shares are by eye from 2005-2020 New
+ * York infill (looks only).
+ */
+const SECOND_OF: Record<string, string[]> = {
+  metalpanel: ["stackbrick", "glass", "fibercement"], fibercement: ["metalpanel", "timber", "stackbrick"],
+  rainscreen: ["glass", "stackbrick"], stackbrick: ["metalpanel", "glass", "newstone"], newstone: ["glass", "metalpanel"],
+  timber: ["metalpanel", "fibercement"], modern: ["glass", "stackbrick"], daylight: ["metalpanel", "stackbrick"],
+};
+const SECOND_AT = ["corners", "middle", "stripes", "top"] as const;
+function streetSecond(famKey: string, cls: string, year: number, seedK: number, depth: BuildingDesign["depth"]): BuildingDesign["second"] {
+  if (year < 2005 || (depth && depth !== "bands")) return undefined;
+  if (cls !== "multifamily" && cls !== "mixed" && cls !== "hotel" && cls !== "office") return undefined;
+  const mats = SECOND_OF[baseOf(famKey)];
+  if (!mats || hash01(seedK ^ 0x5ec0, 7) > 0.3) return undefined;
+  return { facade: mats[Math.floor(hash01(seedK ^ 0x5ec1, 7) * mats.length)], at: SECOND_AT[Math.floor(hash01(seedK ^ 0x5ec2, 7) * SECOND_AT.length)] };
+}
+
+/**
+ * A family as the player's chosen depth draws it (BuildingDesign.depth): the
+ * same wall and windows, its relief replaced. The grid's piers and bands are
+ * cut from the wall's own solid strips, so they are brick on brick and stone
+ * on stone.
+ */
+function withDepth(f: Family, depth: NonNullable<BuildingDesign["depth"]>): Family {
+  const bare: Family = { ...f, pier: undefined, belt: undefined, brow: undefined, pop: undefined, bands: false };
+  if (depth === "bands") return { ...bare, bands: true };
+  if (depth === "loggias") return f.glass ? bare : { ...bare, loggia: true };
+  if (depth === "frames") return f.glass ? bare : { ...bare, pop: [1, 0.3] };
+  if (depth === "grid") {
+    const hw = Math.max(0.04, Math.min(f.win.x0, 1 - f.win.x1) - 0.01);
+    return { ...bare, pier: [hw, 0.35], belt: [-f.win.y0 + 0.02, 1 - f.win.y1 - 0.02, 0.35] };
+  }
+  return depth === "flat" ? bare : f;
+}
 
 const swatchCache: Record<string, string> = {};
 let swatchFams: Record<string, Family> | null = null;
@@ -1320,20 +1633,47 @@ function vehicle(kind: "sedan" | "suv" | "van" | "taxi" | "bus" | "truck" | "pic
   g.setAttribute("lamp", new THREE.Float32BufferAttribute(lamp, 1));
   return g;
 }
-function person(): THREE.BufferGeometry {
-  const SKIN = [0.62, 0.48, 0.4], HAIR = [0.22, 0.2, 0.2], LEG = [0.32, 0.33, 0.36], SHOE = [0.12, 0.12, 0.12];
-  const b = (w: number, d: number, h: number, x: number, y: number, z: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, d, h).translate(x, y, z + h / 2);
-  return mergeColored([
-    [b(0.13, 0.15, 0.82, 0, -0.09, 0.06), LEG], [b(0.13, 0.15, 0.82, 0, 0.09, 0.06), LEG],
-    [b(0.24, 0.13, 0.07, 0.04, -0.09, 0), SHOE], [b(0.24, 0.13, 0.07, 0.04, 0.09, 0), SHOE],
-    [b(0.24, 0.42, 0.62, 0, 0, 0.86), PAINT],
-    [b(0.11, 0.1, 0.6, 0, -0.27, 0.86), PAINT], [b(0.11, 0.1, 0.6, 0, 0.27, 0.86), PAINT],
-    [b(0.08, 0.12, 0.1, 0, 0, 1.48), SKIN],
-    [new THREE.SphereGeometry(0.11, 10, 8).translate(0, 0, 1.64), SKIN],
-    [new THREE.SphereGeometry(0.115, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(0, 0, 1.65), HAIR],
-  ]);
+/**
+ * THE CORNER TOWER's footprint: a square at the ring's best corner (convex,
+ * near a right angle, both fronts 8 m or more; the longest pair of fronts
+ * wins, the street corner far more often than not), 0.3 m proud of both.
+ */
+function turretRing(ring: P2[]): P2[] | null {
+  const n = ring.length;
+  let best = -1, at: { c: P2; e1: P2; e2: P2; s: number } | null = null;
+  for (let i = 0; i < n; i++) {
+    const p = ring[(i + n - 1) % n], c = ring[i], q = ring[(i + 1) % n];
+    const l1 = Math.hypot(c[0] - p[0], c[1] - p[1]), l2 = Math.hypot(q[0] - c[0], q[1] - c[1]);
+    if (l1 < 8 || l2 < 8) continue;
+    const e1: P2 = [(p[0] - c[0]) / l1, (p[1] - c[1]) / l1], e2: P2 = [(q[0] - c[0]) / l2, (q[1] - c[1]) / l2];
+    const cross = (c[0] - p[0]) * (q[1] - c[1]) - (c[1] - p[1]) * (q[0] - c[0]);
+    if (cross <= 0 || Math.abs(e1[0] * e2[0] + e1[1] * e2[1]) > 0.2) continue;
+    if (l1 + l2 > best) { best = l1 + l2; at = { c, e1, e2, s: Math.max(3.6, Math.min(6.5, Math.min(l1, l2) * 0.3)) }; }
+  }
+  if (!at) return null;
+  const { c, e1, e2, s } = at, o = 0.3;
+  const sq = ([[-o, -o], [s, -o], [s, s], [-o, s]] as P2[]).map(([a, b]) => [c[0] + a * e1[0] + b * e2[0], c[1] + a * e1[1] + b * e2[1]] as P2);
+  return ringArea(sq) < 0 ? sq.reverse() : sq;
 }
-
+/** The period masonry whose corner tower ends in a pyramid. */
+const TURRET_HIP = new Set(["brick", "brownstone", "buff", "romanesque", "terracotta", "stone", "castiron", "georgian", "tudor", "whitebrick", "decobrick", "gothic"]);
+/**
+ * THE STREET'S CORNERS. A Victorian or Romanesque walk-up on a corner often
+ * turned it with a tower; a turn-of-the-century office or loft cut its corner
+ * on the diagonal for the entrance; a deco block rounded it; new infill now
+ * and then marks the corner with a taller box. A share by period and family,
+ * drawn from the building's seed (looks only; shares by eye from Manhattan
+ * and Brooklyn corners).
+ */
+function streetCorner(fam: string, cls: string, year: number, z1: number, seedK: number): BuildingDesign["corner"] {
+  const f = baseOf(fam), r = hash01(seedK ^ 0xc0e7, 9);
+  if (z1 < 9 || z1 > 60 || cls === "industrial") return undefined;
+  if (year >= 1880 && year < 1915 && TURRET_HIP.has(f) && (cls === "multifamily" || cls === "mixed" || cls === "hotel") && z1 <= 40) return r < 0.12 ? "tower" : undefined;
+  if (year >= 1890 && year < 1935 && TURRET_HIP.has(f) && (cls === "office" || cls === "retail" || cls === "mixed")) return r < 0.1 ? "chamfer" : undefined;
+  if (year >= 1925 && year < 1950 && (f === "deco" || f === "decobrick")) return r < 0.15 ? "round" : undefined;
+  if (year >= 2005 && SECOND_OF[f]) return r < 0.05 ? "tower" : r < 0.09 ? "chamfer" : undefined;
+  return undefined;
+}
 /** Cut (or round) each convex corner of a counter-clockwise ring by frac of its shorter edge, at most maxM metres. */
 function chamferRing(r: P2[], frac: number, maxM: number, round: boolean): P2[] {
   const n = r.length, out: P2[] = [];
@@ -1472,13 +1812,6 @@ async function paceSteps<T>(g: Generator<void, T>, pace: () => Promise<void>): P
 }
 /** How many floats a stepped loop walks between steps: about a millisecond of work. */
 const STEP_FLOATS = 1 << 20;
-
-/** Point in polygon, for local-metre rings. */
-function inRingXY(r: P2[], x: number, y: number): boolean {
-  let ins = false;
-  for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const xi = r[i][0], yi = r[i][1], xj = r[j][0], yj = r[j][1]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / ((yj - yi) || 1e-15) + xi) ins = !ins; }
-  return ins;
-}
 
 class Buf {
   pos = new F32(); nrm = new F32(); uv = new F32(); col = new F32(); ao = new F32();
@@ -1647,6 +1980,9 @@ function yieldThread(): Promise<void> {
   return new Promise((r) => setTimeout(r, 0));
 }
 
+/** A landmark as the desk measures it (signatureTower capture): its footprint and its plan at any height, in the lot's frame. */
+type SigCapture = { local: P2[]; ringsAt: (z: number) => P2[][] };
+
 export class RealCityLayer {
   id = "bw-three-buildings";
   type = "custom" as const;
@@ -1663,6 +1999,17 @@ export class RealCityLayer {
   private trimMat = new THREE.MeshStandardMaterial({ color: 0xd8d0be, roughness: 0.75, vertexColors: true, envMapIntensity: 0.3 });
   private darkMat = new THREE.MeshStandardMaterial({ color: 0x2a2d30, roughness: 0.5, metalness: 0.4, vertexColors: true });
   private roofMat = new THREE.MeshStandardMaterial({ color: 0x6b6862, roughness: 0.95, vertexColors: true, envMapIntensity: 0.15, map: roofTex() });
+  private roofMats = new Map<string, THREE.MeshStandardMaterial>();
+  /** The material of a roof buffer: the other roofings share the membrane's colour (snow, season) and differ only in texture. */
+  private roofMatOf(name: string): THREE.MeshStandardMaterial {
+    if (name === "roof") return this.roofMat;
+    let m = this.roofMats.get(name);
+    if (!m) {
+      m = new THREE.MeshStandardMaterial({ color: this.roofMat.color.clone(), roughness: 0.95, vertexColors: true, envMapIntensity: 0.15, map: roofTexOf(name.slice(5) as RoofKind) });
+      this.roofMats.set(name, m);
+    }
+    return m;
+  }
   private leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, vertexColors: true, envMapIntensity: 0.2 });
   private barkMat = new THREE.MeshStandardMaterial({ color: 0x4a3b2e, roughness: 1 });
   private pineMat = new THREE.MeshStandardMaterial({ color: 0x2e4a32, roughness: 1, flatShading: true, envMapIntensity: 0.08 });
@@ -1685,8 +2032,6 @@ export class RealCityLayer {
   private parkVcMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, vertexColors: true });
   /** the unmown corners of a big common, and the wildflowers in them (May to September) */
   private meadowParkMat = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.1, vertexColors: true });
-  private bloomMat = new THREE.MeshStandardMaterial({ roughness: 0.9, transparent: true, alphaTest: 0.4, depthWrite: false });
-  private bloomMesh: THREE.Mesh | null = null;
   /** the park ponds' water, which freezes over in a hard winter */
   private pondMat: THREE.MeshStandardMaterial | null = null;
   private sprayMat = new THREE.MeshStandardMaterial({ color: 0xeaf4f8, roughness: 0.15, transparent: true, opacity: 0.55, depthWrite: false, envMapIntensity: 1.2 });
@@ -1736,6 +2081,8 @@ export class RealCityLayer {
   private maxQ = false;
   /** Extreme: Max, plus 2x supersampling (MapView), 16x texture filtering, a 1024 reflection probe and a longer draw distance. */
   private extremeQ = false;
+  /** Ultra: Extreme, drawn into the city's own frame (frame.ts). */
+  private ultraQ = false;
   private catcher: THREE.Mesh | null = null;
   private lotRingLL: Record<string, P2[]>;
   private visibleOn = true;
@@ -1805,9 +2152,6 @@ export class RealCityLayer {
   private async buildAll() {
     this.sliceEnd = performance.now() + RealCityLayer.SLICE_MS;
     try {
-      // the country round the region's window first: the sea stops at its shore (buildCity lays the sea)
-      this.buildBackdrop();
-      await this.breathe(true);
       await this.buildCity();
       this.pickGrid = null;   // shop bays indexed the lots mid-build; heights are final now
       await this.buildGround();
@@ -1856,6 +2200,7 @@ export class RealCityLayer {
     this.stage = null;
     this.live = true;
     this.renderer.shadowMap.needsUpdate = true;
+    this.skyDue = true;
     this.probeDue = true;
     this.onReady?.();
   }
@@ -1921,6 +2266,16 @@ export class RealCityLayer {
       .makeTranslation(this.origin.x, this.origin.y, this.origin.z)
       .scale(new THREE.Vector3(this.origin.s, -this.origin.s, this.origin.s));
     const proj = m.multiply(l).multiply(new THREE.Matrix4().makeTranslation(eye.x, eye.y, eye.z));
+    // Ultra: the city is drawn into its own frame (frame.ts), out to the horizon
+    const hdr = this.ultraQ && !HDR_OFF && this.frame.ok(this.renderer);
+    if (hdr) extendFar(proj, new THREE.Vector3(fx - eye.x, fy - eye.y, -eye.z), distM, 45000);
+    // a view at rest: each frame is drawn a fraction of a pixel aside and
+    // averaged with the ones before it (frame.ts)
+    const rest = hdr && this.refine && this.viewProj.equals(proj) && this.viewEye.equals(eye);
+    this.stillN = rest ? this.stillN + 1 : 0;
+    this.viewProj.copy(proj); this.viewEye.copy(eye);
+    if (this.stillN > 0) { const g = this.renderer.getContext(); jitterProj(proj, this.stillN, g.drawingBufferWidth, g.drawingBufferHeight); }
+    SHADOW_FRAME.value = MIRROR_U.bwJit.value = this.stillN % 64;
     this.camera.projectionMatrix.copy(proj);
     this.camera.projectionMatrixInverse.copy(proj).invert();
     this.camera.matrix.makeTranslation(eye.x, eye.y, eye.z);
@@ -1932,7 +2287,6 @@ export class RealCityLayer {
     // The graphics setting pulls that horizon in, and on Medium and Low takes
     // the garden-scale furniture with it.
     const far = distM > this.cullM, veryFar = distM > Math.max(4200, this.cullM * 1.6);
-    this.backdrop?.update(fx, fy, distM);
     for (const f of this.fleets) f.mesh.visible = f.list === this.boats ? !veryFar : !far;
     for (const k of this.quality === "high" ? FAR_PROPS : FAR_PROPS_LOW) { const m = this.inst.get(k); if (m) m.visible = !far; }
     const beds = this.inst.get("flowerbed");
@@ -1990,7 +2344,54 @@ export class RealCityLayer {
       const gl = this.renderer.getContext(), pr = this.renderer.getPixelRatio();
       this.renderer.setViewport(0, 0, gl.drawingBufferWidth / pr, gl.drawingBufferHeight / pr);
     }
+    // Ultra: the near shadow map follows the view; only it is redrawn for a
+    // move (the island's map stands until the sun or the city changes)
+    let nearOnly = false;
+    if (this.near.on) {
+      const due = this.near.fit(this.sunDir, fx, fy, distM, [Math.sin(bearing), Math.cos(bearing)]);
+      if (this.renderer.shadowMap.needsUpdate) this.near.light.shadow.needsUpdate = true;
+      else if (due) { nearOnly = true; this.sun.shadow.autoUpdate = false; this.sun.shadow.needsUpdate = false; this.renderer.shadowMap.needsUpdate = true; }
+    }
+    if (hdr) {
+      // the haze colour is a display colour; in this frame the tone curve comes last
+      const hz = HAZE.hazeCol.value, shown = this.hazeShown.copy(hz), exp = this.renderer.toneMappingExposure;
+      displayToScene(shown, exp, hz);
+      this.frame.toy = this.toy ? 1 : 0;
+      const sk = this.skyState;
+      sk.sunDir.copy(this.sunDir); sk.haze.set(shown.r, shown.g, shown.b); sk.seed = (this.seed || 1) % 1000;
+      sk.season = this.month >= 4 && this.month <= 8 ? 0 : this.month === 3 || this.month === 9 ? 0.5 : 1;
+      sk.snow = this.snowGround; sk.time = performance.now() / 1000; sk.overcast = this.overcast;
+      sk.shore = this.seed ? 1 : 0.3;
+      this.frame.sky = sk;
+      // how much sky each place sees: worked out again when the city's shape has changed
+      if (this.skyK > 0 && this.live) {
+        const now = performance.now();
+        if (this.skyDue && now - this.skyAt > 1500) {
+          this.skyDue = false; this.skyAt = now;
+          const fleet = new Set<THREE.Object3D>(this.fleets.map((f) => f.mesh));
+          this.skyLight.build(this.renderer, this.scene, this.islandBox(), (o) => fleet.has(o) || o === this.hazeSheet || o === this.precip, SKY_RES);
+        }
+        SKYLIGHT_U.bwSkyOn.value = this.skyLight.ready ? this.skyK : 0;
+      }
+      this.frame.bounce = this.bounceK;
+      this.frame.begin(this.renderer);
+      // glass and water mirror the last frame where their ray lands on it (reflect.ts)
+      this.frame.keep = this.mirrors;
+      const hist = this.mirrors ? this.frame.mirror(eye, MIRROR_U.bwHistProj.value) : null;
+      MIRROR_U.bwHist.value = hist; MIRROR_U.bwHistOn.value = hist ? 1 : 0;
+      this.renderer.render(this.scene, this.camera);
+      MIRROR_U.bwHistOn.value = 0;
+      if (nearOnly) this.sun.shadow.autoUpdate = true;
+      const stale = this.frame.end(this.renderer, this.camera, pitch, distM, eye, new THREE.Vector3(fx - eye.x, fy - eye.y, -eye.z), exp, this.stillN);
+      hz.copy(shown);
+      SKYLIGHT_U.bwSkyOn.value = 0;
+      // a view that has just come to rest goes on being drawn while its
+      // average fills in (and at least once more, so its mirrors show this view)
+      if (this.refine ? this.stillN < REFINE_FRAMES : stale && this.mirrors) requestAnimationFrame(() => this.map?.triggerRepaint());
+      return;
+    }
     this.renderer.render(this.scene, this.camera);
+    if (nearOnly) this.sun.shadow.autoUpdate = true;
     // the finishing pass over the whole frame: grade, bloom, tilt-shift (post.ts)
     this.post.apply(this.renderer, pitch, distM, this.scene, this.camera, [this.hazeSheet, this.precip]);
   }
@@ -2002,6 +2403,26 @@ export class RealCityLayer {
   private hazeSheet: THREE.Mesh | null = null;
   private skyEnv: THREE.Texture | null = null;
   private post = new PostFX();
+  /** Ultra: the city's own frame, finished from light values and depth (frame.ts). */
+  private frame = new HdrFrame();
+  /** Ultra: a second, close map of the sun's shadow over what the camera is looking at (nearShadow.ts). */
+  private near = new NearShadow();
+  private hazeShown = new THREE.Color();
+  /** Ultra: glass and water mirror what is on screen (reflect.ts). Off: the reflection probe alone. */
+  mirrors = !MIRROR_OFF;
+  /** Ultra: the frames of a view at rest are averaged (frame.ts). Off: every frame stands alone. */
+  refine = !REFINE_OFF;
+  private stillN = 0;
+  /** Ultra: how much of the sky's closing-in between buildings is applied (skylight.ts), 0 off. */
+  skyK = SKYLIGHT_OFF ? 0 : 0.7;
+  /** Ultra: how strongly sunlit surfaces light their neighbours (frame.ts), 0 off. */
+  bounceK = BOUNCE_OFF ? 0 : 2.0;
+  private skyLight = new SkyLight();
+  private skyDue = true;
+  private skyAt = -1e9;
+  private viewProj = new THREE.Matrix4();
+  private viewEye = new THREE.Vector3();
+  private skyState: SkyState = { sunDir: new THREE.Vector3(), haze: new THREE.Vector3(), seed: 1, season: 0, snow: 0, time: 0, overcast: 0, shore: 1 };
   /**
    * WHAT THE GLASS TOWERS SEE (SKYLINE_LOOK_PLAN step 5). The curtain walls
    * reflected a painted sky and nothing else. Once the city is built, a
@@ -2104,7 +2525,18 @@ export class RealCityLayer {
     this.sun.shadow.normalBias = 0.6;
     this.sun.shadow.radius = 3.6;
     this.scene.add(this.sun, this.sun.target, this.hemi);
+    this.placeNear();
     this.applyMonth();
+  }
+  /**
+   * The near shadow's light joins the scene AFTER the sun, always: the
+   * shaders take the first directional light to be the sun and the second to
+   * be its near map (nearShadow.ts), and three.js numbers them in scene order.
+   */
+  private placeNear() {
+    const l = this.near.light;
+    this.scene.remove(l, l.target);
+    if (this.near.on && this.sun.parent === this.scene) { this.scene.add(l, l.target); this.near.stale(); }
   }
 
   /** The shadow box follows the view, sized to what the camera can see. */
@@ -2139,6 +2571,16 @@ export class RealCityLayer {
   // touches it. The price is texel size, ~1 m on a 4096 map over a 4 km
   // island, which the soft-filtered edge carries.
   private shadowBox = { cx: 1e9, cy: 0, span: 0 };
+  /** The island's extent on the ground, local metres (the land ring, or the buildings if there is none). */
+  private islandBox() {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const take = (x: number, y: number) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); };
+    const landLL = (this.ctx as { land?: P2[] }).land;
+    if (landLL && landLL.length >= 3) for (const q of landLL) { const [x, y] = this.project(q); take(x, y); }
+    else for (const v of this.volumes) for (const q of v.r) { const [x, y] = this.project(q); take(x, y); }
+    if (!Number.isFinite(x0)) return { x0: -1500, y0: -1500, x1: 1500, y1: 1500 };
+    return { x0: x0 - 60, y0: y0 - 60, x1: x1 + 60, y1: y1 + 60 };
+  }
   private fitShadow(fx: number, fy: number, _distM: number, _eye: THREE.Vector3) {
     if (this.shadowSpan !== 0 && this.shadowBox.span !== 0) return;
     const sunEye = new THREE.Vector3().copy(this.sunDir).multiplyScalar(2500);
@@ -2496,6 +2938,16 @@ export class RealCityLayer {
     for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > ll) { ll = L; li = i; } }
     const bear = Math.atan2(ring[(li + 1) % ring.length][1] - ring[li][1], ring[(li + 1) % ring.length][0] - ring[li][0]);
     const note = (c: string) => { const sg = this.lookSig.get(bbl); if (sg && !sg.includes("|c:")) this.lookSig.set(bbl, `${sg}|c:${c}`); };
+    // A MAST IS THE EXCEPTION (owner, 2026-12-11: "too many buildings spawning
+    // with spires"). Counted in a generated town, 26 of the 55 tops over 45 m
+    // carried a mast or a spire: half the glass crowns took a full 28 m mast
+    // whatever their height, and three deco towers in four ended in a point.
+    // On a real skyline it is the few tallest that carry one. So the chance
+    // rises with height, and the mast is sized to the tower under it. (Shape
+    // parameters by eye against skyline photographs; looks only.)
+    const mastP = top < 100 ? 0.08 : top < 160 ? 0.18 : 0.35;
+    const mastS = Math.min(1, Math.max(0.4, top / 200));
+    const mastTop = (z: number, s = 1, p = 1, x = cx, y = cy) => { if (hash01(k ^ 0x77, this.seed) < mastP * p) this.putInst("mast", x, y, z, s * mastS, 0, bbl); };
     // THE CROWNS OF THE LATER SKYLINE. Not every glass tower ends in a
     // plant box and a mast: a stepped crown, a lantern of
     // glass, a frame of fins carried up past the roof, a helipad, a sloped
@@ -2506,7 +2958,6 @@ export class RealCityLayer {
         : [["penthouse", 0.3], ["mech", 0.2], ["stepped", 0.15], ["fins", fb === "precast" || fb === "pomo" ? 0.1 : 0.04], ["flat", 0.15]];
       const c = pick(hash01(k ^ 0x7c0, this.seed), opts);
       note(c); this.feat("crown:" + c, bbl);
-      const mastTop = (z: number) => { if (hash01(k ^ 0x77, this.seed) < 0.5) this.putInst("mast", cx, cy, z, 1, 0, bbl); };
       if (c === "mech" || c === "mech2") {
         this.addVolume(shrink(ring, 0.86), z1, z1 + 5, fam, t, bbl, c === "mech", false, k, false, false, "", 0, ov);
         if (c === "mech2") this.addVolume(shrink(ring, 0.62), z1 + 5, z1 + 11, fam, t, bbl, true, false, k, false, false, "", 0, ov);
@@ -2517,7 +2968,8 @@ export class RealCityLayer {
         mastTop(z);
       } else if (c === "lantern") {
         this.addVolume(shrink(ring, 0.72), z1, z1 + 9, glassy ? "silverglass" : "glass", [1, 1, 1], bbl, true, false, k, false, false, "", 0, ov);
-        this.putInst("mast", cx, cy, z1 + 9, 1.2, 0, bbl);
+        // a lantern is the crown that most often carries one
+        mastTop(z1 + 9, 1.2, 2);
       } else if (c === "fins") {
         const fh = 6 + 5 * hash01(k ^ 0x7c2, this.seed);
         for (let i = 0; i < ring.length; i++) {
@@ -2542,7 +2994,7 @@ export class RealCityLayer {
         const short = Math.hypot(C[0] - B[0], C[1] - B[1]);
         const rise = Math.min(30, short * 0.9);
         this.prismTop(A, B, C, D, z1, rise, fam, t, bbl, k, ov);
-        this.putInst("mast", (C[0] + D[0]) / 2 * 0.7 + cx * 0.3, (C[1] + D[1]) / 2 * 0.7 + cy * 0.3, z1 + rise, 0.6, 0, bbl);
+        mastTop(z1 + rise, 0.6, 1.5, (C[0] + D[0]) / 2 * 0.7 + cx * 0.3, (C[1] + D[1]) / 2 * 0.7 + cy * 0.3);
         const d3 = this.deedOf(bbl); d3.height = Math.max(d3.height, z1 + rise);
         return;
       } else if (c === "penthouse") {
@@ -2558,14 +3010,16 @@ export class RealCityLayer {
     // Every pitched roof is built on the top's own outline, inset, so it can
     // never overhang the walls.
     if (kind === "auto" && (deco || STONE_TOWER.has(fam))) {
-      const c = deco ? pick(hash01(k ^ 0x7c1, this.seed), [["spire", 0.45], ["ziggurat", 0.3], ["piers", 0.25]])
+      // a spire is for a deco tower of real height; the rest end in tiers or piers
+      const c = deco ? pick(hash01(k ^ 0x7c1, this.seed), [["spire", top >= 90 ? 0.2 : 0], ["ziggurat", 0.45], ["piers", 0.35]])
         : pick(hash01(k ^ 0x7c1, this.seed), [["setback", 0.32], ["chateau", ring.length === 4 ? 0.3 : 0], ["setchateau", ring.length === 4 ? 0.18 : 0], ["pinnacles", fb === "terracotta" || fb === "stone" ? 0.2 : 0.05]]);
       note(c); this.feat("crown:" + c, bbl);
       const d2 = this.deedOf(bbl);
       if (c === "ziggurat") {
         let r = ring, z = z1;
         for (let i = 0; i < 4; i++) { r = shrink(r, 0.82); this.addVolume(r, z, z + 4.2 - i * 0.4, fam, t, bbl, true, false, k, false, false, "", 0, ov); z += 4.2 - i * 0.4; }
-        this.putInst("mast", cx, cy, z, 0.45, 0, bbl);
+        // a flagpole on some
+        if (hash01(k ^ 0x77, this.seed) < 0.3) this.putInst("mast", cx, cy, z, 0.35, 0, bbl);
         d2.height = Math.max(d2.height, z + 6);
         return;
       }
@@ -2586,7 +3040,7 @@ export class RealCityLayer {
         if (c === "setchateau") { r = shrink(ring, 0.8); this.addVolume(r, z1, z1 + 5, fam, t, bbl, true, false, k, false, false, "", 0, ov); z = z1 + 5; }
         const roofC = pick(hash01(k ^ 0x7c4, this.seed), [["#6f9f8a", 0.5], ["#5a5c62", 0.3], ["#5a4a3e", 0.1], ["#8aa898", 0.1]]);
         const rise = this.hipRoof(shrink(r, 0.94), z + 0.9, roofLin(roofC), bbl, 1.5, true);
-        this.putInst("mast", cx, cy, z + 0.9 + rise, 0.3, 0, bbl);
+        if (hash01(k ^ 0x77, this.seed) < 0.35) this.putInst("mast", cx, cy, z + 0.9 + rise, 0.3, 0, bbl);
         d2.height = Math.max(d2.height, z + rise + 4);
         return;
       }
@@ -2614,7 +3068,9 @@ export class RealCityLayer {
       const two = kind === "auto" && hash01(k ^ 0x5e7, this.seed) < 0.33;
       this.addVolume(shrink(ring, 0.86), z1, z1 + 5, fam, t, bbl, !two, false, k, false, false, "", 0, ov);
       if (two) this.addVolume(shrink(ring, 0.62), z1 + 5, z1 + 11, fam, t, bbl, true, false, k, false, false, "", 0, ov);
-      if (kind === "mast" || hash01(k ^ 0x77, this.seed) < 0.6) this.putInst("mast", cx, cy, z1 + (two ? 11 : 5), 1, 0, bbl);
+      // the player's own "Crown and mast" always has its mast, full size
+      if (kind === "mast") this.putInst("mast", cx, cy, z1 + (two ? 11 : 5), 1, 0, bbl);
+      else mastTop(z1 + (two ? 11 : 5));
     } else if (kind === "auto" && (fb === "ribbon" || fb === "grid")) {
       // the International Style keeps its plant in a plain penthouse box
       this.addVolume(shrink(ring, 0.62), z1, z1 + 4.5, "plain", [0.9, 0.9, 0.9], bbl, true, true, k);
@@ -2686,7 +3142,7 @@ export class RealCityLayer {
    * is the form's: it takes no period crown on top. Looks only.
    */
   private signatureTower(ring0: P2[], H: number, fam0: string, t: number[], bbl: string, k: number, shop: boolean, cls: string,
-    key: SignatureKey, ov?: VolumeOv, dry = false): boolean {
+    key: SignatureKey, ov?: VolumeOv, dry = false, stack?: StackTier[], capture?: (c: SigCapture) => void): boolean {
     const form = SIGNATURE_BY_KEY.get(key);
     if (!form || ring0.length < 3 || H < 20) return false;
     if (ringArea(ring0) < 0) ring0 = ring0.slice().reverse();
@@ -3057,7 +3513,254 @@ export class RealCityLayer {
       // nothing may stand outside its own footprint
       const lot = ring0.map(([x, y]) => [cx + (x - cx) * 1.03, cy + (y - cy) * 1.03] as P2);
       const inside = (r: P2[]) => W(r).every(([x, y]) => PolyGrid.inRing(lot, x, y));
-      if (ops.some((o) => o.t === "vol" ? !inside(o.r) : o.t === "loft" && o.log && !o.secs.every((s) => inside(s.r)))) continue;
+      const outside = (list: Op[]) => list.some((o) => o.t === "vol" ? !inside(o.r) : o.t === "loft" && o.log && !o.secs.every((s) => inside(s.r)));
+      // A LANDMARK TAKES THE SHAPE OF ITS LOT (owner, 2026-12-08: "a lot of
+      // the signature buildings look weird on a lot of parcels, they get
+      // skinny and odd looking"; then "the base takes up a lot more than the
+      // building"). Most forms are drawn on a square of the lot's narrow
+      // reach or the circle it holds, so on a long or odd lot the tower was a
+      // thin square in the middle of a podium. The plan is now warped out
+      // from the centre toward the lot's own edge in every direction: along
+      // each bearing the plan's widest reach goes to the lot's, so the ground
+      // floor follows the deed's real outline and every tier above keeps its
+      // proportion to the one below. A round
+      // plan takes less of the warp so a drum still reads as a drum. Where
+      // the warp will not stand inside the lot, the plan is stretched along
+      // the lot's two axes instead.
+      let mu = 0, mv = 0;
+      const extent = () => {
+        mu = 0; mv = 0;
+        for (const o of ops) {
+          const rs = o.t === "vol" ? [o.r] : o.t === "loft" && o.log ? o.secs.map((x) => x.r) : [];
+          for (const r of rs) for (const [u, v] of r) { mu = Math.max(mu, Math.abs(u)); mv = Math.max(mv, Math.abs(v)); }
+        }
+      };
+      extent();
+      const local = ring0.map(([x, y]) => [(x - cx) * U[0] + (y - cy) * U[1], (x - cx) * V[0] + (y - cy) * V[1]] as P2);
+      /** distance from the centre along (dx, dy) to ring r's edge: the nearest crossing, or the farthest */
+      const hit = (r: P2[], dx: number, dy: number, far: boolean) => {
+        let best = far ? -Infinity : Infinity;
+        for (let i = 0; i < r.length; i++) {
+          const a = r[i], b = r[(i + 1) % r.length];
+          const ex = b[0] - a[0], ey = b[1] - a[1];
+          const den = dx * ey - dy * ex;
+          if (Math.abs(den) < 1e-9) continue;
+          const tt = (a[0] * ey - a[1] * ex) / den, s = (a[0] * dy - a[1] * dx) / den;
+          if (tt > 1e-6 && s >= -1e-9 && s <= 1 + 1e-9) best = far ? Math.max(best, tt) : Math.min(best, tt);
+        }
+        return best;
+      };
+      const grounds: P2[][] = [];
+      for (const o of ops) {
+        if (o.t === "vol" && o.z0 < 0.5) grounds.push(o.r);
+        else if (o.t === "loft" && o.log && o.secs[0].z < 0.5) grounds.push(o.secs[0].r);
+      }
+      // the reach is read off the hull of the whole plan at every height, so
+      // a cluster (twin towers, a ring of drums, a crescent) spreads out over
+      // the lot as one group, and a plan that swells above its foot (a
+      // bullet, a twist) swells only to the lot line
+      const hull = (() => {
+        const pts = ops.flatMap((o) => o.t === "vol" ? o.r : o.t === "loft" && o.log ? o.secs.flatMap((x) => x.r) : []).slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        if (pts.length < 3) return [] as P2[];
+        const cr = (o: P2, a: P2, b: P2) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+        const lo: P2[] = [], up: P2[] = [];
+        for (const q of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+        for (let i = pts.length - 1; i >= 0; i--) { const q = pts[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+        return lo.slice(0, -1).concat(up.slice(0, -1));
+      })();
+      let warped = false;
+      if (mu > 0.5 && mv > 0.5 && hull.length >= 3 && PolyGrid.inRing(hull, 0, 0)) {
+        const nv = Math.max(...grounds.map((g) => g.length));
+        const round = nv >= 14;
+        // THE WARP IS LINEAR IN EACH SECTOR, so every wall stays straight and
+        // nothing hung on a wall (a balcony, a planter, a pinnacle) ends up
+        // inside it. The sectors are bounded by rays from the centre through
+        // the lot's corners, the feet of its edges, the plan's own corners,
+        // and fill-ins so none is wider than 45 degrees; along each ray the
+        // plan's reach goes to the lot's, and between two rays the map is
+        // the one linear map that does both. Every edge is cut where it
+        // crosses a ray, so it can bend there with the lot.
+        const TAU = Math.PI * 2;
+        const angs: number[] = [];
+        const ang = (u: number, v: number) => { const t = Math.atan2(v, u); return t < 0 ? t + TAU : t; };
+        for (let i = 0; i < local.length; i++) {
+          const a = local[i], b = local[(i + 1) % local.length];
+          angs.push(ang(a[0], a[1]));
+          const ex = b[0] - a[0], ey = b[1] - a[1], L2 = ex * ex + ey * ey;
+          if (L2 > 1) { const t = -(a[0] * ex + a[1] * ey) / L2; if (t > 0.05 && t < 0.95) angs.push(ang(a[0] + t * ex, a[1] + t * ey)); }
+        }
+        for (let i = 0; i < hull.length; i++) {
+          const p0 = hull[(i + hull.length - 1) % hull.length], p1 = hull[i], p2 = hull[(i + 1) % hull.length];
+          const t1 = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), t2 = Math.atan2(p2[1] - p1[1], p2[0] - p1[0]);
+          let dt = Math.abs(t2 - t1); if (dt > Math.PI) dt = TAU - dt;
+          if (dt > 0.2) angs.push(ang(p1[0], p1[1]));
+        }
+        angs.sort((x, y) => x - y);
+        const rays: number[] = [];
+        for (const t of angs) if (!rays.length || t - rays[rays.length - 1] > 0.035) rays.push(t);
+        if (rays.length && rays[0] + TAU - rays[rays.length - 1] < 0.035) rays.pop();
+        if (!rays.length) rays.push(0);
+        for (let i = 0; i < rays.length; i++) {
+          const t0 = rays[i], t1 = i + 1 < rays.length ? rays[i + 1] : rays[0] + TAU;
+          const n = Math.ceil((t1 - t0) / (Math.PI / 4));
+          for (let j = 1; j < n; j++) rays.push((t0 + ((t1 - t0) * j) / n) % TAU);
+        }
+        rays.sort((x, y) => x - y);
+        const dirs = rays.map((t) => [Math.cos(t), Math.sin(t)] as P2);
+        const ratio = dirs.map(([dx, dy]) => {
+          const fr = hit(hull, dx, dy, true), lr = hit(local, dx, dy, false);
+          return fr > 0.5 && isFinite(lr) ? Math.max(0.6, Math.min(2.5, (0.97 * lr) / fr)) : 1;
+        });
+        const sector = (u: number, v: number) => {
+          const t = ang(u, v);
+          let i = rays.length - 1;
+          for (let j = 0; j < rays.length; j++) if (rays[j] <= t) i = j;
+          return i;
+        };
+        /** the cuts: where the rays cross an edge */
+        const cuts = (a: P2, b: P2) => {
+          const out: number[] = [];
+          const ex = b[0] - a[0], ey = b[1] - a[1];
+          if (Math.hypot(ex, ey) < 1.5) return out;
+          for (const [wx, wy] of dirs) {
+            const den = wx * ey - wy * ex;
+            if (Math.abs(den) < 1e-9) continue;
+            const tt = (a[0] * ey - a[1] * ex) / den, s = (a[0] * wy - a[1] * wx) / den;
+            if (tt > 0 && s > 0.03 && s < 0.97) out.push(s);
+          }
+          return out.sort((x, y) => x - y);
+        };
+        const lerp = (a: P2, b: P2, s: number): P2 => [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s];
+        const dense = (r: P2[]) => {
+          const out: P2[] = [];
+          for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; out.push(a); for (const s of cuts(a, b)) out.push(lerp(a, b, s)); }
+          return out;
+        };
+        /** a loft's sections cut at the same places, read off its foot, so every ring keeps one count */
+        const denseSecs = (secs: Sec[]) => {
+          const f = secs[0].r, per = f.map((a, i) => cuts(a, f[(i + 1) % f.length]));
+          return secs.map((x) => {
+            const out: P2[] = [];
+            for (let i = 0; i < x.r.length; i++) { const a = x.r[i], b = x.r[(i + 1) % x.r.length]; out.push(a); for (const s of per[i] ?? []) out.push(lerp(a, b, s)); }
+            return { r: out, z: x.z };
+          });
+        };
+        /** p in its sector as a*d0 + b*d1, each ray scaled by its ratio (blended by al) */
+        const map = (u: number, v: number, al: number): P2 => {
+          if (Math.hypot(u, v) < 1e-6) return [u, v];
+          const i = sector(u, v), j = (i + 1) % rays.length;
+          const d0 = dirs[i], d1 = dirs[j];
+          const det = d0[0] * d1[1] - d0[1] * d1[0];
+          if (Math.abs(det) < 1e-9) { const g = 1 + (ratio[i] - 1) * al; return [u * g, v * g]; }
+          const a = (u * d1[1] - v * d1[0]) / det, b = (d0[0] * v - d0[1] * u) / det;
+          const g0 = 1 + (ratio[i] - 1) * al, g1 = 1 + (ratio[j] - 1) * al;
+          return [a * g0 * d0[0] + b * g1 * d1[0], a * g0 * d0[1] + b * g1 * d1[1]];
+        };
+        const base: Op[] = ops.map((o) => o.t === "vol" ? { ...o, r: dense(o.r) } : o.t === "loft" ? { ...o, secs: denseSecs(o.secs) } : o);
+        for (const al of round ? [0.85, 0.7, 0.55, 0.4, 0.25] : [1, 0.85, 0.7, 0.55, 0.4, 0.25]) {
+          const wp = (r: P2[]) => r.map(([u, v]) => map(u, v, al));
+          const wide: Op[] = base.map((o) => {
+            if (o.t === "vol") return { ...o, r: wp(o.r) };
+            if (o.t === "loft") return { ...o, secs: o.secs.map((x) => ({ r: wp(x.r), z: x.z })) };
+            const [u, v] = map(o.u, o.v, al);
+            return { ...o, u, v };
+          });
+          if (!outside(wide)) { ops.length = 0; ops.push(...wide); warped = true; break; }
+        }
+      }
+      if (!warped && mu > 0.5 && mv > 0.5) {
+        const su0 = Math.max(1, Math.min(2, (A * 0.97) / mu)), sv0 = Math.max(1, Math.min(2, (B * 0.97) / mv));
+        // the most stretch that stands inside: a square form's corners leave a
+        // cut-cornered lot before its sides reach the lot's reach
+        for (const f of [1, 0.75, 0.5, 0.25]) {
+          const su = 1 + (su0 - 1) * f, sv = 1 + (sv0 - 1) * f;
+          if (su < 1.02 && sv < 1.02) break;
+          const st = (r: P2[]) => r.map(([u, v]) => [u * su, v * sv] as P2);
+          const wide: Op[] = ops.map((o) => o.t === "vol" ? { ...o, r: st(o.r) }
+            : o.t === "loft" ? { ...o, secs: o.secs.map((x) => ({ r: st(x.r), z: x.z })) }
+            : { ...o, u: o.u * su, v: o.v * sv });
+          if (!outside(wide)) { ops.length = 0; ops.push(...wide); break; }
+        }
+      }
+      extent();
+      // NO PENCILS: a landmark more than nine times as tall as it is wide is
+      // the super-slender class (CTBUH: 1:10 and over), an engineering
+      // exception and not a shape a lot this size takes. Refused, so the
+      // desk greys it and the city picks another form.
+      if (H / (2 * Math.min(mu, mv)) > 9) return false;
+      // THE PLAYER'S OWN STEPS ON A LANDMARK (BuildingDesign.stack; owner,
+      // 2026-12-08: "make sure this works with the applicable signature
+      // buildings"). Every volume is cut where a step falls and each piece
+      // moved in by the setback of its band; a taper gets two sections at
+      // each step line, so the step is a ledge in its skin; a pinnacle or a
+      // mast comes in with its floor. A step that would leave a usable floor
+      // smaller than a core (STACK_MIN_SF) is refused, and so is the form
+      // with it: the desk greys the landmark for these steps.
+      if (stack && stack.length > 1) {
+        const bands = stackBands(H, stack);
+        const bandAt = (z: number) => bands.find((b) => z < b.z1 - 1e-6) ?? bands[bands.length - 1];
+        const sfm = (r: P2[]) => Math.abs(ringArea(r)) / 0.092903;
+        // a plate keeps its point count; a small or decorative ring shrinks toward its centre instead
+        const shrink = (r: P2[], d: number) => {
+          let qx = 0, qy = 0;
+          for (const [x, y] of r) { qx += x / r.length; qy += y / r.length; }
+          return r.map(([x, y]) => { const l = Math.hypot(x - qx, y - qy); const kk = l > 1e-6 ? Math.max(0.1, 1 - d / l) : 1; return [qx + (x - qx) * kk, qy + (y - qy) * kk] as P2; });
+        };
+        const pull = (r: P2[], d: number, plate: boolean): P2[] | null => {
+          if (d <= 0.01) return r;
+          if (!plate) return shrink(r, d);
+          const q = miterIn(r, d);
+          const big = sfm(r) >= STACK_MIN_SF;
+          if (q && (!big || sfm(q) >= STACK_MIN_SF)) return q;
+          return big ? null : shrink(r, d);
+        };
+        const lerpR = (a: P2[], b: P2[], f: number) => a.map((p, i) => [p[0] + (b[i][0] - p[0]) * f, p[1] + (b[i][1] - p[1]) * f] as P2);
+        const out: Op[] = [];
+        let ok = true;
+        for (const o of ops) {
+          if (!ok) break;
+          if (o.t === "vol") {
+            for (const b of bands) {
+              const z0 = Math.max(o.z0, b.z0), z1 = Math.min(o.z1, b.z1);
+              if (z1 - z0 < 0.05) continue;
+              const r = pull(o.r, b.d, true);
+              if (!r) { ok = false; break; }
+              const last = z1 >= o.z1 - 1e-6;
+              out.push({ ...o, r, z0: o.z0 >= z0 - 1e-6 ? o.z0 : z0, z1, crown: o.crown && last, plant: o.plant && last });
+            }
+          } else if (o.t === "loft") {
+            const plate = o.log && !o.col;
+            const secs: Sec[] = [];
+            const n = o.secs.length;
+            for (let i = 0; i < n; i++) {
+              const A = o.secs[i];
+              const bA = bandAt(i === n - 1 ? A.z - 1e-3 : A.z + 1e-3);
+              const rA = pull(A.r, bA.d, plate);
+              if (!rA) { ok = false; break; }
+              secs.push({ r: rA, z: A.z });
+              if (i === n - 1) break;
+              const B = o.secs[i + 1];
+              for (const b of bands) {
+                if (b.z1 <= A.z + 1e-3 || b.z1 >= B.z - 1e-3) continue;
+                // the step line inside this span: the lower band's ring, then the upper's
+                const mid = lerpR(A.r, B.r, (b.z1 - A.z) / (B.z - A.z));
+                const up = bandAt(b.z1 + 1e-3);
+                const lo = pull(mid, b.d, plate), hi = pull(mid, up.d, plate);
+                if (!lo || !hi) { ok = false; break; }
+                secs.push({ r: lo, z: b.z1 }, { r: hi, z: b.z1 });
+              }
+              if (!ok) break;
+            }
+            if (ok) out.push({ ...o, secs });
+          } else {
+            const d = bandAt(o.z).d, l = Math.hypot(o.u, o.v), kk = l > 1e-6 ? Math.max(0.1, 1 - d / l) : 1;
+            out.push({ ...o, u: o.u * kk, v: o.v * kk });
+          }
+        }
+        if (!ok) return false;
+        ops.length = 0; ops.push(...out);
+      }
+      if (outside(ops)) continue;
       if (dry) return true;
       // A LANDMARK STANDS ON ITS LOT, NOT IN THE MIDDLE OF IT (owner,
       // 2026-12-04: "almost all signature towers take up a tiny portion of the
@@ -3076,11 +3779,28 @@ export class RealCityLayer {
           else if (o.t === "loft" && o.log && o.secs[0].z < 0.5) foot += Math.abs(ringArea(o.secs[0].r));
         }
         if (foot < 0.8 * Math.abs(ringArea(ring0))) {
-          const local = ring0.map(([x, y]) => [(x - cx) * U[0] + (y - cy) * U[1], (x - cx) * V[0] + (y - cy) * V[1]] as P2);
           const zPod = Math.min(H * 0.15, Math.max(zL, fh * 3));
           ops.unshift({ t: "vol", r: local, z0: 0, z1: zPod, fam, crown: true, plant: false });
-          this.feat("sig-base", bbl);
+          if (!capture) this.feat("sig-base", bbl);
         }
+      }
+      if (capture) {
+        // the desk's measure (stackOn): the plan at any height, in the lot's own frame
+        const ringsAt = (z: number): P2[][] => {
+          const rs: P2[][] = [];
+          for (const o of ops) {
+            if (o.t === "vol") { if ((o.z0 < 0.5 ? 0 : o.z0) <= z && z < o.z1) rs.push(o.r); }
+            else if (o.t === "loft" && o.log && !o.col) {
+              for (let i = 0; i + 1 < o.secs.length; i++) {
+                const A = o.secs[i], B = o.secs[i + 1];
+                if (A.z <= z && z < B.z && B.z - A.z > 1e-6) { const f = (z - A.z) / (B.z - A.z); rs.push(A.r.map((p, j) => [p[0] + (B.r[j][0] - p[0]) * f, p[1] + (B.r[j][1] - p[1]) * f] as P2)); break; }
+              }
+            }
+          }
+          return rs;
+        };
+        capture({ local: ring0.map(([x, y]) => [(x - cx) * U[0] + (y - cy) * U[1], (x - cx) * V[0] + (y - cy) * V[1]] as P2), ringsAt });
+        return true;
       }
       let top = H;
       for (const o of ops) {
@@ -3391,7 +4111,7 @@ export class RealCityLayer {
    *    principal floors on some.
    * The walk-ups keep their fire escapes.
    */
-  private balconies(ring: P2[], famKey: string, style: ArchStyle, year: number, lo: number, vOff: number, zw: number, seedK: number, bbl: string) {
+  private balconies(ring: P2[], famKey: string, style: ArchStyle, year: number, lo: number, vOff: number, zw: number, seedK: number, bbl: string, force = false) {
     const f = this.families[famKey];
     if (!f) return;
     const fh = f.floorH, wc = (f.win.x0 + f.win.x1) / 2;
@@ -3414,6 +4134,14 @@ export class RealCityLayer {
       }
     };
     const base = baseOf(famKey);
+    if (force) {
+      // the player's: on a brick or stone front, black steel balconies on
+      // every other bay (the 2010s infill block); on a panel or glass front,
+      // glass on every bay
+      if (f.masonry) lay("balcsteel", (k) => k % 2 === 1, levels);
+      else lay("balcglass", () => true, levels);
+      return;
+    }
     if (GLASSY.has(famKey)) {
       if (year >= 1990 && zw >= 30 && roll < 0.55) lay("balcglass", (k) => k % 3 === 1, levels);
       return;
@@ -3542,7 +4270,26 @@ export class RealCityLayer {
       }
       if (style === "moderne" && h(0x30d1) < 0.75) { ring = chamferRing(ring, 0.24, 5.5, true); this.feat("rounded", bbl); }
     }
+    // THE CORNERS (BuildingDesign.corner): the player's, or the street's own
+    // (streetCorner); a Moderne front that already rounded keeps its curve
+    const corner = ov ? ov.corner : z0 < 0.5 && simple && style !== "moderne" ? streetCorner(fam, cls, year, z1, k) : undefined;
+    if (corner === "chamfer" || corner === "round") {
+      const r = chamferRing(ring, corner === "round" ? 0.22 : 0.14, corner === "round" ? 6 : 4, corner === "round");
+      if (ringArea(r) > 0.6 * ringArea(ring)) { ring = r; this.feat(corner === "round" ? "rounded" : "chamfered", bbl); }
+    }
+    const turret = corner === "tower" && z1 - z0 >= 3 * fh ? turretRing(ring) : null;
     this.addVolume(ring, z0, z1, fam, t, bbl, true, true, k, shop, false, cls, year, ov);
+    if (turret) {
+      // in the second material where the front has one; a period masonry
+      // tower wears a pyramid, anything else a parapet
+      const sec = ov?.second && this.families[ov.second.facade] ? ov.second.facade : null;
+      const tf = sec ? baseOf(sec) : fam;
+      const hipT = !sec && TURRET_HIP.has(baseOf(fam));
+      const zA = z0 + (shop ? Math.min(4.6, fh * 1.3) : 0), zT = z1 + fh * (hipT ? 1.25 : 1 + 0.4 * h(0x70e1));
+      const tov: VolumeOv | undefined = ov ? { ...ov, variant: sec ?? ov.variant, second: undefined, roof: undefined } : undefined;
+      this.addVolume(turret, zA, zT, tf, sec ? [1, 1, 1] : t, bbl, true, false, k, false, hipT, "", year, tov, hipT);
+      this.feat("turret", bbl);
+    }
     if (style === "contemporary" && !ov && z0 < 0.5 && z1 > 7) this.popOuts(ring, fam, k, z1, bbl);
     return ring;
   }
@@ -3552,35 +4299,43 @@ export class RealCityLayer {
    * wall, a storey up, two or three floors tall, 0.9 m proud, clad in a
    * second material — the move every 2010s apartment block makes.
    */
-  private popOuts(ring: P2[], fam: string, k: number, zTop: number, bbl: string) {
+  private popOuts(ring: P2[], fam: string, k: number, zTop: number, bbl: string, force = false) {
     const h = (n: number) => hash01(k ^ n, this.seed);
-    if (h(0x9091) > 0.65) return;
+    if (!force && h(0x9091) > 0.65) return;
     const edges = this.streetEdges(ring, 12);
     if (!edges.length) return;
     const e = edges.reduce((x, y) => (y.L > x.L ? y : x));
-    const alt = pick(h(0x9092), fam === "metalpanel" ? [["fibercement#3", 0.4], ["timber", 0.3], ["metalpanel#2", 0.3]]
-      : fam === "timber" ? [["metalpanel#1", 0.6], ["metalpanel", 0.4]] : [["metalpanel#1", 0.35], ["metalpanel#3", 0.25], ["timber", 0.2], ["metalpanel#2", 0.2]]);
+    // a second material that reads as part of the same building: dark or
+    // pale metal, or fibre-cement (the orange timber box read as a crate
+    // stuck to the front, owner 2026-12-08)
+    const alt = pick(h(0x9092), fam === "metalpanel" ? [["fibercement#3", 0.4], ["metalpanel", 0.3], ["metalpanel#2", 0.3]]
+      : fam === "timber" ? [["metalpanel#1", 0.6], ["metalpanel", 0.4]] : [["metalpanel#1", 0.35], ["metalpanel#3", 0.25], ["metalpanel", 0.2], ["metalpanel#2", 0.2]]);
     const f = this.families[alt]; if (!f) return;
     const fh = this.families[fam]?.floorH ?? 3.3;
     const W = this.buf("w:" + alt), R = this.buf("roof"), T = this.buf("trim");
     const w0 = W.count, r0 = R.count, t0 = T.count;
     const nx = e.uy, ny = -e.ux, D = 0.9, q = [[0, 0], [1, 0], [1, 1], [0, 1]];
-    const nBox = e.L > 30 && h(0x9093) < 0.6 ? 2 : 1;
+    // the player's bays run the front at a rhythm, a storey up to a storey short of the top
+    const nBox = force ? Math.max(1, Math.min(5, Math.floor(e.L / 11))) : e.L > 30 && h(0x9093) < 0.6 ? 2 : 1;
     const g = this.groundIndex();
     for (let b = 0; b < nBox; b++) {
       const wd = Math.min(7, Math.max(3.5, e.L * 0.18));
-      const tc = e.L * (nBox === 1 ? 0.3 + 0.4 * h(0x9094) : b === 0 ? 0.25 : 0.72);
-      const floors = 2 + Math.floor(h(0x9095 + b) * 2);
-      const za = fh * (1 + Math.floor(h(0x9097 + b) * 2)), zb = Math.min(zTop - 0.3, za + floors * fh);
+      const tc = force ? e.L * (b + 0.5) / nBox : e.L * (nBox === 1 ? 0.3 + 0.4 * h(0x9094) : b === 0 ? 0.25 : 0.72);
+      const floors = force ? Math.max(2, Math.floor(zTop / fh) - 2) : 2 + Math.floor(h(0x9095 + b) * 2);
+      const za = force ? fh : fh * (1 + Math.floor(h(0x9097 + b) * 2)), zb = Math.min(zTop - (force ? fh * 0.6 : 0.3), za + floors * fh);
       if (zb - za < fh * 1.5 || tc - wd / 2 < 0.5 || tc + wd / 2 > e.L - 0.5) continue;
       const P = (t: number, o: number): P2 => [e.a[0] + e.ux * t + nx * o, e.a[1] + e.uy * t + ny * o];
       const A = P(tc - wd / 2, 0), B = P(tc - wd / 2, D), C = P(tc + wd / 2, D), Dd = P(tc + wd / 2, 0);
-      const faces: [P2, P2, number][] = [[A, B, D], [B, C, wd], [C, Dd, D]];
-      let u = 0;
-      for (const [a, c, L] of faces) {
+      // The front carries whole windows, one storey of the cladding's
+      // texture to each of the building's storeys, so its windows stand level
+      // with the floors behind it. The cheeks are cut from the solid strip on
+      // a bay line, not from a window.
+      const bays = Math.max(1, Math.round(wd / f.bayW)), va = za / fh, vb = zb / fh;
+      const sx = Math.max(0.02, Math.min(f.win.x0, 1 - f.win.x1) - 0.01);
+      const faces: [P2, P2, number, number, number][] = [[A, B, D, 1 - sx, 1 + sx], [B, C, wd, 0, bays], [C, Dd, D, 1 - sx, 1 + sx]];
+      for (const [a, c, L, u0, u1] of faces) {
         const nn = [(c[1] - a[1]) / L, -(c[0] - a[0]) / L, 0];
-        W.quad([a[0], a[1], za], [c[0], c[1], za], [c[0], c[1], zb], [a[0], a[1], zb], nn, [[u, za / f.floorH], [u + L / f.bayW, za / f.floorH], [u + L / f.bayW, zb / f.floorH], [u, zb / f.floorH]], [1, 1, 1]);
-        u += L / f.bayW;
+        W.quad([a[0], a[1], za], [c[0], c[1], za], [c[0], c[1], zb], [a[0], a[1], zb], nn, [[u0, va], [u1, va], [u1, vb], [u0, vb]], [1, 1, 1]);
       }
       R.face([[A[0], A[1], zb], [B[0], B[1], zb], [C[0], C[1], zb], [Dd[0], Dd[1], zb]], [0, 0, 1], [0.9, 0.9, 0.9]);
       T.quad([A[0], A[1], za], [Dd[0], Dd[1], za], [C[0], C[1], za], [B[0], B[1], za], [0, 0, -1], q, [0.6, 0.6, 0.6]);
@@ -4082,7 +4837,7 @@ export class RealCityLayer {
   }
 
   /** One volume: walls in its family, a roof, and its trim. */
-  private addVolume(ring: P2[], z0: number, z1: number, famKey: string, tint: number[], bbl: string, crown: boolean, plant: boolean, seedK: number, shop = false, pitched = false, cls = "", year = 0, ov?: VolumeOv) {
+  private addVolume(ring: P2[], z0: number, z1: number, famKey: string, tint: number[], bbl: string, crown: boolean, plant: boolean, seedK: number, shop = false, pitched = false, cls = "", year = 0, ov?: VolumeOv, hip = false) {
     const fam = this.families[famKey];
     if (bbl && !this.sandbox) { let l = this.volLog.get(bbl); if (!l) this.volLog.set(bbl, (l = [])); l.push({ r: ring, z0, z1 }); }
     if (ringArea(ring) < 0) ring = ring.slice().reverse();     // counter-clockwise: outward normals
@@ -4098,6 +4853,14 @@ export class RealCityLayer {
       && z1 - z0 > 9 && z1 < 34 && hash01(seedK ^ 0x3a5, 7) < 0.4;
     const zw = mans ? z1 - fam.floorH * 0.95 : z1;            // where the walls stop
     const style: ArchStyle = styleOf(famKey, year, z1);
+    // THE FRONT'S DEPTH: the player's choice, or what a building of the new
+    // century on this street does (streetDepth); undefined keeps the period's
+    const depth = ov?.depth ?? (ov ? undefined : streetDepth(famKey, cls, year, seedK));
+    // THE SECOND MATERIAL (BuildingDesign.second): the player's, or what a
+    // building of the new century on this street does (streetSecond)
+    const second0 = ov?.second ?? (ov ? undefined : streetSecond(famKey, cls, year, seedK, depth));
+    const second = second0 && this.families[second0.facade] && !fam.glass && baseOf(second0.facade) !== baseOf(famKey)
+      && (second0.at !== "top" || (zw - z0) / fam.floorH >= 4) ? second0 : undefined;
     // the owner's paint: a scheme per deed, only on the building's own
     // elevation (a shop storey and a lobby keep theirs), and never over a
     // design the player chose from a swatch
@@ -4108,14 +4871,26 @@ export class RealCityLayer {
     // hood over it, standing proud of the wall where the texture paints the
     // opening, so each storey throws a row of little shadows. Collected while
     // the walls are laid and drawn with the trim once its paint is chosen.
-    const relief: { a: P2; u: P2; n: P2; t0: number; t1: number; z: number; h: number; out: number }[] = [];
+    const relief: { a: P2; u: P2; n: P2; t0: number; t1: number; z: number; h: number; out: number; v?: boolean; col?: number[] }[] = [];
+    // THE BASE COURSE. Where a wall meets the pavement it stands on a course
+    // of something harder than itself: granite or limestone under a masonry
+    // front, a concrete upstand under a panel or a frame house. A darker or
+    // paler band a few centimetres proud, the run's whole length, so the
+    // building sits on the street instead of growing out of it.
+    const baseCol = (() => {
+      const r = hash01(seedK ^ 0xba5e, 3);
+      const lin = famKey === "brownstone" ? [0.2, 0.12, 0.09] : fam.masonry ? (r < 0.55 ? [0.3, 0.3, 0.29] : [0.58, 0.54, 0.47]) : [0.46, 0.45, 0.42];
+      return lin.map((c, i) => c / TRIM_LIN[i]);
+    })();
         const walls = (fk0: string, za: number, zb: number, vOff: number, tn: number[], rr: P2[] = ring) => {
       const fk = fk0.includes("#") || fk0.includes("@") ? fk0 : fk0 === famKey && ov?.variant ? ov.variant : this.variantOf(fk0, seedK);
-      const f = this.families[fk];
+      const own = fk0 === famKey || fk0.split("#")[0].split("@")[0] === famKey;
+      // the player's chosen depth replaces the period's relief on the building's own walls
+      const f = own && depth ? withDepth(this.families[fk], depth) : this.families[fk];
       const wallName = "w:" + fk;
       const W = this.buf(wallName);
       // the derived top wears the building's own paint
-      W.painted(fk0 === famKey || fk0.split("#")[0].split("@")[0] === famKey ? livery : null, () => wallsOf(wallName, f, W, za, zb, vOff, tn, rr));
+      W.painted(own ? livery : null, () => wallsOf(wallName, f, W, za, zb, vOff, tn, rr, own && fk0 === famKey ? second : undefined));
     };
     // THE BODY AND ITS TOP (topSpec). From lo to the wall head, ending in an
     // attic storey on a masonry front of four floors or more, or a louvred
@@ -4167,10 +4942,31 @@ export class RealCityLayer {
       walls(`${main}@${top}`, zt, zw, vOff, tint, rr);
       this.feat(top, bbl);
     };
-    const wallsOf = (wallName: string, f: Family, W: Buf, za: number, zb: number, vOff: number, tn: number[], rr: P2[]) => {
+    const wallsOf = (wallName: string, f: Family, W: Buf, za: number, zb: number, vOff: number, tn: number[], rr: P2[], sec?: BuildingDesign["second"]) => {
       const w0 = W.count;
       let uRun = 0;
       const canyon = this.canyonAt(ringC[0], ringC[1]);
+      // THE SECOND MATERIAL: which bays of which run wear it. Whole bays, so
+      // its windows keep the main front's rhythm; a vertical section stands
+      // SEC_OUT proud of the wall with its own cheeks, a top section is flush
+      // from a floor line up.
+      const SEC_OUT = 0.22;
+      const W2 = sec ? this.buf("w:" + sec.facade) : null, w2 = W2 ? W2.count : 0;
+      const tops = sec?.at === "top";
+      const nFl = Math.round((zw - vOff) / f.floorH);
+      const zS = tops ? vOff + (nFl - (nFl >= 8 ? 2 : 1)) * f.floorH : Infinity;
+      const tAlt = (() => { const t = TINTS[baseOf(sec?.facade ?? "")] ?? [[1, 1, 1]]; return t[Math.floor(hash01(seedK ^ 0x5ec3, 3) * t.length)]; })();
+      const baysOf = (i: number) => { const a = rr[i], b = rr[(i + 1) % rr.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return L < 0.05 ? 0 : Math.max(1, Math.round(L / f.bayW)); };
+      const altBay = (bays: number, k: number): boolean => {
+        if (!sec || tops || k < 0 || k >= bays) return false;
+        // a run of one or two bays at a corner turns whole
+        if (sec.at === "corners") return bays < 3 || k === 0 || k === bays - 1;
+        if (sec.at === "stripes") return bays >= 3 && k % 2 === 1 && k < bays - 1;
+        if (bays < 5) return false;
+        let c = Math.max(1, Math.round(bays / 3)); if ((bays - c) % 2) c++;
+        const k0 = (bays - c) / 2;
+        return k >= k0 && k < k0 + c;
+      };
       for (let i = 0; i < rr.length; i++) {
         const a = rr[i], b = rr[(i + 1) % rr.length];
         const dx = b[0] - a[0], dy = b[1] - a[1];
@@ -4187,8 +4983,225 @@ export class RealCityLayer {
         const u0 = uRun, u1 = uRun + bays;
         uRun = u1;
         const v0 = (za - vOff) / f.floorH, v1 = (zb - vOff) / f.floorH;
-        W.quad([a[0], a[1], za], [b[0], b[1], za], [b[0], b[1], zb], [a[0], a[1], zb], n,
-          [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], tE);
+        const bwR = L / bays, ux0 = dx / L, uy0 = dy / L;
+        const isAlt = (k: number) => altBay(bays, k);
+        // the main wall stops where a top section starts
+        const zm = Math.min(zb, zS), vm = (zm - vOff) / f.floorH;
+        // LOGGIAS: alternate inner bays open, from the first upper floor to a
+        // storey below the top, as rooms of open air set into the wall
+        const fh0 = f.floorH;
+        const mA = Math.max(za < 0.5 ? 1 : 0, Math.ceil((za - vOff) / fh0 - 1e-6)), mB = Math.floor((zm - vOff) / fh0 + 1e-6) - 2;
+        // a loggia is a room wide: on a front of narrow bays it takes two or three
+        const G = bwR >= 2.4 ? 1 : bwR >= 1.2 ? 2 : 3;
+        const logRun = !!f.loggia && zw <= 80 && bays >= 3 * G && mB >= mA;
+        // solid and open spans of G bays in turn, solid at both ends
+        const logAt = (k: number) => { const j = Math.floor(k / G); return logRun && j % 2 === 1 && (j + 2) * G <= bays ? j * G : -1; };
+        const isLog = (k: number) => { const s0 = logAt(k); if (s0 < 0) return false; for (let q = s0; q < s0 + G; q++) if (isAlt(q)) return false; return true; };
+        if ((!sec || tops) && !logRun) {
+          if (zm > za + 0.01) W.quad([a[0], a[1], za], [b[0], b[1], za], [b[0], b[1], zm], [a[0], a[1], zm], n,
+            [[u0, v0], [u1, v0], [u1, vm], [u0, vm]], tE);
+        }
+        const altT = W2 ? [tAlt[0] * (tE[0] / (tn[0] || 1)), tAlt[1] * (tE[1] / (tn[1] || 1)), tAlt[2] * (tE[2] / (tn[2] || 1))] : tE;
+        if (W2) W2.aoH = W.aoH;
+        if (W2 && tops && zb > zS + 0.01) {
+          const zc = Math.max(za, zS), vc = (zc - vOff) / f.floorH;
+          W2.quad([a[0], a[1], zc], [b[0], b[1], zc], [b[0], b[1], zb], [a[0], a[1], zb], n, [[u0, vc], [u1, vc], [u1, v1], [u0, v1]], altT);
+        }
+        if (W2 && !tops) {
+          const P = (t: number, o: number, z: number) => [a[0] + ux0 * t + n[0] * o, a[1] + uy0 * t + n[1] * o, z];
+          const prevAlt = altBay(baysOf((i - 1 + rr.length) % rr.length), baysOf((i - 1 + rr.length) % rr.length) - 1);
+          const nextAlt = altBay(baysOf((i + 1) % rr.length), 0);
+          for (let k0 = 0; k0 < bays;) {
+            const alt = isAlt(k0);
+            let k1 = k0 + 1; while (k1 < bays && isAlt(k1) === alt) k1++;
+            const tA = k0 * bwR, tB = k1 * bwR, ua = u0 + k0, ub = u0 + k1;
+            if (!alt) {
+              if (!logRun) W.quad(P(tA, 0, za), P(tB, 0, za), P(tB, 0, zb), P(tA, 0, zb), n, [[ua, v0], [ub, v0], [ub, v1], [ua, v1]], tE);
+            } else {
+              const o = SEC_OUT, dU = o / bwR;
+              // at a corner where the next front's section turns too, run
+              // out to meet it; anywhere else close the side with a cheek
+              const meetA = k0 === 0 && prevAlt, meetB = k1 === bays && nextAlt;
+              const sA = meetA ? tA - o : tA, sB = meetB ? tB + o : tB;
+              const va = meetA ? ua - dU : ua, vb = meetB ? ub + dU : ub;
+              W2.quad(P(sA, o, za), P(sB, o, za), P(sB, o, zb), P(sA, o, zb), n, [[va, v0], [vb, v0], [vb, v1], [va, v1]], altT);
+              if (!meetA) W2.quad(P(tA, 0, za), P(tA, o, za), P(tA, o, zb), P(tA, 0, zb), [-ux0, -uy0, 0], [[ua - dU, v0], [ua, v0], [ua, v1], [ua - dU, v1]], altT);
+              if (!meetB) W2.quad(P(tB, o, za), P(tB, 0, za), P(tB, 0, zb), P(tB, o, zb), [ux0, uy0, 0], [[ub, v0], [ub + dU, v0], [ub + dU, v1], [ub, v1]], altT);
+              const dV = o / f.floorH;
+              W2.quad(P(sA, o, zb), P(sB, o, zb), P(sB, 0, zb), P(sA, 0, zb), [0, 0, 1], [[va, v1 - dV], [vb, v1 - dV], [vb, v1], [va, v1]], altT);
+              if (za > 0.3) W2.quad(P(sA, 0, za), P(sB, 0, za), P(sB, o, za), P(sA, o, za), [0, 0, -1], [[va, v0], [vb, v0], [vb, v0 + dV], [va, v0 + dV]], altT);
+            }
+            k0 = k1;
+          }
+        }
+        if (logRun) {
+          const P = (t: number, o: number, z: number) => [a[0] + ux0 * t + n[0] * o, a[1] + uy0 * t + n[1] * o, z];
+          const V = (z: number) => (z - vOff) / fh0;
+          const zL0 = vOff + mA * fh0, zL1 = vOff + (mB + 1) * fh0;
+          const D = Math.min(1.6, 0.45 * bwR), RAIL = 1.05, BEAM = 0.3;
+          const pw = Math.max(0.06, Math.min(0.12, f.win.x0 * 0.8));
+          const sh = (k: number) => [tE[0] * k, tE[1] * k, tE[2] * k];
+          const tBack = sh(0.46), tCheek = sh(0.56), tFloor = sh(0.72), tCeil = sh(0.4);
+          // the plain wall between one storey's windows and the next's (the
+          // texture's spandrel band), for the parts of a loggia that have no window
+          const band = (m: number): [number, number] => [m - f.win.y0 + 0.02, m + 1 - f.win.y1 - 0.02];
+          const plain = (tA: number, tB: number, zA: number, zB: number, m: number, uA: number, uB: number) => {
+            const [b0, b1] = band(m), s0 = zA - (vOff + m * fh0 - BEAM), s1 = zB - (vOff + m * fh0 - BEAM), span = RAIL + BEAM;
+            const vA = b0 + (b1 - b0) * s0 / span, vB = b0 + (b1 - b0) * s1 / span;
+            W.quad(P(tA, 0, zA), P(tB, 0, zA), P(tB, 0, zB), P(tA, 0, zB), n, [[uA, vA], [uB, vA], [uB, vB], [uA, vB]], tE);
+          };
+          for (let k0 = 0; k0 < bays;) {
+            if (isAlt(k0)) { k0++; continue; }
+            if (!isLog(k0)) {
+              let k1 = k0 + 1; while (k1 < bays && !isAlt(k1) && !isLog(k1)) k1++;
+              const tA = k0 * bwR, tB = k1 * bwR;
+              W.quad(P(tA, 0, za), P(tB, 0, za), P(tB, 0, zm), P(tA, 0, zm), n, [[u0 + k0, v0], [u0 + k1, v0], [u0 + k1, vm], [u0 + k0, vm]], tE);
+              k0 = k1; continue;
+            }
+            const k = k0, uk = u0 + k, tA = k * bwR, tB = (k + G) * bwR, tI = (k + pw) * bwR, tJ = (k + G - pw) * bwR;
+            const quadAt = (z0: number, z1: number, ta: number, tb: number, ua: number, ub: number) =>
+              W.quad(P(ta, 0, z0), P(tb, 0, z0), P(tb, 0, z1), P(ta, 0, z1), n, [[ua, V(z0)], [ub, V(z0)], [ub, V(z1)], [ua, V(z1)]], tE);
+            // the wall under and over the open storeys, and the slim piers each side
+            if (zL0 > za + 0.01) quadAt(za, zL0, tA, tB, uk, uk + G);
+            if (zm > zL1 + 0.01) quadAt(zL1, zm, tA, tB, uk, uk + G);
+            quadAt(zL0, zL1, tA, tI, uk, uk + pw);
+            quadAt(zL0, zL1, tJ, tB, uk + G - pw, uk + G);
+            // the room's own surfaces: a sliver of plain wall under the
+            // window's sill and over the storey's band course, nearly one colour
+            const pA = uk + 0.3, pB = uk + 0.7, plainLo = 1 - f.win.y1 - 0.12 > 0.04;
+            for (let m = mA; m <= mB + 1; m++) {
+              const zf = vOff + m * fh0;
+              // the parapet under the opening and the beam over the one below
+              const zA = Math.max(zL0, zf - BEAM), zB = Math.min(zL1, zf + RAIL);
+              if (zB > zA + 0.01) plain(tI, tJ, zA, zB, m, uk + pw, uk + G - pw);
+              if (m > mB) break;
+              const zo = zf + RAIL, zc = zf + fh0 - BEAM;
+              const p0 = plainLo ? m + 0.08 : m + 1 - f.win.y0 + 0.02, p1 = plainLo ? m + 1 - f.win.y1 - 0.04 : m + 1 - f.win.y0 + 0.05;
+              // the room's back wall, with its window, in the shade of the loggia
+              W.quad(P(tI, -D, zf), P(tJ, -D, zf), P(tJ, -D, zc), P(tI, -D, zc), n, [[uk + pw, V(zf)], [uk + G - pw, V(zf)], [uk + G - pw, V(zc)], [uk + pw, V(zc)]], tBack);
+              // its sides
+              W.quad(P(tI, 0, zf), P(tI, -D, zf), P(tI, -D, zc), P(tI, 0, zc), [ux0, uy0, 0], [[pA, p0], [pB, p0], [pB, p1], [pA, p1]], tCheek);
+              W.quad(P(tJ, -D, zf), P(tJ, 0, zf), P(tJ, 0, zc), P(tJ, -D, zc), [-ux0, -uy0, 0], [[pA, p0], [pB, p0], [pB, p1], [pA, p1]], tCheek);
+              // the floor behind the parapet, the parapet's coping, the ceiling
+              W.quad(P(tI, -0.15, zf + 0.02), P(tJ, -0.15, zf + 0.02), P(tJ, -D, zf + 0.02), P(tI, -D, zf + 0.02), [0, 0, 1], [[pA, p0], [pB, p0], [pB, p1], [pA, p1]], tFloor);
+              W.quad(P(tI, 0, zo), P(tJ, 0, zo), P(tJ, -0.15, zo), P(tI, -0.15, zo), [0, 0, 1], [[pA, p0], [pB, p0], [pB, p1], [pA, p1]], tE);
+              W.quad(P(tI, -D, zc), P(tJ, -D, zc), P(tJ, 0, zc), P(tI, 0, zc), [0, 0, -1], [[pA, p0], [pB, p0], [pB, p1], [pA, p1]], tCeil);
+              // the parapet's inner face, seen from above
+              W.quad(P(tJ, -0.15, zf), P(tI, -0.15, zf), P(tI, -0.15, zo), P(tJ, -0.15, zo), [-n[0], -n[1], 0], [[pA, p0], [pB, p0], [pB, p1], [pA, p1]], tCheek);
+            }
+            k0 += G;
+          }
+        }
+        // PIERS THAT STAND OUT (graphics pass, Dec 2026: "more 3d depth on
+        // their facade"). A deco tower, a stripped-classical courthouse, a
+        // Sullivan front: the pier between the bays is a real thing a foot
+        // proud of the spandrels, so the wall shades in vertical stripes as
+        // the sun comes round and its edge breaks the silhouette. Laid on the
+        // inner bay lines of the run (a corner keeps its own edge) for the run's
+        // whole height: the painted pier as the front face, two sides and a
+        // cap, four quads a bay whatever the height — cheap where the windows
+        // would not be.
+        // THE FLOOR LINE AS A LEDGE. The stone band or corbelled brick
+        // course facadeDetail paints at the foot of every storey stands out
+        // as a real ledge, the painted band its front, with a lit top: a
+        // horizontal shadow line every floor as the sun climbs. Run a little
+        // past each end, so two walls' ledges meet round a corner.
+        if (f.belt) {
+          const [b0, b1, out] = f.belt, ux = dx / L, uy = dy / L;
+          const P = (t: number, o: number, z: number) => [a[0] + ux * t + n[0] * o, a[1] + uy * t + n[1] * o, z];
+          for (let k0 = 0; k0 < bays;) {
+            if (isAlt(k0)) { k0++; continue; }
+            let k1 = k0 + 1; while (k1 < bays && !isAlt(k1)) k1++;
+            const t0 = k0 === 0 ? -out : k0 * bwR, t1 = k1 === bays ? L + out : k1 * bwR, ua = u0 + t0 / bwR, ub = u0 + t1 / bwR;
+            for (let m = Math.ceil(v0 - b0); m + b1 <= v1; m++) {
+              const z0 = vOff + (m + b0) * f.floorH, z1 = vOff + (m + b1) * f.floorH;
+              if (z0 < za + 0.3 || z1 > zS) continue;
+              const va = m + b0, vb = m + b1;
+              W.quad(P(t0, out, z0), P(t1, out, z0), P(t1, out, z1), P(t0, out, z1), n, [[ua, va], [ub, va], [ub, vb], [ua, vb]], tE);
+              W.quad(P(t0, out, z1), P(t1, out, z1), P(t1, 0, z1), P(t0, 0, z1), [0, 0, 1], [[ua, vb - 0.01], [ub, vb - 0.01], [ub, vb], [ua, vb]], tE);
+            }
+            k0 = k1;
+          }
+        }
+        if (f.pier && bays >= 2 && Math.min(zb, zS) - za > 1) {
+          const [hw, out] = f.pier, bw = L / bays, ux = dx / L, uy = dy / L;
+          const P = (t: number, o: number, z: number) => [a[0] + ux * t + n[0] * o, a[1] + uy * t + n[1] * o, z];
+          const dU = Math.min(hw, out / bw) * 0.5, dV = out / f.floorH;
+          const zb = Math.min(zm, zS), v1 = (zb - vOff) / f.floorH;
+          for (let k = 1; k < bays; k++) {
+            if (isAlt(k - 1) || isAlt(k)) continue;
+            const tL = (k - hw) * bw, tR = (k + hw) * bw, uL = u0 + k - hw, uR = u0 + k + hw;
+            W.quad(P(tL, out, za), P(tR, out, za), P(tR, out, zb), P(tL, out, zb), n, [[uL, v0], [uR, v0], [uR, v1], [uL, v1]], tE);
+            W.quad(P(tL, 0, za), P(tL, out, za), P(tL, out, zb), P(tL, 0, zb), [-ux, -uy, 0], [[uL, v0], [uL + dU, v0], [uL + dU, v1], [uL, v1]], tE);
+            W.quad(P(tR, out, za), P(tR, 0, za), P(tR, 0, zb), P(tR, out, zb), [ux, uy, 0], [[uR - dU, v0], [uR, v0], [uR, v1], [uR - dU, v1]], tE);
+            W.quad(P(tL, out, zb), P(tR, out, zb), P(tR, 0, zb), P(tL, 0, zb), [0, 0, 1], [[uL, v1 - dV], [uR, v1 - dV], [uR, v1], [uL, v1]], tE);
+          }
+        }
+        if (za < 0.5 && bbl && !f.glass && !NO_BASE.has(f.key.split(/[#@]/)[0]) && zb - za > 2) {
+          const out = f.masonry ? 0.06 : 0.04, u: P2 = [dx / L, dy / L];
+          // no higher than the ground storey's sills
+          const sill = vOff + (Math.floor(v0) + 1 - f.win.y1) * f.floorH - za - 0.06;
+          const h = Math.min(f.masonry ? 0.8 : 0.45, sill);
+          if (h > 0.2) relief.push({ a, u, n: [n[0], n[1]], t0: -out, t1: L + out, z: za, h, out, col: baseCol });
+        }
+        // FLOOR BANDS (BuildingDesign.depth): the slab edge run out past the
+        // wall as a white ledge at every floor, the 2010s apartment block's
+        // stripes. Drawn with the sills, in the trim.
+        if (f.bands && L >= 1.5) {
+          const u: P2 = [dx / L, dy / L];
+          for (let m = Math.ceil(v0); vOff + m * f.floorH < zb - 0.5; m++) {
+            const z = vOff + m * f.floorH - 0.18;
+            if (z < za + 0.5) continue;
+            // over a proud second-material section the ledge steps out with it
+            for (let k0 = 0; k0 < bays;) {
+              const alt = isAlt(k0);
+              let k1 = k0 + 1; while (k1 < bays && isAlt(k1) === alt) k1++;
+              const out = alt ? 0.22 + SEC_OUT : 0.22;
+              relief.push({ a, u, n: [n[0], n[1]], t0: k0 === 0 ? -out : k0 * bwR, t1: k1 === bays ? L + out : k1 * bwR, z, h: 0.36, out });
+              k0 = k1;
+            }
+          }
+        }
+        // THE SUNSHADE. A streamline eyebrow or a 1950s brise-soleil: a thin
+        // ledge just over each storey's windows, the run's whole length,
+        // throwing a band of shade down the glass under it. Drawn with the
+        // sills (front and top), so it takes the trim's paint.
+        if (f.brow && zw <= 60 && L >= 1.5 && hash01(seedK ^ 0xb40e, 3) < f.brow[0]) {
+          const u: P2 = [dx / L, dy / L];
+          for (let m = Math.floor(v0); m < v1; m++) {
+            const zt = vOff + (m + 1 - f.win.y0) * f.floorH + 0.04;
+            if (zt < za + 0.5 || zt + 0.12 > zb - 0.05) continue;
+            relief.push({ a, u, n: [n[0], n[1]], t0: 0, t1: L, z: zt, h: 0.12, out: f.brow[1] });
+          }
+        }
+        // THE POP-OUT FRAME. A 2010s panel front hangs a box frame round some
+        // of its windows, a foot or more proud: head, sill and two cheeks,
+        // following the stagger the texture paints the windows with. One
+        // colour a building: the frame's dark metal, white, or weathering
+        // steel.
+        if (f.pop && zw <= 60 && L >= 1.5) {
+          const [share, out] = f.pop, bw = L / bays, u: P2 = [dx / L, dy / L];
+          const pc = hash01(seedK ^ 0x90b, 5);
+          const lin = pc < 0.55 ? new THREE.Color(f.frameCol) : pc < 0.8 ? new THREE.Color(0.86, 0.86, 0.84) : new THREE.Color(0.34, 0.15, 0.07);
+          const col = [lin.r / TRIM_LIN[0], lin.g / TRIM_LIN[1], lin.b / TRIM_LIN[2]];
+          const th = 0.09;
+          for (let m = Math.floor(v0); m < v1; m++) {
+            const zs = vOff + (m + 1 - f.win.y1) * f.floorH, zt = vOff + (m + 1 - f.win.y0) * f.floorH;
+            if (zs < za + 0.3 || zt + th > zb - 0.05 || zt > zS) continue;
+            const by = ((m % 2) + 2) % 2;
+            for (let k = 0; k < bays; k++) {
+              if (isAlt(k) || isLog(k)) continue;
+              if (hash01((seedK ^ 0x90c) + (u0 + k) * 131 + m * 7919, 3) >= share) continue;
+              const bx = ((u0 + k) % 2 + 2) % 2;
+              const j = Math.max(-f.win.x0 + 0.03, Math.min(1 - f.win.x1 - 0.03, [-1, 0.6, 0.3, -0.8][bx + 2 * by] * f.jit));
+              const tA = (k + f.win.x0 + j) * bw - th, tB = (k + f.win.x1 + j) * bw + th;
+              relief.push({ a, u, n: [n[0], n[1]], t0: tA, t1: tB, z: zt, h: th, out, col });
+              relief.push({ a, u, n: [n[0], n[1]], t0: tA, t1: tB, z: zs - th, h: th, out, col });
+              relief.push({ a, u, n: [n[0], n[1]], t0: tA, t1: tA + th, z: zs, h: zt - zs, out, col, v: true });
+              relief.push({ a, u, n: [n[0], n[1]], t0: tB - th, t1: tB, z: zs, h: zt - zs, out, col, v: true });
+            }
+          }
+        }
         // the sills and lintels of this run, a storey at a time, only for
         // whole windows inside it; up to 60 m, past which they are too small
         // to see from any camera the game uses
@@ -4200,8 +5213,9 @@ export class RealCityLayer {
           const hood = f.lintel === "hood" || f.lintel === "pediment";
           for (let m = Math.floor(v0); m < v1; m++) {
             const zs = vOff + (m + 1 - f.win.y1) * f.floorH, zt = vOff + (m + 1 - f.win.y0) * f.floorH;
-            if (zs < za + 0.2 || zt > zb - 0.1) continue;
+            if (zs < za + 0.2 || zt > zb - 0.1 || zt > zS) continue;
             for (let k = 0; k < bays; k++) {
+              if (isAlt(k) || isLog(k)) continue;
               const tc = (k + (f.win.x0 + f.win.x1) / 2) * bw;
               relief.push({ a, u, n: [n[0], n[1]], t0: tc - ww / 2 - 0.12, t1: tc + ww / 2 + 0.12, z: zs - 0.09, h: 0.09, out: f.masonry ? 0.11 : 0.07 });
               if (lin) relief.push({ a, u, n: [n[0], n[1]], t0: tc - ww / 2 - (hood ? 0.2 : 0.1), t1: tc + ww / 2 + (hood ? 0.2 : 0.1), z: zt, h: hood ? 0.24 : 0.18, out: hood ? 0.15 : 0.07 });
@@ -4211,6 +5225,7 @@ export class RealCityLayer {
       }
       W.aoH = 3.5;
       this.note(bbl, wallName, w0);
+      if (W2) { W2.aoH = 3.5; this.note(bbl, "w:" + sec!.facade, w2); }
     };
     // ---- what hangs on the street front ------------------------------------
     // Fire escapes zig-zag down the old brick walk-ups, on the longest wall,
@@ -4345,7 +5360,7 @@ export class RealCityLayer {
       let tris: number[][] = [];
       try { tris = THREE.ShapeUtils.triangulateShape(inner.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch { tris = []; }
       for (const t of tris) R.tri([inner[t[0]][0], inner[t[0]][1], z1], [inner[t[1]][0], inner[t[1]][1], z1], [inner[t[2]][0], inner[t[2]][1], z1], [0, 0, 1], rc);
-    } else if (pitched && ring.length === 4 && (ov?.roof ? ov.roof === "hip"
+    } else if (pitched && ring.length === 4 && (hip || ov?.roof ? hip || ov!.roof === "hip"
       : famKey === "clapboard" ? hash01(seedK ^ 0x41b, 5) < 0.5 : hash01(seedK ^ 0x41b, 5) < 0.3)) {
       // A HIP: the same ridge, pulled in from both ends, every side a slope
       const { A, B, C, D, ll } = longSide();
@@ -4383,10 +5398,14 @@ export class RealCityLayer {
     } else {
       let tris: number[][] = [];
       try { tris = THREE.ShapeUtils.triangulateShape(ring.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch { tris = []; }
+      // the deck in its own roofing's texture (the membrane's is "roof")
+      const kind = roofKind(famKey, cls, false, seedK), dn = kind === "membrane" ? "roof" : "roof:" + kind;
+      const RD = this.buf(dn), d0 = RD.count;
       for (const t of tris) {
         const p = t.map((i) => [ring[i][0], ring[i][1], z1]);
-        R.tri(p[0], p[1], p[2], [0, 0, 1], rc);
+        RD.tri(p[0], p[1], p[2], [0, 0, 1], rc);
       }
+      if (dn !== "roof") this.note(bbl, dn, d0);
     }
     this.note(bbl, "roof", r0);
 
@@ -4432,12 +5451,20 @@ export class RealCityLayer {
       for (const r of relief) {
         const P = (t: number, o: number, z: number) => [r.a[0] + r.u[0] * t + r.n[0] * o, r.a[1] + r.u[1] * t + r.n[1] * o, z];
         const z0r = r.z, z1r = r.z + r.h, o = r.out;
-        RB.quad(P(r.t0, o, z0r), P(r.t1, o, z0r), P(r.t1, o, z1r), P(r.t0, o, z1r), [r.n[0], r.n[1], 0], q, col);
-        RB.quad(P(r.t0, o, z1r), P(r.t1, o, z1r), P(r.t1, 0, z1r), P(r.t0, 0, z1r), [0, 0, 1], q, col);
+        const c = r.col ?? col;
+        RB.quad(P(r.t0, o, z0r), P(r.t1, o, z0r), P(r.t1, o, z1r), P(r.t0, o, z1r), [r.n[0], r.n[1], 0], q, c);
+        if (r.v) {
+          // an upright (a pop-out frame's cheek): its two sides instead of a top
+          RB.quad(P(r.t0, 0, z0r), P(r.t0, o, z0r), P(r.t0, o, z1r), P(r.t0, 0, z1r), [-r.u[0], -r.u[1], 0], q, c);
+          RB.quad(P(r.t1, o, z0r), P(r.t1, 0, z0r), P(r.t1, 0, z1r), P(r.t1, o, z1r), [r.u[0], r.u[1], 0], q, c);
+        } else RB.quad(P(r.t0, o, z1r), P(r.t1, o, z1r), P(r.t1, 0, z1r), P(r.t0, 0, z1r), [0, 0, 1], q, c);
       }
       this.note(bbl, "relief", r0);
     }
-    if (cls === "multifamily" && z0 < 0.5 && plant && bbl && !(WALKUP.has(famKey) && z1 < 34)) this.balconies(ring, famKey, style, year, mainV.lo, mainV.vOff, zw, seedK, bbl);
+    // the player's depth takes the place of the period's balconies: theirs on every bay, or none
+    if (depth) { if (depth === "balconies" && z0 < 0.5 && plant && bbl) this.balconies(ring, famKey, style, year, mainV.lo, mainV.vOff, zw, seedK, bbl, true); }
+    else if (cls === "multifamily" && z0 < 0.5 && plant && bbl && !(WALKUP.has(famKey) && z1 < 34)) this.balconies(ring, famKey, style, year, mainV.lo, mainV.vOff, zw, seedK, bbl);
+    if (depth === "bays" && z0 < 0.5 && plant && bbl && zw > 7) this.popOuts(ring, famKey, seedK, zw, bbl, true);
     if (fam.masonry) {
       if (crown && zw - z0 > 4 && !pitched) {
         if (corn === 1 || mans) {
@@ -4516,6 +5543,21 @@ export class RealCityLayer {
       const ph = fam.masonry ? 1.0 : fam.glass ? 0.5 : 0.75;
       const po = fam.masonry ? 0.18 : 0.1;
       const q = [[0, 0], [1, 0], [1, 1], [0, 1]], zt = z1 + ph;
+      // THE PARAPET IS THE WALL GOING ON UP. Its outside face was the trim's
+      // cream, so every roof wore the same thick pale rim and the city read as
+      // a card model. A brick front's parapet is brick, a panel front's is
+      // panel: the outside face is the wall's own material, cut from the plain
+      // band between one storey's heads and the next one's sills (squeezed into
+      // it where the parapet is taller). Only the coping on top keeps the trim,
+      // and the inside face is the roofing turned up it. Curtain walls keep
+      // their dark cap.
+      const own = !fam.glass;
+      const fkP = ov?.variant ?? this.variantOf(famKey, seedK), fP = this.families[fkP];
+      const WP = own ? this.buf("w:" + fkP) : null, w0P = WP ? WP.count : 0;
+      const R3 = this.buf("roof"), r0P = R3.count;
+      const vA = 1 - fP.win.y0 + 0.08, span = Math.max(0.05, fP.win.y0 + 1 - fP.win.y1 - 0.14);
+      const vB = vA + Math.min(span, ph / fP.floorH);
+      let uRunP = 0;
       for (let i = 0; i < ring.length; i++) {
         const a = ring[i], b = ring[(i + 1) % ring.length];
         const dx = b[0] - a[0], dy = b[1] - a[1];
@@ -4524,10 +5566,19 @@ export class RealCityLayer {
         const nx = dy / L, ny = -dx / L;
         const A = [a[0] + nx * po, a[1] + ny * po], B = [b[0] + nx * po, b[1] + ny * po];
         // outside, coping, inside — its underside sits on the wall and is never seen
-        T.quad([A[0], A[1], z1], [B[0], B[1], z1], [B[0], B[1], zt], [A[0], A[1], zt], [nx, ny, 0], q, white);
+        if (WP) {
+          const bays = Math.max(1, Math.round(L / fP.bayW)), u0 = uRunP; uRunP += bays;
+          WP.aoH = 3.5;
+          WP.painted(livery, () => WP.quad([A[0], A[1], z1], [B[0], B[1], z1], [B[0], B[1], zt], [A[0], A[1], zt], [nx, ny, 0],
+            [[u0, vA], [u0 + bays, vA], [u0 + bays, vB], [u0, vB]], tint));
+        } else T.quad([A[0], A[1], z1], [B[0], B[1], z1], [B[0], B[1], zt], [A[0], A[1], zt], [nx, ny, 0], q, white);
         T.quad([a[0], a[1], zt], [A[0], A[1], zt], [B[0], B[1], zt], [b[0], b[1], zt], [0, 0, 1], q, white);
-        T.quad([b[0], b[1], z1], [a[0], a[1], z1], [a[0], a[1], zt], [b[0], b[1], zt], [-nx, -ny, 0], q, [0.82, 0.82, 0.82]);
+        if (own) R3.quad([b[0], b[1], z1], [a[0], a[1], z1], [a[0], a[1], zt], [b[0], b[1], zt], [-nx, -ny, 0],
+          [[0, 0], [L * 0.25, 0], [L * 0.25, ph * 0.25], [0, ph * 0.25]], rc.map((c) => c * 0.9));
+        else T.quad([b[0], b[1], z1], [a[0], a[1], z1], [a[0], a[1], zt], [b[0], b[1], zt], [-nx, -ny, 0], q, [0.82, 0.82, 0.82]);
       }
+      if (WP) this.note(bbl, "w:" + fkP, w0P);
+      this.note(bbl, "roof", r0P);
     }
     this.note(bbl, fam.glass ? "dark" : "trim", t0);
     if (bbl && z0 < 0.5 && crown && !pitched && !mans) {
@@ -4590,10 +5641,20 @@ export class RealCityLayer {
         let li = 0, ll = -1;
         for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > ll) { ll = L; li = i; } }
         const ux = (ring[(li + 1) % ring.length][0] - ring[li][0]) / ll, uy = (ring[(li + 1) % ring.length][1] - ring[li][1]) / ll;
-        const zp = z1 + 0.12, p0 = R.count;
+        const p0 = R.count;
+        // Two patches at one height where they overlap is z-fighting: the
+        // GPU flips between them pixel by pixel, a jagged stair-step edge on
+        // the roof. So a patch never overlaps another (all lie square to the
+        // long wall, so the test is in its own axes), and each lies a
+        // centimetre over the last for any edge they share.
+        const laid: number[][] = [];
         const patch = (q: P2, a: number, b: number, col: number[]) => {
+          const pu = (q[0] - cx) * ux + (q[1] - cy) * uy, pv = -(q[0] - cx) * uy + (q[1] - cy) * ux;
+          if (laid.some(([u, v, A, B]) => Math.abs(u - pu) < A + a + 0.3 && Math.abs(v - pv) < B + b + 0.3)) return false;
+          const zp = z1 + 0.12 + 0.01 * laid.length;
           const c = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([u, v]) => [q[0] + ux * u - uy * v, q[1] + uy * u + ux * v, zp]);
           if (!c.every(([x, y]) => inside(x, y))) return false;
+          laid.push([pu, pv, a, b]);
           R.quad(c[0], c[1], c[2], c[3], [0, 0, 1], c.map((p) => [p[0] * 0.25, p[1] * 0.25]), col);
           return true;
         };
@@ -4601,17 +5662,17 @@ export class RealCityLayer {
         if (green) {
           // most of the deck planted, in two or three beds with paths between
           const beds = 2 + (rnd() < 0.5 ? 1 : 0);
-          for (let i = 0; i < beds; i++) { const q = spot(0.05, 0.45); if (q) patch(q, 3 + rnd() * Math.min(10, ll * 0.22), 2.5 + rnd() * 5, [0.5 + rnd() * 0.12, 0.72 + rnd() * 0.12, 0.38]); }
+          for (let i = 0; i < beds; i++) for (let t = 0; t < 3; t++) { const q = spot(0.05, 0.45); if (q && patch(q, 3 + rnd() * Math.min(10, ll * 0.22), 2.5 + rnd() * 5, [0.5 + rnd() * 0.12, 0.72 + rnd() * 0.12, 0.38])) break; }
           this.feat("greenroof", bbl);
         }
         // re-covered sections, dark tar or pale new membrane, big enough to
         // read from the street-view camera; walkway pads in pale strips
         const n = Math.min(6, 2 + Math.floor(area / 450));
-        for (let i = 0; i < n; i++) {
+        for (let i = 0; i < n; i++) for (let t = 0; t < 3; t++) {
           const q = spot(0.05, 0.7), j = rnd() < 0.5 ? 0.62 + rnd() * 0.14 : 1.18 + rnd() * 0.16;
-          if (q) patch(q, 3 + rnd() * Math.min(14, ll * 0.32), 2.5 + rnd() * 7, [rc[0] * j, rc[1] * j, rc[2] * j]);
+          if (q && patch(q, 3 + rnd() * Math.min(14, ll * 0.32), 2.5 + rnd() * 7, [rc[0] * j, rc[1] * j, rc[2] * j])) break;
         }
-        for (let i = 0; i < 2; i++) { const q = spot(0.1, 0.55); if (q) patch(q, Math.min(ll * 0.35, 12), 0.5, [rc[0] * 1.35, rc[1] * 1.35, rc[2] * 1.32]); }
+        for (let i = 0; i < 2; i++) for (let t = 0; t < 3; t++) { const q = spot(0.1, 0.55); if (q && patch(q, Math.min(ll * 0.35, 12), 0.5, [rc[0] * 1.35, rc[1] * 1.35, rc[2] * 1.32])) break; }
         this.note(bbl, "roof", p0);
       }
       // the stair bulkhead is built of what the building is: a soft brick on
@@ -4756,6 +5817,144 @@ export class RealCityLayer {
    * and a self-seeded tree or two. Hung on the deed, so it clears on building.
    */
   /**
+   * A SURFACE CAR PARK, LAID OUT AS ONE IS. The lots were a flat grey sheet
+   * with a stripe tiled on a five-metre world grid and cars set down in a
+   * band along one side: every vacant lot downtown the same lot. A real one
+   * is designed: 2.6 m bays 5 m deep either side of a 6.6 m aisle (90°), or
+   * herringbone bays off one-way aisles (60°), squared to the street it is
+   * entered from; planted islands at the row ends and lamp standards down
+   * the aisles on the better-kept ones; and it fills from the entrance back,
+   * more fully where the street is busier. Each lot rolls its own layout,
+   * paint and fill from its deed, so the same lot looks the same every load.
+   *  - "asphalt" / "concrete": painted white bays, islands and lamps on some;
+   *  - "gravel": a temporary lot on crushed stone, no paint, parked by eye;
+   *  - "old": the paint all but gone, and only a car or two left in it.
+   */
+  private designLot(ring: P2[], k: number, ds: number, kind: "asphalt" | "concrete" | "gravel" | "old", paint: Buf) {
+    let rs = (Math.imul(k ^ 0x2c1b3c6d, 2246822519) >>> 0) % 2147483646 + 1;
+    const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
+    const inP = (x: number, y: number) => { let ins = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / ((yj - yi) || 1e-15) + xi) ins = !ins; } return ins; };
+    // squared to the longest side (the street front, near enough)
+    let li = 0, ll = -1;
+    for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > ll) { ll = L; li = i; } }
+    if (ll < 12) return;
+    const O = ring[li], b0 = ring[(li + 1) % ring.length];
+    const ux = (b0[0] - O[0]) / ll, uy = (b0[1] - O[1]) / ll, nx = -uy, ny = ux;   // n points into a CCW ring
+    let t0 = Infinity, t1 = -Infinity, r1 = 0;
+    for (const [x, y] of ring) { const t = (x - O[0]) * ux + (y - O[1]) * uy, r = (x - O[0]) * nx + (y - O[1]) * ny; t0 = Math.min(t0, t); t1 = Math.max(t1, t); r1 = Math.max(r1, r); }
+    const P = (t: number, r: number): P2 => [O[0] + ux * t + nx * r, O[1] + uy * t + ny * r];
+    const okBox = (t: number, r: number, hw: number, hd: number) => {
+      for (const [dt, dr] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd], [0, 0]]) { const [x, y] = P(t + dt, r + dr); if (!inP(x, y)) return false; }
+      const [x, y] = P(t, r);
+      return this.clearOfBuildings(x, y, Math.max(hw, hd) + 0.4);
+    };
+    // the paint: white on asphalt, yellow on some, a ghost of either on an old lot
+    const old = kind === "old";
+    const yellow = !old && rnd() < 0.25;
+    const pc = old ? [0.66, 0.65, 0.6] : yellow ? [0.86, 0.72, 0.22] : kind === "concrete" ? [0.98, 0.98, 0.96] : [0.9, 0.9, 0.88];
+    const stripe = (ta: number, ra: number, tb: number, rb: number, w = 0.11) => {
+      if (kind === "gravel") return;
+      // an old lot's paint survives in pieces
+      if (old && rnd() < 0.45) return;
+      const dx = tb - ta, dr = rb - ra, L = Math.hypot(dx, dr) || 1;
+      const px = (-dr / L) * w / 2, pr = (dx / L) * w / 2;
+      const q = [P(ta + px, ra + pr), P(tb + px, rb + pr), P(tb - px, rb - pr), P(ta - px, ra - pr)];
+      const z = 0.034;
+      for (const i of [0, 1, 2, 0, 2, 3]) { paint.pos.push(q[i][0], q[i][1], z); paint.nrm.push(0, 0, 1); paint.uv.push(0, 0); paint.col.push(pc[0], pc[1], pc[2]); }
+    };
+    // THE LAYOUT. Herringbone on about a third of them; perimeter-only on a
+    // lot too shallow for a double row
+    const angled = !old && kind !== "gravel" && rnd() < 0.33;
+    const W = 2.6, D = angled ? 5.4 : 5.0, AISLE = angled ? 4.4 : 6.6;
+    const sinA = Math.sin(Math.PI / 3), cosA = Math.cos(Math.PI / 3);
+    const pitch = angled ? W / sinA : W;
+    // how full: busier streets fill it, and a fifth of lots are near empty whatever the street
+    const base = old ? (rnd() < 0.5 ? 0 : rnd() * 0.05) : Math.max(0.12, Math.min(0.95, 0.3 + (ds - 55) / 45 * 0.5 + (rnd() - 0.5) * 0.35));
+    const fill = !old && rnd() < 0.18 ? base * 0.3 : base;
+    const depth = Math.max(10, r1);
+    // car colours as they run on a real street: white, black, grey and silver most of all
+    const COLS: [number, number[]][] = [[0.24, [0.92, 0.92, 0.91]], [0.2, [0.07, 0.075, 0.08]], [0.17, [0.42, 0.43, 0.45]], [0.14, [0.7, 0.71, 0.73]], [0.09, [0.12, 0.2, 0.42]], [0.08, [0.55, 0.08, 0.07]], [0.04, [0.3, 0.33, 0.27]], [0.04, [0.52, 0.45, 0.36]]];
+    const colour = () => { let r = rnd(); for (const [p, c] of COLS) { r -= p; if (r <= 0) return c; } return COLS[0][1]; };
+    const dull = (c: number[]) => old ? c.map((v) => v * 0.7 + 0.12) : c;
+    const kindOf = () => { const r = rnd(); return r < 0.52 ? "lotcar" : r < 0.86 ? "lotsuv" : r < 0.94 ? "lotpickup" : "van"; };
+    const islands = !old && kind !== "gravel" && rnd() < 0.55;
+    const lamps = !old && kind !== "gravel" && rnd() < 0.7;
+    // rows: [bay][aisle][bay], repeated back from the front, a metre in from the line
+    const rows: { r: number; face: 1 | -1 }[] = [];
+    const rowAisles: number[] = [];
+    for (let r = 1.0; r + D <= depth - 0.6; ) {
+      rows.push({ r: r + D / 2, face: 1 });            // face: the way from the row's centre to its aisle (+n here)
+      if (r + D + AISLE + D > depth - 0.6) break;
+      rowAisles.push(r + D + AISLE / 2);
+      rows.push({ r: r + D + AISLE + D / 2, face: -1 });
+      r += 2 * D + AISLE + (kind === "gravel" ? 0.4 : 0);
+    }
+    if (!rows.length) return;
+    for (let ri = 0; ri < rows.length; ri++) {
+      const row = rows[ri];
+      // herringbone: both rows of an aisle lean the way the aisle runs; the next aisle runs back
+      const lean = angled ? ((Math.floor(ri / 2) % 2) ? -1 : 1) : 0;
+      let first = Infinity, last = -Infinity;
+      for (let t = t0 + 1.2 + pitch / 2; t + pitch / 2 < t1 - 1.2; t += pitch) {
+        const tt = kind === "gravel" ? t + (rnd() - 0.5) * 0.6 : t;
+        if (!okBox(tt, row.r, pitch / 2 + 0.1, D / 2)) continue;
+        first = Math.min(first, tt); last = Math.max(last, tt);
+        // the bay's lines: a divider each side (angled, its line follows the car)
+        const backR = row.r - row.face * (D / 2), aisleR = row.r + row.face * (D / 2);
+        const sk = angled ? lean * D * cosA / sinA / 2 : 0;
+        // back to aisle, leaning +lean·u: the line the car's axis follows (h below)
+        stripe(tt - pitch / 2 - sk, backR, tt - pitch / 2 + sk, aisleR);
+        // fill: thicker toward the front of the lot (the way in), thinner at the back
+        const front = 1.35 - 0.7 * Math.min(1, row.r / Math.max(12, depth));
+        if (rnd() < fill * front) {
+          const [x, y] = P(tt + (rnd() - 0.5) * 0.25, row.r + (rnd() - 0.5) * 0.3);
+          // nose in (toward the back of the bay, away from the aisle), mostly; one in eight backed in
+          let h = Math.atan2(-ny * row.face, -nx * row.face);
+          // the bay's divider runs along face·n + lean·cot60·u; turning face·n
+          // toward +lean·u is a clockwise turn when lean·face > 0 (n is u turned
+          // a quarter CCW), so the car turns the same way as its lines
+          if (angled) h -= lean * row.face * (Math.PI / 2 - Math.PI / 3);
+          if (rnd() < 0.12) h += Math.PI;
+          this.putInst(kindOf(), x, y, 0.04, 1, h + (rnd() - 0.5) * 0.06, "", dull(colour()));
+        }
+      }
+      if (first === Infinity) continue;
+      {
+        const sk = angled ? lean * D * cosA / sinA / 2 : 0;
+        const backR = row.r - row.face * (D / 2), aisleR = row.r + row.face * (D / 2);
+        stripe(last + pitch / 2 - sk, backR, last + pitch / 2 + sk, aisleR);
+        // the head line along the back of the bays: the front row's against the
+        // street, then one where two rows meet back to back (drawn once, by the
+        // second of the pair), and the last row's if it has no partner behind it
+        if (row.face === 1 || ri === rows.length - 1) stripe(first - pitch / 2, backR, last + pitch / 2, backR, 0.1);
+      }
+      // A PLANTED ISLAND at each end of a row: a kerbed bed and a tree in it
+      if (islands) for (const te of [first - pitch / 2 - 1.4, last + pitch / 2 + 1.4]) {
+        if (!okBox(te, row.r, 1.1, D / 2 - 0.4)) continue;
+        const [x, y] = P(te, row.r);
+        this.putInst("bush", x, y, 0.04, 0.7 + rnd() * 0.4, rnd() * 6.28, "", [0.27, 0.42, 0.18], 0.7);
+        if (rnd() < 0.7 && this.clearOfBuildings(x, y, 3)) { const sz = 0.6 + rnd() * 0.3; this.putInst("trunk", x, y, 0.04, sz, rnd() * 6.28); this.putInst("crown", x, y, 0.04, sz, rnd() * 6.28, "", [0.25 + rnd() * 0.06, 0.42 + rnd() * 0.08, 0.14]); }
+      }
+    }
+    // the aisles: lamp standards down the middle on the kept lots, and an
+    // arrow painted on a one-way aisle
+    for (let ai = 0; ai < rowAisles.length; ai++) {
+      const r = rowAisles[ai];
+      if (lamps) for (let t = t0 + 14; t < t1 - 8; t += 26 + rnd() * 6) {
+        if (!okBox(t, r, 0.4, 0.4)) continue;
+        const [x, y] = P(t, r);
+        this.putInst("lamp", x, y, 0.04, 1.25, Math.atan2(uy, ux));
+      }
+      if (angled) {
+        // traffic runs the way the bays open: a car drives on and turns less
+        // than a right angle into its bay, nose first
+        const dir = ai % 2 ? 1 : -1, t = (t0 + t1) / 2;
+        if (okBox(t, r, 2, 1)) { stripe(t - 1.6 * dir, r, t + 0.6 * dir, r, 0.18); stripe(t + 0.6 * dir, r, t - 0.1 * dir, r + 0.6, 0.16); stripe(t + 0.6 * dir, r, t - 0.1 * dir, r - 0.6, 0.16); }
+      }
+    }
+  }
+
+  /**
    * THE EDGE OF TOWN, DRESSED (round 29). An overgrown field: scrub clumps
    * all through it, thicker toward the boundary, young self-seeded trees, a
    * broken fence along part of the street side. An old parking lot: weeds
@@ -4856,20 +6055,40 @@ export class RealCityLayer {
   }
 
   /**
-   * WHAT IS ON THE GROUND ROUND A BUILDING (SKYLINE_LOOK_PLAN round 25).
-   * About a third of every built lot is open, and it showed MapLibre's block
-   * fill, which goes lawn-green in summer whatever stands there: a bank tower
-   * in a front lawn. Each built lot is now surfaced by what it is:
-   *  - an office or a shop: a plaza in large stone flags to the footway,
-   *    with a tree in a grate or a planter along the front where there is room;
-   *  - an apartment house before 1940 (walk-ups, courtyard blocks): paved
-   *    areaways and yards in concrete;
-   *  - an apartment house from 1940 on (the tower in the park, the garden
-   *    apartments, the houses): mown lawn, a paved walk from the street to
-   *    the door, a tree or two on a big lawn;
-   *  - industry: an asphalt work yard.
-   * The building stands on its own footprint, so only the open part shows.
-   * Hung on the deed, and collapsed away when the building is demolished.
+   * WHAT IS ON THE GROUND ROUND A BUILDING (SKYLINE_LOOK_PLAN round 25; the
+   * ground model of 2026-12-11).
+   *
+   * About a quarter of every built lot is open. It was one lawn, lot line to
+   * lot line, behind every office, shop and apartment house in town, with a
+   * strip of the use's paving along the street (owner, 2026-12-11: "right now
+   * it is often grass, and looks off"). The open part of a real lot is a few
+   * places, each there for a reason, and downtown almost none of it is lawn:
+   *
+   *  - THE YARD ITSELF, by use, age and district (the lot's demand score,
+   *    the one the vacant lots already read: 62 and up is downtown, under 38
+   *    the edge of town). Industry: an asphalt work yard. Offices and shops:
+   *    a concrete service court or an asphalt lot, never grass. Housing:
+   *    paved yards downtown, lawns and gardens at the edge, a mix between.
+   *  - THE FRONT, between the street and the building: a plaza in stone flags
+   *    for an office or a shop, concrete areaways before 1940, and after it
+   *    whatever the yard is, with a walk to the door across a lawn.
+   *  - A LAWN HAS EDGES: a paved apron along the building, and a hedge or a
+   *    fence on its lot lines, so two lawns never run into one field. A paved
+   *    yard shows a kerb on its lot lines for the same reason.
+   *  - A COURT, where the building faces itself across open ground: paved in
+   *    flags with planters and a tree, or a garden court with a path down the
+   *    middle. Never cars.
+   *  - BEHIND AND BESIDE (the old backLot): fenced gardens behind a pre-war
+   *    walk-up on a lawn, trees in pits and sheds in its paved yard; a service
+   *    yard behind an office or a shop; trailers and pallets behind industry.
+   *  - CARS ONLY WHERE A CAR CAN GET. A parking court is laid only where an
+   *    aisle 3.2 m wide runs clear from it to a street, and the drive is laid
+   *    with it. With no way in, the yard is a yard.
+   *
+   * One function for the stock that came with the city and for a building put
+   * up during the game (buildItem), which used to stand on nothing: the block
+   * fill showed, lawn green all summer. Hung on the deed, collapsed away when
+   * the building is demolished. Looks only.
    */
   private async lotGrounds() {
     const L = (this.ctx as { lots?: Record<string, P2[]> }).lots ?? {};
@@ -4879,115 +6098,19 @@ export class RealCityLayer {
       if (!base.has(v.b) || v.z0 < base.get(v.b)!.z0) base.set(v.b, v);
       top.set(v.b, Math.max(top.get(v.b) ?? 0, v.z1));
     }
-    // each building's ground-floor outlines, projected, counter-clockwise
+    // each building's ground-floor outlines, projected
     const outlines = new Map<string, P2[][]>();
     for (const v of this.volumes) {
       if (!v.b || v.k || v.d || v.z0 > 0.5) continue;
-      let r = v.r.map((q) => this.project(q));
-      if (ringArea(r) < 0) r = r.slice().reverse();
+      const r = v.r.map((q) => this.project(q));
       const l = outlines.get(v.b); if (l) l.push(r); else outlines.set(v.b, [r]);
     }
-    const lay = (B: Buf, ring: P2[], z: number, col: number[], uvOf?: (p: number[]) => number[]) => {
-      let tris: number[][] = [];
-      try { tris = THREE.ShapeUtils.triangulateShape(ring.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch { return; }
-      for (const t of tris) {
-        const p = t.map((i) => ring[i]);
-        const cr = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
-        const q = cr >= 0 ? p : [p[0], p[2], p[1]];
-        if (uvOf) B.face([[q[0][0], q[0][1], z], [q[1][0], q[1][1], z], [q[2][0], q[2][1], z]], [0, 0, 1], col, uvOf);
-        else B.tri([q[0][0], q[0][1], z], [q[1][0], q[1][1], z], [q[2][0], q[2][1], z], [0, 0, 1], col);
-      }
-    };
     let n = 0;
     for (const [bbl, v] of base) {
       if (++n % 60 === 0) await this.breathe();
       const ll = L[bbl];
       if (!ll || ll.length < 3) continue;
-      let ring = ll.map((q) => this.project(q));
-      if (ringArea(ring) < 0) ring = ring.slice().reverse();
-      const area = Math.abs(ringArea(ring));
-      if (area < 40) continue;
-      const k = keyOf(bbl), h = top.get(bbl) ?? v.z1, yr = v.y || 1950, cls = v.c;
-      const j = 0.94 + 0.12 * hash01(k ^ 0x6f1, 3);
-      // THE FRONT AND THE BACK (round 26). The whole lot in one surface paved
-      // the middle of every downtown block. The front, between the street and
-      // the building, takes the hard surface of the use; the rest of the lot,
-      // behind and beside it, is mostly grass: back gardens and courtyards,
-      // with a third of the commercial lots keeping a paved service yard.
-      const kind = cls === "industrial" ? "work" : cls === "office" || cls === "retail" ? "plaza" : yr < 1940 ? "pave" : "lawn";
-      // no paved square dropped in the middle of a lawn (it read as a checkerboard)
-      const back = kind === "work" ? "work" : "lawn";
-      {
-        const bn = "lot:" + back, BB = this.buf(bn), b0 = BB.count;
-        if (back === "lawn") {
-          // NO TWO LAWNS ALIKE (round 28): each lot its own grass, a shade
-          // off its neighbour's (the grass shader carries the rest)
-          const tone = LAWN_TONES[Math.floor(hash01(k ^ 0x1a3d, 5) * LAWN_TONES.length)], jl = 0.98 + (j - 1) * 0.3;
-          lay(BB, ring, 0.022, [tone[0] * jl, tone[1] * jl, tone[2] * jl]);
-        } else lay(BB, ring, 0.02, [j, j, j]);
-        this.note(bbl, bn, b0);
-      }
-      if (kind !== back) {
-        // a strip along every street front, as deep as the building stands back (capped)
-        const FB = this.buf("lot:" + kind), f0 = FB.count;
-        for (const e of this.streetEdges(ring, 3)) {
-          const ix = -e.uy, iy = e.ux;
-          const mx = e.a[0] + e.ux * e.L / 2, my = e.a[1] + e.uy * e.L / 2;
-          let d = 0.5;
-          while (d < 14 && this.groundAt(mx + ix * d, my + iy * d) !== "bld") d += 0.5;
-          d = Math.min(d + 0.3, kind === "pave" ? 4 : 14);
-          const A: P2 = [e.a[0], e.a[1]], Bp: P2 = [e.a[0] + e.ux * e.L, e.a[1] + e.uy * e.L];
-          const C: P2 = [Bp[0] + ix * d, Bp[1] + iy * d], D: P2 = [A[0] + ix * d, A[1] + iy * d];
-          if (!PolyGrid.inRing(ring, (C[0] + D[0]) / 2, (C[1] + D[1]) / 2)) continue;
-          FB.quad([A[0], A[1], 0.024], [Bp[0], Bp[1], 0.024], [C[0], C[1], 0.024], [D[0], D[1], 0.024], [0, 0, 1],
-            [[A[0] / 4, A[1] / 4], [Bp[0] / 4, Bp[1] / 4], [C[0] / 4, C[1] / 4], [D[0] / 4, D[1] / 4]], [j, j, j]);
-        }
-        this.note(bbl, "lot:" + kind, f0);
-      }
-      // the street front: the longest wall that faces a street
-      const front = this.streetEdges(ring, 6).sort((a, b) => b.L - a.L)[0];
-      let cx = 0, cy = 0;
-      for (const [x, y] of ring) { cx += x; cy += y; }
-      cx /= ring.length; cy /= ring.length;
-      let rs = (k * 7919) % 2147483646 + 1;
-      const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
-      if (kind === "lawn" && front) {
-        // a paved walk from the middle of the street front to the building
-        const mx = front.a[0] + front.ux * front.L / 2, my = front.a[1] + front.uy * front.L / 2;
-        const ix = -front.uy, iy = front.ux;            // into the lot (counter-clockwise ring)
-        let d = 0.5;
-        while (d < 40 && this.groundAt(mx + ix * d, my + iy * d) !== "bld") d += 0.5;
-        if (d > 1.5 && d < 40) {
-          const P = this.buf("lot:pave"), p0 = P.count, w = h > 15 ? 1.6 : 0.7;
-          const q = (t: number, o: number) => [mx + ix * t + front.ux * o, my + iy * t + front.uy * o, 0.026];
-          P.quad(q(0, -w), q(0, w), q(d + 0.5, w), q(d + 0.5, -w), [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], [j, j, j]);
-          this.note(bbl, "lot:pave", p0);
-        }
-        // a tree or two on a big lawn
-        const nt = Math.min(4, Math.floor(area / 500));
-        for (let i = 0, tries = 0; i < nt && tries < 14; tries++) {
-          const r = ring[(rnd() * ring.length) | 0], f = 0.35 + rnd() * 0.5;
-          const x = cx + (r[0] - cx) * f, y = cy + (r[1] - cy) * f, sz = 0.8 + rnd() * 0.45;
-          if (!PolyGrid.inRing(ring, x, y) || !this.clearOfBuildings(x, y, 2.6 * sz)) continue;
-          this.putInst("trunk", x, y, 0, sz, rnd() * 6.28, bbl);
-          this.putInst("crown", x, y, 0, sz, rnd() * 6.28, bbl, [0.3, 0.45, 0.2]);
-          i++;
-        }
-      } else if (kind === "plaza" && front) {
-        // trees in grates, or planters, along the front where the plaza is deep enough
-        const ix = -front.uy, iy = front.ux;
-        for (let t = 5; t < front.L - 4; t += 9) {
-          const x = front.a[0] + front.ux * t + ix * 2.2, y = front.a[1] + front.uy * t + iy * 2.2;
-          if (!PolyGrid.inRing(ring, x, y) || !this.clearOfBuildings(x, y, 2.4)) continue;
-          if (rnd() < 0.6) {
-            const sz = 0.85 + rnd() * 0.3;
-            this.putInst("grate", x, y, 0.02, 1, front.r, bbl);
-            this.putInst("trunk", x, y, 0.02, sz, rnd() * 6.28, bbl);
-            this.putInst("crown", x, y, 0.02, sz, rnd() * 6.28, bbl, [0.3, 0.45, 0.2]);
-          } else this.putInst("planter", x, y, 0.02, 1, front.r, bbl);
-        }
-      }
-      this.backLot(bbl, ring, outlines.get(bbl) ?? [], cls, yr, k, j);
+      this.lotGround(bbl, ll.map((q) => this.project(q)), outlines.get(bbl) ?? [], v.c, v.y || 1950, top.get(bbl) ?? v.z1, false);
     }
     // the surfaces' textures, made once. tri() lays uv at one unit per four
     // metres, so a repeat of 4 / m makes a texture one tile per m metres
@@ -4998,98 +6121,319 @@ export class RealCityLayer {
     }
   }
 
-  /**
-   * BEHIND THE BUILDING (SKYLINE_LOOK_PLAN round 27). The open ground behind a
-   * building, away from the street, was one plain surface. A real block's
-   * interior is full of what its buildings need:
-   *  - a pre-war walk-up or row house: fenced back gardens, one per house
-   *    width, each with a paved patio by the back door, a tree or shrubs, a
-   *    flower bed, now and then a shed at the bottom;
-   *  - a post-war apartment house: a parking lot behind it in marked bays
-   *    where there is the depth, else a lawn with benches under trees;
-   *  - an office or a shop: a service yard, asphalt, dumpsters by the back
-   *    door, a couple of cars, condensers on pads;
-   *  - industry: trailers and stacked pallets in the work yard.
-   * A back wall is one whose ground runs on as lot (no footway or road) for
-   * at least four metres; everything is laid in that band, square to the
-   * wall, inside the lot and clear of buildings. All of it hangs on the deed.
-   */
-  private backLot(bbl: string, lot: P2[], walls: P2[][], cls: string, yr: number, k: number, j: number) {
-    let rs = (k * 48271) % 2147483646 + 1;
+  /** A flat polygon into a ground buffer at height z, wound to face up; uv follows the ground (Buf.tri). */
+  private layFlat(B: Buf, ring: P2[], z: number, col: number[]) {
+    if (ring.length === 4) {
+      const q = ringArea(ring) >= 0 ? ring : ring.slice().reverse();
+      for (const [a, b, c] of [[0, 1, 2], [0, 2, 3]]) B.tri([q[a][0], q[a][1], z], [q[b][0], q[b][1], z], [q[c][0], q[c][1], z], [0, 0, 1], col);
+      return;
+    }
+    let tris: number[][] = [];
+    try { tris = THREE.ShapeUtils.triangulateShape(ring.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch { return; }
+    for (const t of tris) {
+      const p = t.map((i) => ring[i]);
+      const cr = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
+      const q = cr >= 0 ? p : [p[0], p[2], p[1]];
+      B.tri([q[0][0], q[0][1], z], [q[1][0], q[1][1], z], [q[2][0], q[2][1], z], [0, 0, 1], col);
+    }
+  }
+
+  /** The open ground of one built lot (see lotGrounds). `dyn`: a building put up during the game, laid over whatever the lot was. */
+  private lotGround(bbl: string, ring0: P2[], outlines0: P2[][], cls0: string, yr: number, h: number, dyn: boolean) {
+    if (ring0.length < 3) return;
+    const ring = ringArea(ring0) < 0 ? ring0.slice().reverse() : ring0;
+    const area = Math.abs(ringArea(ring));
+    if (area < 40) return;
+    const outlines = outlines0.filter((r) => r.length >= 3).map((r) => (ringArea(r) < 0 ? r.slice().reverse() : r));
+    // a mixed building trades at the street like a shop; anything else unlisted is commercial
+    const cls = cls0 === "multifamily" || cls0 === "office" || cls0 === "retail" || cls0 === "industrial" ? cls0 : cls0 === "mixed" ? "retail" : "office";
+    const k = keyOf(bbl), zb = dyn ? 0.02 : 0;
+    const j = 0.94 + 0.12 * hash01(k ^ 0x6f1, 3);
+    let cx = 0, cy = 0;
+    for (const [x, y] of ring) { cx += x; cy += y; }
+    cx /= ring.length; cy /= ring.length;
+    let rs = (k * 7919) % 2147483646 + 1;
     const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
+    const inLot = (x: number, y: number) => PolyGrid.inRing(ring, x, y);
+    const inBld = (x: number, y: number) => { for (const o of outlines) if (PolyGrid.inRing(o, x, y)) return true; return false; };
+    // clear of this lot's own building by r, and (for the city's stock) of every other
+    const free = (x: number, y: number, r: number) => {
+      if (!inLot(x, y) || inBld(x, y)) return false;
+      for (let a = 0; a < 6; a++) if (inBld(x + Math.cos(a * 1.0472) * r, y + Math.sin(a * 1.0472) * r)) return false;
+      return dyn || this.clearOfBuildings(x, y, r);
+    };
+    const tree = (x: number, y: number, z: number, sz: number) => {
+      this.putInst("trunk", x, y, z, sz, rnd() * 6.28, bbl);
+      this.putInst("crown", x, y, z, sz, rnd() * 6.28, bbl, [0.3, 0.45, 0.2]);
+    };
+    const NAMES = ["lot:lawn", "lot:plaza", "lot:pave", "lot:work"] as const;
+    const starts = NAMES.map((nm) => this.buf(nm).count);
+    const hard: P2[][] = [];          // car parks and drives: nothing is planted on them
+    const LAWN = this.buf("lot:lawn"), PLAZA = this.buf("lot:plaza"), PAVE = this.buf("lot:pave"), WORK = this.buf("lot:work");
+
+    // ---- the yard itself ---------------------------------------------------
+    // Where in town: the lot's own demand score (the vacant lots' `ds`).
+    const dm = this.demand[bbl] ?? this.demandAt(cx, cy) * 100;
+    const centre = dm >= 62, fringe = dm < 38;
+    const housing = cls === "multifamily", works = cls === "industrial";
+    const u = hash01(k ^ 0x9d31, 7);
+    const base: "lawn" | "pave" | "work" = works ? "work"
+      : !housing ? (centre ? (u < 0.7 ? "pave" : "work") : fringe ? "work" : u < 0.45 ? "pave" : "work")
+      : yr < 1940 ? (centre ? "pave" : fringe ? "lawn" : u < 0.5 ? "pave" : "lawn")
+      : centre ? "pave" : fringe ? "lawn" : u < 0.3 ? "pave" : "lawn";
+    const kind = works ? "work" : !housing ? "plaza" : yr < 1940 ? "pave" : base;
+    if (base === "lawn") {
+      // NO TWO LAWNS ALIKE (round 28): each lot its own grass, a shade off
+      // its neighbour's (the grass shader carries the rest)
+      const tone = LAWN_TONES[Math.floor(hash01(k ^ 0x1a3d, 5) * LAWN_TONES.length)], jl = 0.98 + (j - 1) * 0.3;
+      this.layFlat(LAWN, ring, 0.022 + zb, [tone[0] * jl, tone[1] * jl, tone[2] * jl]);
+    } else {
+      // a private yard's concrete is a step darker than the public footway's
+      const s = base === "pave" ? j * 0.9 : j;
+      this.layFlat(base === "pave" ? PAVE : WORK, ring, 0.02 + zb, [s, s, s]);
+    }
+
+    // ---- the front ---------------------------------------------------------
+    if (kind !== base) {
+      // a strip along every street front, as deep as the building stands back (capped)
+      const FB = this.buf("lot:" + kind);
+      for (const e of this.streetEdges(ring, 3)) {
+        const ix = -e.uy, iy = e.ux;
+        const mx = e.a[0] + e.ux * e.L / 2, my = e.a[1] + e.uy * e.L / 2;
+        let d = 0.5;
+        while (d < 14 && !inBld(mx + ix * d, my + iy * d)) d += 0.5;
+        d = Math.min(d + 0.3, kind === "pave" ? 4 : 14);
+        const A: P2 = [e.a[0], e.a[1]], Bp: P2 = [e.a[0] + e.ux * e.L, e.a[1] + e.uy * e.L];
+        const C: P2 = [Bp[0] + ix * d, Bp[1] + iy * d], D: P2 = [A[0] + ix * d, A[1] + iy * d];
+        if (!inLot((C[0] + D[0]) / 2, (C[1] + D[1]) / 2)) continue;
+        this.layFlat(FB, [A, Bp, C, D], 0.024 + zb, [j, j, j]);
+      }
+    }
+    // the street front: the longest wall that faces a street
+    const front = this.streetEdges(ring, 6).sort((a, b) => b.L - a.L)[0];
+    if (base === "lawn" && kind === "lawn" && front) {
+      // a paved walk from the middle of the street front to the building
+      const mx = front.a[0] + front.ux * front.L / 2, my = front.a[1] + front.uy * front.L / 2;
+      const ix = -front.uy, iy = front.ux;            // into the lot (counter-clockwise ring)
+      let d = 0.5;
+      while (d < 40 && !inBld(mx + ix * d, my + iy * d) && inLot(mx + ix * d, my + iy * d)) d += 0.5;
+      if (d > 1.5 && d < 40 && inBld(mx + ix * d, my + iy * d)) {
+        const w = h > 15 ? 1.6 : 0.7;
+        const q = (t: number, o: number): P2 => [mx + ix * t + front.ux * o, my + iy * t + front.uy * o];
+        this.layFlat(PAVE, [q(0, -w), q(0, w), q(d + 0.5, w), q(d + 0.5, -w)], 0.026 + zb, [j, j, j]);
+      }
+    } else if (kind === "plaza" && front) {
+      // trees in grates, or planters, along the front where the plaza is deep enough
+      const ix = -front.uy, iy = front.ux;
+      for (let t = 5; t < front.L - 4; t += 9) {
+        const x = front.a[0] + front.ux * t + ix * 2.2, y = front.a[1] + front.uy * t + iy * 2.2;
+        if (!free(x, y, 2.4)) continue;
+        if (rnd() < 0.6) { this.putInst("grate", x, y, 0.02 + zb, 1, front.r, bbl); tree(x, y, 0.02 + zb, 0.85 + rnd() * 0.3); }
+        else this.putInst("planter", x, y, 0.02 + zb, 1, front.r, bbl);
+      }
+    }
+
+    // ---- the lot lines -----------------------------------------------------
+    // A lawn is hedged or fenced where it meets the next lot (three lots in
+    // four); a paved yard shows a kerb. A side on a street is the front's.
+    const bound = hash01(k ^ 0x4e17, 11);
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length], Ln = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (Ln < 3) continue;
+      const ux = (b[0] - a[0]) / Ln, uy = (b[1] - a[1]) / Ln, ix = -uy, iy = ux;
+      if (!this.lotAt2D((a[0] + b[0]) / 2 - ix * 6, (a[1] + b[1]) / 2 - iy * 6)) continue;
+      if (base !== "lawn") {
+        const s = j * 1.12;
+        this.layFlat(PAVE, [a, b, [b[0] + ix * 0.3, b[1] + iy * 0.3], [a[0] + ix * 0.3, a[1] + iy * 0.3]], 0.027 + zb, [s, s, s]);
+        continue;
+      }
+      if (bound >= 0.75) continue;
+      const hedge = bound < 0.45, step = hedge ? 2.2 : 3, off = hedge ? 0.6 : 0.2;
+      for (let t = step / 2; t < Ln - step / 2 + 0.01; t += step) {
+        const x = a[0] + ux * t + ix * off, y = a[1] + uy * t + iy * off;
+        if (!inLot(x + ix * 0.3, y + iy * 0.3) || inBld(x, y) || inBld(x + ix * 0.9, y + iy * 0.9)) continue;
+        if (hedge) this.putInst("hedge", x, y, zb, 0.8, Math.atan2(uy, ux), bbl);
+        else this.putInst("fence", x, y, zb, 1, Math.atan2(uy, ux), bbl);
+      }
+    }
+
+    // ---- round the building ------------------------------------------------
+    const walkup = housing && yr < 1940, postwar = housing && yr >= 1940;
     const CARC = [[0.9, 0.9, 0.89], [0.62, 0.64, 0.67], [0.16, 0.18, 0.21], [0.16, 0.26, 0.45], [0.58, 0.16, 0.14], [0.36, 0.40, 0.34]];
-    const inLot = (x: number, y: number) => PolyGrid.inRing(lot, x, y);
-    const free = (x: number, y: number, r: number) => inLot(x, y) && this.clearOfBuildings(x, y, r);
-    const walkup = cls === "multifamily" && yr < 1940;
-    const postwar = cls === "multifamily" && yr >= 1940;
-    for (const ring of walls) for (let i = 0; i < ring.length; i++) {
-      const A = ring[i], B = ring[(i + 1) % ring.length], L = Math.hypot(B[0] - A[0], B[1] - A[1]);
-      if (L < 6) continue;
-      const ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L, nx = uy, ny = -ux;
+    const apronW = h > 15 ? 1.8 : 1.2;
+    for (const o of outlines) for (let i = 0; i < o.length; i++) {
+      const A = o[i], B = o[(i + 1) % o.length], L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      if (L < 2) continue;
+      const ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L, nx = uy, ny = -ux;   // n points out of a counter-clockwise outline
       const mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2;
-      // how deep the open ground behind this wall runs, and that it is a back
-      let D = 0.5, street = false;
-      while (D < 30) { const g = this.groundAt(mx + nx * D, my + ny * D); if (g === "walk" || g === "road") { street = true; break; } if (g !== "lot" || !inLot(mx + nx * D, my + ny * D)) break; D += 0.5; }
-      if (street || D < 4) continue;
-      const at = (t: number, o: number): P2 => [A[0] + ux * t + nx * o, A[1] + uy * t + ny * o];
+      const at = (t: number, o2: number): P2 => [A[0] + ux * t + nx * o2, A[1] + uy * t + ny * o2];
+      const open = (t: number, o2: number) => { const [x, y] = at(t, o2); return inLot(x, y) && !inBld(x, y); };
+      // NO LAWN AGAINST A WALL: a paved apron along the building, turned round its corners
+      if (base === "lawn" && open(L / 2, apronW / 2)) {
+        const e0 = open(-apronW / 2, apronW / 2) ? apronW : 0, e1 = open(L + apronW / 2, apronW / 2) ? apronW : 0;
+        this.layFlat(PAVE, [at(-e0, 0), at(L + e1, 0), at(L + e1, apronW), at(-e0, apronW)], 0.025 + zb, [j, j, j]);
+      }
+      if (L < 6) continue;
+      // what lies out from this wall: the street, the lot line, or the building again (a court)
+      let D = 0.5, end: "lot" | "street" | "court" = "lot";
+      for (; D < 46; D += 0.5) {
+        const x = mx + nx * D, y = my + ny * D;
+        if (inBld(x, y)) { end = "court"; break; }
+        if (!inLot(x, y)) { end = this.lotAt2D(x + nx * 1.5, y + ny * 1.5) ? "lot" : "street"; break; }
+      }
+      if (end === "street" || D < 4) continue;
       const along = Math.atan2(uy, ux);
-      if (walkup) {
+      if (end === "court") {
+        // A COURT. Each of the two walls that face across it lays its own half.
+        const half = D / 2;
+        if (base === "lawn") {
+          // a garden court: a path down the middle, a tree, a bench beside the path
+          if (D >= 7 && L >= 8) {
+            this.layFlat(PAVE, [at(1, half - 0.9), at(L - 1, half - 0.9), at(L - 1, half), at(1, half)], 0.026 + zb, [j, j, j]);
+            for (let t = 4 + rnd() * 3; t < L - 3; t += 10 + rnd() * 4) {
+              const [x, y] = at(t, half * 0.5), sz = 0.7 + rnd() * 0.3;
+              if (half * 0.5 > 2.4 * sz && free(x, y, 2.2 * sz)) tree(x, y, zb, sz);
+              const [bx, by] = at(t + 3, half - 1.6); if (free(bx, by, 1)) this.putInst("bench", bx, by, zb, 1, along + Math.PI, bbl);
+            }
+          }
+        } else {
+          // a paved court in flags, planters and a tree in a grate down its middle
+          this.layFlat(PLAZA, [at(0.3, 0.3), at(L - 0.3, 0.3), at(L - 0.3, half), at(0.3, half)], 0.026 + zb, [j, j, j]);
+          if (D >= 8) for (let t = 4 + rnd() * 3; t < L - 3; t += 8 + rnd() * 4) {
+            const [x, y] = at(t, half - 1.3);
+            if (!free(x, y, 1.6)) continue;
+            if (rnd() < 0.5 && half > 4) { this.putInst("grate", x, y, 0.03 + zb, 1, along, bbl); tree(x, y, 0.03 + zb, 0.75 + rnd() * 0.25); }
+            else this.putInst("planter", x, y, 0.03 + zb, 1, along, bbl);
+          }
+        }
+        continue;
+      }
+      if (walkup && base === "lawn") {
         // gardens a house wide (6-7.5 m), fenced from each other and at the bottom
         const w = 6 + rnd() * 1.5, n = Math.max(1, Math.floor(L / w)), ww = L / n, depth = Math.min(D - 0.6, 14);
         for (let g = 0; g <= n; g++) {
           // the party fences, running out from the wall
-          for (let o = 1.5; o < depth - 1; o += 3) { const [x, y] = at(g * ww, o + 1.5); if (inLot(x, y)) this.putInst("fence", x, y, 0, 1, along + Math.PI / 2, bbl); }
+          for (let o2 = 1.5; o2 < depth - 1; o2 += 3) { const [x, y] = at(g * ww, o2 + 1.5); if (inLot(x, y)) this.putInst("fence", x, y, zb, 1, along + Math.PI / 2, bbl); }
         }
         for (let g = 0; g < n; g++) {
           // the back fence
-          for (let t = g * ww + 1.5; t < (g + 1) * ww - 1; t += 3) { const [x, y] = at(t, depth); if (inLot(x, y)) this.putInst("fence", x, y, 0, 1, along, bbl); }
+          for (let t = g * ww + 1.5; t < (g + 1) * ww - 1; t += 3) { const [x, y] = at(t, depth); if (inLot(x, y)) this.putInst("fence", x, y, zb, 1, along, bbl); }
           const tc = (g + 0.5) * ww;
           // the patio by the back door
-          { const [x, y] = at(tc, 1.4); if (inLot(x, y)) this.putInst("patio", x, y, 0.02, 1, along, bbl, [0.46 + rnd() * 0.1, 0.43 + rnd() * 0.08, 0.38 + rnd() * 0.06]); }
+          { const [x, y] = at(tc, 1.4); if (inLot(x, y)) this.putInst("patio", x, y, 0.03 + zb, 1, along, bbl, [0.46 + rnd() * 0.1, 0.43 + rnd() * 0.08, 0.38 + rnd() * 0.06]); }
           const r = rnd();
-          if (r < 0.55 && depth > 6) { const [x, y] = at(tc + (rnd() - 0.5) * ww * 0.4, depth * (0.55 + rnd() * 0.25)); const sz = 0.65 + rnd() * 0.4; if (free(x, y, 2 * sz)) { this.putInst("trunk", x, y, 0, sz, rnd() * 6.28, bbl); this.putInst("crown", x, y, 0, sz, rnd() * 6.28, bbl, [0.3, 0.45, 0.2]); } }
-          else for (let b = 0; b < 2; b++) { const [x, y] = at(g * ww + 1 + rnd() * (ww - 2), depth - 1); if (free(x, y, 0.8)) this.putInst("bush", x, y, 0, 0.6 + rnd() * 0.4, rnd() * 6.28, bbl, [0.3, 0.45, 0.2], 0.8); }
-          if (rnd() < 0.5) { const [x, y] = at(tc + (rnd() < 0.5 ? -1 : 1) * ww * 0.25, depth * 0.5); if (free(x, y, 1)) this.putInst("flowerbed", x, y, 0, 0.55, 0, bbl, [0.85, 0.45 + rnd() * 0.3, 0.5]); }
-          if (rnd() < 0.3 && depth > 7) { const [x, y] = at(g * ww + 1.6, depth - 1.6); if (free(x, y, 1.4)) this.putInst("shed", x, y, 0, 1, along, bbl, [0.55 + rnd() * 0.3, 0.5 + rnd() * 0.25, 0.4 + rnd() * 0.2]); }
+          if (r < 0.55 && depth > 6) { const [x, y] = at(tc + (rnd() - 0.5) * ww * 0.4, depth * (0.55 + rnd() * 0.25)); const sz = 0.65 + rnd() * 0.4; if (free(x, y, 2 * sz)) tree(x, y, zb, sz); }
+          else for (let b = 0; b < 2; b++) { const [x, y] = at(g * ww + 1 + rnd() * (ww - 2), depth - 1); if (free(x, y, 0.8)) this.putInst("bush", x, y, zb, 0.6 + rnd() * 0.4, rnd() * 6.28, bbl, [0.3, 0.45, 0.2], 0.8); }
+          if (rnd() < 0.5) { const [x, y] = at(tc + (rnd() < 0.5 ? -1 : 1) * ww * 0.25, depth * 0.5); if (free(x, y, 1)) this.putInst("flowerbed", x, y, zb, 0.55, 0, bbl, [0.85, 0.45 + rnd() * 0.3, 0.5]); }
+          if (rnd() < 0.3 && depth > 7) { const [x, y] = at(g * ww + 1.6, depth - 1.6); if (free(x, y, 1.4)) this.putInst("shed", x, y, zb, 1, along, bbl, [0.55 + rnd() * 0.3, 0.5 + rnd() * 0.25, 0.4 + rnd() * 0.2]); }
+        }
+      } else if (walkup) {
+        // a paved yard behind an old tenement: a tree in a pit, a shed against the back line
+        const depth = Math.min(D - 0.6, 14);
+        for (let t = 3 + rnd() * 3; t < L - 2; t += 8 + rnd() * 4) {
+          const r = rnd();
+          if (r < 0.45 && depth > 5) { const [x, y] = at(t, depth * (0.5 + rnd() * 0.25)); const sz = 0.6 + rnd() * 0.3; if (free(x, y, 2 * sz)) { this.putInst("grate", x, y, 0.03 + zb, 1, along, bbl); tree(x, y, 0.03 + zb, sz); } }
+          else if (r < 0.7 && depth > 6) { const [x, y] = at(t, depth - 1.4); if (free(x, y, 1.4)) this.putInst("shed", x, y, zb, 1, along, bbl, [0.55 + rnd() * 0.3, 0.5 + rnd() * 0.25, 0.4 + rnd() * 0.2]); }
         }
       } else if (postwar || cls === "office" || cls === "retail") {
         const service = !postwar;
-        // parking where the depth takes a row of bays (5 m) and an aisle
+        // A PARKING COURT where the depth takes a row of bays (5 m) and an
+        // aisle, and a car can reach it: the aisle's own line is followed out
+        // past either end of the wall, 3.2 m wide, clear of the building, to
+        // a lot line with a street beyond it.
+        let parked = false;
         if (D >= (service ? 9 : 12) && L >= 12 && (service || rnd() < 0.7)) {
-          const P = this.buf("lot:work"), p0 = P.count, dd = Math.min(D - 0.5, service ? 14 : 20);
-          const q = (t: number, o: number) => { const [x, y] = at(t, o); return [x, y, 0.028]; };
-          P.quad(q(0.5, 0.5), q(L - 0.5, 0.5), q(L - 0.5, dd), q(0.5, dd), [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], [j, j, j]);
-          this.note(bbl, "lot:work", p0);
-          // a row of bays at the far side, cars nose-in
-          for (let t = 2; t < L - 2; t += 2.6) {
-            if (rnd() < (service ? 0.6 : 0.3)) continue;
-            const [x, y] = at(t, dd - 2.6);
-            if (free(x, y, 1.3)) this.putInst(rnd() < 0.62 ? "lotcar" : "lotsuv", x, y, 0.03, 1, along + Math.PI / 2, bbl, CARC[(rnd() * CARC.length) | 0]);
+          const dd = Math.min(D - 0.5, service ? 14 : 20), oa = Math.max(2.1, (dd - 5.2) / 2 + 0.3);
+          const drive = (dir: 1 | -1): number => {
+            const t0 = dir > 0 ? L - 0.5 : 0.5;
+            for (let s = 0; s < 70; s++) {
+              const t = t0 + dir * s;
+              const [x, y] = at(t, oa), [xa, ya] = at(t, oa - 1.6), [xb, yb] = at(t, oa + 1.6);
+              if (inBld(x, y) || inBld(xa, ya) || inBld(xb, yb)) return -1;
+              if (!inLot(x, y)) { const g = this.groundAt(...at(t + dir * 1.5, oa)); return g === "walk" || g === "road" ? s : -1; }
+              if (!inLot(xa, ya) || !inLot(xb, yb)) return -1;
+            }
+            return -1;
+          };
+          const s1 = drive(1), s0 = s1 < 0 ? drive(-1) : -1;
+          if (s1 >= 0 || s0 >= 0) {
+            parked = true;
+            if (base !== "work") {
+              hard.push([at(0.5, 0.5), at(L - 0.5, 0.5), at(L - 0.5, dd), at(0.5, dd)]);
+              this.layFlat(WORK, hard[hard.length - 1], 0.028 + zb, [j, j, j]);
+              // the drive, from the court's end to the street
+              const ta = s1 >= 0 ? L - 0.5 : 0.5 - s0, tb = s1 >= 0 ? L - 0.5 + s1 : 0.5;
+              if (tb - ta > 0.5) { hard.push([at(ta, oa - 1.6), at(tb, oa - 1.6), at(tb, oa + 1.6), at(ta, oa + 1.6)]); this.layFlat(WORK, hard[hard.length - 1], 0.028 + zb, [j, j, j]); }
+            }
+            // a row of bays at the far side, cars nose-in, a painted line between them
+            for (let t = 2; t < L - 2; t += 2.6) {
+              const [lx, ly] = at(t - 1.3, dd - 2.7);
+              if (inLot(lx, ly) && !inBld(lx, ly)) this.layFlat(PLAZA, [at(t - 1.36, dd - 5.2), at(t - 1.24, dd - 5.2), at(t - 1.24, dd - 0.3), at(t - 1.36, dd - 0.3)], 0.031 + zb, [1.4, 1.4, 1.36]);
+              if (rnd() < (service ? 0.6 : 0.3)) continue;
+              const [x, y] = at(t, dd - 2.7);
+              if (free(x, y, 1.3)) this.putInst(rnd() < 0.62 ? "lotcar" : "lotsuv", x, y, 0.03 + zb, 1, along + Math.PI / 2, bbl, CARC[(rnd() * CARC.length) | 0]);
+            }
           }
-        } else if (postwar) {
+        }
+        if (!parked && postwar && base === "lawn") {
           // a lawn with benches under trees
           for (let t = 4; t < L - 3; t += 9 + rnd() * 4) {
             const [x, y] = at(t, Math.min(D * 0.5, 6)), sz = 0.8 + rnd() * 0.4;
-            if (free(x, y, 2.4 * sz)) { this.putInst("trunk", x, y, 0, sz, rnd() * 6.28, bbl); this.putInst("crown", x, y, 0, sz, rnd() * 6.28, bbl, [0.3, 0.45, 0.2]); }
-            const [bx, by] = at(t + 2.5, 1.6); if (free(bx, by, 1)) this.putInst("bench", bx, by, 0, 1, along + Math.PI, bbl);
+            if (free(x, y, 2.4 * sz)) tree(x, y, zb, sz);
+            const [bx, by] = at(t + 2.5, 1.6 + apronW); if (free(bx, by, 1)) this.putInst("bench", bx, by, zb, 1, along + Math.PI, bbl);
+          }
+        } else if (!parked && postwar) {
+          // a paved yard behind a newer apartment house: trees in pits, a planter by the door
+          for (let t = 4 + rnd() * 3; t < L - 3; t += 9 + rnd() * 4) {
+            const [x, y] = at(t, Math.min(D * 0.5, 6)), sz = 0.7 + rnd() * 0.3;
+            if (rnd() < 0.6) { if (free(x, y, 2.2 * sz)) { this.putInst("grate", x, y, 0.03 + zb, 1, along, bbl); tree(x, y, 0.03 + zb, sz); } }
+            else { const [px, py] = at(t, 1.5); if (free(px, py, 1.2)) this.putInst("planter", px, py, 0.03 + zb, 1, along, bbl); }
           }
         }
         if (service) {
           // dumpsters by the back door, condensers on pads
           const t0 = 1.5 + rnd() * Math.max(0, L - 6);
-          for (let d = 0; d < 1 + (rnd() < 0.5 ? 1 : 0); d++) { const [x, y] = at(t0 + d * 2.3, 1.3); if (free(x, y, 1)) this.putInst("dumpster", x, y, 0.02, 1, along, bbl, rnd() < 0.5 ? [0.18, 0.32, 0.2] : [0.2, 0.26, 0.42]); }
-          if (rnd() < 0.6) { const [x, y] = at(Math.min(L - 2, t0 + 6), 1.5); if (free(x, y, 1.2)) this.putInst("hvac", x, y, 0.02, 0.55, along, bbl); }
+          for (let d = 0; d < 1 + (rnd() < 0.5 ? 1 : 0); d++) { const [x, y] = at(t0 + d * 2.3, 1.3); if (free(x, y, 1)) this.putInst("dumpster", x, y, 0.02 + zb, 1, along, bbl, rnd() < 0.5 ? [0.18, 0.32, 0.2] : [0.2, 0.26, 0.42]); }
+          if (rnd() < 0.6) { const [x, y] = at(Math.min(L - 2, t0 + 6), 1.5); if (free(x, y, 1.2)) this.putInst("hvac", x, y, 0.02 + zb, 0.55, along, bbl); }
         }
-      } else if (cls === "industrial" && D >= 8) {
+      } else if (works && D >= 8) {
         // trailers against the wall and stacked pallets
         for (let t = 3; t < L - 3; t += 4.5) {
           if (rnd() < 0.45) continue;
           const [x, y] = at(t, 7.5);
-          if (free(x, y, 1.6)) this.putInst("trailer", x, y, 0.02, 1, along + Math.PI / 2, bbl, rnd() < 0.5 ? [0.85, 0.85, 0.83] : [0.6, 0.2, 0.15]);
+          if (free(x, y, 1.6)) this.putInst("trailer", x, y, 0.02 + zb, 1, along + Math.PI / 2, bbl, rnd() < 0.5 ? [0.85, 0.85, 0.83] : [0.6, 0.2, 0.15]);
         }
-        for (let p = 0; p < 3; p++) { const [x, y] = at(1 + rnd() * (L - 2), 1.6 + rnd()); if (free(x, y, 0.8)) this.putInst("pallets", x, y, 0.02, 1, along + rnd() * 0.3, bbl); }
+        for (let p = 0; p < 3; p++) { const [x, y] = at(1 + rnd() * (L - 2), 1.6 + rnd()); if (free(x, y, 0.8)) this.putInst("pallets", x, y, 0.02 + zb, 1, along + rnd() * 0.3, bbl); }
       }
     }
+    // GROUNDS, NOT A FIELD. The lawn of a post-war apartment house is planted:
+    // a tree to every 260 m2 or so of open ground: a mature oak or plane (8-11 m
+    // across) where there is room for its crown, a smaller tree where there
+    // is not, none on the car park, and each clear of the next. [K] the spacing is
+    // judged from garden-apartment estates, not measured.
+    if (base === "lawn" && postwar) {
+      let built = 0; for (const o of outlines) built += Math.abs(ringArea(o));
+      const nt = Math.min(16, Math.round((area - built) / 260));
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of ring) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      const placed: number[][] = [];
+      const onHard = (x: number, y: number, r: number) => hard.some((q) => PolyGrid.inRing(q, x, y) || PolyGrid.inRing(q, x + r, y) || PolyGrid.inRing(q, x - r, y) || PolyGrid.inRing(q, x, y + r) || PolyGrid.inRing(q, x, y - r));
+      for (let i = 0, tries = 0; i < nt && tries < nt * 30; tries++) {
+        const x = x0 + rnd() * (x1 - x0), y = y0 + rnd() * (y1 - y0);
+        // the trunk stands 2.4 m off any wall; the big tree goes where its
+        // crown has 4.2 m, the small one anywhere else
+        if (!free(x, y, 2.4) || onHard(x, y, 2)) continue;
+        const big = free(x, y, 4.2) && rnd() < 0.75, sc = big ? 0.75 + rnd() * 0.3 : 0.9 + rnd() * 0.35, r = big ? 5.3 * sc : 2.6 * sc;
+        if (placed.some((q) => Math.hypot(q[0] - x, q[1] - y) < (q[2] + r) * 0.8)) continue;
+        if (big) {
+          this.putInst("oaktrunk", x, y, zb, sc, rnd() * 6.28, bbl);
+          this.putInst("oakcrown", x, y, zb, sc, rnd() * 6.28, bbl, [0.3, 0.46, 0.2]);
+        } else tree(x, y, zb, sc);
+        placed.push([x, y, r]);
+        i++;
+      }
+    }
+    NAMES.forEach((nm, i) => this.note(bbl, nm, starts[i]));
   }
 
   private async buildCity() {
@@ -5100,10 +6444,7 @@ export class RealCityLayer {
     const sigOf = this.planSignatures(topZ);
     // VACANT LOTS. Downtown a hole in the street wall is a surface car park;
     // elsewhere it is a gravel yard. Residential lots stay as MapLibre's lawn.
-    const lotPark = new Buf(), lotGravel = new Buf(), lotMeadow = new Buf(), lotCrop = new Buf(), lotOld = new Buf();
-    let ls = (this.seed * 4421) % 2147483646 + 1;
-    const lrnd = () => (ls = (ls * 16807) % 2147483647) / 2147483647;
-    const CARC = [[0.9, 0.9, 0.89], [0.62, 0.64, 0.67], [0.16, 0.18, 0.21], [0.16, 0.26, 0.45], [0.58, 0.16, 0.14], [0.36, 0.40, 0.34]];
+    const lotPark = new Buf(), lotGravel = new Buf(), lotMeadow = new Buf(), lotCrop = new Buf(), lotOld = new Buf(), lotPaint = new Buf();
     for (const v of this.volumes) {
       await this.breathe();
       // a residential lot in town stays MapLibre's lawn; out on the fringe it is country like the rest
@@ -5135,7 +6476,13 @@ export class RealCityLayer {
       const farmKind = "" as string;   // (the farms went with round 29; dressFarm is kept for the fringe it may come back to)
       // how far gone it is: tidy at demand 60, rough below 30, derelict below 22
       const scruff = Math.max(0, Math.min(1, (60 - ds) / 45));
-      const B = downtown ? lotPark : edge === "old" ? lotOld : edge === "field" ? lotMeadow : lotGravel;
+      // A DOWNTOWN LOT IS NOT ONE LOT. Most are asphalt, sealed black or worn
+      // to grey; a few are poured concrete; and a cheap temporary lot on a
+      // site waiting for its building is crushed stone with no paint at all
+      const surf = hash01(kk ^ 0x51ab, this.seed);
+      const gravelLot = downtown && surf < 0.14;
+      const lotTint = !downtown ? null : surf < 0.14 ? [1, 1, 1] : surf < 0.42 ? [0.78, 0.78, 0.8] : surf < 0.82 ? [1.18, 1.17, 1.15] : [2.05, 2.0, 1.92];
+      const B = gravelLot ? lotGravel : downtown ? lotPark : edge === "old" ? lotOld : edge === "field" ? lotMeadow : lotGravel;
       let tris: number[][] = [];
       try { tris = THREE.ShapeUtils.triangulateShape(ring.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch { continue; }
       // crops run in rows along the lot's long side
@@ -5147,30 +6494,27 @@ export class RealCityLayer {
       for (const t of tris) {
         for (const i of t) {
           const [x, y] = ring[i];
-          const uv = farmKind === "crop" ? [(x * ld[0] + y * ld[1]) / 16, (-x * ld[1] + y * ld[0]) / 3.2] : [x / 5, y / 5];
-          const fc = edge === "field" ? [1 + 0.16 * scruff, 1 + 0.04 * scruff, 1 - 0.2 * scruff] : [1, 1, 1];
+          // asphalt tiles every 11 m (the old 5 m tile read as a grid of squares from above)
+          const uv = farmKind === "crop" ? [(x * ld[0] + y * ld[1]) / 16, (-x * ld[1] + y * ld[0]) / 3.2] : B === lotPark || B === lotOld ? [x / 11, y / 11] : [x / 5, y / 5];
+          const fc = edge === "field" ? [1 + 0.16 * scruff, 1 + 0.04 * scruff, 1 - 0.2 * scruff] : lotTint && B === lotPark ? lotTint : [1, 1, 1];
           B.pos.push(x, y, 0.03); B.nrm.push(0, 0, 1); B.uv.push(uv[0] + (kk % 97) * 0.13, uv[1] + (kk % 89) * 0.17); B.col.push(fc[0], fc[1], fc[2]);
         }
       }
       if (farmKind) this.dressFarm(ring, farmKind, kk, v.b || "", lotGravel);
       if (edge) this.dressEdge(ring, edge, kk, v.b || "", scruff);
-      if (downtown) {
-        // rows of parked cars squared to the longest side
-        let li = 0, ll = -1;
-        for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > ll) { ll = L; li = i; } }
-        const a = ring[li], b = ring[(li + 1) % ring.length];
-        const ux = (b[0] - a[0]) / ll, uy = (b[1] - a[1]) / ll, nx = -uy, ny = ux;
-        const inP = (x: number, y: number) => { let ins = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / ((yj - yi) || 1e-15) + xi) ins = !ins; } return ins; };
-        for (let row = 3.5; row < 60; row += 6.2) for (let t = 2; t < ll - 2; t += 2.6) {
-          const x = a[0] + ux * t + nx * row, y = a[1] + uy * t + ny * row;
-          if (!inP(x, y) || !inP(x + nx * 2.4, y + ny * 2.4) || !inP(x - nx * 2.4, y - ny * 2.4) || lrnd() < 0.3) continue;
-          if (!this.clearOfBuildings(x, y, 2.6)) continue;
-          this.putInst(lrnd() < 0.62 ? "lotcar" : "lotsuv", x, y, 0.04, 1, Math.atan2(uy, ux) + Math.PI / 2, "", CARC[(lrnd() * CARC.length) | 0]);
-        }
-      }
+      // THE CAR PARK, LAID OUT: bays and aisles, painted, filled as the
+      // demand round it fills them (designLot). An old lot keeps its faded
+      // lines and a car or two; a gravel lot is parked by eye.
+      if (downtown) this.designLot(ring, kk, v.ds ?? 50, gravelLot ? "gravel" : surf > 0.82 ? "concrete" : "asphalt", lotPaint);
+      else if (edge === "old") this.designLot(ring, kk, v.ds ?? 50, "old", lotPaint);
     }
     if (lotPark.count) {
-      const m = new THREE.Mesh(lotPark.geometry(), new THREE.MeshStandardMaterial({ map: this.parkingTex(), roughness: 0.9, envMapIntensity: 0.2 }));
+      const m = new THREE.Mesh(lotPark.geometry(), new THREE.MeshStandardMaterial({ map: this.parkingTex(), roughness: 0.9, envMapIntensity: 0.2, vertexColors: true }));
+      m.receiveShadow = true; this.scene.add(m);
+    }
+    if (lotPaint.count) {
+      // road paint lies on the asphalt: pulled toward the eye so it never fights the surface under it
+      const m = new THREE.Mesh(lotPaint.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, envMapIntensity: 0.2, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       m.receiveShadow = true; this.scene.add(m);
     }
     if (lotOld.count) {
@@ -5335,11 +6679,7 @@ export class RealCityLayer {
     if (landLL && landLL.length >= 4) {
       const land = landLL.map((q) => this.project(q));
       const outer = new THREE.Shape([new THREE.Vector2(-30000, -30000), new THREE.Vector2(30000, -30000), new THREE.Vector2(30000, 30000), new THREE.Vector2(-30000, 30000)]);
-      // ON A REGION MAP THE SEA STOPS AT THE COUNTRY'S SHORE, not the window's edge: the hinterland
-      // (facilities.ts) is land, and its pits sink below where the water would be. The surf below is
-      // still traced on the window's own coast.
-      const hole = this.backdrop?.shore ?? land;
-      const holePts = (ringArea(hole) > 0 ? hole.slice().reverse() : hole).map(([x, y]) => new THREE.Vector2(x, y));
+      const holePts = (ringArea(land) > 0 ? land.slice().reverse() : land).map(([x, y]) => new THREE.Vector2(x, y));
       outer.holes.push(new THREE.Path(holePts));
       const dry = ((this.ctx as { shore?: { ring: P2[]; kind: string }[] }).shore ?? [])
         .map((d) => ({ ring: d.ring.map((q) => this.project(q)), hard: d.kind === "seawall" || d.kind === "pier" || d.kind === "breakwater" }));
@@ -5357,10 +6697,10 @@ export class RealCityLayer {
         if (r.length >= 3) shapes.push(new THREE.Shape(r.map(([x, y]) => new THREE.Vector2(x, y))));
       }
       if (shapes.length) {
-        const pm = new THREE.Mesh(new THREE.ShapeGeometry(shapes), new THREE.MeshStandardMaterial({
+        const pm = new THREE.Mesh(new THREE.ShapeGeometry(shapes), addMirror(new THREE.MeshStandardMaterial({
           color: 0x14425e, roughness: 0.1, metalness: 0.0, transparent: true, opacity: 0.4, envMapIntensity: 1.5, depthWrite: false,
           normalMap: this.waveTex(1), normalScale: new THREE.Vector2(0.7, 0.7), envMap: this.skyEnv,
-        }));
+        }), true));
         pm.position.z = 0.025; pm.receiveShadow = true; pm.renderOrder = -3;
         this.scene.add(pm);
       }
@@ -5372,14 +6712,16 @@ export class RealCityLayer {
       if (!b.count) continue;
       await this.breathe();
       const mat = name.startsWith("w:") ? this.families[name.slice(2)].mat
-        : name === "roof" ? this.roofMat : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : this.lotMat(name) ?? this.trimMat;
+        : isRoof(name) ? this.roofMatOf(name) : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : this.lotMat(name) ?? this.trimMat;
       const old = this.meshes.get(name);
       if (old) { this.scene.remove(old); old.geometry.dispose(); }
       const geo = await paceSteps(b.geometrySteps(), () => this.breathe());
       // THE GPU KEEPS ITS OWN COPY. Position and colour are rewritten
       // after the build (a demolition flattens, a tint repaints); nothing reads the rest again, so their arrays are let
       // go once uploaded instead of sitting in the heap for the whole session.
+      // (the walls keep `aoh` too: it carries each building's vacancy, which moves; paintOcc)
       for (const k of ["normal", "uv", "aoh", "paint", "trimc", "accent"]) {
+        if (k === "aoh" && name.startsWith("w:")) continue;
         (geo.getAttribute(k) as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) {
           this.array = new Float32Array(0);
         });
@@ -5648,6 +6990,31 @@ export class RealCityLayer {
         parts.push([box(1.2, 0.04, 0.9, -1.4, -1.115, 0.38), [0.5, 0.52, 0.52]]);
         return { g: mergeColored(parts), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.3, vertexColors: true }) };
       }
+      // THE OAK'S FRAME: a short, thick bole that splits at 3.6 m into five
+      // scaffold limbs leaning out into the crown, a leader up the middle,
+      // and a pair of lesser branches off each limb. Out of leaf this is the
+      // tree: a bare crown reads as its branches, not as a stick.
+      case "oaktrunk": {
+        const limb = (a: number[], b: number[], r0: number, r1: number) => {
+          const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = d.length();
+          const g = new THREE.CylinderGeometry(r1, r0, L, 6, 1);
+          g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+          return g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+        };
+        const parts: THREE.BufferGeometry[] = [limb([0, 0, 0], [0, 0, 3.8], 0.5, 0.4), limb([0, 0, 3.6], [0.2, -0.1, 9.6], 0.28, 0.08)];
+        for (let k = 0; k < 5; k++) {
+          const a = k * 1.2566 + 0.3, rr = 3.3 + (k % 2) * 0.6, top = 6.6 + (k % 3) * 0.5;
+          const end = [Math.cos(a) * rr, Math.sin(a) * rr, top];
+          parts.push(limb([0, 0, 3.4], end, 0.27, 0.1));
+          // two lesser branches off the limb, out and up toward the rim
+          for (const [f, da, dz] of [[0.55, 0.5, 1.6], [0.7, -0.45, 1.2]]) {
+            const o = [end[0] * f, end[1] * f, 3.4 + (top - 3.4) * f];
+            const a2 = a + da, r2 = rr * 0.55;
+            parts.push(limb(o, [o[0] + Math.cos(a2) * r2, o[1] + Math.sin(a2) * r2, o[2] + dz], 0.09, 0.035));
+          }
+        }
+        return { g: merge(parts), mat: this.barkMat };
+      }
       // the trunk forks below the crown: two limbs leaning out
       case "trunk": return { g: merge([cyl(0.22, 3.4, 0, 6),
         new THREE.CylinderGeometry(0.07, 0.12, 1.8, 5).rotateX(Math.PI / 2).rotateY(0.55).translate(0.45, 0.1, 3.7),
@@ -5673,6 +7040,7 @@ export class RealCityLayer {
       case "planter": return { g: mergeColored([[box(2.2, 1.1, 0.55), [0.58, 0.56, 0.52]], [box(1.95, 0.85, 0.5, 0, 0, 0.5), [0.24, 0.36, 0.18]]]),
         mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, vertexColors: true }) };
       case "bush":
+      case "oakcrown":
       case "crown": {
         // two lumps at one subdivision: 160 triangles a tree, which is the
         // budget a city of twenty thousand of them can afford
@@ -5687,7 +7055,15 @@ export class RealCityLayer {
         // green where the sun comes through. ~260 triangles.
         let dap = 0;
         // a bush: the same foliage in three low clusters sitting on the ground
+        // A MATURE PARK TREE (an oak, a plane, an elm): a broad dome wider
+        // than it is tall, 10.6 m across and 4-11.5 m up at scale 1, from
+        // four big masses and seven smaller clusters round the rim and top
+        // (~460 triangles). Scaled 0.95-1.5 in the parks: 10-16 m crowns.
+        const OAK = [[3.0, 1, 0, 0, 7.6], [2.4, 1, 2.6, 0.8, 7.0], [2.4, 1, -2.5, -0.9, 6.9], [2.2, 1, 0.6, 2.6, 7.2],
+          [2.2, 0, -0.8, -2.7, 7.3], [1.9, 0, 1.6, -2.2, 8.6], [1.9, 0, -1.9, 1.8, 8.4], [1.8, 0, 3.6, -1.4, 6.2],
+          [1.7, 0, -3.7, 1.2, 6.3], [1.6, 0, 0.3, 0.2, 9.8], [1.5, 0, -0.9, 3.6, 6.4]];
         const CL = kind === "bush" ? [[0.85, 1, 0, 0, 0.55], [0.65, 0, 0.6, 0.35, 0.75], [0.6, 0, -0.55, -0.3, 0.6]]
+          : kind === "oakcrown" ? OAK
           : [[2.2, 1, 0, 0, 4.6], [1.7, 1, 0.7, 0.5, 5.9], [1.15, 0, -1.5, -0.4, 4.9], [1.05, 0, 1.6, -0.7, 4.5], [1.0, 0, -0.6, 1.5, 5.0], [0.95, 0, 0.3, -1.6, 5.6], [0.9, 0, -0.9, -0.9, 6.3]];
         for (const [r, det, cx, cy, cz] of CL as number[][]) {
           const g = new THREE.IcosahedronGeometry(r, det);   // already one vertex per corner
@@ -5749,7 +7125,7 @@ export class RealCityLayer {
       }
       // A PERSON: legs, coat, arms, head with hair — coat in the instance
       // colour, trousers and hair darker. 1.75 m.
-      case "person": return { g: person(), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, vertexColors: true }), colored: true };
+      case "person": return { g: person(), mat: personMat(false), colored: true };
       case "fountain": return { g: merge([cyl(5.2, 0.55, 0, 24), cyl(1.1, 1.6, 0.55, 12), cyl(2.4, 0.3, 2.1, 16), cyl(0.5, 1.1, 2.4, 10)]), mat: new THREE.MeshStandardMaterial({ color: 0xc8c0b0, roughness: 0.7 }) };
       case "basin": return { g: merge([cyl(4.6, 0.08, 0.5, 24), cyl(2.1, 0.06, 2.38, 16)]), mat: new THREE.MeshStandardMaterial({ color: 0x3b6f82, roughness: 0.08, metalness: 0.1, envMapIntensity: 1.3 }) };
       case "column": return { g: merge([box(7, 7, 1.2), box(4.4, 4.4, 2.4, 0, 0, 1.2), cyl(0.95, 14, 3.6, 16), box(2.4, 2.4, 0.8, 0, 0, 17.6), cyl(0.5, 2.2, 18.4, 10)]), mat: new THREE.MeshStandardMaterial({ color: 0xbdb5a5, roughness: 0.65 }) };
@@ -5783,11 +7159,28 @@ export class RealCityLayer {
         parts.push([box(2.5, 0.01, 0.85, 0, -1.37, 0.14), [0.2, 0.2, 0.21]]);
         return { g: mergeColored(parts), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.2, vertexColors: true }) };
       }
+      case "balcsteel": {
+        // a black steel balcony hung on a brick or stone front (the 2010s
+        // infill block): a thin plate deck on brackets, a flat-bar rail and
+        // close pickets, all one dark finish
+        const D = [0.05, 0.05, 0.055];
+        const parts: [THREE.BufferGeometry, number[]][] = [[box(2.4, 1.2, 0.1, 0, -0.6, -0.1), D], [box(2.4, 0.04, 0.16, 0, -1.2, -0.16), D],
+          [box(2.4, 0.06, 0.04, 0, -1.18, 1.0), D], [box(0.06, 1.18, 0.04, -1.18, -0.6, 1.0), D], [box(0.06, 1.18, 0.04, 1.18, -0.6, 1.0), D],
+          [box(0.08, 0.5, 0.08, -1.0, -0.25, -0.3), D], [box(0.08, 0.5, 0.08, 1.0, -0.25, -0.3), D]];
+        // real pickets, front and cheeks, so the wall shows between them (a
+        // solid screen read as a grey tub)
+        for (let x = -1.0; x <= 1.01; x += 0.2) parts.push([box(0.025, 0.025, 1.0, x, -1.18, 0), D]);
+        for (const y of [-0.3, -0.6, -0.9]) parts.push([box(0.025, 0.025, 1.0, -1.18, y, 0), D], [box(0.025, 0.025, 1.0, 1.18, y, 0), D]);
+        return { g: mergeColored(parts), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, metalness: 0.15, vertexColors: true, envMapIntensity: 0.4 }) };
+      }
       case "balcglass": {
-        const C = [0.6, 0.6, 0.6], G = [0.3, 0.4, 0.44], M = [0.5, 0.52, 0.54];
+        // a white slab edge and pale laminated glass: the opaque blue-grey
+        // pane read from above as a blue tray stuck to the wall (owner,
+        // 2026-12-08, "those balconies look terrible")
+        const C = [0.8, 0.79, 0.76], G = [0.74, 0.8, 0.82], M = [0.62, 0.64, 0.66];
         return { g: mergeColored([[box(2.6, 1.4, 0.18, 0, -0.7, -0.18), C], [box(2.6, 0.03, 1.0, 0, -1.37, 0), G],
           [box(0.03, 1.36, 1.0, -1.28, -0.68, 0), G], [box(0.03, 1.36, 1.0, 1.28, -0.68, 0), G], [box(2.62, 0.06, 0.05, 0, -1.37, 1.0), M]]),
-          mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.35, vertexColors: true, envMapIntensity: 1.0 }) };
+          mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.1, vertexColors: true, envMapIntensity: 0.8 }) };
       }
       case "balcstone": {
         // a stone balcony: a moulded slab, a plinth, turned balusters, a rail
@@ -6072,14 +7465,6 @@ export class RealCityLayer {
       if (mouth(o[0] + u[0] * t0, o[1] + u[1] * t0) || mouth(o[0] + u[0] * t1, o[1] + u[1] * t1)) return;
       paint.quad(p(t0, off - wd / 2), p(t1, off - wd / 2), p(t1, off + wd / 2), p(t0, off + wd / 2), up, [[0, 0], [1, 0], [1, 1], [0, 1]], cl);
     };
-    const dashed = (o: P2, u: P2, n: P2, t0: number, t1: number, off: number, dash: number, gap: number, cl: number[], wd = 0.28) => {
-      // centre the pattern on the run so both ends look alike
-      const span = t1 - t0, per = dash + gap;
-      const k = Math.floor((span + gap) / per);
-      if (k < 1) return;
-      let t = t0 + (span - (k * per - gap)) / 2;
-      for (let i = 0; i < k; i++, t += per) strip(o, u, n, t, t + dash, off, wd, cl);
-    };
     /** the carriageway either side of the line, measured on the ground polygons (m) */
     const reach = (o: P2, n: P2) => {
       let d = 0;
@@ -6123,28 +7508,109 @@ export class RealCityLayer {
     }
     const jgrid = new Map<string, number[]>();
     junc.forEach((jn, i) => { const k = zk(jn.P[0], jn.P[1]); const l = jgrid.get(k); if (l) l.push(i); else jgrid.set(k, [i]); });
+    // ONE STREET, ONE LINE OF PAINT. The generator gives a street once for
+    // each block along it, in pieces that start and stop at different
+    // corners, a few metres apart sideways (1090 overlapping parallel pairs
+    // among 854 lines on seed 424242). Painted piece by piece, each centring
+    // its own dashes, a street carried two and three rows of dashes out of
+    // step. So the pieces are gathered into STREETS first — same direction
+    // (within 2°), measured middles within 2.5 m of each other, runs that
+    // touch — and each street gets one line, one width, and one dash
+    // pattern counted from a fixed origin along it: two pieces of one street
+    // lay the very same dashes, and a dash is painted only once.
+    const clOf = new Int32Array(segs.length).fill(-1);
+    type Street = { u: P2; n: P2; rho: number; cw: number; ph: number };
+    const streets: Street[] = [];
+    {
+      const items: { i: number; u: P2; n: P2; ang: number; rho: number; t0: number; t1: number; L: number }[] = [];
+      for (let i = 0; i < segs.length; i++) {
+        const g = geo[i];
+        if (!g) continue;
+        // a canonical direction: pointing into the right half-plane
+        let u: P2 = [g.u[0], g.u[1]];
+        if (u[0] < -1e-9 || (Math.abs(u[0]) <= 1e-9 && u[1] < 0)) u = [-u[0], -u[1]];
+        const n: P2 = [-u[1], u[0]];
+        const ta = segs[i].a[0] * u[0] + segs[i].a[1] * u[1], tb = segs[i].b[0] * u[0] + segs[i].b[1] * u[1];
+        items.push({ i, u, n, ang: Math.atan2(u[1], u[0]), rho: g.mid[0] * n[0] + g.mid[1] * n[1], t0: Math.min(ta, tb), t1: Math.max(ta, tb), L: g.L });
+      }
+      const par = items.map((_, k) => k);
+      const find = (k: number): number => { while (par[k] !== k) { par[k] = par[par[k]]; k = par[k]; } return k; };
+      // candidates by a coarse grid on (angle, rho): neighbours only
+      const cell = new Map<string, number[]>();
+      const ck = (a: number, r: number) => `${Math.round(a / 0.035)},${Math.round(r / 2.5)}`;
+      items.forEach((it, k) => { const key2 = ck(it.ang, it.rho); const l = cell.get(key2); if (l) l.push(k); else cell.set(key2, [k]); });
+      items.forEach((A, k) => {
+        const ai = Math.round(A.ang / 0.035), ri = Math.round(A.rho / 2.5);
+        for (let da = -1; da <= 1; da++) for (let dr = -1; dr <= 1; dr++) for (const j of cell.get(`${ai + da},${ri + dr}`) ?? []) {
+          if (j <= k) continue;
+          const B = items[j];
+          if (Math.abs(A.ang - B.ang) > 0.035) continue;
+          // B's line read in A's frame (the directions are within 2°)
+          const rB = B.rho, tB0 = B.t0, tB1 = B.t1;
+          if (Math.abs(rB - A.rho) > 2.5) continue;
+          if (tB0 > A.t1 + 2 || A.t0 > tB1 + 2) continue;
+          par[find(j)] = find(k);
+        }
+      });
+      const groups = new Map<number, number[]>();
+      items.forEach((_, k) => { const r = find(k); const l = groups.get(r); if (l) l.push(k); else groups.set(r, [k]); });
+      for (const ks of groups.values()) {
+        // the street's line: length-weighted, its width the median measured
+        let ux = 0, uy = 0, rs = 0, wsum = 0;
+        for (const k of ks) { const it = items[k]; ux += it.u[0] * it.L; uy += it.u[1] * it.L; rs += it.rho * it.L; wsum += it.L; }
+        const ul = Math.hypot(ux, uy) || 1;
+        const u: P2 = [ux / ul, uy / ul], n: P2 = [-u[1], u[0]];
+        const cws = ks.map((k) => geo[items[k].i]!.cw);
+        const id = streets.length;
+        streets.push({ u, n, rho: rs / wsum, cw: med(cws), ph: hash01(Math.round(rs / wsum * 3) ^ Math.round(Math.atan2(u[1], u[0]) * 400), this.seed + 3) });
+        for (const k of ks) clOf[items[k].i] = id;
+      }
+    }
+    const laid = new Set<string>();
     let cur = -1, curU: P2 = [1, 0];
     const dirOf = (j: number): P2 => { const g = segs[j]; const l = Math.hypot(g.b[0] - g.a[0], g.b[1] - g.a[1]) || 1; return [(g.b[0] - g.a[0]) / l, (g.b[1] - g.a[1]) / l]; };
     inBox = (x: number, y: number) => {
       const gx = Math.floor(x / 40), gy = Math.floor(y / 40);
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const ji of jgrid.get(`${gx + i},${gy + j}`) ?? []) {
         const jn = junc[ji];
-        // only the streets that cross this one: its own pieces either side
-        // of the junction, and an edge drawn twice, run parallel to it
+        // only the streets that cross this one: not its own pieces, and not
+        // anything running parallel to it
         let r = 0;
-        for (const s2 of jn.segs) if (s2 !== cur && Math.abs(dirOf(s2)[0] * curU[0] + dirOf(s2)[1] * curU[1]) < 0.9) r = Math.max(r, halfOf(s2));
+        for (const s2 of jn.segs) if (s2 !== cur && (clOf[s2] < 0 || clOf[s2] !== clOf[cur]) && Math.abs(dirOf(s2)[0] * curU[0] + dirOf(s2)[1] * curU[1]) < 0.9) r = Math.max(r, halfOf(s2));
         if (r === 0) continue;
         r = Math.min(r, 14) + 1;
         if ((x - jn.P[0]) ** 2 + (y - jn.P[1]) ** 2 < r * r) return true;
       }
       return false;
     };
+    /** a line along street `st` from T0 to T1 (its own coordinate), dashes
+     *  counted from the street's origin so every piece of it agrees */
+    const along = (sid: number, st: Street, T0: number, T1: number, off: number, dash: number, gap: number, cl: number[], wd = 0.28) => {
+      const per = dash + gap, o: P2 = [st.n[0] * st.rho, st.n[1] * st.rho];
+      const ph = st.ph * per;
+      for (let k = Math.ceil((T0 - ph) / per); ph + k * per + dash <= T1; k++) {
+        const t = ph + k * per;
+        const key2 = `${sid}|${off}|${per}|${k}`;
+        if (laid.has(key2)) continue;
+        const before = paint.count;
+        strip(o, st.u, st.n, t, t + dash, off, wd, cl);
+        if (paint.count > before) laid.add(key2);
+      }
+    };
     for (let si = 0; si < segs.length; si++) {
-      const sg = segs[si], gg = geo[si];
-      if (!gg || gg.cw < 8 || gg.cw > 40) continue;
+      const sg = segs[si], gg = geo[si], sid = clOf[si];
+      if (!gg || sid < 0) continue;
+      const st = streets[sid];
+      if (st.cw < 8 || st.cw > 40) continue;
       cur = si;
-      const { L, u, nr, mid, cw } = gg;
-      const half = cw / 2;
+      const { L } = gg;
+      const cw = st.cw, half = cw / 2;
+      // the piece's own direction, snapped to its street's line
+      const sgn = gg.u[0] * st.u[0] + gg.u[1] * st.u[1] >= 0 ? 1 : -1;
+      const u: P2 = [st.u[0] * sgn, st.u[1] * sgn];
+      const nr: P2 = [u[1], -u[0]];
+      const ta = sg.a[0] * st.u[0] + sg.a[1] * st.u[1];
+      const mid: P2 = [st.u[0] * ta + st.n[0] * st.rho, st.u[1] * ta + st.n[1] * st.rho];
       curN = nr; curHalf = half; curU = u;
       // how far back from each end the paint stops: behind the crossing
       const ends: number[] = [];
@@ -6158,33 +7624,39 @@ export class RealCityLayer {
           const z = zeb[i];
           if (Math.abs(z.d[0] * u[0] + z.d[1] * u[1]) > 0.45) continue;      // runs along, not across
           const dx = z.m[0] - P[0], dy = z.m[1] - P[1];
-          const along = (dx * u[0] + dy * u[1]) * dir, lat = Math.abs(dx * nr[0] + dy * nr[1]);
-          if (along < 0 || along > 30 || lat > half + 3) continue;
-          zAt = Math.max(zAt, along);
+          const al = (dx * u[0] + dy * u[1]) * dir, lat = Math.abs(dx * nr[0] + dy * nr[1]);
+          if (al < 0 || al > 30 || lat > half + 3) continue;
+          zAt = Math.max(zAt, al);
         }
+        // the widest street crossing here (not this street's own pieces)
         let cross = 0;
-        for (const j of nodes.get(key(P)) ?? []) if (segs[j] !== sg) cross = Math.max(cross, segs[j].w / 2);
+        for (const j of nodes.get(key(P)) ?? []) if (j !== si && clOf[j] !== sid) cross = Math.max(cross, segs[j].w / 2);
         const stop = zAt >= 0 ? zAt + 1.5 + 1.0 : (cross || 6) + 1.5;
         ends.push(stop + 0.6);
         stops.push(stop);
       }
       const t0 = ends[0], t1 = L - ends[1];
       if (t1 - t0 < 6) continue;
+      // the run in the street's own coordinate
+      const T0 = Math.min(ta + sgn * t0, ta + sgn * t1), T1 = Math.max(ta + sgn * t0, ta + sgn * t1);
       if (cw >= 15) {
         // solid lines in two-metre pieces, each checked on the ground
-        dashed(mid, u, nr, t0, t1, 0.2, 2, 0, YELLOW, 0.2);
-        dashed(mid, u, nr, t0, t1, -0.2, 2, 0, YELLOW, 0.2);
+        along(sid, st, T0, T1, 0.2, 2, 0, YELLOW, 0.2);
+        along(sid, st, T0, T1, -0.2, 2, 0, YELLOW, 0.2);
         const lanes = Math.floor((half - 2.4) / 3.3);
-        for (let k = 1; k < lanes; k++) for (const sd of [1, -1]) dashed(mid, u, nr, t0, t1, sd * 3.3 * k, 3, 9, WHITE);
+        for (let k = 1; k < lanes; k++) for (const sd of [1, -1]) along(sid, st, T0, T1, sd * 3.3 * k, 3, 9, WHITE);
       } else {
-        dashed(mid, u, nr, t0, t1, 0, 3, 6, YELLOW);
+        along(sid, st, T0, T1, 0, 3, 6, YELLOW);
       }
       // the stop bars, across the lanes coming in to each junction
-      stops.forEach((st, e) => {
-        if (st === null || st + 0.5 >= L / 2) return;
-        const t = e === 0 ? st : L - st;
+      stops.forEach((stp, e) => {
+        if (stp === null || stp + 0.5 >= L / 2) return;
+        const t = e === 0 ? stp : L - stp;
         // coming in to a, traffic runs toward a: its right is the left of u
         const sd = e === 0 ? -1 : 1;
+        // one bar per approach, however many pieces of the street end here
+        const bk = `bar|${sid}|${Math.round((ta + sgn * t) / 3)}|${sd * sgn}`;
+        if (laid.has(bk)) return;
         const lo = cw >= 15 ? 0.4 : 0.25, hi = Math.min(half - 0.3, 11);
         if (hi - lo < 2) return;
         const p = (tt: number, l: number) => [mid[0] + u[0] * tt + nr[0] * l * sd, mid[1] + u[1] * tt + nr[1] * l * sd, Z];
@@ -6193,6 +7665,7 @@ export class RealCityLayer {
         // the bar stands on plain street, the mouth just ahead of it
         const back = e === 0 ? t + 3 : t - 3;
         if (mouth(mid[0] + u[0] * t, mid[1] + u[1] * t) || mouth(mid[0] + u[0] * back, mid[1] + u[1] * back)) return;
+        laid.add(bk);
         paint.quad(p(t - 0.25, lo), p(t + 0.25, lo), p(t + 0.25, hi), p(t - 0.25, hi), up, [[0, 0], [1, 0], [1, 1], [0, 1]], WHITE);
         // LANE ARROWS on an avenue's approach, 7 m behind the bar: straight
         // on in every lane, the inside lane turning left as well
@@ -6228,7 +7701,9 @@ export class RealCityLayer {
     let s = 17; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
     g.fillStyle = "#45474b"; g.fillRect(0, 0, 128, 128);
     for (let i = 0; i < 1500; i++) { const v = 55 + rnd() * 35 | 0; g.fillStyle = `rgba(${v},${v},${v + 3},0.5)`; g.fillRect(rnd() * 128, rnd() * 128, 2, 2); }
-    g.fillStyle = "rgba(230,228,220,0.75)"; g.fillRect(0, 0, 3, 64);
+    // oil drips down the middle of the bays and tyre-darkened patches (the bays themselves are painted by designLot)
+    for (let i = 0; i < 30; i++) { const x = rnd() * 128, y = rnd() * 128, r = 3 + rnd() * 7; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, "rgba(20,20,22,0.28)"); gr.addColorStop(1, "rgba(20,20,22,0)"); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+    for (let i = 0; i < 6; i++) { g.fillStyle = `rgba(${40 + rnd() * 30 | 0},${40 + rnd() * 30 | 0},${44 + rnd() * 30 | 0},0.35)`; g.fillRect(rnd() * 128, rnd() * 128, 14 + rnd() * 30, 10 + rnd() * 24); }
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     return t;
   }
@@ -6343,7 +7818,7 @@ export class RealCityLayer {
     return out;
   }
   private catcherMat = new THREE.ShadowMaterial({ opacity: 0.42, color: 0x1c2433, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
-  private wetMat = new THREE.MeshStandardMaterial({ color: 0x1e2329, roughness: 0.12, metalness: 0, transparent: true, opacity: 0, depthWrite: false });
+  private wetMat = addMirror(new THREE.MeshStandardMaterial({ color: 0x1e2329, roughness: 0.12, metalness: 0, transparent: true, opacity: 0, depthWrite: false }), true);
   private wetSheet: THREE.Mesh | null = null;
   private precip: THREE.LineSegments | null = null;
   private precipKind: "" | "rain" | "snow" = "";
@@ -6402,7 +7877,6 @@ export class RealCityLayer {
     this.lotLawnMat.color.lerp(new THREE.Color(1.15, 1.17, 1.2), snowG * 0.85);
     this.turfMat.color.lerp(new THREE.Color(1.15, 1.17, 1.2), snowG * 0.85);
     this.meadowParkMat.color.lerp(new THREE.Color(1.1, 1.12, 1.15), snowG * 0.75);
-    if (this.bloomMesh && snowG > 0) this.bloomMesh.visible = false;
     for (const m of [this.walkMat, this.parkPlazaMat, this.settsMat]) { m.color.lerp(new THREE.Color(1.25, 1.27, 1.32), snowG * 0.7); m.roughness = 0.9 - this.wet * 0.5; }
     this.cropMat.color.lerp(new THREE.Color(1.15, 1.17, 1.2), snowG * 0.85);
     // the lots round the buildings: a gravel lot or a yard lies under the
@@ -6462,9 +7936,7 @@ export class RealCityLayer {
     g.fillStyle = "#6e6c68"; g.fillRect(0, 0, N, N);
     for (let i = 0; i < 18; i++) { const v = 90 + rnd() * 40 | 0; g.fillStyle = `rgba(${v},${v - 2},${v - 6},0.5)`; g.fillRect(rnd() * N, rnd() * N, 20 + rnd() * 60, 15 + rnd() * 40); }
     for (let i = 0; i < 4000; i++) { const v = 70 + rnd() * 80 | 0; g.fillStyle = `rgba(${v},${v},${v - 4},0.35)`; g.fillRect(rnd() * N, rnd() * N, 1.5, 1.5); }
-    // ghost bay lines, broken
-    g.strokeStyle = "rgba(205,200,180,0.28)"; g.lineWidth = 2;
-    for (let x = 12; x < N; x += 26) { g.beginPath(); g.moveTo(x, 8 + rnd() * 10); g.lineTo(x, 110 - rnd() * 30); g.stroke(); g.beginPath(); g.moveTo(x, 140 + rnd() * 20); g.lineTo(x, 248 - rnd() * 20); g.stroke(); }
+    // (the ghost bay lines are painted on the lot itself, squared to it: designLot)
     // cracks, and weeds along them
     for (let i = 0; i < 22; i++) {
       let x = rnd() * N, y = rnd() * N; g.strokeStyle = "rgba(35,33,30,0.7)"; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y);
@@ -6578,7 +8050,7 @@ export class RealCityLayer {
         B.quad([b[0], b[1], BED], [a[0], a[1], BED], [a[0], a[1], TOP], [b[0], b[1], TOP], [nx, ny, 0], [[L, 0], [0, 0], [0, 1.7], [L, 1.7]], one);
       }
     }
-    const wm = new THREE.Mesh(water.geometry(), new THREE.MeshStandardMaterial({ color: CANAL_WATER, roughness: 0.16, metalness: 0.05, envMapIntensity: 0.75, normalMap: this.waveTex(0.25), normalScale: new THREE.Vector2(0.3, 0.3), envMap: this.skyEnv }));
+    const wm = new THREE.Mesh(water.geometry(), addMirror(new THREE.MeshStandardMaterial({ color: CANAL_WATER, roughness: 0.16, metalness: 0.05, envMapIntensity: 0.75, normalMap: this.waveTex(0.25), normalScale: new THREE.Vector2(0.3, 0.3), envMap: this.skyEnv }), true));
     wm.receiveShadow = true; wm.renderOrder = -4;
     this.scene.add(wm);
     for (const [buf, col, rough] of [[stone, 0xa69d8b, 0.75], [rubble, 0x7d776c, 0.95]] as [Buf, number, number][]) {
@@ -6636,7 +8108,7 @@ export class RealCityLayer {
         }
       }
     }
-    const wm = new THREE.Mesh(water.geometry(), new THREE.MeshStandardMaterial({ color: CANAL_WATER, roughness: 0.16, metalness: 0.05, vertexColors: true, envMapIntensity: 0.75, normalMap: this.waveTex(0.25), normalScale: new THREE.Vector2(0.3, 0.3), envMap: this.skyEnv }));
+    const wm = new THREE.Mesh(water.geometry(), addMirror(new THREE.MeshStandardMaterial({ color: CANAL_WATER, roughness: 0.16, metalness: 0.05, vertexColors: true, envMapIntensity: 0.75, normalMap: this.waveTex(0.25), normalScale: new THREE.Vector2(0.3, 0.3), envMap: this.skyEnv }), true));
     wm.receiveShadow = true; wm.renderOrder = -4;
     const sm = new THREE.Mesh(stone.geometry(), new THREE.MeshStandardMaterial({ color: 0xb5ab98, roughness: 0.8, vertexColors: true, envMapIntensity: 0.3 }));
     sm.castShadow = sm.receiveShadow = true;
@@ -6809,9 +8281,15 @@ export class RealCityLayer {
           if (rnd() >= 0.62 * Math.min(1, 0.15 + 1.1 * this.demandAt(x, y))) continue;
           const [lx, ly] = at(t, -5.2);
           if (!this.footprintOn(x, y, rot, 2.2, 5.2, ["road"]) || this.groundAt(lx, ly) !== "road" || this.waterAt(x, y)) continue;
+          // facing the way the traffic beside it runs, and clear of every
+          // running lane: a car that is not is stalled in the road, not parked
+          const hd = this.kerbNet ? this.kerbNet.kerbPark(x, y) : rot + Math.PI;
+          if (hd === null) continue;
           const vk = rnd(), dt = this.demandAt(x, y);
           const kind = vk < 0.5 ? "car" : vk < 0.78 ? "suv" : vk < 0.87 ? "van" : vk < 0.93 ? "pickup" : dt > 0.55 ? "taxi" : "car";
-          this.putInst(kind, x, y, 0.05, 1, rot + (rnd() < 0.5 ? 0 : Math.PI), "", kind === "taxi" ? TAXI : CAR[(rnd() * CAR.length) | 0]);
+          // nobody parks dead square: a few centimetres off the kerb and a degree or two askew
+          const [jx, jy] = at(t + (rnd() - 0.5) * 0.8, -1.2 - rnd() * 0.25);
+          this.putInst(kind, jx, jy, 0.05, 1, hd + (rnd() - 0.5) * 0.05, "", kind === "taxi" ? TAXI : CAR[(rnd() * CAR.length) | 0]);
           // a meter to pay at, where parking is worth charging for
           if (dt > 0.5) { const [px, py] = at(t + 2.2, 0.35); if (this.groundAt(px, py) === "walk") this.putInst("meter", px, py, 0.15, 1, rot); }
         }
@@ -7118,9 +8596,9 @@ export class RealCityLayer {
     // it, rather than the pale map fill showing through the turf's hole
     const over = this.parkInfo().flatMap((p) => p.ponds);
     if (over.length) {
-      const pm = new THREE.Mesh(new THREE.ShapeGeometry(over.map((r) => new THREE.Shape(r.map(([x, y]) => new THREE.Vector2(x, y))))), this.pondMat = new THREE.MeshStandardMaterial({
+      const pm = new THREE.Mesh(new THREE.ShapeGeometry(over.map((r) => new THREE.Shape(r.map(([x, y]) => new THREE.Vector2(x, y))))), this.pondMat = addMirror(new THREE.MeshStandardMaterial({
         color: 0x30524d, roughness: 0.22, envMapIntensity: 0.6, normalMap: this.waveTex(1), normalScale: new THREE.Vector2(0.18, 0.18), envMap: this.skyEnv,
-      }));
+      }), true));
       pm.position.z = 0.055; pm.receiveShadow = true;
       this.scene.add(pm);
     }
@@ -7155,11 +8633,100 @@ export class RealCityLayer {
     TURF_U.uWetBox.value.set(x0, y0, x1 - x0, y1 - y0);
   }
 
+  /**
+   * A PARK PLANTED BY DESIGN. The trees were a sprinkle: a clump every
+   * 700 m² wherever the dice fell, of small round trees the size of a street
+   * tree, so a park read as a field of lollipops (and in January, when every
+   * game opens, of sticks). A town park is laid out by a gardener in the
+   * English landscape manner (Olmsted, Repton): a belt of big trees just
+   * inside the railings, a few groves massed toward the edges, the odd great
+   * specimen standing alone, and the middle kept open as lawn.
+   *  - the BELT: mature oaks and planes about every 13 m down the inside of the promenade;
+   *  - the GROVES: one per 3500 m², set toward the edge, 12-20 m across, most
+   *    broadleaf with an understorey, one in four a stand of conifers;
+   *  - SPECIMENS: one per 4500 m², a broad old tree on its own on the lawn.
+   * Sizes are real: a mature oak or London plane 10-16 m across the crown and
+   * 11-17 m tall; a park conifer 8-14 m. Crowns keep a gap between them (no
+   * two trees in one spot), trunks keep off the walks, ponds and streams.
+   */
+  private plantPark(p: ParkInfo, rnd: () => number) {
+    const placed: { x: number; y: number; r: number }[] = [];
+    const R = Math.sqrt(p.area);
+    const onWalk = (x: number, y: number, d: number) => p.walks.some(([a, b]) => segDist(x, y, a, b) < d);
+    const wet = (x: number, y: number, d: number) => p.ponds.some((pd) => inRingPk(x, y, pd) || ringDist(x, y, pd) < d) || (p.wet.length > 0 && this.nearWet(p, x, y, d));
+    const ok = (x: number, y: number, r: number, gap: number) => {
+      if (!inRingPk(x, y, p.inner) || ringDist(x, y, p.inner) < Math.min(3, r * 0.35)) return false;
+      if (onWalk(x, y, 2.6) || wet(x, y, 3) || this.parkReserved(x, y, r * 0.55)) return false;
+      if (this.groundAt(x, y) === "road" || !this.clearOfBuildings(x, y, r * 0.8)) return false;
+      for (const t of placed) if (Math.hypot(t.x - x, t.y - y) < (t.r + r) * gap) return false;
+      return true;
+    };
+    const oak = (x: number, y: number, sc: number) => {
+      this.putInst("oaktrunk", x, y, 0, sc, rnd() * 6.28);
+      this.putInst("oakcrown", x, y, 0, sc, rnd() * 6.28, "", [0.3, 0.46, 0.2]);
+      placed.push({ x, y, r: 5.3 * sc });
+    };
+    const round = (x: number, y: number, sc: number) => {
+      this.putInst("trunk", x, y, 0, sc, rnd() * 6.28);
+      this.putInst("crown", x, y, 0, sc, rnd() * 6.28, "", [0.3, 0.46, 0.2]);
+      placed.push({ x, y, r: 2.7 * sc });
+    };
+    const conifer = (x: number, y: number, sc: number) => {
+      this.putInst("pine", x, y, 0, sc, rnd() * 6.28, "", undefined, 1.15 + rnd() * 0.35);
+      placed.push({ x, y, r: 2.3 * sc });
+    };
+    // THE BELT: an avenue down the inside of the promenade (which runs
+    // about 6 m in from the railings), so the walk round the park is shaded
+    const belt = insetRing(p.inner, 8.5);
+    if (belt && p.area > 2500) {
+      for (let i = 0; i < belt.length; i++) {
+        const a = belt[i], b = belt[(i + 1) % belt.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        for (let t = 4 + rnd() * 5; t < L - 3; t += 12 + rnd() * 3) {
+          const x = a[0] + (b[0] - a[0]) * t / L, y = a[1] + (b[1] - a[1]) * t / L;
+          const sc = 0.95 + rnd() * 0.3;
+          if (ok(x, y, 5.3 * sc, 0.62)) oak(x, y, sc);
+        }
+      }
+    }
+    // THE GROVES, toward the edges, leaving the middle open
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of p.inner) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const groves: P2[] = [];
+    const ng = Math.max(1, Math.round(p.area / 3500));
+    for (let g = 0, tries = 0; g < ng && tries < 80 * ng; tries++) {
+      const cx = x0 + rnd() * (x1 - x0), cy = y0 + rnd() * (y1 - y0);
+      if (!inRingPk(cx, cy, p.inner) || wet(cx, cy, 6) || onWalk(cx, cy, 5)) continue;
+      if (p.area > 6000 && Math.hypot(cx - p.cx, cy - p.cy) < 0.3 * R) continue;
+      if (groves.some((q) => Math.hypot(q[0] - cx, q[1] - cy) < 30)) continue;
+      groves.push([cx, cy]); g++;
+      const gr = 12 + rnd() * 8, pines = rnd() < 0.25;
+      for (let k = 0; k < 70; k++) {
+        const a = rnd() * 6.28, d = Math.sqrt(rnd()) * gr, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
+        const pick = rnd();
+        if (pines) { const sc = 1.3 + rnd() * 0.8; if (ok(x, y, 2.3 * sc, 0.8)) conifer(x, y, sc); }
+        else if (pick < 0.6) { const sc = 0.95 + rnd() * 0.45; if (ok(x, y, 5.3 * sc, 0.6)) oak(x, y, sc); }
+        else if (pick < 0.85) { const sc = 1.3 + rnd() * 0.6; if (ok(x, y, 2.7 * sc, 0.75)) round(x, y, sc); }
+        else { const sc = 1.3 + rnd() * 0.6; if (ok(x, y, 2.3 * sc, 0.8)) conifer(x, y, sc); }
+      }
+      // an understorey of shrubs round the grove's skirt
+      if (!pines) for (let k = 0; k < 10; k++) {
+        const a = rnd() * 6.28, d = gr * (0.75 + rnd() * 0.4), x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
+        if (inRingPk(x, y, p.inner) && !onWalk(x, y, 2.4) && !wet(x, y, 2) && !this.parkReserved(x, y, 1.5) && !placed.some((t) => Math.hypot(t.x - x, t.y - y) < 1.6))
+          this.putInst("bush", x, y, 0.05, 1.1 + rnd() * 0.7, rnd() * 6.28, "", [0.27, 0.42, 0.18], 0.9 + rnd() * 0.4);
+      }
+    }
+    // SPECIMENS on the open lawn, each with room round it
+    const ns = Math.floor(p.area / 4500);
+    for (let k = 0, tries = 0; k < ns && tries < 60 * Math.max(1, ns); tries++) {
+      const x = x0 + rnd() * (x1 - x0), y = y0 + rnd() * (y1 - y0), sc = 1.25 + rnd() * 0.25;
+      if (ok(x, y, 5.3 * sc, 1.15)) { oak(x, y, sc); k++; }
+    }
+  }
+
   /** Before the trees go in: where each park's bandstand, playground and kiosk will stand, so no tree is planted through them. */
   private async planParks(rnd: () => number) {
     this.parkReserves = [];
     const biggest = this.parkInfo().filter((q) => q.flavour === "park").reduce<ParkInfo | null>((b, q) => (!b || q.area > b.area ? q : b), null);
-    const meadows: P2[][] = [];
     for (const p of this.parkInfo()) {
       await this.breathe();
       if (p.plazaR) this.parkReserves.push({ x: p.cx, y: p.cy, r: p.plazaR + 1 });
@@ -7186,7 +8753,12 @@ export class RealCityLayer {
             const qx = a[0] + vx * s - x, qy = a[1] + vy * s - y, d = Math.hypot(qx, qy);
             if (d < best) { best = d; fx = qx / d; fy = qy / d; }
           }
-          let rot = Math.atan2(fx, -fy);
+          // squared to the park: a court, a playground or a kiosk set at
+          // whatever angle the nearest curve of walk happened to run read as
+          // dropped, not laid out — it faces the walk to the nearest quarter
+          // turn of the park's own long axis
+          const a0 = Math.atan2(p.uy, p.ux), face = Math.atan2(fx, -fy);
+          let rot = a0 + Math.round((face - a0) / (Math.PI / 2)) * (Math.PI / 2);
           if (hw) {
             // a court lies along the walk beside it; every point of its fence must be clear
             rot += Math.PI / 2;
@@ -7204,50 +8776,23 @@ export class RealCityLayer {
         }
       };
       if (p.area > 11000) place("tennis", 19, 8.9, 17.9);
-      // the generator already stands a bandstand 15 m east of the biggest park's middle
-      if (p === biggest) this.parkReserves.push({ x: p.cx + 15, y: p.cy, r: 7.5 });
-      else if (p.area > 14000) place("bandstand", 7.5);
+      // an open bandstand on the principal green and on any big common
+      if (p === biggest || p.area > 14000) place("bandstand", 7.5);
       if (p.area > 6000) place("playset", 9);
       if (p.area > 9000) place("kiosk", 3.5);
-      if (p.area > 8000) place("parterre", 13.5);
-      // a statue or two on the lawn by a walk, a memorial to somebody the town once thought mattered
-      for (let k = 0; k < Math.min(3, Math.floor(p.area / 9000)); k++) place("statue", 2.6);
-      // UNMOWN CORNERS: a big common leaves a drift or two of long grass and
-      // wildflowers for the bees, with a mown edge round it
-      if (p.area > 12000) {
-        for (let k = 0; k < Math.min(4, Math.floor(p.area / 12000)); k++) {
-          const r = 9 + rnd() * 8;
-          for (let t = 0; t < 60; t++) {
-            const x = x0 + rnd() * (x1 - x0), y = y0 + rnd() * (y1 - y0);
-            if (Math.hypot(x - p.cx, y - p.cy) < p.plazaR + r + 6) continue;
-            const blob: P2[] = [];
-            const ph = rnd() * 6.28, ph2 = rnd() * 6.28;
-            for (let j = 0; j < 20; j++) { const a = (j / 20) * Math.PI * 2, rr = r * (1 + 0.22 * Math.sin(a * 2 + ph) + 0.12 * Math.sin(a * 5 + ph2)); blob.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
-            if (blob.some(([bx, by]) => !inRingPk(bx, by, insetRing(p.inner, 4) ?? p.inner) || p.ponds.some((pd) => inRingPk(bx, by, pd)) || (p.wet.length > 0 && this.nearWet(p, bx, by, 2)) || p.walks.some(([a, b]) => segDist(bx, by, a, b) < 3)) || p.walks.some(([a, b]) => segDist(x, y, a, b) < r + 2)) continue;
-            if (this.parkReserves.some((q) => blob.some(([bx, by]) => Math.hypot(bx - q.x, by - q.y) < q.r + 1))) continue;
-            meadows.push(blob);
-            break;
-          }
-        }
-      }
-    }
-    if (meadows.length) {
-      const grass = new FlatBuf(), bloom = new FlatBuf();
-      for (const m of meadows) {
-        grass.poly(m, [], 0.058, [1, 1, 1], (v) => [v[0] / 6, v[1] / 6]);
-        bloom.poly(m.map(([x, y]) => { let cx = 0, cy = 0; for (const q of m) { cx += q[0]; cy += q[1]; } cx /= m.length; cy /= m.length; return [cx + (x - cx) * 0.9, cy + (y - cy) * 0.9] as P2; }), [], 0.066, [1, 1, 1], (v) => [v[0] / 5, v[1] / 5]);
-      }
-      this.meadowParkMat.map = longGrassTex(); this.bloomMat.map = bloomTex();
-      const gm = new THREE.Mesh(grass.geometry(), this.meadowParkMat); gm.receiveShadow = true; this.scene.add(gm);
-      this.bloomMesh = new THREE.Mesh(bloom.geometry(), this.bloomMat); this.bloomMesh.receiveShadow = true; this.scene.add(this.bloomMesh);
-      this.applyMonth();
+      // (no parterre: a formal knot garden dropped on an open lawn, away from
+      // any walk or building, was the most out-of-place thing in the park)
+      // one statue on the lawn by a walk, a memorial to somebody the town once thought mattered
+      if (p.area > 9000) place("statue", 2.6);
+      // (no unmown drifts: a blob of long grass on the open lawn read as a
+      // stain, beige all winter; the groves carry the park's wilder planting)
     }
   }
 
   /** The furniture and the life of the parks, after the trees. */
   private async dressParks(rnd: () => number, COAT: number[][], BED: number[][]) {
     // the trees already planted, so a headstone or a shrub is not set inside a trunk
-    const trees: P2[] = [...(this.instItems.get("trunk") ?? []), ...(this.instItems.get("pine") ?? [])].map((t) => [t.x, t.y]);
+    const trees: P2[] = [...(this.instItems.get("trunk") ?? []), ...(this.instItems.get("oaktrunk") ?? []), ...(this.instItems.get("pine") ?? [])].map((t) => [t.x, t.y]);
     const tg = new Map<string, P2[]>();
     for (const t of trees) { const k = `${Math.floor(t[0] / 10)},${Math.floor(t[1] / 10)}`; (tg.get(k) ?? tg.set(k, []).get(k)!).push(t); }
     const nearTree = (x: number, y: number, d: number) => {
@@ -7530,11 +9075,15 @@ export class RealCityLayer {
     // a street tree is a deeper, cleaner green than the grey-olive it was
     const leafCol = () => [0.24 + rnd() * 0.08, 0.42 + rnd() * 0.1, 0.13 + rnd() * 0.05];
     const COAT = CROWD_COAT;
-    await this.dressFootways(rnd, leafCol, CAR, COAT);
     // THE MOVING TRAFFIC drives the measured street network (traffic.ts):
-    // about one car every 30 m of lane, a bus now and then on the long runs
-    if (this.netRaw) {
-      const tr = new Traffic(this.netRaw, (x, y) => this.groundAt(x, y) === "road" && !this.waterAt(x, y), rnd);
+    // about one car every 30 m of lane, a bus now and then on the long runs.
+    // The network is measured first, so the cars parked at the kerb can face
+    // the way the street runs and keep out of its running lanes.
+    const tr0 = this.netRaw ? new Traffic(this.netRaw, (x, y) => this.groundAt(x, y) === "road" && !this.waterAt(x, y), rnd) : null;
+    this.kerbNet = tr0;
+    await this.dressFootways(rnd, leafCol, CAR, COAT);
+    if (tr0) {
+      const tr = tr0;
       tr.populate(40, rnd, (c) => {
         const vk = rnd(), long = tr.segs[c.seg].L > 160;
         const kind = long && vk < 0.04 ? "bus" : vk < 0.45 ? "car" : vk < 0.7 ? "suv" : vk < 0.76 ? "van" : vk < 0.8 ? "pickup" : vk < 0.85 ? "truck" : vk < 0.95 ? "taxi" : "bike";
@@ -7560,8 +9109,10 @@ export class RealCityLayer {
       }
       for (const c of tr.crossers) { const l = c as unknown as Lively; l.col = COAT[(rnd() * COAT.length) | 0]; l.draw = rnd(); }
     }
-    // what the park walks converge on: a column in the big parks, a fountain
-    // in the squares
+    // what the park walks converge on: a fountain — a broad one on a big
+    // green's plaza, a smaller one in the squares. (It was an 18 m column,
+    // which stood over the pond and the lawns like a smokestack.)
+    const decoRings = this.volumes.filter((v) => v.d === 1 && v.dk && v.z0 < 1).map((v) => v.r.map((q) => this.project(q)));
     for (const pk of (this.ctx as { parks?: { ring: P2[]; flavour?: string }[] }).parks ?? []) {
       await this.breathe();
       if (!pk.ring || pk.ring.length < 3) continue;
@@ -7572,8 +9123,12 @@ export class RealCityLayer {
       if (Math.abs(a2) < 1e-6) continue;
       const area = Math.abs(a2) / 2;
       cx /= 3 * a2; cy /= 3 * a2;
-      if (area > 9000) this.putInst("column", cx, cy, 0.07, 1, 0);
-      else if (area > 1800) { this.putInst("fountain", cx, cy, 0.07, 1, 0); this.putInst("basin", cx, cy, 0.07, 1, 0); this.putInst("spray", cx, cy, 0.07, 1, 0); }
+      // never through a building the generator stood on the green
+      if (decoRings.some((dr) => ringDist(cx, cy, dr) < 6 || inRingPk(cx, cy, dr))) continue;
+      if (area > 1800) {
+        const fs = area > 9000 ? 1.25 : 1;
+        this.putInst("fountain", cx, cy, 0.07, fs, 0); this.putInst("basin", cx, cy, 0.07, fs, 0); this.putInst("spray", cx, cy, 0.07, fs, 0);
+      }
     }
     // launches tied up along canal and slip walls, every ~14 m with gaps
     const HULL = [[0.92, 0.92, 0.9], [0.86, 0.85, 0.8], [0.16, 0.22, 0.34], [0.2, 0.32, 0.26], [0.52, 0.2, 0.17], [0.3, 0.3, 0.31]];
@@ -7610,10 +9165,6 @@ export class RealCityLayer {
         const ox = ccw ? uy : -uy, oy = ccw ? -ux : ux;        // outward, into the water
         const off = 140 + rnd() * 260;
         const fwd = rnd() < 0.5;
-        // the window's edge on a region map is the country, not the sea: no launch there (the same draws
-        // are taken, so every later choice is the one it always was)
-        const shore = this.backdrop?.shore;
-        if (shore && [0.1, 0.5, 0.9].some((t) => inRingXY(shore, a[0] + (b[0] - a[0]) * t + ox * off, a[1] + (b[1] - a[1]) * t + oy * off))) { rnd(); rnd(); rnd(); continue; }
         this.boats.push({
           x: (fwd ? a[0] : b[0]) + ox * off, y: (fwd ? a[1] : b[1]) + oy * off,
           ux: fwd ? ux : -ux, uy: fwd ? uy : -uy, len: L, ph: rnd() * L, spd: 4 + rnd() * 4,
@@ -7642,6 +9193,8 @@ export class RealCityLayer {
       const [x, y] = this.project(p);
       if (this.parkReserved(x, y, 1.5)) continue;
       const pk = parksP.find((q) => inRingP(x, y, q.ring));
+      // an ordinary park is planted by design below (plantPark)
+      if (pk?.flavour === "park") continue;
       const pineP = pk?.flavour === "cemetery" ? 0.5 : pk ? 0.2 : 0.08;
       const sz = 0.8 + rnd() * 1.0;
       // a tree stands on a lawn, a yard or a footway — never in the
@@ -7657,7 +9210,9 @@ export class RealCityLayer {
     // A PARK IS A WOOD WITH LAWNS IN IT. The generator's trees were a sprinkle;
     // every park gets canopy to about a tree per 140 m², in clumps (a seed
     // tree, three or four round it), kept off its walks.
+    for (const p of this.parkInfo()) if (p.flavour === "park") { await this.breathe(); this.plantPark(p, rnd); }
     for (const pk of parksP) {
+      if (pk.flavour === "park") continue;
       if (pk.flavour === "cemetery" && rnd() < 0.5) continue;
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const [x, y] of pk.ring) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
@@ -7733,7 +9288,13 @@ export class RealCityLayer {
     this.flushInst();
     const fleet = (kind: string, list: Lively[], z: number, car = false) => {
       if (!list.length) return;
-      const { g, mat } = this.geomFor(kind);
+      const { g, mat: mat0 } = this.geomFor(kind);
+      // the people on the move walk (personMat), and each is dressed by their own number (aLook)
+      const mat = kind === "person" ? personMat(true) : mat0;
+      if (kind === "person") {
+        g.setAttribute("aLook", new THREE.InstancedBufferAttribute(new Float32Array(list.map((m) => 0.001 + 0.998 * lookOf(m))), 1));
+        g.setAttribute("aGait", new THREE.InstancedBufferAttribute(new Float32Array(list.length * 2), 2));
+      }
       const mesh = new THREE.InstancedMesh(g, mat, list.length);
       list.forEach((m, i) => mesh.setColorAt(i, new THREE.Color(m.col[0], m.col[1], m.col[2])));
       mesh.receiveShadow = true; mesh.frustumCulled = false;
@@ -7743,29 +9304,6 @@ export class RealCityLayer {
     for (const kind of ["car", "suv", "van", "pickup", "truck", "taxi", "bus", "bike"]) fleet(kind, this.carList.filter((m) => (m.kind ?? "car") === kind), 0.05, true);
     fleet("person", this.walkers, 0.15);
     fleet("dog", this.dogs, 0.08);
-    // A WALKING GAIT for the people on the footways: legs swing from the hip
-    // and arms from the shoulder, opposite, two steps a second, each person
-    // on their own phase (from where the instance stands). Done in the
-    // vertex shader, so it costs nothing per frame but one uniform.
-    const wf = this.fleets.find((f) => f.list === this.walkers);
-    if (wf) {
-      const mat = wf.mesh.material as THREE.MeshStandardMaterial;
-      mat.onBeforeCompile = (sh) => {
-        sh.uniforms.uGait = this.gait;
-        sh.vertexShader = sh.vertexShader
-          .replace("#include <common>", "#include <common>\nuniform float uGait;")
-          .replace("#include <begin_vertex>", `#include <begin_vertex>
-#ifdef USE_INSTANCING
-{
-  float ph = uGait * 6.2 + fract(sin(dot(instanceMatrix[3].xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2832;
-  float sw = sin(ph), side = sign(position.y);
-  if (abs(position.y) < 0.2 && position.z < 0.9) transformed.x += (0.9 - position.z) * sw * side * 0.42;
-  else if (abs(position.y) > 0.2 && position.z > 0.8 && position.z < 1.5) transformed.x -= (1.46 - position.z) * sw * side * 0.45;
-}
-#endif`);
-      };
-      mat.customProgramCacheKey = () => "bw-gait";
-    }
     if (this.traffic) fleet("person", this.traffic.crossers as unknown as Lively[], 0.05, true);
     fleet("ferry", this.boats, 0.05);
     this.applyCrowd();
@@ -7777,6 +9315,7 @@ export class RealCityLayer {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
     const big = new THREE.Vector3(PERSON_S, PERSON_S, PERSON_S);
     this.gait.value = t % 3600;
+    PERSON_GAIT.value = this.gait.value;
     // the cars drive on simulated time: a frame's step, capped so a tab left
     // in the background does not throw them a minute down the road
     if (this.traffic) {
@@ -7789,9 +9328,16 @@ export class RealCityLayer {
         const peds = f.list === (this.traffic?.crossers as unknown);
         const brk = f.mesh.geometry.getAttribute("aBrake") as THREE.InstancedBufferAttribute | undefined;
         const sc = peds ? big : one;
+        const gaitA = f.mesh.geometry.getAttribute("aGait") as THREE.InstancedBufferAttribute | undefined;
         f.list.forEach((m, i) => {
           if (i >= f.mesh.count) return;
           const c = m as LiveCar;
+          if (gaitA) {
+            // the stride from the ground covered on this crossing; standing still on the kerb, none
+            const cr = m as unknown as Crosser;
+            gaitA.array[i * 2] = ((cr.to === 1 ? cr.s : 1 - cr.s) * cr.len / STRIDE) * Math.PI * 2;
+            gaitA.array[i * 2 + 1] = cr.walking ? 1 : 0;
+          }
           // a pedestrian waits up on the kerb and crosses down on the road
           p.set(c.x, c.y, peds && !(m as unknown as Crosser).walking ? 0.15 : f.z);
           q.setFromEuler(e.set(0, 0, c.h));
@@ -7799,10 +9345,14 @@ export class RealCityLayer {
           if (brk) brk.array[i] = c.brake ?? 0;
         });
         if (brk) brk.needsUpdate = true;
+        if (gaitA) gaitA.needsUpdate = true;
         f.mesh.instanceMatrix.needsUpdate = true;
         continue;
       }
+      const gait = f.mesh.geometry.getAttribute("aGait") as THREE.InstancedBufferAttribute | undefined;
+      // the stride is the ground covered (spd may run backward round the ring: the walker turns, the stride does not)
       (f.list as Mover[]).forEach((m, i) => {
+        if (gait) { gait.array[i * 2] = (Math.abs(m.ph + t * m.spd) / STRIDE) * Math.PI * 2; gait.array[i * 2 + 1] = 1; }
         if (i >= f.mesh.count) return;
         if (m.path) {
           // round the block: find the leg by the distance walked
@@ -7814,9 +9364,8 @@ export class RealCityLayer {
           const j = (lo + 1) % (cum.length - 1);
           const seg = cum[lo + 1] - cum[lo] || 1, u = (d - cum[lo]) / seg;
           const dx = pts[j * 2] - pts[lo * 2], dy = pts[j * 2 + 1] - pts[lo * 2 + 1];
-          // a step's bob, a couple of centimetres, two steps a second
-          const bob = 0.025 * Math.abs(Math.sin(t * 6.2 + m.ph));
-          p.set(pts[lo * 2] + dx * u, pts[lo * 2 + 1] + dy * u, f.z + bob);
+          // (the step's rise and fall is in the walk cycle itself: personMat)
+          p.set(pts[lo * 2] + dx * u, pts[lo * 2 + 1] + dy * u, f.z);
           q.setFromEuler(e.set(0, 0, Math.atan2(dy, dx) + (m.spd < 0 ? Math.PI : 0)));
           f.mesh.setMatrixAt(i, m4.compose(p, q, big));
           return;
@@ -7827,6 +9376,7 @@ export class RealCityLayer {
         // the park's strollers are drawn at the street's person scale
         f.mesh.setMatrixAt(i, m4.compose(p, q, f.list === this.walkers ? big : one));
       });
+      if (gait) gait.needsUpdate = true;
       f.mesh.instanceMatrix.needsUpdate = true;
     }
     // a crane driver works a load: sweep, hesitate, reverse
@@ -7849,6 +9399,8 @@ export class RealCityLayer {
   /** seconds, for the walkers' gait (see buildStreetLife) */
   private gait = { value: 0 };
   private traffic: Traffic | null = null;
+  /** the measured street network, for laying the parked cars (buildStreetLife) */
+  private kerbNet: Traffic | null = null;
   private carList: LiveCar[] = [];
   private lastStep = 0;
   private paused = false;
@@ -7880,16 +9432,17 @@ export class RealCityLayer {
 
   /** roofsOnly: a lens change, which colours the roofs and nothing else, leaves the walls' buffers alone. */
   private paintDeed(bbl: string, d: Deed, roofsOnly = false) {
+    if (!roofsOnly) this.paintOcc(bbl, d);
     const own = this.owned.has(bbl), sel = this.selected.has(bbl), hov = this.hover === bbl;
     const lv = this.lens?.get(bbl);
     const tint = this.tints.get(bbl);
     for (const r of d.ranges) {
       if (!r.mesh || !r.base || r.buf === "contact") continue;
-      if (roofsOnly && r.buf !== "roof") continue;
+      if (roofsOnly && !isRoof(r.buf)) continue;
       const col = r.mesh.geometry.getAttribute("color") as THREE.BufferAttribute;
       const arr = col.array as Float32Array;
       const base = r.base;
-      const roof = r.buf === "roof";
+      const roof = isRoof(r.buf);
       if (this.lens && roof) {
         // the lens lives on the roofs, in the same ramp as the ground
         const c = lv === undefined ? new THREE.Color(0.8, 0.79, 0.76) : this.rampAt(lv);
@@ -8071,6 +9624,7 @@ export class RealCityLayer {
       mesh.instanceMatrix.needsUpdate = true;
     }
     this.renderer && (this.renderer.shadowMap.needsUpdate = true);
+    this.skyDue = true;
   }
 
   /** Put a flattened street building back exactly as it was. */
@@ -8088,6 +9642,7 @@ export class RealCityLayer {
     this.applyBays(bbl);
     this.refreshDeed(bbl);
     this.renderer && (this.renderer.shadowMap.needsUpdate = true);
+    this.skyDue = true;
   }
 
   /** Building into a sandbox (schemeModel): no audit logs, no props pushed off the footprint, no variety counts. */
@@ -8133,7 +9688,7 @@ export class RealCityLayer {
       for (const [name, b] of this.bufs) {
         if (!b.count) continue;
         const mat = name.startsWith("w:") ? this.families[name.slice(2)].mat
-          : name === "roof" ? this.roofMat : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : this.lotMat(name) ?? this.trimMat;
+          : isRoof(name) ? this.roofMatOf(name) : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : this.lotMat(name) ?? this.trimMat;
         const mesh = new THREE.Mesh(b.geometry(), mat);
         mesh.castShadow = mesh.receiveShadow = name !== "contact";
         if (name === "contact") mesh.renderOrder = 2;
@@ -8297,7 +9852,7 @@ export class RealCityLayer {
   private wearOf(bbl: string, buf: string): number[] {
     const tint = this.tints.get(bbl);
     let k = tint ? [tint[0], tint[1], tint[2]] : [1, 1, 1];
-    if (buf === "roof" || buf === "contact") return k;
+    if (isRoof(buf) || buf === "contact") return k;
     const cn = this.cond.get(bbl);
     if (cn !== undefined) {
       const worn = 1 - smooth(0.28, 0.62, cn), fresh = smooth(0.74, 0.94, cn);
@@ -8361,10 +9916,70 @@ export class RealCityLayer {
     for (const [x, y] of lot) { cx += x; cy += y; }
     cx /= lot.length; cy /= lot.length;
     if (this.siteKids.has(bbl)) [cx, cy] = ringCentroid(lot);
-    const B = cov > 0 ? Math.min(0.97, Math.sqrt(cov)) : 0.82;
-    const footprint = lot.map(([x, y]) => [cx + (x - cx) * B, cy + (y - cy) * B] as P2);
+    const footprint = schemeFootprint(lot, cov, [cx, cy]) as P2[];
     return formsFor({ bbl, footprint, lotRing: lot, hM: Math.max(3, floors * 3.55), year, klass: cls, floors })
       .map((f: { key: string; name: string; blurb: string; retained: number; skin: number }) => ({ key: f.key, name: f.name, blurb: f.blurb, retained: f.retained, skin: f.skin }));
+  }
+
+  /**
+   * THE BUILDING AS THE BUILD DESK DRAWS IT (StackEditor.tsx), with the
+   * player's own steps on whatever it is: the plain block, a form, or a
+   * landmark. Floor by floor its width, depth and plate; the first step that
+   * leaves no floor (bad, -1 for none); and where it stands, the floor area
+   * kept and the facade per sf for the pro forma — measured on the same
+   * footprint and tiers the map draws (buildItem). A form's and the block's
+   * are against the plain block; a landmark's against the same landmark
+   * without steps, since a landmark is priced as the block (BuildingDesign).
+   */
+  stackOn(bbl: string, floors: number, cov: number, stack: StackTier[], o: { form?: string; signature?: string; year?: number; cls?: string } = {}) {
+    const lot = this.siteRing(bbl, this.deeds);
+    if (!lot) return null;
+    let cx = 0, cy = 0;
+    for (const [x, y] of lot) { cx += x; cy += y; }
+    cx /= lot.length; cy /= lot.length;
+    if (this.siteKids.has(bbl)) [cx, cy] = ringCentroid(lot);
+    const footprint = schemeFootprint(lot, cov, [cx, cy]) as P2[];
+    const hM = Math.max(3, floors * 3.55);
+    const per = (r: P2[]) => r.reduce((t, p, i) => t + Math.hypot(r[(i + 1) % r.length][0] - p[0], r[(i + 1) % r.length][1] - p[1]), 0);
+    const head = (fp: P2[], spans: ReturnType<typeof floorSpans>) => {
+      const base = floorSpans(fp, [{ ring: fp, base: 0, top: hM }], hM, 1)[0];
+      return { wFt: base.wFt, dFt: base.dFt, sf: base.sf, hFt: hM / 0.3048, floors: spans };
+    };
+    const sig = o.signature ? SIGNATURE_BY_KEY.get(o.signature as SignatureKey) : undefined;
+    if (sig) {
+      // the landmark drawn dry twice, with the steps and without, and read floor by floor
+      const fam = sig.fams[0];
+      const take = (st?: StackTier[]) => {
+        let got: SigCapture | null = null;
+        const ok = this.signatureTower(footprint, hM, fam, [1, 1, 1], "", keyOf(bbl), false, "", sig.key, undefined, false, st, (c) => { got = c; });
+        return ok ? got as SigCapture | null : null;
+      };
+      const plain = take(), steps = stack.length > 1 ? take(stack) : plain;
+      const c = steps ?? plain;
+      if (!c) return null;
+      const spans = floorSpans(c.local, c.ringsAt, hM, floors);
+      let metrics: { retained: number; skin: number } | null = null;
+      if (steps && plain) {
+        let a0 = 0, p0 = 0, a1 = 0, p1 = 0;
+        for (let f = 0; f < floors; f++) {
+          const z = ((f + 0.5) * hM) / floors;
+          for (const r of plain.ringsAt(z)) { a0 += Math.abs(ringArea(r)); p0 += per(r); }
+          for (const r of steps.ringsAt(z)) { a1 += Math.abs(ringArea(r)); p1 += per(r); }
+        }
+        metrics = a0 > 0 && a1 > 0 ? { retained: a1 / a0, skin: (p1 / a1) / (p0 / a0) } : null;
+      }
+      return { ...head(c.local, spans), bad: steps ? -1 : 0, metrics };
+    }
+    let base: { ring: P2[]; base: number; top: number }[] = [{ ring: footprint, base: 0, top: hM }];
+    if (o.form && o.form !== CUSTOM_FORM) {
+      const t = formTiers({ bbl, footprint, lotRing: lot, hM, year: o.year ?? 2000, klass: o.cls ?? "office", form: o.form }) as typeof base | null;
+      if (!t) return null;
+      base = t;
+    }
+    const r = stack.length > 1 ? applyStack(base, hM, stack) : { tiers: base, bad: -1 };
+    const spans = floorSpans(footprint, r.tiers ?? base, hM, floors);
+    const metrics = r.tiers ? formMetrics(footprint, r.tiers, hM) : null;
+    return { ...head(footprint, spans), bad: r.bad, metrics };
   }
 
   setPreview(item: PlayerItem | null) {
@@ -8392,13 +10007,17 @@ export class RealCityLayer {
     // a site's outline has more corners down one side than the other; inset
     // it toward its true centre, not the average corner
     if (this.siteKids.has(it.bbl)) [cx, cy] = ringCentroid(lot);
-    const B = it.cov && it.cov > 0 ? Math.min(0.97, Math.sqrt(it.cov)) : 0.82;
-    const ring = lot.map(([x, y]) => [cx + (x - cx) * B, cy + (y - cy) * B] as P2);
+    const ring = schemeFootprint(lot, it.cov ?? 0, [cx, cy]) as P2[];
     const h = Math.max(3, it.heightM);
     let fam = it.construction ? "frame" : familyFor(it.cls, it.year && it.year > 1800 ? it.year : 2000, h, hash01(keyOf(it.bbl) ^ 0x3c1f, this.seed));
     const k = keyOf(it.bbl);
     // the developer's own design, where there is one (BuildingDesign)
     const d = it.construction ? undefined : it.design;
+    // A design measured before every form stood on the footprint (2026-12-08)
+    // can carry a base drawn to the lot line: floor area kept above 1, which
+    // the pro forma priced as the plain block (proforma.ts). It stands as the
+    // block it was priced as.
+    const formKey = d?.form && !((d.formRetained ?? 1) > 1) ? d.form : undefined;
     let variant: string | undefined;
     if (d?.facade) {
       const base = d.facade.split("#")[0];
@@ -8407,7 +10026,7 @@ export class RealCityLayer {
     // a design counts as the player's only where they chose something: an
     // untouched design is the street's choice, paint scheme and style shape
     // included, exactly as an undesigned building
-    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base) ? { variant, trim: d.trim, roof: d.roof, base: d.base } : undefined;
+    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base || d.depth || d.second || d.corner) ? { variant, trim: d.trim, roof: d.roof, base: d.base, depth: d.depth, second: d.second, corner: d.corner } : undefined;
     const pitched = !!d && (d.roof === "gable" || d.roof === "hip") && ring.length === 4;
     const tints = TINTS[fam];
     const tint = d?.facade ? [1, 1, 1] : tints[Math.floor(hash01(k, this.seed) * tints.length)];
@@ -8421,6 +10040,8 @@ export class RealCityLayer {
       if (!it.stopped) craneAt.push({ x: ring[0][0] * 0.7 + cx * 0.3, y: ring[0][1] * 0.7 + cy * 0.3, r: hash01(k, 31) * 6.28 });
       return;
     }
+    // the open part of its lot, by the same rules as the city's own stock (lotGround)
+    this.lotGround(it.bbl, lot, [ring], it.cls, it.year && it.year > 1800 ? it.year : 2000, h, true);
     // A LANDMARK: the form the developer named, or, on a tower nobody
     // designed, one the city does not have yet (autoSignature). A preview or
     // the desk's model only looks; it never claims a form.
@@ -8430,30 +10051,42 @@ export class RealCityLayer {
     // still showed the form as chosen. The preview now runs every form dry on
     // the lot as drawn and tells the desk which fit, so it can say so.
     if (this.preview && it.bbl === this.preview.bbl && this.onPreviewFits) {
-      const fitsNow = SIGNATURE_FORMS.filter((f) => formFits(f, h) && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, f.key, ov, true)).map((f) => f.key);
+      const fitsNow = SIGNATURE_FORMS.filter((f) => formFits(f, h) && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, f.key, ov, true, d?.stack)).map((f) => f.key);
       // ...and whether it can carry a pitched roof: the gable and hip are cut
       // on a four-cornered footprint and anything else is drawn flat.
-      if (ring.length === 4) fitsNow.push("roof:gable", "roof:hip");
+      // On a form, that is its top tier's outline.
+      const topNow = formKey ? (formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[] }[] | null)?.at(-1)?.ring ?? ring : ring;
+      if (topNow.length === 4) fitsNow.push("roof:gable", "roof:hip");
       this.onPreviewFits(fitsNow);
     }
     const named = d?.signature ? SIGNATURE_BY_KEY.get(d.signature as SignatureKey) : undefined;
     const sigKey = named && formFits(named, h) ? named.key
       : !ov && !d?.crown && !d?.signature && TOWER_FAMS.has(fam) && fam !== "brutalist"
         ? this.autoSignature(it.bbl, ring, h, fam, k, it.year && it.year > 1800 ? it.year : 2000, this.sandbox || it.bbl === this.preview?.bbl) : null;
-    if (sigKey && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, sigKey, ov)) {
+    if (sigKey && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, sigKey, ov, false, named ? d?.stack : undefined)) {
       this.dynHeight.set(it.bbl, h);
       return;
     }
     // THE PLAYER'S FORM (citygen/forms.mjs): a setback, a court, a tower on a
     // base — the same tiers the desk measured for the pro forma.
-    const tiers = d?.form && !named ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: d.form }) as { ring: P2[]; base: number; top: number }[] | null : null;
+    const tiers = formKey && !named ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[]; base: number; top: number }[] | null : null;
+    let topZ = h;
     if (tiers) {
+      // THE TOP is the tallest tier, not the last one listed: an L-plan's end
+      // wing or a Y-plan's third wing is drawn last and stands lower, and a
+      // crown laid at the building's height on its footprint hung in the air
+      let ti = tiers.length - 1;
+      tiers.forEach((tr, i) => { if (tr.top > tiers[ti].top + 0.01) ti = i; });
       tiers.forEach((tr, i) => {
-        const last = i === tiers.length - 1;
-        this.addVolume(tr.ring, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, false, tr.base < 0.5 || last ? it.cls : "", 0, ov);
+        const last = i === ti;
+        // a pitched roof the player chose goes on the top tier (it was
+        // dropped on every form, so a gable or a hip drew flat)
+        const pitchTop = last && tr.ring.length === 4 && (d?.roof === "gable" || d?.roof === "hip");
+        this.addVolume(tr.ring, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, pitchTop, tr.base < 0.5 || last ? it.cls : "", 0, ov);
       });
-      topRing = tiers[tiers.length - 1].ring;
-    } else if (d?.crown === "cake" && it.floors >= CROWN_MIN_FLOORS) {
+      topRing = tiers[ti].ring;
+      topZ = tiers[ti].top;
+    } else if (d?.crown === "cake" && crownFits("cake", it.floors)) {
       // the wedding cake: a full-lot base, a terrace, a slim shaft
       const at = (f: number) => ring.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f] as P2);
       const h1 = h * 0.55, h2 = h * 0.82;
@@ -8468,13 +10101,16 @@ export class RealCityLayer {
       // a tower nobody designed takes its period's massing, as the
       // generator's towers do; a designed one keeps the player's shape
       if (!ov && !d?.crown && h >= 40 && TOWER_FAMS.has(fam) && fam !== "brutalist") topRing = this.massing(ring, 0, h, fam, tint, it.bbl, k, shop, it.cls, yr);
-      else if (!pitched && !(d?.roof)) topRing = this.styledVolume(ring, 0, h, fam, tint, it.bbl, k, shop, it.cls, yr, ov);
+      else if (!pitched && (!(d?.roof) || d?.corner)) topRing = this.styledVolume(ring, 0, h, fam, tint, it.bbl, k, shop, it.cls, yr, ov);
       else this.addVolume(ring, 0, h, fam, tint, it.bbl, true, true, k, shop, pitched, it.cls, yr, ov);
     }
     if (!it.construction) {
-      // a crown the player named (towers only); otherwise the period's own
-      const kind = d?.crown && d.crown !== "cake" && it.floors >= CROWN_MIN_FLOORS ? d.crown : "auto";
-      this.towerTop(topRing, h, h, fam, tint, it.bbl, k, kind as "auto" | "none" | "setback" | "spire" | "mast", ov);
+      // a crown the player named; otherwise the period's own. A roof the
+      // player named IS the top: the period's crown is not drawn over it
+      // (it was, so "Flat" on a tower still grew a stepped crown, and a
+      // gable or a mansard was laid on each step of it).
+      const kind = d?.roof ? "none" : d?.crown && d.crown !== "cake" && crownFits(d.crown, it.floors) ? d.crown : "auto";
+      this.towerTop(topRing, topZ, topZ, fam, tint, it.bbl, k, kind as "auto" | "none" | "setback" | "spire" | "mast", ov);
     }
     // every deed of the site carries the building's height, so a pointer on
     // any part of it picks the building (pickAt) and nothing is drawn as an
@@ -8554,6 +10190,7 @@ export class RealCityLayer {
     this.pickGrid = null;
     this.repaint(rebuilt.flatMap((l) => [...l.deeds.keys()]));
     if (this.renderer) this.renderer.shadowMap.needsUpdate = true;
+    this.skyDue = true;
     this.map?.triggerRepaint();
   }
 
@@ -8583,7 +10220,7 @@ export class RealCityLayer {
     for (const [name, b] of this.bufs) {
       if (!b.count) continue;
       const mat = name.startsWith("w:") ? this.families[name.slice(2)].mat
-        : name === "roof" ? this.roofMat : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : this.lotMat(name) ?? this.trimMat;
+        : isRoof(name) ? this.roofMatOf(name) : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : this.lotMat(name) ?? this.trimMat;
       const mesh = new THREE.Mesh(b.geometry(), mat);
       mesh.castShadow = mesh.receiveShadow = name !== "contact";
       if (name === "contact") mesh.renderOrder = 2;
@@ -8727,7 +10364,7 @@ export class RealCityLayer {
     return { volumes, floating, deeds };
   }
   /** For the harness: where each placed prop actually stands, by kind. */
-  auditGround(kinds = ["trunk", "pine", "car", "suv", "van", "taxi", "lotcar", "lotsuv", "lamp", "hydrant", "bin", "shelter", "signal", "sigpost", "door", "stoop", "dock", "awning", "bench", "railing", "hedge", "fence", "parkhedge", "flowerbed", "pile"]) {
+  auditGround(kinds = ["trunk", "oaktrunk", "pine", "car", "suv", "van", "taxi", "lotcar", "lotsuv", "lamp", "hydrant", "bin", "shelter", "signal", "sigpost", "door", "stoop", "dock", "awning", "bench", "railing", "hedge", "fence", "parkhedge", "flowerbed", "pile"]) {
     const out: Record<string, Record<string, number>> = {};
     const e = new THREE.Matrix4();
     for (const k of kinds) {
@@ -8835,42 +10472,6 @@ export class RealCityLayer {
     return lotAt(p.x, p.y, null);
   }
 
-  // ---- the region's background facilities (facilities.ts) ---------------
-  private backdrop: Backdrop | null = null;
-  private buildBackdrop() {
-    const c = this.ctx as CityCtx;
-    if (!c.facilities?.length || !c.hinterland) return;
-    this.backdrop = buildBackdrop(c.facilities, c.hinterland, (q) => this.project(q), this.meadowMat, CANAL_WATER);
-    this.scene.add(this.backdrop.root);
-  }
-  /** The region facility under a pointer (CSS px), where no lot is: a ray to the ground and a fence test. */
-  pickFacility(px: number, py: number): RegionFacility | null {
-    if (this.queue || !this.backdrop) return null;
-    const el = this.map?.getContainer();
-    if (!el) return null;
-    const w = el.clientWidth || 1, h = el.clientHeight || 1;
-    const nx = (px / w) * 2 - 1, ny = 1 - (py / h) * 2;
-    const toWorld = (z: number) => new THREE.Vector3(nx, ny, z).applyMatrix4(this.camera.projectionMatrixInverse).applyMatrix4(this.camera.matrix);
-    const a = toWorld(-1), b = toWorld(1);
-    if (![a.x, a.y, a.z, b.x, b.y, b.z].every(Number.isFinite)) return null;
-    const dir = b.sub(a).normalize();
-    const o = new THREE.Vector3().setFromMatrixPosition(this.camera.matrix);
-    if (dir.z >= 0) return null;
-    const t = -o.z / dir.z;
-    return this.backdrop.pick(o.x + dir.x * t, o.y + dir.y * t);
-  }
-  /** Where a facility is and how big, for putting the camera on it: centre (lon/lat), reach and height (m). */
-  facilityFrame(id: string): { center: [number, number]; radius: number; height: number } | null {
-    const f = this.backdrop?.frameOf(id);
-    if (!f) return null;
-    const kx = 111320 * Math.cos((this.center[1] * Math.PI) / 180);
-    return { center: [this.center[0] + f.c[0] / kx, this.center[1] + f.c[1] / 111320], radius: f.r, height: f.h };
-  }
-  /** What the backdrop draws (a probe's frame-cost note). */
-  backdropStats() { return this.backdrop?.stats() ?? null; }
-  /** Show or hide the whole backdrop (a probe's A/B of its frame cost). */
-  setBackdropVisible(on: boolean) { if (this.backdrop) { this.backdrop.root.visible = on; this.map?.triggerRepaint(); } }
-
   buildingFrame(bbl: string): { radius: number; height: number } | null {
     if (this.queue) return null;   // still building
     const ring = this.siteRing(this.siteParent.get(bbl) ?? bbl, this.deeds);
@@ -8884,6 +10485,29 @@ export class RealCityLayer {
     return { radius, height };
   }
 
+  /**
+   * THE TALLEST ROOF NEAR A POINT, in metres: the highest building on any lot
+   * whose bounding box comes within r metres of (lon, lat). The camera clamp
+   * in MapView asks this for the spot under the eye, so a wheel zoom stops
+   * above the roofs instead of flying into a tower (playtest O9). Lot boxes
+   * are wider than the buildings on them, so it errs high, never low.
+   */
+  roofNear(lon: number, lat: number, r: number): number {
+    if (this.queue) return 0;   // still building: nothing on screen to fly into yet
+    const [x, y] = this.project([lon, lat]);
+    const grid = this.pickIndex(), C = RealCityLayer.PICK_CELL;
+    let top = 0;
+    for (let cx = Math.floor((x - r) / C); cx <= Math.floor((x + r) / C); cx++)
+      for (let cy = Math.floor((y - r) / C); cy <= Math.floor((y + r) / C); cy++) {
+        for (const e of grid.get(cx * 100003 + cy) ?? []) {
+          if (x + r < e.x0 || x - r > e.x1 || y + r < e.y0 || y - r > e.y1) continue;
+          const ht = this.dynHeight.get(e.bbl) ?? (this.flattened.has(e.bbl) ? 0 : this.deeds.get(e.bbl)?.height ?? 0);
+          if (ht > top) top = ht;
+        }
+      }
+    return top;
+  }
+
   // ---- sun, season, hour, weather -----------------------------------------
   setMonth(m: number) {
     if (this.defer("setMonth", () => this.setMonth(m))) return;
@@ -8893,7 +10517,6 @@ export class RealCityLayer {
   }
 
   private applyMonth() {
-    this.backdrop?.setMonth(this.month, this.snowGround);
     const w2 = Math.cos((2 * Math.PI * (this.month - 6)) / 12);     // 1 in June, -1 in December
     // a city-builder's afternoon: the sun a few degrees lower than noon would
     // put it, so every block throws a shadow long enough to model it
@@ -8935,9 +10558,8 @@ export class RealCityLayer {
     }
     for (const k of ["rowboat", "rower", "duck", "lily"]) { const m = this.inst.get(k); if (m) m.visible = !frozen; }
     { const m = this.inst.get("skater"); if (m) m.visible = frozen; }
-    if (this.bloomMesh) this.bloomMesh.visible = this.month >= 4 && this.month <= 8;
     // the canopy: green in summer, turning in autumn, bare grey in winter
-    for (const leaf of [this.inst.get("crown"), this.inst.get("bush"), this.inst.get("willow")]) {
+    for (const leaf of [this.inst.get("crown"), this.inst.get("oakcrown"), this.inst.get("bush"), this.inst.get("willow")]) {
     if (leaf) {
       const turn = [0, 0, 0, 0, 0, 0, 0, 0.05, 0.3, 0.85, 0.9, 0.2][this.month];
       const bare = [1, 1, 0.85, 0.4, 0.02, 0, 0, 0, 0, 0.1, 0.6, 0.95][this.month];
@@ -8955,11 +10577,13 @@ export class RealCityLayer {
         // bark and twigs: a dark grey-brown, a little different tree to tree
         if (bare > 0) c = c.lerp(new THREE.Color(0.15 + h * 0.05, 0.12 + h * 0.04, 0.1 + h * 0.03), bare * 0.95);
         // snow caught along the twigs: a bare crown under cover reads frosted
-        if (bare > 0.5 && this.snow > 0) c = c.lerp(new THREE.Color(0.86, 0.88, 0.92), this.snow * 0.55);
+        // (lightly: bare branches stand dark against snow, and a crown frosted
+        // to the snow's own white vanished into it from above)
+        if (bare > 0.5 && this.snow > 0) c = c.lerp(new THREE.Color(0.86, 0.88, 0.92), this.snow * 0.22);
         // SPRING BLOSSOM: about one tree in eleven is an ornamental cherry,
         // crab apple or magnolia, in flower before it is in leaf
         const hb = hash01(i, 13);
-        if (blossom > 0 && hb < 0.09) c = c.lerp(hb < 0.05 ? new THREE.Color(1.0, 0.68, 0.78) : new THREE.Color(0.98, 0.95, 0.92), blossom);
+        if (blossom > 0 && hb < 0.09 && leaf !== this.inst.get("oakcrown")) c = c.lerp(hb < 0.05 ? new THREE.Color(1.0, 0.68, 0.78) : new THREE.Color(0.98, 0.95, 0.92), blossom);
         // the shrubberies flower in May and June: rhododendron, azalea, a white viburnum
         if (shrubs && bloomS > 0) { const hs = hash01(i, 29); if (hs < 0.3) c = c.lerp(hs < 0.12 ? new THREE.Color(0.85, 0.22, 0.52) : hs < 0.22 ? new THREE.Color(0.62, 0.36, 0.78) : new THREE.Color(0.96, 0.95, 0.9), bloomS * 0.85); }
         leaf.setColorAt(i, c);
@@ -9049,6 +10673,7 @@ export class RealCityLayer {
     // snow lies on the flat roofs: tar and gravel is dark (albedo ~0.2) and
     // settled snow ~0.75, a touch blue; a thin cover lets the roof show through
     this.roofMat.color.setRGB(0.21 + this.snow * 0.5, 0.205 + this.snow * 0.53, 0.20 + this.snow * 0.58);
+    for (const m of this.roofMats.values()) m.color.copy(this.roofMat.color);
     for (const b of [...this.owned, ...this.selected]) this.refreshDeed(b);
     if (this.renderer) this.renderer.toneMappingExposure = this.toy ? 0.9 : 0.82;
     // the haze: sky blue, greyer under overcast (the diorama's is a paler pastel)
@@ -9098,6 +10723,36 @@ export class RealCityLayer {
     return touched;
   }
   private cond = new Map<string, number>();
+  /**
+   * Let share of each building's space above the shops (read only). The
+   * walls carry it as a code beside their street-shade height (the `aoh`
+   * attribute: height + 1000 x code), where code is the vacant share in
+   * fifteenths plus 16 x a number of the building's own, so two buildings
+   * equally empty do not clear the same floors. The facade shader empties
+   * that share of the floors (WINDOW_VARIATION).
+   */
+  setOccupancy(o: Map<string, number>) {
+    if (this.defer("setOccupancy", () => this.setOccupancy(o))) return;
+    const tier = (v: number) => Math.round((1 - Math.max(0, Math.min(1, v))) * 15);
+    const touched = RealCityLayer.settle(this.occ, o, (a, b) => tier(a) !== tier(b));
+    this.repaint(touched);
+    if (touched.length) this.map?.triggerRepaint();
+  }
+  private occ = new Map<string, number>();
+  private paintOcc(bbl: string, d: Deed) {
+    const v = this.occ.get(bbl);
+    const code = (v === undefined ? 0 : Math.round((1 - Math.max(0, Math.min(1, v))) * 15)) + 16 * (keyOf(bbl) % 16);
+    for (const r of d.ranges) {
+      if (!r.mesh || !r.buf.startsWith("w:") || !r.count) continue;
+      const at = r.mesh.geometry.getAttribute("aoh") as THREE.BufferAttribute | undefined;
+      if (!at) continue;
+      const arr = at.array as Float32Array;
+      // a mesh whose arrays were let go after upload cannot be rewritten
+      if (arr.length < r.start + r.count || Math.floor(arr[r.start] / 1000) === code) continue;
+      for (let i = r.start; i < r.start + r.count; i++) arr[i] = (arr[i] % 1000) + 1000 * code;
+      at.addUpdateRange(r.start, r.count); at.needsUpdate = true;
+    }
+  }
   /** Let share of each building's shopfronts (read only): a dead frontage is papered over and dark. */
   setRetail(r: Map<string, number>) {
     if (this.defer("setRetail", () => this.setRetail(r))) return;
@@ -9158,6 +10813,8 @@ export class RealCityLayer {
       f.list.sort((p, q) => Number(q.on) - Number(p.on));
       f.list.forEach((m, i) => f.mesh.setColorAt(i, new THREE.Color(m.col[0], m.col[1], m.col[2])));
       if (f.mesh.instanceColor) f.mesh.instanceColor.needsUpdate = true;
+      const look = f.mesh.geometry.getAttribute("aLook") as THREE.InstancedBufferAttribute | undefined;
+      if (look) { f.list.forEach((m, i) => { look.array[i] = 0.001 + 0.998 * lookOf(m); }); look.needsUpdate = true; }
       f.mesh.count = f.list.filter(on).length;
     }
     this.stepTraffic(performance.now() / 1000);
@@ -9180,18 +10837,24 @@ export class RealCityLayer {
    * shadows and the falling rain and snow. Looks only — nothing here reads the
    * game state, and the city underneath is the same city.
    */
-  setQuality(q0: "low" | "medium" | "high" | "max" | "extreme") {
+  setQuality(q0: "low" | "medium" | "high" | "max" | "extreme" | "ultra") {
     if (this.defer("setQuality", () => this.setQuality(q0))) return;
-    const q = q0 === "max" || q0 === "extreme" ? "high" : q0;
+    const q = q0 === "max" || q0 === "extreme" || q0 === "ultra" ? "high" : q0;
     const wasMax = this.maxQ, wasExtreme = this.extremeQ;
-    this.maxQ = q0 === "max" || q0 === "extreme";
-    this.extremeQ = q0 === "extreme";
+    this.maxQ = q0 === "max" || q0 === "extreme" || q0 === "ultra";
+    this.extremeQ = q0 === "extreme" || q0 === "ultra";
+    this.ultraQ = q0 === "ultra";
+    GLASS_U.gFar.value = this.ultraQ ? 2 : 1;
     if (wasExtreme !== this.extremeQ) this.applyAnisotropy();
     this.quality = q;
     this.setPreferFps(q !== "high");
     this.crowdK = q === "high" ? 1 : q === "medium" ? 0.6 : 0.3;
     this.cullM = this.extremeQ ? 6000 : this.maxQ ? 4200 : q === "high" ? 2600 : q === "medium" ? 1800 : 1100;
     this.sun.castShadow = q !== "low" && !NO_SHADOWS;
+    {
+      const want = this.ultraQ && NEAR_SHADOW_OK && this.sun.castShadow;
+      if (want !== this.near.on) { this.near.on = want; this.placeNear(); }
+    }
     // the finishing pass: all of it on High, the grade alone on Medium, none on Low
     this.post.level = q === "high" ? "full" : q === "medium" ? "grade" : "off";
     this.post.liveAO = this.maxQ;

@@ -91,8 +91,10 @@ void main() {
   }
 
   // tilt-shift: blur grows smoothly past the band's edge
+  // the top of the frame is the far city, and it stays readable (owner,
+  // 2026-12-11): a quarter of the blur the bottom of the frame takes
   float off = max(0.0, abs(vUv.y - uFocus) - uBand);
-  float r = uTilt * smoothstep(0.0, 0.42, off);
+  float r = uTilt * smoothstep(0.0, 0.42, off) * (vUv.y > uFocus ? 0.25 : 1.0);
   if (r > 0.35) {
     vec3 acc = c; float w = 1.0;
     for (int i = 0; i < 12; i++) { acc += tap(vUv + disc(i) * r * uTexel); w += 1.0; }
@@ -219,7 +221,13 @@ export class PostFX {
     let aoK = 0;
     if (ao) {
       const e = (camera as THREE.Camera).projectionMatrix.elements;
-      let same = !!this.distRT && this.lastProj.length === 16;
+      // (whether the view moved is a question about the camera alone. This
+      // also asked for a distance target, which only the pass below makes and
+      // which the pass waits on a still view to make: so at High the view never
+      // counted as still, the occlusion never drew, and the resting city was
+      // redrawn every 130 ms for good, under a desk as well. Measured
+      // 2026-12-08: a map left alone drew every frame it could, `distStale` true.)
+      let same = this.lastProj.length === 16;
       for (let i = 0; same && i < 16; i++) if (Math.abs(e[i] - this.lastProj[i]) > 1e-9) same = false;
       const now = performance.now();
       if (!same) { this.lastProj = Array.from(e); this.movedAt = now; this.distStale = true; }
@@ -259,7 +267,8 @@ export class PostFX {
     u.uFocus.value = 0.44 + 0.06 * (1 - steep);
     u.uBand.value = (0.2 + 0.08 * (1 - close)) * (1 - 0.25 * toy);
     u.uToy.value = toy;
-    u.uBloom.value = full ? 0.35 : 0;
+    // eased from 0.35 (owner, 2026-12-11: "the bloom is probably too much")
+    u.uBloom.value = full ? 0.24 : 0;
     // the diorama keeps its soft model look; the classic look a crisper print
     u.uClarity.value = full ? 0.55 - 0.2 * toy : 0;
     u.uGrade.value = 1;

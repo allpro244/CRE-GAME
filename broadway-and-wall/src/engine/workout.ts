@@ -30,7 +30,7 @@ import type { Exit, GameState, Holding, Workout } from "./types";
 import { logBooks, logPrincipal, moveDeposit, monthLabel, nextJulyAfter, cloneState, closeDeedLedger } from "./types";
 import { firmShort } from "./firm";
 import { rrange } from "./market";
-import { ownedHoldingValue, resolveRec } from "./value";
+import { leaveDeedCond, ownedHoldingValue, resolveRec } from "./value";
 import { productById, bumpLenderRel, equityCureNeed, recastPayment, noteResolved } from "./debt";
 import { capitalRatio, chargeLenderLoss, lenderByName, targetCapital } from "./lenders";
 import type { Lender } from "./lenders";
@@ -707,6 +707,7 @@ export function deedInLieu(
   moveDeposit(next, next.holdings[bbl], -depositsOn(next.holdings[bbl]!));
   next.lastTradeM = next.lastTradeM ?? {};
   next.lastTradeM[bbl] = next.month;
+  leaveDeedCond(next, bbl);
   delete next.holdings[bbl];
   delete next.workouts![bbl];
   next.lois = next.lois.filter((l) => l.bbl !== bbl);

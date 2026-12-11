@@ -8,7 +8,7 @@
 // fails on one unexplained dollar. Nothing did that for anybody else: the
 // firms on the street (their cash, their partners' undrawn commitments, their
 // revolver), the banks (their capital), the private owners, the builders
-// (land developers, homebuilders, the builder firms), the general
+// (the builder firms), the general
 // contractors, City Hall and the fund vehicle. A firm's cash could move with
 // nothing behind it and no harness in the repo would see it.
 //
@@ -68,8 +68,6 @@ function accounts(s) {
     out.push([k, r, "cash", "cash"], [k, r, "uncalled", "uncalled"], [k, r, "lineBal", "line"]);
   }
   for (const l of s.lenders ?? []) out.push([`bank:${l.name}`, l, "capital", "capital"]);
-  for (const [n, d] of Object.entries(s.growth?.devs ?? {})) out.push([`landdev:${n}`, d, "cash", "cash"]);
-  for (const [n, b] of Object.entries(s.homes?.builders ?? {})) out.push([`homebuilder:${n}`, b, "cash", "cash"]);
   for (const b of s.builders ?? []) out.push([`builder:${b.id}`, b, "capital", "capital"]);
   for (const f of s.econ?.gcs?.firms ?? []) out.push([`gc:${f.id}`, f, "cash", "cash"]);
   if (s.econ?.gov) out.push(["city", s.econ.gov, "cash", "cash"]);
@@ -85,16 +83,13 @@ function holderBalances(s) {
 const classOf = (key) => key.split(":")[0];
 // WHAT EACH BORROWER OWES ON THE RECORD — the loans themselves, not a cached
 // total: a firm's mortgages (s.cityLoans), its line and its construction
-// balances (rivalDebt.ts syncDebt's sum, read from the rows), and the land
-// developers' and homebuilders' desk balances.
+// balances (rivalDebt.ts syncDebt's sum, read from the rows).
 function debts(s) {
   const m = new Map(), rows = new Map();
   const add = (k, v) => m.set(k, (m.get(k) ?? 0) + (Number(v) || 0));
   for (const r of s.rivals ?? []) add(`rival:${r.id}|debt`, r.lineBal ?? 0);
   for (const x of Object.values(s.cityLoans ?? {})) { add(`rival:${x.obligorId}|debt`, x.balance); rows.set(`rival:${x.obligorId}|debt`, (rows.get(`rival:${x.obligorId}|debt`) ?? 0) + 1); }
   for (const j of s.cityJobs ?? []) if (j.firmId) add(`rival:${j.firmId}|debt`, j.debt ?? 0);
-  for (const [n, d] of Object.entries(s.growth?.devs ?? {})) add(`landdev:${n}|debt`, d.debt ?? 0);
-  for (const [n, b] of Object.entries(s.homes?.builders ?? {})) add(`homebuilder:${n}|debt`, b.debt ?? 0);
   // the private owners' mortgages (streetLoans.ts), each owed in full by its holder
   for (const x of Object.values(s.streetLoans ?? {})) { const k = `holder:${x.holderId}|debt`; add(k, x.balance); rows.set(k, (rows.get(k) ?? 0) + 1); }
   return { m, rows };
@@ -227,9 +222,7 @@ const addFlow = (cls, yr, key, d) => {
 
 for (const seed of SEEDS) {
   const parcels = JSON.parse(JSON.stringify(P0));
-  // BW_CITY=region: the region map, where the land developers and homebuilders work (conserve's switch)
-  const where = process.env.BW_CITY === "region" ? { citySize: "region", cityLots: bbls.length } : undefined;
-  let g = E.firstListings(E.newGame(seed, parcels, undefined, undefined, where), parcels, bbls);
+  let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
   const bot = makeConserveBot(E, { seed, START: g.cash });
   for (let m = 0; m < HZ; m++) {
     if (g.gameOver) g = { ...g, gameOver: null, cash: Math.max(g.cash, 6e6) };
@@ -319,7 +312,7 @@ for (const seed of SEEDS) {
         if (l.cp === "bank:NONE") loanBreaks.push({ seed, m, id: l.a, off: l.d, why: `a ${l.cat} leg with no desk behind it (${l.cat} from nobody)`, cats: "" });
       }
       for (const id of new Set([...debt0.m.keys(), ...debt1.m.keys(), ...implied.keys()])) {
-        if (!/^(rival|landdev|homebuilder|holder):/.test(id)) continue;
+        if (!/^(rival|holder):/.test(id)) continue;
         const d = (debt1.m.get(id) ?? 0) - (debt0.m.get(id) ?? 0);
         const e = implied.get(id) ?? { v: 0, cats: new Map() };
         const tol = TOL + 0.5 * Math.max(debt0.rows.get(id) ?? 0, debt1.rows.get(id) ?? 0);   // amortisation rounds each row to the dollar
@@ -401,8 +394,6 @@ for (const seed of SEEDS) {
     dead(`firms ${why} (cash)`, (g.rivals ?? []).map((r) => ({ dead: r.failedM !== undefined && (r.endReason ?? "?") === why, v: r.cash ?? 0 })));
     dead(`firms ${why} (uncalled)`, (g.rivals ?? []).map((r) => ({ dead: r.failedM !== undefined && (r.endReason ?? "?") === why, v: r.uncalled ?? 0 })));
   }
-  dead("land developers", Object.values(g.growth?.devs ?? {}).map((d) => ({ dead: d.failedM !== undefined, v: d.cash ?? 0 })));
-  dead("homebuilders", Object.values(g.homes?.builders ?? {}).map((b) => ({ dead: b.failedM !== undefined, v: b.cash ?? 0 })));
   dead("contractors", (g.econ?.gcs?.firms ?? []).map((f) => ({ dead: f.failedM !== undefined, v: f.cash ?? 0 })));
 }
 
@@ -485,8 +476,7 @@ for (const b of loanBreaks.slice(0, VERBOSE ? 400 : 12)) console.log(`    seed $
 // exercises passes for free. Every class of agent the map runs must have
 // booked legs, or the run says so and fails.
 const REQUIRED = ["rival|cash", "rival|uncalled", "rival|line", "rival|debt", "bank|capital", "holder|cash", "city|cash", "gc|cash",
-  ...(SEEDS.some((x) => x % 2 === 1) ? ["fund|cash"] : []),
-  ...(process.env.BW_CITY === "region" ? ["landdev|cash", "homebuilder|cash"] : [])];
+  ...(SEEDS.some((x) => x % 2 === 1) ? ["fund|cash"] : [])];
 const dead = REQUIRED.filter((k) => !(coverage.get(k) > 0));
 if (dead.length) console.log(`\nFAIL  no legs at all for ${dead.join(", ")} — this run did not exercise them, so it proved nothing about them.`);
 

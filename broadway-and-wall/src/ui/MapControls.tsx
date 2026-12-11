@@ -40,6 +40,7 @@ export default function MapControls() {
   const carded = useStore((s) => !!s.selectedBBL);
   const hoverCard = useStore((s) => s.hoverCard);
   const ownedMark = useStore((s) => s.ownedMark);
+  const placeNames = useStore((s) => s.placeNames);
   const setHoverCard = useStore((s) => s.setHoverCard);
   // A desk covers the map; its controls go with it.
   if (page !== "none" && !mapOnly) return null;
@@ -106,6 +107,17 @@ export default function MapControls() {
         >
           <span className="map-controls-ico" aria-hidden="true">★</span>
           <span className="map-controls-label">Mine</span>
+        </button>
+        {/* THE NAMES ON A SWITCH (owner, 2026-12-08: "a tab to remove neighbourhood and park names") */}
+        <button
+          type="button"
+          className={"map-controls-btn" + (placeNames ? " on" : "")}
+          aria-pressed={placeNames}
+          onClick={() => useStore.getState().setPlaceNames(!placeNames)}
+          title={placeNames ? "Neighbourhood, park and station names are shown. Click to hide them." : "Names are hidden. Click to show neighbourhood, park and station names."}
+        >
+          <span className="map-controls-ico" aria-hidden="true">Aa</span>
+          <span className="map-controls-label">Names</span>
         </button>
       </div>
     </div>

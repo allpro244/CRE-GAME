@@ -2,7 +2,7 @@
 // Logs every clock stop by cause, every principal decision by type, what the
 // docket held at each stop, and why a leasing desk referred letters back.
 // PLAYTHROUGH_2026-10-06.md is the report it produced.
-//   pnpm engine && node tools/play1m.mjs        (SEED=4242 YEARS=50 DELEGATE=auto|never|team|agent)
+//   pnpm engine && node tools/play1m.mjs        (SEED=4242 YEARS=50 DELEGATE=auto|never|auto-lease)
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -12,7 +12,7 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
 const SEED = Number(process.env.SEED ?? 4242);
 const YEARS = Number(process.env.YEARS ?? 50);
-// DELEGATE: "auto" (my judgement mid-run), "never", or "agent" from day 1
+// DELEGATE: "auto" (my judgement mid-run), "never", or "auto-lease" from day 1
 const DELEGATE = process.env.DELEGATE ?? "auto";
 // NEW=1 plays with the October 2026 tools: a posted number and "clear the
 // tray", a relief rule, balloons left to roll, contracts left to close, the
@@ -34,7 +34,7 @@ const stopExamples = {};
 const decisions = { loiAccept: 0, loiCounter: 0, loiPass: 0, renewAccept: 0, renewCounter: 0, renewPass: 0, askGrant: 0, askDecline: 0, nothingToDo: 0 };
 const journal = [];
 const J = (s) => { journal.push(`y${String(yr() + 1).padStart(2)} m${g.month} ${s}`); };
-let delegated = { renewals: null, team: null, agent: null };
+let delegated = { auto: null };
 let leasingFeesPaid = 0;
 
 const DC = {};
@@ -43,23 +43,6 @@ function headOf(key) { return key.split(":")[0]; }
 
 // ---------------------------------------------------------------- leasing, by hand
 function answerLettersNew() {
-  if (!g.leasingPlan) {
-    // Post my number once: what I was signing by hand (97% NE), a year's
-    // patience, and the relief rule I was applying by hand.
-    g = structuredClone(g);
-    E.patchPlanRow(g, "office", { targetNePct: 0.97, patienceM: 12 });
-    E.patchPlanRow(g, "retail", { targetNePct: 0.97, patienceM: 12 });
-    E.patchPlanRow(g, "industrial", { targetNePct: 0.97, patienceM: 12 });
-    E.patchPlanOptions(g, { reliefRule: { grantIfVacOver: 0.11, minCredit: 0, maxCutPct: 0.2, otherwise: "decline" } });
-    J("POSTED my number: 97% NE, 12 months' patience; relief by rule");
-  }
-  const waiting = g.lois.filter((l) => E.loiNeedsPrincipal(g, l));
-  if (waiting.length) {
-    const r = E.clearTrayAgainstPlan(g, parcels);
-    g = r.s; bump("decisions"); dc("tray"); bump("trayPasses");
-    bump("lettersAnswered", r.signed + r.countered + r.passed);
-  }
-  // what the tray left with me: answer by hand, as before
   let guard = 0;
   while (guard++ < 50) {
     const mine = g.lois.filter((l) => E.loiNeedsPrincipal(g, l) && !l._seen);
@@ -316,14 +299,12 @@ function maybeDelegate() {
   if (DELEGATE === "never") return;
   const load = rollingLeasingLoad();
   const stopsLastYr = Y[yr() - 1]?.stops ?? 0;
-  // Step 1: renewals to management once renewals alone are a chore
-  if (!delegated.renewals && (DELEGATE !== "auto" || (Y[yr() - 1]?.renewalsAnswered ?? 0) >= 8)) {
-    g = { ...g, renewalMgmt: true };
-    g = structuredClone(g); E.workLeasingDesk(g, parcels);
-    delegated.renewals = g.month; J(`DELEGATE renewals to management (load ${load}/yr, ${stopsLastYr} stops last yr)`);
-  }
-  if (!delegated.agent && DELEGATE === "agent") {
-    g = structuredClone({ ...g, agent: true }); E.workLeasingDesk(g, parcels); delegated.agent = g.month; J("AGENT has the book");
+  // The one delegation left: put the book on auto-lease once letters are a chore
+  // (or from day one with DELEGATE=auto-lease), and new buildings with it.
+  if (!delegated.auto && (DELEGATE === "auto-lease" || (Y[yr() - 1]?.renewalsAnswered ?? 0) >= 8)) {
+    for (const b of Object.keys(g.holdings)) g = E.setAutoLease(g, parcels, b, true);
+    g = { ...g, autoLeaseNew: true };
+    delegated.auto = g.month; J(`AUTO-LEASE the book (load ${load}/yr, ${stopsLastYr} stops last yr)`);
   }
 }
 
@@ -347,8 +328,6 @@ while (g.month < YEARS * 12 && !g.gameOver) {
     const before = g.month;
     g = E.advanceMonth(g, parcels, bbls, adjacency);
     for (const n of g.news) { if (n.q !== g.month) break; const mm = /referred .* back to you — (.*?)\. It is on/.exec(n.text ?? ""); if (mm) { const k = mm[1].replace(/\d[\d,.]*/g, "N").replace(/\$N[KM]?/g, "$X").slice(0, 110); RR[k] = (RR[k] ?? 0) + 1; } }
-    for (const l of g.lois) if (l.docketReason && !l._dr) { l._dr = 1; const k = String(l.docketReason).replace(/\d[\d,.]*/g, "N").slice(0, 110); RR["docket: " + k] = (RR["docket: " + k] ?? 0) + 1; }
-    if (g.deskMonth?.m === g.month) { bump("deskSigned", g.deskMonth.signed); bump("deskReferred", g.deskMonth.referred); bump("deskWalked", g.deskMonth.walked); bump("deskPassed", g.deskMonth.passed); }
     // month-end bookkeeping, per year
     if (g.month % 12 === 0) {
       const nw = E.netWorth(g, parcels);
@@ -377,10 +356,6 @@ while (g.month < YEARS * 12 && !g.gameOver) {
     for (const it2 of items) { const h2 = headOf(it2.key); DK[h2] = (DK[h2] ?? 0) + 1; bump("dk:" + h2); }
     // a stop where nothing on the docket is a decision I can take now
     if (hd === "lease-roll") bump("leaseRollStops");
-    if (NEW && hd === "sheet-review") {
-      for (const r of E.sheetReview(g, parcels)) E.patchPlanRow(g, r.use, { targetNePct: r.suggest });
-      bump("decisions"); dc("review");
-    }
   }
 }
 

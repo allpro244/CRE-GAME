@@ -41,14 +41,14 @@ import { transferTaxRate } from "./citygov";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Condition, DevUse, GameState, Holding, Listing, Rival, DeedResult } from "./types";
 import { legacySource, type LegacyStyle } from "./mindMigrate";
-import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe, memoCheck, sameKey, planSpec } from "./types";
+import { firmOverheadAnnual, monthLabel, START_YEAR, mleg, rk, moneyProbe, memoCheck, sameKey, sameData, sameSupply, supplyStamp, type SupplyStamp, clonePlain, planSpec } from "./types";
 import { closeRecord, closeRecordMonth, deadRecordMonth, navOf, noteFlow, openRecord } from "./firmRecord";
 /** The memo check (types.ts memoCheck), for the harness (test/memo-purity.mjs MEMO_CHECK). */
 export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown } from "./market";
-import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition, disclosureFor, assessedValue, contractNoiYr, holdingNOIYr, physicalOcc } from "./value";
+import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition, condIdxForGrade, disclosureFor, assessedValue, contractNoiYr, holdingNOIYr, physicalOcc, lotStatementYr, siteAtWork } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, rivalScaleMult, scoreOf, type Band } from "./reputation";
@@ -71,6 +71,7 @@ import { developmentProForma, marketConstructionQuote, underwritingEcon, constru
 import { shortSaleFloor, dealView, type DealView, sellerTerms, bidRound, forcedSalePrice, foreclosureSale, bankerHoldValue, holdValueFor, entrantBankerView, landBidRound, listingReserve, BUY_CLOSING, schemeUpkeep } from "./propmarket";
 import { hasFreeSlot, teamFor, devRoom, sizeDevTeam, notePencil, devTeamCostMonthly } from "./devTeam";
 import { why } from "./why";
+import { signContract } from "./contractors";
 import { beliefOf, PREMARKET_M } from "./beliefs";
 import { hash01 } from "./hash";
 import { LAND_SHARE_TYPICAL, INCOME_TAX_RATE, depreciableBasis, deprLifeYrs } from "./tax";
@@ -408,7 +409,7 @@ export function streetHasOwnMoney(s: GameState): boolean {
  * tickRivalAssembly, which runs AFTER tickRivals: so the first month of every
  * game, and the first month after every Continue, read no graph at all, while
  * the same month played straight through read last month's — a reloaded save
- * diverged from the saved game in its first month (test/region-reload.mjs).
+ * diverged from the saved game in its first month (measured on the since-removed region map).
  */
 let ADJ: Record<string, string[]> | null = null;
 export function setRivalAdjacency(adjacency: Record<string, string[]> | null): void { ADJ = adjacency; }
@@ -1848,7 +1849,7 @@ function orphanToTape(s: GameState, parcels: ParcelTable) {
       // ITS FLOOR IS THE DIRT (step 5 P1) [D]: the site it can always sell as a
       // lot, under which it relists rather than sells (the ask's own floor above)
       reserve: Math.min(ask, Math.round(dirt / 1000) * 1000),
-      halfBuilt: { use: j.use, sf: j.sf, floors: j.floors, progress, costToComplete: Math.max(0, (j.cost ?? 0) - sunk) },
+      halfBuilt: { use: j.use, sf: j.sf, floors: j.floors, progress, costToComplete: Math.max(0, (j.cost ?? 0) - sunk), ...(j.gcBid !== undefined ? { gcBid: j.gcBid } : {}) },
     });
     s.news.unshift({
       q: s.month, kind: "event",
@@ -1898,7 +1899,7 @@ type OpeningSize = { pop: number; cbp: number; builders0: number; fields: Record
  * middle place, half the share [M]. The rivals' money moves only the powder:
  * how many firms there are and who owns what are the data's.
  *
- * A size the table does not name (a written-down city, the region) reads the
+ * A size the table does not name (a written-down city) reads the
  * measured size nearest it in area (cityscale sizeAreaScale, compared in logs).
  */
 export function competitorOpeningRange(citySize: string, field?: FieldChoice, capital?: RivalCapital): {
@@ -2139,6 +2140,54 @@ export function settleOpeningRates(s: GameState) {
   }
 }
 
+/**
+ * THE OPENING BOOKS, STRUCK ON THE SETTLED TOWN (2026-12-10). initRivals
+ * writes each firm's opening mortgages before the street has been surveyed:
+ * the cap rates are still the appraiser's provisional guess (CAP_BASE), and
+ * the land level and the demand map have not been reconciled. The surveys
+ * then move every building's value, and the firm's book is marked on the
+ * settled one (bookAppraisal), so the loan and the book were two answers for
+ * the same building. Measured at newGame, seeds 77003 / 12007 / 550991: the
+ * value the loans were sized on was 0.83 / 1.15 / 1.32 of the book's mark,
+ * and opening leverage read 39.1% / 46.3% / 51.9% of the book against
+ * targets of 47.4% / 48.3% / 47.6%: a firm's leverage was whatever the
+ * provisional cap rate happened to miss by.
+ *
+ * Here, once the surveys have settled (sim.ts newGame), every opening loan is
+ * resized on the appraisal the firm's book carries, at the grade it keeps the
+ * building (assetGrade), by the same desk's test (openingLoan); its basis and
+ * its dry powder follow. The desk, the coupon and the vintage stay as
+ * written. The surveys themselves read the provisional books (a firm's ticket
+ * reads its position): the survey prices what the street would pay, and the
+ * books are struck on what it found.
+ */
+export function restrikeOpeningBooks(s: GameState, parcels: ParcelTable) {
+  const mult = rivalCapitalMult(s.setup?.rivalCapital);
+  for (const r of s.rivals ?? []) {
+    if (!r.bbls.length) continue;
+    let equity = 0, basis = 0;
+    for (const bbl of r.bbls) {
+      const rec = parcels[bbl];
+      if (!rec) continue;
+      const v = bookAppraisal(s, rec, assetGrade(r, rec));
+      const { debt, noi } = openingLoan(s, rec, v, r.targetLtv);
+      const row = s.cityLoans?.[bbl];
+      if (row && row.obligorId === r.id) {
+        if (debt > 0) { row.balance = debt; row.origValue = Math.round(Math.max(v, 1)); }
+        else delete s.cityLoans![bbl];
+        loanBookTouched();
+      } else if (debt > 0) {
+        originateRow(s, r, bbl, debt, v, noi, { klass: rec.class, condition: initialCondition(rec), opening: true, backdate: true });
+      }
+      basis += v;
+      equity += v - debt;
+    }
+    syncDebt(s, r);
+    r.basis = Math.round(basis);
+    r.cash = Math.round(equity * founding(s, r.id, "dry") * SUCCESSOR_DRY_SHARE * mult);
+  }
+}
+
 /** The district a firm's book is thickest in — its home turf. */
 function homeDistrict(parcels: ParcelTable, r: Rival): string | undefined {
   const c = new Map<string, number>();
@@ -2232,7 +2281,7 @@ export function conveyedCondIdx(s: GameState, rec: ParcelRecord): number {
   if (r && r.failedM === undefined) return deedCondIdx(s, r, rec);
   const h = s.holdings?.[rec.bbl];
   if (h?.condIdx !== undefined) return h.condIdx;
-  return initialCondIdx(rec, s.month, d?.cond ?? streetCondition(s, rec));
+  return condIdxForGrade(s, rec, d?.cond);
 }
 
 /**
@@ -2364,13 +2413,68 @@ function bookAppraisal(s: GameState, rec: ParcelRecord, cond: Condition): number
   return conveyedValue(s, rec, rec.bbl, false, cond);
 }
 
-export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = false): { v: number; noi: number; occ?: number; cash?: number } {
+/**
+ * THE FIRMS' WINDOW OF THE MONTH (perf, 2026-12-07): from the firms' own month
+ * (tickRivals) to their desks' calls (tickOffTape), each firm's mark of a deed
+ * is asked again and again — every read of its position (positionOf: the
+ * lender's fresh appraisal of each balloon), every bid round's ticket, the
+ * asset manager's month — on the same state of the street. Inside the window
+ * a mark is remembered, keyed on every input it reads off the firm and the
+ * deed (the record, its grade and index, the mark the book holds, the firm's
+ * occupancy), and read fresh outside it. The street's markets (econ, the
+ * rolls) are the month's: the harness's check (types.ts memoCheck) works
+ * every hit out again and throws on any difference.
+ */
+type MarkOut = { v: number; noi: number; occ?: number; cash?: number };
+type MarkHit = { rec: ParcelRecord; cond: Condition; ci: number; held: number; mo: number; oc: number; site: boolean; sup: SupplyStamp; out: MarkOut };
+let FIRM_WINDOW: { s: GameState; mark: Map<Rival, Map<string, MarkHit>>; pos: Map<Rival, PosHit> } | null = null;
+/** Run the firms' window of the month (sim.ts tickMonth) with its marks remembered (FIRM_WINDOW). */
+export function withFirmWindow<T>(s: GameState, fn: () => T): T {
+  const outer = FIRM_WINDOW;
+  FIRM_WINDOW = { s, mark: new Map(), pos: new Map() };
+  try { return fn(); } finally { FIRM_WINDOW = outer; }
+}
+const copyMark = (o: MarkOut): MarkOut => ({ ...o });
+function sameMark(a: MarkOut, b: MarkOut): boolean {
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i] || !Object.is((a as Record<string, unknown>)[ka[i]], (b as Record<string, unknown>)[kb[i]])) return false;
+  return true;
+}
+export function markAsset(s: GameState, r: Rival, rec: ParcelRecord, fresh = false): MarkOut {
+  const w = FIRM_WINDOW;
+  if (!w || w.s !== s) return markAssetNow(s, r, rec, fresh);
+  const cond = assetGrade(r, rec);
+  const ci = rec.class === "land" || !rec.bldgArea ? -1 : deedCondIdx(s, r, rec);
+  const hm = r.marks?.[rec.bbl];
+  const held = !fresh && hm && hm.k === markKey(rec, cond) ? hm.v : NaN;
+  const mo = r.mktOcc ?? NaN, oc = r.occ ?? NaN;
+  const site = ci === -1 && siteAtWork(s, rec.bbl);
+  let by = w.mark.get(r);
+  if (!by) w.mark.set(r, (by = new Map()));
+  const key = fresh ? "f" + rec.bbl : rec.bbl;
+  const hit = by.get(key);
+  if (hit && hit.cond === cond && Object.is(hit.ci, ci) && Object.is(hit.held, held) && Object.is(hit.mo, mo) && Object.is(hit.oc, oc) && hit.site === site && sameSupply(hit.sup, s.econ) && sameData(hit.rec, rec)) {
+    memoCheck.hits++;
+    if (memoCheck.on) {
+      const again = markAssetNow(s, r, rec, fresh);
+      if (!sameMark(again, hit.out)) throw new Error(`MEMO_CHECK markAsset ${r.id} ${rec.bbl} month ${s.month}: ${JSON.stringify(hit.out)} remembered, ${JSON.stringify(again)} fresh`);
+    }
+    return copyMark(hit.out);
+  }
+  memoCheck.misses++;
+  const out = markAssetNow(s, r, rec, fresh);
+  by.set(key, { rec: { ...rec }, cond, ci, held, mo, oc, site, sup: supplyStamp(s.econ), out: copyMark(out) });
+  return out;
+}
+function markAssetNow(s: GameState, r: Rival, rec: ParcelRecord, fresh: boolean): MarkOut {
   const cond = assetGrade(r, rec);
   // The book carries its last appraisal (appraiseBooks), not a monthly mark to
   // market; a deal orders a new one (`fresh`), as a lender does.
   const held = r.marks?.[rec.bbl];
   const v = !fresh && held && held.k === markKey(rec, cond) ? held.v : bookAppraisal(s, rec, cond);
-  if (rec.class === "land" || !rec.bldgArea) return { v, noi: noiAfterTaxYr(rec, s.econ, cond, v) };
+  // A lot the firm is building on takes nothing as a car park (value.ts siteAtWork), as the player's does not.
+  if (rec.class === "land" || !rec.bldgArea) return { v, noi: siteAtWork(s, rec.bbl) ? lotStatementYr(rec, s.econ, true).noi : noiAfterTaxYr(rec, s.econ, cond, v) };
   // THE TAX BILL IS ON THE ASSESSOR'S VALUE (2026-12-05), not on the firm's book: the county's mass
   // appraisal of the building at the condition on its record (the work permitted on it: the grade the
   // firm keeps it at), trailing the sales (value.ts assessedValue), as the player's is. It was the firm's
@@ -3107,21 +3211,26 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
   r.mktOcc = mkt / n;
   r.occ = act / n;
   // ITS LEASING DESK'S DRAW ON THE STREET'S TENANTS (streetRolls.ts reads
-  // `leaseW`), step 10.20: its leasing team's pace against the market's
-  // (1 / edge.leaseMonths: a desk that lets in 0.8 of the market's months
-  // draws 1.25 of a market desk's tenants; letRecord.ts keeps the record),
-  // times the share of its book its asset managers can run at that pace
-  // (am x ASSETS_PER_AM buildings [S~ NAREIM], capped at 1) [D]. The team is
-  // sized to the book every January (sizeTeam), so the cap binds only between
-  // a book's growth and the next January's hiring: the hiring lag. It
-  // replaced a style's CARE.lease, a stretch past 6 + 0.4 x Capacity
-  // buildings and a push multiplier when the book lagged the market [none
-  // sourced].
+  // `leaseW`): the share of its book its asset managers can run at the
+  // market's pace (am x ASSETS_PER_AM buildings [S~ NAREIM], capped at 1)
+  // [D]. The team is sized to the book every January (sizeTeam), so the cap
+  // binds only between a book's growth and the next January's hiring: the
+  // hiring lag.
+  //
+  // NOT ITS OWN RECORD (FIRM_CHARACTER_PLAN, 2026-12-11). The draw was also
+  // 1 / edge.leaseMonths — the letting record letRecord.ts keeps of the very
+  // lettings this draw produces, so a quarter of luck became a pull on
+  // tenants that made more of the same luck, with nothing under it: no staff,
+  // no spend, no broker. Measured on 4 seeds x 4 samples (years 5-20): the
+  // edge read exactly 1 in 14 of 16 samples (the firms did not differ beyond
+  // noise), and where it did not (seed 550991, years 5 and 20) the draw ran
+  // 0.62-1.28 with no persistence (corr of a firm's edge five years apart
+  // -0.00). The player's buildings drew 1 throughout. The record is still
+  // kept and still read where a firm prices its own leasing (plans.ts); it
+  // no longer feeds the lettings it measures.
   {
-    const edge = mindOf(s, r).edge;
     const am = staffOf(s, r).am;
-    const runs = am !== undefined ? Math.min(1, (am * ASSETS_PER_AM) / r.bbls.length) : 1;
-    r.leaseW = (edge.leaseMonths > 0 ? 1 / edge.leaseMonths : 1) * runs;
+    r.leaseW = am !== undefined ? Math.min(1, (am * ASSETS_PER_AM) / r.bbls.length) : 1;
   }
   // AN ANCHOR WALKS — a real one now: the biggest of their tenants who went
   // dark or moved out this month (streetRolls.ts streetFailed), if it held a
@@ -3248,8 +3357,19 @@ function deedOwnerKey(s: GameState, bbl: string): string {
  * closed-end vehicle: its investment period has ended (investEndM, a
  * fundEndM its LPs or a key-person event set, or a run-off), no successor
  * fund is on the road, and no scheme of its own is under way. An evergreen
- * one: a whole review cycle (SITE_REVIEW_M [S~], reused) empty, with no bid
- * made and no deal taken in it. The caller has checked the book is empty.
+ * one: a whole review cycle (SITE_REVIEW_M [S~], reused) empty, with no deal
+ * taken in it and no scheme under way. The caller has checked the book is empty.
+ *
+ * DEPLOYMENT, NOT BIDDING (2026-12-10, playtest O5). The evergreen clock used
+ * to be held open by any bid in the cycle (r.lastBidM), so a vehicle whose
+ * bids never won was immortal: seed 7919 had Brannock Property Co. sitting
+ * on $25.8M for 95 empty months with no deal, and two others like it. The
+ * investors of an open-ended vehicle judge the manager on capital put to
+ * work: an offer a seller did not take deploys nothing, and a manager that
+ * has not invested in a review cycle meets redemption requests [S~: INREV
+ * Guidelines / NCREIF ODCE fund terms: quarterly redemption at NAV, the
+ * manager's annual plan reviewed against deployment]. A deed it wins arrives
+ * the month it is taken (transferDeed), so a deal under way already reads here.
  */
 export function vehicleOver(s: GameState, r: Rival): boolean {
   if ((s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned)) return false;
@@ -3259,7 +3379,6 @@ export function vehicleOver(s: GameState, r: Rival): boolean {
   if (h.kind === "closed_end" || periodOver) return periodOver && !r.fundRaise;
   if ((r.emptyMs ?? 0) < SITE_REVIEW_M) return false;
   const since = s.month - SITE_REVIEW_M;
-  if ((r.lastBidM ?? -Infinity) > since) return false;
   return !dealLog(r).some((d) => d.m > since);
 }
 
@@ -4602,7 +4721,7 @@ function maybeLandFund(s: GameState, parcels: ParcelTable) {
   for (const bbl of Object.keys(parcels)) {
     if (listed.has(bbl) || jobs.has(bbl) || s.holdings[bbl] || ownerOf(s, bbl) || s.cityGroundLeases?.[bbl] || isCivicLand(s, bbl)) continue;
     const rec = resolveRec(parcels, s, bbl);
-    if (!rec || rec.class !== "land" || !(rec.lotArea > 0) || rec.ag || rec.homeLot || rec.tract) continue;
+    if (!rec || rec.class !== "land" || !(rec.lotArea > 0)) continue;
     const reservation = Math.max(landValue(rec, s.econ), ownerAskPsf(rec, s.econ) * rec.lotArea);
     if (!(reservation > 0)) continue;
     if (holdValueFor(s, bv, rec) >= reservation * (1 + BUY_CLOSING)) { pipeline += reservation; lots++; }
@@ -5193,6 +5312,8 @@ export function breakGround(
     lender: plan.lender,
     ...(plan.product ? { product: plan.product.key, ...(plan.product.draw !== undefined ? { draw: plan.product.draw } : {}) } : {}),
   });
+  // the firm's contract is signed today too, at the bid its plan was priced on (one rule, contractors.ts)
+  signContract(s, s.cityJobs[s.cityJobs.length - 1], plan.bid, "firm");
   noteRecordPlan(s, parcels, bbl, lead, sf, floors, r.name);
   // Into the one delivery queue the day the hole is dug, exactly like the city.
   const rivalProgramme = programmeSf(rentableFromSpec(sf, floors), prog);
@@ -6049,7 +6170,7 @@ export function listUnderDuress(s: GameState, parcels: ParcelTable, r: Rival, bb
  *  the examiners in one: LISTING_TERM_M x (2 - pressure) [D: the listing term,
  *  scaled by the desk's own pressure read; 12 months at none, 6 at full]. It
  *  was a random 6-12 months plus up to 6. */
-function reoTerm(s: GameState, lender: string): number {
+export function reoTerm(s: GameState, lender: string): number {
   return Math.round(LISTING_TERM_M * (2 - lenderPressure(lenderByName(s, lender))));
 }
 
@@ -6511,10 +6632,11 @@ function appraiseBooks(s: GameState, parcels: ParcelTable) {
   }
 }
 
-/** Is a deed in quiet talks with a buyer (step 5 PR12c)? */
-function quietTalkOn(s: GameState, bbl: string): boolean {
-  for (const n of Object.values(s.negs ?? {})) if (n.bbl === bbl && n.via === "quiet" && n.state === "open") return true;
-  return false;
+/** The deeds in quiet talks with a buyer (step 5 PR12c). */
+function quietTalkBbls(s: GameState): Set<string> {
+  const out = new Set<string>();
+  for (const n of Object.values(s.negs ?? {})) if (n.via === "quiet" && n.state === "open") out.add(n.bbl);
+  return out;
 }
 
 /** A quiet sale near you is news whenever it happens (stakeIn). Mutates `s`. */
@@ -6560,7 +6682,8 @@ export function sellerEvent(s: GameState, parcels: ParcelTable, r: Rival, m: Fir
   const del = r.deliveredM?.[bbl];
   if (del === undefined || last >= del) return false;
   const grade = assetGrade(r, rec);
-  const view = dealView(s, rec, bbl, Math.max(1, marketAppraisal(s, rec, bbl, grade, parcels)), grade, deedCondIdx(s, r, rec));
+  // read for its letting gap only: no desk is asked (dealView noLoan)
+  const view = dealView(s, rec, bbl, Math.max(1, marketAppraisal(s, rec, bbl, grade, parcels)), grade, deedCondIdx(s, r, rec), false, false, undefined, true);
   return !!view && !((view.vacGap ?? 0) > 0);
 }
 
@@ -6577,6 +6700,71 @@ export function sellerEvent(s: GameState, parcels: ParcelTable, r: Rival, m: Fir
 export function voluntaryTerms(s: GameState, parcels: ParcelTable | undefined, r: Rival, rec: ParcelRecord, bbl: string, bov: number): { reserve: number; ask: number } {
   const t = sellerTerms(s, parcels, r, rec, bbl, bov, "voluntary", assetGrade(r, rec));
   return { reserve: t.reserve, ask: Math.round(Math.max(t.reserve, t.read > 0 ? t.read : bov) / 1000) * 1000 };
+}
+
+/**
+ * AT THE OPENING THE FIRMS' REVIEWS HAVE A PAST (2026-12-10), as the private
+ * owners' do (sim.ts refreshListings). A firm puts ceil(n/12) of its book
+ * before its committee a month, oldest first (tickRivals, the own-book
+ * review), and a deed whose turn fell in the LISTING_TERM_M − 1 months before
+ * the opening was reviewed then: if the firm's own read of what the market
+ * pays beat what keeping is worth to it, it listed, and it is on the tape on
+ * its listing agreement, dated the month it listed. Its review is stamped
+ * that month, so the monthly cycle carries on where it left off. Before this
+ * the cycle began in month 1, and the opening tape carried no firm's sale:
+ * seed 12007, 128 of the firms' 215 buildings pass the sale test on day one,
+ * and 38-66 were listed from month 3 on.
+ *
+ * Read at the opening's state (the record has no earlier market). A
+ * quiet-capital firm takes the review's own route (QUIET_CAPITAL): a buyer in
+ * the room whose number clears its reserve took the deed into private talks,
+ * which are not on the tape; with none it listed. No RNG.
+ */
+export function openingFirmReviews(s: GameState, parcels: ParcelTable): number {
+  let listed = 0;
+  const onTape = new Set(s.listings.map((l) => l.bbl));
+  const jobs = new Set((s.cityJobs ?? []).map((j) => j.bbl));
+  for (const r of s.rivals ?? []) {
+    if (r.failedM !== undefined || r.stressMs || !r.bbls?.length) continue;
+    const book: { b: string; last: number; rec: ParcelRecord }[] = [];
+    for (const b of r.bbls) {
+      if (s.holdings[b] || onTape.has(b) || s.developments?.[b] || jobs.has(b) || r.works?.[b]) continue;
+      const rec = resolveRec(parcels, s, b);
+      if (!rec || rec.class === "land" || !rec.bldgArea) continue;
+      book.push({ b, last: reviewSince(s, r, b), rec });
+    }
+    if (!book.length) continue;
+    // the order the monthly review takes them in: oldest first, ties by deed
+    book.sort((x, y) => x.last - y.last || (x.b < y.b ? -1 : x.b > y.b ? 1 : 0));
+    const per = Math.ceil(book.length / OWN_REVIEW_M);
+    const quiet = QUIET_CAPITAL.has(mindOf(s, r).capital);
+    book.forEach(({ b, rec }, k) => {
+      const age = LISTING_TERM_M - 1 - Math.floor(k / per);   // the first turn fell LISTING_TERM_M − 1 months back
+      if (age < 1) return;                                    // its turn is this month or later: the tick's
+      (r.lastReviewM ??= {})[b] = s.month - age;
+      const v = conveyedValue(s, rec, b, false, assetGrade(r, rec));
+      if (!(v > 0)) return;
+      const keep = sellerTerms(s, parcels, r, rec, b, v, "voluntary", assetGrade(r, rec));
+      if (!(keep.read > 0 && keep.reserve <= keep.read)) return;
+      const terms = voluntaryTerms(s, parcels, r, rec, b, v);
+      if (quiet) {
+        // the quiet route's own test (tickRivals): a buyer in the room whose number clears the reserve took it
+        // into private talks, off the tape; with none, the firm listed
+        const round = bidRound(s, parcels, rec, { bbl: b, ask: Math.max(1, v), reserve: terms.reserve });
+        const [top, second] = [...round.bids].sort((x, y) => y.max - x.max || (x.r.id < y.r.id ? -1 : 1));
+        const F = Math.max(terms.reserve, second?.max ?? 0);
+        const split = top && top.max >= terms.reserve ? Math.round((terms.reserve + top.max) / 2 / 1000) * 1000 : 0;
+        if (top && split > 0 && split >= F) return;
+      }
+      listVoluntary(s, r, b, terms);
+      const li = s.listings[s.listings.length - 1];
+      li.listedM -= age;
+      if (!li.clock) li.expiresM -= age;   // a deadline on the seller's own clock is a date, not a term
+      onTape.add(b);
+      listed++;
+    });
+  }
+  return listed;
 }
 
 /** A willing seller's listing: its terms, its name, one listing term (LISTING_TERM_M, step 6.09) on its seller's line. Mutates `s`. */
@@ -7168,9 +7356,12 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
       type Due = { b: string; last: number; ev: boolean; stamped: boolean };
       const due: Due[] = [];
       let n = 0;
+      // the deeds in quiet talks, read once for the walk (quietTalkBbls; nothing below opens or ends a talk)
+      let quiet: Set<string> | undefined;
+      const listed = new Set(s.listings.map((l) => l.bbl)), jobs = new Set((s.cityJobs ?? []).map((j) => j.bbl));
       for (const b of r.bbls) {
-        if (wound.has(b) || toSell.includes(b) || s.holdings[b] || s.listings.some((l) => l.bbl === b)) continue;
-        if (s.developments?.[b] || (s.cityJobs ?? []).some((j) => j.bbl === b) || r.works?.[b] || quietTalkOn(s, b)) continue;
+        if (wound.has(b) || toSell.includes(b) || s.holdings[b] || listed.has(b)) continue;
+        if (s.developments?.[b] || jobs.has(b) || r.works?.[b] || (quiet ??= quietTalkBbls(s)).has(b)) continue;
         const recB = resolveRec(parcels, s, b);
         if (!recB || recB.class === "land" || !recB.bldgArea) continue;
         n++;
@@ -7443,8 +7634,8 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     //  - AN EVERGREEN VEHICLE (open-end core, a REIT, a pension account, a
     //    family, an operator) has no term: it ends when a whole review cycle
     //    (SITE_REVIEW_M, the annual business plan of step 6.10 [S~], reused)
-    //    has passed with the book empty, no bid made, no deal taken and no
-    //    scheme under way — the board's annual review finding nothing to do
+    //    has passed with the book empty, no deal taken and no scheme under
+    //    way (a bid that no seller took is not capital put to work) — the board's annual review finding nothing to do
     //    with the money.
     // A BUILDER BETWEEN SCHEMES IS NOT A HUSK: a merchant sells what it built
     // and waits for the next site. Its exit is its own team's record (step 7
@@ -7507,7 +7698,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
  * Returned as a closure because the price and the roll are properties of the
  * DEAL and want computing once, while the covenant is a property of the FIRM.
  */
-function acquisitionLoan(s: GameState, rec: ParcelRecord, price: number): (r: Rival, ci: number) => number {
+function acquisitionLoan(s: GameState, rec: ParcelRecord, price: number): (r: Rival) => number {
   const noi = inPlace(rec, s, rec.bbl, price).noi;
   // THE SAME STAB VIEW THE PLAYER'S BRIDGE DESK READS. Without it Cordage
   // sized the street on in-place income alone and a lease-up was unfinanceable
@@ -7517,12 +7708,17 @@ function acquisitionLoan(s: GameState, rec: ParcelRecord, price: number): (r: Ri
   // SPEED (2026-11-12): the loan depends on the firm only through its cap, and
   // the street's firms share a handful of caps; each is sized once.
   const byCap = new Map<number, number>();
-  return (r, ci) => {
+  return (r) => {
     // In a shut credit market the loan is smaller, so the cheque is bigger —
     // which is exactly why a downturn is when a disciplined buyer with cash
-    // gets to name their price.
+    // gets to name their price. The desks size that themselves: the credit
+    // windows, the underwriting standards and each desk's appetite are in
+    // streetRefiProceeds, the quote the player's own loan comes from. There
+    // was also a flat 0.82 off the firm's own leverage whenever creditIdx
+    // fell under 0.8 [none sourced]: the same squeeze counted twice, and for
+    // firms only (FIRM_CHARACTER_PLAN, 2026-12-11).
     // (the leverage the firm puts on a deal: dealLtvCap)
-    const cap = dealLtvCap(s, r) * (ci < 0.8 ? 0.82 : 1);
+    const cap = dealLtvCap(s, r);
     let p = byCap.get(cap);
     if (p === undefined) { p = streetRefiProceeds(s, price, noi, cap, stab).principal; byCap.set(cap, p); }
     return Math.min(price, p);
@@ -7680,10 +7876,6 @@ export function callForShort(s: GameState, r: Rival, short: number): number {
   return c >= 100_000 ? c : 0;
 }
 
-/** The credit market's reading the closing desks lend on, inside the band they lend over. */
-function closingCi(s: GameState): number {
-  return Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
-}
 /** WHAT A CLOSING TAKES FROM THE BUYER'S OWN MONEY: the price the loan does not cover, and the closing costs (BUY_CLOSING). */
 function closingCheque(price: number, debt: number): number {
   return price - debt + Math.round(price * BUY_CLOSING);
@@ -7696,7 +7888,7 @@ function closingCheque(price: number, debt: number): number {
  */
 function contractCheque(s: GameState, parcels: ParcelTable, r: Rival, bbl: string, price: number): number {
   const rec = resolveRec(parcels, s, bbl);
-  return closingCheque(price, rec ? acquisitionLoan(s, rec, price)(r, closingCi(s)) : 0);
+  return closingCheque(price, rec ? acquisitionLoan(s, rec, price)(r) : 0);
 }
 
 /**
@@ -7715,8 +7907,9 @@ function contractCheque(s: GameState, parcels: ParcelTable, r: Rival, bbl: strin
  * Ridge Group put $725K on the player's quiet listing ($369,750 of its cash
  * held for it), then bought a building on the tape the same month with $12
  * to spare and paid $2,668 of points, and could no longer close the $725K it
- * had offered. With nothing held the fee comes out of the working reserve,
- * as before.
+ * had offered. The closing itself (rivalBuys) counts it too, with nothing
+ * held: the working reserve is zero for a firm whose income covers its year
+ * (billsOf), so it cannot be what pays the fee.
  */
 function closingFinance(s: GameState, parcels: ParcelTable, r: Rival, price: number, debt: number, held = 0, fee = 0) {
   const closing = Math.round(price * BUY_CLOSING);
@@ -7782,18 +7975,23 @@ export function fundCheque(s: GameState, parcels: ParcelTable, r: Rival, need: n
  */
 export function rivalCanClose(
   s: GameState, parcels: ParcelTable, r: Rival, rec: ParcelRecord, price: number, _distress = false,
+  /** a signed contract: the buyer is bound (its deposit is down), so only the cheque is re-checked at the table, not its plan's value */
+  bound = false,
 ): boolean {
   if (r.failedM !== undefined || r.stressMs) return false;
   if (ownerOf(s, rec.bbl) === r) return false;
   // a free place in its acquisition team, as rivalBuys asks at the closing
   if (dealRoom(s, r, rec.bbl) <= 0) return false;
   const held = contractedEquity(s, parcels, r, rec.bbl);
-  const debt = acquisitionLoan(s, rec, price)(r, closingCi(s));
+  const debt = acquisitionLoan(s, rec, price)(r);
   const fin = closingFinance(s, parcels, r, price, debt, held, held > 0 ? closingFee(s, r, rec, price, debt) : 0);
   if (r.cash - held + fin.call + fin.draw < fin.need) return false;
   // ITS MANDATE HAS A PLAN WORTH THE PRICE (step 6.15): the gate its bid
-  // passed (plans.ts firmLimit), not the trait sheet's fit
-  return hasPlanAt(s, parcels, r, rec, price);
+  // passed (plans.ts firmLimit), not the trait sheet's fit. A buyer under a
+  // signed contract is past that gate: it closes unless the cheque fails, as
+  // a buyer with its deposit down does (2026-12-08: a buyer that conceded to
+  // its limit walked from the table when its read moved a dollar).
+  return bound || hasPlanAt(s, parcels, r, rec, price);
 }
 
 /**
@@ -7818,15 +8016,14 @@ export function hasPlanAt(s: GameState, parcels: ParcelTable, r: Rival, rec: Par
  * single assets.
  */
 export function packageFinance(s: GameState, parcels: ParcelTable, r: Rival, bbls: string[], price: number) {
-  const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
   let noi = 0;
   for (const b of bbls) {
     const rec = resolveRec(parcels, s, b);
     if (!rec || rec.class === "land" || !rec.bldgArea) continue;
     noi += Math.max(0, inPlace(rec, s, b, price / Math.max(1, bbls.length)).noi);
   }
-  const cap = dealLtvCap(s, r) * (ci < 0.8 ? 0.82 : 1);
-  const debt = Math.min(price, streetRefiProceeds(s, price, noi, cap).principal);
+  // the desks size the squeeze themselves (acquisitionLoan)
+  const debt = Math.min(price, streetRefiProceeds(s, price, noi, dealLtvCap(s, r)).principal);
   return { debt, equity: price - debt };
 }
 
@@ -8337,10 +8534,57 @@ export function forgetPosition(s: GameState, r: Rival): void {
 }
 export function positionOf(s: GameState, parcels: ParcelTable | null | undefined, r: Rival): FirmPosition {
   const memo = POSITION.get(s);
+  if (parcels && FIRM_WINDOW && FIRM_WINDOW.s === s && (!memo || memo.m !== s.month)) return windowPosition(FIRM_WINDOW, s, parcels, r);
   if (!parcels || !memo || memo.m !== s.month) return readPosition(s, parcels ?? null, r);
   if (memo.parcels !== parcels) { memo.parcels = parcels; memo.by.clear(); }
   let p = memo.by.get(r);
   if (!p) memo.by.set(r, (p = readPosition(s, parcels, r)));
+  return p;
+}
+
+/**
+ * A POSITION INSIDE THE FIRMS' WINDOW (perf, 2026-12-07). Every bid round's
+ * ticket, the desks' calls and the balloon tests read a firm's position again
+ * and again while the firms work, and between two reads of one firm most of
+ * the time nothing it reads has moved. It is remembered against everything it
+ * reads: the firm itself and its loans (compared whole against a copy), its
+ * bank's and the street's lending inputs (lineDeskInputs, streetInputs, the
+ * loan record's revision), the town's sales (teamOf reads them), its jobs,
+ * contracts and deals in hand, its deeds' records and every balloon deed as
+ * resolved. Any difference reads it fresh. The harness's check (types.ts
+ * memoCheck) works every hit out again and throws on any difference.
+ */
+type PosHit = { parcels: ParcelTable; k: unknown[]; r: Rival; rows: unknown; recs: unknown; p: FirmPosition; sup: SupplyStamp };
+const POS_KEY: unknown[] = [];
+function windowPosition(w: NonNullable<typeof FIRM_WINDOW>, s: GameState, parcels: ParcelTable, r: Rival): FirmPosition {
+  const k = POS_KEY;
+  k.length = 0;
+  const comps = s.comps ?? [];
+  k.push(s.month, s.seed, s.econ.costIdx, comps.length, comps[0], comps[comps.length - 1],
+    committedEquity(s, r), contractedEquity(s, parcels, r), dealRoom(s, r));
+  lineDeskInputs(s, r, k);
+  streetInputs(s, k);
+  for (const b of r.bbls) { const rec = parcels[b]; k.push(b, rec, rec?.class, rec?.bldgArea, rec?.district, s.merged?.[b]); }
+  const rows = rowsOf(s, r);
+  // the balloon deeds as resolved (billsOf: the lender's fresh appraisal)
+  const recs: (ParcelRecord | null)[] = [];
+  for (const x of rows) {
+    if (!(x.balance > 0) || !r.bbls.includes(x.bbl)) continue;
+    const hardM = extendedTo(r, x.bbl) ?? x.maturityM;
+    if (hardM - s.month <= REFI_LEAD_M) recs.push(resolveRec(parcels, s, x.bbl));
+  }
+  const hit = w.pos.get(r);
+  if (hit && hit.parcels === parcels && sameSupply(hit.sup, s.econ) && sameKey(hit.k, k) && sameData(hit.r, r) && sameData(hit.rows, rows) && sameData(hit.recs, recs)) {
+    memoCheck.hits++;
+    if (memoCheck.on) {
+      const again = readPosition(s, parcels, r);
+      if (!sameData(again, hit.p)) throw new Error(`MEMO_CHECK positionOf ${r.id} month ${s.month}: the remembered position differs from a fresh read`);
+    }
+    return hit.p;
+  }
+  memoCheck.misses++;
+  const p = readPosition(s, parcels, r);
+  w.pos.set(r, { parcels, k: k.slice(), r: clonePlain(r), rows: clonePlain(rows), recs: clonePlain(recs), p, sup: supplyStamp(s.econ) });
   return p;
 }
 
@@ -8525,13 +8769,13 @@ export function rivalBuys(
   // covenant room and a thin operating account used to lose every contested
   // bid while the player could pledge the book and close. They draw the line
   // for the equity cheque the same way they already draw it for a balloon.
-  const ci = closingCi(s);
   const loan = acquisitionLoan(s, rec, price);
   const closing = Math.round(price * BUY_CLOSING);
-  // a test with money held for other deals counts the loan's fee (closingFinance)
-  const drawFor = (r: Rival, held = 0) => {
-    const debt = loan(r, ci);
-    return closingFinance(s, parcels, r, price, debt, held, held > 0 ? closingFee(s, r, rec, price, debt) : 0);
+  // a test with money held for other deals counts the loan's fee (closingFinance),
+  // and so do the named buyer's purse test and the closing itself (`withFee`)
+  const drawFor = (r: Rival, held = 0, withFee = held > 0) => {
+    const debt = loan(r);
+    return closingFinance(s, parcels, r, price, debt, held, withFee ? closingFee(s, r, rec, price, debt) : 0);
   };
   // A firm that bid closes on its own cheque: the yield hurdle and the
   // committee's appetite were passed when it bid. What it cannot skip is the
@@ -8573,7 +8817,7 @@ export function rivalBuys(
     // on the account (closingFinance): the room this test keeps is what the
     // held deal draws when it closes.
     const held = contractedEquity(s, parcels, prefer, rec.bbl);
-    const fin0 = drawFor(prefer, held);
+    const fin0 = drawFor(prefer, held, true);
     if (prefer.cash - held + fin0.call + fin0.draw < fin0.need) return null;
   }
   const candidates = prefer ? [prefer] : livingRivals(s).filter((r) => {
@@ -8672,10 +8916,17 @@ export function rivalBuys(
     // by exactly the amount that made the decision and the settlement disagree.
     firmSells(s, seller, rec.bbl, price, rk(best), rec);
   }
-  const fin = drawFor(best);
+  const fin = drawFor(best, 0, true);
   // The corporate line funds any equity the operating account cannot cover —
   // same instrument they already draw at a balloon. Closing costs sit in
-  // `closing` above.
+  // `closing` above, and the acquisition loan's points and cap (paid below,
+  // streetLoanCost) are in `need`: a firm whose income covers its year keeps
+  // no reserve (billsOf), so a fee left out of the draw was paid out of an
+  // empty account. Measured (seed 7919, month 4): 8 of 37 firms ended the
+  // month overdrawn by exactly their last closing's fee (Garrison Mutual Life
+  // -$385, Alden Municipal Pension -$641, Garrity Investors -$43,732), and a
+  // firm still overdrawn at its next month's arrears check started the clock
+  // over money its line had room for.
   if (fin.call > 0) callCapital(s, best, fin.call);
   if (fin.draw > 0) drawLine(s, best, fin.draw);
   best.cash -= fin.equity + closing;
@@ -8698,6 +8949,12 @@ export function rivalBuys(
     mleg(s, rk(best), "cash", fin.debt, "draw", `bank:${row?.lender ?? "NONE"}`);
     // ...and pays for it at the table, as the player does (points, a cap).
     if (row) { const cost = streetLoanCost(row, fin.debt); best.cash -= cost; mleg(s, rk(best), "cash", -cost, "loanFee", `bank:${row.lender}`); tagRivalDeed(s, best, "bought", cost, rec.bbl); }
+    // ...and when the desk that wrote it is not the one `need` was priced at
+    // (the line draw above took room at the bank the estimate read, so the
+    // paper went to a dearer desk: seed 550991, month 7, Ashcombe Estate Co.
+    // was priced $486 of points and paid $2,631), the line covers the
+    // difference as it covered the rest of the cheque, up to its room.
+    if (best.cash < 0) { const top = lineDrawFor(s, parcels, best, 0); if (top > 0) drawLine(s, best, top); }
   }
   // ITS BASIS IN THE BUILDING IS WHAT IT PAID FOR IT, borrowed money and
   // all (cost basis, IRC s.1012; a mortgage is part of cost — Crane v.
@@ -8786,8 +9043,8 @@ export function firmSells(
   const jv = takeJv(seller, bbl);
   forgetDeed(seller, bbl, s);
   const desk = moneyProbe.on ? s.cityLoans?.[bbl]?.lender ?? seller.lineBank : undefined;
-  const relief = settleSale(s, seller, bbl, price);
   const costs = streetSaleCost(price, s);
+  const relief = settleSale(s, seller, bbl, price, tax + costs);
   const net = price - relief - tax - costs;
   const partnersOut = jvLpTake(jv, net, s.month);
   seller.cash += net - partnersOut;
@@ -8924,7 +9181,8 @@ export function streetSaleCost(price: number, s?: GameState): number {
 }
 
 export function disposalNet(s: GameState, r: Rival, bbl: string, rec: ParcelRecord | null | undefined, px: number): number {
-  const gross = px - saleRelief(s, r, bbl, px) - gainsTaxOn(s, r, bbl, rec, px) - streetSaleCost(px, s);
+  const tax = gainsTaxOn(s, r, bbl, rec, px), costs = streetSaleCost(px, s);
+  const gross = px - saleRelief(s, r, bbl, px, tax + costs) - tax - costs;
   return gross - jvLpTake(r.jvs?.[bbl], gross, s.month);
 }
 

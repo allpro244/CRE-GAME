@@ -14,7 +14,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import { useMasonry } from "@/ui/useMasonry";
-import { CLASS_COLOR, CLASS_LABEL, type ReservedParcel } from "@/data/types";
+import { CLASS_COLOR, CLASS_LABEL } from "@/data/types";
 import { monthLabel, CREDIT_LABEL, START_YEAR } from "@/engine/types";
 import { OpsChoices } from "@/ui/panels/OpsChoices";
 import type { BuiltClass } from "@/engine/types";
@@ -22,7 +22,7 @@ import { initialCondition, recoveryOf, marketRentPsfYr, flatsRollPsf, flatsMarkP
 import { PROGRAMS, programCost, demolitionCost, takeoverEquityNeed } from "@/engine/dev";
 import { assemblagePressure, hasOwnedSiteNeighbor, siteDeeds } from "@/engine/actions";
 import { currentAskPsfYr } from "@/engine/absorption";
-import { isCommercial, vacantSf, useVacantSf, walt, notReadySf, unitStatus, unitCount, suiteSf, avgUnitSf, renewalIntent, minLettableSf, unlettableRemainderSf, planIsLive, autoLeaseRule, autoTiCapToday } from "@/engine/leasing";
+import { isCommercial, vacantSf, useVacantSf, walt, notReadySf, unitStatus, unitCount, suiteSf, avgUnitSf, renewalIntent, minLettableSf, unlettableRemainderSf, autoLeaseRule, suiteFit } from "@/engine/leasing";
 import { StackingList } from "@/ui/panels/StackingList";
 import { assignTenantFloors, stacksOf } from "@/engine/plates";
 import { supportableOcc } from "@/engine/absorption";
@@ -44,9 +44,6 @@ import { DevelopSection, DevelopGlance, ReuseSection } from "@/ui/panels/Develop
 import { useLabel, occRead, occLabel, occTitle, goingIn, band, apMid, PropTab, openViewOn, Neighbourhood, Row, ShortBy } from "@/ui/panels/shared";
 import { capitalLabel } from "@/engine/firmMind";
 import { Gloss } from "@/ui/Glossary";
-import { entitleQuote, platQuote, PLAT_LOT_SIZES, INDUSTRIAL_LOT_SIZES } from "@/engine/landdev";
-import { platHomesView, tractLotQuote, houseValue, sfrRentMo } from "@/engine/homes";
-import { tractYield } from "@/engine/platdesign";
 import { GlanceCard } from "@/ui/panels/GlanceCard";
 import "@/ui/cleanup-building.css";
 import { BizLink } from "@/ui/BizSheet";
@@ -59,7 +56,6 @@ export {
   VacantPossession, DisclosedRoll, SaleSection, OffMarketCounter, BlindBidDesk,
   OfferDesk, BuyButtons, GroundLeaseSection, ListSection,
 } from "@/ui/panels/AcquireDesk";
-import { WhoSignsControl } from "@/ui/panels/WhoSigns";
 export { RefiSection } from "@/ui/panels/RefiDesk";
 export { DevelopSection, ReuseSection } from "@/ui/panels/DevelopDesk";
 
@@ -67,340 +63,12 @@ function ParcelPanelShell({ embedded = false, tab, memo = false }: { embedded?: 
   // Closed card: do not subscribe to `game` at all — every LOI/cash write used
   // to rebuild this whole file for a panel that was not on screen.
   const selectedBBL = useStore((s) => s.selectedBBL);
-  // the region's reserved land (a neighbourhood, a farm, the parish) has a card of its own: no desk can trade it
-  const reserved = useStore((s) => (s.selectedBBL ? s.city?.reserved?.[s.selectedBBL] : undefined));
   if (!selectedBBL) return null;
-  if (reserved) return <ReservedCard rec={reserved} embedded={embedded} />;
   // Keyed on the deed: a new building is a new card. The card kept the last
   // one's scroll offset, so clicking a second building after reading the foot
   // of the first opened it at "Adjoining lots", and per-building drafts (an
   // offer half typed) could carry across.
   return <ParcelPanelInner key={selectedBBL} embedded={embedded} tab={tab} memo={memo} selectedBBL={selectedBBL} />;
-}
-
-/**
- * LAND THE MARKET DOES NOT REACH (the region map, Phase 1). A neighbourhood is
- * one parcel for a whole subdivision, a farm tract is farmland, the parish is
- * the parish: the card says what is there, in the generator's own numbers. It
- * carries no price — no mechanism in this engine prices an owner-occupied
- * house or an acre of corn yet, and a number with nothing behind it would be a
- * fake (CLAUDE.md). Homebuilders, land development and the farmland market are
- * later phases.
- */
-function ReservedCard({ rec, embedded }: { rec: ReservedParcel; embedded: boolean }) {
-  const select = useStore((s) => s.select);
-  const acres = rec.acres ?? rec.lotArea / 43560;
-  const kind = rec.kind === "neighbourhood" ? "Neighbourhood" : rec.kind === "rural" ? "Rural home" : rec.kind === "civic" ? "Church and school" : rec.kind === "woodlot" ? "Woodlot" : "Farm";
-  const era = rec.era === "prewar" ? "pre-war streetcar suburb" : rec.era === "postwar" ? "post-war subdivision" : rec.era === "recent" ? "1980s-and-after subdivision" : null;
-  const why = rec.tenure === "homes"
-    ? "Owner-occupied homes. Not for sale."
-    : rec.tenure === "farm"
-      ? "Agricultural land. Not buildable or tradeable."
-      : "Parish and school district land. Not for sale.";
-  return (
-    <div className={embedded ? "panel-embed" : "panel"}>
-      {!embedded && (
-        <div className="panel-head">
-          <div>
-            <div className="panel-address">{rec.address}</div>
-            <div className="panel-bbl mono">Parcel {rec.bbl}</div>
-          </div>
-          <button className="panel-close" onClick={() => select(null)} aria-label="Close">×</button>
-        </div>
-      )}
-      <div className="chip-row">
-        <span className="chip" style={{ background: CLASS_COLOR[rec.class] }}>{kind}</span>
-        <span className="chip chip-zone mono">{rec.zoneDist}</span>
-        <span className="chip">NOT ON THE MARKET</span>
-      </div>
-      <div className="hint" style={{ marginBottom: 8 }}>{why}</div>
-      {rec.homes ? <Row k="Homes" v={rec.homes.toLocaleString()} strong /> : null}
-      {era && <Row k="Built as" v={`${era}, ${rec.eraYears?.[0] ?? rec.yearBuilt}–${rec.eraYears?.[1] ?? rec.yearBuilt}`} />}
-      {rec.yearBuilt > 0 && !era && <Row k="Built" v={String(rec.yearBuilt)} />}
-      {rec.avgHouseSf ? <Row k="Average house" v={sf(rec.avgHouseSf)} /> : null}
-      {rec.avgLotSf ? <Row k="Average lot" v={sf(rec.avgLotSf)} /> : null}
-      {rec.platLots && rec.homes ? <Row k="Platted lots" v={`${rec.platLots.toLocaleString()} (${(rec.platLots - rec.homes).toLocaleString()} not built yet)`} /> : null}
-      {rec.leapfrog && <Row k="Leapfrog" v="built beyond unsold farms" />}
-      <Row k="Land" v={acres >= 2 ? `${acres.toFixed(acres >= 20 ? 0 : 1)} acres` : sf(rec.lotArea)} />
-      {rec.bldgArea > 0 && <Row k="Floor area" v={sf(rec.bldgArea)} />}
-      {rec.crop && <Row k="This season" v={rec.crop} />}
-      {rec.floodShare ? <Row k="In the floodplain" v={`${Math.round(rec.floodShare * 100)}%`} /> : null}
-      {rec.districtName && <Row k="Area" v={rec.districtName} />}
-    </div>
-  );
-}
-
-/**
- * THE LAND DEVELOPER'S DESK (region map, engine/landdev.ts): a farm tract you
- * own — rezone it, then build its streets and cut it into lots. Every number
- * on it is the engine's own quote.
- */
-function LandDevCard({ bbl }: { bbl: string }) {
-  const game = useStore((s) => s.game);
-  const parcels = useStore((s) => s.parcels);
-  const fileRezoning = useStore((s) => s.fileRezoning);
-  const buildPlat = useStore((s) => s.buildPlat);
-  const [lotSf, setLotSf] = useState<number>(7500);
-  const rec = parcels?.[bbl];
-  if (!game || !parcels || !rec?.ag || !rec.tract) return null;
-  const owned = !!game.holdings[bbl];
-  const app = game.entitlementApps?.[bbl];
-  const rz = game.rezoned?.[bbl];
-  const plat = game.plats?.[bbl];
-  const acres = rec.lotArea / 43560;
-  return (
-    <div className="deal" style={{ marginTop: 6 }}>
-      <div className="deal-head">Land development</div>
-      <div className="hint">
-        {rec.ag === "wood" ? "Woodland" : "Farmland"}, {acres.toFixed(0)} acres, {rz ? `rezoned ${rz.zone} (FAR ${rz.far}), farmed until site work` : "agricultural zoning, valued as farm"}.
-        {" "}{((rec.buildableSf ?? rec.lotArea) / 43560).toFixed(0)} buildable acres{rec.buildableSf !== undefined && rec.buildableSf < rec.lotArea * 0.95 ? " (rest floodplain or unavailable)" : ""}; {(rec.tract.edgeM / 1000).toFixed(1)} km from town edge.
-      </div>
-      <LandProForma bbl={bbl} lotSf={rz?.lotSf ?? lotSf} />
-      {!owned && <div className="hint">Buy, rezone, subdivide into lots.</div>}
-      {owned && !app && !rz && (() => {
-        const planned = tractYield(rec, lotSf).n;
-        const q = entitleQuote(game, parcels, bbl, lotSf, planned);
-        return (
-          <>
-            <div className="btn-row">
-              {PLAT_LOT_SIZES.map((v) => (
-                <button key={v} type="button" className={"btn-mini" + (v === lotSf ? " on" : "")} onClick={() => setLotSf(v)}>{v.toLocaleString()} sf lots</button>
-              ))}
-            </div>
-            <div className="btn-row" title="Industrial park lots: warehouse, flex, plant.">
-              {INDUSTRIAL_LOT_SIZES.map((v) => (
-                <button key={v} type="button" className={"btn-mini" + (v === lotSf ? " on" : "")} onClick={() => setLotSf(v)}>{Math.round(v / 43560)} ac park lots</button>
-              ))}
-            </div>
-            {q ? (
-              <>
-                <Row k="Lots" v={q.lots.toLocaleString()} />
-                <Row k="Rezoning to" v={`${q.zone}, FAR ${q.far}`} />
-                <Row k="Entitlement cost" v={usd(q.cost)} />
-                <Row k="Decision" v={`${q.months} mo · ${Math.round(q.odds * 100)}% odds`} />
-                <button type="button" className="btn btn-sm" onClick={() => fileRezoning(bbl, lotSf)}>Apply for permits · {usd(q.cost)}</button>
-              </>
-            ) : <div className="hint">Not enough buildable land for this lot size.</div>}
-          </>
-        );
-      })()}
-      {app && <Row k="Permits under review" v={`decision ${monthLabel(app.decideM)} · ${app.lots} lots · ${Math.round(app.odds * 100)}% odds`} />}
-      {owned && rz && !plat && (() => {
-        const lots = tractYield(rec, rz.lotSf).lots;
-        const q = platQuote(game, lots, rz.lotSf, parcels, bbl);
-        return (
-          <>
-            <Row k="Rezoned" v={`${rz.zone}, FAR ${rz.far}, ${lots.length} lots of ~${rz.lotSf.toLocaleString()} sf`} />
-            <Row k="Site work + impact fees" v={`${usd(q.cost)} · ${usd(q.perLot)} a lot`} />
-            <Row k="Built in" v={`${q.months} months`} />
-            <button type="button" className="btn btn-sm" onClick={() => buildPlat(bbl)}>Build site work</button>
-          </>
-        );
-      })()}
-      {plat && !plat.done && <Row k="Site work" v={`${plat.lots.length} lots, finished ${monthLabel(plat.doneM)}`} />}
-      {!plat && (() => {
-        // what a finished lot here would fetch from a homebuilder today (engine/homes.ts)
-        const lsf = rz?.lotSf ?? lotSf;
-        const n = tractYield(rec, lsf).n;
-        const t = tractLotQuote(game, parcels, bbl, lsf, n);
-        return (
-          <>
-            <Row k="House · lot residual" v={`${usd(t.quote.price)} · ${usd(t.quote.residual)}`} />
-            <Row k="Sell-out" v={`${t.pace.toFixed(1)}/mo · ×${t.disc.toFixed(2)} → ${usd(t.lotValue)} a lot`} />
-          </>
-        );
-      })()}
-    </div>
-  );
-}
-
-/**
- * THE LOT DEVELOPMENT PRO FORMA AND TIMELINE (owner: "a rough basic proforma
- * before you start … how much each stage costs and the estimated timeline",
- * and "how much longer is left for each stage as it progresses"). Three
- * stages — permits (the rezoning), streets and utilities, lot sales — each
- * with its cost or revenue, its length, and once under way a bar and the
- * months left. Every figure is the engine's own quote (landdev.ts entitleQuote
- * / platQuote, homes.ts tractLotQuote / platHomesView); once a stage has
- * started its record's real dates replace the estimate.
- */
-function LandProForma({ bbl, lotSf }: { bbl: string; lotSf: number }) {
-  const game = useStore((s) => s.game);
-  const parcels = useStore((s) => s.parcels);
-  const rec = parcels?.[bbl];
-  if (!game || !parcels || !rec?.tract) return null;
-  const m = game.month;
-  const app = game.entitlementApps?.[bbl];
-  const rz = game.rezoned?.[bbl];
-  const plat = game.plats?.[bbl];
-  const yld = tractYield(rec, lotSf);
-  const n = plat?.lots.length ?? yld.n;
-  if (n <= 0) return null;
-  const eq = entitleQuote(game, parcels, bbl, lotSf, yld.n);
-  const pq = platQuote(game, yld.lots, lotSf, parcels, bbl);
-  const tq = tractLotQuote(game, parcels, bbl, lotSf, n);
-  const hv = plat?.done ? platHomesView(game, parcels, bbl) : null;
-  const h = game.holdings[bbl];
-  const listing = game.listings.find((l) => l.bbl === bbl);
-  const land = h?.costBasis ?? listing?.ask ?? null;
-  const pace = hv?.pace ?? tq.pace;
-  const sellMo = pace > 0 ? Math.ceil(n / pace) : Infinity;
-  type St = { k: string; money: number; months: number; start?: number; end?: number; done: boolean; note?: string };
-  const stages: St[] = [
-    { k: "Permits (rezoning)", money: -(app?.cost ?? eq?.cost ?? 0), months: app ? app.decideM - app.filedM : eq?.months ?? 0,
-      start: app?.filedM ?? rz?.m, end: app?.decideM ?? rz?.m, done: !!rz,
-      note: rz ? `granted ${monthLabel(rz.m)}` : app ? `${Math.round(app.odds * 100)}% odds` : eq ? `${Math.round(eq.odds * 100)}% odds` : undefined },
-    { k: "Streets & utilities", money: -(plat?.cost ?? pq.cost), months: plat ? plat.doneM - plat.startM : pq.months,
-      start: plat?.startM, end: plat?.doneM, done: !!plat?.done },
-    { k: "Lot sales to builders", money: n * tq.lotValue, months: Number.isFinite(sellMo) ? sellMo : 0,
-      start: plat?.done ? plat.doneM : undefined, end: plat?.done && Number.isFinite(sellMo) ? plat.doneM + sellMo : undefined,
-      done: !!hv && hv.left === 0, note: hv ? `${n - hv.left} of ${n} sold · ${pace.toFixed(1)}/mo` : `${pace.toFixed(1)}/mo · ${usd(tq.lotValue)} a lot` },
-  ];
-  const cost = (land ?? 0) - stages[0].money - stages[1].money;
-  const rev = stages[2].money;
-  const totalMo = stages.reduce((a, x) => a + x.months, 0);
-  return (
-    <div className="proforma">
-      <div className="proforma-head">Pro forma · {n} lots · about {totalMo} months</div>
-      <table className="tbl proforma-tbl">
-        <tbody>
-          {stages.map((x) => {
-            const live = x.start !== undefined && !x.done && m >= x.start;
-            const span = Math.max(1, x.months);
-            const pct = x.done ? 1 : live ? Math.min(1, (m - x.start!) / span) : 0;
-            const left = live && x.end !== undefined ? Math.max(0, x.end - m) : null;
-            return (
-              <tr key={x.k}>
-                <td>
-                  <div>{x.done ? "✓ " : live ? "▶ " : ""}{x.k}</div>
-                  <div className="proforma-bar"><i style={{ width: `${(pct * 100).toFixed(0)}%` }} className={x.done ? "done" : ""} /></div>
-                  <div className="dim proforma-note">
-                    {x.done ? "done" : live ? `${left} mo left · ends ${monthLabel(x.end!)}` : `${x.months} mo`}{x.note ? ` · ${x.note}` : ""}
-                  </div>
-                </td>
-                <td className={"num mono " + (x.money < 0 ? "neg" : "pos")}>{x.money < 0 ? `−${usd(-x.money)}` : usd(x.money)}</td>
-              </tr>
-            );
-          })}
-          {land !== null && <tr><td>Land{h ? " (your basis)" : " (ask)"}</td><td className="num mono neg">−{usd(land)}</td></tr>}
-          <tr className="proforma-total"><td>Profit before tax{land === null ? " (ex land)" : ""}</td><td className={"num mono " + (rev - cost >= 0 ? "pos" : "neg")}>{usd(rev - cost)}</td></tr>
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/**
- * THE LOTS DESK (region map, engine/homes.ts): one plat, as the homebuilders
- * read it. The house, its cost and the residual left for the lot; what a
- * builder would bid, how fast the plat sells out, who is building; and your
- * lot sales — offers to sign or pass, and listing the plat to the builders.
- */
-export function HomesCard({ bbl }: { bbl: string }) {
-  const game = useStore((s) => s.game);
-  const parcels = useStore((s) => s.parcels);
-  const listLots = useStore((s) => s.listLots);
-  const delistLots = useStore((s) => s.delistLots);
-  const takeLotOffer = useStore((s) => s.takeLotOffer);
-  const refuseLotOffer = useStore((s) => s.refuseLotOffer);
-  const [mark, setMark] = useState(1);
-  const rec = parcels?.[bbl];
-  if (!game || !parcels || !rec?.homeLot || !rec.block) return null;
-  const parent = rec.block;
-  const v = platHomesView(game, parcels, parent);
-  if (!v) return null;
-  const q = v.quote, b = v.bids;
-  const unit = game.homes?.units[bbl];
-  const lotSf = q.residualPsf > 0 ? q.residual / q.residualPsf : rec.lotArea;
-  const pct1 = (x: number) => `${(x * 100).toFixed(0)}%`;
-  const months = Number.isFinite(b.months) ? `${Math.ceil(b.months)} mo` : "never";
-  const askT = +(b.takedownPsf * mark).toFixed(2);
-  const askB = +(b.bulkPsf * mark).toFixed(2);
-  return (
-    <div className="deal" style={{ marginTop: 6 }}>
-      <div className="deal-head">Lots · {v.lots} on the plat</div>
-      {unit && <Row k="This lot" v={unit.closedM !== undefined ? `a family's · sold ${monthLabel(unit.closedM)} · ${usd(unit.price ?? 0)}` : `${unit.by} · ${unit.soldM !== undefined ? "signed" : "for sale"} · done ${monthLabel(unit.doneM)}`} />}
-      <Row k="House" v={`${sf(q.sf)} · ${usd(q.price)} · $${(q.price / q.sf).toFixed(0)}/sf`} />
-      <Row k="Build · sell · carry · margin" v={`${usd(q.vertical + q.overhead)} · ${usd(q.selling)} · ${usd(q.carry)} · ${usd(q.margin)}`} />
-      <Row k="Lot residual" v={`${usd(q.residual)} · ${pct1(q.residual / Math.max(1, q.price))} of price`} strong />
-      <Row k="Sells" v={`${v.pace.toFixed(1)} houses/mo · ${v.left} lots left · ×${v.disc.toFixed(2)}`} />
-      <Row k="Bid · takedown" v={`$${b.takedownPsf.toFixed(2)}/sf · ${usd(b.takedownPsf * lotSf)} a lot · ~${b.pace.toFixed(1)}/mo · ${months}`} />
-      <Row k="Bid · whole plat" v={`$${b.bulkPsf.toFixed(2)}/sf · ${usd(b.bulkPsf * lotSf * Math.max(1, v.free))} for ${v.free}`} />
-      <Row k="Mortgage · location" v={`${(((game.econ.indexRate ?? 5.4) / 100 + 0.017) * 100).toFixed(2)}% · ×${v.loc.toFixed(2)}`} />
-      <Row k="Yours" v={`${v.mine} lots · ${v.free} free`} />
-      {v.builders.map((x) => <Row key={x.name} k={x.name} v={`${x.held} held · ${x.building} bldg · ${x.closed} sold · cash ${usd(x.cash)} · debt ${usd(x.debt)}${x.failed ? " · failed" : ""}`} />)}
-      {v.pl && v.pl.lotsSold > 0 && (
-        <Row k="Sold to date" v={`${v.pl.lotsSold} lots · ${usd(v.pl.lotRevenue)} · gain ${usd(v.pl.lotProceeds - v.pl.lotBasis)}`} />
-      )}
-      {v.contract && <Row k="Takedown" v={`${v.contract.builder} · ${v.contract.taken} taken · ${v.contract.left} left · $${v.contract.psf.toFixed(2)}/sf`} />}
-      {v.offer && (
-        <>
-          <Row k="Offer" v={`${v.offer.builder} · ${v.offer.kind === "bulk" ? "all" : "takedown"} ${v.offer.lots} · $${v.offer.psf.toFixed(2)}/sf · to ${monthLabel(v.offer.expiresM)}`} strong />
-          <div className="btn-row">
-            <button type="button" className="btn btn-sm" onClick={() => takeLotOffer(parent)}>Sign</button>
-            <button type="button" className="btn-mini" onClick={() => refuseLotOffer(parent)}>Pass</button>
-          </div>
-        </>
-      )}
-      {v.listing && (
-        <div className="btn-row">
-          <span className="hint">Listed {v.listing.bulk ? "whole" : "takedown"} at ${v.listing.askPsf.toFixed(2)}/sf</span>
-          <button type="button" className="btn-mini" onClick={() => delistLots(parent)}>Pull</button>
-        </div>
-      )}
-      {v.free > 0 && !v.listing && b.takedownPsf > 0 && (
-        <>
-          <div className="btn-row">
-            {[0.9, 1, 1.1].map((m) => (
-              <button key={m} type="button" className={"btn-mini" + (m === mark ? " on" : "")} onClick={() => setMark(m)}>{m === 1 ? "At bid" : `${m > 1 ? "+" : "−"}${Math.round(Math.abs(m - 1) * 100)}%`}</button>
-            ))}
-          </div>
-          <div className="btn-row">
-            {!v.contract && <button type="button" className="btn-mini" onClick={() => listLots(parent, askT, false)}>List takedown ${askT.toFixed(2)}</button>}
-            <button type="button" className="btn-mini" onClick={() => listLots(parent, askB, true)}>List whole ${askB.toFixed(2)}</button>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-/**
- * A HOUSE (engine homes.ts): a family's home or a single-family rental, never
- * commercial space. What it is, who has it, what it is worth as a house.
- */
-function HouseCard({ bbl, embedded }: { bbl: string; embedded?: boolean }) {
-  const game = useStore((s) => s.game);
-  const parcels = useStore((s) => s.parcels);
-  const select = useStore((s) => s.select);
-  const rec = parcels && game ? resolveRec(parcels, game, bbl) : null;
-  const u = game?.homes?.units[bbl];
-  if (!game || !parcels || !rec || !u) return null;
-  const owner = u.closedM === undefined ? `${u.by} (builder)` : u.tenure === "sfr" ? "SFR investor" : "owner-occupier";
-  return (
-    <div className={embedded ? "panel-embed" : "panel"}>
-      {!embedded && (
-        <div className="panel-head">
-          <div>
-            <div className="panel-address">{rec.address}</div>
-            <div className="panel-bbl mono">Parcel {rec.bbl}</div>
-          </div>
-          <button className="panel-close" onClick={() => select(null)} aria-label="Close">×</button>
-        </div>
-      )}
-      <div className="chip-row">
-        <span className="chip" style={{ background: CLASS_COLOR.house }}>HOUSE</span>
-        <span className="chip chip-zone mono">{rec.zoneDist}</span>
-        <span className="chip">NOT ON THE MARKET</span>
-      </div>
-      <Row k="House" v={`${sf(rec.bldgArea)} · ${rec.floors} fl · ${rec.yearBuilt} · lot ${sf(rec.lotArea)}`} strong />
-      <Row k="Owner" v={owner} />
-      {u.price ? <Row k="Sold" v={`${usd(u.price)}${u.closedM !== undefined ? ` · ${monthLabel(u.closedM)}` : " · signed"}`} /> : null}
-      <Row k="Value" v={usd(houseValue(game, parcels, bbl))} />
-      {u.tenure === "sfr" && <Row k="Rent" v={`${usd(sfrRentMo(game))}/mo`} />}
-      <HomesCard bbl={bbl} />
-    </div>
-  );
 }
 
 function ParcelPanelInner({
@@ -429,7 +97,6 @@ function ParcelPanelInner({
   if (!parcels) return null;
   const rec = resolveRec(parcels, game, selectedBBL);
   if (!rec) return null;
-  if (rec.class === "house") return <HouseCard bbl={selectedBBL} embedded={embedded} />;
   const dev = game.developments[selectedBBL];
   // AN ASSEMBLED SITE'S NEIGHBOURS ARE THE SITE'S: every lot touching any of
   // its deeds, less the deeds themselves — not the parent lot's old neighbours,
@@ -527,11 +194,14 @@ function ParcelPanelInner({
               const rent = m.inPlaceRent ?? m.marketRent;
               return (
                 <div className="mono" style={{ textAlign: "right", fontSize: 12, lineHeight: "16px", marginRight: 4 }}
-                  title={`Average rent ${m.inPlaceRent !== null ? "in place" : "(market estimate)"} $${rent.toFixed(2)}/sf/yr · value $${Math.round(m.value / Math.max(1, m.rentable)).toLocaleString()}/sf of rentable area`}>
+                  title={`Average rent ${m.inPlaceRent !== null ? "in place" : "(market estimate)"} $${rent.toFixed(2)}/sf/yr · value $${Math.round(m.value / Math.max(1, rec.bldgArea)).toLocaleString()}/sf gross, $${Math.round(m.value / Math.max(1, m.rentable)).toLocaleString()}/sf of rentable area`}>
                   {/* ...and its size, first (owner, 2026-12-02: "the sqftage of any building should be right here") */}
                   <div><b>{Math.round(rec.bldgArea).toLocaleString()}</b> sf</div>
                   <div><b>${rent.toFixed(2)}</b>/sf avg rent</div>
-                  <div className="dim">${Math.round(m.value / Math.max(1, m.rentable)).toLocaleString()}/sf value</div>
+                  {/* PER GROSS SF, the area printed two lines up and the basis of the card's own
+                      "Value / sf" (GlanceCard). It divided by rentable here, so one card showed
+                      $119/sf and $96/sf for the same value (playtest 2026-12-09). Rentable is in the title. */}
+                  <div className="dim">${Math.round(m.value / Math.max(1, rec.bldgArea)).toLocaleString()}/sf value</div>
                 </div>
               );
             })()}
@@ -556,14 +226,10 @@ function ParcelPanelInner({
         {holding?.loan?.sweep && <span className="chip chip-sweep">CASH SWEEP</span>}
         {game.landmarks?.[selectedBBL] !== undefined && <span className="chip chip-reno">LANDMARKED</span>}
       </div>}
-      {on("summary") && rec.ag && <LandDevCard bbl={selectedBBL} />}
-      {on("summary") && rec.homeLot && <HomesCard bbl={selectedBBL} />}
 
       {glance && (
         <>
           <GlanceCard game={game} parcels={parcels} rec={rec} bbl={selectedBBL} value={value} />
-          {rec.ag && <LandDevCard bbl={selectedBBL} />}
-          {rec.homeLot && <HomesCard bbl={selectedBBL} />}
         </>
       )}
 
@@ -616,7 +282,7 @@ function ParcelPanelInner({
         const buildReachable = rec.class !== "multifamily" || !!holding.groundLeased
           || (adjacency?.[selectedBBL] ?? []).some((n) => !!game.holdings[n]);
         const dirtLine = `land $${read.psf.toFixed(0)}/sf`
-          + (read.winner === "texture" ? " (opening comps)" : read.winner === "sales" ? " (comparable sales)" : ` (${read.winner === "homes" ? "homebuilder" : read.winner === "subdivider" ? "land developer" : read.winner} bid)`);
+          + (read.winner === "texture" ? " (opening comps)" : read.winner === "sales" ? " (comparable sales)" : ` (${read.winner} bid)`);
         const hint = dirt
           ? (pencils
             ? `Residual land value $${read.builder.toFixed(0)}/sf · ${(room * 100).toFixed(0)}% of envelope unused.`
@@ -816,7 +482,7 @@ function ParcelPanelInner({
           const r = ip.h ? occRead(rec, ip.h) : null;
           return <Row k={ip.disclosed ? "Occupancy (in place)" : "Occupancy (mkt est.)"}
             v={r ? occLabel(r) : (ip.occ * 100).toFixed(0) + "%"}
-            bad={ip.disclosed && (r ? r.lettableOcc : ip.occ) < 0.75}
+            warn={ip.disclosed && (r ? r.lettableOcc : ip.occ) < 0.75}
             title={r ? occTitle(r) : undefined} />;
         })()}
         {/* HOW BIG IT IS — two quantities, because they are two facts.
@@ -1021,7 +687,7 @@ function ParcelPanelInner({
       })()}
 
       {on("leasing") && holding && commercial && (
-        <StackingList rec={rec} holding={holding} game={game} canHold={planIsLive(game)} vacantOnly />
+        <StackingList rec={rec} holding={holding} game={game} vacantOnly />
       )}
       {on("leasing") && holding && commercial && holding.tenants.length > 0 && (
         <div className="deal">
@@ -1055,7 +721,7 @@ function ParcelPanelInner({
                   // room clears the smallest lettable suite. The first cut
                   // asked a different question (full shortfall vacant) and
                   // called moves the engine was still going to letter.
-                  const staff = t.staff ?? 1;
+                  const staff = suiteFit(t);
                   const outgrown = staff > 1.30;
                   const shrinking = staff < 0.78;
                   const expRoom = Math.max(0,
@@ -1313,7 +979,7 @@ function ParcelPanelInner({
                       return ip && ip.noi > 0 ? `${usd(listing.ask)} · ${((ip.noi / Math.max(1, listing.ask)) * 100).toFixed(2)}% cap` : usd(listing.ask);
                     })()} strong />}
                     {listing.loanBasis !== undefined && listing.loanBasis > 0 && (
-                      <Row k="Loan basis" v={usd(listing.loanBasis)} title="Outstanding debt; ask anchored to it, not appraisal." />
+                      <Row k="Loan basis" v={usd(listing.loanBasis)} title="What the selling lender is owed. It asks its own mark of the building; the debt sets its floor, not its ask." />
                     )}
                   </>}
               {contract && <Row k="Must fund by" v={monthLabel((contract.closeByM ?? game.month + 3) - 1)} bad />}
@@ -1571,10 +1237,16 @@ function ParcelPanelInner({
           <div className="ops-choice">
             <span className="ops-choice-k">Asking</span>
             <AskNudge label="Asking rents" stance={holding.stance ?? 0} set={(v) => useStore.getState().stance(selectedBBL, v)} />
-          </div>
-          <div className="ops-choice">
-            <span className="ops-choice-k">Who signs</span>
-            <WhoSignsControl game={game} rec={rec} h={holding} />
+            <button
+              type="button"
+              className={"btn" + (holding.autoLease ? " btn-on" : "")}
+              onClick={() => useStore.getState().autoLease(selectedBBL, !holding.autoLease)}
+              title={holding.autoLease
+                ? "Auto-responding to LOIs at the asking setting. Click to disable."
+                : "Auto-respond to LOIs at the asking setting. Same commissions."}
+            >
+              {holding.autoLease ? "Auto-answer ✓" : "Auto-answer"}
+            </button>
           </div>
           {/* A MIXED-USE BUILDING ASKS BY USE (owner, 2026-12-01): the shops and
               the offices upstairs are different markets. The row above sets every
@@ -1587,9 +1259,8 @@ function ParcelPanelInner({
           ))}
           {holding.autoLease && (
             <>
-              <LegacyTiCapRow bbl={selectedBBL} />
               <div className="hint" style={{ fontSize: 11 }}>
-                {autoLeaseRule(game, holding)} Concession limit: Leasing page.
+                {autoLeaseRule(game, holding, resolveRec(parcels, game, selectedBBL))} Caps: Leasing page.
               </div>
             </>
           )}
@@ -2023,22 +1694,3 @@ function StakeSection({ bbl }: { bbl: string }) {
   );
 }
 
-/**
- * A PER-BUILDING FIT-OUT CAP FROM BEFORE THE FIRM-WIDE LIMIT. Saves that set
- * one keep it — it still binds, on top of the team's concession limit — and
- * the row says so and offers to clear it. New buildings never show it: the
- * firm's limit reads the market for each space, which a $/sf-per-lease-year
- * figure typed into each deed could not.
- */
-function LegacyTiCapRow({ bbl }: { bbl: string }) {
-  const game = useStore((s) => s.game)!;
-  const h = game.holdings[bbl];
-  const cap = h ? autoTiCapToday(game, h) : undefined;
-  if (cap === undefined) return null;
-  return (
-    <div className="btn-row" style={{ alignItems: "center" }}>
-      <span className="hint">Building TI cap ${cap.toFixed(2)}/sf/lease yr (plus firm limit)</span>
-      <button className="btn btn-mini" onClick={() => useStore.getState().autoTiCap(bbl, undefined)}>Clear</button>
-    </div>
-  );
-}

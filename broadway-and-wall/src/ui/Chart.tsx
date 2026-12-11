@@ -63,9 +63,11 @@ function ticks(lo: number, hi: number, want = 4): number[] {
 }
 
 export function LineChart({
-  series, height = 132, yFmt = fmtNum, bands = [], xLabels, zeroBase = false, split, xAt,
+  series: allSeries, height = 132, yFmt = fmtNum, bands = [], xLabels, zeroBase = false, split, xAt, toggle = false,
 }: {
   series: Series[];
+  /** Click a legend entry to hide or show that series; the axis rescales to what is shown. */
+  toggle?: boolean;
   height?: number;
   yFmt?: (v: number) => string;
   bands?: RefBand[];
@@ -79,6 +81,14 @@ export function LineChart({
   // Gradient ids have to be unique per mounted chart or the economy page's
   // second chart paints itself with the first one's fill.
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const series = toggle ? allSeries.filter((s) => !hidden.has(s.label)) : allSeries;
+  const flip = (label: string) => setHidden((h) => {
+    const n = new Set(h);
+    if (n.has(label)) n.delete(label);
+    else if (allSeries.length - n.size > 1) n.add(label);   // always leave one line drawn
+    return n;
+  });
   const [wrapRef, W] = useWidth();
   const [hover, setHover] = useState<number | null>(null);
   const n = Math.max(...series.map((s) => s.pts.length), 0);
@@ -173,7 +183,7 @@ export function LineChart({
       {series.map((s) => (
         <polyline
           key={s.label}
-          points={s.pts.map((v, i) => `${px(i, s.pts.length)},${py(v)}`).join(" ")}
+          points={s.pts.flatMap((v, i) => (Number.isFinite(v) ? [`${px(i, s.pts.length)},${py(v)}`] : [])).join(" ")}
           fill="none"
           stroke={s.color}
           strokeWidth={2.1}
@@ -188,8 +198,11 @@ export function LineChart({
           drawn exactly like the six hundred points behind it. A ringed dot
           costs two elements and makes the current value findable at a glance. */}
       {series.map((s) => {
-        if (s.pts.length < 2) return null;
-        const cx = px(s.pts.length - 1, s.pts.length), cy = py(s.pts[s.pts.length - 1]);
+        // a series may stop short of the others (NaN past its end): ring its last real point
+        let last = s.pts.length - 1;
+        while (last >= 0 && !Number.isFinite(s.pts[last])) last--;
+        if (last < 1) return null;
+        const cx = px(last, s.pts.length), cy = py(s.pts[last]);
         return (
           <g key={"e" + s.label}>
             <circle cx={cx} cy={cy} r={4.2} fill="#f7f2e4" stroke="none" />
@@ -233,10 +246,16 @@ export function LineChart({
         Rendered as HTML beneath the SVG rather than as <text> inside it — the
         chart scales to the panel through its viewBox, and type inside a scaled
         viewBox does not stay the size you asked for. */}
-    {series.length > 1 && (
+    {allSeries.length > 1 && (
       <div className="chart-legend">
-        {series.map((s) => (
-          <span key={s.label} className="chart-legend-item">
+        {allSeries.map((s) => (
+          <span key={s.label} className={"chart-legend-item" + (toggle ? " chart-legend-toggle" : "") + (hidden.has(s.label) ? " off" : "")}
+            {...(toggle ? {
+              role: "button", tabIndex: 0, "aria-pressed": !hidden.has(s.label),
+              title: hidden.has(s.label) ? "Show" : "Hide",
+              onClick: () => flip(s.label),
+              onKeyDown: (ev: React.KeyboardEvent) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); flip(s.label); } },
+            } : {})}>
             <span
               className="chart-legend-swatch"
               style={s.dashed
@@ -255,7 +274,11 @@ export function LineChart({
 export interface BarGroup { label: string; bars: { v: number; color: string }[] }
 
 /** Grouped bars around a real zero line — for flows, which can go negative. */
-export function BarChart({ groups, height = 120, yFmt = fmtNum }: { groups: BarGroup[]; height?: number; yFmt?: (v: number) => string }) {
+export function BarChart({ groups, height = 120, yFmt = fmtNum, onPick, picked, pickTitle }: {
+  groups: BarGroup[]; height?: number; yFmt?: (v: number) => string;
+  /** a group is a door: click picks it (hover only lights it) */
+  onPick?: (gi: number) => void; picked?: number; pickTitle?: (gi: number) => string;
+}) {
   const [wrapRef, W] = useWidth();
   if (!groups.length) return <div className="hint">Nothing to show yet.</div>;
   const PAD_L = 52, PAD_R = 8, PAD_T = 8, PAD_B = 20;
@@ -310,7 +333,13 @@ export function BarChart({ groups, height = 120, yFmt = fmtNum }: { groups: BarG
               />
             );
           })}
-          <text x={PAD_L + gw * gi + gw / 2} y={height - 4} fontSize={10} fill="#8b8370" textAnchor="middle">{g.label}</text>
+          <text x={PAD_L + gw * gi + gw / 2} y={height - 4} fontSize={10} fill={picked === gi ? "var(--ink)" : "#8b8370"} fontWeight={picked === gi ? 700 : undefined} textAnchor="middle">{g.label}</text>
+          {onPick && (
+            <rect className={"chart-pick" + (picked === gi ? " on" : "")} x={PAD_L + gw * gi} y={PAD_T} width={gw} height={height - PAD_T}
+              onClick={(e) => { e.stopPropagation(); onPick(gi); }}>
+              {pickTitle && <title>{pickTitle(gi)}</title>}
+            </rect>
+          )}
         </g>
       ))}
     </svg>

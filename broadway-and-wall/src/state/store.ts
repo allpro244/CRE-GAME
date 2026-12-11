@@ -14,8 +14,8 @@ import { openViewOn } from "@/ui/deskView";
 import { buyListing, buyOffMarket, submitBlindBid, approachOwner, counterOffMarket, listForSale, delist, acceptSaleOffer, declineSaleOffer, setSaleInstructions, counterSale, counterBid, repriceListing, startRenovation,  setBroker, setBrokerAll, assembleLots, offerGroundLease, pullGroundOffer, bestAndFinal, acceptBid, type BuyProduct } from "@/engine/actions";
 import { negotiate, acceptCounter, walkAway, closeDeal } from "@/engine/acquire";
 import {
-  respondLOI, answerAsk, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setSigner as writeSigner, setAutoTiCap, setAutoConcessions, setAutoRentFloor, workLeasingDesk,
-  patchPlanRow, setPlanAuthority as writePlanAuthority, patchPlanOptions, setPrincipalSigns as writePrincipalSigns, clearTrayAgainstPlan, type LOIAction,
+  respondLOI, answerAsk, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setAutoCaps, setBuildingAutoCaps,
+  type LOIAction,
 } from "@/engine/leasing";
 import { cureWorkout, requestForbearance, deedInLieu, serviceWorkout } from "@/engine/workout";
 import { fileTaxAppeal } from "@/engine/tax";
@@ -42,15 +42,12 @@ import { periodRecap, firmTier, yearReview } from "@/engine/standing";
 import { generateFirmName } from "@/engine/firm";
 import { newGoal, goalVerdict, type GoalId } from "@/engine/goals";
 import type { GameSetup } from "@/engine/setup";
-import { loadGame, saveGame, listSaves, deleteSave, clearAllSaves, prepareSaveForResume, type SaveMeta } from "@/engine/save";
+import { isIronman } from "@/engine/setup";
+import { loadGame, saveGame, listSaves, deleteSave, clearAllSaves, prepareSaveForResume, REGION_SAVE_REFUSAL, type SaveMeta } from "@/engine/save";
+import { autosaveEvery } from "@/state/autosave";
 import { currentCity, currentSeed, setSeed, rerollCity, setCity, currentSize, setSize, currentDev, setDev, currentCash0, setCash0 } from "@/state/city";
-import { cityList, CITY_PLAN, REGION, platTractLots, platTractDesign, platDesignLL, designSummary, type GeneratedCity } from "@/citygen/index.mjs";
-import { designRecipe, designAt, tractYield, fileDesignedRezoning as fileDesignedRezoningE, startDesignedPlat } from "@/engine/platdesign";
-import type { PlatDesign } from "@/engine/types";
-import { lotBbl, fileEntitlement, startPlat, isIndustrialLot } from "@/engine/landdev";
-import { roadFeatures } from "@/engine/roads";
+import { cityList, CITY_PLAN, type GeneratedCity } from "@/citygen/index.mjs";
 import { siteGeometry, applySplitFeatures } from "@/engine/lotsplitGeom";
-import { acceptLotOffer, declineLotOffer, listLotsToBuilders, delistLots as delistPlatLots } from "@/engine/homes";
 import { cutTownOffThread } from "@/state/townClient";
 import type { TownRequest } from "@/state/townWorker";
 import { monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
@@ -59,7 +56,7 @@ export type DesignCamOp = "left" | "right" | "up" | "down" | "in" | "out" | "res
 export type Lens = "none" | "land" | "demand" | "owners" | "zoning" | "leases" | "vacancy" | "pencils" | "listings";
 /** Map emphasis filter — dims non-matching massing; never hides the city. */
 export type MapFilter = "all" | "owned" | "construction" | "firm";
-export type GraphicsQuality = "low" | "medium" | "high" | "max" | "extreme";
+export type GraphicsQuality = "low" | "medium" | "high" | "max" | "extreme" | "ultra";
 /** A scheme being designed: drawn finished, on its lot, in the 3D city. */
 export interface DesignPreview {
   bbl: string; use: DevUse; floors: number; cov: number; design: BuildingDesign;
@@ -96,6 +93,8 @@ export interface Resume {
   month: number;
   cash: number;
   savedAt: number;
+  /** The run plays under ironman save rules (engine/setup.ts). */
+  ironman?: boolean;
 }
 
 interface AppState {
@@ -229,6 +228,13 @@ interface AppState {
   /** Continuous play: 0 off, 1 about a month a second, 2 fast. Pauses itself on anything Yr would stop on. */
   autoplay: 0 | 1 | 2;
   setAutoplay: (v: 0 | 1 | 2) => void;
+  /**
+   * THE LAST AUTOSAVE, as the top bar reports it: the game month of the last
+   * write to `auto` that completed, and the error of the last one that did
+   * not (null once a later write lands). A failed write used to vanish into a
+   * `catch {}` and the player found out on reload (playtest 2026-12-07).
+   */
+  autosave: { month: number | null; err: string | null };
   /** Standing acquisition criteria: what a broker's first look must match to stop the clock. */
   setBuyBox: (b: import("@/engine/buybox").BuyBox | undefined) => void;
   /** Take on a new goal mid-run; a decided one moves to the record. */
@@ -251,8 +257,6 @@ interface AppState {
   bidBlind: (bbl: string, bid: number) => void;
   approach: (bbl: string) => void;
   respondLoi: (id: number, action: LOIAction, fund?: boolean, counter?: { rentPsf?: number; tiPsf?: number; freeM?: number; bumpPct?: number; termM?: number; bestFinal?: boolean }) => { ok: boolean; msg: string };
-  /** Run every letter on your desk against your own terms in one pass. */
-  clearTray: (skip?: number[]) => void;
   /** Answer a tenant's mid-lease relief letter. */
   answerAsk: (id: number, action: "grant" | "decline") => void;
   /**
@@ -270,12 +274,9 @@ interface AppState {
   /** The gold mark on the buildings you own (roof gilt, parapet and pin): on unless switched off on the map's bar. */
   ownedMark: boolean;
   setOwnedMark: (v: boolean) => void;
-  /**
-   * The region map's edge (Settings -> Display). Off (the default) the map is the window it always was, the
-   * sea at its edge. On, the country round it is drawn: farms, quarries, the airport, the yards. Looks only.
-   */
-  regionCountry: boolean;
-  setRegionCountry: (v: boolean) => void;
+  /** The names on the map (neighbourhoods, parks, stations, civic buildings): on unless switched off on the map's bar. */
+  placeNames: boolean;
+  setPlaceNames: (v: boolean) => void;
   /** The city's look (Settings -> Display): a toy diorama or the classic grade. Looks only. */
   diorama: boolean;
   setDiorama: (v: boolean) => void;
@@ -391,6 +392,9 @@ interface AppState {
   /** The landmark forms the previewed lot can hold, as the 3D city drew it (null until it has). */
   designSigFits: string[] | null;
   setDesignPreview: (p: DesignPreview | null) => void;
+  /** The tier picked in the step editor, as fractions of its height, lit in the desk's 3D model. */
+  designTier: { f0: number; f1: number } | null;
+  setDesignTier: (t: { f0: number; f1: number } | null) => void;
   /** Stepped out of the Build desk to look at the scheme on the map (DesignPeekBar). */
   designPeek: boolean;
   setDesignPeek: (v: boolean) => void;
@@ -425,19 +429,6 @@ interface AppState {
   /** `name`: the bidder the screen showed — taken even if the list re-ranked under the click. */
   takeBid: (bbl: string, index: number, name?: string) => void;
   applyVariance: (bbl: string, targetFar?: number) => void;
-  /** Region map: ask the board to rezone a farm tract you own for lots of `lotSf` (engine/landdev.ts). */
-  fileRezoning: (bbl: string, lotSf: number) => void;
-  /** Region map: build the streets on a rezoned tract and cut it into lots. */
-  buildPlat: (bbl: string) => void;
-  /** Region map, the design desk (engine/platdesign.ts): file the rezoning with a drawn plat; build its streets, with `lev` of the A&D loan the desk offers. */
-  fileDesignedRezoning: (bbl: string, design: PlatDesign) => void;
-  buildDesignedPlat: (bbl: string, design: PlatDesign, lev: number) => void;
-  /** Region map, Phase 3 (engine/homes.ts): list your lots on the plat `parent` to the homebuilders at `askPsf`, as a takedown or whole. */
-  listLots: (parent: string, askPsf: number, bulk: boolean) => void;
-  delistLots: (parent: string) => void;
-  /** Take, or turn down, a homebuilder's offer for your lots on a plat. */
-  takeLotOffer: (parent: string) => void;
-  refuseLotOffer: (parent: string) => void;
   appealTax: (bbl: string) => void;
   prebuild: (bbl: string, use: string, sf: number) => void;
   extendLease: (bbl: string, idx: number) => void;
@@ -472,15 +463,12 @@ interface AppState {
   holdLeasing: (bbl: string, on: boolean) => void;
   /** Auto-lease: the deed answers its own letters by its rent stance. A list sets many at once. */
   autoLease: (bbl: string | string[], on: boolean) => void;
-  /** Auto-lease fit-out cap, today's $/sf per lease year; undefined lifts it. */
-  autoTiCap: (bbl: string, psfYr: number | undefined) => void;
-  autoConcessions: (c: import("@/engine/types").AutoConcessions) => void;
-  /** Auto-lease never signs under market rent, firm-wide. */
-  autoRentFloor: (on: boolean) => void;
+  /** Auto-lease concession caps, firm-wide (months of rent per year of term; undefined lifts one). */
+  autoCaps: (caps: import("@/engine/leasing").AutoCaps) => void;
+  /** One building's auto-lease caps; undefined falls back to the firm's. */
+  buildingAutoCaps: (bbl: string, caps: import("@/engine/leasing").AutoCaps) => void;
   /** Buildings you buy from here close on auto-lease (on) or off it. */
   autoLeaseNew: (on: boolean) => void;
-  /** Who signs at a building: you, its auto-lease, or the firm's agent (leasing.ts setSigner). */
-  setSigner: (bbl: string, who: "you" | "auto" | "agent") => void;
   setNoUnsolicited: (on: boolean) => void;
   /** Covenant cures: true = the firm pays a broken covenant down out of cash by itself (the default); false = it asks nothing and pays nothing, you decide. */
   setAutoCure: (on: boolean) => void;
@@ -506,22 +494,6 @@ interface AppState {
   renovate: (bbl: string) => void;
   broker: (bbl: string, on: boolean) => void;
   rateCap: (bbl: string) => void;
-  setAgent: (on: boolean) => void;
-  setRenewalMgmt: (on: boolean) => void;
-  /** Auto-sign at or above this share of market (net effective). */
-  /**
-   * Signing authority by size: the desk may sign a letter this big or smaller,
-   * anything larger comes to you. 0 clears the limit.
-   */
-  setDeskMaxSf: (sf: number) => void;
-  /** Take the pen back entirely — no delegation signs anything. */
-  setSignOwnAll: (on: boolean) => void;
-  setPlanRow: (key: import("@/engine/types").BuiltClass | { bbl: string }, patch: Partial<import("@/engine/types").PlanRow>) => void;
-  setPlanAuthority: (n: number) => void;
-  /** Sheet-wide options: revolver authority for fit-out, tour rule. */
-  setPlanOptions: (patch: Partial<Pick<import("@/engine/types").LeasingPlan, "lineForFitOut" | "tourRule" | "reliefRule">>) => void;
-  /** "I sign here" on one building. */
-  setPrincipalSigns: (bbl: string, on: boolean) => void;
   setLoiFocus: (id: number | null) => void;
   loiFocusId: number | null;
   /** Paper a cross-collateralised facility over a pool of buildings. */
@@ -836,13 +808,15 @@ const AUTO_SLOT = "auto";
  * earlier save" found the corpse. The first autosave of each calendar year is
  * also kept, the last REWIND_KEEP of them, under a slot named for this run's
  * seed so a new run in the same town cannot pick up another run's past.
- * Hidden from the Saves list (isAutoSlot); offered on the game-over card.
+ * Hidden from the named-saves list (isAutoSlot); offered on the game-over card
+ * and, mid-game, under "Yearly autosaves" on the Saves page (MiscPages YearlySaves).
  */
 const REWIND_KEEP = 5;
+const IRONMAN_MSG = "Ironman: the game keeps one save and every decision stands.";
 export const rewindPrefix = (seed: number) => `Auto · rewind ${seed} · `;
 const rewoundYears = new Set<string>();
 async function writeRewind(game: GameState) {
-  if (game.gameOver) return;
+  if (game.gameOver || isIronman(game)) return;   // ironman keeps one save and no past
   const pre = rewindPrefix(game.seed);
   const key = pre + (START_YEAR + Math.floor(game.month / 12));
   if (rewoundYears.has(key)) return;
@@ -864,49 +838,114 @@ async function writeRewind(game: GameState) {
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 /**
  * WHEN THE CAMPAIGN IS WRITTEN (owner, 2026-12-02: autosaving every 1.5 s is
- * ridiculous). The whole campaign is copied into IndexedDB on each write — 10
- * MB at the start, 24 MB by year twenty — and under Play it was written every
- * second and a half, on the page's own thread, for as long as the clock ran.
+ * ridiculous). The whole campaign is copied into IndexedDB on each write.
  *
- * Now, while the clock is running (Play, or a month or year out in the
- * worker), the campaign is written once per game year: the first state that
- * lands in a year it has not been written for. When the clock is still, a
- * change is written SAVE_QUIET_MS after the first one, the same max-wait as
- * before (a later change only replaces what will be written), so a decision
- * is on disk a few seconds after it is taken. Closing the tab still writes
- * whatever is pending (pagehide below), and the rewind points still take the
- * first save of each calendar year.
+ * When the clock is still, a change is written SAVE_QUIET_MS after the first
+ * one (a later change only replaces what will be written), so a decision is
+ * on disk a few seconds after it is taken.
+ *
+ * While the clock runs (Play, or a month or year out in the worker) the
+ * campaign is written every `autosaveEvery()` game months — no longer once a
+ * game year. Once a year lost up to 11 months to a closed tab, and a write
+ * that never settled lost everything after it (playtest 2026-12-07: played to
+ * Jul 2009, reopened at May 2007). The interval is DERIVED, not chosen: the
+ * page pays a write's synchronous part (packing and the structured clone
+ * IndexedDB's put takes) on its own thread, and that share of the player's
+ * time is held to AUTOSAVE_SHARE (state/autosave.ts). With the write's measured cost W and the
+ * measured wall time of one month under the running clock M, the interval is
+ * ceil(W / (AUTOSAVE_SHARE · M)) months, never more than a year (the old
+ * cadence, the worst case) and never less than one. Both W and M are measured
+ * in the player's own browser, on their own campaign, every write.
+ *
+ * Writes never queue up behind each other: one is on disk at a time, and a
+ * newer state that arrives meanwhile replaces whatever was waiting, so a slow
+ * disk costs freshness, never a backlog. Hiding or closing the tab writes
+ * whatever is pending (visibilitychange / pagehide below), and the rewind
+ * points still take the first save of each calendar year.
  */
 const SAVE_QUIET_MS = 5000;
-let savedYear = -1;
+/** The last write's synchronous cost on the page, ms (saveGame's SaveCost.syncMs); unknown until one lands. */
+let lastWriteMs: number | null = null;
+/** The game month and the wall clock of the last state handed to the writer. */
+let savedMonth = -1;
+let savedWall = 0;
 const clockRunning = () => simBusy() || !!useStore.getState().autoplay || !!useStore.getState().advancing;
 function persist(game: GameState) {
   pendingGame = game;
-  const year = Math.floor(game.month / 12);
   if (clockRunning()) {
-    // a new game year under a running clock: write it now, once
-    if (year !== savedYear) flushPersist();
+    if (savedMonth < 0 || game.month < savedMonth) { flushPersist(); return; }
+    const months = game.month - savedMonth;
+    if (months <= 0) return;
+    const msPerMonth = (performance.now() - savedWall) / months;
+    if (months >= autosaveEvery(lastWriteMs, msPerMonth)) flushPersist();
     return;
   }
   if (persistTimer !== null) return;
   persistTimer = setTimeout(flushPersist, SAVE_QUIET_MS);
 }
 let pendingGame: GameState | null = null;
-// Writes run one after another, newest last: an older write can never land
-// on 'auto' after a newer one (a slow rewind listing used to let it).
+/** The newest state waiting for the writer; a newer one replaces it. */
+let queuedGame: GameState | null = null;
+// The writer: one write at a time, newest last, so an older write can never
+// land on 'auto' after a newer one. Settles when nothing is left to write.
 let writeChain: Promise<void> = Promise.resolve();
+let writing = false;
+/**
+ * Order and ownership. Every hand-off to the writer takes a sequence number,
+ * and one that arrives after a newer one (an idle callback that fired after
+ * the tab-hide flush) is dropped; a campaign closed or reloaded (cancelPersist)
+ * bumps the generation, and nothing queued under the old one is written or
+ * reported.
+ */
+let flushSeq = 0;
+let queuedSeq = 0;
+let generation = 0;
+function queueWrite(g: GameState, seq: number, gen: number) {
+  if (gen !== generation || seq < queuedSeq) return;
+  queuedSeq = seq;
+  queuedGame = g;
+  runWriter();
+}
+function noteAutosave(month: number | null, err: string | null) {
+  const was = useStore.getState().autosave;
+  useStore.setState({ autosave: { month: month ?? was.month, err } });
+  // Say it once when it starts failing, not on every month it goes on failing.
+  if (err && !was.err) toast(`Autosave failed: ${err}. Play since ${was.month !== null ? monthLabel(was.month) : "the start"} is not on disk — save to a named slot or free browser storage.`, "err");
+}
+const saveErrText = (e: unknown): string => {
+  const name = (e as { name?: string } | null)?.name;
+  if (name === "QuotaExceededError") return "the browser is out of storage for this site";
+  if (typeof indexedDB === "undefined") return "this browser keeps no saves here (private mode?)";
+  return String((e as { message?: string } | null)?.message ?? e ?? "unknown error");
+};
+function runWriter() {
+  if (writing) return;
+  writing = true;
+  writeChain = (async () => {
+    while (queuedGame) {
+      const g = queuedGame, gen = generation;
+      queuedGame = null;
+      try {
+        const cost = await saveGame(AUTO_SLOT, g);
+        lastWriteMs = cost.syncMs;
+        if (gen === generation) noteAutosave(g.month, null);
+      } catch (e) {
+        if (gen === generation) noteAutosave(null, saveErrText(e));
+      }
+      try { await writeRewind(g); } catch { /* a missing rewind point is not worth an error: 'auto' above reports a failing disk */ }
+    }
+    writing = false;
+  })();
+}
 function flushPersist() {
   if (persistTimer !== null) { clearTimeout(persistTimer); persistTimer = null; }
   const g = pendingGame;
   pendingGame = null;
   if (!g) return;
-  savedYear = Math.floor(g.month / 12);
-  const write = () => {
-    writeChain = writeChain.then(async () => {
-      try { await saveGame(AUTO_SLOT, g); } catch { /* private mode / quota: named save UI reports failures */ }
-      try { await writeRewind(g); } catch { /* a missing rewind point is not worth an error */ }
-    });
-  };
+  savedMonth = g.month;
+  savedWall = performance.now();
+  const seq = ++flushSeq, gen = generation;
+  const write = () => queueWrite(g, seq, gen);
   if (typeof requestIdleCallback === "function") requestIdleCallback(write, { timeout: 3000 });
   else setTimeout(write, 0);
 }
@@ -915,18 +954,28 @@ function persistWhenStill() {
   if (pendingGame && persistTimer === null && !clockRunning()) persistTimer = setTimeout(flushPersist, SAVE_QUIET_MS);
 }
 function cancelPersist() {
+  generation++;
   pendingGame = null;
+  queuedGame = null;
+  savedMonth = -1;
+  useStore.setState({ autosave: { month: null, err: null } });
   if (persistTimer !== null) { clearTimeout(persistTimer); persistTimer = null; }
 }
+/** Leaving the page: write what is pending now, not after an idle callback that may never come. */
+function flushNow() {
+  const g = pendingGame;
+  if (!g) return;
+  pendingGame = null;
+  if (persistTimer !== null) { clearTimeout(persistTimer); persistTimer = null; }
+  savedMonth = g.month;
+  savedWall = performance.now();
+  queueWrite(g, ++flushSeq, generation);
+}
 if (typeof window !== "undefined") {
-  // Closing the tab mid-Play flushes what is pending rather than dropping it.
-  window.addEventListener("pagehide", () => {
-    if (!pendingGame) return;
-    const g = pendingGame;
-    pendingGame = null;
-    if (persistTimer !== null) { clearTimeout(persistTimer); persistTimer = null; }
-    void saveGame(AUTO_SLOT, g).catch(() => {});
-  });
+  // Hiding the tab comes before closing it and, on a phone, is often the last
+  // event a page gets; pagehide alone could not finish a multi-second write.
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushNow(); });
+  window.addEventListener("pagehide", flushNow);
 }
 
 // ---- THE DESK WAITS FOR THE MONTH ------------------------------------------
@@ -1037,7 +1086,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   popupsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:popups2") === "off",
   hoverCard: (() => { try { return localStorage.getItem("bw:hovercard") !== "off"; } catch { return true; } })(),
   ownedMark: (() => { try { return localStorage.getItem("bw:owned-mark") !== "off"; } catch { return true; } })(),
-  regionCountry: (() => { try { return localStorage.getItem("bw:region-country") === "on"; } catch { return false; } })(),
+  placeNames: (() => { try { return localStorage.getItem("bw:place-names") !== "off"; } catch { return true; } })(),
   diorama: (() => { try { return localStorage.getItem("bw:look") !== "classic"; } catch { return true; } })(),
   alertsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:alerts") === "off",
   mutedAlerts: (() => { try { const v = JSON.parse(localStorage.getItem("bw:alerts-muted") ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string" && x !== "swan" && x !== "fed") : []; } catch { return []; } })(),
@@ -1046,7 +1095,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   graphics: (() => {
     try {
       const g = localStorage.getItem("bw:graphics");
-      if (g === "low" || g === "medium" || g === "high" || g === "max" || g === "extreme") return g;
+      if (g === "low" || g === "medium" || g === "high" || g === "max" || g === "extreme" || g === "ultra") return g;
       return localStorage.getItem("bw:prefer-fps") === "on" ? "medium" : "high";
     } catch { return "high"; }
   })() as GraphicsQuality,
@@ -1059,6 +1108,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   designPreview: null,
   designSigFits: null,
   setDesignPreview: (p) => set(p ? { designPreview: p } : { designPreview: p, designSigFits: null }),
+  designTier: null,
+  setDesignTier: (t) => set({ designTier: t }),
   designPeek: false,
   setDesignPeek: (v) => set(v ? { designPeek: true } : { designPeek: false, designSpin: false }),
   designCam: null,
@@ -1204,6 +1255,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
 
   autoplay: 0,
   setAutoplay: (autoplay) => set({ autoplay }),
+  autosave: { month: null, err: null },
   setGoal: (id) => {
     const { game } = get();
     if (!game) return;
@@ -1397,20 +1449,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   // notification somewhere else to learn the outcome of the thing you had just
   // clicked. The toast stays for every other caller; the modal now reads the
   // result and shows it in place.
-  clearTray: (skip) => {
-    const { game, parcels } = get();
-    if (!game || !parcels) return;
-    const r = clearTrayAgainstPlan(game, parcels, skip ?? []);
-    set({ game: r.s });
-    const bits = [
-      r.signed ? `${r.signed} signed` : "",
-      r.countered ? `${r.countered} countered` : "",
-      r.walked ? `${r.walked} walked` : "",
-      r.passed ? `${r.passed} passed` : "",
-    ].filter(Boolean);
-    toast(`Tray cleared against your terms — ${bits.join(", ") || "nothing moved"}.${r.left ? ` ${r.left} still on your desk, each with its reason.` : ""}`);
-    void persist(r.s);
-  },
   respondLoi: (id, action, fund, counter) => {
     const { game, parcels } = get();
     if (!game || !parcels) return { ok: false, msg: "" };
@@ -1432,9 +1470,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     try { localStorage.setItem("bw:owned-mark", v ? "on" : "off"); } catch { /* private mode */ }
     set({ ownedMark: v });
   },
-  setRegionCountry: (v) => {
-    try { localStorage.setItem("bw:region-country", v ? "on" : "off"); } catch { /* private mode */ }
-    set({ regionCountry: v });
+  setPlaceNames: (v) => {
+    try { localStorage.setItem("bw:place-names", v ? "on" : "off"); } catch { /* private mode */ }
+    set({ placeNames: v });
   },
   setDiorama: (v) => {
     try { localStorage.setItem("bw:look", v ? "diorama" : "classic"); } catch { /* private mode */ }
@@ -1832,11 +1870,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!game || !parcels) return;
     const r = setBrokerAll(game, parcels, on);
     if (r.err) { toast(r.err, "err"); return; }
-    let next = r.s;
-    if (on && !next.agent) {
-      next = structuredClone(next);
-      workLeasingDesk(next, parcels);
-    }
+    const next = r.s;
     set({ game: next });
     if (r.msg) toast(r.msg);
     else toast(on ? "Exclusives across the book." : "Exclusives ended.");
@@ -2151,20 +2185,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  setSigner: (bbl, who) => {
-    const { game, parcels } = get();
-    if (!game || !parcels) return;
-    const next = writeSigner(game, parcels, bbl, who);
-    if (next === game) return;
-    set({ game: next });
-    toast(who === "auto"
-      ? "Auto-lease signs here now, at the rent setting and the concession limit. Major leases still come to you."
-      : who === "agent"
-        ? "The firm's agent signs here now, at 6%."
-        : "You sign here now: every letter comes to your desk.");
-    void persist(next);
-  },
-
   autoLeaseNew: (on) => {
     const { game } = get();
     if (!game || game.autoLeaseNew === on) return;
@@ -2192,31 +2212,19 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  autoRentFloor: (on) => {
+  autoCaps: (caps) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const next = setAutoRentFloor(game, parcels, on);
-    if (next === game) return;
-    set({ game: next });
-    toast(on
-      ? "Auto-lease will not sign under market rent. Lowballs are countered up to it; tenants who won't pay it are passed."
-      : "Market-rent floor off. Each building's Fill / Market / Push decides the rent again.");
-    void persist(next);
-  },
-
-  autoConcessions: (c) => {
-    const { game, parcels } = get();
-    if (!game || !parcels) return;
-    const next = setAutoConcessions(game, parcels, c);
+    const next = setAutoCaps(game, parcels, caps);
     if (next === game) return;
     set({ game: next });
     void persist(next);
   },
 
-  autoTiCap: (bbl, psfYr) => {
+  buildingAutoCaps: (bbl, caps) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const next = setAutoTiCap(game, parcels, bbl, psfYr);
+    const next = setBuildingAutoCaps(game, parcels, bbl, caps);
     if (next === game) return;
     set({ game: next });
     void persist(next);
@@ -2251,93 +2259,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-
-  // THE CLASSIC STEPS FILE THE DESK'S DEFAULT PLAT (engine/platdesign.ts tractYield): one plat
-  // and one lot count, whichever button the player pressed.
-  // (an industrial park, acre lots and up, keeps citygen's spine-road plat: the house desk does not cut one)
-  fileRezoning: (bbl, lotSf) => {
-    if (!isIndustrialLot(lotSf)) { get().fileDesignedRezoning(bbl, designAt(lotSf)); return; }
-    const { game, parcels } = get();
-    const rec = parcels?.[bbl];
-    if (!game || !parcels || !rec?.tract) return;
-    const r = fileEntitlement(game, parcels, bbl, lotSf, tractYield(rec, lotSf).n);
-    if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s });
-    toast(r.msg ?? "Filed.");
-    void persist(r.s);
-  },
-
-  buildPlat: (bbl) => {
-    const { game, parcels } = get();
-    const rec = parcels?.[bbl], rz = game?.rezoned?.[bbl];
-    if (!game || !parcels || !rec?.tract || !rz) return;
-    if (!isIndustrialLot(rz.lotSf)) { get().buildDesignedPlat(bbl, rz.design ?? designAt(rz.lotSf), 0); return; }
-    const r = startPlat(game, parcels, bbl, tractYield(rec, rz.lotSf).lots);
-    if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s });
-    toast(r.msg ?? "Under way.");
-    void persist(r.s);
-  },
-
-  fileDesignedRezoning: (bbl, design) => {
-    const { game, parcels } = get();
-    const rec = parcels?.[bbl];
-    if (!game || !parcels || !rec?.tract) return;
-    const geo = designSummary(platTractDesign(rec.tract, designRecipe(design, rec.buildableSf ?? rec.lotArea)));
-    const r = fileDesignedRezoningE(game, parcels, bbl, design, geo);
-    if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s });
-    toast(r.msg ?? "Filed.");
-    void persist(r.s);
-  },
-
-  buildDesignedPlat: (bbl, design, lev) => {
-    const { game, parcels } = get();
-    const rec = parcels?.[bbl];
-    if (!game || !parcels || !rec?.tract) return;
-    const geo = designSummary(platTractDesign(rec.tract, designRecipe(design, rec.buildableSf ?? rec.lotArea)));
-    const r = startDesignedPlat(game, parcels, bbl, design, geo, lev);
-    if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s });
-    toast(r.msg ?? "Under way.");
-    void persist(r.s);
-  },
-
-  listLots: (parent, askPsf, bulk) => {
-    const { game, parcels } = get();
-    if (!game || !parcels) return;
-    const r = listLotsToBuilders(game, parcels, parent, askPsf, bulk);
-    if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s });
-    toast(r.msg ?? "Listed.");
-    void persist(r.s);
-  },
-
-  delistLots: (parent) => {
-    const { game } = get();
-    if (!game) return;
-    const next = delistPlatLots(game, parent);
-    set({ game: next });
-    void persist(next);
-  },
-
-  takeLotOffer: (parent) => {
-    const { game, parcels } = get();
-    if (!game || !parcels) return;
-    const r = acceptLotOffer(game, parcels, parent);
-    if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s });
-    toast(r.msg ?? "Signed.");
-    void persist(r.s);
-  },
-
-  refuseLotOffer: (parent) => {
-    const { game } = get();
-    if (!game) return;
-    const next = declineLotOffer(game, parent);
-    set({ game: next });
-    void persist(next);
-  },
 
   applyVariance: (bbl, targetFar) => {
     const { game, parcels } = get();
@@ -2493,15 +2414,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!game || !parcels) return;
     const r = setBroker(game, parcels, bbl, on);
     if (r.err) { toast(r.err, "err"); return; }
-    let next = r.s;
-    // Hiring clears live letters the same month — otherwise the exclusive is
-    // on the building and the popups still fire until the next tick.
-    if (on && !next.agent) {
-      next = structuredClone(next);
-      workLeasingDesk(next, parcels);
-    }
+    const next = r.s;
     set({ game: next });
-    toast(on ? "Exclusive signed — they work that building quietly inside your mandate." : "Broker dismissed.");
+    toast(on ? "Exclusive signed — they market the space; the letters still come to you (or to auto-lease)." : "Broker dismissed.");
     void persist(next);
   },
 
@@ -2513,21 +2428,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s });
     toast("Capped. Sleep better.");
     void persist(r.s);
-  },
-
-  setRenewalMgmt: (on) => {
-    const { game, parcels } = get();
-    if (!game) return;
-    let next: GameState = { ...game, renewalMgmt: on };
-    if (on && parcels && !next.agent) {
-      next = structuredClone(next);
-      workLeasingDesk(next, parcels);
-    }
-    set({ game: next });
-    toast(on
-      ? "Management has the renewals. 2% of lease value on what they sign; new leases still come to you."
-      : "You're handling your own renewals again.");
-    void persist(next);
   },
 
   openFacility: (bbls, productId, lev) => {
@@ -2608,84 +2508,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  setDeskMaxSf: (sf) => {
-    const { game } = get();
-    if (!game) return;
-    // Zero means "no limit" rather than "nobody may sign anything" — the
-    // second reading is what setSignOwnAll is for, and a dial that silently
-    // became a master switch at one end would be two controls in one.
-    const lim = sf > 0 ? Math.round(sf) : undefined;
-    const next = { ...game, deskMaxSf: lim };
-    set({ game: next });
-    void persist(next);
-  },
-  setSignOwnAll: (on) => {
-    const { game } = get();
-    if (!game) return;
-    const next = { ...game, signOwnAll: on || undefined };
-    set({ game: next });
-    void persist(next);
-  },
-  setPlanRow: (key, patch) => {
-    const { game } = get();
-    if (!game) return;
-    const next = structuredClone(game);
-    patchPlanRow(next, key, patch);
-    set({ game: next });
-    void persist(next);
-  },
-  setPlanAuthority: (n) => {
-    const { game } = get();
-    if (!game) return;
-    const next = structuredClone(game);
-    writePlanAuthority(next, n);
-    set({ game: next });
-    void persist(next);
-  },
-  setPlanOptions: (patch) => {
-    const { game } = get();
-    if (!game) return;
-    const next = structuredClone(game);
-    patchPlanOptions(next, patch);
-    set({ game: next });
-    void persist(next);
-  },
-  setPrincipalSigns: (bbl, on) => {
-    const { game } = get();
-    if (!game) return;
-    const next = structuredClone(game);
-    writePrincipalSigns(next, bbl, on);
-    set({ game: next });
-    toast(on ? "You sign every letter on this building — the desk leaves it to you." : "The desk works this building again.");
-    void persist(next);
-  },
   setLoiFocus: (id) => set({ loiFocusId: id }),
-
-  setAgent: (on) => {
-    const { game, parcels } = get();
-    if (!game) return;
-    // Hiring used to flip a flag and leave every live letter on the interrupt
-    // stack until the next month tick — so "hand it to the agent" still meant
-    // working the whole desk yourself for the rest of the month.
-    let next: GameState = { ...game, agent: on };
-    if (on) {
-      if (parcels) {
-        next = structuredClone(next);
-        workLeasingDesk(next, parcels);
-        const referred = next.lois.filter((l) => l.referred).length;
-        const tally = next.deskMonth?.m === next.month ? next.deskMonth : null;
-        toast(referred
-          ? `Your agent has the book — ${referred} letter${referred === 1 ? "" : "s"} referred back; the rest are signed or passed. Routine LOIs no longer interrupt.`
-          : tally
-            ? `Your agent has the book — ${tally.signed} signed, ${tally.passed} passed this month. Routine LOIs no longer interrupt.`
-            : "Your agent has the book. They work the posted plan — 6% on what they sign. Routine LOIs no longer interrupt.");
-      }
-    } else {
-      toast("You're handling leasing yourself again.");
-    }
-    set({ game: next });
-    void persist(next);
-  },
 
   drawCredit: (amt) => {
     const { game, parcels } = get();
@@ -2715,6 +2538,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   saveTo: async (slot) => {
     const { game } = get();
     if (!game) return;
+    if (isIronman(game)) { toast(IRONMAN_MSG, "err"); return; }
     // a save taken while the month is out would be the month before; and its
     // stamp is a write the hold would refuse after the file was already written
     if (simBusy()) { toast(HOLD_MSG, "err"); return; }
@@ -2733,15 +2557,18 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   },
 
   loadFrom: async (slot) => {
+    if (isIronman(get().game)) { toast(IRONMAN_MSG, "err"); return; }
     const hasCuts = (g: GameState | null | undefined) => !!g && (!!g.cutOrder?.length
-      || Object.values(g.plats ?? {}).some((p) => p.done) || (g.splits ?? []).some((sp) => sp.done)
-      || Object.keys(g.growth?.unpacked ?? {}).length > 0);
+      || (g.splits ?? []).some((sp) => sp.done));
     const { parcels } = get();
     if (simBusy()) { toast(HOLD_MSG, "err"); return; }
     const raw = await loadGame(slot);
     if (!raw || !parcels) { toast("That save wouldn't open.", "err"); return; }
     const prepared = prepareSaveForResume(raw);
-    if (!prepared.ok) { toast(`That save can't be opened — ${prepared.reason}.`, "err"); return; }
+    if (!prepared.ok) {
+      toast(prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : `That save can't be opened — ${prepared.reason}.`, "err");
+      return;
+    }
     const saved = prepared.state;
 
     // A SAVE CARRIES ITS OWN TOWN.
@@ -2761,8 +2588,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       || (saved.cityParks ?? "medium") !== (get().game?.cityParks ?? "medium")
       // and the same seed under the other street generator
       || (saved.cityStreets ?? "classic") !== (get().game?.cityStreets ?? "classic")
-      // and the live table holds this game's cut lots (plats, splits, unpacked houses):
-      // loaded over it, a save from earlier in the run would walk lots its plats have not
+      // and the live table holds this game's cut lots (splits):
+      // loaded over it, a save from earlier in the run would walk lots its splits have not
       // cut yet, and in another order. A rebuilt town has exactly the save's.
       || hasCuts(saved) || hasCuts(get().game)
     ) {
@@ -2778,7 +2605,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // across seeds, so this is a weak check and only a fallback — a foreign
     // save with two holdings can pass it.
     if (savedSeed === undefined) {
-      // a land developer's finished plats are deeds: put their lots in the table before asking (engine/landdev.ts)
+      // recorded splits are deeds: put their lots in the table before asking (engine/lotsplit.ts)
       restoreCuts(saved, parcels);
       const fits = Object.keys(saved.holdings).every((b) => parcels[b])
         && saved.listings.every((l) => parcels[l.bbl]);
@@ -2813,6 +2640,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   devGrant: () => {
     const { game } = get();
     if (!game) return;
+    if (isIronman(game)) { toast(IRONMAN_MSG, "err"); return; }
     const g: GameState = { ...game, cash: game.cash + 100_000_000 };
     g.news = [{ q: g.month, kind: "info", text: "DEV: $100.0M of testing capital wired in. This never happens in the real game." }, ...g.news];
     set({ game: g });
@@ -2856,8 +2684,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
    * one leaves the pair (island, seed) pointing at a town nobody asked for.
    */
   startRun: async (island, size, dev, cash0, setupIn, seedIn) => {
-    // the region map is not playable (state/city.ts)
-    if (island === REGION) { toast("The region map is not playable.", "err"); return; }
     // EVERY NEW GAME STARTS WITH THE CARDS ON (owner, Oct 2026): a switch
     // turned off in a past campaign, or a kind muted there, does not follow
     // the player into the next town.
@@ -2955,7 +2781,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       const prepared = raw ? prepareSaveForResume(raw) : null;
       if (!prepared?.ok) {
         set({ phase: "menu", building: null, resume: null });
-        toast("That campaign is from an older build and can't be opened.", "err");
+        toast(prepared && !prepared.ok && prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : "That campaign is from an older build and can't be opened.", "err");
         return;
       }
       const saved = prepared.state;
@@ -2965,10 +2791,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       setDev(r.dev);
       // an old save is a plan-1 town: rebuild the streets it was played on
       const { built, parcels } = await buildTown(r.island, r.seed, r.size, r.dev, saved.cityPlan ?? 1, undefined, saved.cityParks, saved.cityStreets);
-      // THE CUT LOTS FIRST (engine/sim.ts restoreCuts): a region save holds plat lots, split
-      // lots and unpacked houses that the generator does not cut, and its listings and deeds
-      // name them. Asked before they were put back, the gate below refused every region
-      // campaign with a lot on the tape (test/region-longrun.mjs: seeds 1 and 2 at year 25).
+      // THE CUT LOTS FIRST (engine/sim.ts restoreCuts): a save holds split lots that the
+      // generator does not cut, and its listings and deeds name them. Asked before they were
+      // put back, the gate below would refuse a campaign with a split lot on the tape.
       // In the order they were cut, because that order is the order the engine walks the town.
       restoreCuts(saved, parcels);
       // A save only fits if every deed in it exists in THIS town. It should,
@@ -3073,6 +2898,7 @@ async function resumeFromSlot(slot: string): Promise<Resume | null> {
     month: g.month,
     cash: g.cash,
     savedAt: Date.now(),
+    ...(isIronman(g) ? { ironman: true } : {}),
   };
 }
 
@@ -3139,76 +2965,6 @@ useStore.subscribe((st, prev) => {
   }, 300);
 });
 
-// LOTS CUT MID-GAME (engine/landdev.ts). When a plat finishes, the engine puts its lots in the
-// worker's parcel table; this puts them in the page's, draws them and their streets on the map, and
-// hands the map the new city. Per plat, once: a reload, whose
-// table already holds the lots, still gets them drawn. The city remembers which plats it has drawn.
-useStore.subscribe((st) => {
-  const g = st.game, parcels = st.parcels, city = st.city as (GeneratedCity & { platsDrawn?: string[] }) | null;
-  if (!g?.plats || !parcels || !city) return;
-  const added = restoreCuts(g, parcels, st.bbls);
-  const drawn = new Set(city.platsDrawn ?? []);
-  const todo = Object.values(g.plats).filter((pl) => pl.done && !drawn.has(pl.parent) && parcels[pl.parent]?.tract);
-  if (!todo.length) { if (added.length) useStore.setState({ bbls: [...st.bbls] }); return; }
-  const fc = city.parcelFeatures as GeoJSON.FeatureCollection, ctx = city.context as GeoJSON.FeatureCollection;
-  const retired = new Set(Object.keys(g.platted ?? {}));
-  const feats = fc.features.filter((f) => !retired.has(String(f.properties?.bbl)));
-  const roads: GeoJSON.Feature[] = [];
-  const vols: unknown[] = [];
-  for (const plat of todo) {
-    const parent: import("@/data/types").ParcelRecord = parcels[plat.parent];
-    // A DESIGNED PLAT is redrawn from its design (engine/platdesign.ts, citygen platDesignLL): the same
-    // lots, and what its amenities put on the ground — the association's parks as park ground with trees,
-    // the pond, the trail, the clubhouse as a small volume — for the map
-    const designed = plat.template === "design" && plat.design
-      ? platDesignLL(parent.tract!, designRecipe(plat.design, parent.buildableSf ?? parent.lotArea)) : null;
-    const geo = designed ?? platTractLots(parent.tract!, plat.lotSf);
-    if (designed) {
-      const ring = (r: [number, number][]) => [[...r, r[0]]];
-      const byAmen = new Map<number, [number, number][][]>();
-      for (const pk of designed.parks) {
-        roads.push({ type: "Feature", geometry: { type: "Polygon", coordinates: ring(pk.ring) }, properties: { kind: "park" } });
-        const k = pk.amen < 0 ? 0 : pk.amen + 1;
-        (byAmen.get(k) ?? byAmen.set(k, []).get(k)!).push(pk.ring);
-      }
-      for (const [k, rings] of byAmen) {
-        const bbl = String(6e9 + (parent.tract!.id % 1e5) * 1e4 + 9000 + k), rec = parcels[bbl];
-        if (rec) feats.push({ type: "Feature", id: Number(bbl), geometry: { type: "MultiPolygon", coordinates: rings.map(ring) }, properties: { bbl, address: rec.address, class: rec.class, zone: rec.zoneDist, landpsf: 0 } });
-      }
-      if (designed.pond.length) roads.push({ type: "Feature", geometry: { type: "Polygon", coordinates: ring(designed.pond) }, properties: { kind: "pond" } });
-      for (const b of designed.bulbs) roads.push({ type: "Feature", geometry: { type: "Polygon", coordinates: ring(b) }, properties: { kind: "pavement" } });
-      for (const t of designed.trails) roads.push({ type: "Feature", geometry: { type: "LineString", coordinates: t }, properties: { kind: "parkpath" } });
-      for (const t of designed.trees) roads.push({ type: "Feature", geometry: { type: "Point", coordinates: t }, properties: { kind: "tree" } });
-      const yr = START_YEAR + Math.floor(g.month / 12);
-      designed.volumes.forEach((v) => vols.push({ b: String(6e9 + (parent.tract!.id % 1e5) * 1e4 + 9000 + v.amen + 1), c: "retail", y: yr, z0: 0, z1: v.h, r: v.ring, t: 1 }));
-    }
-    geo.lots.forEach((l, i) => {
-      const bbl = lotBbl(parent, i + 1), rec = parcels[bbl];
-      if (!rec) return;
-      feats.push({ type: "Feature", id: Number(bbl), geometry: { type: "Polygon", coordinates: [[...l.ring, l.ring[0]]] }, properties: { bbl, address: rec.address, class: rec.class, demand: rec.demandScore, landpsf: rec.landPsf, zone: rec.zoneDist } });
-    });
-    // the local streets: a 9 m carriageway (the region's local street) and its centreline
-    for (const line of geo.streets) {
-      roads.push({ type: "Feature", geometry: { type: "LineString", coordinates: line }, properties: { kind: "centerline", w: 9, mk: 0, cls: "local" } });
-      for (let k = 0; k + 1 < line.length; k++) {
-        const a = line[k], b = line[k + 1];
-        const kx = 111320 * Math.cos((a[1] * Math.PI) / 180), ky = 111320;
-        const dx = (b[0] - a[0]) * kx, dy = (b[1] - a[1]) * ky, L = Math.hypot(dx, dy) || 1;
-        const ox = ((-dy / L) * 4.5) / kx, oy = ((dx / L) * 4.5) / ky;
-        const ring: [number, number][] = [[a[0] + ox, a[1] + oy], [b[0] + ox, b[1] + oy], [b[0] - ox, b[1] - oy], [a[0] - ox, a[1] - oy]];
-        roads.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [[...ring, ring[0]]] }, properties: { kind: "pavement" } });
-      }
-    }
-  }
-  useStore.setState({
-    city: {
-      ...city, platsDrawn: [...drawn, ...todo.map((pl) => pl.parent)], parcelFeatures: { ...fc, features: feats }, context: { ...ctx, features: [...ctx.features, ...roads] },
-      ...(vols.length ? { buildings3d: [...((city as unknown as { buildings3d: unknown[] }).buildings3d ?? []), ...vols] } : {}),
-    } as GeneratedCity,
-    bbls: [...st.bbls],
-  });
-});
-
 // LOTS SPLIT MID-GAME (engine/lotsplit.ts). A recorded split's lots go into the page's parcel table and
 // BBL list (the worker's own table did this at the top of the month), its rings replace the parent's
 // on the map — cut from the parent's ring by the recipe's lines, in the order recorded — and the map is
@@ -3233,29 +2989,3 @@ useStore.subscribe((st) => {
   });
 });
 
-// ROADS BUILT MID-GAME (engine/roads.ts, the region's growth): a widened arterial or a freeway segment
-// the state opened is drawn as a carriageway and its centreline, once, and the new city goes to the map,
-// the same way a plat's streets do. The city remembers what it drew.
-useStore.subscribe((st) => {
-  const g = st.game, city = st.city as (GeneratedCity & { roadsDrawn?: string[] }) | null;
-  if (!g?.growth?.roads?.opened.length || !city) return;
-  const drawn = new Set(city.roadsDrawn ?? []);
-  const todo = roadFeatures(g).filter((r) => !drawn.has(`${r.kind}:${r.id}`));
-  if (!todo.length) return;
-  const ctx = city.context as GeoJSON.FeatureCollection;
-  const add: GeoJSON.Feature[] = [];
-  for (const r of todo) {
-    add.push({ type: "Feature", geometry: { type: "LineString", coordinates: r.pts }, properties: { kind: "centerline", w: r.w, mk: 0, cls: r.cls, built: r.m } });
-    for (let k = 0; k + 1 < r.pts.length; k++) {
-      const a = r.pts[k], b = r.pts[k + 1];
-      const kx = 111320 * Math.cos((a[1] * Math.PI) / 180), ky = 111320;
-      const dx = (b[0] - a[0]) * kx, dy = (b[1] - a[1]) * ky, L = Math.hypot(dx, dy) || 1;
-      const ox = ((-dy / L) * r.w / 2) / kx, oy = ((dx / L) * r.w / 2) / ky;
-      const ring: [number, number][] = [[a[0] + ox, a[1] + oy], [b[0] + ox, b[1] + oy], [b[0] - ox, b[1] - oy], [a[0] - ox, a[1] - oy]];
-      add.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [[...ring, ring[0]]] }, properties: { kind: "pavement" } });
-    }
-  }
-  useStore.setState({
-    city: { ...city, roadsDrawn: [...drawn, ...todo.map((r) => `${r.kind}:${r.id}`)], context: { ...ctx, features: [...ctx.features, ...add] } } as GeneratedCity,
-  });
-});

@@ -37,7 +37,7 @@ import type { GameState, Holding } from "./types";
 import { SVC_START } from "./types";
 import { ownerOf, gradeOf } from "./rivals";
 import { isCivicLand } from "./demand";
-import { assetValue, initialCondIdx, inPlace, marketAppraisal } from "./value";
+import { assetValue, condIdxForGrade, inPlace, marketAppraisal } from "./value";
 import { genRentRoll } from "./leasing";
 import { syncStreetRolls } from "./streetRolls";
 import { originate, quote, productById, stabViewFor } from "./debt";
@@ -57,6 +57,13 @@ export interface GameSetup {
   firmName?: string;
   /** Unlimited capital, no bankruptcy, no records, no goals, no milestones. */
   sandbox: boolean;
+  /**
+   * IRONMAN: one save, written by the game. No named saves, no loading an
+   * earlier one, no yearly rewind points, no export and no testing money.
+   * A decision stands. It changes the save rules, never the world: the
+   * economy and the town are dealt exactly as in any other run.
+   */
+  ironman?: boolean;
   // ---- recorded for the Saves page and run record; the store applies these ----
   island?: string;
   size?: string;
@@ -165,6 +172,7 @@ export function normalizeSetup(p: Partial<GameSetup> | undefined): GameSetup {
   if (!HOME_OPTIONS.some((h) => h.id === s.home)) s.home = "any";
   s.firmName = s.firmName?.trim().slice(0, 48) || undefined;
   s.sandbox = !!s.sandbox;
+  if (s.ironman && !s.sandbox) s.ironman = true; else delete s.ironman;
   if (s.rivalCapital === "medium" || !RIVAL_CAPITAL.some((c) => c.id === s.rivalCapital)) delete s.rivalCapital;
   s.v = 1;
   return s;
@@ -192,6 +200,7 @@ export function describeSetup(s: GameSetup | undefined): string {
   if (s.inherit) bits.push(`${s.inherit} family buildings`);
   if (s.rivalCapital) bits.push(`competitors' money ${RIVAL_CAPITAL.find((c) => c.id === s.rivalCapital)?.label.toLowerCase()}`);
   if (s.sandbox) bits.push("SANDBOX");
+  if (s.ironman) bits.push("ironman");
   return bits.join(" · ");
 }
 
@@ -273,11 +282,11 @@ export function inheritPortfolio(s: GameState, parcels: ParcelTable): string[] {
     if (took.length >= n) break;
     const rec = parcels[bbl];
     const grade = gradeOf(s, rec);
-    const v0 = assetValue(rec, s.econ, grade, initialCondIdx(rec, s.month, grade));
+    const v0 = assetValue(rec, s.econ, grade, condIdxForGrade(s, rec, grade));
     if (!(v0 >= FAMILY_BAND[0] && v0 <= FAMILY_BAND[1])) continue;
     const h: Holding = {
       bbl, boughtM: s.month, costBasis: v0, assessed: v0, loan: null,
-      condition: grade, condIdx: initialCondIdx(rec, s.month, grade),
+      condition: grade, condIdx: condIdxForGrade(s, rec, grade),
       service: s.opsPolicy?.service ?? 0, stance: s.opsPolicy?.stance ?? 0, plan: s.opsPolicy?.plan ?? 1,
       svcIdx: SVC_START, tenants: [], cfHistory: [],
     };
@@ -313,3 +322,6 @@ export function inheritPortfolio(s: GameState, parcels: ParcelTable): string[] {
   }
   return took;
 }
+
+/** True when this run plays under ironman save rules. */
+export const isIronman = (g: { setup?: Partial<GameSetup> | null } | null | undefined): boolean => !!g?.setup?.ironman && !g.setup.sandbox;

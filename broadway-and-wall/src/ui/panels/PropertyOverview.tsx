@@ -37,7 +37,7 @@ import { returnsToDate } from "@/engine/standing";
 import { propertyTimeline } from "@/engine/history";
 import { syndicateView } from "@/engine/syndicate";
 import { submarkets, legVacancy, legRent, availability } from "@/engine/space";
-import { uses as usesOf, isMixedUse, mixLabel, USE_WORD, dominantUse, districtLabel } from "@/engine/mix";
+import { uses as usesOf, isMixedUse, mixName, USE_WORD, dominantUse, districtLabel } from "@/engine/mix";
 import { stacksOf } from "@/engine/plates";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { bridgeTitle } from "@/ui/panels/ValueBridge";
@@ -115,13 +115,13 @@ export function readMemo(game: GameState, parcels: ParcelTable, rec: ParcelRecor
 }
 
 /** A large figure with its one-line context underneath. The Big tile, plus the sub-line. */
-function KeyFig({ label, value, sub, title, bad, est, why }: {
-  label: string; value: string; sub?: ReactNode; title?: string; bad?: boolean; est?: boolean; why?: ReactNode;
+function KeyFig({ label, value, sub, title, bad, warn, est, why }: {
+  label: string; value: string; sub?: ReactNode; title?: string; bad?: boolean; warn?: boolean; est?: boolean; why?: ReactNode;
 }) {
   return (
     <div className="big-stat key-fig" title={title}>
       <div className="big-label">{label}{est && <span className="key-est"> · estimate</span>}{why && <> {why}</>}</div>
-      <div className={"key-value mono" + (bad ? " v-bad" : "")}>{value}</div>
+      <div className={"key-value mono" + (bad ? " v-bad" : warn ? " v-warn" : "")}>{value}</div>
       {sub && <div className="key-sub">{sub}</div>}
     </div>
   );
@@ -180,7 +180,7 @@ export function KeyFigureStrip({ game, parcels, m }: { game: GameState; parcels:
           + `NOI ÷ ${capBasis} ${usd(m.price)} = ${pc1(cap)} going-in cap rate.`} />
       <KeyFig label="Occupancy" est={m.estimate}
         value={r ? (occFull ? "100%" : pc0(r.lettableOcc)) : pc0(m.occ)}
-        bad={m.occ < 0.75}
+        warn={m.occ < 0.75}
         sub={r ? (occFull ? `fully let · ${sf(r.remainderSf)} unlettable` : `${sf(m.rentable * r.occ)} let of ${sf(m.rentable)}`) : "market estimate"}
         title={r ? occTitle(r) : "No roll disclosed: the market's read on a building like this one."} />
       <KeyFig label="Rent vs market" est={m.inPlaceRent === null}
@@ -195,7 +195,7 @@ export function KeyFigureStrip({ game, parcels, m }: { game: GameState; parcels:
           : `Market rent here ${psf(m.marketRent)}/sf/yr. In-place rents appear once a roll is disclosed.`} />
       <KeyFig label="WALT"
         value={m.waltYrs !== null ? `${m.waltYrs.toFixed(1)} yrs` : m.flatsOnly && m.roll ? "annual" : "—"}
-        bad={m.waltYrs !== null && m.waltYrs < 3}
+        warn={m.waltYrs !== null && m.waltYrs < 3}
         sub={m.waltYrs !== null
           ? `${m.roll!.tenants.length} lease${m.roll!.tenants.length === 1 ? "" : "s"} · ${pc0(rollShare(m.roll!, game.month, 24))} roll in 2 yrs`
           : m.flatsOnly && m.roll ? "flats let on annual leases" : m.roll ? "no commercial leases" : "no roll disclosed"}
@@ -295,7 +295,7 @@ function BuildingSection({ game, m }: { game: GameState; m: MemoRead }) {
   return (
     <Section n={1} title="The building">
       <KV rows={[
-        ["Use", isMixedUse(rec) ? `${useLabel(rec)} · ${mixLabel(rec)}` : useLabel(rec)],
+        ["Use", isMixedUse(rec) ? `${useLabel(rec)} · ${mixName(rec)}` : useLabel(rec)],
         ["Rentable area", rem > 0 ? `${sf(m.rentable)} · ${sf(rem)} unlettable` : `${sf(m.rentable)} · ${pc0(rentableRatio(plateOf(rec), rec.floors))} of gross`,
           { strong: true, title: isMixedUse(rec) ? usesOf(rec).map((u) => `${sf(Math.round(useRentableSf(rec, u)))} ${USE_WORD[u]}`).join(" · ") : "BOMA rentable (net of core). Basis for rent, NOI and cap rate." }],
         ["Gross area", sf(rec.bldgArea), { title: "GFA incl. core; basis for zoning and cost." }],

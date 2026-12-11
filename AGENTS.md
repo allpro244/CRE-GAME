@@ -35,7 +35,7 @@ pages in `src/ui/panels/`; a deed you own opens the property file in
 `src/ui/panels/file/Buy.tsx`, and only houses keep `PropertyPage`); the new shell in `src/ui/next/` is shelved (owner,
 2026-10-23) and opens only with `?ui=next` — its tables are reused inside Classic.
 UI rules and the clean-up record: `ui-revamp/CLEANUP_PLAN.md`. The engine (`src/engine/`), the city
-generator (`src/citygen/`, including the region map) and the UI are all
+generator (`src/citygen/`; the region map was removed 2026-12-08) and the UI are all
 actively developed. Land work as small PRs to main. The CI gate is a ~35 s smoke test
 (.github/workflows/check.yml: tsc, fresh bundle, rng discipline, playable,
 rng audit); the full suite (`pnpm check`, 1-2 h) runs nightly as a report
@@ -62,6 +62,7 @@ real browser start.
 - Before debt, lender or rival-debt work: `broadway-and-wall/BANKING.md`
   (the loan book, the price law, and the handoff for rival per-loan debt).
 - Banks' margins / spreads too wide / making lenders compete deal by deal: `broadway-and-wall/BANKING_COMPETITION_PLAN.md`.
+- Making firms distinct while staying smart (district knowledge, scale, investors, people; every rule shared with the player): `broadway-and-wall/FIRM_CHARACTER_PLAN.md`; measured with `tools/firm-variety.mjs`.
 - Player/competitor parity (one rulebook; firms decide freely; owner 2026-11-06): `broadway-and-wall/PARITY_PLAN.md`.
 - Economy realism queue (every number real, nothing artificial; from the 2026-11-05 audit): `broadway-and-wall/REAL_ECONOMY_PLAN.md`.
 - Post-skyline / no-playtest queue: `broadway-and-wall/NO_PLAYTEST_PLAN.md`.
@@ -72,13 +73,18 @@ real browser start.
 - Its step 5 design (one negotiation rulebook: holders' floors, then alternating offers with deadlines and no dice; 13 small PRs): `broadway-and-wall/COMPETITORS_STEP5_NEGOTIATION.md`.
 - Its step 6 design (the firm's month: position, team, deadlines, reviews, capital; 25 PRs in order): `broadway-and-wall/COMPETITORS_STEP6_FIRM_MONTH.md`.
 - Speed / "the game gets slower every year": `broadway-and-wall/OPTIMIZATION_HANDOFF.md`.
+- UI work (Market search, docket inbox, lease offers, red means act, Portfolio trends, property file): `ui-revamp/UI_IMPROVEMENTS_PLAN.md` — the bar is beautiful, creative, intuitive and practical (owner, 2026-12-07).
+- City → Markets revamp (Today page, market clock, build spread, money strip, one market's page): `ui-revamp/MARKETS_PLAN.md`.
+- Build desk / build studio (the showpiece: one drawing you shape, a market study with evidence, the job after ground breaks; measured findings and PRs in order): `ui-revamp/BUILD_DESK_PLAN.md`.
 - Developer-only play (MDGA — Make Development Great Again): `broadway-and-wall/MDGA_PLAN.md`;
   instruments in `broadway-and-wall/tools/mdga/`.
 - Commands from the repo root (`pnpm dev`, `pnpm check`, `pnpm gate`) already
   delegate into `broadway-and-wall/`.
 - Cloud Agent bootstrap from repo root: `pnpm install` then `pnpm engine`
   (rebuilds `broadway-and-wall/test/.engine.mjs`). Dev server:
-  `pnpm dev --host 0.0.0.0 --port 5173`. Smoke: `pnpm check`.
+  `pnpm dev --host 0.0.0.0 --port 5173`. `pnpm check` is the full 1-2 h
+  suite (nightly), not a smoke test; after a money change run `pnpm conserve`
+  (~7 min; `pnpm conserve:full` is the 50-year run).
 
 If your checkout does not contain `broadway-and-wall/`, you are on the wrong
 ref. Stop and check out `main` before making changes.

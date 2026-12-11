@@ -1,35 +1,29 @@
-import { useEffect, useMemo, useState } from "react";
-import { Spark } from "@/ui/next/Figure";
+import { useMemo, useState } from "react";
 import "@/ui/cleanup-city.css";
 import { useMasonry } from "@/ui/useMasonry";
 import type { Econ } from "@/engine/types";
 import { useStore } from "@/state/store";
-import { monthLabel, START_YEAR } from "@/engine/types";
+import { monthLabel } from "@/engine/types";
 import { mindOf } from "@/engine/firmMind";
-import { LEASE_BASIS, netEquivalentRent, classExpensePsf, grossRent, resolveRec, scoreParts, buildingGrade, marketRentPsfYr, initialCondition } from "@/engine/value";
-import { derive } from "@/ui/derive";
-import { classBuildCostPsfRentable } from "@/engine/dev";
 import type { BuiltClass, EconHistoryPoint } from "@/engine/types";
-import { capitalRatio, targetCapital } from "@/engine/lenders";
-import { openingVac, RENT_BASE, SECTOR_LABEL, CITY_STOCK, residenceVac, housableStock, islandResidents, PEOPLE_PER_HOME, chairStance } from "@/engine/market";
-import { submarkets, legVacancy, legRent, legDemand, deliverySchedule, projectVacancy, marketBalance, monthsOfSupply, availability } from "@/engine/space";
-import { LineChart, BarChart } from "@/ui/Chart";
-import { bandTable } from "@/engine/bands";
-import { sizeMean } from "@/engine/plates";
-import type { BarGroup } from "@/ui/Chart";
+import { SECTOR_LABEL, chairStance } from "@/engine/market";
+import { submarkets } from "@/engine/space";
+import { LineChart } from "@/ui/Chart";
 import { pctSigned } from "@/ui/format";
 import { TheBanks } from "@/ui/panels/BanksDesk";
-import { LandValueChart } from "@/ui/panels/MarketPage";
-import { creditWord, real, workStage, Row, useDeskView, ViewSwitch } from "@/ui/panels/shared";
-import { Employers, Districts, boardClimate, pendingHearings } from "@/ui/panels/CityStances";
-import { Industries } from "@/ui/panels/IndustriesView";
+import { real, workStage, Row, useDeskView, ViewSwitch } from "@/ui/panels/shared";
+import { Employers, Districts } from "@/ui/panels/CityStances";
 import { LargestTenants } from "@/ui/panels/LargestTenants";
 import { mainlandStats, payInDollars } from "@/engine/households";
-import { economyByIndustry } from "@/engine/economy";
-import { capReadLine } from "@/engine/propmarket";
 import { CityHallBox, CityHallRecord } from "@/ui/panels/CityHall";
 import { WhyButton } from "@/ui/WhyChain";
-import { capWhy, rentWhy, vacWhy, landWhy, wageWhy, rateWhy, taxWhy, costWhy } from "@/ui/whyLinks";
+import { MarketsToday } from "@/ui/panels/markets/Today";
+import { MarketTab } from "@/ui/panels/markets/MarketTab";
+import { MarketsMoney } from "@/ui/panels/markets/Money";
+import { DistrictMap } from "@/ui/panels/markets/DistrictMap";
+import { MarketsLand } from "@/ui/panels/markets/Land";
+import { derive } from "@/ui/derive";
+import { wageWhy, taxWhy } from "@/ui/whyLinks";
 
 /** The cycle in a sentence. Read by City → Pulse, which leads with it. */
 export const PHASE_BLURB: Record<string, string> = {
@@ -54,234 +48,122 @@ export function realRentYoy(e: Econ, k: BuiltClass): number {
 }
 
 /**
- * THE CITY, SIX CHARTS WIDE — the "general" card's detail view.
+ * MARKETS › TOWN (ui-revamp/MARKETS_PLAN.md, M8): the demand behind every
+ * market, in six figures and two charts; the rest under folds.
  *
- * The stat strips print today's numbers; these are the six city series with
- * their history attached, one per cell, because the level of a demand series
- * is nearly meaningless without the path it took to get there.
- * Wages and output are REAL — already deflated by the price level in the
- * sixth chart — so a flat real wage across a decade of inflation is a city
- * treading water, not one getting richer.
+ * EVERY FIGURE, AND WHERE IT COMES FROM:
+ *   Jobs               econ.jobs; Y/Y on history[-13].jobs
+ *   Unemployment       econ.unemployment; flagged over 8.5% (initEcon opens
+ *                      the town at 5.2%: about three points of slack)
+ *   Region population  econ.population (island and mainland); Y/Y on history
+ *   Average pay        households.ts payInDollars (every worker, a full year,
+ *                      today's dollars); real Y/Y is wageIdx over cpi against
+ *                      twelve months back
+ *   Cost of living     econ.col0 × cpi ÷ natCpi: the town's basket against the
+ *                      nation's (absent on a save from before col0)
+ *   Property tax       City Hall's adopted rate (gov.policy.propRate); the
+ *                      assessment roll's change on the year before
+ *                      (gov.hist[].roll, value.ts annualAppraisals)
  *
- * `spanYrs` is how much of the record the page's window switch has selected.
- * The heading used to say "the last twenty years" in fixed text, which stopped
- * being true the moment that switch existed.
+ * Real wage, real output, price level and population charts sit under a fold;
+ * build cost is on Money. The mainland housing tables are on Apartments.
  */
-/**
- * DEFLATE. THE ENGINE KEEPS NOMINAL SERIES AND THIS PAGE WAS PLOTTING THEM RAW.
- *
- * `wageIdx` is nominal — `market.ts` says so in capitals ("WAGES ARE NOMINAL AND
- * THEY TRACK PRICES") and builds it out of `inflExp/12 + productivity/12`.
- * `outputIdx` is `jobs x wageIdx`, so it is nominal city product. Both were
- * drawn here under titles that said "real" and notes that said "inflation is
- * already taken out", and the division was simply never done.
- *
- * That is the third kind of fake number — one quantity with two answers — and
- * it is also the whole of the complaint that the wage chart "looks like a
- * straight line up that never comes down". A NOMINAL wage index cannot come
- * down: downward nominal rigidity is modelled on purpose (market.ts, the
- * wageDebt block), and measured over six seeds x 50 years it fell in 0.00% of
- * twelve-month windows, worst -0.01%. The real wage, the same runs, fell in
- * 15.87% of them, worst -3.64% — about one year in six, against US real average
- * hourly earnings falling roughly one year in five and -2.8% in 2022 alone.
- * Trend real growth is 0.87%/yr (range 0.50-1.09 across seeds), which is the
- * 1.1% productivity centre less labour hoarding and the wage debt worked off
- * after freezes.
- *
- * So the series the player was told they were looking at existed all along.
- */
-
-export function CityEconCharts({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs: number }) {
-  // The wage and output indices open at the town's own dollars (`wage0` —
-  // density premium x price level, 0.26 on one measured town), not at 1, so
-  // "1.00 = year 2000" needs them divided by where they started (2026-10-13).
-  const w0 = useStore((s) => s.game?.econ.wage0) ?? 1;
-  if (tail.length < 2) return <div className="dim">None</div>;
-  const x: [string, string] = [monthLabel(tail[0].q), monthLabel(tail[tail.length - 1].q)];
-  const kFmt = (v: number) => `${v.toFixed(0)}k`;
-  const idxFmt = (v: number) => v.toFixed(2);
-  return (
-    <>
-      <div className="page-section">City economy · {spanYrs} yr{spanYrs === 1 ? "" : "s"}</div>
-      <div className="chart-grid">
-        <div className="chart-cell">
-          <div className="chart-title">Region population</div>
-          <LineChart height={108} series={[{ label: "population", color: "#7a5c1e", pts: tail.map((h) => (h.population ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <div className="chart-note">Region incl. mainland · lags jobs ~1 yr</div>
-        </div>
-        <div className="chart-cell">
-          <div className="chart-title">Jobs</div>
-          <LineChart height={108} series={[{ label: "jobs", color: "#2f6f7a", pts: tail.map((h) => (h.jobs ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <div className="chart-note">Filled positions</div>
-        </div>
-        <div className="chart-cell">
-          <div className="chart-title">Unemployment</div>
-          <LineChart height={108} series={[{ label: "unemployment", color: "#a8402e", pts: tail.map((h) => (h.unemployment ?? 0) * 100) }]} yFmt={(v) => `${v.toFixed(1)}%`} xLabels={x} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <div className="chart-note">Share of labor force · lagging indicator</div>
-        </div>
-        <div className="chart-cell">
-          <div className="chart-title">Real wage · index, 2000 = 1.00</div>
-          {/* THE REAL WAGE GETS THIS AXIS TO ITSELF. Drawing the nominal index
-              beside it was the obvious way to show the contrast and it does not
-              work: nominal reaches 4.5x over a campaign against real's 1.35x, so
-              the shared scale flattens the series that matters into a rule along
-              the bottom — which is the very "straight line" complaint this chart
-              exists to answer. The nominal figure is a Row instead, where a
-              number does the job a squashed line cannot: see `CityFigures`
-              directly below this grid. That sentence was written when the Row
-              did not exist anywhere in the game — the line was dropped for a
-              good reason and the number that was meant to replace it was never
-              written — and it is true now. */}
-          <LineChart height={108} series={[{ label: "real wage", color: "#3a7d46", pts: tail.map((h) => real((h.wageIdx ?? w0) / w0, h.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <div className="chart-note">Inflation-adjusted · drives retail and multifamily rents</div>
-        </div>
-        <div className="chart-cell">
-          <div className="chart-title">Real output · index, 2000 = 1.00</div>
-          <LineChart height={108} series={[{ label: "real output", color: "#3d6f9e", pts: tail.map((h) => real((h.outputIdx ?? w0) / w0, h.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <div className="chart-note">Jobs × productivity, real</div>
-        </div>
-        <div className="chart-cell">
-          <div className="chart-title">Price level · index, 2000 = 1.00</div>
-          <LineChart height={108} series={[{ label: "price level", color: "#8a5620", pts: tail.map((h) => h.cpi ?? 1) }]} yFmt={idxFmt} xLabels={x} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <div className="chart-note">Cumulative inflation · deflator for real series</div>
-        </div>
-        {/* THE CONSTRUCTION COST INDEX (owner, Oct 2026: "needs to be in the markets page") */}
-        <div className="chart-cell">
-          <div className="chart-title">Construction costs · index {((tail[tail.length - 1]?.costIdx ?? 1) * 100).toFixed(0)}</div>
-          <LineChart height={108} series={[
-            { label: "build costs", color: "#b07f1e", pts: rebase100(tail.map((h) => h.costIdx ?? NaN)) },
-            { label: "price level", color: "#8a5620", pts: rebase100(tail.map((h) => h.cpi ?? NaN)), dashed: true },
-          ]} yFmt={(v) => v.toFixed(0)} xLabels={x} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <div className="chart-note">100 = first month shown. Dashed: price level.</div>
-        </div>
-      </div>
-      <CityFigures />
-      <CentralBankBox />
-      <CityHallBox record={false} />
-    </>
-  );
-}
-
-/**
- * THE CITY'S NUMBERS, WHICH A CHART CANNOT GIVE YOU.
- *
- * These eight rows used to be printed under the land chart on Research. When
- * Land moved onto the Economy page the two population/jobs charts above it came
- * with it — they are the six cells in `CityEconCharts` — and the eight ROWS were
- * deleted with the section rather than moved. Nothing asked for that, and it
- * took real information out of the game: a chart says which way and how fast,
- * and it cannot say how many people are in the town or what the price level has
- * done since the year 2000 — and those are the figures a person quotes.
- *
- * The nominal wage is the sharpest case, because the comment on the real-wage
- * chart above ASSERTS that it is "a Row on the Economy page instead, where a
- * number does the job a squashed line cannot." It was not. It was nowhere in
- * the game at all — the chart dropped the line for a good reason, and the Row
- * that was supposed to catch it never got written. That prose is now true.
- *
- * Levels, not deltas, except where a level says nothing: "jobs added this year"
- * is the one figure on this list that only exists as a change, and it is the
- * first thing anybody underwriting a market looks up.
- */
-export function CityFigures() {
+export function TownView({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs: number }) {
   const game = useStore((s) => s.game)!;
   const e = game.econ;
   const h = e.history ?? [];
   const n = h.length;
-  // Twelve months back, on the same series the chart above draws — not a
-  // separate estimate of the same growth rate.
-  const jobsYr = n > 12 && h[n - 13].jobs ? (h[n - 1].jobs! / h[n - 13].jobs! - 1) * 100 : 0;
-  // THE WAGE AGAINST ITS OWN YEAR AND AGAINST THE COUNTRY (2026-10-13).
-  // Same series as the chart: the year-on-year change in what pay buys; then
-  // pay against the national pay path — what employers compare when they
-  // decide where to hire (`wageDemand`) — as a LEVEL, because the town opened
-  // at its density premium (`wage0`) over the national reference and the
-  // national path is carried in the town's own units from there; and real pay
-  // against real national pay — what movers compare (`realPremEma`) — as a
-  // change since the opening only, because the engine does not record the
-  // town's opening cost of living against the nation (cpi and natCpi both
-  // open at 1), so a level would be a guess.
-  // Every wage figure below is read against the opening (`wage0`), which is in
-  // the town's own dollars; the rows used to compare against 1.0 and printed
-  // "-74% against the year 2000" on a town whose real pay had grown.
+  const ago = n > 12 ? h[n - 13] : undefined;
   const w0 = e.wage0 ?? 1;
-  const realYr = n > 12 && h[n - 13].wageIdx && h[n - 13].cpi
-    ? (real(h[n - 1].wageIdx, h[n - 1].cpi) / real(h[n - 13].wageIdx, h[n - 13].cpi) - 1) * 100 : 0;
-  const natW = e.natWageIdx ?? e.wageIdx ?? 1;
-  // The opening premium over national pay is wage0 net of the town's price
-  // level (density and dearness — what a dense, dear town pays above the
-  // reference); the national path then carries it forward in this town's units.
-  const payVsNation = (w0 / Math.max(1e-6, e.priceLevel ?? 1) * (e.wageIdx ?? w0) / Math.max(1e-6, natW) - 1) * 100;
-  const realVsNationChg = (real(e.wageIdx, e.cpi) / Math.max(1e-6, real(natW, e.natCpi)) - 1) * 100;
-  // ...and as a LEVEL where the save carries the opening cost of living
-  // against the nation (`col0`, struck at the opening with the CPI's own
-  // weights): cost of living today = col0 x local prices / national prices,
-  // and real pay against the nation = pay against the nation / that.
+  const jobsYr = ago?.jobs ? (e.jobs ?? 0) / ago.jobs - 1 : null;
+  const popYr = ago?.population ? (e.population ?? 0) / ago.population - 1 : null;
+  const realYr = ago?.wageIdx && ago.cpi ? real(e.wageIdx, e.cpi) / real(ago.wageIdx, ago.cpi) - 1 : null;
   const col = e.col0 !== undefined ? e.col0 * (e.cpi ?? 1) / Math.max(1e-6, e.natCpi ?? e.cpi ?? 1) : undefined;
-  const realVsNation = col !== undefined ? ((1 + payVsNation / 100) / col - 1) * 100 : undefined;
-  // pay in dollars, off the register: once a month, not every render
-  const dollars = useMemo(() => payInDollars(game), [game.month, game.households]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dollars = derive(game, "town-pay", () => payInDollars(game));
+  const gh = e.gov?.hist ?? [];
+  const r1 = gh[gh.length - 1]?.roll, r0 = gh[gh.length - 2]?.roll;
+  const rollYr = r1 && r0 ? r1 / r0 - 1 : null;
+  const unemp = e.unemployment ?? 0;
+  const x: [string, string] = tail.length ? [monthLabel(tail[0].q), monthLabel(tail[tail.length - 1].q)] : ["", ""];
+  const at = (i: number) => monthLabel(tail[i]?.q ?? 0);
+  const kFmt = (v: number) => `${v.toFixed(0)}k`;
+  const idxFmt = (v: number) => v.toFixed(2);
   return (
     <>
-      <div className="stat-cols">
-      <div className="stat-col">
-      <div className="page-section" style={{ marginTop: 14 }}>City today</div>
-      <div className="grid">
-        <Row k="Region population" v={(e.population ?? 0).toLocaleString()} strong
-          title="Island and mainland" />
-        {(() => { const isl = islandResidents(e); return (<>
-          <Row k="Island residents" v={`${isl.residents.toLocaleString()} (${((isl.residents / Math.max(1, e.population ?? 1)) * 100).toFixed(0)}%)`}
-            title={`~${isl.homes.toLocaleString()} occupied homes × ${PEOPLE_PER_HOME}`} />
-          <Row k="Commuters" v={isl.commuters.toLocaleString()} title="Island jobs held by mainland residents" />
-        </>); })()}
-        <Row k="Jobs" v={(e.jobs ?? 0).toLocaleString()} />
-        <Row k="Job growth, 12 mo" v={`${jobsYr >= 0 ? "+" : ""}${jobsYr.toFixed(1)}%`} bad={jobsYr < 0} strong />
-        {/* The 8.5% flag is the one these rows carried before they were
-            deleted, kept rather than re-picked: `initEcon` opens the city at
-            5.2% and `tickEcon` falls back to 5.5% wherever the field is
-            missing, so eight and a half is about three points of slack above
-            where this town sits when nothing is wrong. */}
-        <Row k="Unemployment" v={`${((e.unemployment ?? 0) * 100).toFixed(1)}%`} bad={(e.unemployment ?? 0) > 0.085} />
-        {dollars && dollars.avgSalary > 0 && (<>
-          <Row k="Average pay, full-time job" v={`$${Math.round(dollars.avgSalary).toLocaleString()}/yr`} strong
-            title={`Cash pay of every worker in the region, a full year's job, in today's dollars · ${Math.round(dollars.earners).toLocaleString()} in work · US 2000: about $45,000 for full-time, year-round workers`} />
-          <Row k="Median household income" v={`$${Math.round(dollars.medianHhIncome).toLocaleString()}/yr`}
-            title="Wages, pensions and unemployment pay, the household in the middle: one-earner, two-earner and retired households alike · US 2000: $42,148 (Census)" />
-          <Row k="Mean household income" v={`$${Math.round(dollars.meanHhIncome).toLocaleString()}/yr`}
-            title="All households' income over the number of households · US 2000: about $57,000 (Census), about 1.35x the median" />
-        </>)}
-        <Row k="Real wage" v={`${((real((e.wageIdx ?? w0) / w0, e.cpi) - 1) * 100).toFixed(0)}% vs 2000`} />
-        {/* THE ROW THE CHART ABOVE PROMISED. Its own note records why the line
-            was dropped — nominal measured at 4.5x over a campaign against
-            real's 1.35x, so a shared axis flattens the series that matters —
-            and that is exactly why the figure has to be said SOMEWHERE, or the
-            player has no way to see the gap between what they are paid and
-            what it buys. */}
-        <Row k="Nominal wage" v={`${(((e.wageIdx ?? w0) / w0 - 1) * 100).toFixed(0)}% vs 2000`} />
-        <Row k="Real wage, 12 mo" v={pctSigned(realYr / 100, 1)} bad={realYr < 0}
-          title="Year-on-year, inflation-adjusted" />
-        <Row k="Pay vs national" v={`${payVsNation >= 0 ? "+" : ""}${payVsNation.toFixed(0)}%`}
-          title="Local pay vs national average · higher pay reduces hiring" />
-        {col !== undefined && (
-          <Row k="Cost of living vs national" v={`${col >= 1 ? "+" : ""}${((col - 1) * 100).toFixed(0)}%`}
-            title="Local CPI basket vs national" />
-        )}
-        {realVsNation !== undefined ? (
-          <Row k="Real pay vs national" v={`${realVsNation >= 0 ? "+" : ""}${realVsNation.toFixed(0)}% (${realVsNationChg >= 0 ? "+" : ""}${realVsNationChg.toFixed(0)} pts since 2000)`}
-            bad={realVsNation < 0}
-            title="Pay after cost of living vs national · drives migration" />
-        ) : (
-          <Row k="Real pay vs national" v={`${realVsNationChg >= 0 ? "+" : ""}${realVsNationChg.toFixed(0)}% since 2000`}
-            title="Change since 2000 only (older save)" />
-        )}
-        <Row k="Real output" v={`${((real((e.outputIdx ?? w0) / w0, e.cpi) - 1) * 100).toFixed(0)}% vs 2000`} />
-        <Row k="Price level" v={`+${(((e.cpi ?? 1) - 1) * 100).toFixed(0)}% since 2000`} />
+      <div className="mq-figs mn-figs">
+        <TownFig k="Jobs" v={(e.jobs ?? 0).toLocaleString()} sub={jobsYr !== null ? `${pctSigned(jobsYr, 1)} Y/Y` : undefined} bad={jobsYr !== null && jobsYr < 0} />
+        <TownFig k="Unemployment" v={`${(unemp * 100).toFixed(1)}%`} bad={unemp > 0.085} title="Share of the labor force · a lagging indicator" />
+        <TownFig k="Region population" v={(e.population ?? 0).toLocaleString()} sub={popYr !== null ? `${pctSigned(popYr, 1)} Y/Y` : undefined} title="Island and mainland · lags jobs about a year" />
+        <TownFig k="Average pay" v={dollars && dollars.avgSalary > 0 ? `$${Math.round(dollars.avgSalary).toLocaleString()}` : "—"}
+          sub={<>$/yr{realYr !== null ? ` · ${pctSigned(realYr, 1)} real Y/Y` : ""} <WhyButton id={wageWhy(game)} /></>} bad={realYr !== null && realYr < 0}
+          title="Cash pay of every worker in the region, a full year's job, today's dollars · US 2000: about $45,000 full-time, year-round" />
+        <TownFig k="Cost of living" v={col !== undefined ? `${col >= 1 ? "+" : "−"}${Math.abs((col - 1) * 100).toFixed(0)}%` : "—"} sub="vs. national" title="The town's CPI basket against the nation's" />
+        {e.gov && <TownFig k="Property tax rate" v={`${(e.gov.policy.propRate * 100).toFixed(2)}%`}
+          sub={<>{rollYr !== null ? `assessment roll ${pctSigned(rollYr, 1)} Y/Y` : "of assessed value"} <WhyButton id={taxWhy(game)} /></>} />}
       </div>
+
+      {tail.length >= 2 && (
+        <div className="chart-grid">
+          <div className="chart-cell">
+            <div className="chart-title">Jobs · {spanYrs} yr{spanYrs === 1 ? "" : "s"}</div>
+            <LineChart height={120} series={[{ label: "jobs", color: "#2f6f7a", pts: tail.map((p) => (p.jobs ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={at} />
+            <div className="chart-note">Filled positions</div>
+          </div>
+          <div className="chart-cell">
+            <div className="chart-title">Unemployment</div>
+            <LineChart height={120} series={[{ label: "unemployment", color: "#a8402e", pts: tail.map((p) => (p.unemployment ?? 0) * 100) }]} yFmt={(v) => `${v.toFixed(1)}%`} xLabels={x} xAt={at} />
+            <div className="chart-note">Share of the labor force</div>
+          </div>
+        </div>
+      )}
+      <div className="hint" style={{ marginTop: 8 }}>
+        <a className="lnk" onClick={() => useStore.getState().setPage("industries")}>Jobs by industry →</a>
       </div>
-      <MainlandFigures />
-      </div>
+
+      {tail.length >= 2 && (
+        <details className="mq-fold">
+          <summary>Real wage, real output, price level, population</summary>
+          <div className="chart-grid">
+            <div className="chart-cell">
+              <div className="chart-title">Real wage · 2000 = 1.00</div>
+              <LineChart height={108} series={[{ label: "real wage", color: "#3a7d46", pts: tail.map((p) => real((p.wageIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
+              <div className="chart-note">Inflation-adjusted · drives retail and apartment rents</div>
+            </div>
+            <div className="chart-cell">
+              <div className="chart-title">Real output · 2000 = 1.00</div>
+              <LineChart height={108} series={[{ label: "real output", color: "#3d6f9e", pts: tail.map((p) => real((p.outputIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
+              <div className="chart-note">Jobs × productivity, real</div>
+            </div>
+            <div className="chart-cell">
+              <div className="chart-title">Price level · 2000 = 1.00</div>
+              <LineChart height={108} series={[{ label: "price level", color: "#8a5620", pts: tail.map((p) => p.cpi ?? 1) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
+              <div className="chart-note">CPI · {pctSigned((e.cpi ?? 1) - 1, 0)} since 2000</div>
+            </div>
+            <div className="chart-cell">
+              <div className="chart-title">Region population</div>
+              <LineChart height={108} series={[{ label: "population", color: "#7a5c1e", pts: tail.map((p) => (p.population ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={at} />
+              <div className="chart-note">Island and mainland</div>
+            </div>
+          </div>
+        </details>
+      )}
     </>
   );
+}
+
+function TownFig({ k, v, sub, title, bad }: { k: string; v: string; sub?: React.ReactNode; title?: string; bad?: boolean }) {
+  return (
+    <div className="mq-fig" title={title}>
+      <span className="mt-k">{k}</span>
+      <span className={"mq-v" + (bad ? " mn-watch" : "")}>{v}</span>
+      {sub !== undefined && <span className="mq-sub">{sub}</span>}
+    </div>
+  );
+}
+
+/** The mainland's rental market and where the region's households live: apartment demand, on the Apartments tab. */
+export function MainlandHousing() {
+  return <div className="stat-cols"><MainlandFigures /></div>;
 }
 
 /**
@@ -308,7 +190,7 @@ function MainlandFigures() {
       <div className="grid">
         <Row k="Rental homes" v={n(m.homes)} strong
           title={`${n(m.homesStd)} standard · ${n(m.homesOlder)} older (filtered down) · households' worth`} />
-        <Row k="Occupied" v={`${n(m.occupied)} · ${pct(m.vacancy)} empty`} bad={m.vacancy < 0.03}
+        <Row k="Occupied" v={`${n(m.occupied)} · ${pct(m.vacancy)} empty`} warn={m.vacancy < 0.03}
           title={`Includes ${n(m.idle)} turning over between tenants`} />
         <Row k="Going rent" v={`$${n(m.rent)}/mo`} strong
           title={`Opening $${n(m.rentOpen)}/mo`} />
@@ -329,11 +211,11 @@ function MainlandFigures() {
         <Row k="Own their home" v={n(m.owners) + share(m.owners)} />
         <Row k="Rent on the mainland" v={n(m.mainlandRenters) + share(m.mainlandRenters)} />
         <Row k="Rent on the island" v={n(m.islandRenters) + share(m.islandRenters)} />
-        <Row k="Doubled up" v={n(m.doubledUp) + share(m.doubledUp)} bad={m.doubledUp / Math.max(1, m.households) > 0.08}
+        <Row k="Doubled up" v={n(m.doubledUp) + share(m.doubledUp)} warn={m.doubledUp / Math.max(1, m.households) > 0.08}
           title={`Living with family or friends, no home of their own · ${n(m.doubledReady)} have work and a deposit and are looking`} />
-        <Row k="Rent, share of pay · mainland" v={burdenLine(m.avgBurden, m.medianBurden, m.overBurden)} bad={m.avgBurden > 0.3}
+        <Row k="Rent, share of pay · mainland" v={burdenLine(m.avgBurden, m.medianBurden, m.overBurden)} warn={m.avgBurden > 0.3}
           title="Rent over household income (wages, pensions, unemployment pay), mainland renters: the average (all rent over all income), the median household, and the share paying over 30% (HUD's cost-burdened line) · US renters: median ~25% in 2000, ~31% today; ~38% over 30% in 2000, ~50% today" />
-        <Row k="Rent, share of pay · island" v={burdenLine(m.islandAvgBurden, m.islandBurden, m.islandOverBurden)} bad={m.islandAvgBurden > 0.3}
+        <Row k="Rent, share of pay · island" v={burdenLine(m.islandAvgBurden, m.islandBurden, m.islandOverBurden)} warn={m.islandAvgBurden > 0.3}
           title="Rent over household income, island renters: the average, the median household, and the share paying over 30% · US renters: median ~25% in 2000, ~31% today" />
         <Row k="This month" v={`+${n(m.flow.arrived)} arrived · −${n(m.flow.left)} left · ${n(m.flow.formed)} formed · ${n(m.flow.bought)} bought`}
           title={`Evictions ${n(m.flow.evictions)} · foreclosures ${n(m.flow.foreclosures)}`} />
@@ -399,88 +281,11 @@ export function CentralBankBox() {
  * Millside is at 21%" is.
  */
 
-const STOCK_CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
-const STOCK_COLOR: Record<BuiltClass, string> = {
-  office: "#3d6f9e", retail: "#a8562e", multifamily: "#4a7d5a", industrial: "#7a6a45",
-};
-
-function sfShort(v: number) {
-  const a = Math.abs(v);
-  return a >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : a >= 1e4 ? `${Math.round(v / 1e3)}k` : a >= 1 ? `${Math.round(v / 100) / 10}k` : "0";
-}
-
-/**
- * Standing inventory vs space leased, walked from the live month-end back
- * through the tape. Points stamped after this field existed use the recorded
- * stocks; older points reconstruct occupied from vacancy and walk stock back
- * by that month's completions (demolitions are not on the tape, so a teardown
- * will overstate earlier inventory — new games carry the real stocks).
- */
-function standingVsLeased(
-  tail: EconHistoryPoint[],
-  k: BuiltClass,
-  liveStock: number,
-): { stock: number[]; leased: number[] } {
-  const stock: number[] = new Array(tail.length);
-  const leased: number[] = new Array(tail.length);
-  let stk = liveStock;
-  for (let i = tail.length - 1; i >= 0; i--) {
-    const h = tail[i];
-    if (h.stock?.[k] != null) stk = h.stock[k]!;
-    stock[i] = stk;
-    leased[i] = h.occupied?.[k] != null
-      ? h.occupied[k]!
-      : Math.max(0, Math.round(stk * (1 - (h.vac?.[k] ?? 0))));
-    stk = Math.max(0, stk - (h.comp?.[k] ?? 0));
-  }
-  return { stock, leased };
-}
-
-function StockVsLeased({ tail, live, xFrom, xTo, spanYrs }: {
-  tail: EconHistoryPoint[];
-  live: { stock?: Partial<Record<BuiltClass, number>>; occupied?: Partial<Record<BuiltClass, number>> };
-  xFrom: string;
-  xTo: string;
-  spanYrs: number;
-}) {
-  if (tail.length < 2) return null;
-  const xl: [string, string] = [xFrom, xTo];
-  return (
-    <>
-      <div className="page-section" title="Solid: total stock · dashed: leased · gap: vacancy">Stock vs leased · {spanYrs} yr{spanYrs === 1 ? "" : "s"}</div>
-      <div className="chart-grid">
-        {STOCK_CLASSES.map((k) => {
-          const liveStk = live.stock?.[k] ?? tail[tail.length - 1]?.stock?.[k] ?? 0;
-          const { stock, leased } = standingVsLeased(tail, k, liveStk);
-          return (
-            <div className="chart-cell" key={k}>
-              <div className="chart-title">{SECTOR_LABEL[k]} · stock vs leased</div>
-              <LineChart
-                height={108}
-                series={[
-                  { label: "stock", color: STOCK_COLOR[k], pts: stock },
-                  { label: "leased", color: "#7d8a96", pts: leased, dashed: true },
-                ]}
-                yFmt={sfShort}
-                zeroBase
-                xLabels={xl}
-                xAt={(i) => monthLabel(tail[i]?.q ?? 0)}
-              />
-              <div className="chart-note">
-                {sfShort(stock[stock.length - 1] ?? 0)} standing · {sfShort(leased[leased.length - 1] ?? 0)} leased
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </>
-  );
-}
-
 const CLASSES_ALL = ["office", "retail", "multifamily", "industrial"] as const;
-type Stance = BuiltClass | "general" | "land" | "banks" | "employers" | "industries" | "districts";
-const STANCES: readonly Stance[] = ["general", ...CLASSES_ALL, "land", "banks", "employers", "industries", "districts"];
-type Group = "sectors" | "rates" | "city" | "record";
+
+/** The Markets sub-tabs (ui-revamp/MARKETS_PLAN.md, M5). */
+type Stance = BuiltClass | "today" | "land" | "money" | "town";
+const STANCES: readonly Stance[] = ["today", ...CLASSES_ALL, "land", "money", "town"];
 
 /**
  * THE REST OF THE STAT STRIP, WITH ITS HISTORY. The credit window, employment,
@@ -526,12 +331,8 @@ function MacroCharts({ hist }: { hist: EconHistoryPoint[] }) {
       {cell("Credit window", "#5a4f8a", (p) => p.creditIdx,
         "Lender appetite · below 70%: fewer quotes, lower proceeds, wider spreads",
         (v) => `${v.toFixed(0)}%`, [{ at: 70, label: "tight" }])}
-      {cell("Employment", "#2f6f7a", (p) => p.employIdx,
-        "Labor demand, start = 100 · drives leasing with a lag")}
-      {cell("Build costs", "#8a5620", (p) => p.costIdx,
-        "Construction and operating cost index")}
-      {cell("Land index", "#7a5c1e", (p) => p.landIdx,
-        "Land value index")}
+      {cell("Construction cost", "#8a5620", (p) => p.costIdx,
+        "Construction and operating cost index, start = 100")}
     </div>
   );
 }
@@ -541,47 +342,10 @@ export function EconomyPage() {
   const parcels = useStore((s) => s.parcels)!;
   const bbls = useStore((s) => s.bbls);
   const e = game.econ;
-  // market rent by grade, every standing building, once a month
-  const gradeRents = derive(game.econ, "gradeRents", () => {
-    const acc: Record<string, Record<string, { sf: number; r: number }>> = {};
-    for (const bbl of Object.keys(parcels)) {
-      const rec = resolveRec(parcels, game, bbl);
-      if (!rec || !(rec.bldgArea > 0) || !["office", "retail", "multifamily", "industrial"].includes(rec.class)) continue;
-      const gr = buildingGrade(scoreParts(rec, game.econ).score);
-      const a = ((acc[rec.class] ??= {})[gr] ??= { sf: 0, r: 0 });
-      a.sf += rec.bldgArea; a.r += marketRentPsfYr(rec, game.econ, initialCondition(rec)) * rec.bldgArea;
-    }
-    const out: Record<string, Partial<Record<"C" | "B" | "A" | "Trophy", number>>> = {};
-    for (const [k, gs] of Object.entries(acc)) { out[k] = {}; for (const [gr, a] of Object.entries(gs)) if (a.sf > 0) out[k][gr as "C"] = a.r / a.sf; }
-    return out;
-  }, [game.month, parcels]);
   const hist = e.history ?? [];
-  // A fifth stance joins the four classes: "general" swaps the class detail
-  // for the city itself — the six series every rent in the game is downstream
-  // of. It lands first because the class cards only make sense against it.
-  //
-  // LAND AND THE BANKS ARE THE SIXTH AND SEVENTH, and they arrived here from
-  // Research by request. They were never research: research is the view you
-  // form before you shop, and these two are the market picture itself. Land is
-  // the input to every appraisal and every development budget on this page —
-  // reading the rent cycle on one screen and the land cycle on another is how
-  // you come to believe a site pencils. The banks are the other half of a cap
-  // rate: what a building is worth is what somebody can borrow against it, and
-  // the credit-window stat at the top of this page is a single number derived
-  // from those five balance sheets. Both are stances of the same page now, one
-  // on screen at a time, exactly like the four classes.
-  //
-  // EMPLOYERS AND DISTRICTS ARE THE EIGHTH AND NINTH, from the old Research
-  // page's Trades and Districts tabs: the industries that fill the space and
-  // the envelope the board lets out or pulls in. Same reasoning — read beside
-  // the rent and vacancy they move, not a desk away. The stance can be asked
-  // for from outside (Pulse's rows, its Employers and Board cards).
-  const [sel, setSel, linked] = useDeskView<Stance>("economy", "general", STANCES);
-  // FOUR TABS (CLEANUP_PLAN §3): the sector cards and their detail, the
-  // rates, the city's own books, and the record. A stance asked for from
-  // outside (Pulse, an industry link) lands on the sector cards.
-  const [grp, setGrp] = useState<Group>("sectors");
-  useEffect(() => { if (linked > 0) setGrp("sectors"); }, [linked]);
+  // ONE ROW OF SUB-TABS (MARKETS_PLAN M5): Today, the four markets, Land,
+  // Money, Town. They replace the old views switch and the nine cards.
+  const [sel, setSel] = useDeskView<Stance>("economy", "today", STANCES);
   // The class charts are of very different heights (a chart plus three
   // paragraphs beside a chart and a line), and a plain two-column grid left a
   // screen of blank beside the tall ones. Masonry drops each into whichever
@@ -594,24 +358,8 @@ export function EconomyPage() {
   // grid is up — nothing they produce is rendered then.
   const focus: BuiltClass = isClass ? (sel as BuiltClass) : "office";
   const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
-  const COLOR: Record<BuiltClass, string> = {
-    office: "#3d6f9e", retail: "#a8562e", multifamily: "#4a7d5a", industrial: "#7a6a45",
-  };
 
-  const bal = marketBalance(e, focus);
-  // Availability is the vacancy the rest of this page already uses for
-  // balance, months-of-supply and the projection. Direct cityVac is the
-  // landlord empty-floor rate and sits on its frictional clamp for years
-  // in a shortage — plotting that is how each class looked like a ruler
-  // for twenty years while the market (sublet + empty) was the one that
-  // moved, or failed to.
-  const directNow = e.cityVac?.[focus] ?? openingVac(focus);
-  const vacNow = availability(e, focus);
-  const stock = e.stock?.[focus] ?? CITY_STOCK[focus];
-  const mos = monthsOfSupply(e, focus);
-  const sched = deliverySchedule(e, game.month, 4)[focus];
-  const proj = projectVacancy(e, focus, game.month, 36);
-  const subs = submarkets(game, parcels, bbls);
+  const subs = derive(game, "mq-blocks", () => submarkets(game, parcels, bbls, "block"), [parcels, bbls]);
   // The map's fly-to action, under a name that does not collide with the
   // class this page is focused on.
   const flyTo = useStore((s) => s.focus);
@@ -671,41 +419,7 @@ export function EconomyPage() {
   // Every x-axis on the page was computed as `game.month - <some length>`,
   // which was right only while the window was exactly 240 long. The first
   // point carries its own month; use it, and the labels follow the switch.
-  const xFrom = `${START_YEAR + Math.floor((tail[0]?.q ?? game.month) / 12)}`;
-  const xTo = `${START_YEAR + Math.floor(game.month / 12)}`;
   const spanYrs = Math.max(1, Math.round(((tail[tail.length - 1]?.q ?? game.month) - (tail[0]?.q ?? game.month)) / 12));
-  const vacSeries = tail.map((h) => (h.avail?.[focus] ?? h.vac?.[focus] ?? openingVac(focus)) * 100);
-  const directSeries = tail.map((h) => (h.vac?.[focus] ?? openingVac(focus)) * 100);
-  const rentSeries = tail.map((h) => h.rent?.[focus] ?? e.rentIdx[focus]);
-  // pre-v30 history has no effective series; fall back to asking so the two
-  // lines simply overlap until the concession machinery has lived a month
-  const effSeries = tail.map((h) => h.effRent?.[focus] ?? h.rent?.[focus] ?? e.rentIdx[focus]);
-  const capSeries = tail.map((h) => h.cap?.[focus] ?? e.capRate[focus]);
-  // the past twenty years of vacancy, then the next three of projection, on
-  // one axis — the join is where the pipeline takes over from the record
-  const vacWithProj = [...vacSeries, ...proj.map((v) => v * 100)];
-
-  // annual flows: completions against net absorption, last eight years
-  const flowYears: BarGroup[] = (() => {
-    const byYear = new Map<number, { abs: number; comp: number }>();
-    for (const h of hist) {
-      const yr = Math.floor(h.q / 12);
-      const cur = byYear.get(yr) ?? { abs: 0, comp: 0 };
-      cur.abs += h.abs?.[focus] ?? 0;
-      cur.comp += h.comp?.[focus] ?? 0;
-      byYear.set(yr, cur);
-    }
-    return [...byYear.entries()].slice(-8).map(([yr, v]) => ({
-      label: String((START_YEAR + yr) % 100).padStart(2, "0"),
-      bars: [{ v: v.abs, color: "#4a7d5a" }, { v: -v.comp, color: "#a8562e" }],
-    }));
-  })();
-
-  const pipeGroups: BarGroup[] = sched.map((sf, i) => ({
-    label: i === 0 ? "next 12m" : `yr ${i + 1}`,
-    bars: [{ v: sf, color: COLOR[focus] }],
-  }));
-
   // THE WINDOW SWITCH, and it only exists when it can do something.
   // Below month 240 the whole record IS the last twenty years, and a
   // control that redraws the identical chart is worse than no control —
@@ -727,7 +441,6 @@ export function EconomyPage() {
     </div>
   );
 
-  const pctFmt = (v: number) => `${v.toFixed(1)}%`;
   // square feet at whatever magnitude the data actually is — a 40,000 sf
   // pipeline printed as "0.0M" four times is not a chart, it is a blank
   const sfFmt = (v: number) => {
@@ -735,584 +448,84 @@ export function EconomyPage() {
     return a >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : a >= 1e4 ? `${Math.round(v / 1e3)}k` : a >= 1 ? `${Math.round(v / 100) / 10}k` : "0";
   };
 
-  const rateChart = (
-    <>
-      {/* THE RATE, WITH ITS HISTORY. Asked for twice. The series was already
-          being written — every EconHistoryPoint carries indexRate, and
-          recordHistory has been stamping one a month since month zero — and
-          nothing had ever drawn it. A single number tells you what money costs
-          today; the line tells you whether you are early or late, which is the
-          whole fix-or-float decision and most of the refinancing one.
-          The long-run rate is drawn alongside because the gap between them is
-          the thing to read: the cycle moves the index a point or two, the era
-          decides whether it is orbiting 3% or 13%. */}
-      {hist.length > 8 && (
-        <div className="page-section" style={{ marginTop: 12 }}>
-          <div className="page-section-head" title="Solid: base rate (loans price off it) · dashed: long-run rate">Rates</div>
-          {spanSwitch("Range")}
-          <LineChart
-            height={132}
-            series={[
-              { label: "Base rate %", color: "#8a4b2a", pts: tail.map((p) => p.indexRate) },
-              ...(tail.some((p) => p.rateRegime !== undefined)
-                ? [{ label: "Long-run rate %", color: "#8b8370", dashed: true,
-                     pts: tail.map((p) => p.rateRegime ?? p.indexRate) }]
-                : []),
-            ]}
-            yFmt={(v) => v.toFixed(1) + "%"}
-            xLabels={[monthLabel(tail[0].q), monthLabel(tail[tail.length - 1].q)]}
-            xAt={(i) => monthLabel(tail[i]?.q ?? 0)}
-          />
-          <MacroCharts hist={tail} />
-        </div>
-      )}
-
-    </>
-  );
-
   return (
     <div>
       {/* The headline strip — cycle, base rate, credit, costs, land — moved to
           City → Pulse, which is the one-screen read. This page is the depth
           behind it: pick a market, read it. */}
-      <ViewSwitch<Group>
+      <ViewSwitch<Stance>
         label="Markets"
-        on={grp}
-        set={setGrp}
+        on={sel}
+        set={setSel}
         views={[
-          { id: "sectors", label: "Sectors", title: "Space market by sector, stock against leased" },
-          { id: "rates", label: "Rates", title: "Base rate, credit window, employment, build costs, land" },
-          { id: "city", label: "City", title: "City economy, the city today, budget, debt and policy" },
-          { id: "record", label: "Record", title: "City Hall's record and the model" },
+          { id: "today", label: "Today", title: "All markets: rents, land, build cost, spread" },
+          ...CLASSES.map((k) => ({ id: k as Stance, label: SECTOR_LABEL[k] })),
+          { id: "land", label: "Land", title: "Land prices and land sales" },
+          { id: "money", label: "Money", title: "Base rate, lenders, cap rates" },
+          { id: "town", label: "Town", title: "Employment, pay, population, City Hall" },
         ]}
       />
-      {grp === "rates" && (hist.length > 8 ? rateChart : <div className="dim">None</div>)}
-      {grp === "city" && <>
-        {spanSwitch("Range")}
-        {/* WHAT MOVED THE CITY'S PRICES, each with its chain (whyReads.ts). */}
-        <div className="grid" style={{ marginTop: 6 }}>
-          <Row k="Base rate" v={`${e.indexRate.toFixed(2)}%`} why={<WhyButton id={rateWhy(game)} />} />
-          <Row k="Pay in town" v={`index ${(e.wageIdx ?? 1).toFixed(2)} · ${((e.unemployment ?? 0) * 100).toFixed(1)}% jobless`} why={<WhyButton id={wageWhy(game)} />} />
-          <Row k="Construction cost" v={`index ${(e.costIdx ?? 1).toFixed(2)}`} why={<WhyButton id={costWhy(game)} />} />
-          {e.gov && <Row k="City taxes" v={`property ${(e.gov.policy.propRate * 100).toFixed(2)}% · payroll ${(e.gov.policy.wageRate * 100).toFixed(2)}%`} why={<WhyButton id={taxWhy(game)} />} />}
-        </div>
-        <CityEconCharts tail={tail} spanYrs={spanYrs} />
-      </>}
-      {grp === "record" && <>
-        <CityHallRecord />
-        <div className="page-section">Model</div>
-        <div className="hint">
-          Employment → space demand (lagged) · offices, shops and sheds: rents are the leases signed, landlords price their own space · starts follow rent vs build cost · your deliveries count as supply
-        </div>
-      </>}
-      {grp === "sectors" && <>
-      {/* ---- the four markets, at a glance ---- */}
-      <div className="mkt-cards">
-        {/* The pseudo-card. No gauge, because the city has no availability
-            to track — its numbers are the level everything else is read
-            off. Clicking it swaps the class detail below for six city charts. */}
-        <button
-          className={"mkt-card" + (sel === "general" ? " mkt-card-on" : "")}
-          onClick={() => setSel("general")}
-        >
-          <div className="mkt-card-head">
-            <span className="mkt-card-name">City</span>
-            <span className="mono">{((e.population ?? 0) / 1000).toFixed(0)}k</span>
-          </div>
-          <div className="mkt-card-state">population</div>
-          <div className="mkt-card-sub mono">
-            {((e.jobs ?? 0) / 1000).toFixed(0)}k jobs · {((e.unemployment ?? 0) * 100).toFixed(1)}% unemployment
-          </div>
-        </button>
-        {CLASSES.map((k) => {
-          const b = marketBalance(e, k);
-          const v = availability(e, k);
-          const rentYoy = realRentYoy(e, k);
-          const rentWord = rentYoy > 0.025 ? "rising"
-            : rentYoy < -0.025 ? "falling"
-              : "flat";
-          // The stock has always been the denominator under the pipeline
-          // percentage on this card and the card never printed it, which made
-          // the four classes unreadable against each other: a 6% pipeline on
-          // 40M sf of office and the same 6% on 4M sf of industrial are not
-          // the same fact about the city.
-          const stockSf = e.stock?.[k] ?? CITY_STOCK[k];
-          const pipe = (e.pipeline?.[k] ?? 0) / stockSf;
-          // Each class runs its own cycle, and which part of it you are
-          // standing in changes what the same vacancy means.
-          const phase = e.sectorPhase?.[k] && e.sectorPhase[k] !== "steady"
-            ? `tenants ${e.sectorPhase[k] === "boom" ? "expanding" : "contracting"}` : null;
-          // THE SENTENCES, ON HOVER (CLEANUP_PLAN §3): the tile carries the
-          // four figures; the generated reads — the month's rent move and the
-          // cap rate's closed deals (propmarket.ts) — are its tooltip.
-          const why = [
-            `${SECTOR_LABEL[k]} · ${b.state} · availability ${(v * 100).toFixed(1)}% (a year ago ${((v - b.availCh) * 100).toFixed(1)}%)`,
-            `effective rents ${rentWord} · ${pctSigned(rentYoy)} real / 12m`,
-            phase,
-            `${sfFmt(stockSf)} sf stock · pipeline ${(pipe * 100).toFixed(1)}%`,
-            e.rentWhy?.[k],
-            capReadLine(e, k),
-          ].filter(Boolean).join("\n");
-          const at = (get: (h: EconHistoryPoint) => number | undefined) => tail.map((h) => get(h) ?? NaN);
-          return (
-            <button
-              key={k}
-              className={"mkt-card" + (sel === k ? " mkt-card-on" : "")}
-              onClick={() => setSel(k)}
-              title={why}
-            >
-              <div className="mkt-card-head">
-                <span className="mkt-card-name">{SECTOR_LABEL[k]}</span>
-              </div>
-              <div className={"mkt-card-state" + (phase && e.sectorPhase?.[k] === "bust" ? " neg" : "")}>{b.state}</div>
-              <div className="cl-figs">
-                <div className="cl-fig">
-                  <span className="cl-fig-k">Vacancy</span>
-                  <span className={"cl-fig-v mono" + (b.soft ? " neg" : "")}>{(v * 100).toFixed(1)}%</span>
-                  <Spark pts={at((h) => h.avail?.[k] ?? h.vac?.[k])} w={56} h={14} />
-                </div>
-                {(() => {
-                  // WHAT THE MARKET PAYS, ON ITS BASIS AND GROSS (owner, 2026-11-18):
-                  // a triple-net rent shows the average bill on top and the gross
-                  // the tenant pays; a full-service or gross rent is the gross.
-                  const rent = e.rentIdx[k], nnn = LEASE_BASIS[k].short === "NNN";
-                  const bill = classExpensePsf(e, k, rent), gross = grossRent(e, k, rent);
-                  const tip = `Asking rent, $/sf/yr: ${LEASE_BASIS[k].long}.`
-                    + (nnn ? ` Tenants also pay about $${bill.total.toFixed(2)}/sf/yr of operating cost and tax (about $${gross.toFixed(2)} gross).`
-                      : ` It covers about $${bill.total.toFixed(2)}/sf/yr of operating cost and tax the landlord pays.`);
-                  return (
-                    <div className="cl-fig" title={tip}>
-                      <span className="cl-fig-k">Rent $/sf/yr · {LEASE_BASIS[k].short}</span>
-                      <span className={"cl-fig-v mono" + (rentYoy < -0.025 ? " neg" : "")}>${rent.toFixed(0)}</span>
-                      <Spark pts={at((h) => h.rent?.[k])} w={56} h={14} />
-                    </div>
-                  );
-                })()}
-                {/* TWO RENTS, NOT FOUR (owner, 2026-11-30): beside the market's
-                    rent on its own basis, what the landlord keeps: the effective
-                    rent (asking less free rent and fit-out) net of the operating
-                    cost and tax the landlord pays, on the expense model the engine
-                    prices with (classExpensePsf, netEquivalentRent). */}
-                {(() => {
-                  const eff = e.effRentIdx?.[k] ?? e.rentIdx[k];
-                  const net = netEquivalentRent(e, k, eff);
-                  const paid = LEASE_BASIS[k].short === "NNN" ? 0 : classExpensePsf(e, k, eff).total;
-                  const tip = `Effective rent, landlord's net, $/sf/yr: asking $${e.rentIdx[k].toFixed(2)} less free rent and fit-out = $${eff.toFixed(2)}`
-                    + (paid > 0
-                      ? `, less about $${paid.toFixed(2)} of operating cost and tax the landlord pays (${LEASE_BASIS[k].short} lease).`
-                      : `; the tenant pays operating cost and tax on top (${LEASE_BASIS[k].short} lease).`)
-                    + " Before the management fee and capital reserves.";
-                  return (
-                    <div className="cl-fig" title={tip}>
-                      <span className="cl-fig-k">Effective (landlord's net)</span>
-                      <span className={"cl-fig-v mono" + (eff < 0.85 * e.rentIdx[k] ? " neg" : "")}>${net.toFixed(0)}</span>
-                      <Spark pts={at((h) => h.effRent?.[k] ?? h.rent?.[k])} w={56} h={14} />
-                    </div>
-                  );
-                })()}
-                <div className="cl-fig">
-                  <span className="cl-fig-k">Cap</span>
-                  <span className="cl-fig-v mono">{e.capRate[k].toFixed(2)}%</span>
-                  <Spark pts={at((h) => h.cap?.[k])} w={56} h={14} />
-                </div>
-                {/* WHAT BUILDING COSTS, AND WHETHER IT PAYS (owner, 2026-11-30):
-                    the city's own build cost per rentable foot, ex land
-                    (dev.ts classBuildCostPsfRentable, the cost the town's
-                    value-to-replacement brake reads), and the landlord's net
-                    at today's occupancy over it: yield on cost. Above the cap
-                    beside it, a new building is worth more than it costs. */}
-                {(() => {
-                  const cost = classBuildCostPsfRentable(e, k as any);
-                  const eff = e.effRentIdx?.[k] ?? e.rentIdx[k];
-                  const net = netEquivalentRent(e, k, eff);
-                  const yoc = cost > 0 ? net * (1 - v) / cost : 0;
-                  const cap = e.capRate[k] / 100;
-                  return (<>
-                    <div className="cl-fig" title="Cost to build a new low-rise building of this class today, per rentable square foot: hard cost, soft cost and contingency. Excludes land.">
-                      <span className="cl-fig-k">Build cost $/sf</span>
-                      <span className="cl-fig-v mono">${cost.toFixed(0)}</span>
-                    </div>
-                    <div className="cl-fig" title={`Yield on cost for a TYPICAL new building: the class's average landlord's net $${net.toFixed(2)} × ${((1 - v) * 100).toFixed(1)}% occupied ÷ build cost $${cost.toFixed(2)}, excluding land and the management fee. The average rent is the whole standing stock's, old and new; a new building on a good lot lets at more (Rent by grade, below), so builders still start schemes where this reads under the ${e.capRate[k].toFixed(2)}% cap. "Starts at" is what the ones under construction actually showed.`}>
-                      <span className="cl-fig-k">Yield on cost · typical</span>
-                      <span className={"cl-fig-v mono" + (yoc < cap ? " neg" : "")}>{(yoc * 100).toFixed(2)}%</span>
-                    </div>
-                    {(() => {
-                      // WHAT THE BUILDINGS GOING UP ACTUALLY PENCILLED AT (2026-12-03): each
-                      // job's own pro forma the day it broke ground (dev.ts breakCityGround,
-                      // `yoc`), by its feet of this class. Beside the typical read, so a
-                      // pipeline over a red yield is explained, not a contradiction.
-                      let w = 0, x = 0;
-                      for (const j of game.cityJobs ?? []) {
-                        if (j.yoc === undefined) continue;
-                        const sf = j.sf * (j.mix ? (j.mix[k] ?? 0) : j.use === k ? 1 : 0);
-                        if (sf > 0) { w += sf; x += sf * j.yoc; }
-                      }
-                      if (!(w > 0)) return null;
-                      return (
-                        <div className="cl-fig" title="The yield on cost the buildings now under construction showed in their own pro formas the day they broke ground (land included), weighted by their feet of this class.">
-                          <span className="cl-fig-k">Starts at</span>
-                          <span className="cl-fig-v mono">{(x / w).toFixed(2)}%</span>
-                        </div>
-                      );
-                    })()}
-                  </>);
-                })()}
-                <div className="cl-fig">
-                  <span className="cl-fig-k">Pipeline</span>
-                  <span className={"cl-fig-v mono" + (pipe > 0.05 ? " neg" : "")}>{(pipe * 100).toFixed(1)}%</span>
-                </div>
-                {/* RENT BY BUILDING GRADE (owner, 2026-12-01): one number per
-                    class hides a two-tier market. Each grade's market rent
-                    ($/sf/yr) is the space-weighted mean over every standing
-                    building of the class (value.ts marketRentPsfYr at its
-                    score's grade, buildingGrade: C under 50, B 50-71, A 72-89,
-                    Trophy 90+). The band swings alone (econ.bands) are what is
-                    left after the address is priced, not a rent. */}
-                {(() => {
-                  const byGrade = gradeRents[k];
-                  if (!byGrade) return null;
-                  const parts = (["C", "B", "A", "Trophy"] as const).map((gr) => byGrade[gr] ? `${gr} $${byGrade[gr]!.toFixed(0)}` : null).filter(Boolean);
-                  if (!parts.length) return null;
-                  return (
-                    <div className="cl-fig" style={{ gridColumn: "1 / -1" }} title="Market rent by building grade, $/sf/yr: every standing building of the class, weighted by its space. Grade is the score a tenant shops on: location plus the building.">
-                      <span className="cl-fig-k">Rent by grade</span>
-                      <span className="cl-fig-v mono" style={{ fontSize: 12 }}>{parts.join(" · ")}</span>
-                    </div>
-                  );
-                })()}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-      <div className="mkt-cards mkt-cards-aux">
-        {/* THE TWO MARKETS THAT ARE NOT SPACE MARKETS, on the same rail as the
-            four that are — because they are read the same way and at the same
-            moment. Land has no vacancy to gauge;
-            the twelve-month move is its state. The banks have no rent; the
-            credit window IS their state, and it is the multiplier on the next
-            advance rate anybody in this town gets quoted. */}
-        {(() => {
-          const h = e.history ?? [];
-          const yoy = h.length > 12 ? e.landIdx / h[h.length - 13].landIdx - 1 : 0;
-          // DESKS THAT STILL QUOTE. A lender in receivership carries a capital
-          // ratio that has already gone through the floor — measured, one sat
-          // at −47% of book — and it is not a warning about anything, because
-          // nothing new is ever written there again. The number worth putting
-          // on a card is how close the WEAKEST LIVE desk is to the same fate.
-          const banks = (game.lenders ?? []).filter((l) => l.failedM === undefined);
-          const failed = (game.lenders ?? []).length - banks.length;
-          const worst = banks.length
-            ? banks.reduce((a, l) => Math.min(a, capitalRatio(l) / targetCapital(l.name)), Infinity) : 0;
-          return (
-            <>
-              <button className={"mkt-card" + (sel === "land" ? " mkt-card-on" : "")} onClick={() => setSel("land")}>
-                <div className="mkt-card-head">
-                  <span className="mkt-card-name">Land</span>
-                  <span className="mono">{(e.landIdx * 100).toFixed(0)}</span>
-                </div>
-                <div className={"mkt-card-state" + (yoy < -0.02 ? " neg" : "")}>
-                  {yoy > 0.06 ? "rising fast" : yoy > 0.015 ? "rising" : yoy < -0.06 ? "falling fast"
-                    : yoy < -0.015 ? "easing" : "flat"}
-                </div>
-                <div className="mkt-card-sub mono">
-                  {pctSigned(yoy)} / 12m
-                </div>
-              </button>
-              {/* The card exists while there is a lending market to read at
-                  all — including a street where every desk has been seized,
-                  which is the single most important thing the page could be
-                  telling you. Only the "weakest" figure skips the dead ones. */}
-              {(game.lenders ?? []).length > 0 && (
-                <button className={"mkt-card" + (sel === "banks" ? " mkt-card-on" : "")} onClick={() => setSel("banks")}>
-                  <div className="mkt-card-head">
-                    <span className="mkt-card-name">Banks</span>
-                    <span className="mono">{Math.round(e.creditIdx * 100)}%</span>
-                  </div>
-                  <div className={"mkt-card-state" + (e.creditIdx < 0.72 ? " neg" : "")}>
-                    credit {creditWord(e.creditIdx ?? 1)}
-                  </div>
-                  <div className="mkt-card-sub mono">
-                    {banks.length} lender{banks.length === 1 ? "" : "s"} active
-                    {failed ? ` · ${failed} failed` : ""}
-                    {banks.length ? ` · weakest ${worst.toFixed(2)}× capital target` : " · none lending"}
-                  </div>
-                </button>
-              )}
-              {/* THE TRADES and THE BOARD — what fills the space, and how much
-                  of it the city will let anyone build. */}
-              {(() => {
-                const ph = game.econ.industryPhase ?? {};
-                const booms = Object.values(ph).filter((p) => p === "boom").length;
-                const busts = Object.values(ph).filter((p) => p === "bust").length;
-                return (
-                  <button className={"mkt-card" + (sel === "employers" ? " mkt-card-on" : "")} onClick={() => setSel("employers")}>
-                    <div className="mkt-card-head">
-                      <span className="mkt-card-name">Employers</span>
-                      <span className="mono">{booms}↑ {busts}↓</span>
-                    </div>
-                    <div className={"mkt-card-state" + (busts > booms ? " neg" : "")}>
-                      {busts > booms ? "contracting" : booms > busts ? "hiring" : "steady"}
-                    </div>
-                    <div className="mkt-card-sub mono">{booms} hiring · {busts} contracting</div>
-                  </button>
-                );
-              })()}
-              {/* THE FIRM BOOKS (economy.ts): every industry's jobs, sales and
-                  margin, and who buys from whom. */}
-              {(() => {
-                const rows = economyByIndustry(game);
-                if (!rows) return null;
-                const out = rows.reduce((a, r) => a + r.output, 0);
-                const ex = rows.reduce((a, r) => a + r.exports, 0);
-                const firms = rows.reduce((a, r) => a + r.firms, 0);
-                return (
-                  <button className={"mkt-card" + (sel === "industries" ? " mkt-card-on" : "")} onClick={() => useStore.getState().setPage("industries")}>
-                    <div className="mkt-card-head">
-                      <span className="mkt-card-name">Industries</span>
-                      <span className="mono">{rows.length}</span>
-                    </div>
-                    <div className="mkt-card-state">{(ex / (out || 1) * 100).toFixed(0)}% sold out of town</div>
-                    <div className="mkt-card-sub mono">{firms.toLocaleString()} firms · ${((out * 12) / 1e9).toFixed(1)}B sales</div>
-                  </button>
-                );
-              })()}
-              {(() => {
-                const { up, down } = boardClimate(game);
-                const filed = pendingHearings(game).length;
-                return (
-                  <button className={"mkt-card" + (sel === "districts" ? " mkt-card-on" : "")} onClick={() => setSel("districts")}>
-                    <div className="mkt-card-head">
-                      <span className="mkt-card-name">Districts</span>
-                      <span className="mono">{up}↑ {down}↓</span>
-                    </div>
-                    <div className={"mkt-card-state" + (down > up ? " neg" : "")}>
-                      {up + down === 0 ? "no rezonings" : up > down ? "net upzoning" : up < down ? "net downzoning" : "mixed"}
-                    </div>
-                    <div className="mkt-card-sub mono">rezonings · 5 yrs{filed ? ` · ${filed} of yours pending` : ""}</div>
-                  </button>
-                );
-              })()}
-            </>
-          );
-        })()}
-      </div>
-
-      {(sel === "general" || isClass) && spanSwitch("Range")}
-
-      {/* ---- the general view: the city's six series, or one class in depth ---- */}
-      {/* The four stock-vs-leased charts are the city's view: all four
-          markets side by side belong under The city, not repeated under each
-          class's own card (the owner's call, 2026-10-15). */}
-      {sel === "general" && (
-        <StockVsLeased tail={tail} live={e} xFrom={xFrom} xTo={xTo} spanYrs={spanYrs} />
-      )}
-      {sel === "land" && (
-        <div className="grid" style={{ marginTop: 6 }}>
-          <Row k="Land index" v={(e.landIdx * 100).toFixed(0)} why={<WhyButton id={landWhy(game)} />} />
-        </div>
-      )}
-      {sel === "land" && <LandValueChart />}
-      {sel === "banks" && <TheBanks />}
-      {sel === "employers" && <Employers />}
-      {sel === "industries" && <Industries />}
-      {sel === "districts" && <Districts />}
-      {isClass && <>
-      <div className="page-section" title={bal.note}>{SECTOR_LABEL[focus]} · {bal.state}</div>
-      <div className="grid" style={{ marginTop: 6 }}>
-        <Row k="Inventory" v={`${(stock / 1e6).toFixed(1)}M sf`} />
-        <Row k="Vacant space" v={`${((stock * vacNow) / 1e6).toFixed(2)}M sf · ${(vacNow * 100).toFixed(1)}% available · ${bal.availCh >= 0 ? "+" : "−"}${Math.abs(bal.availCh * 100).toFixed(1)} pts on a year · package ${(bal.pkg * 100).toFixed(1)}% of face`} bad={bal.soft} strong
-          why={<WhyButton id={vacWhy(game, focus)} />} />
-        {Math.abs(vacNow - directNow) > 0.003 && (
-          <Row
-            k="Direct vacancy"
-            v={`${(directNow * 100).toFixed(1)}% · frictional floor ${(residenceVac(e, focus) * 100).toFixed(1)}%`}
-            strong={directNow <= residenceVac(e, focus) + 1e-6}
-          />
-        )}
-        {(() => {
-          // Same YoY tell as the top bar — for the focused class on this page.
-          if (hist.length <= 12) return null;
-          const then = hist[hist.length - 13]?.avail?.[focus]
-            ?? hist[hist.length - 13]?.vac?.[focus]
-            ?? vacNow;
-          const dpp = (vacNow - then) * 100;
-          return (
-            <Row
-              k="Vacancy Δ / yr"
-              v={`${dpp >= 0 ? "+" : ""}${dpp.toFixed(1)} pp`}
-              bad={dpp >= 2}
-              strong={Math.abs(dpp) >= 1}
-            />
-          );
-        })()}
-        {(() => {
-          // THE SHORTAGE (MDGA phase 6). Requirement looking for space the
-          // city has no suite for — the looking book over housable stock.
-          // When this is positive the market is short of floor, rents carry
-          // the queue, and the next cranes belong in this class.
-          const unmet = Math.max(0, (e.pool?.[focus] ?? 0) - housableStock(e, focus));
-          if (!(unmet > stock * 0.002)) return null;
-          return (
-            <Row
-              k="Unhoused demand"
-              v={`${(unmet / 1e6).toFixed(2)}M sf · ${((unmet / Math.max(1, stock)) * 100).toFixed(1)}% of stock`}
-              bad
-              strong
-              title="Tenant demand with no suitable space"
-            />
-          );
-        })()}
-        {/* THE DEMAND LEDGER. Letters still come from a finite looking book,
-            not from empty floors: a tour is a firm in the looking pool whose
-            broker put the building first (streetRolls.ts shop).
-            They are no longer PRINTED here — two intermediate stocks the
-            player cannot act on directly, on a page whose job is the tells
-            they can. The tells they can act on stay: what is let, and whether
-            the city wants more floors than it has. */}
-        {(() => {
-          const occ = e.occupied?.[focus] ?? stock * (1 - directNow);
-          const struct = e.structTight?.[focus] ?? 0;
-          return (
-            <>
-              <Row k="Occupied" v={`${(occ / 1e6).toFixed(2)}M sf`} />
-              {struct > 0.02 && (
-                <Row
-                  k="Unmet structural demand"
-                  v={`${(struct * 100).toFixed(1)}% of stock`}
-                  bad
-                />
-              )}
-            </>
-          );
-        })()}
-        <Row k="Under construction" v={`${((e.pipeline?.[focus] ?? 0) / 1e6).toFixed(2)}M sf · ${(((e.pipeline?.[focus] ?? 0) / stock) * 100).toFixed(1)}% of stock`} bad={(e.pipeline?.[focus] ?? 0) / stock > 0.05} />
-        <Row k="Net absorption (12m)" v={`${(e.absorb12?.[focus] ?? 0) >= 0 ? "+" : ""}${((e.absorb12?.[focus] ?? 0) / 1e6).toFixed(2)}M sf`} bad={(e.absorb12?.[focus] ?? 0) < 0} />
-        <Row k="Completions (12m)" v={`${((e.completions12?.[focus] ?? 0) / 1e6).toFixed(2)}M sf`} />
-        <Row
-          k="Months of supply"
-          v={mos === null
-            ? "n/a · negative absorption"
-            : `${mos.toFixed(0)} months (vacancy + pipeline)`}
-          bad={mos === null || mos > 60}
+      {sel === "today" && (
+        <MarketsToday
+          openClass={(k) => setSel(k)}
+          openBanks={() => setSel("money")}
+          openRates={() => setSel("money")}
+          openCity={() => setSel("town")}
         />
-        {/* "93% off its long-run base" reads as a discount when the rent is
-            nearly double it. Say which way it has gone. */}
-        <Row k="Rent" v={(() => {
-          const d = ((e.rentIdx[focus] / RENT_BASE[focus]) - 1) * 100;
-          return `$${e.rentIdx[focus].toFixed(2)}/sf · ${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(0)}% vs long-run base`;
-        })()} why={<WhyButton id={rentWhy(game, focus)} />} />
-        <Row k="Cap rate" v={capReadLine(e, focus) ?? `${e.capRate[focus].toFixed(2)}%`} why={<WhyButton id={capWhy(game, focus)} />}
-          title="Yield on NOI after property tax. The Build desk divides NOI before tax by this cap plus the tax rate: the same value." />
-        {/* THE CAP AGAINST THE BASE RATE (owner, 2026-11-12: "people using the
-            10 year to price cap rates"): the spread buyers are getting over
-            the rate, and what their loans cost. The cap is still the market's
-            read; this only says it the way a buyer thinks it. */}
-        <Row k="Cap vs base rate" v={(() => {
-          const cap = e.capRate[focus], base = e.indexRate, debt = e.capRead?.[focus]?.debt;
-          return `${cap.toFixed(2)}% = base ${base.toFixed(2)}% + ${(cap - base).toFixed(2)} pts${debt !== undefined ? ` · buyers' loans ${debt.toFixed(1)}%` : ""}`;
-        })()}
-          title="The spread over the base rate is what buyers want for owning the building over lending at the rate: the return their own money asks, less the rent growth they expect, plus the building's running capital" />
-        {(() => {
-          const history = e.history ?? [];
-          const yearAgo = history.length > 12 ? history[history.length - 13] : undefined;
-          const now = (e.effRentIdx?.[focus] ?? e.rentIdx[focus]) / Math.max(0.01, e.cpi ?? 1);
-          const then = yearAgo
-            ? (yearAgo.effRent?.[focus] ?? yearAgo.rent?.[focus] ?? e.rentIdx[focus]) / Math.max(0.01, yearAgo.cpi ?? 1)
-            : now;
-          const move = now / Math.max(0.01, then) - 1;
-          return <Row
-            k="Effective rent trend"
-            v={`${move >= 0 ? "+" : ""}${(move * 100).toFixed(1)}% real / 12 mo · `
-              + (move > 0.025 ? "rising" : move < -0.025 ? "falling" : "flat")}
-            bad={move < -0.025}
-            strong
-          />;
-        })()}
-        {/* The concession dial, read out loud. Face rates are sticky by design
-            (ECONOMY.md §2c) — this row is where the market tells the truth
-            before asking admits it. */}
-        {(() => {
-          const c = e.concIdx?.[focus] ?? 0;
-          const off = c * 14;
-          return <Row k="Concessions"
-            v={c < 0.05 ? "none"
-              : `~${off.toFixed(0)}% under asking (free rent + TI)${c > 0.7 ? " · deep" : ""}`}
-            bad={c > 0.7} />;
-        })()}
-      </div>
+      )}
+      {sel === "money" && <>
+        {spanSwitch("Range")}
+        <MarketsMoney all={span === "all"} openCapital={() => useStore.getState().setPage("debt")} />
+        <details className="mq-fold">
+          <summary>Lender financials, credit window, build cost</summary>
+          <MacroCharts hist={tail} />
+          <TheBanks />
+        </details>
+      </>}
+      {sel === "town" && <>
+        {spanSwitch("Range")}
+        <TownView tail={tail} spanYrs={spanYrs} />
+        <details className="mq-fold">
+          <summary>Employers</summary>
+          <Employers />
+        </details>
+        <details className="mq-fold">
+          <summary>Districts and civic works</summary>
+          <Districts />
+          <TownWorks />
+        </details>
+        <details className="mq-fold">
+          <summary>Central bank and City Hall</summary>
+          <CentralBankBox />
+          <CityHallBox record={false} />
+          <CityHallRecord />
+          <div className="page-section">Model</div>
+          <div className="hint">
+            Employment → space demand (lagged) · offices, shops and sheds: rents are the leases signed, landlords price their own space · starts follow rent vs build cost · your deliveries count as supply
+          </div>
+        </details>
+      </>}
+      {isClass && spanSwitch("Range")}
 
+      {sel === "land" && <MarketsLand />}
+      {isClass && <>
+      <MarketTab k={focus} all={span === "all"}
+        openIndustries={() => useStore.getState().setPage("industries")}
+        openPortfolio={() => useStore.getState().setPage("portfolio")}
+        openBanks={() => setSel("money")} />
+      {focus === "multifamily" && (
+        <details className="mq-fold">
+          <summary>Mainland rental housing and households</summary>
+          <MainlandHousing />
+        </details>
+      )}
+      {/* The lists behind the figures: who is building what, the permits
+          filed, the developers, the submarkets and the tenants. Folded so the
+          page itself stays two screens (MARKETS_PLAN M4). */}
+      <details className="mq-fold">
+        <summary>Construction pipeline, permits, developers, districts, largest tenants</summary>
       <div className="chart-grid chart-masonry" ref={masonry}>
         <div className="chart-cell">
-          <div className="chart-title">Vacancy · {spanYrs} yr{spanYrs === 1 ? "" : "s"} history, 3 yr projection</div>
-          {/* The projection is appended to whatever history is selected, and
-              `split` is where the record stops — so it stays the length of
-              vacSeries and the dotted join lands on the right month in both
-              windows. The left x-label is the first point's own month rather
-              than `game.month - 240`, which only agreed with the data while
-              the window was exactly 240 long. */}
-          <LineChart
-            series={[
-              { label: "availability", color: COLOR[focus], pts: vacWithProj },
-              ...(vacSeries.some((v, i) => Math.abs(v - directSeries[i]) > 0.35)
-                ? [{
-                    label: "direct vacancy",
-                    color: "#8b8370",
-                    dashed: true as const,
-                    pts: [...directSeries, ...Array.from({ length: proj.length }, () => directSeries[directSeries.length - 1] ?? 0)],
-                  }]
-                : []),
-            ]}
-            yFmt={pctFmt}
-            split={vacSeries.length}
-            xLabels={[xFrom, `${START_YEAR + Math.floor((game.month + 36) / 12)}`]}
-          />
-          <div className="chart-note">
-            Projection: current pipeline at current absorption, no new starts. Availability = vacant + sublet. Dashed: direct vacancy.
-          </div>
-          {/* THE MARKET BY QUALITY (TENANT_TIERS_PLAN.md): which floors the vacancy is in. */}
-          {(() => {
-            const rows = bandTable(game.econ, focus).filter((r) => r.stock > 0);
-            if (!rows.length) return null;
-            return (
-              <>
-                <div className="hint" style={{ marginTop: 8 }}>By building score · market stock</div>
-                {focus !== "multifamily" && (() => {
-                  // How many firms that floor is: occupied over the average lease (plates.ts sizeMean).
-                  const avg = sizeMean(focus);
-                  const n = Math.round((game.econ.occupied?.[focus] ?? 0) / avg);
-                  const pop = Math.max(1, game.econ.population ?? 1);
-                  return (
-                    <div className="hint">
-                      ~{n.toLocaleString()} {focus === "retail" ? "shops" : "firms"} · avg {Math.round(avg).toLocaleString()} sf
-                      {" "}· {(1000 * n / pop).toFixed(1)} per 1,000 residents
-                    </div>
-                  );
-                })()}
-                <table className="mini-table mono" style={{ width: "100%", fontSize: 12 }}>
-                  <thead><tr><th style={{ textAlign: "left" }}>Score</th><th>Floor</th><th>Vacant</th><th>Rent vs class</th></tr></thead>
-                  <tbody>
-                    {rows.map((r) => (
-                      <tr key={r.lo}>
-                        <td style={{ textAlign: "left" }}>{r.lo}–{r.lo + 10}</td>
-                        <td style={{ textAlign: "right" }}>{sfFmt(r.stock)}</td>
-                        <td style={{ textAlign: "right" }} className={r.vac > (game.econ.cityVac?.[focus] ?? 0) + 0.03 ? "neg" : ""}>{(r.vac * 100).toFixed(1)}%</td>
-                        <td style={{ textAlign: "right" }}>{pctSigned(r.rent - 1)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <div className="chart-note">Score 1-100: location + building quality</div>
-              </>
-            );
-          })()}
-        </div>
-        <div className="chart-cell">
-          <div className="chart-title">Pipeline by delivery year</div>
-          {sched.some((v) => v > 0)
-            ? <BarChart groups={pipeGroups} yFmt={sfFmt} />
-            : <div className="dim" style={{ padding: "26px 0" }}>None</div>}
-          <div className="chart-note">SF under construction by delivery year</div>
           {/* THE CRANES BEHIND THE BARS. "400k sf is coming" is a different
               fact when one tower is most of it than when twenty infills are —
               one delivery date to watch against twenty you can ignore. These
@@ -1439,119 +652,23 @@ export function EconomyPage() {
             );
           })()}
         </div>
-        <div className="chart-cell">
-          <div className="chart-title">Absorption vs completions, per year</div>
-          <BarChart groups={flowYears} yFmt={sfFmt} />
-          <div className="chart-note">Green: net absorption · orange: completions</div>
-        </div>
-        <div className="chart-cell">
-          <div className="chart-title">Asking rent, effective rent, cap rate</div>
-          <LineChart series={[
-            { label: "asking", color: COLOR[focus], pts: rentSeries },
-            { label: "effective", color: "#7d8a96", pts: effSeries, dashed: true },
-          ]} yFmt={(v) => `$${v.toFixed(0)}`} height={92}
-            xLabels={[xFrom, xTo]} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <LineChart series={[{ label: "cap", color: "#8a5620", pts: capSeries, dashed: true }]} yFmt={pctFmt} height={92}
-            xLabels={[xFrom, xTo]} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-          <div className="chart-note">Effective = asking less free rent and TI · cap rate below</div>
-        </div>
-        <>
-          {/* TWO CHARTS, TWO CAPTIONS — and now two cells, so the masonry can
-              put the concession gap in whichever column has room for it.
-              This cell had one title and one note covering both, and the note
-              gave the bottom chart a single compressed sentence. The owner
-              screenshotted the cell asking what it was — and what they had
-              screenshotted was the CONCESSION GAP, the line that sits at 14%,
-              collapses to nothing for twenty years and climbs back. Nothing on
-              the page said what a concession gap is. Each chart now carries its
-              own heading and its own note, directly above and below itself. */}
-          {(() => {
-            // The annual bars in the cell to the left show the FLOWS; this
-            // pair shows the stocks. Running totals of the same abs/comp
-            // series — when the delivered line pulls away from the absorbed
-            // line, the widening wedge between them is the vacancy the market
-            // has to eat, and you can see which blade of the scissors cut.
-            let a = 0, c = 0;
-            const absCum: number[] = [], compCum: number[] = [];
-            for (const h of tail) {
-              a += h.abs?.[focus] ?? 0; c += h.comp?.[focus] ?? 0;
-              absCum.push(a); compCum.push(c);
-            }
-            // The effective-vs-asking gap as ONE line, in per cent off asking.
-            // The cell above charts the same pair, but the gap is the signal
-            // and reading it off the distance between two lines hides its shape.
-            const gap = tail.map((h) => {
-              const ask = h.rent?.[focus] ?? 0;
-              return ask > 0 ? Math.max(0, 1 - (h.effRent?.[focus] ?? ask) / ask) * 100 : 0;
-            });
-            const xl: [string, string] = [xFrom, xTo];
-            return (<>
-              <div className="chart-cell">
-              <div className="chart-title">Cumulative absorption vs completions</div>
-              <LineChart height={92} series={[
-                { label: "absorbed", color: "#4a7d5a", pts: absCum },
-                { label: "delivered", color: "#a8562e", pts: compCum, dashed: true },
-              ]} yFmt={sfFmt} zeroBase xLabels={xl} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-              <div className="chart-note">Solid: absorbed · dashed: delivered · dashed above solid = oversupply</div>
-              </div>
-              <div className="chart-cell">
-              <div className="chart-title">Concessions</div>
-              <LineChart height={92} series={[{ label: "concession gap", color: "#7d8a96", pts: gap }]}
-                yFmt={pctFmt} zeroBase xLabels={xl} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-              {/* WHAT THE OWNER WAS LOOKING AT. This is the line that opens to
-                  about a third, falls to nothing, and climbs back — and until
-                  now the page assumed the reader already knew what a concession
-                  is. It used to top out at 14% because the index said so and
-                  the index had not been measured against the leasing desk; see
-                  CONC_DEPTH in engine/market.ts. */}
-              <div className="chart-note">% off asking from free rent and TI · 0% landlord market, 30% max · leads asking rent</div>
-              </div>
-            </>);
-          })()}
-        </>
       </div>
 
-      {/* ---- submarkets ---- */}
-      <div className="page-section">Submarkets · {SECTOR_LABEL[focus]}</div>
-      <table className="tbl">
-        <thead>
-          <tr>
-            <th>Neighbourhood</th><th className="num">Inventory</th><th className="num">Vacancy</th>
-            <th className="num">vs city</th><th className="num">Avg rent</th><th className="num">Demand</th>
-            <th className="num">Vacant lots</th><th>Read</th>
-          </tr>
-        </thead>
-        <tbody>
-          {subs.map((m) => {
-            const leg = m.legs[focus];
-            if (leg.sf < 20000) return null;
-            const v = legVacancy(leg);
-            const d = v - vacNow;
-            return (
-              <tr key={m.district} style={{ cursor: "default" }}>
-                <td>{m.name}</td>
-                <td className="num">{(leg.sf / 1e6).toFixed(2)}M sf</td>
-                <td className={"num" + (d > 0.03 ? " neg" : "")}>{(v * 100).toFixed(1)}%</td>
-                <td className="num dim">{d >= 0 ? "+" : ""}{(d * 100).toFixed(1)} pts</td>
-                <td className="num">${legRent(leg).toFixed(2)}</td>
-                <td className="num">{legDemand(leg).toFixed(0)}</td>
-                <td className="num">{m.vacantLots}</td>
-                <td className="dim">
-                  {d < -0.02 ? "tighter than town"
-                    : d > 0.04 ? "softer than town"
-                    : "with the town"}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {focus !== "multifamily" && <LargestTenants use={focus} label={SECTOR_LABEL[focus]} />}
+      {/* ---- districts (MARKETS_PLAN M7): the map replaces the submarket table ---- */}
+      <div className="page-section">Districts · {SECTOR_LABEL[focus]}</div>
+      <DistrictMap k={focus} parcels={parcels} subs={subs} />
+      {focus !== "multifamily" && <LargestTenants use={focus} label={SECTOR_LABEL[focus]} n={5} />}
+      </details>
       </>}
 
-      {/* Block-level drift and the civic works are geography, so they ride
-          with the Districts stance rather than under every market. */}
-      {sel === "districts" && (() => {
+    </div>
+  );
+}
+
+/** Block-level demand drift and the civic works, under Town › Districts. */
+function TownWorks() {
+  const game = useStore((s) => s.game)!;
+  return (() => {
         const emergent = Object.values(game.blockE ?? {});
         if (!emergent.length) return null;
         const abs = emergent.map((d) => Math.abs(d));
@@ -1610,11 +727,7 @@ export function EconomyPage() {
             
           </>
         );
-      })()}
-
-      </>}
-    </div>
-  );
+  })();
 }
 
 /**
@@ -1648,8 +761,3 @@ export function EconomyPage() {
  * this table cannot disagree with a deal card.
  */
 
-/** A series at 100 on its first finite point, so two indices read against each other. */
-function rebase100(v: number[]): number[] {
-  const b0 = v.find((x) => Number.isFinite(x) && x > 0) ?? 1;
-  return v.map((x) => (x / b0) * 100);
-}

@@ -243,17 +243,16 @@ function Defs() {
 
 /**
  * DIRT. The lot, and over it what the zoning would let stand there (the
- * planner's own arithmetic, dev.ts maxBuildable), a job under way as far as it
- * has got, or the ground lessee's building.
+ * planner's own arithmetic, dev.ts maxBuildable) or the ground lessee's
+ * building. (A job under way has its own stage: file/JobStage.tsx.)
  */
-export const LotView = memo(function LotView({ f, dev, lessee }: {
+export const LotView = memo(function LotView({ f, lessee }: {
   f: FileRead;
-  dev: { floors: number; sf: number; use: string; progress: number } | null;
   lessee: { floors: number; sf: number } | null;
 }) {
   const rec = f.rec;
   const mb = maxBuildable(rec);
-  const shown = dev ?? (lessee ? { ...lessee, use: "office", progress: 1 } : null);
+  const shown = lessee ? { ...lessee, use: "office", progress: 1 } : null;
   const floors = Math.max(1, shown ? shown.floors : mb.floors);
   const plate = shown ? shown.sf / Math.max(1, shown.floors) : rec.lotArea * mb.coverage;
   const lot = Math.max(600, rec.lotArea);
@@ -276,7 +275,7 @@ export const LotView = memo(function LotView({ f, dev, lessee }: {
       <Defs />
       <polygon className="pf-street" points={pts([g.T(-0.1, -0.55, 0), g.T(1.1, -0.55, 0), g.T(1.1, 0, 0), g.T(-0.1, 0, 0)])} />
       <polygon className="pf-lot pf-lot-dirt" points={pts([g.T(0, 0, 0), g.T(1, 0, 0), g.T(1, 1, 0), g.T(0, 1, 0)])} />
-      {shown && done > 0 && box(0, done, lessee && !dev ? "pf-mass pf-mass-lessee" : "pf-mass pf-mass-built", "d")}
+      {shown && done > 0 && box(0, done, "pf-mass pf-mass-lessee", "d")}
       {/* what could stand, or what is still to rise: an outline, not a promise */}
       <g className="pf-ghost">
         <polygon points={pts([B(0, 0, done), B(1, 0, done), B(1, 0, top), B(0, 0, top)])} />
@@ -287,8 +286,7 @@ export const LotView = memo(function LotView({ f, dev, lessee }: {
         ))}
       </g>
       <text className="pf-lot-note" x={VW / 2} y={VH - 12} textAnchor="middle">
-        {dev ? `${dev.floors} floors of ${dev.use} under construction · ${Math.round(dev.progress * 100)}% of the schedule`
-          : lessee ? `The lessee's building: ${lessee.floors} floors · ${sf(lessee.sf)}`
+        {lessee ? `The lessee's building: ${lessee.floors} floors · ${sf(lessee.sf)}`
             : `Zoning ${rec.zoneDist} · FAR ${far.toFixed(1)} · up to ${sf(mb.gsf)} on ${mb.floors} floors`}
       </text>
     </svg>

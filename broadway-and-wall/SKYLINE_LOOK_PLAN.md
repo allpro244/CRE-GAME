@@ -40,8 +40,10 @@ judged by screenshot. This file is the queue and the rules.
 
 ## Not in scope
 
-Weathering and ageing (declined by the owner). Night or dusk visuals (the game
-has no night mode). Engine changes of any kind.
+Weathering and ageing (declined by the owner). "For lease" boards or banners
+on buildings (declined by the owner, 2026-12-08; empty floors show as dark,
+unblinded windows and that is all). Night or dusk visuals (the game has no
+night mode). Engine changes of any kind.
 
 ## Progress
 
@@ -325,6 +327,176 @@ fixed in #231; the sweep is clean since.
   only from the island view. Dropped: a flat sprite cannot be a volumetric
   cloud, and a lone hard-edged one read as an object, not weather. Branch
   `claude/skyline-r17` kept for reference.
+- **Window reveals, traced (December 2026; owner: "I wish the buildings had
+  more 3d depth on their facade")** — step 4's reveal used to be a darkened
+  band at the jamb and a flat grey sill. Now `REVEAL_FRAG` follows the eye's
+  ray into each punched opening and finds what it meets first: a jamb, the
+  sill, the head or the glass.
+  - The face it meets shows the wall folded round the opening's edge
+    (`recessWall` samples the albedo, mask and pane maps there with explicit
+    gradients, and paints it as `PAINT_FRAG` would).
+  - That face is lit by its own normal (`recN`/`recK` at the normal stage),
+    so the sill catches the sky and a jamb turns from the sun.
+  - It is shaded where the head or a jamb stands between it and the sun
+    (`directionalLights[0]`, up to 42% darker).
+  - All of this is per pixel, every punched window at every height, and
+    fades out with the rest of the relief (`farK`).
+  - The view vector had been the wrong way round since step 4: three's
+    `vViewPosition` already points from the surface to the eye, so
+    `normalize(-vViewPosition)` showed the head instead of the sill, the
+    near jamb instead of the far one, and the room's ceiling looking down.
+    Found by tinting each face a debug colour; fixed.
+  - Real geometry was tried first: a face with the openings cut out, the glass
+    set back, and four reveal quads per window, up to 60 m. It looked right,
+    but it took the city from 1.05 M to 1.78 M triangles, about 200 MB more
+    vertex data. It was dropped for this.
+
+- **Piers that stand out (December 2026, same request)** — `FamilySpec.pier`
+  (half-width as a share of the bay, how far proud in metres) lays a real
+  pier on every inner bay line of a wall run, its whole height: the painted
+  pier as the front, two sides and a cap. That is four quads a bay whatever
+  the height, so it costs about 3% of the city's triangles (1.048 M to
+  1.080 M on the test city). The pier casts a sun shadow and breaks the
+  silhouette.
+  - Pattern book: Sullivan, Greek Revival antae, PWA, Stripped Classical,
+    Gothic skyscraper.
+  - Originals: deco and deco brick, terracotta, polychrome Gothic, cast
+    iron, loft/warehouse, daylight factory, Brutalist fins.
+  - Families whose columns stop at each floor (Beaux-Arts, Egyptian,
+    Armory) are left painted.
+- **Floor lines as ledges (December 2026, same request)** — the stone band
+  or corbelled dentil course `facadeDetail` paints at the foot of every
+  storey is now a real ledge. The painted band is its front and it has a lit
+  top. It applies to the original families whose detail belt is `band` or
+  `dentil`, and runs a little past each end of a wall run so two walls meet
+  round a corner. It adds about 1.6% to the city's triangles (1.080 M to
+  1.098 M on the test city).
+- **Mullion caps and fins (December 2026, same request)** — the pier
+  mechanism now also stands the curtain wall's caps off the glass, on the
+  bay lines where `paintCurtain` paints them: stick-system pressure caps on
+  `glass` (~10 cm), Seagram's bronze I-beams on `blackglass` (~16 cm), and
+  the 45 cm aluminium blades on `fins`. The flush 1990s skins (blue, green,
+  silver: structural silicone and mirror) and the horizontal bronze bands
+  stay flat, as they are in life. About 0.6% more triangles (1.098 M to
+  1.104 M on the test city).
+- **Slab edges, egg-crate, eyebrows (December 2026, "go deeper")** — a
+  census of the test city (2,848 storeys) showed where the flat walls were:
+  brick 17%, precast 14%, loft/industrial 14%, buff 12%, 1950s modern 8%,
+  metal panel 6%, daylight factory 5%. So:
+  - the floor slab `facadeDetail` paints on a concrete frame (`slab`: loft,
+    daylight factory, grid, white brick, Brutalist) is a real ledge ~10 cm
+    proud;
+  - the 1960s concrete `grid` gets columns as well, so it reads as an egg-crate;
+  - `FamilySpec.brow` lays a sunshade the length of each storey just over the
+    windows, on a share of a family's buildings: streamline moderne's eyebrows
+    (60%, 35 cm) and the 1950s office's brise-soleil (35%, 55 cm). They're drawn
+    with the sills, so they take the trim's paint and drop out on Low.
+  Together about 1.1% more triangles (1.104 M to 1.116 M).
+- **Pop-out window frames (December 2026)** — the 2010s metal-panel and
+  fibre-cement fronts hang a box frame round some of their windows (40% and
+  30%, 35 and 30 cm proud). Each frame has a head, a sill and two cheeks, and
+  follows the stagger (`winJitter`) the texture paints the windows with: the
+  same four-cell offset, by bay and storey parity. Each building has one colour:
+  its frame's dark metal, white, or weathering steel. It is drawn with the sills
+  (Low leaves it out). About 3.5% more triangles (1.116 M to 1.156 M), the
+  most of any depth step, because every frame is eight quads.
+- **Base course (December 2026)** — every wall that meets the pavement
+  stands on a course of something harder than itself: granite or limestone
+  under a masonry front (80 cm), a brownstone's own dark stone, or a concrete
+  upstand under panel and frame walls (45 cm). It stands a few centimetres
+  proud and never rises above the ground storey's sills. Shopfronts, lobbies,
+  arcades and rusticated bases bring their own foot. About 0.8% more triangles.
+- **The parapet is the wall going on up (December 2026)** — the parapet's
+  outside face was the trim's cream, so every flat roof wore the same thick
+  pale rim and the city read as a card model. Now the outside face is the
+  wall's own material and paint, cut from the plain band between one storey's
+  window heads and the next storey's sills (squeezed where the parapet is
+  taller). The inside face is the roofing turned up it, and only the coping on
+  top keeps the trim. Curtain walls keep their dark cap. No extra triangles.
+- **Roof colours by era (December 2026, owner: "a variety of roof colors")** —
+  flat roofs drew mostly white or cream, and post-war families had no dark
+  membrane at all. `roofTone` now picks from the roofings each period actually
+  laid, by share. Pre-war: fresh or weathered tar, gravel, tan or rose-buff
+  cap sheet, aluminium silver, white coat. Post-war: white TPO, black EPDM,
+  stone ballast, weathered tar, cap sheet, grey PVC. 2000s: white, grey PVC,
+  black, planted. Industrial and glass towers get their own mixes.
+- **Roof textures by roofing (December 2026, owner: "give the roofs their
+  own textures")** — `roofKind` says which surface `roofTone`'s choice is:
+  membrane (the old `roofTex`), gravel ballast (a dense speckle of stones,
+  thinner in drifts), built-up tar (mottled flood coat, metre laps, cracks)
+  or granulated cap sheet (metre-wide rolls, each a shade off, lap lines).
+  The flat deck goes to `roof:<kind>`, a buffer whose material shares the
+  membrane's colour (snow, season, the owner's gold) and differs only in its
+  map. Everything that asked `=== "roof"` now asks `isRoof`.
+- **Depth as a design choice (December 2026, owner: "a whole new dimension to
+  design properties", with photos of 2010s mid-rises)** — `BuildingDesign.depth`
+  is a "Depth" row on the Design tab (LookPicker), with these options:
+  - Flat: strip the period's relief;
+  - Floor bands: white slab edges at every floor;
+  - Window frames: a box frame round every window;
+  - Balconies: every bay of every upper floor, glass, steel rail or slab;
+  - Deep grid: piers and spandrels cut from the wall's own solid strips, as an
+    egg-crate;
+  - Pop-out bays: boxes at a rhythm up the street front.
+
+  `withDepth` swaps a family's relief for the chosen one on the building's own
+  walls only. It is looks only today, but in life balconies, bays and deep
+  surfaces cost money: pricing them is an engine change for later, with the
+  owner's say.
+
+- **Owner's notes, 2026-12-11.**
+  - *"Too many buildings spawning with spires."* A mast or a spire is now the
+    exception (`towerTop`): on a generated town 26 of 55 buildings over 45 m
+    had a pointed top, now 6. The odds rise with height (8% under 100 m, 18%
+    to 160 m, 35% above), a mast is scaled to its building, a deco crown takes
+    a spire one time in five and only from 90 m, and a château or ziggurat
+    flagpole is one in three. A crown the player names is always drawn.
+  - *"The bloom is probably too much… want to see the city from a farther
+    distance at a higher resolution."* Bloom is down about a third on High
+    (0.35 → 0.24) and Ultra (0.22 → 0.15). The far city keeps a quarter of
+    the model blur the foreground takes (High: the top of the frame; Ultra:
+    everything past the focus), so the skyline behind the block in view reads.
+  - The parking pad `backLot` lays behind post-war apartments, offices and
+    shops was wound face-down and never drawn, so the cars stood on the lawn.
+    It faces up now.
+- **The ground model** (owner, 2026-12-11: *"I want to get more thoughtful
+  about what we do with the land surrounding buildings, right now it is often
+  grass, and looks off"*). About a quarter of every built lot is open
+  (offices 21%, shops 25%, housing 26-29%, industry 25%, measured on three
+  towns), and `lotGrounds` laid all of it as lawn except industry's, with a
+  strip of paving along the street. Round 26 had gone the other way (one
+  paving over the whole lot) and that read wrong too: the fault is one
+  surface, not which one. `lotGround` now lays each lot as the few places its
+  open ground really is:
+  - *The yard*, by use, age and district (the lot's demand score: 62+ is
+    downtown, under 38 the edge). Industry an asphalt work yard; offices and
+    shops a concrete service court or an asphalt lot, never grass; housing
+    paved yards downtown, lawns and gardens at the edge, a mix between.
+  - *The front*: stone flags for an office or shop, concrete areaways before
+    1940, after it whatever the yard is, with a walk to the door across a lawn.
+  - *A lawn has edges*: a paved apron along the building, and a hedge or a
+    fence on its lot lines (three lots in four), so two lawns never run into
+    one field. A paved yard shows a kerb on its lot lines.
+  - *A court* (the building faces itself across open ground): flags with
+    planters and a tree in a grate, or a garden court with a path down the
+    middle. Never cars.
+  - *Cars only where a car can get*: a parking court is laid only where its
+    aisle runs clear, 3.2 m wide, to a street, and the drive is laid with it,
+    with painted bay lines. With no way in the yard stays a yard.
+  - *Grounds, not a field*: the lawn of a post-war apartment house is planted
+    with mature shade trees (one to about 260 m2 of open ground, [K]), none on
+    the car park.
+  - *A building put up during the game* gets the same ground by the same
+    function (`buildItem`); it used to stand on the block fill, lawn green all
+    summer.
+
+  Measured on a generated town (Town, Provincial, seed 4242): built lots'
+  ground is 13% lawn, 41% concrete, 43% asphalt, 2% stone flags; before, all
+  of it but industry's was lawn. Not done: an empty lot at the edge of town
+  is still a plain field or lawn (`dressEdge`, `dressLawnLot`), which is most
+  of the grass left in a young town; a shop with its car park in front; and
+  whether a quarter of every downtown lot should be open at all (the
+  generator's coverage, not the look).
 
 ## Where it stands, and what is left
 
@@ -347,3 +519,105 @@ The next tier of work, in order of payoff:
    style, not only the ones that have them now.
 4. Volumetric clouds for the island view (raymarched, High only), if wanted —
    flat sprites were tried and dropped (round 17).
+
+## Ultra (December 2026)
+
+A sixth graphics setting above Extreme, for an RTX 5070 Ti class card. Lower
+settings draw exactly as before. On Ultra:
+
+- **The city's own frame** (`src/map/real/frame.ts`). The city is drawn into a
+  half-float, 4-sample buffer with its depth kept, laid over the map's ground
+  by coverage, and finished from that: occlusion from real depth (no second
+  drawing of the city), bloom only from light brighter than white, the tone
+  curve last, and depth of field by distance from the focus in place of the
+  blur band across the screen. The map's depth range is read, not overridden:
+  widening it emptied the sun's shadow maps.
+- **The near shadow** (`nearShadow.ts`). A second 4096 map of the same sun
+  over the few hundred metres the camera is looking at (10-25 cm a texel),
+  fading to the island's map at its edge. It rides a second directional light
+  that gives no light; that light must come after the sun in the scene
+  (`placeNear`).
+- **The sky and the far shore** (`sky.ts`). The camera may tip to 82 degrees
+  (70 elsewhere); behind the city there is a graded sky, cumulus banked along
+  the horizon and a mainland across the water, and the far plane reaches the
+  horizon (`extendFar`).
+- **Detail held further out**: fronts keep their relief, rooms and mirror
+  glass to twice the distance (`gFar`), since Ultra draws at twice the pixels.
+- **Mirrors of what is on screen** (`reflect.ts`). The frame keeps a
+  half-size copy of itself (light values, and each pixel's distance). Glass,
+  the harbour, the canals, the ponds and wet streets follow their reflected
+  ray across the last frame and show what it meets; where it leaves the
+  screen or passes behind something the reflection probe stands, as before.
+  A view that has just come to rest is drawn once more so its mirrors show
+  that view. The probe capture never reads the kept frame (`bwHistOn` is 1
+  only while the main frame is drawn).
+
+- **A view at rest keeps improving** (`frame.ts`, `jitterProj`). While the
+  camera has not moved, each frame is drawn a fraction of a pixel aside, with
+  its shadow, occlusion, mirror and bounce samples turned to a new angle, and
+  averaged with the frames before it (48 frames, then the picture stands).
+  The average is held to what the current frame shows round each pixel, so
+  traffic, people and water are not smeared. The first frame after any move
+  is drawn alone, as before.
+- **A shadow's edge is as wide as its caster is far** (`nearShadow.ts`,
+  `bwSoftShadow`). The near map is read as the shadow of a disc (0.45 degrees
+  of radius): sharp at a kerb, soft under a cornice sixty metres up. The few
+  taps it takes are what the averaging above smooths.
+- **How much sky a place sees** (`skylight.ts`). The city is drawn once from
+  straight above (heights), and from that the open share of the sky is worked
+  out for every point at 1.5, 9, 28 and 75 m over the street. Every lit
+  material reads it (in `addHaze`, a few metres out along its normal) and
+  takes that share of the sky's light; the map's ground takes it in the
+  frame. Worked out again only when the city's shape changes (`skyDue`).
+- **Light thrown back** (`frame.ts`, `BOUNCE_FRAG`). Each pixel gathers the
+  light of sunlit surfaces within a few tens of metres that face it, from
+  the frame itself, and returns its own colour's share.
+- Texture reads inside shader loops are explicit-level (`textureLod`): the
+  Windows drivers refuse the implicit kind there, and the software renderer
+  used for review does not.
+
+Review flags: `?nohdr` (Ultra without its frame), `?nonear` (without the near
+shadow), `?nomirror` (the probe alone; live: `__three.mirrors = false`),
+`?norefine` (`__three.refine`), `?noskylight` (`__three.skyK`), `?nobounce`
+(`__three.bounceK`), `?skyres=512`, `?msaa=0..8`, `?post=aoview`. Reviewed in the software renderer only:
+frame rate on a real card is not measured here.
+
+**Depth on the street's own buildings (2026-12-08).** `streetDepth()` in RealCity gives
+infill built from 2005 a depth look by family, class and a per-building hash (seedK):
+homes in metal panel / fibre cement / rainscreen / timber get balconies 30%, ledges 22%,
+frames 14%; new brick and stone homes get balconies or a deep grid; brick homes mostly
+balconies; offices in stone get the grid, panel offices ledges. Older stock stays flat.
+A player design's own `depth` always wins; a player-designed building with no choice
+stays as it was. Shares are by eye from 2005–2020 New York infill: looks only, no money.
+
+**Two-material fronts (2026-12-08).** `BuildingDesign.second = { facade, at }`: whole bays
+clad in another facade family, drawn into that family's wall buffer with the main front's
+bay and floor grid, so the windows keep one rhythm. `corners` (end bays of every run; a
+run of one or two bays turns whole), `middle` (a centre third on fronts of 5+ bays),
+`stripes` (alternate inner bays) stand 0.22 m proud with cheeks, a cap and a soffit, and
+meet round a corner where both fronts turn; `top` clads the top storey or two flush.
+Belts, piers, frames and sills keep to the main bays; floor bands step out over a proud
+section. The street gives 30% of its 2005+ homes, hotels and offices in the new-century
+families a second material (`streetSecond`, SECOND_OF by family; looks only). Design
+row "Second material" in LookPicker: where, then in what.
+
+**Loggias (2026-12-08).** Depth option `loggias`: balconies set into the wall. On each run
+of 3+ loggia widths, alternate spans of G bays (one bay of 2.4 m or more, else two or
+three, so a loggia is a room wide) open from the first upper floor to a storey below the
+top. Each storey's opening is cut between a 1.05 m parapet and a 0.3 m beam; behind it
+the room has a back wall in the facade's own window texture (a glazed wall) at up to
+1.6 m deep, two cheeks, a floor, a ceiling, the parapet's coping and inner face, all in a
+sliver of plain wall from the texture and shaded (back 0.46, cheeks 0.56, ceiling 0.4).
+Sills and frames skip the open bays. The street's 2005+ homes in the panel, new brick
+and stone, and brick families draw it 12-15% of the time (streetDepth).
+
+**Corners (2026-12-08).** `BuildingDesign.corner`: `chamfer` and `round` cut or round every
+convex corner of the footprint (chamferRing, before the volume is drawn, so walls, roof
+and parapet follow); `tower` stands a square volume at the best right-angled corner
+(convex, both fronts 8 m+, the longest pair of fronts wins), 0.3 m proud of both, a
+storey or so over the roof: period masonry ends it in a slate pyramid (the hip roof on a
+square), anything else in a parapet; with a second material set it wears that. Over a
+shop storey it starts above the shopfront. The street: 1880-1915 masonry walk-ups 12%
+towers, 1890-1935 masonry offices and lofts 10% cut corners, deco 1925-1950 15% rounded,
+new-century infill 5% towers and 4% cut (streetCorner; looks only). A glass corner is
+Second material, Corners, Glass. Design row "Corners" in LookPicker.

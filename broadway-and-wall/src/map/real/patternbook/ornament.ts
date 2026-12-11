@@ -378,6 +378,17 @@ const greekRevival = (c: RGB, pil: RGB, win: Win = W_GR, brick?: RGB): Painter =
   box(g, pc, p, 0, 6.5, 2 * T, 8, MK_TRIM, 235);
   box(g, pc, rgb(pil, 1.04), 0, 14.5, 2 * T, 4, MK_TRIM, 250);
   box(g, pc, rgb(pil, 0.72), 0, 18.5, 2 * T, 1.2, null, 130);
+  // a row of guttae-like dentils under the cornice's drip
+  for (let x = 1; x < 2 * T; x += 5) { box(g, pc, rgb(pil, 1.05), x, 6.5, 3, 3, MK_TRIM, 250); box(g, pc, rgb(pil, 0.66), x, 9.5, 3, 0.8, null, 140); }
+  for (const b of bays(win)) {
+    // a projecting sill on brackets, a sunk panel in the apron below it
+    box(g, pc, rgb(pil, 1.06), b.x0 - 7, b.y1, b.w + 14, 3.5, MK_TRIM, 255);
+    box(g, pc, rgb(pil, 0.66), b.x0 - 7, b.y1 + 3.5, b.w + 14, 1.4, null, 130);
+    for (const x of [b.x0 - 4, b.x1 + 1]) box(g, pc, rgb(pil, 0.94), x, b.y1 + 4.9, 3, 4, MK_TRIM, 235);
+    const ay0 = b.y1 + 8, ay1 = Math.min(b.y1 + 22, b.oy + T - 3);
+    box(g, pc, p, b.x0, ay0, b.w, ay1 - ay0, MK_TRIM, 240);
+    line(g, pc, rgb(pil, 0.72), 1, (q) => q.rect(b.x0 + 3, ay0 + 2.5, b.w - 6, ay1 - ay0 - 5), null, 150);
+  }
   // the antae: broad, flat, with a plain cap and base
   for (const lx of LINES) {
     box(g, pc, p, lx - 13, 20, 26, 2 * T - 20, MK_TRIM, 255);
@@ -496,6 +507,15 @@ const stripped = (c: RGB, win: Win = W_STR): Painter => (g, _w, _h, rnd, pc) => 
     box(g, pc, rgb(c, 1.12), b.x1, b.y0 - 5, 2, b.h + 5, null, 255);
     // the sunk spandrel panel
     line(g, pc, rgb(c, 0.62), 1.6, (q) => q.rect(b.x0 + 3, b.y1 + 8, b.w - 6, b.oy + T - b.y1 - 14), null, 120);
+    // in it, a low-relief medallion between two runs of reeding
+    const py0 = b.y1 + 10, py1 = b.oy + T - 8, cy = (py0 + py1) / 2, r = Math.min(5.5, (py1 - py0) / 2 - 0.5);
+    form(g, pc, rgb(c, 1.1), (q) => { q.moveTo(b.cx + r, cy); q.arc(b.cx, cy, r, 0, 6.283); }, null, 245);
+    line(g, pc, rgb(c, 0.7), 1, (q) => { q.moveTo(b.cx + r * 0.55, cy); q.arc(b.cx, cy, r * 0.55, 0, 6.283); }, null, 170);
+    for (const sgn of [-1, 1]) for (let k = 0; k < 4; k++) {
+      const x = b.cx + sgn * (r + 4 + k * 3.2);
+      box(g, pc, rgb(c, 1.1), x - 0.8, py0 + 1, 1.6, py1 - py0 - 2, null, 235);
+      box(g, pc, rgb(c, 0.72), x + 0.8, py0 + 1, 0.8, py1 - py0 - 2, null, 160);
+    }
   }
   // the piers: plain, proud, square-headed under a flat block
   for (const lx of LINES) {
@@ -504,35 +524,15 @@ const stripped = (c: RGB, win: Win = W_STR): Painter => (g, _w, _h, rnd, pc) => 
     for (let by = 0; by < 2; by++) {
       box(g, pc, rgb(c, 1.12), lx - 22, by * T, 44, 9, null, 255);
       g.fillStyle = rgb(c, 0.55); g.fillRect(lx - 22, by * T + 9, 44, 1.5);
+      // three shallow flutes cut in the pier face, stopped short of the block above and below
+      for (const dx of [-9, 0, 9]) {
+        box(g, pc, rgb(c, 0.8), lx + dx - 1.5, by * T + 16, 3, T - 26, null, 200);
+        box(g, pc, rgb(c, 0.62), lx + dx - 1.5, by * T + 16, 1, T - 26, null, 170);
+        box(g, pc, rgb(c, 1.16), lx + dx + 1.5, by * T + 16, 0.8, T - 26, null, 255);
+      }
     }
   }
   speckle(g, rnd, 500, rgb(c, 0.78), rgb(c, 1.12));
-};
-
-/** BANK TEMPLE, 1895-1930: the main-street savings bank as a Roman temple — granite, a giant order of fluted columns two storeys tall, and between them one tall opening of bronze sash broken only by a bronze spandrel. */
-const W_BANK: Win = { x0: 0.27, x1: 0.73, y0: 0.02, y1: 0.86 };
-const bank = (c: RGB, bronze: RGB, win: Win = W_BANK): Painter => (g, _w, _h, rnd, pc) => {
-  ashlar(g, pc, c, 20, 80, rnd, 0.05, 0.86);
-  const [top, bot] = [bays(win)[0], bays(win)[2]];
-  for (const b of [top]) for (const ox of [0, T]) {
-    // the bronze spandrel between the two lights of the opening
-    const x0 = ox + win.x0 * T, x1 = ox + win.x1 * T;
-    box(g, pc, rgb(bronze), x0, b.y1, x1 - x0, bot.y0 - b.y1, MK_ACC, 180);
-    g.fillStyle = rgb(bronze, 1.3); for (let x = x0 + 4; x < x1 - 3; x += (x1 - x0 - 8) / 4) g.fillRect(x, b.y1 + 3, 1, bot.y0 - b.y1 - 6);
-    g.fillStyle = rgb(bronze, 0.6); g.fillRect(x0, b.y1 + 1, x1 - x0, 1.5);
-  }
-  // the entablature over the order, with dentils
-  box(g, pc, rgb(c, 1.08), 0, 0, 2 * T, 12, null, 255);
-  g.fillStyle = rgb(c, 0.7); for (let x = 0; x < 2 * T; x += 5) g.fillRect(x, 6, 3, 3);
-  box(g, pc, rgb(c, 0.64), 0, 12, 2 * T, 1.6, null, 120);
-  // the giant columns
-  for (const lx of LINES) {
-    shaft(g, pc, c, lx - 12, 24, 26, 2 * T - 9, 7);
-    capital(g, pc, c, lx, 24, 14);
-    g.fillStyle = rgb(c, 0.9); g.fillRect(lx - 14, 22, 28, 4);
-    box(g, pc, rgb(c, 1.05), lx - 15, 2 * T - 9, 30, 4, null, 255);
-    box(g, pc, rgb(c, 0.95), lx - 16, 2 * T - 5, 32, 5, null, 255);
-  }
 };
 
 /** GEORGIAN SCHOOL, 1910-1950: the city's public school and branch library — red brick with limestone belt courses at every head and sill, a soldier course over the windows, big triple sash for the classroom light, a stone diamond set in each spandrel. */
@@ -714,6 +714,88 @@ const egyptian = (c: RGB, paint: RGB, win: Win = W_EGY): Painter => (g, _w, _h, 
   }
 };
 
+/** GOTHIC REVIVAL SKYSCRAPER, 1905-1932: Cass Gilbert's Woolworth Building and the cathedrals of commerce after it — glazed white terra cotta, the piers running unbroken to the crown with a colonette up each arris, the windows paired between them, and every spandrel a blind arcade of pointed arches with a quatrefoil over each, picked out in a second glaze. */
+const W_GSKY: Win = { x0: 0.18, x1: 0.82, y0: 0.27, y1: 0.86 };
+const gothicSky = (tc: RGB, sp: RGB, win: Win = W_GSKY): Painter => (g, _w, _h, rnd, pc) => {
+  g.fillStyle = rgb(tc); g.fillRect(0, 0, 2 * T, 2 * T);
+  relief(pc, 170);
+  // the glaze: big blocks with fine joints, each a shade off its neighbour
+  for (let y = 0; y < 2 * T; y += 12) for (let x = (y / 12) % 2 ? -10 : 0; x < 2 * T; x += 20) {
+    g.fillStyle = rgb(tc, 0.97 + rnd() * 0.06); g.fillRect(x + 0.6, y + 0.6, 18.8, 10.8);
+  }
+  for (const b of bays(win)) {
+    // the spandrel under the sill and over the next head: a sunk panel with
+    // a blind arcade of pointed arches and a quatrefoil over each
+    for (const [y0, y1] of [[b.oy, b.y0 - 2], [b.y1 + 2, b.oy + T]]) {
+      if (y1 - y0 < 6) continue;
+      const x0 = b.ox + 14, x1 = b.ox + T - 14, n = 5, aw = (x1 - x0) / n;
+      box(g, pc, rgb(sp, 0.78), x0, y0, x1 - x0, y1 - y0, MK_ACC, 150);
+      for (let k = 0; k < n; k++) {
+        const ax = x0 + k * aw, top = y0 + Math.min(4, (y1 - y0) * 0.2), foot = y1 - 1.5;
+        line(g, pc, rgb(tc, 1.06), 1.5, (q) => {
+          q.moveTo(ax + 1.5, foot); q.lineTo(ax + 1.5, top + (foot - top) * 0.45);
+          q.quadraticCurveTo(ax + 1.5, top + 1, ax + aw / 2, top);
+          q.quadraticCurveTo(ax + aw - 1.5, top + 1, ax + aw - 1.5, top + (foot - top) * 0.45);
+          q.lineTo(ax + aw - 1.5, foot);
+        }, MK_TRIM, 240);
+        if (y1 - y0 > 14) {
+          const cx = ax + aw / 2, cy = top + (foot - top) * 0.5, r = Math.min(2.2, aw * 0.1);
+          g.fillStyle = rgb(tc, 1.08);
+          for (const [dx, dy] of [[-r, 0], [r, 0], [0, -r], [0, r]]) { g.beginPath(); g.arc(cx + dx, cy + dy, r * 1.05, 0, 6.283); g.fill(); }
+        }
+      }
+      box(g, pc, rgb(tc, 1.08), x0, y0, x1 - x0, 1.4, MK_TRIM, 255);
+    }
+    // the mullion between the pair: a slim colonette
+    box(g, pc, rgb(tc, 1.04), b.cx - 2.5, b.y0, 5, b.h, MK_TRIM, 235);
+  }
+  // the piers: carried through every floor, a colonette up each arris
+  for (const lx of LINES) {
+    const gr = g.createLinearGradient(lx - 14, 0, lx + 14, 0);
+    gr.addColorStop(0, rgb(tc, 0.74)); gr.addColorStop(0.18, rgb(tc, 1.06)); gr.addColorStop(0.5, rgb(tc, 1.0)); gr.addColorStop(0.82, rgb(tc, 0.94)); gr.addColorStop(1, rgb(tc, 0.66));
+    g.fillStyle = gr; g.fillRect(lx - 14, 0, 28, 2 * T);
+    if (pc) { pc.hg.fillStyle = "#ffffff"; pc.hg.fillRect(lx - 14, 0, 28, 2 * T); }
+    for (const dx of [-11, 11]) { g.fillStyle = rgb(tc, 1.12); g.fillRect(lx + dx - 1.2, 0, 2.4, 2 * T); g.fillStyle = rgb(tc, 0.7); g.fillRect(lx + dx + 1.2, 0, 0.8, 2 * T); }
+  }
+};
+
+/** MOORISH REVIVAL, 1865-1930: the synagogue, the Shriners' temple, the music hall and the apartment house that wanted to be the Alhambra — walls striped in two colours, horseshoe arches whose voussoirs alternate red and white as at Cordoba, each arch framed in a rectangular alfiz, and a band of tile at every floor. */
+const W_MOOR: Win = { x0: 0.33, x1: 0.67, y0: 0.2, y1: 0.74 };
+const moorish = (wall: RGB, band: RGB, red: RGB, tile: RGB, win: Win = W_MOOR): Painter => (g, _w, _h, rnd, pc) => {
+  g.fillStyle = rgb(wall); g.fillRect(0, 0, 2 * T, 2 * T);
+  relief(pc, 200);
+  for (let i = 0; i < 140; i++) { g.globalAlpha = 0.35; g.fillStyle = rgb(wall, 0.94 + rnd() * 0.1); g.fillRect(rnd() * 2 * T, rnd() * 2 * T, 8 + rnd() * 22, 2 + rnd() * 5); }
+  g.globalAlpha = 1;
+  // the stripes: a course of the second colour every so often
+  for (let y = 4; y < 2 * T; y += 16) box(g, pc, rgb(band, 0.98 + rnd() * 0.04), 0, y, 2 * T, 5, null, 215);
+  for (const b of bays(win)) {
+    // a band of tile across the floor under the sill: lozenges in two glazes
+    const ty = b.y1 + 8, th = 9;
+    box(g, pc, rgb(tile, 0.8), b.ox, ty, T, th, MK_ACC, 190);
+    for (let x = b.ox; x < b.ox + T; x += 9) {
+      g.fillStyle = rgb(tile, 1.15); g.beginPath(); g.moveTo(x + 4.5, ty + 1); g.lineTo(x + 8, ty + th / 2); g.lineTo(x + 4.5, ty + th - 1); g.lineTo(x + 1, ty + th / 2); g.closePath(); g.fill();
+      g.fillStyle = rgb(band, 1.05); g.fillRect(x + 3.6, ty + th / 2 - 0.9, 1.8, 1.8);
+    }
+    // the alfiz: a rectangular frame round the arch, in the trim
+    const r = b.w / 2, cy = b.y0 + r, ax0 = b.x0 - 9, ax1 = b.x1 + 9;
+    line(g, pc, rgb(band, 1.06), 2.2, (q) => { q.rect(ax0 - 3, b.y0 - 12, ax1 - ax0 + 6, b.y1 - b.y0 + 12); }, MK_TRIM, 240);
+    // the horseshoe: voussoirs red and white by turns, the ring carried past
+    // the half circle so it closes in a little toward the springing
+    const R0 = r + 1, R1 = r + 9, a0 = Math.PI - 0.38, a1 = 2 * Math.PI + 0.38, n = 13;
+    for (let k = 0; k < n; k++) {
+      const t0 = a0 + ((a1 - a0) * k) / n, t1 = a0 + ((a1 - a0) * (k + 1)) / n;
+      form(g, pc, k % 2 ? rgb(red) : rgb(band, 1.08), (q) => {
+        q.moveTo(b.cx + Math.cos(t0) * R0, cy + Math.sin(t0) * R0);
+        q.arc(b.cx, cy, R1, t0, t1); q.arc(b.cx, cy, R0, t1, t0, true); q.closePath();
+      }, k % 2 ? MK_ACC : MK_TRIM, 245);
+    }
+    // the jambs below the springing, and the sill
+    box(g, pc, rgb(band, 1.02), b.x0 - 4, cy + 3, 4, b.y1 - cy - 3, MK_TRIM, 235);
+    box(g, pc, rgb(band, 1.02), b.x1, cy + 3, 4, b.y1 - cy - 3, MK_TRIM, 235);
+    box(g, pc, rgb(band, 1.06), b.x0 - 7, b.y1, b.w + 14, 3.5, MK_TRIM, 255);
+  }
+};
+
 // ---- the paints ---------------------------------------------------------------
 const WHITE = "#f1ede4", CREAM = "#e8dcc2", IVORY = "#efe6d0", STONE = "#d6ccb6", GREY = "#9a9c98", BLACK = "#222324",
   CHARCOAL = "#3a3c3e", FOREST = "#2f4a3a", HUNTER = "#3d5a40", OXBLOOD = "#5c2622", NAVY = "#25324a", BRONZE = "#5a4630",
@@ -771,7 +853,7 @@ export const BOOK_ORNAMENT: BookEntry[] = [
   {
     key: "sullivanesque", like: "terracotta",
     spec: { bayW: 4.2, floorH: 3.8, masonry: true, glass: false, win: W_SULL, wall: sullivan([150, 82, 60], [168, 86, 62], [176, 102, 74]),
-      glassCol: "#304452", frameCol: "#2e2a26", wallRough: 0.6, glassRough: 0.08, glassMetal: 0.1, mullions: [1, 2], reveal: 3.4 },
+      glassCol: "#304452", frameCol: "#2e2a26", wallRough: 0.6, glassRough: 0.08, glassMetal: 0.1, mullions: [1, 2], reveal: 3.4, pier: [16 / 128, 0.18] },
     variants: [
       { wall: sullivan([196, 168, 128], [222, 198, 160], [214, 186, 146]), frameCol: "#2a2a28" },
       { wall: sullivan([218, 210, 192], [236, 230, 216], [210, 198, 170]), winStyle: "arch", frameCol: "#3a3a36" },
@@ -844,7 +926,7 @@ export const BOOK_ORNAMENT: BookEntry[] = [
   {
     key: "greekrevival", like: "stone",
     spec: { bayW: 2.8, floorH: 3.6, masonry: true, glass: false, win: W_GR, wall: greekRevival([230, 226, 216], [242, 238, 230]), lintel: "flat",
-      glassCol: "#34444e", frameCol: "#f2efe6", wallRough: 0.8, glassRough: 0.1, glassMetal: 0.0, trim: "#f4f1ea", mullions: [3, 4], reveal: 3.0 },
+      glassCol: "#34444e", frameCol: "#f2efe6", wallRough: 0.8, glassRough: 0.1, glassMetal: 0.0, trim: "#f4f1ea", mullions: [3, 4], reveal: 3.0, pier: [13 / 128, 0.08] },
     variants: [
       { wall: greekRevival([178, 176, 170], [196, 194, 188]), shutter: "#2f4a3a", trim: "#d8d6d0" },
       { wall: greekRevival([234, 222, 194], [244, 236, 218]), trim: "#f4ecdc", frameCol: "#2a2a28" },
@@ -895,7 +977,7 @@ export const BOOK_ORNAMENT: BookEntry[] = [
   {
     key: "pwa", like: "deco",
     spec: { bayW: 2.4, floorH: 4.0, masonry: true, glass: false, win: W_PWA, wall: pwa([214, 206, 188]),
-      glassCol: "#2e3c46", frameCol: "#4a3a28", wallRough: 0.76, glassRough: 0.08, glassMetal: 0.25, mullions: [2, 4], reveal: 3.6 },
+      glassCol: "#2e3c46", frameCol: "#4a3a28", wallRough: 0.76, glassRough: 0.08, glassMetal: 0.25, mullions: [2, 4], reveal: 3.6, pier: [19 / 128, 0.22] },
     variants: [
       { wall: pwa([212, 192, 152]), frameCol: "#9a9ea0" },
       { wall: pwa([170, 170, 166]), frameCol: "#2a2c2e" },
@@ -912,7 +994,7 @@ export const BOOK_ORNAMENT: BookEntry[] = [
   {
     key: "stripped", like: "stone",
     spec: { bayW: 2.8, floorH: 4.0, masonry: true, glass: false, win: W_STR, wall: stripped([168, 168, 166]),
-      glassCol: "#2c3a44", frameCol: "#2a2a2a", wallRough: 0.5, glassRough: 0.08, glassMetal: 0.2, mullions: [2, 3], reveal: 4.6 },
+      glassCol: "#2c3a44", frameCol: "#2a2a2a", wallRough: 0.5, glassRough: 0.08, glassMetal: 0.2, mullions: [2, 3], reveal: 4.6, pier: [18 / 128, 0.25] },
     variants: [
       { wall: stripped([214, 206, 188]), frameCol: "#3a3026" },
       { wall: stripped([198, 160, 148]), frameCol: "#2a2622" },
@@ -926,23 +1008,7 @@ export const BOOK_ORNAMENT: BookEntry[] = [
       { parent: "modern", share: 0.05, from: 1945, to: 1955, maxH: 72, cls: ["office"] },
     ],
   },
-  {
-    key: "bank", like: "stone",
-    spec: { bayW: 3.6, floorH: 5.6, masonry: true, glass: false, win: W_BANK, wall: bank([196, 192, 182], [92, 72, 50]),
-      glassCol: "#2e3a40", frameCol: "#5a4630", wallRough: 0.62, glassRough: 0.06, glassMetal: 0.3, mullions: [3, 4], reveal: 4.8 },
-    variants: [
-      { wall: bank([232, 228, 220], [86, 70, 50]), frameCol: "#4a3a28" },
-      { wall: bank([200, 166, 152], [70, 58, 46]) },
-      { wall: bank([156, 158, 154], [86, 116, 100]), frameCol: "#3e5a4c" },
-    ],
-    tints: [[1, 1, 1], [0.97, 0.96, 0.94], [1.02, 1.0, 0.97]],
-    palette: P(0, [], 0, [], 0.8, [BRONZE, BLACK, CHARCOAL, VERDIGRIS]),
-    picker: { group: "civic", name: "Bank temple", era: "1895-1930", maxFloors: 6, variants: ["Granite, giant columns", "White marble", "Pink granite", "Grey, verdigris"] },
-    city: [
-      { share: 0.18, from: 1895, to: 1930, minH: 14, maxH: 23, cls: ["office"] },
-      { parent: "brick", share: 0.03, from: 1895, to: 1930, minH: 9, maxH: 15, cls: ["office", "retail"] },
-    ],
-  },
+
   {
     key: "schoolbrick", like: "georgian",
     spec: { bayW: 3.6, floorH: 4.0, masonry: true, glass: false, win: W_SCH, wall: schoolBrick([164, 76, 56], [222, 214, 194]), winStyle: "triple",
@@ -1042,5 +1108,33 @@ export const BOOK_ORNAMENT: BookEntry[] = [
       { share: 0.05, from: 1830, to: 1935, minH: 14, maxH: 29, cls: ["office"] },
       { parent: "brownstone", share: 0.02, from: 1840, to: 1860, maxH: 22 },
     ],
+  },
+  {
+    key: "gothicsky", like: "terracotta",
+    spec: { bayW: 3.6, floorH: 3.9, masonry: true, glass: false, win: W_GSKY, wall: gothicSky([232, 226, 210], [196, 186, 160]), winStyle: "pair",
+      glassCol: "#2f4250", frameCol: "#3a3a36", wallRough: 0.38, glassRough: 0.08, glassMetal: 0.1, mullions: [1, 2], reveal: 3.4, pier: [14 / 128, 0.2] },
+    variants: [
+      { wall: gothicSky([238, 234, 222], [96, 132, 140]), frameCol: "#2e3436" },
+      { wall: gothicSky([196, 196, 190], [150, 150, 146]), frameCol: "#2a2a2a" },
+      { wall: gothicSky([222, 200, 160], [168, 120, 78]), frameCol: "#3a2e26" },
+    ],
+    tints: [[1, 1, 1], [0.97, 0.96, 0.93], [1.02, 1.0, 0.97]],
+    palette: P(0, [], 0.2, [WHITE, IVORY, STONE], 0.6, [BLACK, BRONZE, VERDIGRIS, CHARCOAL, GOLD]),
+    picker: { group: "ornament", name: "Gothic skyscraper", era: "1905-1932", maxFloors: 99, variants: ["Cream terra cotta", "White, blue-green spandrels", "Grey granite glaze", "Buff and amber"] },
+    city: [{ share: 0.12, from: 1905, to: 1932, minH: 40 }],
+  },
+  {
+    key: "moorish", like: "romanesque",
+    spec: { bayW: 3.0, floorH: 4.0, masonry: true, glass: false, win: W_MOOR, wall: moorish([214, 196, 160], [236, 226, 204], [168, 70, 52], [52, 110, 120]), winStyle: "arch",
+      glassCol: "#2e3c46", frameCol: "#2a2622", wallRough: 0.82, glassRough: 0.1, glassMetal: 0.0, reveal: 3.6 },
+    variants: [
+      { wall: moorish([176, 92, 70], [226, 206, 170], [120, 50, 40], [40, 96, 140]), frameCol: "#e6dccb" },
+      { wall: moorish([232, 224, 208], [196, 150, 110], [150, 60, 46], [60, 120, 90]) },
+      { wall: moorish([190, 170, 140], [140, 110, 80], [196, 176, 140], [150, 110, 50]), frameCol: "#2e2a26" },
+    ],
+    tints: [[1, 1, 1], [0.95, 0.92, 0.9], [1.03, 1.0, 0.95]],
+    palette: P(0, [], 0.2, [CREAM, STONE, IVORY], 0.5, [TEAL, OXBLOOD, NAVY, GOLD, FOREST]),
+    picker: { group: "regional", name: "Moorish Revival", era: "1865-1930", maxFloors: 8, variants: ["Buff, red and white arches", "Red, blue tile", "White, terracotta stripes", "Sand and gold"] },
+    city: [{ share: 0.05, from: 1865, to: 1930, maxH: 30 }],
   },
 ];

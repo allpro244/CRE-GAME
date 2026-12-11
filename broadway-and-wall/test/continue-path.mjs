@@ -71,6 +71,15 @@ console.log("\nCONTINUE PATH\n");
   check(E.prepareSaveForResume(drawn).ok === false,
     "a campaign on a removed hand-drawn island is refused");
 
+  // THE REGION MAP WAS TAKEN OUT OF THE GAME (2026-12-08): its saves, current
+  // version or not, are refused in plain words before anything reads them.
+  for (const v of [base.v, 39]) {
+    const region = structuredClone(base); region.cityIsland = "region"; region.citySize = "region"; region.v = v;
+    const out = E.prepareSaveForResume(region);
+    check(out.ok === false && out.reason === "This save is on the region map, which has been removed from the game.",
+      `a region-map campaign (v${v}) is refused with the region message`);
+  }
+
   const other33 = structuredClone(base); other33.cityIsland = "somewhere"; other33.v = 33;
   check(E.prepareSaveForResume(other33).ok === false,
     "a v33 campaign on a generated island is refused too — that 33 was the Principal break, not this one");

@@ -50,7 +50,8 @@ const ALLOW = join(ROOT, "tools", "old-readers.allow.json");
 const SCAN = ["src", "test", "tools"];
 const EXT = /\.(ts|tsx|mjs|cjs|js)$/;
 /** Generated bundles (gitignored) and this tool, which has to name what it bans. */
-const SKIP = (rel) => /(^|\/)\.engine[^/]*\.mjs$/.test(rel) || rel === "tools/old-readers.mjs" || /(^|\/)node_modules\//.test(rel);
+// (test/.engine.mjs, and the bundles the render tests build for themselves: test/.leasing-page.mjs, test/.build-studio.mjs)
+const SKIP = (rel) => /(^|\/)\.engine[^/]*\.mjs$/.test(rel) || /(^|\/)test\/\.[^/]+\.(mjs|tsx?)$/.test(rel) || rel === "tools/old-readers.mjs" || /(^|\/)node_modules\//.test(rel);
 
 // ------------------------------------------------------------------ banned
 /** Old Rival fields, read as `.name` (not `...name`) or `["name"]`. */

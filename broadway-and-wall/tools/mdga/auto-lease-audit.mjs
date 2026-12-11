@@ -13,12 +13,12 @@
 //           as a level $/sf/yr over the term, over the same at market with
 //           no concessions — what a lender would underwrite the lease at
 //
-// plus the yardstick the desk measures against (marketDealShare, "the street's
-// deal") and how many years of the lease's own rent its fit-out cheque is.
+// plus the yardstick the desk measures against (marketDealShare x the ask,
+// "the owner's ask with the street's package") and how many years of the lease's own rent its fit-out cheque is.
 //
 //   pnpm engine && node tools/mdga/auto-lease-audit.mjs
 //   SHELL=0 SF=1500000 YEARS=4 ARMS=market,fill node tools/mdga/auto-lease-audit.mjs
-//   ARMS=market+lean,market+any   (posture + team concession limit)
+//   ARMS=market+free1.0+ti0.5,fill   (posture + the auto-lease caps)
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -92,8 +92,13 @@ function runArm(arm) {
     h.stance = setup[0] === "fill" ? -1 : setup[0] === "push" ? 1 : 0;
     h.autoLease = false;
   }
-  if (setup[1] && setup[1] !== "floor") g.autoConcessions = setup[1];
-  if (setup.includes("floor")) g.autoRentFloor = true;   // ARMS=market+lean+floor: never below market rent
+  // ARMS=market+free1.0+ti0.5: the auto-lease caps, months of rent per year of term
+  const caps = {};
+  for (const t of setup.slice(1)) {
+    const m = t.match(/^(free|ti)([\d.]+)$/);
+    if (m) caps[m[1]] = Number(m[2]);
+  }
+  if (Object.keys(caps).length) g.autoCaps = caps;
   const deals = [];
   const letters = [];
   let vacSfM = 0, totSfM = 0;

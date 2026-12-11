@@ -1,4 +1,7 @@
 // Construction pre-lets must land on the rent roll at delivery — never vanish.
+// Since 2026-12-11 a pre-let is a letter the owner accepts (leasing.ts
+// preleaseStep / commitPrelease): this harness accepts every one it is sent,
+// and checks nothing was signed that it did not accept.
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertFreshBundle } from "./fresh.mjs";
@@ -9,7 +12,7 @@ const E = await import(join(HERE, ".engine.mjs"));
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 
-let lost = 0, checked = 0, underFloor = 0;
+let lost = 0, checked = 0, underFloor = 0, unasked = 0;
 for (const seed of [1, 2, 3, 7, 11, 19, 29, 41, 53, 59, 67, 71, 83, 97]) {
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
   g = { ...g, cash: g.cash + 100e6 };
@@ -45,9 +48,14 @@ for (const seed of [1, 2, 3, 7, 11, 19, 29, 41, 53, 59, 67, 71, 83, 97]) {
   if (started.err) continue;
   g = started.s;
   const signed = [];
-  for (let i = 0; i < 80 && g.developments[lot]; i++) {
+  for (let i = 0; i < 240 && g.developments[lot]; i++) {
     const before = (g.developments[lot].signed || []).length;
-    g = E.advanceQuarter(g, parcels, bbls, adjacency);
+    g = E.advanceMonth(g, parcels, bbls, adjacency);
+    if (g.developments[lot] && (g.developments[lot].signed || []).length !== before) { console.log("FAIL seed", seed, "a pre-let signed without the owner accepting it"); unasked++; }
+    for (const l of g.lois.filter((x) => x.kind === "prelease" && x.bbl === lot)) {
+      const r = E.respondLOI(g, parcels, l.id, "accept");
+      if (!r.err) g = r.s;
+    }
     const after = g.developments[lot]?.signed || [];
     if (after.length > before) {
       for (const sg of after.slice(before)) {
@@ -68,6 +76,6 @@ for (const seed of [1, 2, 3, 7, 11, 19, 29, 41, 53, 59, 67, 71, 83, 97]) {
   }
 }
 
-console.log(JSON.stringify({ checked, lost, underFloorCreated: underFloor }, null, 2));
-if (lost > 0 || underFloor > 0) process.exit(1);
+console.log(JSON.stringify({ checked, lost, underFloorCreated: underFloor, signedUnasked: unasked }, null, 2));
+if (lost > 0 || underFloor > 0 || unasked > 0 || checked === 0) process.exit(1);
 console.log("ok");

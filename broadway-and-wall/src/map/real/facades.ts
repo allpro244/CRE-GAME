@@ -46,6 +46,22 @@ export interface FamilySpec {
   shutter?: string;  // painted shutters either side
   /** windows that do not line up: each bay and floor shifted by up to this share of the bay (the 2010s staggered elevation) */
   winJitter?: number;
+  /**
+   * Piers that stand proud on every bay line, as real geometry: half their
+   * width as a share of the bay (where the texture paints them) and how far
+   * they stand out, in metres. The painted pier is the front face.
+   */
+  pier?: [number, number];
+  /**
+   * A sunshade over every storey's windows, the run's whole length, on this
+   * share of the family's buildings: [share, how far it stands out (m)].
+   */
+  brow?: [number, number];
+  /**
+   * The 2010s pop-out: a box frame round a window standing proud of the
+   * panel, on this share of the windows: [share, how far it stands out (m)].
+   */
+  pop?: [number, number];
 }
 
 /**
@@ -153,15 +169,18 @@ export const FAMILY_SPECS: FamilySpec[] = [
     { key: "glass", bayW: 1.6, floorH: 3.9, masonry: false, glass: true,
       win: { x0: 0.04, x1: 0.96, y0: 0.20, y1: 0.98 }, wall: glassWall,
       glassCol: "#86a6b8", frameCol: "#5a646b", wallRough: 0.35, glassRough: 0.06, glassMetal: 0.85,
-      reveal: 1.2 },
+      // the stick system's pressure caps stand ~10 cm proud of the glass
+      reveal: 1.2, pier: [0.025, 0.1] },
     { key: "modern", bayW: 3.2, floorH: 3.5, masonry: false, glass: false,
       win: { x0: 0.08, x1: 0.92, y0: 0.32, y1: 0.84 }, wall: panelWall("#c9c0b0"),
       glassCol: "#55707e", frameCol: "#555b60", wallRough: 0.7, glassRough: 0.08, glassMetal: 0.4,
-      mullions: [3, 1], reveal: 2.0 },
+      // some 1950s-60s offices shade their windows with a concrete or
+      // aluminium sunshade (brise-soleil) the length of each floor
+      mullions: [3, 1], reveal: 2.0, brow: [0.35, 0.55] },
     { key: "industrial", bayW: 4.2, floorH: 5.0, masonry: true, glass: false,
       win: { x0: 0.16, x1: 0.84, y0: 0.20, y1: 0.86 }, wall: brickWall([150, 82, 60]),
       glassCol: "#54646a", frameCol: "#2b2e30", wallRough: 0.9, glassRough: 0.2, glassMetal: 0.2,
-      trim: "#9a8e7c", mullions: [6, 4], reveal: 2.6 },
+      trim: "#9a8e7c", mullions: [6, 4], reveal: 2.6, pier: [0.11, 0.14] },
     { key: "buff", bayW: 2.6, floorH: 3.2, masonry: true, glass: false,
       win: { x0: 0.28, x1: 0.72, y0: 0.24, y1: 0.80 }, wall: brickWall([206, 172, 120]),
       glassCol: "#3c5160", frameCol: "#3a2e24", wallRough: 0.88, glassRough: 0.12, glassMetal: 0.0,
@@ -173,7 +192,7 @@ export const FAMILY_SPECS: FamilySpec[] = [
     { key: "deco", bayW: 1.8, floorH: 3.7, masonry: true, glass: false,
       win: { x0: 0.30, x1: 0.70, y0: 0.10, y1: 0.92 }, wall: decoWall,
       glassCol: "#30404c", frameCol: "#1f2326", wallRough: 0.75, glassRough: 0.08, glassMetal: 0.2,
-      mullions: [1, 3], reveal: 3.4 },
+      mullions: [1, 3], reveal: 3.4, pier: [0.1, 0.2] },
     // THE TOWERS OF THE SECOND HALF OF THE CENTURY were not one glass box.
     // 1960s International Style: ribbon windows between white aluminium
     // spandrel bands, the floors reading as horizontal stripes.
@@ -185,10 +204,13 @@ export const FAMILY_SPECS: FamilySpec[] = [
     { key: "grid", bayW: 2.2, floorH: 3.6, masonry: false, glass: false,
       win: { x0: 0.2, x1: 0.8, y0: 0.2, y1: 0.8 }, wall: panelWall("#b8b4ab"),
       glassCol: "#2f3d47", frameCol: "#6b6a65", wallRough: 0.85, glassRough: 0.1, glassMetal: 0.3,
-      mullions: [1, 1], reveal: 4.4 },
+      // the egg-crate: concrete columns ~15 cm proud of the infill
+      mullions: [1, 1], reveal: 4.4, pier: [0.18, 0.15] },
     // 1970s-80s bronze-tinted curtain wall with dark mullions
     { key: "bronze", bayW: 1.5, floorH: 3.8, masonry: false, glass: true,
-      win: { x0: 0.06, x1: 0.94, y0: 0.18, y1: 0.98 }, wall: tintedGlassWall("#3e3229"),
+      // the band is deep, a third of the storey: the unitised 1970s wall read
+      // as stripes, not the grid of the plain curtain wall (owner 2026-12-08)
+      win: { x0: 0.06, x1: 0.94, y0: 0.34, y1: 0.96 }, wall: tintedGlassWall("#3e3229"),
       glassCol: "#8a6c52", frameCol: "#4a3828", wallRough: 0.35, glassRough: 0.05, glassMetal: 0.85,
       reveal: 1.4 },
     // 1990s-2000s blue-green reflective glass, light silver frames
@@ -201,7 +223,7 @@ export const FAMILY_SPECS: FamilySpec[] = [
     { key: "decobrick", bayW: 1.9, floorH: 3.6, masonry: true, glass: false,
       win: { x0: 0.3, x1: 0.7, y0: 0.1, y1: 0.93 }, wall: brickWall([190, 156, 116]),
       glassCol: "#2c3a44", frameCol: "#3a3029", wallRough: 0.85, glassRough: 0.1, glassMetal: 0.1,
-      trim: "#6a5a48", mullions: [1, 2], reveal: 3.0 },
+      trim: "#6a5a48", mullions: [1, 2], reveal: 3.0, pier: [0.14, 0.16] },
     // THE TIMBER TOWN. Before brick, the first streets of a young town were
     // wood: one- and two-storey clapboard houses and shops, painted, with
     // white-trimmed sash windows and a gable.
@@ -215,16 +237,21 @@ export const FAMILY_SPECS: FamilySpec[] = [
     // postmodern granite tower with its banded windows.
     { key: "blackglass", bayW: 1.45, floorH: 3.8, masonry: false, glass: true,
       win: { x0: 0.07, x1: 0.93, y0: 0.16, y1: 0.98 }, wall: tintedGlassWall("#17191c"),
-      glassCol: "#3a3f44", frameCol: "#4a3a2a", wallRough: 0.35, glassRough: 0.05, glassMetal: 0.85, reveal: 1.6 },
+      glassCol: "#3a3f44", frameCol: "#4a3a2a", wallRough: 0.35, glassRough: 0.05, glassMetal: 0.85, reveal: 1.6,
+      // Seagram's bronze I-beams: ~15 cm flanges standing off every mullion
+      pier: [0.03, 0.16] },
     { key: "greenglass", bayW: 1.5, floorH: 3.9, masonry: false, glass: true,
       win: { x0: 0.04, x1: 0.96, y0: 0.14, y1: 0.99 }, wall: tintedGlassWall("#1d3a33"),
       glassCol: "#5f9e8c", frameCol: "#8aa69c", wallRough: 0.3, glassRough: 0.05, glassMetal: 0.9, reveal: 1.0 },
     { key: "silverglass", bayW: 1.5, floorH: 4.0, masonry: false, glass: true,
-      win: { x0: 0.03, x1: 0.97, y0: 0.12, y1: 0.99 }, wall: tintedGlassWall("#5a6168"),
+      // storey-high mirror: no spandrel band at all, only the joints
+      win: { x0: 0.01, x1: 0.99, y0: 0.01, y1: 0.995 }, wall: tintedGlassWall("#5a6168"),
       glassCol: "#c3ccd3", frameCol: "#d4d8dc", wallRough: 0.3, glassRough: 0.04, glassMetal: 0.95, reveal: 0.9 },
     { key: "fins", bayW: 1.25, floorH: 4.0, masonry: false, glass: true,
       win: { x0: 0.14, x1: 0.86, y0: 0.06, y1: 0.99 }, wall: panelWall("#cdd1d4"),
-      glassCol: "#4f6e7e", frameCol: "#c9cdd0", wallRough: 0.45, glassRough: 0.05, glassMetal: 0.8, reveal: 2.4 },
+      glassCol: "#4f6e7e", frameCol: "#c9cdd0", wallRough: 0.45, glassRough: 0.05, glassMetal: 0.8, reveal: 2.4,
+      // the 2000s blade: a thin aluminium fin ~45 cm deep on every mullion
+      pier: [0.022, 0.45] },
     { key: "precast", bayW: 2.0, floorH: 3.7, masonry: false, glass: false,
       win: { x0: 0.18, x1: 0.82, y0: 0.28, y1: 0.80 }, wall: panelWall("#e6e2da"),
       glassCol: "#3b4c58", frameCol: "#9aa0a4", wallRough: 0.7, glassRough: 0.08, glassMetal: 0.35, mullions: [1, 1], reveal: 3.6 },
@@ -601,8 +628,18 @@ export const TINTS: Record<string, [number, number, number][]> = {
 // Each building draws its own shade within its kind, so a block of roofs
 // reads as a patchwork rather than one grey sheet. (Vertex colours: the roof
 // material's own colour — snow, season — multiplies them.)
+/** What a flat roof is surfaced with, for its texture: a sheet membrane, ballast gravel, built-up tar, or a granulated cap sheet. */
+export type RoofKind = "membrane" | "gravel" | "tar" | "cap";
+/** The roofing a building's flat roof is laid in (roofTone's choice), for the texture it wears. */
+export function roofKind(fam: string, cls: string, pitched: boolean, seedK: number): RoofKind {
+  lastKind = "membrane";
+  roofTone(fam, cls, pitched, seedK);
+  return lastKind;
+}
+let lastKind: RoofKind = "membrane";
 export function roofTone(fam: string, cls: string, pitched: boolean, seedK: number): number[] {
   fam = baseOf(fam);
+  lastKind = "membrane";
   const r = ((seedK * 2654435761) >>> 0) / 4294967296;
   const j = 0.92 + ((seedK >>> 5) % 17) / 100;            // ±8% per building
   const J = (c: number[]) => [c[0] * j, c[1] * j, c[2] * j];
@@ -615,20 +652,40 @@ export function roofTone(fam: string, cls: string, pitched: boolean, seedK: numb
     return J(r < 0.36 ? [0.48, 0.47, 0.5] : r < 0.6 ? [0.72, 0.5, 0.4] : r < 0.74 ? [0.38, 0.37, 0.38] : r < 0.84 ? [0.46, 0.52, 0.44]
       : r < 0.92 ? [0.62, 0.3, 0.26] : [0.5, 0.72, 0.62]);
   }
-  if (fam === "industrial" || fam === "daylight") return J(r < 0.5 ? [0.98, 1.0, 1.03] : [0.55, 0.53, 0.52]);
-  if (GLASSY.has(fam)) return J(r < 0.75 ? [1.32, 1.33, 1.34] : [0.9, 0.9, 0.92]);
-  // the new century: white membrane, a planted roof in one of seven
+  // FLAT ROOFS BY ERA (owner 2026-12-08, "a variety of roof colors"). What
+  // each period actually laid, by share, read off aerial photographs of
+  // Manhattan, Brooklyn, Chicago and Boston (shares by eye; looks only):
+  const BLACK = [0.24, 0.24, 0.25];          // EPDM rubber, fresh black
+  const TAR = [0.32, 0.31, 0.29];            // built-up tar
+  const OLDTAR = [0.52, 0.5, 0.47];          // weathered tar, grey
+  const GRAVEL = [0.72, 0.66, 0.58];         // ballast or tar-and-gravel, warm grey
+  const CAP = [0.9, 0.78, 0.62];             // granulated cap sheet, tan
+  const BUFF = [0.84, 0.74, 0.7];            // granulated cap sheet, rose-buff
+  const SILVER = [1.08, 1.12, 1.18];         // aluminium roof coating
+  const WHITE = [1.38, 1.38, 1.36];          // white TPO or elastomeric
+  const OFF = [1.12, 1.1, 1.04];             // a white membrane gone dull
+  const PVC = [0.98, 0.99, 1.0];             // light grey PVC
+  const GREEN = [0.72, 0.95, 0.58];          // a planted roof
+  const KIND = new Map<number[], RoofKind>([[TAR, "tar"], [OLDTAR, "tar"], [GRAVEL, "gravel"], [CAP, "cap"], [BUFF, "cap"]]);
+  const by = (opts: [number[], number][]) => {
+    let acc = 0, pickC = opts[opts.length - 1][0];
+    for (const [c, w] of opts) { acc += w; if (r < acc) { pickC = c; break; } }
+    lastKind = KIND.get(pickC) ?? "membrane";
+    return J(pickC);
+  };
+  if (fam === "industrial" || fam === "daylight") return by([[WHITE, 0.25], [OLDTAR, 0.2], [TAR, 0.15], [GRAVEL, 0.15], [SILVER, 0.15], [PVC, 0.1]]);
+  if (GLASSY.has(fam)) return by([[WHITE, 0.35], [PVC, 0.25], [GRAVEL, 0.2], [BLACK, 0.2]]);
+  // the new century: white membrane, grey PVC, a planted roof
   if (fam === "fibercement" || fam === "metalpanel" || fam === "rainscreen" || fam === "stackbrick" || fam === "timber") {
-    if (r < 0.15) return J([0.72, 0.95, 0.58]);
-    return J(r < 0.7 ? [1.3, 1.3, 1.3] : [0.95, 0.94, 0.92]);
+    return by([[GREEN, 0.15], [WHITE, 0.4], [PVC, 0.2], [OFF, 0.1], [BLACK, 0.1], [GRAVEL, 0.05]]);
   }
   if (fam === "modern" || fam === "plain" || fam === "ribbon" || fam === "grid" || fam === "midcentury" || fam === "brutalist" || fam === "whitebrick" || fam === "moderne" || cls === "retail") {
-    if (r < 0.06 && fam === "modern") return J([0.72, 0.95, 0.58]);  // a planted roof
-    return J(r < 0.4 ? [1.3, 1.3, 1.29] : r < 0.75 ? [1.0, 0.97, 0.92] : [0.6, 0.59, 0.57]);
+    if (r < 0.06 && fam === "modern") return J(GREEN);
+    return by([[WHITE, 0.26], [BLACK, 0.18], [GRAVEL, 0.18], [OLDTAR, 0.12], [CAP, 0.1], [PVC, 0.1], [OFF, 0.06]]);
   }
-  // masonry: fresh black tar, weathered tar, gravel, or a silver or white
-  // coat — a block of old roofs is a patchwork from near-black to white
-  return J(r < 0.22 ? [0.3, 0.29, 0.28] : r < 0.45 ? [0.5, 0.48, 0.45] : r < 0.75 ? [0.86, 0.79, 0.68] : r < 0.9 ? [1.2, 1.2, 1.22] : [1.42, 1.41, 1.38]);
+  // pre-war masonry: fresh or weathered tar, gravel, a granulated cap sheet,
+  // a silver or white coat — a block of old roofs is a patchwork
+  return by([[TAR, 0.17], [OLDTAR, 0.17], [GRAVEL, 0.14], [CAP, 0.12], [BUFF, 0.08], [SILVER, 0.16], [WHITE, 0.1], [OFF, 0.06]]);
 }
 
 
@@ -941,16 +998,16 @@ export const pixelOver = (panel: RGB, seed: number): Painter => (g, _w, _h, rnd,
 export const NEW_FAMILY_SPECS: FamilySpec[] = [
   { key: "castiron", bayW: 3.1, floorH: 4.4, masonry: true, glass: false,
     win: { x0: 0.15, x1: 0.85, y0: 0.08, y1: 0.86 }, wall: castIronWall([214, 208, 194]), winStyle: "segment",
-    glassCol: "#3a4a54", frameCol: "#2a2a28", wallRough: 0.55, glassRough: 0.08, glassMetal: 0.1, mullions: [2, 2], reveal: 3.4 },
+    glassCol: "#3a4a54", frameCol: "#2a2a28", wallRough: 0.55, glassRough: 0.08, glassMetal: 0.1, mullions: [2, 2], reveal: 3.4, pier: [0.1, 0.12] },
   { key: "romanesque", bayW: 3.4, floorH: 4.0, masonry: true, glass: false,
     win: { x0: 0.24, x1: 0.76, y0: 0.18, y1: 0.84 }, wall: rockFaced([150, 84, 66]), winStyle: "arch",
     glassCol: "#34444e", frameCol: "#2a2622", wallRough: 0.92, glassRough: 0.1, glassMetal: 0.0, trim: "#7a4a3a", mullions: [2, 3], reveal: 4.2 },
   { key: "terracotta", bayW: 4.4, floorH: 3.9, masonry: true, glass: false,
     win: { x0: 0.1, x1: 0.9, y0: 0.2, y1: 0.86 }, wall: terracottaWall([236, 230, 214], [214, 200, 172]), winStyle: "chicago",
-    glassCol: "#344854", frameCol: "#3a3a36", wallRough: 0.42, glassRough: 0.08, glassMetal: 0.1, mullions: [1, 2], reveal: 2.8 },
+    glassCol: "#344854", frameCol: "#3a3a36", wallRough: 0.42, glassRough: 0.08, glassMetal: 0.1, mullions: [1, 2], reveal: 2.8, pier: [9 / 128, 0.1] },
   { key: "gothic", bayW: 2.6, floorH: 3.7, masonry: true, glass: false,
     win: { x0: 0.3, x1: 0.7, y0: 0.2, y1: 0.86 }, wall: polyBrick([160, 74, 54], [52, 40, 36], [222, 204, 168]), winStyle: "pointed",
-    glassCol: "#33434c", frameCol: "#e6dccb", wallRough: 0.88, glassRough: 0.12, glassMetal: 0.0, trim: "#dccdb0", mullions: [1, 2], reveal: 3.4 },
+    glassCol: "#33434c", frameCol: "#e6dccb", wallRough: 0.88, glassRough: 0.12, glassMetal: 0.0, trim: "#dccdb0", mullions: [1, 2], reveal: 3.4, pier: [0.14, 0.12] },
   { key: "stucco", bayW: 3.0, floorH: 3.3, masonry: false, glass: false,
     win: { x0: 0.3, x1: 0.7, y0: 0.26, y1: 0.8 }, wall: stuccoWall([238, 226, 200]),
     glassCol: "#34444e", frameCol: "#3a2e26", wallRough: 0.9, glassRough: 0.12, glassMetal: 0.0, mullions: [2, 3], reveal: 4.0 },
@@ -965,16 +1022,19 @@ export const NEW_FAMILY_SPECS: FamilySpec[] = [
     glassCol: "#3c4c56", frameCol: "#5a5e60", wallRough: 0.5, glassRough: 0.08, glassMetal: 0.2, mullions: [3, 2], reveal: 1.8 },
   { key: "brutalist", bayW: 3.0, floorH: 3.8, masonry: false, glass: false,
     win: { x0: 0.14, x1: 0.86, y0: 0.18, y1: 0.86 }, wall: boardFormed([176, 172, 164]),
-    glassCol: "#2c3a44", frameCol: "#3a3c3e", wallRough: 0.92, glassRough: 0.08, glassMetal: 0.3, mullions: [1, 1], reveal: 5.0 },
+    glassCol: "#2c3a44", frameCol: "#3a3c3e", wallRough: 0.92, glassRough: 0.08, glassMetal: 0.3, mullions: [1, 1], reveal: 5.0, pier: [0.1, 0.3] },
   { key: "midcentury", bayW: 1.8, floorH: 3.7, masonry: false, glass: false,
     win: { x0: 0.05, x1: 0.95, y0: 0.32, y1: 0.97 }, wall: enamelPanel([196, 200, 202], [70, 150, 150]),
     glassCol: "#3a5462", frameCol: "#b8bcbe", wallRough: 0.4, glassRough: 0.06, glassMetal: 0.5, mullions: [1, 2], reveal: 1.2 },
   { key: "fibercement", bayW: 3.2, floorH: 3.1, masonry: false, glass: false,
     win: { x0: 0.22, x1: 0.78, y0: 0.18, y1: 0.86 }, wall: fiberCement([226, 224, 218], [70, 72, 74]),
-    glassCol: "#3a4c58", frameCol: "#2a2c2e", wallRough: 0.75, glassRough: 0.06, glassMetal: 0.3, mullions: [1, 1], reveal: 2.2, winJitter: 0.14 },
+    glassCol: "#3a4c58", frameCol: "#2a2c2e", wallRough: 0.75, glassRough: 0.06, glassMetal: 0.3, mullions: [1, 1], reveal: 2.2, winJitter: 0.14,
+    pop: [0.3, 0.3] },
   { key: "metalpanel", bayW: 3.4, floorH: 3.6, masonry: false, glass: false,
     win: { x0: 0.18, x1: 0.82, y0: 0.14, y1: 0.9 }, wall: metalSeam([150, 154, 156]),
-    glassCol: "#46606e", frameCol: "#2e3236", wallRough: 0.4, glassRough: 0.05, glassMetal: 0.55, mullions: [1, 1], reveal: 2.0, winJitter: 0.18 },
+    glassCol: "#46606e", frameCol: "#2e3236", wallRough: 0.4, glassRough: 0.05, glassMetal: 0.55, mullions: [1, 1], reveal: 2.0, winJitter: 0.18,
+    // the box frames the 2010s hung round some of a panel front's windows
+    pop: [0.4, 0.35] },
   { key: "rainscreen", bayW: 3.2, floorH: 3.6, masonry: false, glass: false,
     win: { x0: 0.14, x1: 0.86, y0: 0.1, y1: 0.9 }, wall: baguette([182, 98, 70]),
     glassCol: "#3e5664", frameCol: "#2a2a2a", wallRough: 0.8, glassRough: 0.05, glassMetal: 0.45, mullions: [2, 1], reveal: 2.4 },
@@ -986,10 +1046,12 @@ export const NEW_FAMILY_SPECS: FamilySpec[] = [
     glassCol: "#3e5260", frameCol: "#1e1e1e", wallRough: 0.85, glassRough: 0.05, glassMetal: 0.35, mullions: [2, 2], reveal: 2.8 },
   { key: "daylight", bayW: 4.6, floorH: 4.4, masonry: false, glass: false,
     win: { x0: 0.09, x1: 0.91, y0: 0.15, y1: 0.98 }, wall: concreteFrame([196, 190, 178]),
-    glassCol: "#55666e", frameCol: "#2e3a32", wallRough: 0.9, glassRough: 0.2, glassMetal: 0.2, mullions: [6, 5], reveal: 2.6 },
+    glassCol: "#55666e", frameCol: "#2e3a32", wallRough: 0.9, glassRough: 0.2, glassMetal: 0.2, mullions: [6, 5], reveal: 2.6, pier: [0.07, 0.22] },
   { key: "moderne", bayW: 2.4, floorH: 3.2, masonry: false, glass: false,
     win: { x0: 0.06, x1: 0.94, y0: 0.3, y1: 0.7 }, wall: moderneWall([234, 226, 206]),
-    glassCol: "#3a4a56", frameCol: "#3c4044", wallRough: 0.85, glassRough: 0.08, glassMetal: 0.2, mullions: [3, 1], reveal: 2.0 },
+    glassCol: "#3a4a56", frameCol: "#3c4044", wallRough: 0.85, glassRough: 0.08, glassMetal: 0.2, mullions: [3, 1], reveal: 2.0,
+    // the streamline eyebrow: a thin concrete ledge over each band of windows
+    brow: [0.6, 0.35] },
   { key: "timber", bayW: 3.0, floorH: 3.5, masonry: false, glass: false,
     win: { x0: 0.12, x1: 0.88, y0: 0.08, y1: 0.92 }, wall: woodSlat([168, 120, 78]),
     glassCol: "#43606e", frameCol: "#2a2a2a", wallRough: 0.8, glassRough: 0.05, glassMetal: 0.45, mullions: [1, 1], reveal: 2.0, winJitter: 0.1 },

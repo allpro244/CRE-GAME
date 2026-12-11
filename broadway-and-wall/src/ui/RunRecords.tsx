@@ -30,6 +30,8 @@ export interface RunRecord {
   goalResult?: "met" | "missed" | "open";
   /** Which world it was played in (setup.ts describeSetup). */
   setup?: string;
+  /** Played under ironman save rules (setup.ts). */
+  ironman?: boolean;
 }
 
 const KEY = "bw:runs";
@@ -66,6 +68,7 @@ export function recordRun(g: GameState) {
     over: !!g.gameOver,
     updatedAt: Date.now(),
     ...(g.setup ? { setup: describeSetup(g.setup) } : {}),
+    ...(g.setup?.ironman ? { ironman: true } : {}),
     ...(g.goal ? { goal: goalDef(g.goal.id).label, goalResult: g.goal.doneM !== undefined ? "met" as const : g.goal.failedM !== undefined ? "missed" as const : "open" as const } : {}),
   };
   const all = loadRuns().filter((r) => r.seed !== rec.seed);

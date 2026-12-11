@@ -732,7 +732,8 @@ export function deathM(age: number): number {
   const L = LIFE_Q;
   if (age <= 0) return L[0][1] / 12;
   for (let k = 1; k < L.length; k++) {
-    const [a1, q1] = L[k], [a0, q0] = L[k - 1];
+    const r1 = L[k], r0 = L[k - 1];
+    const a1 = r1[0], q1 = r1[1], a0 = r0[0], q0 = r0[1];
     if (age <= a1) return q0 * Math.pow(q1 / q0, (age - a0) / (a1 - a0)) / 12;
   }
   return Math.min(0.6, L[L.length - 1][1] * Math.exp(0.08 * (age - 100))) / 12;
@@ -1423,7 +1424,7 @@ export function seedHouseholdRegister(s: GameState, parcels: ParcelTable): House
   const e = s.econ;
   const r: HouseholdRegister = {
     v: 1, n: 0, cap: 0, nextId: 1, wIsland: 1, wRegion: 1,
-    wageRef: e.wageIdx ?? 1, costRef: e.costIdx ?? 1, homeRef: e.homes?.psf ?? (e.wageIdx ?? 1),
+    wageRef: e.wageIdx ?? 1, costRef: e.costIdx ?? 1, homeRef: e.wageIdx ?? 1,
     renterInc: 1, mainRent: 0, blocks: [],
     rent0: e.effRentIdx?.multifamily ?? e.rentIdx?.multifamily ?? 1, wage0: e.wageIdx ?? 1,
     flow: { movedOut: 0, movedIn: 0, evictions: 0, foreclosures: 0, spend: 0, income: 0 },
@@ -1709,7 +1710,7 @@ function settleDoors(): void {
 type HomeMkt = { std: number; starter: number; rate: number; amort: number; ucMo: number };
 /** The region's homes this month: the standard house, the starter, the mortgage, and what owning the starter costs a month. */
 function homeMarket(e: Econ): HomeMkt {
-  const std = (e.homes?.psf ?? fundamentalHomePsf(e)) * REF_HOME.sf;
+  const std = fundamentalHomePsf(e) * REF_HOME.sf;
   const starter = STARTER * std, rate = mortgageRate(e), mo = rate / 12;
   const amort = mo > 0 ? mo / (1 - Math.pow(1 + mo, -360)) : 1 / 360;
   // the expected gain: inflation plus a third of the last three years' real price growth (market.ts hhUserCost)
@@ -3128,7 +3129,19 @@ function matchJobs(s: GameState, R: Rand, r: HouseholdRegister, D: Demand, e: Ec
   const N = new Float64Array(N_IND);
   const members: number[][] = Array.from({ length: N_IND }, () => []);
   // a slot is agent i's first earner (3i), second (3i+1) or other adult (3i+2)
-  const EMP = () => [r.a!.emp1, r.a!.emp2, r.a!.emp3], IND = () => [r.a!.ind1, r.a!.ind2, r.a!.ind3], WAGE = () => [r.a!.wage1, r.a!.wage2, r.a!.wage3], UN = () => [r.a!.un1, r.a!.un2, r.a!.un3];
+  // the three slots' columns, as one triple per column set: rebuilt only when the register's arrays are
+  // (a household added grows them), not on every read — it was an array a read, millions a month
+  type Reg = NonNullable<typeof r.a>;
+  const cols = <T>(x: (A: Reg) => T, y: (A: Reg) => T, z: (A: Reg) => T) => {
+    let t: T[] | null = null;
+    return () => {
+      const A = r.a!;
+      if (!t || t[0] !== x(A) || t[1] !== y(A) || t[2] !== z(A)) t = [x(A), y(A), z(A)];
+      return t;
+    };
+  };
+  const EMP = cols((A) => A.emp1, (A) => A.emp2, (A) => A.emp3), IND = cols((A) => A.ind1, (A) => A.ind2, (A) => A.ind3);
+  const WAGE = cols((A) => A.wage1, (A) => A.wage2, (A) => A.wage3), UN = cols((A) => A.un1, (A) => A.un2, (A) => A.un3);
   // 0. EVERY HOUSEHOLD RE-CHOOSES WHERE TO LIVE at the movers' rate (MOVE_M,
   // FORMULA_LEDGER #33): this town is a sliver of the places it weighs, so
   // what draws movers here works on arrivals (`draw`, after the market), and
@@ -3636,7 +3649,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
   const med = medianIncome(e);
   MINE = new Set(Object.keys(s.holdings ?? {}));
   OUTS = new Map();
-  const wage = e.wageIdx ?? 1, cost = e.costIdx ?? 1, home = e.homes?.psf ?? wage;
+  const wage = e.wageIdx ?? 1, cost = e.costIdx ?? 1, home = wage;
   const gW = wage / Math.max(1e-9, r.wageRef), gH = home / Math.max(1e-9, r.homeRef);
   r.wageRef = wage; r.costRef = cost; r.homeRef = home;
   // an earner's pay moves with what its industry's firms post (economy.ts `postPayAndPrices`, read a month on)

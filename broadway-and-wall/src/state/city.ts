@@ -16,7 +16,7 @@
 //
 // Nothing below knows which kind of island it is holding an id for, and nothing
 // below should.
-import { randomSeed, PROCEDURAL, MANHATTAN, DEFAULT_EXTENT, REGION } from "@/citygen/index.mjs";
+import { randomSeed, PROCEDURAL, MANHATTAN, DEFAULT_EXTENT } from "@/citygen/index.mjs";
 import { START_CASH_CHOICES, DEFAULT_START_CASH } from "@/engine/types";
 
 export interface CityInfo { id: string; name: string; tagline: string; lots: number }
@@ -27,24 +27,23 @@ const SEED_KEY = "bw:seed:";
 const DEFAULT_CITY = PROCEDURAL;
 
 /**
- * THE REGION MAP IS NOT PLAYABLE (owner, 2026-10-31: "completely hide the
- * (6km) region, I just want it to be the island"; 2026-11-27: "You should
- * never be able to play on the region map"). No new game is cut on it, its
- * saves do not open (engine/save.ts prepareSaveForResume), and there is no
- * developer switch. It stays in the generator only.
+ * The maps a game can be cut on. A browser that last played a map no longer
+ * in the game (the region map, removed 2026-12-08) opens on the island.
  */
-/** The island a NEW game's setup opens on: the last one this browser started, else the island — never the region while it is hidden. */
+const PLAYABLE = new Set<string>([PROCEDURAL, MANHATTAN]);
+
+/** The island a NEW game's setup opens on: the last one this browser started, else the island. */
 export function setupCity(): string {
   let last: string | null = null;
   try { last = localStorage.getItem(KEY); } catch { /* private mode */ }
-  if (!last || last === REGION) return DEFAULT_CITY;
+  if (!last || !PLAYABLE.has(last)) return DEFAULT_CITY;
   return last;
 }
 
 export function currentCity(): string {
   try {
     const c = localStorage.getItem(KEY);
-    return !c || c === REGION ? DEFAULT_CITY : c;
+    return !c || !PLAYABLE.has(c) ? DEFAULT_CITY : c;
   } catch {
     return DEFAULT_CITY;
   }

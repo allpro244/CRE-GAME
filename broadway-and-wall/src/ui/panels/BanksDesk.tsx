@@ -37,8 +37,6 @@ export function TheBanks() {
   };
   return (
     <>
-      <YourCash />
-      <LenderCards />
       <div className="page-section">Lenders</div>
       <div className="hint">
         <b><a className="lnk" onClick={() => useStore.getState().setPage("banks")}>Full lender financials →</a></b>
@@ -307,7 +305,7 @@ export function TheBanks() {
  * desk can still do to you is stop lending on the loans it wrote, and that is
  * what the capital chart below is for.
  */
-function YourCash() {
+export function YourCash() {
   const game = useStore((s) => s.game)!;
   const cs = cashSplit(game);
   const pct = (v: number) => `${(v * 100).toFixed(2)}%`;

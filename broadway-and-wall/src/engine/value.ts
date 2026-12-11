@@ -185,6 +185,7 @@ import { physicalMaxFloors } from "./structure";
 import { purseOf, partnerShare } from "./vehicles";
 import { sponsorPosition } from "./waterfall";
 import { tableVersion } from "./tableVersion";
+import { typicalSuiteSf } from "./plates";
 import { schemeUpkeep, type Upkeep } from "./propmarket";
 
 /**
@@ -3542,6 +3543,17 @@ function resolveBase(s: GameState, rec: ParcelRecord): ParcelRecord | null {
     out.mix = b.mix;
     // ...and how you chose to cut it up, which decides the whole leasing story
     out.suites = b.suites;
+    // ...AND ITS FLATS, AS IT WAS DRAWN (2026-12-11). A delivered building
+    // kept the lot's assessor count: none on a vacant lot (so the households
+    // read a flat as 850 ft, streetRolls `flatUnitSf`) or, on a site knocked
+    // down and rebuilt, the OLD building's count spread over the new one's
+    // feet. The households now let the player's flats one by one, so the
+    // count is the number of doors: the residential leg cut to the demise it
+    // was drawn to (plates.ts `typicalSuiteSf`).
+    {
+      const res = useRentableSf(out, "multifamily");
+      out.unitsRes = res > 0 ? Math.max(1, Math.round(res / typicalSuiteSf(out, "multifamily"))) : 0;
+    }
     // ...and what product it is (products.ts), and while its anchor trades,
     // the address its inline shops trade at (retailDemandOf).
     if (b.product) out.product = b.product;

@@ -4063,6 +4063,14 @@ export interface SynRecord {
   sources?: Partial<Record<import("./investors").InvestorSource, number>>;
 }
 
+/**
+ * One 1031 exchange: sale gain rolled, tax deferred until the clock runs out.
+ * `minPrice` is the owner's relinquished price (its share, on a JV deed);
+ * `replaced` the replacement bought so far and `rolled` the gain deferred
+ * into it (actions.ts applyExchangeReplacement). `what` names the sale.
+ */
+export type Exchange1031 = { deferredTax: number; rolledGain: number; minPrice: number; deadlineM: number; replaced?: number; rolled?: number; what?: string };
+
 export interface GameState {
   /** Which desk the firm banks with. See bankOf in lenders.ts. */
   bankId?: string;
@@ -4962,11 +4970,15 @@ export interface GameState {
   creditBook?: { loans: number; termM: number; defaults: number; resolved: number; ead: number; loss: number };
   totalLots: number;
   builtAtStart: number;
-  // a 1031 exchange in flight: sale gain rolled, tax deferred until the clock runs out.
-  // `minPrice` is the owner's relinquished price (its share, on a JV deed);
-  // `replaced` the replacement bought so far and `rolled` the gain deferred
-  // into it (actions.ts applyExchangeReplacement). Missing on older saves: 0.
-  exchange: { deferredTax: number; rolledGain: number; minPrice: number; deadlineM: number; replaced?: number; rolled?: number } | null;
+  /**
+   * THE 1031 EXCHANGES IN FLIGHT, one per taxable sale, earliest deadline
+   * first. Every sale the sponsor can exchange opens one by itself (the firm
+   * keeps a standing qualified-intermediary arrangement, so no sale closes
+   * outside one); any purchase inside the window is replacement property with
+   * no election to make (actions.ts openExchange, applyExchangeReplacement).
+   * A save from before this carried a single `exchange` (save.ts migrates it).
+   */
+  exchanges: Exchange1031[];
   taxesPaid: number;
   /**
    * THE LOSS THAT SHELTERS NEXT YEAR. Depreciation exists to make a paper loss

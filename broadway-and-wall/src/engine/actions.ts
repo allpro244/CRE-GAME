@@ -4,7 +4,7 @@
 import { settleReoSale, chargeLenderLoss } from "./lenders";
 import { FILE_COST } from "./notes";
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
-import type { Bid, BuiltClass, Condition, DevUse, Econ, Exit, GameState, GroundLease, GroundReview, Holding, Rival, SaleInstructions } from "./types";
+import type { Bid, BuiltClass, Condition, DevUse, Econ, Exchange1031, Exit, GameState, GroundLease, GroundReview, Holding, Rival, SaleInstructions } from "./types";
 import { coShareOn, logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, SVC_START, START_YEAR, cloneState, closeDeedLedger, mergeDeedLedger, autoLeaseOnClose, nextJulyAfter, madopt, mleg, rk } from "./types";
 import { closeOdds, sellerOf, strikeDeal, approachLive, sellerNeeds, concessionRead } from "./acquire";
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
@@ -258,9 +258,38 @@ export function buyQuote(s: GameState, parcels: ParcelTable, bbl: string, price:
  * gain, so the boot pays the sale's own blended rate — it does not order the
  * §1250 recapture first, a refinement this engine does not draw.
  */
-export function exchangeTaxAtRisk(ex: NonNullable<GameState["exchange"]>): number {
+export function exchangeTaxAtRisk(ex: Exchange1031): number {
   const G = ex.rolledGain;
   return G > 0 ? Math.round(ex.deferredTax * Math.max(0, G - (ex.rolled ?? 0)) / G) : 0;
+}
+
+/** The live exchanges, earliest deadline first. Empty when none is open. */
+export function liveExchanges(s: GameState): Exchange1031[] {
+  return s.exchanges ?? [];
+}
+
+/** What every live exchange still owes if its window closed today. */
+export function exchangesTaxAtRisk(s: GameState): number {
+  return liveExchanges(s).reduce((a, ex) => a + exchangeTaxAtRisk(ex), 0);
+}
+
+/** Replacement still to buy, across every live exchange, to defer all of it. */
+export function exchangesStillToBuy(s: GameState): number {
+  return liveExchanges(s).reduce((a, ex) => a + Math.max(0, ex.minPrice - (ex.replaced ?? 0)), 0);
+}
+
+/**
+ * EVERY TAXABLE SALE OPENS ITS OWN 1031, with no election to make. The firm
+ * keeps a standing qualified-intermediary arrangement, which is how an active
+ * buyer runs its sales (the exchange has to be set up before the closing, so
+ * a firm that might buy again sets it up on every one), and an exchange that
+ * finds no replacement costs nothing but the tax that was due anyway, paid
+ * when the window closes (sim.ts). Returns the exchange opened.
+ */
+export function openExchange(next: GameState, ex: Omit<Exchange1031, "deadlineM" | "replaced" | "rolled">): Exchange1031 {
+  const e: Exchange1031 = { ...ex, deadlineM: next.month + EXCHANGE_WINDOW_M, replaced: 0, rolled: 0 };
+  next.exchanges = [...liveExchanges(next), e].sort((a, b) => a.deadlineM - b.deadlineM);
+  return e;
 }
 
 /**
@@ -280,6 +309,11 @@ export function exchangeTaxAtRisk(ex: NonNullable<GameState["exchange"]>): numbe
  * spread the total over the properties by value; the total is the same, and
  * an earlier deed's basis is not reopened).
  *
+ * Several exchanges can be open at once (one per sale). A purchase is applied
+ * to the earliest deadline first, up to what that exchange still needs, and
+ * the rest of its price carries to the next one: identification is per
+ * relinquished property, and the oldest clock is the one about to cost tax.
+ *
  * This replaced "a purchase of 80% of the sale price completes the exchange
  * and defers all of it": a 20% trade-down sheltered the whole gain, and a
  * fully depreciated sale rolled into a smaller deed left a negative basis
@@ -287,34 +321,43 @@ export function exchangeTaxAtRisk(ex: NonNullable<GameState["exchange"]>): numbe
  * no qualified intermediary and the seller keeps the proceeds.
  */
 export function applyExchangeReplacement(next: GameState, deeds: { h: Holding; price: number }[], what: string): void {
-  const ex = next.exchange;
-  if (!ex) return;
-  const P = ex.minPrice, G = Math.max(0, ex.rolledGain), Q0 = ex.replaced ?? 0;
-  const q = deeds.reduce((a, d) => a + Math.max(0, d.price), 0);
+  if (!liveExchanges(next).length) return;
+  let q = deeds.reduce((a, d) => a + Math.max(0, d.price), 0);
   if (q <= 0) return;
-  const deferredAt = (Q: number) => Math.max(0, G - Math.max(0, P - Q));
-  const d = Math.round(deferredAt(Q0 + q) - deferredAt(Q0));
-  let left = d;
-  deeds.forEach((x, i) => {
-    const share = i === deeds.length - 1 ? left : Math.round(d * Math.max(0, x.price) / q);
-    x.h.costBasis = Math.max(0, x.h.costBasis - share);
-    left -= share;
-  });
-  ex.replaced = Q0 + q;
-  ex.rolled = (ex.rolled ?? 0) + d;
-  if (ex.replaced >= P) {
+  const qAll = q;
+  const keep: Exchange1031[] = [];
+  for (const ex of liveExchanges(next)) {
+    const P = ex.minPrice, G = Math.max(0, ex.rolledGain), Q0 = ex.replaced ?? 0;
+    const need = Math.max(0, P - Q0);
+    const qi = Math.min(q, need);
+    if (qi <= 0) { keep.push(ex); continue; }
+    q -= qi;
+    const deferredAt = (Q: number) => Math.max(0, G - Math.max(0, P - Q));
+    const d = Math.round(deferredAt(Q0 + qi) - deferredAt(Q0));
+    let left = d;
+    deeds.forEach((x, i) => {
+      const share = i === deeds.length - 1 ? left : Math.round(d * Math.max(0, x.price) / qAll);
+      x.h.costBasis = Math.max(0, x.h.costBasis - share);
+      left -= share;
+    });
+    ex.replaced = Q0 + qi;
+    ex.rolled = (ex.rolled ?? 0) + d;
+    const sale = ex.what ? ` for ${ex.what}` : "";
+    if (ex.replaced >= P) {
+      next.news.unshift({
+        q: next.month, kind: "deal",
+        text: `1031 completed${sale} · ${what} · ${money(ex.rolled)} gain rolled · ${money(ex.deferredTax)} tax deferred.`,
+      });
+      continue;
+    }
+    keep.push(ex);
     next.news.unshift({
       q: next.month, kind: "deal",
-      text: `1031 completed · ${what} · ${money(ex.rolled)} gain rolled · ${money(ex.deferredTax)} tax deferred.`,
+      text: `1031${sale} · ${what}: ${money(qi)} of replacement applied, ${money(d)} of gain rolled. Buy ${money(P - ex.replaced)} more by `
+        + `${monthLabel(ex.deadlineM)} or ${money(exchangeTaxAtRisk(ex))} of tax falls due on the shortfall (boot).`,
     });
-    next.exchange = null;
-    return;
   }
-  next.news.unshift({
-    q: next.month, kind: "deal",
-    text: `1031 · ${what}: ${money(q)} of replacement applied, ${money(d)} of gain rolled. Buy ${money(P - ex.replaced)} more by `
-      + `${monthLabel(ex.deadlineM)} or ${money(exchangeTaxAtRisk(ex))} of tax falls due on the shortfall (boot).`,
-  });
+  next.exchanges = keep;
 }
 
 // Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `executePurchaseUncapped`.
@@ -569,7 +612,7 @@ function executePurchaseUncapped(
   // replacement, after all of them have conveyed (portfoliosale.ts).
   // A co-owned deed is replacement property at the sponsor's own share of the
   // price (§1031 runs taxpayer by taxpayer — vehicles.ts exchangeMinPrice).
-  if (!entity && !fromFund && !opts?.noExchange && next.exchange) {
+  if (!entity && !fromFund && !opts?.noExchange && liveExchanges(next).length) {
     applyExchangeReplacement(next, [{ h: holding, price: coShare ? Math.round(price * (1 - coShare)) : price }], rec.address);
   }
   // A DISTRESSED DEED ARRIVES DISTRESSED. The seller's urgency was priced in
@@ -3769,16 +3812,34 @@ export function saleProceedsToSeller(
 
 /** Cash that lands in the sponsor's own account if `price` closes today —
  *  the offer modal's "net to you", shared with the sale desks. */
-export function sellerCashAtClose(s: GameState, parcels: ParcelTable, h: Holding, price: number, intoExchange = false): number {
+/**
+ * DOES THIS SALE CLOSE INTO A 1031? Every one with tax to defer does, unless
+ * the deed's vehicle has a say in its gain (vehicles.ts consentFor): the one
+ * rule acceptSaleOffer runs and the buttons quote.
+ */
+export function saleClosesIntoExchange(s: GameState, h: Holding, tax: number): boolean {
+  return tax > 0 && !consentFor(s, h, "exchange");
+}
+
+/** The sentence every sale screen prints about the 1031 a sale at `price` would open, or null when it opens none. */
+export function saleExchangeNote(s: GameState, parcels: ParcelTable, h: Holding, price: number): string | null {
+  const tax = saleProceedsToSeller(s, parcels, h, price).tax;
+  if (!saleClosesIntoExchange(s, h, tax)) return null;
+  return `1031, automatic: the ${money(tax)} of tax is deferred. Buy ${money(exchangeMinPrice(s, h, price))} of property by `
+    + `${monthLabel(s.month + EXCHANGE_WINDOW_M)} and it rolls into the new basis; whatever you do not replace is taxed then.`;
+}
+
+export function sellerCashAtClose(s: GameState, parcels: ParcelTable, h: Holding, price: number): number {
   const p = saleProceedsToSeller(s, parcels, h, price);
   const onFund = !!(h.fundOwned && s.fund && !s.fund.settled);
   // A co-owned deed's proceeds land whole and the vehicle's share settles out
   // of the account as the sale is booked: the sponsor keeps its own share.
   const co = coShareOn(s, h);
   const mine = co > 0 ? p.toSeller - Math.round(p.toSeller * co) : p.toSeller;
-  // The tax is withheld at the close unless THIS sale rolls into a 1031
-  // (acceptSaleOffer) — not "unless an exchange happens to be running".
-  return (onFund ? 0 : mine) - p.investors - (intoExchange ? 0 : p.tax);
+  // The tax is withheld at the close unless the sale rolls into a 1031
+  // (saleClosesIntoExchange): then it is due when the window closes, on
+  // whatever the replacement bought does not cover.
+  return (onFund ? 0 : mine) - p.investors - (saleClosesIntoExchange(s, h, p.tax) ? 0 : p.tax);
 }
 
 /** The street firm behind an offer: by id, or by name on an older save. */
@@ -3789,7 +3850,7 @@ export function streetBuyerOf(s: GameState, offer: { from?: string; firmId?: str
   return r && r.failedM === undefined ? r : undefined;
 }
 
-export function acceptSaleOffer(s: GameState, parcels: ParcelTable, bbl: string, exchange = false): { s: GameState; err?: string } {
+export function acceptSaleOffer(s: GameState, parcels: ParcelTable, bbl: string): { s: GameState; err?: string } {
   const h = s.holdings[bbl];
   const offer = h?.sale?.offer;
   if (!h || !offer) return { s, err: "No live offer." };
@@ -3798,11 +3859,11 @@ export function acceptSaleOffer(s: GameState, parcels: ParcelTable, bbl: string,
   if (!rec) return { s, err: "Unknown parcel." };
   const gain = saleGains(s, h, offer.price).owner;
   const tax = sponsorsSaleTax(s, h, offer.price);
-  if (exchange && s.exchange) return { s, err: "One exchange at a time — close the live 1031 first." };
-  if (exchange && tax <= 0) return { s, err: "No gain to shelter — just take the cash." };
+  // EVERY TAXABLE SALE THE SPONSOR CAN EXCHANGE CLOSES INTO A 1031 (openExchange).
   // The vehicle's gain is the vehicle's: rolling it into the sponsor's own
-  // exchange would move the fund's tax bill onto the GP's next purchase.
-  { const why = exchange ? consentFor(s, h, "exchange") : null; if (why) return { s, err: why }; }
+  // exchange would move the fund's tax bill onto the GP's next purchase, so
+  // a deed the vehicle has a say in pays its tax at the close as before.
+  const exchange = saleClosesIntoExchange(s, h, tax);
   // THE BUYER IS A FIRM ON THE STREET, AND IT HAS TO BE ABLE TO PAY TODAY.
   // A deal that cannot close does not close: a buyer who has failed, fallen
   // into trouble, or spent the money since it bid walks away from the table
@@ -3889,10 +3950,7 @@ export function acceptSaleOffer(s: GameState, parcels: ParcelTable, bbl: string,
     // rolled is the owner's (saleGains().owner), and so is the price the
     // replacement has to match. A JV partner's share is not the sponsor's to
     // exchange.
-    next.exchange = {
-      deferredTax: tax, rolledGain: gain, minPrice: exchangeMinPrice(s, h, offer.price),
-      deadlineM: next.month + EXCHANGE_WINDOW_M, replaced: 0, rolled: 0,
-    };
+    openExchange(next, { deferredTax: tax, rolledGain: gain, minPrice: exchangeMinPrice(s, h, offer.price), what: rec.address });
   } else if (tax > 0) {
     // The sponsor's own tax — on a fund deed, its co-invest share of the
     // vehicle's gain, from its own account (sponsorsSaleTax).
@@ -3974,8 +4032,8 @@ export function acceptSaleOffer(s: GameState, parcels: ParcelTable, bbl: string,
     text: `Closed: ${rec.address} at ${money(offer.price)}${offer.from ? ` to ${offer.from}` : ""} — ${gain >= 0 ? "a gain" : "a loss"} of ${money(Math.abs(gain))} against basis`
       + (kick > 0 ? `. Lender participation ${money(kick)}` : "")
       + (breakFee > 0 ? `, prepayment ${money(breakFee)}` : "")
-      + (exchange ? `. 1031 open: buy ${money(next.exchange?.minPrice ?? offer.price)} of replacement by ${monthLabel(next.month + EXCHANGE_WINDOW_M)} to defer all of it; `
-          + `any shortfall is taxed (up to ${money(tax)}).`
+      + (exchange ? `. 1031 open: buy ${money(exchangeMinPrice(s, h, offer.price))} of property by ${monthLabel(next.month + EXCHANGE_WINDOW_M)} and the ${money(tax)} of tax is deferred; `
+          + `whatever you do not replace is taxed then.`
         : tax > 0 ? ` (${money(tax)} capital-gains tax withheld).` : "."),
   });
   // Sale proceeds pay the revolver now — not on the next Advance.
@@ -4061,7 +4119,7 @@ function vehicleShortAtClose(before: GameState, after: GameState): boolean {
  *
  * Runs after the month's offers have landed. An offer at or over the owner's
  * number closes through acceptSaleOffer — the same waterfall, ledger lines,
- * deed-ledger close and exit record as a manual accept, never as a 1031. An
+ * deed-ledger close and exit record (and 1031) as a manual accept. An
  * offer under the floor is passed on through declineSaleOffer. Anything in
  * between is left on the desk as it always was.
  *
@@ -4082,7 +4140,7 @@ export function applySaleInstructions(s: GameState, parcels: ParcelTable) {
     // short (the same test the standing instruction uses below).
     if (sale && offer?.contract && !offer.held && s.month === offer.expiresM) {
       const address = resolveRec(parcels, s, bbl)?.address ?? bbl;
-      const r = acceptSaleOffer(s, parcels, bbl, false);
+      const r = acceptSaleOffer(s, parcels, bbl);
       const fundShort = vehicleShortAtClose(s, r.s);
       const cashShort = r.s.cash < 0 && r.s.cash < s.cash;
       if (r.err || fundShort || cashShort) {
@@ -4110,7 +4168,7 @@ export function applySaleInstructions(s: GameState, parcels: ParcelTable) {
     const px = `${money(offer.price)}`;
     if (ins.acceptAtOrAbove !== undefined && offer.price >= ins.acceptAtOrAbove) {
       if (offer.held) continue;
-      const r = acceptSaleOffer(s, parcels, bbl, false);
+      const r = acceptSaleOffer(s, parcels, bbl);
       // A SHORT SALE NEEDS THE OWNER. If closing leaves the account (or the
       // fund, for a vehicle deed) below zero after the payoff and the tax, the
       // broker does not sign it — the owner has to find the money first.

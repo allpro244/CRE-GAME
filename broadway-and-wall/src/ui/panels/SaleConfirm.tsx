@@ -6,7 +6,7 @@ export function SaleAcceptConfirm({
   address,
   price,
   net,
-  exchange,
+  exchangeNote,
   contract,
   onConfirm,
   onCancel,
@@ -14,7 +14,8 @@ export function SaleAcceptConfirm({
   address: string;
   price: number;
   net: number;
-  exchange?: boolean;
+  /** The 1031 every taxable sale closes into (actions.ts saleExchangeNote), when it does. */
+  exchangeNote?: string | null;
   /** Taking a bid off a list signs a contract; the buyer can still retrade before it closes (actions.ts acceptBid). */
   contract?: boolean;
   onConfirm: () => void;
@@ -34,9 +35,10 @@ export function SaleAcceptConfirm({
           <Row k="Sale price" v={usd(price)} strong />
           <Row k={contract ? "Net to you if it closes at this price" : "Net to you"} v={usd(net)} strong bad={net < 0} />
         </div>
+        {exchangeNote && <div className="modal-sub">{exchangeNote}</div>}
         <div className="modal-actions">
           <button className="btn btn-buy" onClick={onConfirm}>
-            {contract ? "Yes — sign the contract" : exchange ? "Yes — close into a 1031" : "Yes — close the sale"}
+            {contract ? "Yes — sign the contract" : "Yes — close the sale"}
           </button>
           <button className="btn" data-esc onClick={onCancel}>Not yet</button>
         </div>

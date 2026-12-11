@@ -195,7 +195,7 @@ export function newGame(
     rivalNotes: [],
     totalLots: parcels ? Object.keys(parcels).length : 0,
     builtAtStart: parcels ? Object.values(parcels).filter((p) => p.class !== "land").length : 0,
-    exchange: null,
+    exchanges: [],
     taxesPaid: 0,
     loc: { balance: 0, drawnTotal: 0, interestPaid: 0 },
     books: [],
@@ -1184,8 +1184,7 @@ function tickMonth(
   // The 1031 clock: at the close of the window, whatever gain the replacement
   // bought did not cover is boot, and its share of the deferred tax is due —
   // all of it when nothing was bought (actions.ts applyExchangeReplacement).
-  if (s.exchange && s.month > s.exchange.deadlineM) {
-    const ex = s.exchange;
+  for (const ex of (s.exchanges ?? []).filter((e) => s.month > e.deadlineM)) {
     const recognised = Math.max(0, ex.rolledGain - (ex.rolled ?? 0));
     const tax = exchangeTaxAtRisk(ex);
     if (tax > 0) {
@@ -1193,15 +1192,16 @@ function tickMonth(
       s.taxesPaid = (s.taxesPaid ?? 0) + tax;
       logBooks(s, "taxes", tax);
     }
+    const sale = ex.what ? ` (${ex.what})` : "";
     s.news.unshift({
       q: s.month, kind: "warn",
       text: (ex.replaced ?? 0) > 0
-        ? `1031 window closed · ${money(ex.replaced ?? 0)} replaced of ${money(ex.minPrice)} · `
+        ? `1031 window closed${sale} · ${money(ex.replaced ?? 0)} replaced of ${money(ex.minPrice)} · `
           + `${money(recognised)} of gain recognised as boot · ${money(tax)} tax due.`
-        : `1031 window expired · ${money(tax)} deferred capital-gains tax now due.`,
+        : `1031 window expired${sale} · nothing bought · ${money(tax)} deferred capital-gains tax now due.`,
     });
-    s.exchange = null;
   }
+  if (s.exchanges?.length) s.exchanges = s.exchanges.filter((e) => s.month <= e.deadlineM);
 
   // holdings: collect NOI, run the debt stack, finish renovations
   let monthCF = 0;
@@ -2801,8 +2801,9 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
         label: `${addr(t.bbl)}: ${t.sellerName} is at ${money(t.theirPrice)}${t.final ? " — their final word" : ""} · ${idle}`,
       });
   }
-  if (s.exchange && s.exchange.deadlineM - s.month <= 2) {
-    out.push({ key: "exchange", label: `1031 clock: ${monthLabel(s.exchange.deadlineM)} deadline` });
+  for (const ex of s.exchanges ?? []) {
+    if (ex.deadlineM - s.month > 2) continue;
+    out.push({ key: `exchange:${ex.deadlineM}:${ex.what ?? ""}`, label: `1031 clock${ex.what ? ` (${ex.what})` : ""}: buy ${money(Math.max(0, ex.minPrice - (ex.replaced ?? 0)))} by ${monthLabel(ex.deadlineM)} or ${money(exchangeTaxAtRisk(ex))} of tax is due` });
   }
   for (const o of s.noteOffers ?? []) {
     // Somebody else's paper is an opportunity, not an obligation: it stops a

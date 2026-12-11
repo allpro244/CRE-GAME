@@ -6345,20 +6345,40 @@ export class RealCityLayer {
   }
 
   /**
-   * WHAT IS ON THE GROUND ROUND A BUILDING (SKYLINE_LOOK_PLAN round 25).
-   * About a third of every built lot is open, and it showed MapLibre's block
-   * fill, which goes lawn-green in summer whatever stands there: a bank tower
-   * in a front lawn. Each built lot is now surfaced by what it is:
-   *  - an office or a shop: a plaza in large stone flags to the footway,
-   *    with a tree in a grate or a planter along the front where there is room;
-   *  - an apartment house before 1940 (walk-ups, courtyard blocks): paved
-   *    areaways and yards in concrete;
-   *  - an apartment house from 1940 on (the tower in the park, the garden
-   *    apartments, the houses): mown lawn, a paved walk from the street to
-   *    the door, a tree or two on a big lawn;
-   *  - industry: an asphalt work yard.
-   * The building stands on its own footprint, so only the open part shows.
-   * Hung on the deed, and collapsed away when the building is demolished.
+   * WHAT IS ON THE GROUND ROUND A BUILDING (SKYLINE_LOOK_PLAN round 25; the
+   * ground model of 2026-12-11).
+   *
+   * About a quarter of every built lot is open. It was one lawn, lot line to
+   * lot line, behind every office, shop and apartment house in town, with a
+   * strip of the use's paving along the street (owner, 2026-12-11: "right now
+   * it is often grass, and looks off"). The open part of a real lot is a few
+   * places, each there for a reason, and downtown almost none of it is lawn:
+   *
+   *  - THE YARD ITSELF, by use, age and district (the lot's demand score,
+   *    the one the vacant lots already read: 62 and up is downtown, under 38
+   *    the edge of town). Industry: an asphalt work yard. Offices and shops:
+   *    a concrete service court or an asphalt lot, never grass. Housing:
+   *    paved yards downtown, lawns and gardens at the edge, a mix between.
+   *  - THE FRONT, between the street and the building: a plaza in stone flags
+   *    for an office or a shop, concrete areaways before 1940, and after it
+   *    whatever the yard is, with a walk to the door across a lawn.
+   *  - A LAWN HAS EDGES: a paved apron along the building, and a hedge or a
+   *    fence on its lot lines, so two lawns never run into one field. A paved
+   *    yard shows a kerb on its lot lines for the same reason.
+   *  - A COURT, where the building faces itself across open ground: paved in
+   *    flags with planters and a tree, or a garden court with a path down the
+   *    middle. Never cars.
+   *  - BEHIND AND BESIDE (the old backLot): fenced gardens behind a pre-war
+   *    walk-up on a lawn, trees in pits and sheds in its paved yard; a service
+   *    yard behind an office or a shop; trailers and pallets behind industry.
+   *  - CARS ONLY WHERE A CAR CAN GET. A parking court is laid only where an
+   *    aisle 3.2 m wide runs clear from it to a street, and the drive is laid
+   *    with it. With no way in, the yard is a yard.
+   *
+   * One function for the stock that came with the city and for a building put
+   * up during the game (buildItem), which used to stand on nothing: the block
+   * fill showed, lawn green all summer. Hung on the deed, collapsed away when
+   * the building is demolished. Looks only.
    */
   private async lotGrounds() {
     const L = (this.ctx as { lots?: Record<string, P2[]> }).lots ?? {};
@@ -6368,115 +6388,19 @@ export class RealCityLayer {
       if (!base.has(v.b) || v.z0 < base.get(v.b)!.z0) base.set(v.b, v);
       top.set(v.b, Math.max(top.get(v.b) ?? 0, v.z1));
     }
-    // each building's ground-floor outlines, projected, counter-clockwise
+    // each building's ground-floor outlines, projected
     const outlines = new Map<string, P2[][]>();
     for (const v of this.volumes) {
       if (!v.b || v.k || v.d || v.z0 > 0.5) continue;
-      let r = v.r.map((q) => this.project(q));
-      if (ringArea(r) < 0) r = r.slice().reverse();
+      const r = v.r.map((q) => this.project(q));
       const l = outlines.get(v.b); if (l) l.push(r); else outlines.set(v.b, [r]);
     }
-    const lay = (B: Buf, ring: P2[], z: number, col: number[], uvOf?: (p: number[]) => number[]) => {
-      let tris: number[][] = [];
-      try { tris = THREE.ShapeUtils.triangulateShape(ring.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch { return; }
-      for (const t of tris) {
-        const p = t.map((i) => ring[i]);
-        const cr = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
-        const q = cr >= 0 ? p : [p[0], p[2], p[1]];
-        if (uvOf) B.face([[q[0][0], q[0][1], z], [q[1][0], q[1][1], z], [q[2][0], q[2][1], z]], [0, 0, 1], col, uvOf);
-        else B.tri([q[0][0], q[0][1], z], [q[1][0], q[1][1], z], [q[2][0], q[2][1], z], [0, 0, 1], col);
-      }
-    };
     let n = 0;
     for (const [bbl, v] of base) {
       if (++n % 60 === 0) await this.breathe();
       const ll = L[bbl];
       if (!ll || ll.length < 3) continue;
-      let ring = ll.map((q) => this.project(q));
-      if (ringArea(ring) < 0) ring = ring.slice().reverse();
-      const area = Math.abs(ringArea(ring));
-      if (area < 40) continue;
-      const k = keyOf(bbl), h = top.get(bbl) ?? v.z1, yr = v.y || 1950, cls = v.c;
-      const j = 0.94 + 0.12 * hash01(k ^ 0x6f1, 3);
-      // THE FRONT AND THE BACK (round 26). The whole lot in one surface paved
-      // the middle of every downtown block. The front, between the street and
-      // the building, takes the hard surface of the use; the rest of the lot,
-      // behind and beside it, is mostly grass: back gardens and courtyards,
-      // with a third of the commercial lots keeping a paved service yard.
-      const kind = cls === "industrial" ? "work" : cls === "office" || cls === "retail" ? "plaza" : yr < 1940 ? "pave" : "lawn";
-      // no paved square dropped in the middle of a lawn (it read as a checkerboard)
-      const back = kind === "work" ? "work" : "lawn";
-      {
-        const bn = "lot:" + back, BB = this.buf(bn), b0 = BB.count;
-        if (back === "lawn") {
-          // NO TWO LAWNS ALIKE (round 28): each lot its own grass, a shade
-          // off its neighbour's (the grass shader carries the rest)
-          const tone = LAWN_TONES[Math.floor(hash01(k ^ 0x1a3d, 5) * LAWN_TONES.length)], jl = 0.98 + (j - 1) * 0.3;
-          lay(BB, ring, 0.022, [tone[0] * jl, tone[1] * jl, tone[2] * jl]);
-        } else lay(BB, ring, 0.02, [j, j, j]);
-        this.note(bbl, bn, b0);
-      }
-      if (kind !== back) {
-        // a strip along every street front, as deep as the building stands back (capped)
-        const FB = this.buf("lot:" + kind), f0 = FB.count;
-        for (const e of this.streetEdges(ring, 3)) {
-          const ix = -e.uy, iy = e.ux;
-          const mx = e.a[0] + e.ux * e.L / 2, my = e.a[1] + e.uy * e.L / 2;
-          let d = 0.5;
-          while (d < 14 && this.groundAt(mx + ix * d, my + iy * d) !== "bld") d += 0.5;
-          d = Math.min(d + 0.3, kind === "pave" ? 4 : 14);
-          const A: P2 = [e.a[0], e.a[1]], Bp: P2 = [e.a[0] + e.ux * e.L, e.a[1] + e.uy * e.L];
-          const C: P2 = [Bp[0] + ix * d, Bp[1] + iy * d], D: P2 = [A[0] + ix * d, A[1] + iy * d];
-          if (!PolyGrid.inRing(ring, (C[0] + D[0]) / 2, (C[1] + D[1]) / 2)) continue;
-          FB.quad([A[0], A[1], 0.024], [Bp[0], Bp[1], 0.024], [C[0], C[1], 0.024], [D[0], D[1], 0.024], [0, 0, 1],
-            [[A[0] / 4, A[1] / 4], [Bp[0] / 4, Bp[1] / 4], [C[0] / 4, C[1] / 4], [D[0] / 4, D[1] / 4]], [j, j, j]);
-        }
-        this.note(bbl, "lot:" + kind, f0);
-      }
-      // the street front: the longest wall that faces a street
-      const front = this.streetEdges(ring, 6).sort((a, b) => b.L - a.L)[0];
-      let cx = 0, cy = 0;
-      for (const [x, y] of ring) { cx += x; cy += y; }
-      cx /= ring.length; cy /= ring.length;
-      let rs = (k * 7919) % 2147483646 + 1;
-      const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
-      if (kind === "lawn" && front) {
-        // a paved walk from the middle of the street front to the building
-        const mx = front.a[0] + front.ux * front.L / 2, my = front.a[1] + front.uy * front.L / 2;
-        const ix = -front.uy, iy = front.ux;            // into the lot (counter-clockwise ring)
-        let d = 0.5;
-        while (d < 40 && this.groundAt(mx + ix * d, my + iy * d) !== "bld") d += 0.5;
-        if (d > 1.5 && d < 40) {
-          const P = this.buf("lot:pave"), p0 = P.count, w = h > 15 ? 1.6 : 0.7;
-          const q = (t: number, o: number) => [mx + ix * t + front.ux * o, my + iy * t + front.uy * o, 0.026];
-          P.quad(q(0, -w), q(0, w), q(d + 0.5, w), q(d + 0.5, -w), [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], [j, j, j]);
-          this.note(bbl, "lot:pave", p0);
-        }
-        // a tree or two on a big lawn
-        const nt = Math.min(4, Math.floor(area / 500));
-        for (let i = 0, tries = 0; i < nt && tries < 14; tries++) {
-          const r = ring[(rnd() * ring.length) | 0], f = 0.35 + rnd() * 0.5;
-          const x = cx + (r[0] - cx) * f, y = cy + (r[1] - cy) * f, sz = 0.8 + rnd() * 0.45;
-          if (!PolyGrid.inRing(ring, x, y) || !this.clearOfBuildings(x, y, 2.6 * sz)) continue;
-          this.putInst("trunk", x, y, 0, sz, rnd() * 6.28, bbl);
-          this.putInst("crown", x, y, 0, sz, rnd() * 6.28, bbl, [0.3, 0.45, 0.2]);
-          i++;
-        }
-      } else if (kind === "plaza" && front) {
-        // trees in grates, or planters, along the front where the plaza is deep enough
-        const ix = -front.uy, iy = front.ux;
-        for (let t = 5; t < front.L - 4; t += 9) {
-          const x = front.a[0] + front.ux * t + ix * 2.2, y = front.a[1] + front.uy * t + iy * 2.2;
-          if (!PolyGrid.inRing(ring, x, y) || !this.clearOfBuildings(x, y, 2.4)) continue;
-          if (rnd() < 0.6) {
-            const sz = 0.85 + rnd() * 0.3;
-            this.putInst("grate", x, y, 0.02, 1, front.r, bbl);
-            this.putInst("trunk", x, y, 0.02, sz, rnd() * 6.28, bbl);
-            this.putInst("crown", x, y, 0.02, sz, rnd() * 6.28, bbl, [0.3, 0.45, 0.2]);
-          } else this.putInst("planter", x, y, 0.02, 1, front.r, bbl);
-        }
-      }
-      this.backLot(bbl, ring, outlines.get(bbl) ?? [], cls, yr, k, j);
+      this.lotGround(bbl, ll.map((q) => this.project(q)), outlines.get(bbl) ?? [], v.c, v.y || 1950, top.get(bbl) ?? v.z1, false);
     }
     // the surfaces' textures, made once. tri() lays uv at one unit per four
     // metres, so a repeat of 4 / m makes a texture one tile per m metres
@@ -6487,101 +6411,319 @@ export class RealCityLayer {
     }
   }
 
-  /**
-   * BEHIND THE BUILDING (SKYLINE_LOOK_PLAN round 27). The open ground behind a
-   * building, away from the street, was one plain surface. A real block's
-   * interior is full of what its buildings need:
-   *  - a pre-war walk-up or row house: fenced back gardens, one per house
-   *    width, each with a paved patio by the back door, a tree or shrubs, a
-   *    flower bed, now and then a shed at the bottom;
-   *  - a post-war apartment house: a parking lot behind it in marked bays
-   *    where there is the depth, else a lawn with benches under trees;
-   *  - an office or a shop: a service yard, asphalt, dumpsters by the back
-   *    door, a couple of cars, condensers on pads;
-   *  - industry: trailers and stacked pallets in the work yard.
-   * A back wall is one whose ground runs on as lot (no footway or road) for
-   * at least four metres; everything is laid in that band, square to the
-   * wall, inside the lot and clear of buildings. All of it hangs on the deed.
-   */
-  private backLot(bbl: string, lot: P2[], walls: P2[][], cls: string, yr: number, k: number, j: number) {
-    let rs = (k * 48271) % 2147483646 + 1;
+  /** A flat polygon into a ground buffer at height z, wound to face up; uv follows the ground (Buf.tri). */
+  private layFlat(B: Buf, ring: P2[], z: number, col: number[]) {
+    if (ring.length === 4) {
+      const q = ringArea(ring) >= 0 ? ring : ring.slice().reverse();
+      for (const [a, b, c] of [[0, 1, 2], [0, 2, 3]]) B.tri([q[a][0], q[a][1], z], [q[b][0], q[b][1], z], [q[c][0], q[c][1], z], [0, 0, 1], col);
+      return;
+    }
+    let tris: number[][] = [];
+    try { tris = THREE.ShapeUtils.triangulateShape(ring.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch { return; }
+    for (const t of tris) {
+      const p = t.map((i) => ring[i]);
+      const cr = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
+      const q = cr >= 0 ? p : [p[0], p[2], p[1]];
+      B.tri([q[0][0], q[0][1], z], [q[1][0], q[1][1], z], [q[2][0], q[2][1], z], [0, 0, 1], col);
+    }
+  }
+
+  /** The open ground of one built lot (see lotGrounds). `dyn`: a building put up during the game, laid over whatever the lot was. */
+  private lotGround(bbl: string, ring0: P2[], outlines0: P2[][], cls0: string, yr: number, h: number, dyn: boolean) {
+    if (ring0.length < 3) return;
+    const ring = ringArea(ring0) < 0 ? ring0.slice().reverse() : ring0;
+    const area = Math.abs(ringArea(ring));
+    if (area < 40) return;
+    const outlines = outlines0.filter((r) => r.length >= 3).map((r) => (ringArea(r) < 0 ? r.slice().reverse() : r));
+    // a mixed building trades at the street like a shop; anything else unlisted is commercial
+    const cls = cls0 === "multifamily" || cls0 === "office" || cls0 === "retail" || cls0 === "industrial" ? cls0 : cls0 === "mixed" ? "retail" : "office";
+    const k = keyOf(bbl), zb = dyn ? 0.02 : 0;
+    const j = 0.94 + 0.12 * hash01(k ^ 0x6f1, 3);
+    let cx = 0, cy = 0;
+    for (const [x, y] of ring) { cx += x; cy += y; }
+    cx /= ring.length; cy /= ring.length;
+    let rs = (k * 7919) % 2147483646 + 1;
     const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
+    const inLot = (x: number, y: number) => PolyGrid.inRing(ring, x, y);
+    const inBld = (x: number, y: number) => { for (const o of outlines) if (PolyGrid.inRing(o, x, y)) return true; return false; };
+    // clear of this lot's own building by r, and (for the city's stock) of every other
+    const free = (x: number, y: number, r: number) => {
+      if (!inLot(x, y) || inBld(x, y)) return false;
+      for (let a = 0; a < 6; a++) if (inBld(x + Math.cos(a * 1.0472) * r, y + Math.sin(a * 1.0472) * r)) return false;
+      return dyn || this.clearOfBuildings(x, y, r);
+    };
+    const tree = (x: number, y: number, z: number, sz: number) => {
+      this.putInst("trunk", x, y, z, sz, rnd() * 6.28, bbl);
+      this.putInst("crown", x, y, z, sz, rnd() * 6.28, bbl, [0.3, 0.45, 0.2]);
+    };
+    const NAMES = ["lot:lawn", "lot:plaza", "lot:pave", "lot:work"] as const;
+    const starts = NAMES.map((nm) => this.buf(nm).count);
+    const hard: P2[][] = [];          // car parks and drives: nothing is planted on them
+    const LAWN = this.buf("lot:lawn"), PLAZA = this.buf("lot:plaza"), PAVE = this.buf("lot:pave"), WORK = this.buf("lot:work");
+
+    // ---- the yard itself ---------------------------------------------------
+    // Where in town: the lot's own demand score (the vacant lots' `ds`).
+    const dm = this.demand[bbl] ?? this.demandAt(cx, cy) * 100;
+    const centre = dm >= 62, fringe = dm < 38;
+    const housing = cls === "multifamily", works = cls === "industrial";
+    const u = hash01(k ^ 0x9d31, 7);
+    const base: "lawn" | "pave" | "work" = works ? "work"
+      : !housing ? (centre ? (u < 0.7 ? "pave" : "work") : fringe ? "work" : u < 0.45 ? "pave" : "work")
+      : yr < 1940 ? (centre ? "pave" : fringe ? "lawn" : u < 0.5 ? "pave" : "lawn")
+      : centre ? "pave" : fringe ? "lawn" : u < 0.3 ? "pave" : "lawn";
+    const kind = works ? "work" : !housing ? "plaza" : yr < 1940 ? "pave" : base;
+    if (base === "lawn") {
+      // NO TWO LAWNS ALIKE (round 28): each lot its own grass, a shade off
+      // its neighbour's (the grass shader carries the rest)
+      const tone = LAWN_TONES[Math.floor(hash01(k ^ 0x1a3d, 5) * LAWN_TONES.length)], jl = 0.98 + (j - 1) * 0.3;
+      this.layFlat(LAWN, ring, 0.022 + zb, [tone[0] * jl, tone[1] * jl, tone[2] * jl]);
+    } else {
+      // a private yard's concrete is a step darker than the public footway's
+      const s = base === "pave" ? j * 0.9 : j;
+      this.layFlat(base === "pave" ? PAVE : WORK, ring, 0.02 + zb, [s, s, s]);
+    }
+
+    // ---- the front ---------------------------------------------------------
+    if (kind !== base) {
+      // a strip along every street front, as deep as the building stands back (capped)
+      const FB = this.buf("lot:" + kind);
+      for (const e of this.streetEdges(ring, 3)) {
+        const ix = -e.uy, iy = e.ux;
+        const mx = e.a[0] + e.ux * e.L / 2, my = e.a[1] + e.uy * e.L / 2;
+        let d = 0.5;
+        while (d < 14 && !inBld(mx + ix * d, my + iy * d)) d += 0.5;
+        d = Math.min(d + 0.3, kind === "pave" ? 4 : 14);
+        const A: P2 = [e.a[0], e.a[1]], Bp: P2 = [e.a[0] + e.ux * e.L, e.a[1] + e.uy * e.L];
+        const C: P2 = [Bp[0] + ix * d, Bp[1] + iy * d], D: P2 = [A[0] + ix * d, A[1] + iy * d];
+        if (!inLot((C[0] + D[0]) / 2, (C[1] + D[1]) / 2)) continue;
+        this.layFlat(FB, [A, Bp, C, D], 0.024 + zb, [j, j, j]);
+      }
+    }
+    // the street front: the longest wall that faces a street
+    const front = this.streetEdges(ring, 6).sort((a, b) => b.L - a.L)[0];
+    if (base === "lawn" && kind === "lawn" && front) {
+      // a paved walk from the middle of the street front to the building
+      const mx = front.a[0] + front.ux * front.L / 2, my = front.a[1] + front.uy * front.L / 2;
+      const ix = -front.uy, iy = front.ux;            // into the lot (counter-clockwise ring)
+      let d = 0.5;
+      while (d < 40 && !inBld(mx + ix * d, my + iy * d) && inLot(mx + ix * d, my + iy * d)) d += 0.5;
+      if (d > 1.5 && d < 40 && inBld(mx + ix * d, my + iy * d)) {
+        const w = h > 15 ? 1.6 : 0.7;
+        const q = (t: number, o: number): P2 => [mx + ix * t + front.ux * o, my + iy * t + front.uy * o];
+        this.layFlat(PAVE, [q(0, -w), q(0, w), q(d + 0.5, w), q(d + 0.5, -w)], 0.026 + zb, [j, j, j]);
+      }
+    } else if (kind === "plaza" && front) {
+      // trees in grates, or planters, along the front where the plaza is deep enough
+      const ix = -front.uy, iy = front.ux;
+      for (let t = 5; t < front.L - 4; t += 9) {
+        const x = front.a[0] + front.ux * t + ix * 2.2, y = front.a[1] + front.uy * t + iy * 2.2;
+        if (!free(x, y, 2.4)) continue;
+        if (rnd() < 0.6) { this.putInst("grate", x, y, 0.02 + zb, 1, front.r, bbl); tree(x, y, 0.02 + zb, 0.85 + rnd() * 0.3); }
+        else this.putInst("planter", x, y, 0.02 + zb, 1, front.r, bbl);
+      }
+    }
+
+    // ---- the lot lines -----------------------------------------------------
+    // A lawn is hedged or fenced where it meets the next lot (three lots in
+    // four); a paved yard shows a kerb. A side on a street is the front's.
+    const bound = hash01(k ^ 0x4e17, 11);
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length], Ln = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (Ln < 3) continue;
+      const ux = (b[0] - a[0]) / Ln, uy = (b[1] - a[1]) / Ln, ix = -uy, iy = ux;
+      if (!this.lotAt2D((a[0] + b[0]) / 2 - ix * 6, (a[1] + b[1]) / 2 - iy * 6)) continue;
+      if (base !== "lawn") {
+        const s = j * 1.12;
+        this.layFlat(PAVE, [a, b, [b[0] + ix * 0.3, b[1] + iy * 0.3], [a[0] + ix * 0.3, a[1] + iy * 0.3]], 0.027 + zb, [s, s, s]);
+        continue;
+      }
+      if (bound >= 0.75) continue;
+      const hedge = bound < 0.45, step = hedge ? 2.2 : 3, off = hedge ? 0.6 : 0.2;
+      for (let t = step / 2; t < Ln - step / 2 + 0.01; t += step) {
+        const x = a[0] + ux * t + ix * off, y = a[1] + uy * t + iy * off;
+        if (!inLot(x + ix * 0.3, y + iy * 0.3) || inBld(x, y) || inBld(x + ix * 0.9, y + iy * 0.9)) continue;
+        if (hedge) this.putInst("hedge", x, y, zb, 0.8, Math.atan2(uy, ux), bbl);
+        else this.putInst("fence", x, y, zb, 1, Math.atan2(uy, ux), bbl);
+      }
+    }
+
+    // ---- round the building ------------------------------------------------
+    const walkup = housing && yr < 1940, postwar = housing && yr >= 1940;
     const CARC = [[0.9, 0.9, 0.89], [0.62, 0.64, 0.67], [0.16, 0.18, 0.21], [0.16, 0.26, 0.45], [0.58, 0.16, 0.14], [0.36, 0.40, 0.34]];
-    const inLot = (x: number, y: number) => PolyGrid.inRing(lot, x, y);
-    const free = (x: number, y: number, r: number) => inLot(x, y) && this.clearOfBuildings(x, y, r);
-    const walkup = cls === "multifamily" && yr < 1940;
-    const postwar = cls === "multifamily" && yr >= 1940;
-    for (const ring of walls) for (let i = 0; i < ring.length; i++) {
-      const A = ring[i], B = ring[(i + 1) % ring.length], L = Math.hypot(B[0] - A[0], B[1] - A[1]);
-      if (L < 6) continue;
-      const ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L, nx = uy, ny = -ux;
+    const apronW = h > 15 ? 1.8 : 1.2;
+    for (const o of outlines) for (let i = 0; i < o.length; i++) {
+      const A = o[i], B = o[(i + 1) % o.length], L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      if (L < 2) continue;
+      const ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L, nx = uy, ny = -ux;   // n points out of a counter-clockwise outline
       const mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2;
-      // how deep the open ground behind this wall runs, and that it is a back
-      let D = 0.5, street = false;
-      while (D < 30) { const g = this.groundAt(mx + nx * D, my + ny * D); if (g === "walk" || g === "road") { street = true; break; } if (g !== "lot" || !inLot(mx + nx * D, my + ny * D)) break; D += 0.5; }
-      if (street || D < 4) continue;
-      const at = (t: number, o: number): P2 => [A[0] + ux * t + nx * o, A[1] + uy * t + ny * o];
+      const at = (t: number, o2: number): P2 => [A[0] + ux * t + nx * o2, A[1] + uy * t + ny * o2];
+      const open = (t: number, o2: number) => { const [x, y] = at(t, o2); return inLot(x, y) && !inBld(x, y); };
+      // NO LAWN AGAINST A WALL: a paved apron along the building, turned round its corners
+      if (base === "lawn" && open(L / 2, apronW / 2)) {
+        const e0 = open(-apronW / 2, apronW / 2) ? apronW : 0, e1 = open(L + apronW / 2, apronW / 2) ? apronW : 0;
+        this.layFlat(PAVE, [at(-e0, 0), at(L + e1, 0), at(L + e1, apronW), at(-e0, apronW)], 0.025 + zb, [j, j, j]);
+      }
+      if (L < 6) continue;
+      // what lies out from this wall: the street, the lot line, or the building again (a court)
+      let D = 0.5, end: "lot" | "street" | "court" = "lot";
+      for (; D < 46; D += 0.5) {
+        const x = mx + nx * D, y = my + ny * D;
+        if (inBld(x, y)) { end = "court"; break; }
+        if (!inLot(x, y)) { end = this.lotAt2D(x + nx * 1.5, y + ny * 1.5) ? "lot" : "street"; break; }
+      }
+      if (end === "street" || D < 4) continue;
       const along = Math.atan2(uy, ux);
-      if (walkup) {
+      if (end === "court") {
+        // A COURT. Each of the two walls that face across it lays its own half.
+        const half = D / 2;
+        if (base === "lawn") {
+          // a garden court: a path down the middle, a tree, a bench beside the path
+          if (D >= 7 && L >= 8) {
+            this.layFlat(PAVE, [at(1, half - 0.9), at(L - 1, half - 0.9), at(L - 1, half), at(1, half)], 0.026 + zb, [j, j, j]);
+            for (let t = 4 + rnd() * 3; t < L - 3; t += 10 + rnd() * 4) {
+              const [x, y] = at(t, half * 0.5), sz = 0.7 + rnd() * 0.3;
+              if (half * 0.5 > 2.4 * sz && free(x, y, 2.2 * sz)) tree(x, y, zb, sz);
+              const [bx, by] = at(t + 3, half - 1.6); if (free(bx, by, 1)) this.putInst("bench", bx, by, zb, 1, along + Math.PI, bbl);
+            }
+          }
+        } else {
+          // a paved court in flags, planters and a tree in a grate down its middle
+          this.layFlat(PLAZA, [at(0.3, 0.3), at(L - 0.3, 0.3), at(L - 0.3, half), at(0.3, half)], 0.026 + zb, [j, j, j]);
+          if (D >= 8) for (let t = 4 + rnd() * 3; t < L - 3; t += 8 + rnd() * 4) {
+            const [x, y] = at(t, half - 1.3);
+            if (!free(x, y, 1.6)) continue;
+            if (rnd() < 0.5 && half > 4) { this.putInst("grate", x, y, 0.03 + zb, 1, along, bbl); tree(x, y, 0.03 + zb, 0.75 + rnd() * 0.25); }
+            else this.putInst("planter", x, y, 0.03 + zb, 1, along, bbl);
+          }
+        }
+        continue;
+      }
+      if (walkup && base === "lawn") {
         // gardens a house wide (6-7.5 m), fenced from each other and at the bottom
         const w = 6 + rnd() * 1.5, n = Math.max(1, Math.floor(L / w)), ww = L / n, depth = Math.min(D - 0.6, 14);
         for (let g = 0; g <= n; g++) {
           // the party fences, running out from the wall
-          for (let o = 1.5; o < depth - 1; o += 3) { const [x, y] = at(g * ww, o + 1.5); if (inLot(x, y)) this.putInst("fence", x, y, 0, 1, along + Math.PI / 2, bbl); }
+          for (let o2 = 1.5; o2 < depth - 1; o2 += 3) { const [x, y] = at(g * ww, o2 + 1.5); if (inLot(x, y)) this.putInst("fence", x, y, zb, 1, along + Math.PI / 2, bbl); }
         }
         for (let g = 0; g < n; g++) {
           // the back fence
-          for (let t = g * ww + 1.5; t < (g + 1) * ww - 1; t += 3) { const [x, y] = at(t, depth); if (inLot(x, y)) this.putInst("fence", x, y, 0, 1, along, bbl); }
+          for (let t = g * ww + 1.5; t < (g + 1) * ww - 1; t += 3) { const [x, y] = at(t, depth); if (inLot(x, y)) this.putInst("fence", x, y, zb, 1, along, bbl); }
           const tc = (g + 0.5) * ww;
           // the patio by the back door
-          { const [x, y] = at(tc, 1.4); if (inLot(x, y)) this.putInst("patio", x, y, 0.02, 1, along, bbl, [0.46 + rnd() * 0.1, 0.43 + rnd() * 0.08, 0.38 + rnd() * 0.06]); }
+          { const [x, y] = at(tc, 1.4); if (inLot(x, y)) this.putInst("patio", x, y, 0.03 + zb, 1, along, bbl, [0.46 + rnd() * 0.1, 0.43 + rnd() * 0.08, 0.38 + rnd() * 0.06]); }
           const r = rnd();
-          if (r < 0.55 && depth > 6) { const [x, y] = at(tc + (rnd() - 0.5) * ww * 0.4, depth * (0.55 + rnd() * 0.25)); const sz = 0.65 + rnd() * 0.4; if (free(x, y, 2 * sz)) { this.putInst("trunk", x, y, 0, sz, rnd() * 6.28, bbl); this.putInst("crown", x, y, 0, sz, rnd() * 6.28, bbl, [0.3, 0.45, 0.2]); } }
-          else for (let b = 0; b < 2; b++) { const [x, y] = at(g * ww + 1 + rnd() * (ww - 2), depth - 1); if (free(x, y, 0.8)) this.putInst("bush", x, y, 0, 0.6 + rnd() * 0.4, rnd() * 6.28, bbl, [0.3, 0.45, 0.2], 0.8); }
-          if (rnd() < 0.5) { const [x, y] = at(tc + (rnd() < 0.5 ? -1 : 1) * ww * 0.25, depth * 0.5); if (free(x, y, 1)) this.putInst("flowerbed", x, y, 0, 0.55, 0, bbl, [0.85, 0.45 + rnd() * 0.3, 0.5]); }
-          if (rnd() < 0.3 && depth > 7) { const [x, y] = at(g * ww + 1.6, depth - 1.6); if (free(x, y, 1.4)) this.putInst("shed", x, y, 0, 1, along, bbl, [0.55 + rnd() * 0.3, 0.5 + rnd() * 0.25, 0.4 + rnd() * 0.2]); }
+          if (r < 0.55 && depth > 6) { const [x, y] = at(tc + (rnd() - 0.5) * ww * 0.4, depth * (0.55 + rnd() * 0.25)); const sz = 0.65 + rnd() * 0.4; if (free(x, y, 2 * sz)) tree(x, y, zb, sz); }
+          else for (let b = 0; b < 2; b++) { const [x, y] = at(g * ww + 1 + rnd() * (ww - 2), depth - 1); if (free(x, y, 0.8)) this.putInst("bush", x, y, zb, 0.6 + rnd() * 0.4, rnd() * 6.28, bbl, [0.3, 0.45, 0.2], 0.8); }
+          if (rnd() < 0.5) { const [x, y] = at(tc + (rnd() < 0.5 ? -1 : 1) * ww * 0.25, depth * 0.5); if (free(x, y, 1)) this.putInst("flowerbed", x, y, zb, 0.55, 0, bbl, [0.85, 0.45 + rnd() * 0.3, 0.5]); }
+          if (rnd() < 0.3 && depth > 7) { const [x, y] = at(g * ww + 1.6, depth - 1.6); if (free(x, y, 1.4)) this.putInst("shed", x, y, zb, 1, along, bbl, [0.55 + rnd() * 0.3, 0.5 + rnd() * 0.25, 0.4 + rnd() * 0.2]); }
+        }
+      } else if (walkup) {
+        // a paved yard behind an old tenement: a tree in a pit, a shed against the back line
+        const depth = Math.min(D - 0.6, 14);
+        for (let t = 3 + rnd() * 3; t < L - 2; t += 8 + rnd() * 4) {
+          const r = rnd();
+          if (r < 0.45 && depth > 5) { const [x, y] = at(t, depth * (0.5 + rnd() * 0.25)); const sz = 0.6 + rnd() * 0.3; if (free(x, y, 2 * sz)) { this.putInst("grate", x, y, 0.03 + zb, 1, along, bbl); tree(x, y, 0.03 + zb, sz); } }
+          else if (r < 0.7 && depth > 6) { const [x, y] = at(t, depth - 1.4); if (free(x, y, 1.4)) this.putInst("shed", x, y, zb, 1, along, bbl, [0.55 + rnd() * 0.3, 0.5 + rnd() * 0.25, 0.4 + rnd() * 0.2]); }
         }
       } else if (postwar || cls === "office" || cls === "retail") {
         const service = !postwar;
-        // parking where the depth takes a row of bays (5 m) and an aisle
+        // A PARKING COURT where the depth takes a row of bays (5 m) and an
+        // aisle, and a car can reach it: the aisle's own line is followed out
+        // past either end of the wall, 3.2 m wide, clear of the building, to
+        // a lot line with a street beyond it.
+        let parked = false;
         if (D >= (service ? 9 : 12) && L >= 12 && (service || rnd() < 0.7)) {
-          const P = this.buf("lot:work"), p0 = P.count, dd = Math.min(D - 0.5, service ? 14 : 20);
-          const q = (t: number, o: number) => { const [x, y] = at(t, o); return [x, y, 0.028]; };
-          // wound to face up: out from the wall is to the right of the wall's
-          // own direction, so wall-then-out is clockwise and was culled (the
-          // cars stood on the lawn with no asphalt under them)
-          P.quad(q(0.5, 0.5), q(0.5, dd), q(L - 0.5, dd), q(L - 0.5, 0.5), [0, 0, 1], [[0, 0], [0, 1], [1, 1], [1, 0]], [j, j, j]);
-          this.note(bbl, "lot:work", p0);
-          // a row of bays at the far side, cars nose-in
-          for (let t = 2; t < L - 2; t += 2.6) {
-            if (rnd() < (service ? 0.6 : 0.3)) continue;
-            const [x, y] = at(t, dd - 2.6);
-            if (free(x, y, 1.3)) this.putInst(rnd() < 0.62 ? "lotcar" : "lotsuv", x, y, 0.03, 1, along + Math.PI / 2, bbl, CARC[(rnd() * CARC.length) | 0]);
+          const dd = Math.min(D - 0.5, service ? 14 : 20), oa = Math.max(2.1, (dd - 5.2) / 2 + 0.3);
+          const drive = (dir: 1 | -1): number => {
+            const t0 = dir > 0 ? L - 0.5 : 0.5;
+            for (let s = 0; s < 70; s++) {
+              const t = t0 + dir * s;
+              const [x, y] = at(t, oa), [xa, ya] = at(t, oa - 1.6), [xb, yb] = at(t, oa + 1.6);
+              if (inBld(x, y) || inBld(xa, ya) || inBld(xb, yb)) return -1;
+              if (!inLot(x, y)) { const g = this.groundAt(...at(t + dir * 1.5, oa)); return g === "walk" || g === "road" ? s : -1; }
+              if (!inLot(xa, ya) || !inLot(xb, yb)) return -1;
+            }
+            return -1;
+          };
+          const s1 = drive(1), s0 = s1 < 0 ? drive(-1) : -1;
+          if (s1 >= 0 || s0 >= 0) {
+            parked = true;
+            if (base !== "work") {
+              hard.push([at(0.5, 0.5), at(L - 0.5, 0.5), at(L - 0.5, dd), at(0.5, dd)]);
+              this.layFlat(WORK, hard[hard.length - 1], 0.028 + zb, [j, j, j]);
+              // the drive, from the court's end to the street
+              const ta = s1 >= 0 ? L - 0.5 : 0.5 - s0, tb = s1 >= 0 ? L - 0.5 + s1 : 0.5;
+              if (tb - ta > 0.5) { hard.push([at(ta, oa - 1.6), at(tb, oa - 1.6), at(tb, oa + 1.6), at(ta, oa + 1.6)]); this.layFlat(WORK, hard[hard.length - 1], 0.028 + zb, [j, j, j]); }
+            }
+            // a row of bays at the far side, cars nose-in, a painted line between them
+            for (let t = 2; t < L - 2; t += 2.6) {
+              const [lx, ly] = at(t - 1.3, dd - 2.7);
+              if (inLot(lx, ly) && !inBld(lx, ly)) this.layFlat(PLAZA, [at(t - 1.36, dd - 5.2), at(t - 1.24, dd - 5.2), at(t - 1.24, dd - 0.3), at(t - 1.36, dd - 0.3)], 0.031 + zb, [1.4, 1.4, 1.36]);
+              if (rnd() < (service ? 0.6 : 0.3)) continue;
+              const [x, y] = at(t, dd - 2.7);
+              if (free(x, y, 1.3)) this.putInst(rnd() < 0.62 ? "lotcar" : "lotsuv", x, y, 0.03 + zb, 1, along + Math.PI / 2, bbl, CARC[(rnd() * CARC.length) | 0]);
+            }
           }
-        } else if (postwar) {
+        }
+        if (!parked && postwar && base === "lawn") {
           // a lawn with benches under trees
           for (let t = 4; t < L - 3; t += 9 + rnd() * 4) {
             const [x, y] = at(t, Math.min(D * 0.5, 6)), sz = 0.8 + rnd() * 0.4;
-            if (free(x, y, 2.4 * sz)) { this.putInst("trunk", x, y, 0, sz, rnd() * 6.28, bbl); this.putInst("crown", x, y, 0, sz, rnd() * 6.28, bbl, [0.3, 0.45, 0.2]); }
-            const [bx, by] = at(t + 2.5, 1.6); if (free(bx, by, 1)) this.putInst("bench", bx, by, 0, 1, along + Math.PI, bbl);
+            if (free(x, y, 2.4 * sz)) tree(x, y, zb, sz);
+            const [bx, by] = at(t + 2.5, 1.6 + apronW); if (free(bx, by, 1)) this.putInst("bench", bx, by, zb, 1, along + Math.PI, bbl);
+          }
+        } else if (!parked && postwar) {
+          // a paved yard behind a newer apartment house: trees in pits, a planter by the door
+          for (let t = 4 + rnd() * 3; t < L - 3; t += 9 + rnd() * 4) {
+            const [x, y] = at(t, Math.min(D * 0.5, 6)), sz = 0.7 + rnd() * 0.3;
+            if (rnd() < 0.6) { if (free(x, y, 2.2 * sz)) { this.putInst("grate", x, y, 0.03 + zb, 1, along, bbl); tree(x, y, 0.03 + zb, sz); } }
+            else { const [px, py] = at(t, 1.5); if (free(px, py, 1.2)) this.putInst("planter", px, py, 0.03 + zb, 1, along, bbl); }
           }
         }
         if (service) {
           // dumpsters by the back door, condensers on pads
           const t0 = 1.5 + rnd() * Math.max(0, L - 6);
-          for (let d = 0; d < 1 + (rnd() < 0.5 ? 1 : 0); d++) { const [x, y] = at(t0 + d * 2.3, 1.3); if (free(x, y, 1)) this.putInst("dumpster", x, y, 0.02, 1, along, bbl, rnd() < 0.5 ? [0.18, 0.32, 0.2] : [0.2, 0.26, 0.42]); }
-          if (rnd() < 0.6) { const [x, y] = at(Math.min(L - 2, t0 + 6), 1.5); if (free(x, y, 1.2)) this.putInst("hvac", x, y, 0.02, 0.55, along, bbl); }
+          for (let d = 0; d < 1 + (rnd() < 0.5 ? 1 : 0); d++) { const [x, y] = at(t0 + d * 2.3, 1.3); if (free(x, y, 1)) this.putInst("dumpster", x, y, 0.02 + zb, 1, along, bbl, rnd() < 0.5 ? [0.18, 0.32, 0.2] : [0.2, 0.26, 0.42]); }
+          if (rnd() < 0.6) { const [x, y] = at(Math.min(L - 2, t0 + 6), 1.5); if (free(x, y, 1.2)) this.putInst("hvac", x, y, 0.02 + zb, 0.55, along, bbl); }
         }
-      } else if (cls === "industrial" && D >= 8) {
+      } else if (works && D >= 8) {
         // trailers against the wall and stacked pallets
         for (let t = 3; t < L - 3; t += 4.5) {
           if (rnd() < 0.45) continue;
           const [x, y] = at(t, 7.5);
-          if (free(x, y, 1.6)) this.putInst("trailer", x, y, 0.02, 1, along + Math.PI / 2, bbl, rnd() < 0.5 ? [0.85, 0.85, 0.83] : [0.6, 0.2, 0.15]);
+          if (free(x, y, 1.6)) this.putInst("trailer", x, y, 0.02 + zb, 1, along + Math.PI / 2, bbl, rnd() < 0.5 ? [0.85, 0.85, 0.83] : [0.6, 0.2, 0.15]);
         }
-        for (let p = 0; p < 3; p++) { const [x, y] = at(1 + rnd() * (L - 2), 1.6 + rnd()); if (free(x, y, 0.8)) this.putInst("pallets", x, y, 0.02, 1, along + rnd() * 0.3, bbl); }
+        for (let p = 0; p < 3; p++) { const [x, y] = at(1 + rnd() * (L - 2), 1.6 + rnd()); if (free(x, y, 0.8)) this.putInst("pallets", x, y, 0.02 + zb, 1, along + rnd() * 0.3, bbl); }
       }
     }
+    // GROUNDS, NOT A FIELD. The lawn of a post-war apartment house is planted:
+    // a tree to every 260 m2 or so of open ground: a mature oak or plane (8-11 m
+    // across) where there is room for its crown, a smaller tree where there
+    // is not, none on the car park, and each clear of the next. [K] the spacing is
+    // judged from garden-apartment estates, not measured.
+    if (base === "lawn" && postwar) {
+      let built = 0; for (const o of outlines) built += Math.abs(ringArea(o));
+      const nt = Math.min(16, Math.round((area - built) / 260));
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of ring) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      const placed: number[][] = [];
+      const onHard = (x: number, y: number, r: number) => hard.some((q) => PolyGrid.inRing(q, x, y) || PolyGrid.inRing(q, x + r, y) || PolyGrid.inRing(q, x - r, y) || PolyGrid.inRing(q, x, y + r) || PolyGrid.inRing(q, x, y - r));
+      for (let i = 0, tries = 0; i < nt && tries < nt * 30; tries++) {
+        const x = x0 + rnd() * (x1 - x0), y = y0 + rnd() * (y1 - y0);
+        // the trunk stands 2.4 m off any wall; the big tree goes where its
+        // crown has 4.2 m, the small one anywhere else
+        if (!free(x, y, 2.4) || onHard(x, y, 2)) continue;
+        const big = free(x, y, 4.2) && rnd() < 0.75, sc = big ? 0.75 + rnd() * 0.3 : 0.9 + rnd() * 0.35, r = big ? 5.3 * sc : 2.6 * sc;
+        if (placed.some((q) => Math.hypot(q[0] - x, q[1] - y) < (q[2] + r) * 0.8)) continue;
+        if (big) {
+          this.putInst("oaktrunk", x, y, zb, sc, rnd() * 6.28, bbl);
+          this.putInst("oakcrown", x, y, zb, sc, rnd() * 6.28, bbl, [0.3, 0.46, 0.2]);
+        } else tree(x, y, zb, sc);
+        placed.push([x, y, r]);
+        i++;
+      }
+    }
+    NAMES.forEach((nm, i) => this.note(bbl, nm, starts[i]));
   }
 
   private async buildCity() {
@@ -10235,6 +10377,8 @@ export class RealCityLayer {
       for (const b of this.siteOf(it.bbl)) this.dynHeight.set(b, stands);
       return;
     }
+    // the open part of its lot, by the same rules as the city's own stock (lotGround)
+    this.lotGround(it.bbl, lot, [ring], it.cls, it.year && it.year > 1800 ? it.year : 2000, h, true);
     // A LANDMARK: the form the developer named, or, on a tower nobody
     // designed, one the city does not have yet (autoSignature). A preview or
     // the desk's model only looks; it never claims a form.

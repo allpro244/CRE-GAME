@@ -32,6 +32,7 @@ uniform float uBand;       // the sharp band's half-height, in uv
 uniform float uBloom;      // bloom strength (0: none)
 uniform float uGrade;      // grade strength (0: none)
 uniform float uToy;        // the diorama look (0: classic, 1: toy city)
+uniform float uWinter;     // snow lying, 0-1: the grade goes cold and crisp
 uniform float uClarity;    // local contrast (0: none)
 uniform sampler2D tDist;   // distance to the eye, packed (aoPass); none when uAO is 0
 uniform vec2 uDistTexel;
@@ -128,6 +129,13 @@ void main() {
     // warm highlights, a little blue in the shadows (the diorama: more of both)
     vec3 warm = mix(vec3(1.035, 1.0, 0.95), vec3(1.05, 1.0, 0.93), uToy);
     vec3 cool = mix(vec3(0.95, 0.99, 1.06), vec3(0.9, 0.97, 1.12), uToy);
+    // UNDER SNOW THE HIGHLIGHTS ARE WHITE, NOT CREAM. The warm lift the grade
+    // gives the brightest tones turned every snowfield beige; with snow lying
+    // the light end is held neutral-to-cold, the whole frame a little
+    // greyer (a winter day's colour), the shadows bluer.
+    warm = mix(warm, vec3(0.985, 1.0, 1.035), uWinter);
+    cool = mix(cool, cool * vec3(0.97, 0.995, 1.05), uWinter);
+    g = mix(g, vec3(l), 0.18 * uWinter);
     g *= mix(cool, warm, smoothstep(0.15, 0.75, l));
     // THE DIORAMA'S SOFT SHADOW: the dark end lifted toward a sky blue, as a
     // model under a big soft lamp — no shadow goes muddy
@@ -180,6 +188,8 @@ export class PostFX {
   private distStale = true;
   /** The diorama look (owner, Oct 2026: a toy city, not a photograph): 1 on, 0 the classic grade. */
   toy = 1;
+  /** Snow lying, 0-1 (the winter grade). */
+  winter = 0;
   /** ?post=off in the address turns the pass off whatever the setting (before/after review shots) */
   private readonly aoView = typeof location !== "undefined" && new URLSearchParams(location.search).get("post") === "aoview";
   private readonly forcedOff = typeof location !== "undefined" && new URLSearchParams(location.search).get("post") === "off";
@@ -189,7 +199,7 @@ export class PostFX {
       uniforms: {
         tFrame: { value: null }, uTexel: { value: new THREE.Vector2() },
         uTilt: { value: 0 }, uFocus: { value: 0.45 }, uBand: { value: 0.12 },
-        uBloom: { value: 0 }, uGrade: { value: 1 }, uToy: { value: 1 }, uClarity: { value: 0 },
+        uBloom: { value: 0 }, uGrade: { value: 1 }, uToy: { value: 1 }, uWinter: { value: 0 }, uClarity: { value: 0 },
         tDist: { value: null }, uDistTexel: { value: new THREE.Vector2() }, uAO: { value: 0 }, uAOView: { value: 0 },
       },
       vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
@@ -267,6 +277,7 @@ export class PostFX {
     u.uFocus.value = 0.44 + 0.06 * (1 - steep);
     u.uBand.value = (0.2 + 0.08 * (1 - close)) * (1 - 0.25 * toy);
     u.uToy.value = toy;
+    u.uWinter.value = this.winter;
     // eased from 0.35 (owner, 2026-12-11: "the bloom is probably too much")
     u.uBloom.value = full ? 0.24 : 0;
     // the diorama keeps its soft model look; the classic look a crisper print

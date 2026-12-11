@@ -1326,25 +1326,79 @@ const NEAR_SHADOW_OK = installNearShadowChunk() && !PROBE.has("nonear");
  * Shape parameters (the noise scales, the patchiness) set by eye.
  */
 const SNOW_U = { bwSnow: { value: 0 } };
+// Snow, round two (owner, 2026-12-11: "looks like shit"). The first cut was a
+// flat white wash: every roof one smooth cream slab, the street untouched.
+// What makes snow read as snow, and what this now draws:
+//  - RELIEF. Snow is never a flat sheet: wind ripples it and drifts it into
+//    soft mounds. A height field (two scales of noise, metres to tens of
+//    metres) bends the normal, so the low sun picks out the ripples and the
+//    shaded side of each drift goes blue in the sky's light.
+//  - COLOUR. Fresh snow is the whitest thing in the city (albedo ~0.85-0.9,
+//    neutral to a touch blue). Under a deep cover it is near-continuous; a
+//    thin one is a patchwork whose bare parts still carry a frost.
+//  - THE STREET. Footways, kerbs, lots and plazas take it too (BW_SNOW_GROUND,
+//    each at its own share: a shovelled walk or a trodden plaza is grey slush
+//    and banks, a lot or yard lies under it); the carriageway is ploughed and
+//    stays dark.
+//  - WINDWARD WALLS. A northeaster plasters the walls that face it with a
+//    crust of snow, in streaks; the lee walls stay bare.
+//  - GLINTS. Close in, the odd crystal catches the sun.
+// Shape parameters (noise scales, shares, the glint threshold) set by eye.
 const SNOW_GLSL = `
 #ifdef BW_SNOW
 if (bwSnow > 0.0) {
   vec3 swp = vHazeP + cloudEye;
   // (the eye space is the world's, unrotated: this normal is the world's)
-  float sUp = smoothstep(0.45, 0.8, normal.z);
-  float sAbove = smoothstep(0.5, 1.4, swp.z);
-  // where the wind leaves it and where it drifts: three scales of noise
-  float sN = 0.55 * cNoise(swp.xy * 0.3) + 0.3 * cNoise(swp.xy * 1.1 + vec2(3.1, 1.7)) + 0.15 * cNoise(swp.xy * 4.3 + vec2(7.7, 2.9));
-  float sD = bwSnow * 1.5 - 0.45 + (sN - 0.5) * 1.1;
-  // (a soft edge: between the bare patches and the blanket, a dusting)
-  float sK = smoothstep(-0.2, 0.4, sD) * sUp * sAbove;
-  if (sK > 0.0) {
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.86, 0.95) * (0.94 + 0.1 * sN), sK);
-    #ifdef STANDARD
-    roughnessFactor = mix(roughnessFactor, 0.82, sK);
-    metalnessFactor = mix(metalnessFactor, 0.0, sK);
+  float sUp = smoothstep(0.35, 0.75, normal.z);
+  #ifdef BW_SNOW_GROUND
+  float sAbove = float(BW_SNOW_GROUND);
+  #else
+  float sAbove = smoothstep(0.4, 1.2, swp.z);
+  #endif
+  // where the wind leaves it and where it drifts
+  float sN = 0.5 * cNoise(swp.xy * 0.16) + 0.3 * cNoise(swp.xy * 0.62 + vec2(3.1, 1.7)) + 0.2 * cNoise(swp.xy * 2.4 + vec2(7.7, 2.9));
+  float sD = bwSnow * 1.7 - 0.55 + (sN - 0.5) * 1.0;
+  float sK = smoothstep(-0.15, 0.3, sD);
+  // a frost over the bare patches: under any cover nothing up-facing is quite bare
+  sK = max(sK, 0.4 * smoothstep(0.0, 0.5, bwSnow) * (0.55 + 0.45 * cNoise(swp.xy * 5.0 + vec2(1.3, 8.1))));
+  sK *= sUp * sAbove;
+  #ifndef BW_SNOW_GROUND
+  // the windward walls (the storm comes in from the north-east on this coast)
+  float sFace = max(0.0, dot(normal.xy, vec2(0.6, 0.8))) * (1.0 - sUp);
+  float sStreak = cNoise(vec2((swp.x - swp.y) * 0.9, swp.z * 0.35)) * 0.7 + cNoise(vec2((swp.x - swp.y) * 3.1, swp.z * 1.7)) * 0.3;
+  float sWall = sFace * smoothstep(0.45, 0.8, sStreak) * smoothstep(0.2, 0.8, bwSnow) * 0.55 * sAbove;
+  #else
+  float sWall = 0.0;
+  #endif
+  float sAll = clamp(sK + sWall, 0.0, 1.0);
+  if (sAll > 0.0) {
+    // the relief: ripples a couple of metres across on mounds of ten or so
+    vec2 sp = swp.xy;
+    float e = 0.3;
+    #define SH(q) (0.65 * cNoise((q) * 0.11 + vec2(4.0, 2.0)) * 9.0 + 0.35 * cNoise((q) * 0.9 + vec2(9.0, 5.0)) * 1.1)
+    vec2 sg = vec2(SH(sp + vec2(e, 0.0)) - SH(sp - vec2(e, 0.0)), SH(sp + vec2(0.0, e)) - SH(sp - vec2(0.0, e))) / (2.0 * e);
+    #undef SH
+    vec3 sNrm = normalize(vec3(-sg * 0.7, 1.0));
+    normal = normalize(mix(normal, sNrm, sK));
+    // fresh snow, and the grey of trodden slush on the ground
+    vec3 sCol = vec3(0.9, 0.93, 0.97) * (0.95 + 0.07 * sN);
+    #ifdef BW_SNOW_GROUND
+    sCol *= mix(0.78, 1.0, smoothstep(0.35, 0.7, cNoise(sp * 0.45 + vec2(2.2, 6.6))));
     #endif
-    normal = normalize(mix(normal, vec3(0.0, 0.0, 1.0), sK * 0.5));
+    diffuseColor.rgb = mix(diffuseColor.rgb, sCol, sAll);
+    #ifdef STANDARD
+    roughnessFactor = mix(roughnessFactor, 0.72, sAll);
+    metalnessFactor = mix(metalnessFactor, 0.0, sAll);
+    #endif
+    // glints, close in: a crystal at the mirror angle to the sun
+    float sDist = length(vHazeP);
+    if (sDist < 350.0 && sK > 0.5) {
+      vec2 cell = floor(sp * 9.0);
+      float hsh = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+      vec3 rv = reflect(normalize(vHazeP), normal);
+      float al = max(0.0, dot(rv, normalize(cloudSun)));
+      totalEmissiveRadiance += vec3(1.0, 0.98, 0.94) * step(0.985, hsh) * pow(al, 6.0) * 2.5 * (1.0 - sDist / 350.0) * sK;
+    }
   }
 }
 #endif`;
@@ -1352,6 +1406,9 @@ if (bwSnow > 0.0) {
 const hazed = new WeakSet<THREE.Material>();
 /** Lit materials that never carry lying snow (the sea, the street's own sheets). */
 const noSnow = new WeakSet<THREE.Material>();
+/** Ground materials that take the snow at street level, and how much of it (a shovelled walk less than a yard). */
+const groundSnow = new WeakMap<THREE.Material, number>();
+function snowsOver<M extends THREE.Material>(m: M, share: number): M { groundSnow.set(m, share); return m; }
 function addHaze(mat: THREE.Material) {
   if (hazed.has(mat)) return;
   hazed.add(mat);
@@ -1371,7 +1428,7 @@ function addHaze(mat: THREE.Material) {
       .replace("#include <common>", "#include <common>\nvarying vec3 vHazeP;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvHazeP = mvPosition.xyz;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", (snowy ? "#define BW_SNOW\n" : "") + "#include <common>\nvarying vec3 vHazeP;\nuniform vec3 hazeCol;\nuniform float hazeNear, hazeFar, hazeCap, bwSnow;" + CLOUD_GLSL + SKYLIGHT_GLSL)
+      .replace("#include <common>", (snowy ? "#define BW_SNOW\n" : "") + (snowy && groundSnow.has(mat) ? "#define BW_SNOW_GROUND " + groundSnow.get(mat)!.toFixed(2) + "\n" : "") + "#include <common>\nvarying vec3 vHazeP;\nuniform vec3 hazeCol;\nuniform float hazeNear, hazeFar, hazeCap, bwSnow;" + CLOUD_GLSL + SKYLIGHT_GLSL)
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + SNOW_GLSL)
       // Ultra: the sky's light, by how much of the sky this place sees
       // (skylight.ts), read a few metres out from the surface, in the air it faces
@@ -1383,7 +1440,7 @@ function addHaze(mat: THREE.Material) {
       .replace("gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) );", "gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() * cloudSunlight(vHazeP + cloudEye, 1.0) ) );")
       .replace("#include <fog_fragment>", `{ float hz = smoothstep(hazeNear, hazeFar, length(vHazeP)) * hazeCap; ${mix} }\n#include <fog_fragment>`);
   };
-  mat.customProgramCacheKey = () => k0 + "+haze+cloud+sky+snow" + (m.isShadowMaterial ? "s" : "") + (noSnow.has(mat) ? "n" : "");
+  mat.customProgramCacheKey = () => k0 + "+haze+cloud+sky+snow" + (m.isShadowMaterial ? "s" : "") + (noSnow.has(mat) ? "n" : "") + (groundSnow.has(mat) ? "g" + groundSnow.get(mat) : "");
   mat.needsUpdate = true;
 }
 
@@ -2106,18 +2163,21 @@ export class RealCityLayer {
   private meadowMat = grassMaterial("rough");
   /** The open ground of a built lot (round 25): a mown lawn, plaza paving, a paved yard, an asphalt work yard. */
   private lotLawnMat = grassMaterial("lawn");
-  private lotPlazaMat = new THREE.MeshStandardMaterial({ roughness: 0.8, envMapIntensity: 0.25, vertexColors: true });
-  private lotPaveMat = new THREE.MeshStandardMaterial({ roughness: 0.9, envMapIntensity: 0.2, vertexColors: true });
-  private lotWorkMat = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.15, vertexColors: true });
+  private lotPlazaMat = snowsOver(new THREE.MeshStandardMaterial({ roughness: 0.8, envMapIntensity: 0.25, vertexColors: true }), 0.6);
+  private lotPaveMat = snowsOver(new THREE.MeshStandardMaterial({ roughness: 0.9, envMapIntensity: 0.2, vertexColors: true }), 0.95);
+  private lotWorkMat = snowsOver(new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.15, vertexColors: true }), 0.8);
   private gravelMat: THREE.MeshStandardMaterial | null = null;
   private lotMat(name: string): THREE.Material | undefined {
-    return name === "lot:lawn" ? this.lotLawnMat : name === "lot:plaza" ? this.lotPlazaMat : name === "lot:pave" ? this.lotPaveMat : name === "lot:work" ? this.lotWorkMat : undefined;
+    return name === "lot:lawn" ? this.lotLawnMat : name === "lot:plaza" ? this.lotPlazaMat : name === "lot:pave" ? this.lotPaveMat : name === "lot:work" ? this.lotWorkMat
+      : name === "lot:meadow" ? this.meadowMat : name === "lot:earth" ? this.lotEarthMat : undefined;
   }
+  /** bare earth on an empty lot: a worn path, a garden's beds (tone in vertex colour) */
+  private lotEarthMat = snowsOver(new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.1, vertexColors: true }), 0.95);
   /** The parks (park revamp): striped turf, gravel walks, a paved round, market setts, and their furniture. */
   private turfMat = turfMaterial();
-  private walkMat = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.15, vertexColors: true });
-  private parkPlazaMat = new THREE.MeshStandardMaterial({ roughness: 0.8, envMapIntensity: 0.25, vertexColors: true });
-  private settsMat = new THREE.MeshStandardMaterial({ roughness: 0.85, envMapIntensity: 0.2, vertexColors: true });
+  private walkMat = snowsOver(new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.15, vertexColors: true }), 0.85);
+  private parkPlazaMat = snowsOver(new THREE.MeshStandardMaterial({ roughness: 0.8, envMapIntensity: 0.25, vertexColors: true }), 0.75);
+  private settsMat = snowsOver(new THREE.MeshStandardMaterial({ roughness: 0.85, envMapIntensity: 0.2, vertexColors: true }), 0.7);
   private parkVcMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, vertexColors: true });
   /** the unmown corners of a big common, and the wildflowers in them (May to September) */
   private meadowParkMat = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.1, vertexColors: true });
@@ -6523,13 +6583,12 @@ export class RealCityLayer {
   }
 
   /**
-   * THE EDGE OF TOWN, DRESSED (round 29). An overgrown field: scrub clumps
-   * all through it, thicker toward the boundary, young self-seeded trees, a
-   * broken fence along part of the street side. An old parking lot: weeds
-   * pushing through, an abandoned car or two, a broken fence, the odd young
-   * tree at a corner. `scruff` (0 at demand 38, 1 by 8) thickens all of it.
+   * THE EDGE OF TOWN, DRESSED (round 29). An old parking lot: weeds pushing
+   * through, an abandoned car or two, a broken fence, the odd young tree at a
+   * corner. `scruff` (0 at demand 60, 1 by 15) thickens all of it. (The
+   * overgrown field that shared this function is emptyLot now.)
    */
-  private dressEdge(ring0: P2[], kind: string, k: number, bbl: string, scruff: number) {
+  private dressEdge(ring0: P2[], k: number, bbl: string, scruff: number) {
     const ring = ringArea(ring0) < 0 ? ring0.slice().reverse() : ring0;
     const area = Math.abs(ringArea(ring));
     if (area < 60) return;
@@ -6549,77 +6608,204 @@ export class RealCityLayer {
       }
     }
     const green: number[] = [0.3, 0.45, 0.2];
-    if (kind === "field") {
-      const nb = Math.min(60, Math.floor(area / (110 - 50 * scruff)));
-      for (let i = 0; i < nb; i++) {
-        const r = ring[(rnd() * ring.length) | 0], f = rnd() < 0.55 ? 0.7 + rnd() * 0.28 : rnd();
-        const x = cx + (r[0] - cx) * f + (rnd() - 0.5) * 4, y = cy + (r[1] - cy) * f + (rnd() - 0.5) * 4;
-        if (!inP(x, y) || !this.clearOfBuildings(x, y, 1)) continue;
-        this.putInst("bush", x, y, 0, 0.8 + rnd() * 0.8, rnd() * 6.28, bbl, green, 0.8 + rnd() * 0.6);
-      }
-      const nt = Math.min(10, Math.floor(area / 600) + (rnd() < 0.5 + 0.3 * scruff ? 1 : 0));
-      for (let i = 0; i < nt; i++) {
-        const x = cx + (rnd() - 0.5) * R * 0.85, y = cy + (rnd() - 0.5) * R * 0.85, sz = 0.5 + rnd() * 0.5;
-        if (!inP(x, y) || !this.clearOfBuildings(x, y, 2.4 * sz)) continue;
-        this.putInst("trunk", x, y, 0, sz, rnd() * 6.28, bbl); this.putInst("crown", x, y, 0, sz, rnd() * 6.28, bbl, green);
-      }
-    } else {
-      // weeds through the cracks, a few cars left to rot, a young tree in a corner
-      const nw = Math.min(40, Math.floor(area / (160 - 80 * scruff)));
-      for (let i = 0; i < nw; i++) {
-        const x = cx + (rnd() - 0.5) * R, y = cy + (rnd() - 0.5) * R;
-        if (inP(x, y)) this.putInst("bush", x, y, 0.03, 0.35 + rnd() * 0.35, rnd() * 6.28, bbl, green, 0.5 + rnd() * 0.4);
-      }
-      const DULL = [[0.42, 0.4, 0.37], [0.35, 0.3, 0.26], [0.5, 0.46, 0.4], [0.3, 0.32, 0.33]];
-      const nc = rnd() < 0.6 ? 1 + Math.floor(rnd() * 3) : 0;
-      for (let i = 0; i < nc; i++) {
-        const x = cx + (rnd() - 0.5) * R * 0.7, y = cy + (rnd() - 0.5) * R * 0.7;
-        if (inP(x, y) && this.clearOfBuildings(x, y, 2.6)) this.putInst("lotcar", x, y, 0.03, 1, rnd() * 6.28, bbl, DULL[(rnd() * DULL.length) | 0]);
-      }
-      if (rnd() < 0.5 + 0.4 * scruff) {
-        const r = ring[(rnd() * ring.length) | 0], x = cx + (r[0] - cx) * 0.8, y = cy + (r[1] - cy) * 0.8, sz = 0.5 + rnd() * 0.4;
-        if (inP(x, y) && this.clearOfBuildings(x, y, 2)) { this.putInst("trunk", x, y, 0, sz, rnd() * 6.28, bbl); this.putInst("crown", x, y, 0, sz, rnd() * 6.28, bbl, green); }
-      }
+    // weeds through the cracks, a few cars left to rot, a young tree in a corner
+    const nw = Math.min(40, Math.floor(area / (160 - 80 * scruff)));
+    for (let i = 0; i < nw; i++) {
+      const x = cx + (rnd() - 0.5) * R, y = cy + (rnd() - 0.5) * R;
+      if (inP(x, y)) this.putInst("bush", x, y, 0.03, 0.35 + rnd() * 0.35, rnd() * 6.28, bbl, green, 0.5 + rnd() * 0.4);
+    }
+    const DULL = [[0.42, 0.4, 0.37], [0.35, 0.3, 0.26], [0.5, 0.46, 0.4], [0.3, 0.32, 0.33]];
+    const nc = rnd() < 0.6 ? 1 + Math.floor(rnd() * 3) : 0;
+    for (let i = 0; i < nc; i++) {
+      const x = cx + (rnd() - 0.5) * R * 0.7, y = cy + (rnd() - 0.5) * R * 0.7;
+      if (inP(x, y) && this.clearOfBuildings(x, y, 2.6)) this.putInst("lotcar", x, y, 0.03, 1, rnd() * 6.28, bbl, DULL[(rnd() * DULL.length) | 0]);
+    }
+    if (rnd() < 0.5 + 0.4 * scruff) {
+      const r = ring[(rnd() * ring.length) | 0], x = cx + (r[0] - cx) * 0.8, y = cy + (r[1] - cy) * 0.8, sz = 0.5 + rnd() * 0.4;
+      if (inP(x, y) && this.clearOfBuildings(x, y, 2)) { this.putInst("trunk", x, y, 0, sz, rnd() * 6.28, bbl); this.putInst("crown", x, y, 0, sz, rnd() * 6.28, bbl, green); }
     }
   }
 
-  private dressLawnLot(ring0: P2[], bbl: string) {
-    if (ring0.length < 3) return;
-    const ring = ringArea(ring0) < 0 ? ring0.slice().reverse() : ring0;
+  /**
+   * AN EMPTY LOT THAT IS NOT DOWNTOWN (the ground model, 2026-12-11; owner:
+   * "Do the empty lots at the edge of town next"). In town a residential lot
+   * was MapLibre's flat fill and nothing else, and past the fringe line a
+   * field was one card of rough grass: an unbuilt quarter read as a golf
+   * course, block after block of one green. Measured on a Young town, that
+   * flat fill was over half of all the empty land.
+   *
+   * Empty land has an owner, a history and neighbours, and shows them:
+   *  - WHAT IT IS, by how long it has waited (`scruff`, from the lot's demand)
+   *    and where: long grass (most of them); gone to trees, more often the
+   *    thinner the demand; kept mown, among houses where land is wanted; a
+   *    neighbourhood garden on a small house lot.
+   *  - ITS LINES: scrub and self-seeded trees grow up along the side and back
+   *    lines, where no mower ever went, so a block of empty lots is a block of
+   *    lots and not one field. A kept lot is fenced.
+   *  - THE STREET SIDE: in town the frontage is cut a mower's width or two
+   *    back from the footway; past the fringe the grass stands to the kerb.
+   *  - WHO CROSSES IT: a path worn to bare earth across a lot with two street
+   *    sides, where people cut the corner.
+   * [K] the shares and spacings are judged from photographs of unbuilt plats
+   * and cleared blocks, not measured. Looks only; all of it hangs on the deed
+   * and clears the day somebody builds.
+   */
+  private emptyLot(ring: P2[], k: number, bbl: string, ds: number, resi: boolean) {
     const area = Math.abs(ringArea(ring));
-    if (area < 80) return;
+    let rs = (k * 2654435761) % 2147483646 + 1;
+    const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
     let cx = 0, cy = 0;
     for (const [x, y] of ring) { cx += x; cy += y; }
     cx /= ring.length; cy /= ring.length;
-    let rs = (keyOf(bbl || `${ring[0][0]},${ring[0][1]}`) * 2654435761) % 2147483646 + 1;
-    const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
-    const inP = (x: number, y: number) => { let ins = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / ((yj - yi) || 1e-15) + xi) ins = !ins; } return ins; };
-    // scrub along the edges: a point on the boundary, pulled a metre or three in
-    const nb = Math.min(14, 2 + Math.floor(area / 110));
-    for (let k = 0; k < nb; k++) {
-      const i = (rnd() * ring.length) | 0, a = ring[i], b = ring[(i + 1) % ring.length], t = rnd();
-      const ex = a[0] + (b[0] - a[0]) * t, ey = a[1] + (b[1] - a[1]) * t;
-      const dx = cx - ex, dy = cy - ey, dl = Math.hypot(dx, dy) || 1, d = 1.2 + rnd() * 2.2;
-      const x = ex + (dx / dl) * d, y = ey + (dy / dl) * d;
-      if (!inP(x, y) || !this.clearOfBuildings(x, y, 1.2)) continue;
-      // a clump: two or three bushes together
-      const nc = 1 + (rnd() < 0.6 ? 1 : 0) + (rnd() < 0.3 ? 1 : 0);
-      for (let c = 0; c < nc; c++) {
-        const bx = x + (rnd() - 0.5) * 2.2, by = y + (rnd() - 0.5) * 2.2;
-        if (!inP(bx, by)) continue;
-        this.putInst("bush", bx, by, 0, 0.8 + rnd() * 0.7, rnd() * 6.28, bbl, [0.3, 0.45, 0.2], 0.8 + rnd() * 0.5);
+    const inP = (x: number, y: number) => PolyGrid.inRing(ring, x, y);
+    // inside the lot with r to spare on every side
+    const inR = (x: number, y: number, r: number) => inP(x, y) && inP(x + r, y) && inP(x - r, y) && inP(x, y + r) && inP(x, y - r);
+    // how far gone: tidy at demand 60, rough below 30 (the old lots' own scale)
+    const scruff = Math.max(0, Math.min(1, (60 - ds) / 45));
+    const u = hash01(k ^ 0x7c31, this.seed);
+    const pWood = area < 150 ? 0 : 0.06 + 0.3 * scruff;
+    const pGarden = resi && ds >= 38 && area >= 200 && area <= 900 ? 0.08 : 0;
+    const pMown = ds >= 38 ? (resi ? 0.35 - 0.4 * scruff : 0.1) : 0;
+    const state = u < pWood ? "wood" : u < pWood + pGarden ? "garden" : u < pWood + pGarden + pMown ? "mown" : "meadow";
+    const kept = state === "mown" || state === "garden";
+    const NAMES = ["lot:meadow", "lot:lawn", "lot:earth"] as const;
+    const starts = NAMES.map((nm) => this.buf(nm).count);
+    const MEADOW = this.buf("lot:meadow"), LAWN = this.buf("lot:lawn"), EARTH = this.buf("lot:earth");
+    const j = 0.92 + 0.16 * hash01(k ^ 0x6f1, 3);
+    const tone = LAWN_TONES[Math.floor(hash01(k ^ 0x1a3d, 5) * LAWN_TONES.length)];
+    const lawn = [tone[0] * (0.98 + (j - 1) * 0.3), tone[1] * (0.98 + (j - 1) * 0.3), tone[2] * (0.98 + (j - 1) * 0.3)];
+    const SCRUB = [0.22, 0.36, 0.15];
+    const tree = (x: number, y: number, sz: number) => {
+      this.putInst("trunk", x, y, 0, sz, rnd() * 6.28, bbl);
+      this.putInst("crown", x, y, 0, sz, rnd() * 6.28, bbl, [0.26 + rnd() * 0.07, 0.42 + rnd() * 0.07, 0.17 + rnd() * 0.05]);
+    };
+
+    // ---- the ground --------------------------------------------------------
+    if (kept) this.layFlat(LAWN, ring, 0.03, lawn);
+    else {
+      // long grass in seed is tawnier than a cut lawn, and yellows as it is
+      // left; under trees it is shaded and thin
+      const d = (state === "wood" ? 0.7 : 0.92) * j;
+      this.layFlat(MEADOW, ring, 0.03, [(1.1 + 0.12 * scruff) * d, (1.03 + 0.03 * scruff) * d, (0.86 - 0.14 * scruff) * d]);
+    }
+    if (area < 60) { if (bbl) NAMES.forEach((nm, i) => this.note(bbl, nm, starts[i])); return; }
+
+    // ---- the street side ---------------------------------------------------
+    const streets = this.streetEdges(ring, 4);
+    if (state === "meadow" && ds >= 38) {
+      const w = 2.4;
+      for (const e of streets) {
+        const ix = -e.uy, iy = e.ux;
+        const A: P2 = [e.a[0], e.a[1]], B: P2 = [e.a[0] + e.ux * e.L, e.a[1] + e.uy * e.L];
+        if (!inP((A[0] + B[0]) / 2 + ix * w, (A[1] + B[1]) / 2 + iy * w)) continue;
+        this.layFlat(LAWN, [A, B, [B[0] + ix * w, B[1] + iy * w], [A[0] + ix * w, A[1] + iy * w]], 0.034, lawn);
       }
     }
-    // a self-seeded tree or two on a lot of any size
-    const nt = area > 900 ? 2 + (rnd() < 0.5 ? 1 : 0) : area > 300 ? 1 + (rnd() < 0.4 ? 1 : 0) : rnd() < 0.4 ? 1 : 0;
-    for (let k = 0, tries = 0; k < nt && tries < 12; tries++) {
-      const x = cx + (rnd() - 0.5) * Math.sqrt(area) * 0.8, y = cy + (rnd() - 0.5) * Math.sqrt(area) * 0.8;
-      const sz = 0.65 + rnd() * 0.5;
-      if (!inP(x, y) || !this.clearOfBuildings(x, y, 2.6 * sz)) continue;
-      this.putInst("trunk", x, y, 0, sz, rnd() * 6.28, bbl);
-      this.putInst("crown", x, y, 0, sz, rnd() * 6.28, bbl, [0.3, 0.45, 0.2]);
-      k++;
+    // ---- the path people have worn across it -------------------------------
+    if (state !== "wood" && state !== "garden" && streets.length >= 2 && area >= 300 && hash01(k ^ 0x33d7, this.seed) < 0.55) {
+      const [e1, e2] = streets.slice().sort((a, b) => b.L - a.L);
+      const t1 = 0.3 + rnd() * 0.4, t2 = 0.3 + rnd() * 0.4;
+      const p1: P2 = [e1.a[0] + e1.ux * e1.L * t1, e1.a[1] + e1.uy * e1.L * t1], p2: P2 = [e2.a[0] + e2.ux * e2.L * t2, e2.a[1] + e2.uy * e2.L * t2];
+      // bowed a little, the way a walked line never runs straight
+      const bow = (rnd() - 0.5) * 0.3 * Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+      const dx = p2[0] - p1[0], dy = p2[1] - p1[1], dl = Math.hypot(dx, dy) || 1;
+      const c: P2 = [(p1[0] + p2[0]) / 2 - (dy / dl) * bow, (p1[1] + p2[1]) / 2 + (dx / dl) * bow];
+      const N = 10, pts: P2[] = [];
+      for (let i = 0; i <= N; i++) { const t = i / N, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), cc = t * t; pts.push([a * p1[0] + b * c[0] + cc * p2[0], a * p1[1] + b * c[1] + cc * p2[1]]); }
+      if (dl > 8 && pts.slice(1, N).every(([x, y]) => inP(x, y))) {
+        const w = 0.45, e = 0.34 * j;
+        for (let i = 0; i < N; i++) {
+          const a = pts[i], b = pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L * w, ny = (b[0] - a[0]) / L * w;
+          // (each piece runs a hand past its end so the bends close)
+          const ex = (b[0] - a[0]) / L * 0.12, ey = (b[1] - a[1]) / L * 0.12;
+          this.layFlat(EARTH, [[a[0] - nx - ex, a[1] - ny - ey], [b[0] - nx + ex, b[1] - ny + ey], [b[0] + nx + ex, b[1] + ny + ey], [a[0] + nx - ex, a[1] + ny - ey]], 0.037, [e * 1.25, e, e * 0.72]);
+        }
+      }
     }
+
+    // ---- the lot lines -----------------------------------------------------
+    const fenced = kept && hash01(k ^ 0x4e17, 11) < 0.6;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length], Ln = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (Ln < 4) continue;
+      const ux = (b[0] - a[0]) / Ln, uy = (b[1] - a[1]) / Ln, ix = -uy, iy = ux;
+      if (!this.lotAt2D((a[0] + b[0]) / 2 - ix * 6, (a[1] + b[1]) / 2 - iy * 6)) continue;   // a street side
+      if (fenced) {
+        for (let t = 1.5; t < Ln - 1.4; t += 3) { const x = a[0] + ux * t + ix * 0.2, y = a[1] + uy * t + iy * 0.2; if (inP(x + ix * 0.3, y + iy * 0.3)) this.putInst("fence", x, y, 0.03, 1, Math.atan2(uy, ux), bbl); }
+        continue;
+      }
+      // a hedgerow nobody planted: clumps with gaps, a tree where one took
+      for (let t = 1.5 + rnd() * 3; t < Ln - 1.5; t += 3 + rnd() * 3.5) {
+        if (rnd() > (kept ? 0.25 : 0.5 + 0.4 * scruff)) continue;
+        const off = 0.9 + rnd() * 1.2, x = a[0] + ux * t + ix * off, y = a[1] + uy * t + iy * off;
+        if (!inP(x, y) || !this.clearOfBuildings(x, y, 1.2)) continue;
+        const sz = 0.7 + rnd() * 0.45;
+        if (rnd() < 0.3 + 0.2 * scruff && this.clearOfBuildings(x, y, 2.6 * sz)) { tree(x, y, sz + 0.25); continue; }
+        this.putInst("bush", x, y, 0, 1.2 + rnd() * 1.2, rnd() * 6.28, bbl, SCRUB, 0.8 + rnd() * 0.6);
+      }
+    }
+
+    // ---- what stands on it -------------------------------------------------
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of ring) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const pick = (): P2 => [x0 + rnd() * (x1 - x0), y0 + rnd() * (y1 - y0)];
+    if (state === "wood") {
+      // GONE TO TREES: a stand of young growth with scrub under it, thick enough
+      // to close over, a few metres back from the footway
+      const placed: number[][] = [];
+      const nt = Math.max(3, Math.min(10, Math.round(area / 80)));
+      for (let i = 0, tries = 0; i < nt && tries < nt * 25; tries++) {
+        const [x, y] = pick();
+        const oak = area > 500 && rnd() < 0.2, sz = oak ? 0.6 + rnd() * 0.25 : 0.85 + rnd() * 0.6, r = oak ? 5.3 * sz : 2.6 * sz;
+        if (!inR(x, y, 2) || !this.clearOfBuildings(x, y, Math.min(r, 3.4))) continue;
+        if (placed.some((q) => Math.hypot(q[0] - x, q[1] - y) < (q[2] + r) * 0.55)) continue;
+        if (oak) { this.putInst("oaktrunk", x, y, 0, sz, rnd() * 6.28, bbl); this.putInst("oakcrown", x, y, 0, sz, rnd() * 6.28, bbl, [0.3, 0.46, 0.2]); }
+        else tree(x, y, sz);
+        placed.push([x, y, r]);
+        i++;
+      }
+      const nb = Math.max(3, Math.min(10, Math.round(area / 80)));
+      for (let i = 0; i < nb; i++) {
+        const [x, y] = pick();
+        if (inR(x, y, 1) && this.clearOfBuildings(x, y, 1.2)) this.putInst("bush", x, y, 0, 1.1 + rnd() * 1.1, rnd() * 6.28, bbl, SCRUB, 0.9 + rnd() * 0.6);
+      }
+    } else if (state === "garden") {
+      // A NEIGHBOURHOOD GARDEN: beds a spade wide in rows across the lot, a
+      // shed and a water butt by the gate. The rows run along the long side.
+      let ld: P2 = [1, 0], ll = -1;
+      for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > ll) { ll = L; ld = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; } }
+      const nx = -ld[1], ny = ld[0], R = Math.sqrt(area);
+      const at = (s: number, t: number): P2 => [cx + ld[0] * s + nx * t, cy + ld[1] * s + ny * t];
+      for (let t = -R; t < R; t += 2.1) for (let s = -R; s < R; s += 6.6) {
+        const q: P2[] = [at(s, t), at(s + 5.6, t), at(s + 5.6, t + 1.3), at(s, t + 1.3)];
+        if (!q.every(([x, y]) => inR(x, y, 1.6))) continue;
+        const e = 0.2 + rnd() * 0.08;
+        this.layFlat(EARTH, q, 0.036, [e * 1.2, e, e * 0.74]);
+        // what is growing in it: a row of greens, or canes, or nothing yet
+        const crop = rnd();
+        if (crop < 0.7) for (let g = 0.6; g < 5.4; g += 0.95) { const [x, y] = at(s + g, t + 0.65); this.putInst("bush", x, y, 0.03, 0.28 + rnd() * 0.18, rnd() * 6.28, bbl, crop < 0.4 ? [0.28, 0.5, 0.2] : [0.36, 0.5, 0.16], crop < 0.4 ? 0.7 : 1.6); }
+      }
+      const g = streets[0];
+      if (g) {
+        const ix = -g.uy, iy = g.ux, x = g.a[0] + g.ux * Math.min(4, g.L / 2) + ix * 2.2, y = g.a[1] + g.uy * Math.min(4, g.L / 2) + iy * 2.2;
+        if (inR(x, y, 1.5) && this.clearOfBuildings(x, y, 1.6)) this.putInst("shed", x, y, 0, 1, g.r, bbl, [0.5 + rnd() * 0.2, 0.42 + rnd() * 0.15, 0.3 + rnd() * 0.12]);
+      }
+    } else {
+      // long grass, or a kept lot: clumps of scrub out in it, the odd tree
+      const nb = kept ? 0 : Math.min(6, Math.floor(area / (300 - 150 * scruff)));
+      for (let i = 0; i < nb; i++) {
+        const [x, y] = pick();
+        if (inR(x, y, 1) && this.clearOfBuildings(x, y, 1.2)) this.putInst("bush", x, y, 0, 0.8 + rnd() * 0.9, rnd() * 6.28, bbl, SCRUB, 0.8 + rnd() * 0.6);
+      }
+      const nt = area > 900 ? 1 + (rnd() < 0.4 + 0.4 * scruff ? 1 : 0) : area > 300 ? (rnd() < 0.5 ? 1 : 0) : 0;
+      for (let i = 0, tries = 0; i < nt && tries < 14; tries++) {
+        const [x, y] = pick(), sz = 0.75 + rnd() * 0.6;
+        if (!inR(x, y, 2.5) || !this.clearOfBuildings(x, y, 2.6 * sz)) continue;
+        tree(x, y, sz);
+        i++;
+      }
+    }
+    if (bbl) NAMES.forEach((nm, i) => this.note(bbl, nm, starts[i]));
   }
 
   /**
@@ -7011,13 +7197,11 @@ export class RealCityLayer {
     // the skyline's landmarks, chosen before anything is drawn (planSignatures)
     const sigOf = this.planSignatures(topZ);
     // VACANT LOTS. Downtown a hole in the street wall is a surface car park;
-    // elsewhere it is a gravel yard. Residential lots stay as MapLibre's lawn.
-    const lotPark = new Buf(), lotGravel = new Buf(), lotMeadow = new Buf(), lotCrop = new Buf(), lotOld = new Buf(), lotPaint = new Buf();
+    // elsewhere it is an old lot or open ground (emptyLot).
+    const lotPark = new Buf(), lotGravel = new Buf(), lotCrop = new Buf(), lotOld = new Buf(), lotPaint = new Buf();
     for (const v of this.volumes) {
       await this.breathe();
-      // a residential lot in town stays MapLibre's lawn; out on the fringe it is country like the rest
       if (!v.k) continue;
-      if (v.zn === 1 && (v.ds ?? 50) < 62 && (v.ds ?? 50) >= 38) { this.dressLawnLot(v.r.map((p) => this.project(p)), v.b || ""); continue; }
       let ring = v.r.map((p) => this.project(p));
       if (ring.length < 3) continue;
       if (ringArea(ring) < 0) ring = ring.slice().reverse();
@@ -7040,7 +7224,10 @@ export class RealCityLayer {
       const ds = v.ds ?? 50;
       // (and in the working middle of town, where an empty lot used to be a
       // bare gravel yard, it is a surface lot as often as a field)
-      const edge = downtown ? "" : roll < (ds < 22 ? 0.4 : outskirts ? 0.2 : 0.45) ? "old" : "field";
+      // (among houses in town an old car park is the exception: one lot in twelve)
+      const edge = downtown ? "" : roll < (ds < 22 ? 0.4 : outskirts ? 0.2 : v.zn === 1 ? 0.08 : 0.45) ? "old" : "field";
+      // every other empty lot is open ground of some kind (emptyLot)
+      if (edge === "field") { this.emptyLot(ring, kk, v.b || "", ds, v.zn === 1); continue; }
       const farmKind = "" as string;   // (the farms went with round 29; dressFarm is kept for the fringe it may come back to)
       // how far gone it is: tidy at demand 60, rough below 30, derelict below 22
       const scruff = Math.max(0, Math.min(1, (60 - ds) / 45));
@@ -7050,7 +7237,7 @@ export class RealCityLayer {
       const surf = hash01(kk ^ 0x51ab, this.seed);
       const gravelLot = downtown && surf < 0.14;
       const lotTint = !downtown ? null : surf < 0.14 ? [1, 1, 1] : surf < 0.42 ? [0.78, 0.78, 0.8] : surf < 0.82 ? [1.18, 1.17, 1.15] : [2.05, 2.0, 1.92];
-      const B = gravelLot ? lotGravel : downtown ? lotPark : edge === "old" ? lotOld : edge === "field" ? lotMeadow : lotGravel;
+      const B = gravelLot ? lotGravel : downtown ? lotPark : lotOld;
       let tris: number[][] = [];
       try { tris = THREE.ShapeUtils.triangulateShape(ring.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch { continue; }
       // crops run in rows along the lot's long side
@@ -7064,12 +7251,12 @@ export class RealCityLayer {
           const [x, y] = ring[i];
           // asphalt tiles every 11 m (the old 5 m tile read as a grid of squares from above)
           const uv = farmKind === "crop" ? [(x * ld[0] + y * ld[1]) / 16, (-x * ld[1] + y * ld[0]) / 3.2] : B === lotPark || B === lotOld ? [x / 11, y / 11] : [x / 5, y / 5];
-          const fc = edge === "field" ? [1 + 0.16 * scruff, 1 + 0.04 * scruff, 1 - 0.2 * scruff] : lotTint && B === lotPark ? lotTint : [1, 1, 1];
+          const fc = lotTint && B === lotPark ? lotTint : [1, 1, 1];
           B.pos.push(x, y, 0.03); B.nrm.push(0, 0, 1); B.uv.push(uv[0] + (kk % 97) * 0.13, uv[1] + (kk % 89) * 0.17); B.col.push(fc[0], fc[1], fc[2]);
         }
       }
       if (farmKind) this.dressFarm(ring, farmKind, kk, v.b || "", lotGravel);
-      if (edge) this.dressEdge(ring, edge, kk, v.b || "", scruff);
+      if (edge) this.dressEdge(ring, kk, v.b || "", scruff);
       // THE CAR PARK, LAID OUT: bays and aisles, painted, filled as the
       // demand round it fills them (designLot). An old lot keeps its faded
       // lines and a car or two; a gravel lot is parked by eye.
@@ -7089,17 +7276,13 @@ export class RealCityLayer {
       const m = new THREE.Mesh(lotOld.geometry(), new THREE.MeshStandardMaterial({ map: this.oldLotTex(), roughness: 0.95, envMapIntensity: 0.12, vertexColors: true }));
       m.receiveShadow = true; this.scene.add(m);
     }
-    if (lotMeadow.count) {
-      const m = new THREE.Mesh(lotMeadow.geometry(), this.meadowMat);
-      m.receiveShadow = true; this.scene.add(m);
-    }
     if (lotCrop.count) {
       this.cropMat.map = this.cropTex();
       const m = new THREE.Mesh(lotCrop.geometry(), this.cropMat);
       m.receiveShadow = true; this.scene.add(m);
     }
     if (lotGravel.count) {
-      this.gravelMat = new THREE.MeshStandardMaterial({ map: this.gravelTex(), roughness: 1, envMapIntensity: 0.15 });
+      this.gravelMat = snowsOver(new THREE.MeshStandardMaterial({ map: this.gravelTex(), roughness: 1, envMapIntensity: 0.15 }), 0.95);
       const m = new THREE.Mesh(lotGravel.geometry(), this.gravelMat);
       m.receiveShadow = true; this.scene.add(m);
     }
@@ -7828,10 +8011,27 @@ export class RealCityLayer {
     }
   }
 
+  /**
+   * The props placed since the last flush, drawn: one instanced mesh a kind.
+   *
+   * THE CITY IS BUILT IN TWO FLUSHES (the lots and buildings, then the streets
+   * and parks), and a kind placed in both used to keep only its second batch:
+   * the first mesh was thrown away and the new one held the new items alone.
+   * Wherever the parks planted a `bush` or a `crown`, every bush and tree on
+   * every lot in town went with it, and each deed was left pointing at
+   * instance numbers that now belonged to something else (found 2026-12-11:
+   * a deed's instance index past the end of its mesh). A later flush now ADDS
+   * to the kind: the earlier items keep their places, so a deed's numbers
+   * stay true.
+   */
+  private instDone = new Map<string, { x: number; y: number; z: number; s: number; r: number; bbl: string; col?: number[]; sz?: number }[]>();
   private flushInst() {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
-    for (const [kind, items] of this.instItems) {
-      if (!items.length) continue;
+    for (const [kind, fresh] of this.instItems) {
+      if (!fresh.length) continue;
+      const prev = this.instDone.get(kind), n0 = prev?.length ?? 0;
+      const items = prev ? prev.concat(fresh) : fresh;
+      this.instDone.set(kind, items);
       const old = this.inst.get(kind);
       if (old) { this.scene.remove(old); old.dispose(); }
       const { g, mat, colored } = this.geomFor(kind);
@@ -7840,7 +8040,7 @@ export class RealCityLayer {
         q.setFromEuler(e.set(0, 0, it.r));
         mesh.setMatrixAt(i, m4.compose(p.set(it.x, it.y, it.z), q, sc.set(it.s, it.s, it.s * (it.sz ?? 1))));
         if (colored) mesh.setColorAt(i, new THREE.Color(...(it.col ?? [1, 1, 1]) as [number, number, number]));
-        if (it.bbl) this.deedOf(it.bbl).inst.push({ mesh: kind, i });
+        if (i >= n0 && it.bbl) this.deedOf(it.bbl).inst.push({ mesh: kind, i });
       });
       mesh.castShadow = true; mesh.receiveShadow = true;
       mesh.frustumCulled = false;
@@ -7961,13 +8161,15 @@ export class RealCityLayer {
       }
     }
     if (pave.count) {
-      this.paveMat = new THREE.MeshStandardMaterial({ map: this.pavingTex(), roughness: 0.86, envMapIntensity: 0.25 });
+      // the footway: shovelled to a path, banked at the kerb
+      this.paveMat = snowsOver(new THREE.MeshStandardMaterial({ map: this.pavingTex(), roughness: 0.86, envMapIntensity: 0.25 }), 0.8);
       const m = new THREE.Mesh(pave.geometry(), this.paveMat);
       m.receiveShadow = true;
       this.scene.add(m);
     }
     if (kerb.count) {
-      const m = new THREE.Mesh(kerb.geometry(), new THREE.MeshStandardMaterial({ color: 0x9a968f, roughness: 0.75, side: THREE.DoubleSide, envMapIntensity: 0.25 }));
+      // (the plough throws its bank up against the kerb)
+      const m = new THREE.Mesh(kerb.geometry(), snowsOver(new THREE.MeshStandardMaterial({ color: 0x9a968f, roughness: 0.75, side: THREE.DoubleSide, envMapIntensity: 0.25 }), 1));
       m.receiveShadow = true;
       this.scene.add(m);
     }
@@ -8450,7 +8652,8 @@ export class RealCityLayer {
     if (this.paveMat) {
       this.paveMat.roughness = 0.86 - this.wet * 0.55;
       const k = 1 - this.wet * 0.28;
-      this.paveMat.color.setRGB(k + (1.25 - k) * snowG, k + (1.25 - k) * snowG, k + (1.28 - k) * snowG);
+      // (snow on the footway is the shader's: SNOW_GLSL, BW_SNOW_GROUND)
+      this.paveMat.color.setRGB(k, k, k);
     }
     this.wetMat.opacity = this.wet * 0.18;
     if (this.wetMat.opacity > 0 && !this.wetSheet) {
@@ -8490,15 +8693,10 @@ export class RealCityLayer {
     this.lotLawnMat.color.lerp(new THREE.Color(1.15, 1.17, 1.2), snowG * 0.85);
     this.turfMat.color.lerp(new THREE.Color(1.15, 1.17, 1.2), snowG * 0.85);
     this.meadowParkMat.color.lerp(new THREE.Color(1.1, 1.12, 1.15), snowG * 0.75);
-    for (const m of [this.walkMat, this.parkPlazaMat, this.settsMat]) { m.color.lerp(new THREE.Color(1.25, 1.27, 1.32), snowG * 0.7); m.roughness = 0.9 - this.wet * 0.5; }
+    for (const m of [this.walkMat, this.parkPlazaMat, this.settsMat]) m.roughness = 0.9 - this.wet * 0.5;
     this.cropMat.color.lerp(new THREE.Color(1.15, 1.17, 1.2), snowG * 0.85);
-    // the lots round the buildings: a gravel lot or a yard lies under the
-    // snow; an areaway or a plaza is shovelled to a trodden grey; a work yard
-    // is ploughed into ridges. These carry their tone in vertex colour, so
-    // the material colour lifts it toward snow rather than replacing it.
-    const lift = (m: THREE.MeshStandardMaterial | null, k: number) => m?.color.setRGB(1 + snowG * k, 1 + snowG * k * 1.02, 1 + snowG * k * 1.06);
-    if (this.gravelMat) this.gravelMat.color.setRGB(1, 1, 1).lerp(new THREE.Color(1.5, 1.53, 1.58), snowG * 0.85);
-    lift(this.lotPaveMat, 0.7); lift(this.lotPlazaMat, 0.45); lift(this.lotWorkMat, 0.6);
+    // (the lots round the buildings, the footways, plazas and kerbs take the
+    // snow in the shader, each at its own share: SNOW_GLSL, BW_SNOW_GROUND)
     this.map?.triggerRepaint();
   }
   private snowGround = 0;
@@ -9897,6 +10095,7 @@ export class RealCityLayer {
     }
     await this.dressParks(rnd, COAT, BED);
     this.flushInst();
+    this.instDone.clear();   // the last flush of the build: the lists are in the meshes now
     const fleet = (kind: string, list: Lively[], z: number, car = false) => {
       if (!list.length) return;
       const { g, mat: mat0 } = this.geomFor(kind);
@@ -11234,7 +11433,9 @@ export class RealCityLayer {
     this.cropMat.color.setRGB(0.9 + vig * 0.1 + ripe * 0.35, 0.82 + vig * 0.18 + ripe * 0.15, 0.78 + vig * 0.05 - ripe * 0.3);
     // overgrown grass: straw-brown in winter, a rough green in summer
     // (the grass colours below are the albedo itself now; the grass shader varies it)
-    this.meadowMat.color.setRGB(0.36 - vig * 0.21, 0.31 - vig * 0.11, 0.16 - vig * 0.085);
+    // (dormant grass is buff, not wheat: it covers every empty lot outside
+    // downtown now, and a January town stood in fields of gold)
+    this.meadowMat.color.setRGB(0.34 - vig * 0.19, 0.31 - vig * 0.11, 0.21 - vig * 0.135);
     // a mown lawn: dormant straw-green in winter, full green in summer
     // (lit by the sun, unlike the flat park fill, so it is set darker to read a step below a park)
     this.lotLawnMat.color.setRGB(0.25 - vig * 0.085, 0.235 - vig * 0.01, 0.15 - vig * 0.065);
@@ -11367,6 +11568,11 @@ export class RealCityLayer {
     this.hemi.intensity = (this.toy ? 0.98 : 0.74) + this.overcast * 0.25;
     this.hemi.color.setRGB(this.toy ? 0.62 : 0.66, this.toy ? 0.77 : 0.78, this.toy ? 1.0 : 0.98);
     this.hemi.groundColor.setRGB(0.6, 0.5, 0.38);
+    // snow on the ground throws back a bright, cool light into every shadow
+    // (albedo ~0.85 against pavement's ~0.2): the undersides and the shade go
+    // lighter and bluer
+    this.hemi.groundColor.lerp(new THREE.Color(0.78, 0.83, 0.9), this.snow * 0.8);
+    this.post.winter = this.frame.winter = this.snow;
     this.scene.environmentIntensity = 0.5;
     // snow lies on the roofs
     // tar and gravel is dark (albedo ~0.2); snow lifts it toward white

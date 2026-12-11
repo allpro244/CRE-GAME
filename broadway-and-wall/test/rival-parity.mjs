@@ -144,5 +144,41 @@ console.log("\nRIVAL ECONOMIC PARITY\n");
   }
 }
 
+// INFORMATION: A FIRM READS YOUR DEED FROM THE STREET UNTIL YOU DISCLOSE IT
+// (COMPETITOR_AUDIT.md Q4; value.ts asOutsider). A firm pricing a call on a
+// building you have not offered read your true rent roll and condition. Now its
+// number cannot move with your roll until you are selling (h.sale), and moves
+// with it once the paper has gone over.
+{
+  const { bbls, adjacency } = loadCity(0, E.normalizeParcels);
+  let g = E.firstListings(E.newGame(4242, parcels, 400_000_000), parcels, bbls);
+  let mine = null;
+  for (const li of [...g.listings].sort((a, b) => b.ask - a.ask)) {
+    const rec = E.resolveRec(parcels, g, li.bbl);
+    if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || rec.class === "multifamily") continue;
+    const b = E.buyListing(g, parcels, li.bbl, "cash");
+    if (!b.err && b.s.holdings[li.bbl]?.tenants?.length) { g = b.s; mine = li.bbl; break; }
+  }
+  check(!!mine, `bought a let commercial building to test (${mine ?? "none"})`);
+  if (mine) {
+    g = E.advanceMonth(g, parcels, bbls, adjacency);
+    const rec = E.resolveRec(parcels, g, mine);
+    const firm = E.livingRivals(g).find((r) => E.asOutsider(() => E.firmMaxPrice(g, r, rec, parcels)) > 0);
+    check(!!firm, `a firm prices the building from the street (${firm?.name ?? "none"})`);
+    if (firm) {
+      const h = g.holdings[mine];
+      const read = (hold) => { const s2 = structuredClone(g); s2.holdings[mine] = hold; return E.asOutsider(() => E.firmMaxPrice(s2, firm, rec, parcels)); };
+      const full = read(h), empty = read({ ...h, tenants: [], condIdx: 0.2 });
+      check(full > 0 && full === empty, `before you disclose, its number does not move with your roll or condition (${Math.round(full)} let vs ${Math.round(empty)} empty and worn)`);
+      const sale = { ask: Math.round(full), listedM: g.month, mode: "marketed" };
+      const fullS = read({ ...h, sale }), emptyS = read({ ...h, tenants: [], condIdx: 0.2, sale });
+      check(fullS !== emptyS, `once you are selling, it reads your paper (${Math.round(fullS)} let vs ${Math.round(emptyS)} empty and worn)`);
+      // your own desks still read your own building as it is
+      const own = E.inPlace(rec, g, mine, full).noi, ownEmpty = E.inPlace(rec, { ...g, holdings: { ...g.holdings, [mine]: { ...h, tenants: [] } } }, mine, full).noi;
+      check(own !== ownEmpty, `outside a firm's read, your desk reads your own roll (NOI ${Math.round(own)} let vs ${Math.round(ownEmpty)} empty)`);
+    }
+  }
+}
+
 console.log("");
 process.exit(bad ? 1 : 0);

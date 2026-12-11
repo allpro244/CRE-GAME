@@ -359,8 +359,8 @@ Method: 1,440 building-samples (4 seeds × months 36, 120 and 240 × 120 buildin
 
 **Information, two ways:**
 - **Firm edge.**
-  - A firm valuing a building the player owns reads the player's real rent roll and condition: `dealView` → `inPlace` "You own it. The roll IS the roll" (propmarket.ts:293, value.ts:5157).
-  - The build-to-suit poach reads the player's tenant's private renewal intent (`renewalIntent(...).p >= 0.5`, rivals.ts:2694).
+  - A firm valuing a building the player owns read the player's real rent roll and condition: `dealView` → `inPlace` "You own it. The roll IS the roll" (propmarket.ts:293, value.ts:5157). Measured on one deed (seed 4242): the same firm's number moved $456K between the deed let and the deed empty and worn, before the player had disclosed anything. **Fixed (step 0):** a firm reads a player deed from the street (`value.ts asOutsider`) until it is in a sale; `test/rival-parity.mjs` checks both sides.
+  - *Corrected:* the build-to-suit poach (rivals.ts:2694) picks the largest tenant whose own renewal read says it would leave. That gives the same outcome as pitching every expiring tenant and letting each decide, so it is the tenant's decision, not a firm's knowledge, and not a leak.
 - **Player edge.** In firm-mind's own run, 44 of 47 squeezed firms rang the player before going to the tape.
 
 Recorded in PARITY_PLAN.md and fine: the 19-month planning lead.
@@ -473,14 +473,13 @@ Each fault has its evidence and a fix by mechanism, with no coefficient, as smal
 **Evidence:**
 - No leasing commission or cash fit-out on street rolls.
 - No prepayment penalty on firm sales or refinancings.
-- Firms read the player's true roll (propmarket.ts:293 → value.ts:5157).
-- The build-to-suit poach reads the private renewal intent (rivals.ts:2694).
+- Firms read the player's true roll (propmarket.ts:293 → value.ts:5157); fixed in step 0.
 - A flat 25% income tax with a book-average basis.
 
 **Fix:**
 - **PR 6a.** A street signing charges the landlord the same commission and fit-out the player pays (leasing.ts's schedule).
 - **PR 6b.** A `streetPrepayPenalty(row)` in `saleRelief`, `disposalNet` and the refinance cost test; the holders already do this (streetLoans.ts:323).
-- **PR 6c.** A firm valuing a player's deed reads `disclosureFor`, the same paper a buyer is handed. The poach reads only the observable lease end.
+- **PR 6c.** Done (step 0): a firm reads a player's deed from the street until the player is selling. Left: the portfolio approach (portfolio.ts:916) still filters the player's deeds on their true occupancy and prices them on the player's own appraisal (`portfolioQuote` → `ownedHoldingValue`), plus a drawn premium (`rrange(s, 1.0, 1.09)`).
 - **PR 6d.** Per-deed basis, allocated depreciation and loss carry-forward for firms, by their tax status.
 
 Each of these gets a rule-equality check in `test/rival-parity.mjs`.

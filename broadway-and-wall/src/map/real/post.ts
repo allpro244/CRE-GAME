@@ -91,8 +91,10 @@ void main() {
   }
 
   // tilt-shift: blur grows smoothly past the band's edge
+  // the top of the frame is the far city, and it stays readable (owner,
+  // 2026-12-11): a quarter of the blur the bottom of the frame takes
   float off = max(0.0, abs(vUv.y - uFocus) - uBand);
-  float r = uTilt * smoothstep(0.0, 0.42, off);
+  float r = uTilt * smoothstep(0.0, 0.42, off) * (vUv.y > uFocus ? 0.25 : 1.0);
   if (r > 0.35) {
     vec3 acc = c; float w = 1.0;
     for (int i = 0; i < 12; i++) { acc += tap(vUv + disc(i) * r * uTexel); w += 1.0; }
@@ -265,7 +267,8 @@ export class PostFX {
     u.uFocus.value = 0.44 + 0.06 * (1 - steep);
     u.uBand.value = (0.2 + 0.08 * (1 - close)) * (1 - 0.25 * toy);
     u.uToy.value = toy;
-    u.uBloom.value = full ? 0.35 : 0;
+    // eased from 0.35 (owner, 2026-12-11: "the bloom is probably too much")
+    u.uBloom.value = full ? 0.24 : 0;
     // the diorama keeps its soft model look; the classic look a crisper print
     u.uClarity.value = full ? 0.55 - 0.2 * toy : 0;
     u.uGrade.value = 1;

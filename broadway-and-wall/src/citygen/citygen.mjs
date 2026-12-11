@@ -4250,7 +4250,23 @@ export function generateCity(cfg) {
         let cx = 0, cy = 0;
         for (let k = 0; k < ring.length - 1; k++) { cx += ring[k][0]; cy += ring[k][1]; }
         cx /= ring.length - 1; cy /= ring.length - 1;
-        const f = want > 40 ? 0.52 : want > 28 ? 0.62 : 0.74;
+        let f = want > 40 ? 0.52 : want > 28 ? 0.62 : 0.74;
+        // PLAN 21: AND IT STILL COVERS ITS LOT (owner, 2026-12-11: "this
+        // building takes up way too little of the land area"). The pull-in
+        // above ran after the coverage floor every other building is held to
+        // (MIN_COVER, the owner's call of Oct 2026: a thin shaft on an empty
+        // lot reads as a bug), so the one building the whole town looks at
+        // stood on 15-25% of its lot in a field of lawn: measured on a
+        // generated town, a 44-floor office tower on 450 m2 of a 2,620 m2
+        // lot, a 4,800 sf plate, which is a lift core with a corridor round
+        // it and not an office floor. A real tall tower gets its slenderness
+        // above a base that fills the lot (the massing step draws the
+        // setbacks), not by leaving the lot empty. The pull-in now stops at
+        // the floor; a footprint already at the floor is left where it is.
+        if (PLAN_V >= 21) {
+          const cov0 = polygonArea([ring.map((q) => proj.toXY(q))]) / site.areaM2;
+          f = Math.min(1, Math.max(f, Math.sqrt(MIN_COVER / Math.max(cov0, 1e-6))));
+        }
         bf.geometry.coordinates[0] = ring.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f]);
         pp.bldgarea = Math.round(pp.bldgarea * f * f);
         pp.assesstot = pp.assessland + Math.round(pp.bldgarea * rr(220, 360) * 0.45);

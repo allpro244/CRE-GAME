@@ -1,4 +1,4 @@
-import { approachLive, CLOSE_WINDOW_M } from "@/engine/acquire";
+import { approachLive, approachLastM } from "@/engine/acquire";
 import { FirmLink } from "@/ui/FirmLink";
 // Buy, sell, list, ground lease, disclosed roll, vacant possession.
 // Extracted from ParcelDesk so the property shell stays readable.
@@ -801,7 +801,7 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
   // bid the player sees is the bid the engine books.
   const bid = Math.max(1000, Math.round((ap * mult) / 1000) * 1000);
   const probes = live.probes ?? 0;
-  // buyOffMarket kills a blind conversation at q+6 with "that has gone cold";
+  // buyOffMarket kills a blind conversation at approachLastM with "that has gone cold";
   // approachOwner reopens the phone at q+6 as well, so the two meet exactly.
   // the number holds for the contract's window from when it was named (engine/acquire.ts approachLive)
   const cold = !approachLive(live, game.month);
@@ -816,7 +816,7 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
           {probes > 0
             ? `Last bid ${live.lastBid ? usd(live.lastBid) : "—"}.`
             : "No bid made."}
-          {" "}Expired after 6 months.
+          {" "}The window closed; the owner will take a fresh call.
         </div>
         <div className="btn-row">
           <button className="btn" onClick={() => useStore.getState().approach(bbl)}>Approach again</button>
@@ -832,7 +832,7 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
       <div className="grid">
         <Row k="Asking price" v="Not disclosed" strong />
         <Row k="Appraised value" v={band(bbl, value)} />
-        <Row k="Open until" v={monthLabel((live.askM ?? live.q) + CLOSE_WINDOW_M - 1)} />
+        <Row k="Open until" v={monthLabel(approachLastM(live))} />
         {probes > 0 && (
           <Row
             k="Bids made"

@@ -15,7 +15,7 @@ import { monthLabel } from "@/engine/types";
 import { initialCondition, marketAppraisal, ownedHoldingValue, resolveRec } from "@/engine/value";
 import { occupancyRead } from "@/engine/leasing";
 import { committedTotal } from "@/engine/investors";
-import { APPROACH_LIFE_M } from "@/engine/sim";
+import { approachLastM } from "@/engine/acquire";
 import { derive } from "@/ui/derive";
 import { usd } from "@/ui/format";
 import { DataTable, Stat, StatStrip, type Col } from "./DataTable";
@@ -62,7 +62,7 @@ export function buyRows(g: GameState, p: ParcelTable): BuyRow[] {
       if (a.inbound ? !a.ask : !(a.ask || a.reserve)) continue;
       out.push({
         bbl, addr: addrOf(p, g, bbl), stage: a.inbound ? "inbound" : "knocked",
-        theirs: a.ask ?? null, yours: null, value: value(bbl), clockM: a.q + APPROACH_LIFE_M, deposit: null,
+        theirs: a.ask ?? null, yours: null, value: value(bbl), clockM: approachLastM(a), deposit: null,
         who: a.inbound ? "broker" : "", round: a.ask === undefined ? "blind" : "",
       });
     }

@@ -1426,7 +1426,16 @@ export const crownFits = (crown: string | undefined, floors: number) => {
   return !!c && floors >= c.minFloors;
 };
 
-type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"]; second?: BuildingDesign["second"]; corner?: BuildingDesign["corner"] };
+/**
+ * WHAT THE PLAYER NAMED, FIELD BY FIELD (owner, 2026-12-11: "once you make a
+ * change or two in the build desk they dont do anything"). Each field
+ * overrides only what it names; everything left out is the street's, so a
+ * roof, a crown, a corner or a second material never repaints or reshapes
+ * the rest of the building. `paint` is set only where the player chose a
+ * facade or a trim: that, and only that, replaces the owner's paint scheme
+ * (livery) and the street's own second cladding.
+ */
+type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"]; second?: BuildingDesign["second"]; corner?: BuildingDesign["corner"]; paint?: boolean };
 
 /**
  * WHAT THE NEW CENTURY STANDS OUT OF ITS WALLS. From about 2005 a mid-rise
@@ -2793,7 +2802,7 @@ export class RealCityLayer {
    * ones. The height and footprint are the building's own; only the shape of
    * the volume within them changes. Looks only.
    */
-  private massing(ring0: P2[], z0: number, H: number, fam: string, t: number[], bbl: string, k: number, shop: boolean, cls: string, year: number): P2[] {
+  private massing(ring0: P2[], z0: number, H: number, fam: string, t: number[], bbl: string, k: number, shop: boolean, cls: string, year: number, ov?: VolumeOv): P2[] {
     if (ringArea(ring0) < 0) ring0 = ring0.slice().reverse();
     let cx = 0, cy = 0;
     for (const [x, y] of ring0) { cx += x / ring0.length; cy += y / ring0.length; }
@@ -2848,8 +2857,11 @@ export class RealCityLayer {
     if (m === "chamfer" || m === "podium+chamfer") ring = chamferRing(ring, 0.12 + 0.12 * h(0x1c), 7, false);
     if (m === "round" || m === "round+tiers") ring = chamferRing(ring, 0.18 + 0.1 * h(0x1d), 9, true);
     if (m === "notch") ring = notchRing(ring, Math.min(5, rad * (0.12 + 0.08 * h(0x1e))));
+    // the player's look rides on every tier of its own family; a roof the
+    // player named goes on the top tier only
+    const ovLow: VolumeOv | undefined = ov ? { ...ov, roof: undefined } : undefined;
     const vol = (r: P2[], za: number, zb: number, top: boolean, sh = false, fk = fam) =>
-      this.addVolume(r, za, zb, fk, t, bbl, true, top, k, sh, false, top || sh ? cls : "", year);
+      this.addVolume(r, za, zb, fk, t, bbl, true, top, k, sh, false, top || sh ? cls : "", year, fk === fam ? (top ? ov : ovLow) : undefined);
     let topRing = ring;
     const podiumH = Math.min(24, Math.max(8, H * (0.12 + 0.08 * h(0x2a))));
     const podFam = GLASSY.has(fam)
@@ -2911,7 +2923,7 @@ export class RealCityLayer {
     } else {
       vol(ring, z0, H, true, shop);
     }
-    this.lookSig.set(bbl, `${this.variantOf(fam, k)}|${m}`);
+    this.lookSig.set(bbl, `${ov?.variant ?? this.variantOf(fam, k)}|${m}`);
     return topRing;
   }
 
@@ -3855,7 +3867,7 @@ export class RealCityLayer {
       us.push(us[i] + (f ? (L < 0.05 ? 0 : Math.max(1, Math.round(L / f.bayW))) : L / 4));
     }
     const fh = f ? f.floorH : 4;
-    Wb.painted(f && !ov ? liveryFor(fk0, k) : null, () => {
+    Wb.painted(f && !ov?.paint ? liveryFor(fk0, k) : null, () => {
       for (let s = 0; s + 1 < secs.length; s++) {
         const A = secs[s], Bs = secs[s + 1], dz = Bs.z - A.z;
         for (let i = 0; i < n; i++) {
@@ -4226,7 +4238,7 @@ export class RealCityLayer {
    * second cladding out of its face. Streamline Moderne rounds its corners.
    * Same height and footprint as the deed's; only the shape changes.
    */
-  private styledVolume(ring: P2[], z0: number, z1: number, fam: string, t: number[], bbl: string, k: number, shop: boolean, cls: string, year: number, ov?: VolumeOv) {
+  private styledVolume(ring: P2[], z0: number, z1: number, fam: string, t: number[], bbl: string, k: number, shop: boolean, cls: string, year: number, ov?: VolumeOv, pitched = false) {
     if (ringArea(ring) < 0) ring = ring.slice().reverse();
     const style = styleOf(fam, year, z1);
     let rad = Infinity;
@@ -4235,25 +4247,29 @@ export class RealCityLayer {
     const h = (n: number) => hash01(k ^ n, this.seed);
     const fh = this.families[fam]?.floorH ?? 3.4;
     const ok = (r: P2[] | null): r is P2[] => !!r && r.length === ring.length && ringArea(r) > 0.3 * ringArea(ring) && r.every(([x, y]) => PolyGrid.inRing(ring, x, y));
-    if (!ov && simple && z0 < 0.5) {
+    // the style's own shape stands under whatever the player named; their
+    // look rides on its parts, a roof they named on the top part only
+    const ovLow: VolumeOv | undefined = ov ? { ...ov, roof: undefined } : undefined;
+    const vsig = ov?.variant ?? this.variantOf(fam, k);
+    if (simple && z0 < 0.5) {
       if (style === "brutalist" && z1 > 12 && h(0xb701) < 0.7) {
         const base = insetRing(ring, 2.4 + 1.6 * h(0xb702));
         if (ok(base)) {
           const b1 = z0 + Math.max(4.6, (z1 - z0) * (0.18 + 0.12 * h(0xb703)));
-          this.addVolume(base, z0, b1, fam, t, bbl, false, false, k, false, false, cls, year);
+          this.addVolume(base, z0, b1, fam, t, bbl, false, false, k, false, false, cls, year, ovLow);
           // a second step out on the taller ones
           const mid = z1 > 30 && h(0xb704) < 0.5 ? insetRing(ring, 1.1) : null;
           if (ok(mid)) {
             const b2 = b1 + (z1 - b1) * 0.3;
-            this.addVolume(mid, b1, b2, fam, t, bbl, false, false, k, false, false, "", year);
+            this.addVolume(mid, b1, b2, fam, t, bbl, false, false, k, false, false, "", year, ovLow);
             this.soffit(mid, base, b1, bbl, [0.62, 0.61, 0.58]);
-            this.addVolume(ring, b2, z1, fam, t, bbl, true, true, k, false, false, cls, year);
+            this.addVolume(ring, b2, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov);
             this.soffit(ring, mid, b2, bbl, [0.62, 0.61, 0.58]);
           } else {
-            this.addVolume(ring, b1, z1, fam, t, bbl, true, true, k, false, false, cls, year);
+            this.addVolume(ring, b1, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov);
             this.soffit(ring, base, b1, bbl, [0.62, 0.61, 0.58]);
           }
-          this.lookSig.set(bbl, `${this.variantOf(fam, k)}|cantilever`); this.feat("cantilever", bbl);
+          this.lookSig.set(bbl, `${vsig}|cantilever`); this.feat("cantilever", bbl);
           return ring;
         }
       }
@@ -4261,10 +4277,10 @@ export class RealCityLayer {
         const top = insetRing(ring, 2.2 + 1.2 * h(0xc702));
         if (ok(top)) {
           const zt = z1 - fh;
-          this.addVolume(ring, z0, zt, fam, t, bbl, true, false, k, shop, false, cls, year);
-          this.addVolume(top, zt, z1, fam, t, bbl, true, true, k, false, false, cls, year);
+          this.addVolume(ring, z0, zt, fam, t, bbl, true, false, k, shop, false, cls, year, ovLow);
+          this.addVolume(top, zt, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov);
           this.popOuts(ring, fam, k, zt, bbl);
-          this.lookSig.set(bbl, `${this.variantOf(fam, k)}|setback`); this.feat("setback", bbl);
+          this.lookSig.set(bbl, `${vsig}|setback`); this.feat("setback", bbl);
           return top;
         }
       }
@@ -4272,13 +4288,13 @@ export class RealCityLayer {
     }
     // THE CORNERS (BuildingDesign.corner): the player's, or the street's own
     // (streetCorner); a Moderne front that already rounded keeps its curve
-    const corner = ov ? ov.corner : z0 < 0.5 && simple && style !== "moderne" ? streetCorner(fam, cls, year, z1, k) : undefined;
+    const corner = ov?.corner ?? (z0 < 0.5 && simple && style !== "moderne" ? streetCorner(fam, cls, year, z1, k) : undefined);
     if (corner === "chamfer" || corner === "round") {
       const r = chamferRing(ring, corner === "round" ? 0.22 : 0.14, corner === "round" ? 6 : 4, corner === "round");
       if (ringArea(r) > 0.6 * ringArea(ring)) { ring = r; this.feat(corner === "round" ? "rounded" : "chamfered", bbl); }
     }
     const turret = corner === "tower" && z1 - z0 >= 3 * fh ? turretRing(ring) : null;
-    this.addVolume(ring, z0, z1, fam, t, bbl, true, true, k, shop, false, cls, year, ov);
+    this.addVolume(ring, z0, z1, fam, t, bbl, true, true, k, shop, pitched, cls, year, ov);
     if (turret) {
       // in the second material where the front has one; a period masonry
       // tower wears a pyramid, anything else a parapet
@@ -4290,7 +4306,7 @@ export class RealCityLayer {
       this.addVolume(turret, zA, zT, tf, sec ? [1, 1, 1] : t, bbl, true, false, k, false, hipT, "", year, tov, hipT);
       this.feat("turret", bbl);
     }
-    if (style === "contemporary" && !ov && z0 < 0.5 && z1 > 7) this.popOuts(ring, fam, k, z1, bbl);
+    if (style === "contemporary" && z0 < 0.5 && z1 > 7) this.popOuts(ring, fam, k, z1, bbl);
     return ring;
   }
 
@@ -4565,7 +4581,7 @@ export class RealCityLayer {
     const out = (a: P2, b: P2) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / L, -(b[0] - a[0]) / L, 0]; };
     const uvW = (p: number[]) => [(p[0] + p[1]) / f.bayW * 0.7, p[2] / f.floorH];
     const L1 = Math.hypot(B[0] - A[0], B[1] - A[1]), slope = Math.hypot(Math.hypot(D[0] - A[0], D[1] - A[1]), rise);
-    W.painted(ov ? null : liveryFor(fam, k), () => {
+    W.painted(ov?.paint ? null : liveryFor(fam, k), () => {
       W.quad([C[0], C[1], z], [D[0], D[1], z], [D[0], D[1], z + rise], [C[0], C[1], z + rise], out(C, D), [[0, z / f.floorH], [L1 / f.bayW, z / f.floorH], [L1 / f.bayW, (z + rise) / f.floorH], [0, (z + rise) / f.floorH]], tint);
       W.face([[B[0], B[1], z], [C[0], C[1], z], [C[0], C[1], z + rise]], out(B, C), tint, uvW);
       W.face([[D[0], D[1], z], [A[0], A[1], z], [D[0], D[1], z + rise]], out(D, A), tint, uvW);
@@ -4855,16 +4871,16 @@ export class RealCityLayer {
     const style: ArchStyle = styleOf(famKey, year, z1);
     // THE FRONT'S DEPTH: the player's choice, or what a building of the new
     // century on this street does (streetDepth); undefined keeps the period's
-    const depth = ov?.depth ?? (ov ? undefined : streetDepth(famKey, cls, year, seedK));
+    const depth = ov?.depth ?? streetDepth(famKey, cls, year, seedK);
     // THE SECOND MATERIAL (BuildingDesign.second): the player's, or what a
     // building of the new century on this street does (streetSecond)
-    const second0 = ov?.second ?? (ov ? undefined : streetSecond(famKey, cls, year, seedK, depth));
+    const second0 = ov?.second ?? (ov?.paint ? undefined : streetSecond(famKey, cls, year, seedK, depth));
     const second = second0 && this.families[second0.facade] && !fam.glass && baseOf(second0.facade) !== baseOf(famKey)
       && (second0.at !== "top" || (zw - z0) / fam.floorH >= 4) ? second0 : undefined;
     // the owner's paint: a scheme per deed, only on the building's own
     // elevation (a shop storey and a lobby keep theirs), and never over a
     // design the player chose from a swatch
-    const livery = ov ? null : liveryFor(famKey, seedK);
+    const livery = ov?.paint ? null : liveryFor(famKey, seedK);
     if (bbl && z0 < 0.5 && !this.sandbox) this.looks.set(bbl, `${ov?.variant ?? this.variantOf(famKey, seedK)}|${tint.join(",")}|${livery?.key ?? "-"}`);
     // THE WINDOWS' OWN STONE (SKYLINE_LOOK_PLAN round 21): every punched
     // window gets a real sill under it, and on a masonry front a lintel or a
@@ -5283,7 +5299,7 @@ export class RealCityLayer {
       walls("lobby", z0, lh, 0, [1, 1, 1]);
       mainWalls(lh);
       if (bbl) this.entrance(ring, bbl, famKey, cls, seedK, z1, true);
-    } else if (want === "stone" ? zw > this.families.rustic.floorH + 2.5 : !want && z0 < 0.5 && zw > 16 && !ov && hash01(seedK ^ 0x5b5, 3) < (RUSTIC_BASE[famKey] ?? 0)) {
+    } else if (want === "stone" ? zw > this.families.rustic.floorH + 2.5 : !want && z0 < 0.5 && zw > 16 && hash01(seedK ^ 0x5b5, 3) < (RUSTIC_BASE[famKey] ?? 0)) {
       // A STONE FRONT STANDS ON A RUSTICATED BASE: the ground storey in long
       // channelled blocks with round-headed openings, the string course over
       // it, the elevation proper above — Beaux-Arts, Romanesque, deco.
@@ -5501,7 +5517,7 @@ export class RealCityLayer {
       }
       // QUOINS. The corners of a Georgian or Beaux-Arts front are dressed in
       // alternating long and short blocks, proud of the wall.
-      if (z0 < 0.5 && zw - z0 > 5 && !ov && hash01(seedK ^ 0x9017, 3) < (QUOIN_P[famKey] ?? 0)) {
+      if (z0 < 0.5 && zw - z0 > 5 && hash01(seedK ^ 0x9017, 3) < (QUOIN_P[famKey] ?? 0)) {
         const qz0 = baseH || 0, qh = 0.62;
         for (let i = 0; i < ring.length; i++) {
           const pv = ring[(i + ring.length - 1) % ring.length], c = ring[i], nx0 = ring[(i + 1) % ring.length];
@@ -9881,10 +9897,11 @@ export class RealCityLayer {
       const base = d.facade.split("#")[0];
       if (this.families[base]) { fam = base; variant = this.families[d.facade] ? d.facade : base; }
     }
-    // a design counts as the player's only where they chose something: an
-    // untouched design is the street's choice, paint scheme and style shape
-    // included, exactly as an undesigned building
-    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base || d.depth || d.second || d.corner) ? { variant, trim: d.trim, roof: d.roof, base: d.base, depth: d.depth, second: d.second, corner: d.corner } : undefined;
+    // a design counts as the player's only where they chose something, and
+    // only in what they chose (VolumeOv): a roof, a crown or a corner keeps
+    // the street's massing, style shape, layout, paint and base; only a
+    // facade or a trim repaints, and only a form reshapes
+    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base || d.depth || d.second || d.corner) ? { variant, trim: d.trim, roof: d.roof, base: d.base, depth: d.depth, second: d.second, corner: d.corner, paint: !!(d.facade || d.trim !== undefined) } : undefined;
     const pitched = !!d && (d.roof === "gable" || d.roof === "hip") && ring.length === 4;
     const tints = TINTS[fam];
     const tint = d?.facade ? [1, 1, 1] : tints[Math.floor(hash01(k, this.seed) * tints.length)];
@@ -9917,7 +9934,7 @@ export class RealCityLayer {
     }
     const named = d?.signature ? SIGNATURE_BY_KEY.get(d.signature as SignatureKey) : undefined;
     const sigKey = named && formFits(named, h) ? named.key
-      : !ov && !d?.crown && !d?.signature && TOWER_FAMS.has(fam) && fam !== "brutalist"
+      : !formKey && !d?.signature && TOWER_FAMS.has(fam) && fam !== "brutalist"
         ? this.autoSignature(it.bbl, ring, h, fam, k, it.year && it.year > 1800 ? it.year : 2000, this.sandbox || it.bbl === this.preview?.bbl) : null;
     if (sigKey && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, sigKey, ov, false, named ? d?.stack : undefined)) {
       this.dynHeight.set(it.bbl, h);
@@ -9938,7 +9955,7 @@ export class RealCityLayer {
         // a pitched roof the player chose goes on the top tier (it was
         // dropped on every form, so a gable or a hip drew flat)
         const pitchTop = last && tr.ring.length === 4 && (d?.roof === "gable" || d?.roof === "hip");
-        this.addVolume(tr.ring, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, pitchTop, tr.base < 0.5 || last ? it.cls : "", 0, ov);
+        this.addVolume(tr.ring, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, pitchTop, tr.base < 0.5 || last ? it.cls : "", 0, last || !ov ? ov : { ...ov, roof: undefined });
       });
       topRing = tiers[ti].ring;
       topZ = tiers[ti].top;
@@ -9950,15 +9967,16 @@ export class RealCityLayer {
       this.addVolume(at(0.84), h1, h2, fam, tint, it.bbl, true, false, k, false, false, "", 0, ov);
       topRing = at(0.68);
       this.addVolume(topRing, h2, h, fam, tint, it.bbl, true, true, k, false, false, it.cls, 0, ov);
-    } else if (!d?.crown && this.lotMassing(ring, h, fam, tint, it, k, shop, pitched, ov, !!d?.facade)) {
+    } else if (this.lotMassing(ring, h, fam, tint, it, k, shop, pitched, ov, !!d?.facade)) {
       // a low building on a wide lot: a row of houses or a block round a court
     } else {
       const yr = it.year && it.year > 1800 ? it.year : 2000;
       // a tower nobody designed takes its period's massing, as the
       // generator's towers do; a designed one keeps the player's shape
-      if (!ov && !d?.crown && h >= 40 && TOWER_FAMS.has(fam) && fam !== "brutalist") topRing = this.massing(ring, 0, h, fam, tint, it.bbl, k, shop, it.cls, yr);
-      else if (!pitched && (!(d?.roof) || d?.corner)) topRing = this.styledVolume(ring, 0, h, fam, tint, it.bbl, k, shop, it.cls, yr, ov);
-      else this.addVolume(ring, 0, h, fam, tint, it.bbl, true, true, k, shop, pitched, it.cls, yr, ov);
+      // massing or the style's own shape stands whatever else the player
+      // named (a roof or a crown used to drop both, so one click reshaped it)
+      if (h >= 40 && TOWER_FAMS.has(fam) && fam !== "brutalist") topRing = this.massing(ring, 0, h, fam, tint, it.bbl, k, shop, it.cls, yr, ov);
+      else topRing = this.styledVolume(ring, 0, h, fam, tint, it.bbl, k, shop, it.cls, yr, ov, pitched);
     }
     if (!it.construction) {
       // a crown the player named; otherwise the period's own. A roof the

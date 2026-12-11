@@ -57,13 +57,19 @@ that assessor count — two flat counts for one building.
    (flats, rent, when it ends), the next twelve months of expiries, this
    month's door (toured / would pay your ask / signed / left and why), and
    the leasing office's read of the ask.
-3. **The ask, priced as every other landlord prices** (engine + UI). The
-   street's landlords ask what their own cards say; the player's "market"
-   ask was the engine's rent formula, which ran 10-40% over what the
-   touring households would pay on the measured builds, so the player's
-   blocks filled slower than the street's for no reason a renter would
-   recognise. The flats' ask becomes the leasing office's read of the cards
-   with the player's stance on top of it (stance 0 = the office's ask).
+3. **The ask, priced as every other landlord prices — as an option**
+   (engine + UI). The street's landlords ask what their own guest cards say
+   (`priceFlats`); the player's "market" ask is the engine's rent formula.
+   The flats card now offers both: "Hold the market rent" (the default) and
+   "Price from the cards", the player's ask on top of either
+   (`Holding.flatsPricing`, `flatsAskPsf`). Measured, seed 7919, 30 months:
+
+   | | hold the market rent | price from the cards |
+   |---|---|---|
+   | 56-flat block, full by | ~month 24-27, at $31-36/sf | month 18, at $17-26/sf |
+   | 10-flat block, months 21-30 | 9-10 of 10 let | 7-8 of 10 let; office asks ~$43 on a ~$30 market, 0 of 7-18 leads a month willing |
+
+   Not the default because of the second row (finding B below).
 4. **Later, not in this pass:** the unit mix (studios to three-beds, each its
    own rent and its own households); concessions in lease-up (weeks free, as
    the commercial side writes them); bad debt from the register's arrears
@@ -73,6 +79,19 @@ that assessor count — two flat counts for one building.
    which is the flats' own); the leasing office's pace (`MF_LEASEUP`, street
    and player alike) as tours a leasing staff can give, not a share of the
    block.
+
+## Findings this work turned up (not fixed here)
+
+- **A. The engine's flats rent runs over what households pay.** On the
+  56-flat build the cards put the block at $17-26/sf while `useRentPsfYr`
+  read $31-37. The books mark the player's roll, and the appraisals value
+  it, against the engine's number. One of the two is wrong (CLAUDE.md fake
+  three). Start at `useRentPsfYr` for multifamily against `e.deals`.
+- **B. A small block's landlord prices on a few rich cards.** `priceFlats`
+  pools six months of cards; after a full spell (where `settleDoors` makes
+  the leads bid, runner-up auction) a ten-flat block reads two or three
+  high budgets as a rate, asks them, and holds the ask while every later
+  lead is under it. The street's small blocks run on this today.
 
 ## How it is checked
 

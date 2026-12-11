@@ -18,7 +18,7 @@ import { CLASS_COLOR, CLASS_LABEL } from "@/data/types";
 import { monthLabel, CREDIT_LABEL, START_YEAR } from "@/engine/types";
 import { OpsChoices } from "@/ui/panels/OpsChoices";
 import type { BuiltClass } from "@/engine/types";
-import { initialCondition, recoveryOf, marketRentPsfYr, flatsRollPsf, flatsMarkPsf, renovationCost, resolveRec, propertyTaxYr, useRentPsfYr, operatingStatement, landValue, proFormaNOIYr, remainingAbatement, landRead, rentableSf, rentableRatio, plateOf, useRentableSf } from "@/engine/value";
+import { initialCondition, recoveryOf, marketRentPsfYr, flatsRollPsf, flatsAskPsf, renovationCost, resolveRec, propertyTaxYr, useRentPsfYr, operatingStatement, landValue, proFormaNOIYr, remainingAbatement, landRead, rentableSf, rentableRatio, plateOf, useRentableSf } from "@/engine/value";
 import { PROGRAMS, programCost, demolitionCost, takeoverEquityNeed } from "@/engine/dev";
 import { assemblagePressure, hasOwnedSiteNeighbor, siteDeeds } from "@/engine/actions";
 import { currentAskPsfYr } from "@/engine/absorption";
@@ -1220,12 +1220,12 @@ function ParcelPanelInner({
                 and called the result the asking rent, so on a mixed building
                 the number on the screen was one nobody was ever quoted. */}
             {/* Flats too: the asking posture moves what they re-let at
-                (flatsMarkPsf), not only the shops' and offices' letters. */}
+                (flatsAskPsf), not only the shops' and offices' letters. */}
             {usesOf(rec).map((u) => (
               <Row
                 key={u}
                 k={usesOf(rec).length > 1 ? `Asking · ${CLASS_LABEL[u] ?? u}` : "Asking rent"}
-                v={"$" + (u === "multifamily" ? flatsMarkPsf(rec, game.econ, holding) : currentAskPsfYr(rec, game.econ, holding, u)).toFixed(2)
+                v={"$" + (u === "multifamily" ? flatsAskPsf(rec, game.econ, holding) : currentAskPsfYr(rec, game.econ, holding, u)).toFixed(2)
                   + (u === "multifamily" ? " /sf on turnover" : " /sf new leases")}
               />
             ))}

@@ -1740,11 +1740,16 @@ export default function MapView() {
     // alone. The renderer's familyFor answers both, and it needs the year to
     // give them.
     const nowYear = START_YEAR + Math.floor(game.month / 12);
-    const items: { bbl: string; cls: string; heightM: number; floors: number; construction: boolean; stopped?: boolean; fresh?: boolean; cov?: number; year?: number; design?: BuildingDesign; shops?: boolean }[] = [];
+    const items: { bbl: string; cls: string; heightM: number; floors: number; construction: boolean; prog?: number; stopped?: boolean; fresh?: boolean; cov?: number; year?: number; design?: BuildingDesign; shops?: boolean }[] = [];
+    // A JOB SITE is drawn by the share of its schedule behind it (prog) and
+    // the height it will stand (heightM): the renderer works out the stage —
+    // the dig, the frame, the skin — from that (map/real/site.ts). The
+    // player's own job goes up as the building they designed.
     for (const d of Object.values(game.developments ?? {})) {
       const total = Math.max(1, d.deliverM - d.startM);
-      const prog = Math.min(1, Math.max(0.15, (game.month - d.startM + 1) / total));
-      items.push({ bbl: d.bbl, cls: d.use, heightM: d.floors * FLOOR_M * prog, floors: d.floors, construction: true, cov: d.coverage, year: nowYear });
+      const prog = Math.min(1, Math.max(0, (game.month - d.startM + 1) / total));
+      items.push({ bbl: d.bbl, cls: d.use, heightM: d.floors * FLOOR_M, prog, floors: d.floors, construction: true, cov: d.coverage, year: START_YEAR + Math.floor(d.deliverM / 12),
+        ...(d.design ? { design: d.design } : {}), shops: (d.mix?.retail ?? 0) > 0.001 });
     }
     // EVERYBODY ELSE'S CRANES. The city's pipeline was invisible until the day
     // it opened, so the supply you were reading about on the Economy page had
@@ -1759,7 +1764,8 @@ export default function MapView() {
       if ((game.built?.[j.bbl]?.bldgArea ?? 0) > 0 || game.developments?.[j.bbl]) continue;
       const total = Math.max(1, j.deliverM - j.startM);
       const raw = (game.month - j.startM + 1) / total;
-      const prog = Math.min(1, Math.max(0.12, j.orphaned ? Math.min(raw, 0.75) : raw));
+      // an orphaned frame stands where work stopped: part way up the frame
+      const prog = Math.min(1, Math.max(0, j.orphaned ? Math.min(raw, 0.5) : raw));
       // EVERY CRANE IN THE CITY IS DRAWN AT 61% COVERAGE, and that is a gap
       // rather than a decision. The player's jobs carry the footprint they were
       // dialled at; a rival's pipeline entry does not carry one at all, so the
@@ -1775,7 +1781,7 @@ export default function MapView() {
       // cut off or whose job stalled stands with no crane (engine/jobTrouble.ts)
       const tr = jobTrouble(game, j);
       const stopped = !!tr && (tr.label.startsWith("Stalled") || tr.label === "Loan cut off");
-      items.push({ bbl: j.bbl, cls: j.use, heightM: j.floors * FLOOR_M * prog, floors: j.floors, construction: true, stopped, year: nowYear, cov: jcov });
+      items.push({ bbl: j.bbl, cls: j.use, heightM: j.floors * FLOOR_M, prog, floors: j.floors, construction: true, stopped, year: START_YEAR + Math.floor(j.deliverM / 12), cov: jcov });
     }
     for (const [bbl, b] of Object.entries(game.built ?? {})) {
       if (game.developments?.[bbl]) continue; // conversion shell is represented by the construction massing
@@ -1798,7 +1804,7 @@ export default function MapView() {
     // height is in this string so a rising frame still updates; setPlayerBuildings
     // keeps finished stock on its own layer so that monthly growth does not
     // remesh every delivered tower.
-    const sig = items.map((i) => i.bbl + ":" + i.heightM.toFixed(1) + (i.construction ? "c" : "") + (i.stopped ? "s" : "") + (i.fresh ? "f" : "") + (i.design ? JSON.stringify(i.design) : "")).join("|");
+    const sig = items.map((i) => i.bbl + ":" + i.heightM.toFixed(1) + (i.prog !== undefined ? "@" + i.prog.toFixed(3) : "") + (i.construction ? "c" : "") + (i.stopped ? "s" : "") + (i.fresh ? "f" : "") + (i.design ? JSON.stringify(i.design) : "")).join("|");
     if (sig !== dynSigRef.current) {
       dynSigRef.current = sig;
       layer.setPlayerBuildings(items);

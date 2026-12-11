@@ -805,7 +805,7 @@ export interface Holding {
    * rent and fit-out, each in months of rent per year of term. Each one set
    * here overrides the firm's (GameState.autoCaps); unset falls back to it.
    */
-  autoCaps?: { free?: number; ti?: number };
+  autoCaps?: { free?: number; ti?: number; mkt?: boolean };
   /**
    * HOW LONG THIS SPACE HAS BEEN SITTING, in months, reset by any signature.
    *
@@ -2504,6 +2504,8 @@ export interface Econ {
   streetFailed?: { m: number; bbl: string; name: string; fid?: number; sf: number; use: BuiltClass; why?: "dark" | "left"; /** a shed tenant that relocated off the map into the region (streetRolls.ts) */ reloc?: boolean; to?: string; credit?: Credit; /** its event in the cause ledger (why.ts) */ whyId?: number }[];
   /** The player's rolls last month, so a building sold carries its tenants to the street. */
   heldTenants?: Record<string, Tenant[]>;
+  /** The player's asking-rent books and the age of its space on offer last month (Holding.ask / askVac / askVsf), so a building sold carries its listing to the street with its tenants: one book, whoever owns it. */
+  heldBooks?: Record<string, { ask?: Holding["ask"]; vac?: Holding["askVac"]; vsf?: Holding["askVsf"]; ready?: { use?: BuiltClass; sf: number; readyM: number }[] }>;
   /**
    * FIRMS LOOKING FOR SPACE (streetRolls.ts): new firms, arrivals, and firms
    * already in town that want to move — to grow, to trade up or down. One
@@ -4065,6 +4067,14 @@ export interface SynRecord {
   sources?: Partial<Record<import("./investors").InvestorSource, number>>;
 }
 
+/**
+ * One 1031 exchange: sale gain rolled, tax deferred until the clock runs out.
+ * `minPrice` is the owner's relinquished price (its share, on a JV deed);
+ * `replaced` the replacement bought so far and `rolled` the gain deferred
+ * into it (actions.ts applyExchangeReplacement). `what` names the sale.
+ */
+export type Exchange1031 = { deferredTax: number; rolledGain: number; minPrice: number; deadlineM: number; replaced?: number; rolled?: number; what?: string };
+
 export interface GameState {
   /** Which desk the firm banks with. See bankOf in lenders.ts. */
   bankId?: string;
@@ -4964,11 +4974,15 @@ export interface GameState {
   creditBook?: { loans: number; termM: number; defaults: number; resolved: number; ead: number; loss: number };
   totalLots: number;
   builtAtStart: number;
-  // a 1031 exchange in flight: sale gain rolled, tax deferred until the clock runs out.
-  // `minPrice` is the owner's relinquished price (its share, on a JV deed);
-  // `replaced` the replacement bought so far and `rolled` the gain deferred
-  // into it (actions.ts applyExchangeReplacement). Missing on older saves: 0.
-  exchange: { deferredTax: number; rolledGain: number; minPrice: number; deadlineM: number; replaced?: number; rolled?: number } | null;
+  /**
+   * THE 1031 EXCHANGES IN FLIGHT, one per taxable sale, earliest deadline
+   * first. Every sale the sponsor can exchange opens one by itself (the firm
+   * keeps a standing qualified-intermediary arrangement, so no sale closes
+   * outside one); any purchase inside the window is replacement property with
+   * no election to make (actions.ts openExchange, applyExchangeReplacement).
+   * A save from before this carried a single `exchange` (save.ts migrates it).
+   */
+  exchanges: Exchange1031[];
   taxesPaid: number;
   /**
    * THE LOSS THAT SHELTERS NEXT YEAR. Depreciation exists to make a paper loss
@@ -4996,7 +5010,7 @@ export interface GameState {
    * year of term. Unset: net effective alone decides. A building's own caps
    * (Holding.autoCaps) override these.
    */
-  autoCaps?: { free?: number; ti?: number };
+  autoCaps?: { free?: number; ti?: number; mkt?: boolean };
   /**
    * NEW BUILDINGS JOIN AUTO-LEASE: a building you buy (off the tape, off
    * market, at auction or by taking a note's collateral) closes on auto-lease.

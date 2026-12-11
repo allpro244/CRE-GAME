@@ -53,7 +53,18 @@ for (const li of [...g.listings]) {
   g = r.s;
   lots.push(li.bbl);
 }
-check(lots.length >= 3, `bought ${lots.length} vacant lots off the tape`);
+// The opening tape may list no vacant lot (2026-12-11: none on seed 12007 at
+// month 1); then buy them off-market at the land price, as section 2 does.
+for (const b of bbls) {
+  if (lots.length >= 12) break;
+  const rec = E.resolveRec(parcels, g, b);
+  if (!rec || rec.class !== "land" || rec.bldgArea > 0 || !(rec.lotArea > 2000) || g.holdings[b] || E.ownerOf(g, b)) continue;
+  const r = E.executePurchase(g, parcels, b, Math.round(E.landValue(rec, g.econ)), "cash", true, 1);
+  if (r.err || !r.s.holdings[b]) continue;
+  g = r.s;
+  lots.push(b);
+}
+check(lots.length >= 3, `bought ${lots.length} vacant lots`);
 const noNeed = lots.find((b) => { const u = E.varianceUse(g, parcels, b); return u && !u.adds; });
 {
   const f = noNeed && E.varianceFindings(g, parcels, noNeed);
@@ -88,23 +99,47 @@ check(!!site, `a lot held back by its envelope, bought off-market (${site ? `${E
 if (site) {
   const rec = E.resolveRec(parcels, g, site);
   const mates = Object.values(parcels).filter((p) => p.block === rec.block && p.bbl !== site);
-  const saved = mates.map((p) => [p, p.bldgArea]);
-  // a low block: nothing near the density asked
-  for (const p of mates) if (p.bldgArea > p.lotArea) p.bldgArea = p.lotArea;
+  // The board reads the area within a few streets (value.ts nearbyLots), built
+  // and zoned. Hold every other lot in the city to 2 FAR zoned and 1 built —
+  // a low area — and keep what was there to put back.
+  const others = Object.values(parcels).filter((p) => p.bbl !== site);
+  const saved = others.map((p) => [p, p.bldgArea, p.farMaxComm, p.farMaxRes]);
+  for (const p of others) {
+    if (p.bldgArea > p.lotArea) p.bldgArea = p.lotArea;
+    p.farMaxComm = Math.min(p.farMaxComm, 2); p.farMaxRes = Math.min(p.farMaxRes, 2);
+  }
   const low = E.varianceFindings(g, parcels, site, 6);
   check(!!low && low.need && !low.character && low.why === "neighbourhood" && !low.granted,
-    `on a low block it is refused for character (${low ? E.findingsLine(low) : "no findings"})`);
-  // a denser building on the block
+    `in a low area it is refused for character (${low ? E.findingsLine(low) : "no findings"})`);
   const tall = mates.find((p) => p.lotArea > 0);
   check(!!tall, "the block has another lot");
+  // a lot next door ZONED denser, nothing built on it: the zoning around is the
+  // neighbourhood's character too — the case that could never pass when the
+  // board read only the block's densest building, which no lot can build over
+  // its envelope without a variance (2026-12-11: 0 of 1,473 lots, seed 12007)
+  if (tall) {
+    const keep = [tall.farMaxComm, tall.farMaxRes];
+    tall.farMaxComm = 8; tall.farMaxRes = 8;
+    const zoned = E.varianceFindings(g, parcels, site, 6);
+    check(!!zoned && zoned.character && zoned.granted && zoned.areaZonedFar >= zoned.grantTo && zoned.areaBuiltFar < zoned.grantTo,
+      `with the lot next door zoned 8 FAR and nothing dense built, it is granted (${zoned ? E.findingsLine(zoned) : "no findings"}; area zoned ${zoned?.areaZonedFar}, built ${zoned?.areaBuiltFar})`);
+    // ...but not on the strength of a neighbour's own variance
+    [tall.farMaxComm, tall.farMaxRes] = keep;
+    const g2 = clone(g);
+    g2.variance = { ...(g2.variance ?? {}), [tall.bbl]: 6 };
+    const v2 = E.varianceFindings(g2, parcels, site, 6);
+    check(!!v2 && !v2.character && v2.areaZonedFar <= 2 + 1e-9,
+      `a neighbour's own variance is not the area's zoning (${v2 ? E.findingsLine(v2) : "no findings"})`);
+  }
+  // a denser building on the block
   if (tall) {
     tall.bldgArea = Math.round(tall.lotArea * 8);
     const hi = E.varianceFindings(g, parcels, site, 6);
     check(!!hi && hi.need && hi.character && hi.granted && hi.why === "granted",
       `with an ${(tall.bldgArea / tall.lotArea).toFixed(1)}-FAR building on the block it is granted (${hi ? E.findingsLine(hi) : "no findings"})`);
     if (hi) {
-      check(Math.abs(hi.grant - (hi.grantTo - env(site))) < 0.011 && hi.grantTo <= 6 + 1e-9 && hi.grantTo <= hi.blockFar,
-        `minimum relief: +${hi.grant} FAR, to the ${hi.grantTo} FAR the best scheme builds — no more than the 6 FAR asked, no denser than the block's ${hi.blockFar}`);
+      check(Math.abs(hi.grant - (hi.grantTo - env(site))) < 0.011 && hi.grantTo <= 6 + 1e-9 && hi.grantTo <= hi.areaFar,
+        `minimum relief: +${hi.grant} FAR, to the ${hi.grantTo} FAR the best scheme builds — no more than the 6 FAR asked, no denser than the area's ${hi.areaFar}`);
     }
     // ---- 3. relief already won and unbuilt -----------------------------------
     {
@@ -156,7 +191,7 @@ if (site) {
       check(inv.length === 0, `invariants hold${inv.length ? ` — ${inv.slice(0, 2).map((x) => x.code ?? x).join("; ")}` : ""}`);
     }
   }
-  for (const [p, a] of saved) p.bldgArea = a;
+  for (const [p, a, c, r] of saved) { p.bldgArea = a; p.farMaxComm = c; p.farMaxRes = r; }
 }
 
 console.log(bad ? `\n${bad} FAILED` : "\nvariance-findings: OK");

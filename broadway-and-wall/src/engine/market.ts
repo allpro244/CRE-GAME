@@ -993,6 +993,19 @@ export function reletMonths(k: BuiltClass): number {
  * Office, shop and shed: [K: judgement, no source found.]
  */
 export const MAKE_READY_M: Record<BuiltClass, number> = { office: 2.5, retail: 1.5, multifamily: 0.33, industrial: 1.0 };
+/**
+ * HOW LONG SPACE HANDED BACK IS OFF THE MARKET, whoever owns it (2026-12-11):
+ * the make-ready alone, in whole months (at least one). The rest of a turn is
+ * search, and search is the tour book's (streetRolls.ts `shop`): the months a
+ * suite waits for a firm to choose it. The street's turn was
+ * reletMonths x 0.5; the player's was reletMonths x reletLag (make-ready plus
+ * the market's search) x a draw of 0.7-1.4, or 6 months x 0.8-1.5 on a
+ * failure — 3 to 12 months for an office suite against the street's 3, and
+ * the search counted twice. One rule now, no draw [D: MAKE_READY_M].
+ */
+export function makeReadyMonths(k: BuiltClass): number {
+  return Math.max(1, Math.round(MAKE_READY_M[k]));
+}
 
 /** Ordinary commercial term. Sector exit rolls on it. [D: LEASE_TERM_M.office / 12] */
 export const LEASE_TERM_YR = 8;

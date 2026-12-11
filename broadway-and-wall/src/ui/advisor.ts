@@ -7,7 +7,7 @@ import type { AuctionLot, GameState, Holding, LOI, Workout } from "@/engine/type
 import type { ParcelTable } from "@/data/types";
 import { bumpOf, netEffectivePsf } from "@/engine/leasing";
 import { ownedHoldingValue } from "@/engine/value";
-import { saleProceedsToSeller } from "@/engine/actions";
+import { saleClosesIntoExchange, saleProceedsToSeller } from "@/engine/actions";
 import { fundableNow, locAvailable } from "@/engine/credit";
 import { loiMarketPsf, openingNe } from "@/ui/panels/LoiNegotiate";
 import { usd } from "@/ui/format";
@@ -127,8 +127,8 @@ export function saleOfferRead(
     ? "Right on the mark"
     : `${Math.abs(rel).toFixed(0)}% ${rel > 0 ? "over" : "under"} the mark`;
   const basisBit = mult > 0 ? `, ${mult.toFixed(1)}× your basis` : "";
-  const clockBit = p.tax > 0 && !game.exchange
-    ? "; the 1031 clock would start at closing"
+  const clockBit = saleClosesIntoExchange(game, h, p.tax)
+    ? `; the ${usd(p.tax)} tax defers into a 1031 if you buy within six months`
     : "";
   return `${vsMark}${basisBit}${clockBit}.`;
 }

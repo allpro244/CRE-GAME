@@ -381,9 +381,9 @@ void main() {
     // gives the brightest tones turned every snowfield beige; with snow lying
     // the light end is held neutral-to-cold, the whole frame a little
     // greyer (a winter day's colour), the shadows bluer.
-    warm = mix(warm, vec3(0.985, 1.0, 1.035), uWinter);
+    warm = mix(warm, vec3(0.985, 1.0, 1.035), 0.65 * uWinter);
     cool = mix(cool, cool * vec3(0.97, 0.995, 1.05), uWinter);
-    g = mix(g, vec3(l), 0.18 * uWinter);
+    g = mix(g, vec3(l), 0.07 * uWinter);
     g *= mix(cool, warm, smoothstep(0.15, 0.75, l));
     g += uToy * (1.0 - smoothstep(0.0, 0.55, l)) * vec3(0.035, 0.05, 0.085);
     g = mix(g, g * g * (3.0 - 2.0 * g), (0.34 - 0.16 * uToy) * uGrade);

@@ -31,7 +31,7 @@ import type { ParcelTable } from "@/data/types";
 import type { GameState, VarianceApplication } from "./types";
 import { monthLabel, cloneState} from "./types";
 import { hash01 } from "./hash";
-import { resolveRec, landValue, demandLinear, landRead, landReadAsIf, envelopeRealisation, marketAppraisal, initialCondition } from "./value";
+import { resolveRec, resolveRecBare, nearbyLots, landValue, demandLinear, landRead, landReadAsIf, envelopeRealisation, marketAppraisal, initialCondition } from "./value";
 import { recordPropertyEvent } from "./history";
 import { spendable, fundAndBook } from "./credit";
 import { money } from "./money";
@@ -189,21 +189,6 @@ export function varianceUse(s: GameState, parcels: ParcelTable, bbl: string, tar
 /** Why the board decided as it did (varianceFindings). */
 export type VarianceWhy = "granted" | "need" | "neighbourhood" | "prior" | "nil";
 
-/** Each block's lots, once per parcel table (the board reads the block a site sits on). */
-const blockIndex = new WeakMap<ParcelTable, Map<string, string[]>>();
-function blockLots(parcels: ParcelTable, block: string): string[] {
-  let ix = blockIndex.get(parcels);
-  if (!ix) {
-    ix = new Map();
-    for (const p of Object.values(parcels)) {
-      const xs = ix.get(p.block);
-      if (xs) xs.push(p.bbl); else ix.set(p.block, [p.bbl]);
-    }
-    blockIndex.set(parcels, ix);
-  }
-  return ix.get(block) ?? [];
-}
-
 function findingsOf(
   s: GameState, parcels: ParcelTable, bbl: string,
   q: NonNullable<ReturnType<typeof quoteCore>>, use: ReturnType<typeof useCore>,
@@ -216,16 +201,38 @@ function findingsOf(
   // (e) MINIMUM RELIEF: the board grants what the best scheme at the asked
   // envelope builds (its floor area over the lot), not the ask.
   const grantTo = +Math.min(q.targetFar, Math.max(env, use.schemeAt?.usable ?? env)).toFixed(2);
-  // (c) CHARACTER: the block already carries that density — the densest
-  // building on it, by floor area over lot area. A block with no other
-  // building does not.
-  let blockFar = 0;
-  for (const b of blockLots(parcels, rec.block)) {
+  // (c) CHARACTER: the relief would not alter the neighbourhood — the area
+  // already carries that density, built or zoned. The context is every other
+  // lot within a few streets (the cornice datum's neighbourhood, value.ts
+  // nearbyLots), each weighted by its distance, and on each the denser of
+  // what stands (floor area over lot) and what it may build as of right (its
+  // envelope without any variance of its own).
+  //
+  // IT READ ONLY THE DENSEST OTHER BUILDING ON THE BLOCK, AND NO PRIME LOT
+  // COULD EVER PASS (2026-12-11). A grant is at least the site's own
+  // envelope, and nothing can be built over an envelope without a variance,
+  // so the block's densest building sat under it for good: the core is zoned
+  // 33-37.5 FAR, the densest building in the city was 12.6, and on seed 12007
+  // 0 of 1,473 lots had a block that carried even 1.1x their envelope. The
+  // test could pass only where a neighbour stood over this lot's own
+  // envelope. The board's question [S: NYC Zoning Resolution §72-21(c)] is the
+  // neighbourhood's character, and a district's zoning is part of it: a lot
+  // zoned under the district across the street asks to be what is allowed a
+  // few doors down — the classic case for relief. Above everything the area
+  // allows, only what already stands there can make the case.
+  let areaBuiltFar = 0, areaZonedFar = 0;
+  for (const { bbl: b, w } of nearbyLots(parcels, rec.block)) {
     if (b === bbl) continue;
-    const r = resolveRec(parcels, s, b);
-    if (r && r.bldgArea > 0 && r.lotArea > 0) blockFar = Math.max(blockFar, r.bldgArea / r.lotArea);
+    const r = resolveRecBare(parcels, s, b);
+    if (!r || !(r.lotArea > 0)) continue;
+    if (r.class !== "land" && r.bldgArea > 0) areaBuiltFar = Math.max(areaBuiltFar, (r.bldgArea / r.lotArea) * w);
+    if (s.landmarks?.[b] === undefined) {
+      const own = s.variance?.[b] ?? 0;
+      areaZonedFar = Math.max(areaZonedFar, Math.max(r.farMaxComm, r.farMaxRes, 0) * w - own * w);
+    }
   }
-  const character = grantTo <= blockFar;
+  const areaFar = Math.max(areaBuiltFar, areaZonedFar);
+  const character = grantTo <= areaFar;
   // (d) NOT SELF-CREATED: relief already won here and not built.
   const priorUnused = (s.variance?.[bbl] ?? 0) > 0 && use.builtFar < current * envelopeRealisation(rec);
   const grant = +Math.max(0, grantTo - env).toFixed(2);
@@ -233,7 +240,7 @@ function findingsOf(
   // not for the block's character (the read would name a density nobody asked for).
   const why: VarianceWhy = !need ? "need" : priorUnused ? "prior" : !(grant > 0) ? "nil" : !character ? "neighbourhood" : "granted";
   const granted = why === "granted";
-  return { need, grantTo, grant: granted ? grant : 0, blockFar: +blockFar.toFixed(2), character, priorUnused, granted, why };
+  return { need, grantTo, grant: granted ? grant : 0, areaFar: +areaFar.toFixed(2), areaBuiltFar: +areaBuiltFar.toFixed(2), areaZonedFar: +areaZonedFar.toFixed(2), character, priorUnused, granted, why };
 }
 
 /**
@@ -251,8 +258,9 @@ function findingsOf(
  *  - need (a, b): without relief no reasonable return — at the envelope asked
  *    for a builder would pay more for the site than it is worth now
  *    (varianceUse);
- *  - character (c): the relief would not alter the neighbourhood — the block
- *    already carries the density (its densest other building, FAR);
+ *  - character (c): the relief would not alter the neighbourhood — the area
+ *    within a few streets already carries the density, built or zoned as of
+ *    right (findingsOf);
  *  - not self-created (d): no relief already won here and left unbuilt;
  *  - minimum relief (e): the board grants what the best scheme at the asked
  *    envelope builds, which may be less than the ask.
@@ -270,11 +278,11 @@ export function varianceFindings(s: GameState, parcels: ParcelTable, bbl: string
 }
 
 /** Counsel's read in a line (the desk, the news). */
-export function findingsLine(f: { why: VarianceWhy; grant: number; grantTo: number; blockFar: number }): string {
+export function findingsLine(f: { why: VarianceWhy; grant: number; grantTo: number; areaFar: number; areaBuiltFar: number; areaZonedFar: number }): string {
   switch (f.why) {
     case "granted": return `granted +${f.grant.toFixed(1)} FAR (to ${f.grantTo.toFixed(1)}: what the best scheme builds)`;
     case "need": return "refused: no hardship — the site earns as much at the envelope it has";
-    case "neighbourhood": return `refused: out of character — ${f.grantTo.toFixed(1)} FAR against ${f.blockFar > 0 ? `the block's densest ${f.blockFar.toFixed(1)}` : "a block with no other building"}`;
+    case "neighbourhood": return `refused: out of character — ${f.grantTo.toFixed(1)} FAR against ${f.areaFar > 0 ? `the area's densest ${f.areaFar.toFixed(1)} (${f.areaBuiltFar >= f.areaZonedFar ? "built" : "zoned"})` : "an area with nothing built or zoned"}`;
     case "prior": return "refused: relief already won here stands unbuilt";
     case "nil": return "refused: the best scheme needs no more than the envelope has";
   }

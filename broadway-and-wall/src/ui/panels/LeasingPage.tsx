@@ -364,6 +364,12 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
           <Opt label="Fit-out" title="Most fit-out, in months of the tenant's rent per year of term, every building on auto (a building's own cap overrides it).">
             <TiCapStepper caps={caps} set={setCaps} />
           </Opt>
+          <Opt label="Rent floor" title={caps.mkt
+            ? "The team never signs a lease whose rent is under the space's market rent, whatever free rent and fit-out net it to. A letter under market is countered once at market. Click to turn off."
+            : "Off: the team can sign under market rent when the deal nets enough. Click so it never signs a lease under market rent."}>
+            <button type="button" className={"btn btn-sm" + (caps.mkt ? " btn-on" : "")} aria-pressed={!!caps.mkt}
+              onClick={() => setCaps({ ...caps, mkt: !caps.mkt })}>{caps.mkt ? "Market" : "Off"}</button>
+          </Opt>
           <Opt label="New buildings" title={newOn
             ? "Buildings you buy or build start on auto-lease. Click to disable."
             : "Start buildings you buy or build on auto-lease."}>

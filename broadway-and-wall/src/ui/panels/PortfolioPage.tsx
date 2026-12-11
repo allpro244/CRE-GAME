@@ -1002,7 +1002,7 @@ export function PortfolioProceeds({ book }: { book: PortfolioSettlement }) {
  * The same three questions used to be asked on three surfaces — the alert
  * card, the decision card, and this desk — and the decision card's "Counter…"
  * was a navigation to the desk, so answering it meant being asked it again.
- * The card and the desk mount this component instead: one accept, one 1031,
+ * The card and the desk mount this component instead: one accept (into a 1031 by itself),
  * one counter, no second confirmation anywhere on the path.
  */
 export function PortfolioBidActions({
@@ -1017,7 +1017,6 @@ export function PortfolioBidActions({
   rowClass?: string;
 }) {
   const { counterPortfolioBid, acceptPortfolio } = useStore.getState();
-  const exchangeLive = useStore((s) => !!s.game?.exchange);
   const [countering, setCountering] = useState(false);
   const [counter, setCounter] = useState(0);
   const pb = counterPriceBounds(bid.price, sumOfParts);
@@ -1029,16 +1028,8 @@ export function PortfolioBidActions({
   return (
     <>
       <div className={rowClass}>
-        <button className="btn btn-buy" onClick={() => { acceptPortfolio(false); onDone?.(); }}>
-          Close it · net {usd(book.netToYou)}{book.toFund ? " to the fund" : ""}
-        </button>
-        <button className="btn" onClick={() => { acceptPortfolio(true); onDone?.(); }}
-          disabled={book.toFund || exchangeLive}
-          title={book.toFund
-            ? "Fund gain · not eligible for your 1031"
-            : exchangeLive ? "A 1031 is already open"
-            : "Defer the gain · redeploy the sale price within 6 months; any shortfall is taxed"}>
-          Close into a 1031{book.tax > 0 ? ` · defer ${usd(book.tax)}` : ""}
+        <button className="btn btn-buy" onClick={() => { acceptPortfolio(); onDone?.(); }}>
+          Close it · net {usd(book.netToYou)}{book.toFund ? " to the fund" : book.tax > 0 ? ` · ${usd(book.tax)} tax deferred (1031)` : ""}
         </button>
         {!bid.countered && (
           <button className={"btn" + (countering ? " btn-on" : "")} onClick={() => setCountering(!countering)}>

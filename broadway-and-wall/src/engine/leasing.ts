@@ -10,7 +10,7 @@ import type { Approach, AutoLeaseEntry, BuiltClass, Condition, Credit, GameState
 import { autoLeaseOnClose, START_YEAR } from "./types";
 import { raiseAlert, logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, madopt, memoCheck, sameData, sameSupply, supplyStamp, type SupplyStamp, clonePlain } from "./types";
 import type { Econ, Tenant } from "./types";
-import { rng, rrange, recordDeal, openingVac, CONC_DEPTH, industryStress, industryPull, INDUSTRY_LABEL, noteTenantSfChange, reletMonths, reletLag, labourSlack, RENT_BASE, turnoverYr } from "./market";
+import { rng, rrange, recordDeal, openingVac, CONC_DEPTH, industryStress, industryPull, INDUSTRY_LABEL, noteTenantSfChange, reletMonths, labourSlack, RENT_BASE, turnoverYr, makeReadyMonths } from "./market";
 
 const clampL = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** Bare clamp so tools/rails.mjs can see the block-premium guards. */
@@ -886,6 +886,31 @@ export function stampApproaches(s: GameState, parcels: ParcelTable) {
   }
 }
 
+/**
+ * THE LISTING COMES WITH THE DEED (2026-12-11): the seller's asking-rent book
+ * (StreetRoll.ask), the age of the space it has on offer (vac / vsf) and the
+ * suites still being made ready (ready), read off the street's roll that is
+ * still standing at the closing, onto the buyer's holding. streetRolls.ts
+ * syncStreetRolls carries the player's to the street the same way on a sale.
+ * The space has been on the market as long as it has, and is as ready as it
+ * is, whoever owns it. Before, a purchase restarted the dark clock and opened
+ * the book at the street's asking, and a sale opened the buyer's book at the
+ * comps with every suite in make-ready showable at once: measured, a player's
+ * office 62% let was 100% let the month after its sale.
+ */
+export function takeStreetListing(s: GameState, rec: ParcelRecord, holding: Holding): void {
+  const roll = s.econ.streetRolls?.[rec.bbl];
+  if (!roll) return;
+  if (roll.ask) holding.ask = clonePlain(roll.ask);
+  if (roll.vac) holding.askVac = { ...roll.vac };
+  if (roll.vsf) holding.askVsf = { ...roll.vsf };
+  const ready = (roll.ready ?? []).filter((r) => r.readyM > s.month);
+  if (ready.length) {
+    holding.makeReady = [...(holding.makeReady ?? []).filter((r) => r.readyM > s.month),
+      ...ready.map((r) => ({ sf: r.sf, readyM: r.readyM, use: r.use, blockId: blockIdForSf(rec, holding, r.use, r.sf) }))];
+  }
+}
+
 export function genRentRoll(s: GameState, rec: ParcelRecord, holding: Holding, distressed = false, settle = true) {
   // The private stream, keyed on the parcel and on whether this is the
   // distressed reading of it — a receiver's building is a different roll, and
@@ -969,6 +994,8 @@ function buildRentRoll(s: GameState, rec: ParcelRecord, holding: Holding, distre
       if (settle) moveDeposit(s, holding, c.deposit ?? 0);
     }
     assignTenantFloors(rec, holding.tenants);
+    // ...and the listing with them, on a conveyance (takeStreetListing)
+    if (settle) takeStreetListing(s, rec, holding);
     blocksOf(rec, holding);
     return;
   }
@@ -1688,21 +1715,20 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // defaulted forfeited it when they went, and is not in this list.
       const returned = movedOut.reduce((sum, t) => sum + (t.deposit ?? 0), 0);
       if (returned > 0) moveDeposit(s, h, -returned);
-      // Downtime is the expensive half of rollover and nobody underwrites it
-      // honestly. A suite handed back in a soft office market is dark for the
-      // better part of a year: demo, demise, permit, market, build out.
-      // How long a suite sits dark is how many tenants are looking per vacant
-      // foot of its use (reletLag: movers and the unhoused queue over the
-      // space actually empty), not the cycle's label and not a gap to any
-      // vacancy norm.
-      const soft = reletLag(s.econ, dominantUse(rec));
+      // Downtime is the expensive half of rollover, and it is two things: the
+      // make-ready (demo, demise, paint, systems) before the suite can be
+      // shown, then the months it waits for a firm to choose it. The second
+      // is the tour book's (streetRolls.ts `shop`), the same search every
+      // street suite waits through; only the first is off the market here,
+      // on the street's clock (market.ts makeReadyMonths). It was
+      // reletMonths x reletLag (search included) x a 0.7-1.4 draw, so the
+      // player's suites sat unshowable 3-12 months against the street's 3.
       // Downtime is a property of the SPACE, not the building: a shop relets
       // faster than a floor, and each turns on its own clock.
-      const lagFor = (u: BuiltClass | undefined) => reletMonths(u ?? dominantUse(rec));
       const entries = movedOut.map((mo) => ({
         sf: mo.sf,
         use: mo.use,
-        readyM: q + Math.max(1, Math.round(lagFor(mo.use ?? dominantUse(rec)) * soft * rrange(s, 0.7, 1.4, "leasing"))),
+        readyM: q + makeReadyMonths((mo.use ?? dominantUse(rec)) as BuiltClass),
         blockId: blockIdForSf(rec, h, (mo.use ?? dominantUse(rec)) as BuiltClass, mo.sf),
       }));
       const down = Math.max(...entries.map((e) => e.readyM - q));
@@ -1812,7 +1838,8 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         logBooks(s, "capex", merge, h.bbl);
         partnerFunds(s, h, merge);
       }
-      const down = Math.max(2, Math.round((rec.class === "office" ? 6 : 4) * rrange(s, 0.8, 1.5, "leasing")));
+      // the suite a failed tenant left turns on the same clock as any other (market.ts makeReadyMonths); it was 4-6 months x a 0.8-1.5 draw
+      const down = makeReadyMonths((t.use ?? dominantUse(rec)) as BuiltClass);
       h.makeReady = [...(h.makeReady ?? []), {
         sf: t.sf, readyM: q + down, use: t.use,
         blockId: blockIdForSf(rec, h, (t.use ?? dominantUse(rec)) as BuiltClass, t.sf),
@@ -2762,14 +2789,23 @@ export function autoAcceptToday(s: GameState, rec: ParcelRecord, h: Holding, use
  * whatever the net effective says. Off (undefined) means net effective alone
  * decides. Firm-wide, with a per-building override.
  */
-export interface AutoCaps { free?: number; ti?: number }
+/**
+ * THE AUTO-LEASE LIMITS. `free` and `ti` cap the package (months per year of
+ * term); `mkt` is a rent floor (owner, 2026-12-11): the team never signs a
+ * FACE rent under the space's market rent (value.ts managedRentPsfYr, the
+ * "market" the letter shows), whatever the letter nets after free rent and
+ * fit-out. A letter under it is countered once at market, and passed if the
+ * tenant will not come up.
+ */
+export interface AutoCaps { free?: number; ti?: number; mkt?: boolean }
 export const AUTO_CAP_MAX = 2;
 const capOk = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 /** The caps that bind on this building: its own where set, else the firm's. */
 export function autoCapsOf(s: GameState, h: Holding): AutoCaps {
   const free = capOk(h.autoCaps?.free) ? h.autoCaps!.free : capOk(s.autoCaps?.free) ? s.autoCaps!.free : undefined;
   const ti = capOk(h.autoCaps?.ti) ? h.autoCaps!.ti : capOk(s.autoCaps?.ti) ? s.autoCaps!.ti : undefined;
-  return { free, ti };
+  const mkt = h.autoCaps?.mkt ?? s.autoCaps?.mkt;
+  return { free, ti, ...(mkt ? { mkt } : {}) };
 }
 /** The most free rent (months) and fit-out ($/sf) the caps allow on this letter, at its face rent. */
 export function autoCapLimits(caps: AutoCaps, loi: LOI): { freeM: number; tiPsf: number } {
@@ -2779,8 +2815,13 @@ export function autoCapLimits(caps: AutoCaps, loi: LOI): { freeM: number; tiPsf:
     tiPsf: caps.ti === undefined ? Infinity : Math.floor((loi.rentPsf / 12) * caps.ti * years * 100) / 100,
   };
 }
-/** Why the letter is over a cap, in words; null when it is inside both. */
-function autoOverCap(caps: AutoCaps, loi: LOI): string | null {
+/** The market face rent a letter's space lets at: the floor `AutoCaps.mkt` holds the team to. */
+export function autoMarketFloor(rec: ParcelRecord, s: GameState, h: Holding, loi: LOI): number {
+  return managedRentPsfYr(rec, s.econ, h, (loi.use ?? leasableUses(rec)[0] ?? "office") as BuiltClass);
+}
+/** Why the letter is over a cap or under the rent floor, in words; null when it is inside them. */
+function autoOverCap(caps: AutoCaps, loi: LOI, mktFace?: number): string | null {
+  if (caps.mkt && mktFace !== undefined && loi.rentPsf + 0.005 < mktFace) return `they want $${loi.rentPsf.toFixed(2)}/sf; your floor is market rent, $${mktFace.toFixed(2)}/sf`;
   const lim = autoCapLimits(caps, loi);
   if ((loi.freeM ?? 0) > lim.freeM) return `they want ${loi.freeM} months free; your cap is ${caps.free!.toFixed(1)} a year of term (${lim.freeM} on ${Math.round(loi.termM / 12)} years)`;
   if ((loi.tiPsf ?? 0) > lim.tiPsf + 0.005) return `they want $${Math.round(loi.tiPsf)}/sf of fit-out; your cap is ${caps.ti!.toFixed(1)} months of rent a year of term ($${lim.tiPsf.toFixed(2)}/sf here)`;
@@ -2793,6 +2834,7 @@ export function setAutoCaps(s: GameState, parcels: ParcelTable, caps: AutoCaps):
   const c: AutoCaps = {};
   if (capOk(caps.free)) c.free = round1(caps.free);
   if (capOk(caps.ti)) c.ti = round1(caps.ti);
+  if (caps.mkt) c.mkt = true;
   next.autoCaps = c;
   autoLeaseDesk(next, parcels);
   return next;
@@ -2804,7 +2846,8 @@ export function setBuildingAutoCaps(s: GameState, parcels: ParcelTable, bbl: str
   const c: AutoCaps = {};
   if (capOk(caps.free)) c.free = round1(caps.free);
   if (capOk(caps.ti)) c.ti = round1(caps.ti);
-  if (c.free === undefined && c.ti === undefined) delete next.holdings[bbl].autoCaps;
+  if (caps.mkt !== undefined) c.mkt = caps.mkt;
+  if (c.free === undefined && c.ti === undefined && c.mkt === undefined) delete next.holdings[bbl].autoCaps;
   else next.holdings[bbl].autoCaps = c;
   if (next.holdings[bbl].autoLease) autoLeaseDesk(next, parcels);
   return next;
@@ -3005,10 +3048,11 @@ export function autoLeaseDesk(s: GameState, parcels: ParcelTable) {
     }
     const rule = autoAccept(s, rec, h, mine);
     const caps = autoCapsOf(s, h);
+    const mktFace = caps.mkt ? autoMarketFloor(rec, s, h, mine) : undefined;
     const neOf = () => loiMandateScore(mine, loiMarket(s, rec, h, mine)) * Math.max(1, loiMarket(s, rec, h, mine));
-    const clears = () => !autoOverCap(caps, mine) && neOf() + 0.005 >= rule.acceptNE;
+    const clears = () => !autoOverCap(caps, mine, mktFace) && neOf() + 0.005 >= rule.acceptNE;
     const settle = (prefix: string) => {
-      const over = autoOverCap(caps, mine);
+      const over = autoOverCap(caps, mine, mktFace);
       if (over) autoPass(s, mine, rec, prefix + over);
       else if (!clears()) autoPass(s, mine, rec, prefix + autoWhy(neOf(), rule));
       else if (!autoSign(s, parcels, rec, h, mine, rule)) autoPass(s, mine, rec, "cash and line cannot cover the fit-out and commission");
@@ -3021,8 +3065,10 @@ export function autoLeaseDesk(s: GameState, parcels: ParcelTable) {
     const market = loiMarket(s, rec, h, mine);
     const lim = autoCapLimits(caps, mine);
     const tiPsf = Math.min(mine.tiPsf ?? 0, lim.tiPsf), freeM = Math.min(mine.freeM ?? 0, lim.freeM);
-    const rentPsf = autoCounterRent(mine, market, tiPsf, freeM, rule.askNE / Math.max(1, market));
-    if (!Number.isFinite(rentPsf)) { autoPass(s, mine, rec, autoOverCap(caps, mine) ?? autoWhy(neOf(), rule)); continue; }
+    const neRent = autoCounterRent(mine, market, tiPsf, freeM, rule.askNE / Math.max(1, market));
+    if (!Number.isFinite(neRent)) { autoPass(s, mine, rec, autoOverCap(caps, mine, mktFace) ?? autoWhy(neOf(), rule)); continue; }
+    // ...and never under the rent floor (the market face, rounded up to the cent)
+    const rentPsf = mktFace !== undefined ? Math.max(neRent, Math.ceil(mktFace * 100) / 100) : neRent;
     const outcome = tenantCounterOutcome(s, rec, h, mine, {
       rentPsf, tiPsf, freeM, bumpPct: bumpOf(mine),
     });
@@ -3100,6 +3146,7 @@ function capsLine(c: AutoCaps): string {
   const parts = [
     c.free !== undefined ? `free rent up to ${c.free.toFixed(1)} mo a year of term` : "",
     c.ti !== undefined ? `fit-out up to ${c.ti.toFixed(1)} months' rent a year of term` : "",
+    c.mkt ? "never under market rent" : "",
   ].filter(Boolean);
   return parts.length ? `; ${parts.join(", ")}` : "";
 }
@@ -3293,7 +3340,7 @@ export function answerAsk(
     const oldSf = t.sf;
     t.sf -= freed;
     h.makeReady = [...(h.makeReady ?? []), {
-      sf: freed, readyM: next.month + 3, use: t.use,
+      sf: freed, readyM: next.month + makeReadyMonths(use), use: t.use,
       blockId: blockIdForSf(rec, h, use, freed),
     }];
     // they now fit what they hold — the same headcount over less space
@@ -4196,7 +4243,7 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
       t.sf = l.sf;
       setSuiteFit(t, Math.min(suiteFit(t), 1));
       h.makeReady = [...(h.makeReady ?? []), {
-        sf: freed, readyM: s.month + 3, use: t.use,
+        sf: freed, readyM: s.month + makeReadyMonths((t.use ?? dominantUse(rec)) as BuiltClass), use: t.use,
         blockId: blockIdForSf(rec, h, (t.use ?? dominantUse(rec)) as BuiltClass, freed),
       }];
     } else if (l.sf > t.sf) {

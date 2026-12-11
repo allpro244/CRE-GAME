@@ -869,7 +869,7 @@ function LandDeskLive({ bbl }: { bbl: string }) {
             <Row k="Requested FAR" v={`${vq.targetFar.toFixed(1)} FAR total · +${vq.grant.toFixed(1)}`} strong />
             <Row k="Fees" v={usd(vq.cost)} />
             <Row k="Hearing" v={`${vq.months} mo`} />
-            {vf && <Row k="Board's findings" v={`need ${vf.need ? "yes" : "no"} · neighbourhood ${vf.character ? "yes" : "no"} (densest on block ${vf.blockFar.toFixed(1)} FAR) · minimum relief to ${vf.grantTo.toFixed(1)} FAR${vf.priorUnused ? " · prior relief unused" : ""}`} />}
+            {vf && <Row k="Board's findings" v={`need ${vf.need ? "yes" : "no"} · neighbourhood ${vf.character ? "yes" : "no"} (area carries ${vf.areaFar.toFixed(1)} FAR, ${vf.areaBuiltFar >= vf.areaZonedFar ? "built" : "zoned"}) · minimum relief to ${vf.grantTo.toFixed(1)} FAR${vf.priorUnused ? " · prior relief unused" : ""}`} />}
             {vf && <Row k="Counsel reads" v={findingsLine(vf)} strong bad={!vf.granted} />}
             {vu?.adds && <Row k="Builder's residual" v={`$${vu.residualNowPsf.toFixed(0)} → $${vu.residualAtPsf.toFixed(0)}/sf of lot`} strong />}
           </div>
@@ -877,7 +877,7 @@ function LandDeskLive({ bbl }: { bbl: string }) {
             ? <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => applyVariance(bbl, vq.targetFar)}>File anyway · {usd(vq.cost)}</button>
             : <button className="btn" style={{ marginTop: 8 }} onClick={() => applyVariance(bbl, vq.targetFar)}>File for {vq.targetFar.toFixed(1)} FAR · {usd(vq.cost)}</button>}
           <div className="hint">
-            Fees non-refundable. The board decides on its findings at the hearing, on the record as it then stands: hardship (the envelope you have is what holds the site back), the block's character (it already carries that density), no relief already won and left unbuilt, and only the relief the best scheme needs.
+            Fees non-refundable. The board decides on its findings at the hearing, on the record as it then stands: hardship (the envelope you have is what holds the site back), the neighbourhood's character (the area within a few streets already carries that density, built or zoned), no relief already won and left unbuilt, and only the relief the best scheme needs.
           </div>
         </>
       )}

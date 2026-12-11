@@ -92,6 +92,49 @@ step 0 shows the slot cap hardly ever binds.
 - **Old saves:** `Holding.broker` is already in the type and ignored. Reuse
   it: a save that had an exclusive keeps it.
 
+## Step 0 result (2026-12-11): the slot cap does not bind, so channel 1 buys nothing
+
+Probe: an instrumented throwaway bundle counted (a) building-months a player
+building was left off the shortlists because its tour slots were full and
+(b) firms that picked a player building and were sent away in the same month
+for the same reason. 4 towns (`CITY_SEEDS=1`, seeds 0-3) × 24 months, 11-12
+bought buildings each (office, retail, industrial; the biggest 140k-452k sf),
+every tenant removed at the start.
+
+| player behaviour | tours | firms turned away | building-months off the list |
+|---|---|---|---|
+| answers every letter (signs one per tour) | 24-30 a town | **0** | **0** |
+| declines every letter, space kept empty | 94 a town | **0** | **0** |
+| ignores letters | 53-80 a town | 0-8 | 2-15 |
+
+The cap only binds when the player leaves letters unanswered, and then the
+fix is to answer them, not to hire a broker. Even a 452k sf tower emptied
+overnight drew about one tour a month: **the limit on leasing is tenants
+looking, not hands to show them.** A broker that adds hands would charge 6%
+and change nothing measurable, so it is not built.
+
+What that leaves is reach (channel 2): today every tenant rep knows every
+vacant suite in town the month it comes free. A broker can only bring more
+tenants if they would otherwise not have heard of the space. Building that
+means making knowledge of vacancies spread over time for every building,
+street and player alike, then letting marketing (a broker, or a firm's own
+desk) speed it up. It is a bigger change to the whole leasing market and
+needs the owner's go-ahead.
+
+## On commissions for in-house leasing (owner, 2026-12-11)
+
+The owner said in-house leasing should never pay commission. The in-house
+staff are indeed paid through the firm's overhead (`firmOverheadAnnual`), and
+no commission goes to them. The 4% (new) / 2% (renewal) charged at signing is
+the **tenant's broker's** commission: in office, retail and industrial
+leasing the landlord pays the tenant rep even when it leases in-house, and
+almost every firm that tours here arrives through a tenant rep (the
+shortlist in `streetRolls.ts` is that broker's). So realism keeps that
+payment; the fix is to name it correctly in the code, the ledger and the UI
+("tenant's broker" rather than an in-house commission). An exclusive would
+then be 6% total, out of which the listing broker pays the tenant rep's
+share.
+
 ## Steps (small PRs, in order)
 
 0. **Measure first (probe, no PR).** For 4 seeds × 20 years, count the

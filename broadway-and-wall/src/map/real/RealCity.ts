@@ -2067,7 +2067,8 @@ function yieldThread(): Promise<void> {
 }
 
 /** A landmark as the desk measures it (signatureTower capture): its footprint and its plan at any height, in the lot's frame. */
-type SigCapture = { local: P2[]; ringsAt: (z: number) => P2[][] };
+/** world: from the form's own frame to the map's (a job site lays its floors on the plan, buildSite) */
+type SigCapture = { local: P2[]; ringsAt: (z: number) => P2[][]; world: (r: P2[]) => P2[] };
 
 export class RealCityLayer {
   id = "bw-three-buildings";
@@ -3226,6 +3227,8 @@ export class RealCityLayer {
 
   /** Forms already standing in this city, by key: the deed that holds each (see signature.ts — a landmark is unique). */
   private sigClaims = new Map<SignatureKey, string>();
+  /** the street forms shown on job sites in this build of the new stock: no two jobs rise as the same landmark (buildItem) */
+  private siteSigs = new Set<SignatureKey>();
 
   /**
    * WHICH OF THE GENERATED STOCK ARE LANDMARKS. The towers from
@@ -3284,7 +3287,7 @@ export class RealCityLayer {
    * is the form's: it takes no period crown on top. Looks only.
    */
   private signatureTower(ring0: P2[], H: number, fam0: string, t: number[], bbl: string, k: number, shop: boolean, cls: string,
-    key: SignatureKey, ov?: VolumeOv, dry = false, stack?: StackTier[], capture?: (c: SigCapture) => void): boolean {
+    key: SignatureKey, ov?: VolumeOv, dry = false, stack?: StackTier[], capture?: (c: SigCapture) => void, clip?: number): boolean {
     const form = SIGNATURE_BY_KEY.get(key);
     if (!form || ring0.length < 3 || H < 20) return false;
     if (ringArea(ring0) < 0) ring0 = ring0.slice().reverse();
@@ -3923,7 +3926,7 @@ export class RealCityLayer {
         if (foot < 0.8 * Math.abs(ringArea(ring0))) {
           const zPod = Math.min(H * 0.15, Math.max(zL, fh * 3));
           ops.unshift({ t: "vol", r: local, z0: 0, z1: zPod, fam, crown: true, plant: false });
-          if (!capture) this.feat("sig-base", bbl);
+          if (!capture && clip === undefined) this.feat("sig-base", bbl);
         }
       }
       if (capture) {
@@ -3941,18 +3944,37 @@ export class RealCityLayer {
           }
           return rs;
         };
-        capture({ local: ring0.map(([x, y]) => [(x - cx) * U[0] + (y - cy) * U[1], (x - cx) * V[0] + (y - cy) * V[1]] as P2), ringsAt });
+        capture({ local: ring0.map(([x, y]) => [(x - cx) * U[0] + (y - cy) * U[1], (x - cx) * V[0] + (y - cy) * V[1]] as P2), ringsAt, world: W });
         return true;
       }
-      let top = H;
+      // CLIPPED: the form going up (buildSite). Only its skin to height
+      // `clip` is drawn: each volume and each lofted shaft cut there, open on
+      // top, and a crown, a spire, a pinnacle or a mast only once the skin
+      // has passed it. Nothing is claimed or recorded for the deed.
+      let top = clip === undefined ? H : 0;
+      const C = clip ?? Infinity;
       for (const o of ops) {
         if (o.t === "vol") {
           const z0 = o.z0 < 0.5 ? 0 : o.z0;
-          this.addVolume(W(o.r), z0, o.z1, o.fam, o.fam === fam ? t : [1, 1, 1], bbl, o.crown, o.plant, k, z0 < 0.5 && shop, false, z0 < 0.5 || o.plant ? cls : "", 0, o.fam === fam ? ov : undefined);
-          top = Math.max(top, o.z1);
+          if (z0 >= C - 0.05) continue;
+          const z1 = Math.min(o.z1, C), whole = z1 >= o.z1 - 0.01;
+          this.addVolume(W(o.r), z0, z1, o.fam, o.fam === fam ? t : [1, 1, 1], bbl, o.crown && whole, o.plant && clip === undefined, k, z0 < 0.5 && shop, false, z0 < 0.5 || o.plant ? cls : "", 0, o.fam === fam ? ov : undefined);
+          top = Math.max(top, z1);
         } else if (o.t === "loft") {
-          this.loft(o.secs.map((s) => ({ r: W(s.r), z: s.z })), o.fam, o.fam === fam ? t : [1, 1, 1], bbl, k, o.fam === fam ? ov : undefined, o.cap, o.log, o.col, o.soffit);
-          top = Math.max(top, o.secs[o.secs.length - 1].z);
+          let secs = o.secs, cap = o.cap;
+          if (secs[secs.length - 1].z > C + 0.01) {
+            // a spire, a metal crown or a piece of trim waits for the skin to pass its top
+            if (o.col || !o.log || secs[0].z >= C - 0.05) continue;
+            const i = secs.findIndex((x, j) => j + 1 < secs.length && x.z < C && secs[j + 1].z >= C);
+            if (i < 0) continue;
+            const A = secs[i], B = secs[i + 1], f = (C - A.z) / Math.max(1e-6, B.z - A.z);
+            secs = [...secs.slice(0, i + 1), { r: A.r.map((p, j) => [p[0] + (B.r[j][0] - p[0]) * f, p[1] + (B.r[j][1] - p[1]) * f] as P2), z: C }];
+            cap = false;
+          }
+          this.loft(secs.map((x) => ({ r: W(x.r), z: x.z })), o.fam, o.fam === fam ? t : [1, 1, 1], bbl, k, o.fam === fam ? ov : undefined, cap, o.log, o.col, o.soffit);
+          top = Math.max(top, secs[secs.length - 1].z);
+        } else if (o.z > C + 0.01) {
+          continue;
         } else {
           const [x, y] = W([[o.u, o.v]])[0];
           this.putInst(o.kind, x, y, o.z, o.s, o.r + bear, bbl, o.col, o.sz);
@@ -3961,7 +3983,7 @@ export class RealCityLayer {
       }
       const d = this.deedOf(bbl);
       d.height = Math.max(d.height, top);
-      if (bbl && !this.sandbox) {
+      if (bbl && !this.sandbox && clip === undefined) {
         this.lookSig.set(bbl, `${ov?.variant ?? this.variantOf(fam, k)}|sig:${key}`);
         this.feat("sig:" + key, bbl);
       }
@@ -4058,7 +4080,9 @@ export class RealCityLayer {
    * Returns the height that stands, for picking.
    */
   private buildSite(ring: P2[], lot: P2[], it: PlayerItem, k: number, cx: number, cy: number,
-    look: { fam: string; tint: number[]; ov?: VolumeOv; shop: boolean; tiers: { ring: P2[]; base: number; top: number }[] | null },
+    look: { fam: string; tint: number[]; ov?: VolumeOv; shop: boolean; tiers: { ring: P2[]; base: number; top: number }[] | null;
+      /** a landmark: its plan at any height, and its skin drawn to a height */
+      sig?: { plansAt: (z: number) => P2[][]; skin: (zc: number) => void } },
     craneAt: CraneAt[]): number {
     const n = Math.max(1, Math.round(it.floors));
     const full = it.prog !== undefined ? Math.max(3, it.heightM) : n * 3.55;
@@ -4242,21 +4266,39 @@ export class RealCityLayer {
     }
 
     // ---- THE FRAME AND THE SKIN, tier by tier ----
-    const segs = (look.tiers?.length ? look.tiers : [{ ring, base: 0, top: full }]).map((s) => ({ ring: ccw(s.ring), base: s.base, top: s.top }));
     const zFrame = st.frame * FL, zClad = st.clad >= n ? full : st.clad * FL;
-    let top = 0;
+    // A landmark's plan changes with height (it tapers, twists, steps, splits
+    // into twins): its frame is laid storey by storey on the plan at that
+    // storey, and its skin is the form itself, cut at the skin's height.
+    let segs: { ring: P2[]; base: number; top: number }[];
+    if (look.sig) {
+      segs = [];
+      for (let f = 1; f <= n; f++) {
+        if (f * FL <= zClad + 0.01 || f > st.frame) continue;
+        for (const r of look.sig.plansAt((f - 0.5) * FL)) if (r.length >= 3 && Math.abs(ringArea(r)) > 4) segs.push({ ring: ccw(r), base: (f - 1) * FL, top: f * FL });
+      }
+      if (zClad > 0.5) look.sig.skin(zClad);
+    } else segs = (look.tiers?.length ? look.tiers : [{ ring, base: 0, top: full }]).map((s) => ({ ring: ccw(s.ring), base: s.base, top: s.top }));
+    let top = look.sig ? Math.min(zFrame, full) : 0;
+    /** the plans at the top deck: the screen, the crews, the core and the hoist go there */
+    const tops: P2[][] = [];
     // the ground floor slab: the mat poured at the bottom of the dig is now the floor
     for (const sg of segs) {
       const zc = Math.min(sg.top, zClad), zf = Math.min(sg.top, zFrame);
       if (zf <= sg.base + 0.05) continue;
       top = Math.max(top, zf);
+      // this part reaches the top of the frame (a podium below a rising tower does not)
+      const atTop = zf >= zFrame - 0.01;
+      if (atTop) tops.push(sg.ring);
       const groundShop = look.shop && sg.base < 0.5;
-      if (zc > sg.base + 0.5) {
+      if (zc > sg.base + 0.5 && !look.sig) {
         const closed = zc >= sg.top - 0.01;
         this.addVolume(sg.ring, sg.base, zc, look.fam, look.tint, bbl, closed, false, k, groundShop, false, sg.base < 0.5 ? it.cls : "", 0, look.ov);
       }
       if (zf <= Math.max(zc, sg.base) + 0.05) continue;
       const z0 = Math.max(zc, sg.base);
+      let rcx = 0, rcy = 0;
+      for (const [x, y] of sg.ring) { rcx += x / sg.ring.length; rcy += y / sg.ring.length; }
       const topLevel = Math.round(zf / FL);
       // the levels of this tier above the skin
       const levels: number[] = [];
@@ -4269,7 +4311,7 @@ export class RealCityLayer {
         const m = Math.max(1, Math.round(L / 6));
         for (let j = 0; j < m; j++) {
           const x = a[0] + (b[0] - a[0]) * (j / m), y = a[1] + (b[1] - a[1]) * (j / m);
-          posts.push([x + (cx - x) * 0.04, y + (cy - y) * 0.04]);
+          posts.push([x + (rcx - x) * 0.04, y + (rcy - y) * 0.04]);
         }
       });
       const zTopDeck = levels.length ? levels[levels.length - 1] : zf;
@@ -4290,36 +4332,45 @@ export class RealCityLayer {
         // a metal deck on all but the top one, which is still open beams
         for (const p of posts) this.putInst("steel", p[0], p[1], z0, 1, 0, bbl, STEEL, (zf - z0) / 3.55);
         for (const z of levels) band(sg.ring, z - 0.45, z, STEEL, 0, "both");
-        levels.forEach((z, i) => { if (i < levels.length - 1 || st.toppedOut) slab(sg.ring, z - 0.1, DECK, 0.15); });
+        for (const z of levels) if (z < zFrame - 0.01 || st.toppedOut) slab(sg.ring, z - 0.1, DECK, 0.15);
         let li = 0, lm = 0;
         sg.ring.forEach((a, i) => { const b = sg.ring[(i + 1) % sg.ring.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > lm) { lm = L; li = i; } });
         const a = sg.ring[li], b = sg.ring[(li + 1) % sg.ring.length], ux = (b[0] - a[0]) / lm, uy = (b[1] - a[1]) / lm;
-        if (!st.toppedOut) {
+        if (!st.toppedOut && atTop) {
           for (const [p, q] of chords(sg.ring, ux, uy, 6)) beam(p, q, zTopDeck, 0.35, 0.5, STEEL);
           for (const [p, q] of chords(sg.ring, -uy, ux, 3)) beam(p, q, zTopDeck - 0.5, 0.2, 0.3, STEEL);
         }
       } else {
         // concrete: slabs with their edges, columns up the open floors
         for (const p of posts) this.putInst("steel", p[0], p[1], z0, 1, 0, bbl, stopped ? [0.62, 0.6, 0.57] : CONC, (zf - z0) / 3.55);
-        levels.forEach((z, i) => slab(sg.ring, z, !st.toppedOut && i === levels.length - 1 ? FORM : CONC));
+        for (const z of levels) slab(sg.ring, z, !st.toppedOut && z >= zFrame - 0.01 ? FORM : CONC);
         // rebar waiting on the column heads for the next lift
-        if (!st.toppedOut) for (const p of posts) this.putInst("rebar", p[0], p[1], zTopDeck, 1, 0, bbl, RUST);
+        if (!st.toppedOut && atTop) for (const p of posts) this.putInst("rebar", p[0], p[1], zTopDeck, 1, 0, bbl, RUST);
       }
       // a blue tarp left on a stopped job's top deck
-      if (stopped && levels.length) {
+      if (stopped && levels.length && atTop) {
         const f = 0.45 + rnd(11) * 0.2;
         flat(sg.ring.map(([x, y]) => [cx + (x - cx) * f + (rnd(12) - 0.5) * 4, cy + (y - cy) * f + (rnd(13) - 0.5) * 4] as P2), zTopDeck + 0.04, [0.2, 0.36, 0.7]);
       }
       // crews on the top deck
-      if (!stopped) for (let i = 0; i < (n > 10 ? 5 : 3); i++) { const p = randIn(sg.ring, 20 + i + Math.round(sg.base)); if (p) worker(p[0], p[1], zTopDeck, i); }
+      if (!stopped && atTop) for (let i = 0; i < (n > 10 ? 5 : 3); i++) { const p = randIn(sg.ring, 20 + i + Math.round(sg.base)); if (p) worker(p[0], p[1], zTopDeck, i); }
       // the climbing screen round the top floors of a tower, while it rises
-      if (kind !== "wood" && n >= 8 && !st.toppedOut) {
-        band(sg.ring, Math.max(z0, zf - 1.8 * FL), zf + 1.2, screenCol, 0.7, "both", stopped ? (i) => rnd(4000 + i) < 0.45 : undefined);
+      if (kind !== "wood" && n >= 8 && !st.toppedOut && zf > zFrame - 1.8 * FL) {
+        band(sg.ring, Math.max(z0, zFrame - 1.8 * FL), atTop ? zf + 1.2 : zf, screenCol, 0.7, "both", stopped ? (i) => rnd(4000 + i) < 0.45 : undefined);
       }
     }
     // ---- the core, climbing ahead of a tower's slabs ----
+    if (!tops.length && look.sig && top > 0) tops.push(...look.sig.plansAt(Math.max(0.5, top - FL / 2)).filter((r) => r.length >= 3 && Math.abs(ringArea(r)) > 4).map(ccw));
     let coreTop = top;
+    // the top plan: the biggest of the plans at the top deck (the footprint
+    // until the frame is up), so a slim tower over a base keeps its core,
+    // hoist and crews on the tower and not out over the base
+    let topRing = ring, topArea = 0;
+    for (const r of tops) { const a = Math.abs(ringArea(r)); if (a > topArea) { topArea = a; topRing = r; } }
     if (kind !== "wood" && n >= 8) {
+      const ring = topRing;
+      let cx = 0, cy = 0;
+      for (const [x, y] of ring) { cx += x / ring.length; cy += y / ring.length; }
       let li = 0, lm = 0;
       ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > lm) { lm = L; li = i; } });
       const a = ring[li], b = ring[(li + 1) % ring.length], ux = (b[0] - a[0]) / lm, uy = (b[1] - a[1]) / lm;
@@ -4333,7 +4384,12 @@ export class RealCityLayer {
     }
     // ---- the hoist up the street face ----
     if (st.hoist) {
-      const a = ring[ri], b = ring[(ri + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      let hi = ri;
+      if (topRing !== ring) {
+        let hd = Infinity;
+        topRing.forEach((a, i) => { const b = topRing[(i + 1) % topRing.length]; const d = Math.hypot((a[0] + b[0]) / 2 - fmx, (a[1] + b[1]) / 2 - fmy); if (d < hd) { hd = d; hi = i; } });
+      }
+      const hr = topRing, a = hr[hi], b = hr[(hi + 1) % hr.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L, s = 0.3 + rnd(14) * 0.4;
       const hx = a[0] + (b[0] - a[0]) * s + nx * 1.2, hy = a[1] + (b[1] - a[1]) * s + ny * 1.2;
       this.putInst("hoistmast", hx, hy, 0, 1, 0, bbl, undefined, top + 2.5);
@@ -4341,7 +4397,9 @@ export class RealCityLayer {
     }
     // ---- topping out: a tree and a flag on the top ----
     if (st.toppingOut) {
-      const p = randIn(ring, 90) ?? [cx, cy];
+      let tr = ring, ta = 0;
+      for (const r of tops) { const a = Math.abs(ringArea(r)); if (a > ta) { ta = a; tr = r; } }
+      const p = randIn(tr, 90) ?? [cx, cy];
       this.putInst("pine", p[0], p[1], top, 0.4, 0, bbl);
       this.putInst("flag", p[0] + 2.5, p[1], top, 1, rnd(16) * 6.28, bbl, rnd(17) < 0.5 ? [0.8, 0.15, 0.15] : [0.15, 0.3, 0.7]);
     }
@@ -10590,11 +10648,33 @@ export class RealCityLayer {
     if (it.construction) {
       // A JOB SITE GOES UP AS THE BUILDING THAT WAS DESIGNED (buildSite): its
       // form's tiers and its own skin, the frame rising ahead of the skin. A
-      // landmark form is drawn as its footprint until it delivers. A crane is
-      // hired by the month: a site where work has stopped has none (owner,
-      // 2026-12-02).
-      const tiers = formKey && !d?.signature ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[]; base: number; top: number }[] | null : null;
-      const stands = this.buildSite(ring, lot, it, k, cx, cy, { fam: variant ?? this.variantOf(fam, k), tint, ov, shop, tiers }, craneAt);
+      // crane is hired by the month: a site where work has stopped has none
+      // (owner, 2026-12-02).
+      // A LANDMARK RISES IN ITS OWN SHAPE (owner, 2026-12-11): the form the
+      // developer named, or the one the street would give the finished tower
+      // (the same choice as below). A job only looks at the form: it claims
+      // nothing, so which tower in town gets which landmark is decided when
+      // it opens, exactly as before; two jobs rising at once do not show the
+      // same street form (siteSigs).
+      const yr = it.year && it.year > 1800 ? it.year : 2000;
+      const named = d?.signature ? SIGNATURE_BY_KEY.get(d.signature as SignatureKey) : undefined;
+      let sigKey: SignatureKey | null = named && formFits(named, h) ? named.key
+        : !formKey && !d?.signature && TOWER_FAMS.has(fam) && fam !== "brutalist" ? this.autoSignature(it.bbl, ring, h, fam, k, yr, true) : null;
+      if (sigKey && !named) { if (this.siteSigs.has(sigKey)) sigKey = null; else this.siteSigs.add(sigKey); }
+      let sig: { plansAt: (z: number) => P2[][]; skin: (zc: number) => void } | undefined;
+      if (sigKey) {
+        const key = sigKey, stack = named ? d?.stack : undefined;
+        let cap = null as SigCapture | null;
+        if (this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, key, ov, false, stack, (c) => { cap = c; }) && cap) {
+          const c: SigCapture = cap;
+          sig = {
+            plansAt: (z) => c.ringsAt(z).map((r) => c.world(r)),
+            skin: (zc) => { this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, key, ov, false, stack, undefined, zc); },
+          };
+        }
+      }
+      const tiers = !sig && formKey && !d?.signature ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: yr, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[]; base: number; top: number }[] | null : null;
+      const stands = this.buildSite(ring, lot, it, k, cx, cy, { fam: variant ?? this.variantOf(fam, k), tint, ov, shop, tiers, sig }, craneAt);
       for (const b of this.siteOf(it.bbl)) this.dynHeight.set(b, stands);
       return;
     }
@@ -10826,6 +10906,7 @@ export class RealCityLayer {
     this.dynHeight = layer.heights = new Map();
     const craneAt: CraneAt[] = [];
     layer.cranes = null;
+    this.siteSigs.clear();
     for (const it of items) {
       for (const b of this.siteOf(it.bbl)) this.flattenStatic(saveDeeds, b);
       this.buildItem(it, saveDeeds, craneAt);

@@ -2963,6 +2963,39 @@ export class RealCityLayer {
   }
 
   /**
+   * THE CROWN THE PLAYER NAMED, inside the building's priced height: from zc
+   * (where the body stops) to H. A setback is the top floor or two set back
+   * behind a terrace; a spire's two narrowing tiers are the top floors, the
+   * spire itself above; a crown and mast is a louvred plant box on the roof
+   * (no windows: it is not a storey) carrying a full-size mast. A crown has
+   * no second material and no roof of the player's (partOv).
+   */
+  private playerCrown(ring: P2[], zc: number, H: number, fam: string, t: number[], bbl: string, k: number, kind: "setback" | "spire" | "mast", ov?: VolumeOv) {
+    ov = partOv(ov);
+    let cx = 0, cy = 0;
+    for (const [x, y] of ring) { cx += x / ring.length; cy += y / ring.length; }
+    const shrink = (r: P2[], f: number) => r.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f] as P2);
+    const d2 = this.deedOf(bbl);
+    if (kind === "setback" && H - zc > 1) {
+      this.addVolume(shrink(ring, 0.8), zc, H, fam, t, bbl, true, true, k, false, false, "", 0, ov);
+    } else if (kind === "spire" && H - zc > 1) {
+      const z2 = zc + (H - zc) * 0.6;
+      this.addVolume(shrink(ring, 0.78), zc, z2, fam, t, bbl, false, false, k, false, false, "", 0, ov);
+      this.addVolume(shrink(ring, 0.56), z2, H, fam, t, bbl, true, false, k, false, false, "", 0, ov);
+      this.putInst("spire", cx, cy, H, 1 + Math.max(0, H - 60) / 120, 0, bbl);
+      d2.height = Math.max(d2.height, H + 8);
+    } else if (kind === "mast") {
+      const v = ov?.variant ?? this.variantOf(fam, k);
+      // louvres on a panel or glass front; a plain box behind a masonry one
+      const plant = !this.families[fam]?.masonry && `${v}@screen` in this.families ? `${v}@screen` : "plain";
+      this.addVolume(shrink(ring, 0.72), H, H + 4, plant, plant === "plain" ? [0.9, 0.9, 0.9] : t, bbl, true, false, k);
+      this.putInst("mast", cx, cy, H + 4, 1, 0, bbl);
+      d2.height = Math.max(d2.height, H + 8);
+    }
+    this.feat("crown:" + kind, bbl);
+  }
+
+  /**
    * A TOWER ENDS IN SOMETHING. A deco tower steps back twice and finishes in a
    * spire; a glass tower carries a recessed mechanical crown and a mast; the
    * International Style a plain penthouse; a stone office one setback. "auto"
@@ -10000,6 +10033,16 @@ export class RealCityLayer {
     // base — the same tiers the desk measured for the pro forma.
     const tiers = formKey && !named ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[]; base: number; top: number }[] | null : null;
     let topZ = h;
+    // THE CROWN THE PLAYER NAMED STANDS INSIDE THE PRICED HEIGHT (owner,
+    // 2026-12-11: "some roof and crown settings affect the building shape").
+    // A setback or a spire used to be laid on top of the full building as
+    // extra windowed storeys (a spire was three) that no floor count held;
+    // now its tiers are the top floors themselves, set back. A mast's plant
+    // box is not a storey: it is louvred, not windowed, on the roof.
+    const crownKind: "auto" | "none" | "setback" | "spire" | "mast" = d?.roof ? "none" : d?.crown && d.crown !== "cake" && crownFits(d.crown, it.floors) ? d.crown as "none" | "setback" | "spire" | "mast" : "auto";
+    const storey = h / Math.max(1, it.floors);
+    const crownFl = crownKind === "setback" ? (it.floors >= 20 ? 2 : 1) : crownKind === "spire" ? (it.floors >= 30 ? 5 : 3) : 0;
+    let take = crownFl * storey;
     if (tiers) {
       // THE TOP is the tallest tier, not the last one listed: an L-plan's end
       // wing or a Y-plan's third wing is drawn last and stands lower, and a
@@ -10009,6 +10052,9 @@ export class RealCityLayer {
       // the body, for the second material: the tier with the most wall
       let bi = 0;
       tiers.forEach((tr, i) => { if (tr.top - tr.base > tiers[bi].top - tiers[bi].base + 0.01) bi = i; });
+      // the crown's floors come off the top tier, where it has them to give
+      if (take > 0 && tiers[ti].top - tiers[ti].base >= take + 2 * storey) tiers[ti] = { ...tiers[ti], top: tiers[ti].top - take };
+      else take = 0;
       tiers.forEach((tr, i) => {
         const last = i === ti;
         // a pitched roof the player chose goes on the top tier (it was
@@ -10017,7 +10063,7 @@ export class RealCityLayer {
         this.addVolume(tr.ring, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, pitchTop, tr.base < 0.5 || last ? it.cls : "", 0, !ov ? ov : { ...(i === bi ? ov : partOv(ov)), roof: last ? ov.roof : undefined });
       });
       topRing = tiers[ti].ring;
-      topZ = tiers[ti].top;
+      topZ = tiers[ti].top + take;
     } else if (d?.crown === "cake" && crownFits("cake", it.floors)) {
       // the wedding cake: a full-lot base, a terrace, a slim shaft
       const at = (f: number) => ring.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f] as P2);
@@ -10027,23 +10073,27 @@ export class RealCityLayer {
       topRing = at(0.68);
       this.addVolume(topRing, h2, h, fam, tint, it.bbl, true, true, k, false, false, it.cls, 0, ov);
     } else if (this.lotMassing(ring, h, fam, tint, it, k, shop, pitched, ov, !!d?.facade)) {
-      // a low building on a wide lot: a row of houses or a block round a court
+      // a low building on a wide lot: a row of houses or a block round a
+      // court has no one top to crown (the desk says so)
+      take = -1;
     } else {
       const yr = it.year && it.year > 1800 ? it.year : 2000;
       // a tower nobody designed takes its period's massing, as the
       // generator's towers do; a designed one keeps the player's shape
       // massing or the style's own shape stands whatever else the player
       // named (a roof or a crown used to drop both, so one click reshaped it)
-      if (h >= 40 && TOWER_FAMS.has(fam) && fam !== "brutalist") topRing = this.massing(ring, 0, h, fam, tint, it.bbl, k, shop, it.cls, yr, ov);
-      else topRing = this.styledVolume(ring, 0, h, fam, tint, it.bbl, k, shop, it.cls, yr, ov, pitched);
+      if (take >= h - 2 * storey) take = 0;
+      if (h >= 40 && TOWER_FAMS.has(fam) && fam !== "brutalist") topRing = this.massing(ring, 0, h - take, fam, tint, it.bbl, k, shop, it.cls, yr, ov);
+      else topRing = this.styledVolume(ring, 0, h - take, fam, tint, it.bbl, k, shop, it.cls, yr, ov, pitched);
     }
     if (!it.construction) {
       // a crown the player named; otherwise the period's own. A roof the
       // player named IS the top: the period's crown is not drawn over it
       // (it was, so "Flat" on a tower still grew a stepped crown, and a
       // gable or a mansard was laid on each step of it).
-      const kind = d?.roof ? "none" : d?.crown && d.crown !== "cake" && crownFits(d.crown, it.floors) ? d.crown : "auto";
-      this.towerTop(topRing, topZ, topZ, fam, tint, it.bbl, k, kind as "auto" | "none" | "setback" | "spire" | "mast", ov);
+      if (take < 0) { if (crownKind === "auto") this.towerTop(topRing, topZ, topZ, fam, tint, it.bbl, k, "auto", ov); }
+      else if (crownKind === "setback" || crownKind === "spire" || crownKind === "mast") this.playerCrown(topRing, topZ - take, topZ, fam, tint, it.bbl, k, crownKind, ov);
+      else this.towerTop(topRing, topZ, topZ, fam, tint, it.bbl, k, crownKind, ov);
     }
     // every deed of the site carries the building's height, so a pointer on
     // any part of it picks the building (pickAt) and nothing is drawn as an

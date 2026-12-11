@@ -2504,6 +2504,8 @@ export interface Econ {
   streetFailed?: { m: number; bbl: string; name: string; fid?: number; sf: number; use: BuiltClass; why?: "dark" | "left"; /** a shed tenant that relocated off the map into the region (streetRolls.ts) */ reloc?: boolean; to?: string; credit?: Credit; /** its event in the cause ledger (why.ts) */ whyId?: number }[];
   /** The player's rolls last month, so a building sold carries its tenants to the street. */
   heldTenants?: Record<string, Tenant[]>;
+  /** The player's asking-rent books and the age of its space on offer last month (Holding.ask / askVac / askVsf), so a building sold carries its listing to the street with its tenants: one book, whoever owns it. */
+  heldBooks?: Record<string, { ask?: Holding["ask"]; vac?: Holding["askVac"]; vsf?: Holding["askVsf"]; ready?: { use?: BuiltClass; sf: number; readyM: number }[] }>;
   /**
    * FIRMS LOOKING FOR SPACE (streetRolls.ts): new firms, arrivals, and firms
    * already in town that want to move — to grow, to trade up or down. One

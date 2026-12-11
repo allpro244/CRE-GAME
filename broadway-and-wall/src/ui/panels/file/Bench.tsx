@@ -325,7 +325,7 @@ function BrokerLever({ f }: P) {
   const { h, bbl } = f;
   return (
     <>
-      <div className="pf-lever-text">Your empty space goes on more looking firms' shortlists: about 40% more letters on office and shops, little change on sheds. No retainer. 6% of the term's base rent at signing, against 4% for a new lease and 2% for a renewal in-house.</div>
+      <div className="pf-lever-text">Your empty space goes on more looking firms' shortlists: roughly a fifth more letters on average, more on office and shops than on sheds, and it varies by town. No retainer. 6% of the term's base rent at signing, against 4% for a new lease and 2% for a renewal in-house.</div>
       <Acts>
         <button type="button" className={"btn btn-sm" + (h.broker ? "" : " btn-buy")} onClick={() => useStore.getState().broker(bbl, !h.broker)}>
           {h.broker ? "Let the broker go" : "Hire a listing broker"}

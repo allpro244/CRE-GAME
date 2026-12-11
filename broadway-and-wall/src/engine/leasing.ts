@@ -7,6 +7,7 @@ import { flatRollStep } from "./citygov";
 import { why, whyTenantBooks } from "./why";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { Approach, AutoLeaseEntry, BuiltClass, Condition, Credit, GameState, Holding, Listing, LOI, Sector } from "./types";
+import { autoLeaseOnClose, START_YEAR } from "./types";
 import { raiseAlert, logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, madopt, memoCheck, sameData, sameSupply, supplyStamp, type SupplyStamp, clonePlain } from "./types";
 import type { Econ, Tenant } from "./types";
 import { rng, rrange, recordDeal, openingVac, CONC_DEPTH, industryStress, industryPull, INDUSTRY_LABEL, noteTenantSfChange, reletMonths, reletLag, labourSlack, RENT_BASE, turnoverYr } from "./market";
@@ -46,11 +47,11 @@ function vacancyTight(s: GameState, use?: BuiltClass): number {
 const TIGHT_AT_NO_PACKAGE = 0.35, TIGHT_AT_FULL_PACKAGE = -0.3;
 import { managedRentPsfYr, useRentPsfYr, useOccupancy, resolveRec, opexPsf, locOpexMult, taxRate, recoveryOf,
   condGrade, initialCondIdx, streetCondIdxAt, streetCondition, condCeiling, condWear, capPlanBillMo, CONDITION_RENT_MULT, ownedHoldingValue,
-  physicalOcc, rentableSf, useRentableSf, holdingValue, isLeasedFee, assetValue, registerRolloverReader, flatsMarkPsf, flatsRollPsf, faceGrossUp, abatedShare, BUYOUT_PREMIUM } from "./value";
+  physicalOcc, rentableSf, useRentableSf, holdingValue, isLeasedFee, assetValue, registerRolloverReader, flatsMarkPsf, flatsRollPsf, faceGrossUp, abatedShare, BUYOUT_PREMIUM, openingCondIdx } from "./value";
 import { blendBy, commercialShare, dominantUse, mixOf, uses } from "./mix";
 import type { Recovery, Disclosure } from "./value";
 import { overallScore, scoreVacOf, swingOf, locBandOf, N_BANDS } from "./value";
-import { leaseUpMonthsOf } from "./proforma";
+import { leaseUpMonthsOf, devMix, dominantOf, grossLettingsMo } from "./proforma";
 import { recordLease, compsPackage, creditOfSize, leaseShape, paidShare, dealEff, firmWalkAway, searchMonths, noteLetting } from "./tenantMarket";
 import type { Comm } from "./tenantMarket";
 import { tenantQualityTerms } from "./bands";
@@ -61,7 +62,7 @@ import { recordPropertyEvent, noteTenantMove } from "./history";
 import { seekerFirm, releaseSeeker, seekerSigned, playerTenantLeft, offerForPlayer, holdBack, stayOdds, staffMonth, catchShareOf } from "./streetRolls";
 
 import { supportableOcc, currentAskPsfYr, currentPackage } from "./absorption";
-import { assignTenantFloors, blocksOf, blockIdForSf, placeOnStack, matchBlock, typicalSuiteSf, stackForUse, remnantSf, DEMISE_PSF, BLOCK_PREM_GUARD, BLOCK_DISC_GUARD } from "./plates";
+import { assignTenantFloors, blocksOf, blockIdForSf, placeOnStack, matchBlock, typicalSuiteSf, stackForUse, remnantSf, DEMISE_PSF, BLOCK_PREM_GUARD, BLOCK_DISC_GUARD, drawTenantSf, sizeScale, sizeMean } from "./plates";
 import { money } from "./money";
 import { purseOf } from "./vehicles";
 import { tenantFin, tickTenantFin, tenantInsolvent, BACKGROUND_FAIL, tenantSqueeze, finGrade } from "./tenantBooks";
@@ -1392,7 +1393,8 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
   // building.
   s.lois = s.lois.filter((l) => {
     const h = s.holdings[l.bbl];
-    return l.expiresM > q && !!h && !h.groundLeased;
+    // a pre-lease letter is for a building going up: gone with the job
+    return l.expiresM > q && !!h && !h.groundLeased && (l.kind !== "prelease" || !!s.developments[l.bbl]);
   });
   // THE TENANTS WHO TOURED ANSWER (respondLOI: a counter held while the firm
   // looked at its other options). The same answer the counter would have had
@@ -2735,13 +2737,16 @@ export interface AutoAccept {
 }
 
 /** THE RULE, for a letter (or a standard letter for the space): what the desk takes today and why. */
-export function autoAccept(s: GameState, rec: ParcelRecord, h: Holding, loi: LOI): AutoAccept {
+export function autoAccept(s: GameState, rec: ParcelRecord, h: Holding, loi: LOI, ratePctFor?: number): AutoAccept {
   const use = (loi.use ?? leasableUses(rec)[0] ?? "office") as BuiltClass;
   const market = loiMarket(s, rec, h, loi);
   const askPsf = currentAskPsfYr(rec, s.econ, h, use);
   const askNE = marketDealShare(s, rec, h, loi) * market;
   const waitM = autoWaitMonths(s, rec, h, use);
-  const ratePct = autoRatePct(s, h);
+  // ONE RULE, ANY FIRM (PARITY_PLAN): a competitor deciding a letter passes
+  // its own cost of money (its line's coupon, rivalDebt.ts lineRatePct); the
+  // player's desk reads the player's.
+  const ratePct = ratePctFor ?? autoRatePct(s, h);
   const im = Math.max(1e-6, ratePct / 100 / 12);
   const annuity = (n: number) => (1 - Math.pow(1 + im, -n)) / im;
   const load = expenseLoadPsf(rec, s.econ, h.condition ?? "standard", use, s.econ.assessRoll?.[rec.bbl]);
@@ -2912,6 +2917,22 @@ function logAuto(s: GameState, e: AutoLeaseEntry) {
   s.autoLeaseLog = keep.slice(-600);
 }
 function autoSign(s: GameState, parcels: ParcelTable, rec: ParcelRecord, h: Holding, loi: LOI, rule: AutoAccept): boolean {
+  if (loi.kind === "prelease") {
+    // NOTHING MOVES TODAY: the fit-out, commission and deposit move the month
+    // the building delivers and the lease starts (dev.ts deliver).
+    const market = loiMarket(s, rec, h, loi);
+    const ne = loiMandateScore(loi, market);
+    const deal = rule.askNE > 0 ? (ne * market) / rule.askNE : 1;
+    if (commitPrelease(s, loi, rec)) return false;
+    s.lois = s.lois.filter((l) => l.id !== loi.id);
+    logAuto(s, { m: s.month, bbl: loi.bbl, v: "signed", ne, deal, floor: rule.askNE > 0 ? rule.acceptNE / rule.askNE : undefined, sf: loi.sf });
+    s.news.unshift({
+      q: s.month, kind: "deal", bbl: loi.bbl,
+      text: `${AUTO_WHO} agreed a pre-lease with ${loi.name} at ${rec.address} (under construction, delivers ${monthLabel(loi.deliverM ?? s.month)}): `
+        + `${Math.round(loi.sf).toLocaleString()} sf at $${loi.rentPsf.toFixed(2)}/sf from delivery — nets ${Math.round(deal * 100)}% of your ask.`,
+    });
+    return true;
+  }
   const fee = principalFee(h, loi);
   const cost = loiSigningCash(loi, fee);
   if (vehicleSigns(s, h)) {
@@ -2967,9 +2988,12 @@ export function autoLeaseDesk(s: GameState, parcels: ParcelTable) {
   // competing tours: the letter that nets most takes the space
   const seenTour = new Set<number>();
   for (const loi of [...s.lois]) {
-    if (!auto(loi.bbl) || !s.lois.some((l) => l.id === loi.id)) continue;
-    const h = s.holdings[loi.bbl];
-    const rec = resolveRec(parcels, s, loi.bbl);
+    if (!s.lois.some((l) => l.id === loi.id)) continue;
+    if (loi.kind === "prelease" ? !preleaseOnAuto(s, loi.bbl) : !auto(loi.bbl)) continue;
+    // a building still going up is priced as the building it will be
+    const view = loi.kind === "prelease" ? letterView(s, parcels, loi) : null;
+    const h = view?.h ?? s.holdings[loi.bbl];
+    const rec = view?.rec ?? resolveRec(parcels, s, loi.bbl);
     if (!h || !rec) continue;
     let mine = loi;
     if (loi.tourId !== undefined) {
@@ -3132,7 +3156,7 @@ export function autoLeaseYear(s: GameState): {
 export function loiNeedsPrincipal(s: GameState, l: LOI): boolean {
   const h = s.holdings[l.bbl];
   if (h?.groundLeased) return false;
-  if (h?.autoLease) return !!l.referred;
+  if (l.kind === "prelease" ? preleaseOnAuto(s, l.bbl) : h?.autoLease) return !!l.referred;
   return true;
 }
 
@@ -3146,14 +3170,15 @@ export const EXCLUSIVE_FEE = 0.06;
  * an exclusive holds it (streetRolls.ts shop, the player's candidates). A
  * looking firm's broker draws its shortlist by each building's weight; a
  * house with the listing sends the space to every shop in town and works the
- * calls, so the building is shortlisted about 45% more often. What the firm
- * then signs is untouched: the same value, the same post, the same no-loss
- * test. Measured (tools/broker-draw.mjs, 4 cities x 24 months, space held
- * empty): letters x1.43 on office, x1.39 on shops, x0.95 on sheds (not the
- * tour cap; most likely a looking firm's shortlist already holds nearly every
- * empty shed in town, which was not measured). It is the lift the exclusive was priced on when absorption.ts ran
- * leasing (removed 2026-11-11, when the player's space joined the street's
- * tour book, and the lift went with it while the fee stayed) [K].
+ * calls, so the building is shortlisted more often. What the firm then signs
+ * is untouched: the same value, the same post, the same no-loss test, so a
+ * firm shown the building more often still signs the best suite on its list.
+ * Measured (tools/broker-draw.mjs, 8 cities x 24 months, space held empty,
+ * letters declined): x1.19 letters overall, x1.28 office, x1.32 shops, x1.10
+ * sheds, ranging x0.99-x1.40 by city. 1.45 is the lift the exclusive was
+ * priced on when absorption.ts ran leasing (removed 2026-11-11, when the
+ * player's space joined the street's tour book; the lift went with it while
+ * the fee stayed) [K].
  */
 export const EXCLUSIVE_DRAW = 1.45;
 
@@ -3858,7 +3883,7 @@ export function vehiclePurse(s: GameState): number {
 
 /** The fee the principal pays on their own signing: an exclusive's, else the in-house 4%/2%. */
 function principalFee(h: Holding | undefined, loi: LOI): number {
-  return exclusiveFeeRate(h) ?? (loi.kind === "new" ? 0.04 : RENEWAL_SELF_FEE);
+  return exclusiveFeeRate(h) ?? (loi.kind === "new" || loi.kind === "prelease" ? 0.04 : RENEWAL_SELF_FEE);
 }
 
 /**
@@ -3950,7 +3975,7 @@ function counterBack(loi: LOI, target: number, ask: { rentPsf: number; tiPsf: nu
 const RENEWAL_SELF_FEE = 0.02;
 function leaseCosts(loi: LOI, feeRate?: number): { ti: number; lc: number } {
   const ti = loi.tiPsf * loi.sf;
-  const rate = feeRate ?? (loi.kind === "new" ? 0.04 : RENEWAL_SELF_FEE);
+  const rate = feeRate ?? (loi.kind === "new" || loi.kind === "prelease" ? 0.04 : RENEWAL_SELF_FEE);
   const lc = loi.rentPsf * loi.sf * (loi.termM / 12) * rate;
   return { ti: Math.round(ti), lc: Math.round(lc) };
 }
@@ -3972,7 +3997,7 @@ export function loiSigningCost(loi: LOI, feeRate?: number): number {
  * deposit and are not netted.
  */
 export function depositAtSigning(loi: LOI): number {
-  if (loi.kind !== "new") return 0;
+  if (loi.kind !== "new" && loi.kind !== "prelease") return 0;
   return Math.max(0, Math.round((loi.rentPsf * loi.sf) / 12 * depositMonths(loi.credit)));
 }
 /**
@@ -3984,6 +4009,8 @@ export function depositAtSigning(loi: LOI): number {
  * nothing to sign, as it does in life.
  */
 export function loiSigningCash(loi: LOI, _feeRate?: number): number {
+  // a pre-lease moves nothing on the day it is agreed: it signs at delivery
+  if (loi.kind === "prelease") return 0;
   return Math.max(0, Math.round(leaseCosts(loi).ti) + Math.max(0, Math.round(loi.demiseCost ?? 0)) - depositAtSigning(loi));
 }
 
@@ -4476,8 +4503,15 @@ export function respondLOI(
   const next: GameState = cloneState(s);
   const loi = next.lois.find((l) => l.id === id);
   if (!loi) return { s, msg: "", err: "That LOI has expired." };
-  const h = next.holdings[loi.bbl];
-  const rec = resolveRec(parcels, next, loi.bbl);
+  // A PRE-LEASE IS PRICED AS THE BUILDING IT WILL BE (letterView): the
+  // record on the lot is still a hole in the ground.
+  const view = loi.kind === "prelease" ? letterView(next, parcels, loi) : null;
+  if (loi.kind === "prelease" && !view) {
+    next.lois = next.lois.filter((l) => l.id !== id);
+    return { s: next, msg: "", err: "That building is no longer under construction." };
+  }
+  const h = view?.h ?? next.holdings[loi.bbl];
+  const rec = view?.rec ?? resolveRec(parcels, next, loi.bbl);
   if (!h || !rec) return { s, msg: "", err: "You no longer control that building." };
   if (h.groundLeased) {
     next.lois = next.lois.filter((l) => l.id !== id);
@@ -4490,6 +4524,8 @@ export function respondLOI(
   // term instead of the 4%/2% your own leasing department costs.
   const fee = exclusiveFeeRate(h);
   const sign = (l: LOI): string | null => {
+    // a pre-lease is recorded on the job; its money moves at delivery
+    if (l.kind === "prelease") return commitPrelease(next, l, rec);
     const cost = loiSigningCash(l, fee);
     // A FUND DEED'S LEASE IS PAID BY THE FUND. The cheque settles through the
     // vehicle (settleVehicleDeedFlow: its cash, then a call on uncalled
@@ -4561,6 +4597,10 @@ export function respondLOI(
     if (err) return { s, msg: "", err };
     sweepTour(loi);
     next.lois = next.lois.filter((l) => l.id !== id);
+    if (loi.kind === "prelease") {
+      return { s: next, msg: `Pre-lease agreed — ${loi.name} moves in when ${rec.address} delivers, ${monthLabel(loi.deliverM ?? next.month)}. `
+        + `${Math.round(100 * preleasedShare(next, parcels, loi.bbl))}% pre-leased.` };
+    }
     withdrawDeadLetters(next, parcels, next.month, loi.bbl);
     const roll = next.holdings[loi.bbl] ?? h;
     // leased over lettable, flats included: the number the header and Leasing
@@ -4989,4 +5029,231 @@ export function loiOutcome(rec: ParcelRecord, h: Holding, loi: LOI, month: numbe
   else tenants.push({ ...(own ?? tenants[0] ?? {}), name: loi.name, sf: loi.sf, rentPsf: loi.rentPsf, use: loi.use ?? own?.use, endM: loi.kind === "expansion" && own ? own.endM : month + loi.termM } as Holding["tenants"][number]);
   const h2: Holding = { ...h, tenants };
   return { contract, occAfter: occupancyRead(rec, h2).lettableOcc, waltAfter: walt(h2, month) };
+}
+
+// ------------------------------------------------------------ pre-lease letters
+/**
+ * TENANTS WHO OFFER TO TAKE A BUILDING BEFORE IT EXISTS (owner, 2026-12-11:
+ * "tenants provide LOIs to pre-lease your space, but a lease shouldn't be
+ * signed without the player approving it").
+ *
+ * A frame earns its fair share of the month's lettings, as a standing building
+ * does (tickConstructionLeasing: gross lettings x its open feet / the space on
+ * offer, standing, sublet and coming) — but only from the tenants who commit
+ * that far ahead of the day they move. A firm signing this month for space
+ * that opens in k months is one whose move is at least k months away, so the
+ * frame's share is taken of the lettings whose signing-to-occupancy lead is k
+ * or longer: P(lead >= k) = e^(-k / L), L the class's mean lead
+ * (`PRELEASE_LEAD_M`). A standing building (k = 0) gets all of them; a frame
+ * two years out, the few who plan that far. That is the mechanism the old
+ * per-class ceilings (retail 62%, office 32%, sheds 22%) stood in for: they
+ * were a rail every spec job ran into, not a fact about any tenant.
+ *
+ * What it produces is a letter (`LOI.kind = "prelease"`) on the owner's desk:
+ * accept, counter or pass, the same negotiation as any letter. Nothing signs
+ * without the owner, its auto-lease desk (the same rule as every other
+ * letter), or — for a competitor's job — that firm's own leasing rule, which
+ * is the same rule with its own cost of money (PARITY_PLAN).
+ */
+/**
+ * THE MEAN LEAD FROM SIGNING TO MOVING IN, months, by class — the e-folding of
+ * how far ahead tenants commit. [K] judgements from broker practice, set
+ * before measuring and not tuned:
+ *   office      tenants start a search 12-24 months before their expiry and
+ *               sign with the design and build-out still to run (CBRE / JLL /
+ *               Cushman tenant-rep guides: 12-18 months for 10-50k sf, 18-36
+ *               for larger; build-out of shell 4-6 months): ~9 months mean.
+ *   retail      a chain commits to a store 12-24 months before it opens (its
+ *               opening pipeline; ICSC deal-making), shop tenants 6-12: ~12.
+ *   industrial  occupiers lease sheds on short horizons — speculative space
+ *               lets mostly within months of completion (CBRE / Prologis
+ *               industrial outlooks): ~4 months.
+ * Flats take no letters: they lease from a trailer at delivery (dev.ts).
+ */
+export const PRELEASE_LEAD_M: Partial<Record<BuiltClass, number>> = { office: 9, retail: 12, industrial: 4 };
+
+/** A job going up, as the letter writer reads it: the player's Development or a firm's city job. */
+export interface PreleaseJob {
+  bbl: string; use: string; sf: number; floors: number; startM: number; deliverM: number;
+  mix?: Partial<Record<BuiltClass, number>>; spec?: number;
+  anchors?: { sf: number }[]; signed?: import("./types").PreLet[]; preletAcc?: number;
+}
+
+/** The commercial use a job lets first: its largest office, retail or industrial share (flats take no letters). */
+export function preleaseUse(mix: Partial<Record<BuiltClass, number>>): BuiltClass | null {
+  let best: BuiltClass | null = null, bv = 0;
+  for (const u of ["office", "retail", "industrial"] as const) { const v = mix[u] ?? 0; if (v > bv) { best = u; bv = v; } }
+  return best;
+}
+
+/**
+ * THE BUILDING A JOB WILL BE, as a record and a vessel holding to price a
+ * letter against: its class, floor area, floors and programme, new bones at
+ * its spec (condition good, the opening index), every foot shell, nobody in
+ * it. The record on the lot is still the dirt. `h0` (the player's deed) lends
+ * the owner's own settings — auto-lease and its caps, the broker.
+ */
+export function asBuiltView(base: ParcelRecord, j: PreleaseJob, h0?: Holding): { rec: ParcelRecord; h: Holding } {
+  const mix = (j.mix ?? devMix(j.use as Parameters<typeof devMix>[0])) as ParcelRecord["mix"];
+  const rec: ParcelRecord = {
+    ...base, class: dominantOf(mix as Partial<Record<BuiltClass, number>>), bldgArea: j.sf, floors: j.floors, mix,
+    yearBuilt: START_YEAR + Math.floor(j.deliverM / 12), buildSpec: j.spec ?? 0.5,
+  } as ParcelRecord;
+  const shellSf: Partial<Record<BuiltClass, number>> = {};
+  for (const u of leasableUses(rec)) if (u !== "multifamily") shellSf[u] = Math.round(useRentableSf(rec, u));
+  const h = {
+    ...(h0 ?? { bbl: j.bbl, costBasis: 0 }),
+    bbl: j.bbl, tenants: [], condition: "good", condIdx: openingCondIdx(j.spec ?? 0.5), darkMs: 0, svcIdx: 0.70,
+    shellSf, ask: undefined, blocks: undefined, makeReady: undefined, specSuites: undefined,
+  } as unknown as Holding;
+  return { rec, h };
+}
+
+/** The as-built view for a pre-lease letter on the player's job, or null when the job is gone. */
+export function letterView(s: GameState, parcels: ParcelTable, loi: LOI): { rec: ParcelRecord; h: Holding } | null {
+  const d = s.developments[loi.bbl];
+  const base = parcels[loi.bbl];
+  if (!d || !base) return null;
+  return asBuiltView(base, d, s.holdings[loi.bbl]);
+}
+
+/** Does the player's job answer pre-lease letters on auto? Its deed's setting, else the firm's default for a new building — the rule delivery will apply (dev.ts deliver, types.ts autoLeaseOnClose). */
+export function preleaseOnAuto(s: GameState, bbl: string): boolean {
+  const h = s.holdings[bbl];
+  if (!h || h.groundLeased) return false;
+  return h.autoLease ?? autoLeaseOnClose(s);
+}
+
+/** The leasable feet of a job's letting use, less what its product's anchors hold. */
+function preleaseLeasable(rec: ParcelRecord, j: PreleaseJob, use: BuiltClass): number {
+  return Math.round(useRentableSf(rec, use)) - (j.anchors ?? []).reduce((a, x) => a + x.sf, 0);
+}
+
+/** The share of the job's letting use spoken for by tenants who have signed. */
+export function preleasedShare(s: GameState, parcels: ParcelTable, bbl: string): number {
+  const d = s.developments[bbl];
+  const base = parcels[bbl];
+  if (!d || !base) return 0;
+  const { rec } = asBuiltView(base, d);
+  const use = preleaseUse((d.mix ?? devMix(d.use)) as Partial<Record<BuiltClass, number>>);
+  if (!use) return 0;
+  const leasable = preleaseLeasable(rec, d, use);
+  return leasable > 0 ? Math.min(1, (d.signed ?? []).reduce((a, x) => a + x.sf, 0) / leasable) : 0;
+}
+
+/**
+ * THE DELIVERY-RISK DISCOUNT: what a tenant knocks off for signing against a
+ * frame and a promise — steep early, nearly gone by the time the scaffolding
+ * comes down. [K] the pre-existing judgement (dev.ts, before 2026-12-11): up to
+ * 16% over the whole build, never under 1% at the end.
+ */
+export function deliveryRiskDiscount(monthsLeft: number, spanM: number): number {
+  return clamp(1 - 0.16 * (Math.max(0, monthsLeft) / Math.max(1, spanM)), 0.86, 0.99);
+}
+
+/**
+ * ONE MONTH OF PRE-LETTING ON A JOB: the frame's share of the lettings that
+ * commit this far ahead builds up as interest, and when a tenant's worth has
+ * built (an average firm's requirement), a firm writes, its size drawn from
+ * the class's distribution — who it is, never whether. Returns the
+ * letter (not yet on anyone's desk) and the view it was priced on, or null.
+ * `pendingSf` is the space already under open letters on the job.
+ */
+export function preleaseStep(s: GameState, base: ParcelRecord, j: PreleaseJob, h0: Holding | undefined, pendingSf: number): { loi: LOI; rec: ParcelRecord; h: Holding } | null {
+  const span = Math.max(1, j.deliverM - j.startM);
+  // you cannot show space that is not enclosed (the frame is a third up)
+  if ((s.month - j.startM) / span < 0.35 || s.month >= j.deliverM) return null;
+  const use = preleaseUse((j.mix ?? devMix(j.use as Parameters<typeof devMix>[0])) as Partial<Record<BuiltClass, number>>);
+  if (!use) return null;
+  const { rec, h } = asBuiltView(base, j, h0);
+  const leasable = preleaseLeasable(rec, j, use);
+  const taken = (j.signed ?? []).reduce((a, x) => a + x.sf, 0);
+  // PHYSICAL BOUND: nobody is offered space already promised to someone else
+  const open = leasable - taken - Math.max(0, pendingSf);
+  const floorSf = minLettableSf(rec, use);
+  if (open < floorSf) return null;
+  const e = s.econ;
+  const stk = Math.max(1, e.stock?.[use] ?? 0);
+  const onOffer = (e.cityVac?.[use] ?? openingVac(use)) * stk + Math.max(0, e.sublet?.[use] ?? 0) + Math.max(0, e.pipeline?.[use] ?? 0);
+  const fair = grossLettingsMo(e, use) / Math.max(open, onOffer);
+  const months = Math.max(1, j.deliverM - s.month);
+  const ahead = Math.exp(-months / (PRELEASE_LEAD_M[use] ?? 9));
+  j.preletAcc = (j.preletAcc ?? 0) + fair * open * ahead;
+  // FIRMS ARRIVE ON A SCHEDULE, AND WHO ARRIVES IS DRAWN. The interest is
+  // feet; a firm writes each time an average firm's worth of it has built
+  // (the class's mean requirement, `sizeMean`, at this building's pull on
+  // bigger firms, `sizeScale`) — the count the flow implies, no coin on it —
+  // and the firm that writes is drawn from the size distribution (who, never
+  // whether). Timing the next letter off the drawn firm's own size made one
+  // large draw starve a small building of every smaller tenant.
+  const scale = sizeScale(overallScore(rec, e, use, h.condIdx));
+  const meanSf = Math.max(floorSf, sizeMean(use) * scale);
+  if (j.preletAcc < meanSf) return null;
+  j.preletAcc -= meanSf;
+  const plate = stackForUse(rec, use)?.plateSf ?? open;
+  const want = Math.min(open, Math.max(floorSf, drawTenantSf(s, use, plate, open, scale)));
+  return { loi: writePreleaseLetter(s, rec, h, j.bbl, use, Math.round(want), j.deliverM, span), rec, h };
+}
+
+/**
+ * THE LETTER: the firm's covenant is its size and its term its own choice (the
+ * street's rules, chosenTermM / creditOfSize); it pays the building's market
+ * deal, effective, less the delivery-risk discount; the allowance is a shell's
+ * first-generation fit-out; free months carry the rest (letterTerms, the one
+ * net-effective rule). It opens at its most: the discount is its price for the
+ * risk it carries, and a firm pricing a risk does not hand it back for asking.
+ */
+export function writePreleaseLetter(s: GameState, rec: ParcelRecord, h: Holding, bbl: string, use: BuiltClass, sf: number, deliverM: number, spanM: number): LOI {
+  const discount = deliveryRiskDiscount(deliverM - s.month, spanM);
+  const sector = pickSector(s, use);
+  const name = pickName(s, sector);
+  const credit: Credit = sizeGrade(use, sf) ?? 1;
+  const termM = Math.round(chosenTermM(s.econ, credit, sector));
+  const postFace = currentAskPsfYr(rec, s.econ, h, use);
+  const postEff = postFace * (1 - currentPackage(s.econ, h, use));
+  const offerEff = postEff * discount;
+  const terms = letterTerms(postFace, offerEff, fitOutPsf(s, rec, h, use, termM, 1), termM, use);
+  const recovery = rollRecovery(s, use);
+  const loi: LOI = {
+    id: s.nextLoiId++, arrivedM: s.month, bbl, use, kind: "prelease", deliverM,
+    name, sector, credit, sf, rentPsf: terms.rentPsf, termM, tiPsf: terms.tiPsf, freeM: terms.freeM,
+    bumpPct: rollBumpPct(s, credit), net: recovery === "nnn", recovery,
+    // three months to answer, as any letter — never past the opening
+    expiresM: Math.min(deliverM, s.month + 3),
+  };
+  stampReservation(loi, offerEff, offerEff);
+  return loi;
+}
+
+/**
+ * ACCEPTING A PRE-LEASE: the paper goes on the job, and delivery signs it
+ * (dev.ts deliver: signLoi on the day, so the fit-out, commission and deposit
+ * move then, through the books, as for any lease). Returns an error, or null.
+ */
+export function commitPrelease(s: GameState, loi: LOI, rec: ParcelRecord): string | null {
+  const d = s.developments[loi.bbl];
+  if (!d) return "That building is no longer under construction.";
+  const use = (loi.use ?? "office") as BuiltClass;
+  const left = preleaseLeasable(rec, d, use) - (d.signed ?? []).reduce((a, x) => a + x.sf, 0);
+  if (left + 0.5 < loi.sf) return `${loi.name} wants ${Math.round(loi.sf).toLocaleString()} sf; only ${Math.max(0, Math.round(left)).toLocaleString()} sf is still unlet.`;
+  (d.signed ??= []).push({ sf: loi.sf, use, discount: 1, name: loi.name, loi: { ...loi } });
+  return null;
+}
+
+/**
+ * A COMPETITOR'S LEASING RULE ON A PRE-LEASE: the auto-lease desk's, exactly
+ * (autoAccept: the ask's net effective discounted over the wait for the next
+ * tenant, less the carry, at its own cost of money), with one counter at its
+ * ask as the desk makes. A firm has no owner to refer a major lease to: it is
+ * the owner.
+ */
+export function firmTakesPrelease(s: GameState, rec: ParcelRecord, h: Holding, loi: LOI, ratePct: number, distressed: boolean): boolean {
+  const rule = autoAccept(s, rec, h, loi, ratePct + (distressed ? DISTRESS_ADD_PCT : 0));
+  const market = loiMarket(s, rec, h, loi);
+  const neOf = () => loiMandateScore(loi, market) * Math.max(1, market);
+  if (neOf() + 0.005 >= rule.acceptNE) return true;
+  const rentPsf = autoCounterRent(loi, market, loi.tiPsf ?? 0, loi.freeM ?? 0, rule.askNE / Math.max(1, market));
+  if (!Number.isFinite(rentPsf)) return false;
+  const out = tenantCounterOutcome(s, rec, h, loi, { rentPsf, tiPsf: loi.tiPsf ?? 0, freeM: loi.freeM ?? 0, bumpPct: bumpOf(loi) });
+  return out !== "walked" && neOf() + 0.005 >= rule.acceptNE;
 }

@@ -416,7 +416,7 @@ export default function TopBar() {
                 <Stat label="Line left" value={usd(left)} n={left} bad={tight} w={72} keep drop={4}
                   // "LINE LEFT $167 drawn · 9.14% $71K" read as $71K drawn (playtest
                   // 2026-12-07): the chip now says what it is before its number.
-                  delta={drawn > 0 ? <span className={"tstat-of" + (tight ? " neg" : "")}>· used {usd(drawn)} at {rate.toFixed(2)}%</span> : null}
+                  delta={drawn > 0 ? <span className={"tstat-of tstat-used" + (tight ? " neg" : "")}>· used {usd(drawn)} at {rate.toFixed(2)}%</span> : null}
                   onClick={() => setPage("debt", "Line of credit")}
                   title={`Undrawn ${usd(left)} of ${usd(line)} revolver${drawn > 0 ? ` · ${usd(drawn)} drawn at ${rate.toFixed(2)}%` : ""}. Auto-draws on cash shortfall.`} />
               );

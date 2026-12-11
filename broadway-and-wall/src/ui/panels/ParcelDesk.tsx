@@ -1288,7 +1288,7 @@ function ParcelPanelInner({
             <div className="btn-row">
               <button
                 className={"btn" + (holding.broker ? " btn-on" : "")}
-                title="On more firms' shortlists while vacant: ~40% more letters on office and shops, little on sheds. No retainer. 6% of term base rent at signing (vs 4% new / 2% renewal in-house)."
+                title="On more firms' shortlists while vacant: roughly a fifth more letters, more on office and shops than sheds. No retainer. 6% of term base rent at signing (vs 4% new / 2% renewal in-house)."
                 onClick={() => useStore.getState().broker(selectedBBL, !holding.broker)}
               >
                 {holding.broker

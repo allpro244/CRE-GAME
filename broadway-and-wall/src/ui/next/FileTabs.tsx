@@ -150,7 +150,7 @@ export function LeasingPlan({ h, bbl }: { h: Holding; bbl: string }) {
       ], (v) => st.autoLease(bbl, v))}
       {seg("Broker", !!h.broker, [
         { v: false, label: "In-house", tip: "Your own people: 4% on a new lease, 2% on a renewal" },
-        { v: true, label: "Listing exclusive", tip: "~40% more letters on vacant office and shop space, little on sheds; 6% of base rent over the term when a lease signs" },
+        { v: true, label: "Listing exclusive", tip: "Roughly a fifth more letters on vacant space, more on office and shops than sheds; 6% of base rent over the term when a lease signs" },
       ], (v) => st.broker(bbl, v))}
       {seg("Letting", !!h.leasingHold, [
         { v: false, label: "Open", tip: "Lease space as tenants come" },

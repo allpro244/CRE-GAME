@@ -68,7 +68,7 @@ export default function StartMenu() {
               {resume && (
                 <button type="button" className="hm-continue" onClick={() => void continueRun()}>
                   <span className="hm-k">Continue</span>
-                  <span className="hm-town">{townName(resume.island, resume.seed)}</span>
+                  <span className="hm-town">{townName(resume.island, resume.seed)}{resume.ironman && <span className="hm-chip">ironman</span>}</span>
                   <span className="hm-meta mono">
                     {sizes.find((s) => s.id === resume.size)?.name ?? resume.size}
                     {" · "}{devs.find((x) => x.id === resume.dev)?.name ?? resume.dev}
@@ -83,7 +83,7 @@ export default function StartMenu() {
               )}
               <button type="button" className={"hm-new" + (resume ? "" : " hm-new-primary")} disabled={phase !== "menu"} onClick={() => setSetup(true)}>
                 <span className="hm-k">New game</span>
-                <span className="hm-new-line">A generated island or Manhattan · your firm · your seed</span>
+                <span className="hm-new-line">A new island or Manhattan</span>
                 <span className="hm-go">Set up ▸</span>
               </button>
               {loadError && <div className="start-err">{loadError}</div>}
@@ -112,15 +112,14 @@ export default function StartMenu() {
                 <div className="hm-box">
                   <div className="hm-box-head">Best runs</div>
                   <table className="hm-table">
-                    <thead><tr><th>Town</th><th className="num">Years</th><th className="num">Peak NW</th><th className="num">Best rank</th><th className="num">Goal</th></tr></thead>
+                    <thead><tr><th>Town</th><th className="num">Years</th><th className="num">Peak NW</th><th className="num">Best rank</th></tr></thead>
                     <tbody>
                       {runs.slice(0, 5).map((r) => (
                         <tr key={r.seed} title={r.setup ?? undefined}>
-                          <td className="hm-slot">{r.town}{!r.over && <span className="hm-chip">live</span>}</td>
+                          <td className="hm-slot">{r.town}{r.ironman && <span className="hm-chip">ironman</span>}{!r.over && <span className="hm-chip">live</span>}</td>
                           <td className="num mono">{r.years}</td>
                           <td className="num mono">{usd(r.peakNw)}</td>
                           <td className="num mono">{r.bestRank !== null ? `${ordinal(r.bestRank)} / ${r.of}` : "—"}</td>
-                          <td className="num mono">{r.goal ? (r.goalResult === "met" ? "✓" : r.goalResult === "missed" ? "✗" : "…") : ""}</td>
                         </tr>
                       ))}
                     </tbody>

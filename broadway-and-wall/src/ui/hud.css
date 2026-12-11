@@ -38,6 +38,9 @@
   letter-spacing: 0; text-transform: none;
   color: var(--text-3);
 }
+/* The revolver's drawn amount is money owed at a rate: read at a glance (owner, 2026-12-11: "too small"). */
+.app .tstat-of.tstat-used { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.app .tstat-of.tstat-used.neg { color: var(--neg); }
 .app .tstat-rank { font: 700 10px/1.3 var(--font-mono); letter-spacing: 0; }
 .app .tstat-rank.up { color: var(--pos); }
 .app .tstat-rank.down { color: var(--neg); }

@@ -820,7 +820,7 @@ export interface Holding {
    * rent and fit-out, each in months of rent per year of term. Each one set
    * here overrides the firm's (GameState.autoCaps); unset falls back to it.
    */
-  autoCaps?: { free?: number; ti?: number; mkt?: boolean };
+  autoCaps?: { free?: number; ti?: number; mkt?: boolean; maxSf?: number };
   /**
    * HOW LONG THIS SPACE HAS BEEN SITTING, in months, reset by any signature.
    *
@@ -5031,7 +5031,7 @@ export interface GameState {
    * year of term. Unset: net effective alone decides. A building's own caps
    * (Holding.autoCaps) override these.
    */
-  autoCaps?: { free?: number; ti?: number; mkt?: boolean };
+  autoCaps?: { free?: number; ti?: number; mkt?: boolean; maxSf?: number };
   /**
    * NEW BUILDINGS JOIN AUTO-LEASE: a building you buy (off the tape, off
    * market, at auction or by taking a note's collateral) closes on auto-lease.

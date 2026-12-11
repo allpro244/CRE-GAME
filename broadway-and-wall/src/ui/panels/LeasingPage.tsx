@@ -12,7 +12,7 @@ import {
   loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule,
   autoLeaseYear,
 } from "@/engine/leasing";
-import { FreeCapStepper, TiCapStepper } from "./AutoCapStepper";
+import { FreeCapStepper, TiCapStepper, SfLimitStepper } from "./AutoCapStepper";
 import { useSf } from "@/engine/mix";
 import { portfolioIndustries } from "@/engine/comps";
 import { INDUSTRY_LABEL } from "@/engine/market";
@@ -374,6 +374,11 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
             : "Off: the team can sign under market rent when the deal nets enough. Click so it never signs a lease under market rent."}>
             <button type="button" className={"btn btn-sm" + (caps.mkt ? " btn-on" : "")} aria-pressed={!!caps.mkt}
               onClick={() => setCaps({ ...caps, mkt: !caps.mkt })}>{caps.mkt ? "Market" : "Off"}</button>
+          </Opt>
+          <Opt label="Size limit" title={caps.maxSf
+            ? `The team auto-leases only space under ${caps.maxSf.toLocaleString()} sf; a letter for more comes to you. Major leases (a quarter of a building, 10,000 sf+) always come to you.`
+            : "Off: the team auto-leases any size, except major leases (a quarter of a building, 10,000 sf+), which always come to you."}>
+            <SfLimitStepper value={caps.maxSf} set={(maxSf) => setCaps({ ...caps, maxSf })} />
           </Opt>
           <Opt label="New buildings" title={newOn
             ? "Buildings you buy or build start on auto-lease. Click to disable."

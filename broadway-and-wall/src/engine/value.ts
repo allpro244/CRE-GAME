@@ -5813,7 +5813,18 @@ function termAndReversionParts(
   const vacN = vacSf > 0 ? Math.min(leaseUpGapNoiYr(rec, econ, h, vacSf), Math.max(0, gapF - gapT)) : 0;
   const gapC = gapT - gapF + vacN;
   const Df = D.flats, Dc = D.leases ?? Dm;
-  return { value: stabilised + gapF * Df + gapC * Dc - vacN * Dm, gapF, gapC, vacN, Df, Dc, Dm };
+  // THE EMPTY SPACE IS EMPTY FOR AS LONG AS THIS MARKET TAKES TO LET IT
+  // (2026-12-11), the months to let of the building's own tier
+  // (proforma.ts leaseUpMonthsOf on scoreVacOf): the clock every bidder
+  // reads for the same shortfall (propmarket.ts valueTo: vacGap x toLetY),
+  // the first lease-up's mark (leaseUpMark) and the index (leaseUpLossPv).
+  // It was held for Dm, the market's rent-gap duration (~3.1 years) whatever
+  // the market: measured, seed 12007 month 93, the player's under-let flats
+  // and empty shops appraised at 0.62-0.86 of a neutral buyer's own number
+  // and 0.58-0.66 of the street's best bid (one quantity, two answers).
+  const cls = rec.class as BuiltClass;
+  const vacY = vacN > 0 ? leaseUpMonthsOf(econ, cls, 0, 0, scoreVacOf(econ, cls, overallScore(rec, econ, cls, h.condIdx)), false) / 12 : 0;
+  return { value: stabilised + gapF * Df + gapC * Dc - vacN * vacY, gapF, gapC, vacN, Df, Dc, Dm };
 }
 
 function leaseUpMark(

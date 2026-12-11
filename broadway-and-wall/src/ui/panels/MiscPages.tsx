@@ -10,7 +10,7 @@ import { soundOn, setSoundOn, play } from "@/ui/Sounds";
 import { pendingTerm, glossId, glossaryEntries } from "@/ui/Glossary";
 import { Row } from "@/ui/panels/shared";
 import { themePref, setThemePref, type ThemePref } from "@/ui/theme";
-import { CLOCK_OPTIONS, describeSetup } from "@/engine/setup";
+import { CLOCK_OPTIONS, describeSetup, isIronman } from "@/engine/setup";
 
 export function PrimerPage() {
   const game = useStore((s) => s.game)!;
@@ -344,6 +344,7 @@ export function SettingsPage() {
 export function SavesPage() {
   const devGrant = useStore((s) => s.devGrant);
   const game = useStore((s) => s.game);
+  if (isIronman(game)) return <IronmanSaves />;
   return (
     <div>
       <SaveSlots />
@@ -354,6 +355,23 @@ export function SavesPage() {
           <button className="btn btn-sm" onClick={devGrant}>+ $100M testing capital</button>
           {game && <span className="dim mono" style={{ margin: "auto 0" }}>cash {usd(game.cash)}</span>}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * IRONMAN: the Saves page has nothing to offer but the fact of the one save.
+ * No naming, no loading, no export, no testing money (engine/setup.ts).
+ */
+function IronmanSaves() {
+  const auto = useStore((s) => s.autosave);
+  return (
+    <div className="page-section">
+      <div className="page-section-head">Ironman</div>
+      <div>One save, written by the game. Every decision stands.</div>
+      <div className="dim mono" style={{ marginTop: 6 }}>
+        {auto.err ? `Last save failed: ${auto.err}` : auto.month !== null ? `Saved ${monthLabel(auto.month)}` : "Not saved yet"}
       </div>
     </div>
   );

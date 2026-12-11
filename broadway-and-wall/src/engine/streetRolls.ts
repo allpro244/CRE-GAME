@@ -45,9 +45,9 @@
 import { noteLet } from "./letRecord";
 import { renewalAsk } from "./citygov";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
-import type { BuiltClass, Condition, Credit, Econ, GameState, Tenant } from "./types";
+import type { BuiltClass, Condition, Credit, Econ, GameState, PreLet, Tenant } from "./types";
 import { START_YEAR } from "./types";
-import { resolveRec, useRentableSf, overallScore, initialCondIdx, condIdxForGrade, useRentPsfYr, useOccupancy, N_BANDS, swingOf, locBandOf, locScoreOf, locationRentMult } from "./value";
+import { resolveRec, useRentableSf, overallScore, initialCondIdx, condIdxForGrade, useRentPsfYr, useOccupancy, N_BANDS, swingOf, locBandOf, locScoreOf, locationRentMult, openingCondIdx } from "./value";
 import { renewalRefreshShare, isCommercial, bumpOf, minLettableSf, streetLease, expenseLoadPsf, tenantExpensePsfYr, leaseBasis, pickSector, pickName, termBandM, depositFor, chosenTermM, useVacantSf, vacantSf } from "./leasing";
 import { gradeOf } from "./rivals";
 import { tickTenantFin, tenantInsolvent, BACKGROUND_FAIL, entrantMargin, rentCapacity, finGrade, revAnchor } from "./tenantBooks";
@@ -442,6 +442,30 @@ function firmHc(t: Tenant): number {
   return (t.hcRef ?? t.sf) * (t.staff ?? 1) / Math.max(0.2, t.staffSign ?? 1);
 }
 
+/**
+ * A FIRM'S PRE-LETS TAKE POSSESSION: each accepted letter becomes a street
+ * lease on its own face rent, term, free months and bump, from today, up to
+ * the rentable feet of its use (a physical bound). A street lease carries no
+ * cash allowance (signAt: the package is free months), and neither does this.
+ */
+function movePreleasedIn(s: GameState, rec: ParcelRecord, pre: PreLet[]): Tenant[] {
+  const out: Tenant[] = [];
+  const condIdx = openingCondIdx(rec.buildSpec ?? 0.5);
+  for (const p of pre) {
+    const l = p.loi;
+    const use = (l?.use ?? p.use) as BuiltClass;
+    if (!l || use === "multifamily") continue;
+    const left = useRentableSf(rec, use) - out.reduce((a, t) => a + (t.use === use ? t.sf : 0), 0);
+    const sf = Math.min(l.sf, left);
+    if (sf < Math.min(l.sf, minLettableSf(rec, use))) continue;
+    const mkt = useRentPsfYr(rec, s.econ, "good", use, condIdx);
+    const t = streetLease(s, rec, "good", condIdx, use, sf, { name: l.name, sector: l.sector, credit: l.credit }, mkt > 0 ? l.rentPsf / mkt : 1, l.termM, l.freeM);
+    t.bumpPct = bumpOf(l);
+    out.push(t);
+  }
+  return out;
+}
+
 /** Buildings join and leave the street. */
 export function syncStreetRolls(s: GameState, parcels: ParcelTable, bbls: string[]) {
   const e = s.econ;
@@ -450,6 +474,7 @@ export function syncStreetRolls(s: GameState, parcels: ParcelTable, bbls: string
   for (const bbl of bbls) {
     const rec = eligible(s, parcels, bbl);
     const has = e.streetRolls[bbl];
+    if (!rec || has) { if (e.preleased?.[bbl]) delete e.preleased[bbl]; }
     if (!rec) {
       if (has) {
         // Its firms are not demolished with it: the ones mid-lease go looking.
@@ -474,8 +499,13 @@ export function syncStreetRolls(s: GameState, parcels: ParcelTable, bbls: string
     // street, OPENING_YEARS before the game: every lease a player meets on
     // the first day — when it started, how long it runs, what it pays — is
     // one a firm signed at the market of the month it signed.
-    e.streetRolls[bbl] = { t: [] };
+    // ...UNLESS ITS FIRM PRE-LET IT (leasing.ts firmTakesPrelease): the
+    // tenants it signed while it went up move in on the paper they signed.
+    const pre = e.preleased?.[bbl];
+    if (pre) delete e.preleased![bbl];
+    e.streetRolls[bbl] = { t: pre ? movePreleasedIn(s, rec, pre) : [] };
   }
+  if (e.preleased && !Object.keys(e.preleased).length) delete e.preleased;
   // A seeker holding over in a building that has left the street goes with it (it was looking anyway).
   if (e.seekers) e.seekers = e.seekers.filter((k) => !k.from || !!e.streetRolls![k.from]);
   syncFlats(s, parcels, bbls, opening);

@@ -20,7 +20,9 @@ export function makeConserveBot(E, { seed, START }) {
   // the cash paths: no purchases, no debt, no leasing, no capex, no balloon.
   // Leasing at market and buying on a clock walks most of the ledger.
   for (const loi of [...g.lois]) {
-    const rec = E.resolveRec(parcels, g, loi.bbl), h = g.holdings[loi.bbl];
+    // a pre-lease is priced as the building it will be (its money moves at delivery)
+    const view = loi.kind === "prelease" ? E.letterView(g, parcels, loi) : null;
+    const rec = view?.rec ?? E.resolveRec(parcels, g, loi.bbl), h = view?.h ?? g.holdings[loi.bbl];
     if (!rec || !h) continue;
     const ask = E.managedRentPsfYr(rec, g.econ, h, loi.use) * E.staleDiscount(h.darkMs);
     const r = E.respondLOI(g, parcels, loi.id, loi.rentPsf >= ask * 0.92 ? "accept" : "pass");

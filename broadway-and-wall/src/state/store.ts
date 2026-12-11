@@ -42,6 +42,7 @@ import { periodRecap, firmTier, yearReview } from "@/engine/standing";
 import { generateFirmName } from "@/engine/firm";
 import { newGoal, goalVerdict, type GoalId } from "@/engine/goals";
 import type { GameSetup } from "@/engine/setup";
+import { isIronman } from "@/engine/setup";
 import { loadGame, saveGame, listSaves, deleteSave, clearAllSaves, prepareSaveForResume, REGION_SAVE_REFUSAL, type SaveMeta } from "@/engine/save";
 import { autosaveEvery } from "@/state/autosave";
 import { currentCity, currentSeed, setSeed, rerollCity, setCity, currentSize, setSize, currentDev, setDev, currentCash0, setCash0 } from "@/state/city";
@@ -92,6 +93,8 @@ export interface Resume {
   month: number;
   cash: number;
   savedAt: number;
+  /** The run plays under ironman save rules (engine/setup.ts). */
+  ironman?: boolean;
 }
 
 interface AppState {
@@ -809,10 +812,11 @@ const AUTO_SLOT = "auto";
  * and, mid-game, under "Yearly autosaves" on the Saves page (MiscPages YearlySaves).
  */
 const REWIND_KEEP = 5;
+const IRONMAN_MSG = "Ironman: the game keeps one save and every decision stands.";
 export const rewindPrefix = (seed: number) => `Auto · rewind ${seed} · `;
 const rewoundYears = new Set<string>();
 async function writeRewind(game: GameState) {
-  if (game.gameOver) return;
+  if (game.gameOver || isIronman(game)) return;   // ironman keeps one save and no past
   const pre = rewindPrefix(game.seed);
   const key = pre + (START_YEAR + Math.floor(game.month / 12));
   if (rewoundYears.has(key)) return;
@@ -2534,6 +2538,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   saveTo: async (slot) => {
     const { game } = get();
     if (!game) return;
+    if (isIronman(game)) { toast(IRONMAN_MSG, "err"); return; }
     // a save taken while the month is out would be the month before; and its
     // stamp is a write the hold would refuse after the file was already written
     if (simBusy()) { toast(HOLD_MSG, "err"); return; }
@@ -2552,6 +2557,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   },
 
   loadFrom: async (slot) => {
+    if (isIronman(get().game)) { toast(IRONMAN_MSG, "err"); return; }
     const hasCuts = (g: GameState | null | undefined) => !!g && (!!g.cutOrder?.length
       || (g.splits ?? []).some((sp) => sp.done));
     const { parcels } = get();
@@ -2634,6 +2640,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   devGrant: () => {
     const { game } = get();
     if (!game) return;
+    if (isIronman(game)) { toast(IRONMAN_MSG, "err"); return; }
     const g: GameState = { ...game, cash: game.cash + 100_000_000 };
     g.news = [{ q: g.month, kind: "info", text: "DEV: $100.0M of testing capital wired in. This never happens in the real game." }, ...g.news];
     set({ game: g });
@@ -2891,6 +2898,7 @@ async function resumeFromSlot(slot: string): Promise<Resume | null> {
     month: g.month,
     cash: g.cash,
     savedAt: Date.now(),
+    ...(isIronman(g) ? { ironman: true } : {}),
   };
 }
 

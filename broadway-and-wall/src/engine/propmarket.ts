@@ -714,6 +714,13 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
   // (2026-11-18: read off the seller, a good, 96%-let block of flats from an
   // estate was offered only to the town's distress funds and listed 42-45%
   // under its own appraisal — invariants, seed 4000).
+  const bids: Bid[] = [];
+  let n = 0;
+  // The room and the bids read the loan record and write none: one walk of it
+  // serves both (rivalDebt.ts withLoanIndex). The room's tickets read each
+  // firm's position, whose line asks its bank's room (deskRoom), and each ask
+  // outside the index walked the whole record again (perf, 2026-12-11).
+  withLoanIndex(s, () => {
   for (const r of livingRivals(s)) {
     if (r === seller || r.stressMs || r.failedM !== undefined || exiting(r)) continue;
     // THE LISTING BROKER CALLS ITS OWN BUYERS FIRST (beliefs.ts hearsOfListing).
@@ -728,11 +735,9 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     if (li.ask < ticketOf(s, parcels, r)) continue;
     room.push(r);
   }
-  const n = room.length;
-  const bids: Bid[] = [];
-  // The bids read the loan record and write none: one walk of it serves the room (rivalDebt.ts withLoanIndex).
+  n = room.length;
   const shared = newRoom(rec.bbl);
-  withLoanIndex(s, () => { for (const r of room) {
+  for (const r of room) {
     // a mandate with no plan for the building has no number: asked first (plans.ts boxAdmits)
     if (!boxAdmits(s, parcels, r, rec, view)) continue;
     // a marketed listing is valued only on one of its team's looks (tapeLook, step 6.25)
@@ -792,7 +797,8 @@ export function bidRound(s: GameState, parcels: ParcelTable, rec: ParcelRecord, 
     if (debt + draw > 0 && (r.aum ?? 0) > 0 && r.debt / r.aum! > ceiling) continue;
     if (debt > 0 && !deskWithRoom(s, r.id, debt, !!li.opening)) continue;
     bids.push({ r, max, bid, uw, afford, plan: lim.plan.label, kind: lim.plan.plan });
-  } });
+  }
+  });
   // EACH BIDDER SHADES AGAINST THE BIDDERS, NOT THE ROOM (2026-12-01). The
   // first-price shade (SHADE / n, Vickrey 1961) counts the bidders in the
   // sale; it was read off `room` — every firm that heard of the deed and whose
@@ -2393,6 +2399,12 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
   const seller = ownerOf(s, rec.bbl);
   const room: Rival[] = [];
   let inHand: Map<string, number> | undefined;
+  const bids: Bid[] = [];
+  let n = 0;
+  // The room and the bids read the loan record and write none: one walk of it
+  // serves every firm's line (rivalDebt.ts withLoanIndex), as in bidRound
+  // (perf, 2026-12-11: each firm's line walked the whole record again).
+  withLoanIndex(s, () => {
   for (const r of livingRivals(s)) {
     if (r === seller || r.stressMs || r.failedM !== undefined || exiting(r)) continue;
     // a firm whose mandate never buys dirt (a pension, a core fund, a
@@ -2402,8 +2414,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     if (dealRoom(s, r, rec.bbl, (inHand ??= inHandCounts(s, rec.bbl))) <= 0) continue;
     room.push(r);
   }
-  const n = room.length;
-  const bids: Bid[] = [];
+  n = room.length;
   const floor = li.floor ?? purseFloor(li);
   // a lot is bought with equity and the land desk's half-advance (debt.ts "land")
   const land = streetRefiProceeds(s, li.ask, 0, 0.95);
@@ -2427,6 +2438,7 @@ export function landBidRound(s: GameState, parcels: ParcelTable, rec: ParcelReco
     if (!(bid > 0)) continue;
     bids.push({ r, max, bid, uw: { V: max, r: 0, rE: 0, rd: land.ratePct / 100, w: a, g: 0 }, afford: aff });
   }
+  });
   bids.sort((x, y) => y.bid - x.bid);
   return { bids, n };
 }

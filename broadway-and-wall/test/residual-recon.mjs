@@ -99,7 +99,9 @@ for (const seed of SEEDS) {
       // the index, 90 (industrial +0.65%, retail -2.8%, both the lead); with
       // the lead too, 1.000000 on all 94. The tender alone at the ground's
       // cost: 56 of 94 (bid ratio p05 0.93 / p50 1.01 / p95 1.10).
-      const ground = E.siteGroundMult(bbl, g.seed);
+      // (the ground as the land prices it: value.ts recCostMult, since 245b547
+      // the lot's distance from the water, siteGroundMult)
+      const ground = rec.siteAt?.ground ?? 1;
       const atIndex = { ...g, econ: { ...g.econ, gcs: undefined } };
       const plan = E.planDevelopment(atIndex, parcels, bbl, sc.use, sc.floors, cov, "gmp",
         undefined, { ...(sc.product ? { product: sc.product } : {}), costMult: ground, leadM: E.PLAN_LEAD_M[sc.use] }, undefined, 0.5, sc.psf * rec.lotArea);

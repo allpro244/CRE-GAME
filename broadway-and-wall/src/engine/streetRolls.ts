@@ -48,7 +48,7 @@ import type { ParcelTable, ParcelRecord } from "@/data/types";
 import type { BuiltClass, Condition, Credit, Econ, GameState, Tenant } from "./types";
 import { START_YEAR } from "./types";
 import { resolveRec, useRentableSf, overallScore, initialCondIdx, condIdxForGrade, useRentPsfYr, useOccupancy, N_BANDS, swingOf, locBandOf, locScoreOf, locationRentMult } from "./value";
-import { renewalRefreshShare, isCommercial, bumpOf, minLettableSf, streetLease, expenseLoadPsf, tenantExpensePsfYr, leaseBasis, pickSector, pickName, termBandM, depositFor, chosenTermM, useVacantSf, vacantSf } from "./leasing";
+import { renewalRefreshShare, isCommercial, bumpOf, minLettableSf, streetLease, expenseLoadPsf, tenantExpensePsfYr, leaseBasis, pickSector, pickName, termBandM, depositFor, chosenTermM, useVacantSf, vacantSf, EXCLUSIVE_DRAW } from "./leasing";
 import { gradeOf } from "./rivals";
 import { tickTenantFin, tenantInsolvent, BACKGROUND_FAIL, entrantMargin, rentCapacity, finGrade, revAnchor } from "./tenantBooks";
 import { rng, rrange, reletMonths, recordDeal, FIRM_PROFILE, turnoverYr, priceLevel12, CONC_DEPTH, SECTOR_LABEL, SF_PER_JOB } from "./market";
@@ -809,11 +809,12 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
   // the same rule as a street building: its room, its fit with the quality
   // the firm shops for, how keen its post is against the market (shops and
   // sheds), how much of it is already let. The landlord is the player, who
-  // works the space at the desk's own pace (care 1). Its post is what the
+  // works the space at the desk's own pace (care 1), or a listing exclusive
+  // works it harder (care EXCLUSIVE_DRAW, leasing.ts). Its post is what the
   // player's desk asks, effective. It used to be a separate law —
   // absorption.ts leasingOdds, the building's capture of an aggregate
   // requirement — run beside the street's search.
-  type PCand = { bbl: string; rec: ParcelRecord; avail: number; sc: number; mkt: number; post: number; load: number; letShare: number; pos: ReturnType<typeof posOf>; book?: LandlordAsk };
+  type PCand = { bbl: string; rec: ParcelRecord; avail: number; sc: number; mkt: number; post: number; load: number; letShare: number; pos: ReturnType<typeof posOf>; book?: LandlordAsk; care: number };
   const playerCands: Partial<Record<Comm, PCand[]>> = {};
   for (const k of COMM) {
     const list: PCand[] = [];
@@ -829,7 +830,7 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
       const mkt = useRentPsfYr(rec, e, h.condition, k, condIdx);
       const post = currentAskPsfYr(rec, e, h, k) * (1 - currentPackage(e, h, k));
       if (!(mkt > 0) || !(post > 0)) continue;
-      list.push({ bbl: h.bbl, rec, avail, sc: overallScore(rec, e, k, condIdx), mkt, post, load: expenseLoadPsf(rec, e, h.condition, k, h.assessed), letShare: 1 - avail / Math.max(1, useRentableSf(rec, k)), pos: posOf(rec), book: h.ask?.[k] });
+      list.push({ bbl: h.bbl, rec, avail, sc: overallScore(rec, e, k, condIdx), mkt, post, load: expenseLoadPsf(rec, e, h.condition, k, h.assessed), letShare: 1 - avail / Math.max(1, useRentableSf(rec, k)), pos: posOf(rec), book: h.ask?.[k], care: h.broker ? EXCLUSIVE_DRAW : 1 });
     }
     playerCands[k] = list;
   }
@@ -841,7 +842,7 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
     if (!street) for (const p of playerCands[k] ?? []) {
       if (p.bbl === from || p.avail < Math.min(want * REQ_FIT[k], p.avail + 1)) continue;
       const keen = KEEN_POW[k] ? Math.min(4, Math.pow(p.mkt / Math.max(0.01, p.post), KEEN_POW[k])) : 1;
-      const w = Math.sqrt(p.avail) * Math.exp(-Math.abs(p.sc - q) / FIT_W) * keen * (0.85 + 0.15 * p.letShare);
+      const w = Math.sqrt(p.avail) * Math.exp(-Math.abs(p.sc - q) / FIT_W) * keen * p.care * (0.85 + 0.15 * p.letShare);
       if (w > 0) { cands.push({ p, avail: p.avail, w }); tot += w; }
     }
     // (the street's buildings with a `k` leg, `streetOf` — pure performance; changes no number)

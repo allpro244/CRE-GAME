@@ -3141,6 +3141,21 @@ export function loiNeedsPrincipal(s: GameState, l: LOI): boolean {
 // (A.CRE glossary "Leasing Commissions"; cove.is glossary, citing CBRE); an
 // exclusive agent at 6% is the top of that range.
 export const EXCLUSIVE_FEE = 0.06;
+/**
+ * WHAT THE SIX POINTS BUY: THE BUILDING'S DRAW ON THE TOUR BOOK, x1.45 while
+ * an exclusive holds it (streetRolls.ts shop, the player's candidates). A
+ * looking firm's broker draws its shortlist by each building's weight; a
+ * house with the listing sends the space to every shop in town and works the
+ * calls, so the building is shortlisted about 45% more often. What the firm
+ * then signs is untouched: the same value, the same post, the same no-loss
+ * test. Measured (tools/broker-draw.mjs, 4 cities x 24 months, space held
+ * empty): letters x1.43 on office, x1.39 on shops, x0.95 on sheds (not the
+ * tour cap; most likely a looking firm's shortlist already holds nearly every
+ * empty shed in town, which was not measured). It is the lift the exclusive was priced on when absorption.ts ran
+ * leasing (removed 2026-11-11, when the player's space joined the street's
+ * tour book, and the lift went with it while the fee stayed) [K].
+ */
+export const EXCLUSIVE_DRAW = 1.45;
 
 /**
  * WHAT A LEASING EXCLUSIVE COSTS, AND WHEN.
@@ -3154,7 +3169,7 @@ export const EXCLUSIVE_FEE = 0.06;
  * a new lease, 2% on a renewal — so an exclusive that added six on top would
  * be charging you twice for one transaction. The two or four extra points are
  * the entire price of the exclusive, and what they buy is the 45% lift in
- * tenant traffic that absorption.ts pays for it. Cheap to hold on a dead
+ * tenant traffic (EXCLUSIVE_DRAW, read by streetRolls.ts shop). Cheap to hold on a dead
  * building, expensive precisely when it works, which is the deal a landlord
  * actually signs.
  *

@@ -23,7 +23,7 @@ for (const pct of (process.env.PCTS ?? "-100,0,100").split(",").map(Number)) {
   const held = Object.keys(g.holdings);
   // empty them, so three years of letting happen at the ask under test
   for (const bbl of held) { const h = g.holdings[bbl]; h.tenants = []; if (h.occ !== undefined) h.occ = 0; }
-  for (const bbl of held) { g = E.setStance(g, bbl, E.askStanceOfPct(pct)); g = E.setAutoLease(g, parcels, bbl, true); }
+  for (const bbl of held) { g = E.setStance(g, bbl, E.askStanceOfPct(pct)); g = E.setAutoLease(g, parcels, bbl, true); const b = E.setBroker(g, parcels, bbl, true); if (!b.err) g = b.s; }
   const st = E.askPctOfStance(g.holdings[held[0]].stance);
   for (let m = 0; m < 36; m++) { // advanceQuarter runs one month
     if (g.gameOver) g = { ...g, gameOver: null, cash: 5e8 };

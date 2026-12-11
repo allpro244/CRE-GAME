@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useStore } from "@/state/store";
 import { OPS_SERVICE, OPS_PLAN } from "@/engine/types";
 import { resolveRec } from "@/engine/value";
+import { isCommercial } from "@/engine/leasing";
 import { AskNudge } from "./AskNudge";
 
 /**
@@ -20,7 +21,7 @@ export function HousePolicy() {
   const [stn, setStn] = useState<number>(cur.stance ?? 0);
   // resolveRec — delivered stock lives on game.built; parcels[].class stays
   // "land" for lots you developed, which made this card undercount the book
-  // on a developer portfolio.
+  // and disable whole-book exclusives on a developer portfolio.
   const parcels = useStore.getState().parcels;
   const built = Object.values(game.holdings).filter((h) => {
     if (h.groundLeased || game.merged?.[h.bbl]) return false;
@@ -28,6 +29,12 @@ export function HousePolicy() {
     return rec && rec.class !== "land" && (rec.bldgArea ?? 0) > 0;
   });
   const off = built.filter((h) => (h.stance ?? 0) !== stn || (h.service ?? 0) !== svc || (h.plan ?? 1) !== pln).length;
+  const commercial = built.filter((h) => {
+    const rec = parcels ? resolveRec(parcels, game, h.bbl) : null;
+    return rec && isCommercial(rec);
+  });
+  const commercialN = commercial.length;
+  const onHouse = commercial.filter((h) => h.broker).length;
   const dirty = svc !== cur.service || pln !== cur.plan || stn !== (cur.stance ?? 0);
   const Seg = <T extends number>(
     { label, value, set, opts, hint }:
@@ -69,6 +76,24 @@ export function HousePolicy() {
           onClick={() => opsPolicy({ service: svc, plan: pln, stance: stn })}>
           {off > 0 ? `Apply to all ${built.length} · ${off} differ` : "✓ All buildings"}
         </button>
+      </div>
+      {/* WHO WORKS THE PHONES, ALSO ONCE. An exclusive is a standing decision
+          about how the book is run. Flats are skipped rather than refused —
+          the engine already says a broker does not work multifamily. */}
+      <div className="ops-choice">
+        <span className="ops-choice-k has-gloss"
+          title="A listing house launches every empty suite to every tenant rep in town at once. No retainer: 6% of the base rent over the term of each new lease signed while it holds the file, instead of the 4% the tenant's broker is paid anyway; renewals stay at 2%. It does not negotiate or sign. It pays where space is fresh and plentiful.">
+          Exclusives
+        </span>
+        <span className="ops-choice-read mono">{onHouse} / {commercialN}</span>
+        <span className="seg">
+          <button className="btn btn-sm" disabled={commercialN === 0 || onHouse === commercialN}
+            title="Put a listing exclusive on every commercial building"
+            onClick={() => useStore.getState().brokerAll(true)}>All</button>
+          <button className="btn btn-sm" disabled={onHouse === 0}
+            title="End every listing exclusive"
+            onClick={() => useStore.getState().brokerAll(false)}>None</button>
+        </span>
       </div>
     </div>
   );

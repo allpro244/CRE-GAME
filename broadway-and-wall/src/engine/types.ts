@@ -4986,6 +4986,12 @@ export interface GameState {
    * A save from before this carried a single `exchange` (save.ts migrates it).
    */
   exchanges: Exchange1031[];
+  /**
+   * This month's purchases, at the price no live exchange took: a sale that
+   * closes later in the same month counts them as its replacement
+   * (actions.ts openExchange). Only the current month's entries are kept.
+   */
+  exchangeBuys?: { bbl: string; price: number; m: number }[];
   taxesPaid: number;
   /**
    * THE LOSS THAT SHELTERS NEXT YEAR. Depreciation exists to make a paper loss

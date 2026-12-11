@@ -5890,6 +5890,31 @@ function openingPlansDue(e: Econ, want: number): Record<BuiltClass, number> {
   for (const k of BUILT_CLASSES) due[k] = Math.round(rate * (w[k] / tot) * PLAN_LEAD_M[k]);
   return due;
 }
+/**
+ * THE FRAMES STANDING AT THE OPENING, by class (2026-12-11). `want` frames
+ * in all (crewCapacity, sized from the floor area a town has in the air:
+ * stock x COMPLETION_SHARE x the middle of BUILD_MONTHS, market.ts
+ * refPipeShare); class k's share of them is its share of that floor area
+ * [D, Little's law, the same terms]; largest remainder [M].
+ */
+function openingFramesDue(e: Econ, want: number): Record<BuiltClass, number> {
+  const due: Record<BuiltClass, number> = { office: 0, retail: 0, multifamily: 0, industrial: 0 };
+  const w: Record<BuiltClass, number> = { office: 0, retail: 0, multifamily: 0, industrial: 0 };
+  let tot = 0;
+  for (const k of BUILT_CLASSES) {
+    w[k] = Math.max(0, e.stock?.[k] ?? 0) * COMPLETION_SHARE[k] * (BUILD_MONTHS[k][0] + BUILD_MONTHS[k][1]) / 2;
+    tot += w[k];
+  }
+  if (!(tot > 0) || !(want > 0)) return due;
+  const q = BUILT_CLASSES.map((k) => (want * w[k]) / tot);
+  BUILT_CLASSES.forEach((k, i) => { due[k] = Math.floor(q[i]); });
+  let left = want - BUILT_CLASSES.reduce((a, k) => a + due[k], 0);
+  const order = BUILT_CLASSES.map((k, i) => ({ k, rem: q[i] - due[k] })).sort((a, b) => b.rem - a.rem);
+  for (const o of order) { if (left <= 0) break; due[o.k]++; left--; }
+  return due;
+}
+/** The present-market schemes the opening's walks have worked out, by firm and lot; live only inside seedOpeningPipeline. */
+let OPENING_SCHEMES: Map<string, ReturnType<typeof devScheme>> | null = null;
 /** The land memos of the past markets the opening's backdated looks visit, by month; live only inside seedOpeningPipeline. */
 let PAST_LAND_MEMOS: Map<number, LandMemoState> | null = null;
 
@@ -5934,7 +5959,13 @@ function openingProject(
     if (isCivicLand(s, bbl) || ownerOf(s, bbl)) continue;
     const rec = resolveRec(parcels, s, bbl);
     if (!rec || rec.class !== "land" || rec.lotArea < 1500) continue;
-    const ds0 = devScheme(s, r, rec);
+    // the firm's scheme on today's market: the same answer each class's walk
+    // reaches this lot, so it is worked out once (OPENING_SCHEMES); keyed by
+    // the firm's kind of money, which its first scheme can change (founderScheme)
+    const memoKey = `${r.id}|${r.capital}|${bbl}`;
+    const memo = OPENING_SCHEMES?.get(memoKey);
+    const ds0 = memo !== undefined ? memo : devScheme(s, r, rec);
+    OPENING_SCHEMES?.set(memoKey, ds0);
     if (!ds0) continue;
     const use: DevUse = ds0.use === "retail" && retailWantsMixed(rec) ? "mixed" : ds0.use;
     const lead = dominantOf(devMix(use));
@@ -5995,21 +6026,39 @@ export function seedOpeningPipeline(s: GameState, parcels: ParcelTable, bbls: st
   const quota = rankQuotas(want + planTotal, n);
   const frameQ = rankQuotas(want, n);
   const firms = Array.from({ length: n }, () => openingBuilderFirm(s));
-  const walks = firms.map((r) => ({ lots: canvass(s, parcels, bbls, r, bbls.length), at: 0 }));
+  // each class walks the firm's canvass from the top on its own cursor, so a
+  // lot passed over by one class is still there for the next
+  const walks = firms.map((r) => {
+    const lots = canvass(s, parcels, bbls, r, bbls.length);
+    return Object.fromEntries(BUILT_CLASSES.map((k) => [k, { lots, at: 0 }])) as Record<BuiltClass, { lots: string[]; at: number }>;
+  });
+  const framesDue = openingFramesDue(e, want);
   const owed = firms.map(() => 0);
   const got = firms.map(() => 0);
   PAST_LAND_MEMOS = new Map();
+  OPENING_SCHEMES = new Map();
   try {
-    // THE FRAMES STANDING: firm i's k-th of its f_i is (k + 1/2)/f_i of the
-    // way into its build — staggered over the build, the middle of each slice [D]
-    firms.forEach((r, i) => {
-      const f = Math.min(frameQ[i], quota[i]);
-      for (let k = 0; k < f; k++) {
-        const eq = openingProject(s, parcels, r, walks[i], { backdate: (k + 0.5) / f }, got[i] === 0);
-        if (eq === undefined) break;
-        owed[i] += eq; got[i]++;
+    // THE FRAMES STANDING, class by class (2026-12-11): class k's share of
+    // the frames is its share of the floor area a town has in the air
+    // (openingFramesDue), and the j-th of n_k is (j + 1/2)/n_k of the way into
+    // its build — staggered over the build, the middle of each slice [D]. Each
+    // goes to the next firm in rank with frames left on its share (then any
+    // firm, in rank), and starts only if that firm's scheme pencils. Before,
+    // the frames were one pool and the first class to pencil took all of it:
+    // a town opened with industrial at 4.7% of its stock and nothing else in
+    // the air, or office at twice its share and no flats.
+    const framesGot = firms.map(() => 0);
+    for (const k of BUILT_CLASSES) {
+      for (let j = 0; j < framesDue[k]; j++) {
+        const order = firms.map((_, i) => i).sort((a, b) => Number(framesGot[b] < frameQ[b]) - Number(framesGot[a] < frameQ[a]) || a - b);
+        for (const i of order) {
+          const eq = openingProject(s, parcels, firms[i], walks[i][k], { backdate: (j + 0.5) / framesDue[k], planClass: k }, got[i] === 0);
+          if (eq === undefined) continue;
+          owed[i] += eq; got[i]++; framesGot[i]++;
+          break;
+        }
       }
-    });
+    }
     // THE PLANS PENDING, class by class, the j-th of n_k decided (j + 1/2)/n_k
     // of a lead ago [D], each to the next firm in rank with projects left on
     // its quota (then any firm, in rank)
@@ -6017,14 +6066,14 @@ export function seedOpeningPipeline(s: GameState, parcels: ParcelTable, bbls: st
       for (let j = 0; j < due[k]; j++) {
         const order = firms.map((_, i) => i).sort((a, b) => Number(got[b] < quota[b]) - Number(got[a] < quota[a]) || a - b);
         for (const i of order) {
-          const eq = openingProject(s, parcels, firms[i], walks[i], { planAgo: (j + 0.5) / due[k], planClass: k }, got[i] === 0);
+          const eq = openingProject(s, parcels, firms[i], walks[i][k], { planAgo: (j + 0.5) / due[k], planClass: k }, got[i] === 0);
           if (eq === undefined) continue;
           owed[i] += eq; got[i]++;
           break;
         }
       }
     }
-  } finally { PAST_LAND_MEMOS = null; }
+  } finally { PAST_LAND_MEMOS = null; OPENING_SCHEMES = null; }
   // EACH FIRM'S MONEY AND TEAM (7.18) [D]: what is still to come on its
   // frames and plans, a year of its office (firmOverheadAnnual on its book)
   // and a year of its development team; its team by rank and size, one

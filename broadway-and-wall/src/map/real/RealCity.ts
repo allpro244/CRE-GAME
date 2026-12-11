@@ -1310,7 +1310,48 @@ const SKY_RES = Number(PROBE.get("skyres") ?? 0) || 0;
 const REFINE_FRAMES = 48;
 // every lit material learns the near shadow map before the first one is compiled (nearShadow.ts)
 const NEAR_SHADOW_OK = installNearShadowChunk() && !PROBE.has("nonear");
+/**
+ * SNOW LIES ON EVERYTHING THAT FACES THE SKY. The snowpack (cityVisuals
+ * snowCoverAt) used to reach the buildings as one colour lift on the flat
+ * roofs: every roof the same flat grey-white, and nothing else in the city
+ * touched. Now every lit surface above the street that faces up takes it:
+ * flat and pitched roofs (snow holds to ~60 degrees of pitch: up to a slope
+ * whose normal is 0.45 off the vertical), setbacks, parapets, canopies, the
+ * tops of cars, the crowns of trees. It lies unevenly, as snow does — wind
+ * scours some of a roof and drifts the rest — so a thin cover is a patchwork
+ * with the roof showing through and a deep one a near-continuous blanket.
+ * Settled snow: albedo ~0.8, a touch blue, matte (no metal, rough), and its
+ * surface is softer than the roof under it. The street itself is left to
+ * the ground materials (ploughed carriageways, shovelled walks: applyWeather).
+ * Shape parameters (the noise scales, the patchiness) set by eye.
+ */
+const SNOW_U = { bwSnow: { value: 0 } };
+const SNOW_GLSL = `
+#ifdef BW_SNOW
+if (bwSnow > 0.0) {
+  vec3 swp = vHazeP + cloudEye;
+  // (the eye space is the world's, unrotated: this normal is the world's)
+  float sUp = smoothstep(0.45, 0.8, normal.z);
+  float sAbove = smoothstep(0.5, 1.4, swp.z);
+  // where the wind leaves it and where it drifts: three scales of noise
+  float sN = 0.55 * cNoise(swp.xy * 0.3) + 0.3 * cNoise(swp.xy * 1.1 + vec2(3.1, 1.7)) + 0.15 * cNoise(swp.xy * 4.3 + vec2(7.7, 2.9));
+  float sD = bwSnow * 1.5 - 0.45 + (sN - 0.5) * 1.1;
+  // (a soft edge: between the bare patches and the blanket, a dusting)
+  float sK = smoothstep(-0.2, 0.4, sD) * sUp * sAbove;
+  if (sK > 0.0) {
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.86, 0.95) * (0.94 + 0.1 * sN), sK);
+    #ifdef STANDARD
+    roughnessFactor = mix(roughnessFactor, 0.82, sK);
+    metalnessFactor = mix(metalnessFactor, 0.0, sK);
+    #endif
+    normal = normalize(mix(normal, vec3(0.0, 0.0, 1.0), sK * 0.5));
+  }
+}
+#endif`;
+
 const hazed = new WeakSet<THREE.Material>();
+/** Lit materials that never carry lying snow (the sea, the street's own sheets). */
+const noSnow = new WeakSet<THREE.Material>();
 function addHaze(mat: THREE.Material) {
   if (hazed.has(mat)) return;
   hazed.add(mat);
@@ -1324,12 +1365,14 @@ function addHaze(mat: THREE.Material) {
   const ck = k0 === "bw-sea" ? "0.3" : "1.0";
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
-    Object.assign(sh.uniforms, HAZE, CLOUD, SKYLIGHT_U);
+    Object.assign(sh.uniforms, HAZE, CLOUD, SKYLIGHT_U, SNOW_U);
+    const snowy = !noSnow.has(mat) && k0 !== "bw-sea" && !m.isShadowMaterial;
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vHazeP;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvHazeP = mvPosition.xyz;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vHazeP;\nuniform vec3 hazeCol;\nuniform float hazeNear, hazeFar, hazeCap;" + CLOUD_GLSL + SKYLIGHT_GLSL)
+      .replace("#include <common>", (snowy ? "#define BW_SNOW\n" : "") + "#include <common>\nvarying vec3 vHazeP;\nuniform vec3 hazeCol;\nuniform float hazeNear, hazeFar, hazeCap, bwSnow;" + CLOUD_GLSL + SKYLIGHT_GLSL)
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + SNOW_GLSL)
       // Ultra: the sky's light, by how much of the sky this place sees
       // (skylight.ts), read a few metres out from the surface, in the air it faces
       .replace("#include <lights_fragment_begin>", "#include <lights_fragment_begin>\nfloat bwSo = 1.0;\n#if defined( RE_IndirectDiffuse )\nif (bwSkyOn > 0.0) { bwSo = bwSkyOpen(vHazeP + cloudEye + geometryNormal * 3.0 + vec3(0.0, 0.0, 0.5)); irradiance *= bwSo; }\n#endif")
@@ -1340,7 +1383,7 @@ function addHaze(mat: THREE.Material) {
       .replace("gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) );", "gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() * cloudSunlight(vHazeP + cloudEye, 1.0) ) );")
       .replace("#include <fog_fragment>", `{ float hz = smoothstep(hazeNear, hazeFar, length(vHazeP)) * hazeCap; ${mix} }\n#include <fog_fragment>`);
   };
-  mat.customProgramCacheKey = () => k0 + "+haze+cloud+sky" + (m.isShadowMaterial ? "s" : "");
+  mat.customProgramCacheKey = () => k0 + "+haze+cloud+sky+snow" + (m.isShadowMaterial ? "s" : "") + (noSnow.has(mat) ? "n" : "");
   mat.needsUpdate = true;
 }
 
@@ -8532,15 +8575,16 @@ export class RealCityLayer {
   private wetMat = addMirror(new THREE.MeshStandardMaterial({ color: 0x1e2329, roughness: 0.12, metalness: 0, transparent: true, opacity: 0, depthWrite: false }), true);
   private wetSheet: THREE.Mesh | null = null;
   private precip: THREE.LineSegments | null = null;
-  private precipKind: "" | "rain" | "snow" = "";
+  private precipKind: "" | "rain" = "";
   private wet = 0;
   /**
    * WEATHER YOU CAN SEE. The sky and the sun already followed it; now the
    * ground does. Overcast: shadows soften to a smudge. Rain: the streets and
    * footways go dark and glossy (a sheet of wet sheen over the ground,
-   * reflecting the sky) and rain streaks fall round the view. Snow: flakes
-   * drift down, and the footways, fields and rough grass whiten with the
-   * yards and lawns MapLibre paints (MapView) — the carriageways stay dark.
+   * reflecting the sky) and rain streaks fall round the view. Snow is shown
+   * lying, not falling: the footways, fields and rough grass whiten with the
+   * yards and lawns MapLibre paints (MapView), every up-facing surface above
+   * the street takes it (SNOW_GLSL) — the carriageways stay dark.
    */
   private applyWeather() {
     const oc = this.overcast;
@@ -8560,7 +8604,8 @@ export class RealCityLayer {
     }
     if (this.wetSheet) this.wetSheet.visible = this.wetMat.opacity > 0.001;
     // the falling stuff
-    const want = this.wet > 0 ? "rain" : this.snowing ? "snow" : "";
+    // rain falls; snow is shown lying, not falling (owner, 2026-12-11)
+    const want = this.wet > 0 ? "rain" : "";
     if (want !== this.precipKind) {
       if (this.precip) { this.scene.remove(this.precip); this.precip.geometry.dispose(); this.precip = null; }
       this.precipKind = want;
@@ -8568,14 +8613,14 @@ export class RealCityLayer {
         const N = 5000, B = 1, H = 2;
         const pos = new Float32Array(N * 6);
         let s2 = 12345; const rnd = () => (s2 = (s2 * 16807) % 2147483647) / 2147483647;
-        const len = want === "rain" ? 0.012 : 0.0015;
+        const len = 0.012;
         for (let i = 0; i < N; i++) {
           const x = (rnd() * 2 - 1) * B, y = (rnd() * 2 - 1) * B, z = rnd() * H;
           pos.set([x, y, z, x + len * 0.15, y, z + len], i * 6);
         }
         const g = new THREE.BufferGeometry();
         g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-        const mat = new THREE.LineBasicMaterial({ color: want === "rain" ? 0xbfc8d2 : 0xffffff, transparent: true, opacity: want === "rain" ? 0.45 : 0.9, depthWrite: false });
+        const mat = new THREE.LineBasicMaterial({ color: 0xbfc8d2, transparent: true, opacity: 0.45, depthWrite: false });
         this.precip = new THREE.LineSegments(g, mat);
         this.precip.frustumCulled = false;
         this.precip.visible = this.quality !== "low";
@@ -8602,13 +8647,11 @@ export class RealCityLayer {
     this.map?.triggerRepaint();
   }
   private snowGround = 0;
-  /** Flakes in the air this month (lying snow alone does not fall). */
-  private snowing = false;
   /** Each frame: the precipitation box follows the view and falls. */
   private stepPrecip(fx: number, fy: number, distM: number, t: number) {
     if (!this.precip) return;
     const B = Math.max(160, Math.min(900, distM * 0.7)), H = Math.max(120, Math.min(600, distM * 0.45));
-    const spd = this.precipKind === "rain" ? 14 : 1.6;
+    const spd = 14;
     const off = (t * spd) % H;
     this.precip.scale.set(B, B, H);
     this.precip.position.set(fx, fy, -off);
@@ -11418,7 +11461,7 @@ export class RealCityLayer {
     const cafe = this.inst.get("cafe");
     if (cafe) cafe.visible = this.month >= 3 && this.month <= 9;
     // evergreens keep their needles; a dusting of snow lightens them
-    this.pineMat.color.setRGB(0.1 + this.snow * 0.42, 0.2 + this.snow * 0.36, 0.12 + this.snow * 0.46);
+    this.pineMat.color.setRGB(0.1 + this.snow * 0.16, 0.2 + this.snow * 0.12, 0.12 + this.snow * 0.18);
     // the harbour goes cold through the winter, snow or not
     SEA.seaWinter.value = [1, 1, 0.65, 0.25, 0, 0, 0, 0, 0, 0.1, 0.45, 0.85][this.month];
     this.applyLight();
@@ -11433,8 +11476,8 @@ export class RealCityLayer {
   setWeather(kind: "clear" | "overcast" | "rain" | "snow", precipitation: number, overcast: number, cover?: number) {
     if (this.defer("setWeather", () => this.setWeather(kind, precipitation, overcast, cover))) return;
     const lying = cover ?? (kind === "snow" ? 0.35 + Math.max(0, Math.min(1, precipitation)) * 0.55 : 0);
-    this.snowing = kind === "snow";
     this.snow = Math.max(0, Math.min(1, lying));
+    SNOW_U.bwSnow.value = this.snow;
     this.overcast = Math.max(0, Math.min(1, overcast || 0));
     const pr = Math.max(0, Math.min(1, precipitation || 0));
     this.wet = kind === "rain" ? 0.5 + pr * 0.5 : 0;
@@ -11478,7 +11521,9 @@ export class RealCityLayer {
     // a dusting, not a blanket: January opens every campaign
     // snow lies on the flat roofs: tar and gravel is dark (albedo ~0.2) and
     // settled snow ~0.75, a touch blue; a thin cover lets the roof show through
-    this.roofMat.color.setRGB(0.21 + this.snow * 0.5, 0.205 + this.snow * 0.53, 0.20 + this.snow * 0.58);
+    // (the snow itself is laid by the shader on every up-facing surface:
+    // SNOW_GLSL; the tar and gravel under it keeps its own colour)
+    this.roofMat.color.setRGB(0.21, 0.205, 0.20);
     for (const m of this.roofMats.values()) m.color.copy(this.roofMat.color);
     for (const b of [...this.owned, ...this.selected]) this.refreshDeed(b);
     if (this.renderer) this.renderer.toneMappingExposure = this.toy ? 0.9 : 0.82;

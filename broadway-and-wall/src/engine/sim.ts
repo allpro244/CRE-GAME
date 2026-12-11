@@ -24,7 +24,7 @@ import { tickSales, tickListingAbsorption, tickBrokerCalls, tickGroundLeases, sa
 import { tickLeaseholds } from "./leasehold";
 import { stampYearMark, recordMarks } from "./standing";
 import { splitMonthCf } from "./jv";
-import { tickTalks, reconcileContracts } from "./acquire";
+import { tickTalks, reconcileContracts, approachLive, approachLastM } from "./acquire";
 import { tickLoan, productById, loanLender, stackPayoff, balloonLadder, drawLeaseUpReserve, leaseUpRoom, BALLOON_NOTICE_M, COVENANT_TRAIL_M } from "./debt";
 import { markSponsor } from "./sponsor";
 import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService, operatingReserve } from "./credit";
@@ -88,6 +88,10 @@ import { updateReputation } from "./reputation";
  * six months on the number, and immediately if the ground under it moves). A
  * year is how long a principal stays warm to a buyer they have already spoken
  * to before the conversation has to start again from a cold call.
+ *
+ * It now bounds only a REFUSAL's record. An open number lapses on its own
+ * window (acquire.ts approachLastM) and the sweep drops it then; keeping it
+ * the full year left a dead price on the desk for nine months.
  */
 export const APPROACH_LIFE_M = 12;
 
@@ -195,7 +199,7 @@ export function newGame(
     rivalNotes: [],
     totalLots: parcels ? Object.keys(parcels).length : 0,
     builtAtStart: parcels ? Object.values(parcels).filter((p) => p.class !== "land").length : 0,
-    exchange: null,
+    exchanges: [],
     taxesPaid: 0,
     loc: { balance: 0, drawnTotal: 0, interestPaid: 0 },
     books: [],
@@ -1184,8 +1188,7 @@ function tickMonth(
   // The 1031 clock: at the close of the window, whatever gain the replacement
   // bought did not cover is boot, and its share of the deferred tax is due —
   // all of it when nothing was bought (actions.ts applyExchangeReplacement).
-  if (s.exchange && s.month > s.exchange.deadlineM) {
-    const ex = s.exchange;
+  for (const ex of (s.exchanges ?? []).filter((e) => s.month > e.deadlineM)) {
     const recognised = Math.max(0, ex.rolledGain - (ex.rolled ?? 0));
     const tax = exchangeTaxAtRisk(ex);
     if (tax > 0) {
@@ -1193,15 +1196,16 @@ function tickMonth(
       s.taxesPaid = (s.taxesPaid ?? 0) + tax;
       logBooks(s, "taxes", tax);
     }
+    const sale = ex.what ? ` (${ex.what})` : "";
     s.news.unshift({
       q: s.month, kind: "warn",
       text: (ex.replaced ?? 0) > 0
-        ? `1031 window closed · ${money(ex.replaced ?? 0)} replaced of ${money(ex.minPrice)} · `
+        ? `1031 window closed${sale} · ${money(ex.replaced ?? 0)} replaced of ${money(ex.minPrice)} · `
           + `${money(recognised)} of gain recognised as boot · ${money(tax)} tax due.`
-        : `1031 window expired · ${money(tax)} deferred capital-gains tax now due.`,
+        : `1031 window expired${sale} · nothing bought · ${money(tax)} deferred capital-gains tax now due.`,
     });
-    s.exchange = null;
   }
+  if (s.exchanges?.length) s.exchanges = s.exchanges.filter((e) => s.month <= e.deadlineM);
 
   // holdings: collect NOI, run the debt stack, finish renovations
   let monthCF = 0;
@@ -1444,6 +1448,14 @@ function tickMonth(
   // appraisal beside it — which is exactly what it looked like from the panel.
   for (const [bbl, a] of Object.entries(s.approaches)) {
     if (s.month > a.q + APPROACH_LIFE_M) { delete s.approaches[bbl]; continue; }
+    // A NUMBER THAT HAS LAPSED IS NOT A CONVERSATION. Once the window on an
+    // ask or an open bid request closes (approachLive) nothing in the engine
+    // will close on it: buyOffMarket and counterOffMarket answer "That price
+    // has expired", and approachOwner refused a fresh call because a record
+    // was still there. The owner's number is gone; so is the record, and the
+    // phone works again. Only a refusal keeps a memory past its window, and it
+    // keeps it on its own clock (coldUntilM).
+    if (!a.refused && !approachLive(a, s.month)) { delete s.approaches[bbl]; continue; }
     if (a.refused || !a.ask) continue;
     const rec = resolveRec(parcels, s, bbl);
     if (!rec) continue;
@@ -2454,11 +2466,11 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
     // a file sits on the phone is noise — stop only when the conversation is
     // about to lapse and a decision is actually required.
     if (a.inbound && !a.refused && a.ask && canClose(a.ask, bbl)) {
-      const left = a.q + APPROACH_LIFE_M - s.month;
-      if (left <= 2) {
+      const left = approachLastM(a) - s.month;
+      if (left <= 1) {
         out.push({
           key: `broker:${bbl}:${a.q}`,
-          lastM: a.q + APPROACH_LIFE_M,
+          lastM: approachLastM(a),
           label: left <= 0
             ? "A broker's off-market file is lapsing this month"
             : `A broker's off-market file lapses in ${left} month${left === 1 ? "" : "s"}`,
@@ -2801,8 +2813,9 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
         label: `${addr(t.bbl)}: ${t.sellerName} is at ${money(t.theirPrice)}${t.final ? " — their final word" : ""} · ${idle}`,
       });
   }
-  if (s.exchange && s.exchange.deadlineM - s.month <= 2) {
-    out.push({ key: "exchange", label: `1031 clock: ${monthLabel(s.exchange.deadlineM)} deadline` });
+  for (const ex of s.exchanges ?? []) {
+    if (ex.deadlineM - s.month > 2) continue;
+    out.push({ key: `exchange:${ex.deadlineM}:${ex.what ?? ""}`, label: `1031 clock${ex.what ? ` (${ex.what})` : ""}: buy ${money(Math.max(0, ex.minPrice - (ex.replaced ?? 0)))} by ${monthLabel(ex.deadlineM)} or ${money(exchangeTaxAtRisk(ex))} of tax is due` });
   }
   for (const o of s.noteOffers ?? []) {
     // Somebody else's paper is an opportunity, not an obligation: it stops a

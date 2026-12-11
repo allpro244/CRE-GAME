@@ -151,7 +151,7 @@ export function tabCounts(g: GameState): TabCounts {
     + Object.values(g.holdings).filter((h) => h.sale?.offer || (h.sale?.bids ?? []).some((b) => !b.dropped)).length;
   // What happened THIS MONTH that was not routine.
   const news = g.news.filter((n) => n.q === g.month && (n.kind === "warn" || n.kind === "event")).length;
-  // Off-market files lapse twelve months after they land whether or not
+  // Off-market files lapse when their number does (approachLastM) whether or not
   // anybody read them, so they are counted like News: what wants an answer.
   const bcalls = liveBrokerCalls(g);
   const booksLive = (g.portfolios ?? []).filter((p) => !p.player).length

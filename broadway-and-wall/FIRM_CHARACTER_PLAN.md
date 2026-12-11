@@ -37,6 +37,15 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
 - Now the draw is the staffing share alone. The record is still kept and still read where a firm prices its own leasing.
 - `test/rival-parity.mjs`: with every firm's record forced to half the market's months, no firm draws above 1. On the old code the highest draw was 2.00.
 
+### 0c. In a credit squeeze a firm borrows what the desks write (done, 2026-12-11)
+- `rivals.ts acquisitionLoan` and `packageFinance` took a flat 0.82 off a firm's own leverage whenever creditIdx fell under 0.8 [none sourced]. The desks already size the squeeze (`streetRefiProceeds`: the windows, the standards, their appetite), the same quote the player's loan comes from. So the squeeze was counted twice, and for firms only.
+- Measured: creditIdx never fell under 0.8 in 20 years on 4 seeds (lowest 0.843, seed 4242), and the runs were identical before and after. The rule could only ever fire in a deeper crunch than these seeds produced.
+- `test/rival-parity.mjs`: with credit shut, a firm's loan on a deal where its own covenant binds is the desks' quote ($267,200 both; $219,104 on the old code).
+
+### Not simple, so not done here (measured in COMPETITOR_AUDIT.md)
+- **97% of firm refinancings land in the balloon month.** The cause is stated at rivals.ts tickMaturities: firm loans carry no prepayment terms, so an early refinance would be free. The fix is putting the product's prepayment terms on firm loans, as the player's loans already have (the lenders' step, BANKING.md).
+- **The distress cadence** (rivals.ts: a cushion of 0.4% of AUM, a sale every second month in arrears, a deed in lieu every third). Replacing it needs a cash forecast of the firm's own next months.
+
 ### 1. District knowledge, for both sides
 - Beliefs (beliefs.ts) are split by class and district. An owner reads exact numbers for its own buildings and districts, its broker's deals, and the lagged survey everywhere else.
 - Firms value buildings with it. The player's market pages show the player's own version, built on the same sources.

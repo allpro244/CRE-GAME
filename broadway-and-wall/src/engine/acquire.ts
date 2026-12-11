@@ -652,7 +652,18 @@ export const CLOSE_WINDOW_M = 3;
  */
 export function approachLive(a: { q: number; refused: boolean; ask?: number; askM?: number; reserve?: number } | undefined, month: number): boolean {
   if (!a || a.refused) return false;
-  return month < (a.askM ?? a.q) + CLOSE_WINDOW_M;
+  return month <= approachLastM(a);
+}
+/**
+ * The last month an owner's number (or an open "make me an offer") is good:
+ * the one date every screen prints and the month after which sim.ts drops the
+ * record. The record used to outlive the number by nine months (it lapsed at
+ * q + APPROACH_LIFE_M, the number at CLOSE_WINDOW_M), so a building sat on the
+ * desk showing a price whose only answer was "That price has expired" and an
+ * owner you could not ring again: one quantity, two answers.
+ */
+export function approachLastM(a: { q: number; askM?: number }): number {
+  return (a.askM ?? a.q) + CLOSE_WINDOW_M - 1;
 }
 /**
  * EARNEST MONEY, HARD ON SIGNATURE. One and a half per cent, which is what a

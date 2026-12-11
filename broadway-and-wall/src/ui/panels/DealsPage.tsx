@@ -6,7 +6,7 @@ import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { monthLabel, CREDIT_LABEL } from "@/engine/types";
 import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue, useRentableSf } from "@/engine/value";
-import { APPROACH_LIFE_M } from "@/engine/sim";
+import { approachLastM } from "@/engine/acquire";
 import { bumpOf, loiSigningCash, loiSigningCost, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/engine/leasing";
 import { counterFrom, exchangeTaxAtRisk, saleExchangeNote, sellerCashAtClose } from "@/engine/actions";
 import { usd, sf, pctSigned } from "@/ui/format";
@@ -445,7 +445,7 @@ export function DealsPage() {
       bbl,
       ask: a.ask,
       blind: a.ask === undefined && a.reserve !== undefined,
-      lapseM: a.q + APPROACH_LIFE_M,
+      lapseM: approachLastM(a),
     }))
     .sort((a, b) => a.lapseM - b.lapseM);
   const inbound = liveBrokerCalls(game);

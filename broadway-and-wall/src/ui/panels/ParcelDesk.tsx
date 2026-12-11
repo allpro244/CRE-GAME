@@ -1,7 +1,7 @@
 import { jobTrouble } from "@/engine/jobTrouble";
 import { stanceOf } from "@/engine/value";
 import { readMemo } from "@/ui/panels/PropertyOverview";
-import { CLOSE_WINDOW_M } from "@/engine/acquire";
+import { approachLive, approachLastM } from "@/engine/acquire";
 // Property panel shell — glance card + tab router for one selected deed.
 // Deal desks live in sibling modules so this file stays the wiring, not the warehouse:
 //   AcquireDesk   buy / sell / list / ground lease / disclosed roll / vacant possession
@@ -1067,7 +1067,7 @@ function ParcelPanelInner({
                 off={false}
               />
             </>
-          ) : appr && !appr.refused && appr.ask !== undefined ? (
+          ) : appr && !appr.refused && appr.ask !== undefined && approachLive(appr, game.month) ? (
             <>
               {/* A NUMBER THAT ARRIVED THE HARD WAY READS DIFFERENTLY.
                   `mode` says how the conversation opened and never changes, so
@@ -1085,7 +1085,7 @@ function ParcelPanelInner({
               <div className="grid">
                 <Row k="Owner's ask" v={usd(appr.ask)} strong />
                 <Row k="vs. appraisal" v={pctSigned(appr.ask / apMid(selectedBBL, value) - 1)} />
-                <Row k="Good until" v={monthLabel((appr.askM ?? appr.q) + CLOSE_WINDOW_M - 1)} />
+                <Row k="Good until" v={monthLabel(approachLastM(appr))} />
               </div>
               {/* Off-market has always been two acts: they name a number, you
                   counter it once, and only then is there a price to fund. The

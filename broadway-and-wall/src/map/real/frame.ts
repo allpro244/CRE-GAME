@@ -327,6 +327,7 @@ uniform float uBlur;       // the largest blur radius, px
 uniform float uFocus;      // the focus distance, metres
 uniform float uGrade;
 uniform float uToy;
+uniform float uWinter;     // snow lying, 0-1: the grade goes cold and crisp
 uniform float uClarity;
 ${POS_GLSL}
 vec3 tap(vec2 uv) { return texture2D(tFrame, clamp(uv, uTexel, 1.0 - uTexel)).rgb; }
@@ -376,6 +377,13 @@ void main() {
     g = mix(vec3(l), g, 1.0 + (0.22 + 0.26 * uToy) * uGrade);
     vec3 warm = mix(vec3(1.035, 1.0, 0.95), vec3(1.05, 1.0, 0.93), uToy);
     vec3 cool = mix(vec3(0.95, 0.99, 1.06), vec3(0.9, 0.97, 1.12), uToy);
+    // UNDER SNOW THE HIGHLIGHTS ARE WHITE, NOT CREAM. The warm lift the grade
+    // gives the brightest tones turned every snowfield beige; with snow lying
+    // the light end is held neutral-to-cold, the whole frame a little
+    // greyer (a winter day's colour), the shadows bluer.
+    warm = mix(warm, vec3(0.985, 1.0, 1.035), uWinter);
+    cool = mix(cool, cool * vec3(0.97, 0.995, 1.05), uWinter);
+    g = mix(g, vec3(l), 0.18 * uWinter);
     g *= mix(cool, warm, smoothstep(0.15, 0.75, l));
     g += uToy * (1.0 - smoothstep(0.0, 0.55, l)) * vec3(0.035, 0.05, 0.085);
     g = mix(g, g * g * (3.0 - 2.0 * g), (0.34 - 0.16 * uToy) * uGrade);
@@ -486,6 +494,8 @@ export function extendFar(m: THREE.Matrix4, focus: THREE.Vector3, distM: number,
 export class HdrFrame {
   /** The diorama look, as post.ts has it: 1 on, 0 the classic grade. */
   toy = 1;
+  /** Snow lying, 0-1 (the winter grade). */
+  winter = 0;
   /** Whether the sky and far shore are drawn behind the city (sky.ts). */
   sky: SkyState | null = null;
   private rt: THREE.WebGLRenderTarget | null = null;
@@ -544,7 +554,7 @@ export class HdrFrame {
       }),
       final: mk(FINAL_FRAG, {
         ...pos(), tFrame: { value: null }, uTexel: { value: new THREE.Vector2() }, uBlur: { value: 0 }, uFocus: { value: 500 },
-        uGrade: { value: 1 }, uToy: { value: 1 }, uClarity: { value: 0 },
+        uGrade: { value: 1 }, uToy: { value: 1 }, uWinter: { value: 0 }, uClarity: { value: 0 },
       }),
       hist: mk(HIST_FRAG, { ...pos(), tScene: { value: null }, tGround: { value: null }, uProj: { value: new THREE.Matrix4() }, uWK: { value: 1 }, uExposure: { value: 1 } }),
     };
@@ -757,6 +767,7 @@ export class HdrFrame {
     f.uBlur.value = this.aoView ? 0 : (4.5 + 2.5 * toy) * (h / 1000) * steep * Math.max(close, 0.6 * toy);
     f.uFocus.value = distM;
     f.uToy.value = toy;
+    f.uWinter.value = this.winter;
     f.uClarity.value = this.aoView ? 0 : 0.55 - 0.2 * toy;
     f.uGrade.value = this.aoView ? 0 : 1;
     this.pass(renderer, m.final, null);

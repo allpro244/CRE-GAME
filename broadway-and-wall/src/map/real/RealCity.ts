@@ -1326,25 +1326,79 @@ const NEAR_SHADOW_OK = installNearShadowChunk() && !PROBE.has("nonear");
  * Shape parameters (the noise scales, the patchiness) set by eye.
  */
 const SNOW_U = { bwSnow: { value: 0 } };
+// Snow, round two (owner, 2026-12-11: "looks like shit"). The first cut was a
+// flat white wash: every roof one smooth cream slab, the street untouched.
+// What makes snow read as snow, and what this now draws:
+//  - RELIEF. Snow is never a flat sheet: wind ripples it and drifts it into
+//    soft mounds. A height field (two scales of noise, metres to tens of
+//    metres) bends the normal, so the low sun picks out the ripples and the
+//    shaded side of each drift goes blue in the sky's light.
+//  - COLOUR. Fresh snow is the whitest thing in the city (albedo ~0.85-0.9,
+//    neutral to a touch blue). Under a deep cover it is near-continuous; a
+//    thin one is a patchwork whose bare parts still carry a frost.
+//  - THE STREET. Footways, kerbs, lots and plazas take it too (BW_SNOW_GROUND,
+//    each at its own share: a shovelled walk or a trodden plaza is grey slush
+//    and banks, a lot or yard lies under it); the carriageway is ploughed and
+//    stays dark.
+//  - WINDWARD WALLS. A northeaster plasters the walls that face it with a
+//    crust of snow, in streaks; the lee walls stay bare.
+//  - GLINTS. Close in, the odd crystal catches the sun.
+// Shape parameters (noise scales, shares, the glint threshold) set by eye.
 const SNOW_GLSL = `
 #ifdef BW_SNOW
 if (bwSnow > 0.0) {
   vec3 swp = vHazeP + cloudEye;
   // (the eye space is the world's, unrotated: this normal is the world's)
-  float sUp = smoothstep(0.45, 0.8, normal.z);
-  float sAbove = smoothstep(0.5, 1.4, swp.z);
-  // where the wind leaves it and where it drifts: three scales of noise
-  float sN = 0.55 * cNoise(swp.xy * 0.3) + 0.3 * cNoise(swp.xy * 1.1 + vec2(3.1, 1.7)) + 0.15 * cNoise(swp.xy * 4.3 + vec2(7.7, 2.9));
-  float sD = bwSnow * 1.5 - 0.45 + (sN - 0.5) * 1.1;
-  // (a soft edge: between the bare patches and the blanket, a dusting)
-  float sK = smoothstep(-0.2, 0.4, sD) * sUp * sAbove;
-  if (sK > 0.0) {
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.86, 0.95) * (0.94 + 0.1 * sN), sK);
-    #ifdef STANDARD
-    roughnessFactor = mix(roughnessFactor, 0.82, sK);
-    metalnessFactor = mix(metalnessFactor, 0.0, sK);
+  float sUp = smoothstep(0.35, 0.75, normal.z);
+  #ifdef BW_SNOW_GROUND
+  float sAbove = float(BW_SNOW_GROUND);
+  #else
+  float sAbove = smoothstep(0.4, 1.2, swp.z);
+  #endif
+  // where the wind leaves it and where it drifts
+  float sN = 0.5 * cNoise(swp.xy * 0.16) + 0.3 * cNoise(swp.xy * 0.62 + vec2(3.1, 1.7)) + 0.2 * cNoise(swp.xy * 2.4 + vec2(7.7, 2.9));
+  float sD = bwSnow * 1.7 - 0.55 + (sN - 0.5) * 1.0;
+  float sK = smoothstep(-0.15, 0.3, sD);
+  // a frost over the bare patches: under any cover nothing up-facing is quite bare
+  sK = max(sK, 0.4 * smoothstep(0.0, 0.5, bwSnow) * (0.55 + 0.45 * cNoise(swp.xy * 5.0 + vec2(1.3, 8.1))));
+  sK *= sUp * sAbove;
+  #ifndef BW_SNOW_GROUND
+  // the windward walls (the storm comes in from the north-east on this coast)
+  float sFace = max(0.0, dot(normal.xy, vec2(0.6, 0.8))) * (1.0 - sUp);
+  float sStreak = cNoise(vec2((swp.x - swp.y) * 0.9, swp.z * 0.35)) * 0.7 + cNoise(vec2((swp.x - swp.y) * 3.1, swp.z * 1.7)) * 0.3;
+  float sWall = sFace * smoothstep(0.45, 0.8, sStreak) * smoothstep(0.2, 0.8, bwSnow) * 0.55 * sAbove;
+  #else
+  float sWall = 0.0;
+  #endif
+  float sAll = clamp(sK + sWall, 0.0, 1.0);
+  if (sAll > 0.0) {
+    // the relief: ripples a couple of metres across on mounds of ten or so
+    vec2 sp = swp.xy;
+    float e = 0.3;
+    #define SH(q) (0.65 * cNoise((q) * 0.11 + vec2(4.0, 2.0)) * 9.0 + 0.35 * cNoise((q) * 0.9 + vec2(9.0, 5.0)) * 1.1)
+    vec2 sg = vec2(SH(sp + vec2(e, 0.0)) - SH(sp - vec2(e, 0.0)), SH(sp + vec2(0.0, e)) - SH(sp - vec2(0.0, e))) / (2.0 * e);
+    #undef SH
+    vec3 sNrm = normalize(vec3(-sg * 0.7, 1.0));
+    normal = normalize(mix(normal, sNrm, sK));
+    // fresh snow, and the grey of trodden slush on the ground
+    vec3 sCol = vec3(0.9, 0.93, 0.97) * (0.95 + 0.07 * sN);
+    #ifdef BW_SNOW_GROUND
+    sCol *= mix(0.78, 1.0, smoothstep(0.35, 0.7, cNoise(sp * 0.45 + vec2(2.2, 6.6))));
     #endif
-    normal = normalize(mix(normal, vec3(0.0, 0.0, 1.0), sK * 0.5));
+    diffuseColor.rgb = mix(diffuseColor.rgb, sCol, sAll);
+    #ifdef STANDARD
+    roughnessFactor = mix(roughnessFactor, 0.72, sAll);
+    metalnessFactor = mix(metalnessFactor, 0.0, sAll);
+    #endif
+    // glints, close in: a crystal at the mirror angle to the sun
+    float sDist = length(vHazeP);
+    if (sDist < 350.0 && sK > 0.5) {
+      vec2 cell = floor(sp * 9.0);
+      float hsh = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+      vec3 rv = reflect(normalize(vHazeP), normal);
+      float al = max(0.0, dot(rv, normalize(cloudSun)));
+      totalEmissiveRadiance += vec3(1.0, 0.98, 0.94) * step(0.985, hsh) * pow(al, 6.0) * 2.5 * (1.0 - sDist / 350.0) * sK;
+    }
   }
 }
 #endif`;
@@ -1352,6 +1406,9 @@ if (bwSnow > 0.0) {
 const hazed = new WeakSet<THREE.Material>();
 /** Lit materials that never carry lying snow (the sea, the street's own sheets). */
 const noSnow = new WeakSet<THREE.Material>();
+/** Ground materials that take the snow at street level, and how much of it (a shovelled walk less than a yard). */
+const groundSnow = new WeakMap<THREE.Material, number>();
+function snowsOver<M extends THREE.Material>(m: M, share: number): M { groundSnow.set(m, share); return m; }
 function addHaze(mat: THREE.Material) {
   if (hazed.has(mat)) return;
   hazed.add(mat);
@@ -1371,7 +1428,7 @@ function addHaze(mat: THREE.Material) {
       .replace("#include <common>", "#include <common>\nvarying vec3 vHazeP;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvHazeP = mvPosition.xyz;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", (snowy ? "#define BW_SNOW\n" : "") + "#include <common>\nvarying vec3 vHazeP;\nuniform vec3 hazeCol;\nuniform float hazeNear, hazeFar, hazeCap, bwSnow;" + CLOUD_GLSL + SKYLIGHT_GLSL)
+      .replace("#include <common>", (snowy ? "#define BW_SNOW\n" : "") + (snowy && groundSnow.has(mat) ? "#define BW_SNOW_GROUND " + groundSnow.get(mat)!.toFixed(2) + "\n" : "") + "#include <common>\nvarying vec3 vHazeP;\nuniform vec3 hazeCol;\nuniform float hazeNear, hazeFar, hazeCap, bwSnow;" + CLOUD_GLSL + SKYLIGHT_GLSL)
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + SNOW_GLSL)
       // Ultra: the sky's light, by how much of the sky this place sees
       // (skylight.ts), read a few metres out from the surface, in the air it faces
@@ -1383,7 +1440,7 @@ function addHaze(mat: THREE.Material) {
       .replace("gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) );", "gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() * cloudSunlight(vHazeP + cloudEye, 1.0) ) );")
       .replace("#include <fog_fragment>", `{ float hz = smoothstep(hazeNear, hazeFar, length(vHazeP)) * hazeCap; ${mix} }\n#include <fog_fragment>`);
   };
-  mat.customProgramCacheKey = () => k0 + "+haze+cloud+sky+snow" + (m.isShadowMaterial ? "s" : "") + (noSnow.has(mat) ? "n" : "");
+  mat.customProgramCacheKey = () => k0 + "+haze+cloud+sky+snow" + (m.isShadowMaterial ? "s" : "") + (noSnow.has(mat) ? "n" : "") + (groundSnow.has(mat) ? "g" + groundSnow.get(mat) : "");
   mat.needsUpdate = true;
 }
 
@@ -2106,21 +2163,21 @@ export class RealCityLayer {
   private meadowMat = grassMaterial("rough");
   /** The open ground of a built lot (round 25): a mown lawn, plaza paving, a paved yard, an asphalt work yard. */
   private lotLawnMat = grassMaterial("lawn");
-  private lotPlazaMat = new THREE.MeshStandardMaterial({ roughness: 0.8, envMapIntensity: 0.25, vertexColors: true });
-  private lotPaveMat = new THREE.MeshStandardMaterial({ roughness: 0.9, envMapIntensity: 0.2, vertexColors: true });
-  private lotWorkMat = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.15, vertexColors: true });
+  private lotPlazaMat = snowsOver(new THREE.MeshStandardMaterial({ roughness: 0.8, envMapIntensity: 0.25, vertexColors: true }), 0.6);
+  private lotPaveMat = snowsOver(new THREE.MeshStandardMaterial({ roughness: 0.9, envMapIntensity: 0.2, vertexColors: true }), 0.95);
+  private lotWorkMat = snowsOver(new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.15, vertexColors: true }), 0.8);
   private gravelMat: THREE.MeshStandardMaterial | null = null;
   private lotMat(name: string): THREE.Material | undefined {
     return name === "lot:lawn" ? this.lotLawnMat : name === "lot:plaza" ? this.lotPlazaMat : name === "lot:pave" ? this.lotPaveMat : name === "lot:work" ? this.lotWorkMat
       : name === "lot:meadow" ? this.meadowMat : name === "lot:earth" ? this.lotEarthMat : undefined;
   }
   /** bare earth on an empty lot: a worn path, a garden's beds (tone in vertex colour) */
-  private lotEarthMat = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.1, vertexColors: true });
+  private lotEarthMat = snowsOver(new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.1, vertexColors: true }), 0.95);
   /** The parks (park revamp): striped turf, gravel walks, a paved round, market setts, and their furniture. */
   private turfMat = turfMaterial();
-  private walkMat = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.15, vertexColors: true });
-  private parkPlazaMat = new THREE.MeshStandardMaterial({ roughness: 0.8, envMapIntensity: 0.25, vertexColors: true });
-  private settsMat = new THREE.MeshStandardMaterial({ roughness: 0.85, envMapIntensity: 0.2, vertexColors: true });
+  private walkMat = snowsOver(new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.15, vertexColors: true }), 0.85);
+  private parkPlazaMat = snowsOver(new THREE.MeshStandardMaterial({ roughness: 0.8, envMapIntensity: 0.25, vertexColors: true }), 0.75);
+  private settsMat = snowsOver(new THREE.MeshStandardMaterial({ roughness: 0.85, envMapIntensity: 0.2, vertexColors: true }), 0.7);
   private parkVcMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, vertexColors: true });
   /** the unmown corners of a big common, and the wildflowers in them (May to September) */
   private meadowParkMat = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.1, vertexColors: true });
@@ -7225,7 +7282,7 @@ export class RealCityLayer {
       m.receiveShadow = true; this.scene.add(m);
     }
     if (lotGravel.count) {
-      this.gravelMat = new THREE.MeshStandardMaterial({ map: this.gravelTex(), roughness: 1, envMapIntensity: 0.15 });
+      this.gravelMat = snowsOver(new THREE.MeshStandardMaterial({ map: this.gravelTex(), roughness: 1, envMapIntensity: 0.15 }), 0.95);
       const m = new THREE.Mesh(lotGravel.geometry(), this.gravelMat);
       m.receiveShadow = true; this.scene.add(m);
     }
@@ -8104,13 +8161,15 @@ export class RealCityLayer {
       }
     }
     if (pave.count) {
-      this.paveMat = new THREE.MeshStandardMaterial({ map: this.pavingTex(), roughness: 0.86, envMapIntensity: 0.25 });
+      // the footway: shovelled to a path, banked at the kerb
+      this.paveMat = snowsOver(new THREE.MeshStandardMaterial({ map: this.pavingTex(), roughness: 0.86, envMapIntensity: 0.25 }), 0.8);
       const m = new THREE.Mesh(pave.geometry(), this.paveMat);
       m.receiveShadow = true;
       this.scene.add(m);
     }
     if (kerb.count) {
-      const m = new THREE.Mesh(kerb.geometry(), new THREE.MeshStandardMaterial({ color: 0x9a968f, roughness: 0.75, side: THREE.DoubleSide, envMapIntensity: 0.25 }));
+      // (the plough throws its bank up against the kerb)
+      const m = new THREE.Mesh(kerb.geometry(), snowsOver(new THREE.MeshStandardMaterial({ color: 0x9a968f, roughness: 0.75, side: THREE.DoubleSide, envMapIntensity: 0.25 }), 1));
       m.receiveShadow = true;
       this.scene.add(m);
     }
@@ -8593,7 +8652,8 @@ export class RealCityLayer {
     if (this.paveMat) {
       this.paveMat.roughness = 0.86 - this.wet * 0.55;
       const k = 1 - this.wet * 0.28;
-      this.paveMat.color.setRGB(k + (1.25 - k) * snowG, k + (1.25 - k) * snowG, k + (1.28 - k) * snowG);
+      // (snow on the footway is the shader's: SNOW_GLSL, BW_SNOW_GROUND)
+      this.paveMat.color.setRGB(k, k, k);
     }
     this.wetMat.opacity = this.wet * 0.18;
     if (this.wetMat.opacity > 0 && !this.wetSheet) {
@@ -8633,17 +8693,10 @@ export class RealCityLayer {
     this.lotLawnMat.color.lerp(new THREE.Color(1.15, 1.17, 1.2), snowG * 0.85);
     this.turfMat.color.lerp(new THREE.Color(1.15, 1.17, 1.2), snowG * 0.85);
     this.meadowParkMat.color.lerp(new THREE.Color(1.1, 1.12, 1.15), snowG * 0.75);
-    for (const m of [this.walkMat, this.parkPlazaMat, this.settsMat]) { m.color.lerp(new THREE.Color(1.25, 1.27, 1.32), snowG * 0.7); m.roughness = 0.9 - this.wet * 0.5; }
+    for (const m of [this.walkMat, this.parkPlazaMat, this.settsMat]) m.roughness = 0.9 - this.wet * 0.5;
     this.cropMat.color.lerp(new THREE.Color(1.15, 1.17, 1.2), snowG * 0.85);
-    // the lots round the buildings: a gravel lot or a yard lies under the
-    // snow; an areaway or a plaza is shovelled to a trodden grey; a work yard
-    // is ploughed into ridges. These carry their tone in vertex colour, so
-    // the material colour lifts it toward snow rather than replacing it.
-    const lift = (m: THREE.MeshStandardMaterial | null, k: number) => m?.color.setRGB(1 + snowG * k, 1 + snowG * k * 1.02, 1 + snowG * k * 1.06);
-    if (this.gravelMat) this.gravelMat.color.setRGB(1, 1, 1).lerp(new THREE.Color(1.5, 1.53, 1.58), snowG * 0.85);
-    lift(this.lotPaveMat, 0.7); lift(this.lotPlazaMat, 0.45); lift(this.lotWorkMat, 0.6);
-    // bare earth is dark, so it takes a longer lift to lie under the same snow
-    lift(this.lotEarthMat, 2.6);
+    // (the lots round the buildings, the footways, plazas and kerbs take the
+    // snow in the shader, each at its own share: SNOW_GLSL, BW_SNOW_GROUND)
     this.map?.triggerRepaint();
   }
   private snowGround = 0;
@@ -11515,6 +11568,11 @@ export class RealCityLayer {
     this.hemi.intensity = (this.toy ? 0.98 : 0.74) + this.overcast * 0.25;
     this.hemi.color.setRGB(this.toy ? 0.62 : 0.66, this.toy ? 0.77 : 0.78, this.toy ? 1.0 : 0.98);
     this.hemi.groundColor.setRGB(0.6, 0.5, 0.38);
+    // snow on the ground throws back a bright, cool light into every shadow
+    // (albedo ~0.85 against pavement's ~0.2): the undersides and the shade go
+    // lighter and bluer
+    this.hemi.groundColor.lerp(new THREE.Color(0.78, 0.83, 0.9), this.snow * 0.8);
+    this.post.winter = this.frame.winter = this.snow;
     this.scene.environmentIntensity = 0.5;
     // snow lies on the roofs
     // tar and gravel is dark (albedo ~0.2); snow lifts it toward white

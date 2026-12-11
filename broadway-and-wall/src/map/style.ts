@@ -46,6 +46,28 @@ const hexMix = (a: string, b: string, k: number) => {
   return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, "0")).join("");
 };
 /**
+ * THE MAP'S OWN GROUND UNDER SNOW. The yards and parks were already snowed
+ * (blocksPaint, parksPaint); the footways, kerbs, park walks, open land,
+ * paved yards and the beach kept their summer tan and laced every white
+ * block with a beige ring. Each layer's colour under a full cover, and the
+ * colour it is blended from (a representative of its own: a layer whose
+ * colour is an expression goes back to that expression once the snow is
+ * gone; MapView keeps it). Shovelled walks and park paths are trodden to a
+ * grey-white so they still read; a kerb is the plough's bank.
+ */
+export const SNOW_GROUND: { layer: string; prop: string; from: string; to: string }[] = [
+  { layer: "sidewalk", prop: "fill-color", from: "#d2cfc6", to: "#dfe5ec" },
+  { layer: "curb", prop: "line-color", from: "#b9b5ab", to: "#f0f3f7" },
+  { layer: "park-paths", prop: "line-color", from: "#e3dbbe", to: "#c9d0d8" },
+  { layer: "land", prop: "fill-color", from: "#e2ddd0", to: "#e8edf4" },
+  { layer: "paveland", prop: "fill-color", from: "#bab5a6", to: "#d4dae2" },
+  { layer: "beach", prop: "fill-color", from: "#cdbb92", to: "#dfe2e2" },
+];
+export function snowGroundColour(from: string, to: string, snow: number): string {
+  return hexMix(from, to, Math.max(0, Math.min(1, snow)));
+}
+
+/**
  * THE PONDS FREEZE. A park pond or a mill pond is still water a few feet deep:
  * in a New York or Boston January it ices over, and snow lies on the ice.
  * `ice` 0-1 (MapView: a deep winter with snow lying). Returns the fill and

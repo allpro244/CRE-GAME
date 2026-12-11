@@ -128,7 +128,15 @@ check(!(minNw < 0 && minNwCash > 0), `net worth never goes negative while there 
 // desk. What is left between them is the filled roll's term and reversion and
 // the fill cheque's per-foot rates, a few per cent.
 {
-  const pre = { ...start.pre, econ: g.econ, month: g.month };
+  // At today's rent, as the appraisal reads it: the desk underwrites the rent
+  // the trade expects (proforma.ts underwritingEcon, rentExp), a forecast,
+  // which is not the question here. The desk prices the building as it opens
+  // (2026-12-11): it read a bare lot's record, worn grade B, and the good
+  // grade's centre cap. What is left on this seed's job (-8.7%): the desk's
+  // forward vacancy against today's, and a job that cost more than it is
+  // worth assessed at its cost until the revaluation (dev.ts) — the owner's
+  // tax bill over the market's, held as a gap.
+  const pre = { ...start.pre, econ: { ...g.econ, rentExp: { ...g.econ.rentIdx } }, month: g.month };
   const q = E.planDevelopment(pre, parcels, lot, start.use, start.fl, 0.6, "gmp");
   const desk = q ? q.stabNoi / (q.exitYield / 100) - q.leaseUp - (q.leaseUpForgone ?? 0) : NaN;
   const raw = E.ownedValueParts(g, rec, h, parcels).value;

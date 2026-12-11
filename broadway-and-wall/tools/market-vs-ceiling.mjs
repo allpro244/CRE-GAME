@@ -51,6 +51,10 @@ for (let m = 0; m < MONTHS; m++) {
       // the runner-up at that landlord's post, the runner-up's post and how far it would come down
       ...(l.tourRead ? { tPost: l.tourRead.post / mkt, joint: l.tourRead.joint / mkt, altJoint: l.tourRead.altJoint !== undefined ? l.tourRead.altJoint / mkt : null,
         altPost: l.tourRead.altPost !== undefined ? l.tourRead.altPost / mkt : null, altGive: l.tourRead.altGive !== undefined ? l.tourRead.altGive / mkt : null, taste: l.tasteU ?? null } : {}),
+      // ...and the firm's worth in parts (worth = tourMkt x cap x fit x ff - dist; joint = worth + exp - post - move + taste),
+      // the money terms as shares of the shown market, the multipliers as they are
+      ...(l.tourRead?.why ? (({ mkt: tm, ff, worth, move, cap, fit, dist, exp, taste }) => ({ w: { tourMkt: tm / mkt, ff, cap, fit,
+        worth: worth / mkt, dist: dist / mkt, exp: exp / mkt, move: move / mkt, tasteSf: taste / mkt } }))(l.tourRead.why) : {}),
       vac: g.econ.cityVac?.[l.use] ?? null, dark: h.darkMs ?? 0 });
   }
   if (g.month % 12 === 0) years.push({ y: g.month / 12, vac: { ...(g.econ.cityVac ?? {}) }, eff: { ...(g.econ.effRentIdx ?? {}) } });

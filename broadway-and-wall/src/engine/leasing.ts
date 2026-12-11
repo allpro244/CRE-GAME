@@ -3863,7 +3863,7 @@ export function letterTerms(postFace: number, eff: number, fitPsf: number, termM
  * post unmoved this is the street's deal on the tour's own numbers exactly.
  */
 export function tourOpen(
-  opt: { joint: number; post: number; res: number; u?: number },
+  opt: { joint: number; post: number; res: number; u?: number; why?: NonNullable<LOI["tourRead"]>["why"] },
   alt: { joint: number; post: number; res: number } | undefined,
   postEff: number,
   /** the share of the gap to the landlord's reservation the firm holds back in its first letter (streetRolls.ts holdBack) */
@@ -3872,7 +3872,8 @@ export function tourOpen(
   const now = postEff === opt.post ? opt : { post: postEff, res: opt.res * (postEff / opt.post), joint: opt.post + opt.joint - postEff };
   const res = firmWalkAway(now, alt);
   const r4 = (x: number) => +x.toFixed(4);
-  const read = { post: r4(now.post), joint: r4(now.joint), ...(alt ? { altJoint: r4(alt.joint), altPost: r4(alt.post), altGive: r4(alt.post - alt.res) } : {}) };
+  const read = { post: r4(now.post), joint: r4(now.joint), ...(alt ? { altJoint: r4(alt.joint), altPost: r4(alt.post), altGive: r4(alt.post - alt.res) } : {}),
+    ...(opt.why ? { why: Object.fromEntries(Object.entries(opt.why).map(([k, v]) => [k, r4(v)])) as NonNullable<LOI["tourRead"]>["why"] } : {}) };
   if (now.joint + now.post - now.res < 0) return { bid: 0, res, tasteU: opt.u, read };
   const settle = dealEff(now, alt);
   const open = settle - Math.max(0, settle - now.res) * hold;

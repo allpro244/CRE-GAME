@@ -44,7 +44,7 @@ import { landSaleComps } from "./comps";
 import { LandComps } from "./LandComps";
 import { gradeOf, ownerOf } from "@/engine/rivals";
 import { FirmLink } from "@/ui/FirmLink";
-import { sellerOf, sellerText, lastMonthOf, approachLive, DEPOSIT_PCT, CLOSE_WINDOW_M, settleRead } from "@/engine/acquire";
+import { sellerOf, sellerText, lastMonthOf, approachLive, approachLastM, DEPOSIT_PCT, settleRead } from "@/engine/acquire";
 type SettleRead = ReturnType<typeof settleRead>;
 import { negId } from "@/engine/negotiation";
 import { streetView } from "@/engine/firmDeals";
@@ -106,8 +106,13 @@ function phaseOf(game: GameState, parcels: ParcelTable, bbl: string, listed: boo
     if (cold) return { k: "cold", msg: coldRefuseMsg(cold) };
     return t ? { k: "talks", t } : { k: "listed" };
   }
+  // A LAPSED NUMBER IS NOT A NUMBER. The engine drops the record the month
+  // after its window (sim.ts sweep), and until then a named ask past
+  // approachLastM is answered "That price has expired" by every button the
+  // named card would draw, so it reads as lapsed, with a fresh call on offer.
+  if (appr && !appr.refused && !approachLive(appr, game.month)) return { k: "blindCold", a: appr };
   if (appr && !appr.refused && appr.ask !== undefined) return { k: "named", a: appr };
-  if (appr && !appr.refused) return approachLive(appr, game.month) ? { k: "blind", a: appr } : { k: "blindCold", a: appr };
+  if (appr && !appr.refused) return { k: "blind", a: appr };
   if (appr && appr.refused) {
     // the door's own clock when the refusal recorded one (approachOwner reads the same two numbers)
     const reopenM = Math.max(appr.q + 6, appr.coldUntilM !== undefined ? appr.coldUntilM : 0);
@@ -903,7 +908,7 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
           <div className="pf-buy-talk">
             <div className="pf-buy-talk-row"><span>Owner's ask</span><b>{usd(a.ask!)}</b></div>
             <div className="pf-buy-talk-row"><span>vs appraisal</span><b>{signedPc(a.ask! / Math.max(1, ap.mid) - 1)}</b></div>
-            <div className="pf-buy-talk-row"><span>Good until</span><b>{monthLabel((a.askM ?? a.q) + CLOSE_WINDOW_M - 1)}</b></div>
+            <div className="pf-buy-talk-row"><span>Good until</span><b>{monthLabel(approachLastM(a))}</b></div>
           </div>
           {!a.countered ? (
             <>
@@ -926,7 +931,7 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
           <div className="pf-buy-say">The owner will not name a price. Bid blind: drag the handle.</div>
           <div className="pf-buy-talk">
             <div className="pf-buy-talk-row"><span>Asking price</span><b>Not disclosed</b></div>
-            <div className="pf-buy-talk-row"><span>Open until</span><b>{monthLabel((a.askM ?? a.q) + CLOSE_WINDOW_M - 1)}</b></div>
+            <div className="pf-buy-talk-row"><span>Open until</span><b>{monthLabel(approachLastM(a))}</b></div>
             {probes > 0 && <div className="pf-buy-talk-row"><span>Bids made</span><b className={probes >= 3 ? "pf-warn" : ""}>{probes}{a.lastBid ? ` · last ${usd(a.lastBid)}` : ""}</b></div>}
           </div>
           <div className="pf-dim pf-buy-small">Above their reserve: a deal at your bid. Just below: they may name an ask. Well below: declined. Far below: talks end.{probes >= 2 ? ` ${probes} bids so far; their patience is limited.` : ""}</div>
@@ -941,7 +946,7 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
       const probes = a.probes ?? 0;
       return (
         <>
-          <div className="pf-buy-say">{probes > 0 ? `Last bid ${a.lastBid ? usd(a.lastBid) : "—"}.` : "No bid made."} The conversation went cold after 6 months.</div>
+          <div className="pf-buy-say">{probes > 0 ? `Last bid ${a.lastBid ? usd(a.lastBid) : "—"}.` : "No bid made."} The window closed; the owner will take a fresh call.</div>
           <div className="pf-lever-acts"><button type="button" className="btn" onClick={() => st().approach(bbl)}>Approach again</button></div>
         </>
       );

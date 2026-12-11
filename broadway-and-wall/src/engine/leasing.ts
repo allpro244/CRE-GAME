@@ -10,7 +10,7 @@ import type { Approach, AutoLeaseEntry, BuiltClass, Condition, Credit, GameState
 import { autoLeaseOnClose, START_YEAR } from "./types";
 import { raiseAlert, logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, madopt, memoCheck, sameData, sameSupply, supplyStamp, type SupplyStamp, clonePlain } from "./types";
 import type { Econ, Tenant } from "./types";
-import { rng, rrange, recordDeal, openingVac, CONC_DEPTH, industryStress, industryPull, INDUSTRY_LABEL, noteTenantSfChange, reletMonths, reletLag, labourSlack, RENT_BASE, turnoverYr } from "./market";
+import { rng, rrange, recordDeal, openingVac, CONC_DEPTH, industryStress, industryPull, INDUSTRY_LABEL, noteTenantSfChange, reletMonths, labourSlack, RENT_BASE, turnoverYr, makeReadyMonths } from "./market";
 
 const clampL = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** Bare clamp so tools/rails.mjs can see the block-premium guards. */
@@ -886,6 +886,31 @@ export function stampApproaches(s: GameState, parcels: ParcelTable) {
   }
 }
 
+/**
+ * THE LISTING COMES WITH THE DEED (2026-12-11): the seller's asking-rent book
+ * (StreetRoll.ask), the age of the space it has on offer (vac / vsf) and the
+ * suites still being made ready (ready), read off the street's roll that is
+ * still standing at the closing, onto the buyer's holding. streetRolls.ts
+ * syncStreetRolls carries the player's to the street the same way on a sale.
+ * The space has been on the market as long as it has, and is as ready as it
+ * is, whoever owns it. Before, a purchase restarted the dark clock and opened
+ * the book at the street's asking, and a sale opened the buyer's book at the
+ * comps with every suite in make-ready showable at once: measured, a player's
+ * office 62% let was 100% let the month after its sale.
+ */
+export function takeStreetListing(s: GameState, rec: ParcelRecord, holding: Holding): void {
+  const roll = s.econ.streetRolls?.[rec.bbl];
+  if (!roll) return;
+  if (roll.ask) holding.ask = clonePlain(roll.ask);
+  if (roll.vac) holding.askVac = { ...roll.vac };
+  if (roll.vsf) holding.askVsf = { ...roll.vsf };
+  const ready = (roll.ready ?? []).filter((r) => r.readyM > s.month);
+  if (ready.length) {
+    holding.makeReady = [...(holding.makeReady ?? []).filter((r) => r.readyM > s.month),
+      ...ready.map((r) => ({ sf: r.sf, readyM: r.readyM, use: r.use, blockId: blockIdForSf(rec, holding, r.use, r.sf) }))];
+  }
+}
+
 export function genRentRoll(s: GameState, rec: ParcelRecord, holding: Holding, distressed = false, settle = true) {
   // The private stream, keyed on the parcel and on whether this is the
   // distressed reading of it — a receiver's building is a different roll, and
@@ -969,6 +994,8 @@ function buildRentRoll(s: GameState, rec: ParcelRecord, holding: Holding, distre
       if (settle) moveDeposit(s, holding, c.deposit ?? 0);
     }
     assignTenantFloors(rec, holding.tenants);
+    // ...and the listing with them, on a conveyance (takeStreetListing)
+    if (settle) takeStreetListing(s, rec, holding);
     blocksOf(rec, holding);
     return;
   }
@@ -1688,21 +1715,20 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // defaulted forfeited it when they went, and is not in this list.
       const returned = movedOut.reduce((sum, t) => sum + (t.deposit ?? 0), 0);
       if (returned > 0) moveDeposit(s, h, -returned);
-      // Downtime is the expensive half of rollover and nobody underwrites it
-      // honestly. A suite handed back in a soft office market is dark for the
-      // better part of a year: demo, demise, permit, market, build out.
-      // How long a suite sits dark is how many tenants are looking per vacant
-      // foot of its use (reletLag: movers and the unhoused queue over the
-      // space actually empty), not the cycle's label and not a gap to any
-      // vacancy norm.
-      const soft = reletLag(s.econ, dominantUse(rec));
+      // Downtime is the expensive half of rollover, and it is two things: the
+      // make-ready (demo, demise, paint, systems) before the suite can be
+      // shown, then the months it waits for a firm to choose it. The second
+      // is the tour book's (streetRolls.ts `shop`), the same search every
+      // street suite waits through; only the first is off the market here,
+      // on the street's clock (market.ts makeReadyMonths). It was
+      // reletMonths x reletLag (search included) x a 0.7-1.4 draw, so the
+      // player's suites sat unshowable 3-12 months against the street's 3.
       // Downtime is a property of the SPACE, not the building: a shop relets
       // faster than a floor, and each turns on its own clock.
-      const lagFor = (u: BuiltClass | undefined) => reletMonths(u ?? dominantUse(rec));
       const entries = movedOut.map((mo) => ({
         sf: mo.sf,
         use: mo.use,
-        readyM: q + Math.max(1, Math.round(lagFor(mo.use ?? dominantUse(rec)) * soft * rrange(s, 0.7, 1.4, "leasing"))),
+        readyM: q + makeReadyMonths((mo.use ?? dominantUse(rec)) as BuiltClass),
         blockId: blockIdForSf(rec, h, (mo.use ?? dominantUse(rec)) as BuiltClass, mo.sf),
       }));
       const down = Math.max(...entries.map((e) => e.readyM - q));
@@ -1812,7 +1838,8 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         logBooks(s, "capex", merge, h.bbl);
         partnerFunds(s, h, merge);
       }
-      const down = Math.max(2, Math.round((rec.class === "office" ? 6 : 4) * rrange(s, 0.8, 1.5, "leasing")));
+      // the suite a failed tenant left turns on the same clock as any other (market.ts makeReadyMonths); it was 4-6 months x a 0.8-1.5 draw
+      const down = makeReadyMonths((t.use ?? dominantUse(rec)) as BuiltClass);
       h.makeReady = [...(h.makeReady ?? []), {
         sf: t.sf, readyM: q + down, use: t.use,
         blockId: blockIdForSf(rec, h, (t.use ?? dominantUse(rec)) as BuiltClass, t.sf),
@@ -3293,7 +3320,7 @@ export function answerAsk(
     const oldSf = t.sf;
     t.sf -= freed;
     h.makeReady = [...(h.makeReady ?? []), {
-      sf: freed, readyM: next.month + 3, use: t.use,
+      sf: freed, readyM: next.month + makeReadyMonths(use), use: t.use,
       blockId: blockIdForSf(rec, h, use, freed),
     }];
     // they now fit what they hold — the same headcount over less space
@@ -4196,7 +4223,7 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
       t.sf = l.sf;
       setSuiteFit(t, Math.min(suiteFit(t), 1));
       h.makeReady = [...(h.makeReady ?? []), {
-        sf: freed, readyM: s.month + 3, use: t.use,
+        sf: freed, readyM: s.month + makeReadyMonths((t.use ?? dominantUse(rec)) as BuiltClass), use: t.use,
         blockId: blockIdForSf(rec, h, (t.use ?? dominantUse(rec)) as BuiltClass, freed),
       }];
     } else if (l.sf > t.sf) {

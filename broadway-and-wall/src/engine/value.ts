@@ -1995,6 +1995,9 @@ const LAND_SCALARS = [
   "taxMult", "govStamp",
   // the plans on file by lot (dev.ts syncFiledPlans bumps it when `filedAt` is rewritten)
   "filedStamp",
+  // the tender a typical builder expects by the job's size (contractors.ts
+  // expectedTenders, struck monthly): every residual's hard cost reads it
+  "tenderExp",
 ] as const;
 const LAND_CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 const LAND_MKT_LEN = LAND_SCALARS.length + LAND_DICTS.length * (1 + LAND_CLASSES.length);
@@ -2071,7 +2074,8 @@ function landMarketSame(econ: Econ, s: unknown[]): boolean {
     && is(s[15], e.priceLevel)
     && is(s[16], e.taxMult)
     && is(s[17], e.govStamp)
-    && is(s[18], e.filedStamp))) return false;
+    && is(s[18], e.filedStamp)
+    && is(s[19], e.tenderExp))) return false;
   let d: Record<string, unknown> | undefined | null;
   d = e.locIdxMeanBy;
   if (s[19] !== (d ? 1 : 0) || !(is(s[20], d?.office) && is(s[21], d?.retail) && is(s[22], d?.multifamily) && is(s[23], d?.industrial))) return false;

@@ -71,6 +71,7 @@ import { purseOf, partnerShare, routeProceeds, taxShare } from "./vehicles";
 import { settleSyndications, reviewSyndications } from "./syndicate";
 import { tickRaises } from "./raise";
 import { updateReputation } from "./reputation";
+import { strikeExpectedTenders } from "./contractors";
 
 
 /**
@@ -2060,6 +2061,8 @@ function tickMonth(
   reconcileSupplyQueue(s, parcels);
   // a lot folded into a site after the loan desks' tick: its owner's note was paid at that sale
   retireFoldedLoans(s, parcels);
+  // the tender a typical builder expects by the job's size, on the books as the month closes (the land residual's hard cost)
+  strikeExpectedTenders(s);
   // THE MONTH CLOSES THE SAME WAY HOWEVER MANY MONTHS ARE RUN. Both used to
   // sit in advanceMonth only, so a Year or Skip click (advanceUntilAttention,
   // which ticks one copy in place month after month) closed its months

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useStore } from "@/state/store";
-import { blocksPaint, parksPaint, pondPaint, groundGrain, composeStyle, gameLayers, landLensColor, lightSpec, LIVE_DEMAND, resolveBaseStyle, skySpec } from "./style";
+import { blocksPaint, parksPaint, pondPaint, SNOW_GROUND, snowGroundColour, groundGrain, composeStyle, gameLayers, landLensColor, lightSpec, LIVE_DEMAND, resolveBaseStyle, skySpec } from "./style";
 import type { BuildingVolume } from "./volume";
 import { RealCityLayer } from "./real/RealCity";
 import { mergeLotFeatures } from "./real/siteRing";
@@ -1822,6 +1822,8 @@ export default function MapView() {
   }, [paintSig, mapReady, layerGen]);
 
   const gameMonth = useStore((s) => s.game?.month ?? 0);
+  /** The map's own ground colours before any snow was laid on them (style.ts SNOW_GROUND). */
+  const snowOrig = useRef(new Map<string, unknown>());
   const visualGame = useStore.getState().game;
   const cityVisual = visualGame
     ? cityVisualState(visualGame)
@@ -1838,6 +1840,15 @@ export default function MapView() {
     const snowLying = cityVisual.snowCover;
     if (map?.getLayer("blocks")) map.setPaintProperty("blocks", "fill-color", blocksPaint(LEAF[mo], snowLying) as never);
     if (map?.getLayer("parks")) map.setPaintProperty("parks", "fill-color", parksPaint(snowLying) as never);
+    // the footways, kerbs, walks, open land and beach under the snow (style.ts SNOW_GROUND)
+    if (map) {
+      for (const g of SNOW_GROUND) {
+        if (!map.getLayer(g.layer)) continue;
+        const key = g.layer + "|" + g.prop;
+        if (!snowOrig.current.has(key)) snowOrig.current.set(key, map.getPaintProperty(g.layer, g.prop));
+        map.setPaintProperty(g.layer, g.prop, (snowLying < 0.02 ? snowOrig.current.get(key) : snowGroundColour(g.from, g.to, snowLying)) as never);
+      }
+    }
     // the ponds ice over in a deep winter (December to February) once snow
     // has lain long enough to say the cold has set in
     {

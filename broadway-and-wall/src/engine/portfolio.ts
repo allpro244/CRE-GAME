@@ -29,7 +29,7 @@ import { logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert
 import { firmShort } from "./firm";
 import { rrange } from "./market";
 import { sweepLocIdleCash } from "./credit";
-import { leaveDeedCond, ownedHoldingValue, ownedHoldingNoiYr, resolveRec, holdingNOIYr, asIfOwned, rentableSf, useRentableSf, inPlace } from "./value";
+import { leaveDeedCond, ownedHoldingValue, ownedHoldingNoiYr, resolveRec, holdingNOIYr, asIfOwned, rentableSf, useRentableSf, inPlace, asOutsider, marketAppraisal } from "./value";
 import { depositsOn, settleDeedPayablesAtExit } from "./leasing";
 import { recordComp } from "./comps";
 import { EXCHANGE_WINDOW_M, transferGroundLeaseOffBook, saleProceedsToSeller } from "./actions";
@@ -42,7 +42,7 @@ import { hash01 } from "./hash";
 import { packageCanClose, packageFinance } from "./portfoliosale";
 import { financePackage } from "./rivalDebt";
 import { logFirm } from "./firmLog";
-import { BUY_CLOSING } from "./propmarket";
+import { BUY_CLOSING, dealView, packageBids } from "./propmarket";
 
 const clone = (s: GameState): GameState => cloneState(s);
 
@@ -921,8 +921,11 @@ export function tickPortfolio(s: GameState, parcels: ParcelTable) {
       if (s.workouts?.[bbl] || s.holdings[bbl].sale) continue;
       const rec = resolveRec(parcels, s, bbl);
       if (!rec || rec.class === "land") continue;
-      const h = s.holdings[bbl];
-      if (occOf(rec, h) < 0.8) continue;   // they want the good ones
+      // THEY WANT THE GOOD ONES, as the street sees them (FIRM_CHARACTER_PLAN
+      // step 0): the let share an outsider reads off the building, not your
+      // rent roll, which nobody outside has seen (value.ts hiddenFromStreet).
+      const seen = asOutsider(() => dealView(s, rec, bbl, Math.max(1, marketAppraisal(s, rec, bbl, undefined, parcels))));
+      if (!seen || !(seen.occ >= 0.8)) continue;
       // A slice is wholly on one book: the fund's deeds and the sponsor's are
       // two sellers, and an approach for a mix would land the GP in the same
       // conflict listPortfolio refuses.
@@ -934,16 +937,22 @@ export function tickPortfolio(s: GameState, parcels: ParcelTable) {
     const best = bestKey ? [bestKey[0].split("\u0000")[0], bestKey[1]] as const : undefined;
     if (best && best[1].length >= 3) {
       const bbls = best[1].slice(0, 6);
+      // your own desk's marks, for the alert's comparison (what you see)
       const q = portfolioQuote(s, parcels, bbls);
-      // An unsolicited approach is a real bid, not a lowball — they are
-      // paying for the right to not compete for it. That premium is the
-      // entire reason to answer the phone. Only a firm that could write it
-      // rings.
-      const price = Math.round(q.indicative * rrange(s, 1.0, 1.09));
-      const who = q.indicative > 0 ? ringers.filter((r) => packageCanClose(s, parcels, r, bbls, price)) : [];
+      // ITS OWN NUMBER, AS AN OUTSIDER (FIRM_CHARACTER_PLAN step 0). The
+      // caller values the slice deed by deed on its own underwriting, the
+      // way it bids for any book (propmarket.ts packageBids), from what the
+      // street can see of your buildings, and bids what the field would make
+      // it pay were the book marketed (shadedBid over the firms that could
+      // close it). Its pressure to deploy is already in its number (bidderOf:
+      // deployDiscountPp). It was your own appraisal times a drawn 1.00-1.09.
+      const bids = asOutsider(() => packageBids(s, parcels, bbls));
+      const ring = new Set(ringers.map((r) => r.id));
+      const who = bids.filter((b) => ring.has(b.r.id) && packageCanClose(s, parcels, b.r, bbls, b.bid));
       if (who.length) {
         // The most pressed fund rings: the one closest to its deadline.
-        const buyer = who.sort((a, b) => deployRamp(s, b) - deployRamp(s, a))[0];
+        const top = who.sort((a, b) => deployRamp(s, b.r) - deployRamp(s, a.r))[0];
+        const buyer = top.r, price = top.bid;
         buyer.rangPlayerM = s.month;
         // Declined at the switchboard (Deals page): drawn, not sent, so the
         // stream does not shift with the setting.

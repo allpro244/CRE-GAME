@@ -180,5 +180,85 @@ console.log("\nRIVAL ECONOMIC PARITY\n");
   }
 }
 
+// ...AND A FUND THAT RINGS ABOUT A SLICE OF YOUR BOOK (portfolio.ts, the
+// unsolicited approach) values it the same way: deed by deed on its own
+// underwriting, from the street (propmarket.ts packageBids under asOutsider).
+// It was your own appraisal times a drawn premium, on deeds picked by your
+// true occupancy.
+{
+  const { bbls, adjacency } = loadCity(0, E.normalizeParcels);
+  let g = E.firstListings(E.newGame(4242, parcels, 900_000_000), parcels, bbls);
+  const mine = [];
+  for (const li of [...g.listings].sort((a, b) => b.ask - a.ask)) {
+    if (mine.length >= 3) break;
+    const rec = E.resolveRec(parcels, g, li.bbl);
+    if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || rec.class === "multifamily") continue;
+    const b = E.buyListing(g, parcels, li.bbl, "cash");
+    if (!b.err && b.s.holdings[li.bbl]?.tenants?.length) { g = b.s; mine.push(li.bbl); }
+  }
+  check(mine.length >= 2, `bought let commercial buildings for a slice (${mine.length})`);
+  if (mine.length >= 2) {
+    g = E.advanceMonth(g, parcels, bbls, adjacency);
+    const strip = () => { const s2 = structuredClone(g); for (const b of mine) s2.holdings[b] = { ...s2.holdings[b], tenants: [], condIdx: 0.2 }; return s2; };
+    const top = (s2, out = true) => { const f = () => E.packageBids(s2, parcels, mine); return (out ? E.asOutsider(f) : f())[0]; };
+    const full = top(g), empty = top(strip());
+    check(!!full && full.max > 0, `a firm values the slice from the street (${full ? full.r.name + " " + Math.round(full.max) : "no bid"})`);
+    if (full) {
+      check(!!empty && empty.r.id === full.r.id && empty.max === full.max, `its number does not move with your rolls (${Math.round(full.max)} let vs ${Math.round(empty?.max ?? 0)} empty and worn)`);
+      // can fail: read without the outsider scope, it moves
+      const inF = top(g, false), inE = top(strip(), false);
+      check(!inF || !inE || inF.max !== inE.max, `the check can fail: inside, the rolls move it (${Math.round(inF?.max ?? 0)} vs ${Math.round(inE?.max ?? 0)})`);
+    }
+  }
+}
+
+// LETTING: A FIRM'S PULL ON TENANTS IS NOT ITS OWN RECORD (rivals.ts leaseW,
+// 2026-12-11). Your buildings draw at the market's pace (care 1); a firm's
+// drew 1 / edge.leaseMonths, the record of the lettings that draw produced.
+// Force every firm's record to "lets in half the market's time" and tick: no
+// firm may pull more than the market's pace.
+{
+  const { bbls, adjacency } = loadCity(0, E.normalizeParcels);
+  let g = E.firstListings(E.newGame(4242, parcels), parcels, bbls);
+  for (let i = 0; i < 3; i++) g = E.advanceMonth(g, parcels, bbls, adjacency);
+  for (const r of E.livingRivals(g)) { const m = E.mindOf(g, r); r.mind = { ...m, edge: { ...m.edge, leaseMonths: 0.5 } }; }
+  E.tickRivals(g, parcels);
+  const ws = E.livingRivals(g).map((r) => r.leaseW).filter((w) => w !== undefined);
+  const top = Math.max(...ws);
+  check(ws.length > 0 && top <= 1, `a record of fast letting does not pull more tenants than the market's pace (${ws.length} firms, highest draw ${top.toFixed(2)})`);
+}
+
+// CREDIT: IN A SHUT MARKET A FIRM BORROWS WHAT THE DESKS WRITE, LIKE YOU
+// (rivals.ts acquisitionLoan / packageFinance, 2026-12-11). The desks already
+// size the squeeze (streetRefiProceeds: the windows, the standards, their
+// appetite); firms also took a flat 0.82 off their own leverage under
+// creditIdx 0.8, which no quote of yours ever did. With credit shut, a firm's
+// acquisition loan is the desks' quote at its own covenant, on a deal where
+// that covenant binds.
+{
+  const { bbls, adjacency } = loadCity(0, E.normalizeParcels);
+  let g = E.firstListings(E.newGame(4242, parcels), parcels, bbls);
+  g = E.advanceMonth(g, parcels, bbls, adjacency);
+  g.econ.creditIdx = 0.7;
+  let hit = null;
+  outer: for (const li of g.listings) {
+    const rec = E.resolveRec(parcels, g, li.bbl);
+    if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
+    const noi = Math.max(0, E.inPlace(rec, g, li.bbl, li.ask).noi);
+    if (!(noi > 0)) continue;
+    for (const r of E.livingRivals(g)) {
+      const cap = E.dealLtvCap(g, r);
+      const q = E.streetRefiProceeds(g, li.ask, noi, cap);
+      if (q.binding !== "their own covenant") continue;
+      hit = { r, li, q }; break outer;
+    }
+  }
+  check(!!hit, `a deal where a firm's own covenant binds, credit shut (${hit ? hit.r.name : "none"})`);
+  if (hit) {
+    const { debt } = E.packageFinance(g, parcels, hit.r, [hit.li.bbl], hit.li.ask);
+    check(debt === Math.min(hit.li.ask, hit.q.principal), `its loan is the desks' quote at its covenant ($${Math.round(debt).toLocaleString()} vs $${Math.round(hit.q.principal).toLocaleString()})`);
+  }
+}
+
 console.log("");
 process.exit(bad ? 1 : 0);

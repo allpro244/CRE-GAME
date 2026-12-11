@@ -3211,21 +3211,26 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
   r.mktOcc = mkt / n;
   r.occ = act / n;
   // ITS LEASING DESK'S DRAW ON THE STREET'S TENANTS (streetRolls.ts reads
-  // `leaseW`), step 10.20: its leasing team's pace against the market's
-  // (1 / edge.leaseMonths: a desk that lets in 0.8 of the market's months
-  // draws 1.25 of a market desk's tenants; letRecord.ts keeps the record),
-  // times the share of its book its asset managers can run at that pace
-  // (am x ASSETS_PER_AM buildings [S~ NAREIM], capped at 1) [D]. The team is
-  // sized to the book every January (sizeTeam), so the cap binds only between
-  // a book's growth and the next January's hiring: the hiring lag. It
-  // replaced a style's CARE.lease, a stretch past 6 + 0.4 x Capacity
-  // buildings and a push multiplier when the book lagged the market [none
-  // sourced].
+  // `leaseW`): the share of its book its asset managers can run at the
+  // market's pace (am x ASSETS_PER_AM buildings [S~ NAREIM], capped at 1)
+  // [D]. The team is sized to the book every January (sizeTeam), so the cap
+  // binds only between a book's growth and the next January's hiring: the
+  // hiring lag.
+  //
+  // NOT ITS OWN RECORD (FIRM_CHARACTER_PLAN, 2026-12-11). The draw was also
+  // 1 / edge.leaseMonths — the letting record letRecord.ts keeps of the very
+  // lettings this draw produces, so a quarter of luck became a pull on
+  // tenants that made more of the same luck, with nothing under it: no staff,
+  // no spend, no broker. Measured on 4 seeds x 4 samples (years 5-20): the
+  // edge read exactly 1 in 14 of 16 samples (the firms did not differ beyond
+  // noise), and where it did not (seed 550991, years 5 and 20) the draw ran
+  // 0.62-1.28 with no persistence (corr of a firm's edge five years apart
+  // -0.00). The player's buildings drew 1 throughout. The record is still
+  // kept and still read where a firm prices its own leasing (plans.ts); it
+  // no longer feeds the lettings it measures.
   {
-    const edge = mindOf(s, r).edge;
     const am = staffOf(s, r).am;
-    const runs = am !== undefined ? Math.min(1, (am * ASSETS_PER_AM) / r.bbls.length) : 1;
-    r.leaseW = (edge.leaseMonths > 0 ? 1 / edge.leaseMonths : 1) * runs;
+    r.leaseW = am !== undefined ? Math.min(1, (am * ASSETS_PER_AM) / r.bbls.length) : 1;
   }
   // AN ANCHOR WALKS — a real one now: the biggest of their tenants who went
   // dark or moved out this month (streetRolls.ts streetFailed), if it held a
@@ -7693,7 +7698,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
  * Returned as a closure because the price and the roll are properties of the
  * DEAL and want computing once, while the covenant is a property of the FIRM.
  */
-function acquisitionLoan(s: GameState, rec: ParcelRecord, price: number): (r: Rival, ci: number) => number {
+function acquisitionLoan(s: GameState, rec: ParcelRecord, price: number): (r: Rival) => number {
   const noi = inPlace(rec, s, rec.bbl, price).noi;
   // THE SAME STAB VIEW THE PLAYER'S BRIDGE DESK READS. Without it Cordage
   // sized the street on in-place income alone and a lease-up was unfinanceable
@@ -7703,12 +7708,17 @@ function acquisitionLoan(s: GameState, rec: ParcelRecord, price: number): (r: Ri
   // SPEED (2026-11-12): the loan depends on the firm only through its cap, and
   // the street's firms share a handful of caps; each is sized once.
   const byCap = new Map<number, number>();
-  return (r, ci) => {
+  return (r) => {
     // In a shut credit market the loan is smaller, so the cheque is bigger —
     // which is exactly why a downturn is when a disciplined buyer with cash
-    // gets to name their price.
+    // gets to name their price. The desks size that themselves: the credit
+    // windows, the underwriting standards and each desk's appetite are in
+    // streetRefiProceeds, the quote the player's own loan comes from. There
+    // was also a flat 0.82 off the firm's own leverage whenever creditIdx
+    // fell under 0.8 [none sourced]: the same squeeze counted twice, and for
+    // firms only (FIRM_CHARACTER_PLAN, 2026-12-11).
     // (the leverage the firm puts on a deal: dealLtvCap)
-    const cap = dealLtvCap(s, r) * (ci < 0.8 ? 0.82 : 1);
+    const cap = dealLtvCap(s, r);
     let p = byCap.get(cap);
     if (p === undefined) { p = streetRefiProceeds(s, price, noi, cap, stab).principal; byCap.set(cap, p); }
     return Math.min(price, p);
@@ -7866,10 +7876,6 @@ export function callForShort(s: GameState, r: Rival, short: number): number {
   return c >= 100_000 ? c : 0;
 }
 
-/** The credit market's reading the closing desks lend on, inside the band they lend over. */
-function closingCi(s: GameState): number {
-  return Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
-}
 /** WHAT A CLOSING TAKES FROM THE BUYER'S OWN MONEY: the price the loan does not cover, and the closing costs (BUY_CLOSING). */
 function closingCheque(price: number, debt: number): number {
   return price - debt + Math.round(price * BUY_CLOSING);
@@ -7882,7 +7888,7 @@ function closingCheque(price: number, debt: number): number {
  */
 function contractCheque(s: GameState, parcels: ParcelTable, r: Rival, bbl: string, price: number): number {
   const rec = resolveRec(parcels, s, bbl);
-  return closingCheque(price, rec ? acquisitionLoan(s, rec, price)(r, closingCi(s)) : 0);
+  return closingCheque(price, rec ? acquisitionLoan(s, rec, price)(r) : 0);
 }
 
 /**
@@ -7977,7 +7983,7 @@ export function rivalCanClose(
   // a free place in its acquisition team, as rivalBuys asks at the closing
   if (dealRoom(s, r, rec.bbl) <= 0) return false;
   const held = contractedEquity(s, parcels, r, rec.bbl);
-  const debt = acquisitionLoan(s, rec, price)(r, closingCi(s));
+  const debt = acquisitionLoan(s, rec, price)(r);
   const fin = closingFinance(s, parcels, r, price, debt, held, held > 0 ? closingFee(s, r, rec, price, debt) : 0);
   if (r.cash - held + fin.call + fin.draw < fin.need) return false;
   // ITS MANDATE HAS A PLAN WORTH THE PRICE (step 6.15): the gate its bid
@@ -8010,15 +8016,14 @@ export function hasPlanAt(s: GameState, parcels: ParcelTable, r: Rival, rec: Par
  * single assets.
  */
 export function packageFinance(s: GameState, parcels: ParcelTable, r: Rival, bbls: string[], price: number) {
-  const ci = Math.max(0.4, Math.min(1.25, s.econ.creditIdx ?? 1));
   let noi = 0;
   for (const b of bbls) {
     const rec = resolveRec(parcels, s, b);
     if (!rec || rec.class === "land" || !rec.bldgArea) continue;
     noi += Math.max(0, inPlace(rec, s, b, price / Math.max(1, bbls.length)).noi);
   }
-  const cap = dealLtvCap(s, r) * (ci < 0.8 ? 0.82 : 1);
-  const debt = Math.min(price, streetRefiProceeds(s, price, noi, cap).principal);
+  // the desks size the squeeze themselves (acquisitionLoan)
+  const debt = Math.min(price, streetRefiProceeds(s, price, noi, dealLtvCap(s, r)).principal);
   return { debt, equity: price - debt };
 }
 
@@ -8764,13 +8769,12 @@ export function rivalBuys(
   // covenant room and a thin operating account used to lose every contested
   // bid while the player could pledge the book and close. They draw the line
   // for the equity cheque the same way they already draw it for a balloon.
-  const ci = closingCi(s);
   const loan = acquisitionLoan(s, rec, price);
   const closing = Math.round(price * BUY_CLOSING);
   // a test with money held for other deals counts the loan's fee (closingFinance),
   // and so do the named buyer's purse test and the closing itself (`withFee`)
   const drawFor = (r: Rival, held = 0, withFee = held > 0) => {
-    const debt = loan(r, ci);
+    const debt = loan(r);
     return closingFinance(s, parcels, r, price, debt, held, withFee ? closingFee(s, r, rec, price, debt) : 0);
   };
   // A firm that bid closes on its own cheque: the yield hurdle and the

@@ -367,6 +367,32 @@ export function flatRollStep(e: Econ, yearBuilt: number | undefined, inPlace: nu
   const renew = Math.min(mkt, inPlace * (1 + cap));
   return inPlace + (RENEW_STAB * (renew - inPlace) + (1 - RENEW_STAB) * (mkt - inPlace)) / 12;
 }
+/**
+ * A MONTH OF A BLOCK OF FLATS' ROLL, FROM WHO ACTUALLY SIGNED (2026-12-11).
+ * `flatRollStep` closes a twelfth of the gap to the ask whatever happened in
+ * the building, so the renters who moved in during lease-up (up to 8% of the
+ * block a month) paid the old roll, not the ask the owner had set: a block
+ * 30% let that cut its ask to fill took a year to see the cut, and one that
+ * raised it on delivery filled at the old number (owner, 2026-12-11: "when
+ * you set your rents to x $ psf, do tenants actually sign leases at that
+ * rental rate?"). Now the roll is the feet that pay each rent: the leases
+ * not yet due keep theirs; a twelfth of the twelve-month leases end, the
+ * movers among them leave and the rest renew at the ask (held to the
+ * guideline on a stabilised block); every new renter signs at the ask.
+ * [D: the roll's own arithmetic — no constant.]
+ */
+export function flatRollMonth(
+  e: Econ, yearBuilt: number | undefined, inPlace: number, ask: number,
+  occSf: number, leftSf: number, wonSf: number,
+): number {
+  const due = Math.max(0, occSf) / 12;
+  const gone = Math.min(due, Math.max(0, leftSf));
+  const cap = stabilisedCap(e, yearBuilt);
+  const renew = cap === null ? ask : Math.min(ask, inPlace * (1 + cap));
+  const sf = Math.max(0, occSf) - gone + Math.max(0, wonSf);
+  if (!(sf > 0)) return ask;
+  return ((Math.max(0, occSf) - due) * inPlace + (due - gone) * renew + Math.max(0, wonSf) * ask) / sf;
+}
 /** What a sitting tenant is asked at renewal: the street's ask, held to the cap on a stabilised block. */
 export function renewalAsk(e: Econ, yearBuilt: number | undefined, ask: number, rent: number): number {
   const cap = stabilisedCap(e, yearBuilt);

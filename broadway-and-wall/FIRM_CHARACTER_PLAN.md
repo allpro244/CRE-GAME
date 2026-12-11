@@ -29,7 +29,22 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
   - Before, one firm's number for one deed moved $456K between the deed let and the deed empty and worn, with nothing disclosed.
   - `test/rival-parity.mjs` checks the number does not move before disclosure and does after.
 - `tools/firm-variety.mjs` is committed as the yardstick. Its baseline is in "Baseline" below.
-- **Left for a later PR:** the portfolio approach (portfolio.ts:916). It filters the player's deeds on their true occupancy and prices them on the player's own appraisal times a drawn premium.
+- The portfolio approach (portfolio.ts, the unsolicited call) now picks deeds by the let share the street sees and prices them deed by deed on the caller's own underwriting (`packageBids` under `asOutsider`). It used the player's true occupancy and the player's own appraisal times a drawn 1.00–1.09 (one draw removed: 143 → 142).
+
+### 0b. A firm's pull on tenants is not its own record (done, 2026-12-11)
+- `rivals.ts leaseW` was 1 / edge.leaseMonths times its staffing. The edge is letRecord.ts's record of the lettings that same draw produced: a loop with nothing under it. The player's buildings drew 1.
+- Measured before the fix (4 seeds, years 5, 10, 15 and 20): the edge read exactly 1 in 14 of 16 samples. On seed 550991 at years 5 and 20, the draw ran 0.62–1.28, with no persistence (the correlation of a firm's edge five years apart was −0.00). The loop was mostly dormant, so it does not explain the variety numbers or the three high same-kind spreads in the baseline.
+- Now the draw is the staffing share alone. The record is still kept and still read where a firm prices its own leasing.
+- `test/rival-parity.mjs`: with every firm's record forced to half the market's months, no firm draws above 1. On the old code the highest draw was 2.00.
+
+### 0c. In a credit squeeze a firm borrows what the desks write (done, 2026-12-11)
+- `rivals.ts acquisitionLoan` and `packageFinance` took a flat 0.82 off a firm's own leverage whenever creditIdx fell under 0.8 [none sourced]. The desks already size the squeeze (`streetRefiProceeds`: the windows, the standards, their appetite), the same quote the player's loan comes from. So the squeeze was counted twice, and for firms only.
+- Measured: creditIdx never fell under 0.8 in 20 years on 4 seeds (lowest 0.843, seed 4242), and the runs were identical before and after. The rule could only ever fire in a deeper crunch than these seeds produced.
+- `test/rival-parity.mjs`: with credit shut, a firm's loan on a deal where its own covenant binds is the desks' quote ($267,200 both; $219,104 on the old code).
+
+### Not simple, so not done here (measured in COMPETITOR_AUDIT.md)
+- **97% of firm refinancings land in the balloon month.** The cause is stated at rivals.ts tickMaturities: firm loans carry no prepayment terms, so an early refinance would be free. The fix is putting the product's prepayment terms on firm loans, as the player's loans already have (the lenders' step, BANKING.md).
+- **The distress cadence** (rivals.ts: a cushion of 0.4% of AUM, a sale every second month in arrears, a deed in lieu every third). Replacing it needs a cash forecast of the firm's own next months.
 
 ### 1. District knowledge, for both sides
 - Beliefs (beliefs.ts) are split by class and district. An owner reads exact numbers for its own buildings and districts, its broker's deals, and the lagged survey everywhere else.

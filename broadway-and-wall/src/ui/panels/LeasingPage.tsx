@@ -8,7 +8,7 @@ import type { ParcelRecord } from "@/data/types";
 import { monthLabel, CREDIT_LABEL, autoLeaseOnClose, serviceSpec, planSpec } from "@/engine/types";
 import { isLeasedFee, marketRentPsfYr, resolveRec, useRentPsfYr, recoveryOf } from "@/engine/value";
 import {
-  isCommercial, walt, notReadySf, vacantSf, exclusiveFeeRate, loiSigningCash,
+  isCommercial, walt, notReadySf, vacantSf, loiSigningCash,
   loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule,
   autoLeaseYear,
 } from "@/engine/leasing";
@@ -227,7 +227,7 @@ function RentRoll({ leases, game, q, go, counter, empty }: {
         if (!loi) return null;
         // THE TENANT'S LETTER, ON THE TENANT'S ROW: the same respondLoi the
         // letter card calls, with the same cash test for drawing the line.
-        const short = loiSigningCash(loi, exclusiveFeeRate(game.holdings[loi.bbl])) > game.cash;
+        const short = loiSigningCash(loi) > game.cash;
         const res = (a: "accept" | "decline") => useStore.getState().respondLoi(loi.id, a, a === "accept" ? short : undefined);
         return (
           <span className="lz-acts" title={`${loi.kind} letter · $${loi.rentPsf.toFixed(2)}/sf · ${(loi.termM / 12).toFixed(loi.termM % 12 ? 1 : 0)} yr · answer by ${monthLabel(loi.expiresM - 1)}`}>
@@ -299,7 +299,6 @@ function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
     {
       id: "status", label: "Status",
       get: (r) => [
-        r.h.broker ? "broker" : "",
         r.h.autoLease ? "auto" : "",
         r.notReady ? "turning" : "",
         r.h.deliveredM !== undefined && q - r.h.deliveredM <= 30 ? "lease-up" : "",
@@ -308,11 +307,7 @@ function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
   ];
   return (
     <DataTable id="leasing-bldgs" cols={cols} rows={rows} rowKey={(r) => r.h.bbl}
-      initialSort={{ col: "vac", dir: -1 }} empty="None" onRow={(r) => go(r.h.bbl)}
-      actions={(r) => (r.commercial && !r.h.broker && vacantSf(r.rec, r.h) > 0 && r.rec.bldgArea - r.leased > 500
-        ? <button type="button" className="btn btn-mini" title="Listing broker: sources tenants, you sign"
-            onClick={() => useStore.getState().broker(r.h.bbl, true)}>Broker</button>
-        : null)} />
+      initialSort={{ col: "vac", dir: -1 }} empty="None" onRow={(r) => go(r.h.bbl)} />
   );
 }
 
@@ -385,8 +380,7 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
           </Opt>
         </div>
       )}
-      {/* WHO SIGNS: the building's auto-lease, or you. A listing broker
-          markets the space and does not sign. */}
+      {/* WHO SIGNS: the building's auto-lease, or you. */}
       <div className="page-section">
         <MinLeaseAll />
       </div>

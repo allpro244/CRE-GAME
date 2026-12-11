@@ -1319,7 +1319,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   // leasing exclusive, paid EXCLUSIVE_FEE (6%, the top of the 4-6% of aggregate
   // base rent the trade charges; leasing.ts, sourced there) on the FACE rent
   // over the market's lease term for the use (LEASE_TERM_M, sourced in
-  // market.ts) — the same law the player's exclusive pays. The face is the
+  // market.ts). The face is the
   // effective rent grossed up by the market's package (space.ts packageOf).
   // This was 4.5% of the effective rent over six years for every use, both
   // numbers unsourced. Flats let on a year's lease without a broker.

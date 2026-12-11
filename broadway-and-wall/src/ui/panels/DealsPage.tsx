@@ -7,7 +7,7 @@ import { useStore } from "@/state/store";
 import { monthLabel, CREDIT_LABEL } from "@/engine/types";
 import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue, useRentableSf } from "@/engine/value";
 import { APPROACH_LIFE_M } from "@/engine/sim";
-import { bumpOf, loiSigningCash, loiSigningCost, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/engine/leasing";
+import { bumpOf, loiSigningCash, loiSigningCost, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/engine/leasing";
 import { counterFrom, exchangeTaxAtRisk, sellerCashAtClose } from "@/engine/actions";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
@@ -33,12 +33,12 @@ export function loiFigures(game: GameState, parcels: ParcelTable, loi: LOI) {
     const out = view ? loiOutcome(view.rec, view.h, loi, loi.deliverM ?? game.month) : { contract: 0, occAfter: 0, waltAfter: 0 };
     const pre = preleasedShare(game, parcels, loi.bbl);
     const lettable = view ? leasableLettable(view.rec, loi) : 0;
-    return { market, ne, vsMkt: market > 0 ? ne / market - 1 : 0, cost: loiSigningCost(loi, exclusiveFeeRate(h)),
+    return { market, ne, vsMkt: market > 0 ? ne / market - 1 : 0, cost: loiSigningCost(loi),
       ...out, occAfter: Math.min(1, pre + (lettable > 0 ? loi.sf / lettable : 0)) };
   }
   const rec = parcels[loi.bbl];
   const out = h && rec ? loiOutcome(rec, h, loi, game.month) : { contract: 0, occAfter: 0, waltAfter: 0 };
-  return { market, ne, vsMkt: market > 0 ? ne / market - 1 : 0, cost: loiSigningCash(loi, exclusiveFeeRate(h)), ...out };
+  return { market, ne, vsMkt: market > 0 ? ne / market - 1 : 0, cost: loiSigningCash(loi), ...out };
 }
 
 /** The rentable feet of the use a pre-lease is for, in the building it will be. */
@@ -103,8 +103,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; 
   }, [loiFocusId, loi.id, setLoiFocus]);
   const h = game.holdings[loi.bbl];
   const market = loiMarketPsf(game, parcels, loi);
-  const fee = exclusiveFeeRate(h);
-  const cost = loiSigningCash(loi, fee);
+  const cost = loiSigningCash(loi);
   // Whether signing draws the line — the same cash test the interrupt modal
   // passes to respondLoi. `fund: true` unconditionally was drawing the
   // revolver for players whose cash already covered the letter.
@@ -175,11 +174,11 @@ export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; 
               <span className="loi-fig-k">Worth over term</span><b className="mono">{usd(F.contract)}</b>
             </div>
             {pre ? (
-              <div className={"loi-fig" + mark("cost")} title={`Fit-out and ${h?.broker ? "6% exclusive broker fee" : "commission"}, paid the month it delivers (from the lease-up reserve first); nothing moves today`}>
+              <div className={"loi-fig" + mark("cost")} title={`Fit-out and commission, paid the month it delivers (from the lease-up reserve first); nothing moves today`}>
                 <span className="loi-fig-k">At delivery</span><b className="mono">{usd(F.cost)}</b>
               </div>
             ) : (
-              <div className={"loi-fig" + mark("cost")} title={`Fit-out and demising less the deposit, on the day · ${h?.broker ? "6% exclusive broker fee" : "broker commission"} deferred`}>
+              <div className={"loi-fig" + mark("cost")} title={`Fit-out and demising less the deposit, on the day · broker commission deferred`}>
                 <span className="loi-fig-k">To sign</span><b className={"mono" + (short ? " neg" : "")}>{usd(cost)}</b>{short && <em className="neg">cash short</em>}
               </div>
             )}
@@ -213,7 +212,6 @@ export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; 
         <LoiCounterDraft
           loi={loi}
           market={market}
-          feeRate={fee}
           fundShort={short}
           onSend={(c) => { respondLoi(loi.id, "counter", short, c); setCountering(false); }}
           onBack={() => setCountering(false)}

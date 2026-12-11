@@ -10,7 +10,7 @@ import { ownedHoldingValue, ownedMonthlyNoi, resolveRec, collateralAsIs, capRate
 import { ordinal } from "@/engine/standing";
 import { counterFrom, groundLeaseFreeReversion, saleProceedsToSeller, sellerCashAtClose } from "@/engine/actions";
 import { MILESTONES, opportunitiesStop } from "@/engine/sim";
-import { loiSigningCash, exclusiveFeeRate, loiNeedsPrincipal } from "@/engine/leasing";
+import { loiSigningCash, loiNeedsPrincipal } from "@/engine/leasing";
 import { depositFor as auctionDepositFor } from "@/engine/auction";
 import { portfolioQuote, portfolioSettlement } from "@/engine/portfolio";
 import { fundableNow, locAvailable } from "@/engine/credit";
@@ -920,8 +920,7 @@ function DecisionBody({
     // Market for THIS letter's use — not the blended building ask. Same desk
     // as DealsPage (LoiNegotiate), so the modal and the page never disagree.
     const market = loiMarketPsf(game, parcels, loi);
-    const fee = exclusiveFeeRate(h);
-    const cost = loiSigningCash(loi, fee);
+    const cost = loiSigningCash(loi);
     const live = game.lois.filter(loiOnDesk);
     const idx = live.findIndex((l) => l.id === loi.id) + 1;
     const short = Math.max(0, Math.ceil((cost - game.cash) / 1000) * 1000);
@@ -956,7 +955,7 @@ function DecisionBody({
             {loi.sector}{loi.quality !== undefined ? ` · quality ${loi.quality}/100` : ""} · credit {CREDIT_LABEL[loi.credit]} · {rec.address}{" "}
             <span className="loi-use-tag" title="The kind of space this tenant wants in the building">{LOI_USE_WORD[loi.use ?? rec.class] ?? (loi.use ?? rec.class)} tenant</span>
           </div>
-          <LoiTermsGrid loi={loi} game={game} market={market} feeRate={fee} />
+          <LoiTermsGrid loi={loi} game={game} market={market} />
           {(() => {
             // The desk's one line on the letter — same helpers as the grid
             // above, signed by whoever covers the building.
@@ -1002,7 +1001,7 @@ function DecisionBody({
             <LoiCounterDraft
               loi={loi}
               market={market}
-              feeRate={fee}
+             
               fundShort={short > 0}
               onSend={(c) => {
                 const r = respondLoi(loi.id, "counter", short > 0, c);

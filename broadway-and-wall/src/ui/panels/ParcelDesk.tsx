@@ -1284,19 +1284,6 @@ function ParcelPanelInner({
               );
             })}
           </div>
-          {commercial && vacantSf(rec, holding) > 500 && (
-            <div className="btn-row">
-              <button
-                className={"btn" + (holding.broker ? " btn-on" : "")}
-                title="~45% more tours while vacant. No retainer. 6% of term base rent at signing (vs 4% new / 2% renewal in-house)."
-                onClick={() => useStore.getState().broker(selectedBBL, !holding.broker)}
-              >
-                {holding.broker
-                  ? "✓ Listing broker · 6%"
-                  : "Hire listing broker · 6% at signing"}
-              </button>
-            </div>
-          )}
           {isBuilt && cond !== "good" && (
             <div className="btn-row">
               <button className="btn" onClick={() => renovate(selectedBBL)}>

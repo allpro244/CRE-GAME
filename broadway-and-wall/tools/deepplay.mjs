@@ -281,7 +281,6 @@ for (const SEED of SEEDS) {
         // ops policy once
         if (built && h.service === undefined) { try { g = E.setOps(g, h.bbl, { service: 0, plan: 1 }); } catch (x) { refused("setOps", String(x)); } }
         // broker on for vacancy
-        if (built && E.physicalOcc(rec, h) < 0.85 && !h.broker) { try { const r = E.setBroker(g, parcels, h.bbl, true); if (r?.s) g = r.s; else if (r?.err) refused("setBroker", r.err); } catch (x) { refused("setBroker", String(x).slice(0, 80)); } }
         // tax appeal
         if (built) {
           const tq = E.taxAppealQuote(g, parcels, h.bbl);

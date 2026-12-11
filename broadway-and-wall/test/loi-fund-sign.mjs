@@ -50,7 +50,7 @@ if (lot) {
 }
 // What signing actually takes out of the account: fit-out and commission LESS
 // the deposit the tenant posts at the same table (leasing.ts loiSigningCash).
-const need = E.loiSigningCash(g.lois[0], E.exclusiveFeeRate(g.holdings[bbl]));
+const need = E.loiSigningCash(g.lois[0]);
 g.cash = Math.max(1_000, need - 40_000);
 
 let bad = 0;

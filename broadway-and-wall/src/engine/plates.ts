@@ -71,8 +71,11 @@ export const MARKET_NORM_SF: Record<CommercialUse, number> = {
 
 /**
  * Log-normal size draw for a new tenancy (Phase 1 rent-roll + Phase 2
- * prospects). μ = ln(median), floored at the smallest suite a building is cut
- * into (COMMERCIAL_SUITE_MIN — a smaller firm takes the minimum suite).
+ * prospects). μ = ln(median), TRUNCATED at the smallest suite a building is
+ * cut into (COMMERCIAL_SUITE_MIN, the owner's minimum: 2,000 sf): the firms
+ * that lease here are the distribution's firms at or above it, so no size
+ * piles up on the floor (`drawTenantSf`). Below the floor, a firm is not in
+ * this market.
  *
  * RE-CALIBRATED TO THE TENANT BASE (2026-10-15). The office draw had its
  * median at 5,000 sf and its p95 one plate (15,000): a mean of ~6,300 sf and
@@ -80,7 +83,10 @@ export const MARKET_NORM_SF: Record<CommercialUse, number> = {
  * 3,275 sf in 2023; Miami 3,206-3,758 sf 2024-25; Raleigh Class B 3,158 sf)
  * and the market's volume sits in a fat tail — the hundred largest deals were
  * 19% of US office leasing in 2020 (CBRE). So: median at the minimum suite,
- * σ 1.15 — a mean of ~4,400 sf before the building's own pull (`sizeScale`),
+ * σ 1.15 — a mean of ~4,400 sf before the building's own pull (`sizeScale`)
+ * when the floor clamped; truncated at the floor the office tenant's mean is
+ * ~6,800 sf and its median ~4,300 (the US average counts the sub-2,000 sf
+ * leases this market does not write),
  * p99 ~29,000 sf, the top 1% of deals carrying ~11% of the feet. That is
  * ~22 employees per office tenant at the town's ~170 sf per worker, against
  * a US average establishment of ~16-22. Retail likewise: most shops at the
@@ -92,13 +98,29 @@ export const SIZE_DIST: Record<CommercialUse, { mu: number; sigma: number; floor
   retail:     { mu: Math.log(2_200),  sigma: 0.95, floor: 2_000 },
   industrial: { mu: Math.log(12_000), sigma: 1.30, floor: 3_000 },
 };
-/** The mean of the floored log-normal draw above, so a rate of capture in feet can be turned into a rate of letters. */
-export function sizeMean(use: BuiltClass): number {
+/**
+ * The mean requirement at a building whose pull on bigger firms is `scale`
+ * (`sizeScale`): the mean of the log-normal above, times the pull, GIVEN it
+ * clears the floor (the draw is truncated at the floor, `drawTenantSf`). It
+ * turns a rate of capture in feet into a rate of letters.
+ */
+export function sizeMean(use: BuiltClass, scale = 1): number {
   if (!isCommercialUse(use)) return 900;
   const d = SIZE_DIST[use];
-  const a = (Math.log(d.floor) - d.mu) / d.sigma;
-  const Phi = (x: number) => 0.5 * (1 + erf(x / Math.SQRT2));
-  return d.floor * Phi(a) + Math.exp(d.mu + d.sigma * d.sigma / 2) * (1 - Phi(a - d.sigma));
+  const sc = Math.max(0.2, scale);
+  const a = (Math.log(d.floor / sc) - d.mu) / d.sigma;
+  const tail = 1 - Phi(a);
+  if (!(tail > 1e-12)) return d.floor;
+  return sc * Math.exp(d.mu + d.sigma * d.sigma / 2) * (1 - Phi(a - d.sigma)) / tail;
+}
+const Phi = (x: number) => 0.5 * (1 + erf(x / Math.SQRT2));
+/** The standard normal quantile, by bisection on Phi. */
+function PhiInv(p: number): number {
+  if (!(p > 0)) return -8;
+  if (!(p < 1)) return 8;
+  let lo = -8, hi = 8;
+  for (let it = 0; it < 40; it++) { const mid = (lo + hi) / 2; if (Phi(mid) < p) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
 }
 function erf(x: number): number {
   const s = Math.sign(x), ax = Math.abs(x), t = 1 / (1 + 0.3275911 * ax);
@@ -358,12 +380,6 @@ export function blockIdentity(rec: ParcelRecord, h: Holding): { use: BuiltClass;
   });
 }
 
-function gaussLeasing(s: GameState): number {
-  const u = Math.max(1e-9, rng(s, "leasing"));
-  const v = Math.max(1e-9, rng(s, "leasing"));
-  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-}
-
 /**
  * Size a tenancy from the class log-normal, capped by what is left.
  * Industrial sheds often take the whole remaining plate — whole-bay product.
@@ -375,7 +391,16 @@ export function drawTenantSf(
   if (!isCommercialUse(use)) return Math.round(Math.min(cap, 900));
   const d = SIZE_DIST[use];
   // `scale`: the building's pull on bigger firms (`sizeScale`).
-  const raw = Math.exp(d.mu + d.sigma * gaussLeasing(s)) * Math.max(0.2, scale);
+  // THE FLOOR TRUNCATES THE DRAW; IT DOES NOT CLAMP IT (2026-12-11). The firm
+  // that writes is drawn from the class's requirements AT OR ABOVE the
+  // minimum suite, by inverse CDF. Clamping every draw under the floor up to
+  // it put half of all office letters at exactly 2,000 sf (the median sat on
+  // the floor): measured, 50% at a score-55 building, 65% at score 40, and
+  // half of a decade's new office leases at exactly 2,000 sf.
+  const sc = Math.max(0.2, scale);
+  const pa = Phi((Math.log(d.floor / sc) - d.mu) / d.sigma);
+  const z = PhiInv(pa + (1 - pa) * rng(s, "leasing"));
+  const raw = Math.exp(d.mu + d.sigma * z) * sc;
   let sf = Math.min(cap, Math.max(d.floor, raw));
   // WHOLE-BAY PRODUCT: a shed is taken whole when cutting off this firm's
   // requirement would leave the landlord a sliver no other firm will lease

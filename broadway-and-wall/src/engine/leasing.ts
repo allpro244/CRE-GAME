@@ -5346,7 +5346,7 @@ export function preleaseStep(s: GameState, base: ParcelRecord, j: PreleaseJob, h
   // whether). Timing the next letter off the drawn firm's own size made one
   // large draw starve a small building of every smaller tenant.
   const scale = sizeScale(overallScore(rec, e, use, h.condIdx));
-  const meanSf = Math.max(floorSf, sizeMean(use) * scale);
+  const meanSf = Math.max(floorSf, sizeMean(use, scale));
   if (j.preletAcc < meanSf) return null;
   j.preletAcc -= meanSf;
   const plate = stackForUse(rec, use)?.plateSf ?? open;

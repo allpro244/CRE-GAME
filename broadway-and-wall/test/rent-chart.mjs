@@ -79,7 +79,7 @@ function run(seed) {
     if (!rec || mine.includes(rec.bbl)) continue;
     const r = E.executePurchase(g, parcels, rec.bbl, 5_000_000, "cash", false, 1);
     if (r.err) continue;
-    g = r.s; mine.push(rec.bbl);
+    g = r.s; g.holdings[rec.bbl].broker = true; mine.push(rec.bbl);
   }
   if (mine.length < 3) return null;
 

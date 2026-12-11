@@ -29,8 +29,11 @@ import {
 import { taxAppealQuote } from "@/engine/tax";
 import { currentAskPsfYr } from "@/engine/absorption";
 import {
-  isCommercial, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, autoLeaseRule, walt,
+  isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, autoLeaseRule, walt,
+  marketedAgeM, exclusiveGainM, EXCLUSIVE_FEE, TENANT_REP_FEE,
 } from "@/engine/leasing";
+import { LEASE_TERM_M } from "@/engine/market";
+import { leaseUpMonthsOf } from "@/engine/proforma";
 import { PROGRAMS, programCost, demolitionCost } from "@/engine/dev";
 import { spendable } from "@/engine/credit";
 import type { AutoCaps } from "@/engine/leasing";
@@ -316,6 +319,38 @@ function MinSizeLever({ f }: P) {
       <Acts>
         <button type="button" className="btn btn-sm btn-buy" disabled={v === saved} onClick={() => useStore.getState().minLease(bbl, v)}>Set the minimum</button>
         {v !== saved && <button type="button" className="btn btn-sm" onClick={() => setV(saved)}>Reset</button>}
+      </Acts>
+    </>
+  );
+}
+
+function BrokerLever({ f, game }: P) {
+  const { h, bbl } = f;
+  // THE SAME SUM EVERY FIRM ON THE STREET DOES (leasing.ts exclusivePays): how
+  // many months sooner a house would let the biggest empty leg, against what
+  // its extra points cost in months of rent on the market's term.
+  const leg = f.vac.filter((v) => v.avail > 0).sort((a, b) => b.avail - a.avail)[0];
+  const read = leg ? (() => {
+    const u = leg.use as BuiltClass;
+    const age = marketedAgeM(h, u, game.month);
+    const gain = exclusiveGainM(age, leaseUpMonthsOf(game.econ, u, 0, 0, game.econ.cityVac?.[u] ?? 0, false));
+    const cost = (EXCLUSIVE_FEE - TENANT_REP_FEE) * LEASE_TERM_M[u];
+    return { u, age, gain, cost, term: LEASE_TERM_M[u] / 12 };
+  })() : null;
+  return (
+    <>
+      {read && (
+        <div className="pf-lever-text">
+          Here: your {CLASS_LABEL[read.u]?.toLowerCase() ?? read.u} space has been on the market {Math.round(read.age)} month{Math.round(read.age) === 1 ? "" : "s"}.
+          A broker would let it about {read.gain.toFixed(1)} months sooner; the extra two points cost about {read.cost.toFixed(1)} months of rent on a {read.term}-year lease.
+          {read.gain > read.cost ? " It pays." : " It does not pay; the town's firms would not hire one here."}
+        </div>
+      )}
+      <div className="pf-lever-text">Every tenant rep in town hears of your empty space the month it lists, instead of the word spreading from your own desk over a few months: about twice the tours in the first month, about 7% more over a typical vacancy. No retainer. 6% of the term's base rent on each new lease signed, instead of the 4% the tenant's broker is paid anyway; renewals stay at 2%.</div>
+      <Acts>
+        <button type="button" className={"btn btn-sm" + (h.broker ? "" : " btn-buy")} onClick={() => useStore.getState().broker(bbl, !h.broker)}>
+          {h.broker ? "Let the broker go" : "Hire a listing broker"}
+        </button>
       </Acts>
     </>
   );
@@ -666,6 +701,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
       rows.push(L("letters", "Letters of intent", h.autoLease ? "Auto-answer" : "By hand", <LettersLever {...p} />));
       const ms = minSizeRead(f);
       if (ms) rows.push(L("minsize", "Smallest lease", (h.minLeaseSf ?? 0) > 0 ? `${sf(h.minLeaseSf!)} and up` : "Any size", <MinSizeLever {...p} />));
+      if (commercial && vacantSf(rec, h) > 500) rows.push(L("broker", "Listing broker", h.broker ? "Hired · 6% at signing" : "In-house", <BrokerLever {...p} />));
       const spec = h.specSuites;
       if (spec || specLeg(f)) {
         rows.push(L("spec", "Ready-built suites", spec ? (month >= spec.readyM ? `${sf(spec.sf)} turnkey` : `${sf(spec.sf)} · ready ${monthLabel(spec.readyM)}`) : "None", <SpecLever {...p} />));

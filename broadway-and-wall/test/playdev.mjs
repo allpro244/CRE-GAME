@@ -182,8 +182,6 @@ function play(seed, verbose) {
       // (physicalOcc). Summing `tenants` alone read every apartment block as
       // empty — flats live in h.occ — so it was marketed forever.
       const full = E.physicalOcc(rec, h) > 0.9;
-      if (!full && !h.broker) { const r = E.setBroker(g, parcels, h.bbl, true); if (!r.err) g = r.s; }
-      if (full && h.broker) { const r = E.setBroker(g, parcels, h.bbl, false); if (!r.err) g = r.s; }
       if (!full && h.stance !== 1) g = E.setStance(g, h.bbl, 1);
     }
 

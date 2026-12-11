@@ -14,7 +14,7 @@ import type { GameState, LOI } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { monthLabel, CREDIT_LABEL } from "@/engine/types";
 import { initialCondition, marketRentPsfYr, resolveRec } from "@/engine/value";
-import { blendExtendQuote, exclusiveFeeRate, loiSigningCash, occupancyRead, vacantSf } from "@/engine/leasing";
+import { blendExtendQuote, loiSigningCash, occupancyRead, vacantSf } from "@/engine/leasing";
 import { LoiCounterDraft, loiMarketPsf } from "@/ui/panels/LoiNegotiate";
 import { usd } from "@/ui/format";
 import { DataTable, Stat, StatStrip, type Col, rollTone } from "./DataTable";
@@ -28,10 +28,8 @@ function OfferCard({ game, parcels, loi }: { game: GameState; parcels: ParcelTab
   const [countering, setCountering] = useState(false);
   const [said, setSaid] = useState<{ text: string; ok: boolean } | null>(null);
   const rec = resolveRec(parcels, game, loi.bbl);
-  const h = game.holdings[loi.bbl];
   const market = loiMarketPsf(game, parcels, loi);
-  const fee = h ? exclusiveFeeRate(h) : undefined;
-  const cost = loiSigningCash(loi, fee);
+  const cost = loiSigningCash(loi);
   const short = Math.max(0, Math.ceil((cost - game.cash) / 1000) * 1000);
   const vs = market > 0 ? loi.rentPsf / market - 1 : 0;
   const verdict = vs > 0.02 ? "Above market" : vs < -0.05 ? "Below market" : "At market";
@@ -69,7 +67,7 @@ function OfferCard({ game, parcels, loi }: { game: GameState; parcels: ParcelTab
       {said ? (
         <div className={"ls-said " + (said.ok ? "pos" : "neg")}>{said.text}</div>
       ) : countering ? (
-        <LoiCounterDraft loi={loi} market={market} feeRate={fee} fundShort={short > 0}
+        <LoiCounterDraft loi={loi} market={market} fundShort={short > 0}
           onSend={(c) => { const r = useStore.getState().respondLoi(loi.id, "counter", short > 0, c); if (r.msg) setSaid({ text: r.msg, ok: r.ok }); setCountering(false); }}
           onBack={() => setCountering(false)} />
       ) : (

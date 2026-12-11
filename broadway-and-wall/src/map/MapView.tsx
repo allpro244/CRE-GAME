@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useStore } from "@/state/store";
-import { blocksPaint, parksPaint, groundGrain, composeStyle, gameLayers, landLensColor, lightSpec, LIVE_DEMAND, resolveBaseStyle, skySpec } from "./style";
+import { blocksPaint, parksPaint, pondPaint, groundGrain, composeStyle, gameLayers, landLensColor, lightSpec, LIVE_DEMAND, resolveBaseStyle, skySpec } from "./style";
 import type { BuildingVolume } from "./volume";
 import { RealCityLayer } from "./real/RealCity";
 import { mergeLotFeatures } from "./real/siteRing";
@@ -1838,6 +1838,16 @@ export default function MapView() {
     const snowLying = cityVisual.snowCover;
     if (map?.getLayer("blocks")) map.setPaintProperty("blocks", "fill-color", blocksPaint(LEAF[mo], snowLying) as never);
     if (map?.getLayer("parks")) map.setPaintProperty("parks", "fill-color", parksPaint(snowLying) as never);
+    // the ponds ice over in a deep winter (December to February) once snow
+    // has lain long enough to say the cold has set in
+    {
+      const deep = mo === 11 || mo <= 1 ? 1 : 0;
+      const pp = pondPaint(deep * Math.max(0, Math.min(1, (snowLying - 0.3) / 0.4)));
+      if (map?.getLayer("park-pond")) map.setPaintProperty("park-pond", "fill-color", pp.park);
+      if (map?.getLayer("park-pond-edge")) map.setPaintProperty("park-pond-edge", "line-color", pp.parkEdge);
+      if (map?.getLayer("stream-ponds")) map.setPaintProperty("stream-ponds", "fill-color", pp.stream);
+      if (map?.getLayer("stream-pond-edge")) map.setPaintProperty("stream-pond-edge", "line-color", pp.streamEdge);
+    }
     // the shoal under the 3D sea's clear waterline: the same winter turn the
     // sea shader takes (RealCity SEA.seaWinter), slate rather than turquoise
     if (map?.getLayer("shallows")) {

@@ -212,5 +212,21 @@ console.log("\nRIVAL ECONOMIC PARITY\n");
   }
 }
 
+// LETTING: A FIRM'S PULL ON TENANTS IS NOT ITS OWN RECORD (rivals.ts leaseW,
+// 2026-12-11). Your buildings draw at the market's pace (care 1); a firm's
+// drew 1 / edge.leaseMonths, the record of the lettings that draw produced.
+// Force every firm's record to "lets in half the market's time" and tick: no
+// firm may pull more than the market's pace.
+{
+  const { bbls, adjacency } = loadCity(0, E.normalizeParcels);
+  let g = E.firstListings(E.newGame(4242, parcels), parcels, bbls);
+  for (let i = 0; i < 3; i++) g = E.advanceMonth(g, parcels, bbls, adjacency);
+  for (const r of E.livingRivals(g)) { const m = E.mindOf(g, r); r.mind = { ...m, edge: { ...m.edge, leaseMonths: 0.5 } }; }
+  E.tickRivals(g, parcels);
+  const ws = E.livingRivals(g).map((r) => r.leaseW).filter((w) => w !== undefined);
+  const top = Math.max(...ws);
+  check(ws.length > 0 && top <= 1, `a record of fast letting does not pull more tenants than the market's pace (${ws.length} firms, highest draw ${top.toFixed(2)})`);
+}
+
 console.log("");
 process.exit(bad ? 1 : 0);

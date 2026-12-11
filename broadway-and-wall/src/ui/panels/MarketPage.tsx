@@ -1086,7 +1086,7 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
           )}
         </div>
         <div className="mkt-chips" role="group" aria-label="Type">
-          {opts.filter(([k]) => k === "all" || counts[k]).map(([k, label]) => (
+          {opts.filter(([k]) => k === "all" || counts[k] || F.only === k).map(([k, label]) => (
             <button key={k} type="button" className={"mkt-chip" + (F.only === k ? " on" : "")} aria-pressed={F.only === k} onClick={() => setF({ only: k })}>
               {label} <span className="mono">{k === "all" ? live : counts[k]}</span>
             </button>

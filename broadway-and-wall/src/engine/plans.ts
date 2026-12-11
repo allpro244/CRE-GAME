@@ -324,6 +324,8 @@ interface Stream {
   vs: number; tR: number;
   /** up-front spend, $ */
   upfront: number;
+  /** the sitting roll's free rent still to run, $ once: cash the contract income counts and the buyer never collects (value.ts remainingAbatement) */
+  abate: number;
   /** growth: inflation and the real belief in year one */
   gBase: number; b0: number;
 }
@@ -346,6 +348,9 @@ function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b
     leaseCap: v.leaseCap, bills: v.tau + v.cx, prem: v.prod / 100 + v.locPrem / 100, tau: v.tau,
     vs: stab0 / Math.max(0.01, capNow + v.tau), tR: (Math.ceil((s.month + 1) / per) * per - s.month) / 12,
     upfront: over?.upfront ?? v.catchUp,
+    // every plan on this stream keeps the sitting roll, so it funds the free
+    // rent that roll has still to give (dealView's abate), beside its works
+    abate: v.abate ?? 0,
     gBase, b0,
   };
 }
@@ -429,7 +434,7 @@ function solve(st: Stream, R: Rates, years: number, terminal: { sell: true; cap:
   }
   const c = closingOf(o), pts = pointsOf(o);
   const sums = (rDisc: number) => {
-    let A = -st.upfront, B = 0, k = 0;
+    let A = -st.upfront - st.abate, B = 0, k = 0;
     for (let t = 1; t <= years; t++) {
       const d = Math.pow(1 + rDisc, -t);
       A += (noi[t] - st.leaseCap * G[t]) * d;
@@ -452,7 +457,7 @@ function solve(st: Stream, R: Rates, years: number, terminal: { sell: true; cap:
     P = A / (1 + c + B - R.a * lev);
     let L = R.a * P;
     if (L > R.debtCap) { L = R.debtCap; P = (A + L * lev) / (1 + c + B); }
-    const aEff = Math.max(0, Math.min(R.a, L / Math.max(1, P * (1 + c) + st.upfront + pts * L)));
+    const aEff = Math.max(0, Math.min(R.a, L / Math.max(1, P * (1 + c) + st.upfront + st.abate + pts * L)));
     if (Math.abs(aEff - a) < 1e-4) break;
     a = aEff;
   }
@@ -1242,7 +1247,7 @@ export function ownRead(s: GameState, r: Rival, rec: ParcelRecord, v: DealView |
   const y = Math.max(0.01, c + gBase + b0);
   let gap = 0;
   for (let t = 1; t <= H + 1; t++) gap += (noi[t] - st.stabPre * G[t]) / Math.pow(1 + y, t);
-  return Math.max(0, st.stabPre / Math.max(0.01, c + st.tau) + gap - st.upfront);
+  return Math.max(0, st.stabPre / Math.max(0.01, c + st.tau) + gap - st.upfront - st.abate);
 }
 
 /**

@@ -31,6 +31,7 @@ import { NearShadow, SHADOW_FRAME, installNearShadowChunk } from "./nearShadow";
 import { FlatBuf, GRASS_U, TURF_U, grassMaterial, inRing as inRingPk, parkGeom, segDist, settsTex, turfMaterial, walkTex } from "./parks";
 import { Traffic, type Car, type Crosser, type NetRaw } from "./traffic";
 import { person, personMat, lookOf, PERSON_GAIT } from "./people";
+import { siteStage, structureOf, cranePlaces, inRing, distToRing, chords, yardSpots, CRANE_COLOURS, FENCE_COLOURS, DIG_END, POUR_END } from "./site";
 import { MORE_FORMS, SIGNATURE_FORMS, SIGNATURE_BY_KEY, SIGNATURE_MIN_H, formInEra, formFits, ellipse, rect, chamfered, star8, roundTri, yPlan, turn, type SignatureKey } from "./signature";
 import { BOOK_PICKER } from "./patternbook/register";
 import type { FacadeGroup } from "./patternbook/types";
@@ -39,6 +40,8 @@ export type { CityCtx, PlayerItem };
 
 type Ctx = CityCtx;
 type P2 = [number, number];
+/** A tower crane's head: where it stands, how high the jib is, which way it points, its reach (as a stretch of the 27 m jib) and its paint. */
+type CraneAt = { x: number; y: number; z: number; r: number; sx: number; col: number[] };
 
 // ---- small helpers ---------------------------------------------------------
 
@@ -1416,7 +1419,6 @@ export const CROWN_CHOICES: { key: NonNullable<BuildingDesign["crown"]>; name: s
   { key: "setback", name: "Setback", minFloors: 6 },
   { key: "mast", name: "Crown and mast", minFloors: 6 },
   { key: "spire", name: "Spire", minFloors: 8 },
-  { key: "cake", name: "Wedding cake", minFloors: 10 },
 ];
 /** The fewest floors any crown is offered from. */
 export const CROWN_MIN_FLOORS = Math.min(...CROWN_CHOICES.map((c) => c.minFloors));
@@ -1426,7 +1428,23 @@ export const crownFits = (crown: string | undefined, floors: number) => {
   return !!c && floors >= c.minFloors;
 };
 
-type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"]; second?: BuildingDesign["second"]; corner?: BuildingDesign["corner"] };
+/**
+ * WHAT THE PLAYER NAMED, FIELD BY FIELD (owner, 2026-12-11: "once you make a
+ * change or two in the build desk they dont do anything"). Each field
+ * overrides only what it names; everything left out is the street's, so a
+ * roof, a crown, a corner or a second material never repaints or reshapes
+ * the rest of the building. `paint` is set only where the player chose a
+ * facade or a trim: that, and only that, replaces the owner's paint scheme
+ * (livery) and the street's own second cladding.
+ */
+type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"]; second?: BuildingDesign["second"]; corner?: BuildingDesign["corner"]; paint?: boolean; noSecond?: boolean };
+/**
+ * The look for a part that is not the building's main body (a podium, an
+ * upper tier, a crown): the player's second material goes on the body only,
+ * so its corners and stripes are not repeated on every step, and a roof they
+ * named goes on the top only.
+ */
+const partOv = (ov: VolumeOv | undefined): VolumeOv | undefined => ov ? { ...ov, roof: undefined, ...(ov.second ? { second: undefined, noSecond: true } : {}) } : undefined;
 
 /**
  * WHAT THE NEW CENTURY STANDS OUT OF ITS WALLS. From about 2005 a mid-rise
@@ -1473,6 +1491,31 @@ const SECOND_OF: Record<string, string[]> = {
   timber: ["metalpanel", "fibercement"], modern: ["glass", "stackbrick"], daylight: ["metalpanel", "stackbrick"],
 };
 const SECOND_AT = ["corners", "middle", "stripes", "top"] as const;
+/**
+ * THE SECOND MATERIALS THE BUILD DESK OFFERS, by the front's own family:
+ * the pairs that are built (a brick block with stone dressings or a glass
+ * corner, a panel block with a brick base, a timber front with metal), the
+ * street's own pairs first (SECOND_OF). A curtain wall takes none: its frame
+ * is the one material, and the map draws none on it (addVolume).
+ */
+const SECOND_PAIRS: Record<string, string[]> = {
+  metalpanel: ["stackbrick", "glass", "fibercement", "blackglass"], fibercement: ["metalpanel", "timber", "stackbrick"],
+  rainscreen: ["glass", "stackbrick", "metalpanel"], stackbrick: ["metalpanel", "glass", "newstone"], newstone: ["glass", "metalpanel", "blackglass"],
+  timber: ["metalpanel", "fibercement", "glass"], modern: ["glass", "stackbrick", "metalpanel"], daylight: ["metalpanel", "stackbrick"],
+  brick: ["newstone", "glass", "metalpanel", "blackglass"], buff: ["newstone", "glass", "metalpanel"], brownstone: ["newstone", "glass"],
+  whitebrick: ["metalpanel", "glass", "stackbrick"], clapboard: ["timber", "fibercement", "stackbrick"], georgian: ["newstone", "glass"],
+  tudor: ["stackbrick", "newstone", "timber"], stucco: ["newstone", "timber", "stackbrick"], stone: ["glass", "blackglass", "metalpanel"],
+  deco: ["newstone", "metalpanel", "blackglass"], decobrick: ["newstone", "metalpanel", "blackglass"], castiron: ["newstone", "glass", "blackglass"],
+  gothic: ["newstone", "glass"], romanesque: ["newstone", "glass"], terracotta: ["newstone", "glass", "blackglass"], moderne: ["glass", "metalpanel"],
+  industrial: ["metalpanel", "glass", "stackbrick"], precast: ["glass", "metalpanel", "newstone"], pomo: ["glass", "newstone", "stackbrick"],
+  midcentury: ["glass", "metalpanel"], brutalist: ["glass", "metalpanel"], ribbon: ["metalpanel", "newstone"], grid: ["metalpanel", "newstone"],
+};
+/** The second materials the desk offers on a front of this family, best first. */
+export function secondChoicesFor(fam: string): string[] {
+  const f = baseOf(fam);
+  const spec = FAMILY_SPECS.find((s) => s.key === f);
+  return (SECOND_PAIRS[f] ?? (spec?.masonry ? ["newstone", "glass", "metalpanel"] : ["glass", "metalpanel", "stackbrick"])).filter((m) => m !== f);
+}
 function streetSecond(famKey: string, cls: string, year: number, seedK: number, depth: BuildingDesign["depth"]): BuildingDesign["second"] {
   if (year < 2005 || (depth && depth !== "bands")) return undefined;
   if (cls !== "multifamily" && cls !== "mixed" && cls !== "hotel" && cls !== "office") return undefined;
@@ -1675,13 +1718,13 @@ function streetCorner(fam: string, cls: string, year: number, z1: number, seedK:
   return undefined;
 }
 /** Cut (or round) each convex corner of a counter-clockwise ring by frac of its shorter edge, at most maxM metres. */
-function chamferRing(r: P2[], frac: number, maxM: number, round: boolean): P2[] {
+function chamferRing(r: P2[], frac: number, maxM: number, round: boolean, only?: (i: number) => boolean): P2[] {
   const n = r.length, out: P2[] = [];
   for (let i = 0; i < n; i++) {
     const p = r[(i + n - 1) % n], c = r[i], q = r[(i + 1) % n];
     const l1 = Math.hypot(c[0] - p[0], c[1] - p[1]), l2 = Math.hypot(q[0] - c[0], q[1] - c[1]);
     const cross = (c[0] - p[0]) * (q[1] - c[1]) - (c[1] - p[1]) * (q[0] - c[0]);
-    if (cross <= 0 || l1 < 1 || l2 < 1) { out.push(c); continue; }
+    if (cross <= 0 || l1 < 1 || l2 < 1 || (only && !only(i))) { out.push(c); continue; }
     const d = Math.min(maxM, frac * Math.min(l1, l2));
     const a: P2 = [c[0] - ((c[0] - p[0]) / l1) * d, c[1] - ((c[1] - p[1]) / l1) * d];
     const b: P2 = [c[0] + ((q[0] - c[0]) / l2) * d, c[1] + ((q[1] - c[1]) / l2) * d];
@@ -1959,7 +2002,7 @@ interface DynLayer {
   deeds: Map<string, Deed>;
   heights: Map<string, number>;
   bays: string[];
-  cranes: { mesh: THREE.InstancedMesh; at: { x: number; y: number; r: number }[] } | null;
+  cranes: { mesh: THREE.InstancedMesh; at: CraneAt[] } | null;
 }
 
 // ---- the layer -------------------------------------------------------------
@@ -1996,6 +2039,8 @@ export class RealCityLayer {
   private sun = new THREE.DirectionalLight(0xffe6c8, 3.4);
   private hemi = new THREE.HemisphereLight(0xc6d8ee, 0x8a7d6a, 0.6);
   private families: Record<string, Family> = {};
+  /** writes depth and no colour: the ground round a dug hole, so what is below street level shows only through the hole (buildSite) */
+  private maskMat = new THREE.MeshBasicMaterial({ colorWrite: false });
   private trimMat = new THREE.MeshStandardMaterial({ color: 0xd8d0be, roughness: 0.75, vertexColors: true, envMapIntensity: 0.3 });
   private darkMat = new THREE.MeshStandardMaterial({ color: 0x2a2d30, roughness: 0.5, metalness: 0.4, vertexColors: true });
   private roofMat = new THREE.MeshStandardMaterial({ color: 0x6b6862, roughness: 0.95, vertexColors: true, envMapIntensity: 0.15, map: roofTex() });
@@ -2796,7 +2841,7 @@ export class RealCityLayer {
    * ones. The height and footprint are the building's own; only the shape of
    * the volume within them changes. Looks only.
    */
-  private massing(ring0: P2[], z0: number, H: number, fam: string, t: number[], bbl: string, k: number, shop: boolean, cls: string, year: number): P2[] {
+  private massing(ring0: P2[], z0: number, H: number, fam: string, t: number[], bbl: string, k: number, shop: boolean, cls: string, year: number, ov?: VolumeOv): P2[] {
     if (ringArea(ring0) < 0) ring0 = ring0.slice().reverse();
     let cx = 0, cy = 0;
     for (const [x, y] of ring0) { cx += x / ring0.length; cy += y / ring0.length; }
@@ -2848,11 +2893,24 @@ export class RealCityLayer {
       : [["straight", 0.4], ["podium", 0.2], ["chamfer", simple ? 0.15 : 0], ["round", simple ? 0.1 : 0], ["notch", quad ? 0.08 : 0], ["tiers", 0.1]];
     const m = pick(h(0x6a55), opts) as M;
     let ring = ring0;
-    if (m === "chamfer" || m === "podium+chamfer") ring = chamferRing(ring, 0.12 + 0.12 * h(0x1c), 7, false);
-    if (m === "round" || m === "round+tiers") ring = chamferRing(ring, 0.18 + 0.1 * h(0x1d), 9, true);
+    // the player's corners, where they named them, replace the massing's own
+    // cut or round, and ride on every tier (each tier's own outline)
+    const pc = ov?.corner;
+    if (!pc && (m === "chamfer" || m === "podium+chamfer")) ring = chamferRing(ring, 0.12 + 0.12 * h(0x1c), 7, false);
+    if (!pc && (m === "round" || m === "round+tiers")) ring = chamferRing(ring, 0.18 + 0.1 * h(0x1d), 9, true);
+    const C = (r: P2[]) => pc === "chamfer" || pc === "round" ? this.cornered(r, pc) : r;
+    let ground: { r: P2[]; top: number } | null = null;
     if (m === "notch") ring = notchRing(ring, Math.min(5, rad * (0.12 + 0.08 * h(0x1e))));
-    const vol = (r: P2[], za: number, zb: number, top: boolean, sh = false, fk = fam) =>
-      this.addVolume(r, za, zb, fk, t, bbl, true, top, k, sh, false, top || sh ? cls : "", year);
+    // the player's look rides on every tier of its own family; a roof the
+    // player named goes on the top tier only
+    // the second material on the body (the shaft, not the podium or the
+    // tiers over it)
+    const ovPart = partOv(ov);
+    const vol = (r: P2[], za: number, zb: number, top: boolean, sh = false, fk = fam, body = false) => {
+      if (za <= z0 + 0.01 && (!ground || zb > ground.top)) ground = { r, top: zb };
+      this.addVolume(C(r), za, zb, fk, t, bbl, true, top, k, sh, false, top || sh ? cls : "", year,
+        fk !== fam || !ov ? undefined : { ...(body ? ov : ovPart), roof: top ? ov.roof : undefined });
+    };
     let topRing = ring;
     const podiumH = Math.min(24, Math.max(8, H * (0.12 + 0.08 * h(0x2a))));
     const podFam = GLASSY.has(fam)
@@ -2862,16 +2920,16 @@ export class RealCityLayer {
       topRing = inset(ring, 3 + 4 * h(0x2c));
       if (m === "podium+tiers") {
         const z1 = podiumH + (H - podiumH) * (0.6 + 0.15 * h(0x2d));
-        vol(topRing, podiumH, z1, false);
+        vol(topRing, podiumH, z1, false, false, fam, true);
         topRing = inset(topRing, 2.5 + 2 * h(0x2e));
         vol(topRing, z1, H, true);
-      } else vol(topRing, podiumH, H, true);
+      } else vol(topRing, podiumH, H, true, false, fam, true);
     } else if (m === "tiers" || m === "round+tiers") {
       const n = 2 + Math.floor(h(0x3a) * 3);   // two to four tiers
       let za = z0, r = ring;
       for (let i = 0; i < n; i++) {
         const zb = i === n - 1 ? H : z0 + (H - z0) * (0.45 + (0.5 * (i + 1)) / n) * (0.9 + 0.1 * h(0x3b + i));
-        vol(r, za, Math.min(H, zb), i === n - 1, i === 0 && shop);
+        vol(r, za, Math.min(H, zb), i === n - 1, i === 0 && shop, fam, i === 0);
         za = Math.min(H, zb); topRing = r;
         r = inset(r, 2 + 2.5 * h(0x3f + i));
       }
@@ -2881,7 +2939,7 @@ export class RealCityLayer {
       for (let i = 0; i < n; i++) {
         const zb = z0 + ((H - z0) * (i + 1)) / n;
         const r = shrink(ring, 1 - 0.3 * (i / (n - 1)));
-        vol(r, za, zb, i === n - 1, i === 0 && shop);
+        vol(r, za, zb, i === n - 1, i === 0 && shop, fam, true);
         za = zb; topRing = r;
       }
     } else if (m === "twist") {
@@ -2892,7 +2950,7 @@ export class RealCityLayer {
       for (let i = 0; i < n; i++) {
         const zb = z0 + ((H - z0) * (i + 1)) / n, a = (turn * i) / (n - 1), ca = Math.cos(a), sa = Math.sin(a);
         const r = ring.map(([x, y]) => [cx + ((x - cx) * ca - (y - cy) * sa) * 0.86, cy + ((x - cx) * sa + (y - cy) * ca) * 0.86] as P2);
-        vol(r, za, zb, i === n - 1, i === 0 && shop);
+        vol(r, za, zb, i === n - 1, i === 0 && shop, fam, true);
         za = zb; topRing = r;
       }
       this.feat("twist", bbl);
@@ -2908,14 +2966,53 @@ export class RealCityLayer {
       const t1: P2[] = [A, lerp(A, B, 0.5 - g), lerp(D, C, 0.5 - g), D];
       const t2: P2[] = [lerp(A, B, 0.5 + g), B, C, lerp(D, C, 0.5 + g)];
       const h2 = base + (H - base) * (0.7 + 0.15 * h(0x4c));
-      vol(t1, base, H, true);
-      vol(t2, base, h2, true);
+      vol(t1, base, H, true, false, fam, true);
+      vol(t2, base, h2, true, false, fam, true);
       topRing = t1;
     } else {
-      vol(ring, z0, H, true, shop);
+      vol(ring, z0, H, true, shop, fam, true);
     }
-    this.lookSig.set(bbl, `${this.variantOf(fam, k)}|${m}`);
-    return topRing;
+    // a corner tower stands at the foot of the tower, a storey over its lowest tier
+    const g = ground as { r: P2[]; top: number } | null;
+    if (pc === "tower" && g) this.cornerTurret(g.r, z0, g.top, fam, t, bbl, k, shop, year, ov);
+    this.lookSig.set(bbl, `${ov?.variant ?? this.variantOf(fam, k)}|${m}`);
+    return C(topRing);
+  }
+
+  /**
+   * THE CROWN THE PLAYER NAMED, inside the building's priced height: from zc
+   * (where the body stops) to H. A setback is the top floor or two set back
+   * behind a terrace; a spire's two narrowing tiers are the top floors, the
+   * spire itself above; a crown and mast is a louvred plant box on the roof
+   * (no windows: it is not a storey) carrying a full-size mast. A crown has
+   * no second material and no roof of the player's (partOv).
+   */
+  private playerCrown(ring: P2[], zc: number, H: number, fam: string, t: number[], bbl: string, k: number, kind: "setback" | "spire" | "mast", ov?: VolumeOv) {
+    ov = partOv(ov);
+    let cx = 0, cy = 0;
+    for (const [x, y] of ring) { cx += x / ring.length; cy += y / ring.length; }
+    const shrink = (r: P2[], f: number) => r.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f] as P2);
+    const d2 = this.deedOf(bbl);
+    if (kind === "setback" && H - zc > 1) {
+      this.addVolume(shrink(ring, 0.8), zc, H, fam, t, bbl, true, true, k, false, false, "", 0, ov);
+    } else if (kind === "spire") {
+      // (a top tier with no floors to spare keeps them and carries the spire alone)
+      const z2 = zc + (H - zc) * 0.6;
+      if (H - zc > 1) {
+        this.addVolume(shrink(ring, 0.78), zc, z2, fam, t, bbl, false, false, k, false, false, "", 0, ov);
+        this.addVolume(shrink(ring, 0.56), z2, H, fam, t, bbl, true, false, k, false, false, "", 0, ov);
+      }
+      this.putInst("spire", cx, cy, H, 1 + Math.max(0, H - 60) / 120, 0, bbl);
+      d2.height = Math.max(d2.height, H + 8);
+    } else if (kind === "mast") {
+      const v = ov?.variant ?? this.variantOf(fam, k);
+      // louvres on a panel or glass front; a plain box behind a masonry one
+      const plant = !this.families[fam]?.masonry && `${v}@screen` in this.families ? `${v}@screen` : "plain";
+      this.addVolume(shrink(ring, 0.72), H, H + 4, plant, plant === "plain" ? [0.9, 0.9, 0.9] : t, bbl, true, false, k);
+      this.putInst("mast", cx, cy, H + 4, 1, 0, bbl);
+      d2.height = Math.max(d2.height, H + 8);
+    }
+    this.feat("crown:" + kind, bbl);
   }
 
   /**
@@ -2926,6 +3023,8 @@ export class RealCityLayer {
    */
   private towerTop(ring: P2[], z1: number, top: number, fam: string, t: number[], bbl: string, k: number,
     kind: "auto" | "none" | "setback" | "spire" | "mast", ov?: VolumeOv) {
+    // a crown is not the body: no second material repeated on it
+    ov = partOv(ov);
     const fb = baseOf(fam);
     const glassy = GLASSY.has(fam);
     if (kind === "none") return;
@@ -3858,7 +3957,7 @@ export class RealCityLayer {
       us.push(us[i] + (f ? (L < 0.05 ? 0 : Math.max(1, Math.round(L / f.bayW))) : L / 4));
     }
     const fh = f ? f.floorH : 4;
-    Wb.painted(f && !ov ? liveryFor(fk0, k) : null, () => {
+    Wb.painted(f && !ov?.paint ? liveryFor(fk0, k) : null, () => {
       for (let s = 0; s + 1 < secs.length; s++) {
         const A = secs[s], Bs = secs[s + 1], dz = Bs.z - A.z;
         for (let i = 0; i < n; i++) {
@@ -3894,56 +3993,341 @@ export class RealCityLayer {
   }
 
   /**
-   * A BUILDING SITE, BY STAGE. Plywood hoarding round the lot from the first
-   * day. Under a fifth of the way: a dug pit with an excavator in it. Past
-   * that: a frame rising floor by floor — columns and slabs — with the
-   * cladding following two floors behind it, so the top of a rising tower is
-   * always open steel and concrete, and the cladding closes the last of it
-   * just before delivery. Progress is the job's own (heightM / full height).
+   * A BUILDING SITE, BY STAGE (site.ts). The job is the building that was
+   * designed, going up: its own footprint, its own tiers, its own skin.
+   *
+   *  - THE DIG: a real hole, walled with piles and lagging, a ramp down one
+   *    side, an excavator loading a tipper; then the pour, with the pump's
+   *    boom out over a concrete mat and a mixer waiting behind it.
+   *  - THE FRAME, by how the building is framed (structureOf): a concrete
+   *    tower's slabs with the core climbing ahead, formwork and rebar on the
+   *    top deck and a screen round the top floors; a steel frame's primed
+   *    columns, edge beams and decks, its top floor still open beams; a low
+   *    timber building's subfloors and stud walls, house wrap on the floor
+   *    below them.
+   *  - THE SKIN: the building's own facade, following the frame up, on each
+   *    tier of its form.
+   *  - THE SITE: a fence round the lot in the site's paint, a shed over the
+   *    sidewalk, a hoist on the face, the site office, toilets, a skip and
+   *    stock in the yard, crews on the deck. A tower crane (two on a big
+   *    plate) climbing a couple of floors clear of the top, or a truck crane
+   *    on a low job. A tree and a flag the month it tops out.
+   *  - WORK STOPPED: no crane and no hoist, the steel rusting, the screen
+   *    gone in places, a blue tarp on the deck, a grey fence.
+   *
+   * Returns the height that stands, for picking.
    */
-  private buildSite(ring: P2[], it: PlayerItem, k: number, cx: number, cy: number) {
-    const FL = 3.55;
-    const full = Math.max(FL, it.floors * FL);
-    const h = Math.max(1, it.heightM);
-    const prog = Math.min(1, h / full);
-    // the hoarding, 1.5 m outside the footprint
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[i], b = ring[(i + 1) % ring.length];
-      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (L < 2) continue;
-      const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
-      const ox = uy * 1.5, oy = -ux * 1.5;      // outward for a counter-clockwise ring
-      for (let t = 1.2; t < L; t += 2.44) this.putInst("hoard", a[0] + ux * t + ox, a[1] + uy * t + oy, 0.15, 1, Math.atan2(uy, ux), it.bbl);
-    }
-    const tri = (z: number, buf: string, col: number[]) => {
+  private buildSite(ring: P2[], lot: P2[], it: PlayerItem, k: number, cx: number, cy: number,
+    look: { fam: string; tint: number[]; ov?: VolumeOv; shop: boolean; tiers: { ring: P2[]; base: number; top: number }[] | null },
+    craneAt: CraneAt[]): number {
+    const n = Math.max(1, Math.round(it.floors));
+    const full = it.prog !== undefined ? Math.max(3, it.heightM) : n * 3.55;
+    const FL = full / n;
+    const t = it.prog ?? Math.min(1, it.heightM / full);
+    const st = siteStage(t, n, it.stopped);
+    const kind = structureOf(it.cls, n);
+    const bbl = it.bbl, stopped = !!it.stopped;
+    const rnd = (s: number) => hash01(k, 900 + s);
+    const ccw = (r: P2[]) => (ringArea(r) < 0 ? r.slice().reverse() : r);
+    ring = ccw(ring); lot = ccw(lot);
+    const T = this.buf("trim");
+    // ---- the site's own paint ----
+    const fenceCol = stopped ? [0.5, 0.5, 0.48] : FENCE_COLOURS[Math.floor(rnd(1) * FENCE_COLOURS.length)];
+    const craneCol = CRANE_COLOURS[Math.floor(rnd(2) * CRANE_COLOURS.length)];
+    const SCREENS = [[0.93, 0.74, 0.16], [0.16, 0.34, 0.6], [0.92, 0.92, 0.9], [0.85, 0.36, 0.12]];
+    const screenCol = SCREENS[Math.floor(rnd(3) * SCREENS.length)];
+    const CONC = [0.74, 0.74, 0.72], FORM = [0.78, 0.58, 0.36], TIMBER = [0.86, 0.72, 0.5], WRAP = [0.94, 0.95, 0.96];
+    const STEEL = stopped ? [0.48, 0.27, 0.17] : rnd(4) < 0.5 ? [0.62, 0.22, 0.16] : [0.45, 0.48, 0.5];
+    const RUST = [0.55, 0.3, 0.18], DECK = [0.6, 0.62, 0.63], EARTH = [0.5, 0.38, 0.27];
+    const HIVIS = [[1, 0.55, 0.1], [0.85, 0.95, 0.2], [1, 0.55, 0.1]];
+    // ---- drawing helpers, all into one buffer ----
+    const t0 = T.count;
+    const flat = (r: P2[], z: number, col: number[], up = true) => {
       let tris: number[][] = [];
-      try { tris = THREE.ShapeUtils.triangulateShape(ring.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch { return; }
-      const B = this.buf(buf); const b0 = B.count;
-      for (const t of tris) B.tri([ring[t[0]][0], ring[t[0]][1], z], [ring[t[1]][0], ring[t[1]][1], z], [ring[t[2]][0], ring[t[2]][1], z], [0, 0, 1], col);
-      this.note(it.bbl, buf, b0);
+      try { tris = THREE.ShapeUtils.triangulateShape(r.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch { return; }
+      for (const tr of tris) {
+        const a = [r[tr[0]][0], r[tr[0]][1], z], b = [r[tr[1]][0], r[tr[1]][1], z], c = [r[tr[2]][0], r[tr[2]][1], z];
+        if (up) T.tri(a, b, c, [0, 0, 1], col); else T.tri(a, c, b, [0, 0, -1], col);
+      }
     };
-    if (prog < 0.2) {
-      tri(0.05, "trim", [0.62, 0.47, 0.33]);                   // the pit, raw earth
-      this.putInst("digger", cx, cy, 0.06, 1, hash01(k, 3) * 6.28, it.bbl);
-      return;
-    }
-    // the clad part, two floors (more early on) behind the frame
-    const lag = FL * (prog < 0.5 ? 3 : 2);
-    const clad = prog > 0.97 ? h : Math.max(0, h - lag);
-    if (clad > FL) this.addVolume(ring, 0, clad, "frame", [1, 1, 1], it.bbl, false, false, k);
-    // the open frame above it: a slab every floor, a column every 6 m round the edge
-    for (let z = Math.max(FL, Math.ceil(clad / FL) * FL); z <= h + 0.01; z += FL) tri(z, "trim", [0.82, 0.82, 0.8]);
-    if (h - clad > 0.5) {
-      for (let i = 0; i < ring.length; i++) {
-        const a = ring[i], b = ring[(i + 1) % ring.length];
+    // a band of wall round a ring, `out` metres outside it; facing out, in, or both
+    const band = (r: P2[], z0: number, z1: number, col: number[], out = 0, faces: "out" | "in" | "both" = "out", skip?: (i: number) => boolean) => {
+      if (z1 - z0 < 0.02) return;
+      for (let i = 0; i < r.length; i++) {
+        if (skip?.(i)) continue;
+        const a = r[i], b = r[(i + 1) % r.length];
         const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        const n = Math.max(1, Math.round(L / 6));
-        for (let j = 0; j < n; j++) {
-          const t = j / n;
-          this.putInst("steel", a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, clad, 1, 0, it.bbl, undefined, (h - clad) / 3.55);
+        if (L < 0.05) continue;
+        const nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L;
+        const A = [a[0] + nx * out, a[1] + ny * out], B = [b[0] + nx * out, b[1] + ny * out];
+        const uv = [[0, z0 / 4], [L / 4, z0 / 4], [L / 4, z1 / 4], [0, z1 / 4]];
+        if (faces !== "in") T.quad([A[0], A[1], z0], [B[0], B[1], z0], [B[0], B[1], z1], [A[0], A[1], z1], [nx, ny, 0], uv, col);
+        if (faces !== "out") T.quad([A[0], A[1], z1], [B[0], B[1], z1], [B[0], B[1], z0], [A[0], A[1], z0], [-nx, -ny, 0], uv, col);
+      }
+    };
+    // a slab with a visible edge
+    const slab = (r: P2[], z: number, col: number[], th = 0.3) => { flat(r, z, col); band(r, z - th, z, [col[0] * 0.92, col[1] * 0.92, col[2] * 0.92]); };
+    // a beam from p to q, its top at z
+    const beam = (p: P2, q: P2, z: number, w: number, d: number, col: number[]) => {
+      const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (L < 0.3) return;
+      const ux = (q[0] - p[0]) / L, uy = (q[1] - p[1]) / L, ox = -uy * w / 2, oy = ux * w / 2;
+      const P = (s: P2, o: number, zz: number) => [s[0] + ox * o, s[1] + oy * o, zz];
+      T.quad(P(p, -1, z), P(q, -1, z), P(q, 1, z), P(p, 1, z), [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], col);
+      T.face([P(p, 1, z - d), P(q, 1, z - d), P(q, 1, z), P(p, 1, z)], [-uy, ux, 0], col);
+      T.face([P(p, -1, z - d), P(q, -1, z - d), P(q, -1, z), P(p, -1, z)], [uy, -ux, 0], col);
+    };
+    const randIn = (r: P2[], s: number): P2 | null => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of r) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      for (let i = 0; i < 12; i++) {
+        const x = x0 + (x1 - x0) * rnd(s * 31 + i), y = y0 + (y1 - y0) * rnd(s * 37 + i + 500);
+        if (inRing(x, y, r) && distToRing(x, y, r) > 1.5) return [x, y];
+      }
+      return null;
+    };
+    const worker = (x: number, y: number, z: number, s: number) => this.putInst("person", x, y, z, 1, rnd(s) * 6.28, bbl, HIVIS[s % HIVIS.length]);
+
+    // ---- which sides face the street (the frontage) ----
+    const front = lot.map((a, i) => {
+      const b = lot[(i + 1) % lot.length];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 4) return false;
+      const nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L;
+      const g = this.groundAt((a[0] + b[0]) / 2 + nx * 4, (a[1] + b[1]) / 2 + ny * 4);
+      return g === "walk" || g === "road";
+    });
+    if (!front.some(Boolean)) {
+      // no street found beside the lot: call its longest side the front
+      let li = 0, lm = 0;
+      lot.forEach((a, i) => { const b = lot[(i + 1) % lot.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > lm) { lm = L; li = i; } });
+      front[li] = true;
+    }
+    const lotEdge = (i: number) => {
+      const a = lot[i], b = lot[(i + 1) % lot.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      return { a, b, L, ux: (b[0] - a[0]) / L, uy: (b[1] - a[1]) / L, nx: (b[1] - a[1]) / L, ny: -(b[0] - a[0]) / L };
+    };
+    // the footprint's side nearest the longest frontage: the hoist and the ramp go there
+    let fi = front.findIndex(Boolean), fl = 0;
+    front.forEach((f, i) => { if (f) { const L = lotEdge(i).L; if (L > fl) { fl = L; fi = i; } } });
+    const fe = lotEdge(fi);
+    const fmx = (fe.a[0] + fe.b[0]) / 2, fmy = (fe.a[1] + fe.b[1]) / 2;
+    let ri = 0, rd = Infinity;
+    ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]; const d = Math.hypot((a[0] + b[0]) / 2 - fmx, (a[1] + b[1]) / 2 - fmy); if (d < rd) { rd = d; ri = i; } });
+
+    // ---- the fence round the lot, and the shed over the sidewalk ----
+    if (st.fence) {
+      for (let i = 0; i < lot.length; i++) {
+        const e = lotEdge(i);
+        if (e.L < 2) continue;
+        for (let s = 1.22; s < e.L; s += 2.44) {
+          // a stopped job's fence leans and has gaps in it
+          if (stopped && rnd(1000 + i * 97 + s) < 0.12) continue;
+          const lean = stopped ? (rnd(2000 + i * 97 + s) - 0.5) * 0.25 : 0;
+          this.putInst("hoard", e.a[0] + e.ux * s + e.nx * 0.4, e.a[1] + e.uy * s + e.ny * 0.4, 0.02, 1, Math.atan2(e.uy, e.ux) + lean, bbl, fenceCol);
+        }
+        if (st.shed && front[i] && n >= 4) {
+          const shedCol = rnd(5) < 0.6 ? [0.2, 0.33, 0.24] : [0.22, 0.3, 0.45];
+          for (let s = 1.5; s + 1.4 < e.L; s += 3.0) this.putInst("shed", e.a[0] + e.ux * s + e.nx * 0.5, e.a[1] + e.uy * s + e.ny * 0.5, 0, 1, Math.atan2(e.uy, e.ux), bbl, shedCol);
         }
       }
     }
+    // ---- the yard: site office, toilets, skip, stock ----
+    const yard = yardSpots(lot, ring);
+    if (t < 0.95) {
+      const kinds: [string, number[]][] = [["trailer", rnd(6) < 0.5 ? [0.93, 0.93, 0.9] : [0.25, 0.38, 0.6]], ["toilet", rnd(7) < 0.5 ? [0.2, 0.42, 0.75] : [0.25, 0.55, 0.3]], ["skip", rnd(8) < 0.5 ? [0.85, 0.42, 0.12] : [0.25, 0.4, 0.3]], ["pallets", [0.72, 0.68, 0.6]]];
+      yard.slice(0, kinds.length).forEach((p, i) => {
+        if (stopped && i > 1) return;
+        const [kd, col] = kinds[i];
+        this.putInst(kd, p.x, p.y, 0.02, 1, p.r, bbl, col);
+        if (i === 0 && !stopped) worker(p.x + Math.cos(p.r) * 5.5, p.y + Math.sin(p.r) * 5.5, 0.02, 1);
+      });
+      if (stopped) for (let i = 0; i < 6; i++) { const p = randIn(lot, 60 + i); if (p && !inRing(p[0], p[1], ring)) this.putInst("bush", p[0], p[1], 0, 0.7 + rnd(70 + i) * 0.6, rnd(80 + i) * 6.28, bbl, [0.34, 0.45, 0.22], 0.6); }
+    }
+
+    // ---- THE DIG ----
+    if (st.dig) {
+      const depth = st.pour ? 6 : Math.max(1.5, 6 * Math.min(1, t / (DIG_END * 0.85)));
+      const z = -depth;
+      // the ground round the hole hides what lies under it: a skirt that writes
+      // depth and no colour, so the pit reads as a hole and not as an x-ray
+      const M = this.buf("mask"), m0 = M.count;
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i + 1) % ring.length], c = ring[(i + 2) % ring.length];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) continue;
+        const nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L, W = 40;
+        M.quad([a[0], a[1], -0.03], [b[0], b[1], -0.03], [b[0] + nx * W, b[1] + ny * W, -0.03], [a[0] + nx * W, a[1] + ny * W, -0.03], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], [1, 1, 1]);
+        const L2 = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1, mx = (c[1] - b[1]) / L2, my = -(c[0] - b[0]) / L2;
+        M.face([[b[0], b[1], -0.03], [b[0] + nx * W, b[1] + ny * W, -0.03], [b[0] + mx * W, b[1] + my * W, -0.03]], [0, 0, 1], [1, 1, 1]);
+      }
+      this.note(bbl, "mask", m0);
+      // the walls of the hole (soldier piles and lagging), its floor, a guard rail
+      band(ring, z, 0.05, [0.42, 0.36, 0.3], 0, "in");
+      band(ring, 0.05, 1.1, [0.92, 0.82, 0.2], 0.4, "both", (i) => rnd(3000 + i) < 0.15);
+      if (st.pour) {
+        // the mat, poured from the far end toward the ramp; rebar where it is not yet poured
+        flat(ring, z + 0.02, [0.55, 0.38, 0.26]);
+        const share = Math.min(1, (t - DIG_END) / (POUR_END - DIG_END));
+        const shrink = (f: number) => ring.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f] as P2);
+        flat(shrink(Math.sqrt(Math.max(0.05, share))), z + 0.35, [0.72, 0.72, 0.7]);
+        const pe = lotEdge(fi), px = fmx + pe.nx * 4.5, py = fmy + pe.ny * 4.5;
+        // the pump at the curb, its boom out over the work, a mixer behind it
+        if (!stopped) {
+          this.putInst("pumptruck", px, py, 0.02, 1, Math.atan2(-pe.ny, -pe.nx), bbl, [0.92, 0.92, 0.9]);
+          this.putInst("mixer", px + pe.ux * 12, py + pe.uy * 12, 0.02, 1, Math.atan2(pe.uy, pe.ux), bbl, [0.95, 0.95, 0.93]);
+          for (let i = 0; i < 4; i++) { const p = randIn(ring, 40 + i); if (p) worker(p[0], p[1], z + 0.35, i); }
+        }
+      } else {
+        flat(ring, z + 0.02, EARTH);
+        // the ramp down, along the side nearest the street
+        const a = ring[ri], b = ring[(ri + 1) % ring.length];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L > 14) {
+          const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, ix = -uy, iy = ux;   // inward for counter-clockwise
+          const len = Math.min(L * 0.7, depth * 6), s0 = L * 0.12;
+          const P = (s: number, o: number, zz: number) => [a[0] + ux * s + ix * o, a[1] + uy * s + iy * o, zz];
+          T.face([P(s0, 0.2, 0.02), P(s0, 5.2, 0.02), P(s0 + len, 5.2, z + 0.03), P(s0 + len, 0.2, z + 0.03)], [0, 0, 1], [0.58, 0.45, 0.32]);
+          T.face([P(s0, 5.2, 0.02), P(s0 + len, 5.2, z + 0.03), P(s0, 5.2, z + 0.03)], [ix, iy, 0], [0.46, 0.36, 0.27]);
+          if (!stopped) this.putInst("dumptruck", ...P(s0 + len + 6, 3.0, z + 0.03) as [number, number, number], 1, Math.atan2(uy, ux), bbl, [0.92, 0.72, 0.16]);
+        }
+        // the excavator, and a spoil heap
+        if (!stopped) {
+          this.putInst("digger", cx, cy, z + 0.03, 1, rnd(9) * 6.28, bbl);
+          for (let i = 0; i < 2; i++) { const p = randIn(ring, 50 + i); if (p) worker(p[0], p[1], z + 0.03, i); }
+        }
+      }
+      this.note(bbl, "trim", t0);
+      this.siteCrane(ring, cx, cy, -depth, 30, n, craneCol, st.crane, k, bbl, craneAt, yard);
+      return 1;
+    }
+
+    // ---- THE FRAME AND THE SKIN, tier by tier ----
+    const segs = (look.tiers?.length ? look.tiers : [{ ring, base: 0, top: full }]).map((s) => ({ ring: ccw(s.ring), base: s.base, top: s.top }));
+    const zFrame = st.frame * FL, zClad = st.clad >= n ? full : st.clad * FL;
+    let top = 0;
+    // the ground floor slab: the mat poured at the bottom of the dig is now the floor
+    for (const sg of segs) {
+      const zc = Math.min(sg.top, zClad), zf = Math.min(sg.top, zFrame);
+      if (zf <= sg.base + 0.05) continue;
+      top = Math.max(top, zf);
+      const groundShop = look.shop && sg.base < 0.5;
+      if (zc > sg.base + 0.5) {
+        const closed = zc >= sg.top - 0.01;
+        this.addVolume(sg.ring, sg.base, zc, look.fam, look.tint, bbl, closed, false, k, groundShop, false, sg.base < 0.5 ? it.cls : "", 0, look.ov);
+      }
+      if (zf <= Math.max(zc, sg.base) + 0.05) continue;
+      const z0 = Math.max(zc, sg.base);
+      const topLevel = Math.round(zf / FL);
+      // the levels of this tier above the skin
+      const levels: number[] = [];
+      for (let f = Math.floor(z0 / FL + 0.01) + 1; f <= topLevel; f++) levels.push(f * FL);
+      // columns round the edge, a metre in, every 6 m
+      const posts: P2[] = [];
+      sg.ring.forEach((a, i) => {
+        const b = sg.ring[(i + 1) % sg.ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L < 1) return;
+        const m = Math.max(1, Math.round(L / 6));
+        for (let j = 0; j < m; j++) {
+          const x = a[0] + (b[0] - a[0]) * (j / m), y = a[1] + (b[1] - a[1]) * (j / m);
+          posts.push([x + (cx - x) * 0.04, y + (cy - y) * 0.04]);
+        }
+      });
+      const zTopDeck = levels.length ? levels[levels.length - 1] : zf;
+      if (kind === "wood") {
+        // house wrap on the storey above the skin, stud walls above that
+        const zw = Math.min(zf, z0 + FL);
+        band(sg.ring, z0, zw, WRAP, 0.02);
+        for (const z of levels) flat(sg.ring, z, TIMBER);
+        for (let lv = zw; lv < zf - 0.1; lv += FL) {
+          sg.ring.forEach((a, i) => {
+            const b = sg.ring[(i + 1) % sg.ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+            for (let s = 1.22; s < L - 0.5; s += 2.44) this.putInst("studs", a[0] + ux * s - uy * 0.1, a[1] + uy * s + ux * 0.1, lv, 1, Math.atan2(uy, ux), bbl, TIMBER, FL - 0.05);
+          });
+        }
+      } else if (kind === "steel") {
+        // primed columns the full open height; an edge beam at every level,
+        // a metal deck on all but the top one, which is still open beams
+        for (const p of posts) this.putInst("steel", p[0], p[1], z0, 1, 0, bbl, STEEL, (zf - z0) / 3.55);
+        for (const z of levels) band(sg.ring, z - 0.45, z, STEEL, 0, "both");
+        levels.forEach((z, i) => { if (i < levels.length - 1 || st.toppedOut) slab(sg.ring, z - 0.1, DECK, 0.15); });
+        let li = 0, lm = 0;
+        sg.ring.forEach((a, i) => { const b = sg.ring[(i + 1) % sg.ring.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > lm) { lm = L; li = i; } });
+        const a = sg.ring[li], b = sg.ring[(li + 1) % sg.ring.length], ux = (b[0] - a[0]) / lm, uy = (b[1] - a[1]) / lm;
+        if (!st.toppedOut) {
+          for (const [p, q] of chords(sg.ring, ux, uy, 6)) beam(p, q, zTopDeck, 0.35, 0.5, STEEL);
+          for (const [p, q] of chords(sg.ring, -uy, ux, 3)) beam(p, q, zTopDeck - 0.5, 0.2, 0.3, STEEL);
+        }
+      } else {
+        // concrete: slabs with their edges, columns up the open floors
+        for (const p of posts) this.putInst("steel", p[0], p[1], z0, 1, 0, bbl, stopped ? [0.62, 0.6, 0.57] : CONC, (zf - z0) / 3.55);
+        levels.forEach((z, i) => slab(sg.ring, z, !st.toppedOut && i === levels.length - 1 ? FORM : CONC));
+        // rebar waiting on the column heads for the next lift
+        if (!st.toppedOut) for (const p of posts) this.putInst("rebar", p[0], p[1], zTopDeck, 1, 0, bbl, RUST);
+      }
+      // a blue tarp left on a stopped job's top deck
+      if (stopped && levels.length) {
+        const f = 0.45 + rnd(11) * 0.2;
+        flat(sg.ring.map(([x, y]) => [cx + (x - cx) * f + (rnd(12) - 0.5) * 4, cy + (y - cy) * f + (rnd(13) - 0.5) * 4] as P2), zTopDeck + 0.04, [0.2, 0.36, 0.7]);
+      }
+      // crews on the top deck
+      if (!stopped) for (let i = 0; i < (n > 10 ? 5 : 3); i++) { const p = randIn(sg.ring, 20 + i + Math.round(sg.base)); if (p) worker(p[0], p[1], zTopDeck, i); }
+      // the climbing screen round the top floors of a tower, while it rises
+      if (kind !== "wood" && n >= 8 && !st.toppedOut) {
+        band(sg.ring, Math.max(z0, zf - 1.8 * FL), zf + 1.2, screenCol, 0.7, "both", stopped ? (i) => rnd(4000 + i) < 0.45 : undefined);
+      }
+    }
+    // ---- the core, climbing ahead of a tower's slabs ----
+    let coreTop = top;
+    if (kind !== "wood" && n >= 8) {
+      let li = 0, lm = 0;
+      ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > lm) { lm = L; li = i; } });
+      const a = ring[li], b = ring[(li + 1) % ring.length], ux = (b[0] - a[0]) / lm, uy = (b[1] - a[1]) / lm;
+      let s0 = Infinity, s1 = -Infinity, o0 = Infinity, o1 = -Infinity;
+      for (const [x, y] of ring) { const s = (x - cx) * ux + (y - cy) * uy, o = -(x - cx) * uy + (y - cy) * ux; s0 = Math.min(s0, s); s1 = Math.max(s1, s); o0 = Math.min(o0, o); o1 = Math.max(o1, o); }
+      const hs = Math.min(9, (s1 - s0) * 0.16), ho = Math.min(6, (o1 - o0) * 0.17);
+      const C = (s: number, o: number): P2 => [cx + ux * s - uy * o, cy + uy * s + ux * o];
+      const core = ccw([C(-hs, -ho), C(hs, -ho), C(hs, ho), C(-hs, ho)]);
+      coreTop = st.toppedOut ? top + 3.2 : top + (kind === "concrete" ? 2 * FL : 0.5);
+      if (st.clad < n) { band(core, Math.max(0, zClad - FL), coreTop, [0.68, 0.68, 0.66]); flat(core, coreTop, [0.64, 0.64, 0.62]); }
+    }
+    // ---- the hoist up the street face ----
+    if (st.hoist) {
+      const a = ring[ri], b = ring[(ri + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L, s = 0.3 + rnd(14) * 0.4;
+      const hx = a[0] + (b[0] - a[0]) * s + nx * 1.2, hy = a[1] + (b[1] - a[1]) * s + ny * 1.2;
+      this.putInst("hoistmast", hx, hy, 0, 1, 0, bbl, undefined, top + 2.5);
+      this.putInst("hoistcar", hx - nx * 0.6, hy - ny * 0.6, top * rnd(15), 1, Math.atan2(b[1] - a[1], b[0] - a[0]), bbl, [0.92, 0.6, 0.12]);
+    }
+    // ---- topping out: a tree and a flag on the top ----
+    if (st.toppingOut) {
+      const p = randIn(ring, 90) ?? [cx, cy];
+      this.putInst("pine", p[0], p[1], top, 0.4, 0, bbl);
+      this.putInst("flag", p[0] + 2.5, p[1], top, 1, rnd(16) * 6.28, bbl, rnd(17) < 0.5 ? [0.8, 0.15, 0.15] : [0.15, 0.3, 0.7]);
+    }
+    this.note(bbl, "trim", t0);
+    this.siteCrane(ring, cx, cy, 0, Math.max(top, coreTop) + Math.max(9, 2.5 * FL), n, craneCol, st.crane, k, bbl, craneAt, yard);
+    return Math.max(1, top);
+  }
+
+  /**
+   * THE CRANE. A tower crane climbs with the building, its jib kept a couple
+   * of floors clear of the highest work, so it is never swallowed by the
+   * frame it is lifting; a low job (three floors or fewer) gets a truck crane
+   * in the yard instead.
+   */
+  private siteCrane(ring: P2[], cx: number, cy: number, z0: number, zTop: number, n: number, col: number[], on: boolean, k: number, bbl: string, craneAt: CraneAt[], yard: { x: number; y: number; r: number }[]) {
+    if (!on) return;
+    if (n <= 3) {
+      const p = yard[yard.length - 1];
+      if (p) this.putInst("mobilecrane", p.x, p.y, 0.02, 1, hash01(k, 33) * 6.28, bbl, col);
+      return;
+    }
+    const zz = Math.max(z0 + 22, zTop);
+    cranePlaces(ring, cx, cy).forEach((c, i) => {
+      this.putInst("cmast", c.x, c.y, z0, 1, 0, bbl, col, zz - z0);
+      craneAt.push({ x: c.x, y: c.y, z: zz, r: hash01(k, 31 + i) * 6.28, sx: c.reach / 27, col });
+    });
   }
 
   /**
@@ -4229,7 +4613,7 @@ export class RealCityLayer {
    * second cladding out of its face. Streamline Moderne rounds its corners.
    * Same height and footprint as the deed's; only the shape changes.
    */
-  private styledVolume(ring: P2[], z0: number, z1: number, fam: string, t: number[], bbl: string, k: number, shop: boolean, cls: string, year: number, ov?: VolumeOv) {
+  private styledVolume(ring: P2[], z0: number, z1: number, fam: string, t: number[], bbl: string, k: number, shop: boolean, cls: string, year: number, ov?: VolumeOv, pitched = false) {
     if (ringArea(ring) < 0) ring = ring.slice().reverse();
     const style = styleOf(fam, year, z1);
     let rad = Infinity;
@@ -4238,63 +4622,94 @@ export class RealCityLayer {
     const h = (n: number) => hash01(k ^ n, this.seed);
     const fh = this.families[fam]?.floorH ?? 3.4;
     const ok = (r: P2[] | null): r is P2[] => !!r && r.length === ring.length && ringArea(r) > 0.3 * ringArea(ring) && r.every(([x, y]) => PolyGrid.inRing(ring, x, y));
-    if (!ov && simple && z0 < 0.5) {
+    // the style's own shape stands under whatever the player named; their
+    // look rides on its parts, a roof they named on the top part only
+    const ovLow = partOv(ov);
+    const vsig = ov?.variant ?? this.variantOf(fam, k);
+    // THE PLAYER'S CORNERS ride on every part of the style's shape (owner,
+    // 2026-12-11: "why do the corner settings only affect certain styles"):
+    // each part's own outline is cut or rounded, and a pitched roof is laid
+    // over the cut corners from the uncut outline (addVolume's quad)
+    const pc = ov?.corner;
+    const C = (r: P2[]) => pc === "chamfer" || pc === "round" ? this.cornered(r, pc) : r;
+    const Q = (r: P2[]) => r.length === 4 && C(r) !== r ? r : undefined;
+    if (simple && z0 < 0.5) {
       if (style === "brutalist" && z1 > 12 && h(0xb701) < 0.7) {
         const base = insetRing(ring, 2.4 + 1.6 * h(0xb702));
         if (ok(base)) {
           const b1 = z0 + Math.max(4.6, (z1 - z0) * (0.18 + 0.12 * h(0xb703)));
-          this.addVolume(base, z0, b1, fam, t, bbl, false, false, k, false, false, cls, year);
+          this.addVolume(C(base), z0, b1, fam, t, bbl, false, false, k, false, false, cls, year, ovLow);
           // a second step out on the taller ones
           const mid = z1 > 30 && h(0xb704) < 0.5 ? insetRing(ring, 1.1) : null;
           if (ok(mid)) {
             const b2 = b1 + (z1 - b1) * 0.3;
-            this.addVolume(mid, b1, b2, fam, t, bbl, false, false, k, false, false, "", year);
-            this.soffit(mid, base, b1, bbl, [0.62, 0.61, 0.58]);
-            this.addVolume(ring, b2, z1, fam, t, bbl, true, true, k, false, false, cls, year);
-            this.soffit(ring, mid, b2, bbl, [0.62, 0.61, 0.58]);
+            this.addVolume(C(mid), b1, b2, fam, t, bbl, false, false, k, false, false, "", year, ovLow);
+            this.soffit(C(mid), C(base), b1, bbl, [0.62, 0.61, 0.58]);
+            this.addVolume(C(ring), b2, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov, false, Q(ring));
+            this.soffit(C(ring), C(mid), b2, bbl, [0.62, 0.61, 0.58]);
           } else {
-            this.addVolume(ring, b1, z1, fam, t, bbl, true, true, k, false, false, cls, year);
-            this.soffit(ring, base, b1, bbl, [0.62, 0.61, 0.58]);
+            this.addVolume(C(ring), b1, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov, false, Q(ring));
+            this.soffit(C(ring), C(base), b1, bbl, [0.62, 0.61, 0.58]);
           }
-          this.lookSig.set(bbl, `${this.variantOf(fam, k)}|cantilever`); this.feat("cantilever", bbl);
-          return ring;
+          if (pc === "tower") this.cornerTurret(ring, z0, z1, fam, t, bbl, k, shop, year, ov);
+          this.lookSig.set(bbl, `${vsig}|cantilever`); this.feat("cantilever", bbl);
+          return C(ring);
         }
       }
       if (style === "contemporary" && z1 > 10 && h(0xc701) < 0.6) {
         const top = insetRing(ring, 2.2 + 1.2 * h(0xc702));
         if (ok(top)) {
           const zt = z1 - fh;
-          this.addVolume(ring, z0, zt, fam, t, bbl, true, false, k, shop, false, cls, year);
-          this.addVolume(top, zt, z1, fam, t, bbl, true, true, k, false, false, cls, year);
+          this.addVolume(C(ring), z0, zt, fam, t, bbl, true, false, k, shop, false, cls, year, ov ? { ...ov, roof: undefined } : undefined);
+          this.addVolume(C(top), zt, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov ? { ...ovLow, roof: ov.roof } : undefined, false, Q(top));
           this.popOuts(ring, fam, k, zt, bbl);
-          this.lookSig.set(bbl, `${this.variantOf(fam, k)}|setback`); this.feat("setback", bbl);
-          return top;
+          if (pc === "tower") this.cornerTurret(ring, z0, zt, fam, t, bbl, k, shop, year, ov);
+          this.lookSig.set(bbl, `${vsig}|setback`); this.feat("setback", bbl);
+          return C(top);
         }
       }
-      if (style === "moderne" && h(0x30d1) < 0.75) { ring = chamferRing(ring, 0.24, 5.5, true); this.feat("rounded", bbl); }
+      // a Moderne front rounds its corners, unless the player named theirs
+      if (style === "moderne" && !pc && h(0x30d1) < 0.75) { ring = chamferRing(ring, 0.24, 5.5, true); this.feat("rounded", bbl); }
     }
     // THE CORNERS (BuildingDesign.corner): the player's, or the street's own
-    // (streetCorner); a Moderne front that already rounded keeps its curve
-    const corner = ov ? ov.corner : z0 < 0.5 && simple && style !== "moderne" ? streetCorner(fam, cls, year, z1, k) : undefined;
+    // (streetCorner); a Moderne front that already rounded keeps its curve;
+    // "square" is the player's square corner, the street's own put aside
+    const corner = pc ?? (z0 < 0.5 && simple && style !== "moderne" ? streetCorner(fam, cls, year, z1, k) : undefined);
+    let quad: P2[] | undefined;
     if (corner === "chamfer" || corner === "round") {
-      const r = chamferRing(ring, corner === "round" ? 0.22 : 0.14, corner === "round" ? 6 : 4, corner === "round");
-      if (ringArea(r) > 0.6 * ringArea(ring)) { ring = r; this.feat(corner === "round" ? "rounded" : "chamfered", bbl); }
+      const r = this.cornered(ring, corner);
+      if (r !== ring) { quad = ring.length === 4 ? ring : undefined; ring = r; this.feat(corner === "round" ? "rounded" : "chamfered", bbl); }
     }
-    const turret = corner === "tower" && z1 - z0 >= 3 * fh ? turretRing(ring) : null;
-    this.addVolume(ring, z0, z1, fam, t, bbl, true, true, k, shop, false, cls, year, ov);
-    if (turret) {
-      // in the second material where the front has one; a period masonry
-      // tower wears a pyramid, anything else a parapet
-      const sec = ov?.second && this.families[ov.second.facade] ? ov.second.facade : null;
-      const tf = sec ? baseOf(sec) : fam;
-      const hipT = !sec && TURRET_HIP.has(baseOf(fam));
-      const zA = z0 + (shop ? Math.min(4.6, fh * 1.3) : 0), zT = z1 + fh * (hipT ? 1.25 : 1 + 0.4 * h(0x70e1));
-      const tov: VolumeOv | undefined = ov ? { ...ov, variant: sec ?? ov.variant, second: undefined, roof: undefined } : undefined;
-      this.addVolume(turret, zA, zT, tf, sec ? [1, 1, 1] : t, bbl, true, false, k, false, hipT, "", year, tov, hipT);
-      this.feat("turret", bbl);
-    }
-    if (style === "contemporary" && !ov && z0 < 0.5 && z1 > 7) this.popOuts(ring, fam, k, z1, bbl);
+    this.addVolume(ring, z0, z1, fam, t, bbl, true, true, k, shop, pitched, cls, year, ov, false, quad);
+    if (corner === "tower") this.cornerTurret(ring, z0, z1, fam, t, bbl, k, shop, year, ov);
+    if (style === "contemporary" && z0 < 0.5 && z1 > 7) this.popOuts(ring, fam, k, z1, bbl);
     return ring;
+  }
+
+  /** A ring with its convex corners cut ("chamfer") or rounded, where that keeps most of the floor; the ring itself otherwise. */
+  private cornered(ring: P2[], corner: "chamfer" | "round", only?: (i: number) => boolean): P2[] {
+    const r0 = ringArea(ring) < 0 ? ring.slice().reverse() : ring;
+    const r = chamferRing(r0, corner === "round" ? 0.22 : 0.14, corner === "round" ? 6 : 4, corner === "round", only);
+    if (r.length === r0.length || !(ringArea(r) > 0.6 * ringArea(r0))) return ring;
+    return r;
+  }
+
+  /**
+   * A CORNER TOWER at the best right-angled corner of the ring, from z0 to a
+   * storey or so over z1: in the second material where the front has one; a
+   * period masonry tower wears a pyramid, anything else a parapet.
+   */
+  private cornerTurret(ring: P2[], z0: number, z1: number, fam: string, t: number[], bbl: string, k: number, shop: boolean, year: number, ov?: VolumeOv) {
+    const fh = this.families[fam]?.floorH ?? 3.4;
+    const turret = z1 - z0 >= 3 * fh ? turretRing(ringArea(ring) < 0 ? ring.slice().reverse() : ring) : null;
+    if (!turret) return;
+    const sec = ov?.second && this.families[ov.second.facade] ? ov.second.facade : null;
+    const tf = sec ? baseOf(sec) : fam;
+    const hipT = !sec && TURRET_HIP.has(baseOf(fam));
+    const zA = z0 + (shop ? Math.min(4.6, fh * 1.3) : 0), zT = z1 + fh * (hipT ? 1.25 : 1 + 0.4 * hash01(k ^ 0x70e1, this.seed));
+    const tov: VolumeOv | undefined = ov ? { ...ov, variant: sec ?? ov.variant, second: undefined, roof: undefined, corner: undefined } : undefined;
+    this.addVolume(turret, zA, zT, tf, sec ? [1, 1, 1] : t, bbl, true, false, k, false, hipT, "", year, tov, hipT);
+    this.feat("turret", bbl);
   }
 
   /**
@@ -4568,7 +4983,7 @@ export class RealCityLayer {
     const out = (a: P2, b: P2) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / L, -(b[0] - a[0]) / L, 0]; };
     const uvW = (p: number[]) => [(p[0] + p[1]) / f.bayW * 0.7, p[2] / f.floorH];
     const L1 = Math.hypot(B[0] - A[0], B[1] - A[1]), slope = Math.hypot(Math.hypot(D[0] - A[0], D[1] - A[1]), rise);
-    W.painted(ov ? null : liveryFor(fam, k), () => {
+    W.painted(ov?.paint ? null : liveryFor(fam, k), () => {
       W.quad([C[0], C[1], z], [D[0], D[1], z], [D[0], D[1], z + rise], [C[0], C[1], z + rise], out(C, D), [[0, z / f.floorH], [L1 / f.bayW, z / f.floorH], [L1 / f.bayW, (z + rise) / f.floorH], [0, (z + rise) / f.floorH]], tint);
       W.face([[B[0], B[1], z], [C[0], C[1], z], [C[0], C[1], z + rise]], out(B, C), tint, uvW);
       W.face([[D[0], D[1], z], [A[0], A[1], z], [D[0], D[1], z + rise]], out(D, A), tint, uvW);
@@ -4840,7 +5255,7 @@ export class RealCityLayer {
   }
 
   /** One volume: walls in its family, a roof, and its trim. */
-  private addVolume(ring: P2[], z0: number, z1: number, famKey: string, tint: number[], bbl: string, crown: boolean, plant: boolean, seedK: number, shop = false, pitched = false, cls = "", year = 0, ov?: VolumeOv, hip = false) {
+  private addVolume(ring: P2[], z0: number, z1: number, famKey: string, tint: number[], bbl: string, crown: boolean, plant: boolean, seedK: number, shop = false, pitched = false, cls = "", year = 0, ov?: VolumeOv, hip = false, quad?: P2[]) {
     const fam = this.families[famKey];
     if (bbl && !this.sandbox) { let l = this.volLog.get(bbl); if (!l) this.volLog.set(bbl, (l = [])); l.push({ r: ring, z0, z1 }); }
     if (ringArea(ring) < 0) ring = ring.slice().reverse();     // counter-clockwise: outward normals
@@ -4850,7 +5265,9 @@ export class RealCityLayer {
     let ringC = [0, 0];
     for (const [x, y] of ring) { ringC[0] += x / ring.length; ringC[1] += y / ring.length; }
     let rad = 0; for (const [x, y] of ring) rad += Math.hypot(x - ringC[0], y - ringC[1]) / ring.length;
-    const mans = ov?.roof ? ov.roof === "mansard" && crown && rad > 4 && z1 - z0 > 6
+    // the player's mansard is slate over masonry (the desk offers it on
+    // nothing else; an old design that asked for it on glass draws flat)
+    const mans = ov?.roof ? ov.roof === "mansard" && fam.masonry && crown && rad > 4 && z1 - z0 > 6
       : crown && plant && !pitched && year > 1855 && year < 1915 && rad > 5
       && (famKey === "brick" || famKey === "buff" || famKey === "brownstone" || famKey === "stone" || famKey === "castiron")
       && z1 - z0 > 9 && z1 < 34 && hash01(seedK ^ 0x3a5, 7) < 0.4;
@@ -4858,16 +5275,16 @@ export class RealCityLayer {
     const style: ArchStyle = styleOf(famKey, year, z1);
     // THE FRONT'S DEPTH: the player's choice, or what a building of the new
     // century on this street does (streetDepth); undefined keeps the period's
-    const depth = ov?.depth ?? (ov ? undefined : streetDepth(famKey, cls, year, seedK));
+    const depth = ov?.depth ?? streetDepth(famKey, cls, year, seedK);
     // THE SECOND MATERIAL (BuildingDesign.second): the player's, or what a
     // building of the new century on this street does (streetSecond)
-    const second0 = ov?.second ?? (ov ? undefined : streetSecond(famKey, cls, year, seedK, depth));
+    const second0 = ov?.noSecond ? undefined : ov?.second ?? (ov?.paint ? undefined : streetSecond(famKey, cls, year, seedK, depth));
     const second = second0 && this.families[second0.facade] && !fam.glass && baseOf(second0.facade) !== baseOf(famKey)
       && (second0.at !== "top" || (zw - z0) / fam.floorH >= 4) ? second0 : undefined;
     // the owner's paint: a scheme per deed, only on the building's own
     // elevation (a shop storey and a lobby keep theirs), and never over a
     // design the player chose from a swatch
-    const livery = ov ? null : liveryFor(famKey, seedK);
+    const livery = ov?.paint ? null : liveryFor(famKey, seedK);
     if (bbl && z0 < 0.5 && !this.sandbox) this.looks.set(bbl, `${ov?.variant ?? this.variantOf(famKey, seedK)}|${tint.join(",")}|${livery?.key ?? "-"}`);
     // THE WINDOWS' OWN STONE (SKYLINE_LOOK_PLAN round 21): every punched
     // window gets a real sill under it, and on a masonry front a lintel or a
@@ -4893,7 +5310,9 @@ export class RealCityLayer {
       const wallName = "w:" + fk;
       const W = this.buf(wallName);
       // the derived top wears the building's own paint
-      W.painted(own ? livery : null, () => wallsOf(wallName, f, W, za, zb, vOff, tn, rr, own && fk0 === famKey ? second : undefined));
+      // the second material carries on up through the building's own top
+      // storey (an attic or a plant screen), so a stripe or a corner runs to the cornice
+      W.painted(own ? livery : null, () => wallsOf(wallName, f, W, za, zb, vOff, tn, rr, own ? second : undefined));
     };
     // THE BODY AND ITS TOP (topSpec). From lo to the wall head, ending in an
     // attic storey on a masonry front of four floors or more, or a louvred
@@ -4958,15 +5377,23 @@ export class RealCityLayer {
       const tops = sec?.at === "top";
       const nFl = Math.round((zw - vOff) / f.floorH);
       const zS = tops ? vOff + (nFl - (nFl >= 8 ? 2 : 1)) * f.floorH : Infinity;
-      const tAlt = (() => { const t = TINTS[baseOf(sec?.facade ?? "")] ?? [[1, 1, 1]]; return t[Math.floor(hash01(seedK ^ 0x5ec3, 3) * t.length)]; })();
+      // one colour per material, the same on every building (it was drawn
+      // per lot, so the same choice came out a different shade on each)
+      const tAlt = TINTS[baseOf(sec?.facade ?? "")]?.[0] ?? [1, 1, 1];
       const baysOf = (i: number) => { const a = rr[i], b = rr[(i + 1) % rr.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return L < 0.05 ? 0 : Math.max(1, Math.round(L / f.bayW)); };
+      // THE BAYS IT TAKES (owner, 2026-12-11: "often it will just not look
+      // right"). Every rule is symmetric about the front's middle and leaves
+      // the main material at both ends: a front under three bays keeps one
+      // material (a corner rule used to turn it whole, so a narrow lot came
+      // out all glass); stripes mirror from both ends (they ran off one end
+      // on an even count); the centre is about a third, centred, with at
+      // least a bay of the main wall each side.
       const altBay = (bays: number, k: number): boolean => {
-        if (!sec || tops || k < 0 || k >= bays) return false;
-        // a run of one or two bays at a corner turns whole
-        if (sec.at === "corners") return bays < 3 || k === 0 || k === bays - 1;
-        if (sec.at === "stripes") return bays >= 3 && k % 2 === 1 && k < bays - 1;
-        if (bays < 5) return false;
-        let c = Math.max(1, Math.round(bays / 3)); if ((bays - c) % 2) c++;
+        if (!sec || tops || k < 0 || k >= bays || bays < 3) return false;
+        if (sec.at === "corners") return k === 0 || k === bays - 1;
+        if (sec.at === "stripes") return Math.min(k, bays - 1 - k) % 2 === 1;
+        let c = Math.max(1, Math.round(bays / 3));
+        if ((bays - c) % 2) c = c > 1 && (c + 1) / bays > 0.45 ? c - 1 : c + 1;
         const k0 = (bays - c) / 2;
         return k >= k0 && k < k0 + c;
       };
@@ -5286,7 +5713,7 @@ export class RealCityLayer {
       walls("lobby", z0, lh, 0, [1, 1, 1]);
       mainWalls(lh);
       if (bbl) this.entrance(ring, bbl, famKey, cls, seedK, z1, true);
-    } else if (want === "stone" ? zw > this.families.rustic.floorH + 2.5 : !want && z0 < 0.5 && zw > 16 && !ov && hash01(seedK ^ 0x5b5, 3) < (RUSTIC_BASE[famKey] ?? 0)) {
+    } else if (want === "stone" ? zw > this.families.rustic.floorH + 2.5 : !want && z0 < 0.5 && zw > 16 && hash01(seedK ^ 0x5b5, 3) < (RUSTIC_BASE[famKey] ?? 0)) {
       // A STONE FRONT STANDS ON A RUSTICATED BASE: the ground storey in long
       // channelled blocks with round-headed openings, the string course over
       // it, the elevation proper above — Beaux-Arts, Romanesque, deco.
@@ -5312,7 +5739,10 @@ export class RealCityLayer {
     // roof
     const R = this.buf("roof");
     const r0 = R.count;
-    const rc = roofTone(famKey, cls, pitched || mans, seedK);
+    // a mansard the player named is slate, now and then copper gone green
+    // (it took a pitched roof's tone, which is as often terracotta tile)
+    const rc = mans && ov?.roof === "mansard" ? (() => { const r = hash01(seedK ^ 0x3a6, 7); return r < 0.7 ? [0.42, 0.43, 0.47] : r < 0.88 ? [0.33, 0.34, 0.37] : [0.5, 0.68, 0.6]; })()
+      : roofTone(famKey, cls, pitched || mans, seedK);
     // the long side of a four-sided footprint, for the gable, hip and sawtooth
     const longSide = () => {
       let li = 0, ll = -1;
@@ -5397,6 +5827,43 @@ export class RealCityLayer {
         Wg.face([[B[0], B[1], z1], [C[0], C[1], z1], M1], [C[1] - B[1], -(C[0] - B[0]), 0], tint, uvG);
         Wg.face([[D[0], D[1], z1], [A[0], A[1], z1], M2], [A[1] - D[1], -(A[0] - D[0]), 0], tint, uvG);
       });
+      this.note(bbl, "w:" + vk, g0);
+    } else if (pitched && quad && quad.length === 4 && ring.length > 4) {
+      // A PITCHED ROOF OVER CUT OR ROUNDED CORNERS. The ridge is the uncut
+      // outline's (a gable's the full length, a hip's pulled in); every wall
+      // of the cut outline runs up from its eave to the nearest point of the
+      // ridge, so the slopes close over the cut corners. A face that stands
+      // upright is a gable end, in the building's own wall.
+      const Q = ringArea(quad) < 0 ? quad.slice().reverse() : quad;
+      let li = 0, ll = -1;
+      for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > ll) { ll = L; li = i; } }
+      const A = Q[li], B = Q[(li + 1) % 4], C = Q[(li + 2) % 4], D = Q[(li + 3) % 4];
+      const short = Math.min(Math.hypot(C[0] - B[0], C[1] - B[1]), Math.hypot(A[0] - D[0], A[1] - D[1]));
+      const isHip = hip || ov?.roof === "hip";
+      const rise = isHip ? Math.min(4.0, short * 0.38) : Math.min(4.5, short * 0.42);
+      const M1 = [(B[0] + C[0]) / 2, (B[1] + C[1]) / 2], M2 = [(D[0] + A[0]) / 2, (D[1] + A[1]) / 2];
+      const tt = isHip ? Math.min(0.45, (short / 2) / Math.max(ll, 1)) : 0;
+      const H1 = [M1[0] + (M2[0] - M1[0]) * tt, M1[1] + (M2[1] - M1[1]) * tt], H2 = [M2[0] + (M1[0] - M2[0]) * tt, M2[1] + (M1[1] - M2[1]) * tt];
+      const rx = H1[0] - H2[0], ry = H1[1] - H2[1], r2 = Math.max(1e-6, rx * rx + ry * ry);
+      const proj = (p: P2) => { const u = Math.max(0, Math.min(1, ((p[0] - H2[0]) * rx + (p[1] - H2[1]) * ry) / r2)); return [H2[0] + rx * u, H2[1] + ry * u, z1 + rise]; };
+      const vk = ov?.variant ?? this.variantOf(famKey, seedK);
+      const Wg = this.buf("w:" + vk), g0 = Wg.count;
+      const uvG = (p: number[]) => [(p[0] + p[1]) / fam.bayW * 0.7, p[2] / fam.floorH];
+      const ends: { pts: number[][]; n: number[] }[] = [];
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i + 1) % ring.length];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L < 0.05) continue;
+        const pa = proj(a), pb = proj(b), nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L;
+        const same = Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) < 0.02;
+        const pts = same ? [[a[0], a[1], z1], [b[0], b[1], z1], pb] : [[a[0], a[1], z1], [b[0], b[1], z1], pb, pa];
+        // upright: the ridge point stands over the eave line itself
+        const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        const off = (pb[0] - mx) * nx + (pb[1] - my) * ny;
+        if (same && !isHip && Math.abs(off) < 0.25) ends.push({ pts, n: [nx, ny, 0] });
+        else R.face(pts, [nx, ny, 0.6], rc);
+      }
+      Wg.painted(livery, () => { for (const e of ends) Wg.face(e.pts, e.n, tint, uvG); });
       this.note(bbl, "w:" + vk, g0);
     } else {
       let tris: number[][] = [];
@@ -5504,7 +5971,7 @@ export class RealCityLayer {
       }
       // QUOINS. The corners of a Georgian or Beaux-Arts front are dressed in
       // alternating long and short blocks, proud of the wall.
-      if (z0 < 0.5 && zw - z0 > 5 && !ov && hash01(seedK ^ 0x9017, 3) < (QUOIN_P[famKey] ?? 0)) {
+      if (z0 < 0.5 && zw - z0 > 5 && hash01(seedK ^ 0x9017, 3) < (QUOIN_P[famKey] ?? 0)) {
         const qz0 = baseH || 0, qh = 0.62;
         for (let i = 0; i < ring.length; i++) {
           const pv = ring[(i + ring.length - 1) % ring.length], c = ring[i], nx0 = ring[(i + 1) % ring.length];
@@ -7061,8 +7528,57 @@ export class RealCityLayer {
       case "pile": return { g: merge([cyl(0.28, 2.8, 0, 8)]), mat: new THREE.MeshStandardMaterial({ color: 0x4a3c30, roughness: 0.95 }) };
       case "railing": return { g: merge([box(0.08, 0.08, 1.05, -1.6, 0, 0), box(3.3, 0.06, 0.06, 0, 0, 1.0), box(3.3, 0.04, 0.04, 0, 0, 0.55)]), mat: new THREE.MeshStandardMaterial({ color: 0x2c3236, roughness: 0.5, metalness: 0.6 }) };
       case "bench": return { g: merge([box(1.8, 0.5, 0.08, 0, 0, 0.42), box(1.8, 0.06, 0.45, 0, 0.24, 0.5), box(0.08, 0.45, 0.42, -0.8, 0, 0), box(0.08, 0.45, 0.42, 0.8, 0, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.8 }) };
-      case "steel": return { g: merge([box(0.45, 0.45, 3.55, 0, 0, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0x8a5a3c, roughness: 0.6, metalness: 0.3 }) };
-      case "hoard": return { g: merge([box(2.42, 0.06, 2.4, 0, 0, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0xc9a46a, roughness: 0.9 }) };
+      // ---- THE JOB SITE (buildSite; site.ts) -------------------------------
+      // a column of the frame, 3.55 m and stretched to the height it stands
+      // (painted by the instance: concrete, primed steel, or rust on a stopped job)
+      case "steel": return { g: merge([box(0.45, 0.45, 3.55, 0, 0, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, metalness: 0.15 }), colored: true };
+      case "hoard": return { g: merge([box(2.42, 0.06, 2.4, 0, 0, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), colored: true };
+      // rebar dowels left standing out of a column head for the next lift
+      case "rebar": return { g: merge([-0.14, 0.14].flatMap((x) => [-0.14, 0.14].map((y) => box(0.05, 0.05, 1.3, x, y, 0)))), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.4 }), colored: true };
+      // a stud wall panel, 2.44 m wide and 1 m tall (stretched to the storey): plates and studs at 16 in
+      case "studs": return { g: merge([box(2.44, 0.14, 0.06, 0, 0, 0), box(2.44, 0.14, 0.06, 0, 0, 0.94), ...[0, 1, 2, 3, 4, 5, 6].map((i) => box(0.05, 0.14, 1, -1.2 + i * 0.4, 0, 0))]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), colored: true };
+      // a 3 m bay of sidewalk shed: a deck on posts over the footway, a plywood parapet (outward is -y)
+      case "shed": return { g: merge([box(3.0, 2.9, 0.3, 0, -1.45, 2.9), box(3.0, 0.06, 0.9, 0, -2.9, 3.2), box(0.16, 0.16, 2.9, -1.4, -2.8, 0), box(0.16, 0.16, 2.9, 1.4, -2.8, 0), box(0.16, 0.16, 2.9, -1.4, -0.1, 0), box(0.16, 0.16, 2.9, 1.4, -0.1, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), colored: true };
+      // a tower crane's mast: four chords, 1 m and stretched to its height (a lattice from any distance)
+      case "cmast": return { g: merge([-0.7, 0.7].flatMap((x) => [-0.7, 0.7].map((y) => box(0.22, 0.22, 1, x, y, 0)))), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.3 }), colored: true };
+      // its head, which slews: the slewing unit and cab, the tower top, a
+      // lattice jib 27 m long (stretched to the reach), the counter-jib and its
+      // ballast, the tie from the tower top, and the trolley with a load on the hook
+      case "chead": {
+        const parts = [box(2.2, 2.2, 2.0, 0, 0, 0), box(1.7, 1.5, 1.9, 1.4, 1.45, 0.1), box(0.9, 0.9, 5, 0, 0, 2.0),
+          box(27, 0.18, 0.18, 14.5, -0.55, 2.0), box(27, 0.18, 0.18, 14.5, 0.55, 2.0), box(27, 0.18, 0.18, 14.5, 0, 3.15),
+          box(10, 1.4, 0.4, -5.5, 0, 2.0), box(2.6, 2.2, 2.4, -9.2, 0, 0.6),
+          box(1.2, 1.3, 0.5, 18, 0, 1.4), box(0.07, 0.07, 13, 18, 0, -11.6), box(0.6, 0.6, 0.6, 18, 0, -12.2), box(3.0, 1.2, 0.6, 18, 0, -13.0)];
+        // the jib's web: a diagonal every 1.5 m between the bottom chords and the top one
+        for (let x = 1.5; x < 28; x += 1.5) parts.push(new THREE.BoxGeometry(0.12, 0.12, 1.6).rotateY((x / 1.5) % 2 ? 0.75 : -0.75).translate(x, 0, 2.6));
+        // the tie, tower top to the jib two thirds out, and back to the ballast
+        const tie = (x0: number, z0: number, x1: number, z1: number) => { const L = Math.hypot(x1 - x0, z1 - z0); parts.push(new THREE.BoxGeometry(L, 0.08, 0.08).rotateY(-Math.atan2(z1 - z0, x1 - x0)).translate((x0 + x1) / 2, 0, (z0 + z1) / 2)); };
+        tie(0, 7, 19, 3.3); tie(0, 7, -9, 3.0);
+        return { g: merge(parts), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.3 }), colored: true };
+      }
+      // a truck-mounted crane for a low job: chassis, cab and a raised telescopic boom
+      case "mobilecrane": return { g: merge([box(9, 2.5, 1.2, 0, 0, 0.6), box(2.2, 2.4, 1.8, 4.0, 0, 1.6), box(3.0, 2.2, 1.2, -1.5, 0, 1.8),
+        new THREE.BoxGeometry(18, 0.7, 0.7).rotateY(-0.95).translate(-1.5 + 9 * Math.cos(0.95), 0, 3.0 + 9 * Math.sin(0.95))]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.2 }), colored: true };
+      // the construction hoist: its mast (1 m, stretched) and its car
+      case "hoistmast": return { g: merge([box(0.9, 0.9, 1, 0, 0, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0x9a9c9e, roughness: 0.6, metalness: 0.4 }) };
+      case "hoistcar": return { g: merge([box(2.4, 1.9, 2.6, 0, -1.4, 0), box(2.5, 2.0, 0.2, 0, -1.4, 2.6)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), colored: true };
+      // the site office: a stacked pair of cabins' worth on skids
+      case "trailer": return { g: merge([box(9.0, 2.6, 2.7, 0, 0, 0.5), box(9.1, 2.7, 0.15, 0, 0, 3.2), box(9.0, 0.3, 0.5, 0, -1.0, 0), box(9.0, 0.3, 0.5, 0, 1.0, 0), box(1.2, 0.9, 0.5, 2.5, -1.7, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), colored: true };
+      case "toilet": return { g: merge([box(1.15, 1.15, 2.2, 0, 0, 0), box(1.25, 1.25, 0.12, 0, 0, 2.2), box(1.15, 1.15, 2.2, 1.3, 0, 0), box(1.25, 1.25, 0.12, 1.3, 0, 2.2)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), colored: true };
+      // a roll-off skip, its sides raked
+      case "skip": return { g: merge([box(5.0, 2.3, 1.5, 0, 0, 0.1), box(5.2, 0.12, 0.25, 0, -1.15, 1.6), box(5.2, 0.12, 0.25, 0, 1.15, 1.6)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }), colored: true };
+      // stock on pallets: block, board and drywall
+      case "pallets": return { g: merge([box(1.2, 1.0, 1.1, 0, 0, 0), box(1.2, 1.0, 0.8, 1.4, 0, 0), box(1.2, 1.0, 1.4, 0, 1.2, 0), box(2.6, 1.2, 0.6, 0.7, 2.6, 0), box(4.5, 0.6, 0.5, 4.2, 1.0, 0)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), colored: true };
+      // trucks: tipper, concrete mixer, and the pump with its boom out over the work
+      case "dumptruck": return { g: merge([box(8.0, 2.3, 0.7, 0, 0, 0.45), box(2.2, 2.4, 2.1, 3.0, 0, 1.0), box(5.2, 2.5, 1.7, -1.0, 0, 1.15), ...[-2.8, -1.4, 3.0].flatMap((x) => [-1.0, 1.0].map((y) => new THREE.CylinderGeometry(0.55, 0.55, 0.45, 10).translate(x, y, 0.55)))]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), colored: true };
+      case "mixer": return { g: merge([box(8.0, 2.3, 0.7, 0, 0, 0.45), box(2.2, 2.4, 2.1, 3.0, 0, 1.0), new THREE.CylinderGeometry(1.25, 0.8, 4.6, 12).rotateZ(Math.PI / 2 - 0.2).translate(-1.0, 0, 2.5), ...[-2.8, -1.4, 3.0].flatMap((x) => [-1.0, 1.0].map((y) => new THREE.CylinderGeometry(0.55, 0.55, 0.45, 10).translate(x, y, 0.55)))]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), colored: true };
+      case "pumptruck": {
+        const seg = (x0: number, z0: number, x1: number, z1: number) => { const L = Math.hypot(x1 - x0, z1 - z0); return new THREE.BoxGeometry(L, 0.55, 0.55).rotateY(-Math.atan2(z1 - z0, x1 - x0)).translate((x0 + x1) / 2, 0, (z0 + z1) / 2); };
+        return { g: merge([box(10, 2.4, 0.8, 0, 0, 0.45), box(2.2, 2.4, 2.1, 4.2, 0, 1.0), box(2.0, 2.0, 1.4, -1.5, 0, 1.25), seg(-1.5, 2.6, 4, 14), seg(4, 14, 14, 15), seg(14, 15, 21, 6), seg(21, 6, 22, 2), box(4.0, 0.3, 0.3, 0, 1.6, 0.8), box(4.0, 0.3, 0.3, 0, -1.6, 0.8)]),
+          mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 }), colored: true };
+      }
+      // the topping-out flag on its pole
+      case "flag": return { g: merge([box(0.1, 0.1, 4.2, 0, 0, 0), box(1.8, 0.04, 1.1, 0.9, 0, 2.9)]), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), colored: true };
       case "digger": {
         // an excavator: tracks, cab, boom
         const g = merge([box(3.2, 2.6, 0.9, 0, 0, 0), box(2.2, 2.2, 1.6, 0, 0, 0.9), box(3.6, 0.5, 0.5, 2.4, 0, 2.2), box(0.5, 0.5, 2.2, 4.0, 0, 0.3)]);
@@ -7328,12 +7844,6 @@ export class RealCityLayer {
       }
       case "balc": return { g: merge([box(2.2, 1.3, 0.16, 0, 0.65, 0), box(2.2, 0.04, 1.0, 0, 1.28, 0.16), box(0.04, 1.3, 1.0, -1.1, 0.65, 0.16), box(0.04, 1.3, 1.0, 1.1, 0.65, 0.16)]),
         mat: new THREE.MeshStandardMaterial({ color: 0xc9c6bf, roughness: 0.6, metalness: 0.1 }) };
-      case "crane": {
-        // a tower crane: lattice mast as a slim box, slewing jib and counter-jib, cab and counterweight
-        const H = 46;
-        return { g: merge([box(1.6, 1.6, H), box(26, 1.0, 1.0, 9, 0, H), box(10, 1.0, 1.0, -7, 0, H), box(3.2, 1.8, 2.0, -10, 0, H - 2.0), box(1.8, 1.8, 2.2, 0.8, 0, H - 2.4), box(0.9, 0.9, 4, 0, 0, H + 1)]),
-          mat: new THREE.MeshStandardMaterial({ color: 0xd9a821, roughness: 0.55, metalness: 0.3 }) };
-      }
       default: {
         if (kind === "bandsman" || kind === "skater" || kind === "child") return this.geomFor("person");
         const pg = parkGeom(kind === "lawnsitter" || kind === "rower" ? "sitter" : kind);
@@ -9458,7 +9968,7 @@ export class RealCityLayer {
 
   /** Move every car and walker to where it is at time t (seconds): a patrol along its own block face that wraps. */
   private stepTraffic(t: number) {
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), craneScale = new THREE.Vector3();
     const big = new THREE.Vector3(PERSON_S, PERSON_S, PERSON_S);
     this.gait.value = t % 3600;
     PERSON_GAIT.value = this.gait.value;
@@ -9530,12 +10040,12 @@ export class RealCityLayer {
       this.cranes.at.forEach((c, i) => {
         const r = c.r + 1.1 * Math.sin(t * 0.11 + c.r * 3) + 0.45 * Math.sin(t * 0.29 + c.r);
         q.setFromEuler(e.set(0, 0, r));
-        this.cranes!.mesh.setMatrixAt(i, m4.compose(p.set(c.x, c.y, 0), q, one));
+        this.cranes!.mesh.setMatrixAt(i, m4.compose(p.set(c.x, c.y, c.z), q, craneScale.set(c.sx, 1, 1)));
       });
       this.cranes.mesh.instanceMatrix.needsUpdate = true;
     }
   }
-  private cranes: { mesh: THREE.InstancedMesh; at: { x: number; y: number; r: number }[] } | null = null;
+  private cranes: { mesh: THREE.InstancedMesh; at: CraneAt[] } | null = null;
   private walkers: Mover[] = [];
   /** dogs out with the park strollers, a lead's length ahead of them */
   private dogs: Mover[] = [];
@@ -10143,7 +10653,7 @@ export class RealCityLayer {
   private lastItems: PlayerItem[] = [];
 
   /** One player or rival building into the current buffers: a job site by stage, or the finished building in its design. */
-  private buildItem(it: PlayerItem, saveDeeds: Map<string, Deed>, craneAt: { x: number; y: number; r: number }[]) {
+  private buildItem(it: PlayerItem, saveDeeds: Map<string, Deed>, craneAt: CraneAt[]) {
     if (!(it.heightM > 0) || it.cls === "land") return;
     const lot = this.siteRing(it.bbl, saveDeeds);
     if (!lot) return;
@@ -10155,10 +10665,11 @@ export class RealCityLayer {
     if (this.siteKids.has(it.bbl)) [cx, cy] = ringCentroid(lot);
     const ring = schemeFootprint(lot, it.cov ?? 0, [cx, cy]) as P2[];
     const h = Math.max(3, it.heightM);
-    let fam = it.construction ? "frame" : familyFor(it.cls, it.year && it.year > 1800 ? it.year : 2000, h, hash01(keyOf(it.bbl) ^ 0x3c1f, this.seed));
+    let fam = familyFor(it.cls, it.year && it.year > 1800 ? it.year : 2000, h, hash01(keyOf(it.bbl) ^ 0x3c1f, this.seed));
     const k = keyOf(it.bbl);
-    // the developer's own design, where there is one (BuildingDesign)
-    const d = it.construction ? undefined : it.design;
+    // the developer's own design, where there is one (BuildingDesign); a job
+    // site wears it too, going up (buildSite)
+    const d = it.design;
     // A design measured before every form stood on the footprint (2026-12-08)
     // can carry a base drawn to the lot line: floor area kept above 1, which
     // the pro forma priced as the plain block (proforma.ts). It stands as the
@@ -10169,21 +10680,25 @@ export class RealCityLayer {
       const base = d.facade.split("#")[0];
       if (this.families[base]) { fam = base; variant = this.families[d.facade] ? d.facade : base; }
     }
-    // a design counts as the player's only where they chose something: an
-    // untouched design is the street's choice, paint scheme and style shape
-    // included, exactly as an undesigned building
-    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base || d.depth || d.second || d.corner) ? { variant, trim: d.trim, roof: d.roof, base: d.base, depth: d.depth, second: d.second, corner: d.corner } : undefined;
+    // a design counts as the player's only where they chose something, and
+    // only in what they chose (VolumeOv): a roof, a crown or a corner keeps
+    // the street's massing, style shape, layout, paint and base; only a
+    // facade or a trim repaints, and only a form reshapes
+    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base || d.depth || d.second || d.corner) ? { variant, trim: d.trim, roof: d.roof, base: d.base, depth: d.depth, second: d.second, corner: d.corner, paint: !!(d.facade || d.trim !== undefined) } : undefined;
     const pitched = !!d && (d.roof === "gable" || d.roof === "hip") && ring.length === 4;
     const tints = TINTS[fam];
     const tint = d?.facade ? [1, 1, 1] : tints[Math.floor(hash01(k, this.seed) * tints.length)];
     const shop = it.shops ?? (it.cls === "retail" || it.cls === "mixed");
     let topRing = ring;
     if (it.construction) {
-      // a job site goes up in stages, not as a grey box (buildSite)
-      this.buildSite(ring, it, k, cx, cy);
-      for (const b of this.siteOf(it.bbl)) this.dynHeight.set(b, h);
-      // a crane is hired by the month: a site where work has stopped has none (owner, 2026-12-02)
-      if (!it.stopped) craneAt.push({ x: ring[0][0] * 0.7 + cx * 0.3, y: ring[0][1] * 0.7 + cy * 0.3, r: hash01(k, 31) * 6.28 });
+      // A JOB SITE GOES UP AS THE BUILDING THAT WAS DESIGNED (buildSite): its
+      // form's tiers and its own skin, the frame rising ahead of the skin. A
+      // landmark form is drawn as its footprint until it delivers. A crane is
+      // hired by the month: a site where work has stopped has none (owner,
+      // 2026-12-02).
+      const tiers = formKey && !d?.signature ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[]; base: number; top: number }[] | null : null;
+      const stands = this.buildSite(ring, lot, it, k, cx, cy, { fam: variant ?? this.variantOf(fam, k), tint, ov, shop, tiers }, craneAt);
+      for (const b of this.siteOf(it.bbl)) this.dynHeight.set(b, stands);
       return;
     }
     // the open part of its lot, by the same rules as the city's own stock (lotGround)
@@ -10196,6 +10711,12 @@ export class RealCityLayer {
     // nothing and the tower stood in its ordinary massing while the picker
     // still showed the form as chosen. The preview now runs every form dry on
     // the lot as drawn and tells the desk which fit, so it can say so.
+    const named = d?.signature ? SIGNATURE_BY_KEY.get(d.signature as SignatureKey) : undefined;
+    const sigKey = named && formFits(named, h) ? named.key
+      : !formKey && !d?.signature && TOWER_FAMS.has(fam) && fam !== "brutalist"
+        ? this.autoSignature(it.bbl, ring, h, fam, k, it.year && it.year > 1800 ? it.year : 2000, this.sandbox || it.bbl === this.preview?.bbl) : null;
+    // what the desk is told, once the building is drawn (the layout it took is known then)
+    let previewFits: string[] | null = null;
     if (this.preview && it.bbl === this.preview.bbl && this.onPreviewFits) {
       const fitsNow = SIGNATURE_FORMS.filter((f) => formFits(f, h) && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, f.key, ov, true, d?.stack)).map((f) => f.key);
       // ...and whether it can carry a pitched roof: the gable and hip are cut
@@ -10203,66 +10724,99 @@ export class RealCityLayer {
       // On a form, that is its top tier's outline.
       const topNow = formKey ? (formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[] }[] | null)?.at(-1)?.ring ?? ring : ring;
       if (topNow.length === 4) fitsNow.push("roof:gable", "roof:hip");
-      this.onPreviewFits(fitsNow);
+      // ...and the front it is drawn in, so the desk offers the second
+      // materials this family pairs with, or says why there are none
+      fitsNow.push(`fam:${fam}`);
+      // a second material by the bay needs a front three bays wide (addVolume's altBay)
+      const bw = this.families[fam]?.bayW ?? 3;
+      if (ring.some((p, i) => { const q = ring[(i + 1) % ring.length]; return Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / bw) >= 3; })) fitsNow.push("second:bays");
+      if (this.families[fam]?.glass) fitsNow.push("front:glass");
+      // a tower the street gives a landmark form keeps it, top and all
+      if (sigKey && !named && fitsNow.includes(sigKey)) fitsNow.push("street:landmark");
+      if (this.families[fam]?.masonry) fitsNow.push("front:masonry");
+      // a corner tower needs a square corner with two long enough fronts
+      if (turretRing(ringArea(ring) < 0 ? ring.slice().reverse() : ring)) fitsNow.push("corner:tower");
+      previewFits = fitsNow;
     }
-    const named = d?.signature ? SIGNATURE_BY_KEY.get(d.signature as SignatureKey) : undefined;
-    const sigKey = named && formFits(named, h) ? named.key
-      : !ov && !d?.crown && !d?.signature && TOWER_FAMS.has(fam) && fam !== "brutalist"
-        ? this.autoSignature(it.bbl, ring, h, fam, k, it.year && it.year > 1800 ? it.year : 2000, this.sandbox || it.bbl === this.preview?.bbl) : null;
     if (sigKey && this.signatureTower(ring, h, fam, tint, it.bbl, k, shop, it.cls, sigKey, ov, false, named ? d?.stack : undefined)) {
       this.dynHeight.set(it.bbl, h);
+      if (previewFits) this.onPreviewFits?.(previewFits);
       return;
     }
     // THE PLAYER'S FORM (citygen/forms.mjs): a setback, a court, a tower on a
     // base — the same tiers the desk measured for the pro forma.
     const tiers = formKey && !named ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[]; base: number; top: number }[] | null : null;
     let topZ = h;
+    // THE CROWN THE PLAYER NAMED STANDS INSIDE THE PRICED HEIGHT (owner,
+    // 2026-12-11: "some roof and crown settings affect the building shape").
+    // A setback or a spire used to be laid on top of the full building as
+    // extra windowed storeys (a spire was three) that no floor count held;
+    // now its tiers are the top floors themselves, set back. A mast's plant
+    // box is not a storey: it is louvred, not windowed, on the roof.
+    const crownKind: "auto" | "none" | "setback" | "spire" | "mast" = d?.roof ? "none" : d?.crown && crownFits(d.crown, it.floors) ? d.crown as "none" | "setback" | "spire" | "mast" : "auto";
+    const storey = h / Math.max(1, it.floors);
+    const crownFl = crownKind === "setback" ? (it.floors >= 20 ? 2 : 1) : crownKind === "spire" ? (it.floors >= 30 ? 5 : 3) : 0;
+    let take = crownFl * storey;
+    let layout: "row" | "court" | null = null;
     if (tiers) {
       // THE TOP is the tallest tier, not the last one listed: an L-plan's end
       // wing or a Y-plan's third wing is drawn last and stands lower, and a
       // crown laid at the building's height on its footprint hung in the air
       let ti = tiers.length - 1;
       tiers.forEach((tr, i) => { if (tr.top > tiers[ti].top + 0.01) ti = i; });
+      // the body, for the second material: the tier with the most wall
+      let bi = 0;
+      tiers.forEach((tr, i) => { if (tr.top - tr.base > tiers[bi].top - tiers[bi].base + 0.01) bi = i; });
+      // the crown's floors come off the top tier, where it has them to give
+      if (take > 0 && tiers[ti].top - tiers[ti].base >= take + 2 * storey) tiers[ti] = { ...tiers[ti], top: tiers[ti].top - take };
+      else take = 0;
+      // the player's corners on every tier's own outline; a corner tower at
+      // the foot of the tallest-standing ground tier
+      const pc = d?.corner;
+      const C = (r: P2[]) => pc === "chamfer" || pc === "round" ? this.cornered(r, pc) : r;
       tiers.forEach((tr, i) => {
         const last = i === ti;
         // a pitched roof the player chose goes on the top tier (it was
         // dropped on every form, so a gable or a hip drew flat)
         const pitchTop = last && tr.ring.length === 4 && (d?.roof === "gable" || d?.roof === "hip");
-        this.addVolume(tr.ring, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, pitchTop, tr.base < 0.5 || last ? it.cls : "", 0, ov);
+        const r = C(tr.ring);
+        this.addVolume(r, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, pitchTop, tr.base < 0.5 || last ? it.cls : "", 0, !ov ? ov : { ...(i === bi ? ov : partOv(ov)), roof: last ? ov.roof : undefined }, false, r !== tr.ring ? tr.ring : undefined);
       });
-      topRing = tiers[ti].ring;
-      topZ = tiers[ti].top;
-    } else if (d?.crown === "cake" && crownFits("cake", it.floors)) {
-      // the wedding cake: a full-lot base, a terrace, a slim shaft
-      const at = (f: number) => ring.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f] as P2);
-      const h1 = h * 0.55, h2 = h * 0.82;
-      this.addVolume(ring, 0, h1, fam, tint, it.bbl, true, false, k, shop, false, it.cls, 0, ov);
-      this.addVolume(at(0.84), h1, h2, fam, tint, it.bbl, true, false, k, false, false, "", 0, ov);
-      topRing = at(0.68);
-      this.addVolume(topRing, h2, h, fam, tint, it.bbl, true, true, k, false, false, it.cls, 0, ov);
-    } else if (!d?.crown && this.lotMassing(ring, h, fam, tint, it, k, shop, pitched, ov, !!d?.facade)) {
-      // a low building on a wide lot: a row of houses or a block round a court
+      if (pc === "tower") {
+        let gi = -1;
+        tiers.forEach((tr, i) => { if (tr.base < 0.5 && (gi < 0 || tr.top > tiers[gi].top)) gi = i; });
+        if (gi >= 0) this.cornerTurret(tiers[gi].ring, 0, tiers[gi].top, fam, tint, it.bbl, k, shop, it.year && it.year > 1800 ? it.year : 2000, ov);
+      }
+      topRing = C(tiers[ti].ring);
+      topZ = tiers[ti].top + take;
+    } else if ((layout = this.lotMassing(ring, h, fam, tint, it, k, shop, pitched, ov, !!d?.facade))) {
+      // a low building on a wide lot: a row of houses or a block round a
+      // court has no one top to crown (the desk says so)
+      take = -1;
     } else {
       const yr = it.year && it.year > 1800 ? it.year : 2000;
       // a tower nobody designed takes its period's massing, as the
       // generator's towers do; a designed one keeps the player's shape
-      if (!ov && !d?.crown && h >= 40 && TOWER_FAMS.has(fam) && fam !== "brutalist") topRing = this.massing(ring, 0, h, fam, tint, it.bbl, k, shop, it.cls, yr);
-      else if (!pitched && (!(d?.roof) || d?.corner)) topRing = this.styledVolume(ring, 0, h, fam, tint, it.bbl, k, shop, it.cls, yr, ov);
-      else this.addVolume(ring, 0, h, fam, tint, it.bbl, true, true, k, shop, pitched, it.cls, yr, ov);
+      // massing or the style's own shape stands whatever else the player
+      // named (a roof or a crown used to drop both, so one click reshaped it)
+      if (take >= h - 2 * storey) take = 0;
+      if (h >= 40 && TOWER_FAMS.has(fam) && fam !== "brutalist") topRing = this.massing(ring, 0, h - take, fam, tint, it.bbl, k, shop, it.cls, yr, ov);
+      else topRing = this.styledVolume(ring, 0, h - take, fam, tint, it.bbl, k, shop, it.cls, yr, ov, pitched);
     }
     if (!it.construction) {
       // a crown the player named; otherwise the period's own. A roof the
       // player named IS the top: the period's crown is not drawn over it
       // (it was, so "Flat" on a tower still grew a stepped crown, and a
       // gable or a mansard was laid on each step of it).
-      const kind = d?.roof ? "none" : d?.crown && d.crown !== "cake" && crownFits(d.crown, it.floors) ? d.crown : "auto";
-      this.towerTop(topRing, topZ, topZ, fam, tint, it.bbl, k, kind as "auto" | "none" | "setback" | "spire" | "mast", ov);
+      if (take < 0) { if (crownKind === "auto") this.towerTop(topRing, topZ, topZ, fam, tint, it.bbl, k, "auto", ov); }
+      else if (crownKind === "setback" || crownKind === "spire" || crownKind === "mast") this.playerCrown(topRing, topZ - take, topZ, fam, tint, it.bbl, k, crownKind, ov);
+      else this.towerTop(topRing, topZ, topZ, fam, tint, it.bbl, k, crownKind, ov);
     }
+    if (previewFits) this.onPreviewFits?.(layout ? [...previewFits, `layout:${layout}`] : previewFits);
     // every deed of the site carries the building's height, so a pointer on
     // any part of it picks the building (pickAt) and nothing is drawn as an
     // empty lot under it
     for (const b of this.siteOf(it.bbl)) this.dynHeight.set(b, h);
-    if (it.construction && !it.stopped) craneAt.push({ x: ring[0][0] * 0.7 + cx * 0.3, y: ring[0][1] * 0.7 + cy * 0.3, r: hash01(k, 31) * 6.28 });
   }
 
   /**
@@ -10270,11 +10824,11 @@ export class RealCityLayer {
    * across a 60 m frontage were never built as one slab under one roof: a
    * street style goes up as a ROW of houses, each its own frontage, paint
    * and roofline; a big apartment or office block as a PERIMETER BLOCK, four
-   * wings round a light court. Four-sided footprints only; returns false
-   * where the building stays one volume.
+   * wings round a light court. Four-sided footprints only; returns the
+   * layout drawn, or null where the building stays one volume.
    */
-  private lotMassing(ring: P2[], h: number, fam: string, tint: number[], it: PlayerItem, k: number, shop: boolean, pitched: boolean, ov: VolumeOv | undefined, chose: boolean): boolean {
-    if (ring.length !== 4 || h > 26) return false;
+  private lotMassing(ring: P2[], h: number, fam: string, tint: number[], it: PlayerItem, k: number, shop: boolean, pitched: boolean, ov: VolumeOv | undefined, chose: boolean): "row" | "court" | null {
+    if (ring.length !== 4 || h > 26) return null;
     if (ringArea(ring) < 0) ring = ring.slice().reverse();
     const yr = it.year && it.year > 1800 ? it.year : 2000;
     // edge i of the four, wrapping: li + 3 runs past the end of the ring
@@ -10285,6 +10839,7 @@ export class RealCityLayer {
     const housing = it.cls === "multifamily" || it.cls === "retail" || it.cls === "mixed";
     const rowStyle = (style === "victorian" || style === "vernacular" || style === "tudor" || style === "spanish") && !GLASSY.has(fam) && !TOWER_FAMS.has(fam) && h <= 19;
     const lerp = (a: P2, b: P2, t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const pc = ov?.corner === "chamfer" || ov?.corner === "round" ? ov.corner : undefined;
     if (rowStyle && housing && L > 24 && S < 40) {
       // the row: frontages of 6-9 m along the long side (a brownstone is 6,
       // a walk-up 7.5, a two-flat 9), each house its own deed-seed, so its
@@ -10296,25 +10851,41 @@ export class RealCityLayer {
         const t0 = j / n, t1 = (j + 1) / n, kj = (k * 31 + j * 7919) >>> 0;
         const r: P2[] = [lerp(A, B, t0), lerp(A, B, t1), lerp(D, C, t1), lerp(D, C, t0)];
         const tn = chose ? tint : (TINTS[fam] ?? [[1, 1, 1]])[Math.floor(hash01(kj, this.seed) * (TINTS[fam]?.length ?? 1))];
-        this.addVolume(r, 0, h, fam, tn, it.bbl, true, true, kj, shop, pitched, it.cls, yr, ov);
+        // the player's corners are the row's own: the outer corners of the
+        // end houses, not every party wall
+        const rc = pc && (j === 0 || j === n - 1) ? this.cornered(r, pc, (i) => j === 0 && (i === 0 || i === 3) || j === n - 1 && (i === 1 || i === 2)) : r;
+        this.addVolume(rc, 0, h, fam, tn, it.bbl, true, true, kj, shop, pitched, it.cls, yr, ov, false, rc !== r ? r : undefined);
       }
+      if (ov?.corner === "tower") this.cornerTurret(ring, 0, h, fam, tint, it.bbl, k, shop, yr, ov);
       this.feat("row", it.bbl);
-      return true;
+      return "row";
     }
     if (S > 34 && L > 34 && it.cls !== "industrial" && it.cls !== "retail") {
       // the perimeter block: wings 11-14 m deep, the depth a floor can be
       // lit from both faces, round an open court
       const dw = Math.min(14, Math.max(11, S * 0.26));
       const inner = insetRing(ring, dw);
-      if (!inner || inner.length !== 4 || ringArea(inner) < 0.12 * ringArea(ring)) return false;
+      if (!inner || inner.length !== 4 || ringArea(inner) < 0.12 * ringArea(ring)) return null;
+      // the player's corners on the block's outer corners: each corner's cut
+      // (or curve) is split at its middle between the two wings that meet there
+      const cut = pc ? this.cornered(ring, pc) : ring;
+      const m = cut.length / 4;
+      const per = cut !== ring && Number.isInteger(m) ? [0, 1, 2, 3].map((i) => cut.slice(i * m, i * m + m)) : null;
+      const half = (pts: P2[], first: boolean): P2[] => {
+        if (pts.length % 2) { const c = (pts.length - 1) / 2; return first ? pts.slice(0, c + 1) : pts.slice(c); }
+        const mid: P2 = [(pts[0][0] + pts[pts.length - 1][0]) / 2, (pts[0][1] + pts[pts.length - 1][1]) / 2];
+        return first ? [...pts.slice(0, pts.length / 2), mid] : [mid, ...pts.slice(pts.length / 2)];
+      };
       for (let i = 0; i < 4; i++) {
         const r: P2[] = [ring[i], ring[(i + 1) % 4], inner[(i + 1) % 4], inner[i]];
-        this.addVolume(r, 0, h, fam, tint, it.bbl, true, i === li, k, shop && (i === li || i === (li + 2) % 4), pitched, it.cls, yr, ov);
+        const rc: P2[] = per ? [...half(per[i], false), ...half(per[(i + 1) % 4], true), inner[(i + 1) % 4], inner[i]] : r;
+        this.addVolume(rc, 0, h, fam, tint, it.bbl, true, i === li, k, shop && (i === li || i === (li + 2) % 4), pitched, it.cls, yr, ov, false, per ? r : undefined);
       }
+      if (ov?.corner === "tower") this.cornerTurret(ring, 0, h, fam, tint, it.bbl, k, shop, yr, ov);
       this.feat("court", it.bbl);
-      return true;
+      return "court";
     }
-    return false;
+    return null;
   }
 
   setPlayerBuildings(items0: PlayerItem[], force = false) {
@@ -10342,7 +10913,7 @@ export class RealCityLayer {
 
   /** Rebuild one layer of the new stock if its items changed; the layer, or null when nothing did. */
   private buildDyn(layer: DynLayer, items: PlayerItem[], force: boolean): DynLayer | null {
-    const sig = items.map((i) => `${i.bbl}:${i.cls}:${i.heightM}:${i.floors}:${i.construction ? 1 : 0}${i.stopped ? "s" : ""}:${i.cov ?? 0}:${i.year ?? 0}:${i.shops ?? ""}:${i.design ? JSON.stringify(i.design) : ""}`).join("|");
+    const sig = items.map((i) => `${i.bbl}:${i.cls}:${i.heightM}:${i.prog ?? ""}:${i.floors}:${i.construction ? 1 : 0}${i.stopped ? "s" : ""}:${i.cov ?? 0}:${i.year ?? 0}:${i.shops ?? ""}:${i.design ? JSON.stringify(i.design) : ""}`).join("|");
     if (sig === layer.sig && !force) return null;
     layer.sig = sig;
     // A merged mesh owns its geometry; an instanced one owns only its instance
@@ -10356,7 +10927,7 @@ export class RealCityLayer {
     const saveBufs = this.bufs, saveDeeds = this.deeds, saveInst = this.instItems, saveHeight = this.dynHeight;
     this.bufs = new Map(); this.deeds = new Map(); this.instItems = new Map();
     this.dynHeight = layer.heights = new Map();
-    const craneAt: { x: number; y: number; r: number }[] = [];
+    const craneAt: CraneAt[] = [];
     layer.cranes = null;
     for (const it of items) {
       for (const b of this.siteOf(it.bbl)) this.flattenStatic(saveDeeds, b);
@@ -10366,17 +10937,23 @@ export class RealCityLayer {
     for (const [name, b] of this.bufs) {
       if (!b.count) continue;
       const mat = name.startsWith("w:") ? this.families[name.slice(2)].mat
-        : isRoof(name) ? this.roofMatOf(name) : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : this.lotMat(name) ?? this.trimMat;
+        : isRoof(name) ? this.roofMatOf(name) : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : name === "mask" ? this.maskMat : this.lotMat(name) ?? this.trimMat;
       const mesh = new THREE.Mesh(b.geometry(), mat);
-      mesh.castShadow = mesh.receiveShadow = name !== "contact";
+      mesh.castShadow = mesh.receiveShadow = name !== "contact" && name !== "mask";
       if (name === "contact") mesh.renderOrder = 2;
+      // the ground round a dug hole: drawn first, depth only (buildSite)
+      if (name === "mask") mesh.renderOrder = -1;
       layer.group.add(mesh); dynMeshes.set(name, mesh);
     }
     if (craneAt.length) {
-      const { g, mat } = this.sharedGeom("crane");
+      // the heads slew (animate); their masts are plain instances (buildSite)
+      const { g, mat } = this.sharedGeom("chead");
       const cm = new THREE.InstancedMesh(g, mat, craneAt.length);
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-      craneAt.forEach((c, i) => { q.setFromEuler(e.set(0, 0, c.r)); cm.setMatrixAt(i, m4.compose(new THREE.Vector3(c.x, c.y, 0), q, new THREE.Vector3(1, 1, 1))); });
+      craneAt.forEach((c, i) => {
+        q.setFromEuler(e.set(0, 0, c.r)); cm.setMatrixAt(i, m4.compose(new THREE.Vector3(c.x, c.y, c.z), q, new THREE.Vector3(c.sx, 1, 1)));
+        cm.setColorAt(i, new THREE.Color(c.col[0], c.col[1], c.col[2]));
+      });
       cm.castShadow = cm.receiveShadow = true;
       layer.group.add(cm);
       layer.cranes = { mesh: cm, at: craneAt };

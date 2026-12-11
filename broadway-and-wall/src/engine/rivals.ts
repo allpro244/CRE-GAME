@@ -3211,21 +3211,26 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
   r.mktOcc = mkt / n;
   r.occ = act / n;
   // ITS LEASING DESK'S DRAW ON THE STREET'S TENANTS (streetRolls.ts reads
-  // `leaseW`), step 10.20: its leasing team's pace against the market's
-  // (1 / edge.leaseMonths: a desk that lets in 0.8 of the market's months
-  // draws 1.25 of a market desk's tenants; letRecord.ts keeps the record),
-  // times the share of its book its asset managers can run at that pace
-  // (am x ASSETS_PER_AM buildings [S~ NAREIM], capped at 1) [D]. The team is
-  // sized to the book every January (sizeTeam), so the cap binds only between
-  // a book's growth and the next January's hiring: the hiring lag. It
-  // replaced a style's CARE.lease, a stretch past 6 + 0.4 x Capacity
-  // buildings and a push multiplier when the book lagged the market [none
-  // sourced].
+  // `leaseW`): the share of its book its asset managers can run at the
+  // market's pace (am x ASSETS_PER_AM buildings [S~ NAREIM], capped at 1)
+  // [D]. The team is sized to the book every January (sizeTeam), so the cap
+  // binds only between a book's growth and the next January's hiring: the
+  // hiring lag.
+  //
+  // NOT ITS OWN RECORD (FIRM_CHARACTER_PLAN, 2026-12-11). The draw was also
+  // 1 / edge.leaseMonths — the letting record letRecord.ts keeps of the very
+  // lettings this draw produces, so a quarter of luck became a pull on
+  // tenants that made more of the same luck, with nothing under it: no staff,
+  // no spend, no broker. Measured on 4 seeds x 4 samples (years 5-20): the
+  // edge read exactly 1 in 14 of 16 samples (the firms did not differ beyond
+  // noise), and where it did not (seed 550991, years 5 and 20) the draw ran
+  // 0.62-1.28 with no persistence (corr of a firm's edge five years apart
+  // -0.00). The player's buildings drew 1 throughout. The record is still
+  // kept and still read where a firm prices its own leasing (plans.ts); it
+  // no longer feeds the lettings it measures.
   {
-    const edge = mindOf(s, r).edge;
     const am = staffOf(s, r).am;
-    const runs = am !== undefined ? Math.min(1, (am * ASSETS_PER_AM) / r.bbls.length) : 1;
-    r.leaseW = (edge.leaseMonths > 0 ? 1 / edge.leaseMonths : 1) * runs;
+    r.leaseW = am !== undefined ? Math.min(1, (am * ASSETS_PER_AM) / r.bbls.length) : 1;
   }
   // AN ANCHOR WALKS — a real one now: the biggest of their tenants who went
   // dark or moved out this month (streetRolls.ts streetFailed), if it held a

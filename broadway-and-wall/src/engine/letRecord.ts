@@ -24,9 +24,11 @@
 //               flats' speed inverted [D: months to let are the inverse of the
 //               pace]; leaseRent the rent edge.
 //
-// What gives a firm a real edge today is its leasing care (rivals.ts leaseW,
-// streetRolls.ts care); when step 10 removes it, â → 0 and every edge goes
-// back to 1 by itself: no phantom edges. buildCost waits for step 7.
+// The edge is a record, not a cause: it does not feed the letting draw
+// (rivals.ts leaseW, 2026-12-11; it did, which made a quarter's luck pull
+// more tenants). Where firms let alike, â → 0 and every edge reads 1: no
+// phantom edges. A real cause of a faster letting (a leasing team, its
+// spend) is FIRM_CHARACTER_PLAN's, for both sides. buildCost waits for step 7.
 //
 // No RNG.
 import type { GameState, Rival } from "./types";

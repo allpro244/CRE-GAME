@@ -31,6 +31,12 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
 - `tools/firm-variety.mjs` is committed as the yardstick. Its baseline is in "Baseline" below.
 - The portfolio approach (portfolio.ts, the unsolicited call) now picks deeds by the let share the street sees and prices them deed by deed on the caller's own underwriting (`packageBids` under `asOutsider`). It used the player's true occupancy and the player's own appraisal times a drawn 1.00–1.09 (one draw removed: 143 → 142).
 
+### 0b. A firm's pull on tenants is not its own record (done, 2026-12-11)
+- `rivals.ts leaseW` was 1 / edge.leaseMonths times its staffing. The edge is letRecord.ts's record of the lettings that same draw produced: a loop with nothing under it. The player's buildings drew 1.
+- Measured before the fix (4 seeds, years 5, 10, 15 and 20): the edge read exactly 1 in 14 of 16 samples. On seed 550991 at years 5 and 20, the draw ran 0.62–1.28, with no persistence (the correlation of a firm's edge five years apart was −0.00). The loop was mostly dormant, so it does not explain the variety numbers or the three high same-kind spreads in the baseline.
+- Now the draw is the staffing share alone. The record is still kept and still read where a firm prices its own leasing.
+- `test/rival-parity.mjs`: with every firm's record forced to half the market's months, no firm draws above 1. On the old code the highest draw was 2.00.
+
 ### 1. District knowledge, for both sides
 - Beliefs (beliefs.ts) are split by class and district. An owner reads exact numbers for its own buildings and districts, its broker's deals, and the lagged survey everywhere else.
 - Firms value buildings with it. The player's market pages show the player's own version, built on the same sources.

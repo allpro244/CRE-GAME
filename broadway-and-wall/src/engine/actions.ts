@@ -3134,7 +3134,7 @@ function walkAwayAsOutsider(
  * back at $725,541 on the player's counter, and the player who accepted was
  * told it could not fund the close.
  */
-function firmAnswer(s: GameState, parcels: ParcelTable, bbl: string, firmId: string, b0: number, t0: number, a: number, cur = 0): BuyerMove | null {
+function firmAnswer(s: GameState, parcels: ParcelTable, bbl: string, firmId: string, b0: number, t0: number, a: number, cur = 0, others?: number): BuyerMove | null {
   const h = s.holdings[bbl];
   const r = (s.rivals ?? []).find((x) => x.id === firmId);
   const rec = h ? resolveRec(parcels, s, bbl) : null;
@@ -3172,10 +3172,13 @@ function firmAnswer(s: GameState, parcels: ParcelTable, bbl: string, firmId: str
   // this month (forgoneOf), against which a stall is weighed
   const o = h.sale?.offer;
   const cr = concessionRead(s, "player");
+  // a bidder on your list is told how many others bid (the broker's count);
+  // a standing offer carries the count its room was told (quietOffer)
+  const rivals = others ?? o?.rivals ?? 0;
   const bk: BuyerBook = {
     W, rhoF, b0: open, t0, Tb, h: classHazard(s, parcels, rec.class),
     top: W,
-    ...(o?.rivals ? { rivals: o.rivals } : {}),
+    ...(rivals ? { rivals } : {}),
     seller: { Rhat: Math.min(a * Math.exp(-(cr.c ?? 0)), rhoF), sigma: VALUATION_SD * Math.sqrt(Math.max(0, 1 - cr.Z)) },
     ...(forgoneOf(s, r) !== undefined ? { alt: forgoneOf(s, r) } : {}),
   };
@@ -3192,6 +3195,26 @@ function firmAnswer(s: GameState, parcels: ParcelTable, bbl: string, firmId: str
   const canClose = (p: number) => p === a ? today.canClose : rivalCanClose(s, parcels, r, rec, p);
   if (canClose(px)) return mv.kind === "accept" ? mv : { kind: "counter", price: px, ...(mv.final ? { final: true } : {}) };
   return px !== open && canClose(open) ? { kind: "counter", price: open } : null;
+}
+
+/** A firm's own read of what your listed building fetches (plans.ts ownReadOf), on the paper you have sent: the ask when it has none. */
+function ownReadOnListing(s: GameState, rec: ParcelRecord, ask: number, r: Rival): number {
+  const hd = s.holdings[rec.bbl];
+  const own = ownReadOf(s, r, rec, rec.bbl, ask, hd?.condition, hd?.condIdx);
+  return own > 0 ? own : ask;
+}
+
+/**
+ * A FIRM'S OPENING ON YOUR LISTING: the posted-price optimum against its read
+ * of your floor, the lower of your ask and its own read of the value
+ * (negotiation.ts postedOpening; Riley & Zeckhauser 1983, Myerson 1981),
+ * never over the ask. From there it concedes on its own line to its
+ * walk-away W by its horizon (negotiation.ts bidAt). The quiet listing's offer
+ * and the marketed call for offers both open here, as a firm buying from a
+ * firm or a holder does (firmDeals.ts readOpening): one rulebook.
+ */
+function openingOnListing(ask: number, walk: number, rhoF: number): number {
+  return Math.min(ask, postedOpening(walk, Math.min(ask, rhoF)));
 }
 
 /** Your opening counter on the screen: your own ask when it is over their number, or one tick over it. */
@@ -3218,8 +3241,7 @@ function quietOffer(
 ): { top: StreetBid; price: number; cover?: StreetBid; open: number; t0: number; rivals: number } | null {
   const ask = sale.ask, t = s.month, hz = classHazard(s, parcels, rec.class);
   void value;
-  const hd = s.holdings[rec.bbl];
-  const ownOf = (r: Rival) => { const own = ownReadOf(s, r, rec, rec.bbl, ask, hd?.condition, hd?.condIdx); return own > 0 ? own : ask; };
+  const ownOf = (r: Rival) => ownReadOnListing(s, rec, ask, r);
   // each firm hears how many others are bidding (the room, less itself), and
   // reads your floor as your ask less the concessions on your record
   const rivals = Math.max(0, new Set(room.map((b) => b.r.id)).size - 1);
@@ -3230,7 +3252,7 @@ function quietOffer(
     const rhoF = ownOf(b.r), seller = sellerOf(rhoF);
     // it opens at the posted-price optimum and concedes to its limit by its horizon (firmDeals.ts finalOffer)
     const top = b.walk;
-    const bk: BuyerBook = { W: b.walk, rhoF, b0: Math.min(ask, postedOpening(b.walk, Math.min(ask, rhoF))), t0, Tb: chaseEnds(s, b.r, t0), h: hz, top, ...(rivals ? { rivals } : {}), seller };
+    const bk: BuyerBook = { W: b.walk, rhoF, b0: openingOnListing(ask, b.walk, rhoF), t0, Tb: chaseEnds(s, b.r, t0), h: hz, top, ...(rivals ? { rivals } : {}), seller };
     const mv = buyerAnswer(bk, t, ask);
     return { b, bk, px: mv.kind === "accept" ? ask : mv.kind === "counter" ? mv.price : 0, takes: mv.kind === "accept" };
   }).filter((x) => x.px > 0)
@@ -3317,10 +3339,34 @@ function runCallForOffers(s: GameState, parcels: ParcelTable, h: Holding, early?
     // price at the edge of its purse is the one whose committee or lender
     // finds a reason later. Credibility = 1 - debt share x share of its
     // purse the bid uses — a reading, not a calibrated constant.
+    //
+    // A CALL FOR OFFERS IS THE OPENING, NOT A SEALED LAST WORD (owner,
+    // 2026-12-11: "the most they negotiate is like 1-2%"). Each bid was the
+    // round's first-price shade (propmarket.ts bidRound): the equilibrium of a
+    // sealed auction with no second round, which leaves a bidder a median
+    // 0.6% under its own walk-away (tools/sell-haggle-probe.mjs, seeds
+    // 9001/777/1717/4242: 18 bidders, 0.0-4.1%). But your process has a second
+    // round (bestAndFinal) and a private call to each bidder (counterBid), so
+    // a buyer that put its last word in first would hand you its surplus for
+    // nothing. Real offers on a marketed sale are first-round indications,
+    // then best and final, then the award [S: CCIM / NAIOP practice: offers
+    // due, a shortlist, best and final]. So each firm opens as it does on a
+    // quiet listing and on the town's own tape (openingOnListing) and
+    // concedes on its line toward its walk-away when you counter; best and
+    // final still lifts the finalists to the second-best number in the room
+    // (negotiation.ts deadlineRound). A firm that cannot fund its opening
+    // does not get here (roomForYourSale tests the close at its bid, which
+    // is never under the opening). A bid under a floor you named that a
+    // firm's walk-away clears is lifted to the floor: a bid under it cannot
+    // win (Riley & Samuelson 1981).
+    const floor = sale.instructions?.declineBelow ?? 0;
     for (const b of room.slice(0, 6)) {
-      const credibility = Math.max(0.2, Math.min(0.97, 1 - b.w * (b.bid / Math.max(1, b.afford))));
+      const opening = openingOnListing(sale.ask, b.walk, ownReadOnListing(s, rec, sale.ask, b.r));
+      const price = Math.min(b.bid, b.walk >= floor && opening < floor ? floor : opening);
+      if (!(price > 0)) continue;
+      const credibility = Math.max(0.2, Math.min(0.97, 1 - b.w * (price / Math.max(1, b.afford))));
       bids.push({
-        name: b.r.name, firmId: b.r.id, price: b.bid, credibility, max: b.walk, atM: s.month, open: b.bid, ...(b.plan ? { plan: b.plan } : {}),
+        name: b.r.name, firmId: b.r.id, price, credibility, max: b.walk, atM: s.month, open: price, ...(b.plan ? { plan: b.plan } : {}),
         note: b.w <= 0.01 ? "Cash to close, no financing condition."
           : credibility > 0.5 ? "Financed, but the lender is known."
           : "Aggressive number. Read the covenant before you count on it.",
@@ -5116,7 +5162,8 @@ export function counterBid(
   bid.counterM = next.month;
   bid.open ??= b0.price;
   bid.atM ??= nsale.callM ?? nsale.listedM;
-  const mv = bid.firmId ? firmAnswer(next, parcels, bbl, bid.firmId, bid.open, bid.atM, px, bid.price) : null;
+  const others = nsale.bids!.filter((x) => x !== bid && !x.dropped && x.firmId !== bid.firmId).length;
+  const mv = bid.firmId ? firmAnswer(next, parcels, bbl, bid.firmId, bid.open, bid.atM, px, bid.price, others) : null;
   if (!mv || (mv.kind === "counter" && mv.price <= b0.price)) {
     const best = mv?.kind === "counter" && mv.final;
     bid.note = best ? "Says this is its best." : "Stands at its number.";

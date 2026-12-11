@@ -10,7 +10,16 @@ import { useStore } from "@/state/store";
  * chip. The browser does not expose CPU percentage, so "blocked" (long tasks
  * over 50 ms) is the honest stand-in for how hard the machine is working.
  */
-type Stats = { fps: number; avgMs: number; worstMs: number; blockedPct: number; heapMb?: number; heapLimitMb?: number };
+type Stats = { fps: number; avgMs: number; worstMs: number; blockedPct: number; heapMb?: number; heapLimitMb?: number; city?: string; cityWhy?: string };
+
+/** Where the 3D city's build is: the grey boxes are the stand-in until it is drawn. */
+function cityState(): { city?: string; cityWhy?: string } {
+  const b = (window as unknown as { __three?: { buildState?: { phase: string; left?: number; why?: string } } }).__three?.buildState;
+  if (!b) return {};
+  if (b.phase === "failed") return { city: "failed", cityWhy: b.why };
+  if (b.phase === "handing over") return { city: `handing over · ${b.left} left` };
+  return { city: b.phase };
+}
 
 const KEY = "bw:perf-panel";
 function readOpen(): boolean { try { return localStorage.getItem(KEY) === "on"; } catch { return false; } }
@@ -53,6 +62,7 @@ export default function PerfPanel() {
         setSt({
           fps: Math.round((frames * 1000) / span), avgMs: sum / frames, worstMs: worst,
           blockedPct: Math.min(100, (100 * blocked) / span),
+          ...cityState(),
           ...(mem ? { heapMb: mem.usedJSHeapSize / 1048576, heapLimitMb: mem.jsHeapSizeLimit / 1048576 } : {}),
         });
         windowStart = now; frames = 0; sum = 0; worst = 0; blocked = 0;
@@ -79,6 +89,10 @@ export default function PerfPanel() {
             </div>
             <div><dt>Memory (JS)</dt><dd>{st?.heapMb !== undefined ? `${Math.round(st.heapMb)} / ${Math.round(st.heapLimitMb!)} MB` : "not reported"}</dd></div>
             <div title="Start to on-screen for the last month advanced (the simulation runs in a background thread)."><dt>Last month took</dt><dd>{lastMonthMs > 0 ? `${(lastMonthMs / 1000).toFixed(2)} s` : "—"}</dd></div>
+            <div title={st?.cityWhy ?? "The 3D buildings. Until they are drawn the city shows as plain grey blocks."}>
+              <dt>3D city</dt><dd className={st?.city === "failed" ? "perf-bad" : st?.city === "drawn" ? "perf-good" : ""}>{st?.city ?? "…"}</dd>
+            </div>
+            {st?.cityWhy && <div><dt>Why</dt><dd className="perf-gpu" title={st.cityWhy}>{st.cityWhy}</dd></div>}
             <div><dt>Competing firms</dt><dd>{firms}</dd></div>
             <div><dt>CPU threads</dt><dd>{nav.hardwareConcurrency ?? "?"}{nav.deviceMemory ? ` · ${nav.deviceMemory} GB RAM` : ""}</dd></div>
             <div><dt>Graphics</dt><dd className="perf-gpu" title={gpu.current ?? ""}>{gpu.current ?? "…"}</dd></div>

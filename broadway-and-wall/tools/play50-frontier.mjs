@@ -83,6 +83,8 @@ for (let m = 0; m < MONTHS; m++) {
     if (!rec || rec.class === "land" || g.developments?.[h.bbl]) continue;
     const leased = (h.tenants ?? []).reduce((a, t) => a + t.sf, 0);
     const full = rec.class === "multifamily" ? (h.occ ?? 0) > 0.93 : rec.bldgArea > 0 && leased > rec.bldgArea * 0.9;
+    if (!full && !h.broker) { const r = E.setBroker(g, parcels, h.bbl, true); if (!r.err) g = r.s; }
+    if (full && h.broker) { const r = E.setBroker(g, parcels, h.bbl, false); if (!r.err) g = r.s; }
   }
   // refi
   for (const h of Object.values(g.holdings)) {

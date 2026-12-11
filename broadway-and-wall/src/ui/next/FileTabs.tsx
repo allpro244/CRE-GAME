@@ -121,8 +121,9 @@ export function RentRollTab({ game, parcels, bbl, h }: { game: GameState; parcel
 
 /**
  * HOW THIS BUILDING IS LEASED (owner: the rent roll carries the choices, not
- * a desk further down). The same three standing decisions the classic leasing
- * desk sets — asking posture, letters answered for you, and a hold that lets the roll run off — each a labelled segmented control.
+ * a desk further down). The same four standing decisions the classic leasing
+ * desk sets — asking posture, letters answered for you, a listing broker, and
+ * a hold that lets the roll run off — each a labelled segmented control.
  */
 export function LeasingPlan({ h, bbl }: { h: Holding; bbl: string }) {
   const st = useStore.getState();
@@ -147,6 +148,10 @@ export function LeasingPlan({ h, bbl }: { h: Holding; bbl: string }) {
         { v: false, label: "I sign", tip: "Every letter of intent comes to you to sign, counter or decline" },
         { v: true, label: "Auto-lease", tip: "The building answers its own letters by one rule inside your caps; a major lease still comes to you — same commission as signing yourself" },
       ], (v) => st.autoLease(bbl, v))}
+      {seg("Broker", !!h.broker, [
+        { v: false, label: "In-house", tip: "Your own desk spreads the word over a few months; you pay only the tenant's broker: 4% on a new lease, 2% on a renewal" },
+        { v: true, label: "Listing exclusive", tip: "Every tenant rep hears of the space the month it lists; 6% of base rent over the term of a new lease, instead of the tenant's broker's 4%" },
+      ], (v) => st.broker(bbl, v))}
       {seg("Letting", !!h.leasingHold, [
         { v: false, label: "Open", tip: "Lease space as tenants come" },
         { v: true, label: "Hold", tip: "Stop signing — the roll runs off (clearing it for a redevelopment)" },

@@ -1687,7 +1687,8 @@ export function tickGroundLeases(s: GameState, parcels: ParcelTable) {
     delete h.groundOffer;
     h.groundLeased = true;
     // You are no longer the landlord — drop every operating attachment that
-    // would otherwise keep firing LOIs, capital-plan cuts, etc.
+    // would otherwise keep firing LOIs, exclusives, capital-plan cuts, etc.
+    delete h.broker;
     delete h.leasingHold;
     delete h.specSuites;
     delete h.makeReady;
@@ -4873,6 +4874,60 @@ export function tickListingAbsorption(s: GameState, parcels: ParcelTable) {
   reviewTape(s, parcels);
 }
 
+// Toggle a leasing broker exclusive on an owned commercial building.
+export function setBroker(s: GameState, parcels: ParcelTable, bbl: string, on: boolean): { s: GameState; err?: string } {
+  const h = s.holdings[bbl];
+  const rec = resolveRec(parcels, s, bbl);
+  if (!h || !rec) return { s, err: "You don't own that." };
+  if (h.groundLeased) return { s, err: "The ground lessee leases that building." };
+  if (on && !isCommercial(rec)) return { s, err: "Leasing brokers cover commercial space only." };
+  const next = clone(s);
+  const nh = next.holdings[bbl];
+  if (on) nh.broker = true; else delete nh.broker;
+  next.news.unshift({
+    q: next.month, kind: "info",
+    text: on
+      ? `Leasing exclusive · ${rec.address} · every tenant rep hears of the space now; 6% of base rent over the term of each new lease signed. You still negotiate and sign.`
+      : `Leasing exclusive ended · ${rec.address}. Back to the tenant's broker's 4% on a new lease, 2% on a renewal.`,
+  });
+  return { s: next };
+}
+
+/**
+ * THE EXCLUSIVE, ACROSS THE WHOLE BOOK.
+ *
+ * The same argument as `setOpsPolicy`: whether the house works your phones is a
+ * standing decision about how you run buildings, and a principal with twenty
+ * deeds takes it once. Doing it per building meant twenty clicks for one policy,
+ * and it is the same fee on every one of them.
+ *
+ * Multifamily is skipped rather than refused, because a mixed book is the normal
+ * case and an error on the one apartment block should not stop the other
+ * nineteen — the engine already says a broker does not work flats.
+ */
+export function setBrokerAll(s: GameState, parcels: ParcelTable, on: boolean): { s: GameState; err?: string; msg?: string } {
+  const next = clone(s);
+  let n = 0, skipped = 0;
+  for (const h of Object.values(next.holdings)) {
+    const rec = resolveRec(parcels, next, h.bbl);
+    if (!rec || rec.class === "land" || !rec.bldgArea) continue;
+    // Ground-leased fees look built after the lessee opens — they are not yours to let.
+    if (h.groundLeased) { skipped++; continue; }
+    if (!isCommercial(rec)) { skipped++; continue; }
+    if (on === !!h.broker) continue;
+    if (on) h.broker = true; else delete h.broker;
+    n++;
+  }
+  if (!n) return { s, err: on ? "Every commercial building already has a leasing broker." : "No building has a leasing broker." };
+  next.news.unshift({
+    q: next.month, kind: "info",
+    text: on
+      ? `Leasing exclusive · ${n} building${n === 1 ? "" : "s"} · every tenant rep hears of the space now; 6% of base rent over the term of each new lease signed. You still review every LOI.`
+        + (skipped ? ` ${skipped} residential building${skipped === 1 ? "" : "s"} excluded.` : "")
+      : `Leasing exclusive ended · ${n} building${n === 1 ? "" : "s"}. Back to the tenant's broker's 4% on a new lease, 2% on a renewal.`,
+  });
+  return { s: next, msg: on ? `${n} listing exclusive${n === 1 ? "" : "s"}. Brokers source; you sign.` : `${n} exclusive${n === 1 ? "" : "s"} ended.` };
+}
 
 // Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `startRenovationUncapped`.
 export function startRenovation(...a: Parameters<typeof startRenovationUncapped>): ReturnType<typeof startRenovationUncapped> {

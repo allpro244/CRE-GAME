@@ -11,7 +11,7 @@ import { deliveryWorthCeremony } from "@/engine/deliveryNotice";
 import { monthLabel, START_YEAR } from "@/engine/types";
 import { routeAttention } from "@/ui/attentionRoute";
 import { openViewOn } from "@/ui/deskView";
-import { buyListing, buyOffMarket, submitBlindBid, approachOwner, counterOffMarket, listForSale, delist, acceptSaleOffer, declineSaleOffer, setSaleInstructions, counterSale, counterBid, repriceListing, startRenovation,  assembleLots, offerGroundLease, pullGroundOffer, bestAndFinal, acceptBid, type BuyProduct } from "@/engine/actions";
+import { buyListing, buyOffMarket, submitBlindBid, approachOwner, counterOffMarket, listForSale, delist, acceptSaleOffer, declineSaleOffer, setSaleInstructions, counterSale, counterBid, repriceListing, startRenovation,  setBroker, setBrokerAll, assembleLots, offerGroundLease, pullGroundOffer, bestAndFinal, acceptBid, type BuyProduct } from "@/engine/actions";
 import { negotiate, acceptCounter, walkAway, closeDeal } from "@/engine/acquire";
 import {
   respondLOI, answerAsk, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setAutoCaps, setBuildingAutoCaps,
@@ -421,6 +421,7 @@ interface AppState {
   stance: (bbl: string, v: number, use?: BuiltClass) => void;
   ops: (bbl: string, v: { service?: -1 | 0 | 1; plan?: 0 | 1 | 2 }) => void;
   opsPolicy: (v: { service: -1 | 0 | 1; plan: 0 | 1 | 2; stance?: number }) => void;
+  brokerAll: (on: boolean) => void;
   listSale: (bbl: string, ask: number, mode?: "quiet" | "marketed", instructions?: SaleInstructions) => void;
   /** Standing instructions to the listing broker; null withdraws them. */
   setSaleInstructions: (bbl: string, instructions: SaleInstructions | null) => void;
@@ -491,6 +492,7 @@ interface AppState {
   counterBid: (bbl: string, index: number, price: number) => void;
   reprice: (bbl: string, ask: number) => void;
   renovate: (bbl: string) => void;
+  broker: (bbl: string, on: boolean) => void;
   rateCap: (bbl: string) => void;
   setLoiFocus: (id: number | null) => void;
   loiFocusId: number | null;
@@ -1863,6 +1865,18 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
+  brokerAll: (on) => {
+    const { game, parcels } = get();
+    if (!game || !parcels) return;
+    const r = setBrokerAll(game, parcels, on);
+    if (r.err) { toast(r.err, "err"); return; }
+    const next = r.s;
+    set({ game: next });
+    if (r.msg) toast(r.msg);
+    else toast(on ? "Exclusives across the book." : "Exclusives ended.");
+    void persist(next);
+  },
+
   opsPolicy: (v) => {
     const { game } = get();
     if (!game) return;
@@ -2393,6 +2407,17 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s });
     toast("Crews mobilized.");
     void persist(r.s);
+  },
+
+  broker: (bbl, on) => {
+    const { game, parcels } = get();
+    if (!game || !parcels) return;
+    const r = setBroker(game, parcels, bbl, on);
+    if (r.err) { toast(r.err, "err"); return; }
+    const next = r.s;
+    set({ game: next });
+    toast(on ? "Exclusive signed — they market the space; the letters still come to you (or to auto-lease)." : "Broker dismissed.");
+    void persist(next);
   },
 
   rateCap: (bbl) => {

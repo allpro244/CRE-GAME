@@ -29,7 +29,7 @@ import {
 import { taxAppealQuote } from "@/engine/tax";
 import { currentAskPsfYr } from "@/engine/absorption";
 import {
-  isCommercial, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, autoLeaseRule, walt,
+  isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, autoLeaseRule, walt,
 } from "@/engine/leasing";
 import { PROGRAMS, programCost, demolitionCost } from "@/engine/dev";
 import { spendable } from "@/engine/credit";
@@ -316,6 +316,20 @@ function MinSizeLever({ f }: P) {
       <Acts>
         <button type="button" className="btn btn-sm btn-buy" disabled={v === saved} onClick={() => useStore.getState().minLease(bbl, v)}>Set the minimum</button>
         {v !== saved && <button type="button" className="btn btn-sm" onClick={() => setV(saved)}>Reset</button>}
+      </Acts>
+    </>
+  );
+}
+
+function BrokerLever({ f }: P) {
+  const { h, bbl } = f;
+  return (
+    <>
+      <div className="pf-lever-text">Every tenant rep in town hears of your empty space the month it lists, instead of the word spreading from your own desk over a few months: about twice the tours in the first month, about 7% more over a typical vacancy. No retainer. 6% of the term's base rent on each new lease signed, instead of the 4% the tenant's broker is paid anyway; renewals stay at 2%.</div>
+      <Acts>
+        <button type="button" className={"btn btn-sm" + (h.broker ? "" : " btn-buy")} onClick={() => useStore.getState().broker(bbl, !h.broker)}>
+          {h.broker ? "Let the broker go" : "Hire a listing broker"}
+        </button>
       </Acts>
     </>
   );
@@ -666,6 +680,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
       rows.push(L("letters", "Letters of intent", h.autoLease ? "Auto-answer" : "By hand", <LettersLever {...p} />));
       const ms = minSizeRead(f);
       if (ms) rows.push(L("minsize", "Smallest lease", (h.minLeaseSf ?? 0) > 0 ? `${sf(h.minLeaseSf!)} and up` : "Any size", <MinSizeLever {...p} />));
+      if (commercial && vacantSf(rec, h) > 500) rows.push(L("broker", "Listing broker", h.broker ? "Hired · 6% at signing" : "In-house", <BrokerLever {...p} />));
       const spec = h.specSuites;
       if (spec || specLeg(f)) {
         rows.push(L("spec", "Ready-built suites", spec ? (month >= spec.readyM ? `${sf(spec.sf)} turnkey` : `${sf(spec.sf)} · ready ${monthLabel(spec.readyM)}`) : "None", <SpecLever {...p} />));

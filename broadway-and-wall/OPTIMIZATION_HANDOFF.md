@@ -47,6 +47,45 @@ Measured in this container (headless Chromium, no GPU: the map draws in software
   - If the map still grows on a real GPU, look at shadow-map updates and reflection-probe captures (`captureReflections`, high quality) as the city grows.
 - `tools/perf-identical.baseline.json` was refreshed to main on 2026-12-02. Check every engine speed change against it.
 
+## Findings and fixes, 2026-12-11: the big map is where the late game is slow
+
+- **Measure on the largest map.** `tools/perf-engine.mjs` on the default
+  town runs ~1.0 s a month at year 1 and ~1.3 s at year 22. With
+  `BW_SIZE=giant` (the owner's kind of city: 120 firms from year 1, 428
+  buildings by year 20) it was 5-6 s at year 2 and **10.8 s at year 20**.
+  The engine is the late-game cost there, and it grows with the built
+  stock and the firm roster (dead firms stay in `g.rivals`).
+- **The browser numbers in this container are not the owner's.** In
+  headless Chromium with no GPU, 36 s of a year's 46 s of page-thread time
+  was `GLES2::ReadPixels` inside the compositor's commit: the software
+  compositor reading the WebGL canvas back each frame. That does not
+  happen on a real GPU. Use the engine timings, or the trace
+  (`perf-years.cjs --profile N`), not `main` seconds.
+- **What grew, and the fixes (all bit-identical, memo-purity passes):**
+  - `windowPosition` compared each firm whole at every ticket, its open
+    deed ledgers (`Rival.deedCf`, half its size, growing monthly) included.
+    Nothing under `readPosition` reads them; the key skips them
+    (`sameFirm`). `sameData` 7.9% → 1.1% of a year-20 month.
+  - A stressed firm weighs each deed on a forced sale (`marketAssetToRaise`,
+    `deedInLieu`, `listShortSale`): one full bid round per deed, every
+    firm's ticket fresh each time. Those loops write no books and now run
+    under `withTicketMemo` (`ticketOf` gained a MEMO_CHECK). 12.7% → small.
+  - `bidRound`'s room (the tickets) and `landBidRound` ran outside the loan
+    index, so each firm's line walked the whole loan record; the dry-powder
+    pass too. All now under `withLoanIndex`.
+  - The loan index carries the firms' drawn lines and job loans, so
+    `deskRoom`/`deskWithRoom` stop walking the roster and the jobs.
+  - `maturityReviews` sums holders' exposures off one walk of the register.
+- **Result, largest map, side by side (4 runs at once):** year 2
+  5.9 → 5.5 s/month; year 20 11.3 → 9.1 s/month (−20%).
+- **What is left at year 20 (largest map):** GC ~10%;
+  `developmentProFormaOf` ~4%; `deskRoomWalk` ~5% from scattered calls
+  outside any read-only pass (`deskCalls`' tickets, `firmMaxPrice`,
+  `closingFinance`); `loanIndexOf` ~2.4% (one per bid round; a held index
+  across a whole read-only stage would cut it).
+- `tools/perf-identical.baseline.json` was stale on main again (a
+  behaviour change after the last save); re-saved from main 2026-12-11.
+
 ## Suspects, in the order I would check them
 
 1. **Shipping the whole state from the worker every month.**

@@ -47,9 +47,9 @@ import { dominantUse } from "./mix";
 import { renewalAsk } from "./citygov";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import type { BuiltClass, Condition, Credit, Econ, GameState, PreLet, Tenant } from "./types";
-import { START_YEAR } from "./types";
+import { START_YEAR, mleg, rk } from "./types";
 import { resolveRec, useRentableSf, overallScore, initialCondIdx, condIdxForGrade, useRentPsfYr, useOccupancy, N_BANDS, swingOf, locBandOf, locScoreOf, locationRentMult, openingCondIdx } from "./value";
-import { renewalRefreshShare, isCommercial, bumpOf, minLettableSf, streetLease, expenseLoadPsf, tenantExpensePsfYr, leaseBasis, pickSector, pickName, termBandM, depositFor, chosenTermM, useVacantSf, vacantSf } from "./leasing";
+import { renewalRefreshShare, isCommercial, bumpOf, minLettableSf, streetLease, expenseLoadPsf, tenantExpensePsfYr, leaseBasis, pickSector, pickName, termBandM, depositFor, chosenTermM, useVacantSf, vacantSf, reachOf, marketedAgeM, EXCLUSIVE_FEE, TENANT_REP_FEE } from "./leasing";
 import { gradeOf } from "./rivals";
 import { tickTenantFin, tenantInsolvent, BACKGROUND_FAIL, entrantMargin, rentCapacity, finGrade, revAnchor } from "./tenantBooks";
 import { rng, rrange, makeReadyMonths, recordDeal, FIRM_PROFILE, turnoverYr, priceLevel12, CONC_DEPTH, SECTOR_LABEL, SF_PER_JOB } from "./market";
@@ -78,6 +78,8 @@ export interface StreetRoll {
   ready?: { use: BuiltClass; sf: number; readyM: number }[];
   /** The landlord's asking rent and what it has learned, by use (tenantMarket.ts). */
   ask?: Partial<Record<Comm, LandlordAsk>>;
+  /** A listing exclusive its owner (a firm) has signed: the space reaches every shop at once (leasing.ts reachOf), and each new letting pays the house its points (rivals.ts tickFirmBrokers). */
+  broker?: true;
 }
 
 type Comm = "office" | "retail" | "industrial";
@@ -880,11 +882,15 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
   // the same rule as a street building: its room, its fit with the quality
   // the firm shops for, how keen its post is against the market (shops and
   // sheds), how much of it is already let. The landlord is the player, who
-  // works the space at the desk's own pace (care 1). Its post is what the
+  // works the space at the desk's own pace (care 1). Its weight is also the
+  // share of the town's tenant reps who know the space is on the market
+  // (leasing.ts reachOf, the same law as a street building's): the word
+  // spreads month by month from the owner's desk, or all at once from a
+  // listing exclusive (Holding.broker). Its post is what the
   // player's desk asks, effective. It used to be a separate law —
   // absorption.ts leasingOdds, the building's capture of an aggregate
   // requirement — run beside the street's search.
-  type PCand = { bbl: string; rec: ParcelRecord; avail: number; sc: number; mkt: number; post: number; load: number; letShare: number; pos: ReturnType<typeof posOf>; book?: LandlordAsk };
+  type PCand = { bbl: string; rec: ParcelRecord; avail: number; sc: number; mkt: number; post: number; load: number; letShare: number; pos: ReturnType<typeof posOf>; book?: LandlordAsk; care: number };
   const playerCands: Partial<Record<Comm, PCand[]>> = {};
   for (const k of COMM) {
     const list: PCand[] = [];
@@ -900,7 +906,7 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
       const mkt = useRentPsfYr(rec, e, h.condition, k, condIdx);
       const post = currentAskPsfYr(rec, e, h, k) * (1 - currentPackage(e, h, k));
       if (!(mkt > 0) || !(post > 0)) continue;
-      list.push({ bbl: h.bbl, rec, avail, sc: overallScore(rec, e, k, condIdx), mkt, post, load: expenseLoadPsf(rec, e, h.condition, k, h.assessed), letShare: 1 - avail / Math.max(1, useRentableSf(rec, k)), pos: posOf(rec), book: h.ask?.[k] });
+      list.push({ bbl: h.bbl, rec, avail, sc: overallScore(rec, e, k, condIdx), mkt, post, load: expenseLoadPsf(rec, e, h.condition, k, h.assessed), letShare: 1 - avail / Math.max(1, useRentableSf(rec, k)), pos: posOf(rec), book: h.ask?.[k], care: reachOf(marketedAgeM(h, k, m), !!h.broker) });
     }
     playerCands[k] = list;
   }
@@ -912,7 +918,7 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
     if (!street) for (const p of playerCands[k] ?? []) {
       if (p.bbl === from || p.avail < Math.min(want * REQ_FIT[k], p.avail + 1)) continue;
       const keen = KEEN_POW[k] ? Math.min(4, Math.pow(p.mkt / Math.max(0.01, p.post), KEEN_POW[k])) : 1;
-      const w = Math.sqrt(p.avail) * Math.exp(-Math.abs(p.sc - q) / FIT_W) * keen * (0.85 + 0.15 * p.letShare);
+      const w = Math.sqrt(p.avail) * Math.exp(-Math.abs(p.sc - q) / FIT_W) * keen * p.care * (0.85 + 0.15 * p.letShare);
       if (w > 0) { cands.push({ p, avail: p.avail, w }); tot += w; }
     }
     // (the street's buildings with a `k` leg, `streetOf` — pure performance; changes no number)
@@ -931,7 +937,10 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
       const letShare = 1 - avail / c.cap;
       const mkt = c.mkt;
       const keen = mkt > 0 && KEEN_POW[k] ? Math.min(4, Math.pow(mkt / Math.max(0.01, postedEff(bookOf(b, roll, k), e, k, mkt, false)), KEEN_POW[k])) : 1;
-      const w = Math.sqrt(avail) * Math.exp(-Math.abs(c.sc - q) / FIT_W) * keen * b.care * (0.85 + 0.15 * letShare);
+      // ...times the share of the town's tenant reps who know its space is
+      // on the market (leasing.ts reachOf: its owner's desk spreads the word)
+      const reach = reachOf(roll.vac?.[k] === undefined ? 0 : m - roll.vac[k]!, !!roll.broker);
+      const w = Math.sqrt(avail) * Math.exp(-Math.abs(c.sc - q) / FIT_W) * keen * b.care * reach * (0.85 + 0.15 * letShare);
       if (!(w > 0)) continue;
       cands.push({ b, roll, avail, w }); tot += w;
     }
@@ -1173,7 +1182,9 @@ export function stayOdds(s: GameState, parcels: ParcelTable, firm: Tenant, use: 
     const post = L && L.a > 0 ? postedEff(L, e, k, mkt, false) : compsFace(e, mkt, k) * (1 - compsPackage(e, k));
     const keen = KEEN_POW[k] ? Math.min(4, Math.pow(mkt / Math.max(0.01, post), KEEN_POW[k])) : 1;
     const letShare = 1 - avail / c.cap;
-    const w = Math.sqrt(avail) * Math.exp(-Math.abs(c.sc - q) / FIT_W) * keen * b.care * (0.85 + 0.15 * letShare);
+    // the share of tenant reps who know it is on the market, as `shop` reads it
+    const reach = reachOf(roll.vac?.[k] === undefined ? 0 : s.month - roll.vac[k]!, !!roll.broker);
+    const w = Math.sqrt(avail) * Math.exp(-Math.abs(c.sc - q) / FIT_W) * keen * b.care * reach * (0.85 + 0.15 * letShare);
     if (!(w > 0)) continue;
     let take = Math.min(sf, avail);
     if (avail - take < floor) take = avail <= sf * 1.4 ? avail : Math.max(floor, avail - floor);
@@ -1335,6 +1346,16 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     // firm's space, its months dark against the market's months to let and
     // the rent signed against the building's market rent
     const lord = owners.get(pick.bbl);
+    // A LISTING EXCLUSIVE IS PAID AT THE SIGNING: its points over the tenant's
+    // broker's commission on the base rent over the term (leasing.ts
+    // exclusiveFeeRate, the player's law). The street's lettings carry no
+    // per-lease charge for the tenant's broker yet (the firm's office and its
+    // leasing spend stand in for it, rivals.ts), so only the house's extra
+    // points move here.
+    if (lord && roll.broker && !opening) {
+      const fee = Math.round(face * pick.take * (termM / 12) * (EXCLUSIVE_FEE - TENANT_REP_FEE));
+      if (fee > 0) { lord.cash -= fee; mleg(s, rk(lord), "cash", -fee, "leasing", "x:brokers"); }
+    }
     if (lord && !opening) {
       const mtl = V.monthsToLet(k);
       if (mtl > 0) noteLet(s, lord, "ms", (since === undefined ? 0 : Math.max(0, m - since)) / mtl);

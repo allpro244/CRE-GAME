@@ -646,7 +646,7 @@ const incomeBid = (b: Bid) => !b.kind || INCOME_PLANS.has(b.kind);
  * Mutates every sheeted firm's look record. No draw.
  */
 function planTapeLooks(s: GameState, parcels: ParcelTable): void {
-  type Offer = { b: string; ask: number; fresh: boolean; cands: { r: Rival; client: boolean; nap: number }[]; i: number; owner?: Rival | null };
+  type Offer = { b: string; ask: number; fresh: boolean; cands: { r: Rival; again: boolean; client: boolean; nap: number }[]; i: number; owner?: Rival | null };
   const offers: Offer[] = [];
   const byBbl = new Map<string, Offer>();
   const listed = new Set<string>();
@@ -691,7 +691,9 @@ function planTapeLooks(s: GameState, parcels: ParcelTable): void {
       for (const o of offers) {
         if (o.ask < ticket) continue;
         const was = k.seen[o.b], passed = k.pass?.[o.b];
-        if ((was !== undefined && o.ask >= was) || (passed !== undefined && o.ask >= passed)) continue;
+        if (was !== undefined && o.ask >= was) continue;
+        // a firm that passed at this ask is called again only after the buyers who have not seen it
+        const again = passed !== undefined && o.ask >= passed;
         if (o.owner === undefined) o.owner = ownerOf(s, o.b) ?? null;
         if (o.owner === r) continue;
         const listedM = listedMOf.get(o.b);
@@ -703,13 +705,13 @@ function planTapeLooks(s: GameState, parcels: ParcelTable): void {
         // a plan its mandate has for the deed (plans.ts boxAdmits) and room for another deal: both read off the teaser
         if (!boxAdmits(s, parcels, r, f.rec, f.view ?? undefined)) continue;
         if (dealRoom(s, r, o.b, f.inHand) <= 0) continue;
-        o.cands.push({ r, client: shop === f.broker, nap: f.land ? 1 : f.noi / Math.max(1, o.ask) - rate });
+        o.cands.push({ r, again, client: shop === f.broker, nap: f.land ? 1 : f.noi / Math.max(1, o.ask) - rate });
         // a price cut on one it has read is a new memorandum: fresh to it
-        if (was !== undefined || passed !== undefined) o.fresh = true;
+        if (was !== undefined || (passed !== undefined && !again)) o.fresh = true;
       }
     }
   }));
-  for (const o of offers) o.cands.sort((x, y) => Number(y.client) - Number(x.client) || y.nap - x.nap || (x.r.id < y.r.id ? -1 : x.r.id > y.r.id ? 1 : 0));
+  for (const o of offers) o.cands.sort((x, y) => Number(x.again) - Number(y.again) || Number(y.client) - Number(x.client) || y.nap - x.nap || (x.r.id < y.r.id ? -1 : x.r.id > y.r.id ? 1 : 0));
   // fresh memoranda first; among them, the deed with the fewest interested buyers is placed first,
   // so a firm that is one of few buyers for a deed is not spent on a deed with many
   offers.sort((x, y) => Number(y.fresh) - Number(x.fresh) || x.cands.length - y.cands.length || (x.b < y.b ? -1 : x.b > y.b ? 1 : 0));
@@ -747,7 +749,7 @@ export function tapeLook(s: GameState, parcels: ParcelTable, r: Rival, li: { bbl
   const k = (r.looks ??= { m: -1, used: 0, plan: [], seen: {} });
   if (k.m !== s.month) { planTapeLooks(s, parcels); k.m = s.month; }
   const passed = k.pass?.[li.bbl];
-  if (passed !== undefined && li.ask >= passed) return false;
+  if (passed !== undefined && li.ask >= passed && !k.plan.includes(li.bbl)) return false;
   const seenAsk = k.seen[li.bbl];
   if (seenAsk !== undefined && li.ask >= seenAsk) return true;
   const i = k.plan.indexOf(li.bbl);

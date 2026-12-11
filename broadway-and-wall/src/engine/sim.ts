@@ -19,7 +19,7 @@ import { tickHouseholdRegister } from "./households";
 import { tickFirms, tickEconomy, economyToEngine, migrateEconomy } from "./economy";
 import { syncStreetRolls, tickStreetRolls, tickStreetFlats, forgetStreetViews } from "./streetRolls";
 import { forgetLocCtx } from "./tenantMarket";
-import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, depositsOn, stampListing, conveyedValue, ownerDisclosure, loiSigningCash, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse, withConveyedMemo } from "./leasing";
+import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, depositsOn, stampListing, conveyedValue, ownerDisclosure, loiSigningCash, exclusiveFeeRate, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse, withConveyedMemo } from "./leasing";
 import { tickSales, tickListingAbsorption, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook, exchangeTaxAtRisk } from "./actions";
 import { tickLeaseholds } from "./leasehold";
 import { stampYearMark, recordMarks } from "./standing";
@@ -71,6 +71,7 @@ import { purseOf, partnerShare, routeProceeds, taxShare } from "./vehicles";
 import { settleSyndications, reviewSyndications } from "./syndicate";
 import { tickRaises } from "./raise";
 import { updateReputation } from "./reputation";
+import { strikeExpectedTenders } from "./contractors";
 
 
 /**
@@ -2060,6 +2061,8 @@ function tickMonth(
   reconcileSupplyQueue(s, parcels);
   // a lot folded into a site after the loan desks' tick: its owner's note was paid at that sale
   retireFoldedLoans(s, parcels);
+  // the tender a typical builder expects by the job's size, on the books as the month closes (the land residual's hard cost)
+  strikeExpectedTenders(s);
   // THE MONTH CLOSES THE SAME WAY HOWEVER MANY MONTHS ARE RUN. Both used to
   // sit in advanceMonth only, so a Year or Skip click (advanceUntilAttention,
   // which ticks one copy in place month after month) closed its months
@@ -2918,7 +2921,7 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
   {
     let committed = 0, vehicle = 0;
     for (const l of s.lois ?? []) {
-      const c = loiSigningCash(l);
+      const c = loiSigningCash(l, exclusiveFeeRate(s.holdings[l.bbl], l));
       if (vehicleSigns(s, s.holdings[l.bbl])) vehicle += c;
       else committed += Math.max(0, c - leaseUpRoom(s.holdings[l.bbl]));
     }

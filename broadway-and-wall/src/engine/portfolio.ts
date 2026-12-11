@@ -758,7 +758,7 @@ export function acceptPortfolioBid(
   if (exchange && taxTotal > 0) {
     // The whole price is the owner's: a deed with a JV partner cannot ride in
     // a book (listPortfolio refuses it), so nothing here is a partner's share.
-    openExchange(next, { deferredTax: taxTotal, rolledGain: gainTotal, minPrice: bid.price, what: `the ${live.length}-building portfolio` });
+    openExchange(next, { deferredTax: taxTotal, rolledGain: gainTotal, minPrice: bid.price, what: `the ${live.length}-building portfolio` }, live);
   } else if (taxTotal > 0) {
     // The sponsor's own tax: on the fund's deeds, its co-invest share of the
     // vehicle's gain (sponsorsSaleTax, via saleProceedsToSeller) — the

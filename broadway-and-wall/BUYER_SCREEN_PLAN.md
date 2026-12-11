@@ -175,6 +175,8 @@ against main with the cap off.
 - **A firm that reads and does not bid has passed at that ask**; it is not
   re-read until the ask is cut. A deal it bid on stays on its desk.
 - `landBidRound` uses the same reads (it already called `tapeLook`).
+- **A broker re-calls buyers who passed** once the buyers who have not seen
+  the deed are spent; a re-call costs a read and comes last in line.
 
 ### The market (four seeds, 36 months, the same town with the cap off and on)
 
@@ -201,6 +203,15 @@ room had no look left; 67% of reads end in a bid; rooms that are read get
 which is the months a sale takes — the illiquidity CLAUDE.md asks for, not
 a market that stops.
 
+**Re-measured after merging main (24 commits later, same day), with the
+re-call:** sold 1,198 → 1,113 (**−7.1%**, every seed down: 276→253,
+313→311, 342→305, 267→244); withdrawn 1,803 → 1,752; median months on
+market 3 either way (it read 4 on one seed before the re-call). The town now
+sells about 7% fewer deeds in three years because its teams cannot read
+every listing: a real constraint (L from Gompers, Kaplan & Mukharlyamov),
+not a tuned one. If later work shows deeds that should sell going unread,
+the lever is how brokers reach buyers, not a larger L.
+
 ### Speed (giant map, saved states, 4 months, off/on alternated)
 
 | state | cap off | cap on |
@@ -208,6 +219,7 @@ a market that stops.
 | giant y20 | 9,197 / 8,996 ms | 8,105 / 8,135 ms (**−11%**) |
 | giant y2 | 5,235 / 5,963 ms | 5,087 / 5,317 ms (~−6%, noisy) |
 | default y20 | 1,308 / 1,275 ms | 1,381 / 1,207 ms (no change) |
+| giant y20, after merging main | 8,659 / 8,354 ms | 7,347 / 7,378 ms (**−13%**) |
 
 Tape rooms fell from ~20% of a late giant month to ~2%; the monthly screen
 costs ~3%. It is less than the 1.15–1.2x estimated because what is left in

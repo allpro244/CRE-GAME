@@ -32,7 +32,7 @@ export { packageFinance };
 import { packageBids, sellerTerms, forcedSaleAsk, BUY_CLOSING, dealView, type DealView } from "./propmarket";
 import { lenderByName, lenderPressure, raiseAlert, settleReoSale } from "./lenders";
 import { financePackage, settleSale } from "./rivalDebt";
-import { acceptSaleOffer, applyExchangeReplacement, executePurchase } from "./actions";
+import { acceptSaleOffer, applyExchangeReplacement, executePurchase, liveExchanges } from "./actions";
 import { cloneState, madopt, mleg, rk } from "./types";
 import { sweepLocIdleCash, fundableNow } from "./credit";
 
@@ -336,7 +336,7 @@ export function buyPortfolio(
   // their share, and a shortfall against what was sold is boot
   // (applyExchangeReplacement). A deed the fund bought is the vehicle's, not
   // the sponsor's replacement property.
-  if (cur.exchange) {
+  if (liveExchanges(cur).length) {
     const deeds = conveyed
       .map(({ b, price }) => ({ h: cur.holdings[b], price }))
       .filter((d): d is { h: Holding; price: number } => !!d.h && !d.h.fundOwned);
@@ -538,7 +538,7 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
                 offer: { price: share, expiresM: work.month + 1, from: winner.name, firmId: winner.id, pkg: true },
               },
             };
-            const closed = acceptSaleOffer(work, parcels, b, false);
+            const closed = acceptSaleOffer(work, parcels, b);
             if (closed.err) { ok = false; break; }
             work = closed.s;
             conveyed++;

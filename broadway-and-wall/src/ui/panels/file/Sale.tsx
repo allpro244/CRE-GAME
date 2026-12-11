@@ -27,8 +27,7 @@ import { useStore } from "@/state/store";
 import { monthLabel, type GameState, type Holding, type SaleInstructions } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { appraise, asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, marketAppraisal, physicalOcc, GROUND_FMV_RESET_M } from "@/engine/value";
-import { counterFrom, quietFeeRate, saleProceedsToSeller, sellerCashAtClose } from "@/engine/actions";
-import { consentFor, exchangeMinPrice, partnerShare } from "@/engine/vehicles";
+import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeNote, saleProceedsToSeller, sellerCashAtClose } from "@/engine/actions";
 import { bestPlan } from "@/engine/plans";
 import { unitStatus } from "@/engine/leasing";
 import { fundableNow } from "@/engine/credit";
@@ -208,9 +207,10 @@ function NetCurve({ game, parcels, h, lo, hi, at, atLabel }: { game: GameState; 
 // ---------------------------------------------------------------- where the price goes
 
 /** The price as one bar: costs of sale, the lender, the tax, partners, and what reaches you. */
-function WhereItGoes({ game, parcels, h, price, exchange }: { game: GameState; parcels: ParcelTable; h: Holding; price: number; exchange?: boolean }) {
+function WhereItGoes({ game, parcels, h, price }: { game: GameState; parcels: ParcelTable; h: Holding; price: number }) {
   const p = saleProceedsToSeller(game, parcels, h, price);
-  const yours = sellerCashAtClose(game, parcels, h, price, !!exchange);
+  const yours = sellerCashAtClose(game, parcels, h, price);
+  const exchange = saleClosesIntoExchange(game, h, p.tax);
   const costs = price - p.net;
   const lender = p.loanPayoff + p.kick + p.breakFee + p.release;
   const tax = exchange ? 0 : p.tax;
@@ -232,7 +232,7 @@ function WhereItGoes({ game, parcels, h, price, exchange }: { game: GameState; p
         {segs.map((s) => <span key={s.k} title={s.title}><i className={s.c} />{s.k} <b>{usd(s.v)}</b></span>)}
         {yours < 0 && <span className="pf-bad"><i className="pf-go-short" />You pay in <b>{usd(-yours)}</b></span>}
       </div>
-      {exchange && p.tax > 0 && <div className="pf-fx-note">A 1031 defers {usd(p.tax)} of tax: buy at least {usd(exchangeMinPrice(game, h, price))} of property within six months.</div>}
+      {exchange && <div className="pf-fx-note">{saleExchangeNote(game, parcels, h, price)}</div>}
     </div>
   );
 }
@@ -260,7 +260,7 @@ function useInstructions(start: SaleInstructions | undefined, ask: number, mid: 
     <div className="pf-ins">
       <span>The broker may</span>
       <button type="button" className={"pf-amt-mark" + (take !== null ? " on" : "")} aria-pressed={take !== null}
-        title="Any offer at or over this closes without asking you (an ordinary sale, never a 1031; held for you if it would leave you short)."
+        title="Any offer at or over this closes without asking you (into a 1031 like any taxable sale; held for you if it would leave you short)."
         onClick={() => setTake(take === null ? Math.round(Math.max(ask, mid) * 1.05) : null)}>take anything over…</button>
       <button type="button" className={"pf-amt-mark" + (pass !== null ? " on" : "")} aria-pressed={pass !== null}
         title="Any offer under this is turned down without asking you."
@@ -356,8 +356,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
   const contract = !!offer?.contract && !offer.held;
   const [sel, setSel] = useState<number | null>(null);
   const [counterPx, setCounterPx] = useState<number | null>(null);
-  const [confirm, setConfirm] = useState<null | { exchange?: boolean; bid?: number }>(null);
-  const exBusy = !!game.exchange;
+  const [confirm, setConfirm] = useState<null | { bid?: number }>(null);
   const top = Math.max(sale.ask, ...bids.map((b) => b.price), offer?.price ?? 0);
   const hi = Math.round(Math.max(mid * 2, top * 1.12));
   const lo = Math.round(Math.min(mid * 0.6, ...bids.map((b) => b.price * 0.95), (offer?.price ?? mid) * 0.95));
@@ -375,8 +374,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
     ...(offer ? [{ id: "offer", v: offer.price, label: offer.from ?? "Offer", kind: "offer" as const, on: sel === null && counterPx === null }] : []),
   ];
   const stage = contract ? 3 : offer || live.length ? 2 : 1;
-  const closeNet = (px: number, ex = false) => sellerCashAtClose(game, parcels, h, px, ex);
-  const tax = offer ? saleProceedsToSeller(game, parcels, h, offer.price).tax : 0;
+  const closeNet = (px: number) => sellerCashAtClose(game, parcels, h, px);
   const c = offer ? capAt(game, parcels, f, offer.price) : null;
   const u = offer && f.built ? unitStatus(f.rec, h, game.month) : null;
   const occ = offer && f.built ? physicalOcc(f.rec, h) : null;
@@ -399,11 +397,11 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
       {confirm && (() => {
         const px = confirm.bid !== undefined ? bids[confirm.bid].price : offer!.price;
         return (
-          <SaleAcceptConfirm address={parcels[bbl]?.address ?? bbl} price={px} net={closeNet(px, !!confirm.exchange)} exchange={confirm.exchange}
+          <SaleAcceptConfirm address={parcels[bbl]?.address ?? bbl} price={px} net={closeNet(px)} exchangeNote={saleExchangeNote(game, parcels, h, px)}
             contract={confirm.bid !== undefined} onCancel={() => setConfirm(null)}
             onConfirm={() => {
               if (confirm.bid !== undefined) st.takeBid(bbl, confirm.bid, bids[confirm.bid]?.name);
-              else st.acceptOffer(bbl, confirm.exchange);
+              else st.acceptOffer(bbl);
               setConfirm(null); setSel(null);
             }} />
         );
@@ -473,12 +471,6 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
       {offer && sel === null && (
         <Acts>
           <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({})}>{contract ? "Close now" : "Accept"} · net {usd(closeNet(offer.price))}</button>
-          {tax > 0 && !exBusy && !consentFor(game, h, "exchange") && (
-            <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({ exchange: true })}
-              title={`Defer ${usd(tax)} of tax. Buy at least ${usd(exchangeMinPrice(game, h, offer.price))} of replacement within 6 months${partnerShare(game, h) > 0 ? " (your share of the sale price)" : ""}; any shortfall is taxed.`}>
-              1031 · defer {usd(tax)}
-            </button>
-          )}
           {!contract && <button type="button" className="btn btn-sm" onClick={() => st.declineOffer(bbl)}>Decline</button>}
           {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => setCounterPx(counterPx === null ? counterFrom(sale.ask, offer.price) : null)}>{counterPx === null ? "Counter…" : "Close counter"}</button>}
         </Acts>

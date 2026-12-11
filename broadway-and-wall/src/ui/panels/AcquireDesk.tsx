@@ -2,7 +2,6 @@ import { approachLive, approachLastM } from "@/engine/acquire";
 import { FirmLink } from "@/ui/FirmLink";
 // Buy, sell, list, ground lease, disclosed roll, vacant possession.
 // Extracted from ParcelDesk so the property shell stays readable.
-import { consentFor, exchangeMinPrice, partnerShare } from "@/engine/vehicles";
 import { useState } from "react";
 import Slider, { widePriceBounds, counterPriceBounds } from "@/ui/Slider";
 import { useStore } from "@/state/store";
@@ -16,7 +15,7 @@ import {
 import { demolitionCost } from "@/engine/dev";
 import { bestPlan } from "@/engine/plans";
 import {
-  buyQuote, quietFeeRate, saleFeeRate, sellerCashAtClose, saleProceedsToSeller, groundLeaseQuote, counterFrom,
+  buyQuote, quietFeeRate, saleFeeRate, sellerCashAtClose, saleClosesIntoExchange, saleExchangeNote, saleProceedsToSeller, groundLeaseQuote, counterFrom,
   GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN,
 } from "@/engine/actions";
 import { sellerOf, sellerText, lastMonthOf, DEPOSIT_PCT } from "@/engine/acquire";
@@ -280,12 +279,12 @@ function InstructionFields({ accept, decline, setAccept, setDecline }: {
   return (
     <>
       <div className="btn-row" style={{ alignItems: "center", flexWrap: "wrap" }}>
-        <span className="dim" title="Broker applies these on arrival. Auto-accepts close as ordinary sales (no 1031) unless short after tax and payoff. Offers between, and marketed bid lists, come to you. Blank = review all.">Auto-accept at or above $</span>
+        <span className="dim" title="Broker applies these on arrival. Auto-accepts close like any sale (into a 1031 when there is tax to defer) unless short after the payoff. Offers between, and marketed bid lists, come to you. Blank = review all.">Auto-accept at or above $</span>
         <input className="mono" style={{ width: 120 }} inputMode="numeric" placeholder="optional"
           value={accept} onChange={(e) => setAccept(e.target.value)} />
       </div>
       <div className="btn-row" style={{ alignItems: "center", flexWrap: "wrap" }}>
-        <span className="dim" title="Broker applies these on arrival. Auto-accepts close as ordinary sales (no 1031) unless short after tax and payoff. Offers between, and marketed bid lists, come to you. Blank = review all.">Auto-decline below $</span>
+        <span className="dim" title="Broker applies these on arrival. Auto-accepts close like any sale (into a 1031 when there is tax to defer) unless short after the payoff. Offers between, and marketed bid lists, come to you. Blank = review all.">Auto-decline below $</span>
         <input className="mono" style={{ width: 120 }} inputMode="numeric" placeholder="optional"
           value={decline} onChange={(e) => setDecline(e.target.value)} />
       </div>
@@ -311,12 +310,11 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
   // which bidder you are going back to privately, and at what number
   const [counterOn, setCounterOn] = useState<number | null>(null);
   const [counterPx, setCounterPx] = useState(0);
-  const [acceptConfirm, setAcceptConfirm] = useState<null | { exchange?: boolean; bidIndex?: number }>(null);
+  const [acceptConfirm, setAcceptConfirm] = useState<null | { bidIndex?: number }>(null);
   // standing instructions to the broker — prefilled empty
   const [insAccept, setInsAccept] = useState("");
   const [insDecline, setInsDecline] = useState("");
   const sale = holding.sale;
-  const exchangeBusy = !!game.exchange;
   const planRec = parcels ? resolveRec(parcels, game, bbl) : null;
   const planOf = (firmId?: string): string => {
     const r = firmId ? game.rivals?.find((x) => x.id === firmId) : undefined;
@@ -326,7 +324,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
   if (sale) {
     // Same waterfall the close runs — stack, kicker, break fee, release, investors, tax.
     const tq = sale.offer && parcels ? saleProceedsToSeller(game, parcels, holding, sale.offer.price) : null;
-    const closeNet = (px: number, ex = false) => (parcels ? sellerCashAtClose(game, parcels, holding, px, ex) : 0);
+    const closeNet = (px: number) => (parcels ? sellerCashAtClose(game, parcels, holding, px) : 0);
     const counterBounds = sale.offer
       ? (() => {
           const b = counterPriceBounds(sale.offer.price, apMid(bbl, value));
@@ -348,13 +346,13 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
             <SaleAcceptConfirm
               address={parcels[bbl]?.address ?? bbl}
               price={px}
-              net={closeNet(px, !!acceptConfirm.exchange)}
-              exchange={acceptConfirm.exchange}
+              net={closeNet(px)}
+              exchangeNote={parcels ? saleExchangeNote(game, parcels, holding, px) : null}
               contract={acceptConfirm.bidIndex !== undefined}
               onCancel={() => setAcceptConfirm(null)}
               onConfirm={() => {
                 if (acceptConfirm.bidIndex !== undefined) takeBid(bbl, acceptConfirm.bidIndex, sale.bids?.[acceptConfirm.bidIndex]?.name);
-                else acceptOffer(bbl, acceptConfirm.exchange);
+                else acceptOffer(bbl);
                 setAcceptConfirm(null);
               }}
             />
@@ -470,7 +468,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                 : sale.offer.contract && !sale.offer.held
                   ? <>Under contract{sale.offer.from ? <> · <FirmLink name={sale.offer.from} id={sale.offer.firmId} /></> : ""} · <b className="mono">{usd(sale.offer.price)}</b> · auto-closes {monthLabel(sale.offer.expiresM)}.</>
                   : <>Offer{sale.offer.from ? <> · <FirmLink name={sale.offer.from} id={sale.offer.firmId} /></> : ""} · <b className="mono">{usd(sale.offer.price)}</b> · expires {monthLabel(sale.offer.expiresM)}.</>}
-              {tq.tax > 0 && <> Gain {usd(tq.gain)} over depreciated basis · tax <b className="mono">{usd(tq.tax)}</b>.</>}
+              {tq.tax > 0 && <> Gain {usd(tq.gain)} over depreciated basis · tax <b className="mono">{usd(tq.tax)}</b>{saleClosesIntoExchange(game, holding, tq.tax) ? " — deferred by an automatic 1031 if you buy within six months" : ""}.</>}
             </div>
             {/* WHAT THEY ARE ACTUALLY BUYING. A price is a price; the cap rate
                 they are getting and the occupancy they are getting it on are
@@ -518,15 +516,6 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
               <button className="btn btn-buy" onClick={() => setAcceptConfirm({})}>
                 {sale.offer.contract && !sale.offer.held ? "Close now" : "Accept"} · net {usd(closeNet(sale.offer.price))}
               </button>
-              {tq.tax > 0 && !exchangeBusy && !consentFor(game, holding, "exchange") && (
-                <button
-                  className="btn btn-buy"
-                  title={`Defer ${usd(tq.tax)} tax. Buy at least ${usd(exchangeMinPrice(game, holding, sale.offer.price))} of replacement within 6 mo${partnerShare(game, holding) > 0 ? " (your share of the sale price)" : ""}; any shortfall is taxed.`}
-                  onClick={() => setAcceptConfirm({ exchange: true })}
-                >
-                  1031 · defer {usd(tq.tax)}
-                </button>
-              )}
               {!(sale.offer.contract && !sale.offer.held) && <button className="btn" onClick={() => declineOffer(bbl)}>Decline</button>}
             </div>
             {!sale.offer.countered && !sale.offer.retrade && sale.offer.counterM !== game.month && !(sale.offer.contract && !sale.offer.held) && counterBounds && (

@@ -45,13 +45,13 @@ const A = bigs[0], B = bigs[1], S = smalls[0];
 
 /** Buy `li` at its ask against an exchange; returns the state and the deed's basis without an exchange. */
 function buyInto(base, li) {
-  const plain = E.executePurchase({ ...base, exchange: null }, parcels, li.bbl, li.ask, "cash", false, 1);
+  const plain = E.executePurchase({ ...base, exchanges: [] }, parcels, li.bbl, li.ask, "cash", false, 1);
   const r = E.executePurchase(base, parcels, li.bbl, li.ask, "cash", false, 1);
   return { r, basis0: plain.s.holdings[li.bbl]?.costBasis ?? NaN };
 }
 /** Advance until the exchange closes (at most four months). */
 function runOut(s) {
-  for (let i = 0; i < 4 && s.exchange; i++) s = E.advanceMonth(s, parcels, bbls, adjacency);
+  for (let i = 0; i < 4 && s.exchanges[0]; i++) s = E.advanceMonth(s, parcels, bbls, adjacency);
   return s;
 }
 const ex = (P, G, T, extra = {}) => ({ deferredTax: T, rolledGain: G, minPrice: P, deadlineM: g0.month + 1, replaced: 0, rolled: 0, ...extra });
@@ -59,19 +59,19 @@ const ex = (P, G, T, extra = {}) => ({ deferredTax: T, rolledGain: G, minPrice: 
 // CASE 1 — the playtest's: replacement at 80% of the relinquished price.
 {
   const Q = A.ask, P = Math.round(Q / 0.8), G = Math.round(P * 0.5), T = Math.round(G * 0.2);
-  const base = { ...g0, exchange: ex(P, G, T) };
+  const base = { ...g0, exchanges: [ex(P, G, T)] };
   const { r, basis0 } = buyInto(base, A);
   const h = r.s.holdings[A.bbl];
   const boot = Math.min(G, P - Q), rolled = G - boot;
   check(!r.err, `bought ${M(Q)} against a ${M(P)} sale with ${M(G)} of gain${r.err ? ": " + r.err : ""}`);
-  check(!!r.s.exchange && r.s.exchange.replaced === Q && r.s.exchange.rolled === rolled,
-    `the exchange stays open: ${M(r.s.exchange?.replaced ?? 0)} replaced, ${M(r.s.exchange?.rolled ?? 0)} of gain rolled (expected ${M(rolled)})`);
+  check(!!r.s.exchanges[0] && r.s.exchanges[0].replaced === Q && r.s.exchanges[0].rolled === rolled,
+    `the exchange stays open: ${M(r.s.exchanges[0]?.replaced ?? 0)} replaced, ${M(r.s.exchanges[0]?.rolled ?? 0)} of gain rolled (expected ${M(rolled)})`);
   check(h.costBasis === basis0 - rolled, `basis is price + closing less the rolled gain only (${M(h.costBasis)} = ${M(basis0)} − ${M(rolled)})`);
   check(Math.abs(leak(base, r.s)) < 2, "the purchase is on the ledger");
   const t0 = taxes(r.s);
   const done = runOut(r.s);
   const due = Math.round(T * boot / G);
-  check(!done.exchange, "the window closes");
+  check(!done.exchanges.length, "the window closes");
   check(Math.abs((taxes(done) - t0) - due) <= 1,
     `the shortfall is boot: ${M(taxes(done) - t0)} of tax booked at the close, ${M(T)} × ${M(boot)}/${M(G)} = ${M(due)}`);
   check(Math.abs(leak(r.s, done)) < 2, "and paid from cash through the ledger (Δcash = Δbooks + Δloc + Δdeposits)");
@@ -81,7 +81,7 @@ const ex = (P, G, T, extra = {}) => ({ deferredTax: T, rolledGain: G, minPrice: 
 // fall to its closing costs, never below.
 {
   const Q = S.ask, P = Math.round(Q / 0.8), G = P, T = Math.round(G * 0.2);
-  const { r, basis0 } = buyInto({ ...g0, exchange: ex(P, G, T) }, S);
+  const { r, basis0 } = buyInto({ ...g0, exchanges: [ex(P, G, T)] }, S);
   const h = r.s.holdings[S.bbl];
   check(h.costBasis >= 0 && h.costBasis === basis0 - Q,
     `gain = price: basis ${M(h.costBasis)} — the closing costs, not negative (was −$0.103M on this case)`);
@@ -90,9 +90,9 @@ const ex = (P, G, T, extra = {}) => ({ deferredTax: T, rolledGain: G, minPrice: 
 // CASE 3 — a replacement at or above the price completes at once, all deferred.
 {
   const Q = A.ask, P = Math.round(Q * 0.9), G = Math.round(P * 0.4), T = Math.round(G * 0.2);
-  const base = { ...g0, exchange: ex(P, G, T) };
+  const base = { ...g0, exchanges: [ex(P, G, T)] };
   const { r, basis0 } = buyInto(base, A);
-  check(r.s.exchange === null && r.s.holdings[A.bbl].costBasis === basis0 - G && taxes(r.s) === taxes(base),
+  check(r.s.exchanges.length === 0 && r.s.holdings[A.bbl].costBasis === basis0 - G && taxes(r.s) === taxes(base),
     `Q ≥ P: completed, ${M(G)} rolled, basis ${M(r.s.holdings[A.bbl].costBasis)}, no tax`);
 }
 
@@ -100,45 +100,97 @@ const ex = (P, G, T, extra = {}) => ({ deferredTax: T, rolledGain: G, minPrice: 
 // and the whole deferred tax falls due at the close.
 {
   const Q = S.ask, P = Q * 5, G = Math.round(P * 0.3), T = Math.round(G * 0.2);
-  const { r, basis0 } = buyInto({ ...g0, exchange: ex(P, G, T) }, S);
-  check(r.s.exchange?.rolled === 0 && r.s.holdings[S.bbl].costBasis === basis0, `Q < P − G: nothing rolls, basis ${M(basis0)}`);
+  const { r, basis0 } = buyInto({ ...g0, exchanges: [ex(P, G, T)] }, S);
+  check(r.s.exchanges[0]?.rolled === 0 && r.s.holdings[S.bbl].costBasis === basis0, `Q < P − G: nothing rolls, basis ${M(basis0)}`);
   const t0 = taxes(r.s);
   const done = runOut(r.s);
-  check(!done.exchange && Math.abs((taxes(done) - t0) - T) <= 1, `the whole ${M(T)} is due at the close (${M(taxes(done) - t0)})`);
+  check(!done.exchanges.length && Math.abs((taxes(done) - t0) - T) <= 1, `the whole ${M(T)} is due at the close (${M(taxes(done) - t0)})`);
 }
 
 // CASE 5 — two purchases inside the window that together reach the price.
 {
   const P = A.ask + B.ask, G = Math.round(P * 0.5), T = Math.round(G * 0.2);
-  const base = { ...g0, exchange: ex(P, G, T, { deadlineM: g0.month + 6 }) };
+  const base = { ...g0, exchanges: [ex(P, G, T, { deadlineM: g0.month + 6 })] };
   const one = buyInto(base, A);
-  check(!!one.r.s.exchange, `first purchase ${M(A.ask)} of ${M(P)}: still open, ${M(one.r.s.exchange?.rolled ?? 0)} rolled`);
+  check(!!one.r.s.exchanges.length, `first purchase ${M(A.ask)} of ${M(P)}: still open, ${M(one.r.s.exchanges[0]?.rolled ?? 0)} rolled`);
   const two = buyInto(one.r.s, B);
   const rolledA = one.basis0 - one.r.s.holdings[A.bbl].costBasis;
   const rolledB = two.basis0 - two.r.s.holdings[B.bbl].costBasis;
-  check(two.r.s.exchange === null && rolledA + rolledB === G,
+  check(two.r.s.exchanges.length === 0 && rolledA + rolledB === G,
     `second purchase ${M(B.ask)} completes it: ${M(rolledA)} + ${M(rolledB)} = ${M(G)} rolled, nothing due`);
 }
 
 // CASE 6 — nothing bought: the whole deferred tax at the close, as before.
 {
   const P = 2e6, G = 8e5, T = 1.6e5;
-  const s0 = { ...g0, exchange: ex(P, G, T) };
+  const s0 = { ...g0, exchanges: [ex(P, G, T)] };
   const done = runOut(s0);
-  check(!done.exchange && Math.abs((taxes(done) - taxes(s0)) - T) <= 1, `lapse with nothing bought: ${M(taxes(done) - taxes(s0))} taxes`);
+  check(!done.exchanges.length && Math.abs((taxes(done) - taxes(s0)) - T) <= 1, `lapse with nothing bought: ${M(taxes(done) - taxes(s0))} taxes`);
   check(Math.abs(leak(s0, done)) < 2, "on the ledger");
 }
 
 // THE HELPER, on a package: the deferral is spread by price and no basis goes negative.
 {
   const s = structuredClone(g0);
-  s.exchange = ex(1_000_000, 900_000, 180_000);
+  s.exchanges = [ex(1_000_000, 900_000, 180_000)];
   const h1 = { costBasis: 306_000 }, h2 = { costBasis: 510_000 };
   E.applyExchangeReplacement(s, [{ h: h1, price: 300_000 }, { h: h2, price: 500_000 }], "test package");
   // 800k of 1M bought: boot 200k, 700k rolls, 3/8 and 5/8.
-  check(s.exchange?.rolled === 700_000 && h1.costBasis === 306_000 - 262_500 && h2.costBasis === 510_000 - 437_500,
+  check(s.exchanges[0]?.rolled === 700_000 && h1.costBasis === 306_000 - 262_500 && h2.costBasis === 510_000 - 437_500,
     `a package of 0.3M + 0.5M against 1M: 0.7M rolled by price share (${h1.costBasis}, ${h2.costBasis})`);
-  check(E.exchangeTaxAtRisk(s.exchange) === 40_000, `with 0.2M of gain unreplaced, 40K of tax at risk (${E.exchangeTaxAtRisk(s.exchange)})`);
+  check(E.exchangeTaxAtRisk(s.exchanges[0]) === 40_000, `with 0.2M of gain unreplaced, 40K of tax at risk (${E.exchangeTaxAtRisk(s.exchanges[0])})`);
+}
+
+// TWO EXCHANGES OPEN AT ONCE: a purchase fills the earliest deadline first and
+// the rest of its price carries to the next.
+{
+  const s = structuredClone(g0);
+  s.exchanges = [ex(1_000_000, 500_000, 100_000, { deadlineM: g0.month + 2, what: "first" }), ex(1_000_000, 500_000, 100_000, { deadlineM: g0.month + 5, what: "second" })];
+  const h1 = { costBasis: 2_000_000 };
+  E.applyExchangeReplacement(s, [{ h: h1, price: 1_500_000 }], "one deed");
+  check(s.exchanges.length === 1 && s.exchanges[0].what === "second" && s.exchanges[0].replaced === 500_000 && s.exchanges[0].rolled === 0,
+    `1.5M against two 1M exchanges: the first completes, 0.5M carries to the second (${s.exchanges.map((e) => `${e.what} ${e.replaced}/${e.rolled}`).join(", ")})`);
+  check(h1.costBasis === 1_500_000, `only the completed exchange's 0.5M of gain rolls into the basis (${h1.costBasis})`);
+}
+
+// THE SALE OPENS IT, WITH NO CLICK. Buy a building, sell it at a gain to a
+// firm that can pay: the tax is not withheld at the close, an exchange is
+// open, and the next purchase inside the window rolls the gain by itself.
+{
+  let s = structuredClone(g0);
+  const buy = E.executePurchase(s, parcels, A.bbl, A.ask, "cash", false, 1);
+  check(!buy.err, `setup: bought ${A.bbl} (${buy.err ?? "ok"})`);
+  s = buy.s;
+  const rec = E.resolveRec(parcels, s, A.bbl);
+  // the highest price over cost some firm's plan will pay, so the sale has a gain and a buyer
+  let px = 0, firm;
+  for (const k of [1.6, 1.4, 1.3, 1.2, 1.15, 1.12]) {
+    px = Math.round(A.ask * k);
+    firm = E.livingRivals(s).find((r) => !r.stressMs && E.rivalCanClose(s, parcels, { ...r, cash: r.cash + 1e9 }, rec, px));
+    if (firm) break;
+  }
+  const l = E.listForSale(s, parcels, A.bbl, px, "quiet");
+  check(!l.err, `setup: listed (${l.err ?? "ok"})`);
+  s = l.s;
+  firm = firm && E.livingRivals(s).find((r) => r.id === firm.id);
+  if (firm) firm.cash += 1e9;
+  s.holdings[A.bbl].sale.offer = { price: px, expiresM: s.month + 2, from: firm?.name ?? "X", firmId: firm?.id };
+  const q = E.saleProceedsToSeller(s, parcels, s.holdings[A.bbl], px);
+  const net = E.sellerCashAtClose(s, parcels, s.holdings[A.bbl], px);
+  const t0 = taxes(s);
+  const sold = E.acceptSaleOffer(s, parcels, A.bbl);
+  check(!sold.err && q.tax > 0, `sold at ${M(px)} with ${M(q.tax)} of tax on the gain (${sold.err ?? "ok"})`);
+  if (!sold.err) {
+    const ex1 = sold.s.exchanges?.[0];
+    check(sold.s.exchanges?.length === 1 && ex1.deferredTax === q.tax && ex1.deadlineM === s.month + E.EXCHANGE_WINDOW_M,
+      `a 1031 opened by itself (${sold.s.exchanges?.length ?? 0} open, ${M(ex1?.deferredTax ?? 0)} deferred)`);
+    check(taxes(sold.s) === t0, `no tax withheld at the close (${M(taxes(sold.s) - t0)})`);
+    check(Math.abs(leak(s, sold.s)) < 1, `the close is on the ledger (${M(leak(s, sold.s))})`);
+    check(net > q.toSeller - q.investors - q.tax, `the quoted net carries the deferred tax (${M(net)})`);
+    const r = E.executePurchase(sold.s, parcels, B.bbl, Math.max(B.ask, px + 1), "cash", false, 1);
+    check(!r.err, `bought the replacement (${r.err ?? "ok"})`);
+    if (!r.err) check(!r.s.exchanges.length && taxes(r.s) === t0, `the purchase completed the 1031 with no click (${r.s.exchanges.length} open)`);
+  }
 }
 
 console.log(bad ? `\n${bad} FAILED` : "\nall clear");

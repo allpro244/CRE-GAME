@@ -70,6 +70,10 @@ export const MODULES = [
   "absorption", "space", "bands",
   // blackswans: the rare city-dating events (fire, surge, capital wave).
   "blackswans",
+  // swans: the level events (off for now: SWANS_OFF), read by the Rust port's tables.
+  "swans",
+  // types: the class and trade tables the Rust port's tables read (SECTOR_CLASSES).
+  "types",
   // inputs: the nation's oil price and the input costs buildings and bids read.
   "inputs",
   // contractors: the named general contractors, their bids and the cost index they make.
@@ -147,7 +151,7 @@ export const MODULES = [
   // households — the household register (stage 1 shadow; tools/households.mjs).
   "households",
   // engineSwitch: which engine runs the ported pieces, and the Rust engine itself (RUST_PORT_PLAN.md).
-  "engineSwitch",
+  "engineSwitch", "landRs",
 ];
 
 export function writeEntry(path) {

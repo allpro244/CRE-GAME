@@ -760,7 +760,7 @@ function fireUse(s: GameState, yr: number) {
  * the same level for the month.
  */
 /** Swans disabled until the revamp (owner, 2026-10-13). */
-const SWANS_OFF = true;
+export const SWANS_OFF = true;
 
 export function tickSwans(s: GameState) {
   // SWANS ARE OFF (owner, 2026-10-13) pending a revamp: no new events fire and

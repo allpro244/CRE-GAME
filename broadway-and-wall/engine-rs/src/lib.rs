@@ -6,6 +6,16 @@
 use wasm_bindgen::prelude::*;
 
 pub mod fmath;
+pub mod fmt;
+pub mod jsmap;
+pub mod jsnum;
+pub mod jsvalue;
+pub mod land;
+pub mod rng;
+#[cfg(feature = "typed-state")]
+pub mod state;
+#[cfg(feature = "typed-state")]
+pub mod month;
 
 /// The crate's version, read by the bridge to show the WebAssembly loaded.
 #[wasm_bindgen]
@@ -45,3 +55,127 @@ pub fn math_hypot(args: &[f64]) -> f64 {
     fmath::hypot(args)
 }
 
+/// For the parity tests: a stream's draws. `state` is `s.rng` (or a channel's state).
+#[wasm_bindgen]
+pub fn rng_draws(state: f64, n: usize) -> Vec<f64> {
+    let mut s = rng::Streams { rng: state, seed: None, streams: None };
+    (0..n).map(|_| s.draw("econ")).collect()
+}
+
+/// For the parity tests: a game's streams (`seed`, and `s.streams` as
+/// initStreams makes them unless `legacy`), drawn on the channels named in
+/// `channels` (one per line); returns the draws, then the streams' final
+/// states in their key order as "name=value" lines after a blank line.
+#[wasm_bindgen]
+pub fn rng_replay(seed: f64, legacy: bool, channels: &str) -> String {
+    let mut s = rng::Streams { rng: if seed == 0.0 { 1.0 } else { seed }, seed: Some(seed), streams: if legacy { None } else { Some(rng::init_streams(seed)) } };
+    let mut out = String::new();
+    for ch in channels.lines() {
+        out += &fmt::number_to_string(s.draw(ch));
+        out.push('\n');
+    }
+    out.push('\n');
+    if let Some(st) = &s.streams {
+        for (k, v) in st.iter() { out += &format!("{k}={}\n", fmt::number_to_string(*v)); }
+    }
+    out += &format!("rng={}", fmt::number_to_string(s.rng));
+    out
+}
+
+/// For the parity tests: `channelSeed(seed, ch)`.
+#[wasm_bindgen]
+pub fn rng_channel_seed(seed: f64, ch: &str) -> f64 { rng::channel_seed(seed, ch) }
+
+/// For the parity tests: replays "set key" / "del key" lines on a JsMap and
+/// returns its keys in iteration order, one per line.
+#[wasm_bindgen]
+pub fn keys_replay(ops: &str) -> String {
+    let mut m = jsmap::JsMap::new();
+    let mut n = 0u32;
+    for op in ops.lines() {
+        if let Some(k) = op.strip_prefix("set ") { m.set(k, n); n += 1; } else if let Some(k) = op.strip_prefix("del ") { m.remove(k); }
+    }
+    m.iter().map(|(k, v)| format!("{k}:{v}")).collect::<Vec<_>>().join("\n")
+}
+
+/// For the parity tests: a formatter over many numbers, one result per line.
+/// `op`: "string", "fixed" (with `digits`), "locale", "precision" (with `digits`).
+#[wasm_bindgen]
+pub fn fmt_batch(op: &str, xs: &[f64], digits: u32) -> String {
+    let f = |x: f64| match op {
+        "string" => fmt::number_to_string(x),
+        "fixed" => fmt::to_fixed(x, digits),
+        "locale" => fmt::to_locale_string(x),
+        "precision" => fmt::to_precision(x, digits),
+        _ => panic!("fmt_batch: no formatter {op}"),
+    };
+    xs.iter().map(|&x| f(x)).collect::<Vec<_>>().join("\n")
+}
+
+/// Phase 1: the land prices of a run of lots (src/engine/landRs.ts lays
+/// them out; land/market.rs reads them). Returns the prices, then a 1 or 0 a
+/// lot for priced here or not.
+#[wasm_bindgen]
+pub fn land_prices(market_json: &str, recs: &[f64]) -> Vec<f64> {
+    land::land_prices(market_json, recs)
+}
+
+/// Phase 1: a market read once for many single-lot prices (land/mod.rs);
+/// its id, 0 if it cannot be read.
+#[wasm_bindgen]
+pub fn land_market(market_json: &str) -> u32 {
+    land::land_market(market_json)
+}
+
+/// Phase 1: one lot's price on a market `land_market` read: [price, 1], or
+/// [0, 0] when that market is no longer kept.
+#[wasm_bindgen]
+pub fn land_price(id: u32, rec: &[f64]) -> Vec<f64> {
+    land::land_price(id, rec).to_vec()
+}
+
+/// Phase 1: every scheme the land residual tries on one lot, and its pro
+/// forma's lines (land/mod.rs land_schemes); [0] when that market is no
+/// longer kept.
+#[wasm_bindgen]
+pub fn land_schemes(id: u32, rec: &[f64]) -> Vec<f64> {
+    land::land_schemes(id, rec)
+}
+
+#[cfg(feature = "typed-state")]
+/// Phase 3: one ported step of the month (month/mod.rs) on a state's JSON:
+/// the state's JSON after it, or "error: ..." (test/rs-step.mjs).
+#[wasm_bindgen]
+pub fn state_step(name: &str, text: &str) -> String {
+    month::step_json(name, text).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// Phase 2: a state's JSON read into the typed state (state/types.rs,
+/// generated from types.ts) and back: "ok" or a line per kind of value that
+/// did not come back (state/mod.rs check).
+#[wasm_bindgen]
+pub fn state_check(text: &str) -> String {
+    match state::check(text) {
+        Ok((0, _)) => "ok".to_string(),
+        Ok((n, kinds)) => {
+            let mut out = format!("{n} value(s) did not come back");
+            for (k, c, ex) in kinds.iter().take(40) { out.push_str(&format!("\n{c:>7}  {k}\n         e.g. {ex}")); }
+            out
+        }
+        Err(e) => e,
+    }
+}
+
+/// Parity debugging: one lot's schemes, a line each (land/mod.rs land_explain).
+#[wasm_bindgen]
+pub fn land_explain(market_json: &str, rec: &[f64]) -> String {
+    land::land_explain(market_json, rec)
+}
+
+/// Phase 2: `JSON.stringify(JSON.parse(text))` through Rust's value tree
+/// (jsvalue.rs): the save comes back byte for byte, or an error line.
+#[wasm_bindgen]
+pub fn json_roundtrip(text: &str) -> String {
+    match jsvalue::parse(text) { Ok(v) => jsvalue::stringify(&v), Err(e) => format!("error at {}: {}", e.0, e.1) }
+}

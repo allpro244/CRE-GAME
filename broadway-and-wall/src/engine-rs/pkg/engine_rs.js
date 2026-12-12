@@ -167,6 +167,260 @@ export function math_hypot(args) {
     return ret;
 }
 
+/**
+ * For the parity tests: a stream's draws. `state` is `s.rng` (or a channel's state).
+ * @param {number} state
+ * @param {number} n
+ * @returns {Float64Array}
+ */
+export function rng_draws(state, n) {
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        wasm.rng_draws(retptr, state, n);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var v1 = getArrayF64FromWasm0(r0, r1).slice();
+        wasm.__wbindgen_export_0(r0, r1 * 8, 8);
+        return v1;
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+}
+
+/**
+ * Parity debugging: one lot's schemes, a line each (land/mod.rs land_explain).
+ * @param {string} market_json
+ * @param {Float64Array} rec
+ * @returns {string}
+ */
+export function land_explain(market_json, rec) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passStringToWasm0(market_json, wasm.__wbindgen_export_1, wasm.__wbindgen_export_2);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(rec, wasm.__wbindgen_export_1);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.land_explain(retptr, ptr0, len0, ptr1, len1);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        deferred3_0 = r0;
+        deferred3_1 = r1;
+        return getStringFromWasm0(r0, r1);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export_0(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * Phase 2: `JSON.stringify(JSON.parse(text))` through Rust's value tree
+ * (jsvalue.rs): the save comes back byte for byte, or an error line.
+ * @param {string} text
+ * @returns {string}
+ */
+export function json_roundtrip(text) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passStringToWasm0(text, wasm.__wbindgen_export_1, wasm.__wbindgen_export_2);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.json_roundtrip(retptr, ptr0, len0);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        deferred2_0 = r0;
+        deferred2_1 = r1;
+        return getStringFromWasm0(r0, r1);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export_0(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * For the parity tests: a game's streams (`seed`, and `s.streams` as
+ * initStreams makes them unless `legacy`), drawn on the channels named in
+ * `channels` (one per line); returns the draws, then the streams' final
+ * states in their key order as "name=value" lines after a blank line.
+ * @param {number} seed
+ * @param {boolean} legacy
+ * @param {string} channels
+ * @returns {string}
+ */
+export function rng_replay(seed, legacy, channels) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passStringToWasm0(channels, wasm.__wbindgen_export_1, wasm.__wbindgen_export_2);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.rng_replay(retptr, seed, legacy, ptr0, len0);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        deferred2_0 = r0;
+        deferred2_1 = r1;
+        return getStringFromWasm0(r0, r1);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export_0(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * For the parity tests: `channelSeed(seed, ch)`.
+ * @param {number} seed
+ * @param {string} ch
+ * @returns {number}
+ */
+export function rng_channel_seed(seed, ch) {
+    const ptr0 = passStringToWasm0(ch, wasm.__wbindgen_export_1, wasm.__wbindgen_export_2);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.rng_channel_seed(seed, ptr0, len0);
+    return ret;
+}
+
+/**
+ * For the parity tests: replays "set key" / "del key" lines on a JsMap and
+ * returns its keys in iteration order, one per line.
+ * @param {string} ops
+ * @returns {string}
+ */
+export function keys_replay(ops) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passStringToWasm0(ops, wasm.__wbindgen_export_1, wasm.__wbindgen_export_2);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.keys_replay(retptr, ptr0, len0);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        deferred2_0 = r0;
+        deferred2_1 = r1;
+        return getStringFromWasm0(r0, r1);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export_0(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * For the parity tests: a formatter over many numbers, one result per line.
+ * `op`: "string", "fixed" (with `digits`), "locale", "precision" (with `digits`).
+ * @param {string} op
+ * @param {Float64Array} xs
+ * @param {number} digits
+ * @returns {string}
+ */
+export function fmt_batch(op, xs, digits) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passStringToWasm0(op, wasm.__wbindgen_export_1, wasm.__wbindgen_export_2);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(xs, wasm.__wbindgen_export_1);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.fmt_batch(retptr, ptr0, len0, ptr1, len1, digits);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        deferred3_0 = r0;
+        deferred3_1 = r1;
+        return getStringFromWasm0(r0, r1);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export_0(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * Phase 1: the land prices of a run of lots (src/engine/landRs.ts lays
+ * them out; land/market.rs reads them). Returns the prices, then a 1 or 0 a
+ * lot for priced here or not.
+ * @param {string} market_json
+ * @param {Float64Array} recs
+ * @returns {Float64Array}
+ */
+export function land_prices(market_json, recs) {
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passStringToWasm0(market_json, wasm.__wbindgen_export_1, wasm.__wbindgen_export_2);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(recs, wasm.__wbindgen_export_1);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.land_prices(retptr, ptr0, len0, ptr1, len1);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var v3 = getArrayF64FromWasm0(r0, r1).slice();
+        wasm.__wbindgen_export_0(r0, r1 * 8, 8);
+        return v3;
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+}
+
+/**
+ * Phase 1: a market read once for many single-lot prices (land/mod.rs);
+ * its id, 0 if it cannot be read.
+ * @param {string} market_json
+ * @returns {number}
+ */
+export function land_market(market_json) {
+    const ptr0 = passStringToWasm0(market_json, wasm.__wbindgen_export_1, wasm.__wbindgen_export_2);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.land_market(ptr0, len0);
+    return ret >>> 0;
+}
+
+/**
+ * Phase 1: one lot's price on a market `land_market` read: [price, 1], or
+ * [0, 0] when that market is no longer kept.
+ * @param {number} id
+ * @param {Float64Array} rec
+ * @returns {Float64Array}
+ */
+export function land_price(id, rec) {
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passArrayF64ToWasm0(rec, wasm.__wbindgen_export_1);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.land_price(retptr, id, ptr0, len0);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var v2 = getArrayF64FromWasm0(r0, r1).slice();
+        wasm.__wbindgen_export_0(r0, r1 * 8, 8);
+        return v2;
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+}
+
+/**
+ * Phase 1: every scheme the land residual tries on one lot, and its pro
+ * forma's lines (land/mod.rs land_schemes); [0] when that market is no
+ * longer kept.
+ * @param {number} id
+ * @param {Float64Array} rec
+ * @returns {Float64Array}
+ */
+export function land_schemes(id, rec) {
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passArrayF64ToWasm0(rec, wasm.__wbindgen_export_1);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.land_schemes(retptr, id, ptr0, len0);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var v2 = getArrayF64FromWasm0(r0, r1).slice();
+        wasm.__wbindgen_export_0(r0, r1 * 8, 8);
+        return v2;
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+}
+
 async function __wbg_load(module, imports) {
     if (typeof Response === 'function' && module instanceof Response) {
         if (typeof WebAssembly.instantiateStreaming === 'function') {

@@ -23,7 +23,8 @@
  */
 import { advanceMonthWith, advanceUntilAttention, advanceUntilAttentionWith, helperShards, type MonthHelpers } from "@/engine/sim";
 import { landPricesFor } from "@/engine/value";
-import { engineRs, engineSwitch } from "@/engine/engineSwitch";
+import { engineRs, useRustEngine } from "@/engine/landRs";
+import { engineSwitch } from "@/engine/engineSwitch";
 import type { Econ, GameState } from "@/engine/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 
@@ -106,7 +107,7 @@ function helpersOver(ports: MessagePort[]): MonthHelpers | null {
 function serveAsHelper(port: MessagePort) {
   port.onmessage = (e: MessageEvent<HelperAsk>) => {
     let psf: Float64Array | null = null;
-    try { psf = landPricesFor(e.data.recs, e.data.econ); } catch { psf = null; }
+    try { psf = (engineSwitch.landPrices ?? landPricesFor)(e.data.recs, e.data.econ); } catch { psf = null; }
     port.postMessage({ id: e.data.id, psf } satisfies HelperReply, psf ? [psf.buffer] : []);
   };
 }
@@ -114,7 +115,7 @@ function serveAsHelper(port: MessagePort) {
 self.onmessage = async (e: MessageEvent<SimRequest>) => {
   const m = e.data;
   if (m.type === "engine") {
-    engineSwitch.rs = m.rs;
+    useRustEngine(m.rs);
     // loaded now, so a WebAssembly that fails shows at once (the month then fails with it, as a broken worker does)
     engineName = m.rs ? "rs " + engineRs().version() : "ts";
     return;

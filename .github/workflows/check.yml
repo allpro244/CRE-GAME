@@ -48,12 +48,21 @@ jobs:
       - name: old readers (step 10 ratchet, no file reads the old firm traits more than it did)
         working-directory: broadway-and-wall
         run: node tools/old-readers.mjs --check
+      - name: the game state's Rust types are what types.ts says (phase 2; ~2 s)
+        working-directory: broadway-and-wall
+        run: node tools/rs-types.mjs --check
+      - name: the engine's tables in Rust are what the engine holds (phase 3; ~1 s)
+        working-directory: broadway-and-wall
+        run: node tools/rs-tables.mjs --check
       - name: the committed Rust engine build matches its sources (no Rust needed; the rust job rebuilds it)
         working-directory: broadway-and-wall
         run: node tools/engine-rs.mjs --check
       - name: the Rust engine's math is V8's, bit for bit (RUST_PORT_PLAN.md phase 0; ~1 s)
         working-directory: broadway-and-wall
         run: node test/rs-math.mjs --n 100000
+      - name: the Rust engine's random streams, key order and number formatting are the TypeScript's (phase 0; ~3 s)
+        working-directory: broadway-and-wall
+        run: node test/rs-parity.mjs --n 50000
 
   # THE RUST ENGINE (RUST_PORT_PLAN.md): its tests, and its WebAssembly rebuilt
   # and compared byte for byte with the committed one (src/engine-rs/pkg/).
@@ -63,9 +72,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "pnpm"
       - uses: actions/cache@v4
         with:
           path: |
@@ -87,3 +100,22 @@ jobs:
       - name: the committed WebAssembly is this build
         working-directory: broadway-and-wall
         run: node tools/engine-rs.mjs --verify
+      - name: land prices, Rust against TypeScript on every lot, WebAssembly and native (phase 1; ~30 s)
+        run: |
+          pnpm install
+          pnpm engine
+          (cd broadway-and-wall && node test/rs-land.mjs --months 1 --dump "$RUNNER_TEMP/towns")
+          (cd broadway-and-wall/engine-rs && cargo run --release --locked --bin land-check -- "$RUNNER_TEMP/towns")
+      - name: months with the Rust land price on, every price struck again in TypeScript (~15 s)
+        run: (cd broadway-and-wall && BW_ENGINE=rs node test/rs-month.mjs --months 1)
+      - name: the game state typed in Rust and back, every value, WebAssembly and native (phase 2; ~1 min)
+        run: |
+          (cd broadway-and-wall && node tools/engine-rs.mjs --typed-state "$RUNNER_TEMP/typed-wasm")
+          (cd broadway-and-wall && node test/rs-state.mjs --typed "$RUNNER_TEMP/typed-wasm" --months 1 --dump "$RUNNER_TEMP/typed")
+          (cd broadway-and-wall/engine-rs && cargo run --profile typed --locked --features typed-state --bin state-check -- "$RUNNER_TEMP/typed")
+      - name: the month's steps in Rust, proved by replay on real and jittered states (phase 3; ~2 min)
+        run: (cd broadway-and-wall && node test/rs-step.mjs --typed "$RUNNER_TEMP/typed-wasm" --months 10 --seeds 550991 --fuzz 4)
+      - name: the game state through Rust and back, byte for byte, WebAssembly and native (phase 2; ~20 s)
+        run: |
+          (cd broadway-and-wall && node test/rs-state.mjs --months 1 --dump "$RUNNER_TEMP/states")
+          (cd broadway-and-wall/engine-rs && cargo run --release --locked --bin json-check -- "$RUNNER_TEMP/states")

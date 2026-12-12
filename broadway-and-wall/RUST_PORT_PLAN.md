@@ -153,6 +153,215 @@ against the TypeScript on every lot of the reference towns.
 answer is no, the Rust land price can stay (it is proven and faster) or be
 removed whole; nothing else depends on it.
 
+### Phase 0 and 1 — what was measured (2026-12-12)
+
+Landed: #1175 (crate, build, bridge, `?engine=rs`), #1179 (V8's Math in
+Rust, bit for bit), #1180 (random streams, key-order map, formatters,
+`test/rs-parity.mjs`), #1181 (the land price in Rust, proved on every lot),
+#1183 (the land price wired into the month behind the switch).
+
+**Parity.** Every lot of the default map (new game and three months, at the
+firms' pause and at month close: 8,100 lots) and of the giant map at year 20
+(15,682 lots) prices identically, bit for bit, in WebAssembly and native
+(`test/rs-land.mjs`, `engine-rs/src/bin/land-check.rs`; both run in CI's
+rust job). With the switch on, 36 months on two seeds give states identical
+to the TypeScript baseline (`perf-identical`), and MEMO_CHECK re-strikes
+every Rust price in TypeScript without a difference.
+
+**Parity fixes: 4 in ~2,700 lines of Rust (≈1.5 per 1,000 lines), none of
+them a game rule, none needing a TypeScript change.**
+
+| kind | count | what |
+|---|---|---|
+| floating point | 2 | `pow`: a transcription slip in one line of V8's fdlibm; `log10`: V8 uses the older fdlibm routine, not FreeBSD's |
+| formatting | 1 | `String(x)`: Rust's shortest-digit printer breaks an exact midpoint upward, JavaScript to even |
+| key order | 0 | |
+| other | 1 | the market crossing as JSON: serde_json's default float parser is not exactly rounded (`float_roundtrip` is) |
+
+Phase 1 alone: 1 fix in ~1,190 lines (≈0.8 per 1,000). The `Math`
+functions were checked on 3M random inputs each and on all 527M calls a
+20-year game makes; every result was identical after the two fixes.
+
+**Speed: the late giant month** (year 20 save, 6,273 lots, 4 cores, `tools/perf-engine.mjs`):
+
+| | one thread | 3 helper cores |
+|---|---|---|
+| TypeScript | 4,284 ms | 3,968 ms |
+| land prices from Rust, WebAssembly (the HTML file) | 4,079 ms | 3,818 ms |
+| land prices from Rust, native (the desktop app; worked out: the month above with the measured native land time swapped in) | ≈3,990 ms | ≈3,800 ms |
+
+On equal work, a cold pass over every lot of that town: TypeScript 782 ms,
+WebAssembly 382 ms (**2.0×**), native 279 ms (**2.8×**). The month moves only
+5–7% because the land price is now a small part of it: after #1170 and the
+memos, TypeScript spends about 550 ms of the 4.3 s month on land, and Rust
+prices the whole town in 349 ms (WebAssembly) or 259 ms (native).
+
+**What this says about the rest.** The port itself is cheap to keep exact:
+the only faults were in the plumbing (math library, number printing, the
+JSON crossing), all caught by the harnesses, all now fixed for every later
+phase. The payoff is per piece of code moved: about 2× in WebAssembly and
+about 3× native on numeric code. The month gains that only once the rest of
+it moves, which is phases 2–4. Firm estimate on the measured rate (~1,500
+lines of TypeScript ported and proved a working day, slower in stateful
+code): phase 2 three to four weeks, phase 3 ten to twelve weeks, phase 4 two
+weeks, phase 5 three to four weeks: **about four to five months in all**,
+as the plan said. A finding for phase 2: a typed Rust struct writes its
+fields in a fixed order, but a JavaScript object's key order is the order
+its keys were first set, so states round-trip byte for byte only if Rust
+keeps that order (a key-order map, `engine-rs/src/jsvalue.rs`) wherever the
+engine or a save reads it.
+
+**Recommendation: continue.** Parity costs about one plumbing fix per
+thousand lines, and the speed gain per line is real. The land price alone is
+not worth keeping for speed (5–7% of the month); it is worth keeping as the
+first proved piece.
+
+### Progress after phase 1 (2026-12-12)
+
+- **#1184 — the state through Rust and back, byte for byte.**
+  `engine-rs/src/jsvalue.rs` holds a JavaScript value as the state does
+  (objects in JavaScript's key order, strings as UTF-16) and reads and writes
+  JSON exactly as `JSON.parse` / `JSON.stringify`. `test/rs-state.mjs` (and
+  `json-check` natively) round-trips the saved state: default map identical;
+  giant year 20 (30 MB) identical, 4.3 s in WebAssembly, 0.6 s native. So a
+  whole-state crossing each month is too slow in WebAssembly: the state must
+  cross in parts, as the phase says.
+- **Every land price read in Rust, one lot at a time** (the next PR): a
+  profile of the late giant month showed most land reads miss the town pass
+  (they are asked before the firms' pause, on the market as it stood then).
+  `value.ts landPsfNow` now asks Rust on every miss; the market crosses once
+  while it lasts (keyed on `LAND_CTX`), ~7 a month. The one-thread town pass
+  is dropped: pricing lots as they are asked is faster. Months 2–4 of the
+  giant year-20 save, one thread: TypeScript ≈5.5 s a month, Rust land
+  ≈4.8 s (**≈12% faster**; the town pass gave 5–7%). Proved: MEMO_CHECK
+  re-strikes every Rust price (12,533 on the default map over six months;
+  5,320 in the giant year-20 month; `test/rs-month.mjs` in CI), `perf-identical` 2 seeds × 36 months identical,
+  helpers-determinism and memo-purity unchanged.
+
+- **The land residual's schemes from Rust, and the Rust land path twice as
+  fast** (the PR after): `value.ts residualCoreOf` (the residual every whole
+  land read and the land queue run) takes each scheme's pro forma lines from
+  Rust (`land_schemes`) and runs a pro forma in full only for the few
+  schemes whose building it keeps (`RsProForma`, lazy). And the Rust land
+  path itself: profiled natively (callgrind), 44% of it was `exp` and `pow`
+  recomputed with the same arguments for one lot (the band kernels, the
+  location rent); a small memo keyed on the arguments' bits returns exactly
+  what the call would. Native 41 → 21 µs a lot, WebAssembly 62 → 32 µs.
+  Months 2–4 of the giant year-20 save, one thread: TypeScript ≈5.5 s a
+  month, Rust land ≈4.3 s (**≈22% faster**). Proved: MEMO_CHECK works out
+  every scheme's lines again in TypeScript (132,537 on the default map in one
+  month, 79,827 in the giant month; no scheme where Rust and TypeScript
+  tried different ones), every lot's price bit for bit in both builds,
+  `perf-identical` identical.
+
+- **The game state's types in Rust, generated from types.ts** (phase 2's
+  first bullet). `tools/rs-types.mjs` reads `types.ts` with the TypeScript
+  compiler and writes every type `GameState` reaches (524) as Rust
+  (`engine-rs/src/state/types.rs`, 6,761 lines; serde): objects as structs,
+  string-literal unions as enums, records as `JsMap` (keys in JavaScript's
+  order), `T | null` kept apart from absent, numbers as `JsNum` (JSON's null
+  read as NaN, as JSON.stringify writes NaN and the infinities). Five places
+  stay a dynamic value (a union of objects, an `unknown`). `--audit <state>`
+  walks a real state against the types and lists every mismatch at once.
+  The state reads into the types and back with every value intact: default
+  map (new game, months 1–2) and giant year 20 (33.8 MB; native 0.6 s,
+  WebAssembly 0.66 s warm). CI: `rs-types --check` (smoke) and the round
+  trip in both builds (rust job). The typed state is a cargo feature
+  (`typed-state`), off in the build the game ships: its serde code is ~3 MB
+  of WebAssembly.
+
+  **What the typed state found in types.ts** (fixed in types.ts, no
+  behaviour change): `econ.rentPath` holds only the classes whose index has
+  moved (now `Partial`); every street tenant carries `zSeen`, set through a
+  cast and never declared (now declared); `CityLoan.modM` the same (now
+  declared); a cleared lot's `built[bbl].class` is `"land"`, written through
+  a cast (kept, and read in Rust as a class or "land": `OVERRIDES` in
+  rs-types.mjs). Two numbers JSON cannot carry: a firm's talk with no
+  deadline (`negs.*.T = Infinity`, which save.ts already restores on load)
+  and the holes of a sparse array (`economy.servedM`); both read as NaN.
+
+**Where the month goes once land is in Rust** (giant year-20 save, one
+thread, profiled, ms a month of ≈4,550): the firms' turn — tickRivals 1,100,
+the listings they review (tickListingAbsorption) 870, the owners they ring
+(tickOffTape) 640 — then the street's tenants 330, the city's firms 320, city
+growth 280, listings 260, households 250, the land queue 110. The market
+and the economy (`tickEcon`, `tickEconomy`, `tickDemand`) are under 1%
+together. Within the firms' turn the time is spread over hundreds of small
+functions (no one over 4%), all reading the state: no further kernel moves
+the month much. So:
+
+- phase 3's order is right for correctness (self-contained first) but gives
+  no speed until item 6 (the firms); the speed of phases 2–4 comes all at once,
+  when the month runs in Rust on the typed state;
+- the state cannot cross each month as JSON (giant: 4.3 s in WebAssembly,
+  #1184), so a ported subsystem must run on the state where it lives: the
+  typed state above is where every port from here works, and TypeScript reads
+  the state back only for the interface, once a month.
+
+- **Phase 3's method: the month's steps on the typed state, proved by
+  replay** (the PR after). `engine-rs/src/month` holds steps of the month
+  ported to run on the typed state; `test/rs-step.mjs` proves each one: for
+  every state of real games (two seeds, a new game and twelve months) and
+  eight jittered copies of each (every scalar on the state, the market and
+  the economy scaled by a factor in [-1, 3), so branches a young game never
+  reaches are reached), the state is read back from its own JSON so both
+  sides start from the very same numbers, the TypeScript step and the Rust
+  step are run on it, and every value after must be the same. A deliberate
+  one-ulp fault in a Rust step is caught (the jitter is what catches it: the
+  plain early-game states did not). First steps: `tickOilPrice` and
+  `tickOpexInputs` (inputs.ts), with the cause ledger they write
+  (`why.ts`: why, whyOnce, whyNation, trimWhy) and JavaScript's key order
+  for maps (`JsMap::set`: array-index keys first, ascending). One parity fix:
+  `a += x - y + z` is `a + (x - y + z)` in JavaScript, not left to right
+  (kind: float, an evaluation-order slip). 468 replays identical.
+
+- **More of the month's small steps, and `toPrecision`** (the PR after):
+  `tickApprLag` (value.ts, the appraisers' lag), `syncFiledPlans` (dev.ts,
+  the plans on file), and the first of market.ts: `stepCredit` (the window
+  before there are banks) and `tickCapitulation` (how long concessions have
+  stood at their deepest). `fmt.rs` gains `to_precision` (exact, as
+  `to_fixed`: checked against JavaScript on 1.8 million numbers in
+  `rs-parity fmt`). The generated types now hold `Record`s over a union of
+  keys as `JsMap` (the engine iterates them, so their key order is state),
+  and every string enum has `as_str`. The replay jitters arrays too, and a
+  step can ask for what it needs to do anything (`PREP` in rs-step.mjs: a
+  state with no banks for `stepCredit`, a year of marked sales for
+  `tickApprLag`), so the branch a young game never takes is taken.
+
+- **The trades and the cycle in Rust, the engine's tables generated, and the
+  ledger's economy entries** (the PR after): `tickIndustryCycle` with
+  `derivePhase` (the cycle dated off the town's payrolls, rumours and all)
+  and `locationCost`; the cause ledger's `whyTrade`, `whyIndustry`,
+  `whyTown`, `whyExports` and `whyHouseholdSpend`, replayed by asking every
+  one of them (`whyEcon` in rs-step). `tools/rs-tables.mjs` writes the
+  constant tables a step reads (the 68 industries' labels and trends, the
+  trades' map onto them, what households' spending buys, the rent base, the
+  cycle-dating rules) from the engine bundle into
+  `engine-rs/src/month/tables.rs`, objects in JavaScript's key order;
+  `--check` in CI. Copying a table by hand is how a port drifts. (A few
+  private constants are exported for it: `AGGLOM`, `MOM_UNITS`, `PKG_EASE`,
+  `RUMORS`, the dating rules, `CAT_WORD`.) rs-step now says, step by step,
+  in how many replays the step moved the state, and fails a step that never
+  did: a replay that changes nothing proves nothing. The typed-state test
+  builds use a `typed` cargo profile (no LTO): 84 s instead of ~5 min, the
+  same numbers (Rust has no fast-math). 1,404 replays identical.
+
+- **The tenant books, the supply queue, and a step's return value** (the
+  PR after): all of `tenantBooks.ts` (`tenantFin`, `tickTenantFin`,
+  `bookProfile`, `revAnchor`, the street cohorts `tickStreetTenants`, and
+  value.ts `hashNormal`), replayed as a month of the books of every street
+  tenant (`tenantBooks` in rs-step; some books opened afresh, some tenants
+  in sheds); `settleSupplyDeliveries` with `ensureQueue` and
+  `syncSupplyViews` (supply.ts); `tickSwans` (swans are off, `SWANS_OFF`:
+  only that branch is ported, and the Rust stops if they are switched back
+  on). A step's return value is compared too (`state_step` appends it after
+  a \u0001). types.ts declares `econ.settledBbls`, written through a
+  cast (and the casts on a tenant's `empRef`, already declared, are gone).
+  Parity notes: JSON.stringify writes -0 as 0,
+  and the typed state now does too (kind: serialisation). The bundle's
+  entry now includes `swans` and `types` (their constants feed
+  rs-tables; no export was lost). 2,808 replays identical (twelve entries).
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

@@ -24,3 +24,7 @@ strip = true
 [[bin]]
 name = "land-check"
 path = "src/bin/land-check.rs"
+
+[[bin]]
+name = "json-check"
+path = "src/bin/json-check.rs"

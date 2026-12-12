@@ -153,6 +153,107 @@ against the TypeScript on every lot of the reference towns.
 answer is no, the Rust land price can stay (it is proven and faster) or be
 removed whole; nothing else depends on it.
 
+### Phase 0 and 1 — what was measured (2026-12-12)
+
+Landed: #1175 (crate, build, bridge, `?engine=rs`), #1179 (V8's Math in
+Rust, bit for bit), #1180 (random streams, key-order map, formatters,
+`test/rs-parity.mjs`), #1181 (the land price in Rust, proved on every lot),
+#1183 (the land price wired into the month behind the switch).
+
+**Parity.** Every lot of the default map (new game and three months, at the
+firms' pause and at month close: 8,100 lots) and of the giant map at year 20
+(15,682 lots) prices identically, bit for bit, in WebAssembly and native
+(`test/rs-land.mjs`, `engine-rs/src/bin/land-check.rs`; both run in CI's
+rust job). With the switch on, 36 months on two seeds give states identical
+to the TypeScript baseline (`perf-identical`), and MEMO_CHECK re-strikes
+every Rust price in TypeScript without a difference.
+
+**Parity fixes: 4 in ~2,700 lines of Rust (≈1.5 per 1,000 lines), none of
+them a game rule, none needing a TypeScript change.**
+
+| kind | count | what |
+|---|---|---|
+| floating point | 2 | `pow`: a transcription slip in one line of V8's fdlibm; `log10`: V8 uses the older fdlibm routine, not FreeBSD's |
+| formatting | 1 | `String(x)`: Rust's shortest-digit printer breaks an exact midpoint upward, JavaScript to even |
+| key order | 0 | |
+| other | 1 | the market crossing as JSON: serde_json's default float parser is not exactly rounded (`float_roundtrip` is) |
+
+Phase 1 alone: 1 fix in ~1,190 lines (≈0.8 per 1,000). The `Math`
+functions were checked on 3M random inputs each and on all 527M calls a
+20-year game makes; every result was identical after the two fixes.
+
+**Speed: the late giant month** (year 20 save, 6,273 lots, 4 cores, `tools/perf-engine.mjs`):
+
+| | one thread | 3 helper cores |
+|---|---|---|
+| TypeScript | 4,284 ms | 3,968 ms |
+| land prices from Rust, WebAssembly (the HTML file) | 4,079 ms | 3,818 ms |
+| land prices from Rust, native (the desktop app; worked out: the month above with the measured native land time swapped in) | ≈3,990 ms | ≈3,800 ms |
+
+On equal work, a cold pass over every lot of that town: TypeScript 782 ms,
+WebAssembly 382 ms (**2.0×**), native 279 ms (**2.8×**). The month moves only
+5–7% because the land price is now a small part of it: after #1170 and the
+memos, TypeScript spends about 550 ms of the 4.3 s month on land, and Rust
+prices the whole town in 349 ms (WebAssembly) or 259 ms (native).
+
+**What this says about the rest.** The port itself is cheap to keep exact:
+the only faults were in the plumbing (math library, number printing, the
+JSON crossing), all caught by the harnesses, all now fixed for every later
+phase. The payoff is per piece of code moved: about 2× in WebAssembly and
+about 3× native on numeric code. The month gains that only once the rest of
+it moves, which is phases 2–4. Firm estimate on the measured rate (~1,500
+lines of TypeScript ported and proved a working day, slower in stateful
+code): phase 2 three to four weeks, phase 3 ten to twelve weeks, phase 4 two
+weeks, phase 5 three to four weeks: **about four to five months in all**,
+as the plan said. A finding for phase 2: a typed Rust struct writes its
+fields in a fixed order, but a JavaScript object's key order is the order
+its keys were first set, so states round-trip byte for byte only if Rust
+keeps that order (a key-order map, `engine-rs/src/jsvalue.rs`) wherever the
+engine or a save reads it.
+
+**Recommendation: continue.** Parity costs about one plumbing fix per
+thousand lines, and the speed gain per line is real. The land price alone is
+not worth keeping for speed (5–7% of the month); it is worth keeping as the
+first proved piece.
+
+### Progress after phase 1 (2026-12-12)
+
+- **#1184 — the state through Rust and back, byte for byte.**
+  `engine-rs/src/jsvalue.rs` holds a JavaScript value as the state does
+  (objects in JavaScript's key order, strings as UTF-16) and reads and writes
+  JSON exactly as `JSON.parse` / `JSON.stringify`. `test/rs-state.mjs` (and
+  `json-check` natively) round-trips the saved state: default map identical;
+  giant year 20 (30 MB) identical, 4.3 s in WebAssembly, 0.6 s native. So a
+  whole-state crossing each month is too slow in WebAssembly: the state must
+  cross in parts, as the phase says.
+- **Every land price read in Rust, one lot at a time** (the next PR): a
+  profile of the late giant month showed most land reads miss the town pass
+  (they are asked before the firms' pause, on the market as it stood then).
+  `value.ts landPsfNow` now asks Rust on every miss; the market crosses once
+  while it lasts (keyed on `LAND_CTX`), ~7 a month. The one-thread town pass
+  is dropped: pricing lots as they are asked is faster. Months 2–4 of the
+  giant year-20 save, one thread: TypeScript ≈5.5 s a month, Rust land
+  ≈4.8 s (**≈12% faster**; the town pass gave 5–7%). Proved: MEMO_CHECK
+  re-strikes every Rust price (12,533 on the default map over six months;
+  5,320 in the giant year-20 month; `test/rs-month.mjs` in CI), `perf-identical` 2 seeds × 36 months identical,
+  helpers-determinism and memo-purity unchanged.
+
+- **The land residual's schemes from Rust, and the Rust land path twice as
+  fast** (the PR after): `value.ts residualCoreOf` (the residual every whole
+  land read and the land queue run) takes each scheme's pro forma lines from
+  Rust (`land_schemes`) and runs a pro forma in full only for the few
+  schemes whose building it keeps (`RsProForma`, lazy). And the Rust land
+  path itself: profiled natively (callgrind), 44% of it was `exp` and `pow`
+  recomputed with the same arguments for one lot (the band kernels, the
+  location rent); a small memo keyed on the arguments' bits returns exactly
+  what the call would. Native 41 → 21 µs a lot, WebAssembly 62 → 32 µs.
+  Months 2–4 of the giant year-20 save, one thread: TypeScript ≈5.5 s a
+  month, Rust land ≈4.3 s (**≈22% faster**). Proved: MEMO_CHECK works out
+  every scheme's lines again in TypeScript (132,537 on the default map in one
+  month, 79,827 in the giant month; no scheme where Rust and TypeScript
+  tried different ones), every lot's price bit for bit in both builds,
+  `perf-identical` identical.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

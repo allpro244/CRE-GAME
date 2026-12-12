@@ -187,6 +187,7 @@ import { sponsorPosition } from "./waterfall";
 import { tableVersion } from "./tableVersion";
 import { typicalSuiteSf } from "./plates";
 import { schemeUpkeep, type Upkeep } from "./propmarket";
+import { engineSwitch } from "./engineSwitch";
 
 /**
  * The plate a median NEW building in this city actually carries — measured at
@@ -958,9 +959,14 @@ function residualCore(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: Land
 function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: LandCtx | null, schemesIn?: SchemeMemoEntry): ResidualCore {
   const none: ResidualCore = { best: null, opt: null };
   if (!rec.lotArea) return none;
+  // THE PRO FORMAS' LINES FROM RUST, when the switch is on (RUST_PORT_PLAN.md
+  // phase 1): every scheme below is tried there, and here a pro forma is run
+  // in full only for the few whose building is kept (RsProForma)
+  const rs = rentMult === 1 && ctx && engineSwitch.landSchemes ? engineSwitch.landSchemes(rec, econ, ctx) : undefined;
+  let rsAt = rs ? 1 : -1;
   // the lot's pro formas, reused across the land queue's moves (SCHEME_MEMO):
   // only for the lot's own record at today's rents, as the land memo is
-  const schemes = rentMult === 1 ? schemesIn : undefined;
+  const schemes = rentMult === 1 && !rs ? schemesIn : undefined;
   let pfAt = 0;
   // The envelope you can actually reach, not the one the zoning text allows.
   // This is what siteQualityMult was reaching for and could not express as a
@@ -1041,6 +1047,21 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
   // One pro forma, from the lot's scheme memo when it holds this very scheme (same use,
   // height, coverage, envelope and product), else run and kept. Same calls, same order.
   const proForma = (use: BuiltClass, floors: number, coverage: number, envelopeFar: number, product: string | undefined, costMult: number, run: (uw: Econ) => ReturnType<typeof developmentProForma>): ReturnType<typeof developmentProForma> => {
+    if (rs && rsAt >= 0) {
+      const j = rsAt;
+      const pi = product === undefined ? -1 : PRODUCT_KEYS.indexOf(product.split("|")[0] as ProductKey);
+      if (j + RS_SCHEME_STRIDE <= rs.length && rs[j] === RESIDUAL_USES.indexOf(use) && Object.is(rs[j + 1], floors)
+        && Object.is(rs[j + 2], coverage) && rs[j + 3] === pi) {
+        rsAt += RS_SCHEME_STRIDE;
+        const pf = rs[j + 4] === 1 ? new RsProForma(rs, j + 5, () => run(uwOf())) as unknown as ReturnType<typeof developmentProForma> : null;
+        if (memoCheck.on) rsProFormaCheck(rec, pf, run(uwOf()));
+        landSchemeStats.rs++;
+        return pf;
+      }
+      // Rust tried another scheme here: the rest of this lot is run here
+      rsAt = -1;
+      landSchemeStats.miss++;
+    }
     if (!schemes) return run(uwOf());
     const i = pfAt++;
     const hit = schemes.pfs[i];
@@ -1190,6 +1211,46 @@ function residualCoreOf(rec: ParcelRecord, econ: Econ, rentMult: number, ctx: La
   if (b?.work && built) b.work.upkeep = schemeUpkeep(econ, built, b.work.stabNoi, econ.m ?? 0);
   return { best: b && { ...b, all }, opt, picks };
 }
+/** Numbers a scheme in what Rust hands back [D: engine-rs/src/land/mod.rs SCHEME_STRIDE, a layout, not an economic number]. */
+const RS_SCHEME_STRIDE = 10;
+/** Schemes whose pro forma lines came from Rust, and lots where Rust tried another scheme (each a parity fault). */
+export const landSchemeStats = { rs: 0, miss: 0 };
+type FullProForma = NonNullable<ReturnType<typeof developmentProForma>>;
+/**
+ * A PRO FORMA WHOSE LINES CAME FROM RUST: the five the residual reads for
+ * every scheme, and the rest (the building, its schedule) from the same pro
+ * forma run here the first time one is read, only for the schemes it keeps.
+ */
+class RsProForma {
+  private whole: FullProForma | null = null;
+  constructor(private readonly d: Float64Array, private readonly at: number, private readonly run: () => ReturnType<typeof developmentProForma>) {}
+  private full(): FullProForma {
+    if (!this.whole) {
+      const pf = this.run();
+      if (!pf) throw new Error("RsProForma: Rust found a pro forma where TypeScript has none");
+      this.whole = pf;
+    }
+    return this.whole;
+  }
+  get stabNoi(): number { return this.d[this.at]; }
+  get exitYieldPct(): number { return this.d[this.at + 1]; }
+  get nonLandBasis(): number { return this.d[this.at + 2]; }
+  get leaseUpForgone(): number { return this.d[this.at + 3]; }
+  get landCarryRate(): number { return this.d[this.at + 4]; }
+  get gsf(): number { return this.full().gsf; }
+  get floors(): number { return this.full().floors; }
+  get coverage(): number { return this.full().coverage; }
+  get exitCap(): number { return this.full().exitCap; }
+  get months(): number { return this.full().months; }
+  get asBuilt(): ParcelRecord { return this.full().asBuilt; }
+}
+/** MEMO_CHECK: Rust's pro forma lines against the same pro forma run here. */
+function rsProFormaCheck(rec: ParcelRecord, got: ReturnType<typeof developmentProForma>, own: ReturnType<typeof developmentProForma>): void {
+  const same = (!got && !own) || (!!got && !!own && Object.is(got.stabNoi, own.stabNoi) && Object.is(got.exitYieldPct, own.exitYieldPct)
+    && Object.is(got.nonLandBasis, own.nonLandBasis) && Object.is(got.leaseUpForgone, own.leaseUpForgone) && Object.is(got.landCarryRate, own.landCarryRate));
+  if (!same) throw new Error(`MEMO_CHECK land scheme ${rec.bbl}: ${got ? got.stabNoi : null} from Rust, ${own ? own.stabNoi : null} here`);
+}
+
 /** The smallest site any product comes on: a pad's half-acre outparcel, less the 20% layoutProduct allows. */
 const PRODUCT_LOT_MIN_SF = 0.5 * 43_560 * 0.8;
 
@@ -1773,7 +1834,14 @@ export function landPsfNow(rec: ParcelRecord, econ: Econ): number {
   // add it to the matching list below or this memo will serve a stale price.
   const m = landMemoFor(rec, econ);
   if (m.psf !== undefined) return m.psf;
-  const psf = readLand(rec, econ, false, LAND_CTX, m).psf;
+  // the Rust engine, when it is on, strikes the same price (RUST_PORT_PLAN.md
+  // phase 1); LAND_CTX lasts exactly as long as this market does
+  const rs = engineSwitch.landPrice && LAND_CTX ? engineSwitch.landPrice(rec, econ, LAND_CTX) : undefined;
+  if (rs !== undefined && memoCheck.on) {
+    const own = readLand(rec, econ, false, LAND_CTX, m).psf;
+    if (!Object.is(own, rs)) throw new Error(`MEMO_CHECK land price ${rec.bbl}: ${rs} from Rust, ${own} here`);
+  }
+  const psf = rs ?? readLand(rec, econ, false, LAND_CTX, m).psf;
   m.psf = psf;
   return psf;
 }

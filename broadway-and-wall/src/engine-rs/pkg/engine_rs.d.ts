@@ -20,6 +20,15 @@ export function math_hypot(args: Float64Array): number;
  */
 export function rng_draws(state: number, n: number): Float64Array;
 /**
+ * Parity debugging: one lot's schemes, a line each (land/mod.rs land_explain).
+ */
+export function land_explain(market_json: string, rec: Float64Array): string;
+/**
+ * Phase 2: `JSON.stringify(JSON.parse(text))` through Rust's value tree
+ * (jsvalue.rs): the save comes back byte for byte, or an error line.
+ */
+export function json_roundtrip(text: string): string;
+/**
  * For the parity tests: a game's streams (`seed`, and `s.streams` as
  * initStreams makes them unless `legacy`), drawn on the channels named in
  * `channels` (one per line); returns the draws, then the streams' final
@@ -47,18 +56,34 @@ export function fmt_batch(op: string, xs: Float64Array, digits: number): string;
  */
 export function land_prices(market_json: string, recs: Float64Array): Float64Array;
 /**
- * Parity debugging: one lot's schemes, a line each (land/mod.rs land_explain).
+ * Phase 1: a market read once for many single-lot prices (land/mod.rs);
+ * its id, 0 if it cannot be read.
  */
-export function land_explain(market_json: string, rec: Float64Array): string;
+export function land_market(market_json: string): number;
+/**
+ * Phase 1: one lot's price on a market `land_market` read: [price, 1], or
+ * [0, 0] when that market is no longer kept.
+ */
+export function land_price(id: number, rec: Float64Array): Float64Array;
+/**
+ * Phase 1: every scheme the land residual tries on one lot, and its pro
+ * forma's lines (land/mod.rs land_schemes); [0] when that market is no
+ * longer kept.
+ */
+export function land_schemes(id: number, rec: Float64Array): Float64Array;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
   readonly memory: WebAssembly.Memory;
   readonly fmt_batch: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+  readonly json_roundtrip: (a: number, b: number, c: number) => void;
   readonly keys_replay: (a: number, b: number, c: number) => void;
   readonly land_explain: (a: number, b: number, c: number, d: number, e: number) => void;
+  readonly land_market: (a: number, b: number) => number;
+  readonly land_price: (a: number, b: number, c: number, d: number) => void;
   readonly land_prices: (a: number, b: number, c: number, d: number, e: number) => void;
+  readonly land_schemes: (a: number, b: number, c: number, d: number) => void;
   readonly math_batch: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
   readonly math_hypot: (a: number, b: number) => number;
   readonly rng_channel_seed: (a: number, b: number, c: number) => number;

@@ -6688,6 +6688,14 @@ export function assessedValue(s: Pick<GameState, "econ" | "apprCheck" | "month" 
 export function annualAppraisals(s: GameState, parcels: Record<string, ParcelRecord>): void {
   const y = Math.floor(s.month / 12);
   for (const h of Object.values(s.holdings ?? {})) {
+    // A DEED BOUGHT THIS JANUARY IS NOT RE-APPRAISED THIS JANUARY (playtest
+    // B1, 2026-12-12). The tick that strikes the year's appraisals runs at the
+    // end of the purchase month, so a January buy was marked to the live model
+    // a month after closing (+36% on one deed the month its only shop tenant
+    // left) while the file promised "carried at what it cost until January".
+    // The price just paid is the year's evidence of value; it holds until the
+    // next January, as for a deed bought in any other month.
+    if (h.yrApprY === undefined && (h.costBasis ?? 0) > 0 && (h.boughtM ?? -1) >= y * 12) continue;
     const rec = resolveRec(parcels, s, h.bbl);
     if (!rec) continue;
     h.yrApprV = Math.round(liveHoldingValue(s, rec, h, parcels));

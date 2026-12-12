@@ -76,6 +76,7 @@ const ALL = {
   tickStreetFlats: (s) => E.tickStreetFlats(s, parcels),
   tickFund: (s) => E.tickFund(s),
   syncStreetRolls: (s) => E.syncStreetRolls(s, parcels, Object.keys(parcels)),
+  tickLenders: (s) => E.tickLenders(s),
   tickTrustNote: (s) => E.tickTrustNote(s),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // not a step: the desks' price law (pricing.ts, lenders.ts deskPricing / deskPxOf), the sponsor's record and the line's coupon
@@ -244,6 +245,10 @@ const PREP = {
     if (rand() < 0.2 && e.nat) e.nat.creditNat = rand();
     if (rand() < 0.3) e.indexRate += 1;
   },
+  // the banks' month on books of every shape: desks failing (capital gone, critical for a quarter, an insurer under its
+  // control level), reopening, opening their books by name, deposits not yet priced, a panic, the parents' calls, the
+  // receiver's payouts, the debt markets shutting and reopening, the credit window moving, the town's loans in default
+  tickLenders: (x) => prepLenders(x),
   // a fund at every stage of its life (the pace review, its last two years, extension, default)
   tickFund: (x) => prepFund(x),
   tickTrustNote: (x) => prepFund(x),
@@ -662,6 +667,91 @@ function prepMinds(x) {
   }
 }
 /** The land market moved: its index and seed weight, a district's comps, a class's queue and sigma, the construction desk, an abatement. */
+function prepLenders(x) {
+  const e = x.econ, m = x.month, ls = x.lenders ?? [], pick = (a) => a[Math.floor(rand() * a.length)];
+  const names = ls.map((l) => l.name);
+  for (const l of ls) {
+    const r = rand();
+    if (r < 0.15) l.capital *= rand() * 0.3 - 0.1;
+    else if (r < 0.25) { l.capital = l.book * 0.015; if (rand() < 0.5) l.criticalM = m - 3 - Math.floor(rand() * 3); if (rand() < 0.5) x.bankId = l.id; }
+    else if (r < 0.35) l.capital *= 2 + rand() * 3;
+    else if (r < 0.45) { l.failedM = m - Math.floor(rand() * 30); if (rand() < 0.6) l.reopenM = Math.floor(rand() * 20); if (rand() < 0.5) l.namedOnly = true; else delete l.namedOnly; }
+    if (rand() < 0.3) delete l.namedOnly;
+    if (rand() < 0.4) l.lossM = { income: rand() * 2e6, ...(rand() < 0.5 ? { construction: rand() * 1e6 } : {}), ...(rand() < 0.3 ? { junior: rand() * 1e5 } : {}) };
+    if (rand() < 0.2) delete l.fundCost;
+    if (rand() < 0.2) delete l.bookYield;
+    if (rand() < 0.3) { delete l.balEw; if (rand() < 0.5) delete l.lossEw; }
+    if (l.dep) {
+      if (rand() < 0.2) delete l.dep.rate;
+      else if (rand() < 0.4) { l.dep.hist = Array.from({ length: 13 }, () => Math.round(l.dep.total * (0.6 + rand() * 0.8))); l.dep.flowYr = rand() * 0.4 - 0.25; }
+    }
+    if (rand() < 0.3) l.parentCall = rand() * 2e7;
+    if (rand() < 0.3 && l.pitchNoted !== undefined) l.pitchNoted += rand() - 0.5;
+    if (rand() < 0.2) delete l.pitchNoted;
+    if (rand() < 0.3) l.shutNoted = true;
+    if (rand() < 0.3) l.incYr = { interest: rand() * 1e6, funding: rand() * 5e5, losses: rand() * 3e5, opex: rand() * 1e5, tax: 0, ...(rand() < 0.5 ? { writeOffs: rand() * 1e5 } : {}) };
+    if (rand() < 0.3) l.incPrevYr = { interest: rand() * 1e7, funding: rand() * 5e6, losses: rand() * 3e6, opex: rand() * 1e6, tax: 0, netIncome: 0, dividends: 0, chargeOffs: rand() * 1e6, ...(rand() < 0.5 ? { writeOffs: rand() * 1e5 } : {}) };
+    if (rand() < 0.3) l.chargeOffsYr = rand() * 3e6;
+    if (rand() < 0.2) l.capHist = Array.from({ length: 200 }, () => rand() * 0.2);
+    if (rand() < 0.3) l.lossWhy = 1;
+  }
+  if (rand() < 0.4) (x.bankFails ??= []).push({ lender: pick(names), kind: "bank", m: m - 10, book: 1e8, delinq: 0.1, yours: 0 });
+  if (rand() < 0.3) x.bankFails = Array.from({ length: 60 }, (_, i) => ({ lender: pick(names), kind: "bank", m: m - i, book: 1e8, delinq: 0.1, yours: 0, ...(rand() < 0.5 ? { reopenedM: m - 1 } : {}) }));
+  if (rand() < 0.5) x.receivership = [
+    { from: pick(names), amount: rand() * 3e6, payM: m - Math.floor(rand() * 3), seizedM: m - 20, lost: 1e5 },
+    { from: pick(names), amount: rand() * 9e5, payM: m + 4 },
+    { from: pick(names), amount: rand() * 5e5, payM: m, ...(rand() < 0.5 ? { seizedM: m - 12 } : {}) },
+  ];
+  if (rand() < 0.4) x.loanCompete = rand() < 0.5 ? {} : { [pick(names)]: { n: 3, sole: 1, gapSum: 0.4, marginSum: 0.9 } };
+  if (rand() < 0.3) e.debtShut = rand() < 0.5;
+  if (e.nat && rand() < 0.4) e.nat.creditNat = rand() * 1.2;
+  if (e.nat && rand() < 0.3) e.nat.recM = rand() < 0.5 ? 3 : 0;
+  if (rand() < 0.3) e.panic = { leftM: 3, force: rand() * 1.5 };
+  if (rand() < 0.4) x.creditNoted = e.creditIdx + rand() * 0.4 - 0.2; else if (rand() < 0.3) delete x.creditNoted;
+  if (rand() < 0.3) x.bankApp = rand() * 1.2; else if (rand() < 0.2) delete x.bankApp;
+  if (rand() < 0.3) x.depositCover = rand() < 0.5 ? 2.5 : 1; else if (rand() < 0.3) delete x.depositCover;
+  if (rand() < 0.3) { const b = ls.filter((l) => l.kind === "bank"); if (b.length) x.bankId = pick(b).id; }
+  if (rand() < 0.3) x.alerts = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, q: m, kind: "swan", tone: "bad", title: "t", body: "b" }));
+  // the town's loans: in default, on watch, held by a firm, floating; the firms' lines; the cranes' desks
+  for (const c of Object.values(x.cityLoans ?? {})) {
+    const r = rand();
+    if (r < 0.2) c.status = "workout"; else if (r < 0.35) c.status = "watch";
+    if (rand() < 0.1) c.heldBy = "r1";
+    if (rand() < 0.2) { c.spread = 2 + rand(); c.cap = { strike: 9, expiresM: m + 24 }; }
+    if (rand() < 0.2) c.originM = m - 1;
+    if (rand() < 0.2 && names.length) c.lender = pick(names);
+  }
+  for (const c of Object.values(x.streetLoans ?? {})) {
+    if (rand() < 0.15) c.status = pick(["watch", "default"]);
+    if (rand() < 0.2) c.originM = m - 1;
+    if (rand() < 0.1 && names.length) c.lender = pick(names);
+  }
+  for (const r of x.rivals ?? []) {
+    if (rand() < 0.4 && names.length) { r.lineBal = rand() * 2e7; r.lineBank = pick(names); r.stressMs = Math.floor(rand() * 5); }
+  }
+  for (const j of x.cityJobs ?? []) {
+    if (rand() < 0.3 && names.length) j.lender = pick(names);
+    if (rand() < 0.1) j.orphaned = true;
+    if (rand() < 0.1) delete j.repudiatedM;
+  }
+  for (const d of Object.values(x.developments ?? {})) {
+    if (rand() < 0.5 && names.length) d.lender = pick(names);
+    if (rand() < 0.3) delete d.repudiatedM;
+    if (rand() < 0.3) d.bbl = "0" + d.bbl;   // a job on a deed the player does not hold
+  }
+  // the player's own bank, critical for a quarter with its capital not yet gone (the acquirer takes every deposit),
+  // its construction loans on jobs the player does not hold
+  const own = ls.find((l) => l.kind === "bank" && !E.parentOf(l.name) && l.namedBook > 0);
+  if (own && rand() < 0.3) {
+    Object.assign(own, { namedOnly: true, capital: own.namedBook * 0.01, criticalM: m - 5 });
+    delete own.failedM; delete own.parentCall;
+    x.bankId = own.id;
+    for (const d of Object.values(x.developments ?? {})) { d.lender = own.name; delete d.repudiatedM; if (rand() < 0.5) d.bbl = "0" + d.bbl; }
+  }
+  for (const h of Object.values(x.holdings ?? {})) {
+    if (h.loan && rand() < 0.3) { h.loan.arrearsMs = 1; if (rand() < 0.5) (x.workouts ??= {})[h.bbl] = { bbl: h.bbl, lender: h.loan.holder ?? "First Harbor Bank", startM: m - 1, stage: pick(["notice", "foreclosure", "forbearance"]), cause: pick(["arrears", "balloon", "covenant"]), cure: 1e5, decideM: m + 2, asks: 0, missedMs: 1 }; }
+  }
+}
 function prepMarket(x) {
   const e = x.econ, r = rand();
   if (r < 0.2) e.landIdx *= 0.6 + rand() * 0.8;

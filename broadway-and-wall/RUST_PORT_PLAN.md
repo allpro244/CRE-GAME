@@ -556,6 +556,30 @@ the month much. So:
   field that is NaN (a jittered letter with no rent) is kept as the
   TypeScript keeps it, not dropped.
 
+- **The banks' month** (the PR after): `lenders.rs` ports lenders.ts
+  `tickLenders` whole:
+  - the debt markets shutting and reopening (debt.ts `windowOpen`,
+    `underwritingStandards`);
+  - the receiver's payouts (`tickReceivership`);
+  - every desk's named book, counted from loanbook.ts `cityLoanBook` and
+    `deskTotals`, and the tape of new lending;
+  - the panic after a failure;
+  - the deposit market (`tickDeposits`, `bankFunding`);
+  - each desk's statement, losses (`trackLosses`, `expectedLoss`), capital,
+    parent and dividend, and its appetite;
+  - closure by each charter's rule, with `maybeRaiseInsurance`,
+    `repudiateCommitments`, the failure's cause and types.ts `raiseAlert`;
+  - the reopening;
+  - `priceDesks` and the credit window.
+
+  The PREP fails, reopens and recapitalises desks, unprices deposits, starts
+  panics, and puts the town's loans in default, on watch and on the tape.
+
+  Not ported, because no state the game makes needs them:
+  - `seizeDeposits` changes nothing while the operating account sits inside
+    the insurance limit (`cashSplit`);
+  - `initLenders` runs only for a state with no lenders.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

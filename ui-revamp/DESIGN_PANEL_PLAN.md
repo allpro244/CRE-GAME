@@ -77,4 +77,25 @@ Each row: `tsc`, `node tools/playtest.mjs --only studio`, a screenshot.
 
 ## 4. Progress
 
-- [ ] D1 · [ ] D2 · [ ] D3 · [ ] D4 · [ ] D5 · [ ] D6
+- [x] D1 the stale Look note went with the Look lever; "Street's choice" is
+  the one default (`LookPicker.tsx STREETS`); the even-steps count sits on its
+  own chip ("5 even steps", − +).
+- [x] D2 the drawing is scaled to the scheme (to half again its height, at
+  least four floors over it), held while a handle is in the hand, and says
+  "zoning goes on to N floors ↑" where the envelope runs off the top. The 3D
+  model re-frames when the building changes height by a quarter
+  (`SchemeViewer.tsx framedH`): a scheme dragged from 37 floors to 7 had kept
+  the tall one's camera.
+- [x] D3 the Design panel (`Build.tsx DesignPanel`): Shape, Facade, Street and
+  sky, Details; `LookPicker` takes `part` and draws only that part. The card
+  has six levers. The shelved shell's desk still draws every part.
+- [x] D4 shops or not (`GroundShops`) heads Street and sky's Ground floor;
+  the Use lever points there.
+- [x] D5 the forms in four groups (Setbacks, Plan shapes, Sculpted,
+  Landmarks); plan shapes drawn from above (`RealCity.formsOn` now returns each
+  form's plan at six tenths of its height and the footprint); the landmarks
+  are picked here, each drawn dry on the lot, greyed with the reason where it
+  will not stand; the gallery wraps. Your own steps are headed as yours; the
+  starting points are "N even steps", "Street wall, then terraces" and "Slim
+  top", none sharing a name with a form.
+- [x] D6 every tab opens with "priced" or "looks only" and what that means.

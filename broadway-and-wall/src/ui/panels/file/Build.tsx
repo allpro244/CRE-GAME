@@ -15,7 +15,9 @@
  *
  * The card beside the stage holds the rest of the scheme as levers in the
  * order the work goes (use, quality, your market study, contract and loan,
- * tenant and partners, look, the pro forma). Under them, pinned, the result:
+ * tenant and partners, the pro forma). How the building is shaped and how it
+ * looks is under the drawing, in the Design panel's tabs (Shape, Facade,
+ * Street and sky, Details: ui-revamp/DESIGN_PANEL_PLAN.md). Under the levers, pinned, the result:
  * total cost, yield on cost and profit on your figures, your cheque and the
  * one button that breaks ground, with a receipt for each change
  * (ui-revamp/BUILD_DESK_PLAN.md Phase 1).
@@ -38,12 +40,12 @@ import { takeoutHedgeCost, takeoutHedgeRequired, maxRetailShare, btsTermY, BTS_T
 import { BUILD_TIERS, buildTier, resolveRec } from "@/engine/value";
 import { committedTotal } from "@/engine/investors";
 import { heldByRaises } from "@/engine/raise";
-import { LookPicker, plainForm } from "@/ui/next/LookPicker";
+import { LookPicker, plainForm, STREETS, type LookPart } from "@/ui/next/LookPicker";
+import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/map/real/signature";
 import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } from "@/citygen/forms.mjs";
 import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, refit, lotForms, presetOn, stepMoved, stepAdded, stepRemoved, tidied,
   type StackSite, type StackMeasure, type LotForm } from "@/ui/next/StackEditor";
 import { AssembleHint } from "./Site";
-import { FACADE_STYLES } from "@/map/real/RealCity";
 import { deskScheme, coverFor, type DeskScheme } from "@/ui/next/scheme";
 import { breakGround, BuildSplit } from "@/ui/next/BuildDesk";
 import { devUseLabel } from "@/ui/panels/shared";
@@ -465,7 +467,7 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
         <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot · {rec.zoneDist} · FAR {d.plan ? d.plan.farMax.toFixed(1) : "—"}</text>
         {/* the zoning outline (how tall it lets the use stand is in the legend under the drawing) */}
         {!prod && <path d={zone.d} className="pf-st-env" />}
-        {!prod && zone.top > topF && <text x={CX + HALF + 4} y={14} className="pf-st-cap" textAnchor="end">zoning goes on to {zone.top} floors ↑</text>}
+        {!prod && zone.top > topF && <text x={CX + HALF + 4} y={14} className="pf-st-cap pf-st-halo" textAnchor="end">zoning goes on to {zone.top} floors ↑</text>}
         {/* the scheme, storey by storey, each as wide as the building is there */}
         {fl.map((u, i) => {
           const s = spans[i];
@@ -541,10 +543,10 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
           {!prod && <span><i className="pf-lg-env" />zoning allows up to {zone.top} floors</span>}
         </div>
       </div>
-      {!prod && site && d.floors >= 2 && (
+      <DesignPanel st={st} bbl={bbl} month={month} shape={!prod && site && d.floors >= 2 ? (
         <Shape st={st} site={site} cityUp={cityUp} stack={stack} m={m} cur={cur} setSel={setSel} steps={steps} setSteps={setSteps}
           why={why} setWhy={setWhy} sfAt={boxes[cur]?.sf ?? 0} maxHere={stepped && cur > 0 ? maxAt(cur) : 0} />
-      )}
+      ) : null} />
     </div>
   );
 }
@@ -579,12 +581,53 @@ function Silhouette({ m, floors }: { m: StackMeasure | null; floors: number }) {
   );
 }
 
+/** The forms by what they do (DESIGN_PANEL_PLAN D5): how the building steps as it rises, its plan, or its sculpture. */
+type FormGroup = "setbacks" | "plan" | "sculpted" | "landmarks";
+const PLAN_FORMS = new Set(["courtyard", "lightcourt", "endtowers", "twins", "notch", "dumbbell", "cruciform", "lplan", "tplan", "hplan", "yplan", "slabtower"]);
+const SCULPTED_FORMS = new Set(["shifted", "twist", "pedestal", "jenga", "turned"]);
+const groupOf = (k: string): FormGroup => (PLAN_FORMS.has(k) ? "plan" : SCULPTED_FORMS.has(k) ? "sculpted" : "setbacks");
+const GROUPS: { key: FormGroup; name: string; blurb: string }[] = [
+  { key: "setbacks", name: "Setbacks", blurb: "The building steps in as it rises. Drawn from the side." },
+  { key: "plan", name: "Plan shapes", blurb: "Courts, wings and towers in the plan itself. Drawn from above, on the footprint." },
+  { key: "sculpted", name: "Sculpted", blurb: "Blocks slid, turned or lifted off the ground. Drawn from the side." },
+  { key: "landmarks", name: "Landmarks", blurb: "A signature tower of its year, with its own top. It is priced as the plain block; your steps on it are priced." },
+];
+/** the group last looked at, so the Shape tab opens where the player left it */
+let groupKept: FormGroup | null = null;
+
+/** A form's plan from above (RealCity.formsOn: its tiers at six tenths of its height), on the footprint it stands on. */
+function PlanView({ plan, foot }: { plan: number[][][]; foot?: number[][] }) {
+  const w = 40, h = 40;
+  // turned so the footprint's longest side runs across, as the side views stand
+  let ang = 0, best = 0;
+  (foot ?? []).forEach((p, i, r) => { const q = r[(i + 1) % r.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L > best) { best = L; ang = Math.atan2(q[1] - p[1], q[0] - p[0]); } });
+  const c = Math.cos(-ang), sn = Math.sin(-ang);
+  const turn = (r: number[][]) => r.map(([x, y]) => [x * c - y * sn, x * sn + y * c]);
+  foot = foot ? turn(foot) : foot;
+  plan = plan.map(turn);
+  const pts = [...(foot ?? []), ...plan.flat()];
+  if (!pts.length) return <Silhouette m={null} floors={1} />;
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const k = (w - 4) / Math.max(1e-6, x1 - x0, y1 - y0);
+  const ox = 2 + ((w - 4) - (x1 - x0) * k) / 2, oy = 2 + ((h - 4) - (y1 - y0) * k) / 2;
+  const path = (r: number[][]) => r.map(([x, y], i) => `${i ? "L" : "M"}${(ox + (x - x0) * k).toFixed(1)},${(oy + (y1 - y) * k).toFixed(1)}`).join(" ") + "Z";
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="pf-shape-sil pf-shape-plan" aria-hidden>
+      {foot && <path d={path(foot)} className="pf-shape-foot" />}
+      {plan.map((r, i) => <path key={i} d={path(r)} />)}
+    </svg>
+  );
+}
+
 /**
- * THE SHAPE ROW, under the drawing. The forms the lot takes at this height,
- * each a small picture of its own geometry with the floor area it keeps (point
- * at one and the drawing tries it on); then the steps: the presets, a step
- * added or taken away, and the picked tier set exactly. Steps and forms are
- * priced: the floor area they give up and the facade they add.
+ * THE SHAPE TAB, under the drawing (DESIGN_PANEL_PLAN D5). First the form,
+ * in four groups (setbacks, plan shapes, sculpted, landmarks), each a small
+ * picture of its own geometry with the floor area it keeps; point at one and
+ * the drawing tries it on. Then the player's own steps, said to be theirs:
+ * add a step, or start from even steps, terraces or a slim top, and set the
+ * picked tier exactly. Forms, steps and steps on a landmark are priced: the
+ * floor area they give up and the facade they add.
  */
 function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, setWhy, sfAt, maxHere }: {
   st: Studio; site: StackSite; cityUp: boolean; stack: StackTier[]; m: StackMeasure | null; cur: number; setSel: (i: number) => void;
@@ -595,15 +638,43 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
   const block = !design.form || design.form === CUSTOM_FORM;
   // the forms and their pictures stand at the last kept scheme while one is tried on
   const forms = useKept(() => {
-    if (!cityUp || design.signature) return [];
+    if (!cityUp) return [];
     const { stack: _s, signature: _g, ...bare } = design;
     const one = [{ floors: site.floors, insetFt: 0 }];
     return lotForms(site).map((f) => ({ f, m: measureStack(site, { ...bare, form: f.key }, one) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [site, cityUp, design.signature], st.trying);
+  }, [site, cityUp], st.trying);
   // (the one that is on is the kept one, not the one pointed at)
-  const onKey = useKept(() => (block ? "" : design.form ?? ""), [design.form], st.trying);
-  const formed = (f: LotForm): BuildingDesign => ({ ...design, form: f.key, formRetained: f.retained, formSkin: f.skin });
+  const onKey = useKept(() => (design.signature ? `sig:${design.signature}` : block ? "" : design.form ?? ""), [design.form, design.signature], st.trying);
+  const fits = useStore((s) => s.designSigFits);
+  const landmarks = SIGNATURE_FORMS.filter((f) => site.year >= f.from);
+  // (counted as the landmarks that can stand at this height: the rest are listed after them, greyed with the reason)
+  const lmHere = landmarks.filter((f) => site.floors >= f.minFloors && (!fits || fits.includes(f.key))).length;
+  const tall = site.floors >= SIGNATURE_MIN_FLOORS;
+  const counts: Record<FormGroup, number> = { setbacks: 0, plan: 0, sculpted: 0, landmarks: tall ? lmHere : 0 };
+  for (const { f } of forms) counts[groupOf(f.key)]++;
+  const [want, setWant] = useState<FormGroup>(() => groupKept ?? (design.signature ? "landmarks" : !block && design.form ? groupOf(design.form) : "setbacks"));
+  const group = counts[want] ? want : GROUPS.find((g) => counts[g.key])?.key ?? "setbacks";
+  // a landmark's picture is the landmark drawn dry on this lot: measured only once its group is open
+  const sigs = useKept(() => {
+    if (group !== "landmarks" || !cityUp || !tall) return [];
+    const { stack: _s, form: _f, formRetained: _r, formSkin: _k, ...bare } = design;
+    return landmarks.map((f) => {
+      const no = site.floors < f.minFloors ? `needs ${f.minFloors}+ floors` : fits && !fits.includes(f.key) ? "does not fit this lot's footprint" : undefined;
+      const lm = no ? null : measureStack(site, { ...bare, signature: f.key }, [{ floors: site.floors, insetFt: 0 }]);
+      return { f, m: lm, no: no ?? (lm ? undefined : "does not stand on this lot") };
+    }).sort((a, b) => (a.no ? 1 : 0) - (b.no ? 1 : 0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [site, cityUp, group, tall, fits], st.trying);
+  const formed = (f: LotForm): BuildingDesign => { const { signature: _g, ...rest } = design; return { ...rest, form: f.key, formRetained: f.retained, formSkin: f.skin }; };
+  const plain = (): BuildingDesign => { const { signature: _g, ...rest } = design; return plainForm(rest); };
+  // a landmark brings its own top; the player's steps ride on it (the studio re-fits them)
+  const landmarked = (key: string): BuildingDesign => {
+    const { roof: _o, crown: _c, ...r1 } = design;
+    if (stepped) return { ...r1, signature: key };
+    const { form: _f, formRetained: _r, formSkin: _k, ...r2 } = r1;
+    return { ...r2, signature: key };
+  };
   const noRoom = design.signature ? "This landmark cannot step back on this lot." : "This building has no room to step back.";
   const put = (nd: BuildingDesign | null) => { if (nd) { setWhy(null); st.set({ design: nd }); } else setWhy(noRoom); };
   const settle = (next: StackTier[] | null) => {
@@ -612,10 +683,11 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
     const r = settleStack(site, design, next);
     if (r && !sameStack(design.stack, r.stack)) st.set({ design: tidied(site, withStack(design, r.stack, r.m)) });
   };
-  type Act = ["preset", "pyramid" | "cake" | "tower"] | ["straight"] | ["first"] | ["add"] | ["remove"] | ["floors", number] | ["inset", number] | ["form", LotForm | null];
+  type Act = ["preset", "pyramid" | "cake" | "tower"] | ["straight"] | ["first"] | ["add"] | ["remove"] | ["floors", number] | ["inset", number] | ["form", LotForm | null] | ["sig", string];
   const act = useOnKept(st, (a: Act) => {
     const at = stack[cur];
-    if (a[0] === "form") st.set({ design: a[1] ? formed(a[1]) : plainForm(design) });
+    if (a[0] === "form") st.set({ design: a[1] ? formed(a[1]) : plain() });
+    else if (a[0] === "sig") st.set({ design: landmarked(a[1]) });
     else if (a[0] === "preset") { put(presetOn(site, design, a[1], steps)); setSel(-1); }
     else if (a[0] === "straight") { setWhy(null); st.set({ design: withStack(design, [], null) }); }
     else if (a[0] === "first") {
@@ -632,60 +704,144 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
   const t = stack[cur];
   const keptPct = stepped && m?.metrics ? Math.round(Math.min(1, m.metrics.retained) * 100) : null;
   const skinPct = stepped && m?.metrics ? Math.round((m.metrics.skin - 1) * 100) : null;
-  const what = design.signature ? "the landmark without steps" : "the plain block";
+  const what = design.signature ? "the landmark without steps" : design.form && !block ? "the form without steps" : "the plain block";
+  const inGroup = forms.filter(({ f }) => groupOf(f.key) === group);
+  const plainFoot = forms.find(({ f }) => f.foot)?.f.foot;
+  const card = (key: string, on: boolean, pic: ReactNode, name: string, sub: string, peek: BuildingDesign | null, pick: () => void, title?: string, no?: string) => (
+    <button key={key} type="button" role="radio" aria-checked={on} title={no ? `${title ?? name} · ${no}` : title} disabled={!!no}
+      className={"pf-shape-form" + (on ? " on" : "")} onPointerEnter={() => st.peek(!on && peek ? { design: peek } : null)} onClick={pick}>
+      {pic}<b>{name}</b><span>{no ? "will not fit" : sub}</span>
+    </button>
+  );
   return (
     <div className="pf-shape">
-      {!design.signature && (forms.length > 0 || !block) && (
-        <div className={"pf-shape-forms"} role="radiogroup" aria-label="Form" onPointerLeave={() => st.peek(null)}>
-          <button type="button" role="radio" aria-checked={!onKey} className={"pf-shape-form" + (!onKey ? " on" : "")}
-            onPointerEnter={() => st.peek(onKey ? { design: plainForm(design) } : null)} onClick={() => act(["form", null])}>
-            <Silhouette m={null} floors={site.floors} /><b>Plain block</b><span>whole plate</span>
-          </button>
-          {forms.map(({ f, m: fm }) => (
-            <button key={f.key} type="button" role="radio" aria-checked={onKey === f.key} title={f.blurb} className={"pf-shape-form" + (onKey === f.key ? " on" : "")}
-              onPointerEnter={() => st.peek(onKey !== f.key ? { design: formed(f) } : null)} onClick={() => act(["form", f])}>
-              <Silhouette m={fm} floors={site.floors} /><b>{f.name}</b><span>{areaOf(f.retained)}</span>
-            </button>
-          ))}
+      <div className="pf-shape-sec">
+        <div className="pf-shape-head">
+          <span className="pf-shape-k">Form</span>
+          <div className="pf-shape-groups" role="tablist" aria-label="Kind of form">
+            {GROUPS.map((g) => (
+              <button key={g.key} type="button" role="tab" aria-selected={group === g.key} disabled={!counts[g.key]}
+                title={counts[g.key] ? g.blurb : g.key === "landmarks" ? `None stands here at ${site.floors} floors: from ${SIGNATURE_MIN_FLOORS}` : "None fits this lot at this height"}
+                className={"pf-shape-group" + (group === g.key ? " on" : "")} onClick={() => { groupKept = g.key; setWant(g.key); }}>
+                {g.name}<span>{counts[g.key]}</span>
+              </button>
+            ))}
+          </div>
         </div>
-      )}
-      <div className="pf-shape-steps">
-        <span className="pf-shape-k">Steps</span>
-        {stepped && <button type="button" className="pf-shape-chip" onClick={() => act(["straight"])}>Straight up</button>}
-        <button type="button" className="pf-shape-chip" title="Equal steps to a top about a third of the base" onClick={() => act(["preset", "pyramid"])}>Pyramid</button>
-        <span className="pf-shape-n">
-          <button type="button" onClick={() => setSteps((n) => Math.max(2, n - 1))} aria-label="Fewer steps">−</button>
-          {steps} steps
-          <button type="button" onClick={() => setSteps((n) => Math.min(Math.max(2, site.floors), n + 1))} aria-label="More steps">+</button>
-        </span>
-        <button type="button" className="pf-shape-chip" title="A street wall, then 15-20 ft terraces: the zoning setback" onClick={() => act(["preset", "cake"])}>Wedding cake</button>
-        <button type="button" className="pf-shape-chip" title="A podium to the lot line, a tower set back above it" onClick={() => act(["preset", "tower"])}>Tower on base</button>
-        {stepped
-          ? <button type="button" className="pf-shape-chip" disabled={t.floors < 2} title="Split the picked tier: the upper half steps back 10 ft" onClick={() => act(["add"])}>Add a step</button>
-          : <button type="button" className="pf-shape-chip" title="Two tiers to start from; drag the line and the sides on the drawing" onClick={() => act(["first"])}>Add a step</button>}
-        {why && <span className="pf-shape-why">{why}</span>}
+        <div className="pf-shape-blurb">{GROUPS.find((g) => g.key === group)!.blurb}</div>
+        <div className="pf-shape-forms" role="radiogroup" aria-label="Form" onPointerLeave={() => st.peek(null)}>
+          {card("plain", !onKey, group === "plan" && plainFoot ? <PlanView plan={[plainFoot]} foot={plainFoot} /> : <Silhouette m={null} floors={site.floors} />, "Plain block", "whole plate", onKey ? plain() : null, () => act(["form", null]))}
+          {group === "landmarks"
+            ? sigs.map(({ f, m: lm, no }) => card(f.key, onKey === `sig:${f.key}`, <Silhouette m={lm} floors={site.floors} />, f.name, "as the block", landmarked(f.key), () => act(["sig", f.key]), f.blurb, no))
+            : inGroup.map(({ f, m: fm }) => card(f.key, onKey === f.key,
+              group === "plan" && f.plan?.length ? <PlanView plan={f.plan} foot={f.foot} /> : <Silhouette m={fm} floors={site.floors} />,
+              f.name, areaOf(f.retained), formed(f), () => act(["form", f]), f.blurb))}
+        </div>
       </div>
-      {stepped && t && (
-        <div className="pf-shape-steps">
-          <span className="pf-shape-k">{cur === 0 ? "Base" : cur === stack.length - 1 ? "Top" : `Tier ${cur + 1}`}</span>
-          <span className="pf-shape-n">
-            <button type="button" disabled={cur + 1 >= stack.length || t.floors <= 1} onClick={() => act(["floors", -1])} aria-label="Step one floor lower">−</button>
-            {t.floors} fl
-            <button type="button" disabled={cur + 1 >= stack.length || stack[cur + 1].floors <= 1} onClick={() => act(["floors", 1])} aria-label="Step one floor higher">+</button>
-          </span>
-          {cur > 0 && <span className="pf-shape-n">
-            <button type="button" disabled={t.insetFt <= 0} onClick={() => act(["inset", -5])} aria-label="Bring it out 5 ft">−</button>
-            back {t.insetFt} ft
-            <button type="button" disabled={t.insetFt >= maxHere} onClick={() => act(["inset", 5])} aria-label="Step back 5 ft">+</button>
-          </span>}
-          {sfAt > 0 && <span className="pf-shape-fact">{sfShort(sfAt)} a floor</span>}
-          <button type="button" className="pf-shape-chip" title="Its floors join the tier below" onClick={() => act(["remove"])}>Remove</button>
-          <span className="pf-shape-fact">
-            {keptPct !== null && <>keeps {keptPct}% of {what}'s floor area · {skinPct! >= 0 ? "+" : ""}{skinPct}% facade per sf · </>}
-            every floor keeps {STACK_MIN_SF.toLocaleString()} sf
-          </span>
+      <div className="pf-shape-sec">
+        <div className="pf-shape-head">
+          <span className="pf-shape-k">Your own steps</span>
+          <span className="pf-shape-blurb">{stepped ? "Drag a step line or a tier's side on the drawing, or set the picked tier below." : `Step ${what} back yourself: which floors, and how far.`}</span>
         </div>
-      )}
+        <div className="pf-shape-steps">
+          {stepped
+            ? <button type="button" className="pf-shape-chip" disabled={t.floors < 2} title="Split the picked tier: the upper half steps back 10 ft" onClick={() => act(["add"])}>Add a step</button>
+            : <button type="button" className="pf-shape-chip" title="Two tiers to start from; drag the line and the sides on the drawing" onClick={() => act(["first"])}>Add a step</button>}
+          {stepped && <button type="button" className="pf-shape-chip" onClick={() => act(["straight"])}>Straight up</button>}
+          <span className="pf-shape-or">or start from</span>
+          <span className="pf-shape-combo">
+            <button type="button" className="pf-shape-chip" title="Equal steps to a top about a third of the base" onClick={() => act(["preset", "pyramid"])}>{steps} even steps</button>
+            <span className="pf-shape-n">
+              <button type="button" onClick={() => setSteps((n) => Math.max(2, n - 1))} aria-label="Fewer even steps">−</button>
+              <button type="button" onClick={() => setSteps((n) => Math.min(Math.max(2, site.floors), n + 1))} aria-label="More even steps">+</button>
+            </span>
+          </span>
+          <button type="button" className="pf-shape-chip" title="A street wall, then 15-20 ft terraces: the zoning setback" onClick={() => act(["preset", "cake"])}>Street wall, then terraces</button>
+          <button type="button" className="pf-shape-chip" title="A base to the lot line, a slimmer top set back above it" onClick={() => act(["preset", "tower"])}>Slim top</button>
+          {why && <span className="pf-shape-why">{why}</span>}
+        </div>
+        {stepped && t && (
+          <div className="pf-shape-steps pf-shape-tier">
+            <span className="pf-shape-k2">{cur === 0 ? "The base" : cur === stack.length - 1 ? "The top tier" : `Tier ${cur + 1}`}</span>
+            <span className="pf-shape-n">
+              <button type="button" disabled={cur + 1 >= stack.length || t.floors <= 1} onClick={() => act(["floors", -1])} aria-label="Step one floor lower">−</button>
+              {t.floors} {t.floors === 1 ? "floor" : "floors"}
+              <button type="button" disabled={cur + 1 >= stack.length || stack[cur + 1].floors <= 1} onClick={() => act(["floors", 1])} aria-label="Step one floor higher">+</button>
+            </span>
+            {cur > 0 && <span className="pf-shape-n">
+              <button type="button" disabled={t.insetFt <= 0} onClick={() => act(["inset", -5])} aria-label="Bring it out 5 ft">−</button>
+              set back {t.insetFt} ft
+              <button type="button" disabled={t.insetFt >= maxHere} onClick={() => act(["inset", 5])} aria-label="Step back 5 ft">+</button>
+            </span>}
+            {sfAt > 0 && <span className="pf-shape-fact">{sfShort(sfAt)} a floor</span>}
+            <button type="button" className="pf-shape-chip" title="Its floors join the tier below" onClick={() => act(["remove"])}>Remove this step</button>
+          </div>
+        )}
+        {stepped && (
+          <div className="pf-shape-fact">
+            {keptPct !== null && <>Keeps {keptPct}% of {what}'s floor area · {skinPct! >= 0 ? "+" : ""}{skinPct}% facade per sf · </>}
+            every floor keeps {STACK_MIN_SF.toLocaleString()} sf
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The design's tabs, under the drawing (DESIGN_PANEL_PLAN D3). */
+type DesignTab = "shape" | LookPart;
+let tabKept: DesignTab = "shape";
+
+/** Shops or not at street level: priced (the ground floor's area is let as shops or to the main use). */
+function GroundShops({ st }: { st: Studio }) {
+  const { d } = st;
+  return (
+    <div className="pf-choices pf-three">
+      {(["auto", "on", "off"] as const).map((k) => (
+        <Choice key={k} on={d.groundRetail === k} now={false} label={k === "auto" ? STREETS : k === "on" ? "Shops" : "No shops"}
+          blurb={k === "auto" ? "The street's footfall and the retail market decide" : k === "on" ? "Shopfronts, whatever the street says" : "A lobby and more floor for the main use"}
+          onPick={() => st.set({ groundRetail: k })} />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * THE DESIGN PANEL: everything about how the building is shaped and how it
+ * looks, in one place under the drawing (DESIGN_PANEL_PLAN D3, owner
+ * 2026-12-12: "it's a bit overwhelming"). Shape (priced), Facade, Street and
+ * sky (the ground floor whole, shops or not and its look, and the top) and
+ * Details, one tab at a time, each saying whether it moves the price.
+ */
+function DesignPanel({ st, bbl, month, shape }: { st: Studio; bbl: string; month: number; shape: ReactNode | null }) {
+  const { d } = st;
+  const prod = !!d.product;
+  const tabs: [DesignTab, string][] = prod ? [["facade", "Facade"]] : [["shape", "Shape"], ["facade", "Facade"], ["sky", "Street and sky"], ["details", "Details"]];
+  const [tab, setTab] = useState<DesignTab>(tabKept);
+  const now = tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
+  const pv = previewOf(d, bbl, month);
+  const cls = pv?.cls ?? (d.use === "mixed" ? "office" : d.use);
+  const shops = !prod && (d.use === "office" || d.use === "multifamily") ? <GroundShops st={st} /> : null;
+  const priced = <b className="pf-tag pf-tag-priced">priced</b>, looks = <b className="pf-tag">looks only</b>;
+  const note: Record<DesignTab, ReactNode> = {
+    shape: <>{priced} A form or a step gives up floor area and adds facade, and the cost moves with them. The height and the footprint are dragged on the drawing.</>,
+    facade: <>{looks} The price does not read the facade; the 3D model beside the drawing shows it.</>,
+    sky: shops ? <>{priced} Shops or not at street level. {looks} The ground floor's look, the roof and the crown.</> : <>{looks} The ground floor's look, the roof and the crown.</>,
+    details: <>{looks} Depth, a second material, the corners and the trim. The street chooses each until you do.</>,
+  };
+  return (
+    <div className="pf-design">
+      <div className="pf-design-tabs" role="tablist" aria-label="Design">
+        {tabs.map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={now === k} className={"pf-design-tab" + (now === k ? " on" : "")}
+            onClick={() => { tabKept = k; setTab(k); }}>{label}</button>
+        ))}
+      </div>
+      <div className="pf-design-note">{note[now]}</div>
+      {now === "shape"
+        ? shape ?? <div className="pf-shape-blurb">{d.floors < 2 ? "A one-storey building takes no form: raise the roof on the drawing first." : "The forms load with the city."}</div>
+        : <LookPicker part={now} bbl={bbl} design={d.design} floors={d.floors} cov={pv?.cov ?? d.cov} cls={cls} shops={pv?.shops ?? d.use === "retail"}
+            year={pv?.year ?? START_YEAR + Math.floor(month / 12)} product={prod} onDesign={(design) => st.set({ design })} groundTop={now === "sky" ? shops : undefined} />}
     </div>
   );
 }
@@ -1132,13 +1288,7 @@ function UseLever({ st }: { st: Studio }) {
         </div>
       )}
       {!d.product && (d.use === "office" || d.use === "multifamily") && (
-        <div className="pf-choices">
-          {(["auto", "on", "off"] as const).map((k) => (
-            <Choice key={k} on={d.groundRetail === k} now={false} label={k === "auto" ? "Street decides the ground floor" : k === "on" ? "Shops on the ground floor" : "No shops"}
-              blurb={k === "auto" ? "The street's footfall and the retail market decide" : k === "on" ? "Whatever the street says" : "A lobby and more floor for the main use"}
-              onPick={() => st.set({ groundRetail: k })} />
-          ))}
-        </div>
+        <div className="pf-fx-note">Shops or not on the ground floor: Design, Street and sky, under the drawing.</div>
       )}
       {!d.product && d.use === "mixed" && (
         <div className="pf-mixed">
@@ -1283,19 +1433,6 @@ function LenderLadder({ st }: { st: Studio }) {
       ))}
       {rows.some((r) => r.sized && r.sized !== "cost") && <div className="pf-fx-note">* held below its cost limit by the rent it expects, its appraisal or the signed lease.</div>}
     </div>
-  );
-}
-
-function LookLever({ st, bbl, month }: { st: Studio; bbl: string; month: number }) {
-  const { d } = st;
-  const pv = previewOf(d, bbl, month);
-  const cls = pv?.cls ?? (d.use === "mixed" ? "office" : d.use);
-  return (
-    <>
-      <LookPicker bbl={bbl} design={d.design} floors={d.floors} cov={pv?.cov ?? d.cov} cls={cls} shops={pv?.shops ?? d.use === "retail"}
-        year={pv?.year ?? START_YEAR + Math.floor(month / 12)} product={!!d.product} onDesign={(design) => st.set({ design })} />
-      <div className="pf-fx-note">Looks only: nothing here changes the price. The form and the steps are set on the drawing; switch the stage to 3D model to see the look.</div>
-    </>
   );
 }
 
@@ -1484,7 +1621,8 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
   const L = (k: LeverKey, label: string, v: ReactNode, body: ReactNode, tone?: "warn") => <Lever key={k} label={label} value={st.fresh && k !== "use" ? "—" : v} tone={st.fresh ? undefined : tone} off={st.fresh && k !== "use"} open={st.fresh ? k === "use" : lever === k} onToggle={() => toggle(k)}>{body}</Lever>;
   const missing = plan ? studyMissing(plan, d.draft.study ?? {}) : [];
   // THE LEVERS, IN THE ORDER THE WORK GOES: what it is, how good, what the
-  // market will pay, who lends, who it is for, how it looks, and the whole sum.
+  // market will pay, who lends, who it is for, and the whole sum (how it is
+  // shaped and how it looks is the Design panel's, under the drawing).
   return (
     <div className="pf-build-shell">
       <div className="pf-bench pf-build">
@@ -1494,7 +1632,6 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
         {L("study", "Market study", !plan ? "—" : missing.length ? `${missing.length} to fill in` : "yours, complete", <YourStudy d={d} st={st} game={game} parcels={parcels} bbl={bbl} />, missing.length ? "warn" : undefined)}
         {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% loan` : "all equity") : "—", <><Cheque d={d} /><LoanLever st={st} index={game.econ.gcs?.idx} /></>)}
         {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "raising" : game.holdings[bbl]?.btsOffer ? "listed" : "on spec", <><PartnersLever st={st} bbl={bbl} game={game} />{plan && <BuildSplit bbl={bbl} equity={plan.equity} />}</>)}
-        {L("look", "Look", FACADE_STYLES.find((x) => x.key === d.design.facade?.split("#")[0])?.name ?? "fits the street", <LookLever st={st} bbl={f.bbl} month={game.month} />)}
         {plan && L("proforma", "Pro forma", (() => { const y = yourProForma(plan, d.draft.study); return y ? `${usd(y.noi)} a year, your figures` : "costs; income to fill in"; })(), <div className="pf-proforma"><YourProFormaTable d={d} /></div>)}
       </div>
       {st.fresh

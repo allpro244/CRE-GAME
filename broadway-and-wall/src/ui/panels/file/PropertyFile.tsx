@@ -54,7 +54,7 @@ import { BizLink } from "@/ui/BizSheet";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { AssetHistory, WorkoutDesk } from "@/ui/panels/PropertyDesks";
 import { band, useLabel, occRead, occTitle, type PropTab } from "@/ui/panels/shared";
-import { readFile, samePick, outlookLine, outlookWhy, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
+import { readFile, samePick, outlookLine, outlookWhy, askGap, askGapWord, ASK_GAP_WARN, ASK_GAP_BAD, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
 import { Bench } from "./Bench";
 import { StudioCtx, useStudio, BuildStage, BuildBench, previewOf } from "./Build";
 import { HistCtx, useHistSel, HistoryStage, HistoryBench } from "./History";
@@ -177,6 +177,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   useEffect(() => {
     if (!asked) return;
     if (asked === "leasing" || asked === "ops") openBench(asked === "ops" ? "building" : "full");
+    else if (asked === "ask") openBench("full", "ask");
     else if (asked === "money" && !f?.leasedFee) openBench("debt");
     else if (asked === "deal") openBench("sale");
     else if (asked === "build") openBench("build");
@@ -527,6 +528,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const equity = (value - debtAll) * (1 - (h.jv?.share ?? 0));
   const r = m?.roll ? occRead(rec, m.roll) : null;
   const mtm = m && m.inPlaceRent !== null && m.marketOnLet ? m.inPlaceRent / m.marketOnLet - 1 : null;
+  const gapAsk = askGap(f);
   const gain = h.costBasis > 0 ? value / h.costBasis - 1 : null;
   const job = game.developments[bbl];
   // WHICH NUMBER NET WORTH CARRIES (playtest O8, 2026-12-10: a lot read "Value
@@ -569,7 +571,8 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
         <Vital q="Rent vs market" door="Rents" on={bench === "rent"} onClick={door("rent")} k={m.inPlaceRent !== null ? `in place · market ${psf2(m.marketOnLet ?? m.marketRent)}` : "market rent, nothing let"}
           v={psf2(m.inPlaceRent ?? m.marketRent)} warn={mtm !== null && mtm > 0.1}
           title="Average contract rent on the let feet against what the market pays for the same feet today."
-          sub={mtm === null ? undefined : Math.abs(mtm) < 0.005 ? "at market" : mtm < 0 ? <><b>{pc0(-mtm)} under</b>: income to come as leases roll</> : <><b>{pc0(mtm)} over</b>: at risk as leases roll</>}>
+          sub={<>{mtm === null ? null : Math.abs(mtm) < 0.005 ? "at market" : mtm < 0 ? <><b>{pc0(-mtm)} under</b>: income to come as leases roll</> : <><b>{pc0(mtm)} over</b>: at risk as leases roll</>}
+            {gapAsk && Math.abs(gapAsk.gap) > ASK_GAP_WARN && <>{mtm !== null ? " · " : ""}ask <b className={Math.abs(gapAsk.gap) > ASK_GAP_BAD ? "pf-bad" : "pf-warn"}>{askGapWord(gapAsk.gap)}</b></>}</>}>
           {mtm !== null && (
             <div className="pf-bullet" aria-hidden>
               <div className="pf-bullet-mid" />

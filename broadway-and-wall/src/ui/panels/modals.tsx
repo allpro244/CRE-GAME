@@ -1,4 +1,7 @@
 import { isIronman } from "@/engine/setup";
+import { currentAskPsfYr } from "@/engine/absorption";
+import { dominantUse } from "@/engine/mix";
+import { ASK_GAP_BAD, askGapWord } from "@/ui/panels/file/read";
 import { FirmLink } from "@/ui/FirmLink";
 import { Fragment, useEffect, useState } from "react";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
@@ -939,6 +942,11 @@ function DecisionBody({
       if (r.msg && !(a === "decline" && r.ok)) setOutcome({ text: r.msg, ok: r.ok });
     };
     const isFinal = loi.stage === "countered";
+    // FAR UNDER MARKET (playtest M5): the letter follows the building's ask,
+    // so a letter 40% under market is usually the ask's doing. Sign stops
+    // being the default; the first button opens the ask.
+    const farUnder = market > 0 && loi.rentPsf < market * (1 - ASK_GAP_BAD);
+    const askLow = farUnder && currentAskPsfYr(rec, game.econ, h, loi.use ?? dominantUse(rec)) < market * (1 - ASK_GAP_BAD);
     return (
       <div className="modal-backdrop modal-layer-decision" data-queue={live.filter((l) => !deferred.has(l.id)).length}>
         <div className="modal" role="dialog" aria-modal="true">
@@ -966,16 +974,32 @@ function DecisionBody({
               </div>
             ) : null;
           })()}
+          {farUnder && (
+            <div className="advisor-line pf-bad">
+              {`$${loi.rentPsf.toFixed(2)}/sf is ${askGapWord(loi.rentPsf / market - 1)} for the term.`}
+              {askLow ? " Your ask is the cause: tenants offer what the building asks." : ""}
+            </div>
+          )}
           {!modalCounter && (
             <div className="modal-actions">
+              {farUnder && (
+                <button className="btn btn-buy" title="Open this building's asking rent; the letter waits on Deals"
+                  onClick={() => {
+                    setDeferred((d) => new Set(d).add(loi.id));
+                    useStore.getState().markCardSeen(`loi:${loi.id}`);
+                    useStore.getState().openProperty(loi.bbl, "ask");
+                  }}>
+                  Set the ask
+                </button>
+              )}
               <button
-                className="btn btn-buy"
+                className={farUnder ? "btn" : "btn btn-buy"}
                 disabled={short > 0 && !fundable}
                 title={short > 0 ? (fundable ? `Draws ${usd(short)} on the line for fit-out` : `Short ${usd(short)} · line has ${usd(line)}`) : undefined}
                 onClick={() => act("accept")}
               >
                 {loi.kind === "prelease" ? (isFinal ? "Accept final · signs at delivery" : "Accept · signs at delivery")
-                  : short > 0 && fundable ? `Draw ${usd(short)} and sign` : isFinal ? `Accept final · ${usd(cost)}` : `Sign · ${usd(cost)}`}
+                  : short > 0 && fundable ? `Draw ${usd(short)} and sign` : isFinal ? `Accept final · ${usd(cost)}` : `${farUnder ? "Sign anyway" : "Sign"} · ${usd(cost)}`}
               </button>
               {!isFinal && !loi.countered && (
                 <button className="btn" title="Rent, TI, free months, annual bump" onClick={() => setModalCounter(true)}>

@@ -137,6 +137,27 @@ export interface DebtRead {
 /** A dated fact that belongs on the lease calendar beside the leases. */
 export interface Pin { m: number; label: string; detail: string; tone: "debt" | "work" | "tax" }
 
+/**
+ * THE ASK AGAINST THE MARKET (playtest M5). A building's book can sit far
+ * from where leases sign: a seller's stale book +37% over market, or months
+ * dark marking it down to a fraction. Shown beside every ask, gold beyond
+ * ASK_GAP_WARN, red beyond ASK_GAP_BAD — display thresholds for "worth a
+ * look" and "this is why nobody signs", not engine numbers.
+ */
+export const ASK_GAP_WARN = 0.15;
+export const ASK_GAP_BAD = 0.40;
+export const askGapWord = (gap: number) => `${gap >= 0 ? "+" : "−"}${Math.abs(gap * 100).toFixed(0)}% ${gap >= 0 ? "over" : "under"} market`;
+/** The use whose ask sits furthest from market, among the space on offer. */
+export function askGap(f: { vac: { use: BuiltClass; avail: number; ask: number; mkt: number }[] }): { use: BuiltClass; gap: number; ask: number; mkt: number } | null {
+  let best: { use: BuiltClass; gap: number; ask: number; mkt: number } | null = null;
+  for (const v of f.vac) {
+    if (v.avail <= 0.5 || v.mkt <= 0 || v.ask <= 0) continue;
+    const gap = v.ask / v.mkt - 1;
+    if (!best || Math.abs(gap) > Math.abs(best.gap)) best = { use: v.use, gap, ask: v.ask, mkt: v.mkt };
+  }
+  return best;
+}
+
 /** One thing worth doing, with the one click that does it. */
 export interface Move {
   key: string;
@@ -526,12 +547,15 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   for (const v of f.vac) {
     if (v.avail < minLettableSf(rec, v.use)) continue;
     const over = v.mkt > 0 ? v.ask / v.mkt - 1 : 0;
+    // An ask far from market is the reason the space sits: say so first, and
+    // the one click opens the ask (playtest M5).
+    const far = !h.leasingHold && Math.abs(over) > ASK_GAP_WARN;
     out.push({
-      key: `vac:${v.use}`, tone: v.avail > v.rentable * 0.25 ? "watch" : "open",
-      verb: h.leasingHold ? "Leasing is on hold" : "Lease up",
-      line: `${sf(Math.round(v.avail))} of ${v.use} empty${v.onMarketM !== null && v.onMarketM > 0 ? ` · ${v.onMarketM} mo on the market` : ""}`,
+      key: `vac:${v.use}`, tone: far && Math.abs(over) > ASK_GAP_BAD ? "urgent" : v.avail > v.rentable * 0.25 ? "watch" : "open",
+      verb: h.leasingHold ? "Leasing is on hold" : far ? "Set the ask" : "Lease up",
+      line: `${sf(Math.round(v.avail))} of ${v.use} empty${far ? ` · ask ${askGapWord(over)}` : ""}${v.onMarketM !== null && v.onMarketM > 0 ? ` · ${v.onMarketM} mo on the market` : ""}`,
       why: `Asking $${v.ask.toFixed(2)} against $${v.mkt.toFixed(2)} market${Math.abs(over) >= 0.03 ? ` (${over > 0 ? "+" : "−"}${Math.abs(over * 100).toFixed(0)}%)` : ""} · ${v.outlook ? outlookLine(v.outlook, v.use) : `${v.looking.firms} firm${v.looking.firms === 1 ? "" : "s"} looking in town`}`,
-      act: { kind: "pick", pick: { kind: "vacant", use: v.use }, label: "See the space" },
+      act: far ? { kind: "bench", mode: "full", lever: "ask", label: "Set the ask" } : { kind: "pick", pick: { kind: "vacant", use: v.use }, label: "See the space" },
     });
   }
   if (f.flats && f.flats.total > 0 && f.flats.leased < f.flats.total * 0.85) {

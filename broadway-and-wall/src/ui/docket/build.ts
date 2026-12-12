@@ -18,6 +18,9 @@ import type { ParcelTable } from "@/data/types";
 import { attentionItems } from "@/engine/sim";
 import { loiSigningCost } from "@/engine/leasing";
 import { loiMarketPsf } from "@/ui/panels/LoiNegotiate";
+import { currentAskPsfYr } from "@/engine/absorption";
+import { dominantUse } from "@/engine/mix";
+import { ASK_GAP_BAD } from "@/ui/panels/file/read";
 import { buyBoxSet, suggestBuyBox } from "@/engine/buybox";
 import { usd } from "@/ui/format";
 import type { Page } from "@/state/store";
@@ -45,6 +48,11 @@ export interface DocketItem {
   due?: number;
   /** A tenant's relief or give-back letter: Grant / Decline on the row (store answerAsk). */
   askId?: number;
+  /**
+   * A letter far under market because the building's own ask is (playtest
+   * M5): no one-click Sign; the row opens the ask instead.
+   */
+  askFix?: string;
   /** A one-click fix the row offers — the rail's Apply button. */
   apply?: { label: string; buyBox?: import("@/engine/buybox").BuyBox };
 }
@@ -133,6 +141,15 @@ export function buildDocket(
     if (head === "balloon" && a.key.endsWith(":rolls")) { rolls.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     const leaseId = a.key.startsWith("loi:") ? Number(a.key.slice(4)) : undefined;
     const letter = leaseId !== undefined ? game.lois.find((l) => l.id === leaseId) : undefined;
+    // A LETTER FAR UNDER MARKET (playtest M5): a tenant offers what the
+    // building asks, so a letter 40% or more under market is the ask's doing.
+    // Signing it in one click locks that rent in for the term; the row
+    // names the cause and opens the ask. Counter and Decline stay on Deals.
+    const lMkt = letter && parcels ? loiMarketPsf(game, parcels, letter) : 0;
+    const farUnder = !!letter && lMkt > 0 && letter.rentPsf < lMkt * (1 - ASK_GAP_BAD);
+    const lH = farUnder ? game.holdings[letter!.bbl] : undefined;
+    const lRec = lH && parcels ? parcels[letter!.bbl] : undefined;
+    const askLow = !!(lH && lRec && currentAskPsfYr(lRec, game.econ, lH, letter!.use ?? dominantUse(lRec)) < lMkt * (1 - ASK_GAP_BAD));
     items.push({
       key: a.key,
       cat: catForKey(a.key),
@@ -144,11 +161,12 @@ export function buildDocket(
       // said only "LOI from X" — a blind decision. The letter's own size,
       // term, rent against the market the Deals desk quotes, and the cheque
       // to sign it, in one line; the leasing desk's reason after it.
-      sub: letter ? letterTerms(letter) : undefined,
+      sub: letter ? letterTerms(letter) + (farUnder ? (askLow ? " · your ask is the cause" : " · far under market") : "") : undefined,
       attnKey: a.key,
       // THE VERBS ON THE ROW (UI_IMPROVEMENTS_PLAN §2): a letter is answered
       // from the map, plan or no plan; Counter still opens its own box on Deals.
-      leaseId: letter ? leaseId : undefined,
+      leaseId: letter && !farUnder ? leaseId : undefined,
+      askFix: farUnder ? letter!.bbl : undefined,
       due: a.lastM,
       askId: a.key.startsWith("tenant-ask:") ? Number(a.key.split(":")[1]) : undefined,
       bbl: letter?.bbl,

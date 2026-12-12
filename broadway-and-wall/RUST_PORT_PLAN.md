@@ -635,10 +635,20 @@ the month much. So:
   courthouse steps (bridge money, the bottom of the grade), the stabilised
   survey read and the no-loan read. The PREP grades listings, opens and
   refuses conversations, wears deeds, tags products and writes location
-  tables. Not yet ported: the disclosed roll and the player's own deed
-  (value.ts `inPlace` with a holding: `asIfOwned`, `contractNoiYr`,
-  `rollTerms`, `leaseUpGapNoiYr`, `vacantPossessionCost`,
-  `remainingAbatement`).
+  tables.
+- **The roll in place** (`holding.rs`, read through `dealViewAll` and
+  `valueToAll`): the disclosed roll and the player's own deed. This is
+  value.ts `inPlace` with a holding (`asIfOwned`, `contractNoiYr`,
+  `holdingNOIYr` and the operating statement's NOI: leases, recoveries on
+  net, gross and base-year terms, the flats' roll, the tax roll with its
+  abatement, the ground rent). It also ports `physicalOcc`, `rollTerms`
+  with citygov.ts `flatRollStep`, `rollDurations`, `leaseUpGapNoiYr`,
+  `vacantPossessionCost`, `remainingAbatement`, `hiddenFromStreet` (a
+  firm's read, `asOutsider`) and the ground-leased fee's coupon. The PREP
+  gives the player standing deeds (let, half let, in a gut, ground leased,
+  abated, landmarked, on the market) and puts rolls of every shape on
+  listings and in conversations. Not ported: a lot's statement
+  (`lotStatementYr`), which dealView never reads.
 
 - **What a building is worth to one bidder** (reader `valueToAll`, in
   `dealview.rs`): propmarket.ts `valueTo` on the street's views. It covers the

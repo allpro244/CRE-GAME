@@ -29,6 +29,7 @@ pub mod quote;
 pub mod subject;
 pub mod owners;
 pub mod dealview;
+pub mod holding;
 pub mod rent;
 pub mod market;
 pub mod nation;
@@ -98,18 +99,21 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let mut out: Vec<f64> = Vec::new();
             for b in p.keys() {
                 let Some(r) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
-                if r.class == crate::state::types::AssetClass::Land || !(r.bldgArea.0 > 0.0) || !dealview::street_read(s, b) { continue; }
+                if r.class == crate::state::types::AssetClass::Land || !(r.bldgArea.0 > 0.0) { continue; }
                 let px = 1e6 + r.bldgArea.0 * 150.0;
-                let vs = [(px, None, None, false, false, false), (px * 0.5, Some("worn"), Some(0.4), false, false, false),
-                    (px, None, None, true, false, false), (px, None, None, false, true, false), (px, None, None, false, false, true)];
-                for (pr, c, q, st, sb, nl) in vs {
-                    match dealview::deal_view(s, &lp, &r, b, pr, c, q, st, sb, nl) {
+                let vs = [(px, None, None, false, false, false, false), (px * 0.5, Some("worn"), Some(0.4), false, false, false, false),
+                    (px, None, None, true, false, false, false), (px, None, None, false, true, false, false), (px, None, None, false, false, true, false),
+                    (px, None, None, false, false, false, true)];
+                for (pr, c, q, st, sb, nl, outside) in vs {
+                    match dealview::deal_view(s, &lp, &r, b, pr, c, q, st, sb, nl, outside) {
                         None => out.push(-9.0),
                         Some(v) => {
                             let ci = crate::month::tables::COND_BANDS.iter().position(|g| g.0 == v.cond).map_or(-1.0, |i| i as f64);
                             out.extend([ci, v.cond_idx, v.noi_pre, v.stab_pre, v.tau, v.lease_cap, v.cx, v.catch_up, v.debt_a,
-                                if v.debt_cap.is_finite() { v.debt_cap } else { 1e300 }, v.rd, v.prod, v.land, v.loc_prem, v.loc_g, v.occ, v.clearing, -7.0, -7.0, -7.0]);
+                                if v.debt_cap.is_finite() { v.debt_cap } else { 1e300 }, v.rd, v.prod, v.land, v.loc_prem, v.loc_g, v.occ, v.clearing,
+                                v.vac_gap.unwrap_or(-7.0), v.to_let_y.unwrap_or(-7.0), v.abate.unwrap_or(-7.0)]);
                             match &v.rd_curve { None => out.push(-1.0), Some(c) => { out.push(c.len() as f64); for (l, r) in c { out.extend([*l, *r]); } } }
+                            match &v.roll { None => out.push(-1.0), Some(t) => { out.extend([t.flat_gap, t.flat_k, t.leases.len() as f64]); for (w, y) in &t.leases { out.extend([*w, *y]); } } }
                         }
                     }
                 }
@@ -128,10 +132,10 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let mut out: Vec<f64> = Vec::new();
             for b in p.keys() {
                 let Some(r) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
-                if r.class == crate::state::types::AssetClass::Land || !(r.bldgArea.0 > 0.0) || !dealview::street_read(s, b) { continue; }
+                if r.class == crate::state::types::AssetClass::Land || !(r.bldgArea.0 > 0.0) { continue; }
                 let px = 1e6 + r.bldgArea.0 * 150.0;
                 for st in [false, true] {
-                    let Some(v) = dealview::deal_view(s, &lp, &r, b, px, None, None, st, false, false) else { out.push(-9.0); continue };
+                    let Some(v) = dealview::deal_view(s, &lp, &r, b, px, None, None, st, false, false, false) else { out.push(-9.0); continue };
                     for (j, bd) in bidders.iter().enumerate() {
                         let u = dealview::value_to(e, &v, bd, if j % 2 == 1 { Some(&sig) } else { None });
                         out.extend([u.v, u.r, u.r_e, u.rd, u.w, u.g]);

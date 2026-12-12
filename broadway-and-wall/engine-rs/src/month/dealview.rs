@@ -7,7 +7,7 @@
 use crate::jsnum::{max, min, round};
 use crate::state::types::{AssetClass, Econ, GameState, ParcelRecord};
 use super::quote::{self, Product};
-use super::{lots, pricing, rent, stamps, value};
+use super::{econ as mkt, holding, lots, pricing, rent, stamps, value};
 use super::tables as T;
 
 fn tab(t: &[(&str, f64)], k: &str) -> Option<f64> { t.iter().find(|r| r.0 == k).map(|r| r.1) }
@@ -109,6 +109,7 @@ pub struct DealView {
     pub k: &'static str, pub cond: &'static str, pub cond_idx: f64, pub noi_pre: f64, pub stab_pre: f64, pub tau: f64,
     pub lease_cap: f64, pub cx: f64, pub catch_up: f64, pub debt_a: f64, pub debt_cap: f64, pub rd: f64,
     pub rd_curve: Option<Vec<(f64, f64)>>, pub prod: f64, pub land: f64, pub loc_prem: f64, pub loc_g: f64, pub occ: f64, pub clearing: f64,
+    pub roll: Option<holding::RollTerms>, pub vac_gap: Option<f64>, pub to_let_y: Option<f64>, pub abate: Option<f64>,
 }
 
 /// value.ts disclosureFor is not null: a listing or an open conversation that sent the roll over.
@@ -126,33 +127,52 @@ fn street_loan(s: &GameState, rec: &ParcelRecord, cond: &str, cond_idx: f64, pri
     street_refi_proceeds(s, price, noi, 0.95, stab, Some(desks))
 }
 
-/// dealView for a street-read building (`street_read`): None for land, a price of nothing, or a deed this port does not read.
+/// value.ts hiddenFromStreet: the player's deed, read by a firm (`outside`), before it is on offer.
+pub fn hidden_from_street(s: &GameState, bbl: &str, outside: bool) -> bool {
+    outside && s.holdings.get(bbl).is_some_and(|h| h.sale.is_none())
+}
+
+/// dealView (no `own` paper passed): None for land or a price of nothing. `outside` is a firm's read (value.ts asOutsider).
 #[allow(clippy::too_many_arguments)]
 pub fn deal_view(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &str, p_ref: f64, cond: Option<&'static str>, cond_idx: Option<f64>,
-    steps: bool, stabilised: bool, no_loan: bool) -> Option<DealView> {
+    steps: bool, stabilised: bool, no_loan: bool, outside: bool) -> Option<DealView> {
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || !(p_ref > 0.0) { return None; }
-    if !street_read(s, bbl) { return None; }
     let e = &s.econ;
     let li = s.listings.iter().find(|l| l.bbl == bbl);
+    let hidden = hidden_from_street(s, bbl, outside);
+    let own = if hidden { None } else { s.holdings.get(bbl) };
     let q_street = stamps::street_cond_idx_at(s, rec);
     let c: &'static str = match li.and_then(|l| l.cond) { Some(lc) => lc.as_str(), None => cond.unwrap_or_else(|| cond_grade(q_street)) };
-    let q_seen = match li.and_then(|l| l.condIdx).map(|v| v.0).or(cond_idx) {
+    let q_seen = match li.and_then(|l| l.condIdx).map(|v| v.0).or(cond_idx).or_else(|| own.and_then(|o| o.condIdx).map(|v| v.0)) {
         Some(v) => v,
         None => if cond_grade(q_street) == c { q_street } else { rent::initial_cond_idx(rec, s.month.0, Some(c)) },
     };
     let q = if steps { min(q_seen, T::COND_BANDS.iter().find(|(_, lo)| q_seen >= *lo).map_or(q_seen, |b| b.1)) } else { q_seen };
     let k = rec.class.as_str();
     let tau = value::tax_rate(e) * value::tax_borne_share(rec);
-    let (in_noi, in_occ) = if steps { (noi_after_tax_yr(rec, e, cond_grade(q), p_ref), None) } else {
-        let ic = cond_grade(rent::unrecorded_cond_idx(rec, rec.siteAt.as_ref().map_or(0.0, |a| a.m.0)));
-        (noi_after_tax_yr(rec, e, ic, p_ref), Some(value::occupancy(rec, e)))
+    let month = s.month.0;
+    // the in-place read (value.ts inPlace): the owner's roll, the disclosed roll, or the class's income
+    let disc = if steps || own.is_some() { None } else { holding::disclosure_for(s, bbl) };
+    let (in_noi, in_occ, hv): (f64, Option<f64>, Option<holding::HoldView>) = if steps {
+        (noi_after_tax_yr(rec, e, cond_grade(q), p_ref), None, None)
+    } else if let Some(o) = own {
+        let h = holding::HoldView::of(o);
+        if h.ground_leased {
+            let gl = s.groundLeases.as_ref().and_then(|g| g.get(bbl)).map_or(0.0, |g| max(0.0, g.rentYr.0));
+            (gl, Some(1.0), Some(h))
+        } else { (holding::contract_noi_yr(rec, e, &h, month), Some(holding::physical_occ(rec, &h)), Some(h)) }
+    } else if let Some(d) = &disc {
+        let h = holding::as_if_owned(s, bbl, p_ref, d, rec);
+        (holding::contract_noi_yr(rec, e, &h, month), Some(holding::physical_occ(rec, &h)), Some(h))
+    } else {
+        (noi_after_tax_yr(rec, e, holding::initial_condition(rec), p_ref), Some(value::occupancy(rec, e)), None)
     };
     let stab_pre = value::noi_yr(rec, e, c, true, Some(q));
     let noi_at = if stabilised { stab_pre - tau * p_ref } else { in_noi };
     let noi_pre = noi_at + tau * p_ref;
-    let month = e.m.map_or(s.month.0, |v| v.0);
-    let (lease_cap, cx) = upkeep_of(rec, e, c, Some(q), month, true);
-    let catch_up = if stabilised { 0.0 } else { catch_up_capex(rec, q, e.costIdx.0, month) };
+    let e_month = e.m.map_or(month, |v| v.0);
+    let (lease_cap, cx) = upkeep_of(rec, e, c, Some(q), e_month, true);
+    let catch_up = if stabilised { 0.0 } else { catch_up_capex(rec, q, e.costIdx.0, e_month) };
     let mut desks: &[&str] = if steps { &BRIDGE_DESKS } else { &BANK_DESKS };
     let mut q1 = if no_loan { StreetLoan::default() } else { street_loan(s, rec, c, q, p_ref, noi_at, desks) };
     if !no_loan && !(q1.principal > 0.0) { desks = &BRIDGE_DESKS; q1 = street_loan(s, rec, c, q, p_ref, noi_at, desks); }
@@ -174,16 +194,32 @@ pub fn deal_view(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &st
     };
     let prod = rec.product.as_deref().and_then(|p| tab(T::PRODUCT_CAP_SPREAD, p)).unwrap_or(0.0);
     let (loc_prem, loc_g) = loc_risk_premium(e, rec, k);
+    let roll = match &hv { Some(h) if !stabilised && !h.ground_leased => Some(holding::roll_terms(rec, e, h, month)), _ => None };
+    let g_f = roll.as_ref().map_or(0.0, |r| r.flat_gap);
+    let (mut vac_gap, mut to_let_y) = (None, None);
+    if let Some(h) = &hv {
+        if !stabilised && noi_pre - g_f < stab_pre {
+            let gap = max(0.0, value::stabilised_occupancy(rec, e) - in_occ.unwrap_or(f64::NAN));
+            if gap > 0.0 {
+                vac_gap = Some(min(stab_pre - noi_pre + g_f, holding::lease_up_gap_noi_yr(rec, e, h, gap * lots::rentable_sf(rec))));
+                to_let_y = Some(mkt::lease_up_months_of(e, k, 0.0, 0.0, rent::score_vac_of(e, k, rent::overall_score(rec, e, Some(k), Some(q))), false) / 12.0);
+            }
+        }
+    }
+    let abate = match &hv { Some(h) if !stabilised && !h.ground_leased => holding::remaining_abatement(h, month), _ => 0.0 };
     let mut clearing = 0.0;
-    for u in lots::uses(rec) {
-        let sf_u = lots::use_rentable_sf(rec, &u);
-        if !(sf_u > 0.0) { continue; }
-        let occ_u = match in_occ { Some(o) => o, None => rent::use_occupancy(rec, e, &u, true) };
-        clearing += sf_u * occ_u * rent::appr_rent_psf_yr(rec, e, c, &u, Some(q)) * (tab(T::LEASE_TERM_M, &u).unwrap_or(f64::NAN) / 2.0 / 12.0) * T::BUYOUT_PREMIUM;
+    if let Some(h) = &hv { clearing = holding::vacant_possession_cost(rec, e, h, month); } else {
+        for u in lots::uses(rec) {
+            let sf_u = lots::use_rentable_sf(rec, &u);
+            if !(sf_u > 0.0) { continue; }
+            let occ_u = match in_occ { Some(o) => o, None => rent::use_occupancy(rec, e, &u, true) };
+            clearing += sf_u * occ_u * rent::appr_rent_psf_yr(rec, e, c, &u, Some(q)) * (tab(T::LEASE_TERM_M, &u).unwrap_or(f64::NAN) / 2.0 / 12.0) * T::BUYOUT_PREMIUM;
+        }
     }
     Some(DealView {
         k, cond: c, cond_idx: q, noi_pre, stab_pre, tau, lease_cap, cx, catch_up, debt_a, debt_cap, rd: q1.rate_pct, rd_curve, prod,
         land: lp.value(rec), loc_prem, loc_g, occ: in_occ.unwrap_or_else(|| value::occupancy(rec, e)), clearing,
+        roll, vac_gap, to_let_y, abate: if abate > 0.0 { Some(abate) } else { None },
     })
 }
 
@@ -246,10 +282,12 @@ pub fn value_to(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&st
     }
     let r = w * rd + (1.0 - w) * r_e;
     let dur_mkt = gap_duration(r, T::GAP_CLOSE_YR * if v.noi_pre < v.stab_pre { b.lease } else { 1.0 });
-    // no roll read: the gap is held for the market's duration; no vacancy gap without a roll
-    let g_c = v.noi_pre - v.stab_pre;
-    val += 0.0 * dur_mkt + g_c * dur_mkt - 0.0;
-    val -= v.catch_up;
+    let d = v.roll.as_ref().map(|t| holding::roll_durations(t, r));
+    let g_f = v.roll.as_ref().map_or(0.0, |t| t.flat_gap);
+    let vac = match (v.vac_gap, v.to_let_y) { (Some(g), Some(_)) => min(g, max(0.0, v.stab_pre - v.noi_pre + g_f)), _ => 0.0 };
+    let g_c = v.noi_pre - v.stab_pre + vac - g_f;
+    val += g_f * d.map_or(dur_mkt, |x| x.0) + g_c * d.and_then(|x| x.1).unwrap_or(dur_mkt) - vac * v.to_let_y.unwrap_or(0.0) / max(0.25, b.lease);
+    val -= v.catch_up + v.abate.unwrap_or(0.0);
     if b.builds { val = max(val, v.land); }
     Underwriting { v: max(0.0, val), r, r_e, rd, w, g }
 }

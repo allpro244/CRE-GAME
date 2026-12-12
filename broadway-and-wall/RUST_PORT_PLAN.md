@@ -669,6 +669,52 @@ the month much. So:
   file, concentration, hold size, guarantor) and rivalDebt.ts `shopLoan` /
   `pickDesk` (room by borrower).
 
+- **A building's appraisal and what a deed conveys** (reader `appraiseAll`,
+  `appraise.rs`): value.ts `holdingValue` (`holdingValueParts`: the
+  stabilised income at the all-in yield, the roll's gap held for each
+  lease's term, `termAndReversionParts`, a new building's lease-up mark,
+  `leaseUpMark` and `leaseUpMarkAt` whole, the free rent owed, the catch-up,
+  the land floor, `taxAbatementTerms` with `propertyTaxYr`, and on a
+  leasehold `leaseholdGroundPv` with `groundLeasePv`, `steppedRentPv` and
+  `groundRentRate`), and leasing.ts `conveyedValue`: the paper a deed
+  conveys (genRentRoll with no closing: the street's roll, the flats at
+  their roll or, with none on record, the parcel's own seeded draw) at a
+  grade, or in distress. Every built building conveys six ways and every
+  deed of the player's is appraised with and without the month. The PREP
+  adds deeds delivered lately, in a programme, and leaseholds resetting to
+  the market; it takes blocks' households off the record and the streams
+  off the state.
+
+  It found a TypeScript fault, fixed first in its own PR (#1208): the land
+  price's memo was keyed without the class and the floor area, which the
+  price reads (a vacant lot earns its car park), so the bare lot under a
+  building was served the building's price or the other way round, by
+  which was asked first. Measured: a 12-month game is bit-identical either
+  way; the leased fees are where it bit.
+
+- **How a firm marks its book** (reader `markAll`, `mark.rs`): rivals.ts
+  `markRival` and `markAsset` (the held appraisal on its key, else
+  `bookAppraisal` at the sales' evidence, `marketAdj`; the roll in the
+  building run through the player's statement, `streetVessel`; with no roll,
+  the market's occupancy moved by the firm's own; dirt at its carry and car
+  park, `lotStatementYr`, nothing under a job, `siteAtWork`; work in place
+  at cost, `wipOf`), with `assetGrade`, `deedCondIdx` and `assessedValue`.
+  The PREP gives books held marks on the deed's key and stale ones,
+  repositioned buildings, firms that keep their stock well or badly, lots,
+  and jobs in the ground with money sunk. Measured coverage on one seed:
+  1,730 roll marks, 78 by occupancy, 78 lots, 26 sites at work, 447 held.
+
+- **A firm as a bidder** (reader `bidderAll`, `bidder.rs`): propmarket.ts
+  `bidderOf`: the mind's trend read and leasing edge, `dealLtvCap`, the
+  premium less `deployDiscountPp` (fund.ts `deploymentPace` and
+  `lpWouldEndPace` through `deployRamp`, `rivalPeriodEndM`, `horizonOf`'s
+  investment period), and `recordSpreadOf` (debt.ts `recordSpread` with
+  `bookLgd`). The PREP founds minds afresh, moves leasing edges and targets,
+  makes closed-end funds behind and ahead of pace (some past their period,
+  some voted off) and gives firms credit records against books with and
+  without a resolved default. Measured coverage: 22 firms on the deploy ramp
+  and 217 with a record spread in 816 reads.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

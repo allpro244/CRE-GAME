@@ -30,6 +30,9 @@ pub mod subject;
 pub mod owners;
 pub mod dealview;
 pub mod holding;
+pub mod appraise;
+pub mod mark;
+pub mod bidder;
 pub mod rent;
 pub mod market;
 pub mod nation;
@@ -46,7 +49,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -144,6 +147,60 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
+        // not a step: what every building's deed conveys, by grade and in distress (leasing.ts conveyedValue), and the player's deeds appraised (value.ts holdingValue)
+        "appraiseAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let e = &s.econ;
+            let m = land::market_of(e);
+            let lp = value::LandPx::new(e, m.as_ref());
+            let mut out: Vec<f64> = Vec::new();
+            for b in p.keys() {
+                let Some(r) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                if r.class == crate::state::types::AssetClass::Land || !(r.bldgArea.0 > 0.0) { continue; }
+                for (d, g) in [(false, None), (true, None), (false, Some("good")), (false, Some("standard")), (false, Some("worn")), (false, Some("obsolete"))] {
+                    out.push(appraise::conveyed_value(s, &lp, &r, d, g));
+                }
+            }
+            for (b, h) in &s.holdings.0 {
+                let Some(r) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                let v = holding::HoldView::of(h);
+                out.extend([appraise::holding_value(&lp, &r, e, &v, Some(s.month.0)), appraise::holding_value(&lp, &r, e, &v, None)]);
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: every firm's book as it marks it (rivals.ts markRival), each deed's mark held and fresh (markAsset), its grade and index
+        "markAll" => return lots::with_parcels(|p| {
+            let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
+            let e = &s.econ;
+            let m = land::market_of(e);
+            let lp = value::LandPx::new(e, m.as_ref());
+            let recs = |b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
+            let u = |x: Option<f64>| x.unwrap_or(-7.0);
+            let mut out: Vec<f64> = Vec::new();
+            for r in &s.rivals {
+                let bm = mark::mark_rival(s, &lp, &recs, r);
+                out.extend([bm.aum, bm.noi, bm.cash, bm.land_v, bm.ltv]);
+                for b in &r.bbls {
+                    let Some(rec) = recs(b) else { out.push(-9.0); continue };
+                    for fresh in [false, true] {
+                        let a = mark::mark_asset(s, &lp, r, &rec, fresh);
+                        out.extend([a.v, a.noi, u(a.cash), u(a.occ)]);
+                    }
+                    let g = mark::asset_grade(r, &rec);
+                    out.extend([["worn", "standard", "good"].iter().position(|x| *x == g).map_or(-1.0, |i| i as f64), mark::deed_cond_idx(s, r, &rec)]);
+                }
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: every firm as a bidder (propmarket.ts bidderOf), its deploy ramp and its record's spread
+        "bidderAll" => {
+            let mut out: Vec<f64> = Vec::new();
+            for r in &s.rivals {
+                let b = bidder::bidder_of(s, r);
+                out.extend([b.lean, b.lease, b.ltv_cap, b.eq_prem, b.file_spread, if b.builds { 1.0 } else { 0.0 }, bidder::deploy_ramp(s, r)]);
+            }
+            return ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>());
+        }
         "holdersAll" => return lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
             let out: Vec<_> = p.keys().map(|b| owners::holder_of(s, p, &mut snap, b)).collect();

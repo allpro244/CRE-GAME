@@ -148,6 +148,11 @@ pub fn land_appraisal_floor(lp: &LandPx, rec: &ParcelRecord, e: &Econ, w: f64, c
 
 /// leaseUpMarkAt with no `filled` and no `forgoneIn` (the unowned record's)
 pub fn lease_up_mark_at(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, since: f64, let_share: f64, cap_no_roll: f64, cond_idx: Option<f64>) -> Option<f64> {
+    lease_up_mark_at_full(lp, rec, e, condition, since, let_share, cap_no_roll, None, cond_idx, None)
+}
+/// leaseUpMarkAt, whole: `filled` the building's mark with the gap let, `forgone_in` the income given up while it lets.
+#[allow(clippy::too_many_arguments)]
+pub fn lease_up_mark_at_full(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, since: f64, let_share: f64, cap_no_roll: f64, filled: Option<f64>, cond_idx: Option<f64>, forgone_in: Option<f64>) -> Option<f64> {
     if !truthy(rec.bldgArea.0) || since < 0.0 || !(lease_up_weight(rec, since) > 0.0) { return None; }
     let apt = class_str(rec) == "multifamily";
     let stab_occ = stabilised_occupancy(rec, e);
@@ -165,8 +170,8 @@ pub fn lease_up_mark_at(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &s
     let ti_psf = match class_str(rec) { "office" => 32.0, "retail" => 22.0, "industrial" => 5.0, _ => 7.0 };
     let lc_psf = if apt { 0.0 } else { market_rent_psf_yr(rec, e, condition, cond_idx) * rent::subject_rent_mult(e, rec, class_str(rec), e.m.map(|v| v.0)) * 6.0 * 0.045 };
     let fill = vacant_sf * (ti_psf * e.costIdx.0 + lc_psf);
-    let forgone = stab * (cap_no_roll + tax_load) * gap_frac * left * 0.5;
-    Some(max(lp.value(rec), stab - fill - forgone))
+    let forgone = forgone_in.unwrap_or_else(|| stab * (cap_no_roll + tax_load) * gap_frac * left * 0.5);
+    Some(max(lp.value(rec), filled.unwrap_or(stab) - fill - forgone))
 }
 
 /// stabilisedIncome

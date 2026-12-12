@@ -3872,4 +3872,4 @@ function refinanceUncapped(s: GameState, parcels: ParcelTable, bbl: string, prod
 }
 
 /** For the Rust port (tools/rs-tables.mjs): the desks' risk model's constants, read where they are defined. */
-export const DEBT_K = { NATIONAL_PROPERTY_VOL, PRIOR_YEARS, RECOVERY, IDIO_VOL, NATIONAL_LAND_VOL, REPAIRS_HOLDBACK };
+export const DEBT_K = { NATIONAL_PROPERTY_VOL, PRIOR_YEARS, RECOVERY, IDIO_VOL, NATIONAL_LAND_VOL, REPAIRS_HOLDBACK, PSEUDO };

@@ -883,6 +883,23 @@ the month much. So:
   - 18 replays match on two seeds. On one seed's copies about 4,600
     redevelop plans are priced, 2,100 of them on lots.
 
+- **Banking land** (step `planUse`; `firmplans.rs` `hold_value_for`,
+  `rent_vol`, `Lot`; `land/mod.rs` `residual_full`, `scheme_at_rents`).
+  This is propmarket.ts `holdValueFor`, the option to wait for a builder,
+  priced over horizons and three quadrature nodes of the rent. It brings in
+  value.ts `schemeAtRents` (the residual's picks re-run at other rents)
+  and `rentVol`, and plans.ts's `land_bank` plan.
+  - It found a TypeScript fault, fixed first in its own PR (#1220).
+    `holdValueFor`'s scheme memo was keyed on the rent multiple to three
+    decimals. Its value memo was keyed on the banker's id and file, not its
+    rate, belief or horizon. Either way a firm could be handed another
+    input's answer, by which asked first. Measured: two seeds play 24
+    months bit-identical either way.
+  - Rust keeps neither memo; both are pure now.
+  - Only converting is still taken off the minds.
+  - 18 replays match on two seeds. One seed's copies price 1,900 land banks
+    beside 6,000 redevelop plans on 4,400 lots.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is
@@ -923,7 +940,7 @@ Rust):
 | evaluation order | 1 | `a += x - y + z` is `a + (x - y + z)` |
 | serialisation | 1 | JSON.stringify writes -0 as 0 |
 | harness | 1 | JSON's null is 0 in JavaScript arithmetic and NaN in Rust's, so a PREP never writes null |
-| TypeScript faults found, fixed in TypeScript first | 2 | the land price's memo keyed without the class and floor area (#1208); a firm priced on the player's credit record (#1211) |
+| TypeScript faults found, fixed in TypeScript first | 3 | the land price's memo keyed without the class and floor area (#1208); a firm priced on the player's credit record (#1211); the land banker's memos keyed on less than they read (#1220) |
 | findings kept, not fixed | 1 | streetReturn's memo key does not move when another firm's record closes in the same month |
 
 That is about one fix per 4,000 lines, none of them a game rule. Exactness

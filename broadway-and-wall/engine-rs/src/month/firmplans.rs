@@ -331,6 +331,7 @@ fn label(plan: &str, s: &GameState, inp: &PlanInputs) -> String {
         "lease_up_sell" => format!("lease up and sell{yr}{at}") + &tgt,
         "reposition" => format!("reposition (${}M of work){}", to_fixed(inp.capex / 1e6, 1), if inp.years.is_some() { format!(", sell{yr}{at}") } else { ", hold".into() }) + &tgt,
         "occupy" => "move its own business in".to_string() + &tgt,
+        "land_bank" => "bank the land for a builder".to_string() + &tgt,
         "redevelop" => format!("tear down and build {}", inp.scheme.as_deref().unwrap_or("")).trim().to_string() + &tgt,
         _ => unreachable!("a plan this port prices"),
     }
@@ -419,25 +420,125 @@ fn scheme_at(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &ParcelRecord
     Some(SchemeOnSite { site: w.queue * now / (1.0 + w.carry), start: now / (1.0 + w.carry), margin, years, use_, gsf, noi: w.stab_noi, let_m, non_land })
 }
 
-/// The lot's market scheme (landRead's), with its upkeep, where it pays: what schemeOnSite reads.
-pub struct LotScheme { pub sc: crate::land::ResidualScheme, pub up: Upkeep }
-/// landRead(rec, econ).scheme with its upkeep (None where nothing pays, or the kernel will not take the lot).
-pub fn lot_scheme(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market) -> Option<LotScheme> {
-    let sc = super::land::residual_scheme(rec, &s.econ, mk).ok()??;
-    let u = super::land::scheme_upkeep(&s.econ, &super::land::as_built(rec, &sc.built), sc.work.stab_noi, s.econ.m.map_or(0.0, |m| m.0));
-    Some(LotScheme { sc, up: Upkeep { lease_share: u.0, load: u.1, loc_g: u.2 } })
+/// What every firm pricing one lot reads the same (plans.ts Room): the lot as the land kernel reads it,
+/// its market scheme (landRead's) with its upkeep, and the residual's picks (a rent sensitivity's programmes).
+pub struct Lot<'a> {
+    pub mk: &'a crate::land::market::Market, pub kr: crate::land::market::Rec,
+    pub sc: Option<crate::land::ResidualScheme>, pub up: Option<Upkeep>, pub picks: Vec<crate::land::Scheme>,
+}
+/// The lot's shared read: None where the land kernel will not take the lot.
+pub fn lot_of<'a>(s: &GameState, rec: &ParcelRecord, mk: &'a crate::land::market::Market) -> Option<Lot<'a>> {
+    let kr = super::land::rec_of(rec, &s.econ)?;
+    let (sc, picks) = crate::land::residual_full(&kr, &crate::land::Ctx::new(mk));
+    let up = sc.as_ref().map(|sc| {
+        let u = super::land::scheme_upkeep(&s.econ, &super::land::as_built(rec, &sc.built), sc.work.stab_noi, s.econ.m.map_or(0.0, |m| m.0));
+        Upkeep { lease_share: u.0, load: u.1, loc_g: u.2 }
+    });
+    Some(Lot { mk, kr, sc, up, picks })
+}
+
+// ── banking land ────────────────────────────────────────────────────────
+
+/// propmarket.ts BANK_HORIZONS: the years a banker weighs selling to a builder in.
+const BANK_HORIZONS: [f64; 8] = [0.0, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 15.0];
+/// propmarket.ts GH_Z, GH_W: three-point Gauss-Hermite nodes and weights.
+const GH_Z: [f64; 3] = [0.0, -1.7320508, 1.7320508];
+const GH_W: [f64; 3] = [2.0 / 3.0, 1.0 / 6.0, 1.0 / 6.0];
+
+/// propmarket.ts rentVol: a class's sd of the twelve-month log change in real rent.
+pub fn rent_vol(e: &Econ, k: &str) -> f64 {
+    let h = &e.history;
+    let real = |p: &EconHistoryPoint| -> f64 {
+        let r = p.rent.as_ref().and_then(|m| m.get(k)).map_or(0.0, |v| v.0);
+        let cpi = p.cpi.map_or(1.0, |c| c.0);
+        if r != 0.0 && !r.is_nan() && cpi > 0.0 { r / cpi } else { f64::NAN }
+    };
+    let mut xs: Vec<f64> = Vec::new();
+    let n = h.len();
+    let mut i = max(12.0, n as f64 - 240.0) as usize;
+    while i < n {
+        let (a, b) = (real(&h[i]), real(&h[i - 12]));
+        if a > 0.0 && b > 0.0 { xs.push(log(a / b)); }
+        i += 1;
+    }
+    if xs.len() < 36 { return T::get(RENT_VOL_PRIOR, k).unwrap(); }
+    let m = xs.iter().fold(0.0, |a, x| a + x) / xs.len() as f64;
+    (xs.iter().fold(0.0, |a, x| a + pow(x - m, 2.0)) / xs.len() as f64).sqrt()
+}
+/// propmarket.ts RENT_VOL_PRIOR.
+const RENT_VOL_PRIOR: &[(&str, f64)] = &[("office", 0.06), ("industrial", 0.05), ("retail", 0.04), ("multifamily", 0.03)];
+
+/// propmarket.ts BankerView.own: a firm pricing the wait on its own numbers.
+pub struct OwnView<'a> { pub rate: f64, pub growth: &'a dyn Fn(&str) -> f64, pub max_t: Option<f64> }
+/// propmarket.ts BankerView.
+pub struct BankerView<'a> { pub id: &'a str, pub lean: f64, pub eq_prem: f64, pub ltv_cap: f64, pub file_spread: f64, pub own: Option<OwnView<'a>> }
+
+/// propmarket.ts holdValueFor: the lot's worth to a holder who waits for a builder, $.
+pub fn hold_value_for(s: &GameState, bv: &BankerView, rec: &ParcelRecord, lot: &Lot, wait_only: bool) -> f64 {
+    if !(rec.lotArea.0 > 0.0) { return 0.0; }
+    let e = &s.econ;
+    let scheme_at = |mult: f64| -> f64 {
+        if mult == 1.0 { return lot.sc.as_ref().map_or(0.0, |x| x.psf); }
+        crate::land::scheme_at_rents(&lot.kr, lot.mk, &lot.picks, mult).unwrap_or(0.0)
+    };
+    // the lot's natural use: today's best scheme (one that pays is the only one residualSchemeLive reports)
+    let k = match &lot.sc { Some(x) if x.psf > 0.0 => super::land::class_of(x.use_), _ => "multifamily" };
+    let mut belief = e.growthExp.as_ref().and_then(|g| g.get(k)).map_or(0.0, |v| v.0);
+    if let Some(o) = &bv.own { belief = (o.growth)(k); }
+    else if bv.lean != 0.0 {
+        let (g, dev) = beliefs::belief_of(s, Some(bv.id), k);
+        belief += if bv.lean > 0.0 { bv.lean * g } else { -bv.lean * (1.0 / (1.0 + dev) - 1.0) * T::GAP_CLOSE_YR };
+    }
+    belief = max(-0.06, min(0.06, belief));
+    let i = e.indexRate.0;
+    let re = (dealview::bent_index(i) + bv.eq_prem) / 100.0;
+    let kd = match &bv.own {
+        Some(o) => o.rate,
+        None => {
+            let land = dealview::street_refi_proceeds(s, 1_000_000.0, 0.0, 0.95, None, None);
+            let w = min(bv.ltv_cap, land.principal / 1_000_000.0);
+            let rd = (land.rate_pct + bv.file_spread) / 100.0;
+            w * rd + (1.0 - w) * re
+        }
+    };
+    let infl = e.nat.as_ref().map_or(0.02, |n| n.inflExp.0);
+    let kr = max(0.01, (1.0 + kd) / (1.0 + infl) - 1.0);
+    let tax_yr = value::tax_rate(e) * (rec.lotArea.0 * crate::land::land_psf(&lot.kr, &crate::land::Ctx::new(lot.mk)));
+    let dividend_yr = crate::land::value::interim_use_psf_yr(&lot.kr, lot.mk) * rec.lotArea.0;
+    let vol = rent_vol(e, k);
+    let phi = 1.0 - T::GAP_CLOSE_YR;
+    let sig_x = vol / (2.0 * (1.0 - phi)).sqrt();
+    let mut best = (dividend_yr - tax_yr) / kr;
+    let max_t = bv.own.as_ref().and_then(|o| o.max_t);
+    for t in BANK_HORIZONS {
+        if wait_only && t == 0.0 { continue; }
+        if max_t.is_some_and(|m| t > m) { break; }
+        let g = if t == 0.0 { 0.0 } else { belief * (1.0 - exp(-T::GROWTH_DECAY * t)) / T::GROWTH_DECAY };
+        let sd = sig_x * (1.0 - pow(phi, 2.0 * t)).sqrt();
+        let mut ev = 0.0;
+        for q in 0..GH_Z.len() {
+            if t == 0.0 && q > 0 { break; }
+            let psf = scheme_at(exp(g - 0.5 * sd * sd + sd * GH_Z[q]));
+            if psf > 0.0 { ev += (if t == 0.0 { 1.0 } else { GH_W[q] }) * psf; }
+        }
+        if !(ev > 0.0) { continue; }
+        let carry = if t == 0.0 { 0.0 } else { (tax_yr - dividend_yr) * (1.0 - pow(1.0 + kr, -t)) / kr };
+        let v = ev * rec.lotArea.0 / pow(1.0 + kr, t) - carry;
+        if v > best { best = v; }
+    }
+    max(0.0, round(best))
 }
 
 /// schemeOnSite.
-fn scheme_on_site(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &ParcelRecord, lot: Option<&LotScheme>) -> Option<SchemeOnSite> {
+fn scheme_on_site(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &ParcelRecord, lot: Option<&Lot>) -> Option<SchemeOnSite> {
     if m.build == BuildMode::None { return None; }
     let ls = lot?;
-    let sc = &ls.sc;
+    let sc = ls.sc.as_ref()?;
     if !(sc.psf > 0.0) || !(rec.lotArea.0 > 0.0) || !(sc.work.exit_yield_pct > 0.0) { return None; }
     let use_ = super::land::class_of(sc.use_);
     if let Nullable::Val(c) = &m.r#box.classes { if !c.iter().any(|x| x.as_str() == use_) { return None; } }
     if m.build == BuildMode::OwnUse && use_ != "office" && use_ != "industrial" { return None; }
-    scheme_at(s, r, m, ra, rec, use_, sc.usable, sc.cost_psf, &sc.work, &ls.up)
+    scheme_at(s, r, m, ra, rec, use_, sc.usable, sc.cost_psf, &sc.work, ls.up.as_ref()?)
 }
 
 /// clearedSite: what a site under a let building is worth to a firm that would clear it.
@@ -465,7 +566,7 @@ fn cleared_site(v: &DealView, ra: f64, site: f64) -> f64 {
 
 /// buildPlan: the scheme as a plan, less clearing the building and its demolition, net of what buying costs.
 #[allow(clippy::too_many_arguments)]
-fn build_plan(s: &GameState, r: &Rival, m: &FirmMind, rec: &ParcelRecord, rr: &Rates, v: Option<&DealView>, demo: f64, o: &PlanOpts, lot: Option<&LotScheme>) -> Option<PlanValue> {
+fn build_plan(s: &GameState, r: &Rival, m: &FirmMind, rec: &ParcelRecord, rr: &Rates, v: Option<&DealView>, demo: f64, o: &PlanOpts, lot: Option<&Lot>) -> Option<PlanValue> {
     let b = scheme_on_site(s, r, m, rr.r, rec, lot)?;
     let site = match v { Some(v) => cleared_site(v, rr.r, b.site), None => b.site };
     let value = (site - demo) / (1.0 + if o.owner { 0.0 } else { T::BUY_CLOSING });
@@ -495,19 +596,39 @@ fn locked(s: &GameState, bbl: &str) -> bool {
 /// the income plans (a cap survey); without it the use plans are asked too. `lot` is the lot's market scheme
 /// (landRead's, `lot_scheme`), read by a plan that builds. Converting and banking land are not ported: a mind
 /// with either plan is not asked here.
-pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, income: bool, lot: Option<&LotScheme>) -> Vec<PlanValue> {
+pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, income: bool, lot: Option<&Lot>) -> Vec<PlanValue> {
     let m = mind::mind_of(s, r);
-    debug_assert!(income || !m.r#box.plans.iter().any(|p| matches!(p, PlanKind::Convert | PlanKind::LandBank)), "convert and land_bank are not ported");
+    debug_assert!(income || !m.r#box.plans.iter().any(|p| matches!(p, PlanKind::Convert)), "convert is not ported");
     let mut out: Vec<PlanValue> = Vec::new();
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) {
         // landGate
         if m.r#box.land == BoxLand::Never { return out; }
         let build = m.r#box.land == BoxLand::ToBuild && (has(&m, o, PlanKind::Redevelop) || m.build == BuildMode::OwnUse);
         let bank = m.r#box.land == BoxLand::ToBank || has(&m, o, PlanKind::LandBank);
-        debug_assert!(!bank, "land_bank is not ported");
-        if !build { return out; }
+        if !build && !bank { return out; }
         let rr = rates_of(s, r, &m, None);
-        if let Some(b) = build_plan(s, r, &m, rec, &rr, None, 0.0, o, lot) { out.push(b); }
+        if build {
+            if let Some(b) = build_plan(s, r, &m, rec, &rr, None, 0.0, o, lot) { out.push(b); }
+        }
+        if bank {
+            // the option to wait for a builder on this firm's own rate, growth view and horizon, net of what buying the lot costs
+            let n = sell_years(s, &m, o.held_m.unwrap_or(0.0), o.end_m.or_else(|| horizon_end(&m)), o.exit_px.is_some());
+            let growth = |k: &str| growth_belief(s, r, &m, k, 0.0);
+            let id = format!("{}:mind", r.id);
+            let bv = BankerView { id: &id, lean: 0.0, eq_prem: m.premiumPp.0, ltv_cap: 0.0, file_spread: spread_adj(s, r),
+                own: Some(OwnView { rate: rr.r, growth: &growth, max_t: n }) };
+            let v = match lot { Some(l) => hold_value_for(s, &bv, rec, l, false), None => f64::NAN } / (1.0 + if o.owner { 0.0 } else { T::BUY_CLOSING });
+            if v > 0.0 {
+                let inputs = PlanInputs {
+                    target: rr.target * 100.0,
+                    basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
+                    ltv: rr.a, rate: rr.rd * 100.0, years: n, growth: 0.0, let_months: 0.0, capex: 0.0, noi: 0.0, exit_cap: None,
+                    scheme: None, margin: None, build: None,
+                };
+                out.push(PlanValue { plan: "land_bank", value: v, label: label("land_bank", s, &inputs), inputs });
+            }
+        }
+        out.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap_or(std::cmp::Ordering::Equal));
         return out;
     }
     let Some(v) = v else { return out };

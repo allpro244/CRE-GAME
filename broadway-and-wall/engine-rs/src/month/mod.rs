@@ -369,18 +369,17 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words))
         }),
-        // not a step: the firms' plans for a building's use and a lot's (plans.ts planValues), converting and banking land taken off the minds
+        // not a step: the firms' plans for a building's use and a lot's (plans.ts planValues), converting taken off the minds
         "planUse" => return lots::with_parcels(|p| {
-            use firmplans::{lot_scheme, plan_values, PlanOpts};
-            use crate::state::types::{BoxLand, PlanKind};
+            use firmplans::{lot_of, plan_values, PlanOpts};
+            use crate::state::types::PlanKind;
             let mut snap = lots::TownSnap::new(s, p);
             let m = land::market_of(&s.econ);
             let lp = value::LandPx::new(&s.econ, m.as_ref());
             let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
             let live: Vec<crate::state::types::Rival> = s.rivals.iter().filter(|r| r.failedM.is_none()).map(|r| {
                 let mut mm = mind::mind_of(s, r);
-                mm.r#box.plans.retain(|p| !matches!(p, PlanKind::Convert | PlanKind::LandBank));
-                if mm.r#box.land == BoxLand::ToBank { mm.r#box.land = BoxLand::Never; }
+                mm.r#box.plans.retain(|p| !matches!(p, PlanKind::Convert));
                 let mut r2 = r.clone();
                 r2.mind = Some(mm);
                 r2
@@ -401,7 +400,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     }
                 };
                 if !is_land && v.is_none() { continue; }
-                let lot = m.as_ref().and_then(|mk| lot_scheme(s, &rec, mk));
+                let lot = m.as_ref().and_then(|mk| lot_of(s, &rec, mk));
                 let month = s.month.0;
                 for (i, r) in live.iter().enumerate() {
                     let o = match (i + j) % 3 {

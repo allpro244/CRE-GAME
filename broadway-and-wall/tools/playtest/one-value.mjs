@@ -40,13 +40,15 @@ for (let m = 1; m <= last; m++) {
       const ip = E.inPlace(rec, g, b, book);
       const clsOcc = E.occupancy(rec, g.econ);
       const k = rec.class;
-      const o = (by[k] ??= { n: 0, bookCls: [], apprCls: [], apprBook: [], ipYieldBook: [], ipYieldCls: [], cap: [], occ: [], clsOcc: [], ipOverCls: [], markNoiYield: [] });
+      const o = (by[k] ??= { n: 0, bookCls: [], apprCls: [], apprBook: [], ipYieldBook: [], ipYieldCls: [], cap: [], occ: [], clsOcc: [], ipOverCls: [], markNoiYield: [], madj: [], rawBook: [] });
       o.n++;
       o.bookCls.push(book / cls); o.apprCls.push(appr / cls); o.apprBook.push(appr / book);
       o.ipYieldBook.push(ip.noi / book); o.ipYieldCls.push(ip.noi / cls); o.cap.push(cap);
       o.occ.push(ip.occ); o.clsOcc.push(clsOcc);
       o.ipOverCls.push(ip.noi / (cls * cap / 100));   // capRateFor is in percent
       o.markNoiYield.push(mk.noi / book);
+      o.madj.push(E.marketAdj(g, rec));   // the sales ratio the city's appraisal applies
+      o.rawBook.push(E.rawMarketAppraisal(g, rec, b, cond, parcels) / book);   // the appraisal before the sales check, over the book
     }
   }
   const row = { seed: SEED, m, rate: +g.econ.indexRate.toFixed(2), classes: {} };

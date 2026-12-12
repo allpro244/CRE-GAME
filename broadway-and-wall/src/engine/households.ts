@@ -4687,7 +4687,7 @@ function firstMonth(r: HouseholdRegister, i: number, e: Econ): void {
 }
 
 // ---------------------------------------------------------------- why the shops' month moved (stage 5)
-const CAT_WORD: Record<SpendCategory, string> = {
+export const CAT_WORD: Record<SpendCategory, string> = {
   groceries: "groceries", goods: "goods", eatingOut: "eating out", services: "services", health: "health care", education: "education",
 };
 /** A category's fall on its year that is worth a line of its own: a real fall a household (after the year's pay growth) the size of a recession's — real consumer spending fell 1.6% from 2007 to 2009 while households grew ~0.8%, ~2.4% a household (BEA NIPA T1.1.6, Census HVS). [S~] */
@@ -5191,3 +5191,6 @@ export function packHouseholdsForSave<T extends { households?: HouseholdRegister
   if (!state.households?.a) return state;
   return { ...state, households: packHouseholds(state.households) };
 }
+
+// For the Rust port's generated tables (tools/rs-tables.mjs): read, not changed.
+export { UI_REPLACE, UI_MONTHS, STATE_LOCAL_TAX, TAX_Z, TAX_RATES };

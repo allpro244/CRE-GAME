@@ -37,7 +37,7 @@
 // advance, widen the spread and tighten coverage, so each buyer's capital
 // stack carries more of its own expensive equity, so it pays less. Nothing
 // here says "spreads widen in a crunch".
-import { noteApprCheck, rawMarketAppraisal, assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf, useRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, residualSchemeLive, hiddenFromStreet, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr, leaseUpGapNoiYr, stabilisedOccupancy, rentableSf, scoreVacOf, locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M, vacantPossessionCost, remainingAbatement, BUYOUT_PREMIUM, occupancy, streetCondition, streetCondIdxAt, condIdxForGrade, type Disclosure } from "./value";
+import { noteApprCheck, rawMarketAppraisal, assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf, useRentPsfYr, apprRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, residualSchemeLive, hiddenFromStreet, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr, leaseUpGapNoiYr, stabilisedOccupancy, rentableSf, scoreVacOf, locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M, vacantPossessionCost, remainingAbatement, BUYOUT_PREMIUM, occupancy, streetCondition, streetCondIdxAt, condIdxForGrade, type Disclosure } from "./value";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { ApprIndex, BuiltClass, CapPrint, CapRead, Condition, Econ, GameState, Listing, Rival } from "./types";
 import { CAP_PLAN_RATE, START_YEAR } from "./types";
@@ -212,7 +212,9 @@ function streetLoan(s: GameState, rec: ParcelRecord, cond: Condition, condIdx: n
  * scaled by how fast this building wears; capPlanBillMo). `month` dates the
  * building's age. One reading for a standing building and a finished scheme.
  */
-export function upkeepOf(rec: ParcelRecord, e: Econ, c: Condition, q: number | undefined, month: number): { leaseCap: number; cx: number } {
+export function upkeepOf(rec: ParcelRecord, e: Econ, c: Condition, q: number | undefined, month: number,
+  /** a standing building reads its own rent (apprRentPsfYr); a scheme not yet built, the model's */
+  standing = true): { leaseCap: number; cx: number } {
   const k = rec.class as BuiltClass;
   let leaseCap = 0;
   for (const u of uses(rec)) {
@@ -220,7 +222,7 @@ export function upkeepOf(rec: ParcelRecord, e: Econ, c: Condition, q: number | u
     if (p === undefined) continue;
     const sf = useRentableSf(rec, u);
     if (!(sf > 0)) continue;
-    const rent = useRentPsfYr(rec, e, c, u, q);
+    const rent = (standing ? apprRentPsfYr : useRentPsfYr)(rec, e, c, u, q);
     const [lo, hi] = TI_ASK[u] ?? TI_ASK.office;
     const ci = e.costIdx ?? 1;
     const base = RENT_BASE[u];
@@ -250,7 +252,7 @@ export interface Upkeep { leaseShare: number; load: number; locG: number; /** th
 export function schemeUpkeep(e: Econ, asBuilt: ParcelRecord, stabNoi: number, month: number): Upkeep {
   const rec = { ...asBuilt, yearBuilt: START_YEAR + Math.floor(month / 12) } as ParcelRecord;
   const k = rec.class as BuiltClass;
-  const { leaseCap, cx } = upkeepOf(rec, e, "good", undefined, month);
+  const { leaseCap, cx } = upkeepOf(rec, e, "good", undefined, month, false);
   const loc = locRiskPremium(e, rec, k);
   return {
     leaseShare: stabNoi > 0 ? Math.min(1, leaseCap / stabNoi) : 0,
@@ -377,7 +379,7 @@ export function dealView(
       const sfU = useRentableSf(rec, u);
       if (!(sfU > 0)) continue;
       const occU = "occ" in inP ? inP.occ : useOccupancy(rec, e, u, true);
-      clearing += sfU * occU * useRentPsfYr(rec, e, c, u, q) * (LEASE_TERM_M[u] / 2 / 12) * BUYOUT_PREMIUM;
+      clearing += sfU * occU * apprRentPsfYr(rec, e, c, u, q) * (LEASE_TERM_M[u] / 2 / 12) * BUYOUT_PREMIUM;
     }
   }
   return { rec, bbl, k, cond: c, condIdx: q, noiPre, stabPre, vacGap, toLetY, roll, tau, leaseCap, cx, catchUp, debtA, debtCap, rd: q1.ratePct, rdCurve, prod, land: landValue(rec, e), locPrem: loc.prem, locG: loc.g, occ: "occ" in inP ? inP.occ : occupancy(rec, e), clearing, ...(abate > 0 ? { abate } : {}) };
@@ -1340,7 +1342,7 @@ export function voluntaryAtReserve(li: Pick<Listing, "ask" | "reserve" | "reason
 
 // ---------------------------------------------------------------- the tape
 
-const TAPE_MONTHS = 36;
+export const TAPE_MONTHS = 36;
 const TAPE_MAX = 600;
 /** The reference building a class's cap is quoted for: mid location, standard condition, market spec. */
 export const CAP_REF_X: [number, number, number] = [0.5, 0.6, 0.5];
@@ -1575,7 +1577,7 @@ function wMedian(xs: { v: number; w: number }[], q = 0.5): number {
  * prior worth Q_PRIOR_YRS years of record. The windows (12/24/36 months) say
  * how thin the evidence is and give the raw median the read is compared with.
  */
-const RIDGE = 0.4;
+export const RIDGE = 0.4;
 /**
  * The prior on a class's true year-on-year move in log cap: about 0.10, the
  * order of the transaction-based (unsmoothed) commercial index's annual
@@ -1584,15 +1586,15 @@ const RIDGE = 0.4;
  * Worth Q_PRIOR_YRS years of the appraisers' own record (a shape parameter);
  * after that the record speaks.
  */
-const CAP_Q0 = 0.10;
+export const CAP_Q0 = 0.10;
 /** Land's: commercial land prices swing about twice as hard (Nichols, Oliner & Mulhall 2013, JUE 73: US commercial land prices fell about half in three years after 2007). */
-const LAND_Q0 = 0.20;
-const Q_PRIOR_YRS = 5;
+export const LAND_Q0 = 0.20;
+export const Q_PRIOR_YRS = 5;
 /** Huber's tuning constant (Huber 1964): 95% efficiency at the normal. A statistical constant, not a fit. */
-const HUBER_K = 1.345;
+export const HUBER_K = 1.345;
 /** E[psi(Z)^2] for Huber's psi at HUBER_K, Z standard normal: the consistency factor of the Huber scale (a statistical constant).
  *  [M] = 2Φ(k) - 1 - 2kφ(k) + 2k²(1 - Φ(k)) at k = 1.345 ≈ 0.710. */
-const HUBER_PSI2 = 0.7102;
+export const HUBER_PSI2 = 0.7102;
 /** Closed years' means kept for the volatility record. */
 const YRS_KEPT = 40;
 /** The standard lot a land read is quoted for: 25 x 100 ft, the Manhattan standard lot.
@@ -1794,7 +1796,7 @@ export function capPrintAtRef(e: Econ, p: CapPrint): number {
   return adj ? toRef(p, adj) : netCap(p);
 }
 
-const CLASS_WORD: Record<BuiltClass, string> = { office: "office", retail: "retail", multifamily: "apartment", industrial: "industrial" };
+export const CLASS_WORD: Record<BuiltClass, string> = { office: "office", retail: "retail", multifamily: "apartment", industrial: "industrial" };
 
 /**
  * EACH CLASS'S CAP RATE, READ OFF THE TAPE, monthly (tickEcon). The read is
@@ -1814,7 +1816,7 @@ const CLASS_WORD: Record<BuiltClass, string> = { office: "office", retail: "reta
  * [S~] Fannie Mae Selling Guide B4-1.3-08: an appraisal must report at least
  * three closed comparable sales; five sits at the top of the usual 3-5.
  */
-const MIN_EVIDENCE = 5;
+export const MIN_EVIDENCE = 5;
 export function tickCapRead(s: GameState): void {
   tickLocBeliefs(s.econ);
   tickCapReadInner(s);

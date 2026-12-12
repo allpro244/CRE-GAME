@@ -54,6 +54,7 @@ import { overallScore, scoreVacOf, swingOf, locBandOf, N_BANDS } from "./value";
 import { leaseUpMonthsOf, devMix, dominantOf, grossLettingsMo } from "./proforma";
 import { recordLease, compsPackage, creditOfSize, leaseShape, paidShare, dealEff, firmWalkAway, searchMonths, noteLetting } from "./tenantMarket";
 import type { Comm } from "./tenantMarket";
+import { noteSubjectRent } from "./subjectRent";
 import { tenantQualityTerms } from "./bands";
 import { drawLoc, locRate, locAvailable, spendable, fundableNow, fundAndBook, drawLineInPlace } from "./credit";
 import { drawLeaseUpReserve, leaseUpRoom } from "./debt";
@@ -4174,7 +4175,7 @@ function counterBack(loi: LOI, target: number, ask: { rentPsf: number; tiPsf: nu
 /** What a renewal letter has always cost to sign — see leaseCosts.
  *  [S~] Renewal commissions are commonly half the new-lease rate (apers.app,
  *  "Leasing commission structures"), i.e. ~2-3% on a 4-6% new-lease scale. */
-const RENEWAL_SELF_FEE = 0.02;
+export const RENEWAL_SELF_FEE = 0.02;
 function leaseCosts(loi: LOI, feeRate?: number): { ti: number; lc: number } {
   const ti = loi.tiPsf * loi.sf;
   const rate = feeRate ?? (loi.kind === "new" || loi.kind === "prelease" ? TENANT_REP_FEE : RENEWAL_SELF_FEE);
@@ -4582,6 +4583,8 @@ export function signLoi(s: GameState, rec: ParcelRecord, h: Holding, l: LOI, fee
         const sc = overallScore(rec, s.econ, use, h.condIdx);
         recordLease(s.econ, use, s.month, l.rentPsf, l.rentPsf * paidShare(l.termM, l.freeM ?? 0), mktHere, sf,
           Math.max(0, Math.min(N_BANDS - 1, Math.floor(sc / 10))), swingOf(s.econ, rec, use, sc), l.kind === "renewal", locBandOf(rec, use));
+        // ...and evidence on this building's own rent (subjectRent.ts), as the street's new leases are
+        if (l.kind !== "renewal") noteSubjectRent(s.econ, rec, use as Comm, s.month, l.rentPsf * paidShare(l.termM, l.freeM ?? 0), mktHere);
       }
     }
     useUpShell(h, use, sf);

@@ -82,6 +82,8 @@ export function zoneUseBar(
  * with the harnesses and not smuggled in behind this one.
  */
 const DEMAND_GAMMA = 1.05;   // must match DEMAND_GAMMA in src/citygen/build.mjs [K: a display shape, no source]
+/** DEMAND_GAMMA under its own name (lotcode.ts exports one too, and the bundle keeps neither) */
+export const VALUE_DEMAND_GAMMA = DEMAND_GAMMA;
 export function demandIdx(demandScore: number): number {
   // One-entry memo: the pro forma asks this of the same lot dozens of times in
   // a row, and a pow is the whole cost. Pure, so the number cannot change.
@@ -130,7 +132,7 @@ export function demandLinear(demandScore: number): number {
  * 90+ from ~3.5% to ~1.3%, the 99th percentile from ~97 to ~90, median
  * unmoved (three seeds, years 20-50).
  */
-const DRIFT_LOGIT_PER_PT = 4 / 100;
+export const DRIFT_LOGIT_PER_PT = 4 / 100;
 export function liveDemand(
   s: { blockD?: Record<string, number>; blockA?: Record<string, number> } | null | undefined,
   base: number, block: string,
@@ -187,7 +189,9 @@ import { sponsorPosition } from "./waterfall";
 import { tableVersion } from "./tableVersion";
 import { typicalSuiteSf } from "./plates";
 import { schemeUpkeep, type Upkeep } from "./propmarket";
+import { catchUpCapex } from "./dev";
 import { engineSwitch } from "./engineSwitch";
+import { subjectRentMult } from "./subjectRent";
 
 /**
  * The plate a median NEW building in this city actually carries — measured at
@@ -230,8 +234,8 @@ export const REF_LOT_SF = 4950;
  * and keeps the full 420, so `plateEfficiency` — an index against the median
  * mid-rise plate — does not move.
  */
-const CORE_STAIRS_SF = 360;   // two enclosed exit stairs + risers
-const CORE_LIFT_SF = 60;      // one passenger hoistway
+export const CORE_STAIRS_SF = 360;   // two enclosed exit stairs + risers
+export const CORE_LIFT_SF = 60;      // one passenger hoistway
 function verticalCoreSf(plateSf: number, floors?: number): number {
   if (floors === undefined || !Number.isFinite(floors)) return CORE_STAIRS_SF + CORE_LIFT_SF;
   const fl = Math.round(floors);
@@ -296,7 +300,7 @@ export function plateEfficiency(plateSf: number): number {
 // gets you an office or an industrial site, and not necessarily a residential
 // one, which is a decision rather than a bonus.
 // [K: judgement, no source found.]
-const PLATE_RENT_BETA: Partial<Record<BuiltClass, number>> = {
+export const PLATE_RENT_BETA: Partial<Record<BuiltClass, number>> = {
   office: 0.07, retail: 0.05, industrial: 0.08, multifamily: 0,
 };
 export function plateOf(rec: { bldgArea: number; floors: number }): number {
@@ -1523,7 +1527,7 @@ function ownerErr(bbl: string): number {
  * builds on piles behind dewatered, braced excavations. See SITE_FILL.
  */
 export const SITE_COST_SIGMA = 0.15;
-const SITE_COST_TERM_M = 60;
+export const SITE_COST_TERM_M = 60;
 /** The site's season: which control period of SITE_COST_TERM_M months, staggered by lot, `month` falls in. The site's cost draw and its bidders' estimates (contractors.ts) turn over with it. */
 export function siteSeason(bbl: string, month: number): number {
   let h = 2166136261;
@@ -1541,7 +1545,7 @@ export function siteSeason(bbl: string, month: number): number {
  * (about 37% of it left at 100 m, 5% at 300 m) [K: judgement from those
  * shares and the extent of urban harbour fill, one mechanism's two numbers].
  */
-const SITE_FILL = { premium: 0.12, reachM: 100 };
+export const SITE_FILL = { premium: 0.12, reachM: 100 };
 /** The builder's and the season's part of a site's cost: the whole sourced spread, the ground being geography [D: SITE_COST_SIGMA]. */
 const SITE_BUILDER_SIGMA = SITE_COST_SIGMA;
 /**
@@ -2958,7 +2962,7 @@ function condMult(c: Condition): number {
  * life company's "good", the desk's repairs holdback).
  * [D: midpoints of COND_BANDS — 0-0.34, 0.34-0.52, 0.52-0.78, and 0.78-0.95 for good.]
  */
-const COND_CENTRE: Record<Condition, number> = { obsolete: 0.17, worn: 0.43, standard: 0.65, good: 0.865 };
+export const COND_CENTRE: Record<Condition, number> = { obsolete: 0.17, worn: 0.43, standard: 0.65, good: 0.865 };
 const COND_PTS = new Map<Record<Condition, number>, [number, number][]>();
 function condLerp(idx: number, table: Record<Condition, number>): number {
   // The four points are the table's, laid out once per table (both are constants).
@@ -3205,6 +3209,8 @@ const LOC_SPREAD: Record<BuiltClass, { exp: number; max: number; min: number }> 
   // makes the spread 1.6x: the last mile still earns its premium.
   industrial:  { exp: 0.82, max: 1.55, min: 0.95 },
 };
+/** LOC_SPREAD under its own name (credit.ts exports a LOC_SPREAD too, and the bundle keeps neither) */
+export const LOC_RENT_SPREAD = LOC_SPREAD;
 
 export function marketRentPsfYr(rec: ParcelRecord, econ: Econ, condition: Condition, condIdx?: number): number {
   if (rec.class === "land") return 0;
@@ -3267,6 +3273,22 @@ function marketLegRentOf(rec: ParcelRecord, econ: Econ, u: BuiltClass, condIdx?:
   return leg;
 }
 
+/**
+ * THE BUILDING'S MARKET RENT AS AN APPRAISER READS IT (2026-12-12): the
+ * model's (useRentPsfYr) moved by the building's own new leases
+ * (subjectRent.ts: a credibility read, each lease weighed against the
+ * model's spread and its own noise, fading at the class's measured
+ * persistence). Every value of a STANDING building reads this: the
+ * appraisal, the street's bids, the lender's collateral. A building that
+ * keeps letting over the model is valued on what it lets for, and one that
+ * lets under it on that. The tenants' side does not: a firm values a suite on
+ * what it is worth to it (tenantMarket.ts worthOf), and the model is the
+ * market it reads.
+ */
+export function apprRentPsfYr(rec: ParcelRecord, econ: Econ, condition: Condition, use: BuiltClass, condIdx?: number): number {
+  return useRentPsfYr(rec, econ, condition, use, condIdx) * subjectRentMult(econ, rec, use, econ.m);
+}
+
 /** What one component of a building rents for, in its own market. */
 export function useRentPsfYr(rec: ParcelRecord, econ: Econ, condition: Condition, use: BuiltClass, condIdx?: number): number {
   // EFFECTIVE, not asking: everything that prices a deal or values an asset
@@ -3301,8 +3323,8 @@ export function useRentPsfYr(rec: ParcelRecord, econ: Econ, condition: Condition
  * exactly what it was. It moves only where height already varies, which is
  * where a real comp set would have found the argument.
  */
-const COMP_RADIUS_M = 300;   // [K: judgement, no source found]
-const M_PER_DEG_LAT = 111_320;   // [M] metres per degree of latitude
+export const COMP_RADIUS_M = 300;   // [K: judgement, no source found]
+export const M_PER_DEG_LAT = 111_320;   // [M] metres per degree of latitude
 type BlockGeo = {
   /** the cut of the table it was built from (tableVersion.ts) */
   v?: number;
@@ -3765,7 +3787,7 @@ export function retailDemandOf(rec: { demandScore: number; retailDraw?: number }
  * order, so the exact distance test below sees the same deeds in the same order as the
  * full walk did. Per table cut (tableVersion.ts).
  */
-const CELL_DEG = 0.003;
+export const CELL_DEG = 0.003;
 type DrawGrid = { p: object; v: number; lon0: number; lon1: number; lat0: number; lat1: number; keys: string[]; cells: Map<string, number[]>; near: (lon: number, lat: number, dLon: number, dLat: number) => number[] };
 let DRAW_GRID: DrawGrid | null = null;
 function drawGrid(parcels: Record<string, ParcelRecord>): DrawGrid {
@@ -3880,8 +3902,8 @@ export function tradeAreaDemand(s: GameState, parcels: Record<string, ParcelReco
  * vacant lots this big carry the trade-area reads, so the reader is never
  * asked of an ordinary town lot. [D: the products.ts site plan]
  */
-const ANCHORED_LOT_MIN_SF = 100_000;
-const ANCHOR_RADII = [...new Set(PRODUCT_KEYS.map((k) => PRODUCT_TYPES[k]).filter((p) => p.tradeRadiusM && p.anchors.length).map((p) => p.tradeRadiusM!))];
+export const ANCHORED_LOT_MIN_SF = 100_000;
+export const ANCHOR_RADII = [...new Set(PRODUCT_KEYS.map((k) => PRODUCT_TYPES[k]).filter((p) => p.tradeRadiusM && p.anchors.length).map((p) => p.tradeRadiusM!))];
 function stampTradeDraw(s: GameState, parcels: Record<string, ParcelRecord>, r: ParcelRecord): ParcelRecord {
   if (r.class !== "land" || !(r.lotArea >= ANCHORED_LOT_MIN_SF) || r.bldgArea > 0) return r;
   const draw: Record<number, number> = {};
@@ -5042,7 +5064,8 @@ export function noiYr(
     const sf = useRentableSf(rec, use); if (sf <= 0) continue;
     const occ = occOf ? occOf(use) : useOccupancy(rec, econ, use, stabilised);
     const op = sf * opexPsf(use, econ, false) * locOpexMult(rec, econ, use);
-    rent += sf * useRentPsfYr(rec, econ, condition, use, condIdx) * occ;
+    // a standing building at its own read (apprRentPsfYr); a pro forma (`occOf`) prices a building not yet let
+    rent += sf * (occOf ? useRentPsfYr : apprRentPsfYr)(rec, econ, condition, use, condIdx) * occ;
     opex += op;
     recovered += op * occ * RECOVERY_RATE[use];
   }
@@ -5073,7 +5096,7 @@ export function noiLines(
     if (sf <= 0) continue;
     const occ = occOf ? occOf(use) : useOccupancy(rec, econ, use, stabilised);
     const op = sf * opexPsf(use, econ, false) * locOpexMult(rec, econ, use);
-    const full = sf * useRentPsfYr(rec, econ, condition, use, condIdx);
+    const full = sf * (occOf ? useRentPsfYr : apprRentPsfYr)(rec, econ, condition, use, condIdx);
     rent += full * occ;
     gpr += full;
     rentable += sf;
@@ -5821,7 +5844,7 @@ export function incomeValueAsIs(rec: ParcelRecord, econ: Econ, condition: Condit
     const mkt: Partial<Record<BuiltClass, number>> = {};
     for (const t of street.t) {
       const use = (t.use ?? "office") as BuiltClass;
-      const m = (mkt[use] ??= useRentPsfYr(rec, econ, condition, use, condIdx));
+      const m = (mkt[use] ??= apprRentPsfYr(rec, econ, condition, use, condIdx));
       const yrs = Math.max(0, (t.endM - econ.m) / 12);
       if (!(yrs > 0) || !(m > 0)) continue;
       const annuity = (1 - Math.pow(1 + capY, -yrs)) / capY;
@@ -5835,7 +5858,7 @@ export function incomeValueAsIs(rec: ParcelRecord, econ: Econ, condition: Condit
       const spot = econ.effRentIdx?.[use] ?? econ.rentIdx[use];
       const roll = (econ.inPlaceReal[use] ?? 0) * cpiNow;
       if (!(sf > 0) || !(spot > 0) || !(roll > 0)) continue;
-      const gapPsf = useRentPsfYr(rec, econ, condition, use, condIdx) * (roll / spot - 1);
+      const gapPsf = apprRentPsfYr(rec, econ, condition, use, condIdx) * (roll / spot - 1);
       const yrs = LEASE_TERM_M[use] / 24;
       const annuity = (1 - Math.pow(1 + capY, -yrs)) / capY;
       leaseAdj += sf * useOccupancy(rec, econ, use) * gapPsf * annuity;
@@ -6202,7 +6225,8 @@ function leaseUpMark(
 export function leaseUpGapNoiYr(rec: ParcelRecord, econ: Econ, h: Holding, gapSf: number): number {
   if (!(gapSf > 0)) return 0;
   const cls = rec.class as BuiltClass;
-  const rent = marketRentPsfYr(rec, econ, h.condition, h.condIdx);
+  // the building's own read on its class (apprRentPsfYr), as its stabilised income reads it
+  const rent = marketRentPsfYr(rec, econ, h.condition, h.condIdx) * subjectRentMult(econ, rec, cls, econ.m);
   if (cls === "multifamily") return gapSf * rent * (1 - MGMT_FEE - APT_RESERVE);
   const systemsDone = h.programsDone?.systems !== undefined;
   const opexRecoverPsf = managedOpexPsf(cls, econ, systemsDone, recoverableService(h.service)) * locOpexMult(rec, econ, cls);
@@ -6308,7 +6332,7 @@ export function leaseUpMarkAt(
   //    to let. Same money planDevelopment reserves, on the part still empty.
   const cls = (rec.class as BuiltClass) ?? "office";
   const tiPsf = cls === "office" ? 32 : cls === "retail" ? 22 : cls === "industrial" ? 5 : 7;
-  const lcPsf = apt ? 0 : marketRentPsfYr(rec, econ, condition, condIdx) * 6 * 0.045;
+  const lcPsf = apt ? 0 : marketRentPsfYr(rec, econ, condition, condIdx) * subjectRentMult(econ, rec, rec.class, econ.m) * 6 * 0.045;
   const fill = vacantSf * (tiPsf * econ.costIdx + lcPsf);
   // 2. The income it does not earn on the way there. Space lets in over the
   //    window rather than all at the end, so on average half of what is empty
@@ -6721,6 +6745,29 @@ export function restrikeAppraisal(
   h.yrApprV = Math.round(liveHoldingValue(s, rec, h, parcels));
   h.yrApprY = Math.floor(s.month / 12);
 }
+/**
+ * THE APPRAISAL A NEW LOAN IS SIZED ON (LENDER_APPRAISAL_PLAN.md step 1,
+ * owner 2026-12-12). The year's appraisal (ownedHoldingValueFromRec) stays
+ * the book mark, the statement and the covenant test, struck in January as
+ * the owner set it (2026-12-01). New money is different: a lender orders an
+ * appraisal for every new extension of credit, dated near the closing
+ * [S: 12 CFR 34.43(a) (OCC) and 323.3 (FDIC), FIRREA Title XI; Interagency
+ * Appraisal and Evaluation Guidelines 2010, "the appraisal ... as of a date
+ * near the transaction"]. Without it a building leased up in March
+ * refinanced on January's figure until the next January (lease-mark-probe,
+ * playtest 2026-12-12: +40% signed rent moved the live value 6-7% and refi
+ * proceeds 0 to 0.5%). One function for every borrower: the player's
+ * refinance, balloon, mezz and quotes (debt.ts debtCollateral) and, as the
+ * plan proceeds, the street's (rivals.ts markAsset).
+ *
+ * Seasoning is the caller's (debt.ts REFI_SEASON_M): inside it the desk lends
+ * on the lesser of cost and this appraisal.
+ */
+export function loanAppraisal(
+  s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>,
+): number {
+  return liveHoldingValue(s, rec, h, parcels);
+}
 /** The deed's value on today's market (what January's appraisal strikes). */
 export function liveHoldingValue(
   s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>,
@@ -6846,7 +6893,8 @@ export function ownedValueParts(
   // (Measured without the cap: a one-tenant shop worth $110 a foot carried a
   // third of its value in reserve and sold at 148% of its own listing mark
   // three months later when the tenant renewed.)
-  const roll = rolloverReader && rec.class !== "land" && rec.bldgArea > 0 ? Math.min(rolloverReader(s, rec, h, parcels), v * 0.25) : 0;
+  // renewal odds at the market's ask, as the appraiser reads the roll (appraisalView)
+  const roll = rolloverReader && rec.class !== "land" && rec.bldgArea > 0 ? Math.min(rolloverReader(s, rec, appraisalView(h), parcels), v * 0.25) : 0;
   // A leasehold owns no dirt, so there is no land floor under its mark.
   const out = h.groundRentOut
     ? (roll > 0 ? Math.max(0, v - roll) : v)
@@ -7065,7 +7113,21 @@ export interface HoldingValueParts {
   abate: number; floor: number; tAbPv: number; groundPv: number;
 }
 
-function holdingValueParts(rec: ParcelRecord, econ: Econ, h: Holding, month?: number): HoldingValueParts {
+/** The holding as an appraiser reads it: the owner's ask (stance) at the market. See holdingValueParts. */
+function appraisalView(h: Holding): Holding {
+  return h.stance || h.stanceBy ? { ...h, stance: 0, stanceBy: undefined } : h;
+}
+function holdingValueParts(rec: ParcelRecord, econ: Econ, hOwn: Holding, month?: number): HoldingValueParts {
+  // THE APPRAISER READS THE MARKET, NOT THE OWNER'S ASK (LENDER_APPRAISAL_PLAN.md
+  // step 2, 2026-12-12). Vacant space is let at market rent after the market's
+  // lease-up time, and a roll reverts to market rent, whatever the owner
+  // posts: market rent is "the rental income that a property would most
+  // probably command in the open market" [S: Appraisal Institute, The
+  // Appraisal of Real Estate 15th ed., ch. 23; USPAP Advisory Opinion 30]. The
+  // owner's posture (stance, askPremium) moved the lease-up leg and the flats'
+  // reversion here; the landmark premium stays, because it is what the market
+  // pays for that building. The roll's signed leases are read as they are.
+  const h = appraisalView(hOwn);
   const dirt = (value: number): HoldingValueParts => ({
     value, building: false, noi: 0, capIdx: 0, cap: 0, locPrem: 0, yAll: 0, stab: 0, gapF: 0, gapC: 0, vacN: 0, Df: 0, Dc: 0, Dm: 0,
     blended: value, firstUp: value, marked: value, abate: 0, floor: value, tAbPv: 0, groundPv: 0,
@@ -7199,7 +7261,22 @@ function holdingValueParts(rec: ParcelRecord, econ: Econ, h: Holding, month?: nu
   void leaseUpMark; void inGut;
   const firstUp = asIs !== null ? blended + asIs.weight * Math.max(0, asIs.mark - blended) : blended;
   const marked = firstUp;
-  const freehold = Math.max(floor, marked - abate) + (tAb?.pv ?? 0);
+  // THE AS-IS VALUE IS NET OF THE COST TO CURE (playtest 2026-12-12,
+  // PLAYTEST_STRATEGY.md). A building below the standard grade owes its
+  // deferred maintenance (dev.ts catchUpCapex: the programmes' own prices, the
+  // cheque its owner writes), and every bid on the street already deducted it
+  // (propmarket.ts dealView catchUp, plans.ts ownRead) while this mark did
+  // not: a worn 1943 walk-up appraised at $180K where every buyer and its own
+  // holder read $28K, the same building with two answers. An appraiser's
+  // as-is value is the stabilised value less the cost to cure, the immediate
+  // and short-term needs of the property condition assessment the lender
+  // orders [S: Appraisal Institute, The Appraisal of Real Estate 15th ed.,
+  // ch. 29 (depreciation: deferred maintenance, cost to cure); ASTM E2018].
+  // Not while a programme or a renovation is on site: that cheque is being
+  // written, and its condition arrives when the work is done.
+  const working = !!h.program || (month !== undefined && h.renovatingUntilM !== undefined && month < h.renovatingUntilM);
+  const cure = working ? 0 : catchUpCapex(rec, h.condIdx ?? COND_CENTRE[h.condition] ?? 0.65, econ.costIdx ?? 1, econ.m ?? month ?? 0);
+  const freehold = Math.max(floor, marked - abate - cure) + (tAb?.pv ?? 0);
   // The fee under it is the leased fee on the lot as if vacant — the same
   // bare record the sale was priced on (bareLandRec), so the sale is neutral.
   const bareLot = { ...rec, class: "land" as const, bldgArea: 0, floors: 0, unitsRes: 0, mix: undefined };
@@ -7278,7 +7355,7 @@ export function collateralAsIs(rec: ParcelRecord, econ: Econ, occ: number): numb
     const sf = useRentableSf(rec, use);
     const nat = useOccupancy(rec, econ, use, true);
     const short = Math.max(0, nat - o);
-    gap += sf * short * useRentPsfYr(rec, econ, cond, use);
+    gap += sf * short * apprRentPsfYr(rec, econ, cond, use);
   }
   const use = (rec.class as BuiltClass);
   const income = noiNat / capY - leaseUpLossPv(rec, econ, use, gap);

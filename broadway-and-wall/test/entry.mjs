@@ -24,6 +24,8 @@ export const MODULES = [
   "beliefs",
   // tenantMarket: landlords price their own space, tenants shop (ONE_ECONOMY_PLAN.md step 4).
   "tenantMarket",
+  // subjectRent: each building's own rent, read from its new leases (2026-12-12)
+  "subjectRent",
   "sim", "leasing", "actions", "credit", "value", "dev", "debt", "demand",
   "invariants", "rivals", "sponsor", "mix", "acquire", "comps", "propmarket", "market",
   "zoning", "lotcode", "lotsplit", "lotsplitGeom", "products", "homeprice", "lenders", "proforma", "yourStudy", "workout", "portfolio", "portfoliosale", "auction", "notes",
@@ -68,8 +70,14 @@ export const MODULES = [
   // on space that will not let, which the harness bots have to read rather than
   // guess at. space carries the submarket roll-up.
   "absorption", "space", "bands",
+  // turnover: GROSS_TURNOVER, the movers bands.ts tickBands reads (the Rust port's tables).
+  "turnover",
   // blackswans: the rare city-dating events (fire, surge, capital wave).
   "blackswans",
+  // swans: the level events (off for now: SWANS_OFF), read by the Rust port's tables.
+  "swans",
+  // types: the class and trade tables the Rust port's tables read (SECTOR_CLASSES).
+  "types",
   // inputs: the nation's oil price and the input costs buildings and bids read.
   "inputs",
   // contractors: the named general contractors, their bids and the cost index they make.

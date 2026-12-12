@@ -1,0 +1,417 @@
+//! THE GAME STATE IN RUST (RUST_PORT_PLAN.md phase 2).
+//!
+//! `types.rs` is generated from src/engine/types.ts (tools/rs-types.mjs). The
+//! pieces it is built of are here: a JavaScript number as the state's JSON
+//! carries it, null kept apart from absent, an object used as a map (its keys
+//! in the order JavaScript keeps them), and a typed array as the state's JSON
+//! carries it. `check` reads a state's JSON into the typed state and writes it
+//! back, and reports every value that did not come back (a field types.ts does
+//! not declare, a type that does not hold what the game puts in it).
+pub mod types;
+
+use serde::de::{Deserializer, MapAccess, Visitor};
+use serde::ser::{SerializeMap, Serializer};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::fmt;
+
+/// A JavaScript number. JSON.stringify writes NaN and the infinities as
+/// null; read back, they are NaN here (JSON.parse gives null there).
+#[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd)]
+pub struct JsNum(pub f64);
+impl std::ops::Deref for JsNum { type Target = f64; fn deref(&self) -> &f64 { &self.0 } }
+impl Serialize for JsNum {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        // as JSON.stringify: NaN and the infinities as null, and -0 as 0
+        if self.0 == 0.0 { s.serialize_f64(0.0) } else if self.0.is_finite() { s.serialize_f64(self.0) } else { s.serialize_unit() }
+    }
+}
+impl<'de> Deserialize<'de> for JsNum {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(JsNum(Option::<f64>::deserialize(d)?.unwrap_or(f64::NAN)))
+    }
+}
+
+/// `T | null`: null kept apart from absent (Option<Nullable<T>>).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Nullable<T> { Null, Val(T) }
+impl<T> Nullable<T> {
+    /// The value, or None for null.
+    pub fn val(&self) -> Option<&T> { match self { Nullable::Val(v) => Some(v), Nullable::Null => None } }
+    pub fn val_mut(&mut self) -> Option<&mut T> { match self { Nullable::Val(v) => Some(v), Nullable::Null => None } }
+}
+impl<T: Serialize> Serialize for Nullable<T> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self { Nullable::Null => s.serialize_unit(), Nullable::Val(v) => v.serialize(s) }
+    }
+}
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Nullable<T> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(match Option::<T>::deserialize(d)? { None => Nullable::Null, Some(v) => Nullable::Val(v) })
+    }
+}
+
+/// For a field `x?: T | null`: present and null is `Some(Null)`, as JavaScript keeps it (serde's
+/// own Option reads a null as absent, and the key would be lost on the way back).
+pub fn opt_nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Nullable<T>>, D::Error> {
+    Nullable::<T>::deserialize(d).map(Some)
+}
+
+/// An object used as a map: its entries in the order JavaScript keeps them
+/// (as read; a key set later goes last unless it is an array index).
+#[derive(Clone, Debug, Default)]
+pub struct JsMap<V>(pub Vec<(String, V)>);
+impl<V: Serialize> Serialize for JsMap<V> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let mut m = s.serialize_map(Some(self.0.len()))?;
+        for (k, v) in &self.0 { m.serialize_entry(k, v)?; }
+        m.end()
+    }
+}
+impl<'de, V: Deserialize<'de>> Deserialize<'de> for JsMap<V> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V2<V>(std::marker::PhantomData<V>);
+        impl<'de, V: Deserialize<'de>> Visitor<'de> for V2<V> {
+            type Value = JsMap<V>;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result { f.write_str("an object") }
+            fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<JsMap<V>, A::Error> {
+                let mut out = Vec::with_capacity(a.size_hint().unwrap_or(0));
+                while let Some((k, v)) = a.next_entry::<String, V>()? { out.push((k, v)); }
+                Ok(JsMap(out))
+            }
+        }
+        d.deserialize_map(V2(std::marker::PhantomData))
+    }
+}
+
+/// Whether `k` is an array index as JavaScript orders object keys: the
+/// canonical decimal form of an integer below 2^32 - 1. Such keys come
+/// first, ascending; the rest follow in the order they were set.
+pub fn array_index(k: &str) -> Option<u32> {
+    if k.is_empty() || k.len() > 10 || (k.len() > 1 && k.starts_with('0')) || !k.bytes().all(|b| b.is_ascii_digit()) { return None; }
+    let v: u64 = k.parse().ok()?;
+    if v < 4_294_967_295 { Some(v as u32) } else { None }
+}
+
+impl<V> JsMap<V> {
+    pub fn new() -> Self { JsMap(Vec::new()) }
+    pub fn len(&self) -> usize { self.0.len() }
+    pub fn is_empty(&self) -> bool { self.0.is_empty() }
+    /// `o[k]`
+    pub fn get(&self, k: &str) -> Option<&V> { self.0.iter().find(|(x, _)| x == k).map(|(_, v)| v) }
+    pub fn get_mut(&mut self, k: &str) -> Option<&mut V> { self.0.iter_mut().find(|(x, _)| x == k).map(|(_, v)| v) }
+    /// `o[k] = v`: in place if present, else where JavaScript puts a new key.
+    pub fn set(&mut self, k: &str, v: V) {
+        if let Some(slot) = self.get_mut(k) { *slot = v; return; }
+        match array_index(k) {
+            None => self.0.push((k.to_string(), v)),
+            Some(i) => {
+                let at = self.0.iter().position(|(x, _)| array_index(x).is_none_or(|j| j > i)).unwrap_or(self.0.len());
+                self.0.insert(at, (k.to_string(), v));
+            }
+        }
+    }
+    /// `delete o[k]`
+    pub fn remove(&mut self, k: &str) -> Option<V> {
+        let i = self.0.iter().position(|(x, _)| x == k)?;
+        Some(self.0.remove(i).1)
+    }
+    /// `Object.keys(o)`, in order.
+    pub fn keys(&self) -> impl Iterator<Item = &str> { self.0.iter().map(|(k, _)| k.as_str()) }
+}
+
+/// A typed array: its elements, decoded, of its own element type. The
+/// state's JSON carries one as its constructor's name and its bytes in
+/// base64 (save.ts `b64Of`, test/rs-state.mjs: `{__ta, b64}`); it is read
+/// back to the elements and written out to exactly those bytes again.
+/// `get` reads an element as JavaScript does (a number), `set` writes one as
+/// JavaScript's typed array store converts it (a Float32Array rounds to f32,
+/// the integer arrays wrap as ToInt32 does, a Uint8ClampedArray clamps and
+/// rounds half to even).
+#[derive(Clone, Debug, PartialEq)]
+pub enum TypedArray {
+    F64(Vec<f64>),
+    F32(Vec<f32>),
+    I32(Vec<i32>),
+    U32(Vec<u32>),
+    I16(Vec<i16>),
+    U16(Vec<u16>),
+    I8(Vec<i8>),
+    U8(Vec<u8>),
+    U8C(Vec<u8>),
+    /// A constructor this does not know, or bytes that are not a whole number
+    /// of elements: kept as they came, never read.
+    Raw(String, Vec<u8>),
+}
+
+impl TypedArray {
+    /// The constructor's name, as `{__ta}` carries it.
+    pub fn name(&self) -> &str {
+        match self {
+            TypedArray::F64(_) => "Float64Array", TypedArray::F32(_) => "Float32Array",
+            TypedArray::I32(_) => "Int32Array", TypedArray::U32(_) => "Uint32Array",
+            TypedArray::I16(_) => "Int16Array", TypedArray::U16(_) => "Uint16Array",
+            TypedArray::I8(_) => "Int8Array", TypedArray::U8(_) => "Uint8Array",
+            TypedArray::U8C(_) => "Uint8ClampedArray", TypedArray::Raw(n, _) => n,
+        }
+    }
+    /// `a.length`
+    pub fn len(&self) -> usize {
+        match self {
+            TypedArray::F64(v) => v.len(), TypedArray::F32(v) => v.len(), TypedArray::I32(v) => v.len(),
+            TypedArray::U32(v) => v.len(), TypedArray::I16(v) => v.len(), TypedArray::U16(v) => v.len(),
+            TypedArray::I8(v) => v.len(), TypedArray::U8(v) => v.len(), TypedArray::U8C(v) => v.len(),
+            TypedArray::Raw(..) => 0,
+        }
+    }
+    pub fn is_empty(&self) -> bool { self.len() == 0 }
+    /// `a[i]` (undefined past the end, read as NaN: what arithmetic on it gives).
+    #[inline]
+    pub fn get(&self, i: usize) -> f64 {
+        match self {
+            TypedArray::F64(v) => v.get(i).copied().unwrap_or(f64::NAN),
+            TypedArray::F32(v) => v.get(i).map_or(f64::NAN, |x| *x as f64),
+            TypedArray::I32(v) => v.get(i).map_or(f64::NAN, |x| *x as f64),
+            TypedArray::U32(v) => v.get(i).map_or(f64::NAN, |x| *x as f64),
+            TypedArray::I16(v) => v.get(i).map_or(f64::NAN, |x| *x as f64),
+            TypedArray::U16(v) => v.get(i).map_or(f64::NAN, |x| *x as f64),
+            TypedArray::I8(v) => v.get(i).map_or(f64::NAN, |x| *x as f64),
+            TypedArray::U8(v) | TypedArray::U8C(v) => v.get(i).map_or(f64::NAN, |x| *x as f64),
+            TypedArray::Raw(..) => f64::NAN,
+        }
+    }
+    /// `a[i] = x`: converted as the typed array's store converts it; past the end, nothing.
+    #[inline]
+    pub fn set(&mut self, i: usize, x: f64) {
+        if i >= self.len() { return; }
+        match self {
+            TypedArray::F64(v) => v[i] = x,
+            TypedArray::F32(v) => v[i] = x as f32,
+            TypedArray::I32(v) => v[i] = crate::jsnum::to_int32(x),
+            TypedArray::U32(v) => v[i] = crate::jsnum::to_uint32(x),
+            TypedArray::I16(v) => v[i] = crate::jsnum::to_int32(x) as i16,
+            TypedArray::U16(v) => v[i] = crate::jsnum::to_int32(x) as u16,
+            TypedArray::I8(v) => v[i] = crate::jsnum::to_int32(x) as i8,
+            TypedArray::U8(v) => v[i] = crate::jsnum::to_int32(x) as u8,
+            TypedArray::U8C(v) => v[i] = clamp_u8(x),
+            TypedArray::Raw(..) => {}
+        }
+    }
+    /// `a[i] += x`
+    #[inline]
+    pub fn add(&mut self, i: usize, x: f64) { let v = self.get(i); self.set(i, v + x); }
+
+    /// The elements' bytes, little-endian, as the array's buffer holds them.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        fn le<T: Copy, const N: usize>(v: &[T], f: impl Fn(T) -> [u8; N]) -> Vec<u8> {
+            let mut out = Vec::with_capacity(v.len() * N);
+            for x in v { out.extend_from_slice(&f(*x)); }
+            out
+        }
+        match self {
+            TypedArray::F64(v) => le(v, |x: f64| x.to_le_bytes()),
+            TypedArray::F32(v) => le(v, |x: f32| x.to_le_bytes()),
+            TypedArray::I32(v) => le(v, |x: i32| x.to_le_bytes()),
+            TypedArray::U32(v) => le(v, |x: u32| x.to_le_bytes()),
+            TypedArray::I16(v) => le(v, |x: i16| x.to_le_bytes()),
+            TypedArray::U16(v) => le(v, |x: u16| x.to_le_bytes()),
+            TypedArray::I8(v) => v.iter().map(|x| *x as u8).collect(),
+            TypedArray::U8(v) | TypedArray::U8C(v) => v.clone(),
+            TypedArray::Raw(_, b) => b.clone(),
+        }
+    }
+    /// A typed array of constructor `name` over `b` (`new TA(u8.buffer)`).
+    pub fn from_bytes(name: &str, b: Vec<u8>) -> TypedArray {
+        fn chunks<T, const N: usize>(b: &[u8], f: impl Fn([u8; N]) -> T) -> Vec<T> {
+            b.chunks_exact(N).map(|c| f(c.try_into().unwrap())).collect()
+        }
+        let size = match name {
+            "Float64Array" => 8, "Float32Array" | "Int32Array" | "Uint32Array" => 4,
+            "Int16Array" | "Uint16Array" => 2, "Int8Array" | "Uint8Array" | "Uint8ClampedArray" => 1,
+            _ => return TypedArray::Raw(name.to_string(), b),
+        };
+        if b.len() % size != 0 { return TypedArray::Raw(name.to_string(), b); }
+        match name {
+            "Float64Array" => TypedArray::F64(chunks(&b, f64::from_le_bytes)),
+            "Float32Array" => TypedArray::F32(chunks(&b, f32::from_le_bytes)),
+            "Int32Array" => TypedArray::I32(chunks(&b, i32::from_le_bytes)),
+            "Uint32Array" => TypedArray::U32(chunks(&b, u32::from_le_bytes)),
+            "Int16Array" => TypedArray::I16(chunks(&b, i16::from_le_bytes)),
+            "Uint16Array" => TypedArray::U16(chunks(&b, u16::from_le_bytes)),
+            "Int8Array" => TypedArray::I8(b.iter().map(|x| *x as i8).collect()),
+            "Uint8Array" => TypedArray::U8(b),
+            _ => TypedArray::U8C(b),
+        }
+    }
+}
+
+/// ToUint8Clamp (ECMA-262 7.1.12): NaN to 0, clamped to [0, 255], halves to even.
+fn clamp_u8(x: f64) -> u8 {
+    if x.is_nan() || x <= 0.0 { return 0; }
+    if x >= 255.0 { return 255; }
+    let f = x.floor();
+    if f + 0.5 < x { return (f + 1.0) as u8; }
+    if x < f + 0.5 { return f as u8; }
+    if f % 2.0 == 0.0 { f as u8 } else { (f + 1.0) as u8 }
+}
+
+const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+/// `btoa` over bytes: the standard alphabet, padded with `=`.
+pub fn b64_encode(b: &[u8]) -> String {
+    let mut out = String::with_capacity(b.len().div_ceil(3) * 4);
+    for c in b.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        out.push(B64[(n >> 18) as usize & 63] as char);
+        out.push(B64[(n >> 12) as usize & 63] as char);
+        out.push(if c.len() > 1 { B64[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 2 { B64[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+/// `atob`: the standard alphabet, padding optional, ASCII whitespace skipped.
+pub fn b64_decode(s: &str) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity(s.len() / 4 * 3);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for ch in s.bytes() {
+        let v = match ch {
+            b'A'..=b'Z' => ch - b'A', b'a'..=b'z' => ch - b'a' + 26, b'0'..=b'9' => ch - b'0' + 52,
+            b'+' => 62, b'/' => 63, b'=' => break, b' ' | b'\t' | b'\n' | b'\x0c' | b'\r' => continue,
+            _ => return Err(format!("base64: bad character {:?}", ch as char)),
+        };
+        acc = (acc << 6) | v as u32; bits += 6;
+        if bits >= 8 { bits -= 8; out.push((acc >> bits) as u8); acc &= (1 << bits) - 1; }
+    }
+    Ok(out)
+}
+
+impl Serialize for TypedArray {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let mut m = s.serialize_map(Some(2))?;
+        m.serialize_entry("__ta", self.name())?;
+        m.serialize_entry("b64", &b64_encode(&self.to_bytes()))?;
+        m.end()
+    }
+}
+impl<'de> Deserialize<'de> for TypedArray {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Wire { __ta: String, b64: String }
+        let w = Wire::deserialize(d)?;
+        let b = b64_decode(&w.b64).map_err(serde::de::Error::custom)?;
+        Ok(TypedArray::from_bytes(&w.__ta, b))
+    }
+}
+
+#[cfg(test)]
+mod ta_tests {
+    use super::*;
+    #[test]
+    fn round_trip_and_stores() {
+        for s in ["", "AA==", "AAE=", "AAEC", "/+/+AAAAAAA="] { assert_eq!(b64_encode(&b64_decode(s).unwrap()), s); }
+        let mut a = TypedArray::from_bytes("Uint8ClampedArray", vec![0; 6]);
+        for (i, x) in [0.5, 1.5, 2.5, -3.0, 300.0, f64::NAN].iter().enumerate() { a.set(i, *x); }
+        assert_eq!(a.to_bytes(), vec![0, 2, 2, 0, 255, 0]);
+        let mut b = TypedArray::from_bytes("Int16Array", vec![0; 4]);
+        b.set(0, 40000.0); b.set(1, -1.7);
+        assert_eq!((b.get(0), b.get(1)), (-25536.0, -1.0));
+        let mut c = TypedArray::from_bytes("Float32Array", vec![0; 4]);
+        c.set(0, 0.1);
+        assert_eq!(c.get(0), 0.1f32 as f64);
+        let mut u = TypedArray::from_bytes("Uint8Array", vec![0; 1]);
+        u.set(0, 257.9);
+        assert_eq!(u.get(0), 1.0);
+    }
+}
+
+/// Reads a state's JSON into the typed state and back, and compares the two
+/// as values (numbers by value, objects by their entries). Returns how many
+/// values did not come back, and each kind of miss (its path with map keys
+/// and array indices as `*`), how often, and its first instance.
+pub fn check(text: &str) -> Result<(usize, Vec<(String, usize, String)>), String> { check_as::<types::GameState>(text) }
+
+/// The parcel table (src/data/types.ts ParcelTable: bbl -> ParcelRecord) read and written back, as `check`.
+pub fn check_parcels(text: &str) -> Result<(usize, Vec<(String, usize, String)>), String> { check_as::<JsMap<types::ParcelRecord>>(text) }
+
+thread_local! {
+    /// The city's parcel table, handed over once (lib.rs `parcels_load`): the steps that read lots take it from here.
+    pub static PARCELS: std::cell::RefCell<Option<JsMap<types::ParcelRecord>>> = const { std::cell::RefCell::new(None) };
+}
+/// Reads the parcel table into PARCELS.
+pub fn load_parcels(text: &str) -> Result<usize, String> {
+    let t: JsMap<types::ParcelRecord> = serde_json::from_str(text).map_err(|e| format!("parcels: {e}"))?;
+    let n = t.len();
+    PARCELS.with(|p| *p.borrow_mut() = Some(t));
+    crate::month::lots::forget_table();
+    crate::month::demand::forget_table();
+    Ok(n)
+}
+
+fn check_as<T: serde::de::DeserializeOwned + Serialize>(text: &str) -> Result<(usize, Vec<(String, usize, String)>), String> {
+    let orig: Value = serde_json::from_str(text).map_err(|e| format!("json: {e}"))?;
+    let typed: T = serde_json::from_str(text).map_err(|e| {
+        let at = text.lines().take(e.line().saturating_sub(1)).map(|l| l.len() + 1).sum::<usize>() + e.column().saturating_sub(1);
+        let lo = text.floor_char_boundary(at.saturating_sub(160));
+        let hi = text.ceil_char_boundary((at + 40).min(text.len()));
+        format!("typed: {e}\n      ...{}<<HERE>>{}", &text[lo..text.floor_char_boundary(at.min(text.len()))], &text[text.floor_char_boundary(at.min(text.len()))..hi])
+    })?;
+    let back = serde_json::to_value(&typed).map_err(|e| format!("write: {e}"))?;
+    let mut kinds: Vec<(String, usize, String)> = Vec::new();
+    let mut n = 0;
+    compare(&orig, &back, &mut String::from("$"), &mut kinds, &mut n);
+    kinds.sort_by(|a, b| b.1.cmp(&a.1));
+    Ok((n, kinds))
+}
+
+/// A path's kind: map keys that are numbers, and array indices, as `*`.
+fn kind_of(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for seg in path.split('.') {
+        if !out.is_empty() { out.push('.'); }
+        let (head, rest) = match seg.find('[') { Some(i) => (&seg[..i], &seg[i..]), None => (seg, "") };
+        if !head.is_empty() && head.bytes().all(|b| b.is_ascii_digit()) { out.push('*'); } else { out.push_str(head); }
+        let mut in_idx = false;
+        for c in rest.chars() {
+            match c { '[' => { in_idx = true; out.push_str("[*]"); } ']' => in_idx = false, _ if in_idx => {}, _ => out.push(c) }
+        }
+    }
+    out
+}
+
+fn note(kinds: &mut Vec<(String, usize, String)>, n: &mut usize, path: &str, what: String) {
+    *n += 1;
+    let k = kind_of(path);
+    match kinds.iter_mut().find(|x| x.0 == k) {
+        Some(x) => x.1 += 1,
+        None => kinds.push((k, 1, format!("{path}: {what}"))),
+    }
+}
+
+fn compare(a: &Value, b: &Value, path: &mut String, out: &mut Vec<(String, usize, String)>, n: &mut usize) {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            for (k, va) in x {
+                let len = path.len();
+                path.push('.'); path.push_str(k);
+                match y.get(k) {
+                    Some(vb) => compare(va, vb, path, out, n),
+                    None => note(out, n, path, format!("lost (not in types.ts): {}", short(va))),
+                }
+                path.truncate(len);
+            }
+            for (k, v) in y { if !x.contains_key(k) { note(out, n, &format!("{path}.{k}"), format!("added: {}", short(v))); } }
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            if x.len() != y.len() { note(out, n, path, format!("length {} -> {}", x.len(), y.len())); return; }
+            for (i, (va, vb)) in x.iter().zip(y).enumerate() {
+                let len = path.len();
+                path.push_str(&format!("[{i}]"));
+                compare(va, vb, path, out, n);
+                path.truncate(len);
+            }
+        }
+        (Value::Number(x), Value::Number(y)) => { if x.as_f64() != y.as_f64() { note(out, n, path, format!("{x} -> {y}")); } }
+        _ => { if a != b { note(out, n, path, format!("{} -> {}", short(a), short(b))); } }
+    }
+}
+
+fn short(v: &Value) -> String { let s = v.to_string(); if s.len() > 60 { format!("{}…", &s[..s.floor_char_boundary(60)]) } else { s } }

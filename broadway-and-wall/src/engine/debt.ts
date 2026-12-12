@@ -10,8 +10,8 @@ import { logBooks, logPrincipal, monthLabel, cloneState, memoCheck } from "./typ
 import { openWorkout, balloonCure } from "./workout";
 import { lenderAppetite, PRIOR_EL, deskPxOf, parentOf } from "./lenders";
 import {
-  ownedHoldingNoiYrFromRec, ownedHoldingValue, ownedContractNoiYr,
-  ownedHoldingValueFromRec, proFormaNOIYr, capRateFor,
+  ownedHoldingNoiYrFromRec, ownedContractNoiYr,
+  ownedHoldingValueFromRec, proFormaNOIYr, capRateFor, loanAppraisal,
   isVacantLandLoanCollateral,
 } from "./value";
 import { walt } from "./leasing";
@@ -890,9 +890,12 @@ export function underwritingStandards(s: GameState): number {
   // every month: banks' advances sat at 55-60% with 2-3x coverage in
   // ordinary years. Now the window is the index against its trailing mean.
   const window = clampSigned((ci - (s.econ.creditIdxMean ?? 1.0)) / 0.22);
-  // appetite runs 0-1.15: the whole street flush is +1, the street at 0.65 is −1
+  // appetite runs 0-1 (an ordinary year's credit at 1, lenders.ts): the whole
+  // street at its ordinary is +1, the street at half of it −1 — the shape it
+  // had over 0.65-1.15, moved with the appetite's top (1, not the old 1.15
+  // rail; LENDER_APPRAISAL_PLAN.md step 6)
   const app = s.bankApp ?? 0.9;
-  const balance = clampSigned((app - 0.90) / 0.25);
+  const balance = clampSigned((app - 0.75) / 0.25);
   // AND THE OUTLOOK, which is the reason loan officers give most. Asked why
   // they tightened, banks in the Fed's survey cite "a less favorable or more
   // uncertain economic outlook" ahead of their own capital or the market's
@@ -3115,7 +3118,7 @@ export function mezzQuote(s: GameState, parcels: ParcelTable, bbl: string): Mezz
   if (!productOpen(s, product) || !windowOpen(s, product)) {
     return { ...empty, why: "Cordage will not look at mezz for you right now." };
   }
-  const value = ownedHoldingValueFromRec(s, rec, h, parcels);
+  const value = loanAppraisal(s, rec, h, parcels);   // new money: the day's appraisal
   // the stack tops out where the slice behind this senior loses what the fund budgets (deskAdvance)
   const room = Math.max(0, value * statedLtv(s, product, rec.class, h.condition, false, value > 0 ? h.loan.balance / value : 0).ltv - h.loan.balance);
   const principal = Math.floor(room / 25_000) * 25_000;
@@ -3184,7 +3187,7 @@ function placeMezzUncapped(
     sweep: false,
     cleanQs: 0,
     originM: next.month,
-    origValue: Math.round(ownedHoldingValueFromRec(next, rec, h, parcels)),
+    origValue: Math.round(loanAppraisal(next, rec, h, parcels)),
   };
   bumpLenderRel(next, "Cordage Debt Partners", 2);
   next.creditRec = noteLoanClosed(next, next.creditRec, q.termM);
@@ -3410,7 +3413,10 @@ export function debtCollateral(
   costCap?: number;
 } {
   const vacantDirt = isVacantLandLoanCollateral(s, h, rec);
-  const appraised = ownedHoldingValue(s, parcels, h);
+  // NEW MONEY IS SIZED ON AN APPRAISAL OF THE DAY (value.ts loanAppraisal);
+  // every caller here sizes a loan: the balloon's ladder and its forecast, the
+  // Refi card's quotes, the refinance itself.
+  const appraised = loanAppraisal(s, rec, h, parcels);
   // SEASONING. A desk asked to refinance a building bought months ago at well
   // under its appraisal lends on what the borrower paid until the hold has
   // seasoned: the value jump on a short hold has to be proved by income and
@@ -3864,3 +3870,6 @@ function refinanceUncapped(s: GameState, parcels: ParcelTable, bbl: string, prod
   sweepLocIdleCash(next, { announce: true });
   return { s: next };
 }
+
+/** For the Rust port (tools/rs-tables.mjs): the desks' risk model's constants, read where they are defined. */
+export const DEBT_K = { NATIONAL_PROPERTY_VOL, PRIOR_YEARS, RECOVERY, IDIO_VOL, NATIONAL_LAND_VOL, REPAIRS_HOLDBACK };

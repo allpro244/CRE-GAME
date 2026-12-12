@@ -1,0 +1,360 @@
+// THE ENGINE'S CONSTANT TABLES IN RUST, GENERATED (RUST_PORT_PLAN.md phase 3).
+//
+// The month's steps read tables the TypeScript holds as data — the 68
+// industries, the trades' map onto them, what households' spending buys.
+// Copying them by hand is how a port drifts: this reads them from the engine
+// bundle (test/.engine.mjs, `pnpm engine`) and writes them as Rust constants
+// in engine-rs/src/month/tables.rs, every number as the shortest decimal that
+// reads back to the same double, every object as (key, value) pairs in
+// JavaScript's key order.
+//
+//   node tools/rs-tables.mjs           write tables.rs
+//   node tools/rs-tables.mjs --check   fail if tables.rs is not what the engine holds
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const OUT = join(ROOT, "engine-rs/src/month/tables.rs");
+const E = await import(join(ROOT, "test/.engine.mjs"));
+
+/** The tables: a Rust name, and the value (read from the engine). */
+const TABLES = [
+  ["SECTORS", E.SECTORS],
+  ["INDUSTRY_VOL", E.INDUSTRY_VOL],
+  ["INDUSTRY_LABEL", E.INDUSTRY_LABEL],
+  ["INDUSTRY_IDS", E.INDUSTRY_IDS],
+  // what the cause ledger reads of an industry: its label
+  ["INDUSTRY_LABELS", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].label)],
+  ["TRADE_TO_INDUSTRY", E.TRADE_TO_INDUSTRY],
+  ["SPEND_BRIDGE", E.SPEND_BRIDGE],
+  ["NAT_TREND_HALF_Y", E.NAT_TREND_HALF_Y],
+  // an industry's national trend, by index (INDUSTRY_IDS order), and their mean
+  ["NAT_TREND", E.INDUSTRY_IDS.map((id) => E.NAT_TREND[id])],
+  ["NAT_TREND_MEAN", E.NAT_TREND_MEAN],
+  ["CAT_WORD", E.CAT_WORD],
+  ["RENT_BASE", E.RENT_BASE],
+  ["WAGE_SHARE", E.WAGE_SHARE],
+  ["AGGLOM", E.AGGLOM],
+  ["MOM_UNITS", E.MOM_UNITS],
+  ["PKG_EASE", E.PKG_EASE],
+  ["CREDIT_SHUT", E.CREDIT_SHUT],
+  ["APPR_ALPHA_Q", E.APPR_ALPHA_Q],
+  ["PLAN_LEAD_M", E.PLAN_LEAD_M],
+  ["RUMORS", E.RUMORS],
+  ["CYCLE_WIN_M", E.CYCLE_WIN_M],
+  ["CYCLE_PHASE_MIN_M", E.CYCLE_PHASE_MIN_M],
+  ["RECESSION_DEPTH", E.RECESSION_DEPTH],
+  ["SWANS_OFF", E.SWANS_OFF],
+  // the trades' books (market.ts FIRM_PROFILE), its numbers; where a trade sits is FIRM_SPACE
+  ["FIRM_PROFILE", Object.fromEntries(Object.entries(E.FIRM_PROFILE).map(([k, p]) => [k, Object.fromEntries(Object.entries(p).filter(([, v]) => typeof v === "number"))]))],
+  ["FIRM_SPACE", Object.fromEntries(Object.entries(E.FIRM_PROFILE).map(([k, p]) => [k, p.space]))],
+  ["LENDER_COVER", E.LENDER_COVER],
+  ["SF_PER_JOB", E.SF_PER_JOB],
+  // an industry's space, by index (INDUSTRY_IDS order), and what a shed tenant's books read of it
+  ["INDUSTRY_SPACE", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].space)],
+  ["INDUSTRY_SF_PER_WORKER", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].sfPerWorker)],
+  ["INDUSTRY_OUT_PER_WORKER_K", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].outPerWorkerK)],
+  ["INDUSTRY_GOS", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].gos)],
+  // tenantBooks.ts
+  ["SHED_RENT_PSF_2023", E.SHED_RENT_PSF_2023],
+  // value.ts / plates.ts: the lot as the city reads it (resolveRec)
+  ["DRIFT_LOGIT_PER_PT", E.DRIFT_LOGIT_PER_PT],
+  ["CORE_STAIRS_SF", E.CORE_STAIRS_SF],
+  ["CORE_LIFT_SF", E.CORE_LIFT_SF],
+  ["REF_PLATE_SF", E.REF_PLATE_SF],
+  ["SITE_FILL_PREMIUM", E.SITE_FILL.premium],
+  ["SITE_FILL_REACH_M", E.SITE_FILL.reachM],
+  ["COMP_RADIUS_M", E.COMP_RADIUS_M],
+  ["M_PER_DEG_LAT", E.M_PER_DEG_LAT],
+  ["CELL_DEG", E.CELL_DEG],
+  ["ANCHORED_LOT_MIN_SF", E.ANCHORED_LOT_MIN_SF],
+  ["ANCHOR_RADII", E.ANCHOR_RADII],
+  ["MARKET_NORM_SF", E.MARKET_NORM_SF],
+  // value.ts: a building's rent and occupancy (useRentPsfYr, useOccupancy)
+  ["PLATE_RENT_BETA", E.PLATE_RENT_BETA],
+  ["SPEC_RENT_SLOPE", E.SPEC_RENT_SLOPE],
+  ["SCORE_LOC_WEIGHT", E.SCORE_LOC_WEIGHT],
+  ["CONDITION_RENT_MULT", E.CONDITION_RENT_MULT],
+  ["COND_CENTRE", E.COND_CENTRE],
+  ["COND_BANDS", E.COND_BANDS],
+  ["LOC_SPREAD_EXP", Object.fromEntries(Object.entries(E.LOC_RENT_SPREAD).map(([k, v]) => [k, v.exp]))],
+  ["LOC_SPREAD_MAX", Object.fromEntries(Object.entries(E.LOC_RENT_SPREAD).map(([k, v]) => [k, v.max]))],
+  ["LOC_SPREAD_MIN", Object.fromEntries(Object.entries(E.LOC_RENT_SPREAD).map(([k, v]) => [k, v.min]))],
+  ["REF_SHOP_DEPTH_FT", E.REF_SHOP_DEPTH_FT],
+  ["SHOP_DEPTH_FT", Object.fromEntries(Object.entries(E.PRODUCT_TYPES).filter(([, p]) => p.shopDepthFt).map(([k, p]) => [k, p.shopDepthFt]))],
+  ["PRODUCT_KEYS", E.PRODUCT_KEYS],
+  ["DEMAND_GAMMA", E.VALUE_DEMAND_GAMMA],
+  // demand.ts (tickDemand) and the city's public works (citygov.ts cityFundsWork)
+  ...Object.entries(E.DEMAND_K),
+  ["TRADE_AFFINITY", E.TRADE_AFFINITY],
+  ["WORK_KIND_LO", Object.fromEntries(Object.entries(E.WORK_KINDS).map(([k, v]) => [k, v.lo]))],
+  ["WORK_KIND_SPAN", Object.fromEntries(Object.entries(E.WORK_KINDS).map(([k, v]) => [k, v.span]))],
+  ["WORK_KIND_SIGMA", Object.fromEntries(Object.entries(E.WORK_KINDS).map(([k, v]) => [k, v.sigma]))],
+  ["WORK_KIND_BUILD_M", Object.fromEntries(Object.entries(E.WORK_KINDS).map(([k, v]) => [k, v.buildM]))],
+  ["WORK_COST", E.WORK_COST],
+  // beliefs.ts (tickBeliefs)
+  ...Object.entries(E.BELIEFS_K),
+  ["WORK_CITY_SHARE", E.WORK_CITY_SHARE],
+  ["SHED_MARGIN", E.SHED_MARGIN],
+  ["Z_RHO", E.Z_RHO],
+  ["Z_SIG", E.Z_SIG],
+  ["Z_GRADE", E.Z_GRADE],
+  ["CASH_KEEP_M", E.CASH_KEEP_M],
+  ["GRADE", E.GRADE],
+  ["STREET_GRADE_SF", E.STREET_GRADE_SF],
+  ["STREET_PER_COHORT", E.STREET_PER_COHORT],
+  ["BACKGROUND_FAIL", E.BACKGROUND_FAIL],
+  ["SECTOR_CLASSES", E.SECTOR_CLASSES],
+  // contractors.ts, and the costs a tender is priced on (value.ts)
+  ...["OHP", "BID_SLOPE", "BID_SD", "OVERHEAD", "MAINT_NET", "CAPITAL_YEARS", "INDEX_RHO", "SHARE_TAU_M", "CREW_LEAVE", "N_GC", "ENTRANT_SHARE",
+    "BOND_MULT", "TRAVEL", "SITE_TEAM_TRAVEL", "OUT_OF_TOWN", "OUT_OF_TOWN_NAME", "GC_JOB_SF", "JOB_MONTHS", "NAMES", "EXP_LOADS",
+    "HARD_COST_PSF", "SOFT_COST", "CONTINGENCY", "SITE_COST_TERM_M"].map((k) => [k, E[k]]),
+  // bands.ts tickBands: the street by quality, and the band reads it takes (tenantMarket.ts)
+  ["N_BANDS", E.N_BANDS],
+  ["DEFAULT_SHARE", E.DEFAULT_SHARE],
+  ["BAND_RENT_TAU", E.BAND_RENT_TAU],
+  ["GROSS_TURNOVER", E.GROSS_TURNOVER],
+  // propmarket.ts: the appraisers' land index (tickLandRead)
+  ["TAPE_MONTHS", E.TAPE_MONTHS],
+  ["MIN_EVIDENCE", E.MIN_EVIDENCE],
+  ["RIDGE", E.RIDGE],
+  ["LAND_Q0", E.LAND_Q0],
+  ["Q_PRIOR_YRS", E.Q_PRIOR_YRS],
+  // propmarket.ts the cap-rate read-out (tickCapRead), value.ts the price of a submarket's risk
+  ["CAP_Q0", E.CAP_Q0],
+  ["HUBER_K", E.HUBER_K],
+  ["HUBER_PSI2", E.HUBER_PSI2],
+  ["CAP_REF_X", E.CAP_REF_X],
+  ["CAP_CLASS_WORD", E.CLASS_WORD],
+  ["LOC_MEMORY_M", E.LOC_MEMORY_M],
+  ["LOC_YEAR_M", E.LOC_YEAR_M],
+  ["RISK_PRICE", E.RISK_PRICE],
+  // economy.ts, the firm books' month (tickEconomy, economyToEngine): each industry's lines, by index
+  ["IO_A_FLAT", E.INDUSTRY_IDS.flatMap((id) => [...E.IO_A[id]])],
+  ["IO_ROW_SUM", E.INDUSTRY_IDS.map((id) => E.IO_ROW_SUM[id])],
+  ["INDUSTRY_PRIMARY", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].primary)],
+  ["INDUSTRY_RENT", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].rent)],
+  ["INDUSTRY_COMP", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].comp)],
+  ["INDUSTRY_PROD_TAX", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].prodTax)],
+  ["INDUSTRY_WAGE_REL", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].wageRel)],
+  ["INDUSTRY_FOREIGN_IMPORT", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].foreignImport)],
+  ["INDUSTRY_WHERE", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].where)],
+  ["INDUSTRY_GROUP", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].group)],
+  ["INDUSTRY_OFF_FLOOR", E.INDUSTRY_IDS.map((id) => E.OFF_FLOOR[id])],
+  ["INDUSTRY_REMOTE", E.INDUSTRY_IDS.map((id) => E.REMOTE[id])],
+  ["INDUSTRY_FLOOR", E.INDUSTRY_IDS.map((id) => E.floorOf(id))],
+  ["INDUSTRY_CYCLE_BETA", E.INDUSTRY_IDS.map((id) => E.CYCLE_BETA[id])],
+  // the trade whose books an industry's firms keep ("" for a city department: no lender)
+  ["INDUSTRY_FINANCE_LIKE", E.INDUSTRY_IDS.map((id) => E.FINANCE_LIKE[id] ?? "")],
+  // the care industries and each one's share of a health dollar, [index, share] in HEALTH_SPLIT's order
+  ["IND_HEALTH", Object.entries(E.HEALTH_SPLIT).map(([k, w]) => [E.INDUSTRY_INDEX[k], w])],
+  ["IND_GOV", E.INDUSTRY_INDEX[E.IND_ID_GOV]],
+  ["IND_CON", E.INDUSTRY_INDEX[E.IND_ID_CON]],
+  ["IND_INS", E.INDUSTRY_INDEX[E.IND_ID_INS]],
+  ["IND_ONLINE", E.INDUSTRY_INDEX[E.IND_ID_ONLINE]],
+  ["IND_RETAIL", E.RETAIL_IDS.map((k) => E.INDUSTRY_INDEX[k])],
+  ["SPEND_SHARE", E.SPEND_SHARE],
+  ["PAY_SPLIT", E.PAY_SPLIT],
+  ["PROD_TAX_LOCAL", E.PROD_TAX_LOCAL],
+  ["CORP_TAX", E.CORP_TAX],
+  ["LOCAL_OWNER_SHARE", E.LOCAL_OWNER_SHARE],
+  ["COMP_PER_WORKER_2023", E.COMP_PER_WORKER_2023],
+  ["REPAIR_PER_COMMERCIAL_RENT", E.REPAIR_PER_COMMERCIAL_RENT],
+  ["REPAIR_PER_FLAT_RENT", E.REPAIR_PER_FLAT_RENT],
+  ["REPAIR_OWNER_PER_VALUE_YR", E.REPAIR_OWNER_PER_VALUE_YR],
+  ["OIL_PRICE_2000", E.OIL_PRICE_2000],
+  ["FED_HEALTH_PER_PERSON_2023", E.FED_HEALTH_PER_PERSON_2023],
+  ["MLR", E.MLR],
+  ["NAT_SALES_PER_GAP", E.NAT_SALES_PER_GAP],
+  ["WAGE_CURVE", E.WAGE_CURVE],
+  ["WAGE_GAP_HALF_M", E.WAGE_GAP_HALF_M],
+  ["ECON_CASH_KEEP_M", E.ECON_CASH_KEEP_M],
+  ["PAYOUT_M", E.PAYOUT_M],
+  ["DEBT_ADJ_M", E.DEBT_ADJ_M],
+  ["TENDER_M", E.TENDER_M],
+  ["LINK_SHARE", E.LINK_SHARE],
+  ["CUSTOMER_CAP", E.CUSTOMER_CAP],
+  ["RENT_SHARE", E.RENT_SHARE],
+  ["PRICE_DUR_M", E.PRICE_DUR_M],
+  ["PRICE_DEMAND", E.PRICE_DEMAND],
+  ["COST_PER_HIRE_M", E.COST_PER_HIRE_M],
+  ["NAT_OPEN_RATE", E.NAT_OPEN_RATE],
+  ["Q_DEP", E.Q_DEP],
+  ["AGGLOM_ELAST", E.AGGLOM_ELAST],
+  // what building costs (value.ts): a class's hard cost, its construction type at three floors (economy.ts buildingSpend), soft cost and contingency
+  ["CONSTRUCTION_TYPE_MULT_3", Object.fromEntries(E.BUILT_CLASSES.map((k) => [k, E.constructionTypeMult(k, 3)]))],
+  ["BUILD_MONTHS", E.BUILD_MONTHS],
+  // households.ts: the register's codes, its taxes and its unemployment insurance
+  ["MATCH_ETA", E.MATCH_ETA],
+  ["Q_FILL", E.Q_FILL],
+  ["TEN_RENT", E.TEN_RENT],
+  ["TEN_OWN", E.TEN_OWN],
+  ["TEN_MAINLAND", E.TEN_MAINLAND],
+  ["EMP_NONE", E.EMP_NONE],
+  ["EMP_UNEMP", E.EMP_UNEMP],
+  ["EMP_OTHER", E.EMP_OTHER],
+  ["EMP_RETIRED", E.EMP_RETIRED],
+  ["EMP_OFF", E.EMP_OFF],
+  ["IND_NONE", E.IND_NONE],
+  ["UI_REPLACE", E.UI_REPLACE],
+  ["UI_MONTHS", E.UI_MONTHS],
+  ["STATE_LOCAL_TAX", E.STATE_LOCAL_TAX],
+  ["TAX_Z", E.TAX_Z],
+  ["TAX_RATES", E.TAX_RATES],
+  ["INCOME_SIGMA", E.INCOME_SIGMA],
+  ["TAX_INS", E.TAX_INS],
+  ["HH_INCOME_REF", E.HH_INCOME_REF],
+  // the city's month (market.ts tickEcon)
+  ...["TFP_SD", "TFP_TAU_M", "CAPITAL_SHARE", "HEADSHIP_TREND", "HEADSHIP_JOBS", "NAT_JOB_TREND", "ONLINE_TECH", "ONLINE_COST",
+    "ONLINE_0", "ONLINE_REACH", "ONLINE_REACH_BY", "ONLINE_GROCERY_W", "MANUF_FX", "ONLINE_SHED", "OPENING_UNEMP", "CREDIT_MEMORY_M",
+    "LEASE_ROLL", "OPENING_VAC", "CITY_STOCK", "TURNOVER_YR", "SEARCH_AT_PARITY", "MAKE_READY_M", "RENT_Q", "MIN_NEW",
+    "RENT_COMP_WINDOW_M", "CONC_DEPTH", "SECTOR_LABEL", "SHED_MOVE", "DEMISABLE", "SUBLET_MAX", "SUBLET_TAU", "DEMAND_FORM_M",
+    "MOVE_IN_M", "MOVE_OUT_M", "MATERIALS_OIL", "VOL_WINDOW_M", "VOL_MIN_M", "VOL_OPENING_M"].map((k) => [k, E[k]]),
+  // the nation's month (market.ts tickNation, spendNation, tickHouseholds, the bank)
+  ...["SUPPLY_SHARE", "WAGE_CHANGE_SD", "EASE_LAG_M", "NAT_U_STAR", "DEFLATION_FLOOR", "CRED_PER_EASY_PT", "CRED_PER_WINDOW",
+    "CRED_PER_GAP", "CRED_RECESSION_WRITEOFF", "CRED_TREND_M", "REC_DROP", "CORP_FLOAT", "CORP_LADDER_M", "SPREAD_U",
+    "SPREAD_U_MEAN", "OKUN", "U_UP_SPEED", "U_DOWN_SPEED", "CAPACITY_LINEAR", "CAPACITY_CEILING", "HPI_UC_ELAST",
+    "HPI_CHASE_M", "FOMC", "INDEX_HORIZON_M", "RULE_GAP_RHO", "RULE_DEV_RHO", "CHAIR_NAMES"].map((k) => [k, E[k]]),
+  // the nation's spending and the rest of the world, one constant a field (DEM_C0, ROW_RHO, ...)
+  ...Object.entries(E.DEM).map(([k, v]) => [`DEM_${k}`, v]),
+  ...Object.entries(E.ROW).map(([k, v]) => [`ROW_${k}`, v]),
+  // firmMind.ts: a firm's founding mind (foundMind), the capital table by field (a missing hold or life is [])
+  ...["basis", "premium", "ltv", "hold", "life", "build", "plans", "land", "worn"].map((f) => [`CAPITAL_${f.toUpperCase()}`, Object.fromEntries(Object.entries(E.MIND_K.CAPITAL).map(([k, row]) => [k, row[f] ?? []]))]),
+  ["GC_FEE", E.MIND_K.GC_FEE],
+  ["MIND_GIVEN", E.MIND_K.GIVEN],
+  ["MIND_SURNAME", E.MIND_K.SURNAME],
+  ["MIND_ROLES", E.MIND_K.ROLES],
+  ["MIND_FROM", E.MIND_K.FROM],
+  ["AGE_MIN", E.MIND_K.AGE_MIN],
+  ["AGE_MEAN", E.AGE_MEAN],
+  ["AGE_SD", E.AGE_SD],
+  ["RETIRE_AGE", E.RETIRE_AGE],
+  ["FORECAST_H_M", E.FORECAST_H_M],
+  ["GAP_CLOSE_YR", E.GAP_CLOSE_YR],
+  // pricing.ts / lenders.ts: the desks' price law (deskPricing, liveSpread) and the line's coupon (credit.ts locRate)
+  ["LENDER_KIND", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.kind]))],
+  ["LENDER_CAPITAL_RATIO", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.capitalRatio]))],
+  ["LENDER_WHOLESALE", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.wholesale]))],
+  ["LENDER_PARENT", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).filter(([, v]) => v.parent !== undefined).map(([k, v]) => [k, v.parent]))],
+  ["LENDER_UNINSURED", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).filter(([, v]) => v.uninsured !== undefined).map(([k, v]) => [k, v.uninsured]))],
+  ["BOOK_SPREAD", E.LENDERS_K.BOOK_SPREAD],
+  ["NORMAL_NIM", E.LENDERS_K.NORMAL_NIM],
+  ["LENDER_OPEX_PCT", E.LENDERS_K.OPEX_PCT],
+  ["EQUITY_BETA", E.LENDERS_K.EQUITY_BETA],
+  ["EQUITY_PREMIUM_PTS", E.LENDERS_K.EQUITY_PREMIUM_PTS],
+  ["DEPOSIT_LDR", E.LENDERS_K.LDR],
+  ["LIQ_TARGET", E.LENDERS_K.LIQ_TARGET],
+  ["RATE_PULL", E.LENDERS_K.RATE_PULL],
+  ["STICKY", E.LENDERS_K.STICKY],
+  ["DE_NOVO_CAPITAL", E.LENDERS_K.DE_NOVO_CAPITAL],
+  ["BANK_CRE_SHARE", E.BANK_CRE_SHARE],
+  ["BILL_FUNDS_GAP_PCT", E.BILL_FUNDS_GAP_PCT],
+  ["CONSTRUCTION_LENDER", E.CONSTRUCTION_LENDER],
+  // debt.ts PRODUCTS, a row each: id, lender, floating, termM, ioM, amortYears, maxLTV, minDSCR, debtYield,
+  // minLoan (0 none), maxLoan (0 none), window, bridge, mezz, minCondition ("" none), classes ("," joined, "" any)
+  ["PRODUCT_ROWS", E.PRODUCTS.map((p) => [p.id, p.lender, !!p.floating, p.termM, p.ioM, p.amortYears, p.maxLTV, p.minDSCR, p.debtYield,
+    p.minLoan ?? 0, p.maxLoan ?? 0, !!p.window, !!p.bridge, !!p.mezz, p.minCondition ?? "", (p.classes ?? []).join(",")])],
+  ["NATIONAL_PROPERTY_VOL", E.DEBT_K.NATIONAL_PROPERTY_VOL],
+  ["RISK_PRIOR_YEARS", E.DEBT_K.PRIOR_YEARS],
+  ["RECOVERY", E.DEBT_K.RECOVERY],
+  ["IDIO_VOL", E.DEBT_K.IDIO_VOL],
+  ["NATIONAL_LAND_VOL", E.DEBT_K.NATIONAL_LAND_VOL],
+  ["REPAIRS_HOLDBACK", E.DEBT_K.REPAIRS_HOLDBACK],
+  ["STAB_LTV", E.STAB_LTV],
+  ["SUBJECT_TERMS", Object.entries(E.SUBJECT_TERMS).map(([k, t]) => [k, t.pb, t.r, t.rho])],
+  ["CONDUIT_PRODUCT_LENDER", E.PRODUCTS.find((p) => p.window)?.lender ?? ""],
+  ["PRODUCT_LENDER", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.lender]))],
+  ["LENDER_NAMES", E.lenderNames()],
+  ["LENDING_OPEX_PCT", E.LENDERS_K.LENDING_OPEX_PCT],
+  ["LENDER_TAX_RATE", E.LENDERS_K.TAX_RATE],
+  ["WHOLESALE_SPREAD", E.LENDERS_K.WHOLESALE_SPREAD],
+  ["RISK_WEIGHT", E.LENDERS_K.RISK_WEIGHT],
+  ["HURDLE", E.LENDERS_K.HURDLE],
+  ["PRIOR_EL", E.PRIOR_EL],
+  ["HARBOR_LENDER", E.productById("harbor").lender],
+  ["SPONSOR_MEMORY_M", E.SPONSOR_MEMORY_M],
+  // fund.ts: the player's fund (tickFund)
+  ["FUND_BORROW_CAP", E.FUND_BORROW_CAP],
+  ["FUND_EXTENSION_M", E.FUND_EXTENSION_M],
+  ["FUND_LP_REVIEW_M", E.FUND_LP_REVIEW_M],
+  ["FUND_RESERVE_FLOOR", E.FUND_RESERVE_FLOOR],
+  // value.ts: a building's income and value (noiYr, capRateFor, incomeValueAsIs)
+  ["OPEX_CONTROLLABLE", E.OPEX_CONTROLLABLE],
+  ["OPEX_FIXED", E.OPEX_FIXED],
+  ["OPEX_MIX_LABOUR", Object.fromEntries(Object.entries(E.OPEX_MIX).map(([k, v]) => [k, v.labour]))],
+  ["OPEX_MIX_ENERGY", Object.fromEntries(Object.entries(E.OPEX_MIX).map(([k, v]) => [k, v.energy]))],
+  ["OPEX_MIX_REPAIRS", Object.fromEntries(Object.entries(E.OPEX_MIX).map(([k, v]) => [k, v.repairs]))],
+  ["SERVICE_MARKET_OPEX", E.serviceSpec(undefined).opex],
+  ["RECOVERY_RATE", E.RECOVERY_RATE],
+  ["TAX_RATE", E.TAX_RATE],
+  ["MGMT_FEE", E.MGMT_FEE],
+  ["LEASE_TERM_M", E.LEASE_TERM_M],
+  ["START_YEAR", E.START_YEAR],
+  ["OPEX_LOC_ELASTICITY", E.OPEX_LOC_ELASTICITY],
+  ["LEASE_UP_YEARS_APT", E.LEASE_UP_YEARS(true)],
+  ["LEASE_UP_YEARS_COMM", E.LEASE_UP_YEARS(false)],
+  // streetRolls.ts / leasing.ts: the street's sync (syncStreetRolls, streetLease)
+  ["FLOOR_DEFAULT", E.FLOOR_DEFAULT],
+  ["COMMERCIAL_SUITE_MIN", E.COMMERCIAL_SUITE_MIN],
+  ["DEFAULT_BUMP_PCT", E.DEFAULT_BUMP_PCT],
+];
+for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
+
+/** A double as a Rust literal that reads back to the same double. */
+function f64Lit(x) {
+  if (Number.isNaN(x)) return "f64::NAN";
+  if (x === Infinity) return "f64::INFINITY";
+  if (x === -Infinity) return "f64::NEG_INFINITY";
+  if (Object.is(x, -0)) return "-0.0";
+  let t = String(x).replace("e+", "e");
+  if (!/[.e]/.test(t)) t += ".0";
+  return t;
+}
+
+/** The Rust type of a value, and its literal. Arrays of one type are slices, of mixed types tuples; objects are (key, value) slices. */
+function emit(v) {
+  if (typeof v === "number") return { ty: "f64", lit: f64Lit(v) };
+  if (typeof v === "string") return { ty: "&str", lit: JSON.stringify(v) };
+  if (typeof v === "boolean") return { ty: "bool", lit: String(v) };
+  if (Array.isArray(v)) {
+    const parts = v.map(emit);
+    const tys = new Set(parts.map((p) => p.ty));
+    if (tys.size > 1) return { ty: `(${parts.map((p) => p.ty).join(", ")})`, lit: `(${parts.map((p) => p.lit).join(", ")})` };
+    const ty = parts[0]?.ty ?? "f64";
+    return { ty: `&[${ty}]`, lit: `&[${parts.map((p) => p.lit).join(", ")}]` };
+  }
+  if (v && typeof v === "object") {
+    const parts = Object.keys(v).map((k) => ({ k, ...emit(v[k]) }));
+    const tys = new Set(parts.map((p) => p.ty));
+    if (tys.size > 1) throw new Error(`rs-tables: an object of mixed value types (${[...tys].join(" | ")}): map it to one type in TABLES`);
+    const ty = parts[0]?.ty ?? "f64";
+    return { ty: `&[(&str, ${ty})]`, lit: `&[${parts.map((p) => `(${JSON.stringify(p.k)}, ${p.lit})`).join(", ")}]` };
+  }
+  throw new Error(`rs-tables: cannot write ${typeof v}`);
+}
+
+const out = [
+  "//! GENERATED by tools/rs-tables.mjs from the engine's tables: do not edit.",
+  "//! Objects are (key, value) pairs in JavaScript's key order; `get` reads one.",
+  "#![allow(dead_code)]",
+  "",
+  "/// `o[k]` on a generated object.",
+  "pub fn get<T: Copy>(o: &[(&str, T)], k: &str) -> Option<T> { o.iter().find(|(x, _)| *x == k).map(|(_, v)| *v) }",
+  "",
+];
+for (const [name, v] of TABLES) {
+  const { ty, lit } = emit(v);
+  // a slice constant names its lifetime
+  out.push(`pub const ${name}: ${ty.replace(/&\[/g, "&'static [").replace(/&str/g, "&'static str")} = ${lit};`);
+}
+const text = out.join("\n") + "\n";
+if (process.argv.includes("--check")) {
+  let have = "";
+  try { have = readFileSync(OUT, "utf8"); } catch { /* none */ }
+  if (have !== text) { console.error("rs-tables: engine-rs/src/month/tables.rs is not what the engine holds (node tools/rs-tables.mjs)"); process.exit(1); }
+  console.log(`rs-tables: tables.rs matches the engine (${TABLES.length} tables)`);
+} else {
+  writeFileSync(OUT, text);
+  console.log(`rs-tables: ${TABLES.length} tables -> engine-rs/src/month/tables.rs`);
+}

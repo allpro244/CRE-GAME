@@ -37,7 +37,7 @@ import {
 
 const zeros = () => new Array(N_BANDS).fill(0) as number[];
 /** Before the first measurement, a street spread around the middle of the scale. */
-const DEFAULT_SHARE = [0.01, 0.04, 0.09, 0.15, 0.2, 0.2, 0.15, 0.09, 0.05, 0.02];
+export const DEFAULT_SHARE = [0.01, 0.04, 0.09, 0.15, 0.2, 0.2, 0.15, 0.09, 0.05, 0.02];
 
 /**
  * MEASURE THE STREET OFF ITS BUILDINGS, once a year with the stock vintage:
@@ -143,7 +143,7 @@ function recentre(rent: number[], w: number[]) {
 /** Who leaves first when the class sheds tenants: the bottom of the scale (weak credits, worst floors). */
 const outWeight = (b: number) => 1.6 - 1.0 * bandCenter(b) / 100;
 /** Months for a band's rent to close half its gap to what its blocks ask — the same order as the class rent's own press term. */
-const BAND_RENT_TAU = 12;
+export const BAND_RENT_TAU = 12;
 
 /** A band's rent relative to the class: its static premium times the market's swing on it. */
 export const bandRent = (bk: { prem: number[]; rent: number[] }, b: number) => bk.prem[b] * bk.rent[b];

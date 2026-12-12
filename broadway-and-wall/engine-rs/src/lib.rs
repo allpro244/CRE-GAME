@@ -12,6 +12,10 @@ pub mod jsnum;
 pub mod jsvalue;
 pub mod land;
 pub mod rng;
+#[cfg(feature = "typed-state")]
+pub mod state;
+#[cfg(feature = "typed-state")]
+pub mod month;
 
 /// The crate's version, read by the bridge to show the WebAssembly loaded.
 #[wasm_bindgen]
@@ -95,13 +99,14 @@ pub fn keys_replay(ops: &str) -> String {
 }
 
 /// For the parity tests: a formatter over many numbers, one result per line.
-/// `op`: "string", "fixed" (with `digits`), "locale".
+/// `op`: "string", "fixed" (with `digits`), "locale", "precision" (with `digits`).
 #[wasm_bindgen]
 pub fn fmt_batch(op: &str, xs: &[f64], digits: u32) -> String {
     let f = |x: f64| match op {
         "string" => fmt::number_to_string(x),
         "fixed" => fmt::to_fixed(x, digits),
         "locale" => fmt::to_locale_string(x),
+        "precision" => fmt::to_precision(x, digits),
         _ => panic!("fmt_batch: no formatter {op}"),
     };
     xs.iter().map(|&x| f(x)).collect::<Vec<_>>().join("\n")
@@ -135,6 +140,53 @@ pub fn land_price(id: u32, rec: &[f64]) -> Vec<f64> {
 #[wasm_bindgen]
 pub fn land_schemes(id: u32, rec: &[f64]) -> Vec<f64> {
     land::land_schemes(id, rec)
+}
+
+#[cfg(feature = "typed-state")]
+/// Phase 3: one ported step of the month (month/mod.rs) on a state's JSON:
+/// the state's JSON after it, or "error: ..." (test/rs-step.mjs).
+#[wasm_bindgen]
+pub fn state_step(name: &str, text: &str) -> String {
+    month::step_json(name, text).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// The parcel table (bbl -> ParcelRecord) handed to the steps that read lots: its size, or "error: ...".
+#[wasm_bindgen]
+pub fn parcels_load(text: &str) -> String {
+    state::load_parcels(text).map(|n| n.to_string()).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// The parcel table read into its Rust type and back: "ok" or what did not come back (as state_check).
+#[wasm_bindgen]
+pub fn parcels_check(text: &str) -> String {
+    match state::check_parcels(text) {
+        Ok((0, _)) => "ok".to_string(),
+        Ok((n, kinds)) => {
+            let mut out = format!("{n} value(s) did not come back");
+            for (k, c, ex) in kinds.iter().take(40) { out.push_str(&format!("\n{c:>7}  {k}\n         e.g. {ex}")); }
+            out
+        }
+        Err(e) => e,
+    }
+}
+
+#[cfg(feature = "typed-state")]
+/// Phase 2: a state's JSON read into the typed state (state/types.rs,
+/// generated from types.ts) and back: "ok" or a line per kind of value that
+/// did not come back (state/mod.rs check).
+#[wasm_bindgen]
+pub fn state_check(text: &str) -> String {
+    match state::check(text) {
+        Ok((0, _)) => "ok".to_string(),
+        Ok((n, kinds)) => {
+            let mut out = format!("{n} value(s) did not come back");
+            for (k, c, ex) in kinds.iter().take(40) { out.push_str(&format!("\n{c:>7}  {k}\n         e.g. {ex}")); }
+            out
+        }
+        Err(e) => e,
+    }
 }
 
 /// Parity debugging: one lot's schemes, a line each (land/mod.rs land_explain).

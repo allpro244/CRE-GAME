@@ -308,7 +308,7 @@ export function keys_replay(ops) {
 
 /**
  * For the parity tests: a formatter over many numbers, one result per line.
- * `op`: "string", "fixed" (with `digits`), "locale".
+ * `op`: "string", "fixed" (with `digits`), "locale", "precision" (with `digits`).
  * @param {string} op
  * @param {Float64Array} xs
  * @param {number} digits

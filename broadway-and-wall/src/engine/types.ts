@@ -135,6 +135,12 @@ export interface FirmBook {
 
 export interface Tenant {
   /**
+   * The tenant firm's balance-sheet score (`fin.z`) as the street last read
+   * it, so a month's move in it is seen once (streetRolls.ts). Declared here
+   * once the typed state found it on every street tenant (phase 2).
+   */
+  zSeen?: number;
+  /**
    * Its taste for the suite it signed (a standard Gumbel draw, streetRolls.ts
    * `value`), kept for the life of the match: what made it choose this
    * suite over the others it was shown does not vanish at the renewal.
@@ -1361,6 +1367,11 @@ export interface DevSetback {
 
 // A delivered development overrides the static parcel record.
 export interface BuiltOverride {
+  /**
+   * A lot cleared to dirt holds "land" here (casualty.ts, dev.ts write it
+   * through a cast); the typed state in Rust reads this field as a class or
+   * "land" (tools/rs-types.mjs OVERRIDES).
+   */
   class: BuiltClass;
   /** the look the developer chose (see BuildingDesign); absent on city-built stock */
   design?: BuildingDesign;
@@ -2311,9 +2322,10 @@ export interface Econ {
    * LAST MONTH'S RENT MOVE, per class: the log-free month-on-month change in
    * the asking index (`nomCh`, = `drift` now that the index is read off the
    * leases and the blocks' asks) and the flats' escalation. Instrumentation;
-   * not a price.
+   * not a price. A class appears once its index has moved (market.ts,
+   * streetRolls.ts): the flats' first (found by the typed state, phase 2).
    */
-  rentPath?: Record<BuiltClass, { escalation: number; drift: number; nomCh: number }>;
+  rentPath?: Partial<Record<BuiltClass, { escalation: number; drift: number; nomCh: number }>>;
   /** EFFECTIVE rent = asking x (1 - 0.14 x concIdx). Everything that PRICES a
    *  deal or VALUES an asset reads this; everything that reports the market
    *  headline reads rentIdx. */
@@ -2493,6 +2505,8 @@ export interface Econ {
     lastStep?: number;
     /** Month the last rate decision stopped the clock (market.ts: a crisis-sized move stops it once a year at most). */
     lastFedStopM?: number;
+    /** A rate held from outside (harnesses only: tools/shocks/capital.mjs, tools/econprobe/nation-peg.mjs; market.ts tickNation). No engine code sets it. */
+    policyHold?: { lo?: number; hi?: number };
   };
 
   /**
@@ -2592,6 +2606,8 @@ export interface Econ {
   comps?: Partial<Record<BuiltClass, import("./tenantMarket").Comp[]>>;
   /** The rent read's uncertainty (log variance) by class — tenantMarket.ts filteredReadOut — and each quality band's (`bP`, filteredBandReadOut). */
   rentFilt?: Partial<Record<BuiltClass, { P: number; bP?: number[]; lP?: number[] }>>;
+  /** EACH BUILDING'S OWN RENT, READ FROM ITS NEW LEASES (subjectRent.ts): by deed and use, its premium over the model's market rent in logs, that read's variance, and the month a lease last moved it. */
+  subjRent?: Record<string, Partial<Record<import("./tenantMarket").Comm, import("./subjectRent").SubjectRead>>>;
   /** THE MARKET'S SWING BY ADDRESS (bands.ts, 2026-12-05): each ten-point band of location score's rent over its static premium, net of the quality bands' swing; `w` is the evidence behind it (feet signed in the window, or flats' rentable feet). */
   locBands?: Partial<Record<BuiltClass, { rent: number[]; w: number[]; read?: number[] }>>;
   /** The concession package on offer, by class: every landlord's book (street and player) weighted by its feet to let (streetRolls.ts). */
@@ -3122,6 +3138,8 @@ export interface Econ {
    * engine/supply.ts.
    */
   deliveryQueue?: SupplyProject[];
+  /** The parcels whose deliveries settled this month (supply.ts settleSupplyDeliveries), read and dropped by clawbackSlippedDeliveries. */
+  settledBbls?: string[];
   /**
    * SQUARE FEET THE SPACE MARKET HAS ASKED FOR AND THE MAP HAS NOT YET BUILT.
    *
@@ -6539,6 +6557,8 @@ export interface PrivateBorrowQuote {
  * cannot disagree. See engine/ledger.ts.
  */
 export interface CityLoan {
+  /** The month the desk last modified the note (auction.ts: one modification in 24 months). */
+  modM?: number;
   /** Counted on the borrower's credit record as a default and not yet cured (debt.ts noteLoanDefault; step 9.08b). */
   dflt?: true;
   bbl: string;

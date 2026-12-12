@@ -130,7 +130,7 @@ export function demandLinear(demandScore: number): number {
  * 90+ from ~3.5% to ~1.3%, the 99th percentile from ~97 to ~90, median
  * unmoved (three seeds, years 20-50).
  */
-const DRIFT_LOGIT_PER_PT = 4 / 100;
+export const DRIFT_LOGIT_PER_PT = 4 / 100;
 export function liveDemand(
   s: { blockD?: Record<string, number>; blockA?: Record<string, number> } | null | undefined,
   base: number, block: string,
@@ -230,8 +230,8 @@ export const REF_LOT_SF = 4950;
  * and keeps the full 420, so `plateEfficiency` — an index against the median
  * mid-rise plate — does not move.
  */
-const CORE_STAIRS_SF = 360;   // two enclosed exit stairs + risers
-const CORE_LIFT_SF = 60;      // one passenger hoistway
+export const CORE_STAIRS_SF = 360;   // two enclosed exit stairs + risers
+export const CORE_LIFT_SF = 60;      // one passenger hoistway
 function verticalCoreSf(plateSf: number, floors?: number): number {
   if (floors === undefined || !Number.isFinite(floors)) return CORE_STAIRS_SF + CORE_LIFT_SF;
   const fl = Math.round(floors);
@@ -1541,7 +1541,7 @@ export function siteSeason(bbl: string, month: number): number {
  * (about 37% of it left at 100 m, 5% at 300 m) [K: judgement from those
  * shares and the extent of urban harbour fill, one mechanism's two numbers].
  */
-const SITE_FILL = { premium: 0.12, reachM: 100 };
+export const SITE_FILL = { premium: 0.12, reachM: 100 };
 /** The builder's and the season's part of a site's cost: the whole sourced spread, the ground being geography [D: SITE_COST_SIGMA]. */
 const SITE_BUILDER_SIGMA = SITE_COST_SIGMA;
 /**
@@ -3301,8 +3301,8 @@ export function useRentPsfYr(rec: ParcelRecord, econ: Econ, condition: Condition
  * exactly what it was. It moves only where height already varies, which is
  * where a real comp set would have found the argument.
  */
-const COMP_RADIUS_M = 300;   // [K: judgement, no source found]
-const M_PER_DEG_LAT = 111_320;   // [M] metres per degree of latitude
+export const COMP_RADIUS_M = 300;   // [K: judgement, no source found]
+export const M_PER_DEG_LAT = 111_320;   // [M] metres per degree of latitude
 type BlockGeo = {
   /** the cut of the table it was built from (tableVersion.ts) */
   v?: number;
@@ -3765,7 +3765,7 @@ export function retailDemandOf(rec: { demandScore: number; retailDraw?: number }
  * order, so the exact distance test below sees the same deeds in the same order as the
  * full walk did. Per table cut (tableVersion.ts).
  */
-const CELL_DEG = 0.003;
+export const CELL_DEG = 0.003;
 type DrawGrid = { p: object; v: number; lon0: number; lon1: number; lat0: number; lat1: number; keys: string[]; cells: Map<string, number[]>; near: (lon: number, lat: number, dLon: number, dLat: number) => number[] };
 let DRAW_GRID: DrawGrid | null = null;
 function drawGrid(parcels: Record<string, ParcelRecord>): DrawGrid {
@@ -3880,8 +3880,8 @@ export function tradeAreaDemand(s: GameState, parcels: Record<string, ParcelReco
  * vacant lots this big carry the trade-area reads, so the reader is never
  * asked of an ordinary town lot. [D: the products.ts site plan]
  */
-const ANCHORED_LOT_MIN_SF = 100_000;
-const ANCHOR_RADII = [...new Set(PRODUCT_KEYS.map((k) => PRODUCT_TYPES[k]).filter((p) => p.tradeRadiusM && p.anchors.length).map((p) => p.tradeRadiusM!))];
+export const ANCHORED_LOT_MIN_SF = 100_000;
+export const ANCHOR_RADII = [...new Set(PRODUCT_KEYS.map((k) => PRODUCT_TYPES[k]).filter((p) => p.tradeRadiusM && p.anchors.length).map((p) => p.tradeRadiusM!))];
 function stampTradeDraw(s: GameState, parcels: Record<string, ParcelRecord>, r: ParcelRecord): ParcelRecord {
   if (r.class !== "land" || !(r.lotArea >= ANCHORED_LOT_MIN_SF) || r.bldgArea > 0) return r;
   const draw: Record<number, number> = {};

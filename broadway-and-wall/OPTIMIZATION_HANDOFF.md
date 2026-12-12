@@ -220,3 +220,17 @@ Behaviour, 4 seeds from year 15 for five years, main vs this: firm failures
 176 vs 174, stressed firm-months 1,290 vs 1,235, distress listings 526 vs 522,
 AUM mixed either way. conserve passes; test/empty-room passes; test/firm-mind
 has the same 3 failures on main as with this change (pre-existing).
+
+## 2026-12-12: each bank's loans listed in record order (data layout, step 1)
+
+Bit-identical (perf-identical PASS both seeds; MEMO_CHECK memo-purity all
+equal, and under MEMO_CHECK every by-bank sum is compared with the full walk).
+`rivalDebt.ts` keeps, beside each borrower's rows, each desk's rows in record
+order (`byL`, `lenderRows`, `lenderIx`), under the same revision counter and
+row-by-row backstop. A desk's room (`deskRoomWalk`), all desks' rooms
+(`deskRooms`, `deskWithRoomWalk`) and the pass index (`loanIndexOf`) sum a
+desk's own rows instead of walking the town's whole record. Profile share of
+a giant y20 month: deskRoom 4.0% -> 0.6%, loanIndexOf 2.6% -> 1.2%, lineRoom
+5.7% -> 2.5% (about 7% of the month). No writer moves a row to another lender
+in place; a new one must keep that true or bump `loanBookTouched()`.
+Next in the layout plan (ENGINE_SPEED_OPTIONS.md): the firm window, the tape.

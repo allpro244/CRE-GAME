@@ -38,11 +38,26 @@ const ALL = {
   tickApprLag: (s) => E.tickApprLag(s),
   syncFiledPlans: (s) => E.syncFiledPlans(s),
   stepCredit: (s) => E.stepCredit(s),
+  tickIndustryCycle: (s) => E.tickIndustryCycle(s),
+  // not a step: the cause ledger's economy entries, every one asked for (why.ts, economy.ts, households.ts)
+  whyEcon: (s) => {
+    for (const k of E.SECTORS) E.whyTrade(s, k);
+    E.whyTown(s);
+    for (let i = 0; i < E.INDUSTRY_IDS.length; i++) { E.whyIndustry(s, i); E.whyExports(s, i); }
+    for (const c of Object.keys(E.SPEND_BRIDGE)) E.whyHouseholdSpend(s, c);
+  },
   tickCapitulation: (s) => { for (const k of ["office", "retail", "multifamily", "industrial"]) E.tickCapitulation(s.econ, k); },
 };
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
+const moved = {};
 const PREP = {
   stepCredit: (x) => { delete x.lenders; },
+  // any phase of the cycle, with or without a rumour heard (derivePhase)
+  tickIndustryCycle: (x) => {
+    x.econ.phase = ["expansion", "peak", "recession", "recovery", "depression"][Math.floor(rand() * 5)];
+    if (rand() < 0.5) x.econ.rumoredPhase = null;
+    if (rand() < 0.3) { delete x.econ.cycLow; delete x.econ.cycLowM; }
+  },
   // a year of marked sales, so the median (salesEvidence) is read, not the thin-evidence 1
   tickApprLag: (x) => {
     x.apprCheck ??= {};
@@ -115,7 +130,10 @@ for (const seed of SEEDS) {
       if (f > 0 && PREP[step] && f % 2 === 1) { const x = JSON.parse(text); PREP[step](x); text1 = JSON.stringify(x); }
       const ts = JSON.parse(text1, reviver);
       ALL[step](ts);
-      const want = JSON.parse(JSON.stringify(ts, replacer));
+      const after = JSON.stringify(ts, replacer);
+      const want = JSON.parse(after);
+      // a replay where the step left the state as it found it proves nothing about it: count the ones that moved it
+      if (after !== text1) moved[step] = (moved[step] ?? 0) + 1;
       const got = rs.state_step(step, text1);
       if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} ${step}: ${got}`); process.exit(1); }
       const out = [];
@@ -126,6 +144,11 @@ for (const seed of SEEDS) {
     }
   }
   console.log(`ok    seed ${seed}: ${STEPS.length} step(s) on ${MONTHS + 1} states, each also ${FUZZ} times jittered`);
+}
+// a step that never moved a state was never tested
+for (const step of STEPS) {
+  console.log(`      ${step}: moved the state in ${moved[step] ?? 0} of ${checked / STEPS.length} replays`);
+  if (!moved[step]) { console.error(`FAIL  ${step} never moved a state: the replay proves nothing about it`); bad++; }
 }
 if (bad) { console.error(`rs-step: ${bad} of ${checked} replays differ`); process.exit(1); }
 console.log(`rs-step: ${STEPS.join(", ")} in Rust leave every value as TypeScript does (${checked} replays)`);

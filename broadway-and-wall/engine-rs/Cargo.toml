@@ -27,6 +27,16 @@ panic = "abort"
 debug = false
 strip = true
 
+# The typed-state test builds (tools/engine-rs.mjs --typed-state, the
+# state-check binary): never shipped, so built for build time, not size.
+# IEEE arithmetic is exact at every optimisation level (Rust has no
+# fast-math), so this profile computes the same numbers as release.
+[profile.typed]
+inherits = "release"
+lto = false
+codegen-units = 16
+opt-level = 2
+
 [[bin]]
 name = "land-check"
 path = "src/bin/land-check.rs"

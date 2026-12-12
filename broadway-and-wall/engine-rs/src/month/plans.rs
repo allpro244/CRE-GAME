@@ -4,8 +4,9 @@ use crate::state::types::GameState;
 use crate::state::{JsMap, JsNum};
 use super::appr::BUILT_CLASSES;
 
-// market.ts: PLAN_LEAD_ALL_M = round((ENTITLE_MONTHS[0] + ENTITLE_MONTHS[1]) / 2) + CONSTRUCTION_CLOSE_M, every class.
-const PLAN_LEAD_M: f64 = 17.0 + 2.0;
+use super::tables::{self, PLAN_LEAD_M};
+/// market.ts PLAN_LEAD_M of a class.
+fn lead_m(k: &str) -> f64 { tables::get(PLAN_LEAD_M, k).unwrap() }
 
 /// `dominantOf(devMix(use))` (proforma.ts) for a plan's use: a single use is
 /// itself; "mixed" is the canonical stack's largest leg (office, 45%).
@@ -42,13 +43,14 @@ pub fn sync_filed_plans(s: &mut GameState) {
     }
     let month = s.month.0;
     let e = &mut s.econ;
-    let keep_from = month - PLAN_LEAD_M;
+    // `s.month - Math.max(...BUILT_CLASSES.map((k) => PLAN_LEAD_M[k]))`
+    let keep_from = month - BUILT_CLASSES.iter().map(|k| lead_m(k)).fold(f64::NEG_INFINITY, crate::jsnum::max);
     let out: Vec<_> = e.planOutcomes.iter().flatten().filter(|o| o.m.0 > keep_from).cloned().collect();
     if e.planOutcomes.is_some() { e.planOutcomes = Some(out.clone()); }
     let mut rho: JsMap<JsNum> = JsMap::new();
     for k in BUILT_CLASSES {
         let (mut n, mut st) = (0.0, 0.0);
-        for o in &out { if o.k.as_str() == k && o.m.0 > month - PLAN_LEAD_M { n += 1.0; if o.started { st += 1.0; } } }
+        for o in &out { if o.k.as_str() == k && o.m.0 > month - lead_m(k) { n += 1.0; if o.started { st += 1.0; } } }
         rho.set(k, JsNum((st + 1.0) / (n + 1.0)));
     }
     let same = |a: &Option<JsMap<JsNum>>, b: &JsMap<JsNum>| match a {

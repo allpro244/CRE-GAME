@@ -328,6 +328,24 @@ the month much. So:
   state with no banks for `stepCredit`, a year of marked sales for
   `tickApprLag`), so the branch a young game never takes is taken.
 
+- **The trades and the cycle in Rust, the engine's tables generated, and the
+  ledger's economy entries** (the PR after): `tickIndustryCycle` with
+  `derivePhase` (the cycle dated off the town's payrolls, rumours and all)
+  and `locationCost`; the cause ledger's `whyTrade`, `whyIndustry`,
+  `whyTown`, `whyExports` and `whyHouseholdSpend`, replayed by asking every
+  one of them (`whyEcon` in rs-step). `tools/rs-tables.mjs` writes the
+  constant tables a step reads (the 68 industries' labels and trends, the
+  trades' map onto them, what households' spending buys, the rent base, the
+  cycle-dating rules) from the engine bundle into
+  `engine-rs/src/month/tables.rs`, objects in JavaScript's key order;
+  `--check` in CI. Copying a table by hand is how a port drifts. (A few
+  private constants are exported for it: `AGGLOM`, `MOM_UNITS`, `PKG_EASE`,
+  `RUMORS`, the dating rules, `CAT_WORD`.) rs-step now says, step by step,
+  in how many replays the step moved the state, and fails a step that never
+  did: a replay that changes nothing proves nothing. The typed-state test
+  builds use a `typed` cargo profile (no LTO): 84 s instead of ~5 min, the
+  same numbers (Rust has no fast-math). 1,404 replays identical.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

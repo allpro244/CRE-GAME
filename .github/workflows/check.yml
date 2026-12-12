@@ -51,6 +51,9 @@ jobs:
       - name: the game state's Rust types are what types.ts says (phase 2; ~2 s)
         working-directory: broadway-and-wall
         run: node tools/rs-types.mjs --check
+      - name: the engine's tables in Rust are what the engine holds (phase 3; ~1 s)
+        working-directory: broadway-and-wall
+        run: node tools/rs-tables.mjs --check
       - name: the committed Rust engine build matches its sources (no Rust needed; the rust job rebuilds it)
         working-directory: broadway-and-wall
         run: node tools/engine-rs.mjs --check
@@ -109,8 +112,8 @@ jobs:
         run: |
           (cd broadway-and-wall && node tools/engine-rs.mjs --typed-state "$RUNNER_TEMP/typed-wasm")
           (cd broadway-and-wall && node test/rs-state.mjs --typed "$RUNNER_TEMP/typed-wasm" --months 1 --dump "$RUNNER_TEMP/typed")
-          (cd broadway-and-wall/engine-rs && cargo run --release --locked --features typed-state --bin state-check -- "$RUNNER_TEMP/typed")
-      - name: the month's steps in Rust, proved by replay on real and jittered states (phase 3; ~1 min)
+          (cd broadway-and-wall/engine-rs && cargo run --profile typed --locked --features typed-state --bin state-check -- "$RUNNER_TEMP/typed")
+      - name: the month's steps in Rust, proved by replay on real and jittered states (phase 3; ~2 min)
         run: (cd broadway-and-wall && node test/rs-step.mjs --typed "$RUNNER_TEMP/typed-wasm" --months 10 --seeds 550991 --fuzz 4)
       - name: the game state through Rust and back, byte for byte, WebAssembly and native (phase 2; ~20 s)
         run: |

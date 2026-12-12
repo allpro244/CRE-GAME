@@ -18,9 +18,9 @@ pub fn mulberry32_step(a: f64) -> (f64, f64) {
 }
 
 /// `RNG_CHANNELS`: the channels a new game seeds, in order.
-pub const RNG_CHANNELS: [&str; 15] = [
+pub const RNG_CHANNELS: [&str; 16] = [
     "econ", "leasing", "rivals", "sales", "dev", "lenders", "owners", "indust", "shock", "citygov", "roster", "starts", "calls",
-    "reach", "holders",
+    "reach", "holders", "sites",
 ];
 
 fn seeded(ch: &str) -> bool { ch != "econ" && RNG_CHANNELS.contains(&ch) }

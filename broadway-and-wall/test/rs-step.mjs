@@ -10,7 +10,7 @@
 // their declared order, a JavaScript object in the order they were set).
 //
 //   node tools/engine-rs.mjs --typed-state <dir>
-//   node test/rs-step.mjs --typed <dir> [--months 12] [--seeds 550991,12007] [--steps tickOilPrice,...] [--fuzz 8]
+//   node test/rs-step.mjs --typed <dir> [--months 12] [--seeds 550991,12007] [--steps tickOilPrice,...] [--skip ...] [--fuzz 8]
 //
 // --fuzz N: a real game's early months leave most branches unexercised (no
 // oil shock yet, no loss year), so each state is also replayed N more times
@@ -124,7 +124,7 @@ function editTa(o, k, f) {
   o[k] = replacer(k, a);
 }
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
-const moved = {}, cover = {}, threw = {}, ran = {};
+const moved = {}, cover = {}, threw = {}, ran = {}, spent = {};
 const PREP = {
   // a town with its record written on: buildings delivered (some anchored, on the player's deeds), sites
   // assembled, land repriced, blocks drifted, districts rezoned, variances, landmarks, specs
@@ -810,7 +810,9 @@ function prepLots(x) {
     }
   }
 }
-const STEPS = arg("--steps", Object.keys(ALL).join(",")).split(",");
+// --skip a,b: every step but these (CI replays the whole-town readers, which cost ~6x a step, on fewer states)
+const SKIP = new Set(arg("--skip", "").split(",").filter(Boolean));
+const STEPS = arg("--steps", Object.keys(ALL).join(",")).split(",").filter((k) => !SKIP.has(k));
 const FUZZ = Number(arg("--fuzz", 8));
 let lcg = 0x2545f491;
 const rand = () => ((lcg = (Math.imul(lcg, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -902,6 +904,7 @@ for (const seed of SEEDS) {
       text = JSON.stringify(x);
     }
     for (const step of STEPS) {
+      const t0 = performance.now();
       let text1 = text;
       if (f > 0 && PREP[step] && f % 2 === 1) { const x = JSON.parse(text); PREP[step](x); text1 = JSON.stringify(x); }
       const ts = JSON.parse(text1, reviver);
@@ -921,6 +924,7 @@ for (const seed of SEEDS) {
       // ...and what the step returned, where it returns something
       if (ret !== undefined || gotRet !== undefined) diff(ret === undefined ? null : JSON.parse(JSON.stringify(ret)), gotRet === undefined ? null : JSON.parse(gotRet), "return", out);
       checked++; ran[step] = (ran[step] ?? 0) + 1;
+      spent[step] = (spent[step] ?? 0) + performance.now() - t0;
       if (READERS.has(step)) {
         (retSeen[step] ??= new Set()).add(gotRet);
         // RS_COVER=1: which of a reader's rarer fields its answers carried
@@ -935,7 +939,7 @@ for (const seed of SEEDS) {
 if (process.env.RS_COVER) for (const [k, n] of Object.entries(cover).sort()) console.log(`      cover ${k}: ${n}`);
 // a step that never moved a state was never tested
 for (const step of STEPS) {
-  console.log(`      ${step}: moved the state in ${moved[step] ?? 0} of ${ran[step] ?? 0} replays${threw[step] ? ` (${threw[step]} jittered states refused by the TypeScript, not replayed)` : ""}`);
+  console.log(`      ${step}: moved the state in ${moved[step] ?? 0} of ${ran[step] ?? 0} replays${threw[step] ? ` (${threw[step]} jittered states refused by the TypeScript, not replayed)` : ""}, ${((spent[step] ?? 0) / 1000).toFixed(1)} s`);
   if (READERS.has(step)) { const k = retSeen[step]?.size ?? 0; console.log(`      ${step}: ${k} different answers`); if (k < 2) { console.error(`FAIL  ${step} gave one answer on every state: the replay proves nothing about it`); bad++; } continue; }
   if (!moved[step]) { console.error(`FAIL  ${step} never moved a state: the replay proves nothing about it`); bad++; }
 }

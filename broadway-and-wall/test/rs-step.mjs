@@ -164,6 +164,24 @@ ALL.dealViewAll = (s) => {
   if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__dvStat));
   return out;
 };
+// what each of five bidders would pay for every building the street reads (propmarket.ts valueTo); a rent signal for odd bidders
+ALL.valueToAll = (s) => {
+  const out = [], e = s.econ;
+  const bidders = [[0, 1, 0.65, 3, 0, false], [0.6, 1.3, 0.75, 2.5, 0.3, true], [-0.5, 0.8, 0.5, 4, 0.1, false], [1, 2, 1, 1, 0, true], [-1, 0.25, 0, 6, 0.5, false]]
+    .map(([lean, lease, ltvCap, eqPrem, fileSpread, builds], i) => ({ id: `b${i}`, lean, lease, ltvCap, eqPrem, fileSpread, builds }));
+  const sig = Object.fromEntries(E.BUILT_CLASSES.map((k, i) => [k, { g: 0.01 * (i - 1.5), dev: 0.1 * i - 0.15 }]));
+  for (const b of Object.keys(parcels)) {
+    const r = E.resolveRec(parcels, s, b);
+    if (!r || r.class === "land" || !(r.bldgArea > 0) || s.holdings?.[b] || E.disclosureFor(s, b)) continue;
+    const px = 1e6 + r.bldgArea * 150;
+    for (const st of [false, true]) {
+      const v = E.dealView(s, r, b, px, undefined, undefined, st);
+      if (!v) { out.push(-9); continue; }
+      bidders.forEach((bd, j) => { const u = E.valueTo(e, v, bd, j % 2 === 1 ? sig : undefined); out.push(u.V, u.r, u.rE, u.rd, u.w, u.g); });
+    }
+  }
+  return out;
+};
 // every lot's land price and value (value.ts landPsfNow, landValue)
 ALL.landAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b)).filter((r) => r).flatMap((r) => [E.landPsfNow(r, s.econ), E.landValue(r, s.econ)]);
 // every building's cap, income and value (value.ts assetValue and its parts)
@@ -176,7 +194,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -337,6 +355,17 @@ const PREP = {
       .map((k) => [k, { prem: Array.from({ length: 10 - Math.floor(rand() * 3) }, () => rand() * 2 - 0.5), g: Array.from({ length: 10 }, () => rand() * 0.02 - 0.01) }]));
     if (rand() < 0.3) e.m = x.month + Math.floor(rand() * 40) - 20;
     if (rand() < 0.3) e.costIdx = 0.6 + rand();
+  },
+  // the deal views' jitter, a growth record and a site hurdle by class (some missing, some under one)
+  valueToAll: (x) => {
+    PREP.dealViewAll(x);
+    const e = x.econ;
+    for (const k of ["office", "retail", "industrial", "multifamily"]) {
+      if (rand() < 0.7) (e.growthExp ??= {})[k] = rand() * 0.12 - 0.06;
+      if (rand() < 0.6) (e.siteHurdle ??= {})[k] = rand() < 0.2 ? 0 : 0.5 + rand();
+    }
+    if (rand() < 0.3 && e.nat) e.nat.inflExp = rand() * 0.07;
+    if (rand() < 0.3) e.indexRate = rand() * 10;
   },
   // deeds that traded (a new holder's salt), pinned to families that used to be firms (some traded since), the
   // city's land, firms' and the player's deeds

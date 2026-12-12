@@ -45,7 +45,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -111,6 +111,30 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                                 if v.debt_cap.is_finite() { v.debt_cap } else { 1e300 }, v.rd, v.prod, v.land, v.loc_prem, v.loc_g, v.occ, v.clearing, -7.0, -7.0, -7.0]);
                             match &v.rd_curve { None => out.push(-1.0), Some(c) => { out.push(c.len() as f64); for (l, r) in c { out.extend([*l, *r]); } } }
                         }
+                    }
+                }
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: what each of five bidders would pay for every building the street reads (propmarket.ts valueTo)
+        "valueToAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let e = &s.econ;
+            let m = land::market_of(e);
+            let lp = value::LandPx::new(e, m.as_ref());
+            let bidders = [(0.0, 1.0, 0.65, 3.0, 0.0, false), (0.6, 1.3, 0.75, 2.5, 0.3, true), (-0.5, 0.8, 0.5, 4.0, 0.1, false), (1.0, 2.0, 1.0, 1.0, 0.0, true), (-1.0, 0.25, 0.0, 6.0, 0.5, false)]
+                .map(|(lean, lease, ltv_cap, eq_prem, file_spread, builds)| dealview::Bidder { lean, lease, ltv_cap, eq_prem, file_spread, builds });
+            let sig = |k: &str| { let i = crate::month::appr::BUILT_CLASSES.iter().position(|c| *c == k).map_or(0.0, |i| i as f64); (0.01 * (i - 1.5), 0.1 * i - 0.15) };
+            let mut out: Vec<f64> = Vec::new();
+            for b in p.keys() {
+                let Some(r) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                if r.class == crate::state::types::AssetClass::Land || !(r.bldgArea.0 > 0.0) || !dealview::street_read(s, b) { continue; }
+                let px = 1e6 + r.bldgArea.0 * 150.0;
+                for st in [false, true] {
+                    let Some(v) = dealview::deal_view(s, &lp, &r, b, px, None, None, st, false, false) else { out.push(-9.0); continue };
+                    for (j, bd) in bidders.iter().enumerate() {
+                        let u = dealview::value_to(e, &v, bd, if j % 2 == 1 { Some(&sig) } else { None });
+                        out.extend([u.v, u.r, u.r_e, u.rd, u.w, u.g]);
                     }
                 }
             }

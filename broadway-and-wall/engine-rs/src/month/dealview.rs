@@ -186,3 +186,70 @@ pub fn deal_view(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &st
         land: lp.value(rec), loc_prem, loc_g, occ: in_occ.unwrap_or_else(|| value::occupancy(rec, e)), clearing,
     })
 }
+
+/// One bidder's temperament as the underwriting reads it (propmarket.ts Bidder).
+#[derive(Clone, Debug)]
+pub struct Bidder { pub lean: f64, pub lease: f64, pub ltv_cap: f64, pub eq_prem: f64, pub file_spread: f64, pub builds: bool }
+/// What the building is worth to one bidder, and its capital stack (Underwriting).
+#[derive(Clone, Debug)]
+pub struct Underwriting { pub v: f64, pub r: f64, pub r_e: f64, pub rd: f64, pub w: f64, pub g: f64 }
+
+/// bentIndex: the policy index as an equity investor's base, bent at low rates.
+pub fn bent_index(i: f64) -> f64 { i + T::BEND * (crate::fmath::exp(-i / T::BEND) - crate::fmath::exp(-T::BEND_REF / T::BEND)) }
+/// market.ts underwrittenGrowthPct: the contract bump and expected inflation over it.
+pub fn underwritten_growth_pct(e: &Econ) -> f64 {
+    let infl = e.nat.as_ref().map_or(0.02, |n| n.inflExp.0);
+    T::CONTRACT_BUMP_PCT + max(0.0, infl - 0.02) * 100.0
+}
+/// value.ts gapDuration
+pub fn gap_duration(r: f64, kappa: f64) -> f64 { 1.0 / max(0.05, 1.0 - (1.0 - kappa) / (1.0 + r)) }
+/// rdAt: the desk's coupon at a share of the price, off the deal's curve.
+pub fn rd_at(v: &DealView, ltv: f64) -> f64 {
+    let Some(c) = v.rd_curve.as_ref().filter(|c| !c.is_empty()) else { return v.rd };
+    if ltv <= c[0].0 { return c[0].1; }
+    for i in 1..c.len() {
+        if ltv <= c[i].0 { let (l0, r0) = c[i - 1]; let (l1, r1) = c[i]; return r0 + (r1 - r0) * (ltv - l0) / max(1e-9, l1 - l0); }
+    }
+    c[c.len() - 1].1
+}
+
+/// valueTo for a view with no roll read and nothing still abated (the street's read).
+pub fn value_to(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&str) -> (f64, f64)>) -> Underwriting {
+    let i = e.indexRate.0;
+    let r_e = (bent_index(i) + b.eq_prem) / 100.0;
+    let a = min(v.debt_a, b.ltv_cap);
+    let rd = if v.debt_a > 0.0 { (rd_at(v, a) + b.file_spread) / 100.0 } else { r_e };
+    let g_base = underwritten_growth_pct(e) / 100.0;
+    let mut belief = e.growthExp.as_ref().and_then(|m| m.get(v.k)).map_or(0.0, |x| x.0) + v.loc_g;
+    if let Some(sig) = rent_sig {
+        if b.lean != 0.0 {
+            let (g, dev) = sig(v.k);
+            belief += if b.lean > 0.0 { b.lean * g } else { -b.lean * (1.0 / (1.0 + dev) - 1.0) * T::GAP_CLOSE_YR };
+        }
+    }
+    belief = super::market::clamp(belief, -0.06, 0.06);
+    let y0 = max(0.01, a * rd + (1.0 - a) * r_e - g_base);
+    let mut gr = (y0 / (y0 + T::GROWTH_DECAY)) * belief;
+    if let Some(site_h) = e.siteHurdle.as_ref().and_then(|m| m.get(v.k)).map(|x| x.0) {
+        if gr > 0.0 && site_h > 0.0 { gr = min(gr, y0 * (1.0 - crate::fmath::exp(-max(0.0, -crate::fmath::log(site_h))))); }
+    }
+    let g = g_base + gr;
+    let load = v.tau + v.cx + v.prod / 100.0 + v.loc_prem / 100.0;
+    let x = v.stab_pre - v.lease_cap;
+    let den = |x: f64| max(0.01, x);
+    let mut val = x / den(a * rd + (1.0 - a) * r_e - g + load);
+    let mut w = a;
+    if a > 0.0 && a * val > v.debt_cap {
+        let d = v.debt_cap;
+        val = (x + d * (r_e - rd)) / den(r_e - g + load);
+        w = if val > 0.0 { d / val } else { 0.0 };
+    }
+    let r = w * rd + (1.0 - w) * r_e;
+    let dur_mkt = gap_duration(r, T::GAP_CLOSE_YR * if v.noi_pre < v.stab_pre { b.lease } else { 1.0 });
+    // no roll read: the gap is held for the market's duration; no vacancy gap without a roll
+    let g_c = v.noi_pre - v.stab_pre;
+    val += 0.0 * dur_mkt + g_c * dur_mkt - 0.0;
+    val -= v.catch_up;
+    if b.builds { val = max(val, v.land); }
+    Underwriting { v: max(0.0, val), r, r_e, rd, w, g }
+}

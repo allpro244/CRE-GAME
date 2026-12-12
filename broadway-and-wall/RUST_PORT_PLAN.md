@@ -640,6 +640,16 @@ the month much. So:
   `rollTerms`, `leaseUpGapNoiYr`, `vacantPossessionCost`,
   `remainingAbatement`).
 
+- **What a building is worth to one bidder** (reader `valueToAll`, in
+  `dealview.rs`): propmarket.ts `valueTo` on the street's views. It covers the
+  capital stack with the desk's coupon curve (`rdAt`) and the loan cap, the
+  bidder's growth belief (the class record, the submarket's, its own rent
+  signal by lean), the site hurdle, and the gap held for the market's time.
+  It also ports `bentIndex`, market.ts `underwrittenGrowthPct` and
+  `gapDuration`. Five bidders read every building, with and without a rent
+  signal, on the ordinary and the courthouse-steps views. The roll's own
+  durations (`rollDurations`) come with the disclosed roll.
+
   The TypeScript remembers `deskAdvance`, its reference loss and the land
   tape's read on their full inputs; Rust works them out each time. That is
   the same answer and costs nothing to keep until the month runs in Rust.

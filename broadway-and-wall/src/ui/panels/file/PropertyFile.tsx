@@ -59,6 +59,7 @@ import { Bench } from "./Bench";
 import { StudioCtx, useStudio, BuildStage, BuildBench, previewOf } from "./Build";
 import { HistCtx, useHistSel, HistoryStage, HistoryBench } from "./History";
 import { SaidDidStrip } from "./SaidDid";
+import { WhyButton } from "@/ui/WhyChain";
 import { builtRecordOf } from "./said";
 import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl } from "./Site";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
@@ -106,7 +107,7 @@ function benchSig(g: GameState | null | undefined, bbl: string): string {
   if (!g || !h) return "";
   const by = h.stanceBy ? Object.entries(h.stanceBy).map(([k, v]) => `${k}:${v}`).join(",") : "";
   const sp = h.specSuites ? `${h.specSuites.sf}:${h.specSuites.readyM}:${h.specSuites.use}` : "";
-  return [h.autoLease ? 1 : 0, JSON.stringify(h.autoCaps ?? ""), by, sp].join("|");
+  return [h.autoLease ? 1 : 0, JSON.stringify(h.autoCaps ?? ""), by, sp, h.flatsPricing ?? ""].join("|");
 }
 
 export function PropertyFile({ bbl }: { bbl: string }) {
@@ -373,7 +374,12 @@ export function PropertyFile({ bbl }: { bbl: string }) {
       </div>
 
       {dev && !f.built ? <JobCalendar j={jobRead(game, parcels, dev)} month={game.month} />
-        : (f.built || f.pins.length > 0) && <Calendar f={f} lens={lens} asOf={asOf} setAsOf={setAsOf} pick={pick} ghosts={ghosts} />}
+        : (f.built || f.pins.length > 0) && (
+          // a lease's row picks it, as its block of the building does (the flats' row said "Click for the flats" and nothing listened)
+          <div onClick={(e) => { if ((e.target as Element).closest?.(".pf-cal-row[data-k]")) onClick(e); }}>
+            <Calendar f={f} lens={lens} asOf={asOf} setAsOf={setAsOf} pick={pick} ghosts={ghosts} />
+          </div>
+        )}
 
       {f.built && builtRec && <SaidDidStrip game={game} parcels={parcels} r={builtRec} />}
 
@@ -830,24 +836,73 @@ function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameState; b
   const vs = fl.mark > 0 ? fl.roll / fl.mark - 1 : 0;
   const occ = fl.total > 0 ? fl.leased / fl.total : 0;
   const mkt = useRentPsfYr(f.rec, game.econ, f.h.condition, "multifamily", f.h.condIdx);
+  const d = fl.door;
+  const whyId = game.households?.flatWhy?.[f.bbl];
+  const top = Math.max(1, ...fl.expiries);
+  const rentYr = fl.leases ? fl.leases.reduce((t, x) => t + x.flats * x.rentMo * 12, 0) : fl.roll * fl.rentable * occ;
   return (
     <div className="pf-card">
       {back}
       <div className="pf-who"><div className="pf-who-name">The flats</div></div>
-      <div className="pf-who-sub">{fl.total} flats averaging {sf(Math.round(fl.unitSf))} · let a year at a time</div>
+      <div className="pf-who-sub">{fl.total} flats averaging {sf(Math.round(fl.unitSf))} · each let to a household for a year</div>
       <div className="pf-trio">
         <div><b className={occ < 0.85 ? "pf-warn" : ""}>{fl.leased} / {fl.total}</b><span>let</span></div>
         <div><b>{usd(perMo)}</b><span>a month, on the roll</span></div>
         <div><b>{Math.abs(vs) < 0.005 ? "at mark" : signed(vs)}</b><span>vs {usd(markMo)} new letting</span></div>
       </div>
+      {d && (
+        <>
+          <div className="pf-sub-h pf-flat-h">This month at the door</div>
+          <div className="pf-flat-door">
+            <div title="Households that toured a flat here this month."><b>{d.leads}</b><span>toured</span></div>
+            <div title="Of them, how many would have paid your ask."><b>{d.yes}</b><span>would pay your ask</span></div>
+            <div title="Households that signed a lease here this month."><b className={d.signed > 0 ? "pf-good" : ""}>{d.signed}</b><span>signed</span></div>
+            <div title="Households that left this month, at a lease end or otherwise."><b className={d.left > 0 ? "pf-warn" : ""}>{d.left}</b><span>left{d.left > 0 && whyId !== undefined ? <> <WhyButton id={whyId} /></> : null}</span></div>
+          </div>
+        </>
+      )}
       <KV rows={[
         ["Empty", `${fl.total - fl.leased} flat${fl.total - fl.leased === 1 ? "" : "s"}`, { warn: occ < 0.85 }],
         ["Roll", `${psf2(fl.roll)} /sf/yr`, { title: "What the let flats pay." }],
-        ["A new letting", `${psf2(fl.mark)} /sf/yr`, { title: "Where a flat re-lets today." }],
+        ["Your ask", `${psf2(fl.mark)} /sf/yr · ${usd(markMo)}/mo`, { title: fl.pricing === "office"
+          ? "What a new household signs at here, and what a sitting one is offered at renewal: your leasing office's read of the guest cards, with your ask on top."
+          : "What a new household signs at here, and what a sitting one is offered at renewal: the market rent for this block, with your ask on top." }],
+        d?.office != null && ["Leasing office reads", `${psf2(d.office)} /sf/yr`, { title: "The ask that would earn most over a year's lease, read off the guest cards of the households that toured here lately: what the street's landlords ask on theirs." }],
+        d && fl.total > fl.leased && ["A flat waits", d.waitM >= 11.95 ? "nobody at your ask lately" : `about ${d.waitM.toFixed(1)} months at your ask`, { warn: d.waitM >= 3 }],
         ["Market here", `${psf2(mkt)} /sf/yr`],
-        ["Rent a year", usd(fl.roll * fl.rentable * occ), { strong: true, title: "Let flats × the rent they pay." }],
+        ["Rent a year", usd(rentYr), { strong: true, title: "The leases in place, each at the rent it was signed at." }],
       ]} />
-      <div className="pf-dim pf-tipline">The windows show how many flats are let, not which ones: the flats are let as a pool.</div>
+      {fl.leases && (
+        <>
+          <div className="pf-sub-h pf-flat-h">Leases ending, next twelve months</div>
+          <div className="pf-flat-exp" title="Flats whose year's lease ends each month: each household then renews at your offer or leaves.">
+            {fl.expiries.map((n, k) => (
+              <div key={k} className="pf-flat-exp-col" title={`${monthLabel(game.month + k + 1)}: ${n} flat${n === 1 ? "" : "s"}`}>
+                <div className="pf-flat-exp-bar" style={{ height: `${Math.round(100 * n / top)}%` }} />
+                <span>{n || ""}</span>
+              </div>
+            ))}
+          </div>
+          <div className="pf-sub-h pf-flat-h">The rent roll</div>
+          <div className="pf-flat-roll">
+            {fl.leases.map((x, k) => (
+              <div key={k} className="pf-kv-row">
+                <span className="pf-kv-k">{x.flats} flat{x.flats === 1 ? "" : "s"} · ends {monthLabel(x.endM)}</span>
+                <span className={"pf-kv-v" + (markMo > 0 && x.rentMo < markMo * 0.95 ? " pf-dim" : "")}>{usd(x.rentMo)}/mo</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      {!fl.leases && <div className="pf-dim pf-tipline">Households sign here from next month; each lease will show on the roll.</div>}
+      <div className="pf-flat-pricing" role="radiogroup" aria-label="How the flats are priced">
+        <button type="button" role="radio" aria-checked={fl.pricing === "set"} className={"btn btn-sm" + (fl.pricing === "set" ? " pf-on" : "")}
+          title="Ask the market rent for this block whatever comes to the door. Your ask moves it."
+          onClick={() => useStore.getState().flatsPricing(f.bbl, "set")}>Hold the market rent</button>
+        <button type="button" role="radio" aria-checked={fl.pricing === "office"} className={"btn btn-sm" + (fl.pricing === "office" ? " pf-on" : "")}
+          title="Ask what the guest cards say a flat lets for, as the street's landlords do: it fills faster when the cards run under the market, and can hold out on a few rich leads."
+          onClick={() => useStore.getState().flatsPricing(f.bbl, "office")}>Price from the cards</button>
+      </div>
       <div className="pf-desks">
         <button type="button" className="btn btn-sm btn-buy" onClick={() => onBench("full", "ask")}>Set the ask</button>
       </div>

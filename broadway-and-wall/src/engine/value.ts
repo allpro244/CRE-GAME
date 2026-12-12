@@ -185,6 +185,7 @@ import { physicalMaxFloors } from "./structure";
 import { purseOf, partnerShare } from "./vehicles";
 import { sponsorPosition } from "./waterfall";
 import { tableVersion } from "./tableVersion";
+import { typicalSuiteSf } from "./plates";
 import { schemeUpkeep, type Upkeep } from "./propmarket";
 
 /**
@@ -3546,6 +3547,17 @@ function resolveBase(s: GameState, rec: ParcelRecord): ParcelRecord | null {
     out.mix = b.mix;
     // ...and how you chose to cut it up, which decides the whole leasing story
     out.suites = b.suites;
+    // ...AND ITS FLATS, AS IT WAS DRAWN (2026-12-11). A delivered building
+    // kept the lot's assessor count: none on a vacant lot (so the households
+    // read a flat as 850 ft, streetRolls `flatUnitSf`) or, on a site knocked
+    // down and rebuilt, the OLD building's count spread over the new one's
+    // feet. The households now let the player's flats one by one, so the
+    // count is the number of doors: the residential leg cut to the demise it
+    // was drawn to (plates.ts `typicalSuiteSf`).
+    {
+      const res = useRentableSf(out, "multifamily");
+      out.unitsRes = res > 0 ? Math.max(1, Math.round(res / typicalSuiteSf(out, "multifamily"))) : 0;
+    }
     // ...and what product it is (products.ts), and while its anchor trades,
     // the address its inline shops trade at (retailDemandOf).
     if (b.product) out.product = b.product;
@@ -3811,6 +3823,23 @@ export function askStanceOfPct(pct: number): number {
  */
 export function flatsMarkPsf(rec: ParcelRecord, econ: Econ, h: Holding): number {
   return managedRentPsfYr(rec, econ, h, "multifamily") / faceGrossUp(econ, "multifamily");
+}
+/**
+ * WHAT A FLAT HERE IS OFFERED AT: to a household that tours it, and to a
+ * sitting one at its renewal (households.ts). The mark (`flatsMarkPsf`) is
+ * the engine's read of the market for this block, and it is what the books
+ * mark the roll against; the street's landlords do not ask it, they ask what
+ * their own guest cards say a flat lets for (streetRolls `priceFlats`).
+ * Measured on two blocks built at seed 7919 (FLATS_LEASING_PLAN.md), the
+ * mark ran 10-40% over what the households touring were paying, so a block
+ * of the player's at "market" filled slower than the street's beside it for
+ * no reason a renter would know. So the player may have its leasing office
+ * price as theirs do (`flatsPricing: "office"`) or hold the mark (the
+ * default); the owner's ask applies on top either way.
+ */
+export function flatsAskPsf(rec: ParcelRecord, econ: Econ, h: Holding): number {
+  const px = h.flatsPricing === "office" ? h.flats?.px : undefined;
+  return flatsMarkPsf(rec, econ, h) * (px !== undefined && Number.isFinite(px) ? Math.exp(px) : 1);
 }
 /** What the flats pay now: the roll in place (Holding.resRentPsf), at the mark until one is written. */
 export function flatsRollPsf(rec: ParcelRecord, econ: Econ, h: Holding): number {

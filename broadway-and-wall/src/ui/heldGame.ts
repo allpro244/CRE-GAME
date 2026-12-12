@@ -74,6 +74,8 @@ export function holdingDeskSig(g: GameState | null | undefined, bbl: string): st
     // changing this signature — the docked card looked dead until something
     // else (cash, loan) moved and forced a re-render.
     h?.stance,
+    // ...and how the flats are priced (the flats card's switch)
+    h?.flatsPricing ?? "",
     h?.program ? `${h.program.id}:${h.program.untilM}` : "",
     // programsDone is id → completed month, not an array.
     Object.entries(h?.programsDone ?? {}).map(([k, v]) => `${k}:${v}`).join(","),

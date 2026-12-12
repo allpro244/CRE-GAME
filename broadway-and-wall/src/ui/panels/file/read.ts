@@ -15,7 +15,7 @@
 import type { GameState, Holding, Tenant, BuiltClass, LOI } from "@/engine/types";
 import { monthLabel } from "@/engine/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import { useRentPsfYr, useRentableSf, flatsRollPsf, flatsMarkPsf, plateOf, remainingAbatement } from "@/engine/value";
+import { useRentPsfYr, useRentableSf, flatsRollPsf, flatsAskPsf, plateOf, remainingAbatement } from "@/engine/value";
 import { stacksOf, assignTenantFloors, blocksOf, type CommercialUse, type SpaceBlock } from "@/engine/plates";
 import { unitStatusByUse, useVacantSf, notReadySf, unlettableRemainderSf, avgUnitSf, blendExtendQuote, minLettableSf } from "@/engine/leasing";
 import { currentAskPsfYr } from "@/engine/absorption";
@@ -114,6 +114,14 @@ export interface FlatsRead {
   /** $/sf/yr the let flats pay, and where a flat re-lets */
   roll: number; mark: number;
   rentable: number;
+  /** the leases, as the households hold them (Holding.flats), a row a month: the flats whose leases end then and their average rent a month; null before the households let the block */
+  leases: { flats: number; rentMo: number; endM: number }[] | null;
+  /** how the flats are priced: the leasing office's read of the cards, or the owner's mark (Holding.flatsPricing) */
+  pricing: "office" | "set";
+  /** flats whose leases end in each of the next twelve months (index 0: next month) */
+  expiries: number[];
+  /** this month at the door: the leads that toured, how many would pay the ask, signed, left; the leasing office's read of the ask ($/sf/yr) and a flat's wait at yours (months) */
+  door: { leads: number; yes: number; signed: number; left: number; office: number | null; waitM: number; ask: number } | null;
 }
 
 export interface DebtRead {
@@ -179,6 +187,40 @@ export interface FileRead {
   abatement: number;
   tours12: number;
   plateSf: number;
+}
+
+/** The flats as the households let them: the roll, the leases by when they end, and this month's door. */
+function flatsRead(rec: ParcelRecord, game: GameState, h: Holding, total: number, leased: number): FlatsRead {
+  const unitSf = avgUnitSf(rec), month = game.month, f = h.flats;
+  // one row a month: the flats whose leases end then, at their average rent
+  let leases: FlatsRead["leases"] = null;
+  if (f?.l) {
+    const by = new Map<number, { flats: number; rent: number }>();
+    for (const x of f.l) {
+      const n = x.sf / Math.max(1, unitSf);
+      const c = by.get(x.endM) ?? { flats: 0, rent: 0 };
+      c.flats += n; c.rent += n * (x.rent * unitSf) / 12;
+      by.set(x.endM, c);
+    }
+    leases = [...by.entries()]
+      .map(([endM, c]) => ({ flats: Math.round(c.flats), rentMo: c.flats > 0 ? c.rent / c.flats : 0, endM }))
+      .filter((x) => x.flats > 0)
+      .sort((p, q) => p.endM - q.endM);
+  }
+  const expiries = new Array(12).fill(0) as number[];
+  for (const x of leases ?? []) { const k = x.endM - month - 1; if (k >= 0 && k < 12) expiries[k] += x.flats; }
+  const live = f !== undefined && f.m >= month - 1;
+  return {
+    total, leased, unitSf,
+    roll: flatsRollPsf(rec, game.econ, h), mark: flatsAskPsf(rec, game.econ, h),
+    rentable: useRentableSf(rec, "multifamily"),
+    leases, expiries, pricing: h.flatsPricing ?? "set",
+    door: live && f ? {
+      leads: f.ld ?? 0, yes: f.yes, signed: Math.round(f.in), left: f.out,
+      office: f.px !== undefined && f.mkt ? f.mkt * Math.exp(f.px) : null,
+      waitM: f.fm ?? 0, ask: f.ask ?? flatsAskPsf(rec, game.econ, h),
+    } : null,
+  };
 }
 
 /** A stable 0..1 from a string: which flats are drawn empty must not shuffle from month to month. */
@@ -362,11 +404,7 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
     });
   }
 
-  const flats: FlatsRead | null = mf ? {
-    total: mf.total, leased: mf.leased, unitSf: avgUnitSf(rec),
-    roll: flatsRollPsf(rec, game.econ, h), mark: flatsMarkPsf(rec, game.econ, h),
-    rentable: useRentableSf(rec, "multifamily"),
-  } : null;
+  const flats: FlatsRead | null = mf ? flatsRead(rec, game, h, mf.total, mf.leased) : null;
 
   // ---- debt
   const loan = h.loan;

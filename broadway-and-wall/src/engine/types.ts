@@ -804,6 +804,19 @@ export interface Holding {
    * market (a vessel written today, an old save).
    */
   resRentPsf?: number;
+  /**
+   * THE FLATS' LEASES, AS THE HOUSEHOLDS HOLD THEM (2026-12-11). The player's
+   * flats are let flat by flat by the household register (households.ts), as
+   * every street block's are: each lease a household's (feet, rent a foot a
+   * year, the month it ends), the landlord's door this month (the leads that
+   * toured, how many would pay the ask, how many signed, how many left), and
+   * what the leasing office reads off its guest cards (`px`: the ask that
+   * earns most over a lease, against the block's market rent, log; `fm`: the
+   * months a flat waits for a signer at the ask). `occ` and `resRentPsf` are
+   * written from it each month. `at` is the occupancy it wrote, so a cut made
+   * elsewhere (a buyout, a foreclosure's roll) is seen and its households go.
+   */
+  flats?: import("./streetRolls").FlatRoll & { m: number; at: number; in: number; out: number; yes: number };
   /** A tax abatement the building was delivered under (citygov.ts: 421-a / ICAP): the share forgiven, until when. */
   taxAbate?: { pct: number; untilM: number };
   stance?: number; // the ask against the market, in units of 8% (value.ts ASK_STEP): +1 the old Push, −1 the old Fill, any number between or beyond

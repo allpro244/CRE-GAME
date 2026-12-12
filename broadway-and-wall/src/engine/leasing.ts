@@ -59,7 +59,7 @@ import { drawLoc, locRate, locAvailable, spendable, fundableNow, fundAndBook, dr
 import { drawLeaseUpReserve, leaseUpRoom } from "./debt";
 import { partnerFunds } from "./jv";
 import { recordPropertyEvent, noteTenantMove } from "./history";
-import { seekerFirm, releaseSeeker, seekerSigned, playerTenantLeft, offerForPlayer, holdBack, stayOdds, staffMonth, catchShareOf } from "./streetRolls";
+import { flatUnitSf, seekerFirm, releaseSeeker, seekerSigned, playerTenantLeft, offerForPlayer, holdBack, stayOdds, staffMonth, catchShareOf } from "./streetRolls";
 
 import { supportableOcc, currentAskPsfYr, currentPackage } from "./absorption";
 import { assignTenantFloors, blocksOf, blockIdForSf, placeOnStack, matchBlock, typicalSuiteSf, stackForUse, remnantSf, DEMISE_PSF, BLOCK_PREM_GUARD, BLOCK_DISC_GUARD, drawTenantSf, sizeScale, sizeMean } from "./plates";
@@ -346,28 +346,26 @@ export function suiteSf(rec: ParcelRecord): number {
 }
 
 /**
- * THE AVERAGE FLAT, in square feet.
+ * THE FLAT, in square feet: the one the households let.
  *
- * Neither the demise above nor `rec.unitsRes`, and it is worth saying why. The
- * demise is what the building is cut TO; the flat count is that demise rounded
- * to a whole number of apartments, and the flats then occupy the whole
- * residential leg between them — so the average is the leg over the count, and
- * the rounding is the entire difference. Measured across the 522 buildings in
- * New Alden carrying a residential leg, 509 of them land more than a foot off
- * the 900-foot demise, running 840 to 973 feet at the fifth and ninety-fifth
- * percentiles and as low as 706 on a leg small enough that two flats is the
- * whole of it.
- *
- * `unitsRes` is the assessor's count and implies about a thousand feet a flat.
- * Nothing in this engine leases against it — the rent roll, the occupancy and
- * the vacancy on the same screen are all counted off the demise — so printing
- * it would put a number on the record that no other number on the record
- * agrees with.
+ * The residential leg over its count of flats — the assessor's count on a
+ * standing building, the drawn count on one delivered here (value.ts
+ * resolveBase) — as the household register sizes a flat (streetRolls
+ * `flatUnitSf`, floored at 300 ft as the register floors it). This was the
+ * leg over the 900-foot demise, rounded, while the households leased against
+ * the assessor's count: two flat counts for one building, and the player's
+ * "9 of 10 let" counted against neither (2026-12-11).
  */
 export function avgUnitSf(rec: ParcelRecord): number {
   const area = useRentableSf(rec, "multifamily");
   if (area <= 0) return 0;
-  return area / Math.max(1, Math.round(area / typicalSuiteSf(rec, "multifamily")));
+  return Math.max(300, flatUnitSf(rec, area));
+}
+
+/** The flats in the building: the doors the households let (`avgUnitSf`). */
+export function flatCount(rec: ParcelRecord): number {
+  const area = useRentableSf(rec, "multifamily");
+  return area > 0 ? Math.max(1, Math.round(area / avgUnitSf(rec))) : 0;
 }
 
 // How many leasable spaces the building holds.
@@ -379,7 +377,7 @@ export function unitCount(rec: ParcelRecord): number {
   for (const u of uses(rec)) {
     const sf = useRentableSf(rec, u);
     if (sf <= 0) continue;
-    n += Math.max(1, Math.round(sf / typicalSuiteSf(rec, u)));
+    n += u === "multifamily" ? flatCount(rec) : Math.max(1, Math.round(sf / typicalSuiteSf(rec, u)));
   }
   return Math.max(1, n);
 }
@@ -399,8 +397,8 @@ export function unitStatusByUse(rec: ParcelRecord, h: Holding, month: number): U
     const sf = useRentableSf(rec, use);
     if (sf <= 0) continue;
     if (use === "multifamily") {
-      const sfPer = typicalSuiteSf(rec, use);
-      const total = Math.max(1, Math.round(sf / sfPer));
+      const sfPer = avgUnitSf(rec);
+      const total = flatCount(rec);
       const leased = Math.min(total, Math.round((h.occ ?? 0) * total));
       out.push({ use, total, leased, vacant: total - leased, notReady: 0, sfPer });
       continue;
@@ -1496,13 +1494,21 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       delete h.program;
       if (h.tenants.length) h.tenants = [];
       delete h.occ;
+      delete h.flats;
       continue;
     }
 
     // The flats in this building — whether it is a block of flats or a block
     // of flats with shops underneath — run on aggregate occupancy.
     const resShare = mixOf(rec).multifamily ?? 0;
-    if (resShare > 0) {
+    // ...unless the households let them this month (households.ts, 2026-12-11):
+    // then the flats are the households in them, whole flats on year leases,
+    // and their occupancy and roll were written from those leases. What
+    // follows is the aggregate the flats ran on before; it now runs only in a
+    // month the register did not let (before the households first choose).
+    if (resShare > 0 && h.flats?.m === q) {
+      // (nothing: the households' write stands)
+    } else if (resShare > 0) {
       const target = useOccupancy(rec, s.econ, "multifamily");
       // THE FLOOR THAT MADE EVERY APARTMENT BUILDING THE SAME BUILDING.
       //

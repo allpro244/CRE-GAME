@@ -1,0 +1,114 @@
+// THE MONTH'S STEPS IN RUST, PROVED BY REPLAY (RUST_PORT_PLAN.md phase 3).
+//
+// A step of the month ported to Rust (engine-rs/src/month) runs on the typed
+// state (engine-rs/src/state). For each state of a real game (a new game and
+// --months months on two seeds), each ported step is run twice on the same
+// input — the state read back from its own JSON, so both sides start from the
+// very same numbers — once by the TypeScript function and once in Rust, and
+// every value of the two states after it must be the same (Object.is on
+// numbers; object keys compared as sets: a Rust struct writes its fields in
+// their declared order, a JavaScript object in the order they were set).
+//
+//   node tools/engine-rs.mjs --typed-state <dir>
+//   node test/rs-step.mjs --typed <dir> [--months 12] [--seeds 550991,12007] [--steps tickOilPrice,...] [--fuzz 8]
+//
+// --fuzz N: a real game's early months leave most branches unexercised (no
+// oil shock yet, no loss year), so each state is also replayed N more times
+// with its scalars jittered: every number held directly on s, s.econ,
+// s.economy and the objects one level under them is scaled by a factor in
+// [-1, 3) (some go negative, some cross zero), keys absent stay absent, the
+// month and the seed kept. The
+// inputs are off the game's path on purpose: the step must agree everywhere.
+import { assertFreshBundle } from "./fresh.mjs";
+import { createRequire } from "node:module";
+
+assertFreshBundle();
+const E = await import("./.engine.mjs");
+const { loadCity, appWhere } = await import("./city.mjs");
+const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
+const TYPED = arg("--typed");
+if (!TYPED) { console.error("rs-step: --typed <dir> (node tools/engine-rs.mjs --typed-state <dir>)"); process.exit(2); }
+const rs = createRequire(import.meta.url)(`${TYPED}/engine_rs.js`);
+const MONTHS = Number(arg("--months", 12));
+const SEEDS = arg("--seeds", "550991,12007").split(",").map(Number);
+/** Each ported step and how TypeScript runs it on a state. */
+const ALL = {
+  tickOilPrice: (s) => E.tickOilPrice(s),
+  tickOpexInputs: (s) => E.tickOpexInputs(s),
+};
+const STEPS = arg("--steps", Object.keys(ALL).join(",")).split(",");
+const FUZZ = Number(arg("--fuzz", 8));
+let lcg = 0x2545f491;
+const rand = () => ((lcg = (Math.imul(lcg, 1664525) + 1013904223) >>> 0) / 4294967296);
+/** Scales every number held directly on `o` and on the objects one level under it. */
+function jitter(o, depth) {
+  if (!o || typeof o !== "object" || Array.isArray(o) || o.__ta) return;
+  for (const k of Object.keys(o)) {
+    const v = o[k];
+    if (typeof v === "number" && Number.isFinite(v)) o[k] = rand() < 0.15 ? v : v * (rand() * 4 - 1) + (v === 0 && rand() < 0.3 ? rand() - 0.5 : 0);
+    else if (depth > 0) jitter(v, depth - 1);
+  }
+}
+
+function b64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); }
+const replacer = (_k, v) => ArrayBuffer.isView(v) && !(v instanceof DataView)
+  ? { __ta: v.constructor.name, b64: b64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) } : v;
+const reviver = (_k, v) => {
+  if (v && typeof v === "object" && typeof v.__ta === "string" && typeof v.b64 === "string") {
+    const bin = atob(v.b64); const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new globalThis[v.__ta](u8.buffer);
+  }
+  return v;
+};
+
+/** Every difference between two values, keys compared as sets; at most `max` listed. */
+function diff(a, b, path, out, max = 12) {
+  if (out.length >= max) return;
+  if (typeof a === "number" && typeof b === "number") { if (!Object.is(a, b)) out.push(`${path}: ${a} (TypeScript) vs ${b} (Rust)`); return; }
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") { if (a !== b) out.push(`${path}: ${JSON.stringify(a)?.slice(0, 60)} vs ${JSON.stringify(b)?.slice(0, 60)}`); return; }
+  if (Array.isArray(a) !== Array.isArray(b)) { out.push(`${path}: array vs object`); return; }
+  if (Array.isArray(a)) {
+    if (a.length !== b.length) { out.push(`${path}: length ${a.length} vs ${b.length}`); return; }
+    for (let i = 0; i < a.length; i++) diff(a[i], b[i], `${path}[${i}]`, out, max);
+    return;
+  }
+  for (const k of Object.keys(a)) { if (!(k in b)) out.push(`${path}.${k}: only in TypeScript`); else diff(a[k], b[k], `${path}.${k}`, out, max); }
+  for (const k of Object.keys(b)) if (!(k in a)) out.push(`${path}.${k}: only in Rust`);
+}
+
+const city = loadCity(0, E.normalizeParcels);
+const { parcels, bbls, adjacency } = city;
+let checked = 0, bad = 0;
+for (const seed of SEEDS) {
+  let g = E.firstListings(E.newGame(seed, parcels, undefined, undefined, appWhere(city)), parcels, bbls);
+  for (let m = 0; m <= MONTHS; m++) {
+    if (m > 0) g = E.advanceMonth(g, parcels, bbls, adjacency);
+    const base = JSON.stringify(g, replacer);
+    for (let f = 0; f <= FUZZ; f++) {
+    let text = base;
+    if (f > 0) {
+      const x = JSON.parse(base);
+      // the month and the seed are kept: they are keys and clocks, not quantities
+      const { month, seed } = x;
+      jitter(x, 0); jitter(x.econ, 1); jitter(x.economy, 1);
+      x.month = month; x.seed = seed;
+      text = JSON.stringify(x);
+    }
+    for (const step of STEPS) {
+      const ts = JSON.parse(text, reviver);
+      ALL[step](ts);
+      const want = JSON.parse(JSON.stringify(ts, replacer));
+      const got = rs.state_step(step, text);
+      if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} ${step}: ${got}`); process.exit(1); }
+      const out = [];
+      diff(want, JSON.parse(got), "$", out);
+      checked++;
+      if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month}${f ? ` fuzz ${f}` : ""} ${step}:\n        ${out.join("\n        ")}`); }
+    }
+    }
+  }
+  console.log(`ok    seed ${seed}: ${STEPS.length} step(s) on ${MONTHS + 1} states, each also ${FUZZ} times jittered`);
+}
+if (bad) { console.error(`rs-step: ${bad} of ${checked} replays differ`); process.exit(1); }
+console.log(`rs-step: ${STEPS.join(", ")} in Rust leave every value as TypeScript does (${checked} replays)`);

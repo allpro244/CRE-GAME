@@ -72,6 +72,42 @@ impl<'de, V: Deserialize<'de>> Deserialize<'de> for JsMap<V> {
     }
 }
 
+/// Whether `k` is an array index as JavaScript orders object keys: the
+/// canonical decimal form of an integer below 2^32 - 1. Such keys come
+/// first, ascending; the rest follow in the order they were set.
+pub fn array_index(k: &str) -> Option<u32> {
+    if k.is_empty() || k.len() > 10 || (k.len() > 1 && k.starts_with('0')) || !k.bytes().all(|b| b.is_ascii_digit()) { return None; }
+    let v: u64 = k.parse().ok()?;
+    if v < 4_294_967_295 { Some(v as u32) } else { None }
+}
+
+impl<V> JsMap<V> {
+    pub fn new() -> Self { JsMap(Vec::new()) }
+    pub fn len(&self) -> usize { self.0.len() }
+    pub fn is_empty(&self) -> bool { self.0.is_empty() }
+    /// `o[k]`
+    pub fn get(&self, k: &str) -> Option<&V> { self.0.iter().find(|(x, _)| x == k).map(|(_, v)| v) }
+    pub fn get_mut(&mut self, k: &str) -> Option<&mut V> { self.0.iter_mut().find(|(x, _)| x == k).map(|(_, v)| v) }
+    /// `o[k] = v`: in place if present, else where JavaScript puts a new key.
+    pub fn set(&mut self, k: &str, v: V) {
+        if let Some(slot) = self.get_mut(k) { *slot = v; return; }
+        match array_index(k) {
+            None => self.0.push((k.to_string(), v)),
+            Some(i) => {
+                let at = self.0.iter().position(|(x, _)| array_index(x).is_none_or(|j| j > i)).unwrap_or(self.0.len());
+                self.0.insert(at, (k.to_string(), v));
+            }
+        }
+    }
+    /// `delete o[k]`
+    pub fn remove(&mut self, k: &str) -> Option<V> {
+        let i = self.0.iter().position(|(x, _)| x == k)?;
+        Some(self.0.remove(i).1)
+    }
+    /// `Object.keys(o)`, in order.
+    pub fn keys(&self) -> impl Iterator<Item = &str> { self.0.iter().map(|(k, _)| k.as_str()) }
+}
+
 /// A typed array as the state's JSON carries it (test/rs-state.mjs: its
 /// constructor's name and its bytes in base64).
 #[derive(Clone, Debug, Serialize, Deserialize)]

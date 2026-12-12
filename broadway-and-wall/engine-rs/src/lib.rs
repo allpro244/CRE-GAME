@@ -14,6 +14,8 @@ pub mod land;
 pub mod rng;
 #[cfg(feature = "typed-state")]
 pub mod state;
+#[cfg(feature = "typed-state")]
+pub mod month;
 
 /// The crate's version, read by the bridge to show the WebAssembly loaded.
 #[wasm_bindgen]
@@ -137,6 +139,14 @@ pub fn land_price(id: u32, rec: &[f64]) -> Vec<f64> {
 #[wasm_bindgen]
 pub fn land_schemes(id: u32, rec: &[f64]) -> Vec<f64> {
     land::land_schemes(id, rec)
+}
+
+#[cfg(feature = "typed-state")]
+/// Phase 3: one ported step of the month (month/mod.rs) on a state's JSON:
+/// the state's JSON after it, or "error: ..." (test/rs-step.mjs).
+#[wasm_bindgen]
+pub fn state_step(name: &str, text: &str) -> String {
+    month::step_json(name, text).unwrap_or_else(|e| format!("error: {e}"))
 }
 
 #[cfg(feature = "typed-state")]

@@ -37,7 +37,8 @@
 // offered (tenantMarket.ts readOut sets them apart for the same reason).
 
 import type { Econ } from "./types";
-import type { Comm } from "./tenantMarket";
+import type { ParcelRecord } from "@/data/types";
+import { paidShare, type Comm } from "./tenantMarket";
 
 /**
  * The read's terms by class, measured on the engine's own leases
@@ -56,8 +57,13 @@ export const SUBJECT_TERMS: Record<Comm, { pb: number; r: number; rho: number }>
   industrial: { pb: 0.078 * 0.078, r: 0.094 * 0.094, rho: 0.95 },
 };
 
-/** One building's read on one use: the premium in logs, its variance, the month it was last moved. */
-export interface SubjectRead { y: number; P: number; m: number }
+/**
+ * One building's read on one use: the premium in logs, its variance, the
+ * month it was last moved, and the building it is about (its year built and
+ * floor area): a read is evidence on that building, not on the lot, so a
+ * scheme for the same lot or a building put up in its place reads nothing.
+ */
+export interface SubjectRead { y: number; P: number; m: number; yb: number; a: number }
 
 /** The read carried forward `dm` months: the premium fades toward the model, its variance back toward the spread. */
 function carry(t: { pb: number; rho: number }, y: number, P: number, dm: number): { y: number; P: number } {
@@ -71,22 +77,69 @@ function carry(t: { pb: number; rho: number }, y: number, P: number, dm: number)
  * rent for that building and use the month it signed (useRentPsfYr). Moves
  * the building's read by how much evidence one lease is.
  */
-export function noteSubjectRent(e: Econ, bbl: string, k: Comm, m: number, eff: number, mkt: number): void {
-  if (!(eff > 0) || !(mkt > 0)) return;
+export function noteSubjectRent(e: Econ, rec: ParcelRecord, k: Comm, m: number, eff: number, mkt: number): void {
+  if (!(eff > 0) || !(mkt > 0) || !(rec.bldgArea > 0)) return;
   const t = SUBJECT_TERMS[k];
-  const by = ((e.subjRent ??= {})[bbl] ??= {});
-  const was = by[k];
+  const by = ((e.subjRent ??= {})[rec.bbl] ??= {});
+  const was0 = by[k];
+  const was = was0 && sameBuilding(was0, rec) ? was0 : undefined;
   const c = was ? carry(t, was.y, was.P, m - was.m) : { y: 0, P: t.pb };
   const K = c.P / (c.P + t.r);
   const y = c.y + K * (Math.log(eff / mkt) - c.y);
-  by[k] = { y: +y.toFixed(5), P: +((1 - K) * c.P).toFixed(6), m };
+  by[k] = { y: +y.toFixed(5), P: +((1 - K) * c.P).toFixed(6), m, yb: rec.yearBuilt, a: Math.round(rec.bldgArea) };
 }
 
-/** The building's rent against the model's for this use, today: exp(premium), 1 with no lease on record. */
-export function subjectRentMult(e: Econ, bbl: string, k: string, m: number): number {
-  const was = e.subjRent?.[bbl]?.[k as Comm];
-  if (!was) return 1;
+/**
+ * The building's rent against the model's for this use, today: exp(premium),
+ * 1 with no lease on record (and for flats, whose roll is read lease by lease
+ * against their own market elsewhere: value.ts flatsMarkPsf). `m` the month
+ * read at; without one (an econ with no clock), the read as it was last moved.
+ */
+export function subjectRentMult(e: Econ, rec: ParcelRecord, k: string, m?: number): number {
+  const was = e.subjRent?.[rec.bbl]?.[k as Comm];
+  if (!was || !sameBuilding(was, rec)) return 1;
   const t = SUBJECT_TERMS[k as Comm];
   if (!t) return 1;
-  return Math.exp(carry(t, was.y, was.P, m - was.m).y);
+  return Math.exp(carry(t, was.y, was.P, (m ?? was.m) - was.m).y);
+}
+
+function sameBuilding(r: SubjectRead, rec: ParcelRecord): boolean {
+  return r.yb === rec.yearBuilt && r.a === Math.round(rec.bldgArea);
+}
+
+/**
+ * THE STREET'S NEW LEASES THIS MONTH, AS EVIDENCE (run after the street lets:
+ * sim.ts, after tickStreetRolls). A street lease is new when it starts this
+ * month: a renewal keeps its start (streetRolls.ts renewInPlace) and is not
+ * evidence. Its effective rent is its face over the paid share
+ * (tenantMarket.ts paidShare); the model's market is the one the letting
+ * read for that building and use (the street desk's own building view:
+ * streetRolls.ts bld, its grade and condition). The player's leases are
+ * noted where they sign (leasing.ts).
+ */
+export function noteStreetSubjectRents(
+  s: { month: number; econ: Econ; holdings?: Record<string, unknown> },
+  recOf: (bbl: string) => ParcelRecord | null,
+  marketOf: (rec: ParcelRecord, bbl: string, k: Comm) => number,
+): void {
+  const R = s.econ.streetRolls;
+  if (!R) return;
+  const m = s.month;
+  for (const bbl of Object.keys(R)) {
+    if (s.holdings?.[bbl]) continue;
+    const ts = R[bbl].t;
+    let rec: ParcelRecord | null | undefined;
+    for (let i = 0; i < ts.length; i++) {
+      const t = ts[i];
+      if (t.startM !== m || !(t.sf > 0) || !(t.rentPsf > 0)) continue;
+      // the street's own reading of a lease's use (streetRolls.ts useOf)
+      const kk = (t.use ?? "office") as Comm;
+      if (rec === undefined) rec = recOf(bbl);
+      if (!rec) break;
+      if (!SUBJECT_TERMS[kk]) continue;
+      const termM = Math.max(1, t.endM - t.startM - Math.max(0, (t.freeUntilM ?? t.startM) - t.startM));
+      const freeM = Math.max(0, (t.freeUntilM ?? t.startM) - t.startM);
+      noteSubjectRent(s.econ, rec, kk, m, t.rentPsf * paidShare(termM, freeM), marketOf(rec, bbl, kk));
+    }
+  }
 }

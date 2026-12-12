@@ -19,6 +19,8 @@ import { tickSplits, materializeSplits, materializeSplit } from "./lotsplit";
 import { tickHouseholdRegister } from "./households";
 import { tickFirms, tickEconomy, economyToEngine, migrateEconomy } from "./economy";
 import { syncStreetRolls, tickStreetRolls, tickStreetFlats, forgetStreetViews } from "./streetRolls";
+import { noteStreetSubjectRents } from "./subjectRent";
+import { initialCondIdx as initialCondIdxV, condIdxForGrade as condIdxForGradeV, useRentPsfYr as useRentPsfYrV } from "./value";
 import { forgetLocCtx } from "./tenantMarket";
 import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, depositsOn, stampListing, conveyedValue, ownerDisclosure, loiSigningCash, exclusiveFeeRate, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse, withConveyedMemo } from "./leasing";
 import { tickSales, tickListingAbsorption, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook, exchangeTaxAtRisk } from "./actions";
@@ -1115,6 +1117,17 @@ function* tickMonthSteps(
   // The street's tenants: who is where, and who failed (streetRolls.ts).
   syncStreetRolls(s, parcels, bbls);
   tickStreetRolls(s, parcels);
+  // ...and each new lease is evidence on its building's own rent (subjectRent.ts):
+  // read against the market the letting read for it (streetRolls.ts bld).
+  {
+    const owned = new Set<string>();
+    for (const r of s.rivals ?? []) for (const b of r.bbls) owned.add(b);
+    noteStreetSubjectRents(s, (b) => resolveRec(parcels, s, b), (rec, b, k) => {
+      const cond = gradeOf(s, rec);
+      const ci = owned.has(b) ? initialCondIdxV(rec, s.month, cond) : condIdxForGradeV({ month: s.month, deedCond: s.deedCond }, rec, cond);
+      return useRentPsfYrV(rec, s.econ, cond, k, ci);
+    });
+  }
   tickEcon(s);
   // The plans on file, as this month's public record shows them (step 7 PR 7.06).
   syncFiledPlans(s);

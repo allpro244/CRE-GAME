@@ -61,7 +61,7 @@ for (let m = 1; m <= last; m++) {
       if (head <= 0) tag("noHead");
       else if (bookRoom <= 0) tag("noRoom");
       else if (!(spread > 0)) tag("negLev");
-      else if (!(spread * take * termY > E.streetLoanCost(row, take, row.balance + take))) tag("noGain");
+      else if (!(spread * take * termY > E.streetLoanCost(row, take, process.env.OLD_FEE ? row.balance + take : take))) tag("noGain");
       else if (!E.deskWithRoom(g, r.id, take)) tag("noDesk");
       else tag("pass");
     }

@@ -938,12 +938,14 @@
 .pf-wf { display: flex; flex-direction: column; gap: 3px; }
 .pf-wf-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 92px; gap: 8px; align-items: center; font-size: 11.5px; padding: 2px 4px; border-radius: 5px; }
 .pf-wf-row.on { background: var(--pf-soft); }
-.pf-wf-k { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* two lines, not cut off (playtest P3); the full text is on the row's hover */
+.pf-wf-k { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.25; }
 .pf-wf-track { position: relative; height: 12px; }
 .pf-wf-bar { position: absolute; top: 1px; bottom: 1px; border-radius: 3px; }
 .pf-wf-bar.lvl { background: var(--pf-bar); }
 .pf-wf-bar.pos { background: var(--teal); }
-.pf-wf-bar.neg { background: var(--danger); opacity: 0.8; }
+/* a step down is arithmetic, not an alarm (playtest F5: red means act now) */
+.pf-wf-bar.neg { background: var(--gold); opacity: 0.85; }
 .pf-wf-px { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ink); }
 .pf-wf-v { font-family: var(--mono); text-align: right; }
 

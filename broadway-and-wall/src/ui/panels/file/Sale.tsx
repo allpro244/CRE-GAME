@@ -339,7 +339,10 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
       <div className="pf-dim pf-lever-text">{vsAp(ask, mid)} · drag it on the price line, or type it</div>
       {c && (
         <div className="pf-lever-text pf-dim" title="What a buyer converts the ask to: your leases, the tax bill re-struck at this price.">
-          A buyer reads <b className="pf-mono">{c.cap.toFixed(2)}%</b> on {usd(c.noi)} {isLeasedFee(h) ? "ground rent" : "NOI, theirs (your leases, the tax re-struck at their price)"}
+          {c.noi > 0
+            ? <>A buyer reads <b className="pf-mono">{c.cap.toFixed(2)}%</b> on {usd(c.noi)} {isLeasedFee(h) ? "ground rent" : "NOI, theirs (your leases, the tax re-struck at their price)"}</>
+            // playtest B3: "a buyer reads −3.25% on −$25K NOI" was a number with no meaning
+            : <>No income to read a yield on ({usd(c.noi)} a year after the tax at this price): a buyer prices it on the lease-up</>}
           {c.mkt !== null && <> · this building's market cap {c.mkt.toFixed(2)}%</>}
           {" · "}{ask < mid * 0.95 ? "priced to go fast" : ask > mid * 1.12 ? "a slow sale" : "at market"}
         </div>
@@ -489,7 +492,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
             {offer.cover ? ` Next best in the room: ${offer.cover.from} at ${usd(offer.cover.price)}.` : ""}
           </div>
           <Effect rows={[
-            ...(c ? [{ k: "Buyer's cap", a: c.mkt !== null ? `market ${c.mkt.toFixed(2)}%` : "", b: `${c.cap.toFixed(2)}%`, tone: (offer.price < mid * 0.95 ? "bad" : undefined) as Fx["tone"], title: "Your leases, the tax re-struck at their price. Market: this building's cap rate on its stabilised NOI." }] : []),
+            ...(c ? [{ k: "Buyer's cap", a: c.mkt !== null ? `market ${c.mkt.toFixed(2)}%` : "", b: c.noi > 0 ? `${c.cap.toFixed(2)}%` : "no income", tone: (offer.price < mid * 0.95 ? "bad" : undefined) as Fx["tone"], title: "Your leases, the tax re-struck at their price. Market: this building's cap rate on its stabilised NOI." }] : []),
             { k: "Against your ask", a: usd(sale.ask), b: `${((offer.price / sale.ask - 1) * 100).toFixed(1)}%`, tone: offer.price < sale.ask * 0.92 ? "bad" : undefined },
             ...(occ !== null && u ? [{ k: "They buy it at", a: "", b: `${pc(occ)} let · ${u.leased} of ${u.total} spaces` }] : []),
           ]} />

@@ -23,14 +23,16 @@ import { consentFor } from "@/engine/vehicles";
 import { annualPayment } from "@/ui/panels/shared";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy } from "@/ui/whyLinks";
-import { usd } from "@/ui/format";
+import { usd, cover } from "@/ui/format";
 import type { LeverKey } from "./read";
 import { Effect, Lever, Acts, Choice, type Fx, type P } from "./Bench";
 import { OnStage } from "./Stage";
 import { LineChart } from "@/ui/Chart";
 
 const pc = (x: number) => `${Math.round(x * 100)}%`;
-const x2 = (x: number | null) => (x === null ? "—" : `${x.toFixed(2)}×`);
+const x2 = (x: number | null) => cover(x);
+/** a covenant's threshold, printed as set (not a reading) */
+const xt = (x: number) => `${x.toFixed(2)}×`;
 const signed = (v: number) => `${v < 0 ? "−" : ""}${usd(Math.abs(v))}`;
 const floating = (l: Loan) => !!(l.floating ?? l.product === "float");
 /** A year of debt service on this loan as it is paid this month: interest only inside the IO period. */
@@ -149,7 +151,7 @@ function LoanLever({ f, game }: P) {
     ...((l.leaseUpRoom ?? 0) > 0 && !h.fundOwned ? [["Lease-up reserve", `${usd(l.leaseUpRoom!)} undrawn · fit-out, commissions, shortfall`] as [string, ReactNode]] : []),
     ["Balloon", monthLabel(l.maturityM), (d.monthsToMaturity ?? 99) <= 12],
     ...(h.mezz && h.mezz.balance > 0 ? [["Second loan", `${usd(h.mezz.balance)} at ${h.mezz.ratePct.toFixed(2)}% · ${h.mezz.holder ?? "Cordage"} · due ${monthLabel(h.mezz.maturityM)}`, true] as [string, ReactNode, boolean]] : []),
-    ["Cover, last 12 months", d.dscr !== null ? `${x2(d.dscr)} · needs ${x2(l.minDSCR)}, tested each quarter end` : "—", d.dscr !== null && d.dscr < l.minDSCR],
+    ["Cover, last 12 months", d.dscr !== null ? `${x2(d.dscr)} · needs ${xt(l.minDSCR)}, tested each quarter end` : "—", d.dscr !== null && d.dscr < l.minDSCR],
     ...((() => { const c = covenantRead(f, game); return c ? [["Covenant", c.text, c.bad || c.close] as [string, ReactNode, boolean]] : []; })()),
     ["LTV, lender's mark", d.ltv !== null ? (ltvTested(l) ? `${pc(d.ltv)} of ${usd(d.lenderV ?? 0)} · limit ${pc(l.maxLTV)}` : `${pc(d.ltv)} of ${usd(d.lenderV ?? 0)} · not tested`) : "—", d.ltv !== null && ltvTested(l) && d.ltv > l.maxLTV],
     ...(l.cap ? [["Rate cap", `base rate held at ${l.cap.strike.toFixed(2)}% until ${monthLabel(l.cap.expiresM)}`] as [string, ReactNode]] : []),
@@ -261,7 +263,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   const rows: Fx[] = q ? [
     { k: "Loan", a: payoff > 0 ? usd(payoff) : "none", b: usd(proceeds) },
     { k: "LTV", a: f.debt.ltv !== null ? pc(f.debt.ltv) : "0%", b: pc(proceeds / Math.max(1, value)), tone: proceeds / Math.max(1, value) > 0.75 ? "bad" : undefined, title: `Today on your lender's mark; after on the new appraisal, ${usd(value)}.` },
-    { k: "Cover", a: ds0 > 0 && noi > 0 ? x2(noi / ds0) : "—", b: x2(d1), tone: d1 !== null && d1 < q.minDSCR ? "bad" : undefined, title: `On the underwritten NOI, ${usd(noi)} a year. The lender needs ${x2(q.minDSCR)}.` },
+    { k: "Cover", a: ds0 > 0 && noi > 0 ? x2(noi / ds0) : "—", b: x2(d1), tone: d1 !== null && d1 < q.minDSCR ? "bad" : undefined, title: `On the underwritten NOI, ${usd(noi)} a year. The lender needs ${xt(q.minDSCR)}.` },
     { k: "Debt service", a: `${usd(ds0)}/yr`, b: `${usd(ds1)}/yr`, title: amortises && q.ioM > 0 ? `${usd(dsIo)} a year during ${Math.round(q.ioM / 12)} years interest-only.` : undefined },
     { k: "Cash flow", a: `${signed(noi - ds0)}/yr`, b: `${signed(noi - ds1)}/yr`, tone: noi - ds1 < 0 ? "bad" : noi - ds1 > noi - ds0 ? "good" : undefined },
   ] : [];
@@ -299,7 +301,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
                 ["Underwritten NOI", `${usd(q.noiUw)} a year`],
                 ["Debt yield", `${((noi / Math.max(1, proceeds)) * 100).toFixed(1)}%`],
                 ["Structure", `${q.ioM > 0 ? `${Math.round(q.ioM / 12)} yrs interest-only, ` : ""}${q.amortYears > 0 ? `${q.amortYears}-yr amortisation` : "interest-only"}, ${Math.round(q.termM / 12)}-yr term, ${q.floating ? "floating" : "fixed"}`],
-                ["Covenants", `cover ${x2(q.minDSCR)}${q.ltvMaintenance ? `, LTV ${pc(q.maxLTV)}` : ", LTV at closing only"}`],
+                ["Covenants", `cover ${xt(q.minDSCR)}${q.ltvMaintenance ? `, LTV ${pc(q.maxLTV)}` : ", LTV at closing only"}`],
                 ["Points", `${(q.points * 100).toFixed(2)} · ${usd(Math.round(proceeds * q.points))}`],
                 ...(capPrem > 0 ? [["Rate cap at closing", usd(capPrem)] as [string, ReactNode]] : []),
                 ["Prepayment", q.prepay === "open" ? "open" : `${q.prepay === "yieldmaint" ? "yield maintenance" : "step-down"}, ${Math.round(q.prepayM / 12)} yrs`],
@@ -428,7 +430,7 @@ function DebtStage({ f, game, value, then, lever, go }: { f: P["f"]; game: P["ga
           {fig("Balance", usd(l.balance), `${l.ratePct.toFixed(2)}% ${floating(l) ? "floating" : "fixed"}`)}
           {fig("Debt service", `${usd(ds)}/yr`, game.month < l.ioUntilM ? `interest-only to ${monthLabel(l.ioUntilM)}` : "principal and interest")}
           {fig("Loan to value", d.ltv !== null ? pc(d.ltv) : "—", ltvTested(l) ? `limit ${pc(l.maxLTV)}` : "tested at closing only", d.ltv !== null && ltvTested(l) && d.ltv > l.maxLTV, { to: "paydown", verb: "Pay down" })}
-          {fig("Cover, last 12 months", d.dscr !== null ? x2(d.dscr) : "—", `needs ${x2(l.minDSCR)}`, d.dscr !== null && d.dscr < l.minDSCR, { to: "paydown", verb: "Pay down" })}
+          {fig("Cover, last 12 months", d.dscr !== null ? x2(d.dscr) : "—", `needs ${xt(l.minDSCR)}`, d.dscr !== null && d.dscr < l.minDSCR, { to: "paydown", verb: "Pay down" })}
           {fig("Balloon", monthLabel(l.maturityM), `${usd(path[path.length - 1] ?? l.balance)} due`, (d.monthsToMaturity ?? 99) <= 12, { to: "refi", verb: "Refinance" })}
         </> : <>
           {fig("Loan", "none", "the building is unencumbered")}
@@ -445,7 +447,7 @@ function DebtStage({ f, game, value, then, lever, go }: { f: P["f"]; game: P["ga
       {l && cover.length > 1 && <>
         <div className="pf-stage-sub">Cover the lender tests (last 12 months of NOI over today's payment), quarter by quarter</div>
         <LineChart height={150} series={[{ label: "Last 12 months (tested)", color: "var(--teal)", pts: cover }, { label: "This quarter's pace", color: "var(--gold)", pts: pace, dashed: true }]}
-          bands={l.minDSCR > 0 ? [{ at: l.minDSCR, label: `covenant ${x2(l.minDSCR)}` }] : []}
+          bands={l.minDSCR > 0 ? [{ at: l.minDSCR, label: `covenant ${xt(l.minDSCR)}` }] : []}
           yFmt={(v) => `${v.toFixed(2)}×`} xLabels={[monthLabel(hist[0][0]), monthLabel(hist[hist.length - 1][0])]} xAt={(i) => monthLabel(hist[i][0])} />
       </>}
       {!l && <div className="pf-lever-text pf-dim">Borrowing against it opens on the right: every lender's quote, with the cover and LTV each one tests.</div>}

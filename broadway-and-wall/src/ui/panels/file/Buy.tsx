@@ -442,7 +442,7 @@ function BuiltTiles({ memo, ip, px, mktCap, seller, anchor, phase, listingAsk, a
         </>}
         bad={rentVs !== null && rentVs > 0.1 || ending.length > 0}
         title="Rent paid on the let feet against what the same feet let for today (effective: net of free rent and fit-out). Above market is income at risk at renewal; below is upside." />
-      <Vital q="What does it yield?" k="going-in cap at your price" v={capAt > 0 ? pc(capAt) : "—"} bad={capAt > 0 && capAt * 100 < mktCap - 1}
+      <Vital q="What does it yield?" k="going-in cap at your price" v={capAt > 0 ? pc(capAt) : px > 0 ? "no income" : "—"} bad={capAt > 0 && capAt * 100 < mktCap - 1}
         sub={`market ${mktCap.toFixed(2)}% for this building`}
         title={`In-place NOI over your price. ${game.econ ? "The market figure is this building's own cap (class, location, condition, spec)." : ""}`} />
       <SellerTile seller={seller} game={game} bbl={memo.bbl} />
@@ -732,13 +732,13 @@ function Waterfall({ br, px }: { br: ValueBridge; px: number }) {
           const a = Math.min(r.from, r.to), b = Math.max(r.from, r.to);
           const neg = !r.level && r.to < r.from;
           return (
-            <div key={i} className={"pf-wf-row" + (hot === i ? " on" : "")} title={r.tip} onMouseEnter={() => setHot(i)}>
+            <div key={i} className={"pf-wf-row" + (hot === i ? " on" : "")} title={`${r.label}. ${r.tip ?? ""}`} onMouseEnter={() => setHot(i)}>
               <span className="pf-wf-k">{r.label}</span>
               <span className="pf-wf-track">
                 <i className={"pf-wf-bar" + (r.level ? " lvl" : neg ? " neg" : " pos")} style={{ left: `${w(a)}%`, width: `${Math.max(0.6, w(b) - w(a))}%` }} />
                 <i className="pf-wf-px" style={{ left: `${w(px)}%` }} />
               </span>
-              <span className={"pf-wf-v" + (neg ? " pf-bad" : "")}>{r.level ? usd(r.to) : usdSigned(r.to - r.from)}</span>
+              <span className="pf-wf-v">{r.level ? usd(r.to) : usdSigned(r.to - r.from)}</span>
             </div>
           );
         })}

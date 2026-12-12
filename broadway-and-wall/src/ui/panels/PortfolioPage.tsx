@@ -21,7 +21,7 @@ import { portfolioQuote, portfolioSettlement, onFundBook } from "@/engine/portfo
 import { taxAppealQuote } from "@/engine/tax";
 import type { PortfolioQuote, PortfolioSettlement } from "@/engine/portfolio";
 import { FACILITY_MIN_ASSETS } from "@/engine/facility";
-import { usd, sf, usdSigned, pctSigned } from "@/ui/format";
+import { usd, sf, usdSigned, pctSigned, cover as coverFmt, coverTitle } from "@/ui/format";
 import { ListSection, GroundLeaseSection, describeInstructions } from "@/ui/panels/AcquireDesk";
 import { RefiSection } from "@/ui/panels/RefiDesk";
 import { AssembleSection, canAssembleFromBook } from "@/ui/panels/PropertyDesks";
@@ -748,8 +748,8 @@ export function PortfolioPage() {
               <td className="num" title={debt > 0 ? `Equity ${usd(v - debt)} · debt service ${usd(ds)}/mo` : "Unencumbered"}>
                 {debt > 0 ? usd(debt) : "—"}
               </td>
-              <td className={"num" + (cover !== null && cover < 1 ? " neg" : cover !== null && cover < 1.2 ? " warn" : "")}>
-                {cover === null ? "—" : cover.toFixed(2) + "x"}
+              <td className={"num" + (cover !== null && cover < 1 ? " neg" : cover !== null && cover < 1.2 ? " warn" : "")} title={coverTitle(cover)}>
+                {coverFmt(cover, "x")}
               </td>
               <td className={"num nowrap" + (cf < 0 ? " neg" : "")}>{usd(cf)}</td>
               <td className="num">{wl === null ? "—" : wl.toFixed(1) + " y"}</td>

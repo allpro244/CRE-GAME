@@ -10,7 +10,7 @@ import { PRODUCTS, productById, payOffDue, rateCapCost, capStrikeFor, loanLender
 import { fundableNow, locRate, spendable } from "@/engine/credit";
 import type { FacilityQuote } from "@/engine/facility";
 import { facilityQuotes, facilityMetrics, facilityStatus, facilityDrawTerms, pledgeable, pledged, releaseCost, allocatedAmount, FACILITY_MIN_ASSETS, RELEASE_PREMIUM } from "@/engine/facility";
-import { usd } from "@/ui/format";
+import { usd, cover, coverTitle } from "@/ui/format";
 import { RefiSection } from "@/ui/panels/RefiDesk";
 import { Big, Row } from "@/ui/panels/shared";
 import { CreditLine } from "@/ui/panels/CreditLineDesk";
@@ -263,10 +263,10 @@ export function DebtPage() {
         <Big label="LTV on value of record" title="All debt (loans, mezz, construction and the line) over each deed's value of record: cost until its first January, the year's appraisal after. Each loan's covenant reads its lender's own mark instead; see the LTV column below." value={(agg.ltv * 100).toFixed(0) + "%"} warn={agg.ltv > 0.75} />
         {agg.covDscr !== null ? (
           <Big label="Coverage, covenant basis" title={`The covenant's figure: the last 12 months' NOI over a year of senior payments, the test each loan sits at the quarter end. On the in-place rent roll, over every payment including the line and construction: ${agg.dscr !== null ? agg.dscr.toFixed(2) + "×" : "—"}.`}
-            value={agg.covDscr.toFixed(2) + "×"} bad={agg.covDscr < 1.25}
-            why={agg.dscr !== null ? <span className="dim">· in place {agg.dscr.toFixed(2)}×</span> : undefined} />
+            value={cover(agg.covDscr)} bad={agg.covDscr < 1.25}
+            why={agg.dscr !== null ? <span className="dim" title={coverTitle(agg.dscr)}>· in place {cover(agg.dscr)}</span> : undefined} />
         ) : (
-          <Big label="Coverage, in place" title="In-place NOI over a year of every payment, the line and construction included. No senior loan is tested yet." value={agg.dscr !== null ? agg.dscr.toFixed(2) + "×" : "—"} bad={agg.dscr !== null && agg.dscr < 1.25} />
+          <Big label="Coverage, in place" title="In-place NOI over a year of every payment, the line and construction included. No senior loan is tested yet." value={cover(agg.dscr)} bad={agg.dscr !== null && agg.dscr < 1.25} />
         )}
         <Big label="Debt yield" title="NOI / loan balance. Lenders want ≥ 8%." value={agg.dy !== null ? (agg.dy * 100).toFixed(1) + "%" : "—"} bad={agg.dy !== null && agg.dy < 0.08} />
         <Big label="WAM" title="Weighted average maturity (years, by balance)." value={agg.wam > 0 ? agg.wam.toFixed(1) + " yrs" : "—"} warn={agg.wam > 0 && agg.wam < 3} />
@@ -320,7 +320,7 @@ export function DebtPage() {
                   <td className="num" title={`Payment ${usd(l.monthlyPmt)}/mo${l.curedPaid ? ` · ${usd(l.curedPaid)} of principal paid by automatic covenant cures` : ""}`}>{usd(l.balance)}</td>
                   <td className="num">{l.ratePct.toFixed(2)}%{(l.floating ?? l.product === "float") ? " fl" : ""}</td>
                   <td className="num">
-                    <span className={d !== null && l.minDSCR > 0 && d < l.minDSCR ? "neg" : ""}>{d !== null ? d.toFixed(2) : "—"}</span>
+                    <span className={d !== null && l.minDSCR > 0 && d < l.minDSCR ? "neg" : ""} title={coverTitle(d)}>{cover(d, "")}</span>
                     <span className="dim"> / {l.minDSCR > 0 ? l.minDSCR.toFixed(2) : "—"}</span>
                   </td>
                   {ltvTested(l) ? (
@@ -424,7 +424,7 @@ export function DebtPage() {
                 <td className="num" title={`Payment ${usd(fac.monthlyPmt)}/mo`}>{usd(fac.balance)}</td>
                 <td className="num">{fac.ratePct.toFixed(2)}%{fac.floating ? " fl" : ""}</td>
                 <td className="num">
-                  <span className={facM.dscr !== null && facM.dscr < fac.minDSCR ? "neg" : ""}>{facM.dscr !== null ? facM.dscr.toFixed(2) : "—"}</span>
+                  <span className={facM.dscr !== null && facM.dscr < fac.minDSCR ? "neg" : ""} title={coverTitle(facM.dscr)}>{cover(facM.dscr, "")}</span>
                   <span className="dim"> / {fac.minDSCR.toFixed(2)}</span>
                 </td>
                 <td className="num">
@@ -700,8 +700,8 @@ export function DebtPage() {
                                 {cell("Rate", `${fac.ratePct.toFixed(2)}%${fac.floating ? " fl" : ""}`,
                                   `${rqt.ratePct.toFixed(2)}%${rqt.floating ? " fl" : ""}`, rqt.ratePct > fac.ratePct)}
                                 {cell("LTV", value > 0 ? pct(fac.balance / value) : "—", pct(t.ltv), t.ltv > rqt.advance)}
-                                {cell("Coverage (DSCR)", curDs > 0 ? `${(noi / curDs).toFixed(2)}x` : "—",
-                                  t.annualDs > 0 ? `${t.dscr.toFixed(2)}x` : "—", t.annualDs > 0 && t.dscr < rqt.minDSCR)}
+                                {cell("Coverage (DSCR)", curDs > 0 ? cover(noi / curDs, "x") : "—",
+                                  t.annualDs > 0 ? cover(t.dscr, "x") : "—", t.annualDs > 0 && t.dscr < rqt.minDSCR)}
                                 {cell("Debt yield", fac.balance > 0 ? pct(noi / fac.balance, 1) : "—",
                                   draw > 0 ? pct(noi / draw, 1) : "—")}
                                 {cell("Debt service / mo", `−${usd(Math.round(fac.monthlyPmt))}`, `−${usd(t.monthlyPmt)}`,

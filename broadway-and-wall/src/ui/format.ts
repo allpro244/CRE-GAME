@@ -11,6 +11,17 @@ export const usd = (n: number): string => {
   return sign + Math.round(a).toLocaleString();
 };
 
+/**
+ * A COVERAGE RATIO, WHERE IT MEANS SOMETHING (playtest B3): "146.86×" and
+ * "−24.21×" were printed as if they were readings. At or under zero there is
+ * no income to cover anything; above 10× the debt is a rounding error on the
+ * income. The exact figure goes in the hover (coverTitle).
+ */
+export const cover = (x: number | null | undefined, unit = "×"): string =>
+  x === null || x === undefined || !Number.isFinite(x) ? "—" : x <= 0 ? "no income" : x > 10 ? `>10${unit}` : `${x.toFixed(2)}${unit}`;
+export const coverTitle = (x: number | null | undefined): string | undefined =>
+  x !== null && x !== undefined && Number.isFinite(x) && (x <= 0 || x > 10) ? `Exactly ${x.toFixed(2)}×` : undefined;
+
 export const sf = (n: number) => Number.isFinite(n) ? Math.round(n).toLocaleString() + " sf" : "—";
 export const pct = (n: number) => Number.isFinite(n) ? n.toFixed(2) + "%" : "—";
 

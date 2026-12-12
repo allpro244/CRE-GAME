@@ -955,10 +955,12 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
         const p = c.p;
         const take = Math.min(want, p.avail);
         const pc = placeCost(firm.fid !== undefined ? ctx.pts.get(firm.fid) : undefined, p.pos, hourCost(firm));
-        const worth = worthOf(firm, k, p.mkt, p.sc, take, pc.cost, k === "retail" ? footRel(p.bbl) : undefined, rentCapacity(s.econ, firm, k));
+        const cap = rentCapacity(s.econ, firm, k);
+        const worth = worthOf(firm, k, p.mkt, p.sc, take, pc.cost, k === "retail" ? footRel(p.bbl) : undefined, cap);
         const move = moving ? moveCostPsfYr(e, k, termM, firm) : 0;
         const u = gumbel(rng(s, "leasing"));
-        const joint = worth + expOf(k, typLoad(k), termM) - p.post - expOf(k, p.load, termM) - move + TASTE[k] * goingRent(k, p.mkt, going(k)) * u;
+        const exp = expOf(k, typLoad(k), termM) - expOf(k, p.load, termM), taste = TASTE[k] * goingRent(k, p.mkt, going(k)) * u;
+        const joint = worth + exp - p.post - move + taste;
         // THE SAME PARTICIPATION TEST AS THE STREET'S (below, 2026-11-21). A
         // firm keeps a suite on its list when it is better off there at the
         // LANDLORD'S RESERVATION — the least the book will take, its post less
@@ -975,7 +977,8 @@ function marketView(s: GameState, parcels: ParcelTable, memo = true) {
         // book has not opened yet keeps its post.
         const res = p.book && p.book.a > 0 ? reservation(p.book, k, p.post, termM, false, false, monthsToLet(k), e) : p.post;
         if (joint + p.post - res < 0) continue;   // no lease at a loss, the street's test (below)
-        out.push({ bbl: p.bbl, take, mkt: p.mkt, ff: footFactor(k, k === "retail" ? footRel(p.bbl) : undefined), ask: p.post, post: p.post, res, worth, move, joint, u, dLink: pc.dLink, dWork: pc.dWork, player: true });
+        out.push({ bbl: p.bbl, take, mkt: p.mkt, ff: footFactor(k, k === "retail" ? footRel(p.bbl) : undefined), ask: p.post, post: p.post, res, worth, move, joint, u, dLink: pc.dLink, dWork: pc.dWork, player: true,
+          parts: { cap, fit: tenantQualityTerms(firm.quality ?? p.sc, p.sc).rent, dist: pc.cost / Math.max(1, take), exp, taste } });
         continue;
       }
       const b = c.b!, roll = c.roll!;
@@ -1932,7 +1935,8 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
       const o = opts[0], a = opts.slice(1).find((x) => !x.player);
       e.playerTours!.push({
         fid: sk.fid, bbl: o.bbl, use: sk.use, want: o.take, m,
-        opt: { joint: o.joint, post: o.post, res: o.res, ...(o.u !== undefined ? { u: o.u } : {}) },
+        opt: { joint: o.joint, post: o.post, res: o.res, ...(o.u !== undefined ? { u: o.u } : {}),
+          ...(o.parts ? { why: { mkt: o.mkt, ff: o.ff, worth: o.worth, move: o.move, ...o.parts } } : {}) },
         ...(a ? { alt: { joint: a.joint, post: a.post, res: a.res, bbl: a.bbl } } : {}),
       });
       sk.tourM = m;

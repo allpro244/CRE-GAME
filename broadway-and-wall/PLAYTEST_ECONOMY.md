@@ -133,12 +133,22 @@ From the desk-level runs (`credit-report.mjs`, 4 seeds × 600 months), the
 share of desk-months in which **the capital curve alone is over 1.15**, and
 what takes a desk off the cap when it is off:
 
-CREDIT_TABLE
+| kind | on the cap | capital curve alone over 1.15 | off the cap: margin / watch / deposits | off the cap: capital short | below target | parent in / dividends out ($M/yr) |
+|---|---|---|---|---|---|---|
+| bank | 94.5 ± 0.7% | 97.1 ± 0.5% | 2.7 ± 0.8% | 2.9 ± 0.5% | 0.8 ± 0.3% | 0.06 / 1.78 |
+| life company | 94.3 ± 0.9% | 98.4 ± 0.6% | 4.1 ± 1.1% | 1.6 ± 0.6% | 0.0% | 0.28 / 4.27 |
+| conduit | 91.2 ± 1.4% | 98.5 ± 0.4% | 7.3 ± 1.3% | 1.5 ± 0.4% | 0.2 ± 0.1% | 0.01 / 2.93 |
+| debt fund | 37.1 ± 5.1% | 50.4 ± 5.4% | 13.3 ± 1.5% | 49.6 ± 5.4% | 0.5 ± 0.1% | 3.30 / 1.79 |
+
+(4 seeds × 600 months; failed desk-months 0 for every kind; below 0.7x
+target 0.0-0.2%.) The desks pay their parents 6-30 times what the parents put
+in. Only the debt fund, whose capital target is set by its own fundraising,
+is off the cap for want of capital; it is the one desk whose appetite moves.
 
 The factors that exist to move appetite — margin against break-even
 (`nimFac`), the watch list (`watchFac`, zero effect under 3% of the book
 stressed), deposits (`liqFac`) — take a desk off the cap in a few per cent of
-months. The watch list holds 2.0% of balances on average (WATCH_LINE), under
+months. The watch list holds 2.0% of balances on average (1.1 ± 0.1% over the 4 desk-level runs; 2.0% in the first 176 months), under
 the 3% at which `watchFac` starts to act, so the tightening the code was
 written to do (*"standards tighten as unemployment starts rising, before the
 losses arrive"*) cannot start.
@@ -157,8 +167,8 @@ The comment above `lenders.ts` ~1410 records that the cap was pinned before
 cure; it moved the pin from hoarded capital to the buffer. A comment above
 `lenderPressure` (~544) records an earlier measurement of the same
 desks: *"below target 25.4% of the time, below 0.7x target 5.5%, in
-receivership 3.1%."* Today: below target 0.0-0.7% of desk-months, below 0.7x
-never, receivership never. The cycle the code was written for has been lost
+receivership 3.1%."* Today: below target 0.0-0.8% of desk-months, below 0.7x 0.0-0.2%,
+receivership never. The cycle the code was written for has been lost
 since that measurement.
 
 ## 3. Why the desks never lose money — PROVEN (measurements), LIKELY (cause)
@@ -167,8 +177,8 @@ Losses need loans that are larger than the buildings under them. Here they
 are not.
 
 **The book's loan-to-value** (`credit-report.mjs`, every January, senior
-street loans over today's value from `assetValue`): median LTV_MED, p90
-LTV_P90; share over 80% LTV_80; share over 100% LTV_100.
+street loans over today's value from `assetValue`): median **0.20 ± 0.01**,
+p90 0.43; share of loans over 80% 0.07%; over 100% 0.01% (4 seeds × 50 y).
 
 **At origination** (`ltv-origin.mjs`, loans written in the last 12 months,
 balance over the value the desk lent against, `origValue`):
@@ -216,10 +226,10 @@ lands in a bad market · covenant tests that trap cash flow · … · capital
 calls."* Each one needs a lender that tightens and a loan big enough to be
 in trouble. Here:
 
-- Balloons falling due in the next 12 months average DUE12 of balances, and a
+- Balloons falling due in the next 12 months average 11.8% of balances, and a
   loan at 0.2-0.3 LTV refinances in any market.
 - The watch list holds ~2% of balances and does not rise with unemployment
-  (correlation WATCHCORR).
+  (correlation −0.03 ± 0.15; banks' mean appetite against unemployment +0.14 ± 0.06, the wrong sign).
 - Bank foreclosure files open average 0.02 a month; no bank failed in 800
   seed-years.
 - A player who levers to 70% is the only levered borrower in town. When a

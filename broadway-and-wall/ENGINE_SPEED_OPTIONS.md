@@ -119,14 +119,22 @@ per cent each.
 
 Two kernels cut from the engine's own hot paths, identical inputs and
 identical results (checksums match to the last digit), this machine, best of
-runs (`tools/lang-bench/`: `node kernels.mjs`; `rustc -O kernels.rs`; `g++ -O3 -march=native -std=c++20 kernels.cpp`; JS on Node 22, Rust 1.x `--release`, C++ g++ -O3
+runs (`tools/lang-bench/`: `node kernels.mjs`; `rustc -O kernels.rs`; `g++ -O3 -march=native -std=c++20 kernels.cpp`; `dotnet run -c Release` in `cs/`; JS on Node 22, Rust 1.x `--release`, C++ g++ -O3
 -march=native):
 
-| kernel | JavaScript | Rust | C++ |
-|---|---|---|---|
-| 1. underwriting arithmetic (gapYears / noiPath / price solve, 500k deeds) | ~750 ms | ~340 ms | ~310 ms |
-| 2a. loan-book index, as written today (string keys, maps, small objects) | ~550 ms | ~210–300 ms | ~250–300 ms |
-| 2b. the same index, data-oriented (integer ids, flat arrays) | ~20–28 ms | ~14–16 ms | ~6–10 ms |
+| kernel | JavaScript | Rust | C++ | C# (.NET 8) |
+|---|---|---|---|---|
+| 1. underwriting arithmetic (gapYears / noiPath / price solve, 500k deeds) | ~720–900 ms | ~275–340 ms | ~310–430 ms | ~270–450 ms |
+| 2a. loan-book index, as written today (string keys, maps, small objects) | ~420–550 ms | ~200–300 ms | ~240–300 ms | ~470–710 ms |
+| 2b. the same index, data-oriented (integer ids, flat arrays) | ~18–28 ms | ~8–17 ms | ~6–10 ms | ~16–23 ms |
+
+C# was added 2026-12-12 at the owner's question ("are you positive Rust will
+be better than C# or C++?"): `tools/lang-bench/cs/` (`dotnet run -c Release`;
+the same kernels, written as a straight port would be, the same checksums).
+On the arithmetic it matches Rust; on code shaped like most of this engine
+today (string-keyed maps of small objects) it is no faster than JavaScript;
+on the data-oriented layout it is about twice Rust's and C++'s time. It also
+keeps a garbage collector.
 
 What that says:
 

@@ -58,8 +58,10 @@ import { spendable, locDrawFor } from "@/engine/credit";
 import { cashToClose, closeShort, closeShortLine, pickBuyProduct } from "@/ui/afford";
 import { fundSplitOf } from "@/engine/fund";
 import { lookingFor } from "@/engine/streetRolls";
-import { useVacantSf } from "@/engine/leasing";
-import { useRentableSf } from "@/engine/value";
+import { useVacantSf, marketRentFor, renewalIntent } from "@/engine/leasing";
+import { useRentableSf, flatsRollPsf, flatsMarkPsf, landRead } from "@/engine/value";
+import { schemeLabel } from "@/ui/panels/SiteFinder";
+import { dominantUse } from "@/engine/mix";
 import { landmarkHardship } from "@/engine/zoning";
 import { districtLabel, isMixedUse, mixName, uses as usesOf } from "@/engine/mix";
 import { describePropertyEvent, propertyTimeline } from "@/engine/history";
@@ -384,6 +386,37 @@ function BuiltTiles({ memo, ip, px, mktCap, seller, anchor, phase, listingAsk, a
   const known = memo.disclosed;
   const rentVs = memo.inPlaceRent !== null && memo.marketOnLet ? memo.inPlaceRent / memo.marketOnLet - 1 : null;
   const capAt = px > 0 && ip.noi > 0 ? ip.noi / px : 0;
+  const parcels = useStore((s) => s.parcels);
+  // THE COMMERCIAL ROLL AND THE FLATS, APART (playtest M6). One blended
+  // "+3% vs market" hid a grocer 26% over market inside a block of flats
+  // at market. Each against its own market, effective (marketRentFor).
+  const roll = memo.roll;
+  const split = useMemo(() => {
+    if (!roll || !parcels) return null;
+    let sfC = 0, rentC = 0, mktC = 0;
+    for (const t of roll.tenants ?? []) {
+      sfC += t.sf; rentC += t.sf * t.rentPsf;
+      mktC += t.sf * marketRentFor(game.econ, rec, roll, (t.use ?? dominantUse(rec)) as BuiltClass, "effective");
+    }
+    const resLet = useRentableSf(rec, "multifamily") * (roll.occ ?? 0);
+    const flats = resLet > 0 ? flatsRollPsf(rec, game.econ, roll) / Math.max(0.01, flatsMarkPsf(rec, game.econ, roll)) - 1 : null;
+    return { comm: sfC > 0 && mktC > 0 ? rentC / mktC - 1 : null, flats };
+  }, [roll, parcels, game.econ, rec]);
+  // A LEASE WORTH MORE THAN A TENTH OF THE RENT THAT ENDS WITHIN THREE
+  // MONTHS (playtest M6): the buyer is buying that renewal. Its odds are the
+  // owned file's own (renewalIntent), read on the seller's disclosed roll.
+  const ending = useMemo(() => {
+    if (!roll || !parcels || !memo.disclosed) return [];
+    const total = (roll.tenants ?? []).reduce((a, t) => a + t.sf * t.rentPsf, 0);
+    if (!(total > 0)) return [];
+    return (roll.tenants ?? [])
+      .filter((t) => t.sf * t.rentPsf > 0.1 * total && t.endM - game.month <= 3 && t.endM >= game.month)
+      .map((t) => {
+        const use = (t.use ?? dominantUse(rec)) as BuiltClass;
+        const mk = marketRentFor(game.econ, rec, roll, use, "effective");
+        return { t, share: t.sf * t.rentPsf / total, vs: mk > 0 ? t.rentPsf / mk - 1 : null, p: renewalIntent(game, rec, roll, t, parcels).p };
+      });
+  }, [roll, parcels, memo.disclosed, game, rec]);
   return (
     <div className="pf-vitals">
       <PriceTile phase={phase} listingAsk={listingAsk} ap={ap} anchor={anchor} />
@@ -394,11 +427,21 @@ function BuiltTiles({ memo, ip, px, mktCap, seller, anchor, phase, listingAsk, a
         <div className="pf-buy-fill" aria-hidden><div style={{ width: pc(Math.max(0, Math.min(1, memo.occ)), 0) }} /></div>
       </Vital>
       <Vital q="Rent against market?" k={rentVs === null ? "nothing let to compare" : Math.abs(rentVs) < 0.005 ? "market" : rentVs > 0 ? "above market" : "below market"}
-        v={rentVs === null ? "—" : Math.abs(rentVs) < 0.005 ? "at" : signedPc(rentVs, 0)} bad={rentVs !== null && rentVs > 0.1}
-        sub={memo.inPlaceRent !== null && memo.marketOnLet !== null
-          ? `$${memo.inPlaceRent.toFixed(2)} paid · $${memo.marketOnLet.toFixed(2)} market /sf`
-          : `market $${memo.marketRent.toFixed(2)}/sf`}
-        title="Rent paid on the let feet against what the same feet let for today. Above market is income at risk at renewal; below is upside." />
+        v={rentVs === null ? "—" : Math.abs(rentVs) < 0.005 ? "at" : signedPc(rentVs, 0)}
+        sub={<>
+          {split && split.comm !== null && split.flats !== null
+            ? `leases ${signedPc(split.comm, 0)} · flats ${signedPc(split.flats, 0)}, each against its market, effective`
+            : memo.inPlaceRent !== null && memo.marketOnLet !== null
+              ? `$${memo.inPlaceRent.toFixed(2)} paid · $${memo.marketOnLet.toFixed(2)} market, effective /sf`
+              : `market, effective $${memo.marketRent.toFixed(2)}/sf`}
+          {ending.map((e) => (
+            <span key={e.t.name} className="pf-buy-chip pf-bad" title={`Renewal odds are the owned file's own (renewalIntent) on the seller's disclosed roll.`}>
+              {e.t.name}: {Math.round(e.share * 100)}% of the rent, ends {e.t.endM === game.month ? "this month" : monthLabel(e.t.endM)}{e.vs !== null ? `, ${signedPc(e.vs, 0)} vs market` : ""} · {Math.round(e.p * 100)}% to renew
+            </span>
+          ))}
+        </>}
+        bad={rentVs !== null && rentVs > 0.1 || ending.length > 0}
+        title="Rent paid on the let feet against what the same feet let for today (effective: net of free rent and fit-out). Above market is income at risk at renewal; below is upside." />
       <Vital q="What does it yield?" k="going-in cap at your price" v={capAt > 0 ? pc(capAt) : "—"} bad={capAt > 0 && capAt * 100 < mktCap - 1}
         sub={`market ${mktCap.toFixed(2)}% for this building`}
         title={`In-place NOI over your price. ${game.econ ? "The market figure is this building's own cap (class, location, condition, spec)." : ""}`} />
@@ -421,8 +464,21 @@ function LandTiles({ rec, anchor, phase, listingAsk, ap, seller }: {
       <Vital q="What have lots sold for?" k={near ? `nearest sale, ${monthLabel(near.soldM)}` : "nearest lot sale"} v={near ? `$${near.psf.toFixed(0)}/sf` : "—"}
         sub={`${listingAsk !== undefined || phase.k === "named" ? `asking $${at.toFixed(0)}/sf · ` : ""}${near ? `${near.address}, ${near.km < 1 ? `${Math.round(near.km * 1000)} m` : `${near.km.toFixed(1)} km`} away` : "no lot near here sold lately"}`}
         title="What was actually paid a foot of lot at the nearest recent sale. The rest are under the price line." />
-      <Vital q="What may go here?" k={`zoning ${rec.zoneDist}`} v={`FAR ${far.toFixed(1)}`}
-        sub={`${sf(Math.round(far * rec.lotArea))} on a ${sf(rec.lotArea)} lot`} />
+      {(() => {
+        // THE SITES VERDICT ON THE LOT'S OWN FILE (playtest I3): the same
+        // land residual the Sites table reads (landRead), against this price.
+        const read = landRead(rec, game.econ);
+        const pay = Math.max(0, read.builder) * rec.lotArea;
+        const ratio = anchor > 0 ? pay / anchor : 0;
+        return (
+          <Vital q="What may go here?" k={`zoning ${rec.zoneDist} · FAR ${far.toFixed(1)}`} v={pay > 0 ? `${ratio.toFixed(2)}×` : "doesn't pencil"}
+            bad={pay <= 0 || ratio < 0.8}
+            sub={<>{sf(Math.round(far * rec.lotArea))} on a {sf(rec.lotArea)} lot · {pay > 0
+              ? <>a builder can pay {usd(pay)}{read.scheme ? ` for ${schemeLabel(read.scheme.use, read.scheme.floors)}` : ""}, {ratio >= 1 ? "at or over" : "under"} this price</>
+              : "no scheme pays for the dirt at today's rents"}</>}
+            title="What a builder can pay for this dirt and still earn the developer margin (the land residual, the same figure as Market › Land › Sites), over the price above. At 1.0× or more a scheme clears its hurdle at this price." />
+        );
+      })()}
       <SellerTile seller={seller} game={game} bbl={rec.bbl} />
     </div>
   );

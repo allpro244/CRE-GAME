@@ -24,7 +24,7 @@ import { usd, sf } from "@/ui/format";
 type Row = { bbl: string; address: string; lotSf: number; price: number; pay: number; ratio: number; scheme: string; owner?: string; dmd: number };
 
 const USE_LABEL: Record<string, string> = { office: "Office", retail: "Retail", multifamily: "Multifamily", industrial: "Industrial" };
-const schemeLabel = (use: string, floors: number) => `${USE_LABEL[use] ?? use} · ${floors} fl`;
+export const schemeLabel = (use: string, floors: number) => `${USE_LABEL[use] ?? use} · ${floors} fl`;
 const SHOW = 8;
 
 export function SiteFinder() {
@@ -116,7 +116,11 @@ export function SiteFinder() {
     <div className="page-section" style={{ marginTop: 14 }}>
       <div className="page-section-head"
         title="A lot pencils when a builder can pay more for the dirt than it costs and still earn the developer margin. Click a lot to open its card. The Sites map lens shows the same thing for every lot in town.">
-        Sites · {pencilAtMarket} of {vacant} vacant lots pencil
+        {/* THE HEADER COUNTS WHAT IT LISTS (playtest I3): "11 of 348 pencil"
+            sat over a list of 2, both under 1×. The listed lots and how many
+            of them pencil at their ask first; the town's count after it,
+            with where the rest are. */}
+        Sites · {listed.length} listed, {listed.filter((r) => r.ratio >= 1).length} pencil at the ask · {pencilAtMarket} of {vacant} vacant lots pencil at market, {offMarket.length} of them off the market below
       </div>
 
       <div className="page-section" style={{ marginTop: 6 }}>On the market</div>

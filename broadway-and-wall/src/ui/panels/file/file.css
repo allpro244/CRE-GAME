@@ -1127,3 +1127,6 @@
 .pf-landmark-h { font-weight: 700; font-size: 15px; color: var(--danger); }
 .pf-landmark-t { margin-top: 4px; font-size: 13px; line-height: 1.45; }
 .pf-landmark-line { margin: 6px 0; font-size: 12.5px; font-weight: 600; color: var(--danger); }
+
+/* A lease worth a tenth of the rent ending within three months (playtest M6). */
+.pf-buy-chip { display: block; margin-top: 4px; padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--danger) 10%, transparent); font-size: 11px; line-height: 1.35; }

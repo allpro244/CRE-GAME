@@ -1862,6 +1862,8 @@ type LandMemoEntry = {
   lotArea: number; farMaxComm: number; farMaxRes: number; zoneDist: unknown; demandScore: number;
   landPsf: number; district: unknown; yearBuilt: number;
   cornice: number | undefined; maturity: number | undefined;
+  /** whether a building stands (the car park, interimValuePsf, is only a vacant lot's), its product and its ground */
+  class: unknown; bldgArea: number; product: string | undefined; ground: number | undefined;
   psf?: number;
   read?: LandRead;
   /** residualCore at today's rents (the residual and the option); undefined until run. */
@@ -2020,6 +2022,7 @@ function lotKey(rec: ParcelRecord): LandMemoEntry {
     zoneDist: rec.zoneDist, demandScore: rec.demandScore, landPsf: rec.landPsf,
     district: rec.district, yearBuilt: rec.yearBuilt,
     cornice: rec.cornice, maturity: rec.maturity,
+    class: rec.class, bldgArea: rec.bldgArea, product: rec.product, ground: rec.siteAt?.ground,
   };
 }
 /**
@@ -2314,7 +2317,14 @@ function landLotMatches(m: LandMemoEntry, rec: ParcelRecord): boolean {
     && Object.is(m.farMaxRes, rec.farMaxRes) && Object.is(m.zoneDist, rec.zoneDist)
     && Object.is(m.demandScore, rec.demandScore) && Object.is(m.landPsf, rec.landPsf)
     && Object.is(m.district, rec.district) && Object.is(m.yearBuilt, rec.yearBuilt)
-    && Object.is(m.cornice, rec.cornice) && Object.is(m.maturity, rec.maturity);
+    && Object.is(m.cornice, rec.cornice) && Object.is(m.maturity, rec.maturity)
+    // THE LOT UNDER A BUILDING IS NOT THE BUILDING (2026-12-12). A vacant lot earns its car park while it waits
+    // (interimValuePsf) and a built one does not, so the price reads the class and the floor area; the key did
+    // not, and the bare lot under a building (a leasehold's ground, a leased fee: holdingValueParts) was served
+    // the building's price or the other way round, by which was asked first. Found by the Rust port's replay
+    // (RUST_PORT_PLAN.md), whose land kernel reads both. The product and the ground are read too (landPsf's lot).
+    && Object.is(m.class, rec.class) && Object.is(m.bldgArea, rec.bldgArea)
+    && Object.is(m.product, rec.product) && Object.is(m.ground, rec.siteAt?.ground);
 }
 
 export function landRead(rec: ParcelRecord, econ: Econ): LandRead {

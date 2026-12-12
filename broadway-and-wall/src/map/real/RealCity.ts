@@ -4811,6 +4811,11 @@ export class RealCityLayer {
     const simple = ring.length <= 8 && rad > 6;
     const h = (n: number) => hash01(k ^ n, this.seed);
     const fh = this.families[fam]?.floorH ?? 3.4;
+    // the boxes the street pushes out of a contemporary front stand only on a
+    // front with nothing else on it: a front the player dressed (Flat, Frames,
+    // Balconies, Pop-out bays...) or the street gave balconies or bands is
+    // drawn as chosen, not with a stray box clipped through it
+    const bare = !(ov?.depth ?? streetDepth(fam, cls, year, k));
     const ok = (r: P2[] | null): r is P2[] => !!r && r.length === ring.length && ringArea(r) > 0.3 * ringArea(ring) && r.every(([x, y]) => PolyGrid.inRing(ring, x, y));
     // the style's own shape stands under whatever the player named; their
     // look rides on its parts, a roof they named on the top part only
@@ -4852,7 +4857,7 @@ export class RealCityLayer {
           const zt = z1 - fh;
           this.addVolume(C(ring), z0, zt, fam, t, bbl, true, false, k, shop, false, cls, year, ov ? { ...ov, roof: undefined } : undefined);
           this.addVolume(C(top), zt, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov ? { ...ovLow, roof: ov.roof } : undefined, false, Q(top));
-          this.popOuts(ring, fam, k, zt, bbl);
+          if (bare) this.popOuts(ring, fam, k, zt, bbl);
           if (pc === "tower") this.cornerTurret(ring, z0, zt, fam, t, bbl, k, shop, year, ov);
           this.lookSig.set(bbl, `${vsig}|setback`); this.feat("setback", bbl);
           return C(top);
@@ -4872,7 +4877,7 @@ export class RealCityLayer {
     }
     this.addVolume(ring, z0, z1, fam, t, bbl, true, true, k, shop, pitched, cls, year, ov, false, quad);
     if (corner === "tower") this.cornerTurret(ring, z0, z1, fam, t, bbl, k, shop, year, ov);
-    if (style === "contemporary" && z0 < 0.5 && z1 > 7) this.popOuts(ring, fam, k, z1, bbl);
+    if (style === "contemporary" && bare && z0 < 0.5 && z1 > 7) this.popOuts(ring, fam, k, z1, bbl);
     return ring;
   }
 

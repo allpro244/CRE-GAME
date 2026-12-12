@@ -348,7 +348,21 @@ export function livesOf(s: GameState, h: Holder): HolderLives {
   }
   const st = s.holderLife?.[h.id];
   if (st?.people && st.anchorM !== undefined) anchorM = st.anchorM;
-  const key = `${s.seed}|${anchorM}|${h.id}|${gen}`;
+  // KEYED ON WHO THE HOLDER IS, NOT ITS ID ALONE (2026-12-12). The register's
+  // ids are `${tier[0]}${i}` (owners.ts buildRegister), so a major holder and a
+  // middle one share "m0", "m1", ... Keyed on the id, whichever of the two an
+  // instance read first answered for both, and what a month read depended on
+  // what that instance had read before: the opening read major m1 (a
+  // partnership since 1897) and month 1, in the same instance, handed middle
+  // m1 (a local owner since 1954) the partnership's people, where the sim
+  // worker, which never ran the opening, worked out its own (seed 550991: the
+  // month after the opening listed 109 deeds where the town was opened, 107 in
+  // the worker; test/worker-determinism.mjs, test/memo-purity.mjs). Everything
+  // the lives are drawn from besides the id and generation (tier, kind, since)
+  // is in the key, so two holders never share an entry. The ids themselves
+  // still collide (s.holderLife, holderEvents.ts deathsAt's byId); that is
+  // deterministic, not a memo fault, and is left to its own change.
+  const key = `${s.seed}|${anchorM}|${h.id}|${gen}|${h.tier}|${h.kind}|${h.since}`;
   const got = LIVES.get(key);
   if (got) return got;
   const c: Ctx = { s, id: h.id, gen, anchorM };

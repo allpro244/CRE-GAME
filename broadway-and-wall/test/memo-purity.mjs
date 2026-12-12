@@ -37,6 +37,9 @@
 // more month from the same state, and the two states must be byte-identical
 // (a save reloaded into a fresh instance continues as the game would have).
 //
+// First, per seed, the opening's own memos: the instance that opened the
+// town and a fresh one close month 1 to the same state (warmCold, below).
+//
 // MEMO_CHECK=1 runs a second check instead: the month's exact memos (below).
 //
 // STANDING FACT: no playtest in this repo is based on Manhattan. Every
@@ -206,6 +209,24 @@ async function run(SEED) {
   ok(threw, `seed ${SEED}: a valuation handed no parcel table throws rather than reading no street`);
 }
 
-for (const seed of SEEDS) await run(seed);
+// THE FIRST MONTH, WARM AND COLD (2026-12-12). The page opens the town and
+// the sim worker, a module instance that never ran the opening, closes its
+// first month. So the instance that opened the town must close month 1 to the
+// same state as a fresh instance handed the opening. It did not: the
+// holders' lives memo (holderLife.ts LIVES) was keyed on ids that two tiers
+// share ("m1" is a major holder and a middle one), so the opening's reads
+// answered month 1's (seed 550991: 109 listings warm, 107 in the worker).
+// Fixed by keying the memo on the holder (tier, kind, since), not the id alone.
+async function warmCold(SEED) {
+  const g0 = A.firstListings(A.newGame(SEED, parcels), parcels, bbls);
+  const F = await import(engineUrl + `?cold${k++}`);
+  const jf = JSON.stringify(F.advanceMonth(v8.deserialize(v8.serialize(g0)), structuredClone(parcels), bbls, adjacency));
+  const ja = JSON.stringify(A.advanceMonth(g0, parcels, bbls, adjacency));
+  let at = 0;
+  while (at < ja.length && ja[at] === jf[at]) at++;
+  ok(ja === jf, `seed ${SEED}: the instance that opened the town closes month 1 to the same state as a fresh one handed the opening (${ja.length} bytes${ja === jf ? "" : `; first difference at byte ${at}: …${ja.slice(Math.max(0, at - 60), at + 40)}`})`);
+}
+
+for (const seed of SEEDS) { await warmCold(seed); await run(seed); }
 console.log(fails ? `\n${fails} FAILED` : "\nall equal");
 process.exit(fails ? 1 : 0);

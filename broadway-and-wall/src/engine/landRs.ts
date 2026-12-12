@@ -27,7 +27,7 @@ export const REC_STRIDE = 24;
 /** The trade-draw radii the products read, in product order (engine-rs/src/land/products.rs radius_slot). */
 const RADII = PRODUCT_KEYS.map((k) => PRODUCT_TYPES[k].tradeRadiusM).filter((r): r is number => !!r);
 
-export const landRsStats = { calls: 0, lots: 0, marketFallbacks: 0, lotFallbacks: 0, one: 0, markets: 0 };
+export const landRsStats = { calls: 0, lots: 0, marketFallbacks: 0, lotFallbacks: 0, one: 0, markets: 0, schemes: 0 };
 
 class Refused extends Error {}
 
@@ -197,11 +197,33 @@ export function landPriceRs(rec: ParcelRecord, econ: Econ, market: object): numb
   return got[0];
 }
 
+/**
+ * Every scheme value.ts residualCoreOf tries on one lot at today's rents,
+ * with its pro forma's lines, from Rust (engine-rs land_schemes: 1, then ten
+ * numbers a scheme); undefined when the market or the lot cannot cross.
+ */
+export function landSchemesRs(rec: ParcelRecord, econ: Econ, market: object): Float64Array | undefined {
+  let id = marketId(econ, market);
+  if (!id) { landRsStats.marketFallbacks++; return undefined; }
+  if (!landRecRs(rec, econ, ONE, 0)) { landRsStats.lotFallbacks++; return undefined; }
+  let got = engineRs().land_schemes(id, ONE);
+  if (got[0] !== 1) {
+    MARKET_IDS.delete(market);
+    id = marketId(econ, market);
+    if (!id) { landRsStats.marketFallbacks++; return undefined; }
+    got = engineRs().land_schemes(id, ONE);
+    if (got[0] !== 1) { landRsStats.marketFallbacks++; return undefined; }
+  }
+  landRsStats.schemes++;
+  return got;
+}
+
 /** Turns the Rust engine on or off for the ported pieces (engineSwitch). */
 export function useRustEngine(on: boolean): void {
   engineSwitch.rs = on;
   engineSwitch.landPrices = on ? landPricesRs : null;
   engineSwitch.landPrice = on ? landPriceRs : null;
+  engineSwitch.landSchemes = on ? landSchemesRs : null;
 }
 // Node: BW_ENGINE=rs set the switch before anything ran.
 if (engineSwitch.rs) useRustEngine(true);

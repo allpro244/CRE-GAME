@@ -238,6 +238,22 @@ first proved piece.
   5,320 in the giant year-20 month; `test/rs-month.mjs` in CI), `perf-identical` 2 seeds × 36 months identical,
   helpers-determinism and memo-purity unchanged.
 
+- **The land residual's schemes from Rust, and the Rust land path twice as
+  fast** (the PR after): `value.ts residualCoreOf` (the residual every whole
+  land read and the land queue run) takes each scheme's pro forma lines from
+  Rust (`land_schemes`) and runs a pro forma in full only for the few
+  schemes whose building it keeps (`RsProForma`, lazy). And the Rust land
+  path itself: profiled natively (callgrind), 44% of it was `exp` and `pow`
+  recomputed with the same arguments for one lot (the band kernels, the
+  location rent); a small memo keyed on the arguments' bits returns exactly
+  what the call would. Native 41 → 21 µs a lot, WebAssembly 62 → 32 µs.
+  Months 2–4 of the giant year-20 save, one thread: TypeScript ≈5.5 s a
+  month, Rust land ≈4.3 s (**≈22% faster**). Proved: MEMO_CHECK works out
+  every scheme's lines again in TypeScript (132,537 on the default map in one
+  month, 79,827 in the giant month; no scheme where Rust and TypeScript
+  tried different ones), every lot's price bit for bit in both builds,
+  `perf-identical` identical.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

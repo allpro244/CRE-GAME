@@ -580,6 +580,44 @@ the month much. So:
     the insurance limit (`cashSplit`);
   - `initLenders` runs only for a state with no lenders.
 
+- **The desks' quotes on the street** (the PR after): `quote.rs` ports
+  debt.ts `quote` as a borrower who is not the player gets it (no standing,
+  no file, no concentration, no hold size). It comes with:
+  - the products (`PRODUCTS`, generated as rows) and pricing.ts `lossClassOf`;
+  - the risk model: `deskRiskView` with the land tape, the balloon loss
+    curve, `deskAdvance` and its reference loss, `loanEl`;
+  - `statedLtv`, `productSpread`, `requiredDscr`, `loanMin`, `sizeRest`
+    with its repricing passes, and `windowOpen`;
+  - amortize.ts `monthlyPayment`;
+  - rivalDebt.ts `deskQuotes`;
+  - the contest: `matchedRate`, `noteShutOut`, `noteCompetition`.
+
+  It is proved by the reader `quotesAll`. Every replayed state quotes a grid
+  of buildings (three values, five yields including none and a loss, five
+  classes and none, three conditions, with and without a plan's value). A
+  contest is settled on each grid point, and each sheet's spread, advance,
+  coverage and least loan are read. The PREP moves the desks' appetite and
+  records, the town's own tape, the outlook and the window.
+
+- **The building's own rent** (rides with the quotes, because main brought it
+  while they were in review): subjectRent.ts `subjectRentMult` and value.ts
+  `apprRentPsfYr` in `rent.rs`, read where TypeScript reads them: a standing
+  building's `noiYr`, the street roll's market and the in-place gap in
+  `incomeValueAsIs`, and the leasing commission in `leaseUpMarkAt`. The PREP
+  writes reads on hundreds of buildings (some on an older building on the
+  lot, some months old). A mutation in the read (×1.001 on its premium) is
+  caught by `valueAll`. `noteStreetSubjectRents`, the month step that writes
+  the reads, is not ported yet.
+
+  The TypeScript remembers `deskAdvance`, its reference loss and the land
+  tape's read on their full inputs; Rust works them out each time. That is
+  the same answer and costs nothing to keep until the month runs in Rust.
+
+  This is what the private owners' mortgages (`tickStreetLoans`) and the
+  firms' borrowing need next. Not yet ported: the player's quote (standing,
+  file, concentration, hold size, guarantor) and rivalDebt.ts `shopLoan` /
+  `pickDesk` (room by borrower).
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

@@ -46,7 +46,7 @@ pub fn lender_appetite(s: &GameState, name: &str) -> f64 {
         Some(l) => l.appetite.0,
     }
 }
-fn nat_win(s: &GameState) -> f64 {
+pub fn nat_win(s: &GameState) -> f64 {
     match s.econ.nat.as_ref().and_then(|n| n.creditNat) { Some(v) => v.0, None => s.econ.creditIdx.0 }
 }
 fn clamp_signed(x: f64) -> f64 { max(-1.0, min(1.0, x)) }

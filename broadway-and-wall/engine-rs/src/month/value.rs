@@ -74,7 +74,7 @@ pub fn noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, c
         if sf <= 0.0 { continue; }
         let occ = rent::use_occupancy(rec, e, &u, stabilised);
         let op = sf * opex_psf(&u, e) * loc_opex_mult(rec, e, &u);
-        rent_ += sf * rent::use_rent_psf_yr(rec, e, condition, &u, cond_idx) * occ;
+        rent_ += sf * rent::appr_rent_psf_yr(rec, e, condition, &u, cond_idx) * occ;
         opex += op;
         recovered += op * occ * tab(T::RECOVERY_RATE, &u);
     }
@@ -163,7 +163,7 @@ pub fn lease_up_mark_at(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &s
     if !(stab > 0.0) { return None; }
     let vacant_sf = gap * lots::rentable_sf(rec);
     let ti_psf = match class_str(rec) { "office" => 32.0, "retail" => 22.0, "industrial" => 5.0, _ => 7.0 };
-    let lc_psf = if apt { 0.0 } else { market_rent_psf_yr(rec, e, condition, cond_idx) * 6.0 * 0.045 };
+    let lc_psf = if apt { 0.0 } else { market_rent_psf_yr(rec, e, condition, cond_idx) * rent::subject_rent_mult(e, rec, class_str(rec), e.m.map(|v| v.0)) * 6.0 * 0.045 };
     let fill = vacant_sf * (ti_psf * e.costIdx.0 + lc_psf);
     let forgone = stab * (cap_no_roll + tax_load) * gap_frac * left * 0.5;
     Some(max(lp.value(rec), stab - fill - forgone))
@@ -205,7 +205,7 @@ pub fn income_value_as_is(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: 
                 let use_ = t.r#use.map_or("office", |u| u.as_str());
                 let m = match mkt_rent.iter().find(|(k, _)| *k == use_) {
                     Some((_, v)) => *v,
-                    None => { let v = rent::use_rent_psf_yr(rec, e, condition, use_, cond_idx); mkt_rent.push((use_, v)); v }
+                    None => { let v = rent::appr_rent_psf_yr(rec, e, condition, use_, cond_idx); mkt_rent.push((use_, v)); v }
                 };
                 let yrs = max(0.0, (t.endM.0 - em) / 12.0);
                 if !(yrs > 0.0) || !(m > 0.0) { continue; }
@@ -221,7 +221,7 @@ pub fn income_value_as_is(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: 
                 let spot = match e.effRentIdx.as_ref().and_then(|m| m.get(&u)) { Some(v) => v.0, None => e.rentIdx.get(&u).map_or(f64::NAN, |v| v.0) };
                 let roll = ipr.get(&u).map_or(0.0, |v| v.0) * cpi_now;
                 if !(sf > 0.0) || !(spot > 0.0) || !(roll > 0.0) { continue; }
-                let gap_psf = rent::use_rent_psf_yr(rec, e, condition, &u, cond_idx) * (roll / spot - 1.0);
+                let gap_psf = rent::appr_rent_psf_yr(rec, e, condition, &u, cond_idx) * (roll / spot - 1.0);
                 let yrs = tab(T::LEASE_TERM_M, &u) / 24.0;
                 let annuity = (1.0 - pow(1.0 + cap_y, -yrs)) / cap_y;
                 lease_adj += sf * rent::use_occupancy(rec, e, &u, false) * gap_psf * annuity;

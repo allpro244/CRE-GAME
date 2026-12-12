@@ -77,6 +77,34 @@ const ALL = {
   tickFund: (s) => E.tickFund(s),
   syncStreetRolls: (s) => E.syncStreetRolls(s, parcels, Object.keys(parcels)),
   tickLenders: (s) => E.tickLenders(s),
+  // the street's quotes on a grid of buildings (mod.rs QUOTE_VALUES / QUOTE_YIELDS), and each sheet's spread, advance,
+  // coverage and least loan
+  quotesAll: (s) => {
+    const v = [];
+    const klasses = [undefined, "office", "retail", "multifamily", "industrial", "land"], conds = ["standard", "worn", undefined];
+    for (const value of [2.5e6, 1.2e7, 6e7]) for (const y of [0, -0.02, 0.045, 0.08, 0.12]) klasses.forEach((k, ki) => conds.forEach((c, ci) => {
+      const stab = (ki + ci) % 2 === 1 ? { value: value * 1.25 } : undefined;
+      const qs = E.deskQuotes(s, value, value * y, { klass: k, stab, condition: c });
+      v.push(qs.length);
+      for (const q of qs) v.push(q.principal, q.ratePct, q.termM, E.PRODUCTS.findIndex((p) => p.id === q.product));
+      // ...and a contest on it: some desks short of room, the cheapest wins at the runner-up's price
+      if (qs.length) {
+        const amount = qs[0].principal * 0.9;
+        const cs = qs.map((q, i) => ({ ...q, ...(i % 3 === 1 ? { room: q.principal * 0.5 } : i % 3 === 2 ? {} : { room: q.principal * 2 }) }));
+        const rate = E.matchedRate(s, cs[0], cs, amount, value, k);
+        v.push(rate);
+        E.noteCompetition(s, { ...cs[0], ratePct: rate }, cs, amount, value, k);
+      }
+    }));
+    for (const p of E.PRODUCTS) {
+      for (const k of klasses) {
+        v.push(E.productSpread(s, p, { klass: k }), E.productSpread(s, p, { ltv: 0.6, klass: k }), E.statedLtv(s, p, k, "worn", true).ltv,
+          E.quote(s, p, 1.5e7, 1.5e7 * 0.065, k, true, { value: 2e7 }, "standard").principal);
+      }
+      v.push(E.requiredDscr(s, p, "worn"), E.loanMin(s, p), E.windowOpen(s, p) ? 1 : 0);
+    }
+    return v;
+  },
   tickTrustNote: (s) => E.tickTrustNote(s),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // not a step: the desks' price law (pricing.ts, lenders.ts deskPricing / deskPxOf), the sponsor's record and the line's coupon
@@ -113,7 +141,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll"]);
+const READERS = new Set(["resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -248,7 +276,28 @@ const PREP = {
   // the banks' month on books of every shape: desks failing (capital gone, critical for a quarter, an insurer under its
   // control level), reopening, opening their books by name, deposits not yet priced, a panic, the parents' calls, the
   // receiver's payouts, the debt markets shutting and reopening, the credit window moving, the town's loans in default
-  tickLenders: (x) => prepLenders(x),
+  tickLenders: (x) => { prepLenders(x); prepSubject(x); },
+  // the quotes on desks of every appetite and record, a town with a tape of its own (local vol and drift, a land
+  // index), an outlook and a window that move the standards, a scale for the least loan
+  quotesAll: (x) => {
+    prepSubject(x);
+    const e = x.econ, pick = (a) => a[Math.floor(rand() * a.length)];
+    for (const l of x.lenders ?? []) {
+      if (rand() < 0.15) l.failedM = x.month - 1;
+      if (rand() < 0.4) l.appetite = rand() * 1.15;
+      if (rand() < 0.3) { l.balEw = { income: rand() * 1e8, construction: rand() * 1e7, land: rand() * 1e6 }; l.lossEw = { income: rand() * 2e6, construction: rand() * 1e6, land: rand() * 1e5 }; }
+    }
+    if (rand() < 0.5) delete e.deskPx;
+    if (rand() < 0.5) { e.landSigma = {}; e.landDrift = {}; for (const k of ["office", "retail", "multifamily", "industrial"]) { if (rand() < 0.8) e.landSigma[k] = rand() * 0.2; if (rand() < 0.8) e.landDrift[k] = rand() * 0.1 - 0.04; } }
+    if (rand() < 0.5 && e.history?.length) { const n = 40 + Math.floor(rand() * 100); const h0 = e.history[0]; e.history = Array.from({ length: n }, (_, i) => ({ ...h0, landIdx: Math.exp(0.002 * i + 0.05 * Math.sin(i / 5)) * (rand() < 0.03 ? 0 : 1) })); }
+    if (rand() < 0.3 && e.nat) e.nat.inflExp = rand() * 0.06;
+    if (rand() < 0.3) e.creditIdxMean = 0.7 + rand() * 0.5;
+    if (rand() < 0.3) x.bankApp = rand() * 1.15;
+    if (rand() < 0.3) x.loanScale = 0.3 + rand() * 3;
+    if (rand() < 0.3) for (const k of Object.keys(e.capRate)) e.capRate[k] *= 0.6 + rand() * 0.8;
+    if (rand() < 0.2) e.capRate[pick(Object.keys(e.capRate))] = 0;
+    if (rand() < 0.3 && e.nat) e.nat.creditNat = rand();
+  },
   // a fund at every stage of its life (the pace review, its last two years, extension, default)
   tickFund: (x) => prepFund(x),
   tickTrustNote: (x) => prepFund(x),
@@ -263,11 +312,11 @@ const PREP = {
     if (rand() < 0.3) e.m = x.month - 12;
   },
   // land: a town rebuilt and rezoned, the market's land reads moved or missing (comps, queues, the desk, an abatement)
-  landAll: (x) => { prepLots(x); prepMarket(x); },
+  landAll: (x) => { prepLots(x); prepMarket(x); prepSubject(x); },
   // value: the same, and the income approach's branches: no street rolls (the in-place index), no grid, no risk table,
   // no input indices, a levy, a clock months off the deeds' (new buildings in lease-up)
   valueAll: (x) => {
-    prepLots(x); prepMarket(x);
+    prepLots(x); prepMarket(x); prepSubject(x);
     const e = x.econ;
     if (rand() < 0.4) { delete e.streetRolls; if (rand() < 0.5) delete e.flatRolls; }
     if (rand() < 0.5 && e.rentIdx) e.inPlaceReal = Object.fromEntries(Object.entries(e.rentIdx).map(([k, v]) => [k, v * (0.6 + 0.8 * rand())]));
@@ -281,7 +330,7 @@ const PREP = {
   // player (their firms go looking; a seeker held over there goes too), buildings the player sold (their tenants, book
   // and suites in make-ready come back), the player's own book carried forward
   syncStreetRolls: (x) => {
-    prepLots(x);
+    prepLots(x); prepSubject(x);
     const e = x.econ, rolls = e.streetRolls ?? {}, keys = Object.keys(rolls);
     const pickRoll = () => keys[Math.floor(rand() * keys.length)];
     const sectors = ["finance", "law", "tech", "food", "logistics"], uses = ["office", "retail", "industrial", "multifamily"];
@@ -667,6 +716,21 @@ function prepMinds(x) {
   }
 }
 /** The land market moved: its index and seed weight, a district's comps, a class's queue and sigma, the construction desk, an abatement. */
+/** Buildings that have signed new leases: their own rent reads (subjectRent.ts), on this building or an old one on the lot, fresh or months old. */
+function prepSubject(x) {
+  const e = x.econ, keys = Object.keys(parcels), uses = ["office", "retail", "industrial", "multifamily"];
+  const sr = (e.subjRent ??= {});
+  for (let i = 0; i < 400; i++) {
+    const b = keys[Math.floor(rand() * keys.length)], d = x.built?.[b] ?? parcels[b];
+    if (!d || !(d.bldgArea > 0)) continue;
+    const by = (sr[b] ??= {});
+    for (const k of uses) {
+      if (rand() < 0.5) continue;
+      by[k] = { y: +((rand() - 0.5) * 0.6).toFixed(5), P: +(0.005 + rand() * 0.02).toFixed(6), m: (x.month ?? 0) - Math.floor(rand() * 48) + (rand() < 0.1 ? 5 : 0),
+        yb: rand() < 0.85 ? d.yearBuilt : d.yearBuilt - 10, a: rand() < 0.9 ? Math.round(d.bldgArea) : Math.round(d.bldgArea) + 1 };
+    }
+  }
+}
 function prepLenders(x) {
   const e = x.econ, m = x.month, ls = x.lenders ?? [], pick = (a) => a[Math.floor(rand() * a.length)];
   const names = ls.map((l) => l.name);

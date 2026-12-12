@@ -25,6 +25,7 @@ pub mod land;
 pub mod value;
 pub mod street;
 pub mod lenders;
+pub mod quote;
 pub mod rent;
 pub mod market;
 pub mod nation;
@@ -38,7 +39,10 @@ pub mod why;
 use crate::state::types::GameState;
 
 /// The steps ported so far, by their TypeScript names.
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders"];
+/// quotesAll's grid (test/rs-step.mjs asks the same)
+const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
+const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -139,6 +143,37 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // over every lot, as sim.ts runs it each month
         "syncStreetRolls" => lots::with_parcels(|p| { let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect(); street::sync_street_rolls(s, p, &bbls) }),
         "tickLenders" => lenders::tick_lenders(s),
+        // not a step: the street's quotes on a grid of buildings, and each sheet's spread, advance, coverage and least loan
+        "quotesAll" => {
+            let mut v: Vec<f64> = Vec::new();
+            let klasses = [None, Some("office"), Some("retail"), Some("multifamily"), Some("industrial"), Some("land")];
+            let conds = [Some("standard"), Some("worn"), None];
+            for value in QUOTE_VALUES { for y in QUOTE_YIELDS { for (ki, k) in klasses.iter().enumerate() { for (ci, c) in conds.iter().enumerate() {
+                let stab = if (ki + ci) % 2 == 1 { Some(value * 1.25) } else { None };
+                let qs = quote::desk_quotes(s, value, value * y, *k, stab, *c);
+                v.push(qs.len() as f64);
+                for q in &qs { v.extend([q.principal, q.rate_pct, q.term_m, quote::products().position(|p| p.id == q.product).unwrap() as f64]); }
+                // ...and a contest on it: some desks short of room, the cheapest wins at the runner-up's price
+                if let Some(first) = qs.first() {
+                    let amount = first.principal * 0.9;
+                    let cs: Vec<quote::Contest> = qs.iter().enumerate().map(|(i, q)| quote::Contest { lender: q.lender, product: q.product, rate_pct: q.rate_pct, principal: q.principal,
+                        room: if i % 3 == 1 { Some(q.principal * 0.5) } else if i % 3 == 2 { None } else { Some(q.principal * 2.0) } }).collect();
+                    let won = &cs[0];
+                    let rate = quote::matched_rate(s, won, &cs, amount, value, *k);
+                    v.push(rate);
+                    quote::note_competition(s, &quote::Contest { lender: won.lender, product: won.product, rate_pct: rate, principal: won.principal, room: won.room }, &cs, amount, value, *k);
+                }
+            } } } }
+            for p in quote::products() {
+                for k in klasses {
+                    v.extend([quote::product_spread(s, &p, None, k), quote::product_spread(s, &p, Some(0.6), k),
+                        quote::stated_ltv(s, &p, k, Some("worn"), 0.0, quote::LossAt::default(), 1.0, false),
+                        quote::street_quote(s, &p, 1.5e7, 1.5e7 * 0.065, k, Some(2e7), Some("standard")).0]);
+                }
+                v.extend([quote::required_dscr(s, &p, Some("worn")), quote::loan_min(s, &p), if quote::window_open(s, &p) { 1.0 } else { 0.0 }]);
+            }
+            return ret(&v.into_iter().map(crate::state::JsNum).collect::<Vec<_>>());
+        }
         "tickOilPrice" => inputs::tick_oil_price(s),
         "tickOpexInputs" => inputs::tick_opex_inputs(s),
         "tickApprLag" => appr::tick_appr_lag(s),

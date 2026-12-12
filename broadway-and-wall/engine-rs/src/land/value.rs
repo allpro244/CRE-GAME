@@ -1,0 +1,679 @@
+//! value.ts, market.ts and proforma.ts helpers the land residual reads:
+//! rents, scores, vacancy, lease-up, opex, cap rates, the lender's quote.
+//! Each function is the TypeScript one of the same name, line for line,
+//! with its operations in the same order (floating point is not
+//! associative, and the port must match bit for bit).
+
+use super::market::*;
+use super::products::PRODUCTS;
+use crate::fmath::{exp, log, pow};
+use crate::jsnum::{fixed, max, min, round};
+
+// ---------------------------------------------------------------- constants
+
+pub const START_YEAR: f64 = 2000.0;
+pub const DEMAND_GAMMA: f64 = 1.05;
+pub const CORE_STAIRS_SF: f64 = 360.0;
+pub const CORE_LIFT_SF: f64 = 60.0;
+pub const REF_PLATE_SF: f64 = 4300.0;
+pub const ZONE_FT: f64 = 20.0;
+pub const REF_SHOP_DEPTH_FT: f64 = 38.0;
+/// PLATE_RENT_BETA (multifamily 0)
+pub const PLATE_RENT_BETA: [f64; 4] = [0.07, 0.05, 0.0, 0.08];
+pub const COVERAGE_LADDER: [f64; 6] = [0.6, 0.65, 0.7, 0.75, 0.8, 0.85];
+pub const HEIGHT_PREMIUM_PTS: [(f64, f64); 5] = [(4.0, 1.0), (13.0, 1.16), (24.5, 1.48), (40.0, 1.85), (60.0, 2.0)];
+pub const MAX_COVERAGE: [f64; 4] = [0.80, 0.85, 0.70, 0.85];
+pub const RETAIL_FLOORS_MAX: f64 = 2.0;
+pub const INDUSTRIAL_FLOORS_MAX: f64 = 2.0;
+pub const HARD_COST_PSF: [f64; 4] = [254.0, 245.0, 300.0, 100.0];
+pub const SOFT_COST: f64 = 0.16;
+pub const CONTINGENCY: f64 = 0.06;
+pub const DEV_MARGIN: f64 = 0.17;
+pub const PRODUCT_LOT_MIN_SF: f64 = 0.5 * 43_560.0 * 0.8;
+pub const LAND_CREDIBILITY: f64 = 3.0;
+pub const SPEC_RENT_SLOPE: [f64; 4] = [0.44, 0.30, 0.40, 0.27];
+pub const SCORE_LOC_WEIGHT: [f64; 4] = [0.7, 0.8, 0.65, 0.55];
+pub const N_BANDS: usize = 10;
+/// CONDITION_RENT_MULT and COND_CENTRE, obsolete, worn, standard, good
+pub const COND_PTS: [(f64, f64); 4] = [(0.17, 0.62), (0.43, 0.82), (0.65, 1.0), (0.865, 1.2)];
+/// LOC_SPREAD: exp, max, min
+pub const LOC_SPREAD: [(f64, f64, f64); 4] = [(1.28, 2.20, 0.40), (1.45, 3.10, 0.34), (1.10, 1.95, 0.80), (0.82, 1.55, 0.95)];
+/// OPEX_MIX: labour, energy, repairs
+pub const OPEX_MIX: [(f64, f64, f64); 4] = [(0.49, 0.25, 0.26), (0.45, 0.25, 0.30), (0.60, 0.22, 0.18), (0.20, 0.15, 0.65)];
+pub const OPEX_CONTROLLABLE: [f64; 4] = [4.17, 3.20, 6.21, 0.50];
+pub const OPEX_FIXED: [f64; 4] = [1.72, 1.54, 2.01, 0.30];
+/// OPS_SERVICE[1].opex, the market service level (types.ts)
+pub const SERVICE_MARKET_OPEX: f64 = 1.00;
+pub const OPEX_LOC_ELASTICITY: f64 = 0.5;
+pub const RECOVERY_RATE: [f64; 4] = [0.08, 1.0, 0.0, 1.0];
+pub const MGMT_FEE: f64 = 0.04;
+pub const COMMERCIAL_EFFECTIVE: f64 = 0.01809;
+pub const ASSESS_RATIO: f64 = 0.70;
+pub const MILL_RATE: f64 = COMMERCIAL_EFFECTIVE / ASSESS_RATIO;
+pub const TAX_RATE: f64 = MILL_RATE * ASSESS_RATIO;
+pub const IDLE_LAND_INS: f64 = 0.001;
+pub const PARK_SF_PER_SPACE: f64 = 43_560.0 / 85.0;
+pub const PARK_RATE_MO: f64 = 166.26 * (313.7 / 229.6);
+pub const PARK_COST_YR: f64 = (436.0 + 400.0) * (313.7 / 292.7);
+pub const RENT_BASE_OFFICE: f64 = 28.67;
+pub const CAP_BASE_OFFICE: f64 = 8.50;
+pub const CITY_STOCK: [f64; 4] = [5e6, 2e6, 7e6, 1.5e6];
+pub const OPENING_VAC: [f64; 4] = [0.115, 0.085, 0.045, 0.07];
+pub const LEASE_TERM_YR: f64 = 8.0;
+pub const TURNOVER_YR: [f64; 4] = [(1.0 / LEASE_TERM_YR) * 0.45, (1.0 / LEASE_TERM_YR) * 0.35, 0.47, (1.0 / LEASE_TERM_YR) * 0.25];
+pub const MAKE_READY_M: [f64; 4] = [2.5, 1.5, 0.33, 1.0];
+pub const SEARCH_AT_PARITY: [f64; 4] = [0.5698, 0.3962, 0.5470, 0.2790];
+pub const LEASE_TERM_M: [f64; 4] = [96.0, 84.0, 12.0, 72.0];
+pub const EXCLUSIVE_FEE: f64 = 0.06;
+pub const BUILD_MONTHS: [[f64; 2]; 4] = [[12.0, 30.0], [18.0, 28.0], [15.0, 34.0], [12.0, 20.0]];
+/// PLAN_LEAD_ALL_M = round((ENTITLE_MONTHS[0] + ENTITLE_MONTHS[1]) / 2) + CONSTRUCTION_CLOSE_M
+pub const PLAN_LEAD_M: f64 = 17.0 + 2.0;
+pub const GC_JOB_SF: f64 = 26_000.0;
+pub const MIN_COVERAGE: f64 = 0.6;
+pub const CONTRACT_PREMIUM_GMP: f64 = 0.04;
+pub const EXTERIOR_CLOSURE_SHARE: f64 = 0.15;
+pub const LENDER_MIN_UW_VACANCY: f64 = 0.05;
+pub const TAKEOUT_LEASE_M: f64 = 24.0;
+pub const DSCR_TAKEOUT: f64 = 1.25;
+pub const LAND_ADVANCE: f64 = 0.5;
+/// structure.ts
+pub const MAX_SLENDERNESS: f64 = 12.0;
+pub const FLOOR_HEIGHT_FT: f64 = 12.5;
+pub const ABS_MAX_FLOORS_V: f64 = 90.0;
+/// The construction lender's desk (proforma.ts constructionDesks, CONSTRUCTION_LENDER)
+pub const DESK_SPREAD: f64 = 2.4;
+pub const DESK_POINTS: f64 = 0.010;
+pub const DESK_SCALE: f64 = 1.0;
+pub const DESK_CAP: f64 = 0.70;
+
+#[inline]
+pub fn clamp(v: f64, a: f64, b: f64) -> f64 { max(a, min(b, v)) }
+#[inline]
+pub fn clamp01(x: f64) -> f64 { max(0.0, min(1.0, x)) }
+
+// ---------------------------------------------------------------- the use mix
+
+/// A UseMix: classes and shares, in the object's key order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mix { pub k: [usize; 4], pub v: [f64; 4], pub n: usize }
+impl Mix {
+    pub fn one(k: usize) -> Mix { Mix { k: [k, 0, 0, 0], v: [1.0, 0.0, 0.0, 0.0], n: 1 } }
+    pub fn empty() -> Mix { Mix { k: [0; 4], v: [0.0; 4], n: 0 } }
+    pub fn get(&self, k: usize) -> Option<f64> { (0..self.n).find(|&i| self.k[i] == k).map(|i| self.v[i]) }
+    pub fn set(&mut self, k: usize, v: f64) {
+        if let Some(i) = (0..self.n).find(|&i| self.k[i] == k) { self.v[i] = v; } else { self.k[self.n] = k; self.v[self.n] = v; self.n += 1; }
+    }
+    pub fn iter(&self) -> impl Iterator<Item = (usize, f64)> + '_ { (0..self.n).map(move |i| (self.k[i], self.v[i])) }
+}
+
+/// overMix / blendBy (mix.ts, proforma.ts): the share-weighted mean.
+pub fn over_mix(mix: &Mix, mut f: impl FnMut(usize) -> f64) -> f64 {
+    let (mut sum, mut w) = (0.0, 0.0);
+    for (u, s) in mix.iter() { sum += f(u) * s; w += s; }
+    if w > 0.0 { sum / w } else { 0.0 }
+}
+
+/// dominantOf (proforma.ts)
+pub fn dominant_of(mix: &Mix) -> usize {
+    let mut best: Option<usize> = None;
+    let mut bv = f64::NEG_INFINITY;
+    for (k, v) in mix.iter() { if best.is_none() || v > bv { best = Some(k); bv = v; } }
+    best.unwrap_or(OFFICE)
+}
+
+/// uses (mix.ts): the mix's classes, largest share first, ties in key order.
+pub fn uses(mix: &Mix) -> ([usize; 4], usize) {
+    let mut out = [0usize; 4];
+    if mix.n == 1 { out[0] = mix.k[0]; return (out, 1); }
+    let mut len = 0;
+    for (k, v) in mix.iter() {
+        let mut j = len;
+        out[len] = k; len += 1;
+        while j > 0 && v - mix.get(out[j - 1]).unwrap_or(0.0) > 0.0 { out[j] = out[j - 1]; j -= 1; }
+        out[j] = k;
+    }
+    (out, len)
+}
+
+// ---------------------------------------------------------------- the as-built record
+
+/// `asBuiltRec` (proforma.ts) over a lot: what the scheme would stand as.
+#[derive(Clone, Debug)]
+pub struct Built {
+    pub class: usize,
+    pub mix: Mix,
+    pub bldg_area: f64,
+    pub floors: f64,
+    pub build_spec: f64,
+    pub product: Option<usize>,
+    pub retail_draw: Option<f64>,
+    pub demand: f64,
+    pub year_built: f64,
+    pub lot_front: f64,
+    pub lot_depth: f64,
+}
+
+/// The two fields locationRentMult reads, from a lot or a building on it.
+#[derive(Clone, Copy, Debug)]
+pub struct Loc { pub demand: f64, pub retail_draw: Option<f64> }
+impl Rec { pub fn loc(&self) -> Loc { Loc { demand: self.demand, retail_draw: self.retail_draw } } }
+impl Built { pub fn loc(&self) -> Loc { Loc { demand: self.demand, retail_draw: self.retail_draw } } }
+
+// ---------------------------------------------------------------- structure.ts
+
+pub fn plate_narrow_ft(plate_sf: f64, front: f64, depth: f64) -> f64 {
+    let aspect = if front > 0.0 && depth > 0.0 { max(front, depth) / min(front, depth) } else { 1.0 };
+    (max(0.0, plate_sf) / aspect).sqrt()
+}
+
+pub fn physical_max_floors(plate_sf: f64, front: f64, depth: f64) -> f64 {
+    if plate_sf < 400.0 { return 1.0; }
+    let slender = (MAX_SLENDERNESS / FLOOR_HEIGHT_FT) * plate_narrow_ft(plate_sf, front, depth);
+    let core = 1.0 + (plate_sf - 400.0) / 135.0;
+    max(1.0, min(ABS_MAX_FLOORS_V, min(slender, core).floor()))
+}
+
+// ---------------------------------------------------------------- value.ts
+
+pub fn demand_idx(d: f64) -> f64 { pow(max(0.0, d) / 100.0, 1.0 / DEMAND_GAMMA) }
+
+fn vertical_core_sf(plate_sf: f64, floors: f64) -> f64 {
+    if !floors.is_finite() { return CORE_STAIRS_SF + CORE_LIFT_SF; }
+    let fl = round(floors);
+    if fl <= 1.0 { return 0.0; }
+    let lift = fl >= 5.0 || (fl >= 3.0 && plate_sf >= 3000.0);
+    CORE_STAIRS_SF + if lift { CORE_LIFT_SF } else { 0.0 }
+}
+
+pub fn rentable_ratio(plate_sf: f64, floors: f64) -> f64 {
+    let core_loss = 0.07 + vertical_core_sf(plate_sf, floors) / max(400.0, plate_sf);
+    clamp(1.0 - core_loss, 0.72, 0.92)
+}
+
+/// `rec.bldgArea || 0`, `rec.floors || 1`: 0 and NaN are falsy.
+#[inline]
+fn or(x: f64, d: f64) -> f64 { if x == 0.0 || x.is_nan() { d } else { x } }
+
+pub fn plate_of(b: &Built) -> f64 {
+    if or(b.bldg_area, 0.0) == 0.0 || or(b.floors, 0.0) == 0.0 { return REF_PLATE_SF; }
+    b.bldg_area / max(1.0, b.floors)
+}
+
+pub fn use_rentable_sf(b: &Built, u: usize) -> f64 {
+    let use_sf = or(b.bldg_area, 0.0) * b.mix.get(u).unwrap_or(0.0);
+    use_sf * rentable_ratio(plate_of(b), max(1.0, or(b.floors, 1.0)))
+}
+
+fn zoned_per_sf(depth_ft: f64) -> f64 {
+    let d = max(1.0, depth_ft);
+    let zoned = min(d, ZONE_FT)
+        + 0.5 * min(max(d - ZONE_FT, 0.0), ZONE_FT)
+        + 0.25 * min(max(d - 2.0 * ZONE_FT, 0.0), ZONE_FT)
+        + 0.125 * max(d - 3.0 * ZONE_FT, 0.0);
+    zoned / d
+}
+
+fn shop_front_mult(b: &Built) -> Option<f64> {
+    if or(b.lot_front, 0.0) == 0.0 || b.lot_front <= 0.0 { return None; }
+    let depth = plate_of(b) / b.lot_front;
+    let capped = if or(b.lot_depth, 0.0) != 0.0 && b.lot_depth > 0.0 { min(depth, b.lot_depth) } else { depth };
+    Some(clamp(zoned_per_sf(capped) / zoned_per_sf(REF_SHOP_DEPTH_FT), 0.3, 1.6))
+}
+
+pub fn plate_rent_mult(b: &Built, u: usize) -> f64 {
+    let prod = b.product.map(|i| &PRODUCTS[i]);
+    let pd = prod.and_then(|p| p.shop_depth_ft);
+    if u == RETAIL { if let Some(pd) = pd { if pd != 0.0 { return clamp(zoned_per_sf(pd) / zoned_per_sf(REF_SHOP_DEPTH_FT), 0.3, 1.6); } } }
+    if u == INDUSTRIAL && prod.is_some() { return 1.0; }
+    if u == RETAIL { if let Some(f) = shop_front_mult(b) { return f; } }
+    let beta = PLATE_RENT_BETA[u];
+    if beta == 0.0 { return 1.0; }
+    let p = plate_of(b);
+    if p <= 0.0 { return 1.0; }
+    clamp(1.0 + beta * (log(p / REF_PLATE_SF) / std::f64::consts::LN_2), 0.85, 1.10)
+}
+
+pub fn envelope_realisation(r: &Rec) -> f64 {
+    let far = max(r.far_comm, r.far_res);
+    if or(r.lot_area, 0.0) == 0.0 || far <= 0.0 { return 1.0; }
+    let mut best = 0.0;
+    for cov in COVERAGE_LADDER {
+        let fl = min((far / cov).floor(), physical_max_floors(r.lot_area * cov, r.lot_front, r.lot_depth));
+        best = max(best, cov * max(1.0, fl));
+    }
+    clamp(best / far, 0.30, 1.0)
+}
+
+pub fn height_premium(floors: f64) -> f64 {
+    let fl = max(1.0, or(floors, 1.0));
+    let pts = HEIGHT_PREMIUM_PTS;
+    if fl <= pts[0].0 { return pts[0].1; }
+    for i in 1..pts.len() {
+        let (x1, y1) = pts[i];
+        if fl <= x1 { let (x0, y0) = pts[i - 1]; return y0 + ((y1 - y0) * (fl - x0)) / (x1 - x0); }
+    }
+    pts[pts.len() - 1].1
+}
+
+pub fn construction_type_mult(u: usize, floors: f64) -> f64 {
+    if u != MULTIFAMILY { return 1.0; }
+    let fl = max(1.0, or(floors, 1.0));
+    if fl <= 3.0 { 0.68 } else if fl <= 7.0 { 0.83 } else { 1.0 }
+}
+
+pub fn option_beta(sigma: f64, r: f64, delta: f64, tau: f64) -> f64 {
+    let a = 0.5 * sigma * sigma;
+    let b = r - delta - a;
+    let c = r + max(0.0, tau);
+    let d = (b * b + 4.0 * a * c).sqrt();
+    let den = b + d;
+    if den > 1e-12 { (2.0 * c) / den } else { f64::INFINITY }
+}
+
+pub struct OptionValue { pub f: f64, pub exercise: bool }
+
+pub fn option_value(v: f64, k: f64, beta: f64) -> OptionValue {
+    let finite = beta.is_finite() && beta < 1e6;
+    if !(k > 0.0) { return OptionValue { f: max(0.0, v), exercise: v > 0.0 }; }
+    if !finite { return OptionValue { f: max(0.0, v - k), exercise: v >= k }; }
+    let v_star = (beta / (beta - 1.0)) * k;
+    if !(v > 0.0) { return OptionValue { f: 0.0, exercise: false }; }
+    if v >= v_star { return OptionValue { f: v - k, exercise: true }; }
+    OptionValue { f: pow(v / v_star, beta) * (v_star - k), exercise: false }
+}
+
+/// residualFloorChoices with schemeFloorLadder: (floors, coverage) pairs.
+pub fn residual_floor_choices(u: usize, far: f64) -> Vec<(f64, f64)> {
+    let cov_max = MAX_COVERAGE[u];
+    let envelope_fl = max(1.0, round(far / cov_max));
+    let mut ladder: Vec<f64> = Vec::with_capacity(6);
+    let cap = if u == RETAIL { Some(RETAIL_FLOORS_MAX) } else if u == INDUSTRIAL { Some(INDUSTRIAL_FLOORS_MAX) } else { None };
+    if let Some(cap) = cap {
+        let mut i = 0.0;
+        while i < cap { ladder.push(i + 1.0); i += 1.0; }
+    } else {
+        // [...new Set([1, 2, 4, 8, 14].map((f) => Math.min(f, envelopeFl)).concat(envelopeFl))]
+        for f in [1.0, 2.0, 4.0, 8.0, 14.0].map(|f| min(f, envelope_fl)).into_iter().chain([envelope_fl]) {
+            // Set membership is SameValueZero: NaN equals NaN, +0 equals -0.
+            if !ladder.iter().any(|&x| x == f || (x.is_nan() && f.is_nan())) { ladder.push(f); }
+        }
+    }
+    let mut out = Vec::with_capacity(ladder.len());
+    for fl in ladder {
+        let usable = min(far, fl * cov_max);
+        let coverage = usable / fl;
+        if coverage > 0.0 { out.push((fl, coverage)); }
+    }
+    out
+}
+
+pub fn queue_factor(m: &Market, u: usize, psf: f64) -> f64 {
+    let q = match m.landQueue.as_ref().and_then(|d| d.get(u)) { Some(q) => q, None => return 1.0 };
+    if !(psf > 0.0) || q.psf.is_empty() { return 1.0; }
+    let n = q.psf.len();
+    let ahead;
+    if psf >= q.psf[0] { ahead = q.ahead[0]; } else {
+        let mut i = 1;
+        while i < n && psf < q.psf[i] { i += 1; }
+        if i < n {
+            let (hi, lo) = (q.psf[i - 1], q.psf[i]);
+            let t = if hi > lo { (hi - psf) / (hi - lo) } else { 1.0 };
+            ahead = q.ahead[i - 1] + (q.ahead[i] - q.ahead[i - 1]) * t;
+        } else {
+            let last = q.psf[n - 1];
+            let t = if last > 0.0 { min(1.0, (last - psf) / last) } else { 1.0 };
+            ahead = q.ahead[n - 1] + (q.total - q.ahead[n - 1]) * t;
+        }
+    }
+    if !(ahead > 0.0) { return 1.0; }
+    if !(q.absYr > 0.0) { return 0.0; }
+    pow(1.0 + max(0.01, q.r), -ahead / q.absYr)
+}
+
+pub fn spec_rent_mult(spec: f64, u: usize) -> f64 { 1.0 + SPEC_RENT_SLOPE[u] * (spec - 0.5) }
+
+pub fn opening_cond_idx(spec: f64) -> f64 {
+    let x = max(0.0, min(1.0, spec));
+    if x >= 0.5 { 0.90 + 0.09 * x } else { 0.80 + 0.29 * x }
+}
+
+pub fn retail_demand_of(l: Loc) -> f64 {
+    match l.retail_draw { Some(d) if d > l.demand => d, _ => l.demand }
+}
+
+pub fn loc_score_of(l: Loc, cls: usize) -> f64 {
+    let dem = if cls == RETAIL { retail_demand_of(l) } else { l.demand };
+    max(0.0, min(100.0, dem))
+}
+
+/// buildingScore (value.ts) with the condition given, as the land path always gives it.
+fn building_score(b: &Built, cond_idx: f64, month: f64, vintage: Option<&PerClass<f64>>) -> f64 {
+    let spec = b.build_spec;
+    let structure = 40.0 * max(0.0, min(1.0, spec));
+    let condition = 35.0 * max(0.0, min(1.0, (cond_idx - 0.20) / 0.77));
+    let year = START_YEAR + (month / 12.0).floor();
+    let age = year - or(b.year_built, year);
+    let stock_age = year - vintage.and_then(|v| v.get(b.class).copied()).unwrap_or(year - 40.0);
+    let competitiveness = 25.0 / (1.0 + exp((age - stock_age) / 10.0));
+    round(structure + condition + competitiveness)
+}
+
+pub fn overall_score(b: &Built, m: &Market, u: usize, cond_idx: f64) -> f64 {
+    let w = SCORE_LOC_WEIGHT[u];
+    let bs = match &m.tierCtx {
+        Some(ctx) if or(b.bldg_area, 0.0) != 0.0 => building_score(b, cond_idx, ctx.month, ctx.vintage.as_ref()),
+        _ => 50.0,
+    };
+    max(1.0, min(100.0, w * loc_score_of(b.loc(), u) + (1.0 - w) * bs))
+}
+
+fn band_kernel(score: f64) -> [f64; N_BANDS] {
+    let mut k = [0.0; N_BANDS];
+    for (b, kb) in k.iter_mut().enumerate() {
+        let d = (score - (b as f64 * 10.0 + 5.0)) / 7.0;
+        *kb = exp(-0.5 * d * d);
+    }
+    k
+}
+
+pub fn score_vac_of(m: &Market, u: usize, score: f64) -> f64 {
+    let fallback = at(&m.streetVac, u).or(at(&m.cityVac, u)).unwrap_or(OPENING_VAC[u]);
+    let bk = match m.bands.as_ref().and_then(|d| d.get(u)) { Some(b) => b, None => return fallback };
+    let (mut st, mut oc) = (0.0, 0.0);
+    let k = band_kernel(score);
+    for b in 0..N_BANDS { let w = k[b]; st += w * bk.stock[b]; oc += w * bk.occ[b]; }
+    if st > 0.0 { max(0.0, min(0.9, 1.0 - oc / st)) } else { fallback }
+}
+
+fn score_rent_mult(m: &Market, u: usize, score: f64) -> f64 {
+    let bk = match m.bands.as_ref().and_then(|d| d.get(u)) { Some(b) => b, None => return 1.0 };
+    let (mut a, mut w) = (0.0, 0.0);
+    let k = band_kernel(score);
+    let r = bk.read.as_ref().unwrap_or(&bk.rent);
+    for b in 0..N_BANDS { let x = k[b] * if bk.stock[b] > 0.0 { 1.0 } else { 0.0 }; a += x * r[b]; w += x; }
+    if w > 0.0 { a / w } else { 1.0 }
+}
+
+fn loc_swing_of(m: &Market, u: usize, loc: f64) -> f64 {
+    let lb = match m.locBands.as_ref().and_then(|d| d.get(u)) { Some(b) => b, None => return 1.0 };
+    let (mut a, mut w) = (0.0, 0.0);
+    let k = band_kernel(loc);
+    let r = lb.read.as_ref().unwrap_or(&lb.rent);
+    for b in 0..N_BANDS { let x = k[b] * if lb.w[b] > 0.0 { 1.0 } else { 0.0 }; a += x * r[b]; w += x; }
+    if w > 0.0 { a / w } else { 1.0 }
+}
+
+fn cond_mult_at(idx: f64) -> f64 {
+    let pts = COND_PTS;
+    if idx <= pts[0].0 { return pts[0].1; }
+    for i in 1..pts.len() {
+        if idx <= pts[i].0 { let t = (idx - pts[i - 1].0) / (pts[i].0 - pts[i - 1].0); return pts[i - 1].1 + t * (pts[i].1 - pts[i - 1].1); }
+    }
+    pts[pts.len() - 1].1
+}
+
+pub fn location_rent_mult(l: Loc, m: &Market, cls: usize) -> f64 {
+    let pivot = at(&m.locIdxMeanBy, cls).or(m.locIdxMean).unwrap_or(0.62);
+    let dem = if cls == RETAIL { retail_demand_of(l) } else { l.demand };
+    let (e, hi, lo) = LOC_SPREAD[cls];
+    min(hi, max(lo, pow(demand_idx(dem) / pivot, e)))
+}
+
+/// marketLegRentOf (value.ts)
+fn market_leg_rent(b: &Built, m: &Market, rents: &Rents, u: usize, cond_idx: f64) -> f64 {
+    let idx = rents.eff.as_ref().and_then(|e| e[u]).or(rents.rent[u]).unwrap_or(0.0);
+    let swing = loc_swing_of(m, u, loc_score_of(b.loc(), u)) * score_rent_mult(m, u, overall_score(b, m, u, cond_idx));
+    idx * plate_rent_mult(b, u) * location_rent_mult(b.loc(), m, u) * swing
+}
+
+/// marketRentPsfYr (value.ts) of a building that is not land, at a condition index.
+pub fn market_rent_psf_yr(b: &Built, m: &Market, rents: &Rents, cond_idx: f64) -> f64 {
+    over_mix(&b.mix, |u| market_leg_rent(b, m, rents, u, cond_idx) * spec_rent_mult(b.build_spec, u)) * cond_mult_at(cond_idx)
+}
+
+fn use_rent_psf_yr(b: &Built, m: &Market, rents: &Rents, u: usize, cond_idx: f64) -> f64 {
+    market_leg_rent(b, m, rents, u, cond_idx) * cond_mult_at(cond_idx) * spec_rent_mult(b.build_spec, u)
+}
+
+fn opex_ctrl_idx(cls: usize, m: &Market) -> f64 {
+    match &m.opexIdx {
+        None => m.costIdx,
+        Some(o) => { let (l, e, r) = OPEX_MIX[cls]; l * o.labour + e * o.energy + r * m.costIdx }
+    }
+}
+
+fn opex_fixed_idx(m: &Market) -> f64 {
+    match &m.opexIdx { Some(o) => m.costIdx * exp(o.ins), None => m.costIdx }
+}
+
+/// opexPsf(cls, econ, false) at the market service level
+pub fn opex_psf(cls: usize, m: &Market) -> f64 {
+    OPEX_CONTROLLABLE[cls] * 1.0 * SERVICE_MARKET_OPEX * opex_ctrl_idx(cls, m) + OPEX_FIXED[cls] * opex_fixed_idx(m)
+}
+
+pub fn loc_opex_mult(l: Loc, m: &Market, cls: usize) -> f64 {
+    pow(location_rent_mult(l, m, cls), OPEX_LOC_ELASTICITY)
+}
+
+pub fn tax_rate(m: &Market) -> f64 { TAX_RATE * m.taxMult.unwrap_or(1.0) }
+pub fn idle_land_carry_rate(m: &Market) -> f64 { tax_rate(m) + IDLE_LAND_INS }
+
+pub fn interim_use_psf_yr(r: &Rec, m: &Market) -> f64 {
+    if !(r.lot_area > 0.0) { return 0.0; }
+    if !r.is_land && r.bldg_area > 0.0 { return 0.0; }
+    let office = at(&m.effRentIdx, OFFICE).or(m.rentIdx.office).unwrap_or(0.0);
+    if !(office > 0.0) { return 0.0; }
+    let pivot = at(&m.locIdxMeanBy, OFFICE).or(m.locIdxMean).unwrap_or(0.62);
+    let (e, hi, lo) = LOC_SPREAD[OFFICE];
+    let cbd = min(hi, max(lo, pow(m.locIdxDevP90.or(m.locIdxMean).unwrap_or(0.62) / max(0.01, pivot), e)));
+    let rate_mo = PARK_RATE_MO * (office / RENT_BASE_OFFICE) * location_rent_mult(r.loc(), m, OFFICE) / cbd;
+    let fill = 1.0 - clamp(at(&m.cityVac, OFFICE).unwrap_or(OPENING_VAC[OFFICE]), 0.0, 1.0);
+    let net = rate_mo * 12.0 * fill - PARK_COST_YR * m.costIdx;
+    if net > 0.0 { net / PARK_SF_PER_SPACE } else { 0.0 }
+}
+
+pub fn interim_value_psf(r: &Rec, m: &Market) -> f64 {
+    let c = interim_use_psf_yr(r, m);
+    if !(c > 0.0) { return 0.0; }
+    let cap = max(0.5, m.capRate.office.unwrap_or(CAP_BASE_OFFICE)) / 100.0;
+    c / (cap + idle_land_carry_rate(m))
+}
+
+fn loc_risk_prem(m: &Market, b: &Built, k: usize) -> f64 {
+    let t = match m.locRisk.as_ref().and_then(|d| d.get(k)) { Some(t) => t, None => return 0.0 };
+    if !(b.bldg_area > 0.0) { return 0.0; }
+    let w = SCORE_LOC_WEIGHT[k];
+    let bi = max(0.0, min((N_BANDS - 1) as f64, ((w * loc_score_of(b.loc(), k) + (1.0 - w) * 50.0) / 10.0).floor()));
+    t.prem.get(bi as usize).copied().unwrap_or(0.0)
+}
+
+/// capRateFor (value.ts) of a building, at a condition index.
+pub fn cap_rate_for(b: &Built, m: &Market, q: f64) -> f64 {
+    // blend(rec, econ.capRate) || 6
+    let (mut sum, mut w) = (0.0, 0.0);
+    for (k, share) in b.mix.iter() {
+        if let Some(v) = m.capRate.get(k) { sum += v * share; w += share; }
+    }
+    let blended = if w > 0.0 { sum / w } else { 0.0 };
+    let base = or(blended, 6.0);
+    let cls = b.class;
+    let risk = loc_risk_prem(m, b, cls);
+    let bf = match m.capFit.as_ref().and_then(|d| d.get(cls)) { Some(f) => f, None => return clamp(base + risk, 2.0, 20.0) };
+    let loc = max(0.0, min(1.0, (100.0 * demand_idx(b.demand)) / 100.0));
+    let spec = b.build_spec;
+    let adj = bf[0] * (loc - 0.5) + bf[1] * (q - 0.6) + bf[2] * (spec - 0.5);
+    clamp(base * exp(adj) + risk, 2.0, 20.0)
+}
+
+pub struct NoiTriple { pub uw: f64, pub bank: f64, pub spec: f64 }
+
+/// devNoiTriple (value.ts)
+pub fn dev_noi_triple(b: &Built, m: &Market, uw: &Rents, own: &Rents, occ_of: &mut dyn FnMut(usize) -> f64, lender_occ: &mut dyn FnMut(usize) -> f64, cond_idx: f64) -> NoiTriple {
+    let (mut rent_u, mut rec_u, mut rent_b, mut rec_b, mut rent_s, mut rec_s, mut opex) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    let (list, n) = uses(&b.mix);
+    for &u in &list[..n] {
+        let sf = use_rentable_sf(b, u);
+        if sf <= 0.0 { continue; }
+        let occ = occ_of(u);
+        let occ_l = lender_occ(u);
+        // opexPsf and locOpexMult read the underwriter's view, whose opex is the market's.
+        let op = sf * opex_psf(u, m) * loc_opex_mult(b.loc(), m, u);
+        let full_u = sf * use_rent_psf_yr(b, m, uw, u, cond_idx);
+        let full_b = sf * use_rent_psf_yr(b, m, own, u, cond_idx);
+        rent_u += full_u * occ; rent_b += full_b * occ; rent_s += full_b * occ_l;
+        opex += op;
+        rec_u += op * occ * RECOVERY_RATE[u]; rec_b += op * occ * RECOVERY_RATE[u]; rec_s += op * occ_l * RECOVERY_RATE[u];
+    }
+    let (egi_u, egi_b, egi_s) = (rent_u + rec_u, rent_b + rec_b, rent_s + rec_s);
+    NoiTriple { uw: egi_u - opex - egi_u * MGMT_FEE, bank: egi_b - opex - egi_b * MGMT_FEE, spec: egi_s - opex - egi_s * MGMT_FEE }
+}
+
+pub fn package_of(m: &Market, k: usize) -> f64 {
+    let face = m.rentIdx.get(k).copied().unwrap_or(0.0);
+    let eff = at(&m.effRentIdx, k).unwrap_or(face);
+    if face > 0.0 { max(0.0, 1.0 - eff / face) } else { 0.0 }
+}
+
+// ---------------------------------------------------------------- market.ts
+
+pub fn relet_months(k: usize) -> f64 {
+    match k { OFFICE => 5.5, INDUSTRIAL => 2.5, MULTIFAMILY => 1.0, _ => 3.5 }
+}
+
+pub fn turnover_yr(m: &Market, k: usize) -> f64 {
+    match at(&m.turnMeas, k) { Some(v) if v > 0.0 => v, _ => TURNOVER_YR[k] }
+}
+
+fn relet_lag(m: &Market, k: usize) -> f64 {
+    let (stock, occupied) = match (&m.stock, &m.occupied) { (Some(s), Some(o)) => (s, o), _ => return 1.0 };
+    let stk = max(1.0, stock.get(k).copied().unwrap_or(0.0));
+    let occ = max(0.0, occupied.get(k).copied().unwrap_or(0.0));
+    let movers = occ * (turnover_yr(m, k) / 12.0);
+    let unhoused = max(0.0, at(&m.pool, k).unwrap_or(occ) - occ);
+    let dark = max(0.0, at(&m.darkSf, k).unwrap_or(0.0));
+    let housable = max(0.0, stock.get(k).copied().unwrap_or(0.0) - dark);
+    let vacant = max(stk * 0.001, housable - occ);
+    let theta = max(1e-9, (movers + unhoused) / vacant);
+    let d0 = relet_months(k);
+    let dm = min(d0, MAKE_READY_M[k]);
+    let search = min(2.0 * (d0 - dm), SEARCH_AT_PARITY[k] * pow(theta, -0.5));
+    (dm + search) / d0
+}
+
+fn between_tenants_sf(occupied: f64, k: usize, m: &Market) -> f64 {
+    max(0.0, occupied) * (turnover_yr(m, k) / 12.0) * relet_months(k) * relet_lag(m, k)
+}
+
+pub fn stabilised_vacancy(m: &Market, u: usize, fwd: f64) -> f64 {
+    let f = between_tenants_sf(1.0, u, m);
+    max(fwd, f / (1.0 + f))
+}
+
+pub fn forward_vacancy(m: &Market, k: usize, extra_sf: f64, months_ahead: f64, own_filed: f64) -> f64 {
+    let vac_now = at(&m.cityVac, k).unwrap_or(OPENING_VAC[k]);
+    let stk = at(&m.stock, k).unwrap_or(0.0);
+    if stk == 0.0 || stk.is_nan() { return vac_now; }
+    let stk_now = max(1.0, stk);
+    let filed = max(0.0, at(&m.filed, k).unwrap_or(0.0) - own_filed) * at(&m.planRho, k).unwrap_or(1.0);
+    let pipe = max(0.0, at(&m.pipeline, k).unwrap_or(0.0)) + filed + max(0.0, extra_sf);
+    let occ_now = stk_now * (1.0 - vac_now);
+    let trend = at(&m.classDrvTrend, k).unwrap_or(0.0) * months_ahead * occ_now;
+    clamp((stk_now + pipe - occ_now - trend) / (stk_now + pipe), 0.0, 1.0)
+}
+
+fn gross_lettings_mo(m: &Market, u: usize) -> f64 {
+    let stk = at(&m.stock, u).unwrap_or(CITY_STOCK[u]);
+    let occ = at(&m.occupied, u).unwrap_or_else(|| stk * (1.0 - at(&m.cityVac, u).unwrap_or(OPENING_VAC[u])));
+    max(0.0, (occ * turnover_yr(m, u) + at(&m.absorb12, u).unwrap_or(0.0)) / 12.0)
+}
+
+pub fn lease_up_months_of(m: &Market, u: usize, own_sf: f64, pre_let: f64, vac: f64) -> f64 {
+    let stk = max(1.0, at(&m.stock, u).unwrap_or(CITY_STOCK[u]));
+    let own = max(0.0, own_sf);
+    let base = stk + max(0.0, at(&m.pipeline, u).unwrap_or(0.0)) + own;
+    let avail = max(0.0, vac * base + (max(0.0, at(&m.sublet, u).unwrap_or(0.0)) - own * clamp01(pre_let)));
+    let l = gross_lettings_mo(m, u);
+    let floor = relet_months(u);
+    if !(l > 0.0) { return if avail > 0.0 { 240.0 } else { floor }; }
+    max(floor, min(240.0, avail / l))
+}
+
+// ---------------------------------------------------------------- the lender
+
+/// bankRatePct(bench, spread) with no relationship terms
+fn bank_rate_pct(bench: f64, spread: f64) -> f64 {
+    fixed(max(0.05, bench + spread + 0.0 - 0.0 + 0.0), 2)
+}
+
+/// constructionRatePct(e, CONSTRUCTION_LENDER, 0, cls): `land` picks the land loss class.
+pub fn construction_rate_pct(m: &Market, land: bool) -> f64 {
+    let spread = match &m.desk {
+        Some(px) => {
+            let loss = if land { px.el.land } else { px.el.construction }.unwrap_or(0.0);
+            let cap = if land { px.cap.land } else { px.cap.construction }.unwrap_or(0.0);
+            let raw = px.fund + loss + px.opex + cap;
+            let floor = px.fund + loss + px.opex;
+            max(floor, raw)
+        }
+        None => DESK_SPREAD,
+    };
+    bank_rate_pct(m.indexRate.unwrap_or(5.4), spread)
+}
+
+pub struct Quote { pub rate_pct: f64, pub ltc_max: f64, pub points: f64, pub open: bool }
+
+/// marketConstructionQuote (proforma.ts deskQuote at the construction lender)
+pub fn construction_quote(m: &Market, mix: &Mix) -> Quote {
+    let app = m.constructionAppetite.unwrap_or(1.0);
+    let credit = m.creditIdx.unwrap_or(1.0);
+    // constructionLtc
+    let spec = mix.get(OFFICE).unwrap_or(0.0) + mix.get(RETAIL).unwrap_or(0.0) + mix.get(INDUSTRIAL).unwrap_or(0.0);
+    let base_ltc = 0.70 * spec + 0.70 * (1.0 - spec);
+    let appk = 0.5 + 0.5 * app;
+    let base = max(0.0, min(0.80, base_ltc * 1.0 * appk * credit));
+    let uncapped = min(DESK_CAP, base * DESK_SCALE);
+    let ltc_max = uncapped;
+    let rate_pct = construction_rate_pct(m, false);
+    let open = app >= 0.12 && ltc_max > 0.02;
+    Quote { rate_pct, ltc_max: fixed(max(0.0, ltc_max), 3), points: DESK_POINTS, open }
+}
+
+pub fn land_carry_factor(months: f64, m: &Market) -> f64 {
+    let idx = m.indexRate.unwrap_or(5.4) / 100.0;
+    let land = construction_rate_pct(m, true) / 100.0;
+    let rate = LAND_ADVANCE * land + (1.0 - LAND_ADVANCE) * idx + idle_land_carry_rate(m);
+    pow(1.0 + rate, max(0.0, months) / 12.0) - 1.0
+}
+
+/// expectedTenderRatio (contractors.ts)
+pub fn expected_tender_ratio(m: &Market, gsf: f64) -> f64 {
+    let t = match &m.tenderExp { Some(t) => t, None => return 1.0 };
+    let cin = m.costInputIdx.unwrap_or(f64::NAN);
+    if !(gsf > 0.0) || !(cin > 0.0) || !(m.costIdx > 0.0) { return 1.0; }
+    let load = gsf / GC_JOB_SF;
+    let (l, mk) = (&t.loads, &t.markup);
+    let mm;
+    if load <= l[0] { mm = mk[0]; } else if load >= l[l.len() - 1] { mm = mk[mk.len() - 1]; } else {
+        let mut i = 1;
+        while l[i] < load { i += 1; }
+        let tt = log(load / l[i - 1]) / log(l[i] / l[i - 1]);
+        mm = mk[i - 1] + tt * (mk[i] - mk[i - 1]);
+    }
+    let r = (1.0 + mm) / (m.costIdx / cin);
+    if r.is_finite() && r > 0.0 { r } else { 1.0 }
+}
+
+/// underwritingEcon(econ, rentMult): the rents an underwriter believes.
+pub fn underwriting_rents(m: &Market, rent_mult: f64) -> Rents {
+    let mut r = Rents::of(m);
+    for u in 0..4 {
+        let exp_ = at(&m.rentExp, u);
+        let idx = m.rentIdx.get(u).copied();
+        let truthy = |x: Option<f64>| matches!(x, Some(v) if v != 0.0 && !v.is_nan());
+        let belief = if truthy(exp_) && truthy(idx) { clamp(exp_.unwrap() / idx.unwrap(), 0.55, 1.75) } else { 1.0 };
+        let k = belief * rent_mult;
+        if let Some(v) = r.rent[u] { r.rent[u] = Some(v * k); }
+        if let Some(e) = r.eff.as_mut() { if let Some(v) = e[u] { e[u] = Some(v * k); } }
+    }
+    r
+}

@@ -35,3 +35,42 @@ mod tests {
         assert_eq!(to_uint32(1e20), (1e20f64 % 4294967296.0) as u32);
     }
 }
+
+/// Math.max(a, b): NaN if either is NaN, and +0 above -0.
+#[inline]
+pub fn max(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() { return f64::NAN; }
+    if a > b { a } else if b > a { b } else if a == 0.0 && a.is_sign_negative() { b } else { a }
+}
+/// Math.min(a, b): NaN if either is NaN, and -0 below +0.
+#[inline]
+pub fn min(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() { return f64::NAN; }
+    if a < b { a } else if b < a { b } else if a == 0.0 && a.is_sign_positive() { b } else { a }
+}
+/// Math.round: halves go up (toward +Infinity), -0 and NaN kept.
+#[inline]
+pub fn round(x: f64) -> f64 {
+    let r = x.ceil();
+    if r - 0.5 > x { r - 1.0 } else { r }
+}
+/// `+x.toFixed(d)`.
+pub fn fixed(x: f64, d: u32) -> f64 {
+    crate::fmt::to_fixed(x, d).parse::<f64>().unwrap_or(f64::NAN)
+}
+
+#[cfg(test)]
+mod js_tests {
+    use super::*;
+    #[test]
+    fn round_like_js() {
+        assert_eq!(round(0.49999999999999994), 0.0);
+        assert_eq!(round(2.5), 3.0);
+        assert_eq!(round(-2.5), -2.0);
+        assert!(round(-0.4).is_sign_negative());
+        assert!(max(-0.0, 0.0).is_sign_positive());
+        assert!(min(0.0, -0.0).is_sign_negative());
+        assert!(max(1.0, f64::NAN).is_nan());
+        assert_eq!(fixed(0.123456, 4), 0.1235);
+    }
+}

@@ -1,0 +1,450 @@
+//! Phase 1 of RUST_PORT_PLAN.md: the land price (`landPsfNow`, value.ts),
+//! everything under it, as one pure function of the lots and the market.
+//!
+//! readLand -> residualCoreOf -> developmentProForma, as the TypeScript does,
+//! without its memos (each is pure, MEMO_CHECK proves it, so computing afresh
+//! gives the same numbers). Only what the price reads is computed: the
+//! scheme's `all`, `picks` and upkeep are left out because no price reads them.
+
+pub mod market;
+pub mod products;
+pub mod value;
+
+use market::*;
+use products::{Product, PRODUCTS, GROCERY};
+use value::*;
+use crate::jsnum::{fixed, max, min, round};
+
+/// The pro forma's lines the residual reads.
+pub struct ProForma {
+    pub stab_noi: f64,
+    pub exit_yield_pct: f64,
+    pub non_land_basis: f64,
+    pub lease_up_forgone: f64,
+    pub land_carry_rate: f64,
+}
+
+/// What the residual asks of a scheme (ProFormaInput as residualCoreOf sets it).
+pub struct Scheme {
+    pub use_: usize,
+    pub floors: f64,
+    pub coverage: f64,
+    pub envelope_far: f64,
+    /// a product and its trade draw
+    pub product: Option<(usize, Option<f64>)>,
+    pub cost_mult: f64,
+    pub lead_m: f64,
+}
+
+/// What the market reads once per call: the underwriter's rents.
+pub struct Ctx<'a> {
+    pub m: &'a Market,
+    pub own: Rents,
+    pub uw: Rents,
+}
+
+impl<'a> Ctx<'a> {
+    pub fn new(m: &'a Market) -> Ctx<'a> { Ctx { m, own: Rents::of(m), uw: underwriting_rents(m, 1.0) } }
+}
+
+/// groundFloorValuePsfOf (proforma.ts)
+fn ground_floor_value_psf(r: &Rec, m: &Market, u: usize) -> f64 {
+    let rent = at(&m.effRentIdx, u).or(m.rentIdx.get(u).copied()).unwrap_or(0.0) * location_rent_mult(r.loc(), m, u);
+    let fwd = forward_vacancy(m, u, 0.0, PLAN_LEAD_M + (BUILD_MONTHS[u][0] + BUILD_MONTHS[u][1]) / 2.0, r.filed_own[u]);
+    let noi = rent * (1.0 - stabilised_vacancy(m, u, fwd));
+    let cap = max(0.5, m.capRate.get(u).copied().unwrap_or(7.0)) / 100.0;
+    let stk = at(&m.stock, u).unwrap_or(0.0);
+    let tau = if stk != 0.0 && !stk.is_nan() { lease_up_months_of(m, u, 0.0, 0.0, fwd) } else { 0.0 };
+    if noi > 0.0 { max(0.0, noi * (1.0 / cap - tau / 12.0)) } else { 0.0 }
+}
+
+fn ground_floor_residual_psf(r: &Rec, m: &Market, u: usize, floors: f64) -> f64 {
+    let cost = HARD_COST_PSF[u] * construction_type_mult(u, floors) * m.costIdx * (1.0 + SOFT_COST) * (1.0 + CONTINGENCY);
+    ground_floor_value_psf(r, m, u) / (1.0 + DEV_MARGIN) - cost
+}
+
+fn rest_of_mix(mix: &Mix, share: f64) -> Mix {
+    let mut out = Mix::empty();
+    out.set(RETAIL, fixed(share, 4));
+    let rest = 1.0 - share;
+    let mut tot = 0.0;
+    for (k, v) in mix.iter() { if k != RETAIL { tot += v; } }
+    if tot == 0.0 || tot.is_nan() { tot = 1.0; }
+    for (k, v) in mix.iter() { if k != RETAIL { out.set(k, fixed((v / tot) * rest, 4)); } }
+    out
+}
+
+fn max_retail_share(floors: f64) -> f64 { if floors > 0.0 { min(1.0, RETAIL_FLOORS_MAX / floors) } else { 1.0 } }
+
+fn with_street_retail(mix: Mix, floors: f64, r: &Rec, m: &Market) -> Mix {
+    let lead = dominant_of(&mix);
+    if lead != OFFICE && lead != MULTIFAMILY { return mix; }
+    if mix.get(RETAIL).unwrap_or(0.0) > 0.0 { return mix; }
+    if floors < 2.0 { return mix; }
+    let share = min(max_retail_share(floors), 1.25 / floors);
+    let alt = if lead == OFFICE { 0.0 } else { ground_floor_residual_psf(r, m, lead, floors) };
+    if !(ground_floor_residual_psf(r, m, RETAIL, floors) > alt) { return mix; }
+    rest_of_mix(&mix, share)
+}
+
+fn cap_retail(mix: Mix, floors: f64) -> Mix {
+    let share = mix.get(RETAIL).unwrap_or(0.0);
+    if share <= 0.0 || floors <= 0.0 { return mix; }
+    let max_share = max_retail_share(floors);
+    if share <= max_share { return mix; }
+    let mut rest = 0.0;
+    for (k, v) in mix.iter() { if k != RETAIL { rest += v; } }
+    if rest <= 0.0 { return Mix::one(RETAIL); }
+    let mut out = Mix::empty();
+    out.set(RETAIL, fixed(max_share, 4));
+    let scale = (1.0 - max_share) / rest;
+    for (k, v) in mix.iter() { if k != RETAIL { out.set(k, fixed(v * scale, 4)); } }
+    out
+}
+
+/// maxFloorsFor (proforma.ts)
+fn max_floors_for(r: &Rec, coverage: f64, u: usize) -> f64 {
+    let far = max(max(r.far_comm, r.far_res), 2.0);
+    let zoning = max(1.0, (far / max(0.08, coverage)).ceil());
+    let plate = r.lot_area * max(0.08, coverage);
+    let physical = if r.lot_area != 0.0 && !r.lot_area.is_nan() { max(1.0, min(zoning, physical_max_floors(plate, r.lot_front, r.lot_depth))) } else { zoning };
+    match u { RETAIL => min(physical, RETAIL_FLOORS_MAX), INDUSTRIAL => min(physical, INDUSTRIAL_FLOORS_MAX), _ => physical }
+}
+
+/// developmentProFormaOf (proforma.ts), as the land residual asks it: gmp,
+/// spec 0.5, lean, as if vacant, no build-to-suit, no form, no bid.
+pub fn pro_forma(r: &Rec, cx: &Ctx, o: &Scheme) -> Option<ProForma> {
+    let m = cx.m;
+    if r.lot_area == 0.0 || r.lot_area.is_nan() { return None; }
+    let spec = 0.5;
+    if !o.floors.is_finite() || !o.coverage.is_finite() { return None; }
+    let prod: Option<&Product> = o.product.map(|(i, _)| &PRODUCTS[i]);
+    if let Some(p) = prod { if p.key == "grocery" || p.use_ != o.use_ { return None; } }
+    let site = match prod { Some(p) => Some(products::layout(p, r.lot_area, Some(o.coverage))?), None => None };
+    let raw = Mix::one(match prod { Some(p) => p.use_, None => o.use_ });
+    let cov = match &site { Some(s) => s.coverage, None => max(MIN_COVERAGE, min(min(1.0, MAX_COVERAGE[o.use_]), o.coverage)) };
+    let retail_only = raw.iter().all(|(k, v)| k == RETAIL || v == 0.0 || v.is_nan());
+    let fl = if site.is_some() { 1.0 } else { max(1.0, min(round(o.floors), max_floors_for(r, cov, if retail_only { RETAIL } else { o.use_ }))) };
+    let form_kept = 1.0;
+    let form_skin = 1.0;
+    let plate = r.lot_area * cov * form_kept;
+    let envelope = r.lot_area * o.envelope_far;
+    if let Some(s) = &site { if s.gsf > envelope + 1.0 { return None; } }
+    let gsf = match &site { Some(s) => s.gsf, None => round(min(r.lot_area * cov * fl * form_kept, envelope) / 100.0) * 100.0 };
+    let rentable = round((gsf * rentable_ratio(plate, fl)) / 100.0) * 100.0;
+    if rentable < 2000.0 { return None; }
+
+    let mix = if prod.is_some() { raw } else { cap_retail(with_street_retail(raw, fl, r, m), fl) };
+    let pre_let = match prod { Some(p) => max(0.0, min(1.0, products::anchor_share(p))), None => 0.0 };
+    let bts_share = pre_let;
+
+    let spec_k = 1.0 + 0.62 * (clamp01(spec) - 0.5);
+    let bid_k = expected_tender_ratio(m, gsf);
+    let cost_mult = o.cost_mult;
+    let hard_cost = match (&site, prod) {
+        (Some(s), Some(p)) => round(products::hard_cost_base(p, s) * m.costIdx * bid_k * (1.0 + CONTRACT_PREMIUM_GMP) * spec_k * cost_mult),
+        _ => round(gsf * over_mix(&mix, |u| HARD_COST_PSF[u] * construction_type_mult(u, fl)) * m.costIdx * bid_k * height_premium(fl)
+            * (1.0 + CONTRACT_PREMIUM_GMP) * spec_k * cost_mult * (1.0 + EXTERIOR_CLOSURE_SHARE * (form_skin - 1.0))),
+    };
+    let soft_cost = round(hard_cost * SOFT_COST);
+    let demo = 0.0;
+    let contingency = round((hard_cost + soft_cost) * CONTINGENCY);
+
+    let draw = match (prod, o.product) { (Some(p), Some((_, d))) if p.trade_radius_m.is_some_and(|x| x != 0.0) && !p.anchors.is_empty() => d, _ => None };
+    let built = Built {
+        class: dominant_of(&mix), mix: mix.clone(), bldg_area: gsf, floors: fl, build_spec: spec,
+        product: match prod { Some(_) => o.product.map(|(i, _)| i), None => r.product },
+        retail_draw: match draw { Some(d) => Some(d), None => r.retail_draw },
+        demand: r.demand, year_built: r.year_built, lot_front: r.lot_front, lot_depth: r.lot_depth,
+    };
+    let open_idx = opening_cond_idx(spec);
+
+    let open_sf = rentable;
+    let ti_psf = match prod { Some(p) => p.ti_psf, None => 0.0 };
+    let rent_psf0 = market_rent_psf_yr(&built, m, &cx.uw, open_idx);
+    let lc_psf = match prod {
+        Some(p) => rent_psf0 * p.lease_term_y * p.lc_pct,
+        None => rent_psf0 * over_mix(&mix, |u| if u == MULTIFAMILY { 0.0 } else { (LEASE_TERM_M[u] / 12.0) * EXCLUSIVE_FEE / max(0.05, 1.0 - package_of(m, u)) }),
+    };
+    let schedule_class = dominant_of(&mix);
+    let build_m = BUILD_MONTHS[schedule_class];
+    let height_share = max(0.0, min(1.0, (fl - 1.0) / 20.0));
+    let months = match prod { Some(p) => products::build_months(p, gsf), None => round(build_m[0] + (build_m[1] - build_m[0]) * height_share) };
+
+    let mut fwd_memo: [Option<f64>; 4] = [None; 4];
+    let mut fwd_of = |u: usize| -> f64 {
+        if let Some(v) = fwd_memo[u] { return v; }
+        let fwd = forward_vacancy(m, u, rentable * mix.get(u).unwrap_or(0.0), o.lead_m + months, r.filed_own[u]);
+        let v = if m.bands.as_ref().and_then(|d| d.get(u)).is_none() { fwd } else {
+            let tier = score_vac_of(m, u, overall_score(&built, m, u, open_idx));
+            let now = at(&m.cityVac, u).unwrap_or(OPENING_VAC[u]);
+            max(0.0, min(1.0, 1.0 - (1.0 - tier) * (1.0 - fwd) / max(1e-6, 1.0 - now)))
+        };
+        fwd_memo[u] = Some(v);
+        v
+    };
+    let lease_up_clock = over_mix(&mix, |u| lease_up_months_of(m, u, rentable * mix.get(u).unwrap_or(0.0), pre_let, fwd_of(u)));
+    let tau_m = max(1e-6, lease_up_clock);
+    let decay_m = crate::fmath::exp(-1.0 / tau_m);
+    let empty_months = (1.0 - clamp(pre_let, 0.0, 1.0)) / (1.0 - decay_m);
+    let opex0 = over_mix(&mix, |u| opex_psf(u, m) * loc_opex_mult(r.loc(), m, u));
+    let recovery0 = over_mix(&mix, |u| RECOVERY_RATE[u]);
+    let mut stab_occ = [0.0f64; 4];
+    for (u, _) in mix.iter() { stab_occ[u] = 1.0 - stabilised_vacancy(m, u, fwd_of(u)); }
+    let stab_occ_of = |u: usize| stab_occ[u];
+    let stab_occ0 = over_mix(&mix, stab_occ_of);
+    let pre_reserve = hard_cost + soft_cost + demo + contingency;
+
+    let lender_occ = |u: usize| if u == MULTIFAMILY { min(stab_occ_of(u), 1.0 - LENDER_MIN_UW_VACANCY) } else { stab_occ_of(u) };
+    let noi3 = dev_noi_triple(&built, m, &cx.uw, &cx.own, &mut |u| stab_occ_of(u), &mut |u| lender_occ(u), open_idx);
+    let market_stab_noi = noi3.uw;
+    let mut stab_noi = market_stab_noi;
+
+    // the anchors' leases (products)
+    struct A { sf: f64, rent_psf: f64, credit: f64, ti_psf: f64, term_m: f64 }
+    let mut anchors: Vec<A> = Vec::new();
+    let mut anchor_free = 0.0;
+    if let (Some(p), Some(_)) = (prod, &site) {
+        for a in p.anchors {
+            let each = ((rentable * a.share) / a.n).floor();
+            if each <= 0.0 { continue; }
+            let rent_raw = rent_psf0 * a.rent_ratio;
+            let mut i = 0.0;
+            while i < a.n {
+                anchors.push(A { sf: each, rent_psf: fixed(rent_raw, 2), credit: a.credit, ti_psf: a.ti_psf, term_m: a.term_y * 12.0 });
+                anchor_free += rent_raw * each * a.free_m / 12.0;
+                i += 1.0;
+            }
+        }
+    }
+    let anchor_sf = anchors.iter().fold(0.0, |t, x| t + x.sf);
+    if anchor_sf > 0.0 {
+        let opex = over_mix(&mix, |u| opex_psf(u, m) * loc_opex_mult(built.loc(), m, u));
+        let recovery = over_mix(&mix, |u| RECOVERY_RATE[u]);
+        let mut a_noi = 0.0;
+        for x in &anchors {
+            let egi_psf = x.rent_psf + opex * recovery;
+            a_noi += x.sf * (egi_psf - opex - egi_psf * MGMT_FEE);
+        }
+        let inline_share = max(0.0, 1.0 - anchor_sf / max(1.0, rentable));
+        stab_noi = market_stab_noi * inline_share + a_noi;
+    }
+    let prod_spread = built.product.map(|i| PRODUCTS[i].cap_spread).unwrap_or(0.0);
+    let exit_cap = cap_rate_for(&built, m, open_idx) + prod_spread;
+    // taxBorneShare: 1 - blendBy(rec, (u) => RECOVERY_RATE[u] * (u === "multifamily" ? 0 : 1))
+    let tax_borne = 1.0 - over_mix(&built.mix, |u| RECOVERY_RATE[u] * if u == MULTIFAMILY { 0.0 } else { 1.0 });
+    let tax_load = tax_rate(m) * tax_borne;
+    let full_yield_pct = exit_cap + tax_load * 100.0;
+    let mut exit_yield_pct = full_yield_pct;
+    if let Some(ab) = &m.abate {
+        if ab.pct > 0.0 && ab.years > 0.0 && tax_load > 0.0 {
+            let y = full_yield_pct / 100.0;
+            let ann = if y > 0.0 { (1.0 - crate::fmath::pow(1.0 + y, -ab.years)) / y } else { ab.years };
+            exit_yield_pct = full_yield_pct / (1.0 + tax_load * ab.pct * ann);
+        }
+    }
+
+    let cq = construction_quote(m, &mix);
+    let mut ltc_max = if cq.open { cq.ltc_max } else { 0.0 };
+    let contracted = max(0.0, anchor_sf / max(1.0, rentable));
+    let bank_market_noi = noi3.bank;
+    let lender_floor_binds = mix.get(MULTIFAMILY).is_some() && !(stab_occ_of(MULTIFAMILY) <= 1.0 - LENDER_MIN_UW_VACANCY);
+    let bank_spec_noi = if lender_floor_binds { noi3.spec } else { bank_market_noi };
+    let loan_noi = (stab_noi - market_stab_noi) + bank_market_noi - (bank_market_noi - bank_spec_noi) * (1.0 - contracted);
+    if pre_reserve > 0.0 && exit_yield_pct > 0.0 {
+        let ltv_cap = 0.75 * (loan_noi / (exit_yield_pct / 100.0)) / pre_reserve;
+        ltc_max = max(0.0, min(ltc_max, ltv_cap));
+    }
+    if pre_reserve > 0.0 && cq.rate_pct > 0.0 {
+        let let_at_takeout = contracted + (1.0 - contracted) * (1.0 - crate::fmath::exp(-TAKEOUT_LEASE_M / max(1.0, lease_up_clock)));
+        let takeout_cap = (loan_noi * let_at_takeout) / (DSCR_TAKEOUT * cq.rate_pct / 100.0) / pre_reserve;
+        ltc_max = max(0.0, min(ltc_max, takeout_cap));
+    }
+    let anchor_let = anchor_sf / max(1.0, rentable);
+    if anchor_sf > 0.0 {
+        let mut adv = 0.0;
+        for x in &anchors { adv += (if x.credit == 2.0 { 0.68 } else { 0.58 }) * (x.sf / max(1.0, rentable)); }
+        ltc_max = max(ltc_max, adv + ltc_max * (1.0 - anchor_let));
+    }
+    let wanted = ltc_max;
+    let ltc = max(0.0, min(ltc_max, wanted));
+    let anchor_cut = anchors.iter().fold(0.0, |t, x| t + (if x.credit == 2.0 { 0.75 } else { 0.5 }) * (x.sf / max(1.0, rentable)));
+    let rate_pct = if anchor_sf > 0.0 { fixed(cq.rate_pct - anchor_cut, 3) } else { cq.rate_pct };
+
+    let ds_monthly = (pre_reserve * ltc * (rate_pct / 100.0)) / 12.0;
+    let mut deficit = 0.0;
+    let lost_m = (open_sf * stab_occ0 * (rent_psf0 + opex0 * recovery0)) / 12.0;
+    let forgone_noi = lost_m * empty_months;
+    if ds_monthly > 0.0 {
+        let mut empty_t = 1.0 - clamp(pre_let, 0.0, 1.0);
+        let mut t = 0.0;
+        while t < TAKEOUT_LEASE_M {
+            let occ_t = stab_occ0 * (1.0 - empty_t);
+            let noi_t = (open_sf * (rent_psf0 * occ_t - opex0 * (1.0 - recovery0 * occ_t))) / 12.0;
+            if noi_t >= ds_monthly { break; }
+            deficit += ds_monthly - noi_t;
+            t += 1.0;
+            empty_t *= decay_m;
+        }
+    }
+    let deficit = round(deficit);
+    let carry = round(open_sf * opex0 * stab_occ0 * (empty_months / 12.0));
+    let spec_lease_up = round(open_sf * (ti_psf * m.costIdx + lc_psf)) + carry + deficit;
+    let anchor_years = |term_m: f64| min(term_m / 12.0, 10.0) + 0.5 * max(0.0, min(term_m / 12.0, 20.0) - 10.0);
+    let anchor_cost = if !anchors.is_empty() && prod.is_some() {
+        round(anchor_free + anchors.iter().fold(0.0, |t, x| t + x.sf * x.ti_psf * m.costIdx + x.rent_psf * x.sf * anchor_years(x.term_m) * 0.02))
+    } else { 0.0 };
+    let lease_up = round(spec_lease_up * (1.0 - bts_share));
+    let lease_up_forgone = round(max(0.0, forgone_noi - carry - deficit) * (1.0 - bts_share));
+    let cost_total = hard_cost + soft_cost + demo + contingency + lease_up + anchor_cost;
+
+    let reserve_for = |commitment: f64| commitment * 0.58 * (rate_pct / 100.0) * (months / 12.0) * 1.16;
+    let r_frac = if cost_total > 0.0 { reserve_for(1.0) } else { 0.0 };
+    let commitment = round((ltc * cost_total) / max(0.35, 1.0 - ltc * r_frac));
+    let interest_reserve = round(reserve_for(commitment));
+    let points_cost = if commitment > 0.0 { round(commitment * cq.points) } else { 0.0 };
+
+    Some(ProForma {
+        stab_noi,
+        exit_yield_pct,
+        non_land_basis: cost_total + interest_reserve + points_cost,
+        lease_up_forgone,
+        land_carry_rate: land_carry_factor(months, m),
+    })
+}
+
+/// residualCoreOf (value.ts): the builder's best scheme (its psf) and the
+/// holder's option on the lot.
+pub struct Core { pub best_psf: Option<f64>, pub opt: Option<Opt> }
+pub struct Opt { pub psf: f64, pub exercise: bool, pub interim_psf: f64 }
+
+thread_local! {
+    /// For `land_explain` only: each scheme's lines, as the residual reads them.
+    pub static TRACE: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+}
+fn trace(f: impl FnOnce() -> String) {
+    TRACE.with(|t| if let Some(v) = t.borrow_mut().as_mut() { v.push(f()); });
+}
+
+pub fn residual_core(r: &Rec, cx: &Ctx) -> Core {
+    let m = cx.m;
+    let none = Core { best_psf: None, opt: None };
+    if r.lot_area == 0.0 || r.lot_area.is_nan() { return none; }
+    let legal_far = max(max(r.far_comm, r.far_res), 2.0) * envelope_realisation(r);
+    let far = if r.known { legal_far } else { legal_far * clamp(m.infillShare.unwrap_or(1.0), 0.15, 1.0) };
+    if !(far > 0.0) { return none; }
+
+    let mut best: Option<f64> = None;
+    let mut opt: Option<Opt> = None;
+    let rr = max(0.005, m.indexRate.unwrap_or(5.4) / 100.0);
+    let tau = idle_land_carry_rate(m);
+    let interim_psf = interim_value_psf(r, m);
+    let mut consider = |u: usize, value: f64, non_land: f64, carry: f64, exit_yield_pct: f64| {
+        let v = value / (1.0 + DEV_MARGIN) / (1.0 + carry) / r.lot_area;
+        let k = non_land / (1.0 + carry) / r.lot_area + interim_psf;
+        let sigma = at(&m.landSigma, u).unwrap_or(0.0);
+        let delta = exit_yield_pct / 100.0;
+        let beta = option_beta(sigma, rr, delta, tau);
+        let o = option_value(v, k, beta);
+        if !(o.f > 0.0) { return; }
+        let psf = o.f * queue_factor(m, u, o.f);
+        if opt.as_ref().is_none_or(|x| psf > x.psf) { opt = Some(Opt { psf, exercise: o.exercise, interim_psf }); }
+    };
+    let take = |u: usize, pf: &ProForma, best: &mut Option<f64>, consider: &mut dyn FnMut(usize, f64, f64, f64, f64)| {
+        let value = pf.stab_noi / (pf.exit_yield_pct / 100.0);
+        let now_total = (value / (1.0 + DEV_MARGIN) - pf.non_land_basis - pf.lease_up_forgone) / (1.0 + pf.land_carry_rate);
+        consider(u, value, pf.non_land_basis + pf.lease_up_forgone, pf.land_carry_rate, pf.exit_yield_pct);
+        let land_total = if now_total > 0.0 { now_total * queue_factor(m, u, now_total / r.lot_area) } else { now_total };
+        let psf = land_total / r.lot_area;
+        if !(land_total > 0.0) { return; }
+        if best.is_none_or(|b| psf > b) { *best = Some(psf); }
+    };
+    for u in [OFFICE, RETAIL, MULTIFAMILY, INDUSTRIAL] {
+        let far_use = if r.known { min(far, physical_max_floors(r.lot_area * 0.62, r.lot_front, r.lot_depth) * MAX_COVERAGE[u]) } else { far };
+        let choices = residual_floor_choices(u, far_use);
+        for (floors, coverage) in choices {
+            let s = Scheme { use_: u, floors, coverage, envelope_far: far_use, product: None, cost_mult: r.ground, lead_m: PLAN_LEAD_M };
+            let pf = match pro_forma(r, cx, &s) { Some(pf) if pf.exit_yield_pct > 0.0 => pf, _ => continue };
+            trace(|| format!("{u} {floors} {coverage} - {} {} {} {} {}", pf.stab_noi, pf.exit_yield_pct, pf.non_land_basis, pf.lease_up_forgone, pf.land_carry_rate));
+            take(u, &pf, &mut best, &mut consider);
+        }
+    }
+    if r.lot_area >= PRODUCT_LOT_MIN_SF {
+        for (i, p) in PRODUCTS.iter().enumerate() {
+            if i == GROCERY { continue; }
+            if products::layout(p, r.lot_area, None).is_none() { continue; }
+            let draw = match p.trade_radius_m { Some(rad) if rad != 0.0 && !p.anchors.is_empty() => products::radius_slot(rad).and_then(|s| r.trade_draw[s]), _ => None };
+            let s = Scheme { use_: p.use_, floors: 1.0, coverage: 1.0, envelope_far: far, product: Some((i, draw)), cost_mult: r.ground, lead_m: PLAN_LEAD_M };
+            let pf = match pro_forma(r, cx, &s) { Some(pf) if pf.exit_yield_pct > 0.0 => pf, _ => continue };
+            trace(|| format!("{} 1 1 {} {} {} {} {} {}", p.use_, p.key, pf.stab_noi, pf.exit_yield_pct, pf.non_land_basis, pf.lease_up_forgone, pf.land_carry_rate));
+            take(p.use_, &pf, &mut best, &mut consider);
+        }
+    }
+    Core { best_psf: best, opt }
+}
+
+/// readLand (value.ts): the price, a credibility-weighted blend of the
+/// residual, the district's sales and the town's texture.
+pub fn land_psf(r: &Rec, cx: &Ctx) -> f64 {
+    let m = cx.m;
+    let mean = m.locIdxMean.unwrap_or(0.62);
+    let level = max(0.35, 1.0 + 0.85 * (demand_idx(r.demand) - mean));
+    let core = residual_core(r, cx);
+    let builder = core.best_psf.unwrap_or(0.0);
+    let opt = core.opt.as_ref();
+    let ripe = opt.is_some_and(|o| o.exercise) && builder > 0.0;
+    let interim_psf = match opt { Some(o) => o.interim_psf, None => interim_value_psf(r, m) };
+    let opt_psf = opt.map(|o| o.psf).unwrap_or(0.0);
+    let holder = if ripe { 0.0 } else { opt_psf + interim_psf };
+    let income = if ripe { max(builder, opt_psf) } else { holder };
+    let texture = r.land_psf * m.landIdx * level * envelope_realisation(r) * m.cpi.unwrap_or(1.0) * m.priceLevel.unwrap_or(1.0);
+    let seed = texture * 0.30;
+    let w_seed = m.landSeedW.unwrap_or(LAND_CREDIBILITY);
+    let sales = match r.comps { Some((cr, _)) if cr > 0.0 && income > 0.0 => cr * income, _ => 0.0 };
+    let w_sales = if sales > 0.0 { r.comps.unwrap().1 } else { 0.0 };
+    let w_s = if seed > 0.0 { w_seed } else { 0.0 };
+    let w_tot = w_sales + w_s + LAND_CREDIBILITY;
+    (w_sales * sales + w_s * seed + LAND_CREDIBILITY * income) / w_tot
+}
+
+/// Checks the market's arrays are as long as the land path indexes them.
+pub fn market_ok(m: &Market) -> bool {
+    let each = |f: &dyn Fn(usize) -> bool| (0..4).all(f);
+    let bands_ok = m.bands.as_ref().is_none_or(|d| each(&|u| d.get(u).is_none_or(|b| b.stock.len() >= N_BANDS && b.occ.len() >= N_BANDS && b.rent.len() >= N_BANDS && b.read.as_ref().is_none_or(|r| r.len() >= N_BANDS))));
+    let loc_ok = m.locBands.as_ref().is_none_or(|d| each(&|u| d.get(u).is_none_or(|b| b.w.len() >= N_BANDS && b.rent.len() >= N_BANDS && b.read.as_ref().is_none_or(|r| r.len() >= N_BANDS))));
+    let fit_ok = m.capFit.as_ref().is_none_or(|d| each(&|u| d.get(u).is_none_or(|f| f.len() >= 3)));
+    let q_ok = m.landQueue.as_ref().is_none_or(|d| each(&|u| d.get(u).is_none_or(|q| q.ahead.len() >= q.psf.len())));
+    let t_ok = m.tenderExp.as_ref().is_none_or(|t| !t.loads.is_empty() && t.markup.len() == t.loads.len());
+    bands_ok && loc_ok && fit_ok && q_ok && t_ok
+}
+
+/// The land prices of a run of lots: `recs` is REC_STRIDE numbers a lot.
+/// Returns the prices, then a 1 or 0 a lot (0: not priced here, the caller
+/// prices it in TypeScript); all 0 if the market cannot be read.
+pub fn land_prices(market_json: &str, recs: &[f64]) -> Vec<f64> {
+    let n = recs.len() / REC_STRIDE;
+    let mut out = vec![0.0; 2 * n];
+    let m: Market = match serde_json::from_str(market_json) { Ok(m) => m, Err(_) => return out };
+    if !market_ok(&m) { return out; }
+    let cx = Ctx::new(&m);
+    for i in 0..n {
+        let r = Rec::read(&recs[i * REC_STRIDE..(i + 1) * REC_STRIDE]);
+        out[i] = land_psf(&r, &cx);
+        out[n + i] = 1.0;
+    }
+    out
+}
+
+/// For parity debugging: one lot's schemes and price, a line each
+/// (test/rs-land.mjs --explain prints the TypeScript's beside it).
+pub fn land_explain(market_json: &str, rec: &[f64]) -> String {
+    let m: Market = match serde_json::from_str(market_json) { Ok(m) => m, Err(e) => return format!("market: {e}") };
+    let cx = Ctx::new(&m);
+    let r = Rec::read(rec);
+    TRACE.with(|t| *t.borrow_mut() = Some(Vec::new()));
+    let core = residual_core(&r, &cx);
+    let psf = land_psf(&r, &cx);
+    let mut lines = TRACE.with(|t| t.borrow_mut().take()).unwrap_or_default();
+    lines.push(format!("best {:?} opt {:?} psf {psf}", core.best_psf, core.opt.map(|o| (o.psf, o.exercise, o.interim_psf))));
+    lines.join("\n")
+}

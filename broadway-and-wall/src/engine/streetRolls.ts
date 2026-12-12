@@ -48,7 +48,7 @@ import { renewalAsk } from "./citygov";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import type { BuiltClass, Condition, Credit, Econ, GameState, Holding, PreLet, Tenant } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
-import { resolveRec, useRentableSf, flatsMarkPsf, overallScore, initialCondIdx, condIdxForGrade, useRentPsfYr, useOccupancy, N_BANDS, swingOf, locBandOf, locScoreOf, locationRentMult, openingCondIdx } from "./value";
+import { resolveRec, useRentableSf, flatsAskPsf, overallScore, initialCondIdx, condIdxForGrade, useRentPsfYr, useOccupancy, N_BANDS, swingOf, locBandOf, locScoreOf, locationRentMult, openingCondIdx } from "./value";
 import { renewalRefreshShare, isCommercial, bumpOf, minLettableSf, streetLease, expenseLoadPsf, tenantExpensePsfYr, leaseBasis, pickSector, pickName, termBandM, depositFor, chosenTermM, useVacantSf, vacantSf, reachOf, marketedAgeM, EXCLUSIVE_FEE, TENANT_REP_FEE } from "./leasing";
 import { gradeOf } from "./rivals";
 import { tickTenantFin, tenantInsolvent, BACKGROUND_FAIL, entrantMargin, rentCapacity, finGrade, revAnchor } from "./tenantBooks";
@@ -2601,15 +2601,15 @@ function readFlats(s: GameState, fs: { roll: FlatRoll; cap: number; mkt: number 
  * A BLOCK OF THE PLAYER'S, AS THE HOUSEHOLDS SEE IT (2026-12-11): the same
  * door a street block shows them — its draw on movers (its score, how long
  * it has stood empty), its leasing office's pace and its market rent — with
- * the player's own ask on it (value.ts `flatsMarkPsf`: the market for this
- * block at its condition, times the ask the player set). "Stop letting"
+ * the player's own ask on it (value.ts `flatsAskPsf`: its leasing office's
+ * read of the cards, or the market for the block, times the ask the player set). "Stop letting"
  * (`leasingHold`) signs nobody. The owner's care is the street's default
  * (1): the player's leasing effort on flats is its ask, nothing else yet.
  */
 export function heldFlatsDoor(s: GameState, rec: ParcelRecord, h: Holding, cap: number, unit: number): { w: number; lim: number; ask: number; mkt: number } {
   const e = s.econ;
   const mkt = useRentPsfYr(rec, e, h.condition, "multifamily", h.condIdx);
-  const ask = flatsMarkPsf(rec, e, h);
+  const ask = flatsAskPsf(rec, e, h);
   const stale = staleDiscount(h.flats?.vac === undefined ? 0 : s.month - h.flats.vac);
   const sc = overallScore(rec, e, "multifamily", h.condIdx);
   const w = Math.exp((sc - 55) / 25) * Math.pow(1 / stale, 2);

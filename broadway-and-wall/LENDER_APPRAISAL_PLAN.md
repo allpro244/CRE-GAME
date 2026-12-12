@@ -86,10 +86,17 @@ description; the owner may refuse it.
   0.03-0.07 → 0.12-0.13). Appetite still does not track unemployment
   (corr −0.19 to +0.15), and charge-offs stay at 0.02-0.08% a year: with the
   street's median senior LTV at 0.19, a recession has no loans to hurt.
-- **7:** the cash-out test reads total return (yield + the firm's
-  underwritten growth), as the fund pitch already does. See the PR. A yearly
-  review between balloons needs prepayment terms on firm loans; without
-  them, a mid-term re-papering is a free refinance. It is not built.
+- **7: done; see the PR.**
+  - The cash-out test at a balloon reads total return (yield + the firm's
+    underwritten growth, `plans.ts heldGrowth`), as the fund pitch does.
+  - A cash-out now pays the table on the new money only. It had been
+    charged the refinance fee twice.
+  - Paired on 2 seeds: cash-outs pass 1.5-4× as often. By year 20, loans
+    are 0.26-0.27 of book (from 0.17-0.19) and firm leverage is 0.30-0.45
+    (from 0.23-0.35).
+  - A yearly review between balloons needs prepayment terms on firm loans;
+    without them, a mid-term re-papering is a free refinance. It is not
+    built.
 - **8:** not to be done (owner, 2026-12-12).
 
 ## Steps, one PR each, in order

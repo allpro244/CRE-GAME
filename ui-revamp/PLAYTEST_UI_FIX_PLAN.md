@@ -92,6 +92,42 @@ barely overlap.
 | 2.2 | **B1 (size of the swing)** | First measure: why did district multifamily vacancy read 19.6% and then 5.0% one month later, and why does the "occupancy against a stabilised roll" line carry −$840K on a building with a WALT of 0.0? Read `ownedValueParts` / `marketValueBridge` and the district vacancy that feeds stabilised occupancy. **This is an investigation first** (the realism rule in `CLAUDE.md`). The fix is whatever is broken: probably a smoothed district read, as appraisers smooth, with the source cited. Record it in `REAL_ECONOMY_PLAN.md`. | A month-on-month appraisal-change distribution over 3 seeds × 20 years, before and after. Moves of 30% or more in a month on a stable building should go to near zero. |
 | 2.3 | **M5 (engine)** | First measure: the street book (`streetRolls.ts`, `h.ask[use]`) for a player's building opens 37% over market in month 1 and falls to 14% of market after 11 dark months. Are both mechanisms, or is either a rail resting on a bound (fake number five)? Count over 3 seeds how often a player's book sits more than 40% from market. Then decide either: (a) a deed bought from the street keeps the seller's book only if it is within the market's band, otherwise opening at the market's effective rent; or (b) the book is right and only the UI warning (1.5) is needed. **A decision for the owner, with the measurement attached.** | The same count, before and after. `pnpm conserve`. |
 
+### Phase 2 results (2026-12-12)
+
+- **2.1 landed.** A deed bought in January holds at cost until the next January.
+  `pnpm conserve` passes.
+- **2.2, measured; no engine change yet.** Instrument: `broadway-and-wall/tools/appraisal-ask-probe.mjs`
+  (one seed a process; 22, 550991 and 12007, 240 months each).
+
+  | Seed | Strikes | Over 30% | Stable | Stable over 30% | Largest monthly availability jump, flats / others |
+  |---|---:|---:|---:|---:|---|
+  | 22 | 19 | 1 | 13 | 0 | 33.7 pts / ≤3 |
+  | 550991 | 43 | 2 | — | 0 | 17.1 pts / ≤3 |
+  | 12007 | 38 | 9 | 28 | 5 | 15.8 pts / ≤3.8 |
+
+  - Seed 12007's five: one delivery (a filter fault in the probe), and four on one
+    94–100% let industrial building.
+  - That building is valued on its **land floor** most years. Its land value saw-tooths
+    ±40% a year, and the strike multiplies that land figure by the industrial class's
+    sales factor.
+  - Written up with the trace as `REAL_ECONOMY_PLAN.md` 8.5. It is an engine fault to
+    fix by mechanism, not here.
+  - **The flats availability series jumps 16–34 points in a month** on every seed,
+    while other uses move under 4. That is the "19.6% then 5.0%" the playtest saw.
+    It is the next thing to trace: what moves `econ.history[].avail.multifamily`
+    month to month.
+- **2.3, measured: the book is a mechanism, not a rail.** Building-months with space on
+  offer, the ask net of its package against the effective market:
+  - seed 22: 239 building-months, 22 more than 40% under, none over; median 0.90 of
+    market. The commonest value holds 2.9% of them.
+  - seed 550991: 396 building-months, none more than 40% either way; median 0.86.
+  - seed 12007: 288 building-months, 28 more than 40% under, none over; median 1.02.
+    The commonest value holds 2.8%.
+
+  No pile-up at a bound, so this is not a rail. The deep-under cases are a dark
+  building's book walking down. So the default stands: **(b), the UI warning (1.5)**.
+  It is now on the card, the To-do, the lever and every far-under letter.
+
 ---
 
 ## Phase 3: events that happen in silence

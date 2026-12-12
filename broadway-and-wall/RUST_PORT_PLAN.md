@@ -149,7 +149,7 @@ against the TypeScript on every lot of the reference towns.
 - how many parity fixes it took per 1,000 lines, and of what kind;
 - a firm estimate for phases 2–5.
 
-**Gate: the owner decides whether to continue** on those numbers. If the
+**Gate: the owner decides whether to continue** on those numbers (decided 2026-12-12: continue the whole port; see "What the owner approves now"). If the
 answer is no, the Rust land price can stay (it is proven and faster) or be
 removed whole; nothing else depends on it.
 
@@ -594,4 +594,13 @@ owner retires the HTML file, the WebAssembly build goes with it.
    Approved 2026-12-12, with the desktop app as the destination.
 2. Track D (the desktop shell) can start in parallel when the owner says so.
 3. The gate after phase 1: continue, keep only the Rust land price, or stop.
+   **Decided 2026-12-12: continue the whole port, phases 2 to 6** (owner: "I
+   want the whole port to keep going"), on the phase 1 numbers above. There
+   are no further stop points before the end. What the owner asked to keep:
+   - CI's Rust job stays inside its time limit ("Rules while the port runs");
+   - before the firms (phase 3 item 6), write into this plan, as a report and
+     not a stop: the month's measured speed, the parity fixes in the stateful
+     code, and a fresh estimate;
+   - a subsystem switched on in the game, with its TypeScript deleted, has
+     passed `pnpm conserve` on the Rust build first, as phase 3 already says.
 4. When the HTML file is retired: the owner's call, once the app is shipping.

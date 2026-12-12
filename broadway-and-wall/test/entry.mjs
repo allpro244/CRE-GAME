@@ -42,6 +42,8 @@ export const MODULES = [
   "letRecord",
   // rivalLedger: each firm's per-deed equity ledger, closed into its realised rows (step 9 PR 9.14).
   "rivalLedger",
+  // dealReview: a firm's post-acquisition look-back on its own deals (REVIEW_M, reviewDeed, lookbackAdj).
+  "dealReview",
   // forecastRecord: each firm's own growth forecasts against the street's, scored a year on (step 9 PR 9.04; read only).
   "forecastRecord",
   // negotiation: one rulebook for every sale (step 5; the player's listing talks run on it from PR5).

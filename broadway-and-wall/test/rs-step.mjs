@@ -128,6 +128,22 @@ const ALL = {
   // each living firm's extensions on deeds it no longer holds, or with no debt, dropped (rivals.ts pruneExtensions)
   pruneExtensions: (s) => { for (const r of s.rivals ?? []) if (r.failedM === undefined) E.pruneExtensions(r); },
   // each living firm's performance record closed for the month (firmRecord.ts closeRecordMonth)
+  // each living firm's money block (rivals.ts tickRivals, from its mark to its rows amortised), in the loop's order
+  rivalMoney: (s) => {
+    for (const r of s.rivals ?? []) {
+      if (r.failedM !== undefined) continue;
+      E.takeRivalOpex(r);
+      const { aum, noiYr, cashYr, landV, byBbl } = E.markRival(s, parcels, r);
+      r.aum = Math.round(aum);
+      E.closeRecordMonth(s, r);
+      r.markNoi = noiYr; r.markLand = landV;
+      const svc = E.monthlyService(s, r);
+      const onDeposit = r.cash > 0 ? E.cashInterestMonthly(s, r.cash) : 0;
+      r.cash += Math.round(cashYr / 12 - svc.interest - svc.amort + onDeposit);
+      E.tagRivalMonth(s, r, byBbl, svc.byRow, 0, 0);
+      E.amortizeRows(s, r);
+    }
+  },
   closeRecordMonth: (s) => { for (const r of s.rivals ?? []) if (r.failedM === undefined) E.closeRecordMonth(s, r); },
   // not a step: the desks' price law (pricing.ts, lenders.ts deskPricing / deskPxOf), the sponsor's record and the line's coupon
   pricesAll: (s) => {
@@ -576,6 +592,32 @@ const PREP = {
       if (rand() < 0.5) { r.extendedTo ??= {}; for (let i = 0; i < 3; i++) r.extendedTo[rand() < 0.5 && r.bbls.length ? r.bbls[Math.floor(rand() * r.bbls.length)] : keys[Math.floor(rand() * keys.length)]] = x.month + 6; }
       if (rand() < 0.2) r.debt = 0;
       if (rand() < 0.1) r.failedM = x.month - 1;
+    }
+  },
+  // the bills' and the record's jitter; floating rows with caps live and lapsed; ledgers missing, stale,
+  // mid-quarter, with a look-back due (twelve months collected) in every class and with bad ones
+  rivalMoney: (x) => {
+    PREP.amortizeRows(x);
+    PREP.closeRecordMonth(x);
+    for (const row of Object.values(x.cityLoans ?? {})) {
+      if (rand() < 0.3) { row.product = rand() < 0.5 ? "harbor" : ["harborFloat", "savingsFloat", "agencyArm", "cordage"][Math.floor(rand() * 4)]; }
+      if (rand() < 0.2) delete row.spread;
+      if (rand() < 0.2) row.cap = { strike: 1 + rand() * 4, expiresM: x.month + Math.floor(rand() * 24) - 12 };
+    }
+    for (const r of x.rivals ?? []) {
+      if (rand() < 0.3) { delete r.deedCf; continue; }
+      r.deedCf ??= {};
+      if (rand() < 0.3) r.deedCf["9999999999"] = { cf: [x.month - 5, -1e6] };
+      for (const b of r.bbls) {
+        const q = rand();
+        if (q < 0.3) delete r.deedCf[b];
+        else {
+          const l = (r.deedCf[b] ??= { cf: [] });
+          if (rand() < 0.4) l.cf = [x.month - 30, -2e6, x.month - (x.month % 3) + 2, rand() * 1e4];
+          if (rand() < 0.4) { l.nn = 11 + Math.floor(rand() * 3); l.ni = rand() < 0.1 ? -5 : rand() * 3e6; l.uw = [x.month - 12, rand() < 0.1 ? 0 : rand() * 3e6, Math.floor(rand() * 5)]; }
+        }
+      }
+      if (rand() < 0.3) r.lb = { e: { office: [0.1, 0.02, 2, x.month - 9] } };
     }
   },
   // records missing (opened, backfilled from the equity history), ended, with flows in and out, long cash-flow

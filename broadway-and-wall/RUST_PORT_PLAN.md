@@ -757,6 +757,19 @@ the month much. So:
   Replayed on records missing, ended, with long windows and year rows, in
   January and not: 420 of 420 replays match on two seeds over 13 months.
 
+- **A firm's money for the month** (step `rivalMoney`, `rivalbook.rs`
+  `rival_money`): tickRivals' money block for each living firm, in the
+  loop's order: its book marked (`aum`, the record's month, `markNoi`,
+  `markLand`), its floating rows repriced on the short index with caps
+  honoured until they lapse (rivalDebt.ts `repriceRows`), rent in, debt
+  service and deposit interest on the account, each deed's month on its
+  own ledger (rivalLedger.ts `tagRivalMonth`, with the year-on look-back of
+  dealReview.ts `reviewDeed`), and the rows amortised. The book's capital
+  and leasing spend arrive from tickAssetManagement, not yet ported, so the
+  step allocates none (TypeScript's replay takes the same zero). 140 of 140
+  replays match on two seeds over 13 months, with ledgers missing, stale and
+  mid-quarter and look-backs due in every class.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

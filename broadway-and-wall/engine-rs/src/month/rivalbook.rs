@@ -5,7 +5,7 @@
 //! (firmRecord.ts closeRecordMonth: the time-weighted index on its NAV, the
 //! year's row in January, the cash-flow window trimmed).
 use crate::jsnum::{max, round};
-use crate::state::types::{FirmRecord, GameState, Rival};
+use crate::state::types::{DeedLedger, FirmRecord, GameState, LookBack, ParcelRecord, Rival};
 use crate::state::JsNum;
 use super::firmbills;
 use super::tables as T;
@@ -96,4 +96,118 @@ pub fn close_record_month(s: &GameState, r: &mut Rival) {
     }
     let m0 = m - T::RECORD_CF_M;
     if !rec.cf.is_empty() && rec.cf[0].0 < m0 { trim(&mut rec.cf, m0); if let Some(ik) = rec.ik.as_mut() { trim(ik, m0); } }
+}
+
+/// rivalDebt.ts repriceRows: each floating row's coupon reset on the short index, its cap honoured until it expires.
+pub fn reprice_rows(s: &mut GameState, id: &str) {
+    let idx = super::pricing::short_index_of(&s.econ);
+    let month = s.month.0;
+    let Some(l) = s.cityLoans.as_mut() else { return };
+    for (_, x) in l.0.iter_mut() {
+        if x.obligorId != id { continue; }
+        let Some(p) = super::quote::product_by_id(x.product.as_deref().unwrap_or("harbor")) else { continue };
+        if !p.floating { continue; }
+        if x.spread.is_none() { x.spread = Some(JsNum(crate::jsnum::fixed(x.ratePct.0 - idx, 2))); }
+        if x.cap.as_ref().is_some_and(|c| month >= c.expiresM.0) { x.cap = None; }
+        let eff = match &x.cap { Some(c) => crate::jsnum::min(idx, c.strike.0), None => idx };
+        x.ratePct = JsNum(crate::jsnum::fixed(eff + x.spread.unwrap().0, 2));
+    }
+}
+
+/// rivalLedger.ts quarterEnd: the last month of the quarter that holds m.
+fn quarter_end(m: f64) -> f64 { m - (((m % 3.0) + 3.0) % 3.0) + 2.0 }
+/// rivalLedger.ts tagLedger for the operating lines (noi +1; debtSvc, capex, leasing -1), dated by quarter.
+fn tag_op(l: &mut DeedLedger, month: f64, key: &str, amt: f64) {
+    if amt == 0.0 || !amt.is_finite() { return; }
+    let sign = if key == "noi" { 1.0 } else { -1.0 };
+    if key == "noi" { l.ni = Some(JsNum(l.ni.map_or(0.0, |v| v.0) + amt)); l.nn = Some(JsNum(l.nn.map_or(0.0, |v| v.0) + 1.0)); }
+    else if key == "capex" || key == "leasing" { l.ox = Some(JsNum(l.ox.map_or(0.0, |v| v.0) + amt)); }
+    let m = quarter_end(month);
+    let n = l.cf.len();
+    if n >= 2 && l.cf[n - 2].0 == m { l.cf[n - 1] = JsNum(round((l.cf[n - 1].0 + sign * amt) * 100.0) / 100.0); }
+    else { l.cf.push(JsNum(m)); l.cf.push(JsNum(round(sign * amt * 100.0) / 100.0)); }
+}
+/// dealReview.ts reviewDeed: the look-back once the ledger has collected a year.
+fn review_deed(r: &mut Rival, l: &mut DeedLedger, month: f64) {
+    let Some(uw) = l.uw else { return };
+    if l.nn.map_or(0.0, |v| v.0) < T::REVIEW_M { return; }
+    l.uw = None;
+    let got = l.ni.map_or(0.0, |v| v.0);
+    if !(got > 0.0) || !(uw.1 .0 > 0.0) { return; }
+    let ki = uw.2 .0;
+    if !(ki >= 0.0 && ki < 4.0 && ki.fract() == 0.0) { return; }
+    let k = super::appr::BUILT_CLASSES[ki as usize];
+    let e = crate::fmath::log(got / uw.1 .0);
+    if !e.is_finite() { return; }
+    let lb = r.lb.get_or_insert_with(|| LookBack { e: crate::state::JsMap::new() });
+    if lb.e.get(k).is_none() { lb.e.set(k, (JsNum(0.0), JsNum(0.0), JsNum(0.0), JsNum(month))); }
+    let t = lb.e.get_mut(k).unwrap();
+    let d = crate::fmath::pow(1.0 - T::BELIEF_ALPHA, max(0.0, month - t.3 .0) / 3.0);
+    t.0 = JsNum(d * t.0 .0 + e);
+    t.1 = JsNum(d * t.1 .0 + e * e);
+    t.2 = JsNum(d * t.2 .0 + 1.0);
+    t.3 = JsNum(month);
+}
+/// rivalLedger.ts tagRivalMonth. `by` is markRival's byBbl as (bbl, v, noi, cash), `svc` monthlyService's byRow.
+pub fn tag_rival_month(s: &GameState, r: &mut Rival, by: &[(String, f64, f64, f64)], svc: &[(String, f64)], capex: f64, leasing: f64) {
+    let mut map = r.deedCf.take().unwrap_or_else(crate::state::JsMap::new);
+    map.0.retain(|(b, _)| r.bbls.contains(b));
+    let mk_of = |b: &str| by.iter().rev().find(|x| x.0 == b);
+    let mut book = 0.0;
+    for b in &r.bbls { book += max(0.0, mk_of(b).map_or(0.0, |x| x.1)); }
+    let month = s.month.0;
+    for b in r.bbls.clone() {
+        let Some(&(_, v, noi, cash)) = mk_of(&b) else { continue };
+        if map.get(&b).is_none() {
+            let debt = s.cityLoans.as_ref().and_then(|l| l.get(&b)).filter(|x| x.obligorId == r.id).map_or(0.0, |x| x.balance.0);
+            let mut l = DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: Some(JsNum(1.0)), ni: None, nn: None, ox: None, uw: None };
+            let eq0 = round(max(0.0, v - debt));
+            if eq0 > 0.0 { l.cf.push(s.month); l.cf.push(JsNum(-eq0)); }
+            map.set(&b, l);
+        }
+        let l = map.get_mut(&b).unwrap();
+        let _ = noi;
+        tag_op(l, month, "noi", cash / 12.0);
+        if l.uw.is_some() { review_deed(r, l, month); }
+        if let Some(&(_, x)) = svc.iter().find(|x| x.0 == b) { if x != 0.0 && !x.is_nan() { tag_op(l, month, "debtSvc", x); } }
+        if book > 0.0 && v > 0.0 {
+            let w = v / book;
+            if capex > 0.0 { tag_op(l, month, "capex", capex * w); }
+            if leasing > 0.0 { tag_op(l, month, "leasing", leasing * w); }
+        }
+    }
+    r.deedCf = Some(map);
+}
+
+/// tickRivals' money block for one living firm: its book marked (aum, the record's
+/// month, markNoi/markLand), its rows repriced and served, rent in and deposit
+/// interest, each deed's month on its ledger, the rows amortised. The book-level
+/// capital and leasing spend come from tickAssetManagement, which this step does
+/// not run, so none is allocated.
+pub fn rival_money(s: &mut GameState, parcels: &crate::state::JsMap<ParcelRecord>, i: usize) {
+    let mk = {
+        let st: &GameState = s;
+        let snap = std::cell::RefCell::new(super::lots::TownSnap::new(st, parcels));
+        let m = super::land::market_of(&st.econ);
+        let lp = super::value::LandPx::new(&st.econ, m.as_ref());
+        let recs = |b: &str| super::lots::resolve_rec(parcels, st, &mut snap.borrow_mut(), b);
+        super::mark::mark_rival(st, &lp, &recs, &st.rivals[i])
+    };
+    let c = s.rivals[i].clone(); let mut r = std::mem::replace(&mut s.rivals[i], c);
+    r.aum = Some(JsNum(round(mk.aum)));
+    close_record_month(s, &mut r);
+    r.markNoi = Some(JsNum(mk.noi));
+    r.markLand = Some(JsNum(mk.land_v));
+    s.rivals[i] = r;
+    let id = s.rivals[i].id.clone();
+    reprice_rows(s, &id);
+    let (interest, amort, by_row) = firmbills::monthly_service(s, &s.rivals[i]);
+    let cash0 = s.rivals[i].cash.0;
+    let on_deposit = if cash0 > 0.0 { firmbills::cash_interest_monthly(s, cash0) } else { 0.0 };
+    let moved = round(mk.cash / 12.0 - interest - amort + on_deposit);
+    s.rivals[i].cash = JsNum(cash0 + moved);
+    let c = s.rivals[i].clone(); let mut r = std::mem::replace(&mut s.rivals[i], c);
+    tag_rival_month(s, &mut r, &mk.by, &by_row, 0.0, 0.0);
+    s.rivals[i] = r;
+    amortize_rows(s, i);
 }

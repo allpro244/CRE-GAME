@@ -424,6 +424,7 @@ pub const SPONSOR_MEMORY_M: f64 = 120.0;
 pub const FUND_BORROW_CAP: f64 = 0.15;
 pub const FUND_EXTENSION_M: f64 = 24.0;
 pub const FUND_LP_REVIEW_M: f64 = 12.0;
+pub const REVIEW_M: f64 = 12.0;
 pub const FUND_INVEST_M: f64 = 60.0;
 pub const FUND_MGMT_FEE: f64 = 0.0125;
 pub const FUND_RESERVE_FLOOR: f64 = 250000.0;

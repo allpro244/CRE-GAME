@@ -324,6 +324,8 @@ const TABLES = [
   ["FUND_BORROW_CAP", E.FUND_BORROW_CAP],
   ["FUND_EXTENSION_M", E.FUND_EXTENSION_M],
   ["FUND_LP_REVIEW_M", E.FUND_LP_REVIEW_M],
+  // dealReview.ts: the post-acquisition look-back (reviewDeed)
+  ["REVIEW_M", E.REVIEW_M],
   ["FUND_INVEST_M", E.FUND_INVEST_M],
   ["FUND_MGMT_FEE", E.FUND_MGMT_FEE],
   ["FUND_RESERVE_FLOOR", E.FUND_RESERVE_FLOOR],

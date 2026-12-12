@@ -5066,7 +5066,7 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
     const rec = resolveRec(parcels, s, bbl);
     if (!rec || !(rec.lotArea > 0)) continue;
     const land = rec.class === "land" || !(rec.bldgArea > 0);
-    if (!land && (s.cityGroundLeases?.[bbl] || !(repos || (clears && s.landmarks?.[bbl] === undefined)))) continue;
+    if (!land && (s.cityGroundLeases?.[bbl] || !(repos || (clears && s.landmarks?.[bbl] === undefined && !s.landmarkCalendar?.[bbl])))) continue;
     const last = reviewSince(s, r, bbl);
     const key = land ? siteKey(s, rec) : undefined;
     // A BUILDING JUST BOUGHT IS REVIEWED AT ONCE (2026-12-05): its business plan was approved with the
@@ -5157,7 +5157,7 @@ function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
     const best = pv[0];
     if (!best || (best.plan !== "redevelop" && best.plan !== "convert" && best.plan !== "reposition")) continue;
     // a landmark or a clearing the mandate does not do is not cleared
-    if (best.plan !== "reposition" && (!clears || s.landmarks?.[bbl] !== undefined)) continue;
+    if (best.plan !== "reposition" && (!clears || s.landmarks?.[bbl] !== undefined || !!s.landmarkCalendar?.[bbl])) continue;
     const K = pv[1]?.value ?? 0;
     const mark = markAsset(s, r, rec).v;
     const S = net(mark);

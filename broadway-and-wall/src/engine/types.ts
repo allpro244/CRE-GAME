@@ -4703,6 +4703,13 @@ export interface GameState {
   /** @deprecated legacy single-application save; migrated on the next filing/tick. */
   varianceApp?: VarianceApplication;
   landmarks?: Record<string, number>;        // bbl -> month designated
+  /**
+   * Buildings the landmarks commission has calendared and not yet voted on
+   * (zoning.ts tickLandmarks): bbl -> when it was calendared, when the vote
+   * sits, and the owner's contest if one was filed. Nothing on a calendared
+   * building comes down until the vote.
+   */
+  landmarkCalendar?: Record<string, { calM: number; voteM: number; contest?: { by: string; m: number; cost: number }; /** a hardship application on a building already designated: granted, the designation is lifted */ designated?: boolean }>;
   landAdj: Record<string, number>;           // per-parcel land value multiplier
   // THE DEMAND SURFACE. `blockD` is the live offset every economic reader uses;
   // it is the SUM of the two things below and is the only one anybody outside

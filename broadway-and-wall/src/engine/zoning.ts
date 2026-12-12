@@ -31,7 +31,9 @@ import type { ParcelTable } from "@/data/types";
 import type { GameState, VarianceApplication } from "./types";
 import { monthLabel, cloneState} from "./types";
 import { hash01 } from "./hash";
-import { resolveRec, resolveRecBare, nearbyLots, landValue, demandLinear, landRead, landReadAsIf, envelopeRealisation, marketAppraisal, initialCondition } from "./value";
+import { resolveRec, resolveRecBare, nearbyLots, landValue, demandLinear, landRead, landReadAsIf, envelopeRealisation, marketAppraisal, initialCondition, holdingNOIYr, noiYr, assessedValue, ASSESS_RATIO } from "./value";
+import { ownerOf } from "./rivals";
+import { mleg, rk } from "./types";
 import { recordPropertyEvent } from "./history";
 import { spendable, fundAndBook } from "./credit";
 import { money } from "./money";
@@ -96,9 +98,7 @@ function quoteCore(s: GameState, parcels: ParcelTable, bbl: string, targetFar?: 
     maxTarget,
   );
   const askShare = target / current - 1;
-  // Lawyers, an architect, an expediter, and a year of hearings. It scales
-  // with what is at stake, because so do the objectors.
-  const baseCost = Math.max(120_000, land * 0.035) * s.econ.costIdx;
+  const baseCost = hearingCounsel(s, land);
   // Bigger asks draw more design work, opposition and hearing time, but not
   // linearly: the same survey, counsel and environmental record serve the
   // whole application. The old +34% request is the pivot and prices exactly as
@@ -145,6 +145,16 @@ function useCore(s: GameState, parcels: ParcelTable, bbl: string, q: NonNullable
     adds: residualAtPsf > Math.max(residualNowPsf, standingPsf),
     schemeAt: readAt.scheme,
   };
+}
+
+/**
+ * Lawyers, an architect, an expediter, and a year of hearings. It scales
+ * with what is at stake, because so do the objectors. One figure for every
+ * land-use hearing the city holds: a variance before the board, and a
+ * landmark designation contested before the commission.
+ */
+export function hearingCounsel(s: GameState, land: number): number {
+  return Math.max(120_000, land * 0.035) * s.econ.costIdx;
 }
 
 /** What it costs to try, how long the board takes, and what counsel reads the board's findings to be today (varianceFindings). */
@@ -415,12 +425,119 @@ function decideVariance(s: GameState, parcels: ParcelTable) {
  * count) rather than on a die each month (2026-11-11).
  */
 const LANDMARK_RATE = 0.006;
+/**
+ * THE COMMISSION CALENDARS FIRST, AND THE OWNER MAY BE HEARD (owner,
+ * 2026-12-12: landmarked buildings that can never come down, with no say).
+ * In New York the commission votes to calendar a building, must hold its
+ * hearing within 180 days, and designates at a vote after it (Local Law 103
+ * of 2016) [S]. The owner testifies, and the law's own escape is hardship: a
+ * building that cannot earn a reasonable return — a net annual return of six
+ * per cent of the assessed valuation — may not be held to the designation
+ * (NYC Admin. Code §25-309(a)(1)(a)) [S]. So a calendared building is held
+ * (no demolition) until the vote; an owner who contests pays counsel for the
+ * hearing (`hearingCounsel`, the same figure a variance costs); and the vote
+ * goes the owner's way exactly when the hardship test does, read on the day
+ * of the vote. An owner who does not contest is designated.
+ */
+const HEARING_M = 6;         // [S] LL 103/2016: hearing within 180 days of calendaring; the vote taken at it
+const HARDSHIP_RETURN = 0.06; // [S] NYC Admin. Code §25-309(a)(1)(a): reasonable return = 6% of assessed valuation
+
+/** The hardship test on one building today: its net operating income against six per cent of its assessed value. */
+export function landmarkHardship(s: GameState, parcels: ParcelTable, bbl: string): { noi: number; assessed: number; needed: number; hardship: boolean; counsel: number } | null {
+  const rec = resolveRec(parcels, s, bbl);
+  if (!rec || rec.class === "land" || !rec.bldgArea) return null;
+  const h = s.holdings[bbl];
+  const noi = h ? holdingNOIYr(rec, s.econ, h, s.month) : noiYr(rec, s.econ, initialCondition(rec));
+  // The ASSESSED valuation, not the price: the roll's value times the share of
+  // it the assessor assesses (ASSESS_RATIO, the same ratio the tax bill uses).
+  const assessed = (h ? (h.assessed ?? h.costBasis) : assessedValue(s, rec)) * ASSESS_RATIO;
+  const needed = assessed * HARDSHIP_RETURN;
+  return { noi, assessed, needed, hardship: noi < needed, counsel: Math.round(hearingCounsel(s, landValue(rec, s.econ))) };
+}
+
+/** The player contests a calendared building of theirs: counsel is paid now, and the vote reads the hardship test when it sits. */
+export function contestLandmark(s: GameState, parcels: ParcelTable, bbl: string): { s: GameState; err?: string; msg?: string } {
+  // A DESIGNATED landmark's owner applies on the same test (§25-309 is the
+  // hardship application to demolish or alter one): the commission hears it
+  // on the same calendar, and granted, the designation is lifted.
+  const designated = s.landmarks?.[bbl] !== undefined;
+  const cal = s.landmarkCalendar?.[bbl] ?? (designated ? { calM: s.month, voteM: s.month + HEARING_M, designated: true } : undefined);
+  if (!cal) return { s, err: "The commission has not calendared this building." };
+  if (!s.holdings[bbl]) return { s, err: "Only the owner can contest a designation." };
+  if (cal.contest) return { s, err: "You are already contesting it." };
+  const hq = landmarkHardship(s, parcels, bbl);
+  if (!hq) return { s, err: "There is no building here to designate." };
+  const room = spendable(s, parcels);
+  if (room.total < hq.counsel) return { s, err: `Counsel for the hearing ${money(hq.counsel)}; available ${money(room.total)}.` };
+  const next = cloneState(s);
+  fundAndBook(next, parcels, hq.counsel, "dev", { bbl });
+  next.landmarkCalendar = { ...next.landmarkCalendar, [bbl]: { ...cal, contest: { by: "player", m: next.month, cost: hq.counsel } } };
+  const rec = resolveRec(parcels, next, bbl);
+  next.news.unshift({
+    q: next.month, kind: "info",
+    text: `Counsel retained to ${cal.designated ? "apply for hardship relief from the landmarking" : "contest the landmarking"} of ${rec?.address ?? bbl} (${money(hq.counsel)}). The commission ${cal.designated ? "hears it" : "votes"} ${monthLabel(cal.voteM)}. `
+      + (hq.hardship
+        ? `Today the building earns ${money(hq.noi)} a year against the ${money(hq.needed)} a reasonable return needs, so the hardship case holds.`
+        : `Today it earns ${money(hq.noi)} a year, over the ${money(hq.needed)} a reasonable return needs, so the hardship case does not hold yet.`),
+  });
+  return { s: next, msg: "Contested." };
+}
+
 function tickLandmarks(s: GameState, parcels: ParcelTable, bbls: string[]) {
+  // THE VOTES DUE THIS MONTH
+  for (const [bbl, cal] of Object.entries(s.landmarkCalendar ?? {})) {
+    if (s.month < cal.voteM) continue;
+    const cal2 = { ...s.landmarkCalendar };
+    delete cal2[bbl];
+    s.landmarkCalendar = cal2;
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec || rec.class === "land" || !rec.bldgArea || s.merged?.[bbl]) continue;
+    const hq = landmarkHardship(s, parcels, bbl)!;
+    const mine = !!s.holdings[bbl];
+    if (cal.designated) {
+      if (hq.hardship) {
+        if (s.landmarks) { const lm = { ...s.landmarks }; delete lm[bbl]; s.landmarks = lm; }
+        if (s.holdings[bbl]) delete s.holdings[bbl].landmarked;
+      }
+      s.news.unshift({
+        q: s.month, kind: hq.hardship ? "event" : "warn",
+        text: hq.hardship
+          ? `Hardship relief granted at ${rec.address}: it earns ${money(hq.noi)} a year, under the ${money(hq.needed)} a reasonable return on its assessment needs. The designation is lifted; it may be altered or taken down.`
+          : `Hardship relief refused at ${rec.address}: it earns ${money(hq.noi)} a year, over the ${money(hq.needed)} a reasonable return needs. It stays a landmark.`,
+      });
+      continue;
+    }
+    // A firm reads the same test the commission will, and files only when it holds.
+    let contest = cal.contest;
+    const firm = !mine ? ownerOf(s, bbl) : null;
+    if (!contest && firm && hq.hardship && firm.cash >= hq.counsel) {
+      firm.cash -= hq.counsel;
+      mleg(s, rk(firm), "cash", -hq.counsel, "dev", "x:costs");
+      contest = { by: firm.id, m: s.month, cost: hq.counsel };
+    }
+    if (contest && hq.hardship) {
+      s.news.unshift({
+        q: s.month, kind: mine ? "event" : "info",
+        text: `The commission has declined to landmark ${rec.address}${mine ? " — yours" : ""}: on the owner's hardship case it earns ${money(hq.noi)} a year, `
+          + `under the ${money(hq.needed)} a reasonable return on its assessment needs. It may be altered or taken down.`,
+      });
+      continue;
+    }
+    if (!s.landmarks) s.landmarks = {};
+    s.landmarks[bbl] = s.month;
+    if (mine) s.holdings[bbl].landmarked = true;
+    s.news.unshift({
+      q: s.month, kind: mine ? "warn" : "info",
+      text: `${rec.address} has been landmarked${mine ? " — one of yours" : ""}. `
+        + (contest ? `The owner's hardship case failed: it earns ${money(hq.noi)} a year, over the ${money(hq.needed)} a reasonable return needs. ` : "")
+        + `No demolition or enlargement allowed. Leases slightly above market from now on.`,
+    });
+  }
   const x = s.month * LANDMARK_RATE + hash01(`${s.seed}:landmark`);
   if (Math.floor(x + LANDMARK_RATE) === Math.floor(x)) return;
   // old, characterful, and somewhere that has become worth caring about
   const cands = bbls.filter((b) => {
-    if (s.landmarks?.[b] !== undefined || s.developments[b]) return false;
+    if (s.landmarks?.[b] !== undefined || s.landmarkCalendar?.[b] || s.developments[b]) return false;
     const rec = resolveRec(parcels, s, b);
     return !!rec && rec.class !== "land" && rec.bldgArea > 0
       && rec.yearBuilt > 0 && rec.yearBuilt < 1940 && demandLinear(rec.demandScore) > 45;
@@ -431,15 +548,13 @@ function tickLandmarks(s: GameState, parcels: ParcelTable, bbls: string[]) {
   const bbl = cands.slice().sort((a, b) => age(a).yearBuilt - age(b).yearBuilt
     || demandLinear(age(b).demandScore) - demandLinear(age(a).demandScore) || a.localeCompare(b))[0];
   const rec = resolveRec(parcels, s, bbl)!;
-  if (!s.landmarks) s.landmarks = {};
-  s.landmarks[bbl] = s.month;
+  s.landmarkCalendar = { ...s.landmarkCalendar, [bbl]: { calM: s.month, voteM: s.month + HEARING_M } };
   const mine = !!s.holdings[bbl];
-  if (mine) s.holdings[bbl].landmarked = true;
+  const hq = landmarkHardship(s, parcels, bbl);
   s.news.unshift({
     q: s.month, kind: mine ? "warn" : "info",
-    text: `${rec.address} has been landmarked${mine ? " — one of yours" : ""}. `
-      + `No demolition or enlargement allowed. `
-      + `Leases slightly above market from now on.`,
+    text: `The landmarks commission has calendared ${rec.address}${mine ? " — one of yours" : ""}. It votes ${monthLabel(s.month + HEARING_M)}; nothing comes down until then. `
+      + (mine && hq ? `You may contest it on hardship (counsel ${money(hq.counsel)}): it wins if the building earns under ${money(hq.needed)} a year when the commission sits — today it earns ${money(hq.noi)}.` : ""),
   });
 }
 

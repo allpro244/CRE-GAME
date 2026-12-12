@@ -35,7 +35,7 @@ import {
   groundLeaseExpenseBreakdown, groundLeaseQuote, GROUND_REVIEW_LABEL, GROUND_TERM_MIN,
   mergeCost, siteDeeds, assemblyPayoff,
 } from "@/engine/actions";
-import { varianceQuote, varianceUse, varianceFindings, findingsLine } from "@/engine/zoning";
+import { varianceQuote, varianceUse, varianceFindings, findingsLine, landmarkHardship } from "@/engine/zoning";
 import { ownerOf } from "@/engine/rivals";
 import { holderOf } from "@/engine/owners";
 import { LandComps } from "./LandComps";
@@ -564,12 +564,52 @@ function ZoningLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
   const recent = log && game.month - log.m <= 120 ? log : null;
   const far = Math.max(rec.farMaxComm, rec.farMaxRes);
   const value = app ? `asked ${(app.targetFar ?? currentFar + app.grant).toFixed(1)}` : `FAR ${far.toFixed(1)}`;
+  const cal = game.landmarkCalendar?.[bbl];
+  const hq = (cal || landmarked) && open ? landmarkHardship(game, parcels, bbl) : null;
   const sub = landmarked ? "landmarked: the envelope is frozen"
+    : cal ? `calendared for landmarking · the vote ${monthLabel(cal.voteM)}`
     : app ? `the board decides ${monthLabel(app.decideM)}`
     : recent ? `${recent.granted ? "granted" : "refused"} ${monthLabel(recent.m)}` : `${rec.zoneDist} · ask the board for more`;
   return (
-    <Lever label="Zoning" value={value} sub={sub} open={open} onToggle={onToggle} tone={recent && !recent.granted ? "warn" : undefined}>
-      {landmarked && <div className="pf-lever-text">Landmarked: the envelope is frozen and nothing comes down. Rents run about 7% over the market.</div>}
+    <Lever label="Zoning" value={value} sub={sub} open={open} onToggle={onToggle} tone={cal || (recent && !recent.granted) ? "warn" : undefined}>
+      {/* CALENDARED, NOT YET DESIGNATED (zoning.ts tickLandmarks): nothing
+          comes down until the vote, and the owner may contest on hardship —
+          the law's own test, read on the day the commission sits. */}
+      {cal && !cal.designated && (
+        <>
+          <div className="pf-lever-text">The landmarks commission has calendared this building and votes {monthLabel(cal.voteM)}. Nothing comes down until then. Designated, it can never be demolished or enlarged, and lets about 7% over the market.</div>
+          {hq && (
+            <Effect rows={[
+              { k: "Earns a year", a: "", b: usd(hq.noi), tone: hq.hardship ? "good" : "bad" },
+              { k: "A reasonable return", a: "", b: `${usd(hq.needed)} · 6% of ${usd(hq.assessed)} assessed` },
+              { k: cal.contest ? "Counsel paid" : "Counsel", a: "", b: usd(cal.contest?.cost ?? hq.counsel) },
+            ]} note={<>A contest wins only on hardship: the building earning under a reasonable return when the commission sits. Today it <b className={hq.hardship ? "pf-good" : "pf-bad"}>{hq.hardship ? "would win" : "would lose"}</b>.</>} />
+          )}
+          {game.holdings[bbl] && !cal.contest && hq && (
+            <Acts>
+              <button type="button" className={"btn btn-sm" + (hq.hardship ? " btn-buy" : "")} onClick={() => useStore.getState().contestLandmark(bbl)}>
+                Contest the designation · {usd(hq.counsel)}
+              </button>
+            </Acts>
+          )}
+          {cal.contest && <div className="pf-fx-note">You are contesting it. Counsel is not refunded either way.</div>}
+        </>
+      )}
+      {landmarked && <div className="pf-lever-text">Landmarked: the envelope is frozen and nothing comes down. Rents run about 7% over the market.{cal?.designated ? ` Your hardship application is heard ${monthLabel(cal.voteM)}.` : ""}</div>}
+      {landmarked && !cal && hq && game.holdings[bbl] && (
+        <>
+          <Effect rows={[
+            { k: "Earns a year", a: "", b: usd(hq.noi), tone: hq.hardship ? "good" : "bad" },
+            { k: "A reasonable return", a: "", b: `${usd(hq.needed)} · 6% of ${usd(hq.assessed)} assessed` },
+            { k: "Counsel", a: "", b: usd(hq.counsel) },
+          ]} note={<>The commission lifts a designation only on hardship: the building earning under a reasonable return when it hears the application. Today it <b className={hq.hardship ? "pf-good" : "pf-bad"}>{hq.hardship ? "would grant it" : "would refuse it"}</b>.</>} />
+          <Acts>
+            <button type="button" className={"btn btn-sm" + (hq.hardship ? " btn-buy" : "")} onClick={() => useStore.getState().contestLandmark(bbl)}>
+              Apply for hardship relief · {usd(hq.counsel)}
+            </button>
+          </Acts>
+        </>
+      )}
       {recent && (
         <Effect rows={[{ k: recent.granted ? "Granted" : "Refused", a: "", b: `${recent.granted ? `+${recent.far.toFixed(1)}` : (recent.asked ?? recent.far).toFixed(1)} FAR · ${monthLabel(recent.m)}`, tone: recent.granted ? "good" : "bad" },
           ...(!recent.granted && recent.why ? [{ k: "Why", a: "", b: WHY[recent.why] ?? "no relief needed" }] : []),

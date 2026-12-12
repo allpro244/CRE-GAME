@@ -28,7 +28,7 @@ import { registerAuctionBids } from "@/engine/auction";
 import { listPortfolio, repricePortfolio, counterPortfolio, acceptPortfolioBid, delistPortfolio } from "@/engine/portfolio";
 import { buyPortfolio, offerStreetBook, acceptStreetBook } from "@/engine/portfoliosale";
 import { offerTakePrivate } from "@/engine/takeprivate";
-import { fileVariance } from "@/engine/zoning";
+import { fileVariance, contestLandmark } from "@/engine/zoning";
 import { refinance, buyRateCap, payOffLoan, paydownLoan, placeMezz } from "@/engine/debt";
 import { sellLandLeaseBack, buyLandBack } from "@/engine/leasehold";
 import { sellStake, buyOutPartner, fundTakesSiteShare } from "@/engine/jv";
@@ -430,6 +430,8 @@ interface AppState {
   /** `name`: the bidder the screen showed — taken even if the list re-ranked under the click. */
   takeBid: (bbl: string, index: number, name?: string) => void;
   applyVariance: (bbl: string, targetFar?: number) => void;
+  /** Contest the landmarking of a calendared building of yours on hardship (zoning.ts contestLandmark). */
+  contestLandmark: (bbl: string) => void;
   appealTax: (bbl: string) => void;
   prebuild: (bbl: string, use: string, sf: number) => void;
   extendLease: (bbl: string, idx: number) => void;
@@ -2268,6 +2270,16 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
+
+  contestLandmark: (bbl) => {
+    const { game, parcels } = get();
+    if (!game || !parcels) return;
+    const r = contestLandmark(game, parcels, bbl);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(r.msg ?? "Contested.");
+    void persist(r.s);
+  },
 
   applyVariance: (bbl, targetFar) => {
     const { game, parcels } = get();

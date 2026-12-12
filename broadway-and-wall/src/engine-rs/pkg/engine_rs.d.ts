@@ -5,14 +5,28 @@
  * The crate's version, read by the bridge to show the WebAssembly loaded.
  */
 export function version(): string;
+/**
+ * For the parity tests: one of V8's math functions over many inputs.
+ * `op`: pow exp log hypot cbrt log1p expm1 cos atan2 sin tanh log2 log10 atan;
+ * two-argument functions read `b`.
+ */
+export function math_batch(op: string, a: Float64Array, b: Float64Array): Float64Array;
+/**
+ * For the parity tests: Math.hypot over any number of arguments.
+ */
+export function math_hypot(args: Float64Array): number;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
   readonly memory: WebAssembly.Memory;
+  readonly math_batch: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+  readonly math_hypot: (a: number, b: number) => number;
   readonly version: (a: number) => void;
   readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
   readonly __wbindgen_export_0: (a: number, b: number, c: number) => void;
+  readonly __wbindgen_export_1: (a: number, b: number) => number;
+  readonly __wbindgen_export_2: (a: number, b: number, c: number, d: number) => number;
 }
 
 export type SyncInitInput = BufferSource | WebAssembly.Module;

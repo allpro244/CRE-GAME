@@ -15,7 +15,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { activeCity, skyEnvironment, type SchemeModel } from "@/map/real/RealCity";
+import { activeCity, renderWithoutSnow, skyEnvironment, type SchemeModel } from "@/map/real/RealCity";
 import { clearWorld } from "@/ui/panels/SchemeViewer";
 import { CLASS_COLOR } from "@/data/types";
 import { FLAT_LET, tenantFill } from "./colors";
@@ -281,7 +281,7 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
         const k = Math.min(1, Math.max(0, (front + 0.3) / 0.5)) * lowness;
         n.mat.opacity = 0.92 - 0.86 * k * k * (3 - 2 * k);
       }
-      renderer.render(scene, camera);
+      renderWithoutSnow(() => renderer.render(scene, camera));
     };
     r.raf = requestAnimationFrame(frame);
 

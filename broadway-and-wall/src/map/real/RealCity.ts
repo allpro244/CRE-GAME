@@ -1330,6 +1330,18 @@ const NEAR_SHADOW_OK = installNearShadowChunk() && !PROBE.has("nonear");
 // whole map in one white sheet (owner, 2026-12-12: "the demand layer doesnt
 // show up well in the snow"). Under a lens the roofs are swept.
 const SNOW_U = { bwSnow: { value: 0 }, bwRoofBare: { value: 0 } };
+/**
+ * DRAW WITHOUT THE WEATHER. The Build desk's model and the property file's
+ * share the city's materials, and with them its snowpack: in a winter month
+ * the drawing you were shaping came out plastered white and speckled (owner,
+ * 2026-12-12: "get rid of snow when you're designing on the build desk").
+ * A model is a drawing, not the street in January: its draw runs with no snow.
+ */
+export function renderWithoutSnow(draw: () => void) {
+  const was = SNOW_U.bwSnow.value;
+  SNOW_U.bwSnow.value = 0;
+  try { draw(); } finally { SNOW_U.bwSnow.value = was; }
+}
 // Snow, round two (owner, 2026-12-11: "looks like shit"). The first cut was a
 // flat white wash: every roof one smooth cream slab, the street untouched.
 // What makes snow read as snow, and what this now draws:

@@ -1,0 +1,369 @@
+//! The desks' quotes on the street: debt.ts `quote` as a borrower who is not
+//! the player gets it (no standing, no file, no concentration, no hold size),
+//! with what it reads — the products (`PRODUCTS`, `productById`), pricing.ts
+//! `lossClassOf`, the risk model (`deskRiskView`, the land tape, the balloon
+//! loss curve, `deskAdvance` and its reference loss), `statedLtv`, `loanEl`,
+//! `productSpread`, `requiredDscr`, `loanMin`, `sizeRest`, `windowOpen`,
+//! amortize.ts `monthlyPayment` — and rivalDebt.ts `deskQuotes`, every open
+//! sheet's quote on a building, cheapest first. The TypeScript remembers
+//! `deskAdvance`, its reference loss and the land tape's read on their full
+//! inputs; they are worked out each time here.
+use crate::fmath::{exp, log, pow};
+use crate::jsnum::{fixed, max, min, round};
+use crate::state::types::GameState;
+use super::lenders::{lender_appetite, nat_win, underwriting_standards};
+use super::pricing::{bank_rate_pct, cost_floor, desk_px_of, live_spread, short_index_of};
+use super::tables as T;
+
+/// One loan product (debt.ts PRODUCTS).
+#[derive(Clone, Copy)]
+pub struct Product {
+    pub id: &'static str, pub lender: &'static str, pub floating: bool, pub term_m: f64, pub io_m: f64, pub amort_years: f64,
+    pub max_ltv: f64, pub min_dscr: f64, pub debt_yield: f64, pub min_loan: f64, pub max_loan: f64,
+    pub window: bool, pub bridge: bool, pub mezz: bool, pub min_condition: &'static str, pub classes: &'static str,
+}
+pub fn products() -> impl Iterator<Item = Product> {
+    T::PRODUCT_ROWS.iter().map(|r| Product {
+        id: r.0, lender: r.1, floating: r.2, term_m: r.3, io_m: r.4, amort_years: r.5, max_ltv: r.6, min_dscr: r.7, debt_yield: r.8,
+        min_loan: r.9, max_loan: r.10, window: r.11, bridge: r.12, mezz: r.13, min_condition: r.14, classes: r.15,
+    })
+}
+pub fn product_by_id(id: &str) -> Option<Product> { products().find(|p| p.id == id) }
+
+/// pricing.ts lossClassOf: land sheets lend on dirt; the fund's bridge and mezz are transitional paper.
+pub fn loss_class_of(p: &Product) -> &'static str {
+    if p.id == "land" || p.id == "tideLand" { "land" } else if p.mezz || p.bridge || p.id == "cordage" || p.id == "private" { "junior" } else { "income" }
+}
+pub fn on_income(p: &Product) -> bool { loss_class_of(p) != "land" }
+
+/// amortize.ts monthlyPayment: the level payment; a zero rate is straight-line.
+pub fn monthly_payment(principal: f64, rate_pct: f64, years: f64) -> f64 {
+    let i = rate_pct / 100.0 / 12.0;
+    let n = max(1.0, years * 12.0);
+    if i <= 0.0 { return principal / n; }
+    (principal * i) / (1.0 - pow(1.0 + i, -n))
+}
+
+/// windowOpen: a desk too short of capital to quote is shut; the conduit only while the national bond market is open.
+pub fn window_open(s: &GameState, p: &Product) -> bool {
+    if lender_appetite(s, p.lender) < 0.12 { return false; }
+    if !p.window { return true; }
+    nat_win(s) >= 0.6
+}
+
+// ── the risk model ──────────────────────────────────────────────────────
+
+#[derive(Clone, Copy)]
+pub struct RiskV { pub sigma: f64, pub mu: f64 }
+fn asset_vol(index_vol: f64) -> f64 { (index_vol * index_vol + T::IDIO_VOL * T::IDIO_VOL).sqrt() }
+fn infl_of(s: &GameState) -> f64 { log(1.0 + s.econ.nat.as_ref().map_or(0.02, |n| n.inflExp.0)) }
+fn land_risk_read(s: &GameState, infl: f64) -> RiskV {
+    let h = &s.econ.history;
+    let mut xs = Vec::new();
+    let start = if h.len() > 120 { max(12.0, (h.len() - 120) as f64) as usize } else { 12 };
+    for i in start..h.len() {
+        let (a, b) = (h[i - 12].landIdx.0, h[i].landIdx.0);
+        if a != 0.0 && !a.is_nan() && b != 0.0 && !b.is_nan() && a > 0.0 && b > 0.0 { xs.push(log(b / a)); }
+    }
+    if xs.len() < 24 { return RiskV { sigma: asset_vol(T::NATIONAL_LAND_VOL), mu: infl }; }
+    let n = xs.len() as f64;
+    let m = xs.iter().fold(0.0, |x, y| x + y) / n;
+    let sd = (xs.iter().fold(0.0, |x, y| x + (y - m) * (y - m)) / max(1.0, n - 1.0)).sqrt();
+    let yrs = min(10.0, n / 12.0);
+    let w = yrs / (yrs + T::RISK_PRIOR_YEARS);
+    RiskV { sigma: asset_vol((w * sd * sd + (1.0 - w) * T::NATIONAL_LAND_VOL * T::NATIONAL_LAND_VOL).sqrt()), mu: min(m, infl) }
+}
+/// deskRiskView: a class's value process, the local tape weighted against the national record.
+pub fn desk_risk_view(s: &GameState, klass: Option<&str>) -> RiskV {
+    let infl = infl_of(s);
+    if klass == Some("land") { return land_risk_read(s, infl); }
+    let e = &s.econ;
+    let pick = |m: &Option<crate::state::JsMap<crate::state::JsNum>>| klass.filter(|k| !k.is_empty()).and_then(|k| m.as_ref().and_then(|m| m.get(k)).map(|v| v.0));
+    let sig = pick(&e.landSigma);
+    let drift = pick(&e.landDrift);
+    let (Some(sig), Some(drift)) = (sig.filter(|v| *v > 0.005), drift) else { return RiskV { sigma: asset_vol(T::NATIONAL_PROPERTY_VOL), mu: infl } };
+    let yrs = min(10.0, e.history.len() as f64 / 12.0);
+    let w = yrs / (yrs + T::RISK_PRIOR_YEARS);
+    let mu_local = w * drift + (1.0 - w) * infl;
+    RiskV { sigma: asset_vol((w * sig * sig + (1.0 - w) * T::NATIONAL_PROPERTY_VOL * T::NATIONAL_PROPERTY_VOL).sqrt()), mu: min(mu_local, infl) }
+}
+
+/// Abramowitz & Stegun 7.1.26, as debt.ts writes it.
+fn erf(x: f64) -> f64 {
+    let t = 1.0 / (1.0 + 0.3275911 * x.abs());
+    let y = 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-x * x);
+    if x >= 0.0 { y } else { -y }
+}
+fn norm_cdf(x: f64) -> f64 { 0.5 * (1.0 + erf(x / std::f64::consts::SQRT_2)) }
+
+/// balloonLeft: the share of the opening balance still owed at the balloon.
+pub fn balloon_left(p: &Product, rate_pct: f64) -> f64 {
+    let k = max(0.0, p.term_m - p.io_m);
+    let n = max(1.0, p.amort_years * 12.0);
+    let i = max(1e-6, rate_pct / 1200.0);
+    if k <= 0.0 { return 1.0; }
+    max(0.0, (pow(1.0 + i, n) - pow(1.0 + i, min(n, k))) / (pow(1.0 + i, n) - 1.0))
+}
+
+/// lossCurve: the loss on paper to `L` of value — run down before the balloon, or short at it.
+fn loss_at(p: &Product, v: RiskV, k_over_y: f64, left: f64, l: f64) -> f64 {
+    let t = max(1.0, p.term_m / 12.0);
+    let kk = min(1.0, k_over_y);
+    let (sigma, mu) = (v.sigma, v.mu);
+    let nu = mu - sigma * sigma / 2.0;
+    let sd = sigma * t.sqrt();
+    let nu_t = nu * t;
+    let pw = 2.0 * nu / (sigma * sigma);
+    let owed_k = 1.0 + left;
+    let d1c = (mu + sigma * sigma / 2.0) * t;
+    let rec_e = T::RECOVERY * exp(mu * t);
+    if !(l > 0.0) { return 0.0; }
+    let bar = l * kk;
+    let hit = if bar > 0.0 && bar < 1.0 {
+        min(1.0, norm_cdf((log(bar) - nu_t) / sd) + pow(bar, pw) * norm_cdf((log(bar) + nu_t) / sd))
+    } else if bar >= 1.0 { 1.0 } else { 0.0 };
+    let owed_mid = l * owed_k / 2.0;
+    let term_loss = max(0.0, owed_mid - T::RECOVERY * bar);
+    let lb = l * left;
+    let mut b_el = 0.0;
+    if lb > 0.0 {
+        let d1 = (log(T::RECOVERY / lb) + d1c) / sd;
+        let d2 = d1 - sd;
+        b_el = max(0.0, (lb * norm_cdf(-d2) - rec_e * norm_cdf(-d1)) / (lb * t));
+    }
+    let balloon_loss = lb * b_el * t;
+    hit * term_loss + (1.0 - hit) * balloon_loss
+}
+
+fn cap_avg(s: &GameState) -> f64 {
+    let (mut sum, mut n) = (0.0, 0.0);
+    for (_, v) in s.econ.capRate.0.iter() { sum += v.0; n += 1.0; }
+    sum / max(1.0, n)
+}
+fn cap_of(s: &GameState, klass: Option<&str>) -> Option<f64> {
+    klass.filter(|k| !k.is_empty()).and_then(|k| s.econ.capRate.get(k)).map(|v| v.0).filter(|v| *v != 0.0 && !v.is_nan())
+}
+#[derive(Clone, Copy, Default)]
+pub struct LossAt { pub yield_pct: Option<f64>, pub rate_pct: Option<f64> }
+struct Inputs { v: RiskV, left: f64, k_over_y: f64 }
+fn loss_inputs(s: &GameState, p: &Product, klass: Option<&str>, at: LossAt) -> Inputs {
+    let land = loss_class_of(p) == "land";
+    let v = desk_risk_view(s, if land { Some("land") } else { klass });
+    let coupon = at.rate_pct.unwrap_or_else(|| s.econ.indexRate.0 + cost_floor(&desk_px_of(s, p.lender), "income", None));
+    let left = balloon_left(p, coupon);
+    let k = if p.term_m <= p.io_m { coupon / 100.0 } else { 12.0 * monthly_payment(1.0, coupon, p.amort_years) };
+    let cap_pct = at.yield_pct.unwrap_or_else(|| cap_of(s, klass).unwrap_or_else(|| cap_avg(s)));
+    let k_over_y = if land { f64::INFINITY } else { k / max(0.01, cap_pct / 100.0) };
+    Inputs { v, left, k_over_y }
+}
+fn tranche_el(s: &GameState, p: &Product, l: f64, klass: Option<&str>, attach: f64) -> f64 {
+    let Inputs { v, left, k_over_y } = loss_inputs(s, p, klass, LossAt::default());
+    let t = max(1.0, p.term_m / 12.0);
+    if attach > 0.0 && l > attach { return (loss_at(p, v, k_over_y, left, l) - loss_at(p, v, k_over_y, left, attach)) / ((l - attach) * t); }
+    if l > 0.0 { loss_at(p, v, k_over_y, left, l) / (l * t) } else { 0.0 }
+}
+fn prior_el(c: &str) -> f64 { T::get(T::PRIOR_EL, c).unwrap() }
+fn px_el(s: &GameState, p: &Product, c: &str) -> Option<f64> { desk_px_of(s, p.lender).el.get(c).map(|v| v.0) }
+/// loanEl: this loan's expected loss a year, in points, scaled by the desk's own experience.
+pub fn loan_el(s: &GameState, p: &Product, ltv: f64, klass: Option<&str>, attach: f64) -> Option<f64> {
+    let cls = loss_class_of(p);
+    if cls == "land" || (cls == "junior" && !p.mezz) { return None; }
+    let e = px_el(s, p, if cls == "junior" { "income" } else { cls }).unwrap_or(prior_el("income"));
+    let x = max(0.25, e / prior_el("income"));
+    Some(100.0 * x * tranche_el(s, p, ltv, klass, attach))
+}
+fn desk_ref_el(s: &GameState, p: &Product, klass: Option<&str>, attach: f64, policy: f64, t: f64) -> f64 {
+    let r = loss_inputs(s, p, klass, LossAt::default());
+    let ref_v = RiskV { sigma: asset_vol(T::NATIONAL_PROPERTY_VOL), mu: infl_of(s) };
+    if attach > 0.0 && policy > attach {
+        (loss_at(p, ref_v, r.k_over_y, r.left, policy) - loss_at(p, ref_v, r.k_over_y, r.left, attach)) / ((policy - attach) * t)
+    } else { loss_at(p, ref_v, r.k_over_y, r.left, policy) / (policy * t) }
+}
+/// deskAdvance: the advance at which the loan's expected loss meets the desk's loss budget.
+pub fn desk_advance(s: &GameState, p: &Product, klass: Option<&str>, attach: f64, at: LossAt, enough: Option<&dyn Fn(f64) -> bool>) -> f64 {
+    let cls = loss_class_of(p);
+    let own = px_el(s, p, cls).unwrap_or(prior_el(cls));
+    let x = max(0.25, own / prior_el(cls));
+    let appetite = max(0.2, lender_appetite(s, p.lender));
+    let Inputs { v, left, k_over_y } = loss_inputs(s, p, klass, at);
+    let t = max(1.0, p.term_m / 12.0);
+    let policy = min(0.99, max(attach + 0.02, p.max_ltv - 0.03));
+    let ref_el = desk_ref_el(s, p, klass, attach, policy, t);
+    let budget = (ref_el / x) * appetite;
+    let lo0 = if attach > 0.0 { loss_at(p, v, k_over_y, left, attach) } else { 0.0 };
+    let el = |l: f64| if attach > 0.0 && l > attach { (loss_at(p, v, k_over_y, left, l) - lo0) / ((l - attach) * t) }
+        else if l > 0.0 { loss_at(p, v, k_over_y, left, l) / (l * t) } else { 0.0 };
+    let mut lo = max(0.2, attach + 0.01);
+    let mut hi = 0.99;
+    if enough.is_some_and(|f| f(lo)) { return lo; }
+    if !(lo >= hi || el(lo) > budget) {
+        for _ in 0..40 {
+            let m = (lo + hi) / 2.0;
+            if el(m) < budget { lo = m; if enough.is_some_and(|f| f(lo)) { return lo; } } else { hi = m; }
+        }
+    }
+    lo
+}
+
+/// statedLtv: the sheet's advance — the risk model, the repairs holdback, the policy ceiling (a borrower off the street: no file).
+pub fn stated_ltv(s: &GameState, p: &Product, klass: Option<&str>, condition: Option<&str>, attach: f64, at: LossAt, over: f64, ltv_only: bool) -> f64 {
+    let income = on_income(p);
+    let worn = if income && matches!(condition, Some("worn") | Some("obsolete")) { -T::REPAIRS_HOLDBACK } else { 0.0 };
+    let rel = 0.0;
+    let enough = |lo: f64| lo * max(1.0, over) + worn + rel >= p.max_ltv - 0.03;
+    let model = desk_advance(s, p, klass, attach, at, if ltv_only { Some(&enough) } else { None });
+    let own = model * max(1.0, over);
+    let ltv = max(0.20, min(p.max_ltv - 0.03, own + worn + rel));
+    fixed(ltv, 4)
+}
+/// productSpread: the desk's live spread with this loan's own expected loss; `ltv` defaults to the sheet's.
+pub fn product_spread(s: &GameState, p: &Product, ltv: Option<f64>, klass: Option<&str>) -> f64 {
+    let ltv = ltv.unwrap_or_else(|| stated_ltv(s, p, klass, None, 0.0, LossAt::default(), 1.0, false));
+    live_spread(&desk_px_of(s, p.lender), loss_class_of(p), loan_el(s, p, ltv, klass, 0.0))
+}
+/// requiredDscr: the sheet's coverage, tightened in a shut market, loosened in a loose one, more for a tired building.
+pub fn required_dscr(s: &GameState, p: &Product, condition: Option<&str>) -> f64 {
+    let st = underwriting_standards(s);
+    let (loose, shut) = (max(0.0, st), max(0.0, -st));
+    let worn = if matches!(condition, Some("worn") | Some("obsolete")) { 0.10 } else { 0.0 };
+    max(1.0, p.min_dscr * (1.0 + 0.25 * shut - 0.12 * loose) + worn)
+}
+/// loanMin: the smallest loan a sheet writes, in this town's money.
+pub fn loan_min(s: &GameState, p: &Product) -> f64 {
+    if p.min_loan == 0.0 { return 0.0; }
+    let scale = s.loanScale.map_or(1.0, |v| v.0);
+    let floor = if p.window { 1_000_000.0 } else if p.lender == "Pelican Life Insurance" || p.lender == "Ashford Life & Annuity" { 750_000.0 } else { 500_000.0 };
+    max(floor, round(p.min_loan * scale / 50_000.0) * 50_000.0)
+}
+
+/// sizeRest: the loan sized by coverage, the desk's own model, the debt yield and (a bridge) the plan's value.
+fn size_rest(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_yr: f64, rate_pct: f64, stab: Option<f64>, klass: Option<&str>, condition: Option<&str>) -> (f64, f64) {
+    let st = underwriting_standards(s);
+    let (loose, shut) = (max(0.0, st), max(0.0, -st));
+    let uw_rate = if p.floating { max(rate_pct + 1.0, rate_pct - short_index_of(&s.econ) + s.econ.indexRate.0) } else { rate_pct };
+    let yield_pct = if price > 0.0 { 100.0 * max(0.0, noi_yr) / price } else { 0.0 };
+    let k_uw = if p.term_m <= p.io_m { uw_rate / 100.0 } else { 12.0 * monthly_payment(1.0, uw_rate, p.amort_years) };
+    let by_cover = max(0.0, noi_yr) / max(1e-6, k_uw * required_dscr(s, p, condition));
+    let enough = |lo: f64| lo * price >= by_cover;
+    let by_model = if noi_yr > 0.0 && price > 0.0 {
+        desk_advance(s, p, klass, 0.0, LossAt { yield_pct: Some(yield_pct), rate_pct: Some(uw_rate) }, if p.bridge { None } else { Some(&enough) }) * price
+    } else { 0.0 };
+    let by_dscr = if p.bridge { by_model } else { min(by_model, by_cover) };
+    let dy_floor = p.debt_yield * (if klass == Some("multifamily") { 0.85 } else { 1.0 }) * (1.0 + 0.25 * shut - 0.12 * loose);
+    let by_debt_yield = if dy_floor > 0.0 { max(0.0, noi_yr) / dy_floor } else { f64::INFINITY };
+    let in_place = max(0.0, round(min(by_ltv, min(by_dscr, by_debt_yield))));
+    let by_stab = match stab { Some(v) if v > 0.0 => max(0.0, round(min(by_ltv, T::STAB_LTV * v))), _ => 0.0 };
+    let principal = max(in_place, by_stab);
+    (if p.min_loan != 0.0 && principal < loan_min(s, p) { 0.0 } else { principal }, rate_pct)
+}
+
+/// quote, for a borrower off the street: the coupon and the most the sheet writes on this building.
+pub fn street_quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<f64>, condition: Option<&str>) -> (f64, f64) {
+    let worth = max(price, 0.0);
+    let over = if price > 0.0 { worth / price } else { 1.0 };
+    let quality_add = if p.min_condition == "standard" && condition == Some("standard") { 0.25 } else { 0.0 };
+    let bench = if p.floating { short_index_of(&s.econ) } else { s.econ.indexRate.0 };
+    let own_yield = if on_income(p) && worth > 0.0 && noi_yr > 0.0 { LossAt { yield_pct: Some(100.0 * noi_yr / worth), rate_pct: None } } else { LossAt::default() };
+    let sheet = stated_ltv(s, p, klass, condition, 0.0, own_yield, over, true);
+    let price_at = |ltv: f64| bank_rate_pct(bench, product_spread(s, p, Some(ltv), klass), 0.0, 0.0, quality_add - 0.0);
+    let rate_pct = price_at(sheet);
+    let by_ltv = min(f64::INFINITY, sheet * 1.0 * (1.0 - 0.0) * 1.0 * price);
+    if !window_open(s, p) { return (0.0, rate_pct); }
+    if !p.classes.is_empty() && !klass.is_some_and(|k| p.classes.split(',').any(|c| c == k)) { return (0.0, rate_pct); }
+    if !on_income(p) { return (max(0.0, round(by_ltv)), rate_pct); }
+    let stab = if p.bridge { stab } else { None };
+    let mut sized = size_rest(s, p, by_ltv, worth, noi_yr, rate_pct, stab, klass, condition);
+    let mut pass = 0;
+    while pass < 2 && price > 0.0 {
+        pass += 1;
+        let at = sized.0 / price;
+        if !(at > 0.0) || at >= sheet - 0.005 { break; }
+        let r = price_at(at);
+        if (r - sized.1).abs() < 0.005 { break; }
+        let next = size_rest(s, p, by_ltv, worth, noi_yr, r, stab, klass, condition);
+        let at_next = next.0 / price;
+        let r_final = if at_next > at + 0.0005 { price_at(min(sheet, at_next)) } else { r };
+        sized = if r_final > r + 0.0005 { size_rest(s, p, min(by_ltv, next.0), worth, noi_yr, r_final, stab, klass, condition) } else { next };
+    }
+    sized
+}
+
+/// One desk's quote on a building: the sheet, its coupon, its term and the most it writes.
+#[derive(Clone)]
+pub struct DeskQuote { pub lender: &'static str, pub rate_pct: f64, pub term_m: f64, pub product: &'static str, pub principal: f64 }
+const INCOME_SHEETS: [&str; 9] = ["pelican", "ashford", "agencyFixed", "conduit", "bowline", "savings25", "savings", "harbor", "cordage"];
+const LAND_SHEETS: [&str; 2] = ["land", "tideLand"];
+/// rivalDebt.ts deskQuotes: every open sheet's quote on this building, cheapest first.
+pub fn desk_quotes(s: &GameState, value: f64, noi_yr: f64, klass: Option<&str>, stab: Option<f64>, condition: Option<&str>) -> Vec<DeskQuote> {
+    let mut out = Vec::new();
+    let sheets: &[&str] = if noi_yr > 0.0 { &INCOME_SHEETS } else { &LAND_SHEETS };
+    for id in sheets {
+        let Some(p) = product_by_id(id) else { continue };
+        if !window_open(s, &p) { continue; }
+        let Some(l) = s.lenders.as_deref().unwrap_or(&[]).iter().find(|x| x.name == p.lender) else { continue };
+        if l.failedM.is_some() { continue; }
+        let (principal, rate_pct) = street_quote(s, &p, value, max(0.0, noi_yr), klass, if p.bridge { stab } else { None }, condition);
+        if !(principal > 0.0) { continue; }
+        out.push(DeskQuote { lender: p.lender, rate_pct, term_m: p.term_m, product: p.id, principal });
+    }
+    out.sort_by(|a, b| a.rate_pct.partial_cmp(&b.rate_pct).unwrap_or(std::cmp::Ordering::Equal));
+    out
+}
+
+// ── the contest (debt.ts matchedRate, noteShutOut, noteCompetition) ─────
+
+/// One desk's offer in a contest: its quote and, where asked, its room for this borrower.
+pub struct Contest { pub lender: &'static str, pub product: &'static str, pub rate_pct: f64, pub principal: f64, pub room: Option<f64> }
+fn spread_of(s: &GameState, product: &str, rate_pct: f64) -> f64 {
+    rate_pct - if product_by_id(product).is_some_and(|p| p.floating) { short_index_of(&s.econ) } else { s.econ.indexRate.0 }
+}
+fn runner_up_spread(s: &GameState, won_lender: &str, quotes: &[Contest], amount: f64) -> f64 {
+    let mut best = f64::INFINITY;
+    for q in quotes {
+        if q.lender != won_lender && q.principal >= amount * 0.98 && !q.room.is_some_and(|r| r < amount) { best = min(best, spread_of(s, q.product, q.rate_pct)); }
+    }
+    best
+}
+fn won_el(s: &GameState, p: &Product, amount: f64, value: f64, klass: Option<&str>) -> Option<f64> {
+    if value > 0.0 { loan_el(s, p, max(0.05, min(1.0, amount / value)), klass, 0.0) } else { None }
+}
+/// matchedRate: the winner prices to the runner-up's spread less a basis point, never under its own economic cost.
+pub fn matched_rate(s: &GameState, won: &Contest, quotes: &[Contest], amount: f64, value: f64, klass: Option<&str>) -> f64 {
+    let Some(p) = product_by_id(won.product) else { return won.rate_pct };
+    if !(amount > 0.0) { return won.rate_pct; }
+    let runner = runner_up_spread(s, won.lender, quotes, amount);
+    let mine = spread_of(s, won.product, won.rate_pct);
+    if !runner.is_finite() || runner - 0.01 >= mine { return won.rate_pct; }
+    let cost = super::pricing::economic_cost(&desk_px_of(s, won.lender), loss_class_of(&p), won_el(s, &p, amount, value, klass));
+    let spr = min(mine, max(cost, runner - 0.01));
+    fixed(max(0.05, won.rate_pct - mine + spr), 2)
+}
+/// noteShutOut: a national desk that would have won at its ask but had no room calls its parent for the capital.
+pub fn note_shut_out(s: &mut GameState, won_lender: &str, won_rate: f64, quotes: &[Contest], amount: f64) {
+    for q in quotes {
+        let Some(room) = q.room else { continue };
+        if q.lender == won_lender || room >= amount { continue; }
+        if q.principal < amount * 0.98 || !(q.rate_pct < won_rate) || T::get(T::LENDER_PARENT, q.lender).is_none() { continue; }
+        let Some(l) = s.lenders.as_mut().and_then(|ls| ls.iter_mut().find(|x| x.name == q.lender)) else { continue };
+        if l.failedM.is_some() { continue; }
+        l.parentCall = Some(crate::state::JsNum(l.parentCall.map_or(0.0, |v| v.0) + round(amount - max(0.0, room))));
+    }
+}
+/// noteCompetition: the month's tape of how contested its loans were, by loss class.
+pub fn note_competition(s: &mut GameState, won: &Contest, quotes: &[Contest], amount: f64, value: f64, klass: Option<&str>) {
+    use crate::state::types::LoanCompete;
+    use crate::state::{JsMap, JsNum};
+    let Some(p) = product_by_id(won.product) else { return };
+    if !(amount > 0.0) { return; }
+    let cls = loss_class_of(&p);
+    let mine = spread_of(s, won.product, won.rate_pct);
+    let best = runner_up_spread(s, won.lender, quotes, amount);
+    let margin = mine - super::pricing::economic_cost(&desk_px_of(s, won.lender), cls, won_el(s, &p, amount, value, klass));
+    let book = s.loanCompete.get_or_insert_with(|| JsMap(Vec::new()));
+    if book.get(cls).is_none() { book.set(cls, LoanCompete { n: JsNum(0.0), sole: JsNum(0.0), gapSum: JsNum(0.0), marginSum: JsNum(0.0) }); }
+    note_shut_out(s, won.lender, won.rate_pct, quotes, amount);
+    let c = s.loanCompete.as_mut().unwrap().get_mut(cls).unwrap();
+    c.n = JsNum(c.n.0 + 1.0);
+    c.marginSum = JsNum(fixed(c.marginSum.0 + margin, 4));
+    if best.is_finite() { c.gapSum = JsNum(fixed(c.gapSum.0 + (best - mine), 4)); } else { c.sole = JsNum(c.sole.0 + 1.0); }
+}

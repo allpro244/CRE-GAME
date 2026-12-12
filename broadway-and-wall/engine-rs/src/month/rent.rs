@@ -249,3 +249,19 @@ pub fn use_occupancy(rec: &ParcelRecord, econ: &Econ, use_: &str, stabilised: bo
     let base = clamp(1.0 - vac_here + if tier_live { 0.0 } else { loc }, 0.28, 0.99);
     if stabilised { base } else { base * lease_up_factor(rec, econ, apt) }
 }
+
+/// subjectRentMult (subjectRent.ts): the building's own rent against the model's for this use,
+/// exp of its read premium carried to month `m` (None: as last moved); 1 with no read on this building.
+pub fn subject_rent_mult(e: &Econ, rec: &ParcelRecord, k: &str, m: Option<f64>) -> f64 {
+    let Some(was) = e.subjRent.as_ref().and_then(|b| b.get(&rec.bbl)).and_then(|b| b.get(k)) else { return 1.0 };
+    if !(was.yb.0 == rec.yearBuilt.0 && was.a.0 == round(rec.bldgArea.0)) { return 1.0; }
+    let Some(&(_, _pb, _r, rho)) = T::SUBJECT_TERMS.iter().find(|t| t.0 == k) else { return 1.0 };
+    let dm = m.unwrap_or(was.m.0) - was.m.0;
+    let a = fmath::pow(rho, max(0.0, dm) / 12.0);
+    fmath::exp(was.y.0 * a)
+}
+
+/// apprRentPsfYr: a standing building's market rent at its own read
+pub fn appr_rent_psf_yr(rec: &ParcelRecord, econ: &Econ, condition: &str, use_: &str, cond_idx: Option<f64>) -> f64 {
+    use_rent_psf_yr(rec, econ, condition, use_, cond_idx) * subject_rent_mult(econ, rec, use_, econ.m.map(|v| v.0))
+}

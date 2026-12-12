@@ -74,6 +74,21 @@ const ALL = {
   tickForecasts: (s) => E.tickForecasts(s, parcels),
   tickLetEdges: (s) => E.tickLetEdges(s),
   tickStreetFlats: (s) => E.tickStreetFlats(s, parcels),
+  tickFund: (s) => E.tickFund(s),
+  tickTrustNote: (s) => E.tickTrustNote(s),
+  tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
+  // not a step: the desks' price law (pricing.ts, lenders.ts deskPricing / deskPxOf), the sponsor's record and the line's coupon
+  pricesAll: (s) => {
+    const st = E.sponsorStanding(s);
+    const v = [E.shortIndexOf(s.econ), E.locRate(s), st.mark, st.spreadAdd, st.advanceCut, st.institutional ? 1 : 0];
+    const row = (px) => {
+      v.push(px.fund, px.dFund, px.opex);
+      for (const c of ["income", "construction", "land", "junior"]) v.push(px.el[c], px.dEl[c], px.cap[c], E.liveSpread(px, c), E.costFloor(px, c), E.economicCost(px, c), E.liveSpread(px, c, 0.9));
+    };
+    for (const l of s.lenders ?? []) row(E.deskPricing(s, l));
+    for (const n of [...E.lenderNames(), "Nobody Bank"]) row(E.deskPxOf(s, n));
+    return v;
+  },
   // not a step: every building's rent, occupancy and score by use (value.ts)
   rentAll: (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b)).filter((r) => r).map((r) => {
     const v = [];
@@ -85,7 +100,7 @@ const ALL = {
   }),
 };
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["resolveRecAll", "resolveRecBareAll", "rentAll"]);
+const READERS = new Set(["resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -198,6 +213,29 @@ const PREP = {
     if (rand() < 0.3) delete e.deals;
     if (rand() < 0.3) delete e.turnMeas;
   },
+  // the desks' books, the sponsor's record, the line's bank, the rates
+  pricesAll: (x) => {
+    const e = x.econ, kinds = ["forced", "deficiency", "seized", "dpo"];
+    x.sponsor ??= { events: [] };
+    for (let i = 0; i < 4; i++) if (rand() < 0.5) x.sponsor.events.push({ m: x.month - Math.floor(rand() * 150) + 10, kind: kinds[i], address: "1 Main St", amount: 1e6 });
+    if (rand() < 0.4) delete e.deskPx; else if (e.deskPx && rand() < 0.5) delete e.deskPx[Object.keys(e.deskPx)[0]];
+    const banks = (x.lenders ?? []).filter((l) => l.kind === "bank");
+    if (rand() < 0.4 && banks.length) x.loc.lender = rand() < 0.8 ? banks[Math.floor(rand() * banks.length)].name : "Gone Bank";
+    if (rand() < 0.3 && banks.length) x.bankId = banks[Math.floor(rand() * banks.length)].id;
+    for (const l of x.lenders ?? []) {
+      if (rand() < 0.2) l.failedM = x.month - 2;
+      if (rand() < 0.3) l.panicBps = rand() * 2;
+      if (rand() < 0.3) l.dep = { total: 1e8, uninsuredShare: 0.3, rate: rand() * 4, ...(rand() < 0.5 ? { wholesale: rand() * 5e7 } : {}) };
+      if (rand() < 0.4) { l.balEw = { income: rand() * 1e8, land: rand() * 1e6 }; l.lossEw = { income: rand() * 1e6, land: rand() * 1e5 }; }
+    }
+    if (rand() < 0.3) delete e.shortIndex;
+    if (rand() < 0.2 && e.nat) e.nat.creditNat = rand();
+    if (rand() < 0.3) e.indexRate += 1;
+  },
+  // a fund at every stage of its life (the pace review, its last two years, extension, default)
+  tickFund: (x) => prepFund(x),
+  tickTrustNote: (x) => prepFund(x),
+  tickFirmHeldLoans: (x) => prepFund(x),
   // ...and its market read three ways: no bands or tier context, bands jittered, the street's rolls gone
   rentAll: (x) => {
     prepLots(x);
@@ -508,6 +546,37 @@ function prepBands(x) {
   }
 }
 // a quarter's month; some firms' minds forgotten, with every kind of capital, founder and age
+// the player's fund, the liquidating trust's note, firms holding the player's loans
+function prepFund(x) {
+  const m = x.month, ages = [12, 24, 36, 61, 96, 108, 120, 125, 144, 3, 6, 72];
+  const age = ages[Math.floor(rand() * ages.length)], raisedM = m - age;
+  const called = 2e7 + rand() * 1e7;
+  x.fund = {
+    mgmtFee: 0.0125, raisedM, size: 5e7, uncalled: rand() < 0.2 ? 0 : rand() * 2e7, cash: rand() < 0.2 ? 0 : rand() * 3e6,
+    flows: { call: called, ...(rand() < 0.7 ? { purchase: -rand() * 3e7 } : {}) }, deedTagged: 0, deedSettled: 0, deedInvested: rand() < 0.5 ? rand() * 1e7 : 0,
+    called, distributed: rand() * called * 1.4, promotePaid: 0, prefAccrued: rand() * 2e6, investEndM: raisedM + 60, lifeEndM: raisedM + 120,
+    pref: 0.08, promote: 0.2, gpCommit: 1.5e6,
+    ...(rand() < 0.5 ? { gpAdvance: rand() * (rand() < 0.3 ? 1e7 : 3e6), advInterest: rand() * 5e5 } : {}),
+    ...(rand() < 0.3 ? { ffCommit: 3e6 } : {}), ...(rand() < 0.2 ? { extendedTo: m - 1 } : {}), ...(rand() < 0.1 ? { capReturned: called * 0.5 } : {}),
+  };
+  for (const h of Object.values(x.holdings ?? {})) { const u = rand(); if (u < 0.3) h.fundOwned = true; else if (u < 0.5) h.fundShare = 0.4; }
+  // one mark already on the record: a failed wind-down then costs institutional standing
+  if (rand() < 0.4) x.sponsor.events.push({ m: m - 5, kind: "deficiency", address: "x", amount: 1 });
+  // an advance over the LPA's cap with no cash and nothing to call: the default
+  if (rand() < 0.15) Object.assign(x.fund, { gpAdvance: 1.2e7, advInterest: 1e5, uncalled: 0, cash: 0 });
+  if (rand() < 0.2) x.fund.settled = true;
+  x.trustNote = rand() < 0.2 ? null : { balance: rand() < 0.3 ? 1e5 : rand() * 3e6, monthly: 2e5, fromM: m - (rand() < 0.2 ? 0 : 1) };
+  const rv = x.rivals ?? [], held = Object.keys(x.holdings ?? {});
+  x.firmHeldLoans = [];
+  for (let i = 0; i < 5 && rv.length; i++) {
+    const f = rv[Math.floor(rand() * rv.length)];
+    const loanBbl = held.find((b) => x.holdings[b].loan);
+    const u = rand();
+    const bbl = u < 0.3 && loanBbl ? loanBbl : u < 0.5 && f.bbls.length ? f.bbls[0] : "nowhere" + i;
+    if (bbl === loanBbl) x.holdings[bbl].loan.holderFirmId = f.id;
+    x.firmHeldLoans.push({ bbl, firmId: rand() < 0.15 ? "gone" : f.id, paid: 0, bal: 1e6 + i, m: m - 5, ...(rand() < 0.4 ? { payoff: 8e5 } : {}) });
+  }
+}
 function prepMinds(x) {
   if (rand() < 0.8) x.month -= x.month % 3;
   const caps = ["pension_sma", "core_open_end", "reit_listed", "reit_nontraded", "value_add_fund", "opportunity_fund", "family_office", "syndicator", "private_operator", "owner_user", "merchant_builder", "developer_owner", "land_fund", "cross_border"];

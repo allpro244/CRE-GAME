@@ -1980,6 +1980,9 @@ function expectedLoss(l: Lender, c: LossClass): number {
   return (1 - w) * PRIOR_EL[c] + w * own;
 }
 
+/** For the Rust port (tools/rs-tables.mjs): the desks' constants, read where they are defined. */
+export const LENDERS_K = { KIND, LENDING_OPEX_PCT, TAX_RATE, WHOLESALE_SPREAD, RISK_WEIGHT, HURDLE };
+
 /**
  * ONE DESK'S PRICE PARTS. Funding is measured against the market rate the
  * desk's money is priced off — the short index for a deposit bank (its

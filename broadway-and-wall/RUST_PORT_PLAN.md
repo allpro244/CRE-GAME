@@ -509,6 +509,26 @@ the month much. So:
   case. 56 replays identical; the PREP turns the household register off on
   most jittered copies, so both branches run.
 
+- **The desks' prices and the player's fund** (the PR after; subsystem 3
+  begun): `engine-rs/src/month/pricing.rs` ports pricing.ts (`liveSpread`,
+  `costFloor`, `economicCost`, `bankRatePct`), lenders.ts `deskPricing` /
+  `deskPxOf`, sponsor.ts `sponsorStanding`, market.ts `shortIndexOf` and
+  credit.ts `lineLender` / `locRate`, judged as a reader (`pricesAll`).
+  `fund.rs` ports fund.ts `tickFund` (with `settleFund`, the waterfall, the
+  reserve, the LPs' pace review, default and the fund's end), `tickTrustNote`
+  and notes.ts `tickFirmHeldLoans`, with types.ts `logBooks` for a line that
+  names no deed and `pnlAdd`. types.ts `mleg` writes only the money audit's
+  probe, so it has no port yet; the audit's legs need it when the month moves
+  to Rust. Not ported: `tickFundRaise` (it reads the investors' street,
+  rivals.ts `firmEntryPitch`) and sim.ts `windDownFund` (it reads the
+  building's value). Finding, fixed in the generated types: a field
+  `x?: T | null` (five: the fund, the trust note, a mezzanine loan, a goal,
+  an IRR) lost a stored null on the way into Rust, because serde reads a null
+  Option as absent; the game writes `trustNote = null` itself. Such fields
+  now keep it (`opt_nullable`). The 810 optional numbers still read a stored
+  null as absent, as every replay so far has; a stored null there is a NaN
+  the TypeScript wrote, and the question is left for when it is met.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

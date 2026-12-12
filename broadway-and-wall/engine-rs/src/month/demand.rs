@@ -346,7 +346,7 @@ fn city_funds_work(s: &mut GameState, kind: &str, id: &str, months: f64) -> bool
 }
 
 /// money.ts money.
-fn money(n: f64) -> String {
+pub fn money(n: f64) -> String {
     if !n.is_finite() { return "$—".into(); }
     let a = n.abs();
     let sign = if n < 0.0 { "\u{2212}$" } else { "$" };

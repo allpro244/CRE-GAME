@@ -51,6 +51,12 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Nullable<T> {
     }
 }
 
+/// For a field `x?: T | null`: present and null is `Some(Null)`, as JavaScript keeps it (serde's
+/// own Option reads a null as absent, and the key would be lost on the way back).
+pub fn opt_nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Nullable<T>>, D::Error> {
+    Nullable::<T>::deserialize(d).map(Some)
+}
+
 /// An object used as a map: its entries in the order JavaScript keeps them
 /// (as read; a key set later goes last unless it is an array index).
 #[derive(Clone, Debug, Default)]

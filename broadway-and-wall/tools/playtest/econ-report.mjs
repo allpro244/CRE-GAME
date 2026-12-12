@@ -224,3 +224,29 @@ if (sec("supply")) {
     console.log(`  ${k.padEnd(12)} q by decade: ` + Array.from({ length: ndec }, (_, d) => `d${d + 1} ${f(mean(q.map((a) => dec(a, d))), 2)}`).join(" ") + ` | years with no net new stock ${summ(zeroYrs, 0)}% | log stock growth ${summ(st.map((a) => Math.log(a[yrs - 1] / a[0])), 3)} | years vac<2% ${summ(vac.map((a) => 100 * a.filter((v) => v < 0.02).length / a.length), 0)}%`);
   }
 }
+
+// ---------------------------------------------------------------- I. recessions and credit
+if (sec("recessions")) {
+  console.log(`\n== I. RECESSIONS: every 12-month rise in unemployment of >= 1.5 pp (one per 36 months), from the month it starts to 12 months later ==`);
+  const ev = [];
+  for (const r of runs) {
+    const a = r.rows.slice(0, minLen);
+    let last = -99;
+    for (let i = 12; i < a.length - 12; i++) {
+      if (a[i].unemp - a[i - 12].unemp >= 0.015 && i - last > 36) {
+        last = i;
+        const s0 = a[i - 12], s1 = a[i + 12];
+        const capN = (x) => x.bank.atCap ? Object.values(x.bank.atCap).reduce((p, [c]) => p + c, 0) / Math.max(1, Object.values(x.bank.atCap).reduce((p, [, n]) => p + n, 0)) : NaN;
+        const lp = a.slice(0, i - 11).reverse().find((x) => x.land), ln = a.slice(i, i + 24).find((x) => x.land && x.m > a[i].m + 6);
+        const co = (x0, x1) => (x1.bank.coTot - x0.bank.coTot) / Math.max(1, x1.bank.book);
+        ev.push({ du: (s1.unemp - s0.unemp) * 100, dci: s1.credit - s0.credit, dapp: s1.bank.app - s0.bank.app, dcap: capN(s1) - capN(s0), dsp: s1.bank.spread - s0.bank.spread,
+          dcapOff: s1.k.office.cap - s0.k.office.cap, dcapMf: s1.k.multifamily.cap - s0.k.multifamily.cap, dland: lp && ln ? Math.log((ln.land.med / ln.cpi) / (lp.land.med / lp.cpi)) : NaN,
+          coBefore: 100 * co(a[i - 12], a[i]), coAfter: 100 * co(a[i], s1), defs: (s1.cb?.defaults ?? 0) - (a[i].cb?.defaults ?? 0), defsBefore: (a[i].cb?.defaults ?? 0) - (s0.cb?.defaults ?? 0), drate: s1.rate - s0.rate });
+      }
+    }
+  }
+  const S = (k, d = 2) => summ(ev.map((x) => x[k]), d);
+  console.log(`  ${ev.length} episodes across ${runs.length} seeds. Change over the 24 months around the start:`);
+  console.log(`  unemployment ${S("du")} pp | policy rate ${S("drate")} pp | credit window ${S("dci", 3)} | desks' mean appetite ${S("dapp", 3)} | share of desks on the 1.15 cap ${S("dcap", 3)} | senior spread ${S("dsp")} pp`);
+  console.log(`  office cap ${S("dcapOff")} pp | flats cap ${S("dcapMf")} pp | real median land (log) ${S("dland")} | charge-offs, % of book: the year before ${S("coBefore", 3)} -> the year after ${S("coAfter", 3)} | defaults: the year before ${S("defsBefore", 1)} -> after ${S("defs", 1)}`);
+}

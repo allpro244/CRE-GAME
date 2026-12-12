@@ -359,7 +359,7 @@ pub fn note_competition(s: &mut GameState, won: &Contest, quotes: &[Contest], am
     let mine = spread_of(s, won.product, won.rate_pct);
     let best = runner_up_spread(s, won.lender, quotes, amount);
     let margin = mine - super::pricing::economic_cost(&desk_px_of(s, won.lender), cls, won_el(s, &p, amount, value, klass));
-    let book = s.loanCompete.get_or_insert_with(|| JsMap(Vec::new()));
+    let book = s.loanCompete.get_or_insert_with(|| JsMap::new());
     if book.get(cls).is_none() { book.set(cls, LoanCompete { n: JsNum(0.0), sole: JsNum(0.0), gapSum: JsNum(0.0), marginSum: JsNum(0.0) }); }
     note_shut_out(s, won.lender, won.rate_pct, quotes, amount);
     let c = s.loanCompete.as_mut().unwrap().get_mut(cls).unwrap();

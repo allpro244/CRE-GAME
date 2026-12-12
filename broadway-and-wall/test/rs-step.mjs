@@ -1583,6 +1583,7 @@ function breakGround(g) {
   return g;
 }
 let checked = 0, bad = 0;
+const bench = [];
 for (const seed of SEEDS) {
   // a purse that can break ground, so the months carry a player's job (tickContractors awards it, other steps read it)
   let g = E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls);
@@ -1590,6 +1591,26 @@ for (const seed of SEEDS) {
     if (m > 0) g = E.advanceMonth(g, parcels, bbls, adjacency);
     if (m > 0 && !Object.keys(g.developments ?? {}).length) g = breakGround(g);
     const base = JSON.stringify(g, replacer);
+    // RS_BENCH=n: on the last state, each step's own time in TypeScript and in Rust (WebAssembly), n runs on
+    // fresh copies, the reading and copying of the state taken out of both
+    // RS_DUMP=<dir>: the last state and the parcel table, for engine-rs's step-bench (natively, or under a profiler)
+    if (process.env.RS_DUMP && m === MONTHS) {
+      const { mkdirSync, writeFileSync } = await import("node:fs");
+      mkdirSync(process.env.RS_DUMP, { recursive: true });
+      writeFileSync(`${process.env.RS_DUMP}/state-${seed}-${g.month}.json`, base);
+      writeFileSync(`${process.env.RS_DUMP}/parcels.json`, JSON.stringify(parcels));
+    }
+    if (process.env.RS_BENCH && m === MONTHS) {
+      const n = Number(process.env.RS_BENCH), clock = (fn) => { const t = performance.now(); fn(); return performance.now() - t; };
+      for (const step of STEPS) {
+        // the copies are read before the clock starts
+        const copies = Array.from({ length: n }, () => JSON.parse(base, reviver));
+        const ts = clock(() => { for (const x of copies) ALL[step](x); });
+        // the copy of the state each run starts from is taken out too ("__clone")
+        const rsN = clock(() => rs.state_step_n(step, base, n)) - clock(() => rs.state_step_n("__clone", base, n));
+        bench.push({ seed, month: g.month, step, ts: ts / n, rs: rsN / n });
+      }
+    }
     for (let f = 0; f <= FUZZ; f++) {
     let text = base;
     if (f > 0) {
@@ -1634,6 +1655,10 @@ for (const seed of SEEDS) {
     }
   }
   console.log(`ok    seed ${seed}: ${STEPS.length} step(s) on ${MONTHS + 1} states, each also ${FUZZ} times jittered`);
+}
+if (bench.length) {
+  console.log("      bench (ms a run on the last state; TypeScript, Rust in WebAssembly, ratio):");
+  for (const b of bench) console.log(`      bench seed ${b.seed} month ${b.month} ${b.step}: ${b.ts.toFixed(3)} ${b.rs.toFixed(3)} ${(b.ts / Math.max(1e-6, b.rs)).toFixed(1)}x`);
 }
 if (process.env.RS_COVER) for (const [k, n] of Object.entries(cover).sort()) console.log(`      cover ${k}: ${n}`);
 // a step that never moved a state was never tested

@@ -136,18 +136,20 @@ fn desk_pricing_of(s: &GameState, l: &Desk) -> DeskPx {
 /// deskPricing: a desk's price, read off its books today.
 pub fn desk_pricing(s: &GameState, l: &Lender) -> DeskPx { desk_pricing_of(s, &Desk::of(l)) }
 /// deskPxOf: the price a desk published this month, else its books' price (a desk the town lacks, as it would open).
-pub fn desk_px_of(s: &GameState, name: &str) -> DeskPx {
-    if let Some(p) = s.econ.deskPx.as_ref().and_then(|d| d.get(name)) { return p.clone(); }
-    if let Some(l) = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == name) { return desk_pricing(s, l); }
+/// The published price is lent, not copied (a copy a call was a fifth of a deal view's time).
+pub fn desk_px_of<'a>(s: &'a GameState, name: &str) -> std::borrow::Cow<'a, DeskPx> {
+    use std::borrow::Cow;
+    if let Some(p) = s.econ.deskPx.as_ref().and_then(|d| d.get(name)) { return Cow::Borrowed(p); }
+    if let Some(l) = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == name) { return Cow::Owned(desk_pricing(s, l)); }
     let n = if T::LENDER_NAMES.contains(&name) { name } else { T::LENDER_NAMES[0] };
-    desk_pricing_of(s, &Desk::opening(n))
+    Cow::Owned(desk_pricing_of(s, &Desk::opening(n)))
 }
 
 /// locRate: the line's coupon, the junior spread over the short index and never under the loan index's.
 pub fn loc_rate(s: &GameState) -> f64 {
     let bank = line_lender(s);
     let px = bank.and_then(|b| s.econ.deskPx.as_ref().and_then(|d| d.get(&b.name))).cloned()
-        .unwrap_or_else(|| desk_px_of(s, bank.map_or(T::HARBOR_LENDER, |b| b.name.as_str())));
+        .unwrap_or_else(|| desk_px_of(s, bank.map_or(T::HARBOR_LENDER, |b| b.name.as_str())).into_owned());
     let add = sponsor_standing(s).spread_add;
     let spr = live_spread(&px, "junior", None);
     max(bank_rate_pct(short_index_of(&s.econ), spr, add, 0.0, 0.0), bank_rate_pct(s.econ.indexRate.0, spr, add, 0.0, 0.0))

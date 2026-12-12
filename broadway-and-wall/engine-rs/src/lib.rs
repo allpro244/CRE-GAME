@@ -151,6 +151,15 @@ pub fn state_step(name: &str, text: &str) -> String {
 }
 
 #[cfg(feature = "typed-state")]
+/// Phase 3's timing (tools/rs-step-bench.mjs): one ported step run `n` times on
+/// fresh copies of a state read once. Returns `n`, or "error: ...". The caller
+/// times two counts and takes the difference, so the JSON is not in the time.
+#[wasm_bindgen]
+pub fn state_step_n(name: &str, text: &str, n: u32) -> String {
+    month::step_n(name, text, n).map(|k| k.to_string()).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
 /// The parcel table (bbl -> ParcelRecord) handed to the steps that read lots: its size, or "error: ...".
 #[wasm_bindgen]
 pub fn parcels_load(text: &str) -> String {

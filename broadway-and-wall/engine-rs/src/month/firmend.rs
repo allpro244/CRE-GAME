@@ -158,7 +158,7 @@ fn tenure_start_of(r: &Rival, p: &Person) -> f64 {
 fn push_leaver(s: &mut GameState, r: &Rival, p: &Person, why: FounderBidWhy) {
     let m = super::mind::mind_of(s, r);
     let share = 1.0 / max(1.0, m.people.len() as f64);
-    let lender_rel = r.lenderRel.as_ref().map(|l| JsMap(l.0.iter().map(|(k, v)| (k.clone(), JsNum(fixed(20.0 + (v.0 - 20.0) * share, 2)))).collect()));
+    let lender_rel = r.lenderRel.as_ref().map(|l| JsMap::of(l.0.iter().map(|(k, v)| (k.clone(), JsNum(fixed(20.0 + (v.0 - 20.0) * share, 2)))).collect()));
     let credit_rec = r.creditRec.as_ref().map(|c| CreditRecord { loans: JsNum(c.loans.0 * share), defaults: JsNum(c.defaults.0 * share) });
     s.founderBids.get_or_insert_with(Vec::new).push(FounderBid {
         readyM: s.month, stem: Some(p.name.clone()), name: None, role: FounderBidRole::Pm, fromFirmId: r.id.clone(), fromFirmName: r.name.clone(),

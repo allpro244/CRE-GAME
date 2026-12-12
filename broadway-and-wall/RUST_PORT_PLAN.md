@@ -827,6 +827,104 @@ the month much. So:
   price the deed on a bid round of the town's firms (propmarket.ts
   `forcedSalePrice`): that is the property market, item 6.
 
+### Report before the firms (2026-12-12, as the owner asked)
+
+Written as phase 3 reaches item 6 (the firms and the property market). It is
+a report, not a stop point.
+
+**Where the port stands.** 60 replay steps run on the typed state. They cover:
+- the market and the economy (item 1);
+- the street's tenants, flats and rolls read (part of item 2);
+- the lenders, the desks' quotes and a firm's whole loan book (most of item 3);
+- of the firms (item 6): the minds and teams, the bills, the books'
+  appraisals, the month's money, office and tax, the record, and the balloon
+  workout's pieces.
+
+Every step matches TypeScript value for value: 1,080 replays on two seeds,
+three states, two jittered copies each. 15,175 lines of Rust stand against
+119,782 lines of engine TypeScript.
+
+Still in TypeScript, by the plan's items:
+- item 2: the street's rolls month (`tickStreetRolls`, the largest cost after
+  the firms);
+- item 3: the private owners' mortgages (`tickStreetLoans`) and the player's
+  loans;
+- item 4: households;
+- item 5: development and the city;
+- item 6: the bid round and the plans under it (propmarket.ts `bidRound`,
+  plans.ts `planValues`) and the rest of the firms' month.
+
+The bid round is the piece every other subsystem leans on: a firm's forced
+sale, a foreclosure's listing price (streetLoans.ts) and every listing read it.
+So it comes next, ported bottom-up as the loan book was. The plan's order
+otherwise stands.
+
+**Parity fixes in the stateful code** (phase 2 onward, about 13,500 lines of
+Rust):
+
+| kind | count | what |
+|---|---|---|
+| evaluation order | 1 | `a += x - y + z` is `a + (x - y + z)` |
+| serialisation | 1 | JSON.stringify writes -0 as 0 |
+| harness | 1 | JSON's null is 0 in JavaScript arithmetic and NaN in Rust's, so a PREP never writes null |
+| TypeScript faults found, fixed in TypeScript first | 2 | the land price's memo keyed without the class and floor area (#1208); a firm priced on the player's credit record (#1211) |
+| findings kept, not fixed | 1 | streetReturn's memo key does not move when another firm's record closes in the same month |
+
+That is about one fix per 4,000 lines, none of them a game rule. Exactness
+is not the cost of this port.
+
+**Speed, measured.** These are each ported step's own time on a month-6 state
+of seed 550991, in ms per run. The copy of the state is taken out, using
+`RS_BENCH` in `test/rs-step.mjs` and `engine-rs/src/bin/step-bench.rs`.
+
+| step | TypeScript | Rust native | Rust WebAssembly |
+|---|---|---|---|
+| tickEconomy | 9.5 | 3.3 | 6.8 |
+| tickDemand | 7.8 | 5.3 | 4.9 |
+| loanBookOps | 33.4 | 10.9 | 20.8 |
+| quotesAll | 34.4 | 21.7 | 38.7 |
+| rivalMoney | 21.0 | 35.6 | 47.2 |
+| syncStreetRolls | 6.0 | 15.0 | 24.9 |
+| valueAll | 40.6 | 143.1 | 207.5 |
+| dealViewAll | 245.3 | 315.2 | 619.1 |
+| appraiseAll | 186.1 | 501.1 | 745.0 |
+
+Steps under about 2 ms cannot be read this way: copying a 5 MB state is the
+noise.
+
+Two structural faults were found and fixed, with no answer changed:
+- `JsMap` looked a key up by walking its entries, which made every reader of
+  the parcel table quadratic. Resolving every lot fell from 1,385 ms to 27 ms.
+- `land::market_of` wrote the whole economy to JSON (the street's rolls and
+  tenants included) to read some 40 fields, once per firm. A firm's money
+  month fell from 553 ms to 36 ms natively.
+
+A desk's published price was also copied on every read (`desk_px_of`).
+
+What remains is the decisive finding: **the TypeScript remembers what the
+Rust works out again.** TypeScript keeps a month's land prices
+(`LAND_CTX`), the street's quotes (keyed on `streetInputs`), the desks'
+rooms and the tickets. Every one is pure, and memo-purity.mjs works every hit
+out again. The Rust ports the arithmetic and none of the memos, so every lot's
+deal view asks the street's desks afresh. Where the work is the same, Rust
+is ahead: the economy is 3× faster natively and the loan book 3×, and phase
+1's cold land pass measured 2.8× native and 2.0× WebAssembly.
+
+So the speed the port is for needs one more piece of work: the month's pure
+memos ported with the month. Each is kept per month, as the TypeScript keeps
+it, and proved by a MEMO_CHECK as in TypeScript. That belongs to phase 4,
+when the month runs in Rust end to end. Porting memos step by step now would
+be wasted, because the steps' boundaries go away then.
+
+**A fresh estimate.** This session ported and proved about 2,000 lines of
+TypeScript a working day in the firms' code, with its jitter, PREP and
+coverage. What is left of phase 3 is about 60,000 lines of engine TypeScript
+that the month runs, which is 30 to 40 working days. Phase 4 grows by about
+a week for the memos. In all: **phase 3 about seven to nine more weeks,
+phase 4 three weeks**, then phases 5 and 6 as planned. That is close to the
+first estimate (four to five months from phase 0), with the memos the one
+new item.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

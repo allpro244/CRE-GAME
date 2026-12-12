@@ -18,7 +18,6 @@ import { RankingsPage } from "@/ui/panels/RankingsPage";
 import { Industries } from "@/ui/panels/IndustriesView";
 import { LandPage, BrokersPage } from "@/ui/panels/MarketPage";
 import { BooksPage } from "@/ui/panels/BooksPage";
-import { NewsPage } from "@/ui/panels/NewsPage";
 import { SavesPage, SettingsPage, PrimerPage } from "@/ui/panels/MiscPages";
 import { LeasingPage } from "@/ui/panels/LeasingPage";
 import { DebtPage } from "@/ui/panels/DebtPage";
@@ -241,7 +240,6 @@ const PAGE_VIEW: Partial<Record<Page, ReactElement>> = {
   brokers: <BrokersPage />,
   industries: <Industries />,
   books: <BooksPage />,
-  news: <NewsPage />,
   saves: <SavesPage />,
   leasing: <LeasingPage />,
   debt: <DebtPage />,
@@ -357,7 +355,7 @@ function DeskTabs({ desk, page }: { desk: Desk; page: Page }) {
  * Refinance entry opens Debt and lands on "Loan by loan" — and is consumed
  * here, once, after the first scan finds it.
  */
-const OWN_VIEWS = new Set<Page>(["players", "news", "buildings", "economy"]);
+const OWN_VIEWS = new Set<Page>(["players", "buildings", "economy"]);
 const HEAD_SEL = ".page-section-head, .deal-head, .page-section";
 type Sec = { el: HTMLElement; label: string };
 

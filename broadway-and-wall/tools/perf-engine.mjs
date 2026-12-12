@@ -17,6 +17,9 @@ const { loadCity, appWhere } = await import(join(HERE, "city.mjs"));
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf("--" + n); return i >= 0 ? argv[i + 1] : d; };
 const YEARS = Number(flag("years", 22)), SAVE = flag("save", ""), FROM = flag("from", "");
+// --helpers N: the month with N helper threads pricing land (tools/month-helpers.mjs); the same months
+const HELPERS = Number(flag("helpers", 0));
+const helpers = HELPERS > 0 ? await (await import("./month-helpers.mjs")).monthHelpers(join(HERE, ".engine.mjs"), HELPERS) : null;
 const c = loadCity(0, E.normalizeParcels);
 const { parcels, bbls, adjacency } = c;
 let g = FROM ? deserialize(readFileSync(FROM)) : E.firstListings(E.newGame(550991, parcels, undefined, undefined, appWhere(c)), parcels, bbls);
@@ -27,9 +30,10 @@ for (let y = 0; y < YEARS; y++) {
   const t = performance.now();
   for (let m = 0; m < 12; m++) {
     if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
-    g = E.advanceMonth(g, parcels, bbls, adjacency);
+    g = helpers ? await E.advanceMonthWith(g, parcels, bbls, adjacency, helpers) : E.advanceMonth(g, parcels, bbls, adjacency);
   }
   const ms = (performance.now() - t) / 12;
   console.log(`year ${String(yr + 1).padStart(2)}  ${ms.toFixed(0).padStart(5)} ms/month  firms ${(g.rivals ?? []).filter((r) => r.failedM === undefined).length}/${(g.rivals ?? []).length}  built ${Object.keys(g.built ?? {}).length}`);
 }
 void m0;
+helpers?.close();

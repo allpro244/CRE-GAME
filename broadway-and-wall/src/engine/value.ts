@@ -3,7 +3,7 @@
 // the parcel record and the market state — no hidden multipliers.
 import type { ParcelRecord } from "@/data/types";
 import type { Condition, Econ, GameState, Holding, Sector, Tenant } from "./types";
-import { sameData, serviceSpec, START_YEAR, fundDepositsHeld, BUILT_CLASSES, CAP_PLAN_RATE, coShareOn } from "./types";
+import { memoCheck, sameData, serviceSpec, START_YEAR, fundDepositsHeld, BUILT_CLASSES, CAP_PLAN_RATE, coShareOn } from "./types";
 export { START_YEAR };
 import type { BuiltClass, UseMix } from "./types";
 import type { ConstructionQuote } from "./proforma";
@@ -1879,6 +1879,58 @@ function restampPf(pf: NonNullable<ReturnType<typeof developmentProForma>>, on: 
   if (pf.product) return undefined;
   const a = pf.asBuilt;
   return { ...pf, asBuilt: { ...rec, class: a.class, mix: a.mix, bldgArea: a.bldgArea, floors: a.floors, buildSpec: a.buildSpec } as ParcelRecord };
+}
+/**
+ * THE MONTH'S LAND PRICES, STRUCK ON OTHER CORES (perf, 2026-12-12; option 2
+ * step 1, ENGINE_SPEED_OPTIONS.md). A land price is a function of the lot and
+ * the land market and nothing else (the read-set `landPsfNow` checks), and
+ * the market holds still from the moment the firms' turn opens until the
+ * first deal of it closes. A late giant month priced ~4,600 lots there, one
+ * after another, ~15% of the month. So the month pauses as the firms' turn
+ * opens (sim.ts tickMonthSteps), helpers price the town's lots on a copy of
+ * that market, and the prices are put into the memo for the lots it does not
+ * hold yet: every read after it is the number the read would have struck.
+ *
+ * Helper side: every lot priced in a memo of its own, so nothing in this
+ * thread's memo is read or kept.
+ */
+export function landPricesFor(recs: readonly ParcelRecord[], econ: Econ): Float64Array {
+  const outer = swapLandMemo(null);
+  try {
+    const out = new Float64Array(recs.length);
+    for (let i = 0; i < recs.length; i++) out[i] = landPsfNow(recs[i], econ);
+    return out;
+  } finally { swapLandMemo(outer); }
+}
+/**
+ * Month side: the helpers' prices into the live memo, on the live market, for
+ * the lots that have none yet (a lot whose fields have moved since is a new
+ * entry and is priced when read). Under MEMO_CHECK every seeded price is
+ * struck again here and must be the same number.
+ */
+export function seedLandPrices(recs: readonly ParcelRecord[], econ: Econ, psf: Float64Array): number {
+  syncLandMemos(econ);
+  let n = 0;
+  for (let i = 0; i < recs.length; i++) {
+    const m = landMemoFor(recs[i], econ);
+    if (m.psf !== undefined) continue;
+    if (memoCheck.on) {
+      const own = readLand(recs[i], econ, false, LAND_CTX, m).psf;
+      if (!Object.is(own, psf[i])) throw new Error(`MEMO_CHECK land price ${recs[i].bbl}: ${psf[i]} from a helper, ${own} here`);
+    }
+    m.psf = psf[i];
+    n++;
+  }
+  return n;
+}
+/**
+ * The market a helper needs: the econ without the three registers no land
+ * read touches (the street's and the flats' rent rolls, and the history),
+ * ~0.45 MB of a ~7.7 MB econ on a late giant town.
+ */
+export function landMarketCopy(econ: Econ): Econ {
+  const { streetRolls: _a, flatRolls: _b, history: _c, ...rest } = econ as Econ & { streetRolls?: unknown; flatRolls?: unknown; history?: unknown };
+  return rest as Econ;
 }
 /** The entry for this lot under the current market, made fresh if its lot fields have moved. */
 function landMemoFor(rec: ParcelRecord, econ: Econ): LandMemoEntry {

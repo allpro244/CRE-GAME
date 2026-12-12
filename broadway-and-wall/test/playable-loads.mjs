@@ -86,7 +86,8 @@ for (const [ui, idleMs, shell] of [["classic", WAIT_MS, ".siderail"], ["next", M
   await send("Page.navigate", { url: "about:blank" });
   await send("Storage.clearDataForOrigin", { origin: "file://", storageTypes: "all" });
   await sleep(300);
-  await send("Page.navigate", { url: pathToFileURL(PLAYABLE).href + "?ui=" + ui });
+  // classic opens with two helper cores (state/simClient.ts helpersFor; option 2 step 1)
+  await send("Page.navigate", { url: pathToFileURL(PLAYABLE).href + "?ui=" + ui + (ui === "classic" ? "&helpers=2" : "") });
 
   // the setup screen, then a new game started on it
   const t0 = Date.now();
@@ -123,6 +124,15 @@ for (const [ui, idleMs, shell] of [["classic", WAIT_MS, ".siderail"], ["next", M
   // "ahead": the month was closed in the second sim worker while the page sat
   // (state/simClient.ts, #846) — off the page's thread all the same.
   if (where !== "worker" && where !== "ahead") done(1, `playable-loads: FAIL (${ui}) — the month ran on the ${where === "page" ? "page's thread (the sim worker failed)" : "page: no month closed"}`);
+  // THE HELPERS STARTED, AND THE MONTH CLOSED WITH THEM (option 2 step 1): a
+  // helper that failed to load or a month that waited on one that never
+  // answered would show here as no helpers or no month
+  if (ui === "classic") {
+    const helpers = (await send("Runtime.evaluate", { expression: "window.__sim?.helpers?.() ?? -1", returnByValue: true }))?.result?.value ?? -1;
+    if (helpers !== 2) done(1, `playable-loads: FAIL (${ui}) — asked for two helper cores, the page has ${helpers}`);
+    const helped = (await send("Runtime.evaluate", { expression: "window.__sim?.helped?.() ?? 0", returnByValue: true }))?.result?.value ?? 0;
+    if (!(helped >= 2)) done(1, `playable-loads: FAIL (${ui}) — the helpers started but answered ${helped} shard(s) of the month's land prices`);
+  }
   results.push(`${ui}: setup in ${setupS} s`);
 }
-done(0, `playable-loads: ok — ${results.join(", ")}; no exception through a new game in either interface, the month ran in the sim worker`);
+done(0, `playable-loads: ok — ${results.join(", ")}; no exception through a new game in either interface, the month ran in the sim worker (classic: with two helper cores)`);

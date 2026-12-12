@@ -2,7 +2,7 @@
 
 Written 2026-12-12 at the owner's request ("explore rewriting the code in C++
 or Rust and compare and contrast"). Measurements, not opinions; nothing here
-is built yet. Where the month's time goes and what has already been cut is in
+was built when it was written; option 2 step 1 has since landed (below). Where the month's time goes and what has already been cut is in
 `OPTIMIZATION_HANDOFF.md`.
 
 ## Where we are
@@ -62,6 +62,56 @@ market, best bid over appraisal, conserve, baseline, firm variety). It is a
 rebuild of the firm's month (COMPETITORS_STEP6_FIRM_MONTH.md is its shape):
 every write in `tickRivals` and `tickOffTape` becomes an intent. Size: weeks,
 in ~10-15 PRs, each landing behind a switch with the same-seed check.
+
+### Option 2, step 1 (landed 2026-12-12): land prices on helper cores
+
+Approved by the owner ("yes, start option 2"). Measured first, before any
+intents: of a late giant month's firms' turn, the biggest single cost was the
+land price — ~4,600 lots priced from scratch, one after another, once the
+market moved as the turn opened (`landPsfNow`, ~15% of the month). A land
+price is a function of the lot and the land market only, and that market
+holds still from the moment the firms' turn opens. So:
+
+- The month is a generator (`sim.ts tickMonthSteps`) that pauses once, as the
+  firms' turn opens. `advanceMonth` runs straight through it, exactly as
+  before; `advanceMonthWith(…, helpers)` / `advanceUntilAttentionWith` await
+  the helpers there.
+- At the pause the town's lots are dealt into shards: one is priced here
+  while the helpers price the rest on a copy of the land market (the econ
+  without the street and flat rolls and the history, ~0.45 MB). Their prices
+  go into the land memo for lots it does not hold yet (`value.ts
+  landPricesFor` / `seedLandPrices`). Only the prices travel (8 bytes a lot,
+  transferred): the residuals behind them would be 22 MB a month and buy
+  little more (880 of the 1,020 ms come from the price alone).
+- The browser: the page starts `min(7, cores − 3)` more sim workers as
+  helpers (`?helpers=off` / `?helpers=N`) and hands each lane's worker a port
+  to each (`state/simClient.ts helpersFor`). A helper that does not answer in
+  20 s is dropped and its lots are priced when read — the same numbers.
+
+**No behaviour change.** Checked: `test/helpers-determinism.mjs` (giant
+year 20, 3 months + a span, with `MEMO_CHECK=1` re-striking every price a
+helper hands over: identical), `test/worker-determinism.mjs` (real sim
+workers with two helpers vs the plain worker, 6 months + a Year span:
+identical), `tools/perf-identical.mjs`, `test/memo-purity.mjs`,
+`test/playable-loads.mjs` (the playable opens with two helpers and they
+answer the month's shards).
+
+**Measured** (giant, year 20, this 4-core machine): 6.68 s → 5.73 s a month
+with 3 helpers (−14%). With 7 helpers on 4 cores it is only −5% (the cores
+are oversubscribed), so on an 8-core desktop the expected cut is the same
+~14–15%: the prices take ~1.5 s on one core and ~0.2 s spread over eight.
+
+**What this says about the rest of option 2.** The cheap part was cheap
+because a land price needs only the lot and a 0.45 MB market. A firm's
+decision needs the firm, its book, its banks and the tape — in practice the
+whole 31 MB state — and each helper would be sent its own copy every month:
+~0.1 s of the month's thread per helper to send (7 helpers: ~0.7 s) and
+~0.3 s to rebuild on each. Against the ~3.4 s of the firms' turn left after
+this step, that is ~1.4–1.5x at best on 8 cores, not the 1.7–1.9x estimated
+above, and it still needs the behaviour change. The next exact candidates
+are more of the same kind (prices with small inputs struck at a pause: the
+land reads before the firms' turn, the class surveys); they are worth a few
+per cent each.
 
 ## 2. Rewriting the engine in Rust or C++
 

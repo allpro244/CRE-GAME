@@ -48,3 +48,39 @@ jobs:
       - name: old readers (step 10 ratchet, no file reads the old firm traits more than it did)
         working-directory: broadway-and-wall
         run: node tools/old-readers.mjs --check
+      - name: the committed Rust engine build matches its sources (no Rust needed; the rust job rebuilds it)
+        working-directory: broadway-and-wall
+        run: node tools/engine-rs.mjs --check
+
+  # THE RUST ENGINE (RUST_PORT_PLAN.md): its tests, and its WebAssembly rebuilt
+  # and compared byte for byte with the committed one (src/engine-rs/pkg/).
+  # Beside the smoke job, not in it: the toolchain and the build are cached.
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.rustup/toolchains
+            broadway-and-wall/engine-rs/target
+          key: rust-${{ hashFiles('broadway-and-wall/engine-rs/Cargo.lock', 'broadway-and-wall/engine-rs/rust-toolchain.toml') }}
+          restore-keys: rust-
+      - name: toolchain (engine-rs/rust-toolchain.toml) and wasm-bindgen
+        working-directory: broadway-and-wall/engine-rs
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          wasm-bindgen --version 2>/dev/null | grep -q 0.2.100 || cargo install wasm-bindgen-cli --version 0.2.100 --locked --force
+      - name: cargo test
+        working-directory: broadway-and-wall/engine-rs
+        run: cargo test --release --locked
+      - name: the committed WebAssembly is this build
+        working-directory: broadway-and-wall
+        run: node tools/engine-rs.mjs --verify

@@ -10779,7 +10779,7 @@ export class RealCityLayer {
   }
 
   /** The forms this lot takes at this height, measured against the plain block (the Build desk's Form row in the browser). */
-  formsOn(bbl: string, floors: number, cov: number, cls: string, year: number): { key: string; name: string; blurb: string; retained: number; skin: number }[] {
+  formsOn(bbl: string, floors: number, cov: number, cls: string, year: number): { key: string; name: string; blurb: string; retained: number; skin: number; plan: number[][][]; foot: number[][] }[] {
     const lot = this.siteRing(bbl, this.deeds);
     if (!lot) return [];
     let cx = 0, cy = 0;
@@ -10787,8 +10787,19 @@ export class RealCityLayer {
     cx /= lot.length; cy /= lot.length;
     if (this.siteKids.has(bbl)) [cx, cy] = ringCentroid(lot);
     const footprint = schemeFootprint(lot, cov, [cx, cy]) as P2[];
-    return formsFor({ bbl, footprint, lotRing: lot, hM: Math.max(3, floors * 3.55), year, klass: cls, floors })
-      .map((f: { key: string; name: string; blurb: string; retained: number; skin: number }) => ({ key: f.key, name: f.name, blurb: f.blurb, retained: f.retained, skin: f.skin }));
+    const hM = Math.max(3, floors * 3.55);
+    // THE PLAN FROM ABOVE, for the studio's form cards (DESIGN_PANEL_PLAN D5):
+    // every tier standing at six tenths of the height, so a court, an L or two
+    // towers read as what they are; a side view draws them as the block
+    const r2 = (r: P2[]) => r.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+    type T = { ring: P2[]; base: number; top: number };
+    return formsFor({ bbl, footprint, lotRing: lot, hM, year, klass: cls, floors })
+      .map((f: { key: string; name: string; blurb: string; retained: number; skin: number; tiers: T[] }) => {
+        const z = hM * 0.6;
+        let at = f.tiers.filter((t) => t.base <= z && t.top > z);
+        if (!at.length) at = f.tiers.slice(-1);
+        return { key: f.key, name: f.name, blurb: f.blurb, retained: f.retained, skin: f.skin, plan: at.map((t) => r2(t.ring)), foot: r2(footprint) };
+      });
   }
 
   /**

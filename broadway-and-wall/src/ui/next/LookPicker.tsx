@@ -13,7 +13,7 @@
  * Every option is shown; one this building cannot take is greyed with the reason.
  * Apart from the form, nothing priced reads the look: the 3D model draws it.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { FACADE_STYLES, FACADE_GROUPS, TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, secondChoicesFor, type FacadeGroup } from "@/map/real/RealCity";
 import { useStore } from "@/state/store";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/map/real/signature";
@@ -71,6 +71,12 @@ export function Chip({ on, onClick, children, title, disabled, tab }: { on: bool
     </button>
   );
 }
+
+/** The one word for "the street decides" (DESIGN_PANEL_PLAN D1: it was Auto, Fits the street, Shopfronts…). */
+export const STREETS = "Street's choice";
+
+/** The parts of the look, each a tab of the studio's Design panel (DESIGN_PANEL_PLAN D3). */
+export type LookPart = "facade" | "sky" | "details";
 
 /** One part of a step: a heading, what is chosen now, and its choices. */
 export function Sec({ title, note, children }: { title: string; note?: React.ReactNode; children: React.ReactNode }) {
@@ -166,14 +172,19 @@ export function StepsRow({ site, design, setDesign, product }: { site: StackSite
   );
 }
 
-export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product, onDesign, withForm = false }: {
+export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product, onDesign, withForm = false, part, groundTop }: {
   bbl: string; design: BuildingDesign; floors: number; cov: number; cls: string; shops: boolean; year: number;
   /** a product (warehouse, strip centre…) takes a facade only */
   product: boolean;
   onDesign: (d: BuildingDesign) => void;
   /** show the setback forms here (the full desk shows them under Size) */
   withForm?: boolean;
+  /** one part only (the studio's Design tabs); every part, the landmark included, when left out */
+  part?: LookPart;
+  /** a priced choice shown at the head of Ground floor (the studio's shops or no shops) */
+  groundTop?: ReactNode;
 }) {
+  const show = (k: LookPart) => !part || part === k;
   const setDesign = (patch: Partial<BuildingDesign>) => {
     const nd = { ...design, ...patch } as BuildingDesign;
     for (const k of Object.keys(nd) as (keyof BuildingDesign)[]) if (nd[k] === undefined) delete nd[k];
@@ -246,10 +257,10 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
           <StepsRow site={{ bbl, floors, cov, year, cls }} design={design} setDesign={onDesign} product={product} />
         </Sec>
       )}
-      <Sec title="Facade" note={styleNow ? `${styleNow.name} · ${styleNow.era}` : "Chosen by the period and the block"}>
+      {show("facade") && <Sec title="Facade" note={styleNow ? `${styleNow.name} · ${styleNow.era}` : "Chosen by the period and the block"}>
         <div className="bd-seg" role="radiogroup" aria-label="Facade">
           <button type="button" role="radio" aria-checked={!showCatalogue} className={"bd-seg-b" + (!showCatalogue ? " on" : "")}
-            title="Period and block" onClick={() => { setPicking(false); pickFacade(undefined); }}>Fits the street</button>
+            title="Period and block" onClick={() => { setPicking(false); pickFacade(undefined); }}>{STREETS}</button>
           <button type="button" role="radio" aria-checked={showCatalogue} className={"bd-seg-b" + (showCatalogue ? " on" : "")} onClick={() => setPicking(true)}>Choose a facade</button>
         </div>
         {showCatalogue && <>
@@ -290,21 +301,23 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
             </div>
           </>}
         </>}
-      </Sec>
+      </Sec>}
       {!product && <>
-        <Sec title="Ground floor" note={design.base ? BASES.find((b) => b.key === design.base)?.blurb : shops ? "Shopfronts along the street" : "What the street does at this height"}>
+        {show("sky") && <Sec title="Ground floor" note={design.base ? BASES.find((b) => b.key === design.base)?.blurb : shops ? "Shopfronts along the street" : "What the street does at this height"}>
+          {groundTop}
+          {groundTop && <div className="bd-sub-h">Its look</div>}
           <div className="bd-opts">
-            <Chip on={!design.base} onClick={() => setDesign({ base: undefined })}>{shops ? "Shopfronts" : "Auto"}</Chip>
+            <Chip on={!design.base} title={shops ? "Shopfronts along the street" : undefined} onClick={() => setDesign({ base: undefined })}>{STREETS}</Chip>
             {BASES.map((b) => { const why = baseWhy(b); return <Chip key={b.key} on={design.base === b.key} disabled={!!why} title={why ? `${b.blurb} · ${why}` : b.blurb} onClick={() => setDesign({ base: b.key })}>{b.name}</Chip>; })}
           </div>
-        </Sec>
-        <Sec title="Depth" note={design.depth ? DEPTHS.find((d) => d.key === design.depth)?.blurb : "What the facade's period stands out of the wall"}>
+        </Sec>}
+        {show("details") && <Sec title="Depth" note={design.depth ? DEPTHS.find((d) => d.key === design.depth)?.blurb : "What the facade's period stands out of the wall"}>
           <div className="bd-opts">
-            <Chip on={!design.depth} onClick={() => setDesign({ depth: undefined })}>Auto</Chip>
+            <Chip on={!design.depth} onClick={() => setDesign({ depth: undefined })}>{STREETS}</Chip>
             {DEPTHS.map((d) => { const why = floors < d.minFloors ? `Needs ${d.minFloors}+ floors` : undefined; return <Chip key={d.key} on={design.depth === d.key} disabled={!!why} title={why ? `${d.blurb} · ${why}` : d.blurb} onClick={() => setDesign({ depth: d.key })}>{d.name}</Chip>; })}
           </div>
-        </Sec>
-        <Sec title="Second material" note={glassFront ? "A curtain wall is one material" : design.second ? SECOND_ATS.find((a) => a.key === design.second!.at)?.blurb : "One material, as the facade is"}>
+        </Sec>}
+        {show("details") && <Sec title="Second material" note={glassFront ? "A curtain wall is one material" : design.second ? SECOND_ATS.find((a) => a.key === design.second!.at)?.blurb : "One material, as the facade is"}>
           <div className="bd-pair">
             <span className="bd-pair-k">Where</span>
             <div className="bd-opts">
@@ -323,22 +336,22 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
               {secondShown.map((m) => <Chip key={m} on={design.second!.facade === m} onClick={() => setDesign({ second: { ...design.second!, facade: m } })}>{matName(m)}</Chip>)}
             </div>
           </div>}
-        </Sec>
-        <Sec title="Corners" note={design.corner ? CORNERS.find((c) => c.key === design.corner)?.blurb : "As the street turns them, mostly square. For a glass corner: Second material, Corners"}>
+        </Sec>}
+        {show("details") && <Sec title="Corners" note={design.corner ? CORNERS.find((c) => c.key === design.corner)?.blurb : "As the street turns them, mostly square. For a glass corner: Second material, Corners"}>
           <div className="bd-opts">
-            <Chip on={!design.corner} title="As the street turns its corners" onClick={() => setDesign({ corner: undefined })}>Auto</Chip>
+            <Chip on={!design.corner} title="As the street turns its corners" onClick={() => setDesign({ corner: undefined })}>{STREETS}</Chip>
             {CORNERS.map((c) => {
               const why = floors < c.minFloors ? `Needs ${c.minFloors}+ floors`
                 : streetLandmark ? "The landmark form sets its own corners"
                 : c.key === "tower" && fits && !fits.includes("corner:tower") ? "No corner here is square with two fronts long enough for a tower" : undefined;
               return <Chip key={c.key} on={design.corner === c.key} disabled={!!why} title={why ? `${c.blurb} · ${why}` : c.blurb} onClick={() => setDesign({ corner: c.key })}>{c.name}</Chip>; })}
           </div>
-        </Sec>
-        <Sec title="Roof and crown" note={topNow === "auto" ? "What the street does at this height" : tops.find((o) => o.id === topNow)?.name ?? (design.signature ? "Set by the landmark" : undefined)}>
+        </Sec>}
+        {show("sky") && <Sec title="Roof and crown" note={topNow === "auto" ? "What the street does at this height" : tops.find((o) => o.id === topNow)?.name ?? (design.signature ? "Set by the landmark" : undefined)}>
           <div className="bd-pair">
             <span className="bd-pair-k">Roof</span>
             <div className="bd-opts">
-              <Chip on={topNow === "auto"} onClick={() => setDesign({ roof: undefined, crown: undefined, signature: undefined })}>Auto</Chip>
+              <Chip on={topNow === "auto"} onClick={() => setDesign({ roof: undefined, crown: undefined, signature: undefined })}>{STREETS}</Chip>
               {tops.filter((o) => o.id.startsWith("roof:")).map((o) => <Chip key={o.id} on={topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>{o.name}</Chip>)}
             </div>
           </div>
@@ -348,8 +361,8 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
               {tops.filter((o) => o.id.startsWith("crown:")).map((o) => <Chip key={o.id} on={topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>{o.name}</Chip>)}
             </div>
           </div>
-        </Sec>
-        <Sec title="Landmark tower" note={design.signature ? landmarks.find((f) => f.key === design.signature)?.blurb : floors >= SIGNATURE_MIN_FLOORS ? "A signature form replaces the roof and crown" : `${landmarks.length} forms, from ${SIGNATURE_MIN_FLOORS} floors`}>
+        </Sec>}
+        {!part && <Sec title="Landmark tower" note={design.signature ? landmarks.find((f) => f.key === design.signature)?.blurb : floors >= SIGNATURE_MIN_FLOORS ? "A signature form replaces the roof and crown" : `${landmarks.length} forms, from ${SIGNATURE_MIN_FLOORS} floors`}>
           {floors >= SIGNATURE_MIN_FLOORS ? (
             <div className="bd-opts">
               <Chip on={!design.signature} onClick={() => setDesign({ signature: undefined })}>None</Chip>
@@ -359,18 +372,18 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
                 onClick={() => setDesign({ signature: f.key, crown: undefined, roof: undefined })}>{f.name}</Chip>; })}
             </div>
           ) : <div className="bd-empty">{`Needs ${SIGNATURE_MIN_FLOORS}+ floors`}</div>}
-        </Sec>
-        <Sec title="Trim" note={design.trim === undefined ? "Matches the facade" : TRIM_PAINTS[design.trim]?.name}>
+        </Sec>}
+        {show("details") && <Sec title="Trim" note={design.trim === undefined ? "Matches the facade" : TRIM_PAINTS[design.trim]?.name}>
           <div className="bd-paints" role="radiogroup" aria-label="Trim">
             <button type="button" role="radio" aria-checked={design.trim === undefined} className={"bd-paint auto" + (design.trim === undefined ? " on" : "")} title="Matches the facade" onClick={() => setDesign({ trim: undefined })}>
-              <span className="bd-paint-dot" aria-hidden /><span className="bd-paint-name">Auto</span>
+              <span className="bd-paint-dot" aria-hidden /><span className="bd-paint-name">{STREETS}</span>
             </button>
             {TRIM_PAINTS.map((p, i) => (
               <button key={p.name} type="button" role="radio" aria-checked={design.trim === i} className={"bd-paint" + (design.trim === i ? " on" : "")} title={p.name} onClick={() => setDesign({ trim: i })}>
                 <span className="bd-paint-dot" style={{ background: paintCss(p.rgb) }} aria-hidden /><span className="bd-paint-name">{p.name}</span>
               </button>))}
           </div>
-        </Sec>
+        </Sec>}
       </>}
     </div>
   );

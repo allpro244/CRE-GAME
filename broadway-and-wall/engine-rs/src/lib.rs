@@ -99,13 +99,14 @@ pub fn keys_replay(ops: &str) -> String {
 }
 
 /// For the parity tests: a formatter over many numbers, one result per line.
-/// `op`: "string", "fixed" (with `digits`), "locale".
+/// `op`: "string", "fixed" (with `digits`), "locale", "precision" (with `digits`).
 #[wasm_bindgen]
 pub fn fmt_batch(op: &str, xs: &[f64], digits: u32) -> String {
     let f = |x: f64| match op {
         "string" => fmt::number_to_string(x),
         "fixed" => fmt::to_fixed(x, digits),
         "locale" => fmt::to_locale_string(x),
+        "precision" => fmt::to_precision(x, digits),
         _ => panic!("fmt_batch: no formatter {op}"),
     };
     xs.iter().map(|&x| f(x)).collect::<Vec<_>>().join("\n")

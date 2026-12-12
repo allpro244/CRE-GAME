@@ -46,7 +46,7 @@ export function rng_channel_seed(seed: number, ch: string): number;
 export function keys_replay(ops: string): string;
 /**
  * For the parity tests: a formatter over many numbers, one result per line.
- * `op`: "string", "fixed" (with `digits`), "locale".
+ * `op`: "string", "fixed" (with `digits`), "locale", "precision" (with `digits`).
  */
 export function fmt_batch(op: string, xs: Float64Array, digits: number): string;
 /**

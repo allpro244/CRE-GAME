@@ -150,6 +150,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
         const cmp = (name, want, got) => report(`fmt: ${name} ${label}`, firstDifference(want, got.split("\n"), `x`), want.length);
         cmp("String(x)", arr.map((x) => String(x)), rs.fmt_batch("string", xs, 0));
         for (const dgt of [0, 1, 2, 3, 4, 5, 6, 20]) cmp(`toFixed(${dgt})`, arr.map((x) => x.toFixed(dgt)), rs.fmt_batch("fixed", xs, dgt));
+        for (const dgt of [1, 2, 3, 5, 8, 12, 17, 21, 30]) cmp(`toPrecision(${dgt})`, arr.map((x) => x.toPrecision(dgt)), rs.fmt_batch("precision", xs, dgt));
         cmp("toLocaleString()", arr.map((x) => x.toLocaleString()), rs.fmt_batch("locale", xs, 0));
         cmp('toLocaleString("en-US")', arr.map((x) => x.toLocaleString("en-US")), rs.fmt_batch("locale", xs, 0));
       }

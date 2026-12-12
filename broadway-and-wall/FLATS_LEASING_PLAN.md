@@ -109,6 +109,21 @@ that assessor count — two flat counts for one building.
   high budgets as a rate, asks them, and holds the ask while every later
   lead is under it. The street's small blocks run on this today.
 
+- **C. Renters toured buildings, not listings, and paid any premium their
+  list allowed** (addressed 2026-12-12, `households.ts`). A block was on a
+  shortlist by its appeal alone, so a walk-up with one flat free was toured as
+  often as a block with a hundred, and a renter who saw no other free flat
+  signed up to its budget. Now each block is drawn per flat it lists, and a
+  renter neither signs nor tells a landlord it would pay more than the going
+  rate (`flatComps`) plus a month's rent of searching. Measured (seeds 0-3,
+  months 24-60, the player holding only blocks under 20k sf): asking 50% over
+  market went from 1.09x the income at market to 0.35x; the street's asks over
+  their market rent, by block size, went from 0.43-1.23 to 0.98-1.03 (seeds
+  0-1, month 48), so `useRentPsfYr` is what flats let for at any size (A, B).
+  No player, 15 years: flats vacancy 2.5-3.3% (was 3-7.5%); the real rent
+  index dips 5-15% in the first three years, then recovers (0.96 and 1.10 at
+  year 15, seeds 0-1).
+
 ## How it is checked
 
 - `/tmp` probe re-run: whole flats every month; with no pace (PR 5) the

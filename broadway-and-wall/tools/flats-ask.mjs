@@ -1,7 +1,7 @@
 // FLATS AT AN ASK OVER THE MARKET: buy blocks of flats, set each one's ask to
 // +0/+25/+50/+100% of the market, and watch occupancy, the city's flat vacancy,
 // and the rent the roll signs at against the market rent the file shows.
-//   CITY_SEEDS=1 SEED=0 MONTHS=36 node tools/flats-ask.mjs
+//   CITY_SEEDS=1 SEED=0 MONTHS=36 [N=8] [MAXK=20] node tools/flats-ask.mjs
 import * as E from "../test/.engine.mjs";
 import { loadCity } from "../test/city.mjs";
 
@@ -15,6 +15,8 @@ const mine = [];
 for (const l of [...g.listings]) {
   const r = E.resolveRec(parcels, g, l.bbl);
   if (!r || !((E.mixOf(r).multifamily ?? 0) >= 0.5)) continue;
+  // MAXK=20: only blocks of under 20k sf of flats (the small blocks), so the player's own big empty blocks do not move the town
+  if (process.env.MAXK && E.useRentableSf(r, "multifamily") >= +process.env.MAXK * 1000) continue;
   const b = E.buyListing(g, parcels, l.bbl, "cash", 1);
   if (!b.err) { g = b.s; mine.push(l.bbl); }
   if (mine.length >= +(process.env.N ?? 8)) break;

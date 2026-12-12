@@ -569,6 +569,24 @@ owner retires the HTML file, the WebAssembly build goes with it.
 - Every PR is small, starts from the latest main, and lands by PR.
 - The engine's standing rules (CLAUDE.md: no fake numbers, the ledger, the
   conserve gate) are unchanged; a port moves code, not economics.
+- **Keep CI's Rust job inside its time limit (owner, 2026-12-12).** Compiling
+  is not the cost: on CI, `cargo test` takes ~11–13 s with the build cached.
+  The parity replays are the cost, and their step labels understate them.
+  On main's run 48994079784 the job took ~13.5 min of its
+  `timeout-minutes: 20`:
+  - "the month's steps in Rust… (phase 3; ~2 min)" took **9.5 min**;
+  - "the game state typed in Rust… (phase 2; ~1 min)" took **2.6 min**.
+
+  Every subsystem ported in phase 3 adds replay, so this job runs out of time
+  partway through phase 3 unless it is managed. Before a PR adds a replay:
+  1. Time the job.
+  2. Keep it under ~15 min.
+  3. Make each step's label say its measured time.
+  4. If it does not fit, split the job into parallel jobs, cut the per-PR
+     replay to the subsystem the PR touches, or move the full replay to the
+     nightly suite (`full.yml`).
+
+  Never raise the timeout to make room, and never drop a parity proof.
 
 ## What the owner approves now
 

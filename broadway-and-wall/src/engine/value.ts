@@ -82,6 +82,8 @@ export function zoneUseBar(
  * with the harnesses and not smuggled in behind this one.
  */
 const DEMAND_GAMMA = 1.05;   // must match DEMAND_GAMMA in src/citygen/build.mjs [K: a display shape, no source]
+/** DEMAND_GAMMA under its own name (lotcode.ts exports one too, and the bundle keeps neither) */
+export const VALUE_DEMAND_GAMMA = DEMAND_GAMMA;
 export function demandIdx(demandScore: number): number {
   // One-entry memo: the pro forma asks this of the same lot dozens of times in
   // a row, and a pow is the whole cost. Pure, so the number cannot change.
@@ -297,7 +299,7 @@ export function plateEfficiency(plateSf: number): number {
 // gets you an office or an industrial site, and not necessarily a residential
 // one, which is a decision rather than a bonus.
 // [K: judgement, no source found.]
-const PLATE_RENT_BETA: Partial<Record<BuiltClass, number>> = {
+export const PLATE_RENT_BETA: Partial<Record<BuiltClass, number>> = {
   office: 0.07, retail: 0.05, industrial: 0.08, multifamily: 0,
 };
 export function plateOf(rec: { bldgArea: number; floors: number }): number {
@@ -2959,7 +2961,7 @@ function condMult(c: Condition): number {
  * life company's "good", the desk's repairs holdback).
  * [D: midpoints of COND_BANDS — 0-0.34, 0.34-0.52, 0.52-0.78, and 0.78-0.95 for good.]
  */
-const COND_CENTRE: Record<Condition, number> = { obsolete: 0.17, worn: 0.43, standard: 0.65, good: 0.865 };
+export const COND_CENTRE: Record<Condition, number> = { obsolete: 0.17, worn: 0.43, standard: 0.65, good: 0.865 };
 const COND_PTS = new Map<Record<Condition, number>, [number, number][]>();
 function condLerp(idx: number, table: Record<Condition, number>): number {
   // The four points are the table's, laid out once per table (both are constants).
@@ -3206,6 +3208,8 @@ const LOC_SPREAD: Record<BuiltClass, { exp: number; max: number; min: number }> 
   // makes the spread 1.6x: the last mile still earns its premium.
   industrial:  { exp: 0.82, max: 1.55, min: 0.95 },
 };
+/** LOC_SPREAD under its own name (credit.ts exports a LOC_SPREAD too, and the bundle keeps neither) */
+export const LOC_RENT_SPREAD = LOC_SPREAD;
 
 export function marketRentPsfYr(rec: ParcelRecord, econ: Econ, condition: Condition, condIdx?: number): number {
   if (rec.class === "land") return 0;

@@ -1393,12 +1393,12 @@ export function fundJobs(s: GameState, parcels?: ParcelTable) {
     // failed sub cost money, the contingency first, then the job's budget;
     // weather, inspections and the sub cost months. A firm's job bought no
     // guaranteed maximum price, so it carries the change orders whole, as a
-    // player's cost-plus job does. Its own stream ("sites"), so the player's
+    // player's cost-plus job does. On the firms' stream ("rivals"), so the player's
     // draws are not reordered by how many jobs the street has.
     if ((j.cost ?? 0) > 0 && j.deliverM > s.month) {
       const span = Math.max(1, j.deliverM - j.startM);
       const t1 = Math.min(1, (s.month - j.startM + 1) / span);
-      const ev = siteRisk(s, t1 * t1 * (3 - 2 * t1), false, "sites");
+      const ev = siteRisk(s, t1 * t1 * (3 - 2 * t1), false, "rivals");
       if (ev && ev.frac > 0) {
         const extra = Math.round((j.cost ?? 0) * ev.frac);
         const fromC = Math.min(Math.max(0, j.contingency ?? 0), extra);

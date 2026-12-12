@@ -71,6 +71,30 @@ const TABLES = [
   ["ANCHORED_LOT_MIN_SF", E.ANCHORED_LOT_MIN_SF],
   ["ANCHOR_RADII", E.ANCHOR_RADII],
   ["MARKET_NORM_SF", E.MARKET_NORM_SF],
+  // value.ts: a building's rent and occupancy (useRentPsfYr, useOccupancy)
+  ["PLATE_RENT_BETA", E.PLATE_RENT_BETA],
+  ["SPEC_RENT_SLOPE", E.SPEC_RENT_SLOPE],
+  ["SCORE_LOC_WEIGHT", E.SCORE_LOC_WEIGHT],
+  ["CONDITION_RENT_MULT", E.CONDITION_RENT_MULT],
+  ["COND_CENTRE", E.COND_CENTRE],
+  ["LOC_SPREAD_EXP", Object.fromEntries(Object.entries(E.LOC_RENT_SPREAD).map(([k, v]) => [k, v.exp]))],
+  ["LOC_SPREAD_MAX", Object.fromEntries(Object.entries(E.LOC_RENT_SPREAD).map(([k, v]) => [k, v.max]))],
+  ["LOC_SPREAD_MIN", Object.fromEntries(Object.entries(E.LOC_RENT_SPREAD).map(([k, v]) => [k, v.min]))],
+  ["REF_SHOP_DEPTH_FT", E.REF_SHOP_DEPTH_FT],
+  ["SHOP_DEPTH_FT", Object.fromEntries(Object.entries(E.PRODUCT_TYPES).filter(([, p]) => p.shopDepthFt).map(([k, p]) => [k, p.shopDepthFt]))],
+  ["PRODUCT_KEYS", E.PRODUCT_KEYS],
+  ["DEMAND_GAMMA", E.VALUE_DEMAND_GAMMA],
+  // demand.ts (tickDemand) and the city's public works (citygov.ts cityFundsWork)
+  ...Object.entries(E.DEMAND_K),
+  ["TRADE_AFFINITY", E.TRADE_AFFINITY],
+  ["WORK_KIND_LO", Object.fromEntries(Object.entries(E.WORK_KINDS).map(([k, v]) => [k, v.lo]))],
+  ["WORK_KIND_SPAN", Object.fromEntries(Object.entries(E.WORK_KINDS).map(([k, v]) => [k, v.span]))],
+  ["WORK_KIND_SIGMA", Object.fromEntries(Object.entries(E.WORK_KINDS).map(([k, v]) => [k, v.sigma]))],
+  ["WORK_KIND_BUILD_M", Object.fromEntries(Object.entries(E.WORK_KINDS).map(([k, v]) => [k, v.buildM]))],
+  ["WORK_COST", E.WORK_COST],
+  // beliefs.ts (tickBeliefs)
+  ...Object.entries(E.BELIEFS_K),
+  ["WORK_CITY_SHARE", E.WORK_CITY_SHARE],
   ["SHED_MARGIN", E.SHED_MARGIN],
   ["Z_RHO", E.Z_RHO],
   ["Z_SIG", E.Z_SIG],
@@ -194,6 +218,19 @@ const TABLES = [
   // the nation's spending and the rest of the world, one constant a field (DEM_C0, ROW_RHO, ...)
   ...Object.entries(E.DEM).map(([k, v]) => [`DEM_${k}`, v]),
   ...Object.entries(E.ROW).map(([k, v]) => [`ROW_${k}`, v]),
+  // firmMind.ts: a firm's founding mind (foundMind), the capital table by field (a missing hold or life is [])
+  ...["basis", "premium", "ltv", "hold", "life", "build", "plans", "land", "worn"].map((f) => [`CAPITAL_${f.toUpperCase()}`, Object.fromEntries(Object.entries(E.MIND_K.CAPITAL).map(([k, row]) => [k, row[f] ?? []]))]),
+  ["GC_FEE", E.MIND_K.GC_FEE],
+  ["MIND_GIVEN", E.MIND_K.GIVEN],
+  ["MIND_SURNAME", E.MIND_K.SURNAME],
+  ["MIND_ROLES", E.MIND_K.ROLES],
+  ["MIND_FROM", E.MIND_K.FROM],
+  ["AGE_MIN", E.MIND_K.AGE_MIN],
+  ["AGE_MEAN", E.AGE_MEAN],
+  ["AGE_SD", E.AGE_SD],
+  ["RETIRE_AGE", E.RETIRE_AGE],
+  ["FORECAST_H_M", E.FORECAST_H_M],
+  ["GAP_CLOSE_YR", E.GAP_CLOSE_YR],
 ];
 for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
 

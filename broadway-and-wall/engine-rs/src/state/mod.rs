@@ -336,6 +336,7 @@ pub fn load_parcels(text: &str) -> Result<usize, String> {
     let n = t.len();
     PARCELS.with(|p| *p.borrow_mut() = Some(t));
     crate::month::lots::forget_table();
+    crate::month::demand::forget_table();
     Ok(n)
 }
 

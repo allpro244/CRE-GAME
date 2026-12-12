@@ -467,6 +467,35 @@ the month much. So:
   reference city has no vacant lot of 100,000 sf, so only the PREP's
   assembled site reaches the trade-area branch.
 
+- **Rent, the town's demand, the stamps and the firms' beliefs** (the PR
+  after): `engine-rs/src/month/rent.rs` ports value.ts's rent and occupancy
+  by use (`useRentPsfYr`, `useOccupancy`, `overallScore`, `locationRentMult`,
+  `streetLetShare` and what is under them), judged as a reader (`rentAll`).
+  `demand.rs` ports demand.ts `tickDemand` (the block model, employment, the
+  transit and park lines, the city's funding, civic lot takings and the voided
+  contract). `stamps.rs` ports `stampStockVintage` and `stampBands`;
+  `beliefs.rs` ports beliefs.ts `tickBeliefs` with credibility.ts. Constants
+  reach Rust through grouped exports (`DEMAND_K`, `BELIEFS_K`) and aliases
+  where two modules export one name (`LOC_RENT_SPREAD`, `VALUE_DEMAND_GAMMA`).
+  Finding, for the owner, not changed: in `stampBands` a delivered building
+  is read as its override, which has no demand score, so its location premium
+  is NaN and the TypeScript always skips it; the Rust skips delivered
+  buildings by name, to the same effect. Not reached by any replay: a voided
+  contract with an agreed deposit (no state has talks at that point), and the
+  rumour of a new line (it needs a line year within the replayed months).
+
+- **The firm's founding mind, its forecasts and its leasing edge** (the PR
+  after): `engine-rs/src/month/mind.rs` ports firmMind.ts `foundMind` /
+  `mindOf` (the capital table, the founding draws, the principals and their
+  ages, the fund's horizon) and plans.ts `ownTilt`; `forecasts.rs` ports
+  forecastRecord.ts `tickForecasts` and letRecord.ts `tickLetEdges` with
+  credibility.ts `credibilityFromSums`. The capital table reaches Rust one
+  field a table (`CAPITAL_PREMIUM`, ...; a missing hold or life is `[]`).
+  firmMind.ts `mindFlat` (every founding draw at its median) is a test
+  switch the game never turns on, and has no port. The PREP forgets minds on
+  every kind of capital, with founders, ages and dealt leverage, so a mind
+  founded in Rust is compared whole. 112 replays identical.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

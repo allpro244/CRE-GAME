@@ -38,6 +38,7 @@ pub mod team;
 pub mod rivalbook;
 pub mod firmend;
 pub mod rivaldebt;
+pub mod workout;
 pub mod rent;
 pub mod market;
 pub mod nation;
@@ -54,7 +55,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -331,6 +332,37 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             return ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>());
         }
+        // the balloon workout's pieces on every living firm (test/rs-step.mjs workoutParts)
+        "workoutParts" => return lots::with_parcels(|p| {
+            use workout as W;
+            use crate::state::JsNum;
+            let mut out: Vec<f64> = Vec::new();
+            let mut desks: Vec<String> = Vec::new();
+            out.push(W::extension_fee_pct(s, "nobody")); out.push(W::extension_bump_pct(s, "nobody"));
+            let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).collect();
+            for (k, &i) in live.iter().enumerate() {
+                let (noi, aum) = (s.rivals[i].markNoi.map_or(0.0, |x| x.0), s.rivals[i].aum.map_or(0.0, |x| x.0));
+                let names: Vec<String> = s.lenders.as_deref().unwrap_or(&[]).iter().map(|l| l.name.clone()).collect();
+                for n in &names {
+                    let b = |x: bool| if x { 1.0 } else { 0.0 };
+                    out.push(b(W::desk_will_extend(s, n, 20.0, None))); out.push(b(W::desk_will_extend(s, n, 50.0, None)));
+                    out.push(b(W::desk_will_extend(s, n, 50.0, Some((noi, noi * [0.5, 1.0, 2.0][k % 3])))));
+                    out.push(W::extension_fee_pct(s, n)); out.push(W::extension_bump_pct(s, n));
+                }
+                let mut snap = lots::TownSnap::new(s, p);
+                for b in s.rivals[i].bbls.clone() {
+                    desks.push(W::desk_for(s, &s.rivals[i], &b));
+                    if let Some(rec) = lots::resolve_rec(p, s, &mut snap, &b) { out.push(W::held_growth(s, &s.rivals[i], &rec, [0.02, 0.06, 0.0, -0.01][k % 4])); }
+                }
+                out.push(W::line_room(s, &s.rivals[i], aum, noi, aum * [0.0, 0.2, 0.9][k % 3]));
+                out.push(W::recall_share(s, &s.rivals[i])); out.push(W::recallable(s, &s.rivals[i]));
+                out.push(W::call_capital(s, i, [5e4, 2e5, 3e6, 1e9][k % 4]));
+                let r = &s.rivals[i];
+                out.push(r.cash.0); out.push(r.uncalled.map_or(-1.0, |x| x.0)); out.push(r.distributed.map_or(-1.0, |x| x.0)); out.push(r.distRecent.map_or(-1.0, |x| x.0));
+                out.push(W::extension_months(s));
+            }
+            ret(&(out.into_iter().map(JsNum).collect::<Vec<_>>(), desks))
+        }),
         // rivalDebt.ts markPayments and settleSale on every living firm (test/rs-step.mjs loanBookSettle)
         "loanBookSettle" => {
             use rivaldebt as D;

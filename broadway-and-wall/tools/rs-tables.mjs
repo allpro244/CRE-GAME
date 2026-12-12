@@ -220,8 +220,15 @@ const TABLES = [
   ...Object.entries(E.DEM).map(([k, v]) => [`DEM_${k}`, v]),
   ...Object.entries(E.ROW).map(([k, v]) => [`ROW_${k}`, v]),
   // firmMind.ts: a firm's founding mind (foundMind), the capital table by field (a missing hold or life is [])
-  ...["basis", "premium", "ltv", "hold", "life", "build", "plans", "land", "worn"].map((f) => [`CAPITAL_${f.toUpperCase()}`, Object.fromEntries(Object.entries(E.MIND_K.CAPITAL).map(([k, row]) => [k, row[f] ?? []]))]),
+  ...["basis", "premium", "ltv", "hold", "life", "build", "plans", "land", "worn", "pool"].map((f) => [`CAPITAL_${f.toUpperCase()}`, Object.fromEntries(Object.entries(E.MIND_K.CAPITAL).map(([k, row]) => [k, row[f] ?? []]))]),
   ["GC_FEE", E.MIND_K.GC_FEE],
+  // workout.ts: an extension's term and its terms by desk kind, healthy then stretched (fee, bump, paydown)
+  ["EXTENSION_M", E.EXTENSION_M],
+  ["EXT_TERMS", Object.fromEntries(Object.entries(E.EXT_TERMS).map(([k, v]) => [k, [...v.healthy, ...v.stretched]]))],
+  // credit.ts LOC_LTV; plans.ts FORECAST_SD_G; forecastRecord.ts FORECAST_PRIOR_N
+  ["LOC_LTV", E.LOC_LTV],
+  ["FORECAST_SD_G", E.FORECAST_SD_G],
+  ["FORECAST_PRIOR_N", E.FORECAST_PRIOR_N],
   ["MIND_GIVEN", E.MIND_K.GIVEN],
   ["MIND_SURNAME", E.MIND_K.SURNAME],
   ["MIND_ROLES", E.MIND_K.ROLES],

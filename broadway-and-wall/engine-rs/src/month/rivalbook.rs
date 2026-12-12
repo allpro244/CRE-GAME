@@ -41,7 +41,7 @@ pub fn prune_extensions(r: &mut Rival) {
     ext.0.retain(|(b, _)| r.bbls.contains(b));
     if ext.0.is_empty() { r.extendedTo = None; }
 }
-fn raw_eq(r: &Rival) -> f64 { r.aum.map_or(0.0, |v| v.0) - r.debt.0 + r.cash.0 }
+pub fn raw_eq(r: &Rival) -> f64 { r.aum.map_or(0.0, |v| v.0) - r.debt.0 + r.cash.0 }
 /// navOf
 pub fn nav_of(r: &Rival) -> f64 { max(0.0, round(raw_eq(r))) }
 const RECORD_YR_ROWS: usize = T::RECORD_YR_ROWS as usize;

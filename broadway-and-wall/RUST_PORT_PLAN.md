@@ -814,6 +814,19 @@ the month much. So:
   the player's (107 of 225 asks 19bp cheaper with the player holding five
   clean loans), and `originationCost` passed no record at all.
 
+- **The balloon workout's pieces** (step `workoutParts`, `workout.rs`):
+  workout.ts `deskCondition`, `deskWillExtend`, `extensionFeePct`,
+  `extensionBumpPct`, `extensionMonths` (the econ stream), and from
+  rivals.ts `deskFor` (hash32 over UTF-16), `recallShare`, `recallable`,
+  `callCapital` (with firmRecord.ts `noteFlow`) and `lineRoom` (its memo is
+  pure, so Rust works it out every time), and plans.ts `heldGrowth` /
+  `growthBelief` (with forecastRecord.ts `forecastLambda`). 130 replays
+  match on two seeds; on one seed 236 calls are answered, 799 firms find a
+  desk willing to extend and 510 have room on their line. What is left of
+  `tickMaturities` is its sale rungs (`duressOffer`, `listShortSale`), which
+  price the deed on a bid round of the town's firms (propmarket.ts
+  `forcedSalePrice`): that is the property market, item 6.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

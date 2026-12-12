@@ -40,9 +40,11 @@ type Span = ReturnType<typeof advanceUntilAttention>;
 let where: "worker" | "ahead" | "page" | "none" = "none";
 /** How long the page waited for the last month's state, ms (headless checks: window.__sim.waited()). */
 let waited = 0;
+/** Helper shards the month's workers report answered (state/simWorker.ts `helped`), the most any lane has said. */
+let helped = 0;
 /** Where the last month was closed: in the sim worker, ahead of time in the second worker, on the page, or none yet. */
 export const simWhere = () => where;
-if (typeof window !== "undefined") (window as unknown as { __sim?: { where: () => string; waited: () => number } }).__sim = { where: simWhere, waited: () => waited };
+if (typeof window !== "undefined") (window as unknown as { __sim?: { where: () => string; waited: () => number; helpers: () => number; helped: () => number } }).__sim = { where: simWhere, waited: () => waited, helpers: () => helperPool?.length ?? 0, helped: () => helped };
 
 function flagOff(name: string): boolean {
   try { return new URLSearchParams(location.search).get(name) === "off"; } catch { return false; }
@@ -66,6 +68,47 @@ function failAll(lane: Lane, why: unknown) {
   lane.waiting.clear();
 }
 
+/**
+ * HELPER CORES (option 2 step 1, ENGINE_SPEED_OPTIONS.md). A few more sim
+ * workers, started once and shared by both lanes, that price the town's lots
+ * as the firms' turn opens; the month is the same month with or without them
+ * (test/helpers-determinism.mjs). One per core left over after the page, the
+ * month's worker and the ahead worker, up to seven: on an 8-core, 16-thread
+ * desktop chip that is seven; on a 4-thread laptop, one. `?helpers=off` turns
+ * them off; `?helpers=N` asks for N.
+ */
+let helperPool: Worker[] | null = null;
+function helperCount(): number {
+  let asked: string | null = null;
+  try { asked = new URLSearchParams(location.search).get("helpers"); } catch { /* no page */ }
+  if (asked === "off") return 0;
+  if (asked !== null && Number.isFinite(Number(asked))) return Math.max(0, Math.min(15, Math.floor(Number(asked))));
+  const cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 2 : 2;
+  return Math.max(0, Math.min(7, cores - 3));
+}
+function helpersFor(w: Worker): void {
+  if (!helperPool) {
+    helperPool = [];
+    const n = helperCount();
+    for (let i = 0; i < n; i++) {
+      try {
+        const h = new SimWorker();
+        // a helper that fails is simply not there: the month's worker stops asking it when it goes quiet
+        h.onerror = (e) => { e.preventDefault?.(); };
+        helperPool.push(h);
+      } catch { break; }
+    }
+  }
+  if (!helperPool.length) return;
+  const ports: MessagePort[] = [];
+  for (const h of helperPool) {
+    const ch = new MessageChannel();
+    h.postMessage({ type: "helper", port: ch.port1 } satisfies SimRequest, [ch.port1]);
+    ports.push(ch.port2);
+  }
+  w.postMessage({ type: "helpers", ports } satisfies SimRequest, ports);
+}
+
 function getWorker(lane: Lane = main): Worker | null {
   if (lane.w !== undefined) return lane.w;
   if (typeof Worker === "undefined" || workerOff() || (lane === ahead && flagOff("simahead"))) { lane.w = null; return null; }
@@ -75,6 +118,7 @@ function getWorker(lane: Lane = main): Worker | null {
       const p = lane.waiting.get(e.data.id);
       if (!p) return;
       lane.waiting.delete(e.data.id);
+      if (e.data.helped !== undefined) helped = Math.max(helped, e.data.helped);
       if (e.data.err) p.fail(new Error(e.data.err));
       else p.ok(e.data);
     };
@@ -82,6 +126,7 @@ function getWorker(lane: Lane = main): Worker | null {
     // session; everything after runs on the page (or, for the ahead lane, not at all)
     w.onerror = (e) => { e.preventDefault?.(); lane.w = null; failAll(lane, e.message || "sim worker failed"); w.terminate(); };
     lane.w = w;
+    helpersFor(w);
   } catch {
     lane.w = null;
   }

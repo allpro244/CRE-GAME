@@ -21,16 +21,24 @@
  * test/worker-determinism.mjs runs this file under Node's worker_threads and
  * checks 24 months against the same months on one thread, byte for byte.
  */
-import { advanceMonth, advanceUntilAttention } from "@/engine/sim";
-import type { GameState } from "@/engine/types";
-import type { ParcelTable } from "@/data/types";
+import { advanceMonth, advanceMonthWith, advanceUntilAttention, advanceUntilAttentionWith, helperShards, type MonthHelpers } from "@/engine/sim";
+import { landPricesFor } from "@/engine/value";
+import type { Econ, GameState } from "@/engine/types";
+import type { ParcelRecord, ParcelTable } from "@/data/types";
 
 type Town = { id: number; parcels: ParcelTable; bbls: string[]; adjacency: Record<string, string[]> | null };
 export type SimRequest =
   | { type: "town"; town: Town }
   | { type: "month"; id: number; town: number; s: GameState }
-  | { type: "span"; id: number; town: number; s: GameState; cap: number; seen?: string[] };
-export type SimReply = { id: number; s?: GameState; span?: ReturnType<typeof advanceUntilAttention>; err?: string };
+  | { type: "span"; id: number; town: number; s: GameState; cap: number; seen?: string[] }
+  /** this worker is a helper: answer land-price asks on `port` (ENGINE_SPEED_OPTIONS.md, option 2 step 1) */
+  | { type: "helper"; port: MessagePort }
+  /** this worker closes months: these ports are helpers it may ask */
+  | { type: "helpers"; ports: MessagePort[] };
+type HelperAsk = { id: number; recs: ParcelRecord[]; econ: Econ };
+type HelperReply = { id: number; psf: Float64Array | null };
+/** `helped`: helper shards answered in this worker so far (option 2 step 1; the page shows it as __sim.helped()) */
+export type SimReply = { id: number; s?: GameState; span?: ReturnType<typeof advanceUntilAttention>; err?: string; helped?: number };
 
 let town: Town | null = null;
 
@@ -51,15 +59,68 @@ export function registerBuffers(s: GameState | undefined): ArrayBuffer[] {
   return [...out];
 }
 
-const post = (r: SimReply) => (self as unknown as Worker).postMessage(r, registerBuffers(r.s ?? r.span?.s));
+const post = (r: SimReply) => (self as unknown as Worker).postMessage({ ...r, helped: helperShards.answered }, registerBuffers(r.s ?? r.span?.s));
 
-self.onmessage = (e: MessageEvent<SimRequest>) => {
+/**
+ * HELPERS: the cores beside this one (option 2 step 1). The page starts a few
+ * more of these workers as helpers and hands this one a port to each. As the
+ * firms' turn opens the month asks them to price shards of the town's lots
+ * (sim.ts MonthHelpers); a helper that does not answer in time is dropped for
+ * the session and its lots are priced here when read — the same numbers.
+ */
+const HELPER_PATIENCE_MS = 20_000;
+let helpers: MonthHelpers | null = null;
+function helpersOver(ports: MessagePort[]): MonthHelpers | null {
+  const live = [...ports];
+  const waiting = new Map<number, (psf: Float64Array | null) => void>();
+  let ask = 0;
+  for (const p of live) {
+    p.onmessage = (e: MessageEvent<HelperReply>) => { const ok = waiting.get(e.data.id); waiting.delete(e.data.id); ok?.(e.data.psf); };
+  }
+  const h: MonthHelpers = {
+    n: live.length,
+    landPrices(i, recs, econ) {
+      const port = live[i % live.length];
+      if (!port) return Promise.resolve(null);
+      const id = ++ask;
+      return new Promise((ok) => {
+        const timer = setTimeout(() => {
+          if (!waiting.delete(id)) return;
+          // a helper that has gone quiet is not asked again
+          const k = live.indexOf(port);
+          if (k >= 0) { live.splice(k, 1); h.n = live.length; }
+          ok(null);
+        }, HELPER_PATIENCE_MS);
+        waiting.set(id, (psf) => { clearTimeout(timer); ok(psf); });
+        port.postMessage({ id, recs, econ } satisfies HelperAsk);
+      });
+    },
+  };
+  return live.length ? h : null;
+}
+function serveAsHelper(port: MessagePort) {
+  port.onmessage = (e: MessageEvent<HelperAsk>) => {
+    let psf: Float64Array | null = null;
+    try { psf = landPricesFor(e.data.recs, e.data.econ); } catch { psf = null; }
+    port.postMessage({ id: e.data.id, psf } satisfies HelperReply, psf ? [psf.buffer] : []);
+  };
+}
+
+self.onmessage = async (e: MessageEvent<SimRequest>) => {
   const m = e.data;
   if (m.type === "town") { town = m.town; return; }
+  if (m.type === "helper") { serveAsHelper(m.port); return; }
+  if (m.type === "helpers") { helpers = helpersOver(m.ports); return; }
   if (!town || town.id !== m.town) { post({ id: m.id, err: "town not loaded" }); return; }
+  const t = town;
   try {
-    if (m.type === "month") post({ id: m.id, s: advanceMonth(m.s, town.parcels, town.bbls, town.adjacency) });
-    else post({ id: m.id, span: advanceUntilAttention(m.s, town.parcels, town.bbls, town.adjacency, m.cap, m.seen) });
+    if (m.type === "month") {
+      post({ id: m.id, s: helpers ? await advanceMonthWith(m.s, t.parcels, t.bbls, t.adjacency, helpers) : advanceMonth(m.s, t.parcels, t.bbls, t.adjacency) });
+    } else {
+      post({ id: m.id, span: helpers
+        ? await advanceUntilAttentionWith(m.s, t.parcels, t.bbls, t.adjacency, m.cap, m.seen, helpers)
+        : advanceUntilAttention(m.s, t.parcels, t.bbls, t.adjacency, m.cap, m.seen) });
+    }
   } catch (err) {
     post({ id: m.id, err: String((err as Error)?.stack ?? err) });
   }

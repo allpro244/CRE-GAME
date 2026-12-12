@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Worker } from "node:worker_threads";
+import { MessageChannel, Worker } from "node:worker_threads";
 import { build } from "esbuild";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -105,6 +105,32 @@ const viaAhead = [];
     viaAhead.push(hash(s));
   }
 }
+// --- WITH HELPERS (option 2 step 1): a month worker handed ports to two
+// helper workers, wired as state/simClient.ts wires them; the helpers price
+// the town's lots as each firms' turn opens. The months must be the same.
+const w3 = new Worker(OUT);
+const helpersW = [new Worker(OUT), new Worker(OUT)];
+const waiting3 = new Map();
+w3.on("message", (r) => { const p = waiting3.get(r.id); waiting3.delete(r.id); p(r); });
+for (const x of [w3, ...helpersW]) x.on("error", (e) => { console.error("helper-lane worker error:", e); process.exit(1); });
+const ask3 = (msg) => new Promise((res) => { const id = ++seq; waiting3.set(id, res); w3.postMessage({ ...msg, id }); });
+{
+  const ports = helpersW.map((h) => { const ch = new MessageChannel(); h.postMessage({ type: "helper", port: ch.port1 }, [ch.port1]); return ch.port2; });
+  w3.postMessage({ type: "helpers", ports }, ports);
+}
+w3.postMessage({ type: "town", town: { id: 1, parcels, bbls, adjacency } });
+const viaHelpers = [];
+{
+  let s = g0;
+  for (let m = 0; m < MONTHS; m++) {
+    const r = await ask3({ type: "month", town: 1, s });
+    if (r.err) { console.error(r.err); process.exit(1); }
+    s = r.s;
+    viaHelpers.push(hash(s));
+  }
+}
+const spanH = await ask3({ type: "span", town: 1, s: g0, cap: 12, seen: [] });
+for (const x of [w3, ...helpersW]) await x.terminate();
 await w2.terminate();
 await w.terminate();
 ok(hash(g0) === g0Hash, "posting the state to the worker leaves the page's copy untouched");
@@ -135,6 +161,15 @@ const firstOffAhead = onPage.findIndex((h, i) => h !== viaAhead[i]);
 ok(firstOffAhead < 0, firstOffAhead < 0
   ? `${MONTHS} months closed across two workers with a dropped guess between them: every month byte-identical to one thread`
   : `${MONTHS} months across two workers with a dropped guess: first differs at month ${firstOffAhead + 1}`);
+// against the plain worker: both start cold (a fresh module), as the game's
+// workers do; one thread here runs warm after newGame, and on main that alone
+// differs (a memo from the opening served in month 1, filed 2026-12-12)
+const firstOffHelp = viaWorker.findIndex((h, i) => h !== viaHelpers[i]);
+ok(firstOffHelp < 0, firstOffHelp < 0
+  ? `${MONTHS} months closed with two helper workers pricing land: every month byte-identical to the plain worker`
+  : `${MONTHS} months with helpers: first differs from the plain worker at month ${firstOffHelp + 1}`);
+ok(spanH.span && spanW.span && hash(spanH.span.s) === hash(spanW.span.s) && spanH.span.months === spanW.span.months && spanH.span.reason === spanW.span.reason,
+  `a Year span with helpers: the plain worker's state, ${spanW.span?.months} months`);
 ok(spanW.span && hash(spanW.span.s) === hash(spanP.s) && spanW.span.months === spanP.months && spanW.span.reason === spanP.reason,
   `a Year span (cap 12), worker vs one thread: same state, ${spanP.months} months, stop "${spanP.reason ?? "none"}"`);
 console.log(`      seed ${SEED}, ${bbls.length} lots · ${(tPage / MONTHS).toFixed(0)} ms/month on one thread, ${(tWorker / MONTHS).toFixed(0)} ms/month round trip through the worker`);

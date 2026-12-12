@@ -8,10 +8,10 @@ import { ensureHolderLives, holderBasisMonth, holderKeepPlan } from "./holderLif
 import { distressTally } from "./history";
 import { stampBands } from "./bands";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { BuiltClass, Exit, GameState, Listing } from "./types";
+import type { BuiltClass, Econ, Exit, GameState, Listing } from "./types";
 import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe, coShareOn, mleg } from "./types";
 import { initEcon, initStreams, newsChance, tickEcon, stockFromParcels, RENT_BASE, restampOpeningHistory } from "./market";
-import { leaveDeedCond, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue, disclosureFor } from "./value";
+import { leaveDeedCond, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue, disclosureFor, landPsfNow, seedLandPrices, landMarketCopy } from "./value";
 import { recordComp, tickLandComps } from "./comps";
 import { tickPlanning } from "./zoning";
 import { tickSplits, materializeSplits, materializeSplit } from "./lotsplit";
@@ -1035,6 +1035,55 @@ export function restoreCuts(s: GameState, parcels: ParcelTable, bbls?: string[])
 function tickMonth(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null,
 ): void {
+  const steps = tickMonthSteps(s, parcels, bbls, adjacency);
+  while (!steps.next().done) { /* no helpers: every read is struck where it is asked */ }
+}
+
+/**
+ * CORES BESIDE THE MONTH'S OWN (option 2 step 1, ENGINE_SPEED_OPTIONS.md).
+ * The engine never talks to a worker: whoever runs the month hands it this,
+ * and the month asks it for work whose answer it would otherwise compute
+ * itself, the same numbers either way. `n` helpers; `landPrices` prices a
+ * shard of lots on a copy of the land market (value.ts landPricesFor) and
+ * resolves null if the helper cannot answer (the lots are then priced when
+ * read, as without helpers). state/simWorker.ts is the browser's;
+ * tools/month-helpers.mjs is the harnesses'.
+ */
+export type MonthHelpers = {
+  n: number;
+  landPrices(i: number, recs: ParcelRecord[], econ: Econ): Promise<Float64Array | null>;
+};
+
+/**
+ * The firms' turn opens on a market that holds still until its first deal:
+ * the town's lots are priced on it, a shard to each helper and one here, while
+ * the helpers work, and the helpers' prices go into the memo (value.ts
+ * seedLandPrices). Without helpers this is never called.
+ */
+async function priceTownOnHelpers(s: GameState, parcels: ParcelTable, bbls: string[], h: MonthHelpers): Promise<void> {
+  const k = h.n + 1;
+  const shards: ParcelRecord[][] = Array.from({ length: k }, () => []);
+  for (let i = 0; i < bbls.length; i++) {
+    const rec = resolveRec(parcels, s, bbls[i]);
+    if (rec) shards[i % k].push(rec);
+  }
+  const market = landMarketCopy(s.econ);
+  const asks = shards.slice(1).map((recs, i) => h.landPrices(i, recs, market).catch(() => null));
+  // this thread's shard, priced in place while the helpers work
+  for (const rec of shards[0]) landPsfNow(rec, s.econ);
+  const got = await Promise.all(asks);
+  for (let i = 0; i < got.length; i++) {
+    const psf = got[i];
+    if (psf && psf.length === shards[i + 1].length) { seedLandPrices(shards[i + 1], s.econ, psf); helperShards.answered++; }
+  }
+}
+/** Shards the helpers have answered in this thread (display and checks only: state/simWorker.ts reports it). */
+export const helperShards = { answered: 0 };
+
+/** One month on `s` in place, pausing where helpers can take work: once, as the firms' turn opens. */
+function* tickMonthSteps(
+  s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null,
+): Generator<"firms", void, void> {
   if (s.gameOver) return;
   freshMonthViews(s);
   // a save's recorded splits are lots before anything reads the table (lotsplit.ts)
@@ -1108,6 +1157,8 @@ function tickMonth(
   tickPortfolio(s, parcels);
   tickFirm(s, parcels);
   // the firms' window: their marks remembered while they work (rivals.ts withFirmWindow)
+  // the firms' turn opens: helpers, if any, price the town's lots on this market
+  yield "firms";
   withFirmWindow(s, () => withConveyedMemo(s, () => {
     tickRivals(s, parcels);
     tickRivalAssembly(s, parcels, adjacency);
@@ -2081,6 +2132,28 @@ export function advanceMonth(
   // an older save's register mix, frozen at the economy it was loaded at (8.23)
   s.registerMix ??= registerMix(s, parcels);
   tickMonth(s, parcels, bbls, adjacency);
+  return s;
+}
+
+/** One month as `tickMonth`, with helpers: the same state, byte for byte (test/helpers-determinism.mjs). */
+async function tickMonthWith(
+  s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null, h: MonthHelpers | null,
+): Promise<void> {
+  const steps = tickMonthSteps(s, parcels, bbls, adjacency);
+  for (let r = steps.next(); !r.done; r = steps.next()) {
+    if (h && h.n > 0 && r.value === "firms") await priceTownOnHelpers(s, parcels, bbls, h);
+  }
+}
+
+/** `advanceMonth` with helpers (MonthHelpers): the same month. */
+export async function advanceMonthWith(
+  prev: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null, h: MonthHelpers | null,
+): Promise<GameState> {
+  if (prev.gameOver) return prev;
+  const s: GameState = cloneState(prev);
+  if (moneyProbe.on) moneyProbe.onMonth?.(s);
+  s.registerMix ??= registerMix(s, parcels);
+  await tickMonthWith(s, parcels, bbls, adjacency, h);
   return s;
 }
 
@@ -3299,6 +3372,23 @@ export function advanceUntilAttention(
  * a Year / Skip click cannot freeze the tab for the whole run. Harnesses keep
  * using the sync form.
  */
+/** `advanceUntilAttention` with helpers (MonthHelpers): the same months, the same stop. */
+export async function advanceUntilAttentionWith(
+  s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null, cap: number,
+  seen: readonly string[] | undefined, h: MonthHelpers | null,
+): Promise<{ s: GameState; months: number; reason: string | null; key?: string; critical?: boolean }> {
+  if (s.gameOver || cap <= 0) return { s, months: 0, reason: null };
+  const stop = stopRule(s, parcels, seen);
+  const cur = cloneState(s);
+  for (let i = 1; i <= cap; i++) {
+    await tickMonthWith(cur, parcels, bbls, adjacency, h);
+    const fresh = stop(cur);
+    if (fresh) return { s: cur, months: i, reason: fresh.label, key: fresh.key, critical: fresh.critical };
+    if (cur.gameOver) return { s: cur, months: i, reason: null };
+  }
+  return { s: cur, months: cap, reason: null };
+}
+
 export async function advanceUntilAttentionAsync(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null, cap: number,
   yieldEvery = 1,

@@ -234,3 +234,23 @@ a giant y20 month: deskRoom 4.0% -> 0.6%, loanIndexOf 2.6% -> 1.2%, lineRoom
 5.7% -> 2.5% (about 7% of the month). No writer moves a row to another lender
 in place; a new one must keep that true or bump `loanBookTouched()`.
 Next in the layout plan (ENGINE_SPEED_OPTIONS.md): the firm window, the tape.
+
+## 2026-12-12: land prices on helper cores (option 2, step 1; owner-approved)
+
+Bit-identical; the first use of more than one core for the month. The month
+is a generator (`sim.ts tickMonthSteps`) that pauses as the firms' turn opens;
+`advanceMonthWith` / `advanceUntilAttentionWith` (the browser's sim worker,
+and `tools/perf-engine.mjs --helpers N`) price the town's lots there on helper
+threads and seed the land memo with the prices (`value.ts landPricesFor`,
+`seedLandPrices`). `advanceMonth` runs straight through. Giant y20 on 4 cores:
+6.68 -> 5.73 s/month with 3 helpers. Checks: `test/helpers-determinism.mjs`
+(MEMO_CHECK), `test/worker-determinism.mjs` (helpers lane vs plain worker),
+`test/playable-loads.mjs` (two helpers answer in the real page). Design,
+numbers and what it says about the rest of option 2: ENGINE_SPEED_OPTIONS.md.
+
+Found on the way, not fixed here: on main, a month closed in the same process
+that just ran `newGame`/`firstListings` differs from the same month closed in
+a fresh process (or the sim worker) — a memo from the opening is served in
+month 1. Harness probes run warm; the game's workers run cold. So
+`test/worker-determinism.mjs` "worker vs one thread" fails on main. Filed as
+its own task.

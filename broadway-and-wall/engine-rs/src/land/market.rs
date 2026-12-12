@@ -1,0 +1,177 @@
+//! What the land price reads: the market (`Econ`, the fields value.ts's
+//! land path reads, picked in src/engine/landRs.ts) and the lots.
+//!
+//! An absent field is `None`, as `undefined` is in the TypeScript. The
+//! encoder (landRs.ts) refuses a null, a NaN or an infinity anywhere in what
+//! it sends, so `None` here never stands for anything but `undefined`, and
+//! `??` and `?.` read the same both sides.
+#![allow(non_snake_case)]
+
+use serde::Deserialize;
+
+/// BUILT_CLASSES order (types.ts), which is also RESIDUAL_USES (value.ts).
+pub const OFFICE: usize = 0;
+pub const RETAIL: usize = 1;
+pub const MULTIFAMILY: usize = 2;
+pub const INDUSTRIAL: usize = 3;
+
+/// `Partial<Record<BuiltClass, T>>`.
+#[derive(Deserialize, Default, Clone, Debug)]
+pub struct PerClass<T> {
+    pub office: Option<T>,
+    pub retail: Option<T>,
+    pub multifamily: Option<T>,
+    pub industrial: Option<T>,
+}
+impl<T> PerClass<T> {
+    #[inline]
+    pub fn get(&self, k: usize) -> Option<&T> {
+        match k { OFFICE => self.office.as_ref(), RETAIL => self.retail.as_ref(), MULTIFAMILY => self.multifamily.as_ref(), _ => self.industrial.as_ref() }
+    }
+}
+/// `econ.dict?.[k]` for a dictionary of numbers.
+#[inline]
+pub fn at(d: &Option<PerClass<f64>>, k: usize) -> Option<f64> {
+    d.as_ref().and_then(|d| d.get(k).copied())
+}
+
+#[derive(Deserialize, Debug)]
+pub struct TenderExp { pub loads: Vec<f64>, pub markup: Vec<f64> }
+
+#[derive(Deserialize, Debug)]
+pub struct LandQueue { pub psf: Vec<f64>, pub ahead: Vec<f64>, pub total: f64, pub absYr: f64, pub r: f64 }
+
+#[derive(Deserialize, Debug)]
+pub struct Bands { pub stock: Vec<f64>, pub occ: Vec<f64>, pub rent: Vec<f64>, pub read: Option<Vec<f64>> }
+
+#[derive(Deserialize, Debug)]
+pub struct LocBands { pub w: Vec<f64>, pub rent: Vec<f64>, pub read: Option<Vec<f64>> }
+
+#[derive(Deserialize, Debug)]
+pub struct LocRisk { pub prem: Vec<f64> }
+
+#[derive(Deserialize, Debug)]
+pub struct TierCtx { pub month: f64, pub vintage: Option<PerClass<f64>> }
+
+#[derive(Deserialize, Debug)]
+pub struct OpexIdx { pub labour: f64, pub energy: f64, pub ins: f64 }
+
+/// The construction lender's desk price (`econ.deskPx[CONSTRUCTION_LENDER]`).
+#[derive(Deserialize, Debug)]
+pub struct DeskPx { pub fund: f64, pub opex: f64, pub el: LossBy, pub cap: LossBy }
+#[derive(Deserialize, Debug)]
+pub struct LossBy { pub construction: Option<f64>, pub land: Option<f64> }
+
+#[derive(Deserialize, Debug)]
+pub struct Abate { pub pct: f64, pub years: f64 }
+
+#[derive(Deserialize, Debug)]
+pub struct Market {
+    pub locIdxMean: Option<f64>,
+    pub landIdx: f64,
+    pub cpi: Option<f64>,
+    pub infillShare: Option<f64>,
+    pub costIdx: f64,
+    pub costInputIdx: Option<f64>,
+    pub indexRate: Option<f64>,
+    pub landSeedW: Option<f64>,
+    pub locIdxDevP90: Option<f64>,
+    pub creditIdx: Option<f64>,
+    pub constructionAppetite: Option<f64>,
+    pub taxMult: Option<f64>,
+    pub priceLevel: Option<f64>,
+    pub tenderExp: Option<TenderExp>,
+    pub locIdxMeanBy: Option<PerClass<f64>>,
+    pub cityVac: Option<PerClass<f64>>,
+    pub streetVac: Option<PerClass<f64>>,
+    pub sublet: Option<PerClass<f64>>,
+    pub stock: Option<PerClass<f64>>,
+    pub pipeline: Option<PerClass<f64>>,
+    pub classDrvTrend: Option<PerClass<f64>>,
+    pub rentIdx: PerClass<f64>,
+    pub effRentIdx: Option<PerClass<f64>>,
+    pub rentExp: Option<PerClass<f64>>,
+    pub capRate: PerClass<f64>,
+    pub occupied: Option<PerClass<f64>>,
+    pub absorb12: Option<PerClass<f64>>,
+    pub turnMeas: Option<PerClass<f64>>,
+    pub pool: Option<PerClass<f64>>,
+    pub darkSf: Option<PerClass<f64>>,
+    pub landSigma: Option<PerClass<f64>>,
+    pub filed: Option<PerClass<f64>>,
+    pub planRho: Option<PerClass<f64>>,
+    pub capFit: Option<PerClass<Vec<f64>>>,
+    pub locRisk: Option<PerClass<LocRisk>>,
+    pub landQueue: Option<PerClass<LandQueue>>,
+    pub bands: Option<PerClass<Bands>>,
+    pub locBands: Option<PerClass<LocBands>>,
+    pub tierCtx: Option<TierCtx>,
+    pub opexIdx: Option<OpexIdx>,
+    /// `econ.deskPx?.[CONSTRUCTION_LENDER]`
+    pub desk: Option<DeskPx>,
+    /// `econ.gov?.policy.abate ?? null`
+    pub abate: Option<Abate>,
+}
+
+/// The rents a reading prices at: the market's own, or an underwriter's
+/// (`underwritingEcon`, proforma.ts: its rent beliefs over the same market).
+#[derive(Clone, Debug)]
+pub struct Rents {
+    pub rent: [Option<f64>; 4],
+    pub eff: Option<[Option<f64>; 4]>,
+}
+impl Rents {
+    pub fn of(m: &Market) -> Rents {
+        let p = |d: &PerClass<f64>| [d.office, d.retail, d.multifamily, d.industrial];
+        Rents { rent: p(&m.rentIdx), eff: m.effRentIdx.as_ref().map(p) }
+    }
+}
+
+/// One lot, as landRs.ts `landRecRs` lays it out (REC_STRIDE numbers).
+#[derive(Clone, Debug)]
+pub struct Rec {
+    pub lot_area: f64,
+    pub far_comm: f64,
+    pub far_res: f64,
+    /// `rec.lotFront ?? 0`, `rec.lotDepth ?? 0`
+    pub lot_front: f64,
+    pub lot_depth: f64,
+    pub demand: f64,
+    pub retail_draw: Option<f64>,
+    pub land_psf: f64,
+    /// NaN when absent (it is only ever read through `||`).
+    pub year_built: f64,
+    pub is_land: bool,
+    pub bldg_area: f64,
+    /// `rec.siteAt?.ground ?? 1`
+    pub ground: f64,
+    /// index into PRODUCTS, of `rec.product`
+    pub product: Option<usize>,
+    /// `rec.cornice !== undefined && rec.maturity !== undefined`
+    pub known: bool,
+    /// `econ.landComps?.[rec.district ?? "—"]`: r, w
+    pub comps: Option<(f64, f64)>,
+    /// `econ.filedAt?.[rec.bbl]?.[k] ?? 0`, by class
+    pub filed_own: [f64; 4],
+    /// `rec.tradeDraw?.[radius]` at 4800, 8000, 12000 m
+    pub trade_draw: [Option<f64>; 3],
+}
+
+pub const REC_STRIDE: usize = 24;
+
+impl Rec {
+    /// Absent optionals arrive as NaN (the encoder refuses a NaN value).
+    pub fn read(x: &[f64]) -> Rec {
+        let opt = |v: f64| if v.is_nan() { None } else { Some(v) };
+        Rec {
+            lot_area: x[0], far_comm: x[1], far_res: x[2], lot_front: x[3], lot_depth: x[4],
+            demand: x[5], retail_draw: opt(x[6]), land_psf: x[7], year_built: x[8],
+            is_land: x[9] != 0.0, bldg_area: x[10], ground: x[11],
+            product: if x[12] < 0.0 { None } else { Some(x[12] as usize) },
+            known: x[13] != 0.0,
+            comps: if x[14] != 0.0 { Some((x[15], x[16])) } else { None },
+            filed_own: [x[17], x[18], x[19], x[20]],
+            trade_draw: [opt(x[21]), opt(x[22]), opt(x[23])],
+        }
+    }
+}

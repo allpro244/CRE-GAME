@@ -60,7 +60,7 @@ const env = {
   RUSTFLAGS: [process.env.RUSTFLAGS ?? "", `--remap-path-prefix=${CRATE}=engine-rs`,
     `--remap-path-prefix=${process.env.CARGO_HOME ?? join(process.env.HOME ?? "", ".cargo")}=cargo`].join(" ").trim(),
 };
-execFileSync("cargo", ["build", "--release", "--locked", "--target", "wasm32-unknown-unknown"], { cwd: CRATE, stdio: "inherit", env });
+execFileSync("cargo", ["build", "--release", "--locked", "--lib", "--target", "wasm32-unknown-unknown"], { cwd: CRATE, stdio: "inherit", env });
 const raw = join(CRATE, "target", "wasm32-unknown-unknown", "release", `${NAME}.wasm`);
 const tmp = mkdtempSync(join(tmpdir(), "engine-rs-"));
 try {

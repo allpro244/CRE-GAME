@@ -51,6 +51,12 @@ jobs:
       - name: the committed Rust engine build matches its sources (no Rust needed; the rust job rebuilds it)
         working-directory: broadway-and-wall
         run: node tools/engine-rs.mjs --check
+      - name: the Rust engine's math is V8's, bit for bit (RUST_PORT_PLAN.md phase 0; ~1 s)
+        working-directory: broadway-and-wall
+        run: node test/rs-math.mjs --n 100000
+      - name: the Rust engine's random streams, key order and number formatting are the TypeScript's (phase 0; ~3 s)
+        working-directory: broadway-and-wall
+        run: node test/rs-parity.mjs --n 50000
 
   # THE RUST ENGINE (RUST_PORT_PLAN.md): its tests, and its WebAssembly rebuilt
   # and compared byte for byte with the committed one (src/engine-rs/pkg/).
@@ -60,9 +66,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "pnpm"
       - uses: actions/cache@v4
         with:
           path: |
@@ -84,3 +94,9 @@ jobs:
       - name: the committed WebAssembly is this build
         working-directory: broadway-and-wall
         run: node tools/engine-rs.mjs --verify
+      - name: land prices, Rust against TypeScript on every lot, WebAssembly and native (phase 1; ~30 s)
+        run: |
+          pnpm install
+          pnpm engine
+          (cd broadway-and-wall && node test/rs-land.mjs --months 1 --dump "$RUNNER_TEMP/towns")
+          (cd broadway-and-wall/engine-rs && cargo run --release --locked --bin land-check -- "$RUNNER_TEMP/towns")

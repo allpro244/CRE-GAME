@@ -48,7 +48,7 @@ export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown, LEASE_TERM_M } from "./market";
-import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition, condIdxForGrade, disclosureFor, assessedValue, contractNoiYr, holdingNOIYr, physicalOcc, lotStatementYr, siteAtWork } from "./value";
+import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition, condIdxForGrade, disclosureFor, assessedValue, contractNoiYr, holdingNOIYr, physicalOcc, lotStatementYr, siteAtWork, marketAdj } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, rivalScaleMult, scoreOf, type Band } from "./reputation";
@@ -2442,7 +2442,16 @@ export function wipOf(s: Pick<GameState, "cityJobs">, r: Rival): number {
  */
 function bookAppraisal(s: GameState, rec: ParcelRecord, cond: Condition): number {
   if (rec.class === "land" || !rec.bldgArea) return assetValue(rec, s.econ, cond);
-  return conveyedValue(s, rec, rec.bbl, false, cond);
+  // CHECKED AGAINST THE SALES, AS EVERY OTHER APPRAISAL IS (LENDER_APPRAISAL_PLAN.md
+  // step 3, 2026-12-12). The appraisal the player's lender and the city read is
+  // the roll's value times the year's sales evidence (value.ts marketAdj: what
+  // buyers paid over the raw income figure, the appraiser's market-conditions
+  // adjustment, Fannie Mae B4-1.3-08) [D]. The firm's book read the roll alone,
+  // so the same kind of building appraised up to 17% higher in a firm's hands
+  // than in the player's from year 3 on (one-value.mjs, 4 seeds: the ratio runs
+  // 0.83-0.95), and the firm's leverage, refinance and cash-out test read that
+  // higher figure. One appraisal: the roll, checked by the sales.
+  return conveyedValue(s, rec, rec.bbl, false, cond) * marketAdj(s, rec);
 }
 
 /**

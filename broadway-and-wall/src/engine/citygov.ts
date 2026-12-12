@@ -242,7 +242,7 @@ const RGB_SHARE = 0.7, RENEW_STAB = 0.85;
 /** The populist's transfer tax [S: New York State's "mansion tax", 1% of residential sales of $1M+, enacted 1989; made progressive to 3.9% in NYC in 2019]. */
 const TRANSFER_POPULIST = 0.010;
 /** The civic works' cost. [K: judgement, no source found — round figures for an infill station, a park and a bridge.] */
-const WORK_COST: Record<string, number> = { station: 40e6, park: 10e6, bridge: 120e6 };
+export const WORK_COST: Record<string, number> = { station: 40e6, park: 10e6, bridge: 120e6 };
 /**
  * Federal and state capital grants carry half a station or a bridge; a park is the city's alone.
  * Station: [S~] FTA Capital Investment Grants are capped at 60% for New Starts (49 U.S.C. 5309)
@@ -250,7 +250,7 @@ const WORK_COST: Record<string, number> = { station: 40e6, park: 10e6, bridge: 1
  * [S≠ source says the federal-aid highway share is normally 80% (23 U.S.C. 120), so the
  * city's part of a bridge would be well under half; to reconcile].
  */
-const WORK_CITY_SHARE: Record<string, number> = { station: 0.5, park: 1, bridge: 0.5 };
+export const WORK_CITY_SHARE: Record<string, number> = { station: 0.5, park: 1, bridge: 0.5 };
 /** The long-run average US unemployment rate (BLS 1948-2024), what voters read the local rate against. */
 const U_NORM = 0.057;
 

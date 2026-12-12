@@ -4210,12 +4210,27 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
   let unmet = 0;
   if (!rooms.length && byHH) for (const c of want) unmet += Math.floor(r.a!.wt[c] / r.wIsland) * r.wIsland;
   if (rooms.length) {
-    const wTot = rooms.reduce((t, x) => t + (x.b.w ?? 1), 0);
-    const pickRoom = () => { let u = R.u() * wTot; for (const x of rooms) { u -= x.b.w ?? 1; if (u <= 0) return x; } return rooms[rooms.length - 1]; };
+    // A RENTER TOURS LISTINGS, NOT BUILDINGS (2026-12-12). Each block's draw
+    // on movers (`w`: its score, how long it has stood empty, its owner's
+    // care) is a draw per flat it lists, so a block is on a shortlist in
+    // proportion to the flats it shows (`free`: those empty and those coming
+    // free on notice) — a hundred empty flats in one block are a hundred
+    // listings, one flat in a walk-up is one. It was drawn per block: a block
+    // with a hundred flats empty was as likely to be toured as a walk-up with
+    // one, the town's hundreds of small, full blocks filled the shortlists,
+    // and a renter who saw no other flat free signed wherever its budget
+    // reached. Measured (tools/flats-ask.mjs, seeds 0-1, 36 months): of the
+    // player's lettings at 1.4x their market or more, 61-71% were to a renter
+    // whose shortlist showed no other flat free, and a walk-up asking twice
+    // the market stayed 75-100% let while the big blocks emptied. [D: the
+    // listing count is the block's own; no constant.]
+    const listW = (x: (typeof rooms)[number]) => (x.b.w ?? 1) * Math.max(0, x.free);
+    const wTot = rooms.reduce((t, x) => t + listW(x), 0);
+    const pickRoom = () => { let u = R.u() * wTot; for (const x of rooms) { u -= listW(x); if (u <= 0) return x; } return rooms[rooms.length - 1]; };
     // ...and among the flats free to move into now (the broker's second look when the list had none)
     const nowRooms = rooms.filter((x) => x.room > 0);
-    const wNow = nowRooms.reduce((t, x) => t + (x.b.w ?? 1), 0);
-    const pickNow = () => { let u = R.u() * wNow; for (const x of nowRooms) { u -= x.b.w ?? 1; if (u <= 0) return x; } return nowRooms[nowRooms.length - 1]; };
+    const wNow = nowRooms.reduce((t, x) => t + listW(x), 0);
+    const pickNow = () => { let u = R.u() * wNow; for (const x of nowRooms) { u -= listW(x); if (u <= 0) return x; } return nowRooms[nowRooms.length - 1]; };
     const doors = (DOORS = new Map<number, { x: number[]; u: number; h: number[]; a: number }>());
     for (const x of rooms) doors.set(x.b.idx, { x: [], u: x.free, h: [], a: Math.log(Math.max(1e-6, x.b.rel ?? 1)) });
     const seekers: { c: number; n: number }[] = [];

@@ -17,19 +17,22 @@ for (const l of [...g.listings]) {
   if (!r || !((E.mixOf(r).multifamily ?? 0) >= 0.5)) continue;
   const b = E.buyListing(g, parcels, l.bbl, "cash", 1);
   if (!b.err) { g = b.s; mine.push(l.bbl); }
-  if (mine.length >= 8) break;
+  if (mine.length >= +(process.env.N ?? 8)) break;
 }
 mine.forEach((bbl, i) => { g.holdings[bbl].stance = E.askStanceOfPct(PCTS[i % PCTS.length]); });
 const row = (bbl) => {
   const h = g.holdings[bbl], rec = E.resolveRec(parcels, g, bbl);
   const mkt = E.useRentPsfYr(rec, g.econ, h.condition, "multifamily", h.condIdx);
   const sf = E.useRentableSf(rec, "multifamily");
-  return { ask: E.askPctOfStance(h.stance), sf, occ: h.occ ?? 0, roll: (h.resRentPsf ?? 0) / mkt, mark: E.flatsMarkPsf(rec, g.econ, h) / mkt };
+  // the leases in place (households let the player's flats lease by lease: Holding.flats.l), and those signed in the last 6 months
+  const L = h.flats?.l ?? [], m = g.month;
+  const avg = (ls) => { const sfs = ls.reduce((a, x) => a + x.sf, 0); return sfs > 0 ? ls.reduce((a, x) => a + x.sf * x.rent, 0) / sfs / mkt : NaN; };
+  return { ask: E.askPctOfStance(h.stance), sf, occ: h.occ ?? 0, roll: avg(L), fresh: avg(L.filter((x) => x.endM > m + 6)), sc: Math.round(E.overallScore(rec, g.econ, "multifamily", h.condIdx)) };
 };
 const cityVac = () => { const e = g.econ; return 1 - (e.occupied?.multifamily ?? 0) / Math.max(1, e.stock?.multifamily ?? 1); };
 console.log(`seed ${seedIx}: ${mine.length} blocks; city flats stock ${Math.round(g.econ.stock?.multifamily ?? 0)} sf`);
 for (let m = 0; m <= MONTHS; m++) {
-  if (m % 6 === 0) console.log(`m${String(m).padStart(3)} city flat vacancy ${(cityVac() * 100).toFixed(1)}%  ` + mine.map((b) => { const r = row(b); return `[+${r.ask}% ${Math.round(r.sf / 1000)}k occ ${Math.round(r.occ * 100)}% roll ${r.roll.toFixed(2)}]`; }).join(" "));
+  if (m % 6 === 0) console.log(`m${String(m).padStart(3)} city flat vacancy ${(cityVac() * 100).toFixed(1)}%  ` + mine.map((b) => { const r = row(b); return `[+${r.ask}% ${Math.round(r.sf / 1000)}k sc${r.sc} occ ${Math.round(r.occ * 100)}% roll ${r.roll.toFixed(2)} new ${r.fresh.toFixed(2)}]`; }).join(" "));
   if (g.gameOver) g = { ...g, gameOver: null, cash: 5e8 };
   g = E.advanceQuarter(g, parcels, bbls, adjacency);
   g.cash = Math.max(g.cash, 1e8);

@@ -496,6 +496,19 @@ the month much. So:
   every kind of capital, with founders, ages and dealt leverage, so a mind
   founded in Rust is compared whole. 112 replays identical.
 
+- **The street's flats** (the PR after; the first slice of subsystem 2):
+  `engine-rs/src/month/flats.rs` ports streetRolls.ts `tickStreetFlats`
+  (each block's book re-priced on its own lettings, its due leases renewed or
+  lost, the town's renters let in proportion to its pull; or, with the
+  household register running, its pull and ask posted for the households),
+  with `readFlats`, `measureFlatBands`, `flatUnitSf`, the private leasing
+  stream (`privately`), market.ts `recordDeal` / `priceLevel12`,
+  absorption.ts `staleDiscount`, citygov.ts `renewalAsk`, rivals.ts
+  `gradeOf` and letRecord.ts `noteLet`. streetRolls.ts's `growing` (the
+  opening's fill) is false after the opening, and the step is ported for that
+  case. 56 replays identical; the PREP turns the household register off on
+  most jittered copies, so both branches run.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

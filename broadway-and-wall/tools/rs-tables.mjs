@@ -77,6 +77,7 @@ const TABLES = [
   ["SCORE_LOC_WEIGHT", E.SCORE_LOC_WEIGHT],
   ["CONDITION_RENT_MULT", E.CONDITION_RENT_MULT],
   ["COND_CENTRE", E.COND_CENTRE],
+  ["COND_BANDS", E.COND_BANDS],
   ["LOC_SPREAD_EXP", Object.fromEntries(Object.entries(E.LOC_RENT_SPREAD).map(([k, v]) => [k, v.exp]))],
   ["LOC_SPREAD_MAX", Object.fromEntries(Object.entries(E.LOC_RENT_SPREAD).map(([k, v]) => [k, v.max]))],
   ["LOC_SPREAD_MIN", Object.fromEntries(Object.entries(E.LOC_RENT_SPREAD).map(([k, v]) => [k, v.min]))],

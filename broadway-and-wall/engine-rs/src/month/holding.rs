@@ -1,0 +1,266 @@
+//! A let building's own statement (value.ts): the operating statement off the
+//! roll (operatingStatement's NOI, holdingNOIYr, contractNoiYr), the roll's
+//! terms (rollTerms, rollDurations), what letting the gap adds
+//! (leaseUpGapNoiYr), what emptying it costs (vacantPossessionCost), the free
+//! rent still to run (remainingAbatement), and the disclosed roll shaped like
+//! a holding (asIfOwned). One view, `HoldView`, reads a holding and a
+//! disclosure alike.
+use crate::fmath::pow;
+use crate::jsnum::{max, min};
+use crate::state::types::{AssetClass, Econ, GameState, Holding, ParcelRecord, Tenant};
+use super::{lots, rent, stamps, value};
+use super::tables as T;
+
+fn tab(t: &[(&str, f64)], k: &str) -> f64 { t.iter().find(|r| r.0 == k).map_or(f64::NAN, |r| r.1) }
+fn cond_grade(idx: f64) -> &'static str {
+    for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } }
+    "obsolete"
+}
+
+/// What the statement reads of a holding.
+pub struct HoldView<'a> {
+    pub tenants: &'a [Tenant],
+    pub condition: &'static str,
+    pub cond_idx: Option<f64>,
+    pub occ: Option<f64>,
+    pub res_rent_psf: Option<f64>,
+    pub service: Option<f64>,
+    pub stance: Option<f64>,
+    pub stance_by: Option<&'a crate::state::JsMap<crate::state::JsNum>>,
+    pub landmarked: bool,
+    pub assessed: Option<f64>,
+    pub cost_basis: f64,
+    pub tax_abate: Option<(f64, f64)>,
+    pub systems_done: bool,
+    pub ground_rent_out: Option<f64>,
+    pub renovating_until: Option<f64>,
+    pub ground_leased: bool,
+}
+
+impl<'a> HoldView<'a> {
+    pub fn of(h: &'a Holding) -> HoldView<'a> {
+        HoldView {
+            tenants: &h.tenants, condition: h.condition.as_str(), cond_idx: h.condIdx.map(|v| v.0), occ: h.occ.map(|v| v.0),
+            res_rent_psf: h.resRentPsf.map(|v| v.0), service: h.service.map(|v| v.0), stance: h.stance.map(|v| v.0),
+            stance_by: h.stanceBy.as_ref(), landmarked: h.landmarked == Some(true), assessed: h.assessed.map(|v| v.0),
+            cost_basis: h.costBasis.0, tax_abate: h.taxAbate.as_ref().map(|a| (a.pct.0, a.untilM.0)),
+            systems_done: h.programsDone.as_ref().is_some_and(|p| p.get("systems").is_some()),
+            ground_rent_out: h.groundRentOut.as_ref().map(|g| g.rentYr.0), renovating_until: h.renovatingUntilM.map(|v| v.0),
+            ground_leased: h.groundLeased == Some(true),
+        }
+    }
+}
+
+/// A disclosure (a listing's or an open conversation's paper).
+pub struct Disclosure<'a> { pub roll: Option<&'a [Tenant]>, pub occ: Option<f64>, pub cond: Option<&'static str>, pub cond_idx: Option<f64>, pub res_rent_psf: Option<f64> }
+
+/// value.ts disclosureFor
+pub fn disclosure_for<'a>(s: &'a GameState, bbl: &str) -> Option<Disclosure<'a>> {
+    if let Some(li) = s.listings.iter().find(|l| l.bbl == bbl) {
+        if li.roll.is_some() || li.occ.is_some() {
+            return Some(Disclosure { roll: li.roll.as_deref(), occ: li.occ.map(|v| v.0), cond: li.cond.map(|c| c.as_str()), cond_idx: li.condIdx.map(|v| v.0), res_rent_psf: li.resRentPsf.map(|v| v.0) });
+        }
+    }
+    let a = s.approaches.get(bbl)?;
+    if !a.refused && (a.roll.is_some() || a.occ.is_some()) {
+        return Some(Disclosure { roll: a.roll.as_deref(), occ: a.occ.map(|v| v.0), cond: a.cond.map(|c| c.as_str()), cond_idx: a.condIdx.map(|v| v.0), res_rent_psf: a.resRentPsf.map(|v| v.0) });
+    }
+    None
+}
+
+/// value.ts condIdxForGrade
+pub fn cond_idx_for_grade(s: &GameState, rec: &ParcelRecord, grade: Option<&str>) -> f64 {
+    let at = stamps::street_cond_idx_at(s, rec);
+    match grade { None => at, Some(g) if g == cond_grade(at) => at, Some(g) => rent::initial_cond_idx(rec, s.month.0, Some(g)) }
+}
+/// value.ts initialCondition
+pub fn initial_condition(rec: &ParcelRecord) -> &'static str {
+    cond_grade(rent::unrecorded_cond_idx(rec, rec.siteAt.as_ref().map_or(0.0, |a| a.m.0)))
+}
+
+/// asIfOwned: the disclosed building, shaped like one the buyer already owns.
+pub fn as_if_owned<'a>(s: &'a GameState, bbl: &str, price: f64, d: &Disclosure<'a>, rec: &ParcelRecord) -> HoldView<'a> {
+    const NONE: &[Tenant] = &[];
+    HoldView {
+        tenants: d.roll.unwrap_or(NONE), condition: d.cond.unwrap_or_else(|| initial_condition(rec)),
+        cond_idx: Some(d.cond_idx.unwrap_or_else(|| cond_idx_for_grade(s, rec, d.cond))), occ: d.occ, res_rent_psf: d.res_rent_psf,
+        service: Some(s.opsPolicy.as_ref().map_or(0.0, |o| o.service.0)), stance: Some(s.opsPolicy.as_ref().and_then(|o| o.stance).map_or(0.0, |v| v.0)),
+        stance_by: None, landmarked: s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()), assessed: Some(price), cost_basis: price,
+        tax_abate: None, systems_done: false, ground_rent_out: None, renovating_until: None, ground_leased: false,
+    }
+}
+
+/// faceGrossUp: the asking rent over the effective, by use.
+pub fn face_gross_up(e: &Econ, use_: &str) -> f64 {
+    let eff = e.effRentIdx.as_ref().and_then(|m| m.get(use_)).map_or(0.0, |v| v.0);
+    let ask = e.rentIdx.get(use_).map_or(0.0, |v| v.0);
+    if !(eff > 0.0) || !(ask > 0.0) { return 1.0; }
+    ask / eff
+}
+fn ask_premium(h: &HoldView, use_: &str) -> f64 {
+    let st = h.stance_by.and_then(|m| m.get(use_)).map(|v| v.0).or(h.stance).unwrap_or(0.0);
+    (1.0 + T::ASK_STEP * st) * if h.landmarked { 1.07 } else { 1.0 }
+}
+/// managedRentPsfYr for one use
+pub fn managed_rent_psf_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, use_: &str) -> f64 {
+    rent::use_rent_psf_yr(rec, e, h.condition, use_, h.cond_idx) * face_gross_up(e, use_) * ask_premium(h, use_)
+}
+/// flatsMarkPsf
+pub fn flats_mark_psf(rec: &ParcelRecord, e: &Econ, h: &HoldView) -> f64 { managed_rent_psf_yr(rec, e, h, "multifamily") / face_gross_up(e, "multifamily") }
+/// flatsRollPsf
+pub fn flats_roll_psf(rec: &ParcelRecord, e: &Econ, h: &HoldView) -> f64 { h.res_rent_psf.unwrap_or_else(|| flats_mark_psf(rec, e, h)) }
+
+fn service_opex(service: Option<f64>) -> f64 {
+    let i = service.unwrap_or(0.0) + 1.0;
+    if i >= 0.0 && (i as usize) < T::OPS_SERVICE_OPEX.len() && i.fract() == 0.0 { T::OPS_SERVICE_OPEX[i as usize] } else { f64::NAN }
+}
+fn recoverable_service(service: Option<f64>) -> Option<f64> { Some(min(service.unwrap_or(0.0), 0.0)) }
+/// managedOpexPsf
+pub fn managed_opex_psf(cls: &str, e: &Econ, systems_done: bool, service: Option<f64>) -> f64 {
+    let ctrl_idx = match &e.opexIdx {
+        None => e.costIdx.0,
+        Some(o) => tab(T::OPEX_MIX_LABOUR, cls) * o.labour.0 + tab(T::OPEX_MIX_ENERGY, cls) * o.energy.0 + tab(T::OPEX_MIX_REPAIRS, cls) * e.costIdx.0,
+    };
+    let fixed_idx = match &e.opexIdx { Some(o) => e.costIdx.0 * crate::fmath::exp(o.ins.0), None => e.costIdx.0 };
+    tab(T::OPEX_CONTROLLABLE, cls) * (if systems_done { 0.82 } else { 1.0 }) * service_opex(service) * ctrl_idx + tab(T::OPEX_FIXED, cls) * fixed_idx
+}
+
+/// grossTaxYr: the roll value times the assessment ratio and the mill rate, less an abatement.
+pub fn gross_tax_yr(rec: &ParcelRecord, h: &HoldView, e: &Econ) -> f64 {
+    let roll = h.assessed.unwrap_or(h.cost_basis);
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return 0.0; }
+    let bill = roll * T::ASSESS_RATIO * T::MILL_RATE * e.taxMult.map_or(1.0, |v| v.0);
+    let ab = match h.tax_abate { Some((pct, until)) if e.m.map_or(0.0, |v| v.0) < until => pct, _ => 0.0 };
+    if ab != 0.0 && !ab.is_nan() { bill * (1.0 - ab) } else { bill }
+}
+
+/// recoveryFor: what a lease bills back of the opex and the tax.
+fn recovery_for(t: &Tenant, opex_now: f64, tax_now: f64) -> (f64, f64) {
+    let kind = match t.recovery { Some(r) => r.as_str(), None => if t.net { "nnn" } else { "gross" } };
+    if kind == "nnn" { return (t.sf.0 * opex_now, t.sf.0 * tax_now); }
+    if kind == "gross" { return (0.0, 0.0); }
+    let stop = t.baseStopPsf.map_or(opex_now + tax_now, |v| v.0);
+    let overage = max(0.0, opex_now + tax_now - stop);
+    let total = overage * t.sf.0;
+    let share = if opex_now + tax_now > 0.0 { opex_now / (opex_now + tax_now) } else { 1.0 };
+    (total * share, total * (1.0 - share))
+}
+
+/// operatingStatement(...).noi for a building.
+pub fn operating_noi(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64) -> f64 {
+    if h.ground_leased { return 0.0; }
+    let ground_rent = h.ground_rent_out.unwrap_or(0.0);
+    let cls = rec.class.as_str();
+    let opex_at = |u: &str, svc: Option<f64>| managed_opex_psf(u, e, h.systems_done, svc) * value::loc_opex_mult(rec, e, u);
+    let res_sf = lots::use_rentable_sf(rec, "multifamily");
+    let occ = if res_sf > 0.0 { h.occ.unwrap_or_else(|| value::occupancy(rec, e)) } else { 0.0 };
+    let res_egi = res_sf * occ * if res_sf > 0.0 { flats_roll_psf(rec, e, h) } else { 0.0 };
+    let mut opex_bill = 0.0;
+    for u in lots::uses(rec) { opex_bill += lots::use_rentable_sf(rec, &u) * opex_at(&u, h.service); }
+    let tax_bill = gross_tax_yr(rec, h, e);
+    let tax_now_psf = tax_bill / max(1.0, lots::rentable_sf(rec));
+    let (mut base_rent, mut rec_opex, mut rec_tax) = (0.0, 0.0, 0.0);
+    for t in h.tenants {
+        let u = t.r#use.map_or(cls, |u| u.as_str());
+        let (o, x) = recovery_for(t, opex_at(u, recoverable_service(h.service)), tax_now_psf);
+        rec_opex += o; rec_tax += x;
+        if let Some(f) = t.freeUntilM { if month < f.0 { continue; } }
+        base_rent += t.rentPsf.0 * t.sf.0;
+    }
+    let egi = res_egi + base_rent + rec_opex + rec_tax;
+    let mgmt = egi * T::MGMT_FEE;
+    let reserve = res_egi * T::APT_RESERVE;
+    egi - opex_bill - mgmt - reserve - tax_bill - ground_rent
+}
+
+/// holdingNOIYr for a building (a lot's statement is not ported).
+pub fn holding_noi_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, current_q: f64) -> f64 {
+    if let Some(r) = h.renovating_until { if current_q < r { return -max(0.0, rec.bldgArea.0) * 1.2 - h.ground_rent_out.unwrap_or(0.0); } }
+    if h.ground_leased { return 0.0; }
+    operating_noi(rec, e, h, current_q)
+}
+/// contractNoiYr: every lease at its contract rent; a gut still reads as one.
+pub fn contract_noi_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64) -> f64 {
+    let in_gut = h.renovating_until.is_some_and(|r| month < r);
+    holding_noi_yr(rec, e, h, if in_gut { month } else { f64::INFINITY })
+}
+/// physicalOcc
+pub fn physical_occ(rec: &ParcelRecord, h: &HoldView) -> f64 {
+    if !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return 0.0; }
+    let mut comm = 0.0;
+    for t in h.tenants { comm += t.sf.0; }
+    let res = lots::use_rentable_sf(rec, "multifamily") * h.occ.unwrap_or(0.0);
+    min(1.0, (comm + res) / max(1.0, lots::rentable_sf(rec)))
+}
+/// remainingAbatement
+pub fn remaining_abatement(h: &HoldView, month: f64) -> f64 {
+    let mut owed = 0.0;
+    for t in h.tenants {
+        let Some(f) = t.freeUntilM else { continue };
+        if f.0 <= month { continue; }
+        owed += t.rentPsf.0 * t.sf.0 * ((f.0 - month) / 12.0);
+    }
+    owed
+}
+/// vacantPossessionCost
+pub fn vacant_possession_cost(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64) -> f64 {
+    let mut c = 0.0;
+    for t in h.tenants {
+        if t.defaulted == Some(true) { continue; }
+        c += (t.rentPsf.0 * t.sf.0 / 12.0) * max(0.0, t.endM.0 - month) * T::BUYOUT_PREMIUM;
+    }
+    let res_sf = lots::use_rentable_sf(rec, "multifamily") * h.occ.unwrap_or(0.0);
+    if res_sf > 0.0 { c += res_sf * rent::use_rent_psf_yr(rec, e, h.condition, "multifamily", h.cond_idx) * T::BUYOUT_PREMIUM; }
+    c
+}
+/// leaseUpGapNoiYr: what letting `gap_sf` adds to the statement.
+pub fn lease_up_gap_noi_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, gap_sf: f64) -> f64 {
+    if !(gap_sf > 0.0) { return 0.0; }
+    let cls = rec.class.as_str();
+    let rent_ = value::market_rent_psf_yr(rec, e, h.condition, h.cond_idx) * rent::subject_rent_mult(e, rec, cls, e.m.map(|v| v.0));
+    if cls == "multifamily" { return gap_sf * rent_ * (1.0 - T::MGMT_FEE - T::APT_RESERVE); }
+    let opex_recover = managed_opex_psf(cls, e, h.systems_done, recoverable_service(h.service)) * value::loc_opex_mult(rec, e, cls);
+    let tax_now = gross_tax_yr(rec, h, e) / max(1.0, lots::rentable_sf(rec));
+    gap_sf * (rent_ + tab(T::RECOVERY_RATE, cls) * (opex_recover + tax_now)) * (1.0 - T::MGMT_FEE)
+}
+
+/// citygov.ts stabilisedCap
+fn stabilised_cap(e: &Econ, year_built: f64) -> Option<f64> {
+    let rc = match &e.gov.as_ref()?.policy.rentCap { crate::state::Nullable::Val(r) => r, _ => return None };
+    let yb = if year_built.is_nan() { 0.0 } else { year_built };
+    if yb > rc.sinceYr.0 { return None; }
+    Some(max(0.0, rc.share.0 * e.nat.as_ref().map_or(0.02, |n| if n.infl.0.is_nan() { 0.02 } else { n.infl.0 })))
+}
+/// citygov.ts flatRollStep: one month's turn of a flats roll toward its market.
+pub fn flat_roll_step(e: &Econ, year_built: f64, in_place: f64, mkt: f64) -> f64 {
+    let Some(cap) = stabilised_cap(e, year_built) else { return in_place + (mkt - in_place) / 12.0 };
+    let renew = min(mkt, in_place * (1.0 + cap));
+    in_place + (T::RENEW_STAB * (renew - in_place) + (1.0 - T::RENEW_STAB) * (mkt - in_place)) / 12.0
+}
+
+/// How long the roll in place holds its gap (RollTerms).
+#[derive(Clone, Debug)]
+pub struct RollTerms { pub leases: Vec<(f64, f64)>, pub flat_gap: f64, pub flat_k: f64 }
+/// rollTerms
+pub fn roll_terms(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64) -> RollTerms {
+    let mut leases = Vec::new();
+    for t in h.tenants { if t.defaulted == Some(true) { continue; } leases.push((t.rentPsf.0 * t.sf.0, max(0.0, (t.endM.0 - month) / 12.0))); }
+    let res_sf = lots::use_rentable_sf(rec, "multifamily");
+    if !(res_sf > 0.0) { return RollTerms { leases, flat_gap: 0.0, flat_k: 0.0 }; }
+    let mk = flats_mark_psf(rec, e, h);
+    let ip = flats_roll_psf(rec, e, h);
+    let occ = h.occ.unwrap_or_else(|| value::occupancy(rec, e));
+    let flat_gap = res_sf * occ * (ip - mk) * (1.0 - T::MGMT_FEE - T::APT_RESERVE);
+    let yb = rec.yearBuilt.0;
+    let km = if (mk - ip).abs() > 1e-9 { (flat_roll_step(e, yb, ip, mk) - ip) / (mk - ip) } else { flat_roll_step(e, yb, ip, ip + 1.0) - ip };
+    RollTerms { leases, flat_gap, flat_k: 1.0 - pow(1.0 - km, 12.0) }
+}
+/// rollDurations: the years of each leg's gap a buyer pays for, discounted at `r`.
+pub fn roll_durations(t: &RollTerms, r: f64) -> (f64, Option<f64>) {
+    let (mut w, mut wd) = (0.0, 0.0);
+    for &(lw, yrs) in &t.leases {
+        w += lw;
+        wd += lw * if yrs > 0.0 { if r > 1e-9 { (1.0 - pow(1.0 + r, -yrs)) / r } else { yrs } } else { 0.0 };
+    }
+    (super::dealview::gap_duration(r, t.flat_k), if w > 0.0 { Some(wd / w) } else { None })
+}

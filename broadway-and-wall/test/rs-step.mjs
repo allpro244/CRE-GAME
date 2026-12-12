@@ -141,6 +141,49 @@ const ALL = {
 };
 // who holds every deed, and the register (owners.ts holderOf, register)
 ALL.holdersAll = (s) => [Object.keys(parcels).map((b) => E.holderOf(s, parcels, b)), E.register(s, parcels)];
+// the buyers' underwriting of every building the street reads off the market (propmarket.ts dealView), five ways
+ALL.dealViewAll = (s) => {
+  const out = [], bands = E.COND_BANDS.map(([g]) => g);
+  for (const b of Object.keys(parcels)) {
+    const r = E.resolveRec(parcels, s, b);
+    if (!r || r.class === "land" || !(r.bldgArea > 0)) continue;
+    const px = 1e6 + r.bldgArea * 150;
+    const vs = [[px], [px * 0.5, "worn", 0.4], [px, undefined, undefined, true], [px, undefined, undefined, false, true], [px, undefined, undefined, false, false, undefined, true],
+      [px, undefined, undefined, false, false, undefined, false, true]];
+    for (const [pr, c, q, st = false, sb = false, own, nl = false, outside = false] of vs) {
+      const v = outside ? E.asOutsider(() => E.dealView(s, r, b, pr, c, q, st, sb, own, nl)) : E.dealView(s, r, b, pr, c, q, st, sb, own, nl);
+      if (!v) { out.push(-9); continue; }
+      const u = (x) => (x === undefined ? -7 : x);
+      out.push(bands.indexOf(v.cond), v.condIdx, v.noiPre, v.stabPre, v.tau, v.leaseCap, v.cx, v.catchUp, v.debtA,
+        Number.isFinite(v.debtCap) ? v.debtCap : 1e300, v.rd, v.prod, v.land, v.locPrem, v.locG, v.occ, v.clearing, u(v.vacGap), u(v.toLetY), u(v.abate));
+      if (!v.rdCurve) out.push(-1); else { out.push(v.rdCurve.length); for (const [l, x] of v.rdCurve) out.push(l, x); }
+      if (!v.roll) out.push(-1); else { out.push(v.roll.flatGap, v.roll.flatK, v.roll.leases.length); for (const l of v.roll.leases) out.push(l.w, l.yrs); }
+      if (process.env.RS_STAT) { const t = (globalThis.__dvStat ??= {}); const n = (k) => (t[k] = (t[k] ?? 0) + 1);
+        n("views"); if (v.debtA > 0) n("loan"); if (!Number.isFinite(v.debtCap)) n("capInf"); if (v.rdCurve?.length > 2) n("curve"); if (v.catchUp > 0) n("catchUp");
+        if (v.locPrem) n("locPrem"); if (v.prod) n("prod"); if (st && v.debtA > 0) n("stepsLoan"); if (v.rd > 9) n("rd>9"); if (v.roll) n("roll"); if (v.vacGap !== undefined) n("vacGap"); if (v.abate) n("abate"); if (v.roll?.flatGap) n("flatGap"); if (s.holdings?.[b]) n("own"); }
+    }
+  }
+  if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__dvStat));
+  return out;
+};
+// what each of five bidders would pay for every building the street reads (propmarket.ts valueTo); a rent signal for odd bidders
+ALL.valueToAll = (s) => {
+  const out = [], e = s.econ;
+  const bidders = [[0, 1, 0.65, 3, 0, false], [0.6, 1.3, 0.75, 2.5, 0.3, true], [-0.5, 0.8, 0.5, 4, 0.1, false], [1, 2, 1, 1, 0, true], [-1, 0.25, 0, 6, 0.5, false]]
+    .map(([lean, lease, ltvCap, eqPrem, fileSpread, builds], i) => ({ id: `b${i}`, lean, lease, ltvCap, eqPrem, fileSpread, builds }));
+  const sig = Object.fromEntries(E.BUILT_CLASSES.map((k, i) => [k, { g: 0.01 * (i - 1.5), dev: 0.1 * i - 0.15 }]));
+  for (const b of Object.keys(parcels)) {
+    const r = E.resolveRec(parcels, s, b);
+    if (!r || r.class === "land" || !(r.bldgArea > 0)) continue;
+    const px = 1e6 + r.bldgArea * 150;
+    for (const st of [false, true]) {
+      const v = E.dealView(s, r, b, px, undefined, undefined, st);
+      if (!v) { out.push(-9); continue; }
+      bidders.forEach((bd, j) => { const u = E.valueTo(e, v, bd, j % 2 === 1 ? sig : undefined); out.push(u.V, u.r, u.rE, u.rd, u.w, u.g); });
+    }
+  }
+  return out;
+};
 // every lot's land price and value (value.ts landPsfNow, landValue)
 ALL.landAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b)).filter((r) => r).flatMap((r) => [E.landPsfNow(r, s.econ), E.landValue(r, s.econ)]);
 // every building's cap, income and value (value.ts assetValue and its parts)
@@ -153,7 +196,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -291,6 +334,42 @@ const PREP = {
   tickLenders: (x) => { prepLenders(x); prepSubject(x); },
   // leases starting this month on every use, with and without free months, on buildings with a read already
   // (fresh, old, about an older building), some on the player's deeds, some on lots with no building
+  // the desks' state as for quotesAll; listings with a grade (and some with a roll: not this port's), refused and open
+  // conversations, worn deeds, buildings of every product, the location table gone, a clock off the deeds'
+  dealViewAll: (x) => {
+    prepLots(x);
+    PREP.quotesAll(x);
+    const e = x.econ, keys = Object.keys(parcels), pick = (a) => a[Math.floor(rand() * a.length)];
+    const grades = ["good", "standard", "worn", "obsolete"], prods = Object.keys(E.PRODUCT_TYPES);
+    for (const li of x.listings ?? []) {
+      if (rand() < 0.4) li.cond = pick(grades);
+      if (rand() < 0.3) li.condIdx = 0.2 + rand() * 0.7; else if (rand() < 0.3) delete li.condIdx;
+      if (rand() < 0.3) { delete li.roll; delete li.occ; }
+    }
+    for (let i = 0; i < 60; i++) {
+      const b = pick(keys), r = rand();
+      if (r < 0.3) (x.approaches ??= {})[b] = { q: 0.5, ...(x.approaches?.[b] ?? {}), refused: rand() < 0.5, ...(rand() < 0.5 ? { occ: rand() } : {}) };
+      else if (r < 0.7) (x.deedCond ??= {})[b] = { q: 0.2 + rand() * 0.7, m: x.month - Math.floor(rand() * 60) };
+      else if (x.built?.[b] && x.built[b].class !== "land") x.built[b].product = pick(prods);
+    }
+    if (rand() < 0.3) delete e.locRisk;
+    else if (rand() < 0.7) e.locRisk = Object.fromEntries(["office", "retail", "industrial", "multifamily"].filter(() => rand() < 0.8)
+      .map((k) => [k, { prem: Array.from({ length: 10 - Math.floor(rand() * 3) }, () => rand() * 2 - 0.5), g: Array.from({ length: 10 }, () => rand() * 0.02 - 0.01) }]));
+    if (rand() < 0.3) e.m = x.month + Math.floor(rand() * 40) - 20;
+    if (rand() < 0.3) e.costIdx = 0.6 + rand();
+    prepDeeds(x);
+  },
+  // the deal views' jitter, a growth record and a site hurdle by class (some missing, some under one)
+  valueToAll: (x) => {
+    PREP.dealViewAll(x);
+    const e = x.econ;
+    for (const k of ["office", "retail", "industrial", "multifamily"]) {
+      if (rand() < 0.7) (e.growthExp ??= {})[k] = rand() * 0.12 - 0.06;
+      if (rand() < 0.6) (e.siteHurdle ??= {})[k] = rand() < 0.2 ? 0 : 0.5 + rand();
+    }
+    if (rand() < 0.3 && e.nat) e.nat.inflExp = rand() * 0.07;
+    if (rand() < 0.3) e.indexRate = rand() * 10;
+  },
   // deeds that traded (a new holder's salt), pinned to families that used to be firms (some traded since), the
   // city's land, firms' and the player's deeds
   holdersAll: (x) => {
@@ -761,6 +840,64 @@ function prepMinds(x) {
   }
 }
 /** The land market moved: its index and seed weight, a district's comps, a class's queue and sigma, the construction desk, an abatement. */
+/** Rolls of every shape: leases short and long, in free rent and out, net, gross and on a base-year stop, some defaulted. */
+function makeRoll(x, n, sfMax) {
+  const sectors = ["finance", "law", "tech", "food", "logistics", "media"], uses = ["office", "retail", "industrial", "multifamily"], recs = ["nnn", "gross", "base"];
+  return Array.from({ length: n }, (_, i) => ({
+    name: `Tenant ${i}`, sector: sectors[i % sectors.length], credit: i % 3, sf: Math.round(300 + rand() * sfMax), rentPsf: 5 + rand() * 70,
+    net: rand() < 0.5, startM: x.month - Math.floor(rand() * 60), endM: x.month + Math.floor(rand() * 120) - 6,
+    ...(rand() < 0.3 ? { freeUntilM: x.month + Math.floor(rand() * 14) - 3 } : {}),
+    ...(rand() < 0.4 ? { recovery: recs[Math.floor(rand() * 3)] } : {}),
+    ...(rand() < 0.3 ? { baseStopPsf: rand() * 20 } : {}),
+    ...(rand() < 0.3 ? { use: uses[Math.floor(rand() * 4)] } : {}),
+    ...(rand() < 0.08 ? { defaulted: true } : {}),
+  }));
+}
+/** The player's deeds on standing buildings (let, half let, in a gut, ground leased, abated, landmarked, on the market), disclosed rolls on listings and in conversations. */
+function prepDeeds(x) {
+  const owned = new Set(); for (const r of x.rivals ?? []) for (const b of r.bbls) owned.add(b);
+  const built = Object.keys(parcels).filter((b) => parcels[b].class !== "land" && parcels[b].bldgArea > 0 && !owned.has(b));
+  const pick = () => built[Math.floor(rand() * built.length)];
+  const grades = ["good", "standard", "worn", "obsolete"];
+  x.holdings ??= {};
+  for (let i = 0; i < 40; i++) {
+    const b = pick(), sf = parcels[b].bldgArea;
+    if (x.holdings[b]) continue;
+    const h = { bbl: b, boughtM: x.month - 10, costBasis: 2e6 + rand() * 4e7, loan: null, condition: grades[Math.floor(rand() * 4)], tenants: makeRoll(x, Math.floor(rand() * 6), sf / 3), cfHistory: [] };
+    if (rand() < 0.7) h.condIdx = 0.2 + rand() * 0.75;
+    if (rand() < 0.5) h.occ = rand();
+    if (rand() < 0.3) h.resRentPsf = 10 + rand() * 40;
+    if (rand() < 0.6) h.service = [-1, 0, 1][Math.floor(rand() * 3)];
+    if (rand() < 0.4) h.stance = rand() * 3 - 1;
+    if (rand() < 0.2) h.stanceBy = { office: rand() - 0.5, multifamily: rand() - 0.5 };
+    if (rand() < 0.15) h.landmarked = true;
+    if (rand() < 0.6) h.assessed = 1e6 + rand() * 3e7;
+    if (rand() < 0.2) h.taxAbate = { pct: rand(), untilM: x.month + Math.floor(rand() * 40) - 10 };
+    if (rand() < 0.2) h.programsDone = { systems: x.month - 30 };
+    if (rand() < 0.1) h.groundRentOut = { holder: "Ground Co", rentYr: rand() * 5e5, stepPct: 2, startM: 0, endM: 999, lastStepM: 0, price: 1e6 };
+    if (rand() < 0.1) h.renovatingUntilM = x.month + Math.floor(rand() * 10) - 3;
+    if (rand() < 0.1) { h.groundLeased = true; if (rand() < 0.6) (x.groundLeases ??= {})[b] = { bbl: b, startM: 0, endM: 999, rentYr: rand() * 4e5 - 5e4, stepPct: 2, stepEveryM: 60, lastStepM: 0, tenant: "Lessee" }; }
+    if (rand() < 0.4) h.sale = { ask: h.costBasis * 1.2, listedM: x.month - 1 };
+    x.holdings[b] = h;
+  }
+  for (const li of x.listings ?? []) {
+    const r = parcels[li.bbl];
+    if (!r || r.class === "land" || !(r.bldgArea > 0) || rand() < 0.4) continue;
+    li.roll = makeRoll(x, Math.floor(rand() * 7), r.bldgArea / 3);
+    if (rand() < 0.5) li.occ = rand(); else delete li.occ;
+    if (rand() < 0.3) li.resRentPsf = 10 + rand() * 40;
+    if (rand() < 0.2) { delete li.roll; li.occ = rand(); }
+  }
+  for (let i = 0; i < 30; i++) {
+    const b = pick();
+    (x.approaches ??= {})[b] = { q: 0.5, refused: rand() < 0.3, ...(rand() < 0.8 ? { roll: makeRoll(x, Math.floor(rand() * 5), parcels[b].bldgArea / 3) } : {}),
+      ...(rand() < 0.5 ? { occ: rand() } : {}), ...(rand() < 0.4 ? { cond: grades[Math.floor(rand() * 4)] } : {}), ...(rand() < 0.3 ? { condIdx: 0.3 + rand() * 0.6 } : {}) };
+  }
+  if (rand() < 0.6) x.opsPolicy = { service: [-1, 0, 1][Math.floor(rand() * 3)], plan: 1, ...(rand() < 0.5 ? { stance: rand() * 2 - 1 } : {}) };
+  if (rand() < 0.5) for (let i = 0; i < 20; i++) (x.landmarks ??= {})[pick()] = x.month - 5;
+  const e = x.econ;
+  if (rand() < 0.4 && e.gov?.policy) e.gov.policy.rentCap = { share: rand(), sinceYr: 1960 + Math.floor(rand() * 60) };
+}
 /** Buildings that have signed new leases: their own rent reads (subjectRent.ts), on this building or an old one on the lot, fresh or months old. */
 function prepSubject(x) {
   const e = x.econ, keys = Object.keys(parcels), uses = ["office", "retail", "industrial", "multifamily"];

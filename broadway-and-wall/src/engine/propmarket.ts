@@ -132,6 +132,8 @@ export const loneBid = (max: number) => shadedBid(max, 1);
  */
 const RENEW_P: Partial<Record<BuiltClass, number>> = { office: 0.60, retail: 0.65, industrial: 0.70 };
 const LC_NEW = 0.045, LC_RENEW = 0.02;
+/** For the Rust port's table generator (tools/rs-tables.mjs); export only. */
+export const PROPMARKET_K = { RENEW_P, LC_NEW, LC_RENEW, BEND, BEND_REF };
 
 /** One building on the table, the parts of the underwriting that do not depend on who is bidding. */
 export interface DealView {

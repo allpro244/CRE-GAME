@@ -626,6 +626,40 @@ the month much. So:
   to retired families (some traded since), and hands deeds to the city and
   to firms. This is the first piece of the street's loans (`tickStreetLoans`).
 
+- **A building on the table** (reader `dealViewAll`, `dealview.rs`):
+  propmarket.ts `dealView`, the part of every bid that does not depend on
+  the bidder, for a deed the street reads off the market (not the player's,
+  nothing disclosed). It ports `upkeepOf`, dev.ts `catchUpCapex`,
+  `locRiskPremium` with its growth, debt.ts `streetRefiProceeds`,
+  `stabViewFor` and `streetRateAt`. It covers the ordinary read, the
+  courthouse steps (bridge money, the bottom of the grade), the stabilised
+  survey read and the no-loan read. The PREP grades listings, opens and
+  refuses conversations, wears deeds, tags products and writes location
+  tables.
+- **The roll in place** (`holding.rs`, read through `dealViewAll` and
+  `valueToAll`): the disclosed roll and the player's own deed. This is
+  value.ts `inPlace` with a holding (`asIfOwned`, `contractNoiYr`,
+  `holdingNOIYr` and the operating statement's NOI: leases, recoveries on
+  net, gross and base-year terms, the flats' roll, the tax roll with its
+  abatement, the ground rent). It also ports `physicalOcc`, `rollTerms`
+  with citygov.ts `flatRollStep`, `rollDurations`, `leaseUpGapNoiYr`,
+  `vacantPossessionCost`, `remainingAbatement`, `hiddenFromStreet` (a
+  firm's read, `asOutsider`) and the ground-leased fee's coupon. The PREP
+  gives the player standing deeds (let, half let, in a gut, ground leased,
+  abated, landmarked, on the market) and puts rolls of every shape on
+  listings and in conversations. Not ported: a lot's statement
+  (`lotStatementYr`), which dealView never reads.
+
+- **What a building is worth to one bidder** (reader `valueToAll`, in
+  `dealview.rs`): propmarket.ts `valueTo` on the street's views. It covers the
+  capital stack with the desk's coupon curve (`rdAt`) and the loan cap, the
+  bidder's growth belief (the class record, the submarket's, its own rent
+  signal by lean), the site hurdle, and the gap held for the market's time.
+  It also ports `bentIndex`, market.ts `underwrittenGrowthPct` and
+  `gapDuration`. Five bidders read every building, with and without a rent
+  signal, on the ordinary and the courthouse-steps views. The roll's own
+  durations (`rollDurations`) come with the disclosed roll.
+
   The TypeScript remembers `deskAdvance`, its reference loss and the land
   tape's read on their full inputs; Rust works them out each time. That is
   the same answer and costs nothing to keep until the month runs in Rust.

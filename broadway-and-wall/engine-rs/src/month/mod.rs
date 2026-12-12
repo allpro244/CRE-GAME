@@ -36,6 +36,7 @@ pub mod bidder;
 pub mod firmbills;
 pub mod team;
 pub mod rivalbook;
+pub mod firmend;
 pub mod rent;
 pub mod market;
 pub mod nation;
@@ -52,7 +53,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -296,6 +297,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "amortizeRows" => { for i in 0..s.rivals.len() { if s.rivals[i].failedM.is_none() { rivalbook::amortize_rows(s, i); } } }
         "pruneExtensions" => { for r in s.rivals.iter_mut() { if r.failedM.is_none() { rivalbook::prune_extensions(r); } } }
         "rivalMoney" => lots::with_parcels(|p| { for i in 0..s.rivals.len() { if s.rivals[i].failedM.is_none() { rivalbook::rival_money(s, p, i); } } }),
+        "rivalOffice" => lots::with_parcels(|p| { let mut memo = firmend::StreetMemo::new(); for i in 0..s.rivals.len() { if s.rivals[i].failedM.is_none() { let mo = rivalbook::rival_money(s, p, i); firmend::office_and_tax(s, i, &mo, &mut memo); } } }),
         "closeRecordMonth" => { let mut rs = std::mem::take(&mut s.rivals); for r in rs.iter_mut() { if r.failedM.is_none() { rivalbook::close_record_month(s, r); } } s.rivals = rs; }
         "tickStreetFlats" => lots::with_parcels(|p| flats::tick_street_flats(s, p, None)),
         // over every lot, as sim.ts runs it each month

@@ -770,6 +770,25 @@ the month much. So:
   replays match on two seeds over 13 months, with ledgers missing, stale and
   mid-quarter and look-backs due in every class.
 
+- **A firm's office and its tax** (step `rivalOffice`, `firmend.rs`):
+  rivals.ts `rivalOfficeMonth`, run after `rivalMoneyMonth` as tickRivals
+  runs them. Both were pulled out of tickRivals' loop as they were, export
+  only: a 12-month game on seed 550991 hashes identically, month by month,
+  before and after. The office's overhead and the dev team's payroll; an
+  empty office short of its rent wound up (rivals.ts `returnCapital`,
+  firmRecord.ts `closeRecord`, `spinOnEnd` and `pushLeaver`: principals
+  whose record matched the street's go out to raise, fundSize.ts
+  `recordReturn` / `streetReturn` on types.ts `deedIrr`); in January the
+  race-chart point, the high-water mark and the income tax. A finding kept,
+  not fixed: `streetReturn`'s memo is keyed on the state object, the month,
+  the window and the latest close, so a firm whose record closes in the
+  same month as the others' does not change the key and later reads in that
+  month take the street's median from before it closed. The port keeps the
+  memo for the life TypeScript gives it (one step here; the month once the
+  firms' month is whole). 140 of 140 replays match on two seeds over 13
+  months, with 75 wind-ups, 9 principals leaving, 30 new highs and 86 tax
+  bills on one seed.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

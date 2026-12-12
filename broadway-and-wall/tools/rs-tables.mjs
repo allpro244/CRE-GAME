@@ -326,6 +326,8 @@ const TABLES = [
   ["FUND_LP_REVIEW_M", E.FUND_LP_REVIEW_M],
   // dealReview.ts: the post-acquisition look-back (reviewDeed)
   ["REVIEW_M", E.REVIEW_M],
+  // fundSize.ts: the least window a firm's record return is read on (recordReturn)
+  ["RETURN_MIN_M", E.RETURN_MIN_M],
   ["FUND_INVEST_M", E.FUND_INVEST_M],
   ["FUND_MGMT_FEE", E.FUND_MGMT_FEE],
   ["FUND_RESERVE_FLOOR", E.FUND_RESERVE_FLOOR],

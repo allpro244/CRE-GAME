@@ -46,7 +46,7 @@ fn raw_eq(r: &Rival) -> f64 { r.aum.map_or(0.0, |v| v.0) - r.debt.0 + r.cash.0 }
 pub fn nav_of(r: &Rival) -> f64 { max(0.0, round(raw_eq(r))) }
 const RECORD_YR_ROWS: usize = T::RECORD_YR_ROWS as usize;
 /// openRecord(s, r, nav, backfill)
-fn open_record(s: &GameState, r: &mut Rival, nav: f64, backfill: bool) {
+pub fn open_record(s: &GameState, r: &mut Rival, nav: f64, backfill: bool) {
     if r.record.is_some() { return; }
     let mut rec = FirmRecord { openM: s.month, nav: JsNum(max(0.0, round(nav))), fIn: JsNum(0.0), fOut: JsNum(0.0), idx: JsNum(1.0), cf: Vec::new(), ik: None,
         yr: Vec::new(), end: None, approx: None, cm: None, np: None, cn: None, yn: None, fund: None };
@@ -184,7 +184,7 @@ pub fn tag_rival_month(s: &GameState, r: &mut Rival, by: &[(String, f64, f64, f6
 /// interest, each deed's month on its ledger, the rows amortised. The book-level
 /// capital and leasing spend come from tickAssetManagement, which this step does
 /// not run, so none is allocated.
-pub fn rival_money(s: &mut GameState, parcels: &crate::state::JsMap<ParcelRecord>, i: usize) {
+pub fn rival_money(s: &mut GameState, parcels: &crate::state::JsMap<ParcelRecord>, i: usize) -> super::firmend::Month {
     let mk = {
         let st: &GameState = s;
         let snap = std::cell::RefCell::new(super::lots::TownSnap::new(st, parcels));
@@ -210,4 +210,5 @@ pub fn rival_money(s: &mut GameState, parcels: &crate::state::JsMap<ParcelRecord
     tag_rival_month(s, &mut r, &mk.by, &by_row, 0.0, 0.0);
     s.rivals[i] = r;
     amortize_rows(s, i);
+    super::firmend::Month { aum: mk.aum, noi: mk.noi, interest, on_deposit }
 }

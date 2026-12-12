@@ -1,0 +1,368 @@
+//! The plan library's income plans (plans.ts): what a building is worth to a
+//! firm kept let or with its empty space let — `planValues` with `income`
+//! set, as a cap-rate survey asks it — on the firm's own rate, leverage,
+//! horizon, growth and exit-cap view: `assetRateOf`, `ratesOf`, `streamOf`,
+//! `noiPath`, `gapYears`, `solve`, `compsCapRead`, `ownCapRead`,
+//! `exitCapOf`, `sellYears`, `inputsOf`, `label`; with dealReview.ts
+//! `lookbackAdj` and rivals.ts `streetSaleCost`.
+//!
+//! The TypeScript memoises the comps read on the state and the month; here
+//! it is read afresh (it is pure).
+
+use crate::fmath::{exp, log, pow};
+use crate::fmt::to_fixed;
+use crate::jsnum::{max, min, round};
+use crate::state::types::*;
+use crate::state::Nullable;
+use super::beliefs;
+use super::bidder::record_spread;
+use super::dealview::{self, DealView};
+use super::mind;
+use super::quote::product_by_id;
+use super::rent;
+use super::tables as T;
+use super::value;
+use super::workout::growth_belief;
+
+/// plans.ts KEEP_YEARS: a firm that keeps a building underwrites ten years of explicit flows.
+const KEEP_YEARS: f64 = 10.0;
+/// plans.ts COMP_WINDOW_M (not in the bundle: tenantMarket.ts exports a name the same).
+const COMP_WINDOW_M: f64 = 12.0;
+/// rivals.ts STREET_SALE_COST: the broker and the seller's legal, a share of the price.
+const STREET_SALE_COST: f64 = 0.015 + 0.012;
+
+/// PlanOpts, as an income plan reads it.
+#[derive(Clone, Debug, Default)]
+pub struct PlanOpts { pub owner: bool, pub held_m: Option<f64>, pub end_m: Option<f64>, pub exit_px: Option<f64> }
+
+/// PlanInputs.
+#[derive(Clone, Debug)]
+pub struct PlanInputs {
+    pub target: f64, pub basis: &'static str, pub ltv: f64, pub rate: f64, pub years: Option<f64>,
+    pub growth: f64, pub let_months: f64, pub capex: f64, pub noi: f64, pub exit_cap: Option<f64>,
+}
+/// PlanValue.
+#[derive(Clone, Debug)]
+pub struct PlanValue { pub plan: &'static str, pub value: f64, pub label: String, pub inputs: PlanInputs }
+
+/// rivals.ts spreadAdj: the firm's own file at the desk, points.
+pub fn spread_adj(s: &GameState, r: &Rival) -> f64 { record_spread(s, r.creditRec.as_ref()) }
+/// citygov.ts transferTaxRate.
+pub fn transfer_tax_rate(s: &GameState) -> f64 { s.econ.gov.as_ref().map_or(T::TRANSFER_TAX, |g| g.policy.transferRate.0) }
+/// rivals.ts streetSaleCost.
+pub fn street_sale_cost(price: f64, s: &GameState) -> f64 { round(max(0.0, price) * (STREET_SALE_COST + transfer_tax_rate(s))) }
+/// propmarket.ts streetPermRatePct: the bank desk's permanent coupon at a leverage.
+pub fn street_perm_rate_pct(s: &GameState, ltv: f64) -> f64 {
+    dealview::street_rate_at(s, &product_by_id("savings").expect("the bank desk"), ltv, None)
+}
+
+/// dealReview.ts lookbackAdj: what the firm's look-backs say its pro formas miss by in a class (1 = none).
+pub fn lookback_adj(r: &Rival, k: &str, month: f64) -> f64 {
+    let Some(all) = r.lb.as_ref().map(|l| &l.e) else { return 1.0 };
+    let Some(t) = all.get(k) else { return 1.0 };
+    let n = t.2 .0 * pow(1.0 - T::BELIEF_ALPHA, max(0.0, month - t.3 .0) / 3.0);
+    if !(n >= 2.0) { return 1.0; }
+    let mean = t.0 .0 / t.2 .0;
+    let (mut ss, mut nn, mut kk) = (0.0, 0.0, 0.0);
+    for (_, x) in all.0.iter() {
+        if !(x.2 .0 > 0.0) { continue; }
+        ss += max(0.0, x.1 .0 - x.0 .0 * x.0 .0 / x.2 .0);
+        nn += x.2 .0; kk += 1.0;
+    }
+    if !(nn - kk > 1.0) || !(mean != 0.0) { return 1.0; }
+    let v = ss / (nn - kk);
+    let c = mean * max(0.0, 1.0 - (v / n) / (mean * mean));
+    if c.is_finite() { exp(c) } else { 1.0 }
+}
+
+fn cond_grade(idx: f64) -> &'static str {
+    for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } }
+    "obsolete"
+}
+
+// ── the firm's numbers ──────────────────────────────────────────────────
+
+struct Rates { r: f64, rd: f64, a: f64, debt_cap: f64, target: f64 }
+
+/// Modigliani & Miller II.
+fn relever(ra: f64, rd: f64, a: f64) -> f64 { ra + (ra - rd) * a / (1.0 - a) }
+
+/// assetRateOf (no room).
+pub fn asset_rate_of(s: &GameState, capital: &str, basis: TargetBasis, premium_pp: f64, spread_pp: &dyn Fn() -> f64) -> f64 {
+    let target = (dealview::bent_index(s.econ.indexRate.0) + premium_pp) / 100.0;
+    if basis != TargetBasis::LeveredIrr { return target; }
+    let row = T::get(T::CAPITAL_LTV, capital).unwrap();
+    let l_row = (row[0] + row[1]) / 2.0;
+    if !(l_row > 0.0 && l_row < 1.0) { return target; }
+    let perm = street_perm_rate_pct(s, l_row);
+    let rd_row = (perm + spread_pp()) / 100.0;
+    (1.0 - l_row) * target + l_row * rd_row
+}
+fn asset_rate(s: &GameState, r: &Rival, m: &FirmMind) -> f64 {
+    asset_rate_of(s, m.capital.as_str(), m.basis, m.premiumPp.0, &|| spread_adj(s, r))
+}
+
+/// ratesOf.
+fn rates_of(s: &GameState, r: &Rival, m: &FirmMind, v: Option<&DealView>) -> Rates {
+    let ra = asset_rate(s, r, m);
+    let none = Rates { r: ra, rd: ra, a: 0.0, debt_cap: 0.0, target: ra };
+    let Some(v) = v else { return none };
+    if m.basis != TargetBasis::LeveredIrr || !(v.debt_a > 0.0) { return none; }
+    let a = min(v.debt_a, m.ltvTarget.0);
+    let rd = (dealview::rd_at(v, a) + spread_adj(s, r)) / 100.0;
+    if !(a > 0.0 && a < 1.0) || !(rd < ra) { return none; }
+    let re = relever(ra, rd, a);
+    Rates { r: ra, rd, a, debt_cap: v.debt_cap, target: re }
+}
+
+// ── the cash flows ──────────────────────────────────────────────────────
+
+struct Stream {
+    noi_pre: f64, stab_pre: f64, vac: f64, let_y: f64,
+    leases: Option<Vec<(f64, f64)>>, flat_gap: f64, flat_k: f64,
+    lease_cap: f64, bills: f64, prem: f64, tau: f64, vs: f64, t_r: f64, upfront: f64, abate: f64,
+    g_base: f64, b0: f64,
+}
+
+/// streamOf (no override).
+#[allow(clippy::too_many_arguments)]
+fn stream_of(s: &GameState, rec: &ParcelRecord, v: &DealView, g_base: f64, b0: f64, let_y: f64, q: f64, lease_rent: f64, inc: f64) -> Stream {
+    let stab0 = v.stab_pre;
+    let stab_pre = stab0 * inc;
+    let g_f = v.roll.as_ref().map_or(0.0, |r| r.flat_gap);
+    let vac0 = match (v.vac_gap, v.to_let_y) {
+        (Some(gap), Some(_)) => lease_rent * min(gap, max(0.0, v.stab_pre - v.noi_pre + g_f)),
+        _ => 0.0,
+    };
+    let cap_now = value::cap_rate_for(rec, &s.econ, cond_grade(q), Some(q)) / 100.0 + v.prod / 100.0;
+    let per = 12.0 * T::REVAL_YEARS;
+    let month = s.month.0;
+    Stream {
+        noi_pre: v.noi_pre * inc, stab_pre,
+        vac: vac0 * inc, let_y,
+        leases: v.roll.as_ref().filter(|r| !r.leases.is_empty()).map(|r| r.leases.clone()),
+        flat_gap: g_f * inc, flat_k: v.roll.as_ref().map_or(T::GAP_CLOSE_YR, |r| r.flat_k),
+        lease_cap: v.lease_cap, bills: v.tau + v.cx, prem: v.prod / 100.0 + v.loc_prem / 100.0, tau: v.tau,
+        vs: stab0 / max(0.01, cap_now + v.tau), t_r: (((month + 1.0) / per).ceil() * per - month) / 12.0,
+        upfront: v.catch_up, abate: v.abate.unwrap_or(0.0),
+        g_base, b0,
+    }
+}
+
+/// noiPath: year t's NOI before tax (t = 1..years) and the growth index.
+fn noi_path(st: &Stream, years: usize) -> (Vec<f64>, Vec<f64>) {
+    let mut noi = vec![0.0];
+    let mut gi = vec![0.0];
+    let mut g = 1.0;
+    let g_c = st.noi_pre - st.stab_pre + st.vac - st.flat_gap;
+    let w_sum = st.leases.as_ref().map_or(0.0, |l| l.iter().fold(0.0, |a, x| a + x.0));
+    for t in 1..=years {
+        let tf = t as f64;
+        if t > 1 { g *= 1.0 + st.g_base + st.b0 * exp(-T::GROWTH_DECAY * (tf - 2.0)); }
+        let f_let = max(0.0, min(1.0, st.let_y - (tf - 1.0)));
+        let f_lease = match &st.leases {
+            Some(l) if w_sum > 0.0 => l.iter().fold(0.0, |a, x| a + x.0 * max(0.0, min(1.0, x.1 - (tf - 1.0)))) / w_sum,
+            _ => pow(1.0 - T::GAP_CLOSE_YR, tf - 1.0),
+        };
+        let f_flat = pow(1.0 - st.flat_k, tf - 1.0);
+        noi.push(g * (st.stab_pre - st.vac * f_let + g_c * f_lease + st.flat_gap * f_flat));
+        gi.push(g);
+    }
+    (noi, gi)
+}
+
+/// gapYears.
+fn gap_years(st: &Stream, n: f64) -> f64 {
+    let turn = |k: f64| if k > 0.0 && k < 1.0 { log(0.01) / log(1.0 - k) } else { 0.0 };
+    let leases = match &st.leases { Some(l) => l.iter().fold(0.0, |a, x| max(a, x.1)), None => turn(T::GAP_CLOSE_YR) };
+    let flat = if st.flat_gap != 0.0 { turn(st.flat_k) } else { 0.0 };
+    let h = max(max(st.let_y, leases), flat) - n;
+    min(max(0.0, h).ceil(), 60.0)
+}
+
+enum Terminal { Sell { cap: f64, cost: f64, px: Option<f64> }, Keep }
+
+/// solve: the price that earns the target.
+fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts) -> f64 {
+    let h = gap_years(st, years);
+    let (noi, gi) = noi_path(st, (years + 1.0 + h) as usize);
+    let yi = years as usize;
+    let g_long = st.g_base + st.b0 * exp(-T::GROWTH_DECAY * years);
+    let gap_pv = |rate: f64| {
+        let mut x = 0.0;
+        for j in 1..=(h as usize + 1) { x += (noi[yi + j] - st.stab_pre * gi[yi + j]) / pow(1.0 + rate, j as f64); }
+        x
+    };
+    let tv = match terminal {
+        Terminal::Sell { cost, px: Some(px), .. } => max(0.0, *px) * (1.0 - cost),
+        Terminal::Sell { cap, cost, px: None } =>
+            (st.stab_pre * gi[yi + 1] / max(0.01, cap + st.tau) + gap_pv(max(0.01, cap + g_long))) * (1.0 - cost),
+        Terminal::Keep => (st.stab_pre - st.lease_cap) * gi[yi + 1] / max(0.01, rr.r - g_long + st.bills + st.prem) + gap_pv(max(0.01, rr.r)),
+    };
+    let c = if o.owner { 0.0 } else { T::BUY_CLOSING };
+    let pts = if o.owner { 0.0 } else { T::LOAN_POINTS };
+    let sums = |r_disc: f64| {
+        let (mut a, mut b, mut k) = (-st.upfront - st.abate, 0.0, 0.0);
+        for t in 1..=yi {
+            let tf = t as f64;
+            let d = pow(1.0 + r_disc, -tf);
+            a += (noi[t] - st.lease_cap * gi[t]) * d;
+            if tf - 1.0 < st.t_r { b += st.bills * gi[t] * d; } else { a -= st.bills * st.vs * gi[t] * d; }
+            b += st.prem * gi[t] * d;
+            k += rr.rd * d;
+        }
+        let dn = pow(1.0 + r_disc, -years);
+        (a + tv * dn, b, k + dn)
+    };
+    let unlev = || { let (a, b, _) = sums(rr.r); a / (1.0 + c + b) };
+    if !(rr.a > 0.0) { return unlev(); }
+    let (mut a_cur, mut p) = (rr.a, 0.0);
+    for _ in 0..8 {
+        let (aa, b, k) = sums(relever(rr.r, rr.rd, a_cur));
+        let lev = 1.0 - k - pts;
+        if !(lev > 0.0) { return unlev(); }
+        p = aa / (1.0 + c + b - rr.a * lev);
+        let mut l = rr.a * p;
+        if l > rr.debt_cap { l = rr.debt_cap; p = (aa + l * lev) / (1.0 + c + b); }
+        let a_eff = max(0.0, min(rr.a, l / max(1.0, p * (1.0 + c) + st.upfront + st.abate + pts * l)));
+        if (a_eff - a_cur).abs() < 1e-4 { break; }
+        a_cur = a_eff;
+    }
+    p
+}
+
+// ── the comps it has seen ───────────────────────────────────────────────
+
+fn grid_adj(b: Option<&(crate::state::JsNum, crate::state::JsNum, crate::state::JsNum)>, x: [f64; 3]) -> f64 {
+    let Some(b) = b else { return 0.0 };
+    b.0 .0 * (x[0] - T::CAP_REF_X[0]) + b.1 .0 * (x[1] - T::CAP_REF_X[1]) + b.2 .0 * (x[2] - T::CAP_REF_X[2])
+}
+
+/// compsCapRead: (effective prints, mean, variance of the mean), None under two prints.
+pub fn comps_cap_read(s: &GameState, id: &str, name: Option<&str>, k: &str) -> Option<(f64, f64, f64)> {
+    let tape = s.capTape.as_deref().unwrap_or(&[]);
+    let month = s.month.0;
+    let shop = beliefs::shop_of(s, id);
+    let mut mine: Vec<(&str, f64)> = Vec::new();
+    if let Some(nm) = name.filter(|n| !n.is_empty()) {
+        for c in s.comps.iter().flatten() {
+            if c.m.0 >= month - COMP_WINDOW_M && (c.buyer == nm || c.seller == nm) { mine.push((c.bbl.as_str(), c.m.0)); }
+        }
+    }
+    let b = s.econ.capFit.as_ref().and_then(|f| f.get(k));
+    let (mut w_s, mut w2, mut sum, mut ss) = (0.0, 0.0, 0.0, 0.0);
+    for p in tape.iter().rev() {
+        if month - p.m.0 > COMP_WINDOW_M { break; }
+        if p.k.as_str() != k || p.kind != CapPrintKind::T || !(p.c.0 > 0.0) { continue; }
+        if beliefs::broker_id_for(s, &p.bbl) != shop && !mine.iter().any(|(b, m)| *b == p.bbl && *m == p.m.0) { continue; }
+        let base = (p.c.0 - p.lp.map_or(0.0, |x| x.0)) * exp(-grid_adj(b, [p.x.0 .0, p.x.1 .0, p.x.2 .0]));
+        if !(base > 0.0) { continue; }
+        let w = p.w.0 * pow(0.5, (month - p.m.0) / T::SURVEY_LAG_M);
+        w_s += w; w2 += w * w; sum += w * base; ss += w * base * base;
+    }
+    let n = if w2 > 0.0 { (w_s * w_s) / w2 } else { 0.0 };
+    if !(n >= 2.0) { return None; }
+    let mean = sum / w_s;
+    let v = max(0.0, ss / w_s - mean * mean) * n / max(1.0, n - 1.0);
+    Some((n, mean, v / n))
+}
+
+/// ownCapRead: this party's cap for the building at grade q, decimal.
+pub fn own_cap_read(s: &GameState, id: &str, name: Option<&str>, rec: &ParcelRecord, k: &str, q: f64) -> f64 {
+    let street = beliefs::belief_cap(s, None, k);
+    let own = beliefs::belief_cap(s, Some(id), k);
+    let ratio = if street > 0.0 && own > 0.0 { own / street } else { 1.0 };
+    let prior = value::cap_rate_for(rec, &s.econ, cond_grade(q), Some(q)) * ratio;
+    let Some((_, mean, var_mean)) = comps_cap_read(s, id, name, k) else { return prior / 100.0 };
+    let x = [
+        max(0.0, min(1.0, 100.0 * rent::demand_idx(rec.demandScore.0) / 100.0)), max(0.0, min(1.0, q)),
+        max(0.0, min(1.0, rec.buildSpec.map_or(0.5, |b| b.0))),
+    ];
+    let lp = dealview::loc_risk_premium(&s.econ, rec, k).0;
+    let comps = max(2.0, min(20.0, mean * exp(grid_adj(s.econ.capFit.as_ref().and_then(|f| f.get(k)), x)) + lp));
+    let v_p = pow(100.0 * T::FORECAST_SD_CAP, 2.0);
+    let v_c = max(1e-6, var_mean);
+    ((prior / v_p + comps / v_c) / (1.0 / v_p + 1.0 / v_c)) / 100.0
+}
+
+/// exitCapOf.
+fn exit_cap_of(s: &GameState, r: &Rival, m: &FirmMind, rec: &ParcelRecord, v: &DealView, q: f64, years: f64) -> f64 {
+    let q_exit = min(q, rent::cond_ceiling(rec, s.month.0 + round(12.0 * years)));
+    let own = own_cap_read(s, &r.id, Some(&r.name), rec, v.k, q_exit);
+    let bc = beliefs::belief_cap(s, Some(&r.id), v.k);
+    let sc = beliefs::belief_cap(s, None, v.k);
+    let cyc = exp(beliefs::cap_reversion_ln(s, v.k, if bc > 0.0 { bc } else { sc }, years));
+    max(0.01, own * cyc + v.prod / 100.0 - m.outlook.optimism.0 * T::FORECAST_SD_CAP)
+}
+
+/// The fund's end, for a closed-end mind.
+fn horizon_end(m: &FirmMind) -> Option<f64> {
+    if m.horizon.get("kind").and_then(|k| k.as_str()) != Some("closed_end") { return None; }
+    m.horizon.get("endM").and_then(|x| x.as_f64())
+}
+
+/// sellYears.
+fn sell_years(s: &GameState, m: &FirmMind, held_m: f64, end_m: Option<f64>, forced: bool) -> Option<f64> {
+    let month = s.month.0;
+    let Nullable::Val(hold) = &m.holdYears else {
+        return if forced && end_m.is_some() { Some(max(1.0, ((end_m.unwrap() - month) / 12.0).floor())) } else { None };
+    };
+    let mut y = round(hold.0 - max(0.0, held_m) / 12.0);
+    if let Some(e) = end_m { y = min(y, ((e - month) / 12.0).floor()); }
+    Some(max(1.0, y))
+}
+
+// ── the plans ───────────────────────────────────────────────────────────
+
+fn label(plan: &str, s: &GameState, inp: &PlanInputs) -> String {
+    let yr = match inp.years { Some(y) => format!(" in {}", crate::fmt::number_to_string(T::START_YEAR + ((s.month.0 + 12.0 * y) / 12.0).floor())), None => String::new() };
+    let at = match (inp.exit_cap, inp.years) { (Some(c), Some(_)) => format!(" at {}%", to_fixed(c, 1)), _ => String::new() };
+    let word = match inp.basis { "unlevered" => "unlevered", "levered_irr" => "levered", _ => "cost of space" };
+    let tgt = format!(" · {}% {word}", to_fixed(inp.target, 1));
+    match plan {
+        "hold" => (if inp.years.is_some() { format!("hold and sell{yr}{at}") } else { "hold for income".into() }) + &tgt,
+        "lease_up_hold" => format!("let the empty space in {} months and hold", crate::fmt::number_to_string(round(inp.let_months))) + &tgt,
+        "lease_up_sell" => format!("lease up and sell{yr}{at}") + &tgt,
+        _ => unreachable!("an income plan"),
+    }
+}
+
+fn has(m: &FirmMind, o: &PlanOpts, p: PlanKind) -> bool { m.r#box.plans.contains(&p) || (o.owner && p == PlanKind::Hold) }
+
+/// planValues(s, parcels, r, rec, view, { ...o, income: true }) on a building, with the deal's view given.
+pub fn income_plans(s: &GameState, r: &Rival, rec: &ParcelRecord, v: &DealView, o: &PlanOpts) -> Vec<PlanValue> {
+    let m = mind::mind_of(s, r);
+    let k = rec.class.as_str();
+    // buildingGate, as an income survey asks it
+    let worn = v.cond == "worn" || v.cond == "obsolete";
+    let in_box = match &m.r#box.classes { Nullable::Val(c) => c.iter().any(|x| x.as_str() == k), Nullable::Null => true };
+    let standing = o.owner || (in_box && (m.r#box.worn || !worn));
+    let empty = v.vac_gap.unwrap_or(0.0) > 0.0;
+    let holds = standing && (has(&m, o, PlanKind::Hold) || ((has(&m, o, PlanKind::LeaseUpHold) || has(&m, o, PlanKind::LeaseUpSell)) && empty));
+    if !holds { return Vec::new(); }
+    let rr = rates_of(s, r, &m, Some(v));
+    let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
+    let b0 = growth_belief(s, r, &m, k, v.loc_g);
+    let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
+    let inc = lookback_adj(r, k, s.month.0);
+    let n = sell_years(s, &m, o.held_m.unwrap_or(0.0), o.end_m.or_else(|| horizon_end(&m)), o.exit_px.is_some());
+    let sells = n.is_some();
+    let years = n.unwrap_or(KEEP_YEARS);
+    let sale_cost = street_sale_cost(1_000_000.0, s) / 1_000_000.0;
+    let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, m.edge.leaseRent.0, inc);
+    let cap = exit_cap_of(s, r, &m, rec, v, v.cond_idx, years);
+    let term = if sells { Terminal::Sell { cap, cost: sale_cost, px: o.exit_px } } else { Terminal::Keep };
+    let p = solve(&st, &rr, years, &term, o);
+    let plan = if sells {
+        if has(&m, o, PlanKind::LeaseUpSell) && (empty || !has(&m, o, PlanKind::Hold)) { "lease_up_sell" } else { "hold" }
+    } else if empty && has(&m, o, PlanKind::LeaseUpHold) { "lease_up_hold" } else { "hold" };
+    if !(p > 0.0) { return Vec::new(); }
+    let inputs = PlanInputs {
+        target: rr.target * 100.0,
+        basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
+        ltv: rr.a, rate: rr.rd * 100.0, years: n,
+        growth: (st.g_base + st.b0) * 100.0, let_months: st.let_y * 12.0, capex: st.upfront, noi: st.stab_pre,
+        exit_cap: if sells { Some(cap * 100.0) } else { None },
+    };
+    vec![PlanValue { plan, value: p, label: label(plan, s, &inputs), inputs }]
+}

@@ -292,3 +292,40 @@ pub fn credibility_from_sums(groups: &[CredSums]) -> CredFromSums {
     let k = if v.is_finite() && a > 0.0 { v / a } else { f64::INFINITY };
     CredFromSums { k, z: groups.iter().map(|g| if g.n > 0.0 && k.is_finite() { g.n / (g.n + k) } else { 0.0 }).collect() }
 }
+
+/// beliefOf(s, who, k).cap: a firm's read of the class's cap (the street's when it has none), %.
+pub fn belief_cap(s: &GameState, id: Option<&str>, k: &str) -> f64 {
+    let b = s.beliefs.as_ref();
+    let got = b.and_then(|b| b.get(id.unwrap_or("street"))).and_then(|a| a.c.get(k))
+        .or_else(|| b.and_then(|b| b.get("street")).and_then(|a| a.c.get(k)));
+    match got { Some(c) => c.cap.0, None => from_survey(s, k).cap.0 }
+}
+
+/// capCycle: the survey's ten-year cap record of a class, (mean of the logs, the AR(1) coefficient); None under twelve quarters.
+pub fn cap_cycle(s: &GameState, k: &str) -> Option<(f64, f64)> {
+    let h = &s.econ.history;
+    let l = lag_of(k);
+    let n = h.len() as f64;
+    let mut xs: Vec<f64> = Vec::new();
+    let mut q = T::SEEN_Q - 1.0;
+    while q >= 0.0 {
+        if !(n - 1.0 - l - 3.0 * q < 0.0) {
+            if let Some(c) = survey_at(h, l + 3.0 * q).and_then(|p| p.cap.as_ref()).and_then(|m| m.get(k)) {
+                if c.0 > 0.0 { xs.push(fmath::log(c.0)); }
+            }
+        }
+        q -= 1.0;
+    }
+    if xs.len() < 12 { return None; }
+    let mean = xs.iter().fold(0.0, |a, b| a + b) / xs.len() as f64;
+    let (mut num, mut den) = (0.0, 0.0);
+    for i in 1..xs.len() { num += (xs[i] - mean) * (xs[i - 1] - mean); den += fmath::pow(xs[i - 1] - mean, 2.0); }
+    Some((mean, if den > 0.0 { clamp(num / den, 0.0, 1.0) } else { 1.0 }))
+}
+
+/// capReversionLn.
+pub fn cap_reversion_ln(s: &GameState, k: &str, cap_now: f64, years: f64) -> f64 {
+    let Some((mean_ln, rho)) = cap_cycle(s, k) else { return 0.0 };
+    if !(cap_now > 0.0) || !(years > 0.0) { return 0.0; }
+    (1.0 - fmath::pow(rho, 4.0 * years)) * (mean_ln - fmath::log(cap_now))
+}

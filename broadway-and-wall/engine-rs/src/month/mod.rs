@@ -39,6 +39,7 @@ pub mod rivalbook;
 pub mod firmend;
 pub mod rivaldebt;
 pub mod workout;
+pub mod firmplans;
 pub mod rent;
 pub mod market;
 pub mod nation;
@@ -55,7 +56,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -333,6 +334,41 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             return ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>());
         }
         // the balloon workout's pieces on every living firm (test/rs-step.mjs workoutParts)
+        // not a step: the firms' income plans (plans.ts planValues with `income`) on every fifth building, as rs-step.mjs asks
+        "planIncome" => return lots::with_parcels(|p| {
+            use firmplans::{income_plans, PlanOpts};
+            let mut snap = lots::TownSnap::new(s, p);
+            let m = land::market_of(&s.econ);
+            let lp = value::LandPx::new(&s.econ, m.as_ref());
+            let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
+            let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).collect();
+            let keys: Vec<&str> = p.keys().collect();
+            let mut j = 0usize;
+            for b in keys.iter().step_by(5) {
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                if rec.class == crate::state::types::AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
+                let px = 1e6 + rec.bldgArea.0 * 150.0;
+                let outside = j % 2 == 1;
+                j += 1;
+                let Some(v) = dealview::deal_view(s, &lp, &rec, b, px, None, None, false, false, false, outside) else { continue };
+                let month = s.month.0;
+                for (i, &ri) in live.iter().enumerate() {
+                    let o = match (i + j) % 3 {
+                        0 => PlanOpts::default(),
+                        1 => PlanOpts { owner: true, held_m: Some(12.0 * (i % 5) as f64), end_m: if i % 2 == 1 { Some(month + 30.0 + 12.0 * (i % 4) as f64) } else { None }, exit_px: None },
+                        _ => PlanOpts { exit_px: Some(v.stab_pre * 11.0), end_m: Some(month + 36.0), ..Default::default() },
+                    };
+                    let pv = income_plans(s, &s.rivals[ri], &rec, &v, &o);
+                    nums.push(pv.len() as f64);
+                    for x in pv {
+                        let n = &x.inputs;
+                        words.extend([x.plan.to_string(), x.label.clone(), n.basis.to_string()]);
+                        nums.extend([x.value, n.target, n.ltv, n.rate, n.years.unwrap_or(-1.0), n.growth, n.let_months, n.capex, n.noi, n.exit_cap.unwrap_or(-1.0)]);
+                    }
+                }
+            }
+            ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words))
+        }),
         "workoutParts" => return lots::with_parcels(|p| {
             use workout as W;
             use crate::state::JsNum;

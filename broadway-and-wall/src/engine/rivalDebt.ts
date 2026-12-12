@@ -93,16 +93,36 @@ export function recordSpreadOf(s: GameState, r: Rival): number {
  */
 let LOAN_REV = 0;
 export function loanBookTouched(): void { LOAN_REV++; }
-type LoanIx = { book: Record<string, CityLoan>; rev: number; by: Map<string, { keys: string[]; rows: CityLoan[] }> };
+/**
+ * `byL`: each desk's rows in record order, the same walk read by lender (perf,
+ * 2026-12-12): a desk's room summed its rows by walking the whole record at
+ * every ask outside a pass (deskRoomWalk, ~3% of a late giant month). Kept
+ * current by the same rules as `by`; no writer moves a row to another lender
+ * in place (rows are put, replaced or deleted by key), and every read checks
+ * its rows are still on the record under their key and still this desk's.
+ */
+type LoanIx = { book: Record<string, CityLoan>; rev: number; by: Map<string, { keys: string[]; rows: CityLoan[] }>; byL: Map<string, { keys: string[]; rows: CityLoan[] }> };
 let LOAN_IX: LoanIx | null = null;
 function buildLoanIx(L: Record<string, CityLoan>): LoanIx {
-  const by: LoanIx["by"] = new Map();
+  const by: LoanIx["by"] = new Map(), byL: LoanIx["byL"] = new Map();
   for (const k in L) {
     const x = L[k];
     const e = by.get(x.obligorId);
     if (e) { e.keys.push(k); e.rows.push(x); } else by.set(x.obligorId, { keys: [k], rows: [x] });
+    const f = byL.get(x.lender);
+    if (f) { f.keys.push(k); f.rows.push(x); } else byL.set(x.lender, { keys: [k], rows: [x] });
   }
-  return { book: L, rev: LOAN_REV, by };
+  return { book: L, rev: LOAN_REV, by, byL };
+}
+/** Put `key`/`row` into a list kept in record order: a new numeric key sits among the numeric keys in ascending order. */
+function placeIn(m: Map<string, { keys: string[]; rows: CityLoan[] }>, id: string, key: string, row: CityLoan): void {
+  const n = Number(key);
+  const e = m.get(id);
+  if (!e) { m.set(id, { keys: [key], rows: [row] }); return; }
+  let i = 0;
+  while (i < e.keys.length && isIndexKey(e.keys[i]) && Number(e.keys[i]) < n) i++;
+  e.keys.splice(i, 0, key);
+  e.rows.splice(i, 0, row);
 }
 /** An array-index key: for..in walks these first, in ascending numeric order. */
 const isIndexKey = (k: string) => /^(?:0|[1-9][0-9]*)$/.test(k) && Number(k) <= 4294967294;
@@ -119,13 +139,8 @@ function loanPut(L: Record<string, CityLoan>, key: string, row: CityLoan): void 
   const existed = Object.prototype.hasOwnProperty.call(L, key);
   L[key] = row;
   if (!current || existed || !isIndexKey(key)) { loanBookTouched(); return; }
-  const n = Number(key);
-  const e = ix!.by.get(row.obligorId);
-  if (!e) { ix!.by.set(row.obligorId, { keys: [key], rows: [row] }); return; }
-  let i = 0;
-  while (i < e.keys.length && isIndexKey(e.keys[i]) && Number(e.keys[i]) < n) i++;
-  e.keys.splice(i, 0, key);
-  e.rows.splice(i, 0, row);
+  placeIn(ix!.by, row.obligorId, key, row);
+  placeIn(ix!.byL, row.lender, key, row);
 }
 
 /** This firm's rows in record order, off the index; null when the record is empty or absent. */
@@ -139,6 +154,32 @@ function obligorRows(s: GameState, id: string): CityLoan[] | null {
     for (let i = 0; i < e.rows.length; i++) {
       const x = e.rows[i];
       if (L[e.keys[i]] !== x || x.obligorId !== id) { ix = LOAN_IX = buildLoanIx(L); e = ix.by.get(id); break; }
+    }
+  }
+  return e ? e.rows : null;
+}
+
+/** The by-desk lists, current and checked row by row (each still on the record under its key, still that desk's). */
+function lenderIx(L: Record<string, CityLoan>): LoanIx["byL"] {
+  let ix = LOAN_IX;
+  if (!ix || ix.book !== L || ix.rev !== LOAN_REV) ix = LOAN_IX = buildLoanIx(L);
+  for (const [name, e] of ix.byL) for (let i = 0; i < e.rows.length; i++) {
+    const x = e.rows[i];
+    if (L[e.keys[i]] !== x || x.lender !== name) return (LOAN_IX = buildLoanIx(L)).byL;
+  }
+  return ix.byL;
+}
+/** This desk's rows in record order, off the index (byL); null when it has none. Callers only read it. */
+function lenderRows(s: GameState, name: string): CityLoan[] | null {
+  const L = s.cityLoans;
+  if (!L) return null;
+  let ix = LOAN_IX;
+  if (!ix || ix.book !== L || ix.rev !== LOAN_REV) ix = LOAN_IX = buildLoanIx(L);
+  let e = ix.byL.get(name);
+  if (e) {
+    for (let i = 0; i < e.rows.length; i++) {
+      const x = e.rows[i];
+      if (L[e.keys[i]] !== x || x.lender !== name) { ix = LOAN_IX = buildLoanIx(L); e = ix.byL.get(name); break; }
     }
   }
   return e ? e.rows : null;
@@ -239,14 +280,16 @@ function sameIdx(a: LoanIdx, b: LoanIdx): boolean {
 function loanIndexOf(s: GameState): LoanIdx {
   const desk: LoanIdx["desk"] = new Map();
   const L = s.cityLoans;
-  if (L) for (const k in L) {
-    const x = L[k];
-    if (x.heldBy) continue;
-    let d = desk.get(x.lender);
-    if (!d) { d = { onDesk: 0, byObl: new Map() }; desk.set(x.lender, d); }
-    const v = x.balance * (x.share ?? 1);
-    d.onDesk += v;
-    if (x.obligorId !== undefined) d.byObl.set(x.obligorId, (d.byObl.get(x.obligorId) ?? 0) + v);
+  // each desk's sums off its own rows in record order (lenderIx): the same additions, in the same order, as walking the record
+  if (L) for (const [name, e] of lenderIx(L)) {
+    let d: { onDesk: number; byObl: Map<string, number> } | undefined;
+    for (const x of e.rows) {
+      if (x.heldBy) continue;
+      if (!d) { d = { onDesk: 0, byObl: new Map() }; desk.set(name, d); }
+      const v = x.balance * (x.share ?? 1);
+      d.onDesk += v;
+      if (x.obligorId !== undefined) d.byObl.set(x.obligorId, (d.byObl.get(x.obligorId) ?? 0) + v);
+    }
   }
   const lines: LoanIdx["lines"] = new Map();
   for (const r of s.rivals ?? []) {
@@ -344,13 +387,14 @@ function deskWithRoomWalk(s: GameState, obligorId: string, amount: number, openi
   const L = s.cityLoans;
   if (loanIdx && loanIdx.L === L) {
     for (const [name, a] of acc) { const x = loansOn(s, name, obligorId)!; a.onDesk = x.onDesk; a.exposure = x.exposure; }
-  } else if (L) for (const k in L) {
-    const x = L[k];
-    if (x.heldBy) continue;
-    const a = acc.get(x.lender);
+  } else if (L) for (const [name, e] of lenderIx(L)) {
+    const a = acc.get(name);
     if (!a) continue;
-    a.onDesk += x.balance * (x.share ?? 1);
-    if (x.obligorId === obligorId) a.exposure += x.balance * (x.share ?? 1);
+    for (const x of e.rows) {
+      if (x.heldBy) continue;
+      a.onDesk += x.balance * (x.share ?? 1);
+      if (x.obligorId === obligorId) a.exposure += x.balance * (x.share ?? 1);
+    }
   }
   for (const r of s.rivals ?? []) {
     if ((r.lineBal ?? 0) > 0) {
@@ -405,11 +449,19 @@ function deskRoomWalk(s: GameState, l: Lender, obligorId: string, opening: boole
   const L = s.cityLoans;
   const ix = loansOn(s, l.name, obligorId);
   if (ix) { onDesk = ix.onDesk; exposure = ix.exposure; }
-  else if (L) for (const k in L) {
-    const x = L[k];
-    if (x.lender !== l.name || x.heldBy) continue;
-    onDesk += x.balance * (x.share ?? 1);
-    if (x.obligorId === obligorId) exposure += x.balance * (x.share ?? 1);
+  else if (L) {
+    // the desk's own rows, in record order (lenderRows): the same sums as walking the record
+    const rows = lenderRows(s, l.name);
+    if (rows) for (const x of rows) {
+      if (x.heldBy) continue;
+      onDesk += x.balance * (x.share ?? 1);
+      if (x.obligorId === obligorId) exposure += x.balance * (x.share ?? 1);
+    }
+    if (memoCheck.on) {
+      let o2 = 0, e2 = 0;
+      for (const k in L) { const x = L[k]; if (x.lender !== l.name || x.heldBy) continue; o2 += x.balance * (x.share ?? 1); if (x.obligorId === obligorId) e2 += x.balance * (x.share ?? 1); }
+      if (!Object.is(o2, onDesk) || !Object.is(e2, exposure)) throw new Error(`MEMO_CHECK lenderRows ${l.name}/${obligorId} month ${s.month}: rows ${onDesk}/${exposure}, walk ${o2}/${e2}`);
+    }
   }
   for (const r of s.rivals ?? []) {
     if (r.lineBank === l.name && (r.lineBal ?? 0) > 0) {
@@ -431,13 +483,14 @@ function deskRooms(s: GameState, obligorId: string, opening: boolean): Map<Lende
   const acc = new Map<string, { onDesk: number; exposure: number }>();
   for (const l of s.lenders ?? []) if (!acc.has(l.name)) acc.set(l.name, { onDesk: 0, exposure: 0 });
   const L = s.cityLoans;
-  if (L) for (const k in L) {
-    const x = L[k];
-    if (x.heldBy) continue;
-    const a = acc.get(x.lender);
+  if (L) for (const [name, e] of lenderIx(L)) {
+    const a = acc.get(name);
     if (!a) continue;
-    a.onDesk += x.balance * (x.share ?? 1);
-    if (x.obligorId === obligorId) a.exposure += x.balance * (x.share ?? 1);
+    for (const x of e.rows) {
+      if (x.heldBy) continue;
+      a.onDesk += x.balance * (x.share ?? 1);
+      if (x.obligorId === obligorId) a.exposure += x.balance * (x.share ?? 1);
+    }
   }
   for (const r of s.rivals ?? []) {
     if ((r.lineBal ?? 0) > 0) {

@@ -6,6 +6,10 @@
 use wasm_bindgen::prelude::*;
 
 pub mod fmath;
+pub mod fmt;
+pub mod jsmap;
+pub mod jsnum;
+pub mod rng;
 
 /// The crate's version, read by the bridge to show the WebAssembly loaded.
 #[wasm_bindgen]
@@ -45,3 +49,58 @@ pub fn math_hypot(args: &[f64]) -> f64 {
     fmath::hypot(args)
 }
 
+/// For the parity tests: a stream's draws. `state` is `s.rng` (or a channel's state).
+#[wasm_bindgen]
+pub fn rng_draws(state: f64, n: usize) -> Vec<f64> {
+    let mut s = rng::Streams { rng: state, seed: None, streams: None };
+    (0..n).map(|_| s.draw("econ")).collect()
+}
+
+/// For the parity tests: a game's streams (`seed`, and `s.streams` as
+/// initStreams makes them unless `legacy`), drawn on the channels named in
+/// `channels` (one per line); returns the draws, then the streams' final
+/// states in their key order as "name=value" lines after a blank line.
+#[wasm_bindgen]
+pub fn rng_replay(seed: f64, legacy: bool, channels: &str) -> String {
+    let mut s = rng::Streams { rng: if seed == 0.0 { 1.0 } else { seed }, seed: Some(seed), streams: if legacy { None } else { Some(rng::init_streams(seed)) } };
+    let mut out = String::new();
+    for ch in channels.lines() {
+        out += &fmt::number_to_string(s.draw(ch));
+        out.push('\n');
+    }
+    out.push('\n');
+    if let Some(st) = &s.streams {
+        for (k, v) in st.iter() { out += &format!("{k}={}\n", fmt::number_to_string(*v)); }
+    }
+    out += &format!("rng={}", fmt::number_to_string(s.rng));
+    out
+}
+
+/// For the parity tests: `channelSeed(seed, ch)`.
+#[wasm_bindgen]
+pub fn rng_channel_seed(seed: f64, ch: &str) -> f64 { rng::channel_seed(seed, ch) }
+
+/// For the parity tests: replays "set key" / "del key" lines on a JsMap and
+/// returns its keys in iteration order, one per line.
+#[wasm_bindgen]
+pub fn keys_replay(ops: &str) -> String {
+    let mut m = jsmap::JsMap::new();
+    let mut n = 0u32;
+    for op in ops.lines() {
+        if let Some(k) = op.strip_prefix("set ") { m.set(k, n); n += 1; } else if let Some(k) = op.strip_prefix("del ") { m.remove(k); }
+    }
+    m.iter().map(|(k, v)| format!("{k}:{v}")).collect::<Vec<_>>().join("\n")
+}
+
+/// For the parity tests: a formatter over many numbers, one result per line.
+/// `op`: "string", "fixed" (with `digits`), "locale".
+#[wasm_bindgen]
+pub fn fmt_batch(op: &str, xs: &[f64], digits: u32) -> String {
+    let f = |x: f64| match op {
+        "string" => fmt::number_to_string(x),
+        "fixed" => fmt::to_fixed(x, digits),
+        "locale" => fmt::to_locale_string(x),
+        _ => panic!("fmt_batch: no formatter {op}"),
+    };
+    xs.iter().map(|&x| f(x)).collect::<Vec<_>>().join("\n")
+}

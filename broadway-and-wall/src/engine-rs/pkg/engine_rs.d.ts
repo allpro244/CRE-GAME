@@ -15,13 +15,43 @@ export function math_batch(op: string, a: Float64Array, b: Float64Array): Float6
  * For the parity tests: Math.hypot over any number of arguments.
  */
 export function math_hypot(args: Float64Array): number;
+/**
+ * For the parity tests: a stream's draws. `state` is `s.rng` (or a channel's state).
+ */
+export function rng_draws(state: number, n: number): Float64Array;
+/**
+ * For the parity tests: a game's streams (`seed`, and `s.streams` as
+ * initStreams makes them unless `legacy`), drawn on the channels named in
+ * `channels` (one per line); returns the draws, then the streams' final
+ * states in their key order as "name=value" lines after a blank line.
+ */
+export function rng_replay(seed: number, legacy: boolean, channels: string): string;
+/**
+ * For the parity tests: `channelSeed(seed, ch)`.
+ */
+export function rng_channel_seed(seed: number, ch: string): number;
+/**
+ * For the parity tests: replays "set key" / "del key" lines on a JsMap and
+ * returns its keys in iteration order, one per line.
+ */
+export function keys_replay(ops: string): string;
+/**
+ * For the parity tests: a formatter over many numbers, one result per line.
+ * `op`: "string", "fixed" (with `digits`), "locale".
+ */
+export function fmt_batch(op: string, xs: Float64Array, digits: number): string;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
   readonly memory: WebAssembly.Memory;
+  readonly fmt_batch: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+  readonly keys_replay: (a: number, b: number, c: number) => void;
   readonly math_batch: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
   readonly math_hypot: (a: number, b: number) => number;
+  readonly rng_channel_seed: (a: number, b: number, c: number) => number;
+  readonly rng_draws: (a: number, b: number, c: number) => void;
+  readonly rng_replay: (a: number, b: number, c: number, d: number, e: number) => void;
   readonly version: (a: number) => void;
   readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
   readonly __wbindgen_export_0: (a: number, b: number, c: number) => void;

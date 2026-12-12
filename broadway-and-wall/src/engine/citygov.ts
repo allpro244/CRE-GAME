@@ -239,6 +239,8 @@ const ABATE = { pct: 0.7, years: 15 };
  * tenants stay: about 85% renew against about 55% at market (NYC HVS tenure).
  */
 const RGB_SHARE = 0.7, RENEW_STAB = 0.85;
+/** For the Rust port's table generator (tools/rs-tables.mjs); export only. */
+export const CITYGOV_K = { RENEW_STAB };
 /** The populist's transfer tax [S: New York State's "mansion tax", 1% of residential sales of $1M+, enacted 1989; made progressive to 3.9% in NYC in 2019]. */
 const TRANSFER_POPULIST = 0.010;
 /** The civic works' cost. [K: judgement, no source found — round figures for an infill station, a park and a bridge.] */

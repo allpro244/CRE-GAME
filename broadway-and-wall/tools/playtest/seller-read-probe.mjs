@@ -13,11 +13,12 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const S = await import("./strategies.mjs");
 const E = await import(join(ROOT, "test", ".engine.mjs"));
 const { med } = S.kit;
+const MONTH = Number(process.env.MONTH ?? 2);
 const SEEDS = process.env.SEED_LIST ? process.env.SEED_LIST.split(",").map(Number) : S.ALL_SEEDS.slice(0, 2);
 const rows = [];
 for (const ms of SEEDS) {
-  S.play("read", ms, 2, (x) => {
-    if (x.g.month !== 2) return;
+  S.play("read", ms, MONTH, (x) => {
+    if (x.g.month !== MONTH) return;
     for (const bbl of x.c.bbls) {
       if (x.g.holdings[bbl] || E.ownerOf(x.g, bbl)) continue;
       const h = E.holderOf(x.g, x.P, bbl);
@@ -39,3 +40,4 @@ bucket("flats 0-50% (shops, offices over)", rows.filter((o) => o.flats > 0.001 &
 bucket("flats 50-99% (flats over shops)", rows.filter((o) => o.flats >= 0.5 && o.flats < 0.999));
 bucket("all flats", rows.filter((o) => o.flats >= 0.999));
 for (const c of ["office", "retail", "industrial", "multifamily"]) bucket(`class ${c}`, rows.filter((o) => o.cls === c));
+for (const o of rows.filter((o) => o.r < 0.5)) console.log(`   under half: seed ${o.ms} ${o.bbl} ${o.cls} flats ${o.flats.toFixed(2)} conveyed ${Math.round(o.conv / 1e3)}K read ${Math.round(o.read / 1e3)}K`);

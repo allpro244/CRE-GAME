@@ -187,6 +187,7 @@ import { sponsorPosition } from "./waterfall";
 import { tableVersion } from "./tableVersion";
 import { typicalSuiteSf } from "./plates";
 import { schemeUpkeep, type Upkeep } from "./propmarket";
+import { catchUpCapex } from "./dev";
 
 /**
  * The plate a median NEW building in this city actually carries — measured at
@@ -7123,7 +7124,22 @@ function holdingValueParts(rec: ParcelRecord, econ: Econ, h: Holding, month?: nu
   void leaseUpMark; void inGut;
   const firstUp = asIs !== null ? blended + asIs.weight * Math.max(0, asIs.mark - blended) : blended;
   const marked = firstUp;
-  const freehold = Math.max(floor, marked - abate) + (tAb?.pv ?? 0);
+  // THE AS-IS VALUE IS NET OF THE COST TO CURE (playtest 2026-12-12,
+  // PLAYTEST_STRATEGY.md). A building below the standard grade owes its
+  // deferred maintenance (dev.ts catchUpCapex: the programmes' own prices, the
+  // cheque its owner writes), and every bid on the street already deducted it
+  // (propmarket.ts dealView catchUp, plans.ts ownRead) while this mark did
+  // not: a worn 1943 walk-up appraised at $180K where every buyer and its own
+  // holder read $28K, the same building with two answers. An appraiser's
+  // as-is value is the stabilised value less the cost to cure, the immediate
+  // and short-term needs of the property condition assessment the lender
+  // orders [S: Appraisal Institute, The Appraisal of Real Estate 15th ed.,
+  // ch. 29 (depreciation: deferred maintenance, cost to cure); ASTM E2018].
+  // Not while a programme or a renovation is on site: that cheque is being
+  // written, and its condition arrives when the work is done.
+  const working = !!h.program || (month !== undefined && h.renovatingUntilM !== undefined && month < h.renovatingUntilM);
+  const cure = working ? 0 : catchUpCapex(rec, h.condIdx ?? COND_CENTRE[h.condition] ?? 0.65, econ.costIdx ?? 1, econ.m ?? month ?? 0);
+  const freehold = Math.max(floor, marked - abate - cure) + (tAb?.pv ?? 0);
   // The fee under it is the leased fee on the lot as if vacant — the same
   // bare record the sale was priced on (bareLandRec), so the sale is neutral.
   const bareLot = { ...rec, class: "land" as const, bldgArea: 0, floors: 0, unitsRes: 0, mix: undefined };

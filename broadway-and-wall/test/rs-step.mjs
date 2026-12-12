@@ -327,6 +327,33 @@ const ALL = {
     return v;
   }),
 };
+// every lot's best scheme and every use's, at today's rents (value.ts residualSchemeLive), less its upkeep
+ALL.residualAll = (s) => {
+  const nums = [], words = [];
+  const work = (w) => nums.push(w.stabNoi, w.exitYieldPct, w.taxPct, w.forgone, w.carry, w.queue, w.months);
+  for (const b of Object.keys(parcels)) {
+    const rec = E.resolveRec(parcels, s, b);
+    if (!rec) continue;
+    const x = E.residualSchemeLive(rec, s.econ, 1);
+    if (!x) { nums.push(-1); continue; }
+    nums.push(x.psf, x.valuePsf, x.costPsf, x.usable, x.floors, x.coverage);
+    work(x.work);
+    const up = x.work.upkeep;
+    nums.push(up.leaseShare, up.load, up.locG, up.cx);
+    words.push(x.use, x.product ?? "");
+    nums.push(x.all.length);
+    for (const row of x.all) {
+      words.push(row.use);
+      nums.push(row.psf);
+      if (!row.scheme) nums.push(-1);
+      else { const c = row.scheme; nums.push(c.costPsf, c.usable, c.floors, c.coverage); work(c.work); words.push(c.product ?? ""); }
+    }
+    if (process.env.RS_STAT) { const t = (globalThis.__rsStat ??= {}); const n = (k) => (t[k] = (t[k] ?? 0) + 1);
+      n("schemes"); n(x.use); if (x.product) n("product"); if (x.all.some((r) => r.scheme?.product)) n("rowProduct"); if (x.all.some((r) => !r.scheme)) n("rowNone"); }
+  }
+  if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__rsStat ?? {}));
+  return [nums, words];
+};
 // who holds every deed, and the register (owners.ts holderOf, register)
 ALL.holdersAll = (s) => [Object.keys(parcels).map((b) => E.holderOf(s, parcels, b)), E.register(s, parcels)];
 // the buyers' underwriting of every building the street reads off the market (propmarket.ts dealView), five ways
@@ -438,7 +465,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "planUse", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "planUse", "residualAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -1001,6 +1028,8 @@ const PREP = {
   },
   // land: a town rebuilt and rezoned, the market's land reads moved or missing (comps, queues, the desk, an abatement)
   landAll: (x) => { prepLots(x); prepMarket(x); prepSubject(x); },
+  // the land price's jitter: lots, the market, the subject
+  residualAll: (x) => { prepLots(x); prepMarket(x); prepSubject(x); },
   // value: the same, and the income approach's branches: no street rolls (the in-place index), no grid, no risk table,
   // no input indices, a levy, a clock months off the deeds' (new buildings in lease-up)
   valueAll: (x) => {

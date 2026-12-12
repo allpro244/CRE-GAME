@@ -9,6 +9,7 @@
 //! TypeScript prices it in its own engine, and the reader reports it.
 
 use serde_json::{Map, Value};
+use crate::jsnum::min;
 use crate::land::market::{Market, Rec, REC_STRIDE};
 use crate::land::{land_psf, market_ok, Ctx};
 use crate::state::types::{Econ, ParcelRecord};
@@ -164,4 +165,42 @@ pub fn land_prices(e: &Econ, recs: &[ParcelRecord]) -> Vec<Option<f64>> {
     let Some(m) = market_of(e) else { return vec![None; recs.len()] };
     let cx = Ctx::new(&m);
     recs.iter().map(|r| rec_of(r, e).map(|x| land_psf(&x, &cx))).collect()
+}
+
+/// The class a land kernel's use index names.
+pub fn class_of(u: usize) -> &'static str { CLASSES[u] }
+
+/// value.ts residualSchemeLive(rec, econ, 1), less its upkeep: None where nothing pays, or where the kernel
+/// would not take the lot or the market (Err).
+pub fn residual_scheme(r: &ParcelRecord, e: &Econ, m: &Market) -> Result<Option<crate::land::ResidualScheme>, ()> {
+    let x = rec_of(r, e).ok_or(())?;
+    Ok(crate::land::residual_scheme(&x, &Ctx::new(m)))
+}
+
+/// proforma.ts asBuiltRec over the lot's record, as the kernel built it (and a product's key and draw).
+pub fn as_built(rec: &ParcelRecord, b: &crate::land::value::Built) -> ParcelRecord {
+    use crate::state::{JsMap, JsNum};
+    let mut out = rec.clone();
+    out.class = crate::state::types::AssetClass::from_js(CLASSES[b.class]).expect("a built class");
+    let mut mix: JsMap<JsNum> = JsMap::new();
+    for i in 0..b.mix.n { mix.set(CLASSES[b.mix.k[i]], JsNum(b.mix.v[i])); }
+    out.mix = Some(mix);
+    out.bldgArea = JsNum(b.bldg_area);
+    out.floors = JsNum(b.floors);
+    out.buildSpec = Some(JsNum(b.build_spec));
+    // a product's key and its trade draw (the kernel carries the lot's own where the scheme is not a product)
+    if let Some(i) = b.product { out.product = Some(crate::land::products::PRODUCTS[i].key.to_string()); }
+    if let Some(d) = b.retail_draw { out.retailDraw = Some(JsNum(d)); }
+    out
+}
+
+/// propmarket.ts schemeUpkeep: (leaseShare, load, locG, cx).
+pub fn scheme_upkeep(e: &Econ, as_built: &ParcelRecord, stab_noi: f64, month: f64) -> (f64, f64, f64, f64) {
+    let mut rec = as_built.clone();
+    rec.yearBuilt = crate::state::JsNum(T::START_YEAR + (month / 12.0).floor());
+    let k = rec.class.as_str();
+    let (lease_cap, cx) = super::dealview::upkeep_of(&rec, e, "good", None, month, false);
+    let (prem, g) = super::dealview::loc_risk_premium(e, &rec, k);
+    let spread = rec.product.as_deref().and_then(|p| T::get(T::PRODUCT_CAP_SPREAD, p)).unwrap_or(0.0);
+    (if stab_noi > 0.0 { min(1.0, lease_cap / stab_noi) } else { 0.0 }, cx + spread / 100.0 + prem / 100.0, g, cx)
 }

@@ -22,6 +22,13 @@ pub struct ProForma {
     pub non_land_basis: f64,
     pub lease_up_forgone: f64,
     pub land_carry_rate: f64,
+    /// The building and its schedule (what a scheme's working reports, value.ts ResidualScheme).
+    pub gsf: f64,
+    pub floors: f64,
+    pub coverage: f64,
+    pub months: f64,
+    pub exit_cap: f64,
+    pub built: Built,
 }
 
 /// What the residual asks of a scheme (ProFormaInput as residualCoreOf sets it).
@@ -310,6 +317,8 @@ pub fn pro_forma(r: &Rec, cx: &Ctx, o: &Scheme) -> Option<ProForma> {
         non_land_basis: cost_total + interest_reserve + points_cost,
         lease_up_forgone,
         land_carry_rate: land_carry_factor(months, m),
+        gsf, floors: fl, coverage: cov, months, exit_cap,
+        built,
     })
 }
 
@@ -511,4 +520,75 @@ pub fn land_explain(market_json: &str, rec: &[f64]) -> String {
     let mut lines = TRACE.with(|t| t.borrow_mut().take()).unwrap_or_default();
     lines.push(format!("best {:?} opt {:?} psf {psf}", core.best_psf, core.opt.map(|o| (o.psf, o.exercise, o.interim_psf))));
     lines.join("\n")
+}
+
+/// A scheme's working (value.ts ResidualScheme.work), less its upkeep.
+#[derive(Clone, Debug)]
+pub struct Work { pub stab_noi: f64, pub exit_yield_pct: f64, pub tax_pct: f64, pub forgone: f64, pub carry: f64, pub queue: f64, pub months: f64 }
+/// value.ts UseScheme, less its building.
+#[derive(Clone, Debug)]
+pub struct UseScheme { pub cost_psf: f64, pub usable: f64, pub floors: f64, pub coverage: f64, pub work: Work, pub product: Option<usize> }
+/// value.ts ResidualScheme (its upkeep is the caller's: it reads the building, `built`).
+#[derive(Clone, Debug)]
+pub struct ResidualScheme {
+    pub psf: f64, pub use_: usize, pub value_psf: f64, pub cost_psf: f64, pub usable: f64, pub floors: f64, pub coverage: f64,
+    pub product: Option<usize>, pub work: Work, pub built: Built,
+    /// every use asked, in order: its best bid, $/sf of land, and its best scheme
+    pub all: Vec<(usize, f64, Option<UseScheme>)>,
+}
+
+fn work_of(pf: &ProForma, queue: f64) -> Work {
+    Work { stab_noi: pf.stab_noi, exit_yield_pct: pf.exit_yield_pct, tax_pct: pf.exit_yield_pct - pf.exit_cap,
+        forgone: pf.lease_up_forgone, carry: pf.land_carry_rate, queue, months: pf.months }
+}
+fn use_scheme_of(pf: &ProForma, lot_area: f64, queue: f64, product: Option<usize>) -> UseScheme {
+    UseScheme { cost_psf: pf.non_land_basis / pf.gsf, usable: pf.gsf / lot_area, floors: pf.floors, coverage: pf.coverage, work: work_of(pf, queue), product }
+}
+
+/// residualCoreOf's `best` with its `all` (value.ts residualScheme at today's rents): the
+/// same schemes in the same order as `residual_core`, each kept with its working.
+pub fn residual_scheme(r: &Rec, cx: &Ctx) -> Option<ResidualScheme> {
+    let m = cx.m;
+    let mut best: Option<ResidualScheme> = None;
+    let mut all: Vec<(usize, f64, Option<UseScheme>)> = Vec::new();
+    // the use being walked: its row in `all`, and its best bid so far (-inf until a scheme pays)
+    let mut cur: Option<usize> = None;
+    let mut best_for_use = f64::NEG_INFINITY;
+    let mut scheme_for_use: Option<UseScheme> = None;
+    let lot = r.lot_area;
+    let mut seen = |s: &Scheme, pf: Option<&ProForma>| {
+        if s.product.is_none() && cur != Some(s.use_) {
+            if let Some(u) = cur { all.push((u, if best_for_use.is_finite() { best_for_use } else { 0.0 }, scheme_for_use.take())); }
+            cur = Some(s.use_); best_for_use = f64::NEG_INFINITY; scheme_for_use = None;
+        }
+        if s.product.is_some() {
+            // the last use's row is closed before the products
+            if let Some(u) = cur.take() { all.push((u, if best_for_use.is_finite() { best_for_use } else { 0.0 }, scheme_for_use.take())); }
+        }
+        let Some(pf) = pf.filter(|pf| pf.exit_yield_pct > 0.0) else { return };
+        let value = pf.stab_noi / (pf.exit_yield_pct / 100.0);
+        let now_total = (value / (1.0 + DEV_MARGIN) - pf.non_land_basis - pf.lease_up_forgone) / (1.0 + pf.land_carry_rate);
+        let land_total = if now_total > 0.0 { now_total * queue_factor(m, s.use_, now_total / lot) } else { now_total };
+        let psf = land_total / lot;
+        let product = s.product.map(|(i, _)| i);
+        if product.is_none() {
+            if psf > best_for_use {
+                best_for_use = psf;
+                scheme_for_use = if now_total > 0.0 { Some(use_scheme_of(pf, lot, land_total / now_total, None)) } else { None };
+            }
+        } else if let Some(row) = all.iter_mut().find(|x| x.0 == s.use_) {
+            if psf > row.1 { row.1 = psf; row.2 = if now_total > 0.0 { Some(use_scheme_of(pf, lot, land_total / now_total, product)) } else { None }; }
+        }
+        if !(land_total > 0.0) { return; }
+        if best.as_ref().is_none_or(|b| psf > b.psf) {
+            best = Some(ResidualScheme {
+                psf, use_: s.use_, value_psf: value / pf.gsf, cost_psf: pf.non_land_basis / pf.gsf, usable: pf.gsf / lot,
+                floors: if product.is_some() { 1.0 } else { pf.floors }, coverage: pf.coverage, product,
+                work: work_of(pf, land_total / now_total), built: pf.built.clone(), all: Vec::new(),
+            });
+        }
+    };
+    residual_core_with(r, cx, &mut seen);
+    if let Some(u) = cur { all.push((u, if best_for_use.is_finite() { best_for_use } else { 0.0 }, scheme_for_use.take())); }
+    best.map(|mut b| { b.all = all; b })
 }

@@ -635,19 +635,51 @@ function KV({ rows }: { rows: ([ReactNode, ReactNode, { bad?: boolean; warn?: bo
   );
 }
 
-/** WHO IS HERE: the roll as a list, biggest rent first. A row lights its block
- *  of the building and its bar on the calendar; a click opens the lease. */
+/** WHO IS HERE: the roll as a list, biggest rent first; the column heads sort
+ *  it by tenant, size, rent a foot or expiry. A row lights its block of the
+ *  building and its bar on the calendar; a click opens the lease. */
+type RosterSort = "rent" | "name" | "sf" | "psf" | "end";
+const ROSTER_SORT: Record<RosterSort, (a: FileRead["tenants"][number], b: FileRead["tenants"][number]) => number> = {
+  rent: (a, b) => b.rentYr - a.rentYr,
+  name: (a, b) => a.t.name.localeCompare(b.t.name),
+  sf: (a, b) => b.t.sf - a.t.sf,
+  psf: (a, b) => b.rentYr / Math.max(1, b.t.sf) - a.rentYr / Math.max(1, a.t.sf),
+  end: (a, b) => a.monthsLeft - b.monthsLeft,
+};
 const Roster = memo(function Roster({ f, lens, pick, onClick }: { f: FileRead; lens: Lens; pick: Pick | null; onClick: (e: RMouseEvent) => void }) {
-  const rows = useMemo(() => [...f.tenants].sort((a, b) => b.rentYr - a.rentYr), [f]);
+  const [sort, setSort] = useState<{ k: RosterSort; flip: boolean }>({ k: "rent", flip: false });
+  const rows = useMemo(() => {
+    const cmp = ROSTER_SORT[sort.k];
+    return [...f.tenants].sort((a, b) => (sort.flip ? -1 : 1) * (cmp(a, b) || b.rentYr - a.rentYr));
+  }, [f, sort]);
+  const head = (k: RosterSort, label: string, title: string) => {
+    const up = (k === "name" || k === "end") !== sort.flip; // name and expiry read up from the top by default
+    return (
+    <button type="button" className={"pf-roster-sort" + (sort.k === k ? " pf-on" : "")} title={`${title}; click again to reverse`}
+      onClick={(e) => { e.stopPropagation(); setSort((s) => s.k === k ? { k, flip: !s.flip } : { k, flip: false }); }}>
+      {label}{sort.k === k ? (up ? " ▴" : " ▾") : ""}
+    </button>
+    );
+  };
   return (
     <div className="pf-card pf-roster" onClick={onClick}>
-      <div className="pf-h">Who is here <span className="pf-dim">· {rows.length} {rows.length === 1 ? "lease" : "leases"}</span></div>
+      <div className="pf-h">Who is here <span className="pf-dim">· {rows.length} {rows.length === 1 ? "lease" : "leases"}</span>
+        {sort.k !== "rent" && <button type="button" className="pf-link pf-roster-reset" onClick={(e) => { e.stopPropagation(); setSort({ k: "rent", flip: false }); }} title="Back to biggest rent first">by rent</button>}
+      </div>
+      <div className="pf-roster-row pf-roster-head">
+        <i />
+        {head("name", "Tenant", "Sort by name")}
+        {head("sf", "Size", "Sort by feet leased, biggest first")}
+        {head("psf", "$/sf", "Sort by rent a foot a year, highest first")}
+        {head("end", "Expires", "Sort by time left on the lease, soonest first")}
+      </div>
       <div className="pf-roster-rows">
         {rows.map((x) => (
           <div key={x.idx} data-k={`t${x.idx}`} className={"pf-roster-row" + (pick?.kind === "tenant" && pick.idx === x.idx ? " pf-on" : "")}>
             <i style={{ background: tenantFill(lens, x) }} />
             <span>{x.t.name}</span>
             <em>{Math.round(x.t.sf).toLocaleString()} sf</em>
+            <em title={`${usd(x.rentYr)} a year`}>${(x.rentYr / Math.max(1, x.t.sf)).toFixed(2)}</em>
             <em>{x.monthsLeft <= 0 ? "ending" : x.monthsLeft < 24 ? `${x.monthsLeft} mo` : `${(x.monthsLeft / 12).toFixed(1)} yr`}</em>
           </div>
         ))}

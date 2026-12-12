@@ -7085,7 +7085,17 @@ export interface HoldingValueParts {
   abate: number; floor: number; tAbPv: number; groundPv: number;
 }
 
-function holdingValueParts(rec: ParcelRecord, econ: Econ, h: Holding, month?: number): HoldingValueParts {
+function holdingValueParts(rec: ParcelRecord, econ: Econ, hOwn: Holding, month?: number): HoldingValueParts {
+  // THE APPRAISER READS THE MARKET, NOT THE OWNER'S ASK (LENDER_APPRAISAL_PLAN.md
+  // step 2, 2026-12-12). Vacant space is let at market rent after the market's
+  // lease-up time, and a roll reverts to market rent, whatever the owner
+  // posts: market rent is "the rental income that a property would most
+  // probably command in the open market" [S: Appraisal Institute, The
+  // Appraisal of Real Estate 15th ed., ch. 23; USPAP Advisory Opinion 30]. The
+  // owner's posture (stance, askPremium) moved the lease-up leg and the flats'
+  // reversion here; the landmark premium stays, because it is what the market
+  // pays for that building. The roll's signed leases are read as they are.
+  const h: Holding = hOwn.stance || hOwn.stanceBy ? { ...hOwn, stance: 0, stanceBy: undefined } : hOwn;
   const dirt = (value: number): HoldingValueParts => ({
     value, building: false, noi: 0, capIdx: 0, cap: 0, locPrem: 0, yAll: 0, stab: 0, gapF: 0, gapC: 0, vacN: 0, Df: 0, Dc: 0, Dm: 0,
     blended: value, firstUp: value, marked: value, abate: 0, floor: value, tAbPv: 0, groundPv: 0,

@@ -1,0 +1,145 @@
+//! What a firm owes a year (rivals.ts billsOf): its debt service by row
+//! (rivalDebt.ts monthlyService, rowPrincipal, the line's coupon at its
+//! bank), its overhead and planning team, its income tax, the equity it has
+//! promised to jobs, and the gap on every loan near maturity between the
+//! balance and what the street's desks would lend on the building today
+//! (the lender's fresh appraisal: markAsset). With what its cash earns on
+//! deposit (lenders.ts cashInterestMonthly).
+use crate::fmath::pow;
+use crate::jsnum::{max, min, round};
+use crate::state::types::{CityLoan, GameState, Lender, LenderKind, ParcelRecord, Rival};
+use super::value::LandPx;
+use super::{dealview, mark, mind, pricing, quote};
+use super::tables as T;
+
+/// rowsOf: the firm's loans on the city's book, in the record's order.
+pub fn rows_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a CityLoan> {
+    s.cityLoans.as_ref().map_or(Vec::new(), |l| l.0.iter().filter(|(_, x)| x.obligorId == id).map(|(_, x)| x).collect())
+}
+/// rowPrincipal: a month's principal on a row, nothing while interest-only.
+pub fn row_principal(x: &CityLoan, month: f64, rate_pct: f64) -> f64 {
+    if !(x.balance.0 > 0.0) { return 0.0; }
+    let p = quote::product_by_id(x.product.as_deref().unwrap_or("harbor")).expect("rowPrincipal: a product the sheet knows");
+    if month < x.originM.0 + p.io_m { return 0.0; }
+    let years_left = max(1.0, p.amort_years - (month - x.originM.0) / 12.0);
+    let i = (x.balance.0 * rate_pct) / 100.0 / 12.0;
+    min(x.balance.0, max(0.0, quote::monthly_payment(x.balance.0, rate_pct, years_left) - i))
+}
+/// lineBankOf: the bank it pinned its line at, else the live bank that holds most of its loans.
+pub fn line_bank_of<'a>(s: &'a GameState, r: &Rival) -> Option<&'a Lender> {
+    let banks: Vec<&Lender> = s.lenders.as_deref().unwrap_or(&[]).iter().filter(|l| l.kind == LenderKind::Bank).collect();
+    if let Some(lb) = &r.lineBank {
+        if let Some(p) = banks.iter().find(|l| &l.name == lb) {
+            if p.failedM.is_none() || r.lineBal.map_or(0.0, |v| v.0) > 0.0 { return Some(p); }
+        }
+    }
+    let mut live: Vec<&Lender> = banks.into_iter().filter(|l| l.failedM.is_none()).collect();
+    if live.is_empty() { return None; }
+    let mut by: Vec<(String, f64)> = Vec::new();
+    for x in rows_of(s, &r.id) {
+        match by.iter_mut().find(|(n, _)| *n == x.lender) { Some(e) => e.1 += x.balance.0, None => by.push((x.lender.clone(), x.balance.0)) }
+    }
+    let held = |n: &str| by.iter().find(|(m, _)| m == n).map_or(0.0, |e| e.1);
+    // a stable sort on (b - a) as JavaScript's: a NaN comparison counts as equal
+    live.sort_by(|a, b| {
+        let d = held(&b.name) - held(&a.name);
+        let d = if d != 0.0 && !d.is_nan() { d } else { b.book.0 - a.book.0 };
+        if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal }
+    });
+    Some(live[0])
+}
+/// lineRatePct: the line's coupon, the junior sheet's spread over the short index at its bank.
+pub fn line_rate_pct(s: &GameState, r: &Rival) -> f64 {
+    let name = line_bank_of(s, r).map(|l| l.name.clone()).unwrap_or_else(|| quote::product_by_id("harbor").unwrap().lender.to_string());
+    pricing::bank_rate_pct(pricing::short_index_of(&s.econ), pricing::live_spread(&pricing::desk_px_of(s, &name), "junior", None), 0.0, 0.0, 0.0)
+}
+/// monthlyService with no repricing: interest and principal by row, the line's interest.
+pub fn monthly_service(s: &GameState, r: &Rival) -> (f64, f64, Vec<(String, f64)>) {
+    let (mut interest, mut amort) = (0.0, 0.0);
+    let mut by: Vec<(String, f64)> = Vec::new();
+    for x in rows_of(s, &r.id) {
+        let i = (x.balance.0 * x.ratePct.0) / 100.0 / 12.0;
+        let a = row_principal(x, s.month.0, x.ratePct.0);
+        interest += i; amort += a;
+        // byRow[x.bbl] = i + a: a second row on the same deed takes the key's place
+        match by.iter_mut().find(|(b, _)| *b == x.bbl) { Some(e) => e.1 = i + a, None => by.push((x.bbl.clone(), i + a)) }
+    }
+    let lb = r.lineBal.map_or(0.0, |v| v.0);
+    if lb > 0.0 { interest += (lb * line_rate_pct(s, r)) / 100.0 / 12.0; }
+    (interest, amort, by)
+}
+/// firmOverheadAnnual (types.ts): the office and the asset managers.
+pub fn firm_overhead_annual(cost_idx: f64, gav: f64) -> f64 { 60_000.0 * cost_idx + 0.0028 * gav }
+fn cpi_at(y: f64) -> f64 {
+    let (ys, cs) = (T::CPI_U_YEAR, T::CPI_U_VAL);
+    if y <= ys[0] { return cs[0]; }
+    for i in 1..ys.len() {
+        if y <= ys[i] { return cs[i - 1] * pow(cs[i] / cs[i - 1], (y - ys[i - 1]) / (ys[i] - ys[i - 1])); }
+    }
+    cs[cs.len() - 1]
+}
+/// holderFloor.ts statutoryDollars: a figure of `law_year`'s dollars in the game's.
+pub fn statutory_dollars(amount: f64, law_year: f64, s: &GameState) -> f64 {
+    amount * cpi_at(T::START_YEAR) / cpi_at(law_year) * (s.econ.priceLevel.map_or(1.0, |v| v.0) * s.econ.cpi.map_or(1.0, |v| v.0))
+}
+/// devTeam.ts devTeamCostMonthly
+pub fn dev_team_cost_monthly(s: &GameState, p: f64) -> f64 {
+    if !(p > 0.0) { return 0.0; }
+    round(p * statutory_dollars(T::PM_WAGE_2023, T::PM_WAGE_YEAR, s) / T::WAGE_SHARE_OF_COMP / 12.0)
+}
+fn policy(s: &GameState) -> Option<f64> { s.econ.nat.as_ref().map(|n| n.policy.0).filter(|p| p.is_finite()) }
+/// bankOf: the player's bank (any live desk that takes deposits).
+fn bank_of(s: &GameState) -> Option<&Lender> {
+    let live: Vec<&Lender> = s.lenders.as_deref().unwrap_or(&[]).iter().filter(|l| l.failedM.is_none() && l.kind != LenderKind::Conduit).collect();
+    if live.is_empty() { return None; }
+    let id = s.bankId.as_deref();
+    live.iter().find(|l| Some(l.id.as_str()) == id).copied().or(Some(live[0]))
+}
+/// cashInterestMonthly: the insured part at the bank's posted rate, the rest swept to bills.
+pub fn cash_interest_monthly(s: &GameState, cash: f64) -> f64 {
+    let bank = bank_of(s);
+    let c = max(0.0, cash);
+    let at_bank = min(c, 100_000.0 * s.depositCover.map_or(1.0, |v| v.0) * s.econ.costIdx.0);
+    let dep = match bank.and_then(|b| b.dep.as_ref()).and_then(|d| d.rate) {
+        Some(r) => max(0.0, (r.0 - T::OPERATING_DISCOUNT_PCT) / 100.0),
+        None => match policy(s) { Some(p) => max(0.0, (p - T::DEPOSIT_SPREAD_PCT) / 100.0), None => 0.005 },
+    };
+    let sweep = match policy(s) { Some(p) => max(0.0, (max(0.0, p - T::BILL_FUNDS_GAP_PCT) - T::MMF_EXPENSE_PCT) / 100.0), None => 0.01 };
+    (at_bank * dep + (c - at_bank) * sweep) / 12.0
+}
+/// rivalTaxable: the year's income less interest, straight-line depreciation and overhead.
+pub fn rival_taxable(r: &Rival, aum: f64, noi_yr: f64, interest: f64, on_deposit: f64, ga_mo: f64) -> f64 {
+    let depr = r.basis.map_or(aum, |v| v.0) * 0.7 / 33.0;
+    noi_yr - interest * 12.0 - depr + on_deposit * 12.0 - ga_mo * 12.0
+}
+/// committedEquity: what it has promised its live jobs.
+pub fn committed_equity(s: &GameState, r: &Rival) -> f64 {
+    let mut owed = 0.0;
+    for j in s.cityJobs.as_deref().unwrap_or(&[]) {
+        if j.firmId.as_deref() == Some(r.id.as_str()) && j.orphaned != Some(true) { owed += max(0.0, j.equityLeft.map_or(0.0, |v| v.0)); }
+    }
+    owed
+}
+/// billsOf
+pub struct Bills { pub noi12: f64, pub uses12: f64, pub reserve: f64, pub taxable: f64, pub income_mo: f64, pub gaps: Vec<f64> }
+pub fn bills_of(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival) -> Bills {
+    let m = mind::mind_of(s, r);
+    let aum = r.aum.map_or(0.0, |v| v.0);
+    let noi12 = r.markNoi.map_or(0.0, |v| v.0);
+    let (mut gaps, mut gap_rows) = (0.0, Vec::new());
+    for x in rows_of(s, &r.id) {
+        if !(x.balance.0 > 0.0) || !r.bbls.contains(&x.bbl) { continue; }
+        let hard = r.extendedTo.as_ref().and_then(|e| e.get(&x.bbl)).map_or(x.maturityM.0, |v| v.0);
+        if !(hard - s.month.0 <= T::REFI_LEAD_M) { continue; }
+        let Some(rec) = recs(&x.bbl) else { continue };
+        let a = mark::mark_asset(s, lp, r, &rec, true);
+        let gap = max(0.0, x.balance.0 - dealview::street_refi_proceeds(s, a.v, a.noi, m.ltvMax.0, None, None).principal);
+        gaps += gap;
+        gap_rows.push(gap);
+    }
+    let (interest, amort, _) = monthly_service(s, r);
+    let ga_mo = round(firm_overhead_annual(s.econ.costIdx.0, aum) / 12.0) + dev_team_cost_monthly(s, r.devTeam.as_ref().map_or(0.0, |d| d.P.0));
+    let taxable = rival_taxable(r, aum, noi12, interest, if r.cash.0 > 0.0 { cash_interest_monthly(s, r.cash.0) } else { 0.0 }, ga_mo);
+    let uses12 = 12.0 * (interest + amort + ga_mo) + (if taxable > 0.0 { round(taxable * T::INCOME_TAX_RATE) } else { 0.0 }) + committed_equity(s, r) + gaps;
+    Bills { noi12, uses12, reserve: max(0.0, uses12 - noi12), taxable, income_mo: noi12 / 12.0 - interest - ga_mo, gaps: gap_rows }
+}

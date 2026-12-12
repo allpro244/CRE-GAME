@@ -11,22 +11,25 @@ use super::mind;
 use super::tables as T;
 
 /// fundVintageM
-fn fund_vintage_m(s: &GameState, r: &Rival) -> f64 {
+pub fn fund_vintage_m(s: &GameState, r: &Rival) -> f64 {
     [r.fundM.map_or(f64::NAN, |x| x.0), r.bornM.0, r.mind.as_ref().map_or(f64::NAN, |m| m.foundedM.0), s.month.0].into_iter().find(|x| !x.is_nan()).unwrap_or(f64::NAN)
 }
 /// horizonOf(s, r).investEndM, None for money with no end
-fn invest_end_m(s: &GameState, r: &Rival) -> Option<f64> {
+pub fn invest_end_m(s: &GameState, r: &Rival) -> Option<f64> {
     let capital = match &r.mind { Some(m) => serde_json::to_value(m.capital).unwrap().as_str().unwrap().to_string(), None => mind::source_of(r) };
     let life = T::get(T::CAPITAL_LIFE, &capital).unwrap();
     if life.is_empty() { return None; }
     Some(fund_vintage_m(s, r) + round(12.0 * life[0]))
 }
+/// rivalPeriodOpen: a fund still inside its investment period.
+pub fn period_open(s: &GameState, r: &Rival) -> bool {
+    if r.uncalled.is_none() || r.fundEndM.is_some() { return false; }
+    s.month.0 < invest_end_m(s, r).unwrap_or_else(|| fund_vintage_m(s, r) + T::FUND_INVEST_M)
+}
 /// rivalPeriodEndM: a closed-end fund's investment period's end, while it is open.
-fn period_end_m(s: &GameState, r: &Rival) -> Option<f64> {
-    if r.uncalled.is_none() || r.fundEndM.is_some() { return None; }
-    let end = invest_end_m(s, r);
-    let open = s.month.0 < end.unwrap_or_else(|| fund_vintage_m(s, r) + T::FUND_INVEST_M);
-    if open { end } else { None }
+pub fn period_end_m(s: &GameState, r: &Rival) -> Option<f64> {
+    if !period_open(s, r) { return None; }
+    invest_end_m(s, r)
 }
 /// fund.ts deploymentPace: (behindM, nextReviewM)
 fn deployment_pace(raised: f64, end: f64, size: f64, deployed: f64, month: f64) -> (f64, f64) {

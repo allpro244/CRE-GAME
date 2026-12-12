@@ -3064,6 +3064,8 @@ export const OFFERS_PER_LOOK = 22.5 / 100;
 export const ASSETS_PER_AM = 16;
 /** Years a direct owner with no planned exit holds a deed [S: RCA via Ghent, JFE 2021: a 12-year median hold for direct investors against 6 for funds; firmMind.ts CAPITAL cites the same]. Evergreen rows have no hold of their own (hold: null). */
 export const DIRECT_HOLD_Y = 12;
+/** Export-only, for the Rust port's tables (tools/rs-tables.mjs): holderLife.ts exports a DIRECT_HOLD_Y of its own. */
+export const TEAM_K = { DIRECT_HOLD_Y };
 
 /** The team a firm's plan needs (teamOf). */
 export interface Team {
@@ -6720,7 +6722,7 @@ function markKey(rec: ParcelRecord, cond: Condition): string {
  * It was also the single largest repeat in the month: every firm marked every
  * building every month (about a tenth of the tick).
  */
-function appraiseBooks(s: GameState, parcels: ParcelTable) {
+export function appraiseBooks(s: GameState, parcels: ParcelTable) {
   const jan = s.month % 12 === 0;
   for (const r of s.rivals ?? []) {
     const held = new Set(r.bbls);
@@ -8587,7 +8589,7 @@ const POSITION = new WeakMap<GameState, { m: number; parcels?: ParcelTable; by: 
  * at this month's rates (rivalTaxable, January's base), `incomeMo` its cash
  * income after interest and the office.
  */
-function billsOf(s: GameState, parcels: ParcelTable | null, r: Rival) {
+export function billsOf(s: GameState, parcels: ParcelTable | null, r: Rival) {
   const m = mindOf(s, r);
   const aum = r.aum ?? 0, noi12 = r.markNoi ?? 0;
   const gapOf = new Map<object, number>();

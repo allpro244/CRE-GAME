@@ -251,6 +251,23 @@ const TABLES = [
   ["DE_NOVO_CAPITAL", E.LENDERS_K.DE_NOVO_CAPITAL],
   ["BANK_CRE_SHARE", E.BANK_CRE_SHARE],
   ["BILL_FUNDS_GAP_PCT", E.BILL_FUNDS_GAP_PCT],
+  // the firms' bills (rivals.ts billsOf): the deposit and sweep yields, the planning team's wage, the income tax, the refinancing lead
+  ["MMF_EXPENSE_PCT", E.MMF_EXPENSE_PCT],
+  ["OPERATING_DISCOUNT_PCT", E.OPERATING_DISCOUNT_PCT],
+  ["DEPOSIT_SPREAD_PCT", E.DEPOSIT_SPREAD_PCT],
+  ["PM_WAGE_2023", E.PM_WAGE_2023],
+  ["PM_WAGE_YEAR", E.PM_WAGE_YEAR],
+  ["WAGE_SHARE_OF_COMP", E.WAGE_SHARE_OF_COMP],
+  ["INCOME_TAX_RATE", E.INCOME_TAX_RATE],
+  ["REFI_LEAD_M", E.REFI_LEAD_M],
+  // rivals.ts teamOf: the deal team a plan takes
+  ["CLOSES_PER_PRO", E.CLOSES_PER_PRO],
+  ["DEAL_WORK_M", E.DEAL_WORK_M],
+  ["LOOKS_PER_CLOSE", E.LOOKS_PER_CLOSE],
+  ["ASSETS_PER_AM", E.ASSETS_PER_AM],
+  ["DIRECT_HOLD_Y", E.TEAM_K.DIRECT_HOLD_Y],
+  ["CPI_U_YEAR", E.CPI_U.map((x) => x[0])],
+  ["CPI_U_VAL", E.CPI_U.map((x) => x[1])],
   ["CONSTRUCTION_LENDER", E.CONSTRUCTION_LENDER],
   // debt.ts PRODUCTS, a row each: id, lender, floating, termM, ioM, amortYears, maxLTV, minDSCR, debtYield,
   // minLoan (0 none), maxLoan (0 none), window, bridge, mezz, minCondition ("" none), classes ("," joined, "" any)

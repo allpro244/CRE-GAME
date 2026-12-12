@@ -715,6 +715,37 @@ the month much. So:
   without a resolved default. Measured coverage: 22 firms on the deploy ramp
   and 217 with a record spread in 816 reads.
 
+- **The firms' January appraisal** (step `appraiseBooks`, in `mark.rs`):
+  rivals.ts `appraiseBooks`, every deed of every book appraised in January
+  (`bookAppraisal`), and in any month a deed whose key (class, area, grade)
+  has moved. The rest keep their appraisal, and marks on deeds sold go.
+  140 of 140 replays over 13 months moved the state and matched.
+
+- **What a firm owes a year** (reader `billsAll`, `firmbills.rs`):
+  rivals.ts `billsOf`. This is the debt service by row (rivalDebt.ts
+  `monthlyService` unrepriced, `rowPrincipal`, `rowsOf` in the record's
+  order) and the line's coupon at its bank (`lineBankOf`, `lineRatePct`).
+  It also covers overhead (`firmOverheadAnnual`), the planning team
+  (devTeam.ts `devTeamCostMonthly` through holderFloor.ts
+  `statutoryDollars` and the CPI-U table), the income tax (`rivalTaxable`),
+  equity promised to jobs, and each loan near maturity's gap to what the
+  desks lend on the fresh appraisal. With it, lenders.ts
+  `cashInterestMonthly` (`depositApy`, `sweepApy`). The PREP brings loans
+  due (some extended), lines drawn at pinned and failed banks, teams,
+  promised equity, cash either side of the insured limit, desks with and
+  without a posted rate, and an unknown policy rate. Measured coverage on
+  one seed: 421 refinancing gaps, 194 lines, 161 teams in 646 reads.
+
+- **A firm's mind kept current, and its deal team** (steps `ensureMinds`,
+  `ensureTeams`, reader `teamAll`, `team.rs`): firmMind.ts `ensureMinds`
+  (a mind founded where there is none, `refreshHorizon` keeping a
+  closed-end fund's horizon on its vintage) and rivals.ts `ensureTeams` /
+  `teamOf`. A team is built from the equity to place a year (an evergreen
+  book's turnover and callable money, a fund's undrawn commitment over its
+  period), the size of a deal (its own trades, its book, the tape's in its
+  box), what it sells (`deedEndM` per deed), and from those the closes,
+  professionals, slots, looks and asset managers. 120 of 120 replays match.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

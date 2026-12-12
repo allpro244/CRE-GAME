@@ -80,7 +80,7 @@ fn principals(s: &GameState, r: &Rival, c: &str) -> Vec<Person> {
 }
 
 /// horizonOf: a closed-end fund's investment period and end, from its vintage.
-fn horizon_of(s: &GameState, r: &Rival, capital: &str) -> Value {
+pub fn horizon_of(s: &GameState, r: &Rival, capital: &str) -> Value {
     let life = T::get(T::CAPITAL_LIFE, capital).unwrap();
     if life.is_empty() { return serde_json::json!({ "kind": "indefinite" }); }
     let vintage = [r.fundM.map_or(f64::NAN, |x| x.0), r.bornM.0, r.mind.as_ref().map_or(f64::NAN, |m| m.foundedM.0), s.month.0].into_iter().find(|x| !x.is_nan()).unwrap_or(f64::NAN);

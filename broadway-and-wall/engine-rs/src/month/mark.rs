@@ -128,3 +128,30 @@ pub fn mark_rival(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<Parc
     let ltv = if aum > 0.0 { r.debt.0 / aum } else if r.debt.0 > 0.0 { 9.0 } else { 0.0 };
     BookMark { aum, noi, cash, land_v, ltv, by }
 }
+
+/// appraiseBooks: every firm's deeds appraised in January (bookAppraisal), and in
+/// any month a deed's key (its class, area or grade) has moved since; the rest
+/// keep last appraisal. Marks of deeds no longer held go.
+pub fn appraise_books(s: &mut GameState, parcels: &crate::state::JsMap<ParcelRecord>) {
+    use crate::state::types::RivalMarksEntry;
+    use crate::state::{JsMap, JsNum};
+    let jan = s.month.0 % 12.0 == 0.0;
+    let outs: Vec<JsMap<RivalMarksEntry>> = {
+        let st: &GameState = s;
+        let mut snap = lots::TownSnap::new(st, parcels);
+        let m = land::market_of(&st.econ);
+        let lp = LandPx::new(&st.econ, m.as_ref());
+        st.rivals.iter().map(|r| {
+            let mut out = JsMap::new();
+            for bbl in &r.bbls {
+                let Some(rec) = lots::resolve_rec(parcels, st, &mut snap, bbl) else { continue };
+                let cond = asset_grade(r, &rec);
+                let k = format!("{}|{}|{}", rec.class.as_str(), crate::fmt::number_to_string(rec.bldgArea.0), cond);
+                let was = r.marks.as_ref().and_then(|m| m.get(bbl)).filter(|w| !jan && w.k == k).cloned();
+                out.set(bbl, was.unwrap_or_else(|| RivalMarksEntry { v: JsNum(book_appraisal(st, &lp, &rec, cond)), m: st.month, k }));
+            }
+            out
+        }).collect()
+    };
+    for (r, out) in s.rivals.iter_mut().zip(outs) { r.marks = Some(out); }
+}

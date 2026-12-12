@@ -117,6 +117,12 @@ const ALL = {
   },
   tickTrustNote: (s) => E.tickTrustNote(s),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
+  // the firms' January appraisal of their books (rivals.ts appraiseBooks), and a moved key in any month
+  appraiseBooks: (s) => E.appraiseBooks(s, parcels),
+  // every firm given a mind, a closed-end fund's horizon kept on its vintage (firmMind.ts ensureMinds)
+  ensureMinds: (s) => E.ensureMinds(s),
+  // every living firm's deal team, sized when it has none and each January (rivals.ts ensureTeams)
+  ensureTeams: (s) => E.ensureTeams(s),
   // not a step: the desks' price law (pricing.ts, lenders.ts deskPricing / deskPxOf), the sponsor's record and the line's coupon
   pricesAll: (s) => {
     const st = E.sponsorStanding(s);
@@ -227,6 +233,17 @@ ALL.bidderAll = (s) => { if (process.env.RS_STAT) console.log(JSON.stringify(glo
     n("firms"); if (E.deployRamp(s, r) > 0) n("ramp"); if (b.fileSpread) n("spread"); if (!r.mind) n("founded"); if (!b.builds) n("noBuild"); }
   return [b.lean, b.lease, b.ltvCap, b.eqPrem, b.fileSpread, b.builds ? 1 : 0, E.deployRamp(s, r)];
 }); };
+// every firm's bills (rivals.ts billsOf), its debt service unrepriced (monthlyService), its line's coupon, its cash's yield
+ALL.billsAll = (s) => { if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__blStat ?? {})); return (s.rivals ?? []).flatMap((r) => {
+  const b = E.billsOf(s, parcels, r), svc = E.monthlyService(s, r, false);
+  if (process.env.RS_STAT) { const t = (globalThis.__blStat ??= {}); const n = (k, c = 1) => (t[k] = (t[k] ?? 0) + c);
+    n("firms"); n("gapRows", b.gapOf.size); n("gapPos", [...b.gapOf.values()].filter((g) => g > 0).length); if ((r.lineBal ?? 0) > 0) n("line"); if (b.taxable > 0) n("taxed");
+    if (svc.amort > 0) n("amort"); if (E.devTeamCostMonthly(s, r.devTeam?.P ?? 0) > 0) n("team"); if (r.cash > 1e5) n("swept"); }
+  return [b.noi12, b.uses12, b.reserve, b.taxable, b.incomeMo, b.gapOf.size, ...b.gapOf.values(),
+    svc.interest, svc.amort, Object.keys(svc.byRow).length, E.lineRatePct(s, r), E.cashInterestMonthly(s, r.cash), E.devTeamCostMonthly(s, r.devTeam?.P ?? 0)];
+}); };
+// the team every firm's plan takes (rivals.ts teamOf), and the plan's parts
+ALL.teamAll = (s) => (s.rivals ?? []).flatMap((r) => { const t = E.teamOf(s, r); return [t.holdY, t.equityYr, t.dealEquity, t.sellsYr, t.planned, t.acq, t.N, t.slots, t.L, t.am]; });
 // every lot's land price and value (value.ts landPsfNow, landValue)
 ALL.landAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b)).filter((r) => r).flatMap((r) => [E.landPsfNow(r, s.econ), E.landValue(r, s.econ)]);
 // every building's cap, income and value (value.ts assetValue and its parts)
@@ -239,7 +256,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -476,6 +493,69 @@ const PREP = {
     if (rand() < 0.8) x.creditBook = { loans: 1 + Math.floor(rand() * 200), termM: rand() * 2e4, defaults: Math.floor(rand() * 20), resolved: rand() < 0.3 ? 0 : Math.floor(rand() * 15), ead: rand() * 1e8, loss: rand() * 3e7 };
     else delete x.creditBook;
   },
+  // the books' jitter (marks held on the deed's key and stale ones, repositioned buildings, lots, jobs), some firms
+  // holding marks on deeds they have sold, and the month moved to January and off it
+  appraiseBooks: (x) => {
+    PREP.markAll(x);
+    const keys = Object.keys(parcels);
+    for (const r of x.rivals ?? []) if (rand() < 0.3) (r.marks ??= {})[keys[Math.floor(rand() * keys.length)]] = { v: 1e6, m: x.month - 5, k: "office|1|good" };
+    if (rand() < 0.4) x.month = 12 * Math.floor(x.month / 12 + 1);
+  },
+  // the books' jitter, and bills of every shape: loans coming due (some extended), lines drawn at a pinned bank (some
+  // failed), planning teams, a basis and a mark, money promised to jobs (some orphaned), cash in and out of the
+  // insured limit, desks posting their own deposit rate or none, the policy rate unknown, the price level moved
+  billsAll: (x) => {
+    PREP.markAll(x);
+    const rs = x.rivals ?? [], banks = (x.lenders ?? []).filter((l) => l.kind === "bank"), pick = (a) => a[Math.floor(rand() * a.length)];
+    for (const row of Object.values(x.cityLoans ?? {})) {
+      if (rand() < 0.4) row.maturityM = x.month + Math.floor(rand() * 30) - 3;
+      if (rand() < 0.2) { const r = rs.find((f) => f.id === row.obligorId); if (r) (r.extendedTo ??= {})[row.bbl] = x.month + Math.floor(rand() * 40); }
+      if (rand() < 0.1) row.balance = 0;
+    }
+    for (const r of rs) {
+      if (rand() < 0.4) { r.lineBal = rand() * 2e7; if (rand() < 0.6 && banks.length) r.lineBank = pick(banks).name; }
+      if (rand() < 0.3) r.devTeam = { ...(r.devTeam ?? { slots: 1, L: 0, D: 0, E: 0, sizedM: x.month }), P: Math.floor(rand() * 5) };
+      if (rand() < 0.5) r.basis = rand() * 2e8; else if (rand() < 0.3) delete r.basis;
+      if (rand() < 0.5) r.aum = rand() * 3e8;
+      if (rand() < 0.5) r.markNoi = rand() * 2e7 - 2e6;
+      r.cash = rand() < 0.2 ? -rand() * 1e6 : rand() * (rand() < 0.5 ? 2e5 : 5e7);
+    }
+    for (const j of x.cityJobs ?? []) { if (rand() < 0.6) j.equityLeft = rand() * 1e7 - 1e6; if (rand() < 0.2) j.orphaned = true; }
+    for (const l of x.lenders ?? []) { if (rand() < 0.3 && l.dep) delete l.dep.rate; if (rand() < 0.15) l.failedM = x.month - 1; }
+    if (rand() < 0.3 && banks.length) x.bankId = pick(banks).id;
+    if (rand() < 0.3) x.depositCover = rand() * 3;
+    if (rand() < 0.15 && x.econ.nat) x.econ.nat.policy = NaN;
+    if (rand() < 0.3) x.econ.priceLevel = 0.8 + rand() * 0.6;
+  },
+  // minds lost (founded again), closed-end funds whose vintage or term moved (their horizon stale), money whose kind
+  // changed; the bidders' jitter of funds and records
+  ensureMinds: (x) => {
+    PREP.bidderAll(x);
+    for (const r of x.rivals ?? []) {
+      if (!r.mind) continue;
+      const q = rand();
+      if (q < 0.2) r.fundM = (r.fundM ?? x.month) - 1 - Math.floor(rand() * 20);
+      else if (q < 0.3) r.mind.horizon = { kind: "indefinite" };
+      else if (q < 0.4) r.mind.horizon = { kind: "closed_end", vintageM: x.month - 3, investEndM: x.month + 30, endM: x.month + 90 };
+    }
+  },
+  // teams missing, sized last year and this month, firms that build for others (no team), firms failed; deeds bought
+  // with money of their own vintage; the tape's recent trades by the firms (some in the box, some not)
+  ensureTeams: (x) => {
+    PREP.ensureMinds(x);
+    const pick = (a) => a[Math.floor(rand() * a.length)];
+    for (const r of x.rivals ?? []) {
+      const q = rand();
+      if (q < 0.3) delete r.team;
+      else if (q < 0.5 && r.team) r.team.sizedM = x.month - 12;
+      if (rand() < 0.1) r.failedM = x.month - 1;
+      if (rand() < 0.3 && r.bbls.length) (r.deedFundM ??= {})[pick(r.bbls)] = x.month - Math.floor(rand() * 60);
+    }
+    const names = (x.rivals ?? []).map((r) => r.name), cls = ["office", "retail", "industrial", "multifamily", "land"];
+    for (const c of (x.comps ?? []).slice(0, 60)) { if (rand() < 0.5 && names.length) c.buyer = pick(names); if (rand() < 0.3) c.cls = pick(cls); if (rand() < 0.2) c.m = x.month - Math.floor(rand() * 40); }
+    if (rand() < 0.4) x.month = 12 * Math.floor(x.month / 12 + 1);
+  },
+  teamAll: (x) => PREP.ensureTeams(x),
   // deeds that traded (a new holder's salt), pinned to families that used to be firms (some traded since), the
   // city's land, firms' and the player's deeds
   holdersAll: (x) => {

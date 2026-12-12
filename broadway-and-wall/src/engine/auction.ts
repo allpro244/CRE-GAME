@@ -166,13 +166,13 @@ export function tickBankForeclosures(s: GameState, parcels: ParcelTable) {
       const loss = Math.max(0, row.balance - recovery);
       const target = lenderConstitution(l).target;
       const capAfter = l.book > 0 ? (l.capital - loss) / Math.max(1, l.book - row.balance) : 1;
-      const lastMod = (row as { modM?: number }).modM;
+      const lastMod = row.modM;
       if (noi >= ioCoupon && (lastMod === undefined || s.month - lastMod >= 24)) {
         mleg(s, rk(r), "debt", Math.round(row.balance + ioCoupon / 12 * (row.arrearsMs ?? 0)) - row.balance, "interestCapitalised", `bank:${row.lender}`);
         row.balance = Math.round(row.balance + ioCoupon / 12 * (row.arrearsMs ?? 0));
         row.arrearsMs = 0;
         row.maturityM = Math.max(row.maturityM, s.month) + 12;
-        (row as { modM?: number }).modM = s.month;
+        row.modM = s.month;
         // The arrears are owed on the note now, and the firm's debt says so
         // (2026-11-18). Left unsynced, the ledger's backstop (ledger.ts
         // tickLedger) read r.debt as short of its rows and PAID THE ROWS DOWN

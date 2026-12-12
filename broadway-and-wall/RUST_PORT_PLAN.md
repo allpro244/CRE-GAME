@@ -254,6 +254,50 @@ first proved piece.
   tried different ones), every lot's price bit for bit in both builds,
   `perf-identical` identical.
 
+- **The game state's types in Rust, generated from types.ts** (phase 2's
+  first bullet). `tools/rs-types.mjs` reads `types.ts` with the TypeScript
+  compiler and writes every type `GameState` reaches (524) as Rust
+  (`engine-rs/src/state/types.rs`, 6,761 lines; serde): objects as structs,
+  string-literal unions as enums, records as `JsMap` (keys in JavaScript's
+  order), `T | null` kept apart from absent, numbers as `JsNum` (JSON's null
+  read as NaN, as JSON.stringify writes NaN and the infinities). Five places
+  stay a dynamic value (a union of objects, an `unknown`). `--audit <state>`
+  walks a real state against the types and lists every mismatch at once.
+  The state reads into the types and back with every value intact: default
+  map (new game, months 1–2) and giant year 20 (33.8 MB; native 0.6 s,
+  WebAssembly 0.66 s warm). CI: `rs-types --check` (smoke) and the round
+  trip in both builds (rust job). The typed state is a cargo feature
+  (`typed-state`), off in the build the game ships: its serde code is ~3 MB
+  of WebAssembly.
+
+  **What the typed state found in types.ts** (fixed in types.ts, no
+  behaviour change): `econ.rentPath` holds only the classes whose index has
+  moved (now `Partial`); every street tenant carries `zSeen`, set through a
+  cast and never declared (now declared); `CityLoan.modM` the same (now
+  declared); a cleared lot's `built[bbl].class` is `"land"`, written through
+  a cast (kept, and read in Rust as a class or "land": `OVERRIDES` in
+  rs-types.mjs). Two numbers JSON cannot carry: a firm's talk with no
+  deadline (`negs.*.T = Infinity`, which save.ts already restores on load)
+  and the holes of a sparse array (`economy.servedM`); both read as NaN.
+
+**Where the month goes once land is in Rust** (giant year-20 save, one
+thread, profiled, ms a month of ≈4,550): the firms' turn — tickRivals 1,100,
+the listings they review (tickListingAbsorption) 870, the owners they ring
+(tickOffTape) 640 — then the street's tenants 330, the city's firms 320, city
+growth 280, listings 260, households 250, the land queue 110. The market
+and the economy (`tickEcon`, `tickEconomy`, `tickDemand`) are under 1%
+together. Within the firms' turn the time is spread over hundreds of small
+functions (no one over 4%), all reading the state: no further kernel moves
+the month much. So:
+
+- phase 3's order is right for correctness (self-contained first) but gives
+  no speed until item 6 (the firms); the speed of phases 2–4 comes all at once,
+  when the month runs in Rust on the typed state;
+- the state cannot cross each month as JSON (giant: 4.3 s in WebAssembly,
+  #1184), so a ported subsystem must run on the state where it lives: the
+  typed state above is where every port from here works, and TypeScript reads
+  the state back only for the interface, once a month.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

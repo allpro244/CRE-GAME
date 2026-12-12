@@ -13,6 +13,12 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 wasm-bindgen = "=0.2.100"
 
+[features]
+# The game state's types (src/state, phase 2). Off in the build the game
+# ships (its serde code is ~3 MB of WebAssembly); on for the state checks
+# (tools/engine-rs.mjs --typed-state, the state-check binary).
+typed-state = []
+
 [profile.release]
 opt-level = 3
 lto = true
@@ -24,6 +30,11 @@ strip = true
 [[bin]]
 name = "land-check"
 path = "src/bin/land-check.rs"
+
+[[bin]]
+name = "state-check"
+path = "src/bin/state-check.rs"
+required-features = ["typed-state"]
 
 [[bin]]
 name = "json-check"

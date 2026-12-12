@@ -12,6 +12,8 @@ pub mod jsnum;
 pub mod jsvalue;
 pub mod land;
 pub mod rng;
+#[cfg(feature = "typed-state")]
+pub mod state;
 
 /// The crate's version, read by the bridge to show the WebAssembly loaded.
 #[wasm_bindgen]
@@ -135,6 +137,23 @@ pub fn land_price(id: u32, rec: &[f64]) -> Vec<f64> {
 #[wasm_bindgen]
 pub fn land_schemes(id: u32, rec: &[f64]) -> Vec<f64> {
     land::land_schemes(id, rec)
+}
+
+#[cfg(feature = "typed-state")]
+/// Phase 2: a state's JSON read into the typed state (state/types.rs,
+/// generated from types.ts) and back: "ok" or a line per kind of value that
+/// did not come back (state/mod.rs check).
+#[wasm_bindgen]
+pub fn state_check(text: &str) -> String {
+    match state::check(text) {
+        Ok((0, _)) => "ok".to_string(),
+        Ok((n, kinds)) => {
+            let mut out = format!("{n} value(s) did not come back");
+            for (k, c, ex) in kinds.iter().take(40) { out.push_str(&format!("\n{c:>7}  {k}\n         e.g. {ex}")); }
+            out
+        }
+        Err(e) => e,
+    }
 }
 
 /// Parity debugging: one lot's schemes, a line each (land/mod.rs land_explain).

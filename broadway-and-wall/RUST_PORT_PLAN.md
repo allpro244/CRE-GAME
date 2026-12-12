@@ -346,6 +346,22 @@ the month much. So:
   builds use a `typed` cargo profile (no LTO): 84 s instead of ~5 min, the
   same numbers (Rust has no fast-math). 1,404 replays identical.
 
+- **The tenant books, the supply queue, and a step's return value** (the
+  PR after): all of `tenantBooks.ts` (`tenantFin`, `tickTenantFin`,
+  `bookProfile`, `revAnchor`, the street cohorts `tickStreetTenants`, and
+  value.ts `hashNormal`), replayed as a month of the books of every street
+  tenant (`tenantBooks` in rs-step; some books opened afresh, some tenants
+  in sheds); `settleSupplyDeliveries` with `ensureQueue` and
+  `syncSupplyViews` (supply.ts); `tickSwans` (swans are off, `SWANS_OFF`:
+  only that branch is ported, and the Rust stops if they are switched back
+  on). A step's return value is compared too (`state_step` appends it after
+  a \u0001). types.ts declares `econ.settledBbls`, written through a
+  cast (and the casts on a tenant's `empRef`, already declared, are gone).
+  Parity notes: JSON.stringify writes -0 as 0,
+  and the typed state now does too (kind: serialisation). The bundle's
+  entry now includes `swans` and `types` (their constants feed
+  rs-tables; no export was lost). 2,808 replays identical (twelve entries).
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

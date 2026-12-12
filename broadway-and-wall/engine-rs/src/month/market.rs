@@ -241,3 +241,10 @@ pub fn derive_phase(s: &mut GameState) {
         unshift_news(s, NewsItem { q: JsNum(m), kind: NewsItemKind::Event, text, bbl: None, why: why.map(JsNum), lease: None });
     }
 }
+
+/// tickSwans (swans.ts). Swans are off (owner, 2026-10-13: `SWANS_OFF`): the
+/// city's level reads neutral. The live branch is not ported while it cannot run.
+pub fn tick_swans(s: &mut GameState) {
+    assert!(tables::SWANS_OFF, "tickSwans: swans are on in the TypeScript and not yet ported to Rust");
+    s.econ.swanJobDrift = Some(JsNum(0.0));
+}

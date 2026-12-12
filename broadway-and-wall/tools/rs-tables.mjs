@@ -45,6 +45,29 @@ const TABLES = [
   ["CYCLE_WIN_M", E.CYCLE_WIN_M],
   ["CYCLE_PHASE_MIN_M", E.CYCLE_PHASE_MIN_M],
   ["RECESSION_DEPTH", E.RECESSION_DEPTH],
+  ["SWANS_OFF", E.SWANS_OFF],
+  // the trades' books (market.ts FIRM_PROFILE), its numbers; where a trade sits is FIRM_SPACE
+  ["FIRM_PROFILE", Object.fromEntries(Object.entries(E.FIRM_PROFILE).map(([k, p]) => [k, Object.fromEntries(Object.entries(p).filter(([, v]) => typeof v === "number"))]))],
+  ["FIRM_SPACE", Object.fromEntries(Object.entries(E.FIRM_PROFILE).map(([k, p]) => [k, p.space]))],
+  ["LENDER_COVER", E.LENDER_COVER],
+  ["SF_PER_JOB", E.SF_PER_JOB],
+  // an industry's space, by index (INDUSTRY_IDS order), and what a shed tenant's books read of it
+  ["INDUSTRY_SPACE", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].space)],
+  ["INDUSTRY_SF_PER_WORKER", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].sfPerWorker)],
+  ["INDUSTRY_OUT_PER_WORKER_K", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].outPerWorkerK)],
+  ["INDUSTRY_GOS", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].gos)],
+  // tenantBooks.ts
+  ["SHED_RENT_PSF_2023", E.SHED_RENT_PSF_2023],
+  ["SHED_MARGIN", E.SHED_MARGIN],
+  ["Z_RHO", E.Z_RHO],
+  ["Z_SIG", E.Z_SIG],
+  ["Z_GRADE", E.Z_GRADE],
+  ["CASH_KEEP_M", E.CASH_KEEP_M],
+  ["GRADE", E.GRADE],
+  ["STREET_GRADE_SF", E.STREET_GRADE_SF],
+  ["STREET_PER_COHORT", E.STREET_PER_COHORT],
+  ["BACKGROUND_FAIL", E.BACKGROUND_FAIL],
+  ["SECTOR_CLASSES", E.SECTOR_CLASSES],
 ];
 
 /** A double as a Rust literal that reads back to the same double. */

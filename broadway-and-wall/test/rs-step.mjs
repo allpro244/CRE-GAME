@@ -46,6 +46,11 @@ const ALL = {
     for (let i = 0; i < E.INDUSTRY_IDS.length; i++) { E.whyIndustry(s, i); E.whyExports(s, i); }
     for (const c of Object.keys(E.SPEND_BRIDGE)) E.whyHouseholdSpend(s, c);
   },
+  tickSwans: (s) => E.tickSwans(s),
+  settleSupplyDeliveries: (s) => E.settleSupplyDeliveries(s),
+  // not a step: a month of every street tenant's books (tenantBooks.ts tickTenantFin), as the rolls keep them
+  tenantBooks: (s) => { for (const r of Object.values(s.econ.streetRolls ?? {})) for (const t of r.t) E.tickTenantFin(s.econ, t, t.rentPsf * t.sf, s.econ.creditIdx ?? 1); },
+  tickStreetTenants: (s) => ["office", "retail", "industrial"].map((k) => E.tickStreetTenants(s.econ, k, E.SECTOR_CLASSES[k] ?? [], s.econ.sectorShare ?? {}, s.month)),
   tickCapitulation: (s) => { for (const k of ["office", "retail", "multifamily", "industrial"]) E.tickCapitulation(s.econ, k); },
 };
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
@@ -59,6 +64,14 @@ const PREP = {
     if (rand() < 0.3) { delete x.econ.cycLow; delete x.econ.cycLowM; }
   },
   // a year of marked sales, so the median (salesEvidence) is read, not the thin-evidence 1
+  // a queue with deliveries due, some held by a slipped job (settleSupplyDeliveries)
+  settleSupplyDeliveries: (x) => {
+    for (const p of x.econ.deliveryQueue ?? []) if (rand() < 0.5) p.deliverM = x.month - Math.floor(rand() * 3);
+    if (rand() < 0.3) { x.econ.cohorts = x.econ.cohorts ?? {}; delete x.econ.deliveryQueue; }
+  },
+  // books opened afresh (tenantFin) for some tenants, and a street with no rolls of its own for the cohorts
+  tenantBooks: (x) => { let i = 0; for (const r of Object.values(x.econ.streetRolls ?? {})) for (const t of r.t) if (i++ % 5 === 0) { delete t.fin; if (rand() < 0.5) t.use = "industrial"; } },
+  tickStreetTenants: (x) => { if (rand() < 0.5) delete x.econ.streetCohorts; },
   tickApprLag: (x) => {
     x.apprCheck ??= {};
     for (const k of ["office", "retail", "multifamily", "industrial"]) x.apprCheck[k] = Array.from({ length: 3 + Math.floor(rand() * 6) }, (_, i) => ({ m: x.month - i * 3, r: 0.7 + rand() * 0.6 }));
@@ -129,15 +142,17 @@ for (const seed of SEEDS) {
       let text1 = text;
       if (f > 0 && PREP[step] && f % 2 === 1) { const x = JSON.parse(text); PREP[step](x); text1 = JSON.stringify(x); }
       const ts = JSON.parse(text1, reviver);
-      ALL[step](ts);
+      const ret = ALL[step](ts);
       const after = JSON.stringify(ts, replacer);
       const want = JSON.parse(after);
       // a replay where the step left the state as it found it proves nothing about it: count the ones that moved it
       if (after !== text1) moved[step] = (moved[step] ?? 0) + 1;
-      const got = rs.state_step(step, text1);
+      const [got, gotRet] = rs.state_step(step, text1).split("\u0001");
       if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} ${step}: ${got}`); process.exit(1); }
       const out = [];
       diff(want, JSON.parse(got), "$", out);
+      // ...and what the step returned, where it returns something
+      if (ret !== undefined || gotRet !== undefined) diff(ret === undefined ? null : JSON.parse(JSON.stringify(ret)), gotRet === undefined ? null : JSON.parse(gotRet), "return", out);
       checked++;
       if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month}${f ? ` fuzz ${f}` : ""} ${step}:\n        ${out.join("\n        ")}`); }
     }

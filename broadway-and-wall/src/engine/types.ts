@@ -3132,6 +3132,8 @@ export interface Econ {
    * engine/supply.ts.
    */
   deliveryQueue?: SupplyProject[];
+  /** The parcels whose deliveries settled this month (supply.ts settleSupplyDeliveries), read and dropped by clawbackSlippedDeliveries. */
+  settledBbls?: string[];
   /**
    * SQUARE FEET THE SPACE MARKET HAS ASKED FOR AND THE MAP HAS NOT YET BUILT.
    *

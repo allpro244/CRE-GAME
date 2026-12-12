@@ -22,7 +22,8 @@ pub struct JsNum(pub f64);
 impl std::ops::Deref for JsNum { type Target = f64; fn deref(&self) -> &f64 { &self.0 } }
 impl Serialize for JsNum {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        if self.0.is_finite() { s.serialize_f64(self.0) } else { s.serialize_unit() }
+        // as JSON.stringify: NaN and the infinities as null, and -0 as 0
+        if self.0 == 0.0 { s.serialize_f64(0.0) } else if self.0.is_finite() { s.serialize_f64(self.0) } else { s.serialize_unit() }
     }
 }
 impl<'de> Deserialize<'de> for JsNum {

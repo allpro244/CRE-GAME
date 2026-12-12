@@ -23,6 +23,7 @@
  */
 import { advanceMonthWith, advanceUntilAttention, advanceUntilAttentionWith, helperShards, type MonthHelpers } from "@/engine/sim";
 import { landPricesFor } from "@/engine/value";
+import { engineRs, engineSwitch } from "@/engine/engineSwitch";
 import type { Econ, GameState } from "@/engine/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 
@@ -34,11 +35,14 @@ export type SimRequest =
   /** this worker is a helper: answer land-price asks on `port` (ENGINE_SPEED_OPTIONS.md, option 2 step 1) */
   | { type: "helper"; port: MessagePort }
   /** this worker closes months: these ports are helpers it may ask */
-  | { type: "helpers"; ports: MessagePort[] };
+  | { type: "helpers"; ports: MessagePort[] }
+  /** `?engine=rs`: the ported pieces run in the Rust engine (RUST_PORT_PLAN.md); sent before anything else */
+  | { type: "engine"; rs: boolean };
 type HelperAsk = { id: number; recs: ParcelRecord[]; econ: Econ };
 type HelperReply = { id: number; psf: Float64Array | null };
 /** `helped`: helper shards answered in this worker so far (option 2 step 1; the page shows it as __sim.helped()) */
-export type SimReply = { id: number; s?: GameState; span?: ReturnType<typeof advanceUntilAttention>; err?: string; helped?: number };
+/** `engine`: the Rust engine's version once it has loaded here, "ts" while the switch is off (the page shows it as __sim.engine()) */
+export type SimReply = { id: number; s?: GameState; span?: ReturnType<typeof advanceUntilAttention>; err?: string; helped?: number; engine?: string };
 
 let town: Town | null = null;
 
@@ -59,7 +63,8 @@ export function registerBuffers(s: GameState | undefined): ArrayBuffer[] {
   return [...out];
 }
 
-const post = (r: SimReply) => (self as unknown as Worker).postMessage({ ...r, helped: helperShards.answered }, registerBuffers(r.s ?? r.span?.s));
+let engineName = "ts";
+const post = (r: SimReply) => (self as unknown as Worker).postMessage({ ...r, helped: helperShards.answered, engine: engineName }, registerBuffers(r.s ?? r.span?.s));
 
 /**
  * HELPERS: the cores beside this one (option 2 step 1). The page starts a few
@@ -108,6 +113,12 @@ function serveAsHelper(port: MessagePort) {
 
 self.onmessage = async (e: MessageEvent<SimRequest>) => {
   const m = e.data;
+  if (m.type === "engine") {
+    engineSwitch.rs = m.rs;
+    // loaded now, so a WebAssembly that fails shows at once (the month then fails with it, as a broken worker does)
+    engineName = m.rs ? "rs " + engineRs().version() : "ts";
+    return;
+  }
   if (m.type === "town") { town = m.town; return; }
   if (m.type === "helper") { serveAsHelper(m.port); return; }
   if (m.type === "helpers") { helpers = helpersOver(m.ports); return; }

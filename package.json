@@ -10,7 +10,8 @@
     "playtest": "node broadway-and-wall/tools/playtest.mjs",
     "readiness": "pnpm --dir broadway-and-wall readiness",
     "scoreboard": "pnpm --dir broadway-and-wall scoreboard",
-    "engine": "pnpm --dir broadway-and-wall engine"
+    "engine": "pnpm --dir broadway-and-wall engine",
+    "engine:rs": "pnpm --dir broadway-and-wall engine:rs"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

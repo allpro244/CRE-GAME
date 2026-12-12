@@ -537,6 +537,7 @@
 .pf-st-floor { stroke: var(--pf-stage); stroke-width: 0; }
 .pf-st-cap { font-size: 12px; fill: var(--ink-dim); font-family: var(--mono); }
 .pf-st-note { font-size: 11px; fill: var(--ink-dim); }
+.pf-st-halo { paint-order: stroke; stroke: var(--pf-gap); stroke-width: 5px; stroke-linejoin: round; }
 /* a product's site plan from above (SitePlan.tsx): bands of the lot, each its own area */
 .pf-plan-lot { fill: none; stroke: var(--pf-lot-line); stroke-width: 1.5; }
 .pf-plan-building { stroke: color-mix(in srgb, var(--ink) 35%, transparent); stroke-width: 0.75; }
@@ -576,8 +577,36 @@
 .pf-studio-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 14px; }
 .pf-studio-foot .pf-legend { padding: 0; }
 /* the Shape row under the drawing: the forms as pictures, then the steps */
-.pf-shape { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--pf-line); }
-.pf-shape-forms { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.pf-shape { display: flex; flex-direction: column; gap: 12px; }
+/* THE DESIGN PANEL under the drawing (ui-revamp/DESIGN_PANEL_PLAN.md) */
+.pf-design { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--pf-line); }
+.pf-design-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--pf-line); }
+.pf-design-tab { padding: 6px 12px 7px; border: none; background: none; color: var(--ink-dim); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.pf-design-tab:hover { color: var(--ink); }
+.pf-design-tab.on { color: var(--ink); border-bottom-color: var(--ink); }
+.pf-design-note { font-size: 11.5px; color: var(--ink-dim); line-height: 1.5; }
+.pf-tag { display: inline-block; font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 1px 6px; border-radius: 8px; margin-right: 4px; color: var(--ink-dim); border: 1px solid var(--pf-line); }
+.pf-tag-priced { color: var(--ink); border-color: var(--gold); background: color-mix(in srgb, var(--gold) 18%, transparent); }
+.pf-design .build-desk { padding: 0; }
+.pf-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex-direction: row; }
+.pf-shape-sec { display: flex; flex-direction: column; gap: 6px; }
+.pf-shape-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.pf-shape-groups { display: flex; flex-wrap: wrap; gap: 4px; }
+.pf-shape-group { height: 24px; padding: 0 10px; border: 1px solid var(--pf-line); border-radius: 12px; background: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+.pf-shape-group span { font-family: var(--mono); font-size: 10.5px; color: var(--ink-dim); }
+.pf-shape-group.on { background: var(--ink); border-color: var(--ink); color: var(--pf-inv); }
+.pf-shape-group.on span { color: var(--pf-inv); opacity: 0.75; }
+.pf-shape-group:disabled { opacity: 0.4; cursor: default; }
+.pf-shape-blurb { font-size: 11.5px; color: var(--ink-dim); }
+.pf-shape-or { font-size: 11.5px; color: var(--ink-dim); }
+.pf-shape-combo { display: inline-flex; align-items: center; gap: 3px; }
+.pf-shape-k2 { font-size: 12px; font-weight: 650; }
+.pf-shape-tier { padding: 6px 8px; border-radius: var(--r-md); background: color-mix(in srgb, var(--gold) 10%, transparent); }
+.pf-shape-form:disabled { opacity: 0.45; cursor: default; }
+.pf-shape-plan path { fill: var(--ink-dim); }
+.pf-shape-plan path.pf-shape-foot { fill: none; stroke: var(--ink-dim); stroke-width: 0.8; stroke-dasharray: 2 1.5; opacity: 0.7; }
+.pf-shape-form.on .pf-shape-plan path:not(.pf-shape-foot) { fill: var(--ink); }
+.pf-shape-forms { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 4px; }
 .pf-shape-form { flex: 0 0 auto; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 4px 4px; border: 1px solid var(--pf-line); border-radius: var(--r-md);
   background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; }
 .pf-shape-form:hover { border-color: var(--ink-dim); }

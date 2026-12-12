@@ -310,13 +310,20 @@
 .pf-roster { margin-top: 10px; flex: none; }
 .pf-desks-bar { margin-top: 0; padding-top: 10px; }
 .pf-roster-rows { display: flex; flex-direction: column; max-height: 190px; overflow-y: auto; }
-.pf-roster-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 3px 4px; border-radius: 4px; cursor: pointer; font-size: 12.5px; border-top: 1px solid var(--pf-soft); }
+.pf-roster-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) 66px 52px 46px; gap: 8px; align-items: center; padding: 3px 4px; border-radius: 4px; cursor: pointer; font-size: 12.5px; border-top: 1px solid var(--pf-soft); }
 .pf-roster-row:first-child { border-top: 0; }
 .pf-roster-row.pf-hot { background: var(--gold-soft); }
 .pf-roster-row i { width: 10px; height: 10px; border-radius: 2px; }
 .pf-roster-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pf-roster-row em { font-style: normal; font-family: var(--mono); font-size: 11.5px; color: var(--ink-dim); white-space: nowrap; }
 .pf-roster-row.pf-on { background: var(--gold-soft); font-weight: 600; }
+.pf-roster-row em { text-align: right; }
+.pf-roster-head { cursor: default; padding-bottom: 2px; border-bottom: 1px solid var(--pf-soft); }
+.pf-roster-sort { all: unset; cursor: pointer; font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--ink-dim); white-space: nowrap; text-align: right; }
+.pf-roster-head .pf-roster-sort:first-of-type { text-align: left; }
+.pf-roster-sort:hover, .pf-roster-sort.pf-on { color: var(--ink); }
+.pf-roster-sort:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.pf-roster-reset { margin-left: 8px; font-size: 11px; font-weight: 500; }
 
 /* ---- the bench: leasing and operations, on the page (Bench.tsx) */
 .pf-vital-q { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }

@@ -124,6 +124,21 @@ export interface PencilSite {
  * It says nothing the cards do not: the owner's number is still the owner's,
  * and most of them want more than the residual (approachOwner).
  */
+/**
+ * IS THIS LOT A SITE ANYBODY COULD BUY AND BUILD ON? Not a lot you own, not a
+ * job under way, a ground lease, a landmark, civic land or a merged lot. One
+ * rule for the engine's site list and the Sites header that counts it
+ * (playtest I3: the header counted 348 "vacant" lots the list never could).
+ */
+export function isOpenSite(s: GameState, parcels: ParcelTable, bbl: string, building?: Set<string>): boolean {
+  const raw = parcels[bbl];
+  if (!raw || raw.class !== "land" || (raw.bldgArea ?? 0) > 0) return false;
+  const jobs = building ?? new Set((s.cityJobs ?? []).filter((j) => !j.orphaned).map((j) => j.bbl));
+  if (s.holdings[bbl] || jobs.has(bbl) || s.developments?.[bbl] || s.groundLeases?.[bbl]) return false;
+  if (s.landmarks?.[bbl] !== undefined || s.civicLand?.[bbl] || s.merged?.[bbl]) return false;
+  return true;
+}
+
 export function sitesThatPencil(s: GameState, parcels: ParcelTable, limit = 12): PencilSite[] {
   const listed = new Set(s.listings.map((l) => l.bbl));
   // A lot somebody has broken ground on is a construction site, not a site
@@ -134,10 +149,7 @@ export function sitesThatPencil(s: GameState, parcels: ParcelTable, limit = 12):
   const building = new Set((s.cityJobs ?? []).filter((j) => !j.orphaned).map((j) => j.bbl));
   const out: PencilSite[] = [];
   for (const bbl of Object.keys(parcels)) {
-    const raw = parcels[bbl];
-    if (!raw || raw.class !== "land" || (raw.bldgArea ?? 0) > 0) continue;
-    if (s.holdings[bbl] || listed.has(bbl) || building.has(bbl) || s.developments?.[bbl] || s.groundLeases?.[bbl]) continue;
-    if (s.landmarks?.[bbl] !== undefined || s.civicLand?.[bbl] || s.merged?.[bbl]) continue;
+    if (listed.has(bbl) || !isOpenSite(s, parcels, bbl, building)) continue;
     const rec = resolveRec(parcels, s, bbl);
     if (!rec || rec.class !== "land" || rec.bldgArea > 0 || !(rec.lotArea > 0)) continue;
     const lr = landRead(rec, s.econ);

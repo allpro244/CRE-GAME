@@ -16,7 +16,7 @@ import { useState } from "react";
 import { derive, ownerName } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import { landRead, resolveRec } from "@/engine/value";
-import { sitesThatPencil } from "@/engine/buybox";
+import { sitesThatPencil, isOpenSite } from "@/engine/buybox";
 import { demandNow } from "@/engine/demand";
 import { spendable } from "@/engine/credit";
 import { usd, sf } from "@/ui/format";
@@ -34,20 +34,22 @@ export function SiteFinder() {
   const [allOff, setAllOff] = useState(false);
   // Kept across visits (derive), keyed on the tape it reads rather than on
   // the whole state, exactly as the in-component memo was.
-  const { listed, offMarket, vacant, pencilAtMarket } = derive(game.listings, "siteFinder", () => {
+  const { listed, offMarket, vacant, pencilAtMarket, pencilListed, pencilTalks } = derive(game.listings, "siteFinder", () => {
     const asks = new Map(game.listings.map((l) => [l.bbl, l.ask] as const));
     const listed: Row[] = [];
-    let vacant = 0, pencilAtMarket = 0;
+    let vacant = 0, pencilAtMarket = 0, pencilListed = 0, pencilTalks = 0;
+    const jobs = new Set((game.cityJobs ?? []).filter((j) => !j.orphaned).map((j) => j.bbl));
     for (const bbl of Object.keys(parcels)) {
-      if (game.holdings[bbl]) continue;
+      if (!isOpenSite(game, parcels, bbl, jobs)) continue;
       const rec = resolveRec(parcels, game, bbl);
-      if (!rec || rec.class !== "land" || !rec.lotArea) continue;
+      if (!rec || rec.class !== "land" || rec.bldgArea > 0 || !(rec.lotArea > 0)) continue;
       vacant++;
       const read = landRead(rec, game.econ);
       const pay = Math.max(0, read.builder) * rec.lotArea;
-      const market = read.psf * rec.lotArea;
-      if (pay > 0 && pay >= market) pencilAtMarket++;
+      // the engine's own test (sitesThatPencil): the builder is the land's top bidder
+      const pencils = read.winner === "builder" && read.builder > 0 && !!read.scheme;
       const ask = asks.get(bbl);
+      if (pencils) { pencilAtMarket++; if (ask !== undefined) pencilListed++; else if (game.approaches[bbl]) pencilTalks++; }
       if (ask === undefined) continue;
       const sc = read.scheme;
       listed.push({ bbl, address: rec.address, lotSf: rec.lotArea, price: ask, pay, ratio: ask > 0 ? pay / ask : 0, scheme: sc ? schemeLabel(sc.use, sc.floors) : "—", dmd: demandNow(game, rec) });
@@ -65,7 +67,7 @@ export function SiteFinder() {
           scheme: schemeLabel(p.use, p.floors), owner: ownerName(game, parcels, p.bbl) ?? "—", dmd: rec ? demandNow(game, rec) : -1,
         };
       });
-    return { listed, offMarket, vacant, pencilAtMarket };
+    return { listed, offMarket, vacant, pencilAtMarket, pencilListed, pencilTalks };
     // the land read is monthly; the tape changes with listings
   }, [month, game.holdings, game.approaches, parcels]);
   const purse = spendable(game, parcels).total;
@@ -120,7 +122,7 @@ export function SiteFinder() {
             sat over a list of 2, both under 1×. The listed lots and how many
             of them pencil at their ask first; the town's count after it,
             with where the rest are. */}
-        Sites · {listed.length} listed, {listed.filter((r) => r.ratio >= 1).length} pencil at the ask · {pencilAtMarket} of {vacant} vacant lots pencil at market, {offMarket.length} of them off the market below
+        Sites · {listed.length} listed, {listed.filter((r) => r.ratio >= 1).length} pencil at the ask · {pencilAtMarket} of {vacant} open lots pencil at market value: {pencilListed} listed, {offMarket.length} off the market below{pencilTalks > 0 ? `, ${pencilTalks} on your deals desk` : ""}
       </div>
 
       <div className="page-section" style={{ marginTop: 6 }}>On the market</div>

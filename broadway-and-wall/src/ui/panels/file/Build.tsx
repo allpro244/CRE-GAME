@@ -295,7 +295,18 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
   const cap = maxCoverageFor(use);
   // the envelope: the tallest this use stands at each footprint it may cover
   const env = zoningEnvelope(rec, use);
-  const topF = Math.max(d.top, d.floors, ...env.map((e) => e.f), 4);
+  // THE DRAWING FITS THE BUILDING (DESIGN_PANEL_PLAN D2). It was scaled to
+  // the zoning envelope, so a 7-floor scheme on a lot zoned for 37 was a
+  // sliver at the foot of an empty frame. Now it is scaled to the scheme with
+  // room to grow by half again; the envelope runs off the top where it is
+  // taller, and says how tall it goes. The scale holds while a handle is in
+  // the hand (a roof dragged up would otherwise move the frame under it) and
+  // is taken again on release, so each drag can grow the building by half.
+  const envTop = Math.max(d.top, ...env.map((e) => e.f), 1);
+  const fitF = Math.min(Math.max(envTop, d.floors, 4), Math.max(d.floors + 4, Math.ceil(d.floors * 1.5), 8));
+  const scaleRef = useRef(fitF);
+  if (!drag) scaleRef.current = fitF;
+  const topF = scaleRef.current;
   // headroom over the tallest scheme for its size label and the roof handle,
   // so neither is cut off at the top of the drawing (BUILD_DESK_PLAN 0.3)
   const per = (G - 52) / topF;              // pixels a storey
@@ -454,6 +465,7 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
         <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot · {rec.zoneDist} · FAR {d.plan ? d.plan.farMax.toFixed(1) : "—"}</text>
         {/* the zoning outline (how tall it lets the use stand is in the legend under the drawing) */}
         {!prod && <path d={zone.d} className="pf-st-env" />}
+        {!prod && zone.top > topF && <text x={CX + HALF + 4} y={14} className="pf-st-cap" textAnchor="end">zoning goes on to {zone.top} floors ↑</text>}
         {/* the scheme, storey by storey, each as wide as the building is there */}
         {fl.map((u, i) => {
           const s = spans[i];

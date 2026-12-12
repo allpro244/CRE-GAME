@@ -124,10 +124,14 @@ struct Stream {
     g_base: f64, b0: f64,
 }
 
-/// streamOf (no override).
+/// streamOf's `over`: the stabilised income, the up-front spend and the empty space's share, each in place of the view's.
+#[derive(Default)]
+struct Over { stab_pre: Option<f64>, upfront: Option<f64>, vac: Option<f64> }
+
+/// streamOf.
 #[allow(clippy::too_many_arguments)]
-fn stream_of(s: &GameState, rec: &ParcelRecord, v: &DealView, g_base: f64, b0: f64, let_y: f64, q: f64, lease_rent: f64, inc: f64) -> Stream {
-    let stab0 = v.stab_pre;
+fn stream_of(s: &GameState, rec: &ParcelRecord, v: &DealView, g_base: f64, b0: f64, let_y: f64, q: f64, over: &Over, lease_rent: f64, inc: f64) -> Stream {
+    let stab0 = over.stab_pre.unwrap_or(v.stab_pre);
     let stab_pre = stab0 * inc;
     let g_f = v.roll.as_ref().map_or(0.0, |r| r.flat_gap);
     let vac0 = match (v.vac_gap, v.to_let_y) {
@@ -139,12 +143,12 @@ fn stream_of(s: &GameState, rec: &ParcelRecord, v: &DealView, g_base: f64, b0: f
     let month = s.month.0;
     Stream {
         noi_pre: v.noi_pre * inc, stab_pre,
-        vac: vac0 * inc, let_y,
+        vac: over.vac.unwrap_or(vac0) * inc, let_y,
         leases: v.roll.as_ref().filter(|r| !r.leases.is_empty()).map(|r| r.leases.clone()),
         flat_gap: g_f * inc, flat_k: v.roll.as_ref().map_or(T::GAP_CLOSE_YR, |r| r.flat_k),
         lease_cap: v.lease_cap, bills: v.tau + v.cx, prem: v.prod / 100.0 + v.loc_prem / 100.0, tau: v.tau,
         vs: stab0 / max(0.01, cap_now + v.tau), t_r: (((month + 1.0) / per).ceil() * per - month) / 12.0,
-        upfront: v.catch_up, abate: v.abate.unwrap_or(0.0),
+        upfront: over.upfront.unwrap_or(v.catch_up), abate: v.abate.unwrap_or(0.0),
         g_base, b0,
     }
 }
@@ -323,23 +327,49 @@ fn label(plan: &str, s: &GameState, inp: &PlanInputs) -> String {
         "hold" => (if inp.years.is_some() { format!("hold and sell{yr}{at}") } else { "hold for income".into() }) + &tgt,
         "lease_up_hold" => format!("let the empty space in {} months and hold", crate::fmt::number_to_string(round(inp.let_months))) + &tgt,
         "lease_up_sell" => format!("lease up and sell{yr}{at}") + &tgt,
-        _ => unreachable!("an income plan"),
+        "reposition" => format!("reposition (${}M of work){}", to_fixed(inp.capex / 1e6, 1), if inp.years.is_some() { format!(", sell{yr}{at}") } else { ", hold".into() }) + &tgt,
+        "occupy" => "move its own business in".to_string() + &tgt,
+        _ => unreachable!("a plan this port prices"),
     }
 }
 
 fn has(m: &FirmMind, o: &PlanOpts, p: PlanKind) -> bool { m.r#box.plans.contains(&p) || (o.owner && p == PlanKind::Hold) }
 
-/// planValues(s, parcels, r, rec, view, { ...o, income: true }) on a building, with the deal's view given.
-pub fn income_plans(s: &GameState, r: &Rival, rec: &ParcelRecord, v: &DealView, o: &PlanOpts) -> Vec<PlanValue> {
+/// dev.ts programCost.
+fn program_cost(rec: &ParcelRecord, s: &GameState, cost_psf: f64) -> f64 { round(rec.bldgArea.0 * cost_psf * s.econ.costIdx.0) }
+
+/// repositionWork: (the grade reached, the spend, the months).
+pub fn reposition_work(s: &GameState, rec: &ParcelRecord, cond_idx: f64, catch_up: f64) -> (f64, f64, f64) {
+    let ceil = rent::cond_ceiling(rec, s.month.0);
+    let mut q = max(cond_idx, min(T::CATCHUP_TO, ceil));
+    let (mut spend, mut months) = (catch_up, 0.0);
+    for &(id, cost_psf, m) in T::PROGRAMS {
+        let lift = T::get(T::PROGRAM_LIFT, id).unwrap_or(0.0);
+        if !(lift > 0.0) || q + lift > ceil + 1e-9 { continue; }
+        q += lift;
+        spend += program_cost(rec, s, cost_psf);
+        months += m;
+    }
+    (q, spend, months)
+}
+
+/// planValues(s, parcels, r, rec, view, o) on a building, with the deal's view given: `income` asks only the
+/// income plans (a cap survey); without it the use plans are asked too. Converting and tearing down are not
+/// ported: a mind that has either plan is not asked here.
+pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: &DealView, o: &PlanOpts, income: bool) -> Vec<PlanValue> {
     let m = mind::mind_of(s, r);
+    debug_assert!(income || !m.r#box.plans.iter().any(|p| matches!(p, PlanKind::Convert | PlanKind::Redevelop)), "convert and redevelop are not ported");
     let k = rec.class.as_str();
-    // buildingGate, as an income survey asks it
+    let mut out: Vec<PlanValue> = Vec::new();
+    // buildingGate
     let worn = v.cond == "worn" || v.cond == "obsolete";
     let in_box = match &m.r#box.classes { Nullable::Val(c) => c.iter().any(|x| x.as_str() == k), Nullable::Null => true };
     let standing = o.owner || (in_box && (m.r#box.worn || !worn));
     let empty = v.vac_gap.unwrap_or(0.0) > 0.0;
     let holds = standing && (has(&m, o, PlanKind::Hold) || ((has(&m, o, PlanKind::LeaseUpHold) || has(&m, o, PlanKind::LeaseUpSell)) && empty));
-    if !holds { return Vec::new(); }
+    let repos = !income && standing && has(&m, o, PlanKind::Reposition);
+    let occupies = !income && standing && has(&m, o, PlanKind::Occupy) && (k == "office" || k == "industrial") && empty;
+    if !holds && !repos && !occupies { return out; }
     let rr = rates_of(s, r, &m, Some(v));
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let b0 = growth_belief(s, r, &m, k, v.loc_g);
@@ -349,20 +379,66 @@ pub fn income_plans(s: &GameState, r: &Rival, rec: &ParcelRecord, v: &DealView, 
     let sells = n.is_some();
     let years = n.unwrap_or(KEEP_YEARS);
     let sale_cost = street_sale_cost(1_000_000.0, s) / 1_000_000.0;
-    let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, m.edge.leaseRent.0, inc);
-    let cap = exit_cap_of(s, r, &m, rec, v, v.cond_idx, years);
-    let term = if sells { Terminal::Sell { cap, cost: sale_cost, px: o.exit_px } } else { Terminal::Keep };
-    let p = solve(&st, &rr, years, &term, o);
-    let plan = if sells {
-        if has(&m, o, PlanKind::LeaseUpSell) && (empty || !has(&m, o, PlanKind::Hold)) { "lease_up_sell" } else { "hold" }
-    } else if empty && has(&m, o, PlanKind::LeaseUpHold) { "lease_up_hold" } else { "hold" };
-    if !(p > 0.0) { return Vec::new(); }
-    let inputs = PlanInputs {
+    let inputs_of = |n: Option<f64>, st: &Stream, exit_cap: Option<f64>| PlanInputs {
         target: rr.target * 100.0,
         basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
         ltv: rr.a, rate: rr.rd * 100.0, years: n,
-        growth: (st.g_base + st.b0) * 100.0, let_months: st.let_y * 12.0, capex: st.upfront, noi: st.stab_pre,
-        exit_cap: if sells { Some(cap * 100.0) } else { None },
+        growth: (st.g_base + st.b0) * 100.0, let_months: st.let_y * 12.0, capex: st.upfront, noi: st.stab_pre, exit_cap,
     };
-    vec![PlanValue { plan, value: p, label: label(plan, s, &inputs), inputs }]
+    let terminal = |cap: f64| if sells { Terminal::Sell { cap, cost: sale_cost, px: o.exit_px } } else { Terminal::Keep };
+
+    // HOLD / LEASE UP
+    if holds {
+        let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, &Over::default(), m.edge.leaseRent.0, inc);
+        let cap = exit_cap_of(s, r, &m, rec, v, v.cond_idx, years);
+        let p = solve(&st, &rr, years, &terminal(cap), o);
+        let plan = if sells {
+            if has(&m, o, PlanKind::LeaseUpSell) && (empty || !has(&m, o, PlanKind::Hold)) { "lease_up_sell" } else { "hold" }
+        } else if empty && has(&m, o, PlanKind::LeaseUpHold) { "lease_up_hold" } else { "hold" };
+        if p > 0.0 {
+            let inputs = inputs_of(n, &st, if sells { Some(cap * 100.0) } else { None });
+            out.push(PlanValue { plan, value: p, label: label(plan, s, &inputs), inputs });
+        }
+    }
+
+    // REPOSITION
+    if repos {
+        let (q, spend, _) = reposition_work(s, rec, v.cond_idx, v.catch_up);
+        if q > v.cond_idx + 0.05 {
+            let stab_new = value::noi_yr(rec, &s.econ, cond_grade(q), true, Some(q));
+            if stab_new > v.stab_pre {
+                let vac0 = match (v.vac_gap, v.to_let_y) {
+                    (Some(gap), Some(_)) => min(gap, max(0.0, v.stab_pre - v.noi_pre + v.roll.as_ref().map_or(0.0, |r| r.flat_gap))),
+                    _ => 0.0,
+                };
+                let over = Over { stab_pre: Some(stab_new), upfront: Some(spend), vac: Some(m.edge.leaseRent.0 * vac0 * stab_new / max(1.0, v.stab_pre)) };
+                let st = stream_of(s, rec, v, g_base, b0, let_y, q, &over, 1.0, inc);
+                let cap = exit_cap_of(s, r, &m, rec, v, q, years);
+                let p = solve(&st, &rr, years, &terminal(cap), o);
+                if p > 0.0 {
+                    let inputs = inputs_of(n, &st, if sells { Some(cap * 100.0) } else { None });
+                    out.push(PlanValue { plan: "reposition", value: p, label: label("reposition", s, &inputs), inputs });
+                }
+            }
+        }
+    }
+
+    // OCCUPY
+    if occupies {
+        let vac_sf = super::lots::rentable_sf(rec) * max(0.0, value::stabilised_occupancy(rec, &s.econ) - v.occ);
+        let (lo, hi) = T::TI_ASK.iter().find(|r| r.0 == k).or_else(|| T::TI_ASK.iter().find(|r| r.0 == "office")).map(|r| (r.1, r.2)).unwrap();
+        let fit_out = vac_sf * ((lo + hi) / 2.0) * KEEP_YEARS * s.econ.costIdx.0;
+        let st = stream_of(s, rec, v, g_base, b0, 0.0, v.cond_idx, &Over { upfront: Some(v.catch_up + fit_out), ..Default::default() }, 1.0, 1.0);
+        let p = solve(&st, &rr, KEEP_YEARS, &Terminal::Keep, o);
+        if p > 0.0 {
+            let inputs = inputs_of(None, &st, None);
+            out.push(PlanValue { plan: "occupy", value: p, label: label("occupy", s, &inputs), inputs });
+        }
+    }
+    // best first (a stable sort, as Array.prototype.sort is)
+    out.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap_or(std::cmp::Ordering::Equal));
+    out
 }
+
+/// planValues(s, parcels, r, rec, view, { ...o, income: true }) on a building, with the deal's view given.
+pub fn income_plans(s: &GameState, r: &Rival, rec: &ParcelRecord, v: &DealView, o: &PlanOpts) -> Vec<PlanValue> { plan_values(s, r, rec, v, o, true) }

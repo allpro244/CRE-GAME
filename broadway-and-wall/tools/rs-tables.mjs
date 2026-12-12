@@ -235,6 +235,9 @@ const TABLES = [
   ["TRANSFER_TAX", E.TRANSFER_TAX],
   ["BUY_CLOSING", E.BUY_CLOSING],
   ["LOAN_POINTS", E.LOAN_POINTS],
+  // dev.ts PROGRAMS (id, $/sf, months) and the condition each lifts; leasing.ts TI_ASK is above
+  ["PROGRAMS", E.PROGRAMS.map((p) => [p.id, p.costPsf, p.months])],
+  ["PROGRAM_LIFT", E.PROGRAM_LIFT],
   ["MIND_GIVEN", E.MIND_K.GIVEN],
   ["MIND_SURNAME", E.MIND_K.SURNAME],
   ["MIND_ROLES", E.MIND_K.ROLES],

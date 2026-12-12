@@ -841,8 +841,17 @@ the month much. So:
   off. It runs on the street's view and an outsider's. 18 replays match on
   two seeds. On one seed's jittered copies about 53,000 plans are priced:
   25,000 that sell, 32,000 levered, 22,000 on comps a firm has seen, 2,500
-  with a look-back correction and 8,700 on a cap cycle. Next: the use plans
-  (reposition, occupy), then land.
+  with a look-back correction and 8,700 on a cap cycle.
+
+- **The firms' use plans** (step `planUse`, `firmplans.rs` `plan_values`):
+  `planValues` without `income`, which adds reposition and occupy to the
+  income plans. It brings in plans.ts `repositionWork` and dev.ts
+  `programCost`; the `PROGRAMS` and `PROGRAM_LIFT` tables are new.
+  Converting and tearing down are not ported yet, so the step takes those
+  two plans off each mind before it asks. A worn view goes beside the
+  street's and an outsider's. 18 replays match on two seeds. On one seed's
+  copies about 51,000 holds, 35,000 repositions and 67 occupies are priced.
+  Next: land (banking it, and the lot's scheme).
 
 ### Report before the firms (2026-12-12, as the owner asked)
 

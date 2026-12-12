@@ -253,6 +253,39 @@ const ALL = {
     if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__piStat ?? {}));
     return [nums, words];
   },
+  // the firms' plans for a building's use too (plans.ts planValues: reposition and occupy beside the income plans;
+  // converting and tearing down are taken off the minds, not yet ported): every fifth building on the street's view,
+  // an outsider's and a worn one's, every living firm, three askers
+  planUse: (s) => {
+    const nums = [], words = [], bbls = Object.keys(parcels);
+    const live = (s.rivals ?? []).filter((r) => r.failedM === undefined).map((r) => {
+      const m = E.mindOf(s, r);
+      return { ...r, mind: { ...m, box: { ...m.box, plans: m.box.plans.filter((p) => p !== "convert" && p !== "redevelop") } } };
+    });
+    let j = 0;
+    for (let bi = 2; bi < bbls.length; bi += 5) {
+      const b = bbls[bi], rec = E.resolveRec(parcels, s, b);
+      if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
+      const px = 1e6 + rec.bldgArea * 150, way = j++ % 3;
+      const v = way === 1 ? E.asOutsider(() => E.dealView(s, rec, b, px)) : way === 2 ? E.dealView(s, rec, b, px * 0.5, "worn", 0.4) : E.dealView(s, rec, b, px);
+      if (!v) continue;
+      live.forEach((r, i) => {
+        const kind = (i + j) % 3;
+        const o = kind === 0 ? {} : kind === 1 ? { owner: true, heldM: 12 * (i % 5), endM: i % 2 ? s.month + 30 + 12 * (i % 4) : undefined }
+          : { exitPx: v.stabPre * 11, endM: s.month + 36 };
+        const pv = E.planValues(s, parcels, r, rec, v, o);
+        nums.push(pv.length);
+        for (const p of pv) {
+          const I = p.inputs;
+          words.push(p.plan, p.label, I.basis);
+          nums.push(p.value, I.target, I.ltv, I.rate, I.years ?? -1, I.growth, I.letMonths, I.capex, I.noi, I.exitCap ?? -1);
+          if (process.env.RS_STAT) { const t = (globalThis.__puStat ??= {}); t[p.plan] = (t[p.plan] ?? 0) + 1; }
+        }
+      });
+    }
+    if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__puStat ?? {}));
+    return [nums, words];
+  },
   // each living firm's money block (rivals.ts rivalMoneyMonth: its mark to its rows amortised), in the loop's order
   rivalMoney: (s) => { for (const r of s.rivals ?? []) if (r.failedM === undefined) { E.takeRivalOpex(r); E.rivalMoneyMonth(s, parcels, r); } },
   // ...and its office and tax (rivalOfficeMonth): the overhead, an empty office wound up, January's tax
@@ -405,7 +438,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "planUse", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -802,6 +835,16 @@ const PREP = {
       x.econ.history = [...pad, ...h];
     }
     if (rand() < 0.5) for (const k of ks) (x.econ.capFit ??= {})[k] = [rand() - 0.5, rand() - 0.5, rand() - 0.5];
+  },
+  // the income plans' jitter, with repositioning and occupying in some minds
+  planUse: (x) => {
+    PREP.planIncome(x);
+    for (const r of x.rivals ?? []) {
+      const m = r.mind;
+      if (!m) continue;
+      if (rand() < 0.4) m.box.plans.push("reposition");
+      if (rand() < 0.3) m.box.plans.push("occupy");
+    }
   },
   // the loan book's jitter; rows in arrears, defaulted and flagged, covenants tripped and clean, land paper,
   // extensions on deeds, quarter ends and Januaries

@@ -221,6 +221,38 @@ const ALL = {
     if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__woStat ?? {}));
     return [out, desks];
   },
+  // the firms' income plans (plans.ts planValues with `income`, as a cap survey asks it): every fifth building on
+  // its deal view (the street's and an outsider's), every living firm, as a buyer, an owner part-way through its
+  // hold and a seller that cannot put the sale off
+  planIncome: (s) => {
+    const nums = [], words = [], bbls = Object.keys(parcels);
+    const live = (s.rivals ?? []).filter((r) => r.failedM === undefined);
+    let j = 0;
+    for (let bi = 0; bi < bbls.length; bi += 5) {
+      const b = bbls[bi], rec = E.resolveRec(parcels, s, b);
+      if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
+      const px = 1e6 + rec.bldgArea * 150, outside = j++ % 2 === 1;
+      const v = outside ? E.asOutsider(() => E.dealView(s, rec, b, px)) : E.dealView(s, rec, b, px);
+      if (!v) continue;
+      live.forEach((r, i) => {
+        const kind = (i + j) % 3;
+        const o = kind === 0 ? { income: true } : kind === 1 ? { income: true, owner: true, heldM: 12 * (i % 5), endM: i % 2 ? s.month + 30 + 12 * (i % 4) : undefined }
+          : { income: true, exitPx: v.stabPre * 11, endM: s.month + 36 };
+        const pv = E.planValues(s, parcels, r, rec, v, o);
+        nums.push(pv.length);
+        for (const p of pv) {
+          const I = p.inputs;
+          words.push(p.plan, p.label, I.basis);
+          nums.push(p.value, I.target, I.ltv, I.rate, I.years ?? -1, I.growth, I.letMonths, I.capex, I.noi, I.exitCap ?? -1);
+          if (process.env.RS_STAT) { const t = (globalThis.__piStat ??= {}); const n = (k) => (t[k] = (t[k] ?? 0) + 1);
+            n(p.plan); if (I.years !== null) n("sells"); if (I.ltv > 0) n("levered"); if (E.compsCapRead(s, r, rec.class)) n("comps");
+            if (E.lookbackAdj(r, rec.class, s.month) !== 1) n("lookback"); if (E.capReversionLn(s, rec.class, 6, 5) !== 0) n("cycle"); if (v.roll?.leases?.length) n("leases"); }
+        }
+      });
+    }
+    if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__piStat ?? {}));
+    return [nums, words];
+  },
   // each living firm's money block (rivals.ts rivalMoneyMonth: its mark to its rows amortised), in the loop's order
   rivalMoney: (s) => { for (const r of s.rivals ?? []) if (r.failedM === undefined) { E.takeRivalOpex(r); E.rivalMoneyMonth(s, parcels, r); } },
   // ...and its office and tax (rivalOfficeMonth): the overhead, an empty office wound up, January's tax
@@ -373,7 +405,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -728,6 +760,48 @@ const PREP = {
       if (rand() < 0.2) r.record = undefined;
     }
     if (x.econ && rand() < 0.5) x.econ.siteHurdle = { office: 0.5 + rand(), retail: 0.8 + rand() * 0.4, multifamily: 1.1 };
+  },
+  // the underwriters' jitter (rates, growth, hurdles), and firms of every kind: minds of every capital, basis,
+  // hold and horizon, plans with and without the lease-ups, outlooks, look-backs and files; cap prints its shop
+  // brokered and trades it was party to; cap reads of its own
+  planIncome: (x) => {
+    PREP.valueToAll(x);
+    const caps = ["pension_sma", "core_open_end", "reit_listed", "value_add_fund", "opportunity_fund", "syndicator", "owner_user", "merchant_builder"];
+    const ks = ["office", "retail", "industrial", "multifamily"], bbls = Object.keys(parcels);
+    for (const r of x.rivals ?? []) {
+      const m = r.mind;
+      if (m && rand() < 0.5) {
+        m.capital = caps[Math.floor(rand() * caps.length)];
+        m.basis = ["unlevered", "levered_irr", "cost_of_space"][Math.floor(rand() * 3)];
+        m.premiumPp = rand() * 8; m.ltvTarget = rand() * 0.8;
+        m.holdYears = rand() < 0.4 ? null : 1 + Math.floor(rand() * 10);
+        m.horizon = rand() < 0.5 ? { kind: "evergreen" } : { kind: "closed_end", investEndM: x.month + 12, endM: x.month + Math.floor(rand() * 120) };
+        m.box.plans = ["hold", "lease_up_hold", "lease_up_sell"].filter(() => rand() < 0.6);
+        m.box.classes = rand() < 0.3 ? null : ks.filter(() => rand() < 0.6);
+        m.box.worn = rand() < 0.5;
+        m.edge = { buildCost: 1, leaseMonths: 0.5 + rand(), leaseRent: 0.8 + rand() * 0.4 };
+        m.outlook = { optimism: rand() * 4 - 2, extrapolation: [0, 0.5, -0.5][Math.floor(rand() * 3)] };
+      }
+      if (rand() < 0.4) r.lb = { e: Object.fromEntries(ks.filter(() => rand() < 0.7).map((k) => { const n = 1 + rand() * 9, mu = rand() * 0.4 - 0.2; return [k, [n * mu, n * mu * mu + n * rand() * 0.002, n, x.month - Math.floor(rand() * 24)]]; })) };
+      if (rand() < 0.3) r.creditRec = { loans: Math.floor(rand() * 12), defaults: Math.floor(rand() * 3) };
+      if (rand() < 0.3 && x.beliefs?.[r.id]?.c) for (const c of Object.values(x.beliefs[r.id].c)) if (c && rand() < 0.5) c.cap = rand() < 0.1 ? 0 : 4 + rand() * 5;
+    }
+    const live = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    x.capTape ??= [];
+    for (let i = 0; i < 40; i++) {
+      const bbl = bbls[Math.floor(rand() * bbls.length)], m = x.month - Math.floor(rand() * 14);
+      x.capTape.push({ m, k: ks[Math.floor(rand() * 4)], bbl, kind: rand() < 0.8 ? "t" : "b", c: rand() < 0.05 ? 0 : 4 + rand() * 5, x: [rand(), rand(), rand()], w: rand() < 0.3 ? 0.5 : 1, ...(rand() < 0.5 ? { lp: rand() * 0.5 } : {}) });
+      if (live.length && x.comps?.length && rand() < 0.4) x.comps.push({ ...x.comps[0], m, bbl, buyer: live[Math.floor(rand() * live.length)].name, seller: "Someone" });
+    }
+    x.capTape.sort((a, b) => a.m - b.m);
+    // a survey record long enough to read the cap's cycle on (twelve quarters past the lag)
+    const h = x.econ.history ?? [];
+    if (h.length && rand() < 0.6) {
+      const pad = [];
+      for (let i = 0; i < 60; i++) pad.push({ ...h[0], cap: Object.fromEntries(ks.map((k) => [k, 5 + 2 * Math.sin(i / 7 + ks.indexOf(k)) + rand() * 0.3])) });
+      x.econ.history = [...pad, ...h];
+    }
+    if (rand() < 0.5) for (const k of ks) (x.econ.capFit ??= {})[k] = [rand() - 0.5, rand() - 0.5, rand() - 0.5];
   },
   // the loan book's jitter; rows in arrears, defaulted and flagged, covenants tripped and clean, land paper,
   // extensions on deeds, quarter ends and Januaries

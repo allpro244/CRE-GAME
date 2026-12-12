@@ -827,6 +827,23 @@ the month much. So:
   price the deed on a bid round of the town's firms (propmarket.ts
   `forcedSalePrice`): that is the property market, item 6.
 
+- **The firms' income plans** (step `planIncome`, `firmplans.rs`): the
+  first piece of the bid round, built from the bottom up. It ports plans.ts
+  `planValues` with `income` (what a cap-rate survey asks: keep the
+  building let, or let its empty space). That takes `assetRateOf`,
+  `ratesOf`, `streamOf`, `noiPath`, `gapYears`, `solve`, `compsCapRead`,
+  `ownCapRead`, `exitCapOf`, `sellYears`, the inputs and the label. It also
+  needs beliefs.ts `capCycle` / `capReversionLn` and a firm's cap read,
+  dealReview.ts `lookbackAdj` and rivals.ts `streetSaleCost`. The comps
+  read is memoised in TypeScript; Rust reads it fresh. The step asks every
+  living firm about every fifth building, three ways: as a buyer, as an
+  owner part-way through its hold, and as a seller that cannot put the sale
+  off. It runs on the street's view and an outsider's. 18 replays match on
+  two seeds. On one seed's jittered copies about 53,000 plans are priced:
+  25,000 that sell, 32,000 levered, 22,000 on comps a firm has seen, 2,500
+  with a look-back correction and 8,700 on a cap cycle. Next: the use plans
+  (reposition, occupy), then land.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

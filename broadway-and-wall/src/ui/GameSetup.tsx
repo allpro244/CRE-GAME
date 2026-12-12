@@ -276,7 +276,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           <div className="hs-sec">The street</div>
           {row("Rivals", seg(FIELDS.map((f) => ({ id: f.id, label: f.label })), d.field, (v) => up({ field: v }), "The incumbents"), FIELD_LINE[d.field])}
           {row("Their cash", seg(RIVAL_CAPITAL.map((c) => ({ id: c.id, label: c.label })), d.rivalCapital, (v) => up({ rivalCapital: v }), "Their cash"),
-            <span id="setup-mix">{cr.firms} property firms in town. A typical one brings {usd(cr.typical)}; you open <b>{nth(rank)} of {cr.firms + 1}</b>.</span>)}
+            <span id="setup-mix">{cr.firms} property firms in town. A typical one brings {usd(cr.typical)}; you open <b>{nth(rank)} of {cr.firms + 1} firms</b>. In play, Size rank counts every owner on the street: the firms, and the families, funds and institutions besides.</span>)}
 
           {/* ------------------------------------------------------- the rules */}
           <div className="hs-sec">Rules</div>

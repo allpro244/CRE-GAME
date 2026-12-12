@@ -809,7 +809,9 @@ export function LandValueChart() {
   const fringe = psf.filter((x) => x.d <= 25);
   const fringeAvg = fringe.length ? fringe.reduce((a, x) => a + x.psf, 0) / fringe.length : 0;
 
-  const yrs = (n: number) => h.length > n ? h[h.length - 1].landIdx / h[h.length - 1 - n].landIdx - 1 : 0;
+  // A horizon longer than the history has no figure (playtest M11): it printed +0.0%.
+  const yrs = (n: number): number | null => h.length > n ? h[h.length - 1].landIdx / h[h.length - 1 - n].landIdx - 1 : null;
+  const yrsRow = (k: string, n: number) => { const v = yrs(n); return <Row k={k} v={v === null ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`} bad={v !== null && v < 0} />; };
 
   return (
     <>
@@ -829,7 +831,8 @@ export function LandValueChart() {
           { label: "Real (inflation-adj.)", color: "#6d8fa8",
             pts: h.map((p) => p.landIdx / Math.max(0.01, (p.cpi ?? 1) / (h[h.length - 1].cpi ?? 1))) },
         ]}
-        yFmt={(v) => v.toFixed(2)}
+        // the axis on the index's own scale, as the Land index row prints it (playtest M11)
+        yFmt={(v) => (v * 100).toFixed(0)}
         xLabels={[monthLabel(h[0].q), monthLabel(h[h.length - 1].q)]}
         xAt={(i) => monthLabel(h[i]?.q ?? 0)}
       />
@@ -842,15 +845,20 @@ export function LandValueChart() {
         return (
           <div className="hint">
             Since {monthLabel(first.q)}: {((last.landIdx / first.landIdx - 1) * 100).toFixed(0)}% nominal ·{" "}
-            {realCagr >= 0 ? "+" : "−"}{Math.abs(realCagr * 100).toFixed(2)}%/yr real
+            {/* a rate a year compounds noise over a short history: under three
+                years, the real change in all, not a %/yr (it read +106.85%/yr
+                fifteen months in) */}
+            {(last.q - first.q) >= 36
+              ? <>{realCagr >= 0 ? "+" : "−"}{Math.abs(realCagr * 100).toFixed(2)}%/yr real</>
+              : <>{realNow / Math.max(0.01, realThen) - 1 >= 0 ? "+" : "−"}{Math.abs((realNow / Math.max(0.01, realThen) - 1) * 100).toFixed(0)}% real</>}
           </div>
         );
       })()}
       <div className="grid">
         <Row k="Land index" v={(e.landIdx * 100).toFixed(0)} strong />
-        <Row k="1 yr" v={`${yrs(12) >= 0 ? "+" : ""}${(yrs(12) * 100).toFixed(1)}%`} bad={yrs(12) < 0} />
-        <Row k="5 yr" v={`${yrs(60) >= 0 ? "+" : ""}${(yrs(60) * 100).toFixed(1)}%`} bad={yrs(60) < 0} />
-        <Row k="20 yr" v={`${yrs(240) >= 0 ? "+" : ""}${(yrs(240) * 100).toFixed(1)}%`} bad={yrs(240) < 0} />
+        {yrsRow("1 yr", 12)}
+        {yrsRow("5 yr", 60)}
+        {yrsRow("20 yr", 240)}
         <Row k="25th percentile" v={`$${q(0.25).toFixed(0)} /sf of lot`} />
         <Row k="Median lot" v={`$${q(0.5).toFixed(0)} /sf of lot`} strong />
         <Row k="90th percentile" v={`$${q(0.9).toFixed(0)} /sf of lot`} />

@@ -502,7 +502,7 @@ export default function TopBar() {
                 w={72}
                 bad={dRank < 0}
                 title={standing.above
-                  ? `${ordinal(standing.rank)} of ${standing.of} by equity. Next: ${standing.above.name} ${usd(standing.above.eq)} (+${usd(standing.above.eq - standing.equity)}). Leader: ${standing.leader.name} ${usd(standing.leader.eq)}.`
+                  ? `${ordinal(standing.rank)} of ${standing.of} owners by equity: every property firm, family, fund and institution still trading on the street (the count grows as owners arrive). Next: ${standing.above.name} ${usd(standing.above.eq)} (+${usd(standing.above.eq - standing.equity)}). Leader: ${standing.leader.name} ${usd(standing.leader.eq)}.`
                   : `1st of ${standing.of} by equity.`}
                 onClick={() => { openViewOn("players", "street"); useStore.getState().setPage("players"); }}
               />

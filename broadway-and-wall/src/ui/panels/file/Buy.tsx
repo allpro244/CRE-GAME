@@ -556,7 +556,7 @@ function Readout({ game, parcels, rec, built, px, ip, mktCap }: {
     <div className="pf-buy-read">
       {built && <div className="pf-buy-read-k">
         <div><span>Going-in cap</span><b>{ip.noi > 0 ? pc(goingIn) : "no income"}</b><em>{ip.disclosed ? "in-place NOI" : "market estimate"}</em></div>
-        <div><span>Market cap</span><b>{mktCap.toFixed(2)}%</b><em>the street's, for this class</em></div>
+        <div><span>This building's cap</span><b>{mktCap.toFixed(2)}%</b><em>the street's, for its class, location and condition</em></div>
       </div>}
       {!built && <div className="pf-buy-read-k">
         <div><span>Price per lot sf</span><b>${(px / Math.max(1, rec.lotArea)).toFixed(0)}</b><em>{sf(rec.lotArea)} lot</em></div>

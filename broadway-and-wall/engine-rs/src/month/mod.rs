@@ -37,6 +37,7 @@ pub mod firmbills;
 pub mod team;
 pub mod rivalbook;
 pub mod firmend;
+pub mod rivaldebt;
 pub mod rent;
 pub mod market;
 pub mod nation;
@@ -53,7 +54,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -297,6 +298,62 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "amortizeRows" => { for i in 0..s.rivals.len() { if s.rivals[i].failedM.is_none() { rivalbook::amortize_rows(s, i); } } }
         "pruneExtensions" => { for r in s.rivals.iter_mut() { if r.failedM.is_none() { rivalbook::prune_extensions(r); } } }
         "rivalMoney" => lots::with_parcels(|p| { for i in 0..s.rivals.len() { if s.rivals[i].failedM.is_none() { rivalbook::rival_money(s, p, i); } } }),
+        // rivalDebt.ts on every living firm: each desk's room for it, then a loan written, one renewed, a sale's relief, debt paid down, the line drawn and added to, a deed dropped
+        "loanBookOps" => {
+            use rivaldebt as D;
+            let mut out: Vec<f64> = Vec::new();
+            let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).collect();
+            for &i in &live {
+                let id = s.rivals[i].id.clone();
+                for l in s.lenders.as_deref().unwrap_or(&[]) { out.push(D::desk_room(s, l, &id, false)); out.push(D::desk_room(s, l, &id, true)); }
+                for a in [1e5, 2e6, 3e7] { out.push(if D::desk_with_room(s, &id, a, false) { 1.0 } else { 0.0 }); out.push(if D::desk_with_room(s, &id, a, true) { 1.0 } else { 0.0 }); }
+            }
+            for (k, &i) in live.iter().enumerate() {
+                let r = &s.rivals[i];
+                let n = r.bbls.len();
+                let (b0, b1) = (r.bbls.first().cloned(), r.bbls.last().cloned());
+                let v = crate::jsnum::max(1.0, r.aum.map_or(0.0, |x| x.0) / crate::jsnum::max(1.0, n as f64));
+                let noi = r.markNoi.map_or(0.0, |x| x.0) / crate::jsnum::max(1.0, n as f64);
+                let klass = ["office", "retail", "multifamily", "industrial", "land"][k % 5];
+                let cond = ["standard", "good", "worn"][k % 3];
+                let ask = D::Ask { klass: Some(klass), stab: if k % 2 == 0 { Some(noi * 1.2) } else { None }, condition: Some(cond), opening: k % 4 == 1, record: false };
+                if let Some(b) = b0.as_deref() {
+                    out.push(D::origination_cost(s, i, b, v * 0.3, v, noi, ask));
+                    out.push(if D::originate_row(s, i, b, v * 0.3, v, noi, ask, k % 4 == 1) { 1.0 } else { 0.0 });
+                }
+                if let Some(b) = b1.as_deref() { out.push(D::renew_row(s, i, b, v, noi, None, Some(cond))); }
+                out.push(D::sale_relief(s, &s.rivals[i], b0.as_deref().unwrap_or("x"), v, v * 0.05));
+                let c = s.rivals[i].cash.0;
+                out.push(D::pay_down(s, i, c * 0.05));
+                D::draw_line(s, i, 2e5);
+                D::add_to_line(s, i, 1e5);
+                if let Some(b) = b1.as_deref() { if k % 3 == 0 { out.push(D::drop_deed(s, i, b)); } }
+            }
+            return ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>());
+        }
+        // rivalDebt.ts markPayments and settleSale on every living firm (test/rs-step.mjs loanBookSettle)
+        "loanBookSettle" => {
+            use rivaldebt as D;
+            let mut out: Vec<f64> = Vec::new();
+            let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).collect();
+            for (k, &i) in live.iter().enumerate() {
+                let r = &s.rivals[i];
+                let per = r.markNoi.map_or(0.0, |x| x.0) / crate::jsnum::max(1.0, r.bbls.len() as f64);
+                let (_, _, by) = firmbills::monthly_service(s, r);
+                let shortfall = if k % 3 == 0 { 0.0 } else { crate::jsnum::max(0.0, -r.cash.0) + (k % 3) as f64 * 2e5 };
+                let ext: Vec<String> = r.extendedTo.as_ref().map_or(Vec::new(), |e| e.keys().map(|k| k.to_string()).collect());
+                let noi_of = |b: &str| per * (0.4 + (b.encode_utf16().last().unwrap_or(0) % 10) as f64 / 10.0);
+                let extended = |b: &str| ext.iter().any(|e| e == b);
+                D::mark_payments(s, i, shortfall, &by, &noi_of, &extended);
+                if let Some(b0) = s.rivals[i].bbls.first().cloned() {
+                    let id = s.rivals[i].id.clone();
+                    let bal = s.cityLoans.as_ref().and_then(|l| l.get(&b0)).filter(|x| x.obligorId == id).map_or(0.0, |x| x.balance.0);
+                    let price = bal * [0.6, 1.1, 0.0][k % 3] + if k % 3 == 2 { 5e5 } else { 0.0 };
+                    out.push(D::settle_sale(s, i, &b0, price, 1e4 * (k % 4) as f64));
+                }
+            }
+            return ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>());
+        }
         "rivalOffice" => lots::with_parcels(|p| { let mut memo = firmend::StreetMemo::new(); for i in 0..s.rivals.len() { if s.rivals[i].failedM.is_none() { let mo = rivalbook::rival_money(s, p, i); firmend::office_and_tax(s, i, &mo, &mut memo); } } }),
         "closeRecordMonth" => { let mut rs = std::mem::take(&mut s.rivals); for r in rs.iter_mut() { if r.failedM.is_none() { rivalbook::close_record_month(s, r); } } s.rivals = rs; }
         "tickStreetFlats" => lots::with_parcels(|p| flats::tick_street_flats(s, p, None)),

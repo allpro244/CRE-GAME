@@ -789,6 +789,31 @@ the month much. So:
   months, with 75 wind-ups, 9 principals leaving, 30 new highs and 86 tax
   bills on one seed.
 
+- **A firm's loan book** (steps `loanBookOps`, `loanBookSettle`,
+  `rivaldebt.rs`): rivalDebt.ts `deskRoom` / `deskWithRoom` (each desk's
+  street paper, lines and jobs against debt.ts `nameLimit` and its capital
+  target, the opening's three quarters of the book), `pickDesk` on
+  `shopLoan` (every open sheet's coupon to this borrower less its record,
+  held to the runner-up's term sheet and noted in the contest's tape; the
+  roomiest desk when none writes it; the street's coupon when every window
+  is shut), `originateRow` (one first mortgage a deed, backdated at the
+  opening, syndicated past the desk's room, floaters capped at the table,
+  the file and the record opened), `renewRow`, `streetLoanCost`,
+  `originationCost`, `drawLine`, `addToLine`, `payDown`, `dropDeed`,
+  `saleRelief`, `settleSale` (a short sale charged to the desk: lenders.ts
+  `chargeLenderLoss`, the record resolved) and `markPayments` (the
+  shortfall on the rows that cover least, arrears, status, defaults and
+  cures, the cause ledger, the desk files on the player's events). 280
+  replays match (both steps, fuzzed), with every desk shut or
+  without room, syndicated and backdated loans, floaters, short sales,
+  defaults and cures, and covenant trips at quarter ends.
+
+  It found a TypeScript fault, fixed first in its own PR (#1211): debt.ts
+  `relDiscountAt` called `creditDiscount(s, rec)`, whose `rec` defaults to
+  the player's record, so a firm with no record of its own was priced on
+  the player's (107 of 225 asks 19bp cheaper with the player holding five
+  clean loans), and `originationCost` passed no record at all.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

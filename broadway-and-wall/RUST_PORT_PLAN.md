@@ -149,7 +149,7 @@ against the TypeScript on every lot of the reference towns.
 - how many parity fixes it took per 1,000 lines, and of what kind;
 - a firm estimate for phases 2–5.
 
-**Gate: the owner decides whether to continue** on those numbers. If the
+**Gate: the owner decides whether to continue** on those numbers (decided 2026-12-12: continue the whole port; see "What the owner approves now"). If the
 answer is no, the Rust land price can stay (it is proven and faster) or be
 removed whole; nothing else depends on it.
 
@@ -582,6 +582,24 @@ owner retires the HTML file, the WebAssembly build goes with it.
 - Every PR is small, starts from the latest main, and lands by PR.
 - The engine's standing rules (CLAUDE.md: no fake numbers, the ledger, the
   conserve gate) are unchanged; a port moves code, not economics.
+- **Keep CI's Rust job inside its time limit (owner, 2026-12-12).** Compiling
+  is not the cost: on CI, `cargo test` takes ~11–13 s with the build cached.
+  The parity replays are the cost, and their step labels understate them.
+  On main's run 48994079784 the job took ~13.5 min of its
+  `timeout-minutes: 20`:
+  - "the month's steps in Rust… (phase 3; ~2 min)" took **9.5 min**;
+  - "the game state typed in Rust… (phase 2; ~1 min)" took **2.6 min**.
+
+  Every subsystem ported in phase 3 adds replay, so this job runs out of time
+  partway through phase 3 unless it is managed. Before a PR adds a replay:
+  1. Time the job.
+  2. Keep it under ~15 min.
+  3. Make each step's label say its measured time.
+  4. If it does not fit, split the job into parallel jobs, cut the per-PR
+     replay to the subsystem the PR touches, or move the full replay to the
+     nightly suite (`full.yml`).
+
+  Never raise the timeout to make room, and never drop a parity proof.
 
 ## What the owner approves now
 
@@ -589,4 +607,13 @@ owner retires the HTML file, the WebAssembly build goes with it.
    Approved 2026-12-12, with the desktop app as the destination.
 2. Track D (the desktop shell) can start in parallel when the owner says so.
 3. The gate after phase 1: continue, keep only the Rust land price, or stop.
+   **Decided 2026-12-12: continue the whole port, phases 2 to 6** (owner: "I
+   want the whole port to keep going"), on the phase 1 numbers above. There
+   are no further stop points before the end. What the owner asked to keep:
+   - CI's Rust job stays inside its time limit ("Rules while the port runs");
+   - before the firms (phase 3 item 6), write into this plan, as a report and
+     not a stop: the month's measured speed, the parity fixes in the stateful
+     code, and a fresh estimate;
+   - a subsystem switched on in the game, with its TypeScript deleted, has
+     passed `pnpm conserve` on the Rust build first, as phase 3 already says.
 4. When the HTML file is retired: the owner's call, once the app is shipping.

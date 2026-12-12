@@ -16,9 +16,19 @@ Rust vs C++) are in `ENGINE_SPEED_OPTIONS.md`.
 | the build | Vite → one HTML file (`playable/`) | the same; the WebAssembly is inlined into it |
 | tests, probes, tools (`test/`, `tools/`) | Node scripts calling the engine bundle | the same scripts, calling the Rust engine through the same functions |
 
-**The game stays one HTML file, opened from disk, and looks and plays the
-same.** A desktop app (Tauri) is a separate, later decision (phase 6); nothing
-in phases 0–5 depends on it.
+**The destination is a desktop app** (owner, 2026-12-12: "I want to
+eventually move to a desktop app so we can utilize the player's full PC"):
+the same web page in a Tauri window, with the Rust engine running natively
+beside it on every core. Until the app replaces it, the game stays one HTML
+file opened from disk, and looks and plays the same: **the Rust engine is
+built twice from one source** — native for the app, WebAssembly for the
+HTML file — and every parity check runs on both.
+
+Why this makes Rust the route, not just a fast option: in a desktop app,
+JavaScript threads still cannot share the game's objects (each would get its
+own 31 MB copy, the wall option 2 hit), while native Rust threads read one
+copy safely. Native code also has no 4 GB memory ceiling and no garbage
+collector, and runs ~2–2.5x faster than JavaScript (WebAssembly: ~1.5–2x).
 
 ## The one rule that makes it work
 
@@ -101,6 +111,25 @@ exists partly to correct them.
 6. **The parity harness**: `test/rs-parity.mjs`, which runs a function (and
    later a month) both ways and reports the first difference, field by field.
 
+### Track D — the desktop shell (in parallel; does not wait on the port)
+
+Today's game (TypeScript engine and all) in a Tauri window: an installer,
+saves on disk, the sim and helper workers as today. It does not depend on
+any phase above, so a separate agent can build it alongside phases 0–1, and
+the app is real and testable long before the engine is fully ported.
+
+- **Tauri** (Rust; ~10 MB installers; uses each system's own web engine:
+  WebView2/Chromium on Windows, WebKit on macOS, WebKitGTK on Linux) over
+  **Electron** (bundles Chromium: identical rendering everywhere, ~100 MB+
+  installers). Check the map and the 3D city (MapLibre, three.js, the sea
+  shader) on macOS WebKit early; if it falls short, Electron is the fallback.
+- The app serves the page itself with the cross-origin isolation headers
+  (COOP/COEP), so shared memory and WebAssembly threads are available from
+  the first build.
+- Saves move from browser storage to files; autosave and the save list keep
+  working; old browser saves can be imported.
+- The single HTML file keeps shipping until the owner retires it.
+
 ### Phase 1 — the land price in Rust (≈2–4 weeks, ~5–8 PRs) — THE TRIAL
 
 The 143 functions under `landPsfNow` (the residual, the development pro
@@ -114,8 +143,9 @@ construction quote, then the pro forma, then the residual), each slice proved
 against the TypeScript on every lot of the reference towns.
 
 **What phase 1 reports to the owner, measured:**
-- the late giant month with land prices from Rust (one thread, and on the
-  helper cores);
+- the late giant month with land prices from Rust, both builds: native (what
+  the desktop app gets) and WebAssembly (the HTML file), on one thread and on
+  the helper cores;
 - how many parity fixes it took per 1,000 lines, and of what kind;
 - a firm estimate for phases 2–5.
 
@@ -160,19 +190,21 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
 ### Phase 5 — what Rust unlocks (after the port)
 
 - **Firms on many cores, one copy of the state** (option 2 without the copy
-  that held it to ~1.4–1.5x in JavaScript). In the HTML file this needs
-  WebAssembly threads, which need shared memory, which a page opened from
-  disk does not get; so it arrives with phase 6, or when the game is served.
+  that held it to ~1.4–1.5x in JavaScript), natively in the desktop app
+  (rayon). The HTML file opened from disk gets no shared memory, so there it
+  stays single-copy, as today.
 - **Data layout**: the indexes as integer ids and flat arrays (the 20x the
   kernels measured in `tools/lang-bench/`), now native to the language.
 - No garbage collector: the ~10% of a month it takes today goes.
 
-### Phase 6 — optional: the desktop app (owner's decision, later)
+### Phase 6 — the desktop app runs the native engine
 
-The same web page in a Tauri window, the engine native beside it, with all
-the machine's threads and no 4 GB memory ceiling. It changes how the game is
-shipped (an app instead of one HTML file), so it is the owner's call after
-phase 4, against the owner's 2026-12-02 decision that the browser is the game.
+The shell from track D switches from the TypeScript engine in a worker to
+the native Rust engine in the app's own process, on every core. The page
+gets each month's state from the engine as the sim worker hands it over
+today; the state is large (31 MB late on the giant map), so it crosses as a
+binary snapshot or only the parts the screen draws, not as JSON. When the
+owner retires the HTML file, the WebAssembly build goes with it.
 
 ## Expected payoff (estimates, to be replaced by measurements)
 
@@ -181,7 +213,7 @@ phase 4, against the owner's 2026-12-02 decision that the browser is the game.
 | today (main, 3 helpers on 4 cores) | ~5.5 s |
 | Rust as WebAssembly, one copy of the rules (phase 4) | ~1.5–2x faster |
 | + data layout (phase 5) | more; measured per index |
-| desktop, native, all cores (phase 6) | ~3–4x faster than today |
+| desktop app, native, all cores (phase 6) | ~3–4x faster than today |
 
 ## Rules while the port runs
 
@@ -198,5 +230,7 @@ phase 4, against the owner's 2026-12-02 decision that the browser is the game.
 ## What the owner approves now
 
 1. This plan, and phases 0 and 1 (the groundwork and the trial).
-2. The gate after phase 1: continue, keep only the Rust land price, or stop.
-3. Phase 6 (desktop) stays a separate decision.
+   Approved 2026-12-12, with the desktop app as the destination.
+2. Track D (the desktop shell) can start in parallel when the owner says so.
+3. The gate after phase 1: continue, keep only the Rust land price, or stop.
+4. When the HTML file is retired: the owner's call, once the app is shipping.

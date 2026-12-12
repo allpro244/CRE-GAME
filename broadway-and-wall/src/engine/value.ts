@@ -6866,7 +6866,8 @@ export function ownedValueParts(
   // (Measured without the cap: a one-tenant shop worth $110 a foot carried a
   // third of its value in reserve and sold at 148% of its own listing mark
   // three months later when the tenant renewed.)
-  const roll = rolloverReader && rec.class !== "land" && rec.bldgArea > 0 ? Math.min(rolloverReader(s, rec, h, parcels), v * 0.25) : 0;
+  // renewal odds at the market's ask, as the appraiser reads the roll (appraisalView)
+  const roll = rolloverReader && rec.class !== "land" && rec.bldgArea > 0 ? Math.min(rolloverReader(s, rec, appraisalView(h), parcels), v * 0.25) : 0;
   // A leasehold owns no dirt, so there is no land floor under its mark.
   const out = h.groundRentOut
     ? (roll > 0 ? Math.max(0, v - roll) : v)
@@ -7085,6 +7086,10 @@ export interface HoldingValueParts {
   abate: number; floor: number; tAbPv: number; groundPv: number;
 }
 
+/** The holding as an appraiser reads it: the owner's ask (stance) at the market. See holdingValueParts. */
+function appraisalView(h: Holding): Holding {
+  return h.stance || h.stanceBy ? { ...h, stance: 0, stanceBy: undefined } : h;
+}
 function holdingValueParts(rec: ParcelRecord, econ: Econ, hOwn: Holding, month?: number): HoldingValueParts {
   // THE APPRAISER READS THE MARKET, NOT THE OWNER'S ASK (LENDER_APPRAISAL_PLAN.md
   // step 2, 2026-12-12). Vacant space is let at market rent after the market's
@@ -7095,7 +7100,7 @@ function holdingValueParts(rec: ParcelRecord, econ: Econ, hOwn: Holding, month?:
   // owner's posture (stance, askPremium) moved the lease-up leg and the flats'
   // reversion here; the landmark premium stays, because it is what the market
   // pays for that building. The roll's signed leases are read as they are.
-  const h: Holding = hOwn.stance || hOwn.stanceBy ? { ...hOwn, stance: 0, stanceBy: undefined } : hOwn;
+  const h = appraisalView(hOwn);
   const dirt = (value: number): HoldingValueParts => ({
     value, building: false, noi: 0, capIdx: 0, cap: 0, locPrem: 0, yAll: 0, stab: 0, gapF: 0, gapC: 0, vacN: 0, Df: 0, Dc: 0, Dm: 0,
     blended: value, firstUp: value, marked: value, abate: 0, floor: value, tAbPv: 0, groundPv: 0,

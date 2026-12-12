@@ -18,8 +18,9 @@ capital never falls, because the loans never lose money: charge-offs run
 **0.008% of the book a year**, and in a recession they do not rise. They
 cannot rise, because the street borrows at a median **0.2-0.3 loan-to-value**
 against a 0.7 target. The firms decline the leverage they want: a building's
-in-place income yields 4-5% on the city's value model against a 6-7% coupon,
-so the cash-out refinance never passes its own positive-leverage test.
+in-place income yields a median 5-7% on the firm's own book against a coupon
+of about 6-7.5%, so the cash-out refinance rarely passes its own
+positive-leverage test (section 3; the cause is *likely*, not proven).
 Without losses there is no tightening, and without tightening no price falls
 when credit turns.
 
@@ -201,23 +202,39 @@ that binds is the borrower's covenant on 55-84% of buildings, debt yield on
 **The borrowers decline it.** A firm takes more debt only at a balloon
 (`rivals.ts`, the renewal branch near line 6500), and only with **positive
 leverage**: the building's in-place yield (NOI / value) must beat the new
-coupon, and the gain over the term must cover the closing costs. Measured,
-in-place NOI is **4-5% of the building's value** on every sample (median 0.04
-at month 60, 0.05 at 120 and 240, seeds 4242 and 12007), against coupons of
-~6-7%. The test fails, the row is rolled at what is due, amortisation and
-`payDown` (`rivals.ts` ~7270: a firm over its target pays down; nothing ever
-levers it back up) shrink it, and the book's LTV falls year by year.
+coupon, and the gain over the term must cover the closing costs. Measured
+with `one-value.mjs` (seeds 4242 and 12007, months 24, 60 and 120, every firm
+building at the grade its firm keeps it), the median in-place yield on the
+firm's own book is **5.0-7.4%** by class and month (industrial and flats
+lowest, 5.0-6.8%), against a policy rate of 4.3-5.9% and a senior coupon of
+about the rate + 1.7 (6.0-7.6%). Leverage is about neutral, often slightly
+negative, so the test fails on many buildings. The row is then rolled at
+what is due, amortisation and `payDown` (`rivals.ts` ~7270: a firm over its
+target pays down; nothing ever levers it back up) shrink it, and the book's
+LTV falls year by year.
 
-Behind that 4-5% is a second answer to the same quantity (CLAUDE.md fake
-three). The desk's own appraisal (`origValue`) is **0.67-0.82 of
-`assetValue`** for the same building in the same month (`ltv-origin.mjs`),
-and `rivals.ts acquisitionLoan`'s comment records the class model's income
-running 45% over what the rent roll produces. So a building's value from the
-city's class model is well above the value its own income supports at the
-class cap. Leverage that is negative on one number and neutral on the other
-is the likely reason the street never borrows. It is *likely*, not proven:
-the probe did not separate acquisition loans from renewals, or count how
-often the positive-leverage test is the reason a firm did not borrow.
+*Correction (2026-12-12):* an earlier version of this section said 4-5%. It
+came from `sizing-why.mjs`, which valued every building at "good" condition
+on the class model; the firms' own grades and books give 5-7.4%.
+
+Behind that is more than one answer to the same quantity (CLAUDE.md fake
+three). `one-value.mjs`, same seeds and months, medians by class:
+
+| value | over the class model (`assetValue`) |
+|---|---|
+| the firm's book (`markAsset`, the conveyed value on its roll) | 0.98-1.24 |
+| the city's appraisal (`marketAppraisal`, what desks lend on) | 0.64-1.03 of the book |
+
+The class model's NOI runs above the in-place NOI on the roll (in-place over
+class 0.76-1.01; offices and flats 0.76-0.96). So one building carries three
+values spanning up to a third, and the desks lend on the lowest. A firm's
+leverage measured on its own book is lower again than the desk's view.
+
+That leverage is about neutral and the desks lend on the lowest value is
+the *likely* reason the street never borrows up to its target. The probes
+did not separate acquisition loans from renewals, or count how often the
+positive-leverage test is what stopped a firm borrowing; that count is the
+first thing to add before step 7 of `LENDER_APPRAISAL_PLAN.md`.
 
 ## 4. What it costs the game
 

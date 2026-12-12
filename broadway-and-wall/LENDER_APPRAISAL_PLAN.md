@@ -18,9 +18,9 @@ at 43c7b7f.
 | A | A refinance lends on the value struck last January. Lease up a building in March and no desk lends a dollar more until the next January. | `lease-mark-probe` (2 seeds × 3 y): +40% signed rent moves the live value +6-7% and refi proceeds 0 to +0.5% | `debt.ts debtCollateral` ~3413 reads `ownedHoldingValue` → `value.ts ownedHoldingValueFromRec` ~6697 (`h.yrApprV`) |
 | B | Parity: a firm's balloon gets a fresh appraisal; the player's refinance gets January's. | code | `rivals.ts markAsset(…, true)` ~6479 vs A |
 | C | The appraisal lets vacant space at the owner's ask (`managedRentPsfYr`, `askPremium`). An appraiser reads the market, not the owner's ask. | `ask-mark-probe` | `value.ts` term-and-reversion leg |
-| D | The same building has two values: the desks' appraisal (`origValue`) is 0.67-0.82 of the city's `assetValue` in the same month, and the class model's income runs 45% over the rent roll (comment at `rivals.ts` ~7760). | `ltv-origin.mjs`, seeds 4242 and 550991 | `value.ts` `marketAppraisal`, `assetValue`, `inPlace` |
+| D | One building has three values: the firm's book is 0.98-1.24 of the class model (`assetValue`), and the city's appraisal, which desks lend on, is 0.64-1.03 of the book. The class model's NOI runs over the roll's (in-place over class 0.76-1.01). | `one-value.mjs`, seeds 4242 and 12007, months 24-120 | `value.ts` `marketAppraisal`, `assetValue`, `inPlace` |
 | E | No credit cycle: banks, life companies and conduits sit on the 1.15 appetite cap 91-94% of desk-months; charge-offs 0.008% of the book a year and flat through 76 recessions; crunches move no price. | `PLAYTEST_ECONOMY.md`, 16 seeds × 50 y | `lenders.ts` ~1455 (parent top-up), ~1470 (buffer), ~1536 and ~1727 (cap); `debt.ts underwritingStandards` |
-| F | The street barely borrows: median senior LTV 0.20 against targets of 0.6-0.7. Desks would lend 0.75; firms decline because in-place yield (4-5%) is under the coupon (6-7%), so the positive-leverage refinance never passes. | `sizing-why.mjs`, `credit-report.mjs` | `rivals.ts` renewal ~6500, `payDown` ~7270, `acquisitionLoan` |
+| F | The street barely borrows: median senior LTV 0.20 against targets of 0.6-0.7. Desks would lend 0.75; in-place yield on the firm's book (median 5.0-7.4%) is about the coupon (6.0-7.6%), so the positive-leverage refinance often fails. | `sizing-why.mjs`, `credit-report.mjs` | `rivals.ts` renewal ~6500, `payDown` ~7270, `acquisitionLoan` |
 
 A to C are about **what value the lender sees**. E and F are about **how
 lenders and borrowers respond**. D sits under both: no desk can be sized
@@ -93,8 +93,10 @@ every probe. After any money change, run `pnpm conserve` and `pnpm money-audit`.
 - First a probe, not code: for every building in 8 seeds at months 60, 120
   and 240, compute `assetValue`, `marketAppraisal`, `liveHoldingValue`, the
   firm's own mark and in-place NOI ÷ the class cap. Report each ratio and
-  where the gap comes from (income? cap? occupancy?). The 45% income gap
-  (84.4% vs 72.6% occupancy) is the first suspect.
+  where the gap comes from (income? cap? occupancy?). First reads
+  (`one-value.mjs`, 2 seeds): occupancy agrees; the book sits over the class
+  model and the appraisal under the book, so `marketAdj` (the sales ratio)
+  and the class model's NOI are the first suspects.
 - Then make the class model and the appraisal agree by fixing the input that
   is wrong, not by scaling one to match the other. This step is the largest
   and needs its own short design note once the probe is read.
@@ -148,7 +150,7 @@ every probe. After any money change, run `pnpm conserve` and `pnpm money-audit`.
   review, not only at a balloon, so firms move toward their target LTV when
   debt is cheap against income and pay it down when it is not.
 - This only works once step 3 has made the income and the value honest; on
-  today's numbers it would change nothing (4-5% yield against a 6-7% coupon).
+  today's numbers it would change little (5-7.4% yield against a 6-7.6% coupon).
 - Measure: street debt/AUM and senior LTV (`credit-report.mjs`), ten-year
   means, 16 seeds; then step 6's cycle measurements again, since leverage is
   what turns a recession into losses.

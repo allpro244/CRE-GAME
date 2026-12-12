@@ -871,6 +871,18 @@ the month much. So:
   - Next: banking land (`holdValueFor`) and a firm's own scheme (`buildPlan`,
     `devScheme`).
 
+- **Building on a lot, and tearing down** (step `planUse`, `firmplans.rs`).
+  This is plans.ts `buildPlan` with `schemeOnSite`, `schemeAt`, `marginAt`,
+  `buildMargin` and `clearedSite`, plus proforma.ts `constructionRatePct`
+  (new table `CONSTRUCTION_DESK_SPREAD`). The land gate and the `locked`
+  test come with it.
+  - The step now asks about lots as well as buildings.
+  - Only converting and banking land are still taken off the minds.
+  - The jitter varies who builds (to sell, to hold, for its own use, not at
+    all), the land mandate, the crews' cost and the landmarks.
+  - 18 replays match on two seeds. On one seed's copies about 4,600
+    redevelop plans are priced, 2,100 of them on lots.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

@@ -15,7 +15,7 @@ import { nextDue } from "./nextDue";
 import { DESKS, tabCounts, tabLabel, deskOf, deskCount, deskLanding, visibleTabs } from "./desks";
 import DeltaChip from "@/ui/vitals/DeltaChip";
 import Waterfall, { usablePrev } from "@/ui/vitals/Waterfall";
-import ClockProgress from "@/ui/ClockProgress";
+import ClockProgress, { useClockRunning } from "@/ui/ClockProgress";
 
 /** What to call each room in the Back button. Built from the nav itself so a
  *  renamed desk cannot drift out of sync with the label on the way back. */
@@ -140,6 +140,7 @@ export default function TopBar() {
   const advancing = useStore((s) => s.advancing);
   const page = useStore((s) => s.page);
   const fileFrom = useStore((s) => s.fileFrom);
+  const clockOut = useClockRunning();
   const setPage = useStore((s) => s.setPage);
   // Portfolio walks (net worth, CF, line) only when `game` changes — not on
   // every Portfolio/Books/News click, which used to recompute them for free.
@@ -616,7 +617,8 @@ export default function TopBar() {
           <PlayButton />
           <ClockProgress />
           <button className={"advance-btn advance-main" + (advancing ? " advance-pulse" : "")} onClick={() => advance()} disabled={!!game.gameOver || advancing} title="One month">
-            Advance <span className="advance-unit">1 mo</span>
+            {/* while the worker closes the month the button says so (playtest F2; the bar under it is ClockProgress) */}
+            {advancing || clockOut ? "Working…" : <>Advance <span className="advance-unit">1 mo</span></>}
           </button>
           <button className={"advance-btn advance-fast" + (advancing ? " advance-pulse" : "")} onClick={advanceYear} disabled={!!game.gameOver || advancing} title="1 year; stops on decisions (Y)">
             {advancing ? "…" : "1 yr ▸▸"}

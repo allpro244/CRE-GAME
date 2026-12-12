@@ -1,0 +1,149 @@
+//! THE LAND PRICE ON THE TYPED STATE: value.ts `landPsfNow` (and
+//! `landValue`), struck by the phase-1 kernel (crate::land) on the market and
+//! the lot as landRs.ts lays them out (`landMarketRs`, `landRecRs`).
+//!
+//! The kernel was proved against readLand value for value (phase 1); what is
+//! new here is only the crossing: the same fields picked off the typed state,
+//! refused where landRs.ts refuses them (a null, NaN or infinity anywhere in
+//! what crosses). A market or a lot that is refused has no price here: the
+//! TypeScript prices it in its own engine, and the reader reports it.
+
+use serde_json::{Map, Value};
+use crate::land::market::{Market, Rec, REC_STRIDE};
+use crate::land::{land_psf, market_ok, Ctx};
+use crate::state::types::{Econ, ParcelRecord};
+use super::tables as T;
+
+const CLASSES: [&str; 4] = ["office", "retail", "multifamily", "industrial"];
+/** types.ts CONSTRUCTION_LENDER */
+const CONSTRUCTION_LENDER: &str = "Alden Savings & Trust";
+
+struct Refused;
+type R<T> = Result<T, Refused>;
+
+/// landRs.ts clean: a copy refusing null (JSON's NaN and infinities too).
+fn clean(v: &Value) -> R<Value> {
+    Ok(match v {
+        Value::Null => return Err(Refused),
+        Value::Array(xs) => Value::Array(xs.iter().map(clean).collect::<R<_>>()?),
+        Value::Object(o) => { let mut out = Map::new(); for (k, x) in o { out.insert(k.clone(), clean(x)?); } Value::Object(out) }
+        x => x.clone(),
+    })
+}
+
+/// A field as `e.k` reads it: absent is undefined, null is null.
+fn get<'a>(o: &'a Value, k: &str) -> Option<&'a Value> { o.as_object().and_then(|m| m.get(k)) }
+
+/// landRs.ts byClass: the four classes present, each picked by `f`.
+fn by_class(d: Option<&Value>, f: &dyn Fn(&Value) -> R<Value>) -> R<Option<Value>> {
+    let d = match d { None => return Ok(None), Some(Value::Null) => return Err(Refused), Some(d) => d };
+    let mut out = Map::new();
+    for u in CLASSES { if let Some(x) = get(d, u) { out.insert(u.into(), f(x)?); } }
+    Ok(Some(Value::Object(out)))
+}
+fn id(x: &Value) -> R<Value> { Ok(x.clone()) }
+/// `{ a: x.a, b: x.b, … }` of an object (a field absent stays absent; a non-object is refused, as a TypeError would be).
+fn pick(x: &Value, ks: &[&str]) -> R<Value> {
+    if !x.is_object() { return Err(Refused); }
+    let mut out = Map::new();
+    for k in ks { if let Some(v) = get(x, k) { out.insert((*k).into(), v.clone()); } }
+    Ok(Value::Object(out))
+}
+/// `x && f(x)`: undefined stays undefined, null is refused.
+fn and(x: Option<&Value>, f: &dyn Fn(&Value) -> R<Value>) -> R<Option<Value>> {
+    match x { None => Ok(None), Some(Value::Null) => Err(Refused), Some(x) => f(x).map(Some) }
+}
+
+fn market_value(e: &Value) -> R<Value> {
+    let mut m = Map::new();
+    let mut put = |k: &str, v: Option<Value>| { if let Some(v) = v { m.insert(k.into(), v); } };
+    for k in ["locIdxMean", "landIdx", "cpi", "infillShare", "costIdx", "costInputIdx", "indexRate", "landSeedW",
+        "locIdxDevP90", "creditIdx", "constructionAppetite", "taxMult", "priceLevel"] {
+        put(k, get(e, k).cloned());
+    }
+    put("tenderExp", and(get(e, "tenderExp"), &|t| pick(t, &["loads", "markup"]))?);
+    for k in ["locIdxMeanBy", "cityVac", "streetVac", "sublet", "stock", "pipeline", "classDrvTrend", "rentIdx", "effRentIdx",
+        "rentExp", "capRate", "occupied", "absorb12", "turnMeas", "pool", "darkSf", "landSigma", "filed", "planRho", "capFit"] {
+        put(k, by_class(get(e, k), &id)?);
+    }
+    put("locRisk", by_class(get(e, "locRisk"), &|t| pick(t, &["prem"]))?);
+    put("landQueue", by_class(get(e, "landQueue"), &|q| pick(q, &["psf", "ahead", "total", "absYr", "r"]))?);
+    put("bands", by_class(get(e, "bands"), &|b| pick(b, &["stock", "occ", "rent", "read"]))?);
+    put("locBands", by_class(get(e, "locBands"), &|b| pick(b, &["w", "rent", "read"]))?);
+    put("tierCtx", and(get(e, "tierCtx"), &|t| {
+        let mut o = pick(t, &["month"])?;
+        if let Some(v) = by_class(get(t, "vintage"), &id)? { o.as_object_mut().unwrap().insert("vintage".into(), v); }
+        Ok(o)
+    })?);
+    put("opexIdx", and(get(e, "opexIdx"), &|o| pick(o, &["labour", "energy", "ins"]))?);
+    // e.deskPx?.[CONSTRUCTION_LENDER]
+    let px = match get(e, "deskPx") { None => None, Some(Value::Null) => None, Some(d) => get(d, CONSTRUCTION_LENDER) };
+    put("desk", and(px, &|p| {
+        let loss = |d: Option<&Value>| -> R<Value> { pick(d.ok_or(Refused)?, &["construction", "land"]) };
+        let mut o = pick(p, &["fund", "opex"])?;
+        let om = o.as_object_mut().unwrap();
+        om.insert("el".into(), loss(get(p, "el"))?);
+        om.insert("cap".into(), loss(get(p, "cap"))?);
+        Ok(o)
+    })?);
+    // e.gov?.policy.abate ?? undefined
+    let abate = match get(e, "gov") { None | Some(Value::Null) => None, Some(g) => get(g, "policy").and_then(|p| get(p, "abate")).filter(|a| !a.is_null()) };
+    put("abate", and(abate, &|a| pick(a, &["pct", "years"]))?);
+    clean(&Value::Object(m))
+}
+
+/// The market as the land kernel reads it (landRs.ts landMarketRs), or None
+/// where it cannot cross or the kernel would not take it.
+pub fn market_of(e: &Econ) -> Option<Market> {
+    let v = serde_json::to_value(e).ok()?;
+    let mv = market_value(&v).ok()?;
+    let m: Market = serde_json::from_value(mv).ok()?;
+    if market_ok(&m) { Some(m) } else { None }
+}
+
+/// A finite number, or refused (landRs.ts fin).
+fn fin(x: f64) -> R<f64> { if x.is_finite() { Ok(x) } else { Err(Refused) } }
+/// `x === undefined ? absent : fin(x)`
+fn opt(x: Option<f64>, absent: f64) -> R<f64> { match x { None => Ok(absent), Some(v) => fin(v) } }
+
+/// One lot as landRs.ts landRecRs lays it out, or None where it is refused.
+pub fn rec_of(r: &ParcelRecord, e: &Econ) -> Option<Rec> {
+    let mut b = [0.0; REC_STRIDE];
+    let go = |b: &mut [f64; REC_STRIDE]| -> R<()> {
+        b[0] = fin(r.lotArea.0)?;
+        b[1] = fin(r.farMaxComm.0)?;
+        b[2] = fin(r.farMaxRes.0)?;
+        b[3] = opt(r.lotFront.map(|x| x.0), 0.0)?;
+        b[4] = opt(r.lotDepth.map(|x| x.0), 0.0)?;
+        b[5] = fin(r.demandScore.0)?;
+        b[6] = opt(r.retailDraw.map(|x| x.0), f64::NAN)?;
+        b[7] = fin(r.landPsf.0)?;
+        b[8] = fin(r.yearBuilt.0)?;
+        b[9] = if r.class == crate::state::types::AssetClass::Land { 1.0 } else { 0.0 };
+        b[10] = fin(r.bldgArea.0)?;
+        b[11] = opt(r.siteAt.as_ref().and_then(|s| s.ground).map(|x| x.0), 1.0)?;
+        b[12] = match r.product.as_deref() { Some(p) if !p.is_empty() => T::PRODUCT_KEYS.iter().position(|k| *k == p).map_or(-1.0, |i| i as f64), _ => -1.0 };
+        b[13] = if r.cornice.is_some() && r.maturity.is_some() { 1.0 } else { 0.0 };
+        if let Some(lc) = e.landComps.as_ref().and_then(|c| c.get(&r.district)) {
+            b[14] = 1.0;
+            b[15] = fin(lc.r.0)?;
+            b[16] = fin(lc.w.0)?;
+        }
+        if let Some(own) = e.filedAt.as_ref().and_then(|f| f.get(&r.bbl)) {
+            for (i, u) in CLASSES.iter().enumerate() { b[17 + i] = opt(own.get(u).map(|x| x.0), 0.0)?; }
+        }
+        for (i, rad) in T::ANCHOR_RADII.iter().enumerate() {
+            b[21 + i] = opt(r.tradeDraw.as_ref().and_then(|d| d.get(&crate::fmt::number_to_string(*rad))).map(|x| x.0), f64::NAN)?;
+        }
+        Ok(())
+    };
+    go(&mut b).ok()?;
+    Some(Rec::read(&b))
+}
+
+/// The land prices of `recs` on one market: None for a lot that cannot be priced here.
+pub fn land_prices(e: &Econ, recs: &[ParcelRecord]) -> Vec<Option<f64>> {
+    let Some(m) = market_of(e) else { return vec![None; recs.len()] };
+    let cx = Ctx::new(&m);
+    recs.iter().map(|r| rec_of(r, e).map(|x| land_psf(&x, &cx))).collect()
+}

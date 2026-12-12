@@ -250,6 +250,25 @@ const TABLES = [
   ["FUND_EXTENSION_M", E.FUND_EXTENSION_M],
   ["FUND_LP_REVIEW_M", E.FUND_LP_REVIEW_M],
   ["FUND_RESERVE_FLOOR", E.FUND_RESERVE_FLOOR],
+  // value.ts: a building's income and value (noiYr, capRateFor, incomeValueAsIs)
+  ["OPEX_CONTROLLABLE", E.OPEX_CONTROLLABLE],
+  ["OPEX_FIXED", E.OPEX_FIXED],
+  ["OPEX_MIX_LABOUR", Object.fromEntries(Object.entries(E.OPEX_MIX).map(([k, v]) => [k, v.labour]))],
+  ["OPEX_MIX_ENERGY", Object.fromEntries(Object.entries(E.OPEX_MIX).map(([k, v]) => [k, v.energy]))],
+  ["OPEX_MIX_REPAIRS", Object.fromEntries(Object.entries(E.OPEX_MIX).map(([k, v]) => [k, v.repairs]))],
+  ["SERVICE_MARKET_OPEX", E.serviceSpec(undefined).opex],
+  ["RECOVERY_RATE", E.RECOVERY_RATE],
+  ["TAX_RATE", E.TAX_RATE],
+  ["MGMT_FEE", E.MGMT_FEE],
+  ["LEASE_TERM_M", E.LEASE_TERM_M],
+  ["START_YEAR", E.START_YEAR],
+  ["OPEX_LOC_ELASTICITY", E.OPEX_LOC_ELASTICITY],
+  ["LEASE_UP_YEARS_APT", E.LEASE_UP_YEARS(true)],
+  ["LEASE_UP_YEARS_COMM", E.LEASE_UP_YEARS(false)],
+  // streetRolls.ts / leasing.ts: the street's sync (syncStreetRolls, streetLease)
+  ["FLOOR_DEFAULT", E.FLOOR_DEFAULT],
+  ["COMMERCIAL_SUITE_MIN", E.COMMERCIAL_SUITE_MIN],
+  ["DEFAULT_BUMP_PCT", E.DEFAULT_BUMP_PCT],
 ];
 for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
 

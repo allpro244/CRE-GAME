@@ -21,6 +21,9 @@ pub mod forecasts;
 pub mod flats;
 pub mod pricing;
 pub mod fund;
+pub mod land;
+pub mod value;
+pub mod street;
 pub mod rent;
 pub mod market;
 pub mod nation;
@@ -34,7 +37,7 @@ pub mod why;
 use crate::state::types::GameState;
 
 /// The steps ported so far, by their TypeScript names.
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -77,6 +80,33 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             for n in &names { px_row(&mut v, &pricing::desk_px_of(s, n)); }
             return ret(&v);
         }
+        // not a step: every lot's land price (value.ts landPsfNow) and value (landValue); NaN where it cannot cross
+        "landAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let recs: Vec<_> = p.keys().filter_map(|b| lots::resolve_rec(p, s, &mut snap, b)).collect();
+            let px = land::land_prices(&s.econ, &recs);
+            let out: Vec<crate::state::JsNum> = recs.iter().zip(px).flat_map(|(r, x)| { let x = x.unwrap_or(f64::NAN); [x, r.lotArea.0 * x] }).map(crate::state::JsNum).collect();
+            ret(&out)
+        }),
+        // not a step: every building's cap, income and value as value.ts reads them (assetValue and its parts)
+        "valueAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let recs: Vec<_> = p.keys().filter_map(|b| lots::resolve_rec(p, s, &mut snap, b)).collect();
+            let e = &s.econ;
+            let m = land::market_of(e);
+            let lp = value::LandPx::new(e, m.as_ref());
+            let mut out: Vec<crate::state::JsNum> = Vec::new();
+            for r in &recs {
+                let built = r.class != crate::state::types::AssetClass::Land && r.bldgArea.0 != 0.0 && !r.bldgArea.0.is_nan();
+                if built {
+                    out.extend([value::cap_rate_for(r, e, "standard", None), value::cap_rate_for(r, e, "worn", Some(0.55)),
+                        value::noi_yr(r, e, "standard", false, None), value::noi_yr(r, e, "good", true, Some(0.8)),
+                        value::income_value_as_is(&lp, r, e, "standard", None), value::occupancy(r, e), value::tax_borne_share(r)].map(crate::state::JsNum));
+                }
+                out.extend([value::asset_value(&lp, r, e, "standard", None), value::asset_value(&lp, r, e, "worn", Some(0.55))].map(crate::state::JsNum));
+            }
+            ret(&out)
+        }),
         "rentAll" => return lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
             let e = &s.econ;
@@ -105,6 +135,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),
         "tickStreetFlats" => lots::with_parcels(|p| flats::tick_street_flats(s, p, None)),
+        // over every lot, as sim.ts runs it each month
+        "syncStreetRolls" => lots::with_parcels(|p| { let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect(); street::sync_street_rolls(s, p, &bbls) }),
         "tickOilPrice" => inputs::tick_oil_price(s),
         "tickOpexInputs" => inputs::tick_opex_inputs(s),
         "tickApprLag" => appr::tick_appr_lag(s),

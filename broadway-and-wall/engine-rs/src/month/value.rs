@@ -1,0 +1,243 @@
+//! A BUILDING'S INCOME AND VALUE ON THE TYPED STATE (value.ts): `noiYr`,
+//! `capRateFor`, `incomeValueAsIs`, `leaseUpMarkAt`, `landAppraisalFloor` and
+//! `assetValue`, the street's value of a parcel. The land under it is the
+//! phase-1 kernel's (land.rs); everything else reads the typed state as
+//! rent.rs does.
+
+use crate::fmath::{exp, log, pow};
+use crate::jsnum::{max, min, round};
+use crate::state::types::{AssetClass, Econ, ParcelRecord};
+use crate::land::{land_psf, Ctx};
+use super::{land, lots, rent, econ as mkt};
+use super::tables as T;
+
+fn clamp(v: f64, a: f64, b: f64) -> f64 { max(a, min(b, v)) }
+fn tab(t: &[(&str, f64)], k: &str) -> f64 { T::get(t, k).unwrap_or(f64::NAN) }
+fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
+fn class_str(rec: &ParcelRecord) -> &'static str { rec.class.as_str() }
+fn is_land(rec: &ParcelRecord) -> bool { rec.class == AssetClass::Land }
+
+/// The land price the kernel strikes on one market: built once, read for many lots.
+pub struct LandPx<'a> { e: &'a Econ, cx: Option<Ctx<'a>> }
+impl<'a> LandPx<'a> {
+    pub fn new(e: &'a Econ, m: Option<&'a crate::land::market::Market>) -> LandPx<'a> { LandPx { e, cx: m.map(Ctx::new) } }
+    /// landPsfNow; NaN where the market or the lot cannot be priced here.
+    pub fn psf(&self, rec: &ParcelRecord) -> f64 {
+        match (&self.cx, land::rec_of(rec, self.e)) { (Some(cx), Some(r)) => land_psf(&r, cx), _ => f64::NAN }
+    }
+    /// landValue
+    pub fn value(&self, rec: &ParcelRecord) -> f64 { rec.lotArea.0 * self.psf(rec) }
+}
+
+/// blendBy (mix.ts): a per-use number weighted by the building's mix.
+pub fn blend_by(rec: &ParcelRecord, mut f: impl FnMut(&str) -> f64) -> f64 {
+    let (mut sum, mut w) = (0.0, 0.0);
+    for (k, share) in lots::mix_of(rec) { sum += f(&k) * share; w += share; }
+    if w > 0.0 { sum / w } else { 0.0 }
+}
+/// blend (mix.ts): a table weighted by the mix, uses the table lacks left out.
+fn blend(rec: &ParcelRecord, table: &crate::state::JsMap<crate::state::JsNum>) -> f64 {
+    let (mut sum, mut w) = (0.0, 0.0);
+    for (k, share) in lots::mix_of(rec) {
+        let Some(v) = table.get(&k) else { continue };
+        sum += v.0 * share; w += share;
+    }
+    if w > 0.0 { sum / w } else { 0.0 }
+}
+
+/// taxRate (value.ts)
+pub fn tax_rate(e: &Econ) -> f64 { T::TAX_RATE * e.taxMult.map_or(1.0, |x| x.0) }
+/// taxBorneShare
+pub fn tax_borne_share(rec: &ParcelRecord) -> f64 {
+    if is_land(rec) { return 1.0; }
+    1.0 - blend_by(rec, |u| tab(T::RECOVERY_RATE, u) * if u == "multifamily" { 0.0 } else { 1.0 })
+}
+/// opexPsf(cls, econ, false) at the market's service level
+pub fn opex_psf(cls: &str, e: &Econ) -> f64 {
+    let ctrl = match &e.opexIdx {
+        None => e.costIdx.0,
+        Some(o) => tab(T::OPEX_MIX_LABOUR, cls) * o.labour.0 + tab(T::OPEX_MIX_ENERGY, cls) * o.energy.0 + tab(T::OPEX_MIX_REPAIRS, cls) * e.costIdx.0,
+    };
+    let fixed = match &e.opexIdx { Some(o) => e.costIdx.0 * exp(o.ins.0), None => e.costIdx.0 };
+    tab(T::OPEX_CONTROLLABLE, cls) * 1.0 * T::SERVICE_MARKET_OPEX * ctrl + tab(T::OPEX_FIXED, cls) * fixed
+}
+/// locOpexMult
+pub fn loc_opex_mult(rec: &ParcelRecord, e: &Econ, cls: &str) -> f64 {
+    pow(rent::location_rent_mult(rec, e, Some(cls)), T::OPEX_LOC_ELASTICITY)
+}
+
+/// noiYr for a building (a lot's statement is not ported: callers ask only of buildings).
+pub fn noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, cond_idx: Option<f64>) -> f64 {
+    let (mut rent_, mut recovered, mut opex) = (0.0, 0.0, 0.0);
+    for u in lots::uses(rec) {
+        let sf = lots::use_rentable_sf(rec, &u);
+        if sf <= 0.0 { continue; }
+        let occ = rent::use_occupancy(rec, e, &u, stabilised);
+        let op = sf * opex_psf(&u, e) * loc_opex_mult(rec, e, &u);
+        rent_ += sf * rent::use_rent_psf_yr(rec, e, condition, &u, cond_idx) * occ;
+        opex += op;
+        recovered += op * occ * tab(T::RECOVERY_RATE, &u);
+    }
+    let egi = rent_ + recovered;
+    egi - opex - egi * T::MGMT_FEE
+}
+
+/// locRiskPremium(...).prem
+fn loc_risk_prem(e: &Econ, rec: &ParcelRecord, k: &str) -> f64 {
+    let Some(t) = e.locRisk.as_ref().and_then(|m| m.get(k)) else { return 0.0 };
+    if is_land(rec) || !(rec.bldgArea.0 > 0.0) { return 0.0; }
+    let w = T::get(T::SCORE_LOC_WEIGHT, k).unwrap_or(0.5);
+    let b = max(0.0, min(T::N_BANDS - 1.0, ((w * rent::loc_score_of(rec, k) + (1.0 - w) * 50.0) / 10.0).floor()));
+    if b.is_nan() { return 0.0; }
+    t.prem.get(b as usize).map_or(0.0, |x| x.0)
+}
+
+/// capRateFor
+pub fn cap_rate_for(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
+    let base = if is_land(rec) { 6.0 } else { let b = blend(rec, &e.capRate); if truthy(b) { b } else { 6.0 } };
+    let cls = if is_land(rec) { "office" } else { class_str(rec) };
+    let q = match cond_idx { Some(c) => c, None => T::get(T::COND_CENTRE, condition).unwrap_or(0.65) };
+    let risk = loc_risk_prem(e, rec, cls);
+    let Some(b) = e.capFit.as_ref().and_then(|m| m.get(cls)) else { return clamp(base + risk, 2.0, 20.0) };
+    let loc = max(0.0, min(1.0, 100.0 * rent::demand_idx(rec.demandScore.0) / 100.0));
+    let spec = rec.buildSpec.map_or(0.5, |x| x.0);
+    let adj = b.0 .0 * (loc - 0.5) + b.1 .0 * (q - 0.6) + b.2 .0 * (spec - 0.5);
+    clamp(base * exp(adj) + risk, 2.0, 20.0)
+}
+
+/// occupancy: the market's read on the building
+pub fn occupancy(rec: &ParcelRecord, e: &Econ) -> f64 {
+    if is_land(rec) { return 0.0; }
+    blend_by(rec, |u| rent::use_occupancy(rec, e, u, false))
+}
+/// stabilisedOccupancy
+pub fn stabilised_occupancy(rec: &ParcelRecord, e: &Econ) -> f64 {
+    if is_land(rec) { return 0.0; }
+    blend_by(rec, |u| rent::use_occupancy(rec, e, u, true))
+}
+/// marketRentPsfYr
+pub fn market_rent_psf_yr(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
+    if is_land(rec) { return 0.0; }
+    let cm = match cond_idx { Some(c) => rent::cond_mult_at(c), None => T::get(T::CONDITION_RENT_MULT, condition).unwrap_or(1.0) };
+    blend_by(rec, |u| rent::market_leg_rent(rec, e, u, cond_idx) * rent::spec_rent_mult(rec.buildSpec, u)) * cm
+}
+
+fn lease_up_years(apt: bool) -> f64 { if apt { T::LEASE_UP_YEARS_APT } else { T::LEASE_UP_YEARS_COMM } }
+/// leaseUpWeight
+pub fn lease_up_weight(rec: &ParcelRecord, since_m: f64) -> f64 {
+    if since_m < 0.0 { return 0.0; }
+    let span_m = round(lease_up_years(class_str(rec) == "multifamily") * 12.0);
+    clamp(2.0 - since_m / span_m, 0.0, 1.0)
+}
+/// Months since the building opened (999: no clock), as assetValue and incomeValueAsIs read it.
+fn since_m(rec: &ParcelRecord, e: &Econ) -> f64 {
+    match e.m { Some(m) if truthy(rec.yearBuilt.0) => round((T::START_YEAR + m.0 / 12.0 - rec.yearBuilt.0) * 12.0), _ => 999.0 }
+}
+
+/// wreckCost (proforma.ts)
+pub fn wreck_cost(bldg_area: f64, cost_idx: f64) -> f64 {
+    if bldg_area > 0.0 { round(max(60_000.0, bldg_area * 14.0 * cost_idx)) } else { 0.0 }
+}
+/// landAppraisalFloor(rec, econ, weight, clearing)
+pub fn land_appraisal_floor(lp: &LandPx, rec: &ParcelRecord, e: &Econ, w: f64, clearing: f64) -> f64 {
+    let land = lp.value(rec);
+    let w = clamp(w, 0.0, 1.0);
+    let to_clear = if !is_land(rec) && rec.bldgArea.0 > 0.0 { wreck_cost(rec.bldgArea.0, e.costIdx.0) + clearing } else { 0.0 };
+    max(0.0, land - (1.0 - w) * to_clear)
+}
+
+/// leaseUpMarkAt with no `filled` and no `forgoneIn` (the unowned record's)
+pub fn lease_up_mark_at(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, since: f64, let_share: f64, cap_no_roll: f64, cond_idx: Option<f64>) -> Option<f64> {
+    if !truthy(rec.bldgArea.0) || since < 0.0 || !(lease_up_weight(rec, since) > 0.0) { return None; }
+    let apt = class_str(rec) == "multifamily";
+    let stab_occ = stabilised_occupancy(rec, e);
+    let gap = clamp(stab_occ - let_share, 0.0, 1.0);
+    if !(gap > 0.0) || !(stab_occ > 0.0) { return None; }
+    let gap_frac = gap / stab_occ;
+    let span_y = lease_up_years(apt);
+    let f = clamp(let_share / stab_occ, 0.0, 1.0);
+    let along = if f <= 0.2 { 0.0 } else { span_y * pow((f - 0.2) / 0.8, 1.0 / 0.75) };
+    let left = max(0.0, span_y - along);
+    let tax_load = tax_rate(e) * tax_borne_share(rec);
+    let stab = noi_yr(rec, e, condition, true, cond_idx) / (cap_no_roll + tax_load);
+    if !(stab > 0.0) { return None; }
+    let vacant_sf = gap * lots::rentable_sf(rec);
+    let ti_psf = match class_str(rec) { "office" => 32.0, "retail" => 22.0, "industrial" => 5.0, _ => 7.0 };
+    let lc_psf = if apt { 0.0 } else { market_rent_psf_yr(rec, e, condition, cond_idx) * 6.0 * 0.045 };
+    let fill = vacant_sf * (ti_psf * e.costIdx.0 + lc_psf);
+    let forgone = stab * (cap_no_roll + tax_load) * gap_frac * left * 0.5;
+    Some(max(lp.value(rec), stab - fill - forgone))
+}
+
+/// stabilisedIncome
+fn stabilised_income(rec: &ParcelRecord, e: &Econ, condition: &str, cap_y: f64, cond_idx: Option<f64>) -> f64 {
+    let noi_now = noi_yr(rec, e, condition, false, cond_idx);
+    // (`!econ.cityVac` never holds: the typed market always has it)
+    let noi_nat = noi_yr(rec, e, condition, true, cond_idx);
+    let gap = noi_nat - noi_now;
+    if !(gap.abs() > 0.0) { return noi_now / cap_y; }
+    let rc = log(1.0 + cap_y);
+    let use_ = if is_land(rec) { "office" } else { class_str(rec) };
+    if gap < 0.0 {
+        let yrs = tab(T::LEASE_TERM_M, use_) / 24.0;
+        return noi_nat / cap_y - gap * (1.0 - exp(-rc * yrs)) / rc;
+    }
+    noi_nat / cap_y - lease_up_loss_pv(rec, e, use_, gap, cond_idx)
+}
+/// leaseUpLossPv
+fn lease_up_loss_pv(rec: &ParcelRecord, e: &Econ, use_: &str, gap: f64, cond_idx: Option<f64>) -> f64 {
+    if !(gap > 0.0) { return 0.0; }
+    let to_let_m = mkt::lease_up_months_of(e, use_, 0.0, 0.0, rent::score_vac_of(e, use_, rent::overall_score(rec, e, Some(use_), cond_idx)), false);
+    gap * to_let_m / 12.0
+}
+
+/// incomeValueAsIs
+pub fn income_value_as_is(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
+    if is_land(rec) || !truthy(rec.bldgArea.0) { return 0.0; }
+    let cap_y = cap_rate_for(rec, e, condition, cond_idx) / 100.0 + tax_rate(e) * tax_borne_share(rec);
+    let mut lease_adj = 0.0;
+    let street = e.streetRolls.as_ref().and_then(|m| m.get(&rec.bbl));
+    match (street, e.m) {
+        (Some(street), Some(em)) => {
+            let em = em.0;
+            let mut mkt_rent: Vec<(&str, f64)> = Vec::new();
+            for t in &street.t {
+                let use_ = t.r#use.map_or("office", |u| u.as_str());
+                let m = match mkt_rent.iter().find(|(k, _)| *k == use_) {
+                    Some((_, v)) => *v,
+                    None => { let v = rent::use_rent_psf_yr(rec, e, condition, use_, cond_idx); mkt_rent.push((use_, v)); v }
+                };
+                let yrs = max(0.0, (t.endM.0 - em) / 12.0);
+                if !(yrs > 0.0) || !(m > 0.0) { continue; }
+                let annuity = (1.0 - pow(1.0 + cap_y, -yrs)) / cap_y;
+                lease_adj += t.sf.0 * (t.rentPsf.0 - m) * annuity;
+                if let Some(fu) = t.freeUntilM { if fu.0 > em { lease_adj -= t.rentPsf.0 * t.sf.0 * ((fu.0 - em) / 12.0); } }
+            }
+        }
+        _ => if let Some(ipr) = &e.inPlaceReal {
+            let cpi_now = max(0.35, e.cpi.map_or(1.0, |x| x.0));
+            for u in lots::uses(rec) {
+                let sf = lots::use_rentable_sf(rec, &u);
+                let spot = match e.effRentIdx.as_ref().and_then(|m| m.get(&u)) { Some(v) => v.0, None => e.rentIdx.get(&u).map_or(f64::NAN, |v| v.0) };
+                let roll = ipr.get(&u).map_or(0.0, |v| v.0) * cpi_now;
+                if !(sf > 0.0) || !(spot > 0.0) || !(roll > 0.0) { continue; }
+                let gap_psf = rent::use_rent_psf_yr(rec, e, condition, &u, cond_idx) * (roll / spot - 1.0);
+                let yrs = tab(T::LEASE_TERM_M, &u) / 24.0;
+                let annuity = (1.0 - pow(1.0 + cap_y, -yrs)) / cap_y;
+                lease_adj += sf * rent::use_occupancy(rec, e, &u, false) * gap_psf * annuity;
+            }
+        },
+    }
+    let income = max(0.0, stabilised_income(rec, e, condition, cap_y, cond_idx) + lease_adj);
+    let since = since_m(rec, e);
+    let as_is = lease_up_mark_at(lp, rec, e, condition, since, occupancy(rec, e), cap_rate_for(rec, e, condition, cond_idx) / 100.0, cond_idx);
+    match as_is { None => income, Some(a) => income + lease_up_weight(rec, since) * max(0.0, a - income) }
+}
+
+/// assetValue: the street's value of a parcel
+pub fn asset_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
+    let land = lp.value(rec);
+    if is_land(rec) || !truthy(rec.bldgArea.0) { return land; }
+    let since = since_m(rec, e);
+    max(income_value_as_is(lp, rec, e, condition, cond_idx), land_appraisal_floor(lp, rec, e, lease_up_weight(rec, since), 0.0))
+}

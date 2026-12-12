@@ -529,6 +529,33 @@ the month much. So:
   null as absent, as every replay so far has; a stored null there is a NaN
   the TypeScript wrote, and the question is left for when it is met.
 
+- **The land price and the building's value on the typed state** (the PR
+  after): `land.rs` crosses the typed market and lot into the phase-1 land
+  kernel exactly as landRs.ts `landMarketRs` / `landRecRs` lay them out,
+  refusing what they refuse (a null, NaN or infinity in what crosses), so
+  value.ts `landPsfNow` and `landValue` need no TypeScript (reader `landAll`).
+  `value.rs` ports value.ts `noiYr` (a building's), `capRateFor`,
+  `locRiskPremium`, `incomeValueAsIs` (both lease adjustments: the street's
+  own roll and the in-place index), `leaseUpMarkAt` (an unowned record's),
+  `leaseUpWeight`, `landAppraisalFloor`, `assetValue`, `occupancy`,
+  `marketRentPsfYr`, `taxBorneShare` and proforma.ts `wreckCost` (reader
+  `valueAll`). The phase-1 kernel's own copies of some of these (on its own
+  market layout) are left as they are. A refused market or lot has no price
+  in Rust; no replay met one. One ambiguity carried from the typed state: a
+  per-class number stored as null and one stored as NaN both read as NaN,
+  where landRs.ts takes `filedAt`'s null as 0 and refuses a NaN; no replay
+  met either. This unblocks streetRolls.ts `syncStreetRolls` (leasing.ts
+  `streetLease` assesses the building), sim.ts `windDownFund` and the firms.
+  `street.rs` ports `syncStreetRolls` itself, with `syncFlats`, the firms'
+  identities (`ensureFirm`, `indOfTrade`, `lvlNow`, `rentSpw`,
+  `firmNeedNow`), `toSeekers`, `movePreleasedIn` and leasing.ts
+  `streetLease`, `minLettableSf`, `tenantExpensePsfYr` and the deposit; the
+  PREP pre-lets deliveries on letters of every shape, takes buildings off the
+  street and brings sold ones back with their books. Not ported:
+  `growOpeningStreet`, which runs only when the town is founded. A lease
+  field that is NaN (a jittered letter with no rent) is kept as the
+  TypeScript keeps it, not dropped.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

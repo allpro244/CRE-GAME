@@ -37,7 +37,7 @@
 // advance, widen the spread and tighten coverage, so each buyer's capital
 // stack carries more of its own expensive equity, so it pays less. Nothing
 // here says "spreads widen in a crunch".
-import { noteApprCheck, rawMarketAppraisal, assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf, useRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, residualSchemeLive, hiddenFromStreet, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr, leaseUpGapNoiYr, stabilisedOccupancy, rentableSf, scoreVacOf, locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M, vacantPossessionCost, remainingAbatement, BUYOUT_PREMIUM, occupancy, streetCondition, streetCondIdxAt, condIdxForGrade, type Disclosure } from "./value";
+import { noteApprCheck, rawMarketAppraisal, assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf, useRentPsfYr, apprRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, residualSchemeLive, hiddenFromStreet, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr, leaseUpGapNoiYr, stabilisedOccupancy, rentableSf, scoreVacOf, locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M, vacantPossessionCost, remainingAbatement, BUYOUT_PREMIUM, occupancy, streetCondition, streetCondIdxAt, condIdxForGrade, type Disclosure } from "./value";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { ApprIndex, BuiltClass, CapPrint, CapRead, Condition, Econ, GameState, Listing, Rival } from "./types";
 import { CAP_PLAN_RATE, START_YEAR } from "./types";
@@ -212,7 +212,9 @@ function streetLoan(s: GameState, rec: ParcelRecord, cond: Condition, condIdx: n
  * scaled by how fast this building wears; capPlanBillMo). `month` dates the
  * building's age. One reading for a standing building and a finished scheme.
  */
-export function upkeepOf(rec: ParcelRecord, e: Econ, c: Condition, q: number | undefined, month: number): { leaseCap: number; cx: number } {
+export function upkeepOf(rec: ParcelRecord, e: Econ, c: Condition, q: number | undefined, month: number,
+  /** a standing building reads its own rent (apprRentPsfYr); a scheme not yet built, the model's */
+  standing = true): { leaseCap: number; cx: number } {
   const k = rec.class as BuiltClass;
   let leaseCap = 0;
   for (const u of uses(rec)) {
@@ -220,7 +222,7 @@ export function upkeepOf(rec: ParcelRecord, e: Econ, c: Condition, q: number | u
     if (p === undefined) continue;
     const sf = useRentableSf(rec, u);
     if (!(sf > 0)) continue;
-    const rent = useRentPsfYr(rec, e, c, u, q);
+    const rent = (standing ? apprRentPsfYr : useRentPsfYr)(rec, e, c, u, q);
     const [lo, hi] = TI_ASK[u] ?? TI_ASK.office;
     const ci = e.costIdx ?? 1;
     const base = RENT_BASE[u];
@@ -250,7 +252,7 @@ export interface Upkeep { leaseShare: number; load: number; locG: number; /** th
 export function schemeUpkeep(e: Econ, asBuilt: ParcelRecord, stabNoi: number, month: number): Upkeep {
   const rec = { ...asBuilt, yearBuilt: START_YEAR + Math.floor(month / 12) } as ParcelRecord;
   const k = rec.class as BuiltClass;
-  const { leaseCap, cx } = upkeepOf(rec, e, "good", undefined, month);
+  const { leaseCap, cx } = upkeepOf(rec, e, "good", undefined, month, false);
   const loc = locRiskPremium(e, rec, k);
   return {
     leaseShare: stabNoi > 0 ? Math.min(1, leaseCap / stabNoi) : 0,
@@ -377,7 +379,7 @@ export function dealView(
       const sfU = useRentableSf(rec, u);
       if (!(sfU > 0)) continue;
       const occU = "occ" in inP ? inP.occ : useOccupancy(rec, e, u, true);
-      clearing += sfU * occU * useRentPsfYr(rec, e, c, u, q) * (LEASE_TERM_M[u] / 2 / 12) * BUYOUT_PREMIUM;
+      clearing += sfU * occU * apprRentPsfYr(rec, e, c, u, q) * (LEASE_TERM_M[u] / 2 / 12) * BUYOUT_PREMIUM;
     }
   }
   return { rec, bbl, k, cond: c, condIdx: q, noiPre, stabPre, vacGap, toLetY, roll, tau, leaseCap, cx, catchUp, debtA, debtCap, rd: q1.ratePct, rdCurve, prod, land: landValue(rec, e), locPrem: loc.prem, locG: loc.g, occ: "occ" in inP ? inP.occ : occupancy(rec, e), clearing, ...(abate > 0 ? { abate } : {}) };

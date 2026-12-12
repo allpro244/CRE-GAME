@@ -253,33 +253,36 @@ const ALL = {
     if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__piStat ?? {}));
     return [nums, words];
   },
-  // the firms' plans for a building's use too (plans.ts planValues: reposition and occupy beside the income plans;
-  // converting and tearing down are taken off the minds, not yet ported): every fifth building on the street's view,
-  // an outsider's and a worn one's, every living firm, three askers
+  // the firms' plans for a building's use and a lot's (plans.ts planValues: reposition, occupy and tearing down
+  // beside the income plans, and building on a lot; converting and banking land are taken off the minds, not yet
+  // ported): every fifth lot, a building on the street's view, an outsider's and a worn one's, every living firm,
+  // three askers
   planUse: (s) => {
     const nums = [], words = [], bbls = Object.keys(parcels);
     const live = (s.rivals ?? []).filter((r) => r.failedM === undefined).map((r) => {
       const m = E.mindOf(s, r);
-      return { ...r, mind: { ...m, box: { ...m.box, plans: m.box.plans.filter((p) => p !== "convert" && p !== "redevelop") } } };
+      const box = { ...m.box, plans: m.box.plans.filter((p) => p !== "convert" && p !== "land_bank"), land: m.box.land === "to_bank" ? "never" : m.box.land };
+      return { ...r, mind: { ...m, box } };
     });
     let j = 0;
     for (let bi = 2; bi < bbls.length; bi += 5) {
       const b = bbls[bi], rec = E.resolveRec(parcels, s, b);
-      if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
+      if (!rec) continue;
+      const isLand = rec.class === "land" || !(rec.bldgArea > 0);
       const px = 1e6 + rec.bldgArea * 150, way = j++ % 3;
-      const v = way === 1 ? E.asOutsider(() => E.dealView(s, rec, b, px)) : way === 2 ? E.dealView(s, rec, b, px * 0.5, "worn", 0.4) : E.dealView(s, rec, b, px);
-      if (!v) continue;
+      const v = isLand ? null : way === 1 ? E.asOutsider(() => E.dealView(s, rec, b, px)) : way === 2 ? E.dealView(s, rec, b, px * 0.5, "worn", 0.4) : E.dealView(s, rec, b, px);
+      if (!isLand && !v) continue;
       live.forEach((r, i) => {
         const kind = (i + j) % 3;
         const o = kind === 0 ? {} : kind === 1 ? { owner: true, heldM: 12 * (i % 5), endM: i % 2 ? s.month + 30 + 12 * (i % 4) : undefined }
-          : { exitPx: v.stabPre * 11, endM: s.month + 36 };
+          : { exitPx: (v?.stabPre ?? 1e6) * 11, endM: s.month + 36 };
         const pv = E.planValues(s, parcels, r, rec, v, o);
         nums.push(pv.length);
         for (const p of pv) {
           const I = p.inputs;
           words.push(p.plan, p.label, I.basis);
-          nums.push(p.value, I.target, I.ltv, I.rate, I.years ?? -1, I.growth, I.letMonths, I.capex, I.noi, I.exitCap ?? -1);
-          if (process.env.RS_STAT) { const t = (globalThis.__puStat ??= {}); t[p.plan] = (t[p.plan] ?? 0) + 1; }
+          nums.push(p.value, I.target, I.ltv, I.rate, I.years ?? -1, I.growth, I.letMonths, I.capex, I.noi, I.exitCap ?? -1, I.margin ?? -1, I.build ?? -1);
+          if (process.env.RS_STAT) { const t = (globalThis.__puStat ??= {}); t[p.plan] = (t[p.plan] ?? 0) + 1; if (isLand) t.lot = (t.lot ?? 0) + 1; }
         }
       });
     }
@@ -871,7 +874,14 @@ const PREP = {
       if (!m) continue;
       if (rand() < 0.4) m.box.plans.push("reposition");
       if (rand() < 0.3) m.box.plans.push("occupy");
+      if (rand() < 0.4) m.box.plans.push("redevelop");
+      if (rand() < 0.4) m.box.land = ["never", "to_build", "to_bank"][Math.floor(rand() * 3)];
+      if (rand() < 0.4) m.build = ["none", "to_sell", "to_hold", "own_use"][Math.floor(rand() * 4)];
+      if (rand() < 0.3) m.edge.buildCost = 0.85 + rand() * 0.2;
     }
+    // landmarks and ground leases, which no one may clear
+    const bbls = Object.keys(parcels);
+    for (let i = 0; i < 30; i++) { const b = bbls[Math.floor(rand() * bbls.length)]; if (rand() < 0.5) (x.landmarks ??= {})[b] = x.month; }
   },
   // the loan book's jitter; rows in arrears, defaulted and flagged, covenants tripped and clean, land paper,
   // extensions on deeds, quarter ends and Januaries

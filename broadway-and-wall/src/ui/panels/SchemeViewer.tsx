@@ -35,6 +35,8 @@ export default function SchemeViewer({ height = 300, hold = false, scheme }: {
     sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; skyEnv: THREE.Texture;
     world: THREE.Group; lit: THREE.Group; model: SchemeModel | null; mats: Map<THREE.Material, THREE.Material>;
     view: View; target: THREE.Vector3; dirty: boolean; raf: number;
+    /** the building's height the camera was last framed on (m) */
+    framedH?: number;
   } | null>(null);
   const [status, setStatus] = useState<"ok" | "nomap" | "nolot" | "nogl">("ok");
   const [spin, setSpin] = useState(true);
@@ -186,7 +188,14 @@ export default function SchemeViewer({ height = 300, hold = false, scheme }: {
       r.hemi.color.copy(m.sky.sky); r.hemi.groundColor.copy(m.sky.ground); r.hemi.intensity = m.sky.intensity;
       r.target.set(0, 0, m.height * 0.42);
       // (a box taller than it is wide sees less to either side: stand further back in proportion)
-      if (first) r.view.dist = Math.max(55, m.height * 2.1 + span * 0.6) * Math.max(1, 0.85 / (r.camera.aspect || 1));
+      // FRAMED ON THE BUILDING, and framed again when it changes size by a
+      // quarter or more: a 37-floor scheme brought down to 7 floors was left
+      // as a speck in the distance the tall one needed (DESIGN_PANEL_PLAN D2)
+      const fh = r.framedH ?? 0;
+      if (first || !(fh > 0) || Math.abs(m.height - fh) / fh > 0.25) {
+        r.view.dist = Math.max(55, m.height * 2.1 + span * 0.6) * Math.max(1, 0.85 / (r.camera.aspect || 1));
+        r.framedH = m.height;
+      }
       setBuilt({ h: m.height });
       r.dirty = true;
     };

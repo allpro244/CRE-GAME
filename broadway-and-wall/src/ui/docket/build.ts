@@ -282,15 +282,16 @@ export function buildDocket(
     const subject = n.bbl ?? bblIn(n.text);
     const mine = !!subject && !!game.holdings[subject];
     // THE DESK IS FOR WHAT IS YOURS OR WANTS AN ANSWER (UI clean-up, 2026-11).
-    // The city's own news, other firms' trades included, is on the Tape one
-    // click away; a first look you are offered has its own row above.
+    // The city's own news, other firms' trades included, is not a desk item
+    // (the Tape page that carried it was removed, 2026-12-12; the closed
+    // sales are under Books, All sales); a first look you are offered has
+    // its own row above.
     if (!mine) return;
     items.push({
       key,
       cat: n.kind === "deal" ? "deals" : mine ? "assets" : "world",
       title: n.text,
       bbl: subject,
-      ...(subject ? {} : { page: "news" as Page }),
     });
   });
 

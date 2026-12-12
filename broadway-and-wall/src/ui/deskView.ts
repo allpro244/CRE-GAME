@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 /**
  * WHICH VIEW OF A DESK A LINK FROM SOMEWHERE ELSE WANTED.
  *
- * A page's view (Players → The street, Markets → Office, Tape → Prints) is
+ * A page's view (Players → The street, Markets → Office) is
  * state inside the page component, and the component does not exist until
  * `setPage` mounts it — so a caller cannot set the view directly. This is the
  * handoff: the link drops a view name against a page, the page reads it in its

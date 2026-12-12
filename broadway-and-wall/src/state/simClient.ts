@@ -42,14 +42,26 @@ let where: "worker" | "ahead" | "page" | "none" = "none";
 let waited = 0;
 /** Helper shards the month's workers report answered (state/simWorker.ts `helped`), the most any lane has said. */
 let helped = 0;
+/** Which engine the month's worker says it runs: "ts", or "rs <version>" under `?engine=rs` (RUST_PORT_PLAN.md). */
+let engineName = "ts";
 /** Where the last month was closed: in the sim worker, ahead of time in the second worker, on the page, or none yet. */
 export const simWhere = () => where;
-if (typeof window !== "undefined") (window as unknown as { __sim?: { where: () => string; waited: () => number; helpers: () => number; helped: () => number } }).__sim = { where: simWhere, waited: () => waited, helpers: () => helperPool?.length ?? 0, helped: () => helped };
+if (typeof window !== "undefined") (window as unknown as { __sim?: { where: () => string; waited: () => number; helpers: () => number; helped: () => number; engine: () => string } }).__sim = { where: simWhere, waited: () => waited, helpers: () => helperPool?.length ?? 0, helped: () => helped, engine: () => engineName };
 
 function flagOff(name: string): boolean {
   try { return new URLSearchParams(location.search).get(name) === "off"; } catch { return false; }
 }
 const workerOff = () => flagOff("simworker");
+/** `?engine=rs`: the sim workers run the ported pieces in the Rust engine (off by default; engine/engineSwitch.ts). */
+function engineRsAsked(): boolean {
+  try { return new URLSearchParams(location.search).get("engine") === "rs"; } catch { return false; }
+}
+/** A sim worker, told which engine to run before anything else. */
+function newSimWorker(): Worker {
+  const w = new SimWorker();
+  if (engineRsAsked()) w.postMessage({ type: "engine", rs: true } satisfies SimRequest);
+  return w;
+}
 let seq = 0;
 // which parcel table a worker holds, by identity; a new town re-sends it
 const towns = new WeakMap<ParcelTable, number>();
@@ -92,7 +104,7 @@ function helpersFor(w: Worker): void {
     const n = helperCount();
     for (let i = 0; i < n; i++) {
       try {
-        const h = new SimWorker();
+        const h = newSimWorker();
         // a helper that fails is simply not there: the month's worker stops asking it when it goes quiet
         h.onerror = (e) => { e.preventDefault?.(); };
         helperPool.push(h);
@@ -113,12 +125,13 @@ function getWorker(lane: Lane = main): Worker | null {
   if (lane.w !== undefined) return lane.w;
   if (typeof Worker === "undefined" || workerOff() || (lane === ahead && flagOff("simahead"))) { lane.w = null; return null; }
   try {
-    const w = new SimWorker();
+    const w = newSimWorker();
     w.onmessage = (e: MessageEvent<SimReply>) => {
       const p = lane.waiting.get(e.data.id);
       if (!p) return;
       lane.waiting.delete(e.data.id);
       if (e.data.helped !== undefined) helped = Math.max(helped, e.data.helped);
+      if (e.data.engine !== undefined) engineName = e.data.engine;
       if (e.data.err) p.fail(new Error(e.data.err));
       else p.ok(e.data);
     };

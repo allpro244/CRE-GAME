@@ -86,8 +86,9 @@ for (const [ui, idleMs, shell] of [["classic", WAIT_MS, ".siderail"], ["next", M
   await send("Page.navigate", { url: "about:blank" });
   await send("Storage.clearDataForOrigin", { origin: "file://", storageTypes: "all" });
   await sleep(300);
-  // classic opens with two helper cores (state/simClient.ts helpersFor; option 2 step 1)
-  await send("Page.navigate", { url: pathToFileURL(PLAYABLE).href + "?ui=" + ui + (ui === "classic" ? "&helpers=2" : "") });
+  // classic opens with two helper cores (state/simClient.ts helpersFor; option 2 step 1);
+  // next with the Rust engine switched on (?engine=rs, RUST_PORT_PLAN.md: the WebAssembly loads in the sim workers)
+  await send("Page.navigate", { url: pathToFileURL(PLAYABLE).href + "?ui=" + ui + (ui === "classic" ? "&helpers=2" : "&engine=rs") });
 
   // the setup screen, then a new game started on it
   const t0 = Date.now();
@@ -133,6 +134,11 @@ for (const [ui, idleMs, shell] of [["classic", WAIT_MS, ".siderail"], ["next", M
     const helped = (await send("Runtime.evaluate", { expression: "window.__sim?.helped?.() ?? 0", returnByValue: true }))?.result?.value ?? 0;
     if (!(helped >= 2)) done(1, `playable-loads: FAIL (${ui}) — the helpers started but answered ${helped} shard(s) of the month's land prices`);
   }
-  results.push(`${ui}: setup in ${setupS} s`);
+  // THE ENGINE THE MONTH RAN ON: TypeScript by default, Rust's WebAssembly
+  // loaded in the sim worker under ?engine=rs (a worker whose WebAssembly
+  // failed to load would have failed the month above)
+  const engine = (await send("Runtime.evaluate", { expression: "window.__sim?.engine?.() ?? 'none'", returnByValue: true }))?.result?.value ?? "none";
+  if (ui === "classic" ? engine !== "ts" : !/^rs \d/.test(engine)) done(1, `playable-loads: FAIL (${ui}) — the month's worker runs engine "${engine}"`);
+  results.push(`${ui}: setup in ${setupS} s, engine ${engine}`);
 }
-done(0, `playable-loads: ok — ${results.join(", ")}; no exception through a new game in either interface, the month ran in the sim worker (classic: with two helper cores)`);
+done(0, `playable-loads: ok — ${results.join(", ")}; no exception through a new game in either interface, the month ran in the sim worker (classic: with two helper cores; next: with the Rust engine loaded)`);

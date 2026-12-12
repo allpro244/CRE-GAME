@@ -228,11 +228,12 @@ export default function TopBar() {
     return {
       standing, dRank, due,
       nw, cf, occ, vacDpp, line, counts, linePrev, lineWhy, monthOut,
+      noDeeds: Object.keys(deferredGame.holdings ?? {}).length === 0 && Object.keys(deferredGame.developments ?? {}).length === 0,
       dNw, nwSpark, dCf, dCfSince, dRateBp,
     };
   }, [deferredGame, deferredPrev]);
   const {
-    nw, cf, occ, vacDpp, line, counts, linePrev, lineWhy, monthOut, dNw, dCf, dCfSince, dRateBp, standing, dRank, due,
+    nw, cf, occ, vacDpp, line, counts, linePrev, lineWhy, monthOut, noDeeds, dNw, dCf, dCfSince, dRateBp, standing, dRank, due,
   } = vitals;
 
   // WHICH TOWN IS NOT ASKED HERE ANY MORE. The island, the size and the
@@ -413,7 +414,7 @@ export default function TopBar() {
                 for the second, in plain sight. Two tiles, one question each:
                 what do I have, and what more can I borrow tonight. */}
             <Stat label="Cash" value={usd(game.cash)} n={game.cash} bad={game.cash < 0} w={72} keep
-              title="Firm cash (GP). Excludes fund vehicle cash." />
+              title={`Cash in your firm's own account: what you can spend today on a deposit, a cheque at closing or the month's bills.${game.fund && !game.fund.settled ? " Your fund's cash is separate (Fund cash): it is your investors' money, for the fund's deals." : ""}`} />
             {(line > 0 || (game.loc?.balance ?? 0) > 0) && (() => {
               const drawn = game.loc?.balance ?? 0;
               const left = Math.max(0, line - drawn);
@@ -438,11 +439,12 @@ export default function TopBar() {
             })()}
             {game.fund && !game.fund.settled && (
               <Stat
-                label="Vehicle"
+                // "VEHICLE" read as nothing to a player (playtest I6): it is the fund's own cash
+                label="Fund cash"
                 value={usd(game.fund.cash)}
                 w={88}
                 keep
-                title={`Fund cash (LP). Called ${(game.fund.called / 1e6).toFixed(1)}M · uncalled ${(game.fund.uncalled / 1e6).toFixed(1)}M.`}
+                title={`Cash in your fund: your investors' money, held apart from the firm's and spent only on the fund's deals. Investors have paid in ${usd(game.fund.called)} so far; ${usd(game.fund.uncalled)} more is committed and can be called.`}
               />
             )}
             {/* THE NUMBER THAT ANSWERS A CLICK. Net worth moves every month for
@@ -462,7 +464,7 @@ export default function TopBar() {
                 n={nw}
                 w={80}
                 keep
-                title={`Cash + property − debt − deposits + CIP + notes = ${usd(nw)}. Click for attribution.`}
+                title={`What the firm is worth: cash, plus your buildings at their appraisals, plus work in progress and notes you hold, less every loan and the tenants' deposits you hold = ${usd(nw)}. Click to see what moved it.`}
                 onClick={toggleNwPop}
                 expanded={nwOpen}
                 delta={dNw !== null ? (
@@ -510,8 +512,10 @@ export default function TopBar() {
             <span className="vital-pair">
               <Stat
                 label="CF / yr"
-                value={usd(cf * 12)}
-                bad={cf < 0}
+                // A FIRM WITH NO DEEDS (playtest I6): its cash flow is the office's
+                // overhead and nothing else; red there said "act" with nothing to act on.
+                value={noDeeds ? "G&A only" : usd(cf * 12)}
+                bad={cf < 0 && !noDeeds}
                 keep
                 w={72}
                 delta={dCf !== null ? (
@@ -522,7 +526,9 @@ export default function TopBar() {
                     title={`Change vs ${dCfSince !== null ? monthLabel(dCfSince) : "last month"}`}
                   />
                 ) : null}
-                title={`NOI − debt service (mortgage, mezz, construction, facility, line) − G&A. ${usd(cf)}/mo.`}
+                title={noDeeds
+                  ? `You own no buildings yet, so the only cash flow is the firm's overhead (G&A): ${usd(-cf * 12)} a year, ${usd(-cf)} a month.`
+                  : `What the firm keeps in a year at this month's pace: the buildings' rent after their running costs (NOI), less every loan payment (mortgages, mezzanine, construction, the line) and the firm's overhead (G&A). ${usd(cf)} this month.`}
               />
             </span>
             {/* THE NEXT CLOCK — see ui/nextDue.ts. Never shed: in a game of
@@ -553,7 +559,7 @@ export default function TopBar() {
               drop={2}
               w={64}
               title={occ !== null
-                ? `Leased / leasable sf, operated buildings (excl. ground leases).`
+                ? `The share of your buildings' lettable space that is let (land you lease out to a builder is not counted).`
                 : "Portfolio occupancy"}
             />
             )}

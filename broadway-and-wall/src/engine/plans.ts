@@ -681,6 +681,26 @@ function marginAt(s: GameState, r: Rival, m: FirmMind, rA: number, f: Finished):
   return (1 + margin) * own / Math.max(0.01, f.exitYield) - 1;
 }
 
+/**
+ * THE GROWTH A FIRM UNDERWRITES ON A BUILDING IT HOLDS, as a level rate a
+ * year: the contract bump and inflation over it (underwrittenGrowthPct) plus
+ * its own decaying belief about the class and the submarket (growthBelief),
+ * turned into the level growth that gives the same Gordon value at the
+ * building's yield — the same reading builderMargin makes of what it builds.
+ * The leverage test reads it: borrowed money is put to work at the
+ * property's total return, going-in yield plus growth, and leverage is
+ * positive when that beats the coupon [S: Geltner & Miller, Commercial Real
+ * Estate Analysis and Investments, ch. 13, E[r_E] = E[r_P] + LR(E[r_P] - r_D)].
+ */
+export function heldGrowth(s: GameState, r: Rival, rec: ParcelRecord, yieldNow: number): number {
+  const gBase = underwrittenGrowthPct(s.econ) / 100;
+  if (rec.class === "land" || rec.class === "house") return gBase;
+  const k: BuiltClass = rec.class;
+  const m = mindOf(s, r);
+  const y0 = Math.max(0.01, yieldNow);
+  return gBase + (y0 / (y0 + GROWTH_DECAY)) * growthBelief(s, r, m, k, locRiskPremium(s.econ, rec, k).g);
+}
+
 // --------------------------------------------------------------- the plans
 
 function label(plan: PlanKind, s: GameState, inp: PlanInputs): string {

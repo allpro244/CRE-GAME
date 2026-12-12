@@ -32,7 +32,7 @@
 import { capitalRow, poolOf, ensureMinds, founding, mindOf, sourceOf, deedEndM, deedHeldM, fundVintageM, horizonOf, refreshHorizon, type CapitalSource, type FirmMind, foundMind, retireAndLog, successorTeam, RETIRE_AGE, type Person } from "./firmMind";
 import { listWindDownPackage } from "./portfoliosale";
 import { apportion, cbpFirms, CLASS_OCC, dealDeeds, FIRM_KINDS, townTarget, type FirmKind, type TownDeed, type TownTarget } from "./composition";
-import { firmLimit, builderMargin, planValues, repositionWork, boxAdmits, underwrittenNoi1 } from "./plans";
+import { firmLimit, builderMargin, planValues, repositionWork, boxAdmits, underwrittenNoi1, heldGrowth } from "./plans";
 import { noteUnderwriting } from "./dealReview";
 import { drawRivalRaise, poolLeft, investorPool, PITCH_MULT, INVESTOR_TYPES, type InvestorSource, openSources, pitchAppeal, commitDealPartners, networkAfterDeal } from "./investors";
 import { FIELDS, rivalCapitalMult, type FieldChoice, type RivalCapital } from "./setup";
@@ -6504,8 +6504,9 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
     // (mind.ltvTarget), never over what the desk's refinance raises, and the
     // whole book stays under that target. It takes the cash out only when
     // that pays [D]:
-    //  - POSITIVE LEVERAGE: the new coupon is under the building's yield
-    //    (NOI / value), so the borrowed money earns more than it costs [S:
+    //  - POSITIVE LEVERAGE: the new coupon is under the building's total
+    //    return (NOI / value plus the growth the firm underwrites on it), so
+    //    the borrowed money earns more than it costs [S:
     //    the textbook test, Geltner & Miller, Commercial Real Estate Analysis
     //    and Investments, ch. 13];
     //  - THE GAIN COVERS THE TABLE: what the spread earns on the cash over the
@@ -6526,11 +6527,24 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
         const take = Math.min(head, bookRoom);
         const now = rowOn(s, r, bbl);
         const termY = now ? Math.max(0, now.maturityM - s.month) / 12 : 0;
-        const spread = noi / v - (now?.ratePct ?? Infinity) / 100;
-        if (take > 0 && now && spread > 0 && spread * take * termY > streetLoanCost(now, take, now.balance + take) && deskWithRoom(s, r.id, take)) {
+        // total return over the coupon: the yield plus the growth this firm
+        // underwrites on it (plans.ts heldGrowth), the same test the street's
+        // fund pitch reads (SPREAD_FULL). The yield alone left the leverage
+        // test failing on 45-74% of buildings from year 5 at a median spread
+        // of 0.5-1.4 points (PLAYTEST_ECONOMY.md, cashout-why.mjs), which is
+        // the going-in cap against the coupon, not the return a sponsor buys.
+        const spread = noi / v + heldGrowth(s, r, rec, noi / v) - (now?.ratePct ?? Infinity) / 100;
+        // THE CASH-OUT PAYS THE TABLE ON THE NEW MONEY ONLY (2026-12-12). The
+        // renewal above has already paid the refinance fee and points on what
+        // was owed (renewRow); a cash-out refinance is one loan with one set of
+        // fees, so what taking more adds is the points, the refinance fee and
+        // the cap on the extra dollars. It was charged the refinance fee on the
+        // whole new balance a second time, and the test counted it, so a
+        // take under about a third of the balance could not pay for itself.
+        if (take > 0 && now && spread > 0 && spread * take * termY > streetLoanCost(now, take, take) && deskWithRoom(s, r.id, take)) {
           const row = originateRow(s, r, bbl, take, v, noi, { klass: rec.class, condition: assetGrade(r, rec) });
           if (row) {
-            const cost = streetLoanCost(row, take, row.balance);
+            const cost = streetLoanCost(row, take, take);
             r.cash += take - cost;
             tagRivalDeed(s, r, "borrowed", take, bbl);
             tagRivalDeed(s, r, "debtSvc", cost, bbl);

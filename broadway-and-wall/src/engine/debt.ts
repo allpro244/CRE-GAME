@@ -890,9 +890,12 @@ export function underwritingStandards(s: GameState): number {
   // every month: banks' advances sat at 55-60% with 2-3x coverage in
   // ordinary years. Now the window is the index against its trailing mean.
   const window = clampSigned((ci - (s.econ.creditIdxMean ?? 1.0)) / 0.22);
-  // appetite runs 0-1.15: the whole street flush is +1, the street at 0.65 is −1
+  // appetite runs 0-1 (an ordinary year's credit at 1, lenders.ts): the whole
+  // street at its ordinary is +1, the street at half of it −1 — the shape it
+  // had over 0.65-1.15, moved with the appetite's top (1, not the old 1.15
+  // rail; LENDER_APPRAISAL_PLAN.md step 6)
   const app = s.bankApp ?? 0.9;
-  const balance = clampSigned((app - 0.90) / 0.25);
+  const balance = clampSigned((app - 0.75) / 0.25);
   // AND THE OUTLOOK, which is the reason loan officers give most. Asked why
   // they tightened, banks in the Fed's survey cite "a less favorable or more
   // uncertain economic outlook" ahead of their own capital or the market's

@@ -56,7 +56,7 @@ pub fn underwriting_standards(s: &GameState) -> f64 {
     let ci = e.creditIdx.0;
     let window = clamp_signed((ci - oo(e.creditIdxMean, 1.0)) / 0.22);
     let app = oo(s.bankApp, 0.9);
-    let balance = clamp_signed((app - 0.90) / 0.25);
+    let balance = clamp_signed((app - 0.75) / 0.25);
     let rise = nat_unemp_rise12(e);
     let outlook = clamp_signed(if rise > 0.0 { -rise / 0.01 } else { -rise / 0.02 });
     clamp_signed(0.45 * window + 0.25 * balance + 0.30 * outlook)
@@ -532,10 +532,15 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
         let c = l.capital.0;
         l.capital = JsNum(round(c + (l.book.0 * target - max(c, 0.0)) / 12.0 + max(0.0, -c) / 12.0));
     }
+    // what the desk earns on its capital against its parent's cost of equity (lenders.ts earns, step 6)
+    let nim = oo(l.bookYield, idx + spread) - max(0.0, oo(l.fundCost, 0.0) + oo(l.panicBps, 0.0));
+    let coe = (idx + T::get(T::EQUITY_BETA, kind).unwrap_or(0.5) * T::EQUITY_PREMIUM_PTS) / 100.0;
+    let eq_charge = if kind == "fund" { 0.0 } else { 100.0 * coe * target / max(0.5, 1.0 - tax) };
+    let earns = nim >= opex_of(kind) + expected_loss(l, "income") + eq_charge;
     let mut funded = false;
     let par = parent_of(&l.name);
     let parent_open = par.is_some() && (if kind == "conduit" { conduit_open } else if kind == "life" { true } else { nw >= 0.6 });
-    let under = par.is_some() && kind != "conduit" && l.capital.0 < target * max(0.0, l.book.0);
+    let under = par.is_some() && kind != "conduit" && l.capital.0 < target * max(0.0, l.book.0) && earns;
     if parent_open && (oo(l.parentCall, 0.0) > 0.0 || under) {
         let want = (target * (max(0.0, l.book.0) + oo(l.parentCall, 0.0)) - l.capital.0).ceil();
         if want > 0.0 {
@@ -553,16 +558,15 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     }
     let cr = capital_ratio(l);
     let raw = cr / max(0.01, target);
-    let nim = oo(l.bookYield, idx + spread) - max(0.0, oo(l.fundCost, 0.0) + oo(l.panicBps, 0.0));
-    let coe = (idx + T::get(T::EQUITY_BETA, kind).unwrap_or(0.5) * T::EQUITY_PREMIUM_PTS) / 100.0;
-    let eq_charge = if kind == "fund" { 0.0 } else { 100.0 * coe * target / max(0.5, 1.0 - tax) };
     let break_even = opex_of(kind) + expected_loss(l, "income") + eq_charge;
     let nim_fac = max(0.25, min(1.0, nim / max(0.1, break_even)));
     let stressed = if l.book.0 > 0.0 { (named.defaulted + 0.5 * named.watch) / l.book.0 } else { 0.0 };
     let watch_fac = max(0.4, min(1.0, 1.0 - 4.0 * max(0.0, stressed - 0.03)));
     let flow = if kind == "bank" { l.dep.as_ref().and_then(|d| d.flowYr).map_or(0.0, |v| v.0) } else { 0.0 };
     let liq_fac = max(0.5, min(1.0, 1.0 + 2.0 * min(0.0, flow + 0.05)));
-    l.appetite = JsNum(max(0.0, min(1.15, (raw - 0.55) / 0.45 * nim_fac * watch_fac * liq_fac * (if kind == "conduit" { max(0.25, min(1.0, nw)) } else { 1.0 }))));
+    // capital rations below target and is neutral above it; no cap (lenders.ts, step 6)
+    let cap_fac = max(0.0, min(1.0, (raw - 0.55) / 0.45));
+    l.appetite = JsNum(cap_fac * nim_fac * watch_fac * liq_fac * (if kind == "conduit" { max(0.25, min(1.0, nw)) } else { 1.0 }));
 
     if month % 12.0 == 0.0 && month > 0.0 {
         if let Some(y) = &l.incYr {
@@ -687,7 +691,7 @@ fn credit_window(s: &mut GameState) {
     for l in ls {
         let cap = held(l);
         w += cap;
-        a += cap * if l.failedM.is_some() { 0.0 } else { min(1.15, l.appetite.0) };
+        a += cap * if l.failedM.is_some() { 0.0 } else { l.appetite.0 };
     }
     let sys_app = if w > 0.0 { a / w } else { 0.0 };
     s.bankApp = Some(JsNum(fixed(sys_app, 3)));

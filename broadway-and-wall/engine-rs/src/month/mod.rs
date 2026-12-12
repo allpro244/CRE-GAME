@@ -28,6 +28,7 @@ pub mod lenders;
 pub mod quote;
 pub mod subject;
 pub mod owners;
+pub mod dealview;
 pub mod rent;
 pub mod market;
 pub mod nation;
@@ -44,7 +45,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -88,6 +89,33 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             return ret(&v);
         }
         // not a step: every lot's land price (value.ts landPsfNow) and value (landValue); NaN where it cannot cross
+        // not a step: the buyers' underwriting of every building the street reads off the market (propmarket.ts dealView)
+        "dealViewAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let e = &s.econ;
+            let m = land::market_of(e);
+            let lp = value::LandPx::new(e, m.as_ref());
+            let mut out: Vec<f64> = Vec::new();
+            for b in p.keys() {
+                let Some(r) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                if r.class == crate::state::types::AssetClass::Land || !(r.bldgArea.0 > 0.0) || !dealview::street_read(s, b) { continue; }
+                let px = 1e6 + r.bldgArea.0 * 150.0;
+                let vs = [(px, None, None, false, false, false), (px * 0.5, Some("worn"), Some(0.4), false, false, false),
+                    (px, None, None, true, false, false), (px, None, None, false, true, false), (px, None, None, false, false, true)];
+                for (pr, c, q, st, sb, nl) in vs {
+                    match dealview::deal_view(s, &lp, &r, b, pr, c, q, st, sb, nl) {
+                        None => out.push(-9.0),
+                        Some(v) => {
+                            let ci = crate::month::tables::COND_BANDS.iter().position(|g| g.0 == v.cond).map_or(-1.0, |i| i as f64);
+                            out.extend([ci, v.cond_idx, v.noi_pre, v.stab_pre, v.tau, v.lease_cap, v.cx, v.catch_up, v.debt_a,
+                                if v.debt_cap.is_finite() { v.debt_cap } else { 1e300 }, v.rd, v.prod, v.land, v.loc_prem, v.loc_g, v.occ, v.clearing, -7.0, -7.0, -7.0]);
+                            match &v.rd_curve { None => out.push(-1.0), Some(c) => { out.push(c.len() as f64); for (l, r) in c { out.extend([*l, *r]); } } }
+                        }
+                    }
+                }
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
         "holdersAll" => return lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
             let out: Vec<_> = p.keys().map(|b| owners::holder_of(s, p, &mut snap, b)).collect();

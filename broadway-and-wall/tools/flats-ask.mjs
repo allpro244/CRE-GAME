@@ -1,0 +1,37 @@
+// FLATS AT AN ASK OVER THE MARKET: buy blocks of flats, set each one's ask to
+// +0/+25/+50/+100% of the market, and watch occupancy, the city's flat vacancy,
+// and the rent the roll signs at against the market rent the file shows.
+//   CITY_SEEDS=1 SEED=0 MONTHS=36 node tools/flats-ask.mjs
+import * as E from "../test/.engine.mjs";
+import { loadCity } from "../test/city.mjs";
+
+const MONTHS = +(process.env.MONTHS ?? 36), seedIx = +(process.env.SEED ?? 0);
+const PCTS = [0, 25, 50, 100];
+const { parcels, bbls, adjacency, seed } = loadCity(seedIx, E.normalizeParcels);
+let g = E.newGame(seed, parcels);
+g = E.firstListings(g, parcels, bbls);
+g.cash = 5e8;
+const mine = [];
+for (const l of [...g.listings]) {
+  const r = E.resolveRec(parcels, g, l.bbl);
+  if (!r || !((E.mixOf(r).multifamily ?? 0) >= 0.5)) continue;
+  const b = E.buyListing(g, parcels, l.bbl, "cash", 1);
+  if (!b.err) { g = b.s; mine.push(l.bbl); }
+  if (mine.length >= 8) break;
+}
+mine.forEach((bbl, i) => { g.holdings[bbl].stance = E.askStanceOfPct(PCTS[i % PCTS.length]); });
+const row = (bbl) => {
+  const h = g.holdings[bbl], rec = E.resolveRec(parcels, g, bbl);
+  const mkt = E.useRentPsfYr(rec, g.econ, h.condition, "multifamily", h.condIdx);
+  const sf = E.useRentableSf(rec, "multifamily");
+  return { ask: E.askPctOfStance(h.stance), sf, occ: h.occ ?? 0, roll: (h.resRentPsf ?? 0) / mkt, mark: E.flatsMarkPsf(rec, g.econ, h) / mkt };
+};
+const cityVac = () => { const e = g.econ; return 1 - (e.occupied?.multifamily ?? 0) / Math.max(1, e.stock?.multifamily ?? 1); };
+console.log(`seed ${seedIx}: ${mine.length} blocks; city flats stock ${Math.round(g.econ.stock?.multifamily ?? 0)} sf`);
+for (let m = 0; m <= MONTHS; m++) {
+  if (m % 6 === 0) console.log(`m${String(m).padStart(3)} city flat vacancy ${(cityVac() * 100).toFixed(1)}%  ` + mine.map((b) => { const r = row(b); return `[+${r.ask}% ${Math.round(r.sf / 1000)}k occ ${Math.round(r.occ * 100)}% roll ${r.roll.toFixed(2)}]`; }).join(" "));
+  if (g.gameOver) g = { ...g, gameOver: null, cash: 5e8 };
+  g = E.advanceQuarter(g, parcels, bbls, adjacency);
+  g.cash = Math.max(g.cash, 1e8);
+  mine.forEach((bbl, i) => { if (g.holdings[bbl]) g.holdings[bbl].stance = E.askStanceOfPct(PCTS[i % PCTS.length]); });
+}

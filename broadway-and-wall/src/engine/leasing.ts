@@ -2533,10 +2533,10 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
         // option and reads the street afresh (offerForPlayer).
         const tour = partyTour[k];
         const hb = holdBack(s, firmNow, use as "office" | "retail" | "industrial", false);
-        const { bid, res, tasteU } = tour?.opt
+        const { bid, res, tasteU, read: tourRead } = tour?.opt
           ? tourOpen(tour.opt, tour.alt, postEff, hb.share)
           : { ...offerForPlayer(s, parcels, firmNow, use, sf, rec, bScore,
-            useRentPsfYr(rec, s.econ, h.condition, use, h.condIdx), postEff, termM), tasteU: undefined };
+            useRentPsfYr(rec, s.econ, h.condition, use, h.condIdx), postEff, termM), tasteU: undefined, read: undefined };
         // a firm whose most here is nothing writes no letter: it walks
         if (!(bid > 0)) { releaseSeeker(s, seeker.fid); continue; }
         // ONE NET-EFFECTIVE RULE (letterTerms): the tenant pays `offerEff`,
@@ -2555,6 +2555,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
           name: seeker.name,
           ...(seeker.fid !== undefined ? { fid: seeker.fid } : {}),
           ...(tasteU !== undefined ? { tasteU } : {}),
+          ...(tourRead ? { tourRead } : {}),
           sector,
           credit,
           sf,
@@ -3868,18 +3869,21 @@ export function letterTerms(postFace: number, eff: number, fitPsf: number, termM
  * post unmoved this is the street's deal on the tour's own numbers exactly.
  */
 export function tourOpen(
-  opt: { joint: number; post: number; res: number; u?: number },
+  opt: { joint: number; post: number; res: number; u?: number; why?: NonNullable<LOI["tourRead"]>["why"] },
   alt: { joint: number; post: number; res: number } | undefined,
   postEff: number,
   /** the share of the gap to the landlord's reservation the firm holds back in its first letter (streetRolls.ts holdBack) */
   hold = 0,
-): { bid: number; res: number; tasteU: number | undefined } {
+): { bid: number; res: number; tasteU: number | undefined; read: NonNullable<LOI["tourRead"]> } {
   const now = postEff === opt.post ? opt : { post: postEff, res: opt.res * (postEff / opt.post), joint: opt.post + opt.joint - postEff };
   const res = firmWalkAway(now, alt);
-  if (now.joint + now.post - now.res < 0) return { bid: 0, res, tasteU: opt.u };
+  const r4 = (x: number) => +x.toFixed(4);
+  const read = { post: r4(now.post), joint: r4(now.joint), ...(alt ? { altJoint: r4(alt.joint), altPost: r4(alt.post), altGive: r4(alt.post - alt.res) } : {}),
+    ...(opt.why ? { why: Object.fromEntries(Object.entries(opt.why).map(([k, v]) => [k, r4(v)])) as NonNullable<LOI["tourRead"]>["why"] } : {}) };
+  if (now.joint + now.post - now.res < 0) return { bid: 0, res, tasteU: opt.u, read };
   const settle = dealEff(now, alt);
   const open = settle - Math.max(0, settle - now.res) * hold;
-  return { bid: Math.min(1, open / postEff), res, tasteU: opt.u };
+  return { bid: Math.min(1, open / postEff), res, tasteU: opt.u, read };
 }
 
 export function stampReservation(loi: LOI, offerEff: number, res: number | undefined, clock?: { patienceM?: number; altBbl?: string }): void {
@@ -5348,7 +5352,7 @@ export function preleaseStep(s: GameState, base: ParcelRecord, j: PreleaseJob, h
   // whether). Timing the next letter off the drawn firm's own size made one
   // large draw starve a small building of every smaller tenant.
   const scale = sizeScale(overallScore(rec, e, use, h.condIdx));
-  const meanSf = Math.max(floorSf, sizeMean(use) * scale);
+  const meanSf = Math.max(floorSf, sizeMean(use, scale));
   if (j.preletAcc < meanSf) return null;
   j.preletAcc -= meanSf;
   const plate = stackForUse(rec, use)?.plateSf ?? open;

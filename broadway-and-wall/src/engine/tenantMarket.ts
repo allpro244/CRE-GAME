@@ -829,6 +829,14 @@ export interface Option {
   player?: boolean;
   /** the firm's standard Gumbel taste for this option (TASTE scales it) */
   u?: number;
+  /**
+   * THE PARTS OF `worth` AND `joint` (the player's options only, for the
+   * letter's tourRead): its trade's capacity (rentCapacity), its quality fit
+   * (bands.ts), its people's and partners' time per foot (placeCost), the
+   * running costs here against the town's typical (`exp`, + is cheaper here)
+   * and its taste in $/sf (TASTE x going x u). worth = mkt x cap x fit x ff - dist.
+   */
+  parts?: { cap: number; fit: number; dist: number; exp: number; taste: number };
 }
 
 /** A Gumbel draw (the logit taste). */

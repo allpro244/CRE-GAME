@@ -206,3 +206,17 @@ What is left, by measurement (giant y20, share of the month):
   deeds as it goes, so no memo can span sites).
 - Land residuals ~once per lot per month (`readLand`; 16% repeats within a
   month), GC ~7-10%, the rest spread thin.
+
+## 2026-12-11: a stressed firm shortlists on its broker's opinion (owner-approved)
+
+`marketAssetToRaise` (rivals.ts) ranks a squeezed firm's deeds on its
+broker's opinion of value (duressOffer `opinion`: the deed as it conveys, no
+auction), and puts only the shortlisted deed to the town's buyers (the
+forced-sale room), trying the next if the room says it does not cover the
+need. It held a full town auction for every deed it owned to choose one.
+Profile share of a giant y20 month: the weighing 11.5% -> 2.5%.
+
+Behaviour, 4 seeds from year 15 for five years, main vs this: firm failures
+176 vs 174, stressed firm-months 1,290 vs 1,235, distress listings 526 vs 522,
+AUM mixed either way. conserve passes; test/empty-room passes; test/firm-mind
+has the same 3 failures on main as with this change (pre-existing).

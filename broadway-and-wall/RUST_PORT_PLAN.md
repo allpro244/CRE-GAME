@@ -362,6 +362,88 @@ the month much. So:
   entry now includes `swans` and `types` (their constants feed
   rs-tables; no export was lost). 2,808 replays identical (twelve entries).
 
+- **The nation and the contractors** (the PR after): `tickNation` (the
+  neutral rate, supply shocks, spendNation, the credit cycle,
+  tickHouseholds, the recession clock, Okun, the Phillips curve, the chair
+  and the committee, the term premium and the loan index; every draw on the
+  "nation" stream) and `tickContractors` (the book, backlogs, the lowest
+  bid, the awards to the player and to firms, failures, re-tenders,
+  entrants, whyTrades). rs-step's bot now breaks ground once (a 40M purse),
+  so the months it replays carry a player's job, and `RS_COVER=1` lists the
+  news a step wrote: awards, re-tenders, failures and entrants were all
+  reached. 2,548 replays of fourteen entries identical.
+  Ported as is, for the owner to decide (a fix is its own TypeScript PR):
+  market.ts `n.curveSm` starts from `(n.curveSm ?? x) + (x - (n.curveSm ?? 0)) / 12`,
+  which is 13/12 of the first month's curve, not the curve; the rate
+  decision's news and `raiseAlert` unshift onto the news without its
+  120-item cap; tickHouseholds' `gapPrev` is never read, and `DEM.PROF`
+  is 0 but still multiplied in. Parity note: a required number stored as
+  NaN is written as null, which TypeScript reads back through `??`
+  defaults and Rust keeps as NaN; no state the game reaches has one.
+
+- **The cap-rate read-out** (the PR after): propmarket.ts `tickCapRead`,
+  whole: `tickLocBeliefs` (what buyers have seen of each submarket) with
+  value.ts `locRiskTable`, `locFill`, `locBandCounts`, `locMonths`,
+  `credShrink`, `trigamma`; and `tickCapReadInner` with the appraisers' grid
+  (`within`, `gridBeta`, `gridS2`, `gridQ`, `capIndex`, `zCap`, `netCap`,
+  `toRef`, `wMedian`) and its ledger entry (`engine-rs/src/month/capread.rs`).
+  The constants come through rs-tables (a few exported for it: `TAPE_MONTHS`,
+  `MIN_EVIDENCE`, `RIDGE`, `CAP_Q0`, `Q_PRIOR_YRS`, `HUBER_K`, `HUBER_PSI2`,
+  `CLASS_WORD`). Its PREP thins and ages the tape, mixes every kind of print,
+  restarts indexes, makes a grid singular, gives the volatility a year record,
+  and makes submarket records new, old-style, unbelieved, long, or one band
+  alone: every branch reached (counted in a throwaway instrumented build).
+  518 replays identical over 36 months. Parity note: the replay reads the
+  state from JSON, where a NaN is null; in JavaScript `null` is 0 in
+  arithmetic, in Rust NaN, so a PREP must not write null into a number the
+  step does arithmetic on (kind: harness).
+
+- **The street by quality, the land read, and the city's month** (the same
+  PR): bands.ts `tickBands` with its band reads (`bandReadOut`,
+  `filteredBandReadOut`, `believe`, `recentre`, `moveOdds`, ...) in
+  `bands.rs`; propmarket.ts `tickLandRead` and its grid in `propmarket.rs`;
+  and market.ts `tickEcon` whole in `econ.rs`: the register's people, the
+  wage-price system, productivity, the secular eras and the online share,
+  each class's month (expectations, starts, deliveries, demand, the firms
+  counted off the map, sublet, vacancy), the rents read off the leases
+  (`filteredReadOut`) with their ledger marks, growth expectations, the
+  build cost and the contractors, the history line, and the month's reads
+  (`noteReads`, `whyVacancy`, `whyMark`/`whyAt`), calling every step above
+  in the TypeScript's order. Its PREP sends the month off its usual path
+  (a class counted off the map afresh, the street without its rolls or its
+  firms, firms looking for a first shed, eras ending, the contractors'
+  opening, the office glut the news tells of). Found in passing: plans.ts
+  and tenantMarket.ts both export `COMP_WINDOW_M` (12 and 6), so the bundle
+  kept neither; tenantMarket.ts adds the alias `RENT_COMP_WINDOW_M`. Also
+  ported as is: the land read keeps prints `>= month - TAPE_MONTHS` while
+  `landS2` keeps `> month - TAPE_MONTHS` (37 months against 36); an early
+  exit in tickLandRead after the index's variance has grown leaves
+  `landReadOut` unaged; the comment "the read stands where it was" is
+  contradicted by the no-window branch setting `landIdx` to the index;
+  bands.ts comments call `nb` the band's swing taken back out, but
+  `recordLease` multiplies it by the band's rent; turnover.ts says
+  absorption.ts re-exports `GROSS_TURNOVER` and it does not. `capread.rs`
+  and `propmarket.rs` each carry the appraisers' grid helpers (`within`,
+  `gridBeta`, `gridQ`, `wMedian`): to be made one module.
+
+- **The economy's month in Rust, and typed arrays held as their values**
+  (the PR after): `TypedArray` in the typed state is now the decoded
+  elements of their own type (a Float32Array write rounds to f32, the integer
+  arrays wrap as ToInt32, a Uint8ClampedArray clamps and rounds half to even)
+  and writes back the very `{__ta, b64}` bytes save.ts writes. economy.ts
+  `tickEconomy` and `economyToEngine` ported (with sfc.ts's ledger moves,
+  households.ts `householdMoney` / `registerPayroll` / `registerLabour` /
+  `taxRate` / `thetaNat`, market.ts `shortIndexOf` / `lenderDebtCap`, the
+  output solve, the named links' flows, posted pay and prices, quality, and
+  the yearly `whyPay` / `whyOrders`). Every branch reached by a replay
+  (counted in the TypeScript, then the counters removed). rs-step compares
+  a typed column element by element: V8 and Rust write different NaN payload
+  bits, which no JavaScript value can tell apart; a jittered state the
+  TypeScript refuses (sfc.transfer throws on a non-finite amount) is counted
+  and not replayed. Not ported: a packed household register
+  (unpackHouseholds: the Rust stops). 1,090 replays identical (fourteen
+  entries); 356 of the two new steps at six jittered copies.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

@@ -1523,7 +1523,7 @@ function ownerErr(bbl: string): number {
  * builds on piles behind dewatered, braced excavations. See SITE_FILL.
  */
 export const SITE_COST_SIGMA = 0.15;
-const SITE_COST_TERM_M = 60;
+export const SITE_COST_TERM_M = 60;
 /** The site's season: which control period of SITE_COST_TERM_M months, staggered by lot, `month` falls in. The site's cost draw and its bidders' estimates (contractors.ts) turn over with it. */
 export function siteSeason(bbl: string, month: number): number {
   let h = 2166136261;

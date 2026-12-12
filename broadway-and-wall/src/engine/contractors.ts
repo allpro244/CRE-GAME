@@ -60,20 +60,20 @@ import { pushNewsPublic } from "./market";
 import { why, whyNation, whyOnce } from "./why";
 import { normCdf } from "./negotiation";
 
-const OHP = 0.12, BID_SLOPE = 0.35, BID_SD = 0.06;
+export const OHP = 0.12, BID_SLOPE = 0.35, BID_SD = 0.06;
 /** Head-office overhead (general and administrative) on what a contractor bills: CFMA's annual survey, ~3-4% of revenue [S] (not a job's general conditions, which RSMeans puts at 5-15% of cost and which sit in the bid). */
-const OVERHEAD = 0.035;
+export const OVERHEAD = 0.035;
 /** Net margin on repair and service work [S: CFMA, GC net margins 2-3%]. */
-const MAINT_NET = 0.02;
-const CAPITAL_YEARS = 0.10;
+export const MAINT_NET = 0.02;
+export const CAPITAL_YEARS = 0.10;
 /** How fast the index follows its winning bids: an eight-month memory [K]. */
-const INDEX_RHO = 0.12;
+export const INDEX_RHO = 0.12;
 /** Crews a contractor's share drifts toward its share of the work over, months [K: crews follow the order book over about three years]. */
-const SHARE_TAU_M = 36;
+export const SHARE_TAU_M = 36;
 /** A failed contractor's crews: half find another contractor, half leave the trade (US construction lost ~30% of its workforce 2006-11) [K]. */
-const CREW_LEAVE = 0.5;
+export const CREW_LEAVE = 0.5;
 /** How many general contractors a town like this carries, and the most a newcomer starts with. */
-const N_GC = 5, ENTRANT_SHARE = 0.08;
+export const N_GC = 5, ENTRANT_SHARE = 0.08;
 /**
  * BONDING CAPACITY. A public or institutional job needs a performance bond,
  * and a surety writes a contractor about 10-20x its working capital in total
@@ -82,7 +82,7 @@ const N_GC = 5, ENTRANT_SHARE = 0.08;
  * bid, which is what stops one firm taking the town's whole order book, and
  * what a loss-making year costs it beyond the loss.
  */
-const BOND_MULT = 25;
+export const BOND_MULT = 25;
 /**
  * THE OUT-OF-TOWN BUILDER (2026-12-09). The town's own contractors were the
  * only bidders, so a job they were too booked for had no other price: each
@@ -123,8 +123,8 @@ const BOND_MULT = 25;
  * `firms`; a job it holds carries OUT_OF_TOWN as its contractor.
  */
 /** A day away, in days of a site worker's loaded pay: the $178 per diem over 8 h at $50.92 (above) [S]. */
-const PER_DIEM_DAY = 178 / (8 * 50.92);
-const TRAVEL = 0.45 * PER_DIEM_DAY;
+export const PER_DIEM_DAY = 178 / (8 * 50.92);
+export const TRAVEL = 0.45 * PER_DIEM_DAY;
 /**
  * ...AND ITS SITE TEAM (2026-12-09). The crews are in proportion to the work;
  * the people who run a site are not. A superintendent, a project manager and
@@ -138,7 +138,7 @@ const TRAVEL = 0.45 * PER_DIEM_DAY;
  * the price of a large one; a national builder does not mobilise a site team
  * for a corner shop, and this is why.
  */
-const SITE_TEAM_TRAVEL = 0.10 * PER_DIEM_DAY;
+export const SITE_TEAM_TRAVEL = 0.10 * PER_DIEM_DAY;
 /** The out-of-town builder's id on a job (`gc`), and its name. The town's own contractors are numbered from 1. */
 export const OUT_OF_TOWN = -1;
 export const OUT_OF_TOWN_NAME = "Continental Builders (out of town)";
@@ -155,9 +155,9 @@ export function contractorName(e: Econ, gc: number | undefined): string | null {
 /** The floor area of a typical job (dev.ts TYPICAL_SF): one crew-load. */
 export const GC_JOB_SF = 26_000;
 /** A typical job's months in the ground (BUILD_MONTHS, stock-weighted). */
-const JOB_MONTHS = 24;
+export const JOB_MONTHS = 24;
 
-const NAMES = [
+export const NAMES = [
   "Halloran Construction", "Brightman & Vane Builders", "Okafor General Contracting", "Castellan Building Co.",
   "Pruitt-Mercer Construction", "Sandoval Brothers", "Northgate Builders", "Whitcombe & Daly",
   "Lindqvist Construction", "Abernathy Structures", "Ferro Brothers Contracting", "Tallis Building Group",
@@ -521,7 +521,7 @@ export function tickContractors(s: GameState): number {
  * enough under the lowest mean that the survival is 1 there [D].
  */
 /** The job sizes the expected tender is struck at, in typical jobs (GC_JOB_SF): 1,300 to 520,000 sf. */
-const EXP_LOADS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 8, 12, 20];
+export const EXP_LOADS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 8, 12, 20];
 function expectedLowest(means: number[]): number {
   if (!means.length) return NaN;
   const lo = Math.min(...means) - 7 * BID_SD, hi = Math.min(...means) + 7 * BID_SD;

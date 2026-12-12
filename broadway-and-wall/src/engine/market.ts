@@ -22,7 +22,7 @@ import { tickContractors } from "./contractors";
 import { openingLabour } from "./opening";
 
 /** Construction materials' real price per log point of real oil (see the cost index) [D]. */
-const MATERIALS_OIL = 0.15;
+export const MATERIALS_OIL = 0.15;
 
 export function mulberry32Step(a: number): { state: number; value: number } {
   a |= 0; a = (a + 0x6d2b79f5) | 0;
@@ -269,7 +269,7 @@ declare module "./types" {
  *  San Francisco's sublease inventory did the bulk of its 2020 move in four
  *  quarters and drained on a similar clock after 2023; nine months puts ~74%
  *  of the move inside a year, which is that. */
-const SUBLET_TAU = 9;
+export const SUBLET_TAU = 9;
 
 /** Of the space a tenant no longer wants, the share it can actually MARKET.
  *  This is a physical question about demising, not a preference. An office
@@ -282,7 +282,7 @@ const SUBLET_TAU = 9;
  *  DEMAND response, which is where it now sits — see AFFORD_ROLL, where
  *  housing finally reprices at its own one-year lease term instead of an
  *  office's eight. */
-const DEMISABLE: Record<BuiltClass, number> = {
+export const DEMISABLE: Record<BuiltClass, number> = {
   office: 0.60, industrial: 0.50, retail: 0.25, multifamily: 0,
 };
 
@@ -292,7 +292,7 @@ const DEMISABLE: Record<BuiltClass, number> = {
  *  record; industrial and retail have never come near it. How often this binds
  *  is measured and reported — if it ever becomes load-bearing it is hiding a
  *  fault rather than guarding against one. */
-const SUBLET_MAX: Record<BuiltClass, number> = {
+export const SUBLET_MAX: Record<BuiltClass, number> = {
   office: 0.10, industrial: 0.06, retail: 0.04, multifamily: 0,
 };
 
@@ -310,16 +310,16 @@ const SUBLET_MAX: Record<BuiltClass, number> = {
  *  quarters for an office, two for a shop or a shed operator. A household
  *  that arrives in town is looking the same month and has signed inside two.
  *  Shape parameters, from the length of the process; stated, not fitted. */
-const DEMAND_FORM_M: Record<BuiltClass, number> = { office: 9, retail: 6, industrial: 6, multifamily: 2 };
+export const DEMAND_FORM_M: Record<BuiltClass, number> = { office: 9, retail: 6, industrial: 6, multifamily: 2 };
 /** MONTHS TO MOVE IN once searching: office tour-to-occupancy including
  *  fit-out ~6 months, a shop ~4, a shed ~3, a flat ~6 weeks.
  *  [K: a judgement from the length of the process, no source found.] */
-const MOVE_IN_M: Record<BuiltClass, number> = { office: 6, retail: 4, industrial: 3, multifamily: 1.5 };
+export const MOVE_IN_M: Record<BuiltClass, number> = { office: 6, retail: 4, industrial: 3, multifamily: 1.5 };
 /** MONTHS TO MOVE OUT once space is surplus. Commercial tenants leave at
  *  lease expiry (subletting meanwhile) or by failing; the 2009 record puts a
  *  year's office give-back near 0.35 of the payroll drop, a ~24-month time
  *  constant. Shops and sheds run shorter terms; a renter gives notice. */
-const MOVE_OUT_M: Record<BuiltClass, number> = { office: 24, retail: 18, industrial: 18, multifamily: 3 };
+export const MOVE_OUT_M: Record<BuiltClass, number> = { office: 24, retail: 18, industrial: 18, multifamily: 3 };
 
 /** The typical lease term by class, months — eight years of office paper,
  *  seven of retail, six of industrial, one of housing.
@@ -330,7 +330,7 @@ const MOVE_OUT_M: Record<BuiltClass, number> = { office: 24, retail: 18, industr
  *  still a judgement; twelve months is the standard residential lease. */
 export const LEASE_TERM_M: Record<BuiltClass, number> = { office: 96, retail: 84, industrial: 72, multifamily: 12 };
 /** The share of a class's leases that roll in a month: what the in-place rent moves at. [D: 1 / LEASE_TERM_M] */
-const LEASE_ROLL: Record<BuiltClass, number> = {
+export const LEASE_ROLL: Record<BuiltClass, number> = {
   office: 1 / LEASE_TERM_M.office,
   retail: 1 / LEASE_TERM_M.retail,
   industrial: 1 / LEASE_TERM_M.industrial,
@@ -354,8 +354,8 @@ const LEASE_ROLL: Record<BuiltClass, number> = {
 export const HH_RENT_SHARE0 = 0.30;
 /** Online selling (see ONLINE in the secular block). */
 /** A lender's memory of an ordinary year: a decade [K: the SLOOS asks relative to recent experience; ten years is a judgement of how long a loan officer remembers]. */
-const CREDIT_MEMORY_M = 120;
-const ONLINE_0 = 0.02;      // share of store-type sales online at the opening (US 2000)
+export const CREDIT_MEMORY_M = 120;
+export const ONLINE_0 = 0.02;      // share of store-type sales online at the opening (US 2000)
 /**
  * HOW MUCH OF A SHOP'S SALES CAN GO ONLINE AT ALL (2026-11-26; it was 0.4,
  * set by a playthrough). Where online buying has run longest it has stopped
@@ -368,14 +368,14 @@ const ONLINE_0 = 0.02;      // share of store-type sales online at the opening (
  * of shop spending, industries.ts ONLINE_GROCERY_W): ~34% for goods, ~14% for
  * groceries.
  */
-const ONLINE_REACH = 0.28;
+export const ONLINE_REACH = 0.28;
 const ONLINE_FOOD_REL = 0.4;
 export const ONLINE_REACH_BY = (() => {
   const goods = ONLINE_REACH / (1 - ONLINE_GROCERY_W + ONLINE_GROCERY_W * ONLINE_FOOD_REL);
   return { goods, groceries: goods * ONLINE_FOOD_REL };
 })();
 /** Logit points per log point of technology: 11% of shop sales online at year 20 of central technology growth (techLn 0.1975), as the US in 2019 (Census quarterly e-commerce) [D: solved against that anchor and ONLINE_REACH]. */
-const ONLINE_TECH = 10.785;
+export const ONLINE_TECH = 10.785;
 /**
  * HOW HARD A SHOP'S RENT PUSHES BUYING ONLINE, logit points per log point of a
  * shop's real rent over a shed's (2026-11-26; it was 1.5 [K]). Rent is a small
@@ -390,21 +390,21 @@ const ONLINE_TECH = 10.785;
  * At 1.5 a shop's rent drove the online shift some 65 times harder than the
  * evidence: the high street's rent could empty it on its own.
  */
-const ONLINE_COST = 1.6 * 0.0142;
-const ONLINE_SHED = 0.8;    // shed floor gained per unit of online share [K: judgement, no source found]
-const MANUF_FX = 0.1;       // share of factory floor sent abroad a year per unit of log dear dollar [K: judgement, no source found]
+export const ONLINE_COST = 1.6 * 0.0142;
+export const ONLINE_SHED = 0.8;    // shed floor gained per unit of online share [K: judgement, no source found]
+export const MANUF_FX = 0.1;       // share of factory floor sent abroad a year per unit of log dear dollar [K: judgement, no source found]
 /** Flats per adult: the national headship trend, a year. Households over the
  *  civilian noninstitutional population 16+ went from 0.4815 in 1980 to 0.4961
  *  in 2019, +0.076%/yr (Census CPS/HVS households, FRED TTLHH; BLS CPS
  *  population, FRED CNP16OV, annual average) [S]; 2000-2019 gives 0.038%/yr,
  *  1980-2000 0.113%/yr. It read 0.0015, twice the longest window (2026-11-11). */
-const HEADSHIP_TREND = 0.0008;
+export const HEADSHIP_TREND = 0.0008;
 /** Headship's response to local job growth over the nation's.
  *  [K: judgement, no source found.] */
-const HEADSHIP_JOBS = 0.5;
+export const HEADSHIP_JOBS = 0.5;
 // The nation's payroll growth a year: the trades' 1990-2019 mean less the
 // labour-force slowdown (LABOUR_FORCE_SLOWDOWN, below).
-const NAT_JOB_TREND = 0.003;
+export const NAT_JOB_TREND = 0.003;
 
 
 /**
@@ -1024,7 +1024,7 @@ export const LEASE_TERM_YR = 8;
  * class — flats included — which overstated commercial frictional vacancy by
  * the renewal rate and understated flats' turnover four-fold.
  */
-const TURNOVER_YR: Record<BuiltClass, number> = {
+export const TURNOVER_YR: Record<BuiltClass, number> = {
   office: (1 / LEASE_TERM_YR) * 0.45,
   retail: (1 / LEASE_TERM_YR) * 0.35,
   industrial: (1 / LEASE_TERM_YR) * 0.25,
@@ -1326,21 +1326,21 @@ export const OPENING_UNEMP = 0.040;
  *  for a save made before the opening year was drawn: 2000's, CBO's
  *  noncyclical rate 5.07-5.12% by quarter (FRED NROU) [S]. A new game reads
  *  its opening year's (`nat.uStar`, opening.ts). */
-const NAT_U_STAR = 0.051;
+export const NAT_U_STAR = 0.051;
 /** How far below zero the price level can fall a year, asymptotically (pay is not cut). [K: judgement, no source found] */
-const DEFLATION_FLOOR = 0.02;
+export const DEFLATION_FLOOR = 0.02;
 /** Credit gap built per month per point of real money under neutral (share of GDP). [K: judgement, no source found] */
-const CRED_PER_EASY_PT = 0.0008;
+export const CRED_PER_EASY_PT = 0.0008;
 /** ...per unit of the lenders' window over normal, and per unit of output over potential. */
-const CRED_PER_WINDOW = 0.004, CRED_PER_GAP = 0.03;
+export const CRED_PER_WINDOW = 0.004, CRED_PER_GAP = 0.03;
 /** Written down per month per two points of unemployment over natural-plus-one (defaults). [K: judgement, no source found] */
-const CRED_RECESSION_WRITEOFF = 0.0010;
+export const CRED_RECESSION_WRITEOFF = 0.0010;
 /** Months for the trend to catch up with the stock (a decade, as the BIS one-sided filter). */
-const CRED_TREND_M = 120;
+export const CRED_TREND_M = 120;
 /** A fall of this much off the output peak is a contraction (2001's was ~0.3%). */
-const REC_DROP = 0.006;
+export const REC_DROP = 0.006;
 /** Share of corporate debt that floats, and the fixed ladder's average life in months. */
-const CORP_FLOAT = 0.35, CORP_LADDER_M = 72;
+export const CORP_FLOAT = 0.35, CORP_LADDER_M = 72;
 /**
  * CREDIT SPREADS WIDEN IN A SLUMP (2026-11-07). What companies pay over
  * Treasuries rises with unemployment: Moody's Baa over the 10-year Treasury
@@ -1358,7 +1358,7 @@ const CORP_FLOAT = 0.35, CORP_LADDER_M = 72;
  * none of the financial accelerator the record shows (Gilchrist & Zakrajsek
  * 2012, AER: credit spreads lead and amplify the cycle).
  */
-const SPREAD_U = 0.24, SPREAD_U_MEAN = 0.0586;
+export const SPREAD_U = 0.24, SPREAD_U_MEAN = 0.0586;
 /**
  * WHAT A NEW FIXED-RATE CORPORATE BOND PAYS OVER THE TEN-YEAR TODAY, in
  * points: the book's 1.5 base (Baa, the median rating) moved by national
@@ -1374,7 +1374,7 @@ export function corpSpreadNew(e: { nat?: { unemp?: number }; natSw?: { sp?: numb
  * Okun's coefficient: points of output per point of unemployment. 1.2 is the
  * recession-era ratio (1990-92: CBO gap +0.6 to -2.6, unemployment +2.6).
  */
-const OKUN = 1.2;
+export const OKUN = 1.2;
 /**
  * Unemployment closes this share of its gap to Okun's level a month — faster up
  * than down. The dynamic Okun's law puts the lag weights at 0.245/0.133/0.116
@@ -2007,12 +2007,12 @@ export function appetiteOfWindow(creditIdx: number): number {
  *  Jul, Sep, Oct, Dec — eight scheduled meetings about six weeks apart, as the
  *  Federal Reserve's FOMC calendars (2024: Jan, Mar, Apr-May, Jun, Jul, Sep,
  *  Nov, Dec; 2025: Jan, Mar, May, Jun, Jul, Sep, Oct, Dec) [S]. */
-const FOMC = [0, 2, 3, 5, 6, 8, 9, 11];
+export const FOMC = [0, 2, 3, 5, 6, 8, 9, 11];
 const isMeetingMonth = (m: number) => FOMC.includes(((m % 12) + 12) % 12);
 
 /** The maturity the loan index is a yield on: the ten-year, the benchmark
  *  fixed commercial mortgages price over — 120 months by definition [D]. */
-const INDEX_HORIZON_M = 120;
+export const INDEX_HORIZON_M = 120;
 /**
  * How fast the rule's prescription returns to its long-run level, per month.
  * MEASURED, not tuned: the least-squares fit of rho^h to the autocorrelation
@@ -2037,9 +2037,9 @@ const INDEX_HORIZON_M = 120;
 // ten-year moved 0.14 points per point of policy over a year (US 0.32).
 // [K: fitted to the simulated economy's own autocorrelation, as above — a fit to
 // the model's own output, which is fake number one until a source replaces it.]
-const RULE_GAP_RHO = 0.90;
+export const RULE_GAP_RHO = 0.90;
 /** A departure from the rule's monthly persistence: 0.91 a quarter (see expectedPolicyAvg). */
-const RULE_DEV_RHO = Math.pow(0.91, 1 / 3);
+export const RULE_DEV_RHO = Math.pow(0.91, 1 / 3);
 
 /**
  * WHAT THE BOND MARKET THINKS POLICY WILL AVERAGE over the index's life.
@@ -2213,7 +2213,7 @@ function bankStep(gap: number, restoring: boolean, pressured: boolean, uRise6 = 
 // capitulation that changed no national quantity moved one seed's 33-month
 // deep national recession from absent to present. Every draw in this
 // function is on its own channel now; the town cannot re-roll the nation.
-const CHAIR_NAMES = [
+export const CHAIR_NAMES = [
   "Hollis Carrow", "Margaret Venn", "Arthur Bellamy", "Ruth Okafor", "Daniel Prescott", "Elena Marsh",
   "Walter Kincaid", "Frances Lowell", "Samuel Achterberg", "Clara Whitcomb", "Leonard Strand", "Ines Calloway",
   "Theodore Haig", "Naomi Fairbanks", "Edwin Rourke", "Judith Selden",
@@ -2305,7 +2305,7 @@ function hhUserCost(mort: number, g3: number, inflExp: number): number {
   return Math.max(0.035, mort + 0.025 - 0.3 * Math.max(-0.03, Math.min(0.05, g3)) - inflExp);
 }
 /** Elasticity of the price fundamental to the user cost (~7% off per mortgage point near 6%). */
-const HPI_UC_ELAST = 0.5;
+export const HPI_UC_ELAST = 0.5;
 /** Months for prices to close their gap to the fundamental. [K: judgement, no source found] */
 export const HPI_CHASE_M = 30;
 
@@ -2349,7 +2349,7 @@ export const HPI_CHASE_M = 30;
  * think they earn — answering each other, not out of a lag polynomial.
  */
 /** The rest of the world (see THE WORLD IS AN ECONOMY TOO in tickDemand). */
-const ROW = {
+export const ROW = {
   /** its gap's persistence, monthly; output per unit of its real rate gap, a month; its shocks */
   RHO: 0.985, RATE: 0.02, SIG: 0.0035,
   /** its central bank: real rate per unit of gap, months to get there */
@@ -2390,7 +2390,7 @@ const ROW = {
  * 1.13 a decade (NBER 1.59 postwar, 1.05 since 1982), months in recession
  * 7.4% -> 10.5% (13.8%), mean length 9.2 -> 11.2 months (9.6).
  */
-const DEM = {
+export const DEM = {
   C0: 0.68, I0: 0.14, IH0: 0.04, G0: 0.17, IMP: 0.15, TAX: 0.25,
   /** transfers per unit of unemployment over natural (UI, SNAP, Medicaid: ~0.4% of output a point) */
   TR_U: 0.4,
@@ -2608,7 +2608,7 @@ function spendNation(
   return d.Y - 1;
 }
 /** The output gap production follows demand one for one up to, and the ceiling it bends to (CBO potential output: peacetime peak +6.1%, 1966). */
-const CAPACITY_LINEAR = 0.03, CAPACITY_CEILING = 0.06;
+export const CAPACITY_LINEAR = 0.03, CAPACITY_CEILING = 0.06;
 
 /**
  * THE FLATS' COMPS: every flat let or renewed in the last six months — its
@@ -2661,12 +2661,12 @@ export function priceLevel12(e: Econ): number {
 }
 
 /** Of the nation's drawn shocks, the share that are supply shocks; the other 0.30 were the wars' finance, now drawn as THE WAR (blackswans.ts). [K: judgement, no source found] */
-const SUPPLY_SHARE = 0.70;
+export const SUPPLY_SHARE = 0.70;
 
 /** The spread of individual annual wage changes, ~6 points (CPS; Daly, Hobijn & Lucking 2012) [S]. */
-const WAGE_CHANGE_SD = 0.06;
+export const WAGE_CHANGE_SD = 0.06;
 /** Months from a policy move to its peak effect on prices (Havranek & Rusnak 2013 meta-analysis) [S]. */
-const EASE_LAG_M = 29;
+export const EASE_LAG_M = 29;
 /** erf, Abramowitz & Stegun 7.1.26 (|error| < 1.5e-7). */
 function erfN(x: number): number {
   const t = 1 / (1 + 0.3275911 * Math.abs(x));
@@ -3516,10 +3516,10 @@ export function lenderDebtCap(lev: number, rate: number, ebitdaYr: number, appet
  * per-industry fortune walk, FORTUNE_SD over FORTUNE_TAU_M, went with it.)
  */
 /** Labour-augmenting technology: stationary spread of its growth, a year, and its memory. */
-const TFP_SD = 0.005;
-const TFP_TAU_M = 240;
+export const TFP_SD = 0.005;
+export const TFP_TAU_M = 240;
 /** Capital's share of output (BLS multifactor productivity accounts). */
-const CAPITAL_SHARE = 0.33;
+export const CAPITAL_SHARE = 0.33;
 /** Each trade's national trend: spread around its 1990-2019 mean, and its memory. */
 export const NAT_TREND_SD = 0.008;
 export const NAT_TREND_TAU_M = 360;
@@ -5740,8 +5740,8 @@ export function seekersPerVacantSf(e: Econ, use: BuiltClass): number {
  * land that carries more option value, and a calm one less. Undefined until
  * there are two years of the town's own record — no record, no measurement.
  */
-const VOL_WINDOW_M = 120;   // [K: "trailing 10 years" — the window the brief names; a judgement of how long a market remembers]
-const VOL_MIN_M = 24;       // [K: twelve twelve-month changes is the least that reads as a spread]
+export const VOL_WINDOW_M = 120;   // [K: "trailing 10 years" — the window the brief names; a judgement of how long a market remembers]
+export const VOL_MIN_M = 24;       // [K: twelve twelve-month changes is the least that reads as a spread]
 /**
  * THE TOWN'S OPENING IS NOT MARKET HISTORY (2026-11-12). The game opens on
  * initialised rents and caps, and the first two years are those settling
@@ -5752,7 +5752,7 @@ const VOL_MIN_M = 24;       // [K: twelve twelve-month changes is the least that
  * prior stands in for it), so the tape is read from month 24 on [K: the
  * settling time measured on seed 7919].
  */
-const VOL_OPENING_M = 24;
+export const VOL_OPENING_M = 24;
 /** `mean`: the trailing mean of the same twelve-month log changes instead — the class's measured drift, what a lender extrapolates (debt.ts deskAdvance). */
 export function measurePropertyVol(e: Econ, mean = false): Record<BuiltClass, number> | undefined {
   const h = e.history ?? [];

@@ -1086,6 +1086,8 @@ export interface Comp { m: number; f: number; e: number; b: number; nb: number; 
 
 /** How far back a signed lease counts as a comp, months. [K: judgement, no source found — no published standard look-back for commercial lease comps was found.] */
 export const COMP_WINDOW_M = 6;
+/** COMP_WINDOW_M under a name of its own: plans.ts exports another, and the bundle (tools/rs-tables.mjs) keeps neither. */
+export const RENT_COMP_WINDOW_M = COMP_WINDOW_M;
 
 /** Record a commercial lease (the street's, a renewal, or the player's). */
 export function recordLease(e: Econ, k: BuiltClass, m: number, face: number, eff: number, mkt: number, sf: number, band: number, bandRent: number, renewal = false, locBand?: number) {
@@ -1125,7 +1127,7 @@ export function readOut(e: Econ, k: Comm, m: number): { face: number; eff: numbe
   return { face, eff, conc: Math.max(0, Math.min(1, (1 - eff / Math.max(1e-9, face)) / CONC_DEPTH)), sf, n };
 }
 /** New leases in the window below which renewals count in the read-out too [K]. */
-const MIN_NEW = 3;
+export const MIN_NEW = 3;
 
 /**
  * THE MONTH'S RENT, READ THE WAY AN APPRAISER READS A THIN MARKET (2026-11-12).
@@ -1200,7 +1202,7 @@ export function filteredReadOut(e: Econ, k: Comm, m: number): { face: number; ef
  * [S~: CBRE / CoStar effective-rent series, 2000-2024; NCREIF NOI growth
  * ~5-7%] — the prior on how far the market can move between deals.
  */
-const RENT_Q = (0.06 * 0.06) / 12;
+export const RENT_Q = (0.06 * 0.06) / 12;
 
 /**
  * EACH QUALITY BAND'S RENT, FILTERED (2026-12-04): `filteredReadOut`'s method

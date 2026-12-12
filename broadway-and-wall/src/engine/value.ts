@@ -191,6 +191,7 @@ import { typicalSuiteSf } from "./plates";
 import { schemeUpkeep, type Upkeep } from "./propmarket";
 import { catchUpCapex } from "./dev";
 import { engineSwitch } from "./engineSwitch";
+import { subjectRentMult } from "./subjectRent";
 
 /**
  * The plate a median NEW building in this city actually carries — measured at
@@ -3272,6 +3273,22 @@ function marketLegRentOf(rec: ParcelRecord, econ: Econ, u: BuiltClass, condIdx?:
   return leg;
 }
 
+/**
+ * THE BUILDING'S MARKET RENT AS AN APPRAISER READS IT (2026-12-12): the
+ * model's (useRentPsfYr) moved by the building's own new leases
+ * (subjectRent.ts: a credibility read, each lease weighed against the
+ * model's spread and its own noise, fading at the class's measured
+ * persistence). Every value of a STANDING building reads this: the
+ * appraisal, the street's bids, the lender's collateral. A building that
+ * keeps letting over the model is valued on what it lets for, and one that
+ * lets under it on that. The tenants' side does not: a firm values a suite on
+ * what it is worth to it (tenantMarket.ts worthOf), and the model is the
+ * market it reads.
+ */
+export function apprRentPsfYr(rec: ParcelRecord, econ: Econ, condition: Condition, use: BuiltClass, condIdx?: number): number {
+  return useRentPsfYr(rec, econ, condition, use, condIdx) * subjectRentMult(econ, rec, use, econ.m);
+}
+
 /** What one component of a building rents for, in its own market. */
 export function useRentPsfYr(rec: ParcelRecord, econ: Econ, condition: Condition, use: BuiltClass, condIdx?: number): number {
   // EFFECTIVE, not asking: everything that prices a deal or values an asset
@@ -5047,7 +5064,8 @@ export function noiYr(
     const sf = useRentableSf(rec, use); if (sf <= 0) continue;
     const occ = occOf ? occOf(use) : useOccupancy(rec, econ, use, stabilised);
     const op = sf * opexPsf(use, econ, false) * locOpexMult(rec, econ, use);
-    rent += sf * useRentPsfYr(rec, econ, condition, use, condIdx) * occ;
+    // a standing building at its own read (apprRentPsfYr); a pro forma (`occOf`) prices a building not yet let
+    rent += sf * (occOf ? useRentPsfYr : apprRentPsfYr)(rec, econ, condition, use, condIdx) * occ;
     opex += op;
     recovered += op * occ * RECOVERY_RATE[use];
   }
@@ -5078,7 +5096,7 @@ export function noiLines(
     if (sf <= 0) continue;
     const occ = occOf ? occOf(use) : useOccupancy(rec, econ, use, stabilised);
     const op = sf * opexPsf(use, econ, false) * locOpexMult(rec, econ, use);
-    const full = sf * useRentPsfYr(rec, econ, condition, use, condIdx);
+    const full = sf * (occOf ? useRentPsfYr : apprRentPsfYr)(rec, econ, condition, use, condIdx);
     rent += full * occ;
     gpr += full;
     rentable += sf;
@@ -5826,7 +5844,7 @@ export function incomeValueAsIs(rec: ParcelRecord, econ: Econ, condition: Condit
     const mkt: Partial<Record<BuiltClass, number>> = {};
     for (const t of street.t) {
       const use = (t.use ?? "office") as BuiltClass;
-      const m = (mkt[use] ??= useRentPsfYr(rec, econ, condition, use, condIdx));
+      const m = (mkt[use] ??= apprRentPsfYr(rec, econ, condition, use, condIdx));
       const yrs = Math.max(0, (t.endM - econ.m) / 12);
       if (!(yrs > 0) || !(m > 0)) continue;
       const annuity = (1 - Math.pow(1 + capY, -yrs)) / capY;
@@ -5840,7 +5858,7 @@ export function incomeValueAsIs(rec: ParcelRecord, econ: Econ, condition: Condit
       const spot = econ.effRentIdx?.[use] ?? econ.rentIdx[use];
       const roll = (econ.inPlaceReal[use] ?? 0) * cpiNow;
       if (!(sf > 0) || !(spot > 0) || !(roll > 0)) continue;
-      const gapPsf = useRentPsfYr(rec, econ, condition, use, condIdx) * (roll / spot - 1);
+      const gapPsf = apprRentPsfYr(rec, econ, condition, use, condIdx) * (roll / spot - 1);
       const yrs = LEASE_TERM_M[use] / 24;
       const annuity = (1 - Math.pow(1 + capY, -yrs)) / capY;
       leaseAdj += sf * useOccupancy(rec, econ, use) * gapPsf * annuity;
@@ -6207,7 +6225,8 @@ function leaseUpMark(
 export function leaseUpGapNoiYr(rec: ParcelRecord, econ: Econ, h: Holding, gapSf: number): number {
   if (!(gapSf > 0)) return 0;
   const cls = rec.class as BuiltClass;
-  const rent = marketRentPsfYr(rec, econ, h.condition, h.condIdx);
+  // the building's own read on its class (apprRentPsfYr), as its stabilised income reads it
+  const rent = marketRentPsfYr(rec, econ, h.condition, h.condIdx) * subjectRentMult(econ, rec, cls, econ.m);
   if (cls === "multifamily") return gapSf * rent * (1 - MGMT_FEE - APT_RESERVE);
   const systemsDone = h.programsDone?.systems !== undefined;
   const opexRecoverPsf = managedOpexPsf(cls, econ, systemsDone, recoverableService(h.service)) * locOpexMult(rec, econ, cls);
@@ -6313,7 +6332,7 @@ export function leaseUpMarkAt(
   //    to let. Same money planDevelopment reserves, on the part still empty.
   const cls = (rec.class as BuiltClass) ?? "office";
   const tiPsf = cls === "office" ? 32 : cls === "retail" ? 22 : cls === "industrial" ? 5 : 7;
-  const lcPsf = apt ? 0 : marketRentPsfYr(rec, econ, condition, condIdx) * 6 * 0.045;
+  const lcPsf = apt ? 0 : marketRentPsfYr(rec, econ, condition, condIdx) * subjectRentMult(econ, rec, rec.class, econ.m) * 6 * 0.045;
   const fill = vacantSf * (tiPsf * econ.costIdx + lcPsf);
   // 2. The income it does not earn on the way there. Space lets in over the
   //    window rather than all at the end, so on average half of what is empty
@@ -7328,7 +7347,7 @@ export function collateralAsIs(rec: ParcelRecord, econ: Econ, occ: number): numb
     const sf = useRentableSf(rec, use);
     const nat = useOccupancy(rec, econ, use, true);
     const short = Math.max(0, nat - o);
-    gap += sf * short * useRentPsfYr(rec, econ, cond, use);
+    gap += sf * short * apprRentPsfYr(rec, econ, cond, use);
   }
   const use = (rec.class as BuiltClass);
   const income = noiNat / capY - leaseUpLossPv(rec, econ, use, gap);

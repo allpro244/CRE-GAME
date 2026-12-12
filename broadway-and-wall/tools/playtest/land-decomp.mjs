@@ -24,11 +24,11 @@ for (let m = 0; m <= YEARS * 12; m++) {
       const r = E.resolveRec(parcels, g, b);
       if (!r?.lotArea) continue;
       const rd = E.landRead(r, g.econ);
-      rows.push({ psf: E.landValue(r, g.econ) / r.lotArea, inc: rd.income, h: rd.holder, opt: rd.option?.psf ?? 0, int: rd.option?.interimPsf ?? NaN, ripe: rd.winner === "builder", win: rd.winner, vac: !(r.bldgArea > 0) });
+      rows.push({ sw: rd.salesW, psf: E.landValue(r, g.econ) / r.lotArea, inc: rd.income, h: rd.holder, opt: rd.option?.psf ?? 0, int: rd.option?.interimPsf ?? NaN, ripe: rd.winner === "builder", win: rd.winner, vac: !(r.bldgArea > 0) });
     }
     const lc = Object.values(g.econ.landComps ?? {});
     const wins = {}; for (const x of rows) wins[x.win] = (wins[x.win] ?? 0) + 1 / rows.length;
-    console.log(`${String(m).padStart(4)} | ${f(med(rows.map((x) => x.psf)))} ${f(med(rows.map((x) => x.inc)))} ${f(rows.filter((x) => x.inc > 0).length / rows.length)} ${f(med(rows.map((x) => x.h)))} ${f(med(rows.map((x) => x.opt)))} ${f(med(rows.map((x) => x.int)))} ${f(rows.filter((x) => x.ripe).length / rows.length)} | r ${f(med(lc.map((x) => x.r)))} (w ${f(med(lc.map((x) => x.w)))}, n dist ${lc.length}, r range ${f(Math.min(...lc.map((x) => x.r)))}-${f(Math.max(...lc.map((x) => x.r)))}) | seedW ${f(g.econ.landSeedW)} | ${Object.entries(wins).map(([k, v]) => `${k} ${f(v)}`).join(" ")} | ${f(g.econ.cpi)} ${f(g.econ.indexRate)} capMF ${f(g.econ.capRate.multifamily)} capOff ${f(g.econ.capRate.office)}`);
+    console.log(`${String(m).padStart(4)} | ${f(med(rows.map((x) => x.psf)))} ${f(med(rows.map((x) => x.inc)))} ${f(rows.filter((x) => x.inc > 0).length / rows.length)} ${f(med(rows.map((x) => x.h)))} ${f(med(rows.map((x) => x.opt)))} ${f(med(rows.map((x) => x.int)))} ${f(rows.filter((x) => x.ripe).length / rows.length)} | r ${f(med(lc.map((x) => x.r)))} (w ${f(med(lc.map((x) => x.w)))}, n dist ${lc.length}, r range ${f(Math.min(...lc.map((x) => x.r)))}-${f(Math.max(...lc.map((x) => x.r)))}) | lots with sales evidence ${f(rows.filter((x) => x.sw > 0).length / rows.length)} | seedW ${f(g.econ.landSeedW)} | ${Object.entries(wins).map(([k, v]) => `${k} ${f(v)}`).join(" ")} | ${f(g.econ.cpi)} ${f(g.econ.indexRate)} capMF ${f(g.econ.capRate.multifamily)} capOff ${f(g.econ.capRate.office)}`);
   }
   g = E.advanceQuarter(g, parcels, bbls, adjacency);
   if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };

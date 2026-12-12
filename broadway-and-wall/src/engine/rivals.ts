@@ -5897,10 +5897,29 @@ export function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival,
   // and nothing changes between deeds, so each firm's ticket is read once for
   // the loop, and its line room with it (withRoomMemo; MEMO_CHECK works every
   // ticket hit out again; perf-identical holds the rest, 2026-12-11).
-  withLoanIndexHeld(s, () => withRoomMemo(() => { for (const bbl of r.bbls) {
-    if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
-    const rec = resolveRec(parcels, s, bbl);
-    if (!rec) continue;
+  // THE BROKER'S OPINION FIRST, THE ROOM FOR THE DEED IT SHORTLISTS
+  // (2026-12-11, owner-approved speed work, BUYER_SCREEN_PLAN.md). A firm that
+  // must raise cash asks its broker what each deed would fetch (the deed as it
+  // conveys, duressOffer's `opinion`) and ranks them on that: the smallest
+  // sale whose opinion covers the need first, then the rest from the largest.
+  // Only the deed it takes to market is put to the town's buyers (the forced-
+  // sale room); if the room says it does not cover the need, the next one on
+  // the list is tried. It used to hold a full auction of the town for every
+  // deed it owned to choose one (~100 a stressed firm, ~11% of a late giant
+  // month).
+  const cands: { bbl: string; rec: ParcelRecord; est: number }[] = [];
+  withLoanIndexHeld(s, () => withRoomMemo(() => {
+    for (const bbl of r.bbls) {
+      if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
+      const rec = resolveRec(parcels, s, bbl);
+      if (!rec) continue;
+      const o = duressOffer(s, parcels, r, bbl, rec, true);
+      cands.push({ bbl, rec, est: disposalNet(s, r, bbl, rec, o.price) });
+    }
+    const covers = cands.filter((c) => c.est >= need).sort((x, y) => x.est - y.est || (x.bbl < y.bbl ? -1 : 1));
+    const short = cands.filter((c) => c.est < need).sort((x, y) => y.est - x.est || (x.bbl < y.bbl ? -1 : 1));
+    const tryOne = (c: { bbl: string; rec: ParcelRecord }) => {
+    const { bbl, rec } = c;
     // What the sale actually puts in the account: the price, less the debt it
     // retires, less the tax on the gain. Both legs CALL the functions the
     // closing calls rather than restating them.
@@ -5933,7 +5952,12 @@ export function marketAssetToRaise(s: GameState, parcels: ParcelTable, r: Rival,
     weighed?.push({ bbl, rec, o, net });
     if (!biggest || net > biggest.net) biggest = { bbl, rec, o, net };
     if (net >= need && (!pick || net < pick.net)) pick = { bbl, rec, o, net };
-  } }));
+    };
+    // the shortlist that covers, smallest first, until the room says one does
+    for (const c of covers) { tryOne(c); if (pick) break; }
+    // none does: the one the broker thinks raises most, put to the room
+    if (!pick && short.length) tryOne(short[0]);
+  }));
   const sell = pick ?? biggest;
   // A closing the sponsor has to fund is not a source of cash. See the header.
   const listed = !!sell && sell.net > 0;
@@ -6016,7 +6040,7 @@ export interface DuressOffer {
   /** what the sale would fetch on that route, which is what its listing asks: quietAsk, the room's bid, or the deed's value */
   price: number;
 }
-export function duressOffer(s: GameState, parcels: ParcelTable, r: Rival, bbl: string, rec: ParcelRecord): DuressOffer {
+export function duressOffer(s: GameState, parcels: ParcelTable, r: Rival, bbl: string, rec: ParcelRecord, opinion = false): DuressOffer {
   // the deed that conveys is the canonical record, not the firm's copy of it
   const sellRec = resolveRec(parcels, s, bbl) ?? rec;
   const deed = conveyedDeed(s, sellRec, bbl, true, assetGrade(r, sellRec));
@@ -6026,7 +6050,8 @@ export function duressOffer(s: GameState, parcels: ParcelTable, r: Rival, bbl: s
   const v = holdingValue(sellRec, s.econ, { ...deed.vessel, blocks: undefined } as typeof deed.vessel, s.month);
   const t = s.street?.[r.id];
   const credible = Object.keys(s.holdings).length > 0 || !!t?.deals;
-  const heard = forcedSalePrice(s, parcels, sellRec, bbl, v);
+  // `opinion`: the broker's opinion of value before the room is tested (marketAssetToRaise's shortlist): the deed as it conveys
+  const heard = opinion ? v : forcedSalePrice(s, parcels, sellRec, bbl, v);
   const lev = (r.aum ?? 0) > 0 ? r.debt / r.aum! : 1;
   const desperate = Math.max(0, Math.min(1, (r.stressMs ?? 0) / 8 + Math.max(0, lev - ltvCeiling(s, r)) * 2));
   const quietAsk = Math.round(v * (0.95 - 0.20 * desperate) / 1000) * 1000;

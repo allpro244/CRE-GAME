@@ -2606,18 +2606,27 @@ function readFlats(s: GameState, fs: { roll: FlatRoll; cap: number; mkt: number 
  * (`leasingHold`) signs nobody. The owner's care is the street's default
  * (1): the player's leasing effort on flats is its ask, nothing else yet.
  */
-export function heldFlatsDoor(s: GameState, rec: ParcelRecord, h: Holding, cap: number, unit: number): { w: number; lim: number; ask: number; mkt: number } {
+export function heldFlatsDoor(s: GameState, rec: ParcelRecord, h: Holding, cap: number, _unit: number): { w: number; lim: number; ask: number; mkt: number } {
   const e = s.econ;
   const mkt = useRentPsfYr(rec, e, h.condition, "multifamily", h.condIdx);
   const ask = flatsAskPsf(rec, e, h);
   const stale = staleDiscount(h.flats?.vac === undefined ? 0 : s.month - h.flats.vac);
   const sc = overallScore(rec, e, "multifamily", h.condIdx);
   const w = Math.exp((sc - 55) / 25) * Math.pow(1 / stale, 2);
-  const lim = h.leasingHold ? 0 : Math.round(Math.max(cap * MF_LEASEUP, unit * 2));
+  // what it can sign a month: every flat it has (households.ts `room`: those ready to show), nothing while it holds
+  const lim = h.leasingHold ? 0 : cap;
   return { w, lim, ask, mkt };
 }
 
-/** The most of a new block's flats that let in one month. [S~: Census Survey of Market Absorption — about 86% of new apartments absorbed within 12 months (Q1-2020 completions, NAHB 2021), ~7%/month; 3-month absorption runs 50-62% (Census 2015), so the opening months run faster than this cap.] */
+/**
+ * The most of a new block's flats that let in one month — BEFORE THE
+ * HOUSEHOLDS CHOOSE ONLY (the opening's grown street and an old save's first
+ * months, below). Once the households let the flats there is no such pace:
+ * they sign what is ready to the leads who come (households.ts `room`).
+ * [S~: Census Survey of Market Absorption — about 86% of new apartments
+ * absorbed within 12 months (Q1-2020 completions, NAHB 2021), ~7%/month;
+ * an outcome, kept here only as the scaffold's pace.]
+ */
 const MF_LEASEUP = 0.08;
 
 function flatsEligible(s: GameState, parcels: ParcelTable, bbl: string) {
@@ -2699,7 +2708,8 @@ export function tickStreetFlats(s: GameState, parcels: ParcelTable, housed?: num
         roll.w = +(Math.exp((sc - 55) / 25) * Math.pow(1 / stale, 2) * care).toFixed(4);
         // what a flat here lets for this month: its landlord's ask (an empty block's cut is in it: it saw its own thin traffic)
         roll.ask = +(mkt * own).toFixed(2);
-        roll.lim = Math.round(Math.max(cap * MF_LEASEUP, unit * 2));
+        // (no leasing office pace: households.ts lets what is ready to show to the leads who come)
+        roll.lim = Math.round(cap);
         fs.push({ roll, cap, w: roll.w, unit, intake: 0, lim: roll.lim, mkt, sc, ls: locScoreOf(rec, "multifamily") });
         continue;
       }

@@ -692,6 +692,8 @@ export interface DevPlan {
   useLines?: import("./proforma").ProForma["useLines"];
   marketShare?: number;
   leaseUpCovered?: number;
+  /** The lease-up clock's e-folding months (proforma `leaseUpTauM`); about 95% let at three of them. */
+  leaseUpTauM?: number;
   leaseUp: number;    // fit-out, commissions and carry until it is full
   costTotal: number;
   ltc: number;
@@ -1217,7 +1219,7 @@ export function planDevelopment(
   const plan: DevPlan = {
     use, mix, floors: pf.floors, coverage: pf.coverage, contract, sf: pf.gsf,
     far: +(pf.gsf / rec.lotArea).toFixed(1), farMax,
-    hardCost, ...(pf.bid ? { bid: pf.bid } : {}), softCost, contingency, demo, leaseUp, leaseUpForgone, useLines: pf.useLines, marketShare: pf.marketShare, leaseUpCovered: pf.leaseUpCovered, costTotal, landBasis, landCarry, basisTotal,
+    hardCost, ...(pf.bid ? { bid: pf.bid } : {}), softCost, contingency, demo, leaseUp, leaseUpForgone, leaseUpTauM: pf.leaseUpTauM, useLines: pf.useLines, marketShare: pf.marketShare, leaseUpCovered: pf.leaseUpCovered, costTotal, landBasis, landCarry, basisTotal,
     stabNoi, noiLines: pf.noiLines, exitYield: exitYieldPct, taxYr1: pf.taxYr1, taxAbate: pf.abate,
     marketCap: exitCap, capToday: pf.capToday, taxLoadPct: exitYieldPct - exitCap,
     ltc, ltcMax, ltcSizedBy: pf.ltcSizedBy, commitment, interestReserve, ratePct,

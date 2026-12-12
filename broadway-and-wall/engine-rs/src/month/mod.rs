@@ -16,6 +16,8 @@ pub mod lots;
 pub mod stamps;
 pub mod demand;
 pub mod beliefs;
+pub mod mind;
+pub mod forecasts;
 pub mod rent;
 pub mod market;
 pub mod nation;
@@ -29,7 +31,7 @@ pub mod why;
 use crate::state::types::GameState;
 
 /// The steps ported so far, by their TypeScript names.
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -78,6 +80,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "stampStockVintage" => lots::with_parcels(|p| stamps::stamp_stock_vintage(s, p)),
         "stampBands" => lots::with_parcels(|p| stamps::stamp_bands(s, p)),
         "tickBeliefs" => lots::with_parcels(|p| beliefs::tick_beliefs(s, p)),
+        "tickForecasts" => lots::with_parcels(|p| forecasts::tick_forecasts(s, p)),
+        "tickLetEdges" => forecasts::tick_let_edges(s),
         "tickOilPrice" => inputs::tick_oil_price(s),
         "tickOpexInputs" => inputs::tick_opex_inputs(s),
         "tickApprLag" => appr::tick_appr_lag(s),

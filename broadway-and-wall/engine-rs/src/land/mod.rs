@@ -435,6 +435,38 @@ pub fn land_prices(market_json: &str, recs: &[f64]) -> Vec<f64> {
     out
 }
 
+thread_local! {
+    /// The markets `land_market` has read, newest last: (id, market).
+    static MARKETS: std::cell::RefCell<(u32, Vec<(u32, std::rc::Rc<Market>)>)> = const { std::cell::RefCell::new((0, Vec::new())) };
+}
+/// How many markets are kept: the month's, and a few a firm's what-if holds.
+const MARKETS_KEPT: usize = 8;
+
+/// Reads a market once for many single-lot prices (`land_price`): its id,
+/// or 0 if it cannot be read.
+pub fn land_market(market_json: &str) -> u32 {
+    let m: Market = match serde_json::from_str(market_json) { Ok(m) => m, Err(_) => return 0 };
+    if !market_ok(&m) { return 0; }
+    MARKETS.with(|k| {
+        let mut k = k.borrow_mut();
+        k.0 = k.0.wrapping_add(1).max(1);
+        let id = k.0;
+        if k.1.len() >= MARKETS_KEPT { k.1.remove(0); }
+        k.1.push((id, std::rc::Rc::new(m)));
+        id
+    })
+}
+
+/// One lot's price on a market `land_market` read: [price, 1], or [0, 0]
+/// when that market is no longer kept (the caller reads it again).
+pub fn land_price(id: u32, rec: &[f64]) -> [f64; 2] {
+    let m = MARKETS.with(|k| k.borrow().1.iter().find(|(i, _)| *i == id).map(|(_, m)| m.clone()));
+    match m {
+        Some(m) if rec.len() == REC_STRIDE => [land_psf(&Rec::read(rec), &Ctx::new(&m)), 1.0],
+        _ => [0.0, 0.0],
+    }
+}
+
 /// For parity debugging: one lot's schemes and price, a line each
 /// (test/rs-land.mjs --explain prints the TypeScript's beside it).
 pub fn land_explain(market_json: &str, rec: &[f64]) -> String {

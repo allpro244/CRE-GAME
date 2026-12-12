@@ -27,7 +27,7 @@ export const REC_STRIDE = 24;
 /** The trade-draw radii the products read, in product order (engine-rs/src/land/products.rs radius_slot). */
 const RADII = PRODUCT_KEYS.map((k) => PRODUCT_TYPES[k].tradeRadiusM).filter((r): r is number => !!r);
 
-export const landRsStats = { calls: 0, lots: 0, marketFallbacks: 0, lotFallbacks: 0 };
+export const landRsStats = { calls: 0, lots: 0, marketFallbacks: 0, lotFallbacks: 0, one: 0, markets: 0 };
 
 class Refused extends Error {}
 
@@ -159,10 +159,49 @@ export function landPricesRs(recs: readonly ParcelRecord[], econ: Econ): Float64
   return out;
 }
 
+/** Each market's id in Rust (0: it cannot cross), by the object that stands for it. */
+const MARKET_IDS = new WeakMap<object, number>();
+const ONE = new Float64Array(REC_STRIDE);
+
+function marketId(econ: Econ, market: object): number {
+  let id = MARKET_IDS.get(market);
+  if (id === undefined) {
+    const json = landMarketRs(econ);
+    id = json === null ? 0 : engineRs().land_market(json);
+    MARKET_IDS.set(market, id);
+    landRsStats.markets++;
+  }
+  return id;
+}
+
+/**
+ * One lot's land price from Rust: value.ts readLand's, value for value;
+ * undefined when the market or the lot cannot cross (TypeScript prices it).
+ * `market` stands for this market while it lasts (value.ts LAND_CTX), so the
+ * market is read into Rust once for every lot priced on it.
+ */
+export function landPriceRs(rec: ParcelRecord, econ: Econ, market: object): number | undefined {
+  landRsStats.one++;
+  let id = marketId(econ, market);
+  if (!id) { landRsStats.marketFallbacks++; return undefined; }
+  if (!landRecRs(rec, econ, ONE, 0)) { landRsStats.lotFallbacks++; return undefined; }
+  let got = engineRs().land_price(id, ONE);
+  if (got[1] !== 1) {
+    // Rust keeps a few markets; this one has been let go: it crosses again
+    MARKET_IDS.delete(market);
+    id = marketId(econ, market);
+    if (!id) { landRsStats.marketFallbacks++; return undefined; }
+    got = engineRs().land_price(id, ONE);
+    if (got[1] !== 1) { landRsStats.marketFallbacks++; return undefined; }
+  }
+  return got[0];
+}
+
 /** Turns the Rust engine on or off for the ported pieces (engineSwitch). */
 export function useRustEngine(on: boolean): void {
   engineSwitch.rs = on;
   engineSwitch.landPrices = on ? landPricesRs : null;
+  engineSwitch.landPrice = on ? landPriceRs : null;
 }
 // Node: BW_ENGINE=rs set the switch before anything ran.
 if (engineSwitch.rs) useRustEngine(true);

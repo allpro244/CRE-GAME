@@ -1037,24 +1037,10 @@ function tickMonth(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null,
 ): void {
   const steps = tickMonthSteps(s, parcels, bbls, adjacency);
-  for (let r = steps.next(); !r.done; r = steps.next()) {
-    // no helpers: every read is struck where it is asked, unless the land
-    // prices come from Rust (engineSwitch), which prices the town at once
-    if (r.value === "firms" && engineSwitch.landPrices) priceTownInRust(s, parcels, bbls);
-  }
-}
-
-/**
- * THE TOWN'S LAND PRICES FROM RUST, ON THIS THREAD (RUST_PORT_PLAN.md phase 1).
- * At the firms' pause, as the helper cores price it: every lot on the market
- * as it holds still, the prices into the memo (seedLandPrices, which under
- * MEMO_CHECK strikes each again in TypeScript and throws on a difference).
- * The same numbers as striking each where it is read (test/rs-land.mjs).
- */
-function priceTownInRust(s: GameState, parcels: ParcelTable, bbls: string[]): void {
-  const recs: ParcelRecord[] = [];
-  for (let i = 0; i < bbls.length; i++) { const rec = resolveRec(parcels, s, bbls[i]); if (rec) recs.push(rec); }
-  seedLandPrices(recs, s.econ, engineSwitch.landPrices!(recs, s.econ));
+  // no helpers: every read is struck where it is asked (in Rust when the
+  // switch is on: value.ts landPsfNow; pricing the whole town at the pause,
+  // as the helpers do, measured slower on one thread, 2026-12-12)
+  for (let r = steps.next(); !r.done; r = steps.next()) { /* the firms' pause: nothing to hand off */ }
 }
 
 /**
@@ -2162,7 +2148,6 @@ async function tickMonthWith(
   for (let r = steps.next(); !r.done; r = steps.next()) {
     if (r.value !== "firms") continue;
     if (h && h.n > 0) await priceTownOnHelpers(s, parcels, bbls, h);
-    else if (engineSwitch.landPrices) priceTownInRust(s, parcels, bbls);
   }
 }
 

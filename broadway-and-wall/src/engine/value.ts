@@ -187,6 +187,7 @@ import { sponsorPosition } from "./waterfall";
 import { tableVersion } from "./tableVersion";
 import { typicalSuiteSf } from "./plates";
 import { schemeUpkeep, type Upkeep } from "./propmarket";
+import { engineSwitch } from "./engineSwitch";
 
 /**
  * The plate a median NEW building in this city actually carries — measured at
@@ -1773,7 +1774,14 @@ export function landPsfNow(rec: ParcelRecord, econ: Econ): number {
   // add it to the matching list below or this memo will serve a stale price.
   const m = landMemoFor(rec, econ);
   if (m.psf !== undefined) return m.psf;
-  const psf = readLand(rec, econ, false, LAND_CTX, m).psf;
+  // the Rust engine, when it is on, strikes the same price (RUST_PORT_PLAN.md
+  // phase 1); LAND_CTX lasts exactly as long as this market does
+  const rs = engineSwitch.landPrice && LAND_CTX ? engineSwitch.landPrice(rec, econ, LAND_CTX) : undefined;
+  if (rs !== undefined && memoCheck.on) {
+    const own = readLand(rec, econ, false, LAND_CTX, m).psf;
+    if (!Object.is(own, rs)) throw new Error(`MEMO_CHECK land price ${rec.bbl}: ${rs} from Rust, ${own} here`);
+  }
+  const psf = rs ?? readLand(rec, econ, false, LAND_CTX, m).psf;
   m.psf = psf;
   return psf;
 }

@@ -21,7 +21,7 @@
  * test/worker-determinism.mjs runs this file under Node's worker_threads and
  * checks 24 months against the same months on one thread, byte for byte.
  */
-import { advanceMonth, advanceMonthWith, advanceUntilAttention, advanceUntilAttentionWith, helperShards, type MonthHelpers } from "@/engine/sim";
+import { advanceMonthWith, advanceUntilAttention, advanceUntilAttentionWith, helperShards, type MonthHelpers } from "@/engine/sim";
 import { landPricesFor } from "@/engine/value";
 import type { Econ, GameState } from "@/engine/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
@@ -114,12 +114,12 @@ self.onmessage = async (e: MessageEvent<SimRequest>) => {
   if (!town || town.id !== m.town) { post({ id: m.id, err: "town not loaded" }); return; }
   const t = town;
   try {
+    // `m.s` is this worker's own copy, fresh off postMessage and never read
+    // again: the month runs on it in place (`owned`), not on a copy of it
     if (m.type === "month") {
-      post({ id: m.id, s: helpers ? await advanceMonthWith(m.s, t.parcels, t.bbls, t.adjacency, helpers) : advanceMonth(m.s, t.parcels, t.bbls, t.adjacency) });
+      post({ id: m.id, s: await advanceMonthWith(m.s, t.parcels, t.bbls, t.adjacency, helpers, true) });
     } else {
-      post({ id: m.id, span: helpers
-        ? await advanceUntilAttentionWith(m.s, t.parcels, t.bbls, t.adjacency, m.cap, m.seen, helpers)
-        : advanceUntilAttention(m.s, t.parcels, t.bbls, t.adjacency, m.cap, m.seen) });
+      post({ id: m.id, span: await advanceUntilAttentionWith(m.s, t.parcels, t.bbls, t.adjacency, m.cap, m.seen, helpers, true) });
     }
   } catch (err) {
     post({ id: m.id, err: String((err as Error)?.stack ?? err) });

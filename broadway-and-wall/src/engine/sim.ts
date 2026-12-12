@@ -2145,12 +2145,19 @@ async function tickMonthWith(
   }
 }
 
-/** `advanceMonth` with helpers (MonthHelpers): the same month. */
+/**
+ * `advanceMonth` with helpers (MonthHelpers): the same month. `owned`: the
+ * caller hands the state over and never reads it again (the sim worker's copy,
+ * fresh off postMessage), so the month runs on it in place instead of on a
+ * copy of it — the copy is ~3.5% of a late giant month and changes no number,
+ * as a run of months on one copy (advanceUntilAttention) shows.
+ */
 export async function advanceMonthWith(
   prev: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null, h: MonthHelpers | null,
+  owned = false,
 ): Promise<GameState> {
   if (prev.gameOver) return prev;
-  const s: GameState = cloneState(prev);
+  const s: GameState = owned ? prev : cloneState(prev);
   if (moneyProbe.on) moneyProbe.onMonth?.(s);
   s.registerMix ??= registerMix(s, parcels);
   await tickMonthWith(s, parcels, bbls, adjacency, h);
@@ -3372,14 +3379,14 @@ export function advanceUntilAttention(
  * a Year / Skip click cannot freeze the tab for the whole run. Harnesses keep
  * using the sync form.
  */
-/** `advanceUntilAttention` with helpers (MonthHelpers): the same months, the same stop. */
+/** `advanceUntilAttention` with helpers (MonthHelpers): the same months, the same stop. `owned` as advanceMonthWith. */
 export async function advanceUntilAttentionWith(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null, cap: number,
-  seen: readonly string[] | undefined, h: MonthHelpers | null,
+  seen: readonly string[] | undefined, h: MonthHelpers | null, owned = false,
 ): Promise<{ s: GameState; months: number; reason: string | null; key?: string; critical?: boolean }> {
   if (s.gameOver || cap <= 0) return { s, months: 0, reason: null };
   const stop = stopRule(s, parcels, seen);
-  const cur = cloneState(s);
+  const cur = owned ? s : cloneState(s);
   for (let i = 1; i <= cap; i++) {
     await tickMonthWith(cur, parcels, bbls, adjacency, h);
     const fresh = stop(cur);

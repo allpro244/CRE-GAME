@@ -62,6 +62,36 @@ appraisal dated the day of the loan, because a lender orders one for every
 new extension of credit (12 CFR 34.43) [S]. The PR must say this in its
 description; the owner may refuse it.
 
+## Progress (2026-12-12)
+
+- **0, 1, 2, 3** landed: #1195, #1201, #1202.
+- **4: already true, measured** (`tools/playtest/desk-terms.mjs`, 2 seeds,
+  months 60 and 120: every desk quoting every firm building on one appraisal).
+  Every desk reads the same `coll.value`. Between desks, the sd of log proceeds
+  is 0.15-0.31 and the coupon range is 1.6-3.2 points, and that spread comes
+  from terms:
+  - a life company lends on about 20% of buildings, a conduit on 2-14%, the
+    money-centre bank on 93-100%;
+  - the bridge fund lends on all of them at 74-86% loan-to-value.
+  The land desks also quote built buildings, at 38-60% LTV and the dearest
+  coupons, so no borrower picks them (a product-menu tidy, not a value gap).
+- **5: already true, by reading the code.** Firm purchases, balloons and
+  cash-outs go through `marketAppraisal` / `bookAppraisal` (= the roll's value
+  × `marketAdj` since #1202) and through the same desks (`streetRefiProceeds`,
+  `pickDesk`).
+- **6: done; see the PR.** Measured on 3 seeds × 50 years against the same
+  seeds before. Where 90-96% of desk-months had rested on the 1.15 cap, banks
+  now sit at full appetite in 25-36% of months. Their margin, watch list and
+  deposits ration the rest, and bank appetite moves 2-4× as much (sd
+  0.03-0.07 → 0.12-0.13). Appetite still does not track unemployment
+  (corr −0.19 to +0.15), and charge-offs stay at 0.02-0.08% a year: with the
+  street's median senior LTV at 0.19, a recession has no loans to hurt.
+- **7:** the cash-out test reads total return (yield + the firm's
+  underwritten growth), as the fund pitch already does. See the PR. A yearly
+  review between balloons needs prepayment terms on firm loans; without
+  them, a mid-term re-papering is a free refinance. It is not built.
+- **8:** not to be done (owner, 2026-12-12).
+
 ## Steps, one PR each, in order
 
 Each step uses the evidence standard of `CLAUDE.md`: paired before and after

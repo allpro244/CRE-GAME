@@ -188,6 +188,39 @@ const ALL = {
     }
     return out;
   },
+  // the balloon workout's pieces on every living firm (rivals.ts tickMaturities): each desk's test and terms
+  // for an extension, each deed's desk and the growth held on it, the line's room, the investors' well, a call
+  // on it, an extension's months
+  workoutParts: (s) => {
+    const out = [], desks = [];
+    out.push(E.extensionFeePct(s, "nobody"), E.extensionBumpPct(s, "nobody"));
+    (s.rivals ?? []).filter((r) => r.failedM === undefined).forEach((r, k) => {
+      const noi = r.markNoi ?? 0, aum = r.aum ?? 0;
+      for (const l of s.lenders ?? []) {
+        out.push(E.deskWillExtend(s, l.name, 20) ? 1 : 0, E.deskWillExtend(s, l.name, 50) ? 1 : 0,
+          E.deskWillExtend(s, l.name, 50, { noi, interest: noi * [0.5, 1, 2][k % 3] }) ? 1 : 0,
+          E.extensionFeePct(s, l.name), E.extensionBumpPct(s, l.name));
+      }
+      for (const b of r.bbls) {
+        desks.push(E.deskFor(s, r, b));
+        const rec = E.resolveRec(parcels, s, b);
+        if (rec) out.push(E.heldGrowth(s, r, rec, [0.02, 0.06, 0, -0.01][k % 4]));
+      }
+      out.push(E.lineRoom(s, r, aum, noi, aum * [0, 0.2, 0.9][k % 3]));
+      out.push(E.recallShare(s, r), E.recallable(s, r));
+      const got = E.callCapital(s, r, [5e4, 2e5, 3e6, 1e9][k % 4]);
+      out.push(got, r.cash, r.uncalled ?? -1, r.distributed ?? -1, r.distRecent ?? -1);
+      if (process.env.RS_STAT) {
+        const t = (globalThis.__woStat ??= {}); const n = (k) => (t[k] = (t[k] ?? 0) + 1);
+        n("firms"); if (got > 0) n("called"); if (E.recallShare(s, r) === 1) n("recallAll");
+        if (E.lineRoom(s, r, aum, noi, 0) > 0) n("lineRoom");
+        for (const l of s.lenders ?? []) if (E.deskWillExtend(s, l.name, 50, { noi, interest: noi * 0.5 })) { n("extends"); break; }
+      }
+      out.push(E.extensionMonths(s));
+    });
+    if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__woStat ?? {}));
+    return [out, desks];
+  },
   // each living firm's money block (rivals.ts rivalMoneyMonth: its mark to its rows amortised), in the loop's order
   rivalMoney: (s) => { for (const r of s.rivals ?? []) if (r.failedM === undefined) { E.takeRivalOpex(r); E.rivalMoneyMonth(s, parcels, r); } },
   // ...and its office and tax (rivalOfficeMonth): the overhead, an empty office wound up, January's tax
@@ -680,6 +713,21 @@ const PREP = {
     }
     for (const j of x.cityJobs ?? []) if (rand() < 0.5) { j.lender = names[Math.floor(rand() * names.length)]; j.debt = rand() * 2e7; }
     if (rand() < 0.15) x.month = 0;
+  },
+  // the loan book's jitter; uncalled commitments, distributions recent and old, funds voted off, beliefs read
+  // with and without a forecast record, site hurdles, outlooks of every kind
+  workoutParts: (x) => {
+    PREP.loanBookOps(x);
+    for (const l of x.lenders ?? []) if (rand() < 0.3) l.delinquent = rand() * 0.1;
+    for (const r of x.rivals ?? []) {
+      if (rand() < 0.4) r.uncalled = Math.floor(rand() * 5e6); else if (rand() < 0.3) delete r.uncalled;
+      if (rand() < 0.5) { r.distributed = rand() * 2e7; r.distRecent = rand() * 1e7; }
+      if (rand() < 0.2) r.fundEndM = x.month - Math.floor(rand() * 200);
+      if (r.mind && rand() < 0.4) r.mind.outlook = { optimism: rand() * 2 - 1, extrapolation: [0, 0.5, -0.5][Math.floor(rand() * 3)] };
+      if (rand() < 0.3) r.fc = { p: [], e: { office: [rand() * 0.01, rand() * 0.02, Math.floor(rand() * 4)], retail: [0.001, 0.002, 2] } };
+      if (rand() < 0.2) r.record = undefined;
+    }
+    if (x.econ && rand() < 0.5) x.econ.siteHurdle = { office: 0.5 + rand(), retail: 0.8 + rand() * 0.4, multifamily: 1.1 };
   },
   // the loan book's jitter; rows in arrears, defaulted and flagged, covenants tripped and clean, land paper,
   // extensions on deeds, quarter ends and Januaries

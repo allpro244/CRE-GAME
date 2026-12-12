@@ -147,7 +147,7 @@ export function deskWillExtend(s: GameState, lenderName: string, rel = 20, perf?
  *   fund     no paydown asked; it charges for the months instead, at fund
  *            prices.
  */
-const EXT_TERMS: Record<string, { healthy: [number, number, number]; stretched: [number, number, number] }> = {
+export const EXT_TERMS: Record<string, { healthy: [number, number, number]; stretched: [number, number, number] }> = {
   bank: { healthy: [0.01, 1.5, 0.03], stretched: [0.02, 3.0, 0.08] },
   life: { healthy: [0.01, 1.0, 0.05], stretched: [0.02, 2.0, 0.10] },
   conduit: { healthy: [0.01, 0.5, 0.05], stretched: [0.02, 1.5, 0.10] },

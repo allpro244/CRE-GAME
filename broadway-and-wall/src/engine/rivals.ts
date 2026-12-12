@@ -5677,7 +5677,7 @@ function lineRoomNow(s: GameState, r: Rival, aum: number, noiYr: number, landV: 
 }
 
 /** What the investor base could be asked for today — WITHOUT asking. */
-function recallable(s: GameState, r: Rival): number {
+export function recallable(s: GameState, r: Rival): number {
   // Uncalled commitments first — money the LPs already signed for. Recalled
   // distributions second, at the vehicle's clause (recallShare). The opening roster carries no
   // uncalled tranche (their vehicles are fully invested; that is what makes
@@ -5702,7 +5702,7 @@ function recallable(s: GameState, r: Rival): number {
  * building so the desk that grants an extension is the desk that eats the loss
  * if the extension is refused.
  */
-function deskFor(s: GameState, r: Rival, bbl: string): string {
+export function deskFor(s: GameState, r: Rival, bbl: string): string {
   const row = rowOn(s, r, bbl);
   if (row && !row.heldBy) return row.lender;
   const live = (s.lenders ?? []).filter((l) => l.failedM === undefined);
@@ -5804,7 +5804,7 @@ export function recallShare(s: GameState, r: Rival): number {
  * against `recallable` above, and this function only moves money once the
  * decision has been taken.
  */
-function callCapital(s: GameState, r: Rival, want: number): number {
+export function callCapital(s: GameState, r: Rival, want: number): number {
   if (want <= 0) return 0;
   const got = Math.min(Math.round(want), recallable(s, r));
   if (got < 100_000) return 0;   // nobody convenes a partnership for pocket money

@@ -58,7 +58,7 @@ pub fn name_limit(l: &Lender) -> f64 {
     if l.kind == LenderKind::Bank { return T::LEGAL_LENDING_LIMIT * max(0.0, l.capital.0) / T::BANK_CRE_SHARE; }
     max(0.0, l.book.0) * single_name_cap(l.kind)
 }
-fn target_capital(name: &str) -> f64 { T::get(T::LENDER_CAPITAL_RATIO, name).unwrap_or(0.1) }
+pub fn target_capital(name: &str) -> f64 { T::get(T::LENDER_CAPITAL_RATIO, name).unwrap_or(0.1) }
 fn at_opening(s: &GameState, opening: bool) -> bool { opening || s.month.0 == 0.0 }
 fn room_of(l: &Lender, on_desk: f64, exposure: f64, opening: bool) -> f64 {
     let name_room = name_limit(l) - exposure;

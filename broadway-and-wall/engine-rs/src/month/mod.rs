@@ -19,6 +19,8 @@ pub mod beliefs;
 pub mod mind;
 pub mod forecasts;
 pub mod flats;
+pub mod pricing;
+pub mod fund;
 pub mod rent;
 pub mod market;
 pub mod nation;
@@ -32,7 +34,7 @@ pub mod why;
 use crate::state::types::GameState;
 
 /// The steps ported so far, by their TypeScript names.
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -59,6 +61,22 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "resolveRecAll" => return lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); let out: Vec<_> = p.keys().map(|b| lots::resolve_rec(p, s, &mut snap, b)).collect(); ret(&out) }),
         "resolveRecBareAll" => return lots::with_parcels(|p| { let out: Vec<_> = p.keys().map(|b| lots::resolve_rec_only(p, s, b)).collect(); ret(&out) }),
         // not a step: every building's rent, occupancy and score by use, as value.ts reads them
+        "pricesAll" => {
+            let st = pricing::sponsor_standing(s);
+            let mut v = vec![pricing::short_index_of(&s.econ), pricing::loc_rate(s), st.mark, st.spread_add, st.advance_cut, if st.institutional { 1.0 } else { 0.0 }];
+            let px_row = |v: &mut Vec<f64>, px: &crate::state::types::DeskPx| {
+                v.extend([px.fund.0, px.dFund.0, px.opex.0]);
+                for c in pricing::CLASSES {
+                    v.extend([px.el.get(c).map_or(f64::NAN, |x| x.0), px.dEl.get(c).map_or(f64::NAN, |x| x.0), px.cap.get(c).map_or(f64::NAN, |x| x.0)]);
+                    v.extend([pricing::live_spread(px, c, None), pricing::cost_floor(px, c, None), pricing::economic_cost(px, c, None), pricing::live_spread(px, c, Some(0.9))]);
+                }
+            };
+            for l in s.lenders.as_deref().unwrap_or(&[]) { px_row(&mut v, &pricing::desk_pricing(s, l)); }
+            let mut names: Vec<String> = tables::LENDER_NAMES.iter().map(|n| n.to_string()).collect();
+            names.push("Nobody Bank".into());
+            for n in &names { px_row(&mut v, &pricing::desk_px_of(s, n)); }
+            return ret(&v);
+        }
         "rentAll" => return lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
             let e = &s.econ;
@@ -83,6 +101,9 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickBeliefs" => lots::with_parcels(|p| beliefs::tick_beliefs(s, p)),
         "tickForecasts" => lots::with_parcels(|p| forecasts::tick_forecasts(s, p)),
         "tickLetEdges" => forecasts::tick_let_edges(s),
+        "tickFund" => fund::tick_fund(s),
+        "tickTrustNote" => fund::tick_trust_note(s),
+        "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),
         "tickStreetFlats" => lots::with_parcels(|p| flats::tick_street_flats(s, p, None)),
         "tickOilPrice" => inputs::tick_oil_price(s),
         "tickOpexInputs" => inputs::tick_opex_inputs(s),

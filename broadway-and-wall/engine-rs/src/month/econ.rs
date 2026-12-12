@@ -647,7 +647,7 @@ fn prev_of(s: &GameState, mark: &str, field: &str) -> Option<(f64, f64)> {
     Some((v.0, e.m.0))
 }
 /// monthLabel (types.ts)
-fn month_label(m: f64) -> String {
+pub fn month_label(m: f64) -> String {
     const NAMES: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     format!("{} {}", NAMES[(((m % 12.0) + 12.0) % 12.0) as usize], number_to_string(2000.0 + (m / 12.0).floor()))
 }

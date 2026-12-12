@@ -17,6 +17,8 @@ import type { GameState } from "./types";
  * burned stays in the business.
  */
 const MEMORY_M = 120;
+/** For the Rust port (tools/rs-tables.mjs). */
+export const SPONSOR_MEMORY_M = MEMORY_M;
 
 /**
  * What the desk thinks of you.

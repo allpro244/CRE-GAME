@@ -183,7 +183,11 @@ function struct(t, hint, where) {
     const id = field(js);
     const attrs = [];
     if (!id) attrs.push(`rename = ${JSON.stringify(js)}`);
-    if (optional) { ty = `Option<${ty}>`; attrs.push(`default, skip_serializing_if = "Option::is_none"`); }
+    if (optional) {
+      // `x?: T | null`: a stored null stays null (serde reads null into an Option as absent)
+      const keepNull = ty.startsWith("Nullable<") ? `, deserialize_with = "crate::state::opt_nullable"` : "";
+      ty = `Option<${ty}>`; attrs.push(`default, skip_serializing_if = "Option::is_none"${keepNull}`);
+    }
     const rid = id ?? "f_" + pascal(js);
     lines.push(`    ${attrs.length ? `#[serde(${attrs.join(", ")})] ` : ""}pub ${rid}: ${ty},`);
   }

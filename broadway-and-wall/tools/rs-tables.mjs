@@ -232,6 +232,24 @@ const TABLES = [
   ["RETIRE_AGE", E.RETIRE_AGE],
   ["FORECAST_H_M", E.FORECAST_H_M],
   ["GAP_CLOSE_YR", E.GAP_CLOSE_YR],
+  // pricing.ts / lenders.ts: the desks' price law (deskPricing, liveSpread) and the line's coupon (credit.ts locRate)
+  ["LENDER_KIND", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.kind]))],
+  ["LENDER_CAPITAL_RATIO", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.capitalRatio]))],
+  ["LENDER_WHOLESALE", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.wholesale]))],
+  ["LENDER_NAMES", E.lenderNames()],
+  ["LENDING_OPEX_PCT", E.LENDERS_K.LENDING_OPEX_PCT],
+  ["LENDER_TAX_RATE", E.LENDERS_K.TAX_RATE],
+  ["WHOLESALE_SPREAD", E.LENDERS_K.WHOLESALE_SPREAD],
+  ["RISK_WEIGHT", E.LENDERS_K.RISK_WEIGHT],
+  ["HURDLE", E.LENDERS_K.HURDLE],
+  ["PRIOR_EL", E.PRIOR_EL],
+  ["HARBOR_LENDER", E.productById("harbor").lender],
+  ["SPONSOR_MEMORY_M", E.SPONSOR_MEMORY_M],
+  // fund.ts: the player's fund (tickFund)
+  ["FUND_BORROW_CAP", E.FUND_BORROW_CAP],
+  ["FUND_EXTENSION_M", E.FUND_EXTENSION_M],
+  ["FUND_LP_REVIEW_M", E.FUND_LP_REVIEW_M],
+  ["FUND_RESERVE_FLOOR", E.FUND_RESERVE_FLOOR],
 ];
 for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
 

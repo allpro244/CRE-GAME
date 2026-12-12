@@ -936,7 +936,7 @@ function reasonText(r: string): string {
 
 type Mine = { bbl: string; ask: number; mine: true; distress: boolean; reason: undefined; sale: NonNullable<Holding["sale"]> };
 type Li = GameState["listings"][number] | Mine;
-type Reach = "any" | "loan" | "cash";
+type Reach = "any" | "loan" | "bridge" | "cash";
 interface Filters { watched: boolean; only: string; reach: Reach; lo: number | null; hi: number | null; cap: number; hood: string; sfMin: number; forced: boolean }
 const NO_FILTERS: Filters = { watched: false, only: "all", reach: "any", lo: null, hi: null, cap: 0, hood: "", sfMin: 0, forced: false };
 const FILTER_KEY = "bw.market.filters";
@@ -1035,7 +1035,11 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
       // all cash first: a building you can buy outright is in reach either way,
       // and the lenders are only asked about the rest
       const cash = buyQuote(game, parcels, r.li.bbl, r.li.ask, "cash").equity;
-      m.set(r.li.bbl, cash <= purse || (F.reach === "loan" && (cashToClose(game, parcels, r.li.bbl, r.li.ask).loan ?? Infinity) <= purse));
+      if (cash <= purse || F.reach === "cash") { m.set(r.li.bbl, cash <= purse); continue; }
+      // "With a loan" is the cheque the buy file's close button asks for (the
+      // cheapest money); "Bridge too" lets the least any desk takes count (playtest M1)
+      const c = cashToClose(game, parcels, r.li.bbl, r.li.ask);
+      m.set(r.li.bbl, ((F.reach === "bridge" ? c.loan : c.usual ?? c.loan) ?? Infinity) <= purse);
     }
     return { m, purse };
   }, [F.reach, rows, game, parcels]);
@@ -1093,9 +1097,9 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
           ))}
         </div>
         <div className="mkt-chips" role="group" aria-label="Within reach"
-          title="What you can close with: cash plus your undrawn line, against the least cash any lender's quote needs (or price plus closing, all cash)">
+          title="What you can close with: cash plus your undrawn line, against the cheque the buy file's close asks for with the cheapest loan. Bridge too counts the least any lender takes (short, floating money with a balloon).">
           <span className="mkt-flabel">Within reach</span>
-          {([["any", "Any"], ["loan", "With a loan"], ["cash", "All cash"]] as [Reach, string][]).map(([k, label]) => (
+          {([["any", "Any"], ["loan", "With a loan"], ["bridge", "Bridge too"], ["cash", "All cash"]] as [Reach, string][]).map(([k, label]) => (
             <button key={k} type="button" className={"mkt-chip" + (F.reach === k ? " on" : "")} aria-pressed={F.reach === k} onClick={() => setF({ reach: k })}>{label}</button>
           ))}
         </div>
@@ -1443,7 +1447,7 @@ function Compare({ game, parcels, rows, go, close }: { game: GameState; parcels:
     { k: "Occupancy", v: (x) => (x.r.built ? x.m.occ : null), f: (n) => `${Math.round(n * 100)}%`, best: 1 },
     { k: "WALT", v: (x) => x.m.waltYrs, f: (n) => `${n.toFixed(1)} y`, best: 1, title: "Weighted average lease term left" },
     { k: "Rent vs market", v: (x) => (x.m.inPlaceRent !== null && x.m.marketOnLet ? x.m.inPlaceRent / x.m.marketOnLet - 1 : null), f: (n) => `${n >= 0 ? "+" : "−"}${Math.abs(Math.round(n * 100))}%`, best: 0, title: "In-place rent against the market on the same feet: below market is room to grow, above is rent at risk" },
-    { k: "Cash to close", v: (x) => x.c.loan ?? x.c.cash, f: usd, best: -1, title: "The least equity any lender's quote needs, or all cash" },
+    { k: "Cash to close", v: (x) => x.c.usual ?? x.c.loan ?? x.c.cash, f: usd, best: -1, title: "The equity with the cheapest loan, the one the buy file's close opens on; all cash when no lender quotes" },
     { k: "Location", v: (x) => (x.r.sp ? x.r.sp.score : null), f: (n) => `${Math.round(n)}`, best: 1, title: "The location score on the tape" },
   ];
   return (

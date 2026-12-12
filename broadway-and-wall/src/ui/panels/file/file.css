@@ -890,6 +890,7 @@
 .pf-buy-bar-have { height: 100%; border-radius: 6px 0 0 6px; background: color-mix(in srgb, var(--teal) 55%, transparent); }
 .pf-buy-bar-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
 .pf-buy-bar-mark2 { background: var(--gold); }
+.pf-buy-bar-mark3 { background: var(--ink-dim); opacity: .55; }
 
 /* three futures */
 .pf-fut { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

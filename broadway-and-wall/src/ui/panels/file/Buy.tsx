@@ -55,7 +55,7 @@ import { assemblagePressure, buyQuote } from "@/engine/actions";
 import { PRODUCTS, deskAdvice, onIncome, STAB_LTV } from "@/engine/debt";
 import { stayingPower, lenderByName } from "@/engine/lenders";
 import { spendable, locDrawFor } from "@/engine/credit";
-import { cashToClose, closeShort, closeShortLine } from "@/ui/afford";
+import { cashToClose, closeShort, closeShortLine, pickBuyProduct } from "@/ui/afford";
 import { fundSplitOf } from "@/engine/fund";
 import { lookingFor } from "@/engine/streetRolls";
 import { useVacantSf } from "@/engine/leasing";
@@ -545,7 +545,10 @@ function Readout({ game, parcels, rec, built, px, ip, mktCap }: {
   // the lenders' own quotes at this price (ui/afford.ts), not a flat share of it
   const ctc = useMemo(() => cashToClose(game, parcels, rec.bbl, px), [game, parcels, rec.bbl, px]);
   const outright = ctc.cash;
-  const levered = ctc.loan ?? outright;
+  // the bar leads with the cheque the close button will ask for (the cheapest
+  // money, pickBuyProduct); the least any desk will take is a second mark
+  const levered = ctc.usual ?? ctc.loan ?? outright;
+  const least = ctc.loan !== null && ctc.loan < levered - 1000 ? ctc.loan : null;
   const goingIn = px > 0 ? ip.noi / px : 0;
   const max = Math.max(outright, purse) * 1.02;
   const w = (v: number) => `${(Math.max(0, Math.min(1, v / max)) * 100).toFixed(1)}%`;
@@ -562,12 +565,17 @@ function Readout({ game, parcels, rec, built, px, ip, mktCap }: {
         <div className="pf-buy-cash-h"><span>Cash to close</span><span className={purse < levered ? "pf-bad" : "pf-dim"}>available {usd(purse)}</span></div>
         <div className="pf-buy-bar">
           <div className="pf-buy-bar-have" style={{ width: w(purse) }} />
-          {ctc.loan !== null && <i className="pf-buy-bar-mark" style={{ left: w(levered) }} title={`${usd(levered)} with ${ctc.lender}`} />}
+          {ctc.usual !== null && <i className="pf-buy-bar-mark" style={{ left: w(levered) }} title={`${usd(levered)} with ${ctc.usualLender}: the cheapest money, and the loan the close opens on`} />}
+          {least !== null && <i className="pf-buy-bar-mark pf-buy-bar-mark3" style={{ left: w(least) }} title={`${usd(least)} with ${ctc.lender}${ctc.bridge ? ": bridge money, short and floating, with a balloon" : ""}`} />}
           <i className="pf-buy-bar-mark pf-buy-bar-mark2" style={{ left: w(outright) }} title={`${usd(outright)} all cash`} />
         </div>
-        <div className="pf-buy-cash-k"><span>{ctc.loan !== null ? <>{usd(levered)} with a loan</> : "no lender quotes"}</span><span>{usd(outright)} all cash</span></div>
+        <div className="pf-buy-cash-k">
+          <span>{ctc.usual !== null ? <>{usd(levered)} with {ctc.usualLender}{least !== null && <em className="pf-dim"> · as little as {usd(least)} with {ctc.lender}{ctc.bridge ? " (a bridge)" : ""}</em>}</>
+            : ctc.loan !== null ? <>{usd(levered)} with {ctc.lender}</> : "no lender quotes"}</span>
+          <span>{usd(outright)} all cash</span>
+        </div>
       </div>
-      <AfterClose game={game} parcels={parcels} ways={[...(ctc.loan !== null ? [{ k: "With a loan", need: levered }] : []), { k: "All cash", need: outright }]} />
+      <AfterClose game={game} parcels={parcels} ways={[...(ctc.loan !== null ? [{ k: ctc.usual !== null ? `With ${ctc.usualLender}` : "With a loan", need: levered }] : []), ...(least !== null ? [{ k: `With ${ctc.lender}`, need: least }] : []), { k: "All cash", need: outright }]} />
     </div>
   );
 }
@@ -1046,10 +1054,8 @@ function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; 
   const allNegLev = !!cheapest && goingInPct > 0 && cheapest.allInPct > goingInPct;
   const canCash = spendable(game, parcels).total >= Math.round(offerPrice * 1.02);
   const picked = (() => {
-    if (product === null) {
-      if (allNegLev && canCash) return "cash";
-      return choices.find((p) => quoteOf(p.id).principal > 0)?.id ?? "cash";
-    }
+    // the same rule the cash-to-close bar and Within reach read (afford.ts)
+    if (product === null) return pickBuyProduct(game, parcels, bbl, offerPrice);
     if (product === "cash" || quoteOf(product).principal > 0) return product;
     return choices.find((p) => quoteOf(p.id).principal > 0)?.id ?? "cash";
   })();

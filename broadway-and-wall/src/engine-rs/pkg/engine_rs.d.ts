@@ -40,6 +40,16 @@ export function keys_replay(ops: string): string;
  * `op`: "string", "fixed" (with `digits`), "locale".
  */
 export function fmt_batch(op: string, xs: Float64Array, digits: number): string;
+/**
+ * Phase 1: the land prices of a run of lots (src/engine/landRs.ts lays
+ * them out; land/market.rs reads them). Returns the prices, then a 1 or 0 a
+ * lot for priced here or not.
+ */
+export function land_prices(market_json: string, recs: Float64Array): Float64Array;
+/**
+ * Parity debugging: one lot's schemes, a line each (land/mod.rs land_explain).
+ */
+export function land_explain(market_json: string, rec: Float64Array): string;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
@@ -47,6 +57,8 @@ export interface InitOutput {
   readonly memory: WebAssembly.Memory;
   readonly fmt_batch: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
   readonly keys_replay: (a: number, b: number, c: number) => void;
+  readonly land_explain: (a: number, b: number, c: number, d: number, e: number) => void;
+  readonly land_prices: (a: number, b: number, c: number, d: number, e: number) => void;
   readonly math_batch: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
   readonly math_hypot: (a: number, b: number) => number;
   readonly rng_channel_seed: (a: number, b: number, c: number) => number;

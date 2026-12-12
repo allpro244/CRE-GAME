@@ -9,6 +9,7 @@ pub mod fmath;
 pub mod fmt;
 pub mod jsmap;
 pub mod jsnum;
+pub mod land;
 pub mod rng;
 
 /// The crate's version, read by the bridge to show the WebAssembly loaded.
@@ -103,4 +104,18 @@ pub fn fmt_batch(op: &str, xs: &[f64], digits: u32) -> String {
         _ => panic!("fmt_batch: no formatter {op}"),
     };
     xs.iter().map(|&x| f(x)).collect::<Vec<_>>().join("\n")
+}
+
+/// Phase 1: the land prices of a run of lots (src/engine/landRs.ts lays
+/// them out; land/market.rs reads them). Returns the prices, then a 1 or 0 a
+/// lot for priced here or not.
+#[wasm_bindgen]
+pub fn land_prices(market_json: &str, recs: &[f64]) -> Vec<f64> {
+    land::land_prices(market_json, recs)
+}
+
+/// Parity debugging: one lot's schemes, a line each (land/mod.rs land_explain).
+#[wasm_bindgen]
+pub fn land_explain(market_json: &str, rec: &[f64]) -> String {
+    land::land_explain(market_json, rec)
 }

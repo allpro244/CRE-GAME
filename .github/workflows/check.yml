@@ -66,9 +66,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "pnpm"
       - uses: actions/cache@v4
         with:
           path: |
@@ -90,3 +94,9 @@ jobs:
       - name: the committed WebAssembly is this build
         working-directory: broadway-and-wall
         run: node tools/engine-rs.mjs --verify
+      - name: land prices, Rust against TypeScript on every lot, WebAssembly and native (phase 1; ~30 s)
+        run: |
+          pnpm install
+          pnpm engine
+          (cd broadway-and-wall && node test/rs-land.mjs --months 1 --dump "$RUNNER_TEMP/towns")
+          (cd broadway-and-wall/engine-rs && cargo run --release --locked --bin land-check -- "$RUNNER_TEMP/towns")

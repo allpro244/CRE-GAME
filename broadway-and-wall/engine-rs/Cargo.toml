@@ -9,6 +9,8 @@ description = "Broadway & Wall's engine in Rust, compiled to WebAssembly (RUST_P
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
 wasm-bindgen = "=0.2.100"
 
 [profile.release]
@@ -18,3 +20,7 @@ codegen-units = 1
 panic = "abort"
 debug = false
 strip = true
+
+[[bin]]
+name = "land-check"
+path = "src/bin/land-check.rs"

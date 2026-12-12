@@ -60,6 +60,7 @@ import { fundSplitOf } from "@/engine/fund";
 import { lookingFor } from "@/engine/streetRolls";
 import { useVacantSf } from "@/engine/leasing";
 import { useRentableSf } from "@/engine/value";
+import { landmarkHardship } from "@/engine/zoning";
 import { districtLabel, isMixedUse, mixName, uses as usesOf } from "@/engine/mix";
 import { describePropertyEvent, propertyTimeline } from "@/engine/history";
 import { usd, sf } from "@/ui/format";
@@ -143,6 +144,7 @@ export function BuyFile({ bbl }: { bbl: string }) {
     <SiteCtx.Provider value={siteSel}>
       <div className="pf pf-buy">
         <BuyHeader rec={rec} bbl={bbl} game={game} phase={phase} listed={!!listing} onDrawer={setDrawer} />
+        {built && <LandmarkBanner bbl={bbl} game={game} parcels={parcels} />}
         <BuyBody key={bbl} rec={rec} bbl={bbl} game={game} parcels={parcels} built={built} phase={phase}
           adjacency={adjacency} />
         {drawer && <BuyDrawer bbl={bbl} built={built} game={game} tab={drawer} onTab={setDrawer} onClose={() => setDrawer(null)} />}
@@ -170,7 +172,8 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
           : listed && listing ? <span className="pf-chip pf-chip-sale">Listed · {usd(listing.ask)}</span>
           : <span className="pf-chip">Not on the market</span>}
         {listing?.distress && <span className="pf-chip pf-chip-bad">Distressed seller</span>}
-        {game.landmarks?.[bbl] !== undefined && <span className="pf-chip">Landmark</span>}
+        {game.landmarks?.[bbl] !== undefined && <span className="pf-chip pf-chip-bad">Landmark · cannot come down</span>}
+        {game.landmarkCalendar?.[bbl] && game.landmarks?.[bbl] === undefined && <span className="pf-chip pf-chip-bad">Up for landmarking</span>}
         {facts.map((x, i) => <span key={i} className="pf-fact">{x}</span>)}
       </div>
       <div className="pf-id-btns">
@@ -182,6 +185,44 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
       </div>
     </div>
   );
+}
+
+/**
+ * A LANDMARK SAYS SO BEFORE YOU BUY IT (owner, 2026-12-12: "it's easy to miss
+ * that you're buying something you can't tear down"). A chip among the facts
+ * was all a designated building showed, so the buyer learned it at the
+ * demolish button. This sits under the header in the alarm colour, says what
+ * the designation takes away, and states the only way out — hardship relief,
+ * the law's test (zoning.ts landmarkHardship) — with its bar on today's roll.
+ * No verdict: what the building earns for a buyer depends on the price and the
+ * reassessment after the sale, and the card beside it shows the income.
+ * A building the commission has calendared says when it votes.
+ */
+function LandmarkBanner({ bbl, game, parcels }: { bbl: string; game: GameState; parcels: ParcelTable }) {
+  const designated = game.landmarks?.[bbl] !== undefined;
+  const cal = game.landmarkCalendar?.[bbl];
+  if (!designated && !cal) return null;
+  const hq = landmarkHardship(game, parcels, bbl);
+  return (
+    <div className="pf-landmark-warn" role="alert">
+      <div className="pf-landmark-h">
+        {designated ? "Landmark: you cannot tear this building down" : `Up for landmarking: the commission votes ${monthLabel(cal!.voteM)}`}
+      </div>
+      <div className="pf-landmark-t">
+        {designated
+          ? "You would be buying the building that stands, for good. No demolition, no bigger building on the lot, and no folding it into a larger site. It lets about 7% over the market."
+          : "Nothing on it may come down before the vote. Uncontested, it will be designated: no demolition, no bigger building, no assemblage, ever."}
+        {hq && <>{" "}{designated ? "The only way out is hardship relief" : "The owner may contest on hardship"}: the commission grants it only when the building earns under 6% of its assessed value, about {usd(hq.needed)} a year on today's roll (it is reassessed once you own it). Counsel costs about {usd(hq.counsel)}.</>}
+      </div>
+    </div>
+  );
+}
+
+/** One line at the button: the same warning where the money is committed. */
+function LandmarkAtButton({ bbl, game }: { bbl: string; game: GameState }) {
+  const designated = game.landmarks?.[bbl] !== undefined;
+  if (!designated && !game.landmarkCalendar?.[bbl]) return null;
+  return <div className="pf-landmark-line">{designated ? "This is a landmark: it can never be torn down or enlarged." : "This building is up for landmarking: if designated, it can never be torn down."}</div>;
 }
 
 /** The price the page reads at: the number on the table, else the appraisal's centre. */
@@ -870,6 +911,7 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
               Best and final (a no ends the talks)
             </label>
           )}
+          <LandmarkAtButton bbl={bbl} game={game} />
           <div className="pf-lever-acts">
             {!t?.final && <button type="button" className="btn btn-buy" disabled={offeredThisMonth} title={offeredThisMonth ? `One offer a month. The next goes in ${monthLabel(game.month + 1)}.` : undefined}
               onClick={() => { st().offer(bbl, p, isFinal); setIsFinal(false); }}>
@@ -935,6 +977,7 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
             {probes > 0 && <div className="pf-buy-talk-row"><span>Bids made</span><b className={probes >= 3 ? "pf-warn" : ""}>{probes}{a.lastBid ? ` · last ${usd(a.lastBid)}` : ""}</b></div>}
           </div>
           <div className="pf-dim pf-buy-small">Above their reserve: a deal at your bid. Just below: they may name an ask. Well below: declined. Far below: talks end.{probes >= 2 ? ` ${probes} bids so far; their patience is limited.` : ""}</div>
+          <LandmarkAtButton bbl={bbl} game={game} />
           <div className="pf-lever-acts"><button type="button" className="btn btn-buy" onClick={() => st().bidBlind(bbl, bid)}>Bid {usd(bid)}</button></div>
           {shortNote}
           <div className="pf-dim pf-buy-small">Price only. If accepted: {usd(Math.round(bid * DEPOSIT_PCT))} deposit goes hard; 3 mo to finance and close.</div>
@@ -1117,6 +1160,7 @@ function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; 
       )}
       <FundSplit game={game} parcels={parcels} equity={equity} />
       {!fromFund && <LocSplitHint need={Math.round(equity * (1 - split))} game={game} parcels={parcels} />}
+      <LandmarkAtButton bbl={bbl} game={game} />
       <div className="pf-lever-acts">
         <button type="button" className="btn btn-buy" disabled={equity > closePurse} onClick={() => {
           const prod = principal <= 0 ? "cash" : picked;

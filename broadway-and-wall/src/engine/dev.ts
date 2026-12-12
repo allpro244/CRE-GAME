@@ -2387,6 +2387,7 @@ function startDevelopmentUncapped(
   // marketing this lot to buyers right now.
   if (s.holdings[bbl].sale) return { s, err: "It is listed for sale. Withdraw the listing first." };
   if (s.landmarks?.[bbl] !== undefined) return { s, err: "Landmarked: the existing building cannot be replaced." };
+  if (s.landmarkCalendar?.[bbl]) return { s, err: "Calendared for landmarking: nothing comes down until the commission votes." };
   if (s.groundLeases?.[bbl]) return { s, err: "That site is ground-leased; the lessee builds until the term ends." };
   if (s.merged?.[bbl]) return { s, err: "That lot is part of an assemblage. Build on the whole site." };
   // Same rule, same answer, said before the arithmetic so the refusal names
@@ -2766,6 +2767,7 @@ function demolishUncapped(s: GameState, parcels: ParcelTable, bbl: string): { s:
   if (h.groundRentOut) return { s, err: "You sold the land under this building. Buy the land back first." };
   if (rec.class === "land" || !rec.bldgArea) return { s, err: "No building to demolish." };
   if (s.landmarks?.[bbl] !== undefined) return { s, err: "Landmarked; demolition not permitted." };
+  if (s.landmarkCalendar?.[bbl]) return { s, err: "Calendared for landmarking: nothing comes down until the commission votes." };
   if (s.developments[bbl]) return { s, err: "Construction is already underway." };
   if (h.sale) return { s, err: "It is listed for sale. Withdraw the listing first." };
   if (h.loan || (h.mezz?.balance ?? 0) > 0) {
@@ -4627,7 +4629,7 @@ function tickIndustrialExit(s: GameState, parcels: ParcelTable, bbls: string[]) 
     if (rec.bldgArea > surplus * 1.05) continue;
     if (s.holdings[bbl] || s.developments[bbl]) continue;
     if (s.cityGroundLeases?.[bbl]) continue;
-    if (s.landmarks?.[bbl] !== undefined) continue;
+    if (s.landmarks?.[bbl] !== undefined || s.landmarkCalendar?.[bbl]) continue;
     if ((s.cityJobs ?? []).some((j) => j.bbl === bbl)) continue;
     if (ownerOf(s, bbl) || isCivicLand(s, bbl)) continue;
     const age = START_YEAR + Math.floor(s.month / 12) - (rec.yearBuilt || 1900);
@@ -4750,7 +4752,7 @@ function tickSurplusExit(s: GameState, parcels: ParcelTable, bbls: string[]) {
       if (rec.bldgArea > surplus * 1.05) continue;          // never overshoot into occupied
       if (s.holdings[bbl] || s.developments[bbl]) continue;
       if (s.cityGroundLeases?.[bbl]) continue;
-      if (s.landmarks?.[bbl] !== undefined) continue;
+      if (s.landmarks?.[bbl] !== undefined || s.landmarkCalendar?.[bbl]) continue;
       if ((s.cityJobs ?? []).some((j) => j.bbl === bbl)) continue;
       if (ownerOf(s, bbl) || isCivicLand(s, bbl)) continue;
       const age = START_YEAR + Math.floor(s.month / 12) - (rec.yearBuilt || 1900);

@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { activeCity, skyEnvironment, type SchemeModel } from "@/map/real/RealCity";
+import { activeCity, renderWithoutSnow, skyEnvironment, type SchemeModel } from "@/map/real/RealCity";
 import { useStore, type DesignPreview } from "@/state/store";
 import { START_YEAR } from "@/engine/types";
 
@@ -98,7 +98,7 @@ export default function SchemeViewer({ height = 300, hold = false, scheme }: {
       const { az, el: e, dist } = r.view;
       camera.position.set(r.target.x + Math.cos(az) * Math.cos(e) * dist, r.target.y + Math.sin(az) * Math.cos(e) * dist, r.target.z + Math.sin(e) * dist);
       camera.lookAt(r.target);
-      renderer.render(scene, camera);
+      renderWithoutSnow(() => renderer.render(scene, camera));
     };
     r.raf = requestAnimationFrame(frame);
     // turn it by hand: drag to orbit, scroll to zoom

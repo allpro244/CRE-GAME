@@ -54,7 +54,9 @@ const stands = (m: StackMeasure | null, i = Infinity) => !!m && (m.bad === -1 ||
 export const canMeasure = () => { try { return typeof (window as unknown as { __three?: { stackOn?: unknown } }).__three?.stackOn === "function"; } catch { return false; } };
 
 /** A form the lot takes at this height (RealCity formsOn). */
-export type LotForm = { key: string; name: string; blurb: string; retained: number; skin: number };
+export type LotForm = { key: string; name: string; blurb: string; retained: number; skin: number;
+  /** its plan from above at six tenths of its height, and the footprint it stands on (m, the lot's frame) */
+  plan?: number[][][]; foot?: number[][] };
 /** The forms this lot takes at this height, each measured against the plain block; none with no map. */
 export function lotForms(site: StackSite): LotForm[] {
   try { return (window as unknown as { __three?: { formsOn?: (b: string, f: number, c: number, k: string, y: number) => LotForm[] } }).__three?.formsOn?.(site.bbl, site.floors, site.cov, site.cls, site.year) ?? []; } catch { return []; }

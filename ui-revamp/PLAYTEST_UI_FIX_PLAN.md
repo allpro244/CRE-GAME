@@ -290,8 +290,13 @@ These are grouped into five PRs by file.
 
 1. **2.3**: decided (owner, 2026-12-12): the player's ask stays at the market's
    asking; the lever is the only deviation. Landed; see Phase 2 results.
-2. **3.4**: decided (owner): keep letters as pop-ups. Pop-ups are now the default,
-   and the docket and the Settings toggle stay.
+2. **3.4**: decided (owner, 2026-12-12): "every LOI is a pop up card and stops the
+   game unless you're on autoleasing". Every letter the owner answers takes the
+   screen (the letters setting is gone, and the cards-off switch no longer hides
+   letters) and stops Year / Skip / Play the month it arrives (`stopRule`; it used
+   to stop only on the letter's last month). A held second Space is dropped when a
+   letter lands. Auto-lease buildings answer their own letters, save a major lease
+   they refer up. Checked in `test/quiet-clock.mjs` and in the browser.
 3. **1.8(b)**: decided (owner deferred to the recommendation): rank against all
    owners. Landed.
 4. **6.5 P9**: decided (owner deferred to the recommendation): the setup note says

@@ -709,16 +709,21 @@ function offerWantsAnswer(o: { contract?: boolean; held?: boolean } | undefined)
   return !!o && !(o.contract && !o.held);
 }
 
-function decisionAwake(g: ReturnType<typeof useStore.getState>["game"], popupsOff: boolean, letterPopups: boolean): boolean {
-  if (!g || g.gameOver || popupsOff) return false;
+function decisionAwake(g: ReturnType<typeof useStore.getState>["game"], popupsOff: boolean): boolean {
+  if (!g || g.gameOver) return false;
+  // EVERY LETTER IS A CARD (owner, 2026-12-12: "make sure every LOI is a pop up
+  // card and stops the game unless you're on autoleasing"). A letter the owner
+  // still answers takes the screen whatever the card settings say; a building
+  // on auto-lease answers its own (loiNeedsPrincipal), save the major lease it
+  // refers up. The clock stops for the same letters (sim.ts stopRule).
+  if (g.lois.some((l) => l.awaitM === undefined && loiNeedsPrincipal(g, l))) return true;
+  if (popupsOff) return false;
   // Somebody ringing about deeds you never put up is an opportunity: it waits
   // on Portfolio unless the player asked for opportunities to interrupt.
   const opp = opportunitiesStop(g);
   if (g.portfolioSale?.bids?.[0] && (opp || !g.portfolioSale.unsolicited)) return true;
   // Auto-lease letters stay quiet (only a referred major lease comes up).
   // Ground-leased fees never wake the modal — the lessee is the landlord.
-  // Letters wait on the docket unless the player asked for them as pop-ups (playtest F3).
-  if (letterPopups && g.lois.some((l) => loiNeedsPrincipal(g, l))) return true;
   for (const h of Object.values(g.holdings)) {
     if (offerWantsAnswer(h.sale?.offer) && (opp || !h.sale!.unsolicited)) return true;
     // Live bids only — a best-and-final where everyone walked left bids.length
@@ -740,7 +745,7 @@ export function DecisionModal() {
      of. Up here the set outlives both, because this component is mounted for
      the life of the run whether or not it draws anything. */
   const [deferred, setDeferred] = useState<Set<number | string>>(new Set());
-  const awake = useStore((s) => decisionAwake(s.game, s.popupsOff, s.letterPopups));
+  const awake = useStore((s) => decisionAwake(s.game, s.popupsOff));
   if (!awake && !outcome) return null;
   if (outcome) {
     return (
@@ -789,7 +794,9 @@ function DecisionBody({
      had to go to Deals and hunt for. Same card, same three answers — the desk
      on the portfolio page still holds the counter slider for a number you want
      to set by hand. */
-  const pb = game.portfolioSale?.bids?.[0];
+  // Cards off: only the letters (which always take the screen) are drawn.
+  const cardsOff = useStore.getState().popupsOff;
+  const pb = cardsOff ? undefined : game.portfolioSale?.bids?.[0];
   /* KEYED ON THE NUMBER, NOT ON THE CARD. "Decide later" has to hold until
      something changes, and a buyer moving their number IS something changing —
      a countered bid that comes back up is new information and belongs back in
@@ -846,7 +853,7 @@ function DecisionBody({
   }
 
   // A MARKETED BID LIST — the campaign's whole reason for existing.
-  const bidBbl = deferred.has(-3)
+  const bidBbl = deferred.has(-3) || cardsOff
     ? undefined
     : Object.keys(game.holdings).find((b) =>
       (game.holdings[b].sale?.bids ?? []).some((x) => !x.dropped));
@@ -895,11 +902,10 @@ function DecisionBody({
 
   // Only letters the principal still owns interrupt — covered / leased-fee paper is quiet.
   // a tenant touring the market with your counter has nothing for you to decide until it answers
-  const letterPopups = useStore.getState().letterPopups;
   const loiOnDesk = (l: (typeof game.lois)[number]) =>
-    letterPopups && !deferred.has(l.id) && l.awaitM === undefined && loiNeedsPrincipal(game, l);
+    !deferred.has(l.id) && l.awaitM === undefined && loiNeedsPrincipal(game, l);
   const loi = game.lois.find(loiOnDesk);
-  const offerBbl = deferred.has(-1) ? undefined : Object.keys(game.holdings).find((b) => offerWantsAnswer(game.holdings[b].sale?.offer));
+  const offerBbl = deferred.has(-1) || cardsOff ? undefined : Object.keys(game.holdings).find((b) => offerWantsAnswer(game.holdings[b].sale?.offer));
   if (!loi && !offerBbl) return null;
 
   // THE BROKER'S CALL IS NOT A CARD ANY MORE — it is a row on Marketplace.

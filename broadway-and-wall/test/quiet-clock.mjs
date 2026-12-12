@@ -65,6 +65,27 @@ console.log("balloons");
   ok(it2.critical || !seenStop(s) || seenStop(s).key !== it2.key, "an item already seen and put off does not stop it twice");
 }
 
+// ---------------------------------------------------------------- 1b. letters
+// Owner, 2026-12-12: "every LOI is a pop up card and stops the game unless
+// you're on autoleasing". A letter's dated docket row used to stop the clock
+// only on its last month, so a Year click ran most of its fuse.
+console.log("letters stop the clock the month they arrive");
+{
+  const s0 = structuredClone(g);
+  s0.holdings[a.bbl].autoLease = false;
+  const letter = { id: 987654, bbl: a.bbl, kind: "new", name: "Test Tenant & Co", sf: 4000, rentPsf: 40, termM: 60, arrivedM: s0.month, expiresM: s0.month + 3 };
+  const stop = E.stopRule(structuredClone(s0), parcels);
+  const s1 = structuredClone(s0);
+  s1.lois = [...(s1.lois ?? []), letter];
+  ok(stop(s1)?.key === `loi:${letter.id}`, `a letter on a building you lease yourself stops it on arrival (${stop(s1)?.key})`);
+  const s2 = structuredClone(s1);
+  s2.holdings[a.bbl].autoLease = true;
+  const stopAuto = E.stopRule(structuredClone({ ...s0, holdings: s2.holdings }), parcels);
+  ok(stopAuto(s2)?.key !== `loi:${letter.id}`, "on auto-lease the desk answers it and the clock runs on");
+  const stopSeen = E.stopRule(structuredClone(s1), parcels);
+  ok(stopSeen(s1)?.key !== `loi:${letter.id}`, "a letter already on the desk (put off) does not stop it again before its last month");
+}
+
 // ---------------------------------------------------------------- 2. contracts
 console.log("clean contracts close on their date");
 {

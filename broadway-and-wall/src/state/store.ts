@@ -14,7 +14,7 @@ import { openViewOn } from "@/ui/deskView";
 import { buyListing, buyOffMarket, submitBlindBid, approachOwner, counterOffMarket, listForSale, delist, acceptSaleOffer, declineSaleOffer, setSaleInstructions, counterSale, counterBid, repriceListing, startRenovation,  setBroker, setBrokerAll, assembleLots, offerGroundLease, pullGroundOffer, bestAndFinal, acceptBid, type BuyProduct } from "@/engine/actions";
 import { negotiate, acceptCounter, walkAway, closeDeal } from "@/engine/acquire";
 import {
-  respondLOI, answerAsk, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setAutoCaps, setBuildingAutoCaps,
+  respondLOI, answerAsk, loiNeedsPrincipal, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setAutoCaps, setBuildingAutoCaps,
   type LOIAction,
 } from "@/engine/leasing";
 import { cureWorkout, requestForbearance, deedInLieu, serviceWorkout } from "@/engine/workout";
@@ -270,14 +270,6 @@ interface AppState {
    */
   popupsOff: boolean;
   setPopupsOff: (v: boolean) => void;
-  /**
-   * LETTERS AS POP-UPS (playtest F3). Off by default: a letter of intent or a
-   * renewal waits on the docket, which carries Sign / Counter / Decline on its
-   * row, and the screen is kept for the owner's decisions (an offer on a deed,
-   * a swan, the Fed). On, letters take the screen as they used to.
-   */
-  letterPopups: boolean;
-  setLetterPopups: (v: boolean) => void;
   /** The hover card on the map (a building's numbers under the pointer). A browser preference, on by default. */
   hoverCard: boolean;
   setHoverCard: (v: boolean) => void;
@@ -1099,7 +1091,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   // popups2: a fresh key, so a pop-up switch turned off in an older build starts on again (owner: on by default)
   popupsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:popups2") === "off",
   // letters as pop-ups by default (owner, 2026-12-12: "keep letters as pop ups"); the docket carries them too
-  letterPopups: typeof localStorage !== "undefined" && localStorage.getItem("bw:letter-popups") !== "off",
   hoverCard: (() => { try { return localStorage.getItem("bw:hovercard") !== "off"; } catch { return true; } })(),
   ownedMark: (() => { try { return localStorage.getItem("bw:owned-mark") !== "off"; } catch { return true; } })(),
   placeNames: (() => { try { return localStorage.getItem("bw:place-names") !== "off"; } catch { return true; } })(),
@@ -1312,13 +1303,20 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (monthInFlight) { monthAgain = opts ?? {}; return monthInFlight; }
     monthInFlight = (async () => {
       const t0 = performance.now();
+      const was = new Set((get().game?.lois ?? []).map((l) => l.id));
       try {
         await advanceOne(opts);
       } finally {
         monthInFlight = null;
         set({ lastMonthMs: Math.round(performance.now() - t0) });
       }
-      const again = monthAgain;
+      // A LETTER STOPS THE GAME (owner, 2026-12-12). A month held over from a
+      // second Space would run straight past a letter that arrived in this one;
+      // the card is up, so the held month is dropped. Auto-lease buildings
+      // answer their own letters and do not stop it (loiNeedsPrincipal).
+      const g1 = get().game;
+      const letterIn = !!g1 && !g1.spectator && g1.lois.some((l) => !was.has(l.id) && l.awaitM === undefined && loiNeedsPrincipal(g1, l));
+      const again = letterIn ? null : monthAgain;
       monthAgain = null;
       if (again) await get().advance(again);
     })();
@@ -1500,10 +1498,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     try { localStorage.setItem("bw:popups2", v ? "off" : "on"); } catch { /* private mode */ }
     set({ popupsOff: v });
   },
-  setLetterPopups: (v) => {
-    try { localStorage.setItem("bw:letter-popups", v ? "on" : "off"); } catch { /* private mode */ }
-    set({ letterPopups: v });
-  },
+
 
   setAlertsOff: (v) => {
     try { localStorage.setItem("bw:alerts", v ? "off" : "on"); } catch { /* private mode */ }

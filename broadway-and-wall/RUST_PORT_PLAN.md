@@ -444,6 +444,29 @@ the month much. So:
   (unpackHouseholds: the Rust stops). 1,090 replays identical (fourteen
   entries); 356 of the two new steps at six jittered copies.
 
+- **The parcel table in Rust, and the lot as the city reads it** (the PR
+  after): `ParcelRecord` generated from src/data/types.ts; the wasm takes the
+  city's table once (`parcels_load`, the real city's 1,473 lots read and
+  written back value for value by `parcels_check`). `engine-rs/src/month/lots.rs`
+  ports value.ts `resolveRec` and `resolveRecBare` with everything under them:
+  mix.ts `mixOf` / `useSf` / `uses` / `commercialShare`, leasing.ts
+  `isCommercial`, the rentable feet (`rentableRatio`, the vertical core),
+  plates.ts `stacksOf` / `typicalSuiteSf`, `liveDemand`, merged sites, the
+  delivered building, `anchorOpen`, the cornice datum (`blockGeo`), the town's
+  maturity, `siteGroundMult` and the anchor's trade-area draw. rs-step gains
+  READERS, judged on what they return (each must give more than one answer),
+  and a PREP that writes a record on the town (deliveries, sites, a cleared
+  two-block site big enough for a centre, rezonings, variances, landmarks,
+  drifted blocks, an anchored centre on a player's deed). The trade-area walk
+  goes over every deed in table order where the TypeScript walks a grid's
+  candidates: the candidates are a superset of the circle in the same order,
+  so the sum is the same. value.ts keeps its views (the snapshot of the town,
+  the cornice memo) on object identity; Rust keeps them per state read, which
+  is what a replay gives the TypeScript, and they are to be keyed on the
+  month and the record's writes when the month itself moves to Rust. The
+  reference city has no vacant lot of 100,000 sf, so only the PREP's
+  assembled site reaches the trade-area branch.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

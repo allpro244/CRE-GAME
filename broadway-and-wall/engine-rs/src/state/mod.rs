@@ -321,9 +321,27 @@ mod ta_tests {
 /// as values (numbers by value, objects by their entries). Returns how many
 /// values did not come back, and each kind of miss (its path with map keys
 /// and array indices as `*`), how often, and its first instance.
-pub fn check(text: &str) -> Result<(usize, Vec<(String, usize, String)>), String> {
+pub fn check(text: &str) -> Result<(usize, Vec<(String, usize, String)>), String> { check_as::<types::GameState>(text) }
+
+/// The parcel table (src/data/types.ts ParcelTable: bbl -> ParcelRecord) read and written back, as `check`.
+pub fn check_parcels(text: &str) -> Result<(usize, Vec<(String, usize, String)>), String> { check_as::<JsMap<types::ParcelRecord>>(text) }
+
+thread_local! {
+    /// The city's parcel table, handed over once (lib.rs `parcels_load`): the steps that read lots take it from here.
+    pub static PARCELS: std::cell::RefCell<Option<JsMap<types::ParcelRecord>>> = const { std::cell::RefCell::new(None) };
+}
+/// Reads the parcel table into PARCELS.
+pub fn load_parcels(text: &str) -> Result<usize, String> {
+    let t: JsMap<types::ParcelRecord> = serde_json::from_str(text).map_err(|e| format!("parcels: {e}"))?;
+    let n = t.len();
+    PARCELS.with(|p| *p.borrow_mut() = Some(t));
+    crate::month::lots::forget_table();
+    Ok(n)
+}
+
+fn check_as<T: serde::de::DeserializeOwned + Serialize>(text: &str) -> Result<(usize, Vec<(String, usize, String)>), String> {
     let orig: Value = serde_json::from_str(text).map_err(|e| format!("json: {e}"))?;
-    let typed: types::GameState = serde_json::from_str(text).map_err(|e| {
+    let typed: T = serde_json::from_str(text).map_err(|e| {
         let at = text.lines().take(e.line().saturating_sub(1)).map(|l| l.len() + 1).sum::<usize>() + e.column().saturating_sub(1);
         let lo = text.floor_char_boundary(at.saturating_sub(160));
         let hi = text.ceil_char_boundary((at + 40).min(text.len()));

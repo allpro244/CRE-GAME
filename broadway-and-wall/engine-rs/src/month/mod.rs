@@ -12,6 +12,7 @@ pub mod bands;
 pub mod capread;
 pub mod propmarket;
 pub mod inputs;
+pub mod lots;
 pub mod market;
 pub mod nation;
 pub mod plans;
@@ -24,7 +25,7 @@ pub mod why;
 use crate::state::types::GameState;
 
 /// The steps ported so far, by their TypeScript names.
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -47,6 +48,9 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 .map(|k| tenant::tick_street_tenants(&mut s.econ, k, tables::get(tables::SECTOR_CLASSES, k).unwrap_or(&[]), month)).collect();
             return ret(&out);
         }
+        // not steps: every lot as resolveRec / resolveRecBare reads it (value.ts), in table order
+        "resolveRecAll" => return lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); let out: Vec<_> = p.keys().map(|b| lots::resolve_rec(p, s, &mut snap, b)).collect(); ret(&out) }),
+        "resolveRecBareAll" => return lots::with_parcels(|p| { let out: Vec<_> = p.keys().map(|b| lots::resolve_rec_only(p, s, b)).collect(); ret(&out) }),
         "tickOilPrice" => inputs::tick_oil_price(s),
         "tickOpexInputs" => inputs::tick_opex_inputs(s),
         "tickApprLag" => appr::tick_appr_lag(s),

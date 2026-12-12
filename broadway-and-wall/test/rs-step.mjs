@@ -64,7 +64,13 @@ const ALL = {
   tickEconomy: (s) => E.tickEconomy(s),
   economyToEngine: (s) => E.economyToEngine(s),
   tickCapitulation: (s) => { for (const k of ["office", "retail", "multifamily", "industrial"]) E.tickCapitulation(s.econ, k); },
+  // not steps: every lot as value.ts resolveRec / resolveRecBare reads it, in table order
+  resolveRecAll: (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b)),
+  resolveRecBareAll: (s) => Object.keys(parcels).map((b) => E.resolveRecBare(parcels, s, b)),
 };
+/** Readers: they change nothing, and are judged on what they return (which must differ between states). */
+const READERS = new Set(["resolveRecAll", "resolveRecBareAll"]);
+const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
   const v = o?.[k];
@@ -76,6 +82,10 @@ function editTa(o, k, f) {
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
 const moved = {}, cover = {}, threw = {}, ran = {};
 const PREP = {
+  // a town with its record written on: buildings delivered (some anchored, on the player's deeds), sites
+  // assembled, land repriced, blocks drifted, districts rezoned, variances, landmarks, specs
+  resolveRecAll: (x) => prepLots(x),
+  resolveRecBareAll: (x) => prepLots(x),
   stepCredit: (x) => { delete x.lenders; },
   // any phase of the cycle, with or without a rumour heard (derivePhase)
   tickIndustryCycle: (x) => {
@@ -376,6 +386,53 @@ function prepBands(x) {
     }
   }
 }
+function prepLots(x) {
+  const keys = Object.keys(parcels), pick = () => keys[Math.floor(rand() * keys.length)];
+  const cls = ["office", "retail", "multifamily", "industrial", "land"];
+  x.built ??= {}; x.landAdj ??= {}; x.blockD ??= {};
+  for (let i = 0; i < 40; i++) {
+    const b = pick(), r = parcels[b];
+    switch (i % 10) {
+      case 0: x.landAdj[b] = 0.5 + rand(); break;
+      case 1: x.blockD[r.block] = rand() * 30 - 15; if (rand() < 0.5) (x.blockA ??= {})[r.block] = rand() * 10 - 5; break;
+      case 2: (x.zoneAdj ??= {})[r.district] = 0.8 + rand() * 0.6; break;
+      case 3: (x.variance ??= {})[b] = +(rand() * 2).toFixed(2); break;
+      case 4: (x.landmarks ??= {})[b] = x.month; break;
+      case 5: (x.zoneUse ??= {})[b] = "C6-4"; break;
+      case 6: (x.specOf ??= {})[b] = rand(); break;
+      case 7: {
+        const fl = 1 + Math.floor(rand() * 30);
+        x.built[b] = { class: cls[i % 5], bldgArea: Math.round(r.lotArea * (0.5 + rand() * 8)), floors: fl, yearBuilt: 2000 + Math.floor(rand() * 20),
+          ...(rand() < 0.5 ? { mix: { retail: 0.2, office: 0.5, multifamily: 0.3 } } : {}), ...(rand() < 0.3 ? { buildSpec: rand() } : {}),
+          ...(rand() < 0.3 ? { product: "strip", draw: 40 + rand() * 40 } : {}) };
+        break;
+      }
+      case 8: {
+        // a site: a parent and up to three lots of its block
+        const kids = keys.filter((k) => k !== b && parcels[k].block === r.block).slice(0, 1 + Math.floor(rand() * 3));
+        for (const k of kids) (x.merged ??= {})[k] = b;
+        break;
+      }
+      case 9: {
+        // a cleared site of two blocks, big enough for an anchored centre (its trade-area draw, value.ts stampTradeDraw)
+        if (rand() < 0.5) {
+          const lots = keys.filter((k) => parcels[k].block === "55" || parcels[k].block === "109").sort((a, c) => parcels[c].lotArea - parcels[a].lotArea);
+          if (lots.length > 1) {
+            for (const k of lots.slice(1)) (x.merged ??= {})[k] = lots[0];
+            x.built[lots[0]] = { class: "land", bldgArea: 0, floors: 0, yearBuilt: 0 };
+          }
+        }
+        // a centre on one of the player's deeds, its anchor open or gone
+        const hb = Object.keys(x.holdings ?? {})[0];
+        if (!hb) break;
+        const t = x.holdings[hb].tenants?.[0];
+        x.built[hb] = { class: "retail", bldgArea: 30000, floors: 1, yearBuilt: 2001, draw: 77, anchors: t && rand() < 0.7 ? [t.name] : ["Nobody"] };
+        if (t && rand() < 0.5) t.endM = x.month - 1;
+        break;
+      }
+    }
+  }
+}
 const STEPS = arg("--steps", Object.keys(ALL).join(",")).split(",");
 const FUZZ = Number(arg("--fuzz", 8));
 let lcg = 0x2545f491;
@@ -427,6 +484,8 @@ function diff(a, b, path, out, max = 12) {
 
 const city = loadCity(0, E.normalizeParcels);
 const { parcels, bbls, adjacency } = city;
+// the parcel table, handed to Rust once (state::PARCELS)
+{ const n = rs.parcels_load(JSON.stringify(parcels)); if (String(n).startsWith("error")) { console.error(`rs-step: parcels_load: ${n}`); process.exit(1); } }
 /** The player buys the largest vacant lot its purse carries and builds the tallest job that pencils on it, gc unsigned (tickContractors tenders it). */
 function breakGround(g) {
   const lots = g.listings.map((l) => ({ l, rec: E.resolveRec(parcels, g, l.bbl) }))
@@ -485,6 +544,11 @@ for (const seed of SEEDS) {
       // ...and what the step returned, where it returns something
       if (ret !== undefined || gotRet !== undefined) diff(ret === undefined ? null : JSON.parse(JSON.stringify(ret)), gotRet === undefined ? null : JSON.parse(gotRet), "return", out);
       checked++; ran[step] = (ran[step] ?? 0) + 1;
+      if (READERS.has(step)) {
+        (retSeen[step] ??= new Set()).add(gotRet);
+        // RS_COVER=1: which of a reader's rarer fields its answers carried
+        if (process.env.RS_COVER) for (const f of ["tradeDraw", "retailDraw", "zoneDist\":\"C6-4", "buildSpec"]) if (gotRet?.includes(f)) cover[`${step}: ${f}`] = (cover[`${step}: ${f}`] ?? 0) + 1;
+      }
       if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month}${f ? ` fuzz ${f}` : ""} ${step}:\n        ${out.join("\n        ")}`); }
     }
     }
@@ -495,6 +559,7 @@ if (process.env.RS_COVER) for (const [k, n] of Object.entries(cover).sort()) con
 // a step that never moved a state was never tested
 for (const step of STEPS) {
   console.log(`      ${step}: moved the state in ${moved[step] ?? 0} of ${ran[step] ?? 0} replays${threw[step] ? ` (${threw[step]} jittered states refused by the TypeScript, not replayed)` : ""}`);
+  if (READERS.has(step)) { const k = retSeen[step]?.size ?? 0; console.log(`      ${step}: ${k} different answers`); if (k < 2) { console.error(`FAIL  ${step} gave one answer on every state: the replay proves nothing about it`); bad++; } continue; }
   if (!moved[step]) { console.error(`FAIL  ${step} never moved a state: the replay proves nothing about it`); bad++; }
 }
 if (bad) { console.error(`rs-step: ${bad} of ${checked} replays differ`); process.exit(1); }

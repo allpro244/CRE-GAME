@@ -1079,6 +1079,8 @@ export interface ProForma {
   stabNoi: number;
   /** The market share's income stack, line by line (value.ts noiLines): adds up to the market part of `stabNoi`; a build-to-suit share is the difference. */
   noiLines: ReturnType<typeof noiLines>;
+  /** The lease-up clock's e-folding months (`leaseUpMonths`): the building's empty feet decay as e^(-t/this). About 95% let at three of them. */
+  leaseUpTauM: number;
   /** Bare exit cap, % — and the tax-loaded yield the mark and the hurdle use. */
   exitCap: number;
   /**
@@ -1767,7 +1769,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
     hardCost, softCost, demo, contingency, leaseUp, anchorCost, costTotal, months,
     ...(bid ? { bid: { gc: bid.gc, name: bid.name, markup: bid.markup } } : {}),
     ltc, ltcMax, ltcSizedBy, ratePct, lender: cq.lender, points: cq.points, commitment, interestReserve, pointsCost,
-    leaseUpForgone,
+    leaseUpForgone, leaseUpTauM: leaseUpClock,
     nonLandBasis: costTotal + interestReserve + pointsCost,
     marketShare, leaseUpCovered: Math.round((carry + deficit) * (1 - btsShare)),
     ...(o.lean ? {} : { useLines: useLinesOf(asBuilt, econ, mix, openIdx) }),

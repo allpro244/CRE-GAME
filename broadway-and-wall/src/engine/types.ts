@@ -1927,7 +1927,9 @@ export type PropertyEventKind =
   | "converted"
   | "default"
   | "major-lease"
-  | "planning";
+  | "planning"
+  /** A tenant of the player's left: at term (outcome: why it did not renew) or dark (playtest I1). */
+  | "tenant-out";
 
 /** Sparse permanent deed history; rolling news remains prose and may expire. */
 export interface PropertyEvent {

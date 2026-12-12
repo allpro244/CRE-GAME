@@ -72,6 +72,11 @@ function install() {
   });
 }
 
+/** Whether the clock is out (a month, a year or a skip): the Advance button reads it (playtest F2). */
+export function useClockRunning(): boolean {
+  return useSyncExternalStore(subscribe, () => run !== null);
+}
+
 export default function ClockProgress() {
   useEffect(install, []);
   const live = useSyncExternalStore(subscribe, () => run);

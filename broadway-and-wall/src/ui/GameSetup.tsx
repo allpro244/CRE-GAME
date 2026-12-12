@@ -233,7 +233,8 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
             ? row("Uptown to", seg(extents.map((e) => ({ id: e.id, label: e.name.replace(/^below /, "") })), d.size, (v) => up({ size: v }), "How far uptown"),
                 (() => { const e = extents.find((x) => x.id === d.size); const n = e && extentLots(e.note); return `${e?.name ?? ""}${n ? ` · about ${n} lots` : ""}`; })())
             : row("Size", seg(sizes.map((s) => ({ id: s.id, label: s.name })), d.size, (v) => up({ size: v }), "How big"),
-                <>{lotsAt(sizes.find((s) => s.id === d.size)?.k ?? 1)} · {SIZE_LINE[d.size] ?? ""}</>)}
+                // one lot count (playtest P10): the drawn map's own once it is drawn, the size's estimate until then
+                <>{platFresh && plat?.lots ? `${plat.lots.toLocaleString()} lots` : lotsAt(sizes.find((s) => s.id === d.size)?.k ?? 1)} · {SIZE_LINE[d.size] ?? ""}</>)}
           {row("Build-out", (
             <div className="hs-slider">
               <input type="range" min={0} max={devs.length - 1} step={1} value={devIdx} aria-label="How built up"
@@ -276,7 +277,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           <div className="hs-sec">The street</div>
           {row("Rivals", seg(FIELDS.map((f) => ({ id: f.id, label: f.label })), d.field, (v) => up({ field: v }), "The incumbents"), FIELD_LINE[d.field])}
           {row("Their cash", seg(RIVAL_CAPITAL.map((c) => ({ id: c.id, label: c.label })), d.rivalCapital, (v) => up({ rivalCapital: v }), "Their cash"),
-            <span id="setup-mix">{cr.firms} property firms in town. A typical one brings {usd(cr.typical)}; you open <b>{nth(rank)} of {cr.firms + 1}</b>.</span>)}
+            <span id="setup-mix">{cr.firms} property firms in town. A typical one brings {usd(cr.typical)}; you open <b>{nth(rank)} of {cr.firms + 1} firms</b>. In play, Size rank counts every owner on the street: the firms, and the families, funds and institutions besides.</span>)}
 
           {/* ------------------------------------------------------- the rules */}
           <div className="hs-sec">Rules</div>
@@ -331,7 +332,9 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
                   <button type="button" className="hs-btn" onClick={() => up({ seed: randomSeed() })}>New</button>
                   <button type="button" className="hs-btn" onClick={() => { try { void navigator.clipboard?.writeText(String(d.seed)); } catch { /* no clipboard */ } }}>Copy</button>
                 </div>
-                <div className="hs-card-note">The same seed draws the same town.</div>
+                {/* playtest P9: the seed draws the map only; the market is dealt fresh each game
+                    (owner, Oct 2026: "the economy random every single time"; store.ts startRun) */}
+                <div className="hs-card-note">The same seed draws the same town. The market in it is new each game.</div>
               </div>
         </aside>
       </div>

@@ -878,12 +878,22 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
   const main = uses.reduce<BuiltClass | undefined>((a, u) => (a === undefined || (p.useLines?.[u]?.sf ?? 0) > (p.useLines?.[a]?.sf ?? 0) ? u : a), undefined);
   const y = yourProForma(p, g);
   const missing = studyMissing(p, g);
+  // THE STREET'S WAIT AND CAP (playtest I3): three of the lease-up clock's
+  // e-folding months is about 95% let, the form's own reading of "months to let"
+  const street = {
+    leaseUpM: p.leaseUpTauM !== undefined ? Math.max(0, Math.round(p.leaseUpTauM * 3)) : undefined,
+    cap: p.marketCap > 0 ? Math.round(p.marketCap * 100) / 100 : undefined,
+  };
   return (
     <>
       <div className={"pf-yours-h" + (strip ? " pf-yours-h-lever" : "")}>{strip ? "The game writes in the costs. The market is yours to write." : "Your market study"}
-        <button type="button" className="btn btn-sm pf-yours-street" title="Write today's asking rent for each use, in a new building of this quality here, into the rent boxes. Change any of them after."
-          onClick={() => put({ rent: { ...(g.rent ?? {}), ...Object.fromEntries(uses.map((u) => [u, Math.round((p.useLines?.[u]?.street ?? 0) * 100) / 100]).filter(([, v]) => (v as number) > 0)) } })}>
-          Use today's street rents</button>
+        <button type="button" className="btn btn-sm pf-yours-street" title="Write the street's figures into every box: today's asking rent for each use in a new building of this quality here, the months the market takes to let it to about 95% (the lease-up clock the bank underwrites), and the cap a building like it trades at today. Change any of them after."
+          onClick={() => put({
+            rent: { ...(g.rent ?? {}), ...Object.fromEntries(uses.map((u) => [u, Math.round((p.useLines?.[u]?.street ?? 0) * 100) / 100]).filter(([, v]) => (v as number) > 0)) },
+            ...(street.leaseUpM !== undefined ? { leaseUpM: street.leaseUpM } : {}),
+            ...(street.cap !== undefined ? { cap: street.cap } : {}),
+          })}>
+          Use the street's figures</button>
       </div>
       {uses.map((u) => (
         <div key={u} className="pf-yours-use">
@@ -901,6 +911,11 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
           <NumIn label="Months to let" unit="months" v={g.leaseUpM} onSet={(v) => put({ leaseUpM: v })} />
           <NumIn label="Exit cap" unit="% cap" ok={(x) => x > 0 && x < 100} v={g.cap} onSet={(v) => put({ cap: v })} />
         </div>
+        {(street.leaseUpM !== undefined || street.cap !== undefined) && (
+          <div className="pf-fx-note" title="The market's own figures for this building: the lease-up clock the construction lender underwrites, and the cap a building like it trades at today. Yours to change.">
+            The street's: {street.leaseUpM !== undefined ? `95% let in ${street.leaseUpM} months` : ""}{street.leaseUpM !== undefined && street.cap !== undefined ? " · " : ""}{street.cap !== undefined ? `exit cap ${street.cap.toFixed(2)}%` : ""} · yours to change
+          </div>
+        )}
         <Opened game={game} parcels={parcels} bbl={bbl} uses={uses} />
         <Sold game={game} parcels={parcels} bbl={bbl} uses={uses} />
       </div>
@@ -1681,7 +1696,7 @@ function ConvertBench({ f, game, parcels }: P) {
   const y = plan ? yourProForma(plan, study) : null;
   const now: Figures | null = plan ? {
     cost: plan.basisTotal, yoc: y ? y.yoc : null, profit: y ? y.profit : null, cheque: need, short,
-    what: { use: target === "mixed" ? "Mixed" : "Apartments", study: JSON.stringify(study) },
+    what: { use: target === "mixed" ? "Mixed-Use" : "Multifamily", study: JSON.stringify(study) },
   } : null;
   const rcpt = useReceipt(now, false);
   const studyAt = useRef<HTMLDivElement>(null);
@@ -1691,8 +1706,8 @@ function ConvertBench({ f, game, parcels }: P) {
       <div className="pf-bench pf-build">
         <div className="pf-h pf-bench-sub">Convert it</div>
         <div className="pf-choices pf-two">
-          <Choice on={target === "multifamily"} now={false} label="Apartments" blurb="Keep the shell, rebuild the inside as homes" onPick={() => pick("multifamily")} />
-          <Choice on={target === "mixed"} now={false} label="Mixed" blurb="70% homes, 20% offices, 10% shops" onPick={() => pick("mixed")} />
+          <Choice on={target === "multifamily"} now={false} label="Multifamily" blurb="Keep the shell, rebuild the inside as homes" onPick={() => pick("multifamily")} />
+          <Choice on={target === "mixed"} now={false} label="Mixed-Use" blurb="70% homes, 20% offices, 10% shops" onPick={() => pick("mixed")} />
         </div>
         {!el.ok ? <div className="pf-lever-text pf-bad">{el.why}</div>
           : bar ? <div className="pf-lever-text pf-bad">{bar} A conversion is a change of use, and the district has to host it.</div>

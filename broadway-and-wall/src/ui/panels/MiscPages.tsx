@@ -16,8 +16,13 @@ export function PrimerPage() {
   const game = useStore((s) => s.game)!;
   const cap = game.econ.capRate.office;
   // A round, legible example building priced off the market the player is
-  // actually in, so every number on this page reconciles with the tape.
-  const noi = 1_000_000;
+  // actually in, so every number on this page reconciles with the tape. Its
+  // size is the town's own (playtest P8: a $14M office against a typical
+  // $1.34M building): the median asking price on the tape, at today's office
+  // cap, rounded to a legible NOI.
+  const asks = game.listings.map((l) => l.ask).filter((a) => a > 0).sort((a, b) => a - b);
+  const typical = asks.length ? asks[Math.floor(asks.length / 2)] : 1_340_000;
+  const noi = Math.max(10_000, Math.round((typical * cap) / 100 / 10_000) * 10_000);
   const value = Math.round(noi / (cap / 100));
   return (
     <div className="primer-prose">
@@ -34,7 +39,7 @@ export function PrimerPage() {
         loans can look at the same one and agree on what it earns. Your mortgage is your problem, not the
         building's.
         <br /><br />
-        A building letting {usd(1_400_000)} of rent a year that costs {usd(400_000)} to run has an NOI
+        A building letting {usd(noi * 1.4)} of rent a year that costs {usd(noi * 0.4)} to run has an NOI
         of <b>{usd(noi)}</b>.
       </div>
 
@@ -46,7 +51,7 @@ export function PrimerPage() {
         <br /><br />
         Buy that {usd(noi)} building for {usd(value)} and you are buying a{" "}
         <b>{cap.toFixed(2)}% cap</b> — the yield your money earns in year one if nothing changes.
-        Office in this city trades at about {cap.toFixed(2)}% today, and you can watch that move on the Economy
+        Office in this city trades at about {cap.toFixed(2)}% today, and you can watch that move on the City
         page.
         <br /><br />
         <b>A LOW cap rate means an EXPENSIVE building.</b> That is the part everybody gets backwards at first.
@@ -196,6 +201,8 @@ export function SettingsPage() {
   const setHoverCard = useStore((s) => s.setHoverCard);
   const [sound, setSound] = useState(soundOn());
   const setPopupsOff = useStore((s) => s.setPopupsOff);
+  const letterPopups = useStore((s) => s.letterPopups);
+  const setLetterPopups = useStore((s) => s.setLetterPopups);
   const alertsOff = useStore((s) => s.alertsOff);
   const mutedAlerts = useStore((s) => s.mutedAlerts);
   const muteAlertKind = useStore((s) => s.muteAlertKind);
@@ -256,6 +263,12 @@ export function SettingsPage() {
           + "Off, they wait on Deals (watch the badge) and on the property desk — not on Portfolio, which only shows that a deed is listed. "
           + "Turn this off to simulate long stretches. Bid lists on your sales, portfolio indications and a ground tenant's default "
           + "are stop-everything cards — the switch below governs those."}
+      />
+      <Toggle
+        on={letterPopups}
+        set={setLetterPopups}
+        label="Letters as pop-ups"
+        detail="On (the default), letters of intent and renewals take the screen as they arrive. Off, they wait on the docket, which signs, counters and declines on the row; offers on your buildings still take the screen."
       />
       <Toggle
         on={!alertsOff}

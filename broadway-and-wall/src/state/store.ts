@@ -64,7 +64,7 @@ export interface DesignPreview {
   cls?: string; shops?: boolean; year?: number;
 }
 /** The desks on a property's full page. Mirrors ui/panels/shared PropTab. */
-export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history";
+export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history" | "ask";
 
 export type Page = "none" | "portfolio" | "deals" | "market" | "buildings" | "players" | "economy" | "books" | "news" | "leasing" | "debt" | "investors" | "property" | "saves" | "notes" | "settings" | "primer" | "firm" | "rankings" | "banks" | "industries" | "land" | "brokers";
 
@@ -218,6 +218,8 @@ interface AppState {
    * the overview as before.
    */
   propertyTab: PropertyTab | null;
+  /** The page a property file was opened from: the rail lights its desk (playtest P1: a buy file opened from Market lit Portfolio). */
+  fileFrom: Page | null;
   /** Select a deed and open its full page on the named desk. */
   openProperty: (bbl: string, tab: PropertyTab) => void;
   setFps: (fps: number) => void;
@@ -268,6 +270,14 @@ interface AppState {
    */
   popupsOff: boolean;
   setPopupsOff: (v: boolean) => void;
+  /**
+   * LETTERS AS POP-UPS (playtest F3). Off by default: a letter of intent or a
+   * renewal waits on the docket, which carries Sign / Counter / Decline on its
+   * row, and the screen is kept for the owner's decisions (an offer on a deed,
+   * a swan, the Fed). On, letters take the screen as they used to.
+   */
+  letterPopups: boolean;
+  setLetterPopups: (v: boolean) => void;
   /** The hover card on the map (a building's numbers under the pointer). A browser preference, on by default. */
   hoverCard: boolean;
   setHoverCard: (v: boolean) => void;
@@ -1075,6 +1085,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   page: "none",
   pageJump: null,
   propertyTab: null,
+  fileFrom: null,
   navBack: [],
   paletteOpen: false,
   docketSnooze: {},
@@ -1087,6 +1098,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   loiFocusId: null,
   // popups2: a fresh key, so a pop-up switch turned off in an older build starts on again (owner: on by default)
   popupsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:popups2") === "off",
+  // letters as pop-ups by default (owner, 2026-12-12: "keep letters as pop ups"); the docket carries them too
+  letterPopups: typeof localStorage !== "undefined" && localStorage.getItem("bw:letter-popups") !== "off",
   hoverCard: (() => { try { return localStorage.getItem("bw:hovercard") !== "off"; } catch { return true; } })(),
   ownedMark: (() => { try { return localStorage.getItem("bw:owned-mark") !== "off"; } catch { return true; } })(),
   placeNames: (() => { try { return localStorage.getItem("bw:place-names") !== "off"; } catch { return true; } })(),
@@ -1232,6 +1245,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     }
     startTransition(() => set({
       selectedBBL: bbl, propertyTab: tab, page: "property", pageJump: null, mapOnly: false, ...(nav ?? {}),
+      // a file opened from another file keeps where the first came from
+      fileFrom: st.page === "property" ? st.fileFrom : st.page === "none" ? null : st.page,
     }));
   },
   // Going to the Debt desk to draw on the line should not cost you the deal you
@@ -1484,6 +1499,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   setPopupsOff: (v) => {
     try { localStorage.setItem("bw:popups2", v ? "off" : "on"); } catch { /* private mode */ }
     set({ popupsOff: v });
+  },
+  setLetterPopups: (v) => {
+    try { localStorage.setItem("bw:letter-popups", v ? "on" : "off"); } catch { /* private mode */ }
+    set({ letterPopups: v });
   },
 
   setAlertsOff: (v) => {

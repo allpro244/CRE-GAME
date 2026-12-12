@@ -220,6 +220,7 @@
 .pf-pin-debt i { background: var(--danger); }
 .pf-pin-work i { background: var(--warning); }
 .pf-pin-tax i { background: var(--teal); }
+.pf-pin-out i { background: var(--ink-dim); }
 .pf-pin-right { flex-direction: row-reverse; transform: translateX(-100%); }
 .pf-pin-right i { margin-left: 0; margin-right: -4.5px; }
 .pf-pin-past { opacity: 0.45; }
@@ -919,6 +920,7 @@
 .pf-buy-bar-have { height: 100%; border-radius: 6px 0 0 6px; background: color-mix(in srgb, var(--teal) 55%, transparent); }
 .pf-buy-bar-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
 .pf-buy-bar-mark2 { background: var(--gold); }
+.pf-buy-bar-mark3 { background: var(--ink-dim); opacity: .55; }
 
 /* three futures */
 .pf-fut { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -936,12 +938,14 @@
 .pf-wf { display: flex; flex-direction: column; gap: 3px; }
 .pf-wf-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 92px; gap: 8px; align-items: center; font-size: 11.5px; padding: 2px 4px; border-radius: 5px; }
 .pf-wf-row.on { background: var(--pf-soft); }
-.pf-wf-k { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* two lines, not cut off (playtest P3); the full text is on the row's hover */
+.pf-wf-k { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.25; }
 .pf-wf-track { position: relative; height: 12px; }
 .pf-wf-bar { position: absolute; top: 1px; bottom: 1px; border-radius: 3px; }
 .pf-wf-bar.lvl { background: var(--pf-bar); }
 .pf-wf-bar.pos { background: var(--teal); }
-.pf-wf-bar.neg { background: var(--danger); opacity: 0.8; }
+/* a step down is arithmetic, not an alarm (playtest F5: red means act now) */
+.pf-wf-bar.neg { background: var(--gold); opacity: 0.85; }
 .pf-wf-px { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ink); }
 .pf-wf-v { font-family: var(--mono); text-align: right; }
 
@@ -1125,3 +1129,13 @@
 .pf-landmark-h { font-weight: 700; font-size: 15px; color: var(--danger); }
 .pf-landmark-t { margin-top: 4px; font-size: 13px; line-height: 1.45; }
 .pf-landmark-line { margin: 6px 0; font-size: 12.5px; font-weight: 600; color: var(--danger); }
+
+/* A lease worth a tenth of the rent ending within three months (playtest M6). */
+.pf-buy-chip { display: block; margin-top: 4px; padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--danger) 10%, transparent); font-size: 11px; line-height: 1.35; }
+
+/* hold or sell (playtest I4) */
+.pf-hold-sell { border: 1px solid var(--rule, #ddd); border-radius: 6px; padding: 8px 10px; margin: 6px 0 4px; font-size: 12px; }
+.pf-hold-sell-row { display: grid; grid-template-columns: 9em 7em 1fr; gap: 8px; align-items: baseline; padding: 2px 0; }
+.pf-hold-sell-row b { font-family: var(--mono, monospace); text-align: right; }
+.pf-hold-sell-row em { font-style: normal; opacity: 0.7; }
+.pf-hold-sell-verdict { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--rule, #ddd); }

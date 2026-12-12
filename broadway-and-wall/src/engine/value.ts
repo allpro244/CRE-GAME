@@ -6726,6 +6726,29 @@ export function restrikeAppraisal(
   h.yrApprV = Math.round(liveHoldingValue(s, rec, h, parcels));
   h.yrApprY = Math.floor(s.month / 12);
 }
+/**
+ * THE APPRAISAL A NEW LOAN IS SIZED ON (LENDER_APPRAISAL_PLAN.md step 1,
+ * owner 2026-12-12). The year's appraisal (ownedHoldingValueFromRec) stays
+ * the book mark, the statement and the covenant test, struck in January as
+ * the owner set it (2026-12-01). New money is different: a lender orders an
+ * appraisal for every new extension of credit, dated near the closing
+ * [S: 12 CFR 34.43(a) (OCC) and 323.3 (FDIC), FIRREA Title XI; Interagency
+ * Appraisal and Evaluation Guidelines 2010, "the appraisal ... as of a date
+ * near the transaction"]. Without it a building leased up in March
+ * refinanced on January's figure until the next January (lease-mark-probe,
+ * playtest 2026-12-12: +40% signed rent moved the live value 6-7% and refi
+ * proceeds 0 to 0.5%). One function for every borrower: the player's
+ * refinance, balloon, mezz and quotes (debt.ts debtCollateral) and, as the
+ * plan proceeds, the street's (rivals.ts markAsset).
+ *
+ * Seasoning is the caller's (debt.ts REFI_SEASON_M): inside it the desk lends
+ * on the lesser of cost and this appraisal.
+ */
+export function loanAppraisal(
+  s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>,
+): number {
+  return liveHoldingValue(s, rec, h, parcels);
+}
 /** The deed's value on today's market (what January's appraisal strikes). */
 export function liveHoldingValue(
   s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>,

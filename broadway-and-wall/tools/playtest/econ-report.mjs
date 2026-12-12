@@ -36,7 +36,7 @@ function load(arm) {
   }
   return out.sort((a, b) => a.seed - b.seed);
 }
-const runs = load(ARM);
+const runs = load(ARM).filter((r) => r.rows.length >= Number(process.env.MINM ?? 0));
 const minLen = Math.min(...runs.map((r) => r.rows.length));
 console.log(`arm ${ARM}: ${runs.length} seeds, months ${minLen}-${Math.max(...runs.map((r) => r.rows.length))} (analysis on the first ${minLen})`);
 const yrs = Math.floor(minLen / 12);
@@ -208,5 +208,19 @@ if (sec("rails")) {
   for (const k of K) {
     const sh = (fn) => summ(R.map((a) => 100 * a.filter(fn).length / a.length), 1);
     console.log(`  ${k.padEnd(12)} cap>=11 ${sh((x) => x.k[k].cap >= 10.999)}% | cap<=3.4 ${sh((x) => x.k[k].cap <= 3.401)}% | vac at residence floor ${sh((x) => x.k[k].vac <= x.k[k].resVac * 1.001)}% | vac>=45% ${sh((x) => x.k[k].vac >= 0.4499)}% | occGap(city-bldg) pp ${summ(R.map((a) => mean(a.filter((x) => x.occGap).map((x) => (x.occGap[k] ?? NaN) * 100))), 2)}`);
+  }
+}
+
+// ---------------------------------------------------------------- H. does supply answer?
+if (sec("supply")) {
+  console.log(`\n== H. SUPPLY: value of a built foot over its build cost (q = net rent / cap / hard cost psf, land excluded), and building ==`);
+  const ndec = Math.floor(yrs / 10);
+  for (const k of K) {
+    const q = runs.map((r) => annual(r.rows.slice(0, minLen), (x) => (x.k[k].net / (x.k[k].cap / 100)) / x.k[k].bc));
+    const st = runs.map((r) => annual(r.rows.slice(0, minLen), (x) => x.k[k].stock));
+    const zeroYrs = runs.map((r, i) => { let n = 0; for (let y = 1; y < yrs; y++) if (st[i][y] <= st[i][y - 1] * 1.001) n++; return 100 * n / (yrs - 1); });
+    const vac = runs.map((r) => annual(r.rows.slice(0, minLen), (x) => x.k[k].vac));
+    // tight years: vacancy under 3% and real rent not rising: the market says "build" and nothing is built
+    console.log(`  ${k.padEnd(12)} q by decade: ` + Array.from({ length: ndec }, (_, d) => `d${d + 1} ${f(mean(q.map((a) => dec(a, d))), 2)}`).join(" ") + ` | years with no net new stock ${summ(zeroYrs, 0)}% | log stock growth ${summ(st.map((a) => Math.log(a[yrs - 1] / a[0])), 3)} | years vac<2% ${summ(vac.map((a) => 100 * a.filter((v) => v < 0.02).length / a.length), 0)}%`);
   }
 }

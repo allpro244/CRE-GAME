@@ -59,6 +59,17 @@ impl BuiltClassOrLand {
             BuiltClassOrLand::Retail => "retail",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "industrial" => Some(BuiltClassOrLand::Industrial),
+            "land" => Some(BuiltClassOrLand::Land),
+            "multifamily" => Some(BuiltClassOrLand::Multifamily),
+            "office" => Some(BuiltClassOrLand::Office),
+            "retail" => Some(BuiltClassOrLand::Retail),
+            _ => None,
+        }
+    }
 }`];
 const items = [];            // generated Rust items, in order
 const named = new Map();     // type id -> Rust name
@@ -130,7 +141,9 @@ function literalEnum(t, parts, hint) {
   }
   lines.push("}");
   // the string the state holds, as JavaScript reads it
-  lines.push(`impl ${name} {`, `    pub fn as_str(&self) -> &'static str {`, `        match self {`, ...arms, `        }`, `    }`, `}`);
+  const back = arms.map((a) => a.replace(/^ {12}(\S+) => (".*"),$/, "            $2 => Some($1),"));
+  lines.push(`impl ${name} {`, `    pub fn as_str(&self) -> &'static str {`, `        match self {`, ...arms, `        }`, `    }`,
+    `    /// The member a JavaScript string names.`, `    pub fn from_js(v: &str) -> Option<Self> {`, `        match v {`, ...back, `            _ => None,`, `        }`, `    }`, `}`);
   items.push(lines.join("\n"));
   return name;
 }

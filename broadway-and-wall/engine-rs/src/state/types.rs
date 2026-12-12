@@ -30,6 +30,17 @@ impl BuiltClassOrLand {
             BuiltClassOrLand::Retail => "retail",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "industrial" => Some(BuiltClassOrLand::Industrial),
+            "land" => Some(BuiltClassOrLand::Land),
+            "multifamily" => Some(BuiltClassOrLand::Multifamily),
+            "office" => Some(BuiltClassOrLand::Office),
+            "retail" => Some(BuiltClassOrLand::Retail),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -342,6 +353,15 @@ impl GameStateCityParks {
             GameStateCityParks::Medium => "medium",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "high" => Some(GameStateCityParks::High),
+            "low" => Some(GameStateCityParks::Low),
+            "medium" => Some(GameStateCityParks::Medium),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -354,6 +374,14 @@ impl GameStateCityStreets {
         match self {
             GameStateCityStreets::Classic => "classic",
             GameStateCityStreets::Natural => "natural",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "classic" => Some(GameStateCityStreets::Classic),
+            "natural" => Some(GameStateCityStreets::Natural),
+            _ => None,
         }
     }
 }
@@ -1107,6 +1135,17 @@ impl MarketPhase {
             MarketPhase::Recovery => "recovery",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "depression" => Some(MarketPhase::Depression),
+            "expansion" => Some(MarketPhase::Expansion),
+            "peak" => Some(MarketPhase::Peak),
+            "recession" => Some(MarketPhase::Recession),
+            "recovery" => Some(MarketPhase::Recovery),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1125,6 +1164,17 @@ impl EconRumoredPhase {
             EconRumoredPhase::Peak => "peak",
             EconRumoredPhase::Recession => "recession",
             EconRumoredPhase::Recovery => "recovery",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "depression" => Some(EconRumoredPhase::Depression),
+            "expansion" => Some(EconRumoredPhase::Expansion),
+            "peak" => Some(EconRumoredPhase::Peak),
+            "recession" => Some(EconRumoredPhase::Recession),
+            "recovery" => Some(EconRumoredPhase::Recovery),
+            _ => None,
         }
     }
 }
@@ -1342,6 +1392,16 @@ impl TenantUse {
             TenantUse::Retail => "retail",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "industrial" => Some(TenantUse::Industrial),
+            "multifamily" => Some(TenantUse::Multifamily),
+            "office" => Some(TenantUse::Office),
+            "retail" => Some(TenantUse::Retail),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1372,6 +1432,22 @@ impl Sector {
             Sector::Tech => "tech",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "apparel" => Some(Sector::Apparel),
+            "design" => Some(Sector::Design),
+            "finance" => Some(Sector::Finance),
+            "food" => Some(Sector::Food),
+            "insurance" => Some(Sector::Insurance),
+            "law" => Some(Sector::Law),
+            "logistics" => Some(Sector::Logistics),
+            "media" => Some(Sector::Media),
+            "medical" => Some(Sector::Medical),
+            "tech" => Some(Sector::Tech),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1386,6 +1462,15 @@ impl TenantRecovery {
             TenantRecovery::Base => "base",
             TenantRecovery::Gross => "gross",
             TenantRecovery::Nnn => "nnn",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "base" => Some(TenantRecovery::Base),
+            "gross" => Some(TenantRecovery::Gross),
+            "nnn" => Some(TenantRecovery::Nnn),
+            _ => None,
         }
     }
 }
@@ -1450,6 +1535,16 @@ impl BuiltClass {
             BuiltClass::Multifamily => "multifamily",
             BuiltClass::Office => "office",
             BuiltClass::Retail => "retail",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "industrial" => Some(BuiltClass::Industrial),
+            "multifamily" => Some(BuiltClass::Multifamily),
+            "office" => Some(BuiltClass::Office),
+            "retail" => Some(BuiltClass::Retail),
+            _ => None,
         }
     }
 }
@@ -1543,6 +1638,16 @@ impl LOIKind {
             LOIKind::Renewal => "renewal",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "expansion" => Some(LOIKind::Expansion),
+            "new" => Some(LOIKind::New),
+            "prelease" => Some(LOIKind::Prelease),
+            "renewal" => Some(LOIKind::Renewal),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1555,6 +1660,14 @@ impl LOIStage {
         match self {
             LOIStage::Countered => "countered",
             LOIStage::Open => "open",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "countered" => Some(LOIStage::Countered),
+            "open" => Some(LOIStage::Open),
+            _ => None,
         }
     }
 }
@@ -1622,6 +1735,14 @@ impl EconStreetFailedItemWhy {
             EconStreetFailedItemWhy::Left => "left",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "dark" => Some(EconStreetFailedItemWhy::Dark),
+            "left" => Some(EconStreetFailedItemWhy::Left),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1681,6 +1802,15 @@ impl Comm {
             Comm::Retail => "retail",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "industrial" => Some(Comm::Industrial),
+            "office" => Some(Comm::Office),
+            "retail" => Some(Comm::Retail),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1697,6 +1827,16 @@ impl SeekerWhy {
             SeekerWhy::Move => "move",
             SeekerWhy::New => "new",
             SeekerWhy::Trade => "trade",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "grow" => Some(SeekerWhy::Grow),
+            "move" => Some(SeekerWhy::Move),
+            "new" => Some(SeekerWhy::New),
+            "trade" => Some(SeekerWhy::Trade),
+            _ => None,
         }
     }
 }
@@ -2059,6 +2199,15 @@ impl EconBoomBustPhase {
             EconBoomBustPhase::Hold => "hold",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "boom" => Some(EconBoomBustPhase::Boom),
+            "bust" => Some(EconBoomBustPhase::Bust),
+            "hold" => Some(EconBoomBustPhase::Hold),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -2106,6 +2255,26 @@ impl EconBlackSwansItemKind {
             EconBlackSwansItemKind::Tradewar => "tradewar",
             EconBlackSwansItemKind::War => "war",
             EconBlackSwansItemKind::Wave => "wave",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "anchor" => Some(EconBlackSwansItemKind::Anchor),
+            "arrivals" => Some(EconBlackSwansItemKind::Arrivals),
+            "campus" => Some(EconBlackSwansItemKind::Campus),
+            "embargo" => Some(EconBlackSwansItemKind::Embargo),
+            "fire" => Some(EconBlackSwansItemKind::Fire),
+            "fiscal" => Some(EconBlackSwansItemKind::Fiscal),
+            "foreign" => Some(EconBlackSwansItemKind::Foreign),
+            "pandemic" => Some(EconBlackSwansItemKind::Pandemic),
+            "panic" => Some(EconBlackSwansItemKind::Panic),
+            "surge" => Some(EconBlackSwansItemKind::Surge),
+            "techboom" => Some(EconBlackSwansItemKind::Techboom),
+            "tradewar" => Some(EconBlackSwansItemKind::Tradewar),
+            "war" => Some(EconBlackSwansItemKind::War),
+            "wave" => Some(EconBlackSwansItemKind::Wave),
+            _ => None,
         }
     }
 }
@@ -2174,6 +2343,15 @@ impl CityBondKind {
             CityBondKind::Bond => "bond",
             CityBondKind::Note => "note",
             CityBondKind::State => "state",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "bond" => Some(CityBondKind::Bond),
+            "note" => Some(CityBondKind::Note),
+            "state" => Some(CityBondKind::State),
+            _ => None,
         }
     }
 }
@@ -2313,6 +2491,15 @@ impl Platform {
             Platform::Populist => "populist",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "austerity" => Some(Platform::Austerity),
+            "growth" => Some(Platform::Growth),
+            "populist" => Some(Platform::Populist),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -2355,6 +2542,16 @@ impl CityGovLogItemKind {
             CityGovLogItemKind::Crisis => "crisis",
             CityGovLogItemKind::Election => "election",
             CityGovLogItemKind::Policy => "policy",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "board" => Some(CityGovLogItemKind::Board),
+            "crisis" => Some(CityGovLogItemKind::Crisis),
+            "election" => Some(CityGovLogItemKind::Election),
+            "policy" => Some(CityGovLogItemKind::Policy),
+            _ => None,
         }
     }
 }
@@ -2422,6 +2619,15 @@ impl AnchorState {
             AnchorState::Leaving => "leaving",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "coming" => Some(AnchorState::Coming),
+            "here" => Some(AnchorState::Here),
+            "leaving" => Some(AnchorState::Leaving),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -2457,6 +2663,17 @@ impl NatSwanKind {
             NatSwanKind::Techboom => "techboom",
             NatSwanKind::Tradewar => "tradewar",
             NatSwanKind::War => "war",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "foreign" => Some(NatSwanKind::Foreign),
+            "pandemic" => Some(NatSwanKind::Pandemic),
+            "techboom" => Some(NatSwanKind::Techboom),
+            "tradewar" => Some(NatSwanKind::Tradewar),
+            "war" => Some(NatSwanKind::War),
+            _ => None,
         }
     }
 }
@@ -2520,6 +2737,16 @@ impl EconCapWavePhase {
             EconCapWavePhase::Hold => "hold",
             EconCapWavePhase::In => "in",
             EconCapWavePhase::Out => "out",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "fade" => Some(EconCapWavePhase::Fade),
+            "hold" => Some(EconCapWavePhase::Hold),
+            "in" => Some(EconCapWavePhase::In),
+            "out" => Some(EconCapWavePhase::Out),
+            _ => None,
         }
     }
 }
@@ -2671,6 +2898,15 @@ impl EconIndustryPhaseEntry {
             EconIndustryPhaseEntry::Steady => "steady",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "boom" => Some(EconIndustryPhaseEntry::Boom),
+            "bust" => Some(EconIndustryPhaseEntry::Bust),
+            "steady" => Some(EconIndustryPhaseEntry::Steady),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -2725,6 +2961,19 @@ impl SupplySource {
             SupplySource::Teardown => "teardown",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "city" => Some(SupplySource::City),
+            "ground-lease" => Some(SupplySource::GroundLease),
+            "legacy" => Some(SupplySource::Legacy),
+            "player" => Some(SupplySource::Player),
+            "reuse" => Some(SupplySource::Reuse),
+            "rival" => Some(SupplySource::Rival),
+            "teardown" => Some(SupplySource::Teardown),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2739,6 +2988,15 @@ impl SupplyProjectStatus {
             SupplyProjectStatus::Active => "active",
             SupplyProjectStatus::Cancelled => "cancelled",
             SupplyProjectStatus::Stalled => "stalled",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "active" => Some(SupplyProjectStatus::Active),
+            "cancelled" => Some(SupplyProjectStatus::Cancelled),
+            "stalled" => Some(SupplyProjectStatus::Stalled),
+            _ => None,
         }
     }
 }
@@ -2970,6 +3228,14 @@ impl LoanBench {
             LoanBench::Short => "short",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "long" => Some(LoanBench::Long),
+            "short" => Some(LoanBench::Short),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2984,6 +3250,15 @@ impl LoanPrepay {
             LoanPrepay::Open => "open",
             LoanPrepay::Stepdown => "stepdown",
             LoanPrepay::Yieldmaint => "yieldmaint",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "open" => Some(LoanPrepay::Open),
+            "stepdown" => Some(LoanPrepay::Stepdown),
+            "yieldmaint" => Some(LoanPrepay::Yieldmaint),
+            _ => None,
         }
     }
 }
@@ -3009,6 +3284,16 @@ impl Condition {
             Condition::Obsolete => "obsolete",
             Condition::Standard => "standard",
             Condition::Worn => "worn",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "good" => Some(Condition::Good),
+            "obsolete" => Some(Condition::Obsolete),
+            "standard" => Some(Condition::Standard),
+            "worn" => Some(Condition::Worn),
+            _ => None,
         }
     }
 }
@@ -3037,6 +3322,15 @@ impl SpaceBlockKind {
             SpaceBlockKind::Floors => "floors",
             SpaceBlockKind::Partial => "partial",
             SpaceBlockKind::Remnant => "remnant",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "floors" => Some(SpaceBlockKind::Floors),
+            "partial" => Some(SpaceBlockKind::Partial),
+            "remnant" => Some(SpaceBlockKind::Remnant),
+            _ => None,
         }
     }
 }
@@ -3112,6 +3406,15 @@ impl HoldingGroundOfferReview {
             HoldingGroundOfferReview::Fmv => "fmv",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "cpi" => Some(HoldingGroundOfferReview::Cpi),
+            "fixed" => Some(HoldingGroundOfferReview::Fixed),
+            "fmv" => Some(HoldingGroundOfferReview::Fmv),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -3177,6 +3480,14 @@ impl HoldingFlatsPricing {
             HoldingFlatsPricing::Set => "set",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "office" => Some(HoldingFlatsPricing::Office),
+            "set" => Some(HoldingFlatsPricing::Set),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -3222,6 +3533,14 @@ impl HoldingSaleMode {
         match self {
             HoldingSaleMode::Marketed => "marketed",
             HoldingSaleMode::Quiet => "quiet",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "marketed" => Some(HoldingSaleMode::Marketed),
+            "quiet" => Some(HoldingSaleMode::Quiet),
+            _ => None,
         }
     }
 }
@@ -3313,6 +3632,15 @@ impl DevDraftTab {
             DevDraftTab::Programme => "programme",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "design" => Some(DevDraftTab::Design),
+            "financing" => Some(DevDraftTab::Financing),
+            "programme" => Some(DevDraftTab::Programme),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -3354,6 +3682,16 @@ impl BuildingDesignRoof {
             BuildingDesignRoof::Mansard => "mansard",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "flat" => Some(BuildingDesignRoof::Flat),
+            "gable" => Some(BuildingDesignRoof::Gable),
+            "hip" => Some(BuildingDesignRoof::Hip),
+            "mansard" => Some(BuildingDesignRoof::Mansard),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3374,6 +3712,17 @@ impl BuildingDesignBase {
             BuildingDesignBase::Stone => "stone",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "arcade" => Some(BuildingDesignBase::Arcade),
+            "columns" => Some(BuildingDesignBase::Columns),
+            "lobby" => Some(BuildingDesignBase::Lobby),
+            "plain" => Some(BuildingDesignBase::Plain),
+            "stone" => Some(BuildingDesignBase::Stone),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3390,6 +3739,16 @@ impl BuildingDesignCrown {
             BuildingDesignCrown::None => "none",
             BuildingDesignCrown::Setback => "setback",
             BuildingDesignCrown::Spire => "spire",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "mast" => Some(BuildingDesignCrown::Mast),
+            "none" => Some(BuildingDesignCrown::None),
+            "setback" => Some(BuildingDesignCrown::Setback),
+            "spire" => Some(BuildingDesignCrown::Spire),
+            _ => None,
         }
     }
 }
@@ -3414,6 +3773,19 @@ impl BuildingDesignDepth {
             BuildingDesignDepth::Frames => "frames",
             BuildingDesignDepth::Grid => "grid",
             BuildingDesignDepth::Loggias => "loggias",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "balconies" => Some(BuildingDesignDepth::Balconies),
+            "bands" => Some(BuildingDesignDepth::Bands),
+            "bays" => Some(BuildingDesignDepth::Bays),
+            "flat" => Some(BuildingDesignDepth::Flat),
+            "frames" => Some(BuildingDesignDepth::Frames),
+            "grid" => Some(BuildingDesignDepth::Grid),
+            "loggias" => Some(BuildingDesignDepth::Loggias),
+            _ => None,
         }
     }
 }
@@ -3441,6 +3813,16 @@ impl BuildingDesignSecondAt {
             BuildingDesignSecondAt::Top => "top",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "corners" => Some(BuildingDesignSecondAt::Corners),
+            "middle" => Some(BuildingDesignSecondAt::Middle),
+            "stripes" => Some(BuildingDesignSecondAt::Stripes),
+            "top" => Some(BuildingDesignSecondAt::Top),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3459,6 +3841,16 @@ impl BuildingDesignCorner {
             BuildingDesignCorner::Tower => "tower",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "chamfer" => Some(BuildingDesignCorner::Chamfer),
+            "round" => Some(BuildingDesignCorner::Round),
+            "square" => Some(BuildingDesignCorner::Square),
+            "tower" => Some(BuildingDesignCorner::Tower),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3475,6 +3867,15 @@ impl BuildingDesignGround {
             BuildingDesignGround::Shops => "shops",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "entrance" => Some(BuildingDesignGround::Entrance),
+            "plain" => Some(BuildingDesignGround::Plain),
+            "shops" => Some(BuildingDesignGround::Shops),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3487,6 +3888,14 @@ impl BuildingDesignTop {
         match self {
             BuildingDesignTop::Cornice => "cornice",
             BuildingDesignTop::Plain => "plain",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "cornice" => Some(BuildingDesignTop::Cornice),
+            "plain" => Some(BuildingDesignTop::Plain),
+            _ => None,
         }
     }
 }
@@ -3516,6 +3925,17 @@ impl DevUse {
             DevUse::Retail => "retail",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "industrial" => Some(DevUse::Industrial),
+            "mixed" => Some(DevUse::Mixed),
+            "multifamily" => Some(DevUse::Multifamily),
+            "office" => Some(DevUse::Office),
+            "retail" => Some(DevUse::Retail),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3528,6 +3948,14 @@ impl Contract {
         match self {
             Contract::Costplus => "costplus",
             Contract::Gmp => "gmp",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "costplus" => Some(Contract::Costplus),
+            "gmp" => Some(Contract::Gmp),
+            _ => None,
         }
     }
 }
@@ -3552,6 +3980,14 @@ impl DevDraftReuseTarget {
             DevDraftReuseTarget::Multifamily => "multifamily",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "mixed" => Some(DevDraftReuseTarget::Mixed),
+            "multifamily" => Some(DevDraftReuseTarget::Multifamily),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3568,6 +4004,15 @@ impl DevDraftGroundRetail {
             DevDraftGroundRetail::On => "on",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "auto" => Some(DevDraftGroundRetail::Auto),
+            "off" => Some(DevDraftGroundRetail::Off),
+            "on" => Some(DevDraftGroundRetail::On),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3582,6 +4027,15 @@ impl DevDraftTakeout {
             DevDraftTakeout::Cap => "cap",
             DevDraftTakeout::Fixed => "fixed",
             DevDraftTakeout::Float => "float",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "cap" => Some(DevDraftTakeout::Cap),
+            "fixed" => Some(DevDraftTakeout::Fixed),
+            "float" => Some(DevDraftTakeout::Float),
+            _ => None,
         }
     }
 }
@@ -3675,6 +4129,27 @@ impl ListingReason {
             ListingReason::Windup => "windup",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "buyout" => Some(ListingReason::Buyout),
+            "deleverage" => Some(ListingReason::Deleverage),
+            "divorce" => Some(ListingReason::Divorce),
+            "estate" => Some(ListingReason::Estate),
+            "fund-life" => Some(ListingReason::FundLife),
+            "maturity" => Some(ListingReason::Maturity),
+            "merchant" => Some(ListingReason::Merchant),
+            "non-core" => Some(ListingReason::NonCore),
+            "rebalance" => Some(ListingReason::Rebalance),
+            "receiver" => Some(ListingReason::Receiver),
+            "retire" => Some(ListingReason::Retire),
+            "review" => Some(ListingReason::Review),
+            "trust" => Some(ListingReason::Trust),
+            "voluntary" => Some(ListingReason::Voluntary),
+            "windup" => Some(ListingReason::Windup),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -3714,6 +4189,16 @@ impl ListingCond {
             ListingCond::Worn => "worn",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "good" => Some(ListingCond::Good),
+            "obsolete" => Some(ListingCond::Obsolete),
+            "standard" => Some(ListingCond::Standard),
+            "worn" => Some(ListingCond::Worn),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3726,6 +4211,14 @@ impl ListingClock {
         match self {
             ListingClock::Estate => "estate",
             ListingClock::Fund => "fund",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "estate" => Some(ListingClock::Estate),
+            "fund" => Some(ListingClock::Fund),
+            _ => None,
         }
     }
 }
@@ -3768,6 +4261,14 @@ impl TenantAskKind {
             TenantAskKind::Relief => "relief",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "giveback" => Some(TenantAskKind::Giveback),
+            "relief" => Some(TenantAskKind::Relief),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -3802,6 +4303,15 @@ impl LeaseReplyOutcome {
             LeaseReplyOutcome::Countered => "countered",
             LeaseReplyOutcome::Took => "took",
             LeaseReplyOutcome::Walked => "walked",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "countered" => Some(LeaseReplyOutcome::Countered),
+            "took" => Some(LeaseReplyOutcome::Took),
+            "walked" => Some(LeaseReplyOutcome::Walked),
+            _ => None,
         }
     }
 }
@@ -4010,6 +4520,19 @@ impl Band {
             Band::Unknown => "Unknown",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "Blue-chip" => Some(Band::BlueChip),
+            "Emerging" => Some(Band::Emerging),
+            "Institutional" => Some(Band::Institutional),
+            "Proven" => Some(Band::Proven),
+            "Questioned" => Some(Band::Questioned),
+            "Toxic" => Some(Band::Toxic),
+            "Unknown" => Some(Band::Unknown),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -4032,6 +4555,19 @@ impl GameStateReputationPending {
             GameStateReputationPending::Questioned => "Questioned",
             GameStateReputationPending::Toxic => "Toxic",
             GameStateReputationPending::Unknown => "Unknown",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "Blue-chip" => Some(GameStateReputationPending::BlueChip),
+            "Emerging" => Some(GameStateReputationPending::Emerging),
+            "Institutional" => Some(GameStateReputationPending::Institutional),
+            "Proven" => Some(GameStateReputationPending::Proven),
+            "Questioned" => Some(GameStateReputationPending::Questioned),
+            "Toxic" => Some(GameStateReputationPending::Toxic),
+            "Unknown" => Some(GameStateReputationPending::Unknown),
+            _ => None,
         }
     }
 }
@@ -4133,6 +4669,26 @@ impl TakePrivateRecordCapital {
             TakePrivateRecordCapital::ValueAddFund => "value_add_fund",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "core_open_end" => Some(TakePrivateRecordCapital::CoreOpenEnd),
+            "cross_border" => Some(TakePrivateRecordCapital::CrossBorder),
+            "developer_owner" => Some(TakePrivateRecordCapital::DeveloperOwner),
+            "family_office" => Some(TakePrivateRecordCapital::FamilyOffice),
+            "land_fund" => Some(TakePrivateRecordCapital::LandFund),
+            "merchant_builder" => Some(TakePrivateRecordCapital::MerchantBuilder),
+            "opportunity_fund" => Some(TakePrivateRecordCapital::OpportunityFund),
+            "owner_user" => Some(TakePrivateRecordCapital::OwnerUser),
+            "pension_sma" => Some(TakePrivateRecordCapital::PensionSma),
+            "private_operator" => Some(TakePrivateRecordCapital::PrivateOperator),
+            "reit_listed" => Some(TakePrivateRecordCapital::ReitListed),
+            "reit_nontraded" => Some(TakePrivateRecordCapital::ReitNontraded),
+            "syndicator" => Some(TakePrivateRecordCapital::Syndicator),
+            "value_add_fund" => Some(TakePrivateRecordCapital::ValueAddFund),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -4165,6 +4721,15 @@ impl FounderBidRole {
             FounderBidRole::Pm => "pm",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "construction" => Some(FounderBidRole::Construction),
+            "leasing" => Some(FounderBidRole::Leasing),
+            "pm" => Some(FounderBidRole::Pm),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -4184,6 +4749,14 @@ impl FounderBidWhy {
         match self {
             FounderBidWhy::Blocked => "blocked",
             FounderBidWhy::ParentEnd => "parentEnd",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "blocked" => Some(FounderBidWhy::Blocked),
+            "parentEnd" => Some(FounderBidWhy::ParentEnd),
+            _ => None,
         }
     }
 }
@@ -4249,6 +4822,18 @@ impl SellerKind {
             SellerKind::Partnership => "partnership",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "developer" => Some(SellerKind::Developer),
+            "estate" => Some(SellerKind::Estate),
+            "institution" => Some(SellerKind::Institution),
+            "lender" => Some(SellerKind::Lender),
+            "local" => Some(SellerKind::Local),
+            "partnership" => Some(SellerKind::Partnership),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -4263,6 +4848,15 @@ impl HolderTier {
             HolderTier::Major => "major",
             HolderTier::Middle => "middle",
             HolderTier::Small => "small",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "major" => Some(HolderTier::Major),
+            "middle" => Some(HolderTier::Middle),
+            "small" => Some(HolderTier::Small),
+            _ => None,
         }
     }
 }
@@ -4309,6 +4903,14 @@ impl ApproachMode {
         match self {
             ApproachMode::Ask => "ask",
             ApproachMode::Offer => "offer",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "ask" => Some(ApproachMode::Ask),
+            "offer" => Some(ApproachMode::Offer),
+            _ => None,
         }
     }
 }
@@ -4419,6 +5021,15 @@ impl BtsCommitmentRecovery {
             BtsCommitmentRecovery::Nnn => "nnn",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "base" => Some(BtsCommitmentRecovery::Base),
+            "gross" => Some(BtsCommitmentRecovery::Gross),
+            "nnn" => Some(BtsCommitmentRecovery::Nnn),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -4438,6 +5049,14 @@ impl DevelopmentMode {
         match self {
             DevelopmentMode::Ground => "ground",
             DevelopmentMode::Reuse => "reuse",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "ground" => Some(DevelopmentMode::Ground),
+            "reuse" => Some(DevelopmentMode::Reuse),
+            _ => None,
         }
     }
 }
@@ -4470,6 +5089,18 @@ impl DevSetbackKind {
             DevSetbackKind::Gc => "gc",
             DevSetbackKind::Retender => "retender",
             DevSetbackKind::Sub => "sub",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "bid" => Some(DevSetbackKind::Bid),
+            "change" => Some(DevSetbackKind::Change),
+            "delay" => Some(DevSetbackKind::Delay),
+            "gc" => Some(DevSetbackKind::Gc),
+            "retender" => Some(DevSetbackKind::Retender),
+            "sub" => Some(DevSetbackKind::Sub),
+            _ => None,
         }
     }
 }
@@ -4569,6 +5200,16 @@ impl NegotiationVia {
             NegotiationVia::Sale => "sale",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "approach" => Some(NegotiationVia::Approach),
+            "listing" => Some(NegotiationVia::Listing),
+            "quiet" => Some(NegotiationVia::Quiet),
+            "sale" => Some(NegotiationVia::Sale),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -4587,6 +5228,17 @@ impl NegotiationClock {
             NegotiationClock::Listing => "listing",
             NegotiationClock::Owner => "owner",
             NegotiationClock::Receiver => "receiver",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "estate" => Some(NegotiationClock::Estate),
+            "fund" => Some(NegotiationClock::Fund),
+            "listing" => Some(NegotiationClock::Listing),
+            "owner" => Some(NegotiationClock::Owner),
+            "receiver" => Some(NegotiationClock::Receiver),
+            _ => None,
         }
     }
 }
@@ -4611,6 +5263,14 @@ impl NegOfferBy {
         match self {
             NegOfferBy::Buyer => "buyer",
             NegOfferBy::Seller => "seller",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "buyer" => Some(NegOfferBy::Buyer),
+            "seller" => Some(NegOfferBy::Seller),
+            _ => None,
         }
     }
 }
@@ -4642,6 +5302,18 @@ impl NegotiationState {
             NegotiationState::Walked => "walked",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "closed" => Some(NegotiationState::Closed),
+            "expired" => Some(NegotiationState::Expired),
+            "open" => Some(NegotiationState::Open),
+            "psa" => Some(NegotiationState::Psa),
+            "sold-elsewhere" => Some(NegotiationState::SoldElsewhere),
+            "walked" => Some(NegotiationState::Walked),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -4656,6 +5328,15 @@ impl NegotiationWhy {
             NegotiationWhy::PastLimit => "past-limit",
             NegotiationWhy::Pursuit => "pursuit",
             NegotiationWhy::Situation => "situation",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "past-limit" => Some(NegotiationWhy::PastLimit),
+            "pursuit" => Some(NegotiationWhy::Pursuit),
+            "situation" => Some(NegotiationWhy::Situation),
+            _ => None,
         }
     }
 }
@@ -4738,6 +5419,14 @@ impl BuilderEndReason {
         match self {
             BuilderEndReason::Folded => "folded",
             BuilderEndReason::Retired => "retired",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "folded" => Some(BuilderEndReason::Folded),
+            "retired" => Some(BuilderEndReason::Retired),
+            _ => None,
         }
     }
 }
@@ -4901,6 +5590,17 @@ impl GameStateVarianceLogEntryWhy {
             GameStateVarianceLogEntryWhy::Prior => "prior",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "granted" => Some(GameStateVarianceLogEntryWhy::Granted),
+            "need" => Some(GameStateVarianceLogEntryWhy::Need),
+            "neighbourhood" => Some(GameStateVarianceLogEntryWhy::Neighbourhood),
+            "nil" => Some(GameStateVarianceLogEntryWhy::Nil),
+            "prior" => Some(GameStateVarianceLogEntryWhy::Prior),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -4959,6 +5659,14 @@ impl SplitRecordKind {
             SplitRecordKind::Minor => "minor",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "major" => Some(SplitRecordKind::Major),
+            "minor" => Some(SplitRecordKind::Minor),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -4977,6 +5685,14 @@ impl SplitRecordDebtMode {
         match self {
             SplitRecordDebtMode::Allocate => "allocate",
             SplitRecordDebtMode::Release => "release",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "allocate" => Some(SplitRecordDebtMode::Allocate),
+            "release" => Some(SplitRecordDebtMode::Release),
+            _ => None,
         }
     }
 }
@@ -5029,6 +5745,15 @@ impl GameStateLinesItemKind {
             GameStateLinesItemKind::Station => "station",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "bridge" => Some(GameStateLinesItemKind::Bridge),
+            "park" => Some(GameStateLinesItemKind::Park),
+            "station" => Some(GameStateLinesItemKind::Station),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -5048,6 +5773,14 @@ impl GameStateCivicLandEntryKind {
         match self {
             GameStateCivicLandEntryKind::Park => "park",
             GameStateCivicLandEntryKind::Station => "station",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "park" => Some(GameStateCivicLandEntryKind::Park),
+            "station" => Some(GameStateCivicLandEntryKind::Station),
+            _ => None,
         }
     }
 }
@@ -5092,6 +5825,16 @@ impl SponsorEventKind {
             SponsorEventKind::Dpo => "dpo",
             SponsorEventKind::Forced => "forced",
             SponsorEventKind::Seized => "seized",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "deficiency" => Some(SponsorEventKind::Deficiency),
+            "dpo" => Some(SponsorEventKind::Dpo),
+            "forced" => Some(SponsorEventKind::Forced),
+            "seized" => Some(SponsorEventKind::Seized),
+            _ => None,
         }
     }
 }
@@ -5261,6 +6004,26 @@ impl CapitalSource {
             CapitalSource::ValueAddFund => "value_add_fund",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "core_open_end" => Some(CapitalSource::CoreOpenEnd),
+            "cross_border" => Some(CapitalSource::CrossBorder),
+            "developer_owner" => Some(CapitalSource::DeveloperOwner),
+            "family_office" => Some(CapitalSource::FamilyOffice),
+            "land_fund" => Some(CapitalSource::LandFund),
+            "merchant_builder" => Some(CapitalSource::MerchantBuilder),
+            "opportunity_fund" => Some(CapitalSource::OpportunityFund),
+            "owner_user" => Some(CapitalSource::OwnerUser),
+            "pension_sma" => Some(CapitalSource::PensionSma),
+            "private_operator" => Some(CapitalSource::PrivateOperator),
+            "reit_listed" => Some(CapitalSource::ReitListed),
+            "reit_nontraded" => Some(CapitalSource::ReitNontraded),
+            "syndicator" => Some(CapitalSource::Syndicator),
+            "value_add_fund" => Some(CapitalSource::ValueAddFund),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -5275,6 +6038,15 @@ impl TargetBasis {
             TargetBasis::CostOfSpace => "cost_of_space",
             TargetBasis::LeveredIrr => "levered_irr",
             TargetBasis::Unlevered => "unlevered",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "cost_of_space" => Some(TargetBasis::CostOfSpace),
+            "levered_irr" => Some(TargetBasis::LeveredIrr),
+            "unlevered" => Some(TargetBasis::Unlevered),
+            _ => None,
         }
     }
 }
@@ -5293,6 +6065,16 @@ impl BuildMode {
             BuildMode::OwnUse => "own_use",
             BuildMode::ToHold => "to_hold",
             BuildMode::ToSell => "to_sell",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "none" => Some(BuildMode::None),
+            "own_use" => Some(BuildMode::OwnUse),
+            "to_hold" => Some(BuildMode::ToHold),
+            "to_sell" => Some(BuildMode::ToSell),
+            _ => None,
         }
     }
 }
@@ -5318,6 +6100,15 @@ impl BoxLand {
             BoxLand::Never => "never",
             BoxLand::ToBank => "to_bank",
             BoxLand::ToBuild => "to_build",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "never" => Some(BoxLand::Never),
+            "to_bank" => Some(BoxLand::ToBank),
+            "to_build" => Some(BoxLand::ToBuild),
+            _ => None,
         }
     }
 }
@@ -5348,6 +6139,22 @@ impl PlanKind {
             PlanKind::Occupy => "occupy",
             PlanKind::Redevelop => "redevelop",
             PlanKind::Reposition => "reposition",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "assemble" => Some(PlanKind::Assemble),
+            "buy_debt" => Some(PlanKind::BuyDebt),
+            "convert" => Some(PlanKind::Convert),
+            "hold" => Some(PlanKind::Hold),
+            "land_bank" => Some(PlanKind::LandBank),
+            "lease_up_hold" => Some(PlanKind::LeaseUpHold),
+            "lease_up_sell" => Some(PlanKind::LeaseUpSell),
+            "occupy" => Some(PlanKind::Occupy),
+            "redevelop" => Some(PlanKind::Redevelop),
+            "reposition" => Some(PlanKind::Reposition),
+            _ => None,
         }
     }
 }
@@ -5428,6 +6235,19 @@ impl RecordEnd {
             RecordEnd::WoundUp => "woundUp",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "absorbed" => Some(RecordEnd::Absorbed),
+            "failed" => Some(RecordEnd::Failed),
+            "net" => Some(RecordEnd::Net),
+            "retired" => Some(RecordEnd::Retired),
+            "takenPrivate" => Some(RecordEnd::TakenPrivate),
+            "takeover" => Some(RecordEnd::Takeover),
+            "woundUp" => Some(RecordEnd::WoundUp),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -5454,6 +6274,16 @@ impl FirmRecordFundIdsItem {
             FirmRecordFundIdsItem::Family => "family",
             FirmRecordFundIdsItem::Local => "local",
             FirmRecordFundIdsItem::Pension => "pension",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "endowment" => Some(FirmRecordFundIdsItem::Endowment),
+            "family" => Some(FirmRecordFundIdsItem::Family),
+            "local" => Some(FirmRecordFundIdsItem::Local),
+            "pension" => Some(FirmRecordFundIdsItem::Pension),
+            _ => None,
         }
     }
 }
@@ -5646,6 +6476,17 @@ impl RivalEndReason {
             RivalEndReason::WoundUp => "woundUp",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "absorbed" => Some(RivalEndReason::Absorbed),
+            "failed" => Some(RivalEndReason::Failed),
+            "retired" => Some(RivalEndReason::Retired),
+            "takenPrivate" => Some(RivalEndReason::TakenPrivate),
+            "woundUp" => Some(RivalEndReason::WoundUp),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -5701,6 +6542,14 @@ impl GameStatePsaTapeItemBy {
         match self {
             GameStatePsaTapeItemBy::Firm => "firm",
             GameStatePsaTapeItemBy::Player => "player",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "firm" => Some(GameStatePsaTapeItemBy::Firm),
+            "player" => Some(GameStatePsaTapeItemBy::Player),
+            _ => None,
         }
     }
 }
@@ -5779,6 +6628,16 @@ impl LenderKind {
             LenderKind::Life => "life",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "bank" => Some(LenderKind::Bank),
+            "conduit" => Some(LenderKind::Conduit),
+            "fund" => Some(LenderKind::Fund),
+            "life" => Some(LenderKind::Life),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -5807,6 +6666,16 @@ impl LossClass {
             LossClass::Income => "income",
             LossClass::Junior => "junior",
             LossClass::Land => "land",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "construction" => Some(LossClass::Construction),
+            "income" => Some(LossClass::Income),
+            "junior" => Some(LossClass::Junior),
+            "land" => Some(LossClass::Land),
+            _ => None,
         }
     }
 }
@@ -5897,6 +6766,15 @@ impl CityLoanStatus {
             CityLoanStatus::Workout => "workout",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "current" => Some(CityLoanStatus::Current),
+            "watch" => Some(CityLoanStatus::Watch),
+            "workout" => Some(CityLoanStatus::Workout),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -5945,6 +6823,15 @@ impl StreetLoanStatus {
             StreetLoanStatus::Current => "current",
             StreetLoanStatus::Default => "default",
             StreetLoanStatus::Watch => "watch",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "current" => Some(StreetLoanStatus::Current),
+            "default" => Some(StreetLoanStatus::Default),
+            "watch" => Some(StreetLoanStatus::Watch),
+            _ => None,
         }
     }
 }
@@ -6020,6 +6907,19 @@ impl FirmMove {
             FirmMove::Year => "year",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "build" => Some(FirmMove::Build),
+            "buy" => Some(FirmMove::Buy),
+            "event" => Some(FirmMove::Event),
+            "open" => Some(FirmMove::Open),
+            "plan" => Some(FirmMove::Plan),
+            "sell" => Some(FirmMove::Sell),
+            "year" => Some(FirmMove::Year),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -6055,6 +6955,15 @@ impl WorkoutStage {
             WorkoutStage::Notice => "notice",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "forbearance" => Some(WorkoutStage::Forbearance),
+            "foreclosure" => Some(WorkoutStage::Foreclosure),
+            "notice" => Some(WorkoutStage::Notice),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -6069,6 +6978,15 @@ impl WorkoutCause {
             WorkoutCause::Arrears => "arrears",
             WorkoutCause::Balloon => "balloon",
             WorkoutCause::Covenant => "covenant",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "arrears" => Some(WorkoutCause::Arrears),
+            "balloon" => Some(WorkoutCause::Balloon),
+            "covenant" => Some(WorkoutCause::Covenant),
+            _ => None,
         }
     }
 }
@@ -6159,6 +7077,15 @@ impl DatedNeedWhat {
             DatedNeedWhat::EstateTax => "estateTax",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "buyout" => Some(DatedNeedWhat::Buyout),
+            "commission" => Some(DatedNeedWhat::Commission),
+            "estateTax" => Some(DatedNeedWhat::EstateTax),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -6181,6 +7108,14 @@ impl HolderLifeStateReviewWhy {
             HolderLifeStateReviewWhy::Retire => "retire",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "divorce" => Some(HolderLifeStateReviewWhy::Divorce),
+            "retire" => Some(HolderLifeStateReviewWhy::Retire),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -6200,6 +7135,14 @@ impl HolderLifeStateDivorceHow {
         match self {
             HolderLifeStateDivorceHow::Buyout => "buyout",
             HolderLifeStateDivorceHow::Sale => "sale",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "buyout" => Some(HolderLifeStateDivorceHow::Buyout),
+            "sale" => Some(HolderLifeStateDivorceHow::Sale),
+            _ => None,
         }
     }
 }
@@ -6233,6 +7176,18 @@ impl LifePersonRole {
             LifePersonRole::Spouse => "spouse",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "child" => Some(LifePersonRole::Child),
+            "decedent" => Some(LifePersonRole::Decedent),
+            "head" => Some(LifePersonRole::Head),
+            "parent" => Some(LifePersonRole::Parent),
+            "partner" => Some(LifePersonRole::Partner),
+            "spouse" => Some(LifePersonRole::Spouse),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -6245,6 +7200,14 @@ impl Sex {
         match self {
             Sex::F => "f",
             Sex::M => "m",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "f" => Some(Sex::F),
+            "m" => Some(Sex::M),
+            _ => None,
         }
     }
 }
@@ -6275,6 +7238,21 @@ impl HolderLifeStateForm {
             HolderLifeStateForm::Trust => "trust",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "developer" => Some(HolderLifeStateForm::Developer),
+            "estate" => Some(HolderLifeStateForm::Estate),
+            "family" => Some(HolderLifeStateForm::Family),
+            "general_partnership" => Some(HolderLifeStateForm::GeneralPartnership),
+            "institution" => Some(HolderLifeStateForm::Institution),
+            "lender" => Some(HolderLifeStateForm::Lender),
+            "llc" => Some(HolderLifeStateForm::Llc),
+            "settled" => Some(HolderLifeStateForm::Settled),
+            "trust" => Some(HolderLifeStateForm::Trust),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -6298,6 +7276,14 @@ impl HolderLifeStateEstateReason {
         match self {
             HolderLifeStateEstateReason::Estate => "estate",
             HolderLifeStateEstateReason::Trust => "trust",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "estate" => Some(HolderLifeStateEstateReason::Estate),
+            "trust" => Some(HolderLifeStateEstateReason::Trust),
+            _ => None,
         }
     }
 }
@@ -6370,6 +7356,14 @@ impl FacilityAccelWhy {
             FacilityAccelWhy::Maturity => "maturity",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "arrears" => Some(FacilityAccelWhy::Arrears),
+            "maturity" => Some(FacilityAccelWhy::Maturity),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -6406,6 +7400,14 @@ impl NotePerf {
         match self {
             NotePerf::Nonperforming => "nonperforming",
             NotePerf::Performing => "performing",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "nonperforming" => Some(NotePerf::Nonperforming),
+            "performing" => Some(NotePerf::Performing),
+            _ => None,
         }
     }
 }
@@ -6480,6 +7482,14 @@ impl GameStateBrokerStops {
             GameStateBrokerStops::Never => "never",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "affordable" => Some(GameStateBrokerStops::Affordable),
+            "never" => Some(GameStateBrokerStops::Never),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -6494,6 +7504,15 @@ impl GameStateClockStops {
             GameStateClockStops::Everything => "everything",
             GameStateClockStops::Money => "money",
             GameStateClockStops::Opportunities => "opportunities",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "everything" => Some(GameStateClockStops::Everything),
+            "money" => Some(GameStateClockStops::Money),
+            "opportunities" => Some(GameStateClockStops::Opportunities),
+            _ => None,
         }
     }
 }
@@ -6537,6 +7556,14 @@ impl FieldChoice {
             FieldChoice::Standard => "standard",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "prefunds" => Some(FieldChoice::Prefunds),
+            "standard" => Some(FieldChoice::Standard),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -6555,6 +7582,16 @@ impl HomeChoice {
             HomeChoice::Middle => "middle",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "any" => Some(HomeChoice::Any),
+            "core" => Some(HomeChoice::Core),
+            "edge" => Some(HomeChoice::Edge),
+            "middle" => Some(HomeChoice::Middle),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -6569,6 +7606,15 @@ impl GameSetupClock {
             GameSetupClock::Decisions => "decisions",
             GameSetupClock::Everything => "everything",
             GameSetupClock::Opportunities => "opportunities",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "decisions" => Some(GameSetupClock::Decisions),
+            "everything" => Some(GameSetupClock::Everything),
+            "opportunities" => Some(GameSetupClock::Opportunities),
+            _ => None,
         }
     }
 }
@@ -6589,6 +7635,17 @@ impl GameSetupRivalCapital {
             GameSetupRivalCapital::Medium => "medium",
             GameSetupRivalCapital::Vhigh => "vhigh",
             GameSetupRivalCapital::Vlow => "vlow",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "high" => Some(GameSetupRivalCapital::High),
+            "low" => Some(GameSetupRivalCapital::Low),
+            "medium" => Some(GameSetupRivalCapital::Medium),
+            "vhigh" => Some(GameSetupRivalCapital::Vhigh),
+            "vlow" => Some(GameSetupRivalCapital::Vlow),
+            _ => None,
         }
     }
 }
@@ -6624,6 +7681,19 @@ impl GoalId {
             GoalId::Nw100 => "nw100",
             GoalId::Nw500 => "nw500",
             GoalId::Street => "street",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "builder" => Some(GoalId::Builder),
+            "developer" => Some(GoalId::Developer),
+            "landlord" => Some(GoalId::Landlord),
+            "manager" => Some(GoalId::Manager),
+            "nw100" => Some(GoalId::Nw100),
+            "nw500" => Some(GoalId::Nw500),
+            "street" => Some(GoalId::Street),
+            _ => None,
         }
     }
 }
@@ -6704,6 +7774,16 @@ impl AuctionLotKind {
             AuctionLotKind::Note => "note",
             AuctionLotKind::Receiver => "receiver",
             AuctionLotKind::Yours => "yours",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "bank" => Some(AuctionLotKind::Bank),
+            "note" => Some(AuctionLotKind::Note),
+            "receiver" => Some(AuctionLotKind::Receiver),
+            "yours" => Some(AuctionLotKind::Yours),
+            _ => None,
         }
     }
 }
@@ -6828,6 +7908,16 @@ impl AutoLeaseEntryV {
             AutoLeaseEntryV::Walked => "walked",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "passed" => Some(AutoLeaseEntryV::Passed),
+            "referred" => Some(AutoLeaseEntryV::Referred),
+            "signed" => Some(AutoLeaseEntryV::Signed),
+            "walked" => Some(AutoLeaseEntryV::Walked),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -6912,6 +8002,18 @@ impl AuctionResultRowOutcome {
             AuctionResultRowOutcome::Paidoff => "paidoff",
             AuctionResultRowOutcome::Pulled => "pulled",
             AuctionResultRowOutcome::Won => "won",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "lostyours" => Some(AuctionResultRowOutcome::Lostyours),
+            "nocash" => Some(AuctionResultRowOutcome::Nocash),
+            "outbid" => Some(AuctionResultRowOutcome::Outbid),
+            "paidoff" => Some(AuctionResultRowOutcome::Paidoff),
+            "pulled" => Some(AuctionResultRowOutcome::Pulled),
+            "won" => Some(AuctionResultRowOutcome::Won),
+            _ => None,
         }
     }
 }
@@ -7082,6 +8184,20 @@ impl PropertyEventKind {
             PropertyEventKind::Trade => "trade",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "build-start" => Some(PropertyEventKind::BuildStart),
+            "converted" => Some(PropertyEventKind::Converted),
+            "default" => Some(PropertyEventKind::Default),
+            "delivered" => Some(PropertyEventKind::Delivered),
+            "demolished" => Some(PropertyEventKind::Demolished),
+            "major-lease" => Some(PropertyEventKind::MajorLease),
+            "planning" => Some(PropertyEventKind::Planning),
+            "trade" => Some(PropertyEventKind::Trade),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -7152,6 +8268,15 @@ impl CapPrintKind {
             CapPrintKind::T => "t",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "b" => Some(CapPrintKind::B),
+            "s" => Some(CapPrintKind::S),
+            "t" => Some(CapPrintKind::T),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -7215,6 +8340,17 @@ impl NewsItemKind {
             NewsItemKind::Info => "info",
             NewsItemKind::Rumor => "rumor",
             NewsItemKind::Warn => "warn",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "deal" => Some(NewsItemKind::Deal),
+            "event" => Some(NewsItemKind::Event),
+            "info" => Some(NewsItemKind::Info),
+            "rumor" => Some(NewsItemKind::Rumor),
+            "warn" => Some(NewsItemKind::Warn),
+            _ => None,
         }
     }
 }
@@ -7281,6 +8417,21 @@ impl WhyEventA {
             WhyEventA::Trade => "trade",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "bank" => Some(WhyEventA::Bank),
+            "city" => Some(WhyEventA::City),
+            "firm" => Some(WhyEventA::Firm),
+            "household" => Some(WhyEventA::Household),
+            "nation" => Some(WhyEventA::Nation),
+            "player" => Some(WhyEventA::Player),
+            "rival" => Some(WhyEventA::Rival),
+            "tenant" => Some(WhyEventA::Tenant),
+            "trade" => Some(WhyEventA::Trade),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -7322,6 +8473,20 @@ impl AlertKind {
             AlertKind::Tenant => "tenant",
         }
     }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "bank" => Some(AlertKind::Bank),
+            "delivered" => Some(AlertKind::Delivered),
+            "fed" => Some(AlertKind::Fed),
+            "ground" => Some(AlertKind::Ground),
+            "portfolio" => Some(AlertKind::Portfolio),
+            "sale" => Some(AlertKind::Sale),
+            "swan" => Some(AlertKind::Swan),
+            "tenant" => Some(AlertKind::Tenant),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -7334,6 +8499,14 @@ impl AlertTone {
         match self {
             AlertTone::Bad => "bad",
             AlertTone::Good => "good",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "bad" => Some(AlertTone::Bad),
+            "good" => Some(AlertTone::Good),
+            _ => None,
         }
     }
 }
@@ -7360,6 +8533,14 @@ impl SwanRecordFamily {
         match self {
             SwanRecordFamily::Trade => "trade",
             SwanRecordFamily::Use => "use",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "trade" => Some(SwanRecordFamily::Trade),
+            "use" => Some(SwanRecordFamily::Use),
+            _ => None,
         }
     }
 }
@@ -7404,6 +8585,15 @@ impl TenantMoveKind {
             TenantMoveKind::Leave => "leave",
             TenantMoveKind::Sign => "sign",
             TenantMoveKind::Walk => "walk",
+        }
+    }
+    /// The member a JavaScript string names.
+    pub fn from_js(v: &str) -> Option<Self> {
+        match v {
+            "leave" => Some(TenantMoveKind::Leave),
+            "sign" => Some(TenantMoveKind::Sign),
+            "walk" => Some(TenantMoveKind::Walk),
+            _ => None,
         }
     }
 }

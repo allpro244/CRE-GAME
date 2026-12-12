@@ -34,6 +34,11 @@ impl<'de> Deserialize<'de> for JsNum {
 /// `T | null`: null kept apart from absent (Option<Nullable<T>>).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Nullable<T> { Null, Val(T) }
+impl<T> Nullable<T> {
+    /// The value, or None for null.
+    pub fn val(&self) -> Option<&T> { match self { Nullable::Val(v) => Some(v), Nullable::Null => None } }
+    pub fn val_mut(&mut self) -> Option<&mut T> { match self { Nullable::Val(v) => Some(v), Nullable::Null => None } }
+}
 impl<T: Serialize> Serialize for Nullable<T> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         match self { Nullable::Null => s.serialize_unit(), Nullable::Val(v) => v.serialize(s) }

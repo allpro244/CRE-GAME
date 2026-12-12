@@ -7,7 +7,7 @@ use crate::state::{JsMap, JsNum};
 /// types.ts BUILT_CLASSES, in its order.
 pub const BUILT_CLASSES: [&str; 4] = ["office", "retail", "multifamily", "industrial"];
 
-const APPR_ALPHA_Q: f64 = 0.4;
+use super::tables::APPR_ALPHA_Q;
 
 /// `+s` for a number JavaScript wrote (toFixed / toPrecision): the nearest double.
 pub fn js_num(s: &str) -> f64 {

@@ -67,8 +67,8 @@ const env = {
 if (TYPED >= 0) {
   const out = argv[TYPED + 1];
   if (!out) throw new Error("engine-rs: --typed-state <dir>");
-  execFileSync("cargo", ["build", "--release", "--locked", "--lib", "--features", "typed-state", "--target", "wasm32-unknown-unknown"], { cwd: CRATE, stdio: "inherit", env });
-  const raw = join(CRATE, "target", "wasm32-unknown-unknown", "release", `${NAME}.wasm`);
+  execFileSync("cargo", ["build", "--profile", "typed", "--locked", "--lib", "--features", "typed-state", "--target", "wasm32-unknown-unknown"], { cwd: CRATE, stdio: "inherit", env });
+  const raw = join(CRATE, "target", "wasm32-unknown-unknown", "typed", `${NAME}.wasm`);
   mkdirSync(out, { recursive: true });
   execFileSync("wasm-bindgen", ["--target", "nodejs", "--out-dir", out, raw], { stdio: "inherit" });
   console.log(`engine-rs: the build with the typed state (${statSync(join(out, `${NAME}_bg.wasm`)).size} bytes) -> ${out}`);

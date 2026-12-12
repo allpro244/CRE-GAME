@@ -659,7 +659,7 @@ export function tickCapitulation(e: Econ, k: BuiltClass): void {
  * call a turn (CBRE / JLL concession surveys quote free rent in months on a
  * ten-year deal). [K: a stated shape parameter, not tuned.]
  */
-const PKG_EASE = 0.025;
+export const PKG_EASE = 0.025;
 
 
 // Rough citywide inventory by class, in sf — the denominator that turns other
@@ -1905,7 +1905,7 @@ function pushNews(s: GameState, kind: NewsItem["kind"], text: string, why?: numb
   if (s.news.length > 120) s.news.length = 120;
 }
 
-const RUMORS: Record<MarketPhase, string[]> = {
+export const RUMORS: Record<MarketPhase, string[]> = {
   expansion: [
     "Leasing brokers report tour volume up for a third straight quarter.",
     "Debt desks are quoting tighter spreads — money wants in.",
@@ -3532,7 +3532,7 @@ export const NAT_SALES_PER_GAP = 1.25;
  * conversion is 4. Units, not a dial: change the readers and this goes.
  * [D: 0.016 / 0.004]
  */
-const MOM_UNITS = 4;
+export const MOM_UNITS = 4;
 
 // ---------------------------------------------------------------------------
 // THE TOWN'S OWN GROWTH, AND WHAT STOPS IT (2026-10-10).
@@ -3573,7 +3573,7 @@ const MOM_UNITS = 4;
 // the nation's (economy.ts `tickExports`); `locationCost` below is now read
 // only by an anchor employer choosing the city (blackswans.ts).
 // ---------------------------------------------------------------------------
-const AGGLOM = 0.04;                  // output elasticity to employment
+export const AGGLOM = 0.04;                  // output elasticity to employment
 export const WAGE_CURVE = -0.10;             // pay level to local unemployment (Blanchflower & Oswald 1994)
 export const WAGE_GAP_HALF_M = 24;           // months for a firm's pay to close half its gap to what it takes to hire here (economy.ts)
 export const WAGE_SHARE = 0.85;
@@ -3796,14 +3796,14 @@ export function derivePhase(s: GameState) {
 }
 /** How long a turning point must stand before it is dated: Bry & Boschan's
  *  (1971) monthly window, the rule the NBER's dating follows. [S] */
-const CYCLE_WIN_M = 5;
+export const CYCLE_WIN_M = 5;
 /** The shortest a contraction can be: Bry & Boschan's (1971) minimum phase;
  *  the NBER's 1980 recession ran exactly six months (Jan-Jul). [S] */
-const CYCLE_PHASE_MIN_M = 6;
+export const CYCLE_PHASE_MIN_M = 6;
 /** How far payrolls must fall from the peak before the fall is a recession:
  *  the 1980 recession, short and shallow, cut US nonfarm payrolls 1.4% (BLS,
  *  Monthly Labor Review, Aug 1982), and the NBER called it one. [S] */
-const RECESSION_DEPTH = 0.014;
+export const RECESSION_DEPTH = 0.014;
 
 export function tickEcon(s: GameState) {
   // The space market needs the calendar: a building that opened last year is

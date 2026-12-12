@@ -146,6 +146,8 @@ export const MODULES = [
   "takeprivate",
   // households — the household register (stage 1 shadow; tools/households.mjs).
   "households",
+  // engineSwitch: which engine runs the ported pieces, and the Rust engine itself (RUST_PORT_PLAN.md).
+  "engineSwitch",
 ];
 
 export function writeEntry(path) {

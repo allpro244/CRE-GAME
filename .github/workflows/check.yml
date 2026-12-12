@@ -35,7 +35,7 @@ jobs:
         run: pnpm --dir broadway-and-wall exec tsc -b
       - name: fresh bundle, rng discipline, playable current
         working-directory: broadway-and-wall
-        run: node test/fresh.mjs && node test/rng-discipline.mjs && node test/playable-fresh.mjs
+        run: node test/fresh.mjs && node test/rng-discipline.mjs && node test/land-fast.mjs && node test/playable-fresh.mjs
       - name: the playable opens (headless Chrome, ~25 s)
         working-directory: broadway-and-wall
         run: node test/playable-loads.mjs

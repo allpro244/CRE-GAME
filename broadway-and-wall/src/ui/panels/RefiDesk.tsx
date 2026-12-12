@@ -423,7 +423,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
               </thead>
               <tbody>
                 {cell("Debt", cur ? usd(cur.balance) : "none", usd(proceeds))}
-                {cell("LTV", cur ? `${(ltvNow * 100).toFixed(0)}%` : "0%",
+                {cell("LTV, new appraisal", cur ? `${(ltvNow * 100).toFixed(0)}%` : "0%",
                   `${((proceeds / Math.max(1, value)) * 100).toFixed(0)}%`,
                   proceeds / Math.max(1, value) > 0.75)}
                 {cell("DSCR", dscrNow !== null ? `${dscrNow.toFixed(2)}x` : "—",

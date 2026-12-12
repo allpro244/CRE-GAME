@@ -13,7 +13,6 @@ import { buildDocket, type DocketItem } from "@/ui/docket/build";
 import { deedMark, deedDebtService } from "@/ui/deedMarks";
 import { managedRentPsfYr, resolveRec, isLeasedFee, flatsRollPsf, flatsMarkPsf, useRentableSf, scoreParts } from "@/engine/value";
 import { demandNow } from "@/engine/demand";
-import { portfolioPropertyMonthlyCF } from "@/engine/sim";
 import { unitStatus, avgUnitSf, portfolioOccupancy, walt } from "@/engine/leasing";
 import { payoffQuote } from "@/engine/notes";
 import { fundableNow } from "@/engine/credit";
@@ -22,7 +21,7 @@ import { portfolioQuote, portfolioSettlement, onFundBook } from "@/engine/portfo
 import { taxAppealQuote } from "@/engine/tax";
 import type { PortfolioQuote, PortfolioSettlement } from "@/engine/portfolio";
 import { FACILITY_MIN_ASSETS } from "@/engine/facility";
-import { usd, sf, usdSigned, pctSigned } from "@/ui/format";
+import { usd, sf, usdSigned, pctSigned, cover as coverFmt, coverTitle } from "@/ui/format";
 import { ListSection, GroundLeaseSection, describeInstructions } from "@/ui/panels/AcquireDesk";
 import { RefiSection } from "@/ui/panels/RefiDesk";
 import { AssembleSection, canAssembleFromBook } from "@/ui/panels/PropertyDesks";
@@ -190,7 +189,10 @@ export function PortfolioPage() {
     return ((av as number) - (bv as number)) * dir;
   };
   rows.sort(cmp);
-  const totCF = portfolioPropertyMonthlyCF(game, parcels);
+  // THE TILE IS THE TOTALS ROW (playtest M8): it read $30K from a second
+  // walk (portfolioPropertyMonthlyCF, which leaves out each deed's share of a
+  // pooled facility) beside a totals row of $33K. One walk, one number.
+  const totCF = book.rows.reduce((a, r) => a + r.cf, 0);
   const ranked = sort.key === "noi" && sort.dir === -1;
   // Property … menu. Extra lead cells when ranking or bundling.
   const bookCols = 14 + (ranked ? 1 : 0) + (bundling ? 1 : 0);
@@ -292,7 +294,7 @@ export function PortfolioPage() {
           label="Property CF / mo"
           value={usd(totCF)}
           bad={totCF < 0}
-          title="NOI incl. ground rent, less mortgages. Excludes overhead, construction interest, facility, revolver."
+          title="The buildings' NOI (ground rent included) less their mortgages, mezz and each deed's share of a pooled facility: the CF / mo column's total. Excludes overhead, construction interest and the revolver."
         />
         {/* HOW BIG YOU ACTUALLY ARE, AND WHAT IT COST YOU A FOOT.
             Dollars of assets is a number about the market as much as about the
@@ -630,7 +632,8 @@ export function PortfolioPage() {
             }
             return (
             <Fragment key={h.bbl}>
-            <tr onClick={() => go(h.bbl)}>
+            {/* a row opens the building's file; the map card is for clicks on the map (playtest F6) */}
+            <tr onClick={() => useStore.getState().openProperty(h.bbl, "summary")}>
               {bundling && (
                 /* A deed under a crane cannot be conveyed by any route — the
                    job is still drawing its loan and still due to deliver. A
@@ -746,8 +749,8 @@ export function PortfolioPage() {
               <td className="num" title={debt > 0 ? `Equity ${usd(v - debt)} · debt service ${usd(ds)}/mo` : "Unencumbered"}>
                 {debt > 0 ? usd(debt) : "—"}
               </td>
-              <td className={"num" + (cover !== null && cover < 1 ? " neg" : cover !== null && cover < 1.2 ? " warn" : "")}>
-                {cover === null ? "—" : cover.toFixed(2) + "x"}
+              <td className={"num" + (cover !== null && cover < 1 ? " neg" : cover !== null && cover < 1.2 ? " warn" : "")} title={coverTitle(cover)}>
+                {coverFmt(cover, "x")}
               </td>
               <td className={"num nowrap" + (cf < 0 ? " neg" : "")}>{usd(cf)}</td>
               <td className="num">{wl === null ? "—" : wl.toFixed(1) + " y"}</td>
@@ -820,7 +823,9 @@ export function PortfolioPage() {
           // THE BOOK IN ONE LINE (§5): sums, and occupancy weighted by the feet it is measured on
           const T = (f: (r: PRow) => number) => rows.reduce((a, r) => a + f(r), 0);
           const sfT = T((r) => (r.or && r.rec ? r.rec.bldgArea : 0));
-          const occT = sfT > 0 ? T((r) => (r.or && r.rec ? r.occ * r.rec.bldgArea : 0)) / sfT : null;
+          // the Occupancy tile's own figure (portfolioOccupancy: leased over lettable), not a second weighting by gross feet (playtest M8)
+          const po = sfT > 0 ? portfolioOccupancy(game, parcels) : null;
+          const occT = po ? po.occ : null;
           return (
             <tfoot>
               <tr className="book-total">
@@ -829,7 +834,7 @@ export function PortfolioPage() {
                 <td>Total · {rows.length}</td>
                 <td></td>
                 <td className="num">{Math.round(T((r) => (r.h.groundLeased || !r.rec ? 0 : r.rec.bldgArea))).toLocaleString()}</td>
-                <td className="num">{occT === null ? "—" : `${Math.round(occT * 100)}%`}</td>
+                <td className="num">{occT === null ? "—" : `${(occT * 100).toFixed(1)}%`}</td>
                 <td></td>
                 <td className={"num" + (T((r) => r.noi) < 0 ? " neg" : "")}>{usd(T((r) => r.noi))}</td>
                 <td className="num">{usd(T((r) => r.v))}</td>

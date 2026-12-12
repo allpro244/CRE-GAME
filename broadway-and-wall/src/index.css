@@ -406,11 +406,12 @@ body {
   box-shadow: inset 0 1px 0 rgba(255, 244, 214, 0.16), var(--lift-2);
 }
 .btn-buy:hover { background: linear-gradient(to bottom, #554833, #302818); border-color: #191509; }
+/* Selling is a decision, not an alarm (playtest F5: red means act now): ink on paper. */
 .btn-sell {
-  border-color: #a8402e; color: #8e3324;
-  background: linear-gradient(to bottom, rgba(255, 244, 241, 0.95), rgba(250, 228, 223, 0.9));
+  border-color: var(--ink); color: var(--ink);
+  background: linear-gradient(to bottom, rgba(253, 251, 244, 0.95), rgba(240, 233, 216, 0.9));
 }
-.btn-sell:hover { background: linear-gradient(to bottom, #fff6f4, #f6d9d3); border-color: #8e3324; }
+.btn-sell:hover { background: linear-gradient(to bottom, #fdfbf4, #ece3cc); border-color: #191509; }
 .v-strong { font-weight: 700; }
 .chip-owned { background: var(--gold); color: #fdfbf4; }
 .chip-listed { background: var(--teal); color: #fdfbf4; }

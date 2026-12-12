@@ -909,6 +909,38 @@ These are allowed as initial conditions only, and each must have a half-life.
 - `normalVac` starts at the national `OPENING_VAC` and learns over 20 years (`market.ts:4589`, `NATVAC_RATE`). Measure that the prior is under 10% of the value by year 30.
 - The opening land formula (`market.ts:1619`) and opening rents solved to a drawn Tobin's q (`market.ts:1519-1586`): confirm the first land survey and the first year of leases replace them.
 
+### 8.5 A building valued as land swings with the land, on the building's sales factor (playtest 3, 2.2; measured 2026-12-12)
+- **Fault.** The January appraisal of a stable building can move 30–42% a year when the
+  land floor sets it (`ownedValueParts`: the land less the cost of clearing, "worth more
+  as a cleared site").
+  - Instrument: `tools/appraisal-ask-probe.mjs` (3 seeds × 240 months, conserve bot).
+    - Seeds 22 and 550991: no stable building moved 30% or more.
+    - Seed 12007: 5 such moves.
+      - 1 was a delivery (a 3,900 sf retail building, 0% let, struck on its land, then on
+        the finished building): the probe's "stable" filter should exclude deliveries.
+      - 4 were one 9,046 sf industrial building, 94–100% let: −32%, −42%, +36%, +30%.
+  - The trace (scratch probe on seed 12007, `ownedValueParts` each January):
+    - In 7 of 10 Januaries the floor set the value, not the income.
+    - The income mark (`marked`) rose smoothly, $589K → $1.16M.
+    - The parcel's `landValue` saw-toothed: $1.34M, 1.26M, 1.20M, 1.25M, 0.88M,
+      **1.75M, 1.07M, 1.51M**, 1.69M, 2.10M.
+- **Two questions, in order.**
+  1. **Why does one parcel's land value alternate ±40% a year?** Land is a levered
+     residual, so it should move more than buildings. Land appraisals still read a
+     year of comparable sales, and a saw-tooth reads like a single month's draw or a
+     single comp setting the read. Measure the land index and this parcel's
+     `landValue` monthly before choosing a smoothing; do not add one by hand.
+  2. **The class's sales factor multiplies a land-based value.** `liveHoldingValue`
+     multiplies `ownedValueParts.value` by `marketAdj` (z = 0.77–0.87 here, from
+     industrial *building* sales over the model), even when the land floor set the
+     value. A land-based value is brought to the land tape's evidence, not to the
+     building class's (fake number three: one quantity, two bases). Check whether
+     `landValue` is already brought to the land prints; if so, z should not apply
+     on the floor.
+- **Done when.** The probe's stable-building moves of 30% or more go to near zero on all
+  three seeds, by a mechanism (the land read's own evidence and lag), with
+  `pnpm conserve` and `pnpm baseline:check`.
+
 ---
 
 ## What is real already, and must not be "fixed"

@@ -138,13 +138,16 @@ function beatOf(e: PropertyEvent): StoryBeat {
       return { m: e.m, text: e.outcome ? cap(e.outcome) : "The zoning changed" };
     case "converted":
       return { m: e.m, text: e.outcome ? cap(e.outcome) : "Conversion to a new use begun", tone: "up" };
+    case "tenant-out":
+      return { m: e.m, text: `${cap(e.party ?? "A tenant")} left`, tone: "down" };
   }
 }
 
 /** Every deed's history, oldest first, folding in comps the log never saw. */
 function histories(g: GameState): Map<string, PropertyEvent[]> {
   const out = new Map<string, PropertyEvent[]>();
-  for (const [bbl, log] of Object.entries(g.propertyLog ?? {})) out.set(bbl, [...log]);
+  // A tenant leaving is the file's record, not a story about the building.
+  for (const [bbl, log] of Object.entries(g.propertyLog ?? {})) out.set(bbl, log.filter((e) => e.kind !== "tenant-out"));
   for (const c of g.comps ?? []) {
     const log = out.get(c.bbl) ?? [];
     if (log.some((e) => e.kind === "trade" && e.m === c.m && e.amount === c.price)) continue;

@@ -7,7 +7,7 @@ import { useStore } from "@/state/store";
 import { monthLabel, CREDIT_LABEL } from "@/engine/types";
 import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue, useRentableSf } from "@/engine/value";
 import { approachLastM } from "@/engine/acquire";
-import { bumpOf, loiSigningCash, loiSigningCost, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/engine/leasing";
+import { leasableUses, minLettableSf, useVacantSf, bumpOf, loiSigningCash, loiSigningCost, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/engine/leasing";
 import { counterFrom, exchangeTaxAtRisk, saleExchangeNote, sellerCashAtClose } from "@/engine/actions";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
@@ -57,9 +57,25 @@ export function LoiGrid({ lois, go }: { lois: LOI[]; go: (bbl: string) => void }
   const parcels = useStore((s) => s.parcels)!;
   const sorted = [...lois].sort((a, b) => (b.referred ? 1 : 0) - (a.referred ? 1 : 0)
     || (a.tourId ?? -a.id) - (b.tourId ?? -b.id) || a.id - b.id);
+  // THE SAME SPACE IS NOT ONLY THE SAME TOUR (playtest I5): two letters from
+  // different tours for one building's last suite compete as surely, because
+  // signing one leaves too little for the other and the engine withdraws it
+  // (leasing.ts withdrawDeadLetters: what is left under the smallest suite the
+  // use lets). Joined here by that same test.
+  const kills = (a: LOI, b: LOI): boolean => {
+    if (a.bbl !== b.bbl || a.kind === "renewal" || b.kind === "renewal" || a.kind === "prelease" || b.kind === "prelease") return false;
+    const rec = resolveRec(parcels, game, a.bbl);
+    const h = game.holdings[a.bbl];
+    if (!rec || !h) return false;
+    const ua = a.use ?? leasableUses(rec)[0] ?? "office", ub = b.use ?? leasableUses(rec)[0] ?? "office";
+    if (ua !== ub) return false;
+    const vac = Math.round(useVacantSf(rec, h, ua, game.month));
+    const floorB = b.kind === "expansion" ? Math.min(b.sf, minLettableSf(rec, ub)) : minLettableSf(rec, ub);
+    return vac - a.sf < floorB;
+  };
   const groups: LOI[][] = [];
   for (const l of sorted) {
-    const g = l.tourId !== undefined ? groups.find((x) => x[0].tourId === l.tourId) : undefined;
+    const g = groups.find((x) => x.some((o) => (l.tourId !== undefined && o.tourId === l.tourId) || kills(o, l) || kills(l, o)));
     if (g) g.push(l); else groups.push([l]);
   }
   return (
@@ -76,7 +92,7 @@ export function LoiGrid({ lois, go }: { lois: LOI[]; go: (bbl: string) => void }
           if (at.length === 1) best[v.findIndex((x) => Math.abs(x - top) < 1e-6)].add(k);
         }
         return (
-          <div key={"tour" + g[0].tourId} className="loi-same">
+          <div key={"same" + g[0].id} className="loi-same">
             <div className="loi-same-h">{g.length} letters for the same space · only one can sign · <span className="loi-best-key">●</span> the better figure</div>
             <div className="loi-same-row" style={{ gridTemplateColumns: `repeat(${g.length}, minmax(0, 1fr))` }}>
               {g.map((l, i) => <LoiCard key={l.id} loi={l} go={go} best={best[i]} />)}

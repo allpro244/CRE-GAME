@@ -24,7 +24,7 @@ import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import {
   askPctOfStance, askStanceOfPct, ASK_MIN_PCT, stanceOf, flatsAskPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo,
-  renovationCost, RENO_MONTHS, buildingScore, buildTier, landValue, physicalOcc, useRentPsfYr, marketRentPsfYr, useRentableSf, BUYOUT_PREMIUM, propertyTaxYr, grossTaxYr,
+  renovationCost, RENO_MONTHS, buildingScore, buildTier, landValue, physicalOcc, useRentPsfYr, useRentableSf, BUYOUT_PREMIUM, propertyTaxYr, grossTaxYr,
 } from "@/engine/value";
 import { taxAppealQuote } from "@/engine/tax";
 import { currentAskPsfYr, currentPackage } from "@/engine/absorption";
@@ -37,6 +37,7 @@ import { leaseUpMonthsOf } from "@/engine/proforma";
 import { PROGRAMS, programCost, demolitionCost } from "@/engine/dev";
 import { spendable } from "@/engine/credit";
 import type { AutoCaps } from "@/engine/leasing";
+import { marketRentFor } from "@/engine/leasing";
 import { FreeCapStepper, TiCapStepper } from "../AutoCapStepper";
 import { dscr } from "@/engine/debt";
 import { uses as usesOf, useSf, USE_WORD } from "@/engine/mix";
@@ -45,7 +46,7 @@ import { RentExposure } from "@/ui/panels/IndustriesView";
 import { WhyButton } from "@/ui/WhyChain";
 import { landWhy } from "@/ui/whyLinks";
 import { usd, sf } from "@/ui/format";
-import { outlookLine, outlookWhy, type FileRead, type BenchMode, type LeverKey, type Lens } from "./read";
+import { outlookLine, outlookWhy, askGap, askGapWord, ASK_GAP_WARN, ASK_GAP_BAD, type FileRead, type BenchMode, type LeverKey, type Lens } from "./read";
 import { DebtBench } from "./Debt";
 import { SaleBench } from "./Sale";
 import { IncomeStage } from "./Income";
@@ -56,7 +57,7 @@ const psf2 = (x: number) => `$${x.toFixed(2)}`;
 // landlord book every owner asks from (absorption.ts currentAskPsfYr,
 // streetRolls.ts) — not the rent leases sign at, so it is called that, and the
 // market rent is printed beside it.
-const pctWord = (p: number) => (p === 0 ? "street ask" : `${p > 0 ? "+" : "−"}${Math.abs(p)}% on the street`);
+const pctWord = (p: number) => (p === 0 ? "the street's book" : `${p > 0 ? "+" : "−"}${Math.abs(p)}% on the street's book`);
 const useName = (u: string) => CLASS_LABEL[u as BuiltClass] ?? u;
 
 export interface P { f: FileRead; game: GameState; parcels: ParcelTable }
@@ -230,7 +231,7 @@ function AskLever({ f, game, parcels }: P) {
           </div>
           {u !== "multifamily" && (
             <div className="pf-dim" title="The rent leases in town sign at, for this building's grade and use, before free rent and fit-out: the figure the property card calls market.">
-              Market rent (where leases sign) {psf2(uses.length > 1 ? useRentPsfYr(rec, game.econ, h.condition, u, h.condIdx) : marketRentPsfYr(rec, game.econ, h.condition, h.condIdx))}/sf
+              Market rent, effective (where leases sign) {psf2(marketRentFor(game.econ, rec, h, u, "effective"))}/sf · {psf2(marketRentFor(game.econ, rec, h, u, "face"))} face
             </div>
           )}
           {u !== "multifamily" && (() => {
@@ -238,7 +239,7 @@ function AskLever({ f, game, parcels }: P) {
             // tenants bargain down from it; the market rent is where they sign. The
             // street's posts run 5-25% over it (tools/market-vs-ceiling.mjs), so a
             // letter under your ask is the ordinary case, not a lowball.
-            const mk = uses.length > 1 ? useRentPsfYr(rec, game.econ, h.condition, u, h.condIdx) : marketRentPsfYr(rec, game.econ, h.condition, h.condIdx);
+            const mk = marketRentFor(game.econ, rec, h, u, "effective");
             const eff = askOf(h2, u) * (1 - currentPackage(game.econ, h2, u));
             if (!(mk > 0) || !(eff > 0)) return null;
             const gap = Math.round((eff / mk - 1) * 100);
@@ -702,11 +703,18 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
   const askRow = () => {
       const pcts = uses.map((u) => askPctOfStance(stanceOf(h, u)));
       const same = pcts.every((x) => x === pcts[0]);
-      const over = f.vac.some((v) => v.avail > 0.5 && v.ask > v.mkt * 1.04);
       const askOf = (u: BuiltClass) => (u === "multifamily" ? flatsAskPsf(rec, game.econ, h) : currentAskPsfYr(rec, game.econ, h, u));
+      // THE ASK'S GAP TO MARKET, ON THE ROW (playtest M5): "+0% on the
+      // street" read as at market while the book stood 37% over it.
+      const gapOf = (u: BuiltClass) => { const v = f.vac.find((x) => x.use === u && x.avail > 0.5 && x.mkt > 0); return v ? v.askNet / v.mkt - 1 : null; };
+      const worst = askGap(f);
       rows.push(L("ask", "Asking rent", same ? pctWord(pcts[0]) : uses.map((u, i) => `${useName(u)} ${pctWord(pcts[i])}`).join(" · "), <AskLever {...p} />, {
-        sub: uses.map((u) => `${psf2(askOf(u))}/sf${uses.length > 1 ? ` ${useName(u).toLowerCase()}` : u === "multifamily" ? " on turnover" : " for new leases"}`).join(" · "),
-        tone: over ? "warn" : undefined,
+        sub: uses.map((u) => {
+          const g = gapOf(u);
+          return <span key={u}>{psf2(askOf(u))}/sf{uses.length > 1 ? ` ${useName(u).toLowerCase()}` : u === "multifamily" ? " on turnover" : " for new leases"}
+            {g !== null && Math.abs(g) >= 0.03 && <> · <b className={Math.abs(g) > ASK_GAP_BAD ? "pf-bad" : Math.abs(g) > ASK_GAP_WARN ? "pf-warn" : ""}>{askGapWord(g)}</b></>}</span>;
+        }).reduce<ReactNode[]>((a, x, i) => (i ? [...a, " · ", x] : [x]), []),
+        tone: worst && Math.abs(worst.gap) > ASK_GAP_BAD ? "bad" : worst && Math.abs(worst.gap) > ASK_GAP_WARN ? "warn" : undefined,
       }));
   };
 

@@ -274,7 +274,7 @@ export function StreetTicker({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-const KLABEL: Record<string, string> = { office: "Office", retail: "Retail", multifamily: "Apartments", industrial: "Industrial", land: "Land" };
+const KLABEL: Record<string, string> = { office: "Office", retail: "Retail", multifamily: "Multifamily", industrial: "Industrial", land: "Land" };
 const pct1 = (x: number) => `${(x * 100).toFixed(1)}%`;
 const pct0 = (x: number) => Number.isFinite(x) ? `${Math.round(x * 100)}%` : "no book under it";
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;

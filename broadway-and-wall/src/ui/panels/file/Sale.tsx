@@ -29,6 +29,7 @@ import type { ParcelTable } from "@/data/types";
 import { appraise, asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, marketAppraisal, physicalOcc, GROUND_FMV_RESET_M } from "@/engine/value";
 import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeNote, saleProceedsToSeller, sellerCashAtClose } from "@/engine/actions";
 import { bestPlan } from "@/engine/plans";
+import { holdVsSell } from "@/engine/holdSell";
 import { unitStatus } from "@/engine/leasing";
 import { fundableNow } from "@/engine/credit";
 import { stakeQuote, buyoutCost, JV_SHARES, JV_MINORITY_DISCOUNT } from "@/engine/jv";
@@ -237,6 +238,31 @@ function WhereItGoes({ game, parcels, h, price }: { game: GameState; parcels: Pa
   );
 }
 
+/**
+ * HOLD OR SELL (playtest I4): your read of the building kept, less its debt,
+ * against what the close puts in your account at this price. engine/holdSell.ts.
+ */
+function HoldOrSell({ game, parcels, f, h, price }: { game: GameState; parcels: ParcelTable; f: P["f"]; h: Holding; price: number }) {
+  // h: the holding as the sale would run (asMode: marketed or off-market), the same one "Where it goes" reads
+  const v = useMemo(() => { try { return holdVsSell(game, parcels, f.rec, h, price); } catch { return null; } }, [game, parcels, f.rec, h, price]);
+  if (!v || !(v.keep > 0) || !(price > 0)) return null;
+  const close = Math.abs(v.edge) < price * 0.02;
+  return (
+    <div className="pf-hold-sell" title={"Keep: your own read of the building (the overview's \"your read\"): the income on your leases, the empty space let at the market's pace, at the cap a shop like yours reads; the same read a firm takes on its own deed. Less the debt as it stands, it is the equity you keep. The tax is deferred while you hold, not forgiven, and no costs of sale are paid.\nSell: what the close puts in your account at this price, after costs, the lender and the tax."}>
+      <div className="pf-hold-sell-row"><span>Keep it</span><b>{usd(v.keepEquity)}</b>
+        <em>your read {usd(v.keep)}{v.debt > 0 ? ` less ${usd(v.debt)} of debt` : ""} · tax deferred</em></div>
+      <div className="pf-hold-sell-row"><span>Sell at {usd(price)}</span><b>{usd(v.sellCash)}</b>
+        <em>after {usd(v.costs)} of costs{v.payoff > 0 ? `, ${usd(v.payoff)} to the lender` : ""}{v.exchange ? ", tax rolled into a 1031" : v.tax > 0 ? `, ${usd(v.tax)} of tax` : ", no tax"}</em></div>
+      <div className="pf-hold-sell-verdict">
+        {v.shared ? "Partners or investors share the sale: the cash above is your part, the read is the whole building."
+          : close ? "About even on your read: the price is what keeping is worth, less what selling costs."
+          : v.edge > 0 ? <>Keeping is worth <b>{usd(v.edge)}</b> more on your read, before the tax it defers.</>
+          : <>Selling at this price beats your read by <b>{usd(-v.edge)}</b>.</>}
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- the steps
 
 const STEPS = ["Price", "On the market", "Offers", "Closing"] as const;
@@ -326,6 +352,8 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
       </div>
       <div className="pf-sub-h">Where {usd(ask)} goes</div>
       <WhereItGoes game={game} parcels={parcels} h={hm} price={ask} />
+      <div className="pf-sub-h">Keep it, or sell at {usd(ask)}?</div>
+      <HoldOrSell game={game} parcels={parcels} f={f} h={hm} price={ask} />
       {I.toggles}
       <Acts>
         <button type="button" className="btn btn-sm btn-sell" disabled={I.bad}
@@ -479,6 +507,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
 
       <div className="pf-sub-h">Where {usd(focus)} goes{counterPx !== null ? " (at your counter)" : ""}</div>
       <WhereItGoes game={game} parcels={parcels} h={h} price={focus} />
+      <HoldOrSell game={game} parcels={parcels} f={f} h={h} price={focus} />
 
       {stage < 3 && (
         <div className="pf-listing-acts">

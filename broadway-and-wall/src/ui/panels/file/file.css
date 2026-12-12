@@ -1130,3 +1130,10 @@
 
 /* A lease worth a tenth of the rent ending within three months (playtest M6). */
 .pf-buy-chip { display: block; margin-top: 4px; padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--danger) 10%, transparent); font-size: 11px; line-height: 1.35; }
+
+/* hold or sell (playtest I4) */
+.pf-hold-sell { border: 1px solid var(--rule, #ddd); border-radius: 6px; padding: 8px 10px; margin: 6px 0 4px; font-size: 12px; }
+.pf-hold-sell-row { display: grid; grid-template-columns: 9em 7em 1fr; gap: 8px; align-items: baseline; padding: 2px 0; }
+.pf-hold-sell-row b { font-family: var(--mono, monospace); text-align: right; }
+.pf-hold-sell-row em { font-style: normal; opacity: 0.7; }
+.pf-hold-sell-verdict { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--rule, #ddd); }

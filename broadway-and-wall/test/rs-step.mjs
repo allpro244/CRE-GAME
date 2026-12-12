@@ -54,10 +54,27 @@ const ALL = {
   tickStreetTenants: (s) => ["office", "retail", "industrial"].map((k) => E.tickStreetTenants(s.econ, k, E.SECTOR_CLASSES[k] ?? [], s.econ.sectorShare ?? {}, s.month)),
   tickNation: (s) => E.tickNation(s),
   tickContractors: (s) => E.tickContractors(s),
+  // the city's whole month (market.ts tickEcon), every step above inside it
+  tickEcon: (s) => E.tickEcon(s),
+  // bands.ts tickBands for each class as market.ts runs it, and (not a step) without the month: the band read off the window only
+  tickBands: (s) => { for (const k of ["office", "retail", "multifamily", "industrial"]) E.tickBands(s.econ, k, s.month); },
+  tickBandsNoMonth: (s) => { for (const k of ["office", "retail", "multifamily", "industrial"]) E.tickBands(s.econ, k); },
+  tickLandRead: (s) => E.tickLandRead(s),
+  tickCapRead: (s) => E.tickCapRead(s),
+  tickEconomy: (s) => E.tickEconomy(s),
+  economyToEngine: (s) => E.economyToEngine(s),
   tickCapitulation: (s) => { for (const k of ["office", "retail", "multifamily", "industrial"]) E.tickCapitulation(s.econ, k); },
 };
+/** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
+function editTa(o, k, f) {
+  const v = o?.[k];
+  if (!v?.__ta) return;
+  const a = reviver(k, v);
+  f(a);
+  o[k] = replacer(k, a);
+}
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
-const moved = {}, cover = {};
+const moved = {}, cover = {}, threw = {}, ran = {};
 const PREP = {
   stepCredit: (x) => { delete x.lenders; },
   // any phase of the cycle, with or without a rumour heard (derivePhase)
@@ -115,11 +132,250 @@ const PREP = {
     if (rand() < 0.3) { x.econ.crewWorkforce = 0.5; B.lastEntryM = x.month - 12; }
     if (rand() < 0.3) B.signed = [{ who: "firm", gc: B.firms[0]?.name ?? "x", markup: 0.1, sf: 30000, w: 1.2 }];
   },
+  tickBands: (x) => prepBands(x),
+  tickBandsNoMonth: (x) => prepBands(x),
+  // the city's month off its usual path: a class counted off the map afresh or re-anchored, the street without its
+  // rolls or its firms (the cohorts' and the pool's paths), firms looking for a first shed, eras ending, the
+  // contractors' opening, the player's floors first seen, an office glut the news tells of
+  tickEcon: (x) => {
+    const e = x.econ;
+    for (const k of ["office", "retail", "multifamily", "industrial"]) {
+      if (rand() < 0.2) delete e.offMap?.[k];
+      if (rand() < 0.2) delete e.offRef?.[k];
+      if (rand() < 0.15) { if (k === "multifamily") delete e.flatSpace; else delete e.streetSpace?.[k]; }
+      if (rand() < 0.3 && e.secular?.[k]) e.secular[k].leftM = 0;
+      if (rand() < 0.2) delete e.playerOcc?.[k];
+      if (rand() < 0.2) delete e.classDrvTrend?.[k];
+      if (rand() < 0.2 && e.sectorMom) e.sectorMom[k] = (rand() - 0.5) * 0.04;
+    }
+    if (rand() < 0.2) delete e.streetRolls;
+    if (rand() < 0.1) { delete e.offMap; delete e.offRef; delete e.pool; delete e.sublet; delete e.streetVac; delete e.structTight; }
+    if (rand() < 0.3 && e.seekers?.length) {
+      const om = e.offMap?.industrial;
+      for (const sk of e.seekers.slice(0, 4)) { sk.use = "industrial"; sk.why = "new"; delete sk.from; if (rand() < 0.5) sk.since = x.month; else if (om) (om.pend ??= {})[sk.fid] = sk.want; }
+      if (om) for (let i = 0; i < 3; i++) (om.pend ??= {})[900000 + i] = 1000 * (i + 1);
+    }
+    if (rand() < 0.15) { delete e.gcs; if (rand() < 0.5) delete e.costInputIdx; else e.bidPremium = 0.12; }
+    if (rand() < 0.2) delete e.costInputsPrev;
+    if (rand() < 0.2) { delete e.vacTellM; const h = e.history; if (h.length > 13 && h[h.length - 13].vac) h[h.length - 13].vac.office = (e.cityVac?.office ?? 0.1) - 0.03; }
+    if (rand() < 0.1) delete e.inflExp;
+    if (rand() < 0.1 && e.nat) { delete e.nat.tfpG; delete e.nat.kSeen; }
+    if (rand() < 0.1) delete e.shelter12;
+    if (rand() < 0.1) delete e.onlineCat;
+    if (rand() < 0.1) delete e.jobsFilled0;
+    if (rand() < 0.1) delete e.rentExp;
+    if (rand() < 0.1) delete e.inPlaceReal;
+    if (rand() < 0.2 && x.why) x.why.key = {};
+  },
+  // the land read (propmarket.ts tickLandRead): a fresh index, a tape thin enough to widen the window or to read
+  // nothing, a window of sales, a singular grid, a level that overflows,
+  // a tape with no scatter (landS2 falls back to the grid's), a window with no finite median
+  tickLandRead: (x) => {
+    const t = x.landTape ?? [];
+    const r = rand();
+    if (r < 0.12) delete x.econ.landIx;
+    else if (r < 0.2) { if (x.econ.landIx) delete x.econ.landIx.ref; }
+    else if (r < 0.3) x.landTape = [];
+    else if (r < 0.4) x.landTape = t.filter((p) => p.m <= x.month - 12 - Math.floor(rand() * 12));
+    else if (r < 0.5) for (const p of t) { if (rand() < 0.4) { p.kind = "t"; p.w = 1; } if (rand() < 0.3) delete p.x; }
+    else if (r < 0.58) { const ix = x.econ.landIx; if (ix) { ix.x = rand() < 0.5 ? 800 : -800; } }
+    else if (r < 0.66) { const ix = x.econ.landIx; if (ix) { delete ix.cur; ix.Szz = ix.Szz.map((v, i) => (i % 5 === 0 ? -0.4 : 0)); } }
+    else if (r < 0.7) for (const p of t) { p.L = 1; p.kind = "s"; delete p.x; }
+    else if (r < 0.74) { const sg = rand() < 0.5 ? 1e6 : -1e6; for (const p of t) p.x = [0.5, sg]; }
+    else if (r < 0.82) { const ix = x.econ.landIx; if (ix) ix.yrs = Array.from({ length: 6 }, (_, i) => ({ yr: 2020 + i - (i === 3 ? 1 : 0), W: 3 + rand() * 20, sz: [rand() - 0.5, rand(), rand() * 5, rand() * 3], sy: rand() * 10 - 5 })); }
+    if (rand() < 0.3) delete x.econ.landReadOut;
+    if (rand() < 0.2) x.landTape = t.filter((p) => p.m <= x.month - 30);
+  },
+  // the cap read (propmarket.ts tickCapRead): thin and old tapes (windows of 24 and 36 months, none at all),
+  // prints of every kind with debt, asks, location premia and forced sellers; indexes started afresh, a
+  // singular grid, a year record the volatility reads, a read that cannot be taken; and the submarket
+  // records (tickLocBeliefs, locRiskTable) started afresh, kept the old way, with thin, empty and lone bands
+  tickCapRead: (x) => {
+    const K = ["office", "retail", "multifamily", "industrial"];
+    const e = x.econ;
+    if (rand() < 0.1) { delete x.capTape; }
+    const tape = x.capTape ?? [];
+    const shift = rand() < 0.3 ? 12 + Math.floor(rand() * 30) : 0;
+    const drop = rand() < 0.4 ? K[Math.floor(rand() * 4)] : null;
+    // a class whose prints are all under the floor net of their premium (no raw read), one with no buyers' debt on record
+    const under = rand() < 0.2 ? K[Math.floor(rand() * 4)] : null, noDebt = rand() < 0.3 ? K[Math.floor(rand() * 4)] : null;
+    x.capTape = tape.filter((p) => p.k !== drop && rand() < 0.7).map((p) => {
+      if (p.k === under) p.lp = p.c;
+      if (p.k === noDebt) { delete p.rd; return p; }
+      p.m -= shift;
+      const u = rand();
+      if (u < 0.15) p.kind = "t", p.w = rand() < 0.5 ? 1 : 0.5;
+      else if (u < 0.3) p.kind = "b", p.ca = +(p.c + rand()).toFixed(3);
+      if (rand() < 0.3) p.rd = +(4 + rand() * 4).toFixed(2);
+      if (rand() < 0.2) p.lp = +(rand() - 0.5).toFixed(3);
+      if (rand() < 0.1) p.f = 1;
+      if (rand() < 0.3) p.why = 1 + Math.floor(rand() * 50);
+      return p;
+    });
+    for (const k of K) {
+      const ix = e.capIdx?.[k];
+      if (ix && rand() < 0.25) delete e.capIdx[k];
+      else if (ix && rand() < 0.1) { ix.Szz = ix.Szz.map((_, i) => i % 8 === 0 ? -0.4 : 0); ix.Szy = ix.Szy.map(() => 0); delete ix.cur; }
+      else if (ix && rand() < 0.1) ix.x = 800;
+      else if (ix && rand() < 0.2) {
+        const y0 = Math.floor(x.month / 12) - 4;
+        ix.yrs = Array.from({ length: 4 }, (_, i) => ({ yr: y0 + i + (rand() < 0.15 ? 1 : 0), W: 4 + rand() * 6, sz: Array.from({ length: 7 }, () => rand() - 0.5), sy: (4 + rand() * 6) * Math.log(5 + rand() * 4) }));
+        if (rand() < 0.3) { ix.s0 = 0; ix.n0 = 0; ix.W = 0; ix.nYr = 0; delete ix.cur; }
+      }
+      const rd = e.capRead?.[k];
+      if (rd && rand() < 0.2) delete e.capRead[k];
+      else if (rd && rand() < 0.3) delete rd.why;
+    }
+    if (rand() < 0.1) delete e.bands;
+    for (const k of K) {
+      const sn = e.locSeen?.[k], bk = e.bands?.[k];
+      const u0 = rand();
+      if (sn && u0 < 0.12) delete e.locSeen[k];
+      else if (sn && u0 < 0.24) delete sn.nb;
+      else if (sn && u0 < 0.36) sn.r = sn.r.slice(-Math.floor(rand() * 12));
+      // no band with a record yet (nothing believed)
+      else if (sn && u0 < 0.46) { sn.nb = sn.v.map(() => 0); sn.r = sn.r.slice(-3); }
+      // long records that differ (credibility believes them)
+      else if (sn && u0 < 0.6) { sn.na = 200; sn.nb = sn.v.map(() => 150 + Math.floor(rand() * 50)); sn.v = sn.v.map(() => rand() * 0.1); sn.g = sn.g.map(() => rand() * 0.2 - 0.1); }
+      if (bk && rand() < 0.4) {
+        const u = rand();
+        if (u < 0.3) {
+          // one band holds the class: its year's change is nothing, against no scale (or none at all)
+          bk.stock = bk.stock.map((v, b) => b === 3 ? v : 0);
+          if (sn && sn.r.length && rand() < 0.7) { sn.v = sn.v.map(() => 0); sn.g = sn.g.map(() => 0); sn.r[0][3] = rand() < 0.5 ? 1 : null; }
+        } else if (u < 0.6) bk.stock = bk.stock.map((v, b) => b % 3 === 0 ? v * 1e-4 : v);
+        else {
+          bk.occ = bk.occ.map((v, b) => b % 2 ? 0 : v * (0.5 + rand()));
+          if (sn && sn.r.length) sn.r[0] = sn.r[0].map((v, b) => b % 2 ? 0 : v);
+        }
+      }
+    }
+  },
+  // the month the books run (the jitter moves `cur.m` off it); some months the opening (no books yet), a
+  // ledger short of cash, the past year and the posted pay not yet kept, holes in the served shares,
+  // the lenders' other readings of the short rate, no register of jobs left open
+  tickEconomy: (x) => {
+    const E = x.economy;
+    if (!E) return;
+    if (E.cur) E.cur.m = x.month;
+    if (rand() < 0.25) E.last = null;
+    if (rand() < 0.3) { delete E.ema; delete E.posted; delete E.wageHist; delete E.aggH0; delete E.ih; delete E.emp; delete E.lnShare; }
+    if (rand() < 0.4 && E.servedM) E.servedM = E.servedM.map((v) => (rand() < 0.3 ? null : rand() < 0.5 ? v * rand() : v));
+    else if (rand() < 0.3) delete E.servedM;
+    if (rand() < 0.3) E.L.bal.gov = -Math.abs(E.L.bal.gov ?? 1e6) - 1e6;
+    if (rand() < 0.3) E.L.bal.land = -Math.abs(E.L.bal.land ?? 1e6) - 1e6;
+    if (rand() < 0.3) delete x.econ.shortIndex;
+    if (rand() < 0.3) delete x.econ.nat;
+    if (rand() < 0.3) { x.econ.creditIdx = rand(); }
+    if (rand() < 0.3 && x.households) delete x.households.vacLeft;
+    if (rand() < 0.3 && x.households) delete x.households.flow.spendCat;
+    if (rand() < 0.3) delete x.econ.onlineCat;
+    // firms short of cash, firms not yet priced or paid, a book of debts
+    editTa(E.L.slot, "cash", (a) => { for (let i = 0; i < a.length; i++) if (rand() < 0.2) a[i] *= rand() * 4 - 2; });
+    editTa(E.L.slot, "debt", (a) => { for (let i = 0; i < a.length; i++) if (rand() < 0.2) a[i] *= rand() * 4; });
+    editTa(E.f, "price", (a) => { for (let i = 0; i < a.length; i++) if (rand() < 0.1) a[i] = 0; });
+    editTa(E.f, "pay", (a) => { for (let i = 0; i < a.length; i++) if (rand() < 0.1) a[i] = rand() < 0.5 ? 0 : a[i] * (0.8 + rand() * 0.4); });
+    // a full year of the screens' trend and the posted pay (the oldest dropped), links to firms gone
+    if (rand() < 0.5 && E.ih?.length) while (E.ih.length < 13) E.ih.unshift(E.ih[0]);
+    if (rand() < 0.5 && E.wageHist?.length) while (E.wageHist.length < 13) E.wageHist.unshift(E.wageHist[0] * 0.97);
+    if (E.lk) editTa(E.lk, "s", (a) => { for (let i = 0; i < a.length; i++) if (rand() < 0.05) a[i] = 999999; });
+    editTa(E.f, "owe", (a) => { for (let i = 0; i < a.length; i++) if (rand() < 0.3) a[i] = rand() * 0.3; });
+  },
+  // the month the books ran; some states at a year's end (the cause ledger's yearly entries), with orders
+  // moved since a year ago and links won and lost; the opening's readings not yet kept, or a migrated save's
+  economyToEngine: (x) => {
+    const E = x.economy;
+    if (rand() < 0.5) x.month = 12 * (1 + Math.floor(rand() * 3));
+    if (E?.cur) E.cur.m = x.month;
+    if (E) {
+      if (rand() < 0.7) E.linkDz = { 12: 0.01, 7: -0.02 };
+      editTa(E.f, "xo12", (a) => { for (let i = 0; i < a.length; i++) a[i] *= 0.7 + rand() * 0.6; });
+      if (E.posted) { if (rand() < 0.3) delete E.posted.wage12; else E.posted.wage12 = (rand() - 0.5) * 0.1; }
+      if (rand() < 0.2) { delete E.emp0; }
+      if (rand() < 0.3) E.sigW = E.sigW.map((m) => (rand() < 0.5 ? {} : m));
+      if (rand() < 0.2) E.w0 = 0;
+    }
+    if (rand() < 0.5) { delete x.econ.eco0; if (rand() < 0.5) x.econ.eco0 = { mig: { office: 1.2, retail: 0.8 } }; }
+    if (rand() < 0.3 && x.households) { x.households.islandWant = 0.3; x.households.moveOutYr = 0.1; x.households.leaseMoveRate = 0.2; x.households.buyers = [{ m: 1, inc: 5e4, w: 2 }]; }
+    if (rand() < 0.3 && x.households) delete x.households.flow.bought;
+  },
   tickApprLag: (x) => {
     x.apprCheck ??= {};
     for (const k of ["office", "retail", "multifamily", "industrial"]) x.apprCheck[k] = Array.from({ length: 3 + Math.floor(rand() * 6) }, (_, i) => ({ m: x.month - i * 3, r: 0.7 + rand() * 0.6 }));
   },
 };
+/**
+ * The street by quality (bands.ts tickBands) off the rolls' path: the street's
+ * rolls dropped (the stock, absorption and moves of steps 1-3), bands opened
+ * afresh or re-measured, every band array scaled, the comps signed this month
+ * (renewals, no address, a dead index), the filters' variances absent, the
+ * player's floors present or not.
+ */
+function prepBands(x) {
+  const e = x.econ;
+  const scale = (a, lo = 0) => a?.forEach((v, i) => { a[i] = rand() < 0.1 ? 0 : v * (lo + rand() * (2 - lo)) + (v === 0 && rand() < 0.3 ? rand() * 1e5 : 0); });
+  const zero = (n) => new Array(n).fill(0);
+  if (rand() < 0.1) delete e.bands;
+  if (rand() < 0.15) delete e.bandStamp;
+  if (rand() < 0.1) delete e.tierCtx;
+  if (rand() < 0.15) delete e.streetRolls;
+  if (rand() < 0.1) delete e.rentFilt;
+  if (rand() < 0.15) delete e.locBands;
+  for (const k of ["office", "retail", "multifamily", "industrial"]) {
+    const bk = e.bands?.[k];
+    if (bk) {
+      if (rand() < 0.15) { delete e.bands[k]; }
+      else {
+        scale(bk.stock); scale(bk.occ); scale(bk.prem, 0.5);
+        if (rand() < 0.7) scale(bk.rent, rand() < 0.2 ? -1 : 0.3);
+        // a band fully let, everywhere (no room to absorb into) / none let (nothing to move)
+        if (rand() < 0.1) bk.occ = bk.stock.map((v) => v * (0.99 + rand() * 0.02));
+        if (rand() < 0.1) bk.occ = zero(bk.stock.length);
+        if (rand() < 0.1) bk.stock = zero(bk.stock.length);
+        // measured this year already (the stock moves between measurements), or never
+        const r = rand();
+        if (r < 0.45 && e.tierCtx) bk.m = e.tierCtx.month; else if (r < 0.6) delete bk.m; else if (r < 0.7) bk.m = x.month - 30;
+      }
+    }
+    const rolls = k === "multifamily" ? e.flatBands : e.streetSpace?.[k]?.byBand;
+    if (rolls) {
+      if (rand() < 0.5) { if (k === "multifamily") delete e.flatBands.stock; else delete e.streetSpace[k].byBand; }
+      else { scale(rolls.stock); scale(rolls.occ); if (rand() < 0.1) rolls.stock = zero(rolls.stock.length); if (rand() < 0.15) rolls.occ = zero(rolls.occ.length); }
+    }
+    if (k === "multifamily" && e.flatBands) {
+      const fb = e.flatBands;
+      if (!fb.stock) fb.stock = zero(10);
+      if (rand() < 0.2) delete fb.px; else scale(fb.px, -1);
+      if (rand() < 0.2) delete fb.pxL; else scale(fb.pxL, -1);
+      if (rand() < 0.2) delete fb.wL; else scale(fb.wL, -1);
+    }
+    const pb = e.playerNow?.band?.[k];
+    if (pb) {
+      if (rand() < 0.2) delete e.playerNow.band[k];
+      else { for (let b = 0; b < 10; b++) { if (rand() < 0.4) { pb.sf[b] = rand() * 2e5; pb.occ[b] = pb.sf[b] * rand() * 1.2; } } }
+    }
+    const st = e.rentFilt?.[k];
+    if (st) { if (rand() < 0.2) delete st.bP; else scale(st.bP, 0.2); if (rand() < 0.2) delete st.lP; else scale(st.lP, 0.2); }
+    const L = e.locBands?.[k];
+    if (L) { scale(L.rent, rand() < 0.2 ? -1 : 0.3); scale(L.w); if (rand() < 0.1) L.w = zero(L.w.length); }
+    const list = e.comps?.[k];
+    if (list) {
+      if (e.effRentIdx && rand() < 0.1) e.effRentIdx[k] = rand() < 0.5 ? 0 : -1;
+      for (const c of list) {
+        const r = rand();
+        if (r < 0.4) c.m = x.month; else if (r < 0.5) c.m = x.month - 1;
+        if (rand() < 0.3) { if (c.r) delete c.r; else c.r = 1; }
+        if (rand() < 0.15) delete c.lb;
+        if (rand() < 0.3) c.b = Math.floor(rand() * 10);
+        if (rand() < 0.3) c.lb = Math.floor(rand() * 10);
+        if (rand() < 0.05) c.nb = -c.nb;
+        if (rand() < 0.1) c.b = rand() < 0.5 ? -1 : 2.5;
+        c.e *= 0.5 + rand(); c.sf = Math.round(c.sf * (rand() * 2));
+      }
+      if (rand() < 0.1) e.comps[k] = list.slice(0, 1);
+    }
+  }
+}
 const STEPS = arg("--steps", Object.keys(ALL).join(",")).split(",");
 const FUZZ = Number(arg("--fuzz", 8));
 let lcg = 0x2545f491;
@@ -149,6 +405,14 @@ const reviver = (_k, v) => {
 /** Every difference between two values, keys compared as sets; at most `max` listed. */
 function diff(a, b, path, out, max = 12) {
   if (out.length >= max) return;
+  // a typed column, element by element: a NaN is a NaN whatever its payload bits (V8 and Rust write
+  // different ones, and no JavaScript value can tell them apart)
+  if (a?.__ta && b?.__ta && a.b64 !== b.b64 && a.__ta === b.__ta) {
+    const x = reviver("", a), y = reviver("", b);
+    if (x.length !== y.length) { out.push(`${path}: length ${x.length} vs ${y.length}`); return; }
+    for (let i = 0; i < x.length && out.length < max; i++) if (!Object.is(x[i], y[i])) out.push(`${path}[${i}]: ${x[i]} (TypeScript) vs ${y[i]} (Rust)`);
+    return;
+  }
   if (typeof a === "number" && typeof b === "number") { if (!Object.is(a, b)) out.push(`${path}: ${a} (TypeScript) vs ${b} (Rust)`); return; }
   if (a === null || b === null || typeof a !== "object" || typeof b !== "object") { if (a !== b) out.push(`${path}: ${JSON.stringify(a)?.slice(0, 60)} vs ${JSON.stringify(b)?.slice(0, 60)}`); return; }
   if (Array.isArray(a) !== Array.isArray(b)) { out.push(`${path}: array vs object`); return; }
@@ -205,7 +469,9 @@ for (const seed of SEEDS) {
       let text1 = text;
       if (f > 0 && PREP[step] && f % 2 === 1) { const x = JSON.parse(text); PREP[step](x); text1 = JSON.stringify(x); }
       const ts = JSON.parse(text1, reviver);
-      const ret = ALL[step](ts);
+      let ret;
+      // a jittered state the TypeScript refuses (sfc.transfer throws on a non-finite amount) is not a replay
+      try { ret = ALL[step](ts); } catch (err) { threw[step] = (threw[step] ?? 0) + 1; if (!f) throw err; continue; }
       const after = JSON.stringify(ts, replacer);
       const want = JSON.parse(after);
       // a replay where the step left the state as it found it proves nothing about it: count the ones that moved it
@@ -218,7 +484,7 @@ for (const seed of SEEDS) {
       diff(want, JSON.parse(got), "$", out);
       // ...and what the step returned, where it returns something
       if (ret !== undefined || gotRet !== undefined) diff(ret === undefined ? null : JSON.parse(JSON.stringify(ret)), gotRet === undefined ? null : JSON.parse(gotRet), "return", out);
-      checked++;
+      checked++; ran[step] = (ran[step] ?? 0) + 1;
       if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month}${f ? ` fuzz ${f}` : ""} ${step}:\n        ${out.join("\n        ")}`); }
     }
     }
@@ -228,7 +494,7 @@ for (const seed of SEEDS) {
 if (process.env.RS_COVER) for (const [k, n] of Object.entries(cover).sort()) console.log(`      cover ${k}: ${n}`);
 // a step that never moved a state was never tested
 for (const step of STEPS) {
-  console.log(`      ${step}: moved the state in ${moved[step] ?? 0} of ${checked / STEPS.length} replays`);
+  console.log(`      ${step}: moved the state in ${moved[step] ?? 0} of ${ran[step] ?? 0} replays${threw[step] ? ` (${threw[step]} jittered states refused by the TypeScript, not replayed)` : ""}`);
   if (!moved[step]) { console.error(`FAIL  ${step} never moved a state: the replay proves nothing about it`); bad++; }
 }
 if (bad) { console.error(`rs-step: ${bad} of ${checked} replays differ`); process.exit(1); }

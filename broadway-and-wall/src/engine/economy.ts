@@ -2262,3 +2262,8 @@ export function economyByIndustry(s: GameState) {
     oilBill: INDUSTRIES[k].exposure.oil * (l.oilReal ?? 1),
   }));
 }
+
+// For the Rust port's generated tables (tools/rs-tables.mjs): the books'
+// private constants, read, not changed. CASH_KEEP_M under another name
+// (tenantBooks.ts exports its own, and a bundle keeps neither of two).
+export { PAYOUT_M, DEBT_ADJ_M, TENDER_M, LINK_SHARE, CUSTOMER_CAP, RENT_SHARE, PRICE_DUR_M, PRICE_DEMAND, COST_PER_HIRE_M, Q_DEP, AGGLOM_ELAST, CASH_KEEP_M as ECON_CASH_KEEP_M };

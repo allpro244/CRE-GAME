@@ -6,6 +6,11 @@
 //! leave every value the same.
 pub mod appr;
 pub mod contractors;
+pub mod econ;
+pub mod economy;
+pub mod bands;
+pub mod capread;
+pub mod propmarket;
 pub mod inputs;
 pub mod market;
 pub mod nation;
@@ -19,7 +24,7 @@ pub mod why;
 use crate::state::types::GameState;
 
 /// The steps ported so far, by their TypeScript names.
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -28,6 +33,14 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
     match name {
         "settleSupplyDeliveries" => return ret(&supply::settle_supply_deliveries(s)),
         "tickContractors" => return ret(&contractors::tick_contractors(s)),
+        // bands.ts tickBands for each class, as market.ts runs it (with the month), and without it (its read of last month's comps only)
+        "tickBands" => { let m = s.month.0; for k in appr::BUILT_CLASSES { bands::tick_bands(&mut s.econ, k, Some(m)) } }
+        "tickBandsNoMonth" => for k in appr::BUILT_CLASSES { bands::tick_bands(&mut s.econ, k, None) },
+        "tickLandRead" => propmarket::tick_land_read(s),
+        "tickCapRead" => capread::tick_cap_read(s),
+        "tickEcon" => econ::tick_econ(s),
+        "tickEconomy" => economy::tick_economy(s),
+        "economyToEngine" => economy::economy_to_engine(s),
         "tickStreetTenants" => {
             let month = s.month.0;
             let out: Vec<f64> = ["office", "retail", "industrial"].iter()

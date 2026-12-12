@@ -5191,3 +5191,6 @@ export function packHouseholdsForSave<T extends { households?: HouseholdRegister
   if (!state.households?.a) return state;
   return { ...state, households: packHouseholds(state.households) };
 }
+
+// For the Rust port's generated tables (tools/rs-tables.mjs): read, not changed.
+export { UI_REPLACE, UI_MONTHS, STATE_LOCAL_TAX, TAX_Z, TAX_RATES };

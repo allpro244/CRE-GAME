@@ -1098,7 +1098,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   loiFocusId: null,
   // popups2: a fresh key, so a pop-up switch turned off in an older build starts on again (owner: on by default)
   popupsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:popups2") === "off",
-  letterPopups: typeof localStorage !== "undefined" && localStorage.getItem("bw:letter-popups") === "on",
+  // letters as pop-ups by default (owner, 2026-12-12: "keep letters as pop ups"); the docket carries them too
+  letterPopups: typeof localStorage !== "undefined" && localStorage.getItem("bw:letter-popups") !== "off",
   hoverCard: (() => { try { return localStorage.getItem("bw:hovercard") !== "off"; } catch { return true; } })(),
   ownedMark: (() => { try { return localStorage.getItem("bw:owned-mark") !== "off"; } catch { return true; } })(),
   placeNames: (() => { try { return localStorage.getItem("bw:place-names") !== "off"; } catch { return true; } })(),

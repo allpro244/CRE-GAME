@@ -1450,10 +1450,31 @@ export function tickLenders(s: GameState) {
     // before); an insurer's general account and the agency's guarantee
     // always do. The conduit keeps its own recapitalisation above (the bond
     // market's, a year to refill) and answers calls only.
+    // WHAT THE DESK EARNS ON ITS CAPITAL, against what its parent asks of it
+    // (read again below for the appetite): the margin on its book less its
+    // running cost and its own expected loss, after tax, over the capital it
+    // holds against the book, beside the parent's cost of equity (CAPM). The
+    // two are equal exactly where the margin meets the desk's break-even, so
+    // a parent's capital follows a desk whose loans pay for it.
+    const nim0 = (l.bookYield ?? e.indexRate + spread) - Math.max(0, (l.fundCost ?? 0) + (l.panicBps ?? 0));
+    const coe0 = ((e.indexRate ?? 5) + (EQUITY_BETA[l.kind] ?? 0.5) * EQUITY_PREMIUM_PTS) / 100;
+    const eqCharge0 = l.kind === "fund" ? 0 : 100 * coe0 * k.capitalRatio / Math.max(0.5, 1 - (TAX_RATE[l.kind] ?? 0));
+    const earns = nim0 >= (OPEX_PCT[l.kind] ?? 0) + expectedLoss(l, "income") + eqCharge0;
     let funded = false;
     const par = parentOf(l.name);
     const parentOpen = par !== undefined && (l.kind === "conduit" ? conduitOpen : l.kind === "life" ? true : natWin >= 0.6);
-    const under = par && l.kind !== "conduit" && l.capital < target * Math.max(0, l.book);
+    // A PARENT REFILLS A DESK THAT PAYS FOR ITS CAPITAL (LENDER_APPRAISAL_PLAN.md
+    // step 6, 2026-12-12). It topped every line up to target whatever the line
+    // earned, so a desk's capital never fell and its appetite never had cause
+    // to: banks, life companies and conduits sat on the appetite cap 91-94% of
+    // desk-months over fifty years, and parents put in $0.01-0.3M a year
+    // against $1.5-4.3M of dividends (PLAYTEST_ECONOMY.md section 3). A group
+    // allocates capital to the lines whose return beats its cost of equity
+    // (internal capital allocation on risk-adjusted return: Basel Committee,
+    // "Range of practices and issues in economic capital frameworks", 2009,
+    // sec. 4) [S]: a line whose margin no longer covers its break-even keeps
+    // the capital it has, and its own earnings or a better market refill it.
+    const under = par && l.kind !== "conduit" && l.capital < target * Math.max(0, l.book) && earns;
     if (parentOpen && ((l.parentCall ?? 0) > 0 || under)) {
       const want = Math.ceil(target * (Math.max(0, l.book) + (l.parentCall ?? 0)) - l.capital);
       if (want > 0) {
@@ -1491,7 +1512,7 @@ export function tickLenders(s: GameState) {
     // and the desk goes on quoting as if its funding were free. The margin is
     // what it actually costs to hold the book this month, and that is the
     // number a credit committee rations on.
-    const nim = (l.bookYield ?? e.indexRate + spread) - Math.max(0, (l.fundCost ?? 0) + (l.panicBps ?? 0));
+    const nim = nim0;
     // ...AND RATIONS AGAINST ITS OWN NORMAL MARGIN, not a bank's. The curve
     // is the bank's original one expressed as a share of the kind's ordinary
     // margin (a bank's 4.1 points: index + 1.9 on the book against deposits
@@ -1508,8 +1529,7 @@ export function tickLenders(s: GameState) {
     // falls short of it [shape stated: proportional, floored at a quarter,
     // the old curve's floor]. It was the margin over a "normal" margin for
     // the kind (NORMAL_NIM: bank 3.77, life 1.7 …) through a fitted line.
-    const coe = ((e.indexRate ?? 5) + (EQUITY_BETA[l.kind] ?? 0.5) * EQUITY_PREMIUM_PTS) / 100;
-    const eqCharge = l.kind === "fund" ? 0 : 100 * coe * k.capitalRatio / Math.max(0.5, 1 - (TAX_RATE[l.kind] ?? 0));
+    const eqCharge = eqCharge0;
     const breakEven = (OPEX_PCT[l.kind] ?? 0) + expectedLoss(l, "income") + eqCharge;
     const nimFac = Math.max(0.25, Math.min(1, nim / Math.max(0.1, breakEven)));
     // ...ON ITS OWN WATCH LIST (2026-10-28). A credit committee does not wait
@@ -1533,8 +1553,20 @@ export function tickLenders(s: GameState) {
     // 0.75 there, so a healthy desk underwrote to three quarters of the
     // industry's loss rate and quoted 20-40% LTVs (2026-11-12). Still zero at
     // 55% of target and capped at 1.15 [shape stated, not fitted].
-    l.appetite = Math.max(0, Math.min(1.15,
-      (raw - 0.55) / 0.45 * nimFac * watchFac * liqFac * (l.kind === "conduit" ? Math.max(0.25, Math.min(1, natWin)) : 1)));
+    // CAPITAL OVER TARGET LENDS MORE, NOT WORSE (LENDER_APPRAISAL_PLAN.md step
+    // 6, 2026-12-12). The capital term ran on past 1 above target and the
+    // appetite was then held at 1.15 — a rail it rested on in 91-94% of
+    // desk-months over fifty years (16 seeds), so the desks' standards were
+    // the rail, not their books. A bank with capital to spare competes for
+    // more loans on its ordinary credit terms; it does not take a worse loss
+    // per loan for it (the loss budget this scales, deskAdvance). Excess
+    // capital is paid out (the dividend above). So capital rations below its
+    // target and is neutral at or over it, and every other factor can only
+    // ration: the appetite is a share of an ordinary year's credit, 0..1 by
+    // construction, with no cap to rest on. Loosening past ordinary is
+    // competition between desks (pricing.ts, BANKING_COMPETITION_PLAN.md).
+    const capFac = Math.max(0, Math.min(1, (raw - 0.55) / 0.45));
+    l.appetite = capFac * nimFac * watchFac * liqFac * (l.kind === "conduit" ? Math.max(0.25, Math.min(1, natWin)) : 1);
 
     if (s.month % 12 === 0 && s.month > 0) {
       if (l.incYr) l.incPrevYr = { ...l.incYr, netIncome: l.netIncomeYr, dividends: l.divYr ?? 0, chargeOffs: l.chargeOffsYr };
@@ -1724,7 +1756,7 @@ export function tickLenders(s: GameState) {
       const t = targetCapital(l.name);
       const cap = l.failedM !== undefined ? t * Math.max(0, l.book) : Math.max(0, l.capital);
       w += cap;
-      a += cap * (l.failedM !== undefined ? 0 : Math.min(1.15, l.appetite));
+      a += cap * (l.failedM !== undefined ? 0 : l.appetite);
     }
     const sysApp = w > 0 ? a / w : 0;
     s.bankApp = +sysApp.toFixed(3);

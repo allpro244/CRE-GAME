@@ -4137,7 +4137,7 @@ function counterBack(loi: LOI, target: number, ask: { rentPsf: number; tiPsf: nu
 /** What a renewal letter has always cost to sign — see leaseCosts.
  *  [S~] Renewal commissions are commonly half the new-lease rate (apers.app,
  *  "Leasing commission structures"), i.e. ~2-3% on a 4-6% new-lease scale. */
-const RENEWAL_SELF_FEE = 0.02;
+export const RENEWAL_SELF_FEE = 0.02;
 function leaseCosts(loi: LOI, feeRate?: number): { ti: number; lc: number } {
   const ti = loi.tiPsf * loi.sf;
   const rate = feeRate ?? (loi.kind === "new" || loi.kind === "prelease" ? TENANT_REP_FEE : RENEWAL_SELF_FEE);

@@ -52,13 +52,13 @@ import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, lan
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, rivalScaleMult, scoreOf, type Band } from "./reputation";
-import { openingBuilders, cityCoverage, cityInfillCap, devMix, dominantOf, MAX_FLOORS_BY_USE, underwriteDevelopment, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch } from "./dev";
+import { openingBuilders, cityCoverage, cityInfillCap, devMix, dominantOf, MAX_FLOORS_BY_USE, underwriteDevelopment, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch, siteRisk } from "./dev";
 import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, creditLenderRecovery, lenderByName, lenderPressure, reoAsk } from "./lenders";
 import { streetRefiProceeds, stabViewFor, streetInputs, noteResolved } from "./debt";
 import { LOC_LTV } from "./credit";
 import { stampApproach, conveyedValue, conveyedDeed, renewalIntent, streetVessel, exclusivePays } from "./leasing";
 import { onSellerClock, openQuiet } from "./firmDeals";
-import { deskWillExtend, extensionFeePct, extensionMonths, NOTICE_M, FORECLOSE_M } from "./workout";
+import { deskWillExtend, extensionFeePct, extensionBumpPct, extensionMonths, NOTICE_M, FORECLOSE_M } from "./workout";
 import { recordComp } from "./comps";
 import { programmeSf, queueSupplyProject, rescheduleSupplyProject, stallSupplyProject } from "./supply";
 import { recordPropertyEvent, noteTenantMove } from "./history";
@@ -1389,6 +1389,27 @@ export function fundJobs(s: GameState, parcels?: ParcelTable) {
     }
     const r = s.rivals.find((x) => x.id === j.firmId);
     if (!r || r.failedM !== undefined) { orphanCityJob(s, j); continue; }
+    // SITE RISK, the player's gauntlet (dev.ts siteRisk): change orders and a
+    // failed sub cost money, the contingency first, then the job's budget;
+    // weather, inspections and the sub cost months. A firm's job bought no
+    // guaranteed maximum price, so it carries the change orders whole, as a
+    // player's cost-plus job does. Its own stream ("sites"), so the player's
+    // draws are not reordered by how many jobs the street has.
+    if ((j.cost ?? 0) > 0 && j.deliverM > s.month) {
+      const span = Math.max(1, j.deliverM - j.startM);
+      const t1 = Math.min(1, (s.month - j.startM + 1) / span);
+      const ev = siteRisk(s, t1 * t1 * (3 - 2 * t1), false, "sites");
+      if (ev && ev.frac > 0) {
+        const extra = Math.round((j.cost ?? 0) * ev.frac);
+        const fromC = Math.min(Math.max(0, j.contingency ?? 0), extra);
+        if (j.contingency !== undefined) j.contingency -= fromC;
+        j.cost = Math.round((j.cost ?? 0) + extra - fromC);
+      }
+      if (ev && ev.lateM > 0) {
+        j.deliverM += ev.lateM;
+        if (j.bbl) rescheduleSupplyProject(s, j.bbl, j.deliverM);
+      }
+    }
     const spend = monthJobSpend(j, s.month);
 
     // THEIR BANK FAILED TOO. No draws, so the month's work in place comes out
@@ -3285,18 +3306,10 @@ function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
     }
   }
 
-  const aum = r.aum ?? 0;
-  // LEASING BEFORE BRICKS when the book is behind the market. Capex alone
-  // could not fill empty floors — Wrenfield's century tutorial was a giant
-  // that sat dark. A firm that is short of tenants spends on leasing first.
-  // The spend behind the leasing push above (`leaseW`): brokers' fees, a
-  // marketing budget, the free months that win the tenant.
-  const lag = (r.mktOcc ?? 0) - (r.occ ?? 0);
-  if (lag > 0.03 && !r.stressMs && aum > 0) {
-    // the market's standard effort (a style's CARE.lease tilt went in step 10.20)
-    const leaseSpend = Math.round((0.0018 * aum * Math.min(1.2, lag / 0.08)) / 12);
-    if (leaseSpend > 0 && r.cash > leaseSpend * 4) { r.cash -= leaseSpend; mleg(s, rk(r), "cash", -leaseSpend, "leasing", "x:brokers"); noteRivalOpex(r, "leasing", leaseSpend); }
-  }
+  // LEASING COSTS: (the flat budget that stood here, 0.18% of AUM a year when the book was
+  // behind the market, went 2026-12-12: the firm now pays each signing's
+  // commission at the signing, as the player does — streetRolls.ts signAt
+  // and renewed.)
   // THE BRICKS: THE CAPITAL PLAN IT BID WITH (competitor rebuild step 6.18).
   // Every building wears at the player's rate (value.ts condWear: its class,
   // its age, how well it was built) and the plan that holds the line costs
@@ -6569,6 +6582,9 @@ function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: numbe
       // bigger than it went in.
       mleg(s, rk(r), "debt", Math.round(x.balance + due * extensionFeePct(s, desk)) - x.balance, "feeCapitalised", `bank:${x.lender}`);
       x.balance = Math.round(x.balance + due * extensionFeePct(s, desk));
+      // ...and the coupon bump the player's extended paper carries (workout.ts
+      // holdoverDecision): modified paper is priced as the risk it now is.
+      x.ratePct = +(x.ratePct + extensionBumpPct(s, desk)).toFixed(2);
       const until = s.month + extensionMonths(s);
       x.maturityM = until;
       syncDebt(s, r);
@@ -7768,13 +7784,24 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
  * Returned as a closure because the price and the roll are properties of the
  * DEAL and want computing once, while the covenant is a property of the FIRM.
  */
-function acquisitionLoan(s: GameState, rec: ParcelRecord, price: number): (r: Rival) => number {
-  const noi = inPlace(rec, s, rec.bbl, price).noi;
+function acquisitionLoan(s: GameState, parcels: ParcelTable, rec: ParcelRecord, price: number): (r: Rival) => number {
+  // THE LESSER OF PRICE AND APPRAISAL, AS FOR THE PLAYER (actions.ts
+  // financeQuote). A lender sizes an acquisition loan on the lower of the
+  // contract price and the appraised value [S: FNMA Multifamily Guide 4.2;
+  // OCC Comptroller's Handbook, Commercial Real Estate Lending (2017):
+  // "value" for LTV is the lesser of cost and market value]. The street
+  // sized on the price alone, so a firm that overpaid borrowed against its
+  // own enthusiasm while the player funded every dollar above the appraisal
+  // with equity (playtest 2026-12-12, PLAYTEST_STRATEGY.md parity).
+  const grade = initialCondition(rec);
+  const appraised = marketAppraisal(s, rec, rec.bbl, grade, parcels);
+  const uwBasis = appraised > 0 ? Math.min(price, appraised) : price;
+  const noi = inPlace(rec, s, rec.bbl, uwBasis).noi;
   // THE SAME STAB VIEW THE PLAYER'S BRIDGE DESK READS. Without it Cordage
   // sized the street on in-place income alone and a lease-up was unfinanceable
   // for everyone but the player — see streetRefiProceeds. Grade is the
   // building's own condition (no firm owns it yet).
-  const stab = stabViewFor(rec, s.econ, initialCondition(rec), price);
+  const stab = stabViewFor(rec, s.econ, grade, uwBasis);
   // SPEED (2026-11-12): the loan depends on the firm only through its cap, and
   // the street's firms share a handful of caps; each is sized once.
   const byCap = new Map<number, number>();
@@ -7790,8 +7817,8 @@ function acquisitionLoan(s: GameState, rec: ParcelRecord, price: number): (r: Ri
     // (the leverage the firm puts on a deal: dealLtvCap)
     const cap = dealLtvCap(s, r);
     let p = byCap.get(cap);
-    if (p === undefined) { p = streetRefiProceeds(s, price, noi, cap, stab).principal; byCap.set(cap, p); }
-    return Math.min(price, p);
+    if (p === undefined) { p = streetRefiProceeds(s, uwBasis, noi, cap, stab).principal; byCap.set(cap, p); }
+    return Math.min(uwBasis, p);
   };
 }
 
@@ -7958,7 +7985,7 @@ function closingCheque(price: number, debt: number): number {
  */
 function contractCheque(s: GameState, parcels: ParcelTable, r: Rival, bbl: string, price: number): number {
   const rec = resolveRec(parcels, s, bbl);
-  return closingCheque(price, rec ? acquisitionLoan(s, rec, price)(r) : 0);
+  return closingCheque(price, rec ? acquisitionLoan(s, parcels, rec, price)(r) : 0);
 }
 
 /**
@@ -8053,7 +8080,7 @@ export function rivalCanClose(
   // a free place in its acquisition team, as rivalBuys asks at the closing
   if (dealRoom(s, r, rec.bbl) <= 0) return false;
   const held = contractedEquity(s, parcels, r, rec.bbl);
-  const debt = acquisitionLoan(s, rec, price)(r);
+  const debt = acquisitionLoan(s, parcels, rec, price)(r);
   const fin = closingFinance(s, parcels, r, price, debt, held, held > 0 ? closingFee(s, r, rec, price, debt) : 0);
   if (r.cash - held + fin.call + fin.draw < fin.need) return false;
   // ITS MANDATE HAS A PLAN WORTH THE PRICE (step 6.15): the gate its bid
@@ -8869,7 +8896,7 @@ export function rivalBuys(
   // covenant room and a thin operating account used to lose every contested
   // bid while the player could pledge the book and close. They draw the line
   // for the equity cheque the same way they already draw it for a balloon.
-  const loan = acquisitionLoan(s, rec, price);
+  const loan = acquisitionLoan(s, parcels, rec, price);
   const closing = Math.round(price * BUY_CLOSING);
   // a test with money held for other deals counts the loan's fee (closingFinance),
   // and so do the named buyer's purse test and the closing itself (`withFee`)

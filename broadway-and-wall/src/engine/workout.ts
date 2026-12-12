@@ -200,6 +200,16 @@ export function extensionFeePct(s: GameState, lenderName: string): number {
 }
 
 /**
+ * THE COUPON BUMP AN EXTENSION CARRIES, in points — the default-rate step
+ * the desk writes into modified paper (EXT_TERMS). The player's extension
+ * pays it (holdoverDecision, requestForbearance); a firm's balloon extended
+ * by the same desk pays it too (rivals.ts, playtest parity 2026-12-12).
+ */
+export function extensionBumpPct(s: GameState, lenderName: string): number {
+  return extTerms(lenderByName(s, lenderName)).bumpPct;
+}
+
+/**
  * Is this lender in a mood to work with anybody? `bbl` names the loan on the
  * table: whether the holder bought THIS paper is a fact about this note, not
  * about the desk — a fund that bought one of your loans at a discount did not

@@ -15,7 +15,7 @@ import { creditOfSize } from "./tenantMarket";
 import { BUILT_CLASSES, cloneState, raiseAlert, coShareOn, logBooks, logPrincipal, moveDeposit, vehiclePay, monthLabel, serviceSpec, planSpec, START_YEAR, mleg, rk, firmOverheadAnnual, autoLeaseOnClose } from "./types";
 import { abatementAtStart } from "./citygov";
 import { demandNow, demandModel, nudgeBlockDemand, isCivicLand } from "./demand";
-import { rng, rrange, openingVac, CITY_STOCK, SECTOR_LABEL, addStock, retireStock, refPipeShare, residenceVac, housableStock, payrollGrowth12, BUILD_MONTHS, COMPLETION_SHARE, PLAN_LEAD_M } from "./market";
+import { rng, rrange, openingVac, CITY_STOCK, SECTOR_LABEL, addStock, retireStock, refPipeShare, residenceVac, housableStock, payrollGrowth12, BUILD_MONTHS, COMPLETION_SHARE, PLAN_LEAD_M, type RngChannel } from "./market";
 import { closeRecord, openRecord } from "./firmRecord";
 import { firmShort } from "./firm";
 import { productOf, ANCHOR_NAMES, type ProductKey, type ProductSite } from "./products";
@@ -3110,60 +3110,73 @@ export function tickDevelopments(s: GameState, parcels: ParcelTable) {
       if (escal > 0) { d.costTotal += escal; d.hardCost += escal; d.equityBudget += escal; }
     }
 
-    // SITE RISK, month by month. Each is rare; a two-year job runs the gauntlet
-    // twenty-odd times, which is why schedules slip and budgets grow.
-    const progress = curve(t1);
-    if (progress > 0.04 && progress < 0.97) {
-      const roll = rng(s, "dev");
-      const gmpShield = d.contract === "gmp" ? 0.35 : 1;   // the GC eats most of it
-      if (roll < 0.028 * gmpShield) {
-        // change order
-        const bump = rrange(s, 0.015, 0.07, "dev");
-        const extra = Math.round(d.costTotal * bump);
-        const fromContingency = Math.min(Math.max(0, d.contingency - d.contingencyUsed), extra);
-        d.contingencyUsed += fromContingency;
-        const overrun = extra - fromContingency;
-        d.costTotal += overrun;
-        d.hardCost += overrun;
-        d.equityBudget += overrun;
-        d.events++;
-        d.setbackLog?.push({ m: s.month, kind: "change", cost: extra, overrun });
-        s.news.unshift({
-          q: s.month, kind: overrun > 0 ? "warn" : "info",
-          text: overrun > 0
-            ? `Change orders at ${rec.address}: ${money(extra)}; ${money(overrun)} over contingency, funded by you.`
-            : `Change orders at ${rec.address}: ${money(extra)}, absorbed by the contingency.`,
-        });
-      } else if (roll < 0.055) {
-        const lateM = 1 + Math.round(rng(s, "dev"));
-        d.deliverM += lateM;
-        syncDevCohorts(s, d);
-        d.events++;
-        d.setbackLog?.push({ m: s.month, kind: "delay", months: lateM });
-        s.news.unshift({ q: s.month, kind: "warn", text: `Delay · ${rec.address} · weather and inspections · delivery now ${monthLabel(d.deliverM)}.` });
-      } else if (roll < 0.062) {
-        // a sub goes under: time AND money, and the GMP does not help much.
-        // Pre-qualification is most of what stops this one, which is why the
-        // manager's multiplier reaches it where the GMP barely does.
-        const extra = Math.round(d.costTotal * rrange(s, 0.03, 0.09, "dev"));
-        const fromContingency = Math.min(Math.max(0, d.contingency - d.contingencyUsed), extra);
-        d.contingencyUsed += fromContingency;
-        const overrun = extra - fromContingency;
-        d.costTotal += overrun; d.hardCost += overrun; d.equityBudget += overrun;
-        const lateM = 2 + Math.round(rng(s, "dev") * 3);
-        d.deliverM += lateM;
-        syncDevCohorts(s, d);
-        d.events++;
-        d.setbackLog?.push({ m: s.month, kind: "sub", cost: extra, overrun, months: lateM });
-        s.news.unshift({
-          q: s.month, kind: "warn",
-          text: `Subcontractor default · ${rec.address} · ${money(extra)} to re-tender · delivery now ${monthLabel(d.deliverM)}.`,
-        });
-      }
+    // SITE RISK, month by month (siteRisk, the same draw a firm's job takes).
+    const ev = siteRisk(s, curve(t1), d.contract === "gmp", "dev");
+    if (ev?.kind === "change") {
+      const extra = Math.round(d.costTotal * ev.frac);
+      const fromContingency = Math.min(Math.max(0, d.contingency - d.contingencyUsed), extra);
+      d.contingencyUsed += fromContingency;
+      const overrun = extra - fromContingency;
+      d.costTotal += overrun;
+      d.hardCost += overrun;
+      d.equityBudget += overrun;
+      d.events++;
+      d.setbackLog?.push({ m: s.month, kind: "change", cost: extra, overrun });
+      s.news.unshift({
+        q: s.month, kind: overrun > 0 ? "warn" : "info",
+        text: overrun > 0
+          ? `Change orders at ${rec.address}: ${money(extra)}; ${money(overrun)} over contingency, funded by you.`
+          : `Change orders at ${rec.address}: ${money(extra)}, absorbed by the contingency.`,
+      });
+    } else if (ev?.kind === "delay") {
+      d.deliverM += ev.lateM;
+      syncDevCohorts(s, d);
+      d.events++;
+      d.setbackLog?.push({ m: s.month, kind: "delay", months: ev.lateM });
+      s.news.unshift({ q: s.month, kind: "warn", text: `Delay · ${rec.address} · weather and inspections · delivery now ${monthLabel(d.deliverM)}.` });
+    } else if (ev?.kind === "sub") {
+      const extra = Math.round(d.costTotal * ev.frac);
+      const fromContingency = Math.min(Math.max(0, d.contingency - d.contingencyUsed), extra);
+      d.contingencyUsed += fromContingency;
+      const overrun = extra - fromContingency;
+      d.costTotal += overrun; d.hardCost += overrun; d.equityBudget += overrun;
+      d.deliverM += ev.lateM;
+      syncDevCohorts(s, d);
+      d.events++;
+      d.setbackLog?.push({ m: s.month, kind: "sub", cost: extra, overrun, months: ev.lateM });
+      s.news.unshift({
+        q: s.month, kind: "warn",
+        text: `Subcontractor default · ${rec.address} · ${money(extra)} to re-tender · delivery now ${monthLabel(d.deliverM)}.`,
+      });
     }
 
     if (s.month >= d.deliverM) deliver(s, parcels, d, rec);
   }
+}
+
+/**
+ * SITE RISK, ONE MONTH OF IT, for any job in the ground — the player's and a
+ * firm's alike (playtest parity, 2026-12-12: a firm's job never had a change
+ * order, a weather delay or a failed sub, so the player alone ran this
+ * gauntlet). Each is rare; a two-year job runs it twenty-odd times, which is
+ * why schedules slip and budgets grow. Between 4% and 97% complete only. A
+ * guaranteed maximum price shields most change orders (the GC eats them) but
+ * not a sub's default. `frac` is of the job's whole cost.
+ */
+export function siteRisk(s: GameState, progress: number, gmp: boolean, ch: RngChannel): { kind: "change" | "delay" | "sub"; frac: number; lateM: number } | null {
+  if (!(progress > 0.04 && progress < 0.97)) return null;
+  const roll = rng(s, ch);
+  const gmpShield = gmp ? 0.35 : 1;   // the GC eats most of it
+  if (roll < 0.028 * gmpShield) return { kind: "change", frac: rrange(s, 0.015, 0.07, ch), lateM: 0 };
+  if (roll < 0.055) return { kind: "delay", frac: 0, lateM: 1 + Math.round(rng(s, ch)) };
+  if (roll < 0.062) {
+    // a sub goes under: time AND money, and the GMP does not help much.
+    // Pre-qualification is most of what stops this one, which is why the
+    // manager's multiplier reaches it where the GMP barely does.
+    const frac = rrange(s, 0.03, 0.09, ch);
+    return { kind: "sub", frac, lateM: 2 + Math.round(rng(s, ch) * 3) };
+  }
+  return null;
 }
 
 /**

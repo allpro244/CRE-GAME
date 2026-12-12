@@ -598,7 +598,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           title={h.loan ? "Everything borrowed against this deed. Cover is the last 12 months' NOI over a year of debt service; the mark on the bar is the lender's covenant." : "Nothing is borrowed against this deed."}
           sub={h.loan ? <>
             {debt.dscr !== null && debt.minDscr !== null && <>needs {debt.minDscr.toFixed(2)}× · </>}
-            {debt.ltv !== null && <>{pc0(debt.ltv)} LTV · </>}
+            {debt.ltv !== null && <span title={`Loan over the lender's own mark of ${usd(debt.lenderV ?? 0)}: the appraisal at closing, re-struck once a year. The Value card above is the value of record.`}>{pc0(debt.ltv)} LTV on the lender's {usd(debt.lenderV ?? 0)} mark · </span>}
             <span className={debt.monthsToMaturity !== null && debt.monthsToMaturity <= 12 ? "pf-warn" : ""}>due in {yrs(debt.monthsToMaturity ?? 0)}</span>
           </> : "lenders will quote on it"}>
           {h.loan && debt.dscr !== null && debt.minDscr !== null && (
@@ -1040,8 +1040,8 @@ function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameSta
               </div>
             )}
             {debt.ltv !== null && (
-              <div className="pf-gauge" title="Loan balance over today's appraisal.">
-                <div className="pf-gauge-top"><span>Loan to value</span><b className={debt.ltvTested && debt.maxLtv !== null && debt.ltv > debt.maxLtv ? "pf-bad" : ""}>{pc0(debt.ltv)}</b></div>
+              <div className="pf-gauge" title={`Loan balance over the lender's own mark of ${usd(debt.lenderV ?? 0)}: the appraisal at closing, re-struck once a year and smoothed as appraisers smooth. The Value card is the value of record, which can differ.`}>
+                <div className="pf-gauge-top"><span>Loan to value, lender's {usd(debt.lenderV ?? 0)} mark</span><b className={debt.ltvTested && debt.maxLtv !== null && debt.ltv > debt.maxLtv ? "pf-bad" : ""}>{pc0(debt.ltv)}</b></div>
                 <Meter v={debt.ltv} mark={debt.ltvTested ? debt.maxLtv : null} max={1} bad={debt.ltvTested && debt.maxLtv !== null && debt.ltv > debt.maxLtv} />
                 <div className="pf-gauge-sub">{debt.ltvTested && debt.maxLtv !== null
                   ? (debt.ltv <= debt.maxLtv ? `value can fall ${pc0(1 - debt.ltv / debt.maxLtv)} before the ${pc0(debt.maxLtv)} covenant` : `over the ${pc0(debt.maxLtv)} covenant`)

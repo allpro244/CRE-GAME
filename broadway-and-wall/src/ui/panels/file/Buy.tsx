@@ -1128,7 +1128,7 @@ function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; 
               title={q.principal <= 0 ? `${p.label}: no quote. ${p.blurb}` : `${p.blurb}\n${ltvCeilingWord(p)} · ${p.amortYears}-yr amort · ${Math.round(p.termM / 12)}-yr term${sp ? `\nStaying power: ${sp.word}. ${sp.why}` : ""}`}
               onClick={() => setProduct(p.id)}>
               <b>{p.label}</b>
-              <span>{q.principal > 0 ? `${q.ratePct.toFixed(2)}% · ${q.allInPct.toFixed(2)}% all in · ${Math.round(100 * q.principal / Math.max(1, offerPrice))}% LTV` : "won't quote"}</span>
+              <span>{q.principal > 0 ? `${q.ratePct.toFixed(2)}% · ${q.allInPct.toFixed(2)}% all in · ${Math.round(100 * q.principal / Math.max(1, offerPrice))}% of price` : "won't quote"}</span>
               {sp && sp.word !== "solid" && q.principal > 0 && <em className={sp.word === "at risk" ? "pf-bad" : "pf-warn"}>{sp.word}</em>}
             </button>
           );
@@ -1146,7 +1146,7 @@ function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; 
       {allNegLev && <div className="pf-fx-note pf-bad">Negative leverage on all lenders: cheapest {cheapest!.allInPct.toFixed(2)}% all-in vs {goingInPct.toFixed(2)}% going-in yield.{canCash ? " Defaulted to all cash." : ""}</div>}
       {max.principal > 0 && (
         <div className="pf-fin-lev">
-          <div className="pf-lever-line"><span>Leverage</span><b className="pf-mono">{principal > 0 ? `${usd(principal)} · ${((principal / Math.max(1, offerPrice)) * 100).toFixed(0)}% LTV` : "all cash"}</b></div>
+          <div className="pf-lever-line"><span>Leverage</span><b className="pf-mono">{principal > 0 ? `${usd(principal)} · ${((principal / Math.max(1, offerPrice)) * 100).toFixed(0)}% of price` : "all cash"}</b></div>
           <div className="pf-range-wrap"><input className="pf-range" type="range" min={0} max={1} step={0.02} value={lev} aria-label="Leverage" onChange={(e) => setLev(Number(e.target.value))} /></div>
           <div className="pf-fx-note">{max.ratePct}% coupon{coverWord ? ` · ${coverWord}` : ""}</div>
         </div>

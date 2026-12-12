@@ -3,6 +3,7 @@ import { useStore, type Page } from "@/state/store";
 import { monthLabel } from "@/engine/types";
 import { currentCity, currentSeed } from "@/state/city";
 import { locLimit, locRate } from "@/engine/credit";
+import { lineBasis } from "@/ui/panels/CreditLineDesk";
 import { availability } from "@/engine/space";
 import { derive, nwOf, standingOf } from "@/ui/derive";
 import { ordinal, type Standing } from "@/engine/standing";
@@ -152,6 +153,7 @@ export default function TopBar() {
         standing: null as Standing | null,
         dRank: 0,
         due: null as ReturnType<typeof nextDue>,
+        linePrev: null as number | null, lineWhy: "", monthOut: 0,
       };
     }
     const parcels = useStore.getState().parcels;
@@ -165,6 +167,15 @@ export default function TopBar() {
       derive(g, "topbar.firmCf", () => portfolioMonthlyCF(g, parcels!) - firmOverheadMonthly(g, parcels!), [parcels]);
     const cf = parcels ? firmCf(deferredGame) : 0;
     const line = parcels ? locLimit(deferredGame, parcels) : 0;
+    // WHAT MOVED THE LINE, AND WHEN IT IS SHORT (playtest M4). The limit on
+    // last month's snapshot, the test that binds now, and one month of what
+    // the firm must pay (G&A plus every mortgage and mezz payment): the tile
+    // is red only when what is left would not cover that month.
+    const linePrevOk = usablePrev(deferredGame, deferredPrev);
+    const linePrev = parcels && linePrevOk ? locLimit(linePrevOk, parcels) : null;
+    const lineWhy = parcels && (line > 0 || (deferredGame.loc?.balance ?? 0) > 0) ? lineBasis(deferredGame, parcels).long : "";
+    let monthOut = parcels ? firmOverheadMonthly(deferredGame, parcels) : 0;
+    for (const h of Object.values(deferredGame.holdings)) monthOut += (h.loan?.monthlyPmt ?? 0) + (h.mezz && h.mezz.balance > 0 ? h.mezz.monthlyPmt : 0);
     // Office availability vs twelve months ago — the tell that predicts real
     // rent falls (~93% in century windows). Direct cityVac sits on its
     // frictional floor for years in a shortage and would print 0.0 forever.
@@ -216,12 +227,12 @@ export default function TopBar() {
     const due = nextDue(deferredGame, parcels);
     return {
       standing, dRank, due,
-      nw, cf, occ, vacDpp, line, counts,
+      nw, cf, occ, vacDpp, line, counts, linePrev, lineWhy, monthOut,
       dNw, nwSpark, dCf, dCfSince, dRateBp,
     };
   }, [deferredGame, deferredPrev]);
   const {
-    nw, cf, occ, vacDpp, line, counts, dNw, dCf, dCfSince, dRateBp, standing, dRank, due,
+    nw, cf, occ, vacDpp, line, counts, linePrev, lineWhy, monthOut, dNw, dCf, dCfSince, dRateBp, standing, dRank, due,
   } = vitals;
 
   // WHICH TOWN IS NOT ASKED HERE ANY MORE. The island, the size and the
@@ -406,7 +417,11 @@ export default function TopBar() {
             {(line > 0 || (game.loc?.balance ?? 0) > 0) && (() => {
               const drawn = game.loc?.balance ?? 0;
               const left = Math.max(0, line - drawn);
-              const tight = line <= 0 || drawn > 0.6 * line;
+              // Red means act now: what is left would not carry one month of
+              // G&A and debt service. A line half drawn with a year of
+              // outgoings still in it is not an alarm.
+              const tight = left < monthOut;
+              const dLine = linePrev !== null ? line - linePrev : 0;
               // Drawn, the line costs money every month: show what it charges.
               const rate = locRate(game);
               return (
@@ -418,7 +433,7 @@ export default function TopBar() {
                   // 2026-12-07): the chip now says what it is before its number.
                   delta={drawn > 0 ? <span className={"tstat-of tstat-used" + (tight ? " neg" : "")}>· used {usd(drawn)} at {rate.toFixed(2)}%</span> : null}
                   onClick={() => setPage("debt", "Line of credit")}
-                  title={`Undrawn ${usd(left)} of ${usd(line)} revolver${drawn > 0 ? ` · ${usd(drawn)} drawn at ${rate.toFixed(2)}%` : ""}. Auto-draws on cash shortfall.`} />
+                  title={`Undrawn ${usd(left)} of ${usd(line)} revolver${drawn > 0 ? ` · ${usd(drawn)} drawn at ${rate.toFixed(2)}%` : ""}.${Math.abs(dLine) >= 1000 ? ` The limit ${dLine > 0 ? "rose" : "fell"} ${usd(Math.abs(dLine))} since last month.` : ""} ${lineWhy} One month of G&A and debt service is ${usd(monthOut)}${tight ? ", more than is left" : ""}. Auto-draws on cash shortfall.`} />
               );
             })()}
             {game.fund && !game.fund.settled && (

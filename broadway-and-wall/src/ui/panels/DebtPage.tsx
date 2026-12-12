@@ -6,7 +6,7 @@ import { useStore } from "@/state/store";
 import { CLASS_LABEL } from "@/data/types";
 import { monthLabel } from "@/engine/types";
 import { ownedHoldingValue, resolveRec, ownedContractNoiYr } from "@/engine/value";
-import { PRODUCTS, productById, payOffDue, rateCapCost, capStrikeFor, loanLender, dscr as loanDscr, ltv as loanLtv, statedLtv, ltvTested } from "@/engine/debt";
+import { PRODUCTS, productById, payOffDue, rateCapCost, capStrikeFor, loanLender, dscr as loanDscr, ltv as loanLtv, statedLtv, ltvTested, covenantNoiYr, lenderValue } from "@/engine/debt";
 import { fundableNow, locRate, spendable } from "@/engine/credit";
 import type { FacilityQuote } from "@/engine/facility";
 import { facilityQuotes, facilityMetrics, facilityStatus, facilityDrawTerms, pledgeable, pledged, releaseCost, allocatedAmount, FACILITY_MIN_ASSETS, RELEASE_PREMIUM } from "@/engine/facility";
@@ -151,9 +151,14 @@ export function DebtPage() {
   const agg = (() => {
     let bal = 0, wRate = 0, wam = 0, flo = 0, wall36 = 0, ds = 0, noi = 0, val = 0, recourseBal = 0;
     let ioBal = 0, n = 0;
-    for (const { h, v, noi: nn } of rows) {
+    // THE COVENANT'S OWN COVERAGE (playtest M3): the figure each loan is tested
+    // on is the last 12 months' NOI over its senior payment (`dscr`), not the
+    // in-place roll. Summed over the senior loans, it is what the lenders read.
+    let covNoi = 0, covDs = 0;
+    for (const { h, v, noi: nn, rec } of rows) {
       val += v; noi += nn;
       const l = h.loan;
+      if (l && rec && l.monthlyPmt > 0) { covNoi += covenantNoiYr(game, rec, h); covDs += l.monthlyPmt * 12; }
       const m = h.mezz && h.mezz.balance > 0 ? h.mezz : null;
       if (!l && !m) continue;
       if (l) {
@@ -211,6 +216,7 @@ export function DebtPage() {
       ltv: val > 0 ? total / val : 0,
       dscr: ds + consDs + locDs > 0 ? noi / (ds + consDs + locDs) : null,
       dy: total > 0 ? noi / total : null,
+      covDscr: covDs > 0 ? covNoi / covDs : null,
     };
   })();
 
@@ -254,8 +260,14 @@ export function DebtPage() {
       <div className="stat-strip">
         <Big label="Total debt" value={usd(agg.total)} />
         <Big label="Weighted coupon" value={agg.rate > 0 ? agg.rate.toFixed(2) + "%" : "—"} />
-        <Big label="Portfolio LTV" value={(agg.ltv * 100).toFixed(0) + "%"} warn={agg.ltv > 0.75} />
-        <Big label="Coverage" title="DSCR: NOI / annual debt service. Lenders want ≥ 1.25x." value={agg.dscr !== null ? agg.dscr.toFixed(2) + "x" : "—"} bad={agg.dscr !== null && agg.dscr < 1.25} />
+        <Big label="LTV on value of record" title="All debt (loans, mezz, construction and the line) over each deed's value of record: cost until its first January, the year's appraisal after. Each loan's covenant reads its lender's own mark instead; see the LTV column below." value={(agg.ltv * 100).toFixed(0) + "%"} warn={agg.ltv > 0.75} />
+        {agg.covDscr !== null ? (
+          <Big label="Coverage, covenant basis" title={`The covenant's figure: the last 12 months' NOI over a year of senior payments, the test each loan sits at the quarter end. On the in-place rent roll, over every payment including the line and construction: ${agg.dscr !== null ? agg.dscr.toFixed(2) + "×" : "—"}.`}
+            value={agg.covDscr.toFixed(2) + "×"} bad={agg.covDscr < 1.25}
+            why={agg.dscr !== null ? <span className="dim">· in place {agg.dscr.toFixed(2)}×</span> : undefined} />
+        ) : (
+          <Big label="Coverage, in place" title="In-place NOI over a year of every payment, the line and construction included. No senior loan is tested yet." value={agg.dscr !== null ? agg.dscr.toFixed(2) + "×" : "—"} bad={agg.dscr !== null && agg.dscr < 1.25} />
+        )}
         <Big label="Debt yield" title="NOI / loan balance. Lenders want ≥ 8%." value={agg.dy !== null ? (agg.dy * 100).toFixed(1) + "%" : "—"} bad={agg.dy !== null && agg.dy < 0.08} />
         <Big label="WAM" title="Weighted average maturity (years, by balance)." value={agg.wam > 0 ? agg.wam.toFixed(1) + " yrs" : "—"} warn={agg.wam > 0 && agg.wam < 3} />
       </div>
@@ -274,7 +286,7 @@ export function DebtPage() {
             <tr>
               <th>Building</th><th>Lender</th><th className="num">Balance</th><th className="num">Rate</th>
               <th className="num has-gloss" title="DSCR over the last 12 months: NOI over a year of payments / the loan's covenant minimum. Tested at each quarter end; below the minimum the loan is swept until two quarters pass.">DSCR / min</th>
-              <th className="num has-gloss" title="Loan-to-value today / the loan's covenant maximum.">LTV / max</th>
+              <th className="num has-gloss" title="The loan over its lender's own mark (the appraisal at closing, re-struck once a year and smoothed as appraisers smooth) / the covenant's maximum. Hover a figure for the mark.">LTV on lender's mark / max</th>
               <th>Matures</th><th className="num has-gloss" title="Months to the balloon.">Left</th>
               <th className="has-gloss" title="Covenant breach: cash flow trapped to principal until cured.">Sweep</th>
               <th className="has-gloss" title="Prepayment terms, and what paying off today costs on top of the balance.">Prepay</th><th></th>
@@ -312,12 +324,12 @@ export function DebtPage() {
                     <span className="dim"> / {l.minDSCR > 0 ? l.minDSCR.toFixed(2) : "—"}</span>
                   </td>
                   {ltvTested(l) ? (
-                    <td className="num">
+                    <td className="num" title={rec ? `${usd(l.balance)} over the lender's mark of ${usd(lenderValue(game, rec, h, parcels))}` : undefined}>
                       <span className={lv !== null && lv > l.maxLTV ? "neg" : ""}>{lv !== null ? (lv * 100).toFixed(0) + "%" : "—"}</span>
                       <span className="dim"> / {(l.maxLTV * 100).toFixed(0)}%</span>
                     </td>
                   ) : (
-                    <td className="num" title="No LTV test during the term on this paper — LTV is an origination test">
+                    <td className="num" title={`No LTV test during the term on this paper — LTV is an origination test.${rec ? ` ${usd(l.balance)} over the lender's mark of ${usd(lenderValue(game, rec, h, parcels))}.` : ""}`}>
                       <span>{lv !== null ? (lv * 100).toFixed(0) + "%" : "—"}</span>
                       <span className="dim"> / —</span>
                     </td>

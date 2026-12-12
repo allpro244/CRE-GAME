@@ -21,7 +21,7 @@ import { unitStatusByUse, useVacantSf, notReadySf, unlettableRemainderSf, avgUni
 import { currentAskPsfYr } from "@/engine/absorption";
 import { lookingFor, leaseOutlook, type LeaseOutlook } from "@/engine/streetRolls";
 import { uses as usesOf, dominantUse } from "@/engine/mix";
-import { dscr, ltv, ltvTested } from "@/engine/debt";
+import { dscr, ltv, ltvTested, lenderValue } from "@/engine/debt";
 import { taxAppealQuote } from "@/engine/tax";
 import { readMemo, type MemoRead } from "@/ui/panels/PropertyOverview";
 import { usd, sf } from "@/ui/format";
@@ -128,6 +128,8 @@ export interface DebtRead {
   balance: number; mezz: number; dsYr: number;
   dscr: number | null; minDscr: number | null;
   ltv: number | null; maxLtv: number | null; ltvTested: boolean;
+  /** The value the LTV is struck on: the lender's own mark (`lenderValue`), not the file's Value. */
+  lenderV: number | null;
   maturityM: number | null; monthsToMaturity: number | null;
   sweep: boolean;
 }
@@ -415,6 +417,7 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
     dsYr: ((loan?.monthlyPmt ?? 0) + (h.mezz?.monthlyPmt ?? 0)) * 12,
     dscr: d, minDscr: loan ? loan.minDSCR : null,
     ltv: l, maxLtv: loan ? loan.maxLTV : null, ltvTested: loan ? ltvTested(loan) : false,
+    lenderV: loan ? lenderValue(game, rec, h, parcels) : null,
     maturityM: loan ? loan.maturityM : null, monthsToMaturity: loan ? loan.maturityM - month : null,
     sweep: !!loan?.sweep,
   };
@@ -497,7 +500,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     out.push({
       key: "balloon", tone: debt.monthsToMaturity <= 3 ? "urgent" : "watch", verb: "Refinance",
       line: `${usd(debt.balance)} falls due ${monthLabel(debt.maturityM!)} (${debt.monthsToMaturity} mo)`,
-      why: debt.ltv !== null ? `Today: ${Math.round(debt.ltv * 100)}% loan to value${debt.dscr !== null ? ` · ${debt.dscr.toFixed(2)}× coverage` : ""}` : undefined,
+      why: debt.ltv !== null ? `Today: ${Math.round(debt.ltv * 100)}% loan to value on the lender's ${usd(debt.lenderV ?? 0)} mark${debt.dscr !== null ? ` · ${debt.dscr.toFixed(2)}× coverage` : ""}` : undefined,
       act: { kind: "desk", tab: "money", label: "See the lenders" },
     });
   }

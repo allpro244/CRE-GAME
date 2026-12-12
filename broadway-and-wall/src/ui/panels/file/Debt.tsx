@@ -57,7 +57,7 @@ function CapitalStack({ now, then }: { now: Stack; then?: Stack | null }) {
           {under && <i className="pf-stack-under" style={{ width: w(-eq) }}><span>under water {usd(-eq)}</span></i>}
           {s.limit != null && s.limit > 0 && <b className="pf-stack-limit" style={{ left: w(s.value * s.limit) }} title={`The lender's limit: ${pc(s.limit)} of value`} />}
         </div>
-        <span className="pf-stack-v">{s.value > 0 ? pc((s.senior + s.mezz) / s.value) : "—"} LTV</span>
+        <span className="pf-stack-v" title={`Debt over the lender's mark of ${usd(s.value)}: the appraisal at closing, re-struck once a year. The Value card is the value of record.`}>{s.value > 0 ? pc((s.senior + s.mezz) / s.value) : "—"} LTV</span>
       </div>
     );
   };
@@ -151,7 +151,7 @@ function LoanLever({ f, game }: P) {
     ...(h.mezz && h.mezz.balance > 0 ? [["Second loan", `${usd(h.mezz.balance)} at ${h.mezz.ratePct.toFixed(2)}% · ${h.mezz.holder ?? "Cordage"} · due ${monthLabel(h.mezz.maturityM)}`, true] as [string, ReactNode, boolean]] : []),
     ["Cover, last 12 months", d.dscr !== null ? `${x2(d.dscr)} · needs ${x2(l.minDSCR)}, tested each quarter end` : "—", d.dscr !== null && d.dscr < l.minDSCR],
     ...((() => { const c = covenantRead(f, game); return c ? [["Covenant", c.text, c.bad || c.close] as [string, ReactNode, boolean]] : []; })()),
-    ["LTV", d.ltv !== null ? (ltvTested(l) ? `${pc(d.ltv)} · limit ${pc(l.maxLTV)}` : `${pc(d.ltv)} · not tested`) : "—", d.ltv !== null && ltvTested(l) && d.ltv > l.maxLTV],
+    ["LTV, lender's mark", d.ltv !== null ? (ltvTested(l) ? `${pc(d.ltv)} of ${usd(d.lenderV ?? 0)} · limit ${pc(l.maxLTV)}` : `${pc(d.ltv)} of ${usd(d.lenderV ?? 0)} · not tested`) : "—", d.ltv !== null && ltvTested(l) && d.ltv > l.maxLTV],
     ...(l.cap ? [["Rate cap", `base rate held at ${l.cap.strike.toFixed(2)}% until ${monthLabel(l.cap.expiresM)}`] as [string, ReactNode]] : []),
   ];
   return (

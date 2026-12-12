@@ -1,0 +1,529 @@
+//! A firm's loan book on the city's record (rivalDebt.ts): the desks' room for
+//! a borrower (deskRoom, deskWithRoom, debt.ts nameLimit), who writes a loan
+//! (pickDesk on shopLoan: every open sheet's coupon to this borrower, its
+//! record priced, held to the runner-up's term sheet), a mortgage written
+//! (originateRow: one first mortgage a deed, syndicated past the desk's room,
+//! floaters capped at the table) and renewed (renewRow), what a loan costs at
+//! the table (streetLoanCost, originationCost), the corporate line (drawLine,
+//! addToLine), paying debt down (payDown), a deed leaving with its loan
+//! (dropDeed), what a sale retires (saleRelief), and the firm's debt re-summed
+//! (syncDebt).
+use crate::jsnum::{fixed, imul, max, min, round};
+use crate::state::types::*;
+use crate::state::{JsMap, JsNum};
+use super::{firmbills, pricing, quote};
+use super::quote::Product;
+use super::tables as T;
+
+/// rivalDebt.ts hash01: a deterministic 0..1 from a string (FNV-1a).
+pub fn hash01(s: &str) -> f64 {
+    let mut h: i32 = 2166136261u32 as i32;
+    for c in s.encode_utf16() { h ^= c as i32; h = imul(h, 16777619); }
+    ((h as u32) % 100000) as f64 / 100000.0
+}
+
+/// syncDebt: the firm's debt, its rows, its line and its jobs' loans.
+pub fn sync_debt(s: &mut GameState, i: usize) {
+    let id = s.rivals[i].id.clone();
+    let mut term = 0.0;
+    for x in firmbills::rows_of(s, &id) { term += x.balance.0; }
+    let jd = super::rivalbook::job_debt_of(s, &id);
+    let r = &mut s.rivals[i];
+    r.debt = JsNum(round(term + r.lineBal.map_or(0.0, |v| v.0) + jd));
+}
+
+/// debt.ts bumpFile on the firm's file at one desk, inside 0-100.
+pub fn bump_rival_rel(r: &mut Rival, lender: &str, amt: f64) {
+    let f = r.lenderRel.get_or_insert_with(JsMap::new);
+    let was = f.get(lender).map_or(20.0, |v| v.0);
+    f.set(lender, JsNum(max(0.0, min(100.0, was + amt))));
+}
+
+/// debt.ts noteLoanClosed: a loan closed, on the borrower's record (made if absent) and the town's.
+pub fn note_loan_closed(s: &mut GameState, rec: Option<CreditRecord>, term_m: f64) -> CreditRecord {
+    let mut r = rec.unwrap_or(CreditRecord { loans: JsNum(0.0), defaults: JsNum(0.0) });
+    r.loans = JsNum(r.loans.0 + 1.0);
+    let b = s.creditBook.get_or_insert_with(|| GameStateCreditBook { loans: JsNum(0.0), termM: JsNum(0.0), defaults: JsNum(0.0), resolved: JsNum(0.0), ead: JsNum(0.0), loss: JsNum(0.0) });
+    b.loans = JsNum(b.loans.0 + 1.0);
+    b.termM = JsNum(b.termM.0 + max(1.0, term_m));
+    r
+}
+
+fn single_name_cap(kind: LenderKind) -> f64 {
+    match kind { LenderKind::Bank => 0.12, LenderKind::Life => 0.30, LenderKind::Conduit => 0.30, _ => 0.35 }
+}
+/// debt.ts nameLimit: the most one desk may hold against one borrower.
+pub fn name_limit(l: &Lender) -> f64 {
+    if T::get(T::LENDER_PARENT, &l.name).is_some() { return f64::INFINITY; }
+    if l.kind == LenderKind::Bank { return T::LEGAL_LENDING_LIMIT * max(0.0, l.capital.0) / T::BANK_CRE_SHARE; }
+    max(0.0, l.book.0) * single_name_cap(l.kind)
+}
+fn target_capital(name: &str) -> f64 { T::get(T::LENDER_CAPITAL_RATIO, name).unwrap_or(0.1) }
+fn at_opening(s: &GameState, opening: bool) -> bool { opening || s.month.0 == 0.0 }
+fn room_of(l: &Lender, on_desk: f64, exposure: f64, opening: bool) -> f64 {
+    let name_room = name_limit(l) - exposure;
+    let room = if opening { l.book.0 * 0.75 - on_desk } else { l.capital.0 / max(0.01, target_capital(&l.name)) - l.book.0 };
+    min(name_room, room)
+}
+/// Each desk's street paper and this borrower's exposure to it: rows (not sold on), lines, and (exposure only) jobs.
+fn desk_sums(s: &GameState, obligor: &str, live_only: bool) -> Vec<(String, f64, f64)> {
+    let mut acc: Vec<(String, f64, f64)> = Vec::new();
+    for l in s.lenders.as_deref().unwrap_or(&[]) {
+        if live_only && l.failedM.is_some() { continue; }
+        if !acc.iter().any(|a| a.0 == l.name) { acc.push((l.name.clone(), 0.0, 0.0)); }
+    }
+    if let Some(ls) = s.cityLoans.as_ref() {
+        for (_, x) in ls.0.iter() {
+            if x.heldBy.is_some() { continue; }
+            let Some(a) = acc.iter_mut().find(|a| a.0 == x.lender) else { continue };
+            let v = x.balance.0 * x.share.map_or(1.0, |v| v.0);
+            a.1 += v;
+            if x.obligorId == obligor { a.2 += v; }
+        }
+    }
+    for r in &s.rivals {
+        let lb = r.lineBal.map_or(0.0, |v| v.0);
+        if lb > 0.0 {
+            let Some(bank) = r.lineBank.as_deref() else { continue };
+            let Some(a) = acc.iter_mut().find(|a| a.0 == bank) else { continue };
+            a.1 += lb;
+            if r.id == obligor { a.2 += lb; }
+        }
+    }
+    for j in s.cityJobs.as_deref().unwrap_or(&[]) {
+        if j.firmId.as_deref() != Some(obligor) { continue; }
+        let d = j.debt.map_or(0.0, |v| v.0);
+        if !(d != 0.0 && !d.is_nan()) { continue; }
+        let Some(lender) = j.lender.as_deref().filter(|x| !x.is_empty()) else { continue };
+        if let Some(a) = acc.iter_mut().find(|a| a.0 == lender) { a.2 += d; }
+    }
+    acc
+}
+/// deskWithRoom: some live desk would take `amount` more against this name.
+pub fn desk_with_room(s: &GameState, obligor: &str, amount: f64, opening: bool) -> bool {
+    let opening = at_opening(s, opening);
+    let acc = desk_sums(s, obligor, true);
+    if acc.is_empty() { return false; }
+    for l in s.lenders.as_deref().unwrap_or(&[]) {
+        if l.failedM.is_some() { continue; }
+        let a = acc.iter().find(|a| a.0 == l.name).unwrap();
+        if room_of(l, a.1, a.2, opening) >= amount { return true; }
+    }
+    false
+}
+/// deskRoom: what one desk still has room to lend this borrower.
+pub fn desk_room(s: &GameState, l: &Lender, obligor: &str, opening: bool) -> f64 {
+    if l.failedM.is_some() { return 0.0; }
+    let opening = at_opening(s, opening);
+    let (mut on_desk, mut exposure) = (0.0, 0.0);
+    if let Some(ls) = s.cityLoans.as_ref() {
+        for (_, x) in ls.0.iter() {
+            if x.lender != l.name || x.heldBy.is_some() { continue; }
+            let v = x.balance.0 * x.share.map_or(1.0, |v| v.0);
+            on_desk += v;
+            if x.obligorId == obligor { exposure += v; }
+        }
+    }
+    for r in &s.rivals {
+        let lb = r.lineBal.map_or(0.0, |v| v.0);
+        if r.lineBank.as_deref() == Some(l.name.as_str()) && lb > 0.0 { on_desk += lb; if r.id == obligor { exposure += lb; } }
+    }
+    for j in s.cityJobs.as_deref().unwrap_or(&[]) {
+        if j.firmId.as_deref() == Some(obligor) && j.lender.as_deref() == Some(l.name.as_str()) { exposure += j.debt.map_or(0.0, |v| v.0); }
+    }
+    room_of(l, on_desk, exposure, opening)
+}
+/// deskRooms: every desk's room for this borrower, off one walk.
+fn desk_rooms(s: &GameState, obligor: &str, opening: bool) -> Vec<f64> {
+    let opening = at_opening(s, opening);
+    let acc = desk_sums(s, obligor, false);
+    s.lenders.as_deref().unwrap_or(&[]).iter().map(|l| {
+        if l.failedM.is_some() { return 0.0; }
+        let a = acc.iter().find(|a| a.0 == l.name).unwrap();
+        room_of(l, a.1, a.2, opening)
+    }).collect()
+}
+
+/// debt.ts relDiscountAt: the borrower's own record on one sheet (none on window paper, the private sheet or mezz).
+pub fn rel_discount_at(s: &GameState, p: &Product, rec: Option<&CreditRecord>) -> f64 {
+    if p.window || p.id == "cordage" || p.id == "mezz" { return 0.0; }
+    let v = super::bidder::record_spread(s, rec);
+    if v == 0.0 { 0.0 } else { -v }
+}
+
+/// What a firm asks the desks for.
+#[derive(Clone, Copy, Default)]
+pub struct Ask<'a> { pub klass: Option<&'a str>, pub stab: Option<f64>, pub condition: Option<&'a str>, pub opening: bool, pub record: bool }
+/// The desk that writes a loan, its coupon, term and sheet.
+#[derive(Clone, Debug)]
+pub struct Origination { pub lender: String, pub rate_pct: f64, pub term_m: f64, pub product: String }
+
+/// rivalDebt.ts pickDesk (on shopLoan): the cheapest desk that writes the whole amount with room for it,
+/// held to the runner-up's term sheet; else the one quoting most with room; else the roomiest.
+pub fn pick_desk(s: &mut GameState, obligor: &str, amount: f64, value: f64, noi_yr: f64, o: Ask, credit: Option<&CreditRecord>) -> Origination {
+    struct C { lender: &'static str, product: &'static str, rate_pct: f64, term_m: f64, principal: f64, room: f64, writes: bool }
+    let rooms = desk_rooms(s, obligor, o.opening);
+    let lenders: Vec<String> = s.lenders.as_deref().unwrap_or(&[]).iter().map(|l| l.name.clone()).collect();
+    let room_by = |name: &str| lenders.iter().position(|n| n == name).map_or(f64::NAN, |i| rooms[i]);
+    let file_off = |s: &GameState, product: &str| quote::product_by_id(product).map_or(0.0, |p| rel_discount_at(s, &p, credit));
+    let st: &GameState = s;
+    let offers: Vec<C> = quote::desk_quotes(st, value, noi_yr, o.klass, o.stab, o.condition).into_iter().map(|c| {
+        let take = min(amount, c.principal);
+        let base = if value > 0.0 && take < c.principal * 0.995 {
+            min(c.rate_pct, super::dealview::street_rate_at(st, &quote::product_by_id(c.product).unwrap(), take / value, o.klass))
+        } else { c.rate_pct };
+        let rate_pct = max(0.05, base - file_off(st, c.product));
+        let room = room_by(c.lender);
+        C { lender: c.lender, product: c.product, rate_pct, term_m: c.term_m, principal: c.principal, room, writes: c.principal >= amount * 0.98 && room >= amount }
+    }).collect();
+    let mut writers: Vec<&C> = offers.iter().filter(|c| c.writes).collect();
+    writers.sort_by(|a, b| a.rate_pct.partial_cmp(&b.rate_pct).unwrap_or(std::cmp::Ordering::Equal));
+    if let Some(best) = writers.first() {
+        let contest = |c: &C| quote::Contest { lender: c.lender, product: c.product, rate_pct: c.rate_pct, principal: c.principal, room: Some(c.room) };
+        let ws: Vec<quote::Contest> = writers.iter().map(|c| contest(c)).collect();
+        let won = quote::Contest { rate_pct: quote::matched_rate(st, &contest(best), &ws, amount, value, o.klass), ..contest(best) };
+        let out = Origination { lender: won.lender.to_string(), rate_pct: won.rate_pct, term_m: best.term_m, product: won.product.to_string() };
+        if o.record {
+            let all: Vec<quote::Contest> = offers.iter().map(|c| contest(c)).collect();
+            quote::note_competition(s, &won, &all, amount, value, o.klass);
+        }
+        return out;
+    }
+    let of = |c: &C| Origination { lender: c.lender.to_string(), rate_pct: c.rate_pct, term_m: c.term_m, product: c.product.to_string() };
+    let mut roomy: Vec<&C> = offers.iter().filter(|c| c.room >= amount).collect();
+    roomy.sort_by(|a, b| b.principal.partial_cmp(&a.principal).unwrap_or(std::cmp::Ordering::Equal));
+    if let Some(c) = roomy.first() { return of(c); }
+    if !offers.is_empty() {
+        let mut cs: Vec<&C> = offers.iter().collect();
+        cs.sort_by(|a, b| b.room.partial_cmp(&a.room).unwrap_or(std::cmp::Ordering::Equal));
+        return of(cs[0]);
+    }
+    // every window shut: the desk with the most room, at the street's coupon for its benchmark
+    let ls = s.lenders.as_deref().unwrap_or(&[]);
+    let mut live: Vec<(usize, &Lender)> = ls.iter().enumerate().filter(|(_, l)| l.failedM.is_none() && l.kind != LenderKind::Fund).collect();
+    live.sort_by(|a, b| rooms[b.0].partial_cmp(&rooms[a.0]).unwrap_or(std::cmp::Ordering::Equal));
+    let best = live.first().map(|x| x.1);
+    let fallback = quote::product_by_id(if noi_yr > 0.0 { "harbor" } else { "land" }).unwrap();
+    let lender = best.map_or(fallback.lender.to_string(), |l| l.name.clone());
+    let spread = match best { Some(l) => pricing::live_spread(&pricing::desk_px_of(s, &l.name), "income", None), None => quote::product_spread(s, &fallback, None, None) };
+    Origination { rate_pct: max(0.05, pricing::bank_rate_pct(s.econ.indexRate.0, spread, 0.0, 0.0, 0.0) - file_off(s, fallback.id)), lender, term_m: fallback.term_m, product: fallback.id.to_string() }
+}
+
+fn points_of(p: Option<&Product>) -> f64 { p.and_then(|p| T::get(T::PRODUCT_POINTS, p.id)).unwrap_or(0.0) }
+/// amortize.ts capPremiumOn: a rate cap's premium on a notional.
+pub fn cap_premium_on(notional: f64) -> f64 { round(notional * T::CAP_PREMIUM_PCT) }
+/// streetLoanCost / productCost: the points on what is borrowed, the refinance fee, a floater's cap.
+pub fn product_cost(product: Option<&str>, borrowed: f64, refi_balance: f64) -> f64 {
+    let p = quote::product_by_id(product.unwrap_or("harbor"));
+    let base = max(borrowed, refi_balance);
+    round(borrowed * points_of(p.as_ref()) + refi_balance * T::REFI_FEE) + if p.is_some_and(|p| p.floating) { cap_premium_on(base) } else { 0.0 }
+}
+
+/// originateRow: a first mortgage on the deed (a refinancing of any loan of the firm's already on it).
+pub fn originate_row(s: &mut GameState, i: usize, bbl: &str, amount: f64, value: f64, noi_yr: f64, o: Ask, backdate: bool) -> bool {
+    let amount = round(amount);
+    if !(amount > 0.0) { return false; }
+    if s.cityLoans.is_none() { s.cityLoans = Some(JsMap::new()); }
+    let id = s.rivals[i].id.clone();
+    let old = s.cityLoans.as_ref().unwrap().get(bbl).cloned();
+    let prior = old.as_ref().filter(|x| x.obligorId == id).map_or(0.0, |x| x.balance.0);
+    let total = prior + amount;
+    let credit = s.rivals[i].creditRec.clone();
+    let d = pick_desk(s, &id, total, max(value, total), noi_yr, Ask { record: !o.opening && !backdate, ..o }, credit.as_ref());
+    let origin_m = if backdate { s.month.0 - round(hash01(&format!("{bbl}:{id}")) * max(1.0, d.term_m - 6.0)) } else { s.month.0 };
+    let mut row = CityLoan {
+        modM: None, dflt: None, bbl: bbl.to_string(), lender: d.lender.clone(), obligorId: id.clone(), balance: JsNum(total),
+        ratePct: JsNum(fixed(d.rate_pct, 2)), originM: JsNum(origin_m), maturityM: JsNum(origin_m + d.term_m),
+        origValue: JsNum(round(max(value, 1.0))), klass: o.klass.map(|k| k.to_string()).or(old.as_ref().map(|x| x.klass.clone())).unwrap_or_else(|| "land".into()),
+        status: CityLoanStatus::Current, product: Some(d.product.clone()), arrearsMs: None, heldBy: None, spread: None, cap: None, whyId: None,
+        covTrip: None, cleanQs: None, share: None,
+    };
+    if !o.opening {
+        if let Some(l) = s.lenders.as_deref().unwrap_or(&[]).iter().find(|x| x.name == d.lender) {
+            let room = desk_room(s, l, &id, false) + old.as_ref().filter(|x| x.lender == l.name).map_or(0.0, |x| x.balance.0 * x.share.map_or(1.0, |v| v.0));
+            if room < total { row.share = Some(JsNum(fixed(max(0.05, min(1.0, room / total)), 4))); }
+        }
+    }
+    if quote::product_by_id(&d.product).is_some_and(|p| p.floating) {
+        let idx = pricing::short_index_of(&s.econ);
+        row.spread = Some(JsNum(fixed(row.ratePct.0 - idx, 2)));
+        row.cap = Some(CityLoanCap { strike: JsNum(fixed(idx + 1.0, 2)), expiresM: JsNum(origin_m + min(d.term_m, T::CAP_TERM_M)) });
+    }
+    let lender = row.lender.clone();
+    s.cityLoans.as_mut().unwrap().set(bbl, row);
+    sync_debt(s, i);
+    bump_rival_rel(&mut s.rivals[i], &lender, 2.0);
+    let rec = s.rivals[i].creditRec.take();
+    s.rivals[i].creditRec = Some(note_loan_closed(s, rec, d.term_m));
+    true
+}
+
+/// originationCost: what a new loan will cost at the table, asked before it is written.
+pub fn origination_cost(s: &mut GameState, i: usize, bbl: &str, borrowed: f64, value: f64, noi_yr: f64, o: Ask) -> f64 {
+    let amount = round(borrowed);
+    if !(amount > 0.0) { return 0.0; }
+    let r = &s.rivals[i];
+    let id = r.id.clone();
+    let credit = r.creditRec.clone();
+    let prior = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == id).map_or(0.0, |x| x.balance.0);
+    let total = prior + amount;
+    let d = pick_desk(s, &id, total, max(value, total), noi_yr, Ask { record: false, opening: false, ..o }, credit.as_ref());
+    product_cost(Some(&d.product), borrowed, 0.0)
+}
+
+/// renewRow: the balloon rolled onto whichever desk clears it cheapest today; returns the fee the caller pays.
+pub fn renew_row(s: &mut GameState, i: usize, bbl: &str, value: f64, noi_yr: f64, stab: Option<f64>, condition: Option<&str>) -> f64 {
+    let id = s.rivals[i].id.clone();
+    let Some(x) = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == id).cloned() else { return 0.0 };
+    let bal = x.balance.0;
+    s.cityLoans.as_mut().unwrap().remove(bbl);
+    if !originate_row(s, i, bbl, bal, value, noi_yr, Ask { klass: Some(&x.klass), stab, condition, opening: false, record: false }, false) { return 0.0; }
+    let row = s.cityLoans.as_mut().unwrap().get_mut(bbl).unwrap();
+    row.arrearsMs = x.arrearsMs;
+    let p = quote::product_by_id(row.product.as_deref().unwrap_or("harbor"));
+    round(bal * (T::REFI_FEE + points_of(p.as_ref()))) + if p.is_some_and(|p| p.floating) { cap_premium_on(bal) } else { 0.0 }
+}
+
+fn pin_line(s: &mut GameState, i: usize) {
+    let r = &s.rivals[i];
+    if r.lineBank.is_none() || r.lineBal.map_or(0.0, |v| v.0) <= 0.0 {
+        let name = firmbills::line_bank_of(s, r).map(|l| l.name.clone());
+        if let Some(n) = name { s.rivals[i].lineBank = Some(n); }
+    }
+}
+/// drawLine: cash in, balance up, at the firm's bank.
+pub fn draw_line(s: &mut GameState, i: usize, draw: f64) {
+    let draw = round(draw);
+    if !(draw > 0.0) { return; }
+    pin_line(s, i);
+    let r = &mut s.rivals[i];
+    r.lineBal = Some(JsNum(r.lineBal.map_or(0.0, |v| v.0) + draw));
+    r.revolver = Some(JsNum(r.revolver.map_or(0.0, |v| v.0) + draw));
+    r.cash = JsNum(r.cash.0 + draw);
+    sync_debt(s, i);
+}
+/// addToLine: debt with no cash and no deed behind it, owed on the line.
+pub fn add_to_line(s: &mut GameState, i: usize, amt: f64) {
+    let amt = round(amt);
+    if !(amt > 0.0) { return; }
+    pin_line(s, i);
+    let r = &mut s.rivals[i];
+    r.lineBal = Some(JsNum(r.lineBal.map_or(0.0, |v| v.0) + amt));
+    sync_debt(s, i);
+}
+/// payDown: the line first, then the mortgages, dearest coupon first; returns what was repaid.
+pub fn pay_down(s: &mut GameState, i: usize, amt: f64) -> f64 {
+    let mut left = round(amt);
+    if !(left > 0.0) { return 0.0; }
+    let r = &mut s.rivals[i];
+    let lb = r.lineBal.map_or(0.0, |v| v.0);
+    let from_line = min(left, lb);
+    r.lineBal = Some(JsNum(lb - from_line));
+    left -= from_line;
+    if left > 0.0 {
+        let id = r.id.clone();
+        let mut keys: Vec<(String, f64)> = s.cityLoans.as_ref().map_or(Vec::new(), |l| l.0.iter().filter(|(_, x)| x.obligorId == id).map(|(k, x)| (k.clone(), x.ratePct.0)).collect());
+        keys.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        for (k, _) in keys {
+            if left <= 0.0 { break; }
+            let l = s.cityLoans.as_mut().unwrap();
+            let x = l.get_mut(&k).unwrap();
+            let take = min(left, x.balance.0);
+            x.balance = JsNum(x.balance.0 - take);
+            left -= take;
+            if x.balance.0 <= 0.0 { let b = x.bbl.clone(); l.remove(&b); }
+        }
+    }
+    sync_debt(s, i);
+    round(amt) - left
+}
+/// dropDeed: the deed leaves with its loan; returns what the row was.
+pub fn drop_deed(s: &mut GameState, i: usize, bbl: &str) -> f64 {
+    let id = s.rivals[i].id.clone();
+    let x = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == id).map(|x| x.balance.0);
+    let Some(bal) = x else { sync_debt(s, i); return 0.0 };
+    s.cityLoans.as_mut().unwrap().remove(bbl);
+    sync_debt(s, i);
+    bal
+}
+/// saleRelief: what a sale at `price` retires: the row, then the line from what is left after the seller's costs.
+pub fn sale_relief(s: &GameState, r: &Rival, bbl: &str, price: f64, keep: f64) -> f64 {
+    let row = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == r.id).map_or(0.0, |x| x.balance.0);
+    let after = max(0.0, price - row - max(0.0, keep));
+    min(price, row) + min(after, r.lineBal.map_or(0.0, |v| v.0))
+}
+
+/// debt.ts bridgeDesk: a desk that writes a bridge sheet.
+pub fn bridge_desk(lender: &str) -> bool { quote::products().any(|p| p.bridge && p.lender == lender) }
+fn credit_book(s: &mut GameState) -> &mut GameStateCreditBook {
+    s.creditBook.get_or_insert_with(|| GameStateCreditBook { loans: JsNum(0.0), termM: JsNum(0.0), defaults: JsNum(0.0), resolved: JsNum(0.0), ead: JsNum(0.0), loss: JsNum(0.0) })
+}
+/// debt.ts noteLoanDefault: once until it cures, on the loan's flag, the borrower's record and the town's.
+pub fn note_loan_default(s: &mut GameState, rec: Option<CreditRecord>, dflt: &mut Option<bool>) -> Option<CreditRecord> {
+    if *dflt == Some(true) { return rec; }
+    *dflt = Some(true);
+    let mut r = rec.unwrap_or(CreditRecord { loans: JsNum(0.0), defaults: JsNum(0.0) });
+    r.defaults = JsNum(r.defaults.0 + 1.0);
+    let b = credit_book(s);
+    b.defaults = JsNum(b.defaults.0 + 1.0);
+    Some(r)
+}
+/// debt.ts noteResolved: a default resolved, at a loss or cured.
+pub fn note_resolved(s: &mut GameState, rec: Option<CreditRecord>, dflt: &mut Option<bool>, ead: f64, loss: f64, cure: bool) -> Option<CreditRecord> {
+    let r = if !cure { note_loan_default(s, rec, dflt) } else if *dflt != Some(true) { return rec; } else { *dflt = None; rec };
+    if !(ead > 0.0) { return r; }
+    let b = credit_book(s);
+    b.resolved = JsNum(b.resolved.0 + 1.0);
+    b.ead = JsNum(b.ead.0 + ead);
+    b.loss = JsNum(b.loss.0 + max(0.0, min(ead, loss)));
+    r
+}
+fn usd_short(n: f64) -> String { if n >= 1e6 { super::demand::money(n) } else { format!("${}k", crate::fmt::number_to_string(round(n / 1000.0))) } }
+/// Who a loss is charged on (lenders.ts chargeLenderLoss `who`).
+pub struct Who { pub borrower: String, pub id: Option<String>, pub bbl: Option<String>, pub cls: LossClass, pub how: Option<String>, pub why: Option<f64> }
+/// lenders.ts chargeLenderLoss: the desk's capital, its charge-offs, its loss experience and its statement.
+pub fn charge_lender_loss(s: &mut GameState, lender: &str, loss: f64, who: Option<Who>) {
+    let month = s.month;
+    let Some(li) = s.lenders.as_ref().and_then(|ls| ls.iter().position(|l| l.name == lender)) else { return };
+    if loss <= 0.0 { return; }
+    let (lid, lname, cls) = {
+        let l = &mut s.lenders.as_mut().unwrap()[li];
+        let borne = if l.kind == LenderKind::Conduit { max(0.0, min(loss, l.capital.0)) } else { loss };
+        l.capital = JsNum(round(l.capital.0 - if l.kind == LenderKind::Bank { borne * T::BANK_CRE_SHARE } else { borne }));
+        l.chargeOffsYr = JsNum(l.chargeOffsYr.0 + loss);
+        l.chargeOffsTotal = JsNum(l.chargeOffsTotal.0 + loss);
+        if who.as_ref().is_none_or(|w| w.id.as_deref() == Some("player")) { l.yours = JsNum(max(0.0, l.yours.0 - loss)); }
+        let cls = who.as_ref().map_or(LossClass::Income, |w| w.cls);
+        let m = l.lossM.get_or_insert_with(JsMap::new);
+        let was = m.get(cls.as_str()).map_or(0.0, |v| v.0);
+        m.set(cls.as_str(), JsNum(was + borne));
+        l.lossLog.get_or_insert_with(Vec::new).insert(0, LossEntry {
+            m: month, borrower: who.as_ref().map_or("unattributed".into(), |w| w.borrower.clone()), id: who.as_ref().and_then(|w| w.id.clone()),
+            bbl: who.as_ref().and_then(|w| w.bbl.clone()), cls, amount: JsNum(round(loss)), how: who.as_ref().and_then(|w| w.how.clone()),
+        });
+        (l.id.clone(), l.name.clone(), cls)
+    };
+    let _ = cls;
+    if let Some(w) = who {
+        let mut n = JsMap::new();
+        n.set("loss", JsNum(round(loss)));
+        let t = format!("{} charges off {} on {}{}", lname, usd_short(loss), w.borrower, w.how.as_ref().map_or(String::new(), |h| format!(" ({h})")));
+        let ev = super::why::Ev { k: "bank.chargeoff".into(), a: Some(WhyEventA::Bank), aid: Some(lid), name: Some(lname), bbl: w.bbl.clone(), n: Some(n), t, m: None };
+        let id = super::why::why(s, ev, &[w.why]);
+        s.lenders.as_mut().unwrap()[li].lossWhy = Some(JsNum(id));
+    }
+    let l = &mut s.lenders.as_mut().unwrap()[li];
+    if let Some(log) = l.lossLog.as_mut() { if log.len() > 40 { log.truncate(40); } }
+}
+
+/// settleSale: the closing table: the deed's mortgage off the price (a shortfall to the line on land, a
+/// charge-off on income paper), the line from what is left; returns the debt retired.
+pub fn settle_sale(s: &mut GameState, i: usize, bbl: &str, price: f64, keep: f64) -> f64 {
+    let relief = sale_relief(s, &s.rivals[i], bbl, price, keep);
+    let id = s.rivals[i].id.clone();
+    let row = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == id).cloned();
+    if let Some(mut row) = row.clone() {
+        s.cityLoans.as_mut().unwrap().remove(bbl);
+        let share = row.share.map_or(1.0, |v| v.0);
+        if row.balance.0 > price {
+            if row.klass == "land" { add_to_line(s, i, row.balance.0 - price); }
+            else {
+                let loss = round((row.balance.0 - price) * share);
+                let name = s.rivals[i].name.clone();
+                charge_lender_loss(s, &row.lender, loss, Some(Who { borrower: name, id: Some(id.clone()), bbl: Some(bbl.to_string()), cls: LossClass::Income, how: Some("short sale".into()), why: None }));
+                let rec = s.rivals[i].creditRec.take();
+                s.rivals[i].creditRec = note_resolved(s, rec, &mut row.dflt, row.balance.0 * share, loss, false);
+            }
+        } else if row.dflt == Some(true) {
+            let rec = s.rivals[i].creditRec.take();
+            s.rivals[i].creditRec = note_resolved(s, rec, &mut row.dflt, row.balance.0 * share, 0.0, true);
+        }
+    }
+    let from_line = relief - min(price, row.as_ref().map_or(0.0, |x| x.balance.0));
+    let r = &mut s.rivals[i];
+    r.lineBal = Some(JsNum(max(0.0, r.lineBal.map_or(0.0, |v| v.0) - from_line)));
+    sync_debt(s, i);
+    relief
+}
+
+/// markPayments: which loans went unpaid this month (the shortfall falls on the rows whose own income
+/// covers least of their own service), their status, the record's defaults and cures, and the desk files.
+pub fn mark_payments(s: &mut GameState, i: usize, shortfall: f64, by_row: &[(String, f64)], noi_of: &dyn Fn(&str) -> f64, extended: &dyn Fn(&str) -> bool) {
+    let id = s.rivals[i].id.clone();
+    let keys: Vec<String> = s.cityLoans.as_ref().map_or(Vec::new(), |l| l.0.iter().filter(|(_, x)| x.obligorId == id).map(|(k, _)| k.clone()).collect());
+    let svc_of = |b: &str| by_row.iter().find(|x| x.0 == b).map(|x| x.1);
+    let cover = |b: &str| noi_of(b) / 12.0 / max(1.0, svc_of(b).unwrap_or(1.0));
+    let mut missed: Vec<String> = Vec::new();
+    if shortfall > 0.0 {
+        let mut left = shortfall;
+        let mut order: Vec<(String, f64)> = keys.iter().map(|k| { let b = s.cityLoans.as_ref().unwrap().get(k).unwrap().bbl.clone(); let c = cover(&b); (b, c) }).collect();
+        order.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        for (b, _) in order {
+            if left <= 0.0 { break; }
+            left -= svc_of(&b).unwrap_or(0.0);
+            missed.push(b);
+        }
+    }
+    for k in keys {
+        let x = s.cityLoans.as_ref().unwrap().get(&k).unwrap().clone();
+        let is_missed = missed.contains(&x.bbl);
+        let mut why_id = x.whyId;
+        if is_missed && !(x.arrearsMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan())) {
+            let svc = svc_of(&x.bbl).unwrap_or(0.0);
+            let r = &s.rivals[i];
+            let noi = noi_of(&x.bbl);
+            let mut n = JsMap::new();
+            n.set("owedMo", JsNum(round(svc)));
+            n.set("buildingNoiMo", JsNum(round(noi / 12.0)));
+            n.set("firmShortMo", JsNum(round(shortfall)));
+            n.set("balance", JsNum(round(x.balance.0)));
+            n.set("lineBal", JsNum(round(r.lineBal.map_or(0.0, |v| v.0))));
+            let nts = crate::fmt::number_to_string;
+            let t = format!("{} missed its payment to {} · the building pays ${}k/mo against ${}k/mo owed · the firm was ${}k short after its line",
+                r.name, x.lender, nts(round(noi / 12.0 / 1000.0)), nts(round(svc / 1000.0)), nts(round(shortfall / 1000.0)));
+            let ev = super::why::Ev { k: "loan.default".into(), a: Some(WhyEventA::Rival), aid: Some(r.id.clone()), name: Some(r.name.clone()), bbl: Some(x.bbl.clone()), n: Some(n), t, m: None };
+            why_id = Some(JsNum(super::why::why(s, ev, &[])));
+        }
+        let was = x.arrearsMs.map_or(0.0, |v| v.0);
+        let arrears = if is_missed { was + 1.0 } else { 0.0 };
+        let watch = extended(&x.bbl) || (x.klass != "land" && !bridge_desk(&x.lender) && cover(&x.bbl) < 1.0);
+        let mut dflt = x.dflt;
+        if arrears >= T::DEFAULT_DPD_M {
+            let rec = s.rivals[i].creditRec.take();
+            s.rivals[i].creditRec = note_loan_default(s, rec, &mut dflt);
+        } else if arrears == 0.0 && dflt == Some(true) {
+            let rec = s.rivals[i].creditRec.take();
+            s.rivals[i].creditRec = note_resolved(s, rec, &mut dflt, x.balance.0 * x.share.map_or(1.0, |v| v.0), 0.0, true);
+        }
+        {
+            let row = s.cityLoans.as_mut().unwrap().get_mut(&k).unwrap();
+            row.whyId = why_id;
+            row.arrearsMs = Some(JsNum(arrears));
+            row.status = if arrears >= 1.0 { CityLoanStatus::Workout } else if watch { CityLoanStatus::Watch } else { CityLoanStatus::Current };
+            row.dflt = dflt;
+        }
+        if x.heldBy.is_none() { file_events(s, i, &k, was, watch); }
+    }
+}
+/// fileEvents: the desk's file on the player's events, by the player's amounts.
+fn file_events(s: &mut GameState, i: usize, k: &str, was: f64, watch: bool) {
+    let month = s.month.0;
+    let x = s.cityLoans.as_mut().unwrap().get_mut(k).unwrap();
+    let lender = x.lender.clone();
+    let a = x.arrearsMs.map_or(0.0, |v| v.0);
+    let mut bumps: Vec<f64> = Vec::new();
+    if a == 3.0 && was < 3.0 { bumps.push(-6.0); } else if a == 0.0 && was >= 3.0 { bumps.push(4.0); }
+    if month % 3.0 == 2.0 {
+        if watch {
+            if x.covTrip != Some(true) { bumps.push(-3.0); x.covTrip = Some(true); }
+            x.cleanQs = Some(JsNum(0.0));
+        } else if x.covTrip == Some(true) {
+            let c = x.cleanQs.map_or(0.0, |v| v.0) + 1.0;
+            x.cleanQs = Some(JsNum(c));
+            bumps.push(0.1);
+            if c >= 2.0 { x.covTrip = None; x.cleanQs = None; }
+        }
+    }
+    if x.covTrip != Some(true) && month % 12.0 == 0.0 { bumps.push(0.6); }
+    for b in bumps { bump_rival_rel(&mut s.rivals[i], &lender, b); }
+}

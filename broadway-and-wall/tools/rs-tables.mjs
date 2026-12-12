@@ -250,6 +250,13 @@ const TABLES = [
   ["STICKY", E.LENDERS_K.STICKY],
   ["DE_NOVO_CAPITAL", E.LENDERS_K.DE_NOVO_CAPITAL],
   ["BANK_CRE_SHARE", E.BANK_CRE_SHARE],
+  // debt.ts / amortize.ts: a desk's legal limit, the table's fees and a floater's cap (rivalDebt.ts originateRow, streetLoanCost)
+  ["LEGAL_LENDING_LIMIT", E.LEGAL_LENDING_LIMIT],
+  ["REFI_FEE", E.REFI_FEE],
+  ["CAP_PREMIUM_PCT", E.CAP_PREMIUM_PCT],
+  ["CAP_TERM_M", E.CAP_TERM_M],
+  ["DEFAULT_DPD_M", E.DEFAULT_DPD_M],
+  ["PRODUCT_POINTS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.points ?? 0]))],
   ["BILL_FUNDS_GAP_PCT", E.BILL_FUNDS_GAP_PCT],
   // the firms' bills (rivals.ts billsOf): the deposit and sweep yields, the planning team's wage, the income tax, the refinancing lead
   ["MMF_EXPENSE_PCT", E.MMF_EXPENSE_PCT],

@@ -271,8 +271,17 @@ function lineBase(s: GameState, parcels: ParcelTable): { gav: number; debt: numb
  * This is the single most important thing a levered owner has to survive, and
  * without it the whole game had no way to lose.
  */
+/**
+ * The line's three sizes, for the screen (playtest M4): `room` under the
+ * leverage covenant, `serviceable` what income after the mortgages carries,
+ * `floor` the share of equity the relationship floor guarantees. The limit is
+ * the lesser of the first two or the floor, whichever is greater; `binding`
+ * names which of them set it.
+ */
+export interface LineSizes { room: number; serviceable: number; floor: number; floorShare: number }
 function lineSizing(s: GameState, parcels: ParcelTable): {
   gav: number; debt: number; lev: number; cut: number; limit: number; binding: "leverage" | "coverage" | "receiver" | "equity";
+  sizes: LineSizes | null;
 } {
   // THE LINE IS SIZED AT ITS ANNUAL REVIEW (2026-11-11). A bank re-underwrites
   // a corporate revolver's borrowing base once a year off the financials it is
@@ -309,7 +318,7 @@ function lineSizing(s: GameState, parcels: ParcelTable): {
   const lev = LOC_LTV;
   const k = Math.min(1, cut);
   if (bank?.failedM !== undefined) {
-    return { gav: b.gav, debt: b.debt, lev, cut: k, limit: Math.max(0, Math.round(s.loc?.balance ?? 0)), binding: "receiver" };
+    return { gav: b.gav, debt: b.debt, lev, cut: k, limit: Math.max(0, Math.round(s.loc?.balance ?? 0)), binding: "receiver", sizes: null };
   }
   // ...AND IT HAS TO BE SERVICED (2026-10-14). The leverage covenant alone let
   // a book of empty buildings and dirt marked up on paper carry a revolver its
@@ -349,7 +358,8 @@ function lineSizing(s: GameState, parcels: ParcelTable): {
   const floor = Math.min(floorShare * (b.equity + b.land), Math.max(0, room));
   const tested = Math.min(room, serviceable);
   const limit = Math.max(0, Math.round(Math.max(tested, floor)));
-  return { gav: b.gav, debt: b.debt, lev, cut: k, limit, binding: floor > tested ? "equity" : room <= serviceable ? "leverage" : "coverage" };
+  return { gav: b.gav, debt: b.debt, lev, cut: k, limit, binding: floor > tested ? "equity" : room <= serviceable ? "leverage" : "coverage",
+    sizes: { room: Math.round(room), serviceable: Math.round(serviceable), floor: Math.round(floor), floorShare } };
 }
 
 /** The line's limit — see lineSizing. */
@@ -364,6 +374,7 @@ export function locLimit(s: GameState, parcels: ParcelTable): number {
  */
 export function lineCovenant(s: GameState, parcels: ParcelTable): {
   gav: number; debt: number; lev: number; cut: number; limit: number; leverage: number; binding: "leverage" | "coverage" | "receiver" | "equity";
+  sizes: LineSizes | null;
 } {
   const z = lineSizing(s, parcels);
   const total = z.debt + (s.loc?.balance ?? 0);

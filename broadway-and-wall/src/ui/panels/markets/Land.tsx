@@ -141,7 +141,7 @@ export function MarketsLand() {
           <LineChart height={150} toggle series={[
             { label: "nominal", color: "#b08d3f", pts: h.map((p) => p.landIdx) },
             { label: "real (deflated by CPI)", color: "#6d8fa8", pts: h.map((p) => p.landIdx / Math.max(0.01, (p.cpi ?? 1) / (h[h.length - 1].cpi ?? 1))) },
-          ]} yFmt={(v) => v.toFixed(2)} xLabels={[monthLabel(h[0].q), monthLabel(h[h.length - 1].q)]} xAt={(i) => monthLabel(h[i]?.q ?? 0)} />
+          ]} yFmt={(v) => (v * 100).toFixed(0)} xLabels={[monthLabel(h[0].q), monthLabel(h[h.length - 1].q)]} xAt={(i) => monthLabel(h[i]?.q ?? 0)} />
           <div className="mt-key">Series starts at month 1; month 0 is the opening survey. Real is in today's dollars.</div>
         </div>
       )}

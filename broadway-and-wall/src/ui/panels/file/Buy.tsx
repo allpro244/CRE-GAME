@@ -55,11 +55,13 @@ import { assemblagePressure, buyQuote } from "@/engine/actions";
 import { PRODUCTS, deskAdvice, onIncome, STAB_LTV } from "@/engine/debt";
 import { stayingPower, lenderByName } from "@/engine/lenders";
 import { spendable, locDrawFor } from "@/engine/credit";
-import { cashToClose, closeShort, closeShortLine } from "@/ui/afford";
+import { cashToClose, closeShort, closeShortLine, pickBuyProduct } from "@/ui/afford";
 import { fundSplitOf } from "@/engine/fund";
 import { lookingFor } from "@/engine/streetRolls";
-import { useVacantSf } from "@/engine/leasing";
-import { useRentableSf } from "@/engine/value";
+import { useVacantSf, marketRentFor, renewalIntent, minLettableSf } from "@/engine/leasing";
+import { useRentableSf, flatsRollPsf, flatsMarkPsf, landRead } from "@/engine/value";
+import { schemeLabel } from "@/ui/panels/SiteFinder";
+import { dominantUse } from "@/engine/mix";
 import { landmarkHardship } from "@/engine/zoning";
 import { districtLabel, isMixedUse, mixName, uses as usesOf } from "@/engine/mix";
 import { describePropertyEvent, propertyTimeline } from "@/engine/history";
@@ -384,6 +386,37 @@ function BuiltTiles({ memo, ip, px, mktCap, seller, anchor, phase, listingAsk, a
   const known = memo.disclosed;
   const rentVs = memo.inPlaceRent !== null && memo.marketOnLet ? memo.inPlaceRent / memo.marketOnLet - 1 : null;
   const capAt = px > 0 && ip.noi > 0 ? ip.noi / px : 0;
+  const parcels = useStore((s) => s.parcels);
+  // THE COMMERCIAL ROLL AND THE FLATS, APART (playtest M6). One blended
+  // "+3% vs market" hid a grocer 26% over market inside a block of flats
+  // at market. Each against its own market, effective (marketRentFor).
+  const roll = memo.roll;
+  const split = useMemo(() => {
+    if (!roll || !parcels) return null;
+    let sfC = 0, rentC = 0, mktC = 0;
+    for (const t of roll.tenants ?? []) {
+      sfC += t.sf; rentC += t.sf * t.rentPsf;
+      mktC += t.sf * marketRentFor(game.econ, rec, roll, (t.use ?? dominantUse(rec)) as BuiltClass, "effective");
+    }
+    const resLet = useRentableSf(rec, "multifamily") * (roll.occ ?? 0);
+    const flats = resLet > 0 ? flatsRollPsf(rec, game.econ, roll) / Math.max(0.01, flatsMarkPsf(rec, game.econ, roll)) - 1 : null;
+    return { comm: sfC > 0 && mktC > 0 ? rentC / mktC - 1 : null, flats };
+  }, [roll, parcels, game.econ, rec]);
+  // A LEASE WORTH MORE THAN A TENTH OF THE RENT THAT ENDS WITHIN THREE
+  // MONTHS (playtest M6): the buyer is buying that renewal. Its odds are the
+  // owned file's own (renewalIntent), read on the seller's disclosed roll.
+  const ending = useMemo(() => {
+    if (!roll || !parcels || !memo.disclosed) return [];
+    const total = (roll.tenants ?? []).reduce((a, t) => a + t.sf * t.rentPsf, 0);
+    if (!(total > 0)) return [];
+    return (roll.tenants ?? [])
+      .filter((t) => t.sf * t.rentPsf > 0.1 * total && t.endM - game.month <= 3 && t.endM >= game.month)
+      .map((t) => {
+        const use = (t.use ?? dominantUse(rec)) as BuiltClass;
+        const mk = marketRentFor(game.econ, rec, roll, use, "effective");
+        return { t, share: t.sf * t.rentPsf / total, vs: mk > 0 ? t.rentPsf / mk - 1 : null, p: renewalIntent(game, rec, roll, t, parcels).p };
+      });
+  }, [roll, parcels, memo.disclosed, game, rec]);
   return (
     <div className="pf-vitals">
       <PriceTile phase={phase} listingAsk={listingAsk} ap={ap} anchor={anchor} />
@@ -394,12 +427,22 @@ function BuiltTiles({ memo, ip, px, mktCap, seller, anchor, phase, listingAsk, a
         <div className="pf-buy-fill" aria-hidden><div style={{ width: pc(Math.max(0, Math.min(1, memo.occ)), 0) }} /></div>
       </Vital>
       <Vital q="Rent against market?" k={rentVs === null ? "nothing let to compare" : Math.abs(rentVs) < 0.005 ? "market" : rentVs > 0 ? "above market" : "below market"}
-        v={rentVs === null ? "—" : Math.abs(rentVs) < 0.005 ? "at" : signedPc(rentVs, 0)} bad={rentVs !== null && rentVs > 0.1}
-        sub={memo.inPlaceRent !== null && memo.marketOnLet !== null
-          ? `$${memo.inPlaceRent.toFixed(2)} paid · $${memo.marketOnLet.toFixed(2)} market /sf`
-          : `market $${memo.marketRent.toFixed(2)}/sf`}
-        title="Rent paid on the let feet against what the same feet let for today. Above market is income at risk at renewal; below is upside." />
-      <Vital q="What does it yield?" k="going-in cap at your price" v={capAt > 0 ? pc(capAt) : "—"} bad={capAt > 0 && capAt * 100 < mktCap - 1}
+        v={rentVs === null ? "—" : Math.abs(rentVs) < 0.005 ? "at" : signedPc(rentVs, 0)}
+        sub={<>
+          {split && split.comm !== null && split.flats !== null
+            ? `leases ${signedPc(split.comm, 0)} · flats ${signedPc(split.flats, 0)}, each against its market, effective`
+            : memo.inPlaceRent !== null && memo.marketOnLet !== null
+              ? `$${memo.inPlaceRent.toFixed(2)} paid · $${memo.marketOnLet.toFixed(2)} market, effective /sf`
+              : `market, effective $${memo.marketRent.toFixed(2)}/sf`}
+          {ending.map((e) => (
+            <span key={e.t.name} className="pf-buy-chip pf-bad" title={`Renewal odds are the owned file's own (renewalIntent) on the seller's disclosed roll.`}>
+              {e.t.name}: {Math.round(e.share * 100)}% of the rent, ends {e.t.endM === game.month ? "this month" : monthLabel(e.t.endM)}{e.vs !== null ? `, ${signedPc(e.vs, 0)} vs market` : ""} · {Math.round(e.p * 100)}% to renew
+            </span>
+          ))}
+        </>}
+        bad={rentVs !== null && rentVs > 0.1 || ending.length > 0}
+        title="Rent paid on the let feet against what the same feet let for today (effective: net of free rent and fit-out). Above market is income at risk at renewal; below is upside." />
+      <Vital q="What does it yield?" k="going-in cap at your price" v={capAt > 0 ? pc(capAt) : px > 0 ? "no income" : "—"} bad={capAt > 0 && capAt * 100 < mktCap - 1}
         sub={`market ${mktCap.toFixed(2)}% for this building`}
         title={`In-place NOI over your price. ${game.econ ? "The market figure is this building's own cap (class, location, condition, spec)." : ""}`} />
       <SellerTile seller={seller} game={game} bbl={memo.bbl} />
@@ -421,8 +464,21 @@ function LandTiles({ rec, anchor, phase, listingAsk, ap, seller }: {
       <Vital q="What have lots sold for?" k={near ? `nearest sale, ${monthLabel(near.soldM)}` : "nearest lot sale"} v={near ? `$${near.psf.toFixed(0)}/sf` : "—"}
         sub={`${listingAsk !== undefined || phase.k === "named" ? `asking $${at.toFixed(0)}/sf · ` : ""}${near ? `${near.address}, ${near.km < 1 ? `${Math.round(near.km * 1000)} m` : `${near.km.toFixed(1)} km`} away` : "no lot near here sold lately"}`}
         title="What was actually paid a foot of lot at the nearest recent sale. The rest are under the price line." />
-      <Vital q="What may go here?" k={`zoning ${rec.zoneDist}`} v={`FAR ${far.toFixed(1)}`}
-        sub={`${sf(Math.round(far * rec.lotArea))} on a ${sf(rec.lotArea)} lot`} />
+      {(() => {
+        // THE SITES VERDICT ON THE LOT'S OWN FILE (playtest I3): the same
+        // land residual the Sites table reads (landRead), against this price.
+        const read = landRead(rec, game.econ);
+        const pay = Math.max(0, read.builder) * rec.lotArea;
+        const ratio = anchor > 0 ? pay / anchor : 0;
+        return (
+          <Vital q="What may go here?" k={`zoning ${rec.zoneDist} · FAR ${far.toFixed(1)}`} v={pay > 0 ? `${ratio.toFixed(2)}×` : "doesn't pencil"}
+            bad={pay <= 0 || ratio < 0.8}
+            sub={<>{sf(Math.round(far * rec.lotArea))} on a {sf(rec.lotArea)} lot · {pay > 0
+              ? <>a builder can pay {usd(pay)}{read.scheme ? ` for ${schemeLabel(read.scheme.use, read.scheme.floors)}` : ""}, {ratio >= 1 ? "at or over" : "under"} this price</>
+              : "no scheme pays for the dirt at today's rents"}</>}
+            title="What a builder can pay for this dirt and still earn the developer margin (the land residual, the same figure as Market › Land › Sites), over the price above. At 1.0× or more a scheme clears its hurdle at this price." />
+        );
+      })()}
       <SellerTile seller={seller} game={game} bbl={rec.bbl} />
     </div>
   );
@@ -545,7 +601,10 @@ function Readout({ game, parcels, rec, built, px, ip, mktCap }: {
   // the lenders' own quotes at this price (ui/afford.ts), not a flat share of it
   const ctc = useMemo(() => cashToClose(game, parcels, rec.bbl, px), [game, parcels, rec.bbl, px]);
   const outright = ctc.cash;
-  const levered = ctc.loan ?? outright;
+  // the bar leads with the cheque the close button will ask for (the cheapest
+  // money, pickBuyProduct); the least any desk will take is a second mark
+  const levered = ctc.usual ?? ctc.loan ?? outright;
+  const least = ctc.loan !== null && ctc.loan < levered - 1000 ? ctc.loan : null;
   const goingIn = px > 0 ? ip.noi / px : 0;
   const max = Math.max(outright, purse) * 1.02;
   const w = (v: number) => `${(Math.max(0, Math.min(1, v / max)) * 100).toFixed(1)}%`;
@@ -553,7 +612,7 @@ function Readout({ game, parcels, rec, built, px, ip, mktCap }: {
     <div className="pf-buy-read">
       {built && <div className="pf-buy-read-k">
         <div><span>Going-in cap</span><b>{ip.noi > 0 ? pc(goingIn) : "no income"}</b><em>{ip.disclosed ? "in-place NOI" : "market estimate"}</em></div>
-        <div><span>Market cap</span><b>{mktCap.toFixed(2)}%</b><em>the street's, for this class</em></div>
+        <div><span>This building's cap</span><b>{mktCap.toFixed(2)}%</b><em>the street's, for its class, location and condition</em></div>
       </div>}
       {!built && <div className="pf-buy-read-k">
         <div><span>Price per lot sf</span><b>${(px / Math.max(1, rec.lotArea)).toFixed(0)}</b><em>{sf(rec.lotArea)} lot</em></div>
@@ -562,12 +621,17 @@ function Readout({ game, parcels, rec, built, px, ip, mktCap }: {
         <div className="pf-buy-cash-h"><span>Cash to close</span><span className={purse < levered ? "pf-bad" : "pf-dim"}>available {usd(purse)}</span></div>
         <div className="pf-buy-bar">
           <div className="pf-buy-bar-have" style={{ width: w(purse) }} />
-          {ctc.loan !== null && <i className="pf-buy-bar-mark" style={{ left: w(levered) }} title={`${usd(levered)} with ${ctc.lender}`} />}
+          {ctc.usual !== null && <i className="pf-buy-bar-mark" style={{ left: w(levered) }} title={`${usd(levered)} with ${ctc.usualLender}: the cheapest money, and the loan the close opens on`} />}
+          {least !== null && <i className="pf-buy-bar-mark pf-buy-bar-mark3" style={{ left: w(least) }} title={`${usd(least)} with ${ctc.lender}${ctc.bridge ? ": bridge money, short and floating, with a balloon" : ""}`} />}
           <i className="pf-buy-bar-mark pf-buy-bar-mark2" style={{ left: w(outright) }} title={`${usd(outright)} all cash`} />
         </div>
-        <div className="pf-buy-cash-k"><span>{ctc.loan !== null ? <>{usd(levered)} with a loan</> : "no lender quotes"}</span><span>{usd(outright)} all cash</span></div>
+        <div className="pf-buy-cash-k">
+          <span>{ctc.usual !== null ? <>{usd(levered)} with {ctc.usualLender}{least !== null && <em className="pf-dim"> · as little as {usd(least)} with {ctc.lender}{ctc.bridge ? " (a bridge)" : ""}</em>}</>
+            : ctc.loan !== null ? <>{usd(levered)} with {ctc.lender}</> : "no lender quotes"}</span>
+          <span>{usd(outright)} all cash</span>
+        </div>
       </div>
-      <AfterClose game={game} parcels={parcels} ways={[...(ctc.loan !== null ? [{ k: "With a loan", need: levered }] : []), { k: "All cash", need: outright }]} />
+      <AfterClose game={game} parcels={parcels} ways={[...(ctc.loan !== null ? [{ k: ctc.usual !== null ? `With ${ctc.usualLender}` : "With a loan", need: levered }] : []), ...(least !== null ? [{ k: `With ${ctc.lender}`, need: least }] : []), { k: "All cash", need: outright }]} />
     </div>
   );
 }
@@ -611,15 +675,15 @@ function Futures({ rec, game, px, ip }: {
   // EMPTY SPACE, BY LEG. Shops and offices are empty where no lease covers
   // them (useVacantSf); flats are let by occupancy, not by lease, so their
   // empty share is the roll's own `occ` (the tile's occupancy reads the same).
-  let vac = 0, look = { firms: 0, sf: 0 }, comm: BuiltClass | null = null;
+  // Space under the smallest suite or unit a use lets (minLettableSf) is a
+  // remnant, not space to let (playtest P4: "2 sf empty today" under "Fully let").
+  let vac = 0, remnant = 0, look = { firms: 0, sf: 0 }, comm: BuiltClass | null = null;
   if (ip.h) {
     for (const u of usesOf(rec)) {
-      if (u === "multifamily") vac += useRentableSf(rec, u) * Math.max(0, 1 - (ip.h.occ ?? 0));
-      else {
-        const v = useVacantSf(rec, ip.h, u, game.month);
-        vac += v;
-        if (v > 0 && !comm) comm = u;
-      }
+      const v = u === "multifamily" ? useRentableSf(rec, u) * Math.max(0, 1 - (ip.h.occ ?? 0)) : useVacantSf(rec, ip.h, u, game.month);
+      if (v < minLettableSf(rec, u)) { remnant += v; continue; }
+      vac += v;
+      if (u !== "multifamily" && !comm) comm = u;
     }
     if (comm) look = lookingFor(game, comm);
   }
@@ -635,9 +699,9 @@ function Futures({ rec, game, px, ip }: {
         </div>
         <div className="pf-fut-c">
           <div className="pf-fut-t">The space to let</div>
-          <div className="pf-fut-v">{!ip.h ? "—" : vac > 0.5 ? sf(Math.round(vac)) : "none"}</div>
-          <div className="pf-fut-k">empty today</div>
-          <div className="pf-fut-s">{!ip.h ? "Roll not disclosed" : vac > 0.5 && comm ? `${look.firms} firm${look.firms === 1 ? "" : "s"} in town looking for ${comm} space (${Math.round(look.sf / 1000).toLocaleString()}k sf)` : vac > 0.5 ? "Flats to let" : "Fully let"}</div>
+          <div className="pf-fut-v">{!ip.h ? "—" : vac > 0.5 ? sf(Math.round(vac)) : "None"}</div>
+          <div className="pf-fut-k">{!ip.h ? "roll not disclosed" : vac > 0.5 ? "empty today" : "every suite is let"}</div>
+          <div className="pf-fut-s">{!ip.h ? "" : vac > 0.5 && comm ? `${look.firms} firm${look.firms === 1 ? "" : "s"} in town looking for ${comm} space (${Math.round(look.sf / 1000).toLocaleString()}k sf)` : vac > 0.5 ? "Flats to let" : remnant >= 1 ? `${sf(Math.round(remnant))} left over, smaller than any suite: it lets only to a neighbour` : ""}</div>
         </div>
       </div>
       <div className="pf-fx-note">What it lets for once full, or what the lot is worth cleared, is your call.</div>
@@ -668,13 +732,13 @@ function Waterfall({ br, px }: { br: ValueBridge; px: number }) {
           const a = Math.min(r.from, r.to), b = Math.max(r.from, r.to);
           const neg = !r.level && r.to < r.from;
           return (
-            <div key={i} className={"pf-wf-row" + (hot === i ? " on" : "")} title={r.tip} onMouseEnter={() => setHot(i)}>
+            <div key={i} className={"pf-wf-row" + (hot === i ? " on" : "")} title={`${r.label}. ${r.tip ?? ""}`} onMouseEnter={() => setHot(i)}>
               <span className="pf-wf-k">{r.label}</span>
               <span className="pf-wf-track">
                 <i className={"pf-wf-bar" + (r.level ? " lvl" : neg ? " neg" : " pos")} style={{ left: `${w(a)}%`, width: `${Math.max(0.6, w(b) - w(a))}%` }} />
                 <i className="pf-wf-px" style={{ left: `${w(px)}%` }} />
               </span>
-              <span className={"pf-wf-v" + (neg ? " pf-bad" : "")}>{r.level ? usd(r.to) : usdSigned(r.to - r.from)}</span>
+              <span className="pf-wf-v">{r.level ? usd(r.to) : usdSigned(r.to - r.from)}</span>
             </div>
           );
         })}
@@ -698,6 +762,8 @@ function Scatter({ game, parcels, rec, px, noi }: { game: GameState; parcels: Pa
     }
     return out;
   }, [game, parcels]);
+  // nothing owned, nothing to compare: no empty chart (playtest P4)
+  if (pts.length === 0) return null;
   const me = { psf: px / Math.max(1, rec.bldgArea), cap: px > 0 ? noi / px : 0 };
   const all = [...pts, me];
   const xs = all.map((p) => p.psf), ys = all.map((p) => p.cap);
@@ -710,7 +776,6 @@ function Scatter({ game, parcels, rec, px, noi }: { game: GameState; parcels: Pa
   return (
     <div className="pf-buy-sec">
       <div className="pf-h">Against what you own <span className="pf-dim">· price per sf and yield</span></div>
-      {pts.length === 0 && <div className="pf-dim pf-quiet">You own no buildings to compare it with yet.</div>}
       <svg className="pf-sc" viewBox={`0 0 ${SW} ${SH}`} onMouseLeave={() => setHot(null)}>
         <line x1={L} x2={SW - 10} y1={SH - B} y2={SH - B} className="pf-sc-axis" />
         <line x1={L} x2={L} y1={10} y2={SH - B} className="pf-sc-axis" />
@@ -758,7 +823,7 @@ function StepsCard({ bbl, game, parcels, built, phase, px, anchor, listing, sell
           <SellerBlock bbl={bbl} game={game} parcels={parcels} seller={seller} />
         </BuyLever>
         {built && (
-          <BuyLever k="roll" on={lever === "roll"} set={setLever} title="Rent roll" v={ip.disclosed ? `${ip.h?.tenants.length ?? 0} leases disclosed` : "not disclosed"}>
+          <BuyLever k="roll" on={lever === "roll"} set={setLever} title="Rent roll" v={ip.disclosed ? `${ip.h?.tenants.length ?? 0} lease${(ip.h?.tenants.length ?? 0) === 1 ? "" : "s"} disclosed` : "not disclosed"}>
             {ip.disclosed ? <DisclosedRoll bbl={bbl} /> : <div className="pf-lever-text">The seller has not shown you the roll. Income and occupancy on this page are the market model's read for a building like this.</div>}
           </BuyLever>
         )}
@@ -900,7 +965,9 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
               <div className="pf-buy-talk-row"><span>Seller's deadline</span><b className={t.final ? "pf-bad" : ""}>{t.final ? "Final: its last month" : `${monthsLeft} mo left on its listing`}</b></div>
               <div className="pf-buy-say">“{t.note}”</div>
               {ladder.length > 0 && <div className="pf-dim pf-buy-small">{ladder.map((o, i) => <span key={i}>{i > 0 ? " · " : ""}{monthLabel(o.m)} {o.by === "buyer" ? "you" : "them"} {usd(o.price)}{o.final ? " final" : ""}</span>)}</div>}
-              <div className="pf-dim pf-buy-small">{offeredThisMonth ? `Your offer is in · next one ${monthLabel(game.month + 1)}` : idleM <= 0 ? "Your move" : `Open ${idleM} mo · your move`}. A standing offer stays until you replace it; the seller can take it at its monthly review.</div>
+              <div className="pf-dim pf-buy-small">{t?.final
+                ? (offeredThisMonth ? "Your offer is in. The listing ends this month: if they don't take it, it leaves the market." : "The listing ends this month: an offer now is the last one they will see.")
+                : <>{offeredThisMonth ? `Your offer is in · next one ${monthLabel(game.month + 1)}` : idleM <= 0 ? "Your move" : `Open ${idleM} mo · your move`}. A standing offer stays until you replace it; the seller can take it at its monthly review.</>}</div>
             </div>
           ) : (
             <div className="pf-buy-say">{typical}</div>
@@ -1046,10 +1113,8 @@ function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; 
   const allNegLev = !!cheapest && goingInPct > 0 && cheapest.allInPct > goingInPct;
   const canCash = spendable(game, parcels).total >= Math.round(offerPrice * 1.02);
   const picked = (() => {
-    if (product === null) {
-      if (allNegLev && canCash) return "cash";
-      return choices.find((p) => quoteOf(p.id).principal > 0)?.id ?? "cash";
-    }
+    // the same rule the cash-to-close bar and Within reach read (afford.ts)
+    if (product === null) return pickBuyProduct(game, parcels, bbl, offerPrice);
     if (product === "cash" || quoteOf(product).principal > 0) return product;
     return choices.find((p) => quoteOf(p.id).principal > 0)?.id ?? "cash";
   })();
@@ -1122,7 +1187,7 @@ function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; 
               title={q.principal <= 0 ? `${p.label}: no quote. ${p.blurb}` : `${p.blurb}\n${ltvCeilingWord(p)} · ${p.amortYears}-yr amort · ${Math.round(p.termM / 12)}-yr term${sp ? `\nStaying power: ${sp.word}. ${sp.why}` : ""}`}
               onClick={() => setProduct(p.id)}>
               <b>{p.label}</b>
-              <span>{q.principal > 0 ? `${q.ratePct.toFixed(2)}% · ${q.allInPct.toFixed(2)}% all in · ${Math.round(100 * q.principal / Math.max(1, offerPrice))}% LTV` : "won't quote"}</span>
+              <span>{q.principal > 0 ? `${q.ratePct.toFixed(2)}% · ${q.allInPct.toFixed(2)}% all in · ${Math.round(100 * q.principal / Math.max(1, offerPrice))}% of price` : "won't quote"}</span>
               {sp && sp.word !== "solid" && q.principal > 0 && <em className={sp.word === "at risk" ? "pf-bad" : "pf-warn"}>{sp.word}</em>}
             </button>
           );
@@ -1140,7 +1205,7 @@ function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; 
       {allNegLev && <div className="pf-fx-note pf-bad">Negative leverage on all lenders: cheapest {cheapest!.allInPct.toFixed(2)}% all-in vs {goingInPct.toFixed(2)}% going-in yield.{canCash ? " Defaulted to all cash." : ""}</div>}
       {max.principal > 0 && (
         <div className="pf-fin-lev">
-          <div className="pf-lever-line"><span>Leverage</span><b className="pf-mono">{principal > 0 ? `${usd(principal)} · ${((principal / Math.max(1, offerPrice)) * 100).toFixed(0)}% LTV` : "all cash"}</b></div>
+          <div className="pf-lever-line"><span>Leverage</span><b className="pf-mono">{principal > 0 ? `${usd(principal)} · ${((principal / Math.max(1, offerPrice)) * 100).toFixed(0)}% of price` : "all cash"}</b></div>
           <div className="pf-range-wrap"><input className="pf-range" type="range" min={0} max={1} step={0.02} value={lev} aria-label="Leverage" onChange={(e) => setLev(Number(e.target.value))} /></div>
           <div className="pf-fx-note">{max.ratePct}% coupon{coverWord ? ` · ${coverWord}` : ""}</div>
         </div>

@@ -14,7 +14,7 @@ import { openViewOn } from "@/ui/deskView";
 import { buyListing, buyOffMarket, submitBlindBid, approachOwner, counterOffMarket, listForSale, delist, acceptSaleOffer, declineSaleOffer, setSaleInstructions, counterSale, counterBid, repriceListing, startRenovation,  setBroker, setBrokerAll, assembleLots, offerGroundLease, pullGroundOffer, bestAndFinal, acceptBid, type BuyProduct } from "@/engine/actions";
 import { negotiate, acceptCounter, walkAway, closeDeal } from "@/engine/acquire";
 import {
-  respondLOI, answerAsk, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setAutoCaps, setBuildingAutoCaps,
+  respondLOI, answerAsk, loiNeedsPrincipal, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setAutoCaps, setBuildingAutoCaps,
   type LOIAction,
 } from "@/engine/leasing";
 import { cureWorkout, requestForbearance, deedInLieu, serviceWorkout } from "@/engine/workout";
@@ -64,7 +64,7 @@ export interface DesignPreview {
   cls?: string; shops?: boolean; year?: number;
 }
 /** The desks on a property's full page. Mirrors ui/panels/shared PropTab. */
-export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history";
+export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history" | "ask";
 
 export type Page = "none" | "portfolio" | "deals" | "market" | "buildings" | "players" | "economy" | "books" | "news" | "leasing" | "debt" | "investors" | "property" | "saves" | "notes" | "settings" | "primer" | "firm" | "rankings" | "banks" | "industries" | "land" | "brokers";
 
@@ -218,6 +218,8 @@ interface AppState {
    * the overview as before.
    */
   propertyTab: PropertyTab | null;
+  /** The page a property file was opened from: the rail lights its desk (playtest P1: a buy file opened from Market lit Portfolio). */
+  fileFrom: Page | null;
   /** Select a deed and open its full page on the named desk. */
   openProperty: (bbl: string, tab: PropertyTab) => void;
   setFps: (fps: number) => void;
@@ -1075,6 +1077,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   page: "none",
   pageJump: null,
   propertyTab: null,
+  fileFrom: null,
   navBack: [],
   paletteOpen: false,
   docketSnooze: {},
@@ -1087,6 +1090,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   loiFocusId: null,
   // popups2: a fresh key, so a pop-up switch turned off in an older build starts on again (owner: on by default)
   popupsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:popups2") === "off",
+  // letters as pop-ups by default (owner, 2026-12-12: "keep letters as pop ups"); the docket carries them too
   hoverCard: (() => { try { return localStorage.getItem("bw:hovercard") !== "off"; } catch { return true; } })(),
   ownedMark: (() => { try { return localStorage.getItem("bw:owned-mark") !== "off"; } catch { return true; } })(),
   placeNames: (() => { try { return localStorage.getItem("bw:place-names") !== "off"; } catch { return true; } })(),
@@ -1232,6 +1236,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     }
     startTransition(() => set({
       selectedBBL: bbl, propertyTab: tab, page: "property", pageJump: null, mapOnly: false, ...(nav ?? {}),
+      // a file opened from another file keeps where the first came from
+      fileFrom: st.page === "property" ? st.fileFrom : st.page === "none" ? null : st.page,
     }));
   },
   // Going to the Debt desk to draw on the line should not cost you the deal you
@@ -1297,13 +1303,20 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (monthInFlight) { monthAgain = opts ?? {}; return monthInFlight; }
     monthInFlight = (async () => {
       const t0 = performance.now();
+      const was = new Set((get().game?.lois ?? []).map((l) => l.id));
       try {
         await advanceOne(opts);
       } finally {
         monthInFlight = null;
         set({ lastMonthMs: Math.round(performance.now() - t0) });
       }
-      const again = monthAgain;
+      // A LETTER STOPS THE GAME (owner, 2026-12-12). A month held over from a
+      // second Space would run straight past a letter that arrived in this one;
+      // the card is up, so the held month is dropped. Auto-lease buildings
+      // answer their own letters and do not stop it (loiNeedsPrincipal).
+      const g1 = get().game;
+      const letterIn = !!g1 && !g1.spectator && g1.lois.some((l) => !was.has(l.id) && l.awaitM === undefined && loiNeedsPrincipal(g1, l));
+      const again = letterIn ? null : monthAgain;
       monthAgain = null;
       if (again) await get().advance(again);
     })();
@@ -1485,6 +1498,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     try { localStorage.setItem("bw:popups2", v ? "off" : "on"); } catch { /* private mode */ }
     set({ popupsOff: v });
   },
+
 
   setAlertsOff: (v) => {
     try { localStorage.setItem("bw:alerts", v ? "off" : "on"); } catch { /* private mode */ }

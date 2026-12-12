@@ -1,4 +1,7 @@
 import { AskNudge } from "./AskNudge";
+import { marketRentFor } from "@/engine/leasing";
+import { dominantUse } from "@/engine/mix";
+import type { BuiltClass } from "@/engine/types";
 import { askPctOfStance } from "@/engine/value";
 import { useState } from "react";
 import { derive } from "@/ui/derive";
@@ -108,11 +111,14 @@ export function LeasingPage() {
 
   // EVERY LEASE ON EVERY BUILDING, with the letter that tenant has sent, if any.
   const leases: LeaseRow[] = rows.flatMap((r) => r.h.tenants.map((t, idx) => ({
-    key: `${r.h.bbl}:${idx}`, bbl: r.h.bbl, addr: r.rec.address || r.h.bbl, t, idx, mkt: r.mkt,
+    // each lease against its own use's market, effective (marketRentFor; playtest M7), not the building's blend
+    key: `${r.h.bbl}:${idx}`, bbl: r.h.bbl, addr: r.rec.address || r.h.bbl, t, idx, mkt: marketRentFor(game.econ, r.rec, r.h, (t.use ?? dominantUse(r.rec)) as BuiltClass, "effective"),
     loi: desk.find((l) => l.bbl === r.h.bbl && l.tenantIdx === idx),
   })));
   const rolling12 = leases.filter((l) => l.t.endM - q <= 12).length;
-  const vacantN = rows.filter((r) => vacantSf(r.rec, r.h) > 0).length;
+  // the same lettable basis as the occupancy above (playtest B2: "100%" over "Vacant 1"):
+  // a building whose only empty feet are a remnant below the smallest suite is fully let
+  const vacantN = rows.filter((r) => vacantSf(r.rec, r.h) - r.or.remainderSf > 0.5).length;
 
   return (
     <div className="lz">
@@ -122,8 +128,9 @@ export function LeasingPage() {
           value={totSf ? ((100 * Math.min(totLeased, totSf)) / totSf).toFixed(1) + "%" : "—"}
           warn={totSf > 0 && totLeased / totSf < 0.8}
           title={totRemainder
-            ? `Leasable basis. ${sf(totRemainder)} below minimum suite size excluded.`
-            : "Leased sf / leasable sf."}
+            ? `Let feet over lettable feet. ${sf(totRemainder)} sits in remnants smaller than the smallest suite a tenant takes: it lets only to a neighbour expanding, so it is not counted as space to let. Over every rentable foot, remnants included, it is ${totSf + totRemainder > 0 ? ((100 * Math.min(totLeased, totSf)) / (totSf + totRemainder)).toFixed(1) : "0"}%.`
+            : "Let feet over lettable feet."}
+          why={totRemainder > 0 ? <span className="dim">· {sf(totRemainder)} remnant</span> : undefined}
         />
         <Big label="Leased" value={sf(totLeased) + " of " + sf(totSf)} />
         <Big label="Rent roll / yr" value={usd(totRoll)} />
@@ -211,7 +218,7 @@ function RentRoll({ leases, game, q, go, counter, empty }: {
     { id: "credit", label: "Credit", get: (r) => r.t.credit, cell: (r) => CREDIT_LABEL[r.t.credit] ?? "—", tone: (r) => (r.t.credit === 0 ? "neg" : undefined) },
     { id: "sf", label: "sf", get: (r) => r.t.sf, fmt: "n" },
     { id: "rent", label: "$/sf", get: (r) => r.t.rentPsf, fmt: "psf" },
-    { id: "vs", label: "vs mkt", get: vs, fmt: "pct", tone: (r) => rollTone(vs(r)) },
+    { id: "vs", label: "vs mkt, eff.", get: vs, fmt: "pct", tone: (r) => rollTone(vs(r)) },
     {
       id: "recov", label: "Terms", get: (r) => recoveryOf(r.t), hidden: true,
       cell: (r) => { const rv = recoveryOf(r.t); return rv === "nnn" ? "NNN" : rv === "base" ? `base yr · stop $${(r.t.baseStopPsf ?? 0).toFixed(2)}` : "gross"; },
@@ -292,8 +299,8 @@ function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
     },
     { id: "vac", label: "Vacant sf", get: (r) => vacantSf(r.rec, r.h), fmt: "n" },
     { id: "avg", label: "In place", get: (r) => avg(r) || null, fmt: "psf" },
-    { id: "mkt", label: "Market", get: (r) => r.mkt || null, fmt: "psf" },
-    { id: "gap", label: "vs mkt", get: gap, fmt: "pct", tone: (r) => rollTone(gap(r)) },
+    { id: "mkt", label: "Market, eff.", get: (r) => r.mkt || null, fmt: "psf" },
+    { id: "gap", label: "vs mkt, eff.", get: gap, fmt: "pct", tone: (r) => rollTone(gap(r)) },
     { id: "roll", label: "Rent / yr", get: (r) => r.rentRoll, fmt: "usd" },
     { id: "walt", label: "WALT", get: (r) => (r.commercial ? walt(r.h, q) : null), num: true, cell: (r) => (r.commercial ? walt(r.h, q).toFixed(1) + "y" : "—") },
     { id: "rolling", label: "Rolling 12m", get: (r) => r.rolling || null, fmt: "n", hidden: true, tone: (r) => (r.rolling > r.leased * 0.3 ? "neg" : undefined) },

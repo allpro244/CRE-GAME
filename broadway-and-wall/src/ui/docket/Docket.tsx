@@ -154,6 +154,16 @@ export default function Docket() {
                     <button type="button" className="year-rail-go" title="Turn the letter away"
                       onClick={() => useStore.getState().respondLoi(it.leaseId!, "decline")}>Decline</button>
                   </span>
+                ) : it.askFix !== undefined ? (
+                  <span className="docket-lease-actions">
+                    <button type="button" className="year-rail-go" title="A letter this far under market follows the building's ask: open the ask"
+                      onClick={() => useStore.getState().openProperty(it.askFix!, "ask")}>Set the ask</button>
+                    <button type="button" className="year-rail-go" title="Read it, counter or sign on Deals"
+                      onClick={() => {
+                        if (it.attnKey?.startsWith("loi:")) useStore.getState().setLoiFocus(Number(it.attnKey.slice(4)));
+                        useStore.getState().setPage("deals");
+                      }}>Deals</button>
+                  </span>
                 ) : it.askId !== undefined ? (
                   <span className="docket-lease-actions">
                     <button type="button" className="year-rail-go" title="Grant what the tenant asks"

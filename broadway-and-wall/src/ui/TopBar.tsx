@@ -3,6 +3,7 @@ import { useStore, type Page } from "@/state/store";
 import { monthLabel } from "@/engine/types";
 import { currentCity, currentSeed } from "@/state/city";
 import { locLimit, locRate } from "@/engine/credit";
+import { lineBasis } from "@/ui/panels/CreditLineDesk";
 import { availability } from "@/engine/space";
 import { derive, nwOf, standingOf } from "@/ui/derive";
 import { ordinal, type Standing } from "@/engine/standing";
@@ -14,7 +15,7 @@ import { nextDue } from "./nextDue";
 import { DESKS, tabCounts, tabLabel, deskOf, deskCount, deskLanding, visibleTabs } from "./desks";
 import DeltaChip from "@/ui/vitals/DeltaChip";
 import Waterfall, { usablePrev } from "@/ui/vitals/Waterfall";
-import ClockProgress from "@/ui/ClockProgress";
+import ClockProgress, { useClockRunning } from "@/ui/ClockProgress";
 
 /** What to call each room in the Back button. Built from the nav itself so a
  *  renamed desk cannot drift out of sync with the label on the way back. */
@@ -138,6 +139,8 @@ export default function TopBar() {
   const advanceUntil = useStore((s) => s.advanceUntil);
   const advancing = useStore((s) => s.advancing);
   const page = useStore((s) => s.page);
+  const fileFrom = useStore((s) => s.fileFrom);
+  const clockOut = useClockRunning();
   const setPage = useStore((s) => s.setPage);
   // Portfolio walks (net worth, CF, line) only when `game` changes — not on
   // every Portfolio/Books/News click, which used to recompute them for free.
@@ -152,6 +155,7 @@ export default function TopBar() {
         standing: null as Standing | null,
         dRank: 0,
         due: null as ReturnType<typeof nextDue>,
+        linePrev: null as number | null, lineWhy: "", monthOut: 0,
       };
     }
     const parcels = useStore.getState().parcels;
@@ -165,6 +169,15 @@ export default function TopBar() {
       derive(g, "topbar.firmCf", () => portfolioMonthlyCF(g, parcels!) - firmOverheadMonthly(g, parcels!), [parcels]);
     const cf = parcels ? firmCf(deferredGame) : 0;
     const line = parcels ? locLimit(deferredGame, parcels) : 0;
+    // WHAT MOVED THE LINE, AND WHEN IT IS SHORT (playtest M4). The limit on
+    // last month's snapshot, the test that binds now, and one month of what
+    // the firm must pay (G&A plus every mortgage and mezz payment): the tile
+    // is red only when what is left would not cover that month.
+    const linePrevOk = usablePrev(deferredGame, deferredPrev);
+    const linePrev = parcels && linePrevOk ? locLimit(linePrevOk, parcels) : null;
+    const lineWhy = parcels && (line > 0 || (deferredGame.loc?.balance ?? 0) > 0) ? lineBasis(deferredGame, parcels).long : "";
+    let monthOut = parcels ? firmOverheadMonthly(deferredGame, parcels) : 0;
+    for (const h of Object.values(deferredGame.holdings)) monthOut += (h.loan?.monthlyPmt ?? 0) + (h.mezz && h.mezz.balance > 0 ? h.mezz.monthlyPmt : 0);
     // Office availability vs twelve months ago — the tell that predicts real
     // rent falls (~93% in century windows). Direct cityVac sits on its
     // frictional floor for years in a shortage and would print 0.0 forever.
@@ -216,12 +229,13 @@ export default function TopBar() {
     const due = nextDue(deferredGame, parcels);
     return {
       standing, dRank, due,
-      nw, cf, occ, vacDpp, line, counts,
+      nw, cf, occ, vacDpp, line, counts, linePrev, lineWhy, monthOut,
+      noDeeds: Object.keys(deferredGame.holdings ?? {}).length === 0 && Object.keys(deferredGame.developments ?? {}).length === 0,
       dNw, nwSpark, dCf, dCfSince, dRateBp,
     };
   }, [deferredGame, deferredPrev]);
   const {
-    nw, cf, occ, vacDpp, line, counts, dNw, dCf, dCfSince, dRateBp, standing, dRank, due,
+    nw, cf, occ, vacDpp, line, counts, linePrev, lineWhy, monthOut, noDeeds, dNw, dCf, dCfSince, dRateBp, standing, dRank, due,
   } = vitals;
 
   // WHICH TOWN IS NOT ASKED HERE ANY MORE. The island, the size and the
@@ -402,11 +416,15 @@ export default function TopBar() {
                 for the second, in plain sight. Two tiles, one question each:
                 what do I have, and what more can I borrow tonight. */}
             <Stat label="Cash" value={usd(game.cash)} n={game.cash} bad={game.cash < 0} w={72} keep
-              title="Firm cash (GP). Excludes fund vehicle cash." />
+              title={`Cash in your firm's own account: what you can spend today on a deposit, a cheque at closing or the month's bills.${game.fund && !game.fund.settled ? " Your fund's cash is separate (Fund cash): it is your investors' money, for the fund's deals." : ""}`} />
             {(line > 0 || (game.loc?.balance ?? 0) > 0) && (() => {
               const drawn = game.loc?.balance ?? 0;
               const left = Math.max(0, line - drawn);
-              const tight = line <= 0 || drawn > 0.6 * line;
+              // Red means act now: what is left would not carry one month of
+              // G&A and debt service. A line half drawn with a year of
+              // outgoings still in it is not an alarm.
+              const tight = left < monthOut;
+              const dLine = linePrev !== null ? line - linePrev : 0;
               // Drawn, the line costs money every month: show what it charges.
               const rate = locRate(game);
               return (
@@ -418,16 +436,17 @@ export default function TopBar() {
                   // 2026-12-07): the chip now says what it is before its number.
                   delta={drawn > 0 ? <span className={"tstat-of tstat-used" + (tight ? " neg" : "")}>· used {usd(drawn)} at {rate.toFixed(2)}%</span> : null}
                   onClick={() => setPage("debt", "Line of credit")}
-                  title={`Undrawn ${usd(left)} of ${usd(line)} revolver${drawn > 0 ? ` · ${usd(drawn)} drawn at ${rate.toFixed(2)}%` : ""}. Auto-draws on cash shortfall.`} />
+                  title={`Undrawn ${usd(left)} of ${usd(line)} revolver${drawn > 0 ? ` · ${usd(drawn)} drawn at ${rate.toFixed(2)}%` : ""}.${Math.abs(dLine) >= 1000 ? ` The limit ${dLine > 0 ? "rose" : "fell"} ${usd(Math.abs(dLine))} since last month.` : ""} ${lineWhy} One month of G&A and debt service is ${usd(monthOut)}${tight ? ", more than is left" : ""}. Auto-draws on cash shortfall.`} />
               );
             })()}
             {game.fund && !game.fund.settled && (
               <Stat
-                label="Vehicle"
+                // "VEHICLE" read as nothing to a player (playtest I6): it is the fund's own cash
+                label="Fund cash"
                 value={usd(game.fund.cash)}
                 w={88}
                 keep
-                title={`Fund cash (LP). Called ${(game.fund.called / 1e6).toFixed(1)}M · uncalled ${(game.fund.uncalled / 1e6).toFixed(1)}M.`}
+                title={`Cash in your fund: your investors' money, held apart from the firm's and spent only on the fund's deals. Investors have paid in ${usd(game.fund.called)} so far; ${usd(game.fund.uncalled)} more is committed and can be called.`}
               />
             )}
             {/* THE NUMBER THAT ANSWERS A CLICK. Net worth moves every month for
@@ -447,7 +466,7 @@ export default function TopBar() {
                 n={nw}
                 w={80}
                 keep
-                title={`Cash + property − debt − deposits + CIP + notes = ${usd(nw)}. Click for attribution.`}
+                title={`What the firm is worth: cash, plus your buildings at their appraisals, plus work in progress and notes you hold, less every loan and the tenants' deposits you hold = ${usd(nw)}. Click to see what moved it.`}
                 onClick={toggleNwPop}
                 expanded={nwOpen}
                 delta={dNw !== null ? (
@@ -487,7 +506,7 @@ export default function TopBar() {
                 w={72}
                 bad={dRank < 0}
                 title={standing.above
-                  ? `${ordinal(standing.rank)} of ${standing.of} by equity. Next: ${standing.above.name} ${usd(standing.above.eq)} (+${usd(standing.above.eq - standing.equity)}). Leader: ${standing.leader.name} ${usd(standing.leader.eq)}.`
+                  ? `${ordinal(standing.rank)} of ${standing.of} owners by equity: every property firm, family, fund and institution still trading on the street (the count grows as owners arrive). Next: ${standing.above.name} ${usd(standing.above.eq)} (+${usd(standing.above.eq - standing.equity)}). Leader: ${standing.leader.name} ${usd(standing.leader.eq)}.`
                   : `1st of ${standing.of} by equity.`}
                 onClick={() => { openViewOn("players", "street"); useStore.getState().setPage("players"); }}
               />
@@ -495,8 +514,10 @@ export default function TopBar() {
             <span className="vital-pair">
               <Stat
                 label="CF / yr"
-                value={usd(cf * 12)}
-                bad={cf < 0}
+                // A FIRM WITH NO DEEDS (playtest I6): its cash flow is the office's
+                // overhead and nothing else; red there said "act" with nothing to act on.
+                value={noDeeds ? "G&A only" : usd(cf * 12)}
+                bad={cf < 0 && !noDeeds}
                 keep
                 w={72}
                 delta={dCf !== null ? (
@@ -507,7 +528,9 @@ export default function TopBar() {
                     title={`Change vs ${dCfSince !== null ? monthLabel(dCfSince) : "last month"}`}
                   />
                 ) : null}
-                title={`NOI − debt service (mortgage, mezz, construction, facility, line) − G&A. ${usd(cf)}/mo.`}
+                title={noDeeds
+                  ? `You own no buildings yet, so the only cash flow is the firm's overhead (G&A): ${usd(-cf * 12)} a year, ${usd(-cf)} a month.`
+                  : `What the firm keeps in a year at this month's pace: the buildings' rent after their running costs (NOI), less every loan payment (mortgages, mezzanine, construction, the line) and the firm's overhead (G&A). ${usd(cf)} this month.`}
               />
             </span>
             {/* THE NEXT CLOCK — see ui/nextDue.ts. Never shed: in a game of
@@ -538,7 +561,7 @@ export default function TopBar() {
               drop={2}
               w={64}
               title={occ !== null
-                ? `Leased / leasable sf, operated buildings (excl. ground leases).`
+                ? `The share of your buildings' lettable space that is let (land you lease out to a builder is not counted).`
                 : "Portfolio occupancy"}
             />
             )}
@@ -594,7 +617,8 @@ export default function TopBar() {
           <PlayButton />
           <ClockProgress />
           <button className={"advance-btn advance-main" + (advancing ? " advance-pulse" : "")} onClick={() => advance()} disabled={!!game.gameOver || advancing} title="One month">
-            Advance <span className="advance-unit">1 mo</span>
+            {/* while the worker closes the month the button says so (playtest F2; the bar under it is ClockProgress) */}
+            {advancing || clockOut ? "Working…" : <>Advance <span className="advance-unit">1 mo</span></>}
           </button>
           <button className={"advance-btn advance-fast" + (advancing ? " advance-pulse" : "")} onClick={advanceYear} disabled={!!game.gameOver || advancing} title="1 year; stops on decisions (Y)">
             {advancing ? "…" : "1 yr ▸▸"}
@@ -666,7 +690,8 @@ export default function TopBar() {
               Fifteen room lines became six desks (UI clean-up, 2026-11): the
               badge is the desk's total and the tab inside says which room. */}
           {DESKS.map((d) => {
-            const on = deskOf(page)?.id === d.id;
+            // a property file lights the desk it was opened from (a buy file from Market lights Market)
+            const on = (page === "property" && fileFrom ? deskOf(fileFrom) ?? deskOf(page) : deskOf(page))?.id === d.id;
             const n = deskCount(d, counts);
             const warn = d.id === "capital" ? counts.debtWarn : null;
             const debtBal = counts.debtBal ?? 0, debtWall = counts.debtWall ?? 0;

@@ -24,7 +24,13 @@ export function recordPropertyEvent(
     && x.otherParty === row.otherParty && x.amount === row.amount
     && x.outcome === row.outcome);
   if (!duplicate) log.push(row);
-  if (log.length > PROPERTY_HISTORY_CAP) log.splice(0, log.length - PROPERTY_HISTORY_CAP);
+  // A busy building's departures must not push its trades and its
+  // groundbreaking off the record: over the cap, the oldest departure goes
+  // first, then the oldest of anything.
+  while (log.length > PROPERTY_HISTORY_CAP) {
+    const i = log.findIndex((x) => x.kind === "tenant-out" && x !== row);
+    log.splice(i >= 0 ? i : 0, 1);
+  }
   s.propertyLog[bbl] = log;
 }
 
@@ -94,6 +100,12 @@ export function describePropertyEvent(e: PropertyEvent): { when: string; title: 
       };
     case "planning":
       return { when, title: "Planning decision", detail: e.outcome ?? "The legal envelope changed." };
+    case "tenant-out":
+      return {
+        when,
+        title: `Tenant out · ${e.party ?? "Tenant"}`,
+        detail: `${e.sf ? `${Math.round(e.sf).toLocaleString()} sf` : "Space"}${e.use ? ` of ${e.use}` : ""}${e.amount ? ` at $${e.amount.toFixed(2)}/sf` : ""} · ${e.outcome ?? "left"}`,
+      };
   }
 }
 

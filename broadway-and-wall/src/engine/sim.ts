@@ -3363,8 +3363,14 @@ export function stopRule(s: GameState, parcels: ParcelTable, seen?: ReadonlySet<
       label: swan.kind !== "swan" ? swan.title : `${swan.tone === "good" ? "A white swan" : "A black swan"} — ${swan.title}`,
       critical: swan.kind === "swan" && swan.tone !== "good",
     };
+    // A LETTER STOPS THE CLOCK THE MONTH IT ARRIVES (owner, 2026-12-12: "every
+    // LOI is a pop up card and stops the game unless you're on autoleasing").
+    // A dated item otherwise stops only on its last month, so a letter used to
+    // wait out most of its fuse inside a Year click. attentionItems lists only
+    // the letters the owner answers (loiNeedsPrincipal): auto-lease ones do not
+    // stop it. A letter put off with "Decide later" stops it again on its last month.
     const due = attentionItems(cur, parcels).filter((a) => counts(a, cur) && (a.lastM !== undefined
-      ? cur.month >= a.lastM && !dueAtStart.has(a.key)
+      ? (cur.month >= a.lastM && !dueAtStart.has(a.key)) || (a.key.startsWith("loi:") && !before.has(a.key))
       : !before.has(a.key)));
     return due.find((a) => a.critical) ?? due[0];
   };

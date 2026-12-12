@@ -8189,6 +8189,7 @@ pub enum PropertyEventKind {
     #[serde(rename = "demolished")] Demolished,
     #[serde(rename = "major-lease")] MajorLease,
     #[serde(rename = "planning")] Planning,
+    #[serde(rename = "tenant-out")] TenantOut,
     #[serde(rename = "trade")] Trade,
 }
 impl PropertyEventKind {
@@ -8201,6 +8202,7 @@ impl PropertyEventKind {
             PropertyEventKind::Demolished => "demolished",
             PropertyEventKind::MajorLease => "major-lease",
             PropertyEventKind::Planning => "planning",
+            PropertyEventKind::TenantOut => "tenant-out",
             PropertyEventKind::Trade => "trade",
         }
     }
@@ -8214,6 +8216,7 @@ impl PropertyEventKind {
             "demolished" => Some(PropertyEventKind::Demolished),
             "major-lease" => Some(PropertyEventKind::MajorLease),
             "planning" => Some(PropertyEventKind::Planning),
+            "tenant-out" => Some(PropertyEventKind::TenantOut),
             "trade" => Some(PropertyEventKind::Trade),
             _ => None,
         }

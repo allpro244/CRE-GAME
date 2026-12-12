@@ -3450,30 +3450,56 @@ function resolveRecOnly(parcels: Record<string, ParcelRecord>, s: GameState, bbl
     // as parent: on the reference map 82% of neighbouring lots on a block
     // differ in FAR (by up to 28%), so the same three lots assembled in a
     // different order planned a different building.
-    let extra = 0;
-    let psfSum = rec.lotArea * rec.landPsf;
-    let commSum = rec.lotArea * rec.farMaxComm;
-    let resSum = rec.lotArea * rec.farMaxRes;
-    // This parent's children in merge-record order, off the index below.
-    for (const child of childrenOf(m, bbl)) {
-      const c = parcels[child];
-      if (!c) continue;
-      const a = c.lotArea ?? 0;
-      extra += a;
-      psfSum += a * c.landPsf;
-      commSum += a * c.farMaxComm;
-      resSum += a * c.farMaxRes;
-    }
-    if (extra > 0) {
-      const area = rec.lotArea + extra;
-      const grown = resolveBase(s, {
-        ...rec, lotArea: area, landPsf: psfSum / Math.max(1, area),
-        farMaxComm: commSum / Math.max(1, area), farMaxRes: resSum / Math.max(1, area),
-      });
-      return grown;
+    const kids = childrenOf(m, bbl);
+    if (kids.length) {
+      const pieces: ParcelRecord[] = [rec];
+      for (const child of kids) { const c = parcels[child]; if (c) pieces.push(c); }
+      // AND ITS ADDRESS IS THE BEST ONE THAT WENT INTO IT (assembledDemand).
+      const dM = assembledDemand(pieces);
+      const fM = 0.6 + 0.9 * dM / 100;
+      let area = 0, psfSum = 0, commSum = 0, resSum = 0;
+      for (const c of pieces) {
+        const a = c.lotArea ?? 0;
+        area += a;
+        // Each lot's dirt at the site's address: the generator's own curve
+        // (landPsf ∝ 0.6 + 0.9·demand/100, citygen build.mjs), as a ratio.
+        psfSum += a * c.landPsf * fM / (0.6 + 0.9 * c.demandScore / 100);
+        commSum += a * c.farMaxComm;
+        resSum += a * c.farMaxRes;
+      }
+      if (area > rec.lotArea) {
+        return resolveBase(s, {
+          ...rec, lotArea: area, landPsf: psfSum / Math.max(1, area), demandScore: dM,
+          farMaxComm: commSum / Math.max(1, area), farMaxRes: resSum / Math.max(1, area),
+        });
+      }
     }
   }
   return resolveBase(s, rec);
+}
+
+/**
+ * THE DEMAND OF AN ASSEMBLED SITE: its best lot's.
+ *
+ * A merged site is one building with one front door, and the door goes on the
+ * best lot: the best street the site touches, the corner if it has one, the
+ * shortest walk to the station. Tenants rent the building at that address,
+ * so the site's demand is its best lot's. Three lots at (85, 70, 69) make an
+ * 85 site.
+ *
+ * Not less: what a deep site costs is its plate (the efficiency of the floor,
+ * below) and its envelope, not its address. Not more: a lot's score is access
+ * times frontage (citygen build.mjs), and taking one lot's access with
+ * another's corner was measured on the reference map to give a third of
+ * neighbouring triples an address up to 11 points better than any lot in them,
+ * a door on the corner and at the station at once. The old rule took the
+ * BIGGEST lot's score (on that map 4.4 points under the best, on average), so
+ * a corner folded into its backland traded at the backland's address.
+ */
+export function assembledDemand(pieces: Array<Pick<ParcelRecord, "demandScore">>): number {
+  let best = 0;
+  for (const p of pieces) if (p.demandScore > best) best = p.demandScore;
+  return best;
 }
 
 function resolveBase(s: GameState, rec: ParcelRecord): ParcelRecord | null {

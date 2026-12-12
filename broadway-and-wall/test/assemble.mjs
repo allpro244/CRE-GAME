@@ -90,6 +90,26 @@ if (deeds.length !== 3) {
   console.error("FAIL deed count", deeds, g.merged);
   process.exit(1);
 }
+// THE SITE TRADES AT ITS BEST LOT'S ADDRESS (value.ts assembledDemand), and
+// its dirt is priced at that address on the generator's own curve: each lot's
+// landPsf x (0.6 + 0.9 d_site/100) / (0.6 + 0.9 d_lot/100), area-weighted.
+{
+  const raw = [A, B, C].map((b) => parcels[b]);
+  const best = Math.max(...raw.map((p) => p.demandScore));
+  const site = E.resolveRecBare(parcels, { ...g, blockD: undefined, landAdj: undefined }, parent2);
+  if (site.demandScore !== best) {
+    console.error("FAIL site demand is not its best lot's", { site: site.demandScore, lots: raw.map((p) => p.demandScore) });
+    process.exit(1);
+  }
+  const f = (d) => 0.6 + 0.9 * d / 100;
+  const psf = raw.reduce((t, p) => t + p.lotArea * p.landPsf * f(best) / f(p.demandScore), 0) / expect2;
+  if (Math.abs(site.landPsf - psf) > 1e-6 * psf) {
+    console.error("FAIL site dirt not priced at its address", { got: site.landPsf, psf });
+    process.exit(1);
+  }
+  console.log("site demand", raw.map((p) => p.demandScore), "->", site.demandScore);
+}
+
 // Flat tree — no parent-of-parent.
 for (const [child, parent] of Object.entries(g.merged ?? {})) {
   if (g.merged[parent]) {

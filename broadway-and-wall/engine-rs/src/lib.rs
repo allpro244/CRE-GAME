@@ -9,6 +9,7 @@ pub mod fmath;
 pub mod fmt;
 pub mod jsmap;
 pub mod jsnum;
+pub mod jsvalue;
 pub mod land;
 pub mod rng;
 
@@ -118,4 +119,11 @@ pub fn land_prices(market_json: &str, recs: &[f64]) -> Vec<f64> {
 #[wasm_bindgen]
 pub fn land_explain(market_json: &str, rec: &[f64]) -> String {
     land::land_explain(market_json, rec)
+}
+
+/// Phase 2: `JSON.stringify(JSON.parse(text))` through Rust's value tree
+/// (jsvalue.rs): the save comes back byte for byte, or an error line.
+#[wasm_bindgen]
+pub fn json_roundtrip(text: &str) -> String {
+    match jsvalue::parse(text) { Ok(v) => jsvalue::stringify(&v), Err(e) => format!("error at {}: {}", e.0, e.1) }
 }

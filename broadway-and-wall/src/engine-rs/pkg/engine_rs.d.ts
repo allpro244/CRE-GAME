@@ -50,12 +50,18 @@ export function land_prices(market_json: string, recs: Float64Array): Float64Arr
  * Parity debugging: one lot's schemes, a line each (land/mod.rs land_explain).
  */
 export function land_explain(market_json: string, rec: Float64Array): string;
+/**
+ * Phase 2: `JSON.stringify(JSON.parse(text))` through Rust's value tree
+ * (jsvalue.rs): the save comes back byte for byte, or an error line.
+ */
+export function json_roundtrip(text: string): string;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
   readonly memory: WebAssembly.Memory;
   readonly fmt_batch: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+  readonly json_roundtrip: (a: number, b: number, c: number) => void;
   readonly keys_replay: (a: number, b: number, c: number) => void;
   readonly land_explain: (a: number, b: number, c: number, d: number, e: number) => void;
   readonly land_prices: (a: number, b: number, c: number, d: number, e: number) => void;

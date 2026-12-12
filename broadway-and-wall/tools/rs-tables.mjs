@@ -232,6 +232,7 @@ const TABLES = [
   ["RETIRE_AGE", E.RETIRE_AGE],
   ["FORECAST_H_M", E.FORECAST_H_M],
   ["GAP_CLOSE_YR", E.GAP_CLOSE_YR],
+  ["GROUND_FMV_RESET_M", E.GROUND_FMV_RESET_M],
   // pricing.ts / lenders.ts: the desks' price law (deskPricing, liveSpread) and the line's coupon (credit.ts locRate)
   ["LENDER_KIND", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.kind]))],
   ["LENDER_CAPITAL_RATIO", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.capitalRatio]))],
@@ -261,6 +262,8 @@ const TABLES = [
   ["IDIO_VOL", E.DEBT_K.IDIO_VOL],
   ["NATIONAL_LAND_VOL", E.DEBT_K.NATIONAL_LAND_VOL],
   ["REPAIRS_HOLDBACK", E.DEBT_K.REPAIRS_HOLDBACK],
+  ["CREDIT_PSEUDO", E.DEBT_K.PSEUDO],
+  ["LGD_PRIOR", E.LGD_PRIOR],
   ["STAB_LTV", E.STAB_LTV],
   ["ASSESS_RATIO", E.ASSESS_RATIO],
   ["MILL_RATE", E.MILL_RATE],
@@ -301,6 +304,8 @@ const TABLES = [
   ["FUND_BORROW_CAP", E.FUND_BORROW_CAP],
   ["FUND_EXTENSION_M", E.FUND_EXTENSION_M],
   ["FUND_LP_REVIEW_M", E.FUND_LP_REVIEW_M],
+  ["FUND_INVEST_M", E.FUND_INVEST_M],
+  ["FUND_MGMT_FEE", E.FUND_MGMT_FEE],
   ["FUND_RESERVE_FLOOR", E.FUND_RESERVE_FLOOR],
   // value.ts: a building's income and value (noiYr, capRateFor, incomeValueAsIs)
   ["OPEX_CONTROLLABLE", E.OPEX_CONTROLLABLE],

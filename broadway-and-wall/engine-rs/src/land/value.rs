@@ -175,7 +175,7 @@ pub fn physical_max_floors(plate_sf: f64, front: f64, depth: f64) -> f64 {
 
 // ---------------------------------------------------------------- value.ts
 
-pub fn demand_idx(d: f64) -> f64 { pow(max(0.0, d) / 100.0, 1.0 / DEMAND_GAMMA) }
+pub fn demand_idx(d: f64) -> f64 { pow_memo(max(0.0, d) / 100.0, 1.0 / DEMAND_GAMMA) }
 
 fn vertical_core_sf(plate_sf: f64, floors: f64) -> f64 {
     if !floors.is_finite() { return CORE_STAIRS_SF + CORE_LIFT_SF; }
@@ -279,7 +279,7 @@ pub fn option_value(v: f64, k: f64, beta: f64) -> OptionValue {
     let v_star = (beta / (beta - 1.0)) * k;
     if !(v > 0.0) { return OptionValue { f: 0.0, exercise: false }; }
     if v >= v_star { return OptionValue { f: v - k, exercise: true }; }
-    OptionValue { f: pow(v / v_star, beta) * (v_star - k), exercise: false }
+    OptionValue { f: pow_memo(v / v_star, beta) * (v_star - k), exercise: false }
 }
 
 /// residualFloorChoices with schemeFloorLadder: (floors, coverage) pairs.
@@ -327,7 +327,7 @@ pub fn queue_factor(m: &Market, u: usize, psf: f64) -> f64 {
     }
     if !(ahead > 0.0) { return 1.0; }
     if !(q.absYr > 0.0) { return 0.0; }
-    pow(1.0 + max(0.01, q.r), -ahead / q.absYr)
+    pow_memo(1.0 + max(0.01, q.r), -ahead / q.absYr)
 }
 
 pub fn spec_rent_mult(spec: f64, u: usize) -> f64 { 1.0 + SPEC_RENT_SLOPE[u] * (spec - 0.5) }
@@ -367,7 +367,35 @@ pub fn overall_score(b: &Built, m: &Market, u: usize, cond_idx: f64) -> f64 {
     max(1.0, min(100.0, w * loc_score_of(b.loc(), u) + (1.0 - w) * bs))
 }
 
-fn band_kernel(score: f64) -> [f64; N_BANDS] {
+/// A small direct-mapped memo of a pure function of one or two numbers, keyed
+/// by their bits: a hit returns exactly what the call would. A lot's schemes
+/// ask the same kernels again and again (one lot, the same score, each use
+/// and height); profiled, the land path spent 44% of its time in exp and pow
+/// recomputing them.
+struct Memo<V: Copy, const N: usize> { keys: [(u64, u64); N], vals: [Option<V>; N] }
+impl<V: Copy, const N: usize> Memo<V, N> {
+    const fn new() -> Self { Memo { keys: [(0, 0); N], vals: [None; N] } }
+    #[inline]
+    fn get(&mut self, a: f64, b: f64, f: impl FnOnce() -> V) -> V {
+        let key = (a.to_bits(), b.to_bits());
+        let h = key.0 ^ key.0.rotate_left(23) ^ key.1.rotate_left(41) ^ (key.0 >> 31);
+        let i = (h ^ (h >> 17)) as usize % N;
+        if let Some(v) = self.vals[i] { if self.keys[i] == key { return v; } }
+        let v = f();
+        self.keys[i] = key;
+        self.vals[i] = Some(v);
+        v
+    }
+}
+thread_local! {
+    static KERNELS: std::cell::RefCell<Memo<[f64; N_BANDS], 64>> = const { std::cell::RefCell::new(Memo::new()) };
+    static POWS: std::cell::RefCell<Memo<f64, 256>> = const { std::cell::RefCell::new(Memo::new()) };
+}
+/// `pow_memo(x, y)`, remembered (see Memo).
+fn pow_memo(x: f64, y: f64) -> f64 { POWS.with(|p| p.borrow_mut().get(x, y, || pow(x, y))) }
+
+fn band_kernel(score: f64) -> [f64; N_BANDS] { KERNELS.with(|k| k.borrow_mut().get(score, 0.0, || band_kernel_of(score))) }
+fn band_kernel_of(score: f64) -> [f64; N_BANDS] {
     let mut k = [0.0; N_BANDS];
     for (b, kb) in k.iter_mut().enumerate() {
         let d = (score - (b as f64 * 10.0 + 5.0)) / 7.0;
@@ -416,7 +444,7 @@ pub fn location_rent_mult(l: Loc, m: &Market, cls: usize) -> f64 {
     let pivot = at(&m.locIdxMeanBy, cls).or(m.locIdxMean).unwrap_or(0.62);
     let dem = if cls == RETAIL { retail_demand_of(l) } else { l.demand };
     let (e, hi, lo) = LOC_SPREAD[cls];
-    min(hi, max(lo, pow(demand_idx(dem) / pivot, e)))
+    min(hi, max(lo, pow_memo(demand_idx(dem) / pivot, e)))
 }
 
 /// marketLegRentOf (value.ts)
@@ -452,7 +480,7 @@ pub fn opex_psf(cls: usize, m: &Market) -> f64 {
 }
 
 pub fn loc_opex_mult(l: Loc, m: &Market, cls: usize) -> f64 {
-    pow(location_rent_mult(l, m, cls), OPEX_LOC_ELASTICITY)
+    pow_memo(location_rent_mult(l, m, cls), OPEX_LOC_ELASTICITY)
 }
 
 pub fn tax_rate(m: &Market) -> f64 { TAX_RATE * m.taxMult.unwrap_or(1.0) }
@@ -465,7 +493,7 @@ pub fn interim_use_psf_yr(r: &Rec, m: &Market) -> f64 {
     if !(office > 0.0) { return 0.0; }
     let pivot = at(&m.locIdxMeanBy, OFFICE).or(m.locIdxMean).unwrap_or(0.62);
     let (e, hi, lo) = LOC_SPREAD[OFFICE];
-    let cbd = min(hi, max(lo, pow(m.locIdxDevP90.or(m.locIdxMean).unwrap_or(0.62) / max(0.01, pivot), e)));
+    let cbd = min(hi, max(lo, pow_memo(m.locIdxDevP90.or(m.locIdxMean).unwrap_or(0.62) / max(0.01, pivot), e)));
     let rate_mo = PARK_RATE_MO * (office / RENT_BASE_OFFICE) * location_rent_mult(r.loc(), m, OFFICE) / cbd;
     let fill = 1.0 - clamp(at(&m.cityVac, OFFICE).unwrap_or(OPENING_VAC[OFFICE]), 0.0, 1.0);
     let net = rate_mo * 12.0 * fill - PARK_COST_YR * m.costIdx;
@@ -556,7 +584,7 @@ fn relet_lag(m: &Market, k: usize) -> f64 {
     let theta = max(1e-9, (movers + unhoused) / vacant);
     let d0 = relet_months(k);
     let dm = min(d0, MAKE_READY_M[k]);
-    let search = min(2.0 * (d0 - dm), SEARCH_AT_PARITY[k] * pow(theta, -0.5));
+    let search = min(2.0 * (d0 - dm), SEARCH_AT_PARITY[k] * pow_memo(theta, -0.5));
     (dm + search) / d0
 }
 
@@ -642,7 +670,7 @@ pub fn land_carry_factor(months: f64, m: &Market) -> f64 {
     let idx = m.indexRate.unwrap_or(5.4) / 100.0;
     let land = construction_rate_pct(m, true) / 100.0;
     let rate = LAND_ADVANCE * land + (1.0 - LAND_ADVANCE) * idx + idle_land_carry_rate(m);
-    pow(1.0 + rate, max(0.0, months) / 12.0) - 1.0
+    pow_memo(1.0 + rate, max(0.0, months) / 12.0) - 1.0
 }
 
 /// expectedTenderRatio (contractors.ts)

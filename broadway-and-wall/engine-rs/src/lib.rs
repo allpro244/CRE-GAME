@@ -129,6 +129,14 @@ pub fn land_price(id: u32, rec: &[f64]) -> Vec<f64> {
     land::land_price(id, rec).to_vec()
 }
 
+/// Phase 1: every scheme the land residual tries on one lot, and its pro
+/// forma's lines (land/mod.rs land_schemes); [0] when that market is no
+/// longer kept.
+#[wasm_bindgen]
+pub fn land_schemes(id: u32, rec: &[f64]) -> Vec<f64> {
+    land::land_schemes(id, rec)
+}
+
 /// Parity debugging: one lot's schemes, a line each (land/mod.rs land_explain).
 #[wasm_bindgen]
 pub fn land_explain(market_json: &str, rec: &[f64]) -> String {

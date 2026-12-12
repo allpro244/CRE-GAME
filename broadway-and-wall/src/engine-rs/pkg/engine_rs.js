@@ -188,6 +188,33 @@ export function rng_draws(state, n) {
 }
 
 /**
+ * Parity debugging: one lot's schemes, a line each (land/mod.rs land_explain).
+ * @param {string} market_json
+ * @param {Float64Array} rec
+ * @returns {string}
+ */
+export function land_explain(market_json, rec) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passStringToWasm0(market_json, wasm.__wbindgen_export_1, wasm.__wbindgen_export_2);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(rec, wasm.__wbindgen_export_1);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.land_explain(retptr, ptr0, len0, ptr1, len1);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        deferred3_0 = r0;
+        deferred3_1 = r1;
+        return getStringFromWasm0(r0, r1);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export_0(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
  * Phase 2: `JSON.stringify(JSON.parse(text))` through Rust's value tree
  * (jsvalue.rs): the save comes back byte for byte, or an error line.
  * @param {string} text
@@ -371,29 +398,26 @@ export function land_price(id, rec) {
 }
 
 /**
- * Parity debugging: one lot's schemes, a line each (land/mod.rs land_explain).
- * @param {string} market_json
+ * Phase 1: every scheme the land residual tries on one lot, and its pro
+ * forma's lines (land/mod.rs land_schemes); [0] when that market is no
+ * longer kept.
+ * @param {number} id
  * @param {Float64Array} rec
- * @returns {string}
+ * @returns {Float64Array}
  */
-export function land_explain(market_json, rec) {
-    let deferred3_0;
-    let deferred3_1;
+export function land_schemes(id, rec) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-        const ptr0 = passStringToWasm0(market_json, wasm.__wbindgen_export_1, wasm.__wbindgen_export_2);
+        const ptr0 = passArrayF64ToWasm0(rec, wasm.__wbindgen_export_1);
         const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passArrayF64ToWasm0(rec, wasm.__wbindgen_export_1);
-        const len1 = WASM_VECTOR_LEN;
-        wasm.land_explain(retptr, ptr0, len0, ptr1, len1);
+        wasm.land_schemes(retptr, id, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-        deferred3_0 = r0;
-        deferred3_1 = r1;
-        return getStringFromWasm0(r0, r1);
+        var v2 = getArrayF64FromWasm0(r0, r1).slice();
+        wasm.__wbindgen_export_0(r0, r1 * 8, 8);
+        return v2;
     } finally {
         wasm.__wbindgen_add_to_stack_pointer(16);
-        wasm.__wbindgen_export_0(deferred3_0, deferred3_1, 1);
     }
 }
 

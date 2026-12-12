@@ -27,4 +27,10 @@ export const engineSwitch: {
    * the market crosses once for every lot priced on it.
    */
   landPrice: ((rec: ParcelRecord, econ: Econ, market: object) => number | undefined) | null;
-} = { rs: nodeEnv?.BW_ENGINE === "rs", landPrices: null, landPrice: null };
+  /**
+   * Phase 1: every scheme value.ts residualCoreOf tries on one lot at today's
+   * rents, with its pro forma's lines (engine-rs land_schemes), or undefined
+   * when it cannot cross. `market` as for `landPrice`.
+   */
+  landSchemes: ((rec: ParcelRecord, econ: Econ, market: object) => Float64Array | undefined) | null;
+} = { rs: nodeEnv?.BW_ENGINE === "rs", landPrices: null, landPrice: null, landSchemes: null };

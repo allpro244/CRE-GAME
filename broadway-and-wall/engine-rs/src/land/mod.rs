@@ -326,7 +326,15 @@ fn trace(f: impl FnOnce() -> String) {
     TRACE.with(|t| if let Some(v) = t.borrow_mut().as_mut() { v.push(f()); });
 }
 
-pub fn residual_core(r: &Rec, cx: &Ctx) -> Core {
+pub fn residual_core(r: &Rec, cx: &Ctx) -> Core { residual_core_with(r, cx, &mut |_, _| {}) }
+
+/// One scheme the residual tried, as `land_schemes` reports it: use,
+/// floors, coverage, product (-1 none), then 1 and the pro forma's five
+/// lines the residual reads, or 0 (no pro forma) and five zeros.
+pub const SCHEME_STRIDE: usize = 10;
+
+/// `residual_core`, telling `seen` every scheme it tries and its pro forma.
+pub fn residual_core_with(r: &Rec, cx: &Ctx, seen: &mut dyn FnMut(&Scheme, Option<&ProForma>)) -> Core {
     let m = cx.m;
     let none = Core { best_psf: None, opt: None };
     if r.lot_area == 0.0 || r.lot_area.is_nan() { return none; }
@@ -364,7 +372,9 @@ pub fn residual_core(r: &Rec, cx: &Ctx) -> Core {
         let choices = residual_floor_choices(u, far_use);
         for (floors, coverage) in choices {
             let s = Scheme { use_: u, floors, coverage, envelope_far: far_use, product: None, cost_mult: r.ground, lead_m: PLAN_LEAD_M };
-            let pf = match pro_forma(r, cx, &s) { Some(pf) if pf.exit_yield_pct > 0.0 => pf, _ => continue };
+            let pf = pro_forma(r, cx, &s);
+            seen(&s, pf.as_ref());
+            let pf = match pf { Some(pf) if pf.exit_yield_pct > 0.0 => pf, _ => continue };
             trace(|| format!("{u} {floors} {coverage} - {} {} {} {} {}", pf.stab_noi, pf.exit_yield_pct, pf.non_land_basis, pf.lease_up_forgone, pf.land_carry_rate));
             take(u, &pf, &mut best, &mut consider);
         }
@@ -375,7 +385,9 @@ pub fn residual_core(r: &Rec, cx: &Ctx) -> Core {
             if products::layout(p, r.lot_area, None).is_none() { continue; }
             let draw = match p.trade_radius_m { Some(rad) if rad != 0.0 && !p.anchors.is_empty() => products::radius_slot(rad).and_then(|s| r.trade_draw[s]), _ => None };
             let s = Scheme { use_: p.use_, floors: 1.0, coverage: 1.0, envelope_far: far, product: Some((i, draw)), cost_mult: r.ground, lead_m: PLAN_LEAD_M };
-            let pf = match pro_forma(r, cx, &s) { Some(pf) if pf.exit_yield_pct > 0.0 => pf, _ => continue };
+            let pf = pro_forma(r, cx, &s);
+            seen(&s, pf.as_ref());
+            let pf = match pf { Some(pf) if pf.exit_yield_pct > 0.0 => pf, _ => continue };
             trace(|| format!("{} 1 1 {} {} {} {} {} {}", p.use_, p.key, pf.stab_noi, pf.exit_yield_pct, pf.non_land_basis, pf.lease_up_forgone, pf.land_carry_rate));
             take(p.use_, &pf, &mut best, &mut consider);
         }
@@ -465,6 +477,26 @@ pub fn land_price(id: u32, rec: &[f64]) -> [f64; 2] {
         Some(m) if rec.len() == REC_STRIDE => [land_psf(&Rec::read(rec), &Ctx::new(&m)), 1.0],
         _ => [0.0, 0.0],
     }
+}
+
+/// Every scheme the residual tries on one lot, at today's rents, on a market
+/// `land_market` read: [1, then SCHEME_STRIDE numbers a scheme in the order
+/// tried], or [0] when that market is no longer kept. The TypeScript residual
+/// (value.ts residualCoreOf) reads its pro formas' lines from here and runs
+/// in full only the few whose building it keeps.
+pub fn land_schemes(id: u32, rec: &[f64]) -> Vec<f64> {
+    let m = MARKETS.with(|k| k.borrow().1.iter().find(|(i, _)| *i == id).map(|(_, m)| m.clone()));
+    let m = match m { Some(m) if rec.len() == REC_STRIDE => m, _ => return vec![0.0] };
+    let cx = Ctx::new(&m);
+    let mut out = vec![1.0];
+    residual_core_with(&Rec::read(rec), &cx, &mut |s, pf| {
+        out.extend_from_slice(&[s.use_ as f64, s.floors, s.coverage, s.product.map_or(-1.0, |(i, _)| i as f64)]);
+        match pf {
+            Some(pf) => out.extend_from_slice(&[1.0, pf.stab_noi, pf.exit_yield_pct, pf.non_land_basis, pf.lease_up_forgone, pf.land_carry_rate]),
+            None => out.extend_from_slice(&[0.0; 6]),
+        }
+    });
+    out
 }
 
 /// For parity debugging: one lot's schemes and price, a line each

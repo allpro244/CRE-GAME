@@ -20,6 +20,10 @@ export function math_hypot(args: Float64Array): number;
  */
 export function rng_draws(state: number, n: number): Float64Array;
 /**
+ * Parity debugging: one lot's schemes, a line each (land/mod.rs land_explain).
+ */
+export function land_explain(market_json: string, rec: Float64Array): string;
+/**
  * Phase 2: `JSON.stringify(JSON.parse(text))` through Rust's value tree
  * (jsvalue.rs): the save comes back byte for byte, or an error line.
  */
@@ -62,9 +66,11 @@ export function land_market(market_json: string): number;
  */
 export function land_price(id: number, rec: Float64Array): Float64Array;
 /**
- * Parity debugging: one lot's schemes, a line each (land/mod.rs land_explain).
+ * Phase 1: every scheme the land residual tries on one lot, and its pro
+ * forma's lines (land/mod.rs land_schemes); [0] when that market is no
+ * longer kept.
  */
-export function land_explain(market_json: string, rec: Float64Array): string;
+export function land_schemes(id: number, rec: Float64Array): Float64Array;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
@@ -77,6 +83,7 @@ export interface InitOutput {
   readonly land_market: (a: number, b: number) => number;
   readonly land_price: (a: number, b: number, c: number, d: number) => void;
   readonly land_prices: (a: number, b: number, c: number, d: number, e: number) => void;
+  readonly land_schemes: (a: number, b: number, c: number, d: number) => void;
   readonly math_batch: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
   readonly math_hypot: (a: number, b: number) => number;
   readonly rng_channel_seed: (a: number, b: number, c: number) => number;

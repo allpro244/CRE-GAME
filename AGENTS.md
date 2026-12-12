@@ -80,6 +80,7 @@ real browser start.
 - UI work (Market search, docket inbox, lease offers, red means act, Portfolio trends, property file): `ui-revamp/UI_IMPROVEMENTS_PLAN.md` — the bar is beautiful, creative, intuitive and practical (owner, 2026-12-07).
 - City → Markets revamp (Today page, market clock, build spread, money strip, one market's page): `ui-revamp/MARKETS_PLAN.md`.
 - Build desk / build studio (the showpiece: one drawing you shape, a market study with evidence, the job after ground breaks; measured findings and PRs in order): `ui-revamp/BUILD_DESK_PLAN.md`.
+- The studio's design feels overwhelming / shape, look, facade, steps, landmark in one place (the Design panel under the drawing): `ui-revamp/DESIGN_PANEL_PLAN.md`.
 - Developer-only play (MDGA — Make Development Great Again): `broadway-and-wall/MDGA_PLAN.md`;
   instruments in `broadway-and-wall/tools/mdga/`.
 - Commands from the repo root (`pnpm dev`, `pnpm check`, `pnpm gate`) already

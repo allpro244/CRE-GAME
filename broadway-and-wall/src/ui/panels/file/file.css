@@ -1090,3 +1090,9 @@
 .pf-flat-roll { max-height: 180px; overflow-y: auto; }
 .pf-flat-pricing { display: flex; gap: 6px; margin-top: 10px; }
 .pf-flat-pricing .btn.pf-on { background: var(--pf-soft); font-weight: 600; box-shadow: inset 0 0 0 1px var(--ink-dim); }
+
+/* A landmark says so before you buy it (Buy.tsx LandmarkBanner). */
+.pf-landmark-warn { margin: 10px 0 4px; padding: 12px 16px; border: 1.5px solid var(--danger); border-left-width: 6px; border-radius: 8px; background: color-mix(in srgb, var(--danger) 8%, transparent); }
+.pf-landmark-h { font-weight: 700; font-size: 15px; color: var(--danger); }
+.pf-landmark-t { margin-top: 4px; font-size: 13px; line-height: 1.45; }
+.pf-landmark-line { margin: 6px 0; font-size: 12.5px; font-weight: 600; color: var(--danger); }

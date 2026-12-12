@@ -55,6 +55,7 @@ pub const SPEC_RENT_SLOPE: &'static [(&'static str, f64)] = &[("office", 0.44), 
 pub const SCORE_LOC_WEIGHT: &'static [(&'static str, f64)] = &[("office", 0.7), ("retail", 0.8), ("multifamily", 0.65), ("industrial", 0.55)];
 pub const CONDITION_RENT_MULT: &'static [(&'static str, f64)] = &[("obsolete", 0.62), ("worn", 0.82), ("standard", 1.0), ("good", 1.2)];
 pub const COND_CENTRE: &'static [(&'static str, f64)] = &[("obsolete", 0.17), ("worn", 0.43), ("standard", 0.65), ("good", 0.865)];
+pub const COND_BANDS: &'static [(&'static str, f64)] = &[("good", 0.78), ("standard", 0.52), ("worn", 0.34), ("obsolete", 0.0)];
 pub const LOC_SPREAD_EXP: &'static [(&'static str, f64)] = &[("retail", 1.45), ("office", 1.28), ("multifamily", 1.1), ("industrial", 0.82)];
 pub const LOC_SPREAD_MAX: &'static [(&'static str, f64)] = &[("retail", 3.1), ("office", 2.2), ("multifamily", 1.95), ("industrial", 1.55)];
 pub const LOC_SPREAD_MIN: &'static [(&'static str, f64)] = &[("retail", 0.34), ("office", 0.4), ("multifamily", 0.8), ("industrial", 0.95)];

@@ -73,6 +73,7 @@ const ALL = {
   tickBeliefs: (s) => E.tickBeliefs(s, parcels),
   tickForecasts: (s) => E.tickForecasts(s, parcels),
   tickLetEdges: (s) => E.tickLetEdges(s),
+  tickStreetFlats: (s) => E.tickStreetFlats(s, parcels),
   // not a step: every building's rent, occupancy and score by use (value.ts)
   rentAll: (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b)).filter((r) => r).map((r) => {
     const v = [];
@@ -173,6 +174,29 @@ const PREP = {
       const n = () => { const k = 1 + Math.floor(rand() * 12), m = 2 + rand() * 6; return [k, k * m, k * m * m * (1 + rand() * 0.5)]; };
       f.letRec = { m: x.month - 3 * Math.floor(rand() * 4), ...(rand() < 0.8 ? { ms: n() } : {}), ...(rand() < 0.8 ? { rent: n() } : {}), ...(rand() < 0.7 ? { fl: n() } : {}) };
     }
+  },
+  // the street's flats: let to the town (no household register) or posted to it; books
+  // forgotten, dark, stabilised, a firm's; the tape thin or thick
+  tickStreetFlats: (x) => {
+    prepLots(x);
+    const e = x.econ;
+    if (rand() < 0.6 && x.households) delete x.households.locMu;
+    const rolls = Object.entries(e.flatRolls ?? {});
+    for (const [b, r] of rolls) {
+      const u = rand();
+      if (u < 0.15) delete r.l;
+      else if (u < 0.3) r.vac = x.month - Math.floor(rand() * 40);
+      else if (u < 0.4) r.occ *= 0.3;
+      else if (u < 0.45) r.px = (rand() - 0.5) * 0.2;
+      if (rand() < 0.1 && x.rivals?.length) x.rivals[Math.floor(rand() * x.rivals.length)].bbls.push(b);
+      for (const l of r.l ?? []) if (rand() < 0.3) l.endM = x.month - Math.floor(rand() * 3);
+    }
+    if (rand() < 0.3 && e.gov?.policy) e.gov.policy.rentCap = { share: 0.5, sinceYr: 1990 };
+    if (rand() < 0.3 && e.eco) e.eco.flatLeaseMove = rand() * 0.9;
+    if (rand() < 0.3) delete e.playerNow;
+    if (rand() < 0.3) e.occupied.multifamily = (e.occupied.multifamily ?? 0) * (0.5 + rand());
+    if (rand() < 0.3) delete e.deals;
+    if (rand() < 0.3) delete e.turnMeas;
   },
   // ...and its market read three ways: no bands or tier context, bands jittered, the street's rolls gone
   rentAll: (x) => {

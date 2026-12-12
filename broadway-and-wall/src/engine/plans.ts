@@ -775,9 +775,9 @@ function clearedSite(v: DealView, rA: number, site: number): number {
   return Math.max(buyout, income + site / Math.pow(1 + rA, Tw));
 }
 
-/** Whether nobody may knock it down or convert it: a landmark, or an improvement on ground somebody else owns (dev.ts demolish refuses both). */
+/** Whether nobody may knock it down or convert it: a landmark (or one calendared for a vote), or an improvement on ground somebody else owns (dev.ts demolish refuses both). */
 function locked(s: GameState, bbl: string): boolean {
-  return s.landmarks?.[bbl] !== undefined || !!s.groundLeases?.[bbl] || !!s.holdings?.[bbl]?.groundLeased;
+  return s.landmarks?.[bbl] !== undefined || !!s.landmarkCalendar?.[bbl] || !!s.groundLeases?.[bbl] || !!s.holdings?.[bbl]?.groundLeased;
 }
 
 /**

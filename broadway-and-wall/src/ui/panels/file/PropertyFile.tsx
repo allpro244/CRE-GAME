@@ -442,6 +442,7 @@ function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
         {game.developments[bbl] && <span className="pf-chip pf-chip-work">Under construction</span>}
         {h.loan?.sweep && <span className="pf-chip pf-chip-bad">Cash sweep</span>}
         {game.landmarks?.[bbl] !== undefined && <span className="pf-chip">Landmark</span>}
+        {game.landmarkCalendar?.[bbl] && <span className="pf-chip" title={`Calendared for landmarking: the commission votes ${monthLabel(game.landmarkCalendar[bbl].voteM)}. Contest it under Zoning.`}>Calendared</span>}
         {facts.map((x, i) => <span key={i} className="pf-fact">{x}</span>)}
       </div>
       <div className="pf-id-btns">

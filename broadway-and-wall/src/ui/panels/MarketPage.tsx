@@ -1255,6 +1255,9 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                     </span>
                   );
                 })()}
+                {/* a landmark is flagged on the listing, not first found at the demolish button (owner, 2026-12-12) */}
+                {game.landmarks?.[li.bbl] !== undefined && <span className="chip chip-landmark" style={{ marginRight: 6 }} title="Landmarked: it can never be torn down or enlarged">LANDMARK</span>}
+                {game.landmarks?.[li.bbl] === undefined && game.landmarkCalendar?.[li.bbl] && <span className="chip chip-landmark" style={{ marginRight: 6 }} title="The landmarks commission votes on it soon; designated, it can never be torn down">UP FOR LANDMARKING</span>}
                 {rec.address}
                 {"earlyUntilM" in li && li.earlyUntilM !== undefined && game.month < li.earlyUntilM && (
                   <span className="dim">

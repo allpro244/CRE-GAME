@@ -95,14 +95,28 @@ for (let m = 1; m <= last; m++) {
       walk = Math.max(0, ...out.bids.map((x) => x.max ?? 0));   // the keenest buyer's walk-away
     } catch { /* a bid round that cannot run on this deed: no bid */ }
     s2.listings = s2.listings.filter((x) => x !== li);
+    // PAIRED (PAIRED=1): the same building, the same month, with every
+    // building's own-lease read set aside (subjectRent.ts): the walk-away and
+    // the book the model's market rent alone would give
+    let walk0 = NaN, book0 = NaN;
+    if (process.env.PAIRED && g.econ.subjRent) {
+      const s3 = { ...s2, econ: { ...s2.econ, subjRent: undefined } };
+      const g0 = { ...g, econ: { ...g.econ, subjRent: undefined } };
+      book0 = E.conveyedValue(g0, rec, b, false, grade);
+      s3.listings = [...(s3.listings ?? []), li];
+      try {
+        const out0 = E.bidRound(s3, parcels, rec, { bbl: b, ask: li.ask, cond: grade, condIdx: ci, tape: true });
+        walk0 = Math.max(0, ...out0.bids.map((x) => x.max ?? 0));
+      } catch { /* none */ }
+    }
     if (!(noi > 0) || !(book > 0)) continue;
-    bins[binOf(p)].push({ p, capClass: cap, capBook: noi / book, capBid: bid > 0 ? noi / bid : NaN, bidBook: bid > 0 ? bid / book : NaN, capWalk: walk > 0 ? noi / walk : NaN, walkBook: walk > 0 ? walk / book : NaN });
+    bins[binOf(p)].push({ p, capClass: cap, capBook: noi / book, capBid: bid > 0 ? noi / bid : NaN, bidBook: bid > 0 ? bid / book : NaN, capWalk: walk > 0 ? noi / walk : NaN, walkBook: walk > 0 ? walk / book : NaN, walkVs0: walk > 0 && walk0 > 0 ? walk / walk0 : NaN, bookVs0: book0 > 0 ? book / book0 : NaN });
   }
   const out = { seed: SEED, m, leases: {}, buildings: {}, value: {} };
   for (const u of Object.keys(face)) out.leases[u] = { n: face[u].length, face: { p10: q(face[u], 0.1), med: q(face[u], 0.5), p90: q(face[u], 0.9), mean: mean(face[u]) }, eff: { med: q(eff[u], 0.5), mean: mean(eff[u]) } };
   const ps = Object.values(prem);
   out.buildings = { n: ps.length, p10: q(ps, 0.1), med: q(ps, 0.5), p90: q(ps, 0.9), over115: +(ps.filter((x) => x > 1.15).length / Math.max(1, ps.length)).toFixed(3) };
-  for (const [k, xs] of Object.entries(bins)) out.value[k] = { n: xs.length, capClass: q(xs.map((x) => x.capClass), 0.5), capBook: q(xs.map((x) => x.capBook), 0.5), capBid: q(xs.map((x) => x.capBid), 0.5), bidBook: q(xs.map((x) => x.bidBook), 0.5), capWalk: q(xs.map((x) => x.capWalk), 0.5), walkBook: q(xs.map((x) => x.walkBook), 0.5) };
+  for (const [k, xs] of Object.entries(bins)) out.value[k] = { n: xs.length, capClass: q(xs.map((x) => x.capClass), 0.5), capBook: q(xs.map((x) => x.capBook), 0.5), capBid: q(xs.map((x) => x.capBid), 0.5), bidBook: q(xs.map((x) => x.bidBook), 0.5), capWalk: q(xs.map((x) => x.capWalk), 0.5), walkBook: q(xs.map((x) => x.walkBook), 0.5), walkVs0: q(xs.map((x) => x.walkVs0), 0.5), bookVs0: q(xs.map((x) => x.bookVs0), 0.5) };
   console.log(JSON.stringify(out));
 }
 // persistence: the same building's premium at two samples

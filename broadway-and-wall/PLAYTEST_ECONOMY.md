@@ -113,8 +113,8 @@ appetite = clamp(0, 1.15, (raw − 0.55) / 0.45 × nimFac × watchFac × liqFac)
 Two other rules in the same function fix `raw`:
 
 - **The parent tops the desk up to target** whenever capital falls under it
-  (`parentOf`: the money-centre bank and the debt fund while the national
-  window is open, the insurers and the agency always), so `raw ≥ 1`.
+  (`lenders.ts` ~1455: banks and funds with a parent while the national
+  window is above 0.6, insurers and the agency always), so `raw ≥ 1`.
 - **The desk pays out everything over 1.15 × target** (8% of the excess a
   month, `buffer`), so `raw` sits just above 1.15.
 
@@ -152,7 +152,10 @@ every month. The same function centres the window on its own ten-year mean
 (`creditIdxMean`, `CREDIT_MEMORY_M = 120`), so any level that persists reads
 "ordinary" by construction.
 
-A comment above `lenderPressure` records an earlier measurement of the same
+The comment above `lenders.ts` ~1410 records that the cap was pinned before
+(an average of 1.15 over 2,400 lender-months) and the dividend rule was the
+cure; it moved the pin from hoarded capital to the buffer. A comment above
+`lenderPressure` (~544) records an earlier measurement of the same
 desks: *"below target 25.4% of the time, below 0.7x target 5.5%, in
 receivership 3.1%."* Today: below target 0.0-0.7% of desk-months, below 0.7x
 never, receivership never. The cycle the code was written for has been lost
@@ -229,7 +232,7 @@ in trouble. Here:
 1. **Make appetite the desk's marginal decision, with no cap.** A desk
    writes the next loan while its expected return clears the cost of the
    capital it consumes (the desk already prices this: `pricing.ts`
-   `liveSpread`, `deskAdvance`'s marginal-loan rule). It lends less as its
+   `liveSpread`, `debt.ts deskAdvance`'s loss budget). It lends less as its
    book grows against its capital, and as its *forecast* loss on the marginal
    borrower rises: unemployment rising, values falling, its own watch list.
    Delete the 1.15 clamp at both sites and the `clampSigned` on `bankApp` in

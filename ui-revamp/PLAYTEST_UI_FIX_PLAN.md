@@ -69,6 +69,20 @@ barely overlap.
 
 ---
 
+**0.1 result (2026-12-12).** `broadway-and-wall/tools/one-answer.mjs` was run on
+seed 550991 at months 1, 13 and 60 (about 1 minute):
+- **Agree:** market rent, effective (`marketRentFor` against `useRentPsfYr`), and
+  occupancy (`portfolioOccupancy` against the sum of the buildings).
+- **Differ, labelled:**
+  - LTV on the lender's mark against LTV on the value of record: up to 26% apart.
+  - DSCR on the covenant basis against in place: up to 58× on a deed in lease-up.
+  - NOI as this month's cash against the contract basis: up to 102% apart in a
+    free-rent month.
+
+  Each screen now names its basis (1.2–1.4, 1.7, 4.6).
+- The UI-only pairs (cash to close, the letter's market) were checked in the browser
+  by 1.1 and 1.6.
+
 ## Phase 1: the figures a player decides on
 
 | # | Finding | Change | Files | Done when |

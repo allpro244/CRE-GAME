@@ -139,6 +139,7 @@ export default function TopBar() {
   const advanceUntil = useStore((s) => s.advanceUntil);
   const advancing = useStore((s) => s.advancing);
   const page = useStore((s) => s.page);
+  const fileFrom = useStore((s) => s.fileFrom);
   const setPage = useStore((s) => s.setPage);
   // Portfolio walks (net worth, CF, line) only when `game` changes — not on
   // every Portfolio/Books/News click, which used to recompute them for free.
@@ -687,7 +688,8 @@ export default function TopBar() {
               Fifteen room lines became six desks (UI clean-up, 2026-11): the
               badge is the desk's total and the tab inside says which room. */}
           {DESKS.map((d) => {
-            const on = deskOf(page)?.id === d.id;
+            // a property file lights the desk it was opened from (a buy file from Market lights Market)
+            const on = (page === "property" && fileFrom ? deskOf(fileFrom) ?? deskOf(page) : deskOf(page))?.id === d.id;
             const n = deskCount(d, counts);
             const warn = d.id === "capital" ? counts.debtWarn : null;
             const debtBal = counts.debtBal ?? 0, debtWall = counts.debtWall ?? 0;

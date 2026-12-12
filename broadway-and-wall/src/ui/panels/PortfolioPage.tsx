@@ -632,7 +632,8 @@ export function PortfolioPage() {
             }
             return (
             <Fragment key={h.bbl}>
-            <tr onClick={() => go(h.bbl)}>
+            {/* a row opens the building's file; the map card is for clicks on the map (playtest F6) */}
+            <tr onClick={() => useStore.getState().openProperty(h.bbl, "summary")}>
               {bundling && (
                 /* A deed under a crane cannot be conveyed by any route — the
                    job is still drawing its loan and still due to deliver. A

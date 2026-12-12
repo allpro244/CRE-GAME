@@ -218,6 +218,8 @@ interface AppState {
    * the overview as before.
    */
   propertyTab: PropertyTab | null;
+  /** The page a property file was opened from: the rail lights its desk (playtest P1: a buy file opened from Market lit Portfolio). */
+  fileFrom: Page | null;
   /** Select a deed and open its full page on the named desk. */
   openProperty: (bbl: string, tab: PropertyTab) => void;
   setFps: (fps: number) => void;
@@ -1083,6 +1085,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   page: "none",
   pageJump: null,
   propertyTab: null,
+  fileFrom: null,
   navBack: [],
   paletteOpen: false,
   docketSnooze: {},
@@ -1241,6 +1244,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     }
     startTransition(() => set({
       selectedBBL: bbl, propertyTab: tab, page: "property", pageJump: null, mapOnly: false, ...(nav ?? {}),
+      // a file opened from another file keeps where the first came from
+      fileFrom: st.page === "property" ? st.fileFrom : st.page === "none" ? null : st.page,
     }));
   },
   // Going to the Debt desk to draw on the line should not cost you the deal you

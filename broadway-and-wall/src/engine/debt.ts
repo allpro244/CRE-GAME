@@ -608,7 +608,14 @@ export function relDiscount(s: GameState, p: LoanProduct): number {
  */
 export function relDiscountAt(s: GameState, p: LoanProduct, rec: CreditRecord | undefined): number {
   if (p.window || p.id === "cordage" || p.id === "mezz") return 0;
-  return creditDiscount(s, rec);
+  // THE BORROWER'S OWN RECORD, OR NONE (2026-12-12). This called
+  // creditDiscount(s, rec), whose `rec` defaults to the player's record, so a
+  // firm with no record of its own (one that had never borrowed: `rec`
+  // undefined) was priced on the player's: a player with a clean record
+  // handed a first-time firm its discount. A borrower with no record pays the
+  // sheet (recordSpread of none is 0), as recordSpreadOf says.
+  const v = recordSpread(s, rec);
+  return v === 0 ? 0 : -v;
 }
 export function bumpLenderRel(s: GameState, lender: string | undefined, amt: number) {
   if (!lender) return;

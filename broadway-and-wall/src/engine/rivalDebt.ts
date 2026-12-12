@@ -739,7 +739,9 @@ export function originationCost(
   if (!(amount > 0)) return 0;
   const old = s.cityLoans?.[bbl];
   const total = (old && old.obligorId === r.id ? old.balance : 0) + amount;
-  return productCost(pickDesk(s, r.id, total, Math.max(value, total), noiYr, o).product, borrowed);
+  // on the firm's own record, as originateRow asks (it passed none, so the
+  // desk it named was picked on the player's record: relDiscountAt)
+  return productCost(pickDesk(s, r.id, total, Math.max(value, total), noiYr, { ...o, credit: r.creditRec }).product, borrowed);
 }
 
 /**

@@ -21,6 +21,7 @@ import { loiMarketPsf } from "@/ui/panels/LoiNegotiate";
 import { currentAskPsfYr } from "@/engine/absorption";
 import { dominantUse } from "@/engine/mix";
 import { ASK_GAP_BAD } from "@/ui/panels/file/read";
+import { covenantTestMonth, equityCureNeed, dscr } from "@/engine/debt";
 import { buyBoxSet, suggestBuyBox } from "@/engine/buybox";
 import { usd } from "@/ui/format";
 import type { Page } from "@/state/store";
@@ -118,7 +119,7 @@ export function buildDocket(
   const addr = (bbl: string) => parcels?.[bbl]?.address ?? bbl;
   const letterTerms = (l: (typeof game.lois)[number]) => {
     const mkt = parcels ? loiMarketPsf(game, parcels, l) : 0;
-    const vs = mkt > 0 ? ` (${l.rentPsf >= mkt ? "+" : "−"}${Math.abs(Math.round((l.rentPsf / mkt - 1) * 100))}% vs market)` : "";
+    const vs = mkt > 0 ? ` (${l.rentPsf >= mkt ? "+" : "−"}${Math.abs(Math.round((l.rentPsf / mkt - 1) * 100))}% vs market, face)` : "";
     // The row title already says "LOI from …"; the terms start with the numbers.
     return `${Math.round(l.sf).toLocaleString()} sf · ${(l.termM / 12).toFixed(l.termM % 12 ? 1 : 0)} yrs · $${l.rentPsf.toFixed(2)}/sf${vs}${l.freeM ? ` · ${l.freeM}\u00a0mo\u00a0free` : ""} · ${usd(loiSigningCost(l))} ${l.kind === "prelease" ? `at delivery, ${monthLabel(l.deliverM ?? month)}` : "to sign"}`;
   };
@@ -171,6 +172,54 @@ export function buildDocket(
       askId: a.key.startsWith("tenant-ask:") ? Number(a.key.split(":")[1]) : undefined,
       bbl: letter?.bbl,
       page: letter ? "deals" : undefined,
+    });
+  }
+
+  // THE NEXT CURE CHEQUE, WHEN IT IS LARGE (playtest I2). A failed coverage
+  // test takes principal out of cash in silence until the month it lands.
+  // When the cheque the next test would write (same sizing, equityCureNeed)
+  // is more than 5% of cash, the docket says so ahead of time. 5% is a
+  // display threshold: a cheque a principal would want to hear about first.
+  if (parcels && !game.noAutoCure) {
+    let testM = month;
+    while (!covenantTestMonth(testM)) testM++;
+    for (const [bbl, h] of Object.entries(game.holdings)) {
+      const loan = h.loan;
+      const rec = loan ? parcels[bbl] : undefined;
+      if (!loan || !rec || loan.minDSCR <= 0 || month < (loan.holidayUntilM ?? loan.originM + 12)) continue;
+      const d = dscr(rec, game, h);
+      if (d === null || d <= 0 || d >= loan.minDSCR) continue;
+      const need = equityCureNeed(rec, game, h, parcels);
+      if (need <= 0.05 * Math.max(1, game.cash)) continue;
+      items.push({
+        key: `cure:${bbl}:${testM}`,
+        cat: "capital",
+        title: `${addr(bbl)}: the ${monthLabel(testM)} covenant test will take about ${usd(need)}`,
+        sub: `DSCR ${d.toFixed(2)}× against ${loan.minDSCR.toFixed(2)}× · paid by automatic cure from cash${loan.curedPaid ? ` · ${usd(loan.curedPaid)} cured here so far` : ""}`,
+        bbl,
+      });
+    }
+  }
+
+  // A TENANT WHO LEFT, FOR ONE MONTH (playtest I1). A departure at term was
+  // a news line and nothing else; the deed's record keeps it (history.ts
+  // "tenant-out"), and the docket carries it the month it happens, one row
+  // a building, with the reason the engine recorded.
+  for (const [bbl, h] of Object.entries(game.holdings)) {
+    const outs = (game.propertyLog?.[bbl] ?? []).filter((e) => e.kind === "tenant-out" && e.m >= month - 1);
+    if (!outs.length) continue;
+    const sfOut = outs.reduce((a, e) => a + (e.sf ?? 0), 0);
+    const first = outs[0];
+    items.push({
+      key: `out:${bbl}:${first.m}`,
+      cat: "assets",
+      title: outs.length === 1
+        ? `${first.party ?? "A tenant"} left ${addr(bbl)}`
+        : `${outs.length} tenants left ${addr(bbl)}`,
+      sub: outs.length === 1
+        ? `${Math.round(sfOut).toLocaleString()} sf${first.amount ? ` at $${first.amount.toFixed(2)}/sf` : ""} · ${first.outcome ?? "left"}`
+        : `${Math.round(sfOut).toLocaleString()} sf · ${outs.map((e) => e.party).join(" · ")}`,
+      bbl: h.bbl,
     });
   }
 

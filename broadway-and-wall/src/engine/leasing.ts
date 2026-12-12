@@ -67,6 +67,30 @@ import { money } from "./money";
 import { purseOf } from "./vehicles";
 import { tenantFin, tickTenantFin, tenantInsolvent, BACKGROUND_FAIL, tenantSqueeze, finGrade } from "./tenantBooks";
 
+/**
+ * ONE MARKET RENT, TWO BASES (playtest M7). The lease card, the Building
+ * table, the ask lever, the letter, the docket and the rent roll each read a
+ * "market rent", and they read two different numbers under one word:
+ * `useRentPsfYr` (EFFECTIVE: where leases sign, net of free rent and fit-out)
+ * and `managedRentPsfYr` (FACE: what a letter is written at, the package
+ * apart). Both are right; a screen that does not say which is wrong. Every
+ * screen asks this one function and names the basis it shows.
+ *
+ * And an ask is compared on the same basis as the market it is set against:
+ * the posted ask is a face rent, so against the effective market it is read
+ * net of the package the building posts (`currentPackage`), as the ask lever
+ * has always done.
+ */
+export type RentBasis = "effective" | "face";
+export function marketRentFor(econ: GameState["econ"], rec: ParcelRecord, h: Holding, use: BuiltClass, basis: RentBasis): number {
+  return basis === "face" ? managedRentPsfYr(rec, econ, h, use) : useRentPsfYr(rec, econ, h.condition, use, h.condIdx);
+}
+/** The building's posted ask for a use, net of its package: comparable with the effective market rent. */
+export function askNetFor(econ: GameState["econ"], rec: ParcelRecord, h: Holding, use: BuiltClass): number {
+  return currentAskPsfYr(rec, econ, h, use) * (1 - currentPackage(econ, h, use));
+}
+
+
 /** 0..1, for the net-effective trade in the prospect draw. */
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
@@ -1754,6 +1778,14 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // City pool: material departures become searchers (or leave-town noise).
       for (const mo of movedOut) {
         noteTenantSfChange(s, (mo.use ?? dominantUse(rec)) as BuiltClass, mo.sf);
+        // ON THE BUILDING'S RECORD (playtest I1): a departure at term was a
+        // news line that scrolled away; the file now keeps who left, what
+        // they paid and the reason they gave, in the engine's own words.
+        recordPropertyEvent(s, rec.bbl, {
+          kind: "tenant-out", party: mo.name, sf: Math.round(mo.sf), use: mo.use ?? dominantUse(rec),
+          amount: Math.round(mo.rentPsf * 100) / 100,
+          outcome: mo.nonRenewWhy ? `did not renew: ${mo.nonRenewWhy}` : "lease ran out, no renewal signed",
+        });
         // ...and the firm goes looking, in the same pool the street tours
         // (streetRolls.ts) — where it lands is news when it signs.
         playerTenantLeft(s, mo, rec.bbl, leftWhy.get(mo));
@@ -1873,6 +1905,11 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // remember. The engine has always known how long they were there — it
       // just never said so.
       h.wentDark = { q, name: t.name, sf: t.sf, share: t.sf / Math.max(1, rentableSf(rec)) };
+      recordPropertyEvent(s, rec.bbl, {
+        kind: "tenant-out", party: t.name, sf: Math.round(t.sf), use: t.use ?? dominantUse(rec),
+        amount: Math.round(t.rentPsf * 100) / 100,
+        outcome: `went dark (credit ${["C", "B", "A"][t.credit] ?? t.credit}) with ${t.endM - q} months left · deposit kept ${kept > 0 ? `$${Math.round(kept / 1000)}K` : "none"}`,
+      });
       const yrsIn = Math.floor((q - t.startM) / 12);
       const tenure = yrsIn >= 8 ? `, ${yrsIn} years in the building,` : "";
       const darkText = `${t.name}${tenure} filed and went dark at ${rec.address} — ${(t.sf / 1000).toFixed(1)}k sf vacant with ${(t.endM - q) / 12 > 1 ? `${((t.endM - q) / 12).toFixed(1)} years` : `${t.endM - q} months`} left on the lease. Deposit retained: $${(kept / 1000).toFixed(0)}K.`;

@@ -7,7 +7,10 @@ import Slider from "@/ui/Slider";
 import type { GameState, LOI } from "@/engine/types";
 import { CREDIT_LABEL, monthLabel } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
-import { managedRentPsfYr, resolveRec } from "@/engine/value";
+import { resolveRec } from "@/engine/value";
+import { marketRentFor, type RentBasis } from "@/engine/leasing";
+import { dominantUse } from "@/engine/mix";
+import { useStore } from "@/state/store";
 import {
   bumpOf, DEFAULT_BUMP_PCT, loiSigningCost, loiSigningCash, depositAtSigning, netEffectivePsf,
   termBandM, termPushBands, letterView,
@@ -18,14 +21,16 @@ import { Row } from "@/ui/panels/shared";
 import { Gloss } from "@/ui/Glossary";
 
 export function loiMarketPsf(
-  game: GameState, parcels: ParcelTable, loi: LOI,
+  game: GameState, parcels: ParcelTable, loi: LOI, basis: RentBasis = "face",
 ): number {
   // a pre-lease is priced as the building it will be (the lot is still a frame)
   const view = loi.kind === "prelease" ? letterView(game, parcels, loi) : null;
   const rec = view?.rec ?? resolveRec(parcels, game, loi.bbl);
   const h = view?.h ?? game.holdings[loi.bbl];
   if (!rec || !h) return loi.rentPsf;
-  return managedRentPsfYr(rec, game.econ, h, loi.use);
+  // A letter is written at a face rent, so its market is face by default;
+  // its net effective is read against the effective market (playtest M7).
+  return marketRentFor(game.econ, rec, h, loi.use ?? dominantUse(rec), basis);
 }
 
 export function loiTiCap(loi: LOI, market: number): number {
@@ -312,6 +317,9 @@ export function LoiTermsGrid({
   const isFinal = loi.stage === "countered";
   const theirNe = openingNe(loi);
   const nowNe = netEffectivePsf(loi, loi.rentPsf, loi.tiPsf, loi.freeM, bumpOf(loi));
+  // the face market over the face-to-effective gross-up of this letter's use: the same effective market the building reads
+  const parcelsNow = useStore.getState().parcels;
+  const effMkt = parcelsNow ? loiMarketPsf(game, parcelsNow, loi, "effective") : market;
   const bump = bumpOf(loi);
   const recov = loi.recovery ?? (loi.net ? "nnn" : "gross");
 
@@ -371,9 +379,9 @@ export function LoiTermsGrid({
       {!isFinal && <Row k="Rent" v={`$${loi.rentPsf.toFixed(2)}/sf`} strong />}
       <Row
         k={<Gloss term="net effective">Net effective</Gloss>}
-        v={`$${nowNe.toFixed(2)}/sf · ${pctSigned(nowNe / market - 1, 0)} vs market ~$${market.toFixed(2)}`}
+        v={`$${nowNe.toFixed(2)}/sf · ${pctSigned(nowNe / effMkt - 1, 0)} vs market, effective ~$${effMkt.toFixed(2)}`}
         strong
-        bad={nowNe < market * 0.9}
+        bad={nowNe < effMkt * 0.9}
       />
       <Row k="Cash to sign" v={usd(cost) + (dep > 0 ? ` · net of ${usd(dep)} deposit` : "")} bad={cost > game.cash} strong />
       <Row k="Leasing commission" v={`${usd(Math.max(0, loiSigningCost(loi, feeRate) - Math.round(loi.tiPsf * loi.sf)))} · deferred if cash short`} />
@@ -416,7 +424,7 @@ export function LoiTermsGrid({
           const faceCut = loi.freeM > 0 && loi.freeM >= ceil && loi.rentPsf < market;
           return (
             <Row
-              k="Face rent vs market"
+              k="Face rent vs market, face"
               v={`${pctSigned(loi.rentPsf / market - 1)}${faceCut ? ` · face cut: free rent is at the ${ceil}-month most for a ${Math.round(loi.termM / 12 * 10) / 10}-year lease, so the rest of the package comes off the face` : ""}`}
               bad={!faceCut && loi.rentPsf < market * 0.9}
             />

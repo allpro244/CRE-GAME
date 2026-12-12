@@ -416,7 +416,7 @@ function tipFor(f: FileRead | null, k: string): [string, string, string] | null 
   if (!x) return null;
   return [
     `${x.t.name} · ${CREDIT_LABEL[x.t.credit]} credit`,
-    `${sf(Math.round(x.t.sf))} at ${psf2(x.t.rentPsf)} · ${Math.abs(x.vs) < 0.005 ? "at market" : `${signed(x.vs)} vs market`}`,
+    `${sf(Math.round(x.t.sf))} at ${psf2(x.t.rentPsf)} · ${Math.abs(x.vs) < 0.005 ? "at market" : `${signed(x.vs)} vs market, effective`}`,
     `Ends ${monthLabel(x.t.endM)} · ${yrs(x.monthsLeft)} left`,
   ];
 }
@@ -568,9 +568,9 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           })()} />
       )}
       {m ? (
-        <Vital q="Rent vs market" door="Rents" on={bench === "rent"} onClick={door("rent")} k={m.inPlaceRent !== null ? `in place · market ${psf2(m.marketOnLet ?? m.marketRent)}` : "market rent, nothing let"}
+        <Vital q="Rent vs market" door="Rents" on={bench === "rent"} onClick={door("rent")} k={m.inPlaceRent !== null ? `in place · market, effective ${psf2(m.marketOnLet ?? m.marketRent)}` : "market rent, effective · nothing let"}
           v={psf2(m.inPlaceRent ?? m.marketRent)} warn={mtm !== null && mtm > 0.1}
-          title="Average contract rent on the let feet against what the market pays for the same feet today."
+          title="Average contract rent on the let feet against the effective market for the same feet today: where a re-let would sign, net of free rent and fit-out, so the gap is the income at stake as leases roll."
           sub={<>{mtm === null ? null : Math.abs(mtm) < 0.005 ? "at market" : mtm < 0 ? <><b>{pc0(-mtm)} under</b>: income to come as leases roll</> : <><b>{pc0(mtm)} over</b>: at risk as leases roll</>}
             {gapAsk && Math.abs(gapAsk.gap) > ASK_GAP_WARN && <>{mtm !== null ? " · " : ""}ask <b className={Math.abs(gapAsk.gap) > ASK_GAP_BAD ? "pf-bad" : "pf-warn"}>{askGapWord(gapAsk.gap)}</b></>}</>}>
           {mtm !== null && (

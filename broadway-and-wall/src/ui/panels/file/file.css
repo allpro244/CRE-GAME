@@ -220,6 +220,7 @@
 .pf-pin-debt i { background: var(--danger); }
 .pf-pin-work i { background: var(--warning); }
 .pf-pin-tax i { background: var(--teal); }
+.pf-pin-out i { background: var(--ink-dim); }
 .pf-pin-right { flex-direction: row-reverse; transform: translateX(-100%); }
 .pf-pin-right i { margin-left: 0; margin-right: -4.5px; }
 .pf-pin-past { opacity: 0.45; }

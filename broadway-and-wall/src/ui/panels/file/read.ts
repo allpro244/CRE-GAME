@@ -15,13 +15,14 @@
 import type { GameState, Holding, Tenant, BuiltClass, LOI } from "@/engine/types";
 import { monthLabel } from "@/engine/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import { useRentPsfYr, useRentableSf, flatsRollPsf, flatsAskPsf, plateOf, remainingAbatement } from "@/engine/value";
+import { useRentableSf, flatsRollPsf, flatsAskPsf, plateOf, remainingAbatement } from "@/engine/value";
 import { stacksOf, assignTenantFloors, blocksOf, type CommercialUse, type SpaceBlock } from "@/engine/plates";
 import { unitStatusByUse, useVacantSf, notReadySf, unlettableRemainderSf, avgUnitSf, blendExtendQuote, minLettableSf } from "@/engine/leasing";
 import { currentAskPsfYr } from "@/engine/absorption";
 import { lookingFor, leaseOutlook, type LeaseOutlook } from "@/engine/streetRolls";
 import { uses as usesOf, dominantUse } from "@/engine/mix";
-import { dscr, ltv, ltvTested, lenderValue } from "@/engine/debt";
+import { dscr, ltv, ltvTested, lenderValue, covenantTestMonth, equityCureNeed } from "@/engine/debt";
+import { marketRentFor, askNetFor } from "@/engine/leasing";
 import { taxAppealQuote } from "@/engine/tax";
 import { readMemo, type MemoRead } from "@/ui/panels/PropertyOverview";
 import { usd, sf } from "@/ui/format";
@@ -81,7 +82,8 @@ export interface VacRead {
   dead: number;
   /** what can be shown to a tenant today */
   avail: number;
-  ask: number; mkt: number;
+  /** the posted ask (face); `askNet` the same net of the package the building posts, comparable with `mkt` (effective) */
+  ask: number; askNet: number; mkt: number;
   /** months this kind of space has been on the market (Holding.askVac), when the book records it */
   onMarketM: number | null;
   blocks: SpaceBlock[];
@@ -135,7 +137,7 @@ export interface DebtRead {
 }
 
 /** A dated fact that belongs on the lease calendar beside the leases. */
-export interface Pin { m: number; label: string; detail: string; tone: "debt" | "work" | "tax" }
+export interface Pin { m: number; label: string; detail: string; tone: "debt" | "work" | "tax" | "out" }
 
 /**
  * THE ASK AGAINST THE MARKET (playtest M5). A building's book can sit far
@@ -148,11 +150,12 @@ export const ASK_GAP_WARN = 0.15;
 export const ASK_GAP_BAD = 0.40;
 export const askGapWord = (gap: number) => `${gap >= 0 ? "+" : "−"}${Math.abs(gap * 100).toFixed(0)}% ${gap >= 0 ? "over" : "under"} market`;
 /** The use whose ask sits furthest from market, among the space on offer. */
-export function askGap(f: { vac: { use: BuiltClass; avail: number; ask: number; mkt: number }[] }): { use: BuiltClass; gap: number; ask: number; mkt: number } | null {
+export function askGap(f: { vac: { use: BuiltClass; avail: number; ask: number; askNet: number; mkt: number }[] }): { use: BuiltClass; gap: number; ask: number; mkt: number } | null {
   let best: { use: BuiltClass; gap: number; ask: number; mkt: number } | null = null;
   for (const v of f.vac) {
-    if (v.avail <= 0.5 || v.mkt <= 0 || v.ask <= 0) continue;
-    const gap = v.ask / v.mkt - 1;
+    if (v.avail <= 0.5 || v.mkt <= 0 || v.askNet <= 0) continue;
+    // like with like: the ask net of its package against the effective market
+    const gap = v.askNet / v.mkt - 1;
     if (!best || Math.abs(gap) > Math.abs(best.gap)) best = { use: v.use, gap, ask: v.ask, mkt: v.mkt };
   }
   return best;
@@ -263,12 +266,12 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
   const leasedFee = !!h.groundLeased;
   const built = rec.class !== "land" && rec.bldgArea > 0 && !leasedFee;
   const memo = built ? readMemo(game, parcels, rec, bbl) : null;
-  const cond = h.condition;
 
   // ---- tenants
   const legs = usesOf(rec);
   const useOf = (t: Tenant): BuiltClass => (t.use ?? dominantUse(rec)) as BuiltClass;
-  const mktFor = (u: BuiltClass) => useRentPsfYr(rec, game.econ, cond, u, h.condIdx);
+  // MARKET, EFFECTIVE (where leases sign, net of the package): marketRentFor (playtest M7).
+  const mktFor = (u: BuiltClass) => marketRentFor(game.econ, rec, h, u, "effective");
   const rollRentYr = built ? h.tenants.reduce((a, t) => a + t.sf * t.rentPsf, 0) : 0;
   const tenants: TenantRead[] = !built ? [] : h.tenants.map((t, idx) => {
     const use = useOf(t);
@@ -418,6 +421,7 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
       dead: Math.min(vacant, unlettableRemainderSf(rec, h, p.use)),
       avail: useVacantSf(rec, h, p.use, month),
       ask: currentAskPsfYr(rec, game.econ, h, p.use),
+      askNet: askNetFor(game.econ, rec, h, p.use),
       mkt: mktFor(p.use),
       onMarketM: since !== undefined && vacant >= minLettableSf(rec, p.use) ? Math.max(0, Math.round(month - since)) : null,
       blocks: blocks.filter((b) => b.use === p.use),
@@ -458,6 +462,12 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
   if (h.taxAppeal) pins.push({ m: h.taxAppeal.decideM, label: "Tax appeal decided", detail: `Decision ${monthLabel(h.taxAppeal.decideM)}`, tone: "tax" });
   const gl = game.groundLeases?.[bbl];
   if (leasedFee && gl) pins.push({ m: gl.endM, label: "Ground lease ends", detail: `${gl.tenant}'s ground lease runs to ${monthLabel(gl.endM)}`, tone: "work" });
+  // A DEPARTURE ON NOTICE IS A DATE (playtest I1): a tenant that gave notice
+  // or committed elsewhere leaves at its lease end; the calendar marks it.
+  for (const t of h.tenants ?? []) {
+    if (t.endM <= month || (t.nonRenewM === undefined && !t.leavingFor)) continue;
+    pins.push({ m: t.endM, label: `${t.name.split(" ")[0]} leaves`, detail: `${t.name} leaves ${monthLabel(t.endM)}: ${sf(Math.round(t.sf))} · ${t.leavingFor ? `committed to ${t.leavingFor}` : t.nonRenewWhy ?? "notice given"}`, tone: "out" });
+  }
   const dev = game.developments[bbl];
   if (dev) pins.push({ m: dev.deliverM, label: "Delivers", detail: `Construction delivers ${monthLabel(dev.deliverM)}`, tone: "work" });
   pins.sort((a, b) => a.m - b.m);
@@ -498,7 +508,22 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     if (month < holidayUntil) {
       out.push({ key: "dscr", tone: "watch", verb: "Coverage test coming", line: `Trailing DSCR ${debt.dscr.toFixed(2)}× against a ${debt.minDscr.toFixed(2)}× covenant. Not tested until ${monthLabel(holidayUntil)}; then each quarter end, on the trailing twelve months.`, act: { kind: "bench", mode: "debt", label: "Open the debt" } });
     } else {
-      out.push({ key: "dscr", tone: "urgent", verb: "Fix the coverage", line: `DSCR ${debt.dscr.toFixed(2)}× is under the ${debt.minDscr.toFixed(2)}× covenant, tested each quarter end.`, act: { kind: "bench", mode: "debt", label: "Open the debt" } });
+      // THE CURE RECORD (playtest I2): the firm's automatic cures took
+      // principal out of cash at each failed test and the file never said
+      // how much, or what the next test would take. Both, from the engine:
+      // `curedPaid` and the same sizing the cure uses (`equityCureNeed`).
+      const loan = h.loan!;
+      let testM = month;
+      while (!covenantTestMonth(testM)) testM++;
+      const next = debt.dscr > 0 ? equityCureNeed(rec, game, h, parcels) : 0;
+      const cured = loan.curedPaid ?? 0;
+      const record = cured > 0 ? ` Automatic cures have paid ${usd(cured)} of principal here.` : "";
+      const ahead = game.noAutoCure
+        ? ` Automatic cures are off: the ${monthLabel(testM)} test leaves the breach standing.`
+        : debt.dscr <= 0
+          ? ` With no income no cheque passes the ${monthLabel(testM)} test; the sweep runs.`
+          : next > 0 ? ` At the ${monthLabel(testM)} test, at this NOI, it takes about ${usd(next)} from cash.` : "";
+      out.push({ key: "dscr", tone: "urgent", verb: "Fix the coverage", line: `DSCR ${debt.dscr.toFixed(2)}× is under the ${debt.minDscr.toFixed(2)}× covenant, tested each quarter end.${record}${ahead}`, act: { kind: "bench", mode: "debt", label: "Open the debt" } });
     }
   }
   if (h.sale) {
@@ -546,7 +571,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   // empty space that can be shown
   for (const v of f.vac) {
     if (v.avail < minLettableSf(rec, v.use)) continue;
-    const over = v.mkt > 0 ? v.ask / v.mkt - 1 : 0;
+    const over = v.mkt > 0 ? v.askNet / v.mkt - 1 : 0;
     // An ask far from market is the reason the space sits: say so first, and
     // the one click opens the ask (playtest M5).
     const far = !h.leasingHold && Math.abs(over) > ASK_GAP_WARN;
@@ -554,7 +579,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
       key: `vac:${v.use}`, tone: far && Math.abs(over) > ASK_GAP_BAD ? "urgent" : v.avail > v.rentable * 0.25 ? "watch" : "open",
       verb: h.leasingHold ? "Leasing is on hold" : far ? "Set the ask" : "Lease up",
       line: `${sf(Math.round(v.avail))} of ${v.use} empty${far ? ` · ask ${askGapWord(over)}` : ""}${v.onMarketM !== null && v.onMarketM > 0 ? ` · ${v.onMarketM} mo on the market` : ""}`,
-      why: `Asking $${v.ask.toFixed(2)} against $${v.mkt.toFixed(2)} market${Math.abs(over) >= 0.03 ? ` (${over > 0 ? "+" : "−"}${Math.abs(over * 100).toFixed(0)}%)` : ""} · ${v.outlook ? outlookLine(v.outlook, v.use) : `${v.looking.firms} firm${v.looking.firms === 1 ? "" : "s"} looking in town`}`,
+      why: `Asking $${v.ask.toFixed(2)} ($${v.askNet.toFixed(2)} net of the package) against $${v.mkt.toFixed(2)} market, effective${Math.abs(over) >= 0.03 ? ` (${over > 0 ? "+" : "−"}${Math.abs(over * 100).toFixed(0)}%)` : ""} · ${v.outlook ? outlookLine(v.outlook, v.use) : `${v.looking.firms} firm${v.looking.firms === 1 ? "" : "s"} looking in town`}`,
       act: far ? { kind: "bench", mode: "full", lever: "ask", label: "Set the ask" } : { kind: "pick", pick: { kind: "vacant", use: v.use }, label: "See the space" },
     });
   }

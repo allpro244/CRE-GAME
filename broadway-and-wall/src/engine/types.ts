@@ -2604,6 +2604,8 @@ export interface Econ {
   comps?: Partial<Record<BuiltClass, import("./tenantMarket").Comp[]>>;
   /** The rent read's uncertainty (log variance) by class — tenantMarket.ts filteredReadOut — and each quality band's (`bP`, filteredBandReadOut). */
   rentFilt?: Partial<Record<BuiltClass, { P: number; bP?: number[]; lP?: number[] }>>;
+  /** EACH BUILDING'S OWN RENT, READ FROM ITS NEW LEASES (subjectRent.ts): by deed and use, its premium over the model's market rent in logs, that read's variance, and the month a lease last moved it. */
+  subjRent?: Record<string, Partial<Record<import("./tenantMarket").Comm, import("./subjectRent").SubjectRead>>>;
   /** THE MARKET'S SWING BY ADDRESS (bands.ts, 2026-12-05): each ten-point band of location score's rent over its static premium, net of the quality bands' swing; `w` is the evidence behind it (feet signed in the window, or flats' rentable feet). */
   locBands?: Partial<Record<BuiltClass, { rent: number[]; w: number[]; read?: number[] }>>;
   /** The concession package on offer, by class: every landlord's book (street and player) weighted by its feet to let (streetRolls.ts). */

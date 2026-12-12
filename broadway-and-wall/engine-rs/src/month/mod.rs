@@ -26,6 +26,7 @@ pub mod value;
 pub mod street;
 pub mod lenders;
 pub mod quote;
+pub mod subject;
 pub mod rent;
 pub mod market;
 pub mod nation;
@@ -42,7 +43,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -142,6 +143,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickStreetFlats" => lots::with_parcels(|p| flats::tick_street_flats(s, p, None)),
         // over every lot, as sim.ts runs it each month
         "syncStreetRolls" => lots::with_parcels(|p| { let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect(); street::sync_street_rolls(s, p, &bbls) }),
+        "noteStreetSubjectRents" => lots::with_parcels(|p| subject::note_street_subject_rents(s, p)),
         "tickLenders" => lenders::tick_lenders(s),
         // not a step: the street's quotes on a grid of buildings, and each sheet's spread, advance, coverage and least loan
         "quotesAll" => {

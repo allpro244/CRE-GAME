@@ -77,6 +77,16 @@ const ALL = {
   tickFund: (s) => E.tickFund(s),
   syncStreetRolls: (s) => E.syncStreetRolls(s, parcels, Object.keys(parcels)),
   tickLenders: (s) => E.tickLenders(s),
+  // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
+  noteStreetSubjectRents: (s) => {
+    const owned = new Set();
+    for (const r of s.rivals ?? []) for (const b of r.bbls) owned.add(b);
+    E.noteStreetSubjectRents(s, (b) => E.resolveRec(parcels, s, b), (rec, b, k) => {
+      const cond = E.gradeOf(s, rec);
+      const ci = owned.has(b) ? E.initialCondIdx(rec, s.month, cond) : E.condIdxForGrade({ month: s.month, deedCond: s.deedCond }, rec, cond);
+      return E.useRentPsfYr(rec, s.econ, cond, k, ci);
+    });
+  },
   // the street's quotes on a grid of buildings (mod.rs QUOTE_VALUES / QUOTE_YIELDS), and each sheet's spread, advance,
   // coverage and least loan
   quotesAll: (s) => {
@@ -277,6 +287,25 @@ const PREP = {
   // control level), reopening, opening their books by name, deposits not yet priced, a panic, the parents' calls, the
   // receiver's payouts, the debt markets shutting and reopening, the credit window moving, the town's loans in default
   tickLenders: (x) => { prepLenders(x); prepSubject(x); },
+  // leases starting this month on every use, with and without free months, on buildings with a read already
+  // (fresh, old, about an older building), some on the player's deeds, some on lots with no building
+  noteStreetSubjectRents: (x) => {
+    prepSubject(x);
+    const rolls = x.econ.streetRolls ?? {}, uses = [undefined, "office", "retail", "industrial", "multifamily"];
+    for (const [b, roll] of Object.entries(rolls)) {
+      for (const t of roll.t ?? []) {
+        if (rand() < 0.25) {
+          t.startM = x.month;
+          if (rand() < 0.3) { const u = uses[Math.floor(rand() * uses.length)]; if (u) t.use = u; else delete t.use; }
+          if (rand() < 0.4) t.freeUntilM = x.month + Math.floor(rand() * 12); else if (rand() < 0.3) delete t.freeUntilM;
+          if (rand() < 0.1) t.endM = x.month + Math.floor(rand() * 3);
+          if (rand() < 0.05) t.rentPsf = 0;
+        }
+      }
+      const h0 = Object.values(x.holdings ?? {})[0];
+      if (rand() < 0.03 && h0) x.holdings[b] ??= JSON.parse(JSON.stringify(h0));
+    }
+  },
   // the quotes on desks of every appetite and record, a town with a tape of its own (local vol and drift, a land
   // index), an outlook and a window that move the standards, a scale for the least loan
   quotesAll: (x) => {

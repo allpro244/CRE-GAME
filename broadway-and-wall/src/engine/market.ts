@@ -22,7 +22,7 @@ import { tickContractors } from "./contractors";
 import { openingLabour } from "./opening";
 
 /** Construction materials' real price per log point of real oil (see the cost index) [D]. */
-const MATERIALS_OIL = 0.15;
+export const MATERIALS_OIL = 0.15;
 
 export function mulberry32Step(a: number): { state: number; value: number } {
   a |= 0; a = (a + 0x6d2b79f5) | 0;
@@ -269,7 +269,7 @@ declare module "./types" {
  *  San Francisco's sublease inventory did the bulk of its 2020 move in four
  *  quarters and drained on a similar clock after 2023; nine months puts ~74%
  *  of the move inside a year, which is that. */
-const SUBLET_TAU = 9;
+export const SUBLET_TAU = 9;
 
 /** Of the space a tenant no longer wants, the share it can actually MARKET.
  *  This is a physical question about demising, not a preference. An office
@@ -282,7 +282,7 @@ const SUBLET_TAU = 9;
  *  DEMAND response, which is where it now sits — see AFFORD_ROLL, where
  *  housing finally reprices at its own one-year lease term instead of an
  *  office's eight. */
-const DEMISABLE: Record<BuiltClass, number> = {
+export const DEMISABLE: Record<BuiltClass, number> = {
   office: 0.60, industrial: 0.50, retail: 0.25, multifamily: 0,
 };
 
@@ -292,7 +292,7 @@ const DEMISABLE: Record<BuiltClass, number> = {
  *  record; industrial and retail have never come near it. How often this binds
  *  is measured and reported — if it ever becomes load-bearing it is hiding a
  *  fault rather than guarding against one. */
-const SUBLET_MAX: Record<BuiltClass, number> = {
+export const SUBLET_MAX: Record<BuiltClass, number> = {
   office: 0.10, industrial: 0.06, retail: 0.04, multifamily: 0,
 };
 
@@ -310,16 +310,16 @@ const SUBLET_MAX: Record<BuiltClass, number> = {
  *  quarters for an office, two for a shop or a shed operator. A household
  *  that arrives in town is looking the same month and has signed inside two.
  *  Shape parameters, from the length of the process; stated, not fitted. */
-const DEMAND_FORM_M: Record<BuiltClass, number> = { office: 9, retail: 6, industrial: 6, multifamily: 2 };
+export const DEMAND_FORM_M: Record<BuiltClass, number> = { office: 9, retail: 6, industrial: 6, multifamily: 2 };
 /** MONTHS TO MOVE IN once searching: office tour-to-occupancy including
  *  fit-out ~6 months, a shop ~4, a shed ~3, a flat ~6 weeks.
  *  [K: a judgement from the length of the process, no source found.] */
-const MOVE_IN_M: Record<BuiltClass, number> = { office: 6, retail: 4, industrial: 3, multifamily: 1.5 };
+export const MOVE_IN_M: Record<BuiltClass, number> = { office: 6, retail: 4, industrial: 3, multifamily: 1.5 };
 /** MONTHS TO MOVE OUT once space is surplus. Commercial tenants leave at
  *  lease expiry (subletting meanwhile) or by failing; the 2009 record puts a
  *  year's office give-back near 0.35 of the payroll drop, a ~24-month time
  *  constant. Shops and sheds run shorter terms; a renter gives notice. */
-const MOVE_OUT_M: Record<BuiltClass, number> = { office: 24, retail: 18, industrial: 18, multifamily: 3 };
+export const MOVE_OUT_M: Record<BuiltClass, number> = { office: 24, retail: 18, industrial: 18, multifamily: 3 };
 
 /** The typical lease term by class, months — eight years of office paper,
  *  seven of retail, six of industrial, one of housing.
@@ -330,7 +330,7 @@ const MOVE_OUT_M: Record<BuiltClass, number> = { office: 24, retail: 18, industr
  *  still a judgement; twelve months is the standard residential lease. */
 export const LEASE_TERM_M: Record<BuiltClass, number> = { office: 96, retail: 84, industrial: 72, multifamily: 12 };
 /** The share of a class's leases that roll in a month: what the in-place rent moves at. [D: 1 / LEASE_TERM_M] */
-const LEASE_ROLL: Record<BuiltClass, number> = {
+export const LEASE_ROLL: Record<BuiltClass, number> = {
   office: 1 / LEASE_TERM_M.office,
   retail: 1 / LEASE_TERM_M.retail,
   industrial: 1 / LEASE_TERM_M.industrial,
@@ -354,8 +354,8 @@ const LEASE_ROLL: Record<BuiltClass, number> = {
 export const HH_RENT_SHARE0 = 0.30;
 /** Online selling (see ONLINE in the secular block). */
 /** A lender's memory of an ordinary year: a decade [K: the SLOOS asks relative to recent experience; ten years is a judgement of how long a loan officer remembers]. */
-const CREDIT_MEMORY_M = 120;
-const ONLINE_0 = 0.02;      // share of store-type sales online at the opening (US 2000)
+export const CREDIT_MEMORY_M = 120;
+export const ONLINE_0 = 0.02;      // share of store-type sales online at the opening (US 2000)
 /**
  * HOW MUCH OF A SHOP'S SALES CAN GO ONLINE AT ALL (2026-11-26; it was 0.4,
  * set by a playthrough). Where online buying has run longest it has stopped
@@ -368,14 +368,14 @@ const ONLINE_0 = 0.02;      // share of store-type sales online at the opening (
  * of shop spending, industries.ts ONLINE_GROCERY_W): ~34% for goods, ~14% for
  * groceries.
  */
-const ONLINE_REACH = 0.28;
+export const ONLINE_REACH = 0.28;
 const ONLINE_FOOD_REL = 0.4;
 export const ONLINE_REACH_BY = (() => {
   const goods = ONLINE_REACH / (1 - ONLINE_GROCERY_W + ONLINE_GROCERY_W * ONLINE_FOOD_REL);
   return { goods, groceries: goods * ONLINE_FOOD_REL };
 })();
 /** Logit points per log point of technology: 11% of shop sales online at year 20 of central technology growth (techLn 0.1975), as the US in 2019 (Census quarterly e-commerce) [D: solved against that anchor and ONLINE_REACH]. */
-const ONLINE_TECH = 10.785;
+export const ONLINE_TECH = 10.785;
 /**
  * HOW HARD A SHOP'S RENT PUSHES BUYING ONLINE, logit points per log point of a
  * shop's real rent over a shed's (2026-11-26; it was 1.5 [K]). Rent is a small
@@ -390,21 +390,21 @@ const ONLINE_TECH = 10.785;
  * At 1.5 a shop's rent drove the online shift some 65 times harder than the
  * evidence: the high street's rent could empty it on its own.
  */
-const ONLINE_COST = 1.6 * 0.0142;
-const ONLINE_SHED = 0.8;    // shed floor gained per unit of online share [K: judgement, no source found]
-const MANUF_FX = 0.1;       // share of factory floor sent abroad a year per unit of log dear dollar [K: judgement, no source found]
+export const ONLINE_COST = 1.6 * 0.0142;
+export const ONLINE_SHED = 0.8;    // shed floor gained per unit of online share [K: judgement, no source found]
+export const MANUF_FX = 0.1;       // share of factory floor sent abroad a year per unit of log dear dollar [K: judgement, no source found]
 /** Flats per adult: the national headship trend, a year. Households over the
  *  civilian noninstitutional population 16+ went from 0.4815 in 1980 to 0.4961
  *  in 2019, +0.076%/yr (Census CPS/HVS households, FRED TTLHH; BLS CPS
  *  population, FRED CNP16OV, annual average) [S]; 2000-2019 gives 0.038%/yr,
  *  1980-2000 0.113%/yr. It read 0.0015, twice the longest window (2026-11-11). */
-const HEADSHIP_TREND = 0.0008;
+export const HEADSHIP_TREND = 0.0008;
 /** Headship's response to local job growth over the nation's.
  *  [K: judgement, no source found.] */
-const HEADSHIP_JOBS = 0.5;
+export const HEADSHIP_JOBS = 0.5;
 // The nation's payroll growth a year: the trades' 1990-2019 mean less the
 // labour-force slowdown (LABOUR_FORCE_SLOWDOWN, below).
-const NAT_JOB_TREND = 0.003;
+export const NAT_JOB_TREND = 0.003;
 
 
 /**
@@ -1024,7 +1024,7 @@ export const LEASE_TERM_YR = 8;
  * class — flats included — which overstated commercial frictional vacancy by
  * the renewal rate and understated flats' turnover four-fold.
  */
-const TURNOVER_YR: Record<BuiltClass, number> = {
+export const TURNOVER_YR: Record<BuiltClass, number> = {
   office: (1 / LEASE_TERM_YR) * 0.45,
   retail: (1 / LEASE_TERM_YR) * 0.35,
   industrial: (1 / LEASE_TERM_YR) * 0.25,
@@ -3516,10 +3516,10 @@ export function lenderDebtCap(lev: number, rate: number, ebitdaYr: number, appet
  * per-industry fortune walk, FORTUNE_SD over FORTUNE_TAU_M, went with it.)
  */
 /** Labour-augmenting technology: stationary spread of its growth, a year, and its memory. */
-const TFP_SD = 0.005;
-const TFP_TAU_M = 240;
+export const TFP_SD = 0.005;
+export const TFP_TAU_M = 240;
 /** Capital's share of output (BLS multifactor productivity accounts). */
-const CAPITAL_SHARE = 0.33;
+export const CAPITAL_SHARE = 0.33;
 /** Each trade's national trend: spread around its 1990-2019 mean, and its memory. */
 export const NAT_TREND_SD = 0.008;
 export const NAT_TREND_TAU_M = 360;
@@ -5740,8 +5740,8 @@ export function seekersPerVacantSf(e: Econ, use: BuiltClass): number {
  * land that carries more option value, and a calm one less. Undefined until
  * there are two years of the town's own record — no record, no measurement.
  */
-const VOL_WINDOW_M = 120;   // [K: "trailing 10 years" — the window the brief names; a judgement of how long a market remembers]
-const VOL_MIN_M = 24;       // [K: twelve twelve-month changes is the least that reads as a spread]
+export const VOL_WINDOW_M = 120;   // [K: "trailing 10 years" — the window the brief names; a judgement of how long a market remembers]
+export const VOL_MIN_M = 24;       // [K: twelve twelve-month changes is the least that reads as a spread]
 /**
  * THE TOWN'S OPENING IS NOT MARKET HISTORY (2026-11-12). The game opens on
  * initialised rents and caps, and the first two years are those settling
@@ -5752,7 +5752,7 @@ const VOL_MIN_M = 24;       // [K: twelve twelve-month changes is the least that
  * prior stands in for it), so the tape is read from month 24 on [K: the
  * settling time measured on seed 7919].
  */
-const VOL_OPENING_M = 24;
+export const VOL_OPENING_M = 24;
 /** `mean`: the trailing mean of the same twelve-month log changes instead — the class's measured drift, what a lender extrapolates (debt.ts deskAdvance). */
 export function measurePropertyVol(e: Econ, mean = false): Record<BuiltClass, number> | undefined {
   const h = e.history ?? [];

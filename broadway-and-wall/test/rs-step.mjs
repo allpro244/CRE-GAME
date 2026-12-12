@@ -25,6 +25,7 @@ import { createRequire } from "node:module";
 assertFreshBundle();
 const E = await import("./.engine.mjs");
 const { loadCity, appWhere } = await import("./city.mjs");
+const { permittedUse } = await import("./permitted-use.mjs");
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const TYPED = arg("--typed");
 if (!TYPED) { console.error("rs-step: --typed <dir> (node tools/engine-rs.mjs --typed-state <dir>)"); process.exit(2); }
@@ -52,10 +53,11 @@ const ALL = {
   tenantBooks: (s) => { for (const r of Object.values(s.econ.streetRolls ?? {})) for (const t of r.t) E.tickTenantFin(s.econ, t, t.rentPsf * t.sf, s.econ.creditIdx ?? 1); },
   tickStreetTenants: (s) => ["office", "retail", "industrial"].map((k) => E.tickStreetTenants(s.econ, k, E.SECTOR_CLASSES[k] ?? [], s.econ.sectorShare ?? {}, s.month)),
   tickNation: (s) => E.tickNation(s),
+  tickContractors: (s) => E.tickContractors(s),
   tickCapitulation: (s) => { for (const k of ["office", "retail", "multifamily", "industrial"]) E.tickCapitulation(s.econ, k); },
 };
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
-const moved = {};
+const moved = {}, cover = {};
 const PREP = {
   stepCredit: (x) => { delete x.lenders; },
   // any phase of the cycle, with or without a rumour heard (derivePhase)
@@ -101,6 +103,18 @@ const PREP = {
   // books opened afresh (tenantFin) for some tenants, and a street with no rolls of its own for the cohorts
   tenantBooks: (x) => { let i = 0; for (const r of Object.values(x.econ.streetRolls ?? {})) for (const t of r.t) if (i++ % 5 === 0) { delete t.fin; if (rand() < 0.5) t.use = "industrial"; } },
   tickStreetTenants: (x) => { if (rand() < 0.5) delete x.econ.streetCohorts; },
+  // the contractors' month: jobs out to tender, a contractor out of capital, a booked-up town short a builder, a new book
+  tickContractors: (x) => {
+    const B = x.econ.gcs;
+    if (rand() < 0.15) { delete x.econ.gcs; return; }
+    for (const d of Object.values(x.developments ?? {})) if (rand() < 0.5) { delete d.gc; delete d.gcBid; if (rand() < 0.5) d.gc = 1 + Math.floor(rand() * 6); }
+    for (const j of x.cityJobs ?? []) if (rand() < 0.3) { delete j.gc; if (rand() < 0.3) j.gc = 1 + Math.floor(rand() * 6); }
+    if (!B) return;
+    if (rand() < 0.2) delete B.funded;
+    if (rand() < 0.3) for (const f of B.firms) if (rand() < 0.3) f.cash = -Math.abs(f.cash) - 1;
+    if (rand() < 0.3) { x.econ.crewWorkforce = 0.5; B.lastEntryM = x.month - 12; }
+    if (rand() < 0.3) B.signed = [{ who: "firm", gc: B.firms[0]?.name ?? "x", markup: 0.1, sf: 30000, w: 1.2 }];
+  },
   tickApprLag: (x) => {
     x.apprCheck ??= {};
     for (const k of ["office", "retail", "multifamily", "industrial"]) x.apprCheck[k] = Array.from({ length: 3 + Math.floor(rand() * 6) }, (_, i) => ({ m: x.month - i * 3, r: 0.7 + rand() * 0.6 }));
@@ -149,11 +163,31 @@ function diff(a, b, path, out, max = 12) {
 
 const city = loadCity(0, E.normalizeParcels);
 const { parcels, bbls, adjacency } = city;
+/** The player buys the largest vacant lot its purse carries and builds the tallest job that pencils on it, gc unsigned (tickContractors tenders it). */
+function breakGround(g) {
+  const lots = g.listings.map((l) => ({ l, rec: E.resolveRec(parcels, g, l.bbl) }))
+    .filter((x) => x.rec?.class === "land" && !(x.rec.bldgArea > 0) && x.rec.lotArea > 4000 && x.l.ask < g.cash * 0.3)
+    .sort((a, b) => b.rec.lotArea - a.rec.lotArea);
+  for (const x of lots.slice(0, 6)) {
+    const pr = E.executePurchase(g, parcels, x.l.bbl, x.l.ask, "cash", false, 1);
+    if (pr.err || !pr.s.holdings[x.l.bbl]) continue;
+    const rec = E.resolveRec(parcels, pr.s, x.l.bbl);
+    const use = permittedUse(E, rec, pr.s.econ, ["office", "multifamily", "retail"]);
+    if (!use) continue;
+    for (let fl = E.maxFloorsFor(rec, 0.6, use); fl >= 1; fl--) {
+      const st = E.startDevelopment(pr.s, parcels, x.l.bbl, use, fl, 0.6, "gmp");
+      if (!st.err) return st.s;
+    }
+  }
+  return g;
+}
 let checked = 0, bad = 0;
 for (const seed of SEEDS) {
-  let g = E.firstListings(E.newGame(seed, parcels, undefined, undefined, appWhere(city)), parcels, bbls);
+  // a purse that can break ground, so the months carry a player's job (tickContractors awards it, other steps read it)
+  let g = E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls);
   for (let m = 0; m <= MONTHS; m++) {
     if (m > 0) g = E.advanceMonth(g, parcels, bbls, adjacency);
+    if (m > 0 && !Object.keys(g.developments ?? {}).length) g = breakGround(g);
     const base = JSON.stringify(g, replacer);
     for (let f = 0; f <= FUZZ; f++) {
     let text = base;
@@ -176,6 +210,8 @@ for (const seed of SEEDS) {
       const want = JSON.parse(after);
       // a replay where the step left the state as it found it proves nothing about it: count the ones that moved it
       if (after !== text1) moved[step] = (moved[step] ?? 0) + 1;
+      // RS_COVER=1: which kinds of news the step wrote, to see the branches a replay reached
+      if (process.env.RS_COVER) { const n0 = JSON.parse(text1).news?.[0]; for (const n of ts.news ?? []) { if (n0 && n.q === n0.q && n.text === n0.text) break; const k = `${step}: ${String(n.text).split(/ [·,]/)[0].slice(0, 40)}`; cover[k] = (cover[k] ?? 0) + 1; } }
       const [got, gotRet] = rs.state_step(step, text1).split("\u0001");
       if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} ${step}: ${got}`); process.exit(1); }
       const out = [];
@@ -189,6 +225,7 @@ for (const seed of SEEDS) {
   }
   console.log(`ok    seed ${seed}: ${STEPS.length} step(s) on ${MONTHS + 1} states, each also ${FUZZ} times jittered`);
 }
+if (process.env.RS_COVER) for (const [k, n] of Object.entries(cover).sort()) console.log(`      cover ${k}: ${n}`);
 // a step that never moved a state was never tested
 for (const step of STEPS) {
   console.log(`      ${step}: moved the state in ${moved[step] ?? 0} of ${checked / STEPS.length} replays`);

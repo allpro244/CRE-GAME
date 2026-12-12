@@ -5,6 +5,7 @@
 //! (test/rs-step.mjs): on real states, the TypeScript step and this one must
 //! leave every value the same.
 pub mod appr;
+pub mod contractors;
 pub mod inputs;
 pub mod market;
 pub mod nation;
@@ -18,7 +19,7 @@ pub mod why;
 use crate::state::types::GameState;
 
 /// The steps ported so far, by their TypeScript names.
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -26,6 +27,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
     let ret = |v: &dyn erased::Ser| Some(Some(v.json()));
     match name {
         "settleSupplyDeliveries" => return ret(&supply::settle_supply_deliveries(s)),
+        "tickContractors" => return ret(&contractors::tick_contractors(s)),
         "tickStreetTenants" => {
             let month = s.month.0;
             let out: Vec<f64> = ["office", "retail", "industrial"].iter()

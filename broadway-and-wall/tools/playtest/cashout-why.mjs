@@ -6,7 +6,7 @@
 //   noLoan    no row on the deed: nothing falls due, so the test never runs
 //   noHead    min(aim × value, desk proceeds) − what is owed ≤ 0
 //   noRoom    the firm's whole book is at its leverage aim (aim × AUM − debt ≤ 0)
-//   negLev    NOI / value under the coupon (positive leverage fails)
+//   negLev    NOI / value (plus the firm's underwritten growth, step 7) under the coupon
 //   noGain    the spread over the term does not pay the table (streetLoanCost)
 //   noDesk    no desk has room for the firm (deskWithRoom)
 //   pass      it would take cash out
@@ -51,7 +51,10 @@ for (let m = 1; m <= last; m++) {
       const head = Math.round(Math.min(aim * v, refi.principal) - row.balance);
       const bookRoom = Math.round(aim * aum - (r.debt ?? 0));
       const take = Math.min(head, bookRoom);
-      const spread = noi / v - row.ratePct / 100;
+      // total return over the coupon where the engine has it (plans.ts
+      // heldGrowth, lender plan step 7); the going-in yield alone before it
+      const g7 = E.heldGrowth && !process.env.YIELD_ONLY ? E.heldGrowth(g, r, rec, noi / v) : 0;
+      const spread = noi / v + g7 - row.ratePct / 100;
       spreadA.push(spread);
       // the renewed note's term is the desk's; the row's own original term stands in
       const termY = Math.max(1, (row.maturityM - (row.originM ?? g.month)) / 12);

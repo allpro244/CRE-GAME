@@ -182,3 +182,27 @@ Measured in this container (headless Chromium, no GPU: the map draws in software
   failed. The best of them cut prime-street vacancy from ~20% to ~14%, which
   shipped. Research on real retail (Benjamin, Jud & Winkler 1998) finds
   retail space demand inelastic, so this may be partly real.
+
+## 2026-12-11 (later): line room read once per round and per weighing
+
+Bit-identical (perf-identical PASS both seeds; memo-purity all equal).
+`withRoomMemo` (propmarket.ts: a firm's line room, and its ticket, read once
+while rooms are only asked) now also covers each `bidRound` and
+`landBidRound` body, the stressed firm's weighing loops (`marketAssetToRaise`,
+`deedInLieu`, `listShortSale`), the tape-read plan and the cap survey.
+Profile share of a giant y20 month: line-room work 10.7% -> 7.4%, the
+weighing loop 14% -> 11.5%; about 3-5% of the month in all.
+
+What is left, by measurement (giant y20, share of the month):
+- **`marketAssetToRaise` ~11.5%**: ~5 stressed firms a month each weigh
+  ~100 deeds, every deed a full forced-sale auction of the town (982 rounds
+  in two months, all distinct: nothing to cache). No exact shortcut: a
+  deed's sale net is not provably monotone in price (debt released, gains
+  tax and the JV partner's take all move with it), so a bound cannot skip
+  rounds safely. The realistic fix is a design change (a broker's opinion of
+  value off the deed's appraisal and the distressed prints, not an auction
+  per deed) and needs the owner's approval.
+- `reviewOwnSites` ~9.6% (a land room per site reviewed; the loop lists
+  deeds as it goes, so no memo can span sites).
+- Land residuals ~once per lot per month (`readLand`; 16% repeats within a
+  month), GC ~7-10%, the rest spread thin.

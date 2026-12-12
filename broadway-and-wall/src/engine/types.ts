@@ -834,7 +834,7 @@ export interface Holding {
    * rent and fit-out, each in months of rent per year of term. Each one set
    * here overrides the firm's (GameState.autoCaps); unset falls back to it.
    */
-  autoCaps?: { free?: number; ti?: number; mkt?: boolean };
+  autoCaps?: { free?: number; ti?: number; mkt?: boolean; maxSf?: number };
   /**
    * HOW LONG THIS SPACE HAS BEEN SITTING, in months, reset by any signature.
    *
@@ -3630,7 +3630,7 @@ export interface Rival {
    * looked at (napkin order), and every listing it has underwritten with the
    * ask it saw (sticky until the ask is cut or the listing leaves).
    */
-  looks?: { m: number; used: number; plan: string[]; seen: Record<string, number> };
+  looks?: { m: number; used: number; plan: string[]; seen: Record<string, number>; /** listings it read and passed on, at the ask it passed (re-read on a cut) */ pass?: Record<string, number>; /** its team's looks this month, read at the plan (staffOf L) */ L?: number };
   /**
    * WHEN EACH OF ITS SITES WAS LAST BEFORE ITS COMMITTEE, by BBL (rivals.ts
    * reviewOwnSites, step 6.16): a lot or a building it could clear is
@@ -5045,7 +5045,7 @@ export interface GameState {
    * year of term. Unset: net effective alone decides. A building's own caps
    * (Holding.autoCaps) override these.
    */
-  autoCaps?: { free?: number; ti?: number; mkt?: boolean };
+  autoCaps?: { free?: number; ti?: number; mkt?: boolean; maxSf?: number };
   /**
    * NEW BUILDINGS JOIN AUTO-LEASE: a building you buy (off the tape, off
    * market, at auction or by taking a note's collateral) closes on auto-lease.

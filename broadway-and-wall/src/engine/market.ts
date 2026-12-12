@@ -1326,21 +1326,21 @@ export const OPENING_UNEMP = 0.040;
  *  for a save made before the opening year was drawn: 2000's, CBO's
  *  noncyclical rate 5.07-5.12% by quarter (FRED NROU) [S]. A new game reads
  *  its opening year's (`nat.uStar`, opening.ts). */
-const NAT_U_STAR = 0.051;
+export const NAT_U_STAR = 0.051;
 /** How far below zero the price level can fall a year, asymptotically (pay is not cut). [K: judgement, no source found] */
-const DEFLATION_FLOOR = 0.02;
+export const DEFLATION_FLOOR = 0.02;
 /** Credit gap built per month per point of real money under neutral (share of GDP). [K: judgement, no source found] */
-const CRED_PER_EASY_PT = 0.0008;
+export const CRED_PER_EASY_PT = 0.0008;
 /** ...per unit of the lenders' window over normal, and per unit of output over potential. */
-const CRED_PER_WINDOW = 0.004, CRED_PER_GAP = 0.03;
+export const CRED_PER_WINDOW = 0.004, CRED_PER_GAP = 0.03;
 /** Written down per month per two points of unemployment over natural-plus-one (defaults). [K: judgement, no source found] */
-const CRED_RECESSION_WRITEOFF = 0.0010;
+export const CRED_RECESSION_WRITEOFF = 0.0010;
 /** Months for the trend to catch up with the stock (a decade, as the BIS one-sided filter). */
-const CRED_TREND_M = 120;
+export const CRED_TREND_M = 120;
 /** A fall of this much off the output peak is a contraction (2001's was ~0.3%). */
-const REC_DROP = 0.006;
+export const REC_DROP = 0.006;
 /** Share of corporate debt that floats, and the fixed ladder's average life in months. */
-const CORP_FLOAT = 0.35, CORP_LADDER_M = 72;
+export const CORP_FLOAT = 0.35, CORP_LADDER_M = 72;
 /**
  * CREDIT SPREADS WIDEN IN A SLUMP (2026-11-07). What companies pay over
  * Treasuries rises with unemployment: Moody's Baa over the 10-year Treasury
@@ -1358,7 +1358,7 @@ const CORP_FLOAT = 0.35, CORP_LADDER_M = 72;
  * none of the financial accelerator the record shows (Gilchrist & Zakrajsek
  * 2012, AER: credit spreads lead and amplify the cycle).
  */
-const SPREAD_U = 0.24, SPREAD_U_MEAN = 0.0586;
+export const SPREAD_U = 0.24, SPREAD_U_MEAN = 0.0586;
 /**
  * WHAT A NEW FIXED-RATE CORPORATE BOND PAYS OVER THE TEN-YEAR TODAY, in
  * points: the book's 1.5 base (Baa, the median rating) moved by national
@@ -1374,7 +1374,7 @@ export function corpSpreadNew(e: { nat?: { unemp?: number }; natSw?: { sp?: numb
  * Okun's coefficient: points of output per point of unemployment. 1.2 is the
  * recession-era ratio (1990-92: CBO gap +0.6 to -2.6, unemployment +2.6).
  */
-const OKUN = 1.2;
+export const OKUN = 1.2;
 /**
  * Unemployment closes this share of its gap to Okun's level a month — faster up
  * than down. The dynamic Okun's law puts the lag weights at 0.245/0.133/0.116
@@ -2007,12 +2007,12 @@ export function appetiteOfWindow(creditIdx: number): number {
  *  Jul, Sep, Oct, Dec — eight scheduled meetings about six weeks apart, as the
  *  Federal Reserve's FOMC calendars (2024: Jan, Mar, Apr-May, Jun, Jul, Sep,
  *  Nov, Dec; 2025: Jan, Mar, May, Jun, Jul, Sep, Oct, Dec) [S]. */
-const FOMC = [0, 2, 3, 5, 6, 8, 9, 11];
+export const FOMC = [0, 2, 3, 5, 6, 8, 9, 11];
 const isMeetingMonth = (m: number) => FOMC.includes(((m % 12) + 12) % 12);
 
 /** The maturity the loan index is a yield on: the ten-year, the benchmark
  *  fixed commercial mortgages price over — 120 months by definition [D]. */
-const INDEX_HORIZON_M = 120;
+export const INDEX_HORIZON_M = 120;
 /**
  * How fast the rule's prescription returns to its long-run level, per month.
  * MEASURED, not tuned: the least-squares fit of rho^h to the autocorrelation
@@ -2037,9 +2037,9 @@ const INDEX_HORIZON_M = 120;
 // ten-year moved 0.14 points per point of policy over a year (US 0.32).
 // [K: fitted to the simulated economy's own autocorrelation, as above — a fit to
 // the model's own output, which is fake number one until a source replaces it.]
-const RULE_GAP_RHO = 0.90;
+export const RULE_GAP_RHO = 0.90;
 /** A departure from the rule's monthly persistence: 0.91 a quarter (see expectedPolicyAvg). */
-const RULE_DEV_RHO = Math.pow(0.91, 1 / 3);
+export const RULE_DEV_RHO = Math.pow(0.91, 1 / 3);
 
 /**
  * WHAT THE BOND MARKET THINKS POLICY WILL AVERAGE over the index's life.
@@ -2213,7 +2213,7 @@ function bankStep(gap: number, restoring: boolean, pressured: boolean, uRise6 = 
 // capitulation that changed no national quantity moved one seed's 33-month
 // deep national recession from absent to present. Every draw in this
 // function is on its own channel now; the town cannot re-roll the nation.
-const CHAIR_NAMES = [
+export const CHAIR_NAMES = [
   "Hollis Carrow", "Margaret Venn", "Arthur Bellamy", "Ruth Okafor", "Daniel Prescott", "Elena Marsh",
   "Walter Kincaid", "Frances Lowell", "Samuel Achterberg", "Clara Whitcomb", "Leonard Strand", "Ines Calloway",
   "Theodore Haig", "Naomi Fairbanks", "Edwin Rourke", "Judith Selden",
@@ -2305,7 +2305,7 @@ function hhUserCost(mort: number, g3: number, inflExp: number): number {
   return Math.max(0.035, mort + 0.025 - 0.3 * Math.max(-0.03, Math.min(0.05, g3)) - inflExp);
 }
 /** Elasticity of the price fundamental to the user cost (~7% off per mortgage point near 6%). */
-const HPI_UC_ELAST = 0.5;
+export const HPI_UC_ELAST = 0.5;
 /** Months for prices to close their gap to the fundamental. [K: judgement, no source found] */
 export const HPI_CHASE_M = 30;
 
@@ -2349,7 +2349,7 @@ export const HPI_CHASE_M = 30;
  * think they earn — answering each other, not out of a lag polynomial.
  */
 /** The rest of the world (see THE WORLD IS AN ECONOMY TOO in tickDemand). */
-const ROW = {
+export const ROW = {
   /** its gap's persistence, monthly; output per unit of its real rate gap, a month; its shocks */
   RHO: 0.985, RATE: 0.02, SIG: 0.0035,
   /** its central bank: real rate per unit of gap, months to get there */
@@ -2390,7 +2390,7 @@ const ROW = {
  * 1.13 a decade (NBER 1.59 postwar, 1.05 since 1982), months in recession
  * 7.4% -> 10.5% (13.8%), mean length 9.2 -> 11.2 months (9.6).
  */
-const DEM = {
+export const DEM = {
   C0: 0.68, I0: 0.14, IH0: 0.04, G0: 0.17, IMP: 0.15, TAX: 0.25,
   /** transfers per unit of unemployment over natural (UI, SNAP, Medicaid: ~0.4% of output a point) */
   TR_U: 0.4,
@@ -2608,7 +2608,7 @@ function spendNation(
   return d.Y - 1;
 }
 /** The output gap production follows demand one for one up to, and the ceiling it bends to (CBO potential output: peacetime peak +6.1%, 1966). */
-const CAPACITY_LINEAR = 0.03, CAPACITY_CEILING = 0.06;
+export const CAPACITY_LINEAR = 0.03, CAPACITY_CEILING = 0.06;
 
 /**
  * THE FLATS' COMPS: every flat let or renewed in the last six months — its
@@ -2661,12 +2661,12 @@ export function priceLevel12(e: Econ): number {
 }
 
 /** Of the nation's drawn shocks, the share that are supply shocks; the other 0.30 were the wars' finance, now drawn as THE WAR (blackswans.ts). [K: judgement, no source found] */
-const SUPPLY_SHARE = 0.70;
+export const SUPPLY_SHARE = 0.70;
 
 /** The spread of individual annual wage changes, ~6 points (CPS; Daly, Hobijn & Lucking 2012) [S]. */
-const WAGE_CHANGE_SD = 0.06;
+export const WAGE_CHANGE_SD = 0.06;
 /** Months from a policy move to its peak effect on prices (Havranek & Rusnak 2013 meta-analysis) [S]. */
-const EASE_LAG_M = 29;
+export const EASE_LAG_M = 29;
 /** erf, Abramowitz & Stegun 7.1.26 (|error| < 1.5e-7). */
 function erfN(x: number): number {
   const t = 1 / (1 + 0.3275911 * Math.abs(x));

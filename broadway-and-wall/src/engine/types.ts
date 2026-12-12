@@ -2503,6 +2503,8 @@ export interface Econ {
     lastStep?: number;
     /** Month the last rate decision stopped the clock (market.ts: a crisis-sized move stops it once a year at most). */
     lastFedStopM?: number;
+    /** A rate held from outside (harnesses only: tools/shocks/capital.mjs, tools/econprobe/nation-peg.mjs; market.ts tickNation). No engine code sets it. */
+    policyHold?: { lo?: number; hi?: number };
   };
 
   /**

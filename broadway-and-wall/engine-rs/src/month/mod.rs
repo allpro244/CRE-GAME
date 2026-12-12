@@ -7,6 +7,7 @@
 pub mod appr;
 pub mod inputs;
 pub mod market;
+pub mod nation;
 pub mod plans;
 pub mod supply;
 pub mod tables;
@@ -17,7 +18,7 @@ pub mod why;
 use crate::state::types::GameState;
 
 /// The steps ported so far, by their TypeScript names.
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -40,6 +41,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "whyEcon" => why_econ::why_all(s),
         "tickSwans" => market::tick_swans(s),
         "tenantBooks" => tenant::tick_all_street_books(&mut s.econ),
+        "tickNation" => nation::tick_nation(s),
         "tickCapitulation" => for k in appr::BUILT_CLASSES { market::tick_capitulation(&mut s.econ, k) },
         _ => return None,
     }

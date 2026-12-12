@@ -68,6 +68,14 @@ const TABLES = [
   ["STREET_PER_COHORT", E.STREET_PER_COHORT],
   ["BACKGROUND_FAIL", E.BACKGROUND_FAIL],
   ["SECTOR_CLASSES", E.SECTOR_CLASSES],
+  // the nation's month (market.ts tickNation, spendNation, tickHouseholds, the bank)
+  ...["SUPPLY_SHARE", "WAGE_CHANGE_SD", "EASE_LAG_M", "NAT_U_STAR", "DEFLATION_FLOOR", "CRED_PER_EASY_PT", "CRED_PER_WINDOW",
+    "CRED_PER_GAP", "CRED_RECESSION_WRITEOFF", "CRED_TREND_M", "REC_DROP", "CORP_FLOAT", "CORP_LADDER_M", "SPREAD_U",
+    "SPREAD_U_MEAN", "OKUN", "U_UP_SPEED", "U_DOWN_SPEED", "CAPACITY_LINEAR", "CAPACITY_CEILING", "HPI_UC_ELAST",
+    "HPI_CHASE_M", "FOMC", "INDEX_HORIZON_M", "RULE_GAP_RHO", "RULE_DEV_RHO", "CHAIR_NAMES"].map((k) => [k, E[k]]),
+  // the nation's spending and the rest of the world, one constant a field (DEM_C0, ROW_RHO, ...)
+  ...Object.entries(E.DEM).map(([k, v]) => [`DEM_${k}`, v]),
+  ...Object.entries(E.ROW).map(([k, v]) => [`ROW_${k}`, v]),
 ];
 
 /** A double as a Rust literal that reads back to the same double. */

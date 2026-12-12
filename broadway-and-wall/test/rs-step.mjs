@@ -51,6 +51,7 @@ const ALL = {
   // not a step: a month of every street tenant's books (tenantBooks.ts tickTenantFin), as the rolls keep them
   tenantBooks: (s) => { for (const r of Object.values(s.econ.streetRolls ?? {})) for (const t of r.t) E.tickTenantFin(s.econ, t, t.rentPsf * t.sf, s.econ.creditIdx ?? 1); },
   tickStreetTenants: (s) => ["office", "retail", "industrial"].map((k) => E.tickStreetTenants(s.econ, k, E.SECTOR_CLASSES[k] ?? [], s.econ.sectorShare ?? {}, s.month)),
+  tickNation: (s) => E.tickNation(s),
   tickCapitulation: (s) => { for (const k of ["office", "retail", "multifamily", "industrial"]) E.tickCapitulation(s.econ, k); },
 };
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
@@ -62,6 +63,34 @@ const PREP = {
     x.econ.phase = ["expansion", "peak", "recession", "recovery", "depression"][Math.floor(rand() * 5)];
     if (rand() < 0.5) x.econ.rumoredPhase = null;
     if (rand() < 0.3) { delete x.econ.cycLow; delete x.econ.cycLowM; }
+  },
+  // the nation's branches a few months of play never reach: a new nation, an old save's missing fields, a chair's term
+  // up, a bank under pressure or held from outside, a recession under way, rates near zero, a supply shock drawn
+  tickNation: (x) => {
+    if (rand() < 0.08) { delete x.econ.nat; return; }
+    const n = x.econ.nat;
+    if (!n) return;
+    if (rand() < 0.15) delete x.streams;
+    for (const k of ["neutralAnchor", "shockClusterM", "rHist", "corpFixed", "gap", "dem", "credGap", "mortCoupon", "mortRef", "hpi", "hpiPay0",
+      "hpiUc0", "hpiPrev", "hpiTrend", "curveSm", "lnY", "recM", "expM", "yPeak", "yTrough", "deep", "uHist", "easeEma", "inflSm", "shockSm",
+      "uStarBelief", "chair", "inflTarget", "pressureM", "lastStep", "creditNat", "termPrem", "endShift", "ruleRate", "uStar"]) if (rand() < 0.06) delete n[k];
+    if (n.chair && rand() < 0.3) n.chair.untilM = x.month;
+    if (rand() < 0.25) n.pressureM = 1 + Math.floor(rand() * 30);
+    if (rand() < 0.2) { n.policyHold = rand() < 0.5 ? { lo: 0, hi: 0.25 } : { lo: 3 }; if (rand() < 0.5) n.ruleShadow = n.policy + rand() * 2 - 1; }
+    else if (rand() < 0.2) n.ruleShadow = n.policy + 1;
+    if (rand() < 0.3) { n.recM = 1 + Math.floor(rand() * 12); n.uStart = n.unemp - rand() * 0.08; }
+    if (rand() < 0.25) { n.policy = rand() * 0.6 - 0.1; n.unemp = 0.07 + rand() * 0.05; }
+    if (rand() < 0.2) n.lastStep = [0, 0.25, -0.5][Math.floor(rand() * 3)];
+    if (rand() < 0.3) {
+      // the nation's third draw this month is under the shock hazard
+      n.shockM = 0;
+      x.streams ??= {};
+      for (let a = 1 + Math.floor(rand() * 1e6); ; a++) {
+        let st = a, v = 0;
+        for (let i = 0; i < 3; i++) { const r = E.mulberry32Step(st); st = r.state; v = r.value; }
+        if (v < 0.004) { x.streams.nation = a; break; }
+      }
+    }
   },
   // a year of marked sales, so the median (salesEvidence) is read, not the thin-evidence 1
   // a queue with deliveries due, some held by a slipped job (settleSupplyDeliveries)

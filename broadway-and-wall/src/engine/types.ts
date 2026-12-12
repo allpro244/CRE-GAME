@@ -380,6 +380,18 @@ export interface LOI {
   awaitM?: number;
   /** The firm's taste for this suite, from the tour that brought it (streetRolls.ts Option.u): carried onto the lease it signs (Tenant.tasteU). */
   tasteU?: number;
+  /**
+   * WHY THE FIRM'S MOST IS WHAT IT IS (a tour's letter, leasing.ts tourOpen),
+   * effective $/sf a year at the post the letter was written against: the
+   * firm's surplus here at the post (`joint`), its surplus at its runner-up at
+   * that landlord's post (`altJoint`) and how far that landlord would come
+   * down (`altGive`, its post less its reservation). The firm's most is
+   * post + joint - altJoint - altGive (firmWalkAway). A read for the desk and
+   * the probes (tools/market-vs-ceiling.mjs); nothing decides on it.
+   */
+  tourRead?: { post: number; joint: number; altJoint?: number; altPost?: number; altGive?: number;
+    /** the firm's worth here, in parts: mkt x cap x fit x ff - dist; joint = worth + exp - post - move + taste */
+    why?: { mkt: number; ff: number; worth: number; move: number; cap: number; fit: number; dist: number; exp: number; taste: number } };
   openTiPsf?: number;
   openFreeM?: number;
   openBumpPct?: number;
@@ -2530,7 +2542,9 @@ export interface Econ {
      * Absent on a tour from an old save: the letter then reads the street
      * afresh (offerForPlayer).
      */
-    opt?: { joint: number; post: number; res: number; u?: number };
+    opt?: { joint: number; post: number; res: number; u?: number;
+      /** the parts of the firm's worth and surplus here (tenantMarket.ts Option.parts), for the letter's tourRead */
+      why?: { mkt: number; ff: number; worth: number; move: number; cap: number; fit: number; dist: number; exp: number; taste: number } };
     alt?: { joint: number; post: number; res: number; bbl?: string };
   }[];
   /** The region's share of the relocating shed tenants, accrued: one leaves the map each time a whole one has built up (streetRolls.ts). */

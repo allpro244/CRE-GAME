@@ -24,8 +24,11 @@ expected time. Never hand the owner something you could do yourself.
 
 **This repository is Broadway & Wall only.**
 
-**The browser is the game** (owner, 2026-12-02: there is no plan to move it
-to Unreal or any other engine; the Unreal project was removed). The React app
+**The browser is the game today; a desktop app is the destination** (owner,
+2026-12-02: no Unreal or other game engine, the Unreal project was removed;
+owner, 2026-12-12: "eventually move to a desktop app so we can utilize the
+player's full PC" — the same web page in a Tauri window with the engine
+ported to Rust, natively on every core; plan: `broadway-and-wall/RUST_PORT_PLAN.md`). The React app
 in `broadway-and-wall/` draws the city itself (MapLibre + three.js, `src/map/`)
 and is shipped as one HTML file (`playable/`). **Classic is the
 interface players get** (rail in `src/ui/TopBar.tsx`, desks in `src/ui/desks.ts`,
@@ -76,6 +79,7 @@ real browser start.
 - Leasing broker / exclusive (it buys reach: every tenant rep hears of the space at once; `reachOf`): `broadway-and-wall/LEASING_BROKER_PLAN.md`.
 - Speed / "the game gets slower every year": `broadway-and-wall/OPTIMIZATION_HANDOFF.md`.
 - More cores / firms deciding at the same time / rewriting the engine in Rust or C++ (measured kernels): `broadway-and-wall/ENGINE_SPEED_OPTIONS.md`.
+- Moving the engine to Rust (WebAssembly; the phases, the parity traps, the trial and its gate): `broadway-and-wall/RUST_PORT_PLAN.md` (phases 0–1 approved 2026-12-12; the desktop app is the destination).
 - Firms underwrite every listing / buyer screen and team reads / the listing-pricing share of a month: `broadway-and-wall/BUYER_SCREEN_PLAN.md` (approved and landed 2026-12-11).
 - UI work (Market search, docket inbox, lease offers, red means act, Portfolio trends, property file): `ui-revamp/UI_IMPROVEMENTS_PLAN.md` — the bar is beautiful, creative, intuitive and practical (owner, 2026-12-07).
 - City → Markets revamp (Today page, market clock, build spread, money strip, one market's page): `ui-revamp/MARKETS_PLAN.md`.

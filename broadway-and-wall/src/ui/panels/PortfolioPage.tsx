@@ -11,7 +11,7 @@ import type { ParcelRecord } from "@/data/types";
 import type { PropertyTab } from "@/state/store";
 import { buildDocket, type DocketItem } from "@/ui/docket/build";
 import { deedMark, deedDebtService } from "@/ui/deedMarks";
-import { managedRentPsfYr, resolveRec, isLeasedFee, flatsRollPsf, useRentableSf, scoreParts } from "@/engine/value";
+import { managedRentPsfYr, resolveRec, isLeasedFee, flatsRollPsf, flatsMarkPsf, useRentableSf, scoreParts } from "@/engine/value";
 import { demandNow } from "@/engine/demand";
 import { portfolioPropertyMonthlyCF } from "@/engine/sim";
 import { unitStatus, avgUnitSf, portfolioOccupancy, walt } from "@/engine/leasing";
@@ -133,9 +133,8 @@ export function PortfolioPage() {
     const resLeasedSf = fee || !rec || rec.class === "land" ? 0 : useRentableSf(rec, "multifamily") * (h.occ ?? 0);
     const resRollYr = resLeasedSf > 0 ? resLeasedSf * flatsRollPsf(rec!, game.econ, h) : 0;
     const allLeasedSf = leasedSf + resLeasedSf;
-    const rentPsf = fee || !rec || rec.class === "land" || (allLeasedSf <= 0 && occ <= 0)
-      ? 0
-      : (allLeasedSf > 0 ? (rollYr + resRollYr) / allLeasedSf : managedRentPsfYr(rec, game.econ, h));
+    // No feet let, no contract rent: the ask is not a rent (the cell prints "—").
+    const rentPsf = fee || !rec || rec.class === "land" || allLeasedSf <= 0 ? 0 : (rollYr + resRollYr) / allLeasedSf;
     const u = !fee && rec && rec.bldgArea ? unitStatus(rec, h, game.month) : null;
     return {
       h, rec, v, noi, cf, occ, or,
@@ -539,7 +538,7 @@ export function PortfolioPage() {
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ h, rec, v, noi, cf, occ, or, debt, ds, dscr: cover, walt: wl, dmd, score }, i) => {
+          {rows.map(({ h, rec, v, noi, cf, or, debt, ds, dscr: cover, walt: wl, dmd, score, rentPsf, leasedAll }, i) => {
             const wk = game.workouts?.[h.bbl];
             // a crane on your own dirt is a status, not a secret
             const dv = game.developments[h.bbl];
@@ -708,24 +707,36 @@ export function PortfolioPage() {
                   use), and the spread rides in the tooltip. */}
               {(() => {
                 if (h.groundLeased || !rec || rec.class === "land") return <td className="num">—</td>;
-                const leased = h.tenants.reduce((a, t) => a + t.sf, 0);
-                const roll = h.tenants.reduce((a, t) => a + t.rentPsf * t.sf, 0);
-                if (leased > 0) {
-                  const mkt = h.tenants.reduce(
-                    (a, t) => a + t.sf * managedRentPsfYr(rec, game.econ, h, t.use ?? (rec.class as BuiltClass)), 0) / leased;
-                  const gap = ((roll / leased) / Math.max(1, mkt) - 1) * 100;
+                // THE ROW'S OWN FIGURE (owner, 2026-12-12: "these rents are
+                // wrong, both buildings have around $100 psf in-place"). This
+                // cell drew its own number and never read `rentPsf`: with any
+                // shop lease in the building it printed the shops alone, so a
+                // block of flats over a ground-floor store showed the store's
+                // rent; with none it printed the building's asking face. The
+                // flats were in neither. `rentPsf` is every lease on the roll
+                // at its contract rent and the let flats at what they pay
+                // (`flatsRollPsf`, the figure the operating statement bills),
+                // over the feet let. The market beside it is weighted the
+                // same way: each shop at its use's market, the flats at the
+                // mark their roll is held against (`flatsMarkPsf`).
+                if (leasedAll > 0 && rentPsf > 0) {
+                  const shopSf = h.tenants.reduce((a, t) => a + t.sf, 0);
+                  const shopMkt = h.tenants.reduce(
+                    (a, t) => a + t.sf * managedRentPsfYr(rec, game.econ, h, t.use ?? (rec.class as BuiltClass)), 0);
+                  const flatSf = Math.max(0, leasedAll - shopSf);
+                  const mkt = (shopMkt + flatSf * (flatSf > 0 ? flatsMarkPsf(rec, game.econ, h) : 0)) / leasedAll;
+                  const gap = (rentPsf / Math.max(1, mkt) - 1) * 100;
+                  const split = shopSf > 0 && flatSf > 0
+                    ? ` · flats $${flatsRollPsf(rec, game.econ, h).toFixed(2)} on ${Math.round(flatSf).toLocaleString()} sf, shops $${(h.tenants.reduce((a, t) => a + t.rentPsf * t.sf, 0) / shopSf).toFixed(2)} on ${Math.round(shopSf).toLocaleString()} sf`
+                    : "";
                   return (
-                    <td className={"num" + ((roll / leased) < mkt * 0.92 ? " warn" : "")}
-                      title={`Market ~$${mkt.toFixed(2)}/sf for this space · ${gap >= 0 ? "+" : ""}${gap.toFixed(0)}% vs market`}>
-                      ${(roll / leased).toFixed(2)}
+                    <td className={"num" + (rentPsf < mkt * 0.92 ? " warn" : "")}
+                      title={`Market ~$${mkt.toFixed(2)}/sf for this space · ${gap >= 0 ? "+" : ""}${gap.toFixed(0)}% vs market${split}`}>
+                      ${rentPsf.toFixed(2)}
                     </td>
                   );
                 }
-                // Occupied flats have no named roll: quote what they collect.
                 // A vacant building has no contract rent — do not print the ask.
-                if (occ > 0) {
-                  return <td className="num dim">${managedRentPsfYr(rec, game.econ, h).toFixed(2)}</td>;
-                }
                 return <td className="num dim">—</td>;
               })()}
               <td className={"num book-trend" + (noi < 0 ? " neg" : "")}><Trend h={h} i={3} label="NOI" fmt={(x) => usd(x)} />{usd(noi)}</td>

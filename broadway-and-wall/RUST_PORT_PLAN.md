@@ -298,6 +298,23 @@ the month much. So:
   typed state above is where every port from here works, and TypeScript reads
   the state back only for the interface, once a month.
 
+- **Phase 3's method: the month's steps on the typed state, proved by
+  replay** (the PR after). `engine-rs/src/month` holds steps of the month
+  ported to run on the typed state; `test/rs-step.mjs` proves each one: for
+  every state of real games (two seeds, a new game and twelve months) and
+  eight jittered copies of each (every scalar on the state, the market and
+  the economy scaled by a factor in [-1, 3), so branches a young game never
+  reaches are reached), the state is read back from its own JSON so both
+  sides start from the very same numbers, the TypeScript step and the Rust
+  step are run on it, and every value after must be the same. A deliberate
+  one-ulp fault in a Rust step is caught (the jitter is what catches it: the
+  plain early-game states did not). First steps: `tickOilPrice` and
+  `tickOpexInputs` (inputs.ts), with the cause ledger they write
+  (`why.ts`: why, whyOnce, whyNation, trimWhy) and JavaScript's key order
+  for maps (`JsMap::set`: array-index keys first, ascending). One parity fix:
+  `a += x - y + z` is `a + (x - y + z)` in JavaScript, not left to right
+  (kind: float, an evaluation-order slip). 468 replays identical.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

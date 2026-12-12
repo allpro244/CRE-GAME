@@ -116,7 +116,9 @@ export function LeasingPage() {
     loi: desk.find((l) => l.bbl === r.h.bbl && l.tenantIdx === idx),
   })));
   const rolling12 = leases.filter((l) => l.t.endM - q <= 12).length;
-  const vacantN = rows.filter((r) => vacantSf(r.rec, r.h) > 0).length;
+  // the same lettable basis as the occupancy above (playtest B2: "100%" over "Vacant 1"):
+  // a building whose only empty feet are a remnant below the smallest suite is fully let
+  const vacantN = rows.filter((r) => vacantSf(r.rec, r.h) - r.or.remainderSf > 0.5).length;
 
   return (
     <div className="lz">
@@ -126,8 +128,9 @@ export function LeasingPage() {
           value={totSf ? ((100 * Math.min(totLeased, totSf)) / totSf).toFixed(1) + "%" : "—"}
           warn={totSf > 0 && totLeased / totSf < 0.8}
           title={totRemainder
-            ? `Leasable basis. ${sf(totRemainder)} below minimum suite size excluded.`
-            : "Leased sf / leasable sf."}
+            ? `Let feet over lettable feet. ${sf(totRemainder)} sits in remnants smaller than the smallest suite a tenant takes: it lets only to a neighbour expanding, so it is not counted as space to let. Over every rentable foot, remnants included, it is ${totSf + totRemainder > 0 ? ((100 * Math.min(totLeased, totSf)) / (totSf + totRemainder)).toFixed(1) : "0"}%.`
+            : "Let feet over lettable feet."}
+          why={totRemainder > 0 ? <span className="dim">· {sf(totRemainder)} remnant</span> : undefined}
         />
         <Big label="Leased" value={sf(totLeased) + " of " + sf(totSf)} />
         <Big label="Rent roll / yr" value={usd(totRoll)} />

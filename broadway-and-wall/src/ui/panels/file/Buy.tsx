@@ -58,7 +58,7 @@ import { spendable, locDrawFor } from "@/engine/credit";
 import { cashToClose, closeShort, closeShortLine, pickBuyProduct } from "@/ui/afford";
 import { fundSplitOf } from "@/engine/fund";
 import { lookingFor } from "@/engine/streetRolls";
-import { useVacantSf, marketRentFor, renewalIntent } from "@/engine/leasing";
+import { useVacantSf, marketRentFor, renewalIntent, minLettableSf } from "@/engine/leasing";
 import { useRentableSf, flatsRollPsf, flatsMarkPsf, landRead } from "@/engine/value";
 import { schemeLabel } from "@/ui/panels/SiteFinder";
 import { dominantUse } from "@/engine/mix";
@@ -675,15 +675,15 @@ function Futures({ rec, game, px, ip }: {
   // EMPTY SPACE, BY LEG. Shops and offices are empty where no lease covers
   // them (useVacantSf); flats are let by occupancy, not by lease, so their
   // empty share is the roll's own `occ` (the tile's occupancy reads the same).
-  let vac = 0, look = { firms: 0, sf: 0 }, comm: BuiltClass | null = null;
+  // Space under the smallest suite or unit a use lets (minLettableSf) is a
+  // remnant, not space to let (playtest P4: "2 sf empty today" under "Fully let").
+  let vac = 0, remnant = 0, look = { firms: 0, sf: 0 }, comm: BuiltClass | null = null;
   if (ip.h) {
     for (const u of usesOf(rec)) {
-      if (u === "multifamily") vac += useRentableSf(rec, u) * Math.max(0, 1 - (ip.h.occ ?? 0));
-      else {
-        const v = useVacantSf(rec, ip.h, u, game.month);
-        vac += v;
-        if (v > 0 && !comm) comm = u;
-      }
+      const v = u === "multifamily" ? useRentableSf(rec, u) * Math.max(0, 1 - (ip.h.occ ?? 0)) : useVacantSf(rec, ip.h, u, game.month);
+      if (v < minLettableSf(rec, u)) { remnant += v; continue; }
+      vac += v;
+      if (u !== "multifamily" && !comm) comm = u;
     }
     if (comm) look = lookingFor(game, comm);
   }
@@ -699,9 +699,9 @@ function Futures({ rec, game, px, ip }: {
         </div>
         <div className="pf-fut-c">
           <div className="pf-fut-t">The space to let</div>
-          <div className="pf-fut-v">{!ip.h ? "—" : vac > 0.5 ? sf(Math.round(vac)) : "none"}</div>
-          <div className="pf-fut-k">empty today</div>
-          <div className="pf-fut-s">{!ip.h ? "Roll not disclosed" : vac > 0.5 && comm ? `${look.firms} firm${look.firms === 1 ? "" : "s"} in town looking for ${comm} space (${Math.round(look.sf / 1000).toLocaleString()}k sf)` : vac > 0.5 ? "Flats to let" : "Fully let"}</div>
+          <div className="pf-fut-v">{!ip.h ? "—" : vac > 0.5 ? sf(Math.round(vac)) : "None"}</div>
+          <div className="pf-fut-k">{!ip.h ? "roll not disclosed" : vac > 0.5 ? "empty today" : "every suite is let"}</div>
+          <div className="pf-fut-s">{!ip.h ? "" : vac > 0.5 && comm ? `${look.firms} firm${look.firms === 1 ? "" : "s"} in town looking for ${comm} space (${Math.round(look.sf / 1000).toLocaleString()}k sf)` : vac > 0.5 ? "Flats to let" : remnant >= 1 ? `${sf(Math.round(remnant))} left over, smaller than any suite: it lets only to a neighbour` : ""}</div>
         </div>
       </div>
       <div className="pf-fx-note">What it lets for once full, or what the lot is worth cleared, is your call.</div>
@@ -762,6 +762,8 @@ function Scatter({ game, parcels, rec, px, noi }: { game: GameState; parcels: Pa
     }
     return out;
   }, [game, parcels]);
+  // nothing owned, nothing to compare: no empty chart (playtest P4)
+  if (pts.length === 0) return null;
   const me = { psf: px / Math.max(1, rec.bldgArea), cap: px > 0 ? noi / px : 0 };
   const all = [...pts, me];
   const xs = all.map((p) => p.psf), ys = all.map((p) => p.cap);
@@ -774,7 +776,6 @@ function Scatter({ game, parcels, rec, px, noi }: { game: GameState; parcels: Pa
   return (
     <div className="pf-buy-sec">
       <div className="pf-h">Against what you own <span className="pf-dim">· price per sf and yield</span></div>
-      {pts.length === 0 && <div className="pf-dim pf-quiet">You own no buildings to compare it with yet.</div>}
       <svg className="pf-sc" viewBox={`0 0 ${SW} ${SH}`} onMouseLeave={() => setHot(null)}>
         <line x1={L} x2={SW - 10} y1={SH - B} y2={SH - B} className="pf-sc-axis" />
         <line x1={L} x2={L} y1={10} y2={SH - B} className="pf-sc-axis" />
@@ -822,7 +823,7 @@ function StepsCard({ bbl, game, parcels, built, phase, px, anchor, listing, sell
           <SellerBlock bbl={bbl} game={game} parcels={parcels} seller={seller} />
         </BuyLever>
         {built && (
-          <BuyLever k="roll" on={lever === "roll"} set={setLever} title="Rent roll" v={ip.disclosed ? `${ip.h?.tenants.length ?? 0} leases disclosed` : "not disclosed"}>
+          <BuyLever k="roll" on={lever === "roll"} set={setLever} title="Rent roll" v={ip.disclosed ? `${ip.h?.tenants.length ?? 0} lease${(ip.h?.tenants.length ?? 0) === 1 ? "" : "s"} disclosed` : "not disclosed"}>
             {ip.disclosed ? <DisclosedRoll bbl={bbl} /> : <div className="pf-lever-text">The seller has not shown you the roll. Income and occupancy on this page are the market model's read for a building like this.</div>}
           </BuyLever>
         )}

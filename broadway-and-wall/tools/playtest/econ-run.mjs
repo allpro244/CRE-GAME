@@ -82,6 +82,8 @@ for (let i = 0; i < MONTHS; i++) {
       coYr: Math.round(lend.reduce((a, l) => a + (l.chargeOffsYr ?? 0), 0)),
       coTot: Math.round(lend.reduce((a, l) => a + (l.chargeOffsTotal ?? 0), 0)),
       app: r4(live.length ? live.reduce((a, l) => a + (l.appetite ?? 0), 0) / live.length : NaN),
+      // desks resting on the 1.15 appetite cap (lenders.ts), by kind: "bank:2/3"
+      atCap: Object.fromEntries([...new Set(live.map((l) => l.kind))].map((k) => [k, [live.filter((l) => l.kind === k && l.appetite >= 1.1499).length, live.filter((l) => l.kind === k).length]])),
       spread: r4(w > 0 ? sp / w : NaN),
     },
     cb: g.creditBook ? { ...g.creditBook } : null,

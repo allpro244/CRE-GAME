@@ -177,7 +177,9 @@ if (sec("banks")) {
   const R = runs.map((r) => r.rows.slice(0, minLen));
   console.log(`  bank failures by end ${summ(R.map((a) => a[a.length - 1].bank.failed))} | resurrections ${summ(runs.map((r) => r.rows[minLen - 1].res))}`);
   console.log(`  credit book: loans ${summ(R.map((a) => a[a.length - 1].cb?.loans))} defaults ${summ(R.map((a) => a[a.length - 1].cb?.defaults))} default rate %/yr ${summ(R.map((a) => { const c = a[a.length - 1].cb; return c ? 100 * c.defaults / (c.termM / 12) * 1 : NaN; }), 3)} (defaults / loan-years) loss/EAD ${summ(R.map((a) => { const c = a[a.length - 1].cb; return c?.ead ? c.loss / c.ead : NaN; }), 3)}`);
-  console.log(`  charge-offs/yr as % of book, 10y mean ${summ(R.map((a) => mean(a.slice(-120).filter((x) => x.m % 12 === 0).map((x) => 100 * x.bank.coYr / Math.max(1, x.bank.book)))), 3)}`);
+  // charge-offs a year from the cumulative total (chargeOffsYr resets each January, so a January sample reads ~0)
+  const coRate = (a) => { const out = []; for (let i = 12; i < a.length; i += 12) out.push(100 * (a[i].bank.coTot - a[i - 12].bank.coTot) / Math.max(1, a[i].bank.book)); return out; };
+  console.log(`  charge-offs/yr as % of book (from the cumulative total): 10y mean ${summ(R.map((a) => mean(coRate(a.slice(-121)))), 3)} | worst year per seed ${summ(R.map((a) => Math.max(...coRate(a))), 3)} | corr with unemployment ${summ(R.map((a) => { const c = coRate(a); const u = []; for (let i = 12; i < a.length; i += 12) u.push(a[i].unemp); return corr(c, u); }))}`);
   console.log(`  senior spread 10y mean ${summ(R.map((a) => mean(a.slice(-120).map((x) => x.bank.spread))))} | sd over run ${summ(R.map((a) => sd(a.map((x) => x.bank.spread))))}`);
   console.log(`  creditIdx 10y mean ${summ(R.map((a) => mean(a.slice(-120).map((x) => x.credit))))} | sd ${summ(R.map((a) => sd(a.map((x) => x.credit))))} | months at 0.4 rail ${summ(R.map((a) => 100 * a.filter((x) => x.credit <= 0.4001).length / a.length), 1)}% at 1.25 rail ${summ(R.map((a) => 100 * a.filter((x) => x.credit >= 1.2499).length / a.length), 1)}%`);
   console.log(`  corr(spread, unemployment) ${summ(R.map((a) => corr(annual(a, (x) => x.bank.spread), annual(a, (x) => x.unemp))))} | corr(creditIdx, unemp) ${summ(R.map((a) => corr(annual(a, (x) => x.credit), annual(a, (x) => x.unemp))))} | corr(delinq/book, unemp) ${summ(R.map((a) => corr(annual(a, (x) => x.bank.delinq / Math.max(1, x.bank.book)), annual(a, (x) => x.unemp))))}`);
@@ -192,7 +194,7 @@ if (sec("banks")) {
         last = i;
         const pre = a[i - 12], post = a[Math.min(a.length - 1, i + 12)];
         const landPre = a.slice(0, i - 11).reverse().find((x) => x.land), landPost = a.slice(i, i + 24).find((x) => x.land && x.m > a[i].m + 6);
-        ev.push({ dcredit: a[i].credit - pre.credit, dspread: post.bank.spread - pre.bank.spread, dcap: K.map((k) => post.k[k].cap - pre.k[k].cap), dland: landPre && landPost ? Math.log((landPost.land.med / landPost.cpi) / (landPre.land.med / landPre.cpi)) : NaN, drate: post.rate - pre.rate, dco: post.bank.coYr / Math.max(1, post.bank.book) - pre.bank.coYr / Math.max(1, pre.bank.book) });
+        ev.push({ dcredit: a[i].credit - pre.credit, dspread: post.bank.spread - pre.bank.spread, dcap: K.map((k) => post.k[k].cap - pre.k[k].cap), dland: landPre && landPost ? Math.log((landPost.land.med / landPost.cpi) / (landPre.land.med / landPre.cpi)) : NaN, drate: post.rate - pre.rate, dco: (post.bank.coTot - a[i].bank.coTot) / Math.max(1, post.bank.book) - (a[i].bank.coTot - pre.bank.coTot) / Math.max(1, pre.bank.book) });
       }
     }
   }

@@ -268,7 +268,7 @@ export function SettingsPage() {
         on={letterPopups}
         set={setLetterPopups}
         label="Letters as pop-ups"
-        detail="Off, letters of intent and renewals wait on the docket, which signs, counters and declines on the row; offers on your buildings still take the screen. On, letters take the screen as they arrive."
+        detail="On (the default), letters of intent and renewals take the screen as they arrive. Off, they wait on the docket, which signs, counters and declines on the row; offers on your buildings still take the screen."
       />
       <Toggle
         on={!alertsOff}

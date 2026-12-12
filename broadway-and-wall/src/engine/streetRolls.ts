@@ -2143,6 +2143,27 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
         // under pressure: the firm is out of cash, or this building's loan is behind
         const stressed = s.cash < 0 || (h.loan?.arrearsMs ?? 0) > 0;
         reviewAsk(L, e, k, mkt, { m, monthsToLet: V.monthsToLet(k), darkM: since === undefined ? undefined : m - since, stressed, infl12, holdFace: opening, going: V.going(k) });
+        // THE PLAYER'S BOOK STAYS AT THE MARKET'S ASKING (owner, 2026-12-12: "it
+        // should always try to stay at the market rate"). On the street's month-dark
+        // trade alone the player's book walked down with its own empty floors, and the
+        // ask lever priced off the walked-down book, so "+0%" meant whatever the book
+        // had drifted to. Measured (tools/appraisal-ask-probe.mjs, 3 seeds x 20 years):
+        // 22 and 28 building-months 40%+ under market on two seeds; playtest 3 saw a
+        // dark building's book at 14% of market and letters at -86%. Now the book is
+        // re-marked each month to what the street's landlords post (`asking`, posted
+        // effective over market, ~1.15-1.26x, the going package of concessions on top;
+        // the 2026-12-08 relisting rule above, every month instead of once), and any
+        // move off it is the player's own, by the ask lever (askPremium). Holding an
+        // ask at market while space sits dark is a landlord's choice the street also
+        // has; its cost is the vacancy. Street landlords keep the trade.
+        if (!opening && s.month > 0) {
+          const ratio = V.asking(k) ?? V.going(k);
+          if (ratio !== undefined && Number.isFinite(ratio) && ratio > 0) {
+            const c = compsPackage(e, k);
+            L.c = c;
+            L.a = +Math.max(0.01, ratio * mkt / Math.max(0.05, 1 - c)).toFixed(2);
+          }
+        }
         if (vacNow && Number.isFinite(L.c)) { pkgW[k] += a; pkgX[k] += a * L.c; }
       }
     }

@@ -142,6 +142,24 @@ seed 550991 at months 1, 13 and 60 (about 1 minute):
   building's book walking down. So the default stands: **(b), the UI warning (1.5)**.
   It is now on the card, the To-do, the lever and every far-under letter.
 
+  **Owner's decision (2026-12-12): "it should always try to stay at the market rate."**
+  Landed in `streetRolls.ts`: each month after the street's review, the player's book
+  is re-marked to the street's posted asking for that space (`V.asking`, posted
+  effective over market) with the going package of concessions. This is the
+  2026-12-08 relisting rule, applied every month. The ask lever (`askPremium`) is now
+  the only way to move off market; street landlords keep the month-dark trade. Same
+  probe, after:
+  - seed 22: 245 building-months, 0 more than 40% under (was 22); 1 over. Net
+    median 1.16 of effective market (p05 1.06, p95 1.25); the commonest value
+    holds 5.7%.
+  - seed 12007: 303 building-months, 0 either way (was 28 under). Median 1.11
+    (p05 0.99, p95 1.21).
+
+  The book sits about 10–16% over effective market because asking rents sit over
+  what deals sign at: the concessions and the negotiation close the gap. The
+  probe compares against effective rent, so this is the street's own asking
+  premium, not a rail. `pnpm conserve`: 720 months reconciled.
+
 ---
 
 ## Phase 3: events that happen in silence
@@ -270,14 +288,15 @@ These are grouped into five PRs by file.
 
 ## Decisions needed from the owner
 
-1. **2.3**: whether a player's street book that drifts more than 40% from
-   market is the model working or a fault. The measurement comes first; the
-   default is (b), UI warnings only, until it says otherwise.
-2. **3.4**: letters and renewals move from pop-ups to the docket, with
-   pop-ups kept as a setting. This changes a habit, so ask before landing.
-3. **1.8(b)**: rank against all 72 owners (recommended) or only the 29
-   property firms.
-4. **6.5 P9**: carry the seed into the game (recommended).
+1. **2.3**: decided (owner, 2026-12-12): the player's ask stays at the market's
+   asking; the lever is the only deviation. Landed; see Phase 2 results.
+2. **3.4**: decided (owner): keep letters as pop-ups. Pop-ups are now the default,
+   and the docket and the Settings toggle stay.
+3. **1.8(b)**: decided (owner deferred to the recommendation): rank against all
+   owners. Landed.
+4. **6.5 P9**: decided (owner deferred to the recommendation): the setup note says
+   the market is new each game. Carrying the seed into the economy would undo
+   the October 2026 decision that the economy is random every game (`startRun`).
 
 ## Done when
 

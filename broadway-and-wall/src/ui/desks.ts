@@ -81,15 +81,16 @@ export const DESKS: readonly Desk[] = [
     ],
   },
   {
-    // Markets, the Tape, the other firms and your own record: everything you
+    // Markets, the other firms and your own record: everything you
     // read rather than act on. Pulse is gone (UI clean-up, 2026-11): every
-    // figure on it was on Markets or the Tape.
+    // figure on it was on Markets. The Tape (headlines, a front page) was
+    // removed on the owner's word, 2026-12-12; its closed sales are under
+    // Books, All sales.
     id: "city", label: "City", icon: "∿", key: "6", home: true,
-    note: "The markets, the tape, the players and your record",
+    note: "The markets, the players and your record",
     tabs: [
       { page: "economy", label: "Markets", note: "Each space market, rates, the city's economy and its budget" },
       { page: "industries", label: "Industries", note: "Every trade in town: jobs, sales, margins, its firms, your tenants and its supply chain" },
-      { page: "news", label: "Tape", note: "Headlines and closed sales" },
       { page: "players", label: "Players", note: "Competitors and every owner in town" },
       { page: "rankings", label: "Rankings", note: "How this town ranks against real US cities" },
       { page: "firm", label: "Record", note: "Every deed, delivery, exit and refinancing since founding" },
@@ -150,7 +151,6 @@ export function tabCounts(g: GameState): TabCounts {
     + (g.portfolioSale?.bids?.length ?? 0)
     + Object.values(g.holdings).filter((h) => h.sale?.offer || (h.sale?.bids ?? []).some((b) => !b.dropped)).length;
   // What happened THIS MONTH that was not routine.
-  const news = g.news.filter((n) => n.q === g.month && (n.kind === "warn" || n.kind === "event")).length;
   // Off-market files lapse when their number does (approachLastM) whether or not
   // anybody read them, so they are counted like News: what wants an answer.
   const bcalls = liveBrokerCalls(g);
@@ -171,7 +171,6 @@ export function tabCounts(g: GameState): TabCounts {
     brokers: bcalls.length,
     deals,
     notes,
-    news,
     debtWarn,
     bcallSoon: bcalls.length ? Math.max(0, bcalls[0].lapseM - g.month) : 0,
     debtBal, debtWall,

@@ -16,7 +16,8 @@ import { taxAppealQuote, INCOME_TAX_RATE, NOL_SHELTER_CAP } from "@/engine/tax";
 import { compFlows } from "@/engine/comps";
 import { usd, pct } from "@/ui/format";
 import { syndicateView } from "@/engine/syndicate";
-import { NWChart, Big, openViewOn } from "@/ui/panels/shared";
+import { NWChart, Big } from "@/ui/panels/shared";
+import { CompsSheet } from "@/ui/panels/CompsSheet";
 import Waterfall from "@/ui/vitals/Waterfall";
 
 type BooksTab = "balance" | "pnl" | "cash";
@@ -185,10 +186,16 @@ export function BooksPage() {
                 ))}
               </div>
             )}
-            <button className="btn" onClick={() => { openViewOn("news", "prints"); setPage("news"); }}>All sales →</button>
           </Fold>
         );
       })()}
+
+      {/* EVERY CLOSED SALE. The Tape page (headlines and a front page) was
+          removed on the owner's word (2026-12-12); the prints it carried are
+          the town's price evidence, so they live here now. */}
+      <Fold id="books:sales" title="All sales" summary="every closed sale: the price, the cap rate, who was on each side">
+        <CompsSheet />
+      </Fold>
 
       {/* Dispositions and milestones were second copies: every exit is on
           Portfolio's realized record and every milestone on The Record's

@@ -380,13 +380,6 @@
    printed in ordinary ink. */
 .app .big-value.v-bad { color: var(--neg); }
 
-/* Unread, not waiting: a dot. */
-.app .rail-dot {
-  flex: none; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%;
-  background: var(--text-3);
-}
-.app .siderail-compact .rail-dot { position: absolute; top: 5px; right: 8px; margin: 0; }
-
 /* ---------- a fold that still says the gist ---------------------------- */
 .app .loi-terms-fold { grid-column: 1 / -1; margin: 6px 0 2px; }
 .app .loi-terms-fold > summary {

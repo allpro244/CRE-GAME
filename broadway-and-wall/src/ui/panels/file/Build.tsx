@@ -1696,7 +1696,7 @@ function ConvertBench({ f, game, parcels }: P) {
   const y = plan ? yourProForma(plan, study) : null;
   const now: Figures | null = plan ? {
     cost: plan.basisTotal, yoc: y ? y.yoc : null, profit: y ? y.profit : null, cheque: need, short,
-    what: { use: target === "mixed" ? "Mixed" : "Apartments", study: JSON.stringify(study) },
+    what: { use: target === "mixed" ? "Mixed-Use" : "Multifamily", study: JSON.stringify(study) },
   } : null;
   const rcpt = useReceipt(now, false);
   const studyAt = useRef<HTMLDivElement>(null);
@@ -1706,8 +1706,8 @@ function ConvertBench({ f, game, parcels }: P) {
       <div className="pf-bench pf-build">
         <div className="pf-h pf-bench-sub">Convert it</div>
         <div className="pf-choices pf-two">
-          <Choice on={target === "multifamily"} now={false} label="Apartments" blurb="Keep the shell, rebuild the inside as homes" onPick={() => pick("multifamily")} />
-          <Choice on={target === "mixed"} now={false} label="Mixed" blurb="70% homes, 20% offices, 10% shops" onPick={() => pick("mixed")} />
+          <Choice on={target === "multifamily"} now={false} label="Multifamily" blurb="Keep the shell, rebuild the inside as homes" onPick={() => pick("multifamily")} />
+          <Choice on={target === "mixed"} now={false} label="Mixed-Use" blurb="70% homes, 20% offices, 10% shops" onPick={() => pick("mixed")} />
         </div>
         {!el.ok ? <div className="pf-lever-text pf-bad">{el.why}</div>
           : bar ? <div className="pf-lever-text pf-bad">{bar} A conversion is a change of use, and the district has to host it.</div>

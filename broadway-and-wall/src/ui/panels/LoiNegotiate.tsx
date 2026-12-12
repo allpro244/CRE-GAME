@@ -384,7 +384,7 @@ export function LoiTermsGrid({
         bad={nowNe < effMkt * 0.9}
       />
       <Row k="Cash to sign" v={usd(cost) + (dep > 0 ? ` · net of ${usd(dep)} deposit` : "")} bad={cost > game.cash} strong />
-      <Row k="Leasing commission" v={`${usd(Math.max(0, loiSigningCost(loi, feeRate) - Math.round(loi.tiPsf * loi.sf)))} · deferred if cash short`} />
+      <Row k="Leasing commission" v={`${usd(Math.max(0, loiSigningCost(loi, feeRate) - Math.round(loi.tiPsf * loi.sf)))}${cost > game.cash ? " · deferred: cash is short" : ""}`} />
       {/* "Answer by Jan 2008" in January read like a date, not a deadline. */}
       <Row k="Expires" v={monthLabel(loi.expiresM - 1) + (loi.expiresM - 1 <= game.month ? " · this month" : loi.expiresM - 2 === game.month ? " · next month" : "")} bad={loi.expiresM - 1 <= game.month} />
       {recov === "gross" && <Row k="Recovery" v="full gross (landlord pays all opex)" bad />}

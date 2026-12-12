@@ -965,7 +965,9 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
               <div className="pf-buy-talk-row"><span>Seller's deadline</span><b className={t.final ? "pf-bad" : ""}>{t.final ? "Final: its last month" : `${monthsLeft} mo left on its listing`}</b></div>
               <div className="pf-buy-say">“{t.note}”</div>
               {ladder.length > 0 && <div className="pf-dim pf-buy-small">{ladder.map((o, i) => <span key={i}>{i > 0 ? " · " : ""}{monthLabel(o.m)} {o.by === "buyer" ? "you" : "them"} {usd(o.price)}{o.final ? " final" : ""}</span>)}</div>}
-              <div className="pf-dim pf-buy-small">{offeredThisMonth ? `Your offer is in · next one ${monthLabel(game.month + 1)}` : idleM <= 0 ? "Your move" : `Open ${idleM} mo · your move`}. A standing offer stays until you replace it; the seller can take it at its monthly review.</div>
+              <div className="pf-dim pf-buy-small">{t?.final
+                ? (offeredThisMonth ? "Your offer is in. The listing ends this month: if they don't take it, it leaves the market." : "The listing ends this month: an offer now is the last one they will see.")
+                : <>{offeredThisMonth ? `Your offer is in · next one ${monthLabel(game.month + 1)}` : idleM <= 0 ? "Your move" : `Open ${idleM} mo · your move`}. A standing offer stays until you replace it; the seller can take it at its monthly review.</>}</div>
             </div>
           ) : (
             <div className="pf-buy-say">{typical}</div>

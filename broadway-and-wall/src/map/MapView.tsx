@@ -2203,10 +2203,18 @@ export default function MapView() {
       // through blue to the hottest blocks of the core.
       const sorted = [...vals.values()].filter(Number.isFinite).sort((x, y) => x - y);
       const pct = (p: number) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * (sorted.length - 1)))] : p * 100;
-      const qs = [0.05, 0.30, 0.55, 0.72, 0.85, 0.93, 0.975, 0.995];
+      // A HUE FOR EVERY BAND (owner, 2026-12-12: "once demand gets to 60, its
+      // hard to tell apart from an 80"). The old ramp ran red, orange, then
+      // three pale stops (sand, off-white, sky) across the middle of town, so
+      // a 60 and an 80 were both a washed-out cream on the roofs, and in snow
+      // the middle of the map was white on white. Now every band is its own
+      // hue, red through yellow and green to deep blue, none of them pale, and
+      // the stops sit at nearly even shares of the town so no hue is spent on
+      // a sliver of lots.
+      const qs = [0.03, 0.15, 0.30, 0.45, 0.60, 0.72, 0.84, 0.93, 0.985];
       const stops: number[] = [];
       for (const q of qs) stops.push(Math.max(pct(q), (stops[stops.length - 1] ?? -Infinity) + 0.01));
-      const ramp = ["#b8242c", "#e0702e", "#ead9b0", "#eef0e8", "#a9cbe0", "#5b9bd0", "#2a6bb3", "#123f80"];
+      const ramp = ["#9e1b2a", "#d73c2c", "#f08a32", "#f2c84b", "#b5d35a", "#4fb36f", "#1f9a9a", "#2f6fc4", "#2a2f8f"];
       map.setPaintProperty("bw-parcel-fill", "fill-color", [
         "interpolate", ["linear"], LIVE_DEMAND,
         ...stops.flatMap((st, i) => [st, ramp[i]]),

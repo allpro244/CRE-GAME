@@ -3739,6 +3739,15 @@ export function setStance(s: GameState, bbl: string, stance: number, use?: Built
   return next;
 }
 
+/** How the flats are priced: the leasing office's read of the cards, or the owner's mark (Holding.flatsPricing). */
+export function setFlatsPricing(s: GameState, bbl: string, mode: "office" | "set"): GameState {
+  const next = clone(s);
+  const h = next.holdings[bbl];
+  if (!h || h.groundLeased) return next;
+  if (mode === "set") delete h.flatsPricing; else h.flatsPricing = mode;
+  return next;
+}
+
 /**
  * HOW THIS BUILDING IS RUN. Free to change and slow to matter, which is the
  * honest shape: you can switch the service level this afternoon and the

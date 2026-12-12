@@ -15,7 +15,7 @@
 import type { GameState, Holding, Tenant, BuiltClass, LOI } from "@/engine/types";
 import { monthLabel } from "@/engine/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import { useRentPsfYr, useRentableSf, flatsRollPsf, flatsMarkPsf, plateOf, remainingAbatement } from "@/engine/value";
+import { useRentPsfYr, useRentableSf, flatsRollPsf, flatsAskPsf, plateOf, remainingAbatement } from "@/engine/value";
 import { stacksOf, assignTenantFloors, blocksOf, type CommercialUse, type SpaceBlock } from "@/engine/plates";
 import { unitStatusByUse, useVacantSf, notReadySf, unlettableRemainderSf, avgUnitSf, blendExtendQuote, minLettableSf } from "@/engine/leasing";
 import { currentAskPsfYr } from "@/engine/absorption";
@@ -116,6 +116,8 @@ export interface FlatsRead {
   rentable: number;
   /** the leases, as the households hold them (Holding.flats), a row a month: the flats whose leases end then and their average rent a month; null before the households let the block */
   leases: { flats: number; rentMo: number; endM: number }[] | null;
+  /** how the flats are priced: the leasing office's read of the cards, or the owner's mark (Holding.flatsPricing) */
+  pricing: "office" | "set";
   /** flats whose leases end in each of the next twelve months (index 0: next month) */
   expiries: number[];
   /** this month at the door: the leads that toured, how many would pay the ask, signed, left; the leasing office's read of the ask ($/sf/yr) and a flat's wait at yours (months) */
@@ -210,13 +212,13 @@ function flatsRead(rec: ParcelRecord, game: GameState, h: Holding, total: number
   const live = f !== undefined && f.m >= month - 1;
   return {
     total, leased, unitSf,
-    roll: flatsRollPsf(rec, game.econ, h), mark: flatsMarkPsf(rec, game.econ, h),
+    roll: flatsRollPsf(rec, game.econ, h), mark: flatsAskPsf(rec, game.econ, h),
     rentable: useRentableSf(rec, "multifamily"),
-    leases, expiries,
+    leases, expiries, pricing: h.flatsPricing ?? "set",
     door: live && f ? {
       leads: f.ld ?? 0, yes: f.yes, signed: Math.round(f.in), left: f.out,
       office: f.px !== undefined && f.mkt ? f.mkt * Math.exp(f.px) : null,
-      waitM: f.fm ?? 0, ask: f.ask ?? flatsMarkPsf(rec, game.econ, h),
+      waitM: f.fm ?? 0, ask: f.ask ?? flatsAskPsf(rec, game.econ, h),
     } : null,
   };
 }

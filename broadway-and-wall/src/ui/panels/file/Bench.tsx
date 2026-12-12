@@ -23,7 +23,7 @@ import { OPS_SERVICE, OPS_PLAN, SVC_START, monthLabel } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import {
-  askPctOfStance, askStanceOfPct, ASK_MIN_PCT, stanceOf, flatsMarkPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo,
+  askPctOfStance, askStanceOfPct, ASK_MIN_PCT, stanceOf, flatsAskPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo,
   renovationCost, RENO_MONTHS, buildingScore, buildTier, landValue, physicalOcc, useRentPsfYr, marketRentPsfYr, useRentableSf, BUYOUT_PREMIUM, propertyTaxYr, grossTaxYr,
 } from "@/engine/value";
 import { taxAppealQuote } from "@/engine/tax";
@@ -189,7 +189,7 @@ function AskLever({ f, game, parcels }: P) {
   const d = draft.length === uses.length ? draft : saved;
   const dirty = d.some((p, i) => p !== saved[i]);
   const withAsk = (pcts: number[]): Holding => ({ ...h, stanceBy: Object.fromEntries(uses.map((u, i) => [u, askStanceOfPct(pcts[i])])) });
-  const askOf = (x: Holding, u: BuiltClass) => (u === "multifamily" ? flatsMarkPsf(rec, game.econ, x) : currentAskPsfYr(rec, game.econ, x, u));
+  const askOf = (x: Holding, u: BuiltClass) => (u === "multifamily" ? flatsAskPsf(rec, game.econ, x) : currentAskPsfYr(rec, game.econ, x, u));
   const h2 = withAsk(d);
   const rows: Fx[] = [];
   uses.forEach((u, i) => {
@@ -688,7 +688,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
       const pcts = uses.map((u) => askPctOfStance(stanceOf(h, u)));
       const same = pcts.every((x) => x === pcts[0]);
       const over = f.vac.some((v) => v.avail > 0.5 && v.ask > v.mkt * 1.04);
-      const askOf = (u: BuiltClass) => (u === "multifamily" ? flatsMarkPsf(rec, game.econ, h) : currentAskPsfYr(rec, game.econ, h, u));
+      const askOf = (u: BuiltClass) => (u === "multifamily" ? flatsAskPsf(rec, game.econ, h) : currentAskPsfYr(rec, game.econ, h, u));
       rows.push(L("ask", "Asking rent", same ? pctWord(pcts[0]) : uses.map((u, i) => `${useName(u)} ${pctWord(pcts[i])}`).join(" · "), <AskLever {...p} />, {
         sub: uses.map((u) => `${psf2(askOf(u))}/sf${uses.length > 1 ? ` ${useName(u).toLowerCase()}` : u === "multifamily" ? " on turnover" : " for new leases"}`).join(" · "),
         tone: over ? "warn" : undefined,

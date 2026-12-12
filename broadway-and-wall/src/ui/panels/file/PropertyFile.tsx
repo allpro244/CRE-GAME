@@ -107,7 +107,7 @@ function benchSig(g: GameState | null | undefined, bbl: string): string {
   if (!g || !h) return "";
   const by = h.stanceBy ? Object.entries(h.stanceBy).map(([k, v]) => `${k}:${v}`).join(",") : "";
   const sp = h.specSuites ? `${h.specSuites.sf}:${h.specSuites.readyM}:${h.specSuites.use}` : "";
-  return [h.autoLease ? 1 : 0, JSON.stringify(h.autoCaps ?? ""), by, sp].join("|");
+  return [h.autoLease ? 1 : 0, JSON.stringify(h.autoCaps ?? ""), by, sp, h.flatsPricing ?? ""].join("|");
 }
 
 export function PropertyFile({ bbl }: { bbl: string }) {
@@ -864,7 +864,9 @@ function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameState; b
       <KV rows={[
         ["Empty", `${fl.total - fl.leased} flat${fl.total - fl.leased === 1 ? "" : "s"}`, { warn: occ < 0.85 }],
         ["Roll", `${psf2(fl.roll)} /sf/yr`, { title: "What the let flats pay." }],
-        ["Your ask", `${psf2(fl.mark)} /sf/yr · ${usd(markMo)}/mo`, { title: "What a new household signs at here, and what a sitting one is offered at renewal." }],
+        ["Your ask", `${psf2(fl.mark)} /sf/yr · ${usd(markMo)}/mo`, { title: fl.pricing === "office"
+          ? "What a new household signs at here, and what a sitting one is offered at renewal: your leasing office's read of the guest cards, with your ask on top."
+          : "What a new household signs at here, and what a sitting one is offered at renewal: the market rent for this block, with your ask on top." }],
         d?.office != null && ["Leasing office reads", `${psf2(d.office)} /sf/yr`, { title: "The ask that would earn most over a year's lease, read off the guest cards of the households that toured here lately: what the street's landlords ask on theirs." }],
         d && fl.total > fl.leased && ["A flat waits", d.waitM >= 11.95 ? "nobody at your ask lately" : `about ${d.waitM.toFixed(1)} months at your ask`, { warn: d.waitM >= 3 }],
         ["Market here", `${psf2(mkt)} /sf/yr`],
@@ -893,6 +895,14 @@ function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameState; b
         </>
       )}
       {!fl.leases && <div className="pf-dim pf-tipline">Households sign here from next month; each lease will show on the roll.</div>}
+      <div className="pf-flat-pricing" role="radiogroup" aria-label="How the flats are priced">
+        <button type="button" role="radio" aria-checked={fl.pricing === "set"} className={"btn btn-sm" + (fl.pricing === "set" ? " pf-on" : "")}
+          title="Ask the market rent for this block whatever comes to the door. Your ask moves it."
+          onClick={() => useStore.getState().flatsPricing(f.bbl, "set")}>Hold the market rent</button>
+        <button type="button" role="radio" aria-checked={fl.pricing === "office"} className={"btn btn-sm" + (fl.pricing === "office" ? " pf-on" : "")}
+          title="Ask what the guest cards say a flat lets for, as the street's landlords do: it fills faster when the cards run under the market, and can hold out on a few rich leads."
+          onClick={() => useStore.getState().flatsPricing(f.bbl, "office")}>Price from the cards</button>
+      </div>
       <div className="pf-desks">
         <button type="button" className="btn btn-sm btn-buy" onClick={() => onBench("full", "ask")}>Set the ask</button>
       </div>

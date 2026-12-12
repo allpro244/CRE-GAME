@@ -68,6 +68,8 @@ export const MODULES = [
   // on space that will not let, which the harness bots have to read rather than
   // guess at. space carries the submarket roll-up.
   "absorption", "space", "bands",
+  // turnover: GROSS_TURNOVER, the movers bands.ts tickBands reads (the Rust port's tables).
+  "turnover",
   // blackswans: the rare city-dating events (fire, surge, capital wave).
   "blackswans",
   // swans: the level events (off for now: SWANS_OFF), read by the Rust port's tables.

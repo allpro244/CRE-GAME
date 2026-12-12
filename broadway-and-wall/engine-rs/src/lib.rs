@@ -151,6 +151,28 @@ pub fn state_step(name: &str, text: &str) -> String {
 }
 
 #[cfg(feature = "typed-state")]
+/// The parcel table (bbl -> ParcelRecord) handed to the steps that read lots: its size, or "error: ...".
+#[wasm_bindgen]
+pub fn parcels_load(text: &str) -> String {
+    state::load_parcels(text).map(|n| n.to_string()).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// The parcel table read into its Rust type and back: "ok" or what did not come back (as state_check).
+#[wasm_bindgen]
+pub fn parcels_check(text: &str) -> String {
+    match state::check_parcels(text) {
+        Ok((0, _)) => "ok".to_string(),
+        Ok((n, kinds)) => {
+            let mut out = format!("{n} value(s) did not come back");
+            for (k, c, ex) in kinds.iter().take(40) { out.push_str(&format!("\n{c:>7}  {k}\n         e.g. {ex}")); }
+            out
+        }
+        Err(e) => e,
+    }
+}
+
+#[cfg(feature = "typed-state")]
 /// Phase 2: a state's JSON read into the typed state (state/types.rs,
 /// generated from types.ts) and back: "ok" or a line per kind of value that
 /// did not come back (state/mod.rs check).

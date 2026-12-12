@@ -1340,7 +1340,7 @@ export function voluntaryAtReserve(li: Pick<Listing, "ask" | "reserve" | "reason
 
 // ---------------------------------------------------------------- the tape
 
-const TAPE_MONTHS = 36;
+export const TAPE_MONTHS = 36;
 const TAPE_MAX = 600;
 /** The reference building a class's cap is quoted for: mid location, standard condition, market spec. */
 export const CAP_REF_X: [number, number, number] = [0.5, 0.6, 0.5];
@@ -1575,7 +1575,7 @@ function wMedian(xs: { v: number; w: number }[], q = 0.5): number {
  * prior worth Q_PRIOR_YRS years of record. The windows (12/24/36 months) say
  * how thin the evidence is and give the raw median the read is compared with.
  */
-const RIDGE = 0.4;
+export const RIDGE = 0.4;
 /**
  * The prior on a class's true year-on-year move in log cap: about 0.10, the
  * order of the transaction-based (unsmoothed) commercial index's annual
@@ -1584,15 +1584,15 @@ const RIDGE = 0.4;
  * Worth Q_PRIOR_YRS years of the appraisers' own record (a shape parameter);
  * after that the record speaks.
  */
-const CAP_Q0 = 0.10;
+export const CAP_Q0 = 0.10;
 /** Land's: commercial land prices swing about twice as hard (Nichols, Oliner & Mulhall 2013, JUE 73: US commercial land prices fell about half in three years after 2007). */
-const LAND_Q0 = 0.20;
-const Q_PRIOR_YRS = 5;
+export const LAND_Q0 = 0.20;
+export const Q_PRIOR_YRS = 5;
 /** Huber's tuning constant (Huber 1964): 95% efficiency at the normal. A statistical constant, not a fit. */
-const HUBER_K = 1.345;
+export const HUBER_K = 1.345;
 /** E[psi(Z)^2] for Huber's psi at HUBER_K, Z standard normal: the consistency factor of the Huber scale (a statistical constant).
  *  [M] = 2Φ(k) - 1 - 2kφ(k) + 2k²(1 - Φ(k)) at k = 1.345 ≈ 0.710. */
-const HUBER_PSI2 = 0.7102;
+export const HUBER_PSI2 = 0.7102;
 /** Closed years' means kept for the volatility record. */
 const YRS_KEPT = 40;
 /** The standard lot a land read is quoted for: 25 x 100 ft, the Manhattan standard lot.
@@ -1794,7 +1794,7 @@ export function capPrintAtRef(e: Econ, p: CapPrint): number {
   return adj ? toRef(p, adj) : netCap(p);
 }
 
-const CLASS_WORD: Record<BuiltClass, string> = { office: "office", retail: "retail", multifamily: "apartment", industrial: "industrial" };
+export const CLASS_WORD: Record<BuiltClass, string> = { office: "office", retail: "retail", multifamily: "apartment", industrial: "industrial" };
 
 /**
  * EACH CLASS'S CAP RATE, READ OFF THE TAPE, monthly (tickEcon). The read is
@@ -1814,7 +1814,7 @@ const CLASS_WORD: Record<BuiltClass, string> = { office: "office", retail: "reta
  * [S~] Fannie Mae Selling Guide B4-1.3-08: an appraisal must report at least
  * three closed comparable sales; five sits at the top of the usual 3-5.
  */
-const MIN_EVIDENCE = 5;
+export const MIN_EVIDENCE = 5;
 export function tickCapRead(s: GameState): void {
   tickLocBeliefs(s.econ);
   tickCapReadInner(s);

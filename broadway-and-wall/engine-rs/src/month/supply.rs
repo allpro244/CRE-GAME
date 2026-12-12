@@ -7,7 +7,7 @@ use super::appr::BUILT_CLASSES;
 fn by_class<T: Clone>(v: T) -> JsMap<T> { let mut m = JsMap::new(); for k in BUILT_CLASSES { m.set(k, v.clone()); } m }
 
 /// ensureQueue (supply.ts): an old save's class cohorts lifted into project rows, once.
-fn ensure_queue(e: &mut Econ) {
+pub fn ensure_queue(e: &mut Econ) {
     if e.deliveryQueue.is_some() { return; }
     let mut grouped: Vec<(String, SupplyProject)> = Vec::new();
     let mut anon = 0;

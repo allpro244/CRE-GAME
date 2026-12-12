@@ -9,6 +9,13 @@
 //   pnpm engine && pnpm -s exec node tools/perf-identical.mjs            compare against the saved baseline
 //   pnpm engine && pnpm -s exec node tools/perf-identical.mjs --save     write the baseline (only from code you trust)
 //   MONTHS=36 SEEDS=550991,12007 ...                                     the defaults
+//   COLD=1 ...                    the months as the browser closes them: the opening in
+//                                  this instance, then the state (and the parcel table)
+//                                  copied by v8 serialisation into a NEW instance of the
+//                                  bundle, which closes every month (the sim worker never
+//                                  ran the opening). Its own baseline key ("|cold"). With
+//                                  no module memo leaking out of the opening its hashes
+//                                  equal the plain run's (test/worker-determinism.mjs).
 //   PERF_IGNORE=record,fc ...      a read-only PR's new state: these keys are left
 //                                  out of the hash wherever they sit (the object's key
 //                                  count too), so new bookkeeping beside an unchanged
@@ -30,10 +37,14 @@ assertFreshBundle();
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import v8 from "node:v8";
 import { performance } from "node:perf_hooks";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await import(join(HERE, "..", "test", ".engine.mjs"));
+const COLD = process.env.COLD === "1";
+// a second instance of the bundle per town, with module state of its own (test/memo-purity.mjs does the same)
+const monthsEngine = async (seed) => COLD ? import(pathToFileURL(join(HERE, "..", "test", ".engine.mjs")).href + `?cold${seed}`) : E;
 const { loadCity } = await import(join(HERE, "..", "test", "city.mjs"));
 
 const MONTHS = Number(process.env.MONTHS ?? 36);
@@ -147,11 +158,14 @@ for (const seed of SEEDS) {
   const tFirst = performance.now() - t0;
   starts.push({ seed, newGame: tNew, firstListings: tFirst });
   hs.push(hashOf(g, parcels));
+  let P = parcels;
+  const M = await monthsEngine(seed);
+  if (COLD) [g, P] = [v8.deserialize(v8.serialize(g)), v8.deserialize(v8.serialize(parcels))];
   for (let m = 0; m < MONTHS; m++) {
     const t0 = performance.now();
-    g = E.advanceMonth(g, parcels, bbls, adjacency);
+    g = M.advanceMonth(g, P, bbls, adjacency);
     times.push(performance.now() - t0);
-    hs.push(hashOf(g, parcels));
+    hs.push(hashOf(g, P));
   }
   out[seed] = hs;
 }
@@ -162,7 +176,7 @@ console.log(`${Object.keys(P0).length ?? "?"} parcels, ${SEEDS.length} seeds x $
 if (steady.length) console.log(`ms/month  median ${q(steady, 0.5).toFixed(1)}  p90 ${q(steady, 0.9).toFixed(1)}  mean ${(steady.reduce((a, b) => a + b, 0) / steady.length).toFixed(1)}  total ${(times.reduce((a, b) => a + b, 0) / 1000).toFixed(2)}s`);
 
 for (const st of starts) console.log(`start seed ${st.seed}: newGame ${st.newGame.toFixed(0)} ms, firstListings ${st.firstListings.toFixed(0)} ms, total ${(st.newGame + st.firstListings).toFixed(0)} ms`);
-const key = `${MONTHS}:${SEEDS.join(",")}${OMIT.length ? `|omit=${OMIT.join(",")}` : ""}`;
+const key = `${MONTHS}:${SEEDS.join(",")}${OMIT.length ? `|omit=${OMIT.join(",")}` : ""}${COLD ? "|cold" : ""}`;
 if (SAVE) {
   const all = existsSync(BASE) ? JSON.parse(readFileSync(BASE, "utf8")) : {};
   all[key] = out;

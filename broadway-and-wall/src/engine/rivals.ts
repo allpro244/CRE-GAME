@@ -3064,6 +3064,8 @@ export const OFFERS_PER_LOOK = 22.5 / 100;
 export const ASSETS_PER_AM = 16;
 /** Years a direct owner with no planned exit holds a deed [S: RCA via Ghent, JFE 2021: a 12-year median hold for direct investors against 6 for funds; firmMind.ts CAPITAL cites the same]. Evergreen rows have no hold of their own (hold: null). */
 export const DIRECT_HOLD_Y = 12;
+/** Export-only, for the Rust port's tables (tools/rs-tables.mjs): holderLife.ts exports a DIRECT_HOLD_Y of its own. */
+export const TEAM_K = { DIRECT_HOLD_Y };
 
 /** The team a firm's plan needs (teamOf). */
 export interface Team {
@@ -5534,7 +5536,7 @@ function sweptNow(r: Rival): boolean {
  * paper by definition — no balloon will ever come back to close those files, so
  * nothing else would.
  */
-function pruneExtensions(r: Rival) {
+export function pruneExtensions(r: Rival) {
   if (!r.extendedTo) return;
   if (r.debt <= 0) { delete r.extendedTo; return; }
   const own = new Set(r.bbls);
@@ -6720,7 +6722,7 @@ function markKey(rec: ParcelRecord, cond: Condition): string {
  * It was also the single largest repeat in the month: every firm marked every
  * building every month (about a tenth of the tick).
  */
-function appraiseBooks(s: GameState, parcels: ParcelTable) {
+export function appraiseBooks(s: GameState, parcels: ParcelTable) {
   const jan = s.month % 12 === 0;
   for (const r of s.rivals ?? []) {
     const held = new Set(r.bbls);
@@ -6931,6 +6933,140 @@ export function listForcedExit(
   }
 }
 
+/**
+ * A LIVING FIRM'S MONEY FOR THE MONTH (tickRivals, after its own reviews): its
+ * book marked and its record closed for the month, rent in, debt service and
+ * deposit interest on the account, each deed's month on its ledger, and its
+ * rows amortised. What the rest of its month reads comes back.
+ */
+export function rivalMoneyMonth(s: GameState, parcels: ParcelTable, r: Rival): {
+  aum: number; noiYr: number; landV: number; interest: number; onDeposit: number;
+  svc: { interest: number; amort: number; byRow: Record<string, number> }; byBbl: Record<string, { v: number; noi: number; cash: number }>;
+} {
+  const { aum, noiYr, cashYr, landV, byBbl } = markRival(s, parcels, r);
+  r.aum = Math.round(aum);
+  closeRecordMonth(s, r);
+  // Absorption / rivalBuys used to call markRival again for every bidder on
+  // every trade the same month — a second full walk of the street's book.
+  // Publish the mark here; buyers read it off the firm.
+  r.markNoi = noiYr;
+  r.markLand = landV;
+
+  // --- the money -------------------------------------------------------
+  // NOI in, interest and amortisation out — each mortgage at the coupon its
+  // desk wrote, the line at its floating rate (rivalDebt.monthlyService). A
+  // firm this size amortises on a thirty-year schedule; nobody gets pure
+  // interest-only forever. Construction interest is capitalised into the
+  // job (fundJobs) and is not charged here a second time.
+  const svc = monthlyService(s, r);
+  const interest = svc.interest;
+  const amort = svc.amort;
+  // Their dry powder sits in the same bank yours does, on the same terms:
+  // an operating account inside the insurance limit at the bank's deposit
+  // rate, the rest in Treasury bills through a money fund
+  // (cashInterestMonthly, the function the player's tick books by) — one
+  // deposit desk for the whole street, so a rate era the player can ride is
+  // an era the street rides too. This paid the bill rate on the whole
+  // balance, operating account and all: a better deal than the player got.
+  const onDeposit = r.cash > 0 ? cashInterestMonthly(s, r.cash) : 0;
+  {
+    // the rent that arrived this month (markAsset `cash`: free rent off), not the contract the lender reads
+    const moved = Math.round(cashYr / 12 - interest - amort + onDeposit);
+    r.cash += moved;
+    if (moneyProbe.on) {
+      mleg(s, rk(r), "cash", -interest, "interest", "bank:*");
+      mleg(s, rk(r), "cash", -amort, "amort", "bank:*");
+      mleg(s, rk(r), "cash", onDeposit, "depositInterest", "x:treasury");
+      mleg(s, rk(r), "cash", cashYr / 12, "noi", "x:tenants");   // the statement's own line, not a residual
+    }
+  }
+  // EACH DEED'S MONTH on its own ledger (step 9.14): its NOI, its row's
+  // service, its share of the book's capital plan and leasing spend.
+  {
+    const ox = takeRivalOpex(r);
+    tagRivalMonth(s, r, byBbl, svc.byRow, ox.capex, ox.leasing);
+  }
+  amortizeRows(s, r);
+  return { aum, noiYr, landV, interest, onDeposit, svc, byBbl };
+}
+
+/**
+ * A LIVING FIRM'S OFFICE AND ITS TAX (tickRivals, after its money): false when
+ * the empty office could not pay its rent and the firm wound up.
+ */
+export function rivalOfficeMonth(s: GameState, r: Rival, aum: number, noiYr: number, interest: number, onDeposit: number): boolean {
+  // THE SAME OVERHEAD THE PLAYER CARRIES. Asset management, accounting,
+  // audit, legal, somebody to answer the phone. It is not billable to a
+  // building and it never goes away, and the street was not paying it —
+  // which over a century is most of the reason their books outran yours.
+  // Identical formula to the player's (types.ts firmOverheadAnnual): a small
+  // fixed base plus ~28bps of gross asset value a year, sub-linear because
+  // the tenth building is cheaper to run than the first.
+  // AND WHETHER OR NOT IT OWNS ANYTHING. This was gated on holding a
+  // building, so an empty firm paid no overhead and compounded its cash at
+  // the bill rate. The player's overhead was un-gated for exactly this
+  // reason (sim.ts, where the tick charges it: a firm that sold its book
+  // and sat on the cash paid nothing, measured at $6M to $9.9M over fifty
+  // years); an office with no buildings in it is a cost, not a strategy.
+  // A wound-up firm has already left this loop, so a receiver pays nothing;
+  // an empty live firm pays it until its vehicle ends (vehicleOver), and a builder
+  // between schemes through the fifteen years it waits for a site — both are
+  // offices with people in them.
+  // ...AND ITS DEVELOPMENT TEAM'S PAYROLL (step 7 PR 7.16, devTeam.ts
+  // devTeamCostMonthly): a team staffed for a boom is paid through the bust.
+  const gaMo = Math.round(firmOverheadAnnual(s.econ.costIdx, aum) / 12) + devTeamCostMonthly(s, r.devTeam?.P ?? 0);
+  // AN EMPTY OFFICE THAT CANNOT PAY ITS RENT CLOSES; it does not go into
+  // arrears. With the gate gone, a debt-free firm with nothing on the book
+  // and no scheme under way (a builder between sites, mostly) ran its
+  // account below zero on the office alone and was then walked through the
+  // DEBT-arrears calendar below: "fell behind on its debt", a sponsor
+  // failure charge, and a news line about buildings handed back that it
+  // never owned — with no creditor anywhere (reviewer's probe, seed 11, 180
+  // months: 3 such firms, 31 months in "arrears"; HEAD had none). Nobody
+  // lends a shop with no assets and no project the money to keep paying for
+  // a desk: the partners close it, the way the solvent-husk rule at the foot
+  // of this loop closes a firm. A firm with uncalled commitments still has
+  // partners to call and takes the ordinary path.
+  if (!r.bbls.length && (r.debt ?? 0) <= 0 && !(r.stressMs) && !((r.uncalled ?? 0) > 0) && r.cash < gaMo
+    && !(s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned)) {
+    returnCapital(s, r);
+    r.failedM = s.month;
+    r.endReason = "woundUp";
+    milestone(s, r, "Closed its office: nothing on the book, no scheme under way, and not enough in the account to keep paying for it");
+    s.news.unshift({
+      q: s.month, kind: "event",
+      text: `${r.name} has wound up. Nothing on the book and no scheme under way; the partners closed the office.`,
+    });
+    return false;
+  }
+  r.cash -= gaMo;
+  mleg(s, rk(r), "cash", -gaMo, "ga", "x:overhead");
+
+  // AND THE SAME TAX. Once a year, on income after interest and
+  // depreciation, at the rate the player pays (rivalTaxable).
+  if (s.month > 0 && s.month % 12 === 0) {
+    // THE RACE CHART'S POINT, and a year of watching them. Display only.
+    (r.eqHist ??= []).push([s.month / 12, Math.round(aum - r.debt + r.cash)]);
+    {
+      const eqNow = aum - r.debt + r.cash;
+      if (eqNow > 0 && eqNow > (r.peakEq ?? 0) * 1.25) {
+        if (r.peakEq) milestone(s, r, `A new high: worth ${money(eqNow)}, ${r.bbls.length} building${r.bbls.length === 1 ? "" : "s"}`);
+        r.peakEq = eqNow;
+      }
+    }
+    if (r.eqHist.length > 150) r.eqHist.shift();
+    r.rateYr = s.econ.indexRate;
+    const taxable = rivalTaxable(r, aum, noiYr, interest, onDeposit, gaMo);
+    if (taxable > 0) {
+      const tax = Math.round(taxable * INCOME_TAX_RATE);
+      r.cash -= tax;
+      mleg(s, rk(r), "cash", -tax, "tax", "x:tax");
+      r.taxPaid = (r.taxPaid ?? 0) + tax;
+    }
+  }
+  return true;
+}
+
 export function tickRivals(s: GameState, parcels: ParcelTable) {
   if (!s.rivals?.length) return;
   maybeNewFirm(s);
@@ -7064,120 +7200,9 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     tickAssetManagement(s, parcels, r);
     // BUILD, OR SELL THE DIRT: the owner's review of its own sites (step 6.16).
     reviewOwnSites(s, parcels, r);
-    const { aum, noiYr, cashYr, landV, byBbl } = markRival(s, parcels, r);
-    r.aum = Math.round(aum);
-    closeRecordMonth(s, r);
-    // Absorption / rivalBuys used to call markRival again for every bidder on
-    // every trade the same month — a second full walk of the street's book.
-    // Publish the mark here; buyers read it off the firm.
-    r.markNoi = noiYr;
-    r.markLand = landV;
+    const { aum, noiYr, landV, interest, onDeposit, svc, byBbl } = rivalMoneyMonth(s, parcels, r);
 
-    // --- the money -------------------------------------------------------
-    // NOI in, interest and amortisation out — each mortgage at the coupon its
-    // desk wrote, the line at its floating rate (rivalDebt.monthlyService). A
-    // firm this size amortises on a thirty-year schedule; nobody gets pure
-    // interest-only forever. Construction interest is capitalised into the
-    // job (fundJobs) and is not charged here a second time.
-    const svc = monthlyService(s, r);
-    const interest = svc.interest;
-    const amort = svc.amort;
-    // Their dry powder sits in the same bank yours does, on the same terms:
-    // an operating account inside the insurance limit at the bank's deposit
-    // rate, the rest in Treasury bills through a money fund
-    // (cashInterestMonthly, the function the player's tick books by) — one
-    // deposit desk for the whole street, so a rate era the player can ride is
-    // an era the street rides too. This paid the bill rate on the whole
-    // balance, operating account and all: a better deal than the player got.
-    const onDeposit = r.cash > 0 ? cashInterestMonthly(s, r.cash) : 0;
-    {
-      // the rent that arrived this month (markAsset `cash`: free rent off), not the contract the lender reads
-      const moved = Math.round(cashYr / 12 - interest - amort + onDeposit);
-      r.cash += moved;
-      if (moneyProbe.on) {
-        mleg(s, rk(r), "cash", -interest, "interest", "bank:*");
-        mleg(s, rk(r), "cash", -amort, "amort", "bank:*");
-        mleg(s, rk(r), "cash", onDeposit, "depositInterest", "x:treasury");
-        mleg(s, rk(r), "cash", cashYr / 12, "noi", "x:tenants");   // the statement's own line, not a residual
-      }
-    }
-    // EACH DEED'S MONTH on its own ledger (step 9.14): its NOI, its row's
-    // service, its share of the book's capital plan and leasing spend.
-    {
-      const ox = takeRivalOpex(r);
-      tagRivalMonth(s, r, byBbl, svc.byRow, ox.capex, ox.leasing);
-    }
-    amortizeRows(s, r);
-
-    // THE SAME OVERHEAD THE PLAYER CARRIES. Asset management, accounting,
-    // audit, legal, somebody to answer the phone. It is not billable to a
-    // building and it never goes away, and the street was not paying it —
-    // which over a century is most of the reason their books outran yours.
-    // Identical formula to the player's (types.ts firmOverheadAnnual): a small
-    // fixed base plus ~28bps of gross asset value a year, sub-linear because
-    // the tenth building is cheaper to run than the first.
-    // AND WHETHER OR NOT IT OWNS ANYTHING. This was gated on holding a
-    // building, so an empty firm paid no overhead and compounded its cash at
-    // the bill rate. The player's overhead was un-gated for exactly this
-    // reason (sim.ts, where the tick charges it: a firm that sold its book
-    // and sat on the cash paid nothing, measured at $6M to $9.9M over fifty
-    // years); an office with no buildings in it is a cost, not a strategy.
-    // A wound-up firm has already left this loop, so a receiver pays nothing;
-    // an empty live firm pays it until its vehicle ends (vehicleOver), and a builder
-    // between schemes through the fifteen years it waits for a site — both are
-    // offices with people in them.
-    // ...AND ITS DEVELOPMENT TEAM'S PAYROLL (step 7 PR 7.16, devTeam.ts
-    // devTeamCostMonthly): a team staffed for a boom is paid through the bust.
-    const gaMo = Math.round(firmOverheadAnnual(s.econ.costIdx, aum) / 12) + devTeamCostMonthly(s, r.devTeam?.P ?? 0);
-    // AN EMPTY OFFICE THAT CANNOT PAY ITS RENT CLOSES; it does not go into
-    // arrears. With the gate gone, a debt-free firm with nothing on the book
-    // and no scheme under way (a builder between sites, mostly) ran its
-    // account below zero on the office alone and was then walked through the
-    // DEBT-arrears calendar below: "fell behind on its debt", a sponsor
-    // failure charge, and a news line about buildings handed back that it
-    // never owned — with no creditor anywhere (reviewer's probe, seed 11, 180
-    // months: 3 such firms, 31 months in "arrears"; HEAD had none). Nobody
-    // lends a shop with no assets and no project the money to keep paying for
-    // a desk: the partners close it, the way the solvent-husk rule at the foot
-    // of this loop closes a firm. A firm with uncalled commitments still has
-    // partners to call and takes the ordinary path.
-    if (!r.bbls.length && (r.debt ?? 0) <= 0 && !(r.stressMs) && !((r.uncalled ?? 0) > 0) && r.cash < gaMo
-      && !(s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned)) {
-      returnCapital(s, r);
-      r.failedM = s.month;
-      r.endReason = "woundUp";
-      milestone(s, r, "Closed its office: nothing on the book, no scheme under way, and not enough in the account to keep paying for it");
-      s.news.unshift({
-        q: s.month, kind: "event",
-        text: `${r.name} has wound up. Nothing on the book and no scheme under way; the partners closed the office.`,
-      });
-      continue;
-    }
-    r.cash -= gaMo;
-    mleg(s, rk(r), "cash", -gaMo, "ga", "x:overhead");
-
-    // AND THE SAME TAX. Once a year, on income after interest and
-    // depreciation, at the rate the player pays (rivalTaxable).
-    if (s.month > 0 && s.month % 12 === 0) {
-      // THE RACE CHART'S POINT, and a year of watching them. Display only.
-      (r.eqHist ??= []).push([s.month / 12, Math.round(aum - r.debt + r.cash)]);
-      {
-        const eqNow = aum - r.debt + r.cash;
-        if (eqNow > 0 && eqNow > (r.peakEq ?? 0) * 1.25) {
-          if (r.peakEq) milestone(s, r, `A new high: worth ${money(eqNow)}, ${r.bbls.length} building${r.bbls.length === 1 ? "" : "s"}`);
-          r.peakEq = eqNow;
-        }
-      }
-      if (r.eqHist.length > 150) r.eqHist.shift();
-      r.rateYr = s.econ.indexRate;
-      const taxable = rivalTaxable(r, aum, noiYr, interest, onDeposit, gaMo);
-      if (taxable > 0) {
-        const tax = Math.round(taxable * INCOME_TAX_RATE);
-        r.cash -= tax;
-        mleg(s, rk(r), "cash", -tax, "tax", "x:tax");
-        r.taxPaid = (r.taxPaid ?? 0) + tax;
-      }
-    }
+    if (!rivalOfficeMonth(s, r, aum, noiYr, interest, onDeposit)) continue;
 
     // --- the refinancing cliff -------------------------------------------
     // Before anything is paid out, because a balloon landing this month is a
@@ -8587,7 +8612,7 @@ const POSITION = new WeakMap<GameState, { m: number; parcels?: ParcelTable; by: 
  * at this month's rates (rivalTaxable, January's base), `incomeMo` its cash
  * income after interest and the office.
  */
-function billsOf(s: GameState, parcels: ParcelTable | null, r: Rival) {
+export function billsOf(s: GameState, parcels: ParcelTable | null, r: Rival) {
   const m = mindOf(s, r);
   const aum = r.aum ?? 0, noi12 = r.markNoi ?? 0;
   const gapOf = new Map<object, number>();

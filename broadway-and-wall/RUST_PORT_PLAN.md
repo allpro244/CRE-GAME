@@ -715,6 +715,80 @@ the month much. So:
   without a resolved default. Measured coverage: 22 firms on the deploy ramp
   and 217 with a record spread in 816 reads.
 
+- **The firms' January appraisal** (step `appraiseBooks`, in `mark.rs`):
+  rivals.ts `appraiseBooks`, every deed of every book appraised in January
+  (`bookAppraisal`), and in any month a deed whose key (class, area, grade)
+  has moved. The rest keep their appraisal, and marks on deeds sold go.
+  140 of 140 replays over 13 months moved the state and matched.
+
+- **What a firm owes a year** (reader `billsAll`, `firmbills.rs`):
+  rivals.ts `billsOf`. This is the debt service by row (rivalDebt.ts
+  `monthlyService` unrepriced, `rowPrincipal`, `rowsOf` in the record's
+  order) and the line's coupon at its bank (`lineBankOf`, `lineRatePct`).
+  It also covers overhead (`firmOverheadAnnual`), the planning team
+  (devTeam.ts `devTeamCostMonthly` through holderFloor.ts
+  `statutoryDollars` and the CPI-U table), the income tax (`rivalTaxable`),
+  equity promised to jobs, and each loan near maturity's gap to what the
+  desks lend on the fresh appraisal. With it, lenders.ts
+  `cashInterestMonthly` (`depositApy`, `sweepApy`). The PREP brings loans
+  due (some extended), lines drawn at pinned and failed banks, teams,
+  promised equity, cash either side of the insured limit, desks with and
+  without a posted rate, and an unknown policy rate. Measured coverage on
+  one seed: 421 refinancing gaps, 194 lines, 161 teams in 646 reads.
+
+- **A firm's mind kept current, and its deal team** (steps `ensureMinds`,
+  `ensureTeams`, reader `teamAll`, `team.rs`): firmMind.ts `ensureMinds`
+  (a mind founded where there is none, `refreshHorizon` keeping a
+  closed-end fund's horizon on its vintage) and rivals.ts `ensureTeams` /
+  `teamOf`. A team is built from the equity to place a year (an evergreen
+  book's turnover and callable money, a fund's undrawn commitment over its
+  period), the size of a deal (its own trades, its book, the tape's in its
+  box), what it sells (`deedEndM` per deed), and from those the closes,
+  professionals, slots, looks and asset managers. 120 of 120 replays match.
+
+- **A firm's loans amortised, its stale extensions dropped, its record
+  closed for the month** (steps `amortizeRows`, `pruneExtensions`,
+  `closeRecordMonth`, `rivalbook.rs`): rivalDebt.ts `amortizeRows` (each
+  row's principal paid down on its schedule, paid rows struck, the firm's
+  debt summed from rows, lines and jobs), rivals.ts `pruneExtensions` (now
+  exported, no other change) and firmRecord.ts `closeRecordMonth` (a record
+  opened and backfilled from the equity history where there is none, the
+  month's NAV and flows, January's year row, the cash-flow windows trimmed).
+  Replayed on records missing, ended, with long windows and year rows, in
+  January and not: 420 of 420 replays match on two seeds over 13 months.
+
+- **A firm's money for the month** (step `rivalMoney`, `rivalbook.rs`
+  `rival_money`): tickRivals' money block for each living firm, in the
+  loop's order: its book marked (`aum`, the record's month, `markNoi`,
+  `markLand`), its floating rows repriced on the short index with caps
+  honoured until they lapse (rivalDebt.ts `repriceRows`), rent in, debt
+  service and deposit interest on the account, each deed's month on its
+  own ledger (rivalLedger.ts `tagRivalMonth`, with the year-on look-back of
+  dealReview.ts `reviewDeed`), and the rows amortised. The book's capital
+  and leasing spend arrive from tickAssetManagement, not yet ported, so the
+  step allocates none (TypeScript's replay takes the same zero). 140 of 140
+  replays match on two seeds over 13 months, with ledgers missing, stale and
+  mid-quarter and look-backs due in every class.
+
+- **A firm's office and its tax** (step `rivalOffice`, `firmend.rs`):
+  rivals.ts `rivalOfficeMonth`, run after `rivalMoneyMonth` as tickRivals
+  runs them. Both were pulled out of tickRivals' loop as they were, export
+  only: a 12-month game on seed 550991 hashes identically, month by month,
+  before and after. The office's overhead and the dev team's payroll; an
+  empty office short of its rent wound up (rivals.ts `returnCapital`,
+  firmRecord.ts `closeRecord`, `spinOnEnd` and `pushLeaver`: principals
+  whose record matched the street's go out to raise, fundSize.ts
+  `recordReturn` / `streetReturn` on types.ts `deedIrr`); in January the
+  race-chart point, the high-water mark and the income tax. A finding kept,
+  not fixed: `streetReturn`'s memo is keyed on the state object, the month,
+  the window and the latest close, so a firm whose record closes in the
+  same month as the others' does not change the key and later reads in that
+  month take the street's median from before it closed. The port keeps the
+  memo for the life TypeScript gives it (one step here; the month once the
+  firms' month is whole). 140 of 140 replays match on two seeds over 13
+  months, with 75 wind-ups, 9 principals leaving, 30 new highs and 86 tax
+  bills on one seed.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

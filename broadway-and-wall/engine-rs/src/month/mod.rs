@@ -33,6 +33,10 @@ pub mod holding;
 pub mod appraise;
 pub mod mark;
 pub mod bidder;
+pub mod firmbills;
+pub mod team;
+pub mod rivalbook;
+pub mod firmend;
 pub mod rent;
 pub mod market;
 pub mod nation;
@@ -49,7 +53,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -201,6 +205,33 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             return ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>());
         }
+        // not a step: every firm's bills (rivals.ts billsOf), its debt service unrepriced (monthlyService), its line's coupon, its cash's yield
+        "billsAll" => return lots::with_parcels(|p| {
+            let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
+            let e = &s.econ;
+            let m = land::market_of(e);
+            let lp = value::LandPx::new(e, m.as_ref());
+            let recs = |b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
+            let mut out: Vec<f64> = Vec::new();
+            for r in &s.rivals {
+                let b = firmbills::bills_of(s, &lp, &recs, r);
+                out.extend([b.noi12, b.uses12, b.reserve, b.taxable, b.income_mo, b.gaps.len() as f64]);
+                out.extend(b.gaps);
+                let (i, a, by) = firmbills::monthly_service(s, r);
+                out.extend([i, a, by.len() as f64, firmbills::line_rate_pct(s, r), firmbills::cash_interest_monthly(s, r.cash.0),
+                    firmbills::dev_team_cost_monthly(s, r.devTeam.as_ref().map_or(0.0, |d| d.P.0))]);
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: the team every firm's plan takes (rivals.ts teamOf), and the plan's parts
+        "teamAll" => {
+            let mut out: Vec<f64> = Vec::new();
+            for r in &s.rivals {
+                let t = team::team_of(s, r);
+                out.extend([t.hold_y, t.equity_yr, t.deal_equity, t.sells_yr, t.planned, t.acq, t.n, t.slots, t.l, t.am]);
+            }
+            return ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>());
+        }
         "holdersAll" => return lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
             let out: Vec<_> = p.keys().map(|b| owners::holder_of(s, p, &mut snap, b)).collect();
@@ -260,6 +291,14 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickFund" => fund::tick_fund(s),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),
+        "appraiseBooks" => lots::with_parcels(|p| mark::appraise_books(s, p)),
+        "ensureMinds" => team::ensure_minds(s),
+        "ensureTeams" => team::ensure_teams(s),
+        "amortizeRows" => { for i in 0..s.rivals.len() { if s.rivals[i].failedM.is_none() { rivalbook::amortize_rows(s, i); } } }
+        "pruneExtensions" => { for r in s.rivals.iter_mut() { if r.failedM.is_none() { rivalbook::prune_extensions(r); } } }
+        "rivalMoney" => lots::with_parcels(|p| { for i in 0..s.rivals.len() { if s.rivals[i].failedM.is_none() { rivalbook::rival_money(s, p, i); } } }),
+        "rivalOffice" => lots::with_parcels(|p| { let mut memo = firmend::StreetMemo::new(); for i in 0..s.rivals.len() { if s.rivals[i].failedM.is_none() { let mo = rivalbook::rival_money(s, p, i); firmend::office_and_tax(s, i, &mo, &mut memo); } } }),
+        "closeRecordMonth" => { let mut rs = std::mem::take(&mut s.rivals); for r in rs.iter_mut() { if r.failedM.is_none() { rivalbook::close_record_month(s, r); } } s.rivals = rs; }
         "tickStreetFlats" => lots::with_parcels(|p| flats::tick_street_flats(s, p, None)),
         // over every lot, as sim.ts runs it each month
         "syncStreetRolls" => lots::with_parcels(|p| { let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect(); street::sync_street_rolls(s, p, &bbls) }),

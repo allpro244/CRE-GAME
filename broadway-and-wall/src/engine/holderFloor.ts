@@ -57,7 +57,7 @@ export const yearOfMonth = (m: number) => START_YEAR + m / 12;
  * [S~]. It turns a statutory dollar amount of a year into real terms, and a
  * pre-game purchase into its nominal price.
  */
-const CPI_U: [number, number][] = [
+export const CPI_U: [number, number][] = [
   [1913, 9.9], [1920, 20.0], [1925, 17.5], [1930, 16.7], [1935, 13.7], [1940, 14.0], [1945, 18.0],
   [1950, 24.1], [1955, 26.8], [1960, 29.6], [1965, 31.5], [1970, 38.8], [1975, 53.8], [1980, 82.4],
   [1985, 107.6], [1990, 130.7], [1995, 152.4], [2000, 172.2], [2005, 195.3], [2010, 218.1], [2015, 237.0],

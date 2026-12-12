@@ -254,3 +254,16 @@ a fresh process (or the sim worker) — a memo from the opening is served in
 month 1. Harness probes run warm; the game's workers run cold. So
 `test/worker-determinism.mjs` "worker vs one thread" fails on main. Filed as
 its own task.
+
+## 2026-12-12: the worker ticks its own copy; the land market's fast compare restored
+
+Both bit-identical (perf-identical PASS both seeds; MEMO_CHECK memo-purity
+all equal; test/helpers-determinism.mjs one thread = helpers = in place).
+- The sim worker's state is its own (fresh off postMessage, never read
+  again), so `advanceMonthWith(…, owned = true)` runs the month on it instead
+  of on a copy (cloneStateRaw was ~3.5% of a late giant month).
+- `value.ts landMarketSame` read the dictionaries one slot early from the
+  commit that added `tenderExp` to LAND_SCALARS (1a300ace), so its load-time
+  proof switched it off and every land read compared the market the slow way
+  (~2%). Positions fixed; `test/land-fast.mjs` (CI smoke) fails if it is off.
+Giant y20, 3 helpers on 4 cores: 5.94 -> 5.53 s/month.

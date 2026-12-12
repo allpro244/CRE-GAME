@@ -8839,10 +8839,15 @@ export function conveyForeclosed(
       if (k === undefined) { k = (firmLimit(s, parcels, r, rec)?.max ?? 0) - sale.px; lim.set(r.id, k); }
       return k;
     };
-    let took = sale.winner ? rivalBuys(s, parcels, rec, sale.px, sale.winner, sellerName) : null;
+    // THE PRICE IS PAID INTO THE SALE'S WATERFALL, which settled on the
+    // player's book (sim.ts, facility.ts: the liens out of the gross, the
+    // rest to the borrower); the deed is already off it, so the buyer's leg
+    // names the player (`payee`). Without it the leg read "x:owner", money to
+    // nobody (money-audit, seed 22 m109, 2026-12-12).
+    let took = sale.winner ? rivalBuys(s, parcels, rec, sale.px, sale.winner, sellerName, undefined, "player") : null;
     if (!took) {
       const able = rivalsWhoCanClose(s, parcels, rec, sale.px).sort((a, b) => keen(b) - keen(a) || (a.id < b.id ? -1 : 1))[0];
-      took = able ? rivalBuys(s, parcels, rec, sale.px, able, sellerName) : null;
+      took = able ? rivalBuys(s, parcels, rec, sale.px, able, sellerName, undefined, "player") : null;
     }
     if (took) { s.listings = s.listings.filter((l) => l !== li); return took.name; }
     recordComp(s, parcels, rec, sale.px, who.creditors, sellerName, true, who.cond);

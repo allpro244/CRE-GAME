@@ -746,6 +746,17 @@ the month much. So:
   box), what it sells (`deedEndM` per deed), and from those the closes,
   professionals, slots, looks and asset managers. 120 of 120 replays match.
 
+- **A firm's loans amortised, its stale extensions dropped, its record
+  closed for the month** (steps `amortizeRows`, `pruneExtensions`,
+  `closeRecordMonth`, `rivalbook.rs`): rivalDebt.ts `amortizeRows` (each
+  row's principal paid down on its schedule, paid rows struck, the firm's
+  debt summed from rows, lines and jobs), rivals.ts `pruneExtensions` (now
+  exported, no other change) and firmRecord.ts `closeRecordMonth` (a record
+  opened and backfilled from the equity history where there is none, the
+  month's NAV and flows, January's year row, the cash-flow windows trimmed).
+  Replayed on records missing, ended, with long windows and year rows, in
+  January and not: 420 of 420 replays match on two seeds over 13 months.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

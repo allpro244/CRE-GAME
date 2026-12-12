@@ -5536,7 +5536,7 @@ function sweptNow(r: Rival): boolean {
  * paper by definition — no balloon will ever come back to close those files, so
  * nothing else would.
  */
-function pruneExtensions(r: Rival) {
+export function pruneExtensions(r: Rival) {
   if (!r.extendedTo) return;
   if (r.debt <= 0) { delete r.extendedTo; return; }
   const own = new Set(r.bbls);

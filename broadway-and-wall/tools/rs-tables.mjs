@@ -266,6 +266,9 @@ const TABLES = [
   ["LOOKS_PER_CLOSE", E.LOOKS_PER_CLOSE],
   ["ASSETS_PER_AM", E.ASSETS_PER_AM],
   ["DIRECT_HOLD_Y", E.TEAM_K.DIRECT_HOLD_Y],
+  // firmRecord.ts: the performance record's windows
+  ["RECORD_CF_M", E.RECORD_CF_M],
+  ["RECORD_YR_ROWS", E.RECORD_YR_ROWS],
   ["CPI_U_YEAR", E.CPI_U.map((x) => x[0])],
   ["CPI_U_VAL", E.CPI_U.map((x) => x[1])],
   ["CONSTRUCTION_LENDER", E.CONSTRUCTION_LENDER],

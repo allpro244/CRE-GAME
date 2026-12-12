@@ -2379,12 +2379,12 @@ export function holdValueFor(s: GameState, bv: BankerView, rec: ParcelRecord, wa
   if (!(rec.lotArea > 0)) return 0;
   const e = s.econ;
   if (bankMemo.e !== e || bankMemo.m !== s.month) bankMemo = { e, m: s.month, scheme: new Map(), val: new Map(), vol: new Map() };
-  // the record is in the key: a firm's moves inside the month (a loan closed, a default; steps 9.08a-b)
-  const vk = `${bv.id}|${bv.fileSpread}|${rec.bbl}|${waitOnly ? 1 : 0}`;
-  const hit = bankMemo.val.get(vk);
-  if (hit !== undefined) return hit;
+  // KEYED ON THE RENT MULTIPLE ITSELF (2026-12-12): it was keyed on the
+  // multiple to three decimals, so a firm whose belief put a node within half
+  // a thousandth of another's was handed the other's scheme, by which asked
+  // first. Found by the Rust port's replay (RUST_PORT_PLAN.md).
   const schemeAt = (mult: number): { psf: number; use?: BuiltClass } => {
-    const sk = `${rec.bbl}|${mult.toFixed(3)}`;
+    const sk = `${rec.bbl}|${mult}`;
     const c = bankMemo.scheme.get(sk);
     if (c !== undefined) return { psf: c };
     const sc = residualSchemeLive(rec, e, mult);
@@ -2417,6 +2417,15 @@ export function holdValueFor(s: GameState, bv: BankerView, rec: ParcelRecord, wa
   }
   const infl = e.nat?.inflExp ?? 0.02;
   const kr = Math.max(0.01, (1 + k$) / (1 + infl) - 1);
+  // THE VALUE IS KEYED ON WHAT IT READS (2026-12-12): the lot, the belief, the
+  // rate and the horizon. It was keyed on the banker's id and file, so a firm
+  // that priced the same lot as a buyer and then as an owner part-way through
+  // its fund's life (plans.ts land_bank's `maxT`) was handed the first answer.
+  // Found by the Rust port's replay.
+  const maxT = bv.own?.maxT ?? null;
+  const vk = `${rec.bbl}|${waitOnly ? 1 : 0}|${belief}|${kr}|${maxT}`;
+  const hit = bankMemo.val.get(vk);
+  if (hit !== undefined) return hit;
   const taxYr = taxRate(e) * landValue(rec, e);
   // AND WHAT IT EARNS WHILE IT WAITS: the car park on it (value.ts
   // interimUsePsfYr), the option's dividend — the holder collects it every
@@ -2454,7 +2463,6 @@ export function holdValueFor(s: GameState, bv: BankerView, rec: ParcelRecord, wa
   const sigX = vol / Math.sqrt(2 * (1 - phi));
   // the lot kept as a car park for good: what it earns, less its tax, for ever
   let best = (dividendYr - taxYr) / kr;
-  const maxT = bv.own?.maxT ?? null;
   for (const T of BANK_HORIZONS) {
     if (waitOnly && T === 0) continue;
     if (maxT !== null && T > maxT) break;

@@ -18,6 +18,9 @@ import { BUILT_CLASSES, CONSTRUCTION_LENDER } from "./types";
 import { PRODUCT_KEYS, PRODUCT_TYPES } from "./products";
 import { landPricesFor } from "./value";
 import { engineRs } from "../engine-rs";
+import { engineSwitch } from "./engineSwitch";
+
+export { engineRs };
 
 /** Numbers a lot (engine-rs/src/land/market.rs REC_STRIDE). */
 export const REC_STRIDE = 24;
@@ -155,3 +158,11 @@ export function landPricesRs(recs: readonly ParcelRecord[], econ: Econ): Float64
   }
   return out;
 }
+
+/** Turns the Rust engine on or off for the ported pieces (engineSwitch). */
+export function useRustEngine(on: boolean): void {
+  engineSwitch.rs = on;
+  engineSwitch.landPrices = on ? landPricesRs : null;
+}
+// Node: BW_ENGINE=rs set the switch before anything ran.
+if (engineSwitch.rs) useRustEngine(true);

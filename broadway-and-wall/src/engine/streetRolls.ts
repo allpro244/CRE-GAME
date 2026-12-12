@@ -49,7 +49,8 @@ import type { ParcelTable, ParcelRecord } from "@/data/types";
 import type { BuiltClass, Condition, Credit, Econ, GameState, Holding, PreLet, Tenant } from "./types";
 import { START_YEAR, mleg, rk } from "./types";
 import { resolveRec, useRentableSf, flatsAskPsf, overallScore, initialCondIdx, condIdxForGrade, useRentPsfYr, useOccupancy, N_BANDS, swingOf, locBandOf, locScoreOf, locationRentMult, openingCondIdx } from "./value";
-import { renewalRefreshShare, isCommercial, bumpOf, minLettableSf, streetLease, expenseLoadPsf, tenantExpensePsfYr, leaseBasis, pickSector, pickName, termBandM, depositFor, chosenTermM, useVacantSf, vacantSf, reachOf, marketedAgeM, EXCLUSIVE_FEE, TENANT_REP_FEE } from "./leasing";
+import { renewalRefreshShare, isCommercial, bumpOf, minLettableSf, streetLease, expenseLoadPsf, tenantExpensePsfYr, leaseBasis, pickSector, pickName, termBandM, depositFor, chosenTermM, useVacantSf, vacantSf, reachOf, marketedAgeM, EXCLUSIVE_FEE, TENANT_REP_FEE, RENEWAL_SELF_FEE } from "./leasing";
+import { noteRivalOpex } from "./rivalLedger";
 import { gradeOf } from "./rivals";
 import { tickTenantFin, tenantInsolvent, BACKGROUND_FAIL, entrantMargin, rentCapacity, finGrade, revAnchor } from "./tenantBooks";
 import { rng, rrange, makeReadyMonths, recordDeal, FIRM_PROFILE, turnoverYr, priceLevel12, CONC_DEPTH, SECTOR_LABEL, SF_PER_JOB } from "./market";
@@ -1281,7 +1282,22 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
   // a fifth to a third of everything handed back in the tight years (2.2-3.6%
   // a year by failures and moves), so the office clock read 22-23 months to
   // let at 5% vacancy where the lettings actually made say about 15.
-  const renewed = (roll: StreetRoll, t: Tenant, gaveBack: number) => { if (gaveBack > 0 && !opening) vacate(roll, t, gaveBack); };
+  // THE RENEWAL COMMISSION, the player's law (leasing.ts principalFee): a
+  // firm's sitting tenant renewing costs its landlord RENEWAL_SELF_FEE of the
+  // base rent over the new term, as every renewal letter the player signs
+  // does. The street paid nothing per renewal; a flat leasing budget on the
+  // firm's book (rivals.ts, 0.18% of AUM a year when behind the market) stood
+  // in for every commission (playtest parity, 2026-12-12).
+  const renewed = (roll: StreetRoll, t: Tenant, gaveBack: number, bbl?: string) => {
+    if (gaveBack > 0 && !opening) vacate(roll, t, gaveBack);
+    const lord = bbl !== undefined && !opening ? owners.get(bbl) : undefined;
+    if (lord) {
+      const freeM = t.freeUntilM !== undefined ? Math.max(0, t.freeUntilM - m) : 0;
+      const termM = Math.max(0, t.endM - m - freeM);
+      const fee = Math.round(t.rentPsf * t.sf * (termM / 12) * RENEWAL_SELF_FEE);
+      if (fee > 0) { lord.cash -= fee; mleg(s, rk(lord), "cash", -fee, "leasing", "x:brokers"); noteRivalOpex(lord, "leasing", fee); }
+    }
+  };
 
   // Headcount that closed or left town this month, by class — what new firms replace.
   const lost: Record<string, number> = { office: 0, retail: 0, industrial: 0 };
@@ -1349,15 +1365,14 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     // firm's space, its months dark against the market's months to let and
     // the rent signed against the building's market rent
     const lord = owners.get(pick.bbl);
-    // A LISTING EXCLUSIVE IS PAID AT THE SIGNING: its points over the tenant's
-    // broker's commission on the base rent over the term (leasing.ts
-    // exclusiveFeeRate, the player's law). The street's lettings carry no
-    // per-lease charge for the tenant's broker yet (the firm's office and its
-    // leasing spend stand in for it, rivals.ts), so only the house's extra
-    // points move here.
-    if (lord && roll.broker && !opening) {
-      const fee = Math.round(face * pick.take * (termM / 12) * (EXCLUSIVE_FEE - TENANT_REP_FEE));
-      if (fee > 0) { lord.cash -= fee; mleg(s, rk(lord), "cash", -fee, "leasing", "x:brokers"); }
+    // THE COMMISSION IS PAID AT THE SIGNING, the player's law (leasing.ts
+    // principalFee): a listing exclusive's EXCLUSIVE_FEE, else the tenant's
+    // broker's TENANT_REP_FEE, on the base rent over the term. The street paid
+    // only an exclusive's extra points, with a flat leasing budget on the
+    // firm's book standing in for the rest (playtest parity, 2026-12-12).
+    if (lord && !opening) {
+      const fee = Math.round(face * pick.take * (termM / 12) * (roll.broker ? EXCLUSIVE_FEE : TENANT_REP_FEE));
+      if (fee > 0) { lord.cash -= fee; mleg(s, rk(lord), "cash", -fee, "leasing", "x:brokers"); noteRivalOpex(lord, "leasing", fee); }
     }
     if (lord && !opening) {
       const mtl = V.monthsToLet(k);
@@ -1472,7 +1487,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
             const lease = signAt(t, kk, best, opts[1], Math.round(need), bbl, undefined, mine.was, mine.whyId);
             if (lease) { vacate(roll, t); continue; }
           }
-          renewed(roll, t, renewInPlace(s, b, roll, t, need, stayOpt ? { face: stayOpt.ask, eff: bargain(stayOpt, opts.find((o) => !o.stay)), ff: stayOpt.ff } : undefined, bookOf(b, roll, kk)));
+          renewed(roll, t, renewInPlace(s, b, roll, t, need, stayOpt ? { face: stayOpt.ask, eff: bargain(stayOpt, opts.find((o) => !o.stay)), ff: stayOpt.ff } : undefined, bookOf(b, roll, kk)), bbl);
           noteRoll(roll);
         }
         keep.push(t);
@@ -1551,7 +1566,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
           t.endM = m + HOLDOVER_M;
         } else {
           const renewEff = stayOpt ? bargain(stayOpt, opts.find((o) => !o.stay)) : undefined;
-          renewed(roll, t, renewInPlace(s, b, roll, t, need, stayOpt ? { face: stayOpt.ask, eff: renewEff!, ff: stayOpt.ff } : undefined, bookOf(b, roll, kk)));
+          renewed(roll, t, renewInPlace(s, b, roll, t, need, stayOpt ? { face: stayOpt.ask, eff: renewEff!, ff: stayOpt.ff } : undefined, bookOf(b, roll, kk)), bbl);
           noteRoll(roll);
           // A SITTING TENANT THAT RENEWS AT THE ASK is the landlord's read of
           // a tight market: no building its broker could show it was close

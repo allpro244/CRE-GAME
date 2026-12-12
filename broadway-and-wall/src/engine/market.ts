@@ -40,7 +40,7 @@ export function mulberry32Step(a: number): { state: number; value: number } {
  * `econ` is the default and mirrors `s.rng` for save/harness compatibility.
  */
 export type RngChannel = "econ" | "leasing" | "rivals" | "sales" | "dev" | "lenders" | "owners" | "indust" | "exit" | "land" | "nation" | "shock" | "capital" | "homes" | "growth" | "citygov"
-  | "roster" | "starts" | "calls" | "reach" | "holders";
+  | "roster" | "starts" | "calls" | "reach" | "holders" | "sites";
 /**
  * THE RENT GROWTH A BUYER UNDERWRITES, in percentage points a year.
  *
@@ -93,7 +93,7 @@ export function underwrittenGrowthPct(e: { nat?: { inflExp?: number } }): number
  *    stays in the list so a save's streams keep one shape.
  */
 export const RNG_CHANNELS: RngChannel[] = ["econ", "leasing", "rivals", "sales", "dev", "lenders", "owners", "indust", "shock", "citygov",
-  "roster", "starts", "calls", "reach", "holders"];
+  "roster", "starts", "calls", "reach", "holders", "sites"];
 const SEEDED_CHANNELS: ReadonlySet<string> = new Set(RNG_CHANNELS.filter((ch) => ch !== "econ"));
 
 /**

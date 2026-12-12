@@ -1076,6 +1076,7 @@ pub struct Econ {
     #[serde(default, skip_serializing_if = "Option::is_none")] pub tenureRef: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub cohorts: Option<JsMap<Vec<EconCohortsEntryItem>>>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub deliveryQueue: Option<Vec<SupplyProject>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub settledBbls: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub startOwed: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub cityBuildCash: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub rentWhy: Option<JsMap<String>>,

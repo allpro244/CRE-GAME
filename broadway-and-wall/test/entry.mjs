@@ -70,6 +70,10 @@ export const MODULES = [
   "absorption", "space", "bands",
   // blackswans: the rare city-dating events (fire, surge, capital wave).
   "blackswans",
+  // swans: the level events (off for now: SWANS_OFF), read by the Rust port's tables.
+  "swans",
+  // types: the class and trade tables the Rust port's tables read (SECTOR_CLASSES).
+  "types",
   // inputs: the nation's oil price and the input costs buildings and bids read.
   "inputs",
   // contractors: the named general contractors, their bids and the cost index they make.

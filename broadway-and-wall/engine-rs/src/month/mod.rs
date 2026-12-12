@@ -8,18 +8,29 @@ pub mod appr;
 pub mod inputs;
 pub mod market;
 pub mod plans;
+pub mod supply;
 pub mod tables;
+pub mod tenant;
 pub mod why_econ;
 pub mod why;
 
 use crate::state::types::GameState;
 
 /// The steps ported so far, by their TypeScript names.
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants"];
 
-/// Runs one ported step on `s`; false if `name` is not ported.
-pub fn run_step(name: &str, s: &mut GameState) -> bool {
+/// Runs one ported step on `s`: None if `name` is not ported, else what the
+/// step returns, as JSON (None for a step that returns nothing).
+pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
+    let ret = |v: &dyn erased::Ser| Some(Some(v.json()));
     match name {
+        "settleSupplyDeliveries" => return ret(&supply::settle_supply_deliveries(s)),
+        "tickStreetTenants" => {
+            let month = s.month.0;
+            let out: Vec<f64> = ["office", "retail", "industrial"].iter()
+                .map(|k| tenant::tick_street_tenants(&mut s.econ, k, tables::get(tables::SECTOR_CLASSES, k).unwrap_or(&[]), month)).collect();
+            return ret(&out);
+        }
         "tickOilPrice" => inputs::tick_oil_price(s),
         "tickOpexInputs" => inputs::tick_opex_inputs(s),
         "tickApprLag" => appr::tick_appr_lag(s),
@@ -27,15 +38,25 @@ pub fn run_step(name: &str, s: &mut GameState) -> bool {
         "stepCredit" => market::step_credit(s),
         "tickIndustryCycle" => market::tick_industry_cycle(s),
         "whyEcon" => why_econ::why_all(s),
+        "tickSwans" => market::tick_swans(s),
+        "tenantBooks" => tenant::tick_all_street_books(&mut s.econ),
         "tickCapitulation" => for k in appr::BUILT_CLASSES { market::tick_capitulation(&mut s.econ, k) },
-        _ => return false,
+        _ => return None,
     }
-    true
+    Some(None)
+}
+
+/// A step's return value written as JSON (a trait object for `run_step`'s arms).
+mod erased {
+    pub trait Ser { fn json(&self) -> String; }
+    impl<T: serde::Serialize> Ser for T { fn json(&self) -> String { serde_json::to_string(self).unwrap() } }
 }
 
 /// A state's JSON, one step run on it in Rust, and its JSON again.
 pub fn step_json(name: &str, text: &str) -> Result<String, String> {
     let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
-    if !run_step(name, &mut s) { return Err(format!("no step {name} in Rust")); }
-    serde_json::to_string(&s).map_err(|e| format!("write: {e}"))
+    let Some(ret) = run_step(name, &mut s) else { return Err(format!("no step {name} in Rust")) };
+    let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
+    // what the step returned, after a \u{1} (which JSON never holds unescaped)
+    Ok(match ret { Some(r) => format!("{out}\u{1}{r}"), None => out })
 }

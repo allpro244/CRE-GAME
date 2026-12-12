@@ -23,7 +23,7 @@ import { usd, sf } from "@/ui/format";
 
 type Row = { bbl: string; address: string; lotSf: number; price: number; pay: number; ratio: number; scheme: string; owner?: string; dmd: number };
 
-const USE_LABEL: Record<string, string> = { office: "Office", retail: "Retail", multifamily: "Apartments", industrial: "Industrial" };
+const USE_LABEL: Record<string, string> = { office: "Office", retail: "Retail", multifamily: "Multifamily", industrial: "Industrial" };
 const schemeLabel = (use: string, floors: number) => `${USE_LABEL[use] ?? use} · ${floors} fl`;
 const SHOW = 8;
 

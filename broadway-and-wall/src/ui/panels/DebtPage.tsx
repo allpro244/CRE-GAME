@@ -466,7 +466,7 @@ export function DebtPage() {
           : "none"} />
         <Row k="Line of credit" v={agg.loc > 0 ? `${usd(agg.loc)} at ${locRate(game).toFixed(2)}%` : "undrawn"} bad={agg.loc > 0} />
         <Row k="Annual debt service" v={usd(Math.round(agg.ds))} />
-        <Row k="NOI" v={`${usd(Math.round(agg.noi))} · ${usd(Math.round(agg.noi - agg.ds))} after debt service`} bad={agg.noi - agg.ds < 0} />
+        <Row k="NOI, in place (contract rents)" v={`${usd(Math.round(agg.noi))} · ${usd(Math.round(agg.noi - agg.ds))} after debt service`} bad={agg.noi - agg.ds < 0} />
       </div>
       {/* THE CURE IS YOURS TO CHOOSE (owner playthrough, Nov 2026: cash was taken with no choice) */}
       {agg.bal > 0 && <div className="hint">

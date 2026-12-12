@@ -47,7 +47,7 @@ import { LineChart } from "@/ui/Chart";
 const pc = (x: number) => `${Math.round(x * 100)}%`;
 const vsAp = (v: number, mid: number) => {
   const d = v / Math.max(1, mid) - 1;
-  return Math.abs(d) < 0.005 ? "at the appraisal" : `${Math.abs(Math.round(d * 100))}% ${d > 0 ? "over" : "under"} the appraisal`;
+  return Math.abs(d) < 0.005 ? "at today's appraisal" : `${Math.abs(Math.round(d * 100))}% ${d > 0 ? "over" : "under"} today's appraisal`;
 };
 const signed = (v: number) => `${v < 0 ? "−" : ""}${usd(Math.abs(v))}`;
 
@@ -165,7 +165,7 @@ function PriceLine({ min, max, step, band, cheque, handles, pins, marks }: {
       </div>
       <div className="pf-pl-axis">
         <span>{usd(min)}</span>
-        <span style={{ left: pos(band.mid) }} className="pf-pl-axis-mid">appraisal {usd(band.mid)}</span>
+        <span style={{ left: pos(band.mid) }} className="pf-pl-axis-mid">today's appraisal {usd(band.mid)}</span>
         <span>{usd(max)}</span>
       </div>
       {marks && marks.length > 0 && first && (
@@ -313,7 +313,7 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
       <div className="pf-dim pf-lever-text">{vsAp(ask, mid)} · drag it on the price line, or type it</div>
       {c && (
         <div className="pf-lever-text pf-dim" title="What a buyer converts the ask to: your leases, the tax bill re-struck at this price.">
-          A buyer reads <b className="pf-mono">{c.cap.toFixed(2)}%</b> on {usd(c.noi)} {isLeasedFee(h) ? "ground rent" : "NOI"}
+          A buyer reads <b className="pf-mono">{c.cap.toFixed(2)}%</b> on {usd(c.noi)} {isLeasedFee(h) ? "ground rent" : "NOI, theirs (your leases, the tax re-struck at their price)"}
           {c.mkt !== null && <> · this building's market cap {c.mkt.toFixed(2)}%</>}
           {" · "}{ask < mid * 0.95 ? "priced to go fast" : ask > mid * 1.12 ? "a slow sale" : "at market"}
         </div>
@@ -488,7 +488,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
               <div className="pf-askbox-h"><b>Your asking price</b><span className="pf-dim">now {usd(sale.ask)} · {vsAp(sale.ask, mid).trim()}</span></div>
               <PriceInput label="New asking price" value={ask} onChange={setAsk} min={Math.round(mid * 0.5)} max={Math.round(mid * 2)} step={step} />
               <div className="pf-amt-marks">
-                {[{ k: "appraisal", v: mid }, { k: "−5%", v: sale.ask * 0.95 }, { k: "−10%", v: sale.ask * 0.9 }, { k: "+5%", v: sale.ask * 1.05 }].map((m) => (
+                {[{ k: "today's appraisal", v: mid }, { k: "−5%", v: sale.ask * 0.95 }, { k: "−10%", v: sale.ask * 0.9 }, { k: "+5%", v: sale.ask * 1.05 }].map((m) => (
                   <button key={m.k} type="button" className={"pf-amt-mark" + (Math.abs(ask - Math.round(m.v / step) * step) < step / 2 ? " on" : "")} onClick={() => setAsk(Math.round(m.v / step) * step)}>{m.k}</button>
                 ))}
               </div>
@@ -530,7 +530,7 @@ function CounterBox({ to, their, ask, mid, value, bounds, net, onChange, onSend,
   const picks = [
     ...(ask > their ? [{ k: `your ask ${usd(ask)}`, v: ask }, { k: "halfway", v: (ask + their) / 2 }] : []),
     { k: "+2% on theirs", v: their * 1.02 }, { k: "+5% on theirs", v: their * 1.05 },
-    ...(mid > their ? [{ k: `appraisal ${usd(mid)}`, v: mid }] : []),
+    ...(mid > their ? [{ k: `today's appraisal ${usd(mid)}`, v: mid }] : []),
   ];
   return (
     <div className="pf-counterbox">

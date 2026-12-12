@@ -1076,7 +1076,7 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
     setHover(bbl);
   };
   const filtered = F.watched || F.only !== "all" || F.reach !== "any" || F.lo !== null || F.hi !== null || F.cap > 0 || !!F.hood || F.sfMin > 0 || F.forced;
-  const opts: [string, string][] = [["all", "All"], ["office", "Office"], ["retail", "Retail"], ["multifamily", "Apartments"], ["industrial", "Industrial"], ["mixed", "Mixed use"], ["land", "Land"]];
+  const opts: [string, string][] = [["all", "All"], ["office", "Office"], ["retail", "Retail"], ["multifamily", "Multifamily"], ["industrial", "Industrial"], ["mixed", "Mixed-Use"], ["land", "Vacant Land"]];
   return (
     <>
       <div className="mkt-head">

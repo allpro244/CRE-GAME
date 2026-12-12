@@ -542,7 +542,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const landNow = landValue(rec, game.econ);
   return (
     <div className="pf-vitals">
-      <Vital q="Value" door={h.sale ? "Sale" : "Sell"} on={bench === "sale"} onClick={door("sale")} k={m ? `${psf2(value / Math.max(1, m.rentable)).replace(/\.\d+$/, "")}/sf · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}` : `in net worth · ${basis}`}
+      <Vital q="Value" door={h.sale ? "Sale" : "Sell"} on={bench === "sale"} onClick={door("sale")} k={m ? `of record (${basis}) · ${psf2(value / Math.max(1, rec.bldgArea)).replace(/\.\d+$/, "")}/sf gross · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap in place` : "no income"}` : `in net worth · of record (${basis})`}
         v={usd(value)} title={`The appraisal of record: what net worth, every lender and the sale desk read. ${atCost ? "Bought this year, so carried at what it cost, closing included, until January's appraisal" : "Struck in January and held all year"}. Opinion range ${band(bbl, value)}.`}
         sub={gain !== null ? <>{signed(gain)} on {usd(h.costBasis)} cost · equity {usd(equity)}</> : <>equity {usd(equity)}</>} />
       <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "a year, in place" : f.leasedFee ? "ground rent a year" : onSite ? "a year, as a building site" : "a year, as a car park"}

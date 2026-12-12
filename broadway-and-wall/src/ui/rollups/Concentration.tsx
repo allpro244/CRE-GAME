@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { districtLabel } from "@/engine/mix";
 import { useStore } from "@/state/store";
-import { CLASS_COLOR, CLASS_LABEL } from "@/data/types";
+import { CLASS_COLOR } from "@/data/types";
+import { useLabel } from "@/ui/panels/shared";
 import type { AssetClass } from "@/data/types";
 import { resolveRec, ownedHoldingValue } from "@/engine/value";
 import { usd } from "@/ui/format";
@@ -86,7 +87,8 @@ export function Concentration() {
       if (!rec) continue;
       const v = ownedHoldingValue(game, parcels, h);
       totV += v;
-      const cls = CLASS_LABEL[rec.class];
+      // the same name the Portfolio table and type bar give it (useLabel; playtest M8)
+      const cls = useLabel(rec);
       byClass.set(cls, (byClass.get(cls) ?? 0) + v);
       classOf.set(cls, rec.class);
       byDistrict.set(districtLabel(rec), (byDistrict.get(districtLabel(rec)) ?? 0) + v);

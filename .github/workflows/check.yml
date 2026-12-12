@@ -54,6 +54,9 @@ jobs:
       - name: the Rust engine's math is V8's, bit for bit (RUST_PORT_PLAN.md phase 0; ~1 s)
         working-directory: broadway-and-wall
         run: node test/rs-math.mjs --n 100000
+      - name: the Rust engine's random streams, key order and number formatting are the TypeScript's (phase 0; ~3 s)
+        working-directory: broadway-and-wall
+        run: node test/rs-parity.mjs --n 50000
 
   # THE RUST ENGINE (RUST_PORT_PLAN.md): its tests, and its WebAssembly rebuilt
   # and compared byte for byte with the committed one (src/engine-rs/pkg/).

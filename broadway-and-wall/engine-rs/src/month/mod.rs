@@ -56,7 +56,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -411,6 +411,38 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                         let n = &x.inputs;
                         words.extend([x.plan.to_string(), x.label.clone(), n.basis.to_string()]);
                         nums.extend([x.value, n.target, n.ltv, n.rate, n.years.unwrap_or(-1.0), n.growth, n.let_months, n.capex, n.noi, n.exit_cap.unwrap_or(-1.0)]);
+                    }
+                }
+            }
+            ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words))
+        }),
+        // not a step: every lot's best scheme and every use's (value.ts residualSchemeLive at today's rents), less the upkeep
+        "residualAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
+            let Some(mk) = land::market_of(&s.econ) else { return ret(&(vec![crate::state::JsNum(-99.0)], words)) };
+            let pk = |i: Option<usize>| i.map_or(String::new(), |i| crate::land::products::PRODUCTS[i].key.to_string());
+            let work = |nums: &mut Vec<f64>, w: &crate::land::Work| nums.extend([w.stab_noi, w.exit_yield_pct, w.tax_pct, w.forgone, w.carry, w.queue, w.months]);
+            for b in p.keys() {
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                match land::residual_scheme(&rec, &s.econ, &mk) {
+                    Err(()) => nums.push(-99.0),
+                    Ok(None) => nums.push(-1.0),
+                    Ok(Some(x)) => {
+                        nums.extend([x.psf, x.value_psf, x.cost_psf, x.usable, x.floors, x.coverage]);
+                        work(&mut nums, &x.work);
+                        let up = land::scheme_upkeep(&s.econ, &land::as_built(&rec, &x.built), x.work.stab_noi, s.econ.m.map_or(0.0, |m| m.0));
+                        nums.extend([up.0, up.1, up.2, up.3]);
+                        words.extend([land::class_of(x.use_).to_string(), pk(x.product)]);
+                        nums.push(x.all.len() as f64);
+                        for (u, psf, sc) in &x.all {
+                            words.push(land::class_of(*u).to_string());
+                            nums.push(*psf);
+                            match sc {
+                                None => nums.push(-1.0),
+                                Some(sc) => { nums.extend([sc.cost_psf, sc.usable, sc.floors, sc.coverage]); work(&mut nums, &sc.work); words.push(pk(sc.product)); }
+                            }
+                        }
                     }
                 }
             }

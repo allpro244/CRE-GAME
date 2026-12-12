@@ -851,7 +851,25 @@ the month much. So:
   two plans off each mind before it asks. A worn view goes beside the
   street's and an outsider's. 18 replays match on two seeds. On one seed's
   copies about 51,000 holds, 35,000 repositions and 67 occupies are priced.
-  Next: land (banking it, and the lot's scheme).
+
+- **The residual's scheme and its working** (step `residualAll`; `land/mod.rs`
+  `residual_scheme`, `month/land.rs` `as_built`, `scheme_upkeep`). This is
+  value.ts `residualSchemeLive` at today's rents, which is what a firm prices
+  a lot's scheme on (plans.ts `schemeOnSite`, `devScheme`). It reports the
+  winner, every use's own best scheme (`all`, products included), and the
+  working: the income, exit yield and tax, the income lost while it lets,
+  the carry, the queue, the months, and propmarket.ts `schemeUpkeep` on the
+  building.
+  - The land kernel's pro forma now also returns the building and its
+    schedule (gsf, floors, coverage, months, exit cap, the as-built record).
+  - The scheme is collected from the same walk the land price takes
+    (`residual_core_with`), so the two cannot pick different schemes.
+  - Land prices are unchanged: identical on every lot, natively and in
+    WebAssembly.
+  - 18 replays match on two seeds. One seed's copies give 11,000 schemes,
+    48 of them products.
+  - Next: banking land (`holdValueFor`) and a firm's own scheme (`buildPlan`,
+    `devScheme`).
 
 ### Report before the firms (2026-12-12, as the owner asked)
 

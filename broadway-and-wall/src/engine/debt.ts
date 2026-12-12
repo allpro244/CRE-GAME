@@ -10,8 +10,8 @@ import { logBooks, logPrincipal, monthLabel, cloneState, memoCheck } from "./typ
 import { openWorkout, balloonCure } from "./workout";
 import { lenderAppetite, PRIOR_EL, deskPxOf, parentOf } from "./lenders";
 import {
-  ownedHoldingNoiYrFromRec, ownedHoldingValue, ownedContractNoiYr,
-  ownedHoldingValueFromRec, proFormaNOIYr, capRateFor,
+  ownedHoldingNoiYrFromRec, ownedContractNoiYr,
+  ownedHoldingValueFromRec, proFormaNOIYr, capRateFor, loanAppraisal,
   isVacantLandLoanCollateral,
 } from "./value";
 import { walt } from "./leasing";
@@ -3115,7 +3115,7 @@ export function mezzQuote(s: GameState, parcels: ParcelTable, bbl: string): Mezz
   if (!productOpen(s, product) || !windowOpen(s, product)) {
     return { ...empty, why: "Cordage will not look at mezz for you right now." };
   }
-  const value = ownedHoldingValueFromRec(s, rec, h, parcels);
+  const value = loanAppraisal(s, rec, h, parcels);   // new money: the day's appraisal
   // the stack tops out where the slice behind this senior loses what the fund budgets (deskAdvance)
   const room = Math.max(0, value * statedLtv(s, product, rec.class, h.condition, false, value > 0 ? h.loan.balance / value : 0).ltv - h.loan.balance);
   const principal = Math.floor(room / 25_000) * 25_000;
@@ -3184,7 +3184,7 @@ function placeMezzUncapped(
     sweep: false,
     cleanQs: 0,
     originM: next.month,
-    origValue: Math.round(ownedHoldingValueFromRec(next, rec, h, parcels)),
+    origValue: Math.round(loanAppraisal(next, rec, h, parcels)),
   };
   bumpLenderRel(next, "Cordage Debt Partners", 2);
   next.creditRec = noteLoanClosed(next, next.creditRec, q.termM);
@@ -3410,7 +3410,10 @@ export function debtCollateral(
   costCap?: number;
 } {
   const vacantDirt = isVacantLandLoanCollateral(s, h, rec);
-  const appraised = ownedHoldingValue(s, parcels, h);
+  // NEW MONEY IS SIZED ON AN APPRAISAL OF THE DAY (value.ts loanAppraisal);
+  // every caller here sizes a loan: the balloon's ladder and its forecast, the
+  // Refi card's quotes, the refinance itself.
+  const appraised = loanAppraisal(s, rec, h, parcels);
   // SEASONING. A desk asked to refinance a building bought months ago at well
   // under its appraisal lends on what the borrower paid until the hold has
   // seasoned: the value jump on a short hold has to be proved by income and

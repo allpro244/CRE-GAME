@@ -6726,6 +6726,29 @@ export function restrikeAppraisal(
   h.yrApprV = Math.round(liveHoldingValue(s, rec, h, parcels));
   h.yrApprY = Math.floor(s.month / 12);
 }
+/**
+ * THE APPRAISAL A NEW LOAN IS SIZED ON (LENDER_APPRAISAL_PLAN.md step 1,
+ * owner 2026-12-12). The year's appraisal (ownedHoldingValueFromRec) stays
+ * the book mark, the statement and the covenant test, struck in January as
+ * the owner set it (2026-12-01). New money is different: a lender orders an
+ * appraisal for every new extension of credit, dated near the closing
+ * [S: 12 CFR 34.43(a) (OCC) and 323.3 (FDIC), FIRREA Title XI; Interagency
+ * Appraisal and Evaluation Guidelines 2010, "the appraisal ... as of a date
+ * near the transaction"]. Without it a building leased up in March
+ * refinanced on January's figure until the next January (lease-mark-probe,
+ * playtest 2026-12-12: +40% signed rent moved the live value 6-7% and refi
+ * proceeds 0 to 0.5%). One function for every borrower: the player's
+ * refinance, balloon, mezz and quotes (debt.ts debtCollateral) and, as the
+ * plan proceeds, the street's (rivals.ts markAsset).
+ *
+ * Seasoning is the caller's (debt.ts REFI_SEASON_M): inside it the desk lends
+ * on the lesser of cost and this appraisal.
+ */
+export function loanAppraisal(
+  s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>,
+): number {
+  return liveHoldingValue(s, rec, h, parcels);
+}
 /** The deed's value on today's market (what January's appraisal strikes). */
 export function liveHoldingValue(
   s: GameState, rec: ParcelRecord, h: Holding, parcels: Record<string, ParcelRecord>,
@@ -6843,7 +6866,8 @@ export function ownedValueParts(
   // (Measured without the cap: a one-tenant shop worth $110 a foot carried a
   // third of its value in reserve and sold at 148% of its own listing mark
   // three months later when the tenant renewed.)
-  const roll = rolloverReader && rec.class !== "land" && rec.bldgArea > 0 ? Math.min(rolloverReader(s, rec, h, parcels), v * 0.25) : 0;
+  // renewal odds at the market's ask, as the appraiser reads the roll (appraisalView)
+  const roll = rolloverReader && rec.class !== "land" && rec.bldgArea > 0 ? Math.min(rolloverReader(s, rec, appraisalView(h), parcels), v * 0.25) : 0;
   // A leasehold owns no dirt, so there is no land floor under its mark.
   const out = h.groundRentOut
     ? (roll > 0 ? Math.max(0, v - roll) : v)
@@ -7062,7 +7086,21 @@ export interface HoldingValueParts {
   abate: number; floor: number; tAbPv: number; groundPv: number;
 }
 
-function holdingValueParts(rec: ParcelRecord, econ: Econ, h: Holding, month?: number): HoldingValueParts {
+/** The holding as an appraiser reads it: the owner's ask (stance) at the market. See holdingValueParts. */
+function appraisalView(h: Holding): Holding {
+  return h.stance || h.stanceBy ? { ...h, stance: 0, stanceBy: undefined } : h;
+}
+function holdingValueParts(rec: ParcelRecord, econ: Econ, hOwn: Holding, month?: number): HoldingValueParts {
+  // THE APPRAISER READS THE MARKET, NOT THE OWNER'S ASK (LENDER_APPRAISAL_PLAN.md
+  // step 2, 2026-12-12). Vacant space is let at market rent after the market's
+  // lease-up time, and a roll reverts to market rent, whatever the owner
+  // posts: market rent is "the rental income that a property would most
+  // probably command in the open market" [S: Appraisal Institute, The
+  // Appraisal of Real Estate 15th ed., ch. 23; USPAP Advisory Opinion 30]. The
+  // owner's posture (stance, askPremium) moved the lease-up leg and the flats'
+  // reversion here; the landmark premium stays, because it is what the market
+  // pays for that building. The roll's signed leases are read as they are.
+  const h = appraisalView(hOwn);
   const dirt = (value: number): HoldingValueParts => ({
     value, building: false, noi: 0, capIdx: 0, cap: 0, locPrem: 0, yAll: 0, stab: 0, gapF: 0, gapC: 0, vacN: 0, Df: 0, Dc: 0, Dm: 0,
     blended: value, firstUp: value, marked: value, abate: 0, floor: value, tAbPv: 0, groundPv: 0,

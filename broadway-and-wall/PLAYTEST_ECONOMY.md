@@ -202,20 +202,39 @@ that binds is the borrower's covenant on 55-84% of buildings, debt yield on
 **The borrowers decline it.** A firm takes more debt only at a balloon
 (`rivals.ts`, the renewal branch near line 6500), and only with **positive
 leverage**: the building's in-place yield (NOI / value) must beat the new
-coupon, and the gain over the term must cover the closing costs. Measured
-with `one-value.mjs` (seeds 4242 and 12007, months 24, 60 and 120, every firm
-building at the grade its firm keeps it), the median in-place yield on the
-firm's own book is **5.0-7.4%** by class and month (industrial and flats
-lowest, 5.0-6.8%), against a policy rate of 4.3-5.9% and a senior coupon of
-about the rate + 1.7 (6.0-7.6%). Leverage is about neutral, often slightly
-negative, so the test fails on many buildings. The row is then rolled at
-what is due, amortisation and `payDown` (`rivals.ts` ~7270: a firm over its
-target pays down; nothing ever levers it back up) shrink it, and the book's
-LTV falls year by year.
+coupon, and the gain over the term must cover the closing costs.
 
-*Correction (2026-12-12):* an earlier version of this section said 4-5%. It
-came from `sizing-why.mjs`, which valued every building at "good" condition
-on the class model; the firms' own grades and books give 5-7.4%.
+**What stops it, measured** (`cashout-why.mjs`, 4 seeds, every firm building
+put through that test as if its balloon fell that month; share of buildings,
+mean of the seeds):
+
+| month | would take cash | yield under coupon | spread too thin for the costs | desk would not size more | firm at its aim | no loan |
+|---|---|---|---|---|---|---|
+| 36 | 16% | 11% | 16% | 22% | 32% | 2% |
+| 60 | 18% | 22% | 18% | 9% | 31% | 2% |
+| 120 | 26% | 30% | 28% | 5% | 10% | 1% |
+| 240 | 21% | 32% | 42% | 5% | 0% | 0% |
+| 360 | 31% | 13% | 30% | 25% | 0% | 1% |
+
+The test reads the firm's book (`markAsset`): NOI over value runs 6.3-9.5%
+early and 6.3-7.9% from year 5 (`one-value.mjs`), and the median spread over
+the loan's coupon is only **0.5-1.4 points**. So from year 5 on, 45-74% of
+buildings fail on the spread. A balloon falls about every three years (median
+35-39 months away), and between balloons amortisation, `payDown` (`rivals.ts`
+~7270) and rising values push the loan-to-value down; the median loan sits at
+0.19-0.29 of the book. Firms' own leverage runs 0.32-0.45 against aims of
+0.58-0.69. Real CRE usually borrows with cap rates 1-3 points over the
+mortgage rate (negative leverage, as in 2005-07 and 2022-23, is the
+exception) [S: Geltner & Miller, ch. 13; Federal Reserve and ACLI mortgage
+rates against NCREIF cap rates]; here the spread is under 1.5 points for 50
+years.
+
+*Correction (2026-12-12):* an earlier version of this section said in-place
+NOI was 4-5% of value. That came from `sizing-why.mjs`, which valued every
+building at "good" condition on the class model. On the firms' own grades
+and books the in-place yield is 5-7.4%, and the yield the cash-out test
+actually reads (the book's NOI) is 6.3-9.5%. The conclusion stands on the
+measured spread above, not on the 4-5%.
 
 Behind that is more than one answer to the same quantity (CLAUDE.md fake
 three). `one-value.mjs`, same seeds and months, medians by class:
@@ -230,11 +249,10 @@ class 0.76-1.01; offices and flats 0.76-0.96). So one building carries three
 values spanning up to a third, and the desks lend on the lowest. A firm's
 leverage measured on its own book is lower again than the desk's view.
 
-That leverage is about neutral and the desks lend on the lowest value is
-the *likely* reason the street never borrows up to its target. The probes
-did not separate acquisition loans from renewals, or count how often the
-positive-leverage test is what stopped a firm borrowing; that count is the
-first thing to add before step 7 of `LENDER_APPRAISAL_PLAN.md`.
+**Proven:** the thin spread is what stops most cash-outs (the table above).
+**Likely, not proven:** that it is the main reason the book's leverage stays
+at a third of the aim. Amortisation and `payDown` between balloons were not
+measured separately.
 
 ## 4. What it costs the game
 

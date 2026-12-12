@@ -20,7 +20,7 @@ at 43c7b7f.
 | C | The appraisal lets vacant space at the owner's ask (`managedRentPsfYr`, `askPremium`). An appraiser reads the market, not the owner's ask. | `ask-mark-probe` | `value.ts` term-and-reversion leg |
 | D | One building has three values: the firm's book is 0.98-1.24 of the class model (`assetValue`), and the city's appraisal, which desks lend on, is 0.64-1.03 of the book. The class model's NOI runs over the roll's (in-place over class 0.76-1.01). | `one-value.mjs`, seeds 4242 and 12007, months 24-120 | `value.ts` `marketAppraisal`, `assetValue`, `inPlace` |
 | E | No credit cycle: banks, life companies and conduits sit on the 1.15 appetite cap 91-94% of desk-months; charge-offs 0.008% of the book a year and flat through 76 recessions; crunches move no price. | `PLAYTEST_ECONOMY.md`, 16 seeds × 50 y | `lenders.ts` ~1455 (parent top-up), ~1470 (buffer), ~1536 and ~1727 (cap); `debt.ts underwritingStandards` |
-| F | The street barely borrows: median senior LTV 0.20 against targets of 0.6-0.7. Desks would lend 0.75; in-place yield on the firm's book (median 5.0-7.4%) is about the coupon (6.0-7.6%), so the positive-leverage refinance often fails. | `sizing-why.mjs`, `credit-report.mjs` | `rivals.ts` renewal ~6500, `payDown` ~7270, `acquisitionLoan` |
+| F | The street barely borrows: median senior LTV 0.20 against targets of 0.6-0.7. Desks would lend 0.75; the cash-out test at a balloon passes on only 16-31% of buildings; from year 5, 45-74% fail on the spread (book NOI yield over the coupon, median 0.5-1.4 points). | `sizing-why.mjs`, `credit-report.mjs`, `cashout-why.mjs` | `rivals.ts` renewal ~6500, `payDown` ~7270, `acquisitionLoan` |
 
 A to C are about **what value the lender sees**. E and F are about **how
 lenders and borrowers respond**. D sits under both: no desk can be sized
@@ -93,10 +93,27 @@ every probe. After any money change, run `pnpm conserve` and `pnpm money-audit`.
 - First a probe, not code: for every building in 8 seeds at months 60, 120
   and 240, compute `assetValue`, `marketAppraisal`, `liveHoldingValue`, the
   firm's own mark and in-place NOI ÷ the class cap. Report each ratio and
-  where the gap comes from (income? cap? occupancy?). First reads
-  (`one-value.mjs`, 2 seeds): occupancy agrees; the book sits over the class
-  model and the appraisal under the book, so `marketAdj` (the sales ratio)
-  and the class model's NOI are the first suspects.
+  where the gap comes from (income? cap? occupancy?).
+- **Read so far** (`one-value.mjs`, 4 seeds, months 6-240; medians by class):
+  - For a street building that is not on the market, `marketAppraisal` has
+    no rent roll to read (`disclosureFor` is null), so it is the **class
+    model** (`assetValue`) times the sales ratio (`marketAdj`). The firm's
+    book is the **roll's** value (`conveyedValue`) with **no** sales ratio.
+  - The roll's value runs over the class model by 11-24% in years 1-3
+    (book/class 1.10-1.24), converging to 0.94-1.07 by year 10-20.
+  - The sales ratio is 0.96-1.05 in years 1-2, then 0.83-0.95 (buyers pay
+    5-17% under the income approach) from year 3.
+  - So the desk lending to a firm (book, no ratio) and the desk lending to the
+    player (`loanAppraisal`: roll × ratio) read the same kind of building up
+    to 17% apart. That is a parity gap as well as a second answer.
+- **Proposal** (for a design note before code): one appraisal function,
+  `appraisal(s, rec, roll)` = the roll's value at the building's condition ×
+  `marketAdj`, used by the firm's book (`rivals.ts bookAppraisal`), the
+  city's appraisal and `loanAppraisal`. A building with no roll in view (a
+  street building nobody is dealing on) is the one case for the class model,
+  and the probe says how far that lags the rolls. Separately: why buyers pay
+  5-17% under the income approach from year 3 (the firms' own reads,
+  `plans.ts ownRead`), which is the reason the ratio exists.
 - Then make the class model and the appraisal agree by fixing the input that
   is wrong, not by scaling one to match the other. This step is the largest
   and needs its own short design note once the probe is read.
@@ -149,8 +166,13 @@ every probe. After any money change, run `pnpm conserve` and `pnpm money-audit`.
 - The positive-leverage test stays. It runs at purchase and at a yearly
   review, not only at a balloon, so firms move toward their target LTV when
   debt is cheap against income and pay it down when it is not.
-- This only works once step 3 has made the income and the value honest; on
-  today's numbers it would change little (5-7.4% yield against a 6-7.6% coupon).
+- Measured first (`cashout-why.mjs`): at a balloon the test passes on
+  16-31% of buildings; from year 5, 45-74% fail on the spread (book NOI yield
+  over the coupon, median 0.5-1.4 points). Moving the test off the balloon
+  adds chances; it does not widen the spread. Why the spread is so thin
+  (cap rates against the coupon, and the desks' spread over the index) is
+  the question for this step, and step 3's single value changes the yield
+  the test reads.
 - Measure: street debt/AUM and senior LTV (`credit-report.mjs`), ten-year
   means, 16 seeds; then step 6's cycle measurements again, since leverage is
   what turns a recession into losses.

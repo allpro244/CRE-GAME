@@ -71,6 +71,8 @@ const ALL = {
   stampStockVintage: (s) => E.stampStockVintage(s, parcels),
   stampBands: (s) => E.stampBands(s, parcels),
   tickBeliefs: (s) => E.tickBeliefs(s, parcels),
+  tickForecasts: (s) => E.tickForecasts(s, parcels),
+  tickLetEdges: (s) => E.tickLetEdges(s),
   // not a step: every building's rent, occupancy and score by use (value.ts)
   rentAll: (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b)).filter((r) => r).map((r) => {
     const v = [];
@@ -150,6 +152,27 @@ const PREP = {
     const keys = Object.keys(parcels);
     for (const f of rv) if (rand() < 0.5) for (let i = 0; i < 6; i++) (f.bbls ??= []).push(keys[Math.floor(rand() * keys.length)]);
     for (const k of Object.keys(x.econ.comps ?? {})) for (const c of x.econ.comps[k]) if (rand() < 0.5) c.m = x.month - Math.floor(rand() * 3);
+  },
+  // on a quarter: firms holding lots, old forecasts to score, minds forgotten (founded again)
+  tickForecasts: (x) => {
+    prepMinds(x);
+    const keys = Object.keys(parcels);
+    for (const f of x.rivals ?? []) {
+      if (rand() < 0.6) for (let i = 0; i < 4; i++) (f.bbls ??= []).push(keys[Math.floor(rand() * keys.length)]);
+      if (rand() < 0.6) {
+        f.fc ??= { p: [], e: {} };
+        for (let i = 0; i < 6; i++) f.fc.p.push(x.month - Math.floor(rand() * 24), Math.floor(rand() * 4), rand() * 0.06 - 0.03, rand() * 0.04 - 0.02, rand() < 0.1 ? 0 : 20 + rand() * 40);
+      }
+    }
+  },
+  // on a quarter: leasing records to weigh, minds forgotten (founded again here, and stored)
+  tickLetEdges: (x) => {
+    prepMinds(x);
+    for (const f of x.rivals ?? []) {
+      if (rand() < 0.2) continue;
+      const n = () => { const k = 1 + Math.floor(rand() * 12), m = 2 + rand() * 6; return [k, k * m, k * m * m * (1 + rand() * 0.5)]; };
+      f.letRec = { m: x.month - 3 * Math.floor(rand() * 4), ...(rand() < 0.8 ? { ms: n() } : {}), ...(rand() < 0.8 ? { rent: n() } : {}), ...(rand() < 0.7 ? { fl: n() } : {}) };
+    }
   },
   // ...and its market read three ways: no bands or tier context, bands jittered, the street's rolls gone
   rentAll: (x) => {
@@ -458,6 +481,22 @@ function prepBands(x) {
       }
       if (rand() < 0.1) e.comps[k] = list.slice(0, 1);
     }
+  }
+}
+// a quarter's month; some firms' minds forgotten, with every kind of capital, founder and age
+function prepMinds(x) {
+  if (rand() < 0.8) x.month -= x.month % 3;
+  const caps = ["pension_sma", "core_open_end", "reit_listed", "reit_nontraded", "value_add_fund", "opportunity_fund", "family_office", "syndicator", "private_operator", "owner_user", "merchant_builder", "developer_owner", "land_fund", "cross_border"];
+  for (const f of x.rivals ?? []) {
+    if (rand() < 0.5) continue;
+    delete f.mind;
+    const r = rand();
+    if (r < 0.7) f.capital = caps[Math.floor(rand() * caps.length)]; else if (r < 0.85) delete f.capital;
+    if (rand() < 0.3) f.founder = rand() < 0.5 ? "Ada Quill" : "Solo";
+    if (rand() < 0.3) f.bornM = rand() < 0.5 ? -24 : x.month - 30;
+    if (rand() < 0.2) f.fundM = x.month - 50;
+    if (rand() < 0.3) f.targetLtv = null;
+    if (rand() < 0.2) f.classes = ["office", "retail"];
   }
 }
 function prepLots(x) {

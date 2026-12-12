@@ -259,3 +259,36 @@ pub fn tick_beliefs(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
     }
     if due { if let Some(b) = s.beliefs.as_mut() { b.0.retain(|(id, _)| live.contains(id)); } }
 }
+
+/// beliefOf: a firm's belief of a class (the street's when it has none), as (g, dev).
+pub fn belief_of(s: &GameState, id: Option<&str>, k: &str) -> (f64, f64) {
+    let b = s.beliefs.as_ref();
+    let got = b.and_then(|b| b.get(id.unwrap_or("street"))).and_then(|a| a.c.get(k))
+        .or_else(|| b.and_then(|b| b.get("street")).and_then(|a| a.c.get(k)));
+    match got { Some(c) => (c.g.0, c.dev.0), None => { let c = from_survey(s, k); (c.g.0, c.dev.0) } }
+}
+
+pub struct CredSums { pub n: f64, pub sx: f64, pub sxx: f64 }
+pub struct CredFromSums { pub k: f64, pub z: Vec<f64> }
+/// credibilityFromSums: Bühlmann-Straub over groups held as running sums.
+pub fn credibility_from_sums(groups: &[CredSums]) -> CredFromSums {
+    let (mut v_num, mut v_den, mut w_tot, mut wx, mut w2, mut r) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    for g in groups {
+        if !(g.n > 0.0) { continue; }
+        let m = g.sx / g.n;
+        v_num += max(0.0, g.sxx - g.sx * m);
+        v_den += max(0.0, g.n - 1.0);
+        w_tot += g.n; wx += g.sx; w2 += g.n * g.n; r += 1.0;
+    }
+    let v = if v_den > 0.0 { v_num / v_den } else { f64::NAN };
+    let mut a = f64::NAN;
+    if r >= 2.0 && w_tot > 0.0 {
+        let mean = wx / w_tot;
+        let mut b = 0.0;
+        for g in groups { if g.n > 0.0 { b += g.n * fmath::pow(g.sx / g.n - mean, 2.0); } }
+        let den = w_tot - w2 / w_tot;
+        a = if den > 0.0 { max(0.0, (b - (r - 1.0) * if v.is_finite() { v } else { 0.0 }) / den) } else { f64::NAN };
+    }
+    let k = if v.is_finite() && a > 0.0 { v / a } else { f64::INFINITY };
+    CredFromSums { k, z: groups.iter().map(|g| if g.n > 0.0 && k.is_finite() { g.n / (g.n + k) } else { 0.0 }).collect() }
+}

@@ -218,6 +218,19 @@ const TABLES = [
   // the nation's spending and the rest of the world, one constant a field (DEM_C0, ROW_RHO, ...)
   ...Object.entries(E.DEM).map(([k, v]) => [`DEM_${k}`, v]),
   ...Object.entries(E.ROW).map(([k, v]) => [`ROW_${k}`, v]),
+  // firmMind.ts: a firm's founding mind (foundMind), the capital table by field (a missing hold or life is [])
+  ...["basis", "premium", "ltv", "hold", "life", "build", "plans", "land", "worn"].map((f) => [`CAPITAL_${f.toUpperCase()}`, Object.fromEntries(Object.entries(E.MIND_K.CAPITAL).map(([k, row]) => [k, row[f] ?? []]))]),
+  ["GC_FEE", E.MIND_K.GC_FEE],
+  ["MIND_GIVEN", E.MIND_K.GIVEN],
+  ["MIND_SURNAME", E.MIND_K.SURNAME],
+  ["MIND_ROLES", E.MIND_K.ROLES],
+  ["MIND_FROM", E.MIND_K.FROM],
+  ["AGE_MIN", E.MIND_K.AGE_MIN],
+  ["AGE_MEAN", E.AGE_MEAN],
+  ["AGE_SD", E.AGE_SD],
+  ["RETIRE_AGE", E.RETIRE_AGE],
+  ["FORECAST_H_M", E.FORECAST_H_M],
+  ["GAP_CLOSE_YR", E.GAP_CLOSE_YR],
 ];
 for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
 

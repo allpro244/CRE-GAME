@@ -523,6 +523,9 @@ const FROM: Record<CapitalSource, string[]> = {
   cross_border: ["sent from the home office to buy", "ran the fund's European buying", "came from a sovereign fund's direct team"],
 };
 
+/** For the Rust port (tools/rs-tables.mjs): the founding tables, read where they are defined. */
+export const MIND_K = { CAPITAL, GC_FEE, GIVEN, SURNAME, ROLES, FROM, AGE_MIN };
+
 /**
  * The firm's two principals: its founders, or (`seatM` given) the team that
  * takes the seats at a succession (corporate.ts), drawn the same way under

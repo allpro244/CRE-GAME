@@ -100,3 +100,7 @@ jobs:
           pnpm engine
           (cd broadway-and-wall && node test/rs-land.mjs --months 1 --dump "$RUNNER_TEMP/towns")
           (cd broadway-and-wall/engine-rs && cargo run --release --locked --bin land-check -- "$RUNNER_TEMP/towns")
+      - name: the game state through Rust and back, byte for byte, WebAssembly and native (phase 2; ~20 s)
+        run: |
+          (cd broadway-and-wall && node test/rs-state.mjs --months 1 --dump "$RUNNER_TEMP/states")
+          (cd broadway-and-wall/engine-rs && cargo run --release --locked --bin json-check -- "$RUNNER_TEMP/states")

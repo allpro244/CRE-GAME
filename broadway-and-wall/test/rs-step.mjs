@@ -35,14 +35,27 @@ const SEEDS = arg("--seeds", "550991,12007").split(",").map(Number);
 const ALL = {
   tickOilPrice: (s) => E.tickOilPrice(s),
   tickOpexInputs: (s) => E.tickOpexInputs(s),
+  tickApprLag: (s) => E.tickApprLag(s),
+  syncFiledPlans: (s) => E.syncFiledPlans(s),
+  stepCredit: (s) => E.stepCredit(s),
+  tickCapitulation: (s) => { for (const k of ["office", "retail", "multifamily", "industrial"]) E.tickCapitulation(s.econ, k); },
+};
+/** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
+const PREP = {
+  stepCredit: (x) => { delete x.lenders; },
+  // a year of marked sales, so the median (salesEvidence) is read, not the thin-evidence 1
+  tickApprLag: (x) => {
+    x.apprCheck ??= {};
+    for (const k of ["office", "retail", "multifamily", "industrial"]) x.apprCheck[k] = Array.from({ length: 3 + Math.floor(rand() * 6) }, (_, i) => ({ m: x.month - i * 3, r: 0.7 + rand() * 0.6 }));
+  },
 };
 const STEPS = arg("--steps", Object.keys(ALL).join(",")).split(",");
 const FUZZ = Number(arg("--fuzz", 8));
 let lcg = 0x2545f491;
 const rand = () => ((lcg = (Math.imul(lcg, 1664525) + 1013904223) >>> 0) / 4294967296);
-/** Scales every number held directly on `o` and on the objects one level under it. */
+/** Scales every number held directly on `o` (an object or an array) and on what is `depth` levels under it. */
 function jitter(o, depth) {
-  if (!o || typeof o !== "object" || Array.isArray(o) || o.__ta) return;
+  if (!o || typeof o !== "object" || o.__ta) return;
   for (const k of Object.keys(o)) {
     const v = o[k];
     if (typeof v === "number" && Number.isFinite(v)) o[k] = rand() < 0.15 ? v : v * (rand() * 4 - 1) + (v === 0 && rand() < 0.3 ? rand() - 0.5 : 0);
@@ -92,14 +105,18 @@ for (const seed of SEEDS) {
       // the month and the seed are kept: they are keys and clocks, not quantities
       const { month, seed } = x;
       jitter(x, 0); jitter(x.econ, 1); jitter(x.economy, 1);
+      // the appraisers' books (tickApprLag): a class, then its marks
+      jitter(x.apprLag, 1); jitter(x.apprCheck, 2);
       x.month = month; x.seed = seed;
       text = JSON.stringify(x);
     }
     for (const step of STEPS) {
-      const ts = JSON.parse(text, reviver);
+      let text1 = text;
+      if (f > 0 && PREP[step] && f % 2 === 1) { const x = JSON.parse(text); PREP[step](x); text1 = JSON.stringify(x); }
+      const ts = JSON.parse(text1, reviver);
       ALL[step](ts);
       const want = JSON.parse(JSON.stringify(ts, replacer));
-      const got = rs.state_step(step, text);
+      const got = rs.state_step(step, text1);
       if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} ${step}: ${got}`); process.exit(1); }
       const out = [];
       diff(want, JSON.parse(got), "$", out);

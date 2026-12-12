@@ -315,6 +315,19 @@ the month much. So:
   `a += x - y + z` is `a + (x - y + z)` in JavaScript, not left to right
   (kind: float, an evaluation-order slip). 468 replays identical.
 
+- **More of the month's small steps, and `toPrecision`** (the PR after):
+  `tickApprLag` (value.ts, the appraisers' lag), `syncFiledPlans` (dev.ts,
+  the plans on file), and the first of market.ts: `stepCredit` (the window
+  before there are banks) and `tickCapitulation` (how long concessions have
+  stood at their deepest). `fmt.rs` gains `to_precision` (exact, as
+  `to_fixed`: checked against JavaScript on 1.8 million numbers in
+  `rs-parity fmt`). The generated types now hold `Record`s over a union of
+  keys as `JsMap` (the engine iterates them, so their key order is state),
+  and every string enum has `as_str`. The replay jitters arrays too, and a
+  step can ask for what it needs to do anything (`PREP` in rs-step.mjs: a
+  state with no banks for `stepCredit`, a year of marked sales for
+  `tickApprLag`), so the branch a young game never takes is taken.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

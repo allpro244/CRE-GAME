@@ -186,6 +186,73 @@ pub fn to_fixed(x: f64, digits: u32) -> String {
     s
 }
 
+/// The exact decimal value of a finite non-negative double: its digits (no
+/// leading zeros; "0" for zero) and how many of them are after the point.
+fn exact_decimal(a: f64) -> (Vec<u8>, usize) {
+    let bits = a.to_bits();
+    let exp = ((bits >> 52) & 0x7ff) as i32;
+    let frac = bits & ((1u64 << 52) - 1);
+    let (m, e) = if exp == 0 { (frac, -1074) } else { (frac | (1u64 << 52), exp - 1075) };
+    let mut n = Big::from_u64(m);
+    let after = if e >= 0 { n.shl(e as u32); 0 } else {
+        // m * 2^e = m * 5^-e / 10^-e, and m * 10^k >> k = m * 5^k exactly
+        let k = (-e) as u32;
+        n.mul_pow10(k);
+        n.shr(k);
+        k as usize
+    };
+    let d = n.to_decimal().into_bytes();
+    let lead = d.iter().take_while(|&&c| c == b'0').count().min(d.len() - 1);
+    (d[lead..].to_vec(), after)
+}
+
+/// `x.toPrecision(p)` (ECMA-262 Number.prototype.toPrecision), p 1..=100: the
+/// exact value rounded to p significant digits, half up (the larger n on a
+/// tie), in fixed notation unless the exponent is under -6 or at least p.
+pub fn to_precision(x: f64, p: u32) -> String {
+    assert!((1..=100).contains(&p), "toPrecision: precision out of range");
+    if x.is_nan() { return "NaN".into(); }
+    if x.is_infinite() { return if x < 0.0 { "-Infinity".into() } else { "Infinity".into() }; }
+    let p = p as usize;
+    let neg = x < 0.0;
+    let (e, sig): (i32, Vec<u8>) = if x == 0.0 {
+        (0, vec![b'0'; p])
+    } else {
+        let (d, after) = exact_decimal(x.abs());
+        let mut e = d.len() as i32 - after as i32 - 1;
+        let mut sig: Vec<u8> = d.iter().take(p).copied().collect();
+        while sig.len() < p { sig.push(b'0'); }
+        if d.len() > p && d[p] >= b'5' {
+            let mut i = p;
+            loop {
+                if i == 0 { sig.insert(0, b'1'); sig.truncate(p); e += 1; break; }
+                i -= 1;
+                if sig[i] == b'9' { sig[i] = b'0'; } else { sig[i] += 1; break; }
+            }
+        }
+        (e, sig)
+    };
+    let mut out = String::new();
+    if neg { out.push('-'); }
+    let sig = String::from_utf8(sig).unwrap();
+    if e < -6 || e >= p as i32 {
+        out.push_str(&sig[..1]);
+        if p > 1 { out.push('.'); out.push_str(&sig[1..]); }
+        out.push('e');
+        out.push(if e >= 0 { '+' } else { '-' });
+        out.push_str(&e.unsigned_abs().to_string());
+    } else if e >= 0 {
+        let k = e as usize + 1;
+        out.push_str(&sig[..k]);
+        if p > k { out.push('.'); out.push_str(&sig[k..]); }
+    } else {
+        out.push_str("0.");
+        out.push_str(&"0".repeat((-e - 1) as usize));
+        out.push_str(&sig);
+    }
+    out
+}
+
 /// `x.toLocaleString()` / `x.toLocaleString("en-US")`: ICU's en-US decimal
 /// format — the shortest decimal that reads back as x, rounded half away
 /// from zero to at most three decimals, grouped by thousands.

@@ -29,7 +29,7 @@ for (let m = 1; m <= last; m++) {
   g = E.advanceQuarter(g, parcels, bbls, adjacency);
   if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
   if (!AT.includes(m)) continue;
-  const why = {}, toBalloon = [], spreadA = [], ltvNow = [], aimA = [], bookLev = [];
+  const why = {}, toBalloon = [], spreadA = [], growthA = [], yieldA = [], ltvNow = [], aimA = [], bookLev = [];
   let n = 0;
   for (const r of g.rivals ?? []) {
     if (r.failedM !== undefined) continue;
@@ -55,7 +55,7 @@ for (let m = 1; m <= last; m++) {
       // heldGrowth, lender plan step 7); the going-in yield alone before it
       const g7 = E.heldGrowth && !process.env.YIELD_ONLY ? E.heldGrowth(g, r, rec, noi / v) : 0;
       const spread = noi / v + g7 - row.ratePct / 100;
-      spreadA.push(spread);
+      spreadA.push(spread); growthA.push(g7); yieldA.push(noi / v);
       // the renewed note's term is the desk's; the row's own original term stands in
       const termY = Math.max(1, (row.maturityM - (row.originM ?? g.month)) / 12);
       if (head <= 0) tag("noHead");
@@ -67,5 +67,5 @@ for (let m = 1; m <= last; m++) {
     }
   }
   const share = Object.fromEntries(Object.entries(why).map(([k, c]) => [k, +(c / n).toFixed(3)]));
-  console.log(JSON.stringify({ seed: SEED, m, n, share, monthsToBalloon: med(toBalloon), ltvOnBook: med(ltvNow), spread: med(spreadA), firmLev: med(bookLev), firmAim: med(aimA), rate: +g.econ.indexRate.toFixed(2) }));
+  console.log(JSON.stringify({ seed: SEED, m, n, share, monthsToBalloon: med(toBalloon), ltvOnBook: med(ltvNow), spread: med(spreadA), growth: med(growthA), yield: med(yieldA), firmLev: med(bookLev), firmAim: med(aimA), rate: +g.econ.indexRate.toFixed(2) }));
 }

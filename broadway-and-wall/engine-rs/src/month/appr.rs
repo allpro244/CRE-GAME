@@ -20,7 +20,7 @@ pub fn js_num(s: &str) -> f64 {
 }
 
 /// salesEvidence (value.ts): the median sale-to-appraisal ratio of the last year, 1 on thin evidence.
-fn sales_evidence(s: &GameState, k: &str) -> f64 {
+pub fn sales_evidence(s: &GameState, k: &str) -> f64 {
     let mut xs: Vec<f64> = s.apprCheck.as_ref().and_then(|c| c.get(k))
         .map(|v| v.iter().filter(|x| x.m.0 > s.month.0 - 12.0).map(|x| x.r.0).collect())
         .unwrap_or_default();

@@ -18,6 +18,7 @@ fn cond_grade(idx: f64) -> &'static str {
 }
 
 /// What the statement reads of a holding.
+#[derive(Clone)]
 pub struct HoldView<'a> {
     pub tenants: &'a [Tenant],
     pub condition: &'static str,
@@ -35,6 +36,12 @@ pub struct HoldView<'a> {
     pub ground_rent_out: Option<f64>,
     pub renovating_until: Option<f64>,
     pub ground_leased: bool,
+    /// the month it was delivered (a new building's lease-up clock)
+    pub delivered_m: Option<f64>,
+    /// a capital programme under way
+    pub program: bool,
+    /// the ground lease it pays, whole (leaseholdTerms)
+    pub gro: Option<&'a crate::state::types::HoldingGroundRentOut>,
 }
 
 impl<'a> HoldView<'a> {
@@ -47,6 +54,7 @@ impl<'a> HoldView<'a> {
             systems_done: h.programsDone.as_ref().is_some_and(|p| p.get("systems").is_some()),
             ground_rent_out: h.groundRentOut.as_ref().map(|g| g.rentYr.0), renovating_until: h.renovatingUntilM.map(|v| v.0),
             ground_leased: h.groundLeased == Some(true),
+            delivered_m: h.deliveredM.map(|v| v.0), program: h.program.is_some(), gro: h.groundRentOut.as_ref(),
         }
     }
 }
@@ -87,6 +95,7 @@ pub fn as_if_owned<'a>(s: &'a GameState, bbl: &str, price: f64, d: &Disclosure<'
         service: Some(s.opsPolicy.as_ref().map_or(0.0, |o| o.service.0)), stance: Some(s.opsPolicy.as_ref().and_then(|o| o.stance).map_or(0.0, |v| v.0)),
         stance_by: None, landmarked: s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()), assessed: Some(price), cost_basis: price,
         tax_abate: None, systems_done: false, ground_rent_out: None, renovating_until: None, ground_leased: false,
+        delivered_m: None, program: false, gro: None,
     }
 }
 
@@ -114,7 +123,7 @@ fn service_opex(service: Option<f64>) -> f64 {
     let i = service.unwrap_or(0.0) + 1.0;
     if i >= 0.0 && (i as usize) < T::OPS_SERVICE_OPEX.len() && i.fract() == 0.0 { T::OPS_SERVICE_OPEX[i as usize] } else { f64::NAN }
 }
-fn recoverable_service(service: Option<f64>) -> Option<f64> { Some(min(service.unwrap_or(0.0), 0.0)) }
+pub fn recoverable_service(service: Option<f64>) -> Option<f64> { Some(min(service.unwrap_or(0.0), 0.0)) }
 /// managedOpexPsf
 pub fn managed_opex_psf(cls: &str, e: &Econ, systems_done: bool, service: Option<f64>) -> f64 {
     let ctrl_idx = match &e.opexIdx {
@@ -135,7 +144,7 @@ pub fn gross_tax_yr(rec: &ParcelRecord, h: &HoldView, e: &Econ) -> f64 {
 }
 
 /// recoveryFor: what a lease bills back of the opex and the tax.
-fn recovery_for(t: &Tenant, opex_now: f64, tax_now: f64) -> (f64, f64) {
+pub fn recovery_for(t: &Tenant, opex_now: f64, tax_now: f64) -> (f64, f64) {
     let kind = match t.recovery { Some(r) => r.as_str(), None => if t.net { "nnn" } else { "gross" } };
     if kind == "nnn" { return (t.sf.0 * opex_now, t.sf.0 * tax_now); }
     if kind == "gross" { return (0.0, 0.0); }

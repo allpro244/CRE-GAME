@@ -58,8 +58,8 @@ import { INDUSTRIES, INDUSTRY_IDS, TRADE_TO_INDUSTRY, type IndustryId } from "./
  *               transportation 9.8%. The grade still scales it (`GRADE`).
  * Leverage, floating share and spread stay the trade's (FINANCE_LIKE).
  */
-const SHED_RENT_PSF_2023 = 9.8;
-const SHED_MARGIN: Partial<Record<IndustryId, number>> = {
+export const SHED_RENT_PSF_2023 = 9.8;
+export const SHED_MARGIN: Partial<Record<IndustryId, number>> = {
   wholesale: 0.114, warehousing: 0.098, transportsup: 0.098, trucking: 0.156,
   food: 0.153, textiles: 0.115, apparel: 0.115,
 };
@@ -131,20 +131,20 @@ export interface TenantFin {
  * (S&P long-run, SBA): correlated draws at 0.033, 7.2% / 3.8% / 2.1%;
  * independent draws at 0.033, 0.6% / 0.1% / 0.1%; at 0.075, 4.7% / 0.8% / 0.2%.)
  */
-const Z_RHO = 0.985;
-const Z_SIG = 0.075;
+export const Z_RHO = 0.985;
+export const Z_SIG = 0.075;
 /**
  * ...and by covenant, because covenant is mostly size: an investment-grade
  * name sells to thousands of customers in several lines, a small unrated
  * shop to a handful. Sales volatility falls steeply with firm size (Comin &
  * Philippon 2005; Davis et al. 2006).
  */
-const Z_GRADE: Record<Credit, number> = { 2: 0.55, 1: 0.65, 0: 1 };
+export const Z_GRADE: Record<Credit, number> = { 2: 0.55, 1: 0.65, 0: 1 };
 
 /** Months of costs a tenant keeps in cash before it pays the surplus out. */
-const CASH_KEEP_M = 1.5;
+export const CASH_KEEP_M = 1.5;
 
-const GRADE: Record<Credit, { margin: number; lev: number; cashM: number; spread: number }> = {
+export const GRADE: Record<Credit, { margin: number; lev: number; cashM: number; spread: number }> = {
   2: { margin: 1.30, lev: 0.6, cashM: 4.0, spread: 0.010 },
   1: { margin: 1.00, lev: 1.0, cashM: 2.0, spread: 0.025 },
   0: { margin: 0.75, lev: 1.4, cashM: 0.8, spread: 0.045 },
@@ -444,11 +444,11 @@ export function tenantSqueeze(f: TenantFin): number {
 // ---------------------------------------------------------------------------
 
 /** Share of a commercial class's let space by covenant: investment grade, mid, weak (sf-weighted). */
-const STREET_GRADE_SF: Record<Credit, number> = { 2: 0.30, 1: 0.45, 0: 0.25 };
+export const STREET_GRADE_SF: Record<Credit, number> = { 2: 0.30, 1: 0.45, 0: 0.25 };
 
 export interface StreetCohort { t: Tenant; w: number }
 /** Representative tenants per trade and covenant on the street. */
-const STREET_PER_COHORT = 6;
+export const STREET_PER_COHORT = 6;
 
 function freshCohortTenant(e: Econ, k: string, sector: Tenant["sector"], credit: Credit, m: number): Tenant {
   const rent = Math.max(0.01, (e.inPlaceReal?.[k as "office"] ?? 1) * (e.cpi ?? 1));
@@ -486,8 +486,8 @@ export function tickStreetTenants(e: Econ, k: "office" | "retail" | "industrial"
     // Headcount follows the trade's own payroll month to month: a cohort is
     // the trade's tenants on this street, so it shrinks and grows with them.
     const emp = e.firmBooks?.[t.sector]?.emp ?? 1;
-    const prevEmp = (t as Tenant & { empRef?: number }).empRef ?? emp;
-    (t as Tenant & { empRef?: number }).empRef = emp;
+    const prevEmp = t.empRef ?? emp;
+    t.empRef = emp;
     t.staff = Math.max(0.4, Math.min(2.6, (t.staff ?? 1) * emp / Math.max(1e-6, prevEmp)));
     // The roll reprices toward market over an eight-year term, and the space
     // follows the headcount (a growing tenant takes more floor; the cohort's

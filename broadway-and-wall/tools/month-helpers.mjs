@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 if (!isMainThread && workerData?.monthHelper) {
   const E = await import(workerData.engine);
   parentPort.on("message", ({ id, recs, econ }) => {
-    const psf = E.landPricesFor(recs, econ);
+    const psf = (E.engineSwitch.landPrices ?? E.landPricesFor)(recs, econ);
     parentPort.postMessage({ id, psf }, [psf.buffer]);
   });
 }

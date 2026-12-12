@@ -246,7 +246,7 @@ export function settleSupplyDeliveries(
   }
   s.econ.deliveryQueue = still;
   // Ephemeral — clawbackSlippedDeliveries reads this after tickDevelopments.
-  (s.econ as { settledBbls?: string[] }).settledBbls = settledBbls;
+  s.econ.settledBbls = settledBbls;
   syncSupplyViews(s.econ, true);
   return delivered;
 }
@@ -260,8 +260,8 @@ export function settleSupplyDeliveries(
  * otherwise vacancy absorbs a building that is still a frame on the map.
  */
 export function clawbackSlippedDeliveries(s: GameState): void {
-  const settled = (s.econ as { settledBbls?: string[] }).settledBbls ?? [];
-  delete (s.econ as { settledBbls?: string[] }).settledBbls;
+  const settled = s.econ.settledBbls ?? [];
+  delete s.econ.settledBbls;
   if (!settled.length) return;
 
   let changed = false;

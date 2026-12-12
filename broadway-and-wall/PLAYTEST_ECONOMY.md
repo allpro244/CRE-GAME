@@ -325,3 +325,44 @@ Each is measured on the same 16 × 50-year runs; the numbers are in
   prices every lot's car park on the office cap; `market.ts` ~5609 draws a
   random cost-index step (fake six); `BASELINE.json`'s `rail.cap.*` count an
   11% / 3.4% clamp that no longer exists (office caps reach 14.8%).
+
+## Market rent: is the number everyone reads right? (2026-12-12, owner's question)
+
+The owner asked whether "market rent" carries too much weight. Tenants kept signing above it, but buyers discounted those rents as if they would not last. A building that lets above market should still trade near the class cap.
+
+**Measured, before the fix.** Probes are in `tools/playtest/`.
+
+- **Right on the class** (`market-rent-check`, 4 seeds, months 36-180). New leases sign at a median 0.95-1.05× the model's market rent (`value.ts useRentPsfYr`) in every class. Office swings more because it has few deals.
+- **Not right on the building** (`rent-components`, 2 seeds × 15 years, new leases only, log effective rent over the model):
+
+  | | between buildings | within a building (one deal's noise) | carry-over, 3 yrs | carry-over, 6 yrs |
+  |---|---|---|---|---|
+  | retail | sd 0.16-0.17 | 0.11-0.13 | 0.56-0.66 | 0.44 |
+  | office | 0.14-0.15 | 0.15-0.17 | 0.21-0.26 | 0.15-0.25 |
+  | industrial | 0.08 | 0.09 | 0.44-0.47 | 0.39-0.44 |
+
+  A building that lets above the model keeps letting above it. For shops, the gap between buildings is larger than one deal's noise.
+- **Some of it is walk-ins** (`foot-premium`). Tenants pay a shop's walk-ins (`tenantMarket.ts footFactor`), and the comps are normalised by them, but the building's market rent leaves them out. Walk-ins explain 30-50% of a shop's premium; the rest is also the building's own.
+- **The neighbours do not share it** (`rent-neighbours`, 2 seeds, month 120). The share of the premium common to a district is about 0. A block shares 0.06-0.26 on shops, about 0.1 on sheds and 0 on offices.
+- **What it cost** (`tape-cap`, 2 seeds × 8 years). Every value read the model's rent and reverted each lease to it at expiry. Shops traded 9-19% over the class cap and sheds about 15% over; flats sat at it (1.00-1.02×) and offices at or under (0.85-0.97×). Buyers' walk-aways ran 8-12% further under book on buildings letting more than 15% over the model.
+
+**The fix (`subjectRent.ts`).** The appraiser reads a building's market rent the way the Appraisal Institute describes: its own recent arm's-length leases are among its best comparables.
+- Each new lease (street or player; renewals excluded) moves a per-building, per-use read of the premium over the model. The weight is K = P/(P + R), with P the between-building spread and R one deal's noise, both measured above.
+- The read fades back to the model at the class's measured persistence.
+- Every value of a standing building reads `value.ts apprRentPsfYr`: the appraisal, the roll's benchmark, the buyers' stabilised income (`dealView` via `noiYr`), the lender's collateral, the lease-up gap and the leasing reserve.
+- Pro formas and schemes for new buildings read the model, and a read belongs to the building (year built and floor area), not the lot.
+- The tenants' side is unchanged: a firm values a suite on what it is worth to it.
+
+**Measured after, paired** (same city, same month, with and without the reads; `market-rent-check` PAIRED=1, 2 seeds, months 60 and 120):
+
+| building's lettings over the model | buyers' walk-away | book |
+|---|---|---|
+| under 0.95× | −4% to −14% | −4% to −6% |
+| 0.95-1.05× | ±1% | ±1% |
+| 1.05-1.15× | +1% to +3% | 0% to +2% |
+| over 1.15× | +1% to +7% | 0% to +5% |
+
+**Firms' own views of market rent (the owner asked).** The neighbour measurement says a firm that owns buildings nearby has almost no evidence about another building's rent beyond the model and that building's own leases, except shops on the same block. A firm-by-firm belief with nothing under it would be a dice roll. What is real, and is next:
+- the owner knows its own leases at once, while the street learns them through the comps with a reporting lag;
+- shops on the same block share part of their premium;
+- the firms' outlook (forecaster dispersion) already tilts their rent growth and exit cap.

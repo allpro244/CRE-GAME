@@ -1981,7 +1981,7 @@ function expectedLoss(l: Lender, c: LossClass): number {
 }
 
 /** For the Rust port (tools/rs-tables.mjs): the desks' constants, read where they are defined. */
-export const LENDERS_K = { KIND, LENDING_OPEX_PCT, TAX_RATE, WHOLESALE_SPREAD, RISK_WEIGHT, HURDLE };
+export const LENDERS_K = { KIND, LENDING_OPEX_PCT, TAX_RATE, WHOLESALE_SPREAD, RISK_WEIGHT, HURDLE, BOOK_SPREAD, NORMAL_NIM, OPEX_PCT, EQUITY_BETA, EQUITY_PREMIUM_PTS, LDR, LIQ_TARGET, RATE_PULL, STICKY, DE_NOVO_CAPITAL };
 
 /**
  * ONE DESK'S PRICE PARTS. Funding is measured against the market rate the

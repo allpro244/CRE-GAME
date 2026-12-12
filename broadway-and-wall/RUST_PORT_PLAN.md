@@ -529,6 +529,95 @@ the month much. So:
   null as absent, as every replay so far has; a stored null there is a NaN
   the TypeScript wrote, and the question is left for when it is met.
 
+- **The land price and the building's value on the typed state** (the PR
+  after): `land.rs` crosses the typed market and lot into the phase-1 land
+  kernel exactly as landRs.ts `landMarketRs` / `landRecRs` lay them out,
+  refusing what they refuse (a null, NaN or infinity in what crosses), so
+  value.ts `landPsfNow` and `landValue` need no TypeScript (reader `landAll`).
+  `value.rs` ports value.ts `noiYr` (a building's), `capRateFor`,
+  `locRiskPremium`, `incomeValueAsIs` (both lease adjustments: the street's
+  own roll and the in-place index), `leaseUpMarkAt` (an unowned record's),
+  `leaseUpWeight`, `landAppraisalFloor`, `assetValue`, `occupancy`,
+  `marketRentPsfYr`, `taxBorneShare` and proforma.ts `wreckCost` (reader
+  `valueAll`). The phase-1 kernel's own copies of some of these (on its own
+  market layout) are left as they are. A refused market or lot has no price
+  in Rust; no replay met one. One ambiguity carried from the typed state: a
+  per-class number stored as null and one stored as NaN both read as NaN,
+  where landRs.ts takes `filedAt`'s null as 0 and refuses a NaN; no replay
+  met either. This unblocks streetRolls.ts `syncStreetRolls` (leasing.ts
+  `streetLease` assesses the building), sim.ts `windDownFund` and the firms.
+  `street.rs` ports `syncStreetRolls` itself, with `syncFlats`, the firms'
+  identities (`ensureFirm`, `indOfTrade`, `lvlNow`, `rentSpw`,
+  `firmNeedNow`), `toSeekers`, `movePreleasedIn` and leasing.ts
+  `streetLease`, `minLettableSf`, `tenantExpensePsfYr` and the deposit; the
+  PREP pre-lets deliveries on letters of every shape, takes buildings off the
+  street and brings sold ones back with their books. Not ported:
+  `growOpeningStreet`, which runs only when the town is founded. A lease
+  field that is NaN (a jittered letter with no rent) is kept as the
+  TypeScript keeps it, not dropped.
+
+- **The banks' month** (the PR after): `lenders.rs` ports lenders.ts
+  `tickLenders` whole:
+  - the debt markets shutting and reopening (debt.ts `windowOpen`,
+    `underwritingStandards`);
+  - the receiver's payouts (`tickReceivership`);
+  - every desk's named book, counted from loanbook.ts `cityLoanBook` and
+    `deskTotals`, and the tape of new lending;
+  - the panic after a failure;
+  - the deposit market (`tickDeposits`, `bankFunding`);
+  - each desk's statement, losses (`trackLosses`, `expectedLoss`), capital,
+    parent and dividend, and its appetite;
+  - closure by each charter's rule, with `maybeRaiseInsurance`,
+    `repudiateCommitments`, the failure's cause and types.ts `raiseAlert`;
+  - the reopening;
+  - `priceDesks` and the credit window.
+
+  The PREP fails, reopens and recapitalises desks, unprices deposits, starts
+  panics, and puts the town's loans in default, on watch and on the tape.
+
+  Not ported, because no state the game makes needs them:
+  - `seizeDeposits` changes nothing while the operating account sits inside
+    the insurance limit (`cashSplit`);
+  - `initLenders` runs only for a state with no lenders.
+
+- **The desks' quotes on the street** (the PR after): `quote.rs` ports
+  debt.ts `quote` as a borrower who is not the player gets it (no standing,
+  no file, no concentration, no hold size). It comes with:
+  - the products (`PRODUCTS`, generated as rows) and pricing.ts `lossClassOf`;
+  - the risk model: `deskRiskView` with the land tape, the balloon loss
+    curve, `deskAdvance` and its reference loss, `loanEl`;
+  - `statedLtv`, `productSpread`, `requiredDscr`, `loanMin`, `sizeRest`
+    with its repricing passes, and `windowOpen`;
+  - amortize.ts `monthlyPayment`;
+  - rivalDebt.ts `deskQuotes`;
+  - the contest: `matchedRate`, `noteShutOut`, `noteCompetition`.
+
+  It is proved by the reader `quotesAll`. Every replayed state quotes a grid
+  of buildings (three values, five yields including none and a loss, five
+  classes and none, three conditions, with and without a plan's value). A
+  contest is settled on each grid point, and each sheet's spread, advance,
+  coverage and least loan are read. The PREP moves the desks' appetite and
+  records, the town's own tape, the outlook and the window.
+
+- **The building's own rent** (rides with the quotes, because main brought it
+  while they were in review): subjectRent.ts `subjectRentMult` and value.ts
+  `apprRentPsfYr` in `rent.rs`, read where TypeScript reads them: a standing
+  building's `noiYr`, the street roll's market and the in-place gap in
+  `incomeValueAsIs`, and the leasing commission in `leaseUpMarkAt`. The PREP
+  writes reads on hundreds of buildings (some on an older building on the
+  lot, some months old). A mutation in the read (×1.001 on its premium) is
+  caught by `valueAll`. `noteStreetSubjectRents`, the month step that writes
+  the reads, is not ported yet.
+
+  The TypeScript remembers `deskAdvance`, its reference loss and the land
+  tape's read on their full inputs; Rust works them out each time. That is
+  the same answer and costs nothing to keep until the month runs in Rust.
+
+  This is what the private owners' mortgages (`tickStreetLoans`) and the
+  firms' borrowing need next. Not yet ported: the player's quote (standing,
+  file, concentration, hold size, guarantor) and rivalDebt.ts `shopLoan` /
+  `pickDesk` (room by borrower).
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

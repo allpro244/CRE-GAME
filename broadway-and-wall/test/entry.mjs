@@ -24,6 +24,8 @@ export const MODULES = [
   "beliefs",
   // tenantMarket: landlords price their own space, tenants shop (ONE_ECONOMY_PLAN.md step 4).
   "tenantMarket",
+  // subjectRent: each building's own rent, read from its new leases (2026-12-12)
+  "subjectRent",
   "sim", "leasing", "actions", "credit", "value", "dev", "debt", "demand",
   "invariants", "rivals", "sponsor", "mix", "acquire", "comps", "propmarket", "market",
   "zoning", "lotcode", "lotsplit", "lotsplitGeom", "products", "homeprice", "lenders", "proforma", "yourStudy", "workout", "portfolio", "portfoliosale", "auction", "notes",

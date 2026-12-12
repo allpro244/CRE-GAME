@@ -10,7 +10,7 @@
 // their declared order, a JavaScript object in the order they were set).
 //
 //   node tools/engine-rs.mjs --typed-state <dir>
-//   node test/rs-step.mjs --typed <dir> [--months 12] [--seeds 550991,12007] [--steps tickOilPrice,...] [--fuzz 8]
+//   node test/rs-step.mjs --typed <dir> [--months 12] [--seeds 550991,12007] [--steps tickOilPrice,...] [--skip ...] [--fuzz 8]
 //
 // --fuzz N: a real game's early months leave most branches unexercised (no
 // oil shock yet, no loss year), so each state is also replayed N more times
@@ -75,6 +75,36 @@ const ALL = {
   tickLetEdges: (s) => E.tickLetEdges(s),
   tickStreetFlats: (s) => E.tickStreetFlats(s, parcels),
   tickFund: (s) => E.tickFund(s),
+  syncStreetRolls: (s) => E.syncStreetRolls(s, parcels, Object.keys(parcels)),
+  tickLenders: (s) => E.tickLenders(s),
+  // the street's quotes on a grid of buildings (mod.rs QUOTE_VALUES / QUOTE_YIELDS), and each sheet's spread, advance,
+  // coverage and least loan
+  quotesAll: (s) => {
+    const v = [];
+    const klasses = [undefined, "office", "retail", "multifamily", "industrial", "land"], conds = ["standard", "worn", undefined];
+    for (const value of [2.5e6, 1.2e7, 6e7]) for (const y of [0, -0.02, 0.045, 0.08, 0.12]) klasses.forEach((k, ki) => conds.forEach((c, ci) => {
+      const stab = (ki + ci) % 2 === 1 ? { value: value * 1.25 } : undefined;
+      const qs = E.deskQuotes(s, value, value * y, { klass: k, stab, condition: c });
+      v.push(qs.length);
+      for (const q of qs) v.push(q.principal, q.ratePct, q.termM, E.PRODUCTS.findIndex((p) => p.id === q.product));
+      // ...and a contest on it: some desks short of room, the cheapest wins at the runner-up's price
+      if (qs.length) {
+        const amount = qs[0].principal * 0.9;
+        const cs = qs.map((q, i) => ({ ...q, ...(i % 3 === 1 ? { room: q.principal * 0.5 } : i % 3 === 2 ? {} : { room: q.principal * 2 }) }));
+        const rate = E.matchedRate(s, cs[0], cs, amount, value, k);
+        v.push(rate);
+        E.noteCompetition(s, { ...cs[0], ratePct: rate }, cs, amount, value, k);
+      }
+    }));
+    for (const p of E.PRODUCTS) {
+      for (const k of klasses) {
+        v.push(E.productSpread(s, p, { klass: k }), E.productSpread(s, p, { ltv: 0.6, klass: k }), E.statedLtv(s, p, k, "worn", true).ltv,
+          E.quote(s, p, 1.5e7, 1.5e7 * 0.065, k, true, { value: 2e7 }, "standard").principal);
+      }
+      v.push(E.requiredDscr(s, p, "worn"), E.loanMin(s, p), E.windowOpen(s, p) ? 1 : 0);
+    }
+    return v;
+  },
   tickTrustNote: (s) => E.tickTrustNote(s),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // not a step: the desks' price law (pricing.ts, lenders.ts deskPricing / deskPxOf), the sponsor's record and the line's coupon
@@ -99,8 +129,19 @@ const ALL = {
     return v;
   }),
 };
+// every lot's land price and value (value.ts landPsfNow, landValue)
+ALL.landAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b)).filter((r) => r).flatMap((r) => [E.landPsfNow(r, s.econ), E.landValue(r, s.econ)]);
+// every building's cap, income and value (value.ts assetValue and its parts)
+ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b)).filter((r) => r).flatMap((r) => {
+  const e = s.econ, built = r.class !== "land" && !!r.bldgArea;
+  return [
+    ...(built ? [E.capRateFor(r, e, "standard"), E.capRateFor(r, e, "worn", 0.55), E.noiYr(r, e, "standard", false), E.noiYr(r, e, "good", true, 0.8),
+      E.incomeValueAsIs(r, e, "standard"), E.occupancy(r, e), E.taxBorneShare(r)] : []),
+    E.assetValue(r, e, "standard"), E.assetValue(r, e, "worn", 0.55),
+  ];
+});
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll"]);
+const READERS = new Set(["resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -111,7 +152,7 @@ function editTa(o, k, f) {
   o[k] = replacer(k, a);
 }
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
-const moved = {}, cover = {}, threw = {}, ran = {};
+const moved = {}, cover = {}, threw = {}, ran = {}, spent = {};
 const PREP = {
   // a town with its record written on: buildings delivered (some anchored, on the player's deeds), sites
   // assembled, land repriced, blocks drifted, districts rezoned, variances, landmarks, specs
@@ -232,6 +273,31 @@ const PREP = {
     if (rand() < 0.2 && e.nat) e.nat.creditNat = rand();
     if (rand() < 0.3) e.indexRate += 1;
   },
+  // the banks' month on books of every shape: desks failing (capital gone, critical for a quarter, an insurer under its
+  // control level), reopening, opening their books by name, deposits not yet priced, a panic, the parents' calls, the
+  // receiver's payouts, the debt markets shutting and reopening, the credit window moving, the town's loans in default
+  tickLenders: (x) => { prepLenders(x); prepSubject(x); },
+  // the quotes on desks of every appetite and record, a town with a tape of its own (local vol and drift, a land
+  // index), an outlook and a window that move the standards, a scale for the least loan
+  quotesAll: (x) => {
+    prepSubject(x);
+    const e = x.econ, pick = (a) => a[Math.floor(rand() * a.length)];
+    for (const l of x.lenders ?? []) {
+      if (rand() < 0.15) l.failedM = x.month - 1;
+      if (rand() < 0.4) l.appetite = rand() * 1.15;
+      if (rand() < 0.3) { l.balEw = { income: rand() * 1e8, construction: rand() * 1e7, land: rand() * 1e6 }; l.lossEw = { income: rand() * 2e6, construction: rand() * 1e6, land: rand() * 1e5 }; }
+    }
+    if (rand() < 0.5) delete e.deskPx;
+    if (rand() < 0.5) { e.landSigma = {}; e.landDrift = {}; for (const k of ["office", "retail", "multifamily", "industrial"]) { if (rand() < 0.8) e.landSigma[k] = rand() * 0.2; if (rand() < 0.8) e.landDrift[k] = rand() * 0.1 - 0.04; } }
+    if (rand() < 0.5 && e.history?.length) { const n = 40 + Math.floor(rand() * 100); const h0 = e.history[0]; e.history = Array.from({ length: n }, (_, i) => ({ ...h0, landIdx: Math.exp(0.002 * i + 0.05 * Math.sin(i / 5)) * (rand() < 0.03 ? 0 : 1) })); }
+    if (rand() < 0.3 && e.nat) e.nat.inflExp = rand() * 0.06;
+    if (rand() < 0.3) e.creditIdxMean = 0.7 + rand() * 0.5;
+    if (rand() < 0.3) x.bankApp = rand() * 1.15;
+    if (rand() < 0.3) x.loanScale = 0.3 + rand() * 3;
+    if (rand() < 0.3) for (const k of Object.keys(e.capRate)) e.capRate[k] *= 0.6 + rand() * 0.8;
+    if (rand() < 0.2) e.capRate[pick(Object.keys(e.capRate))] = 0;
+    if (rand() < 0.3 && e.nat) e.nat.creditNat = rand();
+  },
   // a fund at every stage of its life (the pace review, its last two years, extension, default)
   tickFund: (x) => prepFund(x),
   tickTrustNote: (x) => prepFund(x),
@@ -244,6 +310,63 @@ const PREP = {
     else if (r < 0.6) for (const b of Object.values(e.bands ?? {})) for (const k of ["stock", "occ", "rent"]) b[k] = b[k].map((v) => v * (0.5 + rand()));
     else { delete e.streetRolls; delete e.flatRolls; if (rand() < 0.5) delete e.streetVac; }
     if (rand() < 0.3) e.m = x.month - 12;
+  },
+  // land: a town rebuilt and rezoned, the market's land reads moved or missing (comps, queues, the desk, an abatement)
+  landAll: (x) => { prepLots(x); prepMarket(x); prepSubject(x); },
+  // value: the same, and the income approach's branches: no street rolls (the in-place index), no grid, no risk table,
+  // no input indices, a levy, a clock months off the deeds' (new buildings in lease-up)
+  valueAll: (x) => {
+    prepLots(x); prepMarket(x); prepSubject(x);
+    const e = x.econ;
+    if (rand() < 0.4) { delete e.streetRolls; if (rand() < 0.5) delete e.flatRolls; }
+    if (rand() < 0.5 && e.rentIdx) e.inPlaceReal = Object.fromEntries(Object.entries(e.rentIdx).map(([k, v]) => [k, v * (0.6 + 0.8 * rand())]));
+    if (rand() < 0.3) delete e.capFit;
+    if (rand() < 0.3) delete e.locRisk;
+    if (rand() < 0.2) delete e.opexIdx;
+    if (rand() < 0.4) e.taxMult = 0.7 + rand() * 0.8;
+    if (rand() < 0.3) e.m = x.month + Math.floor(rand() * 60) - 30;
+  },
+  // the street's sync: deliveries (some pre-let, on letters of every shape), buildings knocked down or bought by the
+  // player (their firms go looking; a seeker held over there goes too), buildings the player sold (their tenants, book
+  // and suites in make-ready come back), the player's own book carried forward
+  syncStreetRolls: (x) => {
+    prepLots(x); prepSubject(x);
+    const e = x.econ, rolls = e.streetRolls ?? {}, keys = Object.keys(rolls);
+    const pickRoll = () => keys[Math.floor(rand() * keys.length)];
+    const sectors = ["finance", "law", "tech", "food", "logistics"], uses = ["office", "retail", "industrial", "multifamily"];
+    for (const [b, d] of Object.entries(x.built ?? {})) {
+      if (rolls[b] || rand() < 0.3 || d.class === "land") continue;
+      delete rolls[b];
+      const n = 1 + Math.floor(rand() * 3);
+      (e.preleased ??= {})[b] = Array.from({ length: n }, (_, i) => {
+        const use = rand() < 0.3 ? uses[Math.floor(rand() * 4)] : (d.mix ? "office" : d.class);
+        const loi = { id: i + 1, bbl: b, kind: "prelease", name: `Pre ${b} ${i}`, sector: sectors[i % 5], credit: i % 3,
+          sf: Math.round(500 + rand() * 40000), rentPsf: 10 + rand() * 60, termM: 36 + Math.floor(rand() * 120), tiPsf: 0,
+          freeM: rand() < 0.4 ? 0 : Math.floor(rand() * 10), net: false, expiresM: x.month + 6,
+          ...(rand() < 0.3 ? { use } : {}), ...(rand() < 0.4 ? { bumpPct: rand() * 4 } : {}) };
+        return { sf: loi.sf, use, discount: 0, name: loi.name, ...(rand() < 0.85 ? { loi } : {}) };
+      });
+    }
+    // a building the player bought (it leaves the street) and one it sold (it comes back with its tenants and book)
+    for (let i = 0; i < 4 && keys.length; i++) {
+      const b = pickRoll();
+      if (!rolls[b]) continue;
+      if (i % 2 === 0) {
+        (x.holdings ??= {})[b] = { ...structuredClone(Object.values(x.holdings ?? {})[0] ?? {}), tenants: rolls[b].t.slice(0, 1) };
+        if (!Object.keys(x.holdings[b]).includes("condition")) delete x.holdings[b];
+      } else {
+        (e.heldTenants ??= {})[b] = structuredClone(rolls[b].t);
+        if (rand() < 0.7) (e.heldBooks ??= {})[b] = { ...(rolls[b].ask ? { ask: rolls[b].ask } : {}), vac: { office: x.month - 5 }, vsf: { office: 1200 },
+          ...(rand() < 0.6 ? { ready: [{ use: "office", sf: 900, readyM: x.month + 2 }, { sf: 400, readyM: x.month - 1 }, { sf: 300, readyM: x.month + 4 }] } : {}) };
+        delete rolls[b];
+      }
+    }
+    // seekers held over in buildings that may leave the street
+    for (const k of (e.seekers ?? []).slice(0, 12)) if (rand() < 0.5) k.from = Object.keys(x.built ?? {})[0] ?? pickRoll();
+    // a flats block the player sold
+    for (const b of Object.keys(e.flatRolls ?? {}).slice(0, 3)) if (rand() < 0.5) { delete e.flatRolls[b]; (e.heldFlats ??= {})[b] = rand(); }
+    if (rand() < 0.3) { e.spaceLvl = { office: 0.8 + rand() * 0.4 }; if (rand() < 0.5) delete e.spaceLvl0; }
+    if (rand() < 0.3) delete e.spwRent0;
   },
   stepCredit: (x) => { delete x.lenders; },
   // any phase of the cycle, with or without a rumour heard (derivePhase)
@@ -592,6 +715,118 @@ function prepMinds(x) {
     if (rand() < 0.2) f.classes = ["office", "retail"];
   }
 }
+/** The land market moved: its index and seed weight, a district's comps, a class's queue and sigma, the construction desk, an abatement. */
+/** Buildings that have signed new leases: their own rent reads (subjectRent.ts), on this building or an old one on the lot, fresh or months old. */
+function prepSubject(x) {
+  const e = x.econ, keys = Object.keys(parcels), uses = ["office", "retail", "industrial", "multifamily"];
+  const sr = (e.subjRent ??= {});
+  for (let i = 0; i < 400; i++) {
+    const b = keys[Math.floor(rand() * keys.length)], d = x.built?.[b] ?? parcels[b];
+    if (!d || !(d.bldgArea > 0)) continue;
+    const by = (sr[b] ??= {});
+    for (const k of uses) {
+      if (rand() < 0.5) continue;
+      by[k] = { y: +((rand() - 0.5) * 0.6).toFixed(5), P: +(0.005 + rand() * 0.02).toFixed(6), m: (x.month ?? 0) - Math.floor(rand() * 48) + (rand() < 0.1 ? 5 : 0),
+        yb: rand() < 0.85 ? d.yearBuilt : d.yearBuilt - 10, a: rand() < 0.9 ? Math.round(d.bldgArea) : Math.round(d.bldgArea) + 1 };
+    }
+  }
+}
+function prepLenders(x) {
+  const e = x.econ, m = x.month, ls = x.lenders ?? [], pick = (a) => a[Math.floor(rand() * a.length)];
+  const names = ls.map((l) => l.name);
+  for (const l of ls) {
+    const r = rand();
+    if (r < 0.15) l.capital *= rand() * 0.3 - 0.1;
+    else if (r < 0.25) { l.capital = l.book * 0.015; if (rand() < 0.5) l.criticalM = m - 3 - Math.floor(rand() * 3); if (rand() < 0.5) x.bankId = l.id; }
+    else if (r < 0.35) l.capital *= 2 + rand() * 3;
+    else if (r < 0.45) { l.failedM = m - Math.floor(rand() * 30); if (rand() < 0.6) l.reopenM = Math.floor(rand() * 20); if (rand() < 0.5) l.namedOnly = true; else delete l.namedOnly; }
+    if (rand() < 0.3) delete l.namedOnly;
+    if (rand() < 0.4) l.lossM = { income: rand() * 2e6, ...(rand() < 0.5 ? { construction: rand() * 1e6 } : {}), ...(rand() < 0.3 ? { junior: rand() * 1e5 } : {}) };
+    if (rand() < 0.2) delete l.fundCost;
+    if (rand() < 0.2) delete l.bookYield;
+    if (rand() < 0.3) { delete l.balEw; if (rand() < 0.5) delete l.lossEw; }
+    if (l.dep) {
+      if (rand() < 0.2) delete l.dep.rate;
+      else if (rand() < 0.4) { l.dep.hist = Array.from({ length: 13 }, () => Math.round(l.dep.total * (0.6 + rand() * 0.8))); l.dep.flowYr = rand() * 0.4 - 0.25; }
+    }
+    if (rand() < 0.3) l.parentCall = rand() * 2e7;
+    if (rand() < 0.3 && l.pitchNoted !== undefined) l.pitchNoted += rand() - 0.5;
+    if (rand() < 0.2) delete l.pitchNoted;
+    if (rand() < 0.3) l.shutNoted = true;
+    if (rand() < 0.3) l.incYr = { interest: rand() * 1e6, funding: rand() * 5e5, losses: rand() * 3e5, opex: rand() * 1e5, tax: 0, ...(rand() < 0.5 ? { writeOffs: rand() * 1e5 } : {}) };
+    if (rand() < 0.3) l.incPrevYr = { interest: rand() * 1e7, funding: rand() * 5e6, losses: rand() * 3e6, opex: rand() * 1e6, tax: 0, netIncome: 0, dividends: 0, chargeOffs: rand() * 1e6, ...(rand() < 0.5 ? { writeOffs: rand() * 1e5 } : {}) };
+    if (rand() < 0.3) l.chargeOffsYr = rand() * 3e6;
+    if (rand() < 0.2) l.capHist = Array.from({ length: 200 }, () => rand() * 0.2);
+    if (rand() < 0.3) l.lossWhy = 1;
+  }
+  if (rand() < 0.4) (x.bankFails ??= []).push({ lender: pick(names), kind: "bank", m: m - 10, book: 1e8, delinq: 0.1, yours: 0 });
+  if (rand() < 0.3) x.bankFails = Array.from({ length: 60 }, (_, i) => ({ lender: pick(names), kind: "bank", m: m - i, book: 1e8, delinq: 0.1, yours: 0, ...(rand() < 0.5 ? { reopenedM: m - 1 } : {}) }));
+  if (rand() < 0.5) x.receivership = [
+    { from: pick(names), amount: rand() * 3e6, payM: m - Math.floor(rand() * 3), seizedM: m - 20, lost: 1e5 },
+    { from: pick(names), amount: rand() * 9e5, payM: m + 4 },
+    { from: pick(names), amount: rand() * 5e5, payM: m, ...(rand() < 0.5 ? { seizedM: m - 12 } : {}) },
+  ];
+  if (rand() < 0.4) x.loanCompete = rand() < 0.5 ? {} : { [pick(names)]: { n: 3, sole: 1, gapSum: 0.4, marginSum: 0.9 } };
+  if (rand() < 0.3) e.debtShut = rand() < 0.5;
+  if (e.nat && rand() < 0.4) e.nat.creditNat = rand() * 1.2;
+  if (e.nat && rand() < 0.3) e.nat.recM = rand() < 0.5 ? 3 : 0;
+  if (rand() < 0.3) e.panic = { leftM: 3, force: rand() * 1.5 };
+  if (rand() < 0.4) x.creditNoted = e.creditIdx + rand() * 0.4 - 0.2; else if (rand() < 0.3) delete x.creditNoted;
+  if (rand() < 0.3) x.bankApp = rand() * 1.2; else if (rand() < 0.2) delete x.bankApp;
+  if (rand() < 0.3) x.depositCover = rand() < 0.5 ? 2.5 : 1; else if (rand() < 0.3) delete x.depositCover;
+  if (rand() < 0.3) { const b = ls.filter((l) => l.kind === "bank"); if (b.length) x.bankId = pick(b).id; }
+  if (rand() < 0.3) x.alerts = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, q: m, kind: "swan", tone: "bad", title: "t", body: "b" }));
+  // the town's loans: in default, on watch, held by a firm, floating; the firms' lines; the cranes' desks
+  for (const c of Object.values(x.cityLoans ?? {})) {
+    const r = rand();
+    if (r < 0.2) c.status = "workout"; else if (r < 0.35) c.status = "watch";
+    if (rand() < 0.1) c.heldBy = "r1";
+    if (rand() < 0.2) { c.spread = 2 + rand(); c.cap = { strike: 9, expiresM: m + 24 }; }
+    if (rand() < 0.2) c.originM = m - 1;
+    if (rand() < 0.2 && names.length) c.lender = pick(names);
+  }
+  for (const c of Object.values(x.streetLoans ?? {})) {
+    if (rand() < 0.15) c.status = pick(["watch", "default"]);
+    if (rand() < 0.2) c.originM = m - 1;
+    if (rand() < 0.1 && names.length) c.lender = pick(names);
+  }
+  for (const r of x.rivals ?? []) {
+    if (rand() < 0.4 && names.length) { r.lineBal = rand() * 2e7; r.lineBank = pick(names); r.stressMs = Math.floor(rand() * 5); }
+  }
+  for (const j of x.cityJobs ?? []) {
+    if (rand() < 0.3 && names.length) j.lender = pick(names);
+    if (rand() < 0.1) j.orphaned = true;
+    if (rand() < 0.1) delete j.repudiatedM;
+  }
+  for (const d of Object.values(x.developments ?? {})) {
+    if (rand() < 0.5 && names.length) d.lender = pick(names);
+    if (rand() < 0.3) delete d.repudiatedM;
+    if (rand() < 0.3) d.bbl = "0" + d.bbl;   // a job on a deed the player does not hold
+  }
+  // the player's own bank, critical for a quarter with its capital not yet gone (the acquirer takes every deposit),
+  // its construction loans on jobs the player does not hold
+  const own = ls.find((l) => l.kind === "bank" && !E.parentOf(l.name) && l.namedBook > 0);
+  if (own && rand() < 0.3) {
+    Object.assign(own, { namedOnly: true, capital: own.namedBook * 0.01, criticalM: m - 5 });
+    delete own.failedM; delete own.parentCall;
+    x.bankId = own.id;
+    for (const d of Object.values(x.developments ?? {})) { d.lender = own.name; delete d.repudiatedM; if (rand() < 0.5) d.bbl = "0" + d.bbl; }
+  }
+  for (const h of Object.values(x.holdings ?? {})) {
+    if (h.loan && rand() < 0.3) { h.loan.arrearsMs = 1; if (rand() < 0.5) (x.workouts ??= {})[h.bbl] = { bbl: h.bbl, lender: h.loan.holder ?? "First Harbor Bank", startM: m - 1, stage: pick(["notice", "foreclosure", "forbearance"]), cause: pick(["arrears", "balloon", "covenant"]), cure: 1e5, decideM: m + 2, asks: 0, missedMs: 1 }; }
+  }
+}
+function prepMarket(x) {
+  const e = x.econ, r = rand();
+  if (r < 0.2) e.landIdx *= 0.6 + rand() * 0.8;
+  else if (r < 0.4) { for (const c of Object.values(e.landComps ?? {})) { c.r *= 0.7 + rand() * 0.6; c.w *= rand() * 2; } }
+  else if (r < 0.5) delete e.landComps;
+  else if (r < 0.6) { delete e.landQueue; delete e.landSigma; }
+  else if (r < 0.7) { e.landSeedW = rand() * 3; e.locIdxDevP90 = 0.5 + rand(); }
+  else if (r < 0.8 && e.gov?.policy) e.gov.policy.abate = { pct: rand() * 0.8, years: 1 + Math.floor(rand() * 15) };
+  if (rand() < 0.3) for (const k of Object.keys(e.rentIdx ?? {})) e.rentIdx[k] *= 0.6 + rand() * 0.8;
+  if (rand() < 0.2) e.costIdx *= 0.8 + rand() * 0.5;
+}
 function prepLots(x) {
   const keys = Object.keys(parcels), pick = () => keys[Math.floor(rand() * keys.length)];
   const cls = ["office", "retail", "multifamily", "industrial", "land"];
@@ -639,7 +874,9 @@ function prepLots(x) {
     }
   }
 }
-const STEPS = arg("--steps", Object.keys(ALL).join(",")).split(",");
+// --skip a,b: every step but these (CI replays the whole-town readers, which cost ~6x a step, on fewer states)
+const SKIP = new Set(arg("--skip", "").split(",").filter(Boolean));
+const STEPS = arg("--steps", Object.keys(ALL).join(",")).split(",").filter((k) => !SKIP.has(k));
 const FUZZ = Number(arg("--fuzz", 8));
 let lcg = 0x2545f491;
 const rand = () => ((lcg = (Math.imul(lcg, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -731,6 +968,7 @@ for (const seed of SEEDS) {
       text = JSON.stringify(x);
     }
     for (const step of STEPS) {
+      const t0 = performance.now();
       let text1 = text;
       if (f > 0 && PREP[step] && f % 2 === 1) { const x = JSON.parse(text); PREP[step](x); text1 = JSON.stringify(x); }
       const ts = JSON.parse(text1, reviver);
@@ -750,6 +988,7 @@ for (const seed of SEEDS) {
       // ...and what the step returned, where it returns something
       if (ret !== undefined || gotRet !== undefined) diff(ret === undefined ? null : JSON.parse(JSON.stringify(ret)), gotRet === undefined ? null : JSON.parse(gotRet), "return", out);
       checked++; ran[step] = (ran[step] ?? 0) + 1;
+      spent[step] = (spent[step] ?? 0) + performance.now() - t0;
       if (READERS.has(step)) {
         (retSeen[step] ??= new Set()).add(gotRet);
         // RS_COVER=1: which of a reader's rarer fields its answers carried
@@ -764,7 +1003,7 @@ for (const seed of SEEDS) {
 if (process.env.RS_COVER) for (const [k, n] of Object.entries(cover).sort()) console.log(`      cover ${k}: ${n}`);
 // a step that never moved a state was never tested
 for (const step of STEPS) {
-  console.log(`      ${step}: moved the state in ${moved[step] ?? 0} of ${ran[step] ?? 0} replays${threw[step] ? ` (${threw[step]} jittered states refused by the TypeScript, not replayed)` : ""}`);
+  console.log(`      ${step}: moved the state in ${moved[step] ?? 0} of ${ran[step] ?? 0} replays${threw[step] ? ` (${threw[step]} jittered states refused by the TypeScript, not replayed)` : ""}, ${((spent[step] ?? 0) / 1000).toFixed(1)} s`);
   if (READERS.has(step)) { const k = retSeen[step]?.size ?? 0; console.log(`      ${step}: ${k} different answers`); if (k < 2) { console.error(`FAIL  ${step} gave one answer on every state: the replay proves nothing about it`); bad++; } continue; }
   if (!moved[step]) { console.error(`FAIL  ${step} never moved a state: the replay proves nothing about it`); bad++; }
 }

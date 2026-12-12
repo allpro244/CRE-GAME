@@ -196,6 +196,8 @@ export function SettingsPage() {
   const setHoverCard = useStore((s) => s.setHoverCard);
   const [sound, setSound] = useState(soundOn());
   const setPopupsOff = useStore((s) => s.setPopupsOff);
+  const letterPopups = useStore((s) => s.letterPopups);
+  const setLetterPopups = useStore((s) => s.setLetterPopups);
   const alertsOff = useStore((s) => s.alertsOff);
   const mutedAlerts = useStore((s) => s.mutedAlerts);
   const muteAlertKind = useStore((s) => s.muteAlertKind);
@@ -256,6 +258,12 @@ export function SettingsPage() {
           + "Off, they wait on Deals (watch the badge) and on the property desk — not on Portfolio, which only shows that a deed is listed. "
           + "Turn this off to simulate long stretches. Bid lists on your sales, portfolio indications and a ground tenant's default "
           + "are stop-everything cards — the switch below governs those."}
+      />
+      <Toggle
+        on={letterPopups}
+        set={setLetterPopups}
+        label="Letters as pop-ups"
+        detail="Off, letters of intent and renewals wait on the docket, which signs, counters and declines on the row; offers on your buildings still take the screen. On, letters take the screen as they arrive."
       />
       <Toggle
         on={!alertsOff}

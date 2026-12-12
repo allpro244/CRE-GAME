@@ -709,7 +709,7 @@ function offerWantsAnswer(o: { contract?: boolean; held?: boolean } | undefined)
   return !!o && !(o.contract && !o.held);
 }
 
-function decisionAwake(g: ReturnType<typeof useStore.getState>["game"], popupsOff: boolean): boolean {
+function decisionAwake(g: ReturnType<typeof useStore.getState>["game"], popupsOff: boolean, letterPopups: boolean): boolean {
   if (!g || g.gameOver || popupsOff) return false;
   // Somebody ringing about deeds you never put up is an opportunity: it waits
   // on Portfolio unless the player asked for opportunities to interrupt.
@@ -717,7 +717,8 @@ function decisionAwake(g: ReturnType<typeof useStore.getState>["game"], popupsOf
   if (g.portfolioSale?.bids?.[0] && (opp || !g.portfolioSale.unsolicited)) return true;
   // Auto-lease letters stay quiet (only a referred major lease comes up).
   // Ground-leased fees never wake the modal — the lessee is the landlord.
-  if (g.lois.some((l) => loiNeedsPrincipal(g, l))) return true;
+  // Letters wait on the docket unless the player asked for them as pop-ups (playtest F3).
+  if (letterPopups && g.lois.some((l) => loiNeedsPrincipal(g, l))) return true;
   for (const h of Object.values(g.holdings)) {
     if (offerWantsAnswer(h.sale?.offer) && (opp || !h.sale!.unsolicited)) return true;
     // Live bids only — a best-and-final where everyone walked left bids.length
@@ -739,7 +740,7 @@ export function DecisionModal() {
      of. Up here the set outlives both, because this component is mounted for
      the life of the run whether or not it draws anything. */
   const [deferred, setDeferred] = useState<Set<number | string>>(new Set());
-  const awake = useStore((s) => decisionAwake(s.game, s.popupsOff));
+  const awake = useStore((s) => decisionAwake(s.game, s.popupsOff, s.letterPopups));
   if (!awake && !outcome) return null;
   if (outcome) {
     return (
@@ -894,8 +895,9 @@ function DecisionBody({
 
   // Only letters the principal still owns interrupt — covered / leased-fee paper is quiet.
   // a tenant touring the market with your counter has nothing for you to decide until it answers
+  const letterPopups = useStore.getState().letterPopups;
   const loiOnDesk = (l: (typeof game.lois)[number]) =>
-    !deferred.has(l.id) && l.awaitM === undefined && loiNeedsPrincipal(game, l);
+    letterPopups && !deferred.has(l.id) && l.awaitM === undefined && loiNeedsPrincipal(game, l);
   const loi = game.lois.find(loiOnDesk);
   const offerBbl = deferred.has(-1) ? undefined : Object.keys(game.holdings).find((b) => offerWantsAnswer(game.holdings[b].sale?.offer));
   if (!loi && !offerBbl) return null;
@@ -939,7 +941,10 @@ function DecisionBody({
       // "Passed.", and a blocking card titled "Their answer" over the word
       // "Passed." read as the tenant walking. Only acceptances (and errors)
       // earn the answer card.
-      if (r.msg && !(a === "decline" && r.ok)) setOutcome({ text: r.msg, ok: r.ok });
+      // A signed lease is news, not a decision: a toast, not a card with an
+      // OK button (playtest F3). A failure still takes the card.
+      // (the store's respondLoi has already toasted it).
+      if (r.msg && !r.ok) setOutcome({ text: r.msg, ok: r.ok });
     };
     const isFinal = loi.stage === "countered";
     // FAR UNDER MARKET (playtest M5): the letter follows the building's ask,

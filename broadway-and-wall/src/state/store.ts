@@ -268,6 +268,14 @@ interface AppState {
    */
   popupsOff: boolean;
   setPopupsOff: (v: boolean) => void;
+  /**
+   * LETTERS AS POP-UPS (playtest F3). Off by default: a letter of intent or a
+   * renewal waits on the docket, which carries Sign / Counter / Decline on its
+   * row, and the screen is kept for the owner's decisions (an offer on a deed,
+   * a swan, the Fed). On, letters take the screen as they used to.
+   */
+  letterPopups: boolean;
+  setLetterPopups: (v: boolean) => void;
   /** The hover card on the map (a building's numbers under the pointer). A browser preference, on by default. */
   hoverCard: boolean;
   setHoverCard: (v: boolean) => void;
@@ -1087,6 +1095,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   loiFocusId: null,
   // popups2: a fresh key, so a pop-up switch turned off in an older build starts on again (owner: on by default)
   popupsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:popups2") === "off",
+  letterPopups: typeof localStorage !== "undefined" && localStorage.getItem("bw:letter-popups") === "on",
   hoverCard: (() => { try { return localStorage.getItem("bw:hovercard") !== "off"; } catch { return true; } })(),
   ownedMark: (() => { try { return localStorage.getItem("bw:owned-mark") !== "off"; } catch { return true; } })(),
   placeNames: (() => { try { return localStorage.getItem("bw:place-names") !== "off"; } catch { return true; } })(),
@@ -1484,6 +1493,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   setPopupsOff: (v) => {
     try { localStorage.setItem("bw:popups2", v ? "off" : "on"); } catch { /* private mode */ }
     set({ popupsOff: v });
+  },
+  setLetterPopups: (v) => {
+    try { localStorage.setItem("bw:letter-popups", v ? "on" : "off"); } catch { /* private mode */ }
+    set({ letterPopups: v });
   },
 
   setAlertsOff: (v) => {

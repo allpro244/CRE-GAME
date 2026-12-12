@@ -136,8 +136,26 @@ export function buildDocket(
   // (attentionItems keys it per deed) — folding is only what the desk shows.
   const sweeps: { bbl: string; label: string; key: string }[] = [];
   const rolls: { bbl: string; label: string; key: string }[] = [];
-  for (const a of attentionItems(game, parcels)) {
+  const attn = attentionItems(game, parcels);
+  // LETTERS FOLD BY BUILDING AND USE (playtest F4). Nine letters for the same
+  // shed, every one the same tenant pool answering the same ask, were nine
+  // rows with nine Sign buttons. Three or more for one building's use fold
+  // into one row that gives the count, the rent range and the gap to market,
+  // and opens the side-by-side on Deals. A referral or a renewal keeps its
+  // own row: each is a decision about one named tenant.
+  const letterGroups = new Map<string, (typeof game.lois)[number][]>();
+  for (const a of attn) {
+    if (!a.key.startsWith("loi:")) continue;
+    const l = game.lois.find((x) => x.id === Number(a.key.slice(4)));
+    if (!l || l.referred || l.kind === "renewal") continue;
+    const k = `${l.bbl}|${l.use ?? ""}`;
+    letterGroups.set(k, [...(letterGroups.get(k) ?? []), l]);
+  }
+  const folded = new Set<number>();
+  for (const ls of letterGroups.values()) if (ls.length >= 3) for (const l of ls) folded.add(l.id);
+  for (const a of attn) {
     const head = a.key.split(":")[0];
+    if (head === "loi" && folded.has(Number(a.key.slice(4)))) continue;
     if (head === "sweep") { sweeps.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "balloon" && a.key.endsWith(":rolls")) { rolls.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     const leaseId = a.key.startsWith("loi:") ? Number(a.key.slice(4)) : undefined;
@@ -172,6 +190,34 @@ export function buildDocket(
       askId: a.key.startsWith("tenant-ask:") ? Number(a.key.split(":")[1]) : undefined,
       bbl: letter?.bbl,
       page: letter ? "deals" : undefined,
+    });
+  }
+
+  for (const ls of letterGroups.values()) {
+    if (ls.length < 3) continue;
+    const l0 = ls[0];
+    const mkt = parcels ? loiMarketPsf(game, parcels, l0) : 0;
+    const rents = ls.map((l) => l.rentPsf);
+    const lo = Math.min(...rents), hi = Math.max(...rents);
+    const gaps = mkt > 0 ? ls.map((l) => l.rentPsf / mkt - 1) : [];
+    const gLo = gaps.length ? Math.min(...gaps) : 0, gHi = gaps.length ? Math.max(...gaps) : 0;
+    const pctS = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(Math.round(x * 100))}%`;
+    const gapWord = !gaps.length ? "" : Math.round(gLo * 100) === Math.round(gHi * 100)
+      ? ` · all ${gLo >= 0 ? "+" : "−"}${Math.abs(Math.round(gLo * 100))}% vs market, face`
+      : ` · ${pctS(gLo)} to ${pctS(gHi)} vs market, face`;
+    const h = game.holdings[l0.bbl];
+    const rec = parcels?.[l0.bbl];
+    const use = l0.use ?? (rec ? dominantUse(rec) : undefined);
+    const askLow = !!(h && rec && use && mkt > 0 && currentAskPsfYr(rec, game.econ, h, use) < mkt * (1 - ASK_GAP_BAD));
+    items.push({
+      key: `lois:${l0.bbl}:${use ?? ""}:${ls.map((l) => l.id).sort((a, b) => a - b).join(",")}`,
+      cat: "deals",
+      title: `${addr(l0.bbl)}${use ? ` · ${use}` : ""}: ${ls.length} letters`,
+      sub: `$${lo.toFixed(2)}${hi - lo >= 0.005 ? `–${hi.toFixed(2)}` : ""}/sf${gapWord}${askLow ? " · your ask is the cause" : ""}`,
+      due: Math.min(...ls.map((l) => l.expiresM ?? Infinity).filter(Number.isFinite)) || undefined,
+      bbl: l0.bbl,
+      page: "deals",
+      askFix: askLow ? l0.bbl : undefined,
     });
   }
 

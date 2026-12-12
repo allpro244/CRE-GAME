@@ -35,7 +35,7 @@ import { sellStake, buyOutPartner, fundTakesSiteShare } from "@/engine/jv";
 import { drawLoc, repayLoc } from "@/engine/credit";
 import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } from "@/engine/facility";
 import { raiseFund, callFundCapital, distributeFund, fundSplitOf } from "@/engine/fund";
-import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setOps, setOpsPolicy, demolish } from "@/engine/dev";
+import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setOps, setOpsPolicy, demolish } from "@/engine/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/engine/value";
 import { usd as usdShort, usdSigned } from "@/ui/format";
 import { periodRecap, firmTier, yearReview } from "@/engine/standing";
@@ -419,6 +419,7 @@ interface AppState {
   raze: (bbl: string) => void;
   program: (bbl: string, id: string) => void;
   stance: (bbl: string, v: number, use?: BuiltClass) => void;
+  flatsPricing: (bbl: string, mode: "office" | "set") => void;
   ops: (bbl: string, v: { service?: -1 | 0 | 1; plan?: 0 | 1 | 2 }) => void;
   opsPolicy: (v: { service: -1 | 0 | 1; plan: 0 | 1 | 2; stance?: number }) => void;
   brokerAll: (on: boolean) => void;
@@ -1853,6 +1854,14 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const { game } = get();
     if (!game) return;
     const next = setStance(game, bbl, v, use);
+    set({ game: next });
+    void persist(next);
+  },
+
+  flatsPricing: (bbl, mode) => {
+    const { game } = get();
+    if (!game) return;
+    const next = setFlatsPricing(game, bbl, mode);
     set({ game: next });
     void persist(next);
   },

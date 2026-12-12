@@ -817,6 +817,17 @@ export interface Holding {
    * elsewhere (a buyout, a foreclosure's roll) is seen and its households go.
    */
   flats?: import("./streetRolls").FlatRoll & { m: number; at: number; in: number; out: number; yes: number };
+  /**
+   * HOW THE FLATS ARE PRICED (2026-12-11). "set" (the default, absent): the
+   * market rent the engine reads for the block, with the owner's ask
+   * (`stance`) on top, whatever comes to the door. "office": the leasing
+   * office asks what its own guest cards say a flat lets for (`flats.px`, as
+   * every street landlord prices, streetRolls `priceFlats`), the owner's ask
+   * on top. Not the default: measured (FLATS_LEASING_PLAN.md), it fills a big
+   * block faster at a much lower rent, and holds a small one's price on a
+   * few rich cards for months while nobody touring will pay it.
+   */
+  flatsPricing?: "office" | "set";
   /** A tax abatement the building was delivered under (citygov.ts: 421-a / ICAP): the share forgiven, until when. */
   taxAbate?: { pct: number; untilM: number };
   stance?: number; // the ask against the market, in units of 8% (value.ts ASK_STEP): +1 the old Push, −1 the old Fill, any number between or beyond

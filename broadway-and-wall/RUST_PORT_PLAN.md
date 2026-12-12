@@ -616,6 +616,16 @@ the month much. So:
   buildings with reads fresh, old and about an older building, and on the
   player's deeds.
 
+- **The register of deeds** (reader `holdersAll`, `owners.rs`): owners.ts
+  `buildRegister`, `register` and `holderOf` (the tiers by size and by lot,
+  the dirt pools without institutions, the power law inside a tier, the
+  salt of a deed that traded, the families that used to be firms). It is
+  memoised per town and mix as the TypeScript is. It reads the mix the game
+  froze (`s.registerMix`); a bare state's mix (composition.ts) is not ported,
+  because the month never sees one. The PREP salts traded deeds, pins deeds
+  to retired families (some traded since), and hands deeds to the city and
+  to firms. This is the first piece of the street's loans (`tickStreetLoans`).
+
   The TypeScript remembers `deskAdvance`, its reference loss and the land
   tape's read on their full inputs; Rust works them out each time. That is
   the same answer and costs nothing to keep until the month runs in Rust.

@@ -139,6 +139,8 @@ const ALL = {
     return v;
   }),
 };
+// who holds every deed, and the register (owners.ts holderOf, register)
+ALL.holdersAll = (s) => [Object.keys(parcels).map((b) => E.holderOf(s, parcels, b)), E.register(s, parcels)];
 // every lot's land price and value (value.ts landPsfNow, landValue)
 ALL.landAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b)).filter((r) => r).flatMap((r) => [E.landPsfNow(r, s.econ), E.landValue(r, s.econ)]);
 // every building's cap, income and value (value.ts assetValue and its parts)
@@ -151,7 +153,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -289,6 +291,20 @@ const PREP = {
   tickLenders: (x) => { prepLenders(x); prepSubject(x); },
   // leases starting this month on every use, with and without free months, on buildings with a read already
   // (fresh, old, about an older building), some on the player's deeds, some on lots with no building
+  // deeds that traded (a new holder's salt), pinned to families that used to be firms (some traded since), the
+  // city's land, firms' and the player's deeds
+  holdersAll: (x) => {
+    const keys = Object.keys(parcels), pick = () => keys[Math.floor(rand() * keys.length)];
+    const kinds = ["local", "estate", "institution", "partnership", "developer"], tiers = ["major", "middle", "small"];
+    x.retiredHolders = Array.from({ length: 3 }, (_, i) => ({ id: `x${i}`, name: `Former Firm ${i}`, kind: kinds[i % 5], tier: tiers[i % 3], since: 1990 + i, note: "was a firm" }));
+    for (let i = 0; i < 300; i++) {
+      const b = pick(), r = rand();
+      if (r < 0.3) (x.deedSalt ??= {})[b] = Math.floor(rand() * (x.month + 1));
+      else if (r < 0.5) { (x.deedHolder ??= {})[b] = { id: `x${i % 4}`, m: x.month - 5 }; if (rand() < 0.4) (x.lastTradeM ??= {})[b] = x.month - Math.floor(rand() * 10); }
+      else if (r < 0.55) (x.civicLand ??= {})[b] = { kind: "park", fromM: x.month };
+      else if (r < 0.6 && x.rivals?.length) x.rivals[Math.floor(rand() * x.rivals.length)].bbls.push(b);
+    }
+  },
   noteStreetSubjectRents: (x) => {
     prepSubject(x);
     const rolls = x.econ.streetRolls ?? {}, uses = [undefined, "office", "retail", "industrial", "multifamily"];

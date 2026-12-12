@@ -447,6 +447,17 @@ mod erased {
 }
 
 /// A state's JSON, one step run on it in Rust, and its JSON again.
+/// `name` run `n` times, each on a fresh copy of the state read once (lib.rs state_step_n).
+pub fn step_n(name: &str, text: &str, n: u32) -> Result<u32, String> {
+    let s0: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
+    for _ in 0..n {
+        let mut s = s0.clone();
+        // "__clone": the copy alone, the baseline a step's time is read against
+        if name != "__clone" && run_step(name, &mut s).is_none() { return Err(format!("no step {name} in Rust")); }
+        std::hint::black_box(&s);
+    }
+    Ok(n)
+}
 pub fn step_json(name: &str, text: &str) -> Result<String, String> {
     let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
     let Some(ret) = run_step(name, &mut s) else { return Err(format!("no step {name} in Rust")) };

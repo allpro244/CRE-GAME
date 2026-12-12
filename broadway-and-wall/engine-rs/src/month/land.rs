@@ -92,10 +92,28 @@ fn market_value(e: &Value) -> R<Value> {
     clean(&Value::Object(m))
 }
 
+/// A field of the economy as its JSON writes it: absent when an optional field is unset.
+trait Field { fn field(&self) -> Option<serde_json::Result<Value>>; }
+impl<T: serde::Serialize> Field for Option<T> { fn field(&self) -> Option<serde_json::Result<Value>> { self.as_ref().map(serde_json::to_value) } }
+impl Field for crate::state::JsNum { fn field(&self) -> Option<serde_json::Result<Value>> { Some(serde_json::to_value(self)) } }
+impl<V: serde::Serialize> Field for crate::state::JsMap<V> { fn field(&self) -> Option<serde_json::Result<Value>> { Some(serde_json::to_value(self)) } }
+/// The economy's JSON, only the fields `market_value` reads: each written as the
+/// whole economy's JSON writes it (the whole was written for every call before,
+/// street rolls and all, which was most of a firm's month in Rust).
+fn econ_fields(e: &Econ) -> Option<Value> {
+    let mut m = Map::new();
+    macro_rules! put { ($($f:ident),*) => { $( if let Some(v) = e.$f.field() { m.insert(stringify!($f).into(), v.ok()?); } )* } }
+    put!(locIdxMean, landIdx, cpi, infillShare, costIdx, costInputIdx, indexRate, landSeedW, locIdxDevP90, creditIdx,
+        constructionAppetite, taxMult, priceLevel, tenderExp, locIdxMeanBy, cityVac, streetVac, sublet, stock, pipeline,
+        classDrvTrend, rentIdx, effRentIdx, rentExp, capRate, occupied, absorb12, turnMeas, pool, darkSf, landSigma, filed,
+        planRho, capFit, locRisk, landQueue, bands, locBands, tierCtx, opexIdx, deskPx, gov);
+    Some(Value::Object(m))
+}
+
 /// The market as the land kernel reads it (landRs.ts landMarketRs), or None
 /// where it cannot cross or the kernel would not take it.
 pub fn market_of(e: &Econ) -> Option<Market> {
-    let v = serde_json::to_value(e).ok()?;
+    let v = econ_fields(e)?;
     let mv = market_value(&v).ok()?;
     let m: Market = serde_json::from_value(mv).ok()?;
     if market_ok(&m) { Some(m) } else { None }

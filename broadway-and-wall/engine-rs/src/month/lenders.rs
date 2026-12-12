@@ -28,7 +28,7 @@ fn news(s: &mut GameState, kind: NewsItemKind, text: String, why: Option<f64>) {
 }
 fn usd_short(n: f64) -> String { if n >= 1e6 { money(n) } else { format!("${}k", number_to_string(round(n / 1000.0))) } }
 fn rrange(s: &mut GameState, a: f64, b: f64) -> f64 { a + (b - a) * draw(s, "lenders") }
-fn nmap(kv: &[(&str, f64)]) -> JsMap<JsNum> { JsMap(kv.iter().map(|(k, v)| (k.to_string(), JsNum(*v))).collect()) }
+fn nmap(kv: &[(&str, f64)]) -> JsMap<JsNum> { JsMap::of(kv.iter().map(|(k, v)| (k.to_string(), JsNum(*v))).collect()) }
 
 fn cap_ratio_target(name: &str) -> f64 { T::get(T::LENDER_CAPITAL_RATIO, name).unwrap_or(0.1) }
 fn wholesale_of(name: &str) -> f64 { T::get(T::LENDER_WHOLESALE, name).unwrap_or(0.5) }
@@ -272,8 +272,8 @@ fn bank_funding(s: &GameState, l: &Lender) -> Option<(f64, f64)> {
 
 /// trackLosses: this month's losses and balances into the desk's 36-month experience.
 fn track_losses(l: &mut Lender, named: &Totals) {
-    let mut loss_ew = l.lossEw.take().unwrap_or(JsMap(Vec::new()));
-    let mut bal_ew = l.balEw.take().unwrap_or(JsMap(Vec::new()));
+    let mut loss_ew = l.lossEw.take().unwrap_or(JsMap::new());
+    let mut bal_ew = l.balEw.take().unwrap_or(JsMap::new());
     for c in CLASSES {
         let bal = named.by_cls.iter().find(|(k, _)| *k == c).map_or(0.0, |(_, x)| x.bal);
         if bal_ew.get(c).is_none() { bal_ew.set(c, JsNum(bal)); loss_ew.set(c, JsNum(bal * T::get(T::PRIOR_EL, c).unwrap() / 100.0)); }
@@ -285,7 +285,7 @@ fn track_losses(l: &mut Lender, named: &Totals) {
     }
     l.lossEw = Some(loss_ew);
     l.balEw = Some(bal_ew);
-    l.lossM = Some(JsMap(Vec::new()));
+    l.lossM = Some(JsMap::new());
 }
 /// expectedLoss: the desk's own experience on a class, by its credibility, and the industry's rate.
 fn expected_loss(l: &Lender, c: &str) -> f64 {
@@ -397,7 +397,7 @@ pub fn tick_lenders(s: &mut GameState) {
     for l in s.lenders.as_mut().unwrap().iter_mut() { l.yours = JsNum(round(desks.iter().find(|(k, _)| *k == l.name).map_or(0.0, |(_, t)| t.yours))); }
     // the tape of new lending
     {
-        let by = JsMap(desks.iter().filter(|(_, t)| t.orig > 0.0).map(|(k, t)| (k.clone(), JsNum(round(t.orig)))).collect());
+        let by = JsMap::of(desks.iter().filter(|(_, t)| t.orig > 0.0).map(|(k, t)| (k.clone(), JsNum(round(t.orig)))).collect());
         let cmp = s.loanCompete.take();
         let tape = s.loanTape.get_or_insert_with(Vec::new);
         tape.push(GameStateLoanTapeItem { m: JsNum(month - 1.0), by, cmp });
@@ -453,10 +453,10 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
             l.chargeOffsYr = JsNum(0.0); l.netIncomeYr = JsNum(0.0);
             if let Some(rec) = s.bankFails.as_mut().and_then(|b| b.iter_mut().rev().find(|b| b.lender == l.name && b.reopenedM.is_none())) { rec.reopenedM = Some(JsNum(month)); }
             l.failedM = None; l.reopenM = None;
-            l.lossM = Some(JsMap(Vec::new()));
+            l.lossM = Some(JsMap::new());
             news(s, NewsItemKind::Info, format!("{} is lending again after recapitalization by new owners. Bad loans stayed with the receiver; smaller book, tighter standards.", l.name), None);
         }
-        l.lossM = Some(JsMap(Vec::new()));
+        l.lossM = Some(JsMap::new());
         return;
     }
     let target = cap_ratio_target(&l.name);
@@ -506,7 +506,7 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     let all_in = max(0.0, l.fundCost.unwrap().0 + oo(l.panicBps, 0.0));
     let funding = (l.book.0 * all_in) / 100.0 / 12.0;
     l.delinquent = JsNum(min(1.0, named.defaulted / max(1.0, l.book.0)));
-    l.typeBook = Some(JsMap(named.by_cls.iter().map(|(k, c)| (k.to_string(), LenderTypeBookEntry { bal: JsNum(c.bal), def: JsNum(c.def), watch: JsNum(c.watch), n: JsNum(c.n) })).collect()));
+    l.typeBook = Some(JsMap::of(named.by_cls.iter().map(|(k, c)| (k.to_string(), LenderTypeBookEntry { bal: JsNum(c.bal), def: JsNum(c.def), watch: JsNum(c.watch), n: JsNum(c.n) })).collect()));
     let losses = l.lossM.as_ref().map_or(0.0, |m| m.0.iter().fold(0.0, |a, (_, v)| a + v.0));
     track_losses(l, named);
     let fund_all = fundable(l);
@@ -650,7 +650,7 @@ fn price_desks(s: &mut GameState) {
     let ls = s.lenders.as_deref().unwrap_or(&[]);
     let px: Vec<_> = ls.iter().map(|l| desk_pricing(s, l)).collect();
     let n = ls.len();
-    let mut out = JsMap(Vec::new());
+    let mut out = JsMap::new();
     for (i, p) in px.into_iter().enumerate() {
         let l = &mut s.lenders.as_mut().unwrap()[i];
         if l.failedM.is_none() {

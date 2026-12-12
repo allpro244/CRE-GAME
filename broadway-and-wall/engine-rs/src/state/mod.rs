@@ -59,8 +59,21 @@ pub fn opt_nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Res
 
 /// An object used as a map: its entries in the order JavaScript keeps them
 /// (as read; a key set later goes last unless it is an array index).
+///
+/// A lookup by key reads an index of the keys (built on the first lookup of a
+/// map past `INDEX_MIN` entries), not a walk of the entries: a walk made the
+/// town's readers quadratic in its lots (a lookup per lot in a table of
+/// thousands). The index is checked on every use: it is dropped when the
+/// entries' count is not the one it was built on (a `retain` on `.0`), and a
+/// position it gives must hold the key asked for. Entries are only added
+/// through `set` (which keeps the index) and taken away through `remove`
+/// (which drops it) or `.0.retain` (which changes the count).
 #[derive(Clone, Debug, Default)]
-pub struct JsMap<V>(pub Vec<(String, V)>);
+pub struct JsMap<V>(pub Vec<(String, V)>, pub KeyIndex);
+/// The key index of a JsMap (see there): positions by key, and the entries' count it was built on.
+#[derive(Clone, Debug, Default)]
+pub struct KeyIndex(std::cell::RefCell<Option<(usize, std::collections::HashMap<String, usize>)>>);
+const INDEX_MIN: usize = 16;
 impl<V: Serialize> Serialize for JsMap<V> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let mut m = s.serialize_map(Some(self.0.len()))?;
@@ -77,7 +90,7 @@ impl<'de, V: Deserialize<'de>> Deserialize<'de> for JsMap<V> {
             fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<JsMap<V>, A::Error> {
                 let mut out = Vec::with_capacity(a.size_hint().unwrap_or(0));
                 while let Some((k, v)) = a.next_entry::<String, V>()? { out.push((k, v)); }
-                Ok(JsMap(out))
+                Ok(JsMap::of(out))
             }
         }
         d.deserialize_map(V2(std::marker::PhantomData))
@@ -94,26 +107,57 @@ pub fn array_index(k: &str) -> Option<u32> {
 }
 
 impl<V> JsMap<V> {
-    pub fn new() -> Self { JsMap(Vec::new()) }
+    pub fn new() -> Self { JsMap(Vec::new(), KeyIndex::default()) }
+    /// A map of these entries, in this order.
+    pub fn of(v: Vec<(String, V)>) -> Self { JsMap(v, KeyIndex::default()) }
     pub fn len(&self) -> usize { self.0.len() }
     pub fn is_empty(&self) -> bool { self.0.is_empty() }
+    /// The position of `k`, if present: by the index on a map of `INDEX_MIN` entries or more.
+    fn position(&self, k: &str) -> Option<usize> {
+        let n = self.0.len();
+        if n < INDEX_MIN { return self.0.iter().position(|(x, _)| x == k); }
+        let mut ix = self.1 .0.borrow_mut();
+        if !matches!(&*ix, Some((len, _)) if *len == n) {
+            let mut m = std::collections::HashMap::with_capacity(n);
+            for (i, (x, _)) in self.0.iter().enumerate() { m.insert(x.clone(), i); }
+            *ix = Some((n, m));
+        }
+        let (_, m) = ix.as_ref().unwrap();
+        match m.get(k) {
+            Some(&i) if i < n && self.0[i].0 == k => Some(i),
+            // a position that does not hold its key: the entries moved under the index, so walk them and drop it
+            Some(_) => { *ix = None; self.0.iter().position(|(x, _)| x == k) }
+            None => None,
+        }
+    }
     /// `o[k]`
-    pub fn get(&self, k: &str) -> Option<&V> { self.0.iter().find(|(x, _)| x == k).map(|(_, v)| v) }
-    pub fn get_mut(&mut self, k: &str) -> Option<&mut V> { self.0.iter_mut().find(|(x, _)| x == k).map(|(_, v)| v) }
+    pub fn get(&self, k: &str) -> Option<&V> { self.position(k).map(|i| &self.0[i].1) }
+    pub fn get_mut(&mut self, k: &str) -> Option<&mut V> { self.position(k).map(|i| &mut self.0[i].1) }
     /// `o[k] = v`: in place if present, else where JavaScript puts a new key.
     pub fn set(&mut self, k: &str, v: V) {
-        if let Some(slot) = self.get_mut(k) { *slot = v; return; }
+        if let Some(i) = self.position(k) { self.0[i].1 = v; return; }
         match array_index(k) {
-            None => self.0.push((k.to_string(), v)),
+            None => {
+                self.0.push((k.to_string(), v));
+                // the new key goes last: the index, if it was current, stays current with it
+                let n = self.0.len();
+                let mut ix = self.1 .0.borrow_mut();
+                match ix.as_mut() {
+                    Some((len, m)) if *len == n - 1 => { m.insert(k.to_string(), n - 1); *len = n; }
+                    _ => *ix = None,
+                }
+            }
             Some(i) => {
                 let at = self.0.iter().position(|(x, _)| array_index(x).is_none_or(|j| j > i)).unwrap_or(self.0.len());
                 self.0.insert(at, (k.to_string(), v));
+                *self.1 .0.borrow_mut() = None;
             }
         }
     }
     /// `delete o[k]`
     pub fn remove(&mut self, k: &str) -> Option<V> {
-        let i = self.0.iter().position(|(x, _)| x == k)?;
+        let i = self.position(k)?;
+        *self.1 .0.borrow_mut() = None;
         Some(self.0.remove(i).1)
     }
     /// `Object.keys(o)`, in order.

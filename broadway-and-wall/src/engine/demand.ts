@@ -265,11 +265,14 @@ const LINE_RUMOR = 0.06;
 // engine's rent curve a point is ~2.5% of rent at an ordinary address, so a
 // station is 4-8 points, a park 2-4, a bridge (an access gain like a line)
 // 3-7.
-const WORK_KINDS = {
+export const WORK_KINDS = {
   station: { lo: 4, span: 4, sigma: 380, buildM: 72 },
   park:    { lo: 2, span: 2, sigma: 300, buildM: 36 },
   bridge:  { lo: 3, span: 4, sigma: 520, buildM: 60 },
 } as const;
+/** demand.ts's constants under one name, read by tools/rs-tables.mjs (several share a name with another module's). */
+export const DEMAND_K = { REACH_M, RESPONSE, LOG_CAP, LEG_FLOOR, MOMENTUM, CONSTRUCTION_PTS_PER_100K, DRIFT_CAP, TOTAL_CAP,
+  EMP_RESPONSE, EMP_DECAY, EMP_CAP, EMP_CONC, LINE_RATE, LINE_SIGMA, LINE_EARLY, LINE_DIGGING, RUMOR_M, LINE_RUMOR };
 type WorkKind = keyof typeof WORK_KINDS;
 
 export interface BlockGeom {
@@ -307,7 +310,7 @@ export interface DemandModel {
  * [K: judgement, no source found — relative weights set by eye, not read off
  * an employment-by-building-type table.]
  */
-const TRADE_AFFINITY: Record<BuiltClass, Partial<Record<Sector, number>>> = {
+export const TRADE_AFFINITY: Record<BuiltClass, Partial<Record<Sector, number>>> = {
   office:      { finance: 3, law: 3, tech: 2.4, media: 1.6, insurance: 2, design: 1.2, medical: 1, food: 0.4, apparel: 0.5, logistics: 0.2 },
   retail:      { apparel: 3, food: 3, design: 1.4, media: 1, medical: 0.8, finance: 0.4, law: 0.3, tech: 0.4, insurance: 0.3, logistics: 0.5 },
   industrial:  { logistics: 3.4, apparel: 1.6, food: 1.4, media: 0.8, design: 0.8, tech: 0.6, medical: 0.5, finance: 0.2, law: 0.2, insurance: 0.2 },

@@ -75,6 +75,8 @@ const SEEN_Q = 40;
  */
 const G_RANGE = 0.06;
 
+/** beliefs.ts's constants under one name, read by tools/rs-tables.mjs. */
+export const BELIEFS_K = { SURVEY_LAG_M, FLATS_LAG_M, SEEN_Q, G_RANGE, BELIEF_ALPHA };
 export const lagOf = (k: BuiltClass) => (k === "multifamily" ? FLATS_LAG_M : SURVEY_LAG_M);
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 

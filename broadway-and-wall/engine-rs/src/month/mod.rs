@@ -13,6 +13,10 @@ pub mod capread;
 pub mod propmarket;
 pub mod inputs;
 pub mod lots;
+pub mod stamps;
+pub mod demand;
+pub mod beliefs;
+pub mod rent;
 pub mod market;
 pub mod nation;
 pub mod plans;
@@ -25,7 +29,7 @@ pub mod why;
 use crate::state::types::GameState;
 
 /// The steps ported so far, by their TypeScript names.
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -51,6 +55,29 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // not steps: every lot as resolveRec / resolveRecBare reads it (value.ts), in table order
         "resolveRecAll" => return lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); let out: Vec<_> = p.keys().map(|b| lots::resolve_rec(p, s, &mut snap, b)).collect(); ret(&out) }),
         "resolveRecBareAll" => return lots::with_parcels(|p| { let out: Vec<_> = p.keys().map(|b| lots::resolve_rec_only(p, s, b)).collect(); ret(&out) }),
+        // not a step: every building's rent, occupancy and score by use, as value.ts reads them
+        "rentAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let e = &s.econ;
+            let out: Vec<Vec<f64>> = p.keys().filter_map(|b| lots::resolve_rec(p, s, &mut snap, b)).map(|r| {
+                let mut v = Vec::new();
+                for u in appr::BUILT_CLASSES {
+                    v.push(rent::use_occupancy(&r, e, u, false));
+                    v.push(rent::use_occupancy(&r, e, u, true));
+                    v.push(rent::use_rent_psf_yr(&r, e, "standard", u, None));
+                    v.push(rent::use_rent_psf_yr(&r, e, "worn", u, Some(0.55)));
+                    v.push(rent::overall_score(&r, e, Some(u), None));
+                }
+                v.push(rent::overall_score(&r, e, None, None));
+                v.push(rent::location_rent_mult(&r, e, None));
+                v
+            }).collect();
+            ret(&out.iter().map(|v| v.iter().map(|x| crate::state::JsNum(*x)).collect::<Vec<_>>()).collect::<Vec<_>>())
+        }),
+        "tickDemand" => lots::with_parcels(|p| demand::tick_demand(s, p)),
+        "stampStockVintage" => lots::with_parcels(|p| stamps::stamp_stock_vintage(s, p)),
+        "stampBands" => lots::with_parcels(|p| stamps::stamp_bands(s, p)),
+        "tickBeliefs" => lots::with_parcels(|p| beliefs::tick_beliefs(s, p)),
         "tickOilPrice" => inputs::tick_oil_price(s),
         "tickOpexInputs" => inputs::tick_opex_inputs(s),
         "tickApprLag" => appr::tick_appr_lag(s),

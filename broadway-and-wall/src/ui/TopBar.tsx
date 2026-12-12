@@ -677,9 +677,7 @@ export default function TopBar() {
               d.id === "capital" && debtBal > 0
                 ? `${(debtBal / 1e6).toFixed(1)}M outstanding${warn ? ` · ${((debtWall / debtBal) * 100).toFixed(0)}% matures within 3 yrs` : ""}.` : "",
             ].filter(Boolean).join(" ");
-            // the Tape's news is unread, not owed: a dot, not a number
-            const owed = d.tabs.reduce((k, t) => k + (t.page === "news" ? 0 : counts[t.page] ?? 0), 0);
-            const unread = n > owed;
+            const owed = n;
             return (
               <button
                 key={d.id}
@@ -693,7 +691,6 @@ export default function TopBar() {
                 <span className="rail-label">{d.label}</span>
                 {owed > 0 ? <span className="rail-badge" aria-label={`${owed} waiting`}>{owed}</span>
                   : warn ? <span className="rail-badge rail-badge-warn" aria-label={warn === "swept" ? "cash sweep on" : "maturity wall"}>{warn === "swept" ? "⚠" : "!"}</span>
-                  : unread ? <span className="rail-dot" aria-label="unread news" />
                   : null}
               </button>
             );

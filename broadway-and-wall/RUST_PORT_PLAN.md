@@ -906,6 +906,16 @@ owner retires the HTML file, the WebAssembly build goes with it.
 
   Never raise the timeout to make room, and never drop a parity proof.
 
+  **Done 2026-12-12 (option 4, parallel jobs).** On #1211 the job ran 16
+  min (the step replay 8.6 min against its "~5 min" label, the whole-town
+  readers 3.3 min against "~2 min"), and an earlier PR had raised its limit
+  from 20 to 30 minutes, which this rule forbids. The limit is 20 again and
+  the step replay is its own job, `rust-steps`, a matrix of four: the steps
+  in three shards (`rs-step.mjs --shard i/3`, every third step) and the
+  whole-town readers. Each shard builds the typed WebAssembly itself (~1.5
+  min with the cache). When a shard nears 15 min, add a shard; the replay
+  itself is never cut.
+
 ## What the owner approves now
 
 1. This plan, and phases 0 and 1 (the groundwork and the trial).

@@ -1325,7 +1325,11 @@ const NEAR_SHADOW_OK = installNearShadowChunk() && !PROBE.has("nonear");
  * the ground materials (ploughed carriageways, shovelled walks: applyWeather).
  * Shape parameters (the noise scales, the patchiness) set by eye.
  */
-const SNOW_U = { bwSnow: { value: 0 } };
+// bwRoofBare: 1 while a lens paints the roofs. A lens is a reading of the
+// market, and its colours live on the roofs; snow lying over them buried the
+// whole map in one white sheet (owner, 2026-12-12: "the demand layer doesnt
+// show up well in the snow"). Under a lens the roofs are swept.
+const SNOW_U = { bwSnow: { value: 0 }, bwRoofBare: { value: 0 } };
 // Snow, round two (owner, 2026-12-11: "looks like shit"). The first cut was a
 // flat white wash: every roof one smooth cream slab, the street untouched.
 // What makes snow read as snow, and what this now draws:
@@ -1362,6 +1366,9 @@ if (bwSnow > 0.0) {
   // a frost over the bare patches: under any cover nothing up-facing is quite bare
   sK = max(sK, 0.25 * smoothstep(0.0, 0.5, bwSnow) * (0.55 + 0.45 * cNoise(swp.xy * 5.0 + vec2(1.3, 8.1))));
   sK *= sUp * sAbove;
+  #ifdef BW_ROOF
+  sK *= 1.0 - bwRoofBare;
+  #endif
   #ifndef BW_SNOW_GROUND
   // the windward walls (the storm comes in from the north-east on this coast)
   float sFace = max(0.0, dot(normal.xy, vec2(0.6, 0.8))) * (1.0 - sUp);
@@ -1369,6 +1376,9 @@ if (bwSnow > 0.0) {
   float sWall = sFace * smoothstep(0.45, 0.8, sStreak) * smoothstep(0.2, 0.8, bwSnow) * 0.25 * sAbove;
   #else
   float sWall = 0.0;
+  #endif
+  #ifdef BW_ROOF
+  sWall *= 1.0 - bwRoofBare;
   #endif
   float sAll = clamp(sK + sWall, 0.0, 1.0);
   if (sAll > 0.0) {
@@ -1409,6 +1419,9 @@ const noSnow = new WeakSet<THREE.Material>();
 /** Ground materials that take the snow at street level, and how much of it (a shovelled walk less than a yard). */
 const groundSnow = new WeakMap<THREE.Material, number>();
 function snowsOver<M extends THREE.Material>(m: M, share: number): M { groundSnow.set(m, share); return m; }
+/** Roof materials: the lens's surface, swept of snow while a lens is up (bwRoofBare). */
+const roofSurface = new WeakSet<THREE.Material>();
+function roofing<M extends THREE.Material>(m: M): M { roofSurface.add(m); return m; }
 function addHaze(mat: THREE.Material) {
   if (hazed.has(mat)) return;
   hazed.add(mat);
@@ -1428,7 +1441,7 @@ function addHaze(mat: THREE.Material) {
       .replace("#include <common>", "#include <common>\nvarying vec3 vHazeP;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvHazeP = mvPosition.xyz;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", (snowy ? "#define BW_SNOW\n" : "") + (snowy && groundSnow.has(mat) ? "#define BW_SNOW_GROUND " + groundSnow.get(mat)!.toFixed(2) + "\n" : "") + "#include <common>\nvarying vec3 vHazeP;\nuniform vec3 hazeCol;\nuniform float hazeNear, hazeFar, hazeCap, bwSnow;" + CLOUD_GLSL + SKYLIGHT_GLSL)
+      .replace("#include <common>", (snowy ? "#define BW_SNOW\n" : "") + (snowy && groundSnow.has(mat) ? "#define BW_SNOW_GROUND " + groundSnow.get(mat)!.toFixed(2) + "\n" : "") + (snowy && roofSurface.has(mat) ? "#define BW_ROOF\n" : "") + "#include <common>\nvarying vec3 vHazeP;\nuniform vec3 hazeCol;\nuniform float hazeNear, hazeFar, hazeCap, bwSnow, bwRoofBare;" + CLOUD_GLSL + SKYLIGHT_GLSL)
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + SNOW_GLSL)
       // Ultra: the sky's light, by how much of the sky this place sees
       // (skylight.ts), read a few metres out from the surface, in the air it faces
@@ -1440,7 +1453,7 @@ function addHaze(mat: THREE.Material) {
       .replace("gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) );", "gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() * cloudSunlight(vHazeP + cloudEye, 1.0) ) );")
       .replace("#include <fog_fragment>", `{ float hz = smoothstep(hazeNear, hazeFar, length(vHazeP)) * hazeCap; ${mix} }\n#include <fog_fragment>`);
   };
-  mat.customProgramCacheKey = () => k0 + "+haze+cloud+sky+snow" + (m.isShadowMaterial ? "s" : "") + (noSnow.has(mat) ? "n" : "") + (groundSnow.has(mat) ? "g" + groundSnow.get(mat) : "");
+  mat.customProgramCacheKey = () => k0 + "+haze+cloud+sky+snow" + (m.isShadowMaterial ? "s" : "") + (noSnow.has(mat) ? "n" : "") + (groundSnow.has(mat) ? "g" + groundSnow.get(mat) : "") + (roofSurface.has(mat) ? "r" : "");
   mat.needsUpdate = true;
 }
 
@@ -2144,14 +2157,14 @@ export class RealCityLayer {
   private maskMat = new THREE.MeshBasicMaterial({ colorWrite: false });
   private trimMat = new THREE.MeshStandardMaterial({ color: 0xd8d0be, roughness: 0.75, vertexColors: true, envMapIntensity: 0.3 });
   private darkMat = new THREE.MeshStandardMaterial({ color: 0x2a2d30, roughness: 0.5, metalness: 0.4, vertexColors: true });
-  private roofMat = new THREE.MeshStandardMaterial({ color: 0x6b6862, roughness: 0.95, vertexColors: true, envMapIntensity: 0.15, map: roofTex() });
+  private roofMat = roofing(new THREE.MeshStandardMaterial({ color: 0x6b6862, roughness: 0.95, vertexColors: true, envMapIntensity: 0.15, map: roofTex() }));
   private roofMats = new Map<string, THREE.MeshStandardMaterial>();
   /** The material of a roof buffer: the other roofings share the membrane's colour (snow, season) and differ only in texture. */
   private roofMatOf(name: string): THREE.MeshStandardMaterial {
     if (name === "roof") return this.roofMat;
     let m = this.roofMats.get(name);
     if (!m) {
-      m = new THREE.MeshStandardMaterial({ color: this.roofMat.color.clone(), roughness: 0.95, vertexColors: true, envMapIntensity: 0.15, map: roofTexOf(name.slice(5) as RoofKind) });
+      m = roofing(new THREE.MeshStandardMaterial({ color: this.roofMat.color.clone(), roughness: 0.95, vertexColors: true, envMapIntensity: 0.15, map: roofTexOf(name.slice(5) as RoofKind) }));
       this.roofMats.set(name, m);
     }
     return m;
@@ -4798,6 +4811,11 @@ export class RealCityLayer {
     const simple = ring.length <= 8 && rad > 6;
     const h = (n: number) => hash01(k ^ n, this.seed);
     const fh = this.families[fam]?.floorH ?? 3.4;
+    // the boxes the street pushes out of a contemporary front stand only on a
+    // front with nothing else on it: a front the player dressed (Flat, Frames,
+    // Balconies, Pop-out bays...) or the street gave balconies or bands is
+    // drawn as chosen, not with a stray box clipped through it
+    const bare = !(ov?.depth ?? streetDepth(fam, cls, year, k));
     const ok = (r: P2[] | null): r is P2[] => !!r && r.length === ring.length && ringArea(r) > 0.3 * ringArea(ring) && r.every(([x, y]) => PolyGrid.inRing(ring, x, y));
     // the style's own shape stands under whatever the player named; their
     // look rides on its parts, a roof they named on the top part only
@@ -4839,7 +4857,7 @@ export class RealCityLayer {
           const zt = z1 - fh;
           this.addVolume(C(ring), z0, zt, fam, t, bbl, true, false, k, shop, false, cls, year, ov ? { ...ov, roof: undefined } : undefined);
           this.addVolume(C(top), zt, z1, fam, t, bbl, true, true, k, false, pitched, cls, year, ov ? { ...ovLow, roof: ov.roof } : undefined, false, Q(top));
-          this.popOuts(ring, fam, k, zt, bbl);
+          if (bare) this.popOuts(ring, fam, k, zt, bbl);
           if (pc === "tower") this.cornerTurret(ring, z0, zt, fam, t, bbl, k, shop, year, ov);
           this.lookSig.set(bbl, `${vsig}|setback`); this.feat("setback", bbl);
           return C(top);
@@ -4859,7 +4877,7 @@ export class RealCityLayer {
     }
     this.addVolume(ring, z0, z1, fam, t, bbl, true, true, k, shop, pitched, cls, year, ov, false, quad);
     if (corner === "tower") this.cornerTurret(ring, z0, z1, fam, t, bbl, k, shop, year, ov);
-    if (style === "contemporary" && z0 < 0.5 && z1 > 7) this.popOuts(ring, fam, k, z1, bbl);
+    if (style === "contemporary" && bare && z0 < 0.5 && z1 > 7) this.popOuts(ring, fam, k, z1, bbl);
     return ring;
   }
 
@@ -10273,9 +10291,19 @@ export class RealCityLayer {
       const base = r.base;
       const roof = isRoof(r.buf);
       if (this.lens && roof) {
-        // the lens lives on the roofs, in the same ramp as the ground
+        // the lens lives on the roofs, in the same ramp as the ground. Like the
+        // gold roofs, the target is the ramp's own colour, divided by the
+        // roof material's: the material is dark tar (0.21) and multiplies
+        // whatever is written here, so a flat x1.6 left every lens colour at a
+        // third of itself, a muddy maroon-to-navy that read as dirty roofs
+        // (owner, 2026-12-12: "doesnt show up well ... in general").
+        // LENS_GAIN: the sun and fill push a lit flat roof past its albedo,
+        // so the ramp is laid a touch under itself to come out as itself (by eye).
+        const LENS_GAIN = 0.82;
         const c = lv === undefined ? new THREE.Color(0.8, 0.79, 0.76) : this.rampAt(lv);
-        for (let i = 0; i < r.count; i++) { arr[(r.start + i) * 3] = c.r * 1.6; arr[(r.start + i) * 3 + 1] = c.g * 1.6; arr[(r.start + i) * 3 + 2] = c.b * 1.6; }
+        const rc = this.roofMatOf(r.buf).color;
+        const v0 = LENS_GAIN * c.r / Math.max(rc.r, 0.05), v1 = LENS_GAIN * c.g / Math.max(rc.g, 0.05), v2 = LENS_GAIN * c.b / Math.max(rc.b, 0.05);
+        for (let i = 0; i < r.count; i++) { arr[(r.start + i) * 3] = v0; arr[(r.start + i) * 3 + 1] = v1; arr[(r.start + i) * 3 + 2] = v2; }
       } else {
         let k = tint ? [tint[0], tint[1], tint[2]] : [1, 1, 1];
         if (!roof) {
@@ -10351,6 +10379,7 @@ export class RealCityLayer {
     if (this.defer("setLens", () => this.setLens(values, ramp))) return;
     const had = this.lens;
     this.lens = values ? new Map(values) : null;
+    SNOW_U.bwRoofBare.value = values ? 1 : 0;
     this.lensRamp = ramp.map((h) => new THREE.Color(h));
     const touched = new Set<string>([...(had?.keys() ?? []), ...(values?.keys() ?? [])]);
     if (!!had !== !!values) for (const b of this.deeds.keys()) touched.add(b);

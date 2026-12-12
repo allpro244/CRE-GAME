@@ -27,7 +27,7 @@ import {
   renovationCost, RENO_MONTHS, buildingScore, buildTier, landValue, physicalOcc, useRentPsfYr, marketRentPsfYr, useRentableSf, BUYOUT_PREMIUM, propertyTaxYr, grossTaxYr,
 } from "@/engine/value";
 import { taxAppealQuote } from "@/engine/tax";
-import { currentAskPsfYr } from "@/engine/absorption";
+import { currentAskPsfYr, currentPackage } from "@/engine/absorption";
 import {
   isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, autoLeaseRule, walt,
   marketedAgeM, exclusiveGainM, EXCLUSIVE_FEE, TENANT_REP_FEE,
@@ -168,8 +168,8 @@ function PctSlider({ v, set, label }: { v: number; set: (n: number) => void; lab
       </div>
       <button type="button" className="pf-step" aria-label={`${label}: one point more`} onClick={() => set(clamp(v + 1))}>+</button>
       <button type="button" className="pf-step pf-step5" aria-label={`${label}: five points more`} onClick={() => set(clamp(v + 5))}>+5</button>
-      <input className="pf-ask-type" inputMode="numeric" aria-label={`${label}: points against the market, typed`}
-        title="Type the ask against the market, in percent (−20, 0, 7)"
+      <input className="pf-ask-type" inputMode="numeric" aria-label={`${label}: points against the street's ask, typed`}
+        title="Type the ask against what the street's landlords ask, in percent (−20, 0, 7)"
         value={typed ?? String(v)} onChange={(e) => setTyped(e.target.value)} onBlur={done}
         onKeyDown={(e) => { if (e.key === "Enter") done(); if (e.key === "Escape") setTyped(null); }} />
       <button type="button" className={"btn btn-sm" + (v === 0 ? " btn-on" : "")} aria-pressed={v === 0}
@@ -233,6 +233,21 @@ function AskLever({ f, game, parcels }: P) {
               Market rent (where leases sign) {psf2(uses.length > 1 ? useRentPsfYr(rec, game.econ, h.condition, u, h.condIdx) : marketRentPsfYr(rec, game.econ, h.condition, h.condIdx))}/sf
             </div>
           )}
+          {u !== "multifamily" && (() => {
+            // THE ASK IS NOT THE MARKET RENT (2026-12-12). Landlords post an ask and
+            // tenants bargain down from it; the market rent is where they sign. The
+            // street's posts run 5-25% over it (tools/market-vs-ceiling.mjs), so a
+            // letter under your ask is the ordinary case, not a lowball.
+            const mk = uses.length > 1 ? useRentPsfYr(rec, game.econ, h.condition, u, h.condIdx) : marketRentPsfYr(rec, game.econ, h.condition, h.condIdx);
+            const eff = askOf(h2, u) * (1 - currentPackage(game.econ, h2, u));
+            if (!(mk > 0) || !(eff > 0)) return null;
+            const gap = Math.round((eff / mk - 1) * 100);
+            return (
+              <div className="pf-dim" title="Landlords post an ask and tenants bargain down from it; leases sign between what the landlord will take and the ask. The market rent is where they sign, so most letters come in under the ask.">
+                {gap === 0 ? "Your ask, net of free rent and fit-out, is the market rent" : `Your ask, net of free rent and fit-out, is ${Math.abs(gap)}% ${gap > 0 ? "over" : "under"} the market rent`}{gap > 0 ? ": most letters will come in between the two" : ""}
+              </div>
+            );
+          })()}
           <PctSlider v={d[i]} set={(n) => setOne(i, n)} label={`Asking rent, ${useName(u)}`} />
         </div>
       ))}

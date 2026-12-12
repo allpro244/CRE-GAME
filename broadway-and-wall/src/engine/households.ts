@@ -4211,12 +4211,26 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
   let unmet = 0;
   if (!rooms.length && byHH) for (const c of want) unmet += Math.floor(r.a!.wt[c] / r.wIsland) * r.wIsland;
   if (rooms.length) {
-    const wTot = rooms.reduce((t, x) => t + (x.b.w ?? 1), 0);
-    const pickRoom = () => { let u = R.u() * wTot; for (const x of rooms) { u -= x.b.w ?? 1; if (u <= 0) return x; } return rooms[rooms.length - 1]; };
+    // A RENTER TOURS LISTINGS, NOT BUILDINGS (2026-12-12). Each block's draw
+    // on movers (`w`: its score, how long it has stood empty, its owner's
+    // care) is a draw per flat it lists, so a block is on a shortlist in
+    // proportion to the flats it shows (`free`: those empty and those coming
+    // free on notice) — a hundred empty flats in one block are a hundred
+    // listings, one flat in a walk-up is one. It was drawn per block: a block
+    // with a hundred flats to let was toured as often as a walk-up with one,
+    // so the walk-ups' doors saw many leads a flat and the big blocks few, and
+    // the rent a flat let at hung on the size of its building — the street's
+    // landlords pricing on their own cards asked 1.1x the market in blocks of
+    // under 30 flats and 0.66-0.82x in blocks of a hundred or more (seeds 0-1,
+    // month 36), while the market rent the engine reads for a block has no
+    // term for its size. [D: the listing count is the block's own; no constant.]
+    const listW = (x: (typeof rooms)[number]) => (x.b.w ?? 1) * Math.max(0, x.free);
+    const wTot = rooms.reduce((t, x) => t + listW(x), 0);
+    const pickRoom = () => { let u = R.u() * wTot; for (const x of rooms) { u -= listW(x); if (u <= 0) return x; } return rooms[rooms.length - 1]; };
     // ...and among the flats free to move into now (the broker's second look when the list had none)
     const nowRooms = rooms.filter((x) => x.room > 0);
-    const wNow = nowRooms.reduce((t, x) => t + (x.b.w ?? 1), 0);
-    const pickNow = () => { let u = R.u() * wNow; for (const x of nowRooms) { u -= x.b.w ?? 1; if (u <= 0) return x; } return nowRooms[nowRooms.length - 1]; };
+    const wNow = nowRooms.reduce((t, x) => t + listW(x), 0);
+    const pickNow = () => { let u = R.u() * wNow; for (const x of nowRooms) { u -= listW(x); if (u <= 0) return x; } return nowRooms[nowRooms.length - 1]; };
     const doors = (DOORS = new Map<number, { x: number[]; u: number; h: number[]; a: number }>());
     for (const x of rooms) doors.set(x.b.idx, { x: [], u: x.free, h: [], a: Math.log(Math.max(1e-6, x.b.rel ?? 1)) });
     const seekers: { c: number; n: number }[] = [];
@@ -4239,6 +4253,21 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     // (RESID_MOVE, above), each once, with the month's movers
     for (const c of residMovers) seekers.push({ c, n: 1 });
     for (let j = seekers.length - 1; j > 0; j--) { const q = Math.floor(R.u() * (j + 1)); const t = seekers[j]; seekers[j] = seekers[q]; seekers[q] = t; }
+    // WHAT FLATS ARE LETTING FOR, AND WHAT ONE MORE MONTH OF LOOKING COSTS
+    // (2026-12-12). A renter knows the going rate — what flats like the one in
+    // front of it let for lately, against their own blocks' market (the
+    // street's comps, `flatComps`) — and will not pay more over it than
+    // looking another month would cost: a month's rent over the year's lease
+    // (1/LEASE_M of the going rent). It signed for the best value on its list
+    // whatever that value was, so a renter whose list showed no other flat
+    // free paid up to its budget: measured (tools/flats-ask.mjs, MAXK=20, seeds
+    // 0-3, months 24-60), the player's walk-ups at 1.5x their market let 88% of
+    // their flats and out-earned the market by a quarter, and the street's own
+    // walk-ups asked 1.1-1.2x on a few rich cards (FLATS_LEASING_PLAN finding
+    // B). Its guest card says the same: the most it would pay here is no more
+    // than the going rate and the month. [D: one month of a twelve-month lease; no constant.]
+    const goingRel = Math.exp(flatComps(e, m) ?? 0);
+    const searchCap = goingRel * (1 + 1 / LEASE_M);
     for (const { c, n } of seekers) {
       // an island household moving anyway pays the move wherever it goes, so
       // the island is not weighed against the mainland less the move
@@ -4278,7 +4307,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
           if (x.room === 0 && x.empty > 0) continue;
           const mktUnit = x.b.let / (x.b.rel ?? 1);
           if (!(mktUnit > 0)) continue;
-          let alt = budget;
+          let alt = Math.min(budget, mktUnit * searchCap);
           for (const y of seen) if (y !== x && y.room > 0 && y.b.let <= budget) alt = Math.min(alt, mktUnit * val(y));
           // with nowhere else to go and the rent within its means it says only yes (`settleDoors`)
           const d = doors.get(x.b.idx)!;
@@ -4288,7 +4317,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
         // ...and it signs for the best value on the list it can pay for
         let pick: (typeof rooms)[number] | undefined;
         const need = within ? a.wt[c] : 1;
-        for (const x of seen) if (x.room >= need && (budget === undefined || x.b.let <= budget) && (!pick || val(x) < val(pick))) pick = x;
+        for (const x of seen) if (x.room >= need && (budget === undefined || x.b.let <= budget) && val(x) <= searchCap && (!pick || val(x) < val(pick))) pick = x;
         if (!pick) break;
         const wSign = within ? a.wt[c] : Math.min(r.wIsland, pick.room);
         if (!(within ? moveWithin(r, pick.b, c, m) : letTo(R, r, pick.b, e, m, [c], gone, wSign))) break;

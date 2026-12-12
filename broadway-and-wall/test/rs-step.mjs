@@ -10,7 +10,7 @@
 // their declared order, a JavaScript object in the order they were set).
 //
 //   node tools/engine-rs.mjs --typed-state <dir>
-//   node test/rs-step.mjs --typed <dir> [--months 12] [--seeds 550991,12007] [--steps tickOilPrice,...] [--skip ...] [--fuzz 8]
+//   node test/rs-step.mjs --typed <dir> [--months 12] [--seeds 550991,12007] [--steps tickOilPrice,...] [--skip ...] [--fuzz 8] [--shard i/n]
 //
 // --fuzz N: a real game's early months leave most branches unexercised (no
 // oil shock yet, no loss year), so each state is also replayed N more times
@@ -1460,7 +1460,10 @@ function prepLots(x) {
 }
 // --skip a,b: every step but these (CI replays the whole-town readers, which cost ~6x a step, on fewer states)
 const SKIP = new Set(arg("--skip", "").split(",").filter(Boolean));
-const STEPS = arg("--steps", Object.keys(ALL).join(",")).split(",").filter((k) => !SKIP.has(k));
+// --shard i/n: every n-th of those steps, from the i-th (CI runs the replay as parallel jobs, RUST_PORT_PLAN.md)
+const [SHARD_I, SHARD_N] = arg("--shard", "0/1").split("/").map(Number);
+if (!(SHARD_N >= 1 && SHARD_I >= 0 && SHARD_I < SHARD_N)) { console.error(`rs-step: --shard ${arg("--shard")} is not i/n with 0 <= i < n`); process.exit(1); }
+const STEPS = arg("--steps", Object.keys(ALL).join(",")).split(",").filter((k) => !SKIP.has(k)).filter((_, j) => j % SHARD_N === SHARD_I);
 const FUZZ = Number(arg("--fuzz", 8));
 let lcg = 0x2545f491;
 const rand = () => ((lcg = (Math.imul(lcg, 1664525) + 1013904223) >>> 0) / 4294967296);

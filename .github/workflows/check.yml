@@ -69,7 +69,7 @@ jobs:
   # Beside the smoke job, not in it: the toolchain and the build are cached.
   rust:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -108,18 +108,67 @@ jobs:
           (cd broadway-and-wall/engine-rs && cargo run --release --locked --bin land-check -- "$RUNNER_TEMP/towns")
       - name: months with the Rust land price on, every price struck again in TypeScript (~15 s)
         run: (cd broadway-and-wall && BW_ENGINE=rs node test/rs-month.mjs --months 1)
-      - name: the game state typed in Rust and back, every value, WebAssembly and native (phase 2; ~1 min)
+      - name: the game state typed in Rust and back, every value, WebAssembly and native (phase 2; ~3 min with its build)
         run: |
           (cd broadway-and-wall && node tools/engine-rs.mjs --typed-state "$RUNNER_TEMP/typed-wasm")
           (cd broadway-and-wall && node test/rs-state.mjs --typed "$RUNNER_TEMP/typed-wasm" --months 1 --dump "$RUNNER_TEMP/typed")
           (cd broadway-and-wall/engine-rs && cargo run --profile typed --locked --features typed-state --bin state-check -- "$RUNNER_TEMP/typed")
-      # Every replay writes and reads the whole state (~0.3 s); the whole-town readers cost ~1.6 s more, so they run on
-      # fewer states. The full replay (two seeds, 13 states, 8 jittered copies) is run before each port's PR.
-      - name: the month's steps in Rust, proved by replay on real and jittered states (phase 3; ~5 min)
-        run: (cd broadway-and-wall && node test/rs-step.mjs --typed "$RUNNER_TEMP/typed-wasm" --months 6 --seeds 550991 --fuzz 3 --skip resolveRecAll,resolveRecBareAll,rentAll,landAll,valueAll,syncStreetRolls,holdersAll,dealViewAll,valueToAll,appraiseAll,markAll,billsAll)
-      - name: the whole-town readers in Rust, proved by replay (phase 3; ~2 min)
-        run: (cd broadway-and-wall && node test/rs-step.mjs --typed "$RUNNER_TEMP/typed-wasm" --months 2 --seeds 550991 --fuzz 2 --steps resolveRecAll,resolveRecBareAll,rentAll,landAll,valueAll,syncStreetRolls,holdersAll,dealViewAll,valueToAll,appraiseAll,markAll,billsAll)
       - name: the game state through Rust and back, byte for byte, WebAssembly and native (phase 2; ~20 s)
         run: |
           (cd broadway-and-wall && node test/rs-state.mjs --months 1 --dump "$RUNNER_TEMP/states")
           (cd broadway-and-wall/engine-rs && cargo run --release --locked --bin json-check -- "$RUNNER_TEMP/states")
+
+  # The month's steps in Rust, proved by replay on real and jittered states (phase 3), as parallel jobs so the
+  # replay grows with the port without one job outgrowing its limit (RUST_PORT_PLAN.md, "Rules while the port
+  # runs"). Every replay writes and reads the whole state (~0.3 s); the whole-town readers cost ~1.6 s more, so
+  # they run on fewer states, in a job of their own. The full replay (two seeds, 13 states, 8 jittered copies)
+  # is run before each port's PR.
+  rust-steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: steps 1 of 3
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 0/3
+          - part: steps 2 of 3
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 1/3
+          - part: steps 3 of 3
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 2/3
+          - part: the whole-town readers
+            args: --months 2 --seeds 550991 --fuzz 2 --steps $READERS
+    name: rust replay (${{ matrix.part }})
+    env:
+      READERS: resolveRecAll,resolveRecBareAll,rentAll,landAll,valueAll,syncStreetRolls,holdersAll,dealViewAll,valueToAll,appraiseAll,markAll,billsAll
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.rustup/toolchains
+            broadway-and-wall/engine-rs/target
+          key: rust-${{ hashFiles('broadway-and-wall/engine-rs/Cargo.lock', 'broadway-and-wall/engine-rs/rust-toolchain.toml') }}
+          restore-keys: rust-
+      - name: toolchain (engine-rs/rust-toolchain.toml) and wasm-bindgen
+        working-directory: broadway-and-wall/engine-rs
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          wasm-bindgen --version 2>/dev/null | grep -q 0.2.100 || cargo install wasm-bindgen-cli --version 0.2.100 --locked --force
+      - name: the build with the typed state
+        run: |
+          pnpm install
+          pnpm engine
+          (cd broadway-and-wall && node tools/engine-rs.mjs --typed-state "$RUNNER_TEMP/typed-wasm")
+      - name: the month's steps in Rust, proved by replay (${{ matrix.part }})
+        run: (cd broadway-and-wall && node test/rs-step.mjs --typed "$RUNNER_TEMP/typed-wasm" ${{ matrix.args }})

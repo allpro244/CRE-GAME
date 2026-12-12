@@ -20,4 +20,11 @@ export const engineSwitch: {
   rs: boolean;
   /** Phase 1: the land prices of a run of lots, value for value value.ts landPricesFor (engine/landRs.ts). */
   landPrices: ((recs: readonly ParcelRecord[], econ: Econ) => Float64Array) | null;
-} = { rs: nodeEnv?.BW_ENGINE === "rs", landPrices: null };
+  /**
+   * Phase 1: one lot's land price, value for value value.ts readLand, or
+   * undefined when it cannot cross (TypeScript prices it). `market` is an
+   * object that stands for this market while it lasts (value.ts LAND_CTX), so
+   * the market crosses once for every lot priced on it.
+   */
+  landPrice: ((rec: ParcelRecord, econ: Econ, market: object) => number | undefined) | null;
+} = { rs: nodeEnv?.BW_ENGINE === "rs", landPrices: null, landPrice: null };

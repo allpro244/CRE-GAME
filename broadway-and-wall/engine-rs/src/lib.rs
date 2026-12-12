@@ -115,6 +115,20 @@ pub fn land_prices(market_json: &str, recs: &[f64]) -> Vec<f64> {
     land::land_prices(market_json, recs)
 }
 
+/// Phase 1: a market read once for many single-lot prices (land/mod.rs);
+/// its id, 0 if it cannot be read.
+#[wasm_bindgen]
+pub fn land_market(market_json: &str) -> u32 {
+    land::land_market(market_json)
+}
+
+/// Phase 1: one lot's price on a market `land_market` read: [price, 1], or
+/// [0, 0] when that market is no longer kept.
+#[wasm_bindgen]
+pub fn land_price(id: u32, rec: &[f64]) -> Vec<f64> {
+    land::land_price(id, rec).to_vec()
+}
+
 /// Parity debugging: one lot's schemes, a line each (land/mod.rs land_explain).
 #[wasm_bindgen]
 pub fn land_explain(market_json: &str, rec: &[f64]) -> String {

@@ -216,6 +216,28 @@ thousand lines, and the speed gain per line is real. The land price alone is
 not worth keeping for speed (5–7% of the month); it is worth keeping as the
 first proved piece.
 
+### Progress after phase 1 (2026-12-12)
+
+- **#1184 — the state through Rust and back, byte for byte.**
+  `engine-rs/src/jsvalue.rs` holds a JavaScript value as the state does
+  (objects in JavaScript's key order, strings as UTF-16) and reads and writes
+  JSON exactly as `JSON.parse` / `JSON.stringify`. `test/rs-state.mjs` (and
+  `json-check` natively) round-trips the saved state: default map identical;
+  giant year 20 (30 MB) identical, 4.3 s in WebAssembly, 0.6 s native. So a
+  whole-state crossing each month is too slow in WebAssembly: the state must
+  cross in parts, as the phase says.
+- **Every land price read in Rust, one lot at a time** (the next PR): a
+  profile of the late giant month showed most land reads miss the town pass
+  (they are asked before the firms' pause, on the market as it stood then).
+  `value.ts landPsfNow` now asks Rust on every miss; the market crosses once
+  while it lasts (keyed on `LAND_CTX`), ~7 a month. The one-thread town pass
+  is dropped: pricing lots as they are asked is faster. Months 2–4 of the
+  giant year-20 save, one thread: TypeScript ≈5.5 s a month, Rust land
+  ≈4.8 s (**≈12% faster**; the town pass gave 5–7%). Proved: MEMO_CHECK
+  re-strikes every Rust price (12,533 on the default map over six months;
+  5,320 in the giant year-20 month; `test/rs-month.mjs` in CI), `perf-identical` 2 seeds × 36 months identical,
+  helpers-determinism and memo-purity unchanged.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

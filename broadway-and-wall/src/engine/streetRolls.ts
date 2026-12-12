@@ -401,8 +401,8 @@ export function staffMonth(s: GameState, t: Tenant, k: BuiltClass, c?: number, i
   let catchR = 1;
   if (k === "retail" && c !== undefined && c > 0) { if (t.catch !== undefined && t.catch > 0) catchR = Math.pow(c / t.catch, CATCHMENT); t.catch = c; }
   const zNow = t.fin?.z ?? 0;
-  const dz = zNow - ((t as Tenant & { zSeen?: number }).zSeen ?? zNow);
-  (t as Tenant & { zSeen?: number }).zSeen = zNow;
+  const dz = zNow - (t.zSeen ?? zNow);
+  t.zSeen = zNow;
   // ...AND WHERE THE ISLAND HOLDS MORE OF ITS INDUSTRY THAN THE
   // INDUSTRY'S WORK SUPPORTS (step 2: its share of the industry's
   // employment at the opening, `islandFill` last month), its firms shed

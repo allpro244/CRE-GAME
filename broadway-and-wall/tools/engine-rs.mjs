@@ -55,11 +55,25 @@ if (argv.includes("--check")) {
 }
 
 // the build: paths remapped so the bytes do not depend on where the checkout is
+// --typed-state <dir>: a build with the game state's types (cargo feature
+// typed-state), for the state checks only (test/rs-state.mjs --typed): written
+// to <dir> for Node, never committed; the build the game ships leaves it out.
+const TYPED = argv.indexOf("--typed-state");
 const env = {
   ...process.env,
   RUSTFLAGS: [process.env.RUSTFLAGS ?? "", `--remap-path-prefix=${CRATE}=engine-rs`,
     `--remap-path-prefix=${process.env.CARGO_HOME ?? join(process.env.HOME ?? "", ".cargo")}=cargo`].join(" ").trim(),
 };
+if (TYPED >= 0) {
+  const out = argv[TYPED + 1];
+  if (!out) throw new Error("engine-rs: --typed-state <dir>");
+  execFileSync("cargo", ["build", "--release", "--locked", "--lib", "--features", "typed-state", "--target", "wasm32-unknown-unknown"], { cwd: CRATE, stdio: "inherit", env });
+  const raw = join(CRATE, "target", "wasm32-unknown-unknown", "release", `${NAME}.wasm`);
+  mkdirSync(out, { recursive: true });
+  execFileSync("wasm-bindgen", ["--target", "nodejs", "--out-dir", out, raw], { stdio: "inherit" });
+  console.log(`engine-rs: the build with the typed state (${statSync(join(out, `${NAME}_bg.wasm`)).size} bytes) -> ${out}`);
+  process.exit(0);
+}
 execFileSync("cargo", ["build", "--release", "--locked", "--lib", "--target", "wasm32-unknown-unknown"], { cwd: CRATE, stdio: "inherit", env });
 const raw = join(CRATE, "target", "wasm32-unknown-unknown", "release", `${NAME}.wasm`);
 const tmp = mkdtempSync(join(tmpdir(), "engine-rs-"));

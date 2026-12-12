@@ -135,6 +135,12 @@ export interface FirmBook {
 
 export interface Tenant {
   /**
+   * The tenant firm's balance-sheet score (`fin.z`) as the street last read
+   * it, so a month's move in it is seen once (streetRolls.ts). Declared here
+   * once the typed state found it on every street tenant (phase 2).
+   */
+  zSeen?: number;
+  /**
    * Its taste for the suite it signed (a standard Gumbel draw, streetRolls.ts
    * `value`), kept for the life of the match: what made it choose this
    * suite over the others it was shown does not vanish at the renewal.
@@ -1361,6 +1367,11 @@ export interface DevSetback {
 
 // A delivered development overrides the static parcel record.
 export interface BuiltOverride {
+  /**
+   * A lot cleared to dirt holds "land" here (casualty.ts, dev.ts write it
+   * through a cast); the typed state in Rust reads this field as a class or
+   * "land" (tools/rs-types.mjs OVERRIDES).
+   */
   class: BuiltClass;
   /** the look the developer chose (see BuildingDesign); absent on city-built stock */
   design?: BuildingDesign;
@@ -2309,9 +2320,10 @@ export interface Econ {
    * LAST MONTH'S RENT MOVE, per class: the log-free month-on-month change in
    * the asking index (`nomCh`, = `drift` now that the index is read off the
    * leases and the blocks' asks) and the flats' escalation. Instrumentation;
-   * not a price.
+   * not a price. A class appears once its index has moved (market.ts,
+   * streetRolls.ts): the flats' first (found by the typed state, phase 2).
    */
-  rentPath?: Record<BuiltClass, { escalation: number; drift: number; nomCh: number }>;
+  rentPath?: Partial<Record<BuiltClass, { escalation: number; drift: number; nomCh: number }>>;
   /** EFFECTIVE rent = asking x (1 - 0.14 x concIdx). Everything that PRICES a
    *  deal or VALUES an asset reads this; everything that reports the market
    *  headline reads rentIdx. */
@@ -6537,6 +6549,8 @@ export interface PrivateBorrowQuote {
  * cannot disagree. See engine/ledger.ts.
  */
 export interface CityLoan {
+  /** The month the desk last modified the note (auction.ts: one modification in 24 months). */
+  modM?: number;
   /** Counted on the borrower's credit record as a default and not yet cured (debt.ts noteLoanDefault; step 9.08b). */
   dflt?: true;
   bbl: string;

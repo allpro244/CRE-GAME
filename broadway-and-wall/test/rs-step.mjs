@@ -421,6 +421,41 @@ const ALL = {
     if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__lbStat));
     return nums;
   },
+  // not a step: every holder on the register as holderLife.ts reads it — its people (livesOf), its kind of money and
+  // mind, the month its basis in two deeds was set, the lock-in on its gain, who manages its book and until when, a
+  // divorce, its dated needs (alone and with two balloons) and an estate's clock; then the share of individuals'
+  // buildings held by heirs (inheritedShare)
+  holderLifeAll: (s) => {
+    const nums = [], words = [];
+    const person = (x) => { nums.push(x.bornM, x.diedM); words.push(x.role, x.sex); };
+    E.register(s, parcels).forEach((h, i) => {
+      const L = E.livesOf(s, h);
+      nums.push(L.gen, L.anchorM, L.principals.length, L.heirs.length, L.collateral ? 1 : 0, L.basis.m);
+      words.push(L.form, L.basis.how);
+      for (const x of L.principals) person(x);
+      for (const x of L.heirs) person(x);
+      if (L.estate) nums.push(L.estate.diedM, L.estate.lettersM, L.estate.taxDueM, L.estate.distM); else nums.push(-1);
+      const hm = E.holderMind(s, h);
+      words.push(hm.capital, hm.plans.join(","), hm.tax);
+      nums.push(hm.premiumPp, hm.ltvTarget, hm.ltvMax);
+      for (const b of [bbls[(i * 7) % bbls.length], bbls[(i * 13 + 5) % bbls.length]]) nums.push(E.holderBasisMonth(s, h, b));
+      nums.push(E.lockInShare(s, h, 0.06) ?? -1, E.selfManaged(s, h) ? 1 : 0, E.managesUntilM(s, h) ?? -1, E.selfManagementPV(s, h, 1e5, 0.07), E.divorceMOf(s, h, L) ?? -1);
+      const m = s.month;
+      const mat = [{ balance: 1e6, value: 1.2e6, maturityM: m + 3, ...(i % 2 === 1 ? { gap: 5e4 } : {}) }, { balance: 2e6, value: 1e6, maturityM: m + 30 }];
+      nums.push(E.datedNeeds(s, h, 12), E.datedNeeds(s, h, 36, mat), E.estateDeathM(s, h) ?? -1);
+      if (process.env.RS_STAT) {
+        const t = (globalThis.__hlStat ??= {});
+        t[L.form] = (t[L.form] ?? 0) + 1;
+        if (E.divorceMOf(s, h, L) !== null) t.divorce = (t.divorce ?? 0) + 1;
+        if (E.managesUntilM(s, h) !== null) t.manages = (t.manages ?? 0) + 1;
+        if (E.estateDeathM(s, h) !== undefined) t.estateClock = (t.estateClock ?? 0) + 1;
+        if (s.holderLife?.[h.id]) t.state = (t.state ?? 0) + 1;
+      }
+    });
+    nums.push(E.inheritedShare());
+    if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__hlStat));
+    return [nums, words];
+  },
   // not a step: each living firm's ticket (rivals.ts ticketOf, minEquity, positionOf's deployable), its team's
   // room this month (dealRoom, alone and off inHandCounts) and its year (yearLeft); then on each of your deeds
   // and every 9th listing, the month it would close (closesAt) and every firm's room for it
@@ -660,7 +695,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -1187,6 +1222,31 @@ const PREP = {
     }
   },
   landBidAll: (x) => PREP.bidAll(x),
+  // the holders' own records as events leave them: later generations with their people and heirs, needs owed on
+  // dates (buyouts, an estate's tax and commission), an estate opened at a death or done, members gone, a manager
+  // retired, a divorce, a partnership dissolved; a later anchor; the deeds' last trades
+  holderLifeAll: (x) => {
+    const hs = E.register(x, parcels);
+    x.holderLife ??= {};
+    const m = x.month;
+    const who = (role, sex) => ({ role, sex, bornM: m - 12 * (20 + Math.floor(rand() * 60)), diedM: m + Math.floor(rand() * 400) - 40 });
+    for (const h of hs) {
+      if (rand() > 0.25) continue;
+      const st = { gen: Math.floor(rand() * 3) };
+      const k = rand();
+      if (k < 0.25) { st.people = [who("head", rand() < 0.5 ? "m" : "f"), ...(rand() < 0.5 ? [who("spouse", "f")] : [])]; st.heirs = rand() < 0.7 ? [who("child", "m"), who("child", "f")] : []; st.anchorM = m - Math.floor(rand() * 30); if (rand() < 0.6) st.form = ["family", "trust", "settled", "llc"][Math.floor(rand() * 4)]; }
+      if (rand() < 0.4) st.needs = [{ dueM: m + Math.floor(rand() * 30) - 5, usd: rand() * 2e6, ratePct: rand() < 0.5 ? 9 : 0, sinceM: m - Math.floor(rand() * 12), what: ["buyout", "estateTax", "commission"][Math.floor(rand() * 3)], to: "heirs" }];
+      if (rand() < 0.2) st.estate = { diedM: m - 4, lettersM: m - 1, taxDueM: m + 5, distM: m + 6, reason: "estate", ...(rand() < 0.4 ? { doneM: m - 1 } : {}) };
+      if (rand() < 0.2) st.left = [0];
+      if (rand() < 0.15) st.retiredM = m - 2;
+      if (rand() < 0.1) st.divorce = { m: m - 3, how: "buyout" };
+      if (rand() < 0.1) st.dissolvedM = m - 1;
+      x.holderLife[h.id] = st;
+    }
+    if (rand() < 0.3) x.lifeAnchorM = Math.floor(rand() * 6);
+    x.lastTradeM ??= {};
+    for (const b of bbls) if (rand() < 0.02) x.lastTradeM[b] = Math.floor(rand() * m + 1);
+  },
   // the loan book's jitter; rows in arrears, defaulted and flagged, covenants tripped and clean, land paper,
   // extensions on deeds, quarter ends and Januaries
   loanBookSettle: (x) => {

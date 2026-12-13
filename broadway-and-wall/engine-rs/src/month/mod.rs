@@ -64,7 +64,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -763,6 +763,44 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             ret(&nums)
         }),
         // holderFloor.ts: the holder's keep, its floor and its closing's tax (holderAccounts, tapeHazard, streetPrepayPenalty), and the premium a price reveals
+        "streetShopAll" => return lots::with_parcels(|p| {
+            use streetloans as sl;
+            use std::collections::HashMap;
+            let mut snap = lots::TownSnap::new(s, p);
+            let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
+            let reg = owners::register(s, p);
+            let loans: Vec<crate::state::types::StreetLoan> = s.streetLoans.as_ref().map_or(Vec::new(), |l| l.0.iter().map(|(_, x)| x.clone()).collect());
+            for (i, x) in loans.iter().enumerate() {
+                let (interest, amort) = sl::street_debt_service(s, x);
+                nums.extend([interest, amort]);
+                if i % 4 != 0 { continue; }
+                nums.extend([sl::room_of(s, &x.lender, &x.holderId, 0.0, None), sl::room_of(s, &x.lender, &x.holderId, x.balance.0, None)]);
+                let mut more = HashMap::new(); more.insert(x.lender.clone(), 2e6);
+                nums.push(if sl::desk_has_room(s, &x.lender, &x.holderId, x.balance.0 * 0.5, &HashMap::new(), 0.0, None) { 1.0 } else { 0.0 });
+                nums.push(if sl::desk_has_room(s, &x.lender, &x.holderId, x.balance.0 * 0.5, &more, x.balance.0, None) { 1.0 } else { 0.0 });
+            }
+            // the shop and the notes it writes (noteCompetition records each contest)
+            let mut extra: HashMap<String, f64> = HashMap::new();
+            let out = |nums: &mut Vec<f64>, words: &mut Vec<String>, l: &Option<crate::state::types::StreetLoan>| match l {
+                None => nums.push(-3.0),
+                Some(l) => { nums.extend([l.balance.0, l.ratePct.0, l.spread.map_or(-1.0, |v| v.0), l.originM.0, l.maturityM.0, l.noiYr.0, l.value.0]); words.extend([l.lender.clone(), l.product.clone(), l.klass.clone()]); }
+            };
+            for (i, x) in loans.iter().enumerate().filter(|(i, _)| i % 7 == 3).map(|(_, x)| x).take(30).enumerate() {
+                let Some(h) = reg.iter().find(|c| c.id == x.holderId) else { nums.push(-1.0); continue };
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, &x.bbl) else { nums.push(-2.0); continue };
+                let dirt = x.klass == "land";
+                let d = sl::Deed { bbl: x.bbl.clone(), h: h.clone(), v: x.value.0, noi: x.noiYr.0, dirt, klass: x.klass.clone(), condition: if dirt { None } else { Some(flats::grade_of(s, &rec)) }, up: None };
+                let a = sl::write_loan(s, &d, x.value.0 * 0.55, (i % 40) as f64, None, false);
+                out(&mut nums, &mut words, &a);
+                let other = |q: &sl::Offer| q.lender != x.lender;
+                let b = sl::write_loan(s, &d, x.value.0 * 0.7, 0.0, Some(&other), true);
+                out(&mut nums, &mut words, &b);
+                let c = sl::buyer_loan(s, &d, x.value.0 * (0.4 + (i % 4) as f64 * 0.1), &extra);
+                out(&mut nums, &mut words, &c);
+                if let Some(l) = c { *extra.entry(l.lender.clone()).or_insert(0.0) += l.balance.0; }
+            }
+            ret(&(nums, words))
+        }),
         "holderFloorAll" => return lots::with_parcels(|p| {
             use holderfloor as hf;
             let mut snap = lots::TownSnap::new(s, p);

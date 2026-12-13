@@ -53,10 +53,12 @@ fn single_name_cap(kind: LenderKind) -> f64 {
     match kind { LenderKind::Bank => 0.12, LenderKind::Life => 0.30, LenderKind::Conduit => 0.30, _ => 0.35 }
 }
 /// debt.ts nameLimit: the most one desk may hold against one borrower.
-pub fn name_limit(l: &Lender) -> f64 {
-    if T::get(T::LENDER_PARENT, &l.name).is_some() { return f64::INFINITY; }
-    if l.kind == LenderKind::Bank { return T::LEGAL_LENDING_LIMIT * max(0.0, l.capital.0) / T::BANK_CRE_SHARE; }
-    max(0.0, l.book.0) * single_name_cap(l.kind)
+pub fn name_limit(l: &Lender) -> f64 { name_limit_at(&l.name, l.kind, l.capital.0, l.book.0) }
+/// debt.ts nameLimit with its `book` argument: a desk's one-borrower limit on a book of `book`.
+pub fn name_limit_at(name: &str, kind: LenderKind, capital: f64, book: f64) -> f64 {
+    if T::get(T::LENDER_PARENT, name).is_some() { return f64::INFINITY; }
+    if kind == LenderKind::Bank { return T::LEGAL_LENDING_LIMIT * max(0.0, capital) / T::BANK_CRE_SHARE; }
+    max(0.0, book) * single_name_cap(kind)
 }
 pub fn target_capital(name: &str) -> f64 { T::get(T::LENDER_CAPITAL_RATIO, name).unwrap_or(0.1) }
 fn at_opening(s: &GameState, opening: bool) -> bool { opening || s.month.0 == 0.0 }

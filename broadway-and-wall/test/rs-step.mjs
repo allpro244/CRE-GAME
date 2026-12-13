@@ -529,6 +529,37 @@ const ALL = {
     return nums;
   },
   // holderFloor.ts: the holder's keep, its floor and its closing's tax (holderAccounts, tapeHazard, streetPrepayPenalty), and the premium a price reveals
+  streetShopAll: (s) => {
+    const nums = [], words = [];
+    const reg = E.register(s, parcels);
+    const L = s.streetLoans ?? {};
+    const loans = Object.values(L);
+    loans.forEach((x, i) => {
+      const d = E.streetDebtService(s, x);
+      nums.push(d.interest, d.amort);
+      if (i % 4) return;
+      nums.push(E.roomOf(s, x.lender, x.holderId), E.roomOf(s, x.lender, x.holderId, x.balance));
+      nums.push(E.deskHasRoom(s, x.lender, x.holderId, x.balance * 0.5, new Map()) ? 1 : 0);
+      nums.push(E.deskHasRoom(s, x.lender, x.holderId, x.balance * 0.5, new Map([[x.lender, 2e6]]), x.balance) ? 1 : 0);
+    });
+    // the shop and the notes it writes (noteCompetition records each contest)
+    const extra = new Map();
+    const out = (l) => { if (!l) { nums.push(-3); return; } nums.push(l.balance, l.ratePct, l.spread ?? -1, l.originM, l.maturityM, l.noiYr, l.value); words.push(l.lender, l.product, l.klass); };
+    loans.filter((_, i) => i % 7 === 3).slice(0, 30).forEach((x, i) => {
+      const h = reg.find((c) => c.id === x.holderId);
+      if (!h) { nums.push(-1); return; }
+      const rec = E.resolveRec(parcels, s, x.bbl);
+      if (!rec) { nums.push(-2); return; }
+      const dirt = x.klass === "land";
+      const d = { bbl: x.bbl, h, v: x.value, noi: x.noiYr, dirt, klass: x.klass, condition: dirt ? undefined : E.gradeOf(s, rec) };
+      out(E.writeLoan(s, d, x.value * 0.55, i % 40));
+      out(E.writeLoan(s, d, x.value * 0.7, 0, (q) => q.lender !== x.lender, true));
+      const l = E.buyerLoan(s, d, x.value * (0.4 + (i % 4) * 0.1), extra);
+      out(l);
+      if (l) extra.set(l.lender, (extra.get(l.lender) ?? 0) + l.balance);
+    });
+    return [nums, words];
+  },
   holderFloorAll: (s) => {
     const nums = [], words = [];
     const reg = E.register(s, parcels);
@@ -840,7 +871,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -1556,6 +1587,22 @@ const PREP = {
   },
   // the quotes on desks of every appetite and record, a town with a tape of its own (local vol and drift, a land
   // index), an outlook and a window that move the standards, a scale for the least loan
+  // the street's notes and the desks' books: shares, interest-only months, floaters, books near their limits
+  streetShopAll: (x) => {
+    PREP.quotesAll(x);
+    const prods = ["harbor", "savings", "cordage", "conduit", "land", "tideLand", "pelican"];
+    for (const l of x.lenders ?? []) {
+      if (rand() < 0.3) l.book = l.book * (0.2 + rand() * 2);
+      if (rand() < 0.2) l.capital = l.capital * (0.1 + rand());
+    }
+    for (const sl of Object.values(x.streetLoans ?? {})) {
+      if (rand() < 0.15) sl.share = 0.2 + rand() * 0.8;
+      if (rand() < 0.2) sl.originM = x.month - Math.floor(rand() * 40);
+      if (rand() < 0.1) sl.product = prods[Math.floor(rand() * prods.length)];
+      if (rand() < 0.05) sl.ratePct = 0;
+      if (rand() < 0.1) sl.balance = Math.round(sl.balance * (0.5 + rand()));
+    }
+  },
   quotesAll: (x) => {
     prepSubject(x);
     const e = x.econ, pick = (a) => a[Math.floor(rand() * a.length)];

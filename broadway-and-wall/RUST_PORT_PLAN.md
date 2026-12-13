@@ -1082,6 +1082,18 @@ the month much. So:
   - 18 replays match on two seeds, over every 13th deed, every listing and
     every 5th street loan, each read by three holders.
 
+- **The street's notes: service, room and the shop** (step `streetShopAll`).
+  - `streetloans.rs` adds streetLoans.ts `streetDebtService`,
+    `holderExposure(s)`, `roomOf`, `deskHasRoom`, `writeLoan` and
+    `buyerLoan`, and rivalDebt.ts `shopLoan`'s offers for a borrower that
+    takes the sheets' coupons (`shop_offers`). `rivaldebt::name_limit_at` is
+    debt.ts `nameLimit` with its book argument.
+  - streetLoans.ts exports roomOf, writeLoan and buyerLoan for the harness.
+    Nothing else changes.
+  - 18 replays match on two seeds, and 72 more on a third seed over five
+    months with quotesAll and loanBookOps. The jitter moves desk books and
+    capital, loan shares, interest-only months, products and zero coupons.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

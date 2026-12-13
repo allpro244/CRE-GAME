@@ -141,7 +141,7 @@ function holderExposures(s: GameState, holderId: string): Map<string, number> {
 }
 
 /** The room a desk has for one more loan to this holder: the lesser of its single-name and capital limits. */
-function roomOf(s: GameState, lender: string, holderId: string, replacing = 0, held?: Map<string, number>): number {
+export function roomOf(s: GameState, lender: string, holderId: string, replacing = 0, held?: Map<string, number>): number {
   const l = (s.lenders ?? []).find((x) => x.name === lender);
   if (!l || l.failedM !== undefined) return 0;
   const book = Math.max(0, l.book) - replacing;
@@ -164,7 +164,7 @@ export function deskHasRoom(s: GameState, lender: string, holderId: string, amou
 type Deed = { bbl: string; h: Holder; v: number; noi: number; dirt: boolean; klass: string; condition?: string; up?: DeedUpkeep };
 
 /** Write a loan at the best quote this building can get today. Null if no desk will lend on it. */
-function writeLoan(
+export function writeLoan(
   s: GameState, d: Deed, amount: number, into: number, pick?: (q: ReturnType<typeof deskQuotes>[number]) => boolean, strict = false,
 ): StreetLoan | null {
   // the one shop (rivalDebt.ts shopLoan): every open sheet, each desk's room
@@ -264,7 +264,7 @@ export function openingNote(
  * min(want, its own principal on the building) when it has the room for it
  * [D]. Null when no desk will.
  */
-function buyerLoan(s: GameState, d: Deed, want: number, extra: Map<string, number>): StreetLoan | null {
+export function buyerLoan(s: GameState, d: Deed, want: number, extra: Map<string, number>): StreetLoan | null {
   // THE FIRMS' RULE (rivalDebt.ts pickDesk, BANKING_COMPETITION_PLAN.md step
   // 5): the cheapest desk that writes the whole note and has room for it;
   // when none does, the biggest cheque a desk with room will write. It took

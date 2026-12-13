@@ -42,6 +42,7 @@ pub mod room;
 pub mod life;
 pub mod holderbooks;
 pub mod holderfloor;
+pub mod streetloans;
 pub mod holdertax;
 pub mod holderlife;
 pub mod bidround;
@@ -63,7 +64,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -760,6 +761,71 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 });
             }
             ret(&nums)
+        }),
+        // holderFloor.ts: the holder's keep, its floor and its closing's tax (holderAccounts, tapeHazard, streetPrepayPenalty), and the premium a price reveals
+        "holderFloorAll" => return lots::with_parcels(|p| {
+            use holderfloor as hf;
+            let mut snap = lots::TownSnap::new(s, p);
+            let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
+            let reg = owners::register(s, p);
+            let mut reveal: Vec<(crate::state::types::Holder, crate::state::types::ParcelRecord, String, dealview::DealView, f64)> = Vec::new();
+            {
+                let m = land::market_of(&s.econ);
+                let lp = value::LandPx::new(&s.econ, m.as_ref());
+                let mut seen = std::collections::HashSet::new();
+                let mut bbls: Vec<String> = Vec::new();
+                let mut add = |b: &str| { if p.get(b).is_some() && seen.insert(b.to_string()) { bbls.push(b.to_string()); } };
+                for (i, b) in p.keys().enumerate() { if i % 13 == 6 { add(b); } }
+                for l in &s.listings { add(&l.bbl); }
+                if let Some(sl) = &s.streetLoans { for (i, b) in sl.keys().enumerate() { if i % 5 == 0 { add(b); } } }
+                let fl = |nums: &mut Vec<f64>, words: &mut Vec<String>, f: Option<hf::Floor>| {
+                    let Some(f) = f else { nums.push(-5.0); return };
+                    nums.extend([f.k, f.r, f.c, f.b, f.d, f.ab, f.bought_m.unwrap_or(-1.0), f.years_held, f.prepay, f.tax_at_k, f.t_def, f.lambda_s, f.lambda_d,
+                        f.f_tax, f.f_exch.unwrap_or(-1.0), if f.exchange { 1.0 } else { 0.0 }, f.f]);
+                    words.extend([f.status.to_string(), f.capital.to_string(), f.route.to_string()]);
+                    if let Some(e) = f.estate {
+                        nums.extend([e.exit_m, e.due_m, if e.extended { 1.0 } else { 0.0 }, e.taxable, e.exclusion, e.rate, e.tax, e.cash, e.shortfall, e.rate_pct, e.months_to_sell, e.carry]);
+                    }
+                };
+                let st = |nums: &mut Vec<f64>, words: &mut Vec<String>, t: hf::SaleTax| { nums.extend([t.tax, t.gain, t.d, t.ab]); words.extend([t.status.to_string(), t.route.to_string()]); };
+                for (i, bbl) in bbls.iter().enumerate() {
+                    let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { nums.push(-2.0); continue };
+                    let h0 = owners::holder_of(s, p, &mut snap, bbl).unwrap_or_else(|| reg[i % reg.len()].clone());
+                    for h in [h0, reg[(i * 7) % reg.len()].clone(), reg[(i * 11 + 3) % reg.len()].clone()] {
+                        let Some((view, value)) = hf::holder_view(s, &lp, &rec, bbl, Some(&h.id)) else {
+                            nums.push(-3.0);
+                            let t = hf::holder_sale_tax(s, p, &mut snap, &lp, &h, &rec, bbl, 1e6 + i as f64 * 1e4);
+                            st(&mut nums, &mut words, t);
+                            continue;
+                        };
+                        let k = hf::holder_keep(s, &h, &rec, &view, Some(bbl), None);
+                        nums.extend([k.k, k.r, k.premium_pp, if k.revealed { 1.0 } else { 0.0 }]);
+                        words.push(k.capital.to_string());
+                        let f = hf::holder_floor(s, p, &mut snap, &lp, &h, &rec, bbl, &view, value, None);
+                        fl(&mut nums, &mut words, f);
+                        let t = hf::holder_sale_tax(s, p, &mut snap, &lp, &h, &rec, bbl, value * (0.8 + (i % 5) as f64 * 0.1));
+                        st(&mut nums, &mut words, t);
+                        if reveal.len() < 40 && i % 3 == 0 { reveal.push((h.clone(), rec.clone(), bbl.clone(), view.clone(), value * (0.7 + (i % 7) as f64 * 0.1))); }
+                    }
+                }
+                if let Some(sl) = &s.streetLoans {
+                    for (b, x) in sl.0.iter() {
+                        nums.extend([hf::street_prepay_penalty(x, s.month.0, &s.econ), hf::street_prepay_penalty(x, s.month.0 + 30.0, &s.econ), b.encode_utf16().count() as f64]);
+                    }
+                }
+                let cls: Vec<&'static str> = s.listings.iter().map(|l| lots::resolve_rec(p, s, &mut snap, &l.bbl).map_or("land", |r| r.class.as_str())).collect();
+                let comps: &[crate::state::types::Comp2] = s.comps.as_deref().unwrap_or(&[]);
+                for k in ["office", "retail", "industrial", "multifamily", "land"] {
+                    nums.extend([hf::tape_hazard(comps, &cls, k, s.month.0), hf::tape_hazard(comps, &[], k, s.month.0)]);
+                }
+            }
+            for (h, rec, bbl, view, px) in reveal {
+                match hf::reveal_premium(s, &h, &rec, &bbl, &view, px) {
+                    None => nums.push(-6.0),
+                    Some(r) => nums.extend([r.pp.0, r.px.0, if r.overpaid == Some(true) { 1.0 } else { 0.0 }, r.kx.map_or(-1.0, |v| v.0)]),
+                }
+            }
+            ret(&(nums, words))
         }),
         "holderLifeAll" => return lots::with_parcels(|p| {
             use holderlife as hl;

@@ -306,6 +306,7 @@ const TABLES = [
   ["CONTRACT_CLOSE_M", E.CONTRACT_CLOSE_M],
   // the private owners' books and the court's route (ownership.ts, workout.ts, propmarket.ts courtRecovery)
   ["ENTITY_ADMIN_YR", E.ENTITY_ADMIN_YR],
+  ["HOLDER_AMORT_M", E.HOLDER_AMORT_M],
   ["NOTICE_M", E.NOTICE_M],
   ["FORECLOSE_M", E.FORECLOSE_M],
   ["FORECLOSURE_COST", E.FORECLOSURE_COST],
@@ -326,6 +327,11 @@ const TABLES = [
   ["RECAPTURE_RATE", E.gainRates("individual", 2000).a1],
   ["ESTATE_DUE_M", E.ESTATE_DUE_M],
   ["ESTATE_EXTENSION_M", E.ESTATE_EXTENSION_M],
+  // debt.ts prepayPenalty / streetPrepayPenalty: each product's prepayment terms (none is "open"), the open months before a balloon, yield maintenance's floor
+  ["PRODUCT_PREPAY", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.prepay ?? "open"]))],
+  ["PRODUCT_PREPAY_M", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.prepayM ?? 0]))],
+  ["OPEN_BEFORE_MATURITY_M", E.OPEN_BEFORE_MATURITY_M],
+  ["YM_FLOOR", E.YM_FLOOR],
   // tax.ts depreciableBasis: the land share's band
   ["LAND_SHARE_MIN", E.LAND_SHARE_MIN],
   ["LAND_SHARE_MAX", E.LAND_SHARE_MAX],

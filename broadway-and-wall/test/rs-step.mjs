@@ -528,6 +528,48 @@ const ALL = {
     });
     return nums;
   },
+  // holderFloor.ts: the holder's keep, its floor and its closing's tax (holderAccounts, tapeHazard, streetPrepayPenalty), and the premium a price reveals
+  holderFloorAll: (s) => {
+    const nums = [], words = [];
+    const reg = E.register(s, parcels);
+    const seen = new Set(), bbls = [];
+    const add = (b) => { if (parcels[b] && !seen.has(b)) { seen.add(b); bbls.push(b); } };
+    Object.keys(parcels).forEach((b, i) => { if (i % 13 === 6) add(b); });
+    for (const l of s.listings ?? []) add(l.bbl);
+    Object.keys(s.streetLoans ?? {}).forEach((b, i) => { if (i % 5 === 0) add(b); });
+    const fl = (f) => {
+      if (!f) { nums.push(-5); return; }
+      nums.push(f.K, f.r, f.c, f.B, f.D, f.AB, f.boughtM ?? -1, f.yearsHeld, f.prepay, f.taxAtK, f.Tdef, f.lambdaS, f.lambdaD, f.Ftax, f.Fexch ?? -1, f.exchange ? 1 : 0, f.F);
+      words.push(f.status, f.capital, f.route);
+      if (f.estate) { const e = f.estate; nums.push(e.exitM, e.dueM, e.extended ? 1 : 0, e.taxable, e.exclusion, e.rate, e.tax, e.cash, e.shortfall, e.ratePct, e.monthsToSell, e.carry); }
+    };
+    const st = (t) => { nums.push(t.tax, t.gain, t.D, t.AB); words.push(t.status, t.route); };
+    const reveal = [];
+    bbls.forEach((bbl, i) => {
+      const rec = E.resolveRec(parcels, s, bbl);
+      if (!rec) { nums.push(-2); return; }
+      const h0 = E.holderOf(s, parcels, bbl) ?? reg[i % reg.length];
+      for (const h of [h0, reg[(i * 7) % reg.length], reg[(i * 11 + 3) % reg.length]]) {
+        const hv = E.holderView(s, rec, bbl, h.id);
+        if (!hv) { nums.push(-3); st(E.holderSaleTax(s, parcels, h, rec, bbl, 1e6 + i * 1e4)); continue; }
+        const k = E.holderKeep(s, h, hv.view, bbl);
+        nums.push(k.K, k.r, k.premiumPp, k.revealed ? 1 : 0);
+        words.push(k.capital);
+        fl(E.holderFloor(s, parcels, h, rec, bbl, hv.view, hv.value));
+        st(E.holderSaleTax(s, parcels, h, rec, bbl, hv.value * (0.8 + (i % 5) * 0.1)));
+        if (reveal.length < 40 && i % 3 === 0) reveal.push([h, rec, bbl, hv.view, hv.value * (0.7 + (i % 7) * 0.1)]);
+      }
+    });
+    for (const [b, x] of Object.entries(s.streetLoans ?? {})) nums.push(E.streetPrepayPenalty(x, s.month, s.econ), E.streetPrepayPenalty(x, s.month + 30, s.econ), b.length);
+    const cls = (s.listings ?? []).map((l) => E.resolveRec(parcels, s, l.bbl)?.class ?? "land");
+    for (const k of ["office", "retail", "industrial", "multifamily", "land"]) nums.push(E.tapeHazard(s.comps ?? [], cls, k, s.month), E.tapeHazard(s.comps ?? [], [], k, s.month));
+    for (const [h, , bbl, view, px] of reveal) {
+      const r = E.revealPremium(s, h, bbl, view, px);
+      if (!r) { nums.push(-6); continue; }
+      nums.push(r.pp, r.px, r.overpaid ? 1 : 0, r.kx ?? -1);
+    }
+    return [nums, words];
+  },
   holderLifeAll: (s) => {
     const nums = [], words = [];
     const person = (x) => { nums.push(x.bornM, x.diedM); words.push(x.role, x.sex); };
@@ -798,7 +840,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -1358,6 +1400,19 @@ const PREP = {
   },
   // the town's index, cost and transfer tax, and the desks (holderBooksAll's)
   holderViewAll: (x) => PREP.holderBooksAll(x),
+  // the holder-books jitter, holders' lives and estates (holderLifeAll's), estates on the clock, cash and levies, revealed premiums
+  holderFloorAll: (x) => {
+    PREP.holderBooksAll(x);
+    PREP.holderLifeAll(x);
+    const reg = E.register(x, parcels), keys = Object.keys(parcels), m = x.month;
+    x.holderExit ??= {}; x.holderCash ??= {}; x.holderPrem ??= {};
+    for (const h of reg) {
+      if (h.kind === "estate" && rand() < 0.5) x.holderExit[h.id] = m - Math.floor(rand() * 20);
+      if (rand() < 0.2) x.holderCash[h.id] = Math.round(rand() * 5e6);
+      if (h.kind === "estate" && rand() < 0.3) { const st = (x.holderLife ??= {})[h.id] ??= { gen: 0 }; st.levy = { m: m - 2, taxUsd: Math.round(rand() * 8e6), nyUsd: 0, commissionUsd: 0, borrowed: 0, sold: 0 }; }
+      if (rand() < 0.15) { const b = keys[Math.floor(rand() * keys.length)]; x.holderPrem[b] = { holderId: h.id, pp: 2 + rand() * 4, m: m - 3, px: 1e6, ...(rand() < 0.4 ? { kx: 1 + rand() * 0.3 } : {}) }; }
+    }
+  },
   holderLifeAll: (x) => {
     const hs = E.register(x, parcels);
     x.holderLife ??= {};

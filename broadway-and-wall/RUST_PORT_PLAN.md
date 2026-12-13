@@ -1066,6 +1066,22 @@ the month much. So:
   - 18 replays match on two seeds, over every 9th deed, every listing, the
     player's deeds and the open approaches.
 
+- **A private holder's floor** (step `holderFloorAll`, a whole-town reader).
+  - `holderfloor.rs` now carries holderFloor.ts's `holderKeep`,
+    `holderFloor` (with an estate's tax and its months to sell),
+    `holderSaleTax`, `revealPremium` and `revealedPremium`, `tapeHazard` and
+    `streetPrepayPenalty`, and ownership.ts `holderAccounts` and `deedNote`.
+  - `streetloans.rs` begins the private owners' mortgages with
+    streetLoans.ts `openingNote`, `buyerAdvance` and `amortised`: the note a
+    deed carries before the street's loans are seeded (a month-0 state).
+  - `dealview::lot_noi_after_tax_yr` is value.ts `noiAfterTaxYr` for any
+    deed: a lot reads its lot statement (`mark::lot_noi_yr`), not the
+    building's expense stack. The building-only `noi_after_tax_yr` gave a
+    lot the building formula, which no replay had reached before. A
+    jittered month-0 town found it.
+  - 18 replays match on two seeds, over every 13th deed, every listing and
+    every 5th street loan, each read by three holders.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

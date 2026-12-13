@@ -98,9 +98,16 @@ pub fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, 
     Some((stab_noi / stab_cap) * 100.0)
 }
 
-/// noiAfterTaxYr for a building
+/// noiAfterTaxYr for a building (a lot's, which needs the land table, is `lot_noi_after_tax_yr`)
 pub fn noi_after_tax_yr(rec: &ParcelRecord, e: &Econ, condition: &str, price: f64) -> f64 {
     value::noi_yr(rec, e, condition, false, None) - price * value::tax_rate(e) * value::tax_borne_share(rec)
+}
+
+/// value.ts noiAfterTaxYr for any deed: a lot (land, or no building) is its lotStatementYr, which carries its own tax.
+pub fn lot_noi_after_tax_yr(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, condition: &str, price: f64) -> f64 {
+    let area = rec.bldgArea.0;
+    if rec.class == AssetClass::Land || area == 0.0 || area.is_nan() { return super::mark::lot_noi_yr(s, lp, rec, false); }
+    noi_after_tax_yr(rec, &s.econ, condition, price)
 }
 
 /// The deal's numbers that do not depend on the bidder (DealView, less its record and roll).

@@ -24,7 +24,7 @@ pub fn deed_upkeep(s: &GameState, rec: &ParcelRecord, v: f64, dirt: bool, grade:
 }
 
 /// holderOverhead: the entity per building, sub-linear in the count, at the cost index, and 28bps of gross assets.
-fn holder_overhead(s: &GameState, n: f64, assets: f64) -> f64 {
+pub fn holder_overhead(s: &GameState, n: f64, assets: f64) -> f64 {
     T::ENTITY_ADMIN_YR * pow(max(1.0, n), 0.7) * s.econ.costIdx.0 + 0.0028 * assets
 }
 

@@ -79,6 +79,8 @@ const ALL = {
   tickLenders: (s) => E.tickLenders(s),
   // streetLoans.ts readHolders, the quarterly read, on a state whose opening book is seeded
   readHolders: (s) => { if (s.streetLoans) E.readHolders(s, parcels); },
+  // streetLoans.ts tickStreetLoans, on a state whose opening book is seeded
+  tickStreetLoans: (s) => { if (s.streetLoans) E.tickStreetLoans(s, parcels); },
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
   noteStreetSubjectRents: (s) => {
     const owned = new Set();
@@ -1616,6 +1618,26 @@ const PREP = {
     for (const h of reg) if (rand() < 0.1) delete x.holderCash[h.id];
     x.holderCash.gone = 12345;
     x.holderPrem ??= {}; x.holderPrem["9999999998"] = { holderId: reg[0].id, pp: 3, m: x.month - 1, px: 1e6 };
+  },
+  // the month's calendar: balloons due (renewed, paid down, extended, syndicated, unpaid and listed), coupons
+  // missed by holders out of cash, notes ripe for the court, floaters, defaults curing, lots folded into sites
+  tickStreetLoans: (x) => {
+    PREP.readHolders(x);
+    const m = x.month;
+    for (const sl of Object.values(x.streetLoans ?? {})) {
+      const r = rand();
+      if (r < 0.12) sl.maturityM = m - Math.floor(rand() * 3);
+      else if (r < 0.16) { sl.maturityM = m; sl.balloonM = m - Math.floor(rand() * 8); sl.arrearsMs = 1 + Math.floor(rand() * 6); }
+      else if (r < 0.19) sl.arrearsMs = 19 + Math.floor(rand() * 3);
+      else if (r < 0.23) { sl.arrearsMs = 1 + Math.floor(rand() * 4); sl.dflt = rand() < 0.5 ? true : undefined; }
+      if (rand() < 0.08) sl.extensions = Math.floor(rand() * 3);
+      if (rand() < 0.08) sl.spread = 1 + rand() * 3;
+      if (rand() < 0.05) sl.noiYr = 0;
+      if (rand() < 0.05) sl.balance = 0;
+    }
+    const cf = (x.holderCfads ??= {});
+    for (const id of Object.keys(cf)) if (rand() < 0.15) cf[id] = { cfads: -Math.round(rand() * 2e6), cap: Math.round(rand() * 1e6) };
+    for (const id of Object.keys(x.holderCash ?? {})) if (rand() < 0.15) x.holderCash[id] = 0;
   },
   // the street's notes and the desks' books: shares, interest-only months, floaters, books near their limits
   streetShopAll: (x) => {

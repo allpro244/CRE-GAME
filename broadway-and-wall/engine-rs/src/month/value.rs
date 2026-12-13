@@ -82,6 +82,20 @@ pub fn noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, c
     egi - opex - egi * T::MGMT_FEE
 }
 
+/// noiLines(...).mgmt for a building: the manager's fee on the effective gross income (MGMT_FEE).
+pub fn noi_mgmt(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, cond_idx: Option<f64>) -> f64 {
+    let (mut rent_, mut recovered) = (0.0, 0.0);
+    for u in lots::uses(rec) {
+        let sf = lots::use_rentable_sf(rec, &u);
+        if sf <= 0.0 { continue; }
+        let occ = rent::use_occupancy(rec, e, &u, stabilised);
+        let op = sf * opex_psf(&u, e) * loc_opex_mult(rec, e, &u);
+        rent_ += sf * rent::appr_rent_psf_yr(rec, e, condition, &u, cond_idx) * occ;
+        recovered += op * occ * tab(T::RECOVERY_RATE, &u);
+    }
+    (rent_ + recovered) * T::MGMT_FEE
+}
+
 /// locRiskPremium(...).prem
 fn loc_risk_prem(e: &Econ, rec: &ParcelRecord, k: &str) -> f64 {
     let Some(t) = e.locRisk.as_ref().and_then(|m| m.get(k)) else { return 0.0 };

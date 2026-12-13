@@ -285,3 +285,87 @@ fn note_tape_pass(looks: &mut Looks, ri: usize, bbl: &str, ask: f64) {
     k.seen.remove(bbl);
     k.pass.get_or_insert_with(JsMap::new).set(bbl, JsNum(ask));
 }
+
+/// propmarket.ts landBidRound: every firm that builds or banks dirt and has room, bidding its own plan for the lot
+/// (firmLimit) with the scheme's equity kept in hand; best first, and the room's count.
+#[allow(clippy::too_many_arguments)]
+pub fn land_bid_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, li: &RoundListing, lot: Option<&Lot>, mut looks: Option<&mut Looks>) -> (Vec<Bid>, f64) {
+    let seller = owner_of(s, &rec.bbl);
+    let tape = li.tape && looks.is_some();
+    let mut read: Vec<usize> = Vec::new();
+    let mut in_hand: Option<std::collections::HashMap<String, f64>> = None;
+    let mut room_ix: Vec<usize> = Vec::new();
+    for (i, r) in s.rivals.iter().enumerate() {
+        if r.failedM.is_some() { continue; }
+        if Some(i) == seller || truthy(r.stressMs.map(|v| v.0)) || exiting(r) { continue; }
+        if tape && !tape_look(s, lp, recs, looks.as_deref_mut().unwrap(), i, &li.bbl, li.ask, true) { continue; }
+        if mind::mind_of(s, r).r#box.land == BoxLand::Never { continue; }
+        let by = in_hand.get_or_insert_with(|| room::in_hand_counts(s, Some(&rec.bbl)));
+        if room::deal_room(s, r, Some(&rec.bbl), Some(by)) <= 0.0 { continue; }
+        room_ix.push(i);
+    }
+    let n = room_ix.len() as f64;
+    let floor = li.floor.unwrap_or_else(|| purse_floor(li));
+    // a lot is bought with equity and the land desk's half-advance (debt.ts "land")
+    let land = dealview::street_refi_proceeds(s, li.ask, 0.0, 0.95, None, None);
+    let a = if li.ask > 0.0 { land.principal / li.ask } else { 0.0 };
+    let mut bids: Vec<Bid> = Vec::new();
+    for &i in &room_ix {
+        let r = &s.rivals[i];
+        if !firmplans::box_admits(s, r, rec, None, &PlanOpts::default()) { continue; }
+        if tape { if !tape_look(s, lp, recs, looks.as_deref_mut().unwrap(), i, &li.bbl, li.ask, false) { continue; } read.push(i); }
+        let lim = if rec.lotArea.0 > 0.0 { firmplans::firm_limit(s, lp, recs, r, rec, None, &PlanOpts::default(), lot) } else { None };
+        let mx = lim.as_ref().map_or(0.0, |l| l.max);
+        if !(mx > 0.0) { continue; }
+        let lim = lim.unwrap();
+        let reserve = room::reserve_of(s, lp, recs, r);
+        let room_d = max(0.0, super::workout::line_room(s, r, r.aum.map_or(0.0, |v| v.0), r.markNoi.map_or(0.0, |v| v.0), r.markLand.map_or(0.0, |v| v.0)));
+        let avail = r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl)) + room_d - reserve - room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0));
+        if !(avail > 0.0) { continue; }
+        let want = over_floor(shaded_bid(mx, n), mx, floor);
+        let aff = avail / max(0.05, 1.0 + T::BUY_CLOSING - a);
+        let bid = round((if aff >= want { want } else if aff >= floor { aff } else { 0.0 }) / 1000.0) * 1000.0;
+        if !(bid > 0.0) { continue; }
+        bids.push(Bid { r: i, max: mx, bid, uw: Underwriting { v: mx, r: 0.0, re: 0.0, rd: land.rate_pct / 100.0, w: a, g: 0.0 }, afford: aff, plan: String::new(), kind: "" });
+    }
+    if let Some(lk) = looks.as_deref_mut() { for &i in &read { if !bids.iter().any(|b| b.r == i) { note_tape_pass(lk, i, &li.bbl, li.ask); } } }
+    bids.sort_by(|x, y| y.bid.partial_cmp(&x.bid).unwrap());
+    (bids, n)
+}
+
+/// propmarket.ts forcedSaleBid: what a forced sale would fetch today and the firm that would pay it — the best
+/// distress bid on a building, the best plan's number on a lot — never above the mark.
+pub fn forced_sale_bid(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, bbl: &str, mark: f64, lot: Option<&Lot>) -> (f64, Option<usize>) {
+    if !(mark > 0.0) { return (0.0, None); }
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) {
+        let seller = owner_of(s, bbl);
+        let (mut best, mut who) = (0.0, None);
+        for (i, r) in s.rivals.iter().enumerate() {
+            if r.failedM.is_some() || Some(i) == seller || truthy(r.stressMs.map(|v| v.0)) { continue; }
+            // rivals.ts firmMaxPrice: its best plan for the deed (firmLimit)
+            let v = firmplans::firm_limit(s, lp, recs, r, rec, None, &PlanOpts::default(), lot).map_or(0.0, |l| l.max);
+            if v > best { best = v; who = Some(i); }
+        }
+        return (min(mark, best), who);
+    }
+    let li = RoundListing { bbl: bbl.to_string(), ask: mark, distress: true, ..Default::default() };
+    let (bids, _, _) = bid_round(s, lp, recs, rec, &li, lot, None);
+    match bids.first() { Some(b) => (min(mark, b.bid), Some(b.r)), None => (min(mark, 0.0), None) }
+}
+
+/// propmarket.ts forcedSalePrice.
+pub fn forced_sale_price(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, bbl: &str, mark: f64, lot: Option<&Lot>) -> f64 {
+    forced_sale_bid(s, lp, recs, rec, bbl, mark, lot).0
+}
+
+/// propmarket.ts forcedSaleAsk: what a distressed owner's broker tells it to ask — the best number in the room,
+/// shaded for the competition, never above the mark.
+pub fn forced_sale_ask(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, bbl: &str, mark: f64, lot: Option<&Lot>) -> f64 {
+    if !(mark > 0.0) { return 0.0; }
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return forced_sale_price(s, lp, recs, rec, bbl, mark, lot); }
+    let li = RoundListing { bbl: bbl.to_string(), ask: mark, distress: true, floor: Some(0.0), ..Default::default() };
+    let (bids, n, _) = bid_round(s, lp, recs, rec, &li, lot, None);
+    let mut best = 0.0;
+    for b in &bids { best = max(best, shaded_bid(b.max, n)); }
+    min(mark, best)
+}

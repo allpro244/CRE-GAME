@@ -314,6 +314,34 @@ const ALL = {
   // contractedEquity, reserveOf), then its number on your deeds, the listings and every 23rd lot (plans.ts
   // firmLimit: its best plan it can fund, with the loan and rates its bid carries), on the street's view and a
   // worn one's, as a buyer and as an owner
+  // not a step: each living firm's ticket (rivals.ts ticketOf, minEquity, positionOf's deployable), its team's
+  // room this month (dealRoom, alone and off inHandCounts) and its year (yearLeft); then on each of your deeds
+  // and every 9th listing, the month it would close (closesAt) and every firm's room for it
+  ticketAll: (s) => {
+    const nums = [];
+    const live = (s.rivals ?? []).filter((r) => r.failedM === undefined);
+    const all = E.inHandCounts(s);
+    for (const r of live) {
+      nums.push(E.ticketOf(s, parcels, r), E.minEquity(s, parcels, r), E.positionOf(s, parcels, r).deployable, E.dealRoom(s, r), E.dealRoom(s, r, undefined, all));
+      const y = E.yearLeft(s, r);
+      if (y) nums.push(y.left, y.N); else nums.push(-1);
+      if (process.env.RS_STAT) {
+        const t = (globalThis.__tkStat ??= {});
+        const k = r.builderProf ? "builder" : r.runOffM !== undefined ? "runoff" : E.dealRoom(s, r) > 0 ? "room" : "full";
+        t[k] = (t[k] ?? 0) + 1;
+        if (E.minEquity(s, parcels, r) > 0) t.ticket = (t.ticket ?? 0) + 1;
+        if (r.deals) t.log = (t.log ?? 0) + 1;
+      }
+    }
+    const visit = Object.keys(s.holdings ?? {}).concat((s.listings ?? []).filter((_, i) => i % 9 === 4).map((l) => l.bbl));
+    for (const b of visit) {
+      nums.push(E.closesAt(s, b));
+      const by = E.inHandCounts(s, b);
+      for (const r of live) nums.push(E.dealRoom(s, r, b), E.dealRoom(s, r, b, by));
+    }
+    if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__tkStat));
+    return nums;
+  },
   limitAll: (s) => {
     const nums = [], words = [];
     const live = (s.rivals ?? []).filter((r) => r.failedM === undefined);
@@ -525,7 +553,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -988,6 +1016,10 @@ const PREP = {
       if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || l.ask > x.cash * 0.3) continue;
       const pr = E.executePurchase(x, parcels, l.bbl, l.ask, "cash", false, 1);
       if (pr.err || !pr.s.holdings[l.bbl]) continue;
+      // a jittered town can price the print's own mark at NaN, which JSON writes as null and the typed state
+      // reads as absent: not a purchase the replay can carry
+      const print = pr.s.comps?.[pr.s.comps.length - 1];
+      if (print?.bbl === l.bbl && print.mv !== undefined && !Number.isFinite(print.mv)) continue;
       for (const k of Object.keys(x)) delete x[k];
       Object.assign(x, pr.s);
       const h = x.holdings[l.bbl];
@@ -1003,6 +1035,21 @@ const PREP = {
     if (mine.length && rand() < 0.7) {
       const c = firm();
       x.portfolioSale = { bbls: [...mine, "nobody"], ask: 5e7, listedM: x.month, sumOfParts: 5e7, bids: [{ name: c.name, firmId: c.id, price: 3e7 * (0.5 + rand()), expiresM: x.month + (rand() < 0.8 ? 2 : -1) }] };
+    }
+  },
+  // the room's deeds and desks (limitAll's), with some offers signed into contracts and some campaigns a call
+  // for offers; firms running off, firms with no deal log (their deeds held stand for it) and firms not yet staffed
+  ticketAll: (x) => {
+    PREP.limitAll(x);
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (!h.sale) continue;
+      if (h.sale.offer && rand() < 0.5) { h.sale.offer.contract = true; h.sale.offer.expiresM = x.month + 1 + Math.floor(rand() * 3); }
+      else if (rand() < 0.3) { delete h.sale.bids; h.sale.callM = x.month; }
+    }
+    for (const r of x.rivals ?? []) {
+      if (rand() < 0.08) r.runOffM = x.month;
+      if (rand() < 0.2) delete r.deals;
+      if (rand() < 0.2) delete r.team;
     }
   },
   // the loan book's jitter; rows in arrears, defaulted and flagged, covenants tripped and clean, land paper,

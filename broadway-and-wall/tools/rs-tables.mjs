@@ -299,6 +299,8 @@ const TABLES = [
   // rivals.ts teamOf: the deal team a plan takes
   ["CLOSES_PER_PRO", E.CLOSES_PER_PRO],
   ["DEAL_WORK_M", E.DEAL_WORK_M],
+  // rivals.ts CONTRACT_CLOSE_M: months from taking a bid on a marketed sale to its closing
+  ["CONTRACT_CLOSE_M", E.CONTRACT_CLOSE_M],
   ["LOOKS_PER_CLOSE", E.LOOKS_PER_CLOSE],
   ["ASSETS_PER_AM", E.ASSETS_PER_AM],
   ["DIRECT_HOLD_Y", E.TEAM_K.DIRECT_HOLD_Y],

@@ -944,6 +944,28 @@ the month much. So:
     1,200 of them on schemes that must keep their equity in hand. 23 firms
     hold money for deals in hand.
 
+- **A firm's ticket and its team's room** (step `ticketAll`, a whole-town
+  reader; `room.rs` `ticket_of`, `min_equity`, `deployable`, `deal_room`,
+  `in_hand_counts`, `closes_at`, `year_left`). This is rivals.ts `ticketOf`
+  and `minEquity`: the equity the firm can deploy (`positionOf`'s
+  `deployable`), spread over the closes its team can still make. It also
+  covers `dealRoom` (the team's room in the month a deal would close, with
+  a builder held to its development team, devTeam.ts `devRoom`),
+  `inHandCounts` and `yearLeft`.
+  - One path is not ported: a building firm with no development team on
+    file (devTeam.ts `devTeamOf`, sizing a team from the record). The month
+    sizes every building firm before the firms trade, so the round never
+    meets it. That case stops the Rust with "not ported".
+  - The jitter adds the room's deeds and desks, signs some offers into
+    contracts, and makes some campaigns a call for offers. It also has firms
+    running off, firms with no deal log and firms not yet staffed.
+  - 18 replays match on two seeds. The replays read about 530 tickets and
+    50 builders' rooms per seed.
+  - The same jitter showed a harness fault in `limitAll`'s: on a jittered
+    town, your purchase could print a comp whose mark was NaN. JSON writes
+    that as null, and the typed state reads it as absent. The jitter now
+    skips that purchase.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

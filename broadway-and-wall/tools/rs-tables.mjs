@@ -213,6 +213,10 @@ const TABLES = [
   ["INCOME_SIGMA", E.INCOME_SIGMA],
   ["TAX_INS", E.TAX_INS],
   ["HH_INCOME_REF", E.HH_INCOME_REF],
+  // households.ts and homeprice.ts: the rest the register's month reads (tenure, the rent share, a home's feet, the lender, births)
+  ...["TEN_DOUBLED", "HH_RENT_SHARE0", "SF_PER_HOME", "DTI", "HH_SIZE", "COMMUTE", "MORTGAGE_SPREAD", "NEW_BUYER_MULT", "ASFR"].map((k) => [k, E[k]]),
+  ["REF_HOME_SF", E.REF_HOME.sf],
+  ["HOME_DOWN", E.DOWN],
   // the city's month (market.ts tickEcon)
   ...["TFP_SD", "TFP_TAU_M", "CAPITAL_SHARE", "HEADSHIP_TREND", "HEADSHIP_JOBS", "NAT_JOB_TREND", "ONLINE_TECH", "ONLINE_COST",
     "ONLINE_0", "ONLINE_REACH", "ONLINE_REACH_BY", "ONLINE_GROCERY_W", "MANUF_FX", "ONLINE_SHED", "OPENING_UNEMP", "CREDIT_MEMORY_M",

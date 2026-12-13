@@ -1250,6 +1250,18 @@ the month much. So:
     moves, tours, news from the player's buildings, and turned retail and
     industrial. They never turned office.
 
+- **The households live a month** (step `tickHouseholdRegister`, a mover; `engine-rs/src/month/households.rs`).
+  The register's columns convert on every store as JavaScript's typed arrays do. The jobs market
+  (`matchJobs`, `settleLabour`), the region's rented homes (`tickMainland`), tenure, life events,
+  the island's blocks and the flats' pricing (`priceFlats`, `writeRolls`) are all ported. Causes that
+  read the households mid-month (`whyIndustry`) see the register put back for the call (`with_reg`).
+  Not ported: the opening's register and a packed register (each stops with a named panic). TRAP: the
+  TypeScript holds the columns from `ensureCap` to `compact`. A reallocation in that window would write
+  to stale columns there, so the Rust stops instead.
+  FINDING (TypeScript, kept exactly, not fixed): `mainRoomFor` has a dangling `else`
+  (`if (a) for (...) if (ten === TEN_MAINLAND) held += wt; else held = mk.occ;`). The `else` binds to
+  the inner `if`, so every row that is not a renter across the water resets the count to `mk.occ`.
+  A fix belongs in TypeScript first, in its own PR.
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

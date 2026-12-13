@@ -1,12 +1,14 @@
 //! A bid round on one deed (RUST_PORT_PLAN.md phase 3, item 6): propmarket.ts
 //! `bidRound`, with `purseFloor`, `overFloor`, `shadedBid`, `affordable` and
 //! beliefs.ts `hearsOfListing`. Each is the TypeScript function of the same
-//! name, line for line, its operations in the same order. Read only: a round
-//! on the tape that spends its firms' looks (`tapeLook`, `noteTapePass`) is
-//! not ported yet and stops the Rust with "not ported".
+//! name, line for line, its operations in the same order. A round on the tape
+//! spends its firms' looks (`planTapeLooks`, `tapeLook`, `noteTapePass`),
+//! ported here too, on a working copy of every firm's look record (`Looks`)
+//! that the caller writes back.
 
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
+use crate::state::{JsMap, JsNum};
 use super::dealview::{self, DealView};
 use super::firmplans::{self, Lot, PlanOpts, Underwriting};
 use super::room::{self, Recs};
@@ -78,16 +80,19 @@ fn exiting(r: &Rival) -> bool { r.homeBy.is_some() || r.sellByM.is_some() }
 /// propmarket.ts bidRound: every firm on the street that would and could buy this, best first; `n` the room the
 /// bidders shade against; and the deal's view.
 #[allow(clippy::too_many_arguments)]
-pub fn bid_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, li: &RoundListing, lot: Option<&Lot>) -> (Vec<Bid>, f64, Option<DealView>) {
+pub fn bid_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, li: &RoundListing, lot: Option<&Lot>, mut looks: Option<&mut Looks>) -> (Vec<Bid>, f64, Option<DealView>) {
     let Some(view) = dealview::deal_view(s, lp, rec, &li.bbl, li.ask, li.cond, li.cond_idx, li.open, false, false, false) else { return (Vec::new(), 0.0, None) };
     let floor = li.floor.unwrap_or_else(|| purse_floor(li));
     let seller = owner_of(s, &rec.bbl);
     let mut in_hand: Option<std::collections::HashMap<String, f64>> = None;
-    if li.tape { panic!("not ported: propmarket.ts tapeLook (a round on the tape spends its firms' looks)") }
+    // a marketed listing is in the room of the firms with a look for it (tapeLook)
+    let tape = li.tape && looks.is_some();
+    let mut read: Vec<usize> = Vec::new();
     let mut room_ix: Vec<usize> = Vec::new();
     for (i, r) in s.rivals.iter().enumerate() {
         if r.failedM.is_some() { continue; }
         if Some(i) == seller || truthy(r.stressMs.map(|v| v.0)) || exiting(r) { continue; }
+        if tape && !tape_look(s, lp, recs, looks.as_deref_mut().unwrap(), i, &li.bbl, li.ask, true) { continue; }
         if !hears_of_listing(s, &r.id, &li.bbl, li.listed_m) { continue; }
         let by = in_hand.get_or_insert_with(|| room::in_hand_counts(s, Some(&rec.bbl)));
         if room::deal_room(s, r, Some(&rec.bbl), Some(by)) <= 0.0 { continue; }
@@ -100,6 +105,7 @@ pub fn bid_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelReco
     for &i in &room_ix {
         let r = &s.rivals[i];
         if !firmplans::box_admits(s, r, rec, Some(&view), &PlanOpts::default()) { continue; }
+        if tape { if !tape_look(s, lp, recs, looks.as_deref_mut().unwrap(), i, &li.bbl, li.ask, false) { continue; } read.push(i); }
         let Some(lim) = firmplans::firm_limit(s, lp, recs, r, rec, Some(&view), &PlanOpts::default(), lot) else { continue };
         let mx = lim.max;
         let ltv_cap = room::deal_ltv_cap(s, r);
@@ -120,6 +126,8 @@ pub fn bid_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelReco
         if debt > 0.0 && !super::rivaldebt::desk_with_room(s, &r.id, debt, li.opening) { continue; }
         bids.push(Bid { r: i, max: mx, bid, uw: lim.uw, afford, plan: lim.plan.label, kind: lim.plan.plan });
     }
+    // a firm that read it and put no bid in has passed at this ask (tapeLook)
+    if let Some(lk) = looks.as_deref_mut() { for &i in &read { if !bids.iter().any(|b| b.r == i) { note_tape_pass(lk, i, &li.bbl, li.ask); } } }
     let nb = bids.len() as f64;
     if !li.open && nb > 1.0 {
         let (mut lo, mut sum) = (f64::INFINITY, 0.0);
@@ -143,4 +151,137 @@ pub fn bid_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelReco
     // Array.prototype.sort with (x, y) => y.bid - x.bid: stable, every bid a number over 0
     bids.sort_by(|x, y| y.bid.partial_cmp(&x.bid).unwrap());
     (bids, if li.open { n } else { max(1.0, nb) }, Some(view))
+}
+
+/// Every firm's look record (Rival.looks), by its place in s.rivals: a working copy the caller writes back.
+pub type Looks = Vec<Option<RivalLooks>>;
+fn fresh_looks() -> RivalLooks { RivalLooks { m: JsNum(-1.0), used: JsNum(0.0), plan: Vec::new(), seen: JsMap::new(), pass: None, L: None } }
+
+/// propmarket.ts planTapeLooks: the month's reads, handed out by the listing brokers round by round.
+pub fn plan_tape_looks(s: &GameState, lp: &value::LandPx, recs: Recs, looks: &mut Looks) {
+    struct Cand { r: usize, again: bool, client: bool, nap: f64 }
+    struct Offer { b: String, ask: f64, fresh: bool, cands: Vec<Cand>, i: usize, owner: Option<Option<usize>> }
+    struct Fact { rec: ParcelRecord, land: bool, noi: f64, broker: String, view: Option<DealView>, in_hand: std::collections::HashMap<String, f64> }
+    let month = s.month.0;
+    let mut offers: Vec<Offer> = Vec::new();
+    let mut listed: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut add = |offers: &mut Vec<Offer>, b: &str, ask: f64, listed_m: Option<f64>| {
+        listed.insert(b.to_string());
+        if offers.iter().any(|o| o.b == b) { return; }
+        offers.push(Offer { b: b.to_string(), ask, fresh: listed_m.unwrap_or(month) >= month - 1.0, cands: Vec::new(), i: 0, owner: None });
+    };
+    for l in &s.listings { add(&mut offers, &l.bbl, l.ask.0, Some(l.listedM.0)); }
+    for (_, h) in s.holdings.0.iter() { if let Some(sale) = &h.sale { add(&mut offers, &h.bbl, sale.ask.0, Some(sale.listedM.0)); } }
+    let mut facts: std::collections::HashMap<String, Option<Fact>> = std::collections::HashMap::new();
+    let cond_of = |b: &str| s.holdings.get(b).filter(|h| h.sale.is_some()).map(|h| (h.condition.as_str(), h.condIdx.map(|v| v.0)));
+    let mut listed_m_of: std::collections::HashMap<String, Option<f64>> = std::collections::HashMap::new();
+    for l in &s.listings { listed_m_of.entry(l.bbl.clone()).or_insert(Some(l.listedM.0)); }
+    for (_, h) in s.holdings.0.iter() { if let Some(sale) = &h.sale { listed_m_of.entry(h.bbl.clone()).or_insert(Some(sale.listedM.0)); } }
+    let mut left: Vec<f64> = vec![0.0; s.rivals.len()];
+    let mut has_left: Vec<bool> = vec![false; s.rivals.len()];
+    for (ri, r) in s.rivals.iter().enumerate() {
+        let k = looks[ri].get_or_insert_with(fresh_looks);
+        k.m = s.month; k.used = JsNum(0.0); k.plan = Vec::new(); k.L = Some(JsNum(max(1.0, room::staff_l(s, r).floor())));
+        let gone: Vec<String> = k.seen.keys().filter(|b| !listed.contains(*b)).map(|b| b.to_string()).collect();
+        for b in gone { k.seen.remove(&b); }
+        if let Some(pass) = k.pass.as_mut() {
+            let gone: Vec<String> = pass.keys().filter(|b| !listed.contains(*b)).map(|b| b.to_string()).collect();
+            for b in gone { pass.remove(&b); }
+        }
+        if r.failedM.is_some() || truthy(r.stressMs.map(|v| v.0)) || exiting(r) { continue; }
+        let kl = k.L.unwrap().0;
+        left[ri] = kl; has_left[ri] = true;
+        let m = mind::mind_of(s, r);
+        let rate = firmplans::firm_asset_rate(s, r);
+        let ticket = room::ticket_of(s, lp, recs, r);
+        let shop = beliefs::shop_of(s, &r.id);
+        for o in offers.iter_mut() {
+            if o.ask < ticket { continue; }
+            let k = looks[ri].as_ref().unwrap();
+            let was = k.seen.get(&o.b).map(|v| v.0);
+            let passed = k.pass.as_ref().and_then(|p| p.get(&o.b)).map(|v| v.0);
+            if let Some(w) = was { if o.ask >= w { continue; } }
+            let again = passed.is_some_and(|p| o.ask >= p);
+            let owner = *o.owner.get_or_insert_with(|| owner_of(s, &o.b));
+            if owner == Some(ri) { continue; }
+            let listed_m = listed_m_of.get(&o.b).copied().flatten();
+            if !hears_of_listing(s, &r.id, &o.b, listed_m) { continue; }
+            if !facts.contains_key(&o.b) {
+                let f = recs(&o.b).map(|x| {
+                    let land = x.class == AssetClass::Land || !(x.bldgArea.0 > 0.0);
+                    let mut f = Fact { land, noi: 0.0, broker: beliefs::broker_id_for(s, &o.b), view: None, in_hand: room::in_hand_counts(s, Some(&o.b)), rec: x };
+                    if !land {
+                        f.noi = value::noi_yr(&f.rec, &s.econ, super::flats::grade_of(s, &f.rec), false, None);
+                        let h = cond_of(&o.b);
+                        f.view = dealview::deal_view(s, lp, &f.rec, &o.b, o.ask, h.map(|x| x.0), h.and_then(|x| x.1), false, false, false, false);
+                    }
+                    f
+                });
+                facts.insert(o.b.clone(), f);
+            }
+            let Some(f) = facts.get(&o.b).unwrap() else { continue };
+            if if f.land { m.r#box.land == BoxLand::Never } else { match &m.r#box.classes { crate::state::Nullable::Val(c) => !c.iter().any(|x| x.as_str() == f.rec.class.as_str()), _ => false } } { continue; }
+            if !f.land && f.view.is_none() { continue; }
+            if !firmplans::box_admits(s, r, &f.rec, f.view.as_ref(), &PlanOpts::default()) { continue; }
+            if room::deal_room(s, r, Some(&o.b), Some(&f.in_hand)) <= 0.0 { continue; }
+            o.cands.push(Cand { r: ri, again, client: shop == f.broker, nap: if f.land { 1.0 } else { f.noi / max(1.0, o.ask) - rate } });
+            if was.is_some() || (passed.is_some() && !again) { o.fresh = true; }
+        }
+    }
+    // a comparator's `a || b`: a NaN or a zero falls through to the next key
+    let or = |a: f64, b: &dyn Fn() -> f64| if a != 0.0 && !a.is_nan() { a } else { b() };
+    let ord = |v: f64| if v < 0.0 { std::cmp::Ordering::Less } else if v > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal };
+    let by_id = |a: &str, b: &str| if a < b { -1.0 } else if a > b { 1.0 } else { 0.0 };
+    let n_of = |b: bool| if b { 1.0 } else { 0.0 };
+    for o in offers.iter_mut() {
+        o.cands.sort_by(|x, y| ord(or(n_of(x.again) - n_of(y.again), &|| or(n_of(y.client) - n_of(x.client), &|| or(y.nap - x.nap, &|| by_id(&s.rivals[x.r].id, &s.rivals[y.r].id))))));
+    }
+    offers.sort_by(|x, y| ord(or(n_of(y.fresh) - n_of(x.fresh), &|| or(x.cands.len() as f64 - y.cands.len() as f64, &|| by_id(&x.b, &y.b)))));
+    let mut placed = true;
+    while placed {
+        placed = false;
+        for o in offers.iter_mut() {
+            while o.i < o.cands.len() {
+                let c = &o.cands[o.i];
+                o.i += 1;
+                let n = if has_left[c.r] { left[c.r] } else { 0.0 };
+                if n <= 0.0 { continue; }
+                left[c.r] = n - 1.0;
+                looks[c.r].as_mut().unwrap().plan.push(o.b.clone());
+                placed = true;
+                break;
+            }
+        }
+    }
+}
+
+/// propmarket.ts tapeLook: whether the firm has a look for this listing this month (`peek` asks without spending one).
+#[allow(clippy::too_many_arguments)]
+pub fn tape_look(s: &GameState, lp: &value::LandPx, recs: Recs, looks: &mut Looks, ri: usize, bbl: &str, ask: f64, peek: bool) -> bool {
+    if looks[ri].as_ref().is_none_or(|k| k.m.0 != s.month.0) {
+        looks[ri].get_or_insert_with(fresh_looks);
+        plan_tape_looks(s, lp, recs, looks);
+        looks[ri].as_mut().unwrap().m = s.month;
+    }
+    let k = looks[ri].as_mut().unwrap();
+    let in_plan = k.plan.iter().position(|b| b == bbl);
+    if let Some(p) = k.pass.as_ref().and_then(|p| p.get(bbl)) { if ask >= p.0 && in_plan.is_none() { return false; } }
+    if let Some(w) = k.seen.get(bbl) { if ask >= w.0 { return true; } }
+    if in_plan.is_none() {
+        let l = match k.L { Some(l) => l.0, None => { let l = max(1.0, room::staff_l(s, &s.rivals[ri]).floor()); k.L = Some(JsNum(l)); l } };
+        if k.used.0 + k.plan.len() as f64 >= l { return false; }
+    }
+    if peek { return true; }
+    if let Some(i) = in_plan { k.plan.remove(i); }
+    k.used = JsNum(k.used.0 + 1.0);
+    k.seen.set(bbl, JsNum(ask));
+    if let Some(p) = k.pass.as_mut() { p.remove(bbl); }
+    true
+}
+
+/// propmarket.ts noteTapePass: a firm that read a marketed listing and did not bid has passed at this ask.
+fn note_tape_pass(looks: &mut Looks, ri: usize, bbl: &str, ask: f64) {
+    let Some(k) = looks[ri].as_mut() else { return };
+    k.seen.remove(bbl);
+    k.pass.get_or_insert_with(JsMap::new).set(bbl, JsNum(ask));
 }

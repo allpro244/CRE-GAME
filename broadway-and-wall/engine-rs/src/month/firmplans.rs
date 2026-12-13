@@ -100,6 +100,8 @@ pub fn asset_rate_of(s: &GameState, capital: &str, basis: TargetBasis, premium_p
     let rd_row = (perm + spread_pp()) / 100.0;
     (1.0 - l_row) * target + l_row * rd_row
 }
+/// plans.ts firmAssetRate: the firm's own unlevered rate.
+pub fn firm_asset_rate(s: &GameState, r: &Rival) -> f64 { asset_rate(s, r, &mind::mind_of(s, r)) }
 fn asset_rate(s: &GameState, r: &Rival, m: &FirmMind) -> f64 {
     asset_rate_of(s, m.capital.as_str(), m.basis, m.premiumPp.0, &|| spread_adj(s, r))
 }

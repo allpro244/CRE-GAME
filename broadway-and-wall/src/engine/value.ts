@@ -2126,6 +2126,13 @@ const LAND_SCALARS = [
   // the tender a typical builder expects by the job's size (contractors.ts
   // expectedTenders, struck monthly): every residual's hard cost reads it
   "tenderExp",
+  // the desks' published prices (lenders.ts tickLenders, a fresh object each
+  // month): the construction and land-carry rates every residual pays read
+  // them (proforma.ts constructionRatePct, landCarryRatePa). Left out, a land
+  // price read before the month's tickLenders (readHolders values the
+  // register each quarter) was served to every read after it at last month's
+  // desk prices (found by the Rust port's replays, 2026-12-13).
+  "deskPx",
 ] as const;
 const LAND_CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 const LAND_MKT_LEN = LAND_SCALARS.length + LAND_DICTS.length * (1 + LAND_CLASSES.length);
@@ -2203,52 +2210,53 @@ function landMarketSame(econ: Econ, s: unknown[]): boolean {
     && is(s[16], e.taxMult)
     && is(s[17], e.govStamp)
     && is(s[18], e.filedStamp)
-    && is(s[19], e.tenderExp))) return false;
+    && is(s[19], e.tenderExp)
+    && is(s[20], e.deskPx))) return false;
   let d: Record<string, unknown> | undefined | null;
   d = e.locIdxMeanBy;
-  if (s[20] !== (d ? 1 : 0) || !(is(s[21], d?.office) && is(s[22], d?.retail) && is(s[23], d?.multifamily) && is(s[24], d?.industrial))) return false;
+  if (s[21] !== (d ? 1 : 0) || !(is(s[22], d?.office) && is(s[23], d?.retail) && is(s[24], d?.multifamily) && is(s[25], d?.industrial))) return false;
   d = e.cityVac;
-  if (s[25] !== (d ? 1 : 0) || !(is(s[26], d?.office) && is(s[27], d?.retail) && is(s[28], d?.multifamily) && is(s[29], d?.industrial))) return false;
+  if (s[26] !== (d ? 1 : 0) || !(is(s[27], d?.office) && is(s[28], d?.retail) && is(s[29], d?.multifamily) && is(s[30], d?.industrial))) return false;
   d = e.structTight;
-  if (s[30] !== (d ? 1 : 0) || !(is(s[31], d?.office) && is(s[32], d?.retail) && is(s[33], d?.multifamily) && is(s[34], d?.industrial))) return false;
+  if (s[31] !== (d ? 1 : 0) || !(is(s[32], d?.office) && is(s[33], d?.retail) && is(s[34], d?.multifamily) && is(s[35], d?.industrial))) return false;
   d = e.sublet;
-  if (s[35] !== (d ? 1 : 0) || !(is(s[36], d?.office) && is(s[37], d?.retail) && is(s[38], d?.multifamily) && is(s[39], d?.industrial))) return false;
+  if (s[36] !== (d ? 1 : 0) || !(is(s[37], d?.office) && is(s[38], d?.retail) && is(s[39], d?.multifamily) && is(s[40], d?.industrial))) return false;
   d = e.stock;
-  if (s[40] !== (d ? 1 : 0) || !(is(s[41], d?.office) && is(s[42], d?.retail) && is(s[43], d?.multifamily) && is(s[44], d?.industrial))) return false;
+  if (s[41] !== (d ? 1 : 0) || !(is(s[42], d?.office) && is(s[43], d?.retail) && is(s[44], d?.multifamily) && is(s[45], d?.industrial))) return false;
   d = e.pipeline;
-  if (s[45] !== (d ? 1 : 0) || !(is(s[46], d?.office) && is(s[47], d?.retail) && is(s[48], d?.multifamily) && is(s[49], d?.industrial))) return false;
+  if (s[46] !== (d ? 1 : 0) || !(is(s[47], d?.office) && is(s[48], d?.retail) && is(s[49], d?.multifamily) && is(s[50], d?.industrial))) return false;
   d = e.classDrvTrend;
-  if (s[50] !== (d ? 1 : 0) || !(is(s[51], d?.office) && is(s[52], d?.retail) && is(s[53], d?.multifamily) && is(s[54], d?.industrial))) return false;
+  if (s[51] !== (d ? 1 : 0) || !(is(s[52], d?.office) && is(s[53], d?.retail) && is(s[54], d?.multifamily) && is(s[55], d?.industrial))) return false;
   d = e.landQueue;
-  if (s[55] !== (d ? 1 : 0) || !(is(s[56], d?.office) && is(s[57], d?.retail) && is(s[58], d?.multifamily) && is(s[59], d?.industrial))) return false;
+  if (s[56] !== (d ? 1 : 0) || !(is(s[57], d?.office) && is(s[58], d?.retail) && is(s[59], d?.multifamily) && is(s[60], d?.industrial))) return false;
   d = e.rentIdx;
-  if (s[60] !== (d ? 1 : 0) || !(is(s[61], d?.office) && is(s[62], d?.retail) && is(s[63], d?.multifamily) && is(s[64], d?.industrial))) return false;
+  if (s[61] !== (d ? 1 : 0) || !(is(s[62], d?.office) && is(s[63], d?.retail) && is(s[64], d?.multifamily) && is(s[65], d?.industrial))) return false;
   d = e.effRentIdx;
-  if (s[65] !== (d ? 1 : 0) || !(is(s[66], d?.office) && is(s[67], d?.retail) && is(s[68], d?.multifamily) && is(s[69], d?.industrial))) return false;
+  if (s[66] !== (d ? 1 : 0) || !(is(s[67], d?.office) && is(s[68], d?.retail) && is(s[69], d?.multifamily) && is(s[70], d?.industrial))) return false;
   d = e.rentExp;
-  if (s[70] !== (d ? 1 : 0) || !(is(s[71], d?.office) && is(s[72], d?.retail) && is(s[73], d?.multifamily) && is(s[74], d?.industrial))) return false;
+  if (s[71] !== (d ? 1 : 0) || !(is(s[72], d?.office) && is(s[73], d?.retail) && is(s[74], d?.multifamily) && is(s[75], d?.industrial))) return false;
   d = e.capRate;
-  if (s[75] !== (d ? 1 : 0) || !(is(s[76], d?.office) && is(s[77], d?.retail) && is(s[78], d?.multifamily) && is(s[79], d?.industrial))) return false;
+  if (s[76] !== (d ? 1 : 0) || !(is(s[77], d?.office) && is(s[78], d?.retail) && is(s[79], d?.multifamily) && is(s[80], d?.industrial))) return false;
   d = e.capFit;
-  if (s[80] !== (d ? 1 : 0) || !(is(s[81], d?.office) && is(s[82], d?.retail) && is(s[83], d?.multifamily) && is(s[84], d?.industrial))) return false;
+  if (s[81] !== (d ? 1 : 0) || !(is(s[82], d?.office) && is(s[83], d?.retail) && is(s[84], d?.multifamily) && is(s[85], d?.industrial))) return false;
   d = e.locRisk;
-  if (s[85] !== (d ? 1 : 0) || !(is(s[86], d?.office) && is(s[87], d?.retail) && is(s[88], d?.multifamily) && is(s[89], d?.industrial))) return false;
+  if (s[86] !== (d ? 1 : 0) || !(is(s[87], d?.office) && is(s[88], d?.retail) && is(s[89], d?.multifamily) && is(s[90], d?.industrial))) return false;
   d = e.occupied;
-  if (s[90] !== (d ? 1 : 0) || !(is(s[91], d?.office) && is(s[92], d?.retail) && is(s[93], d?.multifamily) && is(s[94], d?.industrial))) return false;
+  if (s[91] !== (d ? 1 : 0) || !(is(s[92], d?.office) && is(s[93], d?.retail) && is(s[94], d?.multifamily) && is(s[95], d?.industrial))) return false;
   d = e.absorb12;
-  if (s[95] !== (d ? 1 : 0) || !(is(s[96], d?.office) && is(s[97], d?.retail) && is(s[98], d?.multifamily) && is(s[99], d?.industrial))) return false;
+  if (s[96] !== (d ? 1 : 0) || !(is(s[97], d?.office) && is(s[98], d?.retail) && is(s[99], d?.multifamily) && is(s[100], d?.industrial))) return false;
   d = e.turnMeas;
-  if (s[100] !== (d ? 1 : 0) || !(is(s[101], d?.office) && is(s[102], d?.retail) && is(s[103], d?.multifamily) && is(s[104], d?.industrial))) return false;
+  if (s[101] !== (d ? 1 : 0) || !(is(s[102], d?.office) && is(s[103], d?.retail) && is(s[104], d?.multifamily) && is(s[105], d?.industrial))) return false;
   d = e.pool;
-  if (s[105] !== (d ? 1 : 0) || !(is(s[106], d?.office) && is(s[107], d?.retail) && is(s[108], d?.multifamily) && is(s[109], d?.industrial))) return false;
+  if (s[106] !== (d ? 1 : 0) || !(is(s[107], d?.office) && is(s[108], d?.retail) && is(s[109], d?.multifamily) && is(s[110], d?.industrial))) return false;
   d = e.darkSf;
-  if (s[110] !== (d ? 1 : 0) || !(is(s[111], d?.office) && is(s[112], d?.retail) && is(s[113], d?.multifamily) && is(s[114], d?.industrial))) return false;
+  if (s[111] !== (d ? 1 : 0) || !(is(s[112], d?.office) && is(s[113], d?.retail) && is(s[114], d?.multifamily) && is(s[115], d?.industrial))) return false;
   d = e.landSigma;
-  if (s[115] !== (d ? 1 : 0) || !(is(s[116], d?.office) && is(s[117], d?.retail) && is(s[118], d?.multifamily) && is(s[119], d?.industrial))) return false;
+  if (s[116] !== (d ? 1 : 0) || !(is(s[117], d?.office) && is(s[118], d?.retail) && is(s[119], d?.multifamily) && is(s[120], d?.industrial))) return false;
   d = e.filed;
-  if (s[120] !== (d ? 1 : 0) || !(is(s[121], d?.office) && is(s[122], d?.retail) && is(s[123], d?.multifamily) && is(s[124], d?.industrial))) return false;
+  if (s[121] !== (d ? 1 : 0) || !(is(s[122], d?.office) && is(s[123], d?.retail) && is(s[124], d?.multifamily) && is(s[125], d?.industrial))) return false;
   d = e.planRho;
-  if (s[125] !== (d ? 1 : 0) || !(is(s[126], d?.office) && is(s[127], d?.retail) && is(s[128], d?.multifamily) && is(s[129], d?.industrial))) return false;
+  if (s[126] !== (d ? 1 : 0) || !(is(s[127], d?.office) && is(s[128], d?.retail) && is(s[129], d?.multifamily) && is(s[130], d?.industrial))) return false;
   return true;
 }
 const LAND_FAST: boolean = (() => {

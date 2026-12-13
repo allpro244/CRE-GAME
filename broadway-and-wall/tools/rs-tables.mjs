@@ -145,6 +145,8 @@ const TABLES = [
   ["INDUSTRY_REMOTE", E.INDUSTRY_IDS.map((id) => E.REMOTE[id])],
   ["INDUSTRY_FLOOR", E.INDUSTRY_IDS.map((id) => E.floorOf(id))],
   // industries.ts sfMix on each industry's own floor (1 on any other): its feet a worker over the floor's mean
+  // plates.ts SIZE_DIST: each class's requirement distribution, [mu, sigma, floor]
+  ["SIZE_DIST", Object.fromEntries(Object.entries(E.SIZE_DIST).map(([k, v]) => [k, [v.mu, v.sigma, v.floor]]))],
   ["INDUSTRY_SF_MIX", E.INDUSTRY_IDS.map((id, i) => E.sfMix(i, E.floorOf(id)))],
   ["INDUSTRY_CYCLE_BETA", E.INDUSTRY_IDS.map((id) => E.CYCLE_BETA[id])],
   // the trade whose books an industry's firms keep ("" for a city department: no lender)

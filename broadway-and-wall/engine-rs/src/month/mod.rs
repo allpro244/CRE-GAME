@@ -41,6 +41,7 @@ pub mod rivaldebt;
 pub mod room;
 pub mod life;
 pub mod holderbooks;
+pub mod holderfloor;
 pub mod holdertax;
 pub mod holderlife;
 pub mod bidround;
@@ -62,7 +63,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -726,6 +727,39 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 nums.extend([ht::depreciable_basis(&rec, &lp, v * 0.7, v), ht::depreciable_basis(&rec, &lp, v, 0.0), ht::depr_life_yrs(rec.class.as_str())]);
             }
             ret(&(nums, words))
+        }),
+        // holderFloor.ts holderView: the deed on the roll its holder holds, at its own read (conveyedDeed, ownerDisclosure, ownRead)
+        "holderViewAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let m = land::market_of(&s.econ);
+            let lp = value::LandPx::new(&s.econ, m.as_ref());
+            let mut nums: Vec<f64> = Vec::new();
+            let reg = owners::register(s, p);
+            let mut seen = std::collections::HashSet::new();
+            let mut bbls: Vec<String> = Vec::new();
+            let mut add = |b: &str| { if p.get(b).is_some() && seen.insert(b.to_string()) { bbls.push(b.to_string()); } };
+            for (i, b) in p.keys().enumerate() { if i % 9 == 4 { add(b); } }
+            for l in &s.listings { add(&l.bbl); }
+            for b in s.holdings.keys() { add(b); }
+            for b in s.approaches.keys() { add(b); }
+            for (i, bbl) in bbls.iter().enumerate() {
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { nums.push(-2.0); continue };
+                let (value, vessel) = appraise::conveyed_deed(s, &lp, &rec, false, None);
+                let own = appraise::owner_disclosure(&rec, &vessel, None);
+                nums.extend([value, own.as_ref().map_or(-1.0, |d| d.roll.map_or(0, |r| r.len()) as f64), own.as_ref().and_then(|d| d.occ).unwrap_or(-1.0),
+                    own.as_ref().and_then(|d| d.res_rent_psf).unwrap_or(-1.0), own.as_ref().and_then(|d| d.cond_idx).unwrap_or(-1.0)]);
+                for id in [None, Some(reg[i % reg.len()].id.as_str())] {
+                    let Some((v, val)) = holderfloor::holder_view(s, &lp, &rec, bbl, id) else { nums.push(-3.0); continue };
+                    nums.extend([val, v.noi_pre, v.stab_pre, v.cond_idx, v.debt_a, v.debt_cap, v.rd, v.occ, v.to_let_y.unwrap_or(-1.0),
+                        v.vac_gap.unwrap_or(-1.0), v.abate.unwrap_or(-1.0), v.catch_up, v.clearing]);
+                }
+                let v1 = dealview::deal_view_own(s, &lp, &rec, bbl, crate::jsnum::max(1.0, value), None, None, false, false, own, true, false);
+                nums.push(match v1 {
+                    Some(v1) => firmplans::own_read(s, &firmplans::street_reader(&format!("holder:{}", reg[(i * 3) % reg.len()].id), None), &rec, Some(&v1)),
+                    None => -4.0,
+                });
+            }
+            ret(&nums)
         }),
         "holderLifeAll" => return lots::with_parcels(|p| {
             use holderlife as hl;

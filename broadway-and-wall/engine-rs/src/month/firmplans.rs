@@ -884,3 +884,29 @@ pub fn firm_limit(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r:
     let uw = Underwriting { v: p.value * (1.0 + closing + points * w), r: tgt, re: tgt, rd, w, g };
     Some(Limit { max: p.value, uw, plan: p })
 }
+
+/// plans.ts streetReader: a reader who is not a firm (a private holder, the player's counterparty): the street's
+/// survey and growth view, no outlook, no edge, through the house shop its id hashes to.
+pub fn street_reader(id: &str, name: Option<&str>) -> Rival {
+    let j = format!(
+        r#"{{"id":{},"name":{},"cash":0,"debt":0,"bbls":[],"targetLtv":0,"bornM":0,"quirks":[],"mind":{{"v":1,"capital":"family_office","basis":"unlevered","premiumPp":0,"ltvTarget":0,"ltvMax":0,"holdYears":null,"horizon":{{"kind":"indefinite"}},"build":"none","box":{{"classes":null,"land":"never","plans":["hold"],"worn":true}},"edge":{{"buildCost":1,"leaseMonths":1,"leaseRent":1}},"outlook":{{"optimism":0,"extrapolation":0}},"people":[],"foundedM":0}}}}"#,
+        serde_json::to_string(id).unwrap(), serde_json::to_string(name.unwrap_or(id)).unwrap());
+    serde_json::from_str(&j).expect("streetReader: the reader's own record")
+}
+
+/// plans.ts ownRead: what this party believes the market pays for a building, $ (0 with no view).
+pub fn own_read(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>) -> f64 {
+    let Some(v) = v else { return 0.0 };
+    let m = mind::mind_of(s, r);
+    let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
+    let b0 = growth_belief(s, r, &m, v.k, v.loc_g);
+    let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
+    let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, &Over::default(), m.edge.leaseRent.0, lookback_adj(r, v.k, s.month.0));
+    let c = exit_cap_of(s, r, &m, rec, v, v.cond_idx, 0.0);
+    let h = gap_years(&st, 0.0);
+    let (noi, g) = noi_path(&st, (h + 1.0) as usize);
+    let y = max(0.01, c + g_base + b0);
+    let mut gap = 0.0;
+    for t in 1..=(h as usize + 1) { gap += (noi[t] - st.stab_pre * g[t]) / pow(1.0 + y, t as f64); }
+    max(0.0, st.stab_pre / max(0.01, c + st.tau) + gap - st.upfront - st.abate)
+}

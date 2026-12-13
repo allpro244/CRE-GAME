@@ -1053,6 +1053,19 @@ the month much. So:
     (`JSON.stringify` writes -0 as 0; serde keeps the sign). A jittered town
     with a negative price level found the difference.
 
+- **A private holder's read of its own deed** (step `holderViewAll`, a
+  whole-town reader).
+  - `holderfloor.rs` `holder_view` is holderFloor.ts `holderView`: the deal on
+    the roll the deed conveys (leasing.ts `conveyedDeed` and `ownerDisclosure`,
+    now `appraise::conveyed_deed` and `owner_disclosure`), struck at the
+    holder's own read of the market (plans.ts `ownRead` through
+    `streetReader`, now `firmplans::own_read` and `street_reader`).
+  - `dealview::deal_view_own` is dealView with the owner's paper. `deal_view`
+    calls it with none, and dealViewAll, valueToAll, appraiseAll and markAll
+    still match.
+  - 18 replays match on two seeds, over every 9th deed, every listing, the
+    player's deeds and the open approaches.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

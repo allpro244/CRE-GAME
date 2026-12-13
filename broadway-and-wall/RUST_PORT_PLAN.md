@@ -1013,6 +1013,27 @@ the month much. So:
   - 18 replays match on two seeds: 563 land rounds with 799 bids, 748
     forced sales of buildings (588 with a bid) and 235 of lots (92).
 
+- **The private owners' lives** (step `holderLifeAll`, a whole-town reader;
+  `life.rs` is life.ts: the SSA tables, survival, the dated deaths and the
+  annuities; `holderlife.rs` is holderLife.ts: `livesOf`, `holderMind`,
+  `holderBasisMonth`, `lockInShare`, `selfManaged`, `managesUntilM`,
+  `selfManagementPV`, `divorceMOf`, `datedNeeds`, `estateDeathM`,
+  `inheritedShare`). This is the first piece the private owners' mortgages
+  (streetLoans.ts) need.
+  - The step reads every holder in the register. The jitter writes later
+    generations, estates, needs, retirements, divorces and dissolutions on a
+    quarter of them.
+  - 18 replays match on two seeds, covering every form (2,298 families, 740
+    LLCs, 354 trusts, 150 settled estates, 288 institutions, 70 general
+    partnerships), 365 divorces, 2,874 management clocks and 59 estate clocks.
+  - The replay found two TypeScript faults in `livesOf`'s memo, fixed in
+    TypeScript first (PR #1229). First, a later generation was memoised under
+    the day-one key, so a state without heirs got stale ones. Second, the key
+    named the holder's id alone, and ids collide: "major" and "middle" holders
+    both take `m{i}`. The ids themselves still collide in every store keyed by
+    holder (`holderLife`, `deedHolder`). That is a finding for its own change
+    with a save migration, not for the port.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

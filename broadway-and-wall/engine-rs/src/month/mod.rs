@@ -39,6 +39,7 @@ pub mod rivalbook;
 pub mod firmend;
 pub mod rivaldebt;
 pub mod room;
+pub mod bidround;
 pub mod workout;
 pub mod firmplans;
 pub mod rent;
@@ -57,7 +58,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -496,6 +497,44 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 for r in &live { nums.extend([room::deal_room(s, r, Some(b), None), room::deal_room(s, r, Some(b), Some(&by))]); }
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: a bid round (propmarket.ts bidRound) on every 3rd listing and each of your deeds on offer,
+        // by turns as listed, at the courthouse steps (open outcry), on an opening listing with its floor named,
+        // and as a lender's sale; each round's room and view, then each bid as the round sorts them
+        "bidAll" => return lots::with_parcels(|p| {
+            use bidround::{bid_round, RoundListing};
+            let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
+            let m = land::market_of(&s.econ);
+            let lp = value::LandPx::new(&s.econ, m.as_ref());
+            let recs = |b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
+            let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
+            let mut lis: Vec<RoundListing> = s.listings.iter().enumerate().filter(|(i, _)| i % 3 == 1).map(|(_, l)| RoundListing {
+                bbl: l.bbl.clone(), ask: l.ask.0, distress: l.distress == Some(true), reserve: l.reserve.map(|v| v.0),
+                reason: l.reason.map(|x| x.as_str()), receiver_for: l.receiverFor.clone(), loan_basis: l.loanBasis.map(|v| v.0),
+                listed_m: Some(l.listedM.0), cond: l.cond.map(|c| c.as_str()), cond_idx: l.condIdx.map(|v| v.0), ..Default::default()
+            }).collect();
+            for (_, h) in s.holdings.0.iter() {
+                if let Some(sale) = &h.sale { lis.push(RoundListing { bbl: h.bbl.clone(), ask: sale.ask.0, listed_m: Some(sale.listedM.0), ..Default::default() }); }
+            }
+            for (j, li) in lis.iter_mut().enumerate() {
+                match j % 4 {
+                    1 => li.open = true,
+                    2 => { li.opening = true; li.floor = Some(li.ask * 0.8); }
+                    3 => { li.distress = true; li.reason = Some("receiver"); li.listed_m = None; }
+                    _ => {}
+                }
+            }
+            for li in &lis {
+                let Some(rec) = recs(&li.bbl) else { nums.push(-2.0); continue };
+                let lot = m.as_ref().and_then(|mk| firmplans::lot_of(s, &rec, mk));
+                let (bids, n, view) = bid_round(s, &lp, &recs, &rec, li, lot.as_ref());
+                nums.extend([n, if view.is_some() { 1.0 } else { 0.0 }, bids.len() as f64]);
+                for b in &bids {
+                    nums.extend([b.r as f64, b.max, b.bid, b.afford, b.uw.v, b.uw.r, b.uw.re, b.uw.rd, b.uw.w, b.uw.g]);
+                    words.push(b.plan.clone()); words.push(b.kind.to_string());
+                }
+            }
+            ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words))
         }),
         "residualAll" => return lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);

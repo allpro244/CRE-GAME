@@ -966,6 +966,26 @@ the month much. So:
     that as null, and the typed state reads it as absent. The jitter now
     skips that purchase.
 
+- **The bid round** (step `bidAll`, a whole-town reader; `bidround.rs`
+  `bid_round`, `purse_floor`, `affordable`, `hears_of_listing`;
+  `firmplans.rs` `box_admits`). This is propmarket.ts `bidRound`:
+  - who is in the room (the broker's clients first, the team's room, the
+    ticket, open outcry only for those who buy worn);
+  - each firm's number (`firmLimit`) and what it can fund;
+  - the purse rule and the seller's floor;
+  - the leverage ceiling and the desk's room;
+  - each bidder shaded by where its number sits in the room.
+  - One path is not ported: a round on the tape that spends its firms' looks
+    (`tapeLook`, `planTapeLooks`, `noteTapePass`). That case stops the Rust
+    with "not ported".
+  - The step runs rounds on every 3rd listing and on each of your deeds on
+    offer, in four forms by turns: as listed, at the courthouse steps, on an
+    opening listing with its floor named, and as a lender's sale.
+  - The jitter adds firms under stress or selling up, and listings still
+    with their broker's clients.
+  - 18 replays match on two seeds: 842 rounds and 3,538 bids, 550 rounds
+    with several bidders, 638 bids held to the purse.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

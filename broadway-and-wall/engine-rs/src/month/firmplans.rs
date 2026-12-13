@@ -664,14 +664,41 @@ fn locked(s: &GameState, bbl: &str) -> bool {
 /// planValues(s, parcels, r, rec, view, o) with the deal's view given (None for a lot): `income` asks only
 /// the income plans (a cap survey); without it the use plans are asked too. `lot` is the lot's market scheme
 /// (landRead's, `lot_scheme`), read by a plan that builds or converts.
+/// plans.ts landGate: (build, bank).
+fn land_gate(m: &FirmMind, o: &PlanOpts) -> (bool, bool) {
+    if m.r#box.land == BoxLand::Never { return (false, false); }
+    (m.r#box.land == BoxLand::ToBuild && (has(m, o, PlanKind::Redevelop) || m.build == BuildMode::OwnUse),
+     m.r#box.land == BoxLand::ToBank || has(m, o, PlanKind::LandBank))
+}
+struct Gate { holds: bool, repos: bool, converts: bool, builds: bool, occupies: bool, empty: bool }
+/// plans.ts buildingGate: which plans it can have on a building, asked before anything is priced.
+fn building_gate(s: &GameState, m: &FirmMind, rec: &ParcelRecord, v: &DealView, o: &PlanOpts, income: bool) -> Gate {
+    let k = rec.class.as_str();
+    let worn = v.cond == "worn" || v.cond == "obsolete";
+    let in_box = match &m.r#box.classes { Nullable::Val(c) => c.iter().any(|x| x.as_str() == k), Nullable::Null => true };
+    let standing = o.owner || (in_box && (m.r#box.worn || !worn));
+    let empty = v.vac_gap.unwrap_or(0.0) > 0.0;
+    let holds = standing && (has(m, o, PlanKind::Hold) || ((has(m, o, PlanKind::LeaseUpHold) || has(m, o, PlanKind::LeaseUpSell)) && empty));
+    let repos = !income && standing && has(m, o, PlanKind::Reposition);
+    let converts = !income && has(m, o, PlanKind::Convert) && k != "multifamily" && !locked(s, &rec.bbl) && !(v.occ > CLEAR_LET_MAX)
+        && match &m.r#box.classes { Nullable::Val(c) => c.iter().any(|x| x.as_str() == "multifamily"), Nullable::Null => true };
+    let builds = !income && has(m, o, PlanKind::Redevelop) && !locked(s, &rec.bbl);
+    let occupies = !income && standing && has(m, o, PlanKind::Occupy) && (k == "office" || k == "industrial") && empty;
+    Gate { holds, repos, converts, builds, occupies, empty }
+}
+/// plans.ts boxAdmits: whether the firm's mandate has any plan for this deed (a building with no view is not screened).
+pub fn box_admits(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts) -> bool {
+    let m = mind::mind_of(s, r);
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { let (b, k) = land_gate(&m, o); return b || k; }
+    let Some(v) = v else { return true };
+    let g = building_gate(s, &m, rec, v, o, false);
+    g.holds || g.repos || g.converts || g.builds || g.occupies
+}
 pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, income: bool, lot: Option<&Lot>) -> Vec<PlanValue> {
     let m = mind::mind_of(s, r);
     let mut out: Vec<PlanValue> = Vec::new();
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) {
-        // landGate
-        if m.r#box.land == BoxLand::Never { return out; }
-        let build = m.r#box.land == BoxLand::ToBuild && (has(&m, o, PlanKind::Redevelop) || m.build == BuildMode::OwnUse);
-        let bank = m.r#box.land == BoxLand::ToBank || has(&m, o, PlanKind::LandBank);
+        let (build, bank) = land_gate(&m, o);
         if !build && !bank { return out; }
         let rr = rates_of(s, r, &m, None);
         if build {
@@ -700,17 +727,7 @@ pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&Deal
     }
     let Some(v) = v else { return out };
     let k = rec.class.as_str();
-    // buildingGate
-    let worn = v.cond == "worn" || v.cond == "obsolete";
-    let in_box = match &m.r#box.classes { Nullable::Val(c) => c.iter().any(|x| x.as_str() == k), Nullable::Null => true };
-    let standing = o.owner || (in_box && (m.r#box.worn || !worn));
-    let empty = v.vac_gap.unwrap_or(0.0) > 0.0;
-    let holds = standing && (has(&m, o, PlanKind::Hold) || ((has(&m, o, PlanKind::LeaseUpHold) || has(&m, o, PlanKind::LeaseUpSell)) && empty));
-    let repos = !income && standing && has(&m, o, PlanKind::Reposition);
-    let converts = !income && has(&m, o, PlanKind::Convert) && k != "multifamily" && !locked(s, &rec.bbl) && !(v.occ > CLEAR_LET_MAX)
-        && match &m.r#box.classes { Nullable::Val(c) => c.iter().any(|x| x.as_str() == "multifamily"), Nullable::Null => true };
-    let builds = !income && has(&m, o, PlanKind::Redevelop) && !locked(s, &rec.bbl);
-    let occupies = !income && standing && has(&m, o, PlanKind::Occupy) && (k == "office" || k == "industrial") && empty;
+    let Gate { holds, repos, converts, builds, occupies, empty } = building_gate(s, &m, rec, v, o, income);
     if !holds && !repos && !converts && !builds && !occupies { return out; }
     let rr = rates_of(s, r, &m, Some(v));
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;

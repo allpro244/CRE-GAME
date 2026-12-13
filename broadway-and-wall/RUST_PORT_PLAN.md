@@ -1187,6 +1187,34 @@ the month much. So:
     with no assessment, trades growing and shrinking, and anchors not yet
     opened.
 
+- **A new firm's draws, and each firm's places** (steps `firmDrawsAll`, a
+  mover on the leasing stream, and `locCtxAll`, a reader).
+  - `draws.rs` ports plates.ts `drawTenantSf` (with `Phi`, `PhiInv`, `erf`
+    and `sizeScale`), leasing.ts `pickSector`, `pickName` and `namesFor`,
+    market.ts `industryPull`, and streetRolls.ts `formFor`.
+    - plates.ts `erf` is exactly 0 at 0 (`Math.sign`); quote.rs's `erf` is
+      not, so it is not reused.
+    - The whole-bay rule of `drawTenantSf` (remnantSf) is not reached from
+      the street's month (its cap is three plates), so the Rust stops with a
+      named panic there.
+    - THE MONTH'S NAMES IN USE (leasing.ts `NAMES_IN_USE`) are built at the
+      first name drawn in a state's month, from the rolls, holdings and
+      seekers as they stand then, and kept up only by later draws. `Names`
+      holds that set; the month's caller keeps one.
+    - The name parts are tables now (`FIRM_NAME_PARTS`, exported for
+      rs-tables).
+  - `locctx.rs` ports tenantMarket.ts `locCtx`. JavaScript Maps are walked
+    in insertion order where a float sum depends on it (`OrdMap`). The
+    TypeScript keeps the first context of the month (`CTX`) until the month
+    ends; the caller holds it.
+  - streetRolls.ts exports `formFor` and leasing.ts `namesFor`, for the
+    harness. Export-only changes.
+  - The draws: 27 replays match on three seeds, the names and the
+    leasing stream included. The places: 48 replays on three seeds, with
+    firms that move buildings, lose their ids, share an id, or turn to
+    flats. By month 2 the states carry all three kinds of place (partners,
+    workers' homes, customers).
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

@@ -45,6 +45,8 @@ pub mod holderfloor;
 pub mod streetloans;
 pub mod tenantmkt;
 pub mod leasereads;
+pub mod draws;
+pub mod locctx;
 pub mod holdertax;
 pub mod holderlife;
 pub mod bidround;
@@ -66,7 +68,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "readHolders", "tickStreetLoans"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "firmDrawsAll", "locCtxAll", "readHolders", "tickStreetLoans"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -764,6 +766,44 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&nums)
         }),
+        // tenantMarket.ts locCtx: each firm's places that matter, and what its distance costs it
+        "locCtxAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let c = locctx::loc_ctx(s, p, &mut snap);
+            let mut nums: Vec<f64> = vec![c.m, c.at.len() as f64, c.ind.len() as f64, c.pts.values().map(|v| v.len()).sum::<usize>() as f64];
+            for (i, (fid, q)) in c.at.iter().enumerate() {
+                if i % 5 != 0 { continue; }
+                nums.extend([fid, q[0], q[1], c.ind.get(fid).copied().unwrap_or(-1.0)]);
+                let pts = c.pts_of(Some(fid)).unwrap_or(&[]);
+                nums.push(pts.len() as f64);
+                nums.extend(pts.iter().take(40));
+            }
+            if let Some(r) = s.econ.streetRolls.as_ref() { for (j, (_, roll)) in r.0.iter().enumerate() {
+                if j % 3 != 0 { continue; }
+                for t in &roll.t { let pc = tenantmkt::place_cost(c.pts_of(t.fid.map(|v| v.0)), c.at.get(t.fid.map_or(f64::NAN, |v| v.0)).copied(), tenantmkt::hour_cost(t)); nums.extend([pc.0, pc.1, pc.2]); }
+            } }
+            ret(&nums)
+        }),
+        // a new firm's draws on the leasing stream: the floor it wants, its trade, its name, the work it is formed for
+        "firmDrawsAll" => {
+            use draws as dr;
+            let kk = ["office", "retail", "industrial"];
+            let n = tables::INDUSTRY_IDS.len();
+            let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
+            let mut names = dr::Names::default();
+            for (j, k) in kk.iter().enumerate() {
+                for q in [5.0, 40.0, 55.0, 80.0, 100.0] { let sc = dr::size_scale(q); nums.push(dr::draw_tenant_sf(s, k, 40_000.0, 120_000.0, sc)); }
+                nums.push(dr::draw_tenant_sf(s, k, 40_000.0, 0.0, 1.0));
+                for _ in 0..3 { let sec = dr::pick_sector(s, k); words.push(sec.to_string()); words.push(names.pick_name(s, sec)); }
+                let zero = vec![0.0; n];
+                let (sec, ind) = dr::form_for(s, k, &zero); words.push(sec.to_string()); nums.push(ind.map_or(-1.0, |i| i as f64));
+                let gap: Vec<f64> = (0..n).map(|i| if (i + j) % 5 == 0 { (i % 7) as f64 * 10.0 } else { 0.0 }).collect();
+                for _ in 0..4 { let (sec, ind) = dr::form_for(s, k, &gap); words.push(sec.to_string()); words.push(names.pick_name(s, sec)); nums.push(ind.map_or(-1.0, |i| i as f64)); }
+                nums.push(dr::rrange(s, -6.0, 6.0));
+            }
+            for (sec, _) in tables::FIRM_NAME_PATTERNS { let l = dr::names_for(sec); nums.push(l.len() as f64); words.push(l[0].clone()); words.push(l[l.len() / 2].clone()); }
+            return ret(&(nums, words));
+        }
         // leasing.ts / absorption.ts / tenantBooks.ts: what the street's month reads of a building and a firm
         "leaseReadsAll" => return lots::with_parcels(|p| {
             use leasereads as lr;

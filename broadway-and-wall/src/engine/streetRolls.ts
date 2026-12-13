@@ -171,7 +171,7 @@ function hashU(seed: number, key: string): number {
  * a region with no off-map heads), the trade the street would have drawn. Two draws
  * either way.
  */
-function formFor(s: GameState, k: Comm, gap: Float64Array): { sector: Tenant["sector"]; ind?: number } {
+export function formFor(s: GameState, k: Comm, gap: Float64Array): { sector: Tenant["sector"]; ind?: number } {
   const u1 = rng(s, "leasing"), u2 = rng(s, "leasing");
   let tot = 0;
   for (let i = 0; i < N_IND; i++) tot += gap[i];

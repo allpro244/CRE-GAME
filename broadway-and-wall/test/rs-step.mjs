@@ -573,6 +573,40 @@ const ALL = {
     for (let a = 0; a < 30; a++) E.recordLease(e2, [...K, "multifamily"][a % 4], s.month - (a % 9), 30 + a, 25 + a * 0.5, a % 6 ? 28 : 0, 1000 + a * 333.3, a % 5, 0.9 + 0.01 * a, a % 2 === 0, a % 3 ? a / 10 : undefined);
     return [nums, e2.comps];
   },
+  // tenantMarket.ts locCtx: each firm's places that matter, and what its distance costs it
+  locCtxAll: (s) => {
+    const c = E.locCtx(s, (b) => E.resolveRec(parcels, s, b), false);
+    let np = 0;
+    for (const v of c.pts.values()) np += v.length;
+    const nums = [c.m, c.at.size, c.ind.size, np];
+    [...c.at].forEach(([fid, q], i) => {
+      if (i % 5) return;
+      nums.push(fid, q[0], q[1], c.ind.get(fid) ?? -1);
+      const pts = c.pts.get(fid) ?? [];
+      nums.push(pts.length, ...pts.slice(0, 40));
+    });
+    Object.values(s.econ.streetRolls ?? {}).forEach((roll, j) => {
+      if (j % 3) return;
+      for (const t of roll.t) { const pc = E.placeCost(t.fid !== undefined ? c.pts.get(t.fid) : undefined, (t.fid !== undefined ? c.at.get(t.fid) : undefined) ?? null, E.hourCost(t)); nums.push(pc.cost, pc.dLink, pc.dWork); }
+    });
+    return nums;
+  },
+  // a new firm's draws on the leasing stream: the floor it wants, its trade, its name, the work it is formed for
+  firmDrawsAll: (s) => {
+    const K = ["office", "retail", "industrial"], n = E.INDUSTRY_IDS.length;
+    const nums = [], words = [];
+    K.forEach((k, j) => {
+      for (const q of [5, 40, 55, 80, 100]) nums.push(E.drawTenantSf(s, k, 40_000, 120_000, E.sizeScale(q)));
+      nums.push(E.drawTenantSf(s, k, 40_000, 0, 1));
+      for (let a = 0; a < 3; a++) { const sec = E.pickSector(s, k); words.push(sec, E.pickName(s, sec)); }
+      const f0 = E.formFor(s, k, new Float64Array(n)); words.push(f0.sector); nums.push(f0.ind ?? -1);
+      const gap = Float64Array.from({ length: n }, (_, i) => ((i + j) % 5 === 0 ? (i % 7) * 10 : 0));
+      for (let a = 0; a < 4; a++) { const f = E.formFor(s, k, gap); words.push(f.sector, E.pickName(s, f.sector)); nums.push(f.ind ?? -1); }
+      nums.push(E.rrange(s, -6, 6, "leasing"));
+    });
+    for (const sec of Object.keys(E.FIRM_NAME_PARTS.patterns)) { const l = E.namesFor(sec); nums.push(l.length); words.push(l[0], l[Math.floor(l.length / 2)]); }
+    return [nums, words];
+  },
   // leasing.ts / absorption.ts / tenantBooks.ts: what the street's month reads of a building and a firm
   leaseReadsAll: (s) => {
     const nums = [];
@@ -974,7 +1008,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -1548,6 +1582,22 @@ const PREP = {
     if (rand() < 0.5 && e.firmBooks) { e.tradeEmpPrev ??= {}; for (const [sec, b] of Object.entries(e.firmBooks)) if (rand() < 0.6) e.tradeEmpPrev[sec] = b.emp * (0.9 + rand() * 0.2); }
     if (e.revAnchor && rand() < 0.5) { delete e.revAnchor.eff; delete e.revAnchor.prod; }
     for (const r of Object.values(e.streetRolls ?? {})) for (const t of r.t) if (t.fin && rand() < 0.2) { t.fin.cover = rand() * 8; t.fin.liqM = rand() * 3; }
+  },
+  // firms that move buildings, lose their ids, share an id with a firm elsewhere, or turn to flats
+  locCtxAll: (x) => {
+    const rolls = Object.values(x.econ.streetRolls ?? {});
+    const all = rolls.flatMap((r) => r.t);
+    for (const r of rolls) for (const t of r.t) {
+      const u = rand();
+      if (u < 0.05) delete t.fid;
+      else if (u < 0.1 && all.length) t.fid = all[Math.floor(rand() * all.length)].fid;
+      else if (u < 0.13) t.use = "multifamily";
+      if (rand() < 0.1) t.staff = rand() * 4;
+    }
+    for (let i = 0; i < 30 && rolls.length > 1; i++) {
+      const a = rolls[Math.floor(rand() * rolls.length)], b = rolls[Math.floor(rand() * rolls.length)];
+      if (a.t.length) b.t.push(a.t.splice(Math.floor(rand() * a.t.length), 1)[0]);
+    }
   },
   // the landlords' books at their edges: no book, a broken one, deep and negative packages, a stale review, a long patience; firms with and without books
   tenantMarketAll: (x) => {

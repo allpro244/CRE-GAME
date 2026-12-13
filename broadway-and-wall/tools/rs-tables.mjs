@@ -299,6 +299,9 @@ const TABLES = [
   // rivals.ts teamOf: the deal team a plan takes
   ["CLOSES_PER_PRO", E.CLOSES_PER_PRO],
   ["DEAL_WORK_M", E.DEAL_WORK_M],
+  // beliefs.ts VALUATION_SD (a bid round's shade) and PREMARKET_M (months a listing goes only to its broker's clients)
+  ["VALUATION_SD", E.VALUATION_SD],
+  ["PREMARKET_M", E.PREMARKET_M],
   // rivals.ts CONTRACT_CLOSE_M: months from taking a bid on a marketed sale to its closing
   ["CONTRACT_CLOSE_M", E.CONTRACT_CLOSE_M],
   ["LOOKS_PER_CLOSE", E.LOOKS_PER_CLOSE],

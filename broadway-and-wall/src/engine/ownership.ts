@@ -310,7 +310,7 @@ export function deedUpkeep(s: GameState, rec: ParcelRecord, v: number, dirt: boo
  * single-asset entity about $1,000/yr] — one entity per building, the way
  * commercial deeds are held (single-purpose LLCs, lender SPE covenants) [S].
  */
-const ENTITY_ADMIN_YR = 3_000;
+export const ENTITY_ADMIN_YR = 3_000;
 /**
  * A private owner's overhead: the entity per building, sub-linear in the
  * count because the tenth building's books are kept by the same accountant

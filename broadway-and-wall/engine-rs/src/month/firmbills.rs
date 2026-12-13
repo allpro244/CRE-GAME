@@ -70,7 +70,8 @@ pub fn monthly_service(s: &GameState, r: &Rival) -> (f64, f64, Vec<(String, f64)
 }
 /// firmOverheadAnnual (types.ts): the office and the asset managers.
 pub fn firm_overhead_annual(cost_idx: f64, gav: f64) -> f64 { 60_000.0 * cost_idx + 0.0028 * gav }
-fn cpi_at(y: f64) -> f64 {
+/// holderFloor.ts cpiAt: CPI-U at a (fractional) year, log-interpolated.
+pub fn cpi_at(y: f64) -> f64 {
     let (ys, cs) = (T::CPI_U_YEAR, T::CPI_U_VAL);
     if y <= ys[0] { return cs[0]; }
     for i in 1..ys.len() {

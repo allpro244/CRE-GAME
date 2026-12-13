@@ -1209,7 +1209,7 @@ export function redeployCost(s: GameState, r: Rival, gross: number): number {
  * the lender's REO recovery; FDIC, Fannie Mae servicing guides]. Undefined
  * where the building covers its loan, or carries none.
  */
-const FORECLOSURE_COST = 0.06;   // [S] receiver, legal and REO disposition, 5-8% of value (FDIC loss-share; facility.ts RECEIVER_COST)
+export const FORECLOSURE_COST = 0.06;   // [S] receiver, legal and REO disposition, 5-8% of value (FDIC loss-share; facility.ts RECEIVER_COST)
 export function shortSaleFloor(
   s: GameState, r: Rival, rec: ParcelRecord, bbl: string, mark: number, noiYrPre?: number,
 ): number | undefined {

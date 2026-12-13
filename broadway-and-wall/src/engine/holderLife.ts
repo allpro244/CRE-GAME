@@ -359,7 +359,9 @@ export function livesOf(s: GameState, h: Holder): HolderLives {
       collateral: !(st.heirs?.length), basis: { m: anchorM, how: "stepped_up" },
     };
   }
-  const key = `${s.seed}|${anchorM}|${h.id}|${gen}`;
+  // the holder itself, not only its id: an id is a place in the register, and a register
+  // rebuilt on a new cut of the parcel table (owners.ts baseRegister) can put another holder there
+  const key = `${s.seed}|${anchorM}|${h.id}|${gen}|${h.kind}|${h.since}|${h.name}`;
   const got = LIVES.get(key);
   if (got) return got;
   const c: Ctx = { s, id: h.id, gen, anchorM };

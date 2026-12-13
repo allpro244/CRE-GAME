@@ -44,6 +44,7 @@ pub mod holderbooks;
 pub mod holderfloor;
 pub mod streetloans;
 pub mod tenantmkt;
+pub mod leasereads;
 pub mod holdertax;
 pub mod holderlife;
 pub mod bidround;
@@ -65,7 +66,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "readHolders", "tickStreetLoans"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "readHolders", "tickStreetLoans"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -761,6 +762,48 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     None => -4.0,
                 });
             }
+            ret(&nums)
+        }),
+        // leasing.ts / absorption.ts / tenantBooks.ts: what the street's month reads of a building and a firm
+        "leaseReadsAll" => return lots::with_parcels(|p| {
+            use leasereads as lr;
+            let mut snap = lots::TownSnap::new(s, p);
+            let kk = ["office", "retail", "industrial"];
+            let m = s.month.0;
+            let mut nums: Vec<f64> = Vec::new();
+            {
+                let mk = land::market_of(&s.econ);
+                let lp = value::LandPx::new(&s.econ, mk.as_ref());
+                let e = &s.econ;
+                for (_, h) in s.holdings.0.iter() {
+                    let Some(rec) = lots::resolve_rec(p, s, &mut snap, &h.bbl) else { nums.push(-1.0); continue };
+                    nums.extend([lr::vacant_sf(&rec, h), lr::commercial_sf(&rec), lr::not_ready_sf(h, m, None)]);
+                    for k in kk {
+                        nums.extend([lr::expense_load_psf(&lp, &rec, e, h.condition.as_str(), k, h.assessed.map(|v| v.0)), lr::expense_load_psf(&lp, &rec, e, h.condition.as_str(), k, None),
+                            lr::use_vacant_sf(&rec, h, k, Some(m)), lr::use_vacant_sf(&rec, h, k, None), lr::not_ready_sf(h, m, Some(k)),
+                            lr::marketed_age_m(h, k, m), lr::current_ask_psf_yr(&rec, e, h, k), lr::current_package(e, h, k), lr::loc_band_of(&rec, k)]);
+                    }
+                }
+                let bbls: Vec<String> = e.streetRolls.as_ref().map_or(Vec::new(), |r| r.keys().map(|b| b.to_string()).collect());
+                for (i, bbl) in bbls.iter().enumerate() {
+                    if i % 7 != 0 { continue; }
+                    let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { nums.push(-1.0); continue };
+                    let cond = flats::grade_of(s, &rec);
+                    for k in kk { nums.extend([lr::expense_load_psf(&lp, &rec, e, cond, k, None), lr::loc_band_of(&rec, k)]); }
+                }
+                for a in 0..30usize {
+                    let k = kk[a % 3];
+                    nums.extend([lr::credit_of_size(k, 300.0 * crate::fmath::pow(1.4, a as f64)), lr::reach_of(a as f64 - 2.0, a % 7 == 0), lr::renewal_refresh_share(a as f64 / 2.0 - 1.0),
+                        lr::make_ready_months(["office", "retail", "industrial", "multifamily"][a % 4])]);
+                }
+                for (sec, _) in tables::FIRM_PROFILE { for c in [0.0, 1.0, 2.0] { nums.push(lr::chosen_term_m(e, c, sec)); } }
+                if let Some(r) = e.streetRolls.as_ref() { for (_, r) in r.0.iter() { for t in &r.t { if let Some(f) = t.fin.as_ref() { nums.push(lr::fin_grade(f)); } } } }
+            }
+            for (sec, _) in tables::FIRM_PROFILE { for (j, k) in kk.iter().enumerate() {
+                nums.push(lr::entrant_margin(&mut s.econ, sec, k, 0.5 + j as f64 * 0.4));
+                nums.push(lr::rent_capacity(&mut s.econ, Some(sec), k));
+            } }
+            nums.push(lr::rent_capacity(&mut s.econ, None, "office"));
             ret(&nums)
         }),
         // tenantMarket.ts: the landlord's book, a firm's worth, move and hours, the bargain, a lease's shape and the comp it leaves

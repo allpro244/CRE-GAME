@@ -55,7 +55,7 @@ pub fn book_profile(sector: &str, use_: Option<&str>, ind: Option<f64>) -> (f64,
 }
 
 /// tradeProd (tenantBooks.ts): the trade's sales per worker against its opening.
-fn trade_prod(e: &Econ, sector: &str) -> f64 {
+pub fn trade_prod(e: &Econ, sector: &str) -> f64 {
     match e.firmBooks.as_ref().and_then(|b| b.get(sector)) { Some(b) => b.sales.0 / max(1e-6, b.emp.0), None => 1.0 }
 }
 

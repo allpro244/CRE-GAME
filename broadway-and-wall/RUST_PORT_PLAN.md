@@ -1170,6 +1170,23 @@ the month much. So:
     out of the jitter: a NaN that goes through JSON reaches TypeScript as
     null (read as 0) and Rust as NaN, and the game's books never hold one.
 
+- **What the street's month reads of a building and a firm** (step
+  `leaseReadsAll`, a reader).
+  - `leasereads.rs` ports:
+    - leasing.ts: `expenseLoadPsf`, `commercialSf`, `vacantSf`,
+      `useVacantSf`, `notReadySf`, `renewalRefreshShare`, `marketedAgeM`,
+      `reachOf`, `termBandM`, `chosenTermM`, `depositFor`;
+    - tenantBooks.ts: `rentCapacity` (it opens the anchor's entries on
+      first read, as the TypeScript does), `entrantMargin`, `finGrade`;
+    - tenantMarket.ts `creditOfSize`, absorption.ts `currentAskPsfYr` and
+      `currentPackage`, value.ts `locBandOf`, market.ts `makeReadyMonths`,
+      mix.ts `dominantUse`.
+  - plates.ts `SIZE_DIST` is a table now.
+  - 36 replays match on three seeds. The jitter covers suites in
+    make-ready (some untagged), space on the market for a while, holdings
+    with no assessment, trades growing and shrinking, and anchors not yet
+    opened.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

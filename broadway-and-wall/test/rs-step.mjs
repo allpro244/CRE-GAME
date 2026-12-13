@@ -573,6 +573,37 @@ const ALL = {
     for (let a = 0; a < 30; a++) E.recordLease(e2, [...K, "multifamily"][a % 4], s.month - (a % 9), 30 + a, 25 + a * 0.5, a % 6 ? 28 : 0, 1000 + a * 333.3, a % 5, 0.9 + 0.01 * a, a % 2 === 0, a % 3 ? a / 10 : undefined);
     return [nums, e2.comps];
   },
+  // leasing.ts / absorption.ts / tenantBooks.ts: what the street's month reads of a building and a firm
+  leaseReadsAll: (s) => {
+    const nums = [];
+    const e = s.econ, m = s.month, K = ["office", "retail", "industrial"];
+    for (const h of Object.values(s.holdings ?? {})) {
+      const rec = E.resolveRec(parcels, s, h.bbl);
+      if (!rec) { nums.push(-1); continue; }
+      nums.push(E.vacantSf(rec, h), E.commercialSf(rec), E.notReadySf(h, m));
+      for (const k of K) {
+        nums.push(E.expenseLoadPsf(rec, e, h.condition, k, h.assessed), E.expenseLoadPsf(rec, e, h.condition, k), E.useVacantSf(rec, h, k, m), E.useVacantSf(rec, h, k), E.notReadySf(h, m, k),
+          E.marketedAgeM(h, k, m), E.currentAskPsfYr(rec, e, h, k), E.currentPackage(e, h, k), E.locBandOf(rec, k));
+      }
+    }
+    Object.keys(e.streetRolls ?? {}).forEach((bbl, i) => {
+      if (i % 7) return;
+      const rec = E.resolveRec(parcels, s, bbl);
+      if (!rec) { nums.push(-1); return; }
+      const cond = E.gradeOf(s, rec);
+      for (const k of K) nums.push(E.expenseLoadPsf(rec, e, cond, k), E.locBandOf(rec, k));
+    });
+    for (let a = 0; a < 30; a++) {
+      const k = K[a % 3];
+      nums.push(E.creditOfSize(k, 300 * Math.pow(1.4, a)), E.reachOf(a - 2, a % 7 === 0), E.renewalRefreshShare(a / 2 - 1), E.makeReadyMonths([...K, "multifamily"][a % 4]));
+    }
+    for (const sec of Object.keys(E.FIRM_PROFILE)) for (const c of [0, 1, 2]) nums.push(E.chosenTermM(e, c, sec));
+    for (const r of Object.values(e.streetRolls ?? {})) for (const t of r.t) if (t.fin) nums.push(E.finGrade(t.fin));
+    // (last: the capacity opens the anchor's entries on its first read)
+    for (const sec of Object.keys(E.FIRM_PROFILE)) for (const k of K) nums.push(E.entrantMargin(e, sec, k, 0.5 + K.indexOf(k) * 0.4), E.rentCapacity(e, { sector: sec }, k));
+    nums.push(E.rentCapacity(e, {}, "office"));
+    return nums;
+  },
   // holderFloor.ts holderView: the deed on the roll its holder holds, at its own read (conveyedDeed, ownerDisclosure, ownRead)
   holderViewAll: (s) => {
     const nums = [];
@@ -943,7 +974,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -1503,6 +1534,21 @@ const PREP = {
   },
   // the town's index, cost and transfer tax, and the desks (holderBooksAll's)
   holderViewAll: (x) => PREP.holderBooksAll(x),
+  // suites in make-ready (some untagged), space marketed for a while, holdings with no assessment, a trade growing or shrinking, anchors not yet opened
+  leaseReadsAll: (x) => {
+    PREP.tenantMarketAll(x);
+    const K = ["office", "retail", "industrial"], m = x.month;
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.5) h.makeReady = [{ sf: 500 + Math.round(rand() * 5000), readyM: m + 2, use: K[Math.floor(rand() * 3)] }, { sf: 800, readyM: m - 1, use: "office" }, ...(rand() < 0.3 ? [{ sf: 700, readyM: m + 1 }] : [])];
+      if (rand() < 0.5) h.mktSince = { [K[Math.floor(rand() * 3)]]: { m: m - rand() * 30, sf: 2000 } };
+      if (rand() < 0.3) delete h.assessed;
+      if (rand() < 0.3) h.darkMs = Math.floor(rand() * 60);
+    }
+    const e = x.econ;
+    if (rand() < 0.5 && e.firmBooks) { e.tradeEmpPrev ??= {}; for (const [sec, b] of Object.entries(e.firmBooks)) if (rand() < 0.6) e.tradeEmpPrev[sec] = b.emp * (0.9 + rand() * 0.2); }
+    if (e.revAnchor && rand() < 0.5) { delete e.revAnchor.eff; delete e.revAnchor.prod; }
+    for (const r of Object.values(e.streetRolls ?? {})) for (const t of r.t) if (t.fin && rand() < 0.2) { t.fin.cover = rand() * 8; t.fin.liqM = rand() * 3; }
+  },
   // the landlords' books at their edges: no book, a broken one, deep and negative packages, a stale review, a long patience; firms with and without books
   tenantMarketAll: (x) => {
     const K = ["office", "retail", "industrial"];

@@ -348,20 +348,21 @@ export function livesOf(s: GameState, h: Holder): HolderLives {
   }
   const st = s.holderLife?.[h.id];
   if (st?.people && st.anchorM !== undefined) anchorM = st.anchorM;
+  if (st?.people) {
+    // A LATER GENERATION (8.10): the heirs who kept it, on their own lives
+    // (drawn at their birth in the generation before), stepped up when they took it.
+    // Read off the state every time, never memoised: the memo's key names the seed,
+    // anchor, holder and generation, not the state's people, so a stored copy would
+    // answer for a state without them (a replayed or reloaded month) and the reverse.
+    return {
+      id: h.id, gen, anchorM, form: st.form ?? "family", principals: st.people, heirs: st.heirs ?? [],
+      collateral: !(st.heirs?.length), basis: { m: anchorM, how: "stepped_up" },
+    };
+  }
   const key = `${s.seed}|${anchorM}|${h.id}|${gen}`;
   const got = LIVES.get(key);
   if (got) return got;
   const c: Ctx = { s, id: h.id, gen, anchorM };
-  if (st?.people) {
-    // A LATER GENERATION (8.10): the heirs who kept it, on their own lives
-    // (drawn at their birth in the generation before), stepped up when they took it.
-    const out: HolderLives = {
-      id: h.id, gen, anchorM, form: st.form ?? "family", principals: st.people, heirs: st.heirs ?? [],
-      collateral: !(st.heirs?.length), basis: { m: anchorM, how: "stepped_up" },
-    };
-    LIVES.set(key, out);
-    return out;
-  }
   const sinceM = monthOfYear(h.since);
   let out: HolderLives;
   const base = { id: h.id, gen, anchorM, collateral: false };

@@ -106,6 +106,7 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none")] pub fundFailedM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub founderBids: Option<Vec<FounderBid>>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub retiredHolders: Option<Vec<Holder>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub holderIds: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub deedHolder: Option<JsMap<GameStateDeedHolderEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub quietMs: Option<JsNum>,
     pub approaches: JsMap<Approach>,

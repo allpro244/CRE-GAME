@@ -14,7 +14,7 @@ use crate::state::types::*;
 use super::nation::draw;
 use super::tables as T;
 
-fn rng(s: &mut GameState) -> f64 { draw(s, "leasing") }
+pub fn rng(s: &mut GameState) -> f64 { draw(s, "leasing") }
 /// market.ts rrange on the leasing stream
 pub fn rrange(s: &mut GameState, a: f64, b: f64) -> f64 { a + (b - a) * rng(s) }
 

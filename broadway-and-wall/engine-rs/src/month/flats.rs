@@ -37,7 +37,7 @@ fn hash_u(seed: f64, key: &str) -> f64 {
     h as f64 / 4294967296.0
 }
 /// privately: runs `f` on a "leasing" stream seeded from the key; the world's streams come back after.
-fn privately(s: &mut GameState, key: &str, f: impl FnOnce(&mut GameState)) {
+pub(super) fn privately(s: &mut GameState, key: &str, f: impl FnOnce(&mut GameState)) {
     let saved = s.rng;
     let saved_streams = s.streams.clone();
     let seed = max(1.0, (hash_u(s.seed.0, key) * 4294967295.0).floor());

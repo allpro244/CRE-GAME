@@ -27,17 +27,17 @@ fn hash_u(seed: f64, key: &str) -> f64 {
     h as f64 / 4294967296.0
 }
 
-fn use_of(t: &Tenant) -> &'static str { t.r#use.map_or("office", |u| u.as_str()) }
+pub(super) fn use_of(t: &Tenant) -> &'static str { t.r#use.map_or("office", |u| u.as_str()) }
 
 /// lvlNow: the class's feet a worker against the opening's (records the opening's on first read)
-fn lvl_now(e: &mut Econ, k: &str) -> f64 {
+pub(super) fn lvl_now(e: &mut Econ, k: &str) -> f64 {
     let Some(l) = e.spaceLvl.as_ref().and_then(|m| m.get(k)).map(|v| v.0) else { return 1.0 };
     let l0m = e.spaceLvl0.get_or_insert_with(JsMap::new);
     let l0 = match l0m.get(k) { Some(v) => v.0, None => { l0m.set(k, JsNum(l)); l } };
     max(0.2, l / max(1e-6, l0))
 }
 /// rentSpw: feet a worker answering the rent (offices only)
-fn rent_spw(e: &mut Econ, k: &str) -> f64 {
+pub(super) fn rent_spw(e: &mut Econ, k: &str) -> f64 {
     if k != "office" { return 1.0; }
     let el = -(0.55 + 0.24) / 2.0;
     let idx = e.effRentIdx.as_ref().and_then(|m| m.get(k)).map(|v| v.0)
@@ -62,14 +62,18 @@ fn ind_of_trade(s: &GameState, t: &Tenant) -> f64 {
     idx(opts[opts.len() - 1].0)
 }
 /// ensureFirm: a firm identity, its industry, its heads in reference feet
-fn ensure_firm(s: &mut GameState, t: &mut Tenant) {
+fn ensure_firm(s: &mut GameState, t: &mut Tenant) { ensure_firm_in(s, t, None) }
+/// ensureFirm with the month's book of firms' industries (indNow), once the month's roll has read it
+pub(super) fn ensure_firm_in(s: &mut GameState, t: &mut Tenant, ind: Option<&std::collections::HashMap<u64, f64>>) {
     if t.fid.is_none() { let n = ord(s.econ.nextFid, 1.0) + 1.0; s.econ.nextFid = Some(JsNum(n)); t.fid = Some(JsNum(n)); }
-    // (indNow: the month's roll has not run when the street syncs)
-    if t.ind.is_none() && use_of(t) != "multifamily" { t.ind = Some(JsNum(ind_of_trade(s, t))); }
+    if t.ind.is_none() && use_of(t) != "multifamily" {
+        let booked = ind.and_then(|m| m.get(&(t.fid.unwrap().0 + 0.0).to_bits()).copied());
+        t.ind = Some(JsNum(booked.unwrap_or_else(|| ind_of_trade(s, t))));
+    }
     if t.staffSign.is_none() { t.staffSign = Some(t.staff.unwrap_or(JsNum(1.0))); }
     if t.hcRef.is_none() { let l = lvl_now(&mut s.econ, use_of(t)); t.hcRef = Some(JsNum(t.sf.0 / l)); }
 }
-fn firm_hc(t: &Tenant) -> f64 { ord(t.hcRef, t.sf.0) * ord(t.staff, 1.0) / max(0.2, ord(t.staffSign, 1.0)) }
+pub(super) fn firm_hc(t: &Tenant) -> f64 { ord(t.hcRef, t.sf.0) * ord(t.staff, 1.0) / max(0.2, ord(t.staffSign, 1.0)) }
 /// firmNeedNow
 fn firm_need_now(s: &mut GameState, t: &mut Tenant) -> f64 {
     ensure_firm(s, t);
@@ -91,12 +95,12 @@ fn to_seekers(s: &mut GameState, t: &mut Tenant, why: &str) {
 }
 
 /// minLettableSf (leasing.ts)
-fn min_lettable_sf(rec: &ParcelRecord, u: &str) -> f64 {
+pub(super) fn min_lettable_sf(rec: &ParcelRecord, u: &str) -> f64 {
     if u == "multifamily" { return 450.0; }
     min(T::COMMERCIAL_SUITE_MIN, lots::typical_suite_sf(rec, u)).floor()
 }
 /// tenantExpensePsfYr (leasing.ts)
-fn tenant_expense_psf_yr(basis: &str, load: f64, term_m: f64, e: &Econ) -> f64 {
+pub(super) fn tenant_expense_psf_yr(basis: &str, load: f64, term_m: f64, e: &Econ) -> f64 {
     if !(load > 0.0) || basis == "gross" { return 0.0; }
     if basis == "nnn" { return load; }
     let t = max(1.0, term_m / 12.0);
@@ -106,11 +110,11 @@ fn tenant_expense_psf_yr(basis: &str, load: f64, term_m: f64, e: &Econ) -> f64 {
 }
 fn deposit_months(credit: f64) -> f64 { if credit == 2.0 { 1.0 } else if credit == 1.0 { 1.5 } else { 2.0 } }
 /// leasing.ts leaseBasis
-fn lease_basis(u: &str) -> &'static str { if u == "office" { "base" } else if u == "multifamily" { "gross" } else { "nnn" } }
+pub(super) fn lease_basis(u: &str) -> &'static str { if u == "office" { "base" } else if u == "multifamily" { "gross" } else { "nnn" } }
 
 /// streetLease (leasing.ts) for a firm with only its name, trade and covenant
 #[allow(clippy::too_many_arguments)]
-fn street_lease(s: &GameState, m: Option<&crate::land::market::Market>, rec: &ParcelRecord, cond: &str, cond_idx: f64, u: &str, sf: f64,
+pub(super) fn street_lease(s: &GameState, m: Option<&crate::land::market::Market>, rec: &ParcelRecord, cond: &str, cond_idx: f64, u: &str, sf: f64,
     name: &str, sector: &Sector, credit: f64, rent_mult: f64, term_m: f64, free_m: f64) -> Tenant {
     let e = &s.econ;
     let lp = value::LandPx::new(e, m);

@@ -81,6 +81,12 @@ const ALL = {
   readHolders: (s) => { if (s.streetLoans) E.readHolders(s, parcels); },
   // streetLoans.ts tickStreetLoans, on a state whose opening book is seeded
   tickStreetLoans: (s) => { if (s.streetLoans) E.tickStreetLoans(s, parcels); },
+  // streetRolls.ts tickStreetRolls, and the commissions each firm's month takes from it (rivalLedger.ts takeRivalOpex)
+  tickStreetRolls: (s) => {
+    for (const r of s.rivals ?? []) E.takeRivalOpex(r);
+    E.tickStreetRolls(s, parcels);
+    return (s.rivals ?? []).map((r) => E.takeRivalOpex(r));
+  },
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
   noteStreetSubjectRents: (s) => {
     const owned = new Set();
@@ -1598,6 +1604,47 @@ const PREP = {
       const a = rolls[Math.floor(rand() * rolls.length)], b = rolls[Math.floor(rand() * rolls.length)];
       if (a.t.length) b.t.push(a.t.splice(Math.floor(rand() * a.t.length), 1)[0]);
     }
+  },
+  // the street's month: leases ending today, firms out of cash, outgrown, on their anniversary, holding over to today,
+  // in talks at the player's, tired of looking or come from the player's buildings; owners under water; exclusives
+  tickStreetRolls: (x) => {
+    prepDeeds(x);
+    PREP.tenantMarketAll(x);
+    const e = x.econ, m = x.month, R = e.streetRolls ?? {};
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.3) h.broker = true;
+      if (rand() < 0.4) h.mktSince = Object.fromEntries(["office", "retail", "industrial"].map((k) => [k, { m: m - Math.floor(rand() * 30), sf: 1000 }]));
+      if (rand() < 0.1) h.leasingHold = true;
+    }
+    for (const r of Object.values(R)) {
+      if (rand() < 0.1) r.broker = true;
+      for (const t of r.t) {
+        const u = rand();
+        if (u < 0.08) t.endM = m;
+        else if (u < 0.1) { if (t.fin) t.fin.cash = -1; }
+        else if (u < 0.13) t.staff = (t.staff ?? 1) * (1.6 + rand() * 2);
+        else if (u < 0.15) t.startM = m - 12 * (1 + Math.floor(rand() * 5));
+        else if (u < 0.16) t.freeUntilM = m + 3;
+        if (rand() < 0.05) delete t.tasteU;
+        if (rand() < 0.03) delete t.hdNote;
+        if (rand() < 0.03) t.credit = Math.floor(rand() * 3);
+      }
+    }
+    const holds = Object.keys(x.holdings ?? {});
+    for (const sk of e.seekers ?? []) {
+      const u = rand();
+      if (u < 0.15) sk.since = m - 20;
+      else if (u < 0.25) sk.tourM = m - Math.floor(rand() * 5);
+      else if (u < 0.35 && sk.t && holds.length) { sk.fromPlayer = holds[Math.floor(rand() * holds.length)]; sk.was = { rent: 20 + rand() * 30 }; }
+      else if (u < 0.5 && sk.from) { const t = R[sk.from]?.t.find((t) => t.fid === sk.fid); if (t) t.endM = m; }
+      if (rand() < 0.1) sk.since = m - 3;
+    }
+    for (const r of x.rivals ?? []) { if (rand() < 0.2) r.stressMs = 1 + Math.floor(rand() * 6); if (rand() < 0.2) r.leaseW = 0.5 + rand(); }
+    if (rand() < 0.3) delete e.dzBar;
+    if (rand() < 0.2) delete e.islandHeld0;
+    if (rand() < 0.2) delete e.demandNote;
+    if (rand() < 0.3) e.shedOffAcc = rand() * 1.5;
+    if (rand() < 0.2) delete e.exitAvg;
   },
   // the landlords' books at their edges: no book, a broken one, deep and negative packages, a stale review, a long patience; firms with and without books
   tenantMarketAll: (x) => {

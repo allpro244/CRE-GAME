@@ -29,8 +29,8 @@ const NEXT_TERM_M: f64 = 84.0;
 const HOURS_YR: f64 = 2000.0;
 pub const COMP_WINDOW_M: f64 = 6.0;
 
-fn taste(k: &str) -> f64 { match k { "office" => 0.19, "retail" => 0.08, _ => 0.07 } }
-fn keen_pow(k: &str) -> f64 { if k == "office" { 0.0 } else { 3.0 } }
+pub fn taste(k: &str) -> f64 { match k { "office" => 0.19, "retail" => 0.08, _ => 0.07 } }
+pub fn keen_pow(k: &str) -> f64 { if k == "office" { 0.0 } else { 3.0 } }
 fn move_psf(k: &str) -> f64 { match k { "office" => 90.0, "retail" => 50.0, _ => 15.0 } }
 /// MONTHS_ON_MARKET (searchMonths)
 pub fn search_months(k: &str) -> f64 { match k { "office" => 12.0, "retail" => 10.0, _ => 6.0 } }

@@ -707,7 +707,7 @@ pub fn why_vacancy(s: &mut GameState, k: &str) -> f64 {
 }
 
 /// industryOfFirm (economy.ts)
-fn industry_of_firm(s: &GameState, fid: Option<f64>, ind: Option<f64>) -> Option<f64> {
+pub(super) fn industry_of_firm(s: &GameState, fid: Option<f64>, ind: Option<f64>) -> Option<f64> {
     if let Some(i) = ind { return Some(i); }
     let ec = s.economy.as_ref()?;
     let fid = fid?;

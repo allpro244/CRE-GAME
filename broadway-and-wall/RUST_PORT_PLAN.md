@@ -1215,6 +1215,41 @@ the month much. So:
     flats. By month 2 the states carry all three kinds of place (partners,
     workers' homes, customers).
 
+- **The street's firms live a month** (step `tickStreetRolls`, a mover).
+  - `streetmonth.rs` ports streetRolls.ts `tickStreetRolls`:
+    - `marketView` (the lazy going/asking/months-to-let memos are lazy in
+      Rust too);
+    - each firm's month (`staffMonth`, renewals, `renewInPlace`, the
+      leases that end, the firms that fail or leave town);
+    - the seekers, their space and formation;
+    - the shop and the bid rounds (`premises`, the player's candidates and
+      the street's);
+    - the month's close (ages, reviews, the player's book re-marked, the
+      counts).
+  - rivalLedger.ts's OPEX side channel (`noteRivalOpex`/`takeRivalOpex`) is
+    mirrored in Rust as a thread-local. The step returns each firm's take,
+    and the replay compares it. rivalbook.rs's `rival_money` still passes 0
+    for both, so wire `take_rival_opex` there when the firms' month runs in
+    Rust.
+  - IND_VIEW (the booked industry of each firm) is passed in.
+  - **Wiring trap:** the step builds the month's `CTX` (locCtx) and
+    `NAMES_IN_USE` fresh. In the game, either may already exist from earlier
+    in the month. The month's caller must hold one of each and pass it in.
+  - Only visibility changed in street.rs, flats.rs, econ.rs, draws.rs and
+    tenantmkt.rs (`pub(super)`), plus one new function: `ensure_firm_in`
+    takes the industry view.
+  - 48 replays match on three seeds over three months, and 26 on CI's
+    six-month run. The jitter covers:
+    - leases ending today, firms out of cash, outgrown or on their
+      anniversary;
+    - holdovers;
+    - seekers in talks at the player's buildings or tired of looking;
+    - player buildings with brokers, time on the market and leasing holds;
+    - stressed owners.
+  - The runs reached every kind of seeker, firms that failed or left town,
+    moves, tours, news from the player's buildings, and turned retail and
+    industrial. They never turned office.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

@@ -464,7 +464,7 @@ function foreclose(s: GameState, x: StreetLoan, addr: string, rec: ParcelRecord 
  * THE QUARTERLY READ: who holds what, what it earns, and every change of
  * hands since the last one. The first call seeds the opening book.
  */
-function readHolders(s: GameState, parcels: ParcelTable) {
+export function readHolders(s: GameState, parcels: ParcelTable) {
   const e = s.econ;
   const seeding = !s.streetLoans;
   const L = (s.streetLoans ??= {});

@@ -1094,6 +1094,29 @@ the month much. So:
     months with quotesAll and loanBookOps. The jitter moves desk books and
     capital, loan shares, interest-only months, products and zero coupons.
 
+- **The street's quarterly read** (step `readHolders`, a mover).
+  - `streetloans.rs` `read_holders` is streetLoans.ts `readHolders`. It
+    covers who holds each deed, its value (annual) and income (quarterly),
+    each change of hands since the last read, the buyers' notes, and each
+    holder's cash flow, reserve and account. `owner_closes` and `retire`
+    are the seller's closing and the backstop.
+  - The money audit's legs (`mleg`) write nothing to the state, so the label
+    of who took a deed off the register (firms.ts ownerFirm, demand.ts
+    isCivicLand) is not needed.
+  - **Not ported: the opening book** (the first read, on a state with no
+    street loans). It sizes each desk's share less what it holds of the
+    town's named paper (loanbook.ts cityLoanBook). lenders.rs keeps that
+    walk private, and another session owns that file. `read_holders` stops
+    with a named panic there. The fix is to make `city_loan_book` and
+    `desk_totals`'s `named` visible to this module.
+  - lenders.ts bookShareOf is evaluated into `BOOK_SHARE_OF` and
+    `BOOK_SHARE_KIND` by rs-tables, for that opening book.
+  - 24 replays match on two seeds, and 52 more on a third through month 12
+    (the annual re-appraisal). The jitter covers new holders with and
+    without a market sale, deeds with no holder on record, deeds that left
+    (merged, a stray record), a desk's receiver listing, notes in default,
+    values to re-read, and accounts to open and close.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

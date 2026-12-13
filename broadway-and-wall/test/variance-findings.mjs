@@ -111,6 +111,10 @@ if (site) {
   const low = E.varianceFindings(g, parcels, site, 6);
   check(!!low && low.need && !low.character && low.why === "neighbourhood" && !low.granted,
     `in a low area it is refused for character (${low ? E.findingsLine(low) : "no findings"})`);
+  {
+    const a = E.approvalChance(g, parcels, site, 6);
+    check(!!a && a.pct === 0, `out of character today, nothing in the market changes that: ${a?.pct}% chance`);
+  }
   const tall = mates.find((p) => p.lotArea > 0);
   check(!!tall, "the block has another lot");
   // a lot next door ZONED denser, nothing built on it: the zoning around is the
@@ -137,6 +141,20 @@ if (site) {
     const hi = E.varianceFindings(g, parcels, site, 6);
     check(!!hi && hi.need && hi.character && hi.granted && hi.why === "granted",
       `with an ${(tall.bldgArea / tall.lotArea).toFixed(1)}-FAR building on the block it is granted (${hi ? E.findingsLine(hi) : "no findings"})`);
+    {
+      // THE CHANCE IS COUNSEL'S UNCERTAINTY ABOUT THE MARKET AT THE HEARING,
+      // not a coin: computed twice it is the same, it draws nothing, and a
+      // case the board would grant today stands a real chance — less than
+      // certain, because need moves with rents over the wait.
+      const streamBefore = g.streams.econ;
+      const a1 = E.approvalChance(g, parcels, site, 6), a2 = E.approvalChance(g, parcels, site, 6);
+      check(!!a1 && a1.pct > 0 && a1.pct <= 100 && a1.pct === a2.pct && g.streams.econ === streamBefore,
+        `granted today: ${a1?.pct}% chance at the hearing in ${a1?.months} months (${a1?.use}, sigma ${a1?.sigma}); the same twice, nothing drawn`);
+      const s2 = clone(g);
+      s2.variance = { ...(s2.variance ?? {}), [site]: 0.2 };
+      const ap = E.approvalChance(s2, parcels, site, 6);
+      check(!!ap && ap.pct === 0, `relief already won and unbuilt: ${ap?.pct}% chance`);
+    }
     if (hi) {
       check(Math.abs(hi.grant - (hi.grantTo - env(site))) < 0.011 && hi.grantTo <= 6 + 1e-9 && hi.grantTo <= hi.areaFar,
         `minimum relief: +${hi.grant} FAR, to the ${hi.grantTo} FAR the best scheme builds — no more than the 6 FAR asked, no denser than the area's ${hi.areaFar}`);

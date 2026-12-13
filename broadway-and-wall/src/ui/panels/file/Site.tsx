@@ -35,7 +35,7 @@ import {
   groundLeaseExpenseBreakdown, groundLeaseQuote, GROUND_REVIEW_LABEL, GROUND_TERM_MIN,
   mergeCost, siteDeeds, assemblyPayoff,
 } from "@/engine/actions";
-import { varianceQuote, varianceUse, varianceFindings, findingsLine, landmarkHardship } from "@/engine/zoning";
+import { varianceQuote, varianceUse, varianceFindings, findingsLine, landmarkHardship, approvalChance } from "@/engine/zoning";
 import { ownerOf } from "@/engine/rivals";
 import { holderOf } from "@/engine/owners";
 import { LandComps } from "./LandComps";
@@ -560,6 +560,8 @@ function ZoningLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
   const vu = vq ? varianceUse(game, parcels, bbl, vq.targetFar) : null;
   const app = game.varianceApps?.[bbl] ?? (game.varianceApp?.bbl === bbl ? game.varianceApp : null);
   const appRead = app && open ? varianceFindings(game, parcels, bbl, app.targetFar ?? currentFar + app.grant) : null;
+  const appOdds = app && open ? approvalChance(game, parcels, bbl, app.targetFar ?? currentFar + app.grant, app.decideM - game.month) : null;
+  const odds = vq ? approvalChance(game, parcels, bbl, vq.targetFar) : null;
   const log = game.varianceLog?.[bbl];
   const recent = log && game.month - log.m <= 120 ? log : null;
   const far = Math.max(rec.farMaxComm, rec.farMaxRes);
@@ -617,7 +619,7 @@ function ZoningLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
       )}
       {app && (
         <Effect rows={[{ k: "Asked for", a: far.toFixed(1), b: `${(app.targetFar ?? currentFar + app.grant).toFixed(1)} FAR` }, { k: "Decision", a: "", b: monthLabel(app.decideM) }]}
-          note={appRead ? `Counsel reads: ${findingsLine(appRead)}.` : undefined} />
+          note={appRead ? `Counsel reads: ${findingsLine(appRead)}.${appOdds ? ` Chance of approval: ${appOdds.pct}%.` : ""}` : undefined} />
       )}
       {!app && vq && (
         <>
@@ -627,6 +629,7 @@ function ZoningLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
             { k: "Buildable", a: sf(Math.round(rec.lotArea * vq.currentFar)), b: sf(Math.round(rec.lotArea * vq.targetFar)) },
             ...(vu ? [{ k: "A builder would pay", a: `$${vu.residualNowPsf.toFixed(0)}`, b: `$${vu.residualAtPsf.toFixed(0)}/sf`, tone: vu.adds ? "good" as const : undefined }] : []),
             { k: "Fees · hearing", a: "", b: `${usd(vq.cost)} · ${vq.months} mo` },
+            ...(odds ? [{ k: "Chance of approval", a: "", b: `${odds.pct}%`, tone: odds.pct >= 50 ? "good" as const : "bad" as const }] : []),
           ]} note={vq.findings ? <>Counsel reads: <b className={vq.findings.granted ? "pf-good" : "pf-bad"}>{findingsLine(vq.findings)}</b>.</> : undefined} />
           {vq.findings && (
             <div className="pf-site-tests">

@@ -31,12 +31,14 @@ import type { ParcelTable } from "@/data/types";
 import type { GameState, VarianceApplication } from "./types";
 import { monthLabel, cloneState} from "./types";
 import { hash01 } from "./hash";
-import { resolveRec, resolveRecBare, nearbyLots, landValue, demandLinear, landRead, landReadAsIf, envelopeRealisation, marketAppraisal, initialCondition, holdingNOIYr, noiYr, assessedValue, ASSESS_RATIO } from "./value";
+import { resolveRec, resolveRecBare, nearbyLots, landValue, demandLinear, landRead, landReadAsIf, residualScheme, envelopeRealisation, marketAppraisal, initialCondition, holdingNOIYr, noiYr, assessedValue, ASSESS_RATIO } from "./value";
 import { ownerOf } from "./rivals";
 import { mleg, rk } from "./types";
 import { recordPropertyEvent } from "./history";
 import { spendable, fundAndBook } from "./credit";
 import { money } from "./money";
+import { deskRiskView } from "./debt";
+import { normCdf } from "./negotiation";
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -127,17 +129,25 @@ function quoteCore(s: GameState, parcels: ParcelTable, bbl: string, targetFar?: 
 }
 
 /** The builder's read of a site at its envelope and at the envelope asked for (varianceUse), with the scheme the asked envelope buys. */
-function useCore(s: GameState, parcels: ParcelTable, bbl: string, q: NonNullable<ReturnType<typeof quoteCore>>) {
+/**
+ * The builder's read at today's rents, or — with `rentMult` — at rents that
+ * many times today's (approvalChance: the market the board may hear the case
+ * in). The residuals are the same pro forma at those rents (value.ts
+ * residualScheme, which at 1 is landRead's builder figure); what stands moves
+ * with its income, so its appraisal scales with the rent.
+ */
+function useCore(s: GameState, parcels: ParcelTable, bbl: string, q: NonNullable<ReturnType<typeof quoteCore>>, rentMult = 1, standing?: number) {
   const rec = q.rec;
   // the same additive grant resolveRec applies once it is won (s.variance)
   const recAt = { ...rec, farMaxComm: +(rec.farMaxComm + q.grant).toFixed(2), farMaxRes: +(rec.farMaxRes + q.grant).toFixed(2) };
   const usable = (r: typeof rec) => envelopeRealisation(r) * Math.max(r.farMaxComm, r.farMaxRes);
   const dirt = rec.class === "land" || !rec.bldgArea;
-  const residualNowPsf = landRead(rec, s.econ).builder;
-  const readAt = landReadAsIf(recAt, s.econ);
-  const residualAtPsf = readAt.builder;
+  const today = rentMult === 1;
+  const residualNowPsf = today ? landRead(rec, s.econ).builder : residualScheme(rec, s.econ, rentMult)?.psf ?? 0;
+  const readAt = today ? landReadAsIf(recAt, s.econ) : { scheme: residualScheme(recAt, s.econ, rentMult) };
+  const residualAtPsf = today ? (readAt as ReturnType<typeof landReadAsIf>).builder : readAt.scheme?.psf ?? 0;
   const standingPsf = dirt ? 0
-    : marketAppraisal(s, rec, bbl, s.holdings[bbl]?.condition ?? initialCondition(rec), parcels) / Math.max(1, rec.lotArea);
+    : (standing ?? marketAppraisal(s, rec, bbl, s.holdings[bbl]?.condition ?? initialCondition(rec), parcels) / Math.max(1, rec.lotArea)) * rentMult;
   return {
     builtFar: rec.lotArea > 0 ? rec.bldgArea / rec.lotArea : 0,
     usableNow: usable(rec), usableAt: usable(recAt),
@@ -202,6 +212,7 @@ export type VarianceWhy = "granted" | "need" | "neighbourhood" | "prior" | "nil"
 function findingsOf(
   s: GameState, parcels: ParcelTable, bbl: string,
   q: NonNullable<ReturnType<typeof quoteCore>>, use: ReturnType<typeof useCore>,
+  area?: { areaBuiltFar: number; areaZonedFar: number },
 ) {
   const rec = q.rec;
   const current = q.currentFar, env = q.envFar;
@@ -230,8 +241,8 @@ function findingsOf(
   // zoned under the district across the street asks to be what is allowed a
   // few doors down — the classic case for relief. Above everything the area
   // allows, only what already stands there can make the case.
-  let areaBuiltFar = 0, areaZonedFar = 0;
-  for (const { bbl: b, w } of nearbyLots(parcels, rec.block)) {
+  let areaBuiltFar = area?.areaBuiltFar ?? 0, areaZonedFar = area?.areaZonedFar ?? 0;
+  if (!area) for (const { bbl: b, w } of nearbyLots(parcels, rec.block)) {
     if (b === bbl) continue;
     const r = resolveRecBare(parcels, s, b);
     if (!r || !(r.lotArea > 0)) continue;
@@ -285,6 +296,77 @@ export function varianceFindings(s: GameState, parcels: ParcelTable, bbl: string
   const q = quoteCore(s, parcels, bbl, targetFar);
   if (!q) return null;
   return findingsOf(s, parcels, bbl, q, useCore(s, parcels, bbl, q));
+}
+
+/**
+ * THE CHANCE THE BOARD GRANTS IT, IN PER CENT (owner, 2026-12-13: "a
+ * probability of getting a zoning approved").
+ *
+ * The board draws nothing: it decides on its findings, on the record as it
+ * stands on the day it sits (varianceFindings). So the chance is not a coin
+ * the engine flips but counsel's uncertainty about that record. Of the four
+ * findings, only need and minimum relief move with the market — whether a
+ * builder would pay more for the site at the envelope asked for than at the
+ * one it has, and what the best scheme there builds, both come out of a pro
+ * forma whose rents will not be today's by the hearing. Character (what is
+ * built and zoned around) and prior relief (what is won here and unbuilt)
+ * are taken as they stand today: nothing in the model forecasts a
+ * neighbour's building or a rezoning.
+ *
+ * So the chance is the share of the markets the board may sit in where it
+ * grants. The market is the scheme's class's values over the wait, lognormal
+ * with the volatility and drift a lending desk reads for that class (debt.ts
+ * deskRiskView: the local tape weighted against the national record,
+ * including the single property's own risk), carried as a factor on the
+ * scheme's rents with today's cap rates. The grant is decided at each point
+ * of that distribution by the same findings the board uses; where the
+ * verdict changes between two points, the crossing is found by bisection, and
+ * the granted stretches are integrated under the normal curve exactly. No
+ * threshold, no constant but the grid's resolution [M: numerical method].
+ *
+ * A read, not a draw: the board at the hearing still decides on findings,
+ * and the economy's stream is never touched.
+ */
+export function approvalChance(s: GameState, parcels: ParcelTable, bbl: string, targetFar?: number, monthsLeft?: number) {
+  const q = quoteCore(s, parcels, bbl, targetFar);
+  if (!q) return null;
+  const base = useCore(s, parcels, bbl, q);
+  const today = findingsOf(s, parcels, bbl, q, base);
+  const area = { areaBuiltFar: today.areaBuiltFar, areaZonedFar: today.areaZonedFar };
+  const months = Math.max(0, monthsLeft ?? q.months);
+  const cls = base.schemeAt?.use ?? (q.rec.class === "land" ? "office" : q.rec.class);
+  const { sigma, mu } = deskRiskView(s, cls);
+  const yrs = months / 12;
+  const drift = (mu - (sigma * sigma) / 2) * yrs;
+  const sd = sigma * Math.sqrt(yrs);
+  const standing = base.dirt ? 0 : base.standingPsf;
+  const grantsAt = (z: number): boolean => {
+    const f = Math.exp(drift + sd * z);
+    return findingsOf(s, parcels, bbl, q, useCore(s, parcels, bbl, q, f, standing), area).granted;
+  };
+  // the grid: -4 to +4 standard deviations by halves; beyond it under 0.01%
+  const Z = 4, STEP = 0.5;
+  const zs: number[] = [];
+  for (let z = -Z; z <= Z + 1e-9; z += STEP) zs.push(+z.toFixed(2));
+  const at = zs.map(grantsAt);
+  let p = 0;
+  // the tails beyond the grid take the verdict at its ends
+  if (at[0]) p += normCdf(-Z);
+  if (at[at.length - 1]) p += 1 - normCdf(Z);
+  for (let i = 0; i < zs.length - 1; i++) {
+    const a = zs[i], b = zs[i + 1];
+    if (at[i] === at[i + 1]) { if (at[i]) p += normCdf(b) - normCdf(a); continue; }
+    // one crossing inside: bisect to 1/256 of a step
+    let lo = a, hi = b;
+    for (let k = 0; k < 8; k++) {
+      const mid = (lo + hi) / 2;
+      if (grantsAt(mid) === at[i]) lo = mid; else hi = mid;
+    }
+    const x = (lo + hi) / 2;
+    p += at[i] ? normCdf(x) - normCdf(a) : normCdf(b) - normCdf(x);
+  }
+  const pct = Math.round(Math.max(0, Math.min(1, p)) * 100);
+  return { pct, months, sigma: +sigma.toFixed(3), use: cls, today: today.granted };
 }
 
 /** Counsel's read in a line (the desk, the news). */

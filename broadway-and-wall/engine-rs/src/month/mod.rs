@@ -43,6 +43,7 @@ pub mod life;
 pub mod holderbooks;
 pub mod holderfloor;
 pub mod streetloans;
+pub mod tenantmkt;
 pub mod holdertax;
 pub mod holderlife;
 pub mod bidround;
@@ -64,7 +65,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "readHolders", "tickStreetLoans"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "readHolders", "tickStreetLoans"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -761,6 +762,84 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 });
             }
             ret(&nums)
+        }),
+        // tenantMarket.ts: the landlord's book, a firm's worth, move and hours, the bargain, a lease's shape and the comp it leaves
+        "tenantMarketAll" => return lots::with_parcels(|p| {
+            use tenantmkt as tm;
+            use crate::state::types::LandlordAsk;
+            use crate::state::{JsMap, JsNum};
+            let e = &s.econ;
+            let kk = ["office", "retail", "industrial"];
+            let mut nums: Vec<f64> = Vec::new();
+            let mut books: Vec<&JsMap<LandlordAsk>> = Vec::new();
+            if let Some(r) = e.streetRolls.as_ref() { for (_, r) in r.0.iter() { if let Some(a) = r.ask.as_ref() { books.push(a); } } }
+            for (_, h) in s.holdings.0.iter() { if let Some(a) = h.ask.as_ref() { books.push(a); } }
+            let pl = |nums: &mut Vec<f64>, l: &LandlordAsk| nums.extend([l.a.0, l.c.0, l.t.0, l.m.0]);
+            let month = s.month.0;
+            let mut i = 0usize;
+            for b in &books { for k in kk {
+                let Some(l0) = b.get(k) else { continue };
+                i += 1;
+                if i % 3 != 0 { continue; }
+                let mkt = e.rentIdx.get(k).map_or(20.0, |v| v.0) * (0.7 + 0.1 * (i % 7) as f64);
+                for v in 0..6usize {
+                    let mut l = l0.clone();
+                    let o = tm::Review { m: month + (v % 3) as f64, months_to_let: [2.0, 8.0, 20.0, 40.0][v % 4], dark_m: if v % 5 == 0 { None } else { Some([0.0, 3.0, 12.0, 30.0][(v + i) % 4]) },
+                        stressed: v % 2 == 1, infl12: 0.01 * (v + 1) as f64, hold_face: v == 3, going: 1.0 + 0.05 * (i % 5) as f64 };
+                    tm::review_ask(&mut l, e, k, mkt, &o);
+                    pl(&mut nums, &l);
+                }
+                for v in 0..4usize {
+                    let mut l = l0.clone();
+                    tm::note_letting(&mut l, k, [0.0, 2.0, 9.0, 20.0][v], [1.0, 0.5, 0.0, 1.0][(v + i) % 4], v == 2);
+                    pl(&mut nums, &l);
+                    let post = tm::posted_eff(l0);
+                    nums.push(tm::reservation(l0, k, post, [36.0, 84.0, 120.0, 6.0][v], v % 2 == 0, v == 3, [2.0, 12.0, 30.0, 0.0][(v + i) % 4], e));
+                    let mut c = l0.clone();
+                    tm::note_contest(&mut c, [post * 0.9, post * 1.1, l0.a.0 * 1.2, f64::NAN][v], v == 1);
+                    pl(&mut nums, &c);
+                    nums.push(tm::dark_cost_step(k, post * (0.8 + 0.1 * v as f64), mkt, [1.0, 6.0, 18.0, 40.0][(v + i) % 4], if v % 2 == 1 { Some(7.0 * v as f64) } else { None }));
+                }
+            } }
+            for k in kk {
+                let mut book = JsMap::new(); let l = tm::ask_of(&mut book, k, e, 31.5, month).clone(); pl(&mut nums, &l);
+                let mut bad = JsMap::new(); bad.set(k, LandlordAsk { a: JsNum(f64::NAN), c: JsNum(f64::NAN), t: JsNum(4.0), m: JsNum(2.0) });
+                let l = tm::ask_of(&mut bad, k, e, 12.25, month).clone(); pl(&mut nums, &l);
+                nums.extend([tm::comps_package(e, k), tm::comps_face(e, 25.0, k)]);
+            }
+            let mut j = 0usize;
+            if let Some(r) = e.streetRolls.as_ref() { for (_, r) in r.0.iter() { for t in &r.t {
+                let jj = j; j += 1;
+                if jj % 5 != 0 { continue; }
+                let k = t.r#use.map_or("office", |u| u.as_str());
+                if k == "multifamily" { continue; }
+                let q = tm::tenant_quality_terms(t.quality.map_or(50.0, |v| v.0), 30.0 + (j % 60) as f64);
+                nums.extend([tm::tenant_heads(t), tm::hour_cost(t), tm::move_cost_psf_yr(e, k, 12.0 + (j % 120) as f64, if j % 3 != 0 { Some(t) } else { None }), q.0, q.1, q.2, q.3]);
+                nums.push(tm::worth_of(t, k, 20.0 + (j % 40) as f64, 20.0 + (j % 70) as f64, t.sf.0, (j % 11) as f64 * 1e4, if j % 4 != 0 { Some(0.3 + (j % 9) as f64 * 0.3) } else { None }, 0.8 + (j % 5) as f64 * 0.1));
+            } } }
+            let recs: Vec<&crate::state::types::ParcelRecord> = p.0.iter().enumerate().filter(|(n, _)| n % 97 == 5).map(|(_, (_, r))| r).collect();
+            let mut pts: Vec<f64> = Vec::new();
+            for (n, rec) in recs.iter().enumerate() { if let Some(q) = tm::pos_of(rec) { pts.extend([q[0], q[1], 0.01 * (n % 9) as f64, if n % 3 == 1 { 1.0 } else { 0.0 }]); } }
+            for (n, rec) in recs.iter().take(20).enumerate() { let c = tm::place_cost(Some(&pts), tm::pos_of(rec), 10.0 + n as f64); nums.extend([c.0, c.1, c.2]); }
+            nums.extend([tm::place_cost(None, None, 1.0).0, tm::place_cost(Some(&pts), Some([0.0, 0.0]), 0.0).1]);
+            for a in 0..40usize {
+                let af = a as f64;
+                let best = tm::DealSide { post: 20.0 + af, joint: (a % 7) as f64 - 3.0, res: 15.0 + af * 0.8 };
+                let second = if a % 3 != 0 { Some(tm::DealSide { post: 18.0 + (a % 11) as f64, joint: (a % 5) as f64 - 2.5, res: 12.0 + (a % 9) as f64 }) } else { None };
+                nums.extend([tm::bargain(&best, second.as_ref()), tm::deal_eff(&best, second.as_ref()), tm::firm_walk_away(&best, second.as_ref()), tm::bid_ceiling(&best, second.as_ref(), 10.0 + af),
+                    tm::contest_price(10.0 + af, 30.0, if a % 4 != 0 { 25.0 } else { f64::NAN })]);
+                let k = kk[a % 3];
+                let sh = tm::lease_shape(30.0 + (a % 13) as f64, 18.0 + (a % 17) as f64, (a % 4) as f64, [12.0, 36.0, 60.0, 84.0, 120.0][a % 5], if a % 8 == 7 { "multifamily" } else { k }, [1.0, 0.15, 0.5][a % 3]);
+                nums.extend([sh.0, sh.1, tm::free_ceil_m(6.0 * af, k), tm::gumbel(af / 39.0), tm::ask_elasticity(k, 20.0 + af, 25.0), tm::post_months_to_let(k, 20.0 + af, 25.0, 9.0),
+                    tm::best_months_to_let(1.0 + af / 7.0), tm::foot_factor(k, if a % 6 != 0 { Some(af / 9.0) } else { None }), tm::going_rent(k, 30.0, 1.1)]);
+            }
+            let mut e2 = s.econ.clone();
+            if e2.comps.is_none() { e2.comps = Some(JsMap::new()); }
+            for a in 0..30usize {
+                let af = a as f64;
+                tm::record_lease(&mut e2, ["office", "retail", "industrial", "multifamily"][a % 4], month - (a % 9) as f64, 30.0 + af, 25.0 + af * 0.5, if a % 6 != 0 { 28.0 } else { 0.0 }, 1000.0 + af * 333.3, (a % 5) as f64, 0.9 + 0.01 * af, a % 2 == 0, if a % 3 != 0 { Some(af / 10.0) } else { None });
+            }
+            ret(&(nums, e2.comps))
         }),
         // holderFloor.ts: the holder's keep, its floor and its closing's tax (holderAccounts, tapeHazard, streetPrepayPenalty), and the premium a price reveals
         "streetShopAll" => return lots::with_parcels(|p| {

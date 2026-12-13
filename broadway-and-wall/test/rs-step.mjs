@@ -505,6 +505,74 @@ const ALL = {
     });
     return [nums, words];
   },
+  // tenantMarket.ts: the landlord's book (askOf, reviewAsk, noteLetting, reservation, noteContest), a firm's worth, move and hours, the bargain, a lease's shape and the comp it leaves
+  tenantMarketAll: (s) => {
+    const nums = [];
+    const e = s.econ, K = ["office", "retail", "industrial"];
+    const books = [];
+    for (const r of Object.values(e.streetRolls ?? {})) if (r.ask) books.push(r.ask);
+    for (const h of Object.values(s.holdings ?? {})) if (h.ask) books.push(h.ask);
+    const P = (L) => nums.push(L.a, L.c, L.t, L.m);
+    let i = 0;
+    for (const b of books) for (const k of K) {
+      const L0 = b[k];
+      if (!L0) continue;
+      i++;
+      if (i % 3) continue;
+      const mkt = (e.rentIdx?.[k] ?? 20) * (0.7 + 0.1 * (i % 7));
+      for (let v = 0; v < 6; v++) {
+        const L = { ...L0 };
+        E.reviewAsk(L, e, k, mkt, { m: s.month + (v % 3), monthsToLet: [2, 8, 20, 40][v % 4], darkM: v % 5 === 0 ? undefined : [0, 3, 12, 30][(v + i) % 4], stressed: v % 2 === 1, infl12: 0.01 * (v + 1), holdFace: v === 3, going: 1 + 0.05 * (i % 5) });
+        P(L);
+      }
+      for (let v = 0; v < 4; v++) {
+        const L = { ...L0 };
+        E.noteLetting(L, k, [0, 2, 9, 20][v], [1, 0.5, 0, 1][(v + i) % 4], 10, v === 2);
+        P(L);
+        const post = E.postedEff(L0, e, k, mkt, false);
+        nums.push(E.reservation(L0, k, post, [36, 84, 120, 6][v], v % 2 === 0, v === 3, [2, 12, 30, 0][(v + i) % 4], e));
+        const C = { ...L0 };
+        E.noteContest(C, [post * 0.9, post * 1.1, L0.a * 1.2, NaN][v], v === 1);
+        P(C);
+        nums.push(E.darkCostStep(k, post * (0.8 + 0.1 * v), mkt, [1, 6, 18, 40][(v + i) % 4], v % 2 ? 7 * v : undefined));
+      }
+    }
+    // a fresh book and a broken one
+    for (const k of K) {
+      const book = {}; P(E.askOf(book, k, e, 31.5, 0, s.month));
+      const bad = { [k]: { a: NaN, c: NaN, t: 4, m: 2 } }; P(E.askOf(bad, k, e, 12.25, 0, s.month));
+      nums.push(E.compsPackage(e, k), E.compsFace(e, 25, k));
+    }
+    // the firms on the street
+    let j = 0;
+    for (const r of Object.values(e.streetRolls ?? {})) for (const t of r.t) {
+      if (j++ % 5) continue;
+      const k = t.use ?? "office";
+      if (k === "multifamily") continue;
+      const q = E.tenantQualityTerms(t.quality ?? 50, 30 + (j % 60));
+      nums.push(E.tenantHeads(t), E.hourCost(t), E.moveCostPsfYr(e, k, 12 + (j % 120), j % 3 ? t : undefined), q.rent, q.term, q.ti, q.credit);
+      nums.push(E.worthOf(t, k, 20 + (j % 40), 20 + (j % 70), t.sf, (j % 11) * 1e4, j % 4 ? 0.3 + (j % 9) * 0.3 : undefined, 0.8 + (j % 5) * 0.1));
+    }
+    // a firm's places: hours against points from the parcels
+    const recs = Object.keys(parcels).filter((_, n) => n % 97 === 5).map((b) => parcels[b]);
+    const pts = [];
+    recs.forEach((rec, n) => { const p = E.posOf(rec); if (p) pts.push(p[0], p[1], 0.01 * (n % 9), n % 3 === 1 ? 1 : 0); });
+    recs.slice(0, 20).forEach((rec, n) => { const c = E.placeCost(pts, E.posOf(rec), 10 + n); nums.push(c.cost, c.dLink, c.dWork); });
+    nums.push(E.placeCost(undefined, null, 1).cost, E.placeCost(pts, [0, 0], 0).dLink);
+    // the bargain, the shape, the draw
+    for (let a = 0; a < 40; a++) {
+      const best = { post: 20 + a, joint: (a % 7) - 3, res: 15 + a * 0.8 };
+      const second = a % 3 ? { post: 18 + (a % 11), joint: (a % 5) - 2.5, res: 12 + (a % 9) } : undefined;
+      nums.push(E.bargain(best, second), E.dealEff(best, second), E.firmWalkAway(best, second), E.bidCeiling(best, second, 10 + a), E.contestPrice(10 + a, 30, a % 4 ? 25 : NaN));
+      const k = K[a % 3];
+      const sh = E.leaseShape(30 + (a % 13), 18 + (a % 17), a % 4, [12, 36, 60, 84, 120][a % 5], a % 8 === 7 ? "multifamily" : k, [1, 0.15, 0.5][a % 3]);
+      nums.push(sh.face, sh.freeM, E.freeCeilM(6 * a, k), E.gumbel(a / 39), E.askElasticity(k, 20 + a, 25), E.postMonthsToLet(k, 20 + a, 25, 9), E.bestMonthsToLet(1 + a / 7), E.footFactor(k, a % 6 ? a / 9 : undefined), E.goingRent(k, 30, 1.1));
+    }
+    // comps written into a copy of the town's
+    const e2 = { ...e, comps: JSON.parse(JSON.stringify(e.comps ?? {})) };
+    for (let a = 0; a < 30; a++) E.recordLease(e2, [...K, "multifamily"][a % 4], s.month - (a % 9), 30 + a, 25 + a * 0.5, a % 6 ? 28 : 0, 1000 + a * 333.3, a % 5, 0.9 + 0.01 * a, a % 2 === 0, a % 3 ? a / 10 : undefined);
+    return [nums, e2.comps];
+  },
   // holderFloor.ts holderView: the deed on the roll its holder holds, at its own read (conveyedDeed, ownerDisclosure, ownRead)
   holderViewAll: (s) => {
     const nums = [];
@@ -875,7 +943,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -1435,6 +1503,34 @@ const PREP = {
   },
   // the town's index, cost and transfer tax, and the desks (holderBooksAll's)
   holderViewAll: (x) => PREP.holderBooksAll(x),
+  // the landlords' books at their edges: no book, a broken one, deep and negative packages, a stale review, a long patience; firms with and without books
+  tenantMarketAll: (x) => {
+    const K = ["office", "retail", "industrial"];
+    const jig = (book) => {
+      for (const k of K) {
+        const r = rand();
+        if (r < 0.1) { delete book[k]; continue; }
+        const L = (book[k] ??= { a: 20 + rand() * 40, c: 0.1, t: 6, m: x.month - 3 });
+        if (r < 0.2) L.a = -1;
+        else if (r < 0.3) L.a = 0;
+        else L.a = +(L.a * (0.5 + rand())).toFixed(2);
+        if (rand() < 0.2) L.c = [0, 0.35, 0.4, -0.02][Math.floor(rand() * 4)];
+        if (rand() < 0.3) L.t = [0, 0.5, 3, 30][Math.floor(rand() * 4)];
+        if (rand() < 0.3) L.m = x.month - Math.floor(rand() * 20);
+      }
+    };
+    for (const r of Object.values(x.econ.streetRolls ?? {})) {
+      if (rand() < 0.5) jig(r.ask ??= {});
+      for (const t of r.t) {
+        if (rand() < 0.1) t.quality = Math.round(rand() * 100);
+        if (rand() < 0.1) delete t.fin;
+        if (rand() < 0.1) t.staff = rand() * 3;
+        if (rand() < 0.05) t.ind = Math.floor(rand() * 60) - 5;
+      }
+    }
+    for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.7) jig(h.ask ??= {});
+    if (rand() < 0.3) for (const k of K) if (x.econ.effRentIdx) x.econ.effRentIdx[k] *= 0.6 + rand() * 0.6;
+  },
   // the holder-books jitter, holders' lives and estates (holderLifeAll's), estates on the clock, cash and levies, revealed premiums
   holderFloorAll: (x) => {
     PREP.holderBooksAll(x);

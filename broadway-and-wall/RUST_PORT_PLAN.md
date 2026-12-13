@@ -927,6 +927,23 @@ the month much. So:
   - 30 replays match on two seeds, and every band appears both ranked and
     scored.
 
+- **A firm's room and its number on a deed** (step `limitAll`, a whole-town
+  reader; `room.rs` `equity_room`, `contracted_equity`, `reserve_of`;
+  `firmplans.rs` `fundable_plan`, `firm_limit`). This is propmarket.ts
+  `equityRoom`, and with it rivals.ts `contractedEquity`: the cheques held by
+  the firm's offers, bids and contracts on your deeds, and by an indication
+  on your book (`acquisitionLoan`, `packageFinance`, value.ts `inPlace`). It
+  also covers `reserveOf` and the line's room, then plans.ts `fundablePlan`
+  and `firmLimit`.
+  - One path is not ported: a deed of yours with no appraisal this year and
+    no cost (value.ts `liveHoldingValue`, the player's own mark). That case
+    stops the Rust with "not ported" instead of returning another number.
+  - The jitter buys three listed buildings for you, puts firms' offers and
+    bids on them, and offers your book whole.
+  - 18 replays match on two seeds. One seed's copies price 23,000 limits,
+    1,200 of them on schemes that must keep their equity in hand. 23 firms
+    hold money for deals in hand.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

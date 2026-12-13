@@ -819,3 +819,49 @@ pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&Deal
 
 /// planValues(s, parcels, r, rec, view, { ...o, income: true }) on a building, with the deal's view given.
 pub fn income_plans(s: &GameState, r: &Rival, rec: &ParcelRecord, v: &DealView, o: &PlanOpts) -> Vec<PlanValue> { plan_values(s, r, rec, Some(v), o, true, None) }
+
+// ── the firm's number on a deed ─────────────────────────────────────────
+
+/// propmarket.ts Underwriting: the bid's value with its closing and points, its rates, leverage and growth.
+#[derive(Clone, Debug)]
+pub struct Underwriting { pub v: f64, pub r: f64, pub re: f64, pub rd: f64, pub w: f64, pub g: f64 }
+/// plans.ts Limit: the most this firm would pay, its plan and the underwriting its bid carries.
+#[derive(Clone, Debug)]
+pub struct Limit { pub max: f64, pub uw: Underwriting, pub plan: PlanValue }
+
+/// plans.ts fundablePlan: the firm's best plan it can fund. A plan that clears and builds needs the scheme's
+/// equity in hand after the closing (buildEquityOf against equityRoom); an owner weighing its own deed is not buying.
+#[allow(clippy::too_many_arguments)]
+pub fn fundable_plan(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, lot: Option<&Lot>) -> Option<PlanValue> {
+    let pv = plan_values(s, r, rec, v, o, false, lot);
+    if o.owner { return pv.into_iter().next(); }
+    let mut room: Option<f64> = None;
+    for p in pv {
+        let build = p.inputs.build.unwrap_or(0.0);
+        if !(build > 0.0) { return Some(p); }
+        let rm = *room.get_or_insert_with(|| super::room::equity_room(s, lp, recs, r, Some(&rec.bbl)));
+        if rm >= super::room::build_equity_of(s, r, build) { return Some(p); }
+    }
+    None
+}
+
+/// plans.ts firmLimit: its best fundable plan's value, with the loan it would put on the deed and its rates.
+#[allow(clippy::too_many_arguments)]
+pub fn firm_limit(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, lot: Option<&Lot>) -> Option<Limit> {
+    let p = fundable_plan(s, lp, recs, r, rec, v, o, lot)?;
+    if !(p.value > 0.0) { return None; }
+    let inp = &p.inputs;
+    let g = inp.growth / 100.0;
+    let closing = if o.owner { 0.0 } else { T::BUY_CLOSING };
+    let points = if o.owner { 0.0 } else { T::LOAN_POINTS };
+    if inp.basis == "levered_irr" && inp.ltv > 0.0 {
+        let (w, rd, re) = (inp.ltv, inp.rate / 100.0, inp.target / 100.0);
+        let uw = Underwriting { v: p.value * (1.0 + closing + points * w), r: w * rd + (1.0 - w) * re, re, rd, w, g };
+        return Some(Limit { max: p.value, uw, plan: p });
+    }
+    let tgt = inp.target / 100.0;
+    let w = match v { Some(v) if v.debt_a > 0.0 => min(v.debt_a, super::room::deal_ltv_cap(s, r)), _ => 0.0 };
+    let rd = match v { Some(v) if w > 0.0 => (dealview::rd_at(v, w) + spread_adj(s, r)) / 100.0, _ => tgt };
+    let uw = Underwriting { v: p.value * (1.0 + closing + points * w), r: tgt, re: tgt, rd, w, g };
+    Some(Limit { max: p.value, uw, plan: p })
+}

@@ -57,7 +57,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -430,6 +430,48 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             for d in room::open_construction_desks(s) { words.push(d.0.to_string()); nums.extend([d.1, d.2]); }
             return ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words));
         }
+        // not a step: each living firm's room for one more closing (propmarket.ts equityRoom; rivals.ts
+        // contractedEquity, reserveOf), then its number on your deeds, the listings and every 23rd lot (plans.ts
+        // firmLimit), on the street's view and a worn one's, as a buyer and as an owner
+        "limitAll" => return lots::with_parcels(|p| {
+            use firmplans::{firm_limit, lot_of, PlanOpts};
+            let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
+            let m = land::market_of(&s.econ);
+            let lp = value::LandPx::new(&s.econ, m.as_ref());
+            let recs = |b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
+            let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
+            let live: Vec<&crate::state::types::Rival> = s.rivals.iter().filter(|r| r.failedM.is_none()).collect();
+            for r in &live { nums.extend([room::equity_room(s, &lp, &recs, r, None), room::contracted_equity(s, &recs, r, None), room::reserve_of(s, &lp, &recs, r)]); }
+            let keys: Vec<&str> = p.keys().collect();
+            let visit: Vec<String> = s.holdings.0.iter().map(|(k, _)| k.to_string())
+                .chain(s.listings.iter().map(|l| l.bbl.clone()))
+                .chain(keys.iter().enumerate().filter(|(bi, _)| bi % 23 == 7).map(|(_, k)| k.to_string())).collect();
+            let mut j = 0usize;
+            for b in &visit {
+                let Some(rec) = recs(b) else { continue };
+                let is_land = rec.class == crate::state::types::AssetClass::Land || !(rec.bldgArea.0 > 0.0);
+                let px = 1e6 + rec.bldgArea.0 * 150.0;
+                let way = j % 2;
+                j += 1;
+                let v = if is_land { None } else if way == 1 {
+                    dealview::deal_view(s, &lp, &rec, b, px * 0.5, Some("worn"), Some(0.4), false, false, false, false)
+                } else { dealview::deal_view(s, &lp, &rec, b, px, None, None, false, false, false, false) };
+                if !is_land && v.is_none() { continue; }
+                let lot = m.as_ref().and_then(|mk| lot_of(s, &rec, mk));
+                for (i, r) in live.iter().enumerate() {
+                    let o = if (i + j) % 3 == 0 { PlanOpts { owner: true, ..Default::default() } } else { PlanOpts::default() };
+                    nums.push(room::equity_room(s, &lp, &recs, r, Some(b)));
+                    match firm_limit(s, &lp, &recs, r, &rec, v.as_ref(), &o, lot.as_ref()) {
+                        None => nums.push(-1.0),
+                        Some(l) => {
+                            words.push(l.plan.plan.to_string());
+                            nums.extend([l.max, l.uw.v, l.uw.r, l.uw.re, l.uw.rd, l.uw.w, l.uw.g]);
+                        }
+                    }
+                }
+            }
+            ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words))
+        }),
         "residualAll" => return lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
             let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());

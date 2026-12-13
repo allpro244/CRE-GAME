@@ -378,13 +378,6 @@ export function DebtPage() {
                     </div>
                   </td>
                 </tr>
-                {refiRow === h.bbl && (
-                  <tr>
-                    <td colSpan={11} style={{ background: "rgba(43,37,26,0.035)" }}>
-                      <RefiSection bbl={h.bbl} />
-                    </td>
-                  </tr>
-                )}
                 </Fragment>
               );
             })}
@@ -444,6 +437,18 @@ export function DebtPage() {
           </tbody>
         </table>
         </div>
+        {/* THE REFI DESK OPENS UNDER THE TABLE, at the page's width. In a row
+            of the loan table it was as wide as the table, which scrolls
+            sideways, so half the desk sat off the page (owner, 2026-12-13). */}
+        {refiRow && game.holdings[refiRow] && (
+          <div className="debt-refi-open">
+            <div className="debt-refi-bar">
+              <b>{parcels[refiRow]?.address ?? refiRow}</b>
+              <button type="button" className="btn-mini" onClick={() => setRefiRow(null)}>Close</button>
+            </div>
+            <RefiSection bbl={refiRow} />
+          </div>
+        )}
 
       {/* ONE WALL, ONE HOME. The ladder that sat here and the wall on
           Portfolio drew the same balloons twice; the wall is the richer of the

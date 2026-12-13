@@ -24,3 +24,10 @@
 .app .debt-loans .debt-actions .btn { white-space: nowrap; }
 .app .debt-loans > tbody > tr > td:first-child:not([colspan]) { white-space: normal; min-width: 110px; }
 .app .debt-loans > tbody > tr > td.debt-prepay:not([colspan]) { white-space: normal; min-width: 90px; }
+.app .debt-refi-open { margin: 8px 0 14px; padding: 8px 12px 12px; background: rgba(43,37,26,0.035); border-radius: 8px; max-width: 100%; overflow-wrap: anywhere; }
+.app .debt-refi-open .tbl { max-width: 100%; }
+.app .debt-refi-bar { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+/* A refi desk opened in a row of the book: as wide as the visible book, not
+   the table (which scrolls sideways), and pinned to its left edge. */
+.app .book-wrap { container-type: inline-size; }
+.app .book-wrap .refi-fit { position: sticky; left: 0; width: calc(100cqw - 24px); max-width: calc(100cqw - 24px); overflow-wrap: anywhere; }

@@ -332,6 +332,7 @@ fn label(plan: &str, s: &GameState, inp: &PlanInputs) -> String {
         "reposition" => format!("reposition (${}M of work){}", to_fixed(inp.capex / 1e6, 1), if inp.years.is_some() { format!(", sell{yr}{at}") } else { ", hold".into() }) + &tgt,
         "occupy" => "move its own business in".to_string() + &tgt,
         "land_bank" => "bank the land for a builder".to_string() + &tgt,
+        "convert" => format!("convert to {}", inp.scheme.as_deref().unwrap_or("flats")) + &tgt,
         "redevelop" => format!("tear down and build {}", inp.scheme.as_deref().unwrap_or("")).trim().to_string() + &tgt,
         _ => unreachable!("a plan this port prices"),
     }
@@ -425,6 +426,8 @@ fn scheme_at(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &ParcelRecord
 pub struct Lot<'a> {
     pub mk: &'a crate::land::market::Market, pub kr: crate::land::market::Rec,
     pub sc: Option<crate::land::ResidualScheme>, pub up: Option<Upkeep>, pub picks: Vec<crate::land::Scheme>,
+    /// the shell's conversion (plans.ts reuseScheme), worked out when a firm first asks
+    pub reuse: std::cell::OnceCell<Option<Reuse>>,
 }
 /// The lot's shared read: None where the land kernel will not take the lot.
 pub fn lot_of<'a>(s: &GameState, rec: &ParcelRecord, mk: &'a crate::land::market::Market) -> Option<Lot<'a>> {
@@ -434,7 +437,73 @@ pub fn lot_of<'a>(s: &GameState, rec: &ParcelRecord, mk: &'a crate::land::market
         let u = super::land::scheme_upkeep(&s.econ, &super::land::as_built(rec, &sc.built), sc.work.stab_noi, s.econ.m.map_or(0.0, |m| m.0));
         Upkeep { lease_share: u.0, load: u.1, loc_g: u.2 }
     });
-    Some(Lot { mk, kr, sc, up, picks })
+    Some(Lot { mk, kr, sc, up, picks, reuse: std::cell::OnceCell::new() })
+}
+
+// ── converting a shell ──────────────────────────────────────────────────
+
+/// What a firm's convert plan reads of dev.ts planReuseAt's plan.
+#[derive(Clone, Debug)]
+pub struct Reuse {
+    pub stab_noi: f64, pub exit_yield: f64, pub tax_load_pct: f64, pub months: f64,
+    pub hard_cost: f64, pub cost_total: f64, pub interest_reserve: f64, pub points_cost: f64,
+    pub lease_up_forgone: f64, pub up: Upkeep,
+    /// landCarryFactor over the conversion's months
+    pub carry: f64,
+}
+
+/// dev.ts projectCostMult (value.ts siteCostMult): the site's ground times the builder's and the season's draw.
+fn project_cost_mult(s: &GameState, bbl: &str, ground: f64) -> f64 {
+    let epoch = super::contractors::site_season(bbl, s.month.0);
+    let key = format!("{bbl}|{}|{}", crate::fmt::number_to_string(epoch), crate::fmt::number_to_string(s.seed.0));
+    ground * exp(T::SITE_COST_SIGMA * super::tenant::hash_normal(&key))
+}
+
+/// plans.ts reuseScheme: dev.ts planReuseAt(s, parcels, bbl, 0, "multifamily", undefined, MARKET_QUOTE), the
+/// conversion to flats on the market's construction terms, on planDevelopment's pro forma. None where it
+/// cannot be planned.
+pub fn reuse_scheme(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market, kr: &crate::land::market::Rec) -> Option<Reuse> {
+    use crate::land::{value as lv, Ctx, Desk, Scheme, MIXED};
+    if !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return None; }
+    let coverage = max(0.08, min(0.9, rec.bldgArea.0 / max(1.0, rec.lotArea.0 * rec.floors.0)));
+    // planDevelopment(s, parcels, bbl, "mixed", rec.floors, coverage, "gmp", undefined, { mix, shell: true }, MARKET_QUOTE, 0.5, 0)
+    if !(rec.lotArea.0 != 0.0 && !rec.lotArea.0.is_nan()) { return None; }
+    if !rec.floors.0.is_finite() || !coverage.is_finite() { return None; }
+    let ground = match rec.siteAt.as_ref().and_then(|x| x.ground) { Some(g) => g.0, None => super::lots::with_parcels(|p| super::lots::site_ground_mult(p, &rec.bbl)) };
+    let cost_mult = project_cost_mult(s, &rec.bbl, ground);
+    // reuseMixFor("multifamily"), through devMix("mixed", ·): already normalised
+    let mut mix = lv::Mix::empty();
+    mix.set(crate::land::market::MULTIFAMILY, 0.95);
+    mix.set(crate::land::market::RETAIL, 0.05);
+    let bid = |gsf: f64| super::contractors::tender_ratio(s, &rec.bbl, gsf);
+    let desk = Desk { mix: Some(mix), shell: true, demo: value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0), bid_of: Some(&bid) };
+    let far = max(max(kr.far_comm, kr.far_res), 2.0);
+    let sc = Scheme { use_: MIXED, floors: rec.floors.0, coverage, envelope_far: far, product: None, cost_mult, lead_m: 0.0 };
+    let pf = crate::land::pro_forma_desk(kr, &Ctx::new(mk), &sc, &desk)?;
+    // the plan's numbers (the land basis is the opportunity, 0); a plan with one that is not a number is none
+    let basis_total = pf.non_land_basis;
+    let yoc = if basis_total > 0.0 { (pf.stab_noi / (basis_total + pf.lease_up_forgone)) * 100.0 } else { 0.0 };
+    let hurdle = yoc / max(1e-6, pf.exit_yield_pct * (1.0 + lv::DEV_MARGIN));
+    if ![pf.stab_noi, pf.exit_yield_pct, pf.exit_cap, pf.cost_total, pf.commitment, pf.interest_reserve, pf.points_cost, pf.lease_up_forgone, pf.months, yoc, hurdle]
+        .iter().all(|x| x.is_finite()) { return None; }
+    let u = super::land::scheme_upkeep(&s.econ, &super::land::as_built(rec, &pf.built), pf.stab_noi, s.month.0);
+    // planReuseAt: the shell keeps its structure; interiors, services and life safety are replaced
+    let hard_cost = round(pf.hard_cost * 0.58);
+    let soft_cost = round(pf.soft_cost * 0.70);
+    let demo = round(pf.demo * 0.30);
+    let contingency = round((hard_cost + soft_cost) * T::CONTINGENCY);
+    let cost_total = hard_cost + soft_cost + demo + contingency + pf.lease_up;
+    let scale = cost_total / max(1.0, pf.cost_total);
+    let months = max(9.0, round(pf.months * 0.70));
+    Some(Reuse {
+        carry: lv::land_carry_factor(months, mk),
+        stab_noi: pf.stab_noi, exit_yield: pf.exit_yield_pct, tax_load_pct: pf.exit_yield_pct - pf.exit_cap,
+        months,
+        hard_cost, cost_total,
+        interest_reserve: round(pf.interest_reserve * scale), points_cost: round(pf.points_cost * scale),
+        lease_up_forgone: pf.lease_up_forgone,
+        up: Upkeep { lease_share: u.0, load: u.1, loc_g: u.2 },
+    })
 }
 
 // ── banking land ────────────────────────────────────────────────────────
@@ -594,11 +663,9 @@ fn locked(s: &GameState, bbl: &str) -> bool {
 
 /// planValues(s, parcels, r, rec, view, o) with the deal's view given (None for a lot): `income` asks only
 /// the income plans (a cap survey); without it the use plans are asked too. `lot` is the lot's market scheme
-/// (landRead's, `lot_scheme`), read by a plan that builds. Converting and banking land are not ported: a mind
-/// with either plan is not asked here.
+/// (landRead's, `lot_scheme`), read by a plan that builds or converts.
 pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, income: bool, lot: Option<&Lot>) -> Vec<PlanValue> {
     let m = mind::mind_of(s, r);
-    debug_assert!(income || !m.r#box.plans.iter().any(|p| matches!(p, PlanKind::Convert)), "convert is not ported");
     let mut out: Vec<PlanValue> = Vec::new();
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) {
         // landGate
@@ -640,9 +707,11 @@ pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&Deal
     let empty = v.vac_gap.unwrap_or(0.0) > 0.0;
     let holds = standing && (has(&m, o, PlanKind::Hold) || ((has(&m, o, PlanKind::LeaseUpHold) || has(&m, o, PlanKind::LeaseUpSell)) && empty));
     let repos = !income && standing && has(&m, o, PlanKind::Reposition);
+    let converts = !income && has(&m, o, PlanKind::Convert) && k != "multifamily" && !locked(s, &rec.bbl) && !(v.occ > CLEAR_LET_MAX)
+        && match &m.r#box.classes { Nullable::Val(c) => c.iter().any(|x| x.as_str() == "multifamily"), Nullable::Null => true };
     let builds = !income && has(&m, o, PlanKind::Redevelop) && !locked(s, &rec.bbl);
     let occupies = !income && standing && has(&m, o, PlanKind::Occupy) && (k == "office" || k == "industrial") && empty;
-    if !holds && !repos && !builds && !occupies { return out; }
+    if !holds && !repos && !converts && !builds && !occupies { return out; }
     let rr = rates_of(s, r, &m, Some(v));
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let b0 = growth_belief(s, r, &m, k, v.loc_g);
@@ -693,6 +762,34 @@ pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&Deal
                     let inputs = inputs_of(n, &st, if sells { Some(cap * 100.0) } else { None });
                     out.push(PlanValue { plan: "reposition", value: p, label: label("reposition", s, &inputs), inputs });
                 }
+            }
+        }
+    }
+
+    // CONVERT: an empty shell turned into flats (the desk's own conversion), only where the desk would let it start
+    if converts {
+        let p = match lot {
+            Some(l) => l.reuse.get_or_init(|| reuse_scheme(s, rec, l.mk, &l.kr)).clone(),
+            None => super::land::market_of(&s.econ).and_then(|mk| super::land::rec_of(rec, &s.econ).and_then(|kr| reuse_scheme(s, rec, &mk, &kr))),
+        };
+        if let Some(p) = p.filter(|p| p.stab_noi > 0.0 && p.exit_yield > 0.0) {
+            let yrs = p.months / 12.0;
+            let margin = margin_at(s, r, &m, rr.r, "multifamily", yrs, p.exit_yield / 100.0, p.tax_load_pct / 100.0, &p.up);
+            let mkt = p.stab_noi / (p.exit_yield / 100.0);
+            let cost = p.cost_total + p.interest_reserve + p.points_cost;
+            let save = p.hard_cost * (1.0 - m.edge.buildCost.0);
+            // the shell is held through the conversion at the land rate, as dirt is through a build
+            let shell = (mkt / (1.0 + margin) - (cost - save) - p.lease_up_forgone) / (1.0 + p.carry);
+            let value = shell / (1.0 + if o.owner { 0.0 } else { T::BUY_CLOSING });
+            if value > 0.0 {
+                let inputs = PlanInputs {
+                    target: rr.target * 100.0,
+                    basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
+                    ltv: rr.a, rate: rr.rd * 100.0, years: if m.build == BuildMode::ToSell || sells { Some(yrs) } else { None },
+                    growth: 0.0, let_months: 0.0, capex: cost - save, noi: p.stab_noi, exit_cap: None,
+                    scheme: Some("flats".to_string()), margin: Some(margin), build: None,
+                };
+                out.push(PlanValue { plan: "convert", value, label: label("convert", s, &inputs), inputs });
             }
         }
     }

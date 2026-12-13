@@ -369,24 +369,19 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words))
         }),
-        // not a step: the firms' plans for a building's use and a lot's (plans.ts planValues), converting taken off the minds
+        // not a step: the firms' plans for a building's use and a lot's (plans.ts planValues)
         "planUse" => return lots::with_parcels(|p| {
             use firmplans::{lot_of, plan_values, PlanOpts};
-            use crate::state::types::PlanKind;
             let mut snap = lots::TownSnap::new(s, p);
             let m = land::market_of(&s.econ);
             let lp = value::LandPx::new(&s.econ, m.as_ref());
             let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
-            let live: Vec<crate::state::types::Rival> = s.rivals.iter().filter(|r| r.failedM.is_none()).map(|r| {
-                let mut mm = mind::mind_of(s, r);
-                mm.r#box.plans.retain(|p| !matches!(p, PlanKind::Convert));
-                let mut r2 = r.clone();
-                r2.mind = Some(mm);
-                r2
-            }).collect();
+            let live: Vec<&crate::state::types::Rival> = s.rivals.iter().filter(|r| r.failedM.is_none()).collect();
+            // (and every listed building, whose listing may disclose its occupancy)
             let keys: Vec<&str> = p.keys().collect();
+            let visit: Vec<&str> = keys.iter().skip(2).step_by(5).copied().chain(s.listings.iter().map(|l| l.bbl.as_str())).collect();
             let mut j = 0usize;
-            for b in keys.iter().skip(2).step_by(5) {
+            for b in visit.iter() {
                 let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
                 let is_land = rec.class == crate::state::types::AssetClass::Land || !(rec.bldgArea.0 > 0.0);
                 let px = 1e6 + rec.bldgArea.0 * 150.0;

@@ -145,6 +145,20 @@ fn lowest_bid(s: &GameState, live: &[usize], booked: &Books, cap: f64, unit: f64
     best.map(|b| (b, bm))
 }
 
+/// tenderQuote (contractors.ts): the bid a job of `sf` would be let at today, against the index the
+/// cost index carries (its `ratio`); None before the contractors have a book. Reads only.
+pub fn tender_ratio(s: &GameState, bbl: &str, sf: f64) -> Option<f64> {
+    let e = &s.econ;
+    let b = e.gcs.as_ref()?;
+    if !(sf > 0.0) { return None; }
+    let live: Vec<usize> = (0..b.firms.len()).filter(|&i| b.firms[i].failedM.is_none()).collect();
+    let (_, m) = lowest_bid(s, &live, &backlogs(s), workforce(s), crew_month_value(s), bbl, sf / tb::GC_JOB_SF)?;
+    if !m.is_finite() { return None; }
+    let at_index = match e.costInputIdx { Some(c) if c.0 > 0.0 => e.costIdx.0 / c.0, _ => 1.0 + b.idx.0 };
+    if !(at_index > 0.0) || !at_index.is_finite() { return None; }
+    Some((1.0 + m) / at_index)
+}
+
 /// whyTrades (contractors.ts): the trades' month as a cause.
 pub fn why_trades(s: &mut GameState) -> f64 {
     let key = format!("trades:{}", number_to_string(s.month.0));

@@ -347,6 +347,34 @@ const ALL = {
     if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__brStat));
     return [nums, words];
   },
+  // not a step: the tape's rounds as the month runs them (propmarket.ts bidRound with `tape`), on every listing in
+  // turn and then each of your deeds on offer, each firm's look record kept between them (planTapeLooks, tapeLook,
+  // noteTapePass); each round's room, then each bid as the round sorts them
+  tapeAll: (s) => {
+    const nums = [], words = [];
+    const lis = (s.listings ?? []).map((l) => ({ ...l, tape: true }));
+    for (const h of Object.values(s.holdings ?? {})) if (h.sale) lis.push({ bbl: h.bbl, ask: h.sale.ask, listedM: h.sale.listedM, tape: true });
+    const ix = new Map((s.rivals ?? []).map((r, i) => [r, i]));
+    for (const li of lis) {
+      const rec = E.resolveRec(parcels, s, li.bbl);
+      if (!rec) { nums.push(-2); continue; }
+      const { bids, n, view } = E.bidRound(s, parcels, rec, li);
+      nums.push(n, view ? 1 : 0, bids.length);
+      for (const b of bids) { nums.push(ix.get(b.r), b.max, b.bid, b.afford); words.push(b.kind); }
+    }
+    if (process.env.RS_STAT) {
+      const t = (globalThis.__tpStat ??= {});
+      for (const r of s.rivals ?? []) {
+        const k = r.looks;
+        if (!k) continue;
+        t.used = (t.used ?? 0) + k.used; t.planLeft = (t.planLeft ?? 0) + k.plan.length;
+        t.seen = (t.seen ?? 0) + Object.keys(k.seen).length; t.pass = (t.pass ?? 0) + Object.keys(k.pass ?? {}).length;
+      }
+      t.bids = (t.bids ?? 0) + words.length;
+      console.log(JSON.stringify(t));
+    }
+    return [nums, words];
+  },
   // not a step: each living firm's ticket (rivals.ts ticketOf, minEquity, positionOf's deployable), its team's
   // room this month (dealRoom, alone and off inHandCounts) and its year (yearLeft); then on each of your deeds
   // and every 9th listing, the month it would close (closesAt) and every firm's room for it
@@ -586,7 +614,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -1094,6 +1122,23 @@ const PREP = {
       else if (rand() < 0.05) r.homeBy = x.month + 12;
     }
     for (const l of x.listings ?? []) if (rand() < 0.3) l.listedM = x.month;
+  },
+  // the round's jitter; and the firms' look records as a month leaves them: some planned this month already, part
+  // spent, with listings read and passed on at asks above and below today's, some from an earlier month, some none
+  tapeAll: (x) => {
+    PREP.bidAll(x);
+    const bbls = (x.listings ?? []).map((l) => [l.bbl, l.ask]);
+    for (const r of x.rivals ?? []) {
+      const q = rand();
+      if (q < 0.15) { delete r.looks; continue; }
+      const seen = {}, pass = {};
+      for (const [b, ask] of bbls) {
+        if (rand() < 0.03) seen[b] = ask * (0.9 + rand() * 0.2);
+        else if (rand() < 0.03) pass[b] = ask * (0.9 + rand() * 0.2);
+      }
+      seen.gone = 1e6;
+      r.looks = { m: q < 0.5 ? x.month : x.month - 1, used: Math.floor(rand() * 3), plan: bbls.filter(() => rand() < 0.02).map(([b]) => b), seen, ...(rand() < 0.7 ? { pass } : {}), ...(rand() < 0.5 ? { L: 1 + Math.floor(rand() * 6) } : {}) };
+    }
   },
   // the loan book's jitter; rows in arrears, defaulted and flagged, covenants tripped and clean, land paper,
   // extensions on deeds, quarter ends and Januaries

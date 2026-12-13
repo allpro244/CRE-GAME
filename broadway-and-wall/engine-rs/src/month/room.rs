@@ -324,6 +324,11 @@ pub fn staff_of(s: &GameState, r: &Rival) -> (f64, f64) {
     match &r.team { Some(t) => (t.N.0, t.slots.0), None => { let t = super::team::team_of(s, r); (t.n, t.slots) } }
 }
 
+/// rivals.ts staffOf(...).L: the deals the team looks at a month.
+pub fn staff_l(s: &GameState, r: &Rival) -> f64 {
+    match &r.team { Some(t) => t.L.0, None => super::team::team_of(s, r).l }
+}
+
 /// rivals.ts dealLog: (m, to) per deal; from the deeds held (heldSince) for a firm with no log yet.
 fn deal_log(r: &Rival) -> Vec<(f64, f64)> {
     if let Some(d) = &r.deals { return d.iter().map(|x| (x.m.0, x.to.0)).collect(); }

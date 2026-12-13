@@ -975,9 +975,7 @@ the month much. So:
   - the purse rule and the seller's floor;
   - the leverage ceiling and the desk's room;
   - each bidder shaded by where its number sits in the room.
-  - One path is not ported: a round on the tape that spends its firms' looks
-    (`tapeLook`, `planTapeLooks`, `noteTapePass`). That case stops the Rust
-    with "not ported".
+  - A round on the tape spends its firms' looks: see the next item.
   - The step runs rounds on every 3rd listing and on each of your deeds on
     offer, in four forms by turns: as listed, at the courthouse steps, on an
     opening listing with its floor named, and as a lender's sale.
@@ -985,6 +983,21 @@ the month much. So:
     with their broker's clients.
   - 18 replays match on two seeds: 842 rounds and 3,538 bids, 550 rounds
     with several bidders, 638 bids held to the purse.
+
+- **The tape's looks** (step `tapeAll`, a whole-town reader that writes the
+  firms' look records; `bidround.rs` `plan_tape_looks`, `tape_look`,
+  `note_tape_pass`). This is propmarket.ts `planTapeLooks`, the month's
+  reads handed out by the listing brokers round by round, and `tapeLook`
+  and `noteTapePass`. The round on the tape now spends its firms' looks. The
+  round holds a working copy of every firm's look record, and the step
+  writes it back.
+  - The step runs the month's rounds on every listing in turn, then on each
+    of your deeds on offer.
+  - The jitter leaves the look records as a month does: planned this month
+    or an earlier one, part spent, with listings read and passed on at asks
+    above and below today's, and some firms with none.
+  - 18 replays match on two seeds, and every one moves the state: 4,231
+    looks spent, 3,046 passes and 1,183 bids.
 
 ### Report before the firms (2026-12-12, as the owner asked)
 

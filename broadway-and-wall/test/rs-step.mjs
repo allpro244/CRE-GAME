@@ -358,9 +358,11 @@ const ALL = {
     for (const li of lis) {
       const rec = E.resolveRec(parcels, s, li.bbl);
       if (!rec) { nums.push(-2); continue; }
-      const { bids, n, view } = E.bidRound(s, parcels, rec, li);
+      // firmDeals.ts: a building to the room, a lot to the land room
+      const building = rec.class !== "land" && rec.bldgArea > 0;
+      const { bids, n, view } = building ? E.bidRound(s, parcels, rec, li) : { ...E.landBidRound(s, parcels, rec, li), view: null };
       nums.push(n, view ? 1 : 0, bids.length);
-      for (const b of bids) { nums.push(ix.get(b.r), b.max, b.bid, b.afford); words.push(b.kind); }
+      for (const b of bids) { nums.push(ix.get(b.r), b.max, b.bid, b.afford); words.push(b.kind ?? ""); }
     }
     if (process.env.RS_STAT) {
       const t = (globalThis.__tpStat ??= {});
@@ -374,6 +376,50 @@ const ALL = {
       console.log(JSON.stringify(t));
     }
     return [nums, words];
+  },
+  // not a step: a land round (propmarket.ts landBidRound) on every lot listed, by turns as listed, with no floor and
+  // as a lender's sale, and on every 13th lot in town at a price off its size; then what a forced sale would fetch
+  // and ask (forcedSalePrice / forcedSaleBid, forcedSaleAsk) on every 4th listing and every 61st lot, at its ask or
+  // a mark off its size
+  landBidAll: (s) => {
+    const nums = [];
+    const ix = new Map((s.rivals ?? []).map((r, i) => [r, i]));
+    let j = 0;
+    const lis = [];
+    for (const l of s.listings ?? []) {
+      const rec = E.resolveRec(parcels, s, l.bbl);
+      if (!rec || (rec.class !== "land" && rec.bldgArea > 0)) continue;
+      const li = { bbl: l.bbl, ask: l.ask, distress: l.distress, reserve: l.reserve, reason: l.reason, receiverFor: l.receiverFor, loanBasis: l.loanBasis };
+      if (j % 3 === 1) li.floor = 0; else if (j % 3 === 2) { li.distress = true; li.reason = "receiver"; }
+      j++;
+      lis.push(li);
+    }
+    // ...and every 13th lot in town, offered at a price off its size
+    bbls.forEach((b, i) => {
+      if (i % 13 !== 5) return;
+      const rec = E.resolveRec(parcels, s, b);
+      if (!rec || (rec.class !== "land" && rec.bldgArea > 0)) return;
+      lis.push({ bbl: b, ask: 2e5 + rec.lotArea * 60, ...(i % 2 === 0 ? { floor: 0 } : {}) });
+    });
+    for (const li of lis) {
+      const rec = E.resolveRec(parcels, s, li.bbl);
+      if (!rec) continue;
+      const { bids, n } = E.landBidRound(s, parcels, rec, li);
+      nums.push(n, bids.length);
+      for (const b of bids) nums.push(ix.get(b.r), b.max, b.bid, b.afford, b.uw.rd, b.uw.w);
+      if (process.env.RS_STAT) { const t = (globalThis.__lbStat ??= {}); t.rounds = (t.rounds ?? 0) + 1; t.bids = (t.bids ?? 0) + bids.length; }
+    }
+    const visit = (s.listings ?? []).filter((_, i) => i % 4 === 2).map((l) => [l.bbl, l.ask]).concat(bbls.filter((_, i) => i % 61 === 11).map((b) => [b, undefined]));
+    for (const [b, ask] of visit) {
+      const rec = E.resolveRec(parcels, s, b);
+      if (!rec) { nums.push(-2); continue; }
+      const mark = ask ?? 1e6 + rec.bldgArea * 150 + rec.lotArea * 40;
+      const fb = E.forcedSaleBid(s, parcels, rec, b, mark);
+      nums.push(fb.px, fb.r ? ix.get(fb.r) : -1, E.forcedSaleAsk(s, parcels, rec, b, mark));
+      if (process.env.RS_STAT) { const t = (globalThis.__lbStat ??= {}); const k = rec.class === "land" || !(rec.bldgArea > 0) ? "forcedLand" : "forcedBldg"; t[k] = (t[k] ?? 0) + 1; if (fb.px > 0) t[k + "Bid"] = (t[k + "Bid"] ?? 0) + 1; }
+    }
+    if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__lbStat));
+    return nums;
   },
   // not a step: each living firm's ticket (rivals.ts ticketOf, minEquity, positionOf's deployable), its team's
   // room this month (dealRoom, alone and off inHandCounts) and its year (yearLeft); then on each of your deeds
@@ -614,7 +660,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -1140,6 +1186,7 @@ const PREP = {
       r.looks = { m: q < 0.5 ? x.month : x.month - 1, used: Math.floor(rand() * 3), plan: bbls.filter(() => rand() < 0.02).map(([b]) => b), seen, ...(rand() < 0.7 ? { pass } : {}), ...(rand() < 0.5 ? { L: 1 + Math.floor(rand() * 6) } : {}) };
     }
   },
+  landBidAll: (x) => PREP.bidAll(x),
   // the loan book's jitter; rows in arrears, defaulted and flagged, covenants tripped and clean, land paper,
   // extensions on deeds, quarter ends and Januaries
   loanBookSettle: (x) => {

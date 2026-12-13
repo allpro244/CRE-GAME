@@ -999,6 +999,20 @@ the month much. So:
   - 18 replays match on two seeds, and every one moves the state: 4,231
     looks spent, 3,046 passes and 1,183 bids.
 
+- **The land round and the forced sale** (step `landBidAll`, a whole-town
+  reader; `bidround.rs` `land_bid_round`, `forced_sale_bid`,
+  `forced_sale_price`, `forced_sale_ask`). This is propmarket.ts
+  `landBidRound`: firms that build or bank dirt, with room, bidding their own
+  plan for the lot with the scheme's equity kept in hand, on the land desk's
+  half-advance. It also covers `forcedSaleBid` / `forcedSalePrice` and
+  `forcedSaleAsk`. The tape's step (`tapeAll`) now sends a lot to the land
+  room, as firmDeals.ts does.
+  - The step runs land rounds on every lot listed (as listed, with no floor,
+    and as a lender's sale) and on every 13th lot in town. It also reads
+    forced sales on every 4th listing and every 61st lot.
+  - 18 replays match on two seeds: 563 land rounds with 799 bids, 748
+    forced sales of buildings (588 with a bid) and 235 of lots (92).
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

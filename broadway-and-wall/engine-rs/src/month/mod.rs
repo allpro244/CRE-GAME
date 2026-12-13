@@ -58,7 +58,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -559,7 +559,10 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 for li in &lis {
                     let Some(rec) = recs(&li.bbl) else { nums.push(-2.0); continue };
                     let lot = m.as_ref().and_then(|mk| firmplans::lot_of(s, &rec, mk));
-                    let (bids, n, view) = bid_round(s, &lp, &recs, &rec, li, lot.as_ref(), Some(&mut looks));
+                    // firmDeals.ts: a building to the room, a lot to the land room
+                    let (bids, n, view) = if rec.class != crate::state::types::AssetClass::Land && rec.bldgArea.0 > 0.0 {
+                        bid_round(s, &lp, &recs, &rec, li, lot.as_ref(), Some(&mut looks))
+                    } else { let (b, n) = bidround::land_bid_round(s, &lp, &recs, &rec, li, lot.as_ref(), Some(&mut looks)); (b, n, None) };
                     nums.extend([n, if view.is_some() { 1.0 } else { 0.0 }, bids.len() as f64]);
                     for b in &bids {
                         nums.extend([b.r as f64, b.max, b.bid, b.afford]);
@@ -571,6 +574,57 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             for (r, l) in s.rivals.iter_mut().zip(looks) { r.looks = l; }
             return ret(&out);
         }
+        // not a step: a land round (propmarket.ts landBidRound) on every lot listed, by turns as listed, with no
+        // floor and as a lender's sale, and on every 13th lot in town at a price off its size; then what a forced sale
+        // would fetch and ask (forcedSalePrice / forcedSaleBid, forcedSaleAsk) on every 4th listing and every 61st
+        // lot, at its ask or a mark off its size
+        "landBidAll" => return lots::with_parcels(|p| {
+            use bidround::RoundListing;
+            let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
+            let m = land::market_of(&s.econ);
+            let lp = value::LandPx::new(&s.econ, m.as_ref());
+            let recs = |b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
+            let mut nums: Vec<f64> = Vec::new();
+            let mut j = 0usize;
+            let mut lis: Vec<RoundListing> = Vec::new();
+            for l in &s.listings {
+                let Some(rec) = recs(&l.bbl) else { continue };
+                if rec.class != crate::state::types::AssetClass::Land && rec.bldgArea.0 > 0.0 { continue; }
+                let mut li = RoundListing {
+                    bbl: l.bbl.clone(), ask: l.ask.0, distress: l.distress == Some(true), reserve: l.reserve.map(|v| v.0),
+                    reason: l.reason.map(|x| x.as_str()), receiver_for: l.receiverFor.clone(), loan_basis: l.loanBasis.map(|v| v.0),
+                    listed_m: Some(l.listedM.0), ..Default::default()
+                };
+                match j % 3 { 1 => li.floor = Some(0.0), 2 => { li.distress = true; li.reason = Some("receiver"); } _ => {} }
+                j += 1;
+                lis.push(li);
+            }
+            // ...and every 13th lot in town, offered at a price off its size
+            let keys: Vec<&str> = p.keys().collect();
+            for (i, k) in keys.iter().enumerate() {
+                if i % 13 != 5 { continue; }
+                let Some(rec) = recs(k) else { continue };
+                if rec.class != crate::state::types::AssetClass::Land && rec.bldgArea.0 > 0.0 { continue; }
+                lis.push(RoundListing { bbl: k.to_string(), ask: 2e5 + rec.lotArea.0 * 60.0, floor: if i % 2 == 0 { Some(0.0) } else { None }, ..Default::default() });
+            }
+            for li in &lis {
+                let Some(rec) = recs(&li.bbl) else { continue };
+                let lot = m.as_ref().and_then(|mk| firmplans::lot_of(s, &rec, mk));
+                let (bids, n) = bidround::land_bid_round(s, &lp, &recs, &rec, li, lot.as_ref(), None);
+                nums.extend([n, bids.len() as f64]);
+                for b in &bids { nums.extend([b.r as f64, b.max, b.bid, b.afford, b.uw.rd, b.uw.w]); }
+            }
+            let visit: Vec<(String, Option<f64>)> = s.listings.iter().enumerate().filter(|(i, _)| i % 4 == 2).map(|(_, l)| (l.bbl.clone(), Some(l.ask.0)))
+                .chain(keys.iter().enumerate().filter(|(i, _)| i % 61 == 11).map(|(_, k)| (k.to_string(), None))).collect();
+            for (b, ask) in &visit {
+                let Some(rec) = recs(b) else { nums.push(-2.0); continue };
+                let mark = ask.unwrap_or(1e6 + rec.bldgArea.0 * 150.0 + rec.lotArea.0 * 40.0);
+                let lot = m.as_ref().and_then(|mk| firmplans::lot_of(s, &rec, mk));
+                let (px, who) = bidround::forced_sale_bid(s, &lp, &recs, &rec, b, mark, lot.as_ref());
+                nums.extend([px, who.map_or(-1.0, |i| i as f64), bidround::forced_sale_ask(s, &lp, &recs, &rec, b, mark, lot.as_ref())]);
+            }
+            ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
         "residualAll" => return lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
             let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());

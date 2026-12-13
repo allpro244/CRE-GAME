@@ -1,0 +1,315 @@
+//! THE TENANT MARKET'S RULES (tenantMarket.ts): the landlord's book on each
+//! kind of space (`askOf`, `reviewAsk`, `noteLetting`, `reservation`,
+//! `noteContest`), what a suite is worth to a firm and what moving costs it
+//! (`worthOf`, `moveCostPsfYr`, `hourCost`, `placeCost`), the bargain
+//! (`bargain`, `dealEff`, `bidCeiling`, `contestPrice`), a lease's shape
+//! (`leaseShape`) and the comp a signing leaves (`recordLease`). The month
+//! that calls them (streetRolls.ts tickFirms) ports on top of these.
+
+use crate::fmath::{exp, hypot, log, pow};
+use crate::jsnum::{fixed, max, min, round};
+use crate::state::{JsMap, JsNum};
+use crate::state::types::*;
+use super::tables as T;
+
+fn ord(x: Option<JsNum>, d: f64) -> f64 { x.map_or(d, |v| v.0) }
+
+const SHORTLIST: f64 = 6.0;
+const COMPS_M: f64 = 12.0;
+const PKG_MAX: f64 = 0.35;
+const FACE_SHARE: f64 = 0.5;
+const PKG_TAKE: f64 = 0.03;
+const RAISE: f64 = 0.06;
+const STRESS_MOVE: f64 = 1.5;
+const STRESS_RES: f64 = 0.96;
+const PKG_STEP: f64 = 0.01;
+const CUT_DEEP: f64 = 0.0155;
+const LET_MEMORY: f64 = 20.0;
+const NEXT_TERM_M: f64 = 84.0;
+const HOURS_YR: f64 = 2000.0;
+pub const COMP_WINDOW_M: f64 = 6.0;
+
+fn taste(k: &str) -> f64 { match k { "office" => 0.19, "retail" => 0.08, _ => 0.07 } }
+fn keen_pow(k: &str) -> f64 { if k == "office" { 0.0 } else { 3.0 } }
+fn move_psf(k: &str) -> f64 { match k { "office" => 90.0, "retail" => 50.0, _ => 15.0 } }
+/// MONTHS_ON_MARKET (searchMonths)
+pub fn search_months(k: &str) -> f64 { match k { "office" => 12.0, "retail" => 10.0, _ => 6.0 } }
+
+/// industries.ts sfMix
+pub fn sf_mix(ind: Option<f64>, k: &str) -> f64 {
+    let Some(i) = ind else { return 1.0 };
+    if !(i >= 0.0) || i >= T::INDUSTRY_SF_MIX.len() as f64 { return 1.0; }
+    let i = i as usize;
+    if T::INDUSTRY_FLOOR[i] != k { return 1.0; }
+    T::INDUSTRY_SF_MIX[i]
+}
+/// tenantHeads
+pub fn tenant_heads(t: &Tenant) -> f64 {
+    let k = t.r#use.map_or("office", |u| u.as_str());
+    let spj = T::get(T::SF_PER_JOB, k).filter(|v| *v != 0.0 && !v.is_nan()).unwrap_or(230.0);
+    ord(t.hcRef, t.sf.0) * ord(t.staff, 1.0) / max(0.2, ord(t.staffSign, 1.0)) / (spj * sf_mix(t.ind.map(|v| v.0), k))
+}
+
+/// askElasticity
+pub fn ask_elasticity(k: &str, post: f64, r#ref: f64) -> f64 {
+    keen_pow(k) + (post / max(1e-9, taste(k) * r#ref)) * (SHORTLIST / (SHORTLIST + 1.0))
+}
+/// goingRent
+pub fn going_rent(k: &str, mkt: f64, going: f64) -> f64 { if k == "office" { mkt * going } else { mkt } }
+/// bestMonthsToLet
+pub fn best_months_to_let(eps: f64) -> f64 { NEXT_TERM_M / max(1e-6, eps - 1.0) }
+/// postMonthsToLet
+pub fn post_months_to_let(k: &str, post: f64, r#ref: f64, months_to_let: f64) -> f64 {
+    let r = max(1e-9, r#ref); let p = max(1e-9, post);
+    months_to_let * exp(keen_pow(k) * log(p / r) + ((p - r) / (taste(k) * r)) * (SHORTLIST / (SHORTLIST + 1.0)))
+}
+/// darkCostStep
+pub fn dark_cost_step(k: &str, post: f64, r#ref: f64, months_to_let: f64, dark_m: Option<f64>) -> f64 {
+    let eps = ask_elasticity(k, post, r#ref);
+    let own = max(post_months_to_let(k, post, r#ref, months_to_let), dark_m.unwrap_or(0.0));
+    log(best_months_to_let(eps) / max(1e-6, own)) / eps
+}
+
+fn idx_pair(e: &Econ, k: &str) -> (f64, f64) {
+    let face = e.rentIdx.get(k).map_or(0.0, |v| v.0);
+    let eff = e.effRentIdx.as_ref().and_then(|m| m.get(k)).map_or(face, |v| v.0);
+    (face, eff)
+}
+/// compsPackage
+pub fn comps_package(e: &Econ, k: &str) -> f64 {
+    let (face, eff) = idx_pair(e, k);
+    if face > 0.0 { max(0.0, min(PKG_MAX, 1.0 - eff / face)) } else { 0.0 }
+}
+/// compsFace
+pub fn comps_face(e: &Econ, mkt: f64, k: &str) -> f64 {
+    let (face, eff) = idx_pair(e, k);
+    mkt * if eff > 0.0 { face / eff } else { 1.0 }
+}
+/// askOf: the book on `k`, opened at the comps when there is none
+pub fn ask_of<'a>(book: &'a mut JsMap<LandlordAsk>, k: &str, e: &Econ, mkt: f64, m: f64) -> &'a mut LandlordAsk {
+    if book.get(k).is_none() { book.set(k, LandlordAsk { a: JsNum(f64::NAN), c: JsNum(comps_package(e, k)), t: JsNum(search_months(k)), m: JsNum(m) }); }
+    let l = book.get_mut(k).unwrap();
+    if !(l.a.0 > 0.0) || !l.a.0.is_finite() { l.a = JsNum(fixed(max(0.01, comps_face(e, mkt, k)), 2)); l.c = JsNum(comps_package(e, k)); }
+    if !l.c.0.is_finite() { l.c = JsNum(comps_package(e, k)); }
+    l
+}
+/// postedEff
+pub fn posted_eff(l: &LandlordAsk) -> f64 { l.a.0 * (1.0 - l.c.0) }
+
+/// reviewAsk's options
+#[derive(Clone, Copy, Debug)]
+pub struct Review { pub m: f64, pub months_to_let: f64, pub dark_m: Option<f64>, pub stressed: bool, pub infl12: f64, pub hold_face: bool, pub going: f64 }
+
+/// reviewAsk: one month of a landlord's book on one kind of space
+pub fn review_ask(l: &mut LandlordAsk, e: &Econ, k: &str, mkt: f64, o: &Review) {
+    if k != "office" { return review_ask_by_patience(l, e, k, mkt, o); }
+    if l.m.0 >= o.m { return; }
+    let months = max(1.0, min(12.0, o.m - l.m.0));
+    l.m = JsNum(o.m);
+    let comps = comps_face(e, mkt, k); let pull = min(1.0, months / COMPS_M);
+    if !(l.a.0 > 0.0) || !l.a.0.is_finite() { l.a = JsNum(if comps > 0.0 { comps } else { 1.0 }); }
+    let to_comps = if comps > 0.0 { (log(comps) - log(l.a.0)) * pull } else { 0.0 };
+    let mut d = (o.infl12 / 12.0) * months;
+    let mut step = if mkt > 0.0 { dark_cost_step(k, l.a.0 * (1.0 - l.c.0), going_rent(k, mkt, o.going), o.months_to_let, o.dark_m) * pull } else { 0.0 };
+    if step < 0.0 && o.stressed { step *= STRESS_MOVE; }
+    if let Some(dark) = o.dark_m {
+        if dark > o.months_to_let { d += min(0.0, to_comps); }
+        if !o.hold_face { d += FACE_SHARE * step; }
+        let keep = (1.0 - l.c.0) * exp((if o.hold_face { 1.0 } else { 1.0 - FACE_SHARE }) * step);
+        let mut c = 1.0 - keep;
+        if c > PKG_MAX { if !o.hold_face { d += log(keep / (1.0 - PKG_MAX)); } c = PKG_MAX; }
+        else if c < 0.0 { if !o.hold_face { d += log(keep); } c = 0.0; }
+        l.c = JsNum(c);
+    } else {
+        l.c = JsNum(l.c.0 * (1.0 - pull));
+    }
+    l.c = JsNum(max(0.0, min(PKG_MAX, l.c.0)));
+    l.a = JsNum(fixed(l.a.0 * exp(max(-0.2, min(0.2, d))), 2));
+}
+
+/// reviewAskByPatience: shops and sheds
+fn review_ask_by_patience(l: &mut LandlordAsk, e: &Econ, k: &str, mkt: f64, o: &Review) {
+    if l.m.0 >= o.m { return; }
+    let months = max(1.0, min(12.0, o.m - l.m.0));
+    l.m = JsNum(o.m);
+    let comps = comps_face(e, mkt, k); let pull = min(1.0, months / COMPS_M);
+    if !(l.a.0 > 0.0) || !l.a.0.is_finite() { l.a = JsNum(if comps > 0.0 { comps } else { 1.0 }); }
+    if !(l.t.0 > 0.0) { l.t = JsNum(search_months(k)); }
+    let to_comps = if comps > 0.0 { (log(comps) - log(l.a.0)) * pull } else { 0.0 };
+    let pkg = comps_package(e, k);
+    let mut d = 0.0;
+    match o.dark_m {
+        Some(dark) if dark <= l.t.0 => {
+            d += (o.infl12 / 12.0) * months;
+            l.c = JsNum(l.c.0 + (pkg - l.c.0) * pull);
+        }
+        Some(dark) => {
+            if l.c.0 < pkg { l.c = JsNum(pkg); }
+            d += min(0.0, to_comps);
+            let push = min(3.0, (dark - l.t.0) / max(1.0, l.t.0)) * (if o.stressed { STRESS_MOVE } else { 1.0 }) * months;
+            if l.c.0 < PKG_MAX {
+                let cut = PKG_STEP * push;
+                l.c = JsNum(min(PKG_MAX, l.c.0 + (if o.hold_face { 1.0 } else { 1.0 - FACE_SHARE }) * cut));
+                if !o.hold_face { d -= FACE_SHARE * cut; }
+            } else if !o.hold_face { d -= CUT_DEEP * push / 3.0; }
+        }
+        None => {
+            d += (o.infl12 / 12.0) * months;
+            l.c = JsNum(l.c.0 + (pkg - l.c.0) * pull);
+        }
+    }
+    l.c = JsNum(max(0.0, min(PKG_MAX, l.c.0)));
+    l.a = JsNum(fixed(l.a.0 * exp(max(-0.2, min(0.2, d))), 2));
+}
+
+/// noteLetting: the landlord learns from a letting
+pub fn note_letting(l: &mut LandlordAsk, k: &str, tom: f64, share: f64, hold_face: bool) {
+    if k == "office" {
+        if tom == 0.0 && share >= 1.0 && !hold_face {
+            if l.c.0 > 0.0 { l.c = JsNum(max(0.0, l.c.0 - PKG_TAKE)); }
+            else { l.a = JsNum(fixed(l.a.0 * exp(RAISE), 2)); }
+        }
+        return;
+    }
+    let yard = max(l.t.0, search_months(k));
+    if tom < yard && share > 0.0 {
+        let f = (1.0 - tom / yard) * min(1.0, share);
+        if l.c.0 > 0.0 { l.c = JsNum(max(0.0, l.c.0 - PKG_TAKE * f)); }
+        else if !hold_face { l.a = JsNum(fixed(l.a.0 * exp(RAISE * f), 2)); }
+    }
+    l.t = JsNum(l.t.0 + (max(0.5, tom) - l.t.0) / LET_MEMORY);
+}
+
+/// reservation: what the landlord will go to
+#[allow(clippy::too_many_arguments)]
+pub fn reservation(l: &LandlordAsk, k: &str, post: f64, term_m: f64, sitting: bool, stressed: bool, months_to_let: f64, e: &Econ) -> f64 {
+    let mr = if sitting { T::get(T::MAKE_READY_M, k).unwrap_or(f64::NAN) } else { 0.0 };
+    let w = max(0.0, (if k == "office" { months_to_let } else { l.t.0 }) + mr);
+    let n = max(1.0, term_m);
+    let cap = e.capRate.get(k).map_or(6.0, |v| v.0) / 100.0;
+    let d = pow(1.0 + max(1e-4, cap), -1.0 / 12.0);
+    let share = pow(d, w) * (1.0 - pow(d, n)) / (1.0 - pow(d, n + w));
+    post * share * if stressed { STRESS_RES } else { 1.0 }
+}
+
+/// posOf: a point in metres
+pub fn pos_of(rec: &ParcelRecord) -> Option<[f64; 2]> {
+    let c = &rec.centroid;
+    let k = 111_320.0;
+    Some([c.0.0 * k * crate::fmath::cos((c.1.0 * std::f64::consts::PI) / 180.0), c.1.0 * k])
+}
+
+/// hourCost: a firm's cost of an hour of its people's time
+pub fn hour_cost(t: &Tenant) -> f64 {
+    let heads = max(0.5, tenant_heads(t));
+    let rev = t.fin.as_ref().map_or(0.0, |f| f.revRef.map_or(f.rev0.0, |v| v.0));
+    let w = T::get(T::FIRM_PROFILE, t.sector.as_str()).and_then(|p| T::get(p, "wage")).unwrap_or(0.35);
+    if rev > 0.0 { rev * w / heads / HOURS_YR } else { 0.0 }
+}
+/// placeCost: (cost, dLink, dWork)
+pub fn place_cost(pts: Option<&[f64]>, p: Option<[f64; 2]>, hour: f64) -> (f64, f64, f64) {
+    let (Some(pts), Some(p)) = (pts, p) else { return (0.0, f64::NAN, f64::NAN) };
+    if !(hour > 0.0) { return (0.0, f64::NAN, f64::NAN); }
+    let (mut cost, mut dl, mut wl, mut dw, mut ww) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    let mut i = 0;
+    while i < pts.len() {
+        let d = hypot(&[pts[i] - p[0], pts[i + 1] - p[1]]);
+        cost += d * pts[i + 2] * hour;
+        if pts[i + 3] == 1.0 { dw += d * pts[i + 2]; ww += pts[i + 2]; } else { dl += d * pts[i + 2]; wl += pts[i + 2]; }
+        i += 4;
+    }
+    (cost, if wl > 0.0 { dl / wl } else { f64::NAN }, if ww > 0.0 { dw / ww } else { f64::NAN })
+}
+
+/// gumbel
+pub fn gumbel(u: f64) -> f64 { -log(-log(min(1.0 - 1e-12, max(1e-12, u)))) }
+
+/// bands.ts tenantQualityTerms: (rent, term, ti, credit)
+pub fn tenant_quality_terms(q: f64, score: f64) -> (f64, f64, f64, f64) {
+    let x = q / 100.0;
+    let gap = score - q;
+    (if gap > 0.0 { 1.0 - 0.1 * min(1.0, gap / 30.0) } else { 1.0 + 0.03 * min(1.0, -gap / 30.0) },
+     0.75 + 0.45 * x, 0.75 + 0.5 * x,
+     if gap < -15.0 { 1.0 } else if gap > 15.0 { -1.0 } else { 0.0 })
+}
+/// footFactor
+pub fn foot_factor(k: &str, foot_rel: Option<f64>) -> f64 {
+    match foot_rel { Some(f) if k == "retail" && f > 0.0 => pow(max(0.25, min(4.0, f)), 0.5), _ => 1.0 }
+}
+/// worthOf
+#[allow(clippy::too_many_arguments)]
+pub fn worth_of(t: &Tenant, k: &str, mkt: f64, sc: f64, take: f64, dist_cost_yr: f64, foot_rel: Option<f64>, capacity: f64) -> f64 {
+    let fit = tenant_quality_terms(ord(t.quality, sc), sc).0;
+    mkt * capacity * fit * foot_factor(k, foot_rel) - dist_cost_yr / max(1.0, take)
+}
+/// moveCostPsfYr
+pub fn move_cost_psf_yr(e: &Econ, k: &str, term_m: f64, firm: Option<&Tenant>) -> f64 {
+    let yrs = max(1.0, term_m / 12.0);
+    let cost = move_psf(k) * e.costIdx.0;
+    if k != "office" { return cost / yrs; }
+    let r = max(0.0, firm.and_then(|f| f.fin.as_ref()).map_or(e.indexRate.0 / 100.0, |f| f.fixed.0));
+    if r > 1e-6 { cost * r / (1.0 - pow(1.0 + r, -yrs)) } else { cost / yrs }
+}
+
+/// One side of a deal: the landlord's post and reservation, and the firm's surplus at the post
+#[derive(Clone, Copy, Debug)]
+pub struct DealSide { pub post: f64, pub joint: f64, pub res: f64 }
+/// firmWalkAway
+pub fn firm_walk_away(best: &DealSide, second: Option<&DealSide>) -> f64 {
+    match second { Some(s) => best.post + (best.joint - s.joint) - (s.post - s.res), None => best.post + best.joint }
+}
+/// bargain
+pub fn bargain(best: &DealSide, second: Option<&DealSide>) -> f64 {
+    if second.is_none() { return best.post; }
+    let r_max = firm_walk_away(best, second);
+    max(best.res, min(best.post, (best.res + r_max) / 2.0))
+}
+/// dealEff
+pub fn deal_eff(best: &DealSide, second: Option<&DealSide>) -> f64 { max(best.res, min(bargain(best, second), best.post + best.joint)) }
+/// bidCeiling
+pub fn bid_ceiling(best: &DealSide, alt: Option<&DealSide>, offer: f64) -> f64 { max(offer, best.post + best.joint - max(0.0, alt.map_or(0.0, |a| a.joint))) }
+/// contestPrice
+pub fn contest_price(offer: f64, ceiling: f64, turned_down: f64) -> f64 { min(ceiling, max(offer, turned_down)) }
+/// noteContest
+pub fn note_contest(l: &mut LandlordAsk, cleared: f64, hold_face: bool) {
+    if !(cleared > 0.0) || !(l.a.0 > 0.0) || cleared <= l.a.0 * (1.0 - l.c.0) { return; }
+    let c = 1.0 - cleared / l.a.0;
+    if c >= 0.0 { l.c = JsNum(min(l.c.0, c)); return; }
+    l.c = JsNum(0.0);
+    if !hold_face { l.a = JsNum(fixed(cleared, 2)); }
+}
+
+/// freeCeilM
+pub fn free_ceil_m(term_m: f64, k: &str) -> f64 {
+    let per = match k { "office" => 1.6, "industrial" | "retail" => 1.0, _ => return f64::INFINITY };
+    ((term_m / 12.0) * per + 1e-9).floor()
+}
+/// paidShare
+pub fn paid_share(term_m: f64, free_m: f64) -> f64 { let t = max(1.0, term_m); t / (t + max(0.0, free_m)) }
+/// leaseShape: (face, freeM)
+pub fn lease_shape(face0: f64, eff: f64, ti_per_yr: f64, term_m: f64, k: &str, free_share: f64) -> (f64, f64) {
+    let need = eff + max(0.0, ti_per_yr);
+    if !(face0 > 0.0) || need >= face0 || !(term_m > 0.0) { return (face0, 0.0); }
+    let ceil_m = (free_ceil_m(term_m, k) * max(0.0, min(1.0, free_share)) + 1e-9).floor();
+    let free_m = if need > 0.0 { max(0.0, round(term_m * (face0 / need - 1.0))) } else { f64::INFINITY };
+    if free_m <= ceil_m { return (face0, free_m); }
+    (need / paid_share(term_m, ceil_m), ceil_m)
+}
+
+/// recordLease: a commercial lease signed, as a comp
+#[allow(clippy::too_many_arguments)]
+pub fn record_lease(e: &mut Econ, k: &str, m: f64, face: f64, eff: f64, mkt: f64, sf: f64, band: f64, band_rent: f64, renewal: bool, loc_band: Option<f64>) {
+    if k == "multifamily" || !(mkt > 0.0) || !(sf > 0.0) || !(face > 0.0) || !(eff > 0.0) { return; }
+    let idx = e.effRentIdx.as_ref().and_then(|x| x.get(k)).map(|v| v.0).or_else(|| e.rentIdx.get(k).map(|v| v.0)).unwrap_or(0.0);
+    if !(idx > 0.0) { return; }
+    let comps = e.comps.get_or_insert_with(JsMap::new);
+    if comps.get(k).is_none() { comps.set(k, Vec::new()); }
+    let list = comps.get_mut(k).unwrap();
+    let fx = face / mkt * idx; let ex = eff / mkt * idx;
+    list.push(Comp { m: JsNum(m), f: JsNum(fixed(fx, 4)), e: JsNum(fixed(ex, 4)), b: JsNum(band), nb: JsNum(fixed(ex * max(0.05, band_rent), 4)), sf: JsNum(round(sf)),
+        r: if renewal { Some(JsNum(1.0)) } else { None }, lb: loc_band.map(JsNum) });
+    let mut drop = 0;
+    while drop < list.len() && list[drop].m.0 < m - COMP_WINDOW_M { drop += 1; }
+    list.drain(..drop);
+    if list.len() > 600 { let n = list.len() - 600; list.drain(..n); }
+}

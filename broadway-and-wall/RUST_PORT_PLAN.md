@@ -1147,6 +1147,29 @@ the month much. So:
     closings other subsystems call (ownerSells, assumeStreetNotes,
     holderBorrow, maturityReviews). They port with their callers.
 
+- **The tenant market's rules** (step `tenantMarketAll`, a reader; the
+  first piece of the street's leasing month, `tickStreetRolls`).
+  - `tenantmkt.rs` ports tenantMarket.ts:
+    - the landlord's book: `askOf`, `reviewAsk` (the month-dark trade, and
+      pricing by patience for shops and sheds), `noteLetting`,
+      `reservation`, `noteContest`;
+    - a firm's side: `tenantHeads`, `hourCost`, `placeCost`, `worthOf`,
+      `moveCostPsfYr`;
+    - the bargain: `bargain`, `dealEff`, `firmWalkAway`, `bidCeiling`,
+      `contestPrice`;
+    - a lease's shape and its comp: `leaseShape`, `recordLease`;
+    - bands.ts `tenantQualityTerms`.
+  - industries.ts `sfMix` is evaluated per industry into `INDUSTRY_SF_MIX`
+    by rs-tables.
+  - types.ts: a holding's ask book is now typed as `LandlordAsk` (the same
+    shape it always had), so Rust has one struct for the street's books and
+    the player's. A type-only change.
+  - 36 replays match on three seeds. The jitter covers missing, zero and
+    negative asks, packages at and past the deepest, stale reviews, long
+    patience, firms without books, and industries out of range. NaN is left
+    out of the jitter: a NaN that goes through JSON reaches TypeScript as
+    null (read as 0) and Rust as NaN, and the game's books never hold one.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

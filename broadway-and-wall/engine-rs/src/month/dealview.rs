@@ -136,6 +136,13 @@ pub fn hidden_from_street(s: &GameState, bbl: &str, outside: bool) -> bool {
 #[allow(clippy::too_many_arguments)]
 pub fn deal_view(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &str, p_ref: f64, cond: Option<&'static str>, cond_idx: Option<f64>,
     steps: bool, stabilised: bool, no_loan: bool, outside: bool) -> Option<DealView> {
+    deal_view_own(s, lp, rec, bbl, p_ref, cond, cond_idx, steps, stabilised, None, no_loan, outside)
+}
+
+/// dealView with `own`: the roll its owner holds (leasing.ts ownerDisclosure), read where nothing is disclosed.
+#[allow(clippy::too_many_arguments)]
+pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &str, p_ref: f64, cond: Option<&'static str>, cond_idx: Option<f64>,
+    steps: bool, stabilised: bool, own_paper: Option<holding::Disclosure<'a>>, no_loan: bool, outside: bool) -> Option<DealView> {
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || !(p_ref > 0.0) { return None; }
     let e = &s.econ;
     let li = s.listings.iter().find(|l| l.bbl == bbl);
@@ -152,7 +159,7 @@ pub fn deal_view(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &st
     let tau = value::tax_rate(e) * value::tax_borne_share(rec);
     let month = s.month.0;
     // the in-place read (value.ts inPlace): the owner's roll, the disclosed roll, or the class's income
-    let disc = if steps || own.is_some() { None } else { holding::disclosure_for(s, bbl) };
+    let disc = if steps || own.is_some() { None } else { holding::disclosure_for(s, bbl).or(own_paper) };
     let (in_noi, in_occ, hv): (f64, Option<f64>, Option<holding::HoldView>) = if steps {
         (noi_after_tax_yr(rec, e, cond_grade(q), p_ref), None, None)
     } else if let Some(o) = own {

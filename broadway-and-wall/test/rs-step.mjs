@@ -501,6 +501,33 @@ const ALL = {
     });
     return [nums, words];
   },
+  // holderFloor.ts holderView: the deed on the roll its holder holds, at its own read (conveyedDeed, ownerDisclosure, ownRead)
+  holderViewAll: (s) => {
+    const nums = [];
+    const reg = E.register(s, parcels);
+    const seen = new Set(), bbls = [];
+    const add = (b) => { if (parcels[b] && !seen.has(b)) { seen.add(b); bbls.push(b); } };
+    Object.keys(parcels).forEach((b, i) => { if (i % 9 === 4) add(b); });
+    for (const l of s.listings ?? []) add(l.bbl);
+    for (const b in s.holdings ?? {}) add(b);
+    for (const a in s.approaches ?? {}) add(a);
+    bbls.forEach((bbl, i) => {
+      const rec = E.resolveRec(parcels, s, bbl);
+      if (!rec) { nums.push(-2); return; }
+      const deed = E.conveyedDeed(s, rec, bbl, false);
+      const own = E.ownerDisclosure(s, rec, bbl, undefined, undefined, deed.vessel);
+      nums.push(deed.value, own ? own.roll.length : -1, own?.occ ?? -1, own?.resRentPsf ?? -1, own?.condIdx ?? -1);
+      for (const id of [undefined, reg[i % reg.length].id]) {
+        const hv = E.holderView(s, rec, bbl, id);
+        if (!hv) { nums.push(-3); continue; }
+        const v = hv.view;
+        nums.push(hv.value, v.noiPre, v.stabPre, v.condIdx, v.debtA, v.debtCap, v.rd, v.occ, v.toLetY ?? -1, v.vacGap ?? -1, v.abate ?? -1, v.catchUp, v.clearing);
+      }
+      const v1 = E.dealView(s, rec, bbl, Math.max(1, deed.value), undefined, undefined, false, false, own, true);
+      nums.push(v1 ? E.ownRead(s, E.streetReader("holder:" + reg[(i * 3) % reg.length].id), rec, v1) : -4);
+    });
+    return nums;
+  },
   holderLifeAll: (s) => {
     const nums = [], words = [];
     const person = (x) => { nums.push(x.bornM, x.diedM); words.push(x.role, x.sex); };
@@ -771,7 +798,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -1329,6 +1356,8 @@ const PREP = {
       if (rand() < 0.5) { const c = (x.comps ?? [])[Math.floor(rand() * (x.comps?.length ?? 0))]; if (c) (st.stepped ??= {})[c.bbl] = { m: c.m + (rand() < 0.5 ? 3 : -3), B: 1e6, Dc: 0 }; }
     }
   },
+  // the town's index, cost and transfer tax, and the desks (holderBooksAll's)
+  holderViewAll: (x) => PREP.holderBooksAll(x),
   holderLifeAll: (x) => {
     const hs = E.register(x, parcels);
     x.holderLife ??= {};

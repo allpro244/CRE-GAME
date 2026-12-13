@@ -238,6 +238,11 @@ fn roll_hash(s: &GameState, key: &str) -> f64 {
 }
 /// conveyedDeed(...).value: the paper the deed conveys (genRentRoll with no closing), appraised.
 pub fn conveyed_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord, distress: bool, grade: Option<&'static str>) -> f64 {
+    conveyed_deed(s, lp, rec, distress, grade).0
+}
+
+/// leasing.ts conveyedDeed: the value and the vessel it was struck on (the roll, the grade, the index the deed carries).
+pub fn conveyed_deed<'a>(s: &'a GameState, lp: &LandPx, rec: &ParcelRecord, distress: bool, grade: Option<&'static str>) -> (f64, HoldView<'a>) {
     let e = &s.econ;
     let month = s.month.0;
     let base = grade.unwrap_or_else(|| cond_grade(stamps::street_cond_idx_at(s, rec)));
@@ -268,5 +273,11 @@ pub fn conveyed_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord, distress: 
             if let Some(st) = e.streetRolls.as_ref().and_then(|m| m.get(&rec.bbl)) { v.tenants = &st.t; }
         }
     }
-    holding_value(lp, rec, e, &v, Some(month))
+    (holding_value(lp, rec, e, &v, Some(month)), v)
+}
+
+/// leasing.ts ownerDisclosure on a vessel already struck (conveyedDeed's): None for dirt.
+pub fn owner_disclosure<'a>(rec: &ParcelRecord, v: &HoldView<'a>, cond_idx: Option<f64>) -> Option<holding::Disclosure<'a>> {
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return None; }
+    Some(holding::Disclosure { roll: Some(v.tenants), occ: v.occ, cond: Some(v.condition), cond_idx: cond_idx.or(v.cond_idx), res_rent_psf: v.res_rent_psf })
 }

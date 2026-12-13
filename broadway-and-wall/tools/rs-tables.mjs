@@ -267,6 +267,9 @@ const TABLES = [
   ["LENDER_CAPITAL_RATIO", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.capitalRatio]))],
   ["LENDER_WHOLESALE", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.wholesale]))],
   ["LENDER_PARENT", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).filter(([, v]) => v.parent !== undefined).map(([k, v]) => [k, v.parent]))],
+  // lenders.ts bookShareOf, evaluated: each named desk's share of the town's property debt, and the share by kind
+  ["BOOK_SHARE_OF", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, E.bookShareOf(k, v.kind)]))],
+  ["BOOK_SHARE_KIND", Object.fromEntries(["conduit", "life", "fund", "bank"].map((k) => [k, E.bookShareOf("", k)]))],
   ["LENDER_UNINSURED", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).filter(([, v]) => v.uninsured !== undefined).map(([k, v]) => [k, v.uninsured]))],
   ["BOOK_SPREAD", E.LENDERS_K.BOOK_SPREAD],
   ["NORMAL_NIM", E.LENDERS_K.NORMAL_NIM],

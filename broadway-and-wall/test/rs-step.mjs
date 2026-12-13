@@ -77,6 +77,8 @@ const ALL = {
   tickFund: (s) => E.tickFund(s),
   syncStreetRolls: (s) => E.syncStreetRolls(s, parcels, Object.keys(parcels)),
   tickLenders: (s) => E.tickLenders(s),
+  // streetLoans.ts readHolders, the quarterly read, on a state whose opening book is seeded
+  readHolders: (s) => { if (s.streetLoans) E.readHolders(s, parcels); },
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
   noteStreetSubjectRents: (s) => {
     const owned = new Set();
@@ -1587,6 +1589,34 @@ const PREP = {
   },
   // the quotes on desks of every appetite and record, a town with a tape of its own (local vol and drift, a land
   // index), an outlook and a window that move the standards, a scale for the least loan
+  // the register's changes of hands since the last read: a new holder (with and without a sale to the
+  // market), a deed with no holder on record, deeds that left (merged, a stray record), a desk's receiver
+  // listing, notes in default and shared, values to re-read, accounts to open and to close
+  readHolders: (x) => {
+    PREP.streetShopAll(x);
+    const reg = E.register(x, parcels), keys = Object.keys(parcels);
+    const seen = (x.streetDeedHolder ??= {}), vals = (x.streetDeedValue ??= {}), buys = (x.registerBuys ??= {});
+    for (const b of Object.keys(seen)) {
+      const r = rand();
+      if (r < 0.04) seen[b] = reg[Math.floor(rand() * reg.length)].id;
+      else if (r < 0.07) delete seen[b];
+      if (rand() < 0.05) buys[b] = { px: Math.round(rand() * 6e6), from: "x:market" };
+      if (rand() < 0.1) delete vals[b]; else if (rand() < 0.05 && vals[b] !== undefined) vals[b] = Math.round(vals[b] * (0.5 + rand()));
+    }
+    for (let i = 0; i < 4; i++) { const b = keys[Math.floor(rand() * keys.length)]; seen[b] ??= reg[Math.floor(rand() * reg.length)].id; buys[b] ??= { px: 1e6, from: "x:market" }; }
+    seen["9999999999"] = reg[0].id; vals["9999999999"] = 5e5;
+    if (rand() < 0.5) { x.merged ??= {}; for (const b of Object.keys(x.streetLoans ?? {}).slice(3, 5)) x.merged[b] = keys[0]; }
+    const lb = Object.keys(x.streetLoans ?? {});
+    if (lb.length && x.listings.length && rand() < 0.6) { const b = lb[Math.floor(rand() * lb.length)]; x.listings.push({ ...x.listings[0], bbl: b, receiverFor: x.streetLoans[b].lender }); }
+    for (const sl of Object.values(x.streetLoans ?? {})) {
+      if (rand() < 0.08) { sl.dflt = true; sl.status = "default"; sl.arrearsMs = 1 + Math.floor(rand() * 5); }
+      if (rand() < 0.05) sl.balance = Math.round(sl.value * (0.9 + rand()));
+    }
+    x.holderCash ??= {};
+    for (const h of reg) if (rand() < 0.1) delete x.holderCash[h.id];
+    x.holderCash.gone = 12345;
+    x.holderPrem ??= {}; x.holderPrem["9999999998"] = { holderId: reg[0].id, pp: 3, m: x.month - 1, px: 1e6 };
+  },
   // the street's notes and the desks' books: shares, interest-only months, floaters, books near their limits
   streetShopAll: (x) => {
     PREP.quotesAll(x);

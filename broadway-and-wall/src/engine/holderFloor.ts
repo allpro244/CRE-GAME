@@ -85,7 +85,7 @@ const cpiStart = () => cpiAt(START_YEAR);
  * estate price index, nominal, annual average [S: Federal Reserve Financial
  * Accounts Z.1, FL075035503, FRED BOGZ1FL075035503Q, read 2026-12-10].
  */
-const CRE_PRICE: [number, number][] = [
+export const CRE_PRICE: [number, number][] = [
   [1946, 12965], [1947, 15710], [1948, 17481], [1949, 17421], [1950, 17632], [1951, 19679], [1952, 20191],
   [1953, 20586], [1954, 20333], [1955, 20741], [1956, 22518], [1957, 23486], [1958, 23245], [1959, 23375],
   [1960, 23350], [1961, 23207], [1962, 23403], [1963, 23615], [1964, 23957], [1965, 24649], [1966, 25538],
@@ -249,7 +249,7 @@ export function priceForNet(N: number, c: number, AB: number, D: number, r: Gain
  * over the exclusion: exact where the top bracket starts under the
  * exclusion (2002 on), a little high for a small estate in 2000-01 [D].
  */
-const ESTATE_TAX: [number, number, number][] = [
+export const ESTATE_TAX: [number, number, number][] = [
   [2000, 675e3, 0.55], [2001, 675e3, 0.55], [2002, 1e6, 0.50], [2003, 1e6, 0.49], [2004, 1.5e6, 0.48],
   [2005, 1.5e6, 0.47], [2006, 2e6, 0.46], [2007, 2e6, 0.45], [2008, 2e6, 0.45], [2009, 3.5e6, 0.45],
   [2010, 5e6, 0.35], [2011, 5e6, 0.35], [2012, 5.12e6, 0.35], [2013, 5.25e6, 0.40], [2014, 5.34e6, 0.40],
@@ -276,12 +276,12 @@ export function estateTaxLaw(y: number, s: Pick<GameState, "econ">): { exclusion
  * the exclusion and the brackets are held constant in real terms, as the
  * federal exclusion is (statutoryDollars) [D].
  */
-const NY_BEA: [number, number][] = [
+export const NY_BEA: [number, number][] = [
   [2013, 1e6], [2014, 2.0625e6], [2015, 3.125e6], [2016, 4.1875e6], [2017, 5.25e6], [2018, 5.25e6],
   [2019, 5.74e6], [2020, 5.85e6], [2021, 5.93e6], [2022, 6.11e6], [2023, 6.58e6], [2024, 6.94e6], [2025, 7.16e6], [2026, 7.35e6],
 ];
 /** §952(b): [over, base tax, marginal rate] in the law's dollars. */
-const NY_RATES: [number, number, number][] = [
+export const NY_RATES: [number, number, number][] = [
   [0, 0, 0.0306], [500e3, 15_300, 0.05], [1e6, 40_300, 0.055], [1.5e6, 67_800, 0.065], [2.1e6, 106_800, 0.08],
   [2.6e6, 146_800, 0.088], [3.1e6, 190_800, 0.096], [3.6e6, 238_800, 0.104], [4.1e6, 290_800, 0.112], [5.1e6, 402_800, 0.12],
   [6.1e6, 522_800, 0.128], [7.1e6, 650_800, 0.136], [8.1e6, 786_800, 0.144], [9.1e6, 930_800, 0.152], [10.1e6, 1_082_800, 0.16],
@@ -330,7 +330,7 @@ export function estateTaxOn(
  * Tenney; Matter of Katz]. The schedule's dollars are the statute's, not
  * indexed, carried into this town's at the year of death [D].
  */
-const SCPA_2307: [number, number][] = [[100e3, 0.05], [200e3, 0.04], [700e3, 0.03], [4e6, 0.025], [Infinity, 0.02]];
+export const SCPA_2307: [number, number][] = [[100e3, 0.05], [200e3, 0.04], [700e3, 0.03], [4e6, 0.025], [Infinity, 0.02]];
 export function scpaCommission(base: number, diedM: number, s: Pick<GameState, "econ">): number {
   const k = statutoryDollars(1, Math.min(Math.floor(yearOfMonth(diedM)), 2026), s);
   let x = Math.max(0, base) / Math.max(1e-9, k), out = 0;

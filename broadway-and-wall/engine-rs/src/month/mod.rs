@@ -40,6 +40,8 @@ pub mod firmend;
 pub mod rivaldebt;
 pub mod room;
 pub mod life;
+pub mod holderbooks;
+pub mod holdertax;
 pub mod holderlife;
 pub mod bidround;
 pub mod workout;
@@ -60,7 +62,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -631,6 +633,100 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // money and mind, the month its basis in two deeds was set, the lock-in on its gain, who manages its book
         // and until when, a divorce, its dated needs (alone and with two balloons) and an estate's clock; then
         // the share of individuals' buildings held by heirs (inheritedShare)
+        // ownership.ts's holder books and the court's route (holderFloor.ts lenderReserve, reoReserve, defaultFloor)
+        "holderBooksAll" => return lots::with_parcels(|p| {
+            use holderbooks as hb;
+            let mut snap = lots::TownSnap::new(s, p);
+            let m = land::market_of(&s.econ);
+            let lp = value::LandPx::new(&s.econ, m.as_ref());
+            let mut nums: Vec<f64> = Vec::new();
+            let bbls: Vec<String> = p.keys().enumerate().filter(|(i, _)| i % 17 == 3).map(|(_, b)| b.to_string()).collect();
+            let mut desks: Vec<String> = s.econ.deskPx.as_ref().map_or_else(Vec::new, |d| d.keys().map(|k| k.to_string()).collect());
+            desks.push("Nobody Savings".into());
+            let mut deeds: Vec<hb::CfadsDeed> = Vec::new();
+            for (i, bbl) in bbls.iter().enumerate() {
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { nums.push(-2.0); continue };
+                let dirt = rec.class == crate::state::types::AssetClass::Land || !(rec.bldgArea.0 > 0.0);
+                let v = 4e5 + ((i * 7919) % 53) as f64 * 1.7e5;
+                let noi = (0.03 + (i % 9) as f64 * 0.01) * v;
+                let up = hb::deed_upkeep(s, &rec, v, dirt, flats::grade_of(s, &rec));
+                nums.extend([up.leasing, up.capex]);
+                deeds.push(hb::CfadsDeed { v, noi, dirt, up: Some(up) });
+                let rate = [None, Some(6.5), Some(9.25)][i % 3];
+                let mark = v * (0.8 + (i % 5) as f64 * 0.1);
+                let noi_pre = if i % 4 == 0 { None } else { Some(noi) };
+                nums.push(hb::court_recovery(s, rate, &rec, mark, noi_pre));
+                for f in [0.0, 0.5, 0.97, 1.3] { nums.push(hb::recovery_floor(s, Some((f * mark, rate)), &rec, mark, noi_pre).unwrap_or(-1.0)); }
+                nums.push(hb::default_floor(s, rate, &rec, mark, noi_pre));
+                for ask in [0.0, 0.9 * mark, 1.2 * mark] { nums.push(hb::lender_reserve(s, &lp, &rec, bbl, (0.7 + (i % 4) as f64 * 0.2) * mark, rate, mark, ask)); }
+                let d = &desks[i % desks.len()];
+                nums.extend([hb::desk_coupon_pct(s, d, dirt), hb::desk_coupon_pct(s, d, !dirt),
+                    hb::reo_reserve(s, &lp, &rec, bbl, d, (0.6 + (i % 6) as f64 * 0.15) * mark, mark, 1.05 * mark)]);
+            }
+            let mut j = 0;
+            while j + 3 <= deeds.len() {
+                let (cf, noi, cap) = hb::holder_cfads(s, &deeds[j..j + 1 + (j % 3)], (j % 5) as f64 * 1e5, (j % 7) as f64 * 3e4);
+                nums.extend([cf, noi, cap]);
+                j += 3;
+            }
+            nums.extend([hb::holder_reserve(5e5, 4e5, 0.0), hb::holder_reserve(3e5, 4e5, 2e4), hb::holder_reserve(3e5, 4e5, -1.0)]);
+            ret(&nums)
+        }),
+        // holderFloor.ts's tax law and basis: the real price level, the gain and estate taxes, the deed's timeline and basis
+        "holderTaxAll" => return lots::with_parcels(|p| {
+            use holdertax as ht;
+            let mut snap = lots::TownSnap::new(s, p);
+            let m = land::market_of(&s.econ);
+            let lp = value::LandPx::new(&s.econ, m.as_ref());
+            let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
+            for c in ["pension_sma", "core_open_end", "reit_listed", "reit_nontraded", "value_add_fund", "opportunity_fund", "land_fund",
+                "family_office", "syndicator", "private_operator", "developer_owner", "merchant_builder", "owner_user", "cross_border"] { words.push(ht::capital_tax_status(c).into()); }
+            let mut y = 1940.0;
+            while y <= 2040.0 {
+                nums.extend([ht::real_cre_level(y), firmbills::cpi_at(y)]);
+                for st in ["individual", "estate", "corporate", "exempt"] { let r = ht::gain_rates(st, y); nums.extend([r.a1, r.a2]); }
+                let (ex, rate) = ht::estate_tax_law(y, s);
+                nums.extend([ex, rate]);
+                y += 3.7;
+            }
+            let rs = [ht::gain_rates("individual", 2010.0), ht::gain_rates("corporate", 2020.0), ht::gain_rates("exempt", 2020.0)];
+            for r in rs { for (g, d) in [(-1.0, 5.0), (3e5, 1e5), (1e5, 3e5), (2e6, 0.0)] { nums.push(ht::tax_on_gain(g, d, r)); } }
+            for r in rs { for (pr, ab, d) in [(1e6, 4e5, 2e5), (1e6, 1.2e6, 0.0), (5e6, 1e6, 2e6)] {
+                let net = ht::net_of_sale(pr, 0.03, ab, d, r);
+                nums.extend([net, ht::price_for_net(net, 0.03, ab, d, r)]);
+            } }
+            for (i, ge) in [0.0, 8e5, 3e6, 6e6, 7.3e6, 2e7, 8e7].into_iter().enumerate() {
+                for dm in [-60.0, 0.0, 150.0, 280.0, 400.0] {
+                    let t = ht::estate_tax_on(ge, dm, s, if i % 2 == 1 { 1e6 } else { 0.0 }, 2e5);
+                    nums.extend([t.ny, t.federal, t.total, t.rate, t.exclusion, ht::ny_estate_tax(ge, ht::year_of_month(dm), s), ht::scpa_commission(ge, dm, s)]);
+                }
+            }
+            nums.push(ht::underpayment_rate_pct(s));
+            let reg = owners::register(s, p);
+            let mut seen = std::collections::HashSet::new();
+            let mut bbls: Vec<String> = Vec::new();
+            let mut add = |b: &str| { if p.get(b).is_some() && seen.insert(b.to_string()) { bbls.push(b.to_string()); } };
+            for (i, b) in p.keys().enumerate() { if i % 23 == 2 { add(b); } }
+            for c in s.comps.iter().flatten() { add(&c.bbl); }
+            if let Some(l) = &s.propertyLog { for b in l.keys() { add(b); } }
+            for (i, bbl) in bbls.iter().enumerate() {
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { nums.push(-2.0); continue };
+                let tl = ht::property_timeline(s, bbl);
+                nums.push(tl.len() as f64);
+                for e in &tl { nums.extend([e.m, if e.trade { 1.0 } else { 0.0 }, e.amount.unwrap_or(-1.0)]); }
+                let ls = ht::last_sale(s, bbl);
+                nums.extend([ls.map_or(-1.0, |x| x.0), ls.map_or(-1.0, |x| x.1)]);
+                let v = 3e5 + ((i * 104729) % 61) as f64 * 2.3e5;
+                let hs = [&reg[i % reg.len()], &reg[(i * 5 + 1) % reg.len()]];
+                let who: [(f64, Option<&str>); 3] = [(hs[0].since.0, Some(&hs[0].id)), (hs[1].since.0, Some(&hs[1].id)), (1931.0, None)];
+                for (since, id) in who {
+                    let b = ht::holder_basis(s, &lp, &rec, bbl, since, id, v);
+                    nums.extend([b.b, b.d, b.ab, b.bought_m.unwrap_or(-1.0), b.in_service_y, b.years_held]);
+                }
+                nums.extend([ht::depreciable_basis(&rec, &lp, v * 0.7, v), ht::depreciable_basis(&rec, &lp, v, 0.0), ht::depr_life_yrs(rec.class.as_str())]);
+            }
+            ret(&(nums, words))
+        }),
         "holderLifeAll" => return lots::with_parcels(|p| {
             use holderlife as hl;
             let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());

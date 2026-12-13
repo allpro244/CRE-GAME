@@ -304,6 +304,32 @@ const TABLES = [
   ["PREMARKET_M", E.PREMARKET_M],
   // rivals.ts CONTRACT_CLOSE_M: months from taking a bid on a marketed sale to its closing
   ["CONTRACT_CLOSE_M", E.CONTRACT_CLOSE_M],
+  // the private owners' books and the court's route (ownership.ts, workout.ts, propmarket.ts courtRecovery)
+  ["ENTITY_ADMIN_YR", E.ENTITY_ADMIN_YR],
+  ["NOTICE_M", E.NOTICE_M],
+  ["FORECLOSE_M", E.FORECLOSE_M],
+  ["FORECLOSURE_COST", E.FORECLOSURE_COST],
+  // holderFloor.ts: the real price of commercial property, the estate tax laws, the executor's commission, the tax rates
+  ["CRE_PRICE_YEAR", E.CRE_PRICE.map((x) => x[0])],
+  ["CRE_PRICE_VAL", E.CRE_PRICE.map((x) => x[1])],
+  ["ESTATE_TAX_YEAR", E.ESTATE_TAX.map((x) => x[0])],
+  ["ESTATE_TAX_EXCL", E.ESTATE_TAX.map((x) => x[1])],
+  ["ESTATE_TAX_RATE", E.ESTATE_TAX.map((x) => x[2])],
+  ["NY_BEA_YEAR", E.NY_BEA.map((x) => x[0])],
+  ["NY_BEA_VAL", E.NY_BEA.map((x) => x[1])],
+  ["NY_RATES_AT", E.NY_RATES.map((x) => x[0])],
+  ["NY_RATES_BASE", E.NY_RATES.map((x) => x[1])],
+  ["NY_RATES_RATE", E.NY_RATES.map((x) => x[2])],
+  ["SCPA_2307_W", E.SCPA_2307.map((x) => x[0])],
+  ["SCPA_2307_R", E.SCPA_2307.map((x) => x[1])],
+  // RECAPTURE_RATE is exported twice (actions.ts, holderFloor.ts), so the bundle drops the name: read it off gainRates (no NIIT before 2013)
+  ["RECAPTURE_RATE", E.gainRates("individual", 2000).a1],
+  ["ESTATE_DUE_M", E.ESTATE_DUE_M],
+  ["ESTATE_EXTENSION_M", E.ESTATE_EXTENSION_M],
+  // tax.ts depreciableBasis: the land share's band
+  ["LAND_SHARE_MIN", E.LAND_SHARE_MIN],
+  ["LAND_SHARE_MAX", E.LAND_SHARE_MAX],
+  ["LAND_SHARE_TYPICAL", E.LAND_SHARE_TYPICAL],
   ["LOOKS_PER_CLOSE", E.LOOKS_PER_CLOSE],
   ["ASSETS_PER_AM", E.ASSETS_PER_AM],
   ["DIRECT_HOLD_Y", E.TEAM_K.DIRECT_HOLD_Y],

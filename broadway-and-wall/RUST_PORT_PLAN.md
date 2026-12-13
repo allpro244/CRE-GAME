@@ -1034,6 +1034,25 @@ the month much. So:
     holder (`holderLife`, `deedHolder`). That is a finding for its own change
     with a save migration, not for the port.
 
+- **The private owners' books, the court's route and the tax law** (steps
+  `holderBooksAll` and `holderTaxAll`, whole-town readers).
+  - `holderbooks.rs` is ownership.ts `deedUpkeep`, `holderCfads` and
+    `holderReserve`, propmarket.ts `courtRecovery` and `recoveryFloor`, and
+    holderFloor.ts `lenderReserve`, `deskCouponPct`, `reoReserve` and
+    `defaultFloor`.
+  - `holdertax.rs` is holderFloor.ts's tax law and basis: `realCreLevel`,
+    `capitalTaxStatus`, the gain rates, `taxOnGain`, `netOfSale`,
+    `priceForNet`, the estate tax (federal and New York's), `scpaCommission`,
+    `underpaymentRatePct`, `lastSale` and `holderBasis`. It also covers
+    history.ts `propertyTimeline` and tax.ts `depreciableBasis`.
+  - The jitter moves the index, the cost index, the transfer tax, the desks'
+    funding and losses, and the town's inflation and units. It also writes
+    trades on the deeds' logs and bases stepped up at deaths.
+  - 36 replays match on two seeds.
+  - The harness now reads a Rust return as JSON reads the TypeScript one
+    (`JSON.stringify` writes -0 as 0; serde keeps the sign). A jittered town
+    with a negative price level found the difference.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

@@ -425,6 +425,82 @@ const ALL = {
   // mind, the month its basis in two deeds was set, the lock-in on its gain, who manages its book and until when, a
   // divorce, its dated needs (alone and with two balloons) and an estate's clock; then the share of individuals'
   // buildings held by heirs (inheritedShare)
+  // ownership.ts's holder books and the court's route (holderFloor.ts lenderReserve, reoReserve, defaultFloor)
+  holderBooksAll: (s) => {
+    const nums = [], bbls = Object.keys(parcels).filter((_, i) => i % 17 === 3);
+    const desks = [...Object.keys(s.econ.deskPx ?? {}), "Nobody Savings"];
+    const deeds = [];
+    bbls.forEach((bbl, i) => {
+      const rec = E.resolveRec(parcels, s, bbl);
+      if (!rec) { nums.push(-2); return; }
+      const dirt = rec.class === "land" || !(rec.bldgArea > 0);
+      const v = 4e5 + (i * 7919 % 53) * 1.7e5, noi = (0.03 + (i % 9) * 0.01) * v;
+      const up = E.deedUpkeep(s, rec, v, dirt, E.gradeOf(s, rec));
+      nums.push(up.leasing, up.capex);
+      deeds.push({ v, noi, dirt, up });
+      const rate = [undefined, 6.5, 9.25][i % 3], mark = v * (0.8 + (i % 5) * 0.1);
+      const noiPre = i % 4 === 0 ? undefined : noi;
+      nums.push(E.courtRecovery(s, rate === undefined ? {} : { ratePct: rate }, rec, mark, noiPre));
+      for (const f of [0, 0.5, 0.97, 1.3]) nums.push(E.recoveryFloor(s, { balance: f * mark, ratePct: rate }, rec, mark, noiPre) ?? -1);
+      nums.push(E.defaultFloor(s, rate === undefined ? {} : { ratePct: rate }, rec, mark, noiPre));
+      for (const ask of [0, 0.9 * mark, 1.2 * mark]) nums.push(E.lenderReserve(s, rec, bbl, { balance: (0.7 + (i % 4) * 0.2) * mark, ratePct: rate }, mark, ask));
+      const d = desks[i % desks.length];
+      nums.push(E.deskCouponPct(s, d, dirt), E.deskCouponPct(s, d, !dirt), E.reoReserve(s, rec, bbl, d, (0.6 + (i % 6) * 0.15) * mark, mark, 1.05 * mark));
+    });
+    for (let j = 0; j + 3 <= deeds.length; j += 3) {
+      const c = E.holderCfads(s, undefined, deeds.slice(j, j + 1 + (j % 3)), (j % 5) * 1e5, (j % 7) * 3e4);
+      nums.push(c.cfads, c.noi, c.cashCap);
+    }
+    nums.push(E.holderReserve(5e5, 4e5), E.holderReserve(3e5, 4e5, 2e4), E.holderReserve(3e5, 4e5, -1));
+    return nums;
+  },
+  // holderFloor.ts's tax law and basis: the real price level, the gain and estate taxes, the deed's timeline and basis
+  holderTaxAll: (s) => {
+    const nums = [], words = [];
+    for (const c of ["pension_sma", "core_open_end", "reit_listed", "reit_nontraded", "value_add_fund", "opportunity_fund", "land_fund",
+      "family_office", "syndicator", "private_operator", "developer_owner", "merchant_builder", "owner_user", "cross_border"]) words.push(E.capitalTaxStatus(c));
+    for (let y = 1940; y <= 2040; y += 3.7) {
+      nums.push(E.realCreLevel(y), E.cpiAt(y));
+      for (const st of ["individual", "estate", "corporate", "exempt"]) { const r = E.gainRates(st, y); nums.push(r.a1, r.a2); }
+      const el = E.estateTaxLaw(y, s);
+      nums.push(el.exclusion, el.rate);
+    }
+    const rs = [E.gainRates("individual", 2010), E.gainRates("corporate", 2020), E.gainRates("exempt", 2020)];
+    for (const r of rs) for (const [G, D] of [[-1, 5], [3e5, 1e5], [1e5, 3e5], [2e6, 0]]) nums.push(E.taxOnGain(G, D, r));
+    for (const r of rs) for (const [P, AB, D] of [[1e6, 4e5, 2e5], [1e6, 1.2e6, 0], [5e6, 1e6, 2e6]]) {
+      const net = E.netOfSale(P, 0.03, AB, D, r);
+      nums.push(net, E.priceForNet(net, 0.03, AB, D, r));
+    }
+    [0, 8e5, 3e6, 6e6, 7.3e6, 2e7, 8e7].forEach((GE, i) => {
+      for (const dm of [-60, 0, 150, 280, 400]) {
+        const t = E.estateTaxOn(GE, dm, s, i % 2 ? 1e6 : 0, 2e5);
+        nums.push(t.ny, t.federal, t.total, t.rate, t.exclusion, E.nyEstateTax(GE, E.yearOfMonth(dm), s), E.scpaCommission(GE, dm, s));
+      }
+    });
+    nums.push(E.underpaymentRatePct(s));
+    const reg = E.register(s, parcels);
+    const seen = new Set(), bbls = [];
+    const add = (b) => { if (parcels[b] && !seen.has(b)) { seen.add(b); bbls.push(b); } };
+    Object.keys(parcels).forEach((b, i) => { if (i % 23 === 2) add(b); });
+    for (const c of s.comps ?? []) add(c.bbl);
+    for (const b in s.propertyLog ?? {}) add(b);
+    bbls.forEach((bbl, i) => {
+      const rec = E.resolveRec(parcels, s, bbl);
+      if (!rec) { nums.push(-2); return; }
+      const tl = E.propertyTimeline(s, bbl);
+      nums.push(tl.length);
+      for (const e of tl) nums.push(e.m, e.kind === "trade" ? 1 : 0, e.amount ?? -1);
+      const ls = E.lastSale(s, bbl);
+      nums.push(ls ? ls.price : -1, ls ? ls.m : -1);
+      const v = 3e5 + (i * 104729 % 61) * 2.3e5;
+      for (const h of [reg[i % reg.length], reg[(i * 5 + 1) % reg.length], { since: 1931 }]) {
+        const b = E.holderBasis(s, rec, bbl, h, v);
+        nums.push(b.B, b.D, b.AB, b.boughtM ?? -1, b.inServiceY, b.yearsHeld);
+      }
+      nums.push(E.depreciableBasis(rec, s.econ, v * 0.7, v), E.depreciableBasis(rec, s.econ, v, 0), E.deprLifeYrs(rec.class));
+    });
+    return [nums, words];
+  },
   holderLifeAll: (s) => {
     const nums = [], words = [];
     const person = (x) => { nums.push(x.bornM, x.diedM); words.push(x.role, x.sex); };
@@ -695,7 +771,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -1225,6 +1301,34 @@ const PREP = {
   // the holders' own records as events leave them: later generations with their people and heirs, needs owed on
   // dates (buyouts, an estate's tax and commission), an estate opened at a death or done, members gone, a manager
   // retired, a divorce, a partnership dissolved; a later anchor; the deeds' last trades
+  // the town's index, cost and transfer tax, the desks' funding and losses
+  holderBooksAll: (x) => {
+    x.econ.indexRate = Math.max(0.25, x.econ.indexRate + rand() * 3 - 1.5);
+    x.econ.costIdx *= 0.85 + rand() * 0.3;
+    if (x.econ.gov?.policy) x.econ.gov.policy.transferRate = 0.01 + rand() * 0.02;
+    for (const px of Object.values(x.econ.deskPx ?? {})) { px.fund += rand() - 0.5; for (const k in px.el) px.el[k] *= 0.5 + rand(); }
+  },
+  // the town's inflation and units, trades written on the deeds' logs, bases stepped up at deaths
+  holderTaxAll: (x) => {
+    x.econ.cpi = (x.econ.cpi ?? 1) * (0.8 + rand() * 0.6);
+    x.econ.priceLevel = (x.econ.priceLevel ?? 1) * (0.7 + rand() * 0.6);
+    const keys = Object.keys(parcels), m = x.month;
+    x.propertyLog ??= {};
+    for (let i = 0; i < 40; i++) {
+      const b = keys[Math.floor(rand() * keys.length)];
+      const log = (x.propertyLog[b] ??= []);
+      log.push({ m: m - Math.floor(rand() * 90), kind: rand() < 0.7 ? "trade" : "delivered", amount: rand() < 0.85 ? Math.round(rand() * 3e7) : 0 });
+    }
+    const reg = E.register(x, parcels);
+    x.holderLife ??= {};
+    for (let i = 0; i < 25; i++) {
+      const h = reg[Math.floor(rand() * reg.length)];
+      const st = (x.holderLife[h.id] ??= { gen: 0 });
+      const b = keys[Math.floor(rand() * keys.length)];
+      (st.stepped ??= {})[b] = { m: m - Math.floor(rand() * 200), B: Math.round(rand() * 2e7), Dc: Math.round(rand() * 1e6) };
+      if (rand() < 0.5) { const c = (x.comps ?? [])[Math.floor(rand() * (x.comps?.length ?? 0))]; if (c) (st.stepped ??= {})[c.bbl] = { m: c.m + (rand() < 0.5 ? 3 : -3), B: 1e6, Dc: 0 }; }
+    }
+  },
   holderLifeAll: (x) => {
     const hs = E.register(x, parcels);
     x.holderLife ??= {};
@@ -2058,6 +2162,8 @@ const reviver = (_k, v) => {
 };
 
 /** Every difference between two values, keys compared as sets; at most `max` listed. */
+/** JSON.stringify writes -0 as 0, and the TypeScript return is read through it; serde writes "-0.0". Read the Rust return the same way. */
+const noNegZero = (_k, v) => (Object.is(v, -0) ? 0 : v);
 function diff(a, b, path, out, max = 12) {
   if (out.length >= max) return;
   // a typed column, element by element: a NaN is a NaN whatever its payload bits (V8 and Rust write
@@ -2162,7 +2268,7 @@ for (const seed of SEEDS) {
       const out = [];
       diff(want, JSON.parse(got), "$", out);
       // ...and what the step returned, where it returns something
-      if (ret !== undefined || gotRet !== undefined) diff(ret === undefined ? null : JSON.parse(JSON.stringify(ret)), gotRet === undefined ? null : JSON.parse(gotRet), "return", out);
+      if (ret !== undefined || gotRet !== undefined) diff(ret === undefined ? null : JSON.parse(JSON.stringify(ret)), gotRet === undefined ? null : JSON.parse(gotRet, noNegZero), "return", out);
       checked++; ran[step] = (ran[step] ?? 0) + 1;
       spent[step] = (spent[step] ?? 0) + performance.now() - t0;
       if (READERS.has(step)) {

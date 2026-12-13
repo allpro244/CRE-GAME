@@ -207,3 +207,112 @@ pub fn call_for_short(s: &GameState, r: &Rival, short: f64) -> f64 {
     let c = min(deal_callable(s, r), max(short, 100_000.0));
     if c >= 100_000.0 { c } else { 0.0 }
 }
+
+// ── the room for one more closing ───────────────────────────────────────
+
+/// A lot's record as the town resolves it (value.ts resolveRec), for the callers' own table.
+pub type Recs<'a> = &'a dyn Fn(&str) -> Option<ParcelRecord>;
+
+/// value.ts inPlace(rec, s, bbl, price).noi: the owner's roll, the disclosed roll, or the class's income.
+pub fn in_place_noi(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64) -> f64 {
+    use super::{dealview, holding};
+    let e = &s.econ;
+    let own = if dealview::hidden_from_street(s, bbl, false) { None } else { s.holdings.get(bbl) };
+    if let Some(o) = own {
+        let h = holding::HoldView::of(o);
+        if h.ground_leased { return s.groundLeases.as_ref().and_then(|g| g.get(bbl)).map_or(0.0, |g| max(0.0, g.rentYr.0)); }
+        return holding::contract_noi_yr(rec, e, &h, s.month.0);
+    }
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) {
+        return dealview::noi_after_tax_yr(rec, e, "standard", price);
+    }
+    match holding::disclosure_for(s, bbl) {
+        Some(d) => holding::contract_noi_yr(rec, e, &holding::as_if_owned(s, bbl, price, &d, rec), s.month.0),
+        None => dealview::noi_after_tax_yr(rec, e, holding::initial_condition(rec), price),
+    }
+}
+
+/// value.ts ownedHoldingValueFromRec: the year's appraisal of a deed of yours, held all year, or what it cost
+/// until its first January. The live mark past that (liveHoldingValue, ownedValueParts) is not ported: a
+/// deed that needs it stops the port here rather than be given another number.
+fn owned_holding_value(s: &GameState, h: &Holding) -> f64 {
+    let y = (s.month.0 / 12.0).floor();
+    if h.yrApprY.is_some_and(|v| v.0 == y) { if let Some(v) = h.yrApprV { return v.0; } }
+    if h.yrApprY.is_none() && h.costBasis.0 > 0.0 { return h.costBasis.0; }
+    panic!("not ported: value.ts liveHoldingValue (a deed of yours with no appraisal this year and no cost)");
+}
+
+/// rivals.ts acquisitionLoan(s, parcels, rec, price)(r): the loan the desks write a firm on a deed of yours at
+/// a price, on the lesser of the price and the appraisal.
+fn acquisition_loan(s: &GameState, rec: &ParcelRecord, price: f64, r: &Rival) -> f64 {
+    use super::{dealview, holding};
+    let grade = holding::initial_condition(rec);
+    // (marketAppraisal on a deed of yours: the year's appraisal)
+    let appraised = match s.holdings.get(&rec.bbl) {
+        Some(h) => owned_holding_value(s, h),
+        None => panic!("not ported: value.ts rawMarketAppraisal (a deed in hand is always one of yours)"),
+    };
+    let uw_basis = if appraised > 0.0 { min(price, appraised) } else { price };
+    let noi = in_place_noi(s, rec, &rec.bbl, uw_basis);
+    let stab = dealview::stab_view_for(rec, &s.econ, grade, uw_basis, None);
+    let p = dealview::street_refi_proceeds(s, uw_basis, noi, deal_ltv_cap(s, r), stab, None).principal;
+    min(uw_basis, p)
+}
+
+/// rivals.ts contractCheque: the cheque a firm's closing on a deed of yours would write at `price`.
+fn contract_cheque(s: &GameState, recs: Recs, r: &Rival, bbl: &str, price: f64) -> f64 {
+    let debt = match recs(bbl) { Some(rec) => acquisition_loan(s, &rec, price, r), None => 0.0 };
+    price - debt + crate::jsnum::round(price * T::BUY_CLOSING)
+}
+
+/// rivals.ts handPrice: a firm's highest live number on one of your buildings (0 for none).
+fn hand_price(h: &Holding, id: &str) -> f64 {
+    let sale = h.sale.as_ref();
+    let mut price = match sale.and_then(|x| x.offer.as_ref()) { Some(o) if o.firmId.as_deref() == Some(id) => o.price.0, _ => 0.0 };
+    for b in sale.and_then(|x| x.bids.as_deref()).unwrap_or(&[]) {
+        if b.dropped != Some(true) && b.firmId.as_deref() == Some(id) { price = max(price, b.price.0); }
+    }
+    price
+}
+
+/// rivals.ts packageFinance(...).equity: one cheque for a whole book of yours, on its in-place income.
+fn package_equity(s: &GameState, recs: Recs, r: &Rival, bbls: &[&str], price: f64) -> f64 {
+    let mut noi = 0.0;
+    for &b in bbls {
+        let Some(rec) = recs(b) else { continue };
+        if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { continue; }
+        noi += max(0.0, in_place_noi(s, &rec, b, price / max(1.0, bbls.len() as f64)));
+    }
+    let debt = min(price, super::dealview::street_refi_proceeds(s, price, noi, deal_ltv_cap(s, r), None, None).principal);
+    price - debt
+}
+
+/// rivals.ts contractedEquity: the cheques the firm's offers, bids and contracts on your deeds hold, and an
+/// indication on your book, other than on `except`.
+pub fn contracted_equity(s: &GameState, recs: Recs, r: &Rival, except: Option<&str>) -> f64 {
+    let mut held = 0.0;
+    for (_, h) in s.holdings.0.iter() {
+        if Some(h.bbl.as_str()) == except { continue; }
+        let price = hand_price(h, &r.id);
+        if price > 0.0 { held += contract_cheque(s, recs, r, &h.bbl, price); }
+    }
+    if let Some(ps) = s.portfolioSale.as_ref() {
+        if let Some(pb) = ps.bids.iter().find(|b| b.firmId.as_deref() == Some(r.id.as_str()) && s.month.0 <= b.expiresM.0) {
+            let live: Vec<&str> = ps.bbls.iter().map(|b| b.as_str()).filter(|b| s.holdings.get(b).is_some() && Some(*b) != except).collect();
+            if !live.is_empty() { held += package_equity(s, recs, r, &live, pb.price.0); }
+        }
+    }
+    held
+}
+
+/// rivals.ts reserveOf, read fresh (billsOf's reserve: what the firm keeps back).
+pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival) -> f64 {
+    super::firmbills::bills_of(s, lp, recs, r).reserve
+}
+
+/// propmarket.ts equityRoom: the equity the firm has for one more closing; may be negative.
+pub fn equity_room(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival, except: Option<&str>) -> f64 {
+    let reserve = reserve_of(s, lp, recs, r);
+    let room = max(0.0, super::workout::line_room(s, r, r.aum.map_or(0.0, |v| v.0), r.markNoi.map_or(0.0, |v| v.0), r.markLand.map_or(0.0, |v| v.0)));
+    r.cash.0 - contracted_equity(s, recs, r, except) + deal_callable(s, r) + room - reserve
+}

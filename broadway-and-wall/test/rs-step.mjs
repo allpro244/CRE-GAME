@@ -310,6 +310,42 @@ const ALL = {
     }
     return [nums, words];
   },
+  // not a step: each living firm's room for one more closing (propmarket.ts equityRoom; rivals.ts
+  // contractedEquity, reserveOf), then its number on your deeds, the listings and every 23rd lot (plans.ts
+  // firmLimit: its best plan it can fund, with the loan and rates its bid carries), on the street's view and a
+  // worn one's, as a buyer and as an owner
+  limitAll: (s) => {
+    const nums = [], words = [];
+    const live = (s.rivals ?? []).filter((r) => r.failedM === undefined);
+    for (const r of live) nums.push(E.equityRoom(s, parcels, r), E.contractedEquity(s, parcels, r), E.reserveOf(s, parcels, r));
+    if (process.env.RS_STAT) {
+      const t = (globalThis.__lmStat ??= {});
+      for (const r of live) if (E.contractedEquity(s, parcels, r) > 0) t.held = (t.held ?? 0) + 1;
+      for (const h of Object.values(s.holdings ?? {})) { const y = Math.floor(s.month / 12); const k = h.yrApprY === y ? "appraised" : "atCost"; t[k] = (t[k] ?? 0) + 1; }
+      if (s.portfolioSale?.bids?.some((b) => s.month <= b.expiresM)) t.book = (t.book ?? 0) + 1;
+    }
+    const visit = Object.keys(s.holdings ?? {}).concat((s.listings ?? []).map((l) => l.bbl), bbls.filter((_, bi) => bi % 23 === 7));
+    let j = 0;
+    for (const b of visit) {
+      const rec = E.resolveRec(parcels, s, b);
+      if (!rec) continue;
+      const isLand = rec.class === "land" || !(rec.bldgArea > 0);
+      const px = 1e6 + rec.bldgArea * 150, way = j++ % 2;
+      const v = isLand ? null : way ? E.dealView(s, rec, b, px * 0.5, "worn", 0.4) : E.dealView(s, rec, b, px);
+      if (!isLand && !v) continue;
+      live.forEach((r, i) => {
+        const o = (i + j) % 3 === 0 ? { owner: true } : {};
+        nums.push(E.equityRoom(s, parcels, r, b));
+        const L = E.firmLimit(s, parcels, r, rec, v, o);
+        if (!L) { nums.push(-1); return; }
+        words.push(L.plan.plan);
+        nums.push(L.max, L.uw.V, L.uw.r, L.uw.rE, L.uw.rd, L.uw.w, L.uw.g);
+        if (process.env.RS_STAT) { const t = (globalThis.__lmStat ??= {}); t[L.plan.plan] = (t[L.plan.plan] ?? 0) + 1; if (L.plan.inputs.build > 0) t.builds = (t.builds ?? 0) + 1; }
+      });
+    }
+    if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__lmStat ?? {}));
+    return [nums, words];
+  },
   // each living firm's money block (rivals.ts rivalMoneyMonth: its mark to its rows amortised), in the loop's order
   rivalMoney: (s) => { for (const r of s.rivals ?? []) if (r.failedM === undefined) { E.takeRivalOpex(r); E.rivalMoneyMonth(s, parcels, r); } },
   // ...and its office and tax (rivalOfficeMonth): the overhead, an empty office wound up, January's tax
@@ -489,7 +525,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -937,6 +973,37 @@ const PREP = {
       if (rand() < 0.15) r.fundEndM = x.month;
     }
     for (const l of x.lenders ?? []) if (rand() < 0.3) l.appetite = rand() * 0.3;
+  },
+  // the use plans' jitter and the room's; three of the listed buildings bought by you (appraised this year, or at
+  // cost), each with firms' offers and bids on it, and your book offered whole with a firm's indication on it
+  limitAll: (x) => {
+    PREP.planUse(x);
+    PREP.roomAll(x);
+    const firms = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    const firm = () => firms[Math.floor(rand() * firms.length)];
+    const mine = [];
+    for (const l of (x.listings ?? []).slice()) {
+      if (mine.length >= 3 || !firms.length) break;
+      const rec = E.resolveRec(parcels, x, l.bbl);
+      if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || l.ask > x.cash * 0.3) continue;
+      const pr = E.executePurchase(x, parcels, l.bbl, l.ask, "cash", false, 1);
+      if (pr.err || !pr.s.holdings[l.bbl]) continue;
+      for (const k of Object.keys(x)) delete x[k];
+      Object.assign(x, pr.s);
+      const h = x.holdings[l.bbl];
+      if (rand() < 0.5) { h.yrApprY = Math.floor(x.month / 12); h.yrApprV = h.costBasis * (0.7 + rand() * 0.6); }
+      const a = firm(), b = firm();
+      h.sale = { ask: h.costBasis * 1.1, listedM: x.month, bids: [
+        { name: a.name, firmId: a.id, price: h.costBasis * (0.8 + rand() * 0.4), credibility: 1, note: "" },
+        { name: b.name, firmId: b.id, price: h.costBasis * (0.8 + rand() * 0.4), credibility: 1, note: "", ...(rand() < 0.3 ? { dropped: true } : {}) },
+      ] };
+      if (rand() < 0.6) { const c = firm(); h.sale.offer = { firmId: c.id, price: h.costBasis * (0.9 + rand() * 0.3), expiresM: x.month + 2 }; }
+      mine.push(l.bbl);
+    }
+    if (mine.length && rand() < 0.7) {
+      const c = firm();
+      x.portfolioSale = { bbls: [...mine, "nobody"], ask: 5e7, listedM: x.month, sumOfParts: 5e7, bids: [{ name: c.name, firmId: c.id, price: 3e7 * (0.5 + rand()), expiresM: x.month + (rand() < 0.8 ? 2 : -1) }] };
+    }
   },
   // the loan book's jitter; rows in arrears, defaulted and flagged, covenants tripped and clean, land paper,
   // extensions on deeds, quarter ends and Januaries

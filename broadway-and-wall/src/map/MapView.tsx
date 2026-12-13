@@ -7,6 +7,7 @@ import { useStore } from "@/state/store";
 import { blocksPaint, parksPaint, pondPaint, SNOW_GROUND, snowGroundColour, groundGrain, composeStyle, gameLayers, landLensColor, lightSpec, LIVE_DEMAND, resolveBaseStyle, skySpec } from "./style";
 import type { BuildingVolume } from "./volume";
 import { RealCityLayer } from "./real/RealCity";
+import { DEMAND_TIERS, demandCuts, demandTierOf, demandValues } from "./demandTiers";
 import { mergeLotFeatures } from "./real/siteRing";
 import { lensValues } from "@/ui/next/lensData";
 import { condIdxOf, liveDemand, resolveRec, useOccupancy } from "@/engine/value";
@@ -2185,42 +2186,26 @@ export default function MapView() {
 
     if (lens === "demand" && parcels) {
       // the same live figure the fill reads: the parcel's score plus its
-      // block's drift, on the engine's own bounded scale
-      const vals = new Map<string, number>();
-      for (const bbl of Object.keys(parcels)) {
-        const r = parcels[bbl];
-        vals.set(bbl, liveDemand(game, r.demandScore, r.block));
-      }
-      if (game) mirrorSites(vals, game);
-      // THIS CITY'S OWN SPREAD, AND MOST OF THE RAMP AT THE TOP (owner, Oct
-      // 2026). Fixed stops ended at 92, so a core where most blocks score
-      // 80-100 painted one flat dark green — exactly where the player is
-      // choosing between sites. The stops are this town's percentiles, packed
-      // toward the top.
-      // RED IS WEAK, BLUE IS STRONG (owner, Oct 2026: "the more red the more
-      // demand ... should be flipped"). The weakest blocks read red and
-      // orange, the middle of town a neutral sand, and the ramp deepens
-      // through blue to the hottest blocks of the core.
-      const sorted = [...vals.values()].filter(Number.isFinite).sort((x, y) => x - y);
-      const pct = (p: number) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * (sorted.length - 1)))] : p * 100;
-      // A HUE FOR EVERY BAND (owner, 2026-12-12: "once demand gets to 60, its
-      // hard to tell apart from an 80"). The old ramp ran red, orange, then
-      // three pale stops (sand, off-white, sky) across the middle of town, so
-      // a 60 and an 80 were both a washed-out cream on the roofs, and in snow
-      // the middle of the map was white on white. Now every band is its own
-      // hue, red through yellow and green to deep blue, none of them pale, and
-      // the stops sit at nearly even shares of the town so no hue is spent on
-      // a sliver of lots.
-      const qs = [0.03, 0.15, 0.30, 0.45, 0.60, 0.72, 0.84, 0.93, 0.985];
-      const stops: number[] = [];
-      for (const q of qs) stops.push(Math.max(pct(q), (stops[stops.length - 1] ?? -Infinity) + 0.01));
-      const ramp = ["#9e1b2a", "#d73c2c", "#f08a32", "#f2c84b", "#b5d35a", "#4fb36f", "#1f9a9a", "#2f6fc4", "#2a2f8f"];
+      // block's drift, on the engine's own bounded scale.
+      // TIERS BY RANK, IN STEPS (demandTiers.ts): each colour is a share of
+      // this town's lots — the top 1%, 5%, 10%, 20% each their own hue — and
+      // the colour changes at each cut rather than blending between them.
+      // (Earlier: fixed stops that ended at 92 and painted a core of 80-100
+      // one flat green; then percentile stops blended red through blue, which
+      // left the whole top fifth a run of near-identical navies.)
+      const vals = demandValues(game, parcels);
+      const cuts = demandCuts(vals.values());
+      const colors = DEMAND_TIERS.map((t) => t.color);
       map.setPaintProperty("bw-parcel-fill", "fill-color", [
-        "interpolate", ["linear"], LIVE_DEMAND,
-        ...stops.flatMap((st, i) => [st, ramp[i]]),
+        "step", LIVE_DEMAND, colors[0],
+        ...cuts.slice(1).flatMap((c, i) => [c, colors[i + 1]]),
       ] as never);
       map.setPaintProperty("bw-parcel-fill", "fill-opacity", 0.82 as never);
-      roofLens(vals, stops, ramp);
+      // the roofs take the tier's own colour: tier i sits exactly on ramp stop i
+      const t = new Map<string, number>();
+      const n = colors.length;
+      for (const [bbl, v] of vals) t.set(bbl, demandTierOf(v, cuts) / (n - 1));
+      layer?.setLens(t, colors);
       return;
     }
     if (lens === "zoning" && game && parcels) {

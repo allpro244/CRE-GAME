@@ -19,7 +19,7 @@ import {
   mergeCost, siteDeeds, siteLotArea, contiguousOwnedRoots, hasOwnedSiteNeighbor, assemblyPayoff,
 } from "@/engine/actions";
 import type { GroundReview } from "@/engine/types";
-import { varianceQuote, varianceUse, varianceFindings, findingsLine } from "@/engine/zoning";
+import { varianceQuote, varianceUse, varianceFindings, findingsLine, approvalChance } from "@/engine/zoning";
 import { bareLandRec, leasedFeeValue } from "@/engine/value";
 import { usd, sf } from "@/ui/format";
 import { useLabel, Row } from "@/ui/panels/shared";
@@ -828,6 +828,7 @@ function LandDeskLive({ bbl }: { bbl: string }) {
         <div className="grid">
           <Row k="Pending application" v={`${app.grant.toFixed(1)} FAR · decision ${monthLabel(app.decideM)}`} strong />
           {appRead && <Row k="Counsel reads" v={findingsLine(appRead)} bad={!appRead.granted} />}
+          {app && (() => { const o = approvalChance(game, parcels, bbl, app.targetFar ?? currentFar + app.grant, app.decideM - game.month); return o ? <Row k="Chance of approval" v={`${o.pct}%`} bad={o.pct < 50} /> : null; })()}
         </div>
       )}
       {(() => {
@@ -869,6 +870,7 @@ function LandDeskLive({ bbl }: { bbl: string }) {
             <Row k="Requested FAR" v={`${vq.targetFar.toFixed(1)} FAR total · +${vq.grant.toFixed(1)}`} strong />
             <Row k="Fees" v={usd(vq.cost)} />
             <Row k="Hearing" v={`${vq.months} mo`} />
+            {(() => { const o = approvalChance(game, parcels, bbl, vq.targetFar); return o ? <Row k="Chance of approval" v={`${o.pct}%`} strong bad={o.pct < 50} /> : null; })()}
             {vf && <Row k="Board's findings" v={`need ${vf.need ? "yes" : "no"} · neighbourhood ${vf.character ? "yes" : "no"} (area carries ${vf.areaFar.toFixed(1)} FAR, ${vf.areaBuiltFar >= vf.areaZonedFar ? "built" : "zoned"}) · minimum relief to ${vf.grantTo.toFixed(1)} FAR${vf.priorUnused ? " · prior relief unused" : ""}`} />}
             {vf && <Row k="Counsel reads" v={findingsLine(vf)} strong bad={!vf.granted} />}
             {vu?.adds && <Row k="Builder's residual" v={`$${vu.residualNowPsf.toFixed(0)} → $${vu.residualAtPsf.toFixed(0)}/sf of lot`} strong />}

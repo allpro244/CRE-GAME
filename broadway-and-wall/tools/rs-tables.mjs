@@ -240,6 +240,8 @@ const TABLES = [
   ["PROGRAM_LIFT", E.PROGRAM_LIFT],
   // proforma.ts constructionDesks: each desk's sheet spread (what it quotes with no published price)
   ["CONSTRUCTION_DESK_SPREAD", Object.fromEntries(E.constructionDesks().map((d) => [d.name, d.spread]))],
+  // value.ts SITE_COST_SIGMA: the builder's and the season's part of a site's cost (siteCostMult)
+  ["SITE_COST_SIGMA", E.SITE_COST_SIGMA],
   ["MIND_GIVEN", E.MIND_K.GIVEN],
   ["MIND_SURNAME", E.MIND_K.SURNAME],
   ["MIND_ROLES", E.MIND_K.ROLES],

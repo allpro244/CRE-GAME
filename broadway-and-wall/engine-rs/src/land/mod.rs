@@ -29,6 +29,32 @@ pub struct ProForma {
     pub months: f64,
     pub exit_cap: f64,
     pub built: Built,
+    /// The budget's lines (the desk's plan reads them: dev.ts planDevelopment, planReuseAt).
+    pub hard_cost: f64,
+    pub soft_cost: f64,
+    pub demo: f64,
+    pub lease_up: f64,
+    pub cost_total: f64,
+    pub commitment: f64,
+    pub interest_reserve: f64,
+    pub points_cost: f64,
+}
+
+/// A mixed programme's use (DevUse "mixed"): no class's coverage or height cap.
+pub const MIXED: usize = 4;
+
+/// What the desk asks of a scheme beyond the residual's (ProFormaInput.custom, asIfVacant):
+/// its own programme, a shell that already stands, the building to clear, and its own tender.
+#[derive(Default)]
+pub struct Desk<'a> {
+    /// devMix(use, custom.mix), normalised (with `use_` MIXED)
+    pub mix: Option<Mix>,
+    /// custom.shell: the massing is a structure already standing
+    pub shell: bool,
+    /// wreckCost of the building on the lot (0 as if vacant)
+    pub demo: f64,
+    /// custom.bidOf: this job's bid against the index for its gross feet (tenderQuote's ratio)
+    pub bid_of: Option<&'a dyn Fn(f64) -> Option<f64>>,
 }
 
 /// What the residual asks of a scheme (ProFormaInput as residualCoreOf sets it).
@@ -121,7 +147,11 @@ fn max_floors_for(r: &Rec, coverage: f64, u: usize) -> f64 {
 
 /// developmentProFormaOf (proforma.ts), as the land residual asks it: gmp,
 /// spec 0.5, lean, as if vacant, no build-to-suit, no form, no bid.
-pub fn pro_forma(r: &Rec, cx: &Ctx, o: &Scheme) -> Option<ProForma> {
+pub fn pro_forma(r: &Rec, cx: &Ctx, o: &Scheme) -> Option<ProForma> { pro_forma_desk(r, cx, o, &Desk::default()) }
+
+/// developmentProFormaOf (proforma.ts) with the desk's own asks (`Desk`): gmp, spec 0.5, no
+/// build-to-suit, no form.
+pub fn pro_forma_desk(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk) -> Option<ProForma> {
     let m = cx.m;
     if r.lot_area == 0.0 || r.lot_area.is_nan() { return None; }
     let spec = 0.5;
@@ -129,8 +159,13 @@ pub fn pro_forma(r: &Rec, cx: &Ctx, o: &Scheme) -> Option<ProForma> {
     let prod: Option<&Product> = o.product.map(|(i, _)| &PRODUCTS[i]);
     if let Some(p) = prod { if p.key == "grocery" || p.use_ != o.use_ { return None; } }
     let site = match prod { Some(p) => Some(products::layout(p, r.lot_area, Some(o.coverage))?), None => None };
-    let raw = Mix::one(match prod { Some(p) => p.use_, None => o.use_ });
-    let cov = match &site { Some(s) => s.coverage, None => max(MIN_COVERAGE, min(min(1.0, MAX_COVERAGE[o.use_]), o.coverage)) };
+    let raw = match (prod, &d.mix) { (Some(p), _) => Mix::one(p.use_), (None, Some(x)) => x.clone(), (None, None) => Mix::one(o.use_) };
+    let cov = match &site {
+        Some(s) => s.coverage,
+        None if d.shell => max(0.08, min(0.9, o.coverage)),
+        // (maxCoverageFor: a mixed programme's is the tightest of its uses')
+        None => max(MIN_COVERAGE, min(if o.use_ == MIXED { raw.iter().filter(|(_, v)| *v > 0.0).fold(1.0, |c, (k, _)| min(c, MAX_COVERAGE[k])) } else { min(1.0, MAX_COVERAGE[o.use_]) }, o.coverage)),
+    };
     let retail_only = raw.iter().all(|(k, v)| k == RETAIL || v == 0.0 || v.is_nan());
     let fl = if site.is_some() { 1.0 } else { max(1.0, min(round(o.floors), max_floors_for(r, cov, if retail_only { RETAIL } else { o.use_ }))) };
     let form_kept = 1.0;
@@ -147,7 +182,7 @@ pub fn pro_forma(r: &Rec, cx: &Ctx, o: &Scheme) -> Option<ProForma> {
     let bts_share = pre_let;
 
     let spec_k = 1.0 + 0.62 * (clamp01(spec) - 0.5);
-    let bid_k = expected_tender_ratio(m, gsf);
+    let bid_k = match d.bid_of.and_then(|f| f(gsf)) { Some(b) => b, None => expected_tender_ratio(m, gsf) };
     let cost_mult = o.cost_mult;
     let hard_cost = match (&site, prod) {
         (Some(s), Some(p)) => round(products::hard_cost_base(p, s) * m.costIdx * bid_k * (1.0 + CONTRACT_PREMIUM_GMP) * spec_k * cost_mult),
@@ -155,7 +190,7 @@ pub fn pro_forma(r: &Rec, cx: &Ctx, o: &Scheme) -> Option<ProForma> {
             * (1.0 + CONTRACT_PREMIUM_GMP) * spec_k * cost_mult * (1.0 + EXTERIOR_CLOSURE_SHARE * (form_skin - 1.0))),
     };
     let soft_cost = round(hard_cost * SOFT_COST);
-    let demo = 0.0;
+    let demo = d.demo;
     let contingency = round((hard_cost + soft_cost) * CONTINGENCY);
 
     let draw = match (prod, o.product) { (Some(p), Some((_, d))) if p.trade_radius_m.is_some_and(|x| x != 0.0) && !p.anchors.is_empty() => d, _ => None };
@@ -320,6 +355,7 @@ pub fn pro_forma(r: &Rec, cx: &Ctx, o: &Scheme) -> Option<ProForma> {
         land_carry_rate: land_carry_factor(months, m),
         gsf, floors: fl, coverage: cov, months, exit_cap,
         built,
+        hard_cost, soft_cost, demo, lease_up, cost_total, commitment, interest_reserve, points_cost,
     })
 }
 

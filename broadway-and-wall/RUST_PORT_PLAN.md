@@ -900,6 +900,21 @@ the month much. So:
   - 18 replays match on two seeds. One seed's copies price 1,900 land banks
     beside 6,000 redevelop plans on 4,400 lots.
 
+- **Converting a shell** (step `planUse`; `firmplans.rs` `reuse_scheme`;
+  `land/mod.rs` `pro_forma_desk`; `contractors.rs` `tender_ratio`). This is
+  dev.ts `planReuseAt` and plans.ts's `convert` plan. It runs on
+  planDevelopment's pro forma with the desk's own inputs: its own programme,
+  a shell that already stands, the building to clear, this job's own tender
+  (contractors.ts `tenderQuote`) and the site's own cost draw
+  (`projectCostMult`).
+  - The land residual asks the same pro forma with none of these, so land
+    prices are unchanged. rs-land is identical on 3,682 lots, wasm and native.
+  - The replay now also visits every listed building. Some listings are
+    jittered to disclose a near-empty shell, so a converter can take one.
+  - Nothing is taken off the minds now.
+  - 18 replays match on two seeds. One seed's copies price about 700
+    conversions.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

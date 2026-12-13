@@ -254,19 +254,16 @@ const ALL = {
     return [nums, words];
   },
   // the firms' plans for a building's use and a lot's (plans.ts planValues: reposition, occupy and tearing down
-  // beside the income plans, building on a lot and banking it; converting is taken off the minds, not yet
-  // ported): every fifth lot, a building on the street's view, an outsider's and a worn one's, every living firm,
+  // beside the income plans, converting a shell, building on a lot and banking it): every fifth lot, a building on the street's view, an outsider's and a worn one's, every living firm,
   // three askers
   planUse: (s) => {
     const nums = [], words = [], bbls = Object.keys(parcels);
-    const live = (s.rivals ?? []).filter((r) => r.failedM === undefined).map((r) => {
-      const m = E.mindOf(s, r);
-      const box = { ...m.box, plans: m.box.plans.filter((p) => p !== "convert") };
-      return { ...r, mind: { ...m, box } };
-    });
+    const live = (s.rivals ?? []).filter((r) => r.failedM === undefined);
     let j = 0;
-    for (let bi = 2; bi < bbls.length; bi += 5) {
-      const b = bbls[bi], rec = E.resolveRec(parcels, s, b);
+    // (and every listed building, whose listing may disclose its occupancy)
+    const visit = bbls.filter((_, bi) => bi >= 2 && (bi - 2) % 5 === 0).concat((s.listings ?? []).map((l) => l.bbl));
+    for (const b of visit) {
+      const rec = E.resolveRec(parcels, s, b);
       if (!rec) continue;
       const isLand = rec.class === "land" || !(rec.bldgArea > 0);
       const px = 1e6 + rec.bldgArea * 150, way = j++ % 3;
@@ -876,10 +873,13 @@ const PREP = {
       if (rand() < 0.3) m.box.plans.push("occupy");
       if (rand() < 0.4) m.box.plans.push("redevelop");
       if (rand() < 0.3) m.box.plans.push("land_bank");
+      if (rand() < 0.5) { m.box.plans.push("convert"); if (m.box.classes && rand() < 0.6 && !m.box.classes.includes("multifamily")) m.box.classes = [...m.box.classes, "multifamily"]; }
       if (rand() < 0.4) m.box.land = ["never", "to_build", "to_bank"][Math.floor(rand() * 3)];
       if (rand() < 0.4) m.build = ["none", "to_sell", "to_hold", "own_use"][Math.floor(rand() * 4)];
       if (rand() < 0.3) m.edge.buildCost = 0.85 + rand() * 0.2;
     }
+    // listed shells near empty (a listing discloses its occupancy), which a converter may take
+    for (const l of x.listings ?? []) if (rand() < 0.4) { l.occ = rand() * 0.3; if (rand() < 0.5) delete l.roll; }
     // landmarks and ground leases, which no one may clear
     const bbls = Object.keys(parcels);
     for (let i = 0; i < 30; i++) { const b = bbls[Math.floor(rand() * bbls.length)]; if (rand() < 0.5) (x.landmarks ??= {})[b] = x.month; }

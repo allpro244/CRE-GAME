@@ -397,6 +397,7 @@ pub const INCOME_TAX_RATE: f64 = 0.25;
 pub const REFI_LEAD_M: f64 = 12.0;
 pub const CLOSES_PER_PRO: f64 = 6.5;
 pub const DEAL_WORK_M: f64 = 3.0;
+pub const CONTRACT_CLOSE_M: f64 = 2.0;
 pub const LOOKS_PER_CLOSE: f64 = 16.393442622950822;
 pub const ASSETS_PER_AM: f64 = 16.0;
 pub const DIRECT_HOLD_Y: f64 = 12.0;

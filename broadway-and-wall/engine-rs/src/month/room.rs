@@ -316,3 +316,133 @@ pub fn equity_room(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riv
     let room = max(0.0, super::workout::line_room(s, r, r.aum.map_or(0.0, |v| v.0), r.markNoi.map_or(0.0, |v| v.0), r.markLand.map_or(0.0, |v| v.0)));
     r.cash.0 - contracted_equity(s, recs, r, except) + deal_callable(s, r) + room - reserve
 }
+
+// ---- the firm's ticket and its team's room (rivals.ts minEquity, ticketOf, dealRoom; devTeam.ts devRoom) ----
+
+/// rivals.ts staffOf's (N, slots): the team as staffed, else the one its plan calls for now.
+pub fn staff_of(s: &GameState, r: &Rival) -> (f64, f64) {
+    match &r.team { Some(t) => (t.N.0, t.slots.0), None => { let t = super::team::team_of(s, r); (t.n, t.slots) } }
+}
+
+/// rivals.ts dealLog: (m, to) per deal; from the deeds held (heldSince) for a firm with no log yet.
+fn deal_log(r: &Rival) -> Vec<(f64, f64)> {
+    if let Some(d) = &r.deals { return d.iter().map(|x| (x.m.0, x.to.0)).collect(); }
+    r.heldSince.as_ref().map_or_else(Vec::new, |h| h.0.iter().map(|(_, m)| (m.0, m.0 + T::DEAL_WORK_M)).collect())
+}
+
+/// rivals.ts closesAt: the month a deal on this deed would close.
+pub fn closes_at(s: &GameState, bbl: &str) -> f64 {
+    let Some(sale) = s.holdings.get(bbl).and_then(|h| h.sale.as_ref()) else { return s.month.0 };
+    if let Some(o) = &sale.offer { return if o.contract == Some(true) { o.expiresM.0 } else { s.month.0 }; }
+    if sale.bids.is_some() || sale.callM.is_some() { s.month.0 + T::CONTRACT_CLOSE_M } else { s.month.0 }
+}
+
+/// rivals.ts dealsInHand(...).length: the firm's live numbers on your buildings other than on `except`.
+fn deals_in_hand(s: &GameState, r: &Rival, except: Option<&str>) -> f64 {
+    s.holdings.0.iter().filter(|(_, h)| Some(h.bbl.as_str()) != except && hand_price(h, &r.id) > 0.0).count() as f64
+}
+
+/// rivals.ts inHandCounts: every firm's deals in hand other than on `except`, off one walk of your desks.
+pub fn in_hand_counts(s: &GameState, except: Option<&str>) -> std::collections::HashMap<String, f64> {
+    let mut out = std::collections::HashMap::new();
+    for (_, h) in s.holdings.0.iter() {
+        if Some(h.bbl.as_str()) == except { continue; }
+        let mut ids: Vec<&str> = Vec::new();
+        let sale = h.sale.as_ref();
+        if let Some(id) = sale.and_then(|x| x.offer.as_ref()).and_then(|o| o.firmId.as_deref()) { ids.push(id); }
+        for b in sale.and_then(|x| x.bids.as_deref()).unwrap_or(&[]) {
+            if b.dropped != Some(true) { if let Some(id) = b.firmId.as_deref() { if !ids.contains(&id) { ids.push(id); } } }
+        }
+        for id in ids { if hand_price(h, id) > 0.0 { *out.entry(id.to_string()).or_insert(0.0) += 1.0; } }
+    }
+    out
+}
+
+/// rivals.ts teamLoad: (n, slots, yr, recent) in month `at`.
+fn team_load(s: &GameState, r: &Rival, except: Option<&str>, at: f64, in_hand_by: Option<&std::collections::HashMap<String, f64>>) -> (f64, f64, f64, f64) {
+    let (sn, slots) = staff_of(s, r);
+    let n = sn.floor();
+    let (mut yr, mut recent) = (0.0, 0.0);
+    for (m, to) in deal_log(r) {
+        if at - m < 12.0 { yr += 1.0; }
+        if at < to { recent += 1.0; }
+    }
+    let in_hand = match in_hand_by { Some(by) => by.get(&r.id).copied().unwrap_or(0.0), None => deals_in_hand(s, r, except) };
+    (n, slots, yr + in_hand, recent + in_hand)
+}
+
+/// devTeam.ts teamFor's slots: the development team as stored; none for a firm gone or whose mind does not build.
+fn dev_team_slots(s: &GameState, r: &Rival) -> Option<f64> {
+    if r.failedM.is_some() || r.retiredM.is_some() { return None; }
+    if mind::mind_of(s, r).build == BuildMode::None { return None; }
+    match &r.devTeam { Some(t) => Some(t.slots.0), None => panic!("not ported: devTeam.ts devTeamOf (a building firm not yet sized)") }
+}
+
+/// devTeam.ts devRoom: places free in the development team in month `at`.
+fn dev_room(s: &GameState, r: &Rival, at: f64, except: Option<&str>) -> f64 {
+    let Some(slots) = dev_team_slots(s, r) else { return 0.0 };
+    let mut held = 0.0;
+    for p in s.cityPlans.as_deref().unwrap_or(&[]) { if p.firmId.as_deref() == Some(r.id.as_str()) && Some(p.bbl.as_str()) != except { held += 1.0; } }
+    for j in s.cityJobs.as_deref().unwrap_or(&[]) {
+        if j.firmId.as_deref() == Some(r.id.as_str()) && j.orphaned != Some(true) && Some(j.bbl.as_str()) != except && j.deliverM.0 > at { held += 1.0; }
+    }
+    slots - held
+}
+
+/// rivals.ts dealRoom: the deals the firm's team can still take on, read in the month the deal would close.
+pub fn deal_room(s: &GameState, r: &Rival, except: Option<&str>, in_hand: Option<&std::collections::HashMap<String, f64>>) -> f64 {
+    if r.runOffM.is_some() { return 0.0; }
+    let at = match except { None => s.month.0, Some(b) => closes_at(s, b) };
+    if r.builderProf.is_some() {
+        // builderRoom
+        if dev_team_slots(s, r).is_none() { return f64::INFINITY; }
+        let held = match in_hand { Some(by) => by.get(&r.id).copied().unwrap_or(0.0), None => deals_in_hand(s, r, except) };
+        return max(0.0, dev_room(s, r, at, except) - held);
+    }
+    let (n, slots, yr, recent) = team_load(s, r, except, at, in_hand);
+    max(0.0, min(n - yr, slots - recent))
+}
+
+/// rivals.ts yearLeft: the deals its team can still close in the rolling year, and its rate N.
+pub fn year_left(s: &GameState, r: &Rival) -> Option<(f64, f64)> {
+    if r.builderProf.is_some() || r.runOffM.is_some() { return None; }
+    let (n, _) = staff_of(s, r);
+    if !(n > 0.0) { return None; }
+    let yr = deal_log(r).iter().filter(|(m, _)| *m < s.month.0 && s.month.0 - m < 12.0).count() as f64;
+    Some((max(0.0, n.floor() - yr), n))
+}
+
+/// rivals.ts positionOf(...).deployable: cash, the line's room and the callable capital, less the cheques it
+/// holds and the reserve it keeps.
+pub fn deployable(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival) -> f64 {
+    let bills = super::firmbills::bills_of(s, lp, recs, r);
+    let line = max(0.0, super::workout::line_room(s, r, r.aum.map_or(0.0, |v| v.0), bills.noi12, r.markLand.map_or(0.0, |v| v.0)));
+    let committed = contracted_equity(s, recs, r, None);
+    let uncalled = deal_callable(s, r);
+    max(0.0, r.cash.0 + line + uncalled - committed - bills.reserve)
+}
+
+/// rivals.ts minEquity: the firm's smallest cheque, its deployable equity over the closes its team can still make.
+pub fn min_equity(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival) -> f64 {
+    let m = mind::mind_of(s, r);
+    if m.capital == CapitalSource::OwnerUser { return 0.0; }
+    let dep = deployable(s, lp, recs, r);
+    if !(dep > 0.0) { return 0.0; }
+    let (n, _) = staff_of(s, r);
+    let closed = m.horizon.get("kind").and_then(|x| x.as_str()) == Some("closed_end");
+    let end = if closed { bidder::period_end_m(s, r) } else { None };
+    let years = match end {
+        Some(e) => max(1.0 / 12.0, (e - s.month.0) / 12.0),
+        None => match &m.holdYears { crate::state::Nullable::Val(v) => v.0, _ => T::DIRECT_HOLD_Y },
+    };
+    let closes = n * years;
+    if closes > 0.0 { dep / closes } else { 0.0 }
+}
+
+/// rivals.ts ticketOf (ticketNow): the smallest price the firm will close on, its smallest cheque grossed up by
+/// its target leverage.
+pub fn ticket_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival) -> f64 {
+    let e = min_equity(s, lp, recs, r);
+    let keep = 1.0 - mind::mind_of(s, r).ltvTarget.0;
+    if e > 0.0 && keep > 0.0 { e / keep } else { e }
+}

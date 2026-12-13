@@ -57,7 +57,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -471,6 +471,31 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 }
             }
             ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words))
+        }),
+        // not a step: each living firm's ticket (rivals.ts ticketOf, minEquity, positionOf's deployable), its
+        // team's room this month (dealRoom, alone and off inHandCounts) and its year (yearLeft); then on each
+        // of your deeds and every 9th listing, the month it would close (closesAt) and every firm's room for it
+        "ticketAll" => return lots::with_parcels(|p| {
+            let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
+            let m = land::market_of(&s.econ);
+            let lp = value::LandPx::new(&s.econ, m.as_ref());
+            let recs = |b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
+            let mut nums: Vec<f64> = Vec::new();
+            let live: Vec<&crate::state::types::Rival> = s.rivals.iter().filter(|r| r.failedM.is_none()).collect();
+            let all = room::in_hand_counts(s, None);
+            for r in &live {
+                nums.extend([room::ticket_of(s, &lp, &recs, r), room::min_equity(s, &lp, &recs, r), room::deployable(s, &lp, &recs, r),
+                    room::deal_room(s, r, None, None), room::deal_room(s, r, None, Some(&all))]);
+                match room::year_left(s, r) { Some((l, n)) => nums.extend([l, n]), None => nums.push(-1.0) }
+            }
+            let visit: Vec<String> = s.holdings.0.iter().map(|(k, _)| k.to_string())
+                .chain(s.listings.iter().enumerate().filter(|(i, _)| i % 9 == 4).map(|(_, l)| l.bbl.clone())).collect();
+            for b in &visit {
+                nums.push(room::closes_at(s, b));
+                let by = room::in_hand_counts(s, Some(b));
+                for r in &live { nums.extend([room::deal_room(s, r, Some(b), None), room::deal_room(s, r, Some(b), Some(&by))]); }
+            }
+            ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
         "residualAll" => return lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);

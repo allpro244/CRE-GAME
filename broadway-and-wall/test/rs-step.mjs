@@ -286,6 +286,30 @@ const ALL = {
     if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__puStat ?? {}));
     return [nums, words];
   },
+  // not a step: each living firm's band, its share of a scheme's equity, its leverage and what it can call
+  // (reputation.ts rivalBand; rivals.ts sponsorShareOf, dealLtvCap, dealCallable, callForShort; plans.ts
+  // buildEquityOf), then the construction desks open today
+  roomAll: (s) => {
+    const nums = [], words = [];
+    for (const r of s.rivals ?? []) {
+      if (r.failedM !== undefined) continue;
+      words.push(E.rivalBand(s, r));
+      nums.push(E.sponsorShareOf(s, r), E.buildEquityOf(s, r, 1e7), E.buildEquityOf(s, r, 0), E.dealLtvCap(s, r), E.dealCallable(s, r));
+      for (const x of [0, 5e4, 3e5, 5e6]) nums.push(E.callForShort(s, r, x));
+    }
+    for (const d of E.openConstructionDesks(s)) { words.push(d.name); nums.push(d.cap, d.appetite); }
+    if (process.env.RS_STAT) {
+      const t = (globalThis.__rmStat ??= {});
+      for (const r of s.rivals ?? []) {
+        if (r.failedM !== undefined) continue;
+        const k = `${s.reputation?.street?.[r.id] ? "ranked" : "scored"} ${E.rivalBand(s, r)}`; t[k] = (t[k] ?? 0) + 1;
+        const sh = E.sponsorShareOf(s, r); const j = sh === 1 ? "own" : sh === 0.1 ? "coinvest" : "band"; t[j] = (t[j] ?? 0) + 1;
+        if (E.callForShort(s, r, 5e4) > 0) t.call = (t.call ?? 0) + 1;
+      }
+      console.log(JSON.stringify(t));
+    }
+    return [nums, words];
+  },
   // each living firm's money block (rivals.ts rivalMoneyMonth: its mark to its rows amortised), in the loop's order
   rivalMoney: (s) => { for (const r of s.rivals ?? []) if (r.failedM === undefined) { E.takeRivalOpex(r); E.rivalMoneyMonth(s, parcels, r); } },
   // ...and its office and tax (rivalOfficeMonth): the overhead, an empty office wound up, January's tax
@@ -465,7 +489,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "planUse", "residualAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -883,6 +907,36 @@ const PREP = {
     // landmarks and ground leases, which no one may clear
     const bbls = Object.keys(parcels);
     for (let i = 0; i < 30; i++) { const b = bbls[Math.floor(rand() * bbls.length)]; if (rand() < 0.5) (x.landmarks ??= {})[b] = x.month; }
+  },
+  // records to score a band on: the ranking's cache taken off some firms, realised rows of every kind (own money
+  // on a trusted ledger, with investors, lost, sold in trouble), a team's heritage, firms in stress, opening
+  // firms; deal terms on and off; desks shut; funds in and out of their investment period
+  roomAll: (x) => {
+    if (rand() < 0.5) x.rivalDealTerms = true; else delete x.rivalDealTerms;
+    // (a ranking, where the month has none yet: some firms cached at a band, the rest scored)
+    const st = ((x.reputation ??= { band: "Unknown", score: 0, rank: 1, of: 1, m: x.month }).street ??= {});
+    const BANDS = ["Toxic", "Questioned", "Unknown", "Emerging", "Proven", "Institutional", "Blue-chip"];
+    for (const r of x.rivals ?? []) {
+      if (rand() < 0.6) delete st[r.id]; else st[r.id] = BANDS[Math.floor(rand() * BANDS.length)];
+      if (rand() < 0.5) {
+        r.realised = Array.from({ length: Math.floor(rand() * 6) }, () => {
+          const d = { m: x.month - Math.floor(rand() * 400), eq: 1e5 + rand() * 3e7 };
+          const k = rand();
+          if (k < 0.3) { d.lp = true; d.mult = rand() * 2.5; if (rand() < 0.7) { d.irr = rand() * 0.3 - 0.05; d.pitch = 0.08 + rand() * 0.1; } }
+          else if (k < 0.55) d.deedCf = { in: d.eq, out: d.eq * rand() * 3, irr: null, ...(rand() < 0.7 ? { trusted: 1 } : {}) };
+          else if (k < 0.7) d.mult = 0;
+          if (rand() < 0.25) d.forced = true;
+          return d;
+        });
+      }
+      if (rand() < 0.2) r.heritage = [{ m: x.month - 50, ev: 4 + rand() * 4, size: rand() * 3 }];
+      if (rand() < 0.2) r.stressMs = Math.floor(rand() * 10);
+      if (rand() < 0.2) r.bornM = 0;
+      if (rand() < 0.3) r.eqHist = [[0, rand() * 2e8]];
+      if (rand() < 0.4) r.uncalled = rand() < 0.3 ? 0 : rand() * 2e7;
+      if (rand() < 0.15) r.fundEndM = x.month;
+    }
+    for (const l of x.lenders ?? []) if (rand() < 0.3) l.appetite = rand() * 0.3;
   },
   // the loan book's jitter; rows in arrears, defaulted and flagged, covenants tripped and clean, land paper,
   // extensions on deeds, quarter ends and Januaries

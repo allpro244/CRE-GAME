@@ -915,6 +915,18 @@ the month much. So:
   - 18 replays match on two seeds. One seed's copies price about 700
     conversions.
 
+- **A firm's band and its share of a scheme's equity** (step `roomAll`, a
+  whole-town reader; `room.rs`). This brings in reputation.ts `rivalBand`, and
+  with it the record a firm is scored on (`rivalEvidence`, `scoreOf`,
+  `floorBand`). It also brings in rivals.ts `sponsorShareOf`, `dealLtvCap`,
+  `dealCallable` and `callForShort`, plans.ts `buildEquityOf`, and dev.ts
+  `openConstructionDesks`.
+  - The jitter covers: firms ranked and scored; realised rows of every kind;
+    a team's heritage; stress; opening firms; deal terms on and off; desks
+    shut; funds in and out of their period.
+  - 30 replays match on two seeds, and every band appears both ranked and
+    scored.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

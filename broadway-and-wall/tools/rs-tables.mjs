@@ -242,6 +242,15 @@ const TABLES = [
   ["CONSTRUCTION_DESK_SPREAD", Object.fromEntries(E.constructionDesks().map((d) => [d.name, d.spread]))],
   // value.ts SITE_COST_SIGMA: the builder's and the season's part of a site's cost (siteCostMult)
   ["SITE_COST_SIGMA", E.SITE_COST_SIGMA],
+  // proforma.ts constructionDesks: each desk's advance cap (dev.ts openConstructionDesks)
+  ["CONSTRUCTION_DESK_CAP", Object.fromEntries(E.constructionDesks().map((d) => [d.name, d.cap]))],
+  // reputation.ts: the record's weights and the band table's outside money per $1 of the sponsor's
+  ["REF_EQUITY", E.REF_EQUITY],
+  ["SHRINK_K", E.SHRINK_K],
+  ["OWN_WEIGHT", E.OWN_WEIGHT],
+  ["BAND_PER_OWN", Object.fromEntries(Object.entries(E.BAND_TERMS).map(([k, t]) => [k, t.perOwn]))],
+  // rivals.ts SPONSOR_COINVEST: a deal-by-deal sponsor's share before the deal terms
+  ["SPONSOR_COINVEST", E.SPONSOR_COINVEST],
   ["MIND_GIVEN", E.MIND_K.GIVEN],
   ["MIND_SURNAME", E.MIND_K.SURNAME],
   ["MIND_ROLES", E.MIND_K.ROLES],

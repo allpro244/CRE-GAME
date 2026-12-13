@@ -32,6 +32,7 @@ pub struct ProForma {
 }
 
 /// What the residual asks of a scheme (ProFormaInput as residualCoreOf sets it).
+#[derive(Clone, Debug)]
 pub struct Scheme {
     pub use_: usize,
     pub floors: f64,
@@ -547,8 +548,15 @@ fn use_scheme_of(pf: &ProForma, lot_area: f64, queue: f64, product: Option<usize
 
 /// residualCoreOf's `best` with its `all` (value.ts residualScheme at today's rents): the
 /// same schemes in the same order as `residual_core`, each kept with its working.
-pub fn residual_scheme(r: &Rec, cx: &Ctx) -> Option<ResidualScheme> {
+pub fn residual_scheme(r: &Rec, cx: &Ctx) -> Option<ResidualScheme> { residual_full(r, cx).0 }
+
+/// `residual_scheme` and the residual's `picks`: each use's best scheme at today's rents (the
+/// highest bid, paying or not) and every product it could carry, the programmes a rent
+/// sensitivity re-runs (value.ts schemeAtRents).
+pub fn residual_full(r: &Rec, cx: &Ctx) -> (Option<ResidualScheme>, Vec<Scheme>) {
     let m = cx.m;
+    let mut picks: Vec<Scheme> = Vec::new();
+    let mut pick_for_use: Option<Scheme> = None;
     let mut best: Option<ResidualScheme> = None;
     let mut all: Vec<(usize, f64, Option<UseScheme>)> = Vec::new();
     // the use being walked: its row in `all`, and its best bid so far (-inf until a scheme pays)
@@ -559,13 +567,16 @@ pub fn residual_scheme(r: &Rec, cx: &Ctx) -> Option<ResidualScheme> {
     let mut seen = |s: &Scheme, pf: Option<&ProForma>| {
         if s.product.is_none() && cur != Some(s.use_) {
             if let Some(u) = cur { all.push((u, if best_for_use.is_finite() { best_for_use } else { 0.0 }, scheme_for_use.take())); }
+            if let Some(p) = pick_for_use.take() { picks.push(p); }
             cur = Some(s.use_); best_for_use = f64::NEG_INFINITY; scheme_for_use = None;
         }
         if s.product.is_some() {
             // the last use's row is closed before the products
             if let Some(u) = cur.take() { all.push((u, if best_for_use.is_finite() { best_for_use } else { 0.0 }, scheme_for_use.take())); }
+            if let Some(p) = pick_for_use.take() { picks.push(p); }
         }
         let Some(pf) = pf.filter(|pf| pf.exit_yield_pct > 0.0) else { return };
+        if s.product.is_some() { picks.push(s.clone()); }
         let value = pf.stab_noi / (pf.exit_yield_pct / 100.0);
         let now_total = (value / (1.0 + DEV_MARGIN) - pf.non_land_basis - pf.lease_up_forgone) / (1.0 + pf.land_carry_rate);
         let land_total = if now_total > 0.0 { now_total * queue_factor(m, s.use_, now_total / lot) } else { now_total };
@@ -574,6 +585,7 @@ pub fn residual_scheme(r: &Rec, cx: &Ctx) -> Option<ResidualScheme> {
         if product.is_none() {
             if psf > best_for_use {
                 best_for_use = psf;
+                pick_for_use = Some(s.clone());
                 scheme_for_use = if now_total > 0.0 { Some(use_scheme_of(pf, lot, land_total / now_total, None)) } else { None };
             }
         } else if let Some(row) = all.iter_mut().find(|x| x.0 == s.use_) {
@@ -590,5 +602,23 @@ pub fn residual_scheme(r: &Rec, cx: &Ctx) -> Option<ResidualScheme> {
     };
     residual_core_with(r, cx, &mut seen);
     if let Some(u) = cur { all.push((u, if best_for_use.is_finite() { best_for_use } else { 0.0 }, scheme_for_use.take())); }
-    best.map(|mut b| { b.all = all; b })
+    if let Some(p) = pick_for_use.take() { picks.push(p); }
+    (best.map(|mut b| { b.all = all; b }), picks)
+}
+
+/// value.ts schemeAtRents: the best paying scheme's land $/sf among `picks`, re-run with the
+/// underwriter's rents at `rent_mult` (None where none pays).
+pub fn scheme_at_rents(r: &Rec, m: &Market, picks: &[Scheme], rent_mult: f64) -> Option<f64> {
+    let cx = Ctx { m, own: Rents::of(m), uw: underwriting_rents(m, rent_mult) };
+    let mut best: Option<f64> = None;
+    for p in picks {
+        let Some(pf) = pro_forma(r, &cx, p).filter(|pf| pf.exit_yield_pct > 0.0) else { continue };
+        let value = pf.stab_noi / (pf.exit_yield_pct / 100.0);
+        let now_total = (value / (1.0 + DEV_MARGIN) - pf.non_land_basis - pf.lease_up_forgone) / (1.0 + pf.land_carry_rate);
+        let land_total = if now_total > 0.0 { now_total * queue_factor(m, p.use_, now_total / r.lot_area) } else { now_total };
+        let psf = land_total / r.lot_area;
+        if !(land_total > 0.0) { continue; }
+        if best.is_none_or(|b| psf > b) { best = Some(psf); }
+    }
+    best
 }

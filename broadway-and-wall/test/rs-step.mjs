@@ -254,14 +254,14 @@ const ALL = {
     return [nums, words];
   },
   // the firms' plans for a building's use and a lot's (plans.ts planValues: reposition, occupy and tearing down
-  // beside the income plans, and building on a lot; converting and banking land are taken off the minds, not yet
+  // beside the income plans, building on a lot and banking it; converting is taken off the minds, not yet
   // ported): every fifth lot, a building on the street's view, an outsider's and a worn one's, every living firm,
   // three askers
   planUse: (s) => {
     const nums = [], words = [], bbls = Object.keys(parcels);
     const live = (s.rivals ?? []).filter((r) => r.failedM === undefined).map((r) => {
       const m = E.mindOf(s, r);
-      const box = { ...m.box, plans: m.box.plans.filter((p) => p !== "convert" && p !== "land_bank"), land: m.box.land === "to_bank" ? "never" : m.box.land };
+      const box = { ...m.box, plans: m.box.plans.filter((p) => p !== "convert") };
       return { ...r, mind: { ...m, box } };
     });
     let j = 0;
@@ -875,6 +875,7 @@ const PREP = {
       if (rand() < 0.4) m.box.plans.push("reposition");
       if (rand() < 0.3) m.box.plans.push("occupy");
       if (rand() < 0.4) m.box.plans.push("redevelop");
+      if (rand() < 0.3) m.box.plans.push("land_bank");
       if (rand() < 0.4) m.box.land = ["never", "to_build", "to_bank"][Math.floor(rand() * 3)];
       if (rand() < 0.4) m.build = ["none", "to_sell", "to_hold", "own_use"][Math.floor(rand() * 4)];
       if (rand() < 0.3) m.edge.buildCost = 0.85 + rand() * 0.2;

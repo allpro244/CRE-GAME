@@ -4,6 +4,8 @@
 //! on a state the street's loans have not been seeded on yet.
 
 use std::collections::{HashMap, HashSet};
+use serde_json::json;
+use crate::fmt::to_locale_string;
 use crate::fmath::pow;
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::*;
@@ -13,7 +15,8 @@ use super::holderfloor as hf;
 use super::value::LandPx;
 use super::holderlife as hl;
 use super::tables as T;
-use super::{dealview, firmplans, flats, land, lots, owners, pricing, quote, rivaldebt, value};
+use super::demand::money;
+use super::{bidround, dealview, firmplans, flats, land, lots, owners, pricing, quote, rivaldebt, value, why};
 
 /// streetLoans.ts LAND_ADVANCE: the most a lender advances on a vacant lot. [S~ land loans 25-35% LTV, lender term sheets]
 const LAND_ADVANCE: f64 = 0.35;
@@ -359,4 +362,307 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let drop: Vec<String> = cash.keys().filter(|k| cf.get(k).is_none()).map(String::from).collect();
     for k in drop { cash.remove(&k); }
     s.holderCfads = Some(cf);
+}
+
+// ------------------------------------------------------------------ the month: payments, the balloon, the court
+
+/// streetLoans.ts usdK: `$1,234k`.
+fn usd_k(n: f64) -> String { format!("${}k", to_locale_string(round(n / 1000.0))) }
+
+fn put(s: &mut GameState, x: &StreetLoan) { s.streetLoans.as_mut().unwrap().set(&x.bbl, x.clone()); }
+
+/// lenders.ts reoAsk: what a desk lists a building it took back at, its mark to the thousand.
+pub fn reo_ask(mark: f64) -> f64 { max(0.0, round(mark / 1000.0) * 1000.0) }
+
+/// streetLoans.ts foreclose: the desk takes the building and sells it; what it will not fetch is its charge-off.
+pub fn foreclose(s: &mut GameState, lp: &LandPx, mut x: StreetLoan, addr: &str, rec: Option<&ParcelRecord>) {
+    let month = s.month.0;
+    let sh = share(&x);
+    let ask = reo_ask(x.value.0);
+    let loss = max(0.0, round(x.balance.0 - ask));
+    rivaldebt::charge_lender_loss(s, &x.lender, round(loss * sh), Some(loss_who(&x, "foreclosure", x.whyId.map(|v| v.0))));
+    rivaldebt::note_resolved(s, None, &mut x.dflt, x.balance.0 * sh, round(loss * sh), false);
+    let loss_why = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == x.lender).and_then(|l| l.lossWhy);
+    s.streetLoans.as_mut().unwrap().remove(&x.bbl);
+    if let Some(m) = s.streetDeedHolder.as_mut() { m.remove(&x.bbl); }
+    s.deedSalt.get_or_insert_with(JsMap::new).set(&x.bbl, JsNum(month));
+    s.lastTradeM.get_or_insert_with(JsMap::new).set(&x.bbl, JsNum(month));
+    if s.holdings.get(&x.bbl).is_none() && !s.listings.iter().any(|l| l.bbl == x.bbl) {
+        let reserve = rec.map_or(0.0, |r| hb::reo_reserve(s, lp, r, &x.bbl, &x.lender, x.balance.0, x.value.0, ask));
+        let l = json!({
+            "bbl": x.bbl, "ask": ask, "listedM": month, "expiresM": month + 12.0, "distress": true, "receiverFor": x.lender, "reason": "receiver",
+            "loanBasis": min(x.value.0, x.balance.0), "mark": round(x.value.0), "reoBook": ask, "reoLoss": loss, "reoShare": sh, "reserve": reserve,
+        });
+        let mut l: Listing = serde_json::from_value(l).expect("a receiver's listing");
+        // (set as numbers: a NaN is JSON's null, which the listing keeps as TypeScript does)
+        l.loanBasis = Some(JsNum(min(x.value.0, x.balance.0))); l.mark = Some(JsNum(round(x.value.0))); l.reserve = Some(JsNum(reserve));
+        s.listings.push(l);
+    }
+    let text = format!("{} foreclosed on {} at {}: {} owed, listed at {}{}.", x.lender, x.holder, addr, money(x.balance.0), money(ask),
+        if loss > 0.0 { format!(", a {} loss to the bank", money(loss)) } else { String::new() });
+    s.news.insert(0, NewsItem { q: JsNum(month), kind: NewsItemKind::Info, text, bbl: Some(x.bbl.clone()), why: loss_why.or(x.whyId), lease: None });
+}
+
+/// streetLoans.ts payMonth: each holder pays its debt service out of what its buildings earned, or does not;
+/// then the calendar: balloons, then the court. (The money audit's legs write nothing to the state.)
+pub fn pay_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    if s.streetLoans.is_none() { return; }
+    let econ = s.econ.clone();
+    let m = land::market_of(&econ);
+    let lp = LandPx::new(&econ, m.as_ref());
+    let mut snap = lots::TownSnap::new(s, p);
+    let mut by: Vec<(String, Vec<String>)> = Vec::new();
+    for (k, x) in s.streetLoans.as_ref().unwrap().0.iter() {
+        match by.iter_mut().find(|e| e.0 == x.holderId) { Some(e) => e.1.push(k.clone()), None => by.push((x.holderId.clone(), vec![k.clone()])) }
+    }
+    s.holderCash.get_or_insert_with(JsMap::new);
+    let idx = pricing::short_index_of(&s.econ);
+    // every holder with a book runs its account
+    let ids: Vec<String> = s.holderCfads.as_ref().map_or(Vec::new(), |c| c.keys().map(String::from).collect());
+    for id in ids { if !by.iter().any(|e| e.0 == id) { by.push((id, Vec::new())); } }
+    for (id, keys) in &by {
+        let mut loans: Vec<StreetLoan> = keys.iter().map(|k| s.streetLoans.as_ref().unwrap().get(k).unwrap().clone()).collect();
+        // floating paper floats
+        for x in loans.iter_mut() { if let Some(sp) = x.spread { x.ratePct = JsNum(fixed(max(0.05, idx + sp.0), 2)); } }
+        let svc: Vec<(f64, f64)> = loans.iter().map(|x| street_debt_service(s, x)).collect();
+        let due = svc.iter().fold(0.0, |a, d| a + d.0 + d.1);
+        let flow = s.holderCfads.as_ref().and_then(|c| c.get(id)).map(|f| (f.cfads.0, f.cap.0));
+        let mut c = s.holderCash.as_ref().unwrap().get(id).map_or(0.0, |v| v.0) + flow.map_or(0.0, |f| f.0 / 12.0) - due;
+        let mut missed = vec![false; loans.len()];
+        if c < 0.0 {
+            // stop feeding the buildings that carry themselves least, until what is not paid covers the hole
+            let cover = |j: usize| loans[j].noiYr.0 / 12.0 / max(1.0, svc[j].0 + svc[j].1);
+            let mut order: Vec<usize> = (0..loans.len()).collect();
+            order.sort_by(|&a, &b| { let d = cover(a) - cover(b); if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
+            for j in order {
+                if c >= 0.0 { break; }
+                missed[j] = true;
+                c += svc[j].0 + svc[j].1;
+            }
+        }
+        for (j, x) in loans.iter_mut().enumerate() {
+            let (interest, amort) = svc[j];
+            // a balloon not repaid is a default every month it stays unpaid
+            if x.balloonM.is_some() && !missed[j] {
+                x.arrearsMs = JsNum(x.arrearsMs.0 + 1.0);
+                x.balance = JsNum(max(0.0, round(x.balance.0 - amort)));
+                x.status = StreetLoanStatus::Default;
+                continue;
+            }
+            if missed[j] {
+                if x.arrearsMs.0 == 0.0 {
+                    let cf = flow.map_or(0.0, |f| f.0);
+                    let mut n = JsMap::new();
+                    n.set("owedMo", JsNum(round(interest + amort)));
+                    n.set("buildingNoiMo", JsNum(round(x.noiYr.0 / 12.0)));
+                    n.set("holderCfadsMo", JsNum(round(cf / 12.0)));
+                    n.set("holderDueMo", JsNum(round(due)));
+                    n.set("balance", JsNum(x.balance.0));
+                    let t = format!("{} missed its payment to {} · its buildings clear {}/mo before debt against {}/mo owed · cash gone", x.holder, x.lender, usd_k(cf / 12.0), usd_k(due));
+                    let ev = why::Ev { k: "loan.default".into(), a: Some(WhyEventA::Household), aid: Some(format!("h:{}", x.holderId)), name: Some(x.holder.clone()), bbl: Some(x.bbl.clone()), n: Some(n), t, m: None };
+                    x.whyId = Some(JsNum(why::why(s, ev, &[])));
+                }
+                x.arrearsMs = JsNum(x.arrearsMs.0 + 1.0);
+                // ninety days past due on its coupon: a default in the town's book
+                if x.arrearsMs.0 >= T::DEFAULT_DPD_M { rivaldebt::note_loan_default(s, None, &mut x.dflt); }
+                x.balance = JsNum(round(x.balance.0 + interest));   // unpaid interest is still owed
+            } else {
+                x.arrearsMs = JsNum(0.0);
+                if x.dflt == Some(true) { let ead = x.balance.0 * share(x); rivaldebt::note_resolved(s, None, &mut x.dflt, ead, 0.0, true); }
+                x.balance = JsNum(max(0.0, round(x.balance.0 - amort)));
+            }
+            let own = x.noiYr.0 / 12.0 / max(1.0, interest + amort);
+            x.status = if x.arrearsMs.0 >= 1.0 { StreetLoanStatus::Default }
+                else if x.extensions.map_or(0.0, |v| v.0) > 0.0 || (x.klass != "land" && !rivaldebt::bridge_desk(&x.lender) && own < 1.0) { StreetLoanStatus::Watch }
+                else { StreetLoanStatus::Current };
+        }
+        for x in &loans { put(s, x); }
+        let cap = max(flow.map_or(0.0, |f| f.1), 0.0);
+        s.holderCash.as_mut().unwrap().set(id, JsNum(round(max(0.0, min(c, cap)))));
+    }
+    // the calendar: balloons, then the court
+    let keys: Vec<String> = s.streetLoans.as_ref().unwrap().keys().map(String::from).collect();
+    for k in keys {
+        let Some(x) = s.streetLoans.as_ref().unwrap().get(&k).cloned() else { continue };
+        if x.balance.0 <= 0.0 { s.streetLoans.as_mut().unwrap().remove(&k); continue; }
+        if x.arrearsMs.0 >= T::NOTICE_M + T::FORECLOSE_M {
+            let rec = lots::resolve_rec(p, s, &mut snap, &x.bbl);
+            let addr = rec.as_ref().map_or(x.bbl.clone(), |r| r.address.clone());
+            foreclose(s, &lp, x, &addr, rec.as_ref());
+            continue;
+        }
+        if s.month.0 >= x.maturityM.0 { roll_balloon(s, p, &mut snap, &lp, x); }
+    }
+}
+
+/// streetLoans.ts rollBalloon: the best takeout in town, or the gap paid, or an extension, or a default.
+pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, lp: &LandPx, mut x: StreetLoan) {
+    s.holderCash.get_or_insert_with(JsMap::new);
+    let month = s.month.0;
+    let cash_of = |s: &GameState, id: &str| s.holderCash.as_ref().unwrap().get(id).map_or(0.0, |v| v.0);
+    // a loan in arrears on its coupon is nobody's takeout; one whose only default is the balloon keeps ringing round
+    if x.arrearsMs.0 == 0.0 || x.balloonM.is_some() {
+        let none: HashMap<String, f64> = HashMap::new();
+        let all = shop_offers(s, x.value.0, x.noiYr.0, x.balance.0, Some(&x.klass), None, None);
+        let held = holder_exposures(s, &x.holderId);
+        let qs: Vec<usize> = (0..all.len()).filter(|&i| {
+            let q = &all[i];
+            desk_has_room(s, q.lender, &x.holderId, min(q.principal, x.balance.0), &none, if q.lender == x.lender { x.balance.0 } else { 0.0 }, Some(&held))
+        }).collect();
+        // ...and if no desk in town can carry the whole balance, the cheapest that will write it leads a syndicate
+        let mut full = qs.iter().copied().find(|&i| all[i].principal >= x.balance.0 * 0.98);
+        let mut sh = 1.0;
+        if full.is_none() {
+            if let Some(lead) = (0..all.len()).find(|&i| all[i].principal >= x.balance.0 * 0.98) {
+                let room = room_of(s, all[lead].lender, &x.holderId, if all[lead].lender == x.lender { x.balance.0 * share(&x) } else { 0.0 }, None);
+                if room > 0.0 { full = Some(lead); sh = max(0.05, min(1.0, room / x.balance.0)); }
+            }
+        }
+        // [...qs].sort((a, b) => b.principal - a.principal)[0]: a stable sort, the most first
+        let mut by_most = qs.clone();
+        by_most.sort_by(|&a, &b| { let d = all[b].principal - all[a].principal; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
+        let most = by_most.first().copied();
+        let gap = most.map_or(f64::INFINITY, |i| x.balance.0 - all[i].principal);
+        let take = full.or(most.filter(|_| cash_of(s, &x.holderId) >= gap));
+        let regular = x.balloonM.is_none();
+        if let Some(t) = take {
+            let take = all[t];
+            if full.is_none() {
+                let c = round(cash_of(s, &x.holderId) - gap);
+                s.holderCash.as_mut().unwrap().set(&x.holderId, JsNum(c));
+                x.balance = JsNum(round(x.balance.0 - gap));
+                put(s, &x);
+            }
+            // the renewing desk is held to the runner-up's term sheet
+            let klass_el = if x.klass == "land" { None } else { Some(x.klass.as_str()) };
+            let qc: Vec<quote::Contest> = qs.iter().map(|&i| all[i].contest()).collect();
+            let rate = quote::matched_rate(s, &take.contest(), &qc, x.balance.0, x.value.0, klass_el);
+            let won = quote::Contest { rate_pct: rate, ..take.contest() };
+            quote::note_competition(s, &won, &qc, x.balance.0, x.value.0, klass_el);
+            // (a national desk this borrower could not use for want of room)
+            let shut: Vec<quote::Contest> = (0..all.len()).filter(|i| !qs.contains(i) && T::get(T::LENDER_PARENT, all[*i].lender).is_some()).map(|i| {
+                let q = all[i];
+                quote::Contest { room: Some(room_of(s, q.lender, &x.holderId, if q.lender == x.lender { x.balance.0 } else { 0.0 }, None)), ..q.contest() }
+            }).collect();
+            quote::note_shut_out(s, take.lender, rate, &shut, x.balance.0);
+            let pr = quote::product_by_id(take.product);
+            x.lender = take.lender.to_string(); x.product = take.product.to_string(); x.ratePct = JsNum(rate);
+            if x.dflt == Some(true) { let ead = x.balance.0 * share(&x); rivaldebt::note_resolved(s, None, &mut x.dflt, ead, 0.0, true); }
+            rivaldebt::note_loan_closed(s, None, take.term_m);
+            x.originM = JsNum(month); x.maturityM = JsNum(month + take.term_m); x.extensions = Some(JsNum(0.0));
+            x.arrearsMs = JsNum(0.0); x.balloonM = None;
+            x.share = if sh < 1.0 { Some(JsNum(fixed(sh, 4))) } else { None };
+            x.spread = if pr.is_some_and(|p| p.floating) { Some(JsNum(fixed(rate - pricing::short_index_of(&s.econ), 2))) } else { None };
+            x.status = StreetLoanStatus::Current;
+            put(s, &x);
+            // and an owner that levers re-levers at renewal
+            if full.is_some() && regular { cash_out_at_renewal(s, p, snap, &x.bbl); }
+            return;
+        }
+        // a desk extends paper whose building still pays its coupon, twice, a year at a time, at its own price today
+        let coupon = x.balance.0 * x.ratePct.0 / 100.0;
+        if x.balloonM.is_none() && x.noiYr.0 >= coupon && x.extensions.map_or(0.0, |v| v.0) < 2.0 {
+            x.extensions = Some(JsNum(x.extensions.map_or(0.0, |v| v.0) + 1.0));
+            x.maturityM = JsNum(month + 12.0);
+            let pr = quote::product_by_id(&x.product);
+            let ltv_now = if x.value.0 != 0.0 && !x.value.0.is_nan() && x.value.0 > 0.0 { Some(x.balance.0 / x.value.0) } else { None };
+            let land_k = x.klass == "land";
+            let spr = match &pr {
+                Some(pp) => quote::product_spread(s, pp, ltv_now, if land_k { None } else { Some(x.klass.as_str()) }),
+                None => pricing::live_spread(&pricing::desk_px_of(s, &x.lender), if land_k { "land" } else { "income" }, None),
+            };
+            if pr.is_some_and(|p| p.floating) { x.spread = Some(JsNum(fixed(spr, 2))); } else { x.ratePct = JsNum(pricing::bank_rate_pct(s.econ.indexRate.0, spr, 0.0, 0.0, 0.0)); }
+            x.status = StreetLoanStatus::Watch;
+            put(s, &x);
+            return;
+        }
+    }
+    // no takeout, no extension: the balloon is not paid, and the clock starts
+    if x.balloonM.is_none() {
+        x.balloonM = Some(JsNum(month)); x.arrearsMs = JsNum(max(1.0, x.arrearsMs.0));
+        let most = quote::desk_quotes(s, x.value.0, x.noiYr.0, Some(&x.klass), None, None).iter().fold(0.0, |a, q| max(a, q.principal));
+        let hc = cash_of(s, &x.holderId);
+        let mut n = JsMap::new();
+        n.set("balance", JsNum(x.balance.0));
+        n.set("bestTakeout", JsNum(round(most)));
+        n.set("value", JsNum(x.value.0));
+        n.set("noiYr", JsNum(x.noiYr.0));
+        n.set("holderCash", JsNum(round(hc)));
+        let t = format!("{}'s balloon with {} came due unpaid · owes {} · the most any desk will lend on it is {} · building worth {}", x.holder, x.lender, usd_k(x.balance.0), usd_k(most), usd_k(x.value.0));
+        let ev = why::Ev { k: "loan.default".into(), a: Some(WhyEventA::Household), aid: Some(format!("h:{}", x.holderId)), name: Some(x.holder.clone()), bbl: Some(x.bbl.clone()), n: Some(n), t, m: None };
+        x.whyId = Some(JsNum(why::why(s, ev, &[])));
+        // an owner with equity sells: it lists at what its broker hears the street would pay today
+        if let Some(rec) = lots::resolve_rec(p, s, snap, &x.bbl) {
+            if s.holdings.get(&x.bbl).is_none() && !s.listings.iter().any(|l| l.bbl == x.bbl) {
+                let mk = land::market_of(&s.econ);
+                let lot = mk.as_ref().and_then(|mk| firmplans::lot_of(s, &rec, mk));
+                let cell = std::cell::RefCell::new(lots::TownSnap::new(s, p));
+                let recs = |b: &str| lots::resolve_rec(p, s, &mut cell.borrow_mut(), b);
+                let heard = bidround::forced_sale_ask(s, lp, &recs, &rec, &x.bbl, x.value.0, lot.as_ref());
+                if heard - firmplans::street_sale_cost(heard, s) > x.balance.0 {
+                    let building = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
+                    let noi_pre = if building { dealview::deal_view(s, lp, &rec, &x.bbl, x.value.0, None, None, false, false, false, false).map(|v| v.noi_pre) } else { None };
+                    let reserve = round(hb::default_floor(s, Some(x.ratePct.0), &rec, x.value.0, noi_pre) / 1000.0) * 1000.0;
+                    let ask = round(heard / 1000.0) * 1000.0;
+                    let l = json!({ "bbl": x.bbl, "ask": max(ask, reserve), "listedM": month, "expiresM": month + T::NOTICE_M + T::FORECLOSE_M, "distress": true, "reserve": reserve });
+                    let mut l: Listing = serde_json::from_value(l).expect("a balloon sale's listing");
+                    l.ask = JsNum(max(ask, reserve)); l.reserve = Some(JsNum(reserve));
+                    s.listings.push(l);
+                }
+            }
+        }
+    }
+    x.status = StreetLoanStatus::Default;
+    x.maturityM = JsNum(month + 1.0);
+    put(s, &x);
+}
+
+/// streetLoans.ts cashOutAtRenewal: a holder re-levers at renewal by the firms' rule, when leverage pays for the table.
+pub fn cash_out_at_renewal(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) {
+    let x = s.streetLoans.as_ref().unwrap().get(bbl).unwrap().clone();
+    if x.klass == "land" || !(x.value.0 > 0.0) || x.share.is_some() { return; }
+    let Some(h) = owners::holder_of(s, p, snap, &x.bbl) else { return };
+    if h.id != x.holderId || h.kind == SellerKind::Lender || hl::estate_death_m(s, &h).is_some() { return; }
+    let aim = hl::holder_mind(s, &h).ltv_target;
+    let Some(q) = quote::desk_quotes(s, x.value.0, x.noiYr.0, Some(&x.klass), None, None).into_iter().find(|c| c.lender == x.lender && c.product == x.product) else { return };
+    let take = round(min(aim * x.value.0, q.principal) - x.balance.0);
+    if !(take > 0.0) { return; }
+    let term_y = max(0.0, x.maturityM.0 - s.month.0) / 12.0;
+    let spread = x.noiYr.0 / x.value.0 - x.ratePct.0 / 100.0;
+    let cost = rivaldebt::product_cost(Some(&x.product), take, x.balance.0 + take);
+    if !(spread > 0.0) || spread * take * term_y <= cost { return; }
+    if !desk_has_room(s, &x.lender, &x.holderId, x.balance.0 + take, &HashMap::new(), x.balance.0, None) { return; }
+    let cash = s.holderCash.get_or_insert_with(JsMap::new);
+    let was = cash.get(&x.holderId).map_or(0.0, |v| v.0);
+    cash.set(&x.holderId, JsNum(round(was + take - cost)));
+    s.streetLoans.as_mut().unwrap().get_mut(bbl).unwrap().balance = JsNum(x.balance.0 + take);
+}
+
+/// streetLoans.ts retireFoldedLoans: a lot folded into a site was sold into it; its owner's note is paid off at its last mark.
+pub fn retire_folded_loans(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    if s.streetLoans.is_none() || s.merged.is_none() { return; }
+    let econ = s.econ.clone();
+    let m = land::market_of(&econ);
+    let lp = LandPx::new(&econ, m.as_ref());
+    let mut snap = lots::TownSnap::new(s, p);
+    let keys: Vec<String> = s.streetLoans.as_ref().unwrap().keys().map(String::from).collect();
+    for bbl in keys {
+        if !s.merged.as_ref().unwrap().get(&bbl).is_some_and(|v| !v.is_empty()) { continue; }
+        let Some(x) = s.streetLoans.as_ref().unwrap().get(&bbl).cloned() else { continue };
+        match s.streetDeedHolder.as_ref().and_then(|m| m.get(&bbl)).cloned() {
+            Some(id) => {
+                let px = s.streetDeedValue.as_ref().and_then(|m| m.get(&bbl)).map_or(x.value.0, |v| v.0);
+                owner_closes(s, p, &mut snap, &lp, &id, Some(x), &bbl, px);
+            }
+            None => { let v = x.value.0; retire(s, &x, v); }
+        }
+    }
+}
+
+/// streetLoans.ts tickStreetLoans: lots folded into sites retired, the register read each quarter, the month paid.
+pub fn tick_street_loans(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    if s.lenders.as_ref().is_none_or(|l| l.is_empty()) { return; }
+    retire_folded_loans(s, p);
+    if s.streetLoans.is_none() || s.month.0 % 3.0 == 0.0 { read_holders(s, p); }
+    pay_month(s, p);
 }

@@ -1117,6 +1117,36 @@ the month much. So:
     (merged, a stray record), a desk's receiver listing, notes in default,
     values to re-read, and accounts to open and close.
 
+- **The street's month** (step `tickStreetLoans`, a mover).
+  - `streetloans.rs` adds:
+    - `pay_month` (streetLoans.ts payMonth): floaters repriced, each
+      holder's account paid or short, missed coupons accrued, and the cause
+      ledger's first miss;
+    - `roll_balloon` (rollBalloon): the best takeout, a syndicate, the gap
+      paid, an extension, or a default listed at its broker's ask;
+    - `cash_out_at_renewal`;
+    - `foreclose`: the desk's charge-off, the receiver's listing and the news;
+    - `retire_folded_loans`;
+    - `tick_street_loans`, the whole month.
+  - TS mutates a loan in place while it reads the register (a desk's
+    exposure to the holder). The Rust works on a copy, so it writes the copy
+    back before each such read.
+  - **A TypeScript fault found here and fixed first (#1237).** The land
+    memo was keyed without `econ.deskPx`. A land price read before the
+    month's tickLenders (readHolders, each quarter) was served to every read
+    after it at last month's desk prices.
+  - On jittered states only, a new listing's reserve can be NaN in both
+    engines (JSON null). The Rust sets it as a number so the null survives.
+  - 24 replays match on two seeds, and 156 more on a third through month 12
+    with readHolders and streetShopAll. The jitter covers balloons due
+    (renewed, paid down, extended, syndicated, or unpaid and listed),
+    coupons missed by holders out of cash, notes ripe for the court,
+    floaters, defaults curing, and lots folded into sites. RS_COVER counts
+    the foreclosures.
+  - Still in TypeScript from streetLoans.ts: the opening book, and the
+    closings other subsystems call (ownerSells, assumeStreetNotes,
+    holderBorrow, maturityReviews). They port with their callers.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is
@@ -1157,7 +1187,7 @@ Rust):
 | evaluation order | 1 | `a += x - y + z` is `a + (x - y + z)` |
 | serialisation | 1 | JSON.stringify writes -0 as 0 |
 | harness | 1 | JSON's null is 0 in JavaScript arithmetic and NaN in Rust's, so a PREP never writes null |
-| TypeScript faults found, fixed in TypeScript first | 3 | the land price's memo keyed without the class and floor area (#1208); a firm priced on the player's credit record (#1211); the land banker's memos keyed on less than they read (#1220) |
+| TypeScript faults found, fixed in TypeScript first | 5 | the land price's memo keyed without the class and floor area (#1208); a firm priced on the player's credit record (#1211); the land banker's memos keyed on less than they read (#1220); a private holder's life memo stale across generations and colliding ids (#1229); the land memo keyed without the desks' published prices (#1237) |
 | findings kept, not fixed | 1 | streetReturn's memo key does not move when another firm's record closes in the same month |
 
 That is about one fix per 4,000 lines, none of them a game rule. Exactness

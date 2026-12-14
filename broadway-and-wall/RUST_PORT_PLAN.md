@@ -1330,6 +1330,23 @@ the month much. So:
   the caps, the floor). A letter with no use on a building of nothing but flats reads the building's blend.
   The tenant never walks on the desk's counter (it is never best-and-final), so that branch is not reached.
 
+- **The credit line's month** (step `tickLoc`; `engine-rs/src/month/loc.rs`): tickLoc with
+  monthlyDebtService and sweepLocIdleCash. The bank's annual review (and a save reviewed on net worth,
+  migrated), the line pinned to its bank and released, interest, the shortfall drawn, idle cash swept, an
+  over-advance paid back from cash above next month's debt service, cleared, or charged the default margin
+  after a quarter. The PREP sets the line just over its own limit (credit.ts locLimit on the copy).
+- **The player's loans, but the balloon** (step `tickLoanAll`: tickLoan on every deed as sim.ts calls it, with
+  the deed's last booked month as its cash flow; `engine-rs/src/month/playerloans.rs`): a filed loan's default
+  interest (senior or junior), the floating coupon through its cap and off either index, the payment re-cut,
+  the lender's appraisal (reappraise), the quarter-end coverage test and the LTV test, the equity cure from cash
+  (equityCureNeed; uncurable with no income, switched off, no cash), the sweep, the workout desk after two years
+  of breach, arrears and their file (workout.ts openWorkout), crumbs, the mezz's coupon, arrears, file and
+  balloon (retired or filed), and a mezz with no senior. A `LOAN_PRODUCT_ROWS` table carries productById over
+  the internal products (lender, ltvMaintenance). Every branch was counted on the replays with temporary
+  counters. The senior's balloon (the renewal ladder) panics as not ported: the next slice.
+  TRAP: tickLoan mutates the deed's loan in place while fundableNow walks the book (lineBase reads every
+  balance), so the Rust writes through `s.holdings` at each step rather than on a copy.
+
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its
   balloons, its squeeze and its reviews.

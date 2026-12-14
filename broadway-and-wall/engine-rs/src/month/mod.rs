@@ -8,6 +8,9 @@ pub mod appr;
 pub mod contractors;
 pub mod cityjobs;
 pub mod citygov;
+pub mod planning;
+pub mod devdesk;
+pub mod devmonth;
 pub mod econ;
 pub mod economy;
 pub mod bands;
@@ -85,7 +88,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "tickMaturities", "rivalPayout", "rivalStress", "deadFirms", "assetManagement", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "sellerAll", "negotiationAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "signAll", "respondAll", "firmDrawsAll", "locCtxAll", "readHolders", "tickStreetLoans", "tickStreetRolls", "tickHouseholdRegister"];
+pub const STEPS: &[&str] = &[];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -97,6 +100,27 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "clawbackSlippedDeliveries" => supply::clawback_slipped_deliveries(s),
         "fundJobs" => cityjobs::fund_jobs(s),
         "tickCityGov" => citygov::tick_city_gov(s),
+        "tickPlanning" => planning::tick_planning(s),
+        // dev.ts tickDevelopments, with every job due this month moved to the next (delivery is not ported yet), on both sides
+        "tickDevelopmentsUndelivered" => {
+            let m = s.month.0;
+            for (_, d) in s.developments.0.iter_mut() { if d.deliverM.0 <= m { d.deliverM = crate::state::JsNum(m + 1.0); } }
+            devmonth::tick_developments(s);
+        }
+        // not a step: every desk's construction quote on a grid of jobs (dev.ts constructionQuotes), and reserveFor
+        "constructionQuotesAll" => {
+            let mixes: [&[(&str, f64)]; 4] = [&[("office", 1.0)], &[("multifamily", 1.0)], &[("retail", 0.3), ("multifamily", 0.7)], &[("industrial", 1.0)]];
+            let mut out: Vec<(f64, f64, f64, bool, Option<String>)> = Vec::new();
+            for mx in mixes {
+                let mut m = crate::state::JsMap::new();
+                for (k, v) in mx { m.set(k, crate::state::JsNum(*v)); }
+                for cost in [0.0, 5e6, 4e7, 3e8] {
+                    for q in devdesk::construction_quotes(s, &m, cost) { out.push((q.rate_pct, q.ltc_max, q.points, q.open, q.why)); }
+                }
+            }
+            for (c, r, mo) in [(1e7, 7.5, 18.0), (4e7, 9.0, 30.0)] { out.push((devdesk::reserve_for(c, r, mo), 0.0, 0.0, false, None)); }
+            return ret(&out);
+        }
         "tickContractors" => return ret(&contractors::tick_contractors(s)),
         // bands.ts tickBands for each class, as market.ts runs it (with the month), and without it (its read of last month's comps only)
         "tickBands" => { let m = s.month.0; for k in appr::BUILT_CLASSES { bands::tick_bands(&mut s.econ, k, Some(m)) } }

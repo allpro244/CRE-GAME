@@ -602,6 +602,118 @@ room (seed 0: 6.6 / 6.3 / 4.3% against 5.0 / 3.9 / 5.0%). After that the
 town is where it was (years 4-8: 2.8% and 2.9% vacant; rent index at year 8:
 1.106 and 1.242, against 1.085 and 1.199).
 
+### Step 2: the renter's choice (TypeScript and Rust, 2026-12-14)
+
+**What landed** (`households.ts` seekers loop; `streetRolls.ts` tour weight
+and `priceFlats`; mirrored in `engine-rs/src/month/households.rs` and
+`flats.rs`):
+- `searchCap` and the card cut `alt = min(budget, mktUnit * searchCap)` are
+  gone.
+- Each household values each block for itself (`flatValue`): its pull to the
+  island (the mainland's rent and `islandPull`, less the move), scaled by the
+  block's market rent over the typical flat's. A household that spends more
+  on its home than the average renter (income^0.5 against the town's mean,
+  `HOUSING_INC_ELAST` [S~]) values a dear building or address more, and minds
+  a dollar of rent less. That gives the premium, middle and value pools as
+  an output of income. Building and address enter through the block's own
+  market rent per foot, which the market already prices from the building
+  score and the lot.
+- A taste per household per block, `gumbel(hash01(id:household:block))`, at
+  the scale derived as office's (`MF_TASTE = (S/(S+1))/ε`, ε = 13 from a
+  month on market) times the household's income term. Nothing is drawn.
+- A household gets `NOTICE_M` looks, each a fresh shortlist. It signs the
+  best flat it can have (room, and the landlord's `SCREEN`) when that beats
+  its reservation: the logsum value of the looks it has left (`EULER`, no
+  constant). It has no search-cost term: the month's cost had no source.
+- A block's draw on movers loses its building-score term; the score now
+  works through each household's valuation.
+- The landlords' pricing (P6, pulled forward from step 5): see below.
+
+**Not yet** (kept for steps 2b/4): each earner's commute from the block, the
+flat's size against the household, and a block's own months dark as
+evidence for its landlord (see below).
+
+**The ask sweep** (as step 0; occupancy at months 12 / 24 / 36):
+
+| ask | seed 0 before | seed 0 now | seed 1 before | seed 1 now |
+|---|---|---|---|---|
+| −10% | 100 / 100 / 100 | 91 / 100 / 100 | 100 / 100 / 100 | 100 / 100 / 100 |
+| 0% | 100 / 100 / 100 | 100 / 100 / 100 | 100 / 100 / 100 | 100 / 78 / 100 |
+| +5% | 100 / 100 / 100 | 100 / 100 / 100 | 87 / 100 / 100 | 100 / 100 / 100 |
+| +10% | 83 / 67 / 33 | 83 / 83 / 83 | 62 / 37 / 25 | 100 / 100 / 100 |
+| +15% | 62 / 38 / 23 | 100 / 92 / 100 | 40 / 30 / 10 | 100 / 100 / 75 |
+| +20% | 64 / 55 / 45 | 91 / 64 / 100 | 100 / 75 / 50 | 100 / 86 / 71 |
+
+The wall is gone. At +15 and +20% the households who tour now include some
+who sign (seed 1, month 36, +20%: 84 toured, none signed that month; it
+stood 71% let). The town at the market is no longer let at once: it ran
+2.4-11% empty.
+
+**Who lives where** (year 8, island renters by income fifth):
+
+| fifth | seed 0 rent/mo | building score | seed 1 rent/mo | building score |
+|---|---|---|---|---|
+| 1 | $1,543 (was $1,144) | 53.4 (54.9) | $3,357 (was $2,972) | 48.0 |
+| 3 | $1,807 (was $1,307) | 56.5 (59.0) | $4,132 (was $3,599) | 51.6 |
+| 5 | $2,140 (was $1,338) | 63.2 (60.3) | $5,131 (was $3,783) | 56.5 |
+
+Rent now rises with income: the top fifth pays 39% (seed 0) and 53% (seed 1)
+more than the bottom, against 17% and 27% before. Households now sort by
+building, 10 points apart from bottom to top (it was 5 points). The bottom
+fifth's 76-84% of income is sitting tenants whose pay fell after they
+signed. They are not screened again, and step 3's own-money decision is
+where that belongs.
+
+**The town** (years 4-8): vacancy 5.3% and 5.7% (was 2.8% and 3.0%); lease
+ends that moved 25.0% and 25.4% (was 23.8% and 24.1%); turnover 32.7% and
+34.2% (was 32.2% and 32.8%). The month's cost was no higher (1.2-1.4 s
+against 1.8-1.9 s on a busier machine). Renewal and turnover hardly moved,
+because steps 3-4 make those decisions.
+
+**The landlords' pricing, and the cycle still open.** With households
+valuing blocks for themselves, the old rule (jump to the ask that would
+have earned most on last month's cards) swung the index 10% either side of
+the mainland's rents on a two-year cycle. Read off each block's own cards,
+the months to let ran long and asks fell 14% in three years at 3% vacancy.
+`priceFlats` now uses the office rule (`darkCostStep`): the town's clock (a
+flat's whole time empty, from last month's empty flats over the last six
+months' lettings, the make-ready month included) read at the block's own
+ask (ε), stepping ln((Mbest + R)/M)/ε toward the best time on the market.
+Two faults were found and fixed on the way:
+- A block's months dark counted from the month it first had a flat empty.
+  A big block nearly always has one, so the count ran for years and every
+  big block cut each month: the index fell to 0.12 in four years at 3%
+  vacancy (seed 1).
+- The clock read as time on the market alone fell to days in a tight town,
+  and every landlord raised a fifth in a month together.
+
+Even so, the index still cycles. A month moves it 5% at most, but it runs
+from 0.9x to 2.0x its start (seed 0, eight years: 1.50, 1.58, 1.40, 2.03,
+1.19 at years 4-8, with pay at 1.20-1.57) on a cycle of about 28 months,
+with vacancy 2-11%. The window of lettings (1, 2 or 6 months) makes no
+difference, and neither does the old card rule, which cycled as much. The
+cause is a lag. Each landlord's ask is relative to the town's, so when
+every landlord raises in a tight town the town's level climbs, and renters
+answer a dear town only at their lease ends, so vacancy shows a rise up to
+a year late. Before this step the town was smooth only because `searchCap`
+held every renter to 8% over the going rent: a rail.
+
+The fix is the renters' side, in the order already planned:
+- **Step 3:** seekers who give notice and stay in the pool. Landlords then
+  see the flats coming free two months ahead, rather than an average.
+- **Step 4:** renewals weighed against the street. A dear block loses its
+  sitting tenants to cheaper blocks on the island at every lease end, not
+  only to the mainland.
+- **Then** each block's own months dark comes back as evidence.
+
+Step 7's whole-town check reads the cycle's amplitude after each of these
+steps.
+
+**Checks:** Rust replays 28 of 28 (seed 550991, 6 months, fuzz 3) and 45 of
+45 (seed 7919, 14 months, fuzz 2); tsc; `mechanism --check` (coins 10,
+draws 139, unsourced 196, ledger 4: no count rose); rng discipline;
+rng-audit; engine-rs pkg; playable rebuilt.
+
 ## The final order (plan of record, 2026-12-14)
 
 Every point the owner and this file agreed on, by PR. Each engine PR also

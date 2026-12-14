@@ -437,6 +437,41 @@ fn budget_of(r: &Reg, a: &Cols, i: usize, x: &X, mv: f64) -> Option<f64> {
     if !(inc > 0.0) { return Some(0.0); }
     Some(min(max(1.0, r.mainRent.0) * exp(island_pull(r, a, i, x) - mv), (SCREEN * inc) / 12.0))
 }
+// ---------------------------------------------------------------- what a flat is worth to a household (households.ts, FLATS_SEARCH_PLAN.md step 2)
+const HOUSING_INC_ELAST: f64 = 0.5;
+const MF_MONTHS_ON_MARKET: f64 = 1.0;
+const MF_EPS: f64 = 1.0 + LEASE_M / MF_MONTHS_ON_MARKET;
+const MF_BEST_M: f64 = LEASE_M / (MF_EPS - 1.0);
+const MF_TASTE: f64 = (SHORTLIST as f64 / (SHORTLIST as f64 + 1.0)) / MF_EPS;
+const EULER: f64 = 0.5772156649015329;
+struct FlatValueCtx { y_ref: f64, y_bar: f64, ln_m: f64, ln_p: f64 }
+fn flat_value_ctx(r: &Reg, a: &Cols, x: &X, list: &[Block], by_hh: bool) -> FlatValueCtx {
+    let y_ref = max(1.0, median_income(x));
+    let (mut ys, mut yw) = (0.0, 0.0);
+    for i in 0..n_of(r) { if a.ten.get(i) == TEN_RENT { ys += a.wt.get(i) * pow(max(0.0, verified_pay(a, i)) / y_ref, HOUSING_INC_ELAST); yw += a.wt.get(i); } }
+    let (mut w, mut mu, mut ps) = (0.0, 0.0, 0.0);
+    for b in list {
+        if !(by_hh && (b.street || b.mine)) { continue; }
+        let cap = b.cap_u.unwrap_or(0.0);
+        let mkt = b.let_ / b.rel.unwrap_or(1.0);
+        if !(cap > 0.0) || !(mkt > 0.0) || !(b.unit_sf > 0.0) { continue; }
+        w += cap; mu += cap * log(mkt); ps += cap * log(mkt / b.unit_sf);
+    }
+    FlatValueCtx { y_ref, y_bar: if yw > 0.0 && ys > 0.0 { ys / yw } else { 1.0 }, ln_m: if w > 0.0 { mu / w } else { 0.0 }, ln_p: if w > 0.0 { ps / w } else { 0.0 } }
+}
+struct HouseholdView { ln_pull: f64, kq: f64, sig: f64, screen: f64 }
+fn household_view(r: &Reg, a: &Cols, i: usize, x: &X, v: &FlatValueCtx, mv: f64) -> HouseholdView {
+    let pay = verified_pay(a, i);
+    let y = pow(max(0.0, pay) / v.y_ref, HOUSING_INC_ELAST) / v.y_bar;
+    HouseholdView { ln_pull: log(max(1.0, r.mainRent.0)) + island_pull(r, a, i, x) - mv, kq: y - 1.0, sig: MF_TASTE * y, screen: (SCREEN * pay) / 12.0 }
+}
+fn flat_value(hv: &HouseholdView, let_: f64, rel: f64, unit_sf: f64, v: &FlatValueCtx) -> f64 {
+    let mkt = let_ / rel;
+    hv.ln_pull - v.ln_m + hv.kq * (log(mkt / unit_sf) - v.ln_p) - log(rel)
+}
+fn taste_of(id: f64, h: f64, block_idx: usize) -> f64 {
+    super::tenantmkt::gumbel(super::demand::hash01(&format!("fl:{}:{}:{}", number_to_string(id), number_to_string(h), block_idx)))
+}
 fn lend_pay(a: &Cols, i: usize) -> f64 {
     let k = |e: f64| is_working(e) || e == EMP_RETIRED;
     (if k(a.emp1.get(i)) { a.wage1.get(i) } else { 0.0 }) + (if k(a.emp2.get(i)) { a.wage2.get(i) } else { 0.0 })
@@ -1944,8 +1979,8 @@ fn held_flats_door(s: &GameState, rec: &ParcelRecord, h: &Holding, cap: f64) -> 
     let px = if h.flatsPricing == Some(HoldingFlatsPricing::Office) { h.flats.as_ref().and_then(|f| opt(f.px)) } else { None };
     let ask = holding::flats_mark_psf(rec, e, &holding::HoldView::of(h)) * match px { Some(p) if p.is_finite() => exp(p), _ => 1.0 };
     let stale = flats::stale_discount(match h.flats.as_ref().and_then(|f| opt(f.vac)) { None => 0.0, Some(v) => s.month.0 - v });
-    let sc = rent::overall_score(rec, e, Some("multifamily"), ci);
-    let w = exp((sc - 55.0) / 25.0) * pow(1.0 / stale, 2.0);
+    // (no score term since 2026-12-14: households value the block themselves, `flat_value`)
+    let w = pow(1.0 / stale, 2.0);
     let lim = if h.leasingHold == Some(true) { 0.0 } else { cap };
     (w, lim, ask, mkt)
 }
@@ -2007,7 +2042,7 @@ trait Roll { fn cq(&mut self) -> &mut Option<Vec<FlatRollCqItem>>; fn px(&mut se
 impl Roll for FlatRoll { fn cq(&mut self) -> &mut Option<Vec<FlatRollCqItem>> { &mut self.cq } fn px(&mut self) -> &mut Option<JsNum> { &mut self.px } fn fm(&mut self) -> &mut Option<JsNum> { &mut self.fm } fn ld(&mut self) -> &mut Option<JsNum> { &mut self.ld } }
 impl Roll for HoldingFlats { fn cq(&mut self) -> &mut Option<Vec<FlatRollCqItem>> { &mut self.cq } fn px(&mut self) -> &mut Option<JsNum> { &mut self.px } fn fm(&mut self) -> &mut Option<JsNum> { &mut self.fm } fn ld(&mut self) -> &mut Option<JsNum> { &mut self.ld } }
 fn wait_m(free: f64, k: f64) -> f64 { (free + 1.0) / (2.0 * k) }
-fn price_flats(roll: &mut impl Roll, cards: Option<&Vec<f64>>, free: f64, comp: Option<f64>, idx_now: f64) {
+fn price_flats(roll: &mut impl Roll, cards: Option<&Vec<f64>>, free: f64, comp: Option<f64>, idx_now: f64, clock: Option<f64>, ready_m: f64) {
     let mut now: Vec<f64> = cards.map_or(Vec::new(), |c| c.clone());
     now.sort_by(|p, q| js_cmp(q - p));
     let cq = roll.cq().clone().unwrap_or_default();
@@ -2027,25 +2062,25 @@ fn price_flats(roll: &mut impl Roll, cards: Option<&Vec<f64>>, free: f64, comp: 
         v[l.saturating_sub(keep)..].to_vec()
     } else { hist.clone() };
     *roll.cq() = if new_cq.is_empty() { None } else { Some(new_cq) };
+    let px0 = match *roll.px() { Some(v) if v.0.is_finite() => v.0, _ => comp.unwrap_or(0.0) };
+    let priced = free > 0.0 && clock.is_some();
+    if priced {
+        // streetRolls.ts `priceFlats`: a flat's whole time empty, at its own ask, toward the best months on the market plus the make-ready
+        let post = match clock { Some(c) => ready_m + max(0.0, c - ready_m) * exp(MF_EPS * px0), None => 0.0 };
+        *roll.px() = Some(JsNum(fixed(if post > 0.0 { px0 + log((MF_BEST_M + ready_m) / post) / MF_EPS } else { px0 }, 5)));
+    } else if free > 0.0 && !pts.is_empty() { *roll.px() = Some(JsNum(fixed(px0, 5))); }
     if !pts.is_empty() && free > 0.0 {
-        pts.sort_by(|p, q| js_cmp(q.0 - p.0));
         let months = 1.0 + hist.len() as f64;
-        let (mut W, mut best, mut bx) = (0.0, f64::NEG_INFINITY, pts[pts.len() - 1].0);
-        for p in &pts {
-            W += p.1;
-            let v = exp(p.0) * (LEASE_M - wait_m(free, W / months));
-            if v > best { best = v; bx = p.0; }
-        }
-        if !(best > 0.0) { bx = pts[pts.len() - 1].0; }
-        *roll.px() = Some(JsNum(fixed(bx, 5)));
+        let bx = roll.px().map_or(0.0, |v| v.0);
         let mut Wb = 0.0;
-        for p in &pts { if p.0 < bx { break; } Wb += p.1; }
+        for p in &pts { if p.0 >= bx - 1e-4 { Wb += p.1; } }
         *roll.fm() = Some(JsNum(fixed(min(LEASE_M, wait_m(free, max(1e-9, Wb / months))), 2)));
         *roll.ld() = Some(JsNum(now.len() as f64));
         return;
     }
     *roll.ld() = Some(JsNum(0.0));
     *roll.fm() = Some(JsNum(0.0));
+    if priced { return; }
     if let Some(c) = comp { *roll.px() = Some(JsNum(fixed(c, 5))); }
 }
 fn flat_wait_at(roll: &mut impl Roll, free: f64, x: f64, idx_now: f64) -> f64 {
@@ -2103,11 +2138,18 @@ fn write_rolls(mo: &Mo, s: &mut GameState, r: &Reg, a: &Cols, B: &Blocks, seek_w
     let comp = flat_comps(s, m);
     let idx_now = s.econ.rentIdx.get("multifamily").map_or(1.0, |v| v.0);
     let door = |idx: usize| mo.doors.as_ref().and_then(|d| d.1.get(&idx));
+    // the town's clock (households.ts `writeRolls`): a flat's whole time empty, over the months of lettings it has
+    let (mut new_sf, mut first) = (0.0, m);
+    if let Some(list) = s.econ.deals.as_ref().and_then(|d| d.get("multifamily")) {
+        for d in list { if !truthy(or(d.r, 0.0)) && d.m.0 > m - 6.0 { new_sf += d.sf.0; first = min(first, d.m.0); } }
+    }
+    let seen = m - first + 1.0;
+    let clock = match s.econ.flatSpace.as_ref() { Some(fs) if fs.cap.0 > 0.0 && new_sf > 0.0 => Some((fs.cap.0 - fs.r#let.0) / (new_sf / seen)), _ => None };
     for b in &street {
         let bbl = &r.blocks[b.idx];
         let Some(roll) = s.econ.flatRolls.as_mut().and_then(|f| f.get_mut(bbl)) else { continue };
         let d = door(b.idx);
-        price_flats(roll, d.map(|d| &d.x), d.map_or(0.0, |d| d.u), comp, idx_now);
+        price_flats(roll, d.map(|d| &d.x), d.map_or(0.0, |d| d.u), comp, idx_now, clock, MAKE_READY_M);
         let l = leases(b.idx);
         roll.occ = JsNum(l.iter().fold(0.0, |t, x| t + x.sf.0));
         roll.l = Some(l);
@@ -2130,7 +2172,7 @@ fn write_rolls(mo: &Mo, s: &mut GameState, r: &Reg, a: &Cols, B: &Blocks, seek_w
             occ: JsNum(occ_sf), vac: prev.and_then(|p| p.vac), l: Some(l), mkt: None, w: None, lim: None, ask: None, px: None, ld: None,
             cq: prev.and_then(|p| p.cq.clone()), fm: None, m: JsNum(m), at: JsNum(0.0), r#in: JsNum(b.ins.unwrap_or(0.0)), out: JsNum(outs), yes: JsNum(0.0),
         };
-        price_flats(&mut f, d.map(|d| &d.x), d.map_or(0.0, |d| d.u), comp, idx_now);
+        price_flats(&mut f, d.map(|d| &d.x), d.map_or(0.0, |d| d.u), comp, idx_now, clock, MAKE_READY_M);
         let rel = log(max(1e-6, b.rel.unwrap_or(1.0)));
         f.ld = Some(JsNum(d.map_or(0.0, |d| d.x.len() as f64)));
         if let Some(d) = d { for x in &d.x { if *x >= rel - 1e-9 { f.yes = JsNum(f.yes.0 + 1.0); } } }
@@ -2733,46 +2775,81 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         }
         for &c in &resid_movers { seekers.push((c, 1.0)); }
         shuffle(&mut mo.R, &mut seekers);
-        let going_rel = exp(flat_comps(s, m).unwrap_or(0.0));
-        let search_cap = going_rel * (1.0 + 1.0 / LEASE_M);
+        let V = flat_value_ctx(&r, &a, &mo.x, &B.list, by_hh);
         for (c, n) in seekers {
             let within = a.ten.get(c) == TEN_RENT;
-            let budget = budget_of(&r, &a, c, &mo.x, if within { 0.0 } else { MOVE_LOG });
+            let mv = if within { 0.0 } else { MOVE_LOG };
+            let budget = budget_of(&r, &a, c, &mo.x, mv);
+            let need = if within { a.wt.get(c) } else { 1.0 };
+            let hv = if budget.map_or(false, |b| b > 0.0) { Some(household_view(&r, &a, c, &mo.x, &V, mv)) } else { None };
+            let res: Option<Vec<f64>> = hv.as_ref().map(|hv| {
+                let vs: Vec<f64> = rooms.iter().map(|x| if x.room >= need && x.let_ <= hv.screen && list_w(x) > 0.0 { flat_value(hv, x.let_, x.rel, B.list[x.bk].unit_sf, &V) } else { f64::NEG_INFINITY }).collect();
+                let mut mx = f64::NEG_INFINITY;
+                for &v in &vs { if v > mx { mx = v; } }
+                let mut sum = 0.0;
+                if mx > f64::NEG_INFINITY { for k in 0..rooms.len() { if vs[k] > f64::NEG_INFINITY { sum += list_w(&rooms[k]) * exp((vs[k] - mx) / hv.sig); } } }
+                let ln_s = if sum > 0.0 && w_tot > 0.0 { log(SHORTLIST as f64) + mx / hv.sig + log(sum / w_tot) } else { f64::NEG_INFINITY };
+                let mut res = vec![0.0];
+                let mut j = 1.0;
+                while j < NOTICE_M {
+                    let z = res[res.len() - 1] / hv.sig;
+                    let lse = if ln_s == f64::NEG_INFINITY { z } else { max(z, ln_s) + log(1.0 + exp(-(z - ln_s).abs())) };
+                    res.push(hv.sig * (EULER + lse));
+                    j += 1.0;
+                }
+                res
+            });
             let mut h = n;
             while h > 0.0 && !gone.get(c) {
+                let h_ts = h;
                 h -= 1.0;
-                let mut seen: Vec<usize> = Vec::new();
-                let pick_room = |R: &mut Rand| { let mut u = R.u() * w_tot; for k in 0..rooms.len() { u -= list_w(&rooms[k]); if u <= 0.0 { return k; } } rooms.len() - 1 };
-                let pick_now = |R: &mut Rand| { let mut u = R.u() * w_now; for &k in &now_rooms { u -= list_w(&rooms[k]); if u <= 0.0 { return k; } } now_rooms[now_rooms.len() - 1] };
-                for _ in 0..SHORTLIST { let x = pick_room(&mut mo.R); if !seen.contains(&x) { seen.push(x); } }
-                if !now_rooms.is_empty() && !seen.iter().any(|&x| rooms[x].room > 0.0) { for _ in 0..SHORTLIST { let x = pick_now(&mut mo.R); if !seen.contains(&x) { seen.push(x); } } }
-                let val = |k: usize| rooms[k].rel;
-                if let Some(budget) = budget.filter(|b| *b > 0.0) {
-                    for &xk in &seen {
-                        let x = &rooms[xk];
-                        if x.room == 0.0 && x.empty > 0.0 { continue; }
-                        let mkt_unit = x.let_ / x.rel;
-                        if !(mkt_unit > 0.0) { continue; }
-                        let mut alt = min(budget, mkt_unit * search_cap);
-                        for &yk in &seen { let y = &rooms[yk]; if yk != xk && y.room > 0.0 && y.let_ <= budget { alt = min(alt, mkt_unit * val(yk)); } }
-                        let d = mo.doors.as_mut().unwrap().1.get_mut(&x.idx).unwrap();
-                        if alt >= budget && budget >= x.let_ { d.h.push(log(budget / mkt_unit)); } else { d.x.push(fixed(log(alt / mkt_unit), 4)); }
+                let mut signed = false;
+                let mut left: i64 = if hv.is_some() { NOTICE_M as i64 } else { 1 } - 1;
+                while left >= 0 && !signed {
+                    let mut seen: Vec<usize> = Vec::new();
+                    let pick_room = |R: &mut Rand| { let mut u = R.u() * w_tot; for k in 0..rooms.len() { u -= list_w(&rooms[k]); if u <= 0.0 { return k; } } rooms.len() - 1 };
+                    let pick_now = |R: &mut Rand| { let mut u = R.u() * w_now; for &k in &now_rooms { u -= list_w(&rooms[k]); if u <= 0.0 { return k; } } now_rooms[now_rooms.len() - 1] };
+                    for _ in 0..SHORTLIST { let x = pick_room(&mut mo.R); if !seen.contains(&x) { seen.push(x); } }
+                    if !now_rooms.is_empty() && !seen.iter().any(|&x| rooms[x].room > 0.0) { for _ in 0..SHORTLIST { let x = pick_now(&mut mo.R); if !seen.contains(&x) { seen.push(x); } } }
+                    let mut pick: Option<usize> = None;
+                    match hv.as_ref() {
+                        None => {
+                            for &xk in &seen {
+                                let x = &rooms[xk];
+                                if x.room >= need && budget.map_or(true, |bu| x.let_ <= bu) && pick.map_or(true, |p| x.rel < rooms[p].rel) { pick = Some(xk); }
+                            }
+                        }
+                        Some(hv) => {
+                            let u: Vec<f64> = seen.iter().map(|&xk| { let x = &rooms[xk]; flat_value(hv, x.let_, x.rel, B.list[x.bk].unit_sf, &V) + hv.sig * taste_of(a.id.get(c), h_ts, x.idx) }).collect();
+                            let can: Vec<bool> = seen.iter().map(|&xk| { let x = &rooms[xk]; x.room >= need && x.let_ <= hv.screen }).collect();
+                            let mut best: i64 = -1;
+                            for k in 0..seen.len() { if can[k] && (best < 0 || u[k] > u[best as usize]) { best = k as i64; } }
+                            let bar = res.as_ref().unwrap()[left as usize];
+                            for k in 0..seen.len() {
+                                let x = &rooms[seen[k]];
+                                if x.room == 0.0 && x.empty > 0.0 { continue; }
+                                let mkt_unit = x.let_ / x.rel;
+                                if !(mkt_unit > 0.0) { continue; }
+                                let mut other = bar;
+                                for j in 0..seen.len() { if j != k && can[j] && u[j] > other { other = u[j]; } }
+                                let most = min(x.let_ * exp(u[k] - other), hv.screen);
+                                let d = mo.doors.as_mut().unwrap().1.get_mut(&x.idx).unwrap();
+                                if k as i64 == best && u[k] >= bar && most >= x.let_ { d.h.push(log(most / mkt_unit)); } else { d.x.push(fixed(log(max(1e-9, most) / mkt_unit), 4)); }
+                            }
+                            if best >= 0 && u[best as usize] >= bar { pick = Some(seen[best as usize]); }
+                        }
                     }
+                    left -= 1;
+                    let Some(pk) = pick else { continue };
+                    let pb = B.list[rooms[pk].bk].clone();
+                    let w_sign = if within { a.wt.get(c) } else { min(r.wIsland.0, rooms[pk].room) };
+                    let ok = if within { move_within(&mut r, &mut a, &pb, c, m) } else { let_to(&mut mo, &mut r, &mut a, &pb, m, &[c], &mut gone, w_sign) };
+                    if !ok { break; }
+                    flats::record_deal(s, m, pb.rel.unwrap_or(1.0), pb.unit_sf * w_sign, false);
+                    if pb.mine { let b = &mut B.list[rooms[pk].bk]; b.ins = Some(b.ins.unwrap_or(0.0) + w_sign); }
+                    rooms[pk].room -= w_sign;
+                    signed = true;
                 }
-                let mut pick: Option<usize> = None;
-                let need = if within { a.wt.get(c) } else { 1.0 };
-                for &xk in &seen {
-                    let x = &rooms[xk];
-                    if x.room >= need && budget.map_or(true, |bu| x.let_ <= bu) && val(xk) <= search_cap && pick.map_or(true, |p| val(xk) < val(p)) { pick = Some(xk); }
-                }
-                let Some(pk) = pick else { break };
-                let pb = B.list[rooms[pk].bk].clone();
-                let w_sign = if within { a.wt.get(c) } else { min(r.wIsland.0, rooms[pk].room) };
-                let ok = if within { move_within(&mut r, &mut a, &pb, c, m) } else { let_to(&mut mo, &mut r, &mut a, &pb, m, &[c], &mut gone, w_sign) };
-                if !ok { break; }
-                flats::record_deal(s, m, pb.rel.unwrap_or(1.0), pb.unit_sf * w_sign, false);
-                if pb.mine { let b = &mut B.list[rooms[pk].bk]; b.ins = Some(b.ins.unwrap_or(0.0) + w_sign); }
-                rooms[pk].room -= w_sign;
             }
         }
     }

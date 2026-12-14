@@ -1038,6 +1038,263 @@ the month much. So:
     holder (`holderLife`, `deedHolder`). That is a finding for its own change
     with a save migration, not for the port.
 
+- **The private owners' books, the court's route and the tax law** (steps
+  `holderBooksAll` and `holderTaxAll`, whole-town readers).
+  - `holderbooks.rs` is ownership.ts `deedUpkeep`, `holderCfads` and
+    `holderReserve`, propmarket.ts `courtRecovery` and `recoveryFloor`, and
+    holderFloor.ts `lenderReserve`, `deskCouponPct`, `reoReserve` and
+    `defaultFloor`.
+  - `holdertax.rs` is holderFloor.ts's tax law and basis: `realCreLevel`,
+    `capitalTaxStatus`, the gain rates, `taxOnGain`, `netOfSale`,
+    `priceForNet`, the estate tax (federal and New York's), `scpaCommission`,
+    `underpaymentRatePct`, `lastSale` and `holderBasis`. It also covers
+    history.ts `propertyTimeline` and tax.ts `depreciableBasis`.
+  - The jitter moves the index, the cost index, the transfer tax, the desks'
+    funding and losses, and the town's inflation and units. It also writes
+    trades on the deeds' logs and bases stepped up at deaths.
+  - 36 replays match on two seeds.
+  - The harness now reads a Rust return as JSON reads the TypeScript one
+    (`JSON.stringify` writes -0 as 0; serde keeps the sign). A jittered town
+    with a negative price level found the difference.
+
+- **A private holder's read of its own deed** (step `holderViewAll`, a
+  whole-town reader).
+  - `holderfloor.rs` `holder_view` is holderFloor.ts `holderView`: the deal on
+    the roll the deed conveys (leasing.ts `conveyedDeed` and `ownerDisclosure`,
+    now `appraise::conveyed_deed` and `owner_disclosure`), struck at the
+    holder's own read of the market (plans.ts `ownRead` through
+    `streetReader`, now `firmplans::own_read` and `street_reader`).
+  - `dealview::deal_view_own` is dealView with the owner's paper. `deal_view`
+    calls it with none, and dealViewAll, valueToAll, appraiseAll and markAll
+    still match.
+  - 18 replays match on two seeds, over every 9th deed, every listing, the
+    player's deeds and the open approaches.
+
+- **A private holder's floor** (step `holderFloorAll`, a whole-town reader).
+  - `holderfloor.rs` now carries holderFloor.ts's `holderKeep`,
+    `holderFloor` (with an estate's tax and its months to sell),
+    `holderSaleTax`, `revealPremium` and `revealedPremium`, `tapeHazard` and
+    `streetPrepayPenalty`, and ownership.ts `holderAccounts` and `deedNote`.
+  - `streetloans.rs` begins the private owners' mortgages with
+    streetLoans.ts `openingNote`, `buyerAdvance` and `amortised`: the note a
+    deed carries before the street's loans are seeded (a month-0 state).
+  - `dealview::lot_noi_after_tax_yr` is value.ts `noiAfterTaxYr` for any
+    deed: a lot reads its lot statement (`mark::lot_noi_yr`), not the
+    building's expense stack. The building-only `noi_after_tax_yr` gave a
+    lot the building formula, which no replay had reached before. A
+    jittered month-0 town found it.
+  - 18 replays match on two seeds, over every 13th deed, every listing and
+    every 5th street loan, each read by three holders.
+
+- **The street's notes: service, room and the shop** (step `streetShopAll`).
+  - `streetloans.rs` adds streetLoans.ts `streetDebtService`,
+    `holderExposure(s)`, `roomOf`, `deskHasRoom`, `writeLoan` and
+    `buyerLoan`, and rivalDebt.ts `shopLoan`'s offers for a borrower that
+    takes the sheets' coupons (`shop_offers`). `rivaldebt::name_limit_at` is
+    debt.ts `nameLimit` with its book argument.
+  - streetLoans.ts exports roomOf, writeLoan and buyerLoan for the harness.
+    Nothing else changes.
+  - 18 replays match on two seeds, and 72 more on a third seed over five
+    months with quotesAll and loanBookOps. The jitter moves desk books and
+    capital, loan shares, interest-only months, products and zero coupons.
+
+- **The street's quarterly read** (step `readHolders`, a mover).
+  - `streetloans.rs` `read_holders` is streetLoans.ts `readHolders`. It
+    covers who holds each deed, its value (annual) and income (quarterly),
+    each change of hands since the last read, the buyers' notes, and each
+    holder's cash flow, reserve and account. `owner_closes` and `retire`
+    are the seller's closing and the backstop.
+  - The money audit's legs (`mleg`) write nothing to the state, so the label
+    of who took a deed off the register (firms.ts ownerFirm, demand.ts
+    isCivicLand) is not needed.
+  - **Not ported: the opening book** (the first read, on a state with no
+    street loans). It sizes each desk's share less what it holds of the
+    town's named paper (loanbook.ts cityLoanBook). lenders.rs keeps that
+    walk private, and another session owns that file. `read_holders` stops
+    with a named panic there. The fix is to make `city_loan_book` and
+    `desk_totals`'s `named` visible to this module.
+  - lenders.ts bookShareOf is evaluated into `BOOK_SHARE_OF` and
+    `BOOK_SHARE_KIND` by rs-tables, for that opening book.
+  - 24 replays match on two seeds, and 52 more on a third through month 12
+    (the annual re-appraisal). The jitter covers new holders with and
+    without a market sale, deeds with no holder on record, deeds that left
+    (merged, a stray record), a desk's receiver listing, notes in default,
+    values to re-read, and accounts to open and close.
+
+- **The street's month** (step `tickStreetLoans`, a mover).
+  - `streetloans.rs` adds:
+    - `pay_month` (streetLoans.ts payMonth): floaters repriced, each
+      holder's account paid or short, missed coupons accrued, and the cause
+      ledger's first miss;
+    - `roll_balloon` (rollBalloon): the best takeout, a syndicate, the gap
+      paid, an extension, or a default listed at its broker's ask;
+    - `cash_out_at_renewal`;
+    - `foreclose`: the desk's charge-off, the receiver's listing and the news;
+    - `retire_folded_loans`;
+    - `tick_street_loans`, the whole month.
+  - TS mutates a loan in place while it reads the register (a desk's
+    exposure to the holder). The Rust works on a copy, so it writes the copy
+    back before each such read.
+  - **A TypeScript fault found here and fixed first (#1237).** The land
+    memo was keyed without `econ.deskPx`. A land price read before the
+    month's tickLenders (readHolders, each quarter) was served to every read
+    after it at last month's desk prices.
+  - On jittered states only, a new listing's reserve can be NaN in both
+    engines (JSON null). The Rust sets it as a number so the null survives.
+  - 24 replays match on two seeds, and 156 more on a third through month 12
+    with readHolders and streetShopAll. The jitter covers balloons due
+    (renewed, paid down, extended, syndicated, or unpaid and listed),
+    coupons missed by holders out of cash, notes ripe for the court,
+    floaters, defaults curing, and lots folded into sites. RS_COVER counts
+    the foreclosures.
+  - Still in TypeScript from streetLoans.ts: the opening book, and the
+    closings other subsystems call (ownerSells, assumeStreetNotes,
+    holderBorrow, maturityReviews). They port with their callers.
+
+- **The tenant market's rules** (step `tenantMarketAll`, a reader; the
+  first piece of the street's leasing month, `tickStreetRolls`).
+  - `tenantmkt.rs` ports tenantMarket.ts:
+    - the landlord's book: `askOf`, `reviewAsk` (the month-dark trade, and
+      pricing by patience for shops and sheds), `noteLetting`,
+      `reservation`, `noteContest`;
+    - a firm's side: `tenantHeads`, `hourCost`, `placeCost`, `worthOf`,
+      `moveCostPsfYr`;
+    - the bargain: `bargain`, `dealEff`, `firmWalkAway`, `bidCeiling`,
+      `contestPrice`;
+    - a lease's shape and its comp: `leaseShape`, `recordLease`;
+    - bands.ts `tenantQualityTerms`.
+  - industries.ts `sfMix` is evaluated per industry into `INDUSTRY_SF_MIX`
+    by rs-tables.
+  - types.ts: a holding's ask book is now typed as `LandlordAsk` (the same
+    shape it always had), so Rust has one struct for the street's books and
+    the player's. A type-only change.
+  - 36 replays match on three seeds. The jitter covers missing, zero and
+    negative asks, packages at and past the deepest, stale reviews, long
+    patience, firms without books, and industries out of range. NaN is left
+    out of the jitter: a NaN that goes through JSON reaches TypeScript as
+    null (read as 0) and Rust as NaN, and the game's books never hold one.
+
+- **What the street's month reads of a building and a firm** (step
+  `leaseReadsAll`, a reader).
+  - `leasereads.rs` ports:
+    - leasing.ts: `expenseLoadPsf`, `commercialSf`, `vacantSf`,
+      `useVacantSf`, `notReadySf`, `renewalRefreshShare`, `marketedAgeM`,
+      `reachOf`, `termBandM`, `chosenTermM`, `depositFor`;
+    - tenantBooks.ts: `rentCapacity` (it opens the anchor's entries on
+      first read, as the TypeScript does), `entrantMargin`, `finGrade`;
+    - tenantMarket.ts `creditOfSize`, absorption.ts `currentAskPsfYr` and
+      `currentPackage`, value.ts `locBandOf`, market.ts `makeReadyMonths`,
+      mix.ts `dominantUse`.
+  - plates.ts `SIZE_DIST` is a table now.
+  - 36 replays match on three seeds. The jitter covers suites in
+    make-ready (some untagged), space on the market for a while, holdings
+    with no assessment, trades growing and shrinking, and anchors not yet
+    opened.
+
+- **A new firm's draws, and each firm's places** (steps `firmDrawsAll`, a
+  mover on the leasing stream, and `locCtxAll`, a reader).
+  - `draws.rs` ports plates.ts `drawTenantSf` (with `Phi`, `PhiInv`, `erf`
+    and `sizeScale`), leasing.ts `pickSector`, `pickName` and `namesFor`,
+    market.ts `industryPull`, and streetRolls.ts `formFor`.
+    - plates.ts `erf` is exactly 0 at 0 (`Math.sign`); quote.rs's `erf` is
+      not, so it is not reused.
+    - The whole-bay rule of `drawTenantSf` (remnantSf) is not reached from
+      the street's month (its cap is three plates), so the Rust stops with a
+      named panic there.
+    - THE MONTH'S NAMES IN USE (leasing.ts `NAMES_IN_USE`) are built at the
+      first name drawn in a state's month, from the rolls, holdings and
+      seekers as they stand then, and kept up only by later draws. `Names`
+      holds that set; the month's caller keeps one.
+    - The name parts are tables now (`FIRM_NAME_PARTS`, exported for
+      rs-tables).
+  - `locctx.rs` ports tenantMarket.ts `locCtx`. JavaScript Maps are walked
+    in insertion order where a float sum depends on it (`OrdMap`). The
+    TypeScript keeps the first context of the month (`CTX`) until the month
+    ends; the caller holds it.
+  - streetRolls.ts exports `formFor` and leasing.ts `namesFor`, for the
+    harness. Export-only changes.
+  - The draws: 27 replays match on three seeds, the names and the
+    leasing stream included. The places: 48 replays on three seeds, with
+    firms that move buildings, lose their ids, share an id, or turn to
+    flats. By month 2 the states carry all three kinds of place (partners,
+    workers' homes, customers).
+
+- **The street's firms live a month** (step `tickStreetRolls`, a mover).
+  - `streetmonth.rs` ports streetRolls.ts `tickStreetRolls`:
+    - `marketView` (the lazy going/asking/months-to-let memos are lazy in
+      Rust too);
+    - each firm's month (`staffMonth`, renewals, `renewInPlace`, the
+      leases that end, the firms that fail or leave town);
+    - the seekers, their space and formation;
+    - the shop and the bid rounds (`premises`, the player's candidates and
+      the street's);
+    - the month's close (ages, reviews, the player's book re-marked, the
+      counts).
+  - rivalLedger.ts's OPEX side channel (`noteRivalOpex`/`takeRivalOpex`) is
+    mirrored in Rust as a thread-local. The step returns each firm's take,
+    and the replay compares it. rivalbook.rs's `rival_money` still passes 0
+    for both, so wire `take_rival_opex` there when the firms' month runs in
+    Rust.
+  - IND_VIEW (the booked industry of each firm) is passed in.
+  - **Wiring trap:** the step builds the month's `CTX` (locCtx) and
+    `NAMES_IN_USE` fresh. In the game, either may already exist from earlier
+    in the month. The month's caller must hold one of each and pass it in.
+  - Only visibility changed in street.rs, flats.rs, econ.rs, draws.rs and
+    tenantmkt.rs (`pub(super)`), plus one new function: `ensure_firm_in`
+    takes the industry view.
+  - 48 replays match on three seeds over three months, and 26 on CI's
+    six-month run. The jitter covers:
+    - leases ending today, firms out of cash, outgrown or on their
+      anniversary;
+    - holdovers;
+    - seekers in talks at the player's buildings or tired of looking;
+    - player buildings with brokers, time on the market and leasing holds;
+    - stressed owners.
+  - The runs reached every kind of seeker, firms that failed or left town,
+    moves, tours, news from the player's buildings, and turned retail and
+    industrial. They never turned office.
+
+- **The households live a month** (step `tickHouseholdRegister`, a mover; `engine-rs/src/month/households.rs`).
+  The register's columns convert on every store as JavaScript's typed arrays do. The jobs market
+  (`matchJobs`, `settleLabour`), the region's rented homes (`tickMainland`), tenure, life events,
+  the island's blocks and the flats' pricing (`priceFlats`, `writeRolls`) are all ported. Causes that
+  read the households mid-month (`whyIndustry`) see the register put back for the call (`with_reg`).
+  Not ported: the opening's register and a packed register (each stops with a named panic). TRAP: the
+  TypeScript holds the columns from `ensureCap` to `compact`. A reallocation in that window would write
+  to stale columns there, so the Rust stops instead.
+  FINDING (TypeScript, kept exactly, not fixed): `mainRoomFor` has a dangling `else`
+  (`if (a) for (...) if (ten === TEN_MAINLAND) held += wt; else held = mk.occ;`). The `else` binds to
+  the inner `if`, so every row that is not a renter across the water resets the count to `mk.occ`.
+  A fix belongs in TypeScript first, in its own PR.
+
+- **The player's leasing desk, its readers** (reader `leaseDeskAll`; `engine-rs/src/month/leasedesk.rs`,
+  and `offer_for_player`/`stay_odds` in `streetmonth.rs`). These are the pieces `tickLeasing` reads:
+  - letters and their terms: `letterPost`, `letterTerms`, `fitOutPsf`, `netEffectivePsf`,
+    `stampReservation`, `tourOpen`;
+  - a sitting tenant's fit and renewal: `suiteFit`, `fitWantSf`, `renewalIntent` over `stayOdds`;
+  - what a firm offers for the player's space: `offerForPlayer`, `holdBack`;
+  - the plates: `blocksOf`, `matchBlock`, `blockIdForSf`, `assignTenantFloors`;
+  - wear and the capital plan's bill: `condWear`, `capPlanBillMo`.
+
+  The reader runs on the player's deeds (`prepDeeds`): about 100 firms' offers and 60 renewal reads a
+  state.
+  TRAP (for the whole month in Rust): the desk's view and the renewal read's view are each built at
+  their first read of the month and kept. They share the month's location context the way
+  tenantMarket.ts `locCtx` memoises it (`DeskViews`). In the game, `tickStreetRolls` builds that
+  context earlier in the month, so a ported month must hand it on rather than build it again.
+- **The player's credit line and the live mark of a deed** (reader `creditAll`; `engine-rs/src/month/credit.rs`,
+  `fund.rs` log_books_deed): lineBase, lineSizing, locAvailable, fundCashNeed, spendable, fundAndBook,
+  drawLineInPlace, coverCashShortfall; ownedValueParts with rolloverReserve, liveHoldingValue, covenantNoiYr,
+  leasedFeeValue (groundLeaseTerms, the FMV reset's cap now in appraise.rs GroundTerms); logBooks naming a deed
+  (tagDeed, the fund vehicle's settlement, a syndicate's pending, no P&L on a live fund's own deed). Proved on
+  prepped books: old and current appraisals, loans and mezz, booked months, leases rolling and on notice,
+  deposits, fixed/CPI/FMV ground leases, fund-owned and co-owned deeds, a drawn line at review. TRAP:
+  credit.ts memoises the undrawn room on (state, month, cash, line balance) and does NOT forget it when a
+  deed's value moves; the Rust memo is the same, thread-wide, and `loc_memo_clear` is the new-state boundary
+  (a ported whole month calls it where the TypeScript run would see a new state object, e.g. after cloneState).
+  TRAP: rolloverReserve reads renewal odds through the month's stay view, so the line's size depends on the
+  same DeskViews the desk uses: hand the month's views through, do not build fresh ones.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is
@@ -1078,7 +1335,7 @@ Rust):
 | evaluation order | 1 | `a += x - y + z` is `a + (x - y + z)` |
 | serialisation | 1 | JSON.stringify writes -0 as 0 |
 | harness | 1 | JSON's null is 0 in JavaScript arithmetic and NaN in Rust's, so a PREP never writes null |
-| TypeScript faults found, fixed in TypeScript first | 3 | the land price's memo keyed without the class and floor area (#1208); a firm priced on the player's credit record (#1211); the land banker's memos keyed on less than they read (#1220) |
+| TypeScript faults found, fixed in TypeScript first | 5 | the land price's memo keyed without the class and floor area (#1208); a firm priced on the player's credit record (#1211); the land banker's memos keyed on less than they read (#1220); a private holder's life memo stale across generations and colliding ids (#1229); the land memo keyed without the desks' published prices (#1237) |
 | findings kept, not fixed | 1 | streetReturn's memo key does not move when another firm's record closes in the same month |
 
 That is about one fix per 4,000 lines, none of them a game rule. Exactness

@@ -144,6 +144,14 @@ const TABLES = [
   ["INDUSTRY_OFF_FLOOR", E.INDUSTRY_IDS.map((id) => E.OFF_FLOOR[id])],
   ["INDUSTRY_REMOTE", E.INDUSTRY_IDS.map((id) => E.REMOTE[id])],
   ["INDUSTRY_FLOOR", E.INDUSTRY_IDS.map((id) => E.floorOf(id))],
+  // industries.ts sfMix on each industry's own floor (1 on any other): its feet a worker over the floor's mean
+  // plates.ts SIZE_DIST: each class's requirement distribution, [mu, sigma, floor]
+  ["SIZE_DIST", Object.fromEntries(Object.entries(E.SIZE_DIST).map(([k, v]) => [k, [v.mu, v.sigma, v.floor]]))],
+  // leasing.ts: the parts a firm's name is made of (namesFor)
+  ["FIRM_SURNAMES", E.FIRM_NAME_PARTS.surnames],
+  ["FIRM_PLACES", E.FIRM_NAME_PARTS.places],
+  ["FIRM_NAME_PATTERNS", E.FIRM_NAME_PARTS.patterns],
+  ["INDUSTRY_SF_MIX", E.INDUSTRY_IDS.map((id, i) => E.sfMix(i, E.floorOf(id)))],
   ["INDUSTRY_CYCLE_BETA", E.INDUSTRY_IDS.map((id) => E.CYCLE_BETA[id])],
   // the trade whose books an industry's firms keep ("" for a city department: no lender)
   ["INDUSTRY_FINANCE_LIKE", E.INDUSTRY_IDS.map((id) => E.FINANCE_LIKE[id] ?? "")],
@@ -205,6 +213,10 @@ const TABLES = [
   ["INCOME_SIGMA", E.INCOME_SIGMA],
   ["TAX_INS", E.TAX_INS],
   ["HH_INCOME_REF", E.HH_INCOME_REF],
+  // households.ts and homeprice.ts: the rest the register's month reads (tenure, the rent share, a home's feet, the lender, births)
+  ...["TEN_DOUBLED", "HH_RENT_SHARE0", "SF_PER_HOME", "DTI", "HH_SIZE", "COMMUTE", "MORTGAGE_SPREAD", "NEW_BUYER_MULT", "ASFR"].map((k) => [k, E[k]]),
+  ["REF_HOME_SF", E.REF_HOME.sf],
+  ["HOME_DOWN", E.DOWN],
   // the city's month (market.ts tickEcon)
   ...["TFP_SD", "TFP_TAU_M", "CAPITAL_SHARE", "HEADSHIP_TREND", "HEADSHIP_JOBS", "NAT_JOB_TREND", "ONLINE_TECH", "ONLINE_COST",
     "ONLINE_0", "ONLINE_REACH", "ONLINE_REACH_BY", "ONLINE_GROCERY_W", "MANUF_FX", "ONLINE_SHED", "OPENING_UNEMP", "CREDIT_MEMORY_M",
@@ -267,6 +279,9 @@ const TABLES = [
   ["LENDER_CAPITAL_RATIO", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.capitalRatio]))],
   ["LENDER_WHOLESALE", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.wholesale]))],
   ["LENDER_PARENT", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).filter(([, v]) => v.parent !== undefined).map(([k, v]) => [k, v.parent]))],
+  // lenders.ts bookShareOf, evaluated: each named desk's share of the town's property debt, and the share by kind
+  ["BOOK_SHARE_OF", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, E.bookShareOf(k, v.kind)]))],
+  ["BOOK_SHARE_KIND", Object.fromEntries(["conduit", "life", "fund", "bank"].map((k) => [k, E.bookShareOf("", k)]))],
   ["LENDER_UNINSURED", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).filter(([, v]) => v.uninsured !== undefined).map(([k, v]) => [k, v.uninsured]))],
   ["BOOK_SPREAD", E.LENDERS_K.BOOK_SPREAD],
   ["NORMAL_NIM", E.LENDERS_K.NORMAL_NIM],
@@ -304,6 +319,38 @@ const TABLES = [
   ["PREMARKET_M", E.PREMARKET_M],
   // rivals.ts CONTRACT_CLOSE_M: months from taking a bid on a marketed sale to its closing
   ["CONTRACT_CLOSE_M", E.CONTRACT_CLOSE_M],
+  // the private owners' books and the court's route (ownership.ts, workout.ts, propmarket.ts courtRecovery)
+  ["ENTITY_ADMIN_YR", E.ENTITY_ADMIN_YR],
+  ["HOLDER_AMORT_M", E.HOLDER_AMORT_M],
+  ["NOTICE_M", E.NOTICE_M],
+  ["FORECLOSE_M", E.FORECLOSE_M],
+  ["FORECLOSURE_COST", E.FORECLOSURE_COST],
+  // holderFloor.ts: the real price of commercial property, the estate tax laws, the executor's commission, the tax rates
+  ["CRE_PRICE_YEAR", E.CRE_PRICE.map((x) => x[0])],
+  ["CRE_PRICE_VAL", E.CRE_PRICE.map((x) => x[1])],
+  ["ESTATE_TAX_YEAR", E.ESTATE_TAX.map((x) => x[0])],
+  ["ESTATE_TAX_EXCL", E.ESTATE_TAX.map((x) => x[1])],
+  ["ESTATE_TAX_RATE", E.ESTATE_TAX.map((x) => x[2])],
+  ["NY_BEA_YEAR", E.NY_BEA.map((x) => x[0])],
+  ["NY_BEA_VAL", E.NY_BEA.map((x) => x[1])],
+  ["NY_RATES_AT", E.NY_RATES.map((x) => x[0])],
+  ["NY_RATES_BASE", E.NY_RATES.map((x) => x[1])],
+  ["NY_RATES_RATE", E.NY_RATES.map((x) => x[2])],
+  ["SCPA_2307_W", E.SCPA_2307.map((x) => x[0])],
+  ["SCPA_2307_R", E.SCPA_2307.map((x) => x[1])],
+  // RECAPTURE_RATE is exported twice (actions.ts, holderFloor.ts), so the bundle drops the name: read it off gainRates (no NIIT before 2013)
+  ["RECAPTURE_RATE", E.gainRates("individual", 2000).a1],
+  ["ESTATE_DUE_M", E.ESTATE_DUE_M],
+  ["ESTATE_EXTENSION_M", E.ESTATE_EXTENSION_M],
+  // debt.ts prepayPenalty / streetPrepayPenalty: each product's prepayment terms (none is "open"), the open months before a balloon, yield maintenance's floor
+  ["PRODUCT_PREPAY", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.prepay ?? "open"]))],
+  ["PRODUCT_PREPAY_M", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.prepayM ?? 0]))],
+  ["OPEN_BEFORE_MATURITY_M", E.OPEN_BEFORE_MATURITY_M],
+  ["YM_FLOOR", E.YM_FLOOR],
+  // tax.ts depreciableBasis: the land share's band
+  ["LAND_SHARE_MIN", E.LAND_SHARE_MIN],
+  ["LAND_SHARE_MAX", E.LAND_SHARE_MAX],
+  ["LAND_SHARE_TYPICAL", E.LAND_SHARE_TYPICAL],
   ["LOOKS_PER_CLOSE", E.LOOKS_PER_CLOSE],
   ["ASSETS_PER_AM", E.ASSETS_PER_AM],
   ["DIRECT_HOLD_Y", E.TEAM_K.DIRECT_HOLD_Y],

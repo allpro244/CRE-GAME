@@ -3911,10 +3911,43 @@ export function saleClosesIntoExchange(s: GameState, h: Holding, tax: number): b
 
 /** The sentence every sale screen prints about the 1031 a sale at `price` would open, or null when it opens none. */
 export function saleExchangeNote(s: GameState, parcels: ParcelTable, h: Holding, price: number): string | null {
+  const L = saleExchangeLadder(s, parcels, h, price);
+  if (!L) return null;
+  const by = monthLabel(s.month + EXCHANGE_WINDOW_M);
+  // SAY THE RULE PLAINLY (owner, 2026-12-14: "if you sell for $10MM and have
+  // $1MM deferred, if you buy a $1MM property you don't pay that tax?"). The
+  // replacement has to match the sale price, not the tax, and a smaller one
+  // is not a proportionate cut: the shortfall is taxed first (§1031(b)).
+  const floor = L.minPrice - L.gain;
+  return `1031, automatic: the ${money(L.tax)} of tax is deferred only if you buy ${money(L.minPrice)} of property by ${by} `
+    + `— the sale price, not the tax; a loan on the new building counts. Buy less and the shortfall is taxed first: `
+    + (floor > 0
+      ? `under ${money(floor)} defers nothing, and each $1M bought above that defers ${money(L.tax / L.gain * 1e6)}.`
+      : `every $1 bought defers its share.`);
+}
+
+/**
+ * WHAT A REPLACEMENT OF EACH SIZE DEFERS, for the sale screen's table: the
+ * tax still due if the window closed after buying `buy` of property. The same
+ * rule applyExchangeReplacement and exchangeTaxAtRisk run — recognised gain is
+ * min(gain, price − replacement) (IRC §1031(b)), taxed at the sale's own
+ * blended rate — so the table is the bill, not an estimate of it.
+ */
+export function saleExchangeLadder(s: GameState, parcels: ParcelTable, h: Holding, price: number): {
+  minPrice: number; gain: number; tax: number; byM: number;
+  rows: { buy: number; due: number; deferred: number }[];
+} | null {
   const tax = saleProceedsToSeller(s, parcels, h, price).tax;
   if (!saleClosesIntoExchange(s, h, tax)) return null;
-  return `1031, automatic: the ${money(tax)} of tax is deferred. Buy ${money(exchangeMinPrice(s, h, price))} of property by `
-    + `${monthLabel(s.month + EXCHANGE_WINDOW_M)} and it rolls into the new basis; whatever you do not replace is taxed then.`;
+  const P = exchangeMinPrice(s, h, price), G = Math.max(0, saleGains(s, h, price).owner);
+  if (!(G > 0) || !(P > 0)) return null;
+  const due = (Q: number) => Math.round(tax * Math.min(G, Math.max(0, P - Q)) / G);
+  const floor = Math.max(0, P - G);
+  const buys = [...new Set([0, floor, Math.round(floor + (P - floor) / 2), P].map((x) => Math.round(x)))].sort((a, b) => a - b);
+  return {
+    minPrice: P, gain: G, tax, byM: s.month + EXCHANGE_WINDOW_M,
+    rows: buys.map((buy) => ({ buy, due: due(buy), deferred: tax - due(buy) })),
+  };
 }
 
 export function sellerCashAtClose(s: GameState, parcels: ParcelTable, h: Holding, price: number): number {

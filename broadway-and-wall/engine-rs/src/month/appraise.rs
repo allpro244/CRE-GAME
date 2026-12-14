@@ -53,8 +53,9 @@ pub fn ground_rent_rate(e: &Econ, step_frac: f64, step_every: f64, horizon: f64)
     let n = max(1.0 / 12.0, horizon);
     (1.0 - pow((1.0 + g) / (1.0 + r), n)) / stepped_rent_pv(1.0, step_frac, step_every, step_every, n, r).0
 }
-/// GroundTerms (no `capRentAt`: a leasehold's resets are at the market)
-pub struct GroundTerms { pub rent_yr: f64, pub step_frac: f64, pub step_every: f64, pub yrs_to_step: f64, pub yrs_left: f64, pub reset_every: Option<f64>, pub yrs_to_reset: f64, pub improvement_sf: f64 }
+/// GroundTerms; `cap` is capRentAt as (opening rent, cap %, years since the start): the FMV reset never above
+/// the opening rent compounded at its cap (None: a leasehold's resets are at the market)
+pub struct GroundTerms { pub rent_yr: f64, pub step_frac: f64, pub step_every: f64, pub yrs_to_step: f64, pub yrs_left: f64, pub reset_every: Option<f64>, pub yrs_to_reset: f64, pub improvement_sf: f64, pub cap: Option<(f64, f64, f64)> }
 /// groundLeasePv: the coupon to the end (reset to the market where the lease says) and the reversion.
 pub fn ground_lease_pv(t: &GroundTerms, land: f64, e: &Econ) -> f64 {
     let (r, g) = ground_rates(e);
@@ -70,7 +71,7 @@ pub fn ground_lease_pv(t: &GroundTerms, land: f64, e: &Econ) -> f64 {
         if end >= tt - 1e-6 { break; }
         at = end;
         let market = land * pow(1.0 + g, at) * ground_rent_rate(e, t.step_frac, t.step_every, min(ev, tt - at));
-        rr = max(at_end, market);
+        rr = max(at_end, match t.cap { Some((open, c, ss)) => min(market, open * pow(1.0 + c / 100.0, ss + at)), None => market });
         to_step = t.step_every;
         next_reset = at + ev;
     }
@@ -86,7 +87,7 @@ pub fn leasehold_terms(g: &HoldingGroundRentOut, month: f64, improvement_sf: f64
         yrs_left: max(0.0, (g.endM.0 - month) / 12.0),
         reset_every: Some(reset_m / 12.0),
         yrs_to_reset: max(0.0, (g.lastResetM.unwrap_or(g.startM).0 + reset_m - month) / 12.0),
-        improvement_sf,
+        improvement_sf, cap: None,
     }
 }
 /// leaseholdGroundPv
@@ -238,6 +239,11 @@ fn roll_hash(s: &GameState, key: &str) -> f64 {
 }
 /// conveyedDeed(...).value: the paper the deed conveys (genRentRoll with no closing), appraised.
 pub fn conveyed_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord, distress: bool, grade: Option<&'static str>) -> f64 {
+    conveyed_deed(s, lp, rec, distress, grade).0
+}
+
+/// leasing.ts conveyedDeed: the value and the vessel it was struck on (the roll, the grade, the index the deed carries).
+pub fn conveyed_deed<'a>(s: &'a GameState, lp: &LandPx, rec: &ParcelRecord, distress: bool, grade: Option<&'static str>) -> (f64, HoldView<'a>) {
     let e = &s.econ;
     let month = s.month.0;
     let base = grade.unwrap_or_else(|| cond_grade(stamps::street_cond_idx_at(s, rec)));
@@ -268,5 +274,11 @@ pub fn conveyed_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord, distress: 
             if let Some(st) = e.streetRolls.as_ref().and_then(|m| m.get(&rec.bbl)) { v.tenants = &st.t; }
         }
     }
-    holding_value(lp, rec, e, &v, Some(month))
+    (holding_value(lp, rec, e, &v, Some(month)), v)
+}
+
+/// leasing.ts ownerDisclosure on a vessel already struck (conveyedDeed's): None for dirt.
+pub fn owner_disclosure<'a>(rec: &ParcelRecord, v: &HoldView<'a>, cond_idx: Option<f64>) -> Option<holding::Disclosure<'a>> {
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return None; }
+    Some(holding::Disclosure { roll: Some(v.tenants), occ: v.occ, cond: Some(v.condition), cond_idx: cond_idx.or(v.cond_idx), res_rent_psf: v.res_rent_psf })
 }

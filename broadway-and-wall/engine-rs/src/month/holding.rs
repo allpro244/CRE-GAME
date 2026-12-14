@@ -106,7 +106,7 @@ pub fn face_gross_up(e: &Econ, use_: &str) -> f64 {
     if !(eff > 0.0) || !(ask > 0.0) { return 1.0; }
     ask / eff
 }
-fn ask_premium(h: &HoldView, use_: &str) -> f64 {
+pub fn ask_premium(h: &HoldView, use_: &str) -> f64 {
     let st = h.stance_by.and_then(|m| m.get(use_)).map(|v| v.0).or(h.stance).unwrap_or(0.0);
     (1.0 + T::ASK_STEP * st) * if h.landmarked { 1.07 } else { 1.0 }
 }

@@ -763,7 +763,8 @@ export function PortfolioPage() {
             {refiRow === h.bbl && (
               <tr>
                 <td colSpan={bookCols} style={{ background: "rgba(43,37,26,0.035)" }}>
-                  <RefiSection bbl={h.bbl} />
+                  {/* held to the visible width of the book, which scrolls sideways */}
+                  <div className="refi-fit"><RefiSection bbl={h.bbl} /></div>
                 </td>
               </tr>
             )}

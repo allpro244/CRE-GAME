@@ -205,9 +205,11 @@ const NAME_PATTERNS: Record<Sector, string[]> = {
   medical: ["{P} Medical Group", "{P} Clinic", "{P} Dental", "{S} Diagnostics", "{S} & {T} Physicians"],
   design: ["{S} & {T} Architects", "{S} Studio", "{P} Design", "{S} Drafting", "{S} {T} Engineering"],
 };
+/** The parts a firm's name is made of, for the Rust port's tables (tools/rs-tables.mjs). */
+export const FIRM_NAME_PARTS = { surnames: SURNAMES, places: PLACES, patterns: NAME_PATTERNS };
 /** Every name a pattern makes, in an order scrambled by a fixed hash (so neighbours in the list are unalike). */
 const NAME_LISTS = new Map<Sector, string[]>();
-function namesFor(sector: Sector): string[] {
+export function namesFor(sector: Sector): string[] {
   let list = NAME_LISTS.get(sector);
   if (list) return list;
   const out = new Set<string>();

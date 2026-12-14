@@ -1537,7 +1537,7 @@ export function productOpen(s: GameState, p: LoanProduct): boolean {
  * expected policy path plus term premium, what fixed paper prices off here, i.e. the Treasury the
  * clause names; a floater is measured against the short index it resets on.
  */
-const YM_FLOOR = 0.01;   // the customary 1%-of-balance minimum in a yield-maintenance clause
+export const YM_FLOOR = 0.01;   // the customary 1%-of-balance minimum in a yield-maintenance clause
 export function prepayPenalty(loan: Loan, month: number, econ: Pick<Econ, "indexRate" | "shortIndex">): number {
   const p = loan.prepay ?? "open";
   const left = Math.max(0, (loan.prepayUntilM ?? 0) - month);
@@ -1563,7 +1563,7 @@ export function prepayPenalty(loan: Loan, month: number, econ: Pick<Econ, "index
  * open whatever the window [S~: a CMBS or life-company note's open period,
  * the final three to six months of the term].
  */
-const OPEN_BEFORE_MATURITY_M = 3;
+export const OPEN_BEFORE_MATURITY_M = 3;
 export function streetPrepayPenalty(
   x: Pick<StreetLoan, "product" | "originM" | "maturityM" | "balance" | "ratePct" | "spread">, month: number, econ: Pick<Econ, "indexRate" | "shortIndex">,
 ): number {

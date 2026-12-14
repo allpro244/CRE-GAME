@@ -6,6 +6,11 @@
 //! leave every value the same.
 pub mod appr;
 pub mod contractors;
+pub mod cityjobs;
+pub mod citygov;
+pub mod planning;
+pub mod devdesk;
+pub mod devmonth;
 pub mod econ;
 pub mod economy;
 pub mod bands;
@@ -35,6 +40,7 @@ pub mod leasedesk;
 pub mod credit;
 pub mod signing;
 pub mod respond;
+pub mod autolease;
 pub mod appraise;
 pub mod mark;
 pub mod bidder;
@@ -75,7 +81,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "sellerAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "signAll", "respondAll", "firmDrawsAll", "locCtxAll", "readHolders", "tickStreetLoans", "tickStreetRolls", "tickHouseholdRegister"];
+pub const STEPS: &[&str] = &[];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -83,6 +89,31 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
     let ret = |v: &dyn erased::Ser| Some(Some(v.json()));
     match name {
         "settleSupplyDeliveries" => return ret(&supply::settle_supply_deliveries(s)),
+        "reconcileSupplyQueue" => supply::reconcile_supply_queue(s),
+        "clawbackSlippedDeliveries" => supply::clawback_slipped_deliveries(s),
+        "fundJobs" => cityjobs::fund_jobs(s),
+        "tickCityGov" => citygov::tick_city_gov(s),
+        "tickPlanning" => planning::tick_planning(s),
+        // dev.ts tickDevelopments, with every job due this month moved to the next (delivery is not ported yet), on both sides
+        "tickDevelopmentsUndelivered" => {
+            let m = s.month.0;
+            for (_, d) in s.developments.0.iter_mut() { if d.deliverM.0 <= m { d.deliverM = crate::state::JsNum(m + 1.0); } }
+            devmonth::tick_developments(s);
+        }
+        // not a step: every desk's construction quote on a grid of jobs (dev.ts constructionQuotes), and reserveFor
+        "constructionQuotesAll" => {
+            let mixes: [&[(&str, f64)]; 4] = [&[("office", 1.0)], &[("multifamily", 1.0)], &[("retail", 0.3), ("multifamily", 0.7)], &[("industrial", 1.0)]];
+            let mut out: Vec<(f64, f64, f64, bool, Option<String>)> = Vec::new();
+            for mx in mixes {
+                let mut m = crate::state::JsMap::new();
+                for (k, v) in mx { m.set(k, crate::state::JsNum(*v)); }
+                for cost in [0.0, 5e6, 4e7, 3e8] {
+                    for q in devdesk::construction_quotes(s, &m, cost) { out.push((q.rate_pct, q.ltc_max, q.points, q.open, q.why)); }
+                }
+            }
+            for (c, r, mo) in [(1e7, 7.5, 18.0), (4e7, 9.0, 30.0)] { out.push((devdesk::reserve_for(c, r, mo), 0.0, 0.0, false, None)); }
+            return ret(&out);
+        }
         "tickContractors" => return ret(&contractors::tick_contractors(s)),
         // bands.ts tickBands for each class, as market.ts runs it (with the month), and without it (its read of last month's comps only)
         "tickBands" => { let m = s.month.0; for k in appr::BUILT_CLASSES { bands::tick_bands(&mut s.econ, k, Some(m)) } }
@@ -140,7 +171,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                             let ci = crate::month::tables::COND_BANDS.iter().position(|g| g.0 == v.cond).map_or(-1.0, |i| i as f64);
                             out.extend([ci, v.cond_idx, v.noi_pre, v.stab_pre, v.tau, v.lease_cap, v.cx, v.catch_up, v.debt_a,
                                 if v.debt_cap.is_finite() { v.debt_cap } else { 1e300 }, v.rd, v.prod, v.land, v.loc_prem, v.loc_g, v.occ, v.clearing,
-                                v.vac_gap.unwrap_or(-7.0), v.to_let_y.unwrap_or(-7.0), v.abate.unwrap_or(-7.0)]);
+                                v.vac_gap.unwrap_or(-7.0), v.to_let_y.unwrap_or(-7.0), v.abate.unwrap_or(-7.0), v.fill.unwrap_or(-7.0), v.ord_rent.unwrap_or(-7.0)]);
                             match &v.rd_curve { None => out.push(-1.0), Some(c) => { out.push(c.len() as f64); for (l, r) in c { out.extend([*l, *r]); } } }
                             match &v.roll { None => out.push(-1.0), Some(t) => { out.extend([t.flat_gap, t.flat_k, t.leases.len() as f64]); for (w, y) in &t.leases { out.extend([*w, *y]); } } }
                         }
@@ -1368,6 +1399,40 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             let m = s.month.0;
             signing::withdraw_dead_letters(s, p, &mut snap, m, None);
+        }),
+        // not a step: what the auto desk reads of every letter (the market by the block's shape, the score, the street's
+        // package, the rule, the caps, the market floor) and each building's rule today
+        "autoReadsAll" => return lots::with_parcels(|p| {
+            use autolease as al;
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut nums: Vec<f64> = Vec::new();
+            let lois = s.lois.clone();
+            for l in &lois {
+                if s.holdings.get(&l.bbl).is_none() || l.kind.as_str() == "prelease" { continue; }
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, &l.bbl) else { nums.push(-1.0); continue };
+                let mk = al::loi_market(s, &rec, &l.bbl, l);
+                let a = al::auto_accept(s, &rec, &l.bbl, l);
+                let c = al::auto_caps_of(s, s.holdings.get(&l.bbl).unwrap());
+                let lim = al::auto_cap_limits(&c, l);
+                let pk = al::street_package(s, &rec, s.holdings.get(&l.bbl).unwrap(), l);
+                let mds = al::market_deal_share(s, &rec, &l.bbl, l);
+                let floor = if c.mkt { al::auto_market_floor(s, &rec, &l.bbl, l) } else { -2.0 };
+                nums.extend([mk, al::loi_mandate_score(l, mk), mds, pk.0, pk.1, pk.2, a.ask_psf, a.ask_ne, a.accept_ne, a.accept_psf, a.wait_m, a.rate_pct, a.carry_psf,
+                    if al::is_major_lease(&rec, l) { 1.0 } else { 0.0 }, lim.0, lim.1, floor]);
+            }
+            let bbls: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
+            for b in &bbls {
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                nums.push(al::auto_accept_today(s, &rec, b).map_or(-3.0, |t| t.accept_psf));
+            }
+            ret(&nums)
+        }),
+        // leasing.ts autoLeaseDesk: the buildings on auto-lease answer their letters and their tenants' asks
+        "autoLeaseAll" => lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            autolease::auto_lease_desk(s, p, &mut snap);
         }),
         // leasing.ts respondLOI on every live letter: accept, pass, or one of six counters (test/rs-step.mjs respondAll)
         "respondAll" => lots::with_parcels(|p| {

@@ -59,6 +59,7 @@ import {
   taxBorneShare,
   disclosureFor,
   type Disclosure,
+  contractRiskPrice, contractPremiumAt,
 } from "./value";
 import { underwrittenGrowthPct } from "./market";
 import { leaseUpMonthsOf, landCarryFactor, constructionRatePct } from "./proforma";
@@ -328,6 +329,13 @@ interface Stream {
   abate: number;
   /** growth: inflation and the real belief in year one */
   gBase: number; b0: number;
+  /**
+   * the roll's leases against an ordinary roll (value.ts contractPremiumAt):
+   * the class, the price of the market risk a lease does not carry, the
+   * leases and the ordinary roll's rent; null where no roll is read or the
+   * plan does not keep it (an occupier moving in)
+   */
+  cp: { k: BuiltClass; p: number; leases: { w: number; yrs: number }[]; ordRent: number } | null;
 }
 
 function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b0: number, letY: number, q: number, over?: { stabPre?: number; upfront?: number; vac?: number }, leaseRent = 1,
@@ -338,21 +346,35 @@ function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b
   const gF = v.roll?.flatGap ?? 0;
   // the empty space lets at the rent this firm's own lettings have signed
   // against the market's (edge.leaseRent, its leasing record; step 9.07)
-  const vac0 = v.vacGap !== undefined && v.toLetY !== undefined ? leaseRent * Math.min(v.vacGap, Math.max(0, v.stabPre - v.noiPre + gF)) : 0;
+  const vacRaw = v.vacGap !== undefined && v.toLetY !== undefined ? Math.min(v.vacGap, Math.max(0, v.stabPre - v.noiPre + gF)) : 0;
+  const vac0 = leaseRent * vacRaw;
+  const vac = over?.vac ?? vac0;
+  // THE COMMISSION TO LET THE EMPTY SPACE (2026-12-14), paid once as it lets
+  // (propmarket.ts dealView `fill`, value.ts letGapCommission): in proportion
+  // to the rent this plan lets it at — its own record's (leaseRent), or the
+  // repositioned building's — and only where the plan lets it over time.
+  const fill = letY > 0 && vac > 0 && vacRaw > 0 ? (v.fill ?? 0) * vac / vacRaw : 0;
   const capNow = capRateFor(rec, s.econ, condGrade(q), q) / 100 + v.prod / 100;
   const per = 12 * REVAL_YEARS;
   return {
     noiPre: v.noiPre * inc, stabPre,
-    vac: (over?.vac ?? vac0) * inc, letY,
+    vac: vac * inc, letY,
     leases: v.roll?.leases?.length ? v.roll.leases : null, flatGap: gF * inc, flatK: v.roll?.flatK ?? GAP_CLOSE_YR,
-    leaseCap: v.leaseCap, bills: v.tau + v.cx, prem: v.prod / 100 + v.locPrem / 100, tau: v.tau,
+    leaseCap: v.leaseCap + v.cx, bills: v.tau, prem: v.prod / 100 + v.locPrem / 100, tau: v.tau,
     vs: stab0 / Math.max(0.01, capNow + v.tau), tR: (Math.ceil((s.month + 1) / per) * per - s.month) / 12,
-    upfront: over?.upfront ?? v.catchUp,
+    upfront: (over?.upfront ?? v.catchUp) + fill,
     // every plan on this stream keeps the sitting roll, so it funds the free
     // rent that roll has still to give (dealView's abate), beside its works
     abate: v.abate ?? 0,
     gBase, b0,
+    // the leases kept: holding the roll as it stands, or repositioning around it
+    cp: v.roll && (!over || over.stabPre !== undefined)
+      ? { k: v.k, p: contractRiskPrice(s.econ, v.k), leases: v.roll.leases, ordRent: v.ordRent ?? 0 } : null,
   };
+}
+/** What the leases in place are worth over an ordinary roll at `r` (value.ts contractPremiumAt), $: 0 with none read. */
+function signedOf(st: Stream, r: number): number {
+  return st.cp ? contractPremiumAt(st.cp.k, st.cp.p, st.cp.leases, st.cp.ordRent, r) : 0;
 }
 
 /** Year t's NOI before property tax (t = 1 .. years), and the growth index G_t (1 in year one). */
@@ -433,8 +455,12 @@ function solve(st: Stream, R: Rates, years: number, terminal: { sell: true; cap:
     tv = (st.stabPre - st.leaseCap) * G[years + 1] / Math.max(0.01, R.r - gLong + st.bills + st.prem) + gapPV(Math.max(0.01, R.r));
   }
   const c = closingOf(o), pts = pointsOf(o);
+  // A SIGNED LEASE IS WORTH MORE THAN THE MARKET'S RENT (value.ts
+  // contractPremiumValue), at the asset's own rate: a value today, as a
+  // credit beside the up-front spend
+  const signed = signedOf(st, R.r);
   const sums = (rDisc: number) => {
-    let A = -st.upfront - st.abate, B = 0, k = 0;
+    let A = -st.upfront - st.abate + signed, B = 0, k = 0;
     for (let t = 1; t <= years; t++) {
       const d = Math.pow(1 + rDisc, -t);
       A += (noi[t] - st.leaseCap * G[t]) * d;
@@ -966,6 +992,10 @@ export function repositionWork(s: GameState, rec: ParcelRecord, condIdx: number,
   }
   return { q, spend, months };
 }
+/** The capital whose mandate is core: stabilised, let property (firmMind.ts CAPITAL). */
+const CORE_CAPITAL: ReadonlySet<string> = new Set(["pension_sma", "core_open_end", "reit_nontraded", "cross_border"]);
+/** The leased share NCREIF's NFI-ODCE counts a property as stabilised at [S: NCREIF Fund Index, ODCE inclusion criteria]. */
+export const CORE_LEASED_MIN = 0.75;
 /**
  * WHICH PLANS IT CAN HAVE ON A BUILDING, asked before anything is priced: a
  * firm with none (a class or a condition its mandate does not buy, and
@@ -981,7 +1011,18 @@ function buildingGate(s: GameState, parcels: ParcelTable | undefined, m: FirmMin
   const standing = !!o?.owner || ((!m.box.classes || m.box.classes.includes(k)) && (m.box.worn || !worn));
   // space standing empty: feet unlet beyond what the market keeps empty (dealView's letting gap)
   const empty = (v.vacGap ?? 0) > 0;
-  const holds = standing && (has("hold") || ((has("lease_up_hold") || has("lease_up_sell")) && empty));
+  // CORE MONEY BUYS LET BUILDINGS (2026-12-14). A core fund's mandate is
+  // stabilised property: NCREIF's NFI-ODCE inclusion test holds at least 75%
+  // of a fund's gross assets in direct properties at least 75% leased [S:
+  // NCREIF Fund Index, Open End Diversified Core Equity, inclusion criteria].
+  // A building under that is value-add business and core money does not buy
+  // it — measured (tools/mdga/empty-flip.mjs, year 20), two mutual life
+  // companies and a pension fund bought offices delivered empty, at core
+  // returns, one at 1.34x its builder's cost. Deal by deal, the fund-level
+  // test reads as: a core buyer passes on a building under 75% let. What it
+  // already owns it still values (`o.owner`).
+  const coreOff = !o?.owner && CORE_CAPITAL.has(m.capital) && !(v.occ >= CORE_LEASED_MIN);
+  const holds = standing && !coreOff && (has("hold") || ((has("lease_up_hold") || has("lease_up_sell")) && empty));
   const use = !o?.income;
   const repos = use && standing && has("reposition");
   const converts = use && has("convert") && !!parcels && k !== "multifamily" && !locked(s, rec.bbl) && !(v.occ > CLEAR_LET_MAX)
@@ -1267,7 +1308,7 @@ export function ownRead(s: GameState, r: Rival, rec: ParcelRecord, v: DealView |
   const y = Math.max(0.01, c + gBase + b0);
   let gap = 0;
   for (let t = 1; t <= H + 1; t++) gap += (noi[t] - st.stabPre * G[t]) / Math.pow(1 + y, t);
-  return Math.max(0, st.stabPre / Math.max(0.01, c + st.tau) + gap - st.upfront - st.abate);
+  return Math.max(0, st.stabPre / Math.max(0.01, c + st.tau) + gap - st.upfront - st.abate + signedOf(st, y));
 }
 
 /**

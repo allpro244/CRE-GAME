@@ -353,6 +353,17 @@ pub fn cornice_datum(s: &GameState, parcels: &JsMap<ParcelRecord>, block: &str) 
     datum.floor()
 }
 
+/// value.ts nearbyLots: the lots within a few streets of a block, each with its distance weight (the block's own at 1).
+pub fn nearby_lots(parcels: &JsMap<ParcelRecord>, block: &str) -> Vec<(String, f64)> {
+    let g = geo(parcels);
+    let mut out = Vec::new();
+    match g.block_ix.get(block) {
+        Some(&i) => for &(b, w) in &g.neigh[i] { for bbl in &g.by_block[b].1 { out.push((bbl.clone(), w)); } },
+        None => {}
+    }
+    out
+}
+
 /// The town as the month's first trade-area read found it (value.ts drawSnap): each deed's floor area and floor area x live demand.
 pub struct TownSnap { area: Vec<f64>, ad: Vec<f64>, w: f64, d: f64, memo: HashMap<(String, u64), f64> }
 impl TownSnap {

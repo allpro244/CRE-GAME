@@ -625,6 +625,13 @@ the month much. So:
   because the month never sees one. The PREP salts traded deeds, pins deeds
   to retired families (some traded since), and hands deeds to the city and
   to firms. This is the first piece of the street's loans (`tickStreetLoans`).
+  A holder's id is its tier's letter and its place in the tier, major `M{i}`,
+  middle `m{i}`, small `s{i}` (`holder_id_of`; until 2026-12-13 major and
+  middle were both `m{i}`, which this replay found on seed 12007; an older
+  save is split by holderIds.ts).
+  TRAP: that migration is TypeScript only. The Rust month runs only after
+  TypeScript's load path and advanceMonth entry, which migrate first; when the
+  month is wired, the Rust month refuses a state without `holderIds == 2`.
 
 - **A building on the table** (reader `dealViewAll`, `dealview.rs`):
   propmarket.ts `dealView`, the part of every bid that does not depend on
@@ -1278,6 +1285,7 @@ the month much. So:
   their first read of the month and kept. They share the month's location context the way
   tenantMarket.ts `locCtx` memoises it (`DeskViews`). In the game, `tickStreetRolls` builds that
   context earlier in the month, so a ported month must hand it on rather than build it again.
+
 - **The player's credit line and the live mark of a deed** (reader `creditAll`; `engine-rs/src/month/credit.rs`,
   `fund.rs` log_books_deed): lineBase, lineSizing, locAvailable, fundCashNeed, spendable, fundAndBook,
   drawLineInPlace, coverCashShortfall; ownedValueParts with rolloverReserve, liveHoldingValue, covenantNoiYr,
@@ -1311,6 +1319,23 @@ the month much. So:
   state on most refusals; Rust works in place, so it clones at the start and restores. TRAP: drawLoc clones
   the state, so the letter object TS keeps mutating is an orphan: a space lost after a draw leaves the letter
   as it stood at the draw.
+- **The building's own leasing team** (step `autoLeaseAll`; `engine-rs/src/month/autolease.rs`):
+  autoLeaseDesk. On a deed set to auto-lease, the desk does one of these with each letter:
+  - signs it when it nets more than waiting at the ask (autoAccept: the wait from the market's clock and the
+    building's own record, the owner's cost of money, the carry);
+  - counters once at the ask (autoCounterRent, under the caps and the market floor), and the tenant answers
+    (tenantCounterOutcome);
+  - passes;
+  - refers a major lease, or one over the size limit, to the owner.
+  A tour goes to the letter that nets most (loiMarket with the block's shape, loiMandateScore). Then the
+  tenants' relief and give-back asks are answered (answerAsk). Pre-lease letters panic as not ported.
+  TRAP: TS answers an ask on a copy and drops the copy on a refusal; the month's desk views stay with the
+  state for the whole desk. TRAP: a tour's winner is signed against the building of the first letter the
+  desk reached on that tour (TS keeps that letter's `h` and `rec`); a tour is always one building's, so the
+  Rust reads the winner's own, and the PREP keeps tours to one building. The reader `autoReadsAll` proves
+  what the desk reads of every letter (the market by the block's shape, the street's package, the rule,
+  the caps, the floor). A letter with no use on a building of nothing but flats reads the building's blend.
+  The tenant never walks on the desk's counter (it is never best-and-final), so that branch is not reached.
 
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its
@@ -1327,6 +1352,93 @@ the month much. So:
     room, 35 rung to you and 20 to the tape; 506 taxed sales, 39 with deal investors, 38 under water.
   - TRAP for the month: tickRivals runs inside `withConveyedMemo` and `withFirmWindow`. Both memos
     are pure, and the Rust works each read out again.
+
+#### Item 5: development and the city (map, 2026-12-14)
+
+What the month runs of development and the city, in sim.ts's order, still in TypeScript:
+`reconcileSupplyQueue` and `clawbackSlippedDeliveries` (supply.ts), `fundJobs` (rivals.ts, the
+city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue` (value.ts),
+`tickPlanning` (zoning.ts), `tickSplits` (lotsplit.ts), `tickCityGov` (citygov.ts),
+`tickCityGrowth`, `tickDevelopments`, `tickConstructionLeasing`, `tickPrograms` and
+`tickBuildToSuit` (dev.ts). Already ported: `settleSupplyDeliveries`, `syncFiledPlans`,
+`tickContractors`, `stampStockVintage`. Ported bottom-up, each its own PR:
+
+- **The delivery queue squared with the jobs** (steps `reconcileSupplyQueue`,
+  `clawbackSlippedDeliveries`; `engine-rs/src/month/supply.rs`, with `queueSupplyProject`,
+  `programmeSf`, `rentableFromSpec`). PREP builds rows whose job is gone, sold, standing, orphaned
+  or carried on a ground lease, legacy rows, a second job on one lot, and player jobs settled then
+  slipped (some reuse). TRAP: `new Map(jobs.map(...))` keeps the LAST job on a lot; Rust searches
+  from the end. `b[k] += …` on a starts record missing the class is NaN, kept.
+
+- **The city's jobs funded** (step `fundJobs`; `engine-rs/src/month/cityjobs.rs`): the anonymous
+  merchant builders (`fundAnonymousCityJob`, `anonShouldOrphan`), a firm's job after its site risk
+  (dev.ts `siteRisk` on the firms' stream), its partners' calls (`jvCall`, `jvFund`), its line
+  (`lineDrawFor`, a fresh `markRival` when the marks are unstruck), the capitalised coupon,
+  `cureOrStop`, a seized lender's job carried in cash and moved to another desk, and
+  `orphanCityJob` (`noteRealised` at 0x, the firm's network, `takeJv`, `stallSupplyProject`). With
+  `rescheduleSupplyProject`, `noteDeployed` and the deed ledger's `dev` line. 84 replays match; a
+  scratch probe counted every branch on the prepped states (change orders, delays and failed subs
+  through a rigged stream, merchant jobs orphaned in frightened credit, desks replaced, partners
+  funding and losing, lines drawn on fresh marks, cures begun and cleared).
+  TRAP: the jobs are funded most-progressed first (a NaN progress compares equal), and each firm job
+  draws the firms' stream in that order, so the order is part of the state. `noteRealised` leaves
+  `realised: []` on a firm even when it writes no row.
+
+- **City Hall** (step `tickCityGov`; `engine-rs/src/month/citygov.rs`): the opening (`openCityGov`), the
+  roll (`revalue`, `grandList`, the rate rolled back on a revaluation, the abated roll), the spread,
+  the capital programme and voted works, the pension plan, bonds and notes falling due, a refused
+  roll (`startCrisis`: the control board, the cuts and surcharge, the swan, the alert), July's budget
+  by platform (`fiscalYear`, the board handing back), November's election, and what the town reads
+  (`bsJobPull`, `fiscalRel`, `taxMult`). With value.ts `classValuePsf`, market.ts
+  `islandResidents`, homeprice.ts `fundamentalHomePsf`. 84 replays match; the runs reached the
+  opening under two platforms, budgets by mayors and by the board, elections won and re-won,
+  five crises and a board handing the books back.
+  TRAP: the budget's and the election's cause entries ask `whyAt`, `whyTown` and `whyNation`
+  before the event is written, so their ids come first; `lastFy` is a JSON copy (a NaN is null).
+
+- **Planning** (step `tickPlanning`; `engine-rs/src/month/planning.rs`, `lots::nearby_lots`): the
+  variance board (`decideVariance` on `quoteCore`, `useCore`, `findingsOf`, `findingsLine`; the
+  standing building's `marketAppraisal`, the player's deed at its year's appraisal through
+  credit.rs) and the landmarks commission (`tickLandmarks`, `landmarkHardship`, `hearingCounsel`:
+  votes, hardship relief, contests by the player and by firms, the calendaring schedule). 84 replays
+  match. A grant needs a market where a taller scheme pays: at month 0 no sampled lot of either seed
+  gains (1,688 reads), at rents x8 47 of 422 are granted and 140 refused as out of character, so the
+  PREP raises rents x8 on some states and puts the player's deeds on lots that gain.
+  TRAP: three different functions are called `hash01` (hash.ts, owners.ts, rivalDebt.ts); the
+  commission's schedule reads hash.ts's (demand.rs `hash01`). `landRead(...).builder` is the
+  residual's best scheme (`land::residual_scheme`): the Rust stops with a named panic where the land
+  kernel will not take the lot.
+- **The construction desks' quotes** (reader `constructionQuotesAll`; `engine-rs/src/month/devdesk.rs`):
+  dev.ts `constructionQuotes` (why a desk is shut), proforma.ts `deskQuote`, `constructionLtc`,
+  `constructionRatePct` on a named desk with the player's record (`creditDiscount`), `reserveFor`.
+  84 replays match on a grid of four mixes and four job sizes; PREP fails banks, shrinks books to
+  the hold limit, frightens credit, drops the desks' published prices and writes a record.
+- **The player's jobs, a month** (step `tickDevelopmentsUndelivered`; `engine-rs/src/month/devmonth.rs`):
+  dev.ts `tickDevelopments` up to delivery, `tickRepudiation`, supply.ts `cancelSupplyProject`,
+  market.ts `addStock`, syndicate.ts `chargeDevFee`. The replay moves any job due this month to the
+  next, on both sides, because `deliver` is not ported yet (a job due stops with a named panic).
+  84 replays match; reached: refinanced at another desk, refinance short and none quoting, the
+  reserve topped up, equity calls, change orders (under a GMP), delays, failed subs, sold sites.
+  TRAP: a state is replayed at the end of its month, so the month's spend is already in
+  `buildSpent`; the PREP clears it to make the S-curve pay again.
+- **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
+  - `deliver` (dev.ts, ~380 lines): the building on the map, the anchors and pre-lets signed
+    (signLoi, the coordinating session's signing.rs), the takeout loan, the news.
+  - The development pro forma in full: `planDevelopment` (the DevPlan: noi and use lines, tax,
+    the desk's quote, the land basis) and `underwriteDevelopment`. The land kernel's `pro_forma_desk`
+    carries most of the arithmetic (firmplans.rs builds `planReuseAt` on it) but not the desk-specific
+    quote or the plan's display lines.
+  - `refreshDevelopmentFeasibility`, `refreshLandQueue` and `tickCityGrowth` read the firms through
+    rivals.ts `streetRead` (`firmHurdle`, `canCarryAnother`, `hasFreeSlot`, `buildsAtAll`, `boxBuilds`)
+    and `claimJob`, the firms' month (item 6). They are ported after those, or with them.
+  - `tickConstructionLeasing`: preleaseStep / writePreleaseLetter, and for a firm's job the
+    auto-lease desk's rule (`autoAccept`, `loiMarket`, `tenantCounterOutcome`), the player's leasing
+    month (the coordinating session).
+  - `tickPrograms`, `tickBuildToSuit`: after `deliver` and the pro forma.
+- **Not ported, by decision: `tickSplits`** (lotsplit.ts). It finishes lot splits filed in old saves
+  only (new ones are no longer filed) and rewrites the parcel table itself, which the Rust holds
+  read-only (`state::PARCELS`). A ported month should run it in TypeScript before the month crosses,
+  or drop it with the old saves.
 
 ### Report before the firms (2026-12-12, as the owner asked)
 

@@ -160,6 +160,21 @@ pub fn land_appraisal_floor(lp: &LandPx, rec: &ParcelRecord, e: &Econ, w: f64, c
     max(0.0, land - (1.0 - w) * to_clear)
 }
 
+/// leasing.ts EXCLUSIVE_FEE: a leasing exclusive's share of the aggregate face rent.
+pub const EXCLUSIVE_FEE: f64 = 0.06;
+/// proforma.ts letCommissionPsf: the commission on letting one foot at an effective rent of `eff_rent_psf` a year.
+pub fn let_commission_psf(e: &Econ, u: &str, eff_rent_psf: f64) -> f64 {
+    if u == "multifamily" { return 0.0; }
+    eff_rent_psf * (tab(T::LEASE_TERM_M, u) / 12.0) * EXCLUSIVE_FEE / max(0.05, 1.0 - mkt::package_of(e, u))
+}
+/// value.ts letGapCommission: the commission to let `gap_sf` of this building's empty space, at the rent the gap is valued at.
+pub fn let_gap_commission(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>, gap_sf: f64) -> f64 {
+    if !(gap_sf > 0.0) { return 0.0; }
+    let cls = rec.class.as_str();
+    let rent_ = market_rent_psf_yr(rec, e, condition, cond_idx) * rent::subject_rent_mult(e, rec, cls, e.m.map(|v| v.0));
+    gap_sf * let_commission_psf(e, cls, rent_)
+}
+
 /// leaseUpMarkAt with no `filled` and no `forgoneIn` (the unowned record's)
 pub fn lease_up_mark_at(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, since: f64, let_share: f64, cap_no_roll: f64, cond_idx: Option<f64>) -> Option<f64> {
     lease_up_mark_at_full(lp, rec, e, condition, since, let_share, cap_no_roll, None, cond_idx, None)
@@ -181,9 +196,8 @@ pub fn lease_up_mark_at_full(lp: &LandPx, rec: &ParcelRecord, e: &Econ, conditio
     let stab = noi_yr(rec, e, condition, true, cond_idx) / (cap_no_roll + tax_load);
     if !(stab > 0.0) { return None; }
     let vacant_sf = gap * lots::rentable_sf(rec);
-    let ti_psf = match class_str(rec) { "office" => 32.0, "retail" => 22.0, "industrial" => 5.0, _ => 7.0 };
-    let lc_psf = if apt { 0.0 } else { market_rent_psf_yr(rec, e, condition, cond_idx) * rent::subject_rent_mult(e, rec, class_str(rec), e.m.map(|v| v.0)) * 6.0 * 0.045 };
-    let fill = vacant_sf * (ti_psf * e.costIdx.0 + lc_psf);
+    // the commission to let it, and no second fit-out (value.ts letGapCommission)
+    let fill = let_gap_commission(rec, e, condition, cond_idx, vacant_sf);
     let forgone = forgone_in.unwrap_or_else(|| stab * (cap_no_roll + tax_load) * gap_frac * left * 0.5);
     Some(max(lp.value(rec), filled.unwrap_or(stab) - fill - forgone))
 }
@@ -259,4 +273,68 @@ pub fn asset_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, c
     if is_land(rec) || !truthy(rec.bldgArea.0) { return land; }
     let since = since_m(rec, e);
     max(income_value_as_is(lp, rec, e, condition, cond_idx), land_appraisal_floor(lp, rec, e, lease_up_weight(rec, since), 0.0))
+}
+
+// ---------------------------------------------------------------- what a signed lease is worth over the market's rent
+
+/// value.ts contractRiskPrice: the price of the market risk a signed lease does not carry, a share of yield (0 with no record).
+pub fn contract_risk_price(e: &Econ, k: &str) -> f64 {
+    let Some(cs) = e.classSeen.as_ref().and_then(|m| m.get(k)) else { return 0.0 };
+    if !(cs.n.0 > 0.0) || !(cs.v.0 > 0.0) { return 0.0; }
+    T::RISK_PRICE * (cs.v.0 / super::capread::loc_fill(cs.n.0)).sqrt()
+}
+/// value.ts ordinaryRollRent: the building's rent roll if it were ordinary, $/yr of face rent (flats none).
+pub fn ordinary_roll_rent(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
+    let mut r_ = 0.0;
+    for u in lots::uses(rec) {
+        if u == "multifamily" { continue; }
+        let sf = lots::use_rentable_sf(rec, &u);
+        if !(sf > 0.0) { continue; }
+        r_ += sf * rent::use_occupancy(rec, e, &u, true) * rent::appr_rent_psf_yr(rec, e, condition, &u, cond_idx) / max(0.05, 1.0 - mkt::package_of(e, &u));
+    }
+    r_
+}
+/// value.ts contractPremiumValue
+pub fn contract_premium_value(e: &Econ, k: &str, leases: &[(f64, f64)], ord_rent: f64, r: f64) -> f64 {
+    contract_premium_at(k, contract_risk_price(e, k), leases, ord_rent, r)
+}
+/// value.ts contractPremiumAt: what the leases in place are worth over an ordinary roll at `r`, the market's risk priced at `p`.
+pub fn contract_premium_at(k: &str, p: f64, leases: &[(f64, f64)], ord_rent: f64, r: f64) -> f64 {
+    if !(p > 0.0) || k == "multifamily" { return 0.0; }
+    let lo = max(0.005, r - p);
+    let ann = |y: f64, t: f64| if t > 0.0 { if y > 1e-9 { (1.0 - pow(1.0 + y, -t)) / y } else { t } } else { 0.0 };
+    let mut dv = 0.0;
+    for &(w, yrs) in leases { dv += w * (ann(lo, yrs) - ann(r, yrs)); }
+    if ord_rent > 0.0 {
+        let term = tab(T::LEASE_TERM_M, k) / 12.0;
+        let mut avg = 0.0;
+        for i in 0..12 { let t = ((i as f64 + 0.5) / 12.0) * term; avg += ann(lo, t) - ann(r, t); }
+        dv -= ord_rent * avg / 12.0;
+    }
+    dv
+}
+
+// ---------------------------------------------------------------- what the building would cost to build again (dev.ts)
+
+/// value.ts constructionTypeMult: a low-rise apartment is framed in timber.
+fn construction_type_mult(u: &str, floors: f64) -> f64 {
+    if u != "multifamily" { return 1.0; }
+    let fl = max(1.0, if truthy(floors) { floors } else { 1.0 });
+    if fl <= 3.0 { 0.68 } else if fl <= 7.0 { 0.83 } else { 1.0 }
+}
+/// dev.ts replacementCostPsf: hard cost by use on the cost index and the height ladder, with soft cost and contingency.
+pub fn replacement_cost_psf(rec: &ParcelRecord, e: &Econ) -> f64 {
+    let m = lots::mix_of(rec);
+    let mix: Vec<(String, f64)> = if rec.mix.as_ref().is_some_and(|x| !x.0.is_empty()) { m } else { vec![(class_str(rec).to_string(), 1.0)] };
+    let fl = max(1.0, if truthy(rec.floors.0) { rec.floors.0 } else { 1.0 });
+    let (mut sum, mut w) = (0.0, 0.0);
+    for (u, s) in &mix { sum += tab(T::HARD_COST_PSF, u) * construction_type_mult(u, fl) * s; w += s; }
+    let base = if w > 0.0 { sum / w } else { 0.0 };
+    let hard = base * e.costIdx.0 * crate::land::value::height_premium(fl);
+    round(hard * (1.0 + T::SOFT_COST) * (1.0 + T::CONTINGENCY))
+}
+/// dev.ts replacementCost: the whole building, to build again from a cleared site (0 on dirt).
+pub fn replacement_cost(rec: &ParcelRecord, e: &Econ) -> f64 {
+    if !truthy(rec.bldgArea.0) || is_land(rec) { return 0.0; }
+    round(replacement_cost_psf(rec, e) * rec.bldgArea.0)
 }

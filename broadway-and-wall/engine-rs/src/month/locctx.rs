@@ -42,6 +42,7 @@ const COMMUTE_FIRM_SHARE: f64 = 0.5;
 const LINKS_EXPECTED: f64 = 3.0;
 
 /// The month's location context.
+#[derive(Clone)]
 pub struct LocCtx {
     pub m: f64,
     /// fid -> [x, y, hoursPerMetreYr, kind(0 link, 1 worker, 2 customers)] flattened

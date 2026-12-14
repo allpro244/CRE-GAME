@@ -262,6 +262,27 @@ export function leaseUpMonthsOf(
   if (!(L > 0)) return avail > 0 ? 240 : floor;
   return Math.max(floor, Math.min(240, avail / L));
 }
+/**
+ * THE COMMISSION ON LETTING ONE FOOT OF EMPTY SPACE, $/sf (2026-12-14), at an
+ * effective rent of `effRentPsf` a year: a leasing exclusive's EXCLUSIVE_FEE
+ * (leasing.ts, sourced there: the top of the 4-6% of aggregate base rent the
+ * trade charges) on the FACE rent — the effective rent grossed up by the
+ * market's package (space.ts packageOf) — over the market's lease term for
+ * the use (market.ts LEASE_TERM_M). Flats let on a year's lease without a
+ * broker. The fit-out is not here: the effective rent is what the street's
+ * leases net after the package, so the allowance is already out of the rent
+ * the space is valued on (see the lease-up reserve below).
+ *
+ * ONE LAW FOR WHOEVER LETS THE SPACE. A developer's pro forma reserved it on
+ * every open foot; the street's bidders (propmarket.ts valueTo), the firms'
+ * plans (plans.ts streamOf) and the appraiser (value.ts) charged nothing for
+ * the same empty feet once the building stood — so a building delivered
+ * empty sold for its stabilised value less only the rent lost while it let,
+ * and the commission its buyer would pay was nobody's (tools/mdga/empty-flip.mjs).
+ */
+export function letCommissionPsf(econ: Econ, u: BuiltClass, effRentPsf: number): number {
+  return u === "multifamily" ? 0 : effRentPsf * (LEASE_TERM_M[u] / 12) * EXCLUSIVE_FEE / Math.max(0.05, 1 - packageOf(econ, u));
+}
 /** The same clock across a programme: each use lets in its own market (`ownSf` is the whole building's rentable feet). */
 export function leaseUpMonths(
   e: Econ, mix: UseMix, ownSf: number, preLet: number, vacOf: (u: BuiltClass) => number, ahead = true,
@@ -1334,8 +1355,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
   // numbers unsourced. Flats let on a year's lease without a broker.
   const lcPsf = prod
     ? rentPsf0 * prod.lease.termY * prod.lcPct
-    : rentPsf0 * overMix(mix, (u) => (u === "multifamily" ? 0
-      : (LEASE_TERM_M[u] / 12) * EXCLUSIVE_FEE / Math.max(0.05, 1 - packageOf(econ, u))));
+    : rentPsf0 * overMix(mix, (u) => letCommissionPsf(econ, u, 1));
   // LEASE-UP DURATION IS WHAT THE MARKET LETS (2026-11-07). A new building
   // lets from every tenant shopping — growth and every tenant whose lease is
   // up (flight to quality) — and wins them in proportion to its share of the

@@ -1312,6 +1312,23 @@ the month much. So:
   state on most refusals; Rust works in place, so it clones at the start and restores. TRAP: drawLoc clones
   the state, so the letter object TS keeps mutating is an orphan: a space lost after a draw leaves the letter
   as it stood at the draw.
+- **The building's own leasing team** (step `autoLeaseAll`; `engine-rs/src/month/autolease.rs`):
+  autoLeaseDesk. On a deed set to auto-lease, the desk does one of these with each letter:
+  - signs it when it nets more than waiting at the ask (autoAccept: the wait from the market's clock and the
+    building's own record, the owner's cost of money, the carry);
+  - counters once at the ask (autoCounterRent, under the caps and the market floor), and the tenant answers
+    (tenantCounterOutcome);
+  - passes;
+  - refers a major lease, or one over the size limit, to the owner.
+  A tour goes to the letter that nets most (loiMarket with the block's shape, loiMandateScore). Then the
+  tenants' relief and give-back asks are answered (answerAsk). Pre-lease letters panic as not ported.
+  TRAP: TS answers an ask on a copy and drops the copy on a refusal; the month's desk views stay with the
+  state for the whole desk. TRAP: a tour's winner is signed against the building of the first letter the
+  desk reached on that tour (TS keeps that letter's `h` and `rec`); a tour is always one building's, so the
+  Rust reads the winner's own, and the PREP keeps tours to one building. The reader `autoReadsAll` proves
+  what the desk reads of every letter (the market by the block's shape, the street's package, the rule,
+  the caps, the floor). A letter with no use on a building of nothing but flats reads the building's blend.
+  The tenant never walks on the desk's counter (it is never best-and-final), so that branch is not reached.
 
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its

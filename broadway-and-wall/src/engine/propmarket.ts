@@ -37,7 +37,7 @@
 // advance, widen the spread and tighten coverage, so each buyer's capital
 // stack carries more of its own expensive equity, so it pays less. Nothing
 // here says "spreads widen in a crunch".
-import { noteApprCheck, rawMarketAppraisal, assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf, useRentPsfYr, apprRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, residualSchemeLive, hiddenFromStreet, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, COND_BANDS, condGrade, noiAfterTaxYr, leaseUpGapNoiYr, stabilisedOccupancy, rentableSf, scoreVacOf, locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M, vacantPossessionCost, remainingAbatement, BUYOUT_PREMIUM, occupancy, streetCondition, streetCondIdxAt, condIdxForGrade, type Disclosure } from "./value";
+import { noteApprCheck, rawMarketAppraisal, assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf, useRentPsfYr, apprRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, residualSchemeLive, hiddenFromStreet, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, ordinaryRollRent, contractPremiumValue, COND_BANDS, condGrade, noiAfterTaxYr, leaseUpGapNoiYr, letGapCommission, stabilisedOccupancy, rentableSf, scoreVacOf, locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M, vacantPossessionCost, remainingAbatement, BUYOUT_PREMIUM, occupancy, streetCondition, streetCondIdxAt, condIdxForGrade, type Disclosure } from "./value";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { ApprIndex, BuiltClass, CapPrint, CapRead, Condition, Econ, GameState, Listing, Rival } from "./types";
 import { CAP_PLAN_RATE, START_YEAR } from "./types";
@@ -147,8 +147,12 @@ export interface DealView {
   vacGap?: number;
   /** the years this market takes to let space of the building's quality (proforma.ts leaseUpMonthsOf on its tier's vacancy) */
   toLetY?: number;
+  /** the commission to let that empty space, $, once (value.ts letGapCommission): present with vacGap */
+  fill?: number;
   /** the disclosed roll's leases and flats, for how long its gap lasts (value.ts rollTerms); absent where no roll is read (the steps, an undisclosed building) */
   roll?: RollTerms;
+  /** the building's rent roll if it were ordinary, $/yr of face rent, read with `roll` (value.ts ordinaryRollRent) */
+  ordRent?: number;
   /** the owner-borne property tax, as a share of value a year */
   tau: number;
   /** re-letting capital, $/yr */
@@ -354,16 +358,18 @@ export function dealView(
   // HOW LONG THE ROLL HOLDS ITS GAP: the leases' own terms and the flats'
   // own turn (value.ts rollTerms), the reading the appraiser takes.
   const roll = !steps && !stabilised && "h" in inP && inP.h && !inP.h.groundLeased ? rollTerms(rec, e, inP.h, s.month) : undefined;
+  const ordRent = roll ? ordinaryRollRent(rec, e, c, q) : undefined;
   // THE EMPTY SPACE, AND HOW LONG THIS MARKET TAKES TO LET IT (see valueTo):
   // a shortfall once the flats' rent differential is set aside, as the
   // appraiser reads it (value.ts termAndReversionParts).
   const gF = roll?.flatGap ?? 0;
-  let vacGap: number | undefined, toLetY: number | undefined;
+  let vacGap: number | undefined, toLetY: number | undefined, fill: number | undefined;
   if (!steps && !stabilised && "h" in inP && inP.h && noiPre - gF < stabPre) {
     const gap = Math.max(0, stabilisedOccupancy(rec, e) - inP.occ);
     if (gap > 0) {
       vacGap = Math.min(stabPre - noiPre + gF, leaseUpGapNoiYr(rec, e, inP.h, gap * rentableSf(rec)));
       toLetY = leaseUpMonthsOf(e, k, 0, 0, scoreVacOf(e, k, overallScore(rec, e, k, q)), false) / 12;
+      fill = letGapCommission(rec, e, inP.h, gap * rentableSf(rec));
     }
   }
   const h = !steps && "h" in inP ? inP.h : null;
@@ -384,7 +390,7 @@ export function dealView(
       clearing += sfU * occU * apprRentPsfYr(rec, e, c, u, q) * (LEASE_TERM_M[u] / 2 / 12) * BUYOUT_PREMIUM;
     }
   }
-  return { rec, bbl, k, cond: c, condIdx: q, noiPre, stabPre, vacGap, toLetY, roll, tau, leaseCap, cx, catchUp, debtA, debtCap, rd: q1.ratePct, rdCurve, prod, land: landValue(rec, e), locPrem: loc.prem, locG: loc.g, occ: "occ" in inP ? inP.occ : occupancy(rec, e), clearing, ...(abate > 0 ? { abate } : {}) };
+  return { rec, bbl, k, cond: c, condIdx: q, noiPre, stabPre, vacGap, toLetY, fill, roll, ordRent, tau, leaseCap, cx, catchUp, debtA, debtCap, rd: q1.ratePct, rdCurve, prod, land: landValue(rec, e), locPrem: loc.prem, locG: loc.g, occ: "occ" in inP ? inP.occ : occupancy(rec, e), clearing, ...(abate > 0 ? { abate } : {}) };
 }
 
 /** One bidder's temperament, as the underwriting reads it. */
@@ -528,7 +534,20 @@ export function valueTo(e: Econ, v: DealView, b: Bidder, rentSig?: ReturnType<ty
   const vac = v.vacGap !== undefined && v.toLetY !== undefined ? Math.min(v.vacGap, Math.max(0, v.stabPre - v.noiPre + gF)) : 0;
   const gC = v.noiPre - v.stabPre + vac - gF;
   V += gF * (D ? D.flats : durMkt) + gC * (D?.leases ?? durMkt) - vac * (v.toLetY ?? 0) / Math.max(0.25, b.lease);
+  // A SIGNED LEASE IS WORTH MORE THAN THE MARKET'S RENT (2026-12-14): the
+  // roll's leases at this buyer's rate less the market risk they do not
+  // carry, against an ordinary roll of the building's size (value.ts
+  // contractPremiumValue) — a building let long gains, an empty one loses
+  // what its missing leases would have been worth
+  if (v.roll) V += contractPremiumValue(e, v.k, v.roll.leases, v.ordRent ?? 0, r);
   V -= v.catchUp + (v.abate ?? 0);   // a buyer that keeps the roll credits its free rent still to run
+  // ...AND PAYS THE COMMISSION TO LET THE EMPTY SPACE (2026-12-14): the
+  // developer reserved it on every open foot (proforma.ts letCommissionPsf)
+  // and every bidder took the building as if that cheque were already
+  // written — measured (tools/mdga/empty-flip.mjs, year 20), an office that
+  // did not clear its own hurdle sold empty on delivery at 1.30x its cost.
+  // Its leasing skill (CARE.lease) shortens the wait, not the broker's fee.
+  if (vac > 0) V -= v.fill ?? 0;
   if (b.builds) V = Math.max(V, v.land);
   return { V: Math.max(0, V), r, rE, rd, w, g };
 }
@@ -1878,6 +1897,20 @@ export function tickLocBeliefs(e: Econ): void {
     for (let b = 0; b < bk.stock.length; b++) if (bk.stock[b] > 0) { incC += bk.rent[b] * bk.occ[b]; stC += bk.stock[b]; }
     if (!(stC > 0) || !(incC > 0)) continue;
     const per = incC / stC;
+    // THE CLASS'S OWN SWING (2026-12-14): a year's log change in its income a
+    // foot, remembered as the bands' records are (value.ts contractRiskPrice)
+    const cs = ((e.classSeen ??= {})[k] ??= { r: [], g: 0, v: 0, n: 0 });
+    cs.r.push(per);
+    if (cs.r.length > LOC_YEAR_M) {
+      const then = cs.r.shift()!;
+      const d = Math.log(per / then);
+      if (Number.isFinite(d)) {
+        cs.n++;
+        cs.g += a * (d - cs.g);
+        const dev = d - cs.g / locFill(cs.n);
+        cs.v += a * (dev * dev - cs.v);
+      }
+    }
     // each band's income a foot against the class's; a band too thin to be a
     // market (under half a per cent of the stock) says nothing: null, which a
     // save keeps as null

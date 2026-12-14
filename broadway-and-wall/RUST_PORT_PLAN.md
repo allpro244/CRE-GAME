@@ -1335,7 +1335,7 @@ the month much. So:
   migrated), the line pinned to its bank and released, interest, the shortfall drawn, idle cash swept, an
   over-advance paid back from cash above next month's debt service, cleared, or charged the default margin
   after a quarter. The PREP sets the line just over its own limit (credit.ts locLimit on the copy).
-- **The player's loans, but the balloon** (step `tickLoanAll`: tickLoan on every deed as sim.ts calls it, with
+- **The player's loans** (step `tickLoanAll`: tickLoan on every deed as sim.ts calls it, with
   the deed's last booked month as its cash flow; `engine-rs/src/month/playerloans.rs`): a filed loan's default
   interest (senior or junior), the floating coupon through its cap and off either index, the payment re-cut,
   the lender's appraisal (reappraise), the quarter-end coverage test and the LTV test, the equity cure from cash
@@ -1343,9 +1343,21 @@ the month much. So:
   of breach, arrears and their file (workout.ts openWorkout), crumbs, the mezz's coupon, arrears, file and
   balloon (retired or filed), and a mezz with no senior. A `LOAN_PRODUCT_ROWS` table carries productById over
   the internal products (lender, ltvMaintenance). Every branch was counted on the replays with temporary
-  counters. The senior's balloon (the renewal ladder) panics as not ported: the next slice.
+  counters.
+- **The player's balloon** (in `tickLoanAll`; `engine-rs/src/month/balloon.rs`): debt.ts `debtCollateral` (the
+  day's appraisal, seasoning on cost, contract income, `collateralHaircut` with value.ts `concentration` and
+  `industryConcentration` and leasing.ts `walt`, the bridge plan aged by `seasonPlan`), `balloonLadder` (the
+  cheapest desk that clears, else the biggest cheque; the fee with points and a cap), `originate` with
+  `playerOffers`/`playerRate` (the coupon held to the best other offer, the contest recorded, the file and the
+  record), and the four outcomes: renewed (the fee paid or added to the note), retired from cash with the mezz,
+  a smaller loan and the gap paid (or none under $100K), a workout file. All counted on the replays, with a
+  renewal refused at the table. Not reachable: the gap loan re-sized (`h.loan.balance !== qd.principal`), since
+  the ladder and the table read the same quote on the same state.
+  FINDING (types.ts, fixed): a renewal writes `renewedM` on the loan, which `Loan` did not declare, so the typed
+  state would have dropped it; it is declared now (a type, no rule).
   TRAP: tickLoan mutates the deed's loan in place while fundableNow walks the book (lineBase reads every
-  balance), so the Rust writes through `s.holdings` at each step rather than on a copy.
+  balance), so the Rust writes through `s.holdings` at each step rather than on a copy. In the renewal the
+  new note is on the deed before its fee is drawn (the line's base reads it).
 - **The desks' quotes to the player** (reader `playerQuoteAll`; `engine-rs/src/month/playerquote.rs`): debt.ts
   `quote` for a borrower with a name (the file's advance `relAdvance`, the record's price, standing, a desk full of
   the player's paper or of one class `concentrationRoom`, the hold size `holdMaxOf` with cityscale.ts

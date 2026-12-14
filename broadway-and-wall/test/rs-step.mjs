@@ -1971,11 +1971,15 @@ const PREP = {
       if (rand() < 0.2) L.origValue = bal * (1 + rand());
       if (rand() < 0.1) L.dflt = true;
       if (rand() < 0.1) L.leaseUpRoom = rand() * 5e5;
-      if (rand() < 0.05) L.balance = 0.5;
+      if (rand() < 0.05) L.balance = 0.5; else if (rand() < 0.06) L.balance = 6e4 + rand() * 3e4;
+      // at or past its balloon: renewed, retired, a smaller loan and the gap, or a workout
+      if (rand() < 0.35) L.maturityM = m - Math.floor(rand() * 3);
       return L;
     };
     for (const h of Object.values(x.holdings ?? {})) {
-      if (rand() < 0.8) h.loan = loan(h.costBasis * (0.2 + rand() * 0.7)); else h.loan = null;
+      if (rand() < 0.8) h.loan = loan(h.costBasis * (rand() < 0.3 ? 0.05 + rand() * 0.15 : 0.2 + rand() * 0.7)); else h.loan = null;
+      if (rand() < 0.2) h.deliveredM = m - Math.floor(rand() * 80);
+      if (rand() < 0.2) h.boughtM = m - Math.floor(rand() * 5);
       if (rand() < 0.25) { h.mezz = loan(h.costBasis * 0.1); h.mezz.product = "mezz"; if (rand() < 0.4) h.mezz.maturityM = m - Math.floor(rand() * 2); if (rand() < 0.2) h.mezz.balance = 0; }
       const r = rand();
       if (r < 0.3) { delete h.apprM; delete h.apprV; } else if (r < 0.6) { h.apprM = m - 12 - Math.floor(rand() * 10); h.apprV = h.costBasis * (0.5 + rand()); }
@@ -1988,6 +1992,9 @@ const PREP = {
     if (c < 0.25) x.cash = -5e5 * rand(); else if (c < 0.4) x.cash = 2e3; else if (c < 0.7) x.cash = 3e7 * rand();
     if (rand() < 0.3) { x.loc.balance = 5e8; x.loc.drawnTotal = 5e8; }
     if (rand() < 0.2) x.creditRec = { loans: 3, defaults: 1 };
+    if (rand() < 0.15) (x.sponsor ??= { events: [] }).events.push({ m: m - 2, kind: "deficiency", address: "x", amount: 1e6 }, { m: m - 3, kind: "seized", address: "y", amount: 1e6 });
+    if (rand() < 0.2 && x.econ.nat) x.econ.nat.creditNat = rand();
+    for (const l of x.lenders ?? []) if (rand() < 0.1) l.failedM = m - 1;
   },
   // the credit line's books (creditAll's), and letters on the desk: new leases sized at, under and over the
   // vacancy (some from the town's looking firms, some demised, some on an exclusive), renewals for less, the same

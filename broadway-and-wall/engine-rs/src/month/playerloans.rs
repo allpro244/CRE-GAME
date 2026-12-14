@@ -5,7 +5,8 @@
 //! from cash (`equityCureNeed`), the cash sweep, the workout desk after two years of breach,
 //! arrears and their file (workout.ts `openWorkout`), the mezz's coupon and its balloon.
 //!
-//! Not ported yet: the senior's balloon (the renewal ladder) stops with a named panic.
+//! The senior's balloon: renewed by the desk the ladder picks (balloon.rs), retired from cash,
+//! a smaller loan and the gap paid, or a workout file.
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum, Nullable};
@@ -14,7 +15,8 @@ use super::demand::money;
 use super::lots::TownSnap;
 use super::streetmonth::DeskViews;
 use super::tables as T;
-use super::{fund, pricing, rivaldebt, signing};
+use super::{balloon, fund, pricing, rivaldebt, signing};
+use super::econ::month_label;
 
 const COVENANT_TEST_EVERY_M: f64 = 3.0;
 const APPRAISAL_ALPHA: f64 = 0.4;
@@ -320,7 +322,68 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
         return cash_out;
     }
     if q >= loan_of(s, bbl).maturityM.0 && !has_file(s, bbl) {
-        panic!("tickLoan: the senior's balloon (the renewal ladder) is not ported yet");
+        let old = loan_of(s, bbl);
+        let h = holding(s, bbl);
+        let lad = balloon::balloon_ladder(s, dv, p, snap, &h, rec, old.balance.0);
+        let (fee, product) = (lad.fee, lad.product);
+        let (value, noi, hair, stab) = (lad.coll.value, lad.coll.noi, lad.coll.hair, lad.coll.stab);
+        let klass = lad.coll.quote_class.clone();
+        let cond = h.condition.as_str();
+        let spec = rec.buildSpec.map(|v| v.0);
+        let bal = old.balance.0;
+        let mut renewed = false;
+        if lad.principal >= bal && (lad.principal >= bal + fee || cr::fundable_now(s, dv, p, snap, true) >= fee) {
+            let rolled = bal;
+            if let Some(mut fresh) = balloon::originate(s, &product, value, noi, hair, Some(cond), Some(&klass), stab, Some(lad.guarantor), spec, None) {
+                fresh.balance = JsNum(rolled);
+                fresh.principal = JsNum(rolled);
+                s.holdings.get_mut(bbl).unwrap().loan = Nullable::Val(fresh);
+                let fee_paid = cr::fund_cash_need(s, dv, p, snap, fee, true);
+                fund::log_books_deed(s, "debtSvc", fee_paid, bbl, false);
+                {
+                    let lm = loan_mut(s, bbl);
+                    if fee_paid < fee { lm.balance = JsNum(rolled + (fee - fee_paid)); lm.principal = lm.balance; }
+                    signing::recast_payment(lm, q);
+                    lm.renewedM = Some(JsNum(q));
+                }
+                renewed = true;
+                let pmt = loan_of(s, bbl).monthlyPmt.0;
+                news(s, NewsItemKind::Deal, format!("Balloon renewed · {addr} · {} · {} at {}% for {} years, ${}/month, ${}K fee. No cash out; refinance separately for that.",
+                    product.lender, money(rolled), fx(lad.rate_pct, 2), ns(round(product.term_m / 12.0)), crate::fmt::to_locale_string(pmt), fx(fee / 1000.0, 0)));
+            }
+        }
+        if !renewed {
+            let payoff = bal + fee;
+            let shortfall = payoff - lad.principal;
+            let mezz_due = s.holdings.get(bbl).unwrap().mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0);
+            if cr::fundable_now(s, dv, p, snap, true) >= payoff + mezz_due {
+                let paid = cr::fund_cash_need(s, dv, p, snap, payoff + mezz_due, true);
+                let fee_paid = min(fee, paid);
+                if fee_paid > 0.0 { fund::log_books_deed(s, "debtSvc", fee_paid, bbl, false); }
+                log_principal(s, -(paid - fee_paid), bbl);
+                let hm = s.holdings.get_mut(bbl).unwrap();
+                hm.loan = Nullable::Null;
+                if matches!(hm.mezz, Some(Nullable::Val(_))) { hm.mezz = Some(Nullable::Null); }
+                news(s, NewsItemKind::Deal, format!("Balloon at {addr}: no refinance available; repaid the {} loan{} from firm liquidity. Free and clear.",
+                    money(payoff), if mezz_due != 0.0 && !mezz_due.is_nan() { format!(" and {} of mezz", money(mezz_due)) } else { String::new() }));
+            } else if cr::fundable_now(s, dv, p, snap, true) >= shortfall {
+                let paid = cr::fund_cash_need(s, dv, p, snap, shortfall, true);
+                let fee_paid = min(fee, paid);
+                if fee_paid > 0.0 { fund::log_books_deed(s, "debtSvc", fee_paid, bbl, false); }
+                log_principal(s, -(paid - fee_paid), bbl);
+                let fresh = if lad.principal > 100_000.0 { balloon::originate(s, &product, value, noi, hair, Some(cond), Some(&klass), stab, Some(lad.guarantor), spec, None) } else { None };
+                s.holdings.get_mut(bbl).unwrap().loan = match fresh { Some(l) => Nullable::Val(l), None => Nullable::Null };
+                if let Some(lm) = s.holdings.get_mut(bbl).unwrap().loan.val_mut() {
+                    if lm.balance.0 != lad.principal { lm.balance = JsNum(lad.principal); lm.principal = JsNum(lad.principal); signing::recast_payment(lm, q); }
+                }
+                news(s, NewsItemKind::Warn, format!("Balloon at {addr}: refinanced ${}M; paid {} to close the gap.", fx(lad.principal / 1e6, 1), money(shortfall)));
+            } else {
+                open_workout(s, bbl, WorkoutCause::Balloon, payoff, false);
+                let room = cr::fundable_now(s, dv, p, snap, true);
+                news(s, NewsItemKind::Warn, format!("Balloon due · {addr}: no full refinance. Market sizes {} vs {} balance plus ${}K fee: {} short; available {} (cash and line). {} put it in workout. By {}: pay the gap, request an extension, sell, or hand back the deed.",
+                    money(lad.principal), money(bal), fx(fee / 1000.0, 0), money(shortfall), money(room), loan_lender(&old), month_label(s.month.0 + 6.0)));
+            }
+        }
     }
     cash_out += service_mezz(s, dv, p, snap, rec, bbl);
     cash_out

@@ -39,6 +39,7 @@ pub mod loc;
 pub mod playerloans;
 pub mod playerquote;
 pub mod networth;
+pub mod balloon;
 pub mod signing;
 pub mod respond;
 pub mod autolease;

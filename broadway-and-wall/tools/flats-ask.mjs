@@ -14,6 +14,7 @@ let g = E.newGame(seed, parcels);
 g = E.firstListings(g, parcels, bbls);
 g.cash = 5e8;
 const mine = [];
+const flatLetters = [];
 for (const l of [...g.listings]) {
   const r = E.resolveRec(parcels, g, l.bbl);
   if (!r || !((E.mixOf(r).multifamily ?? 0) >= 0.5)) continue;
@@ -40,6 +41,11 @@ for (let m = 0; m <= MONTHS; m++) {
   if (process.env.DOOR && m > 0) console.log(`  door m${m} ` + mine.map((b, i) => { const f = g.holdings[b]?.flats; return `[${PCTS[i % PCTS.length]}%: ${f && f.m === g.month ? `${f.ld ?? 0} toured ${f.yes} yes ${f.in} in ${f.out} out` : "-"}]`; }).join(" "));
   if (g.gameOver) g = { ...g, gameOver: null, cash: 5e8 };
   g = E.advanceQuarter(g, parcels, bbls, adjacency);
+  // Flats are let on posted terms: a household takes them or walks. No letter, counter or card
+  // ever comes to the player for a flat (FLATS_SEARCH_PLAN.md, owner 2026-12-14); fail if one does.
+  for (const l of g.lois ?? []) if (l.use === "multifamily" || (!l.use && mine.includes(l.bbl) && (g.holdings[l.bbl]?.flats))) flatLetters.push({ m: g.month, kind: l.kind, bbl: l.bbl });
   g.cash = Math.max(g.cash, 1e8);
   mine.forEach((bbl, i) => { if (g.holdings[bbl]) g.holdings[bbl].stance = E.askStanceOfPct(PCTS[i % PCTS.length]); });
 }
+if (flatLetters.length) { console.error(`FAIL: ${flatLetters.length} letters for flats reached the player`, JSON.stringify(flatLetters.slice(0, 5))); process.exit(1); }
+console.log("no letters for flats: households took the posted terms or walked");

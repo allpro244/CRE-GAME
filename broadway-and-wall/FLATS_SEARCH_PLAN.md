@@ -855,6 +855,14 @@ the flats' "concession level" is only the gap between the asks and what
 signed. Commercial already has the trade's tools: free months, fit-out and
 the annual bump, countered lease by lease, auto-lease caps, and a street
 package `c`. For flats:
+- **No letters, no negotiation (owner, 2026-12-14).** A household never
+  sends an LOI, counters, or puts a card on the player's desk. The landlord
+  posts its terms (the ask, any free weeks, the renewal offer, the lease
+  length), and each household takes them or walks, as renters do. Office,
+  retail and industrial keep their letters. Today no flats letter exists
+  (every letter's use comes from `leasableUses`, which leaves flats out;
+  measured: 36 months, 7 blocks of flats, 58 commercial letters, 0 for
+  flats). `tools/flats-ask.mjs` fails if one ever reaches the player.
 - **Who decides:** each landlord, building by building. The player sets
   them on the flats card (or leaves the leasing office on auto). Street and
   firm landlords use the same rule the auto office uses: one rulebook

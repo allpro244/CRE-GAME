@@ -646,6 +646,65 @@ const ALL = {
     nums.push(E.rentCapacity(e, {}, "office"));
     return nums;
   },
+  // leasing.ts the desk's readers: letters, fit-outs, plates, wear, a sitting tenant's renewal and offer, a looking firm's offer
+  leaseDeskAll: (s) => {
+    const nums = [], m = s.month, e = s.econ, K = ["office", "retail", "industrial"];
+    const sum = (str) => { let n = 0; for (let i = 0; i < str.length; i++) n += str.charCodeAt(i) * (i % 7 + 1); return n; };
+    const looking = (e.seekers ?? []).filter((_, i) => i % 5 === 2).slice(0, 6);
+    for (const h of Object.values(s.holdings ?? {})) {
+      const rec = E.resolveRec(parcels, s, h.bbl);
+      if (!rec) { nums.push(-1); continue; }
+      const wear = E.condWear(rec, m);
+      nums.push(E.unlettableRemainderSf(rec, h), E.supportableOcc(e, rec), wear, E.capPlanBillMo(1e7 + h.bbl.length * 1e5, wear, 1.8));
+      for (const k of K) {
+        const [lo, hi] = E.tiBandPsfYr(s, rec, h, k);
+        nums.push(E.unlettableRemainderSf(rec, h, k), E.shellShare(rec, h, k, m), lo, hi, E.fitOutPsf(s, rec, h, k, 60, 0.3, 1.1),
+          E.fitWantSf(rec, 3000, E.useVacantSf(rec, h, k, m), k), E.supportableOcc(e, rec, k));
+        const lr = E.letterPost(s, rec, h, k, "renewal"), ln = E.letterPost(s, rec, h, k, "new");
+        nums.push(lr.face, lr.pkg, ln.face, ln.pkg);
+        const lt = E.letterTerms(ln.face, ln.face * (1 - ln.pkg) * 0.95, 30, 84, k, 0.6);
+        nums.push(lt.rentPsf, lt.tiPsf, lt.freeM);
+        const mb = E.matchBlock(rec, h, k, 2500);
+        nums.push(mb ? mb.sf : -1, mb ? mb.demiseSf : -1, mb ? mb.block.id : -1, E.blockIdForSf(rec, h, k, 4000) ?? -1);
+        const postEff = ln.face * (1 - ln.pkg);
+        if (!(E.useRentableSf(rec, k) > 0)) continue;
+        const cIdx = h.condIdx ?? E.initialCondIdx(rec, m);
+        const sc = E.overallScore(rec, e, k, cIdx), mkt = E.useRentPsfYr(rec, e, h.condition, k, h.condIdx);
+        for (const sk of looking) {
+          if (sk.use !== k) continue;
+          const f = E.seekerFirm(s, sk.fid, sk.want);
+          if (!f) { nums.push(-2); continue; }
+          const hb = E.holdBack(s, f.firm, k, false);
+          const o = E.offerForPlayer(s, parcels, f.firm, k, Math.min(f.want, 9000), rec, sc, mkt, postEff, 60);
+          nums.push(o.bid, o.res ?? -1, o.patienceM ?? -1, o.alt ? sum(o.alt) : -1, hb.patience, hb.share);
+          E.releaseSeeker(s, sk.fid);
+        }
+      }
+      for (const t of h.tenants) {
+        const use = t.use ?? rec.class;
+        nums.push(E.suiteFit(t), E.bumpOf(t), t.floorLo ?? -1, t.floorHi ?? -1, sum(E.recoveryOf(t)));
+        if (!E.isCommercial(rec) || use === "multifamily") continue;
+        const ri = E.renewalIntent(s, rec, h, t, parcels);
+        nums.push(ri.p, ri.why.length, sum(ri.why.join("|")));
+        const rp = E.letterPost(s, rec, h, use, "renewal");
+        const o = E.offerForPlayer(s, parcels, t, use, t.sf, rec, E.overallScore(rec, e, use, h.condIdx), E.useRentPsfYr(rec, e, h.condition, use, h.condIdx), rp.face * (1 - rp.pkg), 60, true);
+        nums.push(o.bid, o.res ?? -1, o.patienceM ?? -1, o.alt ? sum(o.alt) : -1, t.tasteU ?? -1);
+      }
+    }
+    nums.push(E.labourSlack(e));
+    for (const sec of Object.keys(E.FIRM_PROFILE)) nums.push(E.industryStress(e, sec));
+    for (let a = 0; a < 12; a++) {
+      const opt = { joint: a - 4, post: 20 + a, res: 15 + a * 0.7, u: a % 3 ? 0.1 * a : undefined };
+      const alt = a % 2 ? { joint: a - 6, post: 19 + a, res: 14 + a * 0.5 } : undefined;
+      const t = E.tourOpen(opt, alt, a % 4 ? 20 + a : 21 + a * 1.1, a / 24);
+      nums.push(t.bid, t.res, t.tasteU ?? -1, t.read.post, t.read.joint);
+      const loi = { termM: 24 + a * 9, freeM: a % 5, tiPsf: a * 3, rentPsf: 20 + a, ...(a % 3 ? { openTiPsf: a * 4 } : {}), ...(a % 4 ? { bumpPct: 1 + a / 4 } : {}) };
+      nums.push(E.netEffectivePsf(loi, loi.rentPsf, loi.tiPsf), E.netEffectivePsf(loi, 30, 10, 2, 3), E.avgRentWithBump(25, a / 3, 12 + a * 7));
+      E.stampReservation(loi, 18 + a, a % 2 ? 22 + a : undefined, { patienceM: a * 1.6, altBbl: a % 3 ? "1000" + a : undefined });
+      nums.push(loi.resNE, loi.patienceM ?? -1, loi.altBbl ? sum(loi.altBbl) : -1);
+    }
+    return nums;
+  },
   // holderFloor.ts holderView: the deed on the roll its holder holds, at its own read (conveyedDeed, ownerDisclosure, ownRead)
   holderViewAll: (s) => {
     const nums = [];
@@ -1016,7 +1075,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -1577,6 +1636,23 @@ const PREP = {
   // the town's index, cost and transfer tax, and the desks (holderBooksAll's)
   holderViewAll: (x) => PREP.holderBooksAll(x),
   // suites in make-ready (some untagged), space marketed for a while, holdings with no assessment, a trade growing or shrinking, anchors not yet opened
+  // the player's deeds let (prepDeeds), tenants grown or shrunk, some on floors already, some with a taste kept; shell feet; firms looking
+  leaseDeskAll: (x) => {
+    prepDeeds(x);
+    const K = ["office", "retail", "industrial"];
+    for (const h of Object.values(x.holdings ?? {})) {
+      for (const t of h.tenants) {
+        if (rand() < 0.6) { t.staffSign = 10 + Math.floor(rand() * 90); t.staff = Math.round(t.staffSign * (0.4 + rand() * 1.4)); }
+        if (rand() < 0.2) { t.floorLo = 1 + Math.floor(rand() * 3); t.floorHi = t.floorLo + Math.floor(rand() * 2); }
+        if (rand() < 0.3) t.tasteU = rand() * 3 - 1;
+        if (rand() < 0.3) t.bumpPct = rand() * 4;
+        if (rand() < 0.4 && x.econ.seekers?.length) t.fid = x.econ.seekers[Math.floor(rand() * x.econ.seekers.length)].fid;
+      }
+      if (rand() < 0.3) h.shellSf = { [K[Math.floor(rand() * 3)]]: rand() * 20000 };
+      if (rand() < 0.4) h.svcIdx = rand();
+    }
+    for (const k of x.econ.seekers ?? []) if (rand() < 0.3) k.since = x.month - Math.floor(rand() * 20);
+  },
   leaseReadsAll: (x) => {
     PREP.tenantMarketAll(x);
     const K = ["office", "retail", "industrial"], m = x.month;

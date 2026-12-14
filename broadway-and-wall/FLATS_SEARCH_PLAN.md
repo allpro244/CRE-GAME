@@ -278,3 +278,117 @@ must fall: the `searchCap` cap and the `RESID_MOVE` coin go), and
   renters bid. Expect `baseline:check` to move the flats rows. Keep the
   mechanism, and explain each move in the commit (CLAUDE.md "When a fix makes
   a headline number worse").
+
+## Review: pitfalls, and the changes they force (2026-12-14)
+
+The owner asked what could go wrong. Each pitfall below comes with the change
+it makes to the plan. The revised order is at the end.
+
+**P1. Counting the same thing twice.** A block's market rent
+(`useRentPsfYr`) is already a hedonic price: it charges for the address and
+the building. If a household's worth then adds a quality term and a commute
+term on top, a good block is paid for twice and every rent shifts. *Change:*
+each household's terms are measured against the town's average household.
+The quality fit is 1 for a household whose quality target equals the block's
+score in the average. The commute is the earners' commute from this block
+minus their mean commute over the listings. A block's average renter then
+values it at its market rent, as now, and only the spread between households
+is new.
+
+**P2. Borrowing commercial's quality curve.** `tenantQualityTerms` (bands.ts)
+uses −10% / +3% at a 30-point gap, with no source. Copying it into flats
+copies an unsourced shape. *Change:* flats get their own fit, derived from
+the income elasticity of housing spending (step 0 pins it). The shape is
+tagged as derived or [K].
+
+**P3. The renter's reservation, learned from a few tours, is noisy and needs
+memory.** "What it has seen so far" means storing each seeker's tours across
+months. *Change:* use the closed form that `stayOdds` already uses for firms.
+With Gumbel tastes, the value of the best of a shortlist is a logsum,
+σ·ln Σ exp(v/σ) plus a constant. It is computed over the listings that are
+public this month, so it draws nothing and stores nothing. A renter
+compares the flat in front of it with that number, less a month of
+searching, and its months to deadline set how many more looks it has.
+
+**P4. Redrawing a taste is a dice roll in disguise.** A seeker who tours the
+same block in two months would draw two different tastes for it. *Change:*
+derive the taste from the household's id and the block's lot code (a
+stable hash put through the Gumbel inverse). It is the same every month and
+needs no column, and it reads the same in the Rust port. Only the signed
+block's taste is kept (as `tasteU` is for firms), and it is kept for the
+match-persists rule at renewal.
+
+**P5. One record stands for many households.** The register is weighted
+(`wt`, `wIsland`), so one taste stands for all the households a record
+carries, and a small block's leads are lumpier than real ones. *Change:*
+give each whole household a record draws its own index in the hash
+(id × household k × block). That costs nothing extra, because the loop
+already walks the households one at a time (`for h = n …`).
+
+**P6. The landlords' side was left out.** `priceFlats` reads guest cards with
+a runner-up rule (`settleDoors`) that assumed every renter ranks flats the
+same way. With tastes, the cards mean something else, and the 2026-12-12
+finding (walk-ups charging 1.5x on a few rich cards) can come back. *Change,
+a new PR:* street landlords price as office landlords do: the trade of rent
+against months dark, on their own block's demand curve (which the logit now
+gives them in closed form, `askElasticity`). The cards become evidence for
+that curve, not the price. One rulebook, both sides.
+
+**P7. Removing the moving coin can collapse turnover.** About half of renter
+moves are "for family or other reasons" (`RESID_MOVE`). The register makes
+some of them itself (new jobs, children, unions, splits), but "wanted a better
+or cheaper place" is a taste that changes. *Change:* a household's match with
+its flat drifts each year: its kept taste follows a slow random walk sized
+to the share of moves the register does not explain (a taste draw, which is
+allowed). Turnover near 45% a year is checked as an output, not set.
+
+**P8. The mainland is one aggregate.** Island blocks get tastes and commutes;
+the mainland stays one rent and one move cost. A household's last option is
+then smoother on the island than off it. Accepted for now. Say so in the code,
+and watch the island-to-mainland flows in the before/after.
+
+**P9. Some fast filling is real.** In a market 3% vacant, a well-priced flat
+leases in two to four weeks. The fix should make a block's pace depend on the
+block and on the market, not make leasing slow. Judge it by the spread across
+blocks and by the ask sweep, not by "it fills more slowly now".
+
+**P10. Concessions move money.** Free weeks on a lease are a ledger change:
+books, rent rolls and appraisals. That PR needs `pnpm conserve` and
+`pnpm money-audit`, not just the households checks.
+
+**P11. Speed.** Seekers stay in the pool for several months, so there are
+more of them each month, and each prices a shortlist with commutes. *Change:*
+compute each block's commute from each employer district once a month, not
+per household. Gate PR 1 on a 10-year timing run: no more than +10% to a
+month's cost, or it is reworked before it lands.
+
+**P12. The Rust port has already ported this code.** `engine-rs/src/month/
+households.rs` (2,900 lines) runs `tickHouseholdRegister` and matches the
+TypeScript value for value. It includes `search_cap` and the rel ranking this
+plan removes. Every PR here changes the reference the port is matched
+against. *Changes:*
+- Each engine PR ports its own change into `households.rs` in the same PR and
+  re-runs the households replays (`tickHouseholdRegister`) on the port's
+  seeds. A TypeScript-only PR would leave the port's replays failing for
+  someone else to debug.
+- New register state (the kept taste, a seeker's deadline) goes through
+  `types.ts` so the generated Rust types follow (CI checks they agree).
+- Message the port's session before PR 1. It should not be mid-change in
+  `households.rs`, and the order of draws in the seekers loop changes.
+- Fix the port's finding first, in its own small PR in both languages: the
+  dangling `else` in `mainRoomFor`. It decides whether a mainland home is
+  free, which is the renter's fallback in this plan.
+
+### Revised order
+
+0. Measurement and sources (tools only).
+1. Fix `mainRoomFor` (TypeScript and Rust).
+2. Tastes from the hash, quality and commute against the town average, the
+   logsum reservation, and **`searchCap` deleted** (old PRs 1, 1b, 2, 3).
+   This is the one that removes the wall, so it lands as one change.
+3. Seekers with deadlines (old PR 3's month-by-month search).
+4. Renewal against the street; taste drift replaces the moving coin (old 4).
+5. Street landlords price by the rent-against-months-dark trade (P6).
+6. Concessions (old 5), then the flats card (old 6).
+7. The whole-town check (old 7), repeated after each engine PR, not only at
+   the end.

@@ -16,7 +16,7 @@ import type { ParcelRecord } from "@/data/types";
 import type { BuiltClass, GameState, Holding } from "./types";
 import { OPS_PLAN, planSpec } from "./types";
 import { assetValue, capPlanBillMo, condCeiling, condGrade, condWear, initialCondIdx, marketRentPsfYr, overallScore } from "./value";
-import { PROGRAMS, PROGRAM_CYCLE_M, PROGRAM_LIFT, programCost } from "./dev";
+import { PROGRAMS, PROGRAM_CYCLE_M, PROGRAM_LIFT, programCost, replacementCost } from "./dev";
 import { scoreDraw } from "./bands";
 import { dominantUse } from "./mix";
 
@@ -49,6 +49,9 @@ export function capPath(
   bump?: { atM: number; lift: number },
 ): CapPath {
   const spec = planSpec(plan);
+  // the plan is billed on the plant (value.ts capPlanBillMo); `gav` is kept for callers that quote value beside it
+  void gav;
+  const repl = replacementCost(rec, s.econ);
   let idx = h.condIdx ?? initialCondIdx(rec, h.boughtM, h.condition);
   const out: CapYear[] = [];
   let total = 0;
@@ -59,7 +62,7 @@ export function capPath(
       const q = s.month + k + 1;
       const wear = condWear(rec, q);
       idx -= wear;
-      const bill = capPlanBillMo(gav, wear, spec.mult);
+      const bill = capPlanBillMo(repl, wear, spec.mult);
       if (bill > 0) { spend += bill; idx += wear * spec.lift; }
       if (bump && k + 1 === bump.atM) idx = Math.min(condCeiling(rec, q), idx + bump.lift);
       idx = Math.max(0.20, Math.min(condCeiling(rec, q), idx));

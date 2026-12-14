@@ -192,7 +192,7 @@ pub fn cond_wear(rec: &ParcelRecord, q: f64) -> f64 {
     T::get(T::COND_DECAY, rec.class.as_str()).unwrap_or(0.0024) * (1.0 + min(0.50, age / 220.0)) * super::dealview::spec_wear_mult(rec.buildSpec.map(|v| v.0))
 }
 /// value.ts capPlanBillMo
-pub fn cap_plan_bill_mo(gav: f64, wear: f64, mult: f64) -> f64 { round((T::CAP_PLAN_RATE * mult * gav * (wear / T::COND_WEAR_REF)) / 12.0) }
+pub fn cap_plan_bill_mo(repl: f64, wear: f64, mult: f64) -> f64 { round((T::CAP_PLAN_RATE * mult * repl * (wear / T::COND_WEAR_REF)) / 12.0) }
 
 /// rollBumpPct: what a prospect opens at
 pub fn roll_bump_pct(e: &Econ, credit: f64) -> f64 {

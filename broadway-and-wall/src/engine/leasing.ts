@@ -46,12 +46,13 @@ function vacancyTight(s: GameState, use?: BuiltClass): number {
 }
 const TIGHT_AT_NO_PACKAGE = 0.35, TIGHT_AT_FULL_PACKAGE = -0.3;
 import { managedRentPsfYr, useRentPsfYr, useOccupancy, resolveRec, opexPsf, locOpexMult, taxRate, recoveryOf,
-  condGrade, initialCondIdx, streetCondIdxAt, streetCondition, condCeiling, condWear, capPlanBillMo, CONDITION_RENT_MULT, ownedHoldingValue,
+  condGrade, initialCondIdx, streetCondIdxAt, streetCondition, condCeiling, condWear, capPlanBillMo, CONDITION_RENT_MULT,
   physicalOcc, rentableSf, useRentableSf, holdingValue, isLeasedFee, assetValue, registerRolloverReader, flatsMarkPsf, flatsRollPsf, faceGrossUp, abatedShare, BUYOUT_PREMIUM, openingCondIdx } from "./value";
 import { blendBy, commercialShare, dominantUse, mixOf, uses } from "./mix";
 import type { Recovery, Disclosure } from "./value";
 import { overallScore, scoreVacOf, swingOf, locBandOf, N_BANDS } from "./value";
 import { leaseUpMonthsOf, devMix, dominantOf, grossLettingsMo } from "./proforma";
+import { replacementCost } from "./dev";
 import { recordLease, compsPackage, creditOfSize, leaseShape, paidShare, dealEff, firmWalkAway, searchMonths, noteLetting } from "./tenantMarket";
 import type { Comm } from "./tenantMarket";
 import { noteSubjectRent } from "./subjectRent";
@@ -1677,8 +1678,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // is not the same as being unable to, and the annual warning in sim.ts
       // is about the second thing.
       const plan = planSpec(h.plan);
-      const gav = ownedHoldingValue(s, parcels, h);
-      const want = capPlanBillMo(gav, wear, plan.mult);
+      const want = capPlanBillMo(replacementCost(rec, s.econ), wear, plan.mult);
       // A SWEEP TRAPS PROPERTY CASH FLOW — it does not freeze the firm's
       // chequebook. Charging the plan from firm cash while a deed is swept used
       // to be refused outright, which printed "capital plan went unfunded" on a

@@ -1278,6 +1278,35 @@ the month much. So:
   their first read of the month and kept. They share the month's location context the way
   tenantMarket.ts `locCtx` memoises it (`DeskViews`). In the game, `tickStreetRolls` builds that
   context earlier in the month, so a ported month must hand it on rather than build it again.
+- **The player's credit line and the live mark of a deed** (reader `creditAll`; `engine-rs/src/month/credit.rs`,
+  `fund.rs` log_books_deed): lineBase, lineSizing, locAvailable, fundCashNeed, spendable, fundAndBook,
+  drawLineInPlace, coverCashShortfall; ownedValueParts with rolloverReserve, liveHoldingValue, covenantNoiYr,
+  leasedFeeValue (groundLeaseTerms, the FMV reset's cap now in appraise.rs GroundTerms); logBooks naming a deed
+  (tagDeed, the fund vehicle's settlement, a syndicate's pending, no P&L on a live fund's own deed). Proved on
+  prepped books: old and current appraisals, loans and mezz, booked months, leases rolling and on notice,
+  deposits, fixed/CPI/FMV ground leases, fund-owned and co-owned deeds, a drawn line at review. TRAP:
+  credit.ts memoises the undrawn room on (state, month, cash, line balance) and does NOT forget it when a
+  deed's value moves; the Rust memo is the same, thread-wide, and `loc_memo_clear` is the new-state boundary
+  (a ported whole month calls it where the TypeScript run would see a new state object, e.g. after cloneState).
+  TRAP: rolloverReserve reads renewal odds through the month's stay view, so the line's size depends on the
+  same DeskViews the desk uses: hand the month's views through, do not build fresh ones.
+
+- **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
+  of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its
+  balloons, its squeeze and its reviews.
+  - rivals.ts `gainsTaxOn` (with `basisShare` and a REIT's prohibited-transactions tax), `jvLpTake`,
+    `disposalNet`, `duressReserve`, `duressOffer`, `routeSaleNet`, `voluntaryTerms`, `rivalAsk`;
+  - propmarket.ts `sellerTerms` (all three whys), `redeployCost`, `shortSaleFloor`; acquire.ts
+    `pFail` and `psaFailRate`; firmMind.ts `deedHeldM`. team.rs `deed_end_m` is now public.
+  - Not ported: `sellerTerms`' `keeping` (windDown's income-only hold, `{ income: true, endM, exitPx }`).
+    It needs `firm_limit` to ask the income plans, and firmplans.rs is another session's file for now.
+  - The PREP gives loans over and under the deed at every coupon and maturity, deal investors, REITs
+    inside their safe harbour, a basis, the street's failed contracts and your record, brokers off, ties.
+  - 56 replays match on two seeds over six months. One seed's copies cover 120 sales routed to the
+    room, 35 rung to you and 20 to the tape; 506 taxed sales, 39 with deal investors, 38 under water.
+  - TRAP for the month: tickRivals runs inside `withConveyedMemo` and `withFirmWindow`. Both memos
+    are pure, and the Rust works each read out again.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

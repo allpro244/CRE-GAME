@@ -32,6 +32,7 @@ pub mod dealview;
 pub mod holding;
 pub mod households;
 pub mod leasedesk;
+pub mod credit;
 pub mod appraise;
 pub mod mark;
 pub mod bidder;
@@ -53,6 +54,7 @@ pub mod streetmonth;
 pub mod holdertax;
 pub mod holderlife;
 pub mod bidround;
+pub mod seller;
 pub mod workout;
 pub mod firmplans;
 pub mod rent;
@@ -71,7 +73,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "firmDrawsAll", "locCtxAll", "readHolders", "tickStreetLoans", "tickStreetRolls", "tickHouseholdRegister"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "sellerAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "firmDrawsAll", "locCtxAll", "readHolders", "tickStreetLoans", "tickStreetRolls", "tickHouseholdRegister"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -638,6 +640,52 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
+        // not a step: a named firm as a seller (seller.rs) on every 3rd deed of each living firm's book, each way in
+        // turn; then every 5th listing as the first living firm would price it, with no grade
+        "sellerAll" => return lots::with_parcels(|p| {
+            use seller::*;
+            let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
+            let m = land::market_of(&s.econ);
+            let lp = value::LandPx::new(&s.econ, m.as_ref());
+            let recs = |b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
+            let lot_for = |rec: &crate::state::types::ParcelRecord| m.as_ref().and_then(|mk| firmplans::lot_of(s, rec, mk));
+            let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
+            let live: Vec<&crate::state::types::Rival> = s.rivals.iter().filter(|r| r.failedM.is_none()).collect();
+            let mut j = 0usize;
+            for r in &live {
+                for (k, b) in r.bbls.iter().enumerate() {
+                    if k % 3 != 1 { continue; }
+                    let Some(rec) = recs(b) else { nums.push(-2.0); continue };
+                    j += 1;
+                    for px in [0.0, 5e5, 3e6, 4e7] { nums.extend([gains_tax_on(s, &lp, r, b, Some(&rec), px), disposal_net(s, &lp, r, b, Some(&rec), px)]); }
+                    nums.push(redeploy_cost(s, r, 1e7));
+                    let g = mark::asset_grade(r, &rec);
+                    let v = appraise::conveyed_value(s, &lp, &rec, false, Some(g));
+                    let why = [SaleWhy::Voluntary, SaleWhy::Forced, SaleWhy::Duress][j % 3];
+                    let lot = lot_for(&rec);
+                    let t = seller_terms(s, &lp, &recs, r, &rec, b, v, why, Some(g), lot.as_ref());
+                    nums.extend([v, t.reserve, t.ask, t.in_use, t.read]);
+                    if j % 3 == 0 { let (rs, a) = voluntary_terms(s, &lp, &recs, r, &rec, b, v, lot.as_ref()); nums.extend([rs, a]); }
+                    if j % 4 == 1 {
+                        let o = duress_offer(s, &lp, &recs, r, b, &rec, j % 8 == 1, &lot_for);
+                        let srec = recs(b).unwrap_or_else(|| rec.clone());
+                        nums.extend([o.v, o.heard, o.desperate, o.quiet_ask, o.price, route_sale_net(o.price, s), duress_reserve(s, &lp, r, b, o.price, Some(&srec))]);
+                        words.extend([o.why.unwrap_or("").to_string(), o.route.to_string(), o.credible.to_string(), o.rings.to_string()]);
+                    }
+                    if j % 5 == 2 { let (a, note) = rival_ask(s, &lp, &recs, r, b, &lot_for); nums.push(a); words.push(note); }
+                }
+            }
+            if let Some(r0) = live.first() {
+                for (i, l) in s.listings.iter().enumerate() {
+                    if i % 5 != 2 { continue; }
+                    let Some(rec) = recs(&l.bbl) else { continue };
+                    let lot = lot_for(&rec);
+                    let t = seller_terms(s, &lp, &recs, r0, &rec, &l.bbl, l.ask.0, [SaleWhy::Forced, SaleWhy::Voluntary][i % 2], None, lot.as_ref());
+                    nums.extend([t.reserve, t.ask, t.in_use, t.read]);
+                }
+            }
+            ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words))
+        }),
         // not a step: every holder on the register as holderLife.ts reads it — its people (livesOf), its kind of
         // money and mind, the month its basis in two deeds was set, the lock-in on its gain, who manages its book
         // and until when, a divorce, its dated needs (alone and with two balloons) and an estate's clock; then
@@ -808,6 +856,71 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             return ret(&(nums, words));
         }
         // leasing.ts / absorption.ts / tenantBooks.ts: what the street's month reads of a building and a firm
+        "creditAll" => return lots::with_parcels(|p| {
+            use credit as cr;
+            use crate::state::JsNum;
+            cr::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let sum = |x: &str| -> f64 { x.encode_utf16().enumerate().fold(0.0, |a, (i, c)| a + c as f64 * ((i % 7) + 1) as f64) };
+            let mut nums: Vec<f64> = Vec::new();
+            let bbls: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
+            for b in &bbls {
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { nums.push(-1.0); continue };
+                let h = s.holdings.get(b).unwrap().clone();
+                let rr = cr::rollover_reserve(s, &mut dv, &rec, &h);
+                let lv = cr::live_holding_value(s, &mut dv, &rec, &h);
+                let ov = cr::owned_holding_value(s, &mut dv, p, &mut snap, &h);
+                nums.extend([rr, lv, ov, cr::covenant_noi_yr(s, &rec, &h), cr::owned_holding_noi_yr_from_rec(s, &rec, &h)]);
+            }
+            let c = cr::line_sizing(s, &mut dv, p, &mut snap);
+            let bind = match c.binding { "leverage" => 1.0, "coverage" => 2.0, "receiver" => 3.0, _ => 4.0 };
+            let (z0, z1, z2, z3) = c.sizes.unwrap_or((-1.0, -1.0, -1.0, -1.0));
+            nums.extend([c.gav, c.debt, c.cut, c.limit, bind, z0, z1, z2, z3]);
+            let sp = cr::spendable(s, &mut dv, p, &mut snap, true);
+            nums.extend([sp.0, sp.1, sp.2]);
+            if let Some(b0) = bbls.first() {
+                let y = (s.month.0 / 12.0).floor();
+                let h0 = s.holdings.get_mut(b0).unwrap();
+                h0.yrApprY = Some(JsNum(y));
+                h0.yrApprV = Some(JsNum(h0.yrApprV.map_or(1e6, |v| v.0) * 3.0));
+            }
+            let la = cr::loc_available(s, &mut dv, p, &mut snap);
+            let fnow = cr::fundable_now(s, &mut dv, p, &mut snap, false);
+            nums.extend([la, fnow]);
+            let cats = ["leasing", "capex", "noi", "debtSvc", "dev", "taxes", "ga", "bought", "sold", "interest"];
+            let amts = [5e4, 2.5e5, 1.2e6, 3e3, 7.7e5, 4e6, 1e5, 9e6, 2e4, 6e4];
+            for i in 0..cats.len() {
+                let b = if bbls.is_empty() { None } else { Some(bbls[(i * 3) % bbls.len()].clone()) };
+                let bbl = if i % 4 == 3 { None } else { b };
+                let paid = cr::fund_and_book(s, &mut dv, p, &mut snap, amts[i] * (1.0 + i as f64 / 7.0), cats[i], i % 3 != 2, bbl.as_deref());
+                nums.extend([paid, s.cash.0, s.loc.balance.0, s.loc.drawnTotal.0, s.loc.parked.map_or(-1.0, |v| v.0)]);
+            }
+            let d = cr::draw_line_in_place(s, &mut dv, p, &mut snap, 3e5);
+            nums.extend([d, s.cash.0]);
+            s.cash = JsNum(-s.cash.0.abs() - 4e4);
+            let cv = cr::cover_cash_shortfall(s, &mut dv, p, &mut snap);
+            nums.extend([cv, s.cash.0, s.loc.balance.0, s.news.len() as f64, sum(s.news.first().map_or("", |n| n.text.as_str()))]);
+            let f1 = cr::fund_cash_need(s, &mut dv, p, &mut snap, 5e5, false);
+            let f2 = cr::fund_cash_need(s, &mut dv, p, &mut snap, 2e6, true);
+            nums.extend([f1, f2, s.cash.0, s.loc.balance.0, s.loc.parked.map_or(-1.0, |v| v.0)]);
+            let field = |v: &Option<serde_json::Value>, k: &str| -> f64 { v.as_ref().and_then(|v| v.get(k)).and_then(|x| x.as_f64()).unwrap_or(-1.0) };
+            let by = s.books.last().map(|e| serde_json::to_value(e).unwrap());
+            let bm = s.booksMonthly.as_ref().and_then(|v| v.last()).map(|e| serde_json::to_value(e).unwrap());
+            let pl = s.pnl.as_ref().and_then(|v| v.last()).map(|e| serde_json::to_value(e).unwrap());
+            for k in cats.iter().chain(["lpCalled", "borrowed"].iter()) { nums.extend([field(&by, k), field(&bm, k)]); }
+            for k in ["noi", "leasing", "capex", "ga", "intInc", "taxes", "fees"] { nums.push(field(&pl, k)); }
+            for b in &bbls {
+                match s.deedCf.as_ref().and_then(|m| m.get(b)) {
+                    Some(l) => nums.extend([l.cf.len() as f64, l.cf.iter().fold(0.0, |a, v| a + v.0), l.from.map_or(-1.0, |v| v.0)]),
+                    None => nums.extend([-1.0, -1.0, -1.0]),
+                }
+            }
+            if let Some(crate::state::Nullable::Val(f)) = &s.fund {
+                nums.extend([f.cash.0, f.uncalled.0, f.called.0, f.deedTagged.map_or(-1.0, |v| v.0), f.deedSettled.map_or(-1.0, |v| v.0), f.gpAdvance.map_or(-1.0, |v| v.0), f.deedInvested.map_or(-1.0, |v| v.0)]);
+            }
+            ret(&nums)
+        }),
         "leaseDeskAll" => return lots::with_parcels(|p| {
             use leasedesk as ld;
             use leasereads as lr;
@@ -859,7 +972,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     let use_ = t.r#use.map_or(rec.class.as_str(), |u| u.as_str()).to_string();
                     nums.extend([ld::suite_fit(&t), ld::bump_of(t.bumpPct), t.floorLo.map_or(-1.0, |v| v.0), t.floorHi.map_or(-1.0, |v| v.0), sum(ld::recovery_of(&t))]);
                     if !lots::is_commercial(&rec) || use_ == "multifamily" { continue; }
-                    let ri = ld::renewal_intent(s, &mut dv, &rec, bbl, i);
+                    let ri = { let h = s.holdings.get(bbl).unwrap().clone(); ld::renewal_intent(s, &mut dv, &rec, &h, i) };
                     nums.extend([ri.p, ri.why.len() as f64, sum(&ri.why.join("|"))]);
                     let (cond, hcidx) = { let h = s.holdings.get(bbl).unwrap(); (h.condition.as_str(), h.condIdx.map(|c| c.0)) };
                     let (face, pkg) = ld::letter_post(&s.econ, &rec, s.holdings.get(bbl).unwrap(), &use_, true);

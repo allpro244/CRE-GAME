@@ -131,6 +131,8 @@ export const MODULES = [
   // owners carries the register of named private holders: who owns what, what
   // they think of you, and when they leave the market.
   "owners",
+  // holderIds splits an older save's register ids by tier (major M{i}, middle m{i}).
+  "holderIds",
   // offmarket is the firms' acquisitions desks: the calls they make to holders who have not listed.
   "offmarket",
   // peers is the league table: real US cities, read relative to the US and laid on this game's nation.

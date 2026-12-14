@@ -20,7 +20,7 @@ fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 /// specWearMult
 pub fn spec_wear_mult(spec: Option<f64>) -> f64 { let s = spec.unwrap_or(0.5); max(0.75, min(1.3, 1.0 + 0.6 * (0.5 - s))) }
 
-/// upkeepOf: the re-letting capital a year, and the capital plan as a share of value.
+/// upkeepOf: the re-letting capital a year, and the capital plan a year (on the building's replacement cost).
 pub fn upkeep_of(rec: &ParcelRecord, e: &Econ, c: &str, q: Option<f64>, month: f64, standing: bool) -> (f64, f64) {
     let k = rec.class.as_str();
     let mut lease_cap = 0.0;
@@ -40,7 +40,7 @@ pub fn upkeep_of(rec: &ParcelRecord, e: &Econ, c: &str, q: Option<f64>, month: f
     let yb = if truthy(rec.yearBuilt.0) { rec.yearBuilt.0 } else { T::START_YEAR };
     let age = max(0.0, T::START_YEAR + (month / 12.0).floor() - yb);
     let wear = tab(T::COND_DECAY, k).unwrap_or(0.0024) * (1.0 + min(0.5, age / 220.0)) * spec_wear_mult(rec.buildSpec.map(|x| x.0));
-    (lease_cap, T::CAP_PLAN_RATE * wear / T::COND_WEAR_REF)
+    (lease_cap, T::CAP_PLAN_RATE * value::replacement_cost(rec, e) * wear / T::COND_WEAR_REF)
 }
 
 /// dev.ts catchUpCapex: the deferred maintenance up to the standard floor, at today's cost index.
@@ -305,8 +305,8 @@ pub fn value_to(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&st
         if gr > 0.0 && site_h > 0.0 { gr = min(gr, y0 * (1.0 - crate::fmath::exp(-max(0.0, -crate::fmath::log(site_h))))); }
     }
     let g = g_base + gr;
-    let load = v.tau + v.cx + v.prod / 100.0 + v.loc_prem / 100.0;
-    let x = v.stab_pre - v.lease_cap;
+    let load = v.tau + v.prod / 100.0 + v.loc_prem / 100.0;
+    let x = v.stab_pre - v.lease_cap - v.cx;
     let den = |x: f64| max(0.01, x);
     let mut val = x / den(a * rd + (1.0 - a) * r_e - g + load);
     let mut w = a;

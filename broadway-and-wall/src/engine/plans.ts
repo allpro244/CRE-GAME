@@ -360,7 +360,7 @@ function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b
     noiPre: v.noiPre * inc, stabPre,
     vac: vac * inc, letY,
     leases: v.roll?.leases?.length ? v.roll.leases : null, flatGap: gF * inc, flatK: v.roll?.flatK ?? GAP_CLOSE_YR,
-    leaseCap: v.leaseCap, bills: v.tau + v.cx, prem: v.prod / 100 + v.locPrem / 100, tau: v.tau,
+    leaseCap: v.leaseCap + v.cx, bills: v.tau, prem: v.prod / 100 + v.locPrem / 100, tau: v.tau,
     vs: stab0 / Math.max(0.01, capNow + v.tau), tR: (Math.ceil((s.month + 1) / per) * per - s.month) / 12,
     upfront: (over?.upfront ?? v.catchUp) + fill,
     // every plan on this stream keeps the sitting roll, so it funds the free

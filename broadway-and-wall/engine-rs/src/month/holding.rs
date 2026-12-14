@@ -245,11 +245,21 @@ pub fn lease_up_gap_noi_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, gap_sf: f
 }
 
 /// citygov.ts stabilisedCap
-fn stabilised_cap(e: &Econ, year_built: f64) -> Option<f64> {
+pub(super) fn stabilised_cap(e: &Econ, year_built: f64) -> Option<f64> {
     let rc = match &e.gov.as_ref()?.policy.rentCap { crate::state::Nullable::Val(r) => r, _ => return None };
     let yb = if year_built.is_nan() { 0.0 } else { year_built };
     if yb > rc.sinceYr.0 { return None; }
     Some(max(0.0, rc.share.0 * e.nat.as_ref().map_or(0.02, |n| if n.infl.0.is_nan() { 0.02 } else { n.infl.0 })))
+}
+/// citygov.ts flatRollMonth: a month of a flats roll — the leases due renew (held to the cap on a
+/// stabilised block), the ones that left go, the flats won let at the ask; the roll's $/sf
+pub fn flat_roll_month(e: &Econ, year_built: f64, in_place: f64, ask: f64, occ_sf: f64, left_sf: f64, won_sf: f64) -> f64 {
+    let due = max(0.0, occ_sf) / 12.0;
+    let gone = min(due, max(0.0, left_sf));
+    let renew = match stabilised_cap(e, year_built) { None => ask, Some(cap) => min(ask, in_place * (1.0 + cap)) };
+    let sf = max(0.0, occ_sf) - gone + max(0.0, won_sf);
+    if !(sf > 0.0) { return ask; }
+    ((max(0.0, occ_sf) - due) * in_place + (due - gone) * renew + max(0.0, won_sf) * ask) / sf
 }
 /// citygov.ts flatRollStep: one month's turn of a flats roll toward its market.
 pub fn flat_roll_step(e: &Econ, year_built: f64, in_place: f64, mkt: f64) -> f64 {

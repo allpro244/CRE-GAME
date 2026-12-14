@@ -1,8 +1,9 @@
 import { useStore } from "@/state/store";
 import { OPS_SERVICE, OPS_PLAN, planSpec, SVC_START } from "@/engine/types";
 import type { Holding } from "@/engine/types";
-import { scoreCard, condScore100, resolveRec, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo } from "@/engine/value";
+import { scoreCard, condScore100, resolveRec, holdingNOIYr, condWear, capPlanBillMo } from "@/engine/value";
 import { usd } from "@/ui/format";
+import { replacementCost } from "@/engine/dev";
 
 /** "+$12K/yr" dearer, "−$9K/yr" cheaper — against what the building runs on now. */
 function Delta({ d, on }: { d: number; on: boolean }) {
@@ -33,14 +34,14 @@ export function OpsChoices({ bbl, h, compact = false }: { bbl: string; h: Holdin
   // the engine's own NOI (holdingNOIYr) with only the setting swapped, so
   // tenant recoveries are netted exactly as the statement nets them: the
   // first-year cash difference, before tenants notice (that takes ~3 years).
-  // The capital plan is the bill the monthly tick writes (capPlanBillMo) at
-  // this building's value and wear.
+  // Upkeep is the bill the monthly tick writes (capPlanBillMo) on this
+  // building's replacement cost and wear.
   const live = !!(rec && rec.class !== "land" && rec.bldgArea > 0 && game && parcels);
   const noiAt = (service: -1 | 0 | 1) => live ? holdingNOIYr(rec!, game!.econ, { ...h, service }, game!.month) : 0;
   const noiNow = live ? noiAt(h.service ?? 0) : 0;
-  const gav = live ? ownedHoldingValue(game!, parcels!, h) : 0;
   const wear = live ? condWear(rec!, game!.month) : 0;
-  const planYr = (mult: number) => capPlanBillMo(gav, wear, mult) * 12;
+  const repl = live ? replacementCost(rec!, game!.econ) : 0;
+  const planYr = (mult: number) => capPlanBillMo(repl, wear, mult) * 12;
   const planNow = planYr(planSpec(h.plan).mult);
   return (
     <>

@@ -16,7 +16,7 @@ import type { ParcelRecord } from "@/data/types";
 import type { BuildingParts, BuiltClass, GameState, Holding } from "./types";
 import { OPS_PLAN, planSpec } from "./types";
 import { assetValue, stepParts, partsMean, partNew, partDueM, PART_IDS, type PartId, capPlanBillMo, condCeiling, condGrade, condWear, initialCondIdx, marketRentPsfYr, overallScore } from "./value";
-import { PROGRAMS, programCost, programEffect } from "./dev";
+import { PROGRAMS, programCost, programEffect, replacementCost } from "./dev";
 import { scoreDraw } from "./bands";
 import { dominantUse } from "./mix";
 
@@ -49,6 +49,9 @@ export function capPath(
   bump?: { atM: number; part: PartId },
 ): CapPath {
   const spec = planSpec(plan);
+  // the plan is billed on the plant (value.ts capPlanBillMo); `gav` is kept for callers that quote value beside it
+  void gav;
+  const repl = replacementCost(rec, s.econ);
   const idx0 = h.condIdx ?? initialCondIdx(rec, h.boughtM, h.condition);
   // the four parts, as the tick carries them (an older holding without parts: all four at its condition)
   const p: BuildingParts = h.parts ? { ...h.parts } : { roof: idx0, facade: idx0, mech: idx0, lobby: idx0 };
@@ -62,7 +65,7 @@ export function capPath(
       const q = s.month + k + 1;
       const wear = condWear(rec, q);
       const ceil = condCeiling(rec, q);
-      const bill = capPlanBillMo(gav, wear, spec.mult);
+      const bill = capPlanBillMo(repl, wear, spec.mult);
       if (bill > 0) spend += bill;
       stepParts(rec, p, wear, q, bill > 0, ceil);
       if (bump && k + 1 === bump.atM) p[bump.part] = Math.max(p[bump.part], partNew(rec, q));
@@ -100,6 +103,8 @@ export function programRows(s: GameState, rec: ParcelRecord, h: Holding, gav: nu
 export interface DueRow { part: PartId; label: string; m: number; cost: number }
 export function partSchedule(s: GameState, rec: ParcelRecord, h: Holding, gav: number, years = 10): DueRow[] {
   const spec = planSpec(h.plan);
+  void gav; // billed on the plant (replacementCost), as the tick bills it
+  const repl = replacementCost(rec, s.econ);
   const idx0 = h.condIdx ?? initialCondIdx(rec, h.boughtM, h.condition);
   const p: BuildingParts = h.parts ? { ...h.parts } : { roof: idx0, facade: idx0, mech: idx0, lobby: idx0 };
   const rows: DueRow[] = [];
@@ -109,7 +114,7 @@ export function partSchedule(s: GameState, rec: ParcelRecord, h: Holding, gav: n
     const q = s.month + m;
     if (m > 0) {
       const wear = condWear(rec, q);
-      stepParts(rec, p, wear, q, capPlanBillMo(gav, wear, spec.mult) > 0, condCeiling(rec, q));
+      stepParts(rec, p, wear, q, capPlanBillMo(repl, wear, spec.mult) > 0, condCeiling(rec, q));
     }
     for (const k of PART_IDS) {
       if (m === 0 && running === job(k).id) continue;

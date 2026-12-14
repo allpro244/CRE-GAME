@@ -44,7 +44,7 @@ import { CAP_PLAN_RATE, START_YEAR } from "./types";
 import { underwrittenGrowthPct, RENT_BASE, CAP_BASE, LEASE_TERM_M } from "./market";
 import { leaseUpMonthsOf } from "./proforma";
 import { uses } from "./mix";
-import { catchUpCapex } from "./dev";
+import { catchUpCapex, replacementCost } from "./dev";
 import { productCapSpread } from "./products";
 import { productById, stabViewFor, streetRateAt, streetRefiProceeds } from "./debt";
 import { TI_ASK, renewalRefreshShare, ownerDisclosure } from "./leasing";
@@ -157,7 +157,7 @@ export interface DealView {
   tau: number;
   /** re-letting capital, $/yr */
   leaseCap: number;
-  /** the capital plan the plant needs, as a share of value a year */
+  /** the capital plan the plant needs, $/yr (upkeepOf: on the building's replacement cost) */
   cx: number;
   /** deferred maintenance the buyer pays to bring the plant back to standard, $ once (dev.ts catchUpCapex) */
   catchUp: number;
@@ -214,8 +214,8 @@ function streetLoan(s: GameState, rec: ParcelRecord, cond: Condition, condIdx: n
  * (dealView, and a builder that keeps what it builds, plans.ts): the
  * re-letting capital its leases need, $/yr — the fit-out and commissions on
  * each lease that rolls, new and renewing, at the class's renewal odds — and
- * the capital plan that holds the line, a share of value a year (CAP_PLAN_RATE
- * scaled by how fast this building wears; capPlanBillMo). `month` dates the
+ * the capital plan that holds the line, $/yr (CAP_PLAN_RATE of the building's
+ * replacement cost, scaled by how fast it wears; capPlanBillMo). `month` dates the
  * building's age. One reading for a standing building and a finished scheme.
  */
 export function upkeepOf(rec: ParcelRecord, e: Econ, c: Condition, q: number | undefined, month: number,
@@ -236,12 +236,17 @@ export function upkeepOf(rec: ParcelRecord, e: Econ, c: Condition, q: number | u
     const perSf = (1 - p) * (ti + LC_NEW * rent) + p * (renewalRefreshShare(5) * ti + LC_RENEW * rent);
     leaseCap += perSf * sf * useOccupancy(rec, e, u, true);
   }
-  // The capital plan that holds the line (CAP_PLAN_RATE of value a year,
-  // scaled by how fast this building wears — capPlanBillMo), which every
-  // owner in this engine pays monthly. The buyer deducts it before it pays.
+  // The capital plan that holds the line, $/yr (CAP_PLAN_RATE of what the
+  // building would cost to build again, scaled by how fast it wears —
+  // capPlanBillMo), which every owner in this engine pays monthly. The buyer
+  // deducts it before it pays. ON THE BUILDING, NOT THE ADDRESS (2026-12-14):
+  // a roof costs what a roof costs; it was a share of value, land and all, so
+  // a prime building paid for plant it does not have and the cheapest one
+  // for less than its plant needs, and a prime address could not lower a cap
+  // rate (tools/mdga/cap-location.mjs).
   const age = Math.max(0, START_YEAR + Math.floor(month / 12) - (rec.yearBuilt || START_YEAR));
   const wear = (COND_DECAY[k] ?? 0.0024) * (1 + Math.min(0.5, age / 220)) * specWearMult(rec.buildSpec);
-  const cx = CAP_PLAN_RATE * wear / COND_WEAR_REF;
+  const cx = CAP_PLAN_RATE * replacementCost(rec, e) * wear / COND_WEAR_REF;
   return { leaseCap, cx };
 }
 
@@ -254,15 +259,15 @@ export function upkeepOf(rec: ParcelRecord, e: Econ, c: Condition, q: number | u
  * keeps what it builds values it on these (plans.ts builderMargin), as it
  * values every building it holds.
  */
-export interface Upkeep { leaseShare: number; load: number; locG: number; /** the capital plan alone, a share of value a year (in `load`) */ cx?: number }
+export interface Upkeep { leaseShare: number; load: number; locG: number; /** the capital plan alone, $/yr (in `leaseShare`, with the re-letting capital) */ cx?: number }
 export function schemeUpkeep(e: Econ, asBuilt: ParcelRecord, stabNoi: number, month: number): Upkeep {
   const rec = { ...asBuilt, yearBuilt: START_YEAR + Math.floor(month / 12) } as ParcelRecord;
   const k = rec.class as BuiltClass;
   const { leaseCap, cx } = upkeepOf(rec, e, "good", undefined, month, false);
   const loc = locRiskPremium(e, rec, k);
   return {
-    leaseShare: stabNoi > 0 ? Math.min(1, leaseCap / stabNoi) : 0,
-    load: cx + productCapSpread(rec.product) / 100 + loc.prem / 100,
+    leaseShare: stabNoi > 0 ? Math.min(1, (leaseCap + cx) / stabNoi) : 0,
+    load: productCapSpread(rec.product) / 100 + loc.prem / 100,
     locG: loc.g,
     cx,
   };
@@ -489,8 +494,9 @@ export function valueTo(e: Econ, v: DealView, b: Bidder, rentSig?: ReturnType<ty
   const siteH = e.siteHurdle?.[v.k];
   if (gr > 0 && siteH !== undefined && siteH > 0) gr = Math.min(gr, y0 * (1 - Math.exp(-Math.max(0, -Math.log(siteH)))));
   const g = gBase + gr;
-  const load = v.tau + v.cx + v.prod / 100 + v.locPrem / 100;
-  const X = v.stabPre - v.leaseCap;
+  const load = v.tau + v.prod / 100 + v.locPrem / 100;
+  // the income a buyer keeps: less the re-letting capital and the capital plan, both $/yr
+  const X = v.stabPre - v.leaseCap - v.cx;
   // a guard on the denominator, not a price: a required yield under one per
   // cent would be a cost of capital this engine cannot produce
   const den = (x: number) => Math.max(0.01, x);

@@ -32,7 +32,8 @@ import { tickLoan, productById, loanLender, stackPayoff, balloonLadder, drawLeas
 import { markSponsor } from "./sponsor";
 import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService, operatingReserve } from "./credit";
 import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
-import { tickHolders, holderOf, registerMix } from "./owners";
+import { tickHolders, holderOf, registerMix, HOLDER_IDS_V } from "./owners";
+import { migrateHolderIds } from "./holderIds";
 import { holderFloor, defaultFloor, lenderReserve, holderView, revealHolding } from "./holderFloor";
 import { reoAsk, initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
 import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickAutoReplace, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline, syncFiledPlans } from "./dev";
@@ -167,6 +168,7 @@ export function newGame(
   const s: GameState = {
     v: 40,
     seed,
+    holderIds: HOLDER_IDS_V,
     rng: seed,
     streams: initStreams(seed),
     month: 0,
@@ -2149,6 +2151,8 @@ export function advanceMonth(
 ): GameState {
   if (prev.gameOver) return prev;
   const s: GameState = cloneState(prev);
+  // an older save's register ids, split by tier once (holderIds.ts)
+  migrateHolderIds(s, parcels);
   if (moneyProbe.on) moneyProbe.onMonth?.(s);   // test/money-audit.mjs only
   // an older save's register mix, frozen at the economy it was loaded at (8.23)
   s.registerMix ??= registerMix(s, parcels);
@@ -2180,6 +2184,7 @@ export async function advanceMonthWith(
 ): Promise<GameState> {
   if (prev.gameOver) return prev;
   const s: GameState = owned ? prev : cloneState(prev);
+  migrateHolderIds(s, parcels);
   if (moneyProbe.on) moneyProbe.onMonth?.(s);
   s.registerMix ??= registerMix(s, parcels);
   await tickMonthWith(s, parcels, bbls, adjacency, h);
@@ -3511,6 +3516,7 @@ export const advanceQuarter = advanceMonth;
 
 export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]): GameState {
   const next = cloneState(s);
+  migrateHolderIds(next, parcels);
   // The register's mix of holder kinds, read at the opening's economy and
   // kept (owners.ts registerMix, step 8 8.23).
   next.registerMix ??= registerMix(next, parcels);

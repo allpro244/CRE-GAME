@@ -2958,10 +2958,12 @@ export function condWear(rec: ParcelRecord, q: number): number {
     * specWearMult(rec.buildSpec);
 }
 
-/** The capital plan's monthly cheque: CAP_PLAN_RATE of gross value a year,
- *  times the plan's multiplier, scaled by how fast this building wears. */
-export function capPlanBillMo(gav: number, wear: number, mult: number): number {
-  return Math.round((CAP_PLAN_RATE * mult * gav * (wear / COND_WEAR_REF)) / 12);
+/** The capital plan's monthly cheque: CAP_PLAN_RATE a year of `repl`, what
+ *  the building would cost to build again (dev.ts replacementCost: the plant,
+ *  not the land under it), times the plan's multiplier, scaled by how fast
+ *  this building wears. */
+export function capPlanBillMo(repl: number, wear: number, mult: number): number {
+  return Math.round((CAP_PLAN_RATE * mult * repl * (wear / COND_WEAR_REF)) / 12);
 }
 
 /** Where each grade begins. Condition is a READING of condIdx, not a state. */

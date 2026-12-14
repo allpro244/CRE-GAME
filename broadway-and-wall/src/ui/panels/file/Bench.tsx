@@ -34,7 +34,7 @@ import {
 } from "@/engine/leasing";
 import { LEASE_TERM_M } from "@/engine/market";
 import { leaseUpMonthsOf } from "@/engine/proforma";
-import { PROGRAMS, programCost, programEffect, demolitionCost } from "@/engine/dev";
+import { PROGRAMS, programCost, programEffect, demolitionCost, replacementCost } from "@/engine/dev";
 import { partSchedule } from "@/engine/capplan";
 import { spendable } from "@/engine/credit";
 import type { AutoCaps } from "@/engine/leasing";
@@ -571,7 +571,9 @@ function PlanLever({ f, game, parcels }: P) {
   useEffect(() => setD(saved), [saved, bbl]);
   const gav = ownedHoldingValue(game, parcels, h);
   const wear = condWear(rec, game.month);
-  const planYr = (mult: number) => capPlanBillMo(gav, wear, mult) * 12;
+  // the bill the tick writes: on the plant, not the value (value.ts capPlanBillMo)
+  const repl = replacementCost(rec, game.econ);
+  const planYr = (mult: number) => capPlanBillMo(repl, wear, mult) * 12;
   const nowYr = planYr(planSpec(saved).mult), nextYr = planYr(planSpec(d).mult);
   return (
     <>
@@ -797,7 +799,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
     }
   } else if (!renovating) {
     const plan = planSpec(h.plan);
-    const planYr = capPlanBillMo(ownedHoldingValue(game, parcels, h), condWear(rec, month), plan.mult) * 12;
+    const planYr = capPlanBillMo(replacementCost(rec, game.econ), condWear(rec, month), plan.mult) * 12;
     rows.push(L("plan", "Upkeep", plan.label, <PlanLever {...p} />, {
       sub: `condition ${Math.round(condScore100(h.condIdx ?? 0.6))}/100${h.condition ? ` (${h.condition})` : ""}${planYr > 0 ? ` · ${usd(planYr)}/yr` : ""}`,
       tone: h.condition === "obsolete" ? "bad" : h.condition === "worn" ? "warn" : undefined,

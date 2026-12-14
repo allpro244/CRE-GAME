@@ -76,6 +76,7 @@ real browser start.
 - Its step 1 data model (firm, plan library, negotiation, holders; for the owner to approve before engine code): `broadway-and-wall/COMPETITORS_DATA_MODEL.md`.
 - Its step 5 design (one negotiation rulebook: holders' floors, then alternating offers with deadlines and no dice; 13 small PRs): `broadway-and-wall/COMPETITORS_STEP5_NEGOTIATION.md`.
 - Its step 6 design (the firm's month: position, team, deadlines, reviews, capital; 25 PRs in order): `broadway-and-wall/COMPETITORS_STEP6_FIRM_MONTH.md`.
+- Building quality / score / condition / capital plan / one-off works redesign: `broadway-and-wall/BUILDING_QUALITY_PLAN.md` (absorbs `CAPEX_WORKS_PLAN.md`; plan for the owner, 2026-12-14).
 - Apartments / flats leasing (the player's flats let by households, lease by lease; the flats card; the ask): `broadway-and-wall/FLATS_LEASING_PLAN.md`.
 - Leasing broker / exclusive (it buys reach: every tenant rep hears of the space at once; `reachOf`): `broadway-and-wall/LEASING_BROKER_PLAN.md`.
 - Speed / "the game gets slower every year": `broadway-and-wall/OPTIMIZATION_HANDOFF.md`.

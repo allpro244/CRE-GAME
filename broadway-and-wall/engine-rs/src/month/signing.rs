@@ -140,7 +140,7 @@ fn use_up_shell(h: &mut Holding, use_: &str, sf: f64) {
     if sh.is_empty() { h.shellSf = None; }
 }
 /// setSuiteFit
-fn set_suite_fit(t: &mut Tenant, fit: f64) { t.staffSign = Some(JsNum(t.staff.map_or(1.0, |v| v.0) / max(0.05, fit))); }
+pub(super) fn set_suite_fit(t: &mut Tenant, fit: f64) { t.staffSign = Some(JsNum(t.staff.map_or(1.0, |v| v.0) / max(0.05, fit))); }
 /// market.ts noteTenantSfChange: the town's looking pool moves on a named signing (not while the player's space is reconciled)
 pub fn note_tenant_sf_change(s: &mut GameState, use_: &str, delta: f64) {
     if s.econ.playerNow.is_some() { return; }

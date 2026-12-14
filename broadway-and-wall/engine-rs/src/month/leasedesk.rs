@@ -324,11 +324,11 @@ pub fn recombination_cost(rec: &ParcelRecord, t: &Tenant, cost_idx: f64) -> f64 
 /// leasing.ts RenewalRead: the odds the tenant renews, and why not, most first
 pub struct RenewalRead { pub p: f64, pub why: Vec<String> }
 /// leasing.ts renewalIntent
-pub fn renewal_intent(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, bbl: &str, ti: usize) -> RenewalRead {
-    let (svc, cond, condition, cond_idx) = { let h = &hd(s, bbl); (ord(h.svcIdx, SVC_START), ord(h.condIdx, 0.6), h.condition.as_str(), h.condIdx.map(|c| c.0)) };
-    let t = hd(s, bbl).tenants[ti].clone();
+pub fn renewal_intent(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding, ti: usize) -> RenewalRead {
+    let (svc, cond, condition, cond_idx) = (ord(h.svcIdx, SVC_START), ord(h.condIdx, 0.6), h.condition.as_str(), h.condIdx.map(|c| c.0));
+    let t = h.tenants[ti].clone();
     let use_ = t.r#use.map_or(rec.class.as_str(), |u| u.as_str());
-    let market = max(1.0, holding::managed_rent_psf_yr(rec, &s.econ, &holding::HoldView::of(&hd(s, bbl)), use_));
+    let market = max(1.0, holding::managed_rent_psf_yr(rec, &s.econ, &holding::HoldView::of(h), use_));
     let score = rent::overall_score(rec, &s.econ, Some(use_), cond_idx);
     let mkt_here = rent::use_rent_psf_yr(rec, &s.econ, condition, use_, cond_idx);
     let post = market * (1.0 - tm::comps_package(&s.econ, use_));
@@ -337,7 +337,7 @@ pub fn renewal_intent(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord,
     let stress = industry_stress(&s.econ, sector);
     let boom = max(0.0, s.econ.industryMom.as_ref().and_then(|m| m.get(sector)).map_or(0.0, |v| v.0));
     let need = t.sf.0 * suite_fit(&t);
-    let free = lr::use_vacant_sf(rec, &hd(s, bbl), use_, Some(s.month.0));
+    let free = lr::use_vacant_sf(rec, h, use_, Some(s.month.0));
     let f_svc = 0.74 + 0.48 * svc;
     let f_cond = 0.84 + 0.30 * cond;
     let f_ind = clamp(1.0 - stress * 0.55 + boom * 5.0, 0.45, 1.15);
@@ -357,4 +357,3 @@ pub fn renewal_intent(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord,
     let _ = cond_idx;
     RenewalRead { p, why }
 }
-fn hd<'a>(s: &'a GameState, bbl: &str) -> &'a Holding { s.holdings.get(bbl).expect("the holding") }

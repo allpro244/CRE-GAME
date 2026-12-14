@@ -1,0 +1,332 @@
+//! The player's revolver and the live mark of a deed of theirs (credit.ts, value.ts
+//! ownedValueParts, leasing.ts rolloverReserve): what the line will advance — its
+//! borrowing base walked deed by deed (lineBase), sized by the covenant, the income
+//! test and the relationship floor (lineSizing) — the undrawn room with credit.ts's
+//! own memo (locAvailable), and the cheques written against cash then the line
+//! (fundCashNeed, fundAndBook, drawLineInPlace, coverCashShortfall).
+//!
+//! THE MEMO. credit.ts keeps the undrawn room for one (state, month, cash, line
+//! balance) and does not forget it when a deed's value moves; fundCashNeed and the
+//! other draws clear it. The same memo is kept here, thread-wide as the module's
+//! is: `loc_memo_clear` is the new-state boundary (a step's state is a new object
+//! in the TypeScript run).
+use std::cell::RefCell;
+use crate::jsnum::{max, min, round};
+use crate::state::types::*;
+use crate::state::{JsMap, JsNum};
+use super::appraise::{self, GroundTerms};
+use super::holding::{self, HoldView};
+use super::leasedesk as ld;
+use super::lots::{self, TownSnap};
+use super::streetmonth::DeskViews;
+use super::value::{self, LandPx};
+use super::{fund, land, mark, pricing};
+
+pub const LOC_LTV: f64 = 0.60;
+pub const LOC_SPREAD: f64 = 4.0;
+const COVENANT_TRAIL_M: usize = 12;
+
+fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
+fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 }
+fn dirt(rec: &ParcelRecord) -> bool { rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) }
+
+/// vehicles.ts purseOf(s, h) === "fund"
+pub fn fund_purse(s: &GameState, h: Option<&Holding>) -> bool {
+    h.is_some_and(|h| h.fundOwned == Some(true) && s.fund.as_ref().and_then(|f| f.val()).is_some_and(|f| f.settled != Some(true)))
+}
+
+// ---------------------------------------------------------------- parking
+/// parkCash
+pub fn park_cash(s: &mut GameState, repaid: f64) {
+    if !(repaid > 0.0) { return; }
+    s.loc.parked = Some(JsNum(min(s.loc.balance.0, s.loc.parked.map_or(0.0, |v| v.0) + repaid)));
+}
+/// unpark
+pub fn unpark(s: &mut GameState, drawn: f64) {
+    if !(drawn > 0.0) { return; }
+    let Some(p) = s.loc.parked else { return };
+    if !truthy(p.0) { return; }
+    s.loc.parked = Some(JsNum(max(0.0, min(s.loc.balance.0, p.0 - drawn))));
+}
+
+// ---------------------------------------------------------------- the deed's income
+/// value.ts ownedHoldingNoiYrFromRec
+pub fn owned_holding_noi_yr_from_rec(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 {
+    if h.groundLeased == Some(true) {
+        return s.groundLeases.as_ref().and_then(|g| g.get(&h.bbl)).map_or(0.0, |gl| max(0.0, gl.rentYr.0));
+    }
+    if dirt(rec) && !h.renovatingUntilM.is_some_and(|r| s.month.0 < r.0) && mark::site_at_work(s, &h.bbl) {
+        let m = land::market_of(&s.econ);
+        let lp = LandPx::new(&s.econ, m.as_ref());
+        return mark::lot_noi_yr(s, &lp, rec, true);
+    }
+    holding::holding_noi_yr(rec, &s.econ, &HoldView::of(h), s.month.0)
+}
+/// debt.ts covenantNoiYr: the deed's trailing twelve months as booked
+pub fn covenant_noi_yr(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 {
+    let hist = h.noi12.as_deref().unwrap_or(&[]);
+    if hist.is_empty() { return owned_holding_noi_yr_from_rec(s, rec, h); }
+    let last = &hist[hist.len().saturating_sub(COVENANT_TRAIL_M)..];
+    let sum = last.iter().fold(0.0, |a, b| a + b.0);
+    if last.len() >= COVENANT_TRAIL_M { sum } else { (sum * 12.0) / last.len() as f64 }
+}
+
+// ---------------------------------------------------------------- ground leases
+/// value.ts cpiGroundStep
+pub fn cpi_ground_step(e: &Econ) -> f64 {
+    let x = match e.inflExp { Some(v) => v.0, None => e.nat.as_ref().map_or(0.025, |n| n.inflExp.0) };
+    max(0.02, min(0.04, x))
+}
+/// value.ts groundLeaseTerms
+pub fn ground_lease_terms(gl: &GroundLease, e: &Econ, month: f64, improvement_sf: f64) -> GroundTerms {
+    let review = gl.review.as_ref().map_or("fixed", |r| r.as_str());
+    let yrs_left = max(0.0, (gl.endM.0 - month) / 12.0);
+    let every_yrs = gl.stepEveryM.0 / 12.0;
+    let to_next = max(0.0, (gl.lastStepM.0 + gl.stepEveryM.0 - month) / 12.0);
+    if review == "fmv" {
+        let open = gl.openRentYr.unwrap_or(gl.rentYr).0;
+        let cap_pct = gl.fmvCapPct.map_or(3.5, |v| v.0);
+        let since_start = (month - gl.startM.0) / 12.0;
+        return GroundTerms {
+            rent_yr: gl.rentYr.0, step_frac: 0.0, step_every: 1.0, yrs_to_step: 1.0, yrs_left,
+            reset_every: Some(every_yrs), yrs_to_reset: to_next, improvement_sf, cap: Some((open, cap_pct, since_start)),
+        };
+    }
+    GroundTerms {
+        rent_yr: gl.rentYr.0,
+        step_frac: if review == "cpi" { cpi_ground_step(e) } else { gl.stepPct.0 / 100.0 },
+        step_every: every_yrs, yrs_to_step: min(every_yrs, to_next), yrs_left,
+        reset_every: None, yrs_to_reset: 0.0, improvement_sf, cap: None,
+    }
+}
+/// value.ts leasedFeeValue (`bare` is the lot as if vacant)
+pub fn leased_fee_value(gl: &GroundLease, lp: &LandPx, bare: &ParcelRecord, e: &Econ, month: f64, improvement_sf: f64) -> f64 {
+    round(appraise::ground_lease_pv(&ground_lease_terms(gl, e, month, improvement_sf), lp.value(bare), e))
+}
+
+// ---------------------------------------------------------------- the deed's mark
+/// value.ts appraisalView: the owner's ask read at the market
+pub fn appraisal_view(h: &Holding) -> Holding {
+    let mut v = h.clone();
+    if h.stance.is_some_and(|x| truthy(x.0)) || h.stanceBy.is_some() { v.stance = Some(JsNum(0.0)); v.stanceBy = None; }
+    v
+}
+/// leasing.ts rolloverReserve: the expected re-letting cost of every commercial lease inside twelve months,
+/// weighted by the renewal read
+pub fn rollover_reserve(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
+    if h.groundLeased == Some(true) || h.tenants.is_empty() { return 0.0; }
+    let mut reserve = 0.0;
+    for (ti, t) in h.tenants.iter().enumerate() {
+        if t.defaulted == Some(true) { continue; }
+        if t.nonRenewM.is_some() || t.leavingFor.as_deref().is_some_and(|x| !x.is_empty()) { continue; }
+        let left = t.endM.0 - s.month.0;
+        if left <= 0.0 || left > 12.0 { continue; }
+        let use_ = t.r#use.map_or(rec.class.as_str(), |u| u.as_str());
+        if use_ == "multifamily" { continue; }
+        let p = { let p = ld::renewal_intent(s, dv, rec, h, ti).p; max(0.0, min(1.0, p)) };
+        if p >= 0.999 { continue; }
+        let (lo, hi) = ld::ti_band_psf_yr(&s.econ, rec, h, use_);
+        let term_yrs = 5.0;
+        let rent = max(t.rentPsf.0, holding::managed_rent_psf_yr(rec, &s.econ, &HoldView::of(h), use_));
+        let downtime = rent * t.sf.0 * (super::econ::relet_months(use_) / 12.0);
+        let ti = ((lo + hi) / 2.0) * term_yrs * t.sf.0;
+        let lc = rent * t.sf.0 * term_yrs * 0.045;
+        let ramp = 0.35 + 0.65 * (1.0 - left / 12.0);
+        reserve += (1.0 - p) * (downtime + ti + lc) * ramp;
+    }
+    round(reserve)
+}
+/// value.ts ownedValueParts(...).value: the deed's mark on today's market, before the appraisers' sales factor
+pub fn owned_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
+    let month = s.month.0;
+    let v = {
+        let st: &GameState = s;
+        let m = land::market_of(&st.econ);
+        let lp = LandPx::new(&st.econ, m.as_ref());
+        if let (true, Some(gl)) = (h.groundLeased == Some(true), st.groundLeases.as_ref().and_then(|g| g.get(&h.bbl))) {
+            let imp = match gl.sf { Some(v) => v.0, None => st.built.get(&h.bbl).map_or(0.0, |b| b.bldgArea.0) };
+            return leased_fee_value(gl, &lp, &appraise::bare_lot(rec), &st.econ, month, imp);
+        }
+        if let Some(dev) = st.developments.get(&h.bbl) {
+            if dirt(rec) && h.costBasis.0 > 0.0 { return dev.landMark.unwrap_or(h.costBasis).0; }
+        }
+        let mut v = appraise::holding_value(&lp, rec, &st.econ, &HoldView::of(h), Some(month));
+        let leaving = |t: &Tenant| (t.nonRenewM.is_some() || t.leavingFor.as_deref().is_some_and(|x| !x.is_empty())) && t.endM.0 > month && t.defaulted != Some(true);
+        if built(rec) && h.tenants.iter().any(leaving) {
+            let stay: Vec<Tenant> = h.tenants.iter().filter(|t| !leaving(t)).cloned().collect();
+            let mut hv = HoldView::of(h);
+            hv.tenants = &stay;
+            let dark = appraise::holding_value(&lp, rec, &st.econ, &hv, Some(month));
+            let owed = h.tenants.iter().filter(|t| leaving(t)).fold(0.0, |a, t| a + t.rentPsf.0 * t.sf.0 * (t.endM.0 - month) / 12.0);
+            v = min(v, dark + owed);
+        }
+        v
+    };
+    let roll = if built(rec) { min(rollover_reserve(s, dv, rec, &appraisal_view(h)), v * 0.25) } else { 0.0 };
+    if h.groundRentOut.is_some() {
+        if roll > 0.0 { max(0.0, v - roll) } else { v }
+    } else if roll > 0.0 {
+        let m = land::market_of(&s.econ);
+        let lp = LandPx::new(&s.econ, m.as_ref());
+        max(value::land_appraisal_floor(&lp, rec, &s.econ, 1.0, 0.0), v - roll)
+    } else { v }
+}
+/// value.ts liveHoldingValue
+pub fn live_holding_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
+    let v = owned_value(s, dv, rec, h);
+    v * if h.groundLeased == Some(true) { 1.0 } else { mark::market_adj(s, rec) }
+}
+/// value.ts ownedHoldingValueFromRec: the year's appraisal, what it cost until its first January, else the live mark
+pub fn owned_holding_value_from_rec(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
+    let y = (s.month.0 / 12.0).floor();
+    if h.yrApprY.is_some_and(|v| v.0 == y) { if let Some(v) = h.yrApprV { return v.0; } }
+    if h.yrApprY.is_none() && h.costBasis.0 > 0.0 { return h.costBasis.0; }
+    live_holding_value(s, dv, rec, h)
+}
+/// value.ts ownedHoldingValue
+pub fn owned_holding_value(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding) -> f64 {
+    let Some(rec) = lots::resolve_rec(p, s, snap, &h.bbl) else { return 0.0 };
+    owned_holding_value_from_rec(s, dv, &rec, h)
+}
+
+// ---------------------------------------------------------------- the line
+/// credit.ts lineBase
+pub struct LineBase { pub gav: f64, pub debt: f64, pub free: f64, pub land: f64, pub equity: f64 }
+pub fn line_base(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> LineBase {
+    let review_m = s.loc.reviewM.map_or(-1.0, |v| v.0);
+    let (mut gav, mut debt, mut free, mut land, mut equity, mut deposits) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
+    for h in &hs {
+        if fund_purse(s, Some(h)) { continue; }
+        for t in &h.tenants { deposits += t.deposit.map_or(0.0, |v| v.0); }
+        let v = owned_holding_value(s, dv, p, snap, h);
+        let fresh = h.boughtM.0 > review_m || h.deliveredM.map_or(-1.0, |v| v.0) > review_m;
+        let r = s.loc.reviewVals.as_ref().and_then(|m| m.get(&h.bbl)).map(|v| v.0);
+        gav += match r { Some(r) if !fresh => r, _ => v };
+        let loan = h.loan.val();
+        let mezz = h.mezz.as_ref().and_then(|m| m.val());
+        let owed = loan.map_or(0.0, |l| l.balance.0) + mezz.map_or(0.0, |l| l.balance.0);
+        debt += owed;
+        let rec = lots::resolve_rec(p, s, snap, &h.bbl);
+        if rec.as_ref().is_some_and(dirt) && h.groundLeased != Some(true) { land += v; continue; }
+        let ds = loan.map_or(0.0, |l| l.monthlyPmt.0) * 12.0 + mezz.map_or(0.0, |l| l.monthlyPmt.0) * 12.0;
+        free += match &rec { Some(rec) => covenant_noi_yr(s, rec, h), None => 0.0 } - ds;
+        if !s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| *b == h.bbl)) { equity += max(0.0, v - owed); }
+    }
+    for (_, d) in s.developments.0.iter() {
+        if fund_purse(s, s.holdings.get(&d.bbl)) { continue; }
+        gav += max(0.0, d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0);
+        debt += d.loanBalance.0;
+    }
+    debt += s.facility.as_ref().map_or(0.0, |f| f.balance.0);
+    gav += max(0.0, s.cash.0 - s.loc.balance.0 - deposits);
+    LineBase { gav, debt, free, land, equity }
+}
+/// credit.ts lineSizing (the limit, and which test set it)
+pub struct LineSize { pub gav: f64, pub debt: f64, pub cut: f64, pub limit: f64, pub binding: &'static str, pub sizes: Option<(f64, f64, f64, f64)> }
+pub fn line_sizing(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> LineSize {
+    let b = line_base(s, dv, p, snap);
+    let ci = s.econ.creditIdx.0;
+    let st = pricing::sponsor_standing(s);
+    let (app_fac, failed) = match pricing::line_lender(s) { Some(l) => (min(1.02, 0.55 + 0.45 * l.appetite.0), l.failedM.is_some()), None => (1.0, false) };
+    let cut = max(0.35, min(1.15, ci)) * (1.0 - min(0.6, 1.6 * st.advance_cut)) * app_fac;
+    let k = min(1.0, cut);
+    if failed {
+        return LineSize { gav: b.gav, debt: b.debt, cut: k, limit: max(0.0, round(s.loc.balance.0)), binding: "receiver", sizes: None };
+    }
+    let rate = max(1.0, s.econ.indexRate.0 + LOC_SPREAD) / 100.0;
+    let serviceable = (max(max(0.0, b.free) / (1.25 * rate), b.equity / 3.0) + b.land / 3.0) * app_fac;
+    let room = k * (LOC_LTV * b.gav - b.debt);
+    let floor_share = 0.10 + 0.20 * max(0.0, min(1.0, (k - 0.35) / 0.65));
+    let floor = min(floor_share * (b.equity + b.land), max(0.0, room));
+    let tested = min(room, serviceable);
+    let limit = max(0.0, round(max(tested, floor)));
+    let binding = if floor > tested { "equity" } else if room <= serviceable { "leverage" } else { "coverage" };
+    LineSize { gav: b.gav, debt: b.debt, cut: k, limit, binding, sizes: Some((round(room), round(serviceable), round(floor), floor_share)) }
+}
+
+thread_local! {
+    /// credit.ts _locAvailCache: (month, cash, line balance, room)
+    static LOC_MEMO: RefCell<Option<(f64, f64, f64, f64)>> = const { RefCell::new(None) };
+}
+/// `_locAvailCache = null`; also the boundary of a new state object
+pub fn loc_memo_clear() { LOC_MEMO.with(|m| *m.borrow_mut() = None); }
+/// credit.ts locAvailable
+pub fn loc_available(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> f64 {
+    let bal = s.loc.balance.0;
+    let key = (s.month.0, s.cash.0, bal);
+    if let Some(hit) = LOC_MEMO.with(|m| *m.borrow()) {
+        if hit.0 == key.0 && hit.1 == key.1 && hit.2 == key.2 { return hit.3; }
+    }
+    let avail = max(0.0, line_sizing(s, dv, p, snap).limit - bal);
+    LOC_MEMO.with(|m| *m.borrow_mut() = Some((key.0, key.1, key.2, avail)));
+    avail
+}
+fn draw(s: &mut GameState, amt: f64) {
+    s.loc.balance = JsNum(s.loc.balance.0 + amt);
+    s.loc.drawnTotal = JsNum(s.loc.drawnTotal.0 + amt);
+    s.cash = JsNum(s.cash.0 + amt);
+    unpark(s, amt);
+    loc_memo_clear();
+}
+/// credit.ts fundCashNeed: cash first, then the line, and what is still short is unpaid. Returns what cleared.
+pub fn fund_cash_need(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, amount: f64, allow_loc: bool) -> f64 {
+    let need = max(0.0, amount.ceil());
+    if !(need > 0.0) { return 0.0; }
+    let cash0 = s.cash.0.floor();
+    let short = max(0.0, need - cash0);
+    let mut drawn = 0.0;
+    if short > 0.0 && allow_loc {
+        let d = min(short, loc_available(s, dv, p, snap));
+        if d > 0.0 { draw(s, d); drawn = d; }
+    }
+    let pay = min(need, max(0.0, cash0) + drawn);
+    if pay > 0.0 { s.cash = JsNum(s.cash.0 - pay); loc_memo_clear(); }
+    pay
+}
+/// credit.ts spendable: (cash, line, total)
+pub fn spendable(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, allow_loc: bool) -> (f64, f64, f64) {
+    let cash = max(0.0, s.cash.0.floor());
+    let line = if allow_loc { loc_available(s, dv, p, snap) } else { 0.0 };
+    (cash, line, cash + line)
+}
+/// credit.ts fundableNow
+pub fn fundable_now(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, allow_loc: bool) -> f64 {
+    spendable(s, dv, p, snap, allow_loc).2
+}
+/// credit.ts fundAndBook: spend it (cash, then the line) and book it, to the deed when one is named
+#[allow(clippy::too_many_arguments)]
+pub fn fund_and_book(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, amount: f64, cat: &str, allow_loc: bool, bbl: Option<&str>) -> f64 {
+    let paid = fund_cash_need(s, dv, p, snap, amount, allow_loc);
+    if paid > 0.0 {
+        match bbl.filter(|b| !b.is_empty()) { Some(b) => fund::log_books_deed(s, cat, paid, b, false), None => fund::log_books(s, cat, paid) }
+    }
+    paid
+}
+/// credit.ts drawLineInPlace
+pub fn draw_line_in_place(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, amount: f64) -> f64 {
+    let d = min(max(0.0, amount.ceil()), loc_available(s, dv, p, snap));
+    if !(d > 0.0) { return 0.0; }
+    draw(s, d);
+    d
+}
+/// credit.ts locMoney
+pub fn loc_money(n: f64) -> String {
+    let a = n.abs();
+    if a >= 1e6 { return super::demand::money(n); }
+    if a >= 1_000.0 { return format!("${}K", crate::fmt::number_to_string(round(n / 1e3))); }
+    format!("${}", crate::fmt::to_locale_string(round(n)))
+}
+/// credit.ts coverCashShortfall: the line fills a hole in the account
+pub fn cover_cash_shortfall(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> f64 {
+    if s.cash.0 >= 0.0 { return 0.0; }
+    let need = (-s.cash.0).ceil();
+    let d = min(need, loc_available(s, dv, p, snap));
+    if d <= 0.0 { return 0.0; }
+    draw(s, d);
+    if need >= 25_000.0 {
+        let text = format!("Short {} — the line covered {} at {}%.", loc_money(need), loc_money(d), crate::fmt::to_fixed(pricing::loc_rate(s), 2));
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
+    }
+    d
+}

@@ -235,6 +235,40 @@ buyers' deductions, tenants renewing) is the world answering.
 **Phase 4: polish**
 10. Newness names the buildings that lowered it.
 
+**Phase 5: build grades per part (owner approved the idea, 2026-12-14)**
+11. A grade (Value / Standard / Premium / Trophy) for **Bones** and for each of
+    Roof, Facade, Mechanicals and Lobby, chosen in the build studio.
+12. The four tiers stay as one-click presets with their current names (the
+    owner rejected tenant-type names: which tenants pay most changes with
+    the times). A preset sets all five grades; "Custom" lets you mix.
+13. Replacing a part: **like-for-like by default**, or one grade up/down
+    (the only way to raise a building's quality short of a gut).
+14. Buyers, lenders and firms read the grades the same way (parity).
+
+**How the pricing works, and why it stays dynamic.** Nothing about cost is
+set once:
+- **Each part's cost** = its share of hard cost (structure, envelope,
+  mechanical/electrical, interiors; RSMeans / cost-consultant splits [S~ to
+  source]) × its grade's cost multiplier × **today's construction cost
+  index** (wages, materials, crew load: rises in a boom, falls in a slump).
+  The same formula prices a replacement years later, at that year's index.
+- **The presets cost what the tiers cost today**: the part multipliers are
+  set so that "all Premium" adds up to today's Premium (+16%), "all Trophy"
+  to +28%, and so on. Picking a preset changes no number in the game.
+- **What a grade earns is the market's, not a fixed bonus**: a grade raises
+  the part's score (and its life), the score feeds condition and the overall
+  score, and rent is the market rent at that score in that month. A premium
+  lobby is worth more when the city's top tier is tight and less in a glut.
+- **Mixing has real trade-offs**: a cheap roof under a premium facade saves
+  money now and wears the facade faster later (the leak rule); premium
+  mechanicals cost more and cut operating cost for their whole life.
+- **Lives scale with grade** as today's tiers do (`specWearMult`: Value
+  1.2× the wear, Trophy 0.75×), now per part.
+
+**Separate, needs a source first:** make the grade's rent premium depend on
+the location, so a Trophy build on a weak corner earns less than on a prime
+one (overbuilding the site). Not added until a real-world study backs it.
+
 ## 7. How we will know it works
 - Targeted test per PR plus the ~35 s CI smoke.
 - `pnpm conserve` on 4, 5, 6 and 8.
@@ -247,4 +281,5 @@ buyers' deductions, tenants renewing) is the world answering.
 
 ## 8. Decisions for the owner
 1. Four parts (Roof / Facade / Mechanicals / Lobby) and their weights?
+   (owner: approved, keep this plan, 2026-12-14)
 2. Remove Reposition; keep Maintain / Defer, plus optional auto-replace?

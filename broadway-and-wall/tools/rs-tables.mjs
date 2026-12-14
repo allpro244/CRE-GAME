@@ -247,6 +247,11 @@ const TABLES = [
   ["TRANSFER_TAX", E.TRANSFER_TAX],
   ["BUY_CLOSING", E.BUY_CLOSING],
   ["LOAN_POINTS", E.LOAN_POINTS],
+  // rivals.ts REIT_SAFE_HARBOUR_M; fund.ts FUND_PREF, FUND_PROMOTE (a deal's waterfall, jvLpTake); acquire.ts PSA_TAPE_M
+  ["REIT_SAFE_HARBOUR_M", E.REIT_SAFE_HARBOUR_M],
+  ["FUND_PREF", E.FUND_PREF],
+  ["FUND_PROMOTE", E.FUND_PROMOTE],
+  ["PSA_TAPE_M", E.PSA_TAPE_M],
   // dev.ts PROGRAMS (id, $/sf, months) and the condition each lifts; leasing.ts TI_ASK is above
   ["PROGRAMS", E.PROGRAMS.map((p) => [p.id, p.costPsf, p.months])],
   ["PROGRAM_LIFT", E.PROGRAM_LIFT],

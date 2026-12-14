@@ -6466,7 +6466,7 @@ export { deedInLieu as firmDeedInLieu };
  * debt, which is the condition a revolver is supposed to detect and the reason
  * this rung is a real rung rather than a free pass.
  */
-function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: number, noiYr: number, landV: number) {
+export function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: number, noiYr: number, landV: number) {
   if (aum <= 0 || !r.bbls.length) return;
   // EACH LOAN ON ITS OWN DATE. The balloon is the row's maturity — the term
   // the desk that wrote it agreed — or, on extended paper, the date the desk

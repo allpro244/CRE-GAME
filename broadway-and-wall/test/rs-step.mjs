@@ -1005,6 +1005,24 @@ const ALL = {
     if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__ofStat ?? {}));
   },
   closeRecordMonth: (s) => { for (const r of s.rivals ?? []) if (r.failedM === undefined) E.closeRecordMonth(s, r); },
+  // ...and the balloons that land (rivals.ts tickMaturities), after its money and office as tickRivals runs them:
+  // renewed (and cash taken out), paid from cash or the line, extended, called from partners, sold, short-sold, handed back
+  tickMaturities: (s) => {
+    const st = (globalThis.__tmStat ??= {}), n = (k) => (st[k] = (st[k] ?? 0) + 1);
+    for (const r of s.rivals ?? []) {
+      if (r.failedM !== undefined) continue;
+      E.takeRivalOpex(r);
+      const m = E.rivalMoneyMonth(s, parcels, r);
+      if (!E.rivalOfficeMonth(s, r, m.aum, m.noiYr, m.interest, m.onDeposit)) continue;
+      const l0 = s.listings.length, b0 = r.bbls.length, e0 = JSON.stringify(r.extendedTo ?? {}), c0 = r.cash;
+      E.tickMaturities(s, parcels, r, m.aum, m.noiYr, m.landV);
+      if (process.env.RS_STAT) {
+        if (r.bbls.length < b0) n("handed back"); else if (s.listings.length > l0) n(s.listings[s.listings.length - 1].reason === "deleverage" ? "short sale" : "listed");
+        else if (JSON.stringify(r.extendedTo ?? {}) !== e0) n("extended or renewed"); if (r.cash > c0 + 1e5) n("cash out or call");
+      }
+    }
+    if (process.env.RS_STAT) console.log(JSON.stringify(st));
+  },
   // not a step: the desks' price law (pricing.ts, lenders.ts deskPricing / deskPxOf), the sponsor's record and the line's coupon
   pricesAll: (s) => {
     const st = E.sponsorStanding(s);
@@ -1979,6 +1997,31 @@ const PREP = {
     const q = rand();
     if (q < 0.3) x.month = 12 * Math.max(1, Math.floor(x.month / 12));
     else if (q < 0.6) x.month = x.month - (x.month % 3) + 2;
+  },
+  // the office's jitter; balloons due this month and past, on paper extended (some past their window) and held on
+  // the tape for a sale; loans over and under what the desks will write, at coupons above the income; accounts
+  // flush and dry, partners' money uncalled, mandates that lever up; some deeds already listed
+  tickMaturities: (x) => {
+    PREP.rivalOffice(x);
+    PREP.sellerAll(x);
+    const m = x.month;
+    for (const r of x.rivals ?? []) {
+      if (r.failedM !== undefined) continue;
+      if (rand() < 0.3) r.cash = rand() < 0.5 ? rand() * 2e5 : 1e6 + rand() * 3e7;
+      if (rand() < 0.3) r.uncalled = rand() * 2e7;
+      if (r.mind && rand() < 0.3) r.mind.ltvTarget = 0.4 + rand() * 0.3;
+      for (const b of r.bbls) {
+        const row = x.cityLoans?.[b];
+        if (!row || row.obligorId !== r.id || rand() > 0.35) continue;
+        row.maturityM = m - Math.floor(rand() * 3);
+        const k = rand();
+        if (k < 0.2) (r.extendedTo ??= {})[b] = m - Math.floor(rand() * 10);
+        else if (k < 0.3) { (r.extendedTo ??= {})[b] = m + 3; }
+        if (rand() < 0.15) { (r.balloonSale ??= {})[b] = m - Math.floor(rand() * 12); }
+        if (rand() < 0.15) x.listings.push({ bbl: b, ask: 1e6 + rand() * 2e7, listedM: m - 2, expiresM: m + 4, sellerId: r.id, distress: true });
+        if (rand() < 0.4) row.balance = Math.round(row.balance * (1.2 + rand() * 2));
+      }
+    }
   },
   // the money's jitter; empty offices short of their rent (no deeds, rows, line or jobs), with principals of
   // every age and tenure, records long enough to read a return on; high-water marks unset, low and high

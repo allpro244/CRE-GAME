@@ -1307,6 +1307,33 @@ the month much. So:
   - TRAP for the month: tickRivals runs inside `withConveyedMemo` and `withFirmWindow`. Both memos
     are pure, and the Rust works each read out again.
 
+- **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
+  `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes
+  due on its own date and is worked down the ladder: renewed (with cash taken out where the spread pays the
+  table), paid from cash, moved to the line, extended by its desk, paid by a capital call, sold with equity
+  in it (`listUnderDuress`, rung to you or listed at the room's bid), short-sold (`listShortSale`), or handed
+  back (`deedInLieu`).
+  - `maturities.rs` also ports propmarket.ts `foreclosureSale` and `courthouseBid`, and debt.ts
+    `streetRefiProceeds` with its `binding`. quote.rs `street_quote_why` returns the test that sized a
+    quote; `street_quote` is unchanged.
+  - `firmops.rs` holds the small writers the firms' month shares: rivalLedger.ts `tagLedger`,
+    `tagRivalDeed`, `takeRivalLedger`, `closeRivalLedger`; types.ts `ledgerResult`; firmLog.ts `logFirm`
+    with its deed and price; rivals.ts `noteRealised`, `noteLost`, `forgetDeed`, `orphanCityJob`,
+    `setExtended`, `clearExtended`, `reoTerm`; history.ts `recordPropertyEvent`; supply.ts
+    `stallSupplyProject`; firmDeals.ts `onSellerClock`; lenders.ts `lenderPressure`.
+  - rivals.ts exports `tickMaturities` for the harness. Nothing else changes.
+  - A duress listing discloses the deed's roll as genRentRoll copies it: the street's tenants placed on the
+    stack (plates.ts `assignTenantFloors`). The first replay found the floors missing.
+  - Not reached from here: `deedInLieu`'s squeeze (no deed named: the weakest, or a foreclosure with a
+    surplus) and `listShortSale` over the whole book. Both port with the stress path.
+  - The PREP brings balloons due and past, paper extended and held for a sale, loans over what the desks
+    write, dry and flush accounts, uncalled commitments, mandates that lever up, deeds already listed.
+  - 56 replays match on two seeds over six months (28 s). Four months of both seeds reach every rung: 4 capital
+    calls, 5 extensions, 12 duress listings, an off-market ring, 4 short sales and dozens of hand-backs.
+  - TRAP for the month: the step builds the land market and the lots' snapshot once per firm (`Town`).
+    TypeScript reads the land through `LAND_CTX` and the conveyed value through `withConveyedMemo`. Both
+    are pure, so a whole-month port may hold one `Town` for the firms' turn.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

@@ -130,7 +130,8 @@ pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) {
             if !built(rec) { continue; }
             let v = max(0.0, mark::mark_asset(s, lp, r, rec, false).v);
             let w = super::leasedesk::cond_wear(rec, s.month.0);
-            bill += super::leasedesk::cap_plan_bill_mo(v, w, FUND_MULT);
+            // billed on the plant, not the value (dev.ts replacementCost)
+            bill += super::leasedesk::cap_plan_bill_mo(value::replacement_cost(rec, &s.econ), w, FUND_MULT);
             wv += v; wear += v * w; ceil += v * rent::cond_ceiling(rec, s.month.0);
         }
     });

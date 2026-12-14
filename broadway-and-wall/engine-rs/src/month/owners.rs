@@ -92,6 +92,12 @@ fn counts(built: f64) -> [usize; 3] {
 
 fn is_building(p: &ParcelRecord) -> bool { p.class != AssetClass::Land && p.bldgArea.0 > 0.0 }
 
+/// owners.ts holderIdOf: the tier's letter (major "M", middle "m", small "s") and the place in the tier.
+pub fn holder_id_of(tier: HolderTier, i: usize) -> String {
+    let p = match tier { HolderTier::Major => "M", HolderTier::Middle => "m", HolderTier::Small => "s" };
+    format!("{p}{i}")
+}
+
 /// buildRegister: pure in (parcels, seed, mix).
 pub fn build_register(parcels: &JsMap<ParcelRecord>, seed: f64, mix: &[Vec<f64>; 3]) -> Vec<Holder> {
     let built = parcels.0.iter().filter(|(_, p)| is_building(p)).count() as f64;
@@ -116,7 +122,7 @@ pub fn build_register(parcels: &JsMap<ParcelRecord>, seed: f64, mix: &[Vec<f64>;
                 else if *tier == HolderTier::Major { T::START_YEAR - round(45.0 + r3 * 60.0) }
                 else { T::START_YEAR - round(15.0 + r3 * 55.0) };
             let note = note_for(kind, since, *tier, hash01(&format!("{base}:note")));
-            out.push(Holder { id: format!("{}{}", &tier.as_str()[..1], i), name, kind, tier: *tier, since: crate::state::JsNum(since), note });
+            out.push(Holder { id: holder_id_of(*tier, i), name, kind, tier: *tier, since: crate::state::JsNum(since), note });
         }
     }
     out

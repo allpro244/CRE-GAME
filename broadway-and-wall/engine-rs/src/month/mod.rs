@@ -6,6 +6,8 @@
 //! leave every value the same.
 pub mod appr;
 pub mod contractors;
+pub mod cityjobs;
+pub mod citygov;
 pub mod econ;
 pub mod economy;
 pub mod bands;
@@ -83,6 +85,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "settleSupplyDeliveries" => return ret(&supply::settle_supply_deliveries(s)),
         "reconcileSupplyQueue" => supply::reconcile_supply_queue(s),
         "clawbackSlippedDeliveries" => supply::clawback_slipped_deliveries(s),
+        "fundJobs" => cityjobs::fund_jobs(s),
+        "tickCityGov" => citygov::tick_city_gov(s),
         "tickContractors" => return ret(&contractors::tick_contractors(s)),
         // bands.ts tickBands for each class, as market.ts runs it (with the month), and without it (its read of last month's comps only)
         "tickBands" => { let m = s.month.0; for k in appr::BUILT_CLASSES { bands::tick_bands(&mut s.econ, k, Some(m)) } }

@@ -1325,6 +1325,32 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   slipped (some reuse). TRAP: `new Map(jobs.map(...))` keeps the LAST job on a lot; Rust searches
   from the end. `b[k] += …` on a starts record missing the class is NaN, kept.
 
+- **The city's jobs funded** (step `fundJobs`; `engine-rs/src/month/cityjobs.rs`): the anonymous
+  merchant builders (`fundAnonymousCityJob`, `anonShouldOrphan`), a firm's job after its site risk
+  (dev.ts `siteRisk` on the firms' stream), its partners' calls (`jvCall`, `jvFund`), its line
+  (`lineDrawFor`, a fresh `markRival` when the marks are unstruck), the capitalised coupon,
+  `cureOrStop`, a seized lender's job carried in cash and moved to another desk, and
+  `orphanCityJob` (`noteRealised` at 0x, the firm's network, `takeJv`, `stallSupplyProject`). With
+  `rescheduleSupplyProject`, `noteDeployed` and the deed ledger's `dev` line. 84 replays match; a
+  scratch probe counted every branch on the prepped states (change orders, delays and failed subs
+  through a rigged stream, merchant jobs orphaned in frightened credit, desks replaced, partners
+  funding and losing, lines drawn on fresh marks, cures begun and cleared).
+  TRAP: the jobs are funded most-progressed first (a NaN progress compares equal), and each firm job
+  draws the firms' stream in that order, so the order is part of the state. `noteRealised` leaves
+  `realised: []` on a firm even when it writes no row.
+
+- **City Hall** (step `tickCityGov`; `engine-rs/src/month/citygov.rs`): the opening (`openCityGov`), the
+  roll (`revalue`, `grandList`, the rate rolled back on a revaluation, the abated roll), the spread,
+  the capital programme and voted works, the pension plan, bonds and notes falling due, a refused
+  roll (`startCrisis`: the control board, the cuts and surcharge, the swan, the alert), July's budget
+  by platform (`fiscalYear`, the board handing back), November's election, and what the town reads
+  (`bsJobPull`, `fiscalRel`, `taxMult`). With value.ts `classValuePsf`, market.ts
+  `islandResidents`, homeprice.ts `fundamentalHomePsf`. 84 replays match; the runs reached the
+  opening under two platforms, budgets by mayors and by the board, elections won and re-won,
+  five crises and a board handing the books back.
+  TRAP: the budget's and the election's cause entries ask `whyAt`, `whyTown` and `whyNation`
+  before the event is written, so their ids come first; `lastFy` is a JSON copy (a NaN is null).
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

@@ -388,6 +388,8 @@
 .pf-fx-row i { font-style: normal; color: var(--ink-dim); text-align: center; }
 .pf-fx-row b { font-family: var(--mono); font-size: 12px; white-space: nowrap; }
 .pf-fx-note { font-size: 11.5px; color: var(--ink-dim); line-height: 1.4; padding-top: 3px; }
+.pf-fx-ladder { margin-top: 6px; font-size: 11.5px; max-width: 420px; }
+.pf-fx-ladder td, .pf-fx-ladder th { padding: 3px 8px; }
 .pf-fx-tight { padding: 4px 8px; }
 
 .pf-choices { display: flex; flex-direction: column; gap: 4px; }

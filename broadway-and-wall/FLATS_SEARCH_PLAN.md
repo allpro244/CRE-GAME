@@ -714,6 +714,55 @@ steps.
 draws 139, unsourced 196, ledger 4: no count rose); rng discipline;
 rng-audit; engine-rs pkg; playable rebuilt.
 
+### Step 3a: renters answer at notice (TypeScript and Rust, 2026-12-14)
+
+A sitting island renter now answers its renewal `NOTICE_M` (two months)
+before its lease ends, as real renters do. It either signs at the offer or
+gives notice. The register's new column `renew` holds the answer: the rent
+it signed (> 0), −1 for notice given, or 0 for no answer yet. The choice
+is the same one as before (buy, the mainland at the offer, another reason
+to move), only taken earlier. The renewal it signs starts when the lease
+ends, and a household that gave notice goes then.
+
+Landlords now list the flats actually on notice. Before this, a block's
+"coming free" was the town's average share of lease ends that moved
+(`leaseMoveRate`, a six-month mean of last year's), so a dear town's
+move-outs reached its landlords only once the flats were empty.
+
+**The rent cycle, before → after** (rent index over its start, years 4-8;
+pay index in brackets):
+
+| | before (step 2) | after |
+|---|---|---|
+| seed 0 | 1.50, 1.58, 1.40, 2.03, 1.19 | 1.29, 1.30, 1.54, 1.43, 1.80 (pay 1.16-1.59) |
+| seed 1 | 1.55, 1.37, 1.43, 1.80, 1.08 | 1.27, 1.34, 1.40, 1.36, 1.27 (pay 1.29-1.41) |
+
+Month by month on seed 0, the index after the opening stays within about
+10% of the mainland's rents. Before, the swing was 0.76-2.03. Seed 1 now
+tracks pay. One opening swing remains on seed 0 (1.31 at month 16, 0.90
+at month 33), while the town is still settling from its opening
+vacancy. Vacancy runs 3.7-5.5% (seed 0) and 4.6-6.0% (seed 1) in years
+4-8. Income sorting holds: the top fifth lives in buildings scoring 64.1
+against 52.3 for the bottom fifth (seed 0).
+
+**The ask sweep** (as step 0; occupancy at months 12 / 24 / 36):
+
+| ask | seed 0 | seed 1 |
+|---|---|---|
+| −10% | 100 / 100 / 100 | 92 / 100 / 92 |
+| 0% | 100 / 100 / 100 | 100 / 78 / 89 |
+| +5% | 100 / 100 / 100 | 100 / 75 / 75 |
+| +10% | 100 / 100 / 100 | 100 / 100 / 100 |
+| +15% | 100 / 100 / 100 | 100 / 75 / 100 |
+| +20% | 100 / 45 / 45 | 86 / 57 / 29 |
+
+These are small blocks (5-17 flats), so one household is 6-20 points. Up to
++15%, a block keeps its premium renters. At +20% it loses half or more.
+
+**Checks:** Rust replays 28/28 (seed 550991) and 45/45 (seed 7919, 14
+months); mechanism counts unchanged; rng discipline; rng-audit; engine-rs
+pkg; playable; conserve.
+
 ## The final order (plan of record, 2026-12-14)
 
 Every point the owner and this file agreed on, by PR. Each engine PR also
@@ -798,6 +847,48 @@ that curve.
 **6. Concessions** (weeks free in lease-up; the books, conserve and
 money-audit), **then the flats card** (tours, what beat the block, the
 expected days dark at the ask).
+
+*Concessions, in detail (owner's question, 2026-12-14: who decides, and what
+are the options?).* Today nobody decides: a flat lets at its ask with no
+free months (leasing.ts writes `freeM: 0` for a 12-month flats lease), and
+the flats' "concession level" is only the gap between the asks and what
+signed. Commercial already has the trade's tools: free months, fit-out and
+the annual bump, countered lease by lease, auto-lease caps, and a street
+package `c`. For flats:
+- **Who decides:** each landlord, building by building. The player sets
+  them on the flats card (or leaves the leasing office on auto). Street and
+  firm landlords use the same rule the auto office uses: one rulebook
+  (PARITY_PLAN.md).
+- **The options:**
+  1. **Free weeks on a new lease** (0-12 weeks on a 12-month lease, in
+     whole weeks; new households only).
+  2. **The face rent itself.** A concession keeps the face, which is what
+     the appraisal, the comps and next year's renewal read. A face cut
+     lowers all three, for everyone. Free weeks lower only this lease's
+     first months.
+  3. **The renewal offer** to a sitting tenant: the increase on renewal
+     (it already prices off the ask less the cost of a turn). This becomes
+     the landlord's choice, with "match the ask" and "what a turn costs"
+     shown.
+  4. **The lease term** (12-15 months), which a landlord uses to move lease
+     ends out of the winter, when fewer households look.
+  Deposit and fee waivers are left out: they are a few hundred dollars
+  against a move's cost, and they would add two ledger lines that move
+  nothing measurable.
+- **How renters see them:** a household values a flat by the rent over the
+  months it expects to stay: face × (1 − free weeks / 52), and at renewal it
+  compares the face it will then be asked. So free weeks buy a letting now
+  and cost a jump at the first renewal, which is the real trade.
+- **How a landlord chooses:** from its own months dark against the town's
+  clock, the same evidence as the face (step 5). Free weeks are the cheaper
+  tool when the face is what the appraisal and renewals read, and the
+  costlier one when sitting tenants then leave at the renewal jump. The
+  choice comes from those two costs; no rule says "concede when vacancy is
+  over X".
+- **Books:** a free week is rent not billed (the lease carries its free
+  months as office leases do). Conserve and money-audit check it, and the
+  effective index reads net of it, so `concIdx.multifamily` becomes measured
+  rather than inferred.
 
 **7. The whole-town check** (after every engine PR): ten seeds, 15 years, no
 player; the ask sweep, run separately on the top-score and bottom-score

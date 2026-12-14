@@ -610,6 +610,7 @@ pub struct HouseholdArrays {
     pub bufM: TypedArray,
     pub disp: TypedArray,
     pub own: TypedArray,
+    pub renew: TypedArray,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

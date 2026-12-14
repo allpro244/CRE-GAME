@@ -897,11 +897,14 @@ const FIELDS = {
   disp: Uint8Array,
   // its taste for owning, in OWN_SIGMA units about `ownMu` (NaN until drawn): persistent, drifting a little each decision (`ownTaste`)
   own: Float32Array,
+  // FLATS_SEARCH_PLAN step 3: what a sitting island renter answered NOTICE_M before its lease ends — the renewal rent it
+  // accepted (> 0), or −1: it gave notice and goes at the lease's end; 0 until it answers (a new lease, a save from before)
+  renew: Float32Array,
 } as const;
 /** A child's age the register has not drawn yet (a save from before stage 4). [M: a sentinel code — the largest Uint8.] */
 const KID_UNKNOWN = 255;
 /** Columns a save from before them does not carry, and what they hold then. [M: the sentinel codes above, not quantities.] */
-const FIELD_DEFAULT: Partial<Record<keyof typeof FIELDS, number>> = { ind1: IND_NONE, ind2: IND_NONE, emp3: EMP_NONE, ind3: IND_NONE, taste: NaN, kOld: 255, kYoung: 255, partner: 255, oAge: 255, bufM: NaN, disp: 0, own: NaN };
+const FIELD_DEFAULT: Partial<Record<keyof typeof FIELDS, number>> = { ind1: IND_NONE, ind2: IND_NONE, emp3: EMP_NONE, ind3: IND_NONE, taste: NaN, kOld: 255, kYoung: 255, partner: 255, oAge: 255, bufM: NaN, disp: 0, own: NaN, renew: 0 };
 type FieldName = keyof typeof FIELDS;
 export type HouseholdArrays = { [K in FieldName]: InstanceType<(typeof FIELDS)[K]> };
 const FIELD_NAMES = Object.keys(FIELDS) as FieldName[];
@@ -1807,6 +1810,16 @@ function reserveOf(hv: HouseholdView, rooms: { b: Block; room: number }[], listW
 }
 
 /**
+ * THE RENEWAL A SITTING TENANT IS OFFERED: the new-lease ask less what a turn
+ * would cost the landlord spread over the lease (a month made ready and the
+ * months its cards say a flat waits for a signer, `fm`), and rarely more than
+ * a few per cent under its rent now (RENEW OR MOVE, below).
+ */
+function renewalOffer(a: HouseholdArrays, i: number, b: Block): number {
+  const turnM = MAKE_READY_M + Math.max(0, b.fm ?? 0);
+  return Math.max(a.rent[i] * 0.97, b.let * Math.max(0, 1 - turnM / LEASE_M));
+}
+/**
  * An island household moving for family or other reasons signs another
  * island flat (RESID_MOVE): it leaves its own (already counted out of its
  * block) and takes this one, at its rent, on a new year's lease. Turnover
@@ -1814,7 +1827,7 @@ function reserveOf(hv: HouseholdView, rooms: { b: Block; room: number }[], listW
  */
 function moveWithin(r: HouseholdRegister, b: Block, i: number, m: number): boolean {
   const a = r.a!;
-  a.blk[i] = b.idx; a.rent[i] = b.let; a.leaseEnd[i] = m + 12;
+  a.blk[i] = b.idx; a.rent[i] = b.let; a.leaseEnd[i] = m + 12; a.renew[i] = 0;
   r.flow.movedIn += a.wt[i];
   return true;
 }
@@ -2211,7 +2224,7 @@ function moveIn(R: Rand, r: HouseholdRegister, b: Block, e: Econ, m: number, poo
     fillMoney(R, a, i, income, false, e);
   }
   a.wt[i] = w; a.ten[i] = TEN_RENT; a.blk[i] = b.idx;
-  a.rent[i] = b.let; a.leaseEnd[i] = m + 12; a.owed[i] = 0; a.arrears[i] = 0;
+  a.rent[i] = b.let; a.leaseEnd[i] = m + 12; a.renew[i] = 0; a.owed[i] = 0; a.arrears[i] = 0;
   r.flow.movedIn += w;
 }
 
@@ -2258,7 +2271,7 @@ function letTo(R: Rand, r: HouseholdRegister, b: Block, e: Econ, m: number, want
     a.wt[c] -= w;
     if (a.wt[c] < 1e-6 && c < gone.length) gone[c] = 1;
     a.wt[i] = w; a.ten[i] = TEN_RENT; a.blk[i] = b.idx;
-    a.rent[i] = b.let; a.leaseEnd[i] = m + 12; a.owed[i] = 0; a.arrears[i] = 0;
+    a.rent[i] = b.let; a.leaseEnd[i] = m + 12; a.renew[i] = 0; a.owed[i] = 0; a.arrears[i] = 0;
     r.flow.movedIn += w;
     return true;
   }
@@ -3124,7 +3137,7 @@ function unite(R: Rand, r: HouseholdRegister, i: number, list: number[], cum: Fl
     // the home
     if (a.ten[i] === TEN_OWN && a.ten[j] === TEN_OWN) a.sav[i] += 0.94 * Math.max(0, a.hval[j] - a.mort[j]);
     else if (a.ten[j] === TEN_OWN || (a.ten[i] === TEN_DOUBLED && a.ten[j] === TEN_MAINLAND)) {
-      a.ten[i] = a.ten[j]; a.rent[i] = a.rent[j]; a.blk[i] = a.blk[j]; a.leaseEnd[i] = a.leaseEnd[j];
+      a.ten[i] = a.ten[j]; a.rent[i] = a.rent[j]; a.blk[i] = a.blk[j]; a.leaseEnd[i] = a.leaseEnd[j]; a.renew[i] = a.renew[j];
       a.mort[i] = a.mort[j]; a.mortRate[i] = a.mortRate[j]; a.mortPmt[i] = a.mortPmt[j]; a.hval[i] = a.hval[j];
     }
     // the partner's earner
@@ -4173,9 +4186,33 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     const b = B.byIdx.get(a.blk[i]);
     if (!b) { noteOut(r, i, "other", () => ({ n: {}, t: "A household moved out of a block being emptied" })); toMainland(R, r, i, pool, gone); continue; }
     ensureTaste(R, a, i);
-    if (a.leaseEnd[i] <= m) {
-      // RENEW OR MOVE (stage 2): buy, choose the mainland at the renewal rent, or move for another reason
+    // ITS ANSWER, GIVEN NOTICE_M BEFORE ITS LEASE ENDS (2026-12-14,
+    // FLATS_SEARCH_PLAN.md step 3). A renter is offered its renewal and
+    // answers it — signs, or gives notice — weeks before the lease ends, and
+    // the landlord lists a flat on notice before it falls empty. The answer
+    // was taken in the month the lease ended, so a landlord's flats "coming
+    // free" were the town's average share of its lease ends (`leaseMoveRate`,
+    // a six-month mean of last year's), not the notices it had: a dear town's
+    // move-outs reached the landlords only as empty flats. The same choice
+    // (buy, the mainland at the offer, another reason to move), taken then;
+    // the renewal it signs starts when the lease ends. [D: NOTICE_M, sourced.]
+    if (a.leaseEnd[i] <= m + NOTICE_M && a.renew[i] === 0) {
+      const offer = renewalOffer(a, i, b);
+      const c = D && r.ownMu !== undefined ? buyCheck(a, i, H, buyRent(r, a, i, offer)) : null;
+      const goes = (c !== null && r.ownMu! + OWN_SIGMA * ownTaste(R, a, i) >= c) || !wantsIsland(r, a, i, e, offer, MOVE_LOG) || R.u() < RESID_MOVE;
+      a.renew[i] = goes ? -1 : offer;
+    }
+    if (a.leaseEnd[i] <= m && a.renew[i] > 0) {
+      // it signed its renewal at notice: the new lease starts
       r.flow.leaseEnds! += w;
+      a.rent[i] = a.renew[i];
+      a.renew[i] = 0;
+      a.leaseEnd[i] = m + 12;
+      if (byHH && (b.street || b.mine)) recordDeal(e, "multifamily", m, (b.rel ?? 1) * a.rent[i] / Math.max(1, b.let), b.unitSf * w, true);
+    } else if (a.leaseEnd[i] <= m) {
+      // IT GAVE NOTICE, AND GOES (stage 2): it buys, takes the mainland at the renewal rent, or moves for another reason
+      r.flow.leaseEnds! += w;
+      a.renew[i] = 0;
       // A RENEWAL IS PRICED AGAINST WHAT TURNOVER COSTS (2026-11-03). Lose
       // this tenant and the flat takes a month to make ready and then stands
       // empty for as long as the landlord's own cards say a flat waits for a
@@ -4188,8 +4225,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       // sitting tenant got the newcomers' raise and moved out (measured:
       // flats vacancy +2.1-2.8pp after a +30% arrivals wave, +0.4-0.7pp with
       // renewals held), so vacancy rose BECAUSE rents rose.
-      const turnM = MAKE_READY_M + Math.max(0, b.fm ?? 0);
-      const renew = Math.max(a.rent[i] * 0.97, b.let * Math.max(0, 1 - turnM / LEASE_M));
+      const renew = renewalOffer(a, i, b);
       const c = D && r.ownMu !== undefined ? buyCheck(a, i, H, buyRent(r, a, i, renew)) : null;
       if (c !== null && r.ownMu! + OWN_SIGMA * ownTaste(R, a, i) >= c) {
         const j = ownerLike(R, r, i, gone);
@@ -4215,7 +4251,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
         toMainland(R, r, i, pool, gone, false);
         continue;
       }
-      if (R.u() < RESID_MOVE) {
+      {
         noteOut(r, i, "other", () => ({ n: {}, t: "A household moved for family or other reasons" }));
         r.flow.leaseMoves! += w;
         // ...AND LOOKS FOR ITS NEXT FLAT ON THE ISLAND FIRST (2026-11-29).
@@ -4234,9 +4270,6 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
         residMovers.push(i);
         continue;
       }
-      a.rent[i] = renew;
-      a.leaseEnd[i] = m + 12;
-      if (byHH && (b.street || b.mine)) recordDeal(e, "multifamily", m, (b.rel ?? 1) * renew / Math.max(1, b.let), b.unitSf * w, true);
     }
     const l = inBlock.get(b.idx);
     if (l) l.push(i); else inBlock.set(b.idx, [i]);
@@ -4251,8 +4284,6 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
   // it would pay for, up to each block's letting pace. A flat nobody chooses
   // stands empty, and its rent answers.
   const rooms: { b: Block; room: number; free: number; empty: number }[] = [];
-  // the share of tenants at a lease end who leave: the notices a landlord expects (the street's own record)
-  const leaving = Math.max(0, Math.min(1, r.leaseMoveRate ?? 0.5));
   for (const b of B.list) {
     if (!(byHH && (b.street || b.mine))) continue;
     const l = inBlock.get(b.idx) ?? [];
@@ -4300,9 +4331,10 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     // battery). A block whose flats are all let lists those coming free and
     // reads the cards of the movers who tour them.
     let soon = 0;
-    for (const i of l) if (a.leaseEnd[i] > m && a.leaseEnd[i] <= m + NOTICE_M) soon += a.wt[i] / r.wIsland;
+    // (the notices it holds: households that answered their renewal by going, step 3)
+    for (const i of l) if (a.renew[i] < 0 && a.leaseEnd[i] > m && a.leaseEnd[i] <= m + NOTICE_M) soon += a.wt[i] / r.wIsland;
     // (the exposure in records, as the cards are: one a look)
-    const free = Math.max(room, cap - occW) / r.wIsland + leaving * soon;
+    const free = Math.max(room, cap - occW) / r.wIsland + soon;
     if (room > 0 || free > 0) rooms.push({ b, room, free, empty: cap - occW });
   }
   // WHO IS LOOKING THIS MONTH, AND WHAT EACH LANDLORD SEES AT ITS DOOR

@@ -188,7 +188,7 @@ macro_rules! cols {
          &mut $a.emp1, &mut $a.wage1, &mut $a.un1, &mut $a.emp2, &mut $a.wage2, &mut $a.un2, &mut $a.sav, &mut $a.debt, &mut $a.debtRate,
          &mut $a.mort, &mut $a.mortRate, &mut $a.mortPmt, &mut $a.hval, &mut $a.arrears, &mut $a.credit, &mut $a.clean, &mut $a.yperm,
          &mut $a.ind1, &mut $a.ind2, &mut $a.emp3, &mut $a.wage3, &mut $a.un3, &mut $a.ind3, &mut $a.taste, &mut $a.owed, &mut $a.kOld,
-         &mut $a.kYoung, &mut $a.partner, &mut $a.oAge, &mut $a.bufM, &mut $a.disp, &mut $a.own]
+         &mut $a.kYoung, &mut $a.partner, &mut $a.oAge, &mut $a.bufM, &mut $a.disp, &mut $a.own, &mut $a.renew]
     };
 }
 macro_rules! each {
@@ -1055,7 +1055,7 @@ fn move_in(mo: &mut Mo, r: &mut Reg, a: &mut Cols, b: &Block, m: f64, pool: &[us
         fill_money(&mut mo.R, a, i, income, false, &mo.x);
     }
     a.wt.set(i, w); a.ten.set(i, TEN_RENT); a.blk.set(i, b.idx as f64);
-    a.rent.set(i, b.let_); a.leaseEnd.set(i, m + 12.0); a.owed.set(i, 0.0); a.arrears.set(i, 0.0);
+    a.rent.set(i, b.let_); a.leaseEnd.set(i, m + 12.0); a.renew.set(i, 0.0); a.owed.set(i, 0.0); a.arrears.set(i, 0.0);
     r.flow.movedIn = JsNum(r.flow.movedIn.0 + w);
 }
 fn let_to(mo: &mut Mo, r: &mut Reg, a: &mut Cols, b: &Block, m: f64, want: &[usize], gone: &mut Marks, w: f64) -> bool {
@@ -1085,7 +1085,7 @@ fn let_to(mo: &mut Mo, r: &mut Reg, a: &mut Cols, b: &Block, m: f64, want: &[usi
         a.wt.add(c, -w);
         if a.wt.get(c) < 1e-6 { gone.set(c, 1); }
         a.wt.set(i, w); a.ten.set(i, TEN_RENT); a.blk.set(i, b.idx as f64);
-        a.rent.set(i, b.let_); a.leaseEnd.set(i, m + 12.0); a.owed.set(i, 0.0); a.arrears.set(i, 0.0);
+        a.rent.set(i, b.let_); a.leaseEnd.set(i, m + 12.0); a.renew.set(i, 0.0); a.owed.set(i, 0.0); a.arrears.set(i, 0.0);
         r.flow.movedIn = JsNum(r.flow.movedIn.0 + w);
         return true;
     }
@@ -1348,7 +1348,7 @@ fn unite(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, i0: usize, l
         }
         if a.ten.get(i) == TEN_OWN && a.ten.get(j) == TEN_OWN { let v = 0.94 * max(0.0, a.hval.get(j) - a.mort.get(j)); a.sav.add(i, v); }
         else if a.ten.get(j) == TEN_OWN || (a.ten.get(i) == TEN_DOUBLED && a.ten.get(j) == TEN_MAINLAND) {
-            for c in [&mut a.ten, &mut a.rent, &mut a.blk, &mut a.leaseEnd, &mut a.mort, &mut a.mortRate, &mut a.mortPmt, &mut a.hval] { let v = c.get(j); c.set(i, v); }
+            for c in [&mut a.ten, &mut a.rent, &mut a.blk, &mut a.leaseEnd, &mut a.renew, &mut a.mort, &mut a.mortRate, &mut a.mortPmt, &mut a.hval] { let v = c.get(j); c.set(i, v); }
         }
         let (e1, w1, u1, d1) = (a.emp1.get(j), a.wage1.get(j), a.un1.get(j), a.ind1.get(j));
         a.emp2.set(i, e1); a.wage2.set(i, w1); a.un2.set(i, u1); a.ind2.set(i, d1);
@@ -2018,8 +2018,13 @@ fn read_blocks(s: &GameState, parcels: &P, r: &mut Reg, by_hh: bool) -> Blocks {
     }
     Blocks { list, by_idx }
 }
+/// households.ts `renewalOffer`: the new-lease ask less a turn's cost over the lease, or 0.97 of the rent now.
+fn renewal_offer(a: &Cols, i: usize, b: &Block) -> f64 {
+    let turn_m = MAKE_READY_M + max(0.0, b.fm.unwrap_or(0.0));
+    max(a.rent.get(i) * 0.97, b.let_ * max(0.0, 1.0 - turn_m / LEASE_M))
+}
 fn move_within(r: &mut Reg, a: &mut Cols, b: &Block, i: usize, m: f64) -> bool {
-    a.blk.set(i, b.idx as f64); a.rent.set(i, b.let_); a.leaseEnd.set(i, m + 12.0);
+    a.blk.set(i, b.idx as f64); a.rent.set(i, b.let_); a.leaseEnd.set(i, m + 12.0); a.renew.set(i, 0.0);
     r.flow.movedIn = JsNum(r.flow.movedIn.0 + a.wt.get(i));
     true
 }
@@ -2674,10 +2679,25 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         };
         let b = B.list[bk].clone();
         ensure_taste(&mut mo.R, &mut a, i);
-        if a.leaseEnd.get(i) <= m {
+        // its answer, given NOTICE_M before its lease ends (households.ts, FLATS_SEARCH_PLAN step 3)
+        if a.leaseEnd.get(i) <= m + NOTICE_M && a.renew.get(i) == 0.0 {
+            let offer = renewal_offer(&a, i, &b);
+            let c = if D.is_some() && r.ownMu.is_some() { buy_check(&a, i, &H, buy_rent(&mo, &r, &a, i, offer)) } else { None };
+            let goes = (match c { Some(c) => r.ownMu.unwrap().0 + OWN_SIGMA * own_taste(&mut mo.R, &mut a, i) >= c, None => false })
+                || !wants_island(&r, &a, i, &mo.x, offer, MOVE_LOG) || mo.R.u() < RESID_MOVE;
+            a.renew.set(i, if goes { -1.0 } else { offer });
+        }
+        if a.leaseEnd.get(i) <= m && a.renew.get(i) > 0.0 {
             add(&mut r.flow.leaseEnds, w);
-            let turn_m = MAKE_READY_M + max(0.0, b.fm.unwrap_or(0.0));
-            let renew = max(a.rent.get(i) * 0.97, b.let_ * max(0.0, 1.0 - turn_m / LEASE_M));
+            let v = a.renew.get(i);
+            a.rent.set(i, v);
+            a.renew.set(i, 0.0);
+            a.leaseEnd.set(i, m + 12.0);
+            if by_hh && (b.street || b.mine) { flats::record_deal(s, m, b.rel.unwrap_or(1.0) * a.rent.get(i) / max(1.0, b.let_), b.unit_sf * w, true); }
+        } else if a.leaseEnd.get(i) <= m {
+            add(&mut r.flow.leaseEnds, w);
+            a.renew.set(i, 0.0);
+            let renew = renewal_offer(&a, i, &b);
             let c = if D.is_some() && r.ownMu.is_some() { buy_check(&a, i, &H, buy_rent(&mo, &r, &a, i, renew)) } else { None };
             let buys = match c { Some(c) => r.ownMu.unwrap().0 + OWN_SIGMA * own_taste(&mut mo.R, &mut a, i) >= c, None => false };
             if buys {
@@ -2709,22 +2729,18 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                 to_mainland(&mut mo, &mut r, &mut a, i, &pool, &mut gone, Some(false));
                 continue;
             }
-            if mo.R.u() < RESID_MOVE {
+            {
                 note_out(&mut mo, s, &mut r, &a, i, "other", Some(Box::new(|_| (Vec::new(), "A household moved for family or other reasons".into(), None))));
                 add(&mut r.flow.leaseMoves, w);
                 r.flow.movedOut = JsNum(r.flow.movedOut.0 + w);
                 resid_movers.push(i);
                 continue;
             }
-            a.rent.set(i, renew);
-            a.leaseEnd.set(i, m + 12.0);
-            if by_hh && (b.street || b.mine) { flats::record_deal(s, m, b.rel.unwrap_or(1.0) * renew / max(1.0, b.let_), b.unit_sf * w, true); }
         }
         in_block.entry(b.idx).or_default().push(i);
     }
     struct RoomX { bk: usize, room: f64, free: f64, empty: f64, bw: f64, rel: f64, let_: f64, idx: usize }
     let mut rooms: Vec<RoomX> = Vec::new();
-    let leaving = max(0.0, min(1.0, or(r.leaseMoveRate, 0.5)));
     for bk in 0..B.list.len() {
         let (idx, street, mine, cap_u, lim_u) = { let b = &B.list[bk]; (b.idx, b.street, b.mine, b.cap_u, b.lim_u) };
         if !(by_hh && (street || mine)) { continue; }
@@ -2743,8 +2759,8 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         if in_block.contains_key(&idx) { in_block.insert(idx, l.clone()); }
         let room = if lim_u == Some(0.0) { 0.0 } else { max(0.0, min(cap - at_start.get(&(idx as i64)).copied().unwrap_or(0.0), cap - occ_w)) };
         let mut soon = 0.0;
-        for &i in &l { if a.leaseEnd.get(i) > m && a.leaseEnd.get(i) <= m + NOTICE_M { soon += a.wt.get(i) / r.wIsland.0; } }
-        let free = max(room, cap - occ_w) / r.wIsland.0 + leaving * soon;
+        for &i in &l { if a.renew.get(i) < 0.0 && a.leaseEnd.get(i) > m && a.leaseEnd.get(i) <= m + NOTICE_M { soon += a.wt.get(i) / r.wIsland.0; } }
+        let free = max(room, cap - occ_w) / r.wIsland.0 + soon;
         if room > 0.0 || free > 0.0 { let b = &B.list[bk]; rooms.push(RoomX { bk, room, free, empty: cap - occ_w, bw: b.w.unwrap_or(1.0), rel: b.rel.unwrap_or(1.0), let_: b.let_, idx: b.idx }); }
     }
     mo.doors = None;

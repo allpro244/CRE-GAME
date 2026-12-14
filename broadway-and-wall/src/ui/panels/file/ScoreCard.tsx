@@ -4,11 +4,12 @@
  * Read off engine/value.ts scoreCard; this file does no arithmetic of its own
  * beyond showing the weights.
  */
-import type { ParcelRecord } from "@/data/types";
+import type { ParcelRecord, ParcelTable } from "@/data/types";
+import { useStore } from "@/state/store";
 import type { Holding, GameState } from "@/engine/types";
 import { OPS_SERVICE, SVC_START } from "@/engine/types";
-import { scoreCard, buildTier, BUILDING_WEIGHTS, condScore100, PART_IDS, PART_LABEL, PART_WEIGHT, partDueM, partLifeM, partEffAgeM, roofLeaking } from "@/engine/value";
-import { monthLabel } from "@/engine/types";
+import { scoreCard, buildTier, BUILDING_WEIGHTS, condScore100, PART_IDS, PART_LABEL, PART_WEIGHT, partDueM, partLifeM, partEffAgeM, roofLeaking, newerStock } from "@/engine/value";
+import { monthLabel, START_YEAR } from "@/engine/types";
 
 const pct = (w: number) => `${Math.round(w * 100)}%`;
 
@@ -24,7 +25,18 @@ function Line({ k, v, w, note, sub, sub2, warn }: { k: string; v: number; w?: nu
   );
 }
 
+/** "; since 2031, 4 newer offices opened: 12 Pine (2034), 40 Water (2033)" — what lowered newness (value.ts newerStock). */
+function newerNote(game: GameState, parcels: ParcelTable | null, rec: ParcelRecord, h: Holding, useWord: string): string {
+  if (!parcels) return "";
+  const since = START_YEAR + Math.floor((h.boughtM ?? game.month) / 12);
+  const nw = newerStock(game, parcels, rec, since);
+  if (!nw.n) return "";
+  const plural = nw.n === 1 ? useWord : useWord === "block of flats" ? "blocks of flats" : `${useWord}s`;
+  return `; since ${since}, ${nw.n} newer ${plural} opened in the city: ${nw.latest.map((x) => `${x.address} (${x.year})`).join(", ")}${nw.n > nw.latest.length ? ", …" : ""}`;
+}
+
 export function ScoreBreakdown({ rec, h, game }: { rec: ParcelRecord; h: Holding; game: GameState }) {
+  const parcels = useStore((st) => st.parcels);
   const c = scoreCard(rec, game.econ, undefined, h.condIdx);
   const b = c.building;
   const svc = OPS_SERVICE.find((o) => o.key === (h.service ?? 0))!;
@@ -53,7 +65,7 @@ export function ScoreBreakdown({ rec, h, game }: { rec: ParcelRecord; h: Holding
               : `like ${age} of ${life} years old · ${late ? "due now" : `due ${monthLabel(due)}`}`} warn={late} />;
         })}
         <Line sub k="Newness" v={b.newness} w={BUILDING_WEIGHTS.newness}
-          note={b.stockYear !== null ? `built ${b.built}; the city's average ${useWord} ${b.stockYear}` : `built ${b.built}`} />
+          note={(b.stockYear !== null ? `built ${b.built}; the city's average ${useWord} ${b.stockYear}` : `built ${b.built}`) + newerNote(game, parcels, rec, h, useWord)} />
       </>}
       <div className="pf-sc-svc">
         Service <b>{svc.label}</b> · {Math.round(100 * (h.svcIdx ?? SVC_START))}/100

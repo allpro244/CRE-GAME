@@ -1,7 +1,7 @@
 // Valuation: honest economics, legible causality. Value = NOI ÷ cap rate;
 // land = lot area × evolved land $/sf. Every number here is traceable from
 // the parcel record and the market state — no hidden multipliers.
-import type { ParcelRecord } from "@/data/types";
+import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuildingParts, Condition, Econ, GameState, Holding, Sector, Tenant } from "./types";
 import { memoCheck, sameData, serviceSpec, START_YEAR, fundDepositsHeld, BUILT_CLASSES, CAP_PLAN_RATE, coShareOn } from "./types";
 export { START_YEAR };
@@ -2791,6 +2791,24 @@ export function scoreCard(rec: ParcelRecord, econ: Econ, use?: BuiltClass, condI
     };
   }
   return { overall: sp.score, location: sp.location, locWeight: sp.locWeight, building };
+}
+/**
+ * WHAT LOWERED NEWNESS (BUILDING_QUALITY_PLAN.md PR 10). Newness is this
+ * building's age against the city's stock of its use (sim.ts
+ * stampStockVintage, sf-weighted, city-wide), so what moves it down is the
+ * newer buildings of the same use that open: here they are by name, newest
+ * first, from the deliveries the engine records (s.built). `since` is a year.
+ */
+export function newerStock(s: GameState, parcels: ParcelTable, rec: { bbl?: string; class: string; yearBuilt: number }, since: number, limit = 3): { n: number; sf: number; latest: { bbl: string; address: string; year: number }[] } {
+  const all: { bbl: string; address: string; year: number; sf: number }[] = [];
+  for (const [bbl, b] of Object.entries(s.built ?? {})) {
+    const r = b as { class?: string; bldgArea?: number; yearBuilt?: number };
+    if (bbl === rec.bbl || r.class !== rec.class || !r.bldgArea || !r.yearBuilt) continue;
+    if (r.yearBuilt < since || r.yearBuilt <= rec.yearBuilt) continue;
+    all.push({ bbl, address: resolveRec(parcels, s, bbl)?.address ?? bbl, year: r.yearBuilt, sf: r.bldgArea });
+  }
+  all.sort((a, b) => b.year - a.year || b.sf - a.sf || (a.bbl < b.bbl ? -1 : 1));
+  return { n: all.length, sf: all.reduce((a, x) => a + x.sf, 0), latest: all.slice(0, limit).map(({ bbl, address, year }) => ({ bbl, address, year })) };
 }
 export function scoreParts(rec: ParcelRecord, econ: Econ, use?: BuiltClass, condIdx?: number): ScoreParts {
   const cls = (use ?? rec.class) as BuiltClass;

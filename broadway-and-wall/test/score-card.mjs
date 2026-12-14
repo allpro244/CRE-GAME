@@ -129,6 +129,21 @@ check(w > 0, "no office to test the works on");
     }
   }
 }
+// NEWNESS NAMES ITS CAUSE (PR 10): the newer deliveries of the same use since
+// a year, newest first, not this building, not older ones, not other uses.
+{
+  const ks = bbls.filter((b) => parcels[b]?.class === "office").slice(0, 5);
+  const fake = { ...g, built: {
+    [ks[0]]: { class: "office", bldgArea: 50000, floors: 5, yearBuilt: 2031 },
+    [ks[1]]: { class: "office", bldgArea: 90000, floors: 9, yearBuilt: 2034 },
+    [ks[2]]: { class: "retail", bldgArea: 90000, floors: 2, yearBuilt: 2035 },
+    [ks[3]]: { class: "office", bldgArea: 70000, floors: 7, yearBuilt: 2019 },
+    [ks[4]]: { class: "office", bldgArea: 70000, floors: 7, yearBuilt: 2033 },
+  } };
+  const nw = E.newerStock(fake, parcels, { bbl: ks[4], class: "office", yearBuilt: 2010 }, 2030);
+  check(nw.n === 2 && nw.latest[0].bbl === ks[1] && nw.latest[1].bbl === ks[0] && nw.latest[0].year === 2034, `newer stock: ${JSON.stringify(nw)}`);
+  check(typeof nw.latest[0].address === "string" && nw.latest[0].address.length > 0, "newer stock without an address");
+}
 console.log(`\nSCORE CARD: ${n} cards read, works on ${w} offices, ${bad} failures\n`);
 if (!n) { console.log("  FAIL  no cards read"); process.exit(1); }
 process.exit(bad ? 1 : 0);

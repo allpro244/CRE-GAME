@@ -257,6 +257,20 @@ function counts(built: number): { major: number; middle: number; small: number }
 }
 
 /**
+ * A REGISTER HOLDER'S ID: its tier's letter and its place in the tier. The
+ * major tier is "M" and the middle "m" (small "s"): the ids were once the
+ * tier's first letter, so major holder i and middle holder i were both m{i}
+ * and every store keyed by holder id (holderLife, holderCash, street loans,
+ * holderRel...) mixed two owners (found 2026-12-13 by the Rust port's replay
+ * on seed 12007). holderIds.ts migrates a save from before. A retired firm's
+ * family is "x{id}" (rivals.ts), never one of these.
+ */
+export const HOLDER_PREFIX: Record<HolderTier, string> = { major: "M", middle: "m", small: "s" };
+export const holderIdOf = (tier: HolderTier, i: number): string => `${HOLDER_PREFIX[tier]}${i}`;
+/** The scheme a state's holder ids are in (s.holderIds): 2 since the tiers' prefixes were made distinct. */
+export const HOLDER_IDS_V = 2;
+
+/**
  * The register, built from the deed table. Pure, deterministic in (parcels,
  * seed) and therefore identical on every load of the same town.
  */
@@ -287,7 +301,7 @@ export function buildRegister(parcels: ParcelTable, seed: number, mix: Record<st
       : tier === "major" ? START_YEAR - Math.round(45 + r3 * 60)
       : START_YEAR - Math.round(15 + r3 * 55);
     out.push({
-      id: `${tier[0]}${i}`,
+      id: holderIdOf(tier, i),
       name,
       kind, tier, since,
       note: noteFor(kind, since, tier, hash01(base + ":note")),
@@ -421,6 +435,15 @@ export function holderOf(s: GameState, parcels: ParcelTable, bbl: string): Holde
     const h = s.retiredHolders?.find((x) => x.id === pin.id);
     if (h) return h;
   }
+  return drawnHolder(s, parcels, rec, bbl);
+}
+
+/**
+ * THE REGISTER HOLDER A DEED'S DRAW NAMES, whoever holds it today: holderOf
+ * without its checks (a firm, the player, the city, a retired family's pin).
+ * holderIds.ts reads it to tell which tier an old save's holder was.
+ */
+export function drawnHolder(s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string): Holder | null {
   const reg = baseRegister(s, parcels);
   if (!reg.length) return null;
   const dirt = rec.class === "land" || !(rec.bldgArea > 0);

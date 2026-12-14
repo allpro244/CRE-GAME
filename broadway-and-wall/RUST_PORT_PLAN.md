@@ -625,6 +625,13 @@ the month much. So:
   because the month never sees one. The PREP salts traded deeds, pins deeds
   to retired families (some traded since), and hands deeds to the city and
   to firms. This is the first piece of the street's loans (`tickStreetLoans`).
+  A holder's id is its tier's letter and its place in the tier, major `M{i}`,
+  middle `m{i}`, small `s{i}` (`holder_id_of`; until 2026-12-13 major and
+  middle were both `m{i}`, which this replay found on seed 12007; an older
+  save is split by holderIds.ts).
+  TRAP: that migration is TypeScript only. The Rust month runs only after
+  TypeScript's load path and advanceMonth entry, which migrate first; when the
+  month is wired, the Rust month refuses a state without `holderIds == 2`.
 
 - **A building on the table** (reader `dealViewAll`, `dealview.rs`):
   propmarket.ts `dealView`, the part of every bid that does not depend on

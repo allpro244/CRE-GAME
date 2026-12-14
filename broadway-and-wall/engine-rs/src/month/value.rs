@@ -313,3 +313,28 @@ pub fn contract_premium_at(k: &str, p: f64, leases: &[(f64, f64)], ord_rent: f64
     }
     dv
 }
+
+// ---------------------------------------------------------------- what the building would cost to build again (dev.ts)
+
+/// value.ts constructionTypeMult: a low-rise apartment is framed in timber.
+fn construction_type_mult(u: &str, floors: f64) -> f64 {
+    if u != "multifamily" { return 1.0; }
+    let fl = max(1.0, if truthy(floors) { floors } else { 1.0 });
+    if fl <= 3.0 { 0.68 } else if fl <= 7.0 { 0.83 } else { 1.0 }
+}
+/// dev.ts replacementCostPsf: hard cost by use on the cost index and the height ladder, with soft cost and contingency.
+pub fn replacement_cost_psf(rec: &ParcelRecord, e: &Econ) -> f64 {
+    let m = lots::mix_of(rec);
+    let mix: Vec<(String, f64)> = if rec.mix.as_ref().is_some_and(|x| !x.0.is_empty()) { m } else { vec![(class_str(rec).to_string(), 1.0)] };
+    let fl = max(1.0, if truthy(rec.floors.0) { rec.floors.0 } else { 1.0 });
+    let (mut sum, mut w) = (0.0, 0.0);
+    for (u, s) in &mix { sum += tab(T::HARD_COST_PSF, u) * construction_type_mult(u, fl) * s; w += s; }
+    let base = if w > 0.0 { sum / w } else { 0.0 };
+    let hard = base * e.costIdx.0 * crate::land::value::height_premium(fl);
+    round(hard * (1.0 + T::SOFT_COST) * (1.0 + T::CONTINGENCY))
+}
+/// dev.ts replacementCost: the whole building, to build again from a cleared site (0 on dirt).
+pub fn replacement_cost(rec: &ParcelRecord, e: &Econ) -> f64 {
+    if !truthy(rec.bldgArea.0) || is_land(rec) { return 0.0; }
+    round(replacement_cost_psf(rec, e) * rec.bldgArea.0)
+}

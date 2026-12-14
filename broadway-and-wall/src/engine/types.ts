@@ -4434,6 +4434,13 @@ export interface GameState {
    * pinned to them (`m` is the month — a later trade on the deed releases it).
    */
   retiredHolders?: import("./owners").Holder[];
+  /**
+   * The scheme the register's holder ids are in (owners.ts HOLDER_IDS_V): 2
+   * once major holders are M{i}. Absent on a save from before, whose major
+   * and middle holders shared m{i}; holderIds.ts splits it at its first
+   * month or load.
+   */
+  holderIds?: number;
   deedHolder?: Record<string, { id: string; m: number }>;
   /**
    * HOW MANY MONTHS RUNNING NOBODY HAS BEEN AT THE DOOR.
@@ -6328,7 +6335,8 @@ export function firmOverheadAnnual(costIdx: number, gav: number): number {
 }
 
 /**
- * THE CAPITAL PLAN, as a share of gross asset value a year.
+ * THE CAPITAL PLAN, as a share a year of what the building would cost to
+ * build again (dev.ts replacementCost: the plant, ex land).
  *
  * Roofs, lifts, plant, the things that do not appear in an operating statement
  * and do not stop needing doing. It is charged automatically, every month, on
@@ -6340,23 +6348,37 @@ export function firmOverheadAnnual(costIdx: number, gav: number): number {
  * buys you time; the programmes in dev.ts buy you a grade. That is the whole
  * shape of the decision — the plan is the floor, the programme is the choice.
  *
- * SIZED TO WHAT OWNERS SPEND (2026-12-04). It was 0.34%, set to match what
- * the old automatic plan cost, and on the town's standing stock that came to
- * 3.0-3.4% of NOI (two seeds, opening). Building improvements on NCREIF
- * properties run $0.91/sf a year, 12.0% of NOI, with leasing capital (TI and
- * commissions) another 15.9% on top (He et al., "Economic Fundamentals,
- * Capital Expenditures and Asset Dispositions", AEA 2018, NCREIF data); all
- * capex runs 1.2-2.7% of market value by class (NMHC, "Explaining the Puzzle
- * of High Apartment Returns", NCREIF 1987-2016). 1.2% of value a year puts the
- * Fund plan on the opening stock at 12.0% (seed 12007) and 10.5% (550991) of
- * NOI. Every tier's wear multiplier (specWearMult) scales this bill, so cheap
- * plant was being under-charged in proportion — the main reason a Value box
- * cost nothing to own (BUILD_CLASS_PLAN.md §10).
- * [S~: the 12.0% includes discretionary renovation, so with the programmes
- * on top this is the high end of honest; Fannie Mae's $250/unit/yr
- * multifamily minimum (~0.125% of value) is a lender floor, not a spend.]
+ * ON THE PLANT, NOT THE VALUE (2026-12-14). It was 1.2% of gross asset value,
+ * land and all, so a building on a prime corner paid for plant it does not
+ * have and a cheap one for less than its plant needs: measured at year 10
+ * (tools/mdga/cap-location.mjs, seed 7919) value against replacement cost runs
+ * 0.65 to 1.89 across the location quintiles for shops and 0.93 to 1.57 for
+ * offices while the plan's share of value was flat, so a prime address could
+ * not lower a cap rate (tools/mdga/cap-spread.mjs: trophy against ordinary
+ * 0-60 bp, flats inverted). Capital spending follows the structure in life:
+ * 3.5% of structure value against 1.8% of property value on the same
+ * buildings (Bokhari & Geltner, MIT Center for Real Estate, "Commercial
+ * Building Capital Consumption in the US") [S].
+ *
+ * SIZED PER FOOT OF PLANT. Building improvements on NCREIF properties run
+ * $0.91/sf a year, with leasing capital (TI and commissions, this engine's
+ * re-letting capital, propmarket.ts upkeepOf) another 15.9% of NOI on top
+ * (He et al., "Economic Fundamentals, Capital Expenditures and Asset
+ * Dispositions", AEA 2018, NCREIF data) [S]. Against what a foot of the
+ * NCREIF mix cost to build over the same years — roughly $200-240/sf with
+ * soft cost and contingency (RSMeans national averages, mid-2010s; office,
+ * flats, shops and sheds at NCREIF's value weights) — that is 0.38-0.46% of
+ * replacement cost a year [D: the two figures' dates are not matched
+ * exactly; the middle of the band]. On the engine's opening stock it is
+ * about a third of the old 1.2%-of-value bill for offices (built near their
+ * cost) and about the same for flats (trading near half of it). The owner
+ * chose the per-foot evidence over the share of NOI (2026-12-14): this
+ * town's office rents are high against its costs, so a per-foot plan is a
+ * smaller share of its NOI than NCREIF's 12.0%.
+ * [S~: Fannie Mae's $250/unit/yr multifamily minimum is a lender floor, not a
+ * spend; the programmes buy grades on top of this plan.]
  */
-export const CAP_PLAN_RATE = 0.012;
+export const CAP_PLAN_RATE = 0.0042;
 
 /**
  * THE SERVICE LEVEL, and why it is a decision rather than a chore.

@@ -5264,7 +5264,8 @@ export function tierProfit(p: DevPlan): number {
  * every bidder makes, read once. Zero at the market spec.
  */
 export function reserveGap(p: DevPlan): number {
-  const cx = p.upkeep?.cx;
+  // the plan, $/yr, as a share of the scheme's value at the exit yield
+  const cx = p.upkeep?.cx !== undefined && p.stabNoi > 0 && p.exitYield > 0 ? p.upkeep.cx * (p.exitYield / 100) / p.stabNoi : undefined;
   if (!(cx !== undefined && cx > 0)) return 0;
   return cx * (1 - specWearMult(0.5) / specWearMult(p.spec));
 }

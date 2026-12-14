@@ -213,61 +213,181 @@ buyers' deductions, tenants renewing) is the world answering.
 
 ---
 
-## 6. PRs in order (small, each to main)
+## 6. The phases in detail (small PRs, each to main)
 
-**Phase 1: see it (UI only)**
-1. Score card: overall, location, building (bones, condition, newness), every
-   line 0-100 with its weight; service beside it.
-2. Truthful work effects and due/fresh states on today's works.
+**Two rules for every engine PR (phases 2-5):**
+- **The Rust port runs alongside** (RUST_PORT_PLAN.md). value.ts,
+  leasing.ts and the holding tick already have Rust mirrors in
+  `engine-rs/src/month/`. A TypeScript rule change to a ported piece must
+  land with the matching Rust change, or the parity replays in CI fail.
+  Each engine PR below names its Rust files; check the port's status first
+  and avoid a piece someone is porting that week.
+- **Money moves → `pnpm conserve`** (~7 min). A rule that moves numbers →
+  `pnpm baseline:check` in the background and say what moved and why.
 
-**Phase 2: four parts**
-3. Four parts (install month, wear) on owned holdings; `condIdx` computed
-   from them; saves migrated so the score is unchanged within a point.
-4. Lives by spec; due dates; buyers' deduction from parts. `pnpm conserve`.
-5. Opex from plant age (removes ×0.82 forever). `pnpm conserve`.
-6. Upkeep: Maintain / Defer; Reposition removed; firms moved to the same.
-7. Knock-on wear from an overdue roof.
+---
 
-**Phase 3: works and schedule**
-8. Works replace a part, priced as today; effect shown before you start.
-9. 10-year schedule table; optional auto-replace.
+### Phase 1 — See it (UI only, no engine rule changes) · 2 PRs · ~1-2 days
 
-**Phase 4: polish**
-10. Newness names the buildings that lowered it.
+**PR 1. The score card.**
+- *What:* replace the footer line in `src/ui/panels/file/Bench.tsx` (~787,
+  "Building score 98 · …") with the card from §4.1: Overall, Location ×
+  weight, Building × weight, then Bones / Condition / Newness, each 0-100
+  with its weight; Service on its own line ("felt at renewal, not in the
+  score"). Condition is today's single number until phase 2, so the four
+  part rows are not shown yet.
+- *Data:* all exists: `scoreParts` (value.ts) gives overall, location,
+  weight and the building parts; turn bones 0-40 → ×2.5, condition 0-35 →
+  ÷0.35, newness 0-25 → ×4. A small helper `scoreCard()` in value.ts
+  returns the 0-100 lines so the UI does no maths.
+- *Also:* the capital plan row says "condition 63/100" from the same
+  helper, so the two condition numbers match. "standing" becomes "Newness"
+  with a one-line reason ("built 2004; the city's average office 1979").
+- *Check:* a unit test that the lines × weights add back to the overall
+  score within rounding; a screenshot of the card on one owned building.
 
-**Phase 5: build grades per part (owner approved the idea, 2026-12-14)**
-11. A grade (Value / Standard / Premium / Trophy) for **Bones** and for each of
-    Roof, Facade, Mechanicals and Lobby, chosen in the build studio.
-12. The four tiers stay as one-click presets with their current names (the
-    owner rejected tenant-type names: which tenants pay most changes with
-    the times). A preset sets all five grades; "Custom" lets you mix.
-13. Replacing a part: **like-for-like by default**, or one grade up/down
-    (the only way to raise a building's quality short of a gut).
-14. Buyers, lenders and firms read the grades the same way (parity).
+**PR 2. Truthful works.**
+- *What:* each work's blurb is computed for this building: rent change
+  (`capRead` at today's and the lifted condition), opex change for systems,
+  and "no gain: already near this building's ceiling" when it is. "done"
+  becomes "fresh until 2041" / "due" from `PROGRAM_CYCLE_M`, and the Start
+  button returns when due (Bench.tsx `WorksLever`, ParcelDesk.tsx ~1268).
+- *Check:* unit test on the computed effect for a 1925 and a 2000 building
+  (the earlier probe numbers: lobby +7% at 0.6, +0.4% near a 1925 ceiling).
 
-**How the pricing works, and why it stays dynamic.** Nothing about cost is
-set once:
-- **Each part's cost** = its share of hard cost (structure, envelope,
-  mechanical/electrical, interiors; RSMeans / cost-consultant splits [S~ to
-  source]) × its grade's cost multiplier × **today's construction cost
-  index** (wages, materials, crew load: rises in a boom, falls in a slump).
-  The same formula prices a replacement years later, at that year's index.
-- **The presets cost what the tiers cost today**: the part multipliers are
-  set so that "all Premium" adds up to today's Premium (+16%), "all Trophy"
-  to +28%, and so on. Picking a preset changes no number in the game.
-- **What a grade earns is the market's, not a fixed bonus**: a grade raises
-  the part's score (and its life), the score feeds condition and the overall
-  score, and rent is the market rent at that score in that month. A premium
-  lobby is worth more when the city's top tier is tight and less in a glut.
-- **Mixing has real trade-offs**: a cheap roof under a premium facade saves
-  money now and wears the facade faster later (the leak rule); premium
-  mechanicals cost more and cut operating cost for their whole life.
-- **Lives scale with grade** as today's tiers do (`specWearMult`: Value
-  1.2× the wear, Trophy 0.75×), now per part.
+---
 
-**Separate, needs a source first:** make the grade's rent premium depend on
-the location, so a Trophy build on a weak corner earns less than on a prime
-one (overbuilding the site). Not added until a real-world study backs it.
+### Phase 2 — Four parts · 5 PRs · ~1-2 weeks
+
+**PR 3. The parts exist; nothing moves.**
+- *What:* `Holding.parts = { roof, facade, mech, lobby }`, each
+  `{ idx: 0-1, at: month installed }` (types.ts). `condIdx` becomes the
+  weighted mean (roof 15 / facade 25 / mech 35 / lobby 25) and is written
+  back each month, so every existing reader (rent, renewals, value, buyers,
+  bands) is untouched.
+- *Migration (save.ts):* a holding without parts gets all four set to its
+  current `condIdx`, with install months spread back from its age, so the
+  mean is exactly today's number. New buildings open with all four at
+  `openingCondIdx`; a purchase derives them from the seller's condition
+  (`streetCondIdxAt`) the same way. Street and firm deeds keep one number
+  (decided: no parts for buildings you do not own).
+- *Wear:* the monthly `condWear` (leasing.ts ~1650) is applied to each part
+  equally for now, so the mean moves exactly as today.
+- *Rust:* the holding tick mirror (`engine-rs/src/month/holding.rs`) and the
+  state types.
+- *Check:* a 20-year run reads the same condition, rent and value to the
+  dollar as main (the "nothing moves" proof); `pnpm conserve`.
+
+**PR 4. Lives, due dates, buyers.**
+- *What:* each part wears on its own life (roof 25, facade 35, mech 25,
+  lobby 15 y at standard spec; scaled by `specWearMult`), faster past its
+  life. Lives sourced from Fannie Mae / Freddie Mac PCA useful-life tables
+  [S]. Calibrate so the **average** wear across the four equals today's
+  `condWear` for that class, so the city does not age faster overall; only
+  the mix differs. `catchUpCapex` sums the overdue parts at their prices.
+- *UI:* the four part rows appear on the card (score, age/life, due year).
+- *Check:* `pnpm baseline:check` (condition and values should barely move);
+  `pnpm conserve`; `pnpm mechanism --check` (lives sourced).
+
+**PR 5. Mechanicals set operating cost.**
+- *What:* replace `systemsDone ? 0.82 : 1` (value.ts `opexPsf`,
+  `controllableOpexPsf`, `managedOpexPsf`; leasing.ts `stopPsfNow`) with a
+  factor from the mechanicals part's score: new plant saves what the
+  systems programme saved (−18% of controllable opex), old plant costs that
+  much more, linear between [S~: energy and maintenance savings from plant
+  replacement, to source].
+- *Check:* `pnpm conserve`; baseline report on NOI.
+
+**PR 6. Maintain / Defer.**
+- *What:* `OPS_PLAN` goes from three settings to two. Maintain = today's
+  Fund (same bill, `CAP_PLAN_RATE`, sourced), which slows each part's wear;
+  Defer = no bill, parts wear at full rate. Reposition removed; saves on
+  Reposition become Maintain. The [K] lift multipliers go: Maintain holds
+  parts to their life, it does not raise them (raising is a works job).
+- *Firms:* `opsPolicy` and firms' capital plans (rivals.ts
+  `tickAssetManagement`, plans.ts) move to the same two settings.
+- *UI:* OpsChoices.tsx and the capital plan row.
+- *Check:* `pnpm conserve`; `tools/firm-variety.mjs`; mechanism count falls.
+
+**PR 7. Leaks.**
+- *What:* a roof past its life multiplies the other three parts' wear (one
+  number, [S~] to source from PCA practice on water damage; else [K] stated).
+  The card says "roof overdue: facade, mechanicals and lobby wearing faster".
+- *Check:* a probe holding one building on Defer for 30 years with and
+  without the rule; baseline report.
+
+---
+
+### Phase 3 — Works and the schedule · 2 PRs · ~1 week
+
+**PR 8. A work replaces a part.**
+- *What:* `PROGRAMS` becomes one job per part: Roof (new; priced per foot of
+  roof = footprint, so cheap on a tower), Facade, Mechanicals (was Systems),
+  Lobby. Price as today: $/sf × `costIdx` (owner: keep it simple). Finishing
+  a job sets that part back to new (its ceiling by age and spec), instead of
+  adding a fixed lift. One job at a time stays.
+- *Effect shown before you start:* score, rent, opex and what a buyer would
+  pay, from `capRead` at the new part score.
+- *Firms:* `plans.ts repositionWork` prices the same four jobs.
+- *Rust:* the programme tick and `repositionWork` mirrors if ported.
+- *Check:* `pnpm conserve`; unit test that a job resets its part.
+
+**PR 9. The 10-year schedule and auto-replace.**
+- *What:* the capital plan row opens a table built by `capplan.ts`
+  (already projects condition forward): each part's due year and its cost
+  at today's index, totals by year. An "auto-replace when due" switch per
+  building (off by default) starts the job the month a part is due, if the
+  money is there (else a docket item).
+- *Check:* the table matches a 10-year run of the same building; conserve.
+
+---
+
+### Phase 4 — Polish · 1 PR · ~2 days
+
+**PR 10. Newness names its cause.**
+- *What:* "Newness 56: 2 newer offices opened in this district since 2030
+  (12 Pine, 40 Water)". From the stock vintage and the year's deliveries.
+- *Check:* unit test on the named list.
+
+---
+
+### Phase 5 — Build grades per part · 4 PRs · ~2 weeks
+
+**PR 11. Grades in the data.**
+- *What:* `buildSpec` (one number) becomes five grades: bones, roof, facade,
+  mech, lobby, each Value / Standard / Premium / Trophy (0.15 / 0.5 / 0.75 /
+  0.95 underneath, as today). A building with one spec gets all five equal,
+  so saves and the street are unchanged. Bones drives what spec drives
+  today that cannot be replaced: the bones score, the condition ceiling,
+  the plate. Each part's grade sets its life and its new-score.
+- *Rent:* `specRentMult` reads a weighted mix of the five grades, weighted
+  so all-equal reproduces today exactly.
+- *Rust:* value.ts mirrors (`specRentMult`, `condCeiling`, `specWearMult`).
+- *Check:* a 20-year run identical to main for unmixed buildings.
+
+**PR 12. Pricing by part.**
+- *What:* hard cost splits into structure, envelope (roof + facade),
+  mechanical/electrical, interiors (lobby and common areas) by sourced
+  shares [S~: RSMeans / cost-consultant splits]. Each part's cost = share ×
+  its grade's cost multiplier × `costIdx`. Multipliers set so all-equal
+  reproduces `specCostMult` (all Premium +16%, all Trophy +28%).
+  Replacement prices use the same formula at that year's index.
+- *Check:* unit test that every preset prices as today; `pnpm conserve`.
+
+**PR 13. The build studio.**
+- *What:* the four tiers stay as presets (names unchanged); "Custom" opens
+  five grade pickers with the cost and rent effect of each beside it
+  (`Build.tsx`, the Design panel). Defaults to the preset.
+- *Check:* screenshot; a build with a mixed spec prices and delivers right.
+
+**PR 14. Replacing at a different grade; everyone reads grades.**
+- *What:* a works job defaults to like-for-like, with one optional step up
+  or down. Buyers' deductions, lenders' reads and firms' plans read the
+  part grades. Firms building pick presets (their character may later pick
+  mixes; FIRM_CHARACTER_PLAN.md).
+- *Check:* `pnpm conserve`; `tools/firm-variety.mjs`.
+
+**Not in phase 5 until there is a source:** grade premium by location.
 
 ## 7. How we will know it works
 - Targeted test per PR plus the ~35 s CI smoke.

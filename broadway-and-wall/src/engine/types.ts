@@ -983,6 +983,12 @@ export interface Holding {
    */
   devDraft?: DevDraft;
   program?: { id: string; untilM: number };  // capital program underway
+  /**
+   * REPLACE PARTS WHEN DUE (BUILDING_QUALITY_PLAN.md §4.3, PR 9; off unless
+   * set): the month a part falls due its job starts on its own, at the usual
+   * price, one job at a time, when cash and line can pay (dev.ts tickAutoReplace).
+   */
+  autoReplace?: boolean;
   programsDone?: Record<string, number>;     // id -> completed quarter
   /**
    * THE FOUR PARTS OF THE BUILDING (BUILDING_QUALITY_PLAN.md §4.2): each one's

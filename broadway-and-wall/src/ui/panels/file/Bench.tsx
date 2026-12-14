@@ -35,6 +35,7 @@ import {
 import { LEASE_TERM_M } from "@/engine/market";
 import { leaseUpMonthsOf } from "@/engine/proforma";
 import { PROGRAMS, programCost, programEffect, demolitionCost } from "@/engine/dev";
+import { partSchedule } from "@/engine/capplan";
 import { spendable } from "@/engine/credit";
 import type { AutoCaps } from "@/engine/leasing";
 import { marketRentFor } from "@/engine/leasing";
@@ -590,7 +591,34 @@ function PlanLever({ f, game, parcels }: P) {
         <button type="button" className="btn btn-sm btn-buy" disabled={d === saved} onClick={() => useStore.getState().ops(bbl, { plan: d })}>{d === saved ? "Choose upkeep" : `Switch to ${planSpec(d).label}`}</button>
         {d !== saved && <button type="button" className="btn btn-sm" onClick={() => setD(saved)}>Reset</button>}
       </Acts>
+      <Schedule f={f} game={game} parcels={parcels} plan={d} gav={gav} />
     </>
+  );
+}
+
+/** THE NEXT TEN YEARS (BUILDING_QUALITY_PLAN.md §4.6): each part's due date and its job at today's price, on the upkeep shown (capplan.ts partSchedule). */
+function Schedule({ f, game, plan, gav }: P & { plan: 0 | 1; gav: number }) {
+  const { rec, h, bbl } = f;
+  const rows = partSchedule(game, rec, { ...h, plan }, gav, 10);
+  const total = rows.reduce((a, r) => a + r.cost, 0);
+  return (
+    <div className="pf-sched">
+      <div className="pf-sched-head">The next ten years{plan !== (h.plan ?? 1) ? ` on ${planSpec(plan).label}` : ""}</div>
+      {rows.length === 0
+        ? <div className="pf-dim">No part falls due in ten years.</div>
+        : <table className="pf-table"><tbody>
+            {rows.map((r, i) => (
+              <tr key={i} className={r.m <= game.month ? "pf-bad" : undefined}>
+                <td>{r.m <= game.month ? "now" : monthLabel(r.m)}</td><td>{r.label}</td><td className="num">{usd(r.cost)}</td>
+              </tr>
+            ))}
+            <tr className="pf-sched-total"><td /><td>Total, at today's prices</td><td className="num">{usd(total)}</td></tr>
+          </tbody></table>}
+      <label className="pf-sched-auto" title="The month a part falls due its job starts on its own, at the usual price, one job at a time, when cash and line can pay. Fund buildings are replaced by hand.">
+        <input type="checkbox" checked={!!h.autoReplace} onChange={(e) => useStore.getState().ops(bbl, { autoReplace: e.target.checked })} />
+        Replace parts when due
+      </label>
+    </div>
   );
 }
 

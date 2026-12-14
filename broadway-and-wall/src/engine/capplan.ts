@@ -15,7 +15,7 @@
 import type { ParcelRecord } from "@/data/types";
 import type { BuildingParts, BuiltClass, GameState, Holding } from "./types";
 import { OPS_PLAN, planSpec } from "./types";
-import { assetValue, stepParts, partsMean, partNew, type PartId, capPlanBillMo, condCeiling, condGrade, condWear, initialCondIdx, marketRentPsfYr, overallScore } from "./value";
+import { assetValue, stepParts, partsMean, partNew, partDueM, PART_IDS, type PartId, capPlanBillMo, condCeiling, condGrade, condWear, initialCondIdx, marketRentPsfYr, overallScore } from "./value";
 import { PROGRAMS, programCost, programEffect } from "./dev";
 import { scoreDraw } from "./bands";
 import { dominantUse } from "./mix";
@@ -87,4 +87,37 @@ export function programRows(s: GameState, rec: ParcelRecord, h: Holding, gav: nu
     const end = capPath(s, rec, h, gav, h.plan ?? 1, years, { atM: p.months, part: p.part }).end;
     return { id: p.id, label: p.label, cost: programCost(rec, s, p), months: p.months, lift: fx.condTo - fx.condFrom, end, dueM: fx.dueM, running: fx.state === "running" };
   });
+}
+
+/**
+ * THE NEXT TEN YEARS, PART BY PART (BUILDING_QUALITY_PLAN.md §4.6, PR 9): the
+ * reserve study. Each part runs forward on the upkeep in force (stepParts,
+ * the tick's own step); the month it falls due it is listed at today's price
+ * for its job and assumed replaced (new again, value.ts partNew), so a lobby
+ * can come round twice. A part due already is listed now. Nothing here is a
+ * new number: lives, wear and prices are the engine's.
+ */
+export interface DueRow { part: PartId; label: string; m: number; cost: number }
+export function partSchedule(s: GameState, rec: ParcelRecord, h: Holding, gav: number, years = 10): DueRow[] {
+  const spec = planSpec(h.plan);
+  const idx0 = h.condIdx ?? initialCondIdx(rec, h.boughtM, h.condition);
+  const p: BuildingParts = h.parts ? { ...h.parts } : { roof: idx0, facade: idx0, mech: idx0, lobby: idx0 };
+  const rows: DueRow[] = [];
+  const job = (k: PartId) => PROGRAMS.find((x) => x.part === k)!;
+  const running = h.program?.id;
+  for (let m = 0; m <= years * 12; m++) {
+    const q = s.month + m;
+    if (m > 0) {
+      const wear = condWear(rec, q);
+      stepParts(rec, p, wear, q, capPlanBillMo(gav, wear, spec.mult) > 0, condCeiling(rec, q));
+    }
+    for (const k of PART_IDS) {
+      if (m === 0 && running === job(k).id) continue;
+      if (partDueM(rec, k, p[k], q) <= q && partNew(rec, q) - p[k] >= 0.005) {
+        rows.push({ part: k, label: job(k).label, m: q, cost: programCost(rec, s, job(k)) });
+        p[k] = partNew(rec, q);
+      }
+    }
+  }
+  return rows;
 }

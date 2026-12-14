@@ -3739,40 +3739,43 @@ export function programEffect(s: GameState, rec: ParcelRecord, h: Holding, p: Ca
 export function startProgram(...a: Parameters<typeof startProgramUncapped>): ReturnType<typeof startProgramUncapped> {
   return withinAdvanceCap(a[0], startProgramUncapped(...a));
 }
+/** Why this job cannot start on this building now, or null. The click and the automatic start ask the same questions. */
+function programRefusal(s: GameState, parcels: ParcelTable, bbl: string, h: Holding, rec: ParcelRecord, p: CapProgram): string | null {
+  if (h.groundLeased || s.groundLeases?.[bbl]) return "The ground lessee controls the building and its capital plan.";
+  if (rec.class === "land" || !rec.bldgArea) return "Nothing to improve on a vacant lot.";
+  { const why = consentFor(s, h, "redevelop"); if (why) return why; }
+  if (h.program) return "A capital program is already running.";
+  // A PART CAN BE REPLACED WHENEVER IT IS NOT NEW (BUILDING_QUALITY_PLAN.md
+  // PR 8): when it falls due, or earlier when the market makes it pay. A
+  // new part has nothing to give.
+  if (partsOf(h)[p.part] >= partNew(rec, s.month) - PART_NEW_EPS) return `The ${p.label.toLowerCase()} here is as good as new.`;
+  // A facade, a plant replacement or a new lobby is capital spend on a
+  // building you already own and intend to keep — the exact thing a corporate
+  // revolver exists to bridge until the higher rents show up on the roll.
+  const cost = programCost(rec, s, p);
+  const liq = spendable(s, parcels);
+  if (liq.total < cost) {
+    return `${p.label} costs ${money(cost)}; available ${money(liq.total)} `
+      + `(${money(liq.cash)} cash, ${money(liq.line)} on the line).`;
+  }
+  return null;
+}
+/** The job starts: paid through the ledger now, done in its months (tickPrograms). Mutates `s`. */
+function beginProgram(s: GameState, parcels: ParcelTable, bbl: string, rec: ParcelRecord, p: CapProgram, auto = false) {
+  const cost = programCost(rec, s, p);
+  fundAndBook(s, parcels, cost, "capex", { bbl });
+  s.holdings[bbl].program = { id: p.id, untilM: s.month + p.months };
+  s.news.unshift({ q: s.month, kind: "info", text: `${p.label} started${auto ? " (due, replaced on your standing order)" : ""} · ${rec.address} · ${money(cost)}.` });
+}
 function startProgramUncapped(s: GameState, parcels: ParcelTable, bbl: string, programId: string): { s: GameState; err?: string } {
   const h = s.holdings[bbl];
   const rec = resolveRec(parcels, s, bbl);
   const p = PROGRAMS.find((x) => x.id === programId);
   if (!h || !rec || !p) return { s, err: "No such program." };
-  if (h.groundLeased || s.groundLeases?.[bbl]) {
-    return { s, err: "The ground lessee controls the building and its capital plan." };
-  }
-  if (rec.class === "land" || !rec.bldgArea) return { s, err: "Nothing to improve on a vacant lot." };
-  { const why = consentFor(s, h, "redevelop"); if (why) return { s, err: why }; }
-  if (h.program) return { s, err: "A capital program is already running." };
-  // A PART CAN BE REPLACED WHENEVER IT IS NOT NEW (BUILDING_QUALITY_PLAN.md
-  // PR 8): when it falls due, or earlier when the market makes it pay. A
-  // new part has nothing to give.
-  if (partsOf(h)[p.part] >= partNew(rec, s.month) - PART_NEW_EPS) return { s, err: `The ${p.label.toLowerCase()} here is as good as new.` };
-  const cost = programCost(rec, s, p);
-  // A facade, a plant replacement or a new lobby is capital spend on a
-  // building you already own and intend to keep — the exact thing a corporate
-  // revolver exists to bridge until the higher rents show up on the roll. The
-  // per-foot cost, the months it takes and the decade-long cycle before the
-  // same job comes round again are all unchanged.
-  const liq = spendable(s, parcels);
-  if (liq.total < cost) {
-    return {
-      s,
-      err: `${p.label} costs ${money(cost)}; available ${money(liq.total)} `
-        + `(${money(liq.cash)} cash, ${money(liq.line)} on the line).`,
-    };
-  }
+  const why = programRefusal(s, parcels, bbl, h, rec, p);
+  if (why) return { s, err: why };
   const next = clone(s);
-  fundAndBook(next, parcels, cost, "capex", { bbl });
-  const nh = next.holdings[bbl];
-  nh.program = { id: programId, untilM: next.month + p.months };
-  next.news.unshift({ q: next.month, kind: "info", text: `${p.label} started · ${rec.address} · ${money(cost)}.` });
+  beginProgram(next, parcels, bbl, rec, p);
   return { s: next };
 }
 
@@ -3797,6 +3800,32 @@ export function tickPrograms(s: GameState, parcels: ParcelTable) {
       if (rec && p) s.news.unshift({ q: s.month, kind: "info", text: `${p.label} complete · ${rec.address} · condition now ${h.condition}.` });
       delete h.program;
     }
+  }
+}
+
+/**
+ * REPLACE WHEN DUE (BUILDING_QUALITY_PLAN.md PR 9). On a building set to it,
+ * the part longest past its due date gets its job, with the same checks a
+ * click gets (one job at a time, the cash and line test, the ledger), so
+ * nothing here is cheaper or surer than
+ * doing it by hand (programRefusal, beginProgram), in place in the month like
+ * the upkeep bill. A month it cannot be paid for, it waits and tries again.
+ */
+export function tickAutoReplace(s: GameState, parcels: ParcelTable) {
+  for (const bbl of Object.keys(s.holdings)) {
+    const h = s.holdings[bbl];
+    if (!h?.autoReplace || h.program || h.groundLeased) continue;
+    // A building in the fund is replaced by hand: the LPA's borrowing cap is
+    // read against the state before and after a click (fund.ts withinAdvanceCap).
+    if (h.fundOwned || h.fundShare) continue;
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec || rec.class === "land" || !rec.bldgArea) continue;
+    let best: CapProgram | null = null, bestDue = Infinity;
+    for (const p of PROGRAMS) {
+      const e = programEffect(s, rec, h, p);
+      if (e.state === "due" && e.dueM < bestDue) { best = p; bestDue = e.dueM; }
+    }
+    if (best && !programRefusal(s, parcels, bbl, h, rec, best)) beginProgram(s, parcels, bbl, rec, best, true);
   }
 }
 
@@ -3827,13 +3856,14 @@ export function setFlatsPricing(s: GameState, bbl: string, mode: "office" | "set
  * tenants will not have noticed for three years.
  */
 export function setOps(
-  s: GameState, bbl: string, ops: { service?: -1 | 0 | 1; plan?: 0 | 1 },
+  s: GameState, bbl: string, ops: { service?: -1 | 0 | 1; plan?: 0 | 1; autoReplace?: boolean },
 ): GameState {
   const next = clone(s);
   const h = next.holdings[bbl];
   if (!h || h.groundLeased) return next;
   if (ops.service !== undefined) h.service = ops.service;
   if (ops.plan !== undefined) h.plan = ops.plan;
+  if (ops.autoReplace !== undefined) { if (ops.autoReplace) h.autoReplace = true; else delete h.autoReplace; }
   return next;
 }
 

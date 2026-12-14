@@ -99,6 +99,36 @@ check(w > 0, "no office to test the works on");
   E.stepParts(rec, wet, wear, m, true, ceil);
   for (const k of ["facade", "mech", "lobby"]) check(Math.abs(wet[k] - left[k]) < 1e-12, `${k} under a leaking roof wears as if deferred`);
 }
+// THE SCHEDULE AND REPLACE-WHEN-DUE (PR 9): a worn building lists all four
+// parts now; set to replace when due, the next month a job is under way and
+// paid through the books.
+{
+  let buy = null;
+  for (const li of g.listings ?? []) {
+    const rec = E.resolveRec(parcels, g, li.bbl);
+    if (!rec || rec.class !== "office" || !rec.bldgArea || li.ask > g.cash * 0.5) continue;
+    const r = E.executePurchase(g, parcels, li.bbl, li.ask, "cash", false, 1);
+    if (!r.err) { buy = li.bbl; g = r.s; break; }
+  }
+  check(!!buy, "bought nothing to test replace-when-due on");
+  if (buy) {
+    const rec = E.resolveRec(parcels, g, buy);
+    const h = g.holdings[buy];
+    h.parts = { roof: 0.40, facade: 0.40, mech: 0.40, lobby: 0.40 }; h.condIdx = 0.40;
+    const sched = E.partSchedule(g, rec, h, 1e8, 10);
+    for (const k of E.PART_IDS) check(sched.some((r) => r.part === k && r.m === g.month), `schedule lists ${k} now: ${JSON.stringify(sched.slice(0, 6))}`);
+    h.autoReplace = true;
+    const capex0 = g.books?.capex ?? 0, cash0 = g.cash;
+    g = E.advanceQuarter(g, parcels, bbls, adjacency);
+    const h1 = g.holdings[buy];
+    check(!!h1?.program, `replace-when-due started nothing (cash ${Math.round(g.cash)})`);
+    if (h1?.program) {
+      const p = E.PROGRAMS.find((x) => x.id === h1.program.id);
+      check(p.part === "roof" || p.part === "facade" || p.part === "mech" || p.part === "lobby", `started ${h1.program.id}`);
+      check(g.news.some((n) => /standing order/.test(n.text)), "no news of the automatic start");
+    }
+  }
+}
 console.log(`\nSCORE CARD: ${n} cards read, works on ${w} offices, ${bad} failures\n`);
 if (!n) { console.log("  FAIL  no cards read"); process.exit(1); }
 process.exit(bad ? 1 : 0);

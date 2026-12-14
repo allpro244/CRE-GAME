@@ -1165,3 +1165,12 @@
 .pf-sc-line.pf-sc-sub2 .pf-sc-k { padding-left: 24px; }
 .pf-sc-line.pf-sc-sub2 .pf-meter { height: 5px; }
 .pf-sc-line.pf-sc-warn .pf-sc-note, .pf-sc-line.pf-sc-warn .pf-sc-v { color: var(--bad, #b3412e); }
+
+/* the upkeep's ten-year schedule (Bench.tsx Schedule) */
+.pf-sched { margin-top: 10px; }
+.pf-sched-head { font-weight: 600; margin-bottom: 4px; }
+.pf-sched .pf-table { width: 100%; border-collapse: collapse; }
+.pf-sched .pf-table td { padding: 2px 6px 2px 0; }
+.pf-sched .pf-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.pf-sched-total td { border-top: 1px solid var(--line, #ccc); font-weight: 600; }
+.pf-sched-auto { display: flex; gap: 6px; align-items: center; margin-top: 6px; }

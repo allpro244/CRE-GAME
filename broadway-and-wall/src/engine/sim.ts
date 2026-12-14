@@ -35,7 +35,7 @@ import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
 import { tickHolders, holderOf, registerMix } from "./owners";
 import { holderFloor, defaultFloor, lenderReserve, holderView, revealHolding } from "./holderFloor";
 import { reoAsk, initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
-import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline, syncFiledPlans } from "./dev";
+import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickAutoReplace, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline, syncFiledPlans } from "./dev";
 import { devTeamCostMonthly, playerDevManagers } from "./devTeam";
 import { rebalanceSales } from "./holderAlloc";
 import { tickHolderLives, eventReviews } from "./holderEvents";
@@ -1239,6 +1239,7 @@ function* tickMonthSteps(
     }
   }
   tickPrograms(s, parcels);
+  tickAutoReplace(s, parcels);
   tickLeasing(s, parcels);
   tickGroundLeases(s, parcels);
   tickLeaseholds(s, parcels);

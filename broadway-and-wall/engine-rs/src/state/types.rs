@@ -3181,6 +3181,7 @@ pub struct Holding {
     #[serde(default, skip_serializing_if = "Option::is_none")] pub sale: Option<HoldingSale>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub devDraft: Option<DevDraft>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub program: Option<HoldingProgram>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub autoReplace: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub programsDone: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub parts: Option<BuildingParts>,
     pub cfHistory: Vec<JsNum>,

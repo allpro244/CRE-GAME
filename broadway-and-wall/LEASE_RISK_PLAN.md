@@ -116,6 +116,42 @@ one law each, shared by every reader (bidders, firms, appraiser, developer).
   with a log spread of 0.13-0.47, and if it is priced it belongs on the
   lease-up years only. Measure again after PR 3.
 
+### Still to do (from the owner's conversation, 2026-12-14; not in PRs 1-3)
+
+Read back against everything the owner asked, PRs 1-3 leave these open:
+
+- **"What if you can't lease it up?" — the lease-up clock's own risk.** Today
+  a buyer charges the rent lost over its forecast months to let and, after
+  PR 3, the premium the missing leases would have carried; the chance it
+  takes LONGER is not priced. Measured: realised/forecast 0.82-0.98 (the
+  clock is not biased slow), log spread 0.13-0.47. PR 4: price that spread
+  on the lease-up years only (RISK_PRICE x the clock's measured spread, on
+  the gap's lost rent), shared by every reader, each buyer's own leasing
+  record (letRecord.ts edge.leaseMonths) still moving its forecast.
+- **The developer's exit (proforma.ts).** PR 3 named it as a reader and it
+  is not wired: a pre-let or build-to-suit scheme should pencil better than
+  a spec one by the same contractPremiumValue. PR 5.
+- **"Premium location or not."** The lease premium is priced on the class's
+  swing; the location premium (locRiskTable) is separate and already moves
+  cap rates by band. A lease in a volatile band is worth more than in a
+  steady one; the band's own swing (econ.locSeen) could replace the class's
+  where the band is thick enough. Measure before building (lease-risk.mjs
+  by band).
+- **The 75% test is NFI-ODCE's fund-level rule applied deal by deal**
+  (source: https://user.ncreif.org/data-products/funds/). A core fund in
+  life can hold some lease-up inside its 25% allowance; the gate could read
+  the firm's own book share instead of refusing every deal. Revisit if core
+  money looks too absent from value-add trades.
+- **Different buyers, different views (kept, to be shown):** after the
+  fixes, re-run empty-flip at year 20 and list who bought: the empty
+  buildings should go to value-add/opportunity money, occupiers and firms
+  with strong leasing records or bullish beliefs, at a wide spread of bids;
+  the let ones to core money at a premium. The report states empty,
+  ordinary and fully let prices before and after.
+- **Engine quirk seen in the probe:** a cash-paid build's cost basis carries
+  its leaseUpReserve even when it is never spent (dev.ts). Not a lease-risk
+  fault; recorded here so it is not lost.
+
 ## Rust
 
 Every function above is already ported (dealview.rs, firmplans.rs, value.rs,

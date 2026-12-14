@@ -435,6 +435,55 @@ const ALL = {
     if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__lbStat));
     return nums;
   },
+  // not a step: a named firm as a seller (rivals.ts gainsTaxOn, disposalNet, duressOffer, routeSaleNet,
+  // duressReserve, voluntaryTerms, rivalAsk; propmarket.ts sellerTerms, redeployCost) on every 3rd deed of each living
+  // firm's book, each way in turn; then every 5th listing as the first living firm would price it, with no grade
+  sellerAll: (s) => {
+    const nums = [], words = [];
+    const live = (s.rivals ?? []).filter((r) => r.failedM === undefined);
+    let j = 0;
+    const st = (globalThis.__slStat ??= {}), tally = (k) => { st[k] = (st[k] ?? 0) + 1; };
+    for (const r of live) {
+      r.bbls.forEach((b, k) => {
+        if (k % 3 !== 1) return;
+        const rec = E.resolveRec(parcels, s, b);
+        if (!rec) { nums.push(-2); return; }
+        j++;
+        for (const px of [0, 5e5, 3e6, 4e7]) nums.push(E.gainsTaxOn(s, r, b, rec, px), E.disposalNet(s, r, b, rec, px));
+        nums.push(E.redeployCost(s, r, 1e7));
+        const g = E.assetGrade(r, rec);
+        const v = E.conveyedValue(s, rec, b, false, g);
+        const why = ["voluntary", "forced", "duress"][j % 3];
+        const t = E.sellerTerms(s, parcels, r, rec, b, v, why, g);
+        nums.push(v, t.reserve, t.ask, t.inUse, t.read);
+        if (j % 3 === 0) { const vt = E.voluntaryTerms(s, parcels, r, rec, b, v); nums.push(vt.reserve, vt.ask); }
+        if (j % 4 === 1) {
+          const o = E.duressOffer(s, parcels, r, b, rec, j % 8 === 1);
+          nums.push(o.v, o.heard, o.desperate, o.quietAsk, o.price, E.routeSaleNet(o, s), E.duressReserve(s, r, b, o.price, rec));
+          words.push(o.why ?? "", o.route, String(o.credible), String(o.rings));
+          tally(`route ${o.route}`);
+        }
+        if (j % 5 === 2) { const a = E.rivalAsk(s, parcels, r, b); nums.push(a.ask); words.push(a.note); tally(r.stressMs > 4 ? "ask stressed" : "ask"); }
+        if (process.env.RS_STAT) {
+          if (t.reserve > t.ask - 1) tally("reserve at ask");
+          if (E.gainsTaxOn(s, r, b, rec, 4e7) > 0) tally("taxed");
+          if (r.jvs?.[b]) tally("jv");
+          const row = s.cityLoans?.[b];
+          if (row?.obligorId === r.id && row.balance > v * 0.97) tally("underwater");
+        }
+      });
+    }
+    const r0 = live[0];
+    if (r0) (s.listings ?? []).forEach((l, i) => {
+      if (i % 5 !== 2) return;
+      const rec = E.resolveRec(parcels, s, l.bbl);
+      if (!rec) return;
+      const t = E.sellerTerms(s, parcels, r0, rec, l.bbl, l.ask, ["forced", "voluntary"][i % 2]);
+      nums.push(t.reserve, t.ask, t.inUse, t.read);
+    });
+    if (process.env.RS_STAT) console.log(JSON.stringify(st));
+    return [nums, words];
+  },
   // not a step: every holder on the register as holderLife.ts reads it — its people (livesOf), its kind of money and
   // mind, the month its basis in two deeds was set, the lock-in on its gain, who manages its book and until when, a
   // divorce, its dated needs (alone and with two balloons) and an estate's clock; then the share of individuals'
@@ -1118,7 +1167,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -1645,6 +1694,33 @@ const PREP = {
     }
   },
   landBidAll: (x) => PREP.bidAll(x),
+  // the round's jitter (firms under stress, selling up); and the seller's own situation: loans over and under what
+  // the deed is worth, at coupons above its income, maturing soon or late; deal investors on deeds; REITs inside
+  // their safe harbour; a basis; a deed's last trade; the street's failed contracts and your record; your book
+  // empty or not; brokers off; ties with you
+  sellerAll: (x) => {
+    PREP.bidAll(x);
+    const loans = (x.cityLoans ??= {});
+    for (const r of x.rivals ?? []) {
+      if (rand() < 0.3) r.basis = Math.round((r.aum ?? 1e7) * (0.2 + rand() * 0.8));
+      if (rand() < 0.15 && r.mind) { r.mind.capital = rand() < 0.5 ? "reit_listed" : "reit_nontraded"; r.mind.foundedM = x.month - Math.floor(rand() * 40); }
+      if (rand() < 0.1) r.stressMs = 5 + Math.floor(rand() * 4);
+      if (rand() < 0.3) (x.street ??= {})[r.id] = { deals: Math.floor(rand() * 4), beats: 0, insults: 0, lastM: x.month };
+      for (const b of r.bbls) {
+        if (rand() < 0.2) (r.heldSince ??= {})[b] = x.month - Math.floor(rand() * 60);
+        if (rand() < 0.15) (r.jvs ??= {})[b] = { lp: 1e6 + rand() * 9e6, gp: 1e5 + rand() * 1e6, m: x.month - Math.floor(rand() * 80) };
+        const row = loans[b];
+        if (row && row.obligorId === r.id && rand() < 0.4) {
+          row.balance = Math.round(row.balance * (0.5 + rand() * 2.5));
+          row.ratePct = 2 + rand() * 10;
+          row.maturityM = x.month + Math.floor(rand() * 120) - 12;
+        }
+      }
+    }
+    if (rand() < 0.5) x.psaTape = Array.from({ length: 12 }, (_, i) => ({ m: x.month - i * 7, by: "firm", failed: rand() < 0.3 }));
+    if (rand() < 0.5) (x.buyerRecord ??= {}).player = { signed: Math.floor(rand() * 6), failed: Math.floor(rand() * 3) };
+    if (rand() < 0.2) x.brokersOff = true;
+  },
   // the holders' own records as events leave them: later generations with their people and heirs, needs owed on
   // dates (buyouts, an estate's tax and commission), an estate opened at a death or done, members gone, a manager
   // retired, a divorce, a partnership dissolved; a later anchor; the deeds' last trades

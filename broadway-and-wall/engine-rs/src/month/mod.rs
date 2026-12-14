@@ -34,6 +34,7 @@ pub mod households;
 pub mod leasedesk;
 pub mod credit;
 pub mod signing;
+pub mod respond;
 pub mod appraise;
 pub mod mark;
 pub mod bidder;
@@ -76,7 +77,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "tickMaturities", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "sellerAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "signAll", "firmDrawsAll", "locCtxAll", "readHolders", "tickStreetLoans", "tickStreetRolls", "tickHouseholdRegister"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "tickMaturities", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "sellerAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "signAll", "respondAll", "firmDrawsAll", "locCtxAll", "readHolders", "tickStreetLoans", "tickStreetRolls", "tickHouseholdRegister"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -1381,6 +1382,28 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             let m = s.month.0;
             signing::withdraw_dead_letters(s, p, &mut snap, m, None);
+        }),
+        // leasing.ts respondLOI on every live letter: accept, pass, or one of six counters (test/rs-step.mjs respondAll)
+        "respondAll" => lots::with_parcels(|p| {
+            use respond::{Action, Counter};
+            let mut snap = lots::TownSnap::new(s, p);
+            let ids: Vec<f64> = s.lois.iter().map(|l| l.id.0).collect();
+            for id in ids {
+                let Some(l) = s.lois.iter().find(|o| o.id.0 == id).cloned() else { continue };
+                if l.kind.as_str() == "prelease" { continue; }
+                let k = id % 9.0;
+                let action = if k < 2.0 { Action::Accept } else if k == 2.0 { Action::Pass } else { Action::Counter };
+                let d = Counter::default();
+                let c = match k as i32 {
+                    4 => Some(Counter { rent_psf: Some(l.rentPsf.0 * 1.03), free_m: Some(0.0), ..d }),
+                    5 => Some(Counter { rent_psf: Some(l.rentPsf.0 * 1.10), best_final: true, ..d }),
+                    6 => Some(Counter { rent_psf: Some(l.rentPsf.0 * 1.15), ti_psf: Some(l.tiPsf.0 * 0.5), due: true, ..d }),
+                    7 => Some(Counter { term_m: Some(l.termM.0 + 24.0), bump_pct: Some(3.5), ..d }),
+                    8 => Some(Counter { rent_psf: Some(l.rentPsf.0 * 0.98), term_m: Some(l.termM.0 - 12.0), free_m: Some(l.freeM.0 + 2.0), due: true, ..d }),
+                    _ => None,
+                };
+                let _ = respond::respond_loi(s, p, &mut snap, id, action, c);
+            }
         }),
         "tickHouseholdRegister" => { if s.households.is_some() { lots::with_parcels(|p| households::tick_household_register(s, p)) } }
         "tickStreetLoans" => { if s.streetLoans.is_some() { lots::with_parcels(|p| streetloans::tick_street_loans(s, p)) } }

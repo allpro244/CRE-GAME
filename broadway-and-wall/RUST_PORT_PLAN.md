@@ -1300,6 +1300,17 @@ the month much. So:
   through serde_json::json! drops it (a NaN in json! is Null, and an Option reads Null as None), so set such
   fields on the struct. TRAP: signLoi's `_signFailed` flag is the Rust `Err`; respondLOI (next) turns it into
   the player's error.
+- **Answering a letter** (step `respondAll`; `engine-rs/src/month/respond.rs`): respondLOI's accept, pass and
+  counter (the tenant tours with the terms when it has the time, or answers by its reservation: takes them,
+  comes back once at its best, walks on a best-and-final, or signs at the runner-up when the counter was far
+  off and that building still has space), with counterBack, rentForNE, tenantAnswer, termIndifferenceShift,
+  the tour swept on a signing, the replies kept, and credit.rs drawLoc for a cheque the account cannot cover.
+  Every path is reached in the replays, including the line drawn and then the space lost the same month.
+  Not ported: a pre-lease letter (it is priced as the building it will be; development's domain) panics.
+  The toast text (`msg`) is not compared; the error and the whole state are. TRAP: TS returns the ORIGINAL
+  state on most refusals; Rust works in place, so it clones at the start and restores. TRAP: drawLoc clones
+  the state, so the letter object TS keeps mutating is an orphan: a space lost after a draw leaves the letter
+  as it stood at the draw.
 
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its

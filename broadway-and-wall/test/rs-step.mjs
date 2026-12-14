@@ -49,6 +49,12 @@ const ALL = {
   },
   tickSwans: (s) => E.tickSwans(s),
   settleSupplyDeliveries: (s) => E.settleSupplyDeliveries(s),
+  reconcileSupplyQueue: (s) => E.reconcileSupplyQueue(s, parcels),
+  clawbackSlippedDeliveries: (s) => E.clawbackSlippedDeliveries(s),
+  // the city's jobs funded (rivals.ts fundJobs), with the parcel table as sim.ts passes it
+  fundJobs: (s) => E.fundJobs(s, parcels),
+  // City Hall's month (citygov.ts tickCityGov)
+  tickCityGov: (s) => E.tickCityGov(s),
   // not a step: a month of every street tenant's books (tenantBooks.ts tickTenantFin), as the rolls keep them
   tenantBooks: (s) => { for (const r of Object.values(s.econ.streetRolls ?? {})) for (const t of r.t) E.tickTenantFin(s.econ, t, t.rentPsf * t.sf, s.econ.creditIdx ?? 1); },
   tickStreetTenants: (s) => ["office", "retail", "industrial"].map((k) => E.tickStreetTenants(s.econ, k, E.SECTOR_CLASSES[k] ?? [], s.econ.sectorShare ?? {}, s.month)),
@@ -99,6 +105,24 @@ const ALL = {
       delete s._signFailed;
     }
     E.withdrawDeadLetters(s, parcels, s.month);
+  },
+  // leasing.ts respondLOI on every live letter: accept, pass, or one of six counters (none, +3% with no free rent,
+  // best and final at +10%, +15% and half the TI with the answer due, a longer term and a steeper bump, a cheaper
+  // shorter lease with more free rent and the answer due); the whole state is compared
+  respondAll: (s) => {
+    for (const id of (s.lois ?? []).map((l) => l.id)) {
+      const l = s.lois.find((o) => o.id === id);
+      if (!l || l.kind === "prelease") continue;
+      const k = id % 9;
+      const c = k === 4 ? { rentPsf: l.rentPsf * 1.03, freeM: 0 }
+        : k === 5 ? { rentPsf: l.rentPsf * 1.10, bestFinal: true }
+        : k === 6 ? { rentPsf: l.rentPsf * 1.15, tiPsf: l.tiPsf * 0.5, due: true }
+        : k === 7 ? { termM: l.termM + 24, bumpPct: 3.5 }
+        : k === 8 ? { rentPsf: l.rentPsf * 0.98, termM: l.termM - 12, freeM: l.freeM + 2, due: true }
+        : undefined;
+      const r = E.respondLOI(s, parcels, id, k < 2 ? "accept" : k === 2 ? "pass" : "counter", false, c);
+      if (r.s !== s) { for (const key of Object.keys(s)) if (!(key in r.s)) delete s[key]; Object.assign(s, r.s); }
+    }
   },
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
   noteStreetSubjectRents: (s) => {
@@ -1864,6 +1888,33 @@ const PREP = {
       }
     }
   },
+  // signAll's letters, some already countered (touring, final, or due with the terms held), with a reservation
+  // over or under the terms, a runner-up with or without the space, tours of two or three, short cash, a building
+  // ground-leased out
+  respondAll: (x) => {
+    PREP.signAll(x);
+    const m = x.month;
+    const vacRolls = Object.entries(x.econ.streetRolls ?? {}).filter(([b, r]) => r.vac && !x.holdings?.[b]).map(([b]) => b);
+    const anyRolls = Object.keys(x.econ.streetRolls ?? {});
+    for (const l of x.lois ?? []) {
+      if (rand() < 0.7) l.resNE = +(l.rentPsf * (0.6 + rand() * 0.8)).toFixed(4);
+      if (rand() < 0.5) {
+        const pool = rand() < 0.7 ? vacRolls : anyRolls;
+        if (pool.length) l.altBbl = pool[Math.floor(rand() * pool.length)];
+        l.patienceM = Math.floor(rand() * 14);
+      }
+      if (rand() < 0.4) l.tourId = 1 + Math.floor(rand() * 3);
+      const u = rand();
+      if (u < 0.08) { l.countered = true; l.awaitM = m + 1; }
+      else if (u < 0.16) l.countered = true;
+      else if (u < 0.22) l.stage = "countered";
+      if (rand() < 0.2) { l.openRentPsf = l.rentPsf * 0.95; l.openTiPsf = l.tiPsf + 5; l.openFreeM = l.freeM; l.openBumpPct = 2.5; l.openTermM = l.termM - 12; }
+    }
+    const u = rand();
+    if (u < 0.3) x.cash = 5e4 * rand();
+    else if (u < 0.5) { x.cash = 1e3; x.loc.balance += 2e8 * rand(); }
+    for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.04) h.groundLeased = true;
+  },
   leaseReadsAll: (x) => {
     PREP.tenantMarketAll(x);
     const K = ["office", "retail", "industrial"], m = x.month;
@@ -2336,6 +2387,26 @@ const PREP = {
     for (const p of x.econ.deliveryQueue ?? []) if (rand() < 0.5) p.deliverM = x.month - Math.floor(rand() * 3);
     if (rand() < 0.3) { x.econ.cohorts = x.econ.cohorts ?? {}; delete x.econ.deliveryQueue; }
   },
+  // the queue against the physical jobs: rows with no job, a site sold or standing, a frame orphaned, a legacy row, a job carried
+  reconcileSupplyQueue: (x) => prepQueue(x),
+  // jobs settled this month and slipped after (some reuse, some still due), the 12 months' completions kept or not
+  clawbackSlippedDeliveries: (x) => {
+    const devs = Object.entries(x.developments ?? {});
+    x.econ.settledBbls = [];
+    for (const [b, d] of devs) { if (rand() < 0.7) { x.econ.settledBbls.push(b); if (rand() < 0.6) d.deliverM = x.month + 1 + Math.floor(rand() * 6); if (rand() < 0.3) d.mode = "reuse"; } }
+    for (const j of (x.cityJobs ?? []).slice(0, 3)) x.econ.settledBbls.push(j.bbl);
+    if (rand() < 0.3) delete x.econ.completions12;
+    if (rand() < 0.3) x.econ.brokeMonth = { office: 0, retail: 0 };
+    if (rand() < 0.2) delete x.econ.deliveryQueue;
+  },
+  // the city's jobs off their usual path: firms' jobs with a seized lender (some due a new desk), partners on the
+  // job, sponsors short of the call or the coupon (some curing), a failed or missing firm, a line to draw, marks
+  // unstruck, anonymous jobs past their commitment in frightened credit
+  fundJobs: (x) => prepJobs(x),
+  // City Hall off its usual path: opened afresh, a July budget under each platform or a board, a November
+  // election, paper due with the market shut (a crisis), a board handing back, a revaluation, abatements and
+  // rent stabilisation in force, works on the books, last month's deeds
+  tickCityGov: (x) => prepCityGov(x),
   // books opened afresh (tenantFin) for some tenants, and a street with no rolls of its own for the cohorts
   tenantBooks: (x) => { let i = 0; for (const r of Object.values(x.econ.streetRolls ?? {})) for (const t of r.t) if (i++ % 5 === 0) { delete t.fin; if (rand() < 0.5) t.use = "industrial"; } },
   tickStreetTenants: (x) => { if (rand() < 0.5) delete x.econ.streetCohorts; },
@@ -2530,6 +2601,98 @@ const PREP = {
  * (renewals, no address, a dead index), the filters' variances absent, the
  * player's floors present or not.
  */
+// the delivery queue against the physical jobs: rows whose job is gone, sold, standing or orphaned; legacy and ground-lease rows
+function prepQueue(x) {
+  const q = x.econ.deliveryQueue ?? [];
+  const jobs = x.cityJobs ?? [];
+  for (const j of jobs) {
+    const r = rand();
+    if (r < 0.15) j.orphaned = true;
+    else if (r < 0.25) { (x.built ??= {})[j.bbl] = { ...(x.built[j.bbl] ?? {}), bldgArea: 20000, floors: 4, yearBuilt: 1990, class: "office" }; }
+    else if (r < 0.35) { const h = Object.values(x.holdings ?? {})[0]; if (h) { x.holdings[j.bbl] = { ...h, bbl: j.bbl }; if (rand() < 0.5) j.groundLease = true; } }
+    if (rand() < 0.3) j.deliverM = x.month + Math.floor(rand() * 9) - 2;
+  }
+  for (const p of q) if (rand() < 0.1) p.source = "legacy";
+  if (jobs.length && rand() < 0.5) q.push({ id: "city:gone:1", bbl: "gone-lot", source: "city", startM: x.month - 3, deliverM: x.month + 4, sfByUse: { office: 1000 }, status: "active" });
+  if (jobs.length && rand() < 0.4) q.push({ id: `city:${jobs[0].bbl}:dup`, bbl: jobs[0].bbl, source: "rival", startM: x.month - 1, deliverM: x.month + 9, sfByUse: { retail: 500 }, status: "stalled" });
+  if (rand() < 0.2) { x.cityJobs = [...jobs, { ...(jobs[0] ?? {}), bbl: jobs[0]?.bbl ?? "x", deliverM: x.month + 20, orphaned: rand() < 0.5 }]; }
+  if (rand() < 0.2) delete x.econ.deliveryQueue;
+  for (const d of Object.values(x.developments ?? {})) if (rand() < 0.5) d.deliverM = x.month + Math.floor(rand() * 10);
+}
+function prepJobs(x) {
+  const jobs = x.cityJobs ?? [];
+  const firms = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+  if (rand() < 0.3) x.econ.creditIdx = 0.5;
+  for (const j of jobs) {
+    if (!j.cost && rand() < 0.5) { j.cost = 4e6 + Math.floor(rand() * 2e7); j.spent = Math.floor(j.cost * rand() * 0.6); }
+    const r0 = rand();
+    if (r0 < 0.45 && firms.length) j.firmId = firms[Math.floor(rand() * firms.length)].id;
+    else if (r0 < 0.5) j.firmId = "gone-firm";
+    else if (r0 < 0.8) {
+      delete j.firmId;
+      if (rand() < 0.5) delete j.commitment;
+      // a greenfield merchant job past its loan, barely begun
+      if (rand() < 0.5) { j.cost ||= 8e6; j.spent = 0; j.startM = x.month - 3; j.deliverM = Math.max(j.deliverM, x.month + 12); j.equityLeft = 0; j.debt = 1e5; j.commitment = 1e5; }
+    }
+    if (rand() < 0.3) { j.commitment = Math.floor((j.debt ?? 0) + rand() * 1e5); }
+    if (rand() < 0.3) j.equityLeft = 0;
+    if (rand() < 0.2) j.ratePct = 9;
+    if (rand() < 0.2) j.debt = (j.cost ?? 1e6) * 0.5;
+    if (j.firmId && rand() < 0.25) { j.repudiatedM = x.month - 2; if (rand() < 0.5) j.replaceM = x.month - 1; else j.replaceM = x.month + 3; if (rand() < 0.5) delete j.lender; }
+    if (rand() < 0.2) { j.slipCash = -1e6; j.slipM = x.month - (rand() < 0.5 ? 2 : 9); }
+    if (rand() < 0.15) j.contingency = Math.floor(rand() * 4e5);
+    if (rand() < 0.2) j.startM = x.month - Math.floor(rand() * 12);
+    const r = firms.find((f) => f.id === j.firmId);
+    if (r && rand() < 0.4) { (r.jvs ??= {})[j.bbl] = { lp: 1e6, gp: 2e5, m: x.month - 10, g: [0.1, 0.3, 1][Math.floor(rand() * 3)], ...(rand() < 0.5 ? { committed: 1.5e6, src: { ff: 4e5 } } : {}), ...(rand() < 0.3 ? { pitch: 0.17 } : {}) }; }
+  }
+  for (const r of firms) {
+    const u = rand();
+    if (u < 0.3) r.cash = Math.floor(rand() * 2e5);
+    else if (u < 0.45) r.cash = -5e5;
+    if (rand() < 0.3) { delete r.aum; delete r.markNoi; delete r.markLand; }
+    if (rand() < 0.3) r.uncalled = 1e6;
+    if (rand() < 0.2) r.ffNet = { cap: 2e6 };
+  }
+  if (firms.length && rand() < 0.3) firms[0].failedM = x.month - 1;
+  // the firms' stream at a state whose next draw is a change order, a delay or a failed sub (dev.ts siteRisk)
+  if (rand() < 0.6) {
+    const [lo, hi] = [[0, 0.028], [0.028, 0.055], [0.055, 0.062]][Math.floor(rand() * 3)];
+    x.streams ??= {};
+    for (let a = 1 + Math.floor(rand() * 1e6); ; a++) { const v = E.mulberry32Step(a).value; if (v >= lo && v < hi) { x.streams.rivals = a; break; } }
+  }
+}
+function prepCityGov(x) {
+  const e = x.econ, g = e.gov;
+  if (!g || rand() < 0.15) { delete e.gov; return; }
+  const r = rand();
+  if (r < 0.3) x.month = x.month - (x.month % 12) + 6;
+  else if (r < 0.45) g.mayor.nextElectionM = x.month;
+  else if (r < 0.55) x.month = 60;
+  g.mayor.platform = ["growth", "populist", "austerity"][Math.floor(rand() * 3)];
+  if (rand() < 0.3) g.mayor.terms = 3;
+  if (rand() < 0.3) g.mayor.sinceM = x.month - 30;
+  if (rand() < 0.25) { g.bonds.push({ face: 5e7, coupon: 0.04, matM: x.month, kind: "note" }); g.cash = -1e6; if (rand() < 0.6) { e.creditIdx = 0.4; g.defShare = 0.5; } }
+  if (rand() < 0.2) {
+    g.control = { sinceM: x.month - 48, balancedYrs: 2 };
+    // a board in July with the books balanced and a market that would lend again: it hands them back
+    if (rand() < 0.6) { x.month = x.month - (x.month % 12) + 18; g.cash = 5e8; g.spread = 0.5; e.creditIdx = 1; }
+  }
+  if (rand() < 0.2) delete g.reval;
+  if (rand() < 0.3) g.policy.abate = { pct: 0.7, years: 15 };
+  if (rand() < 0.3) g.policy.rentCap = { share: 0.7, sinceYr: 2000 };
+  if (rand() < 0.3) g.policy.transferRate = [0.004, 0.008, 0.012][Math.floor(rand() * 3)];
+  if (rand() < 0.3) g.policy.service = [0.7, 0.95, 1.1, 1.18][Math.floor(rand() * 4)];
+  if (rand() < 0.3) g.works.push({ id: "w1", kind: "park", left: 3e6, perM: 2e5 }, { id: "w2", kind: "station", left: 1.5, perM: 9 });
+  if (rand() < 0.3) { g.crises.push({ m: x.month - 20, face: 1e7, spread: 3.2, shut: true, cut: 0.1, surcharge: 0.1 }); }
+  if (rand() < 0.3) g.capUnfunded = 2e7;
+  if (rand() < 0.2) delete g.inc0;
+  if (rand() < 0.3) { e.stock.office = (e.stock.office ?? 0) + 5e5; }
+  if (rand() < 0.3) g.fy.rev.property = 1e6;
+  if (rand() < 0.3) e.assessRoll = { a: 1e6, b: 2.5e6 };
+  for (const c of x.comps ?? []) if (rand() < 0.2) c.m = x.month - 1;
+  if (rand() < 0.2) e.panic = e.panic ?? { leftM: 3, force: 0.5 };
+  if (!x.streams || rand() < 0.3) delete (x.streams ??= {}).citygov;
+}
 function prepBands(x) {
   const e = x.econ;
   const scale = (a, lo = 0) => a?.forEach((v, i) => { a[i] = rand() < 0.1 ? 0 : v * (lo + rand() * (2 - lo)) + (v === 0 && rand() < 0.3 ? rand() * 1e5 : 0); });

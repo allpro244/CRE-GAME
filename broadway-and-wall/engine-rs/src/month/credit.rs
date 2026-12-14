@@ -330,3 +330,38 @@ pub fn cover_cash_shortfall(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Par
     }
     d
 }
+
+/// sponsor.ts sponsorStanding(...).label
+fn standing_label(mark: f64) -> &'static str {
+    if mark < 0.25 { "clean" } else if mark < 0.8 { "a mark on the record" } else if mark < 1.6 { "watch-listed" } else if mark < 3.0 { "shut out of institutional money" } else { "untouchable" }
+}
+/// credit.ts drawLoc: the player's draw on the line, refused past what is available (the clone it works on is a
+/// new state to the memo, so the memo is cleared either way)
+pub fn draw_loc(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, amount: f64) -> Result<(), String> {
+    loc_memo_clear();
+    let avail = loc_available(s, dv, p, snap);
+    let amt = round(amount);
+    let out = if !amt.is_finite() || amt <= 0.0 { Err("Name an amount.".to_string()) }
+    else if amt > avail {
+        let st = pricing::sponsor_standing(s);
+        let cov = line_sizing(s, dv, p, snap);
+        let lev_pct = crate::fmt::number_to_string(round(100.0 * LOC_LTV));
+        let body = if cov.binding == "leverage" {
+            format!("Total debt is held to {}% of your assets: {} of mortgages, mezz and facility against {} of assets{} leave {} on the line.",
+                lev_pct, loc_money(cov.debt), loc_money(cov.gav),
+                if cov.cut < 0.995 { format!(", and the bank extends {}% of the room under that today,", crate::fmt::number_to_string(round(100.0 * cov.cut))) } else { String::new() },
+                loc_money(avail))
+        } else { format!("The line only has {} left — the bank sizes it to what your income after the mortgages will carry.", loc_money(avail)) };
+        Err(body + &if st.mark > 0.3 { format!(" The bank cut your advance rate — {}.", standing_label(st.mark)) } else { String::new() })
+    } else {
+        s.loc.balance = JsNum(s.loc.balance.0 + amt);
+        s.loc.drawnTotal = JsNum(s.loc.drawnTotal.0 + amt);
+        s.cash = JsNum(s.cash.0 + amt);
+        unpark(s, amt);
+        let text = format!("Drew {} on the line at {}%. Balance {}.", loc_money(amt), crate::fmt::to_fixed(pricing::loc_rate(s), 2), loc_money(s.loc.balance.0));
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
+        Ok(())
+    };
+    loc_memo_clear();
+    out
+}

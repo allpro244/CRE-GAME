@@ -2764,6 +2764,8 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         if room > 0.0 || free > 0.0 { let b = &B.list[bk]; rooms.push(RoomX { bk, room, free, empty: cap - occ_w, bw: b.w.unwrap_or(1.0), rel: b.rel.unwrap_or(1.0), let_: b.let_, idx: b.idx }); }
     }
     mo.doors = None;
+    // households.ts: the households that came last month look once, this month
+    let fresh: std::collections::HashSet<u64> = r.fresh.take().map_or_else(Default::default, |v| v.iter().map(|x| x.0 as u64).collect());
     let mut unmet = 0.0;
     if rooms.is_empty() && by_hh { for &c in &want { unmet += (a.wt.get(c) / r.wIsland.0).floor() * r.wIsland.0; } }
     if !rooms.is_empty() {
@@ -2786,7 +2788,8 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             if gone.get(c) || !(a.ten.get(c) == TEN_MAINLAND || ready_to_rent(&r, &a, c)) { continue; }
             let W = a.wt.get(c) / r.wIsland.0;
             let ph = a.id.get(c) % 12.0;
-            let n = ((m + ph + 1.0) * W / 12.0).floor() - ((m + ph) * W / 12.0).floor();
+            let n = if a.ten.get(c) == TEN_DOUBLED || fresh.contains(&(a.id.get(c) as u64)) { max(1.0, W.floor()) }
+                else { ((m + ph + 1.0) * W / 12.0).floor() - ((m + ph) * W / 12.0).floor() };
             if n > 0.0 { seekers.push((c, n)); }
         }
         for &c in &resid_movers { seekers.push((c, 1.0)); }
@@ -2932,6 +2935,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             if a.emp3.get(i) == EMP_UNEMP { a.un3.set(i, UI_MONTHS + 1.0); }
             fill_money(&mut mo.R, &mut a, i, income, false, &mo.x);
             a.wt.set(i, r.wRegion.0); rent_or_double(&mut mo, &mut r, &mut a, i);
+            r.fresh.get_or_insert_with(Vec::new).push(JsNum(a.id.get(i)));
             add(&mut r.flow.arrived, r.wRegion.0);
             if k >= agents - drawn && mo.R.u() < OWN_BY_AGE[age_band(a.age.get(i))] {
                 a.sav.add(i, EQUITY_PAY * income);

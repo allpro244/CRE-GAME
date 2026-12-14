@@ -961,6 +961,8 @@ export interface HouseholdRegister {
   payRef?: number[];
   /** households a town that pays more than its prices has drawn, short of a whole one of the region's weight (MOVE_ELAST) */
   drawAcc?: number;
+  /** ids of the households that came to the region last month: each looks at the island's flats in its first month, not on a lease's anniversary (FLATS_SEARCH_PLAN step 3) */
+  fresh?: number[];
   /** The island renters' median income over the town's median, fixed at the opening. */
   renterInc: number;
   /** The flats' effective rent index and the wage index at the opening: the engine's own burden is 30% moved by their ratio. */
@@ -4353,6 +4355,9 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
   // taking cards this month (the leads still come; it has nothing left to
   // show them), so a block that fills fast knows it was cheap.
   DOORS = null;
+  // the households that came last month look once, this month (below), with a flat to look at or not
+  const fresh = new Set(r.fresh ?? []);
+  delete r.fresh;
   let unmet = 0;
   if (!rooms.length && byHH) for (const c of want) unmet += Math.floor(r.a!.wt[c] / r.wIsland) * r.wIsland;
   if (rooms.length) {
@@ -4381,6 +4386,15 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     const seekers: { c: number; n: number }[] = [];
     const ready: number[] = [];
     for (let i = 0; i < r.n; i++) if (!(i < gone.length && gone[i]) && readyToRent(r, a, i)) ready.push(i);
+    // WHO LOOKS THIS MONTH (2026-12-14, FLATS_SEARCH_PLAN step 3). A renter
+    // across the water looks when its lease there comes up, once a year (its
+    // anniversary, phased by its id). A household with no lease to wait out
+    // looks at once: one that came to the region last month, in its first
+    // month (it took a home across the water on arrival; it was shopping the
+    // whole region), and a doubled-up household ready for its own place,
+    // every month until it has one. Both waited for an anniversary: a
+    // newcomer up to a year, and of the doubled-up only a twelfth looked a
+    // month. [D: no constant.]
     for (const c of pool.concat(ready)) {
       // A DOUBLED-UP HOUSEHOLD READY FOR ITS OWN PLACE LOOKS HERE TOO
       // (2026-11-12): with work and a deposit it hunts the whole region, the
@@ -4391,7 +4405,8 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       // and no island landlord ever saw that demand at its door.
       if (gone[c] || !(a.ten[c] === TEN_MAINLAND || readyToRent(r, a, c))) continue;
       const W = a.wt[c] / r.wIsland, ph = a.id[c] % 12;
-      const n = Math.floor(((m + ph + 1) * W) / 12) - Math.floor(((m + ph) * W) / 12);
+      const n = a.ten[c] === TEN_DOUBLED || fresh.has(a.id[c]) ? Math.max(1, Math.floor(W))
+        : Math.floor(((m + ph + 1) * W) / 12) - Math.floor(((m + ph) * W) / 12);
       if (n > 0) seekers.push({ c, n });
     }
     // ...and the island's own households moving for family or other reasons
@@ -4593,6 +4608,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       if (b.emp3[i] === EMP_UNEMP) b.un3[i] = UI_MONTHS + 1;
       fillMoney(R, b, i, income, false, e);
       b.wt[i] = r.wRegion; rentOrDouble(r, b, i);
+      (r.fresh ??= []).push(b.id[i]);
       r.flow.arrived = (r.flow.arrived ?? 0) + r.wRegion;
       // A MOVER MAY HAVE OWNED WHERE IT CAME FROM (households stage 2): at the
       // nation's ownership for its age (OWN_BY_AGE), it sold and brings the

@@ -763,6 +763,25 @@ These are small blocks (5-17 flats), so one household is 6-20 points. Up to
 months); mechanism counts unchanged; rng discipline; rng-audit; engine-rs
 pkg; playable; conserve.
 
+### Step 3b: households with no lease to wait out look at once (2026-12-14)
+
+A household that came to the region last month looks at the island's flats
+in its first month (`r.fresh`). It used to wait for its first anniversary
+across the water, up to a year. A doubled-up household ready for its own
+place looks every month until it has one; before, a twelfth of them looked
+each month. Renters bound by a lease still look at its end. They look over
+their notice weeks, taken as `NOTICE_M` fresh shortlists in the month they
+move, which stands for touring during the notice for a move-in at the
+lease's end.
+
+Years 4-8, rent index (pay index in brackets):
+- seed 0: 1.42, 1.26, 1.53, 1.55, 1.48 (1.26-1.63), vacancy 3.3-6.0%;
+- seed 1: 1.23, 1.45, 1.52, 1.44, 1.17 (1.30-1.46), vacancy 4.1-7.7%.
+
+Seed 0 now tracks pay. Seed 1 still dips in year 8. Income sorting holds
+(building score 52.7 → 64.1 bottom to top fifth, seed 0). Rust replays
+28/28 and 45/45.
+
 ## The final order (plan of record, 2026-12-14)
 
 Every point the owner and this file agreed on, by PR. Each engine PR also

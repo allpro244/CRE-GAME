@@ -400,6 +400,7 @@ pub struct HouseholdRegister {
     pub homeRef: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub payRef: Option<Vec<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub drawAcc: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub fresh: Option<Vec<JsNum>>,
     pub renterInc: JsNum,
     pub rent0: JsNum,
     pub wage0: JsNum,

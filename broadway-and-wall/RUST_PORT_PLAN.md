@@ -1291,6 +1291,16 @@ the month much. So:
   TRAP: rolloverReserve reads renewal odds through the month's stay view, so the line's size depends on the
   same DeskViews the desk uses: hand the month's views through, do not build fresh ones.
 
+- **Signing a letter at the player's building** (step `signAll`; `engine-rs/src/month/signing.rs`): signLoi
+  (new leases, renewals re-measured and for less, the same or more, expansions; the fit-out, walls and
+  commission paid or the commission owed, the lease-up reserve drawn, a JV partner's call, the deposit through
+  the fund where it owns the deed, the tenant placed on its floors, the comps, the subject rent, the book's
+  ask, the town's pool, the news and a major lease's history) and withdrawDeadLetters. The whole state is
+  compared. TRAP: a value TypeScript writes as NaN is saved as null and stays a key; a Rust struct built
+  through serde_json::json! drops it (a NaN in json! is Null, and an Option reads Null as None), so set such
+  fields on the struct. TRAP: signLoi's `_signFailed` flag is the Rust `Err`; respondLOI (next) turns it into
+  the player's error.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

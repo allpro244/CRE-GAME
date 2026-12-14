@@ -166,6 +166,42 @@ that is what it weighs at renewal (PR 4). The choice becomes: sign the option
 with the highest `worth − rent + taste`. The `rel` ranking goes. Street and
 player blocks are treated the same.
 
+**1b. What the block is worth to this household: its quality and its
+address (engine; added 2026-12-14 after the owner asked).** Today both count
+only indirectly. The block's market rent (`useRentPsfYr`) already prices its
+score: the lot's demand (`locScoreOf`) and the building (bones, condition,
+newness, letter: `buildingScoreOf`). But a renter judges only ask over that
+market rent. So a fine block at market is no better a deal than a tired one
+at market, and every household values quality at exactly the engine's
+price. The score's other effect is how often a block is toured
+(`exp((sc − 55)/25)` in `heldFlatsDoor` and the street's roll weight). That
+weight is unsourced and makes a high score fill faster by fiat.
+
+Firms already have the missing piece. Each firm shops for its own quality,
+and a building is worth `mkt × fit(firm's quality, building score)` to it
+(`worthOf`, `tenantQualityTerms`). Flats get the same rule:
+
+- **The address** stays in the block's market rent (lot demand, as now),
+  plus what only this household knows: its earners' commutes (PR 2).
+- **The building** is a fit term against the quality the household shops
+  for. That quality comes from its income against the town's median, because
+  richer households spend more on housing quality [S~: income elasticity of
+  housing demand, ~0.5-0.8; Harvard JCHS rent-burden data by income]. A
+  household earning twice the median values a new, well-kept block over a
+  tired one by more than the market's average buyer does. A household at the
+  median values it less, and takes the tired block if it is cheaper. That
+  sorting by income is what makes class A and class C flats different
+  markets.
+- **The tour weight** loses its score term. A renter's search filters by
+  rent band and area, as listing sites do, so a block is shortlisted in
+  proportion to its listings among those in the household's rent range and
+  reach. It wins on the household's own valuation once toured, not on a
+  constant.
+
+So a better building, or a better-placed one, can ask more and still lease.
+It leases to the households who value it, which is the reason a player
+upgrades a block.
+
 **2. Where the block is, for this household (engine).** Each earner's commute
 from the block to its employer's position (`placeCost`'s distance and hour
 cost, the same function firms use) enters the household's worth of the

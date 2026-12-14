@@ -487,6 +487,53 @@ How it is checked: the share of island move-outs by reason (lease end,
 break, eviction, left town, other), leads a month against lease expiries
 across the water, and the months newcomers spend looking.
 
+### The cost and hassle of moving (owner, 2026-12-14)
+
+The owner asked whether moving costs make some renters stay put.
+
+**Today:** yes, as one number for everyone. `MOVE_LOG` is about a month and
+a half of rent: movers at ~$1,250-2,000, application fees, a deposit tied
+up, days off work (sourced as [S~] in the code). A sitting tenant stays
+unless the alternative beats its flat by more than that. A household across
+the water comes to the island only if the flat beats the mainland by more
+than that. In the plan's renewal step the same cost sits against every
+street option. So stickiness exists. But a single person in a studio, a
+family of five with children in school, and a retired couple of twenty
+years all feel exactly the same hassle.
+
+**The change (with step 4, renewal against the street):** the move cost
+becomes each household's own, from what the register already knows about it.
+Every part is a real cost, not a stickiness dial.
+
+- **Money:** movers and supplies scale with the household's size (persons:
+  adults and children in the register) [S~: AMSA local-move costs by home
+  size]. Application fees and the new deposit stay the same for all.
+- **Time:** days spent searching, packing and moving, valued at half the
+  earners' wage (USDOT value of travel time, already used for commutes in
+  `tenantMarket.ts` `COMMUTE_VOT`). A higher earner's hassle costs more
+  dollars, but it is a smaller share of its rent budget.
+- **Children in school:** a move that changes schools mid-year costs the
+  family more. A household with school-age children (`kidAges`) carries that
+  cost outside the summer months, so family moves bunch in the summer, as
+  they do in life [S~: Census CPS, moves by month].
+- **Roots:** what a household has built where it lives (neighbours, routine,
+  a short walk to work) grows with its years in the flat. This needs one new
+  column, the month it moved in. The size is derived from the record:
+  renters' chance of moving falls with tenure and age [S~: Census CPS /
+  AHS mobility by duration of residence]. It is checked, not tuned, against
+  turnover near 45% a year and retention near 50-55%.
+
+**What this does in play:**
+- A long-standing family renews through a raise that would send a young
+  single renter to the block across the street.
+- The landlord's renewal pricing (`renew`, priced against the cost of
+  turnover) faces a roll of tenants with different stickiness. Pushing
+  renewals hard keeps the sticky ones and loses the mobile ones, so a
+  block's churn depends on who lives there.
+- A new household from out of town or a doubled-up one has no move cost
+  against the flats it tours, only the search itself. Newcomers are the
+  most price-sensitive leads at any door.
+
 ### Revised order
 
 0. Measurement and sources (tools only).

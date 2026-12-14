@@ -649,7 +649,10 @@ fn prev_of(s: &GameState, mark: &str, field: &str) -> Option<(f64, f64)> {
 /// monthLabel (types.ts)
 pub fn month_label(m: f64) -> String {
     const NAMES: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    format!("{} {}", NAMES[(((m % 12.0) + 12.0) % 12.0) as usize], number_to_string(2000.0 + (m / 12.0).floor()))
+    // MONTH_NAMES[i]: undefined for a NaN or fractional month, as JavaScript reads an array
+    let i = ((m % 12.0) + 12.0) % 12.0;
+    let name = if i.fract() == 0.0 && (0.0..12.0).contains(&i) { NAMES[i as usize] } else { "undefined" };
+    format!("{} {}", name, number_to_string(2000.0 + (m / 12.0).floor()))
 }
 fn sgn_pct(x: f64, d: u32) -> String { format!("{}{}%", if x >= 0.0 { "+" } else { "\u{2212}" }, to_fixed((x * 100.0).abs(), d)) }
 fn k_sf(sf: f64) -> String { if sf >= 1e6 { format!("{}M", to_fixed(sf / 1e6, 1)) } else { format!("{}k", number_to_string(round(sf / 1000.0))) } }

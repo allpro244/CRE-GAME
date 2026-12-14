@@ -6,6 +6,7 @@ import { create, type StateCreator } from "zustand";
 import type { Adjacency, DataManifest, ParcelTable } from "@/data/types";
 import type { GameState, Contract, DevUse, UseMix, BuiltClass, BtsCommitment, DevDraft, SaleInstructions, BuildingDesign } from "@/engine/types";
 import { attentionItems, portfolioMonthlyCF, hangUpOnCall, monthCashBit, MILESTONES, restoreCuts } from "@/engine/sim";
+import { migrateHolderIds } from "@/engine/holderIds";
 import { deliveriesThisMonth, cityDeliveriesThisMonth } from "@/engine/cycleDigest";
 import { deliveryWorthCeremony } from "@/engine/deliveryNotice";
 import { monthLabel, START_YEAR } from "@/engine/types";
@@ -2649,6 +2650,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // load — a waterfall diffed across two campaigns would be fiction. The
     // docket snoozes go with it: they are absolute months, and a snooze set
     // at month 100 would sit on a loaded month-50 save for four game years.
+    // an older save's register ids, split by tier (engine/holderIds.ts): it needs the town
+    migrateHolderIds(saved, parcels);
     set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [] });
     // THE BRANCH NOT TAKEN. Rewind points later than the month just loaded
     // belong to a run that no longer exists; the next game-over card must not
@@ -2848,6 +2851,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         manifest: built.manifest as DataManifest,
         city: built,
       });
+      migrateHolderIds(saved, parcels);   // an older save's register ids (engine/holderIds.ts)
       set({ game: saved, phase: "playing", building: null, yearReviewY: null });
     } catch (e) {
       set({ phase: "menu", building: null });

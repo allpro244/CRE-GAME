@@ -202,5 +202,5 @@ pub fn scheme_upkeep(e: &Econ, as_built: &ParcelRecord, stab_noi: f64, month: f6
     let (lease_cap, cx) = super::dealview::upkeep_of(&rec, e, "good", None, month, false);
     let (prem, g) = super::dealview::loc_risk_premium(e, &rec, k);
     let spread = rec.product.as_deref().and_then(|p| T::get(T::PRODUCT_CAP_SPREAD, p)).unwrap_or(0.0);
-    (if stab_noi > 0.0 { min(1.0, lease_cap / stab_noi) } else { 0.0 }, cx + spread / 100.0 + prem / 100.0, g, cx)
+    (if stab_noi > 0.0 { min(1.0, (lease_cap + cx) / stab_noi) } else { 0.0 }, spread / 100.0 + prem / 100.0, g, cx)
 }

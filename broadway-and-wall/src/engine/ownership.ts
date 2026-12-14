@@ -284,7 +284,7 @@ export function holderReserve(uses12: number, noi12: number, needs12 = 0): numbe
  * WHAT KEEPING A PRIVATE OWNER'S BUILDING COSTS (step 8 8.16, design D16):
  * the same reading every buyer on the street deducts (propmarket.ts upkeepOf)
  * — the re-letting capital its leases need, $/yr, and the capital plan that
- * holds the line, a share of value a year — so a holder's cash flow and a
+ * holds the line, $/yr on its replacement cost — so a holder's cash flow and a
  * firm's underwriting of the same building cannot disagree [D]. It replaced
  * HOLDER_CARE, a kind's leasing and capital "effort" and a kind's admin
  * dollars [K]. Dirt carries neither: no roof on a vacant lot, no space in it
@@ -293,8 +293,9 @@ export function holderReserve(uses12: number, noi12: number, needs12 = 0): numbe
 export interface DeedUpkeep { leasing: number; capex: number }
 export function deedUpkeep(s: GameState, rec: ParcelRecord, v: number, dirt: boolean, grade: Condition): DeedUpkeep {
   if (dirt) return { leasing: 0, capex: 0 };
+  void v;   // the plan is on the plant, not the value (upkeepOf)
   const u = upkeepOf(rec, s.econ, grade, undefined, s.month);
-  return { leasing: u.leaseCap, capex: u.cx * v };
+  return { leasing: u.leaseCap, capex: u.cx };
 }
 
 /**

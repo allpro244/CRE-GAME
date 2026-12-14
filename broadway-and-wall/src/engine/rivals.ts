@@ -52,7 +52,7 @@ import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, lan
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, rivalScaleMult, scoreOf, type Band } from "./reputation";
-import { openingBuilders, cityCoverage, cityInfillCap, devMix, dominantOf, MAX_FLOORS_BY_USE, underwriteDevelopment, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch, siteRisk } from "./dev";
+import { replacementCost, openingBuilders, cityCoverage, cityInfillCap, devMix, dominantOf, MAX_FLOORS_BY_USE, underwriteDevelopment, noteRecordPlan, ownerRedevelopment, openConstructionDesks, planReuseAt, reuseZoneBar, projectedDevIrr, equityStretch, siteRisk } from "./dev";
 import { CONSTRUCTION_LENDER, cashInterestMonthly, chargeLenderLoss, creditLenderRecovery, lenderByName, lenderPressure, reoAsk } from "./lenders";
 import { streetRefiProceeds, stabViewFor, streetInputs, noteResolved } from "./debt";
 import { LOC_LTV } from "./credit";
@@ -3342,7 +3342,7 @@ export function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival
     if (!rec || rec.class === "land" || !rec.bldgArea) continue;
     const v = Math.max(0, markAsset(s, r, rec).v);
     const w = condWear(rec, s.month);
-    bill += capPlanBillMo(v, w, fund.mult);
+    bill += capPlanBillMo(replacementCost(rec, s.econ), w, fund.mult);
     wV += v; wear += v * w; ceil += v * condCeiling(rec, s.month);
   }
   if (wV > 0) {

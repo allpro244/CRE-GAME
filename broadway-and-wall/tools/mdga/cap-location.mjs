@@ -8,6 +8,7 @@
 //   g, prem the band's growth and risk premium (locRiskPremium)
 //   rent    the median face rent $/sf (apprRentPsfYr, the class's own use)
 //   cap     the appraiser's cap (capRateFor) at standard condition
+//   value/repl  value against the cost to build it again (dev.ts replacementCost)
 //
 //   pnpm engine && node tools/mdga/cap-location.mjs        SEED=7919 YEARS=10,20
 import { dirname, join } from "node:path";
@@ -42,19 +43,20 @@ for (let m = 1; m <= last; m++) {
       const { cx } = E.upkeepOf(r, e, "standard", undefined, m, true);
       const lr = E.locRiskPremium(e, r, k);
       const rent = E.apprRentPsfYr(r, e, "standard", k === "multifamily" ? "multifamily" : k);
-      rows.push({ loc, ls: val > 0 ? land / val : NaN, cx, g: lr.g, prem: lr.prem, rent, cap: E.capRateFor(r, e, "standard") });
+      const rc = E.replacementCost(r, e);
+      rows.push({ loc, vrc: rc > 0 ? val / rc : NaN, ls: val > 0 ? land / val : NaN, cx, g: lr.g, prem: lr.prem, rent, cap: E.capRateFor(r, e, "standard") });
     }
     if (!rows.length) continue;
     const locs = rows.map((x) => x.loc).sort((a, b) => a - b);
     const cut = [0.2, 0.4, 0.6, 0.8].map((p) => locs[Math.floor(p * (locs.length - 1))]);
     const qOf = (l) => cut.filter((c) => l > c).length;
     console.log(`${k}  (fit loc/qual/spec ${e.capFit?.[k]?.map((x) => x.toFixed(3)).join(" / ") ?? "none"})`);
-    console.log("  quintile  loc     n  print cap (n)  less lp   land share  cx %val  band g %  prem pts  rent $/sf  appraiser cap");
+    console.log("  quintile  loc     n  print cap (n)  less lp   land share  cx %val  band g %  prem pts  rent $/sf  appraiser cap  value/repl");
     for (let qi = 0; qi < 5; qi++) {
       const rr = rows.filter((x) => qOf(x.loc) === qi);
       const pp = tape.filter((p) => p.k === k && p.kind !== "s" && qOf(p.x[0]) === qi);
       console.log(`  ${qi + 1}         ${f(med(rr.map((x) => x.loc)))}  ${String(rr.length).padStart(4)}  ${f(med(pp.map((p) => p.c)))} (${pp.length})`.padEnd(48) +
-        `${f(med(pp.map((p) => p.c - (p.lp ?? 0))))}    ${f(med(rr.map((x) => x.ls)))}       ${f(100 * med(rr.map((x) => x.cx)))}    ${f(100 * med(rr.map((x) => x.g)))}     ${f(med(rr.map((x) => x.prem)))}      ${f(med(rr.map((x) => x.rent)), 1)}      ${f(med(rr.map((x) => x.cap)))}`);
+        `${f(med(pp.map((p) => p.c - (p.lp ?? 0))))}    ${f(med(rr.map((x) => x.ls)))}       ${f(100 * med(rr.map((x) => x.cx)))}    ${f(100 * med(rr.map((x) => x.g)))}     ${f(med(rr.map((x) => x.prem)))}      ${f(med(rr.map((x) => x.rent)), 1)}      ${f(med(rr.map((x) => x.cap)))}         ${f(med(rr.map((x) => x.vrc)))}`);
     }
   }
 }

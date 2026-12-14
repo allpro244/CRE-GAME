@@ -1416,6 +1416,70 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     TypeScript reads the land through `LAND_CTX` and the conveyed value through `withConveyedMemo`. Both
     are pure, so a whole-month port may hold one `Town` for the firms' turn.
 
+- **The firm's payout after its balloons** (step `rivalPayout`, a mover; `payout.rs`). rivals.ts
+  `rivalPayoutMonth` covers three things: an empty book's debt settled (`settleEmptyBook`), the LPs'
+  annual review of a fund's pace (`lpWouldEndPace`), and the surplus. The surplus is paid down to the
+  leverage target, then paid out as the firm's money sends it: a REIT's 90%, open-end, pension and
+  syndicator income, a closed-end fund after its period. It returns the book's leverage after the payout.
+  - The block was pulled out of tickRivals into `rivalPayoutMonth` as it was. `tools/perf-identical.mjs`
+    hashes 13 states of seed 550991 identical before and after.
+  - The step runs each living firm's money, office, balloons and `pruneExtensions` first, as tickRivals
+    does. bidder.rs `lp_would_end_pace` is now public.
+  - The PREP brings quarter ends, funds at their LPs' review ahead of and behind pace, every kind of
+    money, surpluses over the leverage target, empty books still owing, and recent distributions.
+  - 56 replays match on two seeds over six months (31 s). Three months of one seed's copies cover 26
+    payouts, 32 paydowns and 2 investment periods ended by the LPs.
+
+- **A firm in arrears** (step `rivalStress`, a mover; `stress.rs`). rivals.ts `rivalStressMonth`, the end
+  of a firm's month. An overdrawn account draws the line, and the month's payments are marked. Then the
+  arrears clock, a capital call, a sale to raise cash (`marketAssetToRaise`) or a short sale over the
+  whole book, the keys handed back (`deedInLieu`'s squeeze, a foreclosure with a surplus included), and
+  the failure (`chargeSponsorFailure`: the creditors paid from the forced sales and the account, recourse
+  pro rata, each desk charged its share). An empty book's clock runs, and a vehicle at its end winds up
+  (`vehicleOver`).
+  - Pulled out of tickRivals into `rivalStressMonth` as it was. With `rivalPayoutMonth`,
+    `tools/perf-identical.mjs` hashes 13 states of seeds 550991 and 12007 identical before and after.
+  - firmend.rs `Month` now carries the month's service by row and each deed's mark, for `markPayments`.
+  - The PREP puts firms behind at the months the clock lists, hands back and fails. It covers overdrafts
+    small and large, callable money, lines drawn, jobs carrying debt, and empty books on a spent vehicle
+    or a year idle.
+  - Three months of one seed's copies cover 12 failures, 8 wind-ups, 4 hand-backs, 12 duress or short
+    listings, and 64 firms caught up.
+
+- **A failed firm's month** (step `deadFirms`, a mover; `deadfirm.rs`). rivals.ts `deadFirmMonth`:
+  firmRecord.ts `deadRecordMonth`, the epilogue, `settleEstate` (lenders.ts `creditLenderRecovery`, ported
+  locally because lenders.rs is another session's file), and the receiver's releases. Each desk sells its
+  share of the book over its REO window, the dearest to carry first.
+  - Pulled out of tickRivals into `deadFirmMonth` as it was (perf-identical, as above).
+  - A listing's numbers are set after the listing is built, so a NaN stays JSON's null as in TypeScript.
+    `json!` drops them.
+  - TRAP (sorting): `(a, b) => a.y - b.y || (a.bbl < b.bbl ? -1 : 1)` is not a consistent comparator
+    when a yield is NaN (a deed with NaN income on a jittered town). The order then depends on V8's
+    algorithm. `firmops::js_sort_by` is V8's sort for arrays under 64 (one counted run, then binary
+    insertion) and a stable sort above that. It is exact for any comparator under 64, and for a
+    consistent one at any length. A replay found it (seed 550991, month 4, fuzz 1).
+
+- **A firm's asset management** (step `assetManagement`, a mover; `assetmgmt.rs`). rivals.ts
+  `tickAssetManagement`, the first thing a living firm does in its month:
+  - its book's occupancy against the market's (value.ts `occupancy` with the street's rolls taken out
+    and put back);
+  - its asset managers' reach (`leaseW`);
+  - a listing exclusive on space that has sat (leasing.ts `exclusivePays`, `exclusiveGainM`);
+  - the largest tenant lost this month (history.ts `noteTenantMove`, the news);
+  - the capital plan's cheque on the line where the account is short (`lineDrawFor`), and the
+    plant's wear;
+  - finished repositionings, and each repositioned deed's grade.
+  The capex goes through the OPEX side channel. The step returns each firm's take, and the replay
+  compares it.
+  - rivals.ts exports `tickAssetManagement` for the harness. Nothing else changes.
+  - Wiring for the month in Rust: `rivalbook::rival_money` still passes 0 capex and leasing. It must
+    take the firm's `take_rival_opex` once asset management and the street's month run before it.
+  - FINDING (TypeScript, kept exactly, not fixed): `exclusivePays` is never true on the street.
+    `exclusiveGainM` peaks under one month of letting (0.87-0.95 at age 0, about 0 from age 12). The
+    fee it must beat is (6% - 4%) of the term: 1.44 months on industrial, 1.68 on retail, 1.92 on
+    office. So a street roll never takes a listing exclusive, and `roll.broker` is only ever cleared.
+    LEASING_BROKER_PLAN.md is the place to decide whether that is the intent.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

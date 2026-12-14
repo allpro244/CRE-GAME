@@ -211,3 +211,34 @@ pub fn reo_term(s: &GameState, lender: &str) -> f64 {
 pub const LISTING_TERM: f64 = LISTING_TERM_M;
 #[allow(dead_code)]
 fn _t() -> f64 { T::BUY_CLOSING }
+
+/// `Array.prototype.sort(cmp)` as V8 runs it, where `cmp` returns a JavaScript number. Under 64 elements V8's
+/// TimSort is one run counted from the start (reversed if strictly descending) and a binary insertion sort of
+/// the rest, so a comparator that is not consistent (a NaN difference falling through to a tie-break) orders as
+/// it does in JavaScript. From 64 up this is a stable sort, which matches V8 only for a consistent comparator.
+pub fn js_sort_by<T>(xs: &mut [T], cmp: impl Fn(&T, &T) -> f64) {
+    let n = xs.len();
+    if n < 2 { return; }
+    if n >= 64 {
+        xs.sort_by(|a, b| { let o = cmp(a, b); if o < 0.0 { std::cmp::Ordering::Less } else if o > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
+        return;
+    }
+    // CountAndMakeRun
+    let mut run = 2;
+    let desc = cmp(&xs[1], &xs[0]) < 0.0;
+    while run < n {
+        let o = cmp(&xs[run], &xs[run - 1]);
+        if desc { if o >= 0.0 { break; } } else if o < 0.0 { break; }
+        run += 1;
+    }
+    if desc { xs[..run].reverse(); }
+    // BinaryInsertionSort(low = 0, start = run, high = n)
+    for start in run..n {
+        let (mut left, mut right) = (0, start);
+        while left < right {
+            let mid = left + ((right - left) >> 1);
+            if cmp(&xs[start], &xs[mid]) < 0.0 { right = mid; } else { left = mid + 1; }
+        }
+        xs[left..=start].rotate_right(1);
+    }
+}

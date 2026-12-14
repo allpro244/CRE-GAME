@@ -79,7 +79,10 @@ pub fn foreclosure_sale(s: &GameState, lp: &value::LandPx, recs: super::room::Re
 }
 
 fn listing(bbl: &str, ask: f64, month: f64, expires: f64) -> Listing {
-    serde_json::from_value(serde_json::json!({ "bbl": bbl, "ask": ask, "listedM": month, "expiresM": expires })).expect("a listing")
+    let mut li: Listing = serde_json::from_value(serde_json::json!({ "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0 })).expect("a listing");
+    // set as numbers: a NaN is JSON's null, which the listing keeps as TypeScript does
+    li.ask = JsNum(ask); li.listedM = JsNum(month); li.expiresM = JsNum(expires);
+    li
 }
 
 /// rivals.ts listUnderDuress: one named building put on the tape at a motivated seller's price, or rung to you first.

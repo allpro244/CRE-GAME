@@ -87,6 +87,8 @@ const ALL = {
     E.tickStreetRolls(s, parcels);
     return (s.rivals ?? []).map((r) => E.takeRivalOpex(r));
   },
+  // households.ts tickHouseholdRegister, on a state whose register is seeded
+  tickHouseholdRegister: (s) => { if (s.households) E.tickHouseholdRegister(s, parcels); },
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
   noteStreetSubjectRents: (s) => {
     const owned = new Set();
@@ -1605,6 +1607,27 @@ const PREP = {
       if (a.t.length) b.t.push(a.t.splice(Math.floor(rand() * a.t.length), 1)[0]);
     }
   },
+  // the households' month: leases ending today, households behind on the rent or the mortgage, children of an age to
+  // leave home, the old; the jobs market's first placing (no firms' heads remembered), the region's homes unread
+  tickHouseholdRegister: (x) => {
+    const r = x.households;
+    if (!r?.a) return;
+    const a = r.a, m = x.month;
+    for (let i = 0; i < r.n; i++) {
+      const u = rand();
+      if (u < 0.06) a.leaseEnd[i] = m;
+      else if (u < 0.08) { a.owed[i] = 3 * a.rent[i] + 100; a.arrears[i] = 3; }
+      else if (u < 0.09) { a.owed[i] = 1e6; a.arrears[i] = 9; }
+      else if (u < 0.11) { a.oAge[i] = 18 + Math.floor(rand() * 20); if (a.adults[i] < 2) a.adults[i] = 2; }
+      else if (u < 0.12) { a.kids[i] = 2; a.kOld[i] = 18; a.kYoung[i] = 14; }
+      else if (u < 0.13) a.age[i] = 70 + Math.floor(rand() * 40);
+      else if (u < 0.14) { a.sav[i] = -a.sav[i]; a.debt[i] = 5e4; }
+    }
+    if (rand() < 0.15) delete r.firmHc;
+    if (rand() < 0.2) delete r.mk;
+    if (rand() < 0.2) delete r.ownMu;
+    if (rand() < 0.3) r.resale = 50 + rand() * 500;
+  },
   // the street's month: leases ending today, firms out of cash, outgrown, on their anniversary, holding over to today,
   // in talks at the player's, tired of looking or come from the player's buildings; owners under water; exclusives
   tickStreetRolls: (x) => {
@@ -2559,6 +2582,13 @@ const [SHARD_I, SHARD_N] = arg("--shard", "0/1").split("/").map(Number);
 if (!(SHARD_N >= 1 && SHARD_I >= 0 && SHARD_I < SHARD_N)) { console.error(`rs-step: --shard ${arg("--shard")} is not i/n with 0 <= i < n`); process.exit(1); }
 const STEPS = arg("--steps", Object.keys(ALL).join(",")).split(",").filter((k) => !SKIP.has(k)).filter((_, j) => j % SHARD_N === SHARD_I);
 const FUZZ = Number(arg("--fuzz", 8));
+/**
+ * The scalars of s.econ a step keeps at the game's own values when the rest are jittered. The households'
+ * month draws movers by how pay here buys against the nation's (households.ts hereRel, cubed): a pay or
+ * price index scaled toward zero makes that ratio hundreds, and both engines then build a register of
+ * millions and run out of memory. The ratio's inputs stay real; everything else the step reads is jittered.
+ */
+const REAL = { tickHouseholdRegister: ["wageIdx", "natWageIdx", "cpi", "natCpi", "priceLevel", "fiscalRel", "bsMigPull", "population"] };
 let lcg = 0x2545f491;
 const rand = () => ((lcg = (Math.imul(lcg, 1664525) + 1013904223) >>> 0) / 4294967296);
 /** Scales every number held directly on `o` (an object or an array) and on what is `depth` levels under it. */
@@ -2675,6 +2705,8 @@ for (const seed of SEEDS) {
       const t0 = performance.now();
       let text1 = text;
       if (f > 0 && PREP[step] && f % 2 === 1) { const x = JSON.parse(text); PREP[step](x); text1 = JSON.stringify(x); }
+      // inputs a step reads at their real values (a jittered one builds a world no engine can hold, below)
+      if (f > 0 && REAL[step]) { const x = JSON.parse(text1), b = JSON.parse(base); for (const k of REAL[step]) { if (k in b.econ) x.econ[k] = b.econ[k]; else delete x.econ[k]; } text1 = JSON.stringify(x); }
       const ts = JSON.parse(text1, reviver);
       let ret;
       // a jittered state the TypeScript refuses (sfc.transfer throws on a non-finite amount) is not a replay

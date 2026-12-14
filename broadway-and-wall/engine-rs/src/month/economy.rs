@@ -389,7 +389,7 @@ fn ring(F: &mut FirmColumns, k: usize) -> &mut TypedArray {
     }
 }
 /// A Map keyed by a number (SameValueZero): -0 is 0.
-fn num_key(x: f64) -> u64 { if x == 0.0 { 0 } else { x.to_bits() } }
+pub(super) fn num_key(x: f64) -> u64 { if x == 0.0 { 0 } else { x.to_bits() } }
 
 /// linkFlows: what each named link carried this month.
 fn link_flows(E: &mut EconomyState) {
@@ -854,7 +854,7 @@ fn tick_economy_on(s: &GameState, E: &mut EconomyState, hm: &HouseholdMoney) {
 
 // ---------------------------------------------------------------- what the engine reads (step 2)
 /// firmNames: each named firm's name by its id (later entries win, as a Map's set).
-fn firm_names(s: &GameState) -> HashMap<u64, String> {
+pub(super) fn firm_names(s: &GameState) -> HashMap<u64, String> {
     let mut out = HashMap::new();
     if let Some(rolls) = s.econ.streetRolls.as_ref() {
         for (_, r) in &rolls.0 { for t in &r.t { if let Some(f) = t.fid { out.insert(num_key(f.0), t.name.clone()); } } }

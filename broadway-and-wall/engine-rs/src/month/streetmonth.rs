@@ -171,7 +171,7 @@ fn note_tenant_move(s: &mut GameState, sf: f64, who: &str, bbl: &str, to: &str) 
 }
 
 // ------------------------------------------------------------------ why
-fn why_firm_loss(s: &GameState, fid: f64) -> Option<f64> {
+pub(super) fn why_firm_loss(s: &GameState, fid: f64) -> Option<f64> {
     let v = s.economy.as_ref()?.lkLoss.as_ref()?.get(&number_to_string(fid))?;
     if v.m.0 >= s.month.0 - 24.0 && v.share.0 >= 0.05 { Some(v.id.0) } else { None }
 }

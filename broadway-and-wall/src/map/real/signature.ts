@@ -4,7 +4,7 @@
  * Most towers in town draw a massing from their period's ordinary repertoire
  * (RealCity.massing: slab, podium, tiers, taper, twins...). A city's skyline
  * is not read from those, though: it is read from the handful of towers that
- * are a SHAPE — the bullet, the pyramid, the needle on a Y, the twin spires
+ * are a SHAPE — the bullet, the shard, the helix, the twin spires
  * with a bridge between them. This file is the catalogue of those shapes and
  * the plan geometry they are built from; RealCity.signatureTower builds them.
  *
@@ -24,8 +24,8 @@ import { MORE_FORMS_B } from "./signature-more-b";
 export * from "./signature-plans";
 
 export type BaseSignatureKey =
-  | "cathedral" | "sunburst" | "obelisk" | "pyramid" | "halo" | "telescope" | "prisms" | "crystal" | "gate"
-  | "petronas" | "needle" | "bullet" | "torso" | "shard" | "helix" | "walkie" | "jenga" | "pencil";
+  | "cathedral" | "sunburst" | "halo" | "telescope" | "prisms" | "crystal" | "gate"
+  | "petronas" | "bullet" | "torso" | "shard" | "helix" | "walkie" | "jenga" | "pencil";
 
 /** A form's key: one of the originals, or a later form's (signature-more-*.ts). */
 export type SignatureKey = BaseSignatureKey | (string & {});
@@ -53,15 +53,12 @@ const FLOOR = 3.6;
 export const SIGNATURE_FORMS: SignatureForm[] = [
   { key: "cathedral", name: "Gothic cathedral", blurb: "A terra-cotta shaft of pinnacles under a steep copper pyramid", from: 1905, until: 1935, minFloors: 25, fams: ["terracotta", "stone"] },
   { key: "sunburst", name: "Deco spire", blurb: "Setbacks, a crown of stacked rings and pinnacles, a steel needle", from: 1926, until: 1948, minFloors: 30, fams: ["deco", "decobrick", "stone"] },
-  { key: "obelisk", name: "Obelisk", blurb: "A tapering square shaft ending in a pyramidion", from: 1925, minFloors: 25, fams: ["stone", "pomo", "blackglass", "deco"] },
-  { key: "pyramid", name: "Pyramid", blurb: "Four faces leaning in to a point, a beacon on top", from: 1970, minFloors: 25, fams: ["precast", "silverglass", "glass"] },
   { key: "halo", name: "Halo crown", blurb: "A glass drum ringed by a crown of blades", from: 1975, minFloors: 25, fams: ["blueglass", "greenglass", "glass", "silverglass"] },
   { key: "telescope", name: "Telescope", blurb: "Elliptical tiers that step in like a lipstick case", from: 1982, minFloors: 22, fams: ["pomo", "stone", "bronze"] },
   { key: "prisms", name: "Prisms", blurb: "A square split into four triangular shafts of different heights, each topped by a slope", from: 1985, minFloors: 30, fams: ["silverglass", "glass", "blueglass"] },
   { key: "crystal", name: "Crystal", blurb: "A faceted hexagon whose corners turn as it rises, ending in a sloped crystal", from: 1985, minFloors: 25, fams: ["silverglass", "blueglass", "glass"] },
   { key: "gate", name: "Gateway", blurb: "Two slabs joined across the top by a sky-lobby bridge", from: 1988, minFloors: 25, long: 1.45, fams: ["glass", "blueglass", "silverglass", "precast"] },
   { key: "petronas", name: "Twin spires", blurb: "Two star-plan towers stepping to pinnacles, a skybridge between", from: 1993, minFloors: 35, long: 1.5, fams: ["silverglass", "glass", "fins"] },
-  { key: "needle", name: "Needle", blurb: "A Y-plan tower whose wings step back in a spiral to a spire", from: 2000, minFloors: 40, fams: ["silverglass", "glass", "blueglass"] },
   { key: "bullet", name: "Bullet", blurb: "A round diagrid tower that swells, then closes to a dome", from: 2000, minFloors: 28, fams: ["diagrid", "greenglass", "blueglass"] },
   { key: "torso", name: "Turning stack", blurb: "Stacked blocks, each turned on the one below, a quarter-turn top to bottom", from: 2002, minFloors: 30, fams: ["silverglass", "precast", "glass"] },
   { key: "shard", name: "Shard", blurb: "Glass facets leaning in at different rates, splintering open at the top", from: 2005, minFloors: 35, fams: ["silverglass", "glass", "blueglass"] },

@@ -1,6 +1,6 @@
 // LATER LANDMARK FORMS, BOOK B: the post-1990 skyline's shapes after the
-// eighteen originals — the sail, the leaning pair, the loop, the skypark, the
-// vertical forest and the rest. Each describes itself in the FormKit
+// originals — the sail, the wave, the skypark, the vertical forest and the
+// rest. Each describes itself in the FormKit
 // (signature.ts) in the lot's local frame: u along the long side, v across,
 // metres, z up. Every vol and every logged loft section must stand inside the
 // lot; RealCity retries the form smaller, then drops it.
@@ -86,24 +86,6 @@ export const MORE_FORMS_B: MoreForm[] = [
     },
   },
   {
-    form: { key: "leaning", name: "Leaning pair", blurb: "Two square towers leaning toward each other across the lot", from: 1994, minFloors: 25, long: 1.6, fams: ["blackglass", "silverglass", "glass"] },
-    build(k) {
-      // two towers each leaning in toward the other over the open middle of
-      // the lot, their tops a street apart: Madrid's Puerta de Europa (1996),
-      // fifteen degrees off plumb on counterweighted cores
-      const { A, B, H } = k;
-      const s = Math.min(B * 0.85, A * 0.19), sv = Math.min(B * 0.88, s * 1.25);
-      const u0 = A * 0.96 - s;
-      const d = Math.max(0, Math.min(H * 0.27, u0 - 2 * s - 2));
-      for (const sg of [-1, 1]) {
-        k.loft([{ r: rect(s, sv, sg * u0), z: 0 }, { r: rect(s, sv, sg * (u0 - d)), z: H }], true);
-        // a dark plant floor under the roof, and a helipad on one
-        k.loft([{ r: rect(s * 0.92, sv * 0.92, sg * (u0 - d)), z: H }, { r: rect(s * 0.92, sv * 0.92, sg * (u0 - d)), z: H + k.fh }], true, "blackglass");
-      }
-      k.inst("helipad", k.turnDir * (u0 - d), 0, H + k.fh, Math.min(1, s / 9));
-    },
-  },
-  {
     form: { key: "wave", name: "Wave", blurb: "A glass slab wrapped in white balconies that ripple floor by floor like a landscape", from: 2008, minFloors: 40, fams: ["blueglass", "glass", "greenglass"] },
     build(k) {
       // a plain glass slab whose balconies run out to a different line on
@@ -133,27 +115,6 @@ export const MORE_FORMS_B: MoreForm[] = [
         });
         k.loft([{ r, z: z - 0.35 }, { r, z }], true, k.fam, SLAB);
       }
-    },
-  },
-  {
-    form: { key: "loop", name: "Loop", blurb: "Two leaning towers joined by an L-shaped base and an L cantilevered across the top", from: 2008, minFloors: 40, long: 1.5, fams: ["diagrid", "blackglass", "silverglass"] },
-    build(k) {
-      // two towers leaning in toward each other, standing in opposite halves
-      // of the lot, joined at the foot by an L of studios and across the top
-      // by an L that cantilevers out into the air: a continuous loop of
-      // floors, Koolhaas's CCTV headquarters (Beijing, 2008)
-      const { A, B, H } = k;
-      const su = Math.min(A * 0.2, B * 0.62), bv = B * 0.92;
-      const ub = A * 0.94 - su, d = Math.max(0, Math.min(H * 0.1, (ub - su) * 0.5));
-      const ut = ub - d, zB = H * 0.2, zT = H * 0.76;
-      const P = (r: P2[]) => (k.turnDir > 0 ? r : flipV(r));
-      // the base L: tower two's half run the length of the lot, and tower one's foot
-      k.vol(P([[-ub - su, -bv], [-ub + su, -bv], [-ub + su, 0], [ub + su, 0], [ub + su, bv], [-ub - su, bv]]), 0, zB, true);
-      // the two leaning towers, each in its own half
-      k.loft([{ r: P(rect(su, bv / 2, -ub, -bv / 2)), z: zB }, { r: P(rect(su, bv / 2, -ut, -bv / 2)), z: zT }], false);
-      k.loft([{ r: P(rect(su, bv / 2, ub, bv / 2)), z: zB }, { r: P(rect(su, bv / 2, ut, bv / 2)), z: zT }], false);
-      // the top L, cantilevered: tower one's half run across to tower two
-      k.bridge(P([[-ut - su, -bv], [ut + su, -bv], [ut + su, bv], [ut - su, bv], [ut - su, 0], [-ut - su, 0]]), zT, H);
     },
   },
   {
@@ -430,34 +391,6 @@ export const MORE_FORMS_B: MoreForm[] = [
           }
         }
       }
-    },
-  },
-  {
-    form: { key: "ribbonlink", name: "Ribbon link", blurb: "Two towers of different heights joined by a skybridge that climbs between them", from: 2011, minFloors: 35, long: 1.6, fams: ["silverglass", "glass", "blueglass"] },
-    build(k) {
-      // a tall tower and a shorter one, and between them a ribbon of sky
-      // lobbies that climbs from the low roof to the tall one's flank — the
-      // linked pair of the 2010s (Holl's Linked Hybrid strung its bridges
-      // between towers of different heights)
-      const { A, B, H, fh } = k;
-      const dir = k.turnDir, U = (r: P2[]) => (dir > 0 ? r : flipU(r));
-      const s = Math.min(A * 0.25, B * 0.9), sv = B * 0.88, u1 = -(A * 0.95 - s), u2 = A * 0.95 - s;
-      const H2 = H * (0.6 + 0.1 * k.h(0x8b1));
-      k.vol(U(chamfered(s, sv, s * 0.2).map(([u, v]) => [u + u1, v] as P2)), 0, H, true, true);
-      k.vol(U(rect(s, sv, u2)), 0, H2, true, true);
-      k.mast(H, H * 0.07, 0.5, dir * u1, 0);
-      // the ribbon: a sheared prism rising from inside the low tower to the tall one's flank
-      const rh = Math.max(5, fh * 2), us = u2 - s + 0.6, ue = u1 + s - 0.6;
-      const zs = H2 - rh, ze = H * 0.84, bv = sv * 0.5;
-      const secs: { r: P2[]; z: number }[] = [];
-      for (let i = 0; i <= 8; i++) {
-        const t = i / 8, e = t * 0.55 + 0.45 * t * t;
-        const slope = (ze - zs) * (0.55 + 0.9 * t) / (us - ue);
-        const wu = Math.min((us - ue) * 0.4, rh / Math.max(0.2, slope));
-        const uc = lerp(us, ue, t);
-        secs.push({ z: lerp(zs, ze, e), r: U(rect(wu / 2, bv, uc)) });
-      }
-      k.loft(secs, true);
     },
   },
 ];

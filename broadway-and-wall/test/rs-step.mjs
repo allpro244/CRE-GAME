@@ -100,6 +100,24 @@ const ALL = {
     }
     E.withdrawDeadLetters(s, parcels, s.month);
   },
+  // leasing.ts respondLOI on every live letter: accept, pass, or one of six counters (none, +3% with no free rent,
+  // best and final at +10%, +15% and half the TI with the answer due, a longer term and a steeper bump, a cheaper
+  // shorter lease with more free rent and the answer due); the whole state is compared
+  respondAll: (s) => {
+    for (const id of (s.lois ?? []).map((l) => l.id)) {
+      const l = s.lois.find((o) => o.id === id);
+      if (!l || l.kind === "prelease") continue;
+      const k = id % 9;
+      const c = k === 4 ? { rentPsf: l.rentPsf * 1.03, freeM: 0 }
+        : k === 5 ? { rentPsf: l.rentPsf * 1.10, bestFinal: true }
+        : k === 6 ? { rentPsf: l.rentPsf * 1.15, tiPsf: l.tiPsf * 0.5, due: true }
+        : k === 7 ? { termM: l.termM + 24, bumpPct: 3.5 }
+        : k === 8 ? { rentPsf: l.rentPsf * 0.98, termM: l.termM - 12, freeM: l.freeM + 2, due: true }
+        : undefined;
+      const r = E.respondLOI(s, parcels, id, k < 2 ? "accept" : k === 2 ? "pass" : "counter", false, c);
+      if (r.s !== s) { for (const key of Object.keys(s)) if (!(key in r.s)) delete s[key]; Object.assign(s, r.s); }
+    }
+  },
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
   noteStreetSubjectRents: (s) => {
     const owned = new Set();
@@ -1863,6 +1881,33 @@ const PREP = {
         }
       }
     }
+  },
+  // signAll's letters, some already countered (touring, final, or due with the terms held), with a reservation
+  // over or under the terms, a runner-up with or without the space, tours of two or three, short cash, a building
+  // ground-leased out
+  respondAll: (x) => {
+    PREP.signAll(x);
+    const m = x.month;
+    const vacRolls = Object.entries(x.econ.streetRolls ?? {}).filter(([b, r]) => r.vac && !x.holdings?.[b]).map(([b]) => b);
+    const anyRolls = Object.keys(x.econ.streetRolls ?? {});
+    for (const l of x.lois ?? []) {
+      if (rand() < 0.7) l.resNE = +(l.rentPsf * (0.6 + rand() * 0.8)).toFixed(4);
+      if (rand() < 0.5) {
+        const pool = rand() < 0.7 ? vacRolls : anyRolls;
+        if (pool.length) l.altBbl = pool[Math.floor(rand() * pool.length)];
+        l.patienceM = Math.floor(rand() * 14);
+      }
+      if (rand() < 0.4) l.tourId = 1 + Math.floor(rand() * 3);
+      const u = rand();
+      if (u < 0.08) { l.countered = true; l.awaitM = m + 1; }
+      else if (u < 0.16) l.countered = true;
+      else if (u < 0.22) l.stage = "countered";
+      if (rand() < 0.2) { l.openRentPsf = l.rentPsf * 0.95; l.openTiPsf = l.tiPsf + 5; l.openFreeM = l.freeM; l.openBumpPct = 2.5; l.openTermM = l.termM - 12; }
+    }
+    const u = rand();
+    if (u < 0.3) x.cash = 5e4 * rand();
+    else if (u < 0.5) { x.cash = 1e3; x.loc.balance += 2e8 * rand(); }
+    for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.04) h.groundLeased = true;
   },
   leaseReadsAll: (x) => {
     PREP.tenantMarketAll(x);

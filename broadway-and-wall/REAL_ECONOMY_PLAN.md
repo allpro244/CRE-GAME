@@ -943,6 +943,19 @@ These are allowed as initial conditions only, and each must have a half-life.
 
 ---
 
+### 8.6 Jobless households leaving the region: a choice, not a roll (open, 2026-12-14)
+
+`households.ts` LEAVE_JOBLESS_M: a household with nobody in work leaves at
+about 5% a year (CPS interstate migration, the jobless at twice the rate),
+by a roll each month. FLATS_SEARCH_PLAN.md step 3 meant to replace it with
+the household's own money, and that alone is wrong. Read as savings,
+insurance and the card against the expected months to a job here, it sends
+most low-income jobless households away in their first month. In life they
+double up, draw on SNAP and the card, and stay. The replacement is a choice
+between staying, doubling up here, and moving to where work is likelier
+(the town's measured job-finding rate against the nation's), with each
+household's own attachment to the place as a taste. Each needs its source.
+
 ## What is real already, and must not be "fixed"
 
 From the same audit. A change that breaks any of these is a regression.

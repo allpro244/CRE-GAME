@@ -782,6 +782,36 @@ Seed 0 now tracks pay. Seed 1 still dips in year 8. Income sorting holds
 (building score 52.7 → 64.1 bottom to top fifth, seed 0). Rust replays
 28/28 and 45/45.
 
+### Step 3d: breaking a lease costs the rent to its end, at most two months (2026-12-14)
+
+An island renter that leaves its flat before its lease ends now pays to
+break it. That covers a household leaving the region (`MOVE_RENT_M`) and a
+jobless household leaving town. It owes the rent to the lease's end, at
+most `BREAK_FEE_M` = 2 months (the common US early-termination fee, and the
+landlord's duty to re-let). It pays from its savings what it has; the rest
+goes unpaid. In a block of the player's the fee is rent through the books:
+cash and a `noi` line on the deed, settled with a fund or syndicate as rent
+is. Measured: 24 months, 7 player blocks, 19 breaks, $35k. Conserve passes
+(720 months). Rust replays 28/28 and 45/45.
+
+A household that moves in with a partner still leaves its flat without the
+fee. That merge runs where the month's books are not at hand, and it is a
+small flow.
+
+### Step 3c: the jobless roll — kept for now, and why
+
+`LEAVE_JOBLESS_M` (jobless households leave the region at about 5% a year,
+CPS) is still a roll. Replacing it with "leave when the money runs out" was
+tried on paper and refused. With savings, insurance and the card as the
+runway against the expected months to a job here, most low-income jobless
+households would leave in their first month, far above the measured rate.
+In life they double up with family, draw on SNAP and the card, and stay.
+The real replacement is a choice between three things: staying, doubling up
+here, and moving to where work is likelier, with each household's own
+attachment to the place. That is a migration model in the labour market
+core (REAL_ECONOMY_PLAN.md), not the flats, and it is recorded there as
+open.
+
 ## The final order (plan of record, 2026-12-14)
 
 Every point the owner and this file agreed on, by PR. Each engine PR also

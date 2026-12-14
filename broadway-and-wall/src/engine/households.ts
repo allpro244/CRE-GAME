@@ -69,6 +69,7 @@
 // they are a shape parameter, stated as such (CLAUDE.md).
 import type { ParcelTable } from "@/data/types";
 import type { Econ, GameState } from "./types";
+import { logBooks } from "./types";
 import { HH_RENT_SHARE0, shortIndexOf, recordDeal, OPENING_VAC, SF_PER_HOME } from "./market";
 import { resolveRecBare, useRentableSf, HARD_COST_PSF, constructionTypeMult, SOFT_COST, CONTINGENCY } from "./value";
 import { LAND_SHARE_TYPICAL } from "./tax";
@@ -1812,6 +1813,35 @@ function reserveOf(hv: HouseholdView, rooms: { b: Block; room: number }[], listW
 }
 
 /**
+ * WHAT BREAKING A FLAT'S LEASE COSTS: the rent to the lease's end, at most
+ * BREAK_FEE_M months of it. A residential lease's early-termination fee is
+ * commonly one to two months' rent, and where none is written the tenant owes
+ * the rent until the flat is re-let, which the landlord must try to do
+ * (the duty to mitigate, in most states). [S~: lease-break fees in standard
+ * US apartment leases; NOTICE_M's sources.]
+ */
+const BREAK_FEE_M = 2;
+/**
+ * AN ISLAND RENTER THAT LEAVES ITS FLAT BEFORE ITS LEASE ENDS PAYS TO BREAK
+ * IT (2026-12-14, FLATS_SEARCH_PLAN step 3). It walked away owing nothing,
+ * and the landlord lost the rest of the lease. It pays from its savings what
+ * it has, up to the fee (the rest goes unpaid). A block of the player's takes
+ * it as rent, through the books.
+ */
+function breakLease(s: GameState, r: HouseholdRegister, a: HouseholdArrays, i: number): void {
+  const left = a.leaseEnd[i] - s.month;
+  if (!(left > 0)) return;
+  const paid = Math.max(0, Math.min(a.rent[i] * Math.min(left, BREAK_FEE_M), a.sav[i]));
+  if (!(paid > 0)) return;
+  a.sav[i] -= paid;
+  const bbl = a.blk[i] >= 0 ? r.blocks[a.blk[i]] : undefined;
+  if (bbl !== undefined && s.holdings[bbl]) {
+    const amt = paid * a.wt[i];
+    s.cash += amt;
+    logBooks(s, "noi", amt, bbl);
+  }
+}
+/**
  * THE RENEWAL A SITTING TENANT IS OFFERED: the new-lease ask less what a turn
  * would cost the landlord spread over the lease (a month made ready and the
  * months its cards say a flat waits for a signer, `fm`), and rarely more than
@@ -3330,6 +3360,7 @@ function matchJobs(s: GameState, R: Rand, r: HouseholdRegister, D: Demand, e: Ec
       leave.push(i); r.flow.left = (r.flow.left ?? 0) + a.wt[i];
       for (let k = 0; k < 3; k++) if (EMP()[k][i] !== EMP_NONE) { EMP()[k][i] = EMP_NONE; IND()[k][i] = IND_NONE; WAGE()[k][i] = 0; UN()[k][i] = 0; }
       if (a.ten[i] === TEN_RENT) {
+        breakLease(s, r, a, i);
         r.flow.movedOut += a.wt[i];
         noteOut(r, i, "other", () => ({
           n: { here: +pull.toFixed(3), realPay: +realPayRel(e).toFixed(3), fiscalRel: +(e.fiscalRel ?? 1).toFixed(3) },
@@ -3771,6 +3802,7 @@ function matchJobs(s: GameState, R: Rand, r: HouseholdRegister, D: Demand, e: Ec
     if (out && R.u() < LEAVE_JOBLESS_M) {
       leave.push(i); r.flow.left = (r.flow.left ?? 0) + c.wt[i];
       if (c.ten[i] === TEN_RENT) {
+        breakLease(s, r, c, i);
         r.flow.movedOut += c.wt[i];
         const ind = c.ind1[i];
         noteOut(r, i, "jobloss", () => ({

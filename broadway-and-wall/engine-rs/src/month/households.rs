@@ -1569,6 +1569,7 @@ fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Dem
             leave.push(i); add(&mut r.flow.left, a.wt.get(i));
             for k in 0..3 { if emp_g(a, k, i) != EMP_NONE { emp_c(a, k).set(i, EMP_NONE); ind_c(a, k).set(i, IND_NONE); wage_c(a, k).set(i, 0.0); un_c(a, k).set(i, 0.0); } }
             if a.ten.get(i) == TEN_RENT {
+                break_lease(s, r, a, i);
                 r.flow.movedOut = JsNum(r.flow.movedOut.0 + a.wt.get(i));
                 let (rp, fr) = (real_pay_rel(&mo.x), mo.x.fiscal());
                 note_out(mo, s, r, a, i, "other", Some(Box::new(move |_| {
@@ -1882,6 +1883,7 @@ fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Dem
         if out && mo.R.u() < LEAVE_JOBLESS_M {
             leave.push(i); add(&mut r.flow.left, a.wt.get(i));
             if a.ten.get(i) == TEN_RENT {
+                break_lease(s, r, a, i);
                 r.flow.movedOut = JsNum(r.flow.movedOut.0 + a.wt.get(i));
                 let ind = a.ind1.get(i);
                 let mo_out = a.un1.get(i);
@@ -2017,6 +2019,25 @@ fn read_blocks(s: &GameState, parcels: &P, r: &mut Reg, by_hh: bool) -> Blocks {
         by_idx.insert(b.idx, list.len()); list.push(b);
     }
     Blocks { list, by_idx }
+}
+/// households.ts BREAK_FEE_M / `breakLease`: a renter leaving before its lease ends pays the rent to its end, at most two months, from its savings; a block of the player's books it as rent
+const BREAK_FEE_M: f64 = 2.0;
+fn break_lease(s: &mut GameState, r: &Reg, a: &mut Cols, i: usize) {
+    let left = a.leaseEnd.get(i) - s.month.0;
+    if !(left > 0.0) { return; }
+    let paid = max(0.0, min(a.rent.get(i) * min(left, BREAK_FEE_M), a.sav.get(i)));
+    if !(paid > 0.0) { return; }
+    let v = a.sav.get(i) - paid;
+    a.sav.set(i, v);
+    let bi = a.blk.get(i);
+    if bi >= 0.0 {
+        let bbl = r.blocks[bi as usize].clone();
+        if s.holdings.get(&bbl).is_some() {
+            let amt = paid * a.wt.get(i);
+            s.cash = JsNum(s.cash.0 + amt);
+            super::fund::log_books_deed(s, "noi", amt, &bbl, false);
+        }
+    }
 }
 /// households.ts `renewalOffer`: the new-lease ask less a turn's cost over the lease, or 0.97 of the rent now.
 fn renewal_offer(a: &Cols, i: usize, b: &Block) -> f64 {

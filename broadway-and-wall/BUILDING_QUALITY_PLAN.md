@@ -77,19 +77,15 @@ A piece earns complexity only if (a) the player can see why it happened,
 - **Opex from plant age**: replace systems ×0.82-forever with plant age.
 
 ### Medium (real work, high value)
-- **Contractor bids on works**: contractors.ts already bids new builds;
-  extend it to works. This is the **price variation** the owner asked for,
-  and it is real: busy markets are dear and slow, slumps are cheap.
 - **Knock-on wear**: an overdue shell makes interiors and plant wear faster
   (water). One multiplier on wear, visible as "shell overdue: interiors
   wearing 1.5× faster".
 - **Standing names its cause**: "2 newer offices delivered in this district
   since 2030". The stock vintage already exists.
-- **Renewals read the Plant part**: see §4.7 (replaces the one-path-to-rent
-  idea, which turned out not to be needed for rent).
 
 ### Not doing (owner, 2026-12-14)
-Disruption while a job runs; weather; bones upgrades; parts for every street
+Contractor bids on works (price stays a set $/sf × the cost index);
+changing how rent or renewals read quality; disruption while a job runs; weather; bones upgrades; parts for every street
 building; six parts / six readings; facade law and code triggers; several
 choices per job; the Defer / Fund / Reposition dial.
 
@@ -109,8 +105,7 @@ choices per job; the Defer / Fund / Reposition dial.
 - **Facade inspection law and code triggers**: real, but they are compulsory
   chores, not decisions. **Skip** (maybe a facade inspection later as flavour).
 - **Scope levels × phased/fast-track × contractor choice at once**: too many
-  knobs on one button. Keep **bids** (pick one) and **phased by default**;
-  a "rush it" option only if it proves wanted.
+  knobs on one button. One button: replace the part, at the set price.
 - **The capital plan dial as it is**: three abstract settings with [K] spend
   and lift multipliers, overlapping the works. **Replace** (below).
 
@@ -149,73 +144,30 @@ Two settings, one meaning each:
   building you will knock down.
 
 **Reposition is removed**: putting quality back is what works are for, and
-works now have bids, due dates and visible effects. One way to do each thing.
+works now have due dates and visible effects. One way to do each thing.
 
-Optional: **Auto-replace when due** (on by default for a hands-off player):
-the part is replaced at the low bid the month it falls due.
+Optional: **Auto-replace when due** (off by default): the part is replaced
+the month it falls due, at the usual price.
 
 ### 4.4 Works: replace a part
-Pick a part → the bids are on the card at once → the low bid is selected,
-pick another if you like → start → the part is new when the job ends. The
-card shows, before you start, the effect on the score, on rent, on opex and
-on what a buyer would pay. No dice.
+Pick a part → the card shows its price and its effect on the score, rent,
+opex and what a buyer would pay → start → the part is new when the job ends.
 
-**How the bids work (contractors.ts, all of it already exists for new
-builds):**
-- The town has ~5 named contractors plus an out-of-town builder. Each bids
-  `direct cost × (1 + markup)`, and
-  `markup = 12% overhead and profit + 0.35 × (how over-booked it is) + its
-  estimating error`.
-- **Boom**: every contractor's book is full (the city's new builds load it),
-  so markups climb (15-30% over cost, calibrated on 2021-22); the out-of-town
-  builder caps it at ~32% because it can bring crews in. **Slump**: books are
-  empty and contractors bid under cost to keep crews (10-15% under, 2009-11).
-- **Bid spread** on one job: ~6-8% between bidders (Skitmore 1991), and it is
-  keyed to the site and a five-year season, so asking again next month gives
-  the same estimates; only the books and input prices move. No fishing for a
-  lucky draw.
-- **Input prices** (wages, materials, oil) move the direct cost underneath.
-- Bonding: a contractor too stretched for its capital does not bid.
-- A contractor that fails mid-job (already modelled) leaves the job to be
-  re-tendered.
-
-**What has to be built:**
-1. A works job sits on the contractor's book like a new build, so the player's
-   capex loads the town's crews (and a busy town makes capex dear). Its load
-   is its **dollar value** over a crew-month, not its floor area (a lobby on a
-   100k sf tower is not a 100k sf build).
-2. The city's repair load is already 45% of construction work
-   (`MAINTENANCE_SHARE`, sourced) and is spread across contractors as their
-   steady book. A player's work moves from that general load onto a named
-   contractor's book, so it is not counted twice.
-3. Money: the player pays the contract price through the ledger (`capex`,
-   `conserve`), the contractor books its margin (`mleg`, `money-audit`).
-4. Firms tender their works the same way (parity).
-
-Today works already move with the city's average bid (`costIdx`). What this
-adds is **your own job's** tender: who is free, at what price.
+**Price stays as it is today (owner, 2026-12-14):** a set cost per square
+foot for each part × the city's construction cost index (`programCost`). It
+already rises in a boom and falls in a slump through the index. No bids, no
+contractor choice. No dice.
 
 ### 4.5 Service: keep it, make it seen
 It is already a clean decision with a real effect (renewals) and a real cost
 (opex). Changes: show it in the score card; show "tenants rate it 70, moving
 to 90 by 2034"; source its numbers if a source exists ([K] today).
 
-### 4.7 Quality and rent: one path already (read 2026-12-14)
-The worry was that condition and spec reach rent twice. Read closely, they
-do not: rent = market × location × plate × **condition × spec** (the static
-premium) × the market's **swing** at the building's score band
-(`scoreRentMult`). The swing is not a second quality premium; it is how far
-that band's rents sit above or below its own static premium, set by that
-band's vacancy (bands.ts `stampBands`, `dearnessOf`). In a glut of new
-towers the top band's swing falls and tenants trade up; that is the cycle,
-not double pricing. **No change to rent.** (Read from the code, not yet
-measured on a run; a probe can confirm the swing averages ~1.)
-
-Renewals are different: `renewalIntent` multiplies by condition (`fCond`) on
-top of the street comparison, which already sees condition through the score.
-With three parts, `fCond` reads **Plant** only (comfort and breakdowns are
-what tenants in the building feel day to day; the look is already in the
-score). That is cleaner, real, and a small change.
+### 4.7 Rent and renewals: unchanged (owner, 2026-12-14)
+Rent already prices condition and spec once (the band swing in
+`scoreRentMult` is the market's cycle by quality tier, not a second premium;
+read from the code). Renewals keep reading condition as they do today. No
+change to either.
 
 ### 4.6 The 10-year schedule (what the capital plan becomes on screen)
 A table: each part, due year, likely cost at today's prices, and what
@@ -231,7 +183,7 @@ from the parts; no new numbers.
 3. **One reading**: the score card says what the building is, why, and what
    each fix would change.
 
-Everything else (contractor prices, knock-on wear, competitors delivering,
+Everything else (the cost index, knock-on wear, competitors delivering,
 buyers' deductions, tenants renewing) is the world answering.
 
 ---
@@ -239,32 +191,28 @@ buyers' deductions, tenants renewing) is the world answering.
 ## 6. PRs in order (small, each to main)
 
 **Phase 1: see it (UI only)**
-1. Score card: overall, location, building parts, service; one scale.
+1. Score card: overall, location, building (bones, condition, standing),
+   service; one scale.
 2. Truthful work effects and due/fresh states on today's three works.
 
-**Phase 2: measure**
-3. Probe: confirm the band swing averages ~1 (rent prices quality once).
-
-**Phase 3: three parts**
-4. Parts data (install month, wear) on owned holdings; `condIdx` computed
+**Phase 2: three parts**
+3. Parts data (install month, wear) on owned holdings; `condIdx` computed
    from them; saves migrated so the score is unchanged within a point.
-5. Lives by spec; due dates; buyers' deduction from parts. `pnpm conserve`.
-6. Opex from plant age (removes ×0.82 forever). `pnpm conserve`.
-7. Upkeep: Maintain / Defer; Reposition removed; firms moved to the same.
-8. Knock-on wear from an overdue shell.
+4. Lives by spec; due dates; buyers' deduction from parts. `pnpm conserve`.
+5. Opex from plant age (removes ×0.82 forever). `pnpm conserve`.
+6. Upkeep: Maintain / Defer; Reposition removed; firms moved to the same.
+7. Knock-on wear from an overdue shell.
 
-**Phase 4: works with bids**
-9. Contractor bids on works (contractors.ts), `mleg` legs, `pnpm money-audit`.
-10. Effect on the card (score, rent, opex, buyer's price) before you start.
-11. 10-year schedule table; optional auto-replace.
+**Phase 3: works and schedule**
+8. Works replace a part, priced as today; effect shown before you start.
+9. 10-year schedule table; optional auto-replace.
 
-**Phase 5: polish**
-12. Standing names the buildings that lowered it.
-13. Renewals read Plant instead of overall condition (`fCond`).
+**Phase 4: polish**
+10. Standing names the buildings that lowered it.
 
 ## 7. How we will know it works
 - Targeted test per PR plus the ~35 s CI smoke.
-- `pnpm conserve` and `pnpm money-audit` on 5, 6, 9.
+- `pnpm conserve` on 4, 5, 6 and 8.
 - `pnpm mechanism --check`: the [K] capital-plan multipliers go away, so the
   count should fall; lives and costs sourced.
 - `tools/firm-variety.mjs`: firms keep buildings differently for their own
@@ -273,6 +221,5 @@ buyers' deductions, tenants renewing) is the world answering.
   slowly and what to do about it?
 
 ## 8. Decisions for the owner
-1. Three parts (Shell / Plant / Interiors)? 
-2. Remove Reposition; keep Maintain / Defer, plus auto-replace?
-4. Renewals read Plant only (§4.7)?
+1. Three parts (Shell / Plant / Interiors)?
+2. Remove Reposition; keep Maintain / Defer, plus optional auto-replace?

@@ -35,6 +35,8 @@ pub mod holding;
 pub mod households;
 pub mod leasedesk;
 pub mod credit;
+pub mod signing;
+pub mod respond;
 pub mod appraise;
 pub mod mark;
 pub mod bidder;
@@ -1359,6 +1361,42 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             return ret(&out);
         }
         // households.ts tickHouseholdRegister, on a state whose register is seeded
+        "signAll" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            for i in 0..s.lois.len() {
+                let mut l = s.lois[i].clone();
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, &l.bbl) else { continue };
+                if s.holdings.get(&l.bbl).is_none() || l.kind.as_str() == "prelease" { continue; }
+                let fee = signing::exclusive_fee_rate(s.holdings.get(&l.bbl), Some(&l));
+                let b = l.bbl.clone();
+                let _ = signing::sign_loi(s, &rec, &b, &mut l, fee);
+                s.lois[i] = l;
+            }
+            let m = s.month.0;
+            signing::withdraw_dead_letters(s, p, &mut snap, m, None);
+        }),
+        // leasing.ts respondLOI on every live letter: accept, pass, or one of six counters (test/rs-step.mjs respondAll)
+        "respondAll" => lots::with_parcels(|p| {
+            use respond::{Action, Counter};
+            let mut snap = lots::TownSnap::new(s, p);
+            let ids: Vec<f64> = s.lois.iter().map(|l| l.id.0).collect();
+            for id in ids {
+                let Some(l) = s.lois.iter().find(|o| o.id.0 == id).cloned() else { continue };
+                if l.kind.as_str() == "prelease" { continue; }
+                let k = id % 9.0;
+                let action = if k < 2.0 { Action::Accept } else if k == 2.0 { Action::Pass } else { Action::Counter };
+                let d = Counter::default();
+                let c = match k as i32 {
+                    4 => Some(Counter { rent_psf: Some(l.rentPsf.0 * 1.03), free_m: Some(0.0), ..d }),
+                    5 => Some(Counter { rent_psf: Some(l.rentPsf.0 * 1.10), best_final: true, ..d }),
+                    6 => Some(Counter { rent_psf: Some(l.rentPsf.0 * 1.15), ti_psf: Some(l.tiPsf.0 * 0.5), due: true, ..d }),
+                    7 => Some(Counter { term_m: Some(l.termM.0 + 24.0), bump_pct: Some(3.5), ..d }),
+                    8 => Some(Counter { rent_psf: Some(l.rentPsf.0 * 0.98), term_m: Some(l.termM.0 - 12.0), free_m: Some(l.freeM.0 + 2.0), due: true, ..d }),
+                    _ => None,
+                };
+                let _ = respond::respond_loi(s, p, &mut snap, id, action, c);
+            }
+        }),
         "tickHouseholdRegister" => { if s.households.is_some() { lots::with_parcels(|p| households::tick_household_register(s, p)) } }
         "tickStreetLoans" => { if s.streetLoans.is_some() { lots::with_parcels(|p| streetloans::tick_street_loans(s, p)) } }
         "readHolders" => { if s.streetLoans.is_some() { lots::with_parcels(|p| streetloans::read_holders(s, p)) } }

@@ -3334,6 +3334,7 @@ function deliver(s: GameState, parcels: ParcelTable, d: Development, rec: { addr
   // Where it opens is the bones' call too — see openingCondIdx: a value box
   // is new and ordinary, not new and good.
   h.condIdx = Math.min(condCeiling({ yearBuilt: bones.yearBuilt, buildSpec: d.spec ?? 0.5 }, s.month), openingCondIdx(d.spec ?? 0.5));
+  h.parts = { roof: h.condIdx, facade: h.condIdx, mech: h.condIdx, lobby: h.condIdx };   // a new building: four new parts
   h.service = s.opsPolicy?.service ?? 0;
   h.stance = s.opsPolicy?.stance ?? 0;
   h.plan = s.opsPolicy?.plan ?? 1;

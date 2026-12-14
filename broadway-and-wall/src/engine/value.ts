@@ -2,7 +2,7 @@
 // land = lot area × evolved land $/sf. Every number here is traceable from
 // the parcel record and the market state — no hidden multipliers.
 import type { ParcelRecord } from "@/data/types";
-import type { Condition, Econ, GameState, Holding, Sector, Tenant } from "./types";
+import type { BuildingParts, Condition, Econ, GameState, Holding, Sector, Tenant } from "./types";
 import { memoCheck, sameData, serviceSpec, START_YEAR, fundDepositsHeld, BUILT_CLASSES, CAP_PLAN_RATE, coShareOn } from "./types";
 export { START_YEAR };
 import type { BuiltClass, UseMix } from "./types";
@@ -2948,6 +2948,50 @@ export function capPlanBillMo(gav: number, wear: number, mult: number): number {
 
 /** Where each grade begins. Condition is a READING of condIdx, not a state. */
 export const COND_BANDS: [Condition, number][] = [["good", 0.78], ["standard", 0.52], ["worn", 0.34], ["obsolete", 0]];
+/**
+ * THE FOUR PARTS AND WHAT EACH WEIGHS IN CONDITION (BUILDING_QUALITY_PLAN.md
+ * §4.2). Mechanicals carry the most because they are what the tenants in the
+ * building live with every day (heat, cooling, lifts); the facade and the
+ * lobby are the two first impressions; the roof is the one tenants rarely
+ * see, and what it does is protect the other three.
+ * [K: owner-approved weights, 2026-12-14; no hedonic source found that
+ * splits a building's condition by system.]
+ */
+export const PART_IDS = ["roof", "facade", "mech", "lobby"] as const;
+export type PartId = (typeof PART_IDS)[number];
+export const PART_WEIGHT: Record<PartId, number> = { roof: 0.15, facade: 0.25, mech: 0.35, lobby: 0.25 };
+export const PART_LABEL: Record<PartId, string> = { roof: "Roof", facade: "Facade", mech: "Mechanicals", lobby: "Lobby" };
+/** Condition as the parts' weighted mean. Four equal parts are that number exactly, not its float re-sum. */
+export function partsMean(p: BuildingParts): number {
+  if (p.roof === p.facade && p.facade === p.mech && p.mech === p.lobby) return p.roof;
+  let a = 0, w = 0;
+  for (const k of PART_IDS) { a += PART_WEIGHT[k] * p[k]; w += PART_WEIGHT[k]; }
+  return a / w;
+}
+/**
+ * KEEP THE PARTS AND THE CONDITION NUMBER AS ONE. A holding without parts (an
+ * old save, a new purchase, a delivery) gets all four at its condition. A
+ * write to condIdx from elsewhere (a gut, a programme, a delivery) moves every
+ * part by the same amount, inside [0.20, the building's ceiling]; then condIdx
+ * is the parts' mean again. Returns the parts.
+ */
+export function syncParts(h: Pick<Holding, "condIdx" | "parts">, ceil: number): BuildingParts {
+  const c = h.condIdx ?? 0.6;
+  if (!h.parts) { h.parts = { roof: c, facade: c, mech: c, lobby: c }; return h.parts; }
+  const p = h.parts;
+  const d = c - partsMean(p);
+  if (d === 0) return p;
+  // four equal parts follow the number exactly (no float re-sum)
+  if (p.roof === p.facade && p.facade === p.mech && p.mech === p.lobby && c >= 0.20 && c <= ceil) {
+    p.roof = p.facade = p.mech = p.lobby = c;
+    return p;
+  }
+  {
+    for (const k of PART_IDS) h.parts[k] = Math.max(0.20, Math.min(ceil, h.parts[k] + d));
+    h.condIdx = partsMean(h.parts);
+  }
+  return h.parts;
+}
 export function condGrade(condIdx: number): Condition {
   for (const [g, lo] of COND_BANDS) if (condIdx >= lo) return g;
   return "obsolete";

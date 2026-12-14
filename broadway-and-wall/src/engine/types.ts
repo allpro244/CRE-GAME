@@ -617,6 +617,8 @@ export interface Loan {
   cap?: { strike: number; expiresM: number }; // purchased rate cap: index capped at strike
 }
 
+/** A building's four parts (Holding.parts): Roof, Facade, Mechanicals, Lobby, each a condition index 0-1. */
+export interface BuildingParts { roof: number; facade: number; mech: number; lobby: number }
 export interface Holding {
   /**
    * THE LENDER'S APPRAISAL (debt.ts lenderValue): re-struck once a year, and
@@ -983,6 +985,14 @@ export interface Holding {
   devDraft?: DevDraft;
   program?: { id: string; untilM: number };  // capital program underway
   programsDone?: Record<string, number>;     // id -> completed quarter
+  /**
+   * THE FOUR PARTS OF THE BUILDING (BUILDING_QUALITY_PLAN.md §4.2): each one's
+   * condition index on condIdx's own 0-1 scale. `condIdx` is their weighted
+   * mean (value.ts partsMean), written back every month, so every reader of
+   * condIdx is untouched. Absent on a save from before the parts: the monthly
+   * tick sets all four to condIdx (value.ts syncParts).
+   */
+  parts?: BuildingParts;
   cfHistory: number[];
   /**
    * THE LAST TWELVE MONTHS OF THIS DEED'S NOI, AS BOOKED, newest last — the

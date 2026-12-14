@@ -1300,6 +1300,8 @@ function* tickMonthSteps(
       if (spec !== spec0) (s.specOf ??= {})[h.bbl] = +spec.toFixed(4);
       const ceilingRec = { yearBuilt: rec.yearBuilt, buildSpec: spec };
       h.condIdx = condCeiling(ceilingRec, s.month);
+      // a gut replaces all four parts (Holding.parts)
+      h.parts = { roof: h.condIdx, facade: h.condIdx, mech: h.condIdx, lobby: h.condIdx };
       h.condition = condGrade(h.condIdx);
       h.lastCapM = s.month;
       delete h.renovatingUntilM;

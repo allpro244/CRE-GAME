@@ -1278,6 +1278,23 @@ the month much. So:
   their first read of the month and kept. They share the month's location context the way
   tenantMarket.ts `locCtx` memoises it (`DeskViews`). In the game, `tickStreetRolls` builds that
   context earlier in the month, so a ported month must hand it on rather than build it again.
+#### Item 5: development and the city (map, 2026-12-14)
+
+What the month runs of development and the city, in sim.ts's order, still in TypeScript:
+`reconcileSupplyQueue` and `clawbackSlippedDeliveries` (supply.ts), `fundJobs` (rivals.ts, the
+city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue` (value.ts),
+`tickPlanning` (zoning.ts), `tickSplits` (lotsplit.ts), `tickCityGov` (citygov.ts),
+`tickCityGrowth`, `tickDevelopments`, `tickConstructionLeasing`, `tickPrograms` and
+`tickBuildToSuit` (dev.ts). Already ported: `settleSupplyDeliveries`, `syncFiledPlans`,
+`tickContractors`, `stampStockVintage`. Ported bottom-up, each its own PR:
+
+- **The delivery queue squared with the jobs** (steps `reconcileSupplyQueue`,
+  `clawbackSlippedDeliveries`; `engine-rs/src/month/supply.rs`, with `queueSupplyProject`,
+  `programmeSf`, `rentableFromSpec`). PREP builds rows whose job is gone, sold, standing, orphaned
+  or carried on a ground lease, legacy rows, a second job on one lot, and player jobs settled then
+  slipped (some reuse). TRAP: `new Map(jobs.map(...))` keeps the LAST job on a lot; Rust searches
+  from the end. `b[k] += …` on a starts record missing the class is NaN, kept.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

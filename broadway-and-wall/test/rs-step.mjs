@@ -49,6 +49,8 @@ const ALL = {
   },
   tickSwans: (s) => E.tickSwans(s),
   settleSupplyDeliveries: (s) => E.settleSupplyDeliveries(s),
+  reconcileSupplyQueue: (s) => E.reconcileSupplyQueue(s, parcels),
+  clawbackSlippedDeliveries: (s) => E.clawbackSlippedDeliveries(s),
   // not a step: a month of every street tenant's books (tenantBooks.ts tickTenantFin), as the rolls keep them
   tenantBooks: (s) => { for (const r of Object.values(s.econ.streetRolls ?? {})) for (const t of r.t) E.tickTenantFin(s.econ, t, t.rentPsf * t.sf, s.econ.creditIdx ?? 1); },
   tickStreetTenants: (s) => ["office", "retail", "industrial"].map((k) => E.tickStreetTenants(s.econ, k, E.SECTOR_CLASSES[k] ?? [], s.econ.sectorShare ?? {}, s.month)),
@@ -2125,6 +2127,18 @@ const PREP = {
     for (const p of x.econ.deliveryQueue ?? []) if (rand() < 0.5) p.deliverM = x.month - Math.floor(rand() * 3);
     if (rand() < 0.3) { x.econ.cohorts = x.econ.cohorts ?? {}; delete x.econ.deliveryQueue; }
   },
+  // the queue against the physical jobs: rows with no job, a site sold or standing, a frame orphaned, a legacy row, a job carried
+  reconcileSupplyQueue: (x) => prepQueue(x),
+  // jobs settled this month and slipped after (some reuse, some still due), the 12 months' completions kept or not
+  clawbackSlippedDeliveries: (x) => {
+    const devs = Object.entries(x.developments ?? {});
+    x.econ.settledBbls = [];
+    for (const [b, d] of devs) { if (rand() < 0.7) { x.econ.settledBbls.push(b); if (rand() < 0.6) d.deliverM = x.month + 1 + Math.floor(rand() * 6); if (rand() < 0.3) d.mode = "reuse"; } }
+    for (const j of (x.cityJobs ?? []).slice(0, 3)) x.econ.settledBbls.push(j.bbl);
+    if (rand() < 0.3) delete x.econ.completions12;
+    if (rand() < 0.3) x.econ.brokeMonth = { office: 0, retail: 0 };
+    if (rand() < 0.2) delete x.econ.deliveryQueue;
+  },
   // books opened afresh (tenantFin) for some tenants, and a street with no rolls of its own for the cohorts
   tenantBooks: (x) => { let i = 0; for (const r of Object.values(x.econ.streetRolls ?? {})) for (const t of r.t) if (i++ % 5 === 0) { delete t.fin; if (rand() < 0.5) t.use = "industrial"; } },
   tickStreetTenants: (x) => { if (rand() < 0.5) delete x.econ.streetCohorts; },
@@ -2319,6 +2333,24 @@ const PREP = {
  * (renewals, no address, a dead index), the filters' variances absent, the
  * player's floors present or not.
  */
+// the delivery queue against the physical jobs: rows whose job is gone, sold, standing or orphaned; legacy and ground-lease rows
+function prepQueue(x) {
+  const q = x.econ.deliveryQueue ?? [];
+  const jobs = x.cityJobs ?? [];
+  for (const j of jobs) {
+    const r = rand();
+    if (r < 0.15) j.orphaned = true;
+    else if (r < 0.25) { (x.built ??= {})[j.bbl] = { ...(x.built[j.bbl] ?? {}), bldgArea: 20000, floors: 4, yearBuilt: 1990, class: "office" }; }
+    else if (r < 0.35) { const h = Object.values(x.holdings ?? {})[0]; if (h) { x.holdings[j.bbl] = { ...h, bbl: j.bbl }; if (rand() < 0.5) j.groundLease = true; } }
+    if (rand() < 0.3) j.deliverM = x.month + Math.floor(rand() * 9) - 2;
+  }
+  for (const p of q) if (rand() < 0.1) p.source = "legacy";
+  if (jobs.length && rand() < 0.5) q.push({ id: "city:gone:1", bbl: "gone-lot", source: "city", startM: x.month - 3, deliverM: x.month + 4, sfByUse: { office: 1000 }, status: "active" });
+  if (jobs.length && rand() < 0.4) q.push({ id: `city:${jobs[0].bbl}:dup`, bbl: jobs[0].bbl, source: "rival", startM: x.month - 1, deliverM: x.month + 9, sfByUse: { retail: 500 }, status: "stalled" });
+  if (rand() < 0.2) { x.cityJobs = [...jobs, { ...(jobs[0] ?? {}), bbl: jobs[0]?.bbl ?? "x", deliverM: x.month + 20, orphaned: rand() < 0.5 }]; }
+  if (rand() < 0.2) delete x.econ.deliveryQueue;
+  for (const d of Object.values(x.developments ?? {})) if (rand() < 0.5) d.deliverM = x.month + Math.floor(rand() * 10);
+}
 function prepBands(x) {
   const e = x.econ;
   const scale = (a, lo = 0) => a?.forEach((v, i) => { a[i] = rand() < 0.1 ? 0 : v * (lo + rand() * (2 - lo)) + (v === 0 && rand() < 0.3 ? rand() * 1e5 : 0); });

@@ -1278,6 +1278,20 @@ the month much. So:
   their first read of the month and kept. They share the month's location context the way
   tenantMarket.ts `locCtx` memoises it (`DeskViews`). In the game, `tickStreetRolls` builds that
   context earlier in the month, so a ported month must hand it on rather than build it again.
+
+- **The player's credit line and the live mark of a deed** (reader `creditAll`; `engine-rs/src/month/credit.rs`,
+  `fund.rs` log_books_deed): lineBase, lineSizing, locAvailable, fundCashNeed, spendable, fundAndBook,
+  drawLineInPlace, coverCashShortfall; ownedValueParts with rolloverReserve, liveHoldingValue, covenantNoiYr,
+  leasedFeeValue (groundLeaseTerms, the FMV reset's cap now in appraise.rs GroundTerms); logBooks naming a deed
+  (tagDeed, the fund vehicle's settlement, a syndicate's pending, no P&L on a live fund's own deed). Proved on
+  prepped books: old and current appraisals, loans and mezz, booked months, leases rolling and on notice,
+  deposits, fixed/CPI/FMV ground leases, fund-owned and co-owned deeds, a drawn line at review. TRAP:
+  credit.ts memoises the undrawn room on (state, month, cash, line balance) and does NOT forget it when a
+  deed's value moves; the Rust memo is the same, thread-wide, and `loc_memo_clear` is the new-state boundary
+  (a ported whole month calls it where the TypeScript run would see a new state object, e.g. after cloneState).
+  TRAP: rolloverReserve reads renewal odds through the month's stay view, so the line's size depends on the
+  same DeskViews the desk uses: hand the month's views through, do not build fresh ones.
+
 #### Item 5: development and the city (map, 2026-12-14)
 
 What the month runs of development and the city, in sim.ts's order, still in TypeScript:

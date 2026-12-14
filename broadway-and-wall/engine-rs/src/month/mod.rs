@@ -60,6 +60,7 @@ pub mod holdertax;
 pub mod holderlife;
 pub mod bidround;
 pub mod seller;
+pub mod negotiation;
 pub mod firmops;
 pub mod maturities;
 pub mod payout;
@@ -84,7 +85,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "tickMaturities", "rivalPayout", "rivalStress", "deadFirms", "assetManagement", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "sellerAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "signAll", "respondAll", "firmDrawsAll", "locCtxAll", "readHolders", "tickStreetLoans", "tickStreetRolls", "tickHouseholdRegister"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "tickMaturities", "rivalPayout", "rivalStress", "deadFirms", "assetManagement", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "sellerAll", "negotiationAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "signAll", "respondAll", "firmDrawsAll", "locCtxAll", "readHolders", "tickStreetLoans", "tickStreetRolls", "tickHouseholdRegister"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -655,6 +656,63 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
+        // not a step: negotiation.ts's rules on every listing (negotiation.rs), with its first four living firms' bids
+        "negotiationAll" => {
+            use negotiation as N;
+            let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
+            let live: Vec<&crate::state::types::Rival> = s.rivals.iter().filter(|r| r.failedM.is_none()).take(4).collect();
+            let t = s.month.0;
+            let pr = |x: f64| if x.is_nan() { -1.0 } else { x };
+            for (i, l) in s.listings.iter().enumerate() {
+                let a0 = l.ask.0;
+                let f = l.reserve.map_or(a0 * 0.8, |v| v.0);
+                let (rho, t0) = (a0 * 0.93, l.listedM.0);
+                let te = if i % 5 == 3 { f64::INFINITY } else { l.expiresM.0 };
+                let book = N::SellerBook { a0, t0, t_end: te, f, rho };
+                let bids: Vec<N::StandingBid> = live.iter().enumerate().map(|(k, r)| {
+                    let price = crate::jsnum::round(a0 * (0.7 + 0.08 * k as f64 + 0.01 * (i % 7) as f64));
+                    N::StandingBid {
+                        id: format!("{}|firm:{}", l.bbl, r.id), price, p_fail: Some((k % 3) as f64 * 0.1),
+                        deposit: if k % 2 == 1 { Some(crate::jsnum::round(price * 0.05)) } else { None },
+                        counter: if k % 2 == 0 && i % 2 == 1 { Some(crate::jsnum::round(a0 * 0.98)) } else { None },
+                        line: if k % 3 == 1 { Some((a0 * 1.05, t0 - 1.0)) } else { None },
+                        f: if k == 1 { Some(f * 1.02) } else { None },
+                        ask: if k == 2 { Some(if i % 2 == 1 { None } else { Some(a0 * 0.99) }) } else { None },
+                        name_at: if k == 3 { Some(a0 * 0.95) } else { None },
+                    }
+                }).collect();
+                for at in [t, if te.is_finite() { te } else { t + 1.0 }, (if te.is_finite() { te } else { t }) + 1.0] {
+                    let (moves, expired) = N::seller_answer(&book, at, &bids);
+                    nums.extend([if expired { 1.0 } else { 0.0 }, moves.len() as f64]);
+                    for m in moves { nums.extend([m.price, if m.fin { 1.0 } else { 0.0 }]); words.push(m.kind.into()); words.push(m.id); }
+                }
+                for m in N::owner_answer(f, if i % 2 == 1 { None } else { Some(a0) }, a0 * 0.97, 0.1, if i % 3 != 0 { None } else { Some(f * 1.1) }, &bids) {
+                    nums.push(pr(m.price)); words.push(m.kind.into()); words.push(m.id);
+                }
+                let mut xs: Vec<N::Finalist> = bids.iter().enumerate().map(|(k, b)| N::Finalist { price: b.price, walk: b.price * (0.95 + 0.1 * k as f64), dropped: k == 3 && i % 2 == 1, player: k == 0, finalist: false }).collect();
+                for k in N::deadline_round(&mut xs, 1 + i % 3) { nums.extend([k as f64, xs[k].price, if xs[k].dropped { 1.0 } else { 0.0 }, if xs[k].finalist { 1.0 } else { 0.0 }]); }
+                let line = N::read_line(a0, t0, te, if i % 4 == 0 { None } else { Some(a0 * 0.9) }, t, f);
+                nums.extend([line.g, N::line_at(&line, a0, t + 3.0), N::ask_at(a0, f, t0, te, t + 1.0)]);
+                for k in 0..bids.len() {
+                    let w = a0 * (0.85 + 0.07 * k as f64);
+                    let bk = N::BuyerBook {
+                        w, rho_f: a0 * 0.9, b0: a0 * 0.7, t0: t - (k % 2) as f64, tb: if k == 0 { t } else { t + 2.0 + k as f64 }, h: 0.03 * (k as f64 + 1.0),
+                        top: if k % 2 == 1 { Some(w * 0.97) } else { None }, rivals: if k == 2 { Some(3.0) } else { None },
+                        seller: if k != 1 { Some((a0, if k == 3 { 0.0 } else { 0.06 })) } else { None },
+                        alt: if i % 3 == 1 { Some(a0 * 0.02) } else { None }, fin: i % 2 == 1, line: if k == 3 && i % 2 == 0 { Some(line) } else { None },
+                    };
+                    nums.extend([N::bid_at(&bk, t + 1.0), N::kept_for(&bk, a0)]);
+                    for a in [a0, a0 * 0.9, w * 1.1] {
+                        let (kind, price, fin, why) = N::buyer_answer(&bk, t, a, i % 11 == 5 && k == 0);
+                        nums.extend([pr(price), if fin { 1.0 } else { 0.0 }]); words.push(kind.into()); words.push(why.into());
+                    }
+                    if bk.line.is_some() { nums.push(N::wait_on_line(&bk, t, a0)); }
+                    nums.extend([N::room_still(w, a0, k as f64, tables::VALUATION_SD), N::posted_opening(w, a0, if k == 0 { 0.0 } else { 0.06 * k as f64 })]);
+                }
+                nums.extend([N::tick_up(a0 * 1.2345), N::tick_down(a0 * 1.2345)]);
+            }
+            return ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words));
+        }
         // not a step: a named firm as a seller (seller.rs) on every 3rd deed of each living firm's book, each way in
         // turn; then every 5th listing as the first living firm would price it, with no grade
         "sellerAll" => return lots::with_parcels(|p| {

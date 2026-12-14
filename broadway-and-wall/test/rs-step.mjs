@@ -545,6 +545,54 @@ const ALL = {
     if (process.env.RS_STAT) console.log(JSON.stringify(st));
     return [nums, words];
   },
+  // not a step: negotiation.ts's rules on every listing, with the bids its first four living firms would put up
+  // (inputs built from the listing, as below): the seller's answer now and at its deadline, an owner's answer, a
+  // deadline round, the seller's line read, the buyer's line, its answer at the ask and under it, the room still
+  // there, the posted opening; and the price ticks
+  negotiationAll: (s) => {
+    const nums = [], words = [];
+    const live = (s.rivals ?? []).filter((r) => r.failedM === undefined).slice(0, 4);
+    const t = s.month;
+    (s.listings ?? []).forEach((l, i) => {
+      const A0 = l.ask, F = l.reserve ?? l.ask * 0.8, rho = l.ask * 0.93, t0 = l.listedM, T = i % 5 === 3 ? Infinity : l.expiresM;
+      const book = { A0, t0, T, F, rho };
+      const bids = live.map((r, k) => {
+        const price = Math.round(A0 * (0.7 + 0.08 * k + 0.01 * (i % 7)));
+        return {
+          id: `${l.bbl}|firm:${r.id}`, price, pFail: (k % 3) * 0.1, ...(k % 2 ? { deposit: Math.round(price * 0.05) } : {}),
+          ...(k % 2 === 0 && i % 2 ? { counter: Math.round(A0 * 0.98) } : {}), ...(k % 3 === 1 ? { line: { A0: A0 * 1.05, t0: t0 - 1 } } : {}),
+          ...(k === 1 ? { F: F * 1.02 } : {}), ...(k === 2 ? { ask: i % 2 ? null : A0 * 0.99 } : {}), ...(k === 3 ? { nameAt: A0 * 0.95 } : {}),
+        };
+      });
+      for (const at of [t, Number.isFinite(T) ? T : t + 1, (Number.isFinite(T) ? T : t) + 1]) {
+        const a = E.sellerAnswer(book, at, bids);
+        nums.push(a.expired ? 1 : 0, a.moves.length);
+        for (const m of a.moves) { nums.push(m.price, m.final ? 1 : 0); words.push(m.kind, m.id); }
+      }
+      for (const m of E.ownerAnswer({ F, ask: i % 2 ? null : A0, nameAt: A0 * 0.97, room: 0.1, ...(i % 3 ? {} : { cover: F * 1.1 }) }, bids)) {
+        nums.push(m.price ?? -1); words.push(m.kind, m.id);
+      }
+      const xs = bids.map((b, k) => ({ price: b.price, walk: b.price * (0.95 + 0.1 * k), ...(k === 3 && i % 2 ? { dropped: true } : {}), ...(k === 0 ? { player: true } : {}) }));
+      const ranked = E.deadlineRound(xs, 1 + (i % 3));
+      for (const x of ranked) nums.push(xs.indexOf(x), x.price, x.dropped ? 1 : 0, x.finalist ? 1 : 0);
+      const line = E.readLine(A0, t0, T, i % 4 === 0 ? null : A0 * 0.9, t, F);
+      nums.push(line.G, E.lineAt(line, A0, t + 3), E.askAt(A0, F, t0, T, t + 1));
+      bids.forEach((b, k) => {
+        const W = A0 * (0.85 + 0.07 * k);
+        const bk = {
+          W, rhoF: A0 * 0.9, b0: A0 * 0.7, t0: t - (k % 2), Tb: k === 0 ? t : t + 2 + k, h: 0.03 * (k + 1),
+          ...(k % 2 ? { top: W * 0.97 } : {}), ...(k === 2 ? { rivals: 3 } : {}), ...(k !== 1 ? { seller: { Rhat: A0, sigma: k === 3 ? 0 : 0.06 } } : {}),
+          ...(i % 3 === 1 ? { alt: A0 * 0.02 } : {}), ...(i % 2 ? { final: true } : {}), ...(k === 3 && i % 2 === 0 ? { line } : {}),
+        };
+        nums.push(E.bidAt(bk, t + 1), E.keptFor(bk, A0));
+        for (const a of [A0, A0 * 0.9, W * 1.1]) { const m = E.buyerAnswer(bk, t, a, i % 11 === 5 && k === 0); nums.push(m.price ?? -1, m.final ? 1 : 0); words.push(m.kind, m.why ?? ""); }
+        if (bk.line) nums.push(E.waitOnLine(bk, t, A0));
+        nums.push(E.roomStill(W, A0, k), E.postedOpening(W, A0, k === 0 ? 0 : 0.06 * k));
+      });
+      nums.push(E.tickUp(A0 * 1.2345), E.tickDown(A0 * 1.2345));
+    });
+    return [nums, words];
+  },
   // not a step: every holder on the register as holderLife.ts reads it — its people (livesOf), its kind of money and
   // mind, the month its basis in two deeds was set, the lock-in on its gain, who manages its book and until when, a
   // divorce, its dated needs (alone and with two balloons) and an estate's clock; then the share of individuals'
@@ -1317,7 +1365,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["negotiationAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {

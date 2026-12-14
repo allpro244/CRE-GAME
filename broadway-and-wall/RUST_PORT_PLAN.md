@@ -1372,6 +1372,23 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   TRAP: the budget's and the election's cause entries ask `whyAt`, `whyTown` and `whyNation`
   before the event is written, so their ids come first; `lastFy` is a JSON copy (a NaN is null).
 
+- **Planning** (step `tickPlanning`; `engine-rs/src/month/planning.rs`, `lots::nearby_lots`): the
+  variance board (`decideVariance` on `quoteCore`, `useCore`, `findingsOf`, `findingsLine`; the
+  standing building's `marketAppraisal`, the player's deed at its year's appraisal through
+  credit.rs) and the landmarks commission (`tickLandmarks`, `landmarkHardship`, `hearingCounsel`:
+  votes, hardship relief, contests by the player and by firms, the calendaring schedule). 84 replays
+  match. A grant needs a market where a taller scheme pays: at month 0 no sampled lot of either seed
+  gains (1,688 reads), at rents x8 47 of 422 are granted and 140 refused as out of character, so the
+  PREP raises rents x8 on some states and puts the player's deeds on lots that gain.
+  TRAP: three different functions are called `hash01` (hash.ts, owners.ts, rivalDebt.ts); the
+  commission's schedule reads hash.ts's (demand.rs `hash01`). `landRead(...).builder` is the
+  residual's best scheme (`land::residual_scheme`): the Rust stops with a named panic where the land
+  kernel will not take the lot.
+- **Not ported, by decision: `tickSplits`** (lotsplit.ts). It finishes lot splits filed in old saves
+  only (new ones are no longer filed) and rewrites the parcel table itself, which the Rust holds
+  read-only (`state::PARCELS`). A ported month should run it in TypeScript before the month crosses,
+  or drop it with the old saves.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

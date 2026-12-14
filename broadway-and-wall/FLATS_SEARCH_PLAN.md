@@ -379,6 +379,48 @@ against. *Changes:*
   dangling `else` in `mainRoomFor`. It decides whether a mainland home is
   free, which is the renter's fallback in this plan.
 
+### Premium, middle and value renters (owner, 2026-12-14)
+
+The owner asked whether there will be a pool of renters who pay a real
+premium for the best buildings and addresses, others who hunt for the lowest
+cost, and a middle ground. There will, as an output of who the households
+are. There will be no three fixed tiers: a tier table would be a game-design
+choice wearing an economic label (CLAUDE.md fake four). Three things in the
+plan make the spread, and the third was missing until now.
+
+1. **What each household wants (quality).** A household's quality target
+   rises with its income against the town's median (P2). The register's
+   incomes are already a real spread (log-normal wages by industry, two
+   earners, pensions), so the targets are spread too.
+2. **What each household can pay (the landlord's screen).** `SCREEN` already
+   stops a household signing for more than half its income (sourced: income
+   tests of 2.5-3x rent, plus guarantors and vouchers). That bounds the value
+   end from above.
+3. **How much a dollar matters to each household (new).** As written, every
+   household's taste is scaled by the going rent, so a household earning
+   $250k and one earning $45k feel a $200 difference the same way. That is
+   wrong, and it would flatten the premium pool. *Change:* the taste scale,
+   in dollars, rises with the household's income. This is the logit with
+   income in the price term, the standard form in housing-choice models
+   (Bayer, Ferreira & McMillan 2007) [S~]. A rich household trades $200 a
+   month for a better building or a shorter walk without a second thought;
+   a household near its screen does not. The same income term applies to
+   the address: higher earners pay more for a lot's amenities (its demand
+   score), as measured in urban sorting studies (Couture, Gaubert, Handbury
+   & Hurst 2019) [S~]. That is the "best location" premium, kept against
+   the town average (P1) so the block's market rent is not counted twice.
+
+What the player should see: the best block in the best location, priced 15%
+over its market rent, still leases, to the top of the income range, and does
+it slowly when few such households are moving. A tired block at a discount
+fills with value renters. Most blocks sit in a broad middle. An upgrade pays
+only if enough households who value it are looking.
+
+How it is checked (step 0's before, step 7's after): rent paid and building
+score by renter income quintile; the share of each block's leads from each
+quintile; and the ask sweep run separately on the top-score and bottom-score
+blocks. The quintile rows are outputs, read, never tuned toward a target.
+
 ### Revised order
 
 0. Measurement and sources (tools only).

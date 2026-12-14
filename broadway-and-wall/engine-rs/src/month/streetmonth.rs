@@ -1604,7 +1604,7 @@ pub fn seeker_firm(s: &mut GameState, fid: f64, want: f64) -> Option<(Tenant, f6
 pub fn release_seeker(s: &mut GameState, fid: Option<f64>) {
     if let Some(i) = seeker_ix(s, fid) { s.econ.seekers.as_mut().unwrap()[i].tourM = None; }
 }
-fn firm_of_seeker(s: &GameState, i: usize) -> Option<Tenant> {
+pub(super) fn firm_of_seeker(s: &GameState, i: usize) -> Option<Tenant> {
     let k = &s.econ.seekers.as_ref()?[i];
     if let Some(t) = &k.t { return Some(t.clone()); }
     let from = k.from.as_ref()?;

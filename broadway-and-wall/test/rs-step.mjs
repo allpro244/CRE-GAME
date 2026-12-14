@@ -89,6 +89,17 @@ const ALL = {
   },
   // households.ts tickHouseholdRegister, on a state whose register is seeded
   tickHouseholdRegister: (s) => { if (s.households) E.tickHouseholdRegister(s, parcels); },
+  // leasing.ts signLoi on every live letter at the player's buildings (renewals, expansions, new leases, some
+  // with nothing left to sign against), then withdrawDeadLetters; the whole state is compared
+  signAll: (s) => {
+    for (const l of [...(s.lois ?? [])]) {
+      const rec = E.resolveRec(parcels, s, l.bbl), h = s.holdings?.[l.bbl];
+      if (!rec || !h || l.kind === "prelease") continue;
+      E.signLoi(s, rec, h, l, E.exclusiveFeeRate(h, l));
+      delete s._signFailed;
+    }
+    E.withdrawDeadLetters(s, parcels, s.month);
+  },
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
   noteStreetSubjectRents: (s) => {
     const owned = new Set();
@@ -1809,6 +1820,49 @@ const PREP = {
     }
     if (rand() < 0.3) x.cash = 2e5 * rand();
     if (rand() < 0.3) (x.sponsor ??= { events: [] }).events.push({ m: m - 5, kind: "seized", address: "x", amount: 1e6 });
+  },
+  // the credit line's books (creditAll's), and letters on the desk: new leases sized at, under and over the
+  // vacancy (some from the town's looking firms, some demised, some on an exclusive), renewals for less, the same
+  // or more, expansions; a lease-up reserve, a JV partner, spec suites, shell, and the book's asks
+  signAll: (x) => {
+    PREP.creditAll(x);
+    const m = x.month, K = ["office", "retail", "industrial"];
+    const sectors = Object.keys(E.FIRM_PROFILE);
+    x.lois = [];
+    let id = 1;
+    for (const h of Object.values(x.holdings ?? {})) {
+      const r = parcels[h.bbl];
+      if (!r || h.groundLeased) continue;
+      if (rand() < 0.4) h.broker = true;
+      if (h.loan && rand() < 0.4) h.loan.leaseUpRoom = 1e5 + rand() * 2e6;
+      if (!h.fundOwned && !h.fundShare && rand() < 0.15) h.jv = { partner: "Partner LP", share: 0.2 + rand() * 0.5, sinceM: m - 12, price: 1e6 };
+      const k = K[Math.floor(rand() * 3)];
+      if (rand() < 0.3) h.specSuites = { sf: 500 + rand() * 6000, readyM: m - 1, use: k };
+      if (rand() < 0.5) (h.ask ??= {})[k] = { a: 0.8 + rand() * 0.4, c: 0.1, t: m - 3, m: m - 3 };
+      if (rand() < 0.5) (h.askVac ??= {})[k] = m - Math.floor(rand() * 20);
+      const base = () => ({ id: id++, bbl: h.bbl, name: `Firm ${id}`, sector: sectors[Math.floor(rand() * sectors.length)], credit: Math.floor(rand() * 3),
+        rentPsf: 20 + rand() * 40, termM: 24 + Math.floor(rand() * 96), tiPsf: rand() * 60, freeM: Math.floor(rand() * 8), net: rand() < 0.5, expiresM: m + 3, arrivedM: m,
+        ...(rand() < 0.5 ? { bumpPct: rand() * 4 } : {}), ...(rand() < 0.3 ? { recovery: ["nnn", "base", "gross"][Math.floor(rand() * 3)] } : {}) });
+      const n = Math.floor(rand() * 4);
+      for (let i = 0; i < n; i++) {
+        const z = rand();
+        if (z < 0.45) {
+          const use = rand() < 0.8 ? k : undefined;
+          const vac = E.useVacantSf(r, h, use ?? (E.leasableUses(r)[0] ?? "office"), m);
+          const l = { ...base(), kind: "new", sf: Math.max(300, Math.round(vac * [0.3, 0.9, 1.0, 1.4][Math.floor(rand() * 4)])), ...(use ? { use } : {}) };
+          if (rand() < 0.3) l.demiseCost = rand() * 4e4;
+          if (rand() < 0.3) l.quality = rand();
+          if (rand() < 0.3) l.tasteU = rand() - 0.5;
+          if (rand() < 0.4 && x.econ.seekers?.length) l.fid = x.econ.seekers[Math.floor(rand() * x.econ.seekers.length)].fid;
+          x.lois.push(l);
+        } else if (h.tenants.length) {
+          const ti = Math.floor(rand() * h.tenants.length), t = h.tenants[ti];
+          const kind = z < 0.75 ? "renewal" : "expansion";
+          const sf = kind === "renewal" ? Math.round(t.sf * [0.6, 1, 1.3][Math.floor(rand() * 3)]) : Math.round(1000 + rand() * 8000);
+          x.lois.push({ ...base(), kind, tenantIdx: ti, sf, name: t.name, ...(t.use ? { use: t.use } : {}) });
+        }
+      }
+    }
   },
   leaseReadsAll: (x) => {
     PREP.tenantMarketAll(x);

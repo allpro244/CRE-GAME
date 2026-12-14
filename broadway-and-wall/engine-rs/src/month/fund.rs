@@ -182,7 +182,7 @@ pub fn pnl_add(s: &mut GameState, key: &str, amt: f64) {
 pub fn co_share_on(s: &GameState, h: &Holding) -> f64 {
     match h.fundShare { Some(f) if f.0 > 0.0 && f.0 < 1.0 && h.fundOwned != Some(true) && live(s) => f.0, _ => 0.0 }
 }
-fn move_fund_cash(f: &mut PlayerFund, amt: f64, kind: &str) {
+pub(super) fn move_fund_cash(f: &mut PlayerFund, amt: f64, kind: &str) {
     if amt == 0.0 || amt.is_nan() { return; }
     f.cash = JsNum(f.cash.0 + amt);
     let fl = f.flows.get_or_insert_with(JsMap::new);

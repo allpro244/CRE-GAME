@@ -19,7 +19,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useStore } from "@/state/store";
 import type { GameState, Holding, BuiltClass } from "@/engine/types";
-import { OPS_SERVICE, OPS_PLAN, SVC_START, monthLabel } from "@/engine/types";
+import { OPS_SERVICE, OPS_PLAN, planSpec, SVC_START, monthLabel } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import {
@@ -565,13 +565,13 @@ function ServiceLever({ f, game, parcels }: P) {
 
 function PlanLever({ f, game, parcels }: P) {
   const { rec, h, bbl } = f;
-  const saved = (h.plan ?? 1) as 0 | 1 | 2;
+  const saved = (h.plan ?? 1) as 0 | 1;
   const [d, setD] = useState(saved);
   useEffect(() => setD(saved), [saved, bbl]);
   const gav = ownedHoldingValue(game, parcels, h);
   const wear = condWear(rec, game.month);
   const planYr = (mult: number) => capPlanBillMo(gav, wear, mult) * 12;
-  const nowYr = planYr(OPS_PLAN[saved].mult), nextYr = planYr(OPS_PLAN[d].mult);
+  const nowYr = planYr(planSpec(saved).mult), nextYr = planYr(planSpec(d).mult);
   return (
     <>
       <div className="pf-choices">
@@ -587,7 +587,7 @@ function PlanLever({ f, game, parcels }: P) {
         ]} note={`Condition is ${Math.round(condScore100(h.condIdx ?? 0.6))}/100 today. It moves over years, not months.`} />
       )}
       <Acts>
-        <button type="button" className="btn btn-sm btn-buy" disabled={d === saved} onClick={() => useStore.getState().ops(bbl, { plan: d })}>{d === saved ? "Choose a plan" : `Switch to ${OPS_PLAN[d].label}`}</button>
+        <button type="button" className="btn btn-sm btn-buy" disabled={d === saved} onClick={() => useStore.getState().ops(bbl, { plan: d })}>{d === saved ? "Choose upkeep" : `Switch to ${planSpec(d).label}`}</button>
         {d !== saved && <button type="button" className="btn btn-sm" onClick={() => setD(saved)}>Reset</button>}
       </Acts>
     </>
@@ -766,9 +766,9 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
       rows.push(L("payers", "Who pays the rent", `${Math.round(ex.byInd[0].v * 100)}% ${shortInd(ex.byInd[0].key as never).split(" (")[0]}`, <div className="pf-payers"><RentExposure holding={h} /></div>));
     }
   } else if (!renovating) {
-    const plan = OPS_PLAN[h.plan ?? 1];
+    const plan = planSpec(h.plan);
     const planYr = capPlanBillMo(ownedHoldingValue(game, parcels, h), condWear(rec, month), plan.mult) * 12;
-    rows.push(L("plan", "Capital plan", plan.label, <PlanLever {...p} />, {
+    rows.push(L("plan", "Upkeep", plan.label, <PlanLever {...p} />, {
       sub: `condition ${Math.round(condScore100(h.condIdx ?? 0.6))}/100${h.condition ? ` (${h.condition})` : ""}${planYr > 0 ? ` · ${usd(planYr)}/yr` : ""}`,
       tone: h.condition === "obsolete" ? "bad" : h.condition === "worn" ? "warn" : undefined,
     }));

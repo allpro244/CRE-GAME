@@ -4,7 +4,7 @@
  * is worth in rent, tenant pull and value at today's market.
  *
  * Nothing here is a new number. The step is the tick's own: condWear off,
- * wear × planSpec(plan).lift back on when the plan is funded, clamped to
+ * part by part on Maintain the rated pace instead (value.ts stepParts, a leaking roof included), clamped to
  * [0.20, condCeiling] — and the bill is capPlanBillMo at the building's value
  * today (the tick re-reads value monthly; holding it fixed is the one
  * simplification, and it is stated on screen as "at today's value"). A
@@ -13,9 +13,9 @@
  * marketRentPsfYr, scoreDraw(overallScore), assetValue.
  */
 import type { ParcelRecord } from "@/data/types";
-import type { BuiltClass, GameState, Holding } from "./types";
+import type { BuildingParts, BuiltClass, GameState, Holding } from "./types";
 import { OPS_PLAN, planSpec } from "./types";
-import { assetValue, capPlanBillMo, condCeiling, condGrade, condWear, initialCondIdx, marketRentPsfYr, overallScore } from "./value";
+import { assetValue, stepParts, partsMean, PART_IDS, capPlanBillMo, condCeiling, condGrade, condWear, initialCondIdx, marketRentPsfYr, overallScore } from "./value";
 import { PROGRAMS, PROGRAM_CYCLE_M, PROGRAM_LIFT, programCost } from "./dev";
 import { scoreDraw } from "./bands";
 import { dominantUse } from "./mix";
@@ -23,7 +23,7 @@ import { dominantUse } from "./mix";
 export interface CapYear { yr: number; spend: number; condIdx: number }
 export interface CapRead { condIdx: number; grade: string; rentPsf: number; draw: number; value: number }
 export interface CapPath {
-  plan: 0 | 1 | 2;
+  plan: 0 | 1;
   label: string;
   years: CapYear[];
   total: number;
@@ -45,11 +45,14 @@ export function capRead(s: GameState, rec: ParcelRecord, condIdx: number): CapRe
 
 /** Month by month, as the tick runs it; one row per year. `bump` lifts the index once, at `bumpM` months out (a programme). */
 export function capPath(
-  s: GameState, rec: ParcelRecord, h: Holding, gav: number, plan: 0 | 1 | 2, years = 10,
+  s: GameState, rec: ParcelRecord, h: Holding, gav: number, plan: 0 | 1, years = 10,
   bump?: { atM: number; lift: number },
 ): CapPath {
   const spec = planSpec(plan);
-  let idx = h.condIdx ?? initialCondIdx(rec, h.boughtM, h.condition);
+  const idx0 = h.condIdx ?? initialCondIdx(rec, h.boughtM, h.condition);
+  // the four parts, as the tick carries them (an older holding without parts: all four at its condition)
+  const p: BuildingParts = h.parts ? { ...h.parts } : { roof: idx0, facade: idx0, mech: idx0, lobby: idx0 };
+  let idx = idx0;
   const out: CapYear[] = [];
   let total = 0;
   for (let y = 0; y < years; y++) {
@@ -58,11 +61,12 @@ export function capPath(
       const k = y * 12 + m;
       const q = s.month + k + 1;
       const wear = condWear(rec, q);
-      idx -= wear;
+      const ceil = condCeiling(rec, q);
       const bill = capPlanBillMo(gav, wear, spec.mult);
-      if (bill > 0) { spend += bill; idx += wear * spec.lift; }
-      if (bump && k + 1 === bump.atM) idx = Math.min(condCeiling(rec, q), idx + bump.lift);
-      idx = Math.max(0.20, Math.min(condCeiling(rec, q), idx));
+      if (bill > 0) spend += bill;
+      stepParts(rec, p, wear, q, bill > 0, ceil);
+      if (bump && k + 1 === bump.atM) for (const pk of PART_IDS) p[pk] = Math.min(ceil, p[pk] + bump.lift);
+      idx = partsMean(p);
     }
     total += spend;
     out.push({ yr: y + 1, spend, condIdx: idx });

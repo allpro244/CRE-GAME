@@ -46,7 +46,7 @@ function vacancyTight(s: GameState, use?: BuiltClass): number {
 }
 const TIGHT_AT_NO_PACKAGE = 0.35, TIGHT_AT_FULL_PACKAGE = -0.3;
 import { managedRentPsfYr, useRentPsfYr, useOccupancy, resolveRec, opexPsf, locOpexMult, taxRate, recoveryOf,
-  condGrade, initialCondIdx, streetCondIdxAt, streetCondition, condCeiling, condWear, syncParts, partsMean, PART_IDS, PART_WEAR, plantSave, capPlanBillMo, CONDITION_RENT_MULT, ownedHoldingValue,
+  condGrade, initialCondIdx, streetCondIdxAt, streetCondition, condCeiling, condWear, syncParts, partsMean, PART_IDS, PART_WEAR, partUpkeepBack, roofLeaking, plantSave, capPlanBillMo, CONDITION_RENT_MULT, ownedHoldingValue,
   physicalOcc, rentableSf, useRentableSf, holdingValue, isLeasedFee, assetValue, registerRolloverReader, flatsMarkPsf, flatsRollPsf, faceGrossUp, abatedShare, BUYOUT_PREMIUM, openingCondIdx } from "./value";
 import { blendBy, commercialShare, dominantUse, mixOf, uses } from "./mix";
 import type { Recovery, Disclosure } from "./value";
@@ -1659,11 +1659,13 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // owner's capex decision, which is modelled where it is taken.)
       // condWear in value.ts, so the Operations panel quotes the same bill.
       const wear = condWear(rec, q);
-      // each part at its own rate (value.ts PART_WEAR): the lobby goes first, the facade last
+      // each part at its own rate (value.ts PART_WEAR): the lobby goes first, the facade last.
+      // Read before the month's wear: a roof already past its life leaks this month.
+      const leaking = roofLeaking(parts);
       for (const k of PART_IDS) parts[k] -= wear * PART_WEAR[k];
 
-      // THE CAPITAL PLAN. 34bps of gross asset value a year, spent without being
-      // asked. It is the first thing that goes when the money is short.
+      // UPKEEP (types.ts OPS_PLAN): the reserve, CAP_PLAN_RATE of value a year
+      // scaled by wear. It is the first thing that goes when the money is short.
       // HOW THE BUILDING IS RUN, as the tenants experience it — which is not
       // the switch, it is the average of the switch over about three years. A
       // service cut shows up in NOI next month and in the rent roll in 2007.
@@ -1701,7 +1703,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // Deferring maintenance to save the draw is a decision — `plan: defer`
       // is the button for it — and it is not the same thing as being unable to
       // write the cheque. Nothing here is cheaper: the reserve rate, the wear
-      // it is scaled by and the lift it buys are all untouched, the draw runs
+      // it is scaled by and what it buys are all untouched, the draw runs
       // at index+400 until idle cash sweeps it, and `planCutM` still fires
       // (with the warning sim.ts prints off it) when cash AND line are both
       // gone, which is now what "could not fund the plan" actually means.
@@ -1712,7 +1714,10 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // actually short keeps the ordinary case free.
       if (want > 0 && (s.cash >= want || fundableNow(s, parcels) >= want)) {
         partnerFunds(s, h, fundAndBook(s, parcels, want, "capex", { bbl: h.bbl }));
-        for (const k of PART_IDS) parts[k] += wear * PART_WEAR[k] * plan.lift;
+        // Maintained, each part ages at its rated life rather than the full
+        // wear (value.ts partUpkeepBack); upkeep never raises a part, and
+        // under a leaking roof it does not protect the other three.
+        for (const k of PART_IDS) parts[k] += partUpkeepBack(rec, k, wear, q, leaking);
         h.lastCapM = q;
       } else if (want > 0) {
         // A new stretch starts unless last month was cut too.

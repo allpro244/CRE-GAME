@@ -3005,6 +3005,51 @@ export function partEffAgeM(rec: ParcelRecord, k: PartId, idx: number, month: nu
 export function partDueM(rec: ParcelRecord, k: PartId, idx: number, month: number): number {
   return Math.round(month + partLifeM(k, rec.buildSpec) - partEffAgeM(rec, k, idx, month));
 }
+/**
+ * ONE MONTH OF A PART'S WEAR UNDER MAINTAIN (BUILDING_QUALITY_PLAN.md §4.3):
+ * its rated pace, new to the end of its life over its life (so its effective
+ * age above runs one month a month), or the building's own wear share if that
+ * is slower (a young building wears less than the tables). Defer is the full
+ * share, `wear × PART_WEAR[k]`. No new number: lives and wear are both above.
+ */
+export function partMaintainedWear(rec: ParcelRecord, k: PartId, wear: number, month: number): number {
+  const open = Math.min(condCeiling(rec, month), openingCondIdx(rec.buildSpec));
+  const rated = Math.max(0, open - PART_END) / partLifeM(k, rec.buildSpec);
+  return Math.min(wear * PART_WEAR[k], rated);
+}
+/**
+ * A ROOF PAST ITS LIFE LEAKS (BUILDING_QUALITY_PLAN.md PR 7). Water through
+ * the roof is what routine upkeep cannot keep up with: once the roof is past
+ * its life, the three parts under it wear at the unmaintained rate however
+ * the building is kept (the roof itself is still maintained). No new number:
+ * the leak is the gap between the two rates this file already has. [D]
+ */
+export function roofLeaking(p: BuildingParts): boolean { return p.roof < PART_END; }
+/** What a month of Maintain gives back to one part against the full wear: zero on Defer, and zero below a leaking roof. */
+export function partUpkeepBack(rec: ParcelRecord, k: PartId, wear: number, month: number, leaking: boolean): number {
+  if (leaking && k !== "roof") return 0;
+  return wear * PART_WEAR[k] - partMaintainedWear(rec, k, wear, month);
+}
+/**
+ * ONE MONTH OF THE PARTS, as the monthly tick runs it (leasing.ts) and as the
+ * capital plan's forecast runs it (capplan.ts): each part loses its share of
+ * the month's wear; kept up, it gets back the difference to its rated pace,
+ * unless the roof leaks. Clamped to [0.20, ceiling]. Mutates `p`.
+ */
+export function stepParts(rec: ParcelRecord, p: BuildingParts, wear: number, month: number, kept: boolean, ceil: number): void {
+  const leaking = roofLeaking(p);
+  for (const k of PART_IDS) {
+    p[k] -= wear * PART_WEAR[k];
+    if (kept) p[k] += partUpkeepBack(rec, k, wear, month, leaking);
+    p[k] = Math.max(0.20, Math.min(ceil, p[k]));
+  }
+}
+/** The building's month of wear under Maintain: the parts' maintained wear at their weights (for a book that carries one condition). */
+export function maintainedWear(rec: ParcelRecord, wear: number, month: number): number {
+  let a = 0;
+  for (const k of PART_IDS) a += PART_WEIGHT[k] * partMaintainedWear(rec, k, wear, month);
+  return a;
+}
 /** Condition as the parts' weighted mean. Four equal parts are that number exactly, not its float re-sum. */
 export function partsMean(p: BuildingParts): number {
   if (p.roof === p.facade && p.facade === p.mech && p.mech === p.lobby) return p.roof;

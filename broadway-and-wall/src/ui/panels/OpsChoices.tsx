@@ -1,7 +1,7 @@
 import { useStore } from "@/state/store";
-import { OPS_SERVICE, OPS_PLAN, SVC_START } from "@/engine/types";
+import { OPS_SERVICE, OPS_PLAN, planSpec, SVC_START } from "@/engine/types";
 import type { Holding } from "@/engine/types";
-import { buildingScore, buildTier, resolveRec, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo } from "@/engine/value";
+import { scoreCard, condScore100, resolveRec, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo } from "@/engine/value";
 import { usd } from "@/ui/format";
 
 /** "+$12K/yr" dearer, "−$9K/yr" cheaper — against what the building runs on now. */
@@ -28,7 +28,7 @@ export function OpsChoices({ bbl, h, compact = false }: { bbl: string; h: Holdin
   // THE BUILDING SCORE (BUILD_CLASS_PLAN.md): the building only — location
   // is priced on its own. The letter is a reading of the number.
   const rec = parcels && game ? resolveRec(parcels, game, bbl) : null;
-  const sc = rec && rec.bldgArea && game ? buildingScore(rec, h, game) : null;
+  const sc = rec && rec.bldgArea && game ? scoreCard(rec, game.econ, undefined, h.condIdx).building : null;
   // WHAT EACH CHOICE COSTS, against the one in force. Service is read off
   // the engine's own NOI (holdingNOIYr) with only the setting swapped, so
   // tenant recoveries are netted exactly as the statement nets them: the
@@ -41,7 +41,7 @@ export function OpsChoices({ bbl, h, compact = false }: { bbl: string; h: Holdin
   const gav = live ? ownedHoldingValue(game!, parcels!, h) : 0;
   const wear = live ? condWear(rec!, game!.month) : 0;
   const planYr = (mult: number) => capPlanBillMo(gav, wear, mult) * 12;
-  const planNow = planYr(OPS_PLAN[h.plan ?? 1].mult);
+  const planNow = planYr(planSpec(h.plan).mult);
   return (
     <>
       <div className="ops-choice">
@@ -64,8 +64,8 @@ export function OpsChoices({ bbl, h, compact = false }: { bbl: string; h: Holdin
           : <span className="ops-choice-read">tenants read it as {Math.round(100 * (h.svcIdx ?? SVC_START))} of 100</span>}
       </div>
       <div className="ops-choice">
-        <span className="ops-choice-k">Capital plan</span>
-        <span className="seg" role="group" aria-label="Capital plan">
+        <span className="ops-choice-k">Upkeep</span>
+        <span className="seg" role="group" aria-label="Upkeep">
           {OPS_PLAN.map((o) => (
             <button
               key={o.key}
@@ -78,14 +78,14 @@ export function OpsChoices({ bbl, h, compact = false }: { bbl: string; h: Holdin
           ))}
         </span>
         {compact
-          ? <span className="ops-choice-read ops-score" title={`The building's condition, out of 100${h.condition ? ` (${h.condition})` : ""}${live && planNow > 0 ? ` — ${usd(planNow)}/yr into the reserve` : ""}`}>{Math.round(100 * (h.condIdx ?? 0.6))}/100</span>
-          : <span className="ops-choice-read">condition {Math.round(100 * (h.condIdx ?? 0.6))} of 100{h.condition ? ` (${h.condition})` : ""}{live && planNow > 0 ? ` · ${usd(planNow)}/yr` : ""}</span>}
+          ? <span className="ops-choice-read ops-score" title={`The building's condition, out of 100${h.condition ? ` (${h.condition})` : ""}${live && planNow > 0 ? ` — ${usd(planNow)}/yr into the reserve` : ""}`}>{Math.round(condScore100(h.condIdx ?? 0.6))}/100</span>
+          : <span className="ops-choice-read">condition {Math.round(condScore100(h.condIdx ?? 0.6))} of 100{h.condition ? ` (${h.condition})` : ""}{live && planNow > 0 ? ` · ${usd(planNow)}/yr` : ""}</span>}
       </div>
       {!compact && sc && rec && (
         <div className="ops-choice">
           <span className="ops-choice-k">Building score</span>
-          <span className="ops-choice-read" title="The building only: its bones, its condition, and how new it is against the city's own stock. Location is priced separately.">
-            {sc.score} · {sc.grade === "Trophy" ? "Trophy" : `Class ${sc.grade}`} — {buildTier(rec.buildSpec).label} bones {sc.structure}/40 · condition {sc.condition}/35 · against the city's stock {sc.competitiveness}/25
+          <span className="ops-choice-read" title="The building only: its bones, its condition, and how new it is against the city's own stock, each out of 100. Location is priced separately.">
+            {sc.score} · {sc.grade === "Trophy" ? "Trophy" : `Class ${sc.grade}`} — bones {sc.bones} · condition {sc.condition} · newness {sc.newness} (each of 100)
           </span>
         </div>
       )}

@@ -7,7 +7,7 @@
 import type { ParcelRecord } from "@/data/types";
 import type { Holding, GameState } from "@/engine/types";
 import { OPS_SERVICE, SVC_START } from "@/engine/types";
-import { scoreCard, buildTier, BUILDING_WEIGHTS, condScore100, PART_IDS, PART_LABEL, PART_WEIGHT, partDueM, partLifeM, partEffAgeM } from "@/engine/value";
+import { scoreCard, buildTier, BUILDING_WEIGHTS, condScore100, PART_IDS, PART_LABEL, PART_WEIGHT, partDueM, partLifeM, partEffAgeM, roofLeaking } from "@/engine/value";
 import { monthLabel } from "@/engine/types";
 
 const pct = (w: number) => `${Math.round(w * 100)}%`;
@@ -39,15 +39,18 @@ export function ScoreBreakdown({ rec, h, game }: { rec: ParcelRecord; h: Holding
       {b && <>
         <Line k="Building" v={b.score} w={1 - c.locWeight} note={b.grade === "Trophy" ? "a Trophy building" : `a Class ${b.grade} building`} />
         <Line sub k="Bones" v={b.bones} w={BUILDING_WEIGHTS.bones} note={`${buildTier(rec.buildSpec).label} build: plates, height, structure (permanent)`} />
-        <Line sub k="Condition" v={b.condition} w={BUILDING_WEIGHTS.condition} note={h.parts ? "the four parts below, at their weights" : h.condition ? `${h.condition}; wears every month, the capital plan and works put it back` : undefined} />
+        <Line sub k="Condition" v={b.condition} w={BUILDING_WEIGHTS.condition} note={h.parts ? "the four parts below, at their weights" : h.condition ? `${h.condition}; wears every month; upkeep slows it, works put it back` : undefined} />
         {h.parts && PART_IDS.map((k) => {
           const q = h.parts![k];
           const due = partDueM(rec, k, q, game.month);
           const age = Math.round(partEffAgeM(rec, k, q, game.month) / 12);
           const life = Math.round(partLifeM(k, rec.buildSpec) / 12);
           const late = due <= game.month;
+          const leak = k === "roof" && roofLeaking(h.parts!);
           return <Line key={k} sub2 k={PART_LABEL[k]} v={Math.round(condScore100(q))} w={PART_WEIGHT[k]}
-            note={`like ${age} of ${life} years old · ${late ? "due now" : `due ${monthLabel(due)}`}`} warn={late} />;
+            note={leak
+              ? `past its life and leaking: the facade, mechanicals and lobby wear as if unmaintained`
+              : `like ${age} of ${life} years old · ${late ? "due now" : `due ${monthLabel(due)}`}`} warn={late} />;
         })}
         <Line sub k="Newness" v={b.newness} w={BUILDING_WEIGHTS.newness}
           note={b.stockYear !== null ? `built ${b.built}; the city's average ${useWord} ${b.stockYear}` : `built ${b.built}`} />

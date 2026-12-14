@@ -3823,7 +3823,7 @@ export function setFlatsPricing(s: GameState, bbl: string, mode: "office" | "set
  * tenants will not have noticed for three years.
  */
 export function setOps(
-  s: GameState, bbl: string, ops: { service?: -1 | 0 | 1; plan?: 0 | 1 | 2 },
+  s: GameState, bbl: string, ops: { service?: -1 | 0 | 1; plan?: 0 | 1 },
 ): GameState {
   const next = clone(s);
   const h = next.holdings[bbl];
@@ -3842,7 +3842,7 @@ export function setOps(
  * running its buildings properly does not do it one address at a time.
  */
 export function setOpsPolicy(
-  s: GameState, ops: { service: -1 | 0 | 1; plan: 0 | 1 | 2; stance?: number }, applyToBook = true,
+  s: GameState, ops: { service: -1 | 0 | 1; plan: 0 | 1; stance?: number }, applyToBook = true,
 ): GameState {
   const next = clone(s);
   next.opsPolicy = ops;

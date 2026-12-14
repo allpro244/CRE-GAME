@@ -422,8 +422,8 @@ interface AppState {
   program: (bbl: string, id: string) => void;
   stance: (bbl: string, v: number, use?: BuiltClass) => void;
   flatsPricing: (bbl: string, mode: "office" | "set") => void;
-  ops: (bbl: string, v: { service?: -1 | 0 | 1; plan?: 0 | 1 | 2 }) => void;
-  opsPolicy: (v: { service: -1 | 0 | 1; plan: 0 | 1 | 2; stance?: number }) => void;
+  ops: (bbl: string, v: { service?: -1 | 0 | 1; plan?: 0 | 1 }) => void;
+  opsPolicy: (v: { service: -1 | 0 | 1; plan: 0 | 1; stance?: number }) => void;
   brokerAll: (on: boolean) => void;
   listSale: (bbl: string, ask: number, mode?: "quiet" | "marketed", instructions?: SaleInstructions) => void;
   /** Standing instructions to the listing broker; null withdraws them. */

@@ -121,9 +121,8 @@ const LEV_SEEDS = ARM_SEEDS.slice(0, Number(process.env.LEV_SEEDS ?? 3));
 
 const ARMS = [
   { id: "strip",         label: "strip — defer, lean",     service: -1, plan: 0, programs: false, gut: false },
-  { id: "baseline",      label: "baseline — fund, market", service:  0, plan: 1, programs: false, gut: false },
+  { id: "baseline",      label: "baseline — maintain, market", service:  0, plan: 1, programs: false, gut: false },
   { id: "institutional", label: "institutional service",   service:  1, plan: 1, programs: false, gut: false },
-  { id: "reposition",    label: "reposition plan",         service:  0, plan: 2, programs: false, gut: false },
   { id: "programs",      label: "capital programs",        service:  0, plan: 1, programs: true,  gut: false },
   { id: "gut",           label: "gut when eligible",       service:  0, plan: 1, programs: false, gut: true  },
 ];

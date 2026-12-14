@@ -38,6 +38,7 @@ pub mod leasedesk;
 pub mod credit;
 pub mod signing;
 pub mod respond;
+pub mod autolease;
 pub mod appraise;
 pub mod mark;
 pub mod bidder;
@@ -148,7 +149,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                             let ci = crate::month::tables::COND_BANDS.iter().position(|g| g.0 == v.cond).map_or(-1.0, |i| i as f64);
                             out.extend([ci, v.cond_idx, v.noi_pre, v.stab_pre, v.tau, v.lease_cap, v.cx, v.catch_up, v.debt_a,
                                 if v.debt_cap.is_finite() { v.debt_cap } else { 1e300 }, v.rd, v.prod, v.land, v.loc_prem, v.loc_g, v.occ, v.clearing,
-                                v.vac_gap.unwrap_or(-7.0), v.to_let_y.unwrap_or(-7.0), v.abate.unwrap_or(-7.0)]);
+                                v.vac_gap.unwrap_or(-7.0), v.to_let_y.unwrap_or(-7.0), v.abate.unwrap_or(-7.0), v.fill.unwrap_or(-7.0), v.ord_rent.unwrap_or(-7.0)]);
                             match &v.rd_curve { None => out.push(-1.0), Some(c) => { out.push(c.len() as f64); for (l, r) in c { out.extend([*l, *r]); } } }
                             match &v.roll { None => out.push(-1.0), Some(t) => { out.extend([t.flat_gap, t.flat_k, t.leases.len() as f64]); for (w, y) in &t.leases { out.extend([*w, *y]); } } }
                         }
@@ -1376,6 +1377,40 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             let m = s.month.0;
             signing::withdraw_dead_letters(s, p, &mut snap, m, None);
+        }),
+        // not a step: what the auto desk reads of every letter (the market by the block's shape, the score, the street's
+        // package, the rule, the caps, the market floor) and each building's rule today
+        "autoReadsAll" => return lots::with_parcels(|p| {
+            use autolease as al;
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut nums: Vec<f64> = Vec::new();
+            let lois = s.lois.clone();
+            for l in &lois {
+                if s.holdings.get(&l.bbl).is_none() || l.kind.as_str() == "prelease" { continue; }
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, &l.bbl) else { nums.push(-1.0); continue };
+                let mk = al::loi_market(s, &rec, &l.bbl, l);
+                let a = al::auto_accept(s, &rec, &l.bbl, l);
+                let c = al::auto_caps_of(s, s.holdings.get(&l.bbl).unwrap());
+                let lim = al::auto_cap_limits(&c, l);
+                let pk = al::street_package(s, &rec, s.holdings.get(&l.bbl).unwrap(), l);
+                let mds = al::market_deal_share(s, &rec, &l.bbl, l);
+                let floor = if c.mkt { al::auto_market_floor(s, &rec, &l.bbl, l) } else { -2.0 };
+                nums.extend([mk, al::loi_mandate_score(l, mk), mds, pk.0, pk.1, pk.2, a.ask_psf, a.ask_ne, a.accept_ne, a.accept_psf, a.wait_m, a.rate_pct, a.carry_psf,
+                    if al::is_major_lease(&rec, l) { 1.0 } else { 0.0 }, lim.0, lim.1, floor]);
+            }
+            let bbls: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
+            for b in &bbls {
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                nums.push(al::auto_accept_today(s, &rec, b).map_or(-3.0, |t| t.accept_psf));
+            }
+            ret(&nums)
+        }),
+        // leasing.ts autoLeaseDesk: the buildings on auto-lease answer their letters and their tenants' asks
+        "autoLeaseAll" => lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            autolease::auto_lease_desk(s, p, &mut snap);
         }),
         // leasing.ts respondLOI on every live letter: accept, pass, or one of six counters (test/rs-step.mjs respondAll)
         "respondAll" => lots::with_parcels(|p| {

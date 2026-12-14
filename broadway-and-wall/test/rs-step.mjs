@@ -108,6 +108,34 @@ const ALL = {
     }
     E.withdrawDeadLetters(s, parcels, s.month);
   },
+  // what the auto desk reads of every letter (the market by the block's shape, the score, the street's package, the
+  // rule, the caps, the market floor) and each building's rule today
+  autoReadsAll: (s) => {
+    const nums = [];
+    for (const l of s.lois ?? []) {
+      const h = s.holdings?.[l.bbl];
+      if (!h || l.kind === "prelease") continue;
+      const rec = E.resolveRec(parcels, s, l.bbl);
+      if (!rec) { nums.push(-1); continue; }
+      const mk = E.loiMarket(s, rec, h, l);
+      const a = E.autoAccept(s, rec, h, l);
+      const c = E.autoCapsOf(s, h), lim = E.autoCapLimits(c, l);
+      const pk = E.streetPackage(s, rec, h, l);
+      const mds = E.marketDealShare(s, rec, h, l);
+      nums.push(mk, E.loiMandateScore(l, mk), mds, pk.tiMid, pk.freeMid, pk.faceMid, a.askPsf, a.askNE, a.acceptNE, a.acceptPsf, a.waitM, a.ratePct, a.carryPsf,
+        E.isMajorLease(rec, l) ? 1 : 0, lim.freeM, lim.tiPsf, c.mkt ? E.autoMarketFloor(rec, s, h, l) : -2);
+    }
+    for (const b of Object.keys(s.holdings ?? {})) {
+      const rec = E.resolveRec(parcels, s, b);
+      if (!rec) continue;
+      const t = E.autoAcceptToday(s, rec, s.holdings[b]);
+      nums.push(t ? t.acceptPsf : -3);
+    }
+    return nums;
+  },
+  // leasing.ts autoLeaseDesk: the buildings on auto-lease answer their letters (sign, counter once, pass, refer)
+  // and their tenants' relief and give-back asks; the whole state is compared
+  autoLeaseAll: (s) => { E.autoLeaseDesk(s, parcels); },
   // leasing.ts respondLOI on every live letter: accept, pass, or one of six counters (none, +3% with no free rent,
   // best and final at +10%, +15% and half the TI with the answer due, a longer term and a steeper bump, a cheaper
   // shorter lease with more free rent and the answer due); the whole state is compared
@@ -1107,7 +1135,7 @@ ALL.dealViewAll = (s) => {
       if (!v) { out.push(-9); continue; }
       const u = (x) => (x === undefined ? -7 : x);
       out.push(bands.indexOf(v.cond), v.condIdx, v.noiPre, v.stabPre, v.tau, v.leaseCap, v.cx, v.catchUp, v.debtA,
-        Number.isFinite(v.debtCap) ? v.debtCap : 1e300, v.rd, v.prod, v.land, v.locPrem, v.locG, v.occ, v.clearing, u(v.vacGap), u(v.toLetY), u(v.abate));
+        Number.isFinite(v.debtCap) ? v.debtCap : 1e300, v.rd, v.prod, v.land, v.locPrem, v.locG, v.occ, v.clearing, u(v.vacGap), u(v.toLetY), u(v.abate), u(v.fill), u(v.ordRent));
       if (!v.rdCurve) out.push(-1); else { out.push(v.rdCurve.length); for (const [l, x] of v.rdCurve) out.push(l, x); }
       if (!v.roll) out.push(-1); else { out.push(v.roll.flatGap, v.roll.flatK, v.roll.leases.length); for (const l of v.roll.leases) out.push(l.w, l.yrs); }
       if (process.env.RS_STAT) { const t = (globalThis.__dvStat ??= {}); const n = (k) => (t[k] = (t[k] ?? 0) + 1);
@@ -1202,7 +1230,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -1905,7 +1933,8 @@ const PREP = {
         if (pool.length) l.altBbl = pool[Math.floor(rand() * pool.length)];
         l.patienceM = Math.floor(rand() * 14);
       }
-      if (rand() < 0.4) l.tourId = 1 + Math.floor(rand() * 3);
+      // a tour is one building's (leasing.ts: the tour is written at one holding)
+      if (rand() < 0.4) l.tourId = 10 * (1 + Object.keys(x.holdings).indexOf(l.bbl)) + Math.floor(rand() * 3);
       const u = rand();
       if (u < 0.08) { l.countered = true; l.awaitM = m + 1; }
       else if (u < 0.16) l.countered = true;
@@ -1916,6 +1945,33 @@ const PREP = {
     if (u < 0.3) x.cash = 5e4 * rand();
     else if (u < 0.5) { x.cash = 1e3; x.loc.balance += 2e8 * rand(); }
     for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.04) h.groundLeased = true;
+  },
+  autoReadsAll: (x) => PREP.autoLeaseAll(x),
+  // respondAll's letters on buildings set to auto-lease (some not), with the firm's and the buildings' caps
+  // (free rent, fit-out, the market floor, a size limit), months dark and the desk's log, letters on blocks, and
+  // the tenants' relief and give-back asks (some from tenants gone)
+  autoLeaseAll: (x) => {
+    PREP.respondAll(x);
+    const m = x.month;
+    const cap = () => ({ ...(rand() < 0.5 ? { free: rand() * 2 } : {}), ...(rand() < 0.5 ? { ti: rand() * 2 } : {}), ...(rand() < 0.3 ? { mkt: rand() < 0.8 } : {}), ...(rand() < 0.3 ? { maxSf: Math.round(2000 + rand() * 20000) } : {}) });
+    if (rand() < 0.6) x.autoCaps = cap();
+    let id = 1;
+    x.asks = [];
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.75) h.autoLease = true;
+      if (rand() < 0.3) h.autoCaps = cap();
+      if (rand() < 0.4) h.darkMs = Math.floor(rand() * 30);
+      if (rand() < 0.3) { x.autoLeaseLog ??= []; for (let i = 0; i < 3; i++) x.autoLeaseLog.push({ m: m - Math.floor(rand() * 14), bbl: h.bbl, v: "passed", sf: Math.round(rand() * 8000) }); }
+      for (const t of h.tenants) {
+        const u = rand();
+        if (u < 0.1) x.asks.push({ id: id++, bbl: h.bbl, name: t.name, tenantStartM: t.startM, sf: t.sf, currentPsf: t.rentPsf, askPsf: +(t.rentPsf * (0.6 + rand() * 0.4)).toFixed(2), addM: 12 + Math.floor(rand() * 36), arrivedM: m, expiresM: m + 2 });
+        else if (u < 0.16) x.asks.push({ id: id++, bbl: h.bbl, name: t.name, tenantStartM: t.startM, sf: t.sf, currentPsf: t.rentPsf, askPsf: t.rentPsf, addM: 0, arrivedM: m, expiresM: m + 2, kind: "giveback", giveSf: Math.round(t.sf * rand() * 0.6) });
+        else if (u < 0.18) x.asks.push({ id: id++, bbl: h.bbl, name: "Gone Co", tenantStartM: t.startM, sf: t.sf, currentPsf: t.rentPsf, askPsf: t.rentPsf * 0.8, addM: 12, arrivedM: m, expiresM: m + 2 });
+      }
+      for (const b of (h.blocks ?? []).slice(0, 2)) { const l = (x.lois ?? []).find((o) => o.bbl === h.bbl && o.blockId === undefined); if (l && rand() < 0.6) l.blockId = b.id; }
+    }
+    if (!x.asks.length) delete x.asks;
+    for (const l of x.lois ?? []) if (rand() < 0.15) delete l.stage;
   },
   leaseReadsAll: (x) => {
     PREP.tenantMarketAll(x);

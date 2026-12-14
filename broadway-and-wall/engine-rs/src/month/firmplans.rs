@@ -126,6 +126,13 @@ struct Stream {
     leases: Option<Vec<(f64, f64)>>, flat_gap: f64, flat_k: f64,
     lease_cap: f64, bills: f64, prem: f64, tau: f64, vs: f64, t_r: f64, upfront: f64, abate: f64,
     g_base: f64, b0: f64,
+    /// plans.ts Stream.cp: the class, the price of the market's risk, the roll's leases and the ordinary roll's rent (none where no roll is read or the plan does not keep it)
+    cp: Option<(&'static str, f64, Vec<(f64, f64)>, f64)>,
+}
+
+/// plans.ts signedOf: what the leases in place are worth over an ordinary roll at `r` (value.ts contractPremiumAt).
+fn signed_of(st: &Stream, r: f64) -> f64 {
+    st.cp.as_ref().map_or(0.0, |(k, p, l, o)| value::contract_premium_at(k, *p, l, *o, r))
 }
 
 /// streamOf's `over`: the stabilised income, the up-front spend and the empty space's share, each in place of the view's.
@@ -138,22 +145,32 @@ fn stream_of(s: &GameState, rec: &ParcelRecord, v: &DealView, g_base: f64, b0: f
     let stab0 = over.stab_pre.unwrap_or(v.stab_pre);
     let stab_pre = stab0 * inc;
     let g_f = v.roll.as_ref().map_or(0.0, |r| r.flat_gap);
-    let vac0 = match (v.vac_gap, v.to_let_y) {
-        (Some(gap), Some(_)) => lease_rent * min(gap, max(0.0, v.stab_pre - v.noi_pre + g_f)),
+    let vac_raw = match (v.vac_gap, v.to_let_y) {
+        (Some(gap), Some(_)) => min(gap, max(0.0, v.stab_pre - v.noi_pre + g_f)),
         _ => 0.0,
     };
+    let vac0 = lease_rent * vac_raw;
+    let vac = over.vac.unwrap_or(vac0);
+    // the commission to let the empty space, at the rent this plan lets it at (plans.ts streamOf `fill`)
+    let fill = if let_y > 0.0 && vac > 0.0 && vac_raw > 0.0 { v.fill.unwrap_or(0.0) * vac / vac_raw } else { 0.0 };
     let cap_now = value::cap_rate_for(rec, &s.econ, cond_grade(q), Some(q)) / 100.0 + v.prod / 100.0;
     let per = 12.0 * T::REVAL_YEARS;
     let month = s.month.0;
     Stream {
         noi_pre: v.noi_pre * inc, stab_pre,
-        vac: over.vac.unwrap_or(vac0) * inc, let_y,
+        vac: vac * inc, let_y,
         leases: v.roll.as_ref().filter(|r| !r.leases.is_empty()).map(|r| r.leases.clone()),
         flat_gap: g_f * inc, flat_k: v.roll.as_ref().map_or(T::GAP_CLOSE_YR, |r| r.flat_k),
         lease_cap: v.lease_cap, bills: v.tau + v.cx, prem: v.prod / 100.0 + v.loc_prem / 100.0, tau: v.tau,
         vs: stab0 / max(0.01, cap_now + v.tau), t_r: (((month + 1.0) / per).ceil() * per - month) / 12.0,
-        upfront: over.upfront.unwrap_or(v.catch_up), abate: v.abate.unwrap_or(0.0),
+        upfront: over.upfront.unwrap_or(v.catch_up) + fill, abate: v.abate.unwrap_or(0.0),
         g_base, b0,
+        // the leases kept: holding the roll (TS `over` absent: every field None here) or repositioning around it (stab_pre given)
+        cp: match &v.roll {
+            Some(t) if over.stab_pre.is_some() || (over.upfront.is_none() && over.vac.is_none()) =>
+                Some((v.k, value::contract_risk_price(&s.econ, v.k), t.leases.clone(), v.ord_rent.unwrap_or(0.0))),
+            _ => None,
+        },
     }
 }
 
@@ -209,8 +226,10 @@ fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts)
     };
     let c = if o.owner { 0.0 } else { T::BUY_CLOSING };
     let pts = if o.owner { 0.0 } else { T::LOAN_POINTS };
+    // a signed lease is worth more than the market's rent, at the asset's own rate (plans.ts solve)
+    let signed = signed_of(st, rr.r);
     let sums = |r_disc: f64| {
-        let (mut a, mut b, mut k) = (-st.upfront - st.abate, 0.0, 0.0);
+        let (mut a, mut b, mut k) = (-st.upfront - st.abate + signed, 0.0, 0.0);
         for t in 1..=yi {
             let tf = t as f64;
             let d = pow(1.0 + r_disc, -tf);
@@ -362,6 +381,8 @@ pub fn reposition_work(s: &GameState, rec: &ParcelRecord, cond_idx: f64, catch_u
 
 // ── building on a lot ───────────────────────────────────────────────────
 
+/// plans.ts CORE_LEASED_MIN: the leased share NCREIF's NFI-ODCE counts a property as stabilised at.
+const CORE_LEASED_MIN: f64 = 0.75;
 /// plans.ts CLEAR_LET_MAX: the share of its feet a building may still have let and be taken down.
 const CLEAR_LET_MAX: f64 = 0.2;
 
@@ -680,7 +701,10 @@ fn building_gate(s: &GameState, m: &FirmMind, rec: &ParcelRecord, v: &DealView, 
     let in_box = match &m.r#box.classes { Nullable::Val(c) => c.iter().any(|x| x.as_str() == k), Nullable::Null => true };
     let standing = o.owner || (in_box && (m.r#box.worn || !worn));
     let empty = v.vac_gap.unwrap_or(0.0) > 0.0;
-    let holds = standing && (has(m, o, PlanKind::Hold) || ((has(m, o, PlanKind::LeaseUpHold) || has(m, o, PlanKind::LeaseUpSell)) && empty));
+    // core money buys let buildings (plans.ts buildingGate: NFI-ODCE's 75% leased, deal by deal)
+    let core = matches!(m.capital, CapitalSource::PensionSma | CapitalSource::CoreOpenEnd | CapitalSource::ReitNontraded | CapitalSource::CrossBorder);
+    let core_off = !o.owner && core && !(v.occ >= CORE_LEASED_MIN);
+    let holds = standing && !core_off && (has(m, o, PlanKind::Hold) || ((has(m, o, PlanKind::LeaseUpHold) || has(m, o, PlanKind::LeaseUpSell)) && empty));
     let repos = !income && standing && has(m, o, PlanKind::Reposition);
     let converts = !income && has(m, o, PlanKind::Convert) && k != "multifamily" && !locked(s, &rec.bbl) && !(v.occ > CLEAR_LET_MAX)
         && match &m.r#box.classes { Nullable::Val(c) => c.iter().any(|x| x.as_str() == "multifamily"), Nullable::Null => true };
@@ -908,5 +932,5 @@ pub fn own_read(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     let y = max(0.01, c + g_base + b0);
     let mut gap = 0.0;
     for t in 1..=(h as usize + 1) { gap += (noi[t] - st.stab_pre * g[t]) / pow(1.0 + y, t as f64); }
-    max(0.0, st.stab_pre / max(0.01, c + st.tau) + gap - st.upfront - st.abate)
+    max(0.0, st.stab_pre / max(0.01, c + st.tau) + gap - st.upfront - st.abate + signed_of(&st, y))
 }

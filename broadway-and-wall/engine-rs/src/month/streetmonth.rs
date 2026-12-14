@@ -113,7 +113,7 @@ fn firm_need_now(s: &mut GameState, t: &mut Tenant, ind: &HashMap<u64, f64>) -> 
 }
 
 /// staffMonth: one month of a firm's headcount
-fn staff_month(s: &mut GameState, t: &mut Tenant, k: &str, c: Option<f64>, ind_of: &HashMap<u64, f64>) -> f64 {
+pub(super) fn staff_month(s: &mut GameState, t: &mut Tenant, k: &str, c: Option<f64>, ind_of: &HashMap<u64, f64>) -> f64 {
     let e = &s.econ;
     let ind = t.ind.map(|v| v.0).or_else(|| t.fid.and_then(|f| ind_of.get(&key(f.0)).copied()));
     let i_emp = idx(ind).and_then(|i| e.eco.as_ref().and_then(|x| x.emp.as_ref()).and_then(|v| v.get(i)).map(|v| v.0));
@@ -182,7 +182,7 @@ fn first_cause_of(s: &mut GameState, sector: &str, fid: Option<f64>, ind: Option
     why_econ::why_trade(s, sector)
 }
 /// why.ts whyTenantBooks
-fn why_tenant_books(s: &mut GameState, t: &Tenant) -> f64 {
+pub(super) fn why_tenant_books(s: &mut GameState, t: &Tenant) -> f64 {
     let f = t.fin.as_ref().expect("a firm's books");
     let sales = if truthy(f.revRef) && f.rev0.0 > 0.0 { f.revRef.unwrap().0 / f.rev0.0 - 1.0 } else { 0.0 };
     let (cover, liq) = (f.cover.0, f.liqM.0);

@@ -81,7 +81,9 @@ fn firm_need_now(s: &mut GameState, t: &mut Tenant) -> f64 {
     firm_hc(t) * lvl_now(&mut s.econ, k) * rent_spw(&mut s.econ, k)
 }
 /// toSeekers: a firm into the looking pool
-fn to_seekers(s: &mut GameState, t: &mut Tenant, why: &str) {
+fn to_seekers(s: &mut GameState, t: &mut Tenant, why: &str) { to_seekers_from(s, t, why, None) }
+/// toSeekers with `fromPlayer`: a firm leaving the player's building, with the rent it paid there
+pub(super) fn to_seekers_from(s: &mut GameState, t: &mut Tenant, why: &str, from_player: Option<&str>) {
     let u = use_of(t);
     if !COMM.contains(&u) { return; }
     ensure_firm(s, t);
@@ -91,6 +93,8 @@ fn to_seekers(s: &mut GameState, t: &mut Tenant, why: &str) {
     let want = round(firm_need_now(s, &mut firm));
     let k = Seeker { fid: t.fid.unwrap(), r#use: as_enum(u), want: JsNum(want), since: s.month, why: as_enum(why), from: None, t: Some(firm),
         tourM: None, fromPlayer: None, was: None, whyId: None, midLease: None };
+    let mut k = k;
+    if let Some(b) = from_player.filter(|b| !b.is_empty()) { k.fromPlayer = Some(b.to_string()); k.was = Some(SeekerWas { rent: t.rentPsf }); }
     s.econ.seekers.get_or_insert_with(Vec::new).push(k);
 }
 

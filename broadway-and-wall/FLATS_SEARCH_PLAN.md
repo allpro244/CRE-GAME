@@ -421,6 +421,72 @@ score by renter income quintile; the share of each block's leads from each
 quintile; and the ask sweep run separately on the top-score and bottom-score
 blocks. The quintile rows are outputs, read, never tuned toward a target.
 
+### Real tenants with real leases: who is looking, and why (owner, 2026-12-14)
+
+The owner asked whether renters are bound to their leases as office and
+retail tenants are, while newcomers to the city are free to look at once.
+
+**Today (read from `households.ts`):**
+
+- **Island renters are individual households with a real lease.** Each has
+  its rent and a lease end (`leaseEnd`, signed for `LEASE_M` = 12 months).
+  A choice to move (renew or not, buy a home, move "for other reasons") is
+  only made when the lease ends, as with office firms. In large cities a
+  record can stand for two households (`wIsland` = 2).
+- **Some leases end early, mostly for real causes:** an eviction after months
+  of arrears, a death, a couple moving in together, the owner emptying or
+  rebuilding the block. Two are coin flips: leaving town for elsewhere
+  (`MOVE_RENT_M`, sourced from Census interstate moves) and a jobless
+  household giving up on the town (`LEAVE_JOBLESS_M`). Either way the
+  landlord collects nothing for the broken lease.
+- **The households touring island flats are not on their own clocks.** The
+  renters across the water are weighted samples. One record can stand for
+  dozens of households (`wRegion`). Each looks at the island once a year, at
+  a month set by its id, not when its own lease ends. Newcomers arriving for
+  a job join that pool and wait for their slot, instead of looking on
+  arrival.
+
+**The change (folded into step 3, seekers with deadlines):**
+
+1. **Every renter who looks has a reason and a clock.**
+   - A sitting tenant, island or mainland, looks from `NOTICE_M` before its
+     lease ends, until it signs. A mainland record already renews on an
+     anniversary (`(month + id) % 12`); its island search uses the same
+     anniversary, per household it stands for.
+   - A household arriving in town for a job, a newly formed household, or a
+     doubled-up household ready for its own place looks from that month,
+     with no lease to wait out. Its deadline is its patience: what staying
+     doubled up or in temporary housing costs it, set against the deposit it
+     holds.
+   - A household that wants to move mid-lease, for a job across town or a
+     new child, either waits for its lease end or breaks the lease and pays
+     for it (below). Whichever is cheaper for it decides.
+2. **Breaking a lease costs what it costs in life.** A tenant who leaves
+   early owes the rent until the flat is re-let, or a fixed early-
+   termination fee, commonly two months' rent [S~: state law requires
+   landlords to mitigate, i.e. re-let; typical termination clauses]. Both
+   are paid to the landlord and booked, which matters to the player.
+   Leaving town, eviction and death keep their own rules: an estate or an
+   evicted household owes what it owes, collected as the register already
+   collects arrears.
+3. **The two coin flips go where the model can decide.** A jobless
+   household leaves when its savings and benefits no longer cover the
+   rent and the move, from its own money in the register (`bufM`, UI
+   months), not at fixed odds. Leaving town for elsewhere stays an outside
+   draw: the nation's moves are the boundary of the model (CLAUDE.md,
+   randomness only at the boundary), sized from the Census and already
+   tagged so.
+4. **The mainland stays sampled.** Making every mainland household an
+   individual record would multiply the register's size and cost. A weighted
+   record looking once for each household it stands for, each on its own
+   anniversary month, gives the island the same flow of real lease-ending
+   leads. Each lead is a whole household with its own income, earners,
+   employer and size. Kept as a stated simplification.
+
+How it is checked: the share of island move-outs by reason (lease end,
+break, eviction, left town, other), leads a month against lease expiries
+across the water, and the months newcomers spend looking.
+
 ### Revised order
 
 0. Measurement and sources (tools only).

@@ -202,7 +202,7 @@ pub fn roll_bump_pct(e: &Econ, credit: f64) -> f64 {
 }
 
 // ------------------------------------------------------------------ plates.ts
-fn remnant_sf(sf: f64, plate: f64, use_: &str) -> bool {
+pub(super) fn remnant_sf(sf: f64, plate: f64, use_: &str) -> bool {
     if !(sf > 0.0) || !(plate > 0.0) { return false; }
     sf < plate * REMNANT_OF_PLATE && sf < lots::market_norm_suite_sf(use_, plate)
 }

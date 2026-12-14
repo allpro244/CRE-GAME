@@ -87,8 +87,13 @@ fn counter_back(l: &mut LOI, target: f64, a: &Ask) {
     l.bumpPct = Some(JsNum(cbump));
 }
 
+/// counterBack, for the auto desk's counter (tenantCounterOutcome)
+pub fn counter_back_pub(l: &mut LOI, target: f64, rent: f64, ti: f64, free: f64, bump: f64, term: f64) {
+    counter_back(l, target, &Ask { rent, ti, free, bump, term });
+}
+
 /// managedRentPsfYr(rec, econ, h, loi.use): the use's own market, or the building's blend without one
-fn market_rent(rec: &ParcelRecord, e: &Econ, h: &Holding, use_: Option<&str>) -> f64 {
+pub(super) fn market_rent(rec: &ParcelRecord, e: &Econ, h: &Holding, use_: Option<&str>) -> f64 {
     let hv = holding::HoldView::of(h);
     match use_ {
         Some(u) => holding::managed_rent_psf_yr(rec, e, &hv, u),

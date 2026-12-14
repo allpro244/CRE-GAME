@@ -35,6 +35,8 @@ pub mod holding;
 pub mod households;
 pub mod leasedesk;
 pub mod credit;
+pub mod loc;
+pub mod playerloans;
 pub mod signing;
 pub mod respond;
 pub mod appraise;
@@ -1396,6 +1398,30 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 };
                 let _ = respond::respond_loi(s, p, &mut snap, id, action, c);
             }
+        }),
+        // credit.ts tickLoc: the line's month (review, interest, the shortfall drawn, idle cash swept, an over-advance called)
+        "tickLoc" => lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            loc::tick_loc(s, &mut dv, p, &mut snap);
+        }),
+        // debt.ts tickLoan on every deed, as sim.ts calls it (the deed's cash flow is its last booked month here),
+        // and what each loan took, and of it the sweep's prepayment
+        "tickLoanAll" => return lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let bbls: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
+            let mut out: Vec<f64> = Vec::new();
+            for b in &bbls {
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                let cf = s.holdings.get(b).unwrap().noi12.as_ref().and_then(|v| v.last()).map_or(0.0, |v| v.0);
+                let mut swept = 0.0;
+                let paid = playerloans::tick_loan(s, &mut dv, p, &mut snap, Some(&rec), b, cf, &mut swept);
+                out.extend([paid, swept]);
+            }
+            ret(&out)
         }),
         "tickHouseholdRegister" => { if s.households.is_some() { lots::with_parcels(|p| households::tick_household_register(s, p)) } }
         "tickStreetLoans" => { if s.streetLoans.is_some() { lots::with_parcels(|p| streetloans::tick_street_loans(s, p)) } }

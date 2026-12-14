@@ -93,6 +93,21 @@ const ALL = {
     E.tickStreetRolls(s, parcels);
     return (s.rivals ?? []).map((r) => E.takeRivalOpex(r));
   },
+  // credit.ts tickLoc: the line's month (the annual review, interest, the shortfall drawn, idle cash swept, an
+  // over-advance called back and, after a quarter, charged the default margin)
+  tickLoc: (s) => E.tickLoc(s, parcels),
+  // debt.ts tickLoan on every deed, as sim.ts calls it (the deed's cash flow is its last booked month here), and
+  // what each loan took, and of it the sweep's prepayment
+  tickLoanAll: (s) => {
+    const out = [];
+    for (const h of Object.values(s.holdings ?? {})) {
+      const rec = E.resolveRec(parcels, s, h.bbl);
+      if (!rec) continue;
+      const swept = { principal: 0 };
+      out.push(E.tickLoan(s, parcels, rec, h, h.noi12?.at(-1) ?? 0, swept), swept.principal);
+    }
+    return out;
+  },
   // households.ts tickHouseholdRegister, on a state whose register is seeded
   tickHouseholdRegister: (s) => { if (s.households) E.tickHouseholdRegister(s, parcels); },
   // leasing.ts signLoi on every live letter at the player's buildings (renewals, expansions, new leases, some
@@ -1844,6 +1859,76 @@ const PREP = {
     }
     if (rand() < 0.3) x.cash = 2e5 * rand();
     if (rand() < 0.3) (x.sponsor ??= { events: [] }).events.push({ m: m - 5, kind: "seized", address: "x", amount: 1e6 });
+  },
+  // the line's books (creditAll's), then a line at review or not, migrated from a net-worth review, pinned to a
+  // bank or not, drawn far over its limit or under it, months over already, cash short, idle or held back
+  tickLoc: (x) => {
+    PREP.creditAll(x);
+    const m = x.month, u = rand();
+    if (u < 0.25) { delete x.loc.reviewVals; if (rand() < 0.6) x.loc.reviewNw = 1e7; }
+    else if (u < 0.45) x.loc.reviewM = m - 12 - Math.floor(rand() * 3);
+    else if (u < 0.55) delete x.loc.reviewM;
+    const banks = (x.lenders ?? []).filter((l) => l.kind === "bank");
+    const v = rand();
+    if (v < 0.3) delete x.loc.lender; else if (v < 0.5 && banks.length) x.loc.lender = banks[Math.floor(rand() * banks.length)].name;
+    const w = rand();
+    if (w < 0.3) { x.loc.balance = 2e7 + 3e8 * rand(); x.loc.drawnTotal = x.loc.balance; }
+    else if (w < 0.4) { x.loc.balance = 0; if (rand() < 0.5) x.loc.lender = banks[0]?.name ?? "Gone Bank"; }
+    if (rand() < 0.4) x.locOverMs = Math.floor(rand() * 4);
+    const c = rand();
+    if (c < 0.25) x.cash = -2e6 * rand(); else if (c < 0.5) x.cash = 5e7 * rand(); else if (c < 0.6) x.cash = 1e4;
+    if (rand() < 0.3) x.loc.parked = x.loc.balance * rand();
+    // just over the limit: by a crumb (the call clears), or with cash above next month's debt service to pay it back
+    // (never a NaN: the JSON copy would carry it as null)
+    const z = rand(), fin = (v, d) => (Number.isFinite(v) ? v : d);
+    if (z < 0.2) { x.cash = 1e4; x.loc.balance = fin(E.locLimit(x, parcels), 0) + (rand() < 0.5 ? 500 : 3e5); }
+    else if (z < 0.4) { x.cash = 1e4; x.loc.balance = fin(E.locLimit(x, parcels), 0) + 1e6; x.cash = fin(E.monthlyDebtService(x), 0) + 2e5 * rand(); }
+    const d0 = Object.values(x.developments ?? {})[0];
+    if (d0 && rand() < 0.4) for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.3) x.developments[h.bbl] = { ...JSON.parse(JSON.stringify(d0)), bbl: h.bbl };
+  },
+  // the line's books (creditAll's), then every kind of note: floating (its cap expiring, off the short index), fixed,
+  // interest-only or amortising, on its holiday or not, a desk that tests LTV or not, held by a firm; appraised long
+  // ago or never; swept, a clean quarter in, a breach of 23 months, arrears of two, a crumb left; a coverage or an LTV
+  // breach, curable or not, cash to cure it or none, cures switched off; filed and in foreclosure (senior or junior);
+  // mezz floating, maturing, behind, retired; on a quarter's test month or a year's turn
+  tickLoanAll: (x) => {
+    PREP.creditAll(x);
+    x.month += Math.floor(rand() * 13);
+    const m = x.month;
+    const ids = ["harbor", "savings", "pelican", "conduit", "harborFloat", "agencyArm", "cordage", "land", "miniperm", "private", "nosuch", "float"];
+    const loan = (bal) => {
+      const id = ids[Math.floor(rand() * ids.length)];
+      const L = { product: id, principal: bal * 1.1, balance: bal, ratePct: 4 + rand() * 4, spread: 1 + rand() * 3, ioUntilM: m + (rand() < 0.5 ? 6 : -6), amortYears: 30,
+        maturityM: m + 1 + Math.floor(rand() * 60), monthlyPmt: bal * 0.006, minDSCR: rand() < 0.15 ? 0 : 1 + rand() * 0.4, maxLTV: 0.3 + rand() * 0.6,
+        sweep: rand() < 0.3, cleanQs: Math.floor(rand() * 2), originM: m - Math.floor(rand() * 30) };
+      if (rand() < 0.3) L.floating = rand() < 0.8;
+      if (rand() < 0.3) L.bench = rand() < 0.5 ? "short" : "long";
+      if (rand() < 0.3) L.cap = { strike: 2 + rand() * 4, expiresM: m - 1 + Math.floor(rand() * 3) };
+      if (rand() < 0.3) L.holidayUntilM = m + Math.floor(rand() * 6) - 3;
+      if (rand() < 0.2) L.breachMs = 20 + Math.floor(rand() * 5);
+      if (rand() < 0.2) L.arrearsMs = 1 + Math.floor(rand() * 3);
+      if (rand() < 0.2) L.dscrFail = rand() < 0.7;
+      if (rand() < 0.2) L.holder = "Gotham Note Partners";
+      if (rand() < 0.2) L.origValue = bal * (1 + rand());
+      if (rand() < 0.1) L.dflt = true;
+      if (rand() < 0.1) L.leaseUpRoom = rand() * 5e5;
+      if (rand() < 0.05) L.balance = 0.5;
+      return L;
+    };
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.8) h.loan = loan(h.costBasis * (0.2 + rand() * 0.7)); else h.loan = null;
+      if (rand() < 0.25) { h.mezz = loan(h.costBasis * 0.1); h.mezz.product = "mezz"; if (rand() < 0.4) h.mezz.maturityM = m - Math.floor(rand() * 2); if (rand() < 0.2) h.mezz.balance = 0; }
+      const r = rand();
+      if (r < 0.3) { delete h.apprM; delete h.apprV; } else if (r < 0.6) { h.apprM = m - 12 - Math.floor(rand() * 10); h.apprV = h.costBasis * (0.5 + rand()); }
+      else if (r < 0.8 && h.loan) { h.apprM = h.loan.originM + 1; h.apprV = h.costBasis * (0.3 + rand()); }
+      if (rand() < 0.6) h.noi12 = Array.from({ length: 1 + Math.floor(rand() * 14) }, () => (rand() - 0.15) * 2e5 * (rand() < 0.2 ? 0 : 1));
+      if (rand() < 0.15) { (x.workouts ??= {})[h.bbl] = { bbl: h.bbl, lender: "First Harbor Bank", startM: m - 8, stage: rand() < 0.7 ? "foreclosure" : "notice", cause: "arrears", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 0, ...(rand() < 0.4 ? { junior: true } : {}), ...(rand() < 0.5 ? { accrued: 1e4 } : {}) }; }
+    }
+    if (rand() < 0.3) x.noAutoCure = true;
+    const c = rand();
+    if (c < 0.25) x.cash = -5e5 * rand(); else if (c < 0.4) x.cash = 2e3; else if (c < 0.7) x.cash = 3e7 * rand();
+    if (rand() < 0.3) { x.loc.balance = 5e8; x.loc.drawnTotal = 5e8; }
+    if (rand() < 0.2) x.creditRec = { loans: 3, defaults: 1 };
   },
   // the credit line's books (creditAll's), and letters on the desk: new leases sized at, under and over the
   // vacancy (some from the town's looking firms, some demised, some on an exclusive), renewals for less, the same

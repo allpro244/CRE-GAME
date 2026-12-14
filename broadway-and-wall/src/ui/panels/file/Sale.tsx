@@ -27,7 +27,7 @@ import { useStore } from "@/state/store";
 import { monthLabel, type GameState, type Holding, type SaleInstructions } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { appraise, asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, marketAppraisal, physicalOcc, GROUND_FMV_RESET_M } from "@/engine/value";
-import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeNote, saleProceedsToSeller, sellerCashAtClose } from "@/engine/actions";
+import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeLadder, saleExchangeNote, saleProceedsToSeller, sellerCashAtClose } from "@/engine/actions";
 import { bestPlan } from "@/engine/plans";
 import { holdVsSell } from "@/engine/holdSell";
 import { unitStatus } from "@/engine/leasing";
@@ -234,6 +234,7 @@ function WhereItGoes({ game, parcels, h, price }: { game: GameState; parcels: Pa
         {yours < 0 && <span className="pf-bad"><i className="pf-go-short" />You pay in <b>{usd(-yours)}</b></span>}
       </div>
       {exchange && <div className="pf-fx-note">{saleExchangeNote(game, parcels, h, price)}</div>}
+      {exchange && <ExchangeLadder game={game} parcels={parcels} h={h} price={price} />}
     </div>
   );
 }
@@ -705,5 +706,30 @@ export function SaleBench({ f, game, parcels, lever, setLever }: P & { lever: Le
       {rows.length > 0 && <div className="pf-sub-h pf-sub-gap">Or sell part of it</div>}
       {rows}
     </div>
+  );
+}
+
+/**
+ * WHAT EACH SIZE OF REPLACEMENT DEFERS (owner, 2026-12-14). The 1031 is not a
+ * proportionate cut: the shortfall against the sale price is taxed first, so
+ * a replacement under (price − gain) defers nothing. Four rows say so in
+ * dollars: nothing bought, the point deferral starts, halfway, the full price.
+ */
+function ExchangeLadder({ game, parcels, h, price }: { game: GameState; parcels: ParcelTable; h: Holding; price: number }) {
+  const L = useMemo(() => { try { return saleExchangeLadder(game, parcels, h, price); } catch { return null; } }, [game, parcels, h, price]);
+  if (!L) return null;
+  return (
+    <table className="tbl pf-fx-ladder">
+      <thead><tr><th>Buy by {monthLabel(L.byM)}</th><th className="num">Tax due</th><th className="num">Deferred</th></tr></thead>
+      <tbody>
+        {L.rows.map((r) => (
+          <tr key={r.buy}>
+            <td>{r.buy <= 0 ? "Nothing" : usd(r.buy)}{r.buy >= L.minPrice ? " (the full price)" : r.buy > 0 && r.buy === L.minPrice - L.gain ? " (deferral starts above this)" : ""}</td>
+            <td className={"num" + (r.due > 0 ? " neg" : "")}>{usd(r.due)}</td>
+            <td className="num">{usd(r.deferred)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

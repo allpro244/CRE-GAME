@@ -1346,6 +1346,18 @@ the month much. So:
   counters. The senior's balloon (the renewal ladder) panics as not ported: the next slice.
   TRAP: tickLoan mutates the deed's loan in place while fundableNow walks the book (lineBase reads every
   balance), so the Rust writes through `s.holdings` at each step rather than on a copy.
+- **The desks' quotes to the player** (reader `playerQuoteAll`; `engine-rs/src/month/playerquote.rs`): debt.ts
+  `quote` for a borrower with a name (the file's advance `relAdvance`, the record's price, standing, a desk full of
+  the player's paper or of one class `concentrationRoom`, the hold size `holdMaxOf` with cityscale.ts
+  `sizeAreaScale`, a strong guarantor's tenth and `guarantorCap`, an appraisal over the price), `productOpen`,
+  `conditionOk` with value.ts `buildTier`. Tables `PRODUCT_TERMS`, `SIZE_AREA_SCALE`, `STANDARD_LOTS`,
+  `BUILD_TIERS`. Counted on the replays: shut windows, hold caps, minimum loans, guarantor caps, class cuts,
+  single-name room, standing, the strong name and the repricing passes.
+- **The player's net worth** (reader `netWorthAll`; `engine-rs/src/month/networth.rs`): value.ts `portfolioMark`
+  with waterfall.ts `distribute`/`settlePeriod`/`sponsorPosition`, fund.ts `gpInterestInFund`, vehicles.ts
+  `partnerShare`, `cipEquity`, `collateralAsIs`. The PREP builds deals in surplus and shortfall and one whose deed
+  is gone, JV partners, the fund's and co-owned jobs, notes performing and not, a trust note, a receiver's claim,
+  an auction deposit, brokers owed. Counted: every branch.
 
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its

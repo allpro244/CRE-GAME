@@ -134,6 +134,8 @@ const ALL = {
   // leasing.ts autoLeaseDesk: the buildings on auto-lease answer their letters (sign, counter once, pass, refer)
   // and their tenants' relief and give-back asks; the whole state is compared
   autoLeaseAll: (s) => { E.autoLeaseDesk(s, parcels); },
+  stampApproaches: (s) => { E.stampApproaches(s, parcels); },
+  tickLeasing: (s) => { E.tickLeasing(s, parcels); },
   // leasing.ts respondLOI on every live letter: accept, pass, or one of six counters (none, +3% with no free rent,
   // best and final at +10%, +15% and half the TI with the answer due, a longer term and a steeper bump, a cheaper
   // shorter lease with more free rent and the answer due); the whole state is compared
@@ -1943,6 +1945,67 @@ const PREP = {
     if (u < 0.3) x.cash = 5e4 * rand();
     else if (u < 0.5) { x.cash = 1e3; x.loc.balance += 2e8 * rand(); }
     for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.04) h.groundLeased = true;
+  },
+  // open off-market conversations on every kind of deed (land, flats, mixed, refused, some already papered),
+  // some deeds worn, some street rolls and flat rolls gone, and a state with no streams
+  stampApproaches: (x) => {
+    const keys = Object.keys(parcels), pick = () => keys[Math.floor(rand() * keys.length)];
+    x.approaches = {};
+    for (let i = 0; i < 120; i++) {
+      const b = pick();
+      x.approaches[b] = { q: x.month - Math.floor(rand() * 6), refused: rand() < 0.15, ...(rand() < 0.6 ? { ask: Math.round(rand() * 5e7) } : {}),
+        ...(rand() < 0.1 ? { occ: rand() } : {}), ...(rand() < 0.05 ? { roll: [] } : {}) };
+      if (rand() < 0.2) (x.deedCond ??= {})[b] = { q: 0.2 + rand() * 0.7, m: x.month - Math.floor(rand() * 60) };
+      if (rand() < 0.1 && x.econ.streetRolls) delete x.econ.streetRolls[b];
+      if (rand() < 0.2 && x.econ.flatRolls) delete x.econ.flatRolls[b];
+    }
+    if (rand() < 0.15) delete x.streams;
+  },
+  // autoLeaseAll's desk, and the month around it: approaches to stamp, letters due an answer, asks lapsing,
+  // leases ending now and in six months, tenants in trouble, grown and shrunk, flats on the books, worn deeds,
+  // capital plans and service levels, cash too low for the plan, tours booked on the player's space
+  tickLeasing: (x) => {
+    PREP.autoLeaseAll(x);
+    PREP.stampApproaches(x);
+    const m = x.month;
+    for (const l of x.lois ?? []) if (l.pending && rand() < 0.5) l.awaitM = m - Math.floor(rand() * 2);
+    for (const a of x.asks ?? []) if (rand() < 0.3) a.expiresM = m;
+    const tours = [];
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.3) h.service = [-1, 0, 1][Math.floor(rand() * 3)];
+      if (rand() < 0.3) h.plan = [0, 1, 2][Math.floor(rand() * 3)];
+      if (rand() < 0.2) delete h.condIdx;
+      if (rand() < 0.2) h.condIdx = 0.3 + rand() * 0.5;
+      if (rand() < 0.1) h.renovatingUntilM = m + 3;
+      if (rand() < 0.1) h.leasingHold = true;
+      if (rand() < 0.2) h.broker = true;
+      if (rand() < 0.15) h.minLeaseSf = Math.round(1000 + rand() * 10000);
+      if (rand() < 0.2) h.occ = rand();
+      if (rand() < 0.2) h.flats = { occ: 0.9, m: rand() < 0.5 ? m : m - 1, at: 0, in: 0, out: 0, yes: 0 };
+      if (rand() < 0.15) h.planCutM = m - 1;
+      for (const t of h.tenants ?? []) {
+        const r = rand();
+        if (r < 0.08) t.endM = m;
+        else if (r < 0.16) t.endM = m + 6;
+        else if (r < 0.2) { t.endM = m + 6; t.leavingFor = "a bigger floor elsewhere"; }
+        else if (r < 0.3) t.endM = m + 12 + Math.floor(rand() * 48);
+        if (rand() < 0.15) t.startM = m - 12 * (1 + Math.floor(rand() * 10));
+        if (rand() < 0.15) t.staff = rand() < 0.5 ? 0.4 + rand() * 0.2 : 1.3 + rand();
+        if (rand() < 0.1) delete t.reliefAskedM;
+        if (rand() < 0.1) delete t.askedM;
+        if (rand() < 0.1 && t.fin) { t.fin.cash = -1; }
+      }
+      const seekers = x.econ.seekers ?? [];
+      for (let i = 0; i < 3 && seekers.length; i++) if (rand() < 0.4) {
+        const k = seekers[Math.floor(rand() * seekers.length)];
+        if (k.use === "multifamily") continue;
+        tours.push({ fid: k.fid, bbl: h.bbl, use: k.use, want: k.want, m,
+          ...(rand() < 0.5 ? { opt: { joint: 5 + rand() * 20, post: 20 + rand() * 40, res: 15 + rand() * 30, ...(rand() < 0.5 ? { u: rand() } : {}) } } : {}),
+          ...(rand() < 0.3 ? { alt: { joint: 5 + rand() * 20, post: 20 + rand() * 40, res: 15 + rand() * 30, ...(rand() < 0.5 ? { bbl: h.bbl } : {}) } } : {}) });
+      }
+    }
+    x.econ.playerTours = tours;
+    if (rand() < 0.2) x.cash = 1000;
   },
   autoReadsAll: (x) => PREP.autoLeaseAll(x),
   // respondAll's letters on buildings set to auto-lease (some not), with the firm's and the buildings' caps

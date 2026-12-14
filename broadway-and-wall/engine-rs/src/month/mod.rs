@@ -15,6 +15,7 @@ pub mod capread;
 pub mod propmarket;
 pub mod inputs;
 pub mod lots;
+pub mod leasingmonth;
 pub mod stamps;
 pub mod demand;
 pub mod beliefs;
@@ -1405,6 +1406,16 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             ret(&nums)
         }),
         // leasing.ts autoLeaseDesk: the buildings on auto-lease answer their letters and their tenants' asks
+        // leasing.ts tickLeasing: the player's leasing month (test/rs-step.mjs tickLeasing)
+        "tickLeasing" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            leasingmonth::tick_leasing(s, p, &mut snap);
+        }),
+        // leasing.ts stampApproaches: the paper on every open off-market conversation (test/rs-step.mjs stampApproaches)
+        "stampApproaches" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            leasingmonth::stamp_approaches(s, p, &mut snap);
+        }),
         "autoLeaseAll" => lots::with_parcels(|p| {
             credit::loc_memo_clear();
             let mut snap = lots::TownSnap::new(s, p);

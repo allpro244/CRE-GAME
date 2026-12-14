@@ -1968,7 +1968,11 @@ const PREP = {
     PREP.autoLeaseAll(x);
     PREP.stampApproaches(x);
     const m = x.month;
-    for (const l of x.lois ?? []) if (l.pending && rand() < 0.5) l.awaitM = m - Math.floor(rand() * 2);
+    for (const l of x.lois ?? []) {
+      if (l.kind === "prelease") continue;
+      if (!l.pending && rand() < 0.4) l.pending = { rentPsf: +(l.rentPsf * (0.9 + rand() * 0.2)).toFixed(2), tiPsf: l.tiPsf, freeM: l.freeM, bumpPct: l.bumpPct ?? 3, termM: l.termM };
+      if (l.pending && rand() < 0.6) l.awaitM = m - Math.floor(rand() * 2);
+    }
     for (const a of x.asks ?? []) if (rand() < 0.3) a.expiresM = m;
     const tours = [];
     for (const h of Object.values(x.holdings ?? {})) {
@@ -1990,7 +1994,7 @@ const PREP = {
         else if (r < 0.2) { t.endM = m + 6; t.leavingFor = "a bigger floor elsewhere"; }
         else if (r < 0.3) t.endM = m + 12 + Math.floor(rand() * 48);
         if (rand() < 0.15) t.startM = m - 12 * (1 + Math.floor(rand() * 10));
-        if (rand() < 0.15) t.staff = rand() < 0.5 ? 0.4 + rand() * 0.2 : 1.3 + rand();
+        if (rand() < 0.4) t.staff = (t.staffSign ?? 1) * (rand() < 0.6 ? 0.2 + rand() * 0.35 : 1.3 + rand());
         if (rand() < 0.1) delete t.reliefAskedM;
         if (rand() < 0.1) delete t.askedM;
         if (rand() < 0.1 && t.fin) { t.fin.cash = -1; }
@@ -2006,6 +2010,8 @@ const PREP = {
     }
     x.econ.playerTours = tours;
     if (rand() < 0.2) x.cash = 1000;
+    // a letter's id is unique in a real state (nextLoiId only climbs): the desks find letters by id
+    x.nextLoiId = Math.max(x.nextLoiId ?? 1, ...(x.lois ?? []).map((l) => l.id + 1));
   },
   autoReadsAll: (x) => PREP.autoLeaseAll(x),
   // respondAll's letters on buildings set to auto-lease (some not), with the firm's and the buildings' caps

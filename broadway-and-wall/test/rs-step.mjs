@@ -57,6 +57,20 @@ const ALL = {
   tickCityGov: (s) => E.tickCityGov(s),
   // the variance board and the landmarks commission (zoning.ts tickPlanning)
   tickPlanning: (s) => E.tickPlanning(s, parcels, Object.keys(parcels)),
+  // dev.ts tickDevelopments, with every job due this month moved to the next (delivery is not ported yet), on both sides
+  tickDevelopmentsUndelivered: (s) => {
+    for (const d of Object.values(s.developments)) if (d.deliverM <= s.month) d.deliverM = s.month + 1;
+    E.tickDevelopments(s, parcels);
+  },
+  // not a step: every desk's construction quote on a grid of jobs (dev.ts constructionQuotes), and reserveFor
+  constructionQuotesAll: (s) => {
+    const out = [];
+    for (const mix of [{ office: 1 }, { multifamily: 1 }, { retail: 0.3, multifamily: 0.7 }, { industrial: 1 }]) for (const cost of [0, 5e6, 4e7, 3e8]) {
+      for (const q of E.constructionQuotes(s, mix, cost)) out.push([q.ratePct, q.ltcMax, q.points, q.open, q.why ?? null]);
+    }
+    for (const [c, r, m] of [[1e7, 7.5, 18], [4e7, 9, 30]]) out.push([E.reserveFor(c, r, m), 0, 0, false, null]);
+    return out;
+  },
   // not a step: a month of every street tenant's books (tenantBooks.ts tickTenantFin), as the rolls keep them
   tenantBooks: (s) => { for (const r of Object.values(s.econ.streetRolls ?? {})) for (const t of r.t) E.tickTenantFin(s.econ, t, t.rentPsf * t.sf, s.econ.creditIdx ?? 1); },
   tickStreetTenants: (s) => ["office", "retail", "industrial"].map((k) => E.tickStreetTenants(s.econ, k, E.SECTOR_CLASSES[k] ?? [], s.econ.sectorShare ?? {}, s.month)),
@@ -1230,7 +1244,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -2468,6 +2482,39 @@ const PREP = {
   // the commission's votes due (designations, hardship applications, contests by the player and by firms, firms
   // that can and cannot pay counsel) and a month on its calendaring schedule
   tickPlanning: (x) => prepPlanning(x),
+  // the construction desks off their path: a bank failed or out of capital, a small book (the hold limit binds), credit
+  // frightened, the desks' published prices gone, a borrower's record
+  constructionQuotesAll: (x) => {
+    for (const l of x.lenders ?? []) { const r = rand(); if (r < 0.15) l.failedM = x.month - 2; else if (r < 0.35) l.book = 2e7; }
+    if (rand() < 0.3) x.econ.creditIdx = 0.3 + rand() * 0.5;
+    if (rand() < 0.2) delete x.econ.deskPx;
+    if (rand() < 0.4) { x.creditRec = { loans: 4, defaults: 1 }; x.creditBook ??= { loans: 40, defaults: 2, termM: 2400, resolved: 1, ead: 1e6, loss: 3e5 }; }
+  },
+  // the player's jobs off their path: a seized lender (some refinanced, some short), equity spent and the loan drawn (a
+  // capital call), the reserve run dry, cost-plus with the cost index moving, a deal's development fee, a site sold or gone
+  // (a conversion's old space back), a job not yet queued, the site's risk through a rigged stream
+  tickDevelopmentsUndelivered: (x) => {
+    const devs = Object.values(x.developments ?? {});
+    for (const d of devs) {
+      if (rand() < 0.3) { d.repudiatedM = x.month - 6 * Math.floor(rand() * 2); d.replaceM = x.month - (rand() < 0.7 ? 1 : -2); if (rand() < 0.3) x.cash = -1e7; }
+      if (rand() < 0.35) { d.equitySpent = d.equityBudget; d.drawn = d.commitment; d.equityPrefunded = 0; delete d.buildSpent; }
+      if (rand() < 0.3) { d.reserveUsed = d.interestReserve; d.loanBalance = Math.max(d.loanBalance, 1e6); }
+      if (rand() < 0.3) { d.contract = "costplus"; x.econ.costIdx *= 1.01; }
+      if (rand() < 0.1 && !(d.equityPrefunded === 0)) d.equityPrefunded = 5e5;
+      if (rand() < 0.3) delete d.piped;
+      if (rand() < 0.7) delete d.buildSpent;
+      if (rand() < 0.3) d.setbackLog = [];
+      if (rand() < 0.3) (x.syndications ??= {})[d.bbl] = { bbl: d.bbl, investor: "x", formedM: x.month - 3, lpShare: 0.8, lpCommit: 3e6, lpCalled: 1e6, lpDist: 0, gpIn: 2e5, gpDist: 0,
+        hurdles: [0.08], promotes: [0.2], lpBal: [1e6], gpBal: 2e5, lpCap: 3e6, gpCap: 1e6, pending: 0, tagged: 0, settled: 0, lpFlows: [], devFee: 0.04 };
+      if (rand() < 0.15) { delete x.holdings[d.bbl]; if (rand() < 0.5) { d.mode = "reuse"; d.reuseFrom = { office: 0.6, retail: 0.4 }; d.reuseOldSf = 40000; } }
+    }
+    if (rand() < 0.6) {
+      // a change order even under a GMP, a delay, a failed sub
+      const [lo, hi] = [[0, 0.009], [0, 0.009], [0.028, 0.055], [0.055, 0.062]][Math.floor(rand() * 4)];
+      x.streams ??= {};
+      for (let a = 1 + Math.floor(rand() * 1e6); ; a++) { const v = E.mulberry32Step(a).value; if (v >= lo && v < hi) { x.streams.dev = a; break; } }
+    }
+  },
   // books opened afresh (tenantFin) for some tenants, and a street with no rolls of its own for the cohorts
   tenantBooks: (x) => { let i = 0; for (const r of Object.values(x.econ.streetRolls ?? {})) for (const t of r.t) if (i++ % 5 === 0) { delete t.fin; if (rand() < 0.5) t.use = "industrial"; } },
   tickStreetTenants: (x) => { if (rand() < 0.5) delete x.econ.streetCohorts; },

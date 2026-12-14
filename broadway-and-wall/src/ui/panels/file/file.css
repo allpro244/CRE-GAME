@@ -1148,3 +1148,17 @@
 .pf-hold-sell-row b { font-family: var(--mono, monospace); text-align: right; }
 .pf-hold-sell-row em { font-style: normal; opacity: 0.7; }
 .pf-hold-sell-verdict { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--rule, #ddd); }
+
+/* the score, explained (ScoreCard.tsx; BUILDING_QUALITY_PLAN.md §4.1) */
+.pf-scorecard { margin-top: 10px; padding: 10px 2px 2px; border-top: 1px solid var(--pf-soft); display: grid; gap: 5px; font-size: 12.5px; }
+.pf-sc-head { font-size: 13px; display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px; }
+.pf-sc-head b { font-family: var(--mono); font-size: 15px; }
+.pf-sc-hint { margin-left: auto; font-size: 11px; color: var(--ink-dim); }
+.pf-sc-line { display: grid; grid-template-columns: 86px minmax(0, 1fr) 30px 44px; gap: 8px; align-items: center; }
+.pf-sc-line.pf-sc-sub .pf-sc-k { padding-left: 12px; }
+.pf-sc-k { color: var(--ink-dim); }
+.pf-sc-v { font-family: var(--mono); font-size: 12px; text-align: right; }
+.pf-sc-w { font-family: var(--mono); font-size: 11px; color: var(--ink-dim); }
+.pf-sc-note { grid-column: 2 / -1; font-size: 11px; color: var(--ink-dim); margin-top: -3px; }
+.pf-sc-svc { margin-top: 4px; display: flex; align-items: baseline; gap: 6px; color: var(--ink-dim); }
+.pf-sc-svc b { color: var(--ink); }

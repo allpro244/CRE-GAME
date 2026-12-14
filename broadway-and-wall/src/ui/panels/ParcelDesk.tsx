@@ -19,7 +19,7 @@ import { monthLabel, CREDIT_LABEL, START_YEAR } from "@/engine/types";
 import { OpsChoices } from "@/ui/panels/OpsChoices";
 import type { BuiltClass } from "@/engine/types";
 import { initialCondition, recoveryOf, marketRentPsfYr, flatsRollPsf, flatsAskPsf, renovationCost, resolveRec, propertyTaxYr, useRentPsfYr, operatingStatement, landValue, proFormaNOIYr, remainingAbatement, landRead, rentableSf, rentableRatio, plateOf, useRentableSf } from "@/engine/value";
-import { PROGRAMS, programCost, demolitionCost, takeoverEquityNeed } from "@/engine/dev";
+import { PROGRAMS, programCost, programEffect, demolitionCost, takeoverEquityNeed } from "@/engine/dev";
 import { assemblagePressure, hasOwnedSiteNeighbor, siteDeeds } from "@/engine/actions";
 import { currentAskPsfYr } from "@/engine/absorption";
 import { isCommercial, vacantSf, useVacantSf, walt, notReadySf, unitStatus, unitCount, suiteSf, avgUnitSf, renewalIntent, minLettableSf, unlettableRemainderSf, autoLeaseRule, suiteFit } from "@/engine/leasing";
@@ -1268,15 +1268,17 @@ function ParcelPanelInner({
           <div className="ops-choice-k" style={{ marginTop: 10 }}>One-off programmes</div>
           <div className="btn-row">
             {PROGRAMS.map((p) => {
-              const done = holding.programsDone?.[p.id] !== undefined;
-              const running = holding.program?.id === p.id;
+              const e = programEffect(game, rec, holding, p);
+              const done = e.state === "fresh";
+              const running = e.state === "running";
               const cost = programCost(rec, game, p);
+              const what = [e.rentPct >= 0.005 ? `rent +${(e.rentPct * 100).toFixed(0)}%` : "", e.opexPct <= -0.005 ? `operating cost ${(e.opexPct * 100).toFixed(0)}%` : ""].filter(Boolean).join(", ") || "little gain at this building's age";
               return (
                 <button
                   key={p.id}
                   className="btn"
                   disabled={done || !!holding.program}
-                  title={`${p.blurb} · ${p.months} months`}
+                  title={`${what} · ${p.months} months${done ? ` · fresh until ${monthLabel(e.dueM!)}` : ""}`}
                   onClick={() => useStore.getState().program(selectedBBL, p.id)}
                 >
                   {done ? "✓ " : running ? "⏳ " : ""}{p.label} · {usd(cost)}

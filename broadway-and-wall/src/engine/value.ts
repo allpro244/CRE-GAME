@@ -2747,6 +2747,50 @@ export interface ScoreParts {
   score: number; location: number; locWeight: number;
   building: BuildingScore | null;
 }
+/**
+ * THE SCORE CARD, EVERY LINE OUT OF 100 (BUILDING_QUALITY_PLAN.md §4.1). The
+ * same arithmetic as `overallScore` and `buildingScore`, read so a player can
+ * follow it: each line 0-100 beside its weight. Bones 0-40, condition 0-35 and
+ * newness 0-25 points are the same numbers as 0-100 x 40/35/25%. Nothing here
+ * is a second opinion; the weights are the score's own.
+ * [D: buildingScore's 40 / 35 / 25 points over 100.]
+ */
+export const BUILDING_WEIGHTS = { bones: 0.40, condition: 0.35, newness: 0.25 } as const;
+export interface ScoreCard {
+  overall: number;
+  location: number; locWeight: number;
+  /** null on a lot or a building the score has no clock for */
+  building: null | {
+    score: number; grade: BuildingGrade;
+    bones: number; condition: number; newness: number;
+    /** the year the building went up, and the year the city's average building of its use did */
+    built: number; stockYear: number | null;
+  };
+}
+/** A condition index (0-1) on the card's 0-100 scale: the score's own reading of it (0.20 reads 0, 0.97 reads 100). */
+export function condScore100(idx: number): number { return 100 * Math.max(0, Math.min(1, (idx - 0.20) / 0.77)); }
+export function scoreCard(rec: ParcelRecord, econ: Econ, use?: BuiltClass, condIdx?: number): ScoreCard {
+  const sp = scoreParts(rec, econ, use, condIdx);
+  const ctx = econ.tierCtx;
+  let building: ScoreCard["building"] = null;
+  if (ctx && rec.class !== "land" && rec.bldgArea) {
+    const cls = (use ?? rec.class) as BuiltClass;
+    const year = START_YEAR + Math.floor(ctx.month / 12);
+    const vintage = ctx.vintage?.[cls];
+    const idx = condIdx ?? streetCondIdxAt({ month: ctx.month }, rec);
+    const age = year - (rec.yearBuilt || year);
+    const stockAge = year - (vintage ?? year - 40);
+    const bs = buildingScore(rec, condIdx !== undefined ? { condIdx } : null, { month: ctx.month, stockVintage: ctx.vintage });
+    building = {
+      score: bs.score, grade: bs.grade,
+      bones: Math.round(100 * Math.max(0, Math.min(1, rec.buildSpec ?? 0.5))),
+      condition: Math.round(condScore100(idx)),
+      newness: Math.round(100 / (1 + Math.exp((age - stockAge) / 10))),
+      built: rec.yearBuilt || year, stockYear: vintage !== undefined ? Math.round(vintage) : null,
+    };
+  }
+  return { overall: sp.score, location: sp.location, locWeight: sp.locWeight, building };
+}
 export function scoreParts(rec: ParcelRecord, econ: Econ, use?: BuiltClass, condIdx?: number): ScoreParts {
   const cls = (use ?? rec.class) as BuiltClass;
   const ctx = econ.tierCtx;

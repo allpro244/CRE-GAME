@@ -2655,6 +2655,16 @@ export interface Econ {
    */
   locSeen?: Partial<Record<BuiltClass, { r: (number | null)[][]; g: number[]; v: number[]; n: number; na: number; nb?: number[] }>>;
   /**
+   * WHAT BUYERS HAVE SEEN OF A CLASS'S MARKET INCOME (propmarket.ts
+   * tickLocBeliefs, 2026-12-14): the class's income a foot (its bands' rent x
+   * occupancy over their stock) these last thirteen months (`r`), and an
+   * exponential memory (LOC_MEMORY_M) of its annual log change, mean `g` and
+   * variance `v`, over the `n` changes entered. Its swing prices how much
+   * more a signed lease is worth than the market's rent (value.ts
+   * contractRiskPrice).
+   */
+  classSeen?: Partial<Record<BuiltClass, { r: number[]; g: number; v: number; n: number }>>;
+  /**
    * THIS MONTH'S PRICE OF EACH BAND'S LOCATION RISK (value.ts locRiskTable,
    * built from `locSeen` each month): per class and band, the premium in
    * points of yield and the income growth against the class, a share a

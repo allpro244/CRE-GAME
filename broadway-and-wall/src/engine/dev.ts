@@ -5,7 +5,7 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, opexPsf, PART_IDS, PART_WEIGHT, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, siteGroundMult, tradeAreaDemand } from "./value";
+import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, opexPsf, plantSave, PART_IDS, PART_WEIGHT, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, siteGroundMult, tradeAreaDemand } from "./value";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { rentMultOf } from "./regime";
 import type { BtsCommitment, Builder, BuildingDesign, BuildingParts, BuiltClass, Contract, Holding, DevUse, Development, Econ, GameState, JobSaid, MerchantBook, Rival, UseMix } from "./types";
@@ -3717,9 +3717,11 @@ export function programEffect(s: GameState, rec: ParcelRecord, h: Holding, p: Ca
   const r0 = marketRentPsfYr(rec, s.econ, condGrade(from), from);
   const r1 = marketRentPsfYr(rec, s.econ, condGrade(to), to);
   let opexPct = 0;
-  if (p.id === "systems" && h.programsDone?.systems === undefined && rec.class !== "land") {
+  if (p.id === "systems" && rec.class !== "land") {
+    // new plant against what the plant saves today (value.ts plantSave)
     const cls = rec.class as BuiltClass;
-    const a = opexPsf(cls, s.econ, false, h.service), b = opexPsf(cls, s.econ, true, h.service);
+    const after = { ...h, programsDone: { ...(h.programsDone ?? {}), systems: s.month }, parts: h.parts ? { ...h.parts, mech: to } : undefined, condIdx: to };
+    const a = opexPsf(cls, s.econ, plantSave(rec, h), h.service), b = opexPsf(cls, s.econ, plantSave(rec, after), h.service);
     opexPct = a > 0 ? b / a - 1 : 0;
   }
   return {

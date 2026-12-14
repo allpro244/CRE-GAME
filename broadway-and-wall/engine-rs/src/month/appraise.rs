@@ -103,7 +103,7 @@ pub fn property_tax_yr(rec: &ParcelRecord, h: &HoldView, e: &Econ) -> f64 {
     if rec.class == AssetClass::Multifamily { return bill; }
     let cls = rec.class.as_str();
     let tax_psf = bill / max(1.0, lots::rentable_sf(rec));
-    let opex_now = holding::managed_opex_psf(cls, e, h.systems_done, holding::recoverable_service(h.service)) * value::loc_opex_mult(rec, e, cls);
+    let opex_now = holding::managed_opex_psf(cls, e, holding::plant_save(rec, h), holding::recoverable_service(h.service)) * value::loc_opex_mult(rec, e, cls);
     let mut recovered = 0.0;
     for t in h.tenants { recovered += holding::recovery_for(t, opex_now, tax_psf).1; }
     max(0.0, bill - recovered)

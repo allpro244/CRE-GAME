@@ -398,6 +398,8 @@ const TABLES = [
   ["COND_WEAR_REF", E.COND_WEAR_REF],
   ["CATCHUP_TO", E.CATCHUP_TO],
   ["PART_WEIGHT", E.PART_WEIGHT],
+  ["PART_END", E.PART_END],
+  ["PLANT_SAVING", E.PLANT_SAVING],
   ["BUYOUT_PREMIUM", E.BUYOUT_PREMIUM],
   // dev.ts catchUpCapex: the cheapest programme per point of condition it lifts, $/sf
   ["CATCHUP_PER_PT", E.PROGRAMS.reduce((a, p) => { const l = E.PROGRAM_LIFT[p.id] ?? 0; return l > 0 ? Math.min(a, p.costPsf / l) : a; }, Infinity)],

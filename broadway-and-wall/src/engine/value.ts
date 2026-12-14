@@ -4498,22 +4498,44 @@ export function opexFixedIdx(econ: Econ): number {
 }
 
 /** Total operating cost per sf/yr before management fee and property tax. */
-export function opexPsf(cls: BuiltClass, econ: Econ, systemsDone: boolean, service?: -1 | 0 | 1): number {
-  return OPEX_CONTROLLABLE[cls] * (systemsDone ? 0.82 : 1) * serviceSpec(service).opex * opexCtrlIdx(cls, econ)
+/**
+ * WHAT NEW PLANT SAVES ON THE CONTROLLABLE BILL: 18%, at the plant's first day
+ * (the systems programme's saving since it was written; energy and repair
+ * savings from replacing HVAC and controls run 15-30% of those lines, DOE /
+ * ENERGY STAR retrofit studies) [S~]. It is `plantSave` of that, a share that
+ * fades as the mechanicals age to the end of their life (value.ts plantSave).
+ */
+export const PLANT_SAVING = 0.18;
+/**
+ * HOW MUCH OF THE NEW-PLANT SAVING A BUILDING STILL HAS (BUILDING_QUALITY_PLAN.md
+ * PR 5): none unless you replaced the plant (the systems programme); then the
+ * mechanicals' place between new (where the building opens) and the end of
+ * their life (PART_END). It was a flat 0.82 forever: a 1990 chiller still
+ * saving in 2050. [D]
+ */
+export function plantSave(rec: { buildSpec?: number }, h: Pick<Holding, "programsDone" | "parts" | "condIdx">): number {
+  if (h.programsDone?.systems === undefined) return 0;
+  const q = h.parts?.mech ?? h.condIdx ?? 0.6;
+  const open = openingCondIdx(rec.buildSpec);
+  return open > PART_END ? Math.max(0, Math.min(1, (q - PART_END) / (open - PART_END))) : 0;
+}
+/** `save`: the share of PLANT_SAVING the building has (plantSave); `true` is all of it, `false` none. */
+export function opexPsf(cls: BuiltClass, econ: Econ, save: boolean | number, service?: -1 | 0 | 1): number {
+  return OPEX_CONTROLLABLE[cls] * (1 - PLANT_SAVING * +save) * serviceSpec(service).opex * opexCtrlIdx(cls, econ)
     + OPEX_FIXED[cls] * opexFixedIdx(econ);
 }
 
 /** Controllable opex only — the half the service level moves; fixed costs are separate. */
 function controllableOpexPsf(
-  cls: BuiltClass, econ: Econ, systemsDone: boolean, service?: -1 | 0 | 1,
+  cls: BuiltClass, econ: Econ, save: boolean | number, service?: -1 | 0 | 1,
 ): number {
-  return OPEX_CONTROLLABLE[cls] * (systemsDone ? 0.82 : 1) * serviceSpec(service).opex * opexCtrlIdx(cls, econ);
+  return OPEX_CONTROLLABLE[cls] * (1 - PLANT_SAVING * +save) * serviceSpec(service).opex * opexCtrlIdx(cls, econ);
 }
 
 function managedOpexPsf(
-  cls: BuiltClass, econ: Econ, systemsDone: boolean, service?: -1 | 0 | 1,
+  cls: BuiltClass, econ: Econ, save: boolean | number, service?: -1 | 0 | 1,
 ): number {
-  return controllableOpexPsf(cls, econ, systemsDone, service) + OPEX_FIXED[cls] * opexFixedIdx(econ);
+  return controllableOpexPsf(cls, econ, save, service) + OPEX_FIXED[cls] * opexFixedIdx(econ);
 }
 
 /**
@@ -5828,7 +5850,7 @@ export function propertyTaxYr(rec: ParcelRecord, h: Holding, econ?: Econ): numbe
   if (rec.class === "multifamily") return bill;   // residential leases are gross
   // PER RENTABLE FOOT (REAL_ECONOMY_PLAN 2.6): recoveries bill t.sf, which is rentable; on gross feet a fully let NNN building recovered only rentable/gross (~83-90%) of its tax (BOMA Z65.1 pro-rata share).
   const taxPsf = bill / Math.max(1, rentableSf(rec));
-  const opexNowPsf = econ ? opexPsf(rec.class as BuiltClass, econ, h.programsDone?.systems !== undefined, recoverableService(h.service)) * locOpexMult(rec, econ, rec.class as BuiltClass) : taxPsf;
+  const opexNowPsf = econ ? opexPsf(rec.class as BuiltClass, econ, plantSave(rec, h), recoverableService(h.service)) * locOpexMult(rec, econ, rec.class as BuiltClass) : taxPsf;
   let recovered = 0;
   for (const t of h.tenants) recovered += recoveryFor(t, opexNowPsf, taxPsf).tax;
   return Math.max(0, bill - recovered);
@@ -5903,8 +5925,8 @@ export function operatingStatement(rec: ParcelRecord, econ: Econ, h: Holding, mo
   // use's cost. A single-use building reads exactly as before.
   const groundRent = h.groundRentOut?.rentYr ?? 0;
   const cls = rec.class as BuiltClass;
-  const systemsDone = h.programsDone?.systems !== undefined;
-  const opexAt = (u: BuiltClass, svc?: -1 | 0 | 1) => managedOpexPsf(u, econ, systemsDone, svc) * locOpexMult(rec, econ, u);
+  const save = plantSave(rec, h);
+  const opexAt = (u: BuiltClass, svc?: -1 | 0 | 1) => managedOpexPsf(u, econ, save, svc) * locOpexMult(rec, econ, u);
   const legs = uses(rec);
   const resSf = useRentableSf(rec, "multifamily");
   const occ = resSf > 0 ? (h.occ ?? occupancy(rec, econ)) : 0;
@@ -6480,8 +6502,7 @@ export function leaseUpGapNoiYr(rec: ParcelRecord, econ: Econ, h: Holding, gapSf
   // the building's own read on its class (apprRentPsfYr), as its stabilised income reads it
   const rent = marketRentPsfYr(rec, econ, h.condition, h.condIdx) * subjectRentMult(econ, rec, cls, econ.m);
   if (cls === "multifamily") return gapSf * rent * (1 - MGMT_FEE - APT_RESERVE);
-  const systemsDone = h.programsDone?.systems !== undefined;
-  const opexRecoverPsf = managedOpexPsf(cls, econ, systemsDone, recoverableService(h.service)) * locOpexMult(rec, econ, cls);
+  const opexRecoverPsf = managedOpexPsf(cls, econ, plantSave(rec, h), recoverableService(h.service)) * locOpexMult(rec, econ, cls);
   const taxNowPsf = grossTaxYr(rec, h, econ) / Math.max(1, rentableSf(rec));   // per rentable foot, as billed
   return gapSf * (rent + RECOVERY_RATE[cls] * (opexRecoverPsf + taxNowPsf)) * (1 - MGMT_FEE);
 }

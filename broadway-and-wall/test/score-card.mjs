@@ -58,10 +58,23 @@ for (const bbl of bbls) {
     check(old.state === "due", `${bbl} ${p.id} done 83 years ago reads ${old.state}`);
   }
   const sys = E.programEffect(g, rec, worn, E.PROGRAMS.find((p) => p.id === "systems"));
-  check(sys.opexPct < -0.05, `${bbl} systems cuts operating cost: ${(sys.opexPct * 100).toFixed(1)}%`);
+  check(sys.opexPct < -0.005, `${bbl} systems cuts operating cost: ${(sys.opexPct * 100).toFixed(1)}%`);
   if (++w >= 200) break;
 }
 check(w > 0, "no office to test the works on");
+
+// NEW PLANT SAVES, AND THE SAVING FADES (phase 2, PR 5): none without the
+// systems job; all of it on new mechanicals; none at the end of their life.
+{
+  const rec = { buildSpec: 0.5 };
+  const open = E.openingCondIdx(0.5);
+  const done = { programsDone: { systems: 1 } };
+  check(E.plantSave(rec, { parts: { roof: 0.9, facade: 0.9, mech: open, lobby: 0.9 } }) === 0, "plant saving without the systems job");
+  check(E.plantSave(rec, { ...done, parts: { roof: 0.9, facade: 0.9, mech: open, lobby: 0.9 } }) === 1, "new plant saves all of it");
+  const mid = E.plantSave(rec, { ...done, parts: { roof: 0.9, facade: 0.9, mech: (open + E.PART_END) / 2, lobby: 0.9 } });
+  check(Math.abs(mid - 0.5) < 1e-9, `half-way plant saves half: ${mid}`);
+  check(E.plantSave(rec, { ...done, parts: { roof: 0.9, facade: 0.9, mech: E.PART_END - 0.1, lobby: 0.9 } }) === 0, "plant past its life saves nothing");
+}
 console.log(`\nSCORE CARD: ${n} cards read, works on ${w} offices, ${bad} failures\n`);
 if (!n) { console.log("  FAIL  no cards read"); process.exit(1); }
 process.exit(bad ? 1 : 0);

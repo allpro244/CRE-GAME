@@ -46,7 +46,7 @@ function vacancyTight(s: GameState, use?: BuiltClass): number {
 }
 const TIGHT_AT_NO_PACKAGE = 0.35, TIGHT_AT_FULL_PACKAGE = -0.3;
 import { managedRentPsfYr, useRentPsfYr, useOccupancy, resolveRec, opexPsf, locOpexMult, taxRate, recoveryOf,
-  condGrade, initialCondIdx, streetCondIdxAt, streetCondition, condCeiling, condWear, syncParts, partsMean, PART_IDS, PART_WEAR, capPlanBillMo, CONDITION_RENT_MULT, ownedHoldingValue,
+  condGrade, initialCondIdx, streetCondIdxAt, streetCondition, condCeiling, condWear, syncParts, partsMean, PART_IDS, PART_WEAR, plantSave, capPlanBillMo, CONDITION_RENT_MULT, ownedHoldingValue,
   physicalOcc, rentableSf, useRentableSf, holdingValue, isLeasedFee, assetValue, registerRolloverReader, flatsMarkPsf, flatsRollPsf, faceGrossUp, abatedShare, BUYOUT_PREMIUM, openingCondIdx } from "./value";
 import { blendBy, commercialShare, dominantUse, mixOf, uses } from "./mix";
 import type { Recovery, Disclosure } from "./value";
@@ -159,7 +159,7 @@ export function tenantExpensePsfYr(basis: Recovery, loadPsf: number, termM: numb
 /** The expense level frozen into a base-year lease on the day it is signed. */
 function stopPsfNow(rec: ParcelRecord, econ: GameState["econ"], h: Holding, use?: BuiltClass): number {
   const tax = (h.assessed ?? h.costBasis) * taxRate(econ) * (1 - abatedShare(h, econ)) / Math.max(1, rentableSf(rec));   // per rentable foot, as recoveries bill it (REAL_ECONOMY_PLAN 2.6)
-  const sys = h.programsDone?.systems !== undefined;
+  const sys = plantSave(rec, h);
   // A shop and an office in the same building do not have the same expense
   // stop — their expense loads are not the same and never were.
   const op = use

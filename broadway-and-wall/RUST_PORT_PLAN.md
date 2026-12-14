@@ -1421,9 +1421,18 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   reserve topped up, equity calls, change orders (under a GMP), delays, failed subs, sold sites.
   TRAP: a state is replayed at the end of its month, so the month's spend is already in
   `buildSpent`; the PREP clears it to make the S-curve pay again.
+- **Delivery** (step `tickDevelopments`, deliveries included; devmonth.rs `deliver`, with
+  `dominantOf`, demand.ts `nudgeBlockDemand`, `restrikeAppraisal` through credit.rs
+  `live_holding_value`): the building on the map (a product's suites, draw and anchors), the
+  holding opened (grade, abatement, the firm's ops policy), the build-to-suit and anchor leases with
+  their deposits, saved contingency back, the lease-up reserve advanced (released in a fund, held by
+  the lender otherwise, short where the commitment has no room), the mini-perm (a fixed or capped
+  takeout, mezz carried into it), the pre-lets signed through signing.rs `sign_loi`, auto-lease, the
+  year's appraisal, the record and the alert. 82 replays match; the runs signed pre-lets, lost
+  some the building could not take, and reached every reserve case.
+  Not ported: a pre-let with no letter (old saves; leasing.ts `genAnchorTenant`), a named panic.
+  TRAP: products.ts `suiteSf` is not in tables.rs; devmonth.rs keeps the ten products' suites.
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
-  - `deliver` (dev.ts, ~380 lines): the building on the map, the anchors and pre-lets signed
-    (signLoi, the coordinating session's signing.rs), the takeout loan, the news.
   - The development pro forma in full: `planDevelopment` (the DevPlan: noi and use lines, tax,
     the desk's quote, the land basis) and `underwriteDevelopment`. The land kernel's `pro_forma_desk`
     carries most of the arithmetic (firmplans.rs builds `planReuseAt` on it) but not the desk-specific
@@ -1434,7 +1443,7 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - `tickConstructionLeasing`: preleaseStep / writePreleaseLetter, and for a firm's job the
     auto-lease desk's rule (`autoAccept`, `loiMarket`, `tenantCounterOutcome`), the player's leasing
     month (the coordinating session).
-  - `tickPrograms`, `tickBuildToSuit`: after `deliver` and the pro forma.
+  - `tickPrograms`, `tickBuildToSuit`: next; `tickBuildToSuit` needs the pro forma.
 - **Not ported, by decision: `tickSplits`** (lotsplit.ts). It finishes lot splits filed in old saves
   only (new ones are no longer filed) and rewrites the parcel table itself, which the Rust holds
   read-only (`state::PARCELS`). A ported month should run it in TypeScript before the month crosses,

@@ -8,8 +8,11 @@
 //! to a receiver or drawn on the reserve (topped up when it runs dry); a
 //! cost-plus job carries the cost index's drift; the site's risk (dev.ts
 //! `siteRisk`, on the "dev" stream); a seized lender's job is refinanced at
-//! another desk once one sizes enough. Delivery (`deliver`) is NOT ported: a
-//! job due this month stops with a named panic.
+//! another desk once one sizes enough; a job due delivers (`deliver`): the
+//! building on the map, its tenants (a build-to-suit, the anchors, the
+//! pre-lets signed through signing.rs), the mini-perm, the year's appraisal
+//! struck, the alert. A pre-let with no letter (an old save's) stops with a
+//! named panic: leasing.ts `genAnchorTenant` is not ported.
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
@@ -266,6 +269,223 @@ pub fn tick_developments(s: &mut GameState) {
             }
             None => {}
         }
-        if month >= s.developments.get(&key).unwrap().deliverM.0 { panic!("devmonth: deliver (a job due to deliver) is not ported"); }
+        if month >= s.developments.get(&key).unwrap().deliverM.0 { deliver(s, &key, &address); }
     }
+}
+
+// ---------------------------------------------------------------- delivery
+
+/// products.ts: each product's use and the suite its type lets.
+const PRODUCT_SUITE: [(&str, &str, f64); 10] = [("pad", "retail", 15_000.0), ("strip", "retail", 1_800.0), ("neighborhood", "retail", 2_000.0),
+    ("community", "retail", 2_500.0), ("power", "retail", 3_000.0), ("grocery", "retail", 70_000.0), ("flex", "industrial", 5_000.0),
+    ("shallowbay", "industrial", 15_000.0), ("bulk", "industrial", 1_000_000.0), ("manufacturing", "industrial", 500_000.0)];
+const MINI_PERM_SPREAD: f64 = 2.1;
+const MINI_PERM_IO_M: f64 = 24.0;
+const MINI_PERM_TERM_M: f64 = 60.0;
+const DRIFT_CAP: f64 = 34.0;
+const TOTAL_CAP: f64 = 36.0;
+
+/// proforma.ts dominantOf: the first use holding the largest share.
+pub fn dominant_of(mix: &JsMap<JsNum>) -> &'static str {
+    let mut best: Option<&str> = None;
+    let mut bv = f64::NEG_INFINITY;
+    for (k, v) in mix.0.iter() { if best.is_none() || v.0 > bv { best = Some(k.as_str()); bv = v.0; } }
+    match best { Some(k) => super::appr::BUILT_CLASSES.iter().copied().find(|c| *c == k).unwrap_or("office"), None => "office" }
+}
+/// demand.ts nudgeBlockDemand.
+pub fn nudge_block_demand(s: &mut GameState, block: &str, pts: f64) {
+    let ee = s.blockE.get_or_insert_with(JsMap::new);
+    let e = crate::jsnum::fixed(max(-DRIFT_CAP, min(DRIFT_CAP, ee.get(block).map_or(0.0, |v| v.0) + pts)), 2);
+    if e == 0.0 { ee.remove(block); } else { ee.set(block, JsNum(e)); }
+    let anchor = s.blockA.as_ref().and_then(|a| a.get(block)).map_or(0.0, |v| v.0);
+    let next = crate::jsnum::fixed(max(-TOTAL_CAP, min(TOTAL_CAP, anchor + e)), 2);
+    if next == 0.0 { s.blockD.remove(block); } else { s.blockD.set(block, JsNum(next)); }
+}
+fn tenant(name: &str, use_: &str, sector: Sector, credit: f64, sf: f64, rent: f64, net: bool, recovery: &str, start: f64, end: f64, bump: Option<JsNum>, deposit: f64) -> Tenant {
+    Tenant { zSeen: None, tasteU: None, name: name.into(), fid: None, ind: None, hcRef: None, spw: None, hdNote: None, staffSign: None, empRef: None, empInd: None, catch: None, quality: None,
+        r#use: TenantUse::from_js(use_), sector, credit: JsNum(credit), sf: JsNum(sf), rentPsf: JsNum(rent), bumpPct: bump, net, recovery: TenantRecovery::from_js(recovery),
+        baseStopPsf: None, expPsf: None, startM: JsNum(start), endM: JsNum(end), freeUntilM: None, fitM: None, defaulted: None, deposit: Some(JsNum(deposit)), staff: Some(JsNum(1.0)),
+        fin: None, askedM: None, reliefAskedM: None, nonRenewM: None, nonRenewWhy: None, leavingFor: None, strainedM: None, floorLo: None, floorHi: None }
+}
+fn event(m: f64, kind: &str) -> PropertyEvent {
+    PropertyEvent { m: JsNum(m), kind: PropertyEventKind::from_js(kind).unwrap(), r#use: None, sf: None, floors: None, party: None, otherParty: None, amount: None, outcome: None }
+}
+fn resolve(s: &GameState, bbl: &str) -> Option<ParcelRecord> {
+    super::lots::with_parcels(|p| { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl) })
+}
+
+/// dev.ts deliver.
+fn deliver(s: &mut GameState, key: &str, address: &str) {
+    let month = s.month.0;
+    let d = s.developments.get(key).unwrap().clone();
+    let bbl = d.bbl.clone();
+    s.delivered = Some(JsNum(o(s.delivered, 0.0) + 1.0));
+    let dmix = d.mix.clone();
+    let dom = dominant_of(&dmix);
+    s.built.set(&bbl, BuiltOverride { class: BuiltClassOrLand::from_js(dom).unwrap(), design: d.design.clone(), mix: Some(dmix.clone()), bldgArea: d.sf, floors: d.floors, buildSpec: None,
+        yearBuilt: JsNum(T::START_YEAR + (month / 12.0).floor()), suites: None, cov: d.coverage, product: None, draw: None, anchors: None, house: None });
+    if let Some(&(pk, pu, suite)) = d.product.as_deref().and_then(|k| PRODUCT_SUITE.iter().find(|x| x.0 == k)) {
+        let b = s.built.get_mut(&bbl).unwrap();
+        b.product = Some(pk.to_string());
+        let mut su = JsMap::new(); su.set(pu, JsNum(min(suite, d.sf.0))); b.suites = Some(su);
+        if let Some(dr) = d.draw { b.draw = Some(JsNum(crate::jsnum::fixed(dr.0, 2))); }
+        if let Some(a) = d.anchors.as_ref().filter(|a| !a.is_empty()) { b.anchors = Some(a.iter().map(|x| x.name.clone()).collect()); }
+    }
+    let block = super::lots::with_parcels(|p| super::demand::demand_model(p).of_bbl_ix.get(&bbl).map(|&i| super::demand::demand_model(p).of_bbl[i].1.clone()));
+    if let Some(b) = block { nudge_block_demand(s, &b, min(4.0, 1.0 + d.sf.0 / 150_000.0)); }
+    let firm = s.firm.as_ref().map(|f| f.short.clone()).unwrap_or_else(|| "You".into());
+    let mut ev = event(month, "delivered");
+    ev.r#use = Some(dom.to_string()); ev.sf = Some(d.sf); ev.floors = Some(d.floors); ev.party = Some(firm);
+    super::signing::record_property_event(s, &bbl, ev);
+
+    let spec = o(d.spec, 0.5);
+    let reuse = d.mode.as_ref().is_some_and(|m| m.as_str() == "reuse");
+    let bones_year = if reuse { super::lots::with_parcels(|p| p.get(&bbl).map(|r| r.yearBuilt.0)).unwrap_or(T::START_YEAR) } else { s.built.get(&bbl).unwrap().yearBuilt.0 };
+    s.built.get_mut(&bbl).unwrap().buildSpec = Some(JsNum(spec));
+    let mut bones = super::lots::with_parcels(|p| p.get(&bbl).cloned()).unwrap();
+    bones.yearBuilt = JsNum(bones_year); bones.buildSpec = Some(JsNum(spec));
+    let ceiling = super::rent::cond_ceiling(&bones, month);
+    let ops = s.opsPolicy.clone();
+    let min_default = s.minLeaseDefault;
+    {
+        let h = s.holdings.get_mut(&bbl).unwrap();
+        h.condition = Condition::from_js("good").unwrap();
+        h.taxAbate = d.taxAbate.as_ref().map(|a| HoldingTaxAbate { pct: a.pct, untilM: JsNum(month + a.years.0 * 12.0) });
+        h.condIdx = Some(JsNum(min(ceiling, crate::land::value::opening_cond_idx(spec))));
+        h.service = Some(JsNum(ops.as_ref().map_or(0.0, |o| o.service.0)));
+        h.stance = Some(JsNum(ops.as_ref().and_then(|o| o.stance).map_or(0.0, |v| v.0)));
+        h.plan = Some(JsNum(ops.as_ref().map_or(1.0, |o| o.plan.0)));
+        if let Some(m) = min_default.filter(|v| v.0 != 0.0 && !v.0.is_nan()) { if h.minLeaseSf.is_none() { h.minLeaseSf = Some(m); } }
+        h.svcIdx = Some(JsNum(0.70));
+        h.lastCapM = Some(JsNum(month));
+        h.tenants = Vec::new();
+        h.deliveredM = Some(JsNum(month));
+    }
+    if let Some(b) = &d.bts {
+        let dep = super::leasereads::deposit_for(b.rentPsf.0, b.sf.0, b.credit.0);
+        super::signing::move_deposit(s, &bbl, dep);
+        let rec = b.recovery.as_str();
+        s.holdings.get_mut(&bbl).unwrap().tenants.push(tenant(&b.name, b.r#use.as_str(), b.sector, b.credit.0, b.sf.0, b.rentPsf.0, rec == "nnn", rec, month, month + b.termM.0, b.bumpPct, dep));
+        let mut ev = event(month, "major-lease");
+        ev.party = Some(b.name.clone()); ev.sf = Some(b.sf); ev.amount = Some(JsNum(round(b.rentPsf.0 * b.sf.0)));
+        ev.outcome = Some(format!("{}-year build-to-suit", crate::fmt::number_to_string(round(b.termM.0 / 12.0))));
+        super::signing::record_property_event(s, &bbl, ev);
+    }
+    for a in d.anchors.iter().flatten() {
+        let dep = super::leasereads::deposit_for(a.rentPsf.0, a.sf.0, a.credit.0);
+        super::signing::move_deposit(s, &bbl, dep);
+        s.holdings.get_mut(&bbl).unwrap().tenants.push(tenant(&a.name, a.r#use.as_str(), a.sector, a.credit.0, a.sf.0, a.rentPsf.0, true, a.recovery.as_str(), month, month + a.termM.0, a.bumpPct, dep));
+        let mut ev = event(month, "major-lease");
+        ev.party = Some(a.name.clone()); ev.sf = Some(a.sf); ev.amount = Some(JsNum(round(a.rentPsf.0 * a.sf.0)));
+        ev.outcome = Some(format!("{}-year anchor lease", crate::fmt::number_to_string(round(a.termM.0 / 12.0))));
+        super::signing::record_property_event(s, &bbl, ev);
+    }
+    {
+        let h = s.holdings.get_mut(&bbl).unwrap();
+        if dmix.get("multifamily").map_or(0.0, |v| v.0) > 0.0 { h.occ = Some(JsNum(0.0)); }
+        h.costBasis.0 += d.costTotal.0;
+        let base = h.assessed.map_or(h.costBasis.0 - d.costTotal.0, |v| v.0);
+        h.assessed = Some(JsNum(base + d.costTotal.0));
+    }
+    let saved = max(0.0, d.contingency.0 - d.contingencyUsed.0);
+    if saved > 0.0 { s.cash.0 += saved; super::fund::log_books_deed(s, "dev", -saved, &bbl, false); }
+    let mut d = d;
+    let lease = o(d.leaseUpReserve, 0.0);
+    let mut held_reserve = 0.0;
+    if lease > 0.0 {
+        let room = max(0.0, d.commitment.0 - d.drawn.0);
+        let advance = min(lease, room);
+        d.drawn.0 += advance;
+        let in_fund = super::credit::fund_purse(s, s.holdings.get(&bbl));
+        if in_fund { d.loanBalance.0 += advance; s.cash.0 += advance; super::fund::log_books_deed(s, "dev", -advance, &bbl, false); } else { held_reserve = advance; }
+        let text = if advance < lease { format!("Lease-up reserve short · {address}: {} of {} fundable. Remaining TI and leasing commissions come from your cash.", money(advance), money(lease)) }
+            else if in_fund { format!("Lease-up reserve at {address} ({}) is released for first-tenant TI.", money(lease)) }
+            else { format!("Lease-up reserve · {address} · {} held by the lender; drawn for TI and debt service shortfalls before your cash.", money(lease)) };
+        news(s, if advance < lease { "warn" } else { "info" }, text);
+    }
+    if let Some(built) = resolve(s, &bbl) {
+        let h = s.holdings.get(&bbl).unwrap();
+        let mut shell = JsMap::new();
+        for u in super::leasedesk::leasable_uses(&built) {
+            if u == "multifamily" { continue; }
+            let free = round(super::leasereads::use_vacant_sf(&built, h, &u, Some(month)));
+            if free > 0.0 { shell.set(&u, JsNum(free)); }
+        }
+        let h = s.holdings.get_mut(&bbl).unwrap();
+        h.shellSf = if shell.is_empty() { None } else { Some(shell) };
+    }
+    let tk = d.takeout.clone();
+    let tk_kind = tk.as_ref().and_then(|t| t.get("kind")).and_then(|k| k.as_str()).map(|x| x.to_string());
+    let tk_num = |f: &str| tk.as_ref().and_then(|t| t.get(f)).and_then(|v| v.as_f64()).unwrap_or(f64::NAN);
+    let fixed_tk = tk_kind.as_deref() == Some("fixed");
+    let cap_tk = tk_kind.as_deref() == Some("cap") && tk_num("expiresM") > month;
+    let index = s.econ.indexRate.0;
+    let take_rate = if fixed_tk { tk_num("ratePct") } else { crate::jsnum::fixed((if cap_tk { min(index, tk_num("strike")) } else { index }) + MINI_PERM_SPREAD, 2) };
+    let lender = d.lender.clone().unwrap_or_else(|| T::CONSTRUCTION_LENDER.to_string());
+    {
+        let h = s.holdings.get_mut(&bbl).unwrap();
+        let lb = h.loan.val().map_or(0.0, |l| l.balance.0);
+        let mb = match &h.mezz { Some(crate::state::Nullable::Val(m)) => m.balance.0, _ => 0.0 };
+        let carried = max(0.0, round(lb + mb));
+        if matches!(h.mezz, Some(crate::state::Nullable::Val(_))) { h.mezz = Some(crate::state::Nullable::Null); }
+        let bal = d.loanBalance.0 + carried;
+        h.loan = crate::state::Nullable::Val(Loan { dflt: None, origValue: None, product: "miniperm".into(), floating: Some(!fixed_tk), bench: if fixed_tk { None } else { LoanBench::from_js("long") },
+            points: None, recourse: None, prepay: LoanPrepay::from_js("open"), prepayUntilM: Some(JsNum(month)), kicker: None, extensions: None,
+            principal: JsNum(bal), balance: JsNum(bal), ratePct: JsNum(take_rate), spread: JsNum(MINI_PERM_SPREAD), ioUntilM: JsNum(month + MINI_PERM_IO_M), amortYears: JsNum(30.0),
+            maturityM: JsNum(month + MINI_PERM_TERM_M), monthlyPmt: JsNum(round((bal * take_rate) / 100.0 / 12.0)), capPremium: None, minDSCR: JsNum(1.05), maxLTV: JsNum(0.9), sweep: false,
+            cleanQs: JsNum(0.0), dscrFail: None, breachMs: None, curedPaid: None, arrearsMs: None, originM: JsNum(month), holidayUntilM: Some(JsNum(month + 36.0)),
+            leaseUpRoom: if held_reserve > 0.0 { Some(JsNum(held_reserve)) } else { None }, holder: Some(lender.clone()), holderFirmId: None,
+            cap: if cap_tk { Some(LoanCap { strike: JsNum(tk_num("strike")), expiresM: JsNum(tk_num("expiresM")) }) } else { None } });
+    }
+    let was = s.lenderRel.get(&lender).map_or(20.0, |v| v.0);
+    s.lenderRel.set(&lender, JsNum(max(0.0, min(100.0, was + 2.0))));
+    s.lois.retain(|l| !(l.kind.as_str() == "prelease" && l.bbl == bbl));
+    let (mut placed, mut lost) = (0.0, 0.0);
+    for sg in d.signed.iter().flatten() {
+        let Some(built) = resolve(s, &bbl) else { lost += sg.sf.0; continue };
+        let Some(loi) = &sg.loi else { panic!("devmonth: a pre-let with no letter (leasing.ts genAnchorTenant) is not ported") };
+        let before = s.holdings.get(&bbl).unwrap().tenants.len();
+        let mut l = loi.clone();
+        l.kind = LOIKind::from_js("new").unwrap();
+        l.expiresM = JsNum(month + 1.0);
+        let fee = super::signing::exclusive_fee_rate(s.holdings.get(&bbl), None);
+        let failed = super::signing::sign_loi(s, &built, &bbl, &mut l, fee).is_err() || s.holdings.get(&bbl).unwrap().tenants.len() <= before;
+        if failed { lost += sg.sf.0; } else { placed += 1.0; }
+    }
+    if lost > 0.0 {
+        news(s, "warn", format!("{address} opened; {}k sf of pre-leases could not take possession (space below minimum size). {} pre-lease{} moved in.",
+            fx(lost / 1000.0, 1), crate::fmt::number_to_string(placed), if placed == 1.0 { "" } else { "s" }));
+    }
+    s.holdings.get_mut(&bbl).unwrap().leasingHold = None;
+    let h = s.holdings.get(&bbl).unwrap();
+    if h.autoLease.is_none() && h.groundLeased != Some(true) {
+        if let Some(built) = resolve(s, &bbl) {
+            let on_close = match s.autoLeaseNew { Some(v) => v, None => s.holdings.0.iter().any(|(_, h)| h.autoLease == Some(true) && h.groundLeased != Some(true)) };
+            if !super::leasedesk::leasable_uses(&built).is_empty() && on_close { s.holdings.get_mut(&bbl).unwrap().autoLease = Some(true); }
+        }
+    }
+    s.developments.remove(key);
+    // value.ts restrikeAppraisal
+    if let (Some(h), Some(rec)) = (s.holdings.get(&bbl).cloned(), resolve(s, &bbl)) {
+        let v = super::lots::with_parcels(|p| { let mut dv = super::streetmonth::DeskViews::new(p); super::credit::live_holding_value(s, &mut dv, &rec, &h) });
+        let h = s.holdings.get_mut(&bbl).unwrap();
+        h.yrApprV = Some(JsNum(round(v)));
+        h.yrApprY = Some(JsNum((month / 12.0).floor()));
+    }
+    if let Some(said) = d.said.clone() {
+        let appraised = s.holdings.get(&bbl).and_then(|h| h.yrApprV);
+        s.builtRecords.get_or_insert_with(Vec::new).push(BuiltRecord { bbl: bbl.clone(), r#use: d.r#use, sf: d.sf, floors: d.floors, said, openedM: JsNum(month), cost: JsNum(round(d.costTotal.0 - saved)), setbacks: d.events, appraised });
+    }
+    let body = format!("{}k sf of {}, {}, ${}M all in{}. The mini-perm matures {} — stabilise it before then.", fx(d.sf.0 / 1000.0, 0), d.r#use.as_str(),
+        if d.events.0 == 0.0 { "on programme".to_string() } else { format!("after {} problem{}", crate::fmt::number_to_string(d.events.0), if d.events.0 > 1.0 { "s" } else { "" }) },
+        fx(d.costTotal.0 / 1e6, 1), if saved > 0.0 { format!(", with {} of contingency returned", money(saved)) } else { String::new() }, super::econ::month_label(month + MINI_PERM_TERM_M));
+    let title = format!("{address} has delivered");
+    let id = o(s.nextAlertId, 1.0);
+    s.nextAlertId = Some(JsNum(id + 1.0));
+    let text = format!("{title} — {body}");
+    let q = s.month;
+    s.alerts.get_or_insert_with(Vec::new).push(Alert { id: JsNum(id), q, kind: AlertKind::from_js("delivered").unwrap(), tone: AlertTone::from_js("good").unwrap(), title, body, detail: None, bbl: Some(bbl.clone()), why: None, stops: None });
+    s.news.insert(0, NewsItem { q, kind: NewsItemKind::from_js("event").unwrap(), text, bbl: None, why: None, lease: None });
+    let alerts = s.alerts.as_mut().unwrap();
+    if alerts.len() > 8 { let k = alerts.len() - 8; alerts.drain(..k); }
 }

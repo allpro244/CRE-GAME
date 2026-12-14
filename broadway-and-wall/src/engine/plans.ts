@@ -973,6 +973,10 @@ export function repositionWork(s: GameState, rec: ParcelRecord, condIdx: number,
   }
   return { q, spend, months };
 }
+/** The capital whose mandate is core: stabilised, let property (firmMind.ts CAPITAL). */
+const CORE_CAPITAL: ReadonlySet<string> = new Set(["pension_sma", "core_open_end", "reit_nontraded", "cross_border"]);
+/** The leased share NCREIF's NFI-ODCE counts a property as stabilised at [S: NCREIF Fund Index, ODCE inclusion criteria]. */
+export const CORE_LEASED_MIN = 0.75;
 /**
  * WHICH PLANS IT CAN HAVE ON A BUILDING, asked before anything is priced: a
  * firm with none (a class or a condition its mandate does not buy, and
@@ -988,7 +992,18 @@ function buildingGate(s: GameState, parcels: ParcelTable | undefined, m: FirmMin
   const standing = !!o?.owner || ((!m.box.classes || m.box.classes.includes(k)) && (m.box.worn || !worn));
   // space standing empty: feet unlet beyond what the market keeps empty (dealView's letting gap)
   const empty = (v.vacGap ?? 0) > 0;
-  const holds = standing && (has("hold") || ((has("lease_up_hold") || has("lease_up_sell")) && empty));
+  // CORE MONEY BUYS LET BUILDINGS (2026-12-14). A core fund's mandate is
+  // stabilised property: NCREIF's NFI-ODCE inclusion test holds at least 75%
+  // of a fund's gross assets in direct properties at least 75% leased [S:
+  // NCREIF Fund Index, Open End Diversified Core Equity, inclusion criteria].
+  // A building under that is value-add business and core money does not buy
+  // it — measured (tools/mdga/empty-flip.mjs, year 20), two mutual life
+  // companies and a pension fund bought offices delivered empty, at core
+  // returns, one at 1.34x its builder's cost. Deal by deal, the fund-level
+  // test reads as: a core buyer passes on a building under 75% let. What it
+  // already owns it still values (`o.owner`).
+  const coreOff = !o?.owner && CORE_CAPITAL.has(m.capital) && !(v.occ >= CORE_LEASED_MIN);
+  const holds = standing && !coreOff && (has("hold") || ((has("lease_up_hold") || has("lease_up_sell")) && empty));
   const use = !o?.income;
   const repos = use && standing && has("reposition");
   const converts = use && has("convert") && !!parcels && k !== "multifamily" && !locked(s, rec.bbl) && !(v.occ > CLEAR_LET_MAX)

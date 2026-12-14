@@ -5,10 +5,10 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, siteGroundMult, tradeAreaDemand } from "./value";
+import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, opexPsf, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, siteGroundMult, tradeAreaDemand } from "./value";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { rentMultOf } from "./regime";
-import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, DevUse, Development, Econ, GameState, JobSaid, MerchantBook, Rival, UseMix } from "./types";
+import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, Holding, DevUse, Development, Econ, GameState, JobSaid, MerchantBook, Rival, UseMix } from "./types";
 import { yourProForma, usesOf, type YourStudy } from "./yourStudy";
 import { hash01 } from "./hash";
 import { creditOfSize } from "./tenantMarket";
@@ -3622,9 +3622,10 @@ export interface CapProgram {
   blurb: string;
 }
 export const PROGRAMS: CapProgram[] = [
-  { id: "lobby", label: "Lobby refresh", costPsf: 14, months: 3, blurb: "+4% new-lease rents, more LOIs" },
-  { id: "systems", label: "Systems & HVAC", costPsf: 22, months: 6, blurb: "−15% operating costs" },
-  { id: "facade", label: "Facade program", costPsf: 30, months: 6, blurb: "+8% new-lease rents" },
+  // What each job does to a building is computed, not written here: programEffect.
+  { id: "lobby", label: "Lobby refresh", costPsf: 14, months: 3, blurb: "lobby and common areas" },
+  { id: "systems", label: "Systems & HVAC", costPsf: 22, months: 6, blurb: "plant, HVAC and electrical" },
+  { id: "facade", label: "Facade program", costPsf: 30, months: 6, blurb: "the building's skin" },
 ];
 
 /**
@@ -3676,6 +3677,46 @@ export function catchUpCapex(rec: { bldgArea: number; yearBuilt: number; buildSp
   let perPt = Infinity;
   for (const p of PROGRAMS) { const l = PROGRAM_LIFT[p.id] ?? 0; if (l > 0) perPt = Math.min(perPt, p.costPsf / l); }
   return Number.isFinite(perPt) ? rec.bldgArea * perPt * short * costIdx : 0;
+}
+
+/**
+ * WHAT A PROGRAMME WOULD DO TO THIS BUILDING, today (BUILDING_QUALITY_PLAN.md
+ * PR 2). The blurbs were fixed text ("+4% rents") while the engine lifts
+ * condition by PROGRAM_LIFT up to the building's ceiling and rent follows the
+ * grade, so a facade read "+8%" and paid up to +22%, and a lobby on an old
+ * building near its ceiling read "+4%" and paid 0.4%. This is the engine's own
+ * arithmetic: the condition the job lands on, the market rent at it, and for
+ * systems the controllable operating cost with and without new plant.
+ */
+export interface ProgramEffect {
+  state: "running" | "fresh" | "due";
+  /** fresh: the month the same job comes round again */
+  dueM?: number;
+  condFrom: number; condTo: number;
+  /** market rent at the new condition over today's, minus 1 */
+  rentPct: number;
+  /** operating cost (before tax and fee) after over before, minus 1 (systems only; 0 otherwise) */
+  opexPct: number;
+}
+export function programEffect(s: GameState, rec: ParcelRecord, h: Holding, p: CapProgram): ProgramEffect {
+  const last = h.programsDone?.[p.id];
+  const cycle = PROGRAM_CYCLE_M[p.id] ?? 240;
+  const state: ProgramEffect["state"] = h.program?.id === p.id ? "running"
+    : last !== undefined && s.month - last < cycle ? "fresh" : "due";
+  const from = h.condIdx ?? 0.6;
+  const to = Math.max(from, Math.min(condCeiling(rec, s.month), from + (PROGRAM_LIFT[p.id] ?? 0)));
+  const r0 = marketRentPsfYr(rec, s.econ, condGrade(from), from);
+  const r1 = marketRentPsfYr(rec, s.econ, condGrade(to), to);
+  let opexPct = 0;
+  if (p.id === "systems" && h.programsDone?.systems === undefined && rec.class !== "land") {
+    const cls = rec.class as BuiltClass;
+    const a = opexPsf(cls, s.econ, false, h.service), b = opexPsf(cls, s.econ, true, h.service);
+    opexPct = a > 0 ? b / a - 1 : 0;
+  }
+  return {
+    state, ...(state === "fresh" ? { dueM: last! + cycle } : {}),
+    condFrom: from, condTo: to, rentPct: r0 > 0 ? r1 / r0 - 1 : 0, opexPct,
+  };
 }
 
 // Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `startProgramUncapped`.

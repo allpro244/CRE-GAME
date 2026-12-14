@@ -116,6 +116,7 @@
     "visible-buyers": "node test/visible-buyers.mjs",
     "deepplay": "node tools/deepplay.mjs",
     "leasing-page": "node test/leasing-page.mjs",
+    "score-card": "node test/score-card.mjs",
     "build-studio": "node test/build-studio.mjs",
     "study-evidence": "node test/study-evidence.mjs",
     "said-did": "node test/said-did.mjs",

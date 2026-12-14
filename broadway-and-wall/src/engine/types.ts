@@ -4432,6 +4432,13 @@ export interface GameState {
    * pinned to them (`m` is the month — a later trade on the deed releases it).
    */
   retiredHolders?: import("./owners").Holder[];
+  /**
+   * The scheme the register's holder ids are in (owners.ts HOLDER_IDS_V): 2
+   * once major holders are M{i}. Absent on a save from before, whose major
+   * and middle holders shared m{i}; holderIds.ts splits it at its first
+   * month or load.
+   */
+  holderIds?: number;
   deedHolder?: Record<string, { id: string; m: number }>;
   /**
    * HOW MANY MONTHS RUNNING NOBODY HAS BEEN AT THE DOOR.

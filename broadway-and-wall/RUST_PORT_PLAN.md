@@ -629,6 +629,9 @@ the month much. So:
   middle `m{i}`, small `s{i}` (`holder_id_of`; until 2026-12-13 major and
   middle were both `m{i}`, which this replay found on seed 12007; an older
   save is split by holderIds.ts).
+  TRAP: that migration is TypeScript only. The Rust month runs only after
+  TypeScript's load path and advanceMonth entry, which migrate first; when the
+  month is wired, the Rust month refuses a state without `holderIds == 2`.
 
 - **A building on the table** (reader `dealViewAll`, `dealview.rs`):
   propmarket.ts `dealView`, the part of every bid that does not depend on

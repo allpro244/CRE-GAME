@@ -42,7 +42,7 @@ const h = {
 
 const idx = g.econ.rentIdx.office;
 const base = E.managedRentPsfYr(rec, g.econ, { ...h, programsDone: {} });
-const condHi = E.condGrade(Math.min(0.97, 0.70 + (E.PROGRAM_LIFT.lobby ?? 0) + (E.PROGRAM_LIFT.facade ?? 0)));
+const condHi = E.condGrade(Math.min(0.97, 0.70 + 0.08 + 0.21)); // the old lobby + facade lifts, as a fixed probe point
 const afterLift = E.managedRentPsfYr(rec, g.econ, { ...h, condition: condHi, condIdx: 0.70 + 0.08 + 0.21, programsDone: {} });
 const afterExplicit = E.managedRentPsfYr(rec, g.econ, { ...h, programsDone: { lobby: 1, facade: 1 } });
 const both = E.managedRentPsfYr(rec, g.econ, {

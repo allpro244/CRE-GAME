@@ -38,27 +38,33 @@ for (const bbl of bbls) {
   }
   if (n > 4000) break;
 }
-// THE WORKS SAY WHAT THEY DO (phase 1, PR 2): the effect is the engine's own,
-// so a worn building gains, one at its ceiling gains next to nothing, and a
-// job done this year reads "fresh" until its cycle comes round.
+// THE WORKS SAY WHAT THEY DO (PR 2, PR 8): a job replaces its part, so on a
+// worn building every job is due and raises the part to new; on a building
+// at its ceiling the part is already new and nothing is gained; a part just
+// replaced is not due again until its life has run.
 let w = 0;
 for (const bbl of bbls) {
   const rec = E.resolveRec(parcels, g, bbl);
   if (!rec || rec.class !== "office" || !rec.bldgArea) continue;
-  const ceil = E.condCeiling(rec, g.month);
-  const worn = { bbl, tenants: [], condIdx: Math.min(0.45, ceil - 0.25) };
-  const top = { bbl, tenants: [], condIdx: ceil };
+  const fresh = E.partNew(rec, g.month);
+  const worn = { bbl, tenants: [], condIdx: Math.min(0.45, fresh - 0.25) };
+  const top = { bbl, tenants: [], condIdx: fresh };
   for (const p of E.PROGRAMS) {
     const a = E.programEffect(g, rec, worn, p), b = E.programEffect(g, rec, top, p);
-    check(a.state === "due" && a.rentPct > 0.03, `${bbl} ${p.id} on a worn building: ${a.state} ${(a.rentPct * 100).toFixed(1)}%`);
-    check(b.rentPct < 0.005, `${bbl} ${p.id} at its ceiling still claims ${(b.rentPct * 100).toFixed(1)}%`);
-    const done = E.programEffect(g, rec, { ...worn, programsDone: { [p.id]: g.month - 1 } }, p);
-    check(done.state === "fresh" && done.dueM > g.month, `${bbl} ${p.id} done last month reads ${done.state}`);
-    const old = E.programEffect(g, rec, { ...worn, programsDone: { [p.id]: g.month - 1000 } }, p);
-    check(old.state === "due", `${bbl} ${p.id} done 83 years ago reads ${old.state}`);
+    check(a.state === "due" && Math.abs(a.partTo - fresh) < 1e-9 && a.condTo > a.condFrom && a.rentPct > 0, `${bbl} ${p.id} on a worn building: ${a.state} part ${a.partFrom.toFixed(2)}->${a.partTo.toFixed(2)} rent ${(a.rentPct * 100).toFixed(1)}%`);
+    check(b.rentPct < 0.005 && b.partTo - b.partFrom < 0.005, `${bbl} ${p.id} at new still claims ${(b.rentPct * 100).toFixed(1)}%`);
+    const parts = { roof: 0.45, facade: 0.45, mech: 0.45, lobby: 0.45, [p.part]: fresh };
+    const done = E.programEffect(g, rec, { ...worn, parts, condIdx: E.partsMean(parts) }, p);
+    check(done.state === "fresh" && done.dueM >= g.month + E.partLifeM(p.part, rec.buildSpec) - 1, `${bbl} ${p.id} just replaced reads ${done.state} due ${done.dueM}`);
+    // the price: a foot of building, or of roof for the roof
+    const area = p.part === "roof" ? rec.bldgArea / Math.max(1, rec.floors ?? 1) : rec.bldgArea;
+    check(E.programCost(rec, g, p) === Math.round(area * p.costPsf * g.econ.costIdx), `${bbl} ${p.id} priced off the wrong feet`);
   }
   const sys = E.programEffect(g, rec, worn, E.PROGRAMS.find((p) => p.id === "systems"));
-  check(sys.opexPct < -0.005, `${bbl} systems cuts operating cost: ${(sys.opexPct * 100).toFixed(1)}%`);
+  check(sys.opexPct < -0.05, `${bbl} new mechanicals cut operating cost: ${(sys.opexPct * 100).toFixed(1)}%`);
+  // a buyer's catch-up: four equal parts read the same as one number
+  const c1 = E.catchUpCapex(rec, 0.40, g.econ.costIdx, g.month), c4 = E.catchUpCapex(rec, 0.40, g.econ.costIdx, g.month, { roof: 0.4, facade: 0.4, mech: 0.4, lobby: 0.4 });
+  check(c1 > 0 && Math.abs(c1 - c4) < 1e-6 * c1, `${bbl} catch-up by parts ${c4} against one number ${c1}`);
   if (++w >= 200) break;
 }
 check(w > 0, "no office to test the works on");
@@ -74,6 +80,24 @@ check(w > 0, "no office to test the works on");
   const mid = E.plantSave(rec, { ...done, parts: { roof: 0.9, facade: 0.9, mech: (open + E.PART_END) / 2, lobby: 0.9 } });
   check(Math.abs(mid - 0.5) < 1e-9, `half-way plant saves half: ${mid}`);
   check(E.plantSave(rec, { ...done, parts: { roof: 0.9, facade: 0.9, mech: E.PART_END - 0.1, lobby: 0.9 } }) === 0, "plant past its life saves nothing");
+}
+// UPKEEP AND LEAKS (PR 6, PR 7): kept, a part ages at its rated life and never
+// gains; deferred, it wears the full share; under a leaking roof the other
+// three get no upkeep.
+{
+  const rec = { yearBuilt: 1960, buildSpec: 0.5, class: "office", bldgArea: 100000 };
+  const m = 120, wear = E.condWear(rec, m), ceil = E.condCeiling(rec, m);
+  const dry = { roof: 0.8, facade: 0.8, mech: 0.8, lobby: 0.8 };
+  const kept = { ...dry }, left = { ...dry };
+  E.stepParts(rec, kept, wear, m, true, ceil); E.stepParts(rec, left, wear, m, false, ceil);
+  for (const k of E.PART_IDS) {
+    check(kept[k] < dry[k] && kept[k] >= left[k], `${k} kept ${kept[k]} deferred ${left[k]} from ${dry[k]}`);
+    const rated = (E.partNew(rec, m) - E.PART_END) / E.partLifeM(k, 0.5);
+    check(Math.abs((dry[k] - kept[k]) - Math.min(rated, wear * E.PART_WEAR[k])) < 1e-12, `${k} kept wears its rated pace`);
+  }
+  const wet = { roof: E.PART_END - 0.05, facade: 0.8, mech: 0.8, lobby: 0.8 };
+  E.stepParts(rec, wet, wear, m, true, ceil);
+  for (const k of ["facade", "mech", "lobby"]) check(Math.abs(wet[k] - left[k]) < 1e-12, `${k} under a leaking roof wears as if deferred`);
 }
 console.log(`\nSCORE CARD: ${n} cards read, works on ${w} offices, ${bad} failures\n`);
 if (!n) { console.log("  FAIL  no cards read"); process.exit(1); }

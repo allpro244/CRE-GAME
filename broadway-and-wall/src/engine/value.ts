@@ -2988,6 +2988,10 @@ export function partLifeM(k: PartId, spec?: number): number { return Math.round(
  * down to, dev.ts CATCHUP_TO). Below it the part is past its useful life. [D]
  */
 export const PART_END = 0.52;
+/** What a part is when it is new on this building today: where the building opens, under the ceiling its age leaves (condCeiling). A job lands its part here. [D] */
+export function partNew(rec: { yearBuilt: number; buildSpec?: number }, month: number): number {
+  return Math.min(condCeiling(rec, month), openingCondIdx(rec.buildSpec));
+}
 /**
  * A PART'S EFFECTIVE AGE, in months: where its condition sits between new
  * (where this building opens) and the end of its life, read in years of that
@@ -2997,7 +3001,7 @@ export const PART_END = 0.52;
  * neglected part is older than the calendar says, a well-kept one younger.
  */
 export function partEffAgeM(rec: ParcelRecord, k: PartId, idx: number, month: number): number {
-  const open = Math.min(condCeiling(rec, month), openingCondIdx(rec.buildSpec));
+  const open = partNew(rec, month);
   const span = open - PART_END;
   return span > 0 ? Math.max(0, partLifeM(k, rec.buildSpec) * (open - idx) / span) : 0;
 }
@@ -3013,8 +3017,7 @@ export function partDueM(rec: ParcelRecord, k: PartId, idx: number, month: numbe
  * share, `wear × PART_WEAR[k]`. No new number: lives and wear are both above.
  */
 export function partMaintainedWear(rec: ParcelRecord, k: PartId, wear: number, month: number): number {
-  const open = Math.min(condCeiling(rec, month), openingCondIdx(rec.buildSpec));
-  const rated = Math.max(0, open - PART_END) / partLifeM(k, rec.buildSpec);
+  const rated = Math.max(0, partNew(rec, month) - PART_END) / partLifeM(k, rec.buildSpec);
   return Math.min(wear * PART_WEAR[k], rated);
 }
 /**

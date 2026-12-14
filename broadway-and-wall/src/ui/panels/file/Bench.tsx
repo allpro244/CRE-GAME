@@ -604,17 +604,19 @@ function WorksLever({ f, game }: P) {
         const bits: string[] = [];
         if (e.rentPct >= 0.005) bits.push(`rent +${(e.rentPct * 100).toFixed(0)}%`);
         if (e.opexPct <= -0.005) bits.push(`operating cost ${(e.opexPct * 100).toFixed(0)}%`);
-        const what = bits.length ? bits.join(", ") : "little gain: this building is near the best its age allows";
+        const isNew = e.partTo - e.partFrom < 0.005;
+        const what = isNew ? "as good as new" : bits.length ? bits.join(", ") : "little rent gain at this building's age";
+        const due = e.dueM <= game.month ? "due now" : `due ${monthLabel(e.dueM)}`;
         return (
           <div className="pf-work" key={p.id}>
             <div>
               <b>{p.label}</b>
-              <span>{what} · condition {Math.round(condScore100(e.condFrom))} → {Math.round(condScore100(e.condTo))} · {p.months} months</span>
+              <span>{Math.round(condScore100(e.partFrom))} → {Math.round(condScore100(e.partTo))} · {due} · {what} · building condition {Math.round(condScore100(e.condFrom))} → {Math.round(condScore100(e.condTo))} · {p.months} months</span>
             </div>
-            {e.state === "fresh" ? <em className="pf-good" title="The same job comes round again on its cycle.">fresh until {monthLabel(e.dueM!)}</em>
-              : e.state === "running" ? <em>under way to {monthLabel(h.program!.untilM)}</em>
-              : <button type="button" className="btn btn-sm btn-buy" disabled={!!h.program} title={h.program ? "One job at a time" : undefined}
-                  onClick={() => useStore.getState().program(bbl, p.id)}>Start · {usd(cost)}</button>}
+            {e.state === "running" ? <em>under way to {monthLabel(h.program!.untilM)}</em>
+              : isNew ? <em className="pf-good">new</em>
+              : <button type="button" className={"btn btn-sm" + (e.state === "due" ? " btn-buy" : "")} disabled={!!h.program} title={h.program ? "One job at a time" : e.state === "due" ? "Past its life: replacing it now" : "Replacing it before it falls due"}
+                  onClick={() => useStore.getState().program(bbl, p.id)}>Replace · {usd(cost)}</button>}
           </div>
         );
       })}
@@ -774,8 +776,8 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
     }));
     const running = PROGRAMS.find((x) => x.id === h.program?.id);
     const dueN = PROGRAMS.filter((x) => programEffect(game, rec, h, x).state === "due").length;
-    rows.push(L("works", "One-off works", running ? `${running.label} under way` : dueN ? `${dueN} of ${PROGRAMS.length} available` : "All fresh", <WorksLever {...p} />, {
-      sub: running ? `done ${monthLabel(h.program!.untilM)}` : "Lobby, systems, facade",
+    rows.push(L("works", "Replace a part", running ? `${running.label} under way` : dueN ? `${dueN} of ${PROGRAMS.length} due` : "None due", <WorksLever {...p} />, {
+      sub: running ? `done ${monthLabel(h.program!.untilM)}` : "Roof, facade, mechanicals, lobby",
     }));
     if (h.condition !== "good") rows.push(L("gut", "Gut renovation", usd(renovationCost(rec, game.econ)), <GutLever {...p} />, { sub: `${RENO_MONTHS} months dark` }));
   }

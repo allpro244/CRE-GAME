@@ -8,15 +8,15 @@
  * [0.20, condCeiling] — and the bill is capPlanBillMo at the building's value
  * today (the tick re-reads value monthly; holding it fixed is the one
  * simplification, and it is stated on screen as "at today's value"). A
- * programme (dev.ts) lands PROGRAM_LIFT on completion, as tickPrograms does.
+ * job (dev.ts) makes its part new on completion, as tickPrograms does.
  * Rent, draw and value are the engine's own readers at the projected index:
  * marketRentPsfYr, scoreDraw(overallScore), assetValue.
  */
 import type { ParcelRecord } from "@/data/types";
 import type { BuildingParts, BuiltClass, GameState, Holding } from "./types";
 import { OPS_PLAN, planSpec } from "./types";
-import { assetValue, stepParts, partsMean, PART_IDS, capPlanBillMo, condCeiling, condGrade, condWear, initialCondIdx, marketRentPsfYr, overallScore } from "./value";
-import { PROGRAMS, PROGRAM_CYCLE_M, PROGRAM_LIFT, programCost } from "./dev";
+import { assetValue, stepParts, partsMean, partNew, type PartId, capPlanBillMo, condCeiling, condGrade, condWear, initialCondIdx, marketRentPsfYr, overallScore } from "./value";
+import { PROGRAMS, programCost, programEffect } from "./dev";
 import { scoreDraw } from "./bands";
 import { dominantUse } from "./mix";
 
@@ -43,10 +43,10 @@ export function capRead(s: GameState, rec: ParcelRecord, condIdx: number): CapRe
   };
 }
 
-/** Month by month, as the tick runs it; one row per year. `bump` lifts the index once, at `bumpM` months out (a programme). */
+/** Month by month, as the tick runs it; one row per year. `bump` replaces one part, `atM` months out (a job). */
 export function capPath(
   s: GameState, rec: ParcelRecord, h: Holding, gav: number, plan: 0 | 1, years = 10,
-  bump?: { atM: number; lift: number },
+  bump?: { atM: number; part: PartId },
 ): CapPath {
   const spec = planSpec(plan);
   const idx0 = h.condIdx ?? initialCondIdx(rec, h.boughtM, h.condition);
@@ -65,7 +65,7 @@ export function capPath(
       const bill = capPlanBillMo(gav, wear, spec.mult);
       if (bill > 0) spend += bill;
       stepParts(rec, p, wear, q, bill > 0, ceil);
-      if (bump && k + 1 === bump.atM) for (const pk of PART_IDS) p[pk] = Math.min(ceil, p[pk] + bump.lift);
+      if (bump && k + 1 === bump.atM) p[bump.part] = Math.max(p[bump.part], partNew(rec, q));
       idx = partsMean(p);
     }
     total += spend;
@@ -78,14 +78,13 @@ export function capPaths(s: GameState, rec: ParcelRecord, h: Holding, gav: numbe
   return OPS_PLAN.map((o) => capPath(s, rec, h, gav, o.key, years));
 }
 
-export interface ProgRow { id: string; label: string; cost: number; months: number; lift: number; end: CapRead; /** the month it next comes due, when it has been done */ dueM: number | null; running: boolean }
+export interface ProgRow { id: string; label: string; cost: number; months: number; /** condition the job adds today (0-1) */ lift: number; end: CapRead; /** the month its part falls due */ dueM: number; running: boolean }
 
-/** Each programme on the plan in force: its cost, and the building ten years on if it is started now. */
+/** Each job on the upkeep in force: its cost, and the building ten years on if it is started now. */
 export function programRows(s: GameState, rec: ParcelRecord, h: Holding, gav: number, years = 10): ProgRow[] {
   return PROGRAMS.map((p) => {
-    const lift = PROGRAM_LIFT[p.id] ?? 0;
-    const end = capPath(s, rec, h, gav, h.plan ?? 1, years, { atM: p.months, lift }).end;
-    const done = h.programsDone?.[p.id];
-    return { id: p.id, label: p.label, cost: programCost(rec, s, p), months: p.months, lift, end, dueM: done !== undefined ? done + (PROGRAM_CYCLE_M[p.id] ?? 240) : null, running: h.program?.id === p.id };
+    const fx = programEffect(s, rec, h, p);
+    const end = capPath(s, rec, h, gav, h.plan ?? 1, years, { atM: p.months, part: p.part }).end;
+    return { id: p.id, label: p.label, cost: programCost(rec, s, p), months: p.months, lift: fx.condTo - fx.condFrom, end, dueM: fx.dueM, running: fx.state === "running" };
   });
 }

@@ -47,18 +47,23 @@ pub fn upkeep_of(rec: &ParcelRecord, e: &Econ, c: &str, q: Option<f64>, month: f
 pub fn catch_up_capex(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: f64) -> f64 {
     catch_up_capex_parts(rec, cond_idx, cost_idx, month, None)
 }
-/// dev.ts catchUpCapex with the building's parts: each part below standard priced on its own (four equal parts: the one-number shortfall).
+/// dev.ts programArea: the feet a job is priced on (the footprint for the roof, the building for the rest).
+pub fn program_area(rec: &ParcelRecord, id: &str) -> f64 { if id == "roof" { rec.bldgArea.0 / max(1.0, rec.floors.0) } else { rec.bldgArea.0 } }
+/// value.ts partNew: where a part lands when it is replaced.
+pub fn part_new(rec: &ParcelRecord, month: f64) -> f64 { min(rent::cond_ceiling(rec, month), crate::land::value::opening_cond_idx(rec.buildSpec.map(|x| x.0).unwrap_or(0.5))) }
+/// dev.ts catchUpCapex with the building's parts: each part below standard at its job's price per point of its life (no parts: four at the condition).
 pub fn catch_up_capex_parts(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: f64, parts: Option<[f64; 4]>) -> f64 {
     let to = min(T::CATCHUP_TO, rent::cond_ceiling(rec, month));
-    let mut short = to - cond_idx;
-    if let Some(p) = parts {
-        if !(p[0] == p[1] && p[1] == p[2] && p[2] == p[3]) {
-            short = 0.0;
-            for (i, k) in ["roof", "facade", "mech", "lobby"].iter().enumerate() { short += T::get(T::PART_WEIGHT, k).unwrap_or(0.0) * max(0.0, to - p[i]); }
-        }
+    if !(rec.bldgArea.0 > 0.0) { return 0.0; }
+    let span = part_new(rec, month) - T::PART_END;
+    if !(span > 0.0) { return 0.0; }
+    let mut cost = 0.0;
+    for &(id, cost_psf, _) in T::PROGRAMS {
+        let i = match id { "roof" => 0, "facade" => 1, "systems" => 2, _ => 3 };
+        let short = to - parts.map(|p| p[i]).unwrap_or(cond_idx);
+        if short > 0.0 { cost += program_area(rec, id) * cost_psf * cost_idx * short / span; }
     }
-    if !(short > 0.0) || !(rec.bldgArea.0 > 0.0) { return 0.0; }
-    if T::CATCHUP_PER_PT.is_finite() { rec.bldgArea.0 * T::CATCHUP_PER_PT * short * cost_idx } else { 0.0 }
+    cost
 }
 
 /// locRiskPremium: the address's band's premium and its growth against the class.

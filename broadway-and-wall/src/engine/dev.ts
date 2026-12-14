@@ -5,7 +5,7 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, opexPsf, plantSave, PART_IDS, PART_WEIGHT, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, siteGroundMult, tradeAreaDemand } from "./value";
+import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, opexPsf, plantSave, PART_END, partNew, partsMean, partDueM, type PartId, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, siteGroundMult, tradeAreaDemand } from "./value";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { rentMultOf } from "./regime";
 import type { BtsCommitment, Builder, BuildingDesign, BuildingParts, BuiltClass, Contract, Holding, DevUse, Development, Econ, GameState, JobSaid, MerchantBook, Rival, UseMix } from "./types";
@@ -3618,43 +3618,40 @@ function deliver(s: GameState, parcels: ParcelTable, d: Development, rec: { addr
 export interface CapProgram {
   id: string;
   label: string;
+  /** the part it replaces (value.ts PART_IDS) */
+  part: PartId;
+  /** $ a foot of the building, or of the roof for the roof (its footprint) */
   costPsf: number;
   months: number;
   blurb: string;
 }
+/**
+ * ONE JOB PER PART (BUILDING_QUALITY_PLAN.md PR 8). A job replaces its part:
+ * when it is done the part is new (value.ts partNew), whatever state it was in.
+ * Prices stay as they were, a foot of building at the cost index (owner,
+ * 2026-12-14: keep it simple); the roof is new and is priced a foot of ROOF,
+ * the building's footprint, so it is cheap on a tower and a big share of a
+ * warehouse. The id "systems" stays for the mechanicals (saves and plantSave
+ * read it).
+ * Roof: commercial low-slope re-roofing, tear-off with new membrane and
+ * insulation, runs about $10-18 a foot of roof in 2020s US cost guides
+ * (RSMeans; NRCA) [S~]; the other three as before.
+ */
 export const PROGRAMS: CapProgram[] = [
   // What each job does to a building is computed, not written here: programEffect.
-  { id: "lobby", label: "Lobby refresh", costPsf: 14, months: 3, blurb: "lobby and common areas" },
-  { id: "systems", label: "Systems & HVAC", costPsf: 22, months: 6, blurb: "plant, HVAC and electrical" },
-  { id: "facade", label: "Facade program", costPsf: 30, months: 6, blurb: "the building's skin" },
+  { id: "roof", label: "Roof", part: "roof", costPsf: 14, months: 3, blurb: "a new roof: membrane, insulation, drains" },
+  { id: "facade", label: "Facade", part: "facade", costPsf: 30, months: 6, blurb: "the building's skin: masonry, windows, sealants" },
+  { id: "systems", label: "Mechanicals", part: "mech", costPsf: 22, months: 6, blurb: "plant, HVAC, lifts and electrical" },
+  { id: "lobby", label: "Lobby", part: "lobby", costPsf: 14, months: 3, blurb: "lobby and common areas" },
 ];
+export function programOfPart(k: PartId): CapProgram { return PROGRAMS.find((p) => p.part === k)!; }
 
-/**
- * WHAT A PROGRAMME IS WORTH TO THE BRICKS.
- *
- * These were three permanent stat buffs that did nothing whatever to condition
- * and did not even reset the neglect clock, which meant there was no way to
- * improve a building you actually operate: the only route back up was a gut,
- * and startRenovation refuses one until the roll burns below 35% leased. On a
- * stabilised 98k sf office that is a $20.5M job you are not allowed to do.
- *
- * A facade or a plant replacement moves a grade on its own — and at $30 and $22
- * a foot against a $210/sf gut, that is the correct real-world arithmetic: a
- * repositioning is a fraction of a rebuild. A lobby is a first impression and
- * buys a third of a grade. This is now the whole answer to age, and it is a
- * decision taken once a decade per building, not once a month.
- * [K: the lifts are judgements.]
- */
-export const PROGRAM_LIFT: Record<string, number> = { lobby: 0.08, systems: 0.17, facade: 0.21 };
-
-/** How long each job holds before the same one is due again. Finishes 15 years,
- *  shell 30 (Texas Comptroller FMX building definitions); HVAC 15-30 by system
- *  (ASHRAE service-life database; Cooperator, "Life spans of building systems")
- *  [S~]: lobby 15y, systems 25y, facade 35y. */
-export const PROGRAM_CYCLE_M: Record<string, number> = { lobby: 180, systems: 300, facade: 420 };
-
-export function programCost(rec: { bldgArea: number }, s: GameState, p: CapProgram): number {
-  return Math.round(rec.bldgArea * p.costPsf * s.econ.costIdx);
+/** The feet a job is priced on: the roof's own (the footprint) for the roof, the building's for the rest. */
+export function programArea(rec: { bldgArea: number; floors?: number }, p: Pick<CapProgram, "part">): number {
+  return p.part === "roof" ? rec.bldgArea / Math.max(1, rec.floors ?? 1) : rec.bldgArea;
+}
+export function programCost(rec: { bldgArea: number; floors?: number }, s: GameState, p: CapProgram): number {
+  return Math.round(programArea(rec, p) * p.costPsf * s.econ.costIdx);
 }
 
 /**
@@ -3662,30 +3659,31 @@ export function programCost(rec: { bldgArea: number }, s: GameState, p: CapProgr
  * below the standard grade back to its floor (COND_BANDS "standard", 0.52) —
  * the "immediate and short-term needs" line of a property condition
  * assessment (ASTM E2018), which every buyer's lender orders and every bid
- * deducts. Priced on the programmes above, the same cheques the player
- * writes: the cheapest programme per point of condIdx it lifts (systems,
- * $22/sf for 0.17, ~$130/sf per whole point), at today's cost index. So a
- * worn building at 0.45 carries ~$9/sf and an obsolete one at 0.25 ~$35/sf —
- * the range PCA immediate-plus-short-term reserves run on tired Class B/C
- * stock (BOMA/ULI capital-expenditure surveys: $5-40/sf). A building above
- * the standard floor owes nothing: holding the line is the capital plan's job.
+ * deducts. Priced on the jobs above, the same cheques the player writes:
+ * each part below the floor at its job's price per point of its life, at
+ * today's cost index. On a standard eight-storey office that is about
+ * $160/sf per whole point, so a worn building at 0.45 carries ~$11/sf and an
+ * obsolete one at 0.25 ~$43/sf, the range PCA immediate-plus-short-term
+ * reserves run on tired Class B/C stock (BOMA/ULI capital-expenditure
+ * surveys: $5-40/sf). A part above the standard floor owes nothing.
  */
 export const CATCHUP_TO = 0.52;
-export function catchUpCapex(rec: { bldgArea: number; yearBuilt: number; buildSpec?: number }, condIdx: number, costIdx: number, month: number, parts?: BuildingParts): number {
+export function catchUpCapex(rec: { bldgArea: number; floors?: number; yearBuilt: number; buildSpec?: number }, condIdx: number, costIdx: number, month: number, parts?: BuildingParts): number {
   const to = Math.min(CATCHUP_TO, condCeiling(rec, month));
-  // PART BY PART where the building has parts (BUILDING_QUALITY_PLAN.md PR 4):
-  // a buyer's engineer prices each system below standard on its own, so one
-  // worn-out part costs its repair even when the average looks fine. Four
-  // equal parts give exactly the one-number shortfall.
-  let short = to - condIdx;
-  if (parts && !(parts.roof === parts.facade && parts.facade === parts.mech && parts.mech === parts.lobby)) {
-    short = 0;
-    for (const k of PART_IDS) short += PART_WEIGHT[k] * Math.max(0, to - parts[k]);
+  // PART BY PART (BUILDING_QUALITY_PLAN.md PR 4, PR 8): a buyer's engineer
+  // prices each system below standard on its own, at what replacing it costs
+  // per point of its life (its job's price over new-to-end-of-life), so a
+  // worn-out part costs its share of a replacement even when the average
+  // looks fine. A holding without parts: all four at its condition.
+  if (!(rec.bldgArea > 0)) return 0;
+  const span = partNew(rec, month) - PART_END;
+  if (!(span > 0)) return 0;
+  let cost = 0;
+  for (const p of PROGRAMS) {
+    const short = to - (parts ? parts[p.part] : condIdx);
+    if (short > 0) cost += programArea(rec, p) * p.costPsf * costIdx * short / span;
   }
-  if (!(short > 0) || !(rec.bldgArea > 0)) return 0;
-  let perPt = Infinity;
-  for (const p of PROGRAMS) { const l = PROGRAM_LIFT[p.id] ?? 0; if (l > 0) perPt = Math.min(perPt, p.costPsf / l); }
-  return Number.isFinite(perPt) ? rec.bldgArea * perPt * short * costIdx : 0;
+  return cost;
 }
 
 /**
@@ -3699,35 +3697,42 @@ export function catchUpCapex(rec: { bldgArea: number; yearBuilt: number; buildSp
  */
 export interface ProgramEffect {
   state: "running" | "fresh" | "due";
-  /** fresh: the month the same job comes round again */
-  dueM?: number;
+  /** the month its part falls due (value.ts partDueM): past or now when due */
+  dueM: number;
+  /** the part it replaces, before and after (0-1) */
+  partFrom: number; partTo: number;
   condFrom: number; condTo: number;
   /** market rent at the new condition over today's, minus 1 */
   rentPct: number;
-  /** operating cost (before tax and fee) after over before, minus 1 (systems only; 0 otherwise) */
+  /** operating cost (before tax and fee) after over before, minus 1 (mechanicals only; 0 otherwise) */
   opexPct: number;
 }
+/** The building's parts, or four at its condition for a holding that has none yet. */
+function partsOf(h: Holding): BuildingParts {
+  const c = h.condIdx ?? 0.6;
+  return h.parts ? { ...h.parts } : { roof: c, facade: c, mech: c, lobby: c };
+}
+/** Under this much of a point from new, a part is new: there is nothing to replace. [D: half a point of a 0-100 score, the card's rounding] */
+const PART_NEW_EPS = 0.005;
 export function programEffect(s: GameState, rec: ParcelRecord, h: Holding, p: CapProgram): ProgramEffect {
-  const last = h.programsDone?.[p.id];
-  const cycle = PROGRAM_CYCLE_M[p.id] ?? 240;
-  const state: ProgramEffect["state"] = h.program?.id === p.id ? "running"
-    : last !== undefined && s.month - last < cycle ? "fresh" : "due";
-  const from = h.condIdx ?? 0.6;
-  const to = Math.max(from, Math.min(condCeiling(rec, s.month), from + (PROGRAM_LIFT[p.id] ?? 0)));
+  const parts = partsOf(h);
+  const partFrom = parts[p.part];
+  const partTo = Math.max(partFrom, partNew(rec, s.month));
+  const dueM = partDueM(rec, p.part, partFrom, s.month);
+  const state: ProgramEffect["state"] = h.program?.id === p.id ? "running" : dueM <= s.month ? "due" : "fresh";
+  const from = h.condIdx ?? partsMean(parts);
+  const to = partsMean({ ...parts, [p.part]: partTo });
   const r0 = marketRentPsfYr(rec, s.econ, condGrade(from), from);
   const r1 = marketRentPsfYr(rec, s.econ, condGrade(to), to);
   let opexPct = 0;
-  if (p.id === "systems" && rec.class !== "land") {
+  if (p.part === "mech" && rec.class !== "land") {
     // new plant against what the plant saves today (value.ts plantSave)
     const cls = rec.class as BuiltClass;
-    const after = { ...h, programsDone: { ...(h.programsDone ?? {}), systems: s.month }, parts: h.parts ? { ...h.parts, mech: to } : undefined, condIdx: to };
+    const after = { ...h, programsDone: { ...(h.programsDone ?? {}), systems: s.month }, parts: { ...parts, mech: partTo }, condIdx: to };
     const a = opexPsf(cls, s.econ, plantSave(rec, h), h.service), b = opexPsf(cls, s.econ, plantSave(rec, after), h.service);
     opexPct = a > 0 ? b / a - 1 : 0;
   }
-  return {
-    state, ...(state === "fresh" ? { dueM: last! + cycle } : {}),
-    condFrom: from, condTo: to, rentPct: r0 > 0 ? r1 / r0 - 1 : 0, opexPct,
-  };
+  return { state, dueM, partFrom, partTo, condFrom: from, condTo: to, rentPct: r0 > 0 ? r1 / r0 - 1 : 0, opexPct };
 }
 
 // Refused when it would take a fund past its LPA's borrowing cap (fund.ts withinAdvanceCap); the action itself is `startProgramUncapped`.
@@ -3745,14 +3750,10 @@ function startProgramUncapped(s: GameState, parcels: ParcelTable, bbl: string, p
   if (rec.class === "land" || !rec.bldgArea) return { s, err: "Nothing to improve on a vacant lot." };
   { const why = consentFor(s, h, "redevelop"); if (why) return { s, err: why }; }
   if (h.program) return { s, err: "A capital program is already running." };
-  // A PROGRAMME COMES ROUND AGAIN. These were once-per-building-forever, which
-  // over a century is three capital decisions and then nothing — no answer to
-  // age, and a building whose menu was spent had only a gut left, which a full
-  // rent roll forbids. Real capital is a cycle, and this is its period.
-  const last = h.programsDone?.[programId];
-  if (last !== undefined && s.month - last < (PROGRAM_CYCLE_M[programId] ?? 240)) {
-    return { s, err: `${p.label} done here in ${monthLabel(last)}; not needed yet.` };
-  }
+  // A PART CAN BE REPLACED WHENEVER IT IS NOT NEW (BUILDING_QUALITY_PLAN.md
+  // PR 8): when it falls due, or earlier when the market makes it pay. A
+  // new part has nothing to give.
+  if (partsOf(h)[p.part] >= partNew(rec, s.month) - PART_NEW_EPS) return { s, err: `The ${p.label.toLowerCase()} here is as good as new.` };
   const cost = programCost(rec, s, p);
   // A facade, a plant replacement or a new lobby is capital spend on a
   // building you already own and intend to keep — the exact thing a corporate
@@ -3781,12 +3782,15 @@ export function tickPrograms(s: GameState, parcels: ParcelTable) {
       h.programsDone = { ...(h.programsDone ?? {}), [h.program.id]: s.month };
       const rec = resolveRec(parcels, s, h.bbl);
       const p = PROGRAMS.find((x) => x.id === h.program!.id);
-      // THE MONEY BUYS THE BRICKS BACK. New plant, a new skin or a new front
-      // door is the difference between a building the market still rings about
-      // and one it has stopped calling — capped by what the bones will carry,
-      // because you cannot make a 1928 walk-up read as new construction.
-      if (rec) {
-        h.condIdx = Math.min(condCeiling(rec, s.month), (h.condIdx ?? 0.7) + (PROGRAM_LIFT[h.program!.id] ?? 0));
+      // THE PART IS NEW (BUILDING_QUALITY_PLAN.md PR 8): the job replaces it,
+      // up to where this building opens under the ceiling its age leaves
+      // (value.ts partNew), because you cannot make a 1928 walk-up read as
+      // new construction. The other three are untouched.
+      if (rec && p) {
+        const parts = partsOf(h);
+        parts[p.part] = Math.max(parts[p.part], partNew(rec, s.month));
+        h.parts = parts;
+        h.condIdx = partsMean(parts);
         h.condition = condGrade(h.condIdx);
         h.lastCapM = s.month;
       }

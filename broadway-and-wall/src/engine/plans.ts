@@ -37,7 +37,7 @@ import {
   resolveRec,
   type ResidualScheme,
   capRateFor,
-  condCeiling,
+  condCeiling, partNew,
   condGrade,
   landRead,
   noiYr,
@@ -63,7 +63,7 @@ import {
 } from "./value";
 import { underwrittenGrowthPct } from "./market";
 import { leaseUpMonthsOf, landCarryFactor, constructionRatePct } from "./proforma";
-import { PROGRAMS, PROGRAM_LIFT, CATCHUP_TO, programCost, demolitionCost, planReuseAt, MARKET_QUOTE, expectedHolderPrice, openConstructionDesks } from "./dev";
+import { PROGRAMS, programCost, demolitionCost, planReuseAt, MARKET_QUOTE, expectedHolderPrice, openConstructionDesks } from "./dev";
 import { TI_ASK, ownerDisclosure } from "./leasing";
 import { beliefOf, capReversionLn, shopOf, SURVEY_LAG_M } from "./beliefs";
 import { brokerIdFor } from "./broker";
@@ -972,24 +972,20 @@ function landGate(m: FirmMind, o?: PlanOpts): { build: boolean; bank: boolean } 
 }
 /**
  * THE REPOSITIONING WORK ON A BUILDING (planValues' reposition plan, and the
- * work a firm then commissions, rivals.ts repositionDeed, step 6.19): catch up
- * the deferred maintenance (`catchUp`, dealView's), then each programme the
- * plant can still take under its ceiling (dev.ts PROGRAMS, PROGRAM_LIFT,
- * condCeiling), at the programmes' own prices. The programmes run one after
- * another, as a player's do (dev.ts startProgram: one capital programme at a
- * time), so the work takes the sum of their months [D].
+ * work a firm then commissions, rivals.ts repositionDeed, step 6.19): every
+ * part replaced (dev.ts PROGRAMS, BUILDING_QUALITY_PLAN.md PR 8), landing the
+ * building where it opens under its ceiling (value.ts partNew), at the jobs'
+ * own prices. The jobs run one after another, as a player's do (dev.ts
+ * startProgram: one at a time), so the work takes the sum of their months [D].
  */
-export function repositionWork(s: GameState, rec: ParcelRecord, condIdx: number, catchUp: number): { q: number; spend: number; months: number } {
-  const ceil = condCeiling(rec, s.month);
-  let q = Math.max(condIdx, Math.min(CATCHUP_TO, ceil));
-  let spend = catchUp, months = 0;
-  for (const p of PROGRAMS) {
-    const lift = PROGRAM_LIFT[p.id] ?? 0;
-    if (!(lift > 0) || q + lift > ceil + 1e-9) continue;
-    q += lift;
-    spend += programCost(rec, s, p);
-    months += p.months;
-  }
+export function repositionWork(s: GameState, rec: ParcelRecord, condIdx: number, _catchUp: number): { q: number; spend: number; months: number } {
+  // A book that carries one condition has four equal parts: all four are
+  // replaced, which also clears the deferred maintenance (a replaced part owes
+  // nothing), so the catch-up is inside the spend, not on top of it.
+  const q = partNew(rec, s.month);
+  if (!(q > condIdx + 1e-9)) return { q: condIdx, spend: 0, months: 0 };
+  let spend = 0, months = 0;
+  for (const p of PROGRAMS) { spend += programCost(rec, s, p); months += p.months; }
   return { q, spend, months };
 }
 /** The capital whose mandate is core: stabilised, let property (firmMind.ts CAPITAL). */

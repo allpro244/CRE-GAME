@@ -274,3 +274,42 @@ pub fn asset_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, c
     let since = since_m(rec, e);
     max(income_value_as_is(lp, rec, e, condition, cond_idx), land_appraisal_floor(lp, rec, e, lease_up_weight(rec, since), 0.0))
 }
+
+// ---------------------------------------------------------------- what a signed lease is worth over the market's rent
+
+/// value.ts contractRiskPrice: the price of the market risk a signed lease does not carry, a share of yield (0 with no record).
+pub fn contract_risk_price(e: &Econ, k: &str) -> f64 {
+    let Some(cs) = e.classSeen.as_ref().and_then(|m| m.get(k)) else { return 0.0 };
+    if !(cs.n.0 > 0.0) || !(cs.v.0 > 0.0) { return 0.0; }
+    T::RISK_PRICE * (cs.v.0 / super::capread::loc_fill(cs.n.0)).sqrt()
+}
+/// value.ts ordinaryRollRent: the building's rent roll if it were ordinary, $/yr of face rent (flats none).
+pub fn ordinary_roll_rent(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
+    let mut r_ = 0.0;
+    for u in lots::uses(rec) {
+        if u == "multifamily" { continue; }
+        let sf = lots::use_rentable_sf(rec, &u);
+        if !(sf > 0.0) { continue; }
+        r_ += sf * rent::use_occupancy(rec, e, &u, true) * rent::appr_rent_psf_yr(rec, e, condition, &u, cond_idx) / max(0.05, 1.0 - mkt::package_of(e, &u));
+    }
+    r_
+}
+/// value.ts contractPremiumValue
+pub fn contract_premium_value(e: &Econ, k: &str, leases: &[(f64, f64)], ord_rent: f64, r: f64) -> f64 {
+    contract_premium_at(k, contract_risk_price(e, k), leases, ord_rent, r)
+}
+/// value.ts contractPremiumAt: what the leases in place are worth over an ordinary roll at `r`, the market's risk priced at `p`.
+pub fn contract_premium_at(k: &str, p: f64, leases: &[(f64, f64)], ord_rent: f64, r: f64) -> f64 {
+    if !(p > 0.0) || k == "multifamily" { return 0.0; }
+    let lo = max(0.005, r - p);
+    let ann = |y: f64, t: f64| if t > 0.0 { if y > 1e-9 { (1.0 - pow(1.0 + y, -t)) / y } else { t } } else { 0.0 };
+    let mut dv = 0.0;
+    for &(w, yrs) in leases { dv += w * (ann(lo, yrs) - ann(r, yrs)); }
+    if ord_rent > 0.0 {
+        let term = tab(T::LEASE_TERM_M, k) / 12.0;
+        let mut avg = 0.0;
+        for i in 0..12 { let t = ((i as f64 + 0.5) / 12.0) * term; avg += ann(lo, t) - ann(r, t); }
+        dv -= ord_rent * avg / 12.0;
+    }
+    dv
+}

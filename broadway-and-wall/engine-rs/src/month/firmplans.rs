@@ -126,6 +126,13 @@ struct Stream {
     leases: Option<Vec<(f64, f64)>>, flat_gap: f64, flat_k: f64,
     lease_cap: f64, bills: f64, prem: f64, tau: f64, vs: f64, t_r: f64, upfront: f64, abate: f64,
     g_base: f64, b0: f64,
+    /// plans.ts Stream.cp: the class, the price of the market's risk, the roll's leases and the ordinary roll's rent (none where no roll is read or the plan does not keep it)
+    cp: Option<(&'static str, f64, Vec<(f64, f64)>, f64)>,
+}
+
+/// plans.ts signedOf: what the leases in place are worth over an ordinary roll at `r` (value.ts contractPremiumAt).
+fn signed_of(st: &Stream, r: f64) -> f64 {
+    st.cp.as_ref().map_or(0.0, |(k, p, l, o)| value::contract_premium_at(k, *p, l, *o, r))
 }
 
 /// streamOf's `over`: the stabilised income, the up-front spend and the empty space's share, each in place of the view's.
@@ -158,6 +165,12 @@ fn stream_of(s: &GameState, rec: &ParcelRecord, v: &DealView, g_base: f64, b0: f
         vs: stab0 / max(0.01, cap_now + v.tau), t_r: (((month + 1.0) / per).ceil() * per - month) / 12.0,
         upfront: over.upfront.unwrap_or(v.catch_up) + fill, abate: v.abate.unwrap_or(0.0),
         g_base, b0,
+        // the leases kept: holding the roll (TS `over` absent: every field None here) or repositioning around it (stab_pre given)
+        cp: match &v.roll {
+            Some(t) if over.stab_pre.is_some() || (over.upfront.is_none() && over.vac.is_none()) =>
+                Some((v.k, value::contract_risk_price(&s.econ, v.k), t.leases.clone(), v.ord_rent.unwrap_or(0.0))),
+            _ => None,
+        },
     }
 }
 
@@ -213,8 +226,10 @@ fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts)
     };
     let c = if o.owner { 0.0 } else { T::BUY_CLOSING };
     let pts = if o.owner { 0.0 } else { T::LOAN_POINTS };
+    // a signed lease is worth more than the market's rent, at the asset's own rate (plans.ts solve)
+    let signed = signed_of(st, rr.r);
     let sums = |r_disc: f64| {
-        let (mut a, mut b, mut k) = (-st.upfront - st.abate, 0.0, 0.0);
+        let (mut a, mut b, mut k) = (-st.upfront - st.abate + signed, 0.0, 0.0);
         for t in 1..=yi {
             let tf = t as f64;
             let d = pow(1.0 + r_disc, -tf);
@@ -917,5 +932,5 @@ pub fn own_read(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     let y = max(0.01, c + g_base + b0);
     let mut gap = 0.0;
     for t in 1..=(h as usize + 1) { gap += (noi[t] - st.stab_pre * g[t]) / pow(1.0 + y, t as f64); }
-    max(0.0, st.stab_pre / max(0.01, c + st.tau) + gap - st.upfront - st.abate)
+    max(0.0, st.stab_pre / max(0.01, c + st.tau) + gap - st.upfront - st.abate + signed_of(&st, y))
 }

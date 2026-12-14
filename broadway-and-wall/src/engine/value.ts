@@ -8,6 +8,7 @@ export { START_YEAR };
 import type { BuiltClass, UseMix } from "./types";
 import type { ConstructionQuote } from "./proforma";
 import { blend, blendBy, commercialShare, uses, useSf } from "./mix";
+import { packageOf } from "./space";
 import { industryStress, openingVac, CAP_BASE, developerOptimism, LEASE_TERM_M, forwardVacancy, RENT_BASE, underwrittenGrowthPct, PLAN_LEAD_M, BUILD_MONTHS } from "./market";
 import { gpInterestInFund } from "./fund";
 import { developmentProForma, marketConstructionQuote, farMaxFor, underwritingEcon, MAX_COVERAGE, leaseUpMonthsOf, stabilisedVacancy, wreckCost, inResidualScope, letCommissionPsf } from "./proforma";
@@ -4992,6 +4993,89 @@ export function locRiskPremium(e: Econ, rec: ParcelRecord, k: BuiltClass, condId
   return { prem: t.prem[b] ?? 0, g: t.g[b] ?? 0 };
 }
 
+// ---------------------------------------------------------------- what a signed lease is worth over the market's rent
+
+/**
+ * THE PRICE OF MARKET RISK THAT A SIGNED LEASE DOES NOT CARRY, in a share of
+ * yield (2026-12-14): RISK_PRICE (the price of a point of property income
+ * volatility, sourced above) times the swing of a year's income a foot in
+ * this class, as buyers have seen it (econ.classSeen, propmarket.ts
+ * tickLocBeliefs; the memory's fill corrected as locFill does). A lease's
+ * rent does not move with the market for its term; the market's rent does.
+ * No record, no premium.
+ *
+ * Measured (tools/mdga/lease-risk.mjs, 20 years, seeds 7919 / 12007): office
+ * 7.0% / 10.6% a year, shops 6.2% / 5.1%, sheds 4.4% / 6.3% — 1.8 to 4.2
+ * points of yield. Tenant credit is not in it: a tenant's failure is its own
+ * books' (leasing.ts tickTenantFin), and the lease is priced here as paid.
+ */
+export function contractRiskPrice(econ: Econ, k: BuiltClass): number {
+  const cs = econ.classSeen?.[k];
+  if (!cs || !(cs.n > 0) || !(cs.v > 0)) return 0;
+  return RISK_PRICE * Math.sqrt(cs.v / locFill(cs.n));
+}
+
+/**
+ * THE BUILDING'S RENT ROLL IF IT WERE ORDINARY, $/yr of face rent: its
+ * commercial feet at the occupancy its tier stabilises at, at the face rent
+ * its own read gives (the effective rent grossed up by the market's package,
+ * space.ts packageOf) — the units a lease's `w` is in (rollTerms). Flats are
+ * let on a year's lease and carry no term to speak of: none.
+ */
+export function ordinaryRollRent(rec: ParcelRecord, econ: Econ, condition: Condition, condIdx?: number): number {
+  let R = 0;
+  for (const u of uses(rec)) {
+    if (u === "multifamily") continue;
+    const sf = useRentableSf(rec, u);
+    if (!(sf > 0)) continue;
+    R += sf * useOccupancy(rec, econ, u, true) * apprRentPsfYr(rec, econ, condition, u, condIdx) / Math.max(0.05, 1 - packageOf(econ, u));
+  }
+  return R;
+}
+
+/**
+ * WHAT THE LEASES IN PLACE ARE WORTH OVER THE ORDINARY BUILDING'S, $
+ * (2026-12-14): a signed lease's rent is discounted at `r` less the market
+ * risk it does not carry (contractRiskPrice) for the years it has left; the
+ * same for an ordinary roll of this building's size — its leases spread
+ * evenly over the class's term (market.ts LEASE_TERM_M) — is taken off, so
+ * an ordinary building gains nothing. The cap index is struck on ordinary
+ * buildings, and the premium centres on them, as the location premium does
+ * (locRiskTable).
+ *
+ * So a building let whole on a long lease is worth more than its stabilised
+ * value says, and an empty one less, by what its missing leases would have
+ * been worth — what buyers of empty buildings and of fully let ones pay in
+ * life [S: Appraisal Institute, The Appraisal of Real Estate, 15th ed.,
+ * ch. 23: leased and speculative cash flows discounted at different rates].
+ * Measured with the model in lease-risk.mjs (both seeds): let whole for ten
+ * years +3% to +8%, three years about -1%, empty -1% to -3%.
+ *
+ * Read by every bidder (propmarket.ts valueTo), every firm's plan (plans.ts
+ * solve and ownRead) and the appraiser (termAndReversionParts), each at its
+ * own discount rate. A building whose roll is not known (the street's, not
+ * disclosed) is read as ordinary: nothing.
+ */
+export function contractPremiumValue(econ: Econ, k: BuiltClass, leases: readonly { w: number; yrs: number }[], ordRent: number, r: number): number {
+  return contractPremiumAt(k, contractRiskPrice(econ, k), leases, ordRent, r);
+}
+/** contractPremiumValue at a given price of the market's risk `p` (contractRiskPrice), for a reader that carries it (plans.ts Stream). */
+export function contractPremiumAt(k: BuiltClass, p: number, leases: readonly { w: number; yrs: number }[], ordRent: number, r: number): number {
+  if (!(p > 0) || k === "multifamily") return 0;
+  const lo = Math.max(0.005, r - p);
+  const ann = (y: number, T: number) => (T > 0 ? (y > 1e-9 ? (1 - Math.pow(1 + y, -T)) / y : T) : 0);
+  let dv = 0;
+  for (const l of leases) dv += l.w * (ann(lo, l.yrs) - ann(r, l.yrs));
+  if (ordRent > 0) {
+    // twelve tranches, mid-month of each twelfth of the term [M: the midpoint rule]
+    const term = LEASE_TERM_M[k] / 12;
+    let avg = 0;
+    for (let i = 0; i < 12; i++) { const T = ((i + 0.5) / 12) * term; avg += ann(lo, T) - ann(r, T); }
+    dv -= ordRent * avg / 12;
+  }
+  return dv;
+}
+
 /**
  * THE APPRAISER'S CAP RATE FOR THIS BUILDING: comps plus income.
  *
@@ -6163,7 +6247,9 @@ function termAndReversionParts(
   const vacY = vacN > 0 ? leaseUpMonthsOf(econ, cls, 0, 0, scoreVacOf(econ, cls, overallScore(rec, econ, cls, h.condIdx)), false) / 12 : 0;
   // ...AND LETTING IT COSTS ITS COMMISSION (letGapCommission), once, as every bidder charges it
   const vacFee = vacN > 0 ? letGapCommission(rec, econ, h, vacSf) : 0;
-  return { value: stabilised + gapF * Df + gapC * Dc - vacN * vacY - vacFee, gapF, gapC, vacN, Df, Dc, Dm };
+  // ...AND THE LEASES IN PLACE AGAINST AN ORDINARY ROLL (contractPremiumValue), as every bidder reads them
+  const signed = contractPremiumValue(econ, cls, terms.leases, ordinaryRollRent(rec, econ, h.condition, h.condIdx), r);
+  return { value: stabilised + gapF * Df + gapC * Dc - vacN * vacY - vacFee + signed, gapF, gapC, vacN, Df, Dc, Dm };
 }
 
 function leaseUpMark(

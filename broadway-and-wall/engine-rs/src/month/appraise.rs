@@ -149,7 +149,9 @@ fn term_and_reversion(e: &Econ, rec: &ParcelRecord, h: &HoldView, month: Option<
     let dc = dl.unwrap_or(dm);
     let vac_y = if vac_n > 0.0 { to_let_months(rec, e, h) / 12.0 } else { 0.0 };
     let vac_fee = if vac_n > 0.0 { value::let_gap_commission(rec, e, h.condition, h.cond_idx, vac_sf) } else { 0.0 };
-    stabilised + gap_f * df + gap_c * dc - vac_n * vac_y - vac_fee
+    // ...and the leases in place against an ordinary roll (value.ts contractPremiumValue)
+    let signed = value::contract_premium_value(e, rec.class.as_str(), &terms.leases, value::ordinary_roll_rent(rec, e, h.condition, h.cond_idx), r);
+    stabilised + gap_f * df + gap_c * dc - vac_n * vac_y - vac_fee + signed
 }
 
 /// leaseUpMark: a new building's as-is mark while it lets, and its weight.

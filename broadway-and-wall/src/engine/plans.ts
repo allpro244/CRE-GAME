@@ -59,6 +59,7 @@ import {
   taxBorneShare,
   disclosureFor,
   type Disclosure,
+  contractRiskPrice, contractPremiumAt,
 } from "./value";
 import { underwrittenGrowthPct } from "./market";
 import { leaseUpMonthsOf, landCarryFactor, constructionRatePct } from "./proforma";
@@ -328,6 +329,13 @@ interface Stream {
   abate: number;
   /** growth: inflation and the real belief in year one */
   gBase: number; b0: number;
+  /**
+   * the roll's leases against an ordinary roll (value.ts contractPremiumAt):
+   * the class, the price of the market risk a lease does not carry, the
+   * leases and the ordinary roll's rent; null where no roll is read or the
+   * plan does not keep it (an occupier moving in)
+   */
+  cp: { k: BuiltClass; p: number; leases: { w: number; yrs: number }[]; ordRent: number } | null;
 }
 
 function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b0: number, letY: number, q: number, over?: { stabPre?: number; upfront?: number; vac?: number }, leaseRent = 1,
@@ -359,7 +367,14 @@ function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b
     // rent that roll has still to give (dealView's abate), beside its works
     abate: v.abate ?? 0,
     gBase, b0,
+    // the leases kept: holding the roll as it stands, or repositioning around it
+    cp: v.roll && (!over || over.stabPre !== undefined)
+      ? { k: v.k, p: contractRiskPrice(s.econ, v.k), leases: v.roll.leases, ordRent: v.ordRent ?? 0 } : null,
   };
+}
+/** What the leases in place are worth over an ordinary roll at `r` (value.ts contractPremiumAt), $: 0 with none read. */
+function signedOf(st: Stream, r: number): number {
+  return st.cp ? contractPremiumAt(st.cp.k, st.cp.p, st.cp.leases, st.cp.ordRent, r) : 0;
 }
 
 /** Year t's NOI before property tax (t = 1 .. years), and the growth index G_t (1 in year one). */
@@ -440,8 +455,12 @@ function solve(st: Stream, R: Rates, years: number, terminal: { sell: true; cap:
     tv = (st.stabPre - st.leaseCap) * G[years + 1] / Math.max(0.01, R.r - gLong + st.bills + st.prem) + gapPV(Math.max(0.01, R.r));
   }
   const c = closingOf(o), pts = pointsOf(o);
+  // A SIGNED LEASE IS WORTH MORE THAN THE MARKET'S RENT (value.ts
+  // contractPremiumValue), at the asset's own rate: a value today, as a
+  // credit beside the up-front spend
+  const signed = signedOf(st, R.r);
   const sums = (rDisc: number) => {
-    let A = -st.upfront - st.abate, B = 0, k = 0;
+    let A = -st.upfront - st.abate + signed, B = 0, k = 0;
     for (let t = 1; t <= years; t++) {
       const d = Math.pow(1 + rDisc, -t);
       A += (noi[t] - st.leaseCap * G[t]) * d;
@@ -1289,7 +1308,7 @@ export function ownRead(s: GameState, r: Rival, rec: ParcelRecord, v: DealView |
   const y = Math.max(0.01, c + gBase + b0);
   let gap = 0;
   for (let t = 1; t <= H + 1; t++) gap += (noi[t] - st.stabPre * G[t]) / Math.pow(1 + y, t);
-  return Math.max(0, st.stabPre / Math.max(0.01, c + st.tau) + gap - st.upfront - st.abate);
+  return Math.max(0, st.stabPre / Math.max(0.01, c + st.tau) + gap - st.upfront - st.abate + signedOf(st, y));
 }
 
 /**

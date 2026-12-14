@@ -513,7 +513,7 @@ Every part is a real cost, not a stickiness dial.
   `tenantMarket.ts` `COMMUTE_VOT`). A higher earner's hassle costs more
   dollars, but it is a smaller share of its rent budget.
 - **Children in school:** a move that changes schools mid-year costs the
-  family more. A household with school-age children (`kidAges`) carries that
+  family more. A household with school-age children (`kids`, `kOld`, `kYoung`) carries that
   cost outside the summer months, so family moves bunch in the summer, as
   they do in life [S~: Census CPS, moves by month].
 - **Roots:** what a household has built where it lives (neighbours, routine,

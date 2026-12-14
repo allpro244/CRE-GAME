@@ -305,9 +305,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 h.svcIdx = Some(JsNum(cur + (aim - cur) * ld::SVC_SPEED));
             }
             let plan = hr!().plan.map_or(1.0, |v| v.0) as usize;
-            let hc = hr!().clone();
-            let gav = credit::owned_holding_value(s, &mut dv, p, snap, &hc);
-            let want = ld::cap_plan_bill_mo(gav, wear, PLAN_MULT[plan]);
+            let want = ld::cap_plan_bill_mo(value::replacement_cost(&rec, &s.econ), wear, PLAN_MULT[plan]);
             if want > 0.0 && (s.cash.0 >= want || credit::fundable_now(s, &mut dv, p, snap, true) >= want) {
                 let paid = credit::fund_and_book(s, &mut dv, p, snap, want, "capex", true, Some(&bbl));
                 signing::partner_funds(s, &bbl, paid);

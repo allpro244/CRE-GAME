@@ -4,7 +4,7 @@
 use crate::fmath::{exp, log, pow};
 use crate::fmt::{number_to_string, to_fixed};
 use crate::jsnum::{max, round};
-use crate::state::types::{ApprIndex, CapPrint, CapPrintKind, CapRead, Econ, EconLocRiskEntry, EconLocSeenEntry, GameState, WhyEventA};
+use crate::state::types::{ApprIndex, CapPrint, CapPrintKind, CapRead, Econ, EconClassSeenEntry, EconLocRiskEntry, EconLocSeenEntry, GameState, WhyEventA};
 use crate::state::{JsMap, JsNum, Nullable};
 use super::appr::{js_num, BUILT_CLASSES as K};
 use super::market::{clamp, truthy};
@@ -131,6 +131,23 @@ pub fn tick_loc_beliefs(e: &mut Econ) {
         }
         if !(st_c > 0.0) || !(inc_c > 0.0) { continue; }
         let per = inc_c / st_c;
+        // the class's own swing (propmarket.ts tickLocBeliefs, value.ts contractRiskPrice)
+        {
+            let cs_map = e.classSeen.get_or_insert_with(JsMap::new);
+            if cs_map.get(k).is_none() { cs_map.set(k, EconClassSeenEntry { r: Vec::new(), g: JsNum(0.0), v: JsNum(0.0), n: JsNum(0.0) }); }
+            let cs = cs_map.get_mut(k).unwrap();
+            cs.r.push(JsNum(per));
+            if cs.r.len() as f64 > LOC_YEAR_M {
+                let then = cs.r.remove(0).0;
+                let d = crate::fmath::log(per / then);
+                if d.is_finite() {
+                    cs.n = JsNum(cs.n.0 + 1.0);
+                    cs.g = JsNum(cs.g.0 + a * (d - cs.g.0));
+                    let dev = d - cs.g.0 / loc_fill(cs.n.0);
+                    cs.v = JsNum(cs.v.0 + a * (dev * dev - cs.v.0));
+                }
+            }
+        }
         let rel: Vec<Nullable<JsNum>> = bk.stock.iter().enumerate().map(|(b, st)| {
             if st.0 >= 0.005 * st_c { Nullable::Val(JsNum(max(0.0, at(&bk.rent, b) * at(&bk.occ, b) / st.0) / per)) } else { Nullable::Null }
         }).collect();

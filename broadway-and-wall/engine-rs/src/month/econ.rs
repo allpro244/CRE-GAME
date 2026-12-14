@@ -673,7 +673,8 @@ fn avail_yoy(e: &Econ, k: &str) -> f64 {
     let then = if h.len() >= 13 { h[h.len() - 13].avail.as_ref().and_then(|a| gm(a, k)) } else { None };
     match then { None => 0.0, Some(t) => availability(e, k) - t }
 }
-fn package_of(e: &Econ, k: &str) -> f64 {
+/// space.ts packageOf: the share of the face rent the market's package gives back.
+pub fn package_of(e: &Econ, k: &str) -> f64 {
     let face = gm(&e.rentIdx, k).unwrap_or(0.0);
     let eff = om(&e.effRentIdx, k).unwrap_or(face);
     if face > 0.0 { max(0.0, 1.0 - eff / face) } else { 0.0 }

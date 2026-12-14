@@ -2582,6 +2582,13 @@ const [SHARD_I, SHARD_N] = arg("--shard", "0/1").split("/").map(Number);
 if (!(SHARD_N >= 1 && SHARD_I >= 0 && SHARD_I < SHARD_N)) { console.error(`rs-step: --shard ${arg("--shard")} is not i/n with 0 <= i < n`); process.exit(1); }
 const STEPS = arg("--steps", Object.keys(ALL).join(",")).split(",").filter((k) => !SKIP.has(k)).filter((_, j) => j % SHARD_N === SHARD_I);
 const FUZZ = Number(arg("--fuzz", 8));
+/**
+ * The scalars of s.econ a step keeps at the game's own values when the rest are jittered. The households'
+ * month draws movers by how pay here buys against the nation's (households.ts hereRel, cubed): a pay or
+ * price index scaled toward zero makes that ratio hundreds, and both engines then build a register of
+ * millions and run out of memory. The ratio's inputs stay real; everything else the step reads is jittered.
+ */
+const REAL = { tickHouseholdRegister: ["wageIdx", "natWageIdx", "cpi", "natCpi", "priceLevel", "fiscalRel", "bsMigPull", "population"] };
 let lcg = 0x2545f491;
 const rand = () => ((lcg = (Math.imul(lcg, 1664525) + 1013904223) >>> 0) / 4294967296);
 /** Scales every number held directly on `o` (an object or an array) and on what is `depth` levels under it. */
@@ -2698,6 +2705,8 @@ for (const seed of SEEDS) {
       const t0 = performance.now();
       let text1 = text;
       if (f > 0 && PREP[step] && f % 2 === 1) { const x = JSON.parse(text); PREP[step](x); text1 = JSON.stringify(x); }
+      // inputs a step reads at their real values (a jittered one builds a world no engine can hold, below)
+      if (f > 0 && REAL[step]) { const x = JSON.parse(text1), b = JSON.parse(base); for (const k of REAL[step]) { if (k in b.econ) x.econ[k] = b.econ[k]; else delete x.econ[k]; } text1 = JSON.stringify(x); }
       const ts = JSON.parse(text1, reviver);
       let ret;
       // a jittered state the TypeScript refuses (sfc.transfer throws on a non-finite amount) is not a replay

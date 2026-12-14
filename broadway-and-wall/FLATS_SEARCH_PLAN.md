@@ -7,7 +7,10 @@ how the other asset classes work for tenants finding space … No dice, no
 floors, no caps. Tenants looking to move should be smart and work like they do
 in the real world."*
 
-This is a plan for the owner to approve. No engine code has changed yet.
+Approved by the owner 2026-12-14 ("go ahead and execute"). **The final order
+at the end of this file is the plan of record**: where an earlier section
+disagrees with it (the reservation "from what it has toured so far", the
+old PR numbering), the final order and the review that produced it win.
 It continues `FLATS_LEASING_PLAN.md`, which moved the player's flats onto the
 household register (2026-12-11/12).
 
@@ -534,7 +537,100 @@ Every part is a real cost, not a stickiness dial.
   against the flats it tours, only the search itself. Newcomers are the
   most price-sensitive leads at any door.
 
-### Revised order
+## The final order (plan of record, 2026-12-14)
+
+Every point the owner and this file agreed on, by PR. Each engine PR also
+ports its change into `engine-rs/src/month/households.rs` in the same PR and
+re-runs the households replays (P12). Each one runs `pnpm conserve` when it
+moves money, `pnpm mechanism --check` (the counts may only fall), and the ask
+sweep from step 0. The checks in step 7 run after every engine PR, not only
+at the end.
+
+**0. Measurement and sources (tools only).**
+- `tools/flats-ask.mjs` takes the asks from the environment (−10..+20%) and
+  logs each player block's door every month: leads, signed, left by reason.
+- `tools/flats-search.mjs`, a town probe with no player: flats vacancy, the
+  rent index against pay, renewal conversion, turnover a year, move-outs by
+  reason, how often `searchCap` binds, and rent paid and building score by
+  renter income quintile.
+- The "before" tables go into this file. The [S~] facts are pinned in the
+  code's comments when the PR that uses them lands.
+
+**1. `mainRoomFor`'s dangling `else` (TypeScript and Rust).** It decides
+whether a mainland home is free, which is the renter's fallback.
+
+**2. The renter's choice (removes the wall).**
+- A taste per household per block, from a stable hash of the household's id,
+  the household index within the record (P5) and the block's lot code, put
+  through the Gumbel inverse (P4). Nothing is stored except the signed
+  block's taste.
+- Its scale is derived from days dark per turn through ε = 1 + N/M, as
+  office's `TASTE` was, and it rises with the household's income (price
+  matters less to a richer household: the premium / middle / value spread).
+- The household's worth of a block, each term measured against the town's
+  average household so the market rent is not counted twice (P1):
+  - the building: a fit between the household's quality target (its income
+    against the median) and the block's building score, with its own derived
+    shape, not `tenantQualityTerms` (P2);
+  - the address: the lot's demand score, valued more by higher earners;
+  - the commute: each earner's distance from the block to its employer,
+    from block-by-district costs computed once a month (P11);
+  - the flat's size against the household's persons.
+- The tour weight loses its `exp((sc − 55)/25)` score term: a block is drawn
+  by the listings it shows (and how long it has stood, as now) and wins on
+  the household's own valuation.
+- The renter signs the best option on its shortlist if it beats the value of
+  looking another month: the logsum over this month's public listings, less
+  a month's search (P3). **`searchCap` is deleted**, with the card cut
+  `alt = min(budget, mktUnit * searchCap)`. `SCREEN` (the landlord's income
+  test) stays: it is a fact about the trade.
+- Speed gate: no more than +10% on a month's cost over a 10-year run.
+
+**3. Seekers with deadlines, and real reasons to look.**
+- A sitting tenant, island or mainland, looks from `NOTICE_M` before its own
+  lease ends; a mainland record looks on its own anniversary, once per
+  household it stands for.
+- A newcomer arriving for a job, a newly formed household and a doubled-up
+  household ready for its own place look from that month.
+- A seeker stays in the pool month by month until it signs or its deadline
+  passes. Its reservation falls as the deadline nears. At the deadline it
+  renews (if sitting), or goes across the water, or doubles up.
+- A household that wants to move mid-lease waits or breaks the lease,
+  whichever is cheaper for it. A break pays the landlord the rent until the
+  flat is re-let or the termination fee, through the books (conserve).
+- The jobless coin (`LEAVE_JOBLESS_M`) becomes a decision from the
+  household's own money. Leaving town for elsewhere (`MOVE_RENT_M`) stays an
+  outside draw at the model's boundary.
+
+**4. Renewal against the street, and moving costs that are each
+household's own.**
+- At a lease end the household weighs its own flat (on its kept taste, no
+  move) against the logsum of the island's listings less its move cost, and
+  against the mainland (`stayOdds`' form; nothing drawn).
+- The move cost: money by household size, time at half the earners' wage,
+  school-age children outside the summer months, and roots growing with
+  years in the flat (one new column, the month it moved in).
+- The `RESID_MOVE` coin goes. Moves for a better or cheaper place come from
+  a slow drift in the kept taste (P7); family moves from the register's own
+  events. Turnover near 45% and retention near 50-55% are checked, not set.
+
+**5. Street landlords price by the trade of rent against months dark** on
+their own block's demand curve (P6). The guest cards become evidence for
+that curve.
+
+**6. Concessions** (weeks free in lease-up; the books, conserve and
+money-audit), **then the flats card** (tours, what beat the block, the
+expected days dark at the ask).
+
+**7. The whole-town check** (after every engine PR): ten seeds, 15 years, no
+player; the ask sweep, run separately on the top-score and bottom-score
+blocks; move-outs by reason; leads against lease expiries; newcomers'
+months looking; the income-quintile rows; `pnpm conserve`,
+`test/invariants.mjs`, `pnpm mechanism --check`, `pnpm baseline:check` with
+every moved number explained.
+
+### Revised order (superseded by the final order above)
+
 
 0. Measurement and sources (tools only).
 1. Fix `mainRoomFor` (TypeScript and Rust).

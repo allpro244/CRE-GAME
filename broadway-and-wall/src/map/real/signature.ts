@@ -24,7 +24,7 @@ import { MORE_FORMS_B } from "./signature-more-b";
 export * from "./signature-plans";
 
 export type BaseSignatureKey =
-  | "cathedral" | "sunburst" | "halo" | "telescope" | "prisms" | "crystal" | "gate"
+  | "cathedral" | "sunburst" | "halo" | "prisms" | "crystal" | "gate"
   | "petronas" | "bullet" | "torso" | "shard" | "helix" | "walkie" | "jenga" | "pencil";
 
 /** A form's key: one of the originals, or a later form's (signature-more-*.ts). */
@@ -54,7 +54,6 @@ export const SIGNATURE_FORMS: SignatureForm[] = [
   { key: "cathedral", name: "Gothic cathedral", blurb: "A terra-cotta shaft of pinnacles under a steep copper pyramid", from: 1905, until: 1935, minFloors: 25, fams: ["terracotta", "stone"] },
   { key: "sunburst", name: "Deco spire", blurb: "Setbacks, a crown of stacked rings and pinnacles, a steel needle", from: 1926, until: 1948, minFloors: 30, fams: ["deco", "decobrick", "stone"] },
   { key: "halo", name: "Halo crown", blurb: "A glass drum ringed by a crown of blades", from: 1975, minFloors: 25, fams: ["blueglass", "greenglass", "glass", "silverglass"] },
-  { key: "telescope", name: "Telescope", blurb: "Elliptical tiers that step in like a lipstick case", from: 1982, minFloors: 22, fams: ["pomo", "stone", "bronze"] },
   { key: "prisms", name: "Prisms", blurb: "A square split into four triangular shafts of different heights, each topped by a slope", from: 1985, minFloors: 30, fams: ["silverglass", "glass", "blueglass"] },
   { key: "crystal", name: "Crystal", blurb: "A faceted hexagon whose corners turn as it rises, ending in a sloped crystal", from: 1985, minFloors: 25, fams: ["silverglass", "blueglass", "glass"] },
   { key: "gate", name: "Gateway", blurb: "Two slabs joined across the top by a sky-lobby bridge", from: 1988, minFloors: 25, long: 1.45, fams: ["glass", "blueglass", "silverglass", "precast"] },

@@ -81,37 +81,6 @@ export const MORE_FORMS_A: MoreForm[] = [
     },
   },
   {
-    // THE CLOCK CAMPANILE. Saint Mark's bell tower blown up to fifty floors:
-    // a plain square shaft, a clock on every face, an open colonnaded belfry,
-    // a pyramid and a gilt lantern: the 1909 Metropolitan Life tower.
-    form: { key: "campanile", name: "Clock campanile", blurb: "A marble campanile: clock faces, an open belfry, a pyramid and a gilt lantern", from: 1909, until: 1935, minFloors: 40, fams: ["stone", "whitebrick", "terracotta"] },
-    build(k) {
-      const { H } = k;
-      const s = Math.min(k.sq * 0.85, Math.max(9, H / 14));
-      const z1 = H * 0.6, z2 = H * 0.68, z3 = H * 0.77, zE = z3 + 1.6;
-      k.vol(rect(s * 1.04, s * 1.04), 0, k.zL * 1.4, true);
-      k.vol(rect(s, s), k.zL * 1.4, z1, true);
-      // the clock stage, a little proud, and a gilt clock on each face
-      k.vol(rect(s * 1.04, s * 1.04), z1, z2, true);
-      const cr = Math.min(s * 0.4, (z2 - z1) * 0.4), zc = (z1 + z2) / 2, o = s * 1.04 + 0.12;
-      const face = (w: number, dz: number) => ({ w, dz });
-      const pr = [face(0.35, -1), face(0.92, -0.4), face(0.92, 0.4), face(0.35, 1)];
-      for (const [nu, nv] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        k.loft(pr.map(({ w, dz }) => ({ z: zc + dz * cr, r: nu ? rect(0.15, w * cr, nu * o, 0) : rect(w * cr, 0.15, 0, nv * o) })), true, k.fam, k.GOLD);
-      }
-      // the belfry: a core behind an open colonnade, an entablature on it
-      k.vol(rect(s * 0.66, s * 0.66), z2, z3, false);
-      colonnade(k, s * 0.94, z2, z3);
-      k.vol(rect(s, s), z3, zE, true);
-      for (const [u, v] of rect(s * 0.9, s * 0.9)) k.inst("pinnacle", u, v, zE, 0.55);
-      const zP = H * 0.93;
-      k.loft([{ r: rect(s * 0.96, s * 0.96), z: zE }, { r: rect(s * 0.2, s * 0.2), z: zP }], false, k.fam, k.COPPER);
-      const lan = chamfered(s * 0.2, s * 0.2, s * 0.07);
-      k.vol(lan, zP, H * 0.97, true);
-      k.spire(H * 0.97, H, s * 0.16, 8, k.GOLD);
-    },
-  },
-  {
     // THE GOTHIC CROWN. A plain shaft, and on it an octagonal lantern held by
     // flying buttresses sprung from piers at the corners, every pier a
     // pinnacle: the 1925 Tribune Tower, Rouen's butter tower on Michigan Avenue.

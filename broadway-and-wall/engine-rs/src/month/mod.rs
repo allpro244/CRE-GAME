@@ -1411,6 +1411,21 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let mut snap = lots::TownSnap::new(s, p);
             leasingmonth::tick_leasing(s, p, &mut snap);
         }),
+        // leasing.ts settleLeasingPayables (test/rs-step.mjs settleLeasingPayables)
+        "settleLeasingPayables" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            leasingmonth::settle_leasing_payables(s, p, &mut snap);
+        }),
+        // tax.ts tickTaxAppeals (test/rs-step.mjs tickTaxAppeals)
+        "tickTaxAppeals" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            leasingmonth::tick_tax_appeals(s, p, &mut snap);
+        }),
+        // leasehold.ts tickLeaseholds (test/rs-step.mjs tickLeaseholds)
+        "tickLeaseholds" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            leasingmonth::tick_leaseholds(s, p, &mut snap);
+        }),
         // leasing.ts stampApproaches: the paper on every open off-market conversation (test/rs-step.mjs stampApproaches)
         "stampApproaches" => lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);

@@ -838,3 +838,95 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
 
     autolease::auto_lease_desk_in(s, &mut dv, p, snap);
 }
+
+/// leasing.ts settleLeasingPayables: the fit-out and commission cheques that waited for money, paid in
+/// order while there is money; the first that cannot be paid holds every one behind it
+pub fn settle_leasing_payables(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) {
+    let Some(list) = s.leasingPayables.clone().filter(|v| !v.is_empty()) else { return };
+    credit::loc_memo_clear();
+    let mut dv = DeskViews::new(p);
+    let mut keep: Vec<GameStateLeasingPayablesItem> = Vec::new();
+    for pay in list {
+        if !keep.is_empty() || credit::fundable_now(s, &mut dv, p, snap, true) < pay.amount.0 { keep.push(pay); continue; }
+        if on(pay.accrued) { credit::fund_and_book(s, &mut dv, p, snap, pay.amount.0, "leasing", true, None); continue; }
+        credit::fund_and_book(s, &mut dv, p, snap, pay.amount.0, "leasing", true, Some(&pay.bbl));
+        if s.holdings.get(&pay.bbl).is_some() { signing::partner_funds(s, &pay.bbl, pay.amount.0); }
+    }
+    s.leasingPayables = if keep.is_empty() { None } else { Some(keep) };
+}
+
+/// tax.ts tickTaxAppeals: an appeal decided on the evidence of the deed's value today
+pub fn tick_tax_appeals(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) {
+    use super::demand::money;
+    credit::loc_memo_clear();
+    let mut dv = DeskViews::new(p);
+    let bbls: Vec<String> = s.holdings.keys().map(String::from).collect();
+    for bbl in bbls {
+        let Some(app) = s.holdings.get(&bbl).and_then(|h| h.taxAppeal.clone()) else { continue };
+        if s.month.0 < app.decideM.0 { continue; }
+        {
+            let h = s.holdings.get_mut(&bbl).unwrap();
+            h.taxAppeal = None;
+            h.lastTaxAppealM = Some(s.month);
+            if on(h.groundLeased) { continue; }
+        }
+        let hc = s.holdings.get(&bbl).unwrap().clone();
+        let evidence = round(credit::owned_holding_value(s, &mut dv, p, snap, &hc));
+        let assessed = hc.assessed.map_or(app.assessedAtFile.0, |v| v.0);
+        let won = evidence > 0.0 && assessed > evidence * 1.05;
+        let month = s.month.0;
+        let row = move |amount: f64, outcome: String| -> PropertyEvent {
+            serde_json::from_value(serde_json::json!({ "m": month, "kind": "planning", "amount": amount, "outcome": outcome })).expect("an event")
+        };
+        if won {
+            let target = min(app.target.0, if evidence != 0.0 { evidence } else { app.target.0 });
+            let before = round(assessed);
+            let now = min(before, target);
+            s.holdings.get_mut(&bbl).unwrap().assessed = Some(JsNum(now));
+            let annual = max(0.0, round((before - now) * value::tax_rate(&s.econ)));
+            let text = format!("Tax appeal won: {} assessment reduced to {}. About {} a year comes off the property-tax bill.", money(before), money(now), money(annual));
+            news(s, NewsItemKind::Deal, text, Some(&bbl), None);
+            let r = row(now, format!("Tax appeal won; assessment reduced from {} to {}", money(before), money(now)));
+            signing::record_property_event(s, &bbl, r);
+        } else {
+            let text = format!("Tax appeal denied. The {} assessment stands and the filing cost is spent.", money(assessed));
+            news(s, NewsItemKind::Warn, text, Some(&bbl), None);
+            let r = row(assessed, "Tax appeal denied; assessment stands".into());
+            signing::record_property_event(s, &bbl, r);
+        }
+    }
+}
+
+/// leasehold.ts tickLeaseholds: the ground rent a leasehold pays steps each year and resets to market
+/// at each review (never down)
+pub fn tick_leaseholds(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) {
+    let bbls: Vec<String> = s.holdings.keys().map(String::from).collect();
+    let m = s.month.0;
+    for bbl in bbls {
+        let Some(mut g) = s.holdings.get(&bbl).and_then(|h| h.groundRentOut.clone()) else { continue };
+        if m - g.lastStepM.0 >= 12.0 {
+            g.rentYr = JsNum(round(g.rentYr.0 * (1.0 + g.stepPct.0)));
+            g.lastStepM = JsNum(g.lastStepM.0 + 12.0);
+        }
+        let every = g.resetEveryM.map_or(T::GROUND_FMV_RESET_M, |v| v.0);
+        let reset = !(m - g.lastResetM.unwrap_or(g.startM).0 < every || m >= g.endM.0);
+        let bare = if reset && p.get(&bbl).is_some() { lots::resolve_rec(p, s, snap, &bbl).map(|r| super::appraise::bare_lot(&r)) } else { None };
+        let Some(bare) = bare else { s.holdings.get_mut(&bbl).unwrap().groundRentOut = Some(g); continue };
+        let yrs_left = (g.endM.0 - m) / 12.0;
+        let land = { let mk = super::land::market_of(&s.econ); value::LandPx::new(&s.econ, mk.as_ref()).value(&bare) };
+        let market = round(land * super::appraise::ground_rent_rate(&s.econ, g.stepPct.0, 1.0, min(every / 12.0, yrs_left)));
+        let old = g.rentYr.0;
+        g.rentYr = JsNum(max(old, market));
+        g.lastResetM = Some(JsNum(m));
+        g.lastStepM = JsNum(m);
+        let (holder, now) = (g.holder.clone(), g.rentYr.0);
+        s.holdings.get_mut(&bbl).unwrap().groundRentOut = Some(g);
+        let addr = lots::resolve_rec(p, s, snap, &bbl).map_or_else(|| bbl.clone(), |r| r.address.clone());
+        let (kind, text) = if now > old {
+            (NewsItemKind::Warn, format!("Ground rent under {} reset to market by {}: ${} → ${} a year ({}-year review).", addr, holder, to_locale_string(old), to_locale_string(now), number_to_string(every / 12.0)))
+        } else {
+            (NewsItemKind::Info, format!("Ground rent under {} reviewed at market by {}; stays ${} a year (no-decrease clause).", addr, holder, to_locale_string(old)))
+        };
+        news(s, kind, text, None, None);
+    }
+}

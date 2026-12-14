@@ -161,7 +161,7 @@ fn stream_of(s: &GameState, rec: &ParcelRecord, v: &DealView, g_base: f64, b0: f
         vac: vac * inc, let_y,
         leases: v.roll.as_ref().filter(|r| !r.leases.is_empty()).map(|r| r.leases.clone()),
         flat_gap: g_f * inc, flat_k: v.roll.as_ref().map_or(T::GAP_CLOSE_YR, |r| r.flat_k),
-        lease_cap: v.lease_cap, bills: v.tau + v.cx, prem: v.prod / 100.0 + v.loc_prem / 100.0, tau: v.tau,
+        lease_cap: v.lease_cap + v.cx, bills: v.tau, prem: v.prod / 100.0 + v.loc_prem / 100.0, tau: v.tau,
         vs: stab0 / max(0.01, cap_now + v.tau), t_r: (((month + 1.0) / per).ceil() * per - month) / 12.0,
         upfront: over.upfront.unwrap_or(v.catch_up) + fill, abate: v.abate.unwrap_or(0.0),
         g_base, b0,

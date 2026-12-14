@@ -35,7 +35,8 @@ fn live(s: &GameState) -> bool { fund(s).is_some_and(|f| f.settled != Some(true)
 fn add_opt(x: &mut Option<JsNum>, amt: f64) { *x = Some(JsNum(or(*x, 0.0) + amt)); }
 fn add(x: &mut JsNum, amt: f64) { *x = JsNum(nz(x.0) + amt); }
 /// logBooks for a line that names no deed: the year's books, the month's, and the income statement.
-pub fn log_books(s: &mut GameState, key: &str, amt: f64) {
+pub fn log_books(s: &mut GameState, key: &str, amt: f64) { log_books_inner(s, key, amt, true) }
+fn log_books_inner(s: &mut GameState, key: &str, amt: f64, pnl: bool) {
     let yr = (s.month.0 / 12.0).floor();
     let z = JsNum(0.0);
     if s.books.last().is_none_or(|e| e.yr.0 != yr) {
@@ -64,7 +65,93 @@ pub fn log_books(s: &mut GameState, key: &str, amt: f64) {
         "lpDistributed" => add_opt(&mut me.lpDistributed, amt), _ => add_opt(&mut me.fees, amt),
     }
     let pk = match key { "noi" => "noi", "leasing" => "leasing", "capex" => "capex", "ga" => "ga", "interest" => "intInc", "taxes" => "taxes", "fees" => "fees", _ => "" };
-    if !pk.is_empty() { pnl_add(s, pk, amt); }
+    if pnl && !pk.is_empty() { pnl_add(s, pk, amt); }
+}
+/// types.ts DEED_SIGN: which way a booked dollar moves the owner's account on a deed.
+pub fn deed_sign(key: &str) -> f64 {
+    match key { "noi" | "sold" | "borrowed" | "lpCalled" => 1.0, "debtSvc" | "leasing" | "capex" | "dev" | "bought" | "lpDistributed" => -1.0, _ => 0.0 }
+}
+/// tagDeed: the deed's own cash-flow line, one entry a month
+fn tag_deed(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
+    let sign = deed_sign(key);
+    if sign == 0.0 || amt == 0.0 || !amt.is_finite() { return; }
+    let month = s.month.0;
+    let led = s.deedCf.get_or_insert_with(JsMap::new);
+    if led.get(bbl).is_none() { led.set(bbl, crate::state::types::DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: None, ni: None, nn: None, ox: None, uw: None }); }
+    let l = led.get_mut(bbl).unwrap();
+    if key == "bought" && amt > 0.0 && l.from.is_none() { l.from = Some(JsNum(month)); }
+    let n = l.cf.len();
+    if n >= 2 && l.cf[n - 2].0 == month { l.cf[n - 1] = JsNum(round((l.cf[n - 1].0 + sign * amt) * 100.0) / 100.0); }
+    else { l.cf.push(JsNum(month)); l.cf.push(JsNum(round(sign * amt * 100.0) / 100.0)); }
+}
+/// vehicleCollect: money into a fund deed is the vehicle's (the GP's advance repaid first)
+pub fn vehicle_collect(s: &mut GameState, amt: f64) {
+    if !live(s) || !(amt > 0.0) { return; }
+    let repay = min(amt, max(0.0, or(fund(s).unwrap().gpAdvance, 0.0)));
+    repay_advance(s, repay);
+    let rest = amt - repay;
+    s.cash = JsNum(s.cash.0 - rest);
+    let f = fm(s);
+    move_fund_cash(f, rest, "deed");
+    add_opt(&mut f.deedSettled, amt);
+}
+/// vehicleReimburse: money out of a fund deed is the vehicle's (its cash, then a call, then the GP's advance)
+pub fn vehicle_reimburse(s: &mut GameState, amt: f64) -> f64 {
+    if !live(s) || !(amt > 0.0) { return 0.0; }
+    let (cash, uncalled) = { let f = fund(s).unwrap(); (f.cash.0, f.uncalled.0) };
+    let short = amt - max(0.0, cash);
+    if short > 0.0 && uncalled > 0.0 {
+        let call = min(short, uncalled);
+        let f = fm(s);
+        f.uncalled = JsNum(f.uncalled.0 - call);
+        f.called = JsNum(f.called.0 + call);
+        move_fund_cash(f, call, "call");
+        log_books(s, "lpCalled", call);
+    }
+    let pay = min(amt, max(0.0, fund(s).unwrap().cash.0));
+    move_fund_cash(fm(s), -pay, "deed");
+    s.cash = JsNum(s.cash.0 + pay);
+    let adv = amt - pay;
+    let f = fm(s);
+    if adv > 0.0 { f.gpAdvance = Some(JsNum(or(f.gpAdvance, 0.0) + adv)); }
+    f.deedSettled = Some(JsNum(or(f.deedSettled, 0.0) - amt));
+    adv
+}
+fn settle_vehicle_deed_flow(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
+    if !live(s) || amt == 0.0 || !amt.is_finite() { return; }
+    if key == "lpCalled" || key == "lpDistributed" { return; }
+    let sign = deed_sign(key);
+    if sign == 0.0 { return; }
+    let (owned, co) = match s.holdings.get(bbl) { Some(h) => (h.fundOwned == Some(true), co_share_on(s, h)), None => (false, 0.0) };
+    if !owned && !(co > 0.0) { return; }
+    let signed = sign * amt;
+    if signed > 0.0 { vehicle_collect(s, signed); }
+    else {
+        vehicle_reimburse(s, -signed);
+        if key == "dev" || key == "bought" { let f = fm(s); f.deedInvested = Some(JsNum(or(f.deedInvested, 0.0) - signed)); }
+    }
+}
+/// types.ts logBooks for a line that names a deed: the deed's cash flow, the vehicle's settlement, a syndicate's
+/// pending, then the books and the income statement (not on a live fund's own deed)
+pub fn log_books_deed(s: &mut GameState, key: &str, amt: f64, bbl: &str, vehicle_direct: bool) {
+    tag_deed(s, key, amt, bbl);
+    let sgn = deed_sign(key);
+    let (held, owned, co) = match s.holdings.get(bbl) { Some(h) => (true, h.fundOwned == Some(true), co_share_on(s, h)), None => (false, false, 0.0) };
+    let part = if co > 0.0 { round(amt * co) } else { amt };
+    if live(s) && sgn != 0.0 && key != "lpCalled" && key != "lpDistributed" && amt.is_finite() && (if held { owned || co > 0.0 } else { vehicle_direct }) {
+        let f = fm(s);
+        f.deedTagged = Some(JsNum(or(f.deedTagged, 0.0) + sgn * part));
+    }
+    if co > 0.0 { settle_vehicle_deed_flow(s, key, part, bbl); }
+    else if !vehicle_direct { settle_vehicle_deed_flow(s, key, amt, bbl); }
+    if sgn != 0.0 && key != "lpCalled" && key != "lpDistributed" && amt.is_finite() {
+        if let Some(syn) = s.syndications.as_mut().and_then(|m| m.get_mut(bbl)) {
+            syn.pending = JsNum(syn.pending.0 + sgn * amt);
+            syn.tagged = JsNum(syn.tagged.0 + sgn * amt);
+        }
+    }
+    let skip_pnl = s.holdings.get(bbl).is_some_and(|h| h.fundOwned == Some(true)) && live(s);
+    log_books_inner(s, key, amt, !skip_pnl);
 }
 /// pnlAdd: a line on this year's income statement (opened on first write).
 pub fn pnl_add(s: &mut GameState, key: &str, amt: f64) {

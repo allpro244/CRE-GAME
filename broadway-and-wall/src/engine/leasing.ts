@@ -46,7 +46,7 @@ function vacancyTight(s: GameState, use?: BuiltClass): number {
 }
 const TIGHT_AT_NO_PACKAGE = 0.35, TIGHT_AT_FULL_PACKAGE = -0.3;
 import { managedRentPsfYr, useRentPsfYr, useOccupancy, resolveRec, opexPsf, locOpexMult, taxRate, recoveryOf,
-  condGrade, initialCondIdx, streetCondIdxAt, streetCondition, condCeiling, condWear, syncParts, partsMean, PART_IDS, capPlanBillMo, CONDITION_RENT_MULT, ownedHoldingValue,
+  condGrade, initialCondIdx, streetCondIdxAt, streetCondition, condCeiling, condWear, syncParts, partsMean, PART_IDS, PART_WEAR, capPlanBillMo, CONDITION_RENT_MULT, ownedHoldingValue,
   physicalOcc, rentableSf, useRentableSf, holdingValue, isLeasedFee, assetValue, registerRolloverReader, flatsMarkPsf, flatsRollPsf, faceGrossUp, abatedShare, BUYOUT_PREMIUM, openingCondIdx } from "./value";
 import { blendBy, commercialShare, dominantUse, mixOf, uses } from "./mix";
 import type { Recovery, Disclosure } from "./value";
@@ -1647,7 +1647,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // THE FOUR PARTS (BUILDING_QUALITY_PLAN.md §4.2): wear and upkeep land on
       // each part, and condIdx is their weighted mean (value.ts syncParts).
       const ceil = condCeiling(rec, q);
-      const parts = syncParts(h, ceil);
+      const parts = syncParts(h, ceil, rec, q);
       const was = h.condition;
 
       // The bricks go down every month. Old bones go down faster: the same
@@ -1659,7 +1659,8 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // owner's capex decision, which is modelled where it is taken.)
       // condWear in value.ts, so the Operations panel quotes the same bill.
       const wear = condWear(rec, q);
-      for (const k of PART_IDS) parts[k] -= wear;
+      // each part at its own rate (value.ts PART_WEAR): the lobby goes first, the facade last
+      for (const k of PART_IDS) parts[k] -= wear * PART_WEAR[k];
 
       // THE CAPITAL PLAN. 34bps of gross asset value a year, spent without being
       // asked. It is the first thing that goes when the money is short.
@@ -1711,7 +1712,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // actually short keeps the ordinary case free.
       if (want > 0 && (s.cash >= want || fundableNow(s, parcels) >= want)) {
         partnerFunds(s, h, fundAndBook(s, parcels, want, "capex", { bbl: h.bbl }));
-        for (const k of PART_IDS) parts[k] += wear * plan.lift;
+        for (const k of PART_IDS) parts[k] += wear * PART_WEAR[k] * plan.lift;
         h.lastCapM = q;
       } else if (want > 0) {
         // A new stretch starts unless last month was cut too.

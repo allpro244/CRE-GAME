@@ -1154,7 +1154,7 @@
 .pf-sc-head { font-size: 13px; display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px; }
 .pf-sc-head b { font-family: var(--mono); font-size: 15px; }
 .pf-sc-hint { margin-left: auto; font-size: 11px; color: var(--ink-dim); }
-.pf-sc-line { display: grid; grid-template-columns: 86px minmax(0, 1fr) 30px 44px; gap: 8px; align-items: center; }
+.pf-sc-line { display: grid; grid-template-columns: 104px minmax(0, 1fr) 30px 44px; gap: 8px; align-items: center; }
 .pf-sc-line.pf-sc-sub .pf-sc-k { padding-left: 12px; }
 .pf-sc-k { color: var(--ink-dim); }
 .pf-sc-v { font-family: var(--mono); font-size: 12px; text-align: right; }
@@ -1162,3 +1162,6 @@
 .pf-sc-note { grid-column: 2 / -1; font-size: 11px; color: var(--ink-dim); margin-top: -3px; }
 .pf-sc-svc { margin-top: 4px; display: flex; align-items: baseline; gap: 6px; color: var(--ink-dim); }
 .pf-sc-svc b { color: var(--ink); }
+.pf-sc-line.pf-sc-sub2 .pf-sc-k { padding-left: 24px; }
+.pf-sc-line.pf-sc-sub2 .pf-meter { height: 5px; }
+.pf-sc-line.pf-sc-warn .pf-sc-note, .pf-sc-line.pf-sc-warn .pf-sc-v { color: var(--bad, #b3412e); }

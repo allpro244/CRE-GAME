@@ -5,10 +5,10 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, opexPsf, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, siteGroundMult, tradeAreaDemand } from "./value";
+import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, opexPsf, PART_IDS, PART_WEIGHT, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, siteGroundMult, tradeAreaDemand } from "./value";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { rentMultOf } from "./regime";
-import type { BtsCommitment, Builder, BuildingDesign, BuiltClass, Contract, Holding, DevUse, Development, Econ, GameState, JobSaid, MerchantBook, Rival, UseMix } from "./types";
+import type { BtsCommitment, Builder, BuildingDesign, BuildingParts, BuiltClass, Contract, Holding, DevUse, Development, Econ, GameState, JobSaid, MerchantBook, Rival, UseMix } from "./types";
 import { yourProForma, usesOf, type YourStudy } from "./yourStudy";
 import { hash01 } from "./hash";
 import { creditOfSize } from "./tenantMarket";
@@ -3671,9 +3671,17 @@ export function programCost(rec: { bldgArea: number }, s: GameState, p: CapProgr
  * the standard floor owes nothing: holding the line is the capital plan's job.
  */
 export const CATCHUP_TO = 0.52;
-export function catchUpCapex(rec: { bldgArea: number; yearBuilt: number; buildSpec?: number }, condIdx: number, costIdx: number, month: number): number {
+export function catchUpCapex(rec: { bldgArea: number; yearBuilt: number; buildSpec?: number }, condIdx: number, costIdx: number, month: number, parts?: BuildingParts): number {
   const to = Math.min(CATCHUP_TO, condCeiling(rec, month));
-  const short = to - condIdx;
+  // PART BY PART where the building has parts (BUILDING_QUALITY_PLAN.md PR 4):
+  // a buyer's engineer prices each system below standard on its own, so one
+  // worn-out part costs its repair even when the average looks fine. Four
+  // equal parts give exactly the one-number shortfall.
+  let short = to - condIdx;
+  if (parts && !(parts.roof === parts.facade && parts.facade === parts.mech && parts.mech === parts.lobby)) {
+    short = 0;
+    for (const k of PART_IDS) short += PART_WEIGHT[k] * Math.max(0, to - parts[k]);
+  }
   if (!(short > 0) || !(rec.bldgArea > 0)) return 0;
   let perPt = Infinity;
   for (const p of PROGRAMS) { const l = PROGRAM_LIFT[p.id] ?? 0; if (l > 0) perPt = Math.min(perPt, p.costPsf / l); }

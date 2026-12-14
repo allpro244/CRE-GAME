@@ -485,6 +485,7 @@ pub const CAP_PLAN_RATE: f64 = 0.012;
 pub const COND_DECAY: &'static [(&'static str, f64)] = &[("office", 0.0029), ("retail", 0.0026), ("multifamily", 0.0023), ("industrial", 0.0016)];
 pub const COND_WEAR_REF: f64 = 0.0038;
 pub const CATCHUP_TO: f64 = 0.52;
+pub const PART_WEIGHT: &'static [(&'static str, f64)] = &[("roof", 0.15), ("facade", 0.25), ("mech", 0.35), ("lobby", 0.25)];
 pub const BUYOUT_PREMIUM: f64 = 1.25;
 pub const CATCHUP_PER_PT: f64 = 129.41176470588235;
 pub const PRODUCT_CAP_SPREAD: &'static [(&'static str, f64)] = &[("pad", -0.5), ("strip", 0.4), ("neighborhood", -0.1), ("community", 0.1), ("power", 0.5), ("grocery", -0.5), ("flex", 0.4), ("shallowbay", -0.2), ("bulk", -0.4), ("manufacturing", 0.7)];

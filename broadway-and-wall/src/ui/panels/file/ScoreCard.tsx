@@ -7,13 +7,14 @@
 import type { ParcelRecord } from "@/data/types";
 import type { Holding, GameState } from "@/engine/types";
 import { OPS_SERVICE, SVC_START } from "@/engine/types";
-import { scoreCard, buildTier, BUILDING_WEIGHTS } from "@/engine/value";
+import { scoreCard, buildTier, BUILDING_WEIGHTS, condScore100, PART_IDS, PART_LABEL, PART_WEIGHT, partDueM, partLifeM, partEffAgeM } from "@/engine/value";
+import { monthLabel } from "@/engine/types";
 
 const pct = (w: number) => `${Math.round(w * 100)}%`;
 
-function Line({ k, v, w, note, sub }: { k: string; v: number; w?: number; note?: string; sub?: boolean }) {
+function Line({ k, v, w, note, sub, sub2, warn }: { k: string; v: number; w?: number; note?: string; sub?: boolean; sub2?: boolean; warn?: boolean }) {
   return (
-    <div className={"pf-sc-line" + (sub ? " pf-sc-sub" : "")} title={note}>
+    <div className={"pf-sc-line" + (sub ? " pf-sc-sub" : "") + (sub2 ? " pf-sc-sub2" : "") + (warn ? " pf-sc-warn" : "")} title={note}>
       <span className="pf-sc-k">{k}</span>
       <div className="pf-meter"><div className="pf-meter-fill pf-meter-ink" style={{ width: `${Math.max(0, Math.min(100, v)).toFixed(0)}%` }} /></div>
       <b className="pf-sc-v">{v}</b>
@@ -38,7 +39,16 @@ export function ScoreBreakdown({ rec, h, game }: { rec: ParcelRecord; h: Holding
       {b && <>
         <Line k="Building" v={b.score} w={1 - c.locWeight} note={b.grade === "Trophy" ? "a Trophy building" : `a Class ${b.grade} building`} />
         <Line sub k="Bones" v={b.bones} w={BUILDING_WEIGHTS.bones} note={`${buildTier(rec.buildSpec).label} build: plates, height, structure (permanent)`} />
-        <Line sub k="Condition" v={b.condition} w={BUILDING_WEIGHTS.condition} note={h.condition ? `${h.condition}; wears every month, the capital plan and works put it back` : undefined} />
+        <Line sub k="Condition" v={b.condition} w={BUILDING_WEIGHTS.condition} note={h.parts ? "the four parts below, at their weights" : h.condition ? `${h.condition}; wears every month, the capital plan and works put it back` : undefined} />
+        {h.parts && PART_IDS.map((k) => {
+          const q = h.parts![k];
+          const due = partDueM(rec, k, q, game.month);
+          const age = Math.round(partEffAgeM(rec, k, q, game.month) / 12);
+          const life = Math.round(partLifeM(k, rec.buildSpec) / 12);
+          const late = due <= game.month;
+          return <Line key={k} sub2 k={PART_LABEL[k]} v={Math.round(condScore100(q))} w={PART_WEIGHT[k]}
+            note={`like ${age} of ${life} years old · ${late ? "due now" : `due ${monthLabel(due)}`}`} warn={late} />;
+        })}
         <Line sub k="Newness" v={b.newness} w={BUILDING_WEIGHTS.newness}
           note={b.stockYear !== null ? `built ${b.built}; the city's average ${useWord} ${b.stockYear}` : `built ${b.built}`} />
       </>}

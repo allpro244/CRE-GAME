@@ -222,7 +222,7 @@ pub fn holding_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, m
     let working = h.program || month.is_some_and(reno);
     let cure = if working { 0.0 } else {
         let q = h.cond_idx.or_else(|| tab(T::COND_CENTRE, h.condition)).unwrap_or(0.65);
-        dealview::catch_up_capex(rec, q, e.costIdx.0, e.m.map(|v| v.0).or(month).unwrap_or(0.0))
+        dealview::catch_up_capex_parts(rec, q, e.costIdx.0, e.m.map(|v| v.0).or(month).unwrap_or(0.0), h.parts)
     };
     let freehold = max(floor, marked - abate - cure) + t_ab.map_or(0.0, |t| t.1);
     match h.gro {
@@ -256,7 +256,7 @@ pub fn conveyed_deed<'a>(s: &'a GameState, lp: &LandPx, rec: &ParcelRecord, dist
     let mut v = HoldView {
         tenants: NONE, condition: cond, cond_idx: Some(idx), occ: None, res_rent_psf: None, service: None, stance: None, stance_by: None,
         landmarked: false, assessed: Some(value::asset_value(lp, rec, e, cond, None)), cost_basis: 0.0, tax_abate: None, systems_done: false,
-        ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, program: false, gro: None,
+        ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, program: false, gro: None, parts: None,
     };
     if rec.class != AssetClass::Land && truthy(rec.bldgArea.0) {
         // buildRentRoll

@@ -45,8 +45,18 @@ pub fn upkeep_of(rec: &ParcelRecord, e: &Econ, c: &str, q: Option<f64>, month: f
 
 /// dev.ts catchUpCapex: the deferred maintenance up to the standard floor, at today's cost index.
 pub fn catch_up_capex(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: f64) -> f64 {
+    catch_up_capex_parts(rec, cond_idx, cost_idx, month, None)
+}
+/// dev.ts catchUpCapex with the building's parts: each part below standard priced on its own (four equal parts: the one-number shortfall).
+pub fn catch_up_capex_parts(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: f64, parts: Option<[f64; 4]>) -> f64 {
     let to = min(T::CATCHUP_TO, rent::cond_ceiling(rec, month));
-    let short = to - cond_idx;
+    let mut short = to - cond_idx;
+    if let Some(p) = parts {
+        if !(p[0] == p[1] && p[1] == p[2] && p[2] == p[3]) {
+            short = 0.0;
+            for (i, k) in ["roof", "facade", "mech", "lobby"].iter().enumerate() { short += T::get(T::PART_WEIGHT, k).unwrap_or(0.0) * max(0.0, to - p[i]); }
+        }
+    }
     if !(short > 0.0) || !(rec.bldgArea.0 > 0.0) { return 0.0; }
     if T::CATCHUP_PER_PT.is_finite() { rec.bldgArea.0 * T::CATCHUP_PER_PT * short * cost_idx } else { 0.0 }
 }

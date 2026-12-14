@@ -2961,6 +2961,50 @@ export const PART_IDS = ["roof", "facade", "mech", "lobby"] as const;
 export type PartId = (typeof PART_IDS)[number];
 export const PART_WEIGHT: Record<PartId, number> = { roof: 0.15, facade: 0.25, mech: 0.35, lobby: 0.25 };
 export const PART_LABEL: Record<PartId, string> = { roof: "Roof", facade: "Facade", mech: "Mechanicals", lobby: "Lobby" };
+/**
+ * HOW LONG EACH PART LASTS at standard specification, in years: roof 20-25,
+ * curtain wall and masonry facade 30-50 (sealants 15-20), HVAC plant and
+ * lifts 20-25, lobby and common-area finishes 10-15 (Fannie Mae / Freddie Mac
+ * PCA estimated-useful-life tables; BOMA; ASTM E2018 practice) [S~]. Build
+ * quality scales every life the way it scales wear (specWearMult).
+ */
+export const PART_LIFE_Y: Record<PartId, number> = { roof: 25, facade: 35, mech: 25, lobby: 15 };
+/**
+ * EACH PART'S SHARE OF THE MONTH'S WEAR. A part goes off in proportion to
+ * one over its life, scaled so the four together, at their weights, wear
+ * exactly the building's `condWear`: the city does not age faster for having
+ * parts, only unevenly — a lobby is tired long before the facade is. [D]
+ */
+const PART_WEAR_SUM = PART_IDS.reduce((a, k) => a + PART_WEIGHT[k] / PART_LIFE_Y[k], 0);
+export const PART_WEAR: Record<PartId, number> = {
+  roof: 1 / PART_LIFE_Y.roof / PART_WEAR_SUM, facade: 1 / PART_LIFE_Y.facade / PART_WEAR_SUM,
+  mech: 1 / PART_LIFE_Y.mech / PART_WEAR_SUM, lobby: 1 / PART_LIFE_Y.lobby / PART_WEAR_SUM,
+};
+/** A part's life in months on this building: its standard life over the build's wear multiplier (a Value roof goes sooner, a Trophy one later). */
+export function partLifeM(k: PartId, spec?: number): number { return Math.round(PART_LIFE_Y[k] * 12 / specWearMult(spec)); }
+/**
+ * WHERE A PART'S LIFE ENDS: the standard grade's floor (COND_BANDS
+ * "standard", the same 0.52 a buyer's engineer prices deferred maintenance
+ * down to, dev.ts CATCHUP_TO). Below it the part is past its useful life. [D]
+ */
+export const PART_END = 0.52;
+/**
+ * A PART'S EFFECTIVE AGE, in months: where its condition sits between new
+ * (where this building opens) and the end of its life, read in years of that
+ * life — the appraiser's "effective age", which is condition read as years
+ * (The Appraisal of Real Estate, depreciation by the age-life method) [S~].
+ * Read off the part's condition, so age and score can never disagree: a
+ * neglected part is older than the calendar says, a well-kept one younger.
+ */
+export function partEffAgeM(rec: ParcelRecord, k: PartId, idx: number, month: number): number {
+  const open = Math.min(condCeiling(rec, month), openingCondIdx(rec.buildSpec));
+  const span = open - PART_END;
+  return span > 0 ? Math.max(0, partLifeM(k, rec.buildSpec) * (open - idx) / span) : 0;
+}
+/** The month a part falls due: now, plus what is left of its life (now or earlier when it is past it). */
+export function partDueM(rec: ParcelRecord, k: PartId, idx: number, month: number): number {
+  return Math.round(month + partLifeM(k, rec.buildSpec) - partEffAgeM(rec, k, idx, month));
+}
 /** Condition as the parts' weighted mean. Four equal parts are that number exactly, not its float re-sum. */
 export function partsMean(p: BuildingParts): number {
   if (p.roof === p.facade && p.facade === p.mech && p.mech === p.lobby) return p.roof;
@@ -2975,9 +3019,23 @@ export function partsMean(p: BuildingParts): number {
  * part by the same amount, inside [0.20, the building's ceiling]; then condIdx
  * is the parts' mean again. Returns the parts.
  */
-export function syncParts(h: Pick<Holding, "condIdx" | "parts">, ceil: number): BuildingParts {
+export function syncParts(h: Pick<Holding, "condIdx" | "parts">, ceil: number, rec?: ParcelRecord, month?: number): BuildingParts {
   const c = h.condIdx ?? 0.6;
-  if (!h.parts) { h.parts = { roof: c, facade: c, mech: c, lobby: c }; return h.parts; }
+  // A BUILDING THAT ARRIVES WITHOUT ITS PARTS (an old save, a purchase): each
+  // part is read off the same wear the building has had, at its own rate, so
+  // a tired building's lobby is more tired than its facade — and their mean
+  // is the building's condition. [D]
+  if (!h.parts && rec && month !== undefined) {
+    const open = Math.min(ceil, openingCondIdx(rec.buildSpec));
+    const gone = Math.max(0, open - c);
+    const p = {} as BuildingParts;
+    for (const k of PART_IDS) p[k] = Math.max(0.20, Math.min(ceil, open - gone * PART_WEAR[k]));
+    h.parts = p;
+    const d = c - partsMean(p);
+    if (d !== 0) for (const k of PART_IDS) p[k] = Math.max(0.20, Math.min(ceil, p[k] + d));
+    h.condIdx = partsMean(p);
+  }
+  if (!h.parts) h.parts = { roof: c, facade: c, mech: c, lobby: c };
   const p = h.parts;
   const d = c - partsMean(p);
   if (d === 0) return p;
@@ -7489,7 +7547,7 @@ function holdingValueParts(rec: ParcelRecord, econ: Econ, hOwn: Holding, month?:
   // Not while a programme or a renovation is on site: that cheque is being
   // written, and its condition arrives when the work is done.
   const working = !!h.program || (month !== undefined && h.renovatingUntilM !== undefined && month < h.renovatingUntilM);
-  const cure = working ? 0 : catchUpCapex(rec, h.condIdx ?? COND_CENTRE[h.condition] ?? 0.65, econ.costIdx ?? 1, econ.m ?? month ?? 0);
+  const cure = working ? 0 : catchUpCapex(rec, h.condIdx ?? COND_CENTRE[h.condition] ?? 0.65, econ.costIdx ?? 1, econ.m ?? month ?? 0, h.parts);
   const freehold = Math.max(floor, marked - abate - cure) + (tAb?.pv ?? 0);
   // The fee under it is the leased fee on the lot as if vacant — the same
   // bare record the sale was priced on (bareLandRec), so the sale is neutral.

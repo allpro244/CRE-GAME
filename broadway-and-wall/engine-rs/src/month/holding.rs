@@ -42,6 +42,8 @@ pub struct HoldView<'a> {
     pub program: bool,
     /// the ground lease it pays, whole (leaseholdTerms)
     pub gro: Option<&'a crate::state::types::HoldingGroundRentOut>,
+    /// its four parts (Holding.parts): roof, facade, mech, lobby
+    pub parts: Option<[f64; 4]>,
 }
 
 impl<'a> HoldView<'a> {
@@ -55,6 +57,7 @@ impl<'a> HoldView<'a> {
             ground_rent_out: h.groundRentOut.as_ref().map(|g| g.rentYr.0), renovating_until: h.renovatingUntilM.map(|v| v.0),
             ground_leased: h.groundLeased == Some(true),
             delivered_m: h.deliveredM.map(|v| v.0), program: h.program.is_some(), gro: h.groundRentOut.as_ref(),
+            parts: h.parts.as_ref().map(|p| [p.roof.0, p.facade.0, p.mech.0, p.lobby.0]),
         }
     }
 }
@@ -95,7 +98,7 @@ pub fn as_if_owned<'a>(s: &'a GameState, bbl: &str, price: f64, d: &Disclosure<'
         service: Some(s.opsPolicy.as_ref().map_or(0.0, |o| o.service.0)), stance: Some(s.opsPolicy.as_ref().and_then(|o| o.stance).map_or(0.0, |v| v.0)),
         stance_by: None, landmarked: s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()), assessed: Some(price), cost_basis: price,
         tax_abate: None, systems_done: false, ground_rent_out: None, renovating_until: None, ground_leased: false,
-        delivered_m: None, program: false, gro: None,
+        delivered_m: None, program: false, gro: None, parts: None,
     }
 }
 

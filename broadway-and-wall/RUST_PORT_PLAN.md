@@ -1262,6 +1262,22 @@ the month much. So:
   (`if (a) for (...) if (ten === TEN_MAINLAND) held += wt; else held = mk.occ;`). The `else` binds to
   the inner `if`, so every row that is not a renter across the water resets the count to `mk.occ`.
   It counted the tally plus the renters after the last other row.
+
+- **The player's leasing desk, its readers** (reader `leaseDeskAll`; `engine-rs/src/month/leasedesk.rs`,
+  and `offer_for_player`/`stay_odds` in `streetmonth.rs`). These are the pieces `tickLeasing` reads:
+  - letters and their terms: `letterPost`, `letterTerms`, `fitOutPsf`, `netEffectivePsf`,
+    `stampReservation`, `tourOpen`;
+  - a sitting tenant's fit and renewal: `suiteFit`, `fitWantSf`, `renewalIntent` over `stayOdds`;
+  - what a firm offers for the player's space: `offerForPlayer`, `holdBack`;
+  - the plates: `blocksOf`, `matchBlock`, `blockIdForSf`, `assignTenantFloors`;
+  - wear and the capital plan's bill: `condWear`, `capPlanBillMo`.
+
+  The reader runs on the player's deeds (`prepDeeds`): about 100 firms' offers and 60 renewal reads a
+  state.
+  TRAP (for the whole month in Rust): the desk's view and the renewal read's view are each built at
+  their first read of the month and kept. They share the month's location context the way
+  tenantMarket.ts `locCtx` memoises it (`DeskViews`). In the game, `tickStreetRolls` builds that
+  context earlier in the month, so a ported month must hand it on rather than build it again.
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

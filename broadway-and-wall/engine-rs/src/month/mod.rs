@@ -33,6 +33,7 @@ pub mod holding;
 pub mod households;
 pub mod leasedesk;
 pub mod credit;
+pub mod signing;
 pub mod appraise;
 pub mod mark;
 pub mod bidder;
@@ -73,7 +74,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "sellerAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "firmDrawsAll", "locCtxAll", "readHolders", "tickStreetLoans", "tickStreetRolls", "tickHouseholdRegister"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "sellerAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "signAll", "firmDrawsAll", "locCtxAll", "readHolders", "tickStreetLoans", "tickStreetRolls", "tickHouseholdRegister"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -1353,6 +1354,20 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             return ret(&out);
         }
         // households.ts tickHouseholdRegister, on a state whose register is seeded
+        "signAll" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            for i in 0..s.lois.len() {
+                let mut l = s.lois[i].clone();
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, &l.bbl) else { continue };
+                if s.holdings.get(&l.bbl).is_none() || l.kind.as_str() == "prelease" { continue; }
+                let fee = signing::exclusive_fee_rate(s.holdings.get(&l.bbl), Some(&l));
+                let b = l.bbl.clone();
+                let _ = signing::sign_loi(s, &rec, &b, &mut l, fee);
+                s.lois[i] = l;
+            }
+            let m = s.month.0;
+            signing::withdraw_dead_letters(s, p, &mut snap, m, None);
+        }),
         "tickHouseholdRegister" => { if s.households.is_some() { lots::with_parcels(|p| households::tick_household_register(s, p)) } }
         "tickStreetLoans" => { if s.streetLoans.is_some() { lots::with_parcels(|p| streetloans::tick_street_loans(s, p)) } }
         "readHolders" => { if s.streetLoans.is_some() { lots::with_parcels(|p| streetloans::read_holders(s, p)) } }

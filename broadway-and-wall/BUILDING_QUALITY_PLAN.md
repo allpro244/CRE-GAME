@@ -65,11 +65,11 @@ A piece earns complexity only if (a) the player can see why it happened,
 
 ### Easy (reuses what exists; days, not weeks)
 - **Score breakdown card**: overall = location + building (bones, condition,
-  standing) and service beside it. All numbers exist. UI only.
+  newness) and service beside it. All numbers exist. UI only.
 - **Truthful work effects**: compute each job's effect for this building.
-- **Three parts instead of one condition**: Shell (roof + facade), Plant
-  (HVAC, lifts, electrical), Interiors (lobby, common areas). They map
-  one-to-one onto today's three works, so the works menu already exists.
+- **Four parts instead of one condition**: Roof, Facade, Mechanicals
+  (HVAC, lifts, electrical), Lobby. Three map onto today's works (facade,
+  systems, lobby); roof is the one new job.
   Each part is an install month plus wear; condition = their weighted mix,
   so every reader of `condIdx` keeps working.
 - **Due dates**: each part's age against its life gives "due 2038".
@@ -113,28 +113,53 @@ choices per job; the Defer / Fund / Reposition dial.
 
 ## 4. The design
 
-### 4.1 The score: one number, explained
+### 4.1 The score: one number tenants shop on, every line out of 100
 ```
-Overall 81 · Class A
-  Location   84   the address (70% of an office's score)
-  Building   74   Trophy bones 38/40 · condition 22/35 · standing 14/25
-  Service    Market, tenants rate it 70
-```
-Same formula as today. Location and building are shown with their weights,
-one scale (0-100 per line, points out of the part's share), no "100/100 vs
-35/35". The letter stays on the score.
+Overall 81 · Class A                         what tenants shop on
+  Location    84  × 70%   the address
+  Building    74  × 30%
+    Bones       95  × 40%   Trophy build: plates, height, structure (permanent)
+    Condition   63  × 35%   the four parts below, averaged
+    Newness     56  × 25%   built 2004; the city's average office is 1979
 
-### 4.2 Condition: three parts the player can see
-| part | life (std spec) [S~] | what it moves | today's work |
+    Roof         72  (15%)   18 of 25 years, due 2038
+    Facade       80  (25%)   12 of 35 years, due 2059
+    Mechanicals  30  (35%)   24 of 25 years, due now ⚠
+    Lobby        85  (25%)    4 of 15 years, due 2042
+
+Service  Market · 70/100  (your current tenants feel it at renewal; not in the score)
+```
+- **Every line is 0-100**, and its weight is shown beside it. The arithmetic
+  is today's (bones 40, condition 35, newness 25 points are the same thing
+  as 0-100 × 40/35/25%), so no number in the game moves.
+- **Newness** (was "standing", today's `competitiveness`): how new the
+  building is against the city's average building of its type. A new one
+  reads ~96, one of average age 50, one a generation older ~12. It falls as
+  you age and as new buildings open; works do not change it.
+- **Service is not in the score.** A tenant shopping for space cannot see how
+  well you run the place; the tenants already in it can. So it stays where
+  it acts today: renewals. The card says so in one line.
+
+### 4.2 Condition: four parts, each scored 0-100
+| part | life (std spec) [S~] | weight in condition [K] | what else it does |
 |---|---|---|---|
-| **Shell** (roof, facade) | 30 y | look; protects the rest | Facade |
-| **Plant** (HVAC, lifts, electrical) | 25 y | comfort → renewals; opex | Systems |
-| **Interiors** (lobby, common areas) | 15 y | first impression → tenant pull | Lobby |
+| **Roof** | 25 y | 15% (tenants rarely see it) | past its life, it leaks: the other three wear faster |
+| **Facade** | 35 y | 25% | the street's first look |
+| **Mechanicals** (HVAC, lifts, electrical) | 25 y | 35% | operating cost rises with its age |
+| **Lobby** (and common areas) | 15 y | 25% | the visitor's first look |
 
-Lives scale with spec (Value shorter, Trophy longer, as `specWearMult` does
-now). Lives from Fannie Mae / Freddie Mac PCA useful-life tables and BOMA
-[S~]. Condition = the three parts' weighted mix (weights per use, sourced
-where possible), so the rest of the engine still reads one `condIdx`.
+- Each part loses points as it ages, faster past its life and faster with
+  Defer; lives scale with build quality (Value shorter, Trophy longer).
+- **Condition = the weighted average of the four.** The rest of the engine
+  keeps reading one condition number (`condIdx`), so rent and renewals
+  are unchanged, as decided.
+- **Roof and facade are condition, not bones.** Bones are what you cannot
+  replace without rebuilding (floor height, plate, structure, spec). A roof
+  and a facade wear out and get replaced on a cycle, which is condition.
+  (A gut renovation already lifts the bones part-way, sim.ts; unchanged.)
+- **Prices stay simple** (set $/sf × the cost index), one per part. Roof is
+  new: priced per foot of **roof** (the footprint), so it is cheap on a
+  tower and a big share on a warehouse, as in life [S~ to source].
 
 ### 4.3 Upkeep replaces the capital plan dial
 Two settings, one meaning each:
@@ -191,24 +216,24 @@ buyers' deductions, tenants renewing) is the world answering.
 ## 6. PRs in order (small, each to main)
 
 **Phase 1: see it (UI only)**
-1. Score card: overall, location, building (bones, condition, standing),
-   service; one scale.
-2. Truthful work effects and due/fresh states on today's three works.
+1. Score card: overall, location, building (bones, condition, newness), every
+   line 0-100 with its weight; service beside it.
+2. Truthful work effects and due/fresh states on today's works.
 
-**Phase 2: three parts**
-3. Parts data (install month, wear) on owned holdings; `condIdx` computed
+**Phase 2: four parts**
+3. Four parts (install month, wear) on owned holdings; `condIdx` computed
    from them; saves migrated so the score is unchanged within a point.
 4. Lives by spec; due dates; buyers' deduction from parts. `pnpm conserve`.
 5. Opex from plant age (removes ×0.82 forever). `pnpm conserve`.
 6. Upkeep: Maintain / Defer; Reposition removed; firms moved to the same.
-7. Knock-on wear from an overdue shell.
+7. Knock-on wear from an overdue roof.
 
 **Phase 3: works and schedule**
 8. Works replace a part, priced as today; effect shown before you start.
 9. 10-year schedule table; optional auto-replace.
 
 **Phase 4: polish**
-10. Standing names the buildings that lowered it.
+10. Newness names the buildings that lowered it.
 
 ## 7. How we will know it works
 - Targeted test per PR plus the ~35 s CI smoke.
@@ -221,5 +246,5 @@ buyers' deductions, tenants renewing) is the world answering.
   slowly and what to do about it?
 
 ## 8. Decisions for the owner
-1. Three parts (Shell / Plant / Interiors)?
+1. Four parts (Roof / Facade / Mechanicals / Lobby) and their weights?
 2. Remove Reposition; keep Maintain / Defer, plus optional auto-replace?

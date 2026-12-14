@@ -135,7 +135,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                             let ci = crate::month::tables::COND_BANDS.iter().position(|g| g.0 == v.cond).map_or(-1.0, |i| i as f64);
                             out.extend([ci, v.cond_idx, v.noi_pre, v.stab_pre, v.tau, v.lease_cap, v.cx, v.catch_up, v.debt_a,
                                 if v.debt_cap.is_finite() { v.debt_cap } else { 1e300 }, v.rd, v.prod, v.land, v.loc_prem, v.loc_g, v.occ, v.clearing,
-                                v.vac_gap.unwrap_or(-7.0), v.to_let_y.unwrap_or(-7.0), v.abate.unwrap_or(-7.0)]);
+                                v.vac_gap.unwrap_or(-7.0), v.to_let_y.unwrap_or(-7.0), v.abate.unwrap_or(-7.0), v.fill.unwrap_or(-7.0)]);
                             match &v.rd_curve { None => out.push(-1.0), Some(c) => { out.push(c.len() as f64); for (l, r) in c { out.extend([*l, *r]); } } }
                             match &v.roll { None => out.push(-1.0), Some(t) => { out.extend([t.flat_gap, t.flat_k, t.leases.len() as f64]); for (w, y) in &t.leases { out.extend([*w, *y]); } } }
                         }

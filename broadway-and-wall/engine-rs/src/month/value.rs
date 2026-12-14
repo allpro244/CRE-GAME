@@ -160,6 +160,21 @@ pub fn land_appraisal_floor(lp: &LandPx, rec: &ParcelRecord, e: &Econ, w: f64, c
     max(0.0, land - (1.0 - w) * to_clear)
 }
 
+/// leasing.ts EXCLUSIVE_FEE: a leasing exclusive's share of the aggregate face rent.
+pub const EXCLUSIVE_FEE: f64 = 0.06;
+/// proforma.ts letCommissionPsf: the commission on letting one foot at an effective rent of `eff_rent_psf` a year.
+pub fn let_commission_psf(e: &Econ, u: &str, eff_rent_psf: f64) -> f64 {
+    if u == "multifamily" { return 0.0; }
+    eff_rent_psf * (tab(T::LEASE_TERM_M, u) / 12.0) * EXCLUSIVE_FEE / max(0.05, 1.0 - mkt::package_of(e, u))
+}
+/// value.ts letGapCommission: the commission to let `gap_sf` of this building's empty space, at the rent the gap is valued at.
+pub fn let_gap_commission(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>, gap_sf: f64) -> f64 {
+    if !(gap_sf > 0.0) { return 0.0; }
+    let cls = rec.class.as_str();
+    let rent_ = market_rent_psf_yr(rec, e, condition, cond_idx) * rent::subject_rent_mult(e, rec, cls, e.m.map(|v| v.0));
+    gap_sf * let_commission_psf(e, cls, rent_)
+}
+
 /// leaseUpMarkAt with no `filled` and no `forgoneIn` (the unowned record's)
 pub fn lease_up_mark_at(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, since: f64, let_share: f64, cap_no_roll: f64, cond_idx: Option<f64>) -> Option<f64> {
     lease_up_mark_at_full(lp, rec, e, condition, since, let_share, cap_no_roll, None, cond_idx, None)
@@ -181,9 +196,8 @@ pub fn lease_up_mark_at_full(lp: &LandPx, rec: &ParcelRecord, e: &Econ, conditio
     let stab = noi_yr(rec, e, condition, true, cond_idx) / (cap_no_roll + tax_load);
     if !(stab > 0.0) { return None; }
     let vacant_sf = gap * lots::rentable_sf(rec);
-    let ti_psf = match class_str(rec) { "office" => 32.0, "retail" => 22.0, "industrial" => 5.0, _ => 7.0 };
-    let lc_psf = if apt { 0.0 } else { market_rent_psf_yr(rec, e, condition, cond_idx) * rent::subject_rent_mult(e, rec, class_str(rec), e.m.map(|v| v.0)) * 6.0 * 0.045 };
-    let fill = vacant_sf * (ti_psf * e.costIdx.0 + lc_psf);
+    // the commission to let it, and no second fit-out (value.ts letGapCommission)
+    let fill = let_gap_commission(rec, e, condition, cond_idx, vacant_sf);
     let forgone = forgone_in.unwrap_or_else(|| stab * (cap_no_roll + tax_load) * gap_frac * left * 0.5);
     Some(max(lp.value(rec), filled.unwrap_or(stab) - fill - forgone))
 }

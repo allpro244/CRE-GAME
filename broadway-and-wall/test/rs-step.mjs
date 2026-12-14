@@ -921,7 +921,7 @@ ALL.dealViewAll = (s) => {
       if (!v) { out.push(-9); continue; }
       const u = (x) => (x === undefined ? -7 : x);
       out.push(bands.indexOf(v.cond), v.condIdx, v.noiPre, v.stabPre, v.tau, v.leaseCap, v.cx, v.catchUp, v.debtA,
-        Number.isFinite(v.debtCap) ? v.debtCap : 1e300, v.rd, v.prod, v.land, v.locPrem, v.locG, v.occ, v.clearing, u(v.vacGap), u(v.toLetY), u(v.abate));
+        Number.isFinite(v.debtCap) ? v.debtCap : 1e300, v.rd, v.prod, v.land, v.locPrem, v.locG, v.occ, v.clearing, u(v.vacGap), u(v.toLetY), u(v.abate), u(v.fill));
       if (!v.rdCurve) out.push(-1); else { out.push(v.rdCurve.length); for (const [l, x] of v.rdCurve) out.push(l, x); }
       if (!v.roll) out.push(-1); else { out.push(v.roll.flatGap, v.roll.flatK, v.roll.leases.length); for (const l of v.roll.leases) out.push(l.w, l.yrs); }
       if (process.env.RS_STAT) { const t = (globalThis.__dvStat ??= {}); const n = (k) => (t[k] = (t[k] ?? 0) + 1);

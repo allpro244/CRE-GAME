@@ -338,16 +338,23 @@ function streamOf(s: GameState, rec: ParcelRecord, v: DealView, gBase: number, b
   const gF = v.roll?.flatGap ?? 0;
   // the empty space lets at the rent this firm's own lettings have signed
   // against the market's (edge.leaseRent, its leasing record; step 9.07)
-  const vac0 = v.vacGap !== undefined && v.toLetY !== undefined ? leaseRent * Math.min(v.vacGap, Math.max(0, v.stabPre - v.noiPre + gF)) : 0;
+  const vacRaw = v.vacGap !== undefined && v.toLetY !== undefined ? Math.min(v.vacGap, Math.max(0, v.stabPre - v.noiPre + gF)) : 0;
+  const vac0 = leaseRent * vacRaw;
+  const vac = over?.vac ?? vac0;
+  // THE COMMISSION TO LET THE EMPTY SPACE (2026-12-14), paid once as it lets
+  // (propmarket.ts dealView `fill`, value.ts letGapCommission): in proportion
+  // to the rent this plan lets it at — its own record's (leaseRent), or the
+  // repositioned building's — and only where the plan lets it over time.
+  const fill = letY > 0 && vac > 0 && vacRaw > 0 ? (v.fill ?? 0) * vac / vacRaw : 0;
   const capNow = capRateFor(rec, s.econ, condGrade(q), q) / 100 + v.prod / 100;
   const per = 12 * REVAL_YEARS;
   return {
     noiPre: v.noiPre * inc, stabPre,
-    vac: (over?.vac ?? vac0) * inc, letY,
+    vac: vac * inc, letY,
     leases: v.roll?.leases?.length ? v.roll.leases : null, flatGap: gF * inc, flatK: v.roll?.flatK ?? GAP_CLOSE_YR,
     leaseCap: v.leaseCap, bills: v.tau + v.cx, prem: v.prod / 100 + v.locPrem / 100, tau: v.tau,
     vs: stab0 / Math.max(0.01, capNow + v.tau), tR: (Math.ceil((s.month + 1) / per) * per - s.month) / 12,
-    upfront: over?.upfront ?? v.catchUp,
+    upfront: (over?.upfront ?? v.catchUp) + fill,
     // every plan on this stream keeps the sitting roll, so it funds the free
     // rent that roll has still to give (dealView's abate), beside its works
     abate: v.abate ?? 0,

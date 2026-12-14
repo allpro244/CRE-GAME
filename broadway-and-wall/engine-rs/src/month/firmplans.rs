@@ -138,21 +138,25 @@ fn stream_of(s: &GameState, rec: &ParcelRecord, v: &DealView, g_base: f64, b0: f
     let stab0 = over.stab_pre.unwrap_or(v.stab_pre);
     let stab_pre = stab0 * inc;
     let g_f = v.roll.as_ref().map_or(0.0, |r| r.flat_gap);
-    let vac0 = match (v.vac_gap, v.to_let_y) {
-        (Some(gap), Some(_)) => lease_rent * min(gap, max(0.0, v.stab_pre - v.noi_pre + g_f)),
+    let vac_raw = match (v.vac_gap, v.to_let_y) {
+        (Some(gap), Some(_)) => min(gap, max(0.0, v.stab_pre - v.noi_pre + g_f)),
         _ => 0.0,
     };
+    let vac0 = lease_rent * vac_raw;
+    let vac = over.vac.unwrap_or(vac0);
+    // the commission to let the empty space, at the rent this plan lets it at (plans.ts streamOf `fill`)
+    let fill = if let_y > 0.0 && vac > 0.0 && vac_raw > 0.0 { v.fill.unwrap_or(0.0) * vac / vac_raw } else { 0.0 };
     let cap_now = value::cap_rate_for(rec, &s.econ, cond_grade(q), Some(q)) / 100.0 + v.prod / 100.0;
     let per = 12.0 * T::REVAL_YEARS;
     let month = s.month.0;
     Stream {
         noi_pre: v.noi_pre * inc, stab_pre,
-        vac: over.vac.unwrap_or(vac0) * inc, let_y,
+        vac: vac * inc, let_y,
         leases: v.roll.as_ref().filter(|r| !r.leases.is_empty()).map(|r| r.leases.clone()),
         flat_gap: g_f * inc, flat_k: v.roll.as_ref().map_or(T::GAP_CLOSE_YR, |r| r.flat_k),
         lease_cap: v.lease_cap, bills: v.tau + v.cx, prem: v.prod / 100.0 + v.loc_prem / 100.0, tau: v.tau,
         vs: stab0 / max(0.01, cap_now + v.tau), t_r: (((month + 1.0) / per).ceil() * per - month) / 12.0,
-        upfront: over.upfront.unwrap_or(v.catch_up), abate: v.abate.unwrap_or(0.0),
+        upfront: over.upfront.unwrap_or(v.catch_up) + fill, abate: v.abate.unwrap_or(0.0),
         g_base, b0,
     }
 }

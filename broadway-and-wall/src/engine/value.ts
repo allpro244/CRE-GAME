@@ -10,7 +10,7 @@ import type { ConstructionQuote } from "./proforma";
 import { blend, blendBy, commercialShare, uses, useSf } from "./mix";
 import { industryStress, openingVac, CAP_BASE, developerOptimism, LEASE_TERM_M, forwardVacancy, RENT_BASE, underwrittenGrowthPct, PLAN_LEAD_M, BUILD_MONTHS } from "./market";
 import { gpInterestInFund } from "./fund";
-import { developmentProForma, marketConstructionQuote, farMaxFor, underwritingEcon, MAX_COVERAGE, leaseUpMonthsOf, stabilisedVacancy, wreckCost, inResidualScope } from "./proforma";
+import { developmentProForma, marketConstructionQuote, farMaxFor, underwritingEcon, MAX_COVERAGE, leaseUpMonthsOf, stabilisedVacancy, wreckCost, inResidualScope, letCommissionPsf } from "./proforma";
 import { productOf, PRODUCT_TYPES, PRODUCT_KEYS, layoutProduct, type ProductKey } from "./products";
 import { flatRollStep } from "./citygov";
 
@@ -6161,7 +6161,9 @@ function termAndReversionParts(
   // and 0.58-0.66 of the street's best bid (one quantity, two answers).
   const cls = rec.class as BuiltClass;
   const vacY = vacN > 0 ? leaseUpMonthsOf(econ, cls, 0, 0, scoreVacOf(econ, cls, overallScore(rec, econ, cls, h.condIdx)), false) / 12 : 0;
-  return { value: stabilised + gapF * Df + gapC * Dc - vacN * vacY, gapF, gapC, vacN, Df, Dc, Dm };
+  // ...AND LETTING IT COSTS ITS COMMISSION (letGapCommission), once, as every bidder charges it
+  const vacFee = vacN > 0 ? letGapCommission(rec, econ, h, vacSf) : 0;
+  return { value: stabilised + gapF * Df + gapC * Dc - vacN * vacY - vacFee, gapF, gapC, vacN, Df, Dc, Dm };
 }
 
 function leaseUpMark(
@@ -6250,6 +6252,22 @@ export function leaseUpGapNoiYr(rec: ParcelRecord, econ: Econ, h: Holding, gapSf
   const opexRecoverPsf = managedOpexPsf(cls, econ, systemsDone, recoverableService(h.service)) * locOpexMult(rec, econ, cls);
   const taxNowPsf = grossTaxYr(rec, h, econ) / Math.max(1, rentableSf(rec));   // per rentable foot, as billed
   return gapSf * (rent + RECOVERY_RATE[cls] * (opexRecoverPsf + taxNowPsf)) * (1 - MGMT_FEE);
+}
+
+/**
+ * THE COMMISSION TO LET `gapSf` OF EMPTY SPACE IN THIS BUILDING, $, once
+ * (proforma.ts letCommissionPsf, the developer's own reserve): on the rent the
+ * gap is valued at (leaseUpGapNoiYr's — the building's own read on its class).
+ * Whoever owns the empty feet pays it when they let, so every reader of an
+ * empty building deducts it: the street's bidders (propmarket.ts dealView
+ * `fill`), the firms' plans (plans.ts streamOf) and the appraiser
+ * (termAndReversionParts, leaseUpMarkAt).
+ */
+export function letGapCommission(rec: ParcelRecord, econ: Econ, h: Pick<Holding, "condition" | "condIdx">, gapSf: number): number {
+  if (!(gapSf > 0)) return 0;
+  const cls = rec.class as BuiltClass;
+  const rent = marketRentPsfYr(rec, econ, h.condition, h.condIdx) * subjectRentMult(econ, rec, cls, econ.m);
+  return gapSf * letCommissionPsf(econ, cls, rent);
 }
 
 /**
@@ -6348,10 +6366,14 @@ export function leaseUpMarkAt(
   // THE TWO DEDUCTIONS.
   // 1. The cheque to fill it: fit-out and the commissions on the space still
   //    to let. Same money planDevelopment reserves, on the part still empty.
-  const cls = (rec.class as BuiltClass) ?? "office";
-  const tiPsf = cls === "office" ? 32 : cls === "retail" ? 22 : cls === "industrial" ? 5 : 7;
-  const lcPsf = apt ? 0 : marketRentPsfYr(rec, econ, condition, condIdx) * subjectRentMult(econ, rec, rec.class, econ.m) * 6 * 0.045;
-  const fill = vacantSf * (tiPsf * econ.costIdx + lcPsf);
+  // THE COMMISSION, AND NO SECOND FIT-OUT (2026-12-14). This charged a typed
+  // fit-out sheet ($32 office, $22 shops, $5 sheds, $7 flats, unsourced) and
+  // 4.5% of six years' rent: the pro forma retired that sheet as the fit-out
+  // paid twice (the stabilised value is struck on the effective rent, the
+  // allowance already out of it; proforma.ts lcPsf), and its commission is
+  // the leasing exclusive's on the face over the market's term. One law for
+  // the developer, the street's bidders and this mark: letGapCommission.
+  const fill = letGapCommission(rec, econ, { condition, condIdx }, vacantSf);
   // 2. The income it does not earn on the way there. Space lets in over the
   //    window rather than all at the end, so on average half of what is empty
   //    today is empty for the time that is left.

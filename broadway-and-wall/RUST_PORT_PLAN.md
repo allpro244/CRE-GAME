@@ -1291,6 +1291,32 @@ the month much. So:
   TRAP: rolloverReserve reads renewal odds through the month's stay view, so the line's size depends on the
   same DeskViews the desk uses: hand the month's views through, do not build fresh ones.
 
+- **Signing a letter at the player's building** (step `signAll`; `engine-rs/src/month/signing.rs`): signLoi
+  (new leases, renewals re-measured and for less, the same or more, expansions; the fit-out, walls and
+  commission paid or the commission owed, the lease-up reserve drawn, a JV partner's call, the deposit through
+  the fund where it owns the deed, the tenant placed on its floors, the comps, the subject rent, the book's
+  ask, the town's pool, the news and a major lease's history) and withdrawDeadLetters. The whole state is
+  compared. TRAP: a value TypeScript writes as NaN is saved as null and stays a key; a Rust struct built
+  through serde_json::json! drops it (a NaN in json! is Null, and an Option reads Null as None), so set such
+  fields on the struct. TRAP: signLoi's `_signFailed` flag is the Rust `Err`; respondLOI (next) turns it into
+  the player's error.
+
+- **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
+  of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its
+  balloons, its squeeze and its reviews.
+  - rivals.ts `gainsTaxOn` (with `basisShare` and a REIT's prohibited-transactions tax), `jvLpTake`,
+    `disposalNet`, `duressReserve`, `duressOffer`, `routeSaleNet`, `voluntaryTerms`, `rivalAsk`;
+  - propmarket.ts `sellerTerms` (all three whys), `redeployCost`, `shortSaleFloor`; acquire.ts
+    `pFail` and `psaFailRate`; firmMind.ts `deedHeldM`. team.rs `deed_end_m` is now public.
+  - Not ported: `sellerTerms`' `keeping` (windDown's income-only hold, `{ income: true, endM, exitPx }`).
+    It needs `firm_limit` to ask the income plans, and firmplans.rs is another session's file for now.
+  - The PREP gives loans over and under the deed at every coupon and maturity, deal investors, REITs
+    inside their safe harbour, a basis, the street's failed contracts and your record, brokers off, ties.
+  - 56 replays match on two seeds over six months. One seed's copies cover 120 sales routed to the
+    room, 35 rung to you and 20 to the tape; 506 taxed sales, 39 with deal investors, 38 under water.
+  - TRAP for the month: tickRivals runs inside `withConveyedMemo` and `withFirmWindow`. Both memos
+    are pure, and the Rust works each read out again.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

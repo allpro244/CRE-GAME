@@ -108,7 +108,7 @@ pub(super) fn tenant_expense_psf_yr(basis: &str, load: f64, term_m: f64, e: &Eco
     let growth = if g > 1e-6 { (pow(1.0 + g, t) - 1.0) / (t * log(1.0 + g)) - 1.0 } else { 0.0 };
     load * growth
 }
-fn deposit_months(credit: f64) -> f64 { if credit == 2.0 { 1.0 } else if credit == 1.0 { 1.5 } else { 2.0 } }
+pub(super) fn deposit_months(credit: f64) -> f64 { if credit == 2.0 { 1.0 } else if credit == 1.0 { 1.5 } else { 2.0 } }
 /// leasing.ts leaseBasis
 pub(super) fn lease_basis(u: &str) -> &'static str { if u == "office" { "base" } else if u == "multifamily" { "gross" } else { "nnn" } }
 

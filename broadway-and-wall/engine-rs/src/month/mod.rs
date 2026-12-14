@@ -31,6 +31,7 @@ pub mod owners;
 pub mod dealview;
 pub mod holding;
 pub mod households;
+pub mod leasedesk;
 pub mod appraise;
 pub mod mark;
 pub mod bidder;
@@ -70,7 +71,7 @@ use crate::state::types::GameState;
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
 const QUOTE_YIELDS: [f64; 5] = [0.0, -0.02, 0.045, 0.08, 0.12];
-pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "firmDrawsAll", "locCtxAll", "readHolders", "tickStreetLoans", "tickStreetRolls", "tickHouseholdRegister"];
+pub const STEPS: &[&str] = &["tickOilPrice", "tickOpexInputs", "tickApprLag", "syncFiledPlans", "stepCredit", "tickCapitulation", "tickIndustryCycle", "whyEcon", "tickSwans", "settleSupplyDeliveries", "tenantBooks", "tickStreetTenants", "tickNation", "tickContractors", "tickBands", "tickBandsNoMonth", "tickLandRead", "tickCapRead", "tickEcon", "tickEconomy", "economyToEngine", "resolveRecAll", "resolveRecBareAll", "rentAll", "tickDemand", "stampStockVintage", "stampBands", "tickBeliefs", "tickForecasts", "tickLetEdges", "tickStreetFlats", "pricesAll", "tickFund", "tickTrustNote", "tickFirmHeldLoans", "landAll", "valueAll", "syncStreetRolls", "tickLenders", "quotesAll", "noteStreetSubjectRents", "holdersAll", "dealViewAll", "valueToAll", "appraiseAll", "markAll", "bidderAll", "appraiseBooks", "billsAll", "ensureMinds", "ensureTeams", "teamAll", "amortizeRows", "pruneExtensions", "closeRecordMonth", "rivalMoney", "rivalOffice", "loanBookOps", "loanBookSettle", "workoutParts", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "firmDrawsAll", "locCtxAll", "readHolders", "tickStreetLoans", "tickStreetRolls", "tickHouseholdRegister"];
 
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
@@ -807,6 +808,88 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             return ret(&(nums, words));
         }
         // leasing.ts / absorption.ts / tenantBooks.ts: what the street's month reads of a building and a firm
+        "leaseDeskAll" => return lots::with_parcels(|p| {
+            use leasedesk as ld;
+            use leasereads as lr;
+            use streetmonth as sm;
+            let mut snap = lots::TownSnap::new(s, p);
+            let kk = ["office", "retail", "industrial"];
+            let m = s.month.0;
+            let sum = |x: &str| -> f64 { x.encode_utf16().enumerate().fold(0.0, |a, (i, c)| a + c as f64 * ((i % 7) + 1) as f64) };
+            let looking: Vec<(f64, String, f64)> = s.econ.seekers.as_ref().map_or(Vec::new(), |v| v.iter().enumerate().filter(|(i, _)| i % 5 == 2).map(|(_, k)| (k.fid.0, k.r#use.as_str().to_string(), k.want.0)).take(6).collect());
+            let mut dv = sm::DeskViews::new(p);
+            let mut nums: Vec<f64> = Vec::new();
+            let bbls: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
+            for bbl in &bbls {
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { nums.push(-1.0); continue };
+                let wear = ld::cond_wear(&rec, m);
+                { let h = s.holdings.get(bbl).unwrap(); nums.extend([ld::unlettable_remainder_sf(&rec, h, None), ld::supportable_occ(&s.econ, &rec, None), wear, ld::cap_plan_bill_mo(1e7 + bbl.len() as f64 * 1e5, wear, 1.8)]); }
+                for k in kk {
+                    {
+                        let h = s.holdings.get(bbl).unwrap();
+                        let (lo, hi) = ld::ti_band_psf_yr(&s.econ, &rec, h, k);
+                        nums.extend([ld::unlettable_remainder_sf(&rec, h, Some(k)), ld::shell_share(&rec, h, k, m), lo, hi, ld::fit_out_psf(&s.econ, &rec, h, k, 60.0, 0.3, 1.1),
+                            ld::fit_want_sf(&rec, 3000.0, lr::use_vacant_sf(&rec, h, k, Some(m)), Some(k)), ld::supportable_occ(&s.econ, &rec, Some(k))]);
+                    }
+                    let (lr_face, lr_pkg) = ld::letter_post(&s.econ, &rec, s.holdings.get(bbl).unwrap(), k, true);
+                    let (ln_face, ln_pkg) = ld::letter_post(&s.econ, &rec, s.holdings.get(bbl).unwrap(), k, false);
+                    nums.extend([lr_face, lr_pkg, ln_face, ln_pkg]);
+                    let lt = ld::letter_terms(ln_face, ln_face * (1.0 - ln_pkg) * 0.95, 30.0, 84.0, k, 0.6);
+                    nums.extend([lt.0, lt.1, lt.2]);
+                    let h = s.holdings.get_mut(bbl).unwrap();
+                    let mb = ld::match_block(&rec, h, k, 2500.0);
+                    nums.extend([mb.as_ref().map_or(-1.0, |x| x.1), mb.as_ref().map_or(-1.0, |x| x.2), mb.as_ref().map_or(-1.0, |x| x.0.id.0), ld::block_id_for_sf(&rec, h, k, 4000.0).unwrap_or(-1.0)]);
+                    let post_eff = ln_face * (1.0 - ln_pkg);
+                    if !(lots::use_rentable_sf(&rec, k) > 0.0) { continue; }
+                    let (cidx, cond, hcidx) = { let h = s.holdings.get(bbl).unwrap(); (h.condIdx.map_or_else(|| rent::initial_cond_idx(&rec, m, None), |c| c.0), h.condition.as_str(), h.condIdx.map(|c| c.0)) };
+                    let sc = rent::overall_score(&rec, &s.econ, Some(k), Some(cidx));
+                    let mkt = rent::use_rent_psf_yr(&rec, &s.econ, cond, k, hcidx);
+                    for (fid, u, want) in &looking {
+                        if u != k { continue; }
+                        let Some((mut firm, fw)) = sm::seeker_firm(s, *fid, *want) else { nums.push(-2.0); continue };
+                        let hb = sm::hold_back(s, &firm, k, false);
+                        let o = sm::offer_for_player(s, &mut dv, &mut firm, k, crate::jsnum::min(fw, 9000.0), &rec, sc, mkt, post_eff, 60.0, false);
+                        nums.extend([o.bid, o.res.unwrap_or(-1.0), o.patience_m.unwrap_or(-1.0), o.alt.as_deref().map_or(-1.0, sum), hb.0, hb.1]);
+                        sm::release_seeker(s, Some(*fid));
+                    }
+                }
+                let n = s.holdings.get(bbl).unwrap().tenants.len();
+                for i in 0..n {
+                    let mut t = s.holdings.get(bbl).unwrap().tenants[i].clone();
+                    let use_ = t.r#use.map_or(rec.class.as_str(), |u| u.as_str()).to_string();
+                    nums.extend([ld::suite_fit(&t), ld::bump_of(t.bumpPct), t.floorLo.map_or(-1.0, |v| v.0), t.floorHi.map_or(-1.0, |v| v.0), sum(ld::recovery_of(&t))]);
+                    if !lots::is_commercial(&rec) || use_ == "multifamily" { continue; }
+                    let ri = ld::renewal_intent(s, &mut dv, &rec, bbl, i);
+                    nums.extend([ri.p, ri.why.len() as f64, sum(&ri.why.join("|"))]);
+                    let (cond, hcidx) = { let h = s.holdings.get(bbl).unwrap(); (h.condition.as_str(), h.condIdx.map(|c| c.0)) };
+                    let (face, pkg) = ld::letter_post(&s.econ, &rec, s.holdings.get(bbl).unwrap(), &use_, true);
+                    let sc = rent::overall_score(&rec, &s.econ, Some(&use_), hcidx);
+                    let mk = rent::use_rent_psf_yr(&rec, &s.econ, cond, &use_, hcidx);
+                    let tsf = t.sf.0;
+                    let o = sm::offer_for_player(s, &mut dv, &mut t, &use_, tsf, &rec, sc, mk, face * (1.0 - pkg), 60.0, true);
+                    s.holdings.get_mut(bbl).unwrap().tenants[i].tasteU = t.tasteU;
+                    nums.extend([o.bid, o.res.unwrap_or(-1.0), o.patience_m.unwrap_or(-1.0), o.alt.as_deref().map_or(-1.0, sum), t.tasteU.map_or(-1.0, |v| v.0)]);
+                }
+            }
+            nums.push(ld::labour_slack(&s.econ));
+            for (sec, _) in tables::FIRM_PROFILE { nums.push(ld::industry_stress(&s.econ, sec)); }
+            for a in 0..12 {
+                let af = a as f64;
+                let opt = ld::TourOpt { joint: af - 4.0, post: 20.0 + af, res: 15.0 + af * 0.7, u: if a % 3 != 0 { Some(0.1 * af) } else { None } };
+                let alt = if a % 2 == 1 { Some(tenantmkt::DealSide { joint: af - 6.0, post: 19.0 + af, res: 14.0 + af * 0.5 }) } else { None };
+                let t = ld::tour_open(&opt, alt.as_ref(), if a % 4 != 0 { 20.0 + af } else { 21.0 + af * 1.1 }, af / 24.0);
+                nums.extend([t.0, t.1, t.2.unwrap_or(-1.0), t.3, t.4]);
+                let mut loi: crate::state::types::LOI = serde_json::from_value(serde_json::json!({ "id": 1, "arrivedM": 0, "bbl": "x", "kind": "new", "name": "x", "sector": "finance", "credit": 1, "sf": 1000,
+                    "rentPsf": 20.0 + af, "termM": 24.0 + af * 9.0, "tiPsf": af * 3.0, "freeM": (a % 5) as f64, "net": false, "expiresM": 9 })).expect("a letter");
+                if a % 3 != 0 { loi.openTiPsf = Some(crate::state::JsNum(af * 4.0)); }
+                if a % 4 != 0 { loi.bumpPct = Some(crate::state::JsNum(1.0 + af / 4.0)); }
+                nums.extend([ld::net_effective_psf(&loi, loi.rentPsf.0, loi.tiPsf.0, None, None), ld::net_effective_psf(&loi, 30.0, 10.0, Some(2.0), Some(3.0)), ld::avg_rent_with_bump(25.0, af / 3.0, 12.0 + af * 7.0)]);
+                let alt_b = format!("1000{a}");
+                ld::stamp_reservation(&mut loi, 18.0 + af, if a % 2 == 1 { Some(22.0 + af) } else { None }, Some(af * 1.6), if a % 3 != 0 { Some(alt_b.as_str()) } else { None });
+                nums.extend([loi.resNE.map_or(-1.0, |v| v.0), loi.patienceM.map_or(-1.0, |v| v.0), loi.altBbl.as_deref().map_or(-1.0, sum)]);
+            }
+            ret(&nums)
+        }),
         "leaseReadsAll" => return lots::with_parcels(|p| {
             use leasereads as lr;
             let mut snap = lots::TownSnap::new(s, p);

@@ -37,7 +37,7 @@ fn median(a: &mut [f64]) -> f64 {
     if a.is_empty() { 0.0 } else { (a[(a.len() - 1) >> 1] + a[a.len() >> 1]) / 2.0 }
 }
 /// deedEndM: the month this deed's fund reaches the end of its term.
-fn deed_end_m(s: &GameState, r: &Rival, bbl: &str) -> Option<f64> {
+pub fn deed_end_m(s: &GameState, r: &Rival, bbl: &str) -> Option<f64> {
     let life = T::get(T::CAPITAL_LIFE, &capital_of(r)).unwrap();
     if life.is_empty() { return None; }
     let v = r.deedFundM.as_ref().and_then(|d| d.get(bbl)).map_or_else(|| bidder::fund_vintage_m(s, r), |x| x.0);

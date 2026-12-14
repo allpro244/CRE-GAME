@@ -537,6 +537,71 @@ Every part is a real cost, not a stickiness dial.
   against the flats it tours, only the search itself. Newcomers are the
   most price-sensitive leads at any door.
 
+## Progress
+
+### Step 0: the "before" (2026-12-14, `origin/main` 4ad9eee)
+
+**The ask sweep** (`CITY_SEEDS=1 SEED=s MONTHS=36 N=7 MAXK=20
+PCTS=-10,-5,0,5,10,15,20 DOOR=1 node tools/flats-ask.mjs`; blocks under 20k
+sf of flats bought at the opening; occupancy at months 12 / 24 / 36):
+
+| ask | seed 0 | seed 1 |
+|---|---|---|
+| −10% | 100 / 100 / 100 | 100 / 100 / 100 |
+| −5% | 100 / 90 / 100 | 100 / 100 / 90 |
+| 0% | 100 / 100 / 100 | 100 / 100 / 100 |
+| +5% | 100 / 100 / 100 | 87 / 100 / 100 |
+| +10% | 83 / 67 / 33 | 62 / 37 / 25 |
+| +15% | 62 / 38 / 23 | 40 / 30 / 10 |
+| +20% | 64 / 55 / 45 | 100 / 75 / 50 |
+
+The door log shows the wall directly. Seed 0's +15% block (17k sf) had
+16-33 households tour it every month for three years, and not one would pay
+the ask. The +20% block had 40-91 a month, and none either. Every move-in at
++10% and over was a renewal.
+
+**The town with no player** (`CITY_SEEDS=1 SEED=s YEARS=8 node
+tools/flats-search.mjs`; mean of years 4-8):
+
+| | seed 0 | seed 1 |
+|---|---|---|
+| flats vacancy | 2.8% | 2.9% |
+| lease ends that moved (1 − renewal conversion) | 23.8% | 24.1% |
+| move-ins a year over island households (turnover) | 32.2% | 32.8% |
+| move-outs that were the `RESID_MOVE` coin ("other") | 85% | 84% |
+| rent index, year 8 over year 0 / pay index | 1.085 / 1.504 | 1.199 / 1.456 |
+
+Real renters renew about 50-55% of the time and turn over about 45% a year,
+so here sitting tenants stay too often. Nearly all the moves that do happen
+come from the coin, not from any choice.
+
+**Who lives where** (island renters at year 8, by income fifth):
+
+| fifth | seed 0 income | rent/mo | rent/income | building score | seed 1 income | rent/mo | rent/income |
+|---|---|---|---|---|---|---|---|
+| 1 | $17.9k | $1,144 | 77% | 54.9 | $50.4k | $2,972 | 71% |
+| 2 | $36.9k | $1,208 | 39% | 55.4 | $97.1k | $3,201 | 40% |
+| 3 | $51.3k | $1,307 | 31% | 59.0 | $133.1k | $3,599 | 33% |
+| 4 | $77.7k | $1,337 | 21% | 59.7 | $190.4k | $3,728 | 24% |
+| 5 | $177.8k | $1,338 | 9% | 60.3 | $382.8k | $3,783 | 12% |
+
+Rent barely rises with income. From the bottom fifth to the top, income
+rises 10x on seed 0 and 8x on seed 1, while rent rises 17% and 27%. Every
+fifth lives in the same buildings (scores within 5 points, spread ±11).
+There is no premium pool and no value pool, only one pool. The bottom fifth
+at 71-77% of income is renters whose pay fell after they signed (sitting
+tenants are not screened again).
+
+### Step 1: `mainRoomFor` fixed (TypeScript and Rust)
+
+The count of mainland homes held is now the mainland renters as they stand.
+The Rust replays agree (`node test/rs-step.mjs --typed <dir> --months 6
+--seeds 550991 --fuzz 3 --steps tickHouseholdRegister`: 28 of 28). In the
+town, years 1-3 run 1-2 points emptier while the mainland reads its true
+room (seed 0: 6.6 / 6.3 / 4.3% against 5.0 / 3.9 / 5.0%). After that the
+town is where it was (years 4-8: 2.8% and 2.9% vacant; rent index at year 8:
+1.106 and 1.242, against 1.085 and 1.199).
+
 ## The final order (plan of record, 2026-12-14)
 
 Every point the owner and this file agreed on, by PR. Each engine PR also

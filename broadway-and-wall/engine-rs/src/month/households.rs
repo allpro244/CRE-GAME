@@ -792,11 +792,11 @@ fn main_room_for(mo: &mut Mo, r: &Reg, a: &Cols, w: f64) -> bool {
     let base = match mo.held {
         Some(b) => b,
         None => {
-            // households.ts as written: `if (a) for (...) if (ten === TEN_MAINLAND) held += wt; else held = mk.occ;` —
-            // the `else` belongs to the inner `if`, so a row that is not a renter across the water sets the count
-            // back to the tally (RUST_PORT_PLAN.md, the findings kept)
+            // households.ts: the renters across the water as they stand (the register's columns are always here;
+            // the TypeScript's `else held = mk.occ` is for a register without them). Until 2026-12-14 that `else`
+            // bound to the inner `if` and reset the count at every other row (RUST_PORT_PLAN.md, the findings kept).
             let mut held = 0.0;
-            for i in 0..n_of(r) { if a.ten.get(i) == TEN_MAINLAND { held += a.wt.get(i); } else { held = mk.occ.0; } }
+            for i in 0..n_of(r) { if a.ten.get(i) == TEN_MAINLAND { held += a.wt.get(i); } }
             let b = (held, mk.signed.0);
             mo.held = Some(b);
             b

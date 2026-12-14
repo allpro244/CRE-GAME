@@ -2433,8 +2433,12 @@ function mainRoomFor(r: HouseholdRegister, w: number): boolean {
   const a = r.a;
   let base = HELD.get(r.flow);
   if (!base) {
+    // (2026-12-14: the `else` here bound to the inner `if`, so every row that
+    // was not a renter across the water set the count back to the ladder's
+    // tally — the count was the tally plus the mainland renters after the
+    // register's last other row; found by the Rust port, RUST_PORT_PLAN.md)
     let held = 0;
-    if (a) for (let i = 0; i < r.n; i++) if (a.ten[i] === TEN_MAINLAND) held += a.wt[i];
+    if (a) { for (let i = 0; i < r.n; i++) if (a.ten[i] === TEN_MAINLAND) held += a.wt[i]; }
     else held = mk.occ;
     base = { held, signed: mk.signed };
     HELD.set(r.flow, base);

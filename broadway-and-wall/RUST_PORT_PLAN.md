@@ -1258,10 +1258,10 @@ the month much. So:
   Not ported: the opening's register and a packed register (each stops with a named panic). TRAP: the
   TypeScript holds the columns from `ensureCap` to `compact`. A reallocation in that window would write
   to stale columns there, so the Rust stops instead.
-  FINDING (TypeScript, kept exactly, not fixed): `mainRoomFor` has a dangling `else`
+  FINDING (TypeScript; fixed in both 2026-12-14, FLATS_SEARCH_PLAN.md step 1): `mainRoomFor` had a dangling `else`
   (`if (a) for (...) if (ten === TEN_MAINLAND) held += wt; else held = mk.occ;`). The `else` binds to
   the inner `if`, so every row that is not a renter across the water resets the count to `mk.occ`.
-  A fix belongs in TypeScript first, in its own PR.
+  It counted the tally plus the renters after the last other row.
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

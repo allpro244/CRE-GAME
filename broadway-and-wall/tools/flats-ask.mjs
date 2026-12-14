@@ -1,12 +1,14 @@
 // FLATS AT AN ASK OVER THE MARKET: buy blocks of flats, set each one's ask to
-// +0/+25/+50/+100% of the market, and watch occupancy, the city's flat vacancy,
-// and the rent the roll signs at against the market rent the file shows.
-//   CITY_SEEDS=1 SEED=0 MONTHS=36 [N=8] [MAXK=20] node tools/flats-ask.mjs
+// +0/+25/+50/+100% of the market (or PCTS=-10,-5,0,5,10,15,20), and watch
+// occupancy, the city's flat vacancy, and the rent the roll signs at against
+// the market rent the file shows. DOOR=1 also prints each block's door every
+// month: leads toured, would pay the ask, signed, moved out.
+//   CITY_SEEDS=1 SEED=0 MONTHS=36 [N=8] [MAXK=20] [PCTS=...] [DOOR=1] node tools/flats-ask.mjs
 import * as E from "../test/.engine.mjs";
 import { loadCity } from "../test/city.mjs";
 
 const MONTHS = +(process.env.MONTHS ?? 36), seedIx = +(process.env.SEED ?? 0);
-const PCTS = [0, 25, 50, 100];
+const PCTS = (process.env.PCTS ?? "0,25,50,100").split(",").map(Number);
 const { parcels, bbls, adjacency, seed } = loadCity(seedIx, E.normalizeParcels);
 let g = E.newGame(seed, parcels);
 g = E.firstListings(g, parcels, bbls);
@@ -35,6 +37,7 @@ const cityVac = () => { const e = g.econ; return 1 - (e.occupied?.multifamily ??
 console.log(`seed ${seedIx}: ${mine.length} blocks; city flats stock ${Math.round(g.econ.stock?.multifamily ?? 0)} sf`);
 for (let m = 0; m <= MONTHS; m++) {
   if (m % 6 === 0) console.log(`m${String(m).padStart(3)} city flat vacancy ${(cityVac() * 100).toFixed(1)}%  ` + mine.map((b) => { const r = row(b); return `[+${r.ask}% ${Math.round(r.sf / 1000)}k sc${r.sc} occ ${Math.round(r.occ * 100)}% roll ${r.roll.toFixed(2)} new ${r.fresh.toFixed(2)}]`; }).join(" "));
+  if (process.env.DOOR && m > 0) console.log(`  door m${m} ` + mine.map((b, i) => { const f = g.holdings[b]?.flats; return `[${PCTS[i % PCTS.length]}%: ${f && f.m === g.month ? `${f.ld ?? 0} toured ${f.yes} yes ${f.in} in ${f.out} out` : "-"}]`; }).join(" "));
   if (g.gameOver) g = { ...g, gameOver: null, cash: 5e8 };
   g = E.advanceQuarter(g, parcels, bbls, adjacency);
   g.cash = Math.max(g.cash, 1e8);

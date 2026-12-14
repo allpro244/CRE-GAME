@@ -1,279 +1,228 @@
-# Building quality redesign — plan for the owner (2026-12-14)
+# Building quality redesign — plan for the owner (2026-12-14, second pass)
 
-Owner's ask: "improve this system drastically, make it intuitive, make it have
-real causes and effects … how would it be reflected in the real world? What's
-the best way to design this system?"
+Owner's ask: make building quality drastically better, intuitive, with real
+causes and effects; say what exists, what is easy, what is hard, what is too
+complicated, what deserves simplicity and what deserves dynamics. Not married
+to the current service or capital plan.
 
-This plan covers the building score, condition, the capital plan and one-off
-works as **one system**. It absorbs `CAPEX_WORKS_PLAN.md` (bids, scope levels,
-disruption, ranges), which becomes its phase 4.
-
----
-
-## 1. How the real world does it
-
-Nobody in real estate holds a single "condition" number. Three documents run
-the business, and the game should run on the same three:
-
-1. **The property condition assessment (PCA, ASTM E2018).** Every buyer's
-   lender orders one. An engineer walks the building system by system (roof,
-   envelope, HVAC, electrical, plumbing, elevators, life safety, common
-   areas, interiors) and writes for each: **age, expected useful life,
-   remaining life, condition, and the cost to fix**, split into *immediate*,
-   *short-term* and a *10-12 year reserve table*. Useful-life tables (Fannie
-   Mae / Freddie Mac PCA guides, BOMA, RSMeans) give the lives, for example
-   roof 20-25 y, chiller 20-25 y, boiler 25-35 y, elevator controls 20-25 y,
-   facade sealants 15-20 y, masonry 50+ y, lobby finishes 10-15 y [S~].
-2. **The reserve study / capital plan.** The owner's 10-year schedule: what is
-   due when, what it costs, how much to set aside each year. Lenders require
-   replacement reserves (flats: at least $250/unit/yr, already in
-   value.ts:4291; commercial: about $0.15-0.35/sf/yr) [S~].
-3. **The broker's building class (BOMA's A/B/C).** Class is **relative to the
-   market**, not absolute. It weighs location, the space itself (floor plate,
-   ceiling height, column spacing, light), systems, finishes, amenities,
-   management and age against the competing stock. A 1985 Class A tower
-   becomes Class B when better buildings open, without anything breaking.
-
-**Real causes and effects** the game can model, all physical, no dice:
-
-| cause | effect in life |
-|---|---|
-| A component passes its useful life | It works worse (a chiller loses capacity, a roof leaks) and costs more to run and patch |
-| A roof or facade is left too long | Water damages interiors: the cost spreads to other systems |
-| An old plant meets a hot summer | Space runs warm; tenants complain; renewals suffer |
-| Facade inspection law (e.g. 5-yearly) | An unsafe facade means a sidewalk shed for months: the building looks worse and the repair is compulsory |
-| A big renovation | Triggers code upgrades (sprinklers, accessibility, energy): scope creeps by law |
-| New buildings deliver nearby | Your building slides down the class ladder (functional obsolescence) |
-| The work itself | Scaffolding, noise and shutdowns during the job: lettings slow, some tenants leave |
-| Energy rules / tenant mandates | Old inefficient buildings pay fines or lose tenants with green mandates |
-| A buyer's PCA | Every immediate and short-term need comes off the price, dollar for dollar or worse |
+Absorbs `CAPEX_WORKS_PLAN.md`. The first pass of this plan (six parts, six
+readings, weather, facade law) was cut down in this pass; the cuts and why
+are in §3.
 
 ---
 
-## 2. What the game does today, and where it falls short
+## 1. What exists today (read from the code, 2026-12-14)
 
-(Measured and read 2026-12-14; value.ts 2677-2860, dev.ts 3615-3745.)
-
-- **Overall score** = location × weight (office 70%) + building × the rest.
-  It drives the tenants who come (`scoreDraw`) and the market's rent swing for
-  buildings at that score (`scoreRentMult`).
-- **Building score** = bones 40 (spec × 40) + condition 35 (one `condIdx`)
-  + newness against the city's stock 25.
-- **Rent** also multiplies in condition (`condMultAt`) and spec
-  (`specRentMult`) **directly**, so condition and spec each reach rent along
-  two paths. Not yet measured whether that is double pricing.
-- **Condition is one number.** Every job raises it; jobs differ only in size.
-- **Service** (`svcIdx`) is seen by tenants but is not in the score.
-- **The card** shows the building score (98) and "condition 35/35" next to
-  "condition 100 of 100". No overall score, no location, no reasons.
-
-What it cannot express: *which* part of the building is tired, *why* rent is
-lower, *what happens if you wait*, or *what a job will change*.
-
----
-
-## 3. The design
-
-### 3.1 The building is made of parts (components)
-
-Each building gets six component groups. Each part has an **install month**
-and a **useful life**, and its condition is computed from its age, its
-spec and the wear the capital plan has (or has not) paid for. No new random
-numbers: everything comes from age, spec, use and money spent.
-
-| part | what it is | life (std spec) [S~] | what it moves |
-|---|---|---|---|
-| **Structure & space** ("bones") | frame, floor-to-floor height, plate, column grid, windows | permanent (100 y+) | space quality: rent, which tenants can use it |
-| **Envelope** | facade, windows' seals, roof | roof 25 y, facade 35 y | appearance; protects every other part (leaks) |
-| **Plant** | HVAC, boilers/chiller, electrical | 25 y | comfort, reliability, operating cost, energy |
-| **Vertical transport** | lifts (≥ 4 floors only) | 25 y | waiting times, tall buildings only |
-| **Common areas** | lobby, corridors, restrooms, amenities | 15 y | first impression: tenant pull |
-| **Tenant space** | fit-outs, suite by suite | 10-15 y, reset at each new lease (TI) | lets faster, affects rent per lease |
-
-Spec sets each part's life and quality ceiling: a Value roof lasts ~20 years
-and a Trophy one ~30 (matching `specWearMult` today). Age past useful life
-makes the part go off faster.
-
-**Knock-on damage, the key cause and effect:** an envelope past its life
-speeds the wear on plant, common areas and tenant space (water gets in). That
-is how deferred maintenance compounds in life, and it replaces a flat "worn"
-penalty with a chain the player can see.
-
-### 3.2 What the tenant sees: five readings, one score
-
-Tenants (and brokers) do not see components. They see readings. Each reading
-is 0-100, derived from the parts, and is labelled in plain words:
-
-| reading | made of | how a broker says it |
+| piece | what it does | where |
 |---|---|---|
-| **Location** | the lot's demand (retail: foot traffic) | "the address" |
-| **Space** | bones: plate, height, grid, light | "the floors work" |
-| **Systems** | plant + lifts: comfort, reliability | "the building works" |
-| **Presentation** | envelope look + common areas | "first impression" |
-| **Service** | management (`svcIdx`, exists) | "the landlord" |
+| **Overall score** | location (55-80% by use) + building score; drives tenant pull (`scoreDraw`) and the market's rent swing by score band | value.ts `overallScore`, bands.ts |
+| **Building score** | bones 40 (spec) + condition 35 + newness vs the city's stock 25; letter Trophy/A/B/C by fixed cutoffs | value.ts `buildingScore` |
+| **Condition** | one number `condIdx` 0-1; wears monthly by class, age and spec; capped by a ceiling that falls with age | value.ts `condWear`, `condCeiling` |
+| **Spec (bones)** | 4 tiers; sets build cost, rent, opening condition, ceiling, wear speed | value.ts `BUILD_TIERS` |
+| **Capital plan** | a dial: Defer / Fund / Reposition. Spends 1.2%/yr of value × 0/1/1.8, puts back 0/1.15/1.75 × the month's wear | types.ts `OPS_PLAN`, `CAP_PLAN_RATE` |
+| **One-off works** | lobby / systems / facade: flat $/sf, fixed condition lift, cycle 15/25/35 y; systems also cuts opex ×0.82 forever | dev.ts `PROGRAMS` |
+| **Service** | Lean / Market / Institutional; moves controllable opex; `svcIdx` drifts to its aim over ~3 years; read by renewals only | types.ts `OPS_SERVICE`, leasing.ts `renewalIntent` |
+| **Renewals** | street odds at the overall score, then × service and × condition again | leasing.ts `renewalIntent` |
+| **Buyers' deduction** | `catchUpCapex`: cost to bring a worn building back to standard comes off bids | dev.ts, propmarket.ts, offmarket.ts |
+| **Contractors** | real GCs with backlogs, bonding, markups, failure; bid on **new builds only** | contractors.ts |
+| **Gut renovation** | $/sf, building dark, only under 35% let | dev.ts |
+| **Tenant fit-outs (TI)** | per lease | proforma.ts, leasing |
+| **Street buildings** | one condition number per deed (`deedCond`), budgets on the whole book | types.ts, rivalLedger.ts |
+| **Outside shocks** | economic level events only (an industry arrives or leaves) | swans.ts |
 
-and **Standing**: how the building compares with the competing stock in
-its use and submarket (today's 25-point newness, widened to compare readings,
-not just age). Standing is what makes the class letter relative, as BOMA's is.
+**Not in the game:** weather or climate, inspection laws, building codes,
+energy rules, separate building parts, contractor bids on works, disruption
+during works, a forward schedule of what is due.
 
-**Overall score = weighted sum of the five readings + standing.** The weights
-are per use (offices care about systems and lifts; flats about presentation
-and service; industrial about space; retail about location) and are set from
-hedonic rent studies, cited, not tuned. Location keeps its large share.
-
-**The letter** (Trophy / A / B / C) is read from where the building ranks
-among its competitors, not from a fixed cutoff, so it slides as the city
-builds.
-
-### 3.3 Money follows the score, along ONE path
-
-Rule: **every rent, draw and value effect of quality goes through the overall
-score.** The direct `condMultAt` and `specRentMult` multipliers are removed or
-folded in, so nothing is priced twice. Before this lands we measure
-the double counting today (a probe holding everything else fixed). The rent
-premium per score point is calibrated to the class spreads already cited in
-value.ts (Class A over B ~25% raw, 10-20% holding location fixed).
-
-Effects by reading (all mechanisms that exist or are small additions):
-
-| reading | rent | tenant pull | renewals | opex | value |
-|---|---|---|---|---|---|
-| Space | ✓ | ✓ (which tenants fit) | | | ✓ |
-| Systems | ✓ | ✓ | ✓ (complaints) | ✓ (old plant costs more) | ✓ |
-| Presentation | ✓ | ✓✓ | | | ✓ |
-| Service | ✓ | ✓ | ✓✓ | ✓ (cost of service) | |
-| Standing | ✓ | ✓ | | | ✓ (cap rate) |
-
-Plus three money effects outside the score, each real:
-- **Buyers' PCA**: `catchUpCapex` becomes the sum of overdue and near-due
-  parts. A buyer deducts it. Selling a tired building costs you.
-- **Lenders' reserves**: a loan requires a monthly reserve sized to the
-  reserve table; the funds are yours but locked.
-- **Operating cost**: old plant costs more to run and patch, by its age, not
-  a fixed ×0.82.
-
-### 3.4 Events with real causes (no dice on the outcome)
-
-- **Weather**: an outside-world hot or cold spell (exogenous draw, allowed,
-  sized from climate data) meets each building's plant **capacity**, which
-  falls with age. A shortfall is computed, not rolled: space runs warm, the
-  Systems reading drops for the season, and renewals due then feel it.
-  (swans.ts holds outside shocks; weather may need adding.)
-- **Facade inspection**: every five years by law. An envelope past a set
-  condition fails: a sidewalk shed goes up (Presentation drops) until the
-  repair is done, and the repair is compulsory within a deadline.
-- **Code trigger**: a job above a share of the building's value requires
-  sprinklers, accessibility and energy upgrades: the bid shows it.
-- **Water damage**: an envelope past its life spreads wear (3.1).
-- **Obsolescence**: new deliveries in your submarket lower your Standing:
-  the card names the building that did it.
-
-### 3.5 The player's controls
-
-1. **The capital plan becomes the reserve study.** A 10-year table, part by
-   part: year due, cost, and what slips if you skip it. The plan level
-   (Defer / Fund / Reposition, today's OPS_PLAN) decides how much of the
-   table is paid automatically, at what scope.
-2. **Works on a part** (from `CAPEX_WORKS_PLAN.md`): pick a part, a scope
-   (Patch / Replace / Upgrade), get contractor bids (contractors.ts), choose
-   phased or fast-track, see the effect band on each reading and on rent,
-   opex and value, then start.
-3. **Upgrade the bones (rare, big):** a repositioning that re-skins, adds lifts
-   or raises the space spec one tier. Costly, long, triggers code work. The
-   only way to change spec short of a rebuild.
-4. **Service level** (exists) feeds the Service reading.
-5. **Fit-out policy:** spec suites on vacant space, or TI per lease.
-
-### 3.6 The card (intuitive by design)
-
-```
-Overall 81  · Class A (3rd of 14 offices in Midtown)
- Location     ████████░░ 84   the address
- Space        ███████░░░ 72   Trophy bones, 22k sf plates
- Systems      █████░░░░░ 55   chiller 24 of 25 yrs ⚠
- Presentation ████████░░ 80   lobby redone 2031
- Service      ███████░░░ 70   standard
- Standing     ██████░░░░ 63   2 newer towers since 2030
-
-Parts  (age / life · condition · due · cost)
- Roof        18/25  ●●●○  2038  $1.2M   [Work]
- Facade      30/35  ●●○○  2035  $4.0M   [Work]  inspection 2036
- Plant       24/25  ●○○○  now   $3.1M   [Work]  heat risk this summer
- Lifts       12/25  ●●●●  2047  $2.2M
- Lobby        4/15  ●●●●  2042  $0.9M
-```
-
-Every row explains itself and says what it moves. Hovering a work shows the
-readings it changes ("Plant: Systems 55 → 82, opex −$0.40/sf, rent +4-7%").
-One unit everywhere: readings and parts are 0-100; no "35/35".
+**What is wrong today:**
+- Condition is one number, so every job does the same thing in a different size.
+- Condition reaches rent twice (direct multiplier and through the score) and
+  renewals twice (`fCond` and through the score). Spec reaches rent twice too.
+  Not yet measured whether that is double pricing.
+- The capital plan dial and the works overlap: both "put condition back", one
+  by a judgement multiplier ([K], no source), one by a fixed lift.
+- Service is a good mechanic but invisible in the score.
+- The card shows the building score, not the overall score, and two scales
+  for condition.
 
 ---
 
-## 4. Parity, speed, saves
+## 2. The test for every piece
 
-- **Firms run the same parts and readings** (`plans.ts repositionWork`,
-  `rivals.ts repositionDeed`, street holders' `deedCond`). Street buildings
-  carry install months too; no player-only rule.
-- **Speed:** a part is an install month and a spent-wear number (two numbers,
-  six parts). Readings are computed on read and memoised by month, like
-  `buildingScoreOf`. The probe `tools/start-probe.mjs` and a 20-year
-  timing run before and after; budget: no measurable slowdown per month.
-- **Rust port:** pure functions on plain data, so it ports cleanly
-  (RUST_PORT_PLAN.md).
-- **Old saves:** each part's age is set from the building's age and its
-  `condIdx` (a worn building gets older parts), so a save opens with the same
-  overall score within a point.
+> **Simple where the player decides; dynamic where the world answers.**
+
+The player should face a few clear choices, each with a visible price and a
+visible effect. The richness belongs in how the world responds (markets,
+contractors, tenants, buyers), because that is where the engine is already
+strong and where "real cause and effect" comes from.
+
+A piece earns complexity only if (a) the player can see why it happened,
+(b) the player can do something about it, and (c) it changes a decision.
 
 ---
 
-## 5. PRs in order (small, each to main)
+## 3. Sorted: easy, hard, too complicated
 
-**Phase 1: see it (UI only, no engine change)**
-1. Score breakdown card: overall, location, building and its three parts,
-   one unit, with plain-word reasons. Fix "100/100 vs 35/35".
-2. Truthful work blurbs and due/fresh states (CAPEX_WORKS_PLAN PR 1).
+### Easy (reuses what exists; days, not weeks)
+- **Score breakdown card**: overall = location + building (bones, condition,
+  standing) and service beside it. All numbers exist. UI only.
+- **Truthful work effects**: compute each job's effect for this building.
+- **Three parts instead of one condition**: Shell (roof + facade), Plant
+  (HVAC, lifts, electrical), Interiors (lobby, common areas). They map
+  one-to-one onto today's three works, so the works menu already exists.
+  Each part is an install month plus wear; condition = their weighted mix,
+  so every reader of `condIdx` keeps working.
+- **Due dates**: each part's age against its life gives "due 2038".
+- **Buyers' deduction from parts**: `catchUpCapex` summed from overdue parts.
+- **Opex from plant age**: replace systems ×0.82-forever with plant age.
 
-**Phase 2: measure before rebuilding**
-3. Probe: does rent price condition and spec twice? (`tools/score-paths.mjs`,
-   seconds). Report to the owner, then decide 3.3.
-4. Probe: weights of each reading against rent in the city's own stock.
+### Medium (real work, high value)
+- **Contractor bids on works**: contractors.ts already bids new builds;
+  extend it to works. This is the **price variation** the owner asked for,
+  and it is real: busy markets are dear and slow, slumps are cheap.
+- **Knock-on wear**: an overdue shell makes interiors and plant wear faster
+  (water). One multiplier on wear, visible as "shell overdue: interiors
+  wearing 1.5× faster".
+- **Disruption during works**: the building's score is read lower while the
+  job runs (tenant pull and renewals already read the score).
+- **Standing names its cause**: "2 newer offices delivered in this district
+  since 2030". The stock vintage already exists.
+- **One path to rent**: measure the double count first, then route condition
+  and spec only through the score (or only directly). Risky because it moves
+  every value in the city; `pnpm baseline:check` will show how much.
 
-**Phase 3: the parts**
-5. Data: parts with install months, saves migrated; condIdx computed from
-   parts (no behaviour change yet: same number, new source).
-6. Wear per part by life and spec; knock-on water damage.
-7. Readings (Space, Systems, Presentation, Service, Standing) and the new
-   overall score; one rent path (3.3). `pnpm baseline:check` report.
-8. Opex from plant age (replaces systems ×0.82). `pnpm conserve`.
-9. PCA from parts: buyers' deduction, lenders' reserves. `pnpm conserve`,
-   `pnpm money-audit`.
+### Hard (expensive, uncertain payoff)
+- **Weather against plant**: no climate model exists. Needs a seasonal
+  weather shock, plant capacity by age, and a comfort model. **Drop.** Plant
+  age already shows up in opex, renewals and buyers' deductions.
+- **Bones upgrade** (re-skin, add lifts, raise the spec tier): touches spec,
+  which feeds cost, ceiling, wear and rent. **Later, if at all.**
+- **Every street building with parts**: thousands of deeds; memory and speed.
+  **Street keeps one number**; parts are derived from age and that number the
+  day a deed is bought. Firms' own holdings get parts (they run works).
 
-**Phase 4: control (the works plan)**
-10. Works per part, scope levels, contractor bids, phased / fast-track,
-    effect bands. `mleg` legs.
-11. Capital plan as the reserve study table.
-12. Bones upgrade (repositioning) with code triggers.
+### Too complicated for what it adds
+- **Six parts and six weighted readings**: each weight is a judgement number,
+  and the player cannot hold six bars in their head. Three parts, one score.
+- **Facade inspection law and code triggers**: real, but they are compulsory
+  chores, not decisions. **Skip** (maybe a facade inspection later as flavour).
+- **Scope levels × phased/fast-track × contractor choice at once**: too many
+  knobs on one button. Keep **bids** (pick one) and **phased by default**;
+  a "rush it" option only if it proves wanted.
+- **The capital plan dial as it is**: three abstract settings with [K] spend
+  and lift multipliers, overlapping the works. **Replace** (below).
 
-**Phase 5: events**
-13. Facade inspection and sidewalk shed.
-14. Weather against plant capacity (needs an outside-world weather shock).
-15. Obsolescence named on the card.
+---
 
-## 6. How we will know it works
+## 4. The design
 
-- Each PR: targeted test plus the ~35 s CI smoke.
-- `pnpm conserve` / `pnpm money-audit` on every money PR (8, 9, 10).
-- `pnpm mechanism --check`: no new coins; every life and cost sourced.
-- `pnpm baseline:check` on 7: rents, vacancy and values move only where
-  intended, and each move is explained.
-- `tools/firm-variety.mjs`: firms differ in how they keep buildings
-  (a value fund defers; a core fund funds), each by its own reasoning.
-- A playtest question list for the owner: can you tell, from the card alone,
-  why a building lets slowly and what to do about it?
+### 4.1 The score: one number, explained
+```
+Overall 81 · Class A
+  Location   84   the address (70% of an office's score)
+  Building   74   Trophy bones 38/40 · condition 22/35 · standing 14/25
+  Service    Market, tenants rate it 70
+```
+Same formula as today. Location and building are shown with their weights,
+one scale (0-100 per line, points out of the part's share), no "100/100 vs
+35/35". The letter stays on the score.
 
-## 7. Decisions for the owner
+### 4.2 Condition: three parts the player can see
+| part | life (std spec) [S~] | what it moves | today's work |
+|---|---|---|---|
+| **Shell** (roof, facade) | 30 y | look; protects the rest | Facade |
+| **Plant** (HVAC, lifts, electrical) | 25 y | comfort → renewals; opex | Systems |
+| **Interiors** (lobby, common areas) | 15 y | first impression → tenant pull | Lobby |
 
-1. Six parts, or fewer (merge lifts into plant; tenant space later)?
-2. One rent path through the score (3.3): approve the measurement first?
-3. Facade inspection law and code triggers: in, or too much detail?
-4. Weather against plant: in phase 5, or drop?
+Lives scale with spec (Value shorter, Trophy longer, as `specWearMult` does
+now). Lives from Fannie Mae / Freddie Mac PCA useful-life tables and BOMA
+[S~]. Condition = the three parts' weighted mix (weights per use, sourced
+where possible), so the rest of the engine still reads one `condIdx`.
+
+### 4.3 Upkeep replaces the capital plan dial
+Two settings, one meaning each:
+- **Maintain** (default): routine upkeep, priced as today's Fund at
+  `CAP_PLAN_RATE` (sourced). Parts age at their normal rate.
+- **Defer**: no upkeep; parts age faster; cash today. For a flip or a
+  building you will knock down.
+
+**Reposition is removed**: putting quality back is what works are for, and
+works now have bids, due dates and visible effects. One way to do each thing.
+
+Optional: **Auto-replace when due** (on by default for a hands-off player):
+the part is replaced at the low bid the month it falls due.
+
+### 4.4 Works: replace a part
+Pick a part → bids come back next month (contractor, price, months, how busy
+they are) → pick one → the job runs, the score reads lower while it does →
+the part is new. The card shows, before you start, the effect on the score,
+on rent ("+6% to +10%", the range is the market's drift over the job's
+months and the contractor's months), on opex and on what a buyer would pay.
+The cost range is the bids. No dice.
+
+### 4.5 Service: keep it, make it seen
+It is already a clean decision with a real effect (renewals) and a real cost
+(opex). Changes: show it in the score card; show "tenants rate it 70, moving
+to 90 by 2034"; source its numbers if a source exists ([K] today).
+
+### 4.6 The 10-year schedule (what the capital plan becomes on screen)
+A table: each part, due year, likely cost at today's prices, and what
+skipping does. Total by year. This is the reserve study, and it is computed
+from the parts; no new numbers.
+
+---
+
+## 5. What the player manages, in the end
+1. **One setting per building**: Maintain or Defer (and Service level).
+2. **One action**: replace a part, when the card says it is due or when the
+   market makes it pay.
+3. **One reading**: the score card says what the building is, why, and what
+   each fix would change.
+
+Everything else (contractor prices, knock-on wear, competitors delivering,
+buyers' deductions, tenants renewing) is the world answering.
+
+---
+
+## 6. PRs in order (small, each to main)
+
+**Phase 1: see it (UI only)**
+1. Score card: overall, location, building parts, service; one scale.
+2. Truthful work effects and due/fresh states on today's three works.
+
+**Phase 2: measure**
+3. Probe: is condition / spec priced twice in rent and renewals? Report, then
+   decide the one-path change.
+
+**Phase 3: three parts**
+4. Parts data (install month, wear) on owned holdings; `condIdx` computed
+   from them; saves migrated so the score is unchanged within a point.
+5. Lives by spec; due dates; buyers' deduction from parts. `pnpm conserve`.
+6. Opex from plant age (removes ×0.82 forever). `pnpm conserve`.
+7. Upkeep: Maintain / Defer; Reposition removed; firms moved to the same.
+8. Knock-on wear from an overdue shell.
+
+**Phase 4: works with bids**
+9. Contractor bids on works (contractors.ts), `mleg` legs, `pnpm money-audit`.
+10. Disruption while a job runs; effect range on the card.
+11. 10-year schedule table; optional auto-replace.
+
+**Phase 5: polish**
+12. Standing names the buildings that lowered it.
+13. One rent path (if phase 2 says so); `pnpm baseline:check`, explained.
+
+## 7. How we will know it works
+- Targeted test per PR plus the ~35 s CI smoke.
+- `pnpm conserve` and `pnpm money-audit` on 5, 6, 9.
+- `pnpm mechanism --check`: the [K] capital-plan multipliers go away, so the
+  count should fall; lives and costs sourced.
+- `tools/firm-variety.mjs`: firms keep buildings differently for their own
+  reasons (a flipper defers, a long holder maintains).
+- Playtest question: from the card alone, can you say why a building lets
+  slowly and what to do about it?
+
+## 8. Decisions for the owner
+1. Three parts (Shell / Plant / Interiors)? 
+2. Remove Reposition; keep Maintain / Defer, plus auto-replace?
+3. Weather, facade law, code triggers and bones upgrades dropped for now?
+4. Measure the double count before touching how rent reads quality?

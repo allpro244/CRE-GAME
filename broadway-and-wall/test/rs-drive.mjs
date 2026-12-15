@@ -136,6 +136,7 @@ for (const seed of SEEDS) {
   const tsMs = performance.now() - t;
   // ...and driven by Rust wherever a step is ported
   rs.parcels_load(PARCELS_TEXT);
+  rs.adjacency_load(JSON.stringify(adjacency ?? null)); // the lot adjacency a firm's scheme assembles on (state::ADJACENCY)
   E.monthStepHook.on = drive;
   g = start();
   t = performance.now();

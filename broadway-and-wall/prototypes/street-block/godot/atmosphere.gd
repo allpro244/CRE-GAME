@@ -30,7 +30,8 @@
 #   2 high    + SSR (glass and water reflect the city), SSIL, SDFGI, soft (PCSS) sun
 #             shadows to 1600 m
 #
-# Shared with other shaders: global uniforms city_wet (0..1),
+# Shared with other shaders: global uniforms city_season (0 spring green, 0.25 summer,
+# 0.6 autumn colour, 0.75 falling, 1 bare winter), city_wet (0..1),
 # city_snow (0..1) — a wall, ground or roof shader may read them with
 # `global uniform float city_wet;`.
 extends Node3D
@@ -64,6 +65,8 @@ var clouds: Decal               # cloud shadows drifting over the city
 var _cloud_noise: FastNoiseLite
 var _cloud_drift := Vector2.ZERO
 var water_mats: Array = []
+var leaf_mats: Array = []          # the tree prop's leaves: tinted by the season
+var leaf_nodes: Array = []         # [multimesh, leafy mesh, bare mesh]: the bare one when out of leaf
 var rain: GPUParticles3D
 
 # Elevation-keyed palette (degrees of sun elevation -> colours). Linear HDR-ish values.
@@ -95,7 +98,7 @@ func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
 	env = p_env
 	if not Engine.has_meta("city_globals"):
 		Engine.set_meta("city_globals", true)
-		for gname in ["city_wet", "city_snow"]:
+		for gname in ["city_wet", "city_snow", "city_season"]:
 			RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 	sky_mat = ShaderMaterial.new()
 	sky_mat.shader = load("res://sky.gdshader")
@@ -349,6 +352,7 @@ func _update() -> void:
 
 	RenderingServer.global_shader_parameter_set("city_wet", _wet)
 	RenderingServer.global_shader_parameter_set("city_snow", _snow)
+	_season_look()
 	_dev_off()
 	_cloud_shadow_look(dull)
 	for m in water_mats:
@@ -424,6 +428,7 @@ func _take_water() -> void:
 	if world.has_method("water_materials"):
 		water_mats = world.water_materials()
 	_shore_field()
+	_take_leaves()
 	_make_cloud_shadows()
 	if probe == null:
 		probe = ReflectionProbe.new()
@@ -575,6 +580,58 @@ func _cloud_shadow_step(delta: float) -> void:
 		_cloud_noise.offset -= Vector3(_cloud_drift.x * px, -_cloud_drift.y * px, 0.0)
 		_cloud_drift = Vector2.ZERO
 		clouds.position = Vector3(0, clouds.position.y, 0)
+
+
+# Seasons on the trees, by month (the old renderer's calendar, RealCity.applyMonth):
+# spring green, deep summer green, turning in October, bare December to March.
+const LEAF_SEASON := [1.0, 1.0, 0.95, 0.1, 0.0, 0.2, 0.25, 0.3, 0.45, 0.6, 0.78, 0.95]
+const LEAF_TURN := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05, 0.3, 0.85, 0.9, 0.2]
+const LEAF_BARE := [1.0, 1.0, 0.85, 0.4, 0.02, 0.0, 0.0, 0.0, 0.0, 0.1, 0.6, 0.95]
+func _take_leaves() -> void:
+	leaf_mats = []
+	var meshes: Array = world.get("prop_meshes").get("tree", []) if world.get("prop_meshes") != null else []
+	for part in meshes:
+		var m: Mesh = part[0]
+		for si in m.get_surface_count():
+			var mat := m.surface_get_material(si)
+			if mat is StandardMaterial3D and mat.resource_name.contains("leaves"):
+				leaf_mats.append(mat)
+	# a bare copy of each tree mesh (every surface but the leaves), swapped in out of leaf
+	leaf_nodes = []
+	var bare_of := {}
+	for part in meshes:
+		var m: Mesh = part[0]
+		if not (m is ArrayMesh):
+			continue
+		var bare := ArrayMesh.new()
+		for si in m.get_surface_count():
+			if m.surface_get_material(si) in leaf_mats:
+				continue
+			bare.add_surface_from_arrays(m.surface_get_primitive_type(si), m.surface_get_arrays(si))
+			bare.surface_set_material(bare.get_surface_count() - 1, m.surface_get_material(si))
+		if bare.get_surface_count() < m.get_surface_count():
+			bare_of[m] = bare
+	for mmi in world.get("props") if world.get("props") != null else []:
+		if mmi is MultiMeshInstance3D and mmi.multimesh and bare_of.has(mmi.multimesh.mesh):
+			leaf_nodes.append([mmi.multimesh, mmi.multimesh.mesh, bare_of[mmi.multimesh.mesh]])
+
+func _season_look() -> void:
+	var i := month - 1
+	RenderingServer.global_shader_parameter_set("city_season", LEAF_SEASON[i])
+	var turn: float = LEAF_TURN[i]
+	var bare: float = LEAF_BARE[i]
+	# fresh spring green is lighter and yellower; autumn goes orange and red
+	var tint := Color(1.0, 1.0, 1.0)
+	if month in [4, 5]:
+		tint = Color(1.08, 1.12, 0.85)
+	tint = tint.lerp(Color(1.9, 0.95, 0.35), turn)
+	for mat in leaf_mats:
+		mat.albedo_color = tint
+	# out of leaf: the trees wear a copy of their mesh without the leaves; branches stand bare
+	for e in leaf_nodes:
+		var want: Mesh = e[2] if bare >= 0.5 else e[1]
+		if e[0].mesh != want:
+			e[0].mesh = want
 
 
 func _make_rain() -> void:

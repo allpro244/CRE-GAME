@@ -125,6 +125,9 @@ func _on_ipc(msg: String) -> void:
 			# the game's month and weather (step 4, light): atmosphere.gd
 			if atmo:
 				atmo.set_sky(m)
+		"graphics":
+			# the game's Graphics setting (step 4, light): city.gd apply_graphics
+			apply_graphics(str(m.get("q", "")))
 		"vacancy":
 			# the game's empty shop units, building by building (step 2: world.set_shop_vacancy)
 			vacancy_items = m.get("items", [])
@@ -400,6 +403,8 @@ func _one_shot(out: String) -> void:
 				if v.size() > 4: pitch_off = float(v[4])
 			"--tier":
 				apply_tier(int(kv[1]))
+			"--graphics":
+				apply_graphics(kv[1])   # step 4: low|medium|high|max|extreme|ultra, as the game's setting
 			"--frames":
 				frames = int(kv[1])
 			"--eye":

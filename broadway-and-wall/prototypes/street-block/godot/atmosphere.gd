@@ -438,7 +438,15 @@ func _update() -> void:
 	_dev_off()
 	_dev_tonemap()
 	_cloud_shadow_look(dull)
+	# ice: New York's ponds skin over in December and freeze through in January and
+	# February (a judgement from the city's mean temperatures, ~0-2 C in Jan-Feb); lying
+	# snow means a cold spell, so it thickens the ice. The harbour's shelf ice needs the top
+	# of this range (water.gdshader).
+	var ice_m: float = {12: 0.45, 1: 1.0, 2: 0.9, 3: 0.15}.get(month, 0.0)
+	var ice := clampf(ice_m + 0.3 * _snow, 0.0, 1.0) if ice_m > 0.0 else 0.0
 	for m in water_mats:
+		m.set_shader_parameter("ice", ice)
+		m.set_shader_parameter("ice_snow", _snow if ice > 0.3 else 0.0)
 		m.set_shader_parameter("chop", 0.9 if weather == "rain" else (0.35 if weather == "fog" else 0.55))
 		# low tier has no TAA: a little rougher, or the far waves alias into glitter
 		m.set_shader_parameter("rough", (0.12 if weather == "rain" else 0.035) + (0.05 if tier == 0 else 0.0))

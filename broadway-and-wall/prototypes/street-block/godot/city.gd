@@ -323,6 +323,37 @@ func apply_tier(t: int) -> void:
 	frame_ms.clear()
 
 
+# --- step 4 (light): the game's Graphics setting (Settings, six steps; store.ts
+# GraphicsQuality) onto the three looks above plus pixel density and texture filtering.
+# The tips in MiscPages.tsx say what each promises; this keeps those promises:
+#   low      tier 0, no sun shadows, 0.75 pixel density, no falling rain or snow
+#   medium   tier 1, softer shadows (smaller atlas), 0.85 pixel density
+#   high     tier 1, native pixels
+#   max      tier 2 (soft contact shadows, GI, light shafts), native pixels
+#   extreme  tier 2, drawn at 1.5x and scaled down, 16x texture filtering
+#   ultra    tier 2, drawn at 2x and scaled down, 16x texture filtering
+const GRAPHICS := {
+	"low": [0, 0.75, 2048], "medium": [1, 0.85, 2048], "high": [1, 1.0, 4096],
+	"max": [2, 1.0, 8192], "extreme": [2, 1.5, 8192], "ultra": [2, 2.0, 8192],
+}
+var graphics := ""
+func apply_graphics(q: String) -> void:
+	if not GRAPHICS.has(q):
+		return
+	graphics = q
+	var g: Array = GRAPHICS[q]
+	apply_tier(int(g[0]))
+	var vp := get_viewport()
+	vp.scaling_3d_scale = float(g[1])
+	# above 1x the picture is supersampled: FSR off, plain bilinear down to the screen
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if float(g[1]) > 1.0 else Viewport.ANISOTROPY_4X
+	RenderingServer.directional_shadow_atlas_set_size(int(g[2]), true)
+	if atmo and atmo.sun:
+		atmo.sun.shadow_enabled = q != "low"
+# --- end step 4
+
+
 # ------------------------------------------------------------------ camera
 
 func _cam_height() -> float:

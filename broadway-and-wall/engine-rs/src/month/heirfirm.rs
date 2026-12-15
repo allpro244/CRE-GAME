@@ -40,6 +40,8 @@ pub fn firm_ceiling(s: &mut GameState) -> f64 {
     max(T::FIRM_CEILING_MIN, min(T::FIRM_CEILING_MAX, round(base * grow)))
 }
 fn living(s: &GameState) -> f64 { s.rivals.iter().filter(|r| r.failedM.is_none() && r.retiredM.is_none()).count() as f64 }
+/// rivals.ts firmSeats: seats open on the street for a new firm (firmCeiling less the firms living).
+pub fn firm_seats(s: &mut GameState) -> f64 { firm_ceiling(s) - living(s) }
 /// rivals.ts investorSeats: seats open for an investor firm (the CBP count, the ceiling, the street's seats).
 pub fn investor_seats(s: &mut GameState) -> f64 {
     let (mut builders, mut investors) = (0.0, 0.0);
@@ -50,8 +52,7 @@ pub fn investor_seats(s: &mut GameState) -> f64 {
     }
     let pop = s.econ.population.map_or(0.0, |v| v.0);
     let cap = min(cbp_firms(pop, builders), firm_ceiling(s) - builders);
-    let seats = firm_ceiling(s) - living(s);
-    min(cap - investors, seats)
+    min(cap - investors, firm_seats(s))
 }
 
 /// streetLoans.ts assumeStreetNotes: the firm assumes the holder's notes on these deeds; the register forgets them;

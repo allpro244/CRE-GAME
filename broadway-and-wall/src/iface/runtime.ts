@@ -256,8 +256,10 @@ export function shown(v: unknown): string {
  * hypot agree). Rust's math is Node's V8's, bit for bit (fmath; test/rs-math.mjs), so in a browser a number computed
  * through them can differ in its last bits. That is the browser, not the port: counted as `ulp`, apart from `differ`.
  */
+// Only in a browser: in Node (every CI and harness proof) Rust's numbers are V8's, and any difference is a difference.
+const BROWSER_MATH = typeof window !== "undefined" && !(globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node;
 function nearUlp(a: number, b: number): boolean {
-  if (!Number.isFinite(a) || !Number.isFinite(b) || Math.sign(a) !== Math.sign(b)) return false;
+  if (!BROWSER_MATH || !Number.isFinite(a) || !Number.isFinite(b) || Math.sign(a) !== Math.sign(b)) return false;
   const f = new Float64Array([a, b]), i = new BigInt64Array(f.buffer);
   const d = i[0] - i[1];
   return (d < 0n ? -d : d) <= 4n;

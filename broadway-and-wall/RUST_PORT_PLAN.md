@@ -3508,6 +3508,20 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   kernels measured in `tools/lang-bench/`), now native to the language.
 - No garbage collector: the ~10% of a month it takes today goes.
 
+#### The TypeScript game's numbers already differ by browser (listings, 2026-12-15; decided by the chief)
+
+The browser's V8 does not compute `Math.exp`, `log`, `pow`, `sin`, `cos`, `atan`, `cbrt`, `expm1`, `log1p` and
+`log10` as Node's does. Measured on 20,000 inputs, Chromium 158 against Node 22's V8 12.4: exp differs on 1,924,
+pow on 1,934, sin on 698 and log on 182, each in its last bits; sqrt and hypot agree. So the TypeScript game already
+gives slightly different numbers in different browsers and browser versions, and a saved game does not replay
+the same on two machines. The Rust engine uses its own math (fmath, ported from Node's V8: test/rs-math.mjs) and
+gives the same numbers on every machine.
+
+Decision: accept it. Do not port fdlibm to TypeScript, because the TypeScript engine does not outlive the port.
+Every CI and Node proof stays exact, bit for bit against Node's V8, with no tolerance. The one exception is the
+interface switch's shadow **in a browser**: a number within 4 ulp of TypeScript's is counted apart, per function,
+as "the browser's Math" (`ulp` in the report), and never as the same.
+
 #### The interface switch (listings, approved by the chief 2026-12-15)
 
 The screens' calls into the engine (rs-interface's list) answered by Rust's action entry, behind

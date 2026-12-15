@@ -117,6 +117,11 @@ fn occ_of(rec: &ParcelRecord, h: &Holding) -> f64 {
 
 /// portfolio.ts portfolioQuote: the sum of the parts and what the bundle is indicated at (the terms' labels aside).
 pub fn portfolio_quote(s: &mut GameState, p: &P, bbls: &[String]) -> (f64, f64) {
+    let (sum, indicative, _) = portfolio_quote_depth(s, p, bbls);
+    (sum, indicative)
+}
+/// portfolio.ts portfolioQuote with its `depth`: (sumOfParts, indicative, how many firms in town can fund it).
+pub fn portfolio_quote_depth(s: &mut GameState, p: &P, bbls: &[String]) -> (f64, f64, usize) {
     let mut snap = lots::TownSnap::new(s, p);
     let rows: Vec<(String, Holding, ParcelRecord)> = bbls.iter().filter_map(|b| {
         let h = s.holdings.get(b)?.clone();
@@ -126,7 +131,7 @@ pub fn portfolio_quote(s: &mut GameState, p: &P, bbls: &[String]) -> (f64, f64) 
     let mut dv = super::streetmonth::DeskViews::new(p);
     let vals: Vec<f64> = rows.iter().map(|(_, h, rec)| super::credit::owned_holding_value_from_rec(s, &mut dv, rec, h)).collect();
     let sum = round(vals.iter().fold(0.0, |a, v| a + v));
-    if rows.is_empty() || sum <= 0.0 { return (0.0, 0.0); }
+    if rows.is_empty() || sum <= 0.0 { return (0.0, 0.0, 0); }
     let mut why: Vec<f64> = Vec::new();
     let n = rows.len() as f64;
     let scale = min(0.035, 0.006 * crate::fmath::log2(max(2.0, n)) + min(0.018, sum / 4e9));
@@ -175,7 +180,7 @@ pub fn portfolio_quote(s: &mut GameState, p: &P, bbls: &[String]) -> (f64, f64) 
     }
     if sum / max(1.0, book) > 0.75 && rows.len() >= 3 { why.push(-0.02); }
     let total = max(-0.40, sum_why(&why));
-    (sum, round(sum * (1.0 + total)))
+    (sum, round(sum * (1.0 + total)), depth)
 }
 
 /// One firm's bid for a whole book (propmarket.ts PackageBid): its index, its own number and its bid.
@@ -242,7 +247,7 @@ pub fn package_bids(s: &GameState, p: &P, bbls: &[String], seller_id: Option<&st
 fn bidder_limit(s: &mut GameState) -> f64 { js_num(&to_fixed(1.0 + rrange(s, 0.04, 0.16), 3)) }
 
 /// vehicles.ts purseOf(...) === "fund" (portfolio.ts onFundBook).
-fn on_fund_book(s: &GameState, bbl: &str) -> bool { s.holdings.get(bbl).is_some_and(|h| matches!(super::sale::vehicle_of(s, h), Some(super::sale::Vehicle::Fund))) }
+pub(crate) fn on_fund_book(s: &GameState, bbl: &str) -> bool { s.holdings.get(bbl).is_some_and(|h| matches!(super::sale::vehicle_of(s, h), Some(super::sale::Vehicle::Fund))) }
 
 /// portfolio.ts tickPortfolio.
 pub fn tick_portfolio(s: &mut GameState, p: &P) {

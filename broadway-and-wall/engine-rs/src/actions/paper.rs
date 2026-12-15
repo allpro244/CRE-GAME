@@ -20,15 +20,9 @@ use super::Outcome;
 type Parcels = JsMap<ParcelRecord>;
 
 /// The paper's arms; None for a name it does not know.
-pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
+pub fn run(name: &str, s: &mut GameState, _args: &[Value]) -> Option<Outcome> {
     match name {
         "writePaper" => Some(Outcome { ret: Some(crate::month::lots::with_parcels(|p| write_paper(s, p))), ..Default::default() }),
-        // (story, month): the story is the argument (the interface holds the paper)
-        "storyRank" => {
-            let st = super::arg(args, 0);
-            let f = |k: &str| st.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
-            Some(Outcome { ret: Some(n(story_rank(f("score"), f("m"), super::num(args, 1)))), ..Default::default() })
-        }
         _ => None,
     }
 }
@@ -981,8 +975,6 @@ fn tenant_stories(g: &GameState, p: &Parcels) -> Vec<Story> {
 
 // ------------------------------------------------------------------- the lot
 
-/// stories.ts storyRank: surprise, plus a bonus for being fresh that fades over about a year and a half.
-pub fn story_rank(score: f64, m: f64, month: f64) -> f64 { score + 3.0 * fmath::exp(-max(0.0, month - m) / 18.0) }
 
 /// stories.ts writePaper.
 pub fn write_paper(g: &GameState, p: &Parcels) -> Value {

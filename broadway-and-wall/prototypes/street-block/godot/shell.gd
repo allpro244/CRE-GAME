@@ -21,6 +21,7 @@ var last_hover := ""
 var fly_from := {}
 var fly_to := {}
 var fly_t := 1.0
+var fly_dur := 0.9
 var status: Label
 var world: Node3D
 var dyn_items: Array = []
@@ -153,6 +154,16 @@ func _on_ipc(msg: String) -> void:
 				status.text = ""
 		"clear":
 			_clear_city()
+		"pause":
+			# a page over the city, or the clock running: the streets' life stops and the frames
+			# slow to what changes need (the old map's rule); off again when the city is back
+			paused = bool(m.get("on", false))
+			_apply_pause()
+		"photo":
+			# photo frame: Godot's own captions go with the game's chrome
+			photo = bool(m.get("on", false))
+			captions_off = photo
+			status.visible = not photo
 		"watch":
 			# the lots the page pins chips to (Badges, the callout, EventPops): their places on
 			# screen come back as {t:"proj"} whenever the camera moves
@@ -176,7 +187,10 @@ func _on_ipc(msg: String) -> void:
 			# --- end buildings
 		"fly":
 			set_walking(false)
-			_fly(str(m.get("bbl", "")))
+			_fly(str(m.get("bbl", "")), float(m.get("off", 0.0)))
+		"fit":
+			set_walking(false)
+			_fit(m.get("bbls", []), float(m.get("off", 0.0)))
 		"walk":
 			set_walking(bool(m.get("on", not walking)))
 		"lens":
@@ -311,9 +325,23 @@ func _project(delta: float) -> void:
 	_send({"t": "proj", "pts": pts, "d": snappedf(cam.global_position.distance_to(focus), 0.1), "walk": walking})
 
 
+var paused := false
+var photo := false
+var fps_t := 0.0
+func _apply_pause() -> void:
+	if life:
+		life.process_mode = Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
+	Engine.max_fps = 12 if paused else 0
+
+
 func _process(delta: float) -> void:
 	if ws_server: _ws_poll()     # DEV BRIDGE
 	_project(delta)
+	# the frame rate for the game's FPS readout, once a second
+	var now := Time.get_ticks_msec() / 1000.0      # (wall time: a slow frame's delta is capped)
+	if now - fps_t >= 1.0:
+		fps_t = now
+		_send({"t": "fps", "v": Engine.get_frames_per_second()})
 	var p := DisplayServer.mouse_get_position()
 	if drag_l or drag_r:
 		var rel := Vector2(p - last_os)
@@ -340,23 +368,55 @@ func _walk_changed(on: bool) -> void:
 	_send({"t": "walk", "on": on})
 
 
-func _fly(bbl: String) -> void:
+func _fly(bbl: String, off := 0.0) -> void:
 	var parts: Array = by_bbl.get(bbl, [])
 	if parts.is_empty():
+		var a := _anchor(bbl)       # an empty lot: its middle
+		if a != Vector3.INF:
+			_fly_to(Vector3(a.x, 0, a.z), 140.0, off, 0.9)
 		return
 	var box: AABB = B[parts[0]]["aabb"]
 	for j in parts:
 		box = box.merge(B[j]["aabb"])
 	var c := box.get_center()
+	_fly_to(Vector3(c.x, 0, c.z), clamp(max(box.size.y, box.size.x) * 3.0, 90.0, 600.0), off, 0.9)
+
+
+# the whole book in frame ("show book on map"): every lot's anchor inside, the panel's room kept
+func _fit(bbls: Array, off := 0.0) -> void:
+	var lo := Vector3.INF; var hi := -Vector3.INF
+	for b in bbls:
+		var a := _anchor(str(b))
+		if a == Vector3.INF:
+			continue
+		lo = Vector3(minf(lo.x, a.x), 0, minf(lo.z, a.z)); hi = Vector3(maxf(hi.x, a.x), 0, maxf(hi.z, a.z))
+	if lo == Vector3.INF:
+		return
+	var c := (lo + hi) * 0.5
+	var span := maxf(hi.x - lo.x, hi.z - lo.z) + 120.0
+	var vfov := deg_to_rad(cam.fov)
+	_fly_to(c, clampf(span * 0.75 / tan(vfov * 0.5), 250.0, 4500.0), off, 1.4)
+
+
+# a flight to focus c at distance d; off (a fraction of the window's width) moves where c lands
+# on screen to the right, leaving the panels' side of the window to them
+func _fly_to(c: Vector3, d: float, off: float, secs: float) -> void:
+	if off != 0.0:
+		var vs := get_viewport().get_visible_rect().size
+		var hfov := 2.0 * atan(tan(deg_to_rad(cam.fov) * 0.5) * vs.x / maxf(1.0, vs.y))
+		var w := 2.0 * d * tan(hfov * 0.5)            # the view's width at the focus
+		var right := Vector3(cos(yaw), 0, -sin(yaw))
+		c -= right * off * w
 	fly_from = {"focus": focus, "dist": dist}
-	fly_to = {"focus": Vector3(c.x, 0, c.z), "dist": clamp(max(box.size.y, box.size.x) * 3.0, 90.0, 600.0)}
+	fly_to = {"focus": c, "dist": d}
+	fly_dur = secs
 	fly_t = 0.0
 
 
 func _fly_step(delta: float) -> void:
 	if fly_t >= 1.0:
 		return
-	fly_t = min(1.0, fly_t + delta / 0.9)
+	fly_t = min(1.0, fly_t + delta / fly_dur)
 	var u := smoothstep(0.0, 1.0, fly_t)
 	focus = fly_from["focus"].lerp(fly_to["focus"], u)
 	dist = exp(lerp(log(float(fly_from["dist"])), log(float(fly_to["dist"])), u))
@@ -485,8 +545,12 @@ func _apply_city(payload: Dictionary) -> void:
 			var c := Vector2.ZERO
 			for q in best["ring"]: c += Vector2(q[0], q[1])
 			c /= best["ring"].size()
-			focus = Vector3(c.x, 0, -c.y)
-			dist = 700.0
+			# the opening shot (the old map's 5.5 s fly-in): the whole town from high, then down
+			# over its most valuable building
+			var ext: Array = C.get("source", {}).get("extent", [-800, -800, 800, 800])
+			focus = Vector3((float(ext[0]) + float(ext[2])) * 0.5, 0, -(float(ext[1]) + float(ext[3])) * 0.5)
+			dist = clampf(maxf(float(ext[2]) - float(ext[0]), float(ext[3]) - float(ext[1])) * 1.4, 1200.0, 6000.0)
+			_fly_to(Vector3(c.x, 0, -c.y), 700.0, 0.0, 5.5)
 	_select(-1)
 	marks.set_parcels(C["parcels"])   # --- buildings: lot outlines
 	_lot_cache = {}
@@ -524,6 +588,7 @@ func _clear_city() -> void:
 func _attach_life(payload: Dictionary) -> void:
 	life = preload("res://life.gd").new()
 	world.add_child(life)
+	_apply_pause.call_deferred()
 	life.build(payload)
 	life.set_signs(sign_items)
 	if not market.is_empty(): life.set_market(market)

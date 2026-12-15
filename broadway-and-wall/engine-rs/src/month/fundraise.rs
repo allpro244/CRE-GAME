@@ -64,14 +64,14 @@ fn scale_mult(s: &GameState) -> f64 {
     super::investors::scale_at(rep.and_then(|r| r.sizeRank).map(|v| v.0), rep.map_or(0.0, |r| r.of.0))
 }
 /// investors.ts openSources(s, playerTerms(s).band, ffAvailable(s)), reach at the player's scale.
-fn player_sources(s: &mut GameState) -> Vec<(&'static str, f64)> {
+pub(crate) fn player_sources(s: &mut GameState) -> Vec<(&'static str, f64)> {
     let band = player_band(s);
     let ff = ff_available(s);
     let reach = scale_mult(s);
     super::investors::open_sources(s, band, ff, reach)
 }
 /// fund.ts fundSizeNow(...).size: what the open sources would commit today, the co-invest on top, to $100K.
-fn fund_size_now(s: &mut GameState) -> f64 {
+pub(crate) fn fund_size_now(s: &mut GameState) -> f64 {
     let open = player_sources(s).iter().fold(0.0, |a, x| a + x.1);
     (open / (1.0 - FUND_GP_COINVEST) / 100_000.0).floor() * 100_000.0
 }

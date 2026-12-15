@@ -122,13 +122,6 @@ function prepPaper(x) {
 }
 
 export default {
-  // (story, month) on the paper's own stories, at this month, a year on and before the story's month
-  storyRank: {
-    read: true, noWhy: true, copies: 2,
-    ts: (s, [st, m]) => E.storyRank(st, m),
-    cases: (s) => E.writePaper(s, parcels).stories.slice(0, 12).flatMap((st) => [[st, s.month], [st, s.month + 12], [st, st.m - 3]]),
-    prep: prepPaper,
-  },
   writePaper: {
     read: true, noWhy: true, copies: 6,
     ts: (s) => E.writePaper(s, parcels),

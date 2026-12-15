@@ -142,6 +142,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             });
             ret(v)
         }
+        // read only: the docket (sim.ts attentionItems)
+        "attentionItems" => { let v = with_town(s, super::attention::attention_items); ret(v) }
         "buyRateCap" => buy_rate_cap(s, &text(args, 0)),
         "placeMezz" => place_mezz(s, &text(args, 0)),
         // read only: the quote the mezz panel shows

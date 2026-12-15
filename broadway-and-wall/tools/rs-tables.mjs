@@ -404,6 +404,15 @@ const TABLES = [
   ["FIRM_CEILING_MAX", E.FIRM_CEILING_MAX],
   ["PRODUCT_ROWS", E.PRODUCTS.map((p) => [p.id, p.lender, !!p.floating, p.termM, p.ioM, p.amortYears, p.maxLTV, p.minDSCR, p.debtYield,
     p.minLoan ?? 0, p.maxLoan ?? 0, !!p.window, !!p.bridge, !!p.mezz, p.minCondition ?? "", (p.classes ?? []).join(",")])],
+  // debt.ts productById over PRODUCTS then INTERNAL_PRODUCTS (else PRODUCTS[0]): id, lender, ltvMaintenance
+  ["LOAN_PRODUCT_ROWS", [...E.PRODUCTS, ...E.INTERNAL_PRODUCTS].map((p) => [p.id, p.lender, !!p.ltvMaintenance])],
+  // debt.ts PRODUCTS' closing terms: id, recourse, prepay, prepayM, kicker (-1 none)
+  ["PRODUCT_TERMS", E.PRODUCTS.map((p) => [p.id, !!p.recourse, p.prepay, p.prepayM ?? 0, p.kicker ?? -1])],
+  // cityscale.ts sizeAreaScale by declared size (read through debt.ts holdMaxOf on a $1B sheet), and the standard island's lot count
+  ["SIZE_AREA_SCALE", Object.fromEntries(["hamlet", "town", "city", "metro", "giant"].map((k) => [k, E.holdMaxOf({ citySize: k, econ: { cpi: 1 } }, { maxLoan: 1e9 }) / 1e9]))],
+  ["STANDARD_LOTS", Math.round(2000 / (E.holdMaxOf({ citySize: "none", cityLots: 2000, econ: { cpi: 1 } }, { maxLoan: 1e9 }) / 1e9))],
+  // value.ts BUILD_TIERS: key, spec
+  ["BUILD_TIERS", E.BUILD_TIERS.map((t) => [t.key, t.spec])],
   ["NATIONAL_PROPERTY_VOL", E.DEBT_K.NATIONAL_PROPERTY_VOL],
   ["RISK_PRIOR_YEARS", E.DEBT_K.PRIOR_YEARS],
   ["RECOVERY", E.DEBT_K.RECOVERY],

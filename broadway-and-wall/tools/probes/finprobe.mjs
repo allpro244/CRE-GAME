@@ -24,9 +24,9 @@ for (let m = 1; m <= YEARS * 12; m++) {
   if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
   for (const n of g.news) { if (n.q !== g.month) continue; for (const k in pats) if (pats[k].test(n.text)) tot[k]++; }
   for (const a of g.privateAsks ?? []) { const v = Number(String(a.id).slice(1)); if (v > lastAsk) { asks++; lastAsk = v; } }
-  if (g.auction && g.auction.m === g.month + 1) for (const l of g.auction.lots) { lots++; outcomes[l.kind] = (outcomes[l.kind] ?? 0) + 1; }
+  for (const n of g.news) if (n.q === g.month && /credit bid/.test(n.text)) { lots++; outcomes.sale = (outcomes.sale ?? 0) + 1; }
 }
 console.log(`seed ${SEED} ${YEARS}y, per year (total):`);
 for (const k in tot) console.log(`  ${k.padEnd(14)} ${(tot[k] / YEARS).toFixed(2)}  (${tot[k]})`);
 console.log(`  pcAsks         ${(asks / YEARS).toFixed(2)}  (${asks})`);
-console.log(`  julyLots       ${(lots / YEARS).toFixed(2)}  (${lots}) ${JSON.stringify(outcomes)}`);
+console.log(`  fcSales        ${(lots / YEARS).toFixed(2)}  (${lots}) ${JSON.stringify(outcomes)}`);

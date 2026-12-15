@@ -25,7 +25,6 @@ import {
   fundPrivateAsk, declinePrivateAsk,
   acceptPrivateBorrowQuote, declinePrivateBorrowQuote,
 } from "@/engine/privateCredit";
-import { registerAuctionBids } from "@/engine/auction";
 import { listPortfolio, repricePortfolio, counterPortfolio, acceptPortfolioBid, delistPortfolio } from "@/engine/portfolio";
 import { buyPortfolio, offerStreetBook, acceptStreetBook } from "@/engine/portfoliosale";
 import { offerTakePrivate } from "@/engine/takeprivate";
@@ -156,12 +155,6 @@ interface AppState {
    */
   cardSeen: string[];
   markCardSeen: (key: string) => void;
-  /**
-   * The July docket, opened deliberately rather than thrown at you. Purely a
-   * view flag — it is not part of the save, because whether a panel happens to
-   * be open is not a fact about the campaign.
-   */
-  auctionOpen: boolean;
   fps: number;
   /** How long the last month took, start to on-screen, ms (the performance panel). */
   lastMonthMs: number;
@@ -202,7 +195,6 @@ interface AppState {
   /** A sale just closed — the index into game.exits, and the cash it put in the account (UI only). */
   exitCard: { i: number; cash?: number } | null;
   dismissExitCard: () => void;
-  setAuctionOpen: (v: boolean) => void;
   setLens: (l: Lens) => void;
   /**
    * Open a desk. `jump` names a section on that page ("Loan by loan") — the
@@ -463,7 +455,6 @@ interface AppState {
   acceptStreetBook: (id: string) => void;
   /** Offer for a whole rival firm — see engine/takeprivate.offerTakePrivate. */
   takePrivate: (firmId: string, price: number, financing: "cash" | "debt") => void;
-  bidAuction: (bids: Record<string, number>) => void;
   payOffAtDiscount: (bbl: string) => void;
   handBackKeys: (bbl: string) => void;
   buyOutLeases: (bbl: string) => void;
@@ -1088,7 +1079,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   ticking: false,
   prevForDigest: null,
   deliveryCeremony: null,
-  auctionOpen: false,
   loiFocusId: null,
   // popups2: a fresh key, so a pop-up switch turned off in an older build starts on again (owner: on by default)
   popupsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:popups2") === "off",
@@ -1164,7 +1154,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   // Reading about a building and finding it are two different things, and a
   // list of addresses in a panel is not a place. Every row that names a
   // property can put the camera on it.
-  setAuctionOpen: (v) => set({ auctionOpen: v }),
   setPaletteOpen: (v) => set({ paletteOpen: v }),
   snoozeDocket: (key, untilMonth) => set((st) => ({
     docketSnooze: { ...st.docketSnooze, [key]: untilMonth },
@@ -1196,7 +1185,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     } else if (nav) {
       set(nav);
     }
-    if (route.auction) set({ auctionOpen: true });
     // Opening a desk leaves map-only — the skyline mode is for watching, not answering.
     if (route.page) {
       try { localStorage.setItem("bw:map-only", "off"); } catch { /* */ }
@@ -2167,15 +2155,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s, page: "portfolio" });
     toast(r.msg ?? "Bought the book.");
     void persist(r.s);
-  },
-  // THE JULY AUCTION. One call, replacing whatever bids were down; ten per
-  // cent leaves the account today and the hammer settles the rest next tick.
-  bidAuction: (bids) => {
-    const { game, parcels } = get();
-    if (!game || !parcels) return;
-    const r = registerAuctionBids(game, parcels, bids);
-    if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s }); toast(r.msg ?? "Registered."); void persist(r.s);
   },
   payOffAtDiscount: (bbl) => {
     const { game, parcels } = get();

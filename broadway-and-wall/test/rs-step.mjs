@@ -1848,6 +1848,22 @@ const ALL = {
   // rivals.ts windDown for each living firm whose clock runs  // rivals.ts windDown for each living firm whose clock runs (a closed-end vehicle, or one called home or selling for its
   // heirs), each first given a package on the market (empty) so the one-package route declines, as it does for a firm
   // with one up
+  // rivals.ts tickRivals: the firms' month (sim.ts sets the rivals' lot adjacency first, setRivalAdjacency)
+  tickRivals: (s) => {
+    E.setRivalAdjacency(adjacency);
+    const n0 = (s.rivals ?? []).length, li0 = new Set(s.listings.map((l) => l.bbl)), q0 = new Set(Object.keys(s.negs ?? {}));
+    const live0 = (s.rivals ?? []).filter((r) => r.failedM === undefined).length, deeds0 = (s.rivals ?? []).reduce((a, r) => a + r.bbls.length, 0);
+    E.tickRivals(s, parcels);
+    // RS_COVER=1: firms born and failed, deeds listed (by reason), quiet talks opened, deeds that changed hands
+    if (process.env.RS_COVER) {
+      const add = (k, n = 1) => { if (n > 0) cover[`tickRivals: ${k}`] = (cover[`tickRivals: ${k}`] ?? 0) + n; };
+      add("firm born", (s.rivals ?? []).length - n0);
+      add("firm failed", live0 - (s.rivals ?? []).filter((r) => r.failedM === undefined).length);
+      for (const l of s.listings) if (!li0.has(l.bbl)) add(`listed (${l.reason ?? "no reason"})`);
+      for (const n of Object.values(s.negs ?? {})) if (!q0.has(n.id)) add(`talk opened (${n.via})`);
+      add("deeds on firms' books, net change", Math.abs((s.rivals ?? []).reduce((a, r) => a + r.bbls.length, 0) - deeds0));
+    }
+  },
   // firmDeals.ts tickOffTape: the firm deals off the tape (approaches, quiet talks, the desks' calls, the owners' answers, the closings)
   // (on the state as save.ts loads it: migrateNegs, an owner's open-ended clock is Infinity, not null)
   tickOffTape: (s) => {

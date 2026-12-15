@@ -2183,6 +2183,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
         }),
         "tickOffTape" => lots::with_parcels(|p| offtape::tick_off_tape(s, p)),
+        "tickRivals" => lots::with_parcels(|p| rivalsmonth::tick_rivals(s, p)),
         "deskCallsAll" => return lots::with_parcels(|p| {
             let calls = deskcalls::desk_calls(s, p);
             let nn = |v: f64| crate::state::JsNum(v);
@@ -2953,6 +2954,7 @@ pub fn step_n(name: &str, text: &str, n: u32) -> Result<u32, String> {
     let s0: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
     for _ in 0..n {
         let mut s = s0.clone();
+        room::reserve_memo_clear();
         // "__clone": the copy alone, the baseline a step's time is read against
         if name != "__clone" && run_step(name, &mut s).is_none() { return Err(format!("no step {name} in Rust")); }
         std::hint::black_box(&s);
@@ -2988,6 +2990,8 @@ pub fn release_json() -> Result<String, String> {
 
 pub fn step_json(name: &str, text: &str) -> Result<String, String> {
     let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
+    // a state read in is a new state object: nothing noted on it this month (rivals.ts RESERVE)
+    room::reserve_memo_clear();
     let Some(ret) = run_step(name, &mut s) else { return Err(format!("no step {name} in Rust")) };
     let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
     // what the step returned, after a \u{1} (which JSON never holds unescaped)

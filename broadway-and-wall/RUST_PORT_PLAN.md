@@ -2696,6 +2696,17 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - The lot index is the parcel table's keys in JS order (integer-like BBLs first), so each
     "reach" knock lands on the same deed in both engines.
 
+- **The firms' month** (rivals.ts `tickRivals`, `month/rivalsmonth.rs`) is whole: corporate's firmentry.rs,
+  dev/city's orphans.rs and ownsites.rs, loans' firmdebt.rs and sales' quiet.rs are called, and the step
+  `tickRivals` replays it. 56 replays match: 135 voluntary listings, 89 listings ahead of a maturity, 13 quiet
+  talks opened. Not reached in these replays: a firm born or failed, a deed changing hands inside the step.
+  - noteReserve (`room::note_reserve`): TS keeps each firm's reserve, as tickRivals notes it at the top of the
+    month, in a memo on the state object (RESERVE), and reserveOf reads it for the rest of the month. Rust keeps
+    it in a thread-local keyed by month and cleared whenever a state is read in (`step_json`, `step_n`).
+  - Fix (rivalbook.rs): `rival_money` allocated no capital or leasing spend to the deeds' ledgers; it now takes
+    what tickAssetManagement and the street's leasing fees noted (takeRivalOpex), as TS does.
+  - Still a todo: portfoliosale.ts listWindDownPackage (the listings session's), not reached by these replays.
+
 - **The firm deals off the tape** (firmDeals.ts `tickOffTape`) are ported in `month/offtape.rs`, on deskcalls.rs:
   serviceApproach, serviceQuiet, openApproach, ownerRead, deedBids, playerCover, settle, closeApproach, closeQuiet,
   quietFallsThrough (with rivals.ts listForcedExit), toListingTalk, endTalk, postStanding, pruneFirmNegs,

@@ -28,18 +28,20 @@ fn maybe_successor_funds(s: &mut GameState, p: &P) { super::firmentry::maybe_suc
 fn maybe_land_fund(s: &mut GameState, p: &P) { super::firmentry::maybe_land_fund(s, p) }
 fn tick_foreign_money(s: &mut GameState) { super::firmentry::tick_foreign_money(s) }
 fn orphan_to_tape(s: &mut GameState, _p: &P) { super::orphans::orphan_to_tape(s) }
-fn note_reserve(_s: &mut GameState, _i: usize, _reserve: f64) { todo!("loans: rivals.ts noteReserve") }
+fn note_reserve(s: &mut GameState, i: usize, reserve: f64) { super::room::note_reserve(s, &s.rivals[i].id, reserve) }
 /// rivals.ts maturityWindow (loans' firmdebt.rs); adds the deeds it lists to `wound`.
 fn maturity_window(s: &mut GameState, p: &P, i: usize, wound: &mut Vec<String>) { let town = Town::new(s, p); super::firmdebt::maturity_window(s, &town, i, wound) }
 fn ltv_aim(s: &GameState, r: &Rival) -> f64 { super::firmdebt::ltv_aim(s, r) }
-fn quiet_talk_bbls(_s: &GameState) -> Vec<String> { todo!("sales: rivals.ts quietTalkBbls") }
-fn seller_event(_s: &GameState, _p: &P, _i: usize, _rec: &ParcelRecord, _bbl: &str) -> bool { todo!("sales: rivals.ts sellerEvent") }
-/// The quiet route's answer (firmDeals.ts openQuiet): sold to `buyer`, a negotiation open, or nothing doing.
-#[allow(dead_code)]
-enum Quiet { Sold(usize), Open, None }
-fn open_quiet(_s: &mut GameState, _p: &P, _i: usize, _rec: &ParcelRecord, _bbl: &str, _f: f64, _a0: f64, _t: f64, _top: usize, _why: f64) -> Quiet { todo!("sales: firmDeals.ts openQuiet") }
-fn quiet_sold_news(_s: &mut GameState, _p: &P, _i: usize, _rec: &ParcelRecord, _buyer: usize) { todo!("sales: rivals.ts quietSoldNews") }
-fn list_voluntary(_s: &mut GameState, _i: usize, _bbl: &str, _reserve: f64, _ask: f64, _why: f64) { todo!("sales: rivals.ts listVoluntary") }
+fn quiet_talk_bbls(s: &GameState) -> Vec<String> { super::quiet::quiet_talk_bbls(s) }
+fn seller_event(s: &mut GameState, p: &P, i: usize, rec: &ParcelRecord, bbl: &str) -> bool {
+    let m = mind::mind_of(s, &s.rivals[i]);
+    super::quiet::seller_event(s, p, i, &m, rec, bbl)
+}
+fn quiet_sold_news(s: &mut GameState, p: &P, i: usize, rec: &ParcelRecord, buyer: usize) {
+    let mut snap = super::lots::TownSnap::new(s, p);
+    super::quiet::quiet_sold_news(s, p, &mut snap, i, rec, buyer)
+}
+fn list_voluntary(s: &mut GameState, i: usize, bbl: &str, reserve: f64, ask: f64, why: f64) { super::quiet::list_voluntary(s, i, bbl, reserve, ask, Some(why)) }
 /// tickRivals' first look: a firm selling a deed it outbid you for offers it to you before the tape (an approach,
 /// stamped with its roll), if the call is worth taking. Mutates the approaches and the news.
 fn approach_beaten(s: &mut GameState, p: &P, i: usize, rec: &ParcelRecord, bbl: &str, ask: f64, v: f64) {
@@ -289,10 +291,11 @@ fn sell_one(s: &mut GameState, p: &P, i: usize, bbl: &str) {
         let split = match top { Some(t) if t.max >= reserve => round((reserve + t.max) / 2.0 / 1000.0) * 1000.0, _ => 0.0 };
         if let Some(t) = top {
             if split > 0.0 && split >= f {
-                match open_quiet(s, p, i, &rec, bbl, f, ask, s.month.0 + T::LISTING_TERM_M - 1.0, t.r, why_id) {
-                    Quiet::Sold(buyer) => { quiet_sold_news(s, p, i, &rec, buyer); return; }
-                    Quiet::Open => return,
-                    Quiet::None => {}
+                let mut memo = super::firmend::StreetMemo::new();
+                match super::quiet::open_quiet(s, p, i, &rec, bbl, f, ask, s.month.0 + T::LISTING_TERM_M - 1.0, (t.r, t.max, Some(t.afford)), "voluntary", Some(why_id), &mut memo) {
+                    super::quiet::Quiet::Sold { buyer, .. } => { quiet_sold_news(s, p, i, &rec, buyer); return; }
+                    super::quiet::Quiet::Open => return,
+                    super::quiet::Quiet::Fell => {}
                 }
             }
         }

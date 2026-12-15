@@ -199,7 +199,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         <Fig k="Net effective rent" v={`$${net.toFixed(2)}`} title="Effective rent less landlord-paid operating expenses and taxes." />
         {k !== "multifamily" && <Fig k="TI allowance" v={`$${tiLo.toFixed(2)}–${tiHi.toFixed(2)}`} sub="$/sf per lease year" />}
         {grades.length > 0 && <Fig k="Rent by building class" v={grades.map((g) => `${g.g} $${g.r.toFixed(0)}`).join(" · ")}
-          title="Market rent by building class, SF-weighted over existing inventory." />}
+          title="Effective market rent by building class, SF-weighted over existing inventory." />}
         <Fig k="Development cost" v={`$${sp.build.toFixed(0)}`} sub="$/GSF ex. land" title="Hard and soft costs incl. contingency, low-rise." />
         <Fig k="Stabilized value" v={`$${sp.value.toFixed(0)}`} sub="$/GSF"
           title={`NER $${net.toFixed(2)} × ${((1 - avail) * 100).toFixed(1)}% occupancy × rentable/gross ÷ ${cap.toFixed(2)}% cap rate.`} />

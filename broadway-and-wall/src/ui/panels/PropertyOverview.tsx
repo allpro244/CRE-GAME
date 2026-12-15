@@ -188,11 +188,11 @@ export function KeyFigureStrip({ game, parcels, m }: { game: GameState; parcels:
         bad={mtm !== null && mtm < -0.1}
         sub={m.inPlaceRent !== null && m.marketOnLet
           ? <>market {psf(m.marketOnLet)} · {Math.abs(mtm!) < 0.005 ? "at market" : `${mtm! > 0 ? "over" : "under"} by ${pctSigned(Math.abs(mtm!), 0).replace("+", "")}`}</>
-          : "market rent · no roll disclosed"}
+          : "market rent, effective · no roll disclosed"}
         title={m.inPlaceRent !== null
           ? `Average in-place rent ${psf(m.inPlaceRent)}/sf/yr on let feet (leases and occupied flats) against ${psf(m.marketOnLet ?? 0)} the market pays for the same feet: ${pctSigned(mtm ?? 0)} mark-to-market.`
             + (mtm !== null && mtm < 0 ? " Below market: income rises as leases roll." : mtm !== null && mtm > 0 ? " Above market: income at risk as leases roll." : "")
-          : `Market rent here ${psf(m.marketRent)}/sf/yr. In-place rents appear once a roll is disclosed.`} />
+          : `Market rent here, effective (after free rent and fit-out): ${psf(m.marketRent)}/sf/yr. In-place rents appear once a roll is disclosed.`} />
       <KeyFig label="WALT"
         value={m.waltYrs !== null ? `${m.waltYrs.toFixed(1)} yrs` : m.flatsOnly && m.roll ? "annual" : "—"}
         warn={m.waltYrs !== null && m.waltYrs < 3}
@@ -369,7 +369,7 @@ function TenantSection({ game, m }: { game: GameState; m: MemoRead }) {
         <KV rows={[
           ["Occupancy", `${pc0(m.occ)} (market estimate)`],
           ["Rentable area", sf(m.rentable)],
-          ["Market rent", `${psf(m.marketRent)} /sf/yr`],
+          ["Market rent, effective", `${psf(m.marketRent)} /sf/yr`],
         ]} />
         <div className="hint">The owner has not shown a rent roll. Open a conversation or wait for a listing to see the leases.</div>
       </Section>

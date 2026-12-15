@@ -118,15 +118,15 @@ export interface RsDrive {
  */
 /** tickSplits' return, `[added, records]`: did it record a lot this month (anything but an empty list)? */
 const recorded = (ret: unknown): boolean => !Array.isArray(ret) || !Array.isArray(ret[0]) || ret[0].length > 0;
-function sideOf(t: RsTable): Record<string, { run: (s: GameState, ret: unknown) => unknown; reads: (ret: unknown) => boolean }> {
+function sideOf(t: RsTable): Record<string, { run: (s: GameState, ret: unknown) => unknown; needsState: (ret: unknown) => boolean }> {
   return {
     // the table takes the month's recorded lots from the state: only a month that recorded one needs it back (the
     // step returns the lots it added; with none, restoreCuts finds nothing it has not drawn at the month's opening)
-    tickSplits: { run: (s, ret) => { if (recorded(ret)) restoreCuts(s, t.parcels(), t.bbls()); return undefined; }, reads: (ret) => recorded(ret) },
+    tickSplits: { run: (s, ret) => { if (recorded(ret)) restoreCuts(s, t.parcels(), t.bbls()); return undefined; }, needsState: (ret) => recorded(ret) },
     // credit.ts's memo of the line's room is module memory too: these steps are handed it and return the one they
     // leave, which never reads the state
-    holdingsMonth: { run: (s, ret) => { setLocMemo(s, ret as Parameters<typeof setLocMemo>[1]); return ret; }, reads: () => false },
-    debtClaims: { run: (s, ret) => { setLocMemo(s, ret as Parameters<typeof setLocMemo>[1]); return ret; }, reads: () => false },
+    holdingsMonth: { run: (s, ret) => { setLocMemo(s, ret as Parameters<typeof setLocMemo>[1]); return ret; }, needsState: () => false },
+    debtClaims: { run: (s, ret) => { setLocMemo(s, ret as Parameters<typeof setLocMemo>[1]); return ret; }, needsState: () => false },
   };
 }
 /**
@@ -216,7 +216,7 @@ export function installRsDrive(rs: RsEngine, t: RsTable, adjacency: Record<strin
       const back = out ? JSON.parse(out.slice(1), rsReviver) : undefined;
       // a step that leaves something outside the state reads the state it left: give it back first, where it reads it
       const sd = side[name];
-      if (sd) { if (sd.reads(back)) { why(`given back for ${name}'s side effect`); release(s); } return sd.run(s, back); }
+      if (sd) { if (sd.needsState(back)) { why(`given back for ${name}'s side effect`); release(s); } return sd.run(s, back); }
       return back;
     }
     if (held) why(`given back for ${name}'s arguments`);

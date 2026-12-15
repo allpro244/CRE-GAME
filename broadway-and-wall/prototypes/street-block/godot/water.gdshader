@@ -4,7 +4,7 @@
 shader_type spatial;
 render_mode cull_back;
 
-uniform vec3 deep_col : source_color = vec3(0.09, 0.16, 0.15);   // slate grey-green harbour water
+uniform vec3 deep_col : source_color = vec3(0.11, 0.16, 0.16);   // slate grey-green harbour water
 uniform vec3 shallow_col : source_color = vec3(0.12, 0.2, 0.19);
 uniform float shallow = 0.0;      // 1 = the lighter shallows band
 uniform float rough = 0.04;
@@ -69,7 +69,7 @@ void fragment() {
 	float h0 = waves(p);
 	float hx = waves(p + vec2(e, 0.0));
 	float hz = waves(p + vec2(0.0, e));
-	float rk = chop * 0.35 * (1.0 - smoothstep(60.0, 600.0, dist));
+	float rk = chop * 0.35 * mix(0.5, 1.0, smoothstep(30.0, 200.0, dist)) * (1.0 - smoothstep(60.0, 600.0, dist));   // gentle up close
 	// the swell fades out with distance (a pixel there spans whole wavelengths: it would
 	// alias into stripes); far water gets rougher instead, so it keeps a soft sheen
 	float far_w = smoothstep(120.0, 700.0, dist);
@@ -101,5 +101,5 @@ void fragment() {
 	ALBEDO = mix(base, foam_col, foam * 0.85);
 	ROUGHNESS = mix(rough + 0.12 * far_w, 0.6, foam);
 	METALLIC = 0.0;
-	SPECULAR = 0.6;
+	SPECULAR = 0.45;   // less of the blue sky: harbour water reads slate, not navy
 }

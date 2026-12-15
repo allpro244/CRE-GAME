@@ -63,6 +63,37 @@ const ALL = {
   tickBrokerCalls: (s) => E.tickBrokerCalls(s, parcels, Object.keys(parcels)),
   // broker.ts tickEarlyLooks: private windows closing (actions.ts tickListingAbsorption's first step)
   tickEarlyLooks: (s) => E.tickEarlyLooks(s),
+  // firmDeals.ts reviewTape: the month's review of the tape (tickListingAbsorption's second step)
+  reviewTape: (s) => E.reviewTape(s, parcels),
+  // not a step: the tape's talks' own pieces (engine-rs tapetalk.rs) on every listing — who sells it, the best firm
+  // standing on it, its last month, its floor, whether it is a voluntary listing at its reserve; each firm's team's
+  // talks; then, by turns, a receiver's sale settled, your contract struck at the ask, a failed round on the cap or
+  // land tape, the round that closed on the last trade's print, and the street's ties and the firms' beliefs
+  tapeTalkAll: (s) => {
+    const out = [], live = (s.rivals ?? []).filter((r) => r.failedM === undefined);
+    for (const r of s.rivals ?? []) out.push(E.talkRoom(s, r));
+    for (const li of s.listings ?? []) {
+      const so = E.sellerOf(s, parcels, li.bbl), top = E.standingTop(s, li.bbl);
+      out.push(so.kind, so.name, top.price, top.firmId ?? null, top.n, E.lastMonthOf(s, li), E.listingReserve(li), E.voluntaryAtReserve(li));
+    }
+    const bidsFor = (li) => live.slice(0, 3).map((r, k) => ({ r, max: li.ask, bid: Math.round(li.ask * (0.6 + 0.1 * k)), uw: { V: 0, r: 0, re: 0, rd: 0.06 + 0.01 * k, w: 0.55 + 0.05 * k, g: 0 }, ...(k === 1 ? { kind: "build" } : {}) }));
+    (s.listings ?? []).slice().forEach((li, i) => {
+      const rec = E.resolveRec(parcels, s, li.bbl);
+      if (!rec) return;
+      const building = rec.class !== "land" && rec.bldgArea > 0;
+      if (i % 5 === 0) { E.settleReoSale(s, li, li.ask * 0.8); E.settleReoSurplus(s, li, li.ask * 1.2); }
+      if (i % 7 === 1) { const so = E.sellerOf(s, parcels, li.bbl); out.push(E.strikeDeal(s, parcels, li.bbl, li.ask, so, rec.address).err ? 1 : 0); }
+      if (i % 3 === 2) {
+        if (building) E.noteRoundFailed(s, parcels, rec, li, { bids: i % 2 ? bidsFor(li) : [], n: 3, view: E.dealView(s, rec, li.bbl, li.ask) });
+        else E.noteLandRoundFailed(s, rec, li, { bids: bidsFor(li) });
+      }
+    });
+    const p = s.capTape?.at(-1), li0 = p && (s.listings ?? []).find((l) => l.bbl === p.bbl);
+    if (p && li0) E.noteRoundClosed(s, p.bbl, { bids: bidsFor(li0), n: 4 }, p.c > 6 ? 7.25 : null);
+    for (const r of live.slice(0, 4)) { E.tie(s, r.id).beats++; out.push(E.whyBelief(s, r, "office")); }
+    out.push(E.whyBelief(s, null, "retail"));
+    return out;
+  },
   // not a step: whether an off-market ask earns the call on yield (value.ts worthTheCall), on every 17th lot at
   // 0.95, 1.05 and 1.3 times its street value, against the tape as it stands
   worthCallAll: (s) => Object.keys(parcels).filter((_, i) => i % 17 === 3).flatMap((b) => {
@@ -3218,6 +3249,92 @@ const PREP = {
   },
   // the tape's listings in private windows: a firm's quiet call closing or not, a broker's early look closing, still
   // open or never set, on a deed in talks or owned or neither, from a broker with a relationship on file or none
+  // tapeTalkAll: the last print a trade on a listing of this month (its round closes on it), a receiver's listing
+  // with its book and surplus, a firm's voluntary listing at its reserve, and the firms' talks of reviewTape's PREP
+  tapeTalkAll: (x) => {
+    PREP.reviewTape(x);
+    const lis = x.listings ?? [], m = x.month;
+    if (!lis.length) return;
+    const ev = x.why?.ev?.at(-1), pr = (x.capTape ?? []).at(-1);
+    const bld = lis.find((l) => parcels[l.bbl]?.class !== "land" && parcels[l.bbl]?.bldgArea > 0);
+    if (ev && pr && bld) x.capTape.push({ ...pr, m, bbl: bld.bbl, kind: "t", why: ev.id });
+    const lenders = (x.lenders ?? []).map((l) => l.name);
+    lis.forEach((li, i) => {
+      if (i % 5 === 0 && lenders.length) {
+        li.receiverFor = lenders[i % lenders.length]; li.reoBook = li.ask * (0.5 + rand()); li.reoLoss = li.ask * rand() * 0.3; if (rand() < 0.5) li.reoShare = 0.5 + rand() * 0.5;
+        li.reoSurplus = { claim: li.ask * (0.5 + rand() * 0.5), juniors: [{ to: "player", amt: li.ask * 0.1 }, { to: `firm:${x.rivals[0].id}`, amt: li.ask * 0.1 }], owner: rand() < 0.5 ? `bank:${lenders[0]}` : "firm:gone" };
+      }
+      if (rand() < 0.2) li.distress = true;
+    });
+    // offers standing this month: the best firm on each deed
+    for (const n of Object.values(x.negs ?? {})) if (n.buyer.k === "firm" && n.state === "open" && rand() < 0.6) n.offers.push({ m, by: "buyer", price: Math.round(1e6 + rand() * 9e6) });
+  },
+  // the tape's talks: firms in talks on listings (open with the seller's word standing, final, over the ask; walked
+  // past their limit or for a pursuit; on an earlier listing of the deed; closed), firms over their team's talks
+  // (approaches held, idle talks), your own talk open with or without the cash for its deposit, numbers signed under
+  // the old best and final, a firm's deed listed short of its loan, half-built lots, voluntary listings at their
+  // reserve past premarketing, first looks, a deed under contract to you, talks on a listing gone. While the settle
+  // is the firms session's (tapetalk.rs `settle`), every ask and read is lifted out of the firms' reach in the
+  // states this PREP makes, so no firm's accept reaches it.
+  reviewTape: (x) => {
+    const m = x.month, lis = x.listings ?? [], negs = (x.negs ??= {}), talks = (x.talks ??= {});
+    const firms = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    if (!firms.length || !lis.length) return;
+    // the talks the game had on the listings stood at their old asks: gone with them
+    for (const [id, n] of Object.entries(negs)) if (n.via === "listing") delete negs[id];
+    const fid = (i) => firms[i % firms.length].id;
+    const fneg = (bbl, id, A0, o) => ({ id: `${bbl}|firm:${id}`, bbl, via: "listing", buyer: { k: "firm", id }, seller: { k: "holder", id: "owner" }, openedM: m - 2, t0: m - 2, T: m + 4, clock: "listing", A0, offers: [], state: "open", priv: { F: 0, L: 0, G: 0, W: A0 * (0.5 + rand() * 0.6), b0: A0 * 0.6 }, ...o });
+    const loans = (x.cityLoans ??= {});
+    lis.forEach((li, i) => {
+      li.ask = Math.round((2e9 + rand() * 3e9) / 1000) * 1000;
+      li.read = Math.round(li.ask * (1.5 + rand()));
+      li.listedM = Math.min(li.listedM, m - 1 - Math.floor(rand() * 4));
+      li.expiresM = m + 3 + Math.floor(rand() * 6);
+      delete li.final; delete li.earlyUntilM; delete li.halfBuilt;
+      const b = li.bbl, k = i % 11, A0 = li.ask;
+      const said = (p, o) => ({ m: m - 1, by: "seller", price: Math.round(p), ...o });
+      const bid = (p, mm = m - 1) => ({ m: mm, by: "buyer", price: Math.round(p) });
+      if (k === 0) {
+        negs[`${b}|firm:${fid(i)}`] = fneg(b, fid(i), A0, { offers: [bid(A0 * 0.5), said(A0 * 0.95)] });
+        // a firm at its horizon with no offer this month: it walks at its limit today
+        negs[`${b}|firm:${fid(i + 5)}`] = fneg(b, fid(i + 5), A0, { T: m, offers: [bid(A0 * 0.4)] });
+      }
+      else if (k === 1) { negs[`${b}|firm:${fid(i)}`] = fneg(b, fid(i), A0, { offers: [bid(A0 * 0.6), said(A0 * 0.9, { final: true })] }); if (rand() < 0.5) li.expiresM = m + 2; }
+      else if (k === 2) negs[`${b}|firm:${fid(i)}`] = fneg(b, fid(i), A0, { offers: [bid(A0 * 0.7), said(A0 * 1.1)] });
+      else if (k === 3) negs[`${b}|firm:${fid(i)}`] = fneg(b, fid(i), A0, { state: "walked", why: rand() < 0.5 ? "past-limit" : "pursuit", offers: [bid(A0 * 0.5)] });
+      else if (k === 4) { negs[`${b}|firm:${fid(i)}`] = fneg(b, fid(i), A0, { t0: li.listedM - 5, openedM: li.listedM - 5, offers: [bid(A0 * 0.5)] }); negs[`${b}|firm:${fid(i + 1)}`] = fneg(b, fid(i + 1), A0, { state: "closed" }); }
+      else if (k === 5) {
+        // your talk: an offer this month, the cash for its deposit or not
+        talks[b] = { bbl: b, sellerKind: "local", sellerName: "the owner", yourPrice: A0 * 0.8, theirPrice: A0, round: 1, maxRounds: 3, openedM: m - 2, note: "" };
+        negs[`${b}|player`] = { id: `${b}|player`, bbl: b, via: "listing", buyer: { k: "player" }, seller: { k: "holder", id: "h1" }, openedM: m - 2, t0: m - 2, T: m + 4, clock: "listing", A0, offers: [said(A0, { m: m - 2 }), bid(rand() < 0.5 ? A0 * 1.01 : A0 * 0.8, m)], state: "open", priv: { F: 0, L: 0, G: 0, rho: A0 } };
+      }
+      else if (k === 6) li.final = { m: m - (rand() < 0.8 ? 1 : 3), first: A0, ...(rand() < 0.9 ? { lost: A0 * 0.9 } : {}), firmId: rand() < 0.9 ? fid(i) : "gone", px: Math.round(A0 * (0.05 + rand() * 0.2)) };
+      else if (k === 7) {
+        // a firm's deed listed short of its loan: the lender's floor
+        const owner = firms.find((r) => r.bbls.includes(b)) ?? firms[i % firms.length];
+        if (!owner.bbls.includes(b)) owner.bbls.push(b);
+        li.reserve = Math.round(li.ask * 0.8);
+        loans[b] = { bbl: b, lender: "Alden Savings & Trust", obligorId: owner.id, balance: li.ask * (1 + rand() * 4), ratePct: 4 + rand() * 6, originM: m - 40, maturityM: m + 40, origValue: li.ask, klass: "income", status: "current", ...(loans[b] ?? {}), obligorId: owner.id, balance: li.ask * (1 + rand() * 4) };
+      }
+      else if (k === 8) { li.halfBuilt = { use: "office", sf: 5e4, floors: 5, progress: 0.4, costToComplete: 8e6 }; const pr = parcels[b]; if (pr && (pr.class === "land" || !(pr.bldgArea > 0))) li.ask = Math.round(li.ask / (100 + rand() * 900)); }
+      else if (k === 9) { li.sellerId = fid(i); li.reason = "voluntary"; li.reserve = li.ask - Math.floor(rand() * 2) * 400; delete li.receiverFor; if (rand() < 0.3) li.listedM = m; }
+      else if (rand() < 0.5) li.earlyUntilM = m + 1; else talks[b] = { bbl: b, sellerKind: "local", sellerName: "the owner", yourPrice: A0, theirPrice: A0, round: 1, maxRounds: 1, openedM: m - 1, note: "", agreed: true, agreedPrice: A0, closeByM: m + 2, deposit: 1e5 };
+      // a second firm in the room with a standing offer
+      if (rand() < 0.4) negs[`${b}|firm:${fid(i + 3)}`] = fneg(b, fid(i + 3), A0, { offers: [bid(A0 * 0.6), said(A0 * (0.8 + rand() * 0.4))] });
+    });
+    // a firm over its team's talks: a small team, approaches held, idle talks on listings it is not in this month
+    const f0 = firms[0];
+    f0.team = { acq: 1, N: 1, slots: 1, L: 1, sizedM: m };
+    for (let j = 0; j < 4; j++) { const b = `${lis[j % lis.length].bbl}`; negs[`${b}9|firm:${f0.id}`] = fneg(`${b}9`, f0.id, 1e6, { via: "approach", clock: "owner", T: m + 6 }); }
+    lis.forEach((li, i) => { if (i % 3 === 0 && !negs[`${li.bbl}|firm:${f0.id}`]) negs[`${li.bbl}|firm:${f0.id}`] = fneg(li.bbl, f0.id, li.ask, { offers: [bid0(li.ask, m)], priv: { F: 0, L: 0, G: 0, W: li.ask * rand(), b0: 1 } }); });
+    function bid0(a, mm) { return { m: mm - 1, by: "buyer", price: Math.round(a * 0.3) }; }
+    // talks on a listing gone
+    negs[`9999999999|firm:${fid(1)}`] = fneg("9999999999", fid(1), 1e6, {});
+    // a place on a team worth something elsewhere last month
+    for (const r of firms) if (rand() < 0.3) r.forgone = { m: m - 1, v: 1e6 };
+    // your deposits: cash for them, or none and the line drawn
+    if (rand() < 0.3) { x.cash = 0; if (x.loc) x.loc.balance = 5e9; } else x.cash = Math.max(x.cash, 3e8);
+  },
   tickEarlyLooks: (x) => {
     const m = x.month;
     const vias = ["Hollis & Crane", "Marlowe Realty", "Gone Brokers"];
@@ -7001,7 +7118,11 @@ const SKIP = new Set(arg("--skip", "").split(",").filter(Boolean));
 // --shard i/n: every n-th of those steps, from the i-th (CI runs the replay as parallel jobs, RUST_PORT_PLAN.md)
 const [SHARD_I, SHARD_N] = arg("--shard", "0/1").split("/").map(Number);
 if (!(SHARD_N >= 1 && SHARD_I >= 0 && SHARD_I < SHARD_N)) { console.error(`rs-step: --shard ${arg("--shard")} is not i/n with 0 <= i < n`); process.exit(1); }
-const STEPS = arg("--steps", Object.keys(ALL).join(",")).split(",").filter((k) => !SKIP.has(k)).filter((_, j) => j % SHARD_N === SHARD_I);
+// steps whose port waits on a piece another session owns: replayed only when named (--steps), listed on every run
+const PENDING = {};
+// --prep-only: only the replays a step's PREP made (a step whose real states reach a stub)
+const PREP_ONLY = process.argv.includes("--prep-only");
+const STEPS = arg("--steps", Object.keys(ALL).filter((k) => !PENDING[k]).join(",")).split(",").filter((k) => !SKIP.has(k)).filter((_, j) => j % SHARD_N === SHARD_I);
 const FUZZ = Number(arg("--fuzz", 8));
 /**
  * The scalars of s.econ a step keeps at the game's own values when the rest are jittered. The households'
@@ -7150,6 +7271,7 @@ for (const seed of SEEDS) {
       }
     }
     for (let f = 0; f <= FUZZ; f++) {
+    if (PREP_ONLY && !(f > 0 && f % 2 === 1)) continue;
     let text = base;
     if (f > 0) {
       const x = JSON.parse(base);
@@ -7210,6 +7332,7 @@ if (bench.length) {
   for (const b of bench) console.log(`      bench seed ${b.seed} month ${b.month} ${b.step}: ${b.ts.toFixed(3)} ${b.rs.toFixed(3)} ${(b.ts / Math.max(1e-6, b.rs)).toFixed(1)}x`);
 }
 if (process.env.RS_COVER) for (const [k, n] of Object.entries(cover).sort()) console.log(`      cover ${k}: ${n}`);
+for (const [k, why] of Object.entries(PENDING)) console.log(`      pending ${k}: ${why}`);
 // a step that never moved a state was never tested
 for (const step of STEPS) {
   console.log(`      ${step}: moved the state in ${moved[step] ?? 0} of ${ran[step] ?? 0} replays${threw[step] ? ` (${threw[step]} jittered states refused by the TypeScript, not replayed)` : ""}, ${((spent[step] ?? 0) / 1000).toFixed(1)} s`);

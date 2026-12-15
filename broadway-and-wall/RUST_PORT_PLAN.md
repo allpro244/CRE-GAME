@@ -2829,6 +2829,33 @@ new item.
   (tickEarlyLooks wrapped, then firmDeals.ts reviewTape, still TypeScript). A firm's quiet call lapses into an
   ordinary listing; a broker's early look closes, counted as ignored on the broker's file unless the deed is in
   talks or owned. 48 replays identical; shadowed and driven identical.
+- **The tape's review** (step `reviewTape`; `engine-rs/src/month/reviewtape.rs`, its shared pieces in `tapetalk.rs`):
+  firmDeals.ts reviewTape, the second half of tickListingAbsorption, written in full: honourLegacyFinals, the rooms
+  (bidRound/landBidRound on the tape, a short sale's lender floor, the seller's read), tapePursuits and talkRoom,
+  firmOnListing, the horizon walks, callForBest, sellerReview, signPlayer and strikeDeal, closeOnTape and afterSale
+  (with noteRoundClosed and beliefs.ts whyBelief), the counters, noteRoundFailed / noteLandRoundFailed, the voluntary
+  withdrawals, the half-built lots. sim.ts wraps it (`viaRs("reviewTape", …)`). settle, postStanding, endTalk,
+  pruneFirmNegs, equityNeed and standing are the firms session's offtape.rs (#1324), called from tapetalk.rs.
+  Proved: rs-step `reviewTape` 48 replays identical (3 months, 550991 and 12007, fuzz 5), the real states reaching
+  the firms' accepts, the settle and the closings (counted on 21 month-end states of three seeds: 157 listings sold
+  on the tape, 28 withdrawn at reserve) and the PREP's states reaching firms opening, resuming and walking (pursuit,
+  past their limit at the horizon), counters and finals, your offer taken and signed, sellers coming back to you,
+  short-sale floors, legacy finals and the cap and land tapes. Not reached: "outbid" (your open talk on a deed a firm
+  closes). rs-shadow and rs-drive, plain and `--levered`: identical. The pieces owned here are proved alone by
+  `tapeTalkAll` (sellerOf, standingTop, talkRoom, lastMonthOf, listingReserve, voluntaryAtReserve, strikeDeal,
+  noteRoundFailed/Closed, noteLandRoundFailed, tie, whyBelief): 48 replays identical.
+  - TRAP: **object identity in the rooms.** firmOnListing replaces a firm's talk that is not this listing's (an
+    earlier listing of the deed) or not open with a fresh object; the room's list of talks (onDeed) still holds the
+    old one, and what the review does to it reaches nothing. reviewtape.rs skips a replaced talk there.
+  - TRAP: **rooms is a Map by deed**: a second listing of one deed replaces the room's value at the first one's place
+    (its firms still move, in tapePursuits' order, with no room count). Kept as `Rooms`.
+  - Speed memos only, not ported (checked): withLoanIndexHeld (no loan is written in the rooms), withRoomMemo (line
+    room and ticket read once while no book moves), TALKS_BY_DEED (no talk opened after the rooms; MEMO_CHECK).
+  - credit.ts `_locAvailCache` (module memory keyed on the state object, cash and the line's balance) is read by
+    sellerReview's spendable; the arm clears Rust's at its start, as TypeScript misses on a fresh object.
+  - `equity_need` (firms') strikes chequeView at the price; acceptOf uses the room's view (struck at the ask) where
+    there is one, so tapetalk.rs has `equity_need_on` for that case.
+  - settleReoSale / settleReoSurplus are portfolios.rs's (#1301); afterSale calls them.
 
 ### The month itself: every ported step shadowed in real months (2026-12-15)
 

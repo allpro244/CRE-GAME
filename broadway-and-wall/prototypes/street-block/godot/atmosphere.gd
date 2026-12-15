@@ -69,6 +69,10 @@ var _probe_hours := -100.0
 var _probe_at := Vector3(INF, 0, INF)
 
 var probe: ReflectionProbe
+# wet streets: a small box-projected probe at eye height that follows the camera, so wet
+# asphalt and puddles mirror the facades, lamps and people around them, not the sky
+var street_probe: ReflectionProbe
+var _sprobe_at := Vector3(INF, 0, INF)
 var clouds: Decal               # cloud shadows drifting over the city
 var _cloud_noise: FastNoiseLite
 var _cloud_drift := Vector2.ZERO
@@ -434,7 +438,15 @@ func _update() -> void:
 	_dev_off()
 	_dev_tonemap()
 	_cloud_shadow_look(dull)
+	# ice: New York's ponds skin over in December and freeze through in January and
+	# February (a judgement from the city's mean temperatures, ~0-2 C in Jan-Feb); lying
+	# snow means a cold spell, so it thickens the ice. The harbour's shelf ice needs the top
+	# of this range (water.gdshader).
+	var ice_m: float = {12: 0.45, 1: 1.0, 2: 0.9, 3: 0.15}.get(month, 0.0)
+	var ice := clampf(ice_m + 0.3 * _snow, 0.0, 1.0) if ice_m > 0.0 else 0.0
 	for m in water_mats:
+		m.set_shader_parameter("ice", ice)
+		m.set_shader_parameter("ice_snow", _snow if ice > 0.3 else 0.0)
 		m.set_shader_parameter("chop", 0.9 if weather == "rain" else (0.35 if weather == "fog" else 0.55))
 		# low tier has no TAA: a little rougher, or the far waves alias into glitter
 		m.set_shader_parameter("rough", (0.12 if weather == "rain" else 0.035) + (0.05 if tier == 0 else 0.0))
@@ -539,6 +551,7 @@ func _process(delta: float) -> void:
 			var f := Vector3(cam.global_position.x, 0, cam.global_position.z)
 			if f.distance_to(_probe_at) > 350.0:
 				_refresh_probe()
+			_street_probe_step(f)
 
 
 # ------------------------------------------------------------------ reflections and water
@@ -553,6 +566,37 @@ func _refresh_probe() -> void:
 	probe.global_position = c + Vector3(0, 70, 0)
 	# moving the probe re-renders it once (UPDATE_ONCE)
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+
+
+const SPROBE := Vector3(180, 70, 180)
+func _street_probe_step(f: Vector3) -> void:
+	var want := tier >= 1 and _wet > 0.01
+	if not want:
+		if street_probe:
+			street_probe.visible = false
+		return
+	if street_probe == null:
+		street_probe = ReflectionProbe.new()
+		street_probe.size = SPROBE
+		street_probe.box_projection = true
+		street_probe.interior = false
+		street_probe.enable_shadows = true
+		street_probe.intensity = 1.0
+		street_probe.blend_distance = 30.0
+		street_probe.max_distance = 400.0
+		street_probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+		street_probe.cull_mask = 0xFFFFF
+		street_probe.mesh_lod_threshold = 2.0
+		add_child(street_probe)
+	street_probe.visible = true
+	street_probe.ambient_color = env.ambient_light_color
+	street_probe.ambient_color_energy = env.ambient_light_energy
+	if f.distance_to(_sprobe_at) > 30.0:
+		_sprobe_at = f
+		# the box sits on the street; it captures from eye height (2 m)
+		street_probe.global_position = f + Vector3(0, SPROBE.y * 0.5 - 4.0, 0)
+		street_probe.origin_offset = Vector3(0, 2.0 - (SPROBE.y * 0.5 - 4.0), 0)
+		street_probe.update_mode = ReflectionProbe.UPDATE_ONCE
 
 
 func _take_water() -> void:

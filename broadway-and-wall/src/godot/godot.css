@@ -2,3 +2,6 @@
 html.godot-shell, html.godot-shell body, html.godot-shell #root, html.godot-shell .app {
   background: transparent !important;
 }
+
+/* the hover card at the cursor over the Godot city (HoverCard.tsx): the map's card, fixed to the window */
+html.godot-shell .godot-hover-tip { position: fixed; z-index: 40; pointer-events: none; }

@@ -940,7 +940,7 @@ func _lanes(mb, M: Dictionary) -> void:
 				lane.call(M["white"], 2.0, 2.12, 0.065)
 				var gs := s0 + 6.0
 				while gs < s1 - 3.0:
-					_bike_glyph(mb, M["white"], kerb + t * gs + nrm * 1.15, t)
+					_bike_glyph(mb, M["white"], kerb + t * gs + nrm * 1.15, Vector2(nrm.y, -nrm.x))
 					gs += 25.0
 			# a trench patch across the lanes for a utility cut, and a pothole now and then
 			if road >= 4.0 and hsh(a.x, a.y, 27) < 0.12:
@@ -974,22 +974,30 @@ func _lane_kind(a: Vector2, road: float) -> String:
 
 
 func _bike_glyph(mb, mat, c: Vector2, t: Vector2) -> void:
-	# a bicycle painted in the lane, 1.6 m long: two wheels, a frame, a rider's seat and bars
+	# the bicycle as painted: upright to a rider coming up the lane (its wheels side by side
+	# across the lane, its top toward the way of travel), 1.4 m across, an arrow ahead of it
 	var n := Vector2(-t.y, t.x)
-	for wc in [c - t * 0.5, c + t * 0.5]:
-		var prev: Vector2 = wc + t * 0.32
-		for k in 12:
-			var an := (k + 1) * TAU / 12.0
-			var nx: Vector2 = wc + (t * cos(an) + n * sin(an)) * 0.32
-			_band(mb, mat, prev, nx, 0.06, 0.066)
+	var k := 0.85
+	var P := func(x: float, y: float) -> Vector2: return c + n * x * k + t * y * k
+	var w := 0.07
+	var z := 0.066
+	for wx in [-0.5, 0.5]:
+		var prev: Vector2 = P.call(wx + 0.3, 0.0)
+		for i in 14:
+			var an := (i + 1) * TAU / 14.0
+			var nx: Vector2 = P.call(wx + 0.3 * cos(an), 0.3 * sin(an))
+			_band(mb, mat, prev, nx, w, z)
 			prev = nx
-	_band(mb, mat, c - t * 0.5, c, 0.06, 0.066)
-	_band(mb, mat, c, c + t * 0.5, 0.06, 0.066)
-	_band(mb, mat, c - t * 0.15 + n * 0.3, c, 0.06, 0.066)
-	_band(mb, mat, c + t * 0.35 + n * 0.35, c + t * 0.5, 0.06, 0.066)
-	_band(mb, mat, c - t * 0.3 + n * 0.32, c, 0.06, 0.066)
-	_band(mb, mat, c + t * 0.25 + n * 0.38, c + t * 0.45 + n * 0.38, 0.06, 0.066)
-
+	var R: Vector2 = P.call(-0.5, 0.0); var F: Vector2 = P.call(0.5, 0.0)
+	var B: Vector2 = P.call(-0.05, 0.0); var S: Vector2 = P.call(-0.2, 0.45); var H: Vector2 = P.call(0.35, 0.5)
+	for seg in [[R, B], [R, S], [S, B], [S, H], [H, B], [H, F]]:
+		_band(mb, mat, seg[0], seg[1], w, z)
+	_band(mb, mat, P.call(-0.32, 0.5), P.call(-0.08, 0.5), w * 1.4, z)          # the saddle
+	_band(mb, mat, H, P.call(0.48, 0.6), w, z)                                    # the bars
+	# the arrow, the way the lane runs
+	_band(mb, mat, P.call(0.0, 0.95), P.call(0.0, 1.75), w * 1.3, z)
+	_band(mb, mat, P.call(-0.25, 1.5), P.call(0.0, 1.78), w * 1.3, z)
+	_band(mb, mat, P.call(0.25, 1.5), P.call(0.0, 1.78), w * 1.3, z)
 
 # The carriageway's wear, as the old map laid it: each running lane carries two darker,
 # polished wheel paths and an oily stripe down its middle. Lanes from the centre line's

@@ -2,12 +2,14 @@
 // transparent web layer over the Godot city. Godot's WebView (godot_wry) injects
 // `window.ipc`; with it present the game skips its own map and talks to Godot:
 //   page → Godot  window.ipc.postMessage(JSON)  {t:"ui",over} {t:"sel",bbl} {t:"lens",lens} {t:"owned",bbls} {t:"ready"}
+//                 {t:"sky",month,weather,precipitation,overcast,snow} (the month's weather, cityVisualState)
 //   Godot → page  document "message" CustomEvent, detail = JSON  {t:"click"|"dbl"|"hover", bbl}
 import { useStore } from "@/state/store";
 import { cityPayload } from "./cityPayload";
 import { dynItems } from "./dynItems";
 import { lifeSync } from "./lifeItems";
 import { landmarks } from "./landmarks";
+import { cityVisualState } from "@/map/cityVisuals";
 import type { BuildingVolume } from "@/map/volume";
 
 type Ipc = { postMessage: (s: string) => void };
@@ -65,6 +67,7 @@ export function startGodotBridge() {
 
   let ownedKey = "";
   let dynKey = "";
+  let skyKey = "";
   let citySent: unknown = null;
   const sync = (s: ReturnType<typeof useStore.getState>, p?: ReturnType<typeof useStore.getState>) => {
     if (!p || s.selectedBBL !== p.selectedBBL) send({ t: "sel", bbl: s.selectedBBL ?? null });
@@ -88,6 +91,11 @@ export function startGodotBridge() {
       const owned = Object.keys(s.game.holdings ?? {});
       const k = owned.join(",");
       if (k !== ownedKey) { ownedKey = k; send({ t: "owned", bbls: owned }); }
+      // the light: this month's weather and snow, as the map's own sky reads it
+      const v = cityVisualState(s.game);
+      const sky = { t: "sky", month: ((Math.floor(s.game.month) % 12) + 12) % 12 + 1, weather: v.weather, precipitation: v.precipitation, overcast: v.overcast, snow: v.snowCover };
+      const sk = JSON.stringify(sky);
+      if (sk !== skyKey) { skyKey = sk; send(sky); }
     }
   };
   useStore.subscribe((s, p) => sync(s, p));

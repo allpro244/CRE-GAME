@@ -3098,6 +3098,25 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   interface reads and the calls into the engine.
 - Final proof on whole games: `pnpm conserve:full` (seven seeds × 50 years),
   `pnpm baseline:check`, `pnpm money-audit`, the full nightly suite.
+- **The player's actions** (what the interface calls between months) go through one wasm entry,
+  `action_json(name, args, state)` (engine-rs `actions/`): it returns the state after, `{err?, msg?}` and
+  whatever else the action returns, and a refusal gives back the state it was handed, as TypeScript does.
+  A read-only quote returns its object and leaves the state alone. Each is proved by `test/rs-action.mjs`,
+  TypeScript and Rust on the same fuzzed states, the whole state compared, and the run fails an action never
+  both done and refused. Debt first (2026-12-15): drawLoc, repayLoc, payOffLoan, paydownLoan, placeMezz,
+  mezzQuote. Not reached by the replays yet: a fund's GP advance cap refusing, Cordage's mezz window shut.
+- **Read-only queries** (engine-rs `actions/queries.rs`, chained after debt.rs; 2026-12-15): the interface's calls
+  that answer a number or an object, each the existing Rust port of the TypeScript function (checked by hand to be
+  the same rule, not a firm's or the street's variant), a parcel record passed as its bbl and resolved as the
+  interface does (`resolveRec`), a holding as its bbl. rs-action proves each `read: true, noWhy: true` (no `why`, so
+  no refused side): the answer compared, Rust's state checked whole on the first case and as the same text after.
+  A read parses the state once for all its cases. 2 seeds × 7 months × 4 copies:
+  - value.ts (7040 replays): initialCondition 424, marketAppraisal 984 (owned, listed with and without a grade),
+    useRentableSf 784, marketRentPsfYr 848, flatsRollPsf 144, useRentPsfYr 784, operatingStatement 288 (the
+    statement's every line: holding.rs OpStatement now carries them all), recoveryOf 96, landValue 424, physicalOcc
+    144, assetValue 704, capRateFor 704, plateOf 424, remainingAbatement 288. Not exposed: landRead (its LandRead
+    carries the builder's and holder's bids, the scheme and the option; Rust's land_read_full answers the price,
+    the winner, the income and the seed only).
 
 #### The phase-4 runner: the month's own glue in Rust (corporate, 2026-12-15)
 

@@ -1525,6 +1525,298 @@ export function closeDeedsMonth(s: GameState): void {
   sweepDeedLedgers(s);
 }
 
+/** The insolvency clock: the months underwater, the creditors' seizures from six months, the end at two years (not in a sandbox). */
+export function insolvencyMonth(s: GameState, parcels: ParcelTable): void {
+  // insolvency: after six months underwater the creditors don't end you — they
+  // start taking things. One asset a month, sold at a distressed bid, until the
+  // balance is square. You only lose when the line is exhausted and there is
+  // nothing left to take.
+  // EIGHT YEARS IN A ROW, NOT EIGHT YEARS IN TOTAL. This counted every
+  // negative month of the whole run and never reset, so a firm that had been
+  // briefly overdrawn a few times over decades was ended while solvent
+  // (measured: a $17.7M net worth firm, run over at month 235).
+  if (s.cash >= 0) s.underwaterMs = 0;
+  // SANDBOX: no creditors, no seizures, no end (setup.ts). The run is flagged
+  // and kept out of run records, goals and milestones, so nothing it does is
+  // scored against a run that played the real thing.
+  if (s.cash < 0 && !s.setup?.sandbox) {
+    s.insolventMs++;
+    s.underwaterMs = (s.underwaterMs ?? 0) + 1;
+    // THE SAME CLOCK THE STREET RUNS ON (2026-10-14). The player had a year
+    // before anything was seized and eight years before the run ended; a firm
+    // on the street hands back its first building at six months and is
+    // finished at fourteen. Creditors do not wait longer for one borrower than
+    // for another: seizures from six months, the end at two years.
+    if (s.insolventMs === 3) {
+      s.news.unshift({ q: s.month, kind: "warn", text: "Cash negative for three months. Creditors begin seizing assets in three more." });
+    }
+    if ((s.underwaterMs ?? 0) >= 24) {
+      s.gameOver = {
+        // IT IS CASH, NOT NET WORTH (2026-11-12): the clock counts months the
+        // firm could not pay its bills. A firm can hold buildings marked well
+        // above their debt and still be here — illiquid, its seized buildings
+        // sold at distressed bids that barely clear their loans. The message
+        // said "negative net worth", and a playthrough ended with $3.6M of it.
+        cause: "Insolvency: two years unable to pay your bills (cash below zero) — creditors took over. Game over.",
+      };
+      s.news.unshift({ q: s.month, kind: "warn", text: "Game over: two years with cash below zero — your creditors foreclosed, whatever the buildings are marked at." });
+    } else if (s.insolventMs >= 6) {
+      // Last draw before the bailiff — if the line still covers the hole,
+      // there is nothing to seize.
+      viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
+      if (s.cash >= 0) {
+        s.insolventMs = 0;
+      } else {
+      // A FILE ON THE DESK OUTRANKS THE BAILIFF.
+      //
+      // This seizure path predates the workout desk and ran alongside it: a
+      // building could be three months into a foreclosure you were actively
+      // negotiating and get taken by the general creditors instead, deleting
+      // the file mid-conversation. Anything already in workout is spoken for —
+      // that lender has a lien and a process, and the unsecured creditors
+      // queue behind both. A note whose monthly coupon the firm can still
+      // fund (cash or line) is also off-limits — that is a performing debt,
+      // not salvage for the general creditors.
+      const seizable = (filedToo: boolean) => Object.values(s.holdings)
+        .filter((h) => !s.developments[h.bbl] && (filedToo || !s.workouts?.[h.bbl])
+          && !(h.loan && couponFundable(s, parcels, h)));
+      let owned = seizable(false);
+      // THE RUN DOES NOT END WITH EQUITY ON THE BOOK. A twelve-year campaign
+      // in the playable ended on "the creditors took everything, and it
+      // wasn't enough" with one building still owned — $3.14M of appraisal
+      // against the paper, $887K of net worth printed on the same card —
+      // because that building had a covenant file open and the file kept it
+      // off this list while the line sat over-advanced. A file outranks the
+      // bailiff for as long as there is anything else to take or any line to
+      // draw. When there is neither, the bankruptcy sale runs the filed
+      // building through the same waterfall — the mortgagee's lien is paid off
+      // the top and its file closes with the deed — and the surplus clears
+      // the hole. Only a book with nothing saleable at all ends the run.
+      if (!owned.length && locAvailable(s, parcels) <= 0 && fundableNow(s, parcels) <= 0) owned = seizable(true);
+      if (owned.length) {
+        // creditors take the most valuable thing you own — of what is yours
+        // alone first. A syndicated deed is the deal's, not the sponsor's:
+        // its creditors can reach the sponsor's interest in it, not the
+        // investors' building, so it is the last thing they go after.
+        const mine = owned.filter((h) => !s.syndications?.[h.bbl]);
+        let pick = (mine.length ? mine : owned)[0], pickV = -Infinity;
+        for (const h of (mine.length ? mine : owned)) {
+          const rec = resolveRec(parcels, s, h.bbl);
+          const v = rec ? ownedHoldingValue(s, parcels, h) : 0;
+          if (v > pickV) { pickV = v; pick = h; }
+        }
+        const rec = resolveRec(parcels, s, pick.bbl)!;
+        // Creditors liquidating a distressed borrower get the distressed bid,
+        // not a polite 15% off — and every seizure goes on the sponsor's record.
+        // On a syndicated deed it is not a fire sale: the investors replace
+        // their sponsor as manager and take out its interest at the
+        // appraisal, less the costs of the change (3%), and the deal's
+        // waterfall pays them their share first. The sponsor's creditors get
+        // what the sponsor's interest was worth.
+        const gpOut = !!s.syndications?.[pick.bbl];
+        // Senior + mezz — same stack as a voluntary sale. Leaving mezz off
+        // the waterfall paid the sponsor Cordage's junior in cash.
+        const stack = stackPayoff(pick, s.month, s.econ);
+        const lien = stack.balance;
+        const breakFee = stack.penalty;
+        // Facility collateral used to walk off at seizure with only the
+        // mortgage waterfall — facility loans clear the deed mortgage, so lien
+        // was $0 and tickFacility then silently dropped the BBL. Same money
+        // pump a voluntary sale pays releaseCost to stop.
+        const release = releaseCost(s, parcels, pick.bbl);
+        // Otherwise the creditors sell it to the room (foreclosureSale), and
+        // they CREDIT-BID WHAT THEY ARE OWED (2026-11-28): the mortgage, its
+        // break cost, the facility's release price and the judgments behind
+        // the hole in the account, grossed up for the sale's costs (the net is
+        // linear in the price, so one quote gives the share exactly). A third
+        // party takes the deed only by bidding more; otherwise the creditors
+        // take it for their claim (or for its value, if that is less) and the
+        // borrower sees no surplus. It used to be paid the full mark in cash
+        // whenever the room was empty — more than a room with a bid paid.
+        const netShare = saleTaxQuote(pick, 1_000_000, s).net / 1_000_000;
+        const claim = Math.ceil((lien + breakFee + release + Math.max(0, -s.cash)) / Math.max(1e-6, netShare));
+        const sale = gpOut ? null : foreclosureSale(s, parcels, rec, pick.bbl, pickV, claim);
+        const gross = sale ? sale.px : Math.round(pickV * 0.97);
+        // A SEIZURE IS STILL A SALE, AND A SALE HAS A WATERFALL.
+        //
+        // The whole gross used to land in the account. Measured on a
+        // free-and-clear $15.50M building with the clock at twelve months, that
+        // moved the balance from -$5.00M to +$8.03M in a single tick — 84.1% of
+        // appraisal, in cash, for a deed the creditors had just carried off,
+        // with no commission, no transfer stamps, no legal and no tax on the
+        // gain. It made the exit you did not choose cheaper than the one you
+        // did, and on an unlevered building it read to the player exactly as it
+        // was: the game taking the property and paying appraisal for it.
+        //
+        // The order is the real one. The referee, the broker and the county are
+        // paid off the top, the mortgage is a lien and takes what is left
+        // before anybody else, and only the surplus after all of that reaches
+        // the borrower — which on anything levered is nothing. What the sale
+        // does not cover does not evaporate either: it is the lender's loss on
+        // non-recourse paper and yours on paper you signed for.
+        const { net, tax } = saleTaxQuote(pick, gross, s);
+        // A JV partner takes its share of any surplus that reaches the owners.
+        const shortfall = Math.max(0, lien + breakFee - net);
+        // THE MORTGAGE'S SHORTFALL IS SETTLED ONCE, BELOW, BY WHOEVER OWES IT
+        // (2026-11-17). The owners' share was net - lien - fee - release, which
+        // on an underwater building is the shortfall with a minus sign — and
+        // it was added to cash. A non-recourse borrower paid the whole hole
+        // while the lender charged the same dollars off, and a recourse
+        // borrower paid it twice (test/seizure-shortfall.mjs; a playtest's
+        // $646K non-recourse note took cash from -$29K to -$604K). The lien
+        // takes what the sale nets and no more; the rest is the recourse
+        // charge or the lender's loss.
+        const secured = !!(pick.loan || pick.mezz);
+        const rpB = routeProceeds(s, pick, net - lien - breakFee + (secured ? shortfall : 0) - release);
+        const toBorrower = rpB.toSponsor + rpB.toVehicle;
+        // toBorrower can go negative when the release premium exceeds net —
+        // same as acceptSaleOffer: the lien settles even if cash deepens.
+        s.cash += toBorrower;
+        if (toBorrower >= 0) logBooks(s, "sold", toBorrower, pick.bbl);
+        else logBooks(s, "debtSvc", -toBorrower, pick.bbl);
+        // A forced disposition is a taxable one. The bill on a gain you never
+        // saw in cash is the thing that finishes a distressed sponsor, and it
+        // is the reason handing back the keys beats being levied.
+        // A vehicle deed's gain passes through: the sponsor pays its
+        // co-invest share, the vehicle pays nothing (sponsorsSaleTax).
+        const owed = purseOf(s, pick) === "fund" || coShareOn(s, pick) > 0 ? Math.round(tax * taxShare(s, pick)) : tax;
+        if (owed > 0) {
+          s.cash -= owed;
+          s.taxesPaid = (s.taxesPaid ?? 0) + owed;
+          logBooks(s, "taxes", owed);
+        }
+        // who holds the mortgage — and the deed, if it takes it by credit bid
+        const mortgagee = pick.loan ? (pick.loan.holder ?? productById(pick.loan.product).lender)
+          : pick.mezz ? (pick.mezz.holder ?? "Cordage Debt Partners") : undefined;
+        let seniorCharged = 0, youPay = 0;
+        if (shortfall > 0 && (pick.loan || pick.mezz)) {
+          // THE JUNIOR TAKES THE FIRST LOSS (auction.ts, the July sale, the
+          // same waterfall). The net pays the senior's claim — its balance and
+          // break cost — first and the junior's after it, so the hole is the
+          // mezz's up to its whole claim and only the rest is the senior's.
+          // This charged the senior first ("senior eats first; Cordage takes
+          // what's left"), so the bank wrote off a loss its mezz was there to
+          // absorb. A guarantee follows the note it was given on: a recourse
+          // senior makes the firm pay the senior's deficiency, not the mezz's.
+          const seniorClaim = pick.loan ? stack.seniorBal + stack.seniorPenalty : 0;
+          const mezzHole = Math.min(shortfall, Math.max(0, lien + breakFee - seniorClaim));
+          const seniorHole = shortfall - mezzHole;
+          youPay = (seniorHole > 0 && pick.loan?.recourse ? seniorHole : 0) + (mezzHole > 0 && pick.mezz?.recourse ? mezzHole : 0);
+          if (youPay > 0) { s.cash -= youPay; logBooks(s, "debtSvc", youPay, pick.bbl); }
+          if (seniorHole > 0 && pick.loan && !pick.loan.recourse) {
+            chargeLenderLoss(s, pick.loan.holder ?? productById(pick.loan.product).lender, seniorHole, { borrower: "You", id: "player", bbl: pick.bbl, cls: "income", how: "forced sale" });
+            seniorCharged = seniorHole;
+          }
+          if (mezzHole > 0 && !pick.mezz?.recourse) {
+            chargeLenderLoss(s, pick.mezz?.holder ?? "Cordage Debt Partners", mezzHole, { borrower: "You", id: "player", bbl: pick.bbl, cls: "junior", how: "forced sale" });
+          }
+        }
+        if (release > 0 && s.facility) {
+          s.facility.balance = Math.max(0, s.facility.balance - release);
+          s.facility.bbls = s.facility.bbls.filter((b) => b !== pick.bbl);
+          if (s.facility.balance <= 0) delete s.facility;
+        }
+        {
+          const ex: Exit = { bbl: pick.bbl, address: rec.address, boughtM: pick.boughtM, soldM: s.month, price: gross, basis: pick.costBasis, gain: gross - pick.costBasis, forced: true };
+          settleDeedPayablesAtExit(s, parcels, pick.bbl, pick);
+          closeDeedLedger(s, ex);
+          s.exits.push(ex);
+        }
+        if (s.groundLeases?.[pick.bbl]) transferGroundLeaseOffBook(s, pick.bbl);
+        moveDeposit(s, s.holdings[pick.bbl], -depositsOn(s.holdings[pick.bbl]));   // the deposits go with the deed
+        s.lastTradeM = s.lastTradeM ?? {};
+        s.lastTradeM[pick.bbl] = s.month;
+        leaveDeedCond(s, pick.bbl);
+        delete s.holdings[pick.bbl];
+        if (s.workouts?.[pick.bbl]) delete s.workouts[pick.bbl];
+        // THE FIRE-SALE BUYER IS A FIRM ON THE STREET. "A distressed buyer"
+        // paid for the deed and took it into no book at all. A third party's
+        // winning bid: that firm takes it (or the keenest firm on distress that
+        // can pay the price). A credit bid: the creditors hold the deed — the
+        // mortgagee as its REO, booked at its bid — and list it; no comp, as
+        // nothing traded at arm's length (rivals.ts conveyForeclosed).
+        //
+        // THE MORTGAGEE'S SHARE OF THE CREDIT BID. The creditors' bid is the
+        // whole claim — the mortgage, and behind it the facility's release and
+        // the judgments behind the hole in the account — but the mortgagee lent
+        // only its own part. Its REO is booked at the bid and it carries the
+        // share of it that was its own debt (reoShare, lenders.ts
+        // settleReoSale), so a resale under the bid is not charged to the bank
+        // for dollars the judgment creditors were owed.
+        let fireBuyer: string | null = null;
+        if (sale) {
+          const ownClaim = pick.loan ? stack.seniorBal + stack.seniorPenalty : lien + breakFee;
+          const share = net > 0 ? Math.min(1, Math.max(0, ownClaim) / net) : 1;
+          fireBuyer = conveyForeclosed(s, parcels, rec, sale, {
+            seller: firmShort(s), creditors: "your creditors", cond: pick.condition, mark: pickV,
+            reo: lien > 0 && mortgagee ? { lender: mortgagee, loanBasis: Math.min(Math.round(pickV), lien), reoLoss: seniorCharged, share } : undefined,
+          });
+        } else {
+          recordComp(s, parcels, rec, gross, "the deal's investors", firmShort(s), true, pick.condition);
+        }
+        markSponsor(s, youPay > 0 ? "deficiency" : "seized", rec.address, youPay > 0 ? youPay : shortfall);
+        s.lois = s.lois.filter((l) => l.bbl !== pick.bbl);
+        // A seizure can leave cash still short while the revolver still has
+        // room (the sale waterfall took the deed; the line was never asked).
+        // Draw before the next month's clock reads the balance.
+        viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
+        s.news.unshift({
+          q: s.month, kind: "warn",
+          text: (gpOut
+            ? `Your creditors took your interest in ${rec.address}. Investors replaced you as manager and took the building at ${money(gross)} (appraisal less transfer costs; their share first). `
+            : sale && !sale.bid
+              ? `The creditors took ${rec.address} by credit bid at ${money(gross)}${lien > 0 && mortgagee ? ` (${mortgagee} holds it)` : ""} — `
+                + (claim < pickV ? `what they were owed, ${(100 * (1 - gross / Math.max(1, pickV))).toFixed(0)}% under the mark` : `its value; they were owed ${money(claim)}`)
+                + `; nobody in the room bid more. `
+              : `The creditors took ${rec.address} — sold ${fireBuyer ? `to ${fireBuyer} ` : "on credit and listed for the street "}at ${money(gross)}, ${(100 * (1 - gross / Math.max(1, pickV))).toFixed(0)}% under the mark. `)
+            + (lien > 0 || release > 0
+              ? shortfall > 0
+                ? `Did not cover the ${money(lien)} mortgage${youPay > 0 ? `; recourse shortfall ${money(youPay)} of ${money(shortfall)} charged to you` : `; ${pick.loan?.recourse || pick.mezz?.recourse ? "your guarantee was not called (the hole sat in the note you did not sign for)" : "non-recourse"}, the lenders wrote off ${money(shortfall)}`}. `
+                : `Liens of $${(((lien + release) / 1e6)).toFixed(2)}M repaid; surplus to you ${money(Math.max(0, toBorrower))}. `
+              : `Net to you ${money(Math.max(0, toBorrower))} after sale costs${owed > 0 ? ` and ${money(owed)} tax on the gain` : ``}. `)
+            + `${s.cash < 0 ? "Cash still negative." : "Cash back to positive."}`,
+        });
+        s.insolventMs = s.cash < 0 ? 6 : 0;
+      } else if (locAvailable(s, parcels) > 0 || fundableNow(s, parcels) > 0) {
+        // Book empty of seizable deeds (everything in workout / development /
+        // coupon-current) but liquidity remains — keep the run alive.
+        viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
+        if (s.cash >= 0) s.insolventMs = 0;
+      } else if (Object.values(s.developments).some((d) => s.holdings[d.bbl])) {
+        // A JOB IN THE GROUND IS STILL AN ASSET. The run used to end here with
+        // a half-built building on the book — net worth positive, "the
+        // creditors took everything" — because the bailiff could not reach a
+        // job. The receiver takes the site and the frame, pays off the
+        // construction lender from what a stranger will give for them (the
+        // land and about half of what was sunk, as a rival's stalled frame
+        // goes to the tape: rivals.ts orphanToTape), and puts it on the tape
+        // for someone else to finish. A syndicated job lost this way broke
+        // its completion guarantee (syndicate.ts closeSyndication).
+        const d = Object.values(s.developments).filter((x) => s.holdings[x.bbl])
+          .sort((a, b) => (b.equitySpent + b.drawn) - (a.equitySpent + a.drawn))[0];
+        const { address, sunk, gross, surplus, shortfall } = receiverTakesJob(s, parcels, d);
+        markSponsor(s, "seized", address, shortfall);
+        viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
+        s.news.unshift({
+          q: s.month, kind: "warn",
+          text: `Receiver took your project at ${address}: site and frame ${Math.round(100 * sunk / Math.max(1, d.costTotal))}% built, valued at ${money(gross)}. `
+            + (surplus > 0 ? `Surplus after the construction lender: ${money(surplus)}. ` : `Did not cover the construction loan. `)
+            + `${s.cash < 0 ? "Cash still negative." : "Cash back to positive."}`,
+        });
+        s.insolventMs = s.cash < 0 ? 6 : 0;
+      } else {
+        s.gameOver = {
+          cause: "Insolvency: creditors seized all assets and debts remain. Game over.",
+        };
+        s.news.unshift({ q: s.month, kind: "warn", text: "Game over: creditors seized all assets." });
+      }
+      } // cash still negative after the last draw
+    }
+  } else {
+    s.insolventMs = 0;
+  }
+}
+
 /**
  * EACH MONTH STEP THAT HAS A RUST PORT, NAMED (RUST_PORT_PLAN.md phase 3). In
  * the game the hook is off and the step runs as written. test/rs-shadow.mjs
@@ -1873,294 +2165,7 @@ function* tickMonthSteps(
   // month the account or the line can cover it.
   viaRs("settleLeasingPayables", s, () => settleLeasingPayables(s, parcels));
 
-  // insolvency: after six months underwater the creditors don't end you — they
-  // start taking things. One asset a month, sold at a distressed bid, until the
-  // balance is square. You only lose when the line is exhausted and there is
-  // nothing left to take.
-  // EIGHT YEARS IN A ROW, NOT EIGHT YEARS IN TOTAL. This counted every
-  // negative month of the whole run and never reset, so a firm that had been
-  // briefly overdrawn a few times over decades was ended while solvent
-  // (measured: a $17.7M net worth firm, run over at month 235).
-  if (s.cash >= 0) s.underwaterMs = 0;
-  // SANDBOX: no creditors, no seizures, no end (setup.ts). The run is flagged
-  // and kept out of run records, goals and milestones, so nothing it does is
-  // scored against a run that played the real thing.
-  if (s.cash < 0 && !s.setup?.sandbox) {
-    s.insolventMs++;
-    s.underwaterMs = (s.underwaterMs ?? 0) + 1;
-    // THE SAME CLOCK THE STREET RUNS ON (2026-10-14). The player had a year
-    // before anything was seized and eight years before the run ended; a firm
-    // on the street hands back its first building at six months and is
-    // finished at fourteen. Creditors do not wait longer for one borrower than
-    // for another: seizures from six months, the end at two years.
-    if (s.insolventMs === 3) {
-      s.news.unshift({ q: s.month, kind: "warn", text: "Cash negative for three months. Creditors begin seizing assets in three more." });
-    }
-    if ((s.underwaterMs ?? 0) >= 24) {
-      s.gameOver = {
-        // IT IS CASH, NOT NET WORTH (2026-11-12): the clock counts months the
-        // firm could not pay its bills. A firm can hold buildings marked well
-        // above their debt and still be here — illiquid, its seized buildings
-        // sold at distressed bids that barely clear their loans. The message
-        // said "negative net worth", and a playthrough ended with $3.6M of it.
-        cause: "Insolvency: two years unable to pay your bills (cash below zero) — creditors took over. Game over.",
-      };
-      s.news.unshift({ q: s.month, kind: "warn", text: "Game over: two years with cash below zero — your creditors foreclosed, whatever the buildings are marked at." });
-    } else if (s.insolventMs >= 6) {
-      // Last draw before the bailiff — if the line still covers the hole,
-      // there is nothing to seize.
-      viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
-      if (s.cash >= 0) {
-        s.insolventMs = 0;
-      } else {
-      // A FILE ON THE DESK OUTRANKS THE BAILIFF.
-      //
-      // This seizure path predates the workout desk and ran alongside it: a
-      // building could be three months into a foreclosure you were actively
-      // negotiating and get taken by the general creditors instead, deleting
-      // the file mid-conversation. Anything already in workout is spoken for —
-      // that lender has a lien and a process, and the unsecured creditors
-      // queue behind both. A note whose monthly coupon the firm can still
-      // fund (cash or line) is also off-limits — that is a performing debt,
-      // not salvage for the general creditors.
-      const seizable = (filedToo: boolean) => Object.values(s.holdings)
-        .filter((h) => !s.developments[h.bbl] && (filedToo || !s.workouts?.[h.bbl])
-          && !(h.loan && couponFundable(s, parcels, h)));
-      let owned = seizable(false);
-      // THE RUN DOES NOT END WITH EQUITY ON THE BOOK. A twelve-year campaign
-      // in the playable ended on "the creditors took everything, and it
-      // wasn't enough" with one building still owned — $3.14M of appraisal
-      // against the paper, $887K of net worth printed on the same card —
-      // because that building had a covenant file open and the file kept it
-      // off this list while the line sat over-advanced. A file outranks the
-      // bailiff for as long as there is anything else to take or any line to
-      // draw. When there is neither, the bankruptcy sale runs the filed
-      // building through the same waterfall — the mortgagee's lien is paid off
-      // the top and its file closes with the deed — and the surplus clears
-      // the hole. Only a book with nothing saleable at all ends the run.
-      if (!owned.length && locAvailable(s, parcels) <= 0 && fundableNow(s, parcels) <= 0) owned = seizable(true);
-      if (owned.length) {
-        // creditors take the most valuable thing you own — of what is yours
-        // alone first. A syndicated deed is the deal's, not the sponsor's:
-        // its creditors can reach the sponsor's interest in it, not the
-        // investors' building, so it is the last thing they go after.
-        const mine = owned.filter((h) => !s.syndications?.[h.bbl]);
-        let pick = (mine.length ? mine : owned)[0], pickV = -Infinity;
-        for (const h of (mine.length ? mine : owned)) {
-          const rec = resolveRec(parcels, s, h.bbl);
-          const v = rec ? ownedHoldingValue(s, parcels, h) : 0;
-          if (v > pickV) { pickV = v; pick = h; }
-        }
-        const rec = resolveRec(parcels, s, pick.bbl)!;
-        // Creditors liquidating a distressed borrower get the distressed bid,
-        // not a polite 15% off — and every seizure goes on the sponsor's record.
-        // On a syndicated deed it is not a fire sale: the investors replace
-        // their sponsor as manager and take out its interest at the
-        // appraisal, less the costs of the change (3%), and the deal's
-        // waterfall pays them their share first. The sponsor's creditors get
-        // what the sponsor's interest was worth.
-        const gpOut = !!s.syndications?.[pick.bbl];
-        // Senior + mezz — same stack as a voluntary sale. Leaving mezz off
-        // the waterfall paid the sponsor Cordage's junior in cash.
-        const stack = stackPayoff(pick, s.month, s.econ);
-        const lien = stack.balance;
-        const breakFee = stack.penalty;
-        // Facility collateral used to walk off at seizure with only the
-        // mortgage waterfall — facility loans clear the deed mortgage, so lien
-        // was $0 and tickFacility then silently dropped the BBL. Same money
-        // pump a voluntary sale pays releaseCost to stop.
-        const release = releaseCost(s, parcels, pick.bbl);
-        // Otherwise the creditors sell it to the room (foreclosureSale), and
-        // they CREDIT-BID WHAT THEY ARE OWED (2026-11-28): the mortgage, its
-        // break cost, the facility's release price and the judgments behind
-        // the hole in the account, grossed up for the sale's costs (the net is
-        // linear in the price, so one quote gives the share exactly). A third
-        // party takes the deed only by bidding more; otherwise the creditors
-        // take it for their claim (or for its value, if that is less) and the
-        // borrower sees no surplus. It used to be paid the full mark in cash
-        // whenever the room was empty — more than a room with a bid paid.
-        const netShare = saleTaxQuote(pick, 1_000_000, s).net / 1_000_000;
-        const claim = Math.ceil((lien + breakFee + release + Math.max(0, -s.cash)) / Math.max(1e-6, netShare));
-        const sale = gpOut ? null : foreclosureSale(s, parcels, rec, pick.bbl, pickV, claim);
-        const gross = sale ? sale.px : Math.round(pickV * 0.97);
-        // A SEIZURE IS STILL A SALE, AND A SALE HAS A WATERFALL.
-        //
-        // The whole gross used to land in the account. Measured on a
-        // free-and-clear $15.50M building with the clock at twelve months, that
-        // moved the balance from -$5.00M to +$8.03M in a single tick — 84.1% of
-        // appraisal, in cash, for a deed the creditors had just carried off,
-        // with no commission, no transfer stamps, no legal and no tax on the
-        // gain. It made the exit you did not choose cheaper than the one you
-        // did, and on an unlevered building it read to the player exactly as it
-        // was: the game taking the property and paying appraisal for it.
-        //
-        // The order is the real one. The referee, the broker and the county are
-        // paid off the top, the mortgage is a lien and takes what is left
-        // before anybody else, and only the surplus after all of that reaches
-        // the borrower — which on anything levered is nothing. What the sale
-        // does not cover does not evaporate either: it is the lender's loss on
-        // non-recourse paper and yours on paper you signed for.
-        const { net, tax } = saleTaxQuote(pick, gross, s);
-        // A JV partner takes its share of any surplus that reaches the owners.
-        const shortfall = Math.max(0, lien + breakFee - net);
-        // THE MORTGAGE'S SHORTFALL IS SETTLED ONCE, BELOW, BY WHOEVER OWES IT
-        // (2026-11-17). The owners' share was net - lien - fee - release, which
-        // on an underwater building is the shortfall with a minus sign — and
-        // it was added to cash. A non-recourse borrower paid the whole hole
-        // while the lender charged the same dollars off, and a recourse
-        // borrower paid it twice (test/seizure-shortfall.mjs; a playtest's
-        // $646K non-recourse note took cash from -$29K to -$604K). The lien
-        // takes what the sale nets and no more; the rest is the recourse
-        // charge or the lender's loss.
-        const secured = !!(pick.loan || pick.mezz);
-        const rpB = routeProceeds(s, pick, net - lien - breakFee + (secured ? shortfall : 0) - release);
-        const toBorrower = rpB.toSponsor + rpB.toVehicle;
-        // toBorrower can go negative when the release premium exceeds net —
-        // same as acceptSaleOffer: the lien settles even if cash deepens.
-        s.cash += toBorrower;
-        if (toBorrower >= 0) logBooks(s, "sold", toBorrower, pick.bbl);
-        else logBooks(s, "debtSvc", -toBorrower, pick.bbl);
-        // A forced disposition is a taxable one. The bill on a gain you never
-        // saw in cash is the thing that finishes a distressed sponsor, and it
-        // is the reason handing back the keys beats being levied.
-        // A vehicle deed's gain passes through: the sponsor pays its
-        // co-invest share, the vehicle pays nothing (sponsorsSaleTax).
-        const owed = purseOf(s, pick) === "fund" || coShareOn(s, pick) > 0 ? Math.round(tax * taxShare(s, pick)) : tax;
-        if (owed > 0) {
-          s.cash -= owed;
-          s.taxesPaid = (s.taxesPaid ?? 0) + owed;
-          logBooks(s, "taxes", owed);
-        }
-        // who holds the mortgage — and the deed, if it takes it by credit bid
-        const mortgagee = pick.loan ? (pick.loan.holder ?? productById(pick.loan.product).lender)
-          : pick.mezz ? (pick.mezz.holder ?? "Cordage Debt Partners") : undefined;
-        let seniorCharged = 0, youPay = 0;
-        if (shortfall > 0 && (pick.loan || pick.mezz)) {
-          // THE JUNIOR TAKES THE FIRST LOSS (auction.ts, the July sale, the
-          // same waterfall). The net pays the senior's claim — its balance and
-          // break cost — first and the junior's after it, so the hole is the
-          // mezz's up to its whole claim and only the rest is the senior's.
-          // This charged the senior first ("senior eats first; Cordage takes
-          // what's left"), so the bank wrote off a loss its mezz was there to
-          // absorb. A guarantee follows the note it was given on: a recourse
-          // senior makes the firm pay the senior's deficiency, not the mezz's.
-          const seniorClaim = pick.loan ? stack.seniorBal + stack.seniorPenalty : 0;
-          const mezzHole = Math.min(shortfall, Math.max(0, lien + breakFee - seniorClaim));
-          const seniorHole = shortfall - mezzHole;
-          youPay = (seniorHole > 0 && pick.loan?.recourse ? seniorHole : 0) + (mezzHole > 0 && pick.mezz?.recourse ? mezzHole : 0);
-          if (youPay > 0) { s.cash -= youPay; logBooks(s, "debtSvc", youPay, pick.bbl); }
-          if (seniorHole > 0 && pick.loan && !pick.loan.recourse) {
-            chargeLenderLoss(s, pick.loan.holder ?? productById(pick.loan.product).lender, seniorHole, { borrower: "You", id: "player", bbl: pick.bbl, cls: "income", how: "forced sale" });
-            seniorCharged = seniorHole;
-          }
-          if (mezzHole > 0 && !pick.mezz?.recourse) {
-            chargeLenderLoss(s, pick.mezz?.holder ?? "Cordage Debt Partners", mezzHole, { borrower: "You", id: "player", bbl: pick.bbl, cls: "junior", how: "forced sale" });
-          }
-        }
-        if (release > 0 && s.facility) {
-          s.facility.balance = Math.max(0, s.facility.balance - release);
-          s.facility.bbls = s.facility.bbls.filter((b) => b !== pick.bbl);
-          if (s.facility.balance <= 0) delete s.facility;
-        }
-        {
-          const ex: Exit = { bbl: pick.bbl, address: rec.address, boughtM: pick.boughtM, soldM: s.month, price: gross, basis: pick.costBasis, gain: gross - pick.costBasis, forced: true };
-          settleDeedPayablesAtExit(s, parcels, pick.bbl, pick);
-          closeDeedLedger(s, ex);
-          s.exits.push(ex);
-        }
-        if (s.groundLeases?.[pick.bbl]) transferGroundLeaseOffBook(s, pick.bbl);
-        moveDeposit(s, s.holdings[pick.bbl], -depositsOn(s.holdings[pick.bbl]));   // the deposits go with the deed
-        s.lastTradeM = s.lastTradeM ?? {};
-        s.lastTradeM[pick.bbl] = s.month;
-        leaveDeedCond(s, pick.bbl);
-        delete s.holdings[pick.bbl];
-        if (s.workouts?.[pick.bbl]) delete s.workouts[pick.bbl];
-        // THE FIRE-SALE BUYER IS A FIRM ON THE STREET. "A distressed buyer"
-        // paid for the deed and took it into no book at all. A third party's
-        // winning bid: that firm takes it (or the keenest firm on distress that
-        // can pay the price). A credit bid: the creditors hold the deed — the
-        // mortgagee as its REO, booked at its bid — and list it; no comp, as
-        // nothing traded at arm's length (rivals.ts conveyForeclosed).
-        //
-        // THE MORTGAGEE'S SHARE OF THE CREDIT BID. The creditors' bid is the
-        // whole claim — the mortgage, and behind it the facility's release and
-        // the judgments behind the hole in the account — but the mortgagee lent
-        // only its own part. Its REO is booked at the bid and it carries the
-        // share of it that was its own debt (reoShare, lenders.ts
-        // settleReoSale), so a resale under the bid is not charged to the bank
-        // for dollars the judgment creditors were owed.
-        let fireBuyer: string | null = null;
-        if (sale) {
-          const ownClaim = pick.loan ? stack.seniorBal + stack.seniorPenalty : lien + breakFee;
-          const share = net > 0 ? Math.min(1, Math.max(0, ownClaim) / net) : 1;
-          fireBuyer = conveyForeclosed(s, parcels, rec, sale, {
-            seller: firmShort(s), creditors: "your creditors", cond: pick.condition, mark: pickV,
-            reo: lien > 0 && mortgagee ? { lender: mortgagee, loanBasis: Math.min(Math.round(pickV), lien), reoLoss: seniorCharged, share } : undefined,
-          });
-        } else {
-          recordComp(s, parcels, rec, gross, "the deal's investors", firmShort(s), true, pick.condition);
-        }
-        markSponsor(s, youPay > 0 ? "deficiency" : "seized", rec.address, youPay > 0 ? youPay : shortfall);
-        s.lois = s.lois.filter((l) => l.bbl !== pick.bbl);
-        // A seizure can leave cash still short while the revolver still has
-        // room (the sale waterfall took the deed; the line was never asked).
-        // Draw before the next month's clock reads the balance.
-        viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
-        s.news.unshift({
-          q: s.month, kind: "warn",
-          text: (gpOut
-            ? `Your creditors took your interest in ${rec.address}. Investors replaced you as manager and took the building at ${money(gross)} (appraisal less transfer costs; their share first). `
-            : sale && !sale.bid
-              ? `The creditors took ${rec.address} by credit bid at ${money(gross)}${lien > 0 && mortgagee ? ` (${mortgagee} holds it)` : ""} — `
-                + (claim < pickV ? `what they were owed, ${(100 * (1 - gross / Math.max(1, pickV))).toFixed(0)}% under the mark` : `its value; they were owed ${money(claim)}`)
-                + `; nobody in the room bid more. `
-              : `The creditors took ${rec.address} — sold ${fireBuyer ? `to ${fireBuyer} ` : "on credit and listed for the street "}at ${money(gross)}, ${(100 * (1 - gross / Math.max(1, pickV))).toFixed(0)}% under the mark. `)
-            + (lien > 0 || release > 0
-              ? shortfall > 0
-                ? `Did not cover the ${money(lien)} mortgage${youPay > 0 ? `; recourse shortfall ${money(youPay)} of ${money(shortfall)} charged to you` : `; ${pick.loan?.recourse || pick.mezz?.recourse ? "your guarantee was not called (the hole sat in the note you did not sign for)" : "non-recourse"}, the lenders wrote off ${money(shortfall)}`}. `
-                : `Liens of $${(((lien + release) / 1e6)).toFixed(2)}M repaid; surplus to you ${money(Math.max(0, toBorrower))}. `
-              : `Net to you ${money(Math.max(0, toBorrower))} after sale costs${owed > 0 ? ` and ${money(owed)} tax on the gain` : ``}. `)
-            + `${s.cash < 0 ? "Cash still negative." : "Cash back to positive."}`,
-        });
-        s.insolventMs = s.cash < 0 ? 6 : 0;
-      } else if (locAvailable(s, parcels) > 0 || fundableNow(s, parcels) > 0) {
-        // Book empty of seizable deeds (everything in workout / development /
-        // coupon-current) but liquidity remains — keep the run alive.
-        viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
-        if (s.cash >= 0) s.insolventMs = 0;
-      } else if (Object.values(s.developments).some((d) => s.holdings[d.bbl])) {
-        // A JOB IN THE GROUND IS STILL AN ASSET. The run used to end here with
-        // a half-built building on the book — net worth positive, "the
-        // creditors took everything" — because the bailiff could not reach a
-        // job. The receiver takes the site and the frame, pays off the
-        // construction lender from what a stranger will give for them (the
-        // land and about half of what was sunk, as a rival's stalled frame
-        // goes to the tape: rivals.ts orphanToTape), and puts it on the tape
-        // for someone else to finish. A syndicated job lost this way broke
-        // its completion guarantee (syndicate.ts closeSyndication).
-        const d = Object.values(s.developments).filter((x) => s.holdings[x.bbl])
-          .sort((a, b) => (b.equitySpent + b.drawn) - (a.equitySpent + a.drawn))[0];
-        const { address, sunk, gross, surplus, shortfall } = receiverTakesJob(s, parcels, d);
-        markSponsor(s, "seized", address, shortfall);
-        viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
-        s.news.unshift({
-          q: s.month, kind: "warn",
-          text: `Receiver took your project at ${address}: site and frame ${Math.round(100 * sunk / Math.max(1, d.costTotal))}% built, valued at ${money(gross)}. `
-            + (surplus > 0 ? `Surplus after the construction lender: ${money(surplus)}. ` : `Did not cover the construction loan. `)
-            + `${s.cash < 0 ? "Cash still negative." : "Cash back to positive."}`,
-        });
-        s.insolventMs = s.cash < 0 ? 6 : 0;
-      } else {
-        s.gameOver = {
-          cause: "Insolvency: creditors seized all assets and debts remain. Game over.",
-        };
-        s.news.unshift({ q: s.month, kind: "warn", text: "Game over: creditors seized all assets." });
-      }
-      } // cash still negative after the last draw
-    }
-  } else {
-    s.insolventMs = 0;
-  }
+  viaRs("insolvencyMonth", s, () => insolvencyMonth(s, parcels));
 
   // Liquidity, not solvency: cash positive but too thin to sign the leases
   // waiting on empty floors — the trap that kills unlevered buy-and-hold.

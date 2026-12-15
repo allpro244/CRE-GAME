@@ -2635,6 +2635,23 @@ reproduce with `--roundtrip` (JSON only, no Rust):
   until a save and load cut the link. Rust copies; TypeScript copies too from its own PR (a rule fix, with conserve). Without the copy, rs-shadow and
   rs-drive with the levered player differed from month 1. With it they are identical, and `pnpm conserve` passes.
 
+### The insolvency clock and the facility's receiver (2026-12-15)
+
+- sim.ts `insolvencyMonth` (lifted verbatim out of tickMonthSteps, called through `viaRs`) and rivals.ts
+  `conveyForeclosed` in `engine-rs/src/month/insolvency.rs`, as written on the month-close branch (#1288); this
+  copy makes `convey_foreclosed` reachable from facility.rs.
+- facility.ts `accelerate` past its grace (facility.rs; it used to panic): the receiver sells the pool deed by deed
+  (maturities.rs `foreclosure_sale`, the deed's closing, `convey_foreclosed`) until the balance and its 6% are
+  covered, releases the rest, pays a surplus, and books the shortfall to the guarantor or as the lender's loss
+  (spread over its credit-bid deeds' `reoLoss`).
+- Proof: rs-step `insolvencyMonth` (#1288's fuzz) and `tickFacility` (stories 5 and 6: accelerated 0-6 months
+  back, the pool far over or under the balance, a rich street, leased fees and files on the deeds). 8 months,
+  fuzz 24, both seeds: 900 replays identical. Counted in the TypeScript (then removed): every branch of the
+  receiver's sale (grace 8, bids 58, credit bids 560, released 237, surplus 4, recourse 5, lender's loss 6, reoLoss
+  110) and of conveyForeclosed (winner 49, another firm 4, nobody 15; REO 566, with share 6, none 13); the clock's
+  every branch except the line or the fund still able to pay after the shortfall draw (as #1288 found).
+  rs-shadow and rs-drive (3 months, two seeds, --split; and --levered) identical with `insolvencyMonth` in them.
+
 ### What the month still runs in TypeScript, and who ports it (2026-12-15)
 
 Of the month's 155 calls in sim.ts, 46 run through `viaRs` (proved in the month by rs-shadow and rs-drive). The

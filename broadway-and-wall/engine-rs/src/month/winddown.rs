@@ -16,7 +16,7 @@ fn plural(n: f64) -> &'static str { if n == 1.0 { "" } else { "s" } }
 fn loan_bal(h: &Holding) -> f64 { match &h.loan { Nullable::Val(l) => l.balance.0, _ => 0.0 } }
 fn mezz_bal(h: &Holding) -> f64 { match &h.mezz { Some(Nullable::Val(l)) => l.balance.0, _ => 0.0 } }
 
-pub(super) struct Receivered { pub surplus: f64 }
+pub(super) struct Receivered { pub address: String, pub sunk: f64, pub gross: f64, pub surplus: f64, pub shortfall: f64 }
 /// sim.ts receiverTakesJob.
 pub(super) fn receiver_takes_job(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Receivered {
     let d = s.developments.get(bbl).unwrap().clone();
@@ -51,7 +51,7 @@ pub(super) fn receiver_takes_job(s: &mut GameState, dv: &mut DeskViews, p: &JsMa
     deedexit::leave_deed_cond(s, bbl);
     s.holdings.remove(bbl);
     if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }
-    Receivered { surplus }
+    Receivered { address: rec.address.clone(), sunk, gross, surplus, shortfall }
 }
 
 /// sim.ts windDownFund.

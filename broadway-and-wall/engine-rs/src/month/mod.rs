@@ -37,6 +37,7 @@ pub mod leasingmonth;
 pub mod monthclose;
 pub mod syndicate;
 pub mod reputation;
+pub mod insolvency;
 pub mod apprmonth;
 pub mod groundlease;
 pub mod blackswans;
@@ -849,6 +850,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "reconcileContracts" => lots::with_parcels(|p| monthclose::reconcile_contracts(s, p)),
         "strikeExpectedTenders" => contractors::strike_expected_tenders(s),
         "recordDryPowder" => lots::with_parcels(|p| monthclose::record_dry_powder(s, p)),
+        "insolvencyMonth" => lots::with_parcels(|p| insolvency::insolvency_month(s, p)),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),
         "appraiseBooks" => lots::with_parcels(|p| mark::appraise_books(s, p)),

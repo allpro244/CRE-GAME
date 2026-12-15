@@ -38,15 +38,15 @@ for (let m = 0; m <= months; m++) {
   if (m > 0) { step(`month ${m}`); await page.evaluate(() => window.__store.getState().advance({ quiet: true })); }
   for (const k of desks) { await page.keyboard.press(k); await sleep(400); }
   const t = await page.evaluate(() => window.__iface.totals());
-  console.log(`month ${m}: ${t.calls} calls, ${t.rs} answered by Rust, ${t.same} same, ${t.differ} differ, ${t.wrote} wrote, ${t.crossings} crossings`);
+  console.log(`month ${m}: ${t.calls} calls, ${t.rs} answered by Rust, ${t.same} same, ${t.ulp} within 4 ulp (the browser's Math), ${t.differ} differ, ${t.wrote} wrote, ${t.crossings} crossings`);
 }
 const t = await page.evaluate(() => window.__iface.totals());
 const rep = await page.evaluate(() => window.__iface.report());
 for (const [k, n] of Object.entries(t.fell).sort((a, b) => b[1] - a[1])) console.log(`      fell through, ${k}: ${n}`);
-for (const [n, c] of Object.entries(rep).filter(([, c]) => c.differ || c.wrote))
-  console.log(`      ${n}: ${c.differ} differ, ${c.wrote} wrote: ${c.diffs.map((d) => `${d.path} ts ${d.ts} rs ${d.rs}`).join("; ").slice(0, 400)}`);
+for (const [n, c] of Object.entries(rep).filter(([, c]) => c.differ || c.wrote || c.ulp))
+  console.log(`      ${n}: ${c.differ} differ, ${c.ulp} within 4 ulp, ${c.wrote} wrote: ${c.diffs.map((d) => `${d.path} ts ${d.ts} rs ${d.rs}`).join("; ").slice(0, 400)}`);
 const top = Object.entries(rep).sort((a, b) => b[1].calls - a[1].calls).slice(0, 12).map(([n, c]) => `${n} ${c.calls}`);
 console.log(`      most called: ${top.join(", ")}`);
 console.log(`      time: TypeScript ${(t.tsMs / 1000).toFixed(2)} s, Rust ${(t.rsMs / 1000).toFixed(2)} s with its crossings${errors.length ? `; page errors: ${errors.slice(0, 3).join(" | ")}` : ""}`);
 const bad = t.differ || t.wrote || !t.rs;
-await done(bad ? 1 : 0, `${bad ? "FAIL" : "ok  "}  iface ${mode}: ${t.calls} calls over ${months} months and every desk, ${t.rs} answered by Rust, ${t.differ} differ, ${t.wrote} TypeScript reads wrote the state`);
+await done(bad ? 1 : 0, `${bad ? "FAIL" : "ok  "}  iface ${mode}: ${t.calls} calls over ${months} months and every desk, ${t.rs} answered by Rust, ${t.ulp} within 4 ulp of the browser's Math, ${t.differ} differ, ${t.wrote} TypeScript reads wrote the state`);

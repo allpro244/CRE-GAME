@@ -353,3 +353,33 @@ pub fn canvass(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, keys: &
     }
     out
 }
+
+/// devTeam.ts tickDevTeams: every living firm's development team, sized each January and for a firm not yet sized,
+/// its money read with the parcel table (transfer.rs `size_dev_team_with`).
+pub fn tick_dev_teams(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) {
+    for i in 0..s.rivals.len() {
+        let r = &s.rivals[i];
+        if r.failedM.is_some() || r.retiredM.is_some() { continue; }
+        if r.devTeam.is_none() || s.month.0 % 12.0 == 0.0 {
+            let town = super::maturities::Town::new(s, p);
+            super::transfer::size_dev_team_with(s, i, Some(&town));
+        }
+    }
+}
+
+/// dev.ts tickCityGrowth: the crews, the exit valves, the deliveries, the openings and the builders, the teams, the
+/// committed schemes coming due, and every firm's development review.
+pub fn tick_city_growth(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, adj: Option<&crate::state::JsMap<Vec<String>>>) {
+    if s.cityJobs.is_none() { s.cityJobs = Some(Vec::new()); }
+    let keys: Vec<String> = p.0.iter().map(|(k, _)| k.clone()).collect();
+    tick_crews(s, keys.len());
+    tick_industrial_exit(s, p, &keys);
+    tick_surplus_exit(s, p, &keys);
+    retire_off_map_surplus(s, p, &keys);
+    super::deliveries::tick_deliveries(s, p);
+    super::founders::public_openings(s, p);
+    super::founders::tick_builders(s, p);
+    tick_dev_teams(s, p);
+    super::breakplans::break_committed_plans(s, p, adj);
+    super::firmreview::firm_dev_reviews(s, p, &keys, adj);
+}

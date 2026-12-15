@@ -154,12 +154,52 @@ impl Big {
     }
 }
 
+/// THE FAST PATH OF `toFixed` (2026-12-15): the same integer `to_fixed` computes with `Big` below, the double's
+/// exact value times 10^digits rounded half up, in 128 bits where it fits. A profile of appraiseAll spent a fifth of
+/// its time building `Big`s here. None where it does not fit (then `Big`), and for NaN, infinities and |x| >= 1e21.
+/// `(negative, n)`: the answer is n / 10^digits, with the sign `to_fixed` writes (x < 0).
+pub fn fixed_int(x: f64, digits: u32) -> Option<(bool, u128)> {
+    if digits > 25 || !x.is_finite() || x.abs() >= 1e21 { return None; }
+    let neg = x < 0.0;
+    let bits = x.abs().to_bits();
+    let exp = ((bits >> 52) & 0x7ff) as i32;
+    let frac = bits & ((1u64 << 52) - 1);
+    let (m, e) = if exp == 0 { (frac, -1074) } else { (frac | (1u64 << 52), exp - 1075) };
+    // m * 2^e * 10^d = (m * 5^d) * 2^(e + d); m < 2^53 and 5^25 < 2^59, so m * 5^d < 2^112
+    let big = (m as u128) * 5u128.pow(digits);
+    let k = e + digits as i32;
+    if k >= 0 {
+        if k >= big.leading_zeros() as i32 { return None; }
+        return Some((neg, big << k));
+    }
+    let sh = (-k) as u32;
+    // half up: (big + 2^(sh-1)) >> sh; past 112 bits of shift the value is under a half, so 0
+    if sh >= 113 { return Some((neg, 0)); }
+    Some((neg, (big + (1u128 << (sh - 1))) >> sh))
+}
+
 /// `x.toFixed(digits)` (ECMA-262 Number.prototype.toFixed), digits 0..=100:
 /// the exact value of the double, rounded half up (the larger n on a tie).
 pub fn to_fixed(x: f64, digits: u32) -> String {
     assert!(digits <= 100, "toFixed: digits out of range");
     if x.is_nan() { return "NaN".into(); }
     if x.abs() >= 1e21 { return number_to_string(x); }
+    if let Some((neg, n)) = fixed_int(x, digits) {
+        let mut s = n.to_string();
+        if digits > 0 {
+            let f = digits as usize;
+            if s.len() <= f { s = "0".repeat(f + 1 - s.len()) + &s; }
+            let at = s.len() - f;
+            s.insert(at, '.');
+        }
+        if neg { s.insert(0, '-'); }
+        return s;
+    }
+    to_fixed_big(x, digits)
+}
+
+/// `to_fixed` by arbitrary precision, for what the 128-bit path cannot hold (and the reference it is tested against).
+fn to_fixed_big(x: f64, digits: u32) -> String {
     let neg = x < 0.0;
     let a = x.abs();
     let bits = a.to_bits();
@@ -314,6 +354,37 @@ pub fn to_locale_string(x: f64) -> String {
         out += std::str::from_utf8(&frac_part).unwrap();
     }
     out
+}
+
+#[cfg(test)]
+mod fixed_fast_tests {
+    use super::*;
+    /// The 128-bit toFixed is the arbitrary-precision one, digit for digit, on every kind of double.
+    #[test]
+    fn fast_to_fixed_is_big() {
+        let mut z: u64 = 0x9e3779b97f4a7c15;
+        let mut next = || { z ^= z << 13; z ^= z >> 7; z ^= z << 17; z };
+        let mut n = 0;
+        for i in 0..400_000u32 {
+            let r = next();
+            let x = match i % 5 {
+                0 => f64::from_bits(r) ,                                   // any double
+                1 => (r % 2_000_000_000) as f64 / 1000.0 - 1e6,            // money-like, three places
+                2 => (r as f64 / u64::MAX as f64 - 0.5) * 1e6,             // uniform
+                3 => ((r % 100_000) as f64 + 0.5) / 10f64.powi((r % 6) as i32), // near ties
+                _ => (r % 4096) as f64 / 1024.0,                           // exact binary fractions (true ties)
+            };
+            if !x.is_finite() || x.abs() >= 1e21 { continue; }
+            for d in [0u32, 1, 2, 3, 4, 6, 10, 20, 25] {
+                assert_eq!(to_fixed(x, d), to_fixed_big(x, d), "x={x:e} d={d}");
+                let want = to_fixed_big(x, d).parse::<f64>().unwrap();
+                let got = crate::jsnum::fixed(x, d);
+                assert!(got.to_bits() == want.to_bits(), "fixed x={x:e} d={d}: {got} vs {want}");
+                n += 1;
+            }
+        }
+        assert!(n > 2_000_000);
+    }
 }
 
 #[cfg(test)]

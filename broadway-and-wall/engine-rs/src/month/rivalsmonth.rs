@@ -23,10 +23,10 @@ fn is_land(rec: &ParcelRecord) -> bool { rec.class == AssetClass::Land || !(rec.
 
 // ---------------------------------------------------------------- pieces owned by other ports (named stubs)
 
-fn maybe_new_firm(_s: &mut GameState) { todo!("corporate: rivals.ts maybeNewFirm") }
-fn maybe_successor_funds(_s: &mut GameState, _p: &P) { todo!("corporate: rivals.ts maybeSuccessorFunds") }
-fn maybe_land_fund(_s: &mut GameState, _p: &P) { todo!("corporate: rivals.ts maybeLandFund") }
-fn tick_foreign_money(_s: &mut GameState) { todo!("corporate: rivals.ts tickForeignMoney") }
+fn maybe_new_firm(s: &mut GameState) { super::firmentry::maybe_new_firm(s) }
+fn maybe_successor_funds(s: &mut GameState, p: &P) { super::firmentry::maybe_successor_funds(s, p) }
+fn maybe_land_fund(s: &mut GameState, p: &P) { super::firmentry::maybe_land_fund(s, p) }
+fn tick_foreign_money(s: &mut GameState) { super::firmentry::tick_foreign_money(s) }
 fn orphan_to_tape(s: &mut GameState, _p: &P) { super::orphans::orphan_to_tape(s) }
 fn note_reserve(_s: &mut GameState, _i: usize, _reserve: f64) { todo!("loans: rivals.ts noteReserve") }
 /// rivals.ts maturityWindow (loans' firmdebt.rs); adds the deeds it lists to `wound`.

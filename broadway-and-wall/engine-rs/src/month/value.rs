@@ -18,12 +18,28 @@ fn class_str(rec: &ParcelRecord) -> &'static str { rec.class.as_str() }
 fn is_land(rec: &ParcelRecord) -> bool { rec.class == AssetClass::Land }
 
 /// The land price the kernel strikes on one market: built once, read for many lots.
-pub struct LandPx<'a> { e: &'a Econ, cx: Option<Ctx<'a>> }
+pub struct LandPx<'a> {
+    e: &'a Econ,
+    cx: Option<Ctx<'a>>,
+    // A PURE-PERFORMANCE MEMO, as value.ts landPsfNow's: it changes no number. The kernel's price is a pure
+    // function of the market (fixed for this LandPx's life: it borrows it) and the lot's numbers (`rec_buf`,
+    // the whole of what the kernel reads of it), so a lot whose numbers are the same bit for bit is served
+    // the price already struck. A step asks the same lot many times (every appraisal floor, every mark).
+    memo: std::cell::RefCell<std::collections::HashMap<[u64; crate::land::market::REC_STRIDE], f64>>,
+}
 impl<'a> LandPx<'a> {
-    pub fn new(e: &'a Econ, m: Option<&'a crate::land::market::Market>) -> LandPx<'a> { LandPx { e, cx: m.map(Ctx::new) } }
+    pub fn new(e: &'a Econ, m: Option<&'a crate::land::market::Market>) -> LandPx<'a> {
+        LandPx { e, cx: m.map(Ctx::new), memo: Default::default() }
+    }
     /// landPsfNow; NaN where the market or the lot cannot be priced here.
     pub fn psf(&self, rec: &ParcelRecord) -> f64 {
-        match (&self.cx, land::rec_of(rec, self.e)) { (Some(cx), Some(r)) => land_psf(&r, cx), _ => f64::NAN }
+        let Some(cx) = &self.cx else { return f64::NAN };
+        let Some(b) = land::rec_buf(rec, self.e) else { return f64::NAN };
+        let key = b.map(f64::to_bits);
+        if let Some(&p) = self.memo.borrow().get(&key) { return p; }
+        let p = land_psf(&crate::land::market::Rec::read(&b), cx);
+        self.memo.borrow_mut().insert(key, p);
+        p
     }
     /// landValue
     pub fn value(&self, rec: &ParcelRecord) -> f64 { rec.lotArea.0 * self.psf(rec) }

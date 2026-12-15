@@ -49,7 +49,7 @@ pub fn staff_of(s: &GameState, r: &Rival) -> RivalTeam {
         None => { let t = team::team_of(s, r); staff_from(s, &t) }
     }
 }
-fn staff_from(s: &GameState, t: &team::Team) -> RivalTeam {
+pub(super) fn staff_from(s: &GameState, t: &team::Team) -> RivalTeam {
     RivalTeam { acq: crate::state::JsNum(t.acq), N: crate::state::JsNum(t.n), slots: crate::state::JsNum(t.slots), L: crate::state::JsNum(t.l), am: Some(crate::state::JsNum(t.am)), sizedM: s.month }
 }
 

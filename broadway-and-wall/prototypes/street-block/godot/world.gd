@@ -130,9 +130,25 @@ class MB:
 		vu2.push_back(uv2); vu2.push_back(uv2); vu2.push_back(uv2)
 		vc.push_back(col); vc.push_back(col); vc.push_back(col)
 
+	# a quad as two triangles: the winding is checked once for both (they share the plane), and
+	# the six corners pushed directly (the cells stage builds ~half a million of these)
 	func quad(mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, uv := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], uv2 := Vector2.ZERO, col := Color.WHITE) -> void:
-		tri(mat, a, b, c, n, uv[0], uv[1], uv[2], uv2, col)
-		tri(mat, a, c, d, n, uv[0], uv[2], uv[3], uv2, col)
+		var s := _s(mat)
+		var v: PackedVector3Array = s["v"]
+		var vn: PackedVector3Array = s["n"]
+		var vu: PackedVector2Array = s["uv"]
+		var vu2: PackedVector2Array = s["uv2"]
+		var vc: PackedColorArray = s["c"]
+		var ua: Vector2 = uv[0]; var ub: Vector2 = uv[1]; var uc: Vector2 = uv[2]; var ud: Vector2 = uv[3]
+		if (b - a).cross(c - a).dot(n) > 0.0:
+			# reversed: a, c, b and a, d, c
+			v.push_back(a); v.push_back(c); v.push_back(b); v.push_back(a); v.push_back(d); v.push_back(c)
+			vu.push_back(ua); vu.push_back(uc); vu.push_back(ub); vu.push_back(ua); vu.push_back(ud); vu.push_back(uc)
+		else:
+			v.push_back(a); v.push_back(b); v.push_back(c); v.push_back(a); v.push_back(c); v.push_back(d)
+			vu.push_back(ua); vu.push_back(ub); vu.push_back(uc); vu.push_back(ua); vu.push_back(uc); vu.push_back(ud)
+		for k in 6:
+			vn.push_back(n); vu2.push_back(uv2); vc.push_back(col)
 
 	func commit() -> ArrayMesh:
 		var m := ArrayMesh.new()

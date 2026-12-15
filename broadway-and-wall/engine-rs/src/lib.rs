@@ -151,6 +151,36 @@ pub fn state_step(name: &str, text: &str) -> String {
 }
 
 #[cfg(feature = "typed-state")]
+/// Phase 4: one of the player's actions (month/actions/) with its arguments (a JSON array of the TypeScript
+/// action's arguments after the state) on a state's JSON: the state's JSON after it, then for an action that answers
+/// \u{1} and `{ err?, msg? }`, then \u{1} and the rest of what it returned where there is more; or "error: ...".
+#[wasm_bindgen]
+pub fn action_json(name: &str, args: &str, text: &str) -> String {
+    month::action_json(name, args, text).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// The state held in Rust between ported steps (month/mod.rs HELD): read it in. "" or "error: ...".
+#[wasm_bindgen]
+pub fn state_hold(text: &str) -> String {
+    month::hold_json(text).err().map(|e| format!("error: {e}")).unwrap_or_default()
+}
+
+#[cfg(feature = "typed-state")]
+/// One ported step on the held state: "\u{1}" and what it returned, "" when it returns nothing, or "error: ...".
+#[wasm_bindgen]
+pub fn state_step_held(name: &str) -> String {
+    match month::step_held(name) { Ok(Some(r)) => format!("\u{1}{r}"), Ok(None) => String::new(), Err(e) => format!("error: {e}") }
+}
+
+#[cfg(feature = "typed-state")]
+/// The held state's JSON, given back (no longer held), or "error: ...".
+#[wasm_bindgen]
+pub fn state_release() -> String {
+    month::release_json().unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
 /// Phase 3's timing (tools/rs-step-bench.mjs): one ported step run `n` times on
 /// fresh copies of a state read once. Returns `n`, or "error: ...". The caller
 /// times two counts and takes the difference, so the JSON is not in the time.

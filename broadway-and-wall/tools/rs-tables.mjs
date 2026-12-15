@@ -282,13 +282,12 @@ const TABLES = [
   ["OWN_REVIEW_M", E.OWN_REVIEW_M],
   ["LISTING_TERM_M", E.LISTING_TERM_M],
   // the owners' answer to a firm's call and the desk's leads (actions.ts PRIVATE_VALUATION_AGE_M, QUOTE_HALF_M; value.ts OWNER_ERR_SIGMA;
-  // propmarket.ts LOSS_AVERSION; offmarket.ts WITHDRAWN_LEAD_M; acquire.ts DEPOSIT_PCT)
+  // propmarket.ts LOSS_AVERSION; offmarket.ts WITHDRAWN_LEAD_M)
   ["PRIVATE_VALUATION_AGE_M", E.PRIVATE_VALUATION_AGE_M],
   ["QUOTE_HALF_M", E.QUOTE_HALF_M],
   ["OWNER_ERR_SIGMA", E.OWNER_ERR_SIGMA],
   ["LOSS_AVERSION", E.LOSS_AVERSION],
   ["WITHDRAWN_LEAD_M", E.WITHDRAWN_LEAD_M],
-  ["DEPOSIT_PCT", E.DEPOSIT_PCT],
   ["PSA_TAPE_M", E.PSA_TAPE_M],
   // dev.ts PROGRAMS (id, $/sf, months): one job per part; "roof" is priced a foot of roof (dev.ts programArea); leasing.ts TI_ASK is above
   ["PROGRAMS", E.PROGRAMS.map((p) => [p.id, p.costPsf, p.months])],
@@ -362,6 +361,36 @@ const TABLES = [
   ["CHUNG_B0", E.CHUNG_B0],
   ["CHUNG_BN", E.CHUNG_BN],
   ["CHUNG_N_MAX", E.CHUNG_N_MAX],
+  // rivals.ts firmEntryPitch: the coupon a firm pays, the spread at full leverage, the distress pitch, the deals a year a sponsor deploys
+  ["RATE_SPREAD", E.RATE_SPREAD],
+  ["SPREAD_FULL", E.SPREAD_FULL],
+  ["DISTRESS_PITCH", E.DISTRESS_PITCH],
+  ["DEPLOY_YR", E.DEPLOY_YR],
+  // rivals.ts who joins the street: the raise's months, the first-timers' share, the
+  // commitments a new fund holds back, the names of the wave's funds and of land funds; value.ts an owner's misread
+  ["RAISE_M", E.RAISE_M],
+  ["FIRST_TIME_SHARE", E.FIRST_TIME_SHARE],
+  ["SUCCESSOR_RESERVE", E.SUCCESSOR_RESERVE],
+  ["FOREIGN_FUNDS", E.FOREIGN_FUNDS],
+  ["LAND_FUNDS", E.LAND_FUNDS],
+  // rivals.ts the money a firm that IS the money raises from (OWN_POOLS) and a junior's tenure before it spins out;
+  // fundSize.ts the open-end funds' flow on their rank (Downs et al. 2016) and firmRecord.ts the record's window
+  ["OWN_POOLS", E.OWN_POOLS],
+  ["MIN_TENURE_M", E.MIN_TENURE_M],
+  ["SUCCESSOR_DRY_SHARE", E.SUCCESSOR_DRY_SHARE],
+  ["DOWNS_LOW", E.DOWNS_LOW],
+  ["DOWNS_MID", E.DOWNS_MID],
+  ["DOWNS_HIGH", E.DOWNS_HIGH],
+  ["DOWNS_LEVEL", E.DOWNS_LEVEL],
+  ["RECORD_WINDOW_M", E.RECORD_WINDOW_M],
+  // rivals.ts the roster's houses by kind of money, in the opening's order then the spare list's (kindNames; legacySource
+  // reads each one's kind), the surnames a spare name is built from (namePool), and the houses' forms
+  ["ROSTER_OPENING_KINDS", Object.fromEntries(E.FIRMS.map((f) => [f.name, E.legacySource(f)]))],
+  ["ROSTER_SPARE_KINDS", Object.fromEntries(E.NEW_FIRMS.map((f) => [f.name, E.legacySource(f)]))],
+  ["NAME_POOL", E.namePool()],
+  ["HOUSES", E.HOUSES],
+  ["PENSION_HOUSES", E.PENSION_HOUSES],
+  ["REIT_HOUSES", E.REIT_HOUSES],
   // beliefs.ts VALUATION_SD (a bid round's shade) and PREMARKET_M (months a listing goes only to its broker's clients)
   ["VALUATION_SD", E.VALUATION_SD],
   ["PREMARKET_M", E.PREMARKET_M],
@@ -440,6 +469,7 @@ const TABLES = [
   ["MILL_RATE", E.MILL_RATE],
   ["APT_RESERVE", E.APT_RESERVE],
   ["ASK_STEP", E.ASK_STEP],
+  ["ASK_MIN_PCT", E.ASK_MIN_PCT],
   // OPS_SERVICE's operating-cost multiple, by service -1, 0, +1
   ["OPS_SERVICE_OPEX", E.OPS_SERVICE.map((o) => o.opex)],
   ["RENEW_STAB", E.CITYGOV_K.RENEW_STAB],

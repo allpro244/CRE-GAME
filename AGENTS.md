@@ -86,6 +86,7 @@ real browser start.
 - Its step 6 design (the firm's month: position, team, deadlines, reviews, capital; 25 PRs in order): `broadway-and-wall/COMPETITORS_STEP6_FIRM_MONTH.md`.
 - Building quality / score / condition / capital plan / one-off works redesign: `broadway-and-wall/BUILDING_QUALITY_PLAN.md` (absorbs `CAPEX_WORKS_PLAN.md`; plan for the owner, 2026-12-14).
 - Apartments / flats leasing (the player's flats let by households, lease by lease; the flats card; the ask): `broadway-and-wall/FLATS_LEASING_PLAN.md`.
+- How renters find and choose a flat (the +5-10% wall, instant fill at market, renters' search, tastes, deadlines, renewals against the street): `broadway-and-wall/FLATS_SEARCH_PLAN.md` (plan for the owner, 2026-12-14).
 - Leasing broker / exclusive (it buys reach: every tenant rep hears of the space at once; `reachOf`): `broadway-and-wall/LEASING_BROKER_PLAN.md`.
 - Speed / "the game gets slower every year": `broadway-and-wall/OPTIMIZATION_HANDOFF.md`.
 - More cores / firms deciding at the same time / rewriting the engine in Rust or C++ (measured kernels): `broadway-and-wall/ENGINE_SPEED_OPTIONS.md`.

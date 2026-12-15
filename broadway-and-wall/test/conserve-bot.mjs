@@ -16,6 +16,10 @@ export function makeConserveBot(E, { seed, START }) {
     const r = E.raiseFund(g);
     if (!r.err) { g = r.s; bot.funded++; }
   }
+  // ITS FLATS POST FOUR FREE WEEKS ON A NEW LEASE (FLATS_SEARCH_PLAN step 6),
+  // so the rent a concession lets off runs through this identity: billed
+  // less, booked less, with no ledger line of its own to hide behind.
+  for (const h of Object.values(g.holdings)) if (h.flats && h.flatsFreeW === undefined) h.flatsFreeW = 4;
   // A PLAYER WHO ACTUALLY DOES THINGS. An idle run exercises almost none of
   // the cash paths: no purchases, no debt, no leasing, no capex, no balloon.
   // Leasing at market and buying on a clock walks most of the ledger.

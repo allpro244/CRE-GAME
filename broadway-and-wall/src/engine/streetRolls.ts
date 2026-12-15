@@ -2451,6 +2451,8 @@ export function playerTenantLeft(s: GameState, t: Tenant, bbl: string, whyId?: n
  */
 /** A block's let flats: their feet, the month it fell vacant, its leases, and its asking rent this month ($/sf a year, for the households choosing where to live). */
 export interface FlatRoll { occ: number; vac?: number; l?: { sf: number; rent: number; endM: number }[]; mkt?: number;
+  /** the weeks of free rent it posts on a new lease (`freeWeeksFor`; a player's block: the owner's choice), and the rent its households were let off this month, $ (`frM`: that month) */
+  fw?: number; fr?: number; frM?: number;
   /** the block's draw on movers (score, staleness, its owner's care) and its month's letting limit, sf (households.ts reads them) */
   w?: number; lim?: number; ask?: number;
   /** its landlord's ask over the flats' market rent for the block (log), set on its own guest cards (`priceFlats`) */
@@ -2515,7 +2517,47 @@ const CARD_Q = 16;
  * [D: the arithmetic of the rule's own sequence of lettings; no constant.]
  */
 const waitM = (free: number, k: number) => (free + 1) / (2 * k);
-export function priceFlats(roll: FlatRoll, cards: number[] | undefined, free: number, comp: number | undefined, idxNow = 1): void {
+/**
+ * HOW LONG A FLAT IS ON THE MARKET BEFORE IT LETS, months: about a month
+ * (Zillow Observed Rental Days on Market, ~30 days in the 2020s; RealPage and
+ * Yardi Matrix days vacant per turn, 30-40 with the make-ready) [S~]. A
+ * block's lettings then answer its ask with MF_EPS = 1 + LEASE_M / that
+ * (a landlord trading rent against months dark lets at LEASE_M / (eps - 1)
+ * months, tenantMarket.ts `bestMonthsToLet`), and that is the months each
+ * landlord steers its ask toward (MF_BEST_M). households.ts sizes the
+ * renters' taste from the same eps. [D]
+ */
+export const MF_MONTHS_ON_MARKET = 1;
+export const MF_EPS = 1 + LEASE_M / MF_MONTHS_ON_MARKET;
+const MF_BEST_M = LEASE_M / (MF_EPS - 1);
+/**
+ * FREE WEEKS ON A NEW LEASE (FLATS_SEARCH_PLAN.md step 6). A landlord's ask
+ * (`priceFlats`) is what a new household pays over its first year. When that
+ * falls below the rent its sitting tenants pay (the roll's face, in place),
+ * it can post the lower rent as a lower face, which every renewal and every
+ * appraisal then reads, or hold the face and give the difference as weeks
+ * free on the first year, which only the new lease reads. Landlords in a soft
+ * market hold the face and concede (RealPage and Yardi concession surveys:
+ * "a month free" is the common unit, two months the deep end) [S~], so it
+ * holds the face at what is in place and gives the gap in whole weeks, to
+ * FREE_WEEKS_MAX; past that the face itself falls. The cost comes due at the
+ * first renewal: the household is then offered the face, and weighs it
+ * against the street (households.ts). Nothing when the ask is at or over the
+ * face in place: there is no face to protect. [D: the gap; the option set's
+ * bound is the owner's (2026-12-14: 0-12 weeks).]
+ */
+export const FREE_WEEKS_MAX = 12;
+export function freeWeeksFor(askPsf: number, inPlacePsf: number | undefined): number {
+  if (!(askPsf > 0) || inPlacePsf === undefined || !(inPlacePsf > askPsf)) return 0;
+  return Math.min(FREE_WEEKS_MAX, Math.round(52 * (1 - askPsf / inPlacePsf)));
+}
+/** A roll's face rent in place, $/sf/yr: its leases by their feet (undefined with none). */
+export function inPlacePsf(l: { sf: number; rent: number }[] | undefined): number | undefined {
+  let sf = 0, r = 0;
+  for (const x of l ?? []) { sf += x.sf; r += x.sf * x.rent; }
+  return sf > 0 ? r / sf : undefined;
+}
+export function priceFlats(roll: FlatRoll, cards: number[] | undefined, free: number, comp: number | undefined, idxNow = 1, clock?: number, readyM = 0, fresh = 1): void {
   const now = cards?.length ? cards.slice().sort((p, q) => q - p) : [];
   // this month's cards, compressed for the months after it
   const hist = (roll.cq ?? []).slice(-(FLAT_LOOKBACK_M - 1));
@@ -2528,27 +2570,100 @@ export function priceFlats(roll: FlatRoll, cards: number[] | undefined, free: nu
     ? [...hist, { i: +idxNow.toFixed(4), n: now.length, q: Array.from({ length: Math.min(CARD_Q, now.length) }, (_, j) => +now[Math.floor((j + 0.5) * now.length / Math.min(CARD_Q, now.length))].toFixed(4)) }].slice(-(FLAT_LOOKBACK_M - 1))
     : hist;
   if (!roll.cq.length) delete roll.cq;
+  const px0 = roll.px !== undefined && Number.isFinite(roll.px) ? roll.px : (comp ?? 0);
+  if (free > 0 && clock !== undefined) {
+    // THE TRADE OF RENT AGAINST MONTHS DARK, AS OFFICE LANDLORDS MAKE IT
+    // (2026-12-14, FLATS_SEARCH_PLAN.md). It jumped each month to the ask
+    // that would have earned most on its cards. Once households valued each
+    // block for themselves (households.ts `flatValue`), every landlord's
+    // cards showed a demand curve and they jumped together, and the street's
+    // asks (which are the market each block is read against, `readFlats`)
+    // swung 10% either side of the mainland's rents on a two-year cycle with
+    // vacancy hardly moving (seed 1, months 1-48). Read off its own cards
+    // instead, a block's months to let ran long (a few leads a month against
+    // the flats coming free on notice) while the town let in days, and the
+    // asks fell 14% in three years at 3% vacancy. So it reads the town's
+    // clock (`clock`: how long a flat stands empty between households, from the
+    // town's empty flats and lettings), at its own ask over the going one
+    // (eps: a block asking more is chosen less, so it lets slower), and
+    // steps toward the months that pay best by ln(Mbest / M) / eps. This is
+    // tenantMarket.ts `darkCostStep`, with the flats' own elasticity (MF_EPS)
+    // and best months (MF_BEST_M). [D: no constant.]
+    //
+    // NOT YET ITS OWN MONTHS DARK. The office rule also reads a book's own
+    // time dark as evidence (the max of the two). Read for a block of flats
+    // as the months since it last let while a flat stood empty, it is a count
+    // of a few lettings that runs up across the town's small blocks together
+    // in every lull — the news the clock already carries, taken at its
+    // noisiest — and the index swung 0.76-1.95x on a two-year cycle (seeds 0
+    // and 1, eight years). Without it, seed 1's index rose with the
+    // mainland's (1.45 against 1.52 at month 60), a few points a month at
+    // most, vacancy 3-7%. A block's own evidence comes back with the
+    // renters' notices (FLATS_SEARCH_PLAN.md steps 4-5), when the flats
+    // coming free are known two months ahead rather than averaged.
+    //
+    // A FLAT'S WHOLE TIME EMPTY, MAKE-READY INCLUDED. The clock is a freed
+    // flat's whole time empty, the month it is made ready (`readyM`) with its
+    // time on the market; only the second answers the ask. Read as time on the market alone, the clock in a
+    // tight town fell to days, ln(Mbest/M) ran to a third and more, every
+    // landlord raised a fifth in a month together, and the index swung
+    // 0.8-2.2x the mainland's rents on a two-year cycle while vacancy went
+    // 2-11% (seed 1, months 1-60). Steered on the whole time empty toward the
+    // best time on the market plus the make-ready (the same rent: the whole
+    // is best when its marketed part is), a landlord in a town letting at
+    // once raises by ln((Mbest + R)/R)/eps a month at most, and the index
+    // rose and fell 0.99-1.40 with the mainland's 0.93-1.41, a few points a
+    // month, vacancy 3-7% (seed 1, months 1-60). [D: no constant.]
+    //
+    // THE CLOCK READ AT THE RENTS THAT MADE IT (2026-12-15). The clock is six
+    // months of lettings, signed at the asks of their months (`comp`: what
+    // they signed for over today's market, log). Read as if measured at
+    // today's ask, a landlord that had raised forgot it had: in a town letting
+    // quickly every block raised again each month on the same stale lettings,
+    // and the index ran 5% a month to 1.6x the mainland's rents in a year and
+    // a half before the empty flats caught up (seed 1). Its own ask is set
+    // against the rents the clock was measured at. [D: no constant.]
+    //
+    // ...BY WHAT IS NEW IN IT (2026-12-15). The clock is the mean of `seen`
+    // months of lettings, and in a month one of them is new (`fresh`, 1 /
+    // seen). Every landlord took the whole step the clock asked for each
+    // month, so each re-priced on lettings it had already priced on, five
+    // months in six of them, all together: the asks ran a two-to-three-year
+    // cycle of 10-20% either side (seed 12007 with the renters' affordable
+    // search: 26.5 -> 20.0 at 12% vacancy -> 28.8 at 9% -> 26.2 -> 30.0;
+    // seed 7919 29.1 -> 25.4 -> 35.7 -> 32.9 -> 40.0), landlords raising
+    // at 8-9% vacancy, and the game opened wherever the 24-month history left
+    // the swing. Stepped by the new month's share, the asks follow the town
+    // (12007: 23.0 -> 29.2 in six years, vacancy 4.5-10.7%; 7919: 26.8 ->
+    // 37.8, 4.9-9.4%). A step of a half was worse than the whole (slower,
+    // larger swings): the share is the window's, not a damping chosen to
+    // look smooth. [D: the clock's own window; no constant.]
+    const post = clock !== undefined ? readyM + Math.max(0, clock - readyM) * Math.exp(MF_EPS * (px0 - (comp ?? 0))) : 0;
+    roll.px = +(post > 0 ? px0 + fresh * Math.log((MF_BEST_M + readyM) / post) / MF_EPS : px0).toFixed(5);
+  } else if (free > 0 && pts.length) roll.px = +px0.toFixed(5);
   if (pts.length && free > 0) {
-    pts.sort((p, q) => q.x - p.x);
-    // leads a month that would sign at each price: the pooled cards over the months they came from
+    // its own read of how long a flat waits for a signer at that ask, on its cards (renewals price against it, households.ts)
+    // (a card is kept to four places, so a lead who said yes at the ask reads up to 0.00005 under it)
     const months = 1 + hist.length;
-    let W = 0, best = -Infinity, bx = pts[pts.length - 1].x;
-    for (const p of pts) {
-      W += p.w;
-      const v = Math.exp(p.x) * (LEASE_M - waitM(free, W / months));
-      if (v > best) { best = v; bx = p.x; }
-    }
-    if (!(best > 0)) bx = pts[pts.length - 1].x;
-    roll.px = +bx.toFixed(5);
-    // its own read of how long a flat waits for a signer at that ask (renewals price against it, households.ts)
     let Wb = 0;
-    for (const p of pts) { if (p.x < bx) break; Wb += p.w; }
-    roll.fm = +Math.min(LEASE_M, waitM(free, Math.max(1e-9, Wb / months))).toFixed(2);
+    for (const p of pts) if (p.x >= (roll.px ?? 0) - 1e-4) Wb += p.w;
+    // ONE WAIT, THE ONE IT PRICES ON (2026-12-15). Its renewals price a turn
+    // against `fm`; it was read off the block's own cards while its ask was
+    // read off the town's clock — the reading the comment above sets aside
+    // because a few leads a month make a long wait out of a town letting in
+    // days. A block whose cards showed no lead at its ask read twelve months
+    // (the rail), the renewal less a turn came to nothing, an offer of 0
+    // read as "not yet answered", and the household that had chosen to stay
+    // was moved out at its lease end: 40% of the answers, about a third of
+    // the island's moves (seed 0, year 5). Now the wait is the clock's, at
+    // the block's own ask: the same months the ask was stepped on. [D]
+    roll.fm = +(clock !== undefined ? clockWaitAt(clock, readyM, roll.px ?? px0, comp) : Math.min(LEASE_M, waitM(free, Math.max(1e-9, Wb / months)))).toFixed(2);
     roll.ld = now.length;
     return;
   }
   roll.ld = 0;
-  roll.fm = 0;
+  roll.fm = free > 0 && clock !== undefined ? +clockWaitAt(clock, readyM, roll.px ?? px0, comp).toFixed(2) : 0;
+  if (free > 0 && clock !== undefined) return;
   if (comp !== undefined) roll.px = +comp.toFixed(5);
 }
 /**
@@ -2559,6 +2674,10 @@ export function priceFlats(roll: FlatRoll, cards: number[] | undefined, free: nu
  * Read after `priceFlats` has filed this month's cards. LEASE_M when nobody
  * at that rent came.
  */
+/** The months a flat stands empty past its make-ready at ask `x` (log, over the going rents `comp`), read off the town's clock as `priceFlats` steps on it. */
+export function clockWaitAt(clock: number, readyM: number, x: number, comp: number | undefined): number {
+  return Math.max(0, clock - readyM) * Math.exp(MF_EPS * (x - (comp ?? 0)));
+}
 export function flatWaitAt(roll: FlatRoll, free: number, x: number, idxNow = 1): number {
   // (as `priceFlats`: nothing listed, or nobody ever at the door, is no wait it can read)
   const hist = roll.cq ?? [];
@@ -2647,8 +2766,10 @@ export function heldFlatsDoor(s: GameState, rec: ParcelRecord, h: Holding, cap: 
   const mkt = useRentPsfYr(rec, e, h.condition, "multifamily", h.condIdx);
   const ask = flatsAskPsf(rec, e, h);
   const stale = staleDiscount(h.flats?.vac === undefined ? 0 : s.month - h.flats.vac);
-  const sc = overallScore(rec, e, "multifamily", h.condIdx);
-  const w = Math.exp((sc - 55) / 25) * Math.pow(1 / stale, 2);
+  // (its score drew tours here too, exp((sc - 55)/25), an unsourced weight
+  // that leased a good block faster by fiat; since 2026-12-14 a household
+  // values the block's place and finish itself, households.ts `flatValue`)
+  const w = Math.pow(1 / stale, 2);
   // what it can sign a month: every flat it has (households.ts `room`: those ready to show), nothing while it holds
   const lim = h.leasingHold ? 0 : cap;
   return { w, lim, ask, mkt };
@@ -2741,7 +2862,8 @@ export function tickStreetFlats(s: GameState, parcels: ParcelTable, housed?: num
         const stale = staleDiscount(roll.vac === undefined ? 0 : m - roll.vac);
         const sc = overallScore(rec, e, "multifamily");
         const unit = Math.max(300, flatUnitSf(rec, cap));
-        roll.w = +(Math.exp((sc - 55) / 25) * Math.pow(1 / stale, 2) * care).toFixed(4);
+        // (no score term since 2026-12-14: households value the block themselves, households.ts `flatValue`)
+        roll.w = +(Math.pow(1 / stale, 2) * care).toFixed(4);
         // what a flat here lets for this month: its landlord's ask (an empty block's cut is in it: it saw its own thin traffic)
         roll.ask = +(mkt * own).toFixed(2);
         // (no leasing office pace: households.ts lets what is ready to show to the leads who come)

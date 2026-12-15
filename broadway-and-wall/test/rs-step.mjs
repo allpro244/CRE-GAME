@@ -176,6 +176,8 @@ const ALL = {
     }
     return out;
   },
+  // rivals.ts reviewOwnSites: every living firm's committee on its own lots and buildings, in the roster's order
+  reviewOwnSitesAll: (s) => { for (const r of s.rivals) if (r.failedM === undefined) E.reviewOwnSites(s, parcels, r); },
   // rivals.ts rescueOrphan: a builder takes a frame stalled six months on the list, at the ask or, after a year, its best bid
   rescueOrphan: (s) => E.rescueOrphan(s, parcels),
   // dev.ts tickAutoReplace: the deeds on a standing order replace the part furthest past due
@@ -4052,6 +4054,23 @@ const PREP = {
       if (rand() < 0.15) x.listings.push({ bbl: j.bbl, ask: 1e6, listedM: m, expiresM: m + 6 });
     }
     for (const r of x.rivals ?? []) if (rand() < 0.2) r.stressMs = 3;
+  },
+  // reviews due (never reviewed, a year ago, the land market's scheme changed), deeds just bought, rents up on most
+  // copies (schemes that pay), firms rich and broke, some under stress, some deeds old one-floor buildings
+  reviewOwnSitesAll: (x) => {
+    const m = x.month;
+    for (const r of x.rivals ?? []) {
+      for (const b of r.bbls) {
+        const u = rand();
+        if (u < 0.3) { if (r.lastReviewM) delete r.lastReviewM[b]; } else if (u < 0.7) (r.lastReviewM ??= {})[b] = m - 12 - Math.floor(rand() * 12);
+        if (rand() < 0.3) (r.siteScheme ??= {})[b] = "office|3|";
+        if (rand() < 0.2) (r.heldSince ??= {})[b] = m - 2;
+        if (rand() < 0.2 && parcels[b]?.class !== "land" && !x.holdings[b]) x.built[b] = { class: parcels[b]?.class ?? "office", bldgArea: 1500, floors: 1, yearBuilt: 1950 };
+      }
+      const c = rand(); if (c < 0.4) r.cash = 2e8 * (0.5 + rand()); else if (c < 0.55) r.cash = 1e5;
+      if (rand() < 0.1) r.stressMs = 3;
+    }
+    if (rand() < 0.6) { const e = x.econ; for (const k in e.rentIdx) e.rentIdx[k] *= 2.5; if (e.effRentIdx) for (const k in e.effRentIdx) e.effRentIdx[k] *= 2.5; }
   },
   // standing buildings worth replacing: old one-floor buildings on their lots, on most copies at three times the rent
   ownerRedevAll: (x) => {

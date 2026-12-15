@@ -5073,7 +5073,7 @@ interface SiteStart {
   /** Without the scheme: its next plan's value (a building) or the banker's hold (dirt), and what a buyer nets it, $. */
   alt: number; net: number; ask: number;
 }
-function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
+export function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
   if (!r.bbls.length) return;
   const m = mindOf(s, r);
   const busy = new Set((s.cityJobs ?? []).map((j) => j.bbl));

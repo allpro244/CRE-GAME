@@ -23,6 +23,7 @@ pub mod devfeas;
 pub mod citygrowth;
 pub mod orphans;
 pub mod groundbreak;
+pub mod ownsites;
 pub mod econ;
 pub mod economy;
 pub mod bands;
@@ -280,6 +281,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "finishRenovations" => devmonth::finish_renovations(s),
         "orphanToTape" => orphans::orphan_to_tape(s),
         "rescueOrphan" => orphans::rescue_orphan(s),
+        // rivals.ts reviewOwnSites for every living firm, in the roster's order (as tickRivals calls it)
+        "reviewOwnSitesAll" => lots::with_parcels(|p| { for ri in 0..s.rivals.len() { if s.rivals[ri].failedM.is_none() { ownsites::review_own_sites(s, p, ri); } } }),
         // dev.ts ownerRedevelopment for the first six building firms on every 41st standing building: the use, the hurdle
         // and the plan's numbers (a step: the hurdle's first read of the month writes the equity stretch)
         "ownerRedevAll" => return lots::with_parcels(|p| {

@@ -1708,6 +1708,15 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   `firm_hurdle`). planAll adds the mixed plans and conversions; ownerRedevAll's PREP shrinks old buildings so
   replacements clear. 56 replays each match. (value.ts zoneUseBar and zonePermits hold nothing back here: the
   town has no use districts, so planDevelopment's zoning test is not ported.)
+- **The owner's review of its own sites** (step `reviewOwnSitesAll`; `engine-rs/src/month/ownsites.rs` `review_own_sites`,
+  `pub` for tickRivals; with devTeam.ts `notePencil` and rivals.ts `poolHeld`): each due deed (annually, at once when the
+  land market's scheme for a lot changes or a building was just bought) weighs B (built at the firm's margin), W (held for
+  a builder, firmplans.rs `hold_value_for` on the firm's banker view), S (sold: the land round's top bid, or the
+  building's mark, net of costs and tax) and K (kept). It lists what a buyer nets more for, reworks buildings
+  (repositionWork, paid on the line), and starts what its team, its desk and its money allow (convert, tear down,
+  build), best surplus per dollar of its equity first; a scheme it cannot fund is listed when a buyer nets more than
+  the site without it. 56 replays match (every copy moves); in comparable states the branches all fire (6 sites
+  listed, 30 starts, 387 repositionings, 8 teardowns over 24 states).
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note).
   - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).

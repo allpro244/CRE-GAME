@@ -291,6 +291,7 @@ var wall_mat: ShaderMaterial        # every wall: family, ground floor and door 
 var fam_id: Dictionary = {}         # family -> row in the shader's tables
 var style_info: Dictionary = {}     # family -> {pal, trim, para, corn, awn, curtain, bay, kind, fh}
 var roofs_mat: ShaderMaterial       # every flat roof: finish and tone by vertex (roofs.gdshader)
+var cornice_mat: ShaderMaterial     # carved cornice members: dentils, modillions, brackets (trim.gdshader)
 var band_mat: StandardMaterial3D    # cornices, courses, coping: per-building colour by vertex
 var awning_mat: StandardMaterial3D
 var bidx: Dictionary = {}           # 30 m cell -> [[ring, base, top, bbl, bbox]] for party-wall tests
@@ -317,6 +318,9 @@ func _building_materials() -> void:
 		style_info[a] = style_info[alias[a]]
 	band_mat = _std("concrete_wall_008", 3.0)
 	band_mat.vertex_color_use_as_albedo = true
+	cornice_mat = ShaderMaterial.new()
+	cornice_mat.shader = load("res://trim.gdshader")
+	cornice_mat.set_shader_parameter("tex_diff", load("res://tex/concrete_wall_008_diff.jpg"))
 	roofs_mat = ShaderMaterial.new()
 	roofs_mat.shader = load("res://roofs.gdshader")
 	awning_mat = _flat(Color.WHITE, 0.85)
@@ -448,8 +452,12 @@ static func _miter(a: Vector2, b: Vector2) -> Vector2:
 
 
 # A projecting band (cornice member, course, coping) along the edges in mask: face, top, soffit, end caps.
-func _band(mb: MB, ring: PackedVector2Array, mask: Array, y0: float, y1: float, out: float, col: Color) -> void:
+func _band(mb: MB, ring: PackedVector2Array, mask: Array, y0: float, y1: float, out: float, col: Color, prof := 0) -> void:
 	var N := ring.size()
+	var mat = band_mat
+	if prof > 0:
+		mat = cornice_mat
+		col.a = prof / 255.0
 	var nrm := []
 	for i in N:
 		var e := ring[(i + 1) % N] - ring[i]
@@ -467,13 +475,15 @@ func _band(mb: MB, ring: PackedVector2Array, mask: Array, y0: float, y1: float, 
 		var iq := (i + 1) % N
 		var op: Vector2 = p + (_miter(nrm[ip], n) if mask[ip] else n) * out
 		var oq: Vector2 = q + (_miter(n, nrm[iq]) if mask[iq] else n) * out
-		mb.quad(band_mat, g3(op.x, op.y, y0), g3(oq.x, oq.y, y0), g3(oq.x, oq.y, y1), g3(op.x, op.y, y1), Vector3(n.x, 0, -n.y), ZUV, Vector2.ZERO, col)
-		mb.quad(band_mat, g3(p.x, p.y, y1), g3(q.x, q.y, y1), g3(oq.x, oq.y, y1), g3(op.x, op.y, y1), Vector3.UP, ZUV, Vector2.ZERO, col)
-		mb.quad(band_mat, g3(p.x, p.y, y0), g3(q.x, q.y, y0), g3(oq.x, oq.y, y0), g3(op.x, op.y, y0), Vector3.DOWN, ZUV, Vector2.ZERO, col)
+		var L := op.distance_to(oq)
+		mb.quad(mat, g3(op.x, op.y, y0), g3(oq.x, oq.y, y0), g3(oq.x, oq.y, y1), g3(op.x, op.y, y1), Vector3(n.x, 0, -n.y), [Vector2(0, y0), Vector2(L, y0), Vector2(L, y1), Vector2(0, y1)], Vector2.ZERO, col)
+		mb.quad(mat, g3(p.x, p.y, y1), g3(q.x, q.y, y1), g3(oq.x, oq.y, y1), g3(op.x, op.y, y1), Vector3.UP, ZUV, Vector2.ZERO, col)
+		var Lp := p.distance_to(q)
+		mb.quad(mat, g3(p.x, p.y, y0), g3(q.x, q.y, y0), g3(oq.x, oq.y, y0), g3(op.x, op.y, y0), Vector3.DOWN, [Vector2(0, 0), Vector2(Lp, 0), Vector2(L, out), Vector2(0, out)], Vector2.ZERO, col)
 		if not mask[ip]:
-			mb.quad(band_mat, g3(p.x, p.y, y0), g3(op.x, op.y, y0), g3(op.x, op.y, y1), g3(p.x, p.y, y1), Vector3(-t.x, 0, t.y), ZUV, Vector2.ZERO, col)
+			mb.quad(mat, g3(p.x, p.y, y0), g3(op.x, op.y, y0), g3(op.x, op.y, y1), g3(p.x, p.y, y1), Vector3(-t.x, 0, t.y), ZUV, Vector2.ZERO, col)
 		if not mask[iq]:
-			mb.quad(band_mat, g3(q.x, q.y, y0), g3(oq.x, oq.y, y0), g3(oq.x, oq.y, y1), g3(q.x, q.y, y1), Vector3(t.x, 0, -t.y), ZUV, Vector2.ZERO, col)
+			mb.quad(mat, g3(q.x, q.y, y0), g3(oq.x, oq.y, y0), g3(oq.x, oq.y, y1), g3(q.x, q.y, y1), Vector3(t.x, 0, -t.y), ZUV, Vector2.ZERO, col)
 
 
 # Shop awnings along one street wall: one per shopfront bay, or one long one.
@@ -596,22 +606,22 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		match si["corn"]:
 			"bracket":
 				# a pressed-metal cornice, painted: frieze, bed moulding, deep corona, a cap
-				_band(mb, ring, street, top - 1.0, top - 0.6, 0.12, pc)
-				_band(mb, ring, street, top - 0.6, top - 0.45, 0.3, pc)
-				_band(mb, ring, street, top - 0.45, top - 0.08, 0.7, pc)
-				_band(mb, ring, street, top - 0.08, top + 0.1, 0.8, pc * 0.9)
+				_band(mb, ring, street, top - 1.0, top - 0.6, 0.12, pc, 3)
+				_band(mb, ring, street, top - 0.6, top - 0.45, 0.3, pc, 1)
+				_band(mb, ring, street, top - 0.45, top - 0.08, 0.7, pc, 2)
+				_band(mb, ring, street, top - 0.08, top + 0.1, 0.8, pc * 0.9, 4)
 			"loft":
-				_band(mb, ring, street, top - 1.3, top - 0.9, 0.22, pc)
-				_band(mb, ring, street, top - 0.9, top - 0.75, 0.45, pc)
-				_band(mb, ring, street, top - 0.75, top - 0.1, 0.85, pc)
+				_band(mb, ring, street, top - 1.3, top - 0.9, 0.22, pc, 3)
+				_band(mb, ring, street, top - 0.9, top - 0.75, 0.45, pc, 1)
+				_band(mb, ring, street, top - 0.75, top - 0.1, 0.85, pc, 2)
 			"stone":
-				_band(mb, ring, street, top - 1.1, top - 0.8, 0.1, bc)
-				_band(mb, ring, street, top - 0.8, top - 0.6, 0.25, bc * 0.95)
-				_band(mb, ring, street, top - 0.6, top - 0.3, 0.5, bc)
-				_band(mb, ring, street, top - 0.3, top - 0.1, 0.62, bc * 1.05)
+				_band(mb, ring, street, top - 1.1, top - 0.8, 0.1, bc, 4)
+				_band(mb, ring, street, top - 0.8, top - 0.6, 0.25, bc * 0.95, 1)
+				_band(mb, ring, street, top - 0.6, top - 0.3, 0.5, bc, 2)
+				_band(mb, ring, street, top - 0.3, top - 0.1, 0.62, bc * 1.05, 4)
 			"corbel":
-				_band(mb, ring, street, top - 0.9, top - 0.6, 0.08, wc)
-				_band(mb, ring, street, top - 0.6, top - 0.35, 0.16, wc)
+				_band(mb, ring, street, top - 0.9, top - 0.6, 0.08, wc, 5)
+				_band(mb, ring, street, top - 0.6, top - 0.35, 0.16, wc, 5)
 				_band(mb, ring, street, top - 0.35, top, 0.26, wc * 0.95)
 			"deco":
 				_band(mb, ring, street, top - 0.6, top - 0.3, 0.18, bc)

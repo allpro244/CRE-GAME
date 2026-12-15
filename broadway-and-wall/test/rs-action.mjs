@@ -120,6 +120,16 @@ for (const seed of SEEDS) {
             const out = [];
             if (!A.read || st0 === null) { diff(JSON.parse(JSON.stringify(after, replacer)), JSON.parse(st), "$", out); if (A.read) st0 = st; }
             else if (st !== st0) out.push("the state Rust handed back differs from the first case's");
+          // `order`: maps whose key ORDER the game reads (a use mix: its first largest share is its dominant use), as
+          // paths into the state; each must hold its keys in TypeScript's order
+          if (A.order && !out.length && after) {
+            const rsS = JSON.parse(st);
+            for (const path of A.order(after, args)) {
+              const at = (o) => path.reduce((x, k) => x?.[k], o);
+              const a = at(after), b = at(rsS);
+              if (a && b && Object.keys(a).join() !== Object.keys(b).join()) out.push(`${path.join(".")}: keys ${Object.keys(a).join()} vs ${Object.keys(b).join()}`);
+            }
+          }
             const h = JSON.parse(head);
             if (!A.read && (err ?? null) !== (h.err ?? null)) out.push(`err: ${JSON.stringify(err)} vs ${JSON.stringify(h.err)}`);
             if ((msg ?? null) !== (h.msg ?? null)) out.push(`msg: ${JSON.stringify(msg)} vs ${JSON.stringify(h.msg)}`);

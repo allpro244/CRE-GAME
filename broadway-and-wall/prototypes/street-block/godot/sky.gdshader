@@ -67,7 +67,7 @@ void sky() {
 	vec3 col = mix(horizon_col, zenith_col, t);
 	// a pale band hugging the horizon (the long path through the air), and a deeper zenith
 	col = mix(col, horizon_col * 1.08, exp(-max(h, 0.0) * 22.0) * 0.6);
-	col *= mix(1.0, 0.82, smoothstep(0.35, 1.0, h));
+	col *= mix(1.0, 0.94, smoothstep(0.35, 1.0, h));
 	// haze lit by the sun: the warm half of the sky at sunrise and sunset
 	float az_glow = pow(max(mu * 0.5 + 0.5, 0.0), 3.0);
 	float low = exp(-max(h, 0.0) * 5.0);
@@ -101,16 +101,20 @@ void sky() {
 	if (h > 0.0 && cover > 0.01) {
 		int oct = AT_CUBEMAP_PASS ? 3 : 5;
 		vec2 drift = wind * TIME;
-		vec2 uv = d.xz / (h + 0.1) * 0.55 + drift;
+		// clouds on a plane ~2 km up: features small enough that even straight overhead a
+		// cloud is a cloud, not one magnified blur filling the view
+		vec2 uv = d.xz / (h + 0.1) * 2.4 + drift;
 		vec2 w = vec2(fbm(uv * 0.6 + 3.1, 3), fbm(uv * 0.6 - 1.7, 3)) - 0.5;
 		float big = fbm(uv * 0.22 + 7.0, 2);
 		float n = fbm(uv * 1.3 + w * 1.6, oct);
 		float bias = mix(0.7, 0.3, cover);                  // fair (0.38): heaps over a third of the sky
-		float dens = n * 0.65 + big * 0.55 - bias;
-		float c = smoothstep(0.0, 0.12, dens);
+		// fine billows on the edges and inside: overhead a cloud shows its lumps, not a smear
+		float fine = AT_CUBEMAP_PASS ? 0.5 : fbm(uv * 5.5 + w * 2.0, 4);
+		float dens = n * 0.65 + big * 0.55 - bias + (fine - 0.5) * 0.22;
+		float c = smoothstep(0.0, 0.05, dens);              // crisp, billowing edges
 		float thick = smoothstep(0.0, 0.35, dens);
 		float n2 = fbm(uv * 1.3 + w * 1.6 + sd.xz * 0.25, oct) * 0.65 + big * 0.55 - bias;
-		float lit = clamp(0.62 + (dens - n2) * 5.0, 0.0, 1.0);
+		float lit = clamp(0.62 + (dens - n2) * 5.0 + (fine - 0.5) * 0.6, 0.0, 1.0);
 		vec3 cc = mix(cloud_shade, cloud_lit, lit);
 		cc = mix(cc, cloud_lit * 1.05, (1.0 - thick) * 0.6);   // thin edges catch the light
 		cc += glow_col * glow_amt * 0.9 * pow(max(mu, 0.0), 6.0) * (1.0 - thick * 0.6);   // silver lining

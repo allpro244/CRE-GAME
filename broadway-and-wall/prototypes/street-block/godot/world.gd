@@ -238,7 +238,14 @@ func _build_ground() -> void:
 # ------------------------------------------------------------------ buildings
 
 static func _h(s: String) -> float:
-	return float(abs(s.hash()) % 10000) / 10000.0
+	# String.hash is djb2-like: two strings differing only in their last character (neighbouring
+	# lots' bbls, unit 3 and unit 4) hash a few counts apart, so every roll came out the same for a
+	# row of neighbours. An integer finaliser (Wang/Murmur-style) spreads them.
+	var h := s.hash() & 0xffffffff
+	h = (((h >> 16) ^ h) * 0x45d9f3b) & 0xffffffff
+	h = (((h >> 16) ^ h) * 0x45d9f3b) & 0xffffffff
+	h = (h >> 16) ^ h
+	return float(h % 10000) / 10000.0
 
 
 # Families: the pattern book is godot/facades.gd (the old renderer's familyFor, ported, and one
@@ -267,6 +274,11 @@ static func _lin(hex: String) -> Color:
 
 func _building_materials() -> void:
 	var t0 := Time.get_ticks_msec()
+	# walls.gdshader reads city_wet: register the weather globals if nobody has yet (the shared guard)
+	if not Engine.has_meta("city_globals"):
+		Engine.set_meta("city_globals", true)
+		for gname in ["city_wet", "city_snow"]:
+			RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 	var B := FAC.build_material()
 	wall_mat = B["mat"]
 	fam_id = B["id"]
@@ -466,6 +478,7 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 	var t := e / L
 	var n := Vector2(e.y, -e.x) / L
 	var nb: float = max(1.0, floor(L / bay_m))
+	long = long and nb <= 1.0   # one canvas across many tenants never happens: one per shop unless a single unit
 	var b := L / nb
 	var yi := fh * 0.77
 	var dep := 1.45
@@ -476,7 +489,9 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 		spans.append(Vector2(0.3, L - 0.3))
 	else:
 		for k in int(nb):
-			spans.append(Vector2((k + 0.5) * b - b * 0.42, (k + 0.5) * b + b * 0.42))
+			# inside the unit's own opening: walls.gdshader puts the shopfront's frame 0.42 m in from
+			# each unit edge, so the canvas stops short of it and never crosses a pier or mullion
+			spans.append(Vector2(k * b + 0.5, (k + 1) * b - 0.5))
 	var n3 := Vector3(n.x, 0, -n.y)
 	var t3 := Vector3(t.x, 0, -t.y)
 	for si_ in spans.size():
@@ -485,7 +500,7 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 		if not long:
 			if _unit_vacant(vac, seed, si_):
 				continue   # an empty unit (walls.gdshader draws it with the same rule)
-			var hk := _h("%.1f,%.1f,%d" % [p.x, p.y, si_])
+			var hk := _h("%d,awn,%.1f,%.1f" % [si_, p.x, p.y])   # the unit first: String.hash of strings differing only at the end barely differs
 			if hk < 0.22:
 				continue   # this tenant has no awning
 			col = _lin(AWNINGS[int(hk * 977.0) % AWNINGS.size()])
@@ -513,11 +528,34 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 				mb.quad(awning_mat, A, B, C, D, nn, [Vector2(w * u0, v0), Vector2(w * u1, v0), Vector2(w * u1, v1), Vector2(w * u0, v1)], Vector2.ZERO, cc)
 			var F0: Vector3 = pts[2][0]; var F1: Vector3 = pts[2][1]
 			mb.quad(awning_mat, F0, F1, F1 + Vector3.DOWN * val, F0 + Vector3.DOWN * val, n3, [Vector2(w * u0, 0.78), Vector2(w * u1, 0.78), Vector2(w * u1, 1.0), Vector2(w * u0, 1.0)], Vector2.ZERO, cc)
-		# the side cheeks and the steel arms
+		# the iron frame: a wall rail, a front bar under the valance, and at each end a raked arm
+		var iron := Color(0.04, 0.04, 0.045, 0.0)
+		var w0 := p + t * sp.x
+		var w1 := p + t * sp.y
+		_bar(mb, g3(w0.x, w0.y, yi + 0.02) + n3 * 0.03, g3(w1.x, w1.y, yi + 0.02) + n3 * 0.03, 0.035, iron)
+		_bar(mb, g3(w0.x + n.x * dep, w0.y + n.y * dep, yi - drop - 0.02), g3(w1.x + n.x * dep, w1.y + n.y * dep, yi - drop - 0.02), 0.03, iron)
+		for wa: Vector2 in [w0, w1]:
+			_bar(mb, g3(wa.x, wa.y, yi - 0.55) + n3 * 0.02, g3(wa.x + n.x * dep, wa.y + n.y * dep, yi - drop - 0.02), 0.025, iron)   # the folding arm, from a bracket below
+		# the side cheeks
 		for side in [0, 1]:
 			var a := p + t * (sp.x if side == 0 else sp.y)
 			var tri_n := -t3 if side == 0 else t3
 			mb.tri(awning_mat, g3(a.x, a.y, yi), g3(a.x + n.x * dep, a.y + n.y * dep, yi - drop), g3(a.x + n.x * dep, a.y + n.y * dep, yi - drop - val), tri_n, Vector2(0, 0), Vector2(0, 0.78), Vector2(0, 1.0), Vector2.ZERO, cc)
+
+
+# A thin square bar from a to b (awning frames): four faces, the awning material in a dark colour.
+func _bar(mb: MB, a: Vector3, b: Vector3, w: float, col: Color) -> void:
+	var ax := (b - a).normalized()
+	var u := ax.cross(Vector3.UP)
+	if u.length() < 0.1:
+		u = ax.cross(Vector3.RIGHT)
+	u = u.normalized() * w * 0.5
+	var v := ax.cross(u).normalized() * w * 0.5
+	var sides := [[u, v], [v, -u], [-u, -v], [-v, u]]
+	for sd in sides:
+		var e0: Vector3 = sd[0] + sd[1]
+		var e1: Vector3 = sd[0] - sd[1]
+		mb.quad(awning_mat, a + e1, b + e1, b + e0, a + e0, sd[0].normalized(), [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], Vector2.ZERO, col)
 
 
 # One volume: walls (the shader draws windows, surrounds, ground floors and wear), then real depth
@@ -693,9 +731,9 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 	elif year < 1975:
 		kind = 1 if r < 0.4 else (6 if r < 0.62 else (2 if r < 0.76 else (0 if r < 0.92 else 4)))   # a few roof decks
 	elif year < 1990:
-		kind = 1 if r < 0.32 else (6 if r < 0.52 else (0 if r < 0.74 else (3 if r < 0.86 else 4)))   # green roofs begin
+		kind = 1 if r < 0.32 else (6 if r < 0.52 else (0 if r < 0.78 else (3 if r < 0.82 else 4)))   # green roofs begin: rare (about 1 in 25)
 	else:
-		kind = 0 if r < 0.4 else (3 if r < 0.62 else (4 if r < 0.76 else (1 if r < 0.88 else 6)))
+		kind = 0 if r < 0.5 else (3 if r < 0.57 else (4 if r < 0.72 else (1 if r < 0.88 else 6)))   # NYC green roofs stay rare even new: about 1 in 14
 	var tones: Array = ROOF_TONES[kind]
 	var rc := _lin(tones[int(tint.g * tones.size()) % tones.size()])
 	rc.a = kind / 255.0
@@ -802,6 +840,9 @@ func _add_prop(kind: String, at: Vector3, yaw: float, s := 1.0) -> void:
 	prop_xf[kind][cell].append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), at))
 
 
+var rust_by_bbl: Dictionary = {}   # bbl -> [[a, b, c, d, n, height, fh]] (rust.gdshader under fire escapes)
+var rust_mat: ShaderMaterial
+
 func _build_cell(key: String) -> void:
 	if chunks.has(key):
 		chunks[key].queue_free()
@@ -830,6 +871,12 @@ func _build_cell(key: String) -> void:
 		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)))
 		if not cp.is_empty():
 			_crown(mb, cp, fam, _tint(key2), int(b["year"]))
+		for rq in rust_by_bbl.get(bbl, []):
+			if rust_mat == null:
+				rust_mat = ShaderMaterial.new()
+				rust_mat.shader = load("res://rust.gdshader")
+			var hh: float = rq[5]
+			mb.quad(rust_mat, rq[0], rq[1], rq[2], rq[3], rq[4], [Vector2(0, 0), Vector2(5.6, 0), Vector2(5.6, hh), Vector2(0, hh)], Vector2(rq[6], 5.6))
 	for bbl in dyn:
 		if cell_of_bbl.get(bbl, "") == key:
 			_dyn_building(mb, dyn[bbl])
@@ -1240,6 +1287,9 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 
 # The kit on a building's walls, from the same data that drew them: fire escapes up the front of
 # pre-war walk-ups, a canopy over a lobby door, steps to a front door, chimneys on old party walls.
+# stone, deco, terra-cotta and Romanesque lobbies get walls.gdshader grand_lobby (an entrance arch, no canopy)
+const GRAND_KINDS := [FAC.K_STONE, FAC.K_DECO, FAC.K_TERRA, FAC.K_ROMAN]
+const STOOP_KINDS := [FAC.K_BRICK, FAC.K_STONE, FAC.K_ROMAN, FAC.K_CLAP, FAC.K_STUCCO, FAC.K_TUDOR]
 const WALKUPS := ["brick", "buff", "brownstone", "castiron", "gothic", "romanesque", "georgian", "decobrick"]
 
 func _wall_kit(b: Dictionary) -> void:
@@ -1286,9 +1336,10 @@ func _wall_kit(b: Dictionary) -> void:
 		var n := Vector2(t.y, -t.x)
 		var yaw := atan2(n.x, -n.y)
 		var at := p + t * dpos + n * 0.02
-		if (gk & 15) == G_LOBBY and top > 6.0 and _arcade_plan(b, fam).is_empty():
+		if (gk & 15) == G_LOBBY and top > 6.0 and _arcade_plan(b, fam).is_empty() and not int(FAC.row(fam)["k"]) in GRAND_KINDS:
 			_add_prop("canopy", g3(at.x, at.y, min(fh * 0.86, 3.4) + 0.55), yaw)
-		elif (gk & 15) == G_DOOR and year < 1960 and cls != "industrial":
+		elif (gk & 15) == G_DOOR and int(FAC.row(fam)["k"]) in STOOP_KINDS:
+			# the same rule as walls.gdshader's STOOP_KIND: the shader raises the door 0.68 m to meet it
 			_add_prop("steps", g3(at.x, at.y, KERB_H - 0.05), yaw)
 	# fire escapes: walk-ups of four to eight floors, built before the 1940s
 	var base_f := fam.split("#")[0]
@@ -1309,11 +1360,21 @@ func _wall_kit(b: Dictionary) -> void:
 				xc = L * (0.68 if dpos < L * 0.5 else (0.32 if dpos > L * 0.5 else 0.5))
 			xc = clamp(xc, 3.0, L - 3.0)
 			var at := p + t * xc + n * 0.03
+			var ytop := 0.0
 			for f in range(1, floors):
 				var y := f * fh + 0.05
 				if y > top - 2.0:
 					break
 				_add_prop("fire_escape_low" if f == 1 else "fire_escape", g3(at.x, at.y, y), yaw)
+				ytop = y
+			if ytop > 0.0:
+				# rust run down the brick under the landings (rust.gdshader, multiplied over the wall)
+				var a0 := p + t * (xc - 2.8) + n * 0.02
+				var a1 := p + t * (xc + 2.8) + n * 0.02
+				var ybot := maxf(fh - 2.5, 0.3)
+				if not rust_by_bbl.has(bbl):
+					rust_by_bbl[bbl] = []
+				rust_by_bbl[bbl].append([g3(a0.x, a0.y, ytop), g3(a1.x, a1.y, ytop), g3(a1.x, a1.y, ybot), g3(a0.x, a0.y, ybot), Vector3(n.x, 0, -n.y), ytop - ybot, fh])
 	# balconies on post-war apartment slabs: every other bay of the street walls, floor 2 up
 	var kind_b: int = si["kind"]
 	if cls in ["multifamily", "residential", "mixed"] and year >= 1950 and floors >= 4 and kind_b in [FAC.K_PRECAST, FAC.K_BRICK, FAC.K_CONTEMP, FAC.K_MIDC] \
@@ -1348,7 +1409,8 @@ func _wall_kit(b: Dictionary) -> void:
 						continue
 					_add_prop("balcony", g3(at.x, at.y, y), yaw)
 	# chimneys on the party walls of old, low buildings
-	if year < 1940 and floors <= 7 and base_f in WALKUPS + ["clapboard", "tudor", "stucco"] and not partys.is_empty():
+	# (only where this volume is the building's roof: a chimney at the top of a lower volume floats)
+	if year < 1940 and floors <= 7 and base_f in WALKUPS + ["clapboard", "tudor", "stucco"] and not partys.is_empty() and absf(_top_of(b) - top) < 0.5:
 		var k := 0
 		for pw in partys:
 			if k >= 2 or _h(bbl + "ch" + str(k)) > 0.7:
@@ -1684,23 +1746,41 @@ func _load_prop(path: String) -> Array:
 # The rooftop kit, made in Blender (blender/build_kit.py -> assets/kit/*.glb). The parts carry
 # material NAMES; each is swapped here for one shared material, so every copy in the city batches.
 func _kit_materials() -> Dictionary:
-	var timber := _flat(_lin("7a5a3e"), 0.9)
-	timber.vertex_color_use_as_albedo = true
-	var brick := _std("red_brick_03", 2.5, Color(0.95, 0.85, 0.8))
+	var timber := _kit(_lin("7a5a3e"), 0.9)
+	timber.set_shader_parameter("vcol", true)
 	return {
 		"timber": timber,
-		"steel": _flat(Color(0.09, 0.09, 0.1), 0.55, 0.6),
-		"brick": brick,
-		"coping": _std("concrete_wall_008", 2.0, Color(0.85, 0.83, 0.78)),
-		"door": _flat(Color(0.12, 0.17, 0.14), 0.6, 0.3),
-		"metal": _flat(Color(0.62, 0.63, 0.63), 0.42, 0.55),
-		"louvre": _flat(Color(0.28, 0.29, 0.3), 0.6, 0.4),
-		"fan": _flat(Color(0.03, 0.03, 0.035), 0.7),
-		"roofing": _flat(Color(0.2, 0.2, 0.21), 0.9),
-		"pot": _flat(_lin("8a4a2c"), 0.8),
-		"slab": _std("concrete_wall_008", 2.0, Color(0.78, 0.78, 0.76)),   # balcony slabs: the slab's own concrete
-		"glass": _flat(Color(0.08, 0.1, 0.12), 0.08, 0.3),
+		"steel": _kit(Color(0.09, 0.09, 0.1), 0.55, 0.6),
+		"brick": _kit(Color(0.95, 0.85, 0.8), 0.8, 0.0, "red_brick_03", 2.5),
+		"coping": _kit(Color(0.85, 0.83, 0.78), 0.8, 0.0, "concrete_wall_008", 2.0),
+		"door": _kit(Color(0.12, 0.17, 0.14), 0.6, 0.3),
+		"metal": _kit(Color(0.62, 0.63, 0.63), 0.42, 0.55),
+		"louvre": _kit(Color(0.28, 0.29, 0.3), 0.6, 0.4),
+		"fan": _kit(Color(0.03, 0.03, 0.035), 0.7),
+		"roofing": _kit(Color(0.2, 0.2, 0.21), 0.9),
+		"pot": _kit(_lin("8a4a2c"), 0.8),
+		"slab": _kit(Color(0.78, 0.78, 0.76), 0.8, 0.0, "concrete_wall_008", 2.0),   # balcony slabs: the slab's own concrete
+		"glass": _kit(Color(0.08, 0.1, 0.12), 0.08, 0.3),
 	}
+
+
+# A kit material: kit.gdshader (a flat colour or a world-triplanar texture, and snow on top).
+var _kit_shader: Shader
+func _kit(col: Color, rough: float, metal := 0.0, tex := "", scale_m := 2.0) -> ShaderMaterial:
+	if _kit_shader == null:
+		_kit_shader = load("res://kit.gdshader")
+	var m := ShaderMaterial.new()
+	m.shader = _kit_shader
+	m.set_shader_parameter("tint", col)
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("metal", metal)
+	if tex != "":
+		var t := _tex(tex)
+		m.set_shader_parameter("textured", true)
+		m.set_shader_parameter("diff", t["diff"])
+		m.set_shader_parameter("arm", t["arm"])
+		m.set_shader_parameter("scale_m", scale_m)
+	return m
 
 
 func _proc_props() -> void:
@@ -1764,7 +1844,9 @@ func _build_props() -> void:
 								bd = d; best = c
 				var side := n if best == Vector2.INF or (best - p).dot(n) > 0 else -n
 				var q := p + side * 0.55
-				_add_prop("lamp", g3(q.x, q.y, KERB_H), atan2(side.x, side.y) + PI)
+				# --- streets (step 3): no lamp in front of a door or a stoop
+				if streets == null or not streets.near_door(q):
+					_add_prop("lamp", g3(q.x, q.y, KERB_H), atan2(side.x, side.y) + PI)
 				s += 24.0
 			acc = s - L
 	for kind in prop_xf:

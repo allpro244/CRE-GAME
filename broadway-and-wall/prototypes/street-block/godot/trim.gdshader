@@ -8,6 +8,7 @@
 //   5 corbels: a brick corbel table, alternate headers stepping out
 // Faces and soffits are told apart by the normal; the top is plain. Detail fades with distance.
 shader_type spatial;
+#include "res://snow.gdshaderinc"
 render_mode cull_back;
 
 uniform sampler2D tex_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -57,4 +58,5 @@ void fragment() {
 	shade = mix(mix(1.0, 0.9, float(prof > 0)), shade, k);
 	ALBEDO = col * shade * (0.85 + 0.3 * tx);
 	ROUGHNESS = 0.75;
+	city_snow_apply(ALBEDO, ROUGHNESS, NORMAL, INV_VIEW_MATRIX, MODEL_MATRIX, VERTEX);   // light's snow.gdshaderinc
 }

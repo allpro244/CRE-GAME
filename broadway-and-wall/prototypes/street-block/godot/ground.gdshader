@@ -20,7 +20,10 @@ uniform float dry = 0.0;        // lawns: worn, sun-dried patches toward straw
 uniform float detile = 0.6;     // blend in a second, rotated sample where the noise says, so tiles never line up
 
 uniform float desat = 0.0;      // paving: pull the photo texture's own hue toward grey before the tint
-uniform float lawn = 0.0;       // grass that follows the season
+uniform float lawn = 0.0;
+uniform float flags = 0.0;      // poured concrete flags: UV in metres squared to the street
+uniform float kerbstone = 0.0;  // UV.x metres along the kerb, UV.y 0 at the road edge: joints and a rounded arris
+uniform float gutter = 0.0;     // UV.x along, UV.y 1 at the kerb: damper toward the kerb, grit, autumn leaves       // grass that follows the season
 uniform float footway = 0.0;    // shovelled: snow lies thinner, puddles in the low flags
 // weather and season from atmosphere.gd (step 4): 0..1 each; season 0 spring .. 0.25 summer
 // .. 0.6 autumn .. 1 bare winter
@@ -112,6 +115,48 @@ void fragment() {
 		col *= 1.0 - 0.55 * w;
 		rough = mix(rough, 0.3, w);
 	}
+	if (flags > 0.5) {
+		// 1.5 m flags with tooled joints and a smooth trowelled margin; each flag its own
+		// pour: newer patches lighter, a few stained, some cracked (more near the kerb's trees)
+		vec2 fu = UV / 1.5;
+		vec2 cell = floor(fu);
+		vec2 f = fract(fu);
+		float jd = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 1.5;
+		float joint = 1.0 - smoothstep(0.004, 0.014, jd);
+		float margin = smoothstep(0.02, 0.05, jd) * (1.0 - smoothstep(0.05, 0.09, jd));
+		float age = hash(cell);
+		col *= age > 0.88 ? 1.13 : (age < 0.1 ? 0.88 : 0.96 + 0.08 * hash(cell + 2.1));
+		col *= 1.0 + margin * 0.06;
+		if (hash(cell + 5.3) < 0.14) {
+			float cr = abs((f.x - 0.5) * 0.8 - (f.y - 0.5) + 0.15 * sin(f.x * 19.0 + hash(cell) * 6.0));
+			col *= 1.0 - (1.0 - smoothstep(0.0, 0.012, cr)) * 0.5;
+		}
+		if (hash(cell + 9.7) < 0.1) {
+			col *= 1.0 - 0.18 * smoothstep(0.5, 0.0, length(f - vec2(hash(cell + 1.0), hash(cell + 2.0))));
+		}
+		col *= 1.0 - joint * 0.5;
+		rough = mix(rough, 0.92, joint);
+	}
+	if (kerbstone > 0.5) {
+		// stones of 1.2 m with dark joints; the road edge rounded and worn lighter
+		float j = abs(fract(UV.x / 1.2 + 0.5) - 0.5) * 1.2;
+		float joint = 1.0 - smoothstep(0.004, 0.012, j);
+		col *= 1.0 - joint * 0.55;
+		col *= 1.0 + 0.14 * (1.0 - smoothstep(0.0, 0.18, UV.y)) - 0.08 * smoothstep(0.85, 1.0, UV.y);
+		col *= 0.93 + 0.14 * hash(vec2(floor(UV.x / 1.2), 3.0));
+	}
+	if (gutter > 0.5) {
+		// damp and darker against the kerb, grit and litter collected there
+		float k = smoothstep(0.2, 1.0, UV.y);
+		col *= 1.0 - 0.3 * k;
+		rough = mix(rough, 0.35, k * 0.7);
+		float grit = step(0.93, hash(floor(wp.xz / 0.07))) * k;
+		col *= 1.0 - grit * 0.4;
+		float fall = smoothstep(0.45, 0.7, city_season) * (1.0 - smoothstep(0.9, 1.0, city_season));
+		vec2 lc = floor(wp.xz / 0.09);
+		float leaf = step(1.0 - 0.35 * fall * k, hash(lc + 7.7));
+		col = mix(col, mix(vec3(0.5, 0.25, 0.06), vec3(0.62, 0.45, 0.1), hash(lc + 1.3)), leaf * fall);
+	}
 	if (lawn > 0.5) {
 		// spring is fresh and yellow-green, summer deep, autumn tired and patchy, winter straw
 		float sz = city_season;
@@ -135,6 +180,14 @@ void fragment() {
 		float puddle = smoothstep(1.0 - city_wet * 0.42, 1.04 - city_wet * 0.42, low) * (road > 0.5 || footway > 0.5 ? 1.0 : 0.0);
 		col = mix(col, col * 0.55, puddle);
 		rough = mix(rough, 0.03, puddle);
+		// rain rings on the puddles (and in the gutters' film of water)
+		vec2 rc = floor(wp.xz / 0.6);
+		vec2 rf = fract(wp.xz / 0.6) - 0.5 + (vec2(hash(rc), hash(rc + 3.3)) - 0.5) * 0.5;
+		float rt = fract(TIME * 0.9 + hash(rc + 7.1));
+		float ring = 1.0 - smoothstep(0.0, 0.03, abs(length(rf) - rt * 0.4));
+		float wetzone = max(puddle, gutter > 0.5 ? smoothstep(0.3, 1.0, UV.y) : 0.0);
+		NORMAL_MAP = mix(NORMAL_MAP, vec3(0.5 + rf.x * ring, 0.5 + rf.y * ring, 1.0), ring * (1.0 - rt) * wetzone * city_wet);
+		col *= 1.0 + ring * (1.0 - rt) * 0.25 * wetzone * city_wet;
 	} else if (city_wet > 0.001) {
 		col *= 1.0 - 0.2 * city_wet;
 	}
@@ -149,7 +202,9 @@ void fragment() {
 			rough = mix(rough, 0.35, cover);
 			cover *= 0.4;
 		} else if (footway > 0.5) {
-			cover *= 0.7;
+			cover = max(cover, smoothstep(0.1, 0.5, city_snow)) * 0.92;
+		} else if (gutter > 0.5) {
+			cover = max(cover, smoothstep(0.1, 0.4, city_snow));
 		}
 		col = mix(col, vec3(0.86, 0.88, 0.92), cover);
 		rough = mix(rough, 0.75, cover);

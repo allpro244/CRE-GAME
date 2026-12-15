@@ -137,17 +137,21 @@ function sideOf(t: RsTable): Record<string, (s: GameState, ret: unknown) => unkn
  * mark hooks pointed at it. Returns the handle that counts what it drove and takes the hooks off again.
  */
 /**
- * FIELDS TYPESCRIPT REPLACES AND NEVER EDITS, so a reader may hold the old object as a record of the old values.
- * value.ts's land memo gate (LAND_GATE) keeps the very `tierCtx` and `bandStamp` it was built on, and bands.ts
- * stampBands writes new ones each January: a crossing that patched January's numbers into the old objects edited the
- * gate's record with them, so the gate held, and last year's land residuals were served on this year's bands
- * (seed 12007, month 12: firms' walk-away prices on land talks $1,000 apart; RUST_PORT_PLAN.md). A changed one is
- * swapped for a new object, as TypeScript does.
+ * THE ECON'S FIELDS TYPESCRIPT REPLACES WHOLE, AND NEVER EDITS: its writers hand these a fresh object (the bands and
+ * their clock, bands.ts; last year's land queue; the comps, comps.ts; the desks' prices, lenders.ts; the tenders,
+ * contractors.ts; the cap grid and location risk), and value.ts's land memo tells a move by the object's identity
+ * (LAND_GATE keeps the very `tierCtx` and `bandStamp` it was built on as its record; residualGateHolds). A crossing
+ * that patched January's numbers into the old objects edited the gate's record with them, so the gate held and last
+ * year's land residuals were served on this year's bands (seed 12007, month 12: firms' walk-away prices on land talks
+ * $1,000 apart, stampBands; found here and by corporate, #1341, whose list this is). A changed one is swapped for a
+ * new object, as TypeScript does; one whose data did not move keeps its object.
  */
-const REPLACED: (keyof GameState["econ"])[] = ["tierCtx", "bandStamp"];
+const REPLACED: (keyof GameState["econ"])[] = ["tierCtx", "bandStamp", "landQueuePrev", "landComps", "deskPx", "tenderExp", "capFit", "locRisk"];
 function fresh(s: GameState, src: Partial<GameState>): GameState {
   const e = s.econ as unknown as Obj, n = src.econ as unknown as Obj | undefined;
-  if (e && n) for (const k of REPLACED) if (e[k] !== undefined && JSON.stringify(e[k]) !== JSON.stringify(n[k])) delete e[k];
+  if (e && n) for (const k of REPLACED) {
+    if (e[k] && typeof e[k] === "object" && JSON.stringify(e[k], rsReplacer) !== JSON.stringify(n[k])) delete e[k];
+  }
   return s;
 }
 

@@ -183,7 +183,10 @@ pub struct PackageBid { pub r: usize, pub max: f64, pub bid: f64 }
 
 /// propmarket.ts packageBids: each firm with a track record, room in its team and a plan for every deed values the
 /// book deed by deed and bids what the field would make it pay, if it can write the cheque itself. Best first.
-pub fn package_bids(s: &GameState, p: &P, bbls: &[String], seller_id: Option<&str>, outside: bool) -> Vec<PackageBid> {
+/// `owned`: your deeds' appraisals (value.ts marketAppraisal on a deed of yours: its owned value), read by the
+/// caller, which can (a building whose view is none at its mark is priced as a lot, and planValues then reads it
+/// at that appraisal).
+pub fn package_bids(s: &GameState, p: &P, bbls: &[String], seller_id: Option<&str>, outside: bool, owned: &std::collections::HashMap<String, f64>) -> Vec<PackageBid> {
     let mut snap = lots::TownSnap::new(s, p);
     let recs: Vec<ParcelRecord> = bbls.iter().filter_map(|b| lots::resolve_rec(p, s, &mut snap, b)).collect();
     if recs.len() < 2 { return Vec::new(); }
@@ -212,7 +215,11 @@ pub fn package_bids(s: &GameState, p: &P, bbls: &[String], seller_id: Option<&st
         for (k, rec) in recs.iter().enumerate() {
             let v = views[k].as_ref();
             // its own plan for each deed; a lot's is landMaxPrice (none on no dirt)
-            let m = if v.is_none() && !(rec.lotArea.0 > 0.0) { 0.0 } else {
+            let m = if v.is_none() && !(rec.lotArea.0 > 0.0) { 0.0 } else if v.is_none() && built(rec) && owned.contains_key(&rec.bbl) {
+                // planValues with no view on your deed: the deal at its owned appraisal, or no plan
+                let read = dealview::deal_view(s, &lp, rec, &rec.bbl, owned[&rec.bbl], None, None, false, false, false, outside);
+                match read.as_ref() { None => 0.0, Some(rv) => firmplans::firm_limit(s, &lp, &rs, r, rec, Some(rv), &PlanOpts::default(), lots_[k].as_ref()).map_or(0.0, |l| l.max) }
+            } else {
                 firmplans::firm_limit(s, &lp, &rs, r, rec, v, &PlanOpts::default(), lots_[k].as_ref()).map_or(0.0, |l| l.max)
             };
             if !(m > 0.0) { ok = false; break; }
@@ -319,7 +326,9 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
     if bl.len() < 3 { return; }
     let bbls: Vec<String> = bl.into_iter().take(6).collect();
     let (sum_parts, _) = portfolio_quote(s, p, &bbls);
-    let bids = package_bids(s, p, &bbls, None, true);
+    let mut owned: std::collections::HashMap<String, f64> = std::collections::HashMap::new();
+    for b in &bbls { if let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) { let v = market_appraisal(s, p, &rec, b); owned.insert(b.clone(), v); } }
+    let bids = package_bids(s, p, &bbls, None, true, &owned);
     let mut who: Vec<PackageBid> = Vec::new();
     for b in bids { if ringers.contains(&b.r) && package_can_close(s, p, b.r, &bbls, b.bid, true) { who.push(b); } }
     if who.is_empty() { return; }

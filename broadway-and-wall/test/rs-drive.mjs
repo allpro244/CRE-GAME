@@ -1,0 +1,154 @@
+// THE MONTH DRIVEN BY RUST WHERE IT CAN BE (RUST_PORT_PLAN.md, the switch-on's dry run).
+//
+// test/rs-shadow.mjs runs each ported step in Rust on a copy and keeps the
+// TypeScript result. This keeps RUST'S: at every step wrapped in viaRs (sim.ts)
+// the state goes to Rust as JSON and the game continues on what comes back,
+// replaced in place (the same GameState object, its contents swapped). The
+// same game is also run in TypeScript alone, and after every month the two
+// must be identical. A difference here that rs-shadow does not show is the
+// month holding on to an object from before a step (a local alias, a cache
+// keyed on an object), which the switch-on has to cut.
+//
+//   node tools/engine-rs.mjs --typed-state <dir>
+//   node test/rs-drive.mjs --typed <dir> [--months 3] [--seeds 550991] [--skip a,b]
+import { assertFreshBundle } from "./fresh.mjs";
+import { createRequire } from "node:module";
+
+assertFreshBundle();
+const E = await import("./.engine.mjs");
+const { loadCity, appWhere } = await import("./city.mjs");
+const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
+const TYPED = arg("--typed");
+if (!TYPED) { console.error("rs-drive: --typed <dir> (node tools/engine-rs.mjs --typed-state <dir>)"); process.exit(2); }
+const rs = createRequire(import.meta.url)(`${TYPED}/engine_rs.js`);
+const MONTHS = Number(arg("--months", 3));
+const SEEDS = arg("--seeds", "550991").split(",").map(Number);
+const SKIP = new Set(arg("--skip", "").split(",").filter(Boolean));
+/** --only a,b: drive these steps alone (to find which one a difference comes from) */
+const ONLY = arg("--only") ? new Set(arg("--only").split(",")) : null;
+
+function b64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); }
+const replacer = (_k, v) => ArrayBuffer.isView(v) && !(v instanceof DataView)
+  ? { __ta: v.constructor.name, b64: b64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) } : v;
+const reviver = (_k, v) => {
+  if (v && typeof v === "object" && typeof v.__ta === "string" && typeof v.b64 === "string") {
+    const bin = atob(v.b64); const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new globalThis[v.__ta](u8.buffer);
+  }
+  return v;
+};
+/** The first differences between two JSON values. */
+function diff(a, b, path, out, max = 12) {
+  if (out.length >= max) return;
+  if (typeof a === "number" && typeof b === "number") { if (!Object.is(a, b)) out.push(`${path}: ${a} (TypeScript) vs ${b} (Rust-driven)`); return; }
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") { if (a !== b) out.push(`${path}: ${JSON.stringify(a)?.slice(0, 60)} vs ${JSON.stringify(b)?.slice(0, 60)}`); return; }
+  if (a.__ta && b.__ta) { if (a.b64 !== b.b64) out.push(`${path}: typed column differs`); return; }
+  if (Array.isArray(a)) {
+    if (a.length !== b.length) { out.push(`${path}: length ${a.length} vs ${b.length}`); return; }
+    for (let i = 0; i < a.length; i++) diff(a[i], b[i], `${path}[${i}]`, out, max);
+    return;
+  }
+  for (const k of Object.keys(a)) { if (!(k in b)) out.push(`${path}.${k}: only in TypeScript`); else diff(a[k], b[k], `${path}.${k}`, out, max); }
+  for (const k of Object.keys(b)) if (!(k in a)) out.push(`${path}.${k}: only in Rust-driven`);
+}
+
+/**
+ * WRITE A STEP'S RESULT INTO THE STATE IN PLACE: every object and array that is still there keeps its identity,
+ * and only values that changed are written. The month keeps views and memos keyed on the objects they were built
+ * from (rivals.ts bookIndex on each firm, the month's positions), and which moment of the month a view is first
+ * built at is part of what the month does (tenantMarket.ts locCtx). Replacing the whole state with fresh objects
+ * mid-month rebuilt those views on a later state: a firm's walk-away price on a talk moved (seed 550991, month 8),
+ * a firm's looks were filed as passes (12007, month 6). A typed column of the same kind and length is copied into.
+ */
+function patchInto(dst, src) {
+  if (Array.isArray(dst) && Array.isArray(src)) {
+    for (let i = 0; i < src.length; i++) dst[i] = patchValue(dst[i], src[i]);
+    dst.length = src.length;
+    return dst;
+  }
+  for (const k of Object.keys(dst)) if (!(k in src)) delete dst[k];
+  for (const k of Object.keys(src)) dst[k] = patchValue(dst[k], src[k]);
+  return dst;
+}
+function patchValue(a, b) {
+  if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b)) {
+    if (a.constructor === b.constructor && a.length === b.length) { a.set(b); return a; }
+    return b;
+  }
+  if (a && b && typeof a === "object" && typeof b === "object" && !ArrayBuffer.isView(a) && !ArrayBuffer.isView(b)
+    && Array.isArray(a) === Array.isArray(b)) return patchInto(a, b);
+  return b;
+}
+const PATCH = !process.argv.includes("--replace");
+
+const city = loadCity(0, E.normalizeParcels);
+const { parcels, bbls, adjacency } = city;
+const PARCELS_TEXT = JSON.stringify(parcels);
+const GAPS = { tickStreetLoans: (s) => !s.streetLoans };
+/**
+ * WHAT A STEP LEAVES OUTSIDE THE STATE, put back from what its Rust arm returns. tickStreetRolls books each firm's
+ * leasing commissions into rivalLedger.ts's month-long OPEX (module memory, taken by the firm's money block later
+ * in the month); the Rust arm returns what it booked, firm by firm, and it is booked here the same way.
+ */
+const SIDE = {
+  tickStreetRolls: (s, ret) => ret.forEach((o, i) => { const r = s.rivals[i]; if (r) { E.noteRivalOpex(r, "capex", o.capex); E.noteRivalOpex(r, "leasing", o.leasing); } }),
+};
+const driven = {};
+const drive = (name, s, run) => {
+  if (SKIP.has(name) || (ONLY && !ONLY.has(name)) || GAPS[name]?.(s)) return run();
+  // --roundtrip: no Rust, the state only read back from its own JSON (what any crossing does to it)
+  if (process.argv.includes("--roundtrip")) {
+    const r = run();
+    // --keepinf: the round trip carries Infinity and -0 (to tell what plain JSON loses)
+    const keep = process.argv.includes("--keepinf");
+    const rep = keep ? (k, v) => (v === Infinity ? "__+inf" : v === -Infinity ? "__-inf" : Object.is(v, -0) ? "__-0" : replacer(k, v)) : replacer;
+    const rev = keep ? (k, v) => (v === "__+inf" ? Infinity : v === "__-inf" ? -Infinity : v === "__-0" ? -0 : reviver(k, v)) : reviver;
+    const next = JSON.parse(JSON.stringify(s, rep), rev);
+    if (PATCH) patchInto(s, next); else { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, next); }
+    if (process.argv.includes("--migrate")) E.migrateNegs(s);
+    driven[name] = (driven[name] ?? 0) + 1;
+    return r;
+  }
+  const [got, ret] = rs.state_step(name, JSON.stringify(s, replacer)).split("\u0001");
+  if (got.startsWith("error: ")) throw new Error(`${name}: ${got.slice(0, 300)}`);
+  const next = JSON.parse(got, reviver);
+  if (PATCH) patchInto(s, next); else { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, next); }
+  // THE CROSSING IS A SAVE AND A LOAD: JSON writes Infinity as null, and an approached owner's open-ended clock
+  // (negs[].T = Infinity) came back as null, so the talk expired the next month (seed 12007, month 3; 550991,
+  // month 8). The game's own load fix-up (acquire.ts migrateNegs, run by saves.ts on every load) makes it whole.
+  E.migrateNegs(s);
+  driven[name] = (driven[name] ?? 0) + 1;
+  const back = ret === undefined ? undefined : JSON.parse(ret, reviver);
+  if (SIDE[name]) { SIDE[name](s, back); return undefined; }
+  return back;
+};
+
+let bad = 0;
+for (const seed of SEEDS) {
+  const start = () => E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls);
+  // the game in TypeScript alone, month by month
+  E.monthStepHook.on = null;
+  const want = [];
+  let g = start();
+  let t = performance.now();
+  for (let m = 1; m <= MONTHS; m++) { g = E.advanceMonth(g, parcels, bbls, adjacency); want.push(JSON.stringify(g, replacer)); }
+  const tsMs = performance.now() - t;
+  // ...and driven by Rust wherever a step is ported
+  rs.parcels_load(PARCELS_TEXT);
+  rs.adjacency_load(JSON.stringify(adjacency ?? null)); // the lot adjacency a firm's scheme assembles on (state::ADJACENCY)
+  E.monthStepHook.on = drive;
+  g = start();
+  t = performance.now();
+  for (let m = 1; m <= MONTHS; m++) {
+    g = E.advanceMonth(g, parcels, bbls, adjacency);
+    const out = [];
+    diff(JSON.parse(want[m - 1]), JSON.parse(JSON.stringify(g, replacer)), "$", out);
+    if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month}: the Rust-driven month differs\n        ${out.join("\n        ")}`); break; }
+  }
+  E.monthStepHook.on = null;
+  console.log(`      seed ${seed}: ${MONTHS} month(s), TypeScript ${(tsMs / 1000).toFixed(1)} s, Rust-driven ${((performance.now() - t) / 1000).toFixed(1)} s (the state crossing as JSON at every step)`);
+}
+console.log(`      ${Object.keys(driven).length} steps driven by Rust: ${Object.entries(driven).map(([k, n]) => `${k} ${n}`).join(", ")}`);
+if (bad) { console.error(`rs-drive: ${bad} seed(s) differ`); process.exit(1); }
+console.log("rs-drive: months driven by Rust are the months TypeScript plays");

@@ -243,9 +243,9 @@ fn apply_distribute(s: &mut GameState, amount: f64) -> f64 {
     move_fund_cash(f, -want, "dist");
     f.prefAccrued = JsNum(f.prefAccrued.0 - w.pref);
     f.capReturned = Some(JsNum(or(f.capReturned, 0.0) + w.capital));
-    f.distributed = JsNum(f.distributed.0 + w.pref + w.capital + w.split);
+    f.distributed = JsNum(f.distributed.0 + (w.pref + w.capital + w.split)); // JS `+=`: the sum first
     f.promotePaid = JsNum(f.promotePaid.0 + w.promote);
-    s.cash = JsNum(s.cash.0 + w.promote + w.to_gp);
+    s.cash = JsNum(s.cash.0 + (w.promote + w.to_gp));
     if w.promote > 0.0 { s.promoteIncomeYr = Some(JsNum(or(s.promoteIncomeYr, 0.0) + w.promote)); }
     if w.to_lp > 0.0 { log_books(s, "lpDistributed", w.to_lp); }
     w.to_lp

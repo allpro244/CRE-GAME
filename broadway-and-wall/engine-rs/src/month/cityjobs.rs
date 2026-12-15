@@ -170,7 +170,7 @@ fn jv_call(r: &Rival, bbl: &str, cheque: f64) -> f64 {
     match jv.committed { None => lp, Some(c) => max(0.0, min(lp, c.0 - jv.lp.0)) }
 }
 /// rivals.ts jvFund: the investors pay their call; returns what came in.
-fn jv_fund(s: &mut GameState, ri: usize, bbl: &str, cheque: f64) -> f64 {
+pub(super) fn jv_fund(s: &mut GameState, ri: usize, bbl: &str, cheque: f64) -> f64 {
     let lp = jv_call(&s.rivals[ri], bbl, cheque);
     if !(lp > 0.0) { return 0.0; }
     let month = s.month.0;
@@ -189,7 +189,7 @@ fn jv_fund(s: &mut GameState, ri: usize, bbl: &str, cheque: f64) -> f64 {
     lp
 }
 /// rivals.ts noteDeployed: a fund's deployed capital.
-fn note_deployed(r: &mut Rival, amt: f64) {
+pub(super) fn note_deployed(r: &mut Rival, amt: f64) {
     if r.uncalled.is_none() || !(amt > 0.0) { return; }
     r.fundDeployed = Some(JsNum(round(o(r.fundDeployed, 0.0) + amt)));
 }
@@ -205,7 +205,7 @@ fn tag_dev(month: f64, r: &mut Rival, amt: f64, bbl: &str) {
 }
 
 /// rivals.ts lineDrawFor: what the firm's line can add toward `need` (its marks as last struck, else struck now).
-fn line_draw_for(s: &GameState, ri: usize, need: f64) -> f64 {
+pub(super) fn line_draw_for(s: &GameState, ri: usize, need: f64) -> f64 {
     let r = &s.rivals[ri];
     if r.cash.0 >= need { return 0.0; }
     let (aum, noi, land) = match (r.aum, r.markNoi, r.markLand) {

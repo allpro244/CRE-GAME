@@ -4,11 +4,13 @@
 //   page → Godot  window.ipc.postMessage(JSON)  {t:"ui",over} {t:"sel",bbl,site,nbrs} {t:"lens",lens} {t:"owned",bbls,status} {t:"ready"}
 //                 {t:"sky",month,weather,precipitation,overcast,snow} (the month's weather, cityVisualState)
 //                 {t:"graphics",q} (Settings → Graphics: low … ultra)
+//                 {t:"lensdata",lens,ramp,step,vals,rest,alpha} (the active lens, lot by lot: lensItems.ts)
 //   Godot → page  document "message" CustomEvent, detail = JSON  {t:"click"|"dbl"|"hover", bbl}
 import { useStore } from "@/state/store";
 import { cityPayload } from "./cityPayload";
 import { dynItems } from "./dynItems";
 import { lifeSync } from "./lifeItems";
+import { lensData } from "./lensItems";
 import { landmarks } from "./landmarks";
 import { cityVisualState } from "@/map/cityVisuals";
 import { selMessage } from "./selMessage";
@@ -121,6 +123,7 @@ export function startGodotBridge() {
   let ownedKey = "";
   let selKey = "";
   let dynKey = "";
+  let lensKey = "";
   let skyKey = "";
   let citySent: unknown = null;
   const sync = (s: ReturnType<typeof useStore.getState>, p?: ReturnType<typeof useStore.getState>) => {
@@ -135,6 +138,12 @@ export function startGodotBridge() {
     if (!p || s.lens !== p.lens) send({ t: "lens", lens: s.lens });
     // step 4 (light): the Graphics setting picks Godot's look (city.gd apply_graphics)
     if (!p || s.graphics !== p.graphics) send({ t: "graphics", q: s.graphics });
+    // the active lens's colours, lot by lot (lensItems.ts), only when they change
+    if (!p || s.lens !== p.lens || s.game !== p.game || s.parcels !== p.parcels) {
+      const ld = lensData(s.game, s.parcels, s.lens);
+      const lk = ld ? JSON.stringify(ld) : "none";
+      if (lk !== lensKey) { lensKey = lk; send(ld ?? { t: "lensdata", lens: "none", ramp: [], step: true, vals: {}, rest: null, alpha: 0 }); }
+    }
     // the city itself: sent whole when it is generated or grows; Godot builds it
     if (s.city && s.city !== citySent) {
       citySent = s.city;

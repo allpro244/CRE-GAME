@@ -311,8 +311,11 @@ pub fn contracted_equity(s: &GameState, recs: Recs, r: &Rival, except: Option<&s
     held
 }
 
-/// rivals.ts reserveOf, read fresh (billsOf's reserve: what the firm keeps back).
+/// rivals.ts reserveOf: the reserve tickRivals noted for the firm this month (GameState.monthReserve), else
+/// read fresh (billsOf's reserve: what the firm keeps back). TS's second memo (positionOf's) is set only at the
+/// month's close, so no step of the month reads it.
 pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival) -> f64 {
+    if let Some(v) = s.monthReserve.as_ref().filter(|x| x.m.0 == s.month.0).and_then(|x| x.by.get(&r.id)) { return v.0; }
     super::firmbills::bills_of(s, lp, recs, r).reserve
 }
 

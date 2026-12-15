@@ -25,6 +25,7 @@ pub mod dev;
 pub mod filings;
 pub mod firmreads;
 pub mod fund;
+pub mod groundlease;
 pub mod jv;
 pub mod leasehold;
 pub mod leasereads;
@@ -39,6 +40,7 @@ pub mod queries;
 pub mod quotes;
 pub mod reads;
 pub mod recap;
+pub mod renovation;
 pub mod sell;
 pub mod settings;
 pub mod standing;
@@ -122,6 +124,7 @@ const RUNS: &[Run] = &[
     filings::run,
     firmreads::run,
     fund::run,
+    groundlease::run,
     jv::run,
     leasehold::run,
     leasereads::run,
@@ -135,6 +138,7 @@ const RUNS: &[Run] = &[
     queries::run,
     reads::run,
     recap::run,
+    renovation::run,
     sell::run,
     settings::run,
     stories::run,

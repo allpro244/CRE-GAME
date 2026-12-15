@@ -81,8 +81,6 @@ function order(a, b, path, out, max = 6) {
  * module flags `growing` and `openingRef` set); month/streetmonth.rs and flats.rs run with both off.
  */
 const PENDING = {
-  inheritPortfolio: "streetRolls.ts growOpeningStreet (the street's month in its growing mode) is not in Rust yet",
-  syncStreetRolls: "the same: on a town with no street it grows the opening street",
   registerMix: "owners.ts registerMix: not ported yet",
   growOpeningHouseholds: "not ported yet",
   seedOpeningPipeline: "not ported yet",
@@ -120,7 +118,7 @@ let PARCELS_TEXT = "null";
 const ran = {}, moved = {};
 /** What each step is handed besides the state, as newGame hands it. */
 const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels], initLenders: (_c, parcels) => [!!parcels], initRivals: (_c, parcels) => [!!parcels], publishOpeningPrices: () => [], ensureMinds: () => [], ensureHolderLives: () => [], openingCapSurvey: (_c, parcels) => [!!parcels], openingLandSurvey: (_c, parcels) => [!!parcels], reconcileDemand: (_c, parcels) => [!!parcels], settleOpeningRates: () => [], restrikeOpeningBooks: (_c, parcels) => [!!parcels],
-  migrateHolderIds: () => [], cityLoanScale: () => [], playerSpace: () => [], noteFirmLive0: () => [], markOpeningBooks: () => [], ensureTeams: () => [],
+  migrateHolderIds: () => [], syncStreetRolls: () => [], cityLoanScale: () => [], playerSpace: () => [], noteFirmLive0: () => [], markOpeningBooks: () => [], ensureTeams: () => [],
   inheritPortfolio: (_c, parcels, setup) => [!!(parcels && E.normalizeSetup(setup ?? {}).inherit && setup)] };
 function open(seed, parcels0, setupName, where) {
   const setup = SETUPS[setupName];
@@ -167,8 +165,18 @@ function open(seed, parcels0, setupName, where) {
     if (after !== before) moved[name] = (moved[name] ?? 0) + 1;
     if (out.length) fail(`seed ${seed} ${where?.citySize ?? "no parcels"} setup ${setupName} ${name}`, out);
   };
+  // RS_STREET=1: each grown month of the opening street (streetRolls.ts openingStreetHook) replayed too
+  if (process.env.RS_STREET) E.openingStreetHook.on = (name, s, run, ref, housed) => {
+    const before = JSON.stringify(s, replacer);
+    run();
+    const got = call(name, [ref ?? null, housed], before).state;
+    const out = [];
+    diff(JSON.parse(JSON.stringify(s, replacer)), JSON.parse(got), "$", out);
+    checked++; ran[name] = (ran[name] ?? 0) + 1; moved[name] = (moved[name] ?? 0) + 1;
+    if (out.length) { fail(`seed ${seed} ${where?.citySize} setup ${setupName} ${name} month ${s.month}`, out); process.exit(1); }
+  };
   // ...and its first listings (sim.ts firstListings), each of its steps replayed the same way
-  try { const g = E.newGame(seed, parcels, cash0, setup, where); if (parcels) E.firstListings(g, parcels, Object.keys(parcels)); } finally { E.newGameStepHook.on = null; }
+  try { const g = E.newGame(seed, parcels, cash0, setup, where); if (parcels) E.firstListings(g, parcels, Object.keys(parcels)); } finally { E.newGameStepHook.on = null; E.openingStreetHook.on = null; }
 }
 for (const size of SIZES) {
   const t0 = performance.now();

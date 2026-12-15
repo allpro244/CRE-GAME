@@ -7,9 +7,9 @@
 //! town's gap, the brokers' tours and the landlords' contests, and every
 //! landlord's review of its ask, the player's included.
 //!
-//! The month only: the opening's fill (`growOpeningStreet`, streetRolls.ts's
-//! `growing` and `openingRef`) runs when the town is founded and is not ported,
-//! so `opening` and `growing` are false here.
+//! The opening's fill (`growOpeningStreet`, streetRolls.ts's module flags
+//! `growing` and `openingRef`) runs this month with OPENING set (creation/
+//! street_open.rs, while the town is founded); in the month it is unset.
 //!
 //! THE COMMISSIONS A FIRM PAYS (rivalLedger.ts `noteRivalOpex`) are held beside
 //! the state, as the TypeScript holds them, until the firm's month takes them
@@ -42,6 +42,28 @@ const PATIENCE_M: [f64; 3] = [15.0, 10.0, 9.0];
 const HOLDOVER_M: f64 = 6.0;
 const SHED_MOVE: f64 = 0.3;
 const FORM_M: [f64; 3] = [9.0, 6.0, 6.0];
+
+thread_local! {
+    /// streetRolls.ts `growing` / `openingRef`: set only while the opening street is grown (creation/street_open.rs,
+    /// `with_opening`), with each class's reference demand; None in every month of the game.
+    static OPENING: std::cell::Cell<Option<[Option<f64>; 3]>> = const { std::cell::Cell::new(None) };
+    /// leasing.ts NAMES_IN_USE through the opening: TypeScript keys the names in use on the economy object, which the
+    /// opening's months share, so the set built at the opening's first draw is kept (with every name it has taken)
+    /// through all of them; a month of the game builds its own.
+    static OPENING_NAMES: std::cell::RefCell<Option<Names>> = const { std::cell::RefCell::new(None) };
+}
+/// streetRolls.ts `growing` (tickFirms' `opening`): the opening street is being grown.
+pub fn opening() -> bool { OPENING.with(|o| o.get().is_some()) }
+fn opening_ref(k: usize) -> Option<f64> { OPENING.with(|o| o.get().and_then(|r| r[k])) }
+/// Runs `f` with the opening street growing (each class's reference demand, or None), and the flag unset after.
+pub fn with_opening<T>(refs: [Option<f64>; 3], f: impl FnOnce() -> T) -> T {
+    OPENING.with(|o| o.set(Some(refs)));
+    OPENING_NAMES.with(|n| *n.borrow_mut() = Some(Names::default()));
+    let out = f();
+    OPENING.with(|o| o.set(None));
+    OPENING_NAMES.with(|n| *n.borrow_mut() = None);
+    out
+}
 const REQ_FIT: [f64; 3] = [0.8, 0.5, 0.5];
 const FIT_W: f64 = 12.0;
 const CATCHMENT: f64 = 0.5;
@@ -628,7 +650,7 @@ fn renew_in_place(s: &mut GameState, b: &Bld, ri: usize, me: usize, t: &mut Tena
     t.freeUntilM = if free_m > 0.0 { Some(JsNum(m + free_m)) } else { None };
     let was = t.sf.0;
     t.sf = JsNum(premises(b, roll(s, ri), Some(me), t, need));
-    if was >= 5000.0 && t.sf.0 < was * 0.85 && t.fin.is_some() {
+    if was >= 5000.0 && t.sf.0 < was * 0.85 && t.fin.is_some() && !opening() {
         let ch = ord(t.staff, 1.0) / max(0.05, ord(t.staffSign, 1.0)) - 1.0;
         let mut ev = Ev::new("tenant.downsized", format!("{} renewed smaller · {}k → {}k sf · staff {} since it signed", t.name, to_fixed(was / 1000.0, 1), to_fixed(t.sf.0 / 1000.0, 1), fmt_pct(ch)));
         ev.a = Some(WhyEventA::Tenant); ev.aid = t.fid.map(|f| number_to_string(f.0)); ev.name = Some(t.name.clone()); ev.bbl = Some(b.bbl.clone());
@@ -666,8 +688,8 @@ fn vacate(s: &mut GameState, mo: &mut Month, ri: usize, ks: &str, sf: f64) {
 }
 /// renewed: the floor given back, and the landlord's renewal commission
 fn renewed(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, t: &Tenant, gave_back: f64, bbl: &str) {
-    if gave_back > 0.0 { vacate(s, mo, ri, street::use_of(t), gave_back); }
-    if let Some(&lord) = v.owners.get(bbl) {
+    if gave_back > 0.0 && !opening() { vacate(s, mo, ri, street::use_of(t), gave_back); }
+    if let Some(&lord) = v.owners.get(bbl).filter(|_| !opening()) {
         let m = s.month.0;
         let free_m = t.freeUntilM.map_or(0.0, |f| max(0.0, f.0 - m));
         let term_m = max(0.0, t.endM.0 - m - free_m);
@@ -708,8 +730,8 @@ fn sign_at(s: &mut GameState, v: &mut View, firm: &Tenant, k: usize, pick: &Opt,
     let full = left < b.min[k];
     let mtl = v.months_to_let(s, k);
     let tom = since.map_or(0.0, |at| max(0.0, m - at));
-    with_book(s, ri, k, b.mkt(k), m, |L, _| tm::note_letting(L, ks, tom, if full { 1.0 } else { pick.take / max(1.0, pick.take + left) }, false));
-    let lord = v.owners.get(&pick.bbl).copied();
+    with_book(s, ri, k, b.mkt(k), m, |L, _| tm::note_letting(L, ks, tom, if full { 1.0 } else { pick.take / max(1.0, pick.take + left) }, opening()));
+    let lord = v.owners.get(&pick.bbl).copied().filter(|_| !opening());
     if let Some(lord) = lord {
         let fee = round(face * pick.take * (term_m / 12.0) * if roll(s, ri).broker == Some(true) { EXCLUSIVE_FEE } else { TENANT_REP_FEE });
         if fee > 0.0 { s.rivals[lord].cash.0 -= fee; let id = s.rivals[lord].id.clone(); note_rival_opex(s, &id, 1, fee); }
@@ -717,13 +739,13 @@ fn sign_at(s: &mut GameState, v: &mut View, firm: &Tenant, k: usize, pick: &Opt,
         let mk = pick.mkt * pick.ff;
         if mk > 0.0 { note_let(s, lord, 1, eff_signed / mk); }
     }
-    if let Some((_, turned)) = contest { if turned > 0.0 { with_book(s, ri, k, b.mkt(k), m, |L, _| tm::note_contest(L, eff_signed, false)); } }
+    if let Some((_, turned)) = contest { if turned > 0.0 { with_book(s, ri, k, b.mkt(k), m, |L, _| tm::note_contest(L, eff_signed, opening())); } }
     if full {
         let r = roll_mut(s, ri);
         r.vac.get_or_insert_with(JsMap::new).remove(ks);
         if let Some(x) = r.vsf.as_mut() { x.remove(ks); }
     }
-    if from_bbl.is_some() || from_player.is_some() {
+    if (from_bbl.is_some() || from_player.is_some()) && !opening() {
         let from = from_bbl.or(from_player).unwrap();
         let old_rec = lots::resolve_rec(v.p, s, &mut v.snap, from);
         let pts = v.ctx.pts_of(firm.fid.map(|f| f.0));
@@ -799,7 +821,7 @@ fn firm_month(s: &mut GameState, v: &mut View, mo: &mut Month, ri: usize, i: usi
     let dz = staff_month(s, &mut t, ks, c, &mo.ind_of);
     dz_acc[zi].1[0] += hw * exp(0.7 * dz); dz_acc[zi].1[1] += hw;
     let age = m - t.startM.0;
-    if age > 0.0 && age % 12.0 == 0.0 {
+    if !opening() && age > 0.0 && age % 12.0 == 0.0 {
         let bump = match t.bumpPct { Some(b) if b.0.is_finite() => b.0, _ => T::DEFAULT_BUMP_PCT };
         t.rentPsf = JsNum(fixed(t.rentPsf.0 * (1.0 + bump / 100.0), 2));
     }
@@ -879,7 +901,7 @@ fn firm_month(s: &mut GameState, v: &mut View, mo: &mut Month, ri: usize, i: usi
         }
         if leaves {
             mo.lost[k] += street::firm_hc(&t);
-            let why_id = if t.sf.0 >= 5000.0 {
+            let why_id = if t.sf.0 >= 5000.0 && !opening() {
                 let ratio = s.econ.streetSpace.as_ref().and_then(|x| x.get(ks)).and_then(|x| x.ratio).map(|r| r.0).filter(|r| *r != 0.0 && !r.is_nan()).unwrap_or(1.0);
                 let text = format!("{} left town at lease end · {}k sf{}", t.name, to_fixed(t.sf.0 / 1000.0, 1),
                     if ratio > 1.05 { format!(" · its trade has {}% more firms here than work", number_to_string(round((ratio - 1.0) * 100.0))) } else { String::new() });
@@ -924,7 +946,7 @@ fn firm_month(s: &mut GameState, v: &mut View, mo: &mut Month, ri: usize, i: usi
                 if re >= o.post * 0.995 && avail_of(b, roll(s, ri), k, m) < b.min[k] {
                     let mtl = v.months_to_let(s, k);
                     let _ = mtl;
-                    with_book(s, ri, k, b.mkt(k), m, |L, _| tm::note_letting(L, ks, 0.0, 1.0, false));
+                    with_book(s, ri, k, b.mkt(k), m, |L, _| tm::note_letting(L, ks, 0.0, 1.0, opening()));
                 }
             }
         }
@@ -950,7 +972,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
     let m = s.month.0;
     if s.econ.seekers.is_none() { s.econ.seekers = Some(Vec::new()); }
     let mut v = View::new(s, p);
-    let mut mo = Month { handed: [0.0; 3], lost: [0.0; 3], seeking: HashMap::new(), ind_of: industry_map(s), shed_off: None, names: Names::default() };
+    let mut mo = Month { handed: [0.0; 3], lost: [0.0; 3], seeking: HashMap::new(), ind_of: industry_map(s), shed_off: None, names: OPENING_NAMES.with(|n| n.borrow_mut().take()).unwrap_or_default() };
     for (i, k) in s.econ.seekers.as_ref().unwrap().iter().enumerate() { mo.seeking.insert(key(k.fid.0), i); }
     let mut dz_acc: Vec<(String, [f64; 2])> = Vec::new();
     let n_ind = T::INDUSTRY_IDS.len();
@@ -1068,13 +1090,13 @@ fn tick_firms(s: &mut GameState, p: &P) {
         s.econ.seekers = Some(sks);
     }
     s.econ.firmJobs = Some(JsNum(round(jobs)));
-    for k in 0..3 {
+    if !opening() { for k in 0..3 {
         if !note_demand(s, COMM[k], need_sf[k], &named[k], movers[k].as_ref()) { continue; }
         let mark = |t: &mut Tenant| { if street::use_of(t) == COMM[k] { t.hdNote = Some(JsNum(fixed(tm::tenant_heads(t), 2))); } };
         for (_, r) in s.econ.streetRolls.as_mut().unwrap().0.iter_mut() { r.t.iter_mut().for_each(mark); }
         for (_, h) in s.holdings.0.iter_mut() { h.tenants.iter_mut().for_each(mark); }
         for sk in s.econ.seekers.as_mut().unwrap().iter_mut() { if let Some(t) = sk.t.as_mut() { mark(t); } }
-    }
+    } }
     let mut gap: [Vec<f64>; 3] = [vec![0.0; n_ind], vec![0.0; n_ind], vec![0.0; n_ind]];
     let mut want = [0.0; 3];
     let tgt: Option<Vec<f64>> = s.econ.eco.as_ref().and_then(|e| e.target.as_ref()).map(|t| t.iter().map(|x| x.0).collect());
@@ -1113,9 +1135,15 @@ fn tick_firms(s: &mut GameState, p: &P) {
         let have: f64 = named[k].iter().fold(0.0, |a, x| a + x);
         space[k].ratio = Some(JsNum(if tgt.is_some() && want[k] > 0.0 { have / want[k] } else { 1.0 }));
         if scores[k].is_empty() { continue; }
-        let fill = 0.0;
+        // THE OPENING ONLY: the street grown to the feet its opening space market says are held
+        let mut fill = 0.0;
+        if let (true, Some(r)) = (opening(), opening_ref(k)) {
+            let p_cap = s.econ.playerNow.as_ref().and_then(|p| p.sf.get(ks)).map_or(0.0, |x| x.0);
+            let share = min(1.0, (space[k].cap.0 + p_cap) / max(1.0, s.econ.stock.get(ks).map_or(f64::NAN, |x| x.0)));
+            fill = max(0.0, r * share - space[k].r#let.0 - space[k].seek.0) / FORM_M[k];
+        }
         let mut shed_movers = 0.0;
-        if k == 2 { if let Some(off_want) = mget(&s.econ.offWant, ks) {
+        if k == 2 && !opening() { if let Some(off_want) = mget(&s.econ.offWant, ks) {
             let e = &s.econ;
             let p_cap = e.playerNow.as_ref().and_then(|p| p.sf.get(ks)).map_or(0.0, |x| x.0);
             let p_let = e.playerNow.as_ref().and_then(|p| p.occ.get(ks)).map_or(0.0, |x| x.0);
@@ -1146,11 +1174,11 @@ fn tick_firms(s: &mut GameState, p: &P) {
         let ex = s.econ.exitAvg.get_or_insert_with(JsMap::new);
         let exk = match ex.get(ks) { None => lost_k, Some(x) => x.0 + (lost_k - x.0) / 12.0 };
         ex.set(ks, JsNum(exk));
-        let mut form = (if k == 2 { shed_movers } else { 0.0 })
-            + if tgt.is_some() { (gap_sf / FORM_M[k] + exk) * entry + fill } else { fill + exk * entry };
+        let mut form = (if k == 2 && !opening() { shed_movers } else { 0.0 })
+            + if tgt.is_some() { (gap_sf / FORM_M[k] + exk) * entry + fill } else { fill + if opening() { 0.0 } else { exk * entry } };
         if !(form > 0.0) { continue; }
         let mut pick_w = gap[k].clone();
-        if k == 2 { if let Some(fh) = s.econ.eco.as_ref().and_then(|e| e.floorHeads.as_ref()).filter(|f| f.len() == n_ind) {
+        if k == 2 && !opening() { if let Some(fh) = s.econ.eco.as_ref().and_then(|e| e.floorHeads.as_ref()).filter(|f| f.len() == n_ind) {
             pick_w = (0..n_ind).map(|i| if floor_of(i) == ks { fh[i].0 } else { 0.0 }).collect();
         } }
         let cap_all = scores[k].iter().fold(0.0, |a, x| a + x.1);
@@ -1207,7 +1235,34 @@ fn tick_firms(s: &mut GameState, p: &P) {
     }
     let mut turned_away = [0.0; 3];
     let mut live: Vec<Bidder> = Vec::new();
-    for &si in &pool {
+    // THE OPENING: the town grows on its opening economy held still, its firms signing one by one, as found
+    if opening() { for &si in &pool {
+        let sk = s.econ.seekers.as_ref().unwrap()[si].clone();
+        if sk.tourM.is_some_and(|t| m - t.0 < 3.0) { continue; }
+        let k = ki(sk.r#use.as_str());
+        if m - sk.since.0 + 1.0 < SEARCH_M[k] { continue; }
+        let from = sk.from.as_deref().filter(|f| !f.is_empty());
+        let firm = match from {
+            Some(f) => s.econ.streetRolls.as_ref().unwrap().get(f).and_then(|r| r.t.iter().find(|t| t.fid.map(|x| x.0) == Some(sk.fid.0)).cloned()),
+            None => sk.t.clone(),
+        };
+        let Some(firm) = firm else { continue };
+        let moving = from.is_some() || sk.fromPlayer.as_deref().is_some_and(|f| !f.is_empty());
+        let opts = shop(s, &mut v, &firm, k, sk.want.0, from, None, moving, false);
+        let opts = to_player(s, si, opts);
+        if opts.is_empty() { continue; }
+        if sign_at(s, &mut v, &firm, k, &opts[0], opts.get(1), sk.want.0, from, sk.fromPlayer.as_deref().filter(|f| !f.is_empty()),
+            sk.was.as_ref().map(|w| w.rent.0), sk.whyId.map(|w| w.0), None) {
+            if let Some(from) = from {
+                if let Some(ri) = roll_ix(s, from) {
+                    roll_mut(s, ri).t.retain(|t| t.fid.map(|x| x.0) != Some(sk.fid.0));
+                    vacate(s, &mut mo, ri, street::use_of(&firm), firm.sf.0);
+                }
+            }
+            signed.insert(key(sk.fid.0));
+        }
+    } }
+    if !opening() { for &si in &pool {
         let sk = s.econ.seekers.as_ref().unwrap()[si].clone();
         if sk.tourM.is_some_and(|t| m - t.0 < 3.0) { continue; }
         let k = ki(sk.r#use.as_str());
@@ -1222,7 +1277,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
         let opts = shop(s, &mut v, &firm, k, sk.want.0, from, None, moving, false);
         let opts = to_player(s, si, opts);
         if !opts.is_empty() { live.push(Bidder { si, firm, k, opts, at: 0 }); }
-    }
+    } }
     let room_for = |s: &GameState, v: &View, o: &Opt, k: usize| -> f64 {
         match (v.blds.get(&o.bbl).cloned().flatten(), roll_ix(s, &o.bbl)) { (Some(b), Some(ri)) => avail_of(&b, roll(s, ri), k, m), _ => 0.0 }
     };
@@ -1277,6 +1332,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
     }
     if !signed.is_empty() { s.econ.seekers.as_mut().unwrap().retain(|k| !signed.contains(&key(k.fid.0))); }
     month_close(s, &mut v, &mo, space, turned_away);
+    if opening() { OPENING_NAMES.with(|n| *n.borrow_mut() = Some(mo.names)); }
 }
 
 /// toPlayer: a firm whose best option is one of the player's buildings tours it
@@ -1342,7 +1398,7 @@ fn month_close(s: &mut GameState, v: &mut View, mo: &Month, mut space: Vec<EconS
                 let ks = COMM[k];
                 let since = roll(s, ri).vac.as_ref().and_then(|x| x.get(ks)).map(|x| x.0);
                 book_of(s, ri, k, b.mkt(k), m);
-                let o = tm::Review { m, months_to_let: v.months_to_let(s, k), dark_m: since.map(|at| m - at), stressed: b.stressed, infl12, hold_face: false, going: v.going(s, k) };
+                let o = tm::Review { m, months_to_let: v.months_to_let(s, k), dark_m: since.map(|at| m - at), stressed: b.stressed, infl12, hold_face: opening(), going: v.going(s, k) };
                 let c = with_book(s, ri, k, b.mkt(k), m, |L, e| { tm::review_ask(L, e, ks, b.mkt(k), &o); L.c.0 });
                 let av = avail_of(&b, roll(s, ri), k, m);
                 if av > 0.0 && c.is_finite() { pkg_w[k] += av; pkg_x[k] += av * c; }
@@ -1382,7 +1438,7 @@ fn month_close(s: &mut GameState, v: &mut View, mo: &Month, mut space: Vec<EconS
                     }
                 };
                 if fresh_list {
-                    let ratio = if s.month.0 > 0.0 { v.asking(s, k) } else { None };
+                    let ratio = if s.month.0 > 0.0 && !opening() { v.asking(s, k) } else { None };
                     if let Some(r) = ratio.filter(|r| r.is_finite()) {
                         let c = tm::comps_package(&s.econ, ks);
                         let L = s.holdings.0[hi].1.ask.as_mut().unwrap().get_mut(ks).unwrap();
@@ -1392,13 +1448,13 @@ fn month_close(s: &mut GameState, v: &mut View, mo: &Month, mut space: Vec<EconS
                 }
                 let since = s.holdings.0[hi].1.askVac.as_ref().and_then(|x| x.get(ks)).map(|x| x.0);
                 let stressed = s.cash.0 < 0.0 || s.holdings.0[hi].1.loan.val().and_then(|l| l.arrearsMs).map_or(0.0, |x| x.0) > 0.0;
-                let o = tm::Review { m, months_to_let: v.months_to_let(s, k), dark_m: since.map(|at| m - at), stressed, infl12, hold_face: false, going: v.going(s, k) };
+                let o = tm::Review { m, months_to_let: v.months_to_let(s, k), dark_m: since.map(|at| m - at), stressed, infl12, hold_face: opening(), going: v.going(s, k) };
                 {
                     let (hs, e) = (&mut s.holdings, &s.econ);
                     let L = hs.0[hi].1.ask.as_mut().unwrap().get_mut(ks).unwrap();
                     tm::review_ask(L, e, ks, mkt, &o);
                 }
-                if s.month.0 > 0.0 {
+                if !opening() && s.month.0 > 0.0 {
                     let ratio = v.asking(s, k).or_else(|| Some(v.going(s, k)));
                     if let Some(r) = ratio.filter(|r| r.is_finite() && *r > 0.0) {
                         let c = tm::comps_package(&s.econ, ks);
@@ -1428,14 +1484,15 @@ fn month_close(s: &mut GameState, v: &mut View, mo: &Month, mut space: Vec<EconS
         }
     }
     for sk in s.econ.seekers.as_ref().unwrap() { if sk.t.is_some() { space[ki(sk.r#use.as_str())].seek.0 += sk.want.0; } }
-    for k in 0..3 {
+    if !opening() { for k in 0..3 {
         let l = space[k].r#let.0;
         if l > 0.0 {
             let was = match s.econ.turnMeas.as_ref().and_then(|t| t.get(COMM[k])) { Some(x) => x.0, None => econ::turnover_yr(&s.econ, COMM[k]) };
             s.econ.turnMeas.get_or_insert_with(JsMap::new).set(COMM[k], JsNum(was + (12.0 * mo.handed[k] / l - was) / 24.0));
         }
-    }
-    for k in 0..3 { space[k].turned = Some(JsNum(turned_away[k])); }
+    } }
+    // the opening's signings turn nobody away and count none (`turnedAway` is left empty)
+    if !opening() { for k in 0..3 { space[k].turned = Some(JsNum(turned_away[k])); } }
     let mut ss = JsMap::new();
     for (k, sp) in space.into_iter().enumerate() { ss.set(COMM[k], sp); }
     s.econ.streetSpace = Some(ss);

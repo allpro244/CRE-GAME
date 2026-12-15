@@ -274,7 +274,7 @@ pub fn news_chance(s: &GameState, key: &str, p: f64) -> bool {
 }
 
 /// readOut (tenantMarket.ts): the comps of the window, as they signed.
-fn read_out(e: &mut Econ, k: &str, m: f64) -> Option<(f64, f64, f64, f64, f64)> {
+pub(crate) fn read_out(e: &mut Econ, k: &str, m: f64) -> Option<(f64, f64, f64, f64, f64)> {
     let list = e.comps.as_mut()?.get_mut(k)?;
     while !list.is_empty() && list[0].m.0 < m - RENT_COMP_WINDOW_M { list.remove(0); }
     let n_new = list.iter().filter(|c| !t(c.r)).count() as f64;

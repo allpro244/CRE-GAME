@@ -10,6 +10,14 @@ use serde_json::Value;
 const FAMILY_BAND: [f64; 2] = [600_000.0, 3_500_000.0];
 const FAMILY_LTV: f64 = 0.35;
 
+/// setup.ts hash01 (its own, not hash.ts's): FNV-1a with a short finaliser.
+fn family_hash01(key: &str) -> f64 {
+    let mut h: u32 = 2166136261;
+    for c in key.encode_utf16() { h ^= c as u32; h = h.wrapping_mul(16777619); }
+    h ^= h >> 15; h = h.wrapping_mul(2246822507); h ^= h >> 13;
+    h as f64 / 4294967296.0
+}
+
 /// leasing.ts takeStreetListing (as month/playernotes.rs has it, private there).
 fn take_street_listing(s: &GameState, rec: &ParcelRecord, h: &mut Holding, street: StreetRoll) {
     if let Some(a) = street.ask { h.ask = Some(a); }
@@ -78,7 +86,7 @@ pub fn inherit_portfolio(s: &mut GameState, parcels: &JsMap<ParcelRecord>) -> Ve
         _ => built,
     };
     let seed = crate::fmt::number_to_string(s.seed.0);
-    let mut ranked: Vec<(String, f64)> = tier.into_iter().map(|b| { let r = crate::month::demand::hash01(&format!("{seed}:family:{b}")); (b, r) }).collect();
+    let mut ranked: Vec<(String, f64)> = tier.into_iter().map(|b| { let r = family_hash01(&format!("{seed}:family:{b}")); (b, r) }).collect();
     js_sort_by(&mut ranked, |a, b| a.1 - b.1);
     let prod = crate::month::quote::product_by_id("harbor").expect("harbor");
     if s.econ.streetRolls.is_none() {

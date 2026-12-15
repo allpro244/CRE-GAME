@@ -435,7 +435,16 @@ static func _miter(a: Vector2, b: Vector2) -> Vector2:
 # Solid brackets or modillions under a cornice's corona, so it reads from below: blocks on the
 # street edges every `spacing` m, `w` wide, hanging `hgt` under y_top, `depth` out from the wall at
 # the top and `foot` of that at the bottom (a scroll bracket tapers; a modillion is square).
+# Instanced, not built: one transform and colour each into the cell's MultiMesh (_build_cell),
+# since a stone cornice has a modillion every half metre (built as quads they cost ~0.45 s a city).
+var cur_corbels: Dictionary = {}     # the cell being built: "scroll"/"block" -> [[Transform3D, Color]]
+var corbel_meshes: Dictionary = {}
+
 func _corbels(mb: MB, ring: PackedVector2Array, mask: Array, y_top: float, hgt: float, depth: float, foot: float, w: float, spacing: float, col: Color) -> void:
+	var kind := "block" if foot > 0.9 else "scroll"
+	if not cur_corbels.has(kind):
+		cur_corbels[kind] = []
+	var out: Array = cur_corbels[kind]
 	var N := ring.size()
 	for i in N:
 		if not mask[i]:
@@ -449,20 +458,27 @@ func _corbels(mb: MB, ring: PackedVector2Array, mask: Array, y_top: float, hgt: 
 		var n := Vector2(t.y, -t.x)
 		var k := int(floor((L - 0.4) / spacing))
 		var start := (L - float(k - 1) * spacing) * 0.5
-		var n3 := Vector3(n.x, 0, -n.y)
-		var t3 := Vector3(t.x, 0, -t.y)
+		var b := Basis(Vector3(t.x, 0, -t.y) * w, Vector3.UP * hgt, Vector3(n.x, 0, -n.y) * depth)
 		for j in k:
 			var c := p + t * (start + float(j) * spacing)
-			var yb := y_top - hgt
-			for side: float in [-1.0, 1.0]:
-				var a: Vector2 = c + t * (side * w * 0.5)
-				# a side face: back at the wall, front raked from depth (top) to depth * foot (bottom)
-				mb.quad(band_mat, g3(a.x, a.y, yb), g3(a.x + n.x * depth * foot, a.y + n.y * depth * foot, yb), g3(a.x + n.x * depth, a.y + n.y * depth, y_top), g3(a.x, a.y, y_top), t3 * side, [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], Vector2.ZERO, col * 0.92)
-			var l := c - t * w * 0.5
-			var r := c + t * w * 0.5
-			# the front (raked) and the bottom
-			mb.quad(band_mat, g3(l.x + n.x * depth * foot, l.y + n.y * depth * foot, yb), g3(r.x + n.x * depth * foot, r.y + n.y * depth * foot, yb), g3(r.x + n.x * depth, r.y + n.y * depth, y_top), g3(l.x + n.x * depth, l.y + n.y * depth, y_top), (n3 * hgt + Vector3.DOWN * depth * (1.0 - foot)).normalized(), [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], Vector2.ZERO, col)
-			mb.quad(band_mat, g3(l.x, l.y, yb), g3(r.x, r.y, yb), g3(r.x + n.x * depth * foot, r.y + n.y * depth * foot, yb), g3(l.x + n.x * depth * foot, l.y + n.y * depth * foot, yb), Vector3.DOWN, [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], Vector2.ZERO, col * 0.8)
+			out.append([Transform3D(b, g3(c.x, c.y, y_top)), col])
+
+
+# The corbel shapes, unit sized: x across (-0.5..0.5), y down from the corona (-1..0), z out from
+# the wall: 1 at the top, `foot` at the bottom.
+func _corbel_mesh(kind: String) -> ArrayMesh:
+	if corbel_meshes.has(kind):
+		return corbel_meshes[kind]
+	var foot := 1.0 if kind == "block" else 0.3
+	var mb := MB.new()
+	var mat := band_mat
+	for sx: float in [-0.5, 0.5]:
+		mb.quad(mat, Vector3(sx, -1, 0), Vector3(sx, -1, foot), Vector3(sx, 0, 1), Vector3(sx, 0, 0), Vector3(sx * 2.0, 0, 0), ZUV, Vector2.ZERO, Color(0.92, 0.92, 0.92))
+	mb.quad(mat, Vector3(-0.5, -1, foot), Vector3(0.5, -1, foot), Vector3(0.5, 0, 1), Vector3(-0.5, 0, 1), Vector3(0, -(1.0 - foot), 1).normalized(), ZUV, Vector2.ZERO, Color.WHITE)
+	mb.quad(mat, Vector3(-0.5, -1, 0), Vector3(0.5, -1, 0), Vector3(0.5, -1, foot), Vector3(-0.5, -1, foot), Vector3.DOWN, ZUV, Vector2.ZERO, Color(0.8, 0.8, 0.8))
+	var m := mb.commit()
+	corbel_meshes[kind] = m
+	return m
 
 
 # A projecting band (cornice member, course, coping) along the edges in mask: face, top, soffit, end caps.
@@ -540,8 +556,8 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 			pat = 0 if hk < 0.55 else (1 if hk < 0.8 else 2)
 		var cc := Color(col.r, col.g, col.b, pat / 255.0)
 		var w := sp.y - sp.x
-		# the slope in three strips across, the middle one sagging 6 cm, then the valance
-		var segs := 6
+		# the slope in strips across, sagging 6 cm in the middle, then the valance
+		var segs := 3   # three strips across hold the sag; six cost ~0.1 s a city
 		for k in segs:
 			var u0 := float(k) / segs
 			var u1 := float(k + 1) / segs
@@ -928,6 +944,7 @@ func _build_cell(key: String) -> void:
 		chunks[key].queue_free()
 		chunks.erase(key)
 	var mb := MB.new()
+	cur_corbels = {}
 	for b in vols_by_cell.get(key, []):
 		var bbl := str(b["bbl"])
 		if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl)):
@@ -966,6 +983,24 @@ func _build_cell(key: String) -> void:
 	mi.mesh = mb.commit()
 	add_child(mi)
 	chunks[key] = mi
+	# the cell's cornice brackets and modillions (_corbels): one MultiMesh a shape, children of the
+	# chunk so a rebuild drops them with it
+	for kind in cur_corbels:
+		var list: Array = cur_corbels[kind]
+		if list.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = _corbel_mesh(kind)
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i][0])
+			mm.set_instance_color(i, list[i][1])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mi.add_child(mmi)
+	cur_corbels = {}
 
 
 var bt := {}   # buildings phase timings, ms (printed on the WORLD line)

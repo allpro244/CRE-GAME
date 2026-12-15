@@ -397,11 +397,11 @@ def balcony_glass():
     p = Part("balcony_glass")
     W, D = 2.7, 1.5
     p.box("balslab", (0, -D / 2, 0.09), (W, D, 0.2))            # a 20 cm slab, soffit painted like its edge
-    p.box("fascia", (0, -D - 0.005, 0.09), (W + 0.01, 0.02, 0.22))  # a dark metal fascia on the edge
+    p.box("fascia", (0, -D - 0.005, 0.165), (W + 0.01, 0.012, 0.05))  # a 5 cm bronze-grey fascia, flush with the edge
     p.box("fascia", (0, -D + 0.12, -0.022), (W - 0.04, 0.025, 0.025))   # the drip groove
-    p.box("steel", (0, -D + 0.04, 0.22), (W, 0.06, 0.05))           # the shoe
+    p.box("fascia", (0, -D + 0.04, 0.21), (W, 0.05, 0.04))          # the shoe
     p.box("railglass", (0, -D + 0.04, 0.68), (W - 0.04, 0.02, 0.9))
-    p.box("steel", (0, -D + 0.04, 1.15), (W, 0.06, 0.04))           # the cap rail
+    p.box("fascia", (0, -D + 0.04, 1.14), (W, 0.035, 0.03))         # the cap rail
     for x in (-W / 2 + 0.01, W / 2 - 0.01):
         p.box("railglass", (x, -D / 2, 0.68), (0.02, D - 0.06, 0.9))
     return p.save()

@@ -1132,6 +1132,20 @@ const ALL = {
     if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__ofStat ?? {}));
   },
   closeRecordMonth: (s) => { for (const r of s.rivals ?? []) if (r.failedM === undefined) E.closeRecordMonth(s, r); },
+  // the street's read of a scheme (rivals.ts streetRead): the best hurdle among the firms that would and could build
+  // it, and who, on 40 plans by use, financed and not, with and without the outlook, with the market's stretch read
+  // here (dev.ts equityStretch, which keeps the usual construction leverage on the economy) or handed in
+  streetReadAll: (s) => {
+    const out = [];
+    const uses = ["office", "multifamily", "retail", "industrial", "mixed"];
+    for (let i = 0; i < 40; i++) {
+      const plan = { yieldOnCost: 5 + (i % 7) * 0.6, exitCap: 4.5 + (i % 5) * 0.5, months: 18 + (i % 4) * 8, sf: 5e4 * (1 + (i % 3)), taxLoadPct: 1 + (i % 3) * 0.4,
+        ...(i % 2 ? { upkeep: { leaseShare: 0.02 * (i % 4), load: 0.003 * (i % 3), locG: 0.004 * ((i % 5) - 2) } } : {}) };
+      const r = E.streetRead(s, parcels, plan, uses[i % 5], i % 3 !== 2, i % 4 !== 3, i % 6 === 5 ? 1.3 : undefined);
+      out.push(r.h, r.who);
+    }
+    return out;
+  },
   // a living firm's asset management (rivals.ts tickAssetManagement): occupancy, reach, exclusives on space that has
   // sat, the largest tenant lost, the capital plan and the wear, finished repositionings, grades; then what it noted
   // for its money month (rivalLedger.ts takeRivalOpex)
@@ -2394,6 +2408,25 @@ const PREP = {
       }
       if (rand() < 0.1) (r.works ??= {}).nobody = { q: 0.7, doneM: m - 1, cost: 1e5 };
     }
+  },
+  // builders of every kind (on the bank and on their own money, boxes open and closed to a class, owner-users), some
+  // stressed or dry or with no free place on their team, outlooks leaning both ways; the usual construction leverage
+  // read this month already, never, or long ago
+  streetReadAll: (x) => {
+    const caps = ["merchant_builder", "developer_owner", "family_office", "owner_user", "value_add_fund", "pension_sma"];
+    const builds = ["to_sell", "to_hold", "none"];
+    for (const r of x.rivals ?? []) {
+      if (r.failedM !== undefined || !r.mind) continue;
+      if (rand() < 0.4) r.mind.capital = caps[Math.floor(rand() * caps.length)];
+      if (rand() < 0.4) r.mind.build = builds[Math.floor(rand() * builds.length)];
+      if (rand() < 0.3) r.mind.box = { ...r.mind.box, classes: rand() < 0.5 ? null : ["office", "retail"], land: rand() < 0.5 ? "never" : "to_build" };
+      if (rand() < 0.4) r.mind.outlook = { ...r.mind.outlook, extrapolation: rand() * 2 - 1 };
+      if (rand() < 0.1) r.stressMs = 2; else if (rand() < 0.1) r.cash = -1e5;
+      if (r.mind.build !== "none") r.devTeam = { P: 1, slots: Math.floor(rand() * 3), L: 1, D: 30, E: 1e7, sizedM: x.month };
+    }
+    const q = rand();
+    if (q < 0.3) delete x.econ.ltcUsualM; else if (q < 0.6) { x.econ.ltcUsual = 0.5 + rand() * 0.3; x.econ.ltcNow = 0.4 + rand() * 0.4; x.econ.ltcUsualM = x.month - 3; }
+    else if (q < 0.7) x.econ.ltcUsualM = x.month;
   },
   // the money's jitter; empty offices short of their rent (no deeds, rows, line or jobs), with principals of
   // every age and tenure, records long enough to read a return on; high-water marks unset, low and high

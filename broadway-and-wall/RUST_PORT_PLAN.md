@@ -1547,6 +1547,26 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - 32 replays match on two seeds over three months.
   - `deadlineRound`'s ranking uses `firmops::js_sort_by` (V8's order).
 
+- **The street's read of a scheme** (step `streetReadAll`; `streetread.rs`; item 5's feasibility and
+  city growth read it). rivals.ts `streetRead`: the best hurdle among the firms that would and could
+  build a scheme, and who. It brings with it:
+  - `firmHurdle`, `hurdleAt` and `outlookMult`;
+  - `buildsWithoutBank`, `boxBuilds` and `canCarryAnother`;
+  - devTeam.ts `hasFreeSlot`;
+  - plans.ts `builderMargin` (firmplans.rs `margin_at` and `asset_rate` are now public);
+  - dev.ts `equityStretch`. It keeps the market's usual construction leverage on the economy (`ltcNow`,
+    `ltcUsual`, `ltcUsualM`) at its first read of a month, so this is a step, not a reader. It reads
+    item 5's `devdesk.rs` desk table.
+  - **devTeam.ts `devTeamOf` is ported** (room.rs `dev_team_of`, teamFor's sizing of a building firm
+    with no team on file): its pace and cheque from its own jobs, the town's or the opening's, its money
+    (positionOf's deployable) and its pencils. The "not ported" stop in room.rs is gone. A month-0 state
+    reaches it: builders are first sized in tickCityGrowth (tickDevTeams).
+  - The step reads 40 plans (every use, financed and not, with and without the outlook, the stretch
+    read or handed in) on states whose PREP varies the builders' money, boxes, outlooks, stress, cash
+    and team room, and the leverage memory.
+  - 56 replays match on two seeds over six months. ticketAll and bidAll (which read the team's room)
+    still match.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

@@ -70,6 +70,7 @@ pub mod payout;
 pub mod stress;
 pub mod deadfirm;
 pub mod assetmgmt;
+pub mod streetread;
 pub mod workout;
 pub mod firmplans;
 pub mod rent;
@@ -1485,6 +1486,21 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 assetmgmt::tick_asset_management(s, &town, i);
                 let [c, l] = streetmonth::take_rival_opex(&id);
                 out.push(serde_json::json!({ "capex": c, "leasing": l }));
+            }
+            ret(&out)
+        }),
+        // rivals.ts streetRead on 40 plans (the inputs as test/rs-step.mjs builds them)
+        "streetReadAll" => return lots::with_parcels(|p| {
+            let uses = ["office", "multifamily", "retail", "industrial", "mixed"];
+            let mut out: Vec<serde_json::Value> = Vec::new();
+            for i in 0..40usize {
+                let f = |k: usize| (i % k) as f64;
+                let plan = streetread::StartPlan { yield_on_cost: 5.0 + f(7) * 0.6, exit_cap: 4.5 + f(5) * 0.5, months: 18.0 + f(4) * 8.0, sf: 5e4 * (1.0 + f(3)), tax_load_pct: 1.0 + f(3) * 0.4,
+                    upkeep: if i % 2 == 1 { Some(firmplans::Upkeep { lease_share: 0.02 * f(4), load: 0.003 * f(3), loc_g: 0.004 * (f(5) - 2.0) }) } else { None } };
+                let town = maturities::Town::new(s, p);
+                let (h, who) = streetread::street_read(s, &town, &plan, uses[i % 5], i % 3 != 2, i % 4 != 3, if i % 6 == 5 { Some(1.3) } else { None });
+                out.push(serde_json::json!(crate::state::JsNum(h)));
+                out.push(match who { Some(w) => serde_json::json!(w), None => serde_json::Value::Null });
             }
             ret(&out)
         }),

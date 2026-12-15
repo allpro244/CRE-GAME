@@ -12,41 +12,16 @@ use super::Outcome;
 fn money(x: f64) -> String { crate::month::demand::money(x) }
 fn n2s(x: f64) -> String { crate::fmt::number_to_string(x) }
 
-/// owners.ts coldOnDeed: the named holder of the deed who will not take your call today (a firm never refuses you).
-fn cold_on_deed(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<Holder> {
-    let held = { let mut snap = TownSnap::new(s, p); crate::month::owners::holder_of(s, p, &mut snap, bbl) }?;
-    if crate::month::brokercalls::is_cold(s, &held.id) { Some(held) } else { None }
-}
-/// owners.ts coldRefuseMsg.
-fn cold_refuse_msg(h: &Holder) -> String {
-    format!("{} will not sell to you. Whatever happened between you, they have not forgotten it. It is still for sale — just not to you.", h.name)
-}
-
-/// acquire.ts readOf: the seller's read of market value for a listing, stamped at its first review, else today's.
-fn read_of(s: &GameState, p: &JsMap<ParcelRecord>, li: &Listing, rec: &ParcelRecord) -> f64 {
-    if let Some(r) = li.read { return r.0; }
-    let mk = crate::month::land::market_of(&s.econ);
-    let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
-    let x = crate::month::sellerread::seller_read_of(s, &lp, p, rec, &li.bbl, li.ask.0, li.holder.as_deref());
-    round(if x != 0.0 && !x.is_nan() { x } else { li.ask.0 })
-}
-
-/// acquire.ts sellerNeeds: what the seller takes from you this month on its line (acquire.ts talkOn: your talk on
-/// this listing if one runs on, else a new one opening now), given the best standing offer a firm has made (`o`).
+/// acquire.ts sellerNeeds: what the seller takes from you this month on its line (buy.rs talk_on: your talk on this
+/// listing if one runs on, else a new one opening now), given the best standing offer a firm has made (`o`).
 fn seller_needs(s: &GameState, p: &JsMap<ParcelRecord>, li: &Listing, rec: &ParcelRecord, o: f64) -> f64 {
     let m = s.month.0;
-    let id = N::neg_id(&li.bbl, "player");
-    let old = s.negs.as_ref().and_then(|x| x.get(&id))
-        .filter(|n| n.via == NegotiationVia::Listing && n.openedM.0 >= li.listedM.0 && matches!(n.state, NegotiationState::Open | NegotiationState::Walked));
-    // talkOn: its line runs on (a listing whose term was extended runs to its new last month), or opens now
-    let (t0, t_end, a0, said) = match old {
-        Some(n) => (n.t0.0, max(n.T.0, li.expiresM.0 - 1.0), n.A0.0,
-            n.offers.iter().rev().find(|x| x.by == NegOfferBy::from_js("seller").unwrap()).map(|x| x.price.0)),
-        None => (m, crate::month::tapetalk::last_month_of(s, li), li.ask.0, None),
-    };
+    let n = super::buy::talk_on(s, p, li, rec);
+    let said = n.offers.iter().rev().find(|x| x.by == NegOfferBy::from_js("seller").unwrap()).map(|x| x.price.0);
+    let (t0, t_end, a0) = (n.t0.0, n.T.0, n.A0.0);
     let f = crate::month::tapetalk::listing_reserve(li);
     let l = N::seller_walk_away(f, if o > 0.0 { Some(o) } else { None });
-    let rho = read_of(s, p, li, rec);
+    let rho = super::buy::read_of(s, p, li, rec);
     let g = N::seller_target(l, rho);
     if m >= t_end { return N::tick_up(l); }
     let cap = min(said.unwrap_or(f64::INFINITY), N::tick_up(max(li.ask.0, l)));
@@ -57,7 +32,7 @@ fn seller_needs(s: &GameState, p: &JsMap<ParcelRecord>, li: &Listing, rec: &Parc
 /// actions.ts buyListing(s, parcels, bbl, product, lev = 1, bid?): your number on a listing.
 fn buy_listing(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product: &str, lev: f64, bid: Option<&Value>) -> Outcome {
     let Some(listing) = s.listings.iter().find(|l| l.bbl == bbl).cloned() else { return Outcome::err("That property is no longer on the market.") };
-    if let Some(h) = cold_on_deed(s, p, bbl) { return Outcome::err(cold_refuse_msg(&h)); }
+    if let Some(name) = super::buy::cold_on_deed(s, p, bbl) { return Outcome::err(super::buy::cold_refuse_msg(&name)); }
     // a typo is not an offer: a bid given must be a real, positive number (JSON's null is not one)
     let bid = match bid { None => None, Some(v) => match v.as_f64() { Some(x) if x.is_finite() && x > 0.0 => Some(x), _ => return Outcome::err("Name a real number.") } };
     let price = round(bid.unwrap_or(listing.ask.0));

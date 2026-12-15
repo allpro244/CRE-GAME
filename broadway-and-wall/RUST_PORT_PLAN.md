@@ -3006,6 +3006,15 @@ reproduce with `--roundtrip` (JSON only, no Rust):
   Every call site in engine-rs/src/month was checked against the TS file its function ports. The only mismatch is
   portfolios.rs `settle_reo_surplus`, fixed in #1334.
 
+- TRAP: a stale copy in the off-market refusals (found porting submitBlindBid and counterOffMarket, 2026-12-15).
+  When an owner ends the talks, actions.ts `shutDoorWithOwner` calls owners.ts `offend`, whose `hangUpWithHolder`
+  writes a spread copy of every approach to the holder's deeds back into `s.approaches`. The caller then deletes
+  `na.ask` (and `na.reserve`) on the approach object it held before the copy. So where the deed has a named holder,
+  the refused approach keeps its ask and floor; with no holder, they go. The news line's "18+ months" also reads the
+  copy's own cold date (the door), not the holder's longer one. Nothing reads a refused approach's ask, so the game is
+  unchanged. actions/offmarket.rs `shut_door_with_owner` copies it as TypeScript has it (it returns whether the
+  approach was replaced). A TS fix (delete on `s.approaches[bbl]`) would move no number, but it is its own PR.
+
 ### What the month still runs in TypeScript, and who ports it (2026-12-15)
 
 Of the month's 155 calls in sim.ts, 46 run through `viaRs` (proved in the month by rs-shadow and rs-drive). The

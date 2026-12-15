@@ -185,7 +185,8 @@ function struct(t, hint, where) {
     if (!id) attrs.push(`rename = ${JSON.stringify(js)}`);
     if (optional) {
       // `x?: T | null`: a stored null stays null (serde reads null into an Option as absent)
-      const keepNull = ty.startsWith("Nullable<") ? `, deserialize_with = "crate::state::opt_nullable"` : "";
+      // `x?: T` with no null: a stored null is refused (opt_strict), not quietly read as absent
+      const keepNull = `, deserialize_with = "crate::state::${ty.startsWith("Nullable<") ? "opt_nullable" : "opt_strict"}"`;
       ty = `Option<${ty}>`; attrs.push(`default, skip_serializing_if = "Option::is_none"${keepNull}`);
     }
     const rid = id ?? "f_" + pascal(js);

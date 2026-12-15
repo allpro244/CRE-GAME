@@ -339,7 +339,8 @@ func _update() -> void:
 	var fill := Color(0.6, 0.62, 0.65).lerp(grey, dull)
 	env.ambient_light_color = fill.lerp(bounce, 0.5)
 	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun
-	env.ambient_light_energy = 1.2 * (1.0 + dull * 0.25)
+	# measured: shade at street level must land ~35-45% of sunlit on screen (it was 20%)
+	env.ambient_light_energy = 2.0 * (1.0 + dull * 0.2)
 	if probe:
 		probe.ambient_color = env.ambient_light_color
 		probe.ambient_color_energy = env.ambient_light_energy
@@ -648,7 +649,7 @@ func _cloud_shadow_look(dull: float) -> void:
 	g.set_offset(1, edge + 0.08)
 	g.set_color(1, Color(1, 1, 1, 1))
 	# under a cloud the sun is gone and only the sky lights the ground: about half as bright
-	clouds.albedo_mix = 0.5 * smoothstep(0.08, 0.25, cov) * (1.0 - dull)
+	clouds.albedo_mix = 0.35 * smoothstep(0.08, 0.25, cov) * (1.0 - dull)
 	clouds.visible = clouds.albedo_mix > 0.01
 
 

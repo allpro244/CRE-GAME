@@ -731,13 +731,21 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 	elif year < 1975:
 		kind = 1 if r < 0.4 else (6 if r < 0.62 else (2 if r < 0.76 else (0 if r < 0.92 else 4)))   # a few roof decks
 	elif year < 1990:
-		kind = 1 if r < 0.32 else (6 if r < 0.52 else (0 if r < 0.78 else (3 if r < 0.82 else 4)))   # green roofs begin: rare (about 1 in 25)
+		kind = 1 if r < 0.32 else (6 if r < 0.52 else (0 if r < 0.78 else (3 if r < 0.795 else 4)))   # green roofs begin: rare (about 1 in 65)
 	else:
-		kind = 0 if r < 0.5 else (3 if r < 0.57 else (4 if r < 0.72 else (1 if r < 0.88 else 6)))   # NYC green roofs stay rare even new: about 1 in 14
+		kind = 0 if r < 0.5 else (3 if r < 0.535 else (4 if r < 0.72 else (1 if r < 0.88 else 6)))   # NYC green roofs stay rare even new: about 1 in 30
 	var tones: Array = ROOF_TONES[kind]
 	var rc := _lin(tones[int(tint.g * tones.size()) % tones.size()])
 	rc.a = kind / 255.0
-	var sd := Vector2(tint.r, tint.b)   # the building's own seed (UV2): drains line up per roof
+	# UV2: the building's own seed (drains line up per roof) and the bearing of its longest edge, so
+	# a green roof's beds and paths run parallel to the parapets
+	var lg := 0.0
+	var ang := 0.0
+	for i in ring.size():
+		var e := ring[(i + 1) % ring.size()] - ring[i]
+		if e.length() > lg:
+			lg = e.length(); ang = atan2(-e.y, e.x)   # world z is -y
+	var sd := Vector2(tint.r, fposmod(ang / TAU, 1.0))
 	# a 1.2 m strip along the parapet (UV.y 0 at the wall to 1 inside, where grime collects), the
 	# rest of the roof inside it
 	var inner := ring
@@ -1783,6 +1791,10 @@ func _kit(col: Color, rough: float, metal := 0.0, tex := "", scale_m := 2.0) -> 
 	return m
 
 
+# The glTF's own surface materials, held: letting them free at the end of _proc_props made the
+# RenderingServer sync with the render thread on the spot (kitload 900 ms instead of 120, and the
+# whole WORLD build 0.6 s longer, measured 2026-12-15). They are a dozen small materials.
+var _kit_keep: Array = []
 func _proc_props() -> void:
 	var mats := _kit_materials()
 	for kind in ["tank", "bulkhead", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony"]:
@@ -1795,6 +1807,7 @@ func _proc_props() -> void:
 			var mesh: Mesh = part[0]
 			for s in mesh.get_surface_count():
 				var old := mesh.surface_get_material(s)
+				_kit_keep.append(old)
 				var nm := old.resource_name if old else ""
 				var one := ArrayMesh.new()
 				one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(s))

@@ -308,10 +308,13 @@ def truck(name="car_truck", mixer=False):
         BOX = (0.92, 0.92, 0.9, 0.0)
         p.box((0, by, 0.95 + 1.3), (W * 1.02, body_L, 2.6), BOX)
         # ribs along the sides, top and bottom rails
-        for k in range(9):
-            yy = by - body_L / 2 + 0.15 + k * (body_L - 0.3) / 8
+        # the sides' corrugation: a light rib and a shadowed valley every 0.2 m
+        nr = int((body_L - 0.3) / 0.2)
+        for k in range(nr + 1):
+            yy = by - body_L / 2 + 0.15 + k * (body_L - 0.3) / nr
             for s in (-1, 1):
-                p.box((s * W * 0.515, yy, 2.25), (0.03, 0.06, 2.55), (0.8, 0.8, 0.78, 0.0))
+                p.box((s * W * 0.513, yy, 2.25), (0.02, 0.05, 2.55), (0.84, 0.84, 0.82, 0.0))
+                p.box((s * W * 0.511, yy + 0.1, 2.25), (0.01, 0.03, 2.55), (0.62, 0.62, 0.61, 0.0))
         for zz in (0.97, 3.53):
             p.box((0, by, zz), (W * 1.05, body_L + 0.02, 0.08), (0.75, 0.75, 0.74, 0.0))
         # the livery: a broad stripe in the fleet colour down each side
@@ -328,8 +331,12 @@ def truck(name="car_truck", mixer=False):
             p.box((0, ry - 0.02, 1.1 + k * 0.165), (W * 0.9, 0.02, 0.02), (0.6, 0.6, 0.59, 0.0))
         p.box((0, ry - 0.04, 1.2), (0.4, 0.04, 0.05), CHROME)
         p.box((0, ry - 0.15, 0.75), (W * 0.6, 0.3, 0.06), BLACK)
-    wheels(p, (-W / 2 + 0.15, W / 2 - 0.15), (L / 2 - 1.3,), r=0.5, w=0.3)
-    wheels(p, (-W / 2 + 0.15, W / 2 - 0.15), (-L / 2 + 1.6, -L / 2 + (2.9 if mixer else 1.6)), r=0.5, w=0.3)
+    # mud flaps behind the rear wheels; steel wheels, twin tyres on the rear axle(s)
+    for s in (-1, 1):
+        p.box((s * (W / 2 - 0.2), -L / 2 + 1.6 - 0.62, 0.55), (0.5, 0.02, 0.55), BLACK)
+    wheels2(p, (-W / 2 + 0.17, W / 2 - 0.17), (L / 2 - 1.3,), 0.5, 0.28, steel=True)
+    rear = (-L / 2 + 1.6,) if not mixer else (-L / 2 + 1.6, -L / 2 + 2.9)
+    wheels2(p, (-W / 2 + 0.3, W / 2 - 0.3), rear, 0.5, 0.26, steel=True, dual=True)
     p.export(name)
 
 

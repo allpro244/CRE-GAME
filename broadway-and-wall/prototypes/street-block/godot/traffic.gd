@@ -521,7 +521,7 @@ func _write() -> void:
 		c_yaw[i] = yaw
 		# Godot: the model faces -z; heading hd in payload frame -> rotation about up
 		var basis := Basis(Vector3.UP, yaw - PI * 0.5)
-		var o := Vector3(p.x, 0.15, -p.y) + c_off[i]
+		var o := Vector3(p.x, 0.04, -p.y) + c_off[i]   # (the carriageway is 0.04 m up: streets.gd)
 		var m := c_model[i]
 		var near := r < NEAR_CARS or mmi_lo[m] == null
 		var b: PackedFloat32Array = bufs[m] if near else bufs_lo[m]

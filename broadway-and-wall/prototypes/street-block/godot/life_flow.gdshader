@@ -80,7 +80,7 @@ void vertex() {
 	mn = NORMAL;
 	vec3 v = VERTEX * k;
 	// placed in the world; the node sits at its chunk's centre, so take that off again
-	VERTEX = rt * v.x + vec3(0.0, 1.0, 0.0) * v.y - fwd * v.z + vec3(p.x, 0.15, -p.y) - MODEL_MATRIX[3].xyz;
+	VERTEX = rt * v.x + vec3(0.0, 1.0, 0.0) * v.y - fwd * v.z + vec3(p.x, 0.04, -p.y) - MODEL_MATRIX[3].xyz;
 	NORMAL = rt * NORMAL.x + vec3(0.0, 1.0, 0.0) * NORMAL.y - fwd * NORMAL.z;
 }
 

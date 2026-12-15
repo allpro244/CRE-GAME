@@ -693,9 +693,9 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 	elif year < 1975:
 		kind = 1 if r < 0.4 else (6 if r < 0.62 else (2 if r < 0.76 else (0 if r < 0.92 else 4)))   # a few roof decks
 	elif year < 1990:
-		kind = 1 if r < 0.32 else (6 if r < 0.52 else (0 if r < 0.74 else (3 if r < 0.86 else 4)))   # green roofs begin
+		kind = 1 if r < 0.32 else (6 if r < 0.52 else (0 if r < 0.78 else (3 if r < 0.82 else 4)))   # green roofs begin: rare (about 1 in 25)
 	else:
-		kind = 0 if r < 0.4 else (3 if r < 0.62 else (4 if r < 0.76 else (1 if r < 0.88 else 6)))
+		kind = 0 if r < 0.5 else (3 if r < 0.57 else (4 if r < 0.72 else (1 if r < 0.88 else 6)))   # NYC green roofs stay rare even new: about 1 in 14
 	var tones: Array = ROOF_TONES[kind]
 	var rc := _lin(tones[int(tint.g * tones.size()) % tones.size()])
 	rc.a = kind / 255.0

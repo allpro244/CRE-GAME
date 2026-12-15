@@ -377,9 +377,11 @@ func _update() -> void:
 	# exposure and grading: rich and warm, never grey; golden hour richer still
 	env.tonemap_exposure = (1.0 + 0.25 * low_sun) * (1.0 + dull * 0.32)
 	var golden := 1.0 - smoothstep(10.0, 22.0, el)
-	_sat = 1.12 + golden * 0.03 - dull * 0.16 - winter * 0.05 + summer * 0.04
+	_sat = 1.12 + golden * 0.03 - dull * 0.16 - (0.1 if weather in ["rain", "snow"] else 0.0) - winter * 0.05 + summer * 0.04
 	env.adjustment_saturation = _sat
-	env.adjustment_contrast = 1.1 + golden * 0.04 - dull * 0.06
+	# falling rain or snow: softer contrast and colour, so the weather reads at a glance
+	var precip := 1.0 if weather in ["rain", "snow"] else 0.0
+	env.adjustment_contrast = 1.1 + golden * 0.04 - dull * 0.06 - precip * 0.08
 	env.adjustment_brightness = 1.0
 	_grade(golden * (1.0 - dull), dull)
 	env.glow_intensity = 0.35
@@ -794,28 +796,30 @@ func _rain_kind(snow: bool) -> void:
 		pm.spread = 25.0
 		pm.turbulence_enabled = true
 		pm.turbulence_noise_strength = 0.6
-		q.size = Vector2(0.09, 0.09)
-		m.albedo_color = Color(0.95, 0.96, 1.0, 0.85)
+		# small flakes (a few pixels at 30 m), many of them, over the whole view
+		q.size = Vector2(0.07, 0.07)
+		m.albedo_color = Color(0.96, 0.97, 1.0, 0.9)
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		m.albedo_texture = _flake_tex()
-		rain.lifetime = 14.0
-		rain.amount = 16000
-		pm.emission_box_extents = Vector3(16, 10, 16)   # ~1 flake per m3 round the camera
+		rain.lifetime = 20.0
+		rain.amount = 60000
+		pm.initial_velocity_min = 0.6
+		pm.initial_velocity_max = 1.8                  # some flakes drift, some fall
 	else:
 		pm.initial_velocity_min = 22.0
 		pm.initial_velocity_max = 28.0
 		pm.gravity = Vector3(0, -9.8, 0)
 		pm.spread = 3.0
+		pm.direction = Vector3(0.22, -1, 0.08)        # slanted by the wind
 		pm.turbulence_enabled = false
 		# fine, faint streaks (a raindrop smeared over 1/60 s), many of them: rain reads as a
 		# veil, never as a few bright rods
-		q.size = Vector2(0.008, 0.45)
-		m.albedo_color = Color(0.78, 0.82, 0.9, 0.16)
+		q.size = Vector2(0.012, 0.75)
+		m.albedo_color = Color(0.8, 0.84, 0.92, 0.22)
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 		m.albedo_texture = null
 		rain.lifetime = 2.0
-		rain.amount = 16000
-		pm.emission_box_extents = Vector3(25, 1, 25)
+		rain.amount = 60000
 	# start full, not with the first drops still 25 m up
 	rain.preprocess = rain.lifetime
 	rain.restart()
@@ -839,4 +843,18 @@ func _physics_process(_d: float) -> void:
 	if rain and rain.emitting:
 		var cam := get_viewport().get_camera_3d()
 		if cam:
-			rain.global_position = cam.global_position + Vector3(0, 4.0 if _rain_is_snow else 25.0, 0)
+			# the falling volume sits where the camera looks, not round the lens: a box from just
+			# in front of the camera out past the street it is looking at
+			var p := cam.global_position
+			var fwd := -cam.global_transform.basis.z
+			var reach := clampf(p.y * 1.6, 12.0, 70.0)
+			var c := p + fwd * reach * 0.55
+			var half := reach * 0.6 + 6.0
+			var pm: ParticleProcessMaterial = rain.process_material
+			if _rain_is_snow:
+				rain.global_position = Vector3(c.x, maxf(c.y, 2.0) + half * 0.4, c.z)
+				pm.emission_box_extents = Vector3(half, half * 0.6, half)
+			else:
+				rain.global_position = Vector3(c.x, maxf(c.y, 2.0) + 25.0, c.z)
+				pm.emission_box_extents = Vector3(half, 1.0, half)
+			rain.visibility_aabb = AABB(Vector3(-half - 5, -60, -half - 5), Vector3(half * 2 + 10, 90, half * 2 + 10))

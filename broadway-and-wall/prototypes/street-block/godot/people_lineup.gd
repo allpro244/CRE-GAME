@@ -72,6 +72,8 @@ func _initialize() -> void:
 				seed = rng.randf()
 			var c: Color = shirts[rng.randi() % shirts.size()]
 			c.a = seed + (0.0 if row == 0 else (2.0 if i % 3 != 0 else 4.0))
+			if args.has("stand"):
+				c.a = fmod(c.a, 1.0) + float(args["stand"])   # 2 standing, 4 talking, 8 sitting
 			if args.has("office"):
 				c.r = -maxf(c.r, 0.002)
 			var bk: int = ppl.bucket_of(seed)

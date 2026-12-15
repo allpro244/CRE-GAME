@@ -375,6 +375,16 @@ void fragment() {
 			}
 		} else {
 			c = t.rgb;
+			if (rest_y < 0.14 && t.r > t.b + 0.06) {
+				// leather shoes: the pack's are a bright orange tan (read as clay or bare feet);
+				// most are black or dark brown, some oxblood, a few tan, a few grey
+				float lum = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+				float k = hash(seed * 83.1);
+				vec3 sc = srgb(k < 0.45 ? vec3(0.04) : (k < 0.7 ? vec3(0.12, 0.07, 0.045) : (k < 0.8 ? vec3(0.2, 0.05, 0.05)
+					: (k < 0.9 ? vec3(0.32, 0.19, 0.09) : vec3(0.2)))));
+				c = sc * clamp(0.7 + 1.2 * (lum - 0.3), 0.4, 1.4);
+				rough = 0.35; sh = 0.55;
+			}
 			// trousers: the outfits' bottoms are mostly jeans; most people wear other trousers,
 			// on business blocks three in four (charcoal, navy, grey, khaki), elsewhere about half
 			bool denim = t.b > t.r + 0.05 && t.b >= t.g;

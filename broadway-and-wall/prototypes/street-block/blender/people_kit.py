@@ -568,6 +568,13 @@ def relax_hands(P, J, body):
                 sgn = 1.0 if d0.cross(mid).dot(n) > 0 else -1.0
                 q = rot(q, ch[0], n, sgn * a * 0.45 * wk)
             P[i] = q
+        # MakeHuman's hands read big at street distance: 12% smaller about the wrist
+        ax = (F[3][0] - w).normalized()
+        for i in near:
+            pr = (P[i] - w).dot(ax)
+            if pr > 0.0:
+                k = min(1.0, pr / 0.03)
+                P[i] = w + (P[i] - w) * (1.0 - 0.12 * k * k * (3 - 2 * k))
 
 
 SKIRTS = {"female_elegantsuit01"}
@@ -1450,23 +1457,29 @@ def pose(rig, clip, t, fem):
             rot("foot." + n, x=0.25 * math.sin(a - 0.5))
             # arms hang a little away from the body and swing from the shoulder, the elbow
             # bending more on the forward swing
-            rot("upper_arm." + n, x=-0.26 * math.sin(a), y=s * 0.1, z=s * 0.12)
-            rot("forearm." + n, x=0.2 + 0.28 * max(0.0, -math.sin(a)))
+            # (the hand swings past the thigh, not out in front)
+            rot("upper_arm." + n, x=-0.22 * math.sin(a), y=s * 0.1, z=s * 0.12)
+            rot("forearm." + n, x=0.12 + 0.18 * max(0.0, -math.sin(a)))
             rot("hand." + n, x=0.15)
         pb["pelvis"].location = (0, 0.03 * abs(math.sin(w)) - 0.015, 0)
         rot("pelvis", y=0.06 * math.sin(w))
-        rot("chest", y=-0.08 * math.sin(w), x=-0.04)
+        # the trunk upright, a few degrees forward (it leaned back with the hips pushed on)
+        rot("spine", x=0.03)
+        rot("chest", y=-0.08 * math.sin(w), x=0.02)
         rot("head", y=0.03 * math.sin(w))
     else:
         # standing: weight on one hip, a slow sway and breath
         sway = math.sin(w)
         rot("pelvis", z=0.025 * sway, y=0.03)
         rot("chest", x=0.015 * math.sin(2 * w), z=-0.02 * sway)
-        rot("thigh.R", x=0.03, z=-0.02); rot("thigh.L", x=-0.05, z=0.03)
-        rot("shin.L", x=-0.1)
-        rot("upper_arm.R", z=0.03, y=0.05); rot("upper_arm.L", z=-0.03, y=-0.05)
-        rot("forearm.R", x=0.28); rot("forearm.L", x=0.22)
-        rot("hand.R", x=0.15); rot("hand.L", x=0.15)
+        # weight on the right leg, straight; the left knee soft, its foot a little forward and in
+        rot("thigh.R", x=0.0, z=0.035); rot("thigh.L", x=0.06, z=-0.03)
+        rot("shin.L", x=-0.12)
+        rot("foot.L", x=0.05)
+        # arms hanging at the sides, elbows nearly straight, hands by the thighs, palms in
+        rot("upper_arm.R", z=0.02, y=0.05); rot("upper_arm.L", z=-0.02, y=-0.05)
+        rot("forearm.R", x=0.1); rot("forearm.L", x=0.08)
+        rot("hand.R", x=0.05); rot("hand.L", x=0.05)
         rot("head", x=0.04 * math.sin(w + 1.0), z=0.08 * math.sin(w * 0.5 + 2.0))
         if clip == "talk":
             # gestures with the hands while talking, a nod

@@ -59,6 +59,7 @@ def pbr(name, tex, scale, tint=None):
     nt.links.new(n.outputs["Color"], nm.inputs["Color"])
     nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
     MAT_SCALE[name] = scale
+    m.use_backface_culling = True   # single-sided in glTF: inner faces must not show through glass
     return m
 
 
@@ -76,6 +77,7 @@ def flat(name, rgb, rough=0.6, metal=0.0, emit=None, emit_strength=1.0, alpha=No
         bs.inputs["Alpha"].default_value = alpha
         m.surface_render_method = "BLENDED"
     MAT_SCALE[name] = scale
+    m.use_backface_culling = True
     return m
 
 

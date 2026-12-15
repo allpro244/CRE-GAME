@@ -38,8 +38,15 @@ struct Sun {
     elevation_deg: f32,
 }
 #[derive(Deserialize)]
+struct Evening {
+    azimuth_deg: f32,
+    elevation_deg: f32,
+    shots: Vec<String>,
+}
+#[derive(Deserialize)]
 struct Shots {
     sun: Sun,
+    evening: Evening,
     shots: Vec<Shot>,
 }
 #[derive(Deserialize)]
@@ -67,7 +74,11 @@ struct ShotRun {
     index: usize,
     frames: u32,
     frame_ms: Vec<f32>,
+    prefix: String,
 }
+
+#[derive(Resource)]
+struct Evening_(bool);
 
 #[derive(Component)]
 struct Walker {
@@ -98,11 +109,18 @@ fn main() {
         }
     }
     let shot_mode = std::env::args().any(|a| a == "--shots");
+    let evening = std::env::args().any(|a| a == "--evening");
+    let sun = if evening {
+        Sun { azimuth_deg: shots.evening.azimuth_deg, elevation_deg: shots.evening.elevation_deg }
+    } else {
+        Sun { azimuth_deg: shots.sun.azimuth_deg, elevation_deg: shots.sun.elevation_deg }
+    };
 
     let mut app = App::new();
     app.insert_resource(ClearColor(Color::BLACK))
         .insert_resource(GlobalAmbientLight::NONE)
         .insert_resource(Footprints(prints))
+        .insert_resource(Evening_(evening))
         .add_plugins(
             DefaultPlugins
                 .set(AssetPlugin { file_path: format!("{ROOT}/assets"), ..default() })
@@ -117,12 +135,17 @@ fn main() {
                 }),
         )
         .add_systems(Startup, move |c: Commands, a: Res<AssetServer>, m: ResMut<Assets<ScatteringMedium>>| {
-            setup(c, a, m, &shots.sun)
-        });
+            setup(c, a, m, &sun, evening)
+        })
+        .add_systems(Update, light_lamps);
     if shot_mode {
-        let s: Shots =
-            serde_json::from_str(&std::fs::read_to_string(format!("{ROOT}/shots.json")).unwrap()).unwrap();
-        app.insert_resource(ShotRun { shots: s.shots, index: 0, frames: 0, frame_ms: vec![] })
+        let list: Vec<Shot> = if evening {
+            shots.shots.iter().filter(|s| shots.evening.shots.contains(&s.name)).cloned().collect()
+        } else {
+            shots.shots.clone()
+        };
+        let prefix = if evening { "bevy_evening_" } else { "bevy_" }.to_string();
+        app.insert_resource(ShotRun { shots: list, index: 0, frames: 0, frame_ms: vec![], prefix })
             .add_systems(Update, run_shots);
     } else {
         app.add_systems(Update, (grab_cursor, walk));
@@ -135,6 +158,7 @@ fn setup(
     assets: Res<AssetServer>,
     mut media: ResMut<Assets<ScatteringMedium>>,
     sun: &Sun,
+    evening: bool,
 ) {
     // the block, as Blender exported it
     commands.spawn(WorldAssetRoot(assets.load(GltfAssetLabel::Scene(0).from_asset("block.glb"))));
@@ -165,7 +189,7 @@ fn setup(
         Transform::from_translation(start).looking_at(Vec3::new(4.0, 7.5, 26.0), Vec3::Y),
         AtmosphereSettings::default(),
         AtmosphereEnvironmentMapLight::default(),
-        Exposure { ev100: 13.0 },
+        Exposure { ev100: if evening { 10.0 } else { 13.0 } },
         Tonemapping::AgX,
         Bloom::NATURAL,
         Msaa::Off,
@@ -173,6 +197,37 @@ fn setup(
         ScreenSpaceAmbientOcclusion::default(),
         Walker { yaw: 0.0, pitch: 0.0 },
     ));
+}
+
+/// Reports when the block has arrived, and in the evening puts a warm light in every lamp head.
+fn light_lamps(
+    mut commands: Commands,
+    named: Query<(Entity, &Name), Added<Name>>,
+    evening: Res<Evening_>,
+    time: Res<Time>,
+    mut seen: Local<bool>,
+) {
+    for (e, name) in &named {
+        if !name.as_str().starts_with("lamp") {
+            continue;
+        }
+        if !*seen {
+            *seen = true;
+            println!("BEVY scene loaded in {:.0} ms", time.elapsed_secs() * 1000.0);
+        }
+        if evening.0 {
+            commands.entity(e).with_child((
+                PointLight {
+                    color: Color::srgb(1.0, 0.78, 0.5),
+                    intensity: 60_000.0,
+                    range: 20.0,
+                    shadow_maps_enabled: false,
+                    ..default()
+                },
+                Transform::from_xyz(0.0, 5.5, 0.0),
+            ));
+        }
+    }
 }
 
 /// Horizontal FOV (as shots.json gives it, like Blender's) to Bevy's vertical FOV at 16:9.
@@ -210,7 +265,7 @@ fn run_shots(
         run.frame_ms.push(time.delta_secs() * 1000.0);
     }
     if run.frames == SETTLE {
-        let path = format!("{ROOT}/shots/bevy_{}.png", shot.name);
+        let path = format!("{ROOT}/shots/{}{}.png", run.prefix, shot.name);
         println!("BEVY shot {path}");
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
     }

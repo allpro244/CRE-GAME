@@ -20,6 +20,9 @@ var shot_i := 0
 var shot_frames := 0
 var shot_mode := false
 var frame_ms: Array = []
+var evening := false
+var prefix := "godot_"
+var t0 := 0
 
 static func b2g(p: Array) -> Vector3:
 	return Vector3(p[0], p[2], -p[1])
@@ -27,7 +30,14 @@ static func b2g(p: Array) -> Vector3:
 func _ready() -> void:
 	var cfg: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://shots.json"))
 	var blk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://block.json"))
+	t0 = Time.get_ticks_msec()
+	evening = "--evening" in OS.get_cmdline_user_args()
 	shots = cfg["shots"]
+	var sun_cfg: Dictionary = cfg["sun"]
+	if evening:
+		sun_cfg = cfg["evening"]
+		prefix = "godot_evening_"
+		shots = shots.filter(func(s): return s["name"] in cfg["evening"]["shots"])
 	for part in [blk["block"]] + blk["context"]:
 		for b in part["buildings"]:
 			if b["height"] > 0.5:
@@ -38,17 +48,27 @@ func _ready() -> void:
 
 	# the block, as Blender exported it
 	var scene: PackedScene = load("res://block.glb")
-	add_child(scene.instantiate())
+	var city := scene.instantiate()
+	add_child(city)
+	print("GODOT scene loaded in %d ms" % (Time.get_ticks_msec() - t0))
+	if evening:   # a warm light in every street lamp head
+		for n in city.find_children("lamp*", "", true, false):
+			var l := OmniLight3D.new()
+			l.light_color = Color(1.0, 0.78, 0.5)
+			l.light_energy = 3.0
+			l.omni_range = 20.0
+			l.position = Vector3(0, 5.5, 0)
+			n.add_child(l)
 
 	# sun: azimuth clockwise from Blender's +y, elevation above the horizon
-	var az := deg_to_rad(float(cfg["sun"]["azimuth_deg"]))
-	var el := deg_to_rad(float(cfg["sun"]["elevation_deg"]))
+	var az := deg_to_rad(float(sun_cfg["azimuth_deg"]))
+	var el := deg_to_rad(float(sun_cfg["elevation_deg"]))
 	var to_sun := b2g([sin(az) * cos(el), cos(az) * cos(el), sin(el)])
 	var sun := DirectionalLight3D.new()
 	add_child(sun)
 	sun.look_at_from_position(to_sun, Vector3.ZERO, Vector3.UP)
-	sun.light_energy = 2.2
-	sun.light_color = Color(1.0, 0.96, 0.9)
+	sun.light_energy = 1.4 if evening else 3.2
+	sun.light_color = Color(1.0, 0.62, 0.38) if evening else Color(1.0, 0.96, 0.9)
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 260.0
@@ -66,7 +86,7 @@ func _ready() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.0
+	env.tonemap_exposure = 2.2 if evening else 1.25
 	env.ssao_enabled = true
 	env.ssil_enabled = true
 	env.sdfgi_enabled = true
@@ -155,7 +175,7 @@ func _run_shots(delta: float) -> void:
 	if shot_frames > 10:
 		frame_ms.append(delta * 1000.0)
 	if shot_frames == SETTLE:
-		var path := ProjectSettings.globalize_path("res://../shots/godot_%s.png" % sh["name"])
+		var path := ProjectSettings.globalize_path("res://../shots/%s%s.png" % [prefix, sh["name"]])
 		get_viewport().get_texture().get_image().save_png(path)
 		print("GODOT shot ", path)
 		shot_i += 1

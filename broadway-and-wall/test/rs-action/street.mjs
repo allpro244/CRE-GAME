@@ -2,7 +2,7 @@
 // the street's distress, a tenant's free-rent ceiling, the brokers, a builder's name, a story's rank, a delivery
 // worth the ceremony (engine-rs actions/street.rs): this module's entries in test/rs-action.mjs's ACTIONS, with
 // their states' preps.
-import { bbls, E, held, OTHER, parcels, rand } from "./common.mjs";
+import { ACTIONS, bbls, E, held, OTHER, parcels, rand } from "./common.mjs";
 
 const USES = ["office", "retail", "industrial", "multifamily"];
 /**
@@ -40,7 +40,12 @@ function jobState(x) {
 }
 const someDeeds = (s) => [...held(s), ...OTHER, ...bbls.filter((_, i) => i % 157 === 11).slice(0, 6), "0-none"];
 
+const HEADS = ["loi", "tenant-ask", "portfolio-bid", "watch", "broker", "fund-idle", "fund-review", "delivered", "bank-seized", "ti-book-fund", "reo", "early-look", "offer", "sale-bids", "contract-close", "nonrenew", "lease-roll", "capital-plan", "tenant-dark", "balloon", "sweep", "arrears", "renewed", "mezz-arrears", "mezz-balloon", "facility-balloon", "facility-sweep", "facility-arrears", "facility-called", "facility-accel", "facility-renewed", "capital-call", "workout", "contract", "talks", "exchange", "note", "npl", "private-ask", "private-borrow", "street-book", "take-private", "line-over", "cash-runway", "cash", "ti-book", "sheet-review", "over", "unknown-kind"];
 export default {
+  holdVsSell: { read: true, refused: (r) => r === null, ts: (s, [b, p]) => { const h = s.holdings[b], r = h && E.resolveRec(parcels, s, b); return r ? E.holdVsSell(s, parcels, r, h, p) : null; },
+    prep: (x) => ACTIONS.saleProceedsToSeller.prep(x), cases: (s) => [...held(s), "0-none"].flatMap((b) => { const c = Math.max(1e5, s.holdings[b]?.costBasis ?? 1e6); return [Math.round(c * 0.6), c, Math.round(c * 1.5)].map((p) => [b, p]); }) },
+  routeAttention: { read: true, noWhy: true, ts: (s, [k]) => E.routeAttention(k, s), prep: (x) => ACTIONS.answerAsk.prep(x),
+    cases: (s) => [...HEADS.map((h) => [`${h}:${held(s)[0] ?? "1000010001"}`]), ...HEADS.slice(0, 6).map((h) => [h]), ...(s.asks ?? []).slice(0, 3).map((a) => [`tenant-ask:${a.id}`]), ["tenant-ask:x"], ["tenant-ask:"]] },
   lookingFor: { read: true, noWhy: true, ts: (s, [u]) => E.lookingFor(s, u), cases: () => [...USES, "lab"].map((u) => [u]) },
   jobTrouble: { read: true, refused: (r) => r === null, ts: (s, [i]) => (s.cityJobs?.[i] ? E.jobTrouble(s, s.cityJobs[i]) : null), prep: jobState,
     cases: (s) => (s.cityJobs ?? []).slice(0, 16).map((_, i) => [i]) },

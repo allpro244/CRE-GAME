@@ -589,6 +589,8 @@ const ALL = {
   tickLedger: (s) => E.tickLedger(s, parcels),
   // notes.ts serviceNotes: a month of the notes the player owns (tickNotes makes the list first)
   serviceNotes: (s) => { if (!s.notes) s.notes = []; E.serviceNotes(s, parcels); },
+  // notes.ts tickNotes: the player's paper a month (service, the firms' notes, the sheet's bids, offers lapsing, new paper)
+  tickNotes: (s) => E.tickNotes(s, parcels),
   // privateCredit.ts tickPrivateCredit: firms' asks for a private bridge, lapsing and new
   tickPrivateCredit: (s) => E.tickPrivateCredit(s, parcels),
   // notes.ts maybeSellYourLoan: the player's defaulted loan sold to a competitor, a performing one to a fund
@@ -688,6 +690,8 @@ const ALL = {
   listReviews: (s) => E.listReviews(s, parcels, Object.keys(parcels), false),
   // the denominator effect's sales (sim.ts listRebalance)
   listRebalance: (s) => E.listRebalance(s, parcels, Object.keys(parcels)),
+  // the month's refreshListings whole (sim.ts): the six steps above in its order, as the month runs it in Rust
+  refreshListings: (s) => E.refreshListings(s, parcels, Object.keys(parcels)),
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
   // the brokers' cap survey, each class on its month of the quarter, and the land panel's two lots a month (propmarket.ts)
   tickBrokerSurvey: (s) => E.tickBrokerSurvey(s, parcels),
@@ -2292,6 +2296,8 @@ function editTa(o, k, f) {
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
 const moved = {}, cover = {}, threw = {}, ran = {}, spent = {}, actSeen = {};
 const PREP = {
+  // every door of the six steps it runs, each step's own PREP in its order
+  refreshListings: (x) => { for (const k of ["listHolderExit", "repriceTape", "listDefaults", "listReviews", "listRebalance", "landSales"]) PREP[k](x); },
   // a few firms given a debt-buying mandate (none forms by itself in these years), flush or not
   paperWorthAll: (x) => {
     for (const r of (x.rivals ?? []).slice(0, 10)) if (r.mind && rand() < 0.5) { if (!r.mind.box.plans.includes("buy_debt")) r.mind.box.plans.push("buy_debt"); r.cash = rand() < 0.5 ? 5e8 : r.cash; }
@@ -3137,6 +3143,20 @@ const PREP = {
   // the firm rich or dry), not paying (filed or not, arrears, a firm able to reinstate or pay off), private paper
   // with its street row, a deed the firm has sold, a firm that failed, a building gone; never so far under water that
   // the firm hands over the keys (takeDeed is not ported)
+  // serviceNotes' and takeRivalNotes' books, and offers on the sheet: lapsing this month or not, performing or in
+  // default, on deeds of firms and of nobody, at asks a buyer meets or none does; firms that buy debt with money or not
+  tickNotes: (x) => {
+    PREP.serviceNotes(x);
+    if (PREP.takeRivalNotes) PREP.takeRivalNotes(x);
+    const m = x.month, rv = (x.rivals ?? []).filter((r) => r.bbls?.length);
+    x.noteOffers = rv.slice(0, 8).map((r, i) => ({ id: `O${i}`, bbl: r.bbls[0], address: `${i} Main St`, lender: "First Harbor Bank", obligorId: rand() < 0.1 ? "gone" : r.id, obligor: r.name,
+      face: 2e6 + rand() * 8e6, ratePct: 5 + rand() * 3, maturityM: m + 12 + Math.floor(rand() * 60), perf: i % 2 ? "performing" : "nonperforming",
+      askPct: i % 2 ? 0.5 + rand() * 0.5 : 0.05 + rand() * 0.4, cure: rand() * 0.6, why: "x", offeredM: m - 2, expiresM: m + (rand() < 0.7 ? 0 : 2) }));
+    for (const r of x.rivals ?? []) {
+      if (r.mind && rand() < 0.5 && !r.mind.box.plans.includes("buy_debt")) r.mind.box.plans.push("buy_debt");
+      if (rand() < 0.5) r.cash = 3e7 + rand() * 2e8;
+    }
+  },
   serviceNotes: (x) => {
     PREP.creditAll(x);
     const m = x.month, rv = (x.rivals ?? []).filter((r) => r.bbls?.length), me = x.firm?.short ?? "You";

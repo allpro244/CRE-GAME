@@ -69,6 +69,7 @@ pub mod subject;
 pub mod owners;
 pub mod dealview;
 pub mod holding;
+pub mod notesmonth;
 pub mod holdingsmonth;
 pub mod sellyourloan;
 pub mod earlylooks;
@@ -2352,9 +2353,11 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickPortfolio" => lots::with_parcels(|p| portfolio::tick_portfolio(s, p)),
         // sim.ts landSales, on the tape refreshListings has built so far (its `listed`: every listing on it)
         "landSales" => lots::with_parcels(|p| listings::land_sales(s, p)),
-        // sim.ts repriceTape: the tape as it stands, re-read at the top of refreshListings
+        // sim.ts refreshListings (the month's, not the opening's): the six steps below, in its order
+        "refreshListings" => lots::with_parcels(|p| listings::refresh_listings(s, p)),
         // sim.ts listHolderExit (the month's): the register's lives (holderEvents.ts tickHolderLives) and pending exits
         "listHolderExit" => lots::with_parcels(|p| listings::list_holder_exit(s, p)),
+        // sim.ts repriceTape: the tape as it stands, re-read at the top of refreshListings
         "repriceTape" => lots::with_parcels(|p| listings::reprice_tape(s, p)),
         // sim.ts listDefaults: the lenders' and the defaulting owners' listings, after the tape is re-read
         "listDefaults" => lots::with_parcels(|p| listings::list_defaults(s, p)),
@@ -2701,6 +2704,13 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         }),
         // broker.ts tickEarlyLooks: private windows that closed with nothing to show for them
         "tickEarlyLooks" => earlylooks::tick_early_looks(s),
+        // notes.ts tickNotes: the player's paper, a month of it
+        "tickNotes" => lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            notesmonth::tick_notes(s, &mut dv, p, &mut snap)
+        }),
         "tickHouseholdRegister" => { if s.households.is_some() { lots::with_parcels(|p| households::tick_household_register(s, p)) } }
         "tickStreetLoans" => lots::with_parcels(|p| streetloans::tick_street_loans(s, p)),
         "readHolders" => lots::with_parcels(|p| streetloans::read_holders(s, p)),

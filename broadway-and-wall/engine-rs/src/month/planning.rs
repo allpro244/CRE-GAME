@@ -132,8 +132,9 @@ fn tick_landmarks(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 fn fx(x: f64, d: u32) -> String { crate::fmt::to_fixed(x, d) }
 
 /// value.ts rawMarketAppraisal on a deed that is not the player's, times the appraisers' market check
-/// (marketAppraisal); the player's deed is its year's appraisal (ownedHoldingValueFromRec).
-fn market_appraisal(s: &mut GameState, p: &JsMap<ParcelRecord>, lp_rec: &ParcelRecord, bbl: &str, grade: &'static str) -> f64 {
+/// (marketAppraisal); the player's deed is its year's appraisal (ownedHoldingValueFromRec). `grade` None is
+/// TS's undefined: the disclosed condition, else the deed's opening grade, its index the street's.
+pub(super) fn market_appraisal(s: &mut GameState, p: &JsMap<ParcelRecord>, lp_rec: &ParcelRecord, bbl: &str, grade: Option<&'static str>) -> f64 {
     if let Some(h) = s.holdings.get(bbl).cloned() {
         let mut dv = super::streetmonth::DeskViews::new(p);
         return super::credit::owned_holding_value_from_rec(s, &mut dv, lp_rec, &h);
@@ -143,8 +144,8 @@ fn market_appraisal(s: &mut GameState, p: &JsMap<ParcelRecord>, lp_rec: &ParcelR
     let m = super::land::market_of(&st.econ);
     let lp = LandPx::new(&st.econ, m.as_ref());
     let d = if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 { super::holding::disclosure_for(st, bbl) } else { None };
-    let cond = d.as_ref().and_then(|d| d.cond).unwrap_or(grade);
-    let idx = d.as_ref().and_then(|d| d.cond_idx).unwrap_or_else(|| super::holding::cond_idx_for_grade(st, rec, Some(d.as_ref().and_then(|d| d.cond).unwrap_or(grade))));
+    let cond = d.as_ref().and_then(|d| d.cond).or(grade).unwrap_or_else(|| super::holding::initial_condition(rec));
+    let idx = d.as_ref().and_then(|d| d.cond_idx).unwrap_or_else(|| super::holding::cond_idx_for_grade(st, rec, d.as_ref().and_then(|d| d.cond).or(grade)));
     let raw = match &d {
         None => super::value::asset_value(&lp, rec, &st.econ, cond, Some(idx)),
         Some(d) => {
@@ -195,7 +196,7 @@ fn use_core(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, q: &Quote) ->
     let (at, usable_at) = builder_read(&rec_at, &s.econ);
     let standing = if dirt { 0.0 } else {
         let grade = s.holdings.get(bbl).map(|h| h.condition.as_str()).unwrap_or_else(|| super::holding::initial_condition(rec));
-        market_appraisal(s, p, rec, bbl, grade) / max(1.0, rec.lotArea.0)
+        market_appraisal(s, p, rec, bbl, Some(grade)) / max(1.0, rec.lotArea.0)
     };
     Use { built_far: if rec.lotArea.0 > 0.0 { rec.bldgArea.0 / rec.lotArea.0 } else { 0.0 }, adds: at > max(now, standing), usable_at }
 }

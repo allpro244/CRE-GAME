@@ -16,6 +16,7 @@ pub mod buy;
 pub mod debt;
 pub mod leasing;
 pub mod offmarket;
+pub mod paper;
 pub mod queries;
 pub mod quotes;
 pub mod settings;
@@ -87,6 +88,7 @@ const RUNS: &[Run] = &[
     debt::run,
     leasing::run,
     offmarket::run,
+    paper::run,
     queries::run,
     settings::run,
 ];

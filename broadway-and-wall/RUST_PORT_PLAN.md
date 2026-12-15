@@ -3319,6 +3319,25 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
       holderAccounts' whole statement, where holderfloor.rs carries five lines, plus rivalAccounts, ownerIndex's walk
       of the deed table, firmMind.ts mandateLine with the CAPITAL labels and standingWith; about 180 lines).
 
+#### The paper (2026-12-15)
+
+`engine-rs/src/actions/paper.rs`: stories.ts writePaper (every section: the deeds' arcs, the player's exits, block
+and past, the street's obituaries, spin-offs and buyers, the skyline and almanac, stations, cranes and rezonings,
+the numbers, the long shift and swans, gluts and squeezes, the league table, failed banks, tenant moves) and
+storyRank. A read: arms as in queries.rs. mix.ts districtLabelOf's WeakMap memo is a pure function of the parcel
+table, so it is recomputed, not carried. The deed histories are a JavaScript Map (insertion order, the comps'
+new deeds appended); every sort is js_sort_by; metres uses fmath cos and hypot.
+Proof: test/rs-action/paper.mjs. A two-month game has no history, so the prep writes one (years on the clock, deed
+logs on the player's block, near a station and across the city, comps already in the log and new, exits and what
+followed, failed and spun-out firms with year-end equity, swans, a line, a rezoning, ten years of market history,
+the delivery queue, failed banks, tenant moves, tall jobs, landmarks). 720 prepped states (3 seeds × 4 months × 60)
+identical, every story kind reached (flip 4528, haircut 3188, curse 3619, stall 4031, convert 7588, short life,
+after-built 1094, got-away 1517, dodged 1297, block crane 979 and default 1047, past 55, obituary 4672, spin-off
+5971, buyer 355, tallest 720, oldest down 637, station 564, cranes 677, rezone 581, shift 1281, swan-on 695, glut
+284, running out, leader 661, you-rank 528 both ways, climber 666, bank 1018, tenants 494, leave 438, sign 443);
+rs-action 984 replays (2 seeds, 2 months, fuzz 3). Nudged TypeScript (dollarPts' 4.5, one kicker) fails it.
+Findings: none differ.
+
 #### The leasing desk as actions (2026-12-15)
 
 `engine-rs/src/actions/leasing.rs`: respondLOI, answerAsk, setAutoLease, setAutoCaps, setBuildingAutoCaps,

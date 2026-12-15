@@ -72,7 +72,7 @@ pub fn deed_sign(key: &str) -> f64 {
     match key { "noi" | "sold" | "borrowed" | "lpCalled" => 1.0, "debtSvc" | "leasing" | "capex" | "dev" | "bought" | "lpDistributed" => -1.0, _ => 0.0 }
 }
 /// tagDeed: the deed's own cash-flow line, one entry a month
-fn tag_deed(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
+pub fn tag_deed(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
     let sign = deed_sign(key);
     if sign == 0.0 || amt == 0.0 || !amt.is_finite() { return; }
     let month = s.month.0;
@@ -203,7 +203,16 @@ fn repay_advance(s: &mut GameState, amt: f64) {
         s.feeIncomeYr = Some(JsNum(or(s.feeIncomeYr, 0.0) + lp));
     }
 }
-fn gp_capital_share(f: &PlayerFund) -> f64 { if !(f.called.0 > 0.0) { 0.0 } else { min(1.0, f.gpCommit.0 / f.called.0) } }
+pub fn gp_capital_share(f: &PlayerFund) -> f64 { if !(f.called.0 > 0.0) { 0.0 } else { min(1.0, f.gpCommit.0 / f.called.0) } }
+/// fund.ts gpInterestInFund: what the co-invest and the promote would take of the vehicle wound up at `nav`.
+pub fn gp_interest_in_fund(f: &PlayerFund, nav: f64) -> f64 {
+    if f.settled == Some(true) || !(nav > 0.0) { return 0.0; }
+    let adv = min(nav, max(0.0, or(f.gpAdvance, 0.0)));
+    let rest = nav - adv;
+    if !(rest > 0.0) { return adv; }
+    let w = waterfall(f, rest);
+    adv + w.promote + w.to_gp
+}
 struct Fall { pref: f64, capital: f64, split: f64, promote: f64, to_gp: f64, to_lp: f64 }
 /// waterfall: the pref, the capital back, then the split and the promote.
 fn waterfall(f: &PlayerFund, amount: f64) -> Fall {
@@ -234,9 +243,9 @@ fn apply_distribute(s: &mut GameState, amount: f64) -> f64 {
     move_fund_cash(f, -want, "dist");
     f.prefAccrued = JsNum(f.prefAccrued.0 - w.pref);
     f.capReturned = Some(JsNum(or(f.capReturned, 0.0) + w.capital));
-    f.distributed = JsNum(f.distributed.0 + w.pref + w.capital + w.split);
+    f.distributed = JsNum(f.distributed.0 + (w.pref + w.capital + w.split)); // JS `+=`: the sum first
     f.promotePaid = JsNum(f.promotePaid.0 + w.promote);
-    s.cash = JsNum(s.cash.0 + w.promote + w.to_gp);
+    s.cash = JsNum(s.cash.0 + (w.promote + w.to_gp));
     if w.promote > 0.0 { s.promoteIncomeYr = Some(JsNum(or(s.promoteIncomeYr, 0.0) + w.promote)); }
     if w.to_lp > 0.0 { log_books(s, "lpDistributed", w.to_lp); }
     w.to_lp

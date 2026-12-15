@@ -218,7 +218,7 @@ fn stabilised_income(rec: &ParcelRecord, e: &Econ, condition: &str, cap_y: f64, 
     noi_nat / cap_y - lease_up_loss_pv(rec, e, use_, gap, cond_idx)
 }
 /// leaseUpLossPv
-fn lease_up_loss_pv(rec: &ParcelRecord, e: &Econ, use_: &str, gap: f64, cond_idx: Option<f64>) -> f64 {
+pub(super) fn lease_up_loss_pv(rec: &ParcelRecord, e: &Econ, use_: &str, gap: f64, cond_idx: Option<f64>) -> f64 {
     if !(gap > 0.0) { return 0.0; }
     let to_let_m = mkt::lease_up_months_of(e, use_, 0.0, 0.0, rent::score_vac_of(e, use_, rent::overall_score(rec, e, Some(use_), cond_idx)), false);
     gap * to_let_m / 12.0

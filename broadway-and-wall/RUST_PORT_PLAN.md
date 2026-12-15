@@ -1981,6 +1981,19 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - `value::noi_yr` (another session's file) still has no lot branch.
   - dealViewAll, canCloseAll, roomAll, markAll, sellerAll and recordCompAll still match.
 
+- **The firms' month body** (rivals.ts `tickRivals`) is written in `month/rivalsmonth.rs` against
+  named `todo!()` stubs. It is not replayed yet and no step runs it.
+  - Written: the order of the month; the leverage cut (a quarter's end, over the ceiling: pay down,
+    then the deeds cheapest to give up); the own-book review (a twelfth a month, a stamped review and
+    a seller's event first); each sale's route (the quiet route for QUIET_CAPITAL, else a listing);
+    `reviewSince`; `yearOnRecord`.
+  - Stubbed, as their owners port them:
+    - corporate: maybeNewFirm, maybeSuccessorFunds, maybeLandFund, tickForeignMoney;
+    - dev/city: orphanToTape, rescueOrphan, reviewOwnSites;
+    - loans: noteReserve, maturityWindow, ltvAim;
+    - sales: quietTalkBbls, sellerEvent, openQuiet, quietSoldNews, listVoluntary;
+    - this port: windDown, and the beaten deed offered to you.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

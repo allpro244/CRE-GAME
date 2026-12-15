@@ -90,6 +90,7 @@ pub mod position;
 pub mod tape;
 pub mod comps;
 pub mod buying;
+pub mod rivalsmonth;
 pub mod transfer;
 pub mod investors;
 pub mod workout;

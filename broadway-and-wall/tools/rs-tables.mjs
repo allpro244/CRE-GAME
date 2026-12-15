@@ -278,6 +278,9 @@ const TABLES = [
   ["TAPE_MAX", E.TAPE_MAX],
   ["YRS_KEPT", E.YRS_KEPT],
   ["LAND_REF_LOT", E.LAND_REF_LOT],
+  // rivals.ts OWN_REVIEW_M (a firm reviews each deed it holds once a year), LISTING_TERM_M (a voluntary listing's term)
+  ["OWN_REVIEW_M", E.OWN_REVIEW_M],
+  ["LISTING_TERM_M", E.LISTING_TERM_M],
   ["PSA_TAPE_M", E.PSA_TAPE_M],
   // dev.ts PROGRAMS (id, $/sf, months): one job per part; "roof" is priced a foot of roof (dev.ts programArea); leasing.ts TI_ASK is above
   ["PROGRAMS", E.PROGRAMS.map((p) => [p.id, p.costPsf, p.months])],

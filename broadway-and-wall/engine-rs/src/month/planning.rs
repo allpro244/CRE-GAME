@@ -17,7 +17,7 @@ use super::tables as T;
 use super::value::LandPx;
 
 const LANDMARK_RATE: f64 = 0.006;
-pub(crate) const HEARING_M: f64 = 6.0;
+const HEARING_M: f64 = 6.0;
 const HARDSHIP_RETURN: f64 = 0.06;
 
 fn news(s: &mut GameState, kind: &str, text: String) {
@@ -30,7 +30,7 @@ fn money(x: f64) -> String { super::demand::money(x) }
 pub fn hearing_counsel(s: &GameState, land: f64) -> f64 { max(120_000.0, land * 0.035) * s.econ.costIdx.0 }
 
 /// zoning.ts landmarkHardship: (noi, needed, hardship, counsel).
-pub(crate) fn hardship(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str) -> (f64, f64, bool, f64) {
+fn hardship(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str) -> (f64, f64, bool, f64) {
     let h = s.holdings.get(bbl);
     let noi = match h {
         Some(h) => super::holding::holding_noi_yr(rec, &s.econ, &super::holding::HoldView::of(h), s.month.0),
@@ -43,7 +43,7 @@ pub(crate) fn hardship(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str
     let needed = assessed * HARDSHIP_RETURN;
     (noi, needed, noi < needed, round(hearing_counsel(s, lp.value(rec))))
 }
-pub(crate) fn is_built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan() }
+fn is_built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan() }
 fn demand_linear(d: f64) -> f64 { 100.0 * super::rent::demand_idx(d) }
 
 /// zoning.ts tickPlanning (bbls: the parcel table's keys).
@@ -158,9 +158,9 @@ pub(crate) fn market_appraisal(s: &mut GameState, p: &JsMap<ParcelRecord>, lp_re
     raw * super::mark::market_adj(st, rec)
 }
 
-pub(crate) struct Quote { pub rec: ParcelRecord, pub grant: f64, pub env: f64, pub target: f64, pub current: f64, ask_share: f64 }
+struct Quote { rec: ParcelRecord, grant: f64, env: f64, target: f64, current: f64 }
 /// quoteCore (the parts the findings read).
-pub(crate) fn quote_core(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, target_far: Option<f64>) -> Option<Quote> {
+fn quote_core(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, target_far: Option<f64>) -> Option<Quote> {
     let mut snap = TownSnap::new(s, p);
     let rec = lots::resolve_rec(p, s, &mut snap, bbl)?;
     if rec.lotArea.0 == 0.0 || rec.lotArea.0.is_nan() { return None; }
@@ -171,16 +171,7 @@ pub(crate) fn quote_core(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, targ
     if hi <= current + 0.05 { return None; }
     let t = match target_far { Some(t) if t.is_finite() => t, _ => current * 1.34 };
     let target = max(lo, crate::jsnum::min(hi, t));
-    Some(Quote { grant: crate::jsnum::fixed(target - env, 2), env, target: crate::jsnum::fixed(target, 2), current, ask_share: target / current - 1.0, rec })
-}
-/// quoteCore's cost and months: counsel on the land's value, scaled by the share asked and by relief already won.
-pub(crate) fn quote_terms(s: &GameState, bbl: &str, q: &Quote) -> (f64, f64) {
-    let mk = super::land::market_of(&s.econ);
-    let land = LandPx::new(&s.econ, mk.as_ref()).value(&q.rec);
-    let scale = (q.ask_share / 0.34).sqrt();
-    let already = s.variance.as_ref().and_then(|v| v.get(bbl)).map_or(0.0, |v| v.0);
-    let prior = if already > 0.0 { 1.35 + 0.12 * already } else { 1.0 };
-    (round(hearing_counsel(s, land) * scale * prior), round(9.0 + 6.0 * scale + if already > 0.0 { 3.0 } else { 0.0 }))
+    Some(Quote { grant: crate::jsnum::fixed(target - env, 2), env, target: crate::jsnum::fixed(target, 2), current, rec })
 }
 fn envelope_realisation(r: &ParcelRecord, e: &Econ) -> f64 {
     match super::land::rec_of(r, e) { Some(x) => crate::land::value::envelope_realisation(&x), None => panic!("planning: envelopeRealisation on a lot the land kernel will not take") }
@@ -194,8 +185,8 @@ fn builder_read(rec: &ParcelRecord, e: &Econ) -> (f64, Option<f64>) {
         Err(()) => panic!("planning: a residual on a lot the land kernel will not take"),
     }
 }
-pub(crate) struct Use { built_far: f64, adds: bool, usable_at: Option<f64> }
-pub(crate) fn use_core(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, q: &Quote) -> Use {
+struct Use { built_far: f64, adds: bool, usable_at: Option<f64> }
+fn use_core(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, q: &Quote) -> Use {
     let rec = &q.rec;
     let mut rec_at = rec.clone();
     rec_at.farMaxComm = JsNum(crate::jsnum::fixed(rec.farMaxComm.0 + q.grant, 2));
@@ -209,8 +200,8 @@ pub(crate) fn use_core(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, q:
     };
     Use { built_far: if rec.lotArea.0 > 0.0 { rec.bldgArea.0 / rec.lotArea.0 } else { 0.0 }, adds: at > max(now, standing), usable_at }
 }
-pub(crate) struct Findings { grant_to: f64, grant: f64, area_far: f64, area_built: f64, area_zoned: f64, why: &'static str }
-pub(crate) fn findings_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, q: &Quote, u: &Use) -> Findings {
+struct Findings { grant_to: f64, grant: f64, area_far: f64, area_built: f64, area_zoned: f64, why: &'static str }
+fn findings_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, q: &Quote, u: &Use) -> Findings {
     let rec = &q.rec;
     let (current, env) = (q.current, q.env);
     let grant_to = crate::jsnum::fixed(crate::jsnum::min(q.target, max(env, u.usable_at.unwrap_or(env))), 2);
@@ -234,19 +225,15 @@ pub(crate) fn findings_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, q: 
 }
 /// findingsLine, less its "refused: ".
 fn findings_line(f: &Findings) -> String {
-    let line = findings_line_full(f);
-    line.strip_prefix("refused: ").map(|x| x.to_string()).unwrap_or(line)
-}
-/// zoning.ts findingsLine.
-pub(crate) fn findings_line_full(f: &Findings) -> String {
-    match f.why {
+    let line = match f.why {
         "granted" => format!("granted +{} FAR (to {}: what the best scheme builds)", fx(f.grant, 1), fx(f.grant_to, 1)),
         "need" => "refused: no hardship — the site earns as much at the envelope it has".into(),
         "neighbourhood" => format!("refused: out of character — {} FAR against {}", fx(f.grant_to, 1),
             if f.area_far > 0.0 { format!("the area's densest {} ({})", fx(f.area_far, 1), if f.area_built >= f.area_zoned { "built" } else { "zoned" }) } else { "an area with nothing built or zoned".into() }),
         "prior" => "refused: relief already won here stands unbuilt".into(),
         _ => "refused: the best scheme needs no more than the envelope has".into(),
-    }
+    };
+    line.strip_prefix("refused: ").map(|x| x.to_string()).unwrap_or(line)
 }
 
 /// zoning.ts decideVariance.

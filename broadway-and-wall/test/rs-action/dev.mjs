@@ -1,6 +1,6 @@
-// THE PLAYER'S ACTIONS IN RUST, development and planning (engine-rs actions/dev.rs): the house policy, a landmark
-// contested, a variance filed, a building demolished, a capital job started, a site marketed build-to-suit. This
-// module's entries in test/rs-action.mjs's ACTIONS, with their states' preps.
+// THE PLAYER'S ACTIONS IN RUST, development (engine-rs actions/dev.rs): the house policy, a building demolished, a
+// capital job started, a site marketed build-to-suit. This module's entries in test/rs-action.mjs's ACTIONS, with
+// their states' preps.
 import { E, OTHER, held, parcels, rand } from "./common.mjs";
 
 export default {
@@ -12,39 +12,6 @@ export default {
     cases: () => [[{ service: -1, plan: 0 }], [{ service: 0, plan: 1, stance: 0.5 }], [{ service: 1, plan: 1, stance: -1.3 }, false],
       [{ service: 0, plan: 0, stance: -0.04 }], [{ service: 1, plan: 0, stance: -20 }], [{ service: -1, plan: 1, stance: 2 }, true]],
     prep: (x) => { for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.4) h.groundLeased = true; },
-  },
-  // zoning.ts contestLandmark: each deed and one not held; calendared, designated, already contested, counsel
-  // the player cannot pay for
-  contestLandmark: {
-    ts: (s, a) => E.contestLandmark(s, parcels, ...a),
-    cases: (s) => [...held(s).map((b) => [b]), ...OTHER.map((b) => [b])],
-    prep: (x) => {
-      x.landmarkCalendar = { ...(x.landmarkCalendar ?? {}) };
-      for (const b of [...held(x), ...OTHER]) {
-        const v = rand();
-        if (v < 0.35) x.landmarkCalendar[b] = { calM: x.month - 2, voteM: x.month + 4 };
-        else if (v < 0.55) x.landmarks = { ...(x.landmarks ?? {}), [b]: x.month - 30 };
-        else if (v < 0.65) x.landmarkCalendar[b] = { calM: x.month - 2, voteM: x.month + 4, contest: { by: "player", m: x.month - 1, cost: 2e5 } };
-      }
-      if (rand() < 0.3) { x.cash = 1e4; x.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 }; }
-    },
-  },
-  // zoning.ts fileVariance: each deed at the default ask, the smallest, a large one; one not held; an application
-  // pending (the old single slot too), a landmark, relief already won, fees the player cannot pay
-  fileVariance: {
-    ts: (s, a) => E.fileVariance(s, parcels, ...a),
-    cases: (s) => [...held(s).flatMap((b) => [[b], [b, 0], [b, 9], [b, 60]]), ...OTHER.map((b) => [b])],
-    prep: (x) => {
-      const hs = held(x);
-      hs.forEach((b, i) => {
-        const v = rand();
-        if (v < 0.2) x.varianceApps = { ...(x.varianceApps ?? {}), [b]: { bbl: b, filedM: x.month - 2, decideM: x.month + 8, cost: 3e5, grant: 1.2, targetFar: 9 } };
-        else if (v < 0.3) x.varianceApp = { bbl: b, filedM: x.month - 2, decideM: x.month + 8, cost: 3e5, grant: 1.2 };
-        else if (v < 0.4) x.landmarks = { ...(x.landmarks ?? {}), [b]: x.month - 30 };
-        else if (v < 0.6) x.variance = { ...(x.variance ?? {}), [b]: 1 + i };
-      });
-      if (rand() < 0.3) { x.cash = 1e4; x.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 }; }
-    },
   },
   // dev.ts demolish: each deed (most carry a loan and tenants: refused) and one not held; on PREP copies deeds
   // cleared of debt and tenants (the flats a share let, deposits held), a landmark, a calendar, a listing, a job,

@@ -1,9 +1,9 @@
-//! The player's development and planning actions (dev.ts, zoning.ts): the house policy, a landmark contested,
-//! a variance filed.
+//! The player's development actions (dev.ts): the house policy, a building demolished, a capital job started, a
+//! site marketed build-to-suit. (A landmark contested and a variance filed are filings.rs's.)
 use serde_json::Value;
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
-use crate::month::{credit, lots, planning, streetmonth};
+use crate::month::{credit, lots, streetmonth};
 use crate::month::tables as T;
 use super::{arg, num, Outcome};
 
@@ -22,11 +22,9 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
 fn run_on(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     Some(match name {
         "setOpsPolicy" => set_ops_policy(s, arg(args, 0), arg(args, 1)),
-        "contestLandmark" => contest_landmark(s, &super::text(args, 0)),
         "demolish" => demolish(s, &super::text(args, 0)),
         "proposeBuildToSuit" => propose_build_to_suit(s, &super::text(args, 0), &super::text(args, 1), num(args, 2), arg(args, 3).as_f64().unwrap_or(0.62), arg(args, 4).as_f64()),
         "startProgram" => start_program(s, &super::text(args, 0), &super::text(args, 1), arg(args, 2).as_f64()),
-        "fileVariance" => { let t = num(args, 1); file_variance(s, &super::text(args, 0), if t.is_nan() && arg(args, 1).is_null() { None } else { Some(t) }) }
         _ => return None,
     })
 }
@@ -60,80 +58,7 @@ pub fn set_ops_policy(s: &mut GameState, ops: &Value, apply: &Value) -> Outcome 
     Outcome::ok()
 }
 
-/// zoning.ts contestLandmark: counsel paid now; the vote reads the hardship test when it sits.
-pub fn contest_landmark(s: &mut GameState, bbl: &str) -> Outcome {
-    let designated = s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some());
-    let cal = s.landmarkCalendar.as_ref().and_then(|c| c.get(bbl)).cloned().or_else(|| designated.then(||
-        GameStateLandmarkCalendarEntry { calM: s.month, voteM: JsNum(s.month.0 + planning::HEARING_M), contest: None, designated: Some(true) }));
-    let Some(cal) = cal else { return Outcome::err("The commission has not calendared this building.") };
-    if s.holdings.get(bbl).is_none() { return Outcome::err("Only the owner can contest a designation."); }
-    if cal.contest.is_some() { return Outcome::err("You are already contesting it."); }
-    lots::with_parcels(|p| {
-        let mut snap = lots::TownSnap::new(s, p);
-        let mut dv = streetmonth::DeskViews::new(p);
-        let rec = lots::resolve_rec(p, s, &mut snap, bbl).filter(planning::is_built);
-        let Some(rec) = rec else { return Outcome::err("There is no building here to designate.") };
-        let mk = crate::month::land::market_of(&s.econ);
-        let (noi, needed, hardship, counsel) = planning::hardship(s, &crate::month::value::LandPx::new(&s.econ, mk.as_ref()), &rec, bbl);
-        let (_, _, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
-        if total < counsel { return Outcome::err(format!("Counsel for the hearing {}; available {}.", money(counsel), money(total))); }
-        credit::fund_and_book(s, &mut dv, p, &mut snap, counsel, "dev", true, Some(bbl));
-        let m = s.month;
-        s.landmarkCalendar.get_or_insert_with(JsMap::new).set(bbl, GameStateLandmarkCalendarEntry {
-            contest: Some(GameStateLandmarkCalendarEntryContest { by: "player".into(), m, cost: JsNum(counsel) }), ..cal.clone() });
-        let address = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl).map_or(bbl.to_string(), |r| r.address);
-        let d = cal.designated == Some(true);
-        news(s, format!("Counsel retained to {} of {address} ({}). The commission {} {}. {}",
-            if d { "apply for hardship relief from the landmarking" } else { "contest the landmarking" }, money(counsel),
-            if d { "hears it" } else { "votes" }, crate::month::econ::month_label(cal.voteM.0),
-            if hardship { format!("Today the building earns {} a year against the {} a reasonable return needs, so the hardship case holds.", money(noi), money(needed)) }
-            else { format!("Today it earns {} a year, over the {} a reasonable return needs, so the hardship case does not hold yet.", money(noi), money(needed)) }));
-        Outcome { msg: Some("Contested.".into()), ..Default::default() }
-    })
-}
 
-/// zoning.ts fileVariance: the application filed, its fees paid from cash and the line.
-pub fn file_variance(s: &mut GameState, bbl: &str, target_far: Option<f64>) -> Outcome {
-    if s.holdings.get(bbl).is_none() { return Outcome::err("You must own it to apply."); }
-    let pending = match (&s.varianceApps, &s.varianceApp) {
-        (Some(a), _) => a.clone(),
-        (None, Some(a)) => { let mut m = JsMap::new(); m.set(&a.bbl, a.clone()); m }
-        _ => JsMap::new(),
-    };
-    if pending.get(bbl).is_some() { return Outcome::err("Application already pending for this site."); }
-    if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err("Landmarked; the envelope cannot change."); }
-    lots::with_parcels(|p| {
-        let Some(q) = planning::quote_core(s, p, bbl, target_far) else {
-            let rec = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl);
-            let Some(rec) = rec else { return Outcome::err("There is no parcel there to apply about.") };
-            if rec.lotArea.0 == 0.0 || rec.lotArea.0.is_nan() {
-                return Outcome::err(if s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some()) {
-                    format!("{} is part of an assemblage — its land has moved into the site it was folded into. Apply on the parent lot, which is the one the board thinks exists.", rec.address)
-                } else {
-                    format!("{} has no lot area on record, so there is no site to grant relief on. That is a fault rather than a rule — please report the address.", rec.address)
-                });
-            }
-            return Outcome::err("Nothing to apply for here.");
-        };
-        let (cost, months) = planning::quote_terms(s, bbl, &q);
-        let u = planning::use_core(s, p, bbl, &q);
-        let findings = planning::findings_of(s, p, bbl, &q, &u);
-        let mut snap = lots::TownSnap::new(s, p);
-        let mut dv = streetmonth::DeskViews::new(p);
-        let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
-        if total < cost { return Outcome::err(format!("Application fees {}; available {} ({} cash, {} on the line).", money(cost), money(total), money(cash), money(line))); }
-        credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "dev", true, Some(bbl));
-        let m = s.month.0;
-        let mut apps = pending;
-        apps.set(bbl, VarianceApplication { bbl: bbl.into(), filedM: JsNum(m), decideM: JsNum(m + months), cost: JsNum(cost), grant: JsNum(q.grant), targetFar: Some(JsNum(q.target)), odds: None });
-        s.varianceApps = Some(apps);
-        s.varianceApp = None;
-        let address = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl).map_or(bbl.to_string(), |r| r.address);
-        news(s, format!("Application filed at {address}: {} FAR over the district maximum. The board sits {}; on today's record counsel reads it {}.",
-            crate::fmt::to_fixed(q.grant, 1), crate::month::econ::month_label(m + months), planning::findings_line_full(&findings)));
-        Outcome { msg: Some("Filed.".into()), ..Default::default() }
-    })
-}
 
 /// dev.ts demolish (withinAdvanceCap over demolishUncapped): the building taken down to a vacant site, the wrecking
 /// paid from cash and the line, the tenants' deposits handed back.

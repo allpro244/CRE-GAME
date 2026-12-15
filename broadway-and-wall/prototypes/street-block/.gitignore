@@ -13,3 +13,5 @@ out
 assets/city.json
 out-shell
 assets/hero/*.glb
+assets/hero/*.import
+assets/payload-*.json

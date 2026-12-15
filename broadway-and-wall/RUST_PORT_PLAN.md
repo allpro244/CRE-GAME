@@ -3790,7 +3790,7 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   `listStreetPortfolio` and `withdrawPortfolio`. In `engine-rs/src/actions/portfolio.rs` on the action entry, proved in
   test/rs-action.mjs (each seen done and refused, every refusal reached; the close with the fund's book and its tax,
   the pool repaid through its floor, an assembled site's lots, the 1031). `buyPortfolio`, `offerStreetBook`,
-  `acceptStreetBook` and `offerTakePrivate` wait for `execute_purchase` (#1349). TRAPs:
+  `acceptStreetBook` and `offerTakePrivate` follow on sales' `execute_purchase` (#1384). TRAPs:
   - portfolioSettlement walks the facility on a COPY (TypeScript's shallow view): Rust puts the copy on the state
     for each leg's `saleProceedsToSeller`, the state's own back after.
   - TypeScript records each deed's comp while the deed is still yours, so the tape's raw appraisal is the owned one
@@ -3811,6 +3811,15 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   blurbs are words for the screen, and the UI can keep them when the TypeScript engine retires.
   - products.ts `productOf(key)` and `productsForUse(use)`: the product catalogue's own entries (PRODUCT_TYPES).
     Rust holds the numbers the pro forma reads (land/products.rs), and `layoutProduct`, which computes, is ported.
+
+- The street's books bought (corporate, 2026-12-15): portfoliosale.ts `buyPortfolio`, `offerStreetBook`,
+  `acceptStreetBook` in `actions/portfolio.rs`, each deed conveyed by sales' `execute_purchase` (all or none), a
+  desk's REO deeds settled with the desk, the package applied to a live 1031. rs-action: each done and refused.
+  TRAP (closed by sales in #1384): `execute_purchase` at a NaN price (a jittered market pricing a deed at NaN) wrote
+  the holding through `json!`, which dropped a NaN `assessed` that TypeScript keeps as null; costBasis and assessed
+  are now set on the struct.
+  A book with a deed priced at NaN is refused whole (#1430: executePurchase refuses a non-finite price in both
+  engines), so rs-action asks every book.
 
 ### Phase 5 — what Rust unlocks (after the port)
 

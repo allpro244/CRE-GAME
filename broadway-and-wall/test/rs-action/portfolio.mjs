@@ -110,4 +110,36 @@ const BOOK_ACTIONS = {
     prep: prepStreet, noWhy: true,
   },
 };
+/** The street's books on the tape: a firm's book of its deeds, or a desk's REO book (its deeds' books with the desk), now and then in talks. */
+function prepStreetBooks(x) {
+  const m = x.month, riv = (x.rivals ?? []).filter((r) => r.failedM === undefined && r.bbls.length >= 2);
+  x.portfolios = (x.portfolios ?? []).filter((p) => !p.id.startsWith("pfst"));
+  for (let i = 0; i < 3 && riv.length; i++) {
+    const r = pick(riv), bb = r.bbls.filter((b) => parcels[b]).slice(0, 2 + Math.floor(rand() * 2));
+    if (bb.length < 2) continue;
+    // (a jittered market can price a building at NaN: the book's numbers are written finite, as the game's are)
+    const g0 = Math.round(bb.reduce((a, b) => a + E.assetValue(parcels[b], x.econ, E.gradeOf(x, parcels[b])), 0));
+    const gross = Number.isFinite(g0) && g0 > 0 ? g0 : 1e7;
+    const desk = rand() < 0.35;
+    const p = { id: `pfst${i}`, bbls: bb, ask: Math.round(gross * (0.8 + 0.3 * rand()) / 1000) * 1000, gross, listedM: m - 2, expiresM: m + 10, cuts: 0, reason: "Street book.", ...(desk ? { reo: true, sellerLender: "First Harbor Bank" } : { sellerId: r.id }) };
+    if (desk) p.reoBooks = Object.fromEntries(bb.map((b) => [b, { reoBook: 1e6 + Math.round(4e6 * rand()), ...(rand() < 0.5 ? { reoLoss: 2e5 } : {}), ...(rand() < 0.5 ? { reoShare: 0.6 } : {}), ...(rand() < 0.3 ? { reoSurplus: { claim: 3e5, owner: r.id } } : {}) }]));
+    if (rand() < 0.4) p.talks = { yourPrice: Math.round(p.ask * 0.8), theirPrice: Math.round(p.ask * 0.93), openedM: m - 1, ...(rand() < 0.5 ? { final: true } : {}) };
+    x.portfolios.push(p);
+  }
+  if (rand() < 0.7) x.cash += 6e7 + 6e7 * rand();
+}
+const streetIds = (s) => [...(s.portfolios ?? []).map((p) => p.id), "pf-none"];
+Object.assign(BOOK_ACTIONS, {
+  buyPortfolio: {
+    ts: (s, a) => E.buyPortfolio(s, parcels, ...a),
+    cases: (s) => streetIds(s).flatMap((id) => { const k = (s.portfolios ?? []).find((p) => p.id === id)?.ask ?? 1e7; return [[id], [id, 0], [id, -1], [id, k * 0.95], [id, k * 1.1]]; }),
+    prep: prepStreetBooks,
+  },
+  offerStreetBook: {
+    ts: (s, a) => E.offerStreetBook(s, parcels, ...a),
+    cases: (s) => streetIds(s).flatMap((id) => { const k = (s.portfolios ?? []).find((p) => p.id === id)?.ask ?? 1e7; return [[id, k], [id, k * 0.95], [id, k * 0.9], [id, k * 0.8], [id, k * 0.5], [id, 0], [id, NaN]]; }),
+    prep: prepStreetBooks,
+  },
+  acceptStreetBook: { ts: (s, a) => E.acceptStreetBook(s, parcels, ...a), cases: (s) => streetIds(s).map((id) => [id]), prep: prepStreetBooks },
+});
 export default BOOK_ACTIONS;

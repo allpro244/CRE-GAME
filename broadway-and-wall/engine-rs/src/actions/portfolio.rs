@@ -364,6 +364,90 @@ fn withdraw_portfolio(s: &mut GameState, id: &str) {
     s.portfolios = Some(s.portfolios.take().unwrap_or_default().into_iter().filter(|x| x.id != id).collect());
 }
 
+/// acquire.ts NEVER_INSULTING_SHARE: a counter is never insulting within this share of the asking price.
+const NEVER_INSULTING_SHARE: f64 = 0.90;
+
+/// portfoliosale.ts buyPortfolio(s, parcels, id, price?): somebody else's book bought whole, all cash (the line
+/// counts), each deed conveyed by executePurchase at its share of the price by value, a desk's REO deeds settled
+/// with the desk; all of them or none. The package is replacement property for a live 1031.
+fn buy_portfolio(s: &mut GameState, p: &P, id: &str, price: Option<f64>) -> Outcome {
+    let Some(pf) = s.portfolios.as_ref().and_then(|v| v.iter().find(|x| x.id == id)).cloned() else { return Outcome::err("That package is no longer available.") };
+    if pf.player == Some(true) { return Outcome::err("That package is no longer available."); }
+    let struck = round(price.unwrap_or(pf.ask.0));
+    if struck <= 0.0 { return Outcome::err("Name a price."); }
+    let closing = round(struck * crate::month::tables::BUY_CLOSING);
+    let purse = { let mut snap = TownSnap::new(s, p); let mut dv = DeskViews::new(p); crate::month::credit::fundable_now(s, &mut dv, p, &mut snap, true) };
+    if purse < struck + closing {
+        return Outcome::err(format!("{} short (cash plus undrawn line). Packages are all-cash.", book_money(struck + closing - purse)));
+    }
+    let seller_name = pf.sellerId.as_ref().and_then(|sid| s.rivals.iter().find(|r| &r.id == sid)).map(|r| r.name.clone())
+        .or_else(|| pf.sellerLender.clone()).unwrap_or_else(|| "a receiver".into());
+    let vals: Vec<(String, f64)> = {
+        let mk = crate::month::land::market_of(&s.econ);
+        let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
+        let mut snap = TownSnap::new(s, p);
+        pf.bbls.iter().map(|b| match lots::resolve_rec(p, s, &mut snap, b) {
+            Some(rec) => { let g = crate::month::flats::grade_of(s, &rec); (b.clone(), max(1.0, crate::month::value::asset_value(&lp, &rec, &s.econ, g, None))) }
+            None => (b.clone(), 1.0),
+        }).collect()
+    };
+    let tot = { let t = vals.iter().fold(0.0, |a, x| a + x.1); if t != 0.0 && !t.is_nan() { t } else { 1.0 } };
+    let mut cur = s.clone();
+    let mut conveyed: Vec<(String, f64)> = Vec::new();
+    let receiver_for = if pf.reo == Some(true) { pf.sellerLender.clone() } else { None };
+    for (b, v) in &vals {
+        let share = max(1000.0, round(struck * (v / tot)));
+        let o = super::purchase::Opts { entity: false, no_exchange: true, receiver_for: receiver_for.clone() };
+        if let Err(e) = super::purchase::execute_purchase(&mut cur, p, b, share, "cash", true, 1.0, &o) {
+            return Outcome::err(format!("Could not convey every building ({e}). Nothing closed."));
+        }
+        if let (Some(bk), Some(lender)) = (pf.reoBooks.as_ref().and_then(|m| m.get(b)).cloned(), pf.sellerLender.as_deref()) {
+            crate::month::portfolios::settle_reo_sale(&mut cur, b, Some(lender), Some(bk.reoBook.0), bk.reoLoss.map(|v| v.0), bk.reoShare.map(|v| v.0), share);
+            crate::month::portfolios::settle_reo_surplus(&mut cur, b, bk.reoSurplus.as_ref(), share);
+        }
+        conveyed.push((b.clone(), share));
+    }
+    if conveyed.is_empty() { return Outcome::err("Nothing in that package could be conveyed."); }
+    let n = conveyed.len();
+    let deeds: Vec<(String, f64)> = conveyed.iter().filter(|(b, _)| cur.holdings.get(b).is_some_and(|h| h.fundOwned != Some(true))).cloned().collect();
+    if !deeds.is_empty() { crate::month::sale::apply_exchange_replacement(&mut cur, &deeds, &format!("the {n}-building package")); }
+    if let Some(v) = cur.portfolios.as_mut() { v.retain(|x| x.id != id); }
+    let text = format!("Package bought · {n} buildings from {seller_name} · {}. Appraised {} ({}% discount).", book_money(struck), book_money(pf.gross.0),
+        to_fixed((1.0 - struck / max(1.0, pf.gross.0)) * 100.0, 0));
+    news(&mut cur, NewsItemKind::Deal, text);
+    *s = cur;
+    said(format!("{n} buildings, one closing, {}.", book_money(struck)))
+}
+
+/// portfoliosale.ts bookReservation: what a receiver takes for the book (88% of ask for a desk's, 92% a fund's).
+fn book_reservation(pf: &PortfolioListing) -> f64 {
+    let haircut = if pf.reo == Some(true) || pf.sellerLender.is_some() { 0.88 } else { 0.92 };
+    round(pf.ask.0 * haircut)
+}
+
+/// portfoliosale.ts offerStreetBook(s, parcels, id, price): at or over the ask they take the ask; at or over the
+/// reservation, your number; inside the talking range they come back once; too low, they wait for the next cut.
+fn offer_street_book(s: &mut GameState, p: &P, id: &str, price: f64) -> Outcome {
+    let Some(pf) = s.portfolios.as_ref().and_then(|v| v.iter().find(|x| x.id == id)).cloned() else { return Outcome::err("That package is no longer available.") };
+    if pf.player == Some(true) { return Outcome::err("That package is no longer available."); }
+    let px = round(price);
+    if px <= 0.0 { return Outcome::err("Name a price."); }
+    let reservation = book_reservation(&pf);
+    let ask = pf.ask.0;
+    if px >= ask { return buy_portfolio(s, p, id, Some(ask)); }
+    if px >= reservation { return buy_portfolio(s, p, id, Some(px)); }
+    if let Some(tk) = &pf.talks { if tk.r#final == Some(true) && px < tk.theirPrice.0 { return Outcome::err(format!("They said {} was final.", book_money(tk.theirPrice.0))); } }
+    let insult = min(round(reservation * 0.82), round(ask * NEVER_INSULTING_SHARE));
+    if px < insult { return Outcome::err("Too far below their price. They will wait for the next quarterly cut."); }
+    let prev = pf.talks.as_ref().map_or(ask, |tk| tk.theirPrice.0);
+    let theirs = max(reservation, round((prev + px) / 2.0));
+    let fin = pf.talks.is_some();
+    let m = s.month;
+    let Some(live) = s.portfolios.as_mut().and_then(|v| v.iter_mut().find(|x| x.id == id)) else { return Outcome::err("That package is no longer available.") };
+    live.talks = Some(PortfolioListingTalks { yourPrice: JsNum(px), theirPrice: JsNum(theirs), openedM: m, r#final: Some(fin) });
+    said(if fin { format!("They will take {} and that is the last number.", book_money(theirs)) } else { format!("They come back at {}.", book_money(theirs)) })
+}
+
 /// An action TypeScript runs on the state it is handed: done, it keeps the month's noted reserves (Outcome.keep).
 fn in_place(o: Outcome) -> Outcome { Outcome { keep: o.err.is_none(), ..o } }
 
@@ -378,6 +462,16 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         "counterPortfolio" => counter_portfolio(s, num(a, 0)),
         "acceptPortfolioBid" => lots::with_parcels(|p| accept_portfolio_bid(s, p)),
         "listStreetPortfolio" => { let (b, ask) = (bbls(a), arg(a, 1).as_f64()); in_place(lots::with_parcels(|p| list_street_portfolio(s, p, &b, ask))) }
+        "buyPortfolio" => { let id = super::text(a, 0); let px = arg(a, 1).as_f64(); lots::with_parcels(|p| buy_portfolio(s, p, &id, px)) }
+        "offerStreetBook" => { let (id, px) = (super::text(a, 0), num(a, 1)); lots::with_parcels(|p| offer_street_book(s, p, &id, px)) }
+        // portfoliosale.ts acceptStreetBook(s, parcels, id): the receiver's last number taken
+        "acceptStreetBook" => {
+            let id = super::text(a, 0);
+            match s.portfolios.as_ref().and_then(|v| v.iter().find(|x| x.id == id)).and_then(|x| x.talks.as_ref()).map(|tk| tk.theirPrice.0) {
+                None => Outcome::err("No counter on the table."),
+                Some(px) => lots::with_parcels(|p| buy_portfolio(s, p, &id, Some(px))),
+            }
+        }
         "withdrawPortfolio" => { let id = super::text(a, 0); withdraw_portfolio(s, &id); in_place(Outcome::ok()) }
         _ => return None,
     })

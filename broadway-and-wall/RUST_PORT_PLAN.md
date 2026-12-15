@@ -3586,6 +3586,25 @@ The screens' calls into the engine (rs-interface's list) answered by Rust's acti
     crosses once a month or once an action. A read also answers on a clone of the held state. Cost on the page is
     measured in PR 4.
 
+  PR 4, the page (listings, 2026-12-15):
+  - `src/iface/page.ts` is loaded only under `?iface=rs|shadow`, through a dynamic import in main.tsx. It fetches the
+    typed build from beside the page (`node tools/engine-rs.mjs --typed-web`, never shipped), instantiates it
+    asynchronously on the page's thread, and follows the store's `game` and town. Until the build is ready, and if
+    it is not there, every call is TypeScript with nothing else done.
+  - Rust's read arms now answer on the held state in place, not on a copy (`rs-action --held` proves each leaves
+    it as it was). That took the page's Rust time from 32 s to 7.4 s for 2 months.
+  - **`tools/iface-probe.mjs`** (Playwright, dev server, `?iface=shadow`): break ground, then play months and open
+    every desk after each. Measured over 2 months:
+    - 6,094 calls; Rust answered 5,264;
+    - 48 within 4 ulp (the browser's Math: demandNow 32, inPlace 14, submarkets 2);
+    - **1 difference**: a submarkets `rentSum` (54,170.910185610905 against ...95), about 5 ulp. It is a sum of
+      many terms, each carrying the browser's last bits, and Node's rs-iface finds submarkets identical;
+    - **0 TypeScript reads wrote the state**;
+    - 830 calls fell through on a holding that is not the store state's own (a screen's derived view);
+    - 39 crossings, about 6 s of the 7.4 s.
+
+    The most called reads are useSf, demandNow, districtLabel, inPlace, scoreParts, useRentableSf, uses and walt.
+
 ### Phase 6 — the desktop app runs the native engine
 
 The shell from track D switches from the TypeScript engine in a worker to

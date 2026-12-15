@@ -443,3 +443,67 @@ pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
         if junior { "the mezz " } else { "" }, rec.address, month_label(mat), money(fee), money(paydown), crate::fmt::to_fixed(rate, 2)));
     Ok("Extended.".into())
 }
+
+/// workout.ts deedInLieu: the keys handed back on a file; the whole stack settled (each holder takes its loss below
+/// 88% of the deed's value), the exit recorded, the deed off the book.
+pub fn deed_in_lieu(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Result<String, String> {
+    let w = wk(s, bbl).cloned();
+    let h = s.holdings.get(bbl).cloned();
+    let has_debt = h.as_ref().is_some_and(|h| h.loan.val().is_some() || mezz_val(h).is_some_and(|m| m.balance.0 > 0.0));
+    let (Some(w), Some(h), true) = (w, h, has_debt) else { return Err("There is nothing in default there.".into()) };
+    let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Err("Unknown parcel.".into()) };
+    let value = cr::owned_holding_value(s, dv, p, snap, &h);
+    let senior_bal = h.loan.val().map_or(0.0, |l| l.balance.0);
+    let mezz_bal = mezz_val(&h).map_or(0.0, |m| m.balance.0);
+    let bal = senior_bal + mezz_bal;
+    let loss = max(0.0, bal - value * 0.88);
+    let senior_loss = min(loss, max(0.0, senior_bal - value * 0.88));
+    let mezz_loss = loss - senior_loss;
+    let senior_holder = h.loan.val().map_or_else(|| w.lender.clone(), pl::loan_lender);
+    let mezz_holder = mezz_val(&h).and_then(|m| m.holder.clone()).unwrap_or_else(|| "Cordage Debt Partners".to_string());
+    let who = |cls: LossClass| Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.to_string()), cls, how: Some("deed in lieu".into()), why: None });
+    if senior_loss > 0.0 && h.loan.val().is_some() { rivaldebt::charge_lender_loss(s, &senior_holder, senior_loss, who(LossClass::Income)); }
+    if mezz_loss > 0.0 { rivaldebt::charge_lender_loss(s, &mezz_holder, mezz_loss, who(LossClass::Junior)); }
+    if s.holdings.get(bbl).is_some_and(|x| x.loan.val().is_some()) {
+        let mut d = s.holdings.get(bbl).unwrap().loan.val().unwrap().dflt;
+        let c = s.creditRec.clone();
+        s.creditRec = rivaldebt::note_resolved(s, c, &mut d, senior_bal, senior_loss, false);
+        s.holdings.get_mut(bbl).unwrap().loan.val_mut().unwrap().dflt = d;
+    }
+    if let Some(m) = s.holdings.get(bbl).and_then(mezz_val).filter(|m| m.balance.0 > 0.0).cloned() {
+        let mut d = m.dflt;
+        let c = s.creditRec.clone();
+        s.creditRec = rivaldebt::note_resolved(s, c, &mut d, m.balance.0, mezz_loss, false);
+        if let Some(Nullable::Val(x)) = s.holdings.get_mut(bbl).unwrap().mezz.as_mut() { x.dflt = d; }
+    }
+    bump_lender_rel(s, &w.lender, -12.0);
+    if mezz_val(&h).is_some() { bump_lender_rel(s, &mezz_holder, -8.0); }
+    {
+        let mut ex: Exit = serde_json::from_value(serde_json::json!({ "bbl": bbl, "address": rec.address, "boughtM": h.boughtM, "soldM": s.month, "price": round(bal),
+            "basis": h.costBasis, "gain": round(bal - h.costBasis.0), "forced": true })).unwrap();
+        super::deedexit::settle_deed_payables_at_exit(s, dv, p, snap, bbl);
+        super::deedexit::close_deed_ledger(s, &mut ex);
+        s.exits.push(ex);
+    }
+    let m = s.month;
+    super::signing::record_property_event(s, bbl, PropertyEvent { m, kind: PropertyEventKind::Default, r#use: None, sf: None, floors: None,
+        party: Some(w.lender.clone()), otherParty: None, amount: Some(JsNum(round(bal))), outcome: Some("Deed in lieu; debt settled and control transferred to lender".into()) });
+    let me = super::privatecredit::firm_short(s);
+    let own_mv = if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
+        let hn = s.holdings.get(bbl).unwrap().clone();
+        Some(cr::owned_value(s, dv, &rec, &hn))
+    } else { None };
+    super::comps::record_comp_own(s, &rec, round(bal), &w.lender, &me, true, Some(h.condition.as_str()), false, None, own_mv);
+    if s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { super::auction::transfer_ground_lease_off_book(s, bbl); }
+    let dep = super::deedexit::deposits_on(s.holdings.get(bbl).unwrap());
+    super::signing::move_deposit(s, bbl, -dep);
+    s.lastTradeM.get_or_insert_with(JsMap::new).set(bbl, m);
+    super::deedexit::leave_deed_cond(s, bbl);
+    s.holdings.remove(bbl);
+    drop_file(s, bbl);
+    s.lois.retain(|l| l.bbl != bbl);
+    super::playerexit::mark_sponsor(s, SponsorEventKind::Forced, &rec.address, 0.0);
+    news(s, NewsItemKind::Warn, format!("Handed {} back to {} — deed in lieu. Debt settled, no deficiency, no auction; recorded on your credit history. {}",
+        rec.address, w.lender, if loss > 0.0 { format!("Lender loss {}.", money(loss)) } else { "Lender made whole.".to_string() }));
+    Ok("Deed in lieu completed.".into())
+}

@@ -37,6 +37,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "serviceWorkout" => { let (b, on) = (super::text(args, 0), args.get(1).and_then(|v| v.as_bool()).unwrap_or(false)); done(with_town(s, |s, _dv, p, snap| crate::month::playerworkout::service_workout(s, p, snap, &b, on))) }
         "cureWorkout" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::cure_workout(s, dv, p, snap, &b))) }
         "requestForbearance" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::request_forbearance(s, dv, p, snap, &b))) }
+        "deedInLieu" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::deed_in_lieu(s, dv, p, snap, &b))) }
         "buyRateCap" => buy_rate_cap(s, &super::text(args, 0)),
         "placeMezz" => place_mezz(s, &super::text(args, 0)),
         // read only: the quote the mezz panel shows

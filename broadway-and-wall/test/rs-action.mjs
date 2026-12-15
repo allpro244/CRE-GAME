@@ -194,6 +194,12 @@ const ACTIONS = {
     cases: (s) => [...Object.keys(s.holdings ?? {}), "9999999999"].map((b) => [b]),
     prep: (x) => ACTIONS.workoutState(x),
   },
+  // workout.ts deedInLieu: each deed's keys handed back on its file (a loss or none, mezz behind, a ground lease)
+  deedInLieu: {
+    ts: (s, a) => E.deedInLieu(s, parcels, ...a),
+    cases: (s) => [...Object.keys(s.holdings ?? {}), "9999999999"].map((b) => [b]),
+    prep: (x) => { ACTIONS.workoutState(x); for (const h of Object.values(x.holdings ?? {})) if (h.loan && rand() < 0.4) h.loan.balance *= 1 + 3 * rand(); },
+  },
   // debt.ts buyRateCap: each deed and one not held; floating or fixed (by the flag or a "float" product), a short
   // or long bench, a cap already bought, the premium beyond cash and the line or paid partly from the line
   buyRateCap: {

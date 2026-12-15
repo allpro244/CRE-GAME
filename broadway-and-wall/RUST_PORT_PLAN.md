@@ -1922,6 +1922,28 @@ and refreshLandQueue landed). One gap, listed on every run (rs-shadow.mjs `GAPS`
 To wire a new step: wrap its call in sim.ts with `viaRs("<its arm>", s, () => …)`. A step not wrapped is not proved in the month.
 This is also the seam the switch-on uses: `monthStepHook` replaced by one that runs Rust and keeps its state.
 
+### The month driven by Rust (2026-12-15)
+
+`test/rs-drive.mjs` plays N months in TypeScript alone, then plays them again with `monthStepHook` running every
+ported step in Rust and keeping Rust's result, and compares the whole state after every month. This is what the
+switch-on does. First result: 12 months on 550991 and 12007, identical. CI runs 3 months as the replay job "the
+month driven by Rust".
+
+What it found was the crossing, not Rust. Each one is a save and a load, and two of its losses moved the game. Both
+reproduce with `--roundtrip` (JSON only, no Rust):
+- TRAP: **side ledgers outside the state.** rivalLedger.ts's month opex (noteRivalOpex) is a module Map. tickStreetRolls'
+  arm returns each firm's {capex, leasing}, and the driver notes it back (`SIDE`). Any new step that writes a module
+  table must do the same.
+- TRAP: **Infinity.** JSON writes it as null. An approached owner's open-ended clock (negs[].T) came back null and the
+  talk expired. The driver runs the game's own load fix-up (acquire.ts migrateNegs).
+- TRAP: **object identity.** The month keeps views keyed on the objects they were built from (rivals.ts bookIndex by
+  firm, POSITION, plans.ts REUSE_MEMO), and WHEN a view is first built is part of the month. Replacing the state with
+  fresh objects rebuilt them on a later state: a firm's walk-away price moved (550991, month 8), and looks were filed
+  as passes (12007, month 6). The driver writes the result INTO the existing objects (`patchInto`), so every object
+  still there keeps its identity. Phase 2 must keep this: Rust holds the views for the month, or the month's memos stop
+  keying on identity.
+- Also seen, harmless so far: -0 (loanTape cmp.junior.marginSum) and undefined-valued keys come back as 0 and absent.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

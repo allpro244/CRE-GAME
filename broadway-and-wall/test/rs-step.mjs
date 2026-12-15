@@ -59,6 +59,8 @@ const ALL = {
   tickPlanning: (s) => E.tickPlanning(s, parcels, Object.keys(parcels)),
   // a broker's off-market call (actions.ts tickBrokerCalls), over the table's lots in its order
   tickBrokerCalls: (s) => E.tickBrokerCalls(s, parcels, Object.keys(parcels)),
+  // broker.ts tickEarlyLooks: private windows closing (actions.ts tickListingAbsorption's first step)
+  tickEarlyLooks: (s) => E.tickEarlyLooks(s),
   // not a step: whether an off-market ask earns the call on yield (value.ts worthTheCall), on every 17th lot at
   // 0.95, 1.05 and 1.3 times its street value, against the tape as it stands
   worthCallAll: (s) => Object.keys(parcels).filter((_, i) => i % 17 === 3).flatMap((b) => {
@@ -554,6 +556,8 @@ const ALL = {
   // the denominator effect's sales (sim.ts listRebalance)
   listRebalance: (s) => E.listRebalance(s, parcels, Object.keys(parcels)),
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
+  // the player's portfolio desk (portfolio.ts tickPortfolio)
+  tickPortfolio: (s) => E.tickPortfolio(s, parcels),
   noteStreetSubjectRents: (s) => {
     const owned = new Set();
     for (const r of s.rivals ?? []) for (const b of r.bbls) owned.add(b);
@@ -2917,6 +2921,22 @@ const PREP = {
     for (const a of x.privateAsks) if (rand() < 0.5 && a.rivalId !== "gone") { delete x.cityLoans?.[a.bbl]; x.notes = (x.notes ?? []).filter((n) => n.bbl !== a.bbl); if (x.holdings?.[a.bbl]) x.holdings[a.bbl].loan = null; }
     if (rand() < 0.3) x.nextPrivateAskId = 40;
   },
+  // the tape's listings in private windows: a firm's quiet call closing or not, a broker's early look closing, still
+  // open or never set, on a deed in talks or owned or neither, from a broker with a relationship on file or none
+  tickEarlyLooks: (x) => {
+    const m = x.month;
+    const vias = ["Hollis & Crane", "Marlowe Realty", "Gone Brokers"];
+    x.brokerRel = { "Hollis & Crane": { name: "Hollis & Crane", fees: 1e5, lastFeeM: m - 5, ignores: 1 }, "Marlowe Realty": { name: "Marlowe Realty", fees: 0, lastFeeM: m - 20, ignores: 0 } };
+    const owned = Object.keys(x.holdings ?? {});
+    for (const li of x.listings ?? []) {
+      const u = rand();
+      if (u < 0.25) { li.quietFrom = "firm-x"; li.earlyUntilM = m - 1 + Math.floor(rand() * 3); }
+      else if (u < 0.75) { li.via = vias[Math.floor(rand() * 3)]; li.earlyUntilM = m - 1 + Math.floor(rand() * 3); }
+      else if (u < 0.85) li.via = vias[0];
+      if (rand() < 0.15) (x.talks ??= {})[li.bbl] = { bbl: li.bbl, sellerKind: "local", sellerName: "an owner", yourPrice: 1e6, theirPrice: 1.2e6, round: 1, maxRounds: 4, openedM: m - 1, note: "" };
+    }
+    if (owned.length && x.listings?.length) { x.listings[0].bbl = owned[0]; x.listings[0].via = vias[0]; x.listings[0].earlyUntilM = m; }
+  },
   // the line's book (creditAll's) and a facility on two or more of the deeds (one gone): floating or fixed, inside
   // its first year or not, interest-only or amortising, sized under or over the pool, current or months in arrears,
   // breached, swept, at or past maturity (called a year ago or not), accelerated in the last months (by the old
@@ -3895,6 +3915,29 @@ const PREP = {
       else if (r < 0.55) (x.civicLand ??= {})[b] = { kind: "park", fromM: x.month };
       else if (r < 0.6 && x.rivals?.length) x.rivals[Math.floor(rand() * x.rivals.length)].bbls.push(b);
     }
+  },
+  // your deeds, and on them a book on the market (young and stale, bids live and lapsed, an ask in and out of reach),
+  // an approach with and without its bid, or none (funds behind their pace ring, once; calls switched off)
+  tickPortfolio: (x) => {
+    prepDeeds(x);
+    const own = Object.keys(x.holdings ?? {});
+    const firms = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    for (const r of firms) {
+      // a closed-end fund raised a year or two ago and behind its pace (rivals.ts deployRamp)
+      if (["value_add_fund", "opportunity_fund", "land_fund"].includes(r.mind?.capital) && rand() < 0.8) { r.fundSize = 3e8; r.uncalled = 2e8; delete r.fundEndM; r.fundM = x.month - 16 - Math.floor(rand() * 16); r.fundDeployed = Math.round(r.fundSize * rand() * 0.06); }
+      if (rand() < 0.2) r.rangPlayerM = x.month - 3;
+      if (rand() < 0.3) r.cash = rand() < 0.5 ? 2e5 : 6e8;
+    }
+    const k = rand();
+    if (k < 0.55 && own.length >= 2) {
+      const bbls = own.slice(0, 2 + Math.floor(rand() * 6));
+      const ask = Math.round(bbls.length * 5e6 * (0.3 + rand() * 1.5));
+      const f = firms[Math.floor(rand() * firms.length)];
+      const bids = rand() < 0.5 && f ? [{ name: f.name, firmId: f.id, price: Math.round(ask * 0.9), expiresM: x.month + (rand() < 0.5 ? 1 : -1), limit: 1.08 }] : [];
+      x.portfolioSale = { bbls, ask, listedM: x.month - Math.floor(rand() * 12), sumOfParts: ask, bids, ...(rand() < 0.3 ? { unsolicited: true } : {}) };
+      if (rand() < 0.2) for (const b of bbls.slice(1)) delete x.holdings[b];
+    } else delete x.portfolioSale;
+    if (rand() < 0.15) x.noUnsolicited = true;
   },
   // lots on their review month (traded two to five years ago), traded a year ago, the city's, firms'; a belief over
   // the market; land funds that bank and do not build, stressed, short of cash and flush

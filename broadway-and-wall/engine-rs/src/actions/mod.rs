@@ -15,8 +15,10 @@ use serde_json::Value;
 pub mod assembly;
 pub mod attention;
 pub mod buy;
+pub mod buybox;
 pub mod buying;
 pub mod city;
+pub mod comps;
 pub mod credit;
 pub mod debt;
 pub mod debtreads;
@@ -114,8 +116,10 @@ type Run = fn(&str, &mut GameState, &[Value]) -> Option<Outcome>;
 const RUNS: &[Run] = &[
     assembly::run,
     buy::run,
+    buybox::run,
     buying::run,
     city::run,
+    comps::run,
     credit::run,
     debt::run,
     debtreads::run,

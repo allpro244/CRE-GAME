@@ -30,8 +30,10 @@ const CASES = Number(arg("--cases", 0));
 const MODULES = [
   "assembly",
   "buy",
+  "buybox",
   "buying",
   "city",
+  "comps",
   "credit",
   "debt",
   "debtreads",

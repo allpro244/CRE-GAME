@@ -254,7 +254,7 @@ func _on_ground(p: Vector2) -> bool:
 
 const KIT_PARTS := ["bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
-	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover", "tyre", "pallet", "shopcart", "rubble", "plazaplanter", "granitebench", "sculpt_cube", "sculpt_arc", "weeds_low", "weeds_tall", "mattress", "tyrepile", "slab"]
+	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover", "tyre", "pallet", "shopcart", "rubble", "plazaplanter", "granitebench", "sculpt_cube", "sculpt_arc", "weeds_low", "weeds_tall", "grassmat", "mattress", "tyrepile", "slab"]
 
 
 func build_ground(world) -> void:
@@ -2112,7 +2112,7 @@ func _commit(kit: Dictionary) -> void:
 func _batch(kind: String, xs: Array) -> Array:
 	var out := []
 	var life_car: bool = kind in LIFE_CARS
-	var colored: bool = kind == "boat" or kind in TREES or kind.begins_with("weeds")
+	var colored: bool = kind == "boat" or kind in TREES or kind.begins_with("weeds") or kind == "grassmat"
 	var c := Vector3.ZERO
 	for x in xs: c += x[0].origin
 	c /= max(1, xs.size())
@@ -2599,34 +2599,41 @@ func _vacant_items(bbl: String, paths: Array) -> Array:
 		var kind := "weeds_tall" if h < 0.55 else "weeds_low"
 		var col := Color(0.15 + 0.14 * h, 0.27 + 0.1 * hsh(p.y, p.x, 128), 0.06 + 0.05 * h)
 		items.append([kind, Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3.ONE * s), g3(p.x, p.y, z)), col])
-	# weeds thick along the fence and the back lines, where no one treads
+	# weeds in patches: along the fence and the back lines in runs with gaps, and across the
+	# lot in irregular clumps of overlapping tufts on a mat of short grass, bare dirt between
+	# (each patch a blob whose radius wanders with the angle; tufts jittered inside it)
+	var patch := func(c: Vector2, rad: float, seed_: float) -> void:
+		var mats := int(clampf(rad * rad / 1.6, 1.0, 6.0))
+		for m in mats:
+			var an := hsh(c.x + m, seed_, 144) * TAU
+			var q := c + Vector2(cos(an), sin(an)) * rad * 0.55 * sqrt(hsh(c.y, seed_ + m, 145))
+			if Geometry2D.is_point_in_polygon(q, lot):
+				items.append(["grassmat", Transform3D(Basis(Vector3.UP, an).scaled(Vector3(1.0 + 0.5 * hsh(q.x, q.y, 146), 1.0, 1.0 + 0.5 * hsh(q.y, q.x, 147))), g3(q.x, q.y, z)), Color(0.2 + 0.08 * hsh(q.x, q.y, 148), 0.3, 0.09)])
+		var count := int(rad * rad * 1.6)
+		for j in count:
+			var an := hsh(c.x + j * 0.37, c.y + seed_, 149) * TAU
+			# the blob's edge wanders: 0.6-1.0 of the radius by the angle
+			var edge := rad * (0.6 + 0.4 * (0.5 + 0.5 * sin(an * 3.0 + seed_) * cos(an * 2.0 + seed_ * 1.7)))
+			var p := c + Vector2(cos(an), sin(an)) * edge * sqrt(hsh(c.y + j * 0.53, c.x, 150))
+			if Geometry2D.is_point_in_polygon(p, lot) and not on_path.call(p):
+				tuft.call(p, 0.55 + 0.7 * hsh(p.x, p.y, 151))
 	for i in n:
 		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
 		var L := a.distance_to(b)
-		if L < 2.0:
+		if L < 3.0:
 			continue
 		var t := (b - a) / L
 		var inn := Vector2(-t.y, t.x)
-		# in runs and gaps, two or three deep, never in a row
-		var s := 0.5
-		while s < L - 0.5:
-			var run := hsh(a.x + floorf(s / 4.0), a.y, 142) < 0.7
-			if run:
-				for r in 2:
-					var p: Vector2 = a + t * (s + 0.8 * hsh(a.x + s, a.y + r, 129)) + inn * (0.4 + 1.8 * hsh(a.y + r, a.x + s, 130))
-					if Geometry2D.is_point_in_polygon(p, lot):
-						tuft.call(p, 0.6 + 0.7 * hsh(p.x, p.y, 131))
-			s += 0.55 + 0.6 * hsh(a.y - s, a.x, 143)
-	# and in clumps across the lot, sparse where people cut across
-	for k in 5:
+		var s := 1.0 + 3.0 * hsh(a.x, b.y, 152)
+		while s < L - 1.0:
+			var rad := 1.2 + 1.6 * hsh(a.x + s, a.y, 153)
+			patch.call(a + t * s + inn * (rad * 0.8 + 0.3), rad, s)
+			s += rad * 2.0 + 1.5 + 5.0 * hsh(a.y, a.x + s, 154)
+	var area := absf(W._area(lot))
+	for k in int(clampf(area / 160.0, 2.0, 9.0)):
 		var c := Vector2(lerpf(lo.x, hi.x, hsh(lo.x + k, hi.y, 132)), lerpf(lo.y, hi.y, hsh(hi.x, lo.y + k, 133)))
-		if not Geometry2D.is_point_in_polygon(c, lot) or on_footway(c):
-			continue
-		for j in 12:
-			var an := hsh(c.x + j, c.y, 134) * TAU
-			var p := c + Vector2(cos(an), sin(an)) * 2.6 * sqrt(hsh(c.y, c.x + j, 135))
-			if Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and (not on_path.call(p) or hsh(p.x, p.y, 136) < 0.15):
-				tuft.call(p, 0.6 + 0.6 * hsh(p.x, p.y, 137))
+		if Geometry2D.is_point_in_polygon(c, lot) and not on_footway(c):
+			patch.call(c, 1.5 + 2.5 * hsh(c.x, c.y, 155), float(k) * 7.1)
 	# saplings (ailanthus seeds itself in any lot) by the back fence
 	for i in n:
 		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
@@ -2651,7 +2658,8 @@ func _vacant_items(bbl: String, paths: Array) -> Array:
 		if on_footway((a + b) * 0.5 + Vector2(t.y, -t.x) * 1.2):
 			fence_sides.append([a, b])
 	var junk := ["mattress", "tyrepile", "shopcart", "pallet"]
-	for k in mini(fence_sides.size(), 1 + int(hsh(lo.y, hi.x, 108) < 0.5)):
+	fence_sides.sort_custom(func(x, y): return (x[0] as Vector2).distance_to(x[1]) > (y[0] as Vector2).distance_to(y[1]))
+	for k in mini(fence_sides.size(), 2):
 		var fs: Array = fence_sides[k]
 		var t: Vector2 = ((fs[1] as Vector2) - (fs[0] as Vector2)).normalized()
 		var p: Vector2 = (fs[0] as Vector2).lerp(fs[1], 0.2 + 0.6 * hsh(lo.x + k, hi.y, 109)) + Vector2(-t.y, t.x) * (1.6 + 2.0 * hsh(hi.x, lo.y + k, 110))
@@ -2659,7 +2667,6 @@ func _vacant_items(bbl: String, paths: Array) -> Array:
 			var kind: String = junk[int(hsh(p.x, p.y, 111) * junk.size()) % junk.size()]
 			items.append([kind, Transform3D(Basis(Vector3.UP, _yaw_of(t) + (hsh(p.y, p.x, 112) - 0.5) * 0.8), g3(p.x, p.y, z)), Color.WHITE])
 	# the old building's slab, broken up, in the larger lots
-	var area := absf(W._area(lot))
 	if area > 400.0 and hsh(hi.x, hi.y, 141) < 0.6:
 		var c: Vector2 = W._centroid(lot)
 		var e0: Vector2 = lot[0]; var e1: Vector2 = lot[1]

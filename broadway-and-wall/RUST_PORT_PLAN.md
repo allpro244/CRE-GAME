@@ -1407,6 +1407,39 @@ the month much. So:
   - TRAP: TypeScript's `capitalOf` reads the mind's capital before the firm's own word. mind.rs `source_of`
     reads them the other way round, so `capital_of` is its own function.
 
+- **The player's negotiations a month on** (step `tickTalks`; `engine-rs/src/month/talks.rs`,
+  `sellerread.rs`). It ports these from acquire.ts:
+  - `tickTalks` and its parts: `tickOne`, `ensureNegs` (a talk from an old save becomes a negotiation),
+    `mirrorTalk`, `pruneNegs`;
+  - the money side: `forfeitDeposit` (a contract that falls due unfunded pays the firm or holder its
+    deposit), `payHolder`, `notePsa`;
+  - small helpers: `sellerParty`, `Cap`, `fmtM`.
+
+  For the old-save path it also ports plans.ts `sellerReadOf` and `ownReadOf`, the seller's own read
+  (ownerDisclosure on the conveyed deed; the no-reference-price read off the stabilised income at the
+  party's cap read). negotiation.rs gives `neg_id`.
+  - The PREP covers:
+    - contracts due and not due, with deposits that go to a firm, a holder, an off-market holder or
+      nobody, the listing relisted or still live;
+    - talks that are live, ending or extended;
+    - talks whose listing is gone, with and without a negotiation;
+    - talks from an old save, with the read stamped or unstamped, no ask, nothing disclosed, a land
+      listing, a receiver's or a nameless holder's listing;
+    - an approach on an owner's open clock;
+    - negotiations walked from and kept, closed, or a firm's;
+    - a month that empties the talks and the negotiations.
+  - Temporary counters reached every branch except `mirrorTalk` onto a talk that does not exist, which
+    tickTalks never calls. 140 replays match (two seeds, six months, fuzz 9).
+  - TRAP: JSON writes an owner's open-ended clock (`T = Infinity`) as null. The TypeScript month holds
+    Infinity (save.ts `migrateNegs` restores it on load), so the Rust step restores it before it reads.
+    The replay calls `migrateNegs` before the TypeScript step to match.
+  - TRAP: talkOn's branch that resumes an old line (`old`) is not reached from ensureNegs, which only
+    runs where no negotiation exists, so it is not ported.
+  - The harness entries of the corporate month are appended at the end of ALL (`ALL.x = ...`). Inserted
+    in the middle, they moved CI's shard split and the shared PREP random stream, and that exposed a
+    `rivalStress` mismatch that was already there (a stressed firm's refinance picks another lender;
+    reported).
+
 #### Item 5: development and the city (map, 2026-12-14)
 
 What the month runs of development and the city, in sim.ts's order, still in TypeScript:

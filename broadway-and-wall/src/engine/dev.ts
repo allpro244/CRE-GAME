@@ -5,8 +5,8 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, opexPsf, plantSave, PART_END, partNew, partsMean, partDueM, type PartId, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, siteGroundMult, tradeAreaDemand } from "./value";
-import type { ParcelTable, ParcelRecord } from "@/data/types";
+import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, opexPsf, plantSave, PART_END, PART_IDS, partSpec, specOfGrades, partNew, partsMean, partDueM, type PartId, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, siteGroundMult, tradeAreaDemand } from "./value";
+import type { ParcelTable, ParcelRecord, BuildGrades } from "@/data/types";
 import { rentMultOf } from "./regime";
 import type { BtsCommitment, Builder, BuildingDesign, BuildingParts, BuiltClass, Contract, Holding, DevUse, Development, Econ, GameState, JobSaid, MerchantBook, Rival, UseMix } from "./types";
 import { yourProForma, usesOf, type YourStudy } from "./yourStudy";
@@ -119,6 +119,7 @@ import {
   maxCoverageFor,
   wreckCost,
   marketConstructionQuote,
+  specCostMult,
 } from "./proforma";
 import type { ConstructionQuote, LtcSizedBy } from "./proforma";
 import { money } from "./money";
@@ -744,6 +745,8 @@ export interface DevPlan {
   taxAbate?: { pct: number; years: number } | null;
   /** 0..1, 0.5 = market standard. What you chose to build to. */
   spec: number;
+  /** built part by part (phase 5): the grades `spec` is the mean of */
+  grades?: BuildGrades;
   bts?: BtsCommitment;
   btsShare?: number;
   lenderNote?: string;
@@ -1087,6 +1090,8 @@ export function planDevelopment(
     product?: ProductKey;
     /** Months from the decision to the start on site: the study reads to delivery (proforma.ts `leadM`). */
     leadM?: number;
+    /** Built part by part (BUILDING_QUALITY_PLAN.md phase 5): the grades; `spec` is then their cost-weighted mean. */
+    grades?: BuildGrades;
   },
   lender?: string,
   spec = 0.5,
@@ -1115,6 +1120,7 @@ export function planDevelopment(
   //
   // ltcWanted was already defended against this below. It was never the only
   // way in — the caller supplies floors, coverage and spec too.
+  if (custom?.grades) spec = specOfGrades(custom.grades);
   if (!Number.isFinite(floors) || !Number.isFinite(coverage) || !Number.isFinite(spec)) return null;
   const farMax = farMaxFor(rec);
 
@@ -1144,7 +1150,7 @@ export function planDevelopment(
   // planning: the player's desk, a firm, the street.
   const customC = { ...(custom ?? {}), costMult: custom?.costMult ?? projectCostMult(s, bbl, use, rec.siteAt?.ground ?? siteGroundMult(parcels, bbl)), product: productIn, bidOf: (gsf: number) => tenderQuote(s, bbl, gsf) };
   const pf = developmentProForma(rec, s.econ, {
-    use, floors, coverage, contract, spec, custom: customC, ltcWanted, leadM: custom?.leadM,
+    use, floors, coverage, contract, spec, ...(custom?.grades ? { grades: custom.grades } : {}), custom: customC, ltcWanted, leadM: custom?.leadM,
     quote: (mix, preReserve) => {
       // a firm pricing a scheme for itself borrows on the market's terms, not on the player's standing with the desks
       if (lender === MARKET_QUOTE) return marketConstructionQuote(s.econ, mix, preReserve);
@@ -1232,7 +1238,7 @@ export function planDevelopment(
     // `exitCap` on the plan is the tax-loaded exit yield the hurdle uses —
     // the same capitalisation `assetValue` applies — so reuse / residual
     // readers that call developmentHurdle(yoc, plan.exitCap) stay consistent.
-    months, yieldOnCost, yieldOnCostExLand, exitCap: exitYieldPct, requiredYield, hurdleRatio, spec: clamp01(spec), bts, btsShare, lenderNote,
+    months, yieldOnCost, yieldOnCostExLand, exitCap: exitYieldPct, requiredYield, hurdleRatio, spec: clamp01(spec), ...(custom?.grades ? { grades: custom.grades } : {}), bts, btsShare, lenderNote,
     rentable: pf.rentable,
     ...(pf.product ? { product: pf.product } : {}),
     upkeep: schemeUpkeep(s.econ, pf.asBuilt, stabNoi, s.month),
@@ -2597,6 +2603,7 @@ function startDevelopmentUncapped(
   next.developments[bbl] = {
     landMark: Math.round(ownedHoldingValue(s, parcels, s.holdings[bbl])),
     spec: plan.spec,
+    ...(plan.grades ? { grades: plan.grades } : {}),
     bbl, use, mix: plan.mix, sf: plan.sf, floors: plan.floors,
     coverage: plan.coverage,
     costTotal: plan.costTotal, hardCost: plan.hardCost, contract,
@@ -3331,10 +3338,22 @@ function deliver(s: GameState, parcels: ParcelTable, d: Development, rec: { addr
   // bones' year on purpose (see condCeiling — no capital makes 1930 new).
   const bones = d.mode === "reuse" ? (built ?? { yearBuilt: START_YEAR }) : (s.built[d.bbl] as { yearBuilt: number });
   s.built[d.bbl].buildSpec = d.spec ?? 0.5;
+  // BUILT PART BY PART (phase 5): a mixed spec is saved by part, and the
+  // record reads as their cost-weighted mean (value.ts specOfGrades).
+  if (d.grades) (s.gradesOf ??= {})[d.bbl] = { ...d.grades };
+  else if (s.gradesOf?.[d.bbl]) delete s.gradesOf[d.bbl];
   // Where it opens is the bones' call too — see openingCondIdx: a value box
-  // is new and ordinary, not new and good.
-  h.condIdx = Math.min(condCeiling({ yearBuilt: bones.yearBuilt, buildSpec: d.spec ?? 0.5 }, s.month), openingCondIdx(d.spec ?? 0.5));
-  h.parts = { roof: h.condIdx, facade: h.condIdx, mech: h.condIdx, lobby: h.condIdx };   // a new building: four new parts
+  // is new and ordinary, not new and good. Each part opens at its own grade.
+  const asBuilt = { yearBuilt: bones.yearBuilt, buildSpec: d.spec ?? 0.5, ...(d.grades ? { grades: d.grades } : {}) };
+  const ceilNew = condCeiling(asBuilt, s.month);
+  if (d.grades) {
+    h.parts = { roof: 0, facade: 0, mech: 0, lobby: 0 };
+    for (const k of PART_IDS) h.parts[k] = Math.min(ceilNew, openingCondIdx(partSpec(asBuilt, k)));
+    h.condIdx = partsMean(h.parts);
+  } else {
+    h.condIdx = Math.min(ceilNew, openingCondIdx(d.spec ?? 0.5));
+    h.parts = { roof: h.condIdx, facade: h.condIdx, mech: h.condIdx, lobby: h.condIdx };   // a new building: four new parts
+  }
   h.service = s.opsPolicy?.service ?? 0;
   h.stance = s.opsPolicy?.stance ?? 0;
   h.plan = s.opsPolicy?.plan ?? 1;
@@ -3650,8 +3669,9 @@ export function programOfPart(k: PartId): CapProgram { return PROGRAMS.find((p) 
 export function programArea(rec: { bldgArea: number; floors?: number }, p: Pick<CapProgram, "part">): number {
   return p.part === "roof" ? rec.bldgArea / Math.max(1, rec.floors ?? 1) : rec.bldgArea;
 }
-export function programCost(rec: { bldgArea: number; floors?: number }, s: GameState, p: CapProgram): number {
-  return Math.round(programArea(rec, p) * p.costPsf * s.econ.costIdx);
+/** A job at the grade of the part it replaces (PR 12): its $/sf times that grade's cost multiplier (proforma.ts specCostMult; Standard is 1). */
+export function programCost(rec: { bldgArea: number; floors?: number; buildSpec?: number; grades?: BuildGrades }, s: GameState, p: CapProgram): number {
+  return Math.round(programArea(rec, p) * p.costPsf * specCostMult(partSpec(rec, p.part)) * s.econ.costIdx);
 }
 
 /**
@@ -3668,7 +3688,7 @@ export function programCost(rec: { bldgArea: number; floors?: number }, s: GameS
  * surveys: $5-40/sf). A part above the standard floor owes nothing.
  */
 export const CATCHUP_TO = 0.52;
-export function catchUpCapex(rec: { bldgArea: number; floors?: number; yearBuilt: number; buildSpec?: number }, condIdx: number, costIdx: number, month: number, parts?: BuildingParts): number {
+export function catchUpCapex(rec: { bldgArea: number; floors?: number; yearBuilt: number; buildSpec?: number; grades?: BuildGrades }, condIdx: number, costIdx: number, month: number, parts?: BuildingParts): number {
   const to = Math.min(CATCHUP_TO, condCeiling(rec, month));
   // PART BY PART (BUILDING_QUALITY_PLAN.md PR 4, PR 8): a buyer's engineer
   // prices each system below standard on its own, at what replacing it costs
@@ -3681,8 +3701,10 @@ export function catchUpCapex(rec: { bldgArea: number; floors?: number; yearBuilt
   let cost = 0;
   for (const p of PROGRAMS) {
     const short = to - (parts ? parts[p.part] : condIdx);
-    if (short > 0) cost += programArea(rec, p) * p.costPsf * costIdx * short / span;
+    if (short > 0) cost += programArea(rec, p) * p.costPsf * specCostMult(partSpec(rec, p.part)) * costIdx * short / span;
   }
+  // (the span is the building's: a buyer's engineer prices the shortfall to
+  // standard, not to each part's own new; the Rust mirror reads the same)
   return cost;
 }
 
@@ -3717,7 +3739,7 @@ const PART_NEW_EPS = 0.005;
 export function programEffect(s: GameState, rec: ParcelRecord, h: Holding, p: CapProgram): ProgramEffect {
   const parts = partsOf(h);
   const partFrom = parts[p.part];
-  const partTo = Math.max(partFrom, partNew(rec, s.month));
+  const partTo = Math.max(partFrom, partNew(rec, s.month, p.part));
   const dueM = partDueM(rec, p.part, partFrom, s.month);
   const state: ProgramEffect["state"] = h.program?.id === p.id ? "running" : dueM <= s.month ? "due" : "fresh";
   const from = h.condIdx ?? partsMean(parts);
@@ -3748,7 +3770,7 @@ function programRefusal(s: GameState, parcels: ParcelTable, bbl: string, h: Hold
   // A PART CAN BE REPLACED WHENEVER IT IS NOT NEW (BUILDING_QUALITY_PLAN.md
   // PR 8): when it falls due, or earlier when the market makes it pay. A
   // new part has nothing to give.
-  if (partsOf(h)[p.part] >= partNew(rec, s.month) - PART_NEW_EPS) return `The ${p.label.toLowerCase()} here is as good as new.`;
+  if (partsOf(h)[p.part] >= partNew(rec, s.month, p.part) - PART_NEW_EPS) return `The ${p.label.toLowerCase()} here is as good as new.`;
   // A facade, a plant replacement or a new lobby is capital spend on a
   // building you already own and intend to keep — the exact thing a corporate
   // revolver exists to bridge until the higher rents show up on the roll.
@@ -3791,7 +3813,7 @@ export function tickPrograms(s: GameState, parcels: ParcelTable) {
       // new construction. The other three are untouched.
       if (rec && p) {
         const parts = partsOf(h);
-        parts[p.part] = Math.max(parts[p.part], partNew(rec, s.month));
+        parts[p.part] = Math.max(parts[p.part], partNew(rec, s.month, p.part));
         h.parts = parts;
         h.condIdx = partsMean(parts);
         h.condition = condGrade(h.condIdx);

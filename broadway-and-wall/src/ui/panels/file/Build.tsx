@@ -37,7 +37,9 @@ import { CLASS_COLOR, CLASS_LABEL } from "@/data/types";
 import { maxFloorsFor, maxCoverageFor, MIN_COVERAGE, dominantOf, zoningEnvelope } from "@/engine/proforma";
 import { OUT_OF_TOWN } from "@/engine/contractors";
 import { takeoutHedgeCost, takeoutHedgeRequired, maxRetailShare, btsTermY, BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse, type DevPlan } from "@/engine/dev";
-import { BUILD_TIERS, buildTier, resolveRec } from "@/engine/value";
+import { BUILD_TIERS, buildTier, resolveRec, GRADE_KEYS, GRADE_SHARE, gradesAt, type GradeKey } from "@/engine/value";
+import { gradesCostMult, specCostMult } from "@/engine/proforma";
+import type { BuildGrades } from "@/data/types";
 import { committedTotal } from "@/engine/investors";
 import { heldByRaises } from "@/engine/raise";
 import { LookPicker, plainForm, STREETS, type LookPart } from "@/ui/next/LookPicker";
@@ -114,7 +116,7 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
   const fitted = d && !live && draft?.design && d.design !== draft.design ? d.design : null;
   useEffect(() => { if (fitted) useStore.getState().setDevDraft(bbl, { design: fitted }); }, [fitted, bbl]);
   if (!d) return null;
-  const pin = (patch: Draft): Draft => ({ use: d.use, floors: d.floors, cov: d.cov, spec: d.spec, ltcWant: d.ltcWant, design: d.design, product: d.product?.key, ...patch });
+  const pin = (patch: Draft): Draft => ({ use: d.use, floors: d.floors, cov: d.cov, spec: d.spec, ...(d.grades ? { grades: d.grades } : {}), ltcWant: d.ltcWant, design: d.design, product: d.product?.key, ...patch });
   // what a peek changed, as it was kept (a peek touches the design only)
   const back = peeked.current ?? {};
   return {
@@ -1109,7 +1111,7 @@ function figuresOf(d: DeskScheme): Figures | null {
       use: d.product ? d.product.short : devUseLabel(d.use),
       floors: `${d.floors} floor${d.floors === 1 ? "" : "s"}`,
       cov: `${Math.round(d.cov * 100)}% of the lot`,
-      quality: buildTier(d.spec).label,
+      quality: d.grades ? `Custom (reads as ${buildTier(d.spec).label})` : buildTier(d.spec).label,
       lender: p.commitment > 0 ? p.lender : "no loan",
       // (the share of the lender's limit you asked for: the loan it comes to moves with everything else)
       loan: d.ltcWant >= 0.999 ? "the lender's full loan" : d.ltcWant <= 0.001 ? "no loan" : `${Math.round(d.ltcWant * 100)}% of the lender's limit`,
@@ -1309,14 +1311,15 @@ function useKept<T>(make: () => T, deps: unknown[], trying: boolean): T {
 function QualityLever({ st }: { st: Studio }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const tier = buildTier(st.d.spec);
   const { d } = st;
+  const custom = !!d.grades;
+  const tier = buildTier(d.spec);
   // what each quality costs (the kept scheme's: a try-out does not ask)
   const rows = useKept(() => d.tiers, [d], st.trying || !d.tiers);
   // the cheque at each quality, on this height, use and loan (deskScheme, the desk's own)
   const needs = useKept(() => BUILD_TIERS.map((t) => {
-    if (t.spec === d.spec) return { key: t.key, need: d.need.whole, short: d.short };
-    const x = deskScheme(game, parcels, d.rec.bbl, { ...d.draft, use: d.use, floors: d.floors, cov: d.cov, spec: t.spec, ltcWant: d.ltcWant, bank: d.bank, contract: d.contract, product: d.product?.key }, false);
+    if (t.spec === d.spec && !custom) return { key: t.key, need: d.need.whole, short: d.short };
+    const x = deskScheme(game, parcels, d.rec.bbl, { ...d.draft, grades: undefined, use: d.use, floors: d.floors, cov: d.cov, spec: t.spec, ltcWant: d.ltcWant, bank: d.bank, contract: d.contract, product: d.product?.key }, false);
     return { key: t.key, need: x.need.whole, short: x.short };
   }), [game, parcels, d], st.trying);
   return (
@@ -1328,9 +1331,48 @@ function QualityLever({ st }: { st: Studio }) {
           : t.blurb;
         const m = needs.find((x) => x.key === t.key);
         const money = m ? (m.short > 0 ? `short ${usd(m.short)}` : `cheque ${usd(m.need)}`) : undefined;
-        return <Choice key={t.key} on={tier.key === t.key} now={false} label={t.label} blurb={blurb}
-          right={<><span className={m && m.short > 0 ? "pf-bad" : ""}>{money}</span></>} onPick={() => st.set({ spec: t.spec })} />;
+        return <Choice key={t.key} on={!custom && tier.key === t.key} now={false} label={t.label} blurb={blurb}
+          right={<><span className={m && m.short > 0 ? "pf-bad" : ""}>{money}</span></>} onPick={() => st.set({ spec: t.spec, grades: undefined })} />;
       })}
+      <Choice on={custom} now={false} label="Custom"
+        blurb={custom ? `each part to its own grade · reads as ${tier.label} (${Math.round(d.spec * 100)} of 100)${d.plan ? ` · costs ${usd(d.plan.basisTotal)}` : ""}` : "choose a grade for the bones and each part"}
+        onPick={() => { if (!custom) st.set({ grades: gradesAt(d.spec) }); }} />
+      {custom && d.grades && <GradePickers st={st} grades={d.grades} />}
+    </div>
+  );
+}
+
+/**
+ * FIVE GRADES (BUILDING_QUALITY_PLAN.md PR 13). Each row is a part, its four
+ * grades, and beside it what that part costs at the grade picked: its share
+ * of hard cost (GRADE_SHARE) at the grade's multiplier (specCostMult), on this
+ * scheme's hard cost. What the building then lets for and is worth is the
+ * scheme's own reading above (the cheque, the yield, the pro forma).
+ */
+function GradePickers({ st, grades }: { st: Studio; grades: BuildGrades }) {
+  const plan = st.d.plan;
+  // the hard cost of this scheme at Standard throughout, so each part reads in dollars
+  const base = plan ? plan.hardCost / gradesCostMult(grades) : 0;
+  const what: Record<GradeKey, string> = { bones: "Bones", roof: "Roof", facade: "Facade", mech: "Mechanicals", lobby: "Lobby" };
+  const hint: Record<GradeKey, string> = {
+    bones: "frame, floors, core: the ceiling the building ages under; never replaced",
+    roof: "how long the roof lasts", facade: "the skin: how long it lasts and how it reads",
+    mech: "plant, lifts, power: how long, and what it saves", lobby: "the first look; the shortest life",
+  };
+  return (
+    <div className="pf-grades">
+      {GRADE_KEYS.map((k) => (
+        <div key={k} className="pf-grade-row" title={hint[k]}>
+          <span className="pf-grade-k">{what[k]}</span>
+          <span className="seg" role="group" aria-label={`${what[k]} grade`}>
+            {BUILD_TIERS.map((t) => (
+              <button key={t.key} type="button" className={"btn btn-sm" + (grades[k] === t.spec ? " btn-on" : "")} aria-pressed={grades[k] === t.spec}
+                onClick={() => st.set({ grades: { ...grades, [k]: t.spec } })}>{t.label}</button>
+            ))}
+          </span>
+          <span className="pf-grade-v">{base > 0 ? usd(base * GRADE_SHARE[k] * specCostMult(grades[k])) : ""}</span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -1615,7 +1657,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
       <div className="pf-bench pf-build">
         {onSite && <AssembleHint bbl={bbl} game={game} parcels={parcels} onOpen={onSite} />}
         {L("use", "Use", st.fresh ? "pick one" : d.product ? d.product.short : devUseLabel(d.use), st.fresh ? <FirstUse st={st} /> : <UseLever st={st} />)}
-        {L("tier", "Quality", tier.label, <QualityLever st={st} />)}
+        {L("tier", "Quality", d.grades ? "Custom" : tier.label, <QualityLever st={st} />)}
         {L("study", "Market study", !plan ? "—" : missing.length ? `${missing.length} to fill in` : "yours, complete", <YourStudy d={d} st={st} game={game} parcels={parcels} bbl={bbl} />, missing.length ? "warn" : undefined)}
         {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% loan` : "all equity") : "—", <><Cheque d={d} /><LoanLever st={st} index={game.econ.gcs?.idx} /></>)}
         {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "raising" : game.holdings[bbl]?.btsOffer ? "listed" : "on spec", <><PartnersLever st={st} bbl={bbl} game={game} />{plan && <BuildSplit bbl={bbl} equity={plan.equity} />}</>)}

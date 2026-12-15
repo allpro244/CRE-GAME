@@ -1,7 +1,7 @@
 // Valuation: honest economics, legible causality. Value = NOI ÷ cap rate;
 // land = lot area × evolved land $/sf. Every number here is traceable from
 // the parcel record and the market state — no hidden multipliers.
-import type { ParcelRecord, ParcelTable } from "@/data/types";
+import type { ParcelRecord, ParcelTable, BuildGrades } from "@/data/types";
 import type { BuildingParts, Condition, Econ, GameState, Holding, Sector, Tenant } from "./types";
 import { memoCheck, sameData, serviceSpec, START_YEAR, fundDepositsHeld, BUILT_CLASSES, CAP_PLAN_RATE, coShareOn } from "./types";
 export { START_YEAR };
@@ -2676,11 +2676,11 @@ export function openingCondIdx(spec = 0.5): number {
 export type BuildingGrade = "Trophy" | "A" | "B" | "C";
 export interface BuildingScore { score: number; structure: number; condition: number; competitiveness: number; grade: BuildingGrade }
 export function buildingScore(
-  rec: { yearBuilt: number; buildSpec?: number; class?: string },
+  rec: { yearBuilt: number; buildSpec?: number; grades?: BuildGrades; class?: string },
   h: { condIdx?: number } | null | undefined,
   s: { month: number; stockVintage?: Partial<Record<BuiltClass, number>>; deedCond?: Record<string, { q: number; m: number }> },
 ): BuildingScore {
-  const spec = rec.buildSpec ?? 0.5;
+  const spec = bonesSpec(rec);
   const structure = 40 * Math.max(0, Math.min(1, spec));
   const idx = h?.condIdx ?? streetCondIdxAt(s, rec as ParcelRecord);
   const condition = 35 * Math.max(0, Math.min(1, (idx - 0.20) / 0.77));
@@ -2784,7 +2784,7 @@ export function scoreCard(rec: ParcelRecord, econ: Econ, use?: BuiltClass, condI
     const bs = buildingScore(rec, condIdx !== undefined ? { condIdx } : null, { month: ctx.month, stockVintage: ctx.vintage });
     building = {
       score: bs.score, grade: bs.grade,
-      bones: Math.round(100 * Math.max(0, Math.min(1, rec.buildSpec ?? 0.5))),
+      bones: Math.round(100 * Math.max(0, Math.min(1, bonesSpec(rec)))),
       condition: Math.round(condScore100(idx)),
       newness: Math.round(100 / (1 + Math.exp((age - stockAge) / 10))),
       built: rec.yearBuilt || year, stockYear: vintage !== undefined ? Math.round(vintage) : null,
@@ -2831,14 +2831,14 @@ export function scoreParts(rec: ParcelRecord, econ: Econ, use?: BuiltClass, cond
  * times per use; this is the same number without the three allocations.
  * [M: not a parameter — a memo cell; NaN is empty.]
  */
-const BSCORE = { yearBuilt: NaN as unknown, buildSpec: NaN as unknown, cls: NaN as unknown, condIdx: NaN as unknown, month: NaN as unknown, vintage: NaN as unknown, score: 0 };
+const BSCORE = { grades: undefined as unknown, yearBuilt: NaN as unknown, buildSpec: NaN as unknown, cls: NaN as unknown, condIdx: NaN as unknown, month: NaN as unknown, vintage: NaN as unknown, score: 0 };
 function buildingScoreOf(rec: ParcelRecord, condIdx: number | undefined, ctx: NonNullable<Econ["tierCtx"]>): number {
   const m = BSCORE;
   const vintage = ctx.vintage?.[(rec.class ?? "office") as BuiltClass];
-  if (Object.is(m.yearBuilt, rec.yearBuilt) && Object.is(m.buildSpec, rec.buildSpec) && Object.is(m.cls, rec.class)
+  if (m.grades === rec.grades && Object.is(m.yearBuilt, rec.yearBuilt) && Object.is(m.buildSpec, rec.buildSpec) && Object.is(m.cls, rec.class)
     && Object.is(m.condIdx, condIdx) && Object.is(m.month, ctx.month) && Object.is(m.vintage, vintage)) return m.score;
   const score = buildingScore(rec, condIdx !== undefined ? { condIdx } : null, { month: ctx.month, stockVintage: ctx.vintage }).score;
-  m.yearBuilt = rec.yearBuilt; m.buildSpec = rec.buildSpec; m.cls = rec.class;
+  m.grades = rec.grades; m.yearBuilt = rec.yearBuilt; m.buildSpec = rec.buildSpec; m.cls = rec.class;
   m.condIdx = condIdx; m.month = ctx.month; m.vintage = vintage; m.score = score;
   return score;
 }
@@ -2969,6 +2969,44 @@ export function capPlanBillMo(repl: number, wear: number, mult: number): number 
 /** Where each grade begins. Condition is a READING of condIdx, not a state. */
 export const COND_BANDS: [Condition, number][] = [["good", 0.78], ["standard", 0.52], ["worn", 0.34], ["obsolete", 0]];
 /**
+ * WHAT A BUILDING'S HARD COST BUYS, BY PART (BUILDING_QUALITY_PLAN.md phase
+ * 5): the bones (substructure, frame, floors, core, the site and general
+ * conditions with them), the roof, the facade (exterior enclosure), the
+ * mechanicals (conveying, plumbing, HVAC, fire, electrical) and the lobby and
+ * common-area interiors. UNIFORMAT II level-1 splits of RSMeans square-foot
+ * models for a mid-rise office run about 37 / 3 / 16 / 32 / 12 [S~]. They are
+ * the weights a building's one spec is read from when its parts were built to
+ * different grades (specOfGrades), and how its hard cost divides by part.
+ */
+export const GRADE_KEYS = ["bones", "roof", "facade", "mech", "lobby"] as const;
+export type GradeKey = (typeof GRADE_KEYS)[number];
+export const GRADE_SHARE: Record<GradeKey, number> = { bones: 0.37, roof: 0.03, facade: 0.16, mech: 0.32, lobby: 0.12 }; // [S~] UNIFORMAT II / RSMeans office model
+/** One spec for a building built part by part: the grades at their hard-cost shares. Five equal grades are that grade exactly. */
+export function specOfGrades(g: BuildGrades): number {
+  if (g.bones === g.roof && g.roof === g.facade && g.facade === g.mech && g.mech === g.lobby) return g.bones;
+  let a = 0;
+  for (const k of GRADE_KEYS) a += GRADE_SHARE[k] * g[k];
+  return a;
+}
+/** What the bones were built to: the structure nothing short of a rebuild replaces. */
+export function bonesSpec(rec: { buildSpec?: number; grades?: BuildGrades }): number { return rec.grades?.bones ?? rec.buildSpec ?? 0.5; }
+/** What a part was built (or last replaced) to. */
+export function partSpec(rec: { buildSpec?: number; grades?: BuildGrades }, k: PartId): number { return rec.grades?.[k] ?? rec.buildSpec ?? 0.5; }
+/** Five grades all at one spec. */
+export function gradesAt(spec: number): BuildGrades { return { bones: spec, roof: spec, facade: spec, mech: spec, lobby: spec }; }
+/**
+ * A PART'S SHARE OF THE MONTH'S WEAR at its own grade: the building's wear
+ * (condWear, at the building's spec) times the part's share, rescaled from
+ * the building's wear multiplier to the part's (specWearMult): a Value roof on
+ * a Premium building goes sooner than the rest. One grade throughout: exactly
+ * `wear × PART_WEAR[k]`.
+ */
+export function partWear(rec: { buildSpec?: number; grades?: BuildGrades }, k: PartId, wear: number): number {
+  const ps = partSpec(rec, k), bs = rec.buildSpec ?? 0.5;
+  return ps === bs ? wear * PART_WEAR[k] : wear * PART_WEAR[k] * specWearMult(ps) / specWearMult(bs);
+}
+
+/**
  * THE FOUR PARTS AND WHAT EACH WEIGHS IN CONDITION (BUILDING_QUALITY_PLAN.md
  * §4.2). Mechanicals carry the most because they are what the tenants in the
  * building live with every day (heat, cooling, lifts); the facade and the
@@ -3009,8 +3047,8 @@ export function partLifeM(k: PartId, spec?: number): number { return Math.round(
  */
 export const PART_END = 0.52;
 /** What a part is when it is new on this building today: where the building opens, under the ceiling its age leaves (condCeiling). A job lands its part here. [D] */
-export function partNew(rec: { yearBuilt: number; buildSpec?: number }, month: number): number {
-  return Math.min(condCeiling(rec, month), openingCondIdx(rec.buildSpec));
+export function partNew(rec: { yearBuilt: number; buildSpec?: number; grades?: BuildGrades }, month: number, k?: PartId): number {
+  return Math.min(condCeiling(rec, month), openingCondIdx(k ? partSpec(rec, k) : rec.buildSpec));
 }
 /**
  * A PART'S EFFECTIVE AGE, in months: where its condition sits between new
@@ -3021,13 +3059,13 @@ export function partNew(rec: { yearBuilt: number; buildSpec?: number }, month: n
  * neglected part is older than the calendar says, a well-kept one younger.
  */
 export function partEffAgeM(rec: ParcelRecord, k: PartId, idx: number, month: number): number {
-  const open = partNew(rec, month);
+  const open = partNew(rec, month, k);
   const span = open - PART_END;
-  return span > 0 ? Math.max(0, partLifeM(k, rec.buildSpec) * (open - idx) / span) : 0;
+  return span > 0 ? Math.max(0, partLifeM(k, partSpec(rec, k)) * (open - idx) / span) : 0;
 }
 /** The month a part falls due: now, plus what is left of its life (now or earlier when it is past it). */
 export function partDueM(rec: ParcelRecord, k: PartId, idx: number, month: number): number {
-  return Math.round(month + partLifeM(k, rec.buildSpec) - partEffAgeM(rec, k, idx, month));
+  return Math.round(month + partLifeM(k, partSpec(rec, k)) - partEffAgeM(rec, k, idx, month));
 }
 /**
  * ONE MONTH OF A PART'S WEAR UNDER MAINTAIN (BUILDING_QUALITY_PLAN.md §4.3):
@@ -3037,8 +3075,8 @@ export function partDueM(rec: ParcelRecord, k: PartId, idx: number, month: numbe
  * share, `wear × PART_WEAR[k]`. No new number: lives and wear are both above.
  */
 export function partMaintainedWear(rec: ParcelRecord, k: PartId, wear: number, month: number): number {
-  const rated = Math.max(0, partNew(rec, month) - PART_END) / partLifeM(k, rec.buildSpec);
-  return Math.min(wear * PART_WEAR[k], rated);
+  const rated = Math.max(0, partNew(rec, month, k) - PART_END) / partLifeM(k, partSpec(rec, k));
+  return Math.min(partWear(rec, k, wear), rated);
 }
 /**
  * A ROOF PAST ITS LIFE LEAKS (BUILDING_QUALITY_PLAN.md PR 7). Water through
@@ -3051,7 +3089,7 @@ export function roofLeaking(p: BuildingParts): boolean { return p.roof < PART_EN
 /** What a month of Maintain gives back to one part against the full wear: zero on Defer, and zero below a leaking roof. */
 export function partUpkeepBack(rec: ParcelRecord, k: PartId, wear: number, month: number, leaking: boolean): number {
   if (leaking && k !== "roof") return 0;
-  return wear * PART_WEAR[k] - partMaintainedWear(rec, k, wear, month);
+  return partWear(rec, k, wear) - partMaintainedWear(rec, k, wear, month);
 }
 /**
  * ONE MONTH OF THE PARTS, as the monthly tick runs it (leasing.ts) and as the
@@ -3062,7 +3100,7 @@ export function partUpkeepBack(rec: ParcelRecord, k: PartId, wear: number, month
 export function stepParts(rec: ParcelRecord, p: BuildingParts, wear: number, month: number, kept: boolean, ceil: number): void {
   const leaking = roofLeaking(p);
   for (const k of PART_IDS) {
-    p[k] -= wear * PART_WEAR[k];
+    p[k] -= partWear(rec, k, wear);
     if (kept) p[k] += partUpkeepBack(rec, k, wear, month, leaking);
     p[k] = Math.max(0.20, Math.min(ceil, p[k]));
   }
@@ -3094,10 +3132,9 @@ export function syncParts(h: Pick<Holding, "condIdx" | "parts">, ceil: number, r
   // a tired building's lobby is more tired than its facade — and their mean
   // is the building's condition. [D]
   if (!h.parts && rec && month !== undefined) {
-    const open = Math.min(ceil, openingCondIdx(rec.buildSpec));
-    const gone = Math.max(0, open - c);
+    const gone = Math.max(0, Math.min(ceil, openingCondIdx(rec.buildSpec)) - c);
     const p = {} as BuildingParts;
-    for (const k of PART_IDS) p[k] = Math.max(0.20, Math.min(ceil, open - gone * PART_WEAR[k]));
+    for (const k of PART_IDS) p[k] = Math.max(0.20, Math.min(ceil, Math.min(ceil, openingCondIdx(partSpec(rec, k))) - gone * PART_WEAR[k]));
     h.parts = p;
     const d = c - partsMean(p);
     if (d !== 0) for (const k of PART_IDS) p[k] = Math.max(0.20, Math.min(ceil, p[k] + d));
@@ -3134,7 +3171,7 @@ export function condGrade(condIdx: number): Condition {
  * arbitrage. It is also why ground-up development is worth doing: new bones
  * are the only bones that start at the top of the scale.
  */
-export function condCeiling(rec: { yearBuilt: number; buildSpec?: number }, month = 0): number {
+export function condCeiling(rec: { yearBuilt: number; buildSpec?: number; grades?: BuildGrades }, month = 0): number {
   const age = START_YEAR + Math.floor(month / 12) - rec.yearBuilt;
   // HOW WELL IT WAS BUILT IS PERMANENT, and this is the line that makes the
   // specification slider worth paying for. Anyone can renovate a building; what
@@ -3144,7 +3181,7 @@ export function condCeiling(rec: { yearBuilt: number; buildSpec?: number }, mont
   // higher ceiling forever; one built to a budget hits its ceiling in twenty
   // years and no amount of capital lifts it past. spec is 0..1 with 0.5 as
   // ordinary market standard.
-  const spec = rec.buildSpec ?? 0.5;
+  const spec = bonesSpec(rec);
   const lift = (spec - 0.5) * 0.14;                 // +/- 7 points of ceiling
   const wear = 0.0022 * (1 - (spec - 0.5) * 0.45);  // and it goes off more slowly
   return clamp(0.97 + lift - age * wear, 0.58, 0.995);
@@ -3900,10 +3937,13 @@ function resolveBase(s: GameState, rec: ParcelRecord): ParcelRecord | null {
   const zu = s.zoneUse?.[bbl];
   // WHAT IT WAS BUILT TO, from the save: a delivery stamps `built`, a gut
   // stamps `specOf`. Never from a write to the static parcel table.
-  const spec = s.specOf?.[bbl] ?? b?.buildSpec;
+  // A building with grades by part reads as their cost-weighted mean (phase 5).
+  const grades = s.gradesOf?.[bbl];
+  const spec = grades ? specOfGrades(grades) : s.specOf?.[bbl] ?? b?.buildSpec;
   if (!b && !adj && !dd && zx === 1 && !vr && !marked && !zu && spec === undefined) return rec;
   const out = { ...rec };
   if (spec !== undefined) out.buildSpec = spec;
+  if (grades) out.grades = grades;
   if (zu) out.zoneDist = zu;
   if (marked) {
     // A landmark's envelope is what is standing on it. The redevelopment
@@ -4581,10 +4621,10 @@ export const PLANT_SAVING = 0.18;
  * their life (PART_END). It was a flat 0.82 forever: a 1990 chiller still
  * saving in 2050. [D]
  */
-export function plantSave(rec: { buildSpec?: number }, h: Pick<Holding, "programsDone" | "parts" | "condIdx">): number {
+export function plantSave(rec: { buildSpec?: number; grades?: BuildGrades }, h: Pick<Holding, "programsDone" | "parts" | "condIdx">): number {
   if (h.programsDone?.systems === undefined) return 0;
   const q = h.parts?.mech ?? h.condIdx ?? 0.6;
-  const open = openingCondIdx(rec.buildSpec);
+  const open = openingCondIdx(partSpec(rec, "mech"));
   return open > PART_END ? Math.max(0, Math.min(1, (q - PART_END) / (open - PART_END))) : 0;
 }
 /** `save`: the share of PLANT_SAVING the building has (plantSave); `true` is all of it, `false` none. */

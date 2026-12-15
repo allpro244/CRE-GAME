@@ -1171,3 +1171,9 @@
 .pf-sched .pf-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .pf-sched-total td { border-top: 1px solid var(--line, #ccc); font-weight: 600; }
 .pf-sched-auto { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+
+/* custom quality: a grade per part (Build.tsx GradePickers) */
+.pf-grades { display: flex; flex-direction: column; gap: 4px; padding: 4px 2px 2px; }
+.pf-grade-row { display: grid; grid-template-columns: 92px auto 1fr; gap: 8px; align-items: center; }
+.pf-grade-k { font-size: 12px; }
+.pf-grade-v { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; opacity: .8; }

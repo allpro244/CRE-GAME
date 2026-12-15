@@ -1,6 +1,6 @@
 // The simulation state. Everything the game knows that isn't static parcel
 // data lives here, and it must stay JSON-serializable — saves are snapshots.
-import type { AssetClass } from "@/data/types";
+import type { AssetClass, BuildGrades } from "@/data/types";
 import type { Lender } from "./lenders";
 import type { LandlordAsk } from "./tenantMarket";
 
@@ -1133,6 +1133,8 @@ export interface DevDraft {
   ltcWant: number;
   bank: string;
   spec: number;
+  /** Custom quality (BUILDING_QUALITY_PLAN.md PR 13): a grade per part; `spec` is then their cost-weighted mean. Absent = one of the four presets. */
+  grades?: BuildGrades;
   split: { retail: number; office: number; multifamily: number };
   reuseTarget?: "multifamily" | "mixed";
   /**
@@ -1197,6 +1199,8 @@ export interface Development {
   takeout?: { kind: "cap"; strike: number; expiresM: number } | { kind: "fixed"; ratePct: number };
   /** what it is being built to, 0..1 with 0.5 as market standard */
   spec?: number;
+  /** what each part is being built to (BUILDING_QUALITY_PLAN.md phase 5); `spec` is then their cost-weighted mean */
+  grades?: BuildGrades;
   /** The tax abatement in force when ground broke (citygov.ts) — eligibility is fixed at commencement, as 421-a's was. */
   taxAbate?: { pct: number; years: number };
   /** the look the developer chose (see BuildingDesign); looks only */
@@ -4731,6 +4735,13 @@ export interface GameState {
    * of the state the sim worker hands back — the spec silently reset to 0.5.
    */
   specOf?: Record<string, number>;
+  /**
+   * WHAT EACH PART OF A BUILDING WAS BUILT OR REPLACED TO, by bbl
+   * (BUILDING_QUALITY_PLAN.md phase 5). Written by a delivery with a mixed
+   * spec and by a part replaced at another grade; read by resolveRec, which
+   * sets the record's buildSpec to the grades' cost-weighted mean.
+   */
+  gradesOf?: Record<string, BuildGrades>;
   /**
    * THE CITY'S STOCK BY VINTAGE — sf-weighted mean year built, per use.
    * Restamped each January by sim.ts (stampStockVintage) so the building

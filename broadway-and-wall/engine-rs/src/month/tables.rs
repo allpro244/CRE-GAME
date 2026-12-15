@@ -485,6 +485,7 @@ pub const COND_DECAY: &'static [(&'static str, f64)] = &[("office", 0.0029), ("r
 pub const COND_WEAR_REF: f64 = 0.0038;
 pub const CATCHUP_TO: f64 = 0.52;
 pub const PART_WEIGHT: &'static [(&'static str, f64)] = &[("roof", 0.15), ("facade", 0.25), ("mech", 0.35), ("lobby", 0.25)];
+pub const GRADE_SHARE: &'static [(&'static str, f64)] = &[("bones", 0.37), ("roof", 0.03), ("facade", 0.16), ("mech", 0.32), ("lobby", 0.12)];
 pub const PART_END: f64 = 0.52;
 pub const PLANT_SAVING: f64 = 0.18;
 pub const BUYOUT_PREMIUM: f64 = 1.25;

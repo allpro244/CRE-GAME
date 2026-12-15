@@ -362,7 +362,7 @@ fn label(plan: &str, s: &GameState, inp: &PlanInputs) -> String {
 fn has(m: &FirmMind, o: &PlanOpts, p: PlanKind) -> bool { m.r#box.plans.contains(&p) || (o.owner && p == PlanKind::Hold) }
 
 /// dev.ts programCost: a foot of building, or of roof for the roof.
-fn program_cost(rec: &ParcelRecord, s: &GameState, id: &str, cost_psf: f64) -> f64 { round(super::dealview::program_area(rec, id) * cost_psf * s.econ.costIdx.0) }
+fn program_cost(rec: &ParcelRecord, s: &GameState, id: &str, cost_psf: f64) -> f64 { round(super::dealview::program_area(rec, id) * cost_psf * super::dealview::spec_cost_mult(super::dealview::part_spec(rec, id)) * s.econ.costIdx.0) }
 
 /// repositionWork: (the grade reached, the spend, the months): every part replaced.
 pub fn reposition_work(s: &GameState, rec: &ParcelRecord, cond_idx: f64, _catch_up: f64) -> (f64, f64, f64) {

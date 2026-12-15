@@ -132,7 +132,8 @@ pub fn recoverable_service(service: Option<f64>) -> Option<f64> { Some(min(servi
 pub fn plant_save(rec: &ParcelRecord, h: &HoldView) -> f64 {
     if !h.systems_done { return 0.0; }
     let q = h.parts.map(|p| p[2]).or(h.cond_idx).unwrap_or(0.6);
-    let open = crate::land::value::opening_cond_idx(rec.buildSpec.map_or(0.5, |v| v.0));
+    // value.ts partSpec(rec, "mech"): the mechanicals' own grade where the building has grades
+    let open = crate::land::value::opening_cond_idx(rec.grades.as_ref().map_or(rec.buildSpec.map_or(0.5, |v| v.0), |g| g.mech.0));
     if open > T::PART_END { max(0.0, min(1.0, (q - T::PART_END) / (open - T::PART_END))) } else { 0.0 }
 }
 /// managedOpexPsf (`save`: the share of PLANT_SAVING, plant_save)

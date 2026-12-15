@@ -46,7 +46,7 @@ function vacancyTight(s: GameState, use?: BuiltClass): number {
 }
 const TIGHT_AT_NO_PACKAGE = 0.35, TIGHT_AT_FULL_PACKAGE = -0.3;
 import { managedRentPsfYr, useRentPsfYr, useOccupancy, resolveRec, opexPsf, locOpexMult, taxRate, recoveryOf,
-  condGrade, initialCondIdx, streetCondIdxAt, streetCondition, condCeiling, condWear, syncParts, partsMean, PART_IDS, PART_WEAR, partUpkeepBack, roofLeaking, plantSave, capPlanBillMo, CONDITION_RENT_MULT,
+  condGrade, initialCondIdx, streetCondIdxAt, streetCondition, condCeiling, condWear, syncParts, partsMean, PART_IDS, partWear, partUpkeepBack, roofLeaking, plantSave, capPlanBillMo, CONDITION_RENT_MULT,
   physicalOcc, rentableSf, useRentableSf, holdingValue, isLeasedFee, assetValue, registerRolloverReader, flatsMarkPsf, flatsRollPsf, faceGrossUp, abatedShare, BUYOUT_PREMIUM, openingCondIdx } from "./value";
 import { blendBy, commercialShare, dominantUse, mixOf, uses } from "./mix";
 import type { Recovery, Disclosure } from "./value";
@@ -1663,7 +1663,7 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
       // each part at its own rate (value.ts PART_WEAR): the lobby goes first, the facade last.
       // Read before the month's wear: a roof already past its life leaks this month.
       const leaking = roofLeaking(parts);
-      for (const k of PART_IDS) parts[k] -= wear * PART_WEAR[k];
+      for (const k of PART_IDS) parts[k] -= partWear(rec, k, wear);
 
       // UPKEEP (types.ts OPS_PLAN): the reserve, CAP_PLAN_RATE of value a year
       // scaled by wear. It is the first thing that goes when the money is short.

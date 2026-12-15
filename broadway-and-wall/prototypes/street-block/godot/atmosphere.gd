@@ -341,7 +341,8 @@ func _update() -> void:
 	# the open sky's share is kept small: a large sky term flattens lit and shaded faces
 	# into one colour. The rest is a neutral daylight fill plus the warm bounce.
 	var fill := Color(0.6, 0.62, 0.65).lerp(grey, dull)
-	env.ambient_light_color = fill.lerp(bounce, 0.5)
+	# at low sun the bounce is orange: keep less of it, so the shade stays blue-grey while lit faces glow
+	env.ambient_light_color = fill.lerp(bounce, lerpf(0.5, 0.3, low_sun))
 	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun
 	# measured: shade at street level must land ~35-45% of sunlit on screen (it was 20%)
 	env.ambient_light_energy = 2.0 * (1.0 + dull * 0.2)
@@ -361,11 +362,13 @@ func _update() -> void:
 	# depth haze: clear for the first ~1.2 km (the town reads crisp), then thickening to
 	# the horizon; a fair day's visibility (~30 km) sets how far it goes
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 1200.0 / sqrt(_haze)
-	env.fog_depth_end = 9000.0 / _haze
-	env.fog_depth_curve = 1.6
-	env.fog_density = clampf(0.55 * sqrt(_haze), 0.0, 1.0)
-	env.fog_aerial_perspective = 0.0
+	# aerial perspective: from ~600 m the air starts to show, and by 2-3 km buildings have
+	# faded well toward the horizon (fog blends to the sky's own colour behind them)
+	env.fog_depth_begin = 600.0 / sqrt(_haze)
+	env.fog_depth_end = 6000.0 / _haze
+	env.fog_depth_curve = 1.0
+	env.fog_density = clampf(0.7 * sqrt(_haze), 0.0, 1.0)
+	env.fog_aerial_perspective = 0.5
 	env.fog_sun_scatter = 0.35 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
 	env.fog_height = 25.0
 	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0
@@ -373,7 +376,7 @@ func _update() -> void:
 	# exposure and grading: rich and warm, never grey; golden hour richer still
 	env.tonemap_exposure = (1.0 + 0.25 * low_sun) * (1.0 + dull * 0.2)
 	var golden := 1.0 - smoothstep(10.0, 22.0, el)
-	_sat = 1.12 + golden * 0.08 - dull * 0.16 - winter * 0.05 + summer * 0.04
+	_sat = 1.12 + golden * 0.03 - dull * 0.16 - winter * 0.05 + summer * 0.04
 	env.adjustment_saturation = _sat
 	env.adjustment_contrast = 1.1 + golden * 0.04 - dull * 0.06
 	env.adjustment_brightness = 1.0
@@ -450,7 +453,7 @@ func _grade(gold: float, dull: float) -> void:
 	if k == _grade_key:
 		return
 	_grade_key = k
-	var warm := (0.04 + 0.05 * k.x) * (1.0 - k.y * 0.7)
+	var warm := (0.04 + 0.015 * k.x) * (1.0 - k.y * 0.7)
 	var cool := 0.02 * (1.0 - k.y * 0.5)
 	var g := Gradient.new()
 	g.set_color(0, Color(0.0, 0.0, cool * 0.5))

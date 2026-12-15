@@ -384,8 +384,10 @@ func _one_shot(out: String) -> void:
 	_hero_shot()
 	for i in frames:
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png(out)
-	print("SHOT saved ", out)
+	var img := get_viewport().get_texture().get_image()
+	if img:   # headless runs (--trace) have no picture
+		img.save_png(out)
+		print("SHOT saved ", out)
 	get_tree().quit()
 
 
@@ -413,11 +415,6 @@ func _hero_shot() -> void:
 					hero.simulate(float(sv[0]), keys, yaw)
 			"--pose":
 				hero.frozen = true
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--cam=f"):   # after a run, look from behind wherever the hero went
-			var v := a.split("=")[1].split(",")
-			yaw = hero.facing + deg_to_rad(float(v[0].trim_prefix("f")))
-			walk_pitch = deg_to_rad(float(v[1])) if v.size() > 1 else walk_pitch
 				hero.pose(v[0], float(v[1]) if v.size() > 1 else 0.0)
 	hero.frozen = true
 	for a in OS.get_cmdline_user_args():

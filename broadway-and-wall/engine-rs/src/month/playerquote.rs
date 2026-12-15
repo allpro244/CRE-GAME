@@ -109,11 +109,12 @@ pub fn quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<
     let gcap = guarantor_cap(guarantor, p);
     let with_guarantor = |q: (f64, f64)| if q.0 > gcap { (round(gcap), q.1) } else { q };
     if let Some(hm) = hold_max_of(s, p) {
-        if by_ltv > hm { return with_guarantor(qt::size_rest(s, p, min(by_ltv, hm), worth, noi_yr, rate_pct, stab, klass, condition)); }
+        if by_ltv > hm { let q = qt::size_rest(s, p, min(by_ltv, hm), worth, noi_yr, rate_pct, stab, klass, condition); return with_guarantor((q.0, q.1)); }
     }
     if p.min_loan != 0.0 && by_ltv < qt::loan_min(s, p) { return (0.0, rate_pct); }
     if !qt::on_income(p) { return with_guarantor((max(0.0, round(by_ltv)), rate_pct)); }
-    let mut sized = qt::size_rest(s, p, by_ltv, worth, noi_yr, rate_pct, stab, klass, condition);
+    let sz = |by: f64, r: f64| { let q = qt::size_rest(s, p, by, worth, noi_yr, r, stab, klass, condition); (q.0, q.1) };
+    let mut sized = sz(by_ltv, rate_pct);
     let mut pass = 0;
     while pass < 2 && price > 0.0 {
         pass += 1;
@@ -121,10 +122,10 @@ pub fn quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<
         if !(at > 0.0) || at >= sheet - 0.005 { break; }
         let r = price_at(at);
         if (r - sized.1).abs() < 0.005 { break; }
-        let next = qt::size_rest(s, p, by_ltv, worth, noi_yr, r, stab, klass, condition);
+        let next = sz(by_ltv, r);
         let at_next = next.0 / price;
         let r_final = if at_next > at + 0.0005 { price_at(min(sheet, at_next)) } else { r };
-        sized = if r_final > r + 0.0005 { qt::size_rest(s, p, min(by_ltv, next.0), worth, noi_yr, r_final, stab, klass, condition) } else { next };
+        sized = if r_final > r + 0.0005 { sz(min(by_ltv, next.0), r_final) } else { next };
     }
     with_guarantor(sized)
 }

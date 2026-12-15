@@ -17,9 +17,9 @@ const SNAP := 1.0
 const STOP_BACK := 5.5          # the stop line, metres back from the junction's centre
 const GAP := 7.5                # bumper to bumper at a standstill, centre to centre
 const CYCLE := 26.0             # seconds for both phases of a light
-const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_bus", "car_truck", "car_bike"]
-const MODEL_W := [0.42, 0.2, 0.12, 0.11, 0.04, 0.07, 0.04]
-const MODEL_LEN := [4.6, 4.8, 4.8, 5.2, 12.0, 7.4, 1.8]
+const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_bus", "car_truck", "car_bike", "car_hatch"]
+const MODEL_W := [0.26, 0.2, 0.12, 0.1, 0.04, 0.07, 0.04, 0.17]
+const MODEL_LEN := [4.6, 4.75, 4.8, 5.3, 12.0, 7.4, 1.8, 4.05]
 const BUS := 4
 const BIKE := 6
 const DWELL := Vector2(10.0, 22.0)  # seconds a bus stands at a stop: boarding, by how many wait
@@ -27,6 +27,12 @@ const PAINTS := [
 	Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58), Color(0.3, 0.31, 0.33),
 	Color(0.08, 0.14, 0.3), Color(0.5, 0.06, 0.05), Color(0.75, 0.74, 0.7), Color(0.12, 0.2, 0.14),
 	Color(0.35, 0.25, 0.16), Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58)]
+# the fleet's colours as they are on the road (paint makers' global popularity surveys,
+# e.g. Axalta 2023: white ~25%, black ~22%, grey ~19%, silver ~8%, blue ~9%, red ~8%,
+# beige/brown ~4%, green ~2%, others ~3%) -- [colour, share]
+const FLEET := [[Color(0.9, 0.9, 0.88), 0.25], [Color(0.035, 0.035, 0.04), 0.22], [Color(0.32, 0.33, 0.35), 0.13], [Color(0.16, 0.165, 0.17), 0.06],
+	[Color(0.62, 0.63, 0.65), 0.08], [Color(0.08, 0.13, 0.3), 0.06], [Color(0.25, 0.38, 0.6), 0.03], [Color(0.45, 0.05, 0.04), 0.06],
+	[Color(0.62, 0.1, 0.06), 0.02], [Color(0.45, 0.38, 0.28), 0.04], [Color(0.1, 0.22, 0.14), 0.02], [Color(0.55, 0.42, 0.1), 0.03]]
 
 # the graph
 var node_pos := PackedVector2Array()
@@ -136,7 +142,7 @@ func build(P: Dictionary) -> void:
 		c_model[i] = m
 		c_slot[i] = counts[m]
 		counts[m] += 1
-		var col: Color = PAINTS[rng.randi() % PAINTS.size()]
+		var col: Color = fleet_paint(rng)
 		if MODELS[m] == "car_taxi":
 			col = Color(0.95, 0.72, 0.06)
 		elif MODELS[m] == "car_bus":
@@ -460,3 +466,11 @@ func _write() -> void:
 		if mmi[m] != null and bufs[m].size() > 0:
 			mmi[m].multimesh.buffer = bufs[m]
 			mmi[m].custom_aabb = AABB(Vector3(centre.x - radius - 40.0, -5.0, -centre.y - radius - 40.0), Vector3(2.0 * radius + 80.0, 30.0, 2.0 * radius + 80.0))
+
+static func fleet_paint(r: RandomNumberGenerator) -> Color:
+	var x := r.randf()
+	for f in FLEET:
+		x -= float(f[1])
+		if x <= 0.0:
+			return f[0]
+	return FLEET[0][0]

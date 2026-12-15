@@ -97,11 +97,14 @@ func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
 	sun = p_sun
 	env = p_env
 	# the shared globals: atmosphere.gd is their owner, but streets.gd and life.gd may run
-	# first, so add only what is not there yet
+	# first, so add only what is not there yet, and set the metas their guards read
+	# ("city_globals": wet, snow; "city_season_global": season)
 	var have := RenderingServer.global_shader_parameter_get_list()
 	for gname in ["city_wet", "city_snow", "city_season"]:
 		if not have.has(gname):
 			RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
+	Engine.set_meta("city_globals", true)
+	Engine.set_meta("city_season_global", true)
 	sky_mat = ShaderMaterial.new()
 	sky_mat.shader = load("res://sky.gdshader")
 	var sky := Sky.new()

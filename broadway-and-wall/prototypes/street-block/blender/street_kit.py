@@ -424,6 +424,27 @@ def drain():
     p.save("drain")
 
 
+def treepit():
+    """a street tree's pit, squared to the kerb (x along it): a granite edge 1.5 m, dark
+    mulch inside, a low iron guard of hoops on three bars"""
+    reset()
+    granite = mat("pitgranite", (0.42, 0.41, 0.4), 0.7)
+    mulch = mat("mulch", (0.05, 0.035, 0.025), 1.0)
+    iron = mat("guard", (0.02, 0.02, 0.02), 0.5, 0.6)
+    p = Part()
+    for x, y, sx, sy in ((0, 0.69, 1.5, 0.12), (0, -0.69, 1.5, 0.12), (0.69, 0, 0.12, 1.26), (-0.69, 0, 0.12, 1.26)):
+        p.box(granite, (x, y, 0.006), (sx, sy, 0.012))
+    p.box(mulch, (0, 0, 0.004), (1.26, 1.26, 0.008))
+    r = 0.66
+    for x, y, sx, sy in ((0, r, 2 * r, 0.025), (0, -r, 2 * r, 0.025), (r, 0, 0.025, 2 * r), (-r, 0, 0.025, 2 * r)):
+        p.box(iron, (x, y, 0.3), (sx, sy, 0.025))
+    for i in range(4):
+        for j in range(4):
+            if i in (0, 3) or j in (0, 3):
+                p.box(iron, (-r + i * 2 * r / 3, -r + j * 2 * r / 3, 0.15), (0.025, 0.025, 0.3))
+    p.save("treepit")
+
+
 def cone():
     reset()
     org = mat("coneorange", (0.95, 0.35, 0.05), 0.5)
@@ -549,5 +570,5 @@ def street_trees():
     # callery pear: a narrow upright oval, dense
     tree("tree_pear", 13, 1.9, 0.12, (0, 0, 4.4), (1.7, 1.7, 2.8), 100, 1.5, 3, "bark_brown", "leaves_pear")
 
-bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
+bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
 print("KIT done ->", OUT)

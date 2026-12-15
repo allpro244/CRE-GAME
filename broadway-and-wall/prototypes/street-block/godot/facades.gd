@@ -91,9 +91,9 @@ const FAMS := {
 	"shed": {"k": K_SHED, "tex": T_METAL, "ts": 3.0, "pal": ["a8a49a", "8f9497", "b5ad9b", "7d8a8c", "c2bba9", "6a7a70"], "trim": "9a9a96",
 		"bay": 4.2, "ww": 0.8, "wh": 0.25, "wc": 0.72, "px": 4.0, "py": 1.0, "lint": L_NONE, "fh": 4.5, "corn": "coping", "para": 0.4, "awn": 0.0},
 	# ---- post-war and after
-	"modern": {"k": K_PRECAST, "tex": T_CONCRETE, "ts": 4.0, "pal": ["c9c0b0", "b8b0a0", "d4ccbc", "a8a094"], "trim": "d0ccc4",
+	"modern": {"k": K_PRECAST, "tex": T_CONCRETE, "ts": 4.0, "pal": ["c9c0b0", "b8b0a0", "d4ccbc", "a8a094"], "trim": "d0ccc4", "acc": "5d6a74",
 		"ww": 0.84, "wh": 0.5, "wc": 0.56, "px": 3.0, "py": 1.0, "lint": L_NONE, "frame": "555b60", "corn": "coping", "para": 0.7, "rev": 0.2, "bay": 3.2},
-	"precast": {"k": K_PRECAST, "tex": T_CONCRETE, "ts": 4.0, "pal": ["d6d2c8", "c8c4ba", "e0dcd2", "bdb6aa"], "trim": "d6d2c8",
+	"precast": {"k": K_PRECAST, "tex": T_CONCRETE, "ts": 4.0, "pal": ["d6d2c8", "c8c4ba", "e0dcd2", "bdb6aa"], "trim": "d6d2c8", "acc": "7a6a58",
 		"ww": 0.5, "wh": 0.5, "px": 2.0, "py": 1.0, "lint": L_NONE, "frame": "4a4e52", "corn": "coping", "para": 0.6, "rev": 0.24, "bay": 3.0},
 	"midcentury": {"k": K_MIDC, "tex": T_CONCRETE, "ts": 4.0, "pal": ["e0ddd4", "d4d0c6", "c8c4b8"], "acc": "3a6a8a", "trim": "d8d4cc",
 		"ww": 0.82, "wh": 0.46, "wc": 0.6, "px": 3.0, "py": 1.0, "lint": L_NONE, "frame": "a8acae", "corn": "cap", "para": 0.5, "rev": 0.14, "bay": 3.0},

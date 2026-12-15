@@ -3022,6 +3022,22 @@ reproduce with `--roundtrip` (JSON only, no Rust):
   Every call site in engine-rs/src/month was checked against the TS file its function ports. The only mismatch is
   portfolios.rs `settle_reo_surplus`, fixed in #1334.
 
+### The insolvency clock and the facility's receiver (2026-12-15)
+
+- sim.ts `insolvencyMonth` and rivals.ts `conveyForeclosed` are month close's `engine-rs/src/month/insolvency.rs`
+  (#1288); `convey_foreclosed` and `Reo` are made reachable from facility.rs.
+- facility.ts `accelerate` past its grace (facility.rs; it used to panic): the receiver sells the pool deed by deed
+  (maturities.rs `foreclosure_sale`, the deed's closing, `convey_foreclosed`) until the balance and its 6% are
+  covered, releases the rest, pays a surplus, and books the shortfall to the guarantor or as the lender's loss
+  (spread over its credit-bid deeds' `reoLoss`).
+- Proof: rs-step `insolvencyMonth` (#1288's fuzz) and `tickFacility` (stories 5 and 6: accelerated 0-6 months
+  back, the pool far over or under the balance, a rich street, leased fees and files on the deeds). 8 months,
+  fuzz 24, both seeds: 900 replays identical. Counted in the TypeScript (then removed): every branch of the
+  receiver's sale (grace 8, bids 58, credit bids 560, released 237, surplus 4, recourse 5, lender's loss 6, reoLoss
+  110) and of conveyForeclosed (winner 49, another firm 4, nobody 15; REO 566, with share 6, none 13); the clock's
+  every branch except the line or the fund still able to pay after the shortfall draw (as #1288 found).
+  rs-shadow and rs-drive (3 months, two seeds, --split; and --levered) identical with `insolvencyMonth` in them.
+
 - TRAP: a stale copy in the off-market refusals (found porting submitBlindBid and counterOffMarket, 2026-12-15).
   When an owner ends the talks, actions.ts `shutDoorWithOwner` calls owners.ts `offend`, whose `hangUpWithHolder`
   writes a spread copy of every approach to the holder's deeds back into `s.approaches`. The caller then deletes
@@ -3389,10 +3405,18 @@ inheritance, prefunds, a firm name, the clocks, the options off, rival capital, 
 parcels. CI runs hamlet and city.
 
 Slices (each a PR): 1. the harness, normalizeSetup, generateFirmName, shortFirmName, stockFromParcels,
-restampOpeningHistory, the opening news (done); 2. initEcon; 3. initLenders + publishOpeningPrices (a new file,
+restampOpeningHistory, the opening news (done, #1372); 2. initEcon (open_game: the literal, the setup's flags, initEcon with
+the pre-history and the opening rents' q solve; the literal's banks are handed in until 3); 3. done (creation/lenders_open.rs); 3. initLenders + publishOpeningPrices (a new file,
 not lenders.rs); 4. initRivals; 5. ensureHolderLives; 6. the opening cap and land surveys; 7. reconcileDemand;
 8. settleOpeningRates + restrikeOpeningBooks; 9. inheritPortfolio; 10. the whole new_game in one call;
 11. firstListings; 12. restoreCuts, normalizeParcels, migrateHolderIds.
+
+TRAP (found in slice 2): **serde_json's `Map` sorts its keys** (the crate does not enable `preserve_order`). A
+state or a map built with `json!` and read typed comes out with every JsMap in alphabetical order, and a later step
+walking it (simulateHistory's draws over `Object.keys(econ.rentIdx)`) takes its draws in the wrong order. The
+values matched everywhere else, so only the rents moved. creation/ writes what it builds as JSON text in the
+engine's order (`econ::obj`) or sets typed fields; rs-newgame fails where Rust holds a map's keys sorted and
+TypeScript does not.
 
 Known limit: normalizeSetup's firm name is cut at 48 UTF-16 units; a cut through a surrogate pair leaves a lone
 surrogate in TypeScript, which a Rust String cannot hold (it becomes U+FFFD). The start page's input never sends one.

@@ -4,10 +4,8 @@
 //! covenant (`facilityMetrics`) and its cash cure, the sweep, and the maturity ladder: renewed
 //! by the desk that writes the whole balance (`facilityQuotes` with `poolQuality`,
 //! `renewalMarket`, `takeFacilityRoll`), retired from liquidity, or called and then accelerated.
-//! The receiver's grace months accrue at the default rate.
-//!
-//! Not ported: the receiver's sale itself (`accelerate` past its grace) needs propmarket.ts
-//! `foreclosureSale` and the deed-closing machinery; it stops with a named panic.
+//! The receiver's grace months accrue at the default rate; then the receiver sells the pool
+//! (`accelerate`: maturities.rs `foreclosure_sale`, the deed's closing, insolvency.rs `convey_foreclosed`).
 use crate::fmath::pow;
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::*;
@@ -237,15 +235,83 @@ pub fn facility_metrics(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelR
     (value, noi, if annual > 0.0 { Some(noi / annual) } else { None }, if value > 0.0 { Some(f.balance.0 / value) } else { None })
 }
 
-/// facility.ts accelerate: the receiver's grace months at the default rate (the sale is not ported)
-fn accelerate(s: &mut GameState) -> f64 {
+/// facility.ts accelerate: the receiver's grace months at the default rate, then the receiver's sale of the pool
+/// (each deed a foreclosure sale until the balance and the receiver's costs are covered, the rest released).
+fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> f64 {
     let q = s.month.0;
     let f = fac(s);
     if q - or(f.accelM, q) < 3.0 {
         f.balance = JsNum(round(f.balance.0 + (f.balance.0 * (f.ratePct.0 + 2.0)) / 100.0 / 12.0));
         return 0.0;
     }
-    panic!("tickFacility: the receiver's sale (accelerate) is not ported yet");
+    const RECEIVER_COST: f64 = 0.06;
+    let need = (f.balance.0 / (1.0 - RECEIVER_COST)).ceil();
+    let bbls = f.bbls.clone();
+    let mut gross = 0.0;
+    let (mut taken, mut released, mut reo): (usize, usize, Vec<(String, f64)>) = (0, 0, Vec::new());
+    for bbl in &bbls {
+        let Some(h) = s.holdings.get(bbl).cloned() else { continue };
+        let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { continue };
+        if gross >= need { released += 1; continue; }
+        let mark = cr::owned_holding_value(s, dv, p, snap, &h);
+        let (px, bid, winner) = super::maturities::Town::new(s, p).read(s, |lp, recs, lot_for| {
+            let lot = lot_for(&rec);
+            super::maturities::foreclosure_sale(s, lp, recs, &rec, bbl, mark, need - gross, lot.as_ref())
+        });
+        gross += px;
+        taken += 1;
+        {
+            let mut ex = Exit { bbl: bbl.clone(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: JsNum(px), basis: h.costBasis,
+                gain: JsNum(px - h.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None };
+            super::deedexit::settle_deed_payables_at_exit(s, dv, p, snap, bbl);
+            super::deedexit::close_deed_ledger(s, &mut ex);
+            s.exits.push(ex);
+        }
+        if s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { super::groundlease::transfer_off_book(s, bbl); }
+        let dep = super::deedexit::deposits_on(s.holdings.get(bbl).unwrap());
+        super::signing::move_deposit(s, bbl, -dep);
+        s.lastTradeM.get_or_insert_with(JsMap::new).set(bbl, s.month);
+        s.lois.retain(|l| l.bbl != *bbl);
+        super::deedexit::leave_deed_cond(s, bbl);
+        let cond = s.holdings.get(bbl).unwrap().condition.as_str();
+        s.holdings.remove(bbl);
+        if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }
+        super::playerexit::mark_sponsor(s, SponsorEventKind::Seized, &rec.address, 0.0);
+        let seller = super::privatecredit::firm_short(s);
+        let lender = s.facility.as_ref().unwrap().lender.clone();
+        let r = super::insolvency::Reo { lender, loan_basis: min(mark, px), reo_loss: 0.0, share: None };
+        super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, "a receiver", Some(cond), mark, Some(&r));
+        if !bid { reo.push((bbl.clone(), px)); }
+    }
+    let (balance, lender, recourse) = { let f = s.facility.as_ref().unwrap(); (f.balance.0, f.lender.clone(), f.recourse) };
+    let costs = round(gross * RECEIVER_COST);
+    let surplus = max(0.0, gross - costs - balance);
+    if surplus > 0.0 {
+        s.cash = JsNum(s.cash.0 + surplus);
+        super::fund::log_books(s, "sold", surplus);
+    }
+    let short = max(0.0, balance - max(0.0, gross - costs));
+    let text = format!("Receiver sale \u{b7} facility pool \u{b7} {taken} building{} for ${}M vs ${}M balance{}{}{}{}",
+        if taken == 1 { "" } else { "s" }, fx(gross / 1e6, 1), fx(balance / 1e6, 1),
+        if !reo.is_empty() { format!(" ({} taken by {lender}'s credit bid)", reo.len()) } else { String::new() },
+        if surplus > 0.0 { format!("; surplus to you {}.", money(surplus)) } else { "; no surplus.".into() },
+        if released > 0 { format!(" Lien satisfied: {released} building{} released to you.", if released == 1 { "" } else { "s" }) } else { String::new() },
+        if short > 0.0 { if recourse { format!(" Recourse: the {} deficiency is yours.", money(short)) } else { format!(" Non-recourse: the {} shortfall is {lender}'s loss.", money(short)) } } else { String::new() });
+    news(s, NewsItemKind::Warn, text);
+    s.facility = None;
+    if short > 0.0 && recourse {
+        s.cash = JsNum(s.cash.0 - short);
+        if (-short).is_finite() { super::fund::log_books(s, "borrowed", -short); }
+    } else if short > 0.0 {
+        rivaldebt::charge_lender_loss(s, &lender, short, Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: None, cls: LossClass::Income, how: Some("receiver sale".into()), why: None }));
+        let book = reo.iter().fold(0.0, |a, x| a + x.1);
+        for (b, px) in &reo {
+            if let Some(li) = s.listings.iter_mut().find(|l| l.bbl == *b && l.receiverFor.as_deref() == Some(lender.as_str())) {
+                if book > 0.0 { li.reoLoss = Some(JsNum(round(short * px / book))); }
+            }
+        }
+    }
+    0.0
 }
 
 /// facility.ts tickFacility: the cash the facility took this month
@@ -265,7 +331,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             news(s, NewsItemKind::Info, format!("{lender} withdrew the acceleration; payments are current. Cash sweep stays on until the covenant is cured."));
         }
     }
-    if s.facility.as_ref().unwrap().accelM.is_some() { return accelerate(s); }
+    if s.facility.as_ref().unwrap().accelM.is_some() { return accelerate(s, dv, p, snap); }
     let short = short_index_of(&s.econ);
     let ir = s.econ.indexRate.0;
     let (interest, principal_wanted, pmt) = {

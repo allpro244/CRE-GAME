@@ -919,7 +919,9 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 	var base := float(b["base"])
 	var top := float(b["height"])
 	var bbl := str(b["bbl"])
-	if floors < 10 or top - base < 12.0:
+	# a tall tower comes as stacked volumes ~10 m each: judge it on its whole height; the crown is
+	# cut from the top volume, and where a tier reaches below it the volume beneath hides that part
+	if floors < 10 or top < 30.0 or top - base < 3.0:
 		return {}
 	var si: Dictionary = style_info.get(fam, {})
 	if si.is_empty():
@@ -936,7 +938,7 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 		var n := 2 + int(r * 2.0) if kind == FAC.K_DECO else 1
 		var step: float = clamp(side * 0.09, 1.6, 3.2)
 		var cut := top - n * 2.0 * fh
-		if cut < base + 2.0 * fh:
+		if cut < top * 0.55:
 			return {}
 		var z := cut
 		var inset := 0.0
@@ -958,23 +960,25 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 		plan["cut"] = top - fh
 		plan["mansard"] = [ring, top - fh, fh * 1.4, min(2.2, side * 0.12)]
 		return plan
+	# every tower of 15+ floors: a set-back penthouse (two storeys over 25 floors) and its plant screen
+	if floors >= 15 and kind not in [FAC.K_CURTAIN, FAC.K_FINS, FAC.K_DIAGRID]:
+		var off := Geometry2D.offset_polygon(ring, -min(3.5, side * 0.15))
+		if off.is_empty() or _area(off[0]) < 80.0:
+			return {}
+		var pr := _ccw(off[0])
+		var ph := fh * (2.0 if floors >= 25 else 1.0)
+		tiers.append([pr, top - ph, top])
+		plan["cut"] = maxf(top - ph, base)
+		var off2 := Geometry2D.offset_polygon(pr, -2.0)
+		if not off2.is_empty():
+			plan["screen"] = [_ccw(off2[0]), top, top + (4.5 if floors >= 25 else 3.0)]
+		return plan
 	if kind in [FAC.K_PRECAST, FAC.K_GRID, FAC.K_BRUTAL, FAC.K_MIDC, FAC.K_RIBBON] and floors >= 6:
 		var off := Geometry2D.offset_polygon(ring, -min(2.5, side * 0.15))
 		if off.is_empty() or _area(off[0]) < 60.0:
 			return {}
 		plan["cut"] = top
 		plan["screen"] = [_ccw(off[0]), top, top + 3.2]
-		return plan
-	if floors >= 15 and kind not in [FAC.K_CURTAIN, FAC.K_FINS, FAC.K_DIAGRID]:
-		var off := Geometry2D.offset_polygon(ring, -min(3.5, side * 0.15))
-		if off.is_empty() or _area(off[0]) < 80.0:
-			return {}
-		var pr := _ccw(off[0])
-		tiers.append([pr, top - fh, top])
-		plan["cut"] = top - fh
-		var off2 := Geometry2D.offset_polygon(pr, -2.0)
-		if not off2.is_empty():
-			plan["screen"] = [_ccw(off2[0]), top, top + 3.0]
 		return plan
 	if kind in [FAC.K_CURTAIN, FAC.K_FINS, FAC.K_DIAGRID] and floors >= 14:
 		var off := Geometry2D.offset_polygon(ring, -min(3.0, side * 0.12))
@@ -1005,7 +1009,7 @@ func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int) -> void
 		var c := _centroid(last[0])
 		if Geometry2D.is_point_in_polygon(c, last[0]) and tint.g < 0.65:
 			var side := sqrt(_area(last[0]))
-			_spire(mb, c, last[2], clamp(side * 0.35, 3.0, 7.0), clamp(side * 1.1, 10.0, 24.0), metal, tc)
+			_spire(mb, c, last[2], clamp(side * 0.35, 3.0, 7.0), clamp(side * 1.1, 10.0, 24.0), metal, tc * 1.05)
 	if not cp["mansard"].is_empty():
 		var m: Array = cp["mansard"]
 		var col := _lin(["4a5058", "3e434a", "5f8f7e", "6b9a88"][int(tint.g * 4.0) % 4])   # slate, or copper gone green
@@ -1056,7 +1060,7 @@ func _spire(mb: MB, c: Vector2, z: float, r: float, h: float, metal: Color, ston
 	for k in rings.size() - 1:
 		var r0: float = rings[k][0]; var z0: float = rings[k][1]
 		var r1: float = rings[k + 1][0]; var z1: float = rings[k + 1][1]
-		var col := stone if k < 2 else metal
+		var col := metal if k >= rings.size() - 2 else (stone if k < 2 else stone * 0.93)   # stone or terra cotta, a metal tip
 		for i in seg:
 			var a0 := TAU * i / seg + PI / seg
 			var a1 := TAU * (i + 1) / seg + PI / seg
@@ -1654,6 +1658,7 @@ func _kit_materials() -> Dictionary:
 		"fan": _flat(Color(0.03, 0.03, 0.035), 0.7),
 		"roofing": _flat(Color(0.2, 0.2, 0.21), 0.9),
 		"pot": _flat(_lin("8a4a2c"), 0.8),
+		"slab": _std("concrete_wall_008", 2.0, Color(0.78, 0.78, 0.76)),   # balcony slabs: the slab's own concrete
 		"glass": _flat(Color(0.08, 0.1, 0.12), 0.08, 0.3),
 	}
 

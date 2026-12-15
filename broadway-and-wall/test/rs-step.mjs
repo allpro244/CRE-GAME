@@ -1996,6 +1996,21 @@ const PREP = {
       }
       if (rand() < 0.6) h.hist = [[m - 1, 0, 0, (rand() - 0.2) * 1e6]];
     }
+    // files that run their course: a year serviced on a covenant or arrears file, a balloon a year past maturity
+    // with its coupon covered and nobody servicing it, a notice window due with the cure out of reach but the
+    // coupon not, a fund holding the paper it bought (loan-to-own)
+    const funds = (x.lenders ?? []).filter((l) => l.kind === "fund").map((l) => l.name);
+    for (const w of Object.values(x.workouts ?? {})) {
+      const h = x.holdings[w.bbl], L = w.junior ? h?.mezz : h?.loan;
+      if (!L) continue;
+      const u = rand();
+      if (u < 0.15) { w.cause = rand() < 0.5 ? "covenant" : "arrears"; w.stage = "notice"; w.servicing = true; w.servicedMs = 11; L.maturityM = m + 24; L.sweep = true; }
+      else if (u < 0.3) { w.cause = "balloon"; w.stage = rand() < 0.5 ? "notice" : "forbearance"; delete w.servicing; L.maturityM = m - 12 - Math.floor(rand() * 6); L.extensions = rand() < 0.5 ? 1 : 0; }
+      else if (u < 0.45) { w.cause = rand() < 0.5 ? "covenant" : "balloon"; w.stage = "notice"; w.decideM = m; delete w.servicing; L.balance = 5e9; L.monthlyPmt = 1e3; L.maturityM = m + 24; L.sweep = true; w.startM = m - 6 * Math.floor(rand() * 3); }
+      else if (u < 0.55) { w.cause = "balloon"; w.stage = "foreclosure"; L.maturityM = m - 13; L.monthlyPmt = 1e3; L.balance = 5e9; L.extensions = rand() < 0.5 ? 1 : 0; }
+      if (rand() < 0.15 && funds.length) { w.lender = funds[Math.floor(rand() * funds.length)]; L.holder = w.lender; }
+    }
+    if (rand() < 0.4) x.cash = 2e7 + 3e7 * rand();
     if (rand() < 0.3) (x.workouts ??= {})["9999999999"] = { bbl: "9999999999", lender: "First Harbor Bank", startM: m, stage: "notice", cause: "arrears", cure: 1, decideM: m, asks: 0, missedMs: 0 };
     for (const l of x.lenders ?? []) { const u = rand(); if (u < 0.2) l.capital = l.book * 0.02; else if (u < 0.35) l.delinquent = 0.1; }
     for (const k of Object.keys(x.lenderRel ?? {})) if (rand() < 0.5) x.lenderRel[k] = Math.floor(rand() * 100);

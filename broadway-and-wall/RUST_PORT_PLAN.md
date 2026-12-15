@@ -1402,6 +1402,18 @@ the month much. So:
   `partnerShare`, `cipEquity`, `collateralAsIs`. The PREP builds deals in surplus and shortfall and one whose deed
   is gone, JV partners, the fund's and co-owned jobs, notes performing and not, a trust note, a receiver's claim,
   an auction deposit, brokers owed. Counted: every branch.
+- **The player's default files** (steps `tickWorkouts`, `reinstateFundedForeclosures`;
+  `engine-rs/src/month/playerworkout.rs`): workout.ts `tickWorkouts` (a matured note's file turned to a balloon
+  file, a covenant file closed once the loan performs, the funded auto-cure with `refreshCureAmount` and
+  `applyCurePayment`, an extension run out, servicing at the default rate for a year, the holdover year
+  `holdoverDecision` with `workoutMood`, the notice clock and its filing, a filing pulled back while the coupon
+  clears, `holdoverSpentOnFiling`) and `reinstateFundedForeclosures`. The PREP opens files of every cause, stage and
+  holder (a fund that bought the paper, a firm), senior and junior, serviced, past maturity, extended or not.
+  FINDING (TypeScript, kept, not fixed): in `tickWorkouts` the keep-alive above the notice clock moves `decideM`
+  past this month whenever the coupon is fundable, so the clock's own "coupon fundable, roll the window" branch
+  (and its six-monthly "still waiting" news) and the last-look `autoCureIfFunded` under it cannot be reached: the
+  same state already failed the first auto-cure. Counted at zero on the replays. Removing them is a TypeScript
+  change, in its own PR.
 
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its

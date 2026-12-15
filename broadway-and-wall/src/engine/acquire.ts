@@ -672,6 +672,8 @@ export function approachLastM(a: { q: number; askM?: number }): number {
  * of price, going hard after diligence (broker and M&A deal guides).]
  */
 export const DEPOSIT_PCT = 0.015;
+/** auction.ts exports a DEPOSIT_PCT of its own, so the engine bundle keeps neither: this one under a name of its own (tools/rs-tables.mjs). */
+export const PSA_DEPOSIT_PCT = DEPOSIT_PCT;
 
 /**
  * A DEAD DEAL IS AN EXPENSE, NOT AN ACQUISITION.

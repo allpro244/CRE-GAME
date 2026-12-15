@@ -97,6 +97,12 @@ fn children_of(c: &Ctx, mother_born_m: f64) -> Vec<LifePerson> {
     out
 }
 
+/// holderLife.ts foundHeirs: the children of a person who takes a book, founded once for generation `gen`.
+pub fn found_heirs(s: &GameState, id: &str, gen: f64, anchor_m: f64, head: &LifePerson) -> Vec<LifePerson> {
+    let c = Ctx { s, id, gen, anchor_m };
+    children_of(&c, if head.sex == Sex::F { head.bornM.0 } else { head.bornM.0 + 12.0 * SPOUSE_GAP_Y })
+}
+
 fn family(c: &Ctx, bands: &[(f64, f64, f64)], female_single: f64, since_m: f64) -> (Vec<LifePerson>, Vec<LifePerson>, (f64, &'static str)) {
     let age = age_from(g(c, "age"), g(c, "ageIn"), bands);
     let couple = g(c, "couple") < COUPLE_SHARE;

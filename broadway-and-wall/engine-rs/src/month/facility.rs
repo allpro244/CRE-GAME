@@ -44,7 +44,7 @@ fn dollars(n: f64) -> String {
 fn fac(s: &mut GameState) -> &mut Facility { s.facility.as_mut().unwrap() }
 
 /// amortize.ts scheduledPayment (facility.ts facilityPmt)
-fn facility_pmt(principal: f64, rate_pct: f64, io_m_left: f64, amort_years: f64) -> f64 {
+pub fn facility_pmt(principal: f64, rate_pct: f64, io_m_left: f64, amort_years: f64) -> f64 {
     if io_m_left > 0.0 { (principal * rate_pct / 100.0 / 12.0).ceil() } else { round(qt::monthly_payment(principal, rate_pct, amort_years)) }
 }
 fn pmt_per_dollar(rate_pct: f64, io_m_left: f64, amort_years: f64) -> f64 {
@@ -77,8 +77,16 @@ pub fn stack_payoff(h: &Holding, month: f64, e: &Econ) -> (f64, f64) {
     (a.0 + b.0, a.1 + b.1)
 }
 
+/// facility.ts poolQuality
+#[derive(Clone, Default)]
+pub struct PoolQ { pub score: f64, pub hhi_value: f64, pub hhi_class: f64, pub classes: usize, pub value: f64, pub noi: f64, pub why: String }
 /// facility.ts poolQuality: (score, value, noi)
 pub fn pool_quality(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbls: &[String]) -> (f64, f64, f64) {
+    let q = pool_quality_full(s, dv, p, snap, bbls);
+    (q.score, q.value, q.noi)
+}
+/// facility.ts poolQuality, whole
+pub fn pool_quality_full(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbls: &[String]) -> PoolQ {
     let (mut value, mut noi) = (0.0, 0.0);
     let mut by_bldg: Vec<f64> = Vec::new();
     let mut by_class: Vec<(&'static str, f64)> = Vec::new();
@@ -93,19 +101,27 @@ pub fn pool_quality(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
         let c = rec.class.as_str();
         match by_class.iter_mut().find(|x| x.0 == c) { Some(x) => x.1 += v, None => by_class.push((c, v)) }
     }
-    if value <= 0.0 { return (0.0, 0.0, 0.0); }
+    if value <= 0.0 { return PoolQ { score: 0.0, hhi_value: 1.0, hhi_class: 1.0, classes: 0, value: 0.0, noi: 0.0, why: "nothing to pledge".into() }; }
     let hhi_v = by_bldg.iter().fold(0.0, |a, v| a + pow(v / value, 2.0));
     let hhi_c = by_class.iter().fold(0.0, |a, x| a + pow(x.1 / value, 2.0));
-    (max(0.0, min(1.0, ((1.0 - hhi_v) + (1.0 - hhi_c)) / 2.0)), value, noi)
+    let top = by_bldg.iter().fold(f64::NEG_INFINITY, |a, v| max(a, *v)) / value;
+    let why = if by_bldg.len() < FACILITY_MIN_ASSETS { format!("a pool of {} is not a pool", by_bldg.len()) }
+        else if top > 0.45 { format!("one building is {}% of the collateral", fx(top * 100.0, 0)) }
+        else if by_class.len() == 1 { format!("every building in it is {}", by_class[0].0) }
+        else { format!("{} buildings across {} class{}", by_bldg.len(), by_class.len(), if by_class.len() == 1 { "" } else { "es" }) };
+    PoolQ { score: max(0.0, min(1.0, ((1.0 - hhi_v) + (1.0 - hhi_c)) / 2.0)), hhi_value: hhi_v, hhi_class: hhi_c, classes: by_class.len(), value, noi, why }
 }
 
 /// facility.ts FacilityQuote (what the month reads of it)
 #[derive(Clone)]
 pub struct FQuote { pub lender: &'static str, pub product_id: &'static str, pub rate_pct: f64, pub base: f64, pub floating: bool, pub spread: f64, pub recourse: bool,
-    pub min_dscr: f64, pub advance: f64, pub amort_years: f64, pub term_m: f64, pub io_m: f64, pub points: f64, pub net_to_you: f64, pub noi: f64, pub value: f64, pub available: bool }
+    pub min_dscr: f64, pub advance: f64, pub amort_years: f64, pub term_m: f64, pub io_m: f64, pub points: f64, pub net_to_you: f64, pub noi: f64, pub value: f64, pub available: bool,
+    pub payoff: f64, pub penalties: f64, pub why: Option<String>, pub quality_why: String,
+    pub label: &'static str, pub binding: &'static str, pub spread_cut: f64, pub max_ltv: f64, pub pmt_per_dollar: f64, pub fees: f64, pub quality: PoolQ }
 /// facility.ts facilityQuotes, sorted by what reaches the borrower
 pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbls: &[String]) -> Vec<FQuote> {
-    let (score, value, noi) = pool_quality(s, dv, p, snap, bbls);
+    let quality = pool_quality_full(s, dv, p, snap, bbls);
+    let (score, value, noi, quality_why) = (quality.score, quality.value, quality.noi, quality.why.clone());
     let (mut payoff, mut penalties) = (0.0, 0.0);
     for b in bbls {
         let Some(h) = s.holdings.get(b) else { continue };
@@ -135,11 +151,21 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         let points = T::get(T::PRODUCT_POINTS, pr.id).unwrap_or(0.0);
         let fees = round(base * 0.01) + round(base * points);
         let caller = s.facility.as_ref().is_some_and(|f| f.accelM.is_some() && f.lender == pr.lender);
-        let available = !(caller || n < FACILITY_MIN_ASSETS || off_class || !open);
+        let label = T::PRODUCT_FULL_LABELS.iter().find(|x| x.0 == pr.id).map_or("", |x| x.1);
+        let classes_list = || pr.classes.split(',').collect::<Vec<_>>().join(", ");
+        let why = if caller { Some(format!("{} accelerated this facility and will not rewrite it — another desk has to take it out.", pr.lender)) }
+            else if n < FACILITY_MIN_ASSETS { Some(format!("{label} will not paper a pool of {n}. Pledge at least {FACILITY_MIN_ASSETS} buildings.")) }
+            else if off_class { Some(format!("{} lends on {} only, and this pool is not all {}.", label.split(" · ").next().unwrap_or(""), classes_list(), classes_list())) }
+            else if !open { Some(format!("{label} has stopped writing new paper this cycle.")) }
+            else { None };
+        let available = why.is_none();
         out.push(FQuote { lender: pr.lender, product_id: pr.id, rate_pct, base, floating: pr.floating, spread: fixed(rate_pct - bench, 2), recourse: pq::recourse(&pr),
-            min_dscr: pr.min_dscr, advance, amort_years: pr.amort_years, term_m: pr.term_m, io_m: pr.io_m, points, net_to_you: base - payoff - penalties - fees, noi, value, available });
+            min_dscr: pr.min_dscr, advance, amort_years: pr.amort_years, term_m: pr.term_m, io_m: pr.io_m, points, net_to_you: base - payoff - penalties - fees, noi, value, available,
+            payoff, penalties, why, quality_why: quality_why.clone(),
+            label, binding: if base == by_ltv.floor() { "advance rate" } else if base == by_dscr.floor() { "coverage" } else { "debt yield" },
+            spread_cut, max_ltv: pr.max_ltv, pmt_per_dollar: ppd, fees, quality: quality.clone() });
     }
-    out.sort_by(|a, b| b.net_to_you.partial_cmp(&a.net_to_you).unwrap_or(std::cmp::Ordering::Equal));
+    super::firmops::js_sort_by(&mut out, |a, b| b.net_to_you - a.net_to_you);
     out
 }
 /// facility.ts renewalMarket: (the cheapest desk that writes the whole balance, the most anybody advances)
@@ -154,7 +180,7 @@ fn renewal_market(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>
     (best, base)
 }
 /// facility.ts takeFacilityRoll: (spent, cashOut, oldBal, oldRate)
-fn take_facility_roll(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, q: &FQuote, draw: f64) -> (f64, f64, f64, f64) {
+pub fn take_facility_roll(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, q: &FQuote, draw: f64) -> (f64, f64, f64, f64) {
     let month = s.month.0;
     let (old_bal, old_rate, old_lender) = { let f = s.facility.as_ref().unwrap(); (f.balance.0, f.ratePct.0, f.lender.clone()) };
     let fees = facility_fees(draw, q.points);
@@ -195,7 +221,7 @@ fn take_facility_roll(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
 }
 
 /// facility.ts facilityMetrics: (value, noi, dscr, ltv)
-fn facility_metrics(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> (f64, f64, Option<f64>, Option<f64>) {
+pub fn facility_metrics(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> (f64, f64, Option<f64>, Option<f64>) {
     let bbls = s.facility.as_ref().unwrap().bbls.clone();
     let (mut value, mut noi) = (0.0, 0.0);
     for b in &bbls {

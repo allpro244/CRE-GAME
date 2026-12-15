@@ -3121,6 +3121,16 @@ harness or the page installs it.
   TypeScript's writer hands a fresh object, and that a reader keeps the old object of as a record, must come back as
   a new object, or the reader compares the record with itself. A writer that starts replacing an econ field whole
   adds it to `REPLACED`.
+- **The page (phase 4, step 3): `?engine=rs` drives the month in Rust in the sim worker.** `pnpm engine:rs
+  --typed-web` builds the typed engine with wasm-bindgen's web glue into `public/engine-rs-typed/`. It is git-ignored
+  and never inlined: `vite.config.ts` sets `copyPublicDir: false`, so neither the playable nor the zip carries it.
+  The sim worker fetches it at run time (`src/engine-rs/typed.ts`) and installs `rsDrive` (held) for its town. It
+  releases the state before posting a month back, and says which engine ran the month (`__sim.engine()`: "month in
+  Rust (typed 13.7 MB)", or "month in TypeScript (no typed build)" when the file is not there).
+  **Size:** 13.71 MB of WebAssembly, 3.79 MB at gzip -9, fetched once; the page's own bundle is unchanged.
+  **Time** (`tools/month-probe.mjs`, headless Chromium on the dev server, the first city, 8 months): TypeScript
+  1.0-1.6 s a month (1.35 s over months 3-8), Rust-driven 4.9-6.0 s (5.65 s over months 3-8), about **4.2x**. As
+  in rs-drive, it is the crossings, not the Rust steps.
 - **The typed build's size against its speed** (2026-12-15, measured; the profile is unchanged). It stays at
   opt-level 2 with no wasm-opt. **Revisit once the month is one Rust call**: today a Rust-driven month's time is
   mostly the JSON crossings, so the Rust code's own speed decides little.
@@ -3173,7 +3183,19 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   A read-only quote returns its object and leaves the state alone. Each is proved by `test/rs-action.mjs`,
   TypeScript and Rust on the same fuzzed states, the whole state compared, and the run fails an action never
   both done and refused. Debt first (2026-12-15): drawLoc, repayLoc, payOffLoan, paydownLoan, placeMezz,
-  mezzQuote. Not reached by the replays yet: a fund's GP advance cap refusing, Cordage's mezz window shut.
+  mezzQuote; then buyRateCap, refinance, the facility (openFacility, refinanceFacility, repayFacility,
+  releaseFromFacility), the default files (serviceWorkout, cureWorkout, requestForbearance, deedInLieu), the note
+  desk (buyNote, modifyNote, fileOnNote, sellNote, discountedPayoff) and the private desk (fundPrivateAsk,
+  declinePrivateAsk, acceptPrivateBorrowQuote, declinePrivateBorrowQuote). The read-only quotes the debt screens
+  call go through the same entry (`actions/quotes.rs`, the arms in debt.rs): refiQuotes (the whole card, its words
+  included) and deskAdvice, facilityQuotes and facilityStatus, mezzQuote, payoffQuote, noteBid, and the small reads
+  (spendable, locRate, locAvailable, locLimit, locDrawFor, payOffDue, prepayPenalty, facilityMetrics,
+  facilityDrawTerms, creditBookRoom, privateSleeveCapacity, workoutMood, pledgeable; a deed's dscr, ltv,
+  lenderValue, equityCureNeed and covenantNoiYr, on its holding or a what-if one the screen passes). An action that
+  goes through drops the month's noted reserves (`monthReserve`), as types.ts cloneState does from its copy. CI
+  replays them all in four parts (`--shard`, `--cases 3`: a sampled run notes an action not seen both done and
+  refused; the full run fails on it). Not reached by the replays yet: a fund's GP advance cap refusing, Cordage's
+  mezz window shut, the credit book's limit on buyNote, a release price over what the player has.
 - **Read-only queries** (engine-rs `actions/queries.rs`, chained after debt.rs; 2026-12-15): the interface's calls
   that answer a number or an object, each the existing Rust port of the TypeScript function (checked by hand to be
   the same rule, not a firm's or the street's variant), a parcel record passed as its bbl and resolved as the
@@ -3186,6 +3208,21 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
     144, assetValue 704, capRateFor 704, plateOf 424, remainingAbatement 288. Not exposed: landRead (its LandRead
     carries the builder's and holder's bids, the scheme and the option; Rust's land_read_full answers the price,
     the winner, the income and the seed only).
+  - leasing.ts, mix.ts, space.ts (7624 replays): walt 288, useVacantSf 576 (with and without the month, make-ready
+    floors tagged and not), minLettableSf 784, loiSigningCost 1152, loiSigningCash 576, bumpOf 672 (letters and
+    leases, a NaN bump), exclusiveFeeRate 1152, isCommercial 424, vacantSf 144, dominantUse 424, uses 424, useSf
+    784, availability 224. A letter is passed whole (the interface holds it): the state's own and one of each kind
+    written per deed, its fee read as the interface reads it.
+  - dev.ts, absorption.ts, pricing.ts, market.ts (2504 replays): replacementCost 424, currentAskPsfYr 288 (the
+    book's ask, none, a zero ask, months dark), bankRatePct 1736 (each bank's income product on its benchmark as the
+    banks' desk calls it, with and without the relationship discount, and the 0.05 floor), shortIndexOf 56 (stored,
+    off the policy rate, off the index).
+  - Findings: none differ. TRAP: Rust has two shortIndexOf ports (pricing.rs and economy.rs). On a stored null they
+    differ (economy.rs returns it, as TypeScript does; pricing.rs reads it as 0), but no stored null reaches Rust: the
+    typed state reads a JSON null in an optional number (`shortIndex: Option<JsNum>`) as absent, so the key comes back
+    missing and both take the next route (tried: a replay that stores a null shortIndex fails on the state itself,
+    `$.econ.shortIndex: only in TypeScript`). The query keeps pricing.rs's, proved on the stored, policy and index
+    routes; a save never writes a null there.
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 

@@ -388,6 +388,8 @@ const ALL = {
     }
   },
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
+  // the player's portfolio desk (portfolio.ts tickPortfolio)
+  tickPortfolio: (s) => E.tickPortfolio(s, parcels),
   noteStreetSubjectRents: (s) => {
     const owned = new Set();
     for (const r of s.rivals ?? []) for (const b of r.bbls) owned.add(b);
@@ -3301,6 +3303,29 @@ const PREP = {
       else if (r < 0.55) (x.civicLand ??= {})[b] = { kind: "park", fromM: x.month };
       else if (r < 0.6 && x.rivals?.length) x.rivals[Math.floor(rand() * x.rivals.length)].bbls.push(b);
     }
+  },
+  // your deeds, and on them a book on the market (young and stale, bids live and lapsed, an ask in and out of reach),
+  // an approach with and without its bid, or none (funds behind their pace ring, once; calls switched off)
+  tickPortfolio: (x) => {
+    prepDeeds(x);
+    const own = Object.keys(x.holdings ?? {});
+    const firms = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    for (const r of firms) {
+      // a closed-end fund raised a year or two ago and behind its pace (rivals.ts deployRamp)
+      if (["value_add_fund", "opportunity_fund", "land_fund"].includes(r.mind?.capital) && rand() < 0.8) { r.fundSize = 3e8; r.uncalled = 2e8; delete r.fundEndM; r.fundM = x.month - 16 - Math.floor(rand() * 16); r.fundDeployed = Math.round(r.fundSize * rand() * 0.06); }
+      if (rand() < 0.2) r.rangPlayerM = x.month - 3;
+      if (rand() < 0.3) r.cash = rand() < 0.5 ? 2e5 : 6e8;
+    }
+    const k = rand();
+    if (k < 0.55 && own.length >= 2) {
+      const bbls = own.slice(0, 2 + Math.floor(rand() * 6));
+      const ask = Math.round(bbls.length * 5e6 * (0.3 + rand() * 1.5));
+      const f = firms[Math.floor(rand() * firms.length)];
+      const bids = rand() < 0.5 && f ? [{ name: f.name, firmId: f.id, price: Math.round(ask * 0.9), expiresM: x.month + (rand() < 0.5 ? 1 : -1), limit: 1.08 }] : [];
+      x.portfolioSale = { bbls, ask, listedM: x.month - Math.floor(rand() * 12), sumOfParts: ask, bids, ...(rand() < 0.3 ? { unsolicited: true } : {}) };
+      if (rand() < 0.2) for (const b of bbls.slice(1)) delete x.holdings[b];
+    } else delete x.portfolioSale;
+    if (rand() < 0.15) x.noUnsolicited = true;
   },
   noteStreetSubjectRents: (x) => {
     prepSubject(x);

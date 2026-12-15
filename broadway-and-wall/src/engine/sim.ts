@@ -1572,7 +1572,7 @@ function* tickMonthSteps(
   // month's NOI have to land before the desk decides whether to file. Running
   // them first was how a funded firm watched a foreclosure notice print in the
   // same month the cure cheque would have cleared.
-  tickPortfolio(s, parcels);
+  viaRs("tickPortfolio", s, () => tickPortfolio(s, parcels));
   viaRs("tickFirm", s, () => tickFirm(s, parcels));
   // the firms' window: their marks remembered while they work (rivals.ts withFirmWindow)
   // the firms' turn opens: helpers, if any, price the town's lots on this market

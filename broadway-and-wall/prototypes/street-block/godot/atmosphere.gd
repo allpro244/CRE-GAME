@@ -25,7 +25,7 @@
 # What each tier turns on (lighting only; city.gd's apply_tier does the rest):
 #   0 low     sun shadows 2 splits to 500 m, glow (cheap, 4 mips), fog and haze,
 #             no SSAO/SSIL/SSR/SDFGI, no probe
-#   1 medium  + SSAO, 4 splits to 1000 m,
+#   1 medium  + SSAO, SSR (32 steps), 4 splits to 1000 m,
 #             one reflection probe (city in the glass, updated when time/place move)
 #   2 high    + SSR (glass and water reflect the city), SSIL, SDFGI, soft (PCSS) sun
 #             shadows to 1600 m
@@ -72,7 +72,7 @@ var rain: GPUParticles3D
 # Elevation-keyed palette (degrees of sun elevation -> colours). Linear HDR-ish values.
 const EL := [2.0, 6.0, 12.0, 25.0, 60.0]
 const ZENITH := [
-	Color(0.14, 0.26, 0.52), Color(0.17, 0.33, 0.64), Color(0.18, 0.37, 0.72), Color(0.16, 0.36, 0.76), Color(0.12, 0.31, 0.74)]
+	Color(0.14, 0.26, 0.52), Color(0.17, 0.33, 0.64), Color(0.13, 0.27, 0.56), Color(0.11, 0.25, 0.56), Color(0.1, 0.24, 0.55)]
 const HORIZON := [
 	Color(1.0, 0.6, 0.34), Color(0.98, 0.74, 0.52), Color(0.86, 0.8, 0.76), Color(0.72, 0.8, 0.9), Color(0.66, 0.78, 0.92)]
 const GLOW := [
@@ -228,7 +228,9 @@ func set_tier(t: int) -> void:
 	var vp := get_viewport()
 	env.ssao_enabled = t >= 1
 	env.ssil_enabled = t == 2
-	env.ssr_enabled = t == 2
+	# SSR from tier 1 (cheaper: fewer steps) so the harbour reflects quays, boats and buildings
+	env.ssr_enabled = t >= 1
+	env.ssr_max_steps = 32 if t == 1 else 64
 	env.sdfgi_enabled = t == 2
 	env.glow_enabled = true
 	for i in 7:
@@ -368,6 +370,14 @@ func _update() -> void:
 	env.fog_depth_curve = 1.0
 	env.fog_density = clampf(0.7 * sqrt(_haze), 0.0, 1.0)
 	env.fog_aerial_perspective = 0.5
+	if weather in ["rain", "snow"]:
+		# falling rain or snow is a veil from a few metres out: visibility ~1.5 km in rain,
+		# ~0.6 km in snow, so a street 100 m off is already softened
+		env.fog_depth_begin = 15.0
+		env.fog_depth_end = 600.0 if weather == "snow" else 1500.0
+		env.fog_depth_curve = 0.6
+		env.fog_density = 0.9
+		env.fog_aerial_perspective = 0.2
 	env.fog_sun_scatter = 0.35 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
 	env.fog_height = 25.0
 	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0
@@ -375,9 +385,11 @@ func _update() -> void:
 	# exposure and grading: rich and warm, never grey; golden hour richer still
 	env.tonemap_exposure = (1.0 + 0.25 * low_sun) * (1.0 + dull * 0.32)
 	var golden := 1.0 - smoothstep(10.0, 22.0, el)
-	_sat = 1.12 + golden * 0.03 - dull * 0.16 - winter * 0.05 + summer * 0.04
+	_sat = 1.12 + golden * 0.03 - dull * 0.16 - (0.1 if weather in ["rain", "snow"] else 0.0) - winter * 0.05 + summer * 0.04
 	env.adjustment_saturation = _sat
-	env.adjustment_contrast = 1.1 + golden * 0.04 - dull * 0.06
+	# falling rain or snow: softer contrast and colour, so the weather reads at a glance
+	var precip := 1.0 if weather in ["rain", "snow"] else 0.0
+	env.adjustment_contrast = 1.1 + golden * 0.04 - dull * 0.06 - precip * 0.08
 	env.adjustment_brightness = 1.0
 	_grade(golden * (1.0 - dull), dull)
 	env.glow_intensity = 0.35
@@ -397,6 +409,9 @@ func _update() -> void:
 		_rain_kind(weather == "snow")
 		rain.emitting = weather in ["rain", "snow"] and tier >= 1
 		rain.visible = rain.emitting
+	if veil:
+		veil.visible = weather == "rain"
+		veil_mat.set_shader_parameter("amt", 1.0 if weather == "rain" else 0.0)
 	if probe and absf(hours - _probe_hours) > 0.25:
 		_refresh_probe()
 
@@ -541,9 +556,10 @@ func _take_water() -> void:
 
 
 # The shore, for the water's foam and shallows: the island ("land" rings and the
-# beaches, sea walls and rocks) drawn once at load into a 512 px mask over the town,
-# then blurred at two scales. R = within ~15 m of the land, G = within ~60 m.
-const SHORE_PX := 512
+# beaches, sea walls and rocks) drawn once at load into a 1024 px mask (2 m a pixel),
+# blurred at several scales. R = near (~8 m), G = far (~30 m), B = soft shore (beach,
+# rock, marsh: surf allowed), A = tight (~4 m: the waterline at a wall or quay).
+const SHORE_PX := 1024
 func _shore_field() -> void:
 	var C = get_parent().get("C")
 	if typeof(C) != TYPE_DICTIONARY or not C.has("ground") or water_mats.is_empty():
@@ -555,30 +571,35 @@ func _shore_field() -> void:
 	var size := maxf(float(ex[2]) - float(ex[0]), float(ex[3]) - float(ex[1])) + pad * 2.0
 	var k := SHORE_PX / size
 	var img := Image.create(SHORE_PX, SHORE_PX, false, Image.FORMAT_L8)
+	var soft := Image.create(SHORE_PX, SHORE_PX, false, Image.FORMAT_L8)   # beaches, rocks, marsh only
 	for kind in ["land", "beach", "seawall", "rock", "marsh"]:
 		for poly in C["ground"].get(kind, []):
 			var rings: Array = poly["r"]
 			for ri in rings.size():
 				# the first ring is the outline; any others are holes (a pond, a basin)
 				_fill_ring(img, rings[ri], x0, y0, k, Color(1, 1, 1) if ri == 0 else Color(0, 0, 0))
-	var near: Image = img.duplicate()
-	near.resize(SHORE_PX / 4, SHORE_PX / 4, Image.INTERPOLATE_BILINEAR)
-	near.resize(SHORE_PX, SHORE_PX, Image.INTERPOLATE_CUBIC)
-	var far: Image = img.duplicate()
-	far.resize(SHORE_PX / 16, SHORE_PX / 16, Image.INTERPOLATE_BILINEAR)
-	far.resize(SHORE_PX, SHORE_PX, Image.INTERPOLATE_CUBIC)
-	var nd := near.get_data()
-	var fd := far.get_data()
-	var rg := PackedByteArray()
-	rg.resize(SHORE_PX * SHORE_PX * 2)
-	for i in SHORE_PX * SHORE_PX:
-		rg[i * 2] = nd[i]
-		rg[i * 2 + 1] = fd[i]
-	var out := Image.create_from_data(SHORE_PX, SHORE_PX, false, Image.FORMAT_RG8, rg)
-	var tex := ImageTexture.create_from_image(out)
+				if kind in ["beach", "rock", "marsh"] and ri == 0:
+					_fill_ring(soft, rings[ri], x0, y0, k, Color(1, 1, 1))
+	var near := _blurred(img, 4)      # ~8 m
+	var far := _blurred(img, 16)      # ~30 m
+	var tight := _blurred(img, 2)     # ~4 m: the waterline at a wall
+	var sft := _blurred(soft, 16)     # where the shore is soft enough for surf (spread out over the water)
+	# four one-channel textures (no per-pixel interleaving in script: that cost ~300 ms)
+	var texs := [ImageTexture.create_from_image(near), ImageTexture.create_from_image(far),
+		ImageTexture.create_from_image(sft), ImageTexture.create_from_image(tight)]
 	for m in water_mats:
-		m.set_shader_parameter("shore_tex", tex)
+		m.set_shader_parameter("shore_near", texs[0])
+		m.set_shader_parameter("shore_far", texs[1])
+		m.set_shader_parameter("shore_soft", texs[2])
+		m.set_shader_parameter("shore_tight", texs[3])
 		m.set_shader_parameter("shore_rect", Vector4(x0, y0, size, size))
+
+
+static func _blurred(src: Image, f: int) -> Image:
+	var b: Image = src.duplicate()
+	b.resize(SHORE_PX / f, SHORE_PX / f, Image.INTERPOLATE_BILINEAR)
+	b.resize(SHORE_PX, SHORE_PX, Image.INTERPOLATE_CUBIC)
+	return b
 
 
 static func _fill_ring(img: Image, flat: Array, x0: float, y0: float, k: float, col: Color) -> void:
@@ -739,7 +760,55 @@ func _snow_on_roofs() -> void:
 		rm.next_pass = m
 
 
+const VEIL_SHADER := """
+shader_type canvas_item;
+// Rain as the eye sees it: a veil of thin slanted streaks at three depths, scrolling down.
+uniform float amt = 0.0;
+uniform float slant = 0.12;
+float h(float x) { return fract(sin(x * 127.1) * 43758.5453); }
+void fragment() {
+	vec2 uv = SCREEN_UV * vec2(SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x, 1.0);
+	uv.x += uv.y * slant;
+	float a = 0.0;
+	for (int i = 0; i < 3; i++) {
+		float fi = float(i);
+		float cols = 90.0 + fi * 70.0;            // farther layers: more, finer streaks
+		float x = uv.x * cols;
+		float c = floor(x);
+		float r = h(c + fi * 31.7);
+		if (r < 0.55) continue;
+		float fx = fract(x);
+		float w = 0.06 + 0.04 * (2.0 - fi) / 2.0;
+		float thin = smoothstep(0.5 - w, 0.5, fx) * smoothstep(0.5 + w, 0.5, fx);
+		float spd = 2.2 - fi * 0.5;
+		float y = fract(uv.y * (1.4 + fi * 0.6) - TIME * spd + r * 17.0);
+		float len = 0.12 - fi * 0.025;
+		float streak = smoothstep(0.0, 0.02, y) * smoothstep(len, len * 0.5, y);
+		a += thin * streak * (0.22 - fi * 0.05);
+	}
+	COLOR = vec4(0.82, 0.85, 0.9, clamp(a, 0.0, 0.5) * amt);
+}
+"""
+var veil: ColorRect
+var veil_mat: ShaderMaterial
+func _make_veil() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 0
+	add_child(layer)
+	veil = ColorRect.new()
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil_mat = ShaderMaterial.new()
+	veil_mat.shader = Shader.new()
+	veil_mat.shader.code = VEIL_SHADER
+	veil.material = veil_mat
+	veil.visible = false
+	layer.add_child(veil)
+
+
 func _make_rain() -> void:
+	if veil == null:
+		_make_veil()
 	if rain:
 		return
 	rain = GPUParticles3D.new()
@@ -786,28 +855,38 @@ func _rain_kind(snow: bool) -> void:
 		pm.spread = 25.0
 		pm.turbulence_enabled = true
 		pm.turbulence_noise_strength = 0.6
-		q.size = Vector2(0.09, 0.09)
-		m.albedo_color = Color(0.95, 0.96, 1.0, 0.85)
+		# small flakes (a few pixels at 30 m), many of them, over the whole view
+		q.size = Vector2(0.07, 0.07)
+		m.albedo_color = Color(0.96, 0.97, 1.0, 0.9)
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		m.albedo_texture = _flake_tex()
-		rain.lifetime = 14.0
-		rain.amount = 16000
-		pm.emission_box_extents = Vector3(16, 10, 16)   # ~1 flake per m3 round the camera
+		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		m.distance_fade_min_distance = 0.3
+		m.distance_fade_max_distance = 1.5
+		rain.lifetime = 20.0
+		rain.amount = 60000
+		pm.initial_velocity_min = 0.6
+		pm.initial_velocity_max = 1.8                  # some flakes drift, some fall
 	else:
 		pm.initial_velocity_min = 22.0
 		pm.initial_velocity_max = 28.0
 		pm.gravity = Vector3(0, -9.8, 0)
 		pm.spread = 3.0
+		pm.direction = Vector3(0.22, -1, 0.08)        # slanted by the wind
 		pm.turbulence_enabled = false
 		# fine, faint streaks (a raindrop smeared over 1/60 s), many of them: rain reads as a
 		# veil, never as a few bright rods
-		q.size = Vector2(0.008, 0.45)
-		m.albedo_color = Color(0.78, 0.82, 0.9, 0.16)
+		# short, faint streaks, three times as many: a grey veil, not needles
+		q.size = Vector2(0.01, 0.4)
+		m.albedo_color = Color(0.8, 0.84, 0.92, 0.12)
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 		m.albedo_texture = null
+		# drops right at the lens would be long bright needles: fade them out under 3 m
+		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		m.distance_fade_min_distance = 0.5
+		m.distance_fade_max_distance = 3.0
 		rain.lifetime = 2.0
-		rain.amount = 16000
-		pm.emission_box_extents = Vector3(25, 1, 25)
+		rain.amount = 40000
 	# start full, not with the first drops still 25 m up
 	rain.preprocess = rain.lifetime
 	rain.restart()
@@ -831,4 +910,18 @@ func _physics_process(_d: float) -> void:
 	if rain and rain.emitting:
 		var cam := get_viewport().get_camera_3d()
 		if cam:
-			rain.global_position = cam.global_position + Vector3(0, 4.0 if _rain_is_snow else 25.0, 0)
+			# the falling volume sits where the camera looks, not round the lens: a box from just
+			# in front of the camera out past the street it is looking at
+			var p := cam.global_position
+			var fwd := -cam.global_transform.basis.z
+			var reach := clampf(p.y * 1.6, 12.0, 70.0)
+			var c := p + fwd * reach * 0.55
+			var half := reach * 0.6 + 6.0
+			var pm: ParticleProcessMaterial = rain.process_material
+			if _rain_is_snow:
+				rain.global_position = Vector3(c.x, maxf(c.y, 2.0) + half * 0.4, c.z)
+				pm.emission_box_extents = Vector3(half, half * 0.6, half)
+			else:
+				rain.global_position = Vector3(c.x, maxf(c.y, 2.0) + 25.0, c.z)
+				pm.emission_box_extents = Vector3(half, 1.0, half)
+			rain.visibility_aabb = AABB(Vector3(-half - 5, -60, -half - 5), Vector3(half * 2 + 10, 90, half * 2 + 10))

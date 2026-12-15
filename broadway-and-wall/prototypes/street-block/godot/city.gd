@@ -263,7 +263,12 @@ func _label(text: String, at: Vector3, size: int, col: Color) -> Label3D:
 
 
 func _make_labels() -> void:
+	var named := {}   # one label per name: a square split into several polygons carries its name once
 	for lb in C["labels"]:
+		var key: String = str(lb["kind"]) + "|" + str(lb["name"])
+		if named.has(key):
+			continue
+		named[key] = true
 		var at := g([lb["at"][0], lb["at"][1], 12.0])
 		match lb["kind"]:
 			"district": district_labels.append(_label(lb["name"], at + Vector3(0, 60, 0), 40, Color(1, 1, 1)))

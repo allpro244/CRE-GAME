@@ -441,12 +441,22 @@ def copy_weights(src, dst, waist_z=None):
         return kd
     kd = tree(lambda i: True)
     kd_leg = kd
+    kd_arm = kd
+    aw = dst.data.attributes.get("armw")
     if waist_z is not None:
         kd_leg = tree(lambda i: not sw[i] or not max(sw[i], key=lambda x: x[1])[0].startswith(arm))
+        if aw is not None:
+            kd_arm = tree(lambda i: bool(sw[i]) and max(sw[i], key=lambda x: x[1])[0].startswith(arm))
     dst.vertex_groups.clear()
     groups = {n: dst.vertex_groups.new(name=n) for n in names.values()}
     for v in dst.data.vertices:
-        _, i, _ = (kd_leg if waist_z is not None and v.co.z < waist_z else kd).find(v.co)
+        if waist_z is not None and v.co.z < waist_z:
+            # below the waist: a sleeve (an arm's, as fitted with the arms out) takes the arm's
+            # weights, anything else never does
+            sleeve = aw is not None and aw.data[v.index].value > 0.5
+            _, i, _ = (kd_arm if sleeve else kd_leg).find(v.co)
+        else:
+            _, i, _ = kd.find(v.co)
         for n, w in sw[i]:
             groups[n].add([v.index], w, "REPLACE")
 
@@ -463,6 +473,7 @@ def legs_off_hands(ob, B):
         t = max(0.0, min(1.0, (p - a).dot(ab) / max(1e-9, ab.dot(ab))))
         return (p - (a + ab * t)).length
     names = {g.index: g.name for g in ob.vertex_groups}
+    hv = ob.data.attributes.get("handv")
     arm = ("hand", "forearm", "upper_arm")
     legs = ["thigh.R", "thigh.L", "shin.R", "shin.L"]
     arms = [n for n in seg if n.startswith(arm)]
@@ -470,9 +481,100 @@ def legs_off_hands(ob, B):
         ga = [g for g in v.groups if names[g.group].startswith(arm) and g.weight > 0.0]
         if not ga or len(ga) == len(v.groups):
             continue
+        if hv is not None and hv.data[v.index].value > 0.5:
+            continue                       # the hand's own skin (a curled fingertip by the thigh)
         if min(d(v.co, n) for n in legs) < min(d(v.co, n) for n in arms):
             for g in ga:
                 ob.vertex_groups[g.group].remove([v.index])
+
+
+def fill_weights(ob):
+    """Heat weighting can leave a vertex with no bone (curled fingertips close to the palm):
+    such a vertex would stay at the pelvis while the hand moves, a spike across the body.
+    It takes the weights of the nearest vertex that has them."""
+    from mathutils.kdtree import KDTree
+    vs = ob.data.vertices
+    ok = [v.index for v in vs if any(g.weight > 1e-4 for g in v.groups)]
+    bad = [v.index for v in vs if not any(g.weight > 1e-4 for g in v.groups)]
+    if not bad:
+        return
+    kd = KDTree(len(ok))
+    for i in ok:
+        kd.insert(vs[i].co, i)
+    kd.balance()
+    for i in bad:
+        _, j, _ = kd.find(vs[i].co)
+        for g in vs[j].groups:
+            ob.vertex_groups[g.group].add([i], g.weight, "REPLACE")
+    print("PEOPLE filled weights for", len(bad), "vertices")
+
+
+def relax_hands(P, J, body):
+    """MakeHuman's rest hand is spread flat, the fingers splayed like a claw. A hand at rest
+    (walking, or holding nothing) closes a little: the fingers drawn in together, each bent at
+    its three joints (knuckle, middle, end: ~18, 32, 20 degrees, a relaxed hand) towards the
+    palm, the thumb in towards the index finger. Done on the rest shape, finger by finger from
+    MakeHuman's finger joints (finger-N-1 knuckle .. -4 tip; N 1 the thumb)."""
+    from mathutils import Matrix as M
+
+    def rot(p, piv, axis, ang):
+        return M.Rotation(ang, 3, axis) @ (p - piv) + piv
+
+    def seg(p, a, b):
+        ab = b - a
+        t = (p - a).dot(ab) / max(1e-12, ab.length_squared)
+        return (p - (a + ab * max(0.0, min(1.0, t)))).length, t
+    for m in ("r", "l"):
+        w = J["%s-hand" % m]
+        F = {f: [J["%s-finger-%d-%d" % (m, f, k)] for k in range(1, 5)] for f in range(1, 6)}
+        n = (F[2][0] - w).cross(F[5][0] - w).normalized()
+        if n.z > 0:
+            n = -n                                         # (the palms face down in the A pose)
+        mid = (F[3][3] - F[3][0]).normalized()
+        near = [i for i in body if (P[i] - w).length < 0.24]
+        for i in near:
+            p = P[i]
+            # which finger, and how far along it (only what is past a knuckle moves)
+            best = None
+            for f in range(1, 6):
+                ch = F[f]
+                for sgi in range(3):
+                    dd, t = seg(p, ch[sgi], ch[sgi + 1])
+                    if sgi == 2 and t > 1.0:
+                        dd = (p - ch[3]).length * 0.8                # the finger's tip, past the last joint
+                    if best is None or dd < best[0]:
+                        best = (dd, f, sgi, t)
+            dd, f, sgi, t = best
+            if dd > 0.02:
+                continue
+            ch = F[f]
+            d0 = (ch[3] - ch[0]).normalized()
+            k = d0.cross(n).normalized()
+            if f == 1:
+                angs = [0.0, 0.25, 0.3]                            # the thumb: in, a little bent
+            else:
+                angs = [0.32, 0.56, 0.35]
+            # the knuckle's blend: the skin over it moves half way
+            wk = max(0.0, min(1.0, ((p - ch[0]).dot(d0) + 0.006) / 0.012))
+            q = p.copy()
+            if sgi >= 2 and t > 0.0:
+                q = rot(q, ch[2], k, angs[2])
+            if sgi >= 1:
+                q = rot(q, ch[1], k, angs[1] * (1.0 if sgi > 1 or t > 0.15 else max(0.0, t / 0.15)))
+            q = rot(q, ch[0], k, angs[0] * wk)
+            if f != 1:
+                # drawn in together: towards the middle finger, about the palm's normal
+                a = d0.angle(mid) if d0.dot(mid) < 0.9999 else 0.0
+                sgn = 1.0 if d0.cross(mid).dot(n) > 0 else -1.0
+                q = rot(q, ch[0], n, sgn * a * 0.45 * wk)
+            P[i] = q
+        # MakeHuman's hands read big at street distance: 12% smaller about the wrist
+        ax = (F[3][0] - w).normalized()
+        for i in near:
+            pr = (P[i] - w).dot(ax)
+            if pr > 0.0:
+                k = min(1.0, pr / 0.03)
+                P[i] = w + (P[i] - w) * (1.0 - 0.12 * k * k * (3 - 2 * k))
 
 
 SKIRTS = {"female_elegantsuit01"}
@@ -660,7 +762,11 @@ def tailored_coats(ob, J, under):
                 pt = ring_pt(it, th, 0.0)
                 c = Vector((0, C[it], zs[it]))
                 d = pt - c
-                row.append(bm.verts.new(c + Vector((d.x * sc, d.y * sc, dz)) + Vector((d.x, d.y, 0)).normalized() * ex))
+                # the collar stands at the back of the neck and lies down to the lapels in front
+                # (its points sit on the chest, not up at the chin)
+                back = 0.5 - 0.5 * math.cos(th)
+                lie = 0.25 + 0.75 * back
+                row.append(bm.verts.new(c + Vector((d.x * (1 + (sc - 1) * lie), d.y * (1 + (sc - 1) * lie), dz * lie - 0.02 * (1 - back))) + Vector((d.x, d.y, 0)).normalized() * ex))
             crow.append(row)
         for j in range(len(crow) - 1):
             for k in range(N):
@@ -676,7 +782,7 @@ def tailored_coats(ob, J, under):
             ns = 14
             ring_list = []
             for j in range(ns + 1):
-                sdist = -0.06 + (L1 + L2 + 0.06) * j / ns          # from inside the shoulder to the wrist
+                sdist = -0.06 + (L1 + L2 + 0.09) * j / ns          # from inside the shoulder to over the wrist bone
                 if sdist < L1:
                     c = sh + (el - sh).normalized() * sdist
                     a = (el - sh).normalized() if sdist < L1 - 0.06 else ((el - sh).normalized() + (wr - el).normalized()).normalized()
@@ -691,7 +797,7 @@ def tailored_coats(ob, J, under):
                     th = 2 * math.pi * k / 16
                     d = e1 * math.cos(th) + e2 * math.sin(th)
                     rr.append(max(((p - c).dot(d) for p in sl), default=0.05))
-                ring_list.append((c, a, e1, e2, rr, max(0.0, sdist) / (L1 + L2)))
+                ring_list.append((c, a, e1, e2, rr, max(0.0, sdist) / (L1 + L2 + 0.03)))
             # smooth the radii round and along (and never thinner than a wrist)
             rs = [r[4] for r in ring_list]
             for itn in range(3):
@@ -935,7 +1041,18 @@ def mh_body(fem, items=()):
     items = [(kind, name, part, region)]: clothes, hair and shoes fitted to it, posed with it."""
     d = _mh_load()
     P, J = mh_shape(fem)
+    relax_hands(P, J, d["groups"]["body"])
     worn = [fit_item(*it) for it in items]
+    # trainers come with a sock tube up the shin, hidden under MakeHuman's own skin but just
+    # under ours: it would show through the leg in dots (and through winter tights). Low ones.
+    ank = max(J["r-ankle"].z, J["l-ankle"].z)
+    for g in worn:
+        if g["part"] >= 60 and g["part"] < 80:
+            bm = bmesh.new()
+            bm.from_mesh(g.data)
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z > ank + 0.1], context="VERTS")
+            bm.to_mesh(g.data)
+            bm.free()
     # the body under what everyone in this bucket wears (the outfit; the feet, if every
     # pair of shoes covers them) is deleted, as MakeHuman does
     gone = set()
@@ -953,7 +1070,7 @@ def mh_body(fem, items=()):
         # stride would push through it; the leg comes out from under the hem at the knee
         hip_z = (J["r-upper-leg"].z + J["l-upper-leg"].z) / 2
         knee_z = (J["r-knee"].z + J["l-knee"].z) / 2
-        gone |= {v for v in d["groups"]["body"] if knee_z + 0.06 < P[v].z < hip_z}
+        gone |= {v for v in d["groups"]["body"] if knee_z + 0.2 < P[v].z < hip_z}
     # (kept until the clothes have their weights: build() deletes it after weighting)
     body = sorted(d["groups"]["body"])
     idx = {v: i for i, v in enumerate(body)}
@@ -969,6 +1086,10 @@ def mh_body(fem, items=()):
     ga = me.attributes.new("gone", "FLOAT", "POINT")
     for i, v in enumerate(body):
         ga.data[i].value = 1.0 if v in gone else 0.0
+    # the hands' own skin (in the A pose, far from the thighs): legs_off_hands leaves it alone
+    hva = me.attributes.new("handv", "FLOAT", "POINT")
+    for i, v in enumerate(body):
+        hva.data[i].value = 1.0 if min((P[v] - J["r-hand"]).length, (P[v] - J["l-hand"]).length) < 0.24 else 0.0
     ob = bpy.data.objects.new("body", me)
     scene.collection.objects.link(ob)
     for p in me.polygons:
@@ -976,6 +1097,7 @@ def mh_body(fem, items=()):
     worn += coat_items(fem, ob, J, [g for g in worn if g["part"] == 0])
     rig = rig_from(mh_bones(J), "rig_a")
     weigh(ob, rig)
+    fill_weights(ob)
     for g in worn:
         # clothes and coats take the body's own weights (a coat is the body's surface stood off)
         if g.get("part", 0) in (80, 82):
@@ -986,6 +1108,13 @@ def mh_body(fem, items=()):
         copy_weights(ob, g)
         if g.name.split(".")[0] in SKIRTS:
             skirt_weights(g, (J["r-upper-leg"] + J["l-upper-leg"]) / 2, (J["r-knee"] + J["l-knee"]) / 2)
+        # what of it belongs to an arm, decided here with the arms out (a sleeve's cuff hangs by
+        # the hips once they are down, where build() must not give it to the legs)
+        gn = {x.index: x.name for x in g.vertex_groups}
+        aw = g.data.attributes.new("armw", "FLOAT", "POINT")
+        for v in g.data.vertices:
+            tot = sum(x.weight for x in v.groups) or 1.0
+            aw.data[v.index].value = sum(x.weight for x in v.groups if gn[x.group].startswith(("hand", "forearm", "upper_arm"))) / tot
         m = g.modifiers.new("arm", "ARMATURE")
         m.object = rig
     # bring the arms down from the A pose: each upper arm to hang 8 degrees off the body,
@@ -1163,6 +1292,7 @@ def build(fem, level, outfit=None):
                     x.select_set(x == o)
                 bpy.ops.object.modifier_apply(modifier="dec")
         weigh(ob, rig)
+        fill_weights(ob)
         legs_off_hands(ob, B)
         bb = {b[0]: b for b in B}
         for g in worn:
@@ -1327,23 +1457,29 @@ def pose(rig, clip, t, fem):
             rot("foot." + n, x=0.25 * math.sin(a - 0.5))
             # arms hang a little away from the body and swing from the shoulder, the elbow
             # bending more on the forward swing
-            rot("upper_arm." + n, x=-0.3 * math.sin(a), y=s * 0.1, z=s * 0.12)
-            rot("forearm." + n, x=0.3 + 0.3 * max(0.0, -math.sin(a)))
+            # (the hand swings past the thigh, not out in front)
+            rot("upper_arm." + n, x=-0.22 * math.sin(a), y=s * 0.1, z=s * 0.12)
+            rot("forearm." + n, x=0.12 + 0.18 * max(0.0, -math.sin(a)))
             rot("hand." + n, x=0.15)
         pb["pelvis"].location = (0, 0.03 * abs(math.sin(w)) - 0.015, 0)
         rot("pelvis", y=0.06 * math.sin(w))
-        rot("chest", y=-0.08 * math.sin(w), x=-0.04)
+        # the trunk upright, a few degrees forward (it leaned back with the hips pushed on)
+        rot("spine", x=0.03)
+        rot("chest", y=-0.08 * math.sin(w), x=0.02)
         rot("head", y=0.03 * math.sin(w))
     else:
         # standing: weight on one hip, a slow sway and breath
         sway = math.sin(w)
         rot("pelvis", z=0.025 * sway, y=0.03)
         rot("chest", x=0.015 * math.sin(2 * w), z=-0.02 * sway)
-        rot("thigh.R", x=0.03, z=-0.02); rot("thigh.L", x=-0.05, z=0.03)
-        rot("shin.L", x=-0.1)
-        rot("upper_arm.R", z=0.03, y=0.05); rot("upper_arm.L", z=-0.03, y=-0.05)
-        rot("forearm.R", x=0.28); rot("forearm.L", x=0.22)
-        rot("hand.R", x=0.15); rot("hand.L", x=0.15)
+        # weight on the right leg, straight; the left knee soft, its foot a little forward and in
+        rot("thigh.R", x=0.0, z=0.035); rot("thigh.L", x=0.06, z=-0.03)
+        rot("shin.L", x=-0.12)
+        rot("foot.L", x=0.05)
+        # arms hanging at the sides, elbows nearly straight, hands by the thighs, palms in
+        rot("upper_arm.R", z=0.02, y=0.05); rot("upper_arm.L", z=-0.02, y=-0.05)
+        rot("forearm.R", x=0.1); rot("forearm.L", x=0.08)
+        rot("hand.R", x=0.05); rot("hand.L", x=0.05)
         rot("head", x=0.04 * math.sin(w + 1.0), z=0.08 * math.sin(w * 0.5 + 2.0))
         if clip == "talk":
             # gestures with the hands while talking, a nod
@@ -1353,6 +1489,21 @@ def pose(rig, clip, t, fem):
             rot("upper_arm.L", x=0.15 + 0.1 * math.sin(2 * w + 1.5), z=-0.05)
             rot("forearm.L", x=0.6 + 0.2 * math.sin(3 * w + 1.0))
             rot("head", x=0.08 * math.sin(4 * w), z=0.12 * math.sin(w))
+    if clip == "sit":
+        # sitting on a bench: hips down onto a 0.46 m seat, thighs level, shins down, hands
+        # resting on the thighs; a slow breath and a look round
+        rot("pelvis", x=0.0)
+        pb["pelvis"].location = (0, -0.42 * (0.95 if fem else 1.0), 0)
+        for n, sx in (("R", 1), ("L", -1)):
+            rot("thigh." + n, x=1.5, z=sx * 0.06)
+            rot("shin." + n, x=-1.45 + 0.05 * sx * math.sin(w))
+            rot("foot." + n, x=0.1)
+            rot("upper_arm." + n, x=0.3, z=sx * 0.08)
+            rot("forearm." + n, x=0.85)
+            rot("hand." + n, x=0.2)
+        rot("spine", x=-0.06)
+        rot("chest", x=0.02 * math.sin(2 * w))
+        rot("head", x=0.05, z=0.25 * math.sin(w))
     if clip in ("walk_phone", "idle_phone"):
         # reading a phone: upper arm forward, forearm up, head down
         rot("upper_arm.R", x=0.45, z=0.25)
@@ -1366,7 +1517,7 @@ def pose(rig, clip, t, fem):
         rot("forearm.R", x=1.1, z=-0.2)
 
 
-CLIPS = [("walk", 24), ("walk_phone", 24), ("walk_umbrella", 24), ("idle", 48), ("talk", 48), ("idle_phone", 48)]
+CLIPS = [("walk", 24), ("walk_phone", 24), ("walk_umbrella", 24), ("idle", 48), ("talk", 48), ("idle_phone", 48), ("sit", 48)]
 
 # Blender (x, y, z) -> Godot (x, z, -y)
 C = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))

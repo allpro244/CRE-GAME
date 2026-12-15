@@ -17,10 +17,11 @@ uniform sampler2DArray cloth : source_color, filter_linear_mipmap, repeat_disabl
 uniform bool fem = false;
 uniform bool debug_all_hair = false;
 uniform int debug_style = -1;
-uniform int debug_coat = -1;       // line-ups: everyone in this coat (80, 81, 82)
+uniform int debug_coat = -1;
+uniform float debug_time = -1.0;   // line-ups: a fixed moment of the clips (strips of a walk)       // line-ups: everyone in this coat (80, 81, 82)
 uniform int skin_base = 0;
-uniform int clip_start[6];
-uniform int clip_len[6];
+uniform int clip_start[7];
+uniform int clip_len[7];
 
 varying flat vec3 top_col;
 varying flat float office;
@@ -46,7 +47,8 @@ void vertex() {
 	top_col = abs(INSTANCE_CUSTOM.rgb);
 	office = INSTANCE_CUSTOM.r < 0.0 ? 1.0 : 0.0;
 	float a = INSTANCE_CUSTOM.a;
-	bool talking = a >= 4.0;
+	bool sitting = a >= 8.0;               // people.gd SIT: on a bench
+	bool talking = a >= 4.0 && !sitting;
 	bool standing = a >= 2.0;
 	float ph = fract(a);
 	seed = ph;
@@ -60,7 +62,7 @@ void vertex() {
 	bool bag = hash(ph * 8.9) < (fem ? 0.4 : 0.18);
 	bool pack = !bag && hash(ph * 9.7) < 0.18;
 	bool umbrella = !standing && city_wet > 0.35 && hash(ph * 12.1) < 0.75;
-	bool phone = !umbrella && !talking && hash(ph * 13.3) < (standing ? 0.4 : 0.14);
+	bool phone = !umbrella && !talking && !sitting && hash(ph * 13.3) < (standing ? 0.4 : 0.14);
 	float part = UV.y;
 	bool hide = (part > 2.5 && part < 3.5 && !bag) || (part > 3.5 && part < 4.5 && !phone)
 		|| (part > 4.5 && part < 5.5 && !umbrella) || (part > 5.5 && part < 6.5 && !long_hair)
@@ -83,11 +85,11 @@ void vertex() {
 	// a scarf with about one coat in three
 	if (part > 82.5 && part < 83.5 && !(coat_on && hash(ph * 57.1) < 0.3)) hide = true;
 	// the clip and where in it: a walk cycle is two steps, ~1.44 m; the pace is people.gd's
-	int clip = standing ? (talking ? 4 : (phone ? 5 : 3)) : (umbrella ? 2 : (phone ? 1 : 0));
+	int clip = sitting ? 6 : (standing ? (talking ? 4 : (phone ? 5 : 3)) : (umbrella ? 2 : (phone ? 1 : 0)));
 	float pace = 1.1 + 0.45 * fract(ph * 7.0);
 	float rate = standing ? (talking ? 0.22 : 0.12) : pace / 1.44;
 	int n = clip_len[clip];
-	float f = fract(TIME * rate + ph * 5.0) * float(n);
+	float f = fract((debug_time >= 0.0 ? debug_time : TIME) * rate + ph * 5.0) * float(n);
 	int f0 = int(floor(f));
 	int f1 = (f0 + 1) % n;
 	float t = fract(f);
@@ -134,7 +136,7 @@ vec3 winter_legs(bool trousers, float sd) {
 	if (trousers) {
 		return srgb(k < 0.4 ? vec3(0.06) : (k < 0.65 ? vec3(0.13, 0.13, 0.14) : (k < 0.85 ? vec3(0.09, 0.1, 0.18) : vec3(0.5, 0.43, 0.3))));
 	}
-	return srgb(k < 0.55 ? vec3(0.025) : (k < 0.75 ? vec3(0.08) : (k < 0.9 ? vec3(0.05, 0.05, 0.1) : vec3(0.12, 0.07, 0.05))));
+	return srgb(k < 0.55 ? vec3(0.09) : (k < 0.75 ? vec3(0.14) : (k < 0.9 ? vec3(0.1, 0.1, 0.16) : vec3(0.18, 0.12, 0.09))));
 }
 
 void fragment() {
@@ -217,8 +219,11 @@ void fragment() {
 			// are trousers (people_kit.py SHORTS: the build's skin carries w 2)
 			bool sh_build = mod(tuv.w, 4.0) > 1.5;
 			c = winter_legs(sh_build, seed);
-			rough = sh_build ? 0.85 : 0.5; sh = sh_build ? 0.3 : 0.45;
-			h = vnoise(q * 600.0) * 0.2;
+			rough = sh_build ? 0.85 : 0.7; sh = sh_build ? 0.3 : 0.3;
+			h = 0.0;
+			// (the face's own normal: the leg's vertex normals are a little noisy, and on a dark
+			// cloth they glitter at grazing light)
+			NORMAL = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 			BACKLIGHT = vec3(0.0);
 		}
 	} else if (r == 3) {
@@ -276,9 +281,13 @@ void fragment() {
 		// front (0..1), 2.. the sleeves, 3.. the collar, 4.. the lapels; v the height
 		float cc = hash(seed * 61.3);
 		bool pea = coat_k > 81.5;
-		vec3 coatc = pea ? srgb(cc < 0.6 ? vec3(0.07, 0.08, 0.15) : (cc < 0.8 ? vec3(0.06) : (cc < 0.9 ? vec3(0.16, 0.16, 0.17) : vec3(0.5, 0.4, 0.28))))
-			: srgb(cc < 0.26 ? vec3(0.62, 0.48, 0.32) : (cc < 0.48 ? vec3(0.14, 0.14, 0.15) : (cc < 0.66 ? vec3(0.08, 0.1, 0.19)
-			: (cc < 0.78 ? vec3(0.05) : (cc < 0.9 ? vec3(0.38, 0.38, 0.39) : vec3(0.22, 0.24, 0.17))))));
+		// (navy no more than about one coat in six: charcoal, camel, black, grey and loden, a
+		// few burgundy or rust)
+		vec3 coatc = pea ? srgb(cc < 0.3 ? vec3(0.07, 0.08, 0.15) : (cc < 0.55 ? vec3(0.14, 0.14, 0.15) : (cc < 0.75 ? vec3(0.06)
+				: (cc < 0.85 ? vec3(0.36, 0.36, 0.37) : (cc < 0.94 ? vec3(0.5, 0.4, 0.28) : vec3(0.32, 0.08, 0.1))))))
+			: srgb(cc < 0.22 ? vec3(0.62, 0.48, 0.32) : (cc < 0.44 ? vec3(0.14, 0.14, 0.15) : (cc < 0.54 ? vec3(0.08, 0.1, 0.19)
+			: (cc < 0.68 ? vec3(0.05) : (cc < 0.82 ? vec3(0.38, 0.38, 0.39) : (cc < 0.92 ? vec3(0.22, 0.24, 0.17)
+			: (cc < 0.97 ? vec3(0.34, 0.08, 0.1) : vec3(0.48, 0.22, 0.1))))))));
 		c = coatc * (0.93 + 0.1 * lo);
 		// the wool: a fine twill (diagonal ribs) over a soft fulled nap
 		float tw = sin((q.x * 0.7 + q.y + q.z * 0.7) * 2400.0);
@@ -366,6 +375,16 @@ void fragment() {
 			}
 		} else {
 			c = t.rgb;
+			if (rest_y < 0.14 && t.r > t.b + 0.06) {
+				// leather shoes: the pack's are a bright orange tan (read as clay or bare feet);
+				// most are black or dark brown, some oxblood, a few tan, a few grey
+				float lum = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+				float k = hash(seed * 83.1);
+				vec3 sc = srgb(k < 0.45 ? vec3(0.04) : (k < 0.7 ? vec3(0.12, 0.07, 0.045) : (k < 0.8 ? vec3(0.2, 0.05, 0.05)
+					: (k < 0.9 ? vec3(0.32, 0.19, 0.09) : vec3(0.2)))));
+				c = sc * clamp(0.7 + 1.2 * (lum - 0.3), 0.4, 1.4);
+				rough = 0.35; sh = 0.55;
+			}
 			// trousers: the outfits' bottoms are mostly jeans; most people wear other trousers,
 			// on business blocks three in four (charcoal, navy, grey, khaki), elsewhere about half
 			bool denim = t.b > t.r + 0.05 && t.b >= t.g;

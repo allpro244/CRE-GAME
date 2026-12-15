@@ -1,5 +1,7 @@
 import { useStore, type Lens, type MapFilter } from "@/state/store";
 import DemandKey from "./DemandKey";
+import { useSyncExternalStore } from "react";
+import { GODOT, godotWalk } from "@/godot/bridge";
 
 /**
  * THE MAP'S OWN CONTROLS, ON THE MAP.
@@ -122,6 +124,32 @@ export default function MapControls() {
           <span className="map-controls-label">Names</span>
         </button>
       </div>
+      {GODOT && <WalkSwitch />}
     </div>
+  );
+}
+
+/** HERO (Godot shell only): walk the street as the hero, or fly back to the map camera.
+ *  Same as F2; the state shown is the one Godot reports. */
+function WalkSwitch() {
+  const walking = useSyncExternalStore(godotWalk.subscribe, godotWalk.get);
+  return (
+    <>
+      <span className="map-controls-sep" aria-hidden="true" />
+      <div className="map-controls-group" role="group" aria-label="Walk">
+        <button
+          type="button"
+          className={"map-controls-btn" + (walking ? " on" : "")}
+          aria-pressed={walking}
+          onClick={() => godotWalk.set(!walking)}
+          title={walking
+            ? "Walking the street as the hero (WASD, Space to jump, Shift to swing). Click (or F2) to fly back to the map."
+            : "Fly over the map. Click (or F2) to walk the street as the hero."}
+        >
+          <span className="map-controls-ico" aria-hidden="true">{walking ? "✈" : "🚶"}</span>
+          <span className="map-controls-label">{walking ? "Fly" : "Walk"}</span>
+        </button>
+      </div>
+    </>
   );
 }

@@ -1383,6 +1383,94 @@ def sculptures():
     p.save("sculpt_arc")
 
 
+# A vacant lot's growth and its leavings, at a size that reads from the pavement.
+def _blades(p, m, n, h, spread, seed, lean=0.55):
+    """n tapered blades from a tuft's base, each a thin bent quad strip (two sided in Godot)"""
+    import random
+    rnd = random.Random(seed)
+    for i in range(n):
+        a = rnd.uniform(0, math.tau)
+        r0 = rnd.uniform(0, spread * 0.3)
+        bx, by = math.cos(a) * r0, math.sin(a) * r0
+        hh = h * rnd.uniform(0.55, 1.0)
+        lx, ly = math.cos(a) * hh * lean * rnd.uniform(0.3, 1.0), math.sin(a) * hh * lean * rnd.uniform(0.3, 1.0)
+        w = rnd.uniform(0.012, 0.025)
+        px, py = -math.sin(a) * w, math.cos(a) * w
+        v0 = p.bm.verts.new((bx - px, by - py, 0.0))
+        v1 = p.bm.verts.new((bx + px, by + py, 0.0))
+        v2 = p.bm.verts.new((bx + lx * 0.5 + px * 0.7, by + ly * 0.5 + py * 0.7, hh * 0.55))
+        v3 = p.bm.verts.new((bx + lx * 0.5 - px * 0.7, by + ly * 0.5 - py * 0.7, hh * 0.55))
+        v4 = p.bm.verts.new((bx + lx, by + ly, hh))
+        f1 = p.bm.faces.new([v0, v1, v2, v3]); f2 = p.bm.faces.new([v3, v2, v4])
+        f1.material_index = f2.material_index = p.mi(m)
+
+
+def weeds():
+    for name, n, h, spread, seed in (("weeds_low", 26, 0.32, 0.5, 5), ("weeds_tall", 22, 0.85, 0.6, 9)):
+        reset()
+        blade = mat("weedblade", (0.3, 0.42, 0.14), 0.85)
+        p = Part()
+        _blades(p, blade, n, h, spread, seed)
+        if name == "weeds_tall":
+            seed_m = mat("weedseed", (0.3, 0.26, 0.15), 0.9)
+            import random
+            rnd = random.Random(seed + 1)
+            for i in range(3):                                       # seed heads on stalks
+                a = rnd.uniform(0, math.tau); r = rnd.uniform(0.05, 0.2)
+                x, y = math.cos(a) * r, math.sin(a) * r
+                _limb(p, blade, (x * 0.3, y * 0.3, 0.0), (x, y, h * rnd.uniform(0.85, 1.1)), 0.006, 0.004, 3)
+                p.cyl(seed_m, (x, y, h * 1.0), 0.02, 0.12, 6, r2=0.008)
+        p.save(name, recalc=False)
+
+
+def mattress():
+    """a single mattress dumped flat, its ticking stained, a corner folded up"""
+    reset()
+    tick = mat("mattress", (0.72, 0.7, 0.62), 0.95)
+    stain = mat("mattressstain", (0.45, 0.38, 0.28), 0.95)
+    p = Part()
+    p.box(tick, (0, 0, 0.1), (1.9, 0.95, 0.2))
+    p.box(stain, (0.3, 0.1, 0.201), (0.6, 0.4, 0.004))
+    p.box(tick, (-0.85, 0.3, 0.32), (0.3, 0.4, 0.18), 0.2, 0.5)
+    p.save("mattress")
+
+
+def tyrepile():
+    """four tyres: three stacked a little askew, one leaning on them"""
+    reset()
+    rub = mat("tyrerubber", (0.04, 0.04, 0.045), 0.85)
+    hole = mat("tyrehole", (0.015, 0.015, 0.015), 0.9)
+    p = Part()
+    for i in range(3):
+        cx, cy = 0.04 * ((i * 5) % 3 - 1), 0.05 * ((i * 7) % 3 - 1)
+        p.cyl(rub, (cx, cy, 0.11 + i * 0.22), 0.34, 0.21, 20)
+        p.cyl(hole, (cx, cy, 0.112 + i * 0.22), 0.2, 0.216, 16)
+    p.cyl(rub, (0.55, 0.0, 0.33), 0.34, 0.21, 20, axis="X")
+    p.save("tyrepile")
+
+
+def slab():
+    """an old foundation slab broken into pieces, 5 x 4 m, a hand's breadth proud, with
+    the stub of a block wall along one side"""
+    reset()
+    conc = mat("slabconcrete", (0.5, 0.49, 0.46), 0.95)
+    block = mat("slabblock", (0.42, 0.41, 0.39), 0.95)
+    import random
+    rnd = random.Random(3)
+    p = Part()
+    for i in range(3):
+        for j in range(3):
+            w, d = 5.0 / 3 - rnd.uniform(0.06, 0.2), 4.0 / 3 - rnd.uniform(0.06, 0.2)
+            cx, cy = -5.0 / 3 + i * 5.0 / 3 + rnd.uniform(-0.05, 0.05), -4.0 / 3 + j * 4.0 / 3 + rnd.uniform(-0.05, 0.05)
+            if rnd.random() < 0.12:
+                continue
+            p.box(conc, (cx, cy, 0.04 + rnd.uniform(-0.02, 0.02)), (w, d, 0.1), rnd.uniform(-0.03, 0.03), rnd.uniform(-0.02, 0.02))
+    for i in range(6):
+        hgt = 0.2 * rnd.randint(1, 3)
+        p.box(block, (-2.3 + i * 0.4, 1.95, 0.05 + hgt / 2), (0.39, 0.2, hgt))
+    p.save("slab")
+
+
 # Sidewalk sheds: the scaffold tunnel over a footway while a facade is worked on. One bay is
 # 3.05 m along x, 3 m deep along y (the street at +y; Godot stretches the depth to the
 # footway), the deck at 3 m on steel pipe posts in two rows, a hunter-green plywood
@@ -1448,5 +1536,5 @@ def street_trees():
         y.update(trunk=sp["trunk"] * 1.0, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
         grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
-bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); tyre(); pallet(); shopcart(); rubble(); plazaplanter(); granitebench(); sculptures(); street_trees()
+bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); tyre(); pallet(); shopcart(); rubble(); plazaplanter(); granitebench(); sculptures(); weeds(); mattress(); tyrepile(); slab(); street_trees()
 print("KIT done ->", OUT)

@@ -254,7 +254,7 @@ func _on_ground(p: Vector2) -> bool:
 
 const KIT_PARTS := ["bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
-	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover", "tyre", "pallet", "shopcart", "rubble", "plazaplanter", "granitebench", "sculpt_cube", "sculpt_arc"]
+	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover", "tyre", "pallet", "shopcart", "rubble", "plazaplanter", "granitebench", "sculpt_cube", "sculpt_arc", "weeds_low", "weeds_tall", "mattress", "tyrepile", "slab"]
 
 
 func build_ground(world) -> void:
@@ -473,6 +473,8 @@ func _snowbank(_stone: PackedVector2Array, gut: PackedVector2Array, s: float) ->
 
 
 func _process(dt: float) -> void:
+	if not _vac_queue.is_empty():
+		_dress_vacant_some()
 	_snow_poll -= dt
 	if _bank_built or _snow_poll > 0.0:
 		return
@@ -499,7 +501,6 @@ func _find_atmo(n: Node):
 # into a lumpy ridge 0.4-0.8 m high against the kerb, dirty grey on its road side.
 func _build_banks() -> void:
 	_bank_built = true
-	set_process(false)
 	var rows := [-1.0, -0.62, -0.28, 0.02, 0.3]       # metres from the gutter line, + toward the kerb
 	var vs := PackedVector3Array(); var uvs := PackedVector2Array(); var nrms := PackedVector3Array()
 	var idx := PackedInt32Array()
@@ -1482,12 +1483,25 @@ func build_furniture(world) -> void:
 	_commit(kit)
 	_lap("commit_multimeshes")
 	_index_lots()
+	# vacant lots are many and far between: dressed nearest the camera first over the
+	# next frames (all at once for a picture)
+	var one_shot := false
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot="):
+			one_shot = true
+	for a in OS.get_cmdline_user_args():
+		if a == "--lazy-yards":      # measure the game's path in a picture run
+			one_shot = false
 	for p in P["parcels"]:
 		var bbl := str(p["bbl"])
+		if not one_shot and _lot_cls.get(bbl, "") == "land" and _lot_footprints(bbl).is_empty() and not W.dyn.has(bbl):
+			_vac_queue.append(bbl)
+			continue
 		var y := _yard(bbl)
 		if not y.is_empty():
 			yards[bbl] = y
 			_mark(bbl)
+	set_process(true)
 	_lap("yard_items")
 	_flush_yards()
 	_lap("yards")
@@ -1964,6 +1978,7 @@ func _commit(kit: Dictionary) -> void:
 		"plate": _shader("res://plate.gdshader", {"noise": _noise_tex(0.08, 61)}),
 		"plazagranite": W._std("granite_tile", 1.2, Color(1.6, 1.55, 1.5), 0.7),
 		"ventbars": _shader("res://ventbars.gdshader", {}),
+		"weedblade": _shader("res://weeds.gdshader", {}),
 	}
 	_car_mat = ShaderMaterial.new()
 	_car_mat.shader = load("res://life_car.gdshader")
@@ -1977,7 +1992,7 @@ func _commit(kit: Dictionary) -> void:
 func _batch(kind: String, xs: Array) -> Array:
 	var out := []
 	var life_car: bool = kind in LIFE_CARS
-	var colored: bool = kind == "boat" or kind in TREES
+	var colored: bool = kind == "boat" or kind in TREES or kind.begins_with("weeds")
 	var c := Vector3.ZERO
 	for x in xs: c += x[0].origin
 	c /= max(1, xs.size())
@@ -2012,15 +2027,29 @@ func _batch(kind: String, xs: Array) -> Array:
 		mm.use_custom_data = life_car
 		mm.mesh = part[0]
 		mm.instance_count = xs.size()
+		# one buffer write, not a call an instance: 12 floats of transform (rows), then the
+		# colour, then the custom data (life cars' paint)
+		var stride := 12 + (4 if mm.use_colors else 0) + (4 if life_car else 0)
+		var buf := PackedFloat32Array()
+		buf.resize(xs.size() * stride)
+		var pxf: Transform3D = part[1]
 		for i in xs.size():
 			var x: Transform3D = xs[i][0]
-			mm.set_instance_transform(i, Transform3D(x.basis, x.origin - c) * part[1])
-			if colored:
-				mm.set_instance_color(i, xs[i][1])
-			elif life_car:
-				mm.set_instance_color(i, Color.WHITE)
+			var tx: Transform3D = Transform3D(x.basis, x.origin - c) * pxf
+			var b0 := i * stride
+			var bx := tx.basis
+			buf[b0] = bx.x.x; buf[b0 + 1] = bx.y.x; buf[b0 + 2] = bx.z.x; buf[b0 + 3] = tx.origin.x
+			buf[b0 + 4] = bx.x.y; buf[b0 + 5] = bx.y.y; buf[b0 + 6] = bx.z.y; buf[b0 + 7] = tx.origin.y
+			buf[b0 + 8] = bx.x.z; buf[b0 + 9] = bx.y.z; buf[b0 + 10] = bx.z.z; buf[b0 + 11] = tx.origin.z
+			var o := b0 + 12
+			if mm.use_colors:
+				var cc: Color = xs[i][1] if colored else Color.WHITE
+				buf[o] = cc.r; buf[o + 1] = cc.g; buf[o + 2] = cc.b; buf[o + 3] = cc.a
+				o += 4
+			if life_car:
 				var pc: Color = xs[i][1]
-				mm.set_instance_custom_data(i, Color(pc.r, pc.g, pc.b, 0.0))
+				buf[o] = pc.r; buf[o + 1] = pc.g; buf[o + 2] = pc.b; buf[o + 3] = 0.0
+		mm.buffer = buf
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		if mat:
@@ -2037,7 +2066,27 @@ func _batch(kind: String, xs: Array) -> Array:
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "manhole" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			near_props.append(mmi)
 		out.append(mmi)
+		if mname == "chainmesh":
+			# the blended mesh casts no shadow: a cut-out copy throws the fence's dappled
+			# shadow (else only its rails' would fall on the walk, a lone dark line)
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var sh := MultiMeshInstance3D.new()
+			sh.multimesh = mm
+			sh.material_override = _chain_shadow()
+			sh.position = c
+			sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			sh.visibility_range_end = SMALL_RANGE
+			near_props.append(sh)
+			out.append(sh)
 	return out
+
+
+var _chs: Material
+
+func _chain_shadow() -> Material:
+	if _chs == null:
+		_chs = _shader("res://chainlink_shadow.gdshader", {})
+	return _chs
 
 
 # Still water in a fountain's bowls: dark and glassy with a stir of ripples (the city's
@@ -2144,7 +2193,8 @@ func _yard(bbl: String) -> Dictionary:
 	if _lot_cls.get(bbl, "") == "land" and not W.dyn.has(bbl):
 		var g := _vacant_ground(bbl)
 		if not g.is_empty():
-			return {"sig": _sig(bbl), "items": _vacant_items(bbl), "lawn": [], "vacant": g, "paths": _vacant_paths(bbl)}
+			var paths := _vacant_paths(bbl)
+			return {"sig": _sig(bbl), "items": _vacant_items(bbl, paths), "lawn": [], "vacant": g, "paths": paths}
 	return {}
 
 
@@ -2194,7 +2244,7 @@ func _tower_setback(bbl: String) -> Array:
 func _open_ground(bbl: String) -> Array:
 	var lot: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
 	var feet := _lot_footprints(bbl)
-	var polys: Array = Geometry2D.offset_polygon(W._ccw(lot), -0.05)
+	var polys: Array = Geometry2D.offset_polygon(W._ccw(lot), 0.25)
 	for f in feet:
 		var grown: Array = Geometry2D.offset_polygon(W._ccw(f), 0.15)
 		if grown.is_empty():
@@ -2290,11 +2340,38 @@ func _plaza_items(bbl: String, fronts: Array) -> Array:
 	return items
 
 
+var _vac_queue: Array = []
+var _vac_sorted := false
+
+func _dress_vacant_some() -> void:
+	if not _vac_sorted:
+		_vac_sorted = true
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			var cp := Vector2(cam.global_position.x, -cam.global_position.z)
+			_vac_queue.sort_custom(func(a, b): return _lot_dist(a, cp) > _lot_dist(b, cp))
+	var t0 := Time.get_ticks_usec()
+	while not _vac_queue.is_empty() and Time.get_ticks_usec() - t0 < 6000:
+		var bbl: String = _vac_queue.pop_back()
+		if yards.has(bbl):
+			continue
+		var y := _yard(bbl)
+		if not y.is_empty():
+			yards[bbl] = y
+			_mark(bbl)
+
+
+func _lot_dist(bbl: String, p: Vector2) -> float:
+	var r: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
+	return 1e9 if r.is_empty() else (r[0] as Vector2).distance_to(p)
+
+
 func _vacant_ground(bbl: String) -> Array:
 	var lot: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
 	if lot.size() < 3:
 		return []
-	var polys: Array = Geometry2D.offset_polygon(W._ccw(lot), -0.05)
+	# grown past the lot line and clipped to the block edge: no slit to the ground below
+	var polys: Array = Geometry2D.offset_polygon(W._ccw(lot), 0.25)
 	var c: Vector2 = W._centroid(lot)
 	for rings in sw_cells.get(Vector2i(floori(c.x / 40.0), floori(c.y / 40.0)), []):
 		for hi in range(1, rings.size()):
@@ -2311,7 +2388,7 @@ func _vacant_ground(bbl: String) -> Array:
 	return out
 
 
-func _vacant_items(bbl: String) -> Array:
+func _vacant_items(bbl: String, paths: Array) -> Array:
 	var lot: PackedVector2Array = W._ccw(W.lot_ring.get(bbl, PackedVector2Array()))
 	var items := []
 	var z := KERB_H - 0.01
@@ -2336,23 +2413,86 @@ func _vacant_items(bbl: String) -> Array:
 			var q := a + t * (0.3 + step * (j + 0.5)) - out * 0.3
 			var bs := Basis(Vector3.UP, _yaw_of(t)) * Basis.from_scale(Vector3(step / 2.5, 1.0, 1.0))
 			items.append(["chainlink", Transform3D(bs, g3(q.x, q.y, z)), Color.WHITE])
-	# scrub: a young tree or two that seeded itself, near the back
 	var lo := Vector2(INF, INF); var hi := -lo
 	for v in lot:
 		lo = lo.min(v); hi = hi.max(v)
-	var tries := int(clampf(absf(W._area(lot)) / 350.0, 0.0, 4.0))
-	for k in tries:
-		var p := Vector2(lerpf(lo.x, hi.x, hsh(lo.x + k, lo.y, 96)), lerpf(lo.y, hi.y, hsh(lo.y, lo.x + k, 97)))
-		if Geometry2D.is_point_in_polygon(p, lot) and _edge_dist(p, lot) > 2.0 and not on_footway(p) and hsh(p.x, p.y, 98) < 0.6:
-			var h := hsh(p.x, p.y, 99)
-			items.append(["tree_locust_y" if h < 0.6 else "tree_pear_y", Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3.ONE * (0.55 + 0.3 * h)), g3(p.x, p.y, z)), Color(1.0 + 0.1 * h, 1.0, 0.85)])
-	# what got dumped: a tyre, a pallet, a shopping cart on its side, here and there
-	var junk := ["tyre", "tyre", "pallet", "shopcart"]
-	for k in 1 + int(3.0 * hsh(lo.y, hi.x, 108)):
-		var p := Vector2(lerpf(lo.x, hi.x, hsh(hi.x + k, lo.y, 109)), lerpf(lo.y, hi.y, hsh(lo.x, hi.y + k, 110)))
-		if Geometry2D.is_point_in_polygon(p, lot) and _edge_dist(p, lot) > 1.2:
+	var on_path := func(p: Vector2) -> bool:
+		for pl in paths:
+			for j in pl.size() - 1:
+				if p.distance_to(Geometry2D.get_closest_point_to_segment(p, pl[j], pl[j + 1])) < 0.8:
+					return true
+		return false
+	var tuft := func(p: Vector2, s: float) -> void:
+		var h := hsh(p.x, p.y, 127)
+		var kind := "weeds_tall" if h < 0.55 else "weeds_low"
+		var col := Color(0.15 + 0.14 * h, 0.27 + 0.1 * hsh(p.y, p.x, 128), 0.06 + 0.05 * h)
+		items.append([kind, Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3.ONE * s), g3(p.x, p.y, z)), col])
+	# weeds thick along the fence and the back lines, where no one treads
+	for i in n:
+		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
+		var L := a.distance_to(b)
+		if L < 2.0:
+			continue
+		var t := (b - a) / L
+		var inn := Vector2(-t.y, t.x)
+		# in runs and gaps, two or three deep, never in a row
+		var s := 0.5
+		while s < L - 0.5:
+			var run := hsh(a.x + floorf(s / 4.0), a.y, 142) < 0.7
+			if run:
+				for r in 2:
+					var p: Vector2 = a + t * (s + 0.8 * hsh(a.x + s, a.y + r, 129)) + inn * (0.4 + 1.8 * hsh(a.y + r, a.x + s, 130))
+					if Geometry2D.is_point_in_polygon(p, lot):
+						tuft.call(p, 0.6 + 0.7 * hsh(p.x, p.y, 131))
+			s += 0.55 + 0.6 * hsh(a.y - s, a.x, 143)
+	# and in clumps across the lot, sparse where people cut across
+	for k in 5:
+		var c := Vector2(lerpf(lo.x, hi.x, hsh(lo.x + k, hi.y, 132)), lerpf(lo.y, hi.y, hsh(hi.x, lo.y + k, 133)))
+		if not Geometry2D.is_point_in_polygon(c, lot) or on_footway(c):
+			continue
+		for j in 12:
+			var an := hsh(c.x + j, c.y, 134) * TAU
+			var p := c + Vector2(cos(an), sin(an)) * 2.6 * sqrt(hsh(c.y, c.x + j, 135))
+			if Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and (not on_path.call(p) or hsh(p.x, p.y, 136) < 0.15):
+				tuft.call(p, 0.6 + 0.6 * hsh(p.x, p.y, 137))
+	# saplings (ailanthus seeds itself in any lot) by the back fence
+	for i in n:
+		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
+		var L := a.distance_to(b)
+		if L < 6.0:
+			continue
+		var t := (b - a) / L
+		var inn := Vector2(-t.y, t.x)
+		if on_footway((a + b) * 0.5 - inn * 1.2) or hsh(a.x, b.y, 138) > 0.55:
+			continue
+		var p: Vector2 = a + t * L * (0.2 + 0.6 * hsh(b.x, a.y, 139)) + inn * 1.0
+		if Geometry2D.is_point_in_polygon(p, lot):
+			var h := hsh(p.x, p.y, 140)
+			items.append(["tree_locust_y" if h < 0.6 else "tree_pear_y", Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3.ONE * (0.5 + 0.25 * h)), g3(p.x, p.y, z)), Color(1.0 + 0.1 * h, 1.0, 0.85)])
+	# what got dumped, big enough to see from the pavement, near the street fence
+	var fence_sides := []
+	for i in n:
+		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
+		if a.distance_to(b) < 6.0:
+			continue
+		var t := (b - a).normalized()
+		if on_footway((a + b) * 0.5 + Vector2(t.y, -t.x) * 1.2):
+			fence_sides.append([a, b])
+	var junk := ["mattress", "tyrepile", "shopcart", "pallet"]
+	for k in mini(fence_sides.size(), 1 + int(hsh(lo.y, hi.x, 108) < 0.5)):
+		var fs: Array = fence_sides[k]
+		var t: Vector2 = ((fs[1] as Vector2) - (fs[0] as Vector2)).normalized()
+		var p: Vector2 = (fs[0] as Vector2).lerp(fs[1], 0.2 + 0.6 * hsh(lo.x + k, hi.y, 109)) + Vector2(-t.y, t.x) * (1.6 + 2.0 * hsh(hi.x, lo.y + k, 110))
+		if Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p):
 			var kind: String = junk[int(hsh(p.x, p.y, 111) * junk.size()) % junk.size()]
-			items.append([kind, Transform3D(Basis(Vector3.UP, hsh(p.y, p.x, 112) * TAU), g3(p.x, p.y, z)), Color.WHITE])
+			items.append([kind, Transform3D(Basis(Vector3.UP, _yaw_of(t) + (hsh(p.y, p.x, 112) - 0.5) * 0.8), g3(p.x, p.y, z)), Color.WHITE])
+	# the old building's slab, broken up, in the larger lots
+	var area := absf(W._area(lot))
+	if area > 400.0 and hsh(hi.x, hi.y, 141) < 0.6:
+		var c: Vector2 = W._centroid(lot)
+		var e0: Vector2 = lot[0]; var e1: Vector2 = lot[1]
+		if Geometry2D.is_point_in_polygon(c, lot) and _edge_dist(c, lot) > 3.5 and not on_path.call(c):
+			items.append(["slab", Transform3D(Basis(Vector3.UP, _yaw_of(e1 - e0)), g3(c.x, c.y, z)), Color.WHITE])
 	# rubble heaped against the back and side lines, where nobody walks
 	for i in n:
 		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]

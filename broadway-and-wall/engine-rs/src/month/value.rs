@@ -100,18 +100,31 @@ pub fn noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, c
     egi - opex - egi * T::MGMT_FEE
 }
 
-/// noiLines(...).mgmt for a building: the manager's fee on the effective gross income (MGMT_FEE).
-pub fn noi_mgmt(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, cond_idx: Option<f64>) -> f64 {
-    let (mut rent_, mut recovered) = (0.0, 0.0);
+/// value.ts noiLines (no `occOf`: each use's occupancy read, the appraiser's rent): the income stack, line by line.
+#[derive(serde::Serialize)]
+pub struct NoiLines { pub rentable: f64, pub gpr: f64, pub vacancy: f64, pub recovered: f64, pub egi: f64, pub opex: f64, pub mgmt: f64, pub noi: f64 }
+/// value.ts noiLines(rec, econ, condition, stabilised, condIdx)
+pub fn noi_lines(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, cond_idx: Option<f64>) -> NoiLines {
+    let (mut rent_, mut recovered, mut opex, mut gpr, mut rentable) = (0.0, 0.0, 0.0, 0.0, 0.0);
     for u in lots::uses(rec) {
         let sf = lots::use_rentable_sf(rec, &u);
         if sf <= 0.0 { continue; }
         let occ = rent::use_occupancy(rec, e, &u, stabilised);
         let op = sf * opex_psf(&u, e) * loc_opex_mult(rec, e, &u);
-        rent_ += sf * rent::appr_rent_psf_yr(rec, e, condition, &u, cond_idx) * occ;
+        let full = sf * rent::appr_rent_psf_yr(rec, e, condition, &u, cond_idx);
+        rent_ += full * occ;
+        gpr += full;
+        rentable += sf;
+        opex += op;
         recovered += op * occ * tab(T::RECOVERY_RATE, &u);
     }
-    (rent_ + recovered) * T::MGMT_FEE
+    let egi = rent_ + recovered;
+    let mgmt = egi * T::MGMT_FEE;
+    NoiLines { rentable, gpr, vacancy: gpr - rent_, recovered, egi, opex, mgmt, noi: egi - opex - mgmt }
+}
+/// noiLines(...).mgmt for a building: the manager's fee on the effective gross income (MGMT_FEE).
+pub fn noi_mgmt(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, cond_idx: Option<f64>) -> f64 {
+    noi_lines(rec, e, condition, stabilised, cond_idx).mgmt
 }
 
 /// locRiskPremium(...).prem: the location risk premium on the cap rate (dealview.rs loc_risk_premium, one port of the rule)
@@ -350,15 +363,19 @@ pub fn replacement_cost(rec: &ParcelRecord, e: &Econ) -> f64 {
     round(replacement_cost_psf(rec, e) * rec.bldgArea.0)
 }
 
-/// value.ts lotStatementYr(rec, econ, site).noi: what a lot earns as a car park (nothing on a site at work) less its
-/// carry, the tax and the idle insurance on its land value. `lp` prices the land on this month's market.
-pub fn lot_statement_noi_at(e: &Econ, lp: &LandPx, rec: &ParcelRecord, site: bool) -> f64 {
+/// value.ts lotStatementYr(rec, econ, site): (park, carry, noi), what a lot earns as a car park (nothing on a site at
+/// work), its carry (the tax and the idle insurance on its land value) and the one less the other. `lp` prices the
+/// land on this month's market.
+pub fn lot_statement_at(e: &Econ, lp: &LandPx, rec: &ParcelRecord, site: bool) -> (f64, f64, f64) {
     let park = if site { 0.0 } else {
         let m = land::market_of(e);
         match (&m, land::rec_of(rec, e)) { (Some(m), Some(r)) => crate::land::value::interim_use_psf_yr(&r, m) * rec.lotArea.0, _ => f64::NAN }
     };
-    park - lp.value(rec) * (tax_rate(e) + crate::land::value::IDLE_LAND_INS)
+    let carry = lp.value(rec) * (tax_rate(e) + crate::land::value::IDLE_LAND_INS);
+    (park, carry, park - carry)
 }
+/// value.ts lotStatementYr(rec, econ, site).noi
+pub fn lot_statement_noi_at(e: &Econ, lp: &LandPx, rec: &ParcelRecord, site: bool) -> f64 { lot_statement_at(e, lp, rec, site).2 }
 /// value.ts lotStatementYr(rec, econ).noi, on this month's market.
 pub fn lot_statement_noi(rec: &ParcelRecord, e: &Econ) -> f64 {
     let m = land::market_of(e);

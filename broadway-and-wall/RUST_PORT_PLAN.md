@@ -3322,6 +3322,22 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
     The harness fails when TypeScript is nudged (newerStock's tie-break reversed, netEquivalentRent's unrecovered
     share +1e-12). Findings: none differ. TRAP: askPctOfStance's argument cannot be NaN or Infinity across JSON (it
     reads null, so Rust answers 0 where TypeScript answers NaN or Infinity); a saved stance is always finite.
+  - value.ts's disclosure, tax, income and lot reads (batch 6, 2026-12-15; 18702 replays, 2 seeds × 7 months ×
+    4 copies): disclosureFor 1371 (holding.rs: a listing's paper with a roll and an occupancy alone, an open
+    conversation's, a refused one, nothing sent: null 583, occ 86, roll 702), grossTaxYr 648 (holding.rs: the roll
+    value and the cost basis under it, the appeal's `{ ...h, assessed }`, an abatement running, ended and none, the
+    levy and the month missing, 0 on a lot), incomeValueAsIs 6138 (value.rs: each grade, a condIdx given and not,
+    the street's rolls gone, 0 on dirt), lotStatementYr 2412 (value.rs lot_statement_at, new, now the body of
+    lot_statement_noi_at: the car park and none, a site, the office rent and the fill missing), noiLines 6138
+    (value.rs noi_lines, new, now the body of noi_mgmt: stabilised and as is, no feet, below zero; no `occOf`, a
+    function does not cross), ownedHoldingNoiYrFromRec 444 (credit.rs: a building, a leased fee with a coupon, zero
+    and none, a lot, a lot with ground broken), siteAtWork 1551 (mark.rs: the player's job, a firm's started, one not
+    yet, two on one lot). rs-step refreshListings, holdingsMonth, tickFirm (126 replays) pass on the two refactors.
+    The harness fails when TypeScript is nudged (grossTaxYr ×(1+1e-12), noiLines' stabilised vacancy +1e-6: 285 of
+    882 replays differ). Findings: none differ. Note: TypeScript siteAtWork memoises each job list's earliest start
+    by the array and its length (SITE_STARTS); a job edited in place at the same length reads stale there, while
+    Rust walks the list each time. Not seen in the replays (each case reads a fresh state). TRAP: dealview.rs
+    `disclosed` repeats holding.rs disclosure_for's test (it is `disclosure_for(..).is_some()`).
 
 #### The leasing desk as actions (2026-12-15)
 

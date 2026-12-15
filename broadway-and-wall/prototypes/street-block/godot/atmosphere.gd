@@ -12,6 +12,10 @@
 #
 # The game has months, not hours, so the hour is the viewer's: an afternoon by default,
 # [ and ] step it by half an hour, --time=H sets it for pictures.
+#
+# NO NIGHT (owner, 2026-12-15: "absolutely no night time in this game whatsoever"):
+# the hour is held to daylight, the sun at least MIN_SUN_EL above the horizon for the
+# month, so morning and golden hour exist but dusk and night never come.
 #   atmo.set_tier(t)                   0 low, 1 medium, 2 high (city.apply_tier calls it)
 #   atmo.attach_world(world)           after world.gd has built (lamps, water)
 #
@@ -34,6 +38,7 @@ extends Node3D
 const LAT := 40.7                 # New York
 const LAMP_HEAD := 3.32           # the glTF lamp's lantern, metres above its base
 const LAMP_CELL := 60.0
+const MIN_SUN_EL := 6.0          # degrees: the lowest the sun may be (golden hour, never dusk)
 
 var sun: DirectionalLight3D
 var env: Environment
@@ -74,7 +79,7 @@ var rain: GPUParticles3D
 # Elevation-keyed palette (degrees of sun elevation -> colours). Linear HDR-ish values.
 const EL := [-18.0, -10.0, -5.0, -1.5, 2.0, 6.0, 12.0, 25.0, 60.0]
 const ZENITH := [
-	Color(0.004, 0.007, 0.018), Color(0.012, 0.025, 0.07), Color(0.04, 0.08, 0.2), Color(0.09, 0.16, 0.36),
+	Color(0.010, 0.016, 0.04), Color(0.016, 0.03, 0.075), Color(0.04, 0.08, 0.2), Color(0.09, 0.16, 0.36),
 	Color(0.14, 0.26, 0.52), Color(0.17, 0.33, 0.64), Color(0.18, 0.37, 0.72), Color(0.16, 0.36, 0.76), Color(0.12, 0.31, 0.74)]
 const HORIZON := [
 	Color(0.03, 0.025, 0.028), Color(0.06, 0.06, 0.1), Color(0.26, 0.24, 0.36), Color(0.85, 0.48, 0.3),
@@ -164,6 +169,13 @@ func attach_world(w: Node3D) -> void:
 	if w == world or w == null:
 		return
 	world = w
+	# the mainland lies where the old renderer put it: by the city's seed (src/map/real/sky.ts)
+	var C = get_parent().get("C")
+	var seed := 1.0
+	if typeof(C) == TYPE_DICTIONARY and C.has("source"):
+		seed = float(C["source"].get("seed", 1))
+	sky_mat.set_shader_parameter("shore_az", fposmod(seed * 2.399963, TAU))
+	sky_mat.set_shader_parameter("shore_seed", fposmod(seed, 97.0))
 	_build_lamps()
 	_take_water()
 	_update()
@@ -174,6 +186,16 @@ func attach_world(w: Node3D) -> void:
 func set_time_of_day(h: float) -> void:
 	hours = fposmod(h, 24.0)
 	_update()
+
+
+# The hours the sun is at least MIN_SUN_EL up this month (solar time, symmetric about noon).
+func _day_window() -> Vector2:
+	var doy := (month - 1) * 30.4 + 15.0
+	var dec := deg_to_rad(23.44 * sin(TAU * (284.0 + doy) / 365.0))
+	var lat := deg_to_rad(LAT)
+	var c := (sin(deg_to_rad(MIN_SUN_EL)) - sin(lat) * sin(dec)) / (cos(lat) * cos(dec))
+	var half := rad_to_deg(acos(clampf(c, -1.0, 1.0))) / 15.0
+	return Vector2(12.0 - half, 12.0 + half)
 
 
 func set_season(s) -> void:
@@ -254,6 +276,8 @@ static func _dir(el_deg: float, az_deg: float) -> Vector3:
 func _update() -> void:
 	if sun == null:
 		return
+	var win := _day_window()
+	hours = clampf(hours, win.x, win.y)
 	var s := _solar()
 	sun_el = s.x
 	var sd := _dir(sun_el, s.y)
@@ -290,7 +314,7 @@ func _update() -> void:
 	hor = hor.lerp(grey, dull * 0.75)
 	glow = glow * (1.0 - dull * 0.85)
 	# the city's own glow on the night haze (sodium and LED light pollution)
-	hor += Color(0.05, 0.035, 0.022) * night * (1.0 + dull * 1.5)
+	hor += Color(0.075, 0.05, 0.032) * night * (1.0 + dull * 1.5)
 	sky_mat.set_shader_parameter("zenith_col", zen)
 	sky_mat.set_shader_parameter("horizon_col", hor)
 	sky_mat.set_shader_parameter("glow_col", glow)
@@ -306,6 +330,12 @@ func _update() -> void:
 	var lit := _pal(SUNCOL, el).lerp(Color(1, 1, 1), 0.35) * (0.25 + 0.95 * smoothstep(-6.0, 6.0, el))
 	lit += Color(0.07, 0.05, 0.035) * night
 	sky_mat.set_shader_parameter("cloud_lit", lit * (1.0 - dull * 0.35))
+	# the far shore: lit land by day, a dark silhouette at dusk, the towns' lights at night
+	var land := Color(0.30, 0.34, 0.30).lerp(Color(0.38, 0.33, 0.27), winter) * smoothstep(-6.0, 12.0, el) * 0.8
+	land = land.lerp(Color(0.6, 0.62, 0.66), _snow * 0.7)
+	land += zen * 0.35
+	sky_mat.set_shader_parameter("shore_col", land * (1.0 - dull * 0.3))
+	sky_mat.set_shader_parameter("shore_lights", windows)
 	sky_mat.set_shader_parameter("cloud_shade", (hor.lerp(zen, 0.4) * 0.75).lerp(grey * 0.7, dull))
 
 	# sun by day, the moon by night: one directional light

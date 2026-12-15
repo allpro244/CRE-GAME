@@ -48,7 +48,7 @@ is replaced.
    furniture (benches, hydrants, bins, signs, signals), parked cars, the
    waterfront (harbour water, piers, seawall, quays), parks (paths, lawns,
    trees, fountains).
-4. **Light and atmosphere.** Time of day and night (lit windows: `world.set_night`),
+4. **Light and atmosphere.** Time of day, DAYLIGHT ONLY (owner 2026-12-15: no night whatsoever; the hour is held to sun >= 6 degrees),
    sky, fog and haze, seasons and weather, water that reflects, post-processing
    and quality tiers that stay fast.
 5. **Life.** Moving traffic and pedestrians, construction sites that read as
@@ -85,7 +85,7 @@ only your functions so merges stay clean.
   fetch-assets.sh); Blender-made kits are rebuilt by their script. Only CC0 /
   freely licensed assets; list sources in your report.
 - Dev loop: `tools/shell-dev.sh <dir>` once, then
-  `tools/shot.sh <dir> out.png --payload-file=<payload.json> --view=x,y,dist,yaw_deg,tilt [--night=1] [--tier=2]`
+  `tools/shot.sh <dir> out.png --payload-file=<payload.json> --view=x,y,dist,yaw_deg,tilt [--time=H] [--month=M] [--weather=K] [--tier=2]`
   (about 30 s a picture; software rendering, so judge looks, never speed).
   Payloads: `assets/payload-natural.json` (the game's default town),
   `payload-classic.json`, `payload-metro.json` (built up, tall); make others

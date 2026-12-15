@@ -345,7 +345,7 @@ func _rebuild_pick() -> void:
 			by_bbl[bbl].append(i)
 
 
-# --shot=out.png [--view=x,y,dist,yaw_deg,tilt] [--night=0..1] [--tier=0|1|2] [--frames=N]
+# --shot=out.png [--view=x,y,dist,yaw_deg,tilt] [--time=H] [--month=1..12] [--weather=K] [--tier=0|1|2] [--frames=N]
 # Build the city from --payload-file, put the camera there (payload metres: x east, y north),
 # save one picture and quit. For checking the look without the game.
 func _one_shot(out: String) -> void:
@@ -362,8 +362,6 @@ func _one_shot(out: String) -> void:
 				dist = float(v[2])
 				if v.size() > 3: yaw = deg_to_rad(float(v[3]))
 				if v.size() > 4: pitch_off = float(v[4])
-			"--night":
-				if world: world.set_night(float(kv[1]))
 			"--tier":
 				apply_tier(int(kv[1]))
 			"--frames":

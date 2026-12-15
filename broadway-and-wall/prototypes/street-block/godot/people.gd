@@ -280,7 +280,8 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 		placed_at = centre
 		for i in n:
 			_spawn(i)
-	radius = clampf(cam_h * 1.5 + 140.0, 160.0, 320.0)
+	# at walking height the pool gathers round the walker
+	radius = clampf(cam_h * 1.5 + 80.0, 90.0, 320.0)
 	var on := cam_h < 420.0
 	if on != active:
 		active = on

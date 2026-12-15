@@ -2134,8 +2134,7 @@ fn held_flats_door(s: &GameState, rec: &ParcelRecord, h: &Holding, cap: f64) -> 
     let e = &s.econ;
     let ci = opt(h.condIdx);
     let mkt = rent::use_rent_psf_yr(rec, e, h.condition.as_str(), "multifamily", ci);
-    let px = if h.flatsPricing == Some(HoldingFlatsPricing::Office) { h.flats.as_ref().and_then(|f| opt(f.px)) } else { None };
-    let ask = holding::flats_mark_psf(rec, e, &holding::HoldView::of(h)) * match px { Some(p) if p.is_finite() => exp(p), _ => 1.0 };
+    let ask = holding::flats_ask_psf(rec, e, h);
     let stale = flats::stale_discount(match h.flats.as_ref().and_then(|f| opt(f.vac)) { None => 0.0, Some(v) => s.month.0 - v });
     // (no score term since 2026-12-14: households value the block themselves, `flat_value`)
     let w = pow(1.0 / stale, 2.0);
@@ -3286,4 +3285,99 @@ pub fn commit_savings(s: &mut GameState, amount: f64, alloc: f64) -> (f64, f64) 
     }
     s.households.as_mut().unwrap().a = Some(a);
     (taken, savers)
+}
+
+// ---------------------------------------------------------------- the screens' reads (actions/city.rs)
+/// households.ts wq: the weighted quantile, the values in ascending order (JavaScript's sort), NaN past the end.
+fn wq(v: &[f64], w: &[f64], q: f64) -> f64 {
+    let mut ix: Vec<usize> = (0..v.len()).collect();
+    super::firmops::js_sort_by(&mut ix, |x, y| v[*x] - v[*y]);
+    let tot = w.iter().fold(0.0, |t, x| t + x);
+    let mut acc = 0.0;
+    for i in ix { acc += w[i]; if acc >= q * tot { return v[i]; } }
+    f64::NAN
+}
+/// households.ts incomeYear: a slot's pay for the months worked and the unemployment insurance that ran, over a year.
+fn income_year(x: f64, wage: f64, un: f64) -> f64 {
+    if x == EMP_NONE { return 0.0; }
+    if x != EMP_UNEMP { return wage; }
+    let out = min(12.0, un);
+    wage * (12.0 - out) / 12.0 + UI_REPLACE * wage * min(out, UI_MONTHS) / 12.0
+}
+fn income_year_of(a: &Cols, i: usize) -> f64 {
+    income_year(a.emp1.get(i), a.wage1.get(i), a.un1.get(i)) + income_year(a.emp2.get(i), a.wage2.get(i), a.un2.get(i)) + income_year(a.emp3.get(i), a.wage3.get(i), a.un3.get(i))
+}
+/// households.ts payInDollars: the town's pay, weighted — the average salary, the median and mean household income
+/// over the year, the earners. None with no register.
+pub(crate) fn pay_in_dollars(s: &GameState) -> Option<serde_json::Value> {
+    let r = s.households.as_ref()?;
+    let a = r.a.as_ref().unwrap_or_else(|| panic!("households: a packed register (unpackHouseholds) is not ported"));
+    let (mut pay, mut n) = (0.0, 0.0);
+    let (mut inc, mut ww) = (Vec::new(), Vec::new());
+    for i in 0..n_of(r) {
+        let w = a.wt.get(i);
+        if is_working(a.emp1.get(i)) { pay += w * a.wage1.get(i); n += w; }
+        if is_working(a.emp2.get(i)) { pay += w * a.wage2.get(i); n += w; }
+        if is_working(a.emp3.get(i)) { pay += w * a.wage3.get(i); n += w; }
+        inc.push(income_year_of(a, i));
+        ww.push(w);
+    }
+    let (mut hw, mut hs) = (0.0, 0.0);
+    for j in 0..inc.len() { hw += ww[j]; hs += ww[j] * inc[j]; }
+    Some(serde_json::json!({
+        "avgSalary": if n > 0.0 { pay / n } else { 0.0 }, "medianHhIncome": if inc.is_empty() { 0.0 } else { wq(&inc, &ww, 0.5) },
+        "meanHhIncome": if hw > 0.0 { hs / hw } else { 0.0 }, "earners": n,
+    }))
+}
+/// households.ts mainlandStats: the mainland at a glance — its homes and how full, the going rent and a year ago, what
+/// its builders have under way, who lives where, the renters' rent burden. None with no register or no mainland.
+pub(crate) fn mainland_stats(s: &GameState) -> Option<serde_json::Value> {
+    use serde_json::{json, Map, Value};
+    let r = s.households.as_ref()?;
+    let mk = r.mk.as_ref()?;
+    let a = r.a.as_ref().unwrap_or_else(|| panic!("households: a packed register (unpackHouseholds) is not ported"));
+    let (mut island_r, mut main_r, mut own, mut dbl, mut ready) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    let (mut burden, mut bw, mut b_i, mut w_i) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut over, mut over_i, mut rent_m, mut inc_m, mut rent_i, mut inc_i) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    for i in 0..n_of(r) {
+        let (w, t) = (a.wt.get(i), a.ten.get(i));
+        if t == TEN_OWN { own += w; }
+        else if t == TEN_DOUBLED { dbl += w; if ready_to_rent(r, a, i) { ready += w; } }
+        else if t == TEN_MAINLAND || t == TEN_RENT {
+            let inc = income_year_of(a, i);
+            let b = if inc > 0.0 { 12.0 * a.rent.get(i) / inc } else { 9.99 };
+            if t == TEN_MAINLAND { main_r += w; burden.push(b); bw.push(w); if b > 0.3 { over += w; } rent_m += w * 12.0 * a.rent.get(i); inc_m += w * inc; }
+            else { island_r += w; b_i.push(b); w_i.push(w); if b > 0.3 { over_i += w; } rent_i += w * 12.0 * a.rent.get(i); inc_i += w * inc; }
+        }
+    }
+    let homes = mk.homes.0 + mk.homesB.map_or(0.0, |v| v.0);
+    let (mut building, mut due12) = (0.0, 0.0);
+    for p in &mk.pipe { building += p.n.0; if p.m.0 <= s.month.0 + 12.0 { due12 += p.n.0; } }
+    let main_rent = r.mainRent.0;
+    let nums = |v: &[JsNum]| Value::Array(v.iter().map(|x| json!(x.0)).collect());
+    let mut o = Map::new();
+    let mut put = |k: &str, v: Value| { o.insert(k.into(), v); };
+    put("homes", json!(homes)); put("homesStd", json!(mk.homes.0)); put("homesOlder", json!(mk.homesB.map_or(0.0, |v| v.0)));
+    put("occupied", json!(main_r)); put("idle", json!(mk.idle.map_or(0.0, |v| v.0)));
+    put("vacancy", json!(if homes > 0.0 { max(0.0, 1.0 - main_r / homes) } else { 0.0 }));
+    put("rent", json!(main_rent)); put("rentOlder", json!(mk.askB.map_or(main_rent, |v| v.0)));
+    put("rentTiers", match &mk.aB { Some(v) => nums(v), None => json!([mk.askB.map_or(main_rent, |v| v.0)]) });
+    put("homesTiers", match &mk.hB { Some(v) => nums(v), None => json!([mk.homesB.map_or(0.0, |v| v.0)]) });
+    put("rentYearAgo", json!(match mk.ask12.as_deref() { Some(v) if !v.is_empty() => v[0].0, _ => main_rent }));
+    put("rentOpen", json!(mk.ask0.0));
+    put("building", json!(building)); put("due12", json!(due12));
+    // undefined in TypeScript leaves the key out of the JSON
+    for (k, v) in [("homeValue", mk.homeValue), ("homeCost", mk.homeCost), ("pencil", mk.pencil), ("pencil0", mk.pencil0)] { if let Some(x) = v { put(k, json!(x.0)); } }
+    put("households", json!(island_r + main_r + own + dbl)); put("islandRenters", json!(island_r)); put("mainlandRenters", json!(main_r));
+    put("owners", json!(own)); put("doubledUp", json!(dbl)); put("doubledReady", json!(ready));
+    put("medianBurden", json!(if burden.is_empty() { f64::NAN } else { wq(&burden, &bw, 0.5) }));
+    put("overBurden", json!(if main_r > 0.0 { over / main_r } else { f64::NAN }));
+    put("islandBurden", json!(if b_i.is_empty() { f64::NAN } else { wq(&b_i, &w_i, 0.5) }));
+    put("islandOverBurden", json!(if island_r > 0.0 { over_i / island_r } else { f64::NAN }));
+    put("avgBurden", json!(if inc_m > 0.0 { rent_m / inc_m } else { f64::NAN }));
+    put("islandAvgBurden", json!(if inc_i > 0.0 { rent_i / inc_i } else { f64::NAN }));
+    let fl = &r.flow;
+    let or0 = |x: Option<JsNum>| x.map_or(0.0, |v| v.0);
+    put("flow", json!({ "arrived": or0(fl.arrived), "left": or0(fl.left), "formed": or0(fl.formed), "bought": or0(fl.bought), "evictions": fl.evictions.0, "foreclosures": fl.foreclosures.0 }));
+    Some(Value::Object(o))
 }

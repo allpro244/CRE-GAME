@@ -36,7 +36,7 @@ fn far_max_for(rec: &ParcelRecord) -> f64 { max(max(rec.farMaxComm.0, rec.farMax
 fn review_of(r: Option<HoldingGroundOfferReview>) -> &'static str { r.map_or("fixed", |r| r.as_str()) }
 
 /// value.ts bareLandRec: the lot as dirt.
-fn bare_land_rec(p: &JsMap<ParcelRecord>, s: &GameState, snap: &mut TownSnap, bbl: &str) -> Option<ParcelRecord> {
+pub(crate) fn bare_land_rec(p: &JsMap<ParcelRecord>, s: &GameState, snap: &mut TownSnap, bbl: &str) -> Option<ParcelRecord> {
     p.get(bbl)?;
     let mut r = lots::resolve_rec(p, s, snap, bbl)?;
     r.class = AssetClass::Land;
@@ -69,7 +69,7 @@ fn neutral_ground_rent(land: f64, e: &Econ, terms_for: impl Fn(f64) -> GroundTer
     hi
 }
 
-struct Quote { rent_yr: f64, step_pct: f64, step_every_m: f64, take_mult: f64, fmv_cap_pct: f64 }
+struct Quote { land: f64, cap_pct: f64, rent_yr: f64, step_pct: f64, step_every_m: f64, take_mult: f64, fmv_cap_pct: f64 }
 /// actions.ts groundLeaseQuote (the numbers the month reads).
 fn ground_lease_quote(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, years: f64, review: &str) -> Option<Quote> {
     let raw = p.get(bbl)?;
@@ -98,7 +98,31 @@ fn ground_lease_quote(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSna
         };
         cap_pct = 100.0 * neutral_ground_rent(land, &s.econ, terms_for, land * cap_pct / 100.0) / land;
     }
-    Some(Quote { rent_yr: round(land * (cap_pct / 100.0)), step_pct, step_every_m, take_mult, fmv_cap_pct })
+    Some(Quote { land, cap_pct, rent_yr: round(land * (cap_pct / 100.0)), step_pct, step_every_m, take_mult, fmv_cap_pct })
+}
+
+/// actions.ts groundLeaseQuote as the offer screen reads it: the whole object, its cash flow and its two notes.
+pub fn ground_lease_quote_json(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, years: f64, review: &str) -> Option<serde_json::Value> {
+    let mut snap = TownSnap::new(s, p);
+    let q = ground_lease_quote(s, p, &mut snap, bbl, years, review)?;
+    let n = |x: f64| serde_json::to_value(x).unwrap_or(serde_json::Value::Null);
+    let pad_only = years < T::GROUND_TOWER_TERM_MIN;
+    let tower = crate::fmt::number_to_string(T::GROUND_TOWER_TERM_MIN);
+    // groundLeaseExpenseBreakdown
+    let r = max(0.0, round(q.rent_yr));
+    Some(serde_json::json!({
+        "land": n(q.land), "rentYr": n(q.rent_yr), "capPct": n(crate::jsnum::fixed(q.cap_pct, 2)), "years": n(years), "review": review,
+        "stepPct": n(q.step_pct), "stepEveryM": n(q.step_every_m), "takeMult": n(q.take_mult), "fmvCapPct": n(q.fmv_cap_pct),
+        "padOnly": pad_only,
+        "cashFlow": { "grossRentYr": n(r), "propertyTaxYr": 0, "insuranceYr": 0, "operatingYr": 0, "tiAtSigning": 0, "brokerageAtSigning": 0, "legalAtSigning": 0, "netRentYr": n(r) },
+        "reviewNote": match review {
+            "fixed" => format!("+{}% every ten years (preferred by leasehold lenders)", crate::fmt::number_to_string(q.step_pct)),
+            "cpi" => "Annual CPI (2% floor, 4% cap); tracks inflation, not land value".to_string(),
+            _ => "FMV reset every 20 years, capped at 3.5%/yr compounded; shares land appreciation".to_string(),
+        },
+        "termNote": if pad_only { format!("Under {tower} years: pad sites only (shops, storage, dealerships). Towers need a longer term; improvements do not revert free.") }
+            else { format!("{tower}+ years: towers allowed; improvements revert with the land.") },
+    }))
 }
 
 /// dev.ts cityValueToReplacement and buildClimate.
@@ -182,7 +206,7 @@ fn start_lessee_job(s: &mut GameState, bbl: &str, u: &str, sf: f64, floors: f64,
 fn free_reversion(gl: &GroundLease) -> bool { (gl.endM.0 - gl.startM.0) / 12.0 + 1e-6 >= T::GROUND_TOWER_TERM_MIN }
 
 /// actions.ts transferGroundLeaseOffBook
-pub(super) fn transfer_off_book(s: &mut GameState, bbl: &str) {
+pub(crate) fn transfer_off_book(s: &mut GameState, bbl: &str) {
     let Some(gl) = s.groundLeases.as_ref().and_then(|g| g.get(bbl)).cloned() else { return };
     s.cityGroundLeases.get_or_insert_with(JsMap::new).set(bbl, gl);
     drop_ground_lease(s, bbl);
@@ -232,7 +256,7 @@ fn default_odds(s: &GameState, during_build: bool) -> f64 {
 }
 
 /// value.ts restrikeAppraisal
-fn restrike_appraisal(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, bbl: &str) {
+pub(crate) fn restrike_appraisal(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, bbl: &str) {
     let Some(h) = s.holdings.get(bbl).cloned() else { return };
     let mut snap = TownSnap::new(s, p);
     let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { return };

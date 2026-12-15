@@ -18,17 +18,17 @@ fn msg(m: impl Into<String>) -> Outcome { Outcome { msg: Some(m.into()), ..Outco
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) { s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None }); }
 
 /// owners.ts coldRefuseMsg.
-fn cold_refuse_msg(name: &str) -> String {
+pub(super) fn cold_refuse_msg(name: &str) -> String {
     format!("{name} will not sell to you. Whatever happened between you, they have not forgotten it. It is still for sale — just not to you.")
 }
 /// owners.ts coldOnDeed: the named holder of this deed who refuses you today (its name), or None.
-fn cold_on_deed(s: &GameState, p: &P, bbl: &str) -> Option<String> {
+pub(super) fn cold_on_deed(s: &GameState, p: &P, bbl: &str) -> Option<String> {
     let mut snap = lots::TownSnap::new(s, p);
     owners::holder_of(s, p, &mut snap, bbl).filter(|h| brokercalls::is_cold(s, &h.id)).map(|h| h.name)
 }
 
 /// acquire.ts readOf: the seller's read of value for a listing, stamped at its first review, else today's.
-fn read_of(s: &GameState, p: &P, li: &Listing, rec: &ParcelRecord) -> f64 {
+pub(super) fn read_of(s: &GameState, p: &P, li: &Listing, rec: &ParcelRecord) -> f64 {
     if let Some(r) = li.read { return r.0; }
     let mk = crate::month::land::market_of(&s.econ);
     let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
@@ -37,7 +37,7 @@ fn read_of(s: &GameState, p: &P, li: &Listing, rec: &ParcelRecord) -> f64 {
 }
 
 /// acquire.ts talkOn: the player's talk on this listing (the live one, the one it walked from, or a new one from today's ask).
-fn talk_on(s: &GameState, p: &P, li: &Listing, rec: &ParcelRecord) -> Negotiation {
+pub(super) fn talk_on(s: &GameState, p: &P, li: &Listing, rec: &ParcelRecord) -> Negotiation {
     let id = tapetalk::player_neg_id(&li.bbl);
     if let Some(old) = tapetalk::neg(s, &id) {
         if old.via == NegotiationVia::Listing && old.openedM.0 >= li.listedM.0 && (old.state == NegotiationState::Open || old.state == NegotiationState::Walked) {

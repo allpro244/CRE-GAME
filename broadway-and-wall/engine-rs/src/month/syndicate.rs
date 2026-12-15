@@ -71,15 +71,18 @@ fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
 }
 
 /// settleSyndications(s, parcels) as the month runs it (accruing, every deal).
-pub fn settle_syndications(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+pub fn settle_syndications(s: &mut GameState, p: &JsMap<ParcelRecord>) { settle_syndications_with(s, p, true, None) }
+/// settleSyndications(s, parcels, accrue, only): without the month's accrual (a buyout's settlement), or one deal.
+pub fn settle_syndications_with(s: &mut GameState, p: &JsMap<ParcelRecord>, accrue: bool, only: Option<&str>) {
     let Some(all) = s.syndications.as_ref() else { return };
     let keys: Vec<String> = all.keys().map(|k| k.to_string()).collect();
     for bbl in keys {
-        accrue_month(s.syndications.as_mut().unwrap().get_mut(&bbl).unwrap());
+        if only.is_some_and(|o| !o.is_empty() && o != bbl) { continue; }
+        if accrue { accrue_month(s.syndications.as_mut().unwrap().get_mut(&bbl).unwrap()); }
         let held = s.holdings.get(&bbl).is_some();
         if held { let b = s.developments.get(&bbl).is_some(); s.syndications.as_mut().unwrap().get_mut(&bbl).unwrap().building = Some(b); }
         let (am, out) = { let w = s.syndications.as_ref().unwrap().get(&bbl).unwrap(); (w.amFee.map(|v| v.0), max(0.0, w.lpCalled.0 - w.lpDist.0)) };
-        if held { if let Some(am) = am { if truthy(am) && am > 0.0 { charge_deal_fee(s, &bbl, (am / 12.0) * out); } } }
+        if accrue && held { if let Some(am) = am { if truthy(am) && am > 0.0 { charge_deal_fee(s, &bbl, (am / 12.0) * out); } } }
         let m = s.month;
         let cash = {
             let w = s.syndications.as_mut().unwrap().get_mut(&bbl).unwrap();
@@ -88,20 +91,21 @@ pub fn settle_syndications(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         };
         if cash > 0.0 { s.cash = JsNum(s.cash.0 + cash); log_books(s, "lpCalled", cash); }
         else if cash < 0.0 { s.cash = JsNum(s.cash.0 + cash); log_books(s, "lpDistributed", -cash); }
-        if !held { close_syndication(s, p, &bbl); }
+        if !held { close_syndication(s, p, &bbl, false); }
     }
 }
 
-/// closeSyndication (not a recap): the record, the network's lesson, the news, the deal dropped.
-fn close_syndication(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
+/// closeSyndication: the record, the network's lesson, the news, the deal dropped; a recap (the sponsor bought
+/// its investors out) is marked so, and never misconduct.
+pub(crate) fn close_syndication(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, recap: bool) {
     let w = s.syndications.as_ref().unwrap().get(bbl).unwrap().clone();
     let (lp_in, lp_out) = (w.lpCalled.0, w.lpDist.0);
     let address = address_of(s, p, bbl);
     let rec = SynRecord {
         bbl: w.bbl.clone(), address: address.clone(), investor: w.investor.clone(), formedM: w.formedM, closedM: s.month,
         lpIn: JsNum(lp_in), lpOut: JsNum(lp_out), lpIrr: series_irr(&w.lpFlows).map_or(Nullable::Null, |v| Nullable::Val(JsNum(v))),
-        gpIn: w.gpIn, gpOut: w.gpDist, pitchIrr: w.pitchIrr, recap: None,
-        misconduct: if w.building == Some(true) { Some(true) } else { None }, sources: w.sources.clone(),
+        gpIn: w.gpIn, gpOut: w.gpDist, pitchIrr: w.pitchIrr, recap: if recap { Some(true) } else { None },
+        misconduct: if !recap && w.building == Some(true) { Some(true) } else { None }, sources: w.sources.clone(),
     };
     let closed = s.synClosed.get_or_insert_with(Vec::new);
     closed.push(rec);
@@ -111,8 +115,8 @@ fn close_syndication(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
     let ff_share = match &w.sources { Some(src) => src.get("ff").map_or(0.0, |v| v.0) / max(1.0, w.lpCommit.0), None => 1.0 };
     net.cap = JsNum(if lp_out >= lp_in { net.cap.0 + round(ff_share * (lp_out - lp_in)) } else { max(0.0, net.cap.0 - round(0.7 * ff_share * lp_in)) });
     let multiple = if lp_in > 0.0 { lp_out / lp_in } else { 1.0 };
-    let text = format!("The syndicate on {address} is wound up. Your {} put in ${} and took back ${} ({}x){}",
-        w.investor.to_lowercase(), to_locale_string(round(lp_in)), to_locale_string(round(lp_out)), to_fixed(multiple, 2),
+    let text = format!("The syndicate on {address} is {}. Your {} put in ${} and took back ${} ({}x){}",
+        if recap { "bought out — the building is yours alone" } else { "wound up" }, w.investor.to_lowercase(), to_locale_string(round(lp_in)), to_locale_string(round(lp_out)), to_fixed(multiple, 2),
         if lp_out >= lp_in { "." } else { ". Loss recorded on your track record." });
     news(s, if lp_out >= lp_in { NewsItemKind::Deal } else { NewsItemKind::Warn }, text);
     s.syndications.as_mut().unwrap().remove(bbl);

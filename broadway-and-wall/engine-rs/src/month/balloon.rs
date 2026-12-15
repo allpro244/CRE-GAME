@@ -113,7 +113,7 @@ fn season_plan(plan: StabView, age_m: f64) -> Option<StabView> {
     if w > 0.0 { Some(StabView { noi_yr: plan.noi_yr, value: plan.value * w }) } else { None }
 }
 /// debt.ts stabViewFor: the plan's stabilised income (proFormaNOIYr) and its value at the building's cap.
-pub(super) fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>) -> Option<StabView> {
+pub(crate) fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>) -> Option<StabView> {
     let built = rec.class != AssetClass::Land && rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan();
     let tax = if built { basis * super::value::tax_rate(e) * super::value::tax_borne_share(rec) } else { 0.0 };
     let stab_noi = super::value::noi_yr(rec, e, condition, true, None) - tax;

@@ -3,8 +3,8 @@ import type { RefObject } from "react";
 import maplibregl from "maplibre-gl";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/engine/types";
-import type { ParcelTable, Adjacency } from "@/data/types";
-import { usd } from "@/ui/format";
+import { LIFE_MS, popsFor } from "@/ui/mapFacts";
+export { popsFor } from "@/ui/mapFacts";
 import "./badges.css";
 
 /**
@@ -16,44 +16,6 @@ import "./badges.css";
  * of the same campaign — the store's prevForDigest against the live game —
  * so nothing here is a number of its own.
  */
-type Pop = { bbl: string; text: string; cls: "good" | "bad" | "info" };
-
-const MAX_POPS = 14;
-const LIFE_MS = 5200;
-
-const kSf = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k sf` : `${Math.round(n).toLocaleString()} sf`);
-
-export function popsFor(prev: GameState, next: GameState, parcels: ParcelTable, adjacency: Adjacency | null): Pop[] {
-  const out: Pop[] = [];
-  const lo = prev.month + 1, hi = next.month;
-  const inside = (m?: number) => m !== undefined && m >= lo && m <= hi;
-  for (const h of Object.values(next.holdings)) {
-    const before = prev.holdings[h.bbl];
-    if (!before) { out.push({ bbl: h.bbl, text: "BOUGHT", cls: "info" }); continue; }
-    const signed = h.tenants.filter((t) => inside(t.startM) && t.startM > h.boughtM).reduce((a, t) => a + t.sf, 0);
-    if (signed > 0) out.push({ bbl: h.bbl, text: `LEASED ${kSf(signed)}`, cls: "good" });
-    const names = new Set(h.tenants.map((t) => t.name));
-    const gone = before.tenants.filter((t) => !names.has(t.name)).reduce((a, t) => a + t.sf, 0);
-    if (gone > 0 && signed === 0) out.push({ bbl: h.bbl, text: `MOVE-OUT ${kSf(gone)}`, cls: "bad" });
-    if (prev.developments?.[h.bbl] && !next.developments?.[h.bbl]) out.push({ bbl: h.bbl, text: "DELIVERED", cls: "good" });
-  }
-  for (const e of next.exits ?? []) {
-    if (!inside(e.soldM) || prev.holdings[e.bbl] === undefined) continue;
-    out.push({ bbl: e.bbl, text: `SOLD ${usd(e.price)}`, cls: e.forced ? "bad" : "good" });
-  }
-  // A trade on a lot that touches one of yours: the comp that will reprice you.
-  if (adjacency) {
-    const mine = new Set(Object.keys(next.holdings));
-    for (const n of next.news ?? []) {
-      if (!inside(n.q) || n.kind !== "deal" || !n.bbl || mine.has(n.bbl)) continue;
-      if (!(adjacency[n.bbl] ?? []).some((b) => mine.has(b))) continue;
-      out.push({ bbl: n.bbl, text: "TRADED NEXT DOOR", cls: "info" });
-    }
-  }
-  const seen = new Set<string>();
-  return out.filter((p) => parcels[p.bbl] && !seen.has(p.bbl + p.text) && seen.add(p.bbl + p.text)).slice(0, MAX_POPS);
-}
-
 export default function EventPops({ mapRef, mapReady }: { mapRef: RefObject<maplibregl.Map | null>; mapReady: boolean }) {
   const game = useStore((s) => s.game);
   const photoFrame = useStore((s) => s.photoFrame);

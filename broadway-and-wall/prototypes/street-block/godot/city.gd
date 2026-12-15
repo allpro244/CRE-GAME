@@ -34,6 +34,7 @@ var prop_mm: Array = []
 
 # map camera
 var focus := Vector3.ZERO
+var captions_off := false     # --- shell (life): photo frame hides the floating names and values
 var dist := 1600.0
 var yaw := 0.7
 var pitch_off := 0.0
@@ -838,13 +839,13 @@ func _process(delta: float) -> void:
 					break
 			if vis:
 				shown.append(r)
-		l.visible = vis
+		l.visible = vis and not captions_off
 	# down among the buildings (under ~40 m) the street speaks for itself: no floating names or values
 	var street := walking or h < 40.0
 	for l in near_labels:   # place names: the neighbourhood you are looking at, not the whole city at once
-		l.visible = not street and h < 600.0 and l.global_position.distance_to(cam.global_position) < 900.0
+		l.visible = not street and not captions_off and h < 600.0 and l.global_position.distance_to(cam.global_position) < 900.0
 	for l in badges:        # values: only near enough to read which building they belong to
-		l.visible = not street and l.global_position.distance_to(cam.global_position) < 450.0
+		l.visible = not street and not captions_off and l.global_position.distance_to(cam.global_position) < 450.0
 
 	hud_t += delta
 	if hud_t > 0.25:

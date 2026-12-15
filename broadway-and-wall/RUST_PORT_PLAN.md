@@ -3180,6 +3180,21 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
     144, assetValue 704, capRateFor 704, plateOf 424, remainingAbatement 288. Not exposed: landRead (its LandRead
     carries the builder's and holder's bids, the scheme and the option; Rust's land_read_full answers the price,
     the winner, the income and the seed only).
+  - leasing.ts, mix.ts, space.ts (7624 replays): walt 288, useVacantSf 576 (with and without the month, make-ready
+    floors tagged and not), minLettableSf 784, loiSigningCost 1152, loiSigningCash 576, bumpOf 672 (letters and
+    leases, a NaN bump), exclusiveFeeRate 1152, isCommercial 424, vacantSf 144, dominantUse 424, uses 424, useSf
+    784, availability 224. A letter is passed whole (the interface holds it): the state's own and one of each kind
+    written per deed, its fee read as the interface reads it.
+  - dev.ts, absorption.ts, pricing.ts, market.ts (2504 replays): replacementCost 424, currentAskPsfYr 288 (the
+    book's ask, none, a zero ask, months dark), bankRatePct 1736 (each bank's income product on its benchmark as the
+    banks' desk calls it, with and without the relationship discount, and the 0.05 floor), shortIndexOf 56 (stored,
+    off the policy rate, off the index).
+  - Findings: none differ. TRAP: Rust has two shortIndexOf ports (pricing.rs and economy.rs). On a stored null they
+    differ (economy.rs returns it, as TypeScript does; pricing.rs reads it as 0), but no stored null reaches Rust: the
+    typed state reads a JSON null in an optional number (`shortIndex: Option<JsNum>`) as absent, so the key comes back
+    missing and both take the next route (tried: a replay that stores a null shortIndex fails on the state itself,
+    `$.econ.shortIndex: only in TypeScript`). The query keeps pricing.rs's, proved on the stored, policy and index
+    routes; a save never writes a null there.
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 

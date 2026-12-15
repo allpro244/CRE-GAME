@@ -114,6 +114,10 @@ func _on_ipc(msg: String) -> void:
 			_build_owned(owned_list)
 		"city":
 			_apply_city(m["city"])
+		"sky":
+			# the game's month and weather (step 4, light): atmosphere.gd
+			if atmo:
+				atmo.set_sky(m)
 		"dyn":
 			dyn_items = m.get("items", [])
 			if world:

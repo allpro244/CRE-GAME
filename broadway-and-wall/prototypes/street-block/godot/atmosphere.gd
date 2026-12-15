@@ -6,6 +6,12 @@
 #   atmo.set_time_of_day(hours)        0..24, local solar time (17.5 = half past five)
 #   atmo.set_season(month_or_name)     1..12, or "winter" | "spring" | "summer" | "autumn"
 #   atmo.set_weather(kind)             "clear" | "fair" | "overcast" | "rain" | "snow" | "fog"
+#   atmo.set_sky(d)                    the game's own month and weather, as the bridge sends it:
+#                                      {month: 1..12, weather, precipitation 0..1, overcast 0..1,
+#                                      snow 0..1 lying} (src/map/cityVisuals.ts cityVisualState)
+#
+# The game has months, not hours, so the hour is the viewer's: an afternoon by default,
+# [ and ] step it by half an hour, --time=H sets it for pictures.
 #   atmo.set_tier(t)                   0 low, 1 medium, 2 high (city.apply_tier calls it)
 #   atmo.attach_world(world)           after world.gd has built (lamps, water)
 #
@@ -38,6 +44,7 @@ var tier := 2
 var hours := 15.5
 var month := 5
 var weather := "fair"
+var game_sky: Dictionary = {}     # set_sky(): continuous weather from the game, overrides the preset
 
 # derived state
 var sun_el := 30.0                # degrees
@@ -182,6 +189,21 @@ func set_weather(kind: String) -> void:
 	_update()
 
 
+func set_sky(d: Dictionary) -> void:
+	game_sky = d
+	month = clampi(int(d.get("month", month)), 1, 12)
+	weather = str(d.get("weather", weather))
+	_update()
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode == KEY_BRACKETRIGHT:
+			set_time_of_day(hours + 0.5)
+		elif e.keycode == KEY_BRACKETLEFT:
+			set_time_of_day(hours - 0.5)
+
+
 func set_tier(t: int) -> void:
 	tier = t
 	var vp := get_viewport()
@@ -240,15 +262,24 @@ func _update() -> void:
 	# weather
 	_cover = {"clear": 0.12, "fair": 0.38, "overcast": 0.92, "rain": 0.97, "snow": 0.9, "fog": 0.75}.get(weather, 0.38)
 	var dull := smoothstep(0.55, 0.95, _cover)          # how much the cloud flattens the light
-	_haze = {"clear": 0.75, "fair": 1.0, "overcast": 1.4, "rain": 2.2, "snow": 2.6, "fog": 6.0}.get(weather, 1.0)
+	_haze = {"clear": 0.6, "fair": 1.0, "overcast": 1.8, "rain": 3.5, "snow": 4.5, "fog": 14.0}.get(weather, 1.0)
 	_wet = 1.0 if weather == "rain" else 0.0
 	_snow = 1.0 if weather == "snow" else (0.25 if month in [1, 2, 12] else 0.0)
+	if not game_sky.is_empty():
+		# the game's weather is continuous: cloud from its overcast, haze from what is falling
+		var oc := clampf(float(game_sky.get("overcast", 0.0)), 0.0, 1.0)
+		var pr := clampf(float(game_sky.get("precipitation", 0.0)), 0.0, 1.0)
+		_cover = clampf(0.15 + oc * 1.15, 0.0, 0.98)
+		dull = smoothstep(0.55, 0.95, _cover)
+		_haze = 0.8 + oc * 1.2 + pr * (5.0 if weather == "snow" else 3.0)
+		_wet = (0.5 + pr * 0.5) if weather == "rain" else 0.0
+		_snow = clampf(float(game_sky.get("snow", 0.0)), 0.0, 1.0)
 	var winter := 1.0 if month in [12, 1, 2] else (0.4 if month in [3, 11] else 0.0)
 	var summer := 1.0 if month in [6, 7, 8] else (0.4 if month in [5, 9] else 0.0)
 
 	night = 1.0 - smoothstep(-8.0, 1.0, el)
 	lamps_on = 1.0 - smoothstep(-1.0, 6.0, el + dull * 6.0)
-	var windows := clampf(1.0 - smoothstep(-3.0, 9.0, el + dull * 5.0), 0.0, 1.0)
+	var windows := clampf(1.0 - smoothstep(-7.0, 4.0, el + dull * 5.0), 0.0, 1.0)
 
 	# sky
 	var zen := _pal(ZENITH, el)
@@ -282,32 +313,42 @@ func _update() -> void:
 		var e := maxf(el, 2.5)
 		sun.look_at_from_position(Vector3.ZERO, -_dir(e, s.y), Vector3.UP if absf(e) < 89.0 else Vector3.FORWARD)
 		sun.light_color = _pal(SUNCOL, el)
-		var energy := 3.0 * smoothstep(-3.0, 3.0, el) * lerpf(0.55, 1.0, smoothstep(3.0, 25.0, el))
+		# peak ~1.8: with AgX and exposure 1 a lit brick wall sits mid-curve and keeps its colour
+		var energy := 1.8 * smoothstep(-3.0, 3.0, el) * lerpf(0.8, 1.0, smoothstep(3.0, 25.0, el))
 		sun.light_energy = energy * (1.0 - dull * 0.82)
 		sun.shadow_opacity = 1.0 - dull * 0.7
 	else:
 		sun.look_at_from_position(Vector3.ZERO, -md.normalized(), Vector3.UP)
 		sun.light_color = Color(0.55, 0.66, 0.95)
-		sun.light_energy = 0.12 * smoothstep(-3.0, -10.0, el) * (1.0 - dull * 0.8)
+		sun.light_energy = 0.3 * smoothstep(-3.0, -8.0, el) * (1.0 - dull * 0.8)
 		sun.shadow_opacity = 0.7
 
-	# ambient: the sky gives it by day; at night a little of the city's own light
-	env.ambient_light_color = Color(0.06, 0.06, 0.09).lerp(Color(0.1, 0.075, 0.055), 0.5)
-	env.ambient_light_sky_contribution = lerpf(1.0, 0.55, night)
-	env.ambient_light_energy = lerpf(1.0, 0.5, night) * (1.0 + dull * 0.4)
+	# ambient: the sky gives it by day. Near sunset the shade is lit by the blue zenith,
+	# not the orange horizon, so shadows go cool while sunlit walls go gold. At night a
+	# little moonlit sky and the city's own warm bounce keep the streets readable.
+	var low_sun := smoothstep(-4.0, 3.0, el) * (1.0 - smoothstep(10.0, 24.0, el))
+	var night_amb := Color(0.045, 0.05, 0.075).lerp(Color(0.07, 0.055, 0.045), 0.35)
+	# blue hour (sun 4-10 degrees down) keeps a bright blue sky; deep night starts after
+	var deep := 1.0 - smoothstep(-14.0, -6.0, el)
+	env.ambient_light_color = zen.lerp(Color(0.2, 0.3, 0.5), 0.3).lerp(night_amb, deep)
+	env.ambient_light_sky_contribution = clampf(0.8 - 0.45 * low_sun - 0.6 * deep, 0.0, 1.0)
+	env.ambient_light_energy = lerpf(0.75, 1.0, night) * (1.0 + dull * 0.5)
 
 	# haze and fog: aerial perspective makes distance read as distance
-	var fog_col := hor.lerp(zen, 0.15)
+	# fog takes the horizon's hue but not its full strength, so a sunset hazes rather than drowns
+	var fog_col := hor.lerp(zen, 0.3).lerp(Color(hor.get_luminance(), hor.get_luminance(), hor.get_luminance()), 0.35) * 0.85
 	env.fog_light_color = fog_col
 	env.fog_light_energy = 1.0
-	env.fog_density = 0.00032 * _haze * (1.0 + 0.6 * smoothstep(-2.0, 8.0, el) * (1.0 - smoothstep(8.0, 25.0, el))) * (1.0 + night * 0.3)
-	env.fog_aerial_perspective = 0.55 if night < 0.5 else 0.25
+	# 0.00012/m: extinction 3.9/visibility, a fair day's ~30 km
+	env.fog_density = 0.00012 * _haze * (1.0 + 0.4 * smoothstep(-2.0, 8.0, el) * (1.0 - smoothstep(8.0, 25.0, el))) * (1.0 + night * 0.3)
+	env.fog_aerial_perspective = 0.3 if night < 0.5 else 0.15
 	env.fog_sun_scatter = 0.35 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull) * (1.0 - night)
 	env.fog_height = 25.0
 	env.fog_height_density = 0.004 * _haze if weather in ["fog", "rain", "snow"] else 0.0012 * (1.0 + night)
 
 	# exposure and grading: night is kept dark but readable; golden hour warm and rich
-	env.tonemap_exposure = lerpf(1.3, 2.2, night) * (1.0 + dull * 0.25)
+	# the eye opens up as the light falls: a little more exposure at low sun and dusk
+	env.tonemap_exposure = (lerpf(1.0, 1.35, night) + 0.25 * low_sun + 0.6 * (night - deep) * (1.0 - deep)) * (1.0 + dull * 0.2)
 	var golden := smoothstep(-2.0, 4.0, el) * (1.0 - smoothstep(10.0, 22.0, el))
 	_sat = 1.06 + golden * 0.08 - dull * 0.18 - winter * 0.06 + summer * 0.04 - night * 0.05
 	env.adjustment_saturation = _sat
@@ -322,6 +363,7 @@ func _update() -> void:
 	RenderingServer.global_shader_parameter_set("city_night", windows)
 	RenderingServer.global_shader_parameter_set("city_wet", _wet)
 	RenderingServer.global_shader_parameter_set("city_snow", _snow)
+	_dev_off()
 	_lamps_update()
 	for m in water_mats:
 		m.set_shader_parameter("chop", 0.9 if weather == "rain" else (0.35 if weather == "fog" else 0.55))
@@ -331,6 +373,14 @@ func _update() -> void:
 		rain.visible = rain.emitting
 	if probe and absf(hours - _probe_hours) > 0.25:
 		_refresh_probe()
+
+
+# For tuning pictures: --atmo-off=fog,glow,adjust,ssao,ssil,sdfgi,ssr turns effects off.
+func _dev_off() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--atmo-off="):
+			for k in a.split("=")[1].split(","):
+				env.set(k + "_enabled", false)
 
 
 # ------------------------------------------------------------------ street lamps at night
@@ -364,7 +414,7 @@ uniform float amt = 1.0;
 void fragment() {
 	float r = length(UV - 0.5) * 2.0;
 	float a = pow(max(1.0 - r, 0.0), 2.4);
-	ALBEDO = col * a * amt * 0.22;
+	ALBEDO = col * a * amt * 0.3;
 }
 """
 
@@ -381,9 +431,10 @@ func _make_lamp_materials() -> void:
 func _make_lights() -> void:
 	for i in 16:
 		var l := OmniLight3D.new()
-		l.omni_range = 16.0
-		l.omni_attenuation = 1.4
-		l.light_energy = 2.2
+		# a kerb lamp lights a pool ~10 m across and spills to ~20 m
+		l.omni_range = 20.0
+		l.omni_attenuation = 1.1
+		l.light_energy = 7.0
 		l.light_color = Color(1.0, 0.78, 0.52)
 		l.shadow_enabled = false
 		l.light_specular = 0.4
@@ -462,7 +513,7 @@ func _lamps_update() -> void:
 	for mat in lamp_glass:
 		mat.emission_enabled = on
 		mat.emission = col
-		mat.emission_energy_multiplier = 6.0 * lamps_on
+		mat.emission_energy_multiplier = 3.0 * lamps_on
 	if not on:
 		for l in lights:
 			l.visible = false
@@ -477,7 +528,7 @@ func _process(delta: float) -> void:
 	if cam == null:
 		return
 	# real lights on the lamps nearest the camera (tier 1: 6, tier 2: 16)
-	var n_l: int = [0, 6, 16][tier]
+	var n_l: int = [0, 6, 8][tier]
 	if lamps_on > 0.02 and n_l > 0 and not lamp_pos.is_empty() and cam.global_position.y < 260.0:
 		var p := cam.global_position
 		var fwd := -cam.global_transform.basis.z
@@ -493,7 +544,7 @@ func _process(delta: float) -> void:
 			var l: OmniLight3D = lights[i]
 			if i < n_l and i < cand.size():
 				l.position = lamp_pos[cand[i][1]] - Vector3(0, 0.25, 0)
-				l.light_energy = 2.2 * lamps_on
+				l.light_energy = 7.0 * lamps_on
 				l.visible = true
 			else:
 				l.visible = false

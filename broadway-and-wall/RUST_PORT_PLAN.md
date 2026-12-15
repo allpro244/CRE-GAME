@@ -1770,6 +1770,10 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     `firmCapital`'s tier). The arm reads the month's net worth as `checkMilestones` does. 126 replays match;
     counters reached the opening mark, Decembers at tiers 0 to 3 with a firm above and none, a year already
     marked, and the record past 240.
+  - December's balance sheet (step `maybeStampYearEndBalance`; books.ts `captureBalanceSnapshot` on
+    `buildBalanceSheet`'s arithmetic, credit.rs `line_sizing` for the line's limit). 126 replays match;
+    counters reached every class (buildings, lots, leased fees; syndicated and co-owned), fund deeds and jobs,
+    notes not performing, this year's sheet replaced and the history trimmed at 120.
   - All of the above run inside real months under rs-shadow and rs-drive (13 months on seed 550991, and 3 on
     both seeds): identical to TypeScript.
 - **What a sale of yours nets** (reader `saleProceedsAll`; `engine-rs/src/month/sale.rs`). The seller's side

@@ -2163,7 +2163,7 @@ function* tickMonthSteps(
   const nw = viaRs("markMonth", s, () => markMonth(s, parcels));
   // DECEMBER CLOSE. The live sheet is always "today"; this freezes the same
   // marks at year-end so Books can reopen last December without a second model.
-  maybeStampYearEndBalance(s, parcels);
+  viaRs("maybeStampYearEndBalance", s, () => maybeStampYearEndBalance(s, parcels));
   viaRs("stampPnlMonth", s, () => stampPnlMonth(s));
   viaRs("checkMilestones", s, () => checkMilestones(s, nw));
   // ...and where that left you on the street, kept for the year's review.

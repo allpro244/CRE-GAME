@@ -397,6 +397,8 @@ const ALL = {
   checkMilestones: (s) => E.checkMilestones(s, E.portfolioMark(s, parcels).nw),
   // the year's mark on the street (standing.ts stampYearMark), on the month's mark
   stampYearMark: (s) => E.stampYearMark(s, parcels, E.portfolioMark(s, parcels).nw),
+  // December's balance sheet kept (books.ts maybeStampYearEndBalance)
+  maybeStampYearEndBalance: (s) => E.maybeStampYearEndBalance(s, parcels),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // the firms' January appraisal of their books (rivals.ts appraiseBooks), and a moved key in any month
   appraiseBooks: (s) => E.appraiseBooks(s, parcels),
@@ -3779,6 +3781,19 @@ const PREP = {
   // rungs already passed, a sandbox
   // the opening mark and December's: no marks yet, a year already marked, a long record, the firm's standing with
   // its lenders, its exits and its fund in each state, rivals gone, a named firm
+  // the book in every shape (prepMark), in a December and not, a ground lease, buildings and lots, this year's sheet
+  // already kept, a long history
+  maybeStampYearEndBalance: (x) => {
+    prepMark(x);
+    if (rand() < 0.7) x.month = x.month - (x.month % 12) + 11;
+    for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.15) h.groundLeased = true;
+    const one = { m: 0, cash: 1, deposits: 0, propGross: 0, mortgages: 0, landOnly: 0, bldgCount: 0, landCount: 0, byClass: {}, cip: 0, cipDebt: 0, cipN: 0, notesVal: 0, noteCount: 0,
+      locBal: 0, locLim: 0, facility: 0, totalAssets: 1, totalLiab: 0, equity: 1, nwEngine: 1, rate: 7 };
+    const u = rand();
+    if (u < 0.3) delete x.balanceHistory;
+    else if (u < 0.6) x.balanceHistory = [{ ...one, m: x.month - 12 }, { ...one, m: x.month - 3 }];
+    else if (u < 0.8) x.balanceHistory = Array.from({ length: 125 }, (_, i) => ({ ...one, m: 11 + 12 * (i - 200) }));
+  },
   stampYearMark: (x) => {
     const m = x.month;
     if (rand() < 0.6) x.month = m - (m % 12) + 11;

@@ -205,6 +205,19 @@ const ALL = {
     }
     return v;
   },
+  // the pieces of an exit the month's close reads: vehicles.ts routeProceeds (a surplus and a shortfall), facility.ts
+  // releaseCost, debt.ts stackPayoff, workout.ts couponFundable; then sponsor.ts markSponsor of each kind
+  exitPartsAll: (s) => {
+    const v = [];
+    for (const b of Object.keys(s.holdings ?? {})) {
+      const h = s.holdings[b];
+      for (const amt of [1.25e6, -3.3e5]) { const r = E.routeProceeds(s, h, amt); v.push(r.toSponsor, r.toVehicle, r.toPartner); }
+      const st = E.stackPayoff(h, s.month, s.econ);
+      v.push(E.releaseCost(s, parcels, b), st.balance, st.penalty, h.loan && E.couponFundable(s, parcels, { loan: h.loan }) ? 1 : 0);
+    }
+    ["forced", "deficiency", "seized", "dpo"].forEach((k, i) => E.markSponsor(s, k, `${i + 1} Main St`, 1e6 * (i + 0.3)));
+    return v;
+  },
   // ledger.ts tickLedger: the street's loan rows squared, the firms' debt re-summed, the desks' books by class
   tickLedger: (s) => E.tickLedger(s, parcels),
   // notes.ts serviceNotes: a month of the notes the player owns (tickNotes makes the list first)
@@ -2223,6 +2236,21 @@ const PREP = {
       const pool = hs.slice(0, 2 + Math.floor(rand() * 3)).map((h) => h.bbl);
       x.facility = { bbls: pool, balance: 5e6 + rand() * 3e7, drawn: 1e7, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: m - 10, maturityM: m + 40, ioUntilM: m, amortYears: 30, monthlyPmt: 6e4, minDSCR: 1.2, maxLTV: 0.7, recourse: true };
     }
+  },
+  // the facility's states (its pool, some deeds gone), deeds with JV partners, syndicates, a fund owning and co-owning,
+  // loans with every prepayment clause, and a record close to losing institutional standing
+  exitPartsAll: (x) => {
+    PREP.tickFacility(x);
+    const m = x.month;
+    for (const h of Object.values(x.holdings ?? {})) {
+      const u = rand();
+      if (!h.fundOwned && !h.fundShare && u < 0.2) h.jv = { partner: "Partner LP", share: 0.2 + rand() * 0.5, sinceM: m - 12, price: 1e6 };
+      if (h.loan && rand() < 0.5) { h.loan.prepay = ["open", "stepdown", "yieldmaint"][Math.floor(rand() * 3)]; h.loan.prepayUntilM = m + Math.floor(rand() * 60) - 10; }
+    }
+    const hs = Object.values(x.holdings ?? {}).filter((h) => !h.fundOwned && !h.fundShare && !h.jv);
+    if (hs.length && rand() < 0.5) { const b = hs[0].bbl; (x.syndications ??= {})[b] = { bbl: b, investor: "LP", formedM: m - 5, lpShare: 0.8, lpCommit: 1e6, lpCalled: 5e5, lpDist: 0, gpIn: 1e5, gpDist: 0, hurdles: [0.08], promotes: [0.2], lpBal: [5e5], gpBal: 1e5, lpCap: 5e5, gpCap: 1e5, pending: 0, tagged: 0, settled: 0, lpFlows: [] }; }
+    x.sponsor ??= { events: [] };
+    if (rand() < 0.5) x.sponsor.events.push({ m: m - 2, kind: "forced", address: "x", amount: 1e6 });
   },
   // the player's loans (tickLoanAll's), a facility, the line drawn; then the street's rows: some on deeds their firm
   // no longer owns, owned by another firm, or of a firm that failed; paper bought by the player or a firm; firms'

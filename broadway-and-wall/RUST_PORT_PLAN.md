@@ -1464,6 +1464,12 @@ the month much. So:
   (`openingNote`) spread across the live desks by `bookShareOf` less what each already holds of the town's named paper
   (`classed_loan_book`), best debt yield first, under each desk's one-borrower limit on the book it opens with. The
   new-game states seed over 5,000 notes on the replays, every one matching.
+- **The exit's small pieces, for the month's close** (step `exitPartsAll`; `engine-rs/src/month/playerexit.rs`):
+  vehicles.ts `routeProceeds` (a fund deed, a co-owned one, a syndicate, a JV partner, none; a surplus and a
+  shortfall), sponsor.ts `markSponsor` of every kind (with the lost-standing alert), and, already ported, facility.ts
+  `releaseCost` (refi.rs), debt.ts `stackPayoff` (facility.rs), workout.ts `couponFundable` (playerworkout.rs).
+  Not yet: sim.ts `receiverTakesJob` needs the deed's closing (`closeDeedLedger`, `settleDeedPayablesAtExit`,
+  `leaveDeedCond`: the sales session's deedexit.rs).
 
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its

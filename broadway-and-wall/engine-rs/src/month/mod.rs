@@ -56,6 +56,7 @@ pub mod privatecredit;
 pub mod playernotes;
 pub mod refi;
 pub mod ledgerbook;
+pub mod playerexit;
 pub mod signing;
 pub mod respond;
 pub mod autolease;
@@ -1744,6 +1745,27 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 v.extend([value, payoff, qs.len() as f64]);
                 for q in &qs { v.extend([q.max_proceeds, q.rate_pct, q.sheet_pct, if q.available { 1.0 } else { 0.0 }]); }
             }
+            ret(&v.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // the pieces of an exit the month's close reads (test/rs-step.mjs exitPartsAll): who gets what of the owners'
+        // side, a pledged deed's release, the stack's payoff and penalty, whether the coupon clears; then marks on the record
+        "exitPartsAll" => return lots::with_parcels(|p| {
+            use crate::state::types::SponsorEventKind as K;
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let bbls: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
+            let mut v: Vec<f64> = Vec::new();
+            for b in &bbls {
+                for amt in [1.25e6, -3.3e5] { let r = playerexit::route_proceeds(s, s.holdings.get(b), amt); v.extend([r.0, r.1, r.2]); }
+                let rc = refi::release_cost(s, &mut dv, p, &mut snap, b);
+                let h = s.holdings.get(b).unwrap().clone();
+                let (bal, pen) = facility::stack_payoff(&h, s.month.0, &s.econ);
+                let pmt = h.loan.val().map_or(0.0, |l| l.monthlyPmt.0);
+                let cf = if h.loan.val().is_some() && playerworkout::coupon_fundable(s, &mut dv, p, &mut snap, pmt) { 1.0 } else { 0.0 };
+                v.extend([rc, bal, pen, cf]);
+            }
+            for (i, k) in [K::Forced, K::Deficiency, K::Seized, K::Dpo].into_iter().enumerate() { playerexit::mark_sponsor(s, k, &format!("{} Main St", i + 1), 1e6 * (i as f64 + 0.3)); }
             ret(&v.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
         // ledger.ts tickLedger: the street's loan rows squared, the firms' debt re-summed, the desks' books by class

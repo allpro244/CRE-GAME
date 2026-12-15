@@ -36,12 +36,17 @@ fn allocated_amount(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     }
     if tot > 0.0 { round(bal * (mine / tot)) } else { 0.0 }
 }
+/// facility.ts releaseCost: what a pledged deed's release costs (its allocated share and the premium, never over the balance)
+pub fn release_cost(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> f64 {
+    let bal = s.facility.as_ref().map_or(0.0, |f| f.balance.0);
+    min(bal, round(allocated_amount(s, dv, p, snap, bbl) * RELEASE_PREMIUM))
+}
 /// debt.ts refiFacilityRelease: (price, unwind)
 fn release(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Option<(f64, bool)> {
     let f = s.facility.as_ref().filter(|f| f.bbls.iter().any(|b| b == bbl))?;
     let unwind = f.bbls.len() <= FACILITY_MIN_ASSETS;
     let bal = f.balance.0;
-    Some((if unwind { max(0.0, bal) } else { min(bal, round(allocated_amount(s, dv, p, snap, bbl) * RELEASE_PREMIUM)) }, unwind))
+    Some((if unwind { max(0.0, bal) } else { release_cost(s, dv, p, snap, bbl) }, unwind))
 }
 /// debt.ts refiCost: (fee, penalty)
 fn refi_cost(s: &GameState, h: &Holding, pr: &Product, principal: f64) -> (f64, f64) {

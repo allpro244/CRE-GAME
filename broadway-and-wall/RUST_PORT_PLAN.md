@@ -3254,6 +3254,20 @@ state as the arm left it. Every action that answers on `cloneState` drops `month
 One gap, by design: a pre-lease letter is priced as the building it will be (development); `action_json`
 answers "no action" for one and the caller runs TypeScript.
 
+#### The firms' reads for the screens (firms, 2026-12-15)
+
+`engine-rs/src/actions/firmreads.rs`, group (b)'s firm side, first part: rivals.ts marketAppetite, gradeOf,
+rivalCondition, assetGrade, markRival, livingRivals, firmEntryPitch; firm.ts firmName, firmShort,
+generateFirmName; firmLog.ts movesOf, streetMoves; firmMind.ts mindOf, capitalLabel, planWord, mandateLine;
+firmCapital.ts firmCapital, firmMilestonesHit, nextFirmMilestone. A firm is passed as its id, and a firm not on
+the street reads null. These are replayed in test/rs-action.mjs on states that vary the firms (a mind or
+condition index missing, a repositioned deed, a failed firm, the dry-powder record), the player's standing
+(lender files, clean and forced exits, a fund live, failed, returned or paid in kind, milestones) and the
+street's diary. The tables CAPITAL_LABEL, MILESTONE_LABELS, FIRM_FIRST/SUFFIX, PLAN_WORD and CLASS_WORD come
+from the engine (tools/rs-tables.mjs). Still to do: firmCard.ts (positionOf, cardLines, beliefRows,
+latestPlan), peers.ts cityRankings, and standing.ts / reputation.ts once month close has said which are
+theirs. competitorOpeningRange is setup (group c), and it returns a function.
+
 #### The interface's calls into the engine (inventory, 2026-12-15)
 
 The month is not the whole engine: the screens call `src/engine` directly.

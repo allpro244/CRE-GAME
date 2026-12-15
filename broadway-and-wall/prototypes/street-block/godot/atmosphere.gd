@@ -1,0 +1,969 @@
+# Light and atmosphere for the city: the daylight hour, sky, sun, fog and haze, the far
+# shore, seasons and weather, and what each
+# quality tier turns on. city.gd makes one in _lights_and_sky() and hands it the
+# sun and the environment; the game drives it from its month and turn:
+#
+#   atmo.set_time_of_day(hours)        the game's clock, 07:00..19:00 (17.5 = half past five)
+#   atmo.set_season(month_or_name)     1..12, or "winter" | "spring" | "summer" | "autumn"
+#   atmo.set_weather(kind)             "clear" | "fair" | "overcast" | "rain" | "snow" | "fog"
+#   atmo.set_sky(d)                    the game's own month and weather, as the bridge sends it:
+#                                      {month: 1..12, weather, precipitation 0..1, overcast 0..1,
+#                                      snow 0..1 lying} (src/map/cityVisuals.ts cityVisualState)
+#
+# The game has months, not hours, so the hour is the viewer's: an afternoon by default,
+# [ and ] step it by half an hour, --time=H sets it for pictures.
+#
+# THE DAY CLOCK: the playable day runs 07:00 to 19:00 every month, and that span is laid over
+# the month's daylight window (the hours the sun is at least MIN_SUN_EL up): 07:00 is the
+# early-morning sun, 19:00 golden hour, never dark, in June and in December alike. Everything
+# that follows (sun, sky, exposure, grade) is a smooth function of the sun's height, so moving
+# the clock never pops.
+#
+# NO NIGHT (owner, 2026-12-15: "absolutely no night time in this game whatsoever"):
+# the hour is held to daylight, the sun at least MIN_SUN_EL above the horizon for the
+# month, so morning and golden hour exist but dusk and night never come.
+#   atmo.set_tier(t)                   0 low, 1 medium, 2 high (city.apply_tier calls it)
+#   atmo.attach_world(world)           after world.gd has built (water, the probe)
+#
+# The sun follows the real sun path at New York's latitude for the month, so a
+# winter afternoon is low and golden, a summer noon high and white.
+#
+# What each tier turns on (lighting only; city.gd's apply_tier does the rest):
+#   0 low     sun shadows 2 splits to 500 m, glow (cheap, 4 mips), fog and haze,
+#             no SSAO/SSIL/SSR/SDFGI, no probe
+#   1 medium  + SSAO, SSR (32 steps), 4 splits to 1000 m,
+#             one reflection probe (city in the glass, updated when time/place move)
+#   2 high    + SSR (glass and water reflect the city), SSIL, SDFGI, soft (PCSS) sun
+#             shadows to 1600 m
+#
+# Shared with other shaders: global uniforms city_season (0 spring green, 0.25 summer,
+# 0.6 autumn colour, 0.75 falling, 1 bare winter), city_wet (0..1),
+# city_snow (0..1) — a wall, ground or roof shader may read them with
+# `global uniform float city_wet;`.
+extends Node3D
+
+const LAT := 40.7                 # New York
+const DAY_START := 7.0            # the game's playable day, clock hours
+const DAY_END := 19.0
+const MIN_SUN_EL := 4.0          # degrees: the lowest the sun may be (golden hour, never dusk)
+
+var sun: DirectionalLight3D
+var env: Environment
+var sky_mat: ShaderMaterial
+var world: Node3D
+var tier := 2
+
+var hours := 15.5
+var month := 5
+var weather := "fair"
+var game_sky: Dictionary = {}     # set_sky(): continuous weather from the game, overrides the preset
+
+# derived state
+var sun_el := 30.0                # degrees
+var _wet := 0.0
+var _snow := 0.0
+var _cover := 0.35
+var _haze := 1.0
+var _sat := 1.0
+var _probe_hours := -100.0
+var _probe_at := Vector3(INF, 0, INF)
+
+var probe: ReflectionProbe
+var clouds: Decal               # cloud shadows drifting over the city
+var _cloud_noise: FastNoiseLite
+var _cloud_drift := Vector2.ZERO
+var water_mats: Array = []
+var leaf_mats: Array = []          # the tree prop's leaves: tinted by the season
+var leaf_nodes: Array = []         # [multimesh, leafy mesh, bare mesh]: the bare one when out of leaf
+var rain: GPUParticles3D
+
+# Elevation-keyed palette (degrees of sun elevation -> colours). Linear HDR-ish values.
+const EL := [2.0, 6.0, 12.0, 25.0, 60.0]
+const ZENITH := [
+	Color(0.14, 0.26, 0.52), Color(0.17, 0.33, 0.64), Color(0.13, 0.27, 0.56), Color(0.11, 0.25, 0.56), Color(0.1, 0.24, 0.55)]
+const HORIZON := [
+	Color(0.86, 0.78, 0.72), Color(0.82, 0.8, 0.8), Color(0.86, 0.8, 0.76), Color(0.72, 0.8, 0.9), Color(0.66, 0.78, 0.92)]
+const GLOW := [
+	Color(1.0, 0.5, 0.2), Color(1.0, 0.62, 0.3), Color(1.0, 0.75, 0.5), Color(0.9, 0.85, 0.75), Color(0.8, 0.82, 0.85)]
+const SUNCOL := [
+	Color(1.0, 0.48, 0.2), Color(1.0, 0.55, 0.26), Color(1.0, 0.66, 0.4), Color(1.0, 0.92, 0.82), Color(1.0, 0.95, 0.89)]
+
+
+static func _pal(tab: Array, el: float) -> Color:
+	if el <= EL[0]:
+		return tab[0]
+	for i in range(1, EL.size()):
+		if el <= EL[i]:
+			var u: float = (el - EL[i - 1]) / (EL[i] - EL[i - 1])
+			return (tab[i - 1] as Color).lerp(tab[i], smoothstep(0.0, 1.0, u))
+	return tab[tab.size() - 1]
+
+
+# ------------------------------------------------------------------ set-up
+
+func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
+	sun = p_sun
+	env = p_env
+	# the shared globals, guarded by metas that streets.gd and life.gd use too ("city_globals":
+	# wet and snow; "city_season_global": season). Not global_shader_parameter_get_list():
+	# that is editor-only and stalls a running game.
+	if not Engine.has_meta("city_globals"):
+		Engine.set_meta("city_globals", true)
+		for gname in ["city_wet", "city_snow"]:
+			RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
+	if not Engine.has_meta("city_season_global"):
+		Engine.set_meta("city_season_global", true)
+		RenderingServer.global_shader_parameter_add("city_season", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = load("res://sky.gdshader")
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_white = 12.0
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_sky_affect = 0.0
+	env.fog_height = 30.0
+	env.fog_height_density = 0.0
+	env.glow_enabled = true
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.glow_hdr_threshold = 1.0
+	env.glow_hdr_scale = 2.0
+	env.adjustment_enabled = true
+	# contact shade: a tight radius so kerbs, steps and building bases sit on the ground,
+	# and a little of it on direct light too (real contact shadows darken sunlit corners)
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 3.0
+	env.ssao_power = 1.5
+	env.ssao_detail = 1.0
+	env.ssao_horizon = 0.06
+	env.ssao_light_affect = 0.3
+	env.ssil_radius = 6.0
+	env.ssil_intensity = 0.8
+	env.ssr_max_steps = 64
+	env.ssr_fade_in = 0.1
+	env.ssr_fade_out = 2.0
+	env.ssr_depth_tolerance = 0.5
+	env.sdfgi_use_occlusion = true
+	env.sdfgi_cascades = 6
+	env.sdfgi_min_cell_size = 0.4
+	env.sdfgi_energy = 0.8
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.2
+	sun.shadow_normal_bias = 1.4
+	sun.directional_shadow_blend_splits = true
+	for a in OS.get_cmdline_user_args():
+		var kv := a.split("=")
+		if kv.size() < 2: continue
+		match kv[0]:
+			"--time": hours = float(kv[1])
+			"--month": month = int(kv[1])
+			"--weather": weather = kv[1]
+	_update()
+
+
+func attach_world(w: Node3D) -> void:
+	if w == world or w == null:
+		return
+	world = w
+	var t0 := Time.get_ticks_usec()
+	# the mainland lies where the old renderer put it: by the city's seed (src/map/real/sky.ts)
+	var C = get_parent().get("C")
+	var seed := 1.0
+	if typeof(C) == TYPE_DICTIONARY and C.has("source"):
+		seed = float(C["source"].get("seed", 1))
+	sky_mat.set_shader_parameter("shore_az", fposmod(seed * 2.399963, TAU))
+	sky_mat.set_shader_parameter("shore_seed", fposmod(seed, 97.0))
+	_take_water()
+	var t1 := Time.get_ticks_usec()
+	_update()
+	print("WORLD light attach %.0f ms (water, shore field, leaves, snow, clouds, probe) + update %.0f ms" % [(t1 - t0) / 1000.0, (Time.get_ticks_usec() - t1) / 1000.0])
+
+
+# ------------------------------------------------------------------ the game's controls
+
+func set_time_of_day(h: float) -> void:
+	hours = clampf(h, DAY_START, DAY_END)
+	_update()
+
+
+# The clock (07:00..19:00) as solar time inside this month's daylight window.
+func solar_hours() -> float:
+	var win := _day_window()
+	return lerpf(win.x, win.y, clampf((hours - DAY_START) / (DAY_END - DAY_START), 0.0, 1.0))
+
+
+# The hours the sun is at least MIN_SUN_EL up this month (solar time, symmetric about noon).
+func _day_window() -> Vector2:
+	var doy := (month - 1) * 30.4 + 15.0
+	var dec := deg_to_rad(23.44 * sin(TAU * (284.0 + doy) / 365.0))
+	var lat := deg_to_rad(LAT)
+	var c := (sin(deg_to_rad(MIN_SUN_EL)) - sin(lat) * sin(dec)) / (cos(lat) * cos(dec))
+	var half := rad_to_deg(acos(clampf(c, -1.0, 1.0))) / 15.0
+	return Vector2(12.0 - half, 12.0 + half)
+
+
+func set_season(s) -> void:
+	if typeof(s) == TYPE_STRING:
+		month = {"winter": 1, "spring": 4, "summer": 7, "autumn": 10, "fall": 10}.get(str(s).to_lower(), month)
+	else:
+		month = clampi(int(s), 1, 12)
+	_update()
+
+
+func set_weather(kind: String) -> void:
+	weather = kind
+	_update()
+
+
+func set_sky(d: Dictionary) -> void:
+	game_sky = d
+	month = clampi(int(d.get("month", month)), 1, 12)
+	weather = str(d.get("weather", weather))
+	_update()
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode == KEY_BRACKETRIGHT:
+			set_time_of_day(hours + 0.5)
+		elif e.keycode == KEY_BRACKETLEFT:
+			set_time_of_day(hours - 0.5)
+
+
+func set_tier(t: int) -> void:
+	tier = t
+	var vp := get_viewport()
+	env.ssao_enabled = t >= 1
+	env.ssil_enabled = t == 2
+	# SSR from tier 1 (cheaper: fewer steps) so the harbour reflects quays, boats and buildings
+	env.ssr_enabled = t >= 1
+	env.ssr_max_steps = 32 if t == 1 else 64
+	env.sdfgi_enabled = t == 2
+	# light shafts (sun through volumetric haze) on high only: they cost a froxel pass
+	env.volumetric_fog_enabled = t == 2
+	env.volumetric_fog_length = 260.0
+	env.volumetric_fog_detail_spread = 2.0
+	env.volumetric_fog_anisotropy = 0.7          # forward-scattering: beams toward the sun
+	env.volumetric_fog_ambient_inject = 0.0
+	env.volumetric_fog_sky_affect = 0.0
+	env.glow_enabled = true
+	for i in 7:
+		env.set_glow_level(i, [0.0, 0.5, 0.8, 1.0, 0.6, 0.3, 0.0][i] if (t >= 1 or i < 5) else 0.0)
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if t == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_split_1 = 0.06
+	sun.directional_shadow_split_2 = 0.18
+	sun.directional_shadow_split_3 = 0.45
+	sun.shadow_blur = [0.8, 1.2, 1.5][t]
+	# soft contact-hardening sun shadows (PCSS) only on high
+	sun.light_angular_distance = 0.5 if t == 2 else 0.0
+	if vp:
+		vp.positional_shadow_atlas_size = 0
+	_probe_hours = -100.0
+	if probe:
+		probe.visible = t >= 1
+	_update()
+
+
+# ------------------------------------------------------------------ sun path and the look of the hour
+
+func _solar() -> Vector2:
+	# (elevation, azimuth from north towards east), degrees
+	var doy := (month - 1) * 30.4 + 15.0
+	var dec := deg_to_rad(23.44 * sin(TAU * (284.0 + doy) / 365.0))
+	var ha := deg_to_rad(15.0 * (solar_hours() - 12.0))
+	var lat := deg_to_rad(LAT)
+	var el := asin(sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(ha))
+	var az := atan2(sin(ha), cos(ha) * sin(lat) - tan(dec) * cos(lat)) + PI
+	return Vector2(rad_to_deg(el), rad_to_deg(az))
+
+
+static func _dir(el_deg: float, az_deg: float) -> Vector3:
+	var el := deg_to_rad(el_deg)
+	var az := deg_to_rad(az_deg)
+	# x east, y up, -z north
+	return Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
+
+
+func _update() -> void:
+	if sun == null:
+		return
+	hours = clampf(hours, DAY_START, DAY_END)
+	var s := _solar()
+	sun_el = s.x
+	var sd := _dir(sun_el, s.y)
+	var el := sun_el
+
+	# weather
+	_cover = {"clear": 0.12, "fair": 0.38, "overcast": 0.92, "rain": 0.97, "snow": 0.9, "fog": 0.75}.get(weather, 0.38)
+	var dull := smoothstep(0.55, 0.95, _cover)          # how much the cloud flattens the light
+	_haze = {"clear": 0.6, "fair": 1.0, "overcast": 1.8, "rain": 3.5, "snow": 4.5, "fog": 14.0}.get(weather, 1.0)
+	_wet = 1.0 if weather == "rain" else 0.0
+	_snow = 1.0 if weather == "snow" else (0.25 if month in [1, 2, 12] else 0.0)
+	if not game_sky.is_empty():
+		# the game's weather is continuous: cloud from its overcast, haze from what is falling
+		var oc := clampf(float(game_sky.get("overcast", 0.0)), 0.0, 1.0)
+		var pr := clampf(float(game_sky.get("precipitation", 0.0)), 0.0, 1.0)
+		_cover = clampf(0.15 + oc * 1.15, 0.0, 0.98)
+		dull = smoothstep(0.55, 0.95, _cover)
+		_haze = 0.8 + oc * 1.2 + pr * (5.0 if weather == "snow" else 3.0)
+		_wet = (0.5 + pr * 0.5) if weather == "rain" else 0.0
+		_snow = clampf(float(game_sky.get("snow", 0.0)), 0.0, 1.0)
+	var winter := 1.0 if month in [12, 1, 2] else (0.4 if month in [3, 11] else 0.0)
+	var summer := 1.0 if month in [6, 7, 8] else (0.4 if month in [5, 9] else 0.0)
+
+	# sky
+	var zen := _pal(ZENITH, el)
+	var hor := _pal(HORIZON, el)
+	var glow := _pal(GLOW, el)
+	var grey := Color(0.5, 0.53, 0.58) * clampf(smoothstep(-10.0, 15.0, el) * 1.1 + 0.03, 0.0, 1.0)
+	zen = zen.lerp(grey * 0.85, dull * 0.8)
+	hor = hor.lerp(grey, dull * 0.75)
+	glow = glow * (1.0 - dull * 0.85)
+	sky_mat.set_shader_parameter("zenith_col", zen)
+	sky_mat.set_shader_parameter("horizon_col", hor)
+	sky_mat.set_shader_parameter("glow_col", glow)
+	sky_mat.set_shader_parameter("glow_amt", lerpf(0.25, 1.0, 1.0 - smoothstep(4.0, 30.0, el)))
+	sky_mat.set_shader_parameter("ground_col", hor * 0.55)
+	sky_mat.set_shader_parameter("sun_col", _pal(SUNCOL, el))
+	sky_mat.set_shader_parameter("sun_dir", sd)
+	sky_mat.set_shader_parameter("cover", _cover)
+	sky_mat.set_shader_parameter("cloud_dark", 1.0 if weather == "rain" else 0.0)
+	var lit := _pal(SUNCOL, el).lerp(Color(1, 1, 1), 0.35) * (0.25 + 0.95 * smoothstep(-6.0, 6.0, el))
+	sky_mat.set_shader_parameter("cloud_lit", lit * (1.0 - dull * 0.35))
+	# the far shore: green or brown land by season, white under snow, greyed by the air
+	var land := Color(0.30, 0.34, 0.30).lerp(Color(0.38, 0.33, 0.27), winter) * smoothstep(-6.0, 12.0, el) * 0.8
+	land = land.lerp(Color(0.6, 0.62, 0.66), _snow * 0.7)
+	land += zen * 0.35
+	sky_mat.set_shader_parameter("shore_col", land * (1.0 - dull * 0.3))
+	sky_mat.set_shader_parameter("cloud_shade", (hor.lerp(zen, 0.4) * 0.75).lerp(grey * 0.7, dull))
+
+	# the sun (never below MIN_SUN_EL)
+	sun.look_at_from_position(Vector3.ZERO, -sd, Vector3.UP if absf(el) < 89.0 else Vector3.FORWARD)
+	sun.light_color = _pal(SUNCOL, el)
+	# peak 1.6: with AgX and exposure 1 a lit brick wall sits mid-curve and keeps its colour
+	# golden-hour light stays strong against the cooling shade (it is the contrast that reads golden)
+	sun.light_energy = 1.6 * (1.0 + 0.3 * (1.0 - smoothstep(10.0, 16.0, el))) * (1.0 - dull * 0.82)
+	sun.shadow_opacity = 1.0 - dull * 0.7
+
+	# ambient: the whole dome lights the shade, not the deep zenith alone (half horizon,
+	# so shade is blue-grey, not ink). Near sunset the shade leans to the blue zenith,
+	# not the orange horizon, so shadows go cool while sunlit walls go gold.
+	var low_sun := 1.0 - smoothstep(10.0, 24.0, el)
+	# Plus the light bounced off sunlit walls and paving into the shade: warm, and the
+	# reason a shaded street is never ink-blue. SDFGI (tier 2) computes it; below that this
+	# stands in for it (sunlit masonry reflects ~30% of a warm sun).
+	var bounce := _pal(SUNCOL, el) * Color(0.62, 0.56, 0.5) * (1.0 - dull * 0.6)
+	# the open sky's share is kept small: a large sky term flattens lit and shaded faces
+	# into one colour. The rest is a neutral daylight fill plus the warm bounce.
+	# the shade's sky fill, bluer at golden hour so warm sun and cool shade pull apart
+	var fill := Color(0.6, 0.62, 0.65).lerp(Color(0.5, 0.58, 0.74), low_sun * 0.8).lerp(grey, dull)
+	# at low sun the bounce is orange: keep less of it, so the shade stays blue-grey while lit faces glow
+	env.ambient_light_color = fill.lerp(bounce, lerpf(0.5, 0.3, low_sun))
+	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun
+	# measured: shade at street level must land ~35-45% of sunlit on screen (it was 20%)
+	# a little more fill at low sun: warm light off the sunlit street and facades lifts the shade
+	env.ambient_light_energy = 2.0 * (1.0 + dull * 0.2) * (1.0 + 0.2 * low_sun)
+	if probe:
+		probe.ambient_color = env.ambient_light_color
+		probe.ambient_color_energy = env.ambient_light_energy
+
+	# haze: aerial perspective makes distance read as distance. The horizon's hue but
+	# not its full strength, so a low sun hazes rather than drowns.
+	# haze: a clean blue-grey of the horizon's brightness (never the horizon's own hue,
+	# which went lavender), warmer at low sun
+	var hl := hor.get_luminance()
+	var fog_col := Color(0.66, 0.74, 0.86).lerp(Color(0.95, 0.8, 0.62), low_sun * 0.3) * clampf(hl * 1.1, 0.4, 1.0)
+	# under cloud the haze is lit by a grey sky, not the sun: darker, so the street keeps its contrast
+	env.fog_light_color = fog_col.lerp(grey, dull) * (1.0 - dull * 0.3)
+	env.fog_light_energy = 1.0
+	# depth haze: clear for the first ~1.2 km (the town reads crisp), then thickening to
+	# the horizon; a fair day's visibility (~30 km) sets how far it goes
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	# aerial perspective: from ~600 m the air starts to show, and by 2-3 km buildings have
+	# faded well toward the horizon (fog blends to the sky's own colour behind them)
+	env.fog_depth_begin = 80.0 / sqrt(_haze)
+	env.fog_depth_end = 5000.0 / _haze
+	env.fog_depth_curve = 0.75
+	env.fog_density = clampf(0.7 * sqrt(_haze), 0.0, 1.0)
+	env.fog_aerial_perspective = 0.5
+	if weather in ["rain", "snow"]:
+		# falling rain or snow is a veil from a few metres out: visibility ~1.5 km in rain,
+		# ~0.6 km in snow, so a street 100 m off is already softened
+		env.fog_depth_begin = 15.0
+		env.fog_depth_end = 600.0 if weather == "snow" else 1500.0
+		env.fog_depth_curve = 0.6
+		env.fog_density = 0.9
+		env.fog_aerial_perspective = 0.2
+	env.fog_sun_scatter = 0.6 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
+	env.fog_height = 25.0
+	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0
+
+	# exposure and grading: rich and warm, never grey; golden hour richer still
+	env.tonemap_exposure = (1.0 + 0.25 * low_sun) * (1.0 + dull * 0.32)
+	var golden := 1.0 - smoothstep(10.0, 22.0, el)
+	_sat = 1.12 + golden * 0.03 - dull * 0.1 - (0.1 if weather in ["rain", "snow"] else 0.0) - winter * 0.05 + summer * 0.04
+	env.adjustment_saturation = _sat
+	# falling rain or snow: softer contrast and colour, so the weather reads at a glance
+	var precip := 1.0 if weather in ["rain", "snow"] else 0.0
+	env.adjustment_contrast = 1.1 + golden * 0.04 + dull * 0.04 - precip * 0.08
+	# under a grey sky there are no sun shadows: the form has to come from contact shadow
+	# (doorways, cornices, under cars), so ambient occlusion deepens as the cloud closes
+	env.ssao_intensity = 3.0 + 2.0 * dull
+	env.ssao_light_affect = 0.3 + 0.3 * dull
+	env.adjustment_brightness = 1.0
+	_grade(golden * (1.0 - dull), dull)
+	# a soft warm bloom off sunlit facades as the sun goes golden
+	env.glow_intensity = 0.35 + 0.25 * low_sun * (1.0 - dull)
+	env.glow_bloom = 0.02 + 0.04 * low_sun * (1.0 - dull)
+	env.glow_hdr_threshold = 1.0 - 0.25 * low_sun
+
+	RenderingServer.global_shader_parameter_set("city_wet", _wet)
+	RenderingServer.global_shader_parameter_set("city_snow", _snow)
+	_season_look()
+	# golden-hour shafts: a thin warm haze the low sun cuts into beams down the cross streets
+	env.volumetric_fog_density = 0.004 * (0.25 + 0.75 * low_sun) * (1.0 - dull * 0.7)
+	env.volumetric_fog_albedo = Color(1.0, 0.92, 0.82)
+	sun.light_volumetric_fog_energy = 1.0 + 1.5 * low_sun
+	_dev_off()
+	_dev_tonemap()
+	_cloud_shadow_look(dull)
+	for m in water_mats:
+		m.set_shader_parameter("chop", 0.9 if weather == "rain" else (0.35 if weather == "fog" else 0.55))
+		# low tier has no TAA: a little rougher, or the far waves alias into glitter
+		m.set_shader_parameter("rough", (0.12 if weather == "rain" else 0.035) + (0.05 if tier == 0 else 0.0))
+	if rain:
+		_rain_kind(weather == "snow")
+		rain.emitting = weather in ["rain", "snow"] and tier >= 1
+		rain.visible = rain.emitting
+	if veil:
+		veil.visible = weather == "rain"
+		veil_mat.set_shader_parameter("amt", 1.0 if weather == "rain" else 0.0)
+	if probe and absf(hours - _probe_hours) > 0.25:
+		_refresh_probe()
+
+
+var _is_shot := -1
+func _shot_run() -> bool:
+	if _is_shot == -1:
+		_is_shot = 0
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--shot"):
+				_is_shot = 1
+	return _is_shot == 1
+
+
+# For the cost table: --frame-ms prints the mean frame time over 60 frames after 30 to warm up
+# (run with --frames=100 or more so the picture waits for it).
+var _mf := -1
+var _mt := 0
+func _measure() -> void:
+	if _mf == -1:
+		_mf = 0 if OS.get_cmdline_user_args().has("--frame-ms") else -2
+	if _mf < 0:
+		return
+	_mf += 1
+	if _mf == 30:
+		_mt = Time.get_ticks_usec()
+	elif _mf == 90:
+		print("WORLD frame_ms tier=%d %.1f on %s" % [tier, (Time.get_ticks_usec() - _mt) / 60000.0, RenderingServer.get_video_adapter_name()])
+		_mf = -2
+
+
+# For tuning pictures: --tonemap=agx|aces|filmic picks the tone mapper.
+func _dev_tonemap() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--tonemap="):
+			env.tonemap_mode = {"agx": Environment.TONE_MAPPER_AGX, "aces": Environment.TONE_MAPPER_ACES, "filmic": Environment.TONE_MAPPER_FILMIC}.get(a.split("=")[1], env.tonemap_mode)
+
+
+# For tuning pictures: --atmo-off=fog,glow,adjust,ssao,ssil,sdfgi,ssr turns effects off.
+func _dev_off() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--atmo-off="):
+			for k in a.split("=")[1].split(","):
+				env.set(k + "_enabled", false)
+
+
+# The colour grade, after tone mapping: a split tone, highlights a little warm and
+# shadows a little cool (the look of a sunny afternoon on film), warmer at golden hour,
+# flatter under cloud. Rebuilt only when it changes.
+var _grade_key := Vector2(-1, -1)
+func _grade(gold: float, dull: float) -> void:
+	var k := Vector2(snappedf(gold, 0.05), snappedf(dull, 0.05))
+	if k == _grade_key:
+		return
+	_grade_key = k
+	var warm := (0.04 + 0.04 * k.x) * (1.0 - k.y * 0.7)
+	var cool := 0.02 * (1.0 - k.y * 0.5)
+	var g := Gradient.new()
+	g.set_color(0, Color(0.0, 0.0, cool * 0.5))
+	g.set_color(1, Color(1.0, 1.0 - warm * 0.4, 1.0 - warm * 1.6))
+	g.add_point(0.25, Color(0.25 - cool * 0.5, 0.25, 0.25 + cool))
+	g.add_point(0.7, Color(0.7 + warm * 0.5, 0.7 + warm * 0.1, 0.7 - warm))
+	var t := GradientTexture1D.new()
+	t.gradient = g
+	t.width = 256
+	env.adjustment_color_correction = t
+
+
+# For pictures and bisecting cost: --hide=<script name part> hides (and stops) every node whose
+# script path contains it, e.g. --hide=life drops traffic and crowds.
+var _hid := false
+func _process(delta: float) -> void:
+	if not _hid:
+		_hid = true
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--hide="):
+				var want := a.split("=")[1]
+				var n := 0
+				for nd in get_tree().root.find_children("*", "", true, false):
+					var sc = nd.get_script()
+					if sc and sc.resource_path.contains(want):
+						nd.process_mode = Node.PROCESS_MODE_DISABLED
+						if nd is Node3D: nd.visible = false
+						n += 1
+				print("WORLD hid ", n, " ", want)
+	_cloud_shadow_step(delta)
+	_measure()
+	# the reflection probe follows the camera across the city
+	if probe and tier >= 1:
+		var cam := get_viewport().get_camera_3d()
+		if cam:
+			var f := Vector3(cam.global_position.x, 0, cam.global_position.z)
+			if f.distance_to(_probe_at) > 350.0:
+				_refresh_probe()
+
+
+# ------------------------------------------------------------------ reflections and water
+
+func _refresh_probe() -> void:
+	if probe == null or tier == 0:
+		return
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var c := Vector3.ZERO if cam == null else Vector3(cam.global_position.x, 0, cam.global_position.z)
+	_probe_at = c
+	_probe_hours = hours
+	probe.global_position = c + Vector3(0, 70, 0)
+	# moving the probe re-renders it once (UPDATE_ONCE)
+	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+
+
+func _take_water() -> void:
+	water_mats = []
+	if world == null:
+		return
+	if world.has_method("water_materials"):
+		water_mats = world.water_materials()
+	var ts := Time.get_ticks_usec()
+	_shore_field()
+	print("WORLD light shore field %.0f ms" % ((Time.get_ticks_usec() - ts) / 1000.0))
+	_take_leaves()
+	_snow_on_roofs()
+	_make_cloud_shadows()
+	if probe == null:
+		probe = ReflectionProbe.new()
+		# far bigger than any view, so its box edge never shows as a square on the sea
+		probe.size = Vector3(12000, 800, 12000)
+		probe.max_distance = 8000.0
+		probe.box_projection = false
+		probe.interior = false
+		probe.enable_shadows = false
+		probe.intensity = 0.9
+		# COLOR (set from the environment's fill every update), not DISABLED: DISABLED means
+		# no ambient light at all inside the box, and every shaded street went navy-black
+		probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+		probe.mesh_lod_threshold = 8.0
+		probe.update_mode = ReflectionProbe.UPDATE_ONCE
+		probe.cull_mask = 1
+		add_child(probe)
+		probe.visible = tier >= 1
+	_refresh_probe()
+	_make_rain()
+
+
+# The shore, for the water's foam and shallows: the island ("land" rings and the
+# beaches, sea walls and rocks) drawn once at load into a 1024 px mask (2 m a pixel),
+# blurred at several scales. R = near (~8 m), G = far (~30 m), B = soft shore (beach,
+# rock, marsh: surf allowed), A = tight (~4 m: the waterline at a wall or quay).
+const SHORE_PX := 1024
+func _shore_field() -> void:
+	var C = get_parent().get("C")
+	if typeof(C) != TYPE_DICTIONARY or not C.has("ground") or water_mats.is_empty():
+		return
+	var ex: Array = C.get("source", {}).get("extent", [-800, -800, 800, 800])
+	var pad := 300.0
+	var x0 := float(ex[0]) - pad
+	var y0 := float(ex[1]) - pad
+	var size := maxf(float(ex[2]) - float(ex[0]), float(ex[3]) - float(ex[1])) + pad * 2.0
+	var k := SHORE_PX / size
+	var img := Image.create(SHORE_PX, SHORE_PX, false, Image.FORMAT_L8)
+	var soft := Image.create(SHORE_PX, SHORE_PX, false, Image.FORMAT_L8)   # beaches, rocks, marsh only
+	for kind in ["land", "beach", "seawall", "rock", "marsh"]:
+		for poly in C["ground"].get(kind, []):
+			var rings: Array = poly["r"]
+			for ri in rings.size():
+				# the first ring is the outline; any others are holes (a pond, a basin)
+				_fill_ring(img, rings[ri], x0, y0, k, Color(1, 1, 1) if ri == 0 else Color(0, 0, 0))
+				if kind in ["beach", "rock", "marsh"] and ri == 0:
+					_fill_ring(soft, rings[ri], x0, y0, k, Color(1, 1, 1))
+	var near := _blurred(img, 4)      # ~8 m
+	var far := _blurred(img, 16)      # ~30 m
+	var tight := _blurred(img, 2)     # ~4 m: the waterline at a wall
+	var sft := _blurred(soft, 16)     # where the shore is soft enough for surf (spread out over the water)
+	# four one-channel textures (no per-pixel interleaving in script: that cost ~300 ms)
+	var texs := [ImageTexture.create_from_image(near), ImageTexture.create_from_image(far),
+		ImageTexture.create_from_image(sft), ImageTexture.create_from_image(tight)]
+	for m in water_mats:
+		m.set_shader_parameter("shore_near", texs[0])
+		m.set_shader_parameter("shore_far", texs[1])
+		m.set_shader_parameter("shore_soft", texs[2])
+		m.set_shader_parameter("shore_tight", texs[3])
+		m.set_shader_parameter("shore_rect", Vector4(x0, y0, size, size))
+
+
+static func _blurred(src: Image, f: int) -> Image:
+	var b: Image = src.duplicate()
+	b.resize(SHORE_PX / f, SHORE_PX / f, Image.INTERPOLATE_BILINEAR)
+	b.resize(SHORE_PX, SHORE_PX, Image.INTERPOLATE_CUBIC)
+	return b
+
+
+static func _fill_ring(img: Image, flat: Array, x0: float, y0: float, k: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in range(0, flat.size() - 1, 2):
+		pts.append(Vector2((float(flat[i]) - x0) * k, (float(flat[i + 1]) - y0) * k))
+	var n := pts.size()
+	if n < 3:
+		return
+	var lo := SHORE_PX
+	var hi := 0
+	for q in pts:
+		lo = mini(lo, floori(q.y))
+		hi = maxi(hi, ceili(q.y))
+	for y in range(maxi(lo, 0), mini(hi, SHORE_PX - 1) + 1):
+		var fy := y + 0.5
+		var xs: Array = []
+		for i in n:
+			var a := pts[i]
+			var b := pts[(i + 1) % n]
+			if (a.y <= fy) != (b.y <= fy):
+				xs.append(a.x + (fy - a.y) / (b.y - a.y) * (b.x - a.x))
+		xs.sort()
+		for j in range(0, xs.size() - 1, 2):
+			var xa := clampi(roundi(xs[j]), 0, SHORE_PX)
+			var xb := clampi(roundi(xs[j + 1]), 0, SHORE_PX)
+			if xb > xa:
+				img.fill_rect(Rect2i(xa, y, xb - xa, 1), col)
+
+
+# Cloud shadows: one big decal of soft noise over the town, darkening what it covers,
+# drifting with the wind. Fair-weather cumulus throw distinct shadows; a clear sky none;
+# under full overcast the whole sky is the shade, so they fade out there too.
+const CLOUD_D := 16000.0                     # metres the decal covers: its edges stay out in the haze
+const CLOUD_WIND := Vector2(6.0, 2.5)        # m/s, east and north: a light breeze aloft
+func _make_cloud_shadows() -> void:
+	if clouds:
+		return
+	_cloud_noise = FastNoiseLite.new()
+	_cloud_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_cloud_noise.frequency = 0.024             # ~650 m cloud shadows at 15.6 m a pixel
+	_cloud_noise.fractal_octaves = 4
+	var nt := NoiseTexture2D.new()
+	nt.width = 1024
+	nt.height = 1024
+	nt.seamless = false
+	nt.noise = _cloud_noise
+	nt.color_ramp = Gradient.new()
+	nt.generate_mipmaps = true
+	clouds = Decal.new()
+	clouds.size = Vector3(CLOUD_D, 1200.0, CLOUD_D)
+	clouds.texture_albedo = nt
+	clouds.modulate = Color(0.1, 0.105, 0.12, 1.0)
+	clouds.albedo_mix = 0.35
+	clouds.normal_fade = 0.0
+	clouds.upper_fade = 0.0
+	clouds.lower_fade = 0.0
+	clouds.distance_fade_enabled = false
+	clouds.cull_mask = 1
+	add_child(clouds)
+	clouds.position = Vector3(0, 300.0, 0)
+	_cloud_shadow_look(0.0)
+
+
+func _cloud_shadow_look(dull: float) -> void:
+	if clouds == null:
+		return
+	var nt: NoiseTexture2D = clouds.texture_albedo
+	# the shadowed share follows the cloud cover; the dark is gone at clear and full overcast
+	var cov := clampf(_cover, 0.0, 1.0)
+	var g := nt.color_ramp
+	var edge := lerpf(0.68, 0.3, cov)
+	g.set_offset(0, edge - 0.08)
+	g.set_color(0, Color(1, 1, 1, 0))
+	g.set_offset(1, edge + 0.08)
+	g.set_color(1, Color(1, 1, 1, 1))
+	# under a cloud the sun is gone and only the sky lights the ground: about half as bright
+	clouds.albedo_mix = 0.35 * smoothstep(0.08, 0.25, cov) * (1.0 - dull)
+	clouds.visible = clouds.albedo_mix > 0.01
+
+
+func _cloud_shadow_step(delta: float) -> void:
+	if clouds == null or not clouds.visible:
+		return
+	# pictures (--shot) hold the clouds still, so the same view always gets the same shade
+	if _shot_run():
+		return
+	_cloud_drift += CLOUD_WIND * delta
+	# x east, z south in the world: the decal slides downwind; once it has gone a quarter
+	# of its size, slide the noise the same distance and bring the decal back (no jump)
+	clouds.position = Vector3(_cloud_drift.x, clouds.position.y, -_cloud_drift.y)
+	if _cloud_drift.length() > CLOUD_D * 0.25:
+		var px := 1024.0 / CLOUD_D
+		_cloud_noise.offset -= Vector3(_cloud_drift.x * px, -_cloud_drift.y * px, 0.0)
+		_cloud_drift = Vector2.ZERO
+		clouds.position = Vector3(0, clouds.position.y, 0)
+
+
+# Seasons on the trees, by month (the old renderer's calendar, RealCity.applyMonth):
+# spring green, deep summer green, turning in October, bare December to March.
+const LEAF_SEASON := [1.0, 1.0, 0.95, 0.1, 0.0, 0.2, 0.25, 0.3, 0.45, 0.6, 0.78, 0.95]
+const LEAF_TURN := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05, 0.3, 0.85, 0.9, 0.2]
+const LEAF_BARE := [1.0, 1.0, 0.85, 0.4, 0.02, 0.0, 0.0, 0.0, 0.0, 0.1, 0.6, 0.95]
+func _take_leaves() -> void:
+	leaf_mats = []
+	var meshes: Array = world.get("prop_meshes").get("tree", []) if world.get("prop_meshes") != null else []
+	for part in meshes:
+		var m: Mesh = part[0]
+		for si in m.get_surface_count():
+			var mat := m.surface_get_material(si)
+			if mat is StandardMaterial3D and mat.resource_name.contains("leaves"):
+				leaf_mats.append(mat)
+				# cut-out, not blended: blended leaves cast no shadow (no dappled shade under
+				# the trees) and have to be sorted; alpha-to-coverage keeps the edges soft
+				mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				mat.alpha_scissor_threshold = 0.45
+				mat.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+				# sunlit leaves glow yellow-green from behind (thin leaves pass ~10-15% of the light)
+				mat.backlight_enabled = true
+				mat.backlight = Color(0.32, 0.4, 0.08)
+	# a bare copy of each tree mesh (every surface but the leaves), swapped in out of leaf
+	leaf_nodes = []
+	var bare_of := {}
+	for part in meshes:
+		var m: Mesh = part[0]
+		if not (m is ArrayMesh):
+			continue
+		var bare := ArrayMesh.new()
+		for si in m.get_surface_count():
+			if m.surface_get_material(si) in leaf_mats:
+				continue
+			bare.add_surface_from_arrays(m.surface_get_primitive_type(si), m.surface_get_arrays(si))
+			bare.surface_set_material(bare.get_surface_count() - 1, m.surface_get_material(si))
+		if bare.get_surface_count() < m.get_surface_count():
+			bare_of[m] = bare
+	for mmi in world.get("props") if world.get("props") != null else []:
+		if mmi is MultiMeshInstance3D and mmi.multimesh and bare_of.has(mmi.multimesh.mesh):
+			leaf_nodes.append([mmi.multimesh, mmi.multimesh.mesh, bare_of[mmi.multimesh.mesh]])
+
+func _season_look() -> void:
+	var i := month - 1
+	RenderingServer.global_shader_parameter_set("city_season", LEAF_SEASON[i])
+	var turn: float = LEAF_TURN[i]
+	var bare: float = LEAF_BARE[i]
+	# fresh spring green is lighter and yellower; autumn goes orange and red
+	var tint := Color(1.0, 1.0, 1.0)
+	if month in [4, 5]:
+		tint = Color(1.08, 1.12, 0.85)
+	tint = tint.lerp(Color(1.9, 0.95, 0.35), turn)
+	for mat in leaf_mats:
+		mat.albedo_color = tint
+	# out of leaf: the trees wear a copy of their mesh without the leaves; branches stand bare
+	for e in leaf_nodes:
+		var want: Mesh = e[2] if bare >= 0.5 else e[1]
+		if e[0].mesh != want:
+			e[0].mesh = want
+
+
+# Snow on the roofs: a snow pass over world.gd's roof material (snow_overlay.gdshader,
+# from snow.gdshaderinc, which wall and ground shaders may include for their own tops).
+func _snow_on_roofs() -> void:
+	var rm = world.get("roof_mat")
+	if rm is StandardMaterial3D and rm.next_pass == null:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://snow_overlay.gdshader")
+		rm.next_pass = m
+
+
+const VEIL_SHADER := """
+shader_type canvas_item;
+// Rain as the eye sees it: a veil of thin slanted streaks at three depths, scrolling down.
+uniform float amt = 0.0;
+uniform float slant = 0.12;
+float h(float x) { return fract(sin(x * 127.1) * 43758.5453); }
+void fragment() {
+	vec2 uv = SCREEN_UV * vec2(SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x, 1.0);
+	uv.x += uv.y * slant;
+	float a = 0.0;
+	for (int i = 0; i < 3; i++) {
+		float fi = float(i);
+		float cols = 90.0 + fi * 70.0;            // farther layers: more, finer streaks
+		float x = uv.x * cols;
+		float c = floor(x);
+		float r = h(c + fi * 31.7);
+		if (r < 0.55) continue;
+		float fx = fract(x);
+		float w = 0.06 + 0.04 * (2.0 - fi) / 2.0;
+		float thin = smoothstep(0.5 - w, 0.5, fx) * smoothstep(0.5 + w, 0.5, fx);
+		float spd = 2.2 - fi * 0.5;
+		float y = fract(uv.y * (1.4 + fi * 0.6) - TIME * spd + r * 17.0);
+		float len = 0.12 - fi * 0.025;
+		float streak = smoothstep(0.0, 0.02, y) * smoothstep(len, len * 0.5, y);
+		a += thin * streak * (0.22 - fi * 0.05);
+	}
+	COLOR = vec4(0.82, 0.85, 0.9, clamp(a, 0.0, 0.5) * amt);
+}
+"""
+var veil: ColorRect
+var veil_mat: ShaderMaterial
+func _make_veil() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 0
+	add_child(layer)
+	veil = ColorRect.new()
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil_mat = ShaderMaterial.new()
+	veil_mat.shader = Shader.new()
+	veil_mat.shader.code = VEIL_SHADER
+	veil.material = veil_mat
+	veil.visible = false
+	layer.add_child(veil)
+
+
+func _make_rain() -> void:
+	if veil == null:
+		_make_veil()
+	if rain:
+		return
+	rain = GPUParticles3D.new()
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(40, 1, 40)
+	pm.direction = Vector3(0.1, -1, 0.05)
+	pm.spread = 3.0
+	pm.initial_velocity_min = 22.0
+	pm.initial_velocity_max = 28.0
+	pm.gravity = Vector3(0, -9.8, 0)
+	rain.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.02, 0.7)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.8, 0.85, 0.95, 0.35)
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	q.material = m
+	rain.draw_pass_1 = q
+	rain.amount = 6000
+	rain.lifetime = 2.0
+	rain.local_coords = false
+	rain.visibility_aabb = AABB(Vector3(-50, -60, -50), Vector3(100, 80, 100))
+	rain.emitting = false
+	rain.visible = false
+	add_child(rain)
+
+
+# Rain falls in fast streaks; snow drifts down in slow flakes.
+var _rain_kind_set := -1   # -1 until first set: rain's look was never applied when it began as rain
+func _rain_kind(snow: bool) -> void:
+	if rain == null or int(snow) == _rain_kind_set:
+		return
+	_rain_kind_set = int(snow)
+	var pm: ParticleProcessMaterial = rain.process_material
+	var q: QuadMesh = rain.draw_pass_1
+	var m: StandardMaterial3D = q.material
+	if snow:
+		pm.initial_velocity_min = 1.0
+		pm.initial_velocity_max = 2.0
+		pm.gravity = Vector3(0.15, -0.12, 0.1)   # flakes fall at ~1-1.5 m/s, not accelerating
+		pm.spread = 25.0
+		pm.turbulence_enabled = true
+		pm.turbulence_noise_strength = 0.6
+		# small flakes (a few pixels at 30 m), many of them, over the whole view
+		q.size = Vector2(0.07, 0.07)
+		m.albedo_color = Color(0.96, 0.97, 1.0, 0.9)
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.albedo_texture = _flake_tex()
+		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		# flakes within a few metres were big soft discs: fade them out under 4 m
+		m.distance_fade_min_distance = 1.5
+		m.distance_fade_max_distance = 4.0
+		rain.lifetime = 20.0
+		rain.amount = 60000
+		pm.initial_velocity_min = 0.6
+		pm.initial_velocity_max = 1.8                  # some flakes drift, some fall
+	else:
+		pm.initial_velocity_min = 22.0
+		pm.initial_velocity_max = 28.0
+		pm.gravity = Vector3(0, -9.8, 0)
+		pm.spread = 3.0
+		pm.direction = Vector3(0.22, -1, 0.08)        # slanted by the wind
+		pm.turbulence_enabled = false
+		# fine, faint streaks (a raindrop smeared over 1/60 s), many of them: rain reads as a
+		# veil, never as a few bright rods
+		# short, faint streaks, three times as many: a grey veil, not needles
+		q.size = Vector2(0.01, 0.4)
+		m.albedo_color = Color(0.8, 0.84, 0.92, 0.12)
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+		m.albedo_texture = null
+		# drops right at the lens would be long bright needles: fade them out under 3 m
+		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		m.distance_fade_min_distance = 2.5
+		m.distance_fade_max_distance = 8.0
+		rain.lifetime = 2.0
+		rain.amount = 40000
+	# start full, not with the first drops still 25 m up
+	rain.preprocess = rain.lifetime
+	rain.restart()
+
+
+static func _flake_tex() -> Texture2D:
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(0.5, 0.0)
+	t.width = 32
+	t.height = 32
+	return t
+
+
+func _physics_process(_d: float) -> void:
+	if rain and rain.emitting:
+		var cam := get_viewport().get_camera_3d()
+		if cam:
+			# the falling volume sits where the camera looks, not round the lens: a box from just
+			# in front of the camera out past the street it is looking at
+			var p := cam.global_position
+			var fwd := -cam.global_transform.basis.z
+			var reach := clampf(p.y * 1.6, 12.0, 70.0)
+			var c := p + fwd * reach * 0.55
+			var half := reach * 0.6 + 6.0
+			var pm: ParticleProcessMaterial = rain.process_material
+			if _rain_kind_set == 1:
+				rain.global_position = Vector3(c.x, maxf(c.y, 2.0) + half * 0.4, c.z)
+				pm.emission_box_extents = Vector3(half, half * 0.6, half)
+			else:
+				rain.global_position = Vector3(c.x, maxf(c.y, 2.0) + 25.0, c.z)
+				pm.emission_box_extents = Vector3(half, 1.0, half)
+			rain.visibility_aabb = AABB(Vector3(-half - 5, -60, -half - 5), Vector3(half * 2 + 10, 90, half * 2 + 10))

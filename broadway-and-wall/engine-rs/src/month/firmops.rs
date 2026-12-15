@@ -18,7 +18,7 @@ use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum, Nullable};
 use super::tables as T;
-use super::{lenders, mind, rivaldebt, supply};
+use super::{lenders, mind, rivaldebt};
 
 const LISTING_TERM_M: f64 = 6.0;
 const FUND_EXTENSION_M: f64 = 24.0;
@@ -160,12 +160,6 @@ pub fn record_property_event(s: &mut GameState, bbl: &str, mut ev: PropertyEvent
         rows.remove(i.unwrap_or(0));
     }
 }
-/// supply.ts stallSupplyProject.
-pub fn stall_supply_project(s: &mut GameState, bbl: &str) {
-    supply::ensure_queue(&mut s.econ);
-    for p in s.econ.deliveryQueue.as_mut().unwrap().iter_mut() { if p.bbl.as_deref() == Some(bbl) { p.status = SupplyProjectStatus::from_js("stalled").unwrap(); } }
-    supply::sync_supply_views(&mut s.econ, true);
-}
 /// rivals.ts orphanCityJob: the sponsor walked away from the frame; the deal investors' equity is lost.
 pub fn orphan_city_job(s: &mut GameState, ji: usize) {
     let (bbl, firm) = { let j = &mut s.cityJobs.as_mut().unwrap()[ji]; j.orphaned = Some(true); (j.bbl.clone(), j.firmId.clone()) };
@@ -177,7 +171,7 @@ pub fn orphan_city_job(s: &mut GameState, ji: usize) {
             if let Some(j) = r.jvs.as_mut() { j.remove(&bbl); }
         }
     }
-    if !bbl.is_empty() { stall_supply_project(s, &bbl); }
+    if !bbl.is_empty() { super::cityjobs::stall_supply_project(s, &bbl); }
 }
 
 /// firmDeals.ts sellerDeadline + onSellerClock: a creator's listing clamped to its seller's last month.

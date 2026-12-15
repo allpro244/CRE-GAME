@@ -134,6 +134,9 @@ fn sign(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &P
     signing::sign_loi(s, rec, &b, l, fee)
 }
 
+/// respondLOI's drawNote
+fn draw_note(drawn: f64) -> String { if drawn != 0.0 { format!(" Drew {} on the line to fund it.", money(drawn)) } else { String::new() } }
+
 /// sweepTour
 fn sweep_tour(s: &mut GameState, l: &LOI, address: &str) {
     let Some(t) = l.tourId else { return };
@@ -143,14 +146,15 @@ fn sweep_tour(s: &mut GameState, l: &LOI, address: &str) {
     news(s, NewsItemKind::Info, format!("{} lost the space at {} to {}.", lost.join(" and "), address, l.name));
 }
 
-/// leasing.ts respondLOI. Err is TS's `err` (with the state as TS returns it: the original on most refusals).
-pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, id: f64, action: Action, counter: Option<Counter>) -> Result<(), String> {
+/// leasing.ts respondLOI. Ok is TS's `msg`; Err is its `err` (with the state as TS returns it: the original on most
+/// refusals).
+pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, id: f64, action: Action, counter: Option<Counter>) -> Result<String, String> {
     // a new state object to the line's memo
     credit::loc_memo_clear();
     let orig = s.clone();
     // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
     s.monthReserve = None;
-    let restore = |s: &mut GameState, e: String| -> Result<(), String> { *s = orig.clone(); credit::loc_memo_clear(); Err(e) };
+    let restore = |s: &mut GameState, e: String| -> Result<String, String> { *s = orig.clone(); credit::loc_memo_clear(); Err(e) };
     let Some(idx) = s.lois.iter().position(|l| l.id.0 == id) else { return restore(s, "That LOI has expired.".into()) };
     let mut loi = s.lois[idx].clone();
     if loi.kind.as_str() == "prelease" { panic!("respondLOI: a pre-lease letter is not ported (development)"); }
@@ -171,7 +175,12 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
             remove_loi(s, id);
             let q = s.month.0;
             signing::withdraw_dead_letters(s, p, snap, q, Some(&loi.bbl));
-            Ok(())
+            let roll = s.holdings.get(&loi.bbl).unwrap_or(&h);
+            let occ_pct = 100.0 * signing::lettable_occ(&rec, roll);
+            let free_bit = if loi.freeM.0 != 0.0 && !loi.freeM.0.is_nan() {
+                format!(" Free rent for {} month{} — occupancy is up; cash flow waits.", number_to_string(loi.freeM.0), if loi.freeM.0 == 1.0 { "" } else { "s" })
+            } else { String::new() };
+            Ok(format!("Lease signed — {} is {}% let.{}", address, to_fixed(occ_pct, 0), free_bit) + &draw_note(sg.drawn))
         }
         Action::Counter => {
             let c = counter.unwrap_or_default();
@@ -221,8 +230,9 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                 loi.awaitM = Some(JsNum(aw));
                 loi.expiresM = JsNum(max(loi.expiresM.0, aw + 1.0));
                 news(s, NewsItemKind::Info, format!("{} has your counter at {} (${}/sf) and is touring the market before it answers: expect a reply {}.", loi.name, address, to_fixed(a.rent, 2), month_label(aw)));
+                let msg = format!("{} is touring the market — answer {}.", loi.name, month_label(aw));
                 put_loi(s, loi);
-                return Ok(());
+                return Ok(msg);
             }
             let mut open_view = loi.clone();
             open_view.termM = JsNum(ot);
@@ -260,7 +270,7 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                 reply(s, &loi, LeaseReplyOutcome::Walked, opened_at, open_ti, open_free, open_bump);
                 let alt = p.get(loi.altBbl.as_ref().unwrap()).map_or_else(|| "another building".to_string(), |r| r.address.clone());
                 news(s, NewsItemKind::Warn, format!("{} toured the market and took space at {} instead of your counter at {} (${}/sf).", loi.name, alt, address, to_fixed(a.rent, 2)));
-                return Ok(());
+                return Ok(format!("{} signed at {}.", loi.name, alt));
             }
             match ans {
                 Answer::Took => {
@@ -295,7 +305,7 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                         + &if !bits.is_empty() { format!(" — {}", bits.join(", ")) } else { ".".into() }
                         + ".";
                     news(s, NewsItemKind::Deal, text);
-                    Ok(())
+                    Ok(format!("{} took your counter — ${}/sf net effective ${}.", loi.name, to_fixed(a.rent, 2), to_fixed(ne_ask, 2)) + &draw_note(sg.drawn))
                 }
                 Answer::Walked => {
                     remove_loi(s, id);
@@ -309,7 +319,7 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                         + &if a.term != ot { format!(", {} years (you asked {})", to_fixed(ot / 12.0, 1), to_fixed(a.term / 12.0, 1)) } else { String::new() }
                         + ".";
                     news(s, NewsItemKind::Warn, text);
-                    Ok(())
+                    Ok(format!("{} walked. Asked ${}/sf net effective vs ${} market.", loi.name, to_fixed(ne_ask, 2), to_fixed(market, 2)))
                 }
                 Answer::Countered(target) => {
                     counter_back(&mut loi, target, &a);
@@ -325,11 +335,12 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                         + &if a.term != ot { format!(" on {} years", to_fixed(loi.termM.0 / 12.0, 1)) } else { String::new() }
                         + ". Final; accept or lose them.";
                     news(s, NewsItemKind::Info, text);
+                    let msg = format!("{} came back at ${}/sf — final.", loi.name, to_fixed(cr, 2));
                     put_loi(s, loi);
-                    Ok(())
+                    Ok(msg)
                 }
             }
         }
-        Action::Pass => { remove_loi(s, id); Ok(()) }
+        Action::Pass => { remove_loi(s, id); Ok("Passed.".into()) }
     }
 }

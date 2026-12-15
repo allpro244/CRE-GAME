@@ -1,0 +1,277 @@
+//! The player's leasing desk: a letter answered (accept, counter, pass), a tenant's ask answered (grant, decline),
+//! auto-lease switched on or off, the firm's and one building's auto-lease caps. Each as leasing.ts does it; the
+//! ones that answer waiting letters run the month's desk (autolease.rs auto_lease_desk) on the state in place.
+use serde_json::Value;
+use crate::jsnum::{max, min, round};
+use crate::state::types::*;
+use crate::state::{JsMap, JsNum};
+use crate::fmt::to_fixed;
+use crate::month::{autolease, credit, demand::money, econ::month_label, holding, leasedesk as ld, leasereads as lr, lots, rent, respond, signing, street,
+    streetmonth::DeskViews, tables as T};
+use super::{arg, num, Outcome};
+
+fn arg_str(a: &[Value], i: usize) -> &str { arg(a, i).as_str().unwrap_or("") }
+fn arg_num(a: &[Value], i: usize) -> Option<f64> { arg(a, i).as_f64() }
+fn arg_bool(a: &[Value], i: usize) -> bool { arg(a, i).as_bool().unwrap_or(false) }
+fn arg_obj(a: &[Value], i: usize) -> &Value { arg(a, i) }
+
+/// TS's `{ s, err }` (no message), `{ s, msg }`, and `{ s, msg: "", err }`
+struct Answer;
+impl Answer {
+    fn err(e: impl Into<String>) -> Outcome { Outcome::err(e) }
+    fn msg(m: impl Into<String>) -> Outcome { Outcome { msg: Some(m.into()), ..Default::default() } }
+    fn err_blank(e: String) -> Outcome { Outcome { err: Some(e), msg: Some(String::new()), ..Default::default() } }
+}
+/// cloneState: the copy TS answers on carries no noted reserves (GameState.monthReserve)
+fn cloned(s: &mut GameState) { s.monthReserve = None; }
+
+/// leasing.ts capOk: a finite number, not below zero
+fn cap_ok(v: &Value) -> Option<f64> { v.as_f64().filter(|x| x.is_finite() && *x >= 0.0) }
+/// leasing.ts round1: to a tenth, within [0, AUTO_CAP_MAX]
+fn round1(v: f64) -> f64 { round(min(2.0, max(0.0, v)) * 10.0) / 10.0 }
+/// JavaScript truthiness of an argument
+fn truthy(v: &Value) -> bool {
+    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0 && !x.is_nan()), Value::String(t) => !t.is_empty(), _ => true }
+}
+/// The caps an argument asks for: (free, ti, maxSf), each kept as leasing.ts keeps it.
+fn caps_of(c: &Value) -> (Option<f64>, Option<f64>, Option<f64>) {
+    (cap_ok(&c["free"]).map(round1), cap_ok(&c["ti"]).map(round1), cap_ok(&c["maxSf"]).filter(|v| *v > 0.0).map(round))
+}
+
+/// A letter respondLOI cannot answer in Rust: a pre-lease is priced as the building it will be (development).
+fn prelease_letter(s: &GameState, id: f64) -> bool {
+    s.lois.iter().any(|l| l.id.0 == id && l.kind.as_str() == "prelease")
+}
+
+pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
+    // every arm drops monthReserve itself where TypeScript clones (`cloned`), so a success keeps the state as left
+    run_arm(name, s, a).map(|o| if o.err.is_none() { Outcome { keep: true, ..o } } else { o })
+}
+
+fn run_arm(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
+    Some(match name {
+        // respondLOI(s, parcels, id, action, _fund, counter?)
+        "respondLOI" => {
+            let id = arg_num(a, 0).unwrap_or(f64::NAN);
+            if prelease_letter(s, id) { return None; }
+            let action = match arg_str(a, 1) { "accept" => respond::Action::Accept, "counter" => respond::Action::Counter, _ => respond::Action::Pass };
+            let c = arg_obj(a, 3);
+            let counter = if c.is_object() {
+                Some(respond::Counter {
+                    rent_psf: c["rentPsf"].as_f64(), ti_psf: c["tiPsf"].as_f64(), free_m: c["freeM"].as_f64(),
+                    bump_pct: c["bumpPct"].as_f64(), term_m: c["termM"].as_f64(),
+                    best_final: c["bestFinal"].as_bool() == Some(true), due: c["due"].as_bool() == Some(true),
+                })
+            } else { None };
+            let r = lots::with_parcels(|p| {
+                let mut snap = lots::TownSnap::new(s, p);
+                respond::respond_loi(s, p, &mut snap, id, action, counter)
+            });
+            // the refusals TS answers on its working copy (the letter struck off, the line drawn) keep this state:
+            // respond_loi puts back the original itself where TS hands back the state it was given
+            match r { Ok(m) => Answer::msg(m), Err(e) => Outcome { keep: true, ..Answer::err_blank(e) } }
+        }
+        // answerAsk(s, parcels, id, "grant" | "decline")
+        "answerAsk" => {
+            let id = arg_num(a, 0).unwrap_or(f64::NAN);
+            let grant = arg_str(a, 1) == "grant";
+            let giveback = s.asks.as_ref().and_then(|v| v.iter().find(|x| x.id.0 == id)).is_some_and(|x| x.kind.map(|k| k.as_str()) == Some("giveback"));
+            let keep = s.clone();
+            credit::loc_memo_clear();
+            let r = lots::with_parcels(|p| {
+                let mut snap = lots::TownSnap::new(s, p);
+                let mut dv = DeskViews::new(p);
+                autolease::answer_ask(s, &mut dv, p, &mut snap, id, grant)
+            });
+            match r {
+                Ok(()) => { cloned(s); Answer::msg(match (giveback, grant) {
+                    (true, false) => "Declined. Lease unchanged.", (true, true) => "Space taken back.",
+                    (false, false) => "Declined. The rent stands.", (false, true) => "Relief granted.",
+                }) }
+                Err(e) => {
+                    // TS hands back its working copy (the ask struck off) where the tenant has gone or there is
+                    // nothing to take back; the state it was handed on every other refusal
+                    let kept = e == "That tenant is no longer on the roll." || e == "No space to take back.";
+                    if kept { cloned(s); } else { *s = keep; }
+                    Outcome { keep: kept, ..Answer::err_blank(e) }
+                }
+            }
+        }
+        // setAutoLease(s, parcels, bbl, on)
+        "setAutoLease" => {
+            let bbl = arg_str(a, 0).to_string();
+            let on = arg_bool(a, 1);
+            match s.holdings.get_mut(&bbl) {
+                Some(h) if h.groundLeased != Some(true) => {
+                    h.autoLease = Some(on);
+                    cloned(s);
+                    if on { desk(s); }
+                }
+                _ => {}
+            }
+            Outcome::ok()
+        }
+        // setAutoCaps(s, parcels, caps)
+        "setAutoCaps" => {
+            let c = arg_obj(a, 0);
+            let (free, ti, max_sf) = caps_of(c);
+            s.autoCaps = Some(GameStateAutoCaps {
+                free: free.map(JsNum), ti: ti.map(JsNum), mkt: if truthy(&c["mkt"]) { Some(true) } else { None }, maxSf: max_sf.map(JsNum),
+            });
+            cloned(s);
+            desk(s);
+            Outcome::ok()
+        }
+        // setBuildingAutoCaps(s, parcels, bbl, caps)
+        "setBuildingAutoCaps" => {
+            let bbl = arg_str(a, 0).to_string();
+            let c = arg_obj(a, 1);
+            let Some(h) = s.holdings.get_mut(&bbl) else { return Some(Outcome::ok()) };
+            let (free, ti, max_sf) = caps_of(c);
+            // `caps.mkt !== undefined`: whatever was passed, kept as passed (a boolean from the interface)
+            let mkt = c.get("mkt").and_then(Value::as_bool);
+            h.autoCaps = if free.is_none() && ti.is_none() && mkt.is_none() && max_sf.is_none() { None }
+                else { Some(HoldingAutoCaps { free: free.map(JsNum), ti: ti.map(JsNum), mkt, maxSf: max_sf.map(JsNum) }) };
+            let auto = h.autoLease == Some(true);
+            cloned(s);
+            if auto { desk(s); }
+            Outcome::ok()
+        }
+        // buildSpecSuites(s, parcels, bbl, use, sf)
+        "buildSpecSuites" => {
+            let Ok(use_) = serde_json::from_value::<BuiltClass>(arg_obj(a, 1).clone()) else { return None };
+            lots::with_parcels(|p| spec_suites(s, p, arg_str(a, 0), use_, num(a, 2)))
+        }
+        // blendExtend(s, parcels, bbl, idx)
+        "blendExtend" => lots::with_parcels(|p| blend_extend(s, p, arg_str(a, 0), num(a, 1))),
+        // buyOutTenants(s, parcels, bbl)
+        "buyOutTenants" => lots::with_parcels(|p| buy_out(s, p, arg_str(a, 0))),
+        _ => return None,
+    })
+}
+
+fn news(s: &mut GameState, text: String) {
+    s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
+}
+
+/// leasing.ts buildSpecSuites (specSuiteQuote inline)
+fn spec_suites(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: BuiltClass, sf: f64) -> Outcome {
+    let mut snap = lots::TownSnap::new(s, p);
+    let rec = if s.holdings.get(bbl).is_some() { lots::resolve_rec(p, s, &mut snap, bbl) } else { None };
+    let (Some(h), Some(rec)) = (s.holdings.get(bbl), rec) else { return Answer::err("You don't own that.") };
+    if h.groundLeased == Some(true) { return Answer::err("The ground lessee controls the building."); }
+    if h.specSuites.is_some() { return Answer::err("Spec suites already under construction here."); }
+    if s.developments.get(bbl).is_some() { return Answer::err("Construction is already underway."); }
+    let u = use_.as_str();
+    let psf = match u { "office" => 95.0, "retail" => 80.0, "industrial" => 5.9, "multifamily" => 0.0, _ => 95.0 };
+    let quote = if psf == 0.0 { None } else {
+        let open = lr::use_vacant_sf(&rec, h, u, Some(s.month.0));
+        let take = max(0.0, min(round(sf), round(open)));
+        if take < street::min_lettable_sf(&rec, u) { None } else { Some((take, round(take * psf * s.econ.costIdx.0), s.month.0 + 4.0)) }
+    };
+    let Some((q_sf, cost, ready_m)) = quote else { return Answer::err("Not enough vacant space for spec suites, or this building type does not support them.") };
+    credit::loc_memo_clear();
+    let mut dv = DeskViews::new(p);
+    let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
+    if total < cost {
+        return Answer::err(format!("Spec suites cost {}; available {} ({} cash, {} on the line).", money(cost), money(total), money(cash), money(line)));
+    }
+    // cloneState: a new state object to the line's memo
+    cloned(s);
+    credit::loc_memo_clear();
+    let mut dv = DeskViews::new(p);
+    credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "leasing", true, Some(bbl));
+    let h = s.holdings.get_mut(bbl).unwrap();
+    let block = ld::block_id_for_sf(&rec, h, u, q_sf);
+    h.specSuites = Some(HoldingSpecSuites { sf: JsNum(q_sf), readyM: JsNum(ready_m), r#use: use_, blockId: block.map(JsNum) });
+    news(s, format!("Spec suites · {} · {}k sf of {} · {} · ready {}.", rec.address, to_fixed(q_sf / 1000.0, 0), u, money(cost), month_label(ready_m)));
+    Answer::msg("Spec suites under way.")
+}
+
+/// leasing.ts blendExtend (blendExtendQuote inline)
+fn blend_extend(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, idx: f64) -> Outcome {
+    let mut snap = lots::TownSnap::new(s, p);
+    let rec = if s.holdings.get(bbl).is_some() { lots::resolve_rec(p, s, &mut snap, bbl) } else { None };
+    let (Some(h), Some(rec)) = (s.holdings.get(bbl), rec) else { return Answer::err("You don't own that.") };
+    if h.groundLeased == Some(true) { return Answer::err("The ground lessee leases that building."); }
+    let i = if idx >= 0.0 && idx.fract() == 0.0 { Some(idx as usize) } else { None };
+    let quote = i.and_then(|i| h.tenants.get(i).map(|t| (i, t))).and_then(|(i, t)| {
+        let left = (t.endM.0 - s.month.0) / 12.0;
+        if left <= 0.75 || left > 6.0 { return None; }
+        let u = t.r#use.map(|u| u.as_str().to_string()).unwrap_or_else(|| rec.class.as_str().to_string());
+        let market = holding::managed_rent_psf_yr(&rec, &s.econ, &holding::HoldView::of(h), &u);
+        let over = t.rentPsf.0 / max(1.0, market);
+        let bargain = over < 0.92;
+        let new_rent = if bargain { t.rentPsf.0 } else {
+            crate::jsnum::fixed(max(market * 0.94, t.rentPsf.0 * if over > 1.15 { 0.88 } else if over > 1.02 { 0.94 } else { 0.975 }), 2)
+        };
+        let add_m = round(max(24.0, min(96.0, 36.0 + 48.0 * (over - 0.95))));
+        let cost = round(new_rent * t.sf.0 * ((left * 12.0 + add_m) / 12.0) * 0.02);
+        Some((i, t.rentPsf.0, new_rent, add_m, t.endM.0 + add_m, cost))
+    });
+    let Some((i, current, new_rent, add_m, new_end, cost)) = quote else { return Answer::err("No blend-and-extend available with that tenant now.") };
+    credit::loc_memo_clear();
+    let mut dv = DeskViews::new(p);
+    if credit::fundable_now(s, &mut dv, p, &mut snap, true) < cost { return Answer::err("Not enough cash for the commission."); }
+    cloned(s);
+    credit::loc_memo_clear();
+    let mut dv = DeskViews::new(p);
+    credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "leasing", true, Some(bbl));
+    let t = &mut s.holdings.get_mut(bbl).unwrap().tenants[i];
+    t.rentPsf = JsNum(new_rent);
+    t.endM = JsNum(new_end);
+    let name = t.name.clone();
+    news(s, format!("Blend and extend at {}: {} goes to ${}/sf from ${} and adds {} years, out to {}.",
+        rec.address, name, to_fixed(new_rent, 0), to_fixed(current, 0), to_fixed(add_m / 12.0, 0), month_label(new_end)));
+    Answer::msg("Extended.")
+}
+
+/// leasing.ts buyOutTenants (buyoutQuote inline)
+fn buy_out(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Outcome {
+    let Some(h0) = s.holdings.get(bbl) else { return Answer::err("You don't own that.") };
+    if h0.groundLeased == Some(true) { return Answer::err("The ground lessee leases that building; no leases of yours to buy out."); }
+    let mut snap = lots::TownSnap::new(s, p);
+    let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { return Answer::err("Unknown parcel.") };
+    let h0 = s.holdings.get(bbl).unwrap();
+    let month = s.month.0;
+    let q_cost: f64 = h0.tenants.iter().map(|t| round((t.rentPsf.0 * t.sf.0 / 12.0) * max(0.0, t.endM.0 - month) * T::BUYOUT_PREMIUM)).sum();
+    let q_sf: f64 = h0.tenants.iter().map(|t| t.sf.0).sum();
+    let deposits: f64 = h0.tenants.iter().map(|t| t.deposit.map_or(0.0, |v| v.0)).sum();
+    let occ = h0.occ.map_or(0.0, |v| v.0);
+    // `!(h0.occ ?? 0)`: none, zero or NaN
+    if h0.tenants.is_empty() && !(occ != 0.0 && !occ.is_nan()) { return Answer::err("No tenants to buy out; already vacant."); }
+    let res_sf = lots::use_rentable_sf(&rec, "multifamily") * occ;
+    let res_cost = round(res_sf * rent::use_rent_psf_yr(&rec, &s.econ, h0.condition.as_str(), "multifamily", None) * T::BUYOUT_PREMIUM);
+    let total = q_cost + res_cost;
+    // `total <= 0`: a NaN total goes on, as in TS
+    if total <= 0.0 { return Answer::err("No tenants to buy out; already vacant."); }
+    credit::loc_memo_clear();
+    let mut dv = DeskViews::new(p);
+    let (_, _, avail) = credit::spendable(s, &mut dv, p, &mut snap, true);
+    if avail < total { return Answer::err(format!("Lease buyouts cost {}; available {}.", money(total), money(avail))); }
+    cloned(s);
+    credit::loc_memo_clear();
+    let mut dv = DeskViews::new(p);
+    credit::fund_and_book(s, &mut dv, p, &mut snap, total, "leasing", true, Some(bbl));
+    signing::move_deposit(s, bbl, -deposits);
+    let h = s.holdings.get_mut(bbl).unwrap();
+    let n = h.tenants.len();
+    let sf = q_sf + round(res_sf);
+    h.tenants = Vec::new();
+    h.occ = Some(JsNum(0.0));
+    h.makeReady = Some(Vec::new());
+    h.leasingHold = Some(true);
+    s.lois.retain(|l| l.bbl != bbl);
+    news(s, format!("Lease buyouts · {} · {} tenant{}, {}k sf for {}, at {}% over the remaining contracts. Building vacant; leasing halted.",
+        rec.address, n, if n == 1 { "" } else { "s" }, to_fixed(sf / 1000.0, 1), money(total), to_fixed((T::BUYOUT_PREMIUM - 1.0) * 100.0, 0)));
+    Answer::msg(format!("Vacated · {}", money(total)))
+}
+
+/// autoLeaseDesk(next, parcels) on a new state object
+fn desk(s: &mut GameState) {
+    credit::loc_memo_clear();
+    lots::with_parcels(|p| {
+        let mut snap = lots::TownSnap::new(s, p);
+        autolease::auto_lease_desk(s, p, &mut snap);
+    });
+}

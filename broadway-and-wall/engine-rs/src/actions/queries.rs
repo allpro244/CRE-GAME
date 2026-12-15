@@ -1,5 +1,6 @@
 //! READ-ONLY QUERIES the interface asks of the engine between months (value.ts, leasing.ts, mix.ts, space.ts,
-//! dev.ts, absorption.ts, pricing.ts, market.ts): each runs the Rust port of the TypeScript function on the state
+//! dev.ts, absorption.ts, pricing.ts, market.ts, history.ts, owners.ts, rivals.ts, actions.ts' sale reads, plates.ts; sim.ts, goals.ts and standing.ts's
+//! summaries, month/summary.rs; batch 3, the screens' reads, month/screens.rs): each runs the Rust port of the TypeScript function on the state
 //! as handed, leaves it untouched, and answers the function's return value (`ret`, JSON: NaN and Infinity read
 //! null, as JSON.stringify writes them).
 //!
@@ -9,11 +10,13 @@
 use serde_json::Value;
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
-use crate::month::{holding, leasereads, lots, rent, signing, value};
+use crate::month::{holding, leasereads, lots, rent, screens, signing, value};
 use super::{arg, num, text, Outcome};
 
 fn ans(v: Value) -> Outcome { Outcome { ret: Some(v), ..Default::default() } }
 fn n(x: f64) -> Value { serde_json::to_value(x).unwrap_or(Value::Null) }
+/// A value as JSON.stringify writes it (a NaN or an Infinity inside reads null).
+fn json<T: serde::Serialize>(x: &T) -> Value { serde_json::to_value(x).unwrap_or(Value::Null) }
 /// An optional number argument: `undefined` (JSON null or absent) is None.
 fn opt(args: &[Value], i: usize) -> Option<f64> { arg(args, i).as_f64() }
 /// A Condition argument; None for `undefined` (or a string no grade is).
@@ -109,6 +112,140 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }
         // (econ)
         "shortIndexOf" => ans(n(crate::month::pricing::short_index_of(&s.econ))),
+        // ---- history.ts, owners.ts, rivals.ts, actions.ts, plates.ts
+        // (s, bbl): every event, the comps tape folded in, newest first
+        "propertyTimeline" => ans(json(&crate::month::holdertax::property_events(s, &b))),
+        // (s, parcels, bbl)
+        "holderOf" => ans(lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            crate::month::owners::holder_of(s, p, &mut snap, &b).map_or(Value::Null, |h| json(&h))
+        })),
+        // (s, bbl): the firm itself
+        "ownerOf" => ans(crate::month::deskcalls::owner_of(s, &b).map_or(Value::Null, |i| json(&s.rivals[i]))),
+        // (s, parcels, game.holdings[bbl], price)
+        "saleProceedsToSeller" | "sellerCashAtClose" => {
+            let price = num(args, 1);
+            let Some(h) = s.holdings.get(&b).cloned() else { return Some(ans(Value::Null)) };
+            ans(lots::with_parcels(|p| {
+                let mut snap = lots::TownSnap::new(s, p);
+                let mut dv = crate::month::streetmonth::DeskViews::new(p);
+                if name == "sellerCashAtClose" { n(crate::month::sale::seller_cash_at_close(s, &mut dv, p, &mut snap, &h, price)) }
+                else { json(&crate::month::sale::sale_proceeds_to_seller(s, &mut dv, p, &mut snap, &h, price)) }
+            }))
+        }
+        // (s, game.holdings[bbl], tax)
+        "saleClosesIntoExchange" => { let t = num(args, 1); or_null(s.holdings.get(&b).map(|h| Value::Bool(crate::month::sale::sale_closes_into_exchange(s, h, t)))) }
+        // ---- the screens' summary reads (month/summary.rs)
+        // (s, parcels)
+        "portfolioMonthlyCF" => ans(n(lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::summary::portfolio_monthly_cf(s, p, &mut snap) }))),
+        "goalProgress" | "goalVerdict" => ans(lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            if name == "goalVerdict" { crate::month::summary::goal_verdict(s, Some(p), Some(&mut snap)).map_or(Value::Null, |v| Value::String(v.into())) }
+            else { crate::month::summary::goal_progress(s, Some(p), Some(&mut snap)).map_or(Value::Null, |(share, text)| serde_json::json!({ "share": n(share), "text": text })) }
+        })),
+        // (s, y, milestoneList, startYear)
+        "yearReview" => {
+            let list: Vec<crate::month::summary::Milestone> = serde_json::from_value(arg(args, 1).clone()).unwrap_or_default();
+            ans(crate::month::summary::year_review(s, num(args, 0), &list, num(args, 2)).map_or(Value::Null, |r| json(&r)))
+        }
+        // (a, b): the earlier state is the argument, the later one the state
+        "periodRecap" => match serde_json::from_value::<GameState>(arg(args, 0).clone()) {
+            Ok(a) => ans(json(&crate::month::summary::period_recap(&a, s))),
+            Err(e) => Outcome::err(format!("periodRecap: the earlier state: {e}")),
+        },
+        "stacksOf" => or_null(with_rec(s, &b, |rec, _| json(&lots::stacks_of(rec)))),
+        // ---- batch 3 (month/screens.rs and the existing ports)
+        // value.ts (rec, s, bbl, price)
+        "inPlace" => { let px = num(args, 1); or_null(with_rec(s, &b, |rec, _| screens::in_place(s, rec, &b, px))) }
+        "demandNow" => or_null(with_rec(s, &b, |rec, _| n(lots::live_demand(s, rec.demandScore.0, &rec.block)))),
+        "ownedHoldingNoiYr" | "ownedContractNoiYr" => {
+            let Some(h) = s.holdings.get(&b) else { return Some(ans(Value::Null)) };
+            ans(n(with_rec(s, &b, |rec, _| {
+                if name == "ownedContractNoiYr" && h.groundLeased != Some(true) { holding::contract_noi_yr(rec, &s.econ, &holding::HoldView::of(h), s.month.0) }
+                else { crate::month::credit::owned_holding_noi_yr_from_rec(s, rec, h) }
+            }).unwrap_or(0.0)))
+        }
+        // (rec, econ, use?, condIdx?)
+        "scoreParts" => { let (u, i) = (arg(args, 1).as_str().map(String::from), opt(args, 2)); or_null(with_rec(s, &b, |rec, _| screens::score_parts(rec, &s.econ, u.as_deref(), i))) }
+        "appraise" => { let (lo, mid, hi) = screens::appraise(&b, num(args, 1)); ans(serde_json::json!({ "lo": n(lo), "mid": n(mid), "hi": n(hi) })) }
+        "isLeasedFee" => ans(Value::Bool(s.holdings.get(&b).is_some_and(|h| h.groundLeased == Some(true)))),
+        // ---- leasing.ts, mix.ts
+        "occupancyRead" => or_null(with_held(s, &b, |rec, h| {
+            let (occ, lo, rem, full) = screens::occupancy_read(rec, h);
+            serde_json::json!({ "occ": n(occ), "lettableOcc": n(lo), "remainderSf": n(rem), "fullyLet": full })
+        })),
+        "portfolioOccupancy" => ans(lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            screens::portfolio_occupancy(s, p, &mut snap).map_or(Value::Null, |(l, t, o)| serde_json::json!({ "leasedSf": n(l), "lettableSf": n(t), "occ": n(o) }))
+        })),
+        "unitStatus" => { let m = num(args, 1); or_null(with_held(s, &b, |rec, h| screens::unit_status(rec, h, m))) }
+        // (econ, rec, h, use, basis)
+        "marketRentFor" => {
+            let (u, basis) = (text(args, 1), text(args, 2));
+            or_null(with_held(s, &b, |rec, h| {
+                let hv = holding::HoldView::of(h);
+                n(if basis == "face" { holding::managed_rent_psf_yr(rec, &s.econ, &hv, &u) } else { rent::use_rent_psf_yr(rec, &s.econ, h.condition.as_str(), &u, h.condIdx.map(|v| v.0)) })
+            }))
+        }
+        "avgUnitSf" => or_null(with_rec(s, &b, |rec, _| n(screens::avg_unit_sf(rec)))),
+        "districtLabel" => or_null(with_rec(s, &b, |rec, _| Value::String(rec.districtName.clone().unwrap_or_else(|| rec.district.clone())))),
+        "isMixedUse" => or_null(with_rec(s, &b, |rec, _| Value::Bool(rec.class != AssetClass::Land
+            && lots::mix_of(rec).iter().fold(0.0, |a, (_, v)| crate::jsnum::max(a, *v)) < 0.85))),
+        // ---- dev.ts, space.ts
+        "maxBuildable" => or_null(with_rec(s, &b, |rec, _| screens::max_buildable(rec, &s.econ)
+            .map_or(Value::Null, |(g, f, c)| serde_json::json!({ "gsf": n(g), "floors": n(f), "coverage": n(c) })))),
+        // (e, month, years = 4)
+        "deliverySchedule" => ans(screens::delivery_schedule(&s.econ, num(args, 0), opt(args, 1).unwrap_or(4.0))),
+        // (leg): the leg itself is the argument
+        "legVacancy" | "legRent" => {
+            let l = arg(args, 0);
+            let f = |k: &str| l.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
+            ans(n(if name == "legRent" { screens::leg_rent(f("sf"), f("rentSum")) } else { screens::leg_vacancy(f("sf"), f("occSf")) }))
+        }
+        // (e, k)
+        "marketBalance" => {
+            let (st, soft, pkg, ach, rch, note) = crate::month::econ::market_balance(&s.econ, &b);
+            ans(serde_json::json!({ "state": st, "soft": soft, "pkg": n(pkg), "availCh": n(ach), "rentCh": n(rch), "note": note }))
+        }
+        // (s, parcels, bbls, grain)
+        "submarkets" => {
+            let bbls: Vec<String> = arg(args, 0).as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+            let block = text(args, 1) == "block";
+            ans(lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); screens::submarkets(s, p, &mut snap, &bbls, block) }))
+        }
+        // ---- history.ts, standing.ts, actions.ts
+        // (e): the event itself is the argument
+        "describePropertyEvent" => match serde_json::from_value::<PropertyEvent>(arg(args, 0).clone()) {
+            Ok(e) => ans(screens::describe_property_event(&e)),
+            Err(e) => Outcome::err(format!("describePropertyEvent: the event: {e}")),
+        },
+        // (s, parcels): the marks read the desks' views, on a copy of the state
+        "returnsToDate" => ans(lots::with_parcels(|p| {
+            let mut c = s.clone();
+            let mut snap = lots::TownSnap::new(&c, p);
+            let mut dv = crate::month::streetmonth::DeskViews::new(p);
+            let rows = crate::month::reputation::returns_to_date(&mut c, p, &mut snap, &mut dv);
+            Value::Array(rows.iter().map(|r| serde_json::json!({ "bbl": r.bbl, "equityIn": n(r.equity_in), "cashBack": n(r.cash_back), "equityNow": n(r.equity_now),
+                "multiple": n(r.multiple), "irr": r.irr.map_or(Value::Null, n), "years": n(r.years) })).collect())
+        })),
+        // (s, parcels, bbl, price, product, lev = 1): on a copy of the state (the desks' views)
+        "buyQuote" => {
+            let (px, prod, lev) = (num(args, 1), text(args, 2), opt(args, 3).unwrap_or(1.0));
+            ans(lots::with_parcels(|p| {
+                let mut c = s.clone();
+                let q = crate::month::buy::buy_quote(&mut c, p, &b, px, &prod, lev);
+                let mut o = serde_json::json!({
+                    "principal": n(q.principal), "ratePct": n(q.rate_pct), "equity": n(q.equity), "deposits": n(q.deposits), "capPremium": n(q.cap_premium),
+                    "pointsFee": n(q.points_fee), "bind": q.bind, "ltvCap": n(q.ltv_cap), "uwDscr": n(q.uw_dscr), "appraised": n(q.appraised), "uwBasis": n(q.uw_basis),
+                    "overpay": n(q.overpay), "allInPct": n(q.all_in_pct), "uwNoi": n(q.uw_noi), "modelBound": q.model_bound, "reqDscr": n(q.req_dscr),
+                    "stabValue": n(q.stab_value), "stabNoi": n(q.stab_noi),
+                });
+                let m = o.as_object_mut().unwrap();
+                if let Some(x) = q.sheet_pct { m.insert("sheetPct".into(), n(x)); }
+                for (k, v) in [("sheetWhy", q.sheet_why), ("advanceWhy", q.advance_why), ("guarantorWhy", q.guarantor_why)] { if let Some(v) = v { m.insert(k.into(), Value::String(v)); } }
+                o
+            }))
+        }
         _ => return None,
     })
 }

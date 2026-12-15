@@ -92,8 +92,9 @@ pub fn use_rentable_sf(rec: &ParcelRecord, use_: &str) -> f64 { use_sf(rec, use_
 
 // ── the plates (plates.ts) ──────────────────────────────────────────────
 
-#[derive(Clone, Debug)]
-pub struct PlateStack { pub use_: String, pub plate_sf: f64, pub floors: f64, pub floor_lo: f64, pub floor_hi: f64 }
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlateStack { #[serde(rename = "use")] pub use_: String, pub plate_sf: f64, pub floors: f64, pub floor_lo: f64, pub floor_hi: f64 }
 
 /// stacksOf: the commercial uses stacked, retail at grade, then industrial, then office.
 pub fn stacks_of(rec: &ParcelRecord) -> Vec<PlateStack> {

@@ -1,0 +1,4 @@
+/* PROTOTYPE: inside the Godot shell the page is a transparent layer over the 3D city. */
+html.godot-shell, html.godot-shell body, html.godot-shell #root, html.godot-shell .app {
+  background: transparent !important;
+}

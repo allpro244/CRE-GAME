@@ -1,0 +1,266 @@
+// Ground surfaces for streets.gd: textured paving with variation that does not tile
+// (large and middle-scale tone from noise), and on carriageways repair patches and
+// sealed cracks; procedural grass and sand. World-space UVs (x, z), metres.
+shader_type spatial;
+
+uniform sampler2D tex_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_nor : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_arm : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+uniform sampler2D patch_tex : filter_linear_mipmap, repeat_enable;
+uniform float tex_m = 4.0;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float var_amt = 0.3;
+uniform float road = 0.0;
+uniform float grass = 0.0;
+uniform float sand = 0.0;
+uniform float stain = 0.0;
+uniform float wetband = 0.0;    // a band whose UV.x runs 0 at the water to 1 inland: wet, dark sand fading to dry
+uniform float dry = 0.0;        // lawns: worn, sun-dried patches toward straw
+uniform float detile = 0.6;     // blend in a second, rotated sample where the noise says, so tiles never line up
+
+uniform float desat = 0.0;      // paving: pull the photo texture's own hue toward grey before the tint
+uniform float lawn = 0.0;
+uniform float weeds = 0.0;      // a vacant lot: gravel and bare dirt with weeds in clumps, by the season
+uniform float flags = 0.0;      // poured concrete flags: UV in metres squared to the street
+uniform float kerbstone = 0.0;  // UV.x metres along the kerb, UV.y 0 at the road edge: joints and a rounded arris
+uniform float gutter = 0.0;     // UV.x along, UV.y 1 at the kerb: damper toward the kerb, grit, autumn leaves       // grass that follows the season
+uniform float footway = 0.0;    // shovelled: snow lies thinner, puddles in the low flags
+// weather and season from atmosphere.gd (step 4): 0..1 each; season 0 spring .. 0.25 summer
+// .. 0.6 autumn .. 1 bare winter
+global uniform float city_snow;
+global uniform float city_wet;
+global uniform float city_season;
+
+varying vec3 wp;
+
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+void fragment() {
+	vec2 uv = wp.xz / tex_m;
+	float n1 = texture(noise, wp.xz / 210.0).r;
+	float n2 = texture(noise, wp.xz / 27.0 + 0.37).r;
+	float n3 = texture(noise, wp.xz / 4.0 + 0.71).r;
+	vec3 col;
+	float rough = 0.9;
+	float ao = 1.0;
+	if (grass > 0.5) {
+		// two greens and some dry straw, mottled at three scales, with mown bands
+		vec3 g1 = tint.rgb;
+		vec3 g2 = tint.rgb * vec3(0.75, 0.9, 0.7);
+		vec3 straw = vec3(0.5, 0.47, 0.28);
+		col = mix(g1, g2, smoothstep(0.35, 0.65, n2));
+		col = mix(col, straw, smoothstep(0.62, 0.85, n1) * 0.35);
+		col *= 0.88 + 0.24 * n3;
+		col *= 1.0 + 0.05 * sign(sin(wp.x * 0.7 + wp.z * 0.25));
+		rough = 0.95;
+		NORMAL_MAP = vec3(0.5 + (n3 - 0.5) * 0.3, 0.5 + (n2 - 0.5) * 0.3, 1.0);
+	} else if (sand > 0.5) {
+		float rip = sin(wp.x * 1.3 + wp.z * 0.4 + n2 * 9.0);
+		col = tint.rgb * (0.92 + 0.1 * n3 + 0.03 * rip);
+		col = mix(col, col * 0.85, smoothstep(0.55, 0.8, n1) * 0.5);
+		rough = 0.95;
+		NORMAL_MAP = vec3(0.5 + rip * 0.06, 0.5, 1.0);
+	} else {
+		// two samples, the second turned and shifted, mixed by large-scale noise: no visible repeat
+		vec2 uv2 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * uv * 0.93 + vec2(0.37, 0.71);
+		float k = smoothstep(0.35, 0.65, n2) * detile;
+		col = mix(texture(tex_diff, uv).rgb, texture(tex_diff, uv2).rgb, k);
+		col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), desat) * tint.rgb;
+		vec3 arm = mix(texture(tex_arm, uv).rgb, texture(tex_arm, uv2).rgb, k);
+		ao = arm.r;
+		rough = arm.g;
+		NORMAL_MAP = mix(texture(tex_nor, uv).rgb, texture(tex_nor, uv2).rgb, k);
+		if (dry > 0.0) {
+			float d = smoothstep(0.55, 0.8, n1) * 0.6 + smoothstep(0.6, 0.85, n3) * 0.25;
+			col = mix(col, col * vec3(1.35, 1.15, 0.6), d * dry);
+		}
+	}
+	col *= 1.0 + (n1 - 0.5) * var_amt + (n2 - 0.5) * var_amt * 0.5;
+	if (road > 0.5) {
+		// repair patches: a rectangle in some cells of a 9 x 5.5 m grid, fresh tar or old
+		vec2 g = wp.xz / vec2(9.0, 5.5);
+		vec2 id = floor(g);
+		vec2 f = fract(g);
+		float h = hash(id);
+		vec2 sz = vec2(0.25 + 0.6 * hash(id + 3.1), 0.25 + 0.6 * hash(id + 7.7));
+		vec2 o = vec2(hash(id + 1.3), hash(id + 2.9)) * (1.0 - sz);
+		vec2 e = min(f - o, o + sz - f);
+		float inside = step(0.0, min(e.x, e.y));
+		if (h < 0.1) { col = mix(col, col * 0.8, inside); rough = mix(rough, 0.7, inside); }
+		else if (h < 0.15) { col = mix(col, col * 1.07 + 0.01, inside); }
+		// sealed cracks: thin dark lines along noise iso-lines
+		float pn = texture(patch_tex, wp.xz / 36.0).r;
+		float crack = 1.0 - smoothstep(0.0, 0.006, abs(pn - 0.5));
+		crack *= smoothstep(0.4, 0.6, texture(noise, wp.xz / 60.0 + 0.5).r);
+		col = mix(col, vec3(0.04), crack * 0.75);
+		rough = mix(rough, 0.45, crack * 0.75);
+	}
+	if (stain > 0.5) {
+		// gum spots and old stains on a footway
+		// sparse small dark gum dots (a hash per 0.4 m cell), broad faint grime by the noise
+		vec2 gc = floor(wp.xz / 0.4);
+		vec2 gf = fract(wp.xz / 0.4) - 0.5;
+		float gum = step(0.985, hash(gc)) * (1.0 - smoothstep(0.04, 0.09, length(gf)));
+		col *= 1.0 - gum * 0.35;
+		col *= 1.0 - smoothstep(0.55, 0.85, n2) * 0.1;
+	}
+	if (wetband > 0.5) {
+		float w = 1.0 - smoothstep(0.0, 0.8 + 0.3 * (n3 - 0.5), UV.x);
+		col *= 1.0 - 0.55 * w;
+		rough = mix(rough, 0.3, w);
+	}
+	if (flags > 0.5) {
+		// 1.5 m flags with tooled joints and a smooth trowelled margin; each flag its own
+		// pour: newer patches lighter, a few stained, some cracked (more near the kerb's trees)
+		vec2 fu = UV / 1.5;
+		vec2 cell = floor(fu);
+		vec2 f = fract(fu);
+		float jd = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 1.5;
+		float joint = 1.0 - smoothstep(0.004, 0.014, jd);
+		float margin = smoothstep(0.02, 0.05, jd) * (1.0 - smoothstep(0.05, 0.09, jd));
+		float age = hash(cell);
+		col *= age > 0.88 ? 1.13 : (age < 0.1 ? 0.88 : 0.96 + 0.08 * hash(cell + 2.1));
+		col *= 1.0 + margin * 0.06;
+		if (hash(cell + 5.3) < 0.14) {
+			float cr = abs((f.x - 0.5) * 0.8 - (f.y - 0.5) + 0.15 * sin(f.x * 19.0 + hash(cell) * 6.0));
+			col *= 1.0 - (1.0 - smoothstep(0.0, 0.012, cr)) * 0.5;
+		}
+		if (hash(cell + 9.7) < 0.1) {
+			col *= 1.0 - 0.18 * smoothstep(0.5, 0.0, length(f - vec2(hash(cell + 1.0), hash(cell + 2.0))));
+		}
+		col *= 1.0 - joint * 0.5;
+		rough = mix(rough, 0.92, joint);
+	}
+	if (kerbstone > 0.5) {
+		// stones of 1.2 m with dark joints; the road edge rounded and worn lighter
+		float j = abs(fract(UV.x / 1.2 + 0.5) - 0.5) * 1.2;
+		float joint = 1.0 - smoothstep(0.004, 0.012, j);
+		col *= 1.0 - joint * 0.55;
+		col *= 1.0 + 0.14 * (1.0 - smoothstep(0.0, 0.18, UV.y)) - 0.08 * smoothstep(0.85, 1.0, UV.y);
+		col *= 0.93 + 0.14 * hash(vec2(floor(UV.x / 1.2), 3.0));
+	}
+	if (gutter > 0.5) {
+		// damp and darker against the kerb, grit and litter collected there
+		float k = smoothstep(0.2, 1.0, UV.y);
+		col *= 1.0 - 0.3 * k;
+		rough = mix(rough, 0.35, k * 0.7);
+		float grit = step(0.93, hash(floor(wp.xz / 0.07))) * k;
+		col *= 1.0 - grit * 0.4;
+		float fall = smoothstep(0.45, 0.7, city_season) * (1.0 - smoothstep(0.9, 1.0, city_season));
+		vec2 lc = floor(wp.xz / 0.09);
+		float leaf = step(1.0 - 0.35 * fall * k, hash(lc + 7.7));
+		col = mix(col, mix(vec3(0.5, 0.25, 0.06), vec3(0.62, 0.45, 0.1), hash(lc + 1.3)), leaf * fall);
+	}
+	if (lawn > 0.5) {
+		// a park lawn is never one green: muted (no photo saturation), darker clover in
+		// drifts, dry tired spots, the mower's stripes, and close up the blades themselves.
+		// Spring fresh and yellow-green, summer deep then yellowing late, autumn tired and
+		// patchy, winter straw (city_season: 0 spring, 0.25 summer, 0.6 autumn, 1 winter)
+		float sz = city_season;
+		float lum = dot(col, vec3(0.299, 0.587, 0.114));
+		col = mix(vec3(lum), col, 0.88);
+		float clover = smoothstep(0.58, 0.72, texture(noise, wp.xz / 7.0 + 0.77).r);
+		col = mix(col, col * vec3(0.78, 0.86, 0.8), clover * 0.8);
+		float tired = smoothstep(0.6, 0.78, texture(noise, wp.xz / 13.0 + 0.19).r);
+		col = mix(col, col * vec3(1.12, 1.05, 0.78), tired * 0.4);
+		// blades: a speckle of lighter and darker blades and a rough normal, faded out with
+		// distance before it can shimmer
+		float px = length(fwidth(wp.xz));
+		float near = 1.0 - smoothstep(0.012, 0.06, px);
+		float blade = hash(floor(wp.xz * vec2(55.0, 23.0)));
+		float tuft = texture(noise, wp.xz / 0.35 + 0.13).r;
+		col *= 1.0 + ((blade - 0.5) * 0.3 + (tuft - 0.5) * 0.35) * near;
+		NORMAL_MAP = mix(NORMAL_MAP, vec3(0.5 + (blade - 0.5) * 0.5, 0.5 + (hash(floor(wp.xz * vec2(23.0, 55.0))) - 0.5) * 0.5, 1.0), near * 0.6);
+		vec3 spring = col * vec3(1.0, 1.1, 0.8);
+		vec3 late = mix(col, col * vec3(1.15, 1.06, 0.68), 0.2 + 0.35 * smoothstep(0.4, 0.7, n2));
+		vec3 autumn = col * vec3(1.2, 1.0, 0.58);
+		vec3 winter = mix(col, vec3(0.42, 0.37, 0.24), 0.65);
+		// mown in stripes through the growing season, a shade lighter and darker by turns
+		float stripe = step(0.5, fract(dot(wp.xz, vec2(0.8, 0.6)) / 5.0));
+		col *= 1.0 + (stripe - 0.5) * 0.07 * (1.0 - smoothstep(0.55, 0.8, sz));
+		vec3 c2 = mix(spring, col, smoothstep(0.0, 0.2, sz));
+		c2 = mix(c2, late, smoothstep(0.21, 0.36, sz));
+		c2 = mix(c2, autumn, smoothstep(0.42, 0.62, sz) * (0.6 + 0.4 * n2));
+		c2 = mix(c2, winter, smoothstep(0.65, 1.0, sz));
+		col = c2;
+		rough = 0.95;
+	}
+	if (weeds > 0.5) {
+		// dirt where the gravel has worn through, and weeds in clumps that thicken toward
+		// the lot's edges and follow the season: green, seeding yellow, then straw
+		float dirt = smoothstep(0.55, 0.75, texture(noise, mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6)) * wp.xz / 11.3 + 0.41).r);
+		col = mix(col, vec3(0.3, 0.25, 0.19), dirt * 0.6);
+		// clumps and drifts from three turned, unrelated scales (one scale repeats every few
+		// metres and reads as mown stripes)
+		vec2 r1 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * wp.xz;
+		vec2 r2 = mat2(vec2(0.28, -0.96), vec2(0.96, 0.28)) * wp.xz;
+		float m = texture(noise, r1 / 17.3 + 0.11).r * 0.5 + texture(noise, r2 / 6.1 + 0.43).r * 0.32 + texture(noise, wp.xz / 1.7 + 0.71).r * 0.18;
+		float w = smoothstep(0.42, 0.6, m);
+		float sz = city_season;
+		vec3 weed = mix(vec3(0.17, 0.24, 0.07), vec3(0.34, 0.32, 0.12), smoothstep(0.25, 0.5, sz));
+		weed = mix(weed, vec3(0.4, 0.35, 0.22), smoothstep(0.6, 0.95, sz));
+		// tufts and blades inside a clump: never one flat colour
+		float blade = hash(floor(wp.xz * vec2(41.0, 17.0)));
+		float tuft = texture(noise, wp.xz / 0.3 + 0.17).r;
+		weed *= 0.7 + 0.45 * tuft + 0.25 * (blade - 0.5);
+		col = mix(col, weed, w * 0.92);
+		rough = 0.95;
+	}
+	// wet: everything darkens and shines; puddles stand in the low spots of roads and flags
+	if (city_wet > 0.001 && grass < 0.5 && lawn < 0.5 && sand < 0.5) {
+		float soak = city_wet * (road > 0.5 ? 1.0 : 0.85);
+		col *= 1.0 - 0.38 * soak;
+		rough = mix(rough, 0.12, soak * 0.9);   // [city-light] wet asphalt mirrors the sky and facades
+		float low = texture(noise, wp.xz / 14.0 + 0.19).r * 0.7 + n3 * 0.3;
+		float puddle = smoothstep(1.0 - city_wet * 0.5, 1.04 - city_wet * 0.5, low) * (road > 0.5 || footway > 0.5 ? 1.0 : 0.0);
+		// [city-light, weather board] water stands along the kerb in the gutter, in pools
+		if (gutter > 0.5) {
+			puddle = max(puddle, smoothstep(0.35, 0.75, UV.y) * smoothstep(0.35, 0.5, low));
+		}
+		col = mix(col, col * 0.55, puddle);
+		rough = mix(rough, 0.03, puddle);
+		// rain rings on the puddles (and in the gutters' film of water)
+		vec2 rc = floor(wp.xz / 0.6);
+		vec2 rf = fract(wp.xz / 0.6) - 0.5 + (vec2(hash(rc), hash(rc + 3.3)) - 0.5) * 0.5;
+		float rt = fract(TIME * 0.9 + hash(rc + 7.1));
+		float ring = 1.0 - smoothstep(0.0, 0.03, abs(length(rf) - rt * 0.4));
+		float wetzone = max(puddle, gutter > 0.5 ? smoothstep(0.3, 1.0, UV.y) : 0.0);
+		NORMAL_MAP = mix(NORMAL_MAP, vec3(0.5 + rf.x * ring, 0.5 + rf.y * ring, 1.0), ring * (1.0 - rt) * wetzone * city_wet);
+		col *= 1.0 + ring * (1.0 - rt) * 0.25 * wetzone * city_wet;
+	} else if (city_wet > 0.001) {
+		col *= 1.0 - 0.2 * city_wet;
+	}
+	// snow: lies on the lawns and the sand; the roads are ploughed, packed pale grey with the
+	// wheel tracks cut dark (wear.gdshader), the footways shovelled thinner
+	if (city_snow > 0.001) {
+		float drift = texture(noise, wp.xz / 6.0 + 0.53).r * 0.6 + n3 * 0.4;
+		float cover = smoothstep(1.0 - city_snow * 1.25, 1.15 - city_snow, drift);
+		if (road > 0.5) {
+			// [city-light, weather board] ploughed and salted, as a New York avenue the day
+			// after: dark wet asphalt with grey slush lying in patches, not a white sheet
+			float slush = smoothstep(0.45, 0.75, drift) * smoothstep(0.2, 0.7, city_snow);
+			col *= 1.0 - 0.4 * smoothstep(0.1, 0.5, city_snow);
+			rough = mix(rough, 0.25, smoothstep(0.1, 0.5, city_snow));
+			vec3 grey = vec3(0.55, 0.56, 0.58) * (0.85 + 0.2 * n3);
+			col = mix(col, grey, slush * 0.85);
+			rough = mix(rough, 0.55, slush);
+			cover = 0.0;
+		} else if (footway > 0.5) {
+			cover = max(cover, smoothstep(0.1, 0.5, city_snow)) * 0.92;
+		} else if (gutter > 0.5) {
+			cover = max(cover, smoothstep(0.1, 0.4, city_snow));
+		}
+		col = mix(col, vec3(0.86, 0.88, 0.92), cover);
+		rough = mix(rough, 0.75, cover);
+	}
+	ALBEDO = col;
+	ROUGHNESS = rough;
+	AO = ao;
+}

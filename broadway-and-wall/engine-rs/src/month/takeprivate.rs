@@ -93,8 +93,8 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
     let cool = s.takePrivate.as_ref().and_then(|t| t.cool.as_ref()).and_then(|c| c.get(&r.id)).map(|v| v.0);
     let available = r.failedM.is_none() && deeds > 0 && capital_of(r) != "owner_user" && !(property_equity <= 0.0)
         && !cool.is_some_and(|c| s.month.0 < c) && !blocked(s, r);
-    // deeds.sort((a, b) => b.value - a.value): stable, a NaN difference equal
-    listed.sort_by(|a, b| { let d = b.1 - a.1; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
+    // deeds.sort((a, b) => b.value - a.value), in V8's order (a NaN difference reads as a tie there)
+    super::firmops::js_sort_by(&mut listed, |a, b| b.1 - a.1);
     Quote { deed_bbls: listed.into_iter().map(|x| x.0).collect(), available, situation: sit, situation_why, deeds, gross, debt, cash, nav, keep, ask }
 }
 

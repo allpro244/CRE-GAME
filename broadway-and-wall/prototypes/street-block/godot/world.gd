@@ -1868,7 +1868,7 @@ func _site_extras(bbl: String, lot: PackedVector2Array, prog: float, stopped: bo
 	var p := r[li]; var q := r[(li + 1) % r.size()]
 	var t := (q - p) / maxf(lg, 1e-4)
 	var n := Vector2(t.y, -t.x)   # outward on a ccw ring
-	if lg > 14.0 and not stopped and prog < 0.9:
+	if lg > 14.0 and not stopped and prog < 0.9 and not site_pit.has(bbl):
 		var tp := p + t * 6.0 - n * 2.0
 		if Geometry2D.is_point_in_polygon(tp, r):
 			var z := -Vector3(t.x, 0, -t.y)
@@ -1877,9 +1877,12 @@ func _site_extras(bbl: String, lot: PackedVector2Array, prog: float, stopped: bo
 		var pit: Array = site_pit[bbl]
 		var ax: Vector2 = pit[1]
 		var hsz: Vector2 = pit[2]
-		var dp: Vector2 = pit[0] - ax * (hsz.x + 3.5) + Vector2(ax.y, -ax.x) * (hsz.y - 2.0)
+		# on the ramp's head (site.gdshader: the ramp runs down the far long side from the near end),
+		# facing down it, sunk to the ramp's height there
+		var dp: Vector2 = pit[0] - ax * (hsz.x - 2.6) + Vector2(ax.y, -ax.x) * (hsz.y - 2.0)
 		var z2 := -Vector3(ax.x, 0, -ax.y)
-		list.append(["site_digger", Transform3D(Basis(Vector3.UP.cross(z2), Vector3.UP, z2), g3(dp.x, dp.y, KERB_H + 0.03))])
+		var sink: float = float(pit[3]) * 2.6 / (float(pit[3]) * 6.0)
+		list.append(["site_digger", Transform3D(Basis(Vector3.UP.cross(z2), Vector3.UP, z2), g3(dp.x, dp.y, KERB_H + 0.05 - sink))])
 	if not list.is_empty():
 		site_parked[bbl] = list
 

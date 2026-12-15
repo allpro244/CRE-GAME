@@ -95,6 +95,7 @@ func set_market(m: Dictionary) -> void:
 
 
 var prof := OS.get_environment("LIFE_PROF") != ""
+var warp := float(OS.get_environment("LIFE_WARP")) if OS.get_environment("LIFE_WARP") != "" else 0.0
 var prof_us := [0, 0, 0]
 var prof_n := 0
 
@@ -133,6 +134,13 @@ func _process(delta: float) -> void:
 	if h < 40.0 and fwd.length() > 0.1:
 		pc = Vector3(o.x, 0, o.z) + fwd.normalized() * 35.0
 	people.set_view(pc, h)
+	if warp > 0.0:
+		# pictures: run the street on for a while before the first frame (LIFE_WARP=seconds),
+		# so queues form at the red lights; the lights hold their state meanwhile
+		for k in int(warp / 0.1):
+			traffic._step(0.1)
+			people._step(0.1)
+		warp = 0.0
 	signs.update_view(o, delta)
 	if prof:
 		prof_us[2] += Time.get_ticks_usec() - t0

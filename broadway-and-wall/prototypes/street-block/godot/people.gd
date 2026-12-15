@@ -27,12 +27,15 @@ var p_custom: Array = []            # Color: shirt rgb, a = seed (+2 standing)
 # what each one is doing: WALK; SHOP (standing at a window); GROUP (one of 2-3 chatting,
 # placed round their group's first member: slots 10k..10k+2); CROSS (waiting at a corner
 # to cross); ENTER (turning into a shop door and going in); LEAVE (coming out of one)
-enum { WALK, SHOP, GROUP, CROSS, ENTER, LEAVE, SIT, WAIT }
+enum { WALK, SHOP, GROUP, CROSS, ENTER, LEAVE, SIT, WAIT, XING }
+# XING: over the road on the crossing, from p_x0 to p_x1, while the walk sign is on
 # SIT: on one of the streets' benches (streets.gd), facing the street; WAIT: at a bus stop
 var seats: Array = []               # [path id, s, off, payload pos]: two places a bench
 var seat_owner := PackedInt32Array()
 var stops: Array = []               # [path id, s, off, payload pos]: bus shelters
 var p_seat := PackedInt32Array()    # the seat a sitter has, or -1
+var p_x0 := PackedVector2Array()    # a crossing's start and end (payload frame)
+var p_x1 := PackedVector2Array()
 var p_mode := PackedInt32Array()
 var p_t := PackedFloat32Array()     # seconds left in this mode (SHOP, CROSS, GROUP)
 var p_goal := PackedFloat32Array()  # a door's s on the path this walker is going into, or -1
@@ -177,6 +180,8 @@ func build(P: Dictionary) -> void:
 	p_mode.resize(n)
 	p_seat.resize(n)
 	p_seat.fill(-1)
+	p_x0.resize(n)
+	p_x1.resize(n)
 	p_at.resize(n)
 	p_bucket.resize(n)
 	for i in n:
@@ -253,11 +258,11 @@ func _spawn(i: int) -> void:
 		p_mode[i] = GROUP
 		p_t[i] = rng.randf_range(25.0, 90.0)
 		p_off[i] = rng.randf_range(1.6, 2.6)
-	elif slot == 3 and not corners.is_empty():
+	elif slot == 3 and not corners.is_empty() and rng.randf() < 0.35:
 		p_mode[i] = CROSS
 		p_s[i] = corners[rng.randi() % corners.size()] + rng.randf_range(-2.5, 2.5)
 		p_off[i] = rng.randf_range(0.45, 1.0)
-		p_t[i] = rng.randf_range(4.0, 25.0)
+		p_t[i] = rng.randf_range(2.0, 6.0)          # at least this long; then till the walk sign
 	elif slot == 5 and rng.randf() < 0.6 and _sit(i):
 		_dress(i, true)
 		_sitting(i)
@@ -328,6 +333,31 @@ func _wait_at_stop(i: int) -> bool:
 	p_s[i] = clampf(p_s[i], 0.0, cum[cum.size() - 1])
 	p_seg[i] = maxi(0, cum.bsearch(p_s[i]) - 1)
 	return true
+
+
+# the walk sign for people going the way dir points: streets.gd's signal_state, the same 60 s
+# cycle as the lamps (group by the heading; walk in the first 20 s of that group's green)
+static func _walk_on(dir: Vector2) -> bool:
+	var hd := atan2(dir.y, dir.x)
+	var g := 1.0 if fposmod(hd + PI * 0.25, PI) >= PI * 0.5 else 0.0
+	return fposmod(Time.get_ticks_msec() / 1000.0 - g * 30.0, 60.0) < 20.0
+
+
+# over the road from here, the way dir points, to the nearest other kerb straight across
+func _start_crossing(i: int, here: Vector2, dir: Vector2, from_path: int) -> bool:
+	var k := 5.0
+	while k < 34.0:
+		var q := here + dir * k
+		var near := _nearest_path(q)
+		if not near.is_empty() and near[0] != from_path and near[2] < 1.0:
+			p_x0[i] = here
+			p_x1[i] = q + dir * 1.0
+			p_t[i] = 0.0
+			p_mode[i] = XING
+			_standing(i, false)
+			return true
+		k += 1.5
+	return false
 
 
 func _sitting(i: int) -> void:
@@ -526,6 +556,28 @@ func _step(delta: float) -> void:
 				_write(i, st[3], st[4])
 				continue
 			mode = WALK
+		if mode == XING:
+			var x0 := p_x0[i]; var x1 := p_x1[i]
+			var dd := x1 - x0
+			p_t[i] += p_v[i] * delta / maxf(0.5, dd.length())
+			if p_t[i] < 1.0:
+				var q := x0.lerp(x1, p_t[i])
+				p_at[i] = q
+				_write(i, q, dd.normalized())
+				continue
+			# over: on along the far kerb
+			var near := _nearest_path(x1)
+			if near.is_empty():
+				respawns += 1
+				_spawn(i)
+				continue
+			p_path[i] = near[0]
+			p_s[i] = near[1]
+			p_off[i] = rng.randf_range(0.9, 1.6)
+			p_mode[i] = WALK
+			var cm: PackedFloat32Array = paths[near[0]][1]
+			p_seg[i] = maxi(0, cm.bsearch(p_s[i]) - 1)
+			mode = WALK
 		var path: Array = paths[p_path[i]]
 		var pts: PackedVector2Array = path[0]
 		var cum: PackedFloat32Array = path[1]
@@ -539,7 +591,24 @@ func _step(delta: float) -> void:
 				if p_goal[i] >= 0.0 and absf(s - p_goal[i]) < 0.35:
 					p_mode[i] = ENTER
 					s = p_goal[i]
-			SHOP, CROSS, GROUP, WAIT:
+			CROSS:
+				# waiting at the kerb for the walk sign (streets.gd's signals: the walk phase of the
+				# traffic going the way they cross is its first 20 s of green)
+				p_t[i] -= delta
+				if p_t[i] <= 0.0:
+					var g := p_seg[i]
+					var tt := (pts[g + 1] - pts[g]).normalized()
+					var nn := Vector2(-tt.y, tt.x) * float(path[2])
+					var here := pts[g] + tt * (s - cum[g]) + nn * p_off[i]
+					if _walk_on(-nn):
+						if _start_crossing(i, here, -nn, p_path[i]):
+							continue
+						p_mode[i] = WALK
+						_standing(i, false)
+					elif p_t[i] < -70.0:
+						p_mode[i] = WALK
+						_standing(i, false)
+			SHOP, GROUP, WAIT:
 				p_t[i] -= delta
 				if p_t[i] <= 0.0:
 					if mode == GROUP:

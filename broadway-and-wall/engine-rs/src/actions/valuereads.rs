@@ -158,6 +158,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }
         // (rec, h, econ)
         "propertyTaxYr" => or_null(s.holdings.get(&b).and_then(|h| with_rec(s, &b, |rec| n(appraise::property_tax_yr(rec, &crate::month::holding::HoldView::of(h), &s.econ))))),
+        // (rec, econ): the whole read, the scheme with every use's bid and the option
+        "landRead" => or_null(with_rec(s, &b, |rec| land_read_json(s, rec)).flatten()),
         // (s, rec, h, parcels): the holding's bbl
         "valueBridge" => {
             let h = s.holdings.get(&b).cloned();
@@ -172,6 +174,45 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }
         _ => return None,
     })
+}
+
+/// value.ts landRead: None where the land kernel will not take the lot or the market.
+fn land_read_json(s: &GameState, rec: &ParcelRecord) -> Option<Value> {
+    use crate::land::{self as kernel, products::PRODUCTS};
+    let mk = land::market_of(&s.econ)?;
+    let kr = land::rec_of(rec, &s.econ)?;
+    let cx = kernel::Ctx::new(&mk);
+    let w = kernel::land_read_whole(&kr, &cx);
+    let cls = |u: usize| land::class_of(u);
+    let work = |x: &kernel::Work| json!({ "stabNoi": n(x.stab_noi), "exitYieldPct": n(x.exit_yield_pct), "taxPct": n(x.tax_pct), "forgone": n(x.forgone), "carry": n(x.carry), "queue": n(x.queue), "months": n(x.months) });
+    let scheme = kernel::residual_scheme(&kr, &cx).map_or(Value::Null, |sc| {
+        let mut wk = work(&sc.work);
+        let (ls, load, lg, cx_) = land::scheme_upkeep(&s.econ, &land::as_built(rec, &sc.built), sc.work.stab_noi, s.econ.m.map_or(0.0, |m| m.0));
+        wk["upkeep"] = json!({ "leaseShare": n(ls), "load": n(load), "locG": n(lg), "cx": n(cx_) });
+        let all: Vec<Value> = sc.all.iter().map(|(u, psf, us)| {
+            let mut row = json!({ "use": cls(*u), "psf": n(*psf) });
+            if let Some(us) = us {
+                let mut x = json!({ "costPsf": n(us.cost_psf), "usable": n(us.usable), "floors": n(us.floors), "coverage": n(us.coverage), "work": work(&us.work),
+                    "built": serde_json::to_value(land::as_built(rec, &us.built)).unwrap_or(Value::Null) });
+                if let Some(p) = us.product { x["product"] = Value::String(PRODUCTS[p].key.into()); }
+                row["scheme"] = x;
+            }
+            row
+        }).collect();
+        let mut o = json!({ "psf": n(sc.psf), "use": cls(sc.use_), "valuePsf": n(sc.value_psf), "costPsf": n(sc.cost_psf), "usable": n(sc.usable),
+            "floors": n(sc.floors), "coverage": n(sc.coverage), "all": all, "work": wk });
+        if let Some(p) = sc.product { o["product"] = Value::String(PRODUCTS[p].key.into()); }
+        o
+    });
+    let option = w.opt.map_or(Value::Null, |o| json!({
+        "psf": n(o.psf), "intrinsicPsf": n(o.intrinsic_psf), "v": n(o.v), "k": n(o.k), "vStar": n(o.v_star), "beta": n(o.beta), "sigma": n(o.sigma),
+        "delta": n(o.delta), "exercise": o.exercise, "use": cls(o.use_), "interimPsf": n(o.interim_psf),
+    }));
+    Some(json!({
+        "psf": n(w.psf), "builder": n(w.builder), "holder": n(w.holder), "income": n(w.income), "texture": n(w.texture),
+        "sales": n(w.sales), "salesW": n(w.sales_w), "seedW": n(w.seed_w),
+        "winner": (["builder", "holder", "sales", "texture"][w.winner as usize]), "scheme": scheme, "option": option,
+    }))
 }
 
 /// value.ts valueBridge: the owned deed's mark, step by step.

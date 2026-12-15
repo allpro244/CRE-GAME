@@ -78,6 +78,10 @@ export default {
   resolveRec: m((s, [b]) => E.resolveRec(parcels, s, b), (s) => [...asked(s), "9999999999"].map((b) => [b])),
   bareLandRec: m((s, [b]) => E.bareLandRec(parcels, s, b), (s) => [...asked(s), "9999999999"].map((b) => [b])),
   landPsfNow: m((s, [b]) => E.landPsfNow(rec(s, b), s.econ), (s) => asked(s).map((b) => [b])),
+  // the whole read: lots and buildings, with the district's land comps there or not and the seed's weight moved
+  landRead: m((s, [b]) => E.landRead(rec(s, b), s.econ), (s) => [...new Set([...asked(s), ...bbls.filter((b, i) => i % 211 === 7 && parcels[b].class === "land").slice(0, 6)])].map((b) => [b]),
+    { prep: (x) => { prepMarks(x); const v = rand(); if (v < 0.3) delete x.econ.landComps; else if (v < 0.5) for (const d of Object.keys(x.econ.landComps ?? {})) x.econ.landComps[d] = { r: 0.6 + 0.8 * rand(), w: rand() < 0.5 ? 3 * rand() : 20 + 80 * rand() }; if (rand() < 0.3) x.econ.landSeedW = rand() * 2; },
+      tag: (r) => (r ? `${r.winner}${r.scheme ? ` ${r.scheme.use}${r.scheme.product ? " product" : ""}` : ", no scheme"}${r.option ? (r.option.exercise ? ", ripe" : ", waiting") : ""}` : "null") }),
   landPricesFor: m((s, [bs]) => E.landPricesFor(bs.map((b) => rec(s, b)), s.econ), (s) => [[asked(s)], [OTHER], [[]]]),
   collateralAsIs: m((s, [b, o]) => E.collateralAsIs(rec(s, b), s.econ, o), (s) => asked(s).flatMap((b) => [[b, 0], [b, 0.55], [b, 0.95], [b, 1.4]])),
   isVacantLandLoanCollateral: m((s, [b]) => E.isVacantLandLoanCollateral(s, H(s, b), rec(s, b)), (s) => held(s).map((b) => [b])),

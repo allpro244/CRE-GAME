@@ -267,6 +267,10 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
             s.lenders = Some(lenders_open::init_lenders(Some(&stock), pl));
         },
         "publishOpeningPrices" => lenders_open::publish_opening_prices(s),
+        "initRivals" => if truthy(Some(arg(args, 0))) {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            rivals_open::init_rivals(s, &p);
+        },
         // a reader: initRivals' deal before any firm exists (rivals.ts openingProbe.last)
         "openingDeal" => {
             let d = crate::state::PARCELS.with(|p| p.borrow().as_ref().map(|p| rivals_open::opening_deal(s, p))).ok_or("no parcels loaded")?;

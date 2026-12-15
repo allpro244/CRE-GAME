@@ -600,9 +600,6 @@ const TABLES = [
   ["SF_UC_PER_ESTAB", E.SF_UC_PER_ESTAB],
   ["RIVAL_CAPITAL_MULT", Object.fromEntries(E.RIVAL_CAPITAL.map((c) => [c.id, c.mult]))],
   ["FIELD_DROP", Object.fromEntries(E.FIELDS.map((f) => [f.id, f.drop.join(",")]))],
-  // the named firms a kind of money seats first (rivals.ts FIRMS, then NEW_FIRMS), each with its kind (mindMigrate.ts legacySource)
-  ["FIRMS_ROSTER", Object.fromEntries(E.FIRMS.map((f) => [f.name, E.legacySource(f)]))],
-  ["NEW_FIRMS_ROSTER", Object.fromEntries(E.NEW_FIRMS.map((f) => [f.name, E.legacySource(f)]))],
   ["PHASE_NEXT_M", Object.fromEntries(Object.entries(E.PHASE_CFG).map(([k, c]) => [k, c.nextM]))],
   // citygen specialty.mjs townLQ: the traded industries' national jobs a resident (floorDemand.mjs FLOOR_PER_RESIDENT)
   ["TRADED_JOBS", Object.fromEntries(FLOOR_PER_RESIDENT.filter((r) => r.traded).map((r) => [r.id, r.jobs]))],

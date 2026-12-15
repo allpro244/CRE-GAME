@@ -21,6 +21,9 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "repayLoc" => repay_loc(s, num(args, 0)),
         "payOffLoan" => pay_off_loan(s, &super::text(args, 0)),
         "paydownLoan" => paydown_loan(s, &super::text(args, 0), num(args, 1)),
+        "placeMezz" => place_mezz(s, &super::text(args, 0)),
+        // read only: the quote the mezz panel shows
+        "mezzQuote" => { let b = super::text(args, 0); let q = with_town(s, |s, dv, p, snap| mezz_quote(s, dv, p, snap, &b)); Outcome { ret: Some(serde_json::to_value(q).unwrap()), ..Default::default() } }
         _ => return None,
     })
 }
@@ -174,4 +177,84 @@ fn paydown_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     news(s, NewsItemKind::Deal, text);
     let pen_msg = if penalty > 0.0 { format!(" (+${} prepayment)", loc_str(penalty)) } else { String::new() };
     Outcome { msg: Some(format!("Paid down ${}{pen_msg} — payment now ${}/mo.", loc_str(amt), loc_str(l.monthlyPmt.0))), ..Default::default() }
+}
+
+/// debt.ts MezzQuote.
+#[derive(Clone, Debug, serde::Serialize)]
+#[allow(non_snake_case)]
+pub struct MezzQuote { pub available: bool, pub principal: f64, pub ratePct: f64, pub points: f64, pub termM: f64, pub ltvCombined: f64,
+    #[serde(skip_serializing_if = "Option::is_none")] pub why: Option<String> }
+const MEZZ_SENIOR_OK: [&str; 4] = ["savings", "harbor", "pelican", "conduit"];
+
+/// debt.ts mezzQuote: what Cordage would put behind a clean bank senior, to the top of the stack it writes.
+pub fn mezz_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> MezzQuote {
+    use crate::month::{playerquote as pq, quote as qt, pricing};
+    let empty = |why: &str| MezzQuote { available: false, principal: 0.0, ratePct: 0.0, points: 0.025, termM: 84.0, ltvCombined: 0.0, why: Some(why.to_string()) };
+    let (Some(h), Some(rec)) = (s.holdings.get(bbl).cloned(), lots::resolve_rec(p, s, snap, bbl)) else { return empty("You don't own that.") };
+    let Some(loan) = h.loan.val().cloned() else { return empty("Mezzanine sits behind a senior — put a first mortgage on first.") };
+    if h.mezz.as_ref().and_then(|m| m.val()).is_some_and(|m| m.balance.0 > 0.0) { return empty("There is already mezz on this deed."); }
+    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return empty("This deed is pledged to your facility."); }
+    if s.workouts.as_ref().is_some_and(|w| w.get(bbl).is_some()) { return empty("A workout file is open — nobody stacks behind a problem."); }
+    if !MEZZ_SENIOR_OK.contains(&loan.product.as_str()) || loan.holder.as_deref().is_some_and(|x| !x.is_empty()) {
+        return empty("Mezz only stacks behind clean bank seniors — not Cordage, not private holders.");
+    }
+    let product = qt::product_by_id("mezz").expect("the mezz sheet");
+    if !pq::product_open(s, &product) || !qt::window_open(s, &product) { return empty("Cordage will not look at mezz for you right now."); }
+    let value = credit::live_holding_value(s, dv, &rec, &h);   // new money: the day's appraisal
+    let klass = rec.class.as_str();
+    let attach0 = if value > 0.0 { loan.balance.0 / value } else { 0.0 };
+    let sheet = qt::stated_ltv(s, &product, Some(klass), Some(h.condition.as_str()), attach0, qt::LossAt::default(), 1.0, false);
+    let room = max(0.0, value * sheet - loan.balance.0);
+    let principal = (room / 25_000.0).floor() * 25_000.0;
+    if principal < 250_000.0 { return empty("No room behind the senior to the top of the stack Cordage will write — pay down the first lien or wait for value."); }
+    let stack_top = if value > 0.0 { (loan.balance.0 + principal) / value } else { 0.0 };
+    let attach = if value > 0.0 { loan.balance.0 / value } else { 0.0 };
+    let spread = pricing::live_spread(&pricing::desk_px_of(s, product.lender), qt::loss_class_of(&product), qt::loan_el(s, &product, stack_top, Some(klass), attach));
+    let rate_pct = pricing::bank_rate_pct(s.econ.indexRate.0, spread, pricing::sponsor_standing(s).spread_add, 0.0, 0.0);
+    MezzQuote { available: true, principal, ratePct: rate_pct, points: crate::month::tables::get(crate::month::tables::PRODUCT_POINTS, "mezz").unwrap_or(0.0),
+        termM: product.term_m, ltvCombined: (loan.balance.0 + principal) / max(1.0, value), why: None }
+}
+
+/// debt.ts placeMezz (withinAdvanceCap over placeMezzUncapped): Cordage's mezz closed behind the senior, the points
+/// off the proceeds, the line swept with the idle cash.
+pub fn place_mezz(s: &mut GameState, bbl: &str) -> Outcome {
+    let before = s.clone();
+    let o = with_town(s, |s, dv, p, snap| place_mezz_uncapped(s, dv, p, snap, bbl));
+    if o.err.is_none() {
+        if let Some(why) = super::advance_cap_refusal(&before, s) { return Outcome::err(why); }
+    }
+    o
+}
+fn place_mezz_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Outcome {
+    use crate::month::quote as qt;
+    let h0 = s.holdings.get(bbl).cloned();
+    if let Some(why) = super::consent_for(s, h0.as_ref(), super::Consent::Debt) { return Outcome::err(why); }
+    let q = mezz_quote(s, dv, p, snap, bbl);
+    if !q.available || q.principal < 250_000.0 { return Outcome::err(q.why.unwrap_or_else(|| "No mezz quote.".into())); }
+    let rec = lots::resolve_rec(p, s, snap, bbl).expect("a deed the quote read");
+    let points = round(q.principal * q.points);
+    let net = q.principal - points;
+    s.cash = JsNum(s.cash.0 + net);
+    crate::month::fund::log_books_deed(s, "borrowed", q.principal, bbl, false);
+    crate::month::fund::log_books_deed(s, "debtSvc", points, bbl, false);
+    let product = qt::product_by_id("mezz").expect("the mezz sheet");
+    let h = s.holdings.get(bbl).unwrap().clone();
+    let orig_value = round(credit::live_holding_value(s, dv, &rec, &h));
+    let month = s.month.0;
+    let mezz: Loan = serde_json::from_value(serde_json::json!({
+        "product": "mezz", "holder": "Cordage Debt Partners", "floating": false, "points": q.points, "recourse": false,
+        "prepay": "stepdown", "prepayUntilM": month + 48.0, "principal": q.principal, "balance": q.principal, "ratePct": q.ratePct,
+        "spread": crate::jsnum::fixed(q.ratePct - s.econ.indexRate.0, 2), "ioUntilM": month + product.io_m, "amortYears": 30,
+        "maturityM": month + q.termM, "monthlyPmt": round((q.principal * q.ratePct) / 100.0 / 12.0), "minDSCR": product.min_dscr,
+        "maxLTV": product.max_ltv, "sweep": false, "cleanQs": 0, "originM": month, "origValue": orig_value,
+    })).expect("the mezz note");
+    s.holdings.get_mut(bbl).unwrap().mezz = Some(crate::state::Nullable::Val(mezz));
+    crate::month::playerloans::bump_lender_rel(s, "Cordage Debt Partners", 2.0);
+    let cr0 = s.creditRec.clone();
+    s.creditRec = Some(crate::month::rivaldebt::note_loan_closed(s, cr0, q.termM));
+    let text = format!("Mezz closed · {} · Cordage · {} — {}%, {} points, due {}. Net proceeds {}.", rec.address, crate::month::demand::money(q.principal),
+        crate::fmt::to_fixed(q.ratePct, 2), crate::fmt::to_fixed(q.points * 100.0, 1), crate::month::econ::month_label(month + q.termM), crate::month::demand::money(net));
+    news(s, NewsItemKind::Deal, text);
+    crate::month::loc::sweep_loc_idle_cash(s, true);
+    Outcome { msg: Some(format!("Mezz closed — {}.", crate::month::demand::money(q.principal))), ..Default::default() }
 }

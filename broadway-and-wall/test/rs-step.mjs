@@ -345,6 +345,10 @@ const ALL = {
     ["forced", "deficiency", "seized", "dpo"].forEach((k, i) => E.markSponsor(s, k, `${i + 1} Main St`, 1e6 * (i + 0.3)));
     return v;
   },
+  // credit.ts coverCashShortfall: a negative balance drawn from the line, and what it drew
+  coverCashShortfall: (s) => E.coverCashShortfall(s, parcels),
+  // streetLoans.ts retireFoldedLoans: the private owners' notes on lots folded into a site, paid off
+  retireFoldedLoans: (s) => E.retireFoldedLoans(s, parcels),
   // rivals.ts maturityWindow for every firm, with its ltvAim: the deeds each one listed ahead of a balloon
   maturityWindowAll: (s) => (s.rivals ?? []).map((r) => { const aim = E.ltvAim(s, r); const own = new Set(); E.maturityWindow(s, parcels, r, own); return [aim, [...own]]; }),
   // ledger.ts tickLedger: the street's loan rows squared, the firms' debt re-summed, the desks' books by class
@@ -1740,6 +1744,27 @@ function editTa(o, k, f) {
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
 const moved = {}, cover = {}, threw = {}, ran = {}, spent = {};
 const PREP = {
+  // the account overdrawn by a little (no news), by a lot, by more than the line has, or not at all; a line drawn
+  // already, or never drawn
+  coverCashShortfall: (x) => {
+    const r = rand();
+    x.cash = r < 0.2 ? 5e5 : r < 0.4 ? -8e3 : r < 0.8 ? -(2e5 + rand() * 3e6) : -5e8;
+    if (rand() < 0.3) x.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 };
+    else if (rand() < 0.5) x.loc.balance = (x.loc.balance ?? 0) + rand() * 4e6;
+  },
+  // lots folded into a site: some with a named private owner who closes on the sale (at its last mark or the
+  // note's value), some the record does not name
+  retireFoldedLoans: (x) => {
+    const bbls = Object.keys(x.streetLoans ?? {});
+    if (!bbls.length) return;
+    x.merged ??= {};
+    for (const b of bbls) {
+      if (rand() > 0.15) continue;
+      x.merged[b] = bbls[0];
+      if (rand() < 0.5) { if (x.streetDeedHolder) delete x.streetDeedHolder[b]; }
+      if (rand() < 0.5 && x.streetDeedValue) delete x.streetDeedValue[b];
+    }
+  },
   // balloons inside the window on the firms' deeds (some a sale's time ahead, some not, one too close to list), the
   // money thin, the loans heavy; a listing of the firm's own and one of another seller's, a row its holder bought,
   // a sale its ladder already ordered, a desk's extension, and a firm you know

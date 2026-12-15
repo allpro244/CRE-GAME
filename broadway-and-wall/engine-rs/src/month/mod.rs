@@ -1965,6 +1965,15 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
         }),
         // credit.ts tickLoc: the line's month (review, interest, the shortfall drawn, idle cash swept, an over-advance called)
+        // credit.ts coverCashShortfall: a negative balance drawn from the line, and what it drew
+        "coverCashShortfall" => return lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            ret(&credit::cover_cash_shortfall(s, &mut dv, p, &mut snap))
+        }),
+        // streetLoans.ts retireFoldedLoans: the private owners' notes on lots folded into a site, paid off
+        "retireFoldedLoans" => lots::with_parcels(|p| { streetloans::retire_folded_loans(s, p); }),
         "tickLoc" => lots::with_parcels(|p| {
             credit::loc_memo_clear();
             let mut snap = lots::TownSnap::new(s, p);

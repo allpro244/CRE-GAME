@@ -4,6 +4,6 @@ export * from "@/engine/standing";
 import * as T from "@/engine/standing";
 import { via } from "../runtime";
 
-export const periodRecap: typeof T.periodRecap = via("periodRecap", T.periodRecap, {"ret":"read","args":["state","state"]});
+export const periodRecap: typeof T.periodRecap = via("periodRecap", T.periodRecap, {"ret":"read","args":["state","json"]});
 export const returnsToDate: typeof T.returnsToDate = via("returnsToDate", T.returnsToDate, {"ret":"read","args":["state","parcels"]});
 export const yearReview: typeof T.yearReview = via("yearReview", T.yearReview, {"ret":"read","args":["state","json","json","json"]});

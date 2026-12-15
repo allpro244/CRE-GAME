@@ -4,6 +4,6 @@ export * from "@/engine/acquire";
 import * as T from "@/engine/acquire";
 import { via } from "../runtime";
 
-export const acceptCounter: typeof T.acceptCounter = via("acceptCounter", T.acceptCounter, {"ret":"act","args":["state","parcels","json"]});
-export const negotiate: typeof T.negotiate = via("negotiate", T.negotiate, {"ret":"act","args":["state","parcels","json","json","json"]});
-export const walkAway: typeof T.walkAway = via("walkAway", T.walkAway, {"ret":"act","args":["state","parcels","json"]});
+export const acceptCounter: typeof T.acceptCounter = via("acceptCounter", T.acceptCounter, {"ret":"act","args":["state","parcels","bbl"]});
+export const negotiate: typeof T.negotiate = via("negotiate", T.negotiate, {"ret":"act","args":["state","parcels","bbl","json","json"]});
+export const walkAway: typeof T.walkAway = via("walkAway", T.walkAway, {"ret":"act","args":["state","parcels","bbl"]});

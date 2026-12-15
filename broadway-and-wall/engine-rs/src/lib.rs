@@ -194,7 +194,7 @@ pub fn state_release() -> String {
 #[cfg(feature = "typed-state")]
 /// The interface's call (src/iface) on the held state (`state_hold`, the month's own slot): `{err?, msg?}` +
 /// "\u{1}" + what it returned, or "error: ...". `read`: answered on a copy, the held state left as it was; else an
-/// action, its after-state held (`state_held`).
+/// action, its after-state held and added after a third "\u{1}" ("" where the state is as it was).
 #[wasm_bindgen]
 pub fn iface_call(name: &str, args: &str, read: bool) -> String {
     actions::call_held(name, args, read).unwrap_or_else(|e| format!("error: {e}"))

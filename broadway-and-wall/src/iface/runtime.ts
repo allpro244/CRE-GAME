@@ -25,7 +25,9 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 
 export type Mode = "ts" | "rs" | "shadow";
 /** How an argument crosses: the held state, the town (Rust holds it), a reference into the held state, or JSON. */
-export type ArgKind = "state" | "parcels" | "adj" | "econ" | "rec" | "holding" | "tenant" | "json";
+export type ArgKind = "state" | "parcels" | "adj" | "econ" | "rec" | "holding" | "tenant" | "bbl" | "json"
+  /** an argument Rust's arm does not take: a call that passes one answers in TypeScript */
+  | "unsent";
 /** A wrapped function as its signature reads (tools/rs-iface-gen.mjs). */
 export interface Spec {
   /** "state": returns the state (a setter); "act": returns `{ s, err?, msg?, ... }`; "read": anything else */
@@ -180,6 +182,11 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
         out.push(at[0], at[1]); lastRef = null;
         break;
       }
+      case "bbl":
+        if (v !== lastRef) out.push(v ?? null);
+        lastRef = typeof v === "string" ? v : null;
+        break;
+      case "unsent": if (v != null) return "an argument Rust does not take"; break;
       default: out.push(v === undefined ? null : v); lastRef = null;
     }
   }
@@ -201,25 +208,23 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   try { got = engine.iface_call(name, JSON.stringify(args, replacer), spec.ret === "read"); }
   catch (e) { engine = null; heldObj = null; return { why: `rust threw: ${String((e as Error)?.message ?? e).slice(0, 60)}` }; } // a panic leaves the instance unusable
   if (got.startsWith("error: ")) return { why: got.startsWith("error: no action") ? "rust: no action" : `rust: ${got.slice(7, 60)}` };
-  const [head, ret] = got.split("\u0001");
-  const { keep, ...h } = JSON.parse(head) as { err?: string; msg?: string; keep?: boolean };
+  const [head, ret, after] = got.split("\u0001");
+  const h = JSON.parse(head) as { err?: string; msg?: string };
   const r = JSON.parse(ret, reviver) as unknown;
   if (spec.ret === "read") return { v: r };
-  // an action: a refusal hands back the state it was given, as TypeScript does (unless TypeScript hands back its
-  // working copy: Rust says `keep`); a success, the state Rust now holds
+  // an action: the state it was given where Rust's is as it was (a refusal, or nothing to do: TypeScript hands back
+  // that very object), else the state Rust now holds
   let next = s;
-  if (!h.err || keep) {
-    const text = engine.state_held();
-    if (text.startsWith("error: ")) { heldObj = null; return { why: `rust: ${text.slice(7, 60)}` }; }
-    next = JSON.parse(text, reviver) as GameState;
-    heldObj = next;
-  }
+  if (after) { next = JSON.parse(after, reviver) as GameState; heldObj = next; }
   if (spec.ret === "state") return { v: next };
   return { v: { s: next, ...h, ...(r && typeof r === "object" ? r : {}) } };
 }
 
 // ---- comparing as the screen sees a value ----
-/** Canonical text of a value: keys sorted, and Infinity, -0, NaN and undefined kept apart from null and 0. */
+/**
+ * Canonical text of a value: keys sorted, and Infinity, -0, NaN and undefined kept apart from null and 0. A key
+ * holding undefined reads as no key (JSON drops it, and a screen reading `o.k` sees undefined either way).
+ */
 export function shown(v: unknown): string {
   const norm = (x: unknown): unknown => {
     if (typeof x === "number") return Number.isFinite(x) ? (Object.is(x, -0) ? "#-0" : x) : `#${x}`;
@@ -228,7 +233,7 @@ export function shown(v: unknown): string {
     if (ArrayBuffer.isView(x)) return replacer("", x);
     if (Array.isArray(x)) return x.map(norm);
     const o = x as Record<string, unknown>;
-    return Object.fromEntries(Object.keys(o).sort().map((k) => [k, norm(o[k])]));
+    return Object.fromEntries(Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => [k, norm(o[k])]));
   };
   return JSON.stringify(norm(v)) ?? "#undefined";
 }

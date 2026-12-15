@@ -116,16 +116,22 @@ fn answer(name: &str, s: &mut GameState, args: &str) -> Result<String, String> {
     let mut head = serde_json::Map::new();
     if let Some(e) = o.err { head.insert("err".into(), Value::String(e)); }
     if let Some(m) = o.msg { head.insert("msg".into(), Value::String(m)); }
-    // a refusal that hands back the working copy (TypeScript's): the interface switch reads the state then
-    if o.keep && head.contains_key("err") { head.insert("keep".into(), Value::Bool(true)); }
     let ret = o.ret.map_or("null".to_string(), |v| v.to_string());
     Ok(format!("{}\u{1}{ret}", Value::Object(head)))
 }
 
 /// THE INTERFACE'S CALL ON THE HELD STATE (src/iface, RUST_PORT_PLAN.md phase 5 prep): `name` with `args` on the state
 /// month/mod.rs HELD keeps, the same slot the month's held steps and runner use, so the interface and the month share
-/// one copy. An action leaves its after-state held (its JSON is `iface_state`'s); a read (`read`) answers on a copy
-/// and leaves the held state as it was, as a TypeScript read leaves the store's object. `{err?, msg?}` + "\u{1}" + ret.
+/// one copy. A read (`read`) answers on a copy and leaves the held state as it was, as a TypeScript read leaves the
+/// store's object: `{err?, msg?}` + "\u{1}" + ret. An action runs on the held state and leaves its after-state held,
+/// and adds "\u{1}" + that state's JSON, or "" where the state is as it was (a refusal, or nothing to do: TypeScript
+/// hands back the very object it was given, and the switch does too).
 pub fn call_held(name: &str, args: &str, read: bool) -> Result<String, String> {
-    crate::month::with_held(|s| if read { answer(name, &mut s.clone(), args) } else { answer(name, s, args) })
+    crate::month::with_held(|s| {
+        if read { return answer(name, &mut s.clone(), args); }
+        let before = serde_json::to_string(&*s).map_err(|e| format!("write: {e}"))?;
+        let out = answer(name, s, args)?;
+        let after = serde_json::to_string(&*s).map_err(|e| format!("write: {e}"))?;
+        Ok(format!("{out}\u{1}{}", if after == before { "" } else { after.as_str() }))
+    })
 }

@@ -4,9 +4,9 @@ export * from "@/engine/dev";
 import * as T from "@/engine/dev";
 import { via } from "../runtime";
 
-export const maxBuildable: typeof T.maxBuildable = via("maxBuildable", T.maxBuildable, {"ret":"read","args":["json"]});
-export const replacementCost: typeof T.replacementCost = via("replacementCost", T.replacementCost, {"ret":"read","args":["json","econ"]});
-export const setFlatsPricing: typeof T.setFlatsPricing = via("setFlatsPricing", T.setFlatsPricing, {"ret":"state","args":["state","json","json"]});
-export const setFlatsTerms: typeof T.setFlatsTerms = via("setFlatsTerms", T.setFlatsTerms, {"ret":"state","args":["state","json","json"]});
-export const setOps: typeof T.setOps = via("setOps", T.setOps, {"ret":"state","args":["state","json","json"]});
-export const setStance: typeof T.setStance = via("setStance", T.setStance, {"ret":"state","args":["state","json","json","json"]});
+export const maxBuildable: typeof T.maxBuildable = via("maxBuildable", T.maxBuildable, {"ret":"read","args":["rec"]});
+export const replacementCost: typeof T.replacementCost = via("replacementCost", T.replacementCost, {"ret":"read","args":["rec","econ"]});
+export const setFlatsPricing: typeof T.setFlatsPricing = via("setFlatsPricing", T.setFlatsPricing, {"ret":"state","args":["state","bbl","json"]});
+export const setFlatsTerms: typeof T.setFlatsTerms = via("setFlatsTerms", T.setFlatsTerms, {"ret":"state","args":["state","bbl","json"]});
+export const setOps: typeof T.setOps = via("setOps", T.setOps, {"ret":"state","args":["state","bbl","json"]});
+export const setStance: typeof T.setStance = via("setStance", T.setStance, {"ret":"state","args":["state","bbl","json","json"]});

@@ -5,4 +5,4 @@ import * as T from "@/engine/history";
 import { via } from "../runtime";
 
 export const describePropertyEvent: typeof T.describePropertyEvent = via("describePropertyEvent", T.describePropertyEvent, {"ret":"read","args":["json"]});
-export const propertyTimeline: typeof T.propertyTimeline = via("propertyTimeline", T.propertyTimeline, {"ret":"read","args":["state","json"]});
+export const propertyTimeline: typeof T.propertyTimeline = via("propertyTimeline", T.propertyTimeline, {"ret":"read","args":["state","bbl"]});

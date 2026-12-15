@@ -4,4 +4,4 @@ export * from "@/engine/owners";
 import * as T from "@/engine/owners";
 import { via } from "../runtime";
 
-export const holderOf: typeof T.holderOf = via("holderOf", T.holderOf, {"ret":"read","args":["state","parcels","json"]});
+export const holderOf: typeof T.holderOf = via("holderOf", T.holderOf, {"ret":"read","args":["state","parcels","bbl"]});

@@ -5,9 +5,9 @@ import * as T from "@/engine/notes";
 import { via } from "../runtime";
 
 export const buyNote: typeof T.buyNote = via("buyNote", T.buyNote, {"ret":"act","args":["state","parcels","json"]});
-export const discountedPayoff: typeof T.discountedPayoff = via("discountedPayoff", T.discountedPayoff, {"ret":"act","args":["state","parcels","json"]});
+export const discountedPayoff: typeof T.discountedPayoff = via("discountedPayoff", T.discountedPayoff, {"ret":"act","args":["state","parcels","bbl"]});
 export const fileOnNote: typeof T.fileOnNote = via("fileOnNote", T.fileOnNote, {"ret":"act","args":["state","parcels","json"]});
 export const modifyNote: typeof T.modifyNote = via("modifyNote", T.modifyNote, {"ret":"act","args":["state","parcels","json"]});
 export const noteBid: typeof T.noteBid = via("noteBid", T.noteBid, {"ret":"read","args":["state","parcels","json"]});
-export const payoffQuote: typeof T.payoffQuote = via("payoffQuote", T.payoffQuote, {"ret":"read","args":["state","parcels","json"]});
+export const payoffQuote: typeof T.payoffQuote = via("payoffQuote", T.payoffQuote, {"ret":"read","args":["state","parcels","bbl"]});
 export const sellNote: typeof T.sellNote = via("sellNote", T.sellNote, {"ret":"act","args":["state","parcels","json"]});

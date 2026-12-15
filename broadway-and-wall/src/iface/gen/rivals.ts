@@ -4,4 +4,4 @@ export * from "@/engine/rivals";
 import * as T from "@/engine/rivals";
 import { via } from "../runtime";
 
-export const ownerOf: typeof T.ownerOf = via("ownerOf", T.ownerOf, {"ret":"read","args":["state","json"]});
+export const ownerOf: typeof T.ownerOf = via("ownerOf", T.ownerOf, {"ret":"read","args":["state","bbl"]});

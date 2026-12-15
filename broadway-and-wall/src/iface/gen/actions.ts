@@ -4,12 +4,12 @@ export * from "@/engine/actions";
 import * as T from "@/engine/actions";
 import { via } from "../runtime";
 
-export const buyQuote: typeof T.buyQuote = via("buyQuote", T.buyQuote, {"ret":"read","args":["state","parcels","json","json","json","json"]});
-export const counterOffMarket: typeof T.counterOffMarket = via("counterOffMarket", T.counterOffMarket, {"ret":"act","args":["state","parcels","adj","json","json"]});
-export const declineSaleOffer: typeof T.declineSaleOffer = via("declineSaleOffer", T.declineSaleOffer, {"ret":"state","args":["state","json"]});
-export const delist: typeof T.delist = via("delist", T.delist, {"ret":"state","args":["state","json"]});
-export const pullGroundOffer: typeof T.pullGroundOffer = via("pullGroundOffer", T.pullGroundOffer, {"ret":"act","args":["state","json"]});
+export const buyQuote: typeof T.buyQuote = via("buyQuote", T.buyQuote, {"ret":"read","args":["state","parcels","bbl","json","json","json"]});
+export const counterOffMarket: typeof T.counterOffMarket = via("counterOffMarket", T.counterOffMarket, {"ret":"act","args":["state","parcels","adj","bbl","json"]});
+export const declineSaleOffer: typeof T.declineSaleOffer = via("declineSaleOffer", T.declineSaleOffer, {"ret":"state","args":["state","bbl"]});
+export const delist: typeof T.delist = via("delist", T.delist, {"ret":"state","args":["state","bbl"]});
+export const pullGroundOffer: typeof T.pullGroundOffer = via("pullGroundOffer", T.pullGroundOffer, {"ret":"act","args":["state","bbl"]});
 export const saleClosesIntoExchange: typeof T.saleClosesIntoExchange = via("saleClosesIntoExchange", T.saleClosesIntoExchange, {"ret":"read","args":["state","holding","json"]});
 export const saleProceedsToSeller: typeof T.saleProceedsToSeller = via("saleProceedsToSeller", T.saleProceedsToSeller, {"ret":"read","args":["state","parcels","holding","json"]});
 export const sellerCashAtClose: typeof T.sellerCashAtClose = via("sellerCashAtClose", T.sellerCashAtClose, {"ret":"read","args":["state","parcels","holding","json"]});
-export const submitBlindBid: typeof T.submitBlindBid = via("submitBlindBid", T.submitBlindBid, {"ret":"act","args":["state","parcels","json","json"]});
+export const submitBlindBid: typeof T.submitBlindBid = via("submitBlindBid", T.submitBlindBid, {"ret":"act","args":["state","parcels","bbl","json"]});

@@ -4221,8 +4221,8 @@ export function setSaleInstructions(
 // as the package close in portfoliosale.ts, plus dropping keys the action
 // deleted — `facility` and `exchange` can both go away on a close.
 function adoptState(s: GameState, n: GameState) {
-  // (the month's noted reserves stay: they belong to this state object, which a clone does not carry; GameState.monthReserve)
-  for (const k of Object.keys(s) as (keyof GameState)[]) if (!(k in n) && k !== "monthReserve") delete (s as Partial<GameState>)[k];
+  // (this drops the month's noted reserves too, as the clone has none: they were keyed by the firms' objects, which the clone's replace; GameState.monthReserve)
+  for (const k of Object.keys(s) as (keyof GameState)[]) if (!(k in n)) delete (s as Partial<GameState>)[k];
   Object.assign(s, n);
   madopt(s, n);
 }

@@ -138,6 +138,7 @@ function closeRaise(s: GameState, parcels: ParcelTable, bbl: string): boolean {
     const res = startDevelopment(s, parcels, bbl, job.use, job.floors, job.coverage, job.contract, job.ltc, { ...(job.custom ?? {}), syndicate: { outside: amt, sources: src, clamp: true, pitch: job.pitch } }, job.lender, job.spec);
     if (!res.err) {
       Object.assign(s, res.s);
+      delete s.monthReserve;   // the month's noted reserves (GameState.monthReserve) were keyed by the firms' objects, which a clone taken back replaces
       madopt(s, res.s);
       closed = true;
     } else why = res.err;

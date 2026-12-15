@@ -550,6 +550,7 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
           }
           if (!ok || conveyed !== owned.length) continue;
           Object.assign(s, work);
+          delete s.monthReserve;   // the month's noted reserves (GameState.monthReserve) were keyed by the firms' objects, which a clone taken back replaces
           madopt(s, work);
           // ...and the winner is the state's own firm again: the one read before the copy is a stale clone, so the
           // buyer of your package paid nothing and its register never took the deeds (found by the Rust port's

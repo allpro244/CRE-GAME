@@ -206,6 +206,8 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
                     pf.bbls.iter().fold(0.0, |a, b| a + lots::resolve_rec(p, s, &mut sn, b).map_or(1.0, |r| max(1.0, value::asset_value(&lp, &r, &s.econ, super::flats::grade_of(s, &r), None)))) };
                 let tot_v = if lp_tot != 0.0 && !lp_tot.is_nan() { lp_tot } else { 1.0 };
                 let mut work = s.clone();
+                // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
+                work.monthReserve = None;
                 let own: Vec<String> = pf.bbls.iter().filter(|b| work.holdings.get(b).is_some()).cloned().collect();
                 if own.is_empty() { continue; }
                 let mut ok = true;

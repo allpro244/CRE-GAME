@@ -77,6 +77,8 @@ var density := 1.0                  # life._density: the market times the hour; 
 var c_hash := PackedFloat32Array()
 var c_dwell := PackedFloat32Array() # a bus's seconds left at its stop
 var c_served := PackedInt32Array()  # the edge whose stop the bus has already made
+var c_next := PackedInt32Array()    # the street a car will turn into at the end of this one (-1: not chosen yet)
+const STREETS := preload("res://streets.gd")   # signal_state: the lamps' own phases
 var placed_at := Vector2.INF        # where the pool was last dealt out
 
 
@@ -132,6 +134,8 @@ func build(P: Dictionary) -> void:
 	c_dwell.resize(n)
 	c_served.resize(n)
 	c_served.fill(-1)
+	c_next.resize(n)
+	c_next.fill(-1)
 	var counts := []
 	counts.resize(MODELS.size()); counts.fill(0)
 	for i in n:
@@ -276,6 +280,7 @@ func _spawn(i: int) -> void:
 	c_v[i] = e_v[c_edge[i]] * 0.6
 	c_dwell[i] = 0.0
 	c_served[i] = -1
+	c_next[i] = -1
 	c_off[i] = Vector3.ZERO
 	c_yaw[i] = INF
 
@@ -295,16 +300,16 @@ func _place(i: int) -> Array:
 
 
 func _green(node: int, e: int) -> bool:
+	return _signal(node, e) == 0
+
+
+# the junction's light for traffic arriving along e: streets.gd's signal_state (0 green, 1 amber,
+# 2 red), so the cars and the lamps on the masts agree; a junction of fewer than three streets
+# has no light
+func _signal(node: int, e: int) -> int:
 	if node_edges[node].size() < 3:
-		return true
-	var hd := fposmod(_heading_out(node, e) - node_axis[node], PI)
-	var axis := 0 if (hd < PI * 0.25 or hd > PI * 0.75) else 1
-	var t := fposmod(clock + node_phase[node], CYCLE)
-	var half := CYCLE * 0.5
-	# the last three seconds of each phase are amber: nobody new goes
-	if axis == 0:
-		return t < half - 3.0
-	return t >= half and t < CYCLE - 3.0
+		return 0
+	return STREETS.signal_state(_heading_out(node, e))
 
 
 func set_view(focus_xz: Vector3, cam_h: float) -> void:
@@ -385,13 +390,50 @@ func _step(delta: float) -> void:
 					c_dwell[i] = rng.randf_range(DWELL.x, DWELL.y)
 		var end_node: int = e_b[e] if c_fwd[i] == 1 else e_a[e]
 		var to_stop := L - STOP_BACK - c_s[i]
-		if to_stop > -1.0 and to_stop < 40.0 and not _green(end_node, e):
+		var hold := false              # stop at the line
+		var exit_s := INF              # the s (on the exit street) of the last car there
+		var exit_len := 0.0
+		if to_stop < 45.0:
+			# where it will go next, decided before the line: is there room over there?
+			if c_next[i] < 0:
+				c_next[i] = _choose_exit(i, end_node, e)
+			var nx := c_next[i]
+			var fn := 1 if e_a[nx] == end_node else 0
+			var ln := e_lanes[nx] - 1 if (c_model[i] == BUS or c_model[i] == BIKE) else mini(c_lane[i], e_lanes[nx] - 1)
+			var lst = lanes.get((nx * 2 + fn) * 2 + ln)
+			if lst != null and not lst.is_empty() and nx != e:
+				var l0: int = lst[0]
+				exit_s = c_s[l0]
+				exit_len = MODEL_LEN[c_model[l0]]
+				if j < 0:
+					# the car ahead is already round the corner: follow it there
+					var gx: float = (L - c_s[i]) + exit_s - (MODEL_LEN[c_model[i]] + exit_len) * 0.5 - 2.2
+					target = minf(target, maxf(0.0, gx * 0.9))
+				# never into the box unless there is room to come out of it
+				if exit_s - exit_len * 0.5 - 1.5 < STOP_BACK + MODEL_LEN[c_model[i]]:
+					hold = true
+			if to_stop > -1.0:
+				var sig := _signal(end_node, e)
+				# red; amber unless too close to stop
+				if sig == 2 or (sig == 1 and to_stop > 6.0):
+					hold = true
+		if hold and to_stop > -0.5:
 			target = minf(target, maxf(0.0, to_stop * 0.55))
 		# accelerate gently, brake hard
 		var v := c_v[i]
 		v = minf(v + 2.2 * delta, target) if target > v else maxf(target, v - 7.0 * delta)
 		c_v[i] = v
 		var s := c_s[i] + v * delta
+		# never closer than 1.5 m to the car ahead, never past a line it must stop at
+		var len_i: float = MODEL_LEN[c_model[i]]
+		if j >= 0:
+			s = minf(s, maxf(c_s[i], c_s[j] - (len_i + MODEL_LEN[c_model[j]]) * 0.5 - 1.5))
+		elif exit_s < INF:
+			s = minf(s, maxf(c_s[i], L + exit_s - (len_i + exit_len) * 0.5 - 1.5))
+		if hold and c_s[i] <= L - STOP_BACK:
+			s = minf(s, L - STOP_BACK)
+		if s < c_s[i] + v * delta - 0.001:
+			c_v[i] = minf(c_v[i], (s - c_s[i]) / maxf(delta, 1e-4))
 		if s >= L:
 			var before: Array = _place(i)
 			_turn(i, end_node, e)
@@ -414,6 +456,17 @@ func _step(delta: float) -> void:
 
 
 func _turn(i: int, node: int, from_e: int) -> void:
+	var e := c_next[i] if c_next[i] >= 0 else _choose_exit(i, node, from_e)
+	c_next[i] = -1
+	# a dead end: turn round on the same street
+	c_edge[i] = e
+	c_fwd[i] = 1 if e_a[e] == node else 0
+	c_lane[i] = mini(c_lane[i], e_lanes[e] - 1)
+	if c_model[i] == BUS or c_model[i] == BIKE:
+		c_lane[i] = e_lanes[e] - 1
+
+
+func _choose_exit(i: int, node: int, from_e: int) -> int:
 	var opts: Array = node_edges[node]
 	var e := from_e
 	if opts.size() > 1:
@@ -441,12 +494,7 @@ func _turn(i: int, node: int, from_e: int) -> void:
 				if opts[k] != from_e:
 					best = k
 		e = opts[best]
-	# a dead end: turn round on the same street
-	c_edge[i] = e
-	c_fwd[i] = 1 if e_a[e] == node else 0
-	c_lane[i] = mini(c_lane[i], e_lanes[e] - 1)
-	if c_model[i] == BUS or c_model[i] == BIKE:
-		c_lane[i] = e_lanes[e] - 1
+	return e
 
 
 func _write() -> void:

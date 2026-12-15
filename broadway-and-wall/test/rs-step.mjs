@@ -1426,6 +1426,22 @@ const ALL = {
     }
     return [got?.id ?? null, held.pool];
   }),
+  // rivals.ts windDown for each living firm whose clock runs (a closed-end vehicle, or one called home or selling for its
+  // heirs), each first given a package on the market (empty) so the one-package route declines, as it does for a firm
+  // with one up
+  windDownAll: (s) => {
+    for (const r of s.rivals ?? []) {
+      if (r.failedM !== undefined) continue;
+      (s.portfolios ??= []).push({ id: `pf-${r.id}`, bbls: [], ask: 0, gross: 0, reserve: 0, listedM: s.month, expiresM: s.month, cuts: 0, sellerId: r.id, reason: "" });
+    }
+    const out = [];
+    for (const r of s.rivals ?? []) {
+      if (r.failedM !== undefined || r.stressMs) continue;
+      if (E.mindOf(s, r).horizon.kind !== "closed_end" && r.homeBy === undefined && r.sellByM === undefined) continue;
+      out.push([...E.windDown(s, parcels, r)]);
+    }
+    return out;
+  },
   // not a step: plans.ts firmLimit with no view of the deal (planValues reads it at its market appraisal) on built deeds
   // not the player's, for every third living firm
   planNoViewAll: (s) => {
@@ -3155,6 +3171,14 @@ const PREP = {
   },
   // the seller's situation (sellerAll's), firms that built the deed they sell (its team re-sized), failed sellers
   // with estates to pay, deal investors and ledgers on the deeds, deal logs absent, and register buys pending
+  // windDownAll: investors calling their money home and heirs selling, on some firms, from a few months back
+  windDownAll: (x) => {
+    for (const r of x.rivals ?? []) {
+      const u = rand();
+      if (u < 0.25) r.homeBy = x.month - Math.floor(rand() * 30);
+      else if (u < 0.45) r.sellByM = x.month + Math.floor(rand() * 18) - 4;
+    }
+  },
   // rivalBuysAll: firms with the money to close
   rivalBuysAll: (x) => {
     for (const r of x.rivals ?? []) if (rand() < 0.6) r.cash = Math.max(r.cash, 0) * 3 + 3e7;

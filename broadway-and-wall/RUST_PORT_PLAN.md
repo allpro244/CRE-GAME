@@ -2096,6 +2096,19 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     - sales: quietTalkBbls, sellerEvent, openQuiet, quietSoldNews, listVoluntary;
     - this port: windDown, and the beaten deed offered to you.
 
+- **A firm winds down** (rivals.ts `windDown`, `exitClock`, `stakeIn`) is ported in
+  `month/firmwinddown.rs` and called by the tickRivals body. Each deed whose clock has run is
+  handled one of three ways:
+  - listed at the voluntary terms where there is room on the clock and the market beats keeping it
+    to the deadline (sellerTerms keeping, at the forced sale's price);
+  - listed or re-termed at the forced terms in time to close, a team's slots at a time;
+  - with four or more due, offered as one package (portfoliosale.ts `listWindDownPackage`, the
+    listings session's; a named todo past its own first test).
+  - The replay `windDownAll`: every firm whose clock runs. Each first gets an empty package on the
+    market, so the package route declines as it does for a firm with one up. The PREP starts the
+    called-home and heirs' clocks. 56 replays match, with fund-life listings and their news.
+  - `windDown` is now exported from rivals.ts (no other change).
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

@@ -42,8 +42,6 @@ fn open_quiet(_s: &mut GameState, _p: &P, _i: usize, _rec: &ParcelRecord, _bbl: 
 fn quiet_sold_news(_s: &mut GameState, _p: &P, _i: usize, _rec: &ParcelRecord, _buyer: usize) { todo!("sales: rivals.ts quietSoldNews") }
 fn list_voluntary(_s: &mut GameState, _i: usize, _bbl: &str, _reserve: f64, _ask: f64, _why: f64) { todo!("sales: rivals.ts listVoluntary") }
 fn approach_beaten(_s: &mut GameState, _p: &P, _i: usize, _rec: &ParcelRecord, _bbl: &str, _ask: f64, _v: f64) -> bool { todo!("firms: the beaten deed offered to you (leasing.ts stampApproach with an ask, worthTheCall)") }
-/// rivals.ts windDown: a closed-end vehicle or an exiting firm sells what its clock says it must; the deeds it put up.
-fn wind_down(_s: &mut GameState, _p: &P, _i: usize) -> Vec<String> { todo!("firms: rivals.ts windDown") }
 
 // ---------------------------------------------------------------- the firm's own pieces
 
@@ -129,7 +127,7 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
         let lev = { let town = Town::new(s, p); payout::rival_payout_month(s, &town, i, mo.aum) };
         let m = mind::mind_of(s, &s.rivals[i]);
         let winds_down = m.horizon.get("kind").and_then(|x| x.as_str()) == Some("closed_end") || exiting(&s.rivals[i]);
-        let wound: Vec<String> = if winds_down && !stressed(&s.rivals[i]) { wind_down(s, p, i) } else { Vec::new() };
+        let wound: Vec<String> = if winds_down && !stressed(&s.rivals[i]) { super::firmwinddown::wind_down(s, p, i) } else { Vec::new() };
         if !stressed(&s.rivals[i]) { maturity_window(s, p, i, &wound); }
         let mut to_sell: Vec<String> = Vec::new();
         if !stressed(&s.rivals[i]) {

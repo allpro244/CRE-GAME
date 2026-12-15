@@ -57,7 +57,18 @@ const ALL = {
   tickCityGov: (s) => E.tickCityGov(s),
   // the variance board and the landmarks commission (zoning.ts tickPlanning)
   tickPlanning: (s) => E.tickPlanning(s, parcels, Object.keys(parcels)),
-  // dev.ts tickDevelopments, with every job due this month moved to the next (delivery is not ported yet), on both sides
+  // dev.ts tickDevelopments, deliveries included
+  tickDevelopments: (s) => E.tickDevelopments(s, parcels),
+  // dev.ts tickPrograms: capital programmes finishing on the player's deeds
+  tickPrograms: (s) => E.tickPrograms(s, parcels),
+  // dev.ts tickConstructionLeasing: letters on the player's frames and on the firms' (answered by the firm)
+  tickConstructionLeasing: (s) => E.tickConstructionLeasing(s, parcels),
+  // not a step: every pre-lease letter on the player's desk committed to its job (leasing.ts letterView, commitPrelease)
+  commitPreleaseAll: (s) => s.lois.filter((l) => l.kind === "prelease").map((l) => {
+    const v = E.letterView(s, parcels, l);
+    return v ? E.commitPrelease(s, l, v.rec) : "-";
+  }),
+  // dev.ts tickDevelopments, with every job due this month moved to the next, on both sides (the month's work alone)
   tickDevelopmentsUndelivered: (s) => {
     for (const d of Object.values(s.developments)) if (d.deliverM <= s.month) d.deliverM = s.month + 1;
     E.tickDevelopments(s, parcels);
@@ -159,6 +170,7 @@ const ALL = {
   tickLandComps: (s) => { E.tickLandComps(s, parcels); },
   tickGroundLeases: (s) => { E.tickGroundLeases(s, parcels); },
   tickBlackSwans: (s) => { E.tickBlackSwans(s, parcels, Object.keys(parcels), null); },
+  tickFirm: (s) => { E.tickFirm(s, parcels); },
   forceSwanEmbargo: (s) => { E.forceBlackSwan(s, parcels, Object.keys(parcels), null, "embargo"); },
   forceSwanArrivals: (s) => { E.forceBlackSwan(s, parcels, Object.keys(parcels), null, "arrivals"); },
   forceSwanWave: (s) => { E.forceBlackSwan(s, parcels, Object.keys(parcels), null, "wave"); },
@@ -1410,7 +1422,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -2222,6 +2234,46 @@ const PREP = {
   // leaseholds whose ground rent steps this month or not, reviews due, past and not yet, the lease run out,
   // a review on a lot off the table, rents set far over and under the market
   // deeds never appraised and bought this year or before, appraised last year, bought for nothing
+  // the firm's epithets: a district held four deep and more, a builder, a book never sold, sold long ago, traded fast,
+  // one tenant industry, one class, levered and free and clear, deeds handed back; old claims keep their month
+  tickFirm: (x) => {
+    if (rand() < 0.1) { delete x.firm; return; }
+    x.firm ??= { name: "Test Partners", short: "Test", foundedM: 0, epithets: [] };
+    const keys = Object.keys(parcels);
+    const hs0 = Object.values(x.holdings ?? {});
+    const tpl = hs0.find((h) => h.loan && h.tenants?.length) ?? hs0[0];
+    if (tpl && rand() < 0.7) {
+      // a cluster of deeds in one district, some on blocks a rival also holds, most of one class
+      const d = parcels[keys[Math.floor(rand() * keys.length)]].district;
+      const inD = keys.filter((k) => parcels[k].district === d && !x.holdings[k]).slice(0, 3 + Math.floor(rand() * 6));
+      const cls = ["office", "retail", "multifamily", "land"][Math.floor(rand() * 4)];
+      x.built ??= {};
+      for (const b of inD) {
+        x.holdings[b] = { ...structuredClone(tpl), bbl: b };
+        if (rand() < 0.8) x.built[b] = { class: cls, bldgArea: Math.round(parcels[b].lotArea * (4 + rand() * 30)), floors: 6 + Math.floor(rand() * 30), yearBuilt: 1990 };
+      }
+      if (rand() < 0.4 && x.rivals?.length) x.rivals[0].bbls.push(...keys.filter((k) => parcels[k].district === d).slice(0, Math.floor(rand() * 10)));
+    }
+    const hs = Object.values(x.holdings ?? {});
+    const r = rand();
+    const loan = (bal) => ({ product: "bank", principal: bal, balance: bal, ratePct: 6, spread: 2, ioUntilM: 0, amortYears: 30,
+      maturityM: x.month + 60, originM: x.month, monthlyPmt: bal * 0.006, minDSCR: 1.25, maxLTV: 0.7, sweep: false, cleanQs: 0 });
+    const tenant = (sector) => ({ name: "Test Tenant", sector, credit: 0.7, sf: 5000 + Math.floor(rand() * 20000), rentPsf: 30 + rand() * 40,
+      net: false, startM: 0, endM: x.month + 36 });
+    for (const h of hs) {
+      if (!h.loan && rand() < 0.6) h.loan = loan(5e6 + rand() * 4e7);
+      if (!h.tenants?.length && rand() < 0.6) h.tenants = [tenant(r < 0.5 ? "law" : "tech"), tenant("finance")];
+      if (h.loan) h.loan.balance = r < 0.3 ? h.loan.balance * 4 : r < 0.6 ? h.loan.balance * 0.01 : h.loan.balance;
+      if (rand() < 0.5) for (const t of h.tenants ?? []) t.sector = r < 0.5 ? "law" : t.sector;
+      if (rand() < 0.2) h.tenants = [];
+    }
+    x.delivered = [undefined, 0, 3, 5, 12][Math.floor(rand() * 5)];
+    const e0 = { bbl: keys[0], address: "1 Test St", boughtM: 0, soldM: 0, price: 1e6, basis: 1e6, gain: 0 };
+    const k = Math.floor(rand() * 4);
+    x.exits = k === 0 ? [] : k === 1 ? [{ ...e0, boughtM: -300, soldM: x.month - 90 - Math.floor(rand() * 40) }]
+      : Array.from({ length: 12 + Math.floor(rand() * 5) }, (_, i) => ({ ...e0, boughtM: i * 2, soldM: i * 2 + Math.floor(rand() * 80), forced: rand() < 0.2 }));
+    if (rand() < 0.5) x.firm.epithets = [{ id: "never-sold", text: "x", weight: 0.85, sinceM: 3 }, { id: "levered", text: "y", weight: 0.8, sinceM: 7 }, { id: "levered", text: "z", weight: 0.8, sinceM: 9 }];
+  },
   annualAppraisals: (x) => {
     prepLots(x);
     const y = Math.floor(x.month / 12);
@@ -3020,6 +3072,89 @@ const PREP = {
     if (rand() < 0.3) x.econ.creditIdx = 0.3 + rand() * 0.5;
     if (rand() < 0.2) delete x.econ.deskPx;
     if (rand() < 0.4) { x.creditRec = { loans: 4, defaults: 1 }; x.creditBook ??= { loans: 40, defaults: 2, termM: 2400, resolved: 1, ead: 1e6, loss: 3e5 }; }
+  },
+  // capital programmes on the player's deeds: due and not, each kind and one the table has not got, an index unset or high
+  tickPrograms: (x) => {
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.3) continue;
+      h.program = { id: ["lobby", "systems", "facade", "atrium"][Math.floor(rand() * 4)], untilM: x.month - (rand() < 0.8 ? 0 : -2) };
+      if (rand() < 0.3) delete h.condIdx; else if (rand() < 0.3) h.condIdx = 0.95;
+      if (rand() < 0.3) h.programsDone = { lobby: x.month - 200 };
+    }
+  },
+  // frames a third built or more with interest built up (some a firm's worth, some not yet), on the player's deeds (auto-lease
+  // on and off, letters already pending, a build-to-suit, a ground lease) and the firms' (cash or none, a missing firm,
+  // flats alone, a mixed stack, sheds)
+  tickConstructionLeasing: (x) => {
+    const up = (j) => { j.startM = x.month - 10; j.deliverM = x.month + 2 + Math.floor(rand() * 8); j.preletAcc = [0, 3e3, 4e4, 3e5][Math.floor(rand() * 4)]; };
+    for (const d of Object.values(x.developments ?? {})) {
+      up(d);
+      if (rand() < 0.1) d.bts = { name: "X", sector: "finance", credit: 2, use: "office", sf: 5000, rentPsf: 40, termM: 120, tiPsf: 20, recovery: "base", signedM: 0 };
+      const h = x.holdings[d.bbl];
+      if (h && rand() < 0.4) h.autoLease = rand() < 0.5;
+      if (h && rand() < 0.1) h.groundLeased = true;
+      if (rand() < 0.3) x.lois.push({ id: 99999, bbl: d.bbl, kind: "prelease", name: "P", sector: "finance", credit: 1, sf: 3000, rentPsf: 40, termM: 60, tiPsf: 10, freeM: 2, net: false, expiresM: x.month + 2 });
+      if (rand() < 0.2) d.mix = { retail: 0.6, office: 0.4 };
+    }
+    for (const j of x.cityJobs ?? []) {
+      if (rand() < 0.3) continue;
+      up(j);
+      const firms = (x.rivals ?? []);
+      if (firms.length && rand() < 0.8) j.firmId = firms[Math.floor(rand() * firms.length)].id;
+      if (rand() < 0.2) { j.use = ["multifamily", "mixed", "industrial", "retail"][Math.floor(rand() * 4)]; delete j.mix; }
+    }
+    for (const r of x.rivals ?? []) if (rand() < 0.3) r.cash = -1e6;
+    if (rand() < 0.2) x.autoLeaseNew = true;
+  },
+  // pre-lease letters on the player's frames: some the frame can take, some too big, one on a job that is gone
+  commitPreleaseAll: (x) => {
+    PREP.tickConstructionLeasing(x);
+    E.tickConstructionLeasing(x, parcels);
+    // a letter priced on a jittered market can carry a NaN, which JSON writes as null (a PREP never writes null)
+    x.lois = x.lois.filter((l) => Object.values(l).every((v) => typeof v !== "number" || Number.isFinite(v)));
+    for (const d of Object.values(x.developments ?? {})) if (d.signed) d.signed = d.signed.filter((g) => !g.loi || Object.values(g.loi).every((v) => typeof v !== "number" || Number.isFinite(v)));
+    const devs = Object.values(x.developments ?? {});
+    for (const d of devs) for (const sf of [5000, 3e6]) x.lois.push({ id: 90000 + sf, bbl: d.bbl, kind: "prelease", use: "office", name: "Q", sector: "finance", credit: 1, sf, rentPsf: 40, termM: 60, tiPsf: 10, freeM: 2, net: false, expiresM: x.month + 2 });
+    x.lois.push({ id: 91, bbl: "gone", kind: "prelease", name: "G", sector: "finance", credit: 1, sf: 100, rentPsf: 40, termM: 60, tiPsf: 10, freeM: 2, net: false, expiresM: x.month + 2 });
+  },
+  // the player's jobs delivering: due this month, with a build-to-suit or anchors, as a product, pre-lets on letters
+  // (signed, and some the building cannot take), a takeout fixed or capped, mezz carried, a lease-up reserve (some in a
+  // fund), contingency left, a conversion, an abatement, the firm's ops policy and auto-lease defaults, a record kept
+  tickDevelopments: (x) => {
+    PREP.tickDevelopmentsUndelivered(x);
+    for (const d of Object.values(x.developments ?? {})) {
+      if (!x.holdings[d.bbl] || rand() < 0.2) continue;
+      d.deliverM = x.month;
+      const h = x.holdings[d.bbl];
+      const anchor = (name, use, sf) => ({ name, sector: "finance", credit: 2, use, sf, rentPsf: 41.5, termM: 180, tiPsf: 30, recovery: "nnn", signedM: x.month - 9, ...(rand() < 0.5 ? { bumpPct: 2 } : {}) });
+      if (rand() < 0.2) d.bts = anchor("Acme Corp", "office", 20000);
+      if (rand() < 0.2) d.anchors = [anchor("Big Grocer", "retail", 30000), anchor("Pharmacy", "retail", 9000)];
+      if (rand() < 0.2) { d.product = ["strip", "neighborhood", "flex", "bulk"][Math.floor(rand() * 4)]; if (rand() < 0.5) d.draw = 1.234567; }
+      if (rand() < 0.3) d.takeout = rand() < 0.5 ? { kind: "fixed", ratePct: 6.25 } : { kind: "cap", strike: 3.5, expiresM: x.month + (rand() < 0.7 ? 12 : -1) };
+      if (rand() < 0.2) h.mezz = { ...(h.loan ?? {}), product: "mezz", principal: 2e6, balance: 2e6, ratePct: 11, spread: 6, ioUntilM: 0, amortYears: 0, maturityM: x.month + 24, monthlyPmt: 0, minDSCR: 1, maxLTV: 0.9, sweep: false, cleanQs: 0, originM: 0 };
+      if (rand() < 0.4) d.leaseUpReserve = 1.5e6 * (rand() < 0.5 ? 1 : 30);
+      if (rand() < 0.2) h.fundOwned = true;
+      if (rand() < 0.4) d.contingencyUsed = 0;
+      if (rand() < 0.2) d.taxAbate = { pct: 0.7, years: 15 };
+      if (rand() < 0.2) { d.mode = "reuse"; }
+      if (rand() < 0.3) x.opsPolicy = { service: 1, plan: 2, ...(rand() < 0.5 ? { stance: -1 } : {}) };
+      if (rand() < 0.3) x.minLeaseDefault = 2500;
+      if (rand() < 0.3) x.autoLeaseNew = rand() < 0.5;
+      if (rand() < 0.3) d.said = { startM: d.startM, cost: d.costTotal, months: d.deliverM - d.startM };
+      if (rand() < 0.2) h.broker = true;
+      if (rand() < 0.5) {
+        const rec = E.resolveRec(parcels, x, d.bbl);
+        if (rec) {
+          d.signed = [];
+          for (const [use, sf] of [["office", 8000], ["retail", 4000], ["office", 9e6]]) {
+            try {
+              const loi = E.writePreleaseLetter(x, rec, h, d.bbl, use, sf, x.month, 24);
+              d.signed.push({ sf, use, discount: 1, name: loi.name, loi });
+            } catch { /* a use the building has not got */ }
+          }
+        }
+      }
+    }
   },
   // the player's jobs off their path: a seized lender (some refinanced, some short), equity spent and the loan drawn (a
   // capital call), the reserve run dry, cost-plus with the cost index moving, a deal's development fee, a site sold or gone
@@ -3872,6 +4007,12 @@ for (const seed of SEEDS) {
         if (process.env.RS_COVER) for (const f of ["tradeDraw", "retailDraw", "zoneDist\":\"C6-4", "buildSpec"]) if (gotRet?.includes(f)) cover[`${step}: ${f}`] = (cover[`${step}: ${f}`] ?? 0) + 1;
       }
       if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month}${f ? ` fuzz ${f}` : ""} ${step}:\n        ${out.join("\n        ")}`); }
+      // RS_FAILDUMP=<dir>: the state a failing replay started from, to replay it alone (state-step.mjs)
+      if (out.length && process.env.RS_FAILDUMP) {
+        const { mkdirSync, writeFileSync } = await import("node:fs");
+        mkdirSync(process.env.RS_FAILDUMP, { recursive: true });
+        writeFileSync(`${process.env.RS_FAILDUMP}/${step}-${seed}-${g.month}-${f}.json`, text1);
+      }
     }
     }
   }

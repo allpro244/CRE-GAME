@@ -11,6 +11,7 @@ pub mod citygov;
 pub mod planning;
 pub mod devdesk;
 pub mod devmonth;
+pub mod devlease;
 pub mod econ;
 pub mod economy;
 pub mod bands;
@@ -22,6 +23,7 @@ pub mod leasingmonth;
 pub mod apprmonth;
 pub mod groundlease;
 pub mod blackswans;
+pub mod firmrep;
 pub mod stamps;
 pub mod demand;
 pub mod beliefs;
@@ -106,6 +108,21 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "fundJobs" => cityjobs::fund_jobs(s),
         "tickCityGov" => citygov::tick_city_gov(s),
         "tickPlanning" => planning::tick_planning(s),
+        "tickDevelopments" => devmonth::tick_developments(s),
+        "tickPrograms" => devmonth::tick_programs(s),
+        "tickConstructionLeasing" => devlease::tick_construction_leasing(s),
+        // not a step: every pre-lease letter on the player's desk committed to its job (leasing.ts letterView, commitPrelease)
+        "commitPreleaseAll" => {
+            let lois: Vec<_> = s.lois.iter().filter(|l| l.kind.as_str() == "prelease").cloned().collect();
+            let mut out: Vec<Option<String>> = Vec::new();
+            for l in lois {
+                match devlease::letter_view(s, &l) {
+                    None => out.push(Some("-".into())),
+                    Some((rec, _)) => out.push(devlease::commit_prelease(s, &l, &rec).err()),
+                }
+            }
+            return ret(&out);
+        }
         // dev.ts tickDevelopments, with every job due this month moved to the next (delivery is not ported yet), on both sides
         "tickDevelopmentsUndelivered" => {
             let m = s.month.0;
@@ -1603,6 +1620,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickGroundLeases" => lots::with_parcels(|p| groundlease::tick_ground_leases(s, p)),
         // blackswans.ts tickBlackSwans: the shocks from outside the city (test/rs-step.mjs tickBlackSwans)
         "tickBlackSwans" => lots::with_parcels(|p| blackswans::tick_black_swans(s, p)),
+        // firm.ts tickFirm: what the city says of the player firm (test/rs-step.mjs tickFirm)
+        "tickFirm" => lots::with_parcels(|p| firmrep::tick_firm(s, p)),
         // blackswans.ts forceBlackSwan, one arm a kind: each start proved without waiting on the dice
         "forceSwanEmbargo" => lots::with_parcels(|p| blackswans::force_black_swan(s, p, "embargo", None)),
         "forceSwanArrivals" => lots::with_parcels(|p| blackswans::force_black_swan(s, p, "arrivals", None)),

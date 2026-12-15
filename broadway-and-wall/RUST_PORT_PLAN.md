@@ -1381,6 +1381,20 @@ the month much. So:
   the same month (no `continue`). TRAP: the test towns have fewer than two growth poles, so anchors never fire
   without the replay's `prepPoles`. TRAP: `ANCHOR_KIND` is not exported; its rows are copied in `blackswans.rs`.
 
+- **The firm's epithets** (step `tickFirm` in `month/firmrep.rs`): what the city says of the player firm
+  (firm.ts `claimsNow`), each claim keeping the month it first came true. TRAP: the class and the tenant industry
+  are read off `[...map.entries()].sort(...)[0]`, a stable sort, so a tie goes to the first inserted; the Rust
+  keeps ordered lists. TRAP: `new Map(epithets.map(...))` keeps the last of a repeated id. firm.ts joined
+  test/entry.mjs's module list so the replay can call it. 126 replays match at six months; every claim is
+  reached except "free and clear" (a book over $20M under 18% leverage, which the early replay months never hold).
+
+- **A sort that sees a NaN** (rivalDebt.ts `pickDesk`, `shopLoan`, `deskQuotes`, the line paydown and the
+  arrears order). TRAP: a jittered book can leave a desk's room or a coupon NaN, and `(a, b) => b.room - a.room`
+  is then not a consistent comparator: the order is whatever V8's TimSort makes of it. Rust's `sort_by` made
+  another, and a refinance went to Ashford instead of Alden (CI's rivalStress, once new steps moved the fuzz
+  stream onto that state). Those sorts now use `firmops::js_sort_by`, which runs V8's algorithm under 64
+  elements. Any port of a numeric `.sort` comparator should use it.
+
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its
   balloons, its squeeze and its reviews.
@@ -1465,9 +1479,33 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   reserve topped up, equity calls, change orders (under a GMP), delays, failed subs, sold sites.
   TRAP: a state is replayed at the end of its month, so the month's spend is already in
   `buildSpent`; the PREP clears it to make the S-curve pay again.
+- **Delivery** (step `tickDevelopments`, deliveries included; devmonth.rs `deliver`, with
+  `dominantOf`, demand.ts `nudgeBlockDemand`, `restrikeAppraisal` through credit.rs
+  `live_holding_value`): the building on the map (a product's suites, draw and anchors), the
+  holding opened (grade, abatement, the firm's ops policy), the build-to-suit and anchor leases with
+  their deposits, saved contingency back, the lease-up reserve advanced (released in a fund, held by
+  the lender otherwise, short where the commitment has no room), the mini-perm (a fixed or capped
+  takeout, mezz carried into it), the pre-lets signed through signing.rs `sign_loi`, auto-lease, the
+  year's appraisal, the record and the alert. 82 replays match; the runs signed pre-lets, lost
+  some the building could not take, and reached every reserve case.
+  Not ported: a pre-let with no letter (old saves; leasing.ts `genAnchorTenant`), a named panic.
+  TRAP: products.ts `suiteSf` is not in tables.rs; devmonth.rs keeps the ten products' suites.
+- **Capital programmes finishing** (step `tickPrograms`; devmonth.rs): the lift toward the building's
+  ceiling, the grade, the news. 84 replays match; lobby, systems and facade programmes reached.
+- **Leasing a frame** (step `tickConstructionLeasing`; `engine-rs/src/month/devlease.rs`): leasing.ts
+  `asBuiltView`, `preleaseStep`, `writePreleaseLetter`, `preleaseOnAuto`, `deliveryRiskDiscount`,
+  `firmTakesPrelease` (the auto-lease desk's rule from autolease.rs at the firm's own line rate, its
+  counter and the tenant's answer), plates.ts `sizeMean` and `drawTenantSf` with the shed's whole bay
+  (draws.rs stops on it). 84 replays match; a scratch probe counted 58 letters firms took and 6 they
+  refused, and the replays wrote letters to the player's desk.
+  TRAP: autolease.rs reads the holding off the state by its lot; a firm's job has no holding there, so
+  `firm_takes_prelease` puts the as-built vessel on the state under the lot for the desk's reads and
+  takes it off again (a firm's job is never on a deed of the player's; asserted).
+  `letterView` and `commitPrelease` are ported and proved too (reader `commitPreleaseAll`: letters the
+  frame can take, too big, on a job that is gone). Still to wire: the player's desk on a pre-lease letter
+  (autolease.rs and respond.rs stop on one; TS `autoLeaseDesk` prices it on `letterView`'s vessel and
+  signs it through `commitPrelease`, `respondLOI` the same), in the coordinating session's files.
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
-  - `deliver` (dev.ts, ~380 lines): the building on the map, the anchors and pre-lets signed
-    (signLoi, the coordinating session's signing.rs), the takeout loan, the news.
   - The development pro forma in full: `planDevelopment` (the DevPlan: noi and use lines, tax,
     the desk's quote, the land basis) and `underwriteDevelopment`. The land kernel's `pro_forma_desk`
     carries most of the arithmetic (firmplans.rs builds `planReuseAt` on it) but not the desk-specific
@@ -1475,10 +1513,7 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - `refreshDevelopmentFeasibility`, `refreshLandQueue` and `tickCityGrowth` read the firms through
     rivals.ts `streetRead` (`firmHurdle`, `canCarryAnother`, `hasFreeSlot`, `buildsAtAll`, `boxBuilds`)
     and `claimJob`, the firms' month (item 6). They are ported after those, or with them.
-  - `tickConstructionLeasing`: preleaseStep / writePreleaseLetter, and for a firm's job the
-    auto-lease desk's rule (`autoAccept`, `loiMarket`, `tenantCounterOutcome`), the player's leasing
-    month (the coordinating session).
-  - `tickPrograms`, `tickBuildToSuit`: after `deliver` and the pro forma.
+  - `tickPrograms`, `tickBuildToSuit`: next; `tickBuildToSuit` needs the pro forma.
 - **Not ported, by decision: `tickSplits`** (lotsplit.ts). It finishes lot splits filed in old saves
   only (new ones are no longer filed) and rewrites the parcel table itself, which the Rust holds
   read-only (`state::PARCELS`). A ported month should run it in TypeScript before the month crosses,

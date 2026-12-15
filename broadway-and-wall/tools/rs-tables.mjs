@@ -496,6 +496,8 @@ const TABLES = [
   ["FILE_COST", E.FILE_COST],
   // actions.ts: the 1031's window (openExchange)
   ["EXCHANGE_WINDOW_M", E.EXCHANGE_WINDOW_M],
+  // firmDeals.ts: the longest a firm chases one deal (chaseHorizon)
+  ["CHASE_M", E.CHASE_M],
 ];
 for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
 

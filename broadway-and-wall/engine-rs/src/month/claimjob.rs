@@ -237,6 +237,8 @@ pub fn plan_of_json(v: &serde_json::Value) -> Plan {
         hurdle_ratio: n("hurdleRatio"), spec: n("spec"), bts_share: n("btsShare"),
         // a product scheme is not read by claimJob (the replay's schemes carry none)
         product: None,
+        // nor the build's grades (the replay's schemes carry none)
+        grades: None,
         upkeep: {
             let u = |k: &str| match v.get("upkeep").and_then(|x| x.get(k)) { Some(serde_json::Value::Number(x)) => x.as_f64().unwrap(), Some(serde_json::Value::Null) => f64::NAN, _ => 0.0 };
             super::firmplans::Upkeep { lease_share: u("leaseShare"), load: u("load"), loc_g: u("locG") }

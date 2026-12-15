@@ -11,7 +11,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Econ, Exit, GameState, Listing } from "./types";
 import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe, coShareOn, mleg } from "./types";
 import { initEcon, initStreams, newsChance, tickEcon, stockFromParcels, RENT_BASE, restampOpeningHistory } from "./market";
-import { leaveDeedCond, GRADE_KEYS, specOfGrades, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue, disclosureFor, landPsfNow, seedLandPrices, landMarketCopy } from "./value";
+import { leaveDeedCond, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue, disclosureFor, landPsfNow, seedLandPrices, landMarketCopy } from "./value";
 import { engineSwitch } from "./engineSwitch";
 import { recordComp, tickLandComps } from "./comps";
 import { tickPlanning } from "./zoning";
@@ -36,7 +36,7 @@ import { tickHolders, holderOf, registerMix, HOLDER_IDS_V } from "./owners";
 import { migrateHolderIds } from "./holderIds";
 import { holderFloor, defaultFloor, lenderReserve, holderView, revealHolding } from "./holderFloor";
 import { reoAsk, initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
-import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickAutoReplace, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline, syncFiledPlans } from "./dev";
+import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickAutoReplace, finishRenovation, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline, syncFiledPlans } from "./dev";
 import { devTeamCostMonthly, playerDevManagers } from "./devTeam";
 import { rebalanceSales } from "./holderAlloc";
 import { tickHolderLives, eventReviews } from "./holderEvents";
@@ -1089,6 +1089,392 @@ async function priceTownOnHelpers(s: GameState, parcels: ParcelTable, bbls: stri
 /** Shards the helpers have answered in this thread (display and checks only: state/simWorker.ts reports it). */
 export const helperShards = { answered: 0 };
 
+// The 1031 clock: at the close of the window, whatever gain the replacement
+// bought did not cover is boot, and its share of the deferred tax is due —
+// all of it when nothing was bought (actions.ts applyExchangeReplacement).
+export function closeExchanges(s: GameState): void {
+  for (const ex of (s.exchanges ?? []).filter((e) => s.month > e.deadlineM)) {
+    const recognised = Math.max(0, ex.rolledGain - (ex.rolled ?? 0));
+    const tax = exchangeTaxAtRisk(ex);
+    if (tax > 0) {
+      s.cash -= tax;
+      s.taxesPaid = (s.taxesPaid ?? 0) + tax;
+      logBooks(s, "taxes", tax);
+    }
+    const sale = ex.what ? ` (${ex.what})` : "";
+    s.news.unshift({
+      q: s.month, kind: "warn",
+      text: (ex.replaced ?? 0) > 0
+        ? `1031 window closed${sale} · ${money(ex.replaced ?? 0)} replaced of ${money(ex.minPrice)} · `
+          + `${money(recognised)} of gain recognised as boot · ${money(tax)} tax due.`
+        : `1031 window expired${sale} · nothing bought · ${money(tax)} deferred capital-gains tax now due.`,
+    });
+  }
+  if (s.exchanges?.length) s.exchanges = s.exchanges.filter((e) => s.month <= e.deadlineM);
+}
+
+/** The firm's own month: its overhead, the mid-year notice of a plan unfunded, and what its cash costs or earns. */
+export function chargeFirmMonth(s: GameState, parcels: ParcelTable): void {
+  // --- the firm's own overhead ----------------------------------------------
+  // Every cost in this game so far has been charged to a building. Real
+  // operators also carry themselves: asset management, accounting, audit,
+  // legal, the insurance programme, someone to answer the phone. It is not
+  // billable to a property and it does not scale one-for-one with the
+  // portfolio — the tenth building is cheaper to run than the first — but it
+  // never goes away, and it is why an owner of two hundred assets does not
+  // simply earn a hundred times the owner of two.
+  //
+  // Without it a century of accumulation was a free escalator; the sub-linear
+  // exponent is what keeps scale worth having while still costing something.
+  {
+    // Charged against what you are RESPONSIBLE for, not how many doors you
+    // have: a firm running fifty million needs one analyst, a firm running
+    // five billion needs a department, and the second is cheaper per dollar.
+    // A per-asset charge looked reasonable and was not — it billed a small
+    // operator more overhead than their building earned in NOI.
+    // AND IT IS CHARGED WHETHER OR NOT YOU OWN ANYTHING. This was gated on
+    // holding something, so a firm that sold its book and sat on the cash paid
+    // no overhead at all and compounded at the deposit rate for as long as it
+    // liked — measured at $6M to $9.9M over fifty years with nothing deducted.
+    // The fixed base is small and it never goes away, which is the point: an
+    // office with no buildings in it is a cost, not a strategy.
+    {
+      // Last month's GAV (stamped at the portfolioMark below). Re-appraising
+      // the book here AND again for net worth was two full walks per tick —
+      // twelve redundant appraisals on every Year click. Month-one / old saves
+      // with no stamp fall back to a single mark.
+      // A SPECTATOR HAS NO OFFICE (2026-10-10). Nobody is at the desk in a
+      // spectator run, and the firm it opened with is a placeholder; charging
+      // it overhead for a century put every year-100 screen at "insolvent",
+      // twenty-odd million in the red, for a firm nobody ran.
+      const ga = s.spectator ? 0 : firmOverheadMonthly(s, parcels);
+      s.cash -= ga;
+      if (ga) logBooks(s, "ga", ga);
+    }
+  }
+
+  // THE PLAN THAT IS NOT BEING FUNDED. The capital plan stops on its own when
+  // the money is short, which is correct and is also the least visible thing in
+  // the game: buildings quietly start sliding and nothing says why. Once a year,
+  // and only when it is really happening.
+  if (s.month % 12 === 6) {
+    const cut = Object.values(s.holdings).filter((h) => h.planCutM !== undefined && s.month - h.planCutM <= 12).length;
+    if (cut > 0) {
+      s.news.unshift({
+        q: s.month, kind: "warn",
+        text: `Capital plan unfunded on ${cut} building${cut > 1 ? "s" : ""} this year. Deferred maintenance: those buildings age faster.`,
+      });
+    }
+  }
+
+  // Idle balances sit in a bank account and earn what a bank account earns.
+  //
+  // THE SWEEP RATE READS THE POLICY RATE — see sweepApy in types.ts. The flat
+  // one per cent it replaces was a balance decision wearing a monetary label
+  // (CLAUDE.md fake #4): deposits that ignore the rate the whole engine prices
+  // debt off. Booked to its own line rather than into NOI, because bank
+  // interest is not property income — and it joins January's taxable base
+  // below, because money-fund interest is ordinary income in life too.
+  // THE OPERATING ACCOUNT EARNS THE DEPOSIT RATE, the swept balance the bill
+  // rate less the money fund's fee (cashInterestMonthly in lenders.ts, the one
+  // rule every competitor's idle cash also earns by) — and only the first is
+  // the bank's risk.
+  // AN OVERDRAWN BALANCE IS BORROWED MONEY (2026-10-14). Negative cash paid
+  // nothing, so a firm could run underwater for months on what was in effect
+  // a free unsecured loan from its creditors. Whoever is carrying that hole
+  // charges for it, at the price of unsecured paper — the short index plus
+  // six points, about where a business overdraft sits over prime.
+  if (s.cash < 0 && !s.setup?.sandbox) {
+    const od = Math.round(-s.cash * ((s.econ.shortIndex ?? s.econ.indexRate) + 6) / 100 / 12);
+    if (od > 0) { s.cash -= od; logBooks(s, "debtSvc", od); }
+  }
+  if (s.cash > 0) {
+    const interest = Math.round(cashInterestMonthly(s, s.cash));
+    if (interest > 0) {
+      s.cash += interest; logBooks(s, "interest", interest);
+      s.depositInterestYr = (s.depositInterestYr ?? 0) + interest;
+    }
+  }
+}
+
+/** Stale off-market asks lapse, on time and on price. */
+export function expireApproaches(s: GameState, parcels: ParcelTable): void {
+  // EXPIRE STALE OFF-MARKET ASKS — on time, and on price.
+  //
+  // A number holds for six months and the record for twelve. What it does not
+  // do is survive the ground underneath it being repriced: an owner who quoted
+  // you a figure and then watched their district get upzoned reads the news
+  // like everybody else, and the old number is gone. Without this the quote was
+  // a free option on a rezoning, and the ask could drift to a fraction of the
+  // appraisal beside it — which is exactly what it looked like from the panel.
+  for (const [bbl, a] of Object.entries(s.approaches)) {
+    if (s.month > a.q + APPROACH_LIFE_M) { delete s.approaches[bbl]; continue; }
+    // A NUMBER THAT HAS LAPSED IS NOT A CONVERSATION. Once the window on an
+    // ask or an open bid request closes (approachLive) nothing in the engine
+    // will close on it: buyOffMarket and counterOffMarket answer "That price
+    // has expired", and approachOwner refused a fresh call because a record
+    // was still there. The owner's number is gone; so is the record, and the
+    // phone works again. Only a refusal keeps a memory past its window, and it
+    // keeps it on its own clock (coldUntilM).
+    if (!a.refused && !approachLive(a, s.month)) { delete s.approaches[bbl]; continue; }
+    if (a.refused || !a.ask) continue;
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec) continue;
+    // STRUCK ON WHAT THE DEED CONVEYS, like everything else that guards an
+    // ask. This read `assetValue` — the class model — while the invariant and
+    // the listing floor both read `conveyedValue`, the roll the deed actually
+    // hands over. A building whose roll came in far ABOVE its model slipped
+    // the withdraw test on the model's low number and then sat as a stale
+    // quote at half its real appraisal: the same quantity with two different
+    // answers, which is fake number three. One quantity now, everywhere.
+    const v = conveyedValue(s, rec, bbl);
+    if (v > 0 && a.ask < v * 0.85) {
+      delete s.approaches[bbl];
+      s.news.unshift({
+        q: s.month, kind: "warn",
+        text: `${rec.address}: owner withdrew their asking price (market moved).`,
+      });
+    }
+  }
+}
+
+/** January: the desks' loan scale, the assessor's roll on the firm's deeds, and last year's income tax. */
+export function yearEndTax(s: GameState, parcels: ParcelTable): void {
+  // ...and the desks re-read what a building in this town is worth
+  s.loanScale = cityLoanScale(s, parcels);
+  let taxable = 0;
+  // THE VEHICLE'S INCOME IS NOT THE SPONSOR'S — AND NOT THE VEHICLE'S TO
+  // PAY TAX ON. A real estate fund is a partnership: it files a return and
+  // pays nothing, and each partner is taxed on its allocated share. A fund
+  // deed's NOI, interest and depreciation are struck on their own line and
+  // the sponsor carries its co-invest share of the result into its own
+  // return (a loss nets against its other income, as a K-1 loss does). The
+  // LPs' shares are taxed on the LPs' returns, off this book. The promote is
+  // taxed when it is paid (fund.ts applyDistribute).
+  const liveFund = s.fund && !s.fund.settled ? s.fund : undefined;
+  let fundTaxable = 0;
+  let firmDepr = 0;
+  for (const h of Object.values(s.holdings)) {
+    const rec = resolveRec(parcels, s, h.bbl);
+    if (!rec) continue;
+    // THE TOWN REVALUES ON A CYCLE, NOT EVERY JANUARY (value.ts
+    // REVAL_YEARS, CGS §12-62(b)). Between revaluations the roll value
+    // stands where the last one left it: in a rising market the bill trails
+    // the price, in a falling one it sits on a value that no longer exists
+    // until the next revaluation — or until the owner files and wins
+    // (tax.ts). A revaluation re-marks to the appraisal in BOTH directions:
+    // Connecticut lets a town phase in increases but not decreases (CGS
+    // §12-62c), and no phase-in is modelled. This used to close 32% of the
+    // gap up and 9% down every January — a ratchet with no statute behind
+    // either number. The city's own grand list follows the same schedule
+    // (citygov.ts), as does every other deed in town.
+    // ...AND THE COUNTY'S VALUE IS ITS OWN (owner, 2026-12-02: "the county
+    // should appraise things differently for property tax purposes"). An
+    // assessor values by mass appraisal: the market rent, vacancy and
+    // expenses typical of the building's class, location and condition,
+    // capitalised — not the owner's own leases, their terms and their
+    // reversion, which is the lender's and the buyer's appraisal
+    // (ownedHoldingValue). The street's buildings were already assessed so
+    // (value.ts annualAppraisals, the assessment roll); the player's were
+    // taxed on their appraisal [S: IAAO Standard on Mass Appraisal of Real
+    // Property 2017, the income approach on market (economic) rent]. A
+    // leased fee keeps its appraisal: the county assesses the fee.
+    const v = h.groundLeased ? ownedHoldingValue(s, parcels, h) : assessedValue(s, rec, h.condition, h.condIdx);
+    h.assessed = isRevaluation(s.month) ? Math.round(v) : (h.assessed ?? h.costBasis);
+    // taxable income: NOI less interest less straight-line depreciation on
+    // the improvement half of the basis.
+    // Taxable income includes the ground coupon on a leased fee — same deed
+    // NOI the header and the debt page use. Vacant freehold dirt still has
+    // no taxable NOI here (carry is not income).
+    const noi = ownedHoldingNoiYr(s, parcels, h);
+    // The junior coupon is interest too — mezz is deductible like the senior.
+    const interest = (h.loan ? (h.loan.balance * h.loan.ratePct) / 100 : 0)
+      + (h.mezz && h.mezz.balance > 0 ? (h.mezz.balance * h.mezz.ratePct) / 100 : 0);
+    // Straight-line over the statutory life, on the IMPROVEMENTS only —
+    // land is never depreciable. Residential rental property runs 27.5
+    // years and everything else 39, which is why an apartment building
+    // shelters materially more income than an office block of the same
+    // price, and why the recapture bill on the way out is larger too.
+    //
+    // The improvement share is ALLOCATED, not assumed — see depreciableBasis
+    // in tax.ts. It was a flat 80% of basis on every deed, which over-
+    // sheltered a downtown tower standing on half its own price and under-
+    // sheltered a shed on cheap ground. `v` is reused as the denominator so
+    // the split reads the same mark the assessment two lines above does.
+    const improvements = depreciableBasis(rec, s.econ, h.costBasis, v);
+    const life = deprLifeYrs(rec.class);
+    const deprCapacity = improvements - (h.deprTaken ?? 0);
+    const depr = Math.max(0, Math.min(improvements / life, deprCapacity));
+    h.deprTaken = (h.deprTaken ?? 0) + depr;
+    h.deprYr = Math.round(depr);
+    const inFund = purseOf(s, h) === "fund";
+    if (!inFund) firmDepr += depr;
+    // A partnership passes its income through: on a JV deed the owner is
+    // taxed on their share (depreciation already runs on their basis alone).
+    if (inFund) { fundTaxable += noi - interest - depr; continue; }
+    // A DEED THE FUND CO-OWNS passes its income through both ways: the
+    // vehicle's share to the fund's partners (the sponsor's co-invest share
+    // of it below), the rest straight to the sponsor.
+    const co = coShareOn(s, h);
+    if (co > 0) {
+      fundTaxable += (noi - interest - depr) * co;
+      taxable += (noi - interest - depr) * (1 - co);
+      continue;
+    }
+    // A syndicated deed's basis is the whole deal's, so its depreciation
+    // passes through at the sponsor's share like the income does.
+    if (s.syndications?.[h.bbl]) { taxable += (noi - interest - depr) * taxShare(s, h); continue; }
+    taxable += (noi - interest) * (1 - partnerShare(s, h)) - depr; // losses net against gains across the portfolio
+  }
+  if (liveFund) taxable += fundTaxable * gpCapitalShare(liveFund);
+  // THE FIRM'S OWN COSTS ARE DEDUCTIBLE. Overhead (last year's G&A), the
+  // pooled facility's interest (its deeds carry no loan of their own) and
+  // the revolver's were never taken off, so a firm running a facility, a
+  // line or an office was taxed on income it had spent.
+  {
+    const lastYr = s.month / 12 - 1;
+    const ga = (s.books ?? []).find((b) => b.yr === lastYr)?.ga ?? 0;
+    const facInt = s.facility && s.facility.balance > 0 ? (s.facility.balance * s.facility.ratePct) / 100 : 0;
+    const locInt = (s.loc?.balance ?? 0) > 0 ? ((s.loc!.balance) * locRate(s)) / 100 : 0;
+    taxable -= ga + facInt + locInt;
+  }
+  // Carried interest received this year — the sponsor's own income.
+  taxable += s.promoteIncomeYr ?? 0;
+  s.promoteIncomeYr = 0;
+  // Fees from the sponsor's own syndicates — earned income (syndicate.ts).
+  taxable += s.feeIncomeYr ?? 0;
+  s.feeIncomeYr = 0;
+  // Deposit interest is ordinary income — the money fund sends a 1099. It
+  // was invisible to the taxman when the deposit paid a flat 1%; now that
+  // the sweep reads the policy rate, the after-tax yield is the honest one:
+  // T-bills at 8% net 6% while a building's paper losses shelter its cash.
+  taxable += s.depositInterestYr ?? 0;
+  s.depositInterestYr = 0;
+  // THE LOSS CARRIES. Netting happens in settleIncomeTax so the cheque, the
+  // news line and the Books page are one answer — see tax.ts for the 80%
+  // §172(a) cap and why there is no expiry.
+  closePnlDepreciation(s, s.month / 12 - 1, firmDepr);
+  const yr = settleIncomeTax(taxable, s.taxLossCarry ?? 0);
+  const priorCarry = Math.max(0, s.taxLossCarry ?? 0);
+  s.taxLossCarry = yr.carry;
+  const M = (n: number) => n >= 1e6 ? `${money(n)}` : `$${Math.round(n / 1000)}K`;
+  if (yr.tax > 1000) {
+    s.cash -= yr.tax;
+    s.taxesPaid = (s.taxesPaid ?? 0) + yr.tax;
+    logBooks(s, "taxes", yr.tax);
+    // A shelter the player cannot see is a shelter they will not plan
+    // around, so the line says what the carry did and what is left of it.
+    const shel = yr.sheltered > 1000
+      ? ` ${M(yr.sheltered)} of carried-forward loss went against it`
+        + (yr.carry > 1000 ? `, ${M(yr.carry)} still banked.` : `, and the bank is now empty.`)
+      : yr.carry > 1000
+        ? ` ${M(yr.carry)} of loss stays banked — a carryforward reaches only 80% of a year's income.`
+        : "";
+    s.news.unshift({
+      q: s.month, kind: "info",
+      text: `Tax season: ${M(yr.tax)} due on last year's income (after interest, overhead and depreciation).${shel}`,
+    });
+  } else if (yr.carry > priorCarry + 100_000) {
+    // A sheltered year used to pass in silence, which is how a player learns
+    // nothing from the best tax outcome the business offers.
+    s.news.unshift({
+      q: s.month, kind: "info",
+      text: `Tax season: no income tax due — depreciation and interest produced a taxable loss. `
+        + `${M(yr.carry - priorCarry)} banked against future income; ${M(yr.carry)} carried forward in all.`,
+    });
+  }
+}
+
+/** The month's mark: GAV for next month's overhead, the net worth on the record (portfolioMark). */
+export function markMonth(s: GameState, parcels: ParcelTable): number {
+  const { nw, gav } = portfolioMark(s, parcels);
+  s.prevGav = Math.round(gav);
+  s.nwHistory.push(Math.round(nw));
+  return nw;
+}
+
+/** How long since anybody was at the door, and the century passed. */
+export function quietDeskAndCentury(s: GameState): void {
+  // THE QUIET DESK — how long since anybody was at the door.
+  //
+  // Measured over six fifty-year runs of competent play: 69.8% of months had
+  // NOTHING new arrive, the first decade ran at 87%, and the longest silence
+  // was 41 consecutive months. The cause is structural and it is one sentence:
+  // every inbound channel in this engine is gated on the SIZE of your book.
+  // LOIs need vacancy you own, offers need buildings you own, balloons need
+  // loans you took. A player with two buildings gets two buildings' worth of
+  // post, forever, and the front of the game is a solitaire played against a
+  // listings tape that never talks back.
+  //
+  // So one channel gets gated on the opposite — see tickBrokerCalls. This is
+  // what it reads. It counts a letter, an offer, a bid list, an off-market
+  // call and a live negotiation, and nothing else: a covenant breach is a
+  // condition of your own balance sheet, not a person with a file waiting for
+  // an answer, and a broker deciding whose afternoon is free does not consult
+  // your loan documents.
+  {
+    // A LETTER GOES STALE. The tour puts one to three letters on the desk at
+    // once and they sit there until they expire, so counting every standing
+    // letter made the desk read as busy for the whole time a single unanswered
+    // choice was open — and the floor below, which exists precisely to break a
+    // drought, switched itself off for the duration. Somebody at the door is
+    // somebody who arrived recently. After that they are furniture.
+    const atDoor = s.lois.filter((l) => s.month - (l.arrivedM ?? s.month) <= 1).length
+      + Object.values(s.holdings).filter((h) => h.sale?.offer || h.sale?.bids?.length).length
+      + Object.values(s.approaches).filter((a) => a.inbound && !a.refused && a.ask).length
+      + Object.keys(s.talks ?? {}).length;
+    s.quietMs = atDoor ? 0 : (s.quietMs ?? 0) + 1;
+  }
+
+  // The century is a marker you pass, not the end of the game. It used to set
+  // gameOver and stop the run cold.
+  if (!s.milestones.century && s.month >= CENTURY_MONTHS) {
+    s.milestones.century = s.month;
+    const built = Math.round((100 * (s.builtAtStart + Object.keys(s.built).length)) / Math.max(1, s.totalLots));
+    // WHAT IT WAS WHEN YOU GOT HERE, read off the town rather than asserted.
+    // This said "two-fifths empty lots" as a fixed phrase, which was true of
+    // one preset on a ladder that now runs from 69% empty to 14%. Same fault as
+    // the opening news item, one line apart in the same file.
+    const empty0 = Math.round(100 * (1 - s.builtAtStart / Math.max(1, s.totalLots)));
+    s.news.unshift({
+      q: s.month, kind: "event",
+      text: `◆ 100 years. Vacant lots then: ${empty0}%; built today: ${built}%; your buildings: ${Object.keys(s.holdings).length}.`,
+    });
+  }
+}
+
+/** The month's news trimmed, and deeds that left the book take what was tied to them: a leased fee, an assembled site's lots, a workout file, the deed's ledger. */
+export function closeDeedsMonth(s: GameState): void {
+  if (s.news.length > 120) s.news.length = 120;
+
+  // A deed that left the book takes its leased fee with it — the lease
+  // continues off-book, it does not evaporate. A creditor can seize land out
+  // from under a lease at any point in the month; the ledger agrees by month-end.
+  for (const bbl of Object.keys(s.groundLeases ?? {})) {
+    if (!s.holdings[bbl]) transferGroundLeaseOffBook(s, bbl);
+  }
+  // AN ASSEMBLED SITE STAYS ONE SITE WHOEVER OWNS IT. A player's site keeps
+  // its lots as deeds (actions.ts assembleLots); a firm's or the street's has
+  // absorbed them. A site goes as a whole, by any door — a sale, a seizure, a
+  // receiver: a lot of yours left behind under a site you no longer hold
+  // leaves your book with it, deposits and all. The lots never fall back out:
+  // a building, if one stands, stands across all of them.
+  for (const [child, parent] of Object.entries(s.merged ?? {})) {
+    if (s.holdings[parent] || !s.holdings[child]) continue;
+    moveDeposit(s, s.holdings[child], -depositsOn(s.holdings[child]));
+    delete s.holdings[child];
+  }
+  // The same for a workout file. A deed that left the book by any route takes
+  // its default with it — a file on a building you no longer own would
+  // otherwise sit there and eventually foreclose on somebody else's property.
+  for (const bbl of Object.keys(s.workouts ?? {})) {
+    if (!s.holdings[bbl]?.loan && !(s.holdings[bbl]?.mezz?.balance)) delete s.workouts![bbl];
+  }
+  // ...and its equity ledger. An exit closes its own; this catches the routes
+  // that take a deed with no exit record (a receiver selling a crossed pool).
+  sweepDeedLedgers(s);
+}
+
 /**
  * EACH MONTH STEP THAT HAS A RUST PORT, NAMED (RUST_PORT_PLAN.md phase 3). In
  * the game the hook is off and the step runs as written. test/rs-shadow.mjs
@@ -1253,7 +1639,7 @@ function* tickMonthSteps(
     }
   }
   viaRs("tickPrograms", s, () => tickPrograms(s, parcels));
-  tickAutoReplace(s, parcels);
+  viaRs("tickAutoReplace", s, () => tickAutoReplace(s, parcels));
   viaRs("tickLeasing", s, () => tickLeasing(s, parcels));
   viaRs("tickGroundLeases", s, () => tickGroundLeases(s, parcels));
   viaRs("tickLeaseholds", s, () => tickLeaseholds(s, parcels));
@@ -1267,67 +1653,17 @@ function* tickMonthSteps(
   tickBrokerSurvey(s, parcels);     // every class, each quarter: the brokers' indications
   tickLandSurvey(s, parcels);       // ...and so does dirt
   tickPortfolios(s, parcels);        // and the package market, where books trade whole
-  tickTakePrivateApproach(s, parcels); // and a board that wants out rings the buyers who could close
-  tickTalks(s, parcels);             // a negotiation left open goes stale
+  viaRs("tickTakePrivateApproach", s, () => tickTakePrivateApproach(s, parcels)); // and a board that wants out rings the buyers who could close
+  viaRs("tickTalks", s, () => tickTalks(s, parcels)); // a negotiation left open goes stale
 
-  // The 1031 clock: at the close of the window, whatever gain the replacement
-  // bought did not cover is boot, and its share of the deferred tax is due —
-  // all of it when nothing was bought (actions.ts applyExchangeReplacement).
-  for (const ex of (s.exchanges ?? []).filter((e) => s.month > e.deadlineM)) {
-    const recognised = Math.max(0, ex.rolledGain - (ex.rolled ?? 0));
-    const tax = exchangeTaxAtRisk(ex);
-    if (tax > 0) {
-      s.cash -= tax;
-      s.taxesPaid = (s.taxesPaid ?? 0) + tax;
-      logBooks(s, "taxes", tax);
-    }
-    const sale = ex.what ? ` (${ex.what})` : "";
-    s.news.unshift({
-      q: s.month, kind: "warn",
-      text: (ex.replaced ?? 0) > 0
-        ? `1031 window closed${sale} · ${money(ex.replaced ?? 0)} replaced of ${money(ex.minPrice)} · `
-          + `${money(recognised)} of gain recognised as boot · ${money(tax)} tax due.`
-        : `1031 window expired${sale} · nothing bought · ${money(tax)} deferred capital-gains tax now due.`,
-    });
-  }
-  if (s.exchanges?.length) s.exchanges = s.exchanges.filter((e) => s.month <= e.deadlineM);
+  viaRs("closeExchanges", s, () => closeExchanges(s));
 
   // holdings: collect NOI, run the debt stack, finish renovations
   let monthCF = 0;
   for (const h of Object.values(s.holdings)) {
     const rec = resolveRec(parcels, s, h.bbl);
     if (!rec) continue;
-    if (h.renovatingUntilM !== undefined && s.month >= h.renovatingUntilM) {
-      // Grade is a READING of condIdx. Writing the label alone lasted one
-      // month: tickLeasing recomputes h.condition = condGrade(h.condIdx) from
-      // the index nobody lifted, so a $210/sf gut bought one month of "good".
-      // One code path owns grade — lift the index to the building's ceiling.
-      //
-      // A gut moves the BONES toward (not to) modern. condCeiling reads
-      // yearBuilt and buildSpec only: floor-to-floor height and the core stay
-      // what they are (yearBuilt is left alone — a 1928 building never becomes
-      // a 2015 one), but a full re-clad and re-plant does lift the
-      // specification. The 0.4 step toward 0.75 is that lift. QUALITY_BALANCE_PLAN.md §1.
-      // The lifted spec is saved state (s.specOf, read by resolveRec), not a
-      // write to the static parcel table, which a reload rebuilds without it.
-      const spec0 = rec.buildSpec ?? 0.5;
-      const lift = (x: number) => x < 0.75 ? x + 0.4 * (0.75 - x) : x;
-      const spec = lift(spec0);
-      // built part by part (phase 5): every grade takes the same step
-      const g0 = s.gradesOf?.[h.bbl];
-      const grades = g0 ? { bones: lift(g0.bones), roof: lift(g0.roof), facade: lift(g0.facade), mech: lift(g0.mech), lobby: lift(g0.lobby) } : undefined;
-      if (grades) for (const k of GRADE_KEYS) grades[k] = +grades[k].toFixed(4);
-      if (grades) s.gradesOf![h.bbl] = grades;
-      else if (spec !== spec0) (s.specOf ??= {})[h.bbl] = +spec.toFixed(4);
-      const ceilingRec = { yearBuilt: rec.yearBuilt, buildSpec: grades ? specOfGrades(grades) : spec, ...(grades ? { grades } : {}) };
-      h.condIdx = condCeiling(ceilingRec, s.month);
-      // a gut replaces all four parts (Holding.parts)
-      h.parts = { roof: h.condIdx, facade: h.condIdx, mech: h.condIdx, lobby: h.condIdx };
-      h.condition = condGrade(h.condIdx);
-      h.lastCapM = s.month;
-      delete h.renovatingUntilM;
-      s.news.unshift({ q: s.month, kind: "deal", text: `Renovation complete · ${rec.address}. Space back on the market at the new rent.` });
-    }
+    if (h.renovatingUntilM !== undefined && s.month >= h.renovatingUntilM) finishRenovation(s, h, rec);
     // Deed NOI — building roll OR the absolutely-net ground coupon. holdingNOIYr
     // is correctly zero on a leased fee (opex sits with the lessee); cash still
     // arrives as ground rent and every CF / DSCR figure has to see it.
@@ -1450,271 +1786,12 @@ function* tickMonthSteps(
   }
   tickWorkouts(s, parcels);
 
-  // --- the firm's own overhead ----------------------------------------------
-  // Every cost in this game so far has been charged to a building. Real
-  // operators also carry themselves: asset management, accounting, audit,
-  // legal, the insurance programme, someone to answer the phone. It is not
-  // billable to a property and it does not scale one-for-one with the
-  // portfolio — the tenth building is cheaper to run than the first — but it
-  // never goes away, and it is why an owner of two hundred assets does not
-  // simply earn a hundred times the owner of two.
-  //
-  // Without it a century of accumulation was a free escalator; the sub-linear
-  // exponent is what keeps scale worth having while still costing something.
-  {
-    // Charged against what you are RESPONSIBLE for, not how many doors you
-    // have: a firm running fifty million needs one analyst, a firm running
-    // five billion needs a department, and the second is cheaper per dollar.
-    // A per-asset charge looked reasonable and was not — it billed a small
-    // operator more overhead than their building earned in NOI.
-    // AND IT IS CHARGED WHETHER OR NOT YOU OWN ANYTHING. This was gated on
-    // holding something, so a firm that sold its book and sat on the cash paid
-    // no overhead at all and compounded at the deposit rate for as long as it
-    // liked — measured at $6M to $9.9M over fifty years with nothing deducted.
-    // The fixed base is small and it never goes away, which is the point: an
-    // office with no buildings in it is a cost, not a strategy.
-    {
-      // Last month's GAV (stamped at the portfolioMark below). Re-appraising
-      // the book here AND again for net worth was two full walks per tick —
-      // twelve redundant appraisals on every Year click. Month-one / old saves
-      // with no stamp fall back to a single mark.
-      // A SPECTATOR HAS NO OFFICE (2026-10-10). Nobody is at the desk in a
-      // spectator run, and the firm it opened with is a placeholder; charging
-      // it overhead for a century put every year-100 screen at "insolvent",
-      // twenty-odd million in the red, for a firm nobody ran.
-      const ga = s.spectator ? 0 : firmOverheadMonthly(s, parcels);
-      s.cash -= ga;
-      if (ga) logBooks(s, "ga", ga);
-    }
-  }
+  viaRs("chargeFirmMonth", s, () => chargeFirmMonth(s, parcels));
 
-  // THE PLAN THAT IS NOT BEING FUNDED. The capital plan stops on its own when
-  // the money is short, which is correct and is also the least visible thing in
-  // the game: buildings quietly start sliding and nothing says why. Once a year,
-  // and only when it is really happening.
-  if (s.month % 12 === 6) {
-    const cut = Object.values(s.holdings).filter((h) => h.planCutM !== undefined && s.month - h.planCutM <= 12).length;
-    if (cut > 0) {
-      s.news.unshift({
-        q: s.month, kind: "warn",
-        text: `Capital plan unfunded on ${cut} building${cut > 1 ? "s" : ""} this year. Deferred maintenance: those buildings age faster.`,
-      });
-    }
-  }
-
-  // Idle balances sit in a bank account and earn what a bank account earns.
-  //
-  // THE SWEEP RATE READS THE POLICY RATE — see sweepApy in types.ts. The flat
-  // one per cent it replaces was a balance decision wearing a monetary label
-  // (CLAUDE.md fake #4): deposits that ignore the rate the whole engine prices
-  // debt off. Booked to its own line rather than into NOI, because bank
-  // interest is not property income — and it joins January's taxable base
-  // below, because money-fund interest is ordinary income in life too.
-  // THE OPERATING ACCOUNT EARNS THE DEPOSIT RATE, the swept balance the bill
-  // rate less the money fund's fee (cashInterestMonthly in lenders.ts, the one
-  // rule every competitor's idle cash also earns by) — and only the first is
-  // the bank's risk.
-  // AN OVERDRAWN BALANCE IS BORROWED MONEY (2026-10-14). Negative cash paid
-  // nothing, so a firm could run underwater for months on what was in effect
-  // a free unsecured loan from its creditors. Whoever is carrying that hole
-  // charges for it, at the price of unsecured paper — the short index plus
-  // six points, about where a business overdraft sits over prime.
-  if (s.cash < 0 && !s.setup?.sandbox) {
-    const od = Math.round(-s.cash * ((s.econ.shortIndex ?? s.econ.indexRate) + 6) / 100 / 12);
-    if (od > 0) { s.cash -= od; logBooks(s, "debtSvc", od); }
-  }
-  if (s.cash > 0) {
-    const interest = Math.round(cashInterestMonthly(s, s.cash));
-    if (interest > 0) {
-      s.cash += interest; logBooks(s, "interest", interest);
-      s.depositInterestYr = (s.depositInterestYr ?? 0) + interest;
-    }
-  }
-
-  // EXPIRE STALE OFF-MARKET ASKS — on time, and on price.
-  //
-  // A number holds for six months and the record for twelve. What it does not
-  // do is survive the ground underneath it being repriced: an owner who quoted
-  // you a figure and then watched their district get upzoned reads the news
-  // like everybody else, and the old number is gone. Without this the quote was
-  // a free option on a rezoning, and the ask could drift to a fraction of the
-  // appraisal beside it — which is exactly what it looked like from the panel.
-  for (const [bbl, a] of Object.entries(s.approaches)) {
-    if (s.month > a.q + APPROACH_LIFE_M) { delete s.approaches[bbl]; continue; }
-    // A NUMBER THAT HAS LAPSED IS NOT A CONVERSATION. Once the window on an
-    // ask or an open bid request closes (approachLive) nothing in the engine
-    // will close on it: buyOffMarket and counterOffMarket answer "That price
-    // has expired", and approachOwner refused a fresh call because a record
-    // was still there. The owner's number is gone; so is the record, and the
-    // phone works again. Only a refusal keeps a memory past its window, and it
-    // keeps it on its own clock (coldUntilM).
-    if (!a.refused && !approachLive(a, s.month)) { delete s.approaches[bbl]; continue; }
-    if (a.refused || !a.ask) continue;
-    const rec = resolveRec(parcels, s, bbl);
-    if (!rec) continue;
-    // STRUCK ON WHAT THE DEED CONVEYS, like everything else that guards an
-    // ask. This read `assetValue` — the class model — while the invariant and
-    // the listing floor both read `conveyedValue`, the roll the deed actually
-    // hands over. A building whose roll came in far ABOVE its model slipped
-    // the withdraw test on the model's low number and then sat as a stale
-    // quote at half its real appraisal: the same quantity with two different
-    // answers, which is fake number three. One quantity now, everywhere.
-    const v = conveyedValue(s, rec, bbl);
-    if (v > 0 && a.ask < v * 0.85) {
-      delete s.approaches[bbl];
-      s.news.unshift({
-        q: s.month, kind: "warn",
-        text: `${rec.address}: owner withdrew their asking price (market moved).`,
-      });
-    }
-  }
+  viaRs("expireApproaches", s, () => expireApproaches(s, parcels));
 
   // January: the assessor and the taxman make their rounds
-  if (s.month % 12 === 0 && s.month > 0) {
-    // ...and the desks re-read what a building in this town is worth
-    s.loanScale = cityLoanScale(s, parcels);
-    let taxable = 0;
-    // THE VEHICLE'S INCOME IS NOT THE SPONSOR'S — AND NOT THE VEHICLE'S TO
-    // PAY TAX ON. A real estate fund is a partnership: it files a return and
-    // pays nothing, and each partner is taxed on its allocated share. A fund
-    // deed's NOI, interest and depreciation are struck on their own line and
-    // the sponsor carries its co-invest share of the result into its own
-    // return (a loss nets against its other income, as a K-1 loss does). The
-    // LPs' shares are taxed on the LPs' returns, off this book. The promote is
-    // taxed when it is paid (fund.ts applyDistribute).
-    const liveFund = s.fund && !s.fund.settled ? s.fund : undefined;
-    let fundTaxable = 0;
-    let firmDepr = 0;
-    for (const h of Object.values(s.holdings)) {
-      const rec = resolveRec(parcels, s, h.bbl);
-      if (!rec) continue;
-      // THE TOWN REVALUES ON A CYCLE, NOT EVERY JANUARY (value.ts
-      // REVAL_YEARS, CGS §12-62(b)). Between revaluations the roll value
-      // stands where the last one left it: in a rising market the bill trails
-      // the price, in a falling one it sits on a value that no longer exists
-      // until the next revaluation — or until the owner files and wins
-      // (tax.ts). A revaluation re-marks to the appraisal in BOTH directions:
-      // Connecticut lets a town phase in increases but not decreases (CGS
-      // §12-62c), and no phase-in is modelled. This used to close 32% of the
-      // gap up and 9% down every January — a ratchet with no statute behind
-      // either number. The city's own grand list follows the same schedule
-      // (citygov.ts), as does every other deed in town.
-      // ...AND THE COUNTY'S VALUE IS ITS OWN (owner, 2026-12-02: "the county
-      // should appraise things differently for property tax purposes"). An
-      // assessor values by mass appraisal: the market rent, vacancy and
-      // expenses typical of the building's class, location and condition,
-      // capitalised — not the owner's own leases, their terms and their
-      // reversion, which is the lender's and the buyer's appraisal
-      // (ownedHoldingValue). The street's buildings were already assessed so
-      // (value.ts annualAppraisals, the assessment roll); the player's were
-      // taxed on their appraisal [S: IAAO Standard on Mass Appraisal of Real
-      // Property 2017, the income approach on market (economic) rent]. A
-      // leased fee keeps its appraisal: the county assesses the fee.
-      const v = h.groundLeased ? ownedHoldingValue(s, parcels, h) : assessedValue(s, rec, h.condition, h.condIdx);
-      h.assessed = isRevaluation(s.month) ? Math.round(v) : (h.assessed ?? h.costBasis);
-      // taxable income: NOI less interest less straight-line depreciation on
-      // the improvement half of the basis.
-      // Taxable income includes the ground coupon on a leased fee — same deed
-      // NOI the header and the debt page use. Vacant freehold dirt still has
-      // no taxable NOI here (carry is not income).
-      const noi = ownedHoldingNoiYr(s, parcels, h);
-      // The junior coupon is interest too — mezz is deductible like the senior.
-      const interest = (h.loan ? (h.loan.balance * h.loan.ratePct) / 100 : 0)
-        + (h.mezz && h.mezz.balance > 0 ? (h.mezz.balance * h.mezz.ratePct) / 100 : 0);
-      // Straight-line over the statutory life, on the IMPROVEMENTS only —
-      // land is never depreciable. Residential rental property runs 27.5
-      // years and everything else 39, which is why an apartment building
-      // shelters materially more income than an office block of the same
-      // price, and why the recapture bill on the way out is larger too.
-      //
-      // The improvement share is ALLOCATED, not assumed — see depreciableBasis
-      // in tax.ts. It was a flat 80% of basis on every deed, which over-
-      // sheltered a downtown tower standing on half its own price and under-
-      // sheltered a shed on cheap ground. `v` is reused as the denominator so
-      // the split reads the same mark the assessment two lines above does.
-      const improvements = depreciableBasis(rec, s.econ, h.costBasis, v);
-      const life = deprLifeYrs(rec.class);
-      const deprCapacity = improvements - (h.deprTaken ?? 0);
-      const depr = Math.max(0, Math.min(improvements / life, deprCapacity));
-      h.deprTaken = (h.deprTaken ?? 0) + depr;
-      h.deprYr = Math.round(depr);
-      const inFund = purseOf(s, h) === "fund";
-      if (!inFund) firmDepr += depr;
-      // A partnership passes its income through: on a JV deed the owner is
-      // taxed on their share (depreciation already runs on their basis alone).
-      if (inFund) { fundTaxable += noi - interest - depr; continue; }
-      // A DEED THE FUND CO-OWNS passes its income through both ways: the
-      // vehicle's share to the fund's partners (the sponsor's co-invest share
-      // of it below), the rest straight to the sponsor.
-      const co = coShareOn(s, h);
-      if (co > 0) {
-        fundTaxable += (noi - interest - depr) * co;
-        taxable += (noi - interest - depr) * (1 - co);
-        continue;
-      }
-      // A syndicated deed's basis is the whole deal's, so its depreciation
-      // passes through at the sponsor's share like the income does.
-      if (s.syndications?.[h.bbl]) { taxable += (noi - interest - depr) * taxShare(s, h); continue; }
-      taxable += (noi - interest) * (1 - partnerShare(s, h)) - depr; // losses net against gains across the portfolio
-    }
-    if (liveFund) taxable += fundTaxable * gpCapitalShare(liveFund);
-    // THE FIRM'S OWN COSTS ARE DEDUCTIBLE. Overhead (last year's G&A), the
-    // pooled facility's interest (its deeds carry no loan of their own) and
-    // the revolver's were never taken off, so a firm running a facility, a
-    // line or an office was taxed on income it had spent.
-    {
-      const lastYr = s.month / 12 - 1;
-      const ga = (s.books ?? []).find((b) => b.yr === lastYr)?.ga ?? 0;
-      const facInt = s.facility && s.facility.balance > 0 ? (s.facility.balance * s.facility.ratePct) / 100 : 0;
-      const locInt = (s.loc?.balance ?? 0) > 0 ? ((s.loc!.balance) * locRate(s)) / 100 : 0;
-      taxable -= ga + facInt + locInt;
-    }
-    // Carried interest received this year — the sponsor's own income.
-    taxable += s.promoteIncomeYr ?? 0;
-    s.promoteIncomeYr = 0;
-    // Fees from the sponsor's own syndicates — earned income (syndicate.ts).
-    taxable += s.feeIncomeYr ?? 0;
-    s.feeIncomeYr = 0;
-    // Deposit interest is ordinary income — the money fund sends a 1099. It
-    // was invisible to the taxman when the deposit paid a flat 1%; now that
-    // the sweep reads the policy rate, the after-tax yield is the honest one:
-    // T-bills at 8% net 6% while a building's paper losses shelter its cash.
-    taxable += s.depositInterestYr ?? 0;
-    s.depositInterestYr = 0;
-    // THE LOSS CARRIES. Netting happens in settleIncomeTax so the cheque, the
-    // news line and the Books page are one answer — see tax.ts for the 80%
-    // §172(a) cap and why there is no expiry.
-    closePnlDepreciation(s, s.month / 12 - 1, firmDepr);
-    const yr = settleIncomeTax(taxable, s.taxLossCarry ?? 0);
-    const priorCarry = Math.max(0, s.taxLossCarry ?? 0);
-    s.taxLossCarry = yr.carry;
-    const M = (n: number) => n >= 1e6 ? `${money(n)}` : `$${Math.round(n / 1000)}K`;
-    if (yr.tax > 1000) {
-      s.cash -= yr.tax;
-      s.taxesPaid = (s.taxesPaid ?? 0) + yr.tax;
-      logBooks(s, "taxes", yr.tax);
-      // A shelter the player cannot see is a shelter they will not plan
-      // around, so the line says what the carry did and what is left of it.
-      const shel = yr.sheltered > 1000
-        ? ` ${M(yr.sheltered)} of carried-forward loss went against it`
-          + (yr.carry > 1000 ? `, ${M(yr.carry)} still banked.` : `, and the bank is now empty.`)
-        : yr.carry > 1000
-          ? ` ${M(yr.carry)} of loss stays banked — a carryforward reaches only 80% of a year's income.`
-          : "";
-      s.news.unshift({
-        q: s.month, kind: "info",
-        text: `Tax season: ${M(yr.tax)} due on last year's income (after interest, overhead and depreciation).${shel}`,
-      });
-    } else if (yr.carry > priorCarry + 100_000) {
-      // A sheltered year used to pass in silence, which is how a player learns
-      // nothing from the best tax outcome the business offers.
-      s.news.unshift({
-        q: s.month, kind: "info",
-        text: `Tax season: no income tax due — depreciation and interest produced a taxable loss. `
-          + `${M(yr.carry - priorCarry)} banked against future income; ${M(yr.carry)} carried forward in all.`,
-      });
-    }
-  }
+  if (s.month % 12 === 0 && s.month > 0) viaRs("yearEndTax", s, () => yearEndTax(s, parcels));
   // Appeal decisions follow the annual roll so a successful challenge is not
   // immediately partly undone by the same January reassessment.
   viaRs("tickTaxAppeals", s, () => tickTaxAppeals(s, parcels));
@@ -2045,101 +2122,30 @@ function* tickMonthSteps(
   // Deal-by-deal raises circle, close or fail (raise.ts) — before the month
   // settles, so a raise that closed today settles with everything else.
   tickRaises(s, parcels);
-  settleSyndications(s, parcels);
+  viaRs("settleSyndications", s, () => settleSyndications(s, parcels));
   // The quarterly investor read (reputation.ts): the record, the street's
   // ranking, and the band the next raise is priced in.
-  if (s.month % 3 === 0) { reviewSyndications(s, parcels); updateReputation(s, recordMarks(s, parcels)); }
+  if (s.month % 3 === 0) {
+    viaRs("reviewSyndications", s, () => reviewSyndications(s, parcels));
+    viaRs("updateReputation", s, () => updateReputation(s, recordMarks(s, parcels)));
+  }
   // the record book — one appraisal for NW history, milestones, and next month's overhead base
-  const { nw, gav } = portfolioMark(s, parcels);
-  s.prevGav = Math.round(gav);
-  s.nwHistory.push(Math.round(nw));
+  const nw = viaRs("markMonth", s, () => markMonth(s, parcels));
   // DECEMBER CLOSE. The live sheet is always "today"; this freezes the same
   // marks at year-end so Books can reopen last December without a second model.
   maybeStampYearEndBalance(s, parcels);
-  stampPnlMonth(s);
+  viaRs("stampPnlMonth", s, () => stampPnlMonth(s));
   checkMilestones(s, nw);
   // ...and where that left you on the street, kept for the year's review.
   stampYearMark(s, parcels, nw);
 
-  // THE QUIET DESK — how long since anybody was at the door.
-  //
-  // Measured over six fifty-year runs of competent play: 69.8% of months had
-  // NOTHING new arrive, the first decade ran at 87%, and the longest silence
-  // was 41 consecutive months. The cause is structural and it is one sentence:
-  // every inbound channel in this engine is gated on the SIZE of your book.
-  // LOIs need vacancy you own, offers need buildings you own, balloons need
-  // loans you took. A player with two buildings gets two buildings' worth of
-  // post, forever, and the front of the game is a solitaire played against a
-  // listings tape that never talks back.
-  //
-  // So one channel gets gated on the opposite — see tickBrokerCalls. This is
-  // what it reads. It counts a letter, an offer, a bid list, an off-market
-  // call and a live negotiation, and nothing else: a covenant breach is a
-  // condition of your own balance sheet, not a person with a file waiting for
-  // an answer, and a broker deciding whose afternoon is free does not consult
-  // your loan documents.
-  {
-    // A LETTER GOES STALE. The tour puts one to three letters on the desk at
-    // once and they sit there until they expire, so counting every standing
-    // letter made the desk read as busy for the whole time a single unanswered
-    // choice was open — and the floor below, which exists precisely to break a
-    // drought, switched itself off for the duration. Somebody at the door is
-    // somebody who arrived recently. After that they are furniture.
-    const atDoor = s.lois.filter((l) => s.month - (l.arrivedM ?? s.month) <= 1).length
-      + Object.values(s.holdings).filter((h) => h.sale?.offer || h.sale?.bids?.length).length
-      + Object.values(s.approaches).filter((a) => a.inbound && !a.refused && a.ask).length
-      + Object.keys(s.talks ?? {}).length;
-    s.quietMs = atDoor ? 0 : (s.quietMs ?? 0) + 1;
-  }
-
-  // The century is a marker you pass, not the end of the game. It used to set
-  // gameOver and stop the run cold.
-  if (!s.milestones.century && s.month >= CENTURY_MONTHS) {
-    s.milestones.century = s.month;
-    const built = Math.round((100 * (s.builtAtStart + Object.keys(s.built).length)) / Math.max(1, s.totalLots));
-    // WHAT IT WAS WHEN YOU GOT HERE, read off the town rather than asserted.
-    // This said "two-fifths empty lots" as a fixed phrase, which was true of
-    // one preset on a ladder that now runs from 69% empty to 14%. Same fault as
-    // the opening news item, one line apart in the same file.
-    const empty0 = Math.round(100 * (1 - s.builtAtStart / Math.max(1, s.totalLots)));
-    s.news.unshift({
-      q: s.month, kind: "event",
-      text: `◆ 100 years. Vacant lots then: ${empty0}%; built today: ${built}%; your buildings: ${Object.keys(s.holdings).length}.`,
-    });
-  }
+  viaRs("quietDeskAndCentury", s, () => quietDeskAndCentury(s));
 
   withConveyedMemo(s, () => refreshListings(s, parcels, bbls));
   // Any route that took a listing out from under a live contract this month
   // voids it and returns the earnest money (acquire.ts reconcileContracts).
-  reconcileContracts(s, parcels);
-  if (s.news.length > 120) s.news.length = 120;
-
-  // A deed that left the book takes its leased fee with it — the lease
-  // continues off-book, it does not evaporate. A creditor can seize land out
-  // from under a lease at any point in the month; the ledger agrees by month-end.
-  for (const bbl of Object.keys(s.groundLeases ?? {})) {
-    if (!s.holdings[bbl]) transferGroundLeaseOffBook(s, bbl);
-  }
-  // AN ASSEMBLED SITE STAYS ONE SITE WHOEVER OWNS IT. A player's site keeps
-  // its lots as deeds (actions.ts assembleLots); a firm's or the street's has
-  // absorbed them. A site goes as a whole, by any door — a sale, a seizure, a
-  // receiver: a lot of yours left behind under a site you no longer hold
-  // leaves your book with it, deposits and all. The lots never fall back out:
-  // a building, if one stands, stands across all of them.
-  for (const [child, parent] of Object.entries(s.merged ?? {})) {
-    if (s.holdings[parent] || !s.holdings[child]) continue;
-    moveDeposit(s, s.holdings[child], -depositsOn(s.holdings[child]));
-    delete s.holdings[child];
-  }
-  // The same for a workout file. A deed that left the book by any route takes
-  // its default with it — a file on a building you no longer own would
-  // otherwise sit there and eventually foreclose on somebody else's property.
-  for (const bbl of Object.keys(s.workouts ?? {})) {
-    if (!s.holdings[bbl]?.loan && !(s.holdings[bbl]?.mezz?.balance)) delete s.workouts![bbl];
-  }
-  // ...and its equity ledger. An exit closes its own; this catches the routes
-  // that take a deed with no exit record (a receiver selling a crossed pool).
-  sweepDeedLedgers(s);
+  viaRs("reconcileContracts", s, () => reconcileContracts(s, parcels));
+  viaRs("closeDeedsMonth", s, () => closeDeedsMonth(s));
 
   // PHYSICAL AND ECONOMIC AGREE AT THE MONTH BOUNDARY.
   //
@@ -2154,14 +2160,14 @@ function* tickMonthSteps(
   // a lot folded into a site after the loan desks' tick: its owner's note was paid at that sale
   retireFoldedLoans(s, parcels);
   // the tender a typical builder expects by the job's size, on the books as the month closes (the land residual's hard cost)
-  strikeExpectedTenders(s);
+  viaRs("strikeExpectedTenders", s, () => strikeExpectedTenders(s));
   // THE MONTH CLOSES THE SAME WAY HOWEVER MANY MONTHS ARE RUN. Both used to
   // sit in advanceMonth only, so a Year or Skip click (advanceUntilAttention,
   // which ticks one copy in place month after month) closed its months
   // without them and played a different month than twelve Month clicks.
   forgetMonthViews(s);
   // The street's dry powder as the month closed (marketAppetite reads it all next month).
-  recordDryPowder(s, parcels);
+  viaRs("recordDryPowder", s, () => recordDryPowder(s, parcels));
 }
 
 export function advanceMonth(

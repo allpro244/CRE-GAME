@@ -20,7 +20,7 @@ pub struct AcqLoan { pub uw: f64, pub noi: f64, pub stab: Option<f64> }
 impl AcqLoan {
     pub fn new(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, price: f64) -> AcqLoan {
         let grade = holding::initial_condition(rec);
-        let appraised = super::planning::market_appraisal(s, p, rec, &rec.bbl, grade);
+        let appraised = super::planning::market_appraisal(s, p, rec, &rec.bbl, Some(grade));
         let uw = if appraised > 0.0 { min(price, appraised) } else { price };
         let noi = room::in_place_noi(s, rec, &rec.bbl, uw);
         let stab = dealview::stab_view_for(rec, &s.econ, grade, uw, None);

@@ -182,7 +182,7 @@ fn start_lessee_job(s: &mut GameState, bbl: &str, u: &str, sf: f64, floors: f64,
 fn free_reversion(gl: &GroundLease) -> bool { (gl.endM.0 - gl.startM.0) / 12.0 + 1e-6 >= T::GROUND_TOWER_TERM_MIN }
 
 /// actions.ts transferGroundLeaseOffBook
-fn transfer_off_book(s: &mut GameState, bbl: &str) {
+pub(super) fn transfer_off_book(s: &mut GameState, bbl: &str) {
     let Some(gl) = s.groundLeases.as_ref().and_then(|g| g.get(bbl)).cloned() else { return };
     s.cityGroundLeases.get_or_insert_with(JsMap::new).set(bbl, gl);
     drop_ground_lease(s, bbl);

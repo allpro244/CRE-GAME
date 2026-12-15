@@ -3,7 +3,7 @@
 // occupancy, the city's flat vacancy, and the rent the roll signs at against
 // the market rent the file shows. DOOR=1 also prints each block's door every
 // month: leads toured, would pay the ask, signed, moved out.
-//   CITY_SEEDS=1 SEED=0 MONTHS=36 [N=8] [MAXK=20] [PCTS=...] [FREEW=0,4,8] [DOOR=1] node tools/flats-ask.mjs
+//   CITY_SEEDS=1 SEED=0 MONTHS=36 [N=8] [MAXK=20] [PCTS=...] [FREEW=0,4,8] [SCORE=top|bottom] [DOOR=1] node tools/flats-ask.mjs
 import * as E from "../test/.engine.mjs";
 import { loadCity } from "../test/city.mjs";
 
@@ -17,7 +17,11 @@ g = E.firstListings(g, parcels, bbls);
 g.cash = 5e8;
 const mine = [];
 const flatLetters = [];
-for (const l of [...g.listings]) {
+// SCORE=top|bottom: buy the listed blocks with the best (or worst) building score first (the whole-town check, FLATS_SEARCH_PLAN step 7)
+const scoreOf = (bbl) => { const r = E.resolveRec(parcels, g, bbl); return r ? E.overallScore(r, g.econ, "multifamily") : 0; };
+const listed = [...g.listings];
+if (process.env.SCORE) listed.sort((p, q) => (process.env.SCORE === "bottom" ? 1 : -1) * (scoreOf(p.bbl) - scoreOf(q.bbl)));
+for (const l of listed) {
   const r = E.resolveRec(parcels, g, l.bbl);
   if (!r || !((E.mixOf(r).multifamily ?? 0) >= 0.5)) continue;
   // MAXK=20: only blocks of under 20k sf of flats (the small blocks), so the player's own big empty blocks do not move the town

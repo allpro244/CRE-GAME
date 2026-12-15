@@ -1150,6 +1150,34 @@ Seed 1, eight years with no player (flats-search):
 - turnover 59-70% a year in years 3-6, averaging 54% (life: about
   45-55%). To watch in step 7.
 
+### Step 7: the whole-town check (2026-12-15, after 6c)
+
+Two towns, 15 years each, no player (the owner asked for fewer than ten).
+- Seed 0:
+  - rents 1.68x their opening, against pay at 2.04x;
+  - vacancy 12-13% in years 1-2, then 5.3-9.3%.
+- Seed 1:
+  - rents 1.50x, against pay at 1.77x;
+  - vacancy 4.9-10.9%, in gentle multi-year swings.
+
+Income sorting holds in both. No collapse, and no two-year cycle.
+
+Ask sweeps (`tools/flats-ask.mjs SCORE=top|bottom`, seed 1, 36 months,
+asks −10% to +20%):
+- no flats letter reached the player;
+- no block emptied;
+- in a tight town (5% vacant) even the +15-20% blocks held 86-100%,
+  their sitting tenants renewing.
+
+**Turnover is too high.** In most years 66-73% of renters move (seed 0),
+and up to 72% in seed 1's busy stretches. Life is about 45-55%. Nearly all
+of it is "moved for a flat it liked better". The per-household probe found
+no tenure effect: a household that has stayed for years is no stickier
+than a newcomer, where in life the hazard of moving falls steeply with
+years in place. The likely fix is "roots" (the move-in month, staying
+worth more with time in the flat), which the plan named in step 4 and was
+never built. Waiting on the owner's call.
+
 ## The final order (plan of record, 2026-12-14)
 
 Every point the owner and this file agreed on, by PR. Each engine PR also

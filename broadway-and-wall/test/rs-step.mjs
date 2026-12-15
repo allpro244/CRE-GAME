@@ -370,8 +370,6 @@ const ALL = {
   serviceNotes: (s) => { if (!s.notes) s.notes = []; E.serviceNotes(s, parcels); },
   // privateCredit.ts tickPrivateCredit: firms' asks for a private bridge, lapsing and new
   tickPrivateCredit: (s) => E.tickPrivateCredit(s, parcels),
-  // privateCredit.ts tickPrivateBorrow: quotes to the player lapse, and the cheapest firm that will lend quotes
-  tickPrivateBorrow: (s) => E.tickPrivateBorrow(s, parcels),
   // notes.ts maybeSellYourLoan: the player's defaulted loan sold to a competitor, a performing one to a fund
   maybeSellYourLoan: (s) => E.maybeSellYourLoan(s, parcels),
   // facility.ts tickFacility: a month of the player's crossed facility, and the cash it took
@@ -2749,36 +2747,6 @@ const PREP = {
     // an ask whose deed is still the firm's and still free of liens: nobody wrote it
     for (const a of x.privateAsks) if (rand() < 0.5 && a.rivalId !== "gone") { delete x.cityLoans?.[a.bbl]; x.notes = (x.notes ?? []).filter((n) => n.bbl !== a.bbl); if (x.holdings?.[a.bbl]) x.holdings[a.bbl].loan = null; }
     if (rand() < 0.3) x.nextPrivateAskId = 40;
-  },
-  // tickLoanAll's notes, which need private money: balloon files, maturities within six months, banks shut or short,
-  // a mezz or a facility or private paper in the way, fresh paper, a bridge taken lately; firms that buy debt (or not),
-  // stressed, failed or short of money; quotes open and lapsing, deeds cooling, two quotes already open
-  tickPrivateBorrow: (x) => {
-    PREP.tickLoanAll(x);
-    const m = x.month;
-    for (const h of Object.values(x.holdings ?? {})) {
-      if (!h.loan) continue;
-      const u = rand();
-      if (u < 0.3) h.loan.maturityM = m + Math.floor(rand() * 7);
-      else if (u < 0.45) (x.workouts ??= {})[h.bbl] = { bbl: h.bbl, lender: "First Harbor Bank", startM: m - 2, stage: "notice", cause: "balloon", cure: 1e6, decideM: m + 4, asks: 0, missedMs: 0 };
-      if (rand() < 0.6) h.loan.originM = m - 12 - Math.floor(rand() * 40);
-      if (rand() < 0.1) { h.loan.product = "private"; h.loan.holder = "Firm"; }
-      if (rand() < 0.1) h.lastPrivateBridgeM = m - Math.floor(rand() * 48);
-      if (rand() < 0.5) h.mezz = null;
-      if (rand() < 0.4) h.loan.balance = h.costBasis * (0.7 + rand() * 0.5);
-      if (rand() < 0.1) (x.privateQuoteCool ??= {})[h.bbl] = m + Math.floor(rand() * 3) - 1;
-    }
-    for (const r of x.rivals ?? []) {
-      if (r.mind && rand() < 0.5 && !r.mind.box.plans.includes("buy_debt")) r.mind.box.plans.push("buy_debt");
-      const u = rand();
-      if (u < 0.4) r.cash = 5e7 + rand() * 2e8; else if (u < 0.5) r.stressMs = 2; else if (u < 0.55) r.failedM = m - 1;
-    }
-    const hs = Object.values(x.holdings ?? {});
-    const n = Math.floor(rand() * 3);
-    x.privateBorrowQuotes = hs.slice(0, n).map((h, i) => ({ id: `B${i + 2}`, lenderId: x.rivals?.[i]?.id ?? "r", lenderName: "Lender LP", bbl: h.bbl, address: "1 Main St",
-      principal: 2e6, ratePct: 11, points: 0.02, termM: 12, ltv: 0.6, asIs: 3e6, why: "x", offeredM: m - 2, expiresM: m + (rand() < 0.6 ? 0 : 1) }));
-    if (rand() < 0.3) x.nextPrivateBorrowId = 30;
-    if (rand() < 0.3) x.econ.creditIdx = 0.6 + rand() * 0.2;
   },
   // tickLoanAll's notes, default files on many (senior or junior, in forbearance or not, opened lately or long ago),
   // some already held by a firm; desks under pressure or not (capital cut), a debt fund with room or none; firms that

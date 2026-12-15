@@ -1390,14 +1390,6 @@ the month much. So:
   TRAP: tickLoan mutates the deed's loan in place while fundableNow walks the book (lineBase reads every
   balance), so the Rust writes through `s.holdings` at each step rather than on a copy. In the renewal the
   new note is on the deed before its fee is drawn (the line's base reads it).
-- **The player borrows private** (step `tickPrivateBorrow`; `engine-rs/src/month/privateborrow.rs`): privateCredit.ts
-  phase B. A firm's quote to the player lapses and the deed cools (`PRIVATE_QUOTE_COOL_M`). Then, on each deed that
-  needs private money (`playerNeedsPrivateBorrow`: a balloon file, a maturity within six months, the cheap desks shut
-  or short of the payoff, and no mezz, facility, private paper, fresh paper or recent bridge in the way; sized off
-  refiQuotes), the cheapest firm that will lend quotes (`rivalLendRatePct`, `rivalCanLend` with position.rs
-  `position_of`, `cheapestLender`). One deed of the candidates is drawn on the econ stream, then the points and the
-  term. debt.ts `isPrivatePaper` is in it. 48 replays identical (21 quotes written, 15 lapsed); shadowed and driven
-  identical, levered and idle.
 - **A desk sells the player's loan** (step `maybeSellYourLoan`; `engine-rs/src/month/sellyourloan.rs`): notes.ts
   `sellYourDefaultToACompetitor` (each debt buyer, `paperBuyers`, that admits the building offers its bid for the
   deed, `firmLimit`, discounted at its own rate to the July auction and capped at the balance; the bank takes the

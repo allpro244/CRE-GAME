@@ -21,6 +21,10 @@ var fly_from := {}
 var fly_to := {}
 var fly_t := 1.0
 var status: Label
+# The web view forwards clicks but its mouse-move events carry no movement, so a
+# drag is read from the OS cursor while a button is held.
+var last_os := Vector2i.ZERO
+var drag_acc := 0.0
 
 
 func _ready() -> void:
@@ -125,14 +129,16 @@ func _unhandled_input(e: InputEvent) -> void:
 		# a press over a panel belongs to the panel; a release always ends a drag
 		if mb.pressed and ui_over:
 			return
+		if mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT):
+			last_os = DisplayServer.mouse_get_position()
+			drag_acc = 0.0
 		if mb.pressed and mb.double_click and mb.button_index == MOUSE_BUTTON_LEFT:
 			var i := _pick(mb.position)
 			if i >= 0 and str(B[i]["b"]["bbl"]) != "":
 				_send({"t": "dbl", "bbl": str(B[i]["b"]["bbl"])})
 			return
 	elif e is InputEventMouseMotion:
-		if ui_over and not drag_l and not drag_r:
-			return
+		return   # drags are driven from _process
 	elif e is InputEventKey:
 		# the game owns the keyboard (Space, Esc, letters); the camera only reads WASD/QE while held
 		if e.pressed and e.keycode == KEY_F11:
@@ -145,6 +151,18 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	var p := DisplayServer.mouse_get_position()
+	if drag_l or drag_r:
+		var rel := Vector2(p - last_os)
+		if rel != Vector2.ZERO:
+			drag_acc += rel.length()
+			if drag_l and drag_acc > 4.0:
+				dragged = true
+			var mm := InputEventMouseMotion.new()
+			mm.relative = rel
+			mm.position = press_at
+			super._unhandled_input(mm)
+	last_os = p
 	super._process(delta)
 	var h := ""
 	if hover_i >= 0 and not ui_over:

@@ -1349,6 +1349,46 @@ const ALL = {
     }
     return [got?.id ?? null, held.pool];
   }),
+  // not a step: plans.ts firmLimit with no view of the deal (planValues reads it at its market appraisal) on built deeds
+  // not the player's, for every third living firm
+  planNoViewAll: (s) => {
+    const visit = [...new Set([...s.listings.map((l) => l.bbl), ...s.rivals.flatMap((r) => r.bbls).filter((_, i) => i % 4 === 1)])].filter((b) => !s.holdings[b]);
+    const out = [];
+    let n = 0;
+    for (const b of visit) {
+      if (n >= 10) break;
+      const rec = E.resolveRec(parcels, s, b);
+      if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
+      n++;
+      s.rivals.forEach((r, k) => {
+        if (r.failedM !== undefined || k % 3 !== 0) return;
+        const l = E.firmLimit(s, parcels, r, rec);
+        out.push(l ? [l.max, l.plan.plan] : [null, null]);
+      });
+    }
+    return out;
+  },
+  // rivals.ts rivalBuys on a spread of deeds not the player's, at three prices, a living firm preferred in turn (or, on
+  // a deed with no job, nobody)
+  rivalBuysAll: (s) => {
+    const live = (s.rivals ?? []).filter((r) => r.failedM === undefined);
+    if (!live.length) return [];
+    const keys = Object.keys(parcels);
+    const visit = [...new Set([...s.listings.map((l) => l.bbl), ...s.rivals.flatMap((r) => r.bbls).filter((_, i) => i % 5 === 0),
+      ...Object.keys(s.streetDeedHolder ?? {}).slice(0, 6), ...keys.filter((_, i) => i % 211 === 7)])].filter((b) => !s.holdings[b]).slice(0, 14);
+    return visit.map((b, j) => {
+      const rec = E.resolveRec(parcels, s, b);
+      if (!rec) return "-";
+      const li = s.listings.find((l) => l.bbl === b);
+      const price = (li ? li.ask : 1e6 + rec.bldgArea * 150 + rec.lotArea * 40) * [1, 0.7, 1.2][j % 3];
+      const noPrefer = j % 7 === 3 && !(s.cityJobs ?? []).some((x) => x.bbl === b);
+      const prefer = noPrefer ? undefined : live[(j * 3) % live.length];
+      const got = E.rivalBuys(s, parcels, rec, price, prefer, j % 2 ? "Some Estate" : undefined, j % 4 === 1, j % 6 === 5 ? "x:receiver" : undefined, j % 5 === 4);
+      // RS_COVER=1: who bought, and how
+      if (process.env.RS_COVER) { const k = `rivalBuysAll: ${got ? "bought" : "no sale"}${prefer ? "" : " (nobody preferred)"}${got && s.cityLoans?.[b]?.obligorId === got.id ? ", with a loan" : ""}`; cover[k] = (cover[k] ?? 0) + 1; }
+      return got?.id ?? null;
+    });
+  },
   // comps.ts recordComp on a spread of deeds not the player's (buildings and lots, several prices, grades, plans and
   // terms), each with acquire.ts sellerKeyOf before and noteConcession after
   recordCompAll: (s) => {
@@ -1704,7 +1744,7 @@ ALL.takePrivateQuoteAll = (s) => (s.rivals ?? []).map((r) => {
   return q ? [q.available ? 1 : 0, q.situation, q.situationWhy, q.deeds.length, q.gross, q.debt, q.cash, q.nav, q.keep, q.ask] : null;
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll"]);
+const READERS = new Set(["planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -3038,6 +3078,10 @@ const PREP = {
   },
   // the seller's situation (sellerAll's), firms that built the deed they sell (its team re-sized), failed sellers
   // with estates to pay, deal investors and ledgers on the deeds, deal logs absent, and register buys pending
+  // rivalBuysAll: firms with the money to close
+  rivalBuysAll: (x) => {
+    for (const r of x.rivals ?? []) if (rand() < 0.6) r.cash = Math.max(r.cash, 0) * 3 + 3e7;
+  },
   // recordCompAll: the appraisers' open year dated back a year, so the next print closes it (propmarket.ts closeYear)
   recordCompAll: (x) => {
     for (const ix of [...Object.values(x.econ.capIdx ?? {}), x.econ.landIx]) if (ix?.cur && rand() < 0.6) ix.cur.yr -= 1;

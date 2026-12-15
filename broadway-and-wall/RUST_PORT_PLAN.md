@@ -1960,6 +1960,27 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - TRAP: TypeScript's `features` reads `demandLinear(score) / 100`, which is not always
     `demandIdx` to the last bit.
 
+- **A firm buys a deed** (rivals.ts `rivalBuys`) is ported in `month/buying.rs`, with
+  `conveyedCondIdx`, `takeConveyedCond`, `sellerKey`, `adjoinsOwnDirt` (on state::ADJACENCY),
+  `streetLoanCost`, dealReview.ts `noteUnderwriting` and plans.ts `underwrittenNoi1` (in firmplans.rs).
+  - The replay `rivalBuysAll` covers listings, firms' deeds, register deeds and a spread of the city
+    at three prices. Each has a living firm preferred in turn, or nobody where the deed has no job.
+    It covers the signed and off-market cases and a receiver as payee. The PREP gives firms money.
+  - 56 replays match. They reach purchases with and without a loan, three-in-a-month news, firms
+    selling (firmSells) and register owners selling (ownerSells).
+  - Not ported: `frameBid` (no buyer preferred, on a stalled frame: the desk's pro forma as if
+    vacant). It stops with a named panic.
+  - TRAP: `transferDeed`'s `deal` defaults to true.
+- **planValues with no view** reads the building at its market appraisal (value.ts
+  `marketAppraisal`, no grade), as TypeScript does. `firmplans::plan_values` returned nothing
+  instead. The reader `planNoViewAll` (firmLimit with no view) matches 56 replays.
+- **A lot's income**: value.ts `noiYr` on a lot is its statement (`lotStatementYr`: the car park
+  less the carry), and `noiAfterTaxYr` takes no tax off it.
+  - `dealview::noi_after_tax_yr` now has that branch (`lot_statement_noi_yr`), and
+    `room::in_place_noi` reads it.
+  - `value::noi_yr` (another session's file) still has no lot branch.
+  - dealViewAll, canCloseAll, roomAll, markAll, sellerAll and recordCompAll still match.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

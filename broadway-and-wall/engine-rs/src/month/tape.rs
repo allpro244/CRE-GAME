@@ -113,10 +113,14 @@ pub fn features(s: &GameState, rec: &ParcelRecord, cond: &str, cond_idx: Option<
 
 /// value.ts rawMarketAppraisal on a deed that is not the player's (what the comps and the building's income say).
 pub fn raw_market_appraisal(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, grade: &'static str) -> f64 {
+    raw_market_appraisal_as(s, lp, rec, bbl, Some(grade))
+}
+/// rawMarketAppraisal with the grade the caller has, if any (none: the offering's, else the street's first read).
+pub fn raw_market_appraisal_as(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, grade: Option<&'static str>) -> f64 {
     if s.holdings.get(bbl).is_some() { panic!("not ported: value.ts ownedValueParts (a raw appraisal of the player's deed)"); }
     let d = if built(rec) { holding::disclosure_for(s, bbl) } else { None };
-    let cond = d.as_ref().and_then(|d| d.cond).unwrap_or(grade);
-    let idx = d.as_ref().and_then(|d| d.cond_idx).unwrap_or_else(|| holding::cond_idx_for_grade(s, rec, Some(d.as_ref().and_then(|d| d.cond).unwrap_or(grade))));
+    let cond = d.as_ref().and_then(|d| d.cond).or(grade).unwrap_or_else(|| holding::initial_condition(rec));
+    let idx = d.as_ref().and_then(|d| d.cond_idx).unwrap_or_else(|| holding::cond_idx_for_grade(s, rec, d.as_ref().and_then(|d| d.cond).or(grade)));
     match &d {
         None => value::asset_value(lp, rec, &s.econ, cond, Some(idx)),
         Some(d) => {
@@ -126,6 +130,11 @@ pub fn raw_market_appraisal(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl:
             super::appraise::holding_value(lp, rec, &s.econ, &v, Some(s.month.0))
         }
     }
+}
+
+/// value.ts marketAppraisal on a deed that is not the player's: the raw appraisal checked against what buyers pay.
+pub fn market_appraisal_as(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, grade: Option<&'static str>) -> f64 {
+    raw_market_appraisal_as(s, lp, rec, bbl, grade) * super::mark::market_adj(s, rec)
 }
 
 /// propmarket.ts impliedCap: the going-in cap a price implies on the appraisers' own read of the building.

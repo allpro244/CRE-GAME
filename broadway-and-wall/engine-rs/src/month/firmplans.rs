@@ -747,7 +747,19 @@ pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&Deal
         out.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap_or(std::cmp::Ordering::Equal));
         return out;
     }
-    let Some(v) = v else { return out };
+    // no view of the deal: the building read at its market appraisal (planValues with a parcel table)
+    let read_v;
+    let v = match v {
+        Some(v) => v,
+        None => {
+            if s.holdings.get(&rec.bbl).is_some() { panic!("not ported: value.ts ownedHoldingValueFromRec (planValues with no view, on a deed of yours)"); }
+            let mk = super::land::market_of(&s.econ);
+            let lp = value::LandPx::new(&s.econ, mk.as_ref());
+            let mark = super::tape::market_appraisal_as(s, &lp, rec, &rec.bbl, None);
+            read_v = dealview::deal_view(s, &lp, rec, &rec.bbl, mark, None, None, false, false, false, false);
+            match read_v.as_ref() { Some(v) => v, None => return out }
+        }
+    };
     let k = rec.class.as_str();
     let Gate { holds, repos, converts, builds, occupies, empty } = building_gate(s, &m, rec, v, o, income);
     if !holds && !repos && !converts && !builds && !occupies { return out; }
@@ -912,6 +924,19 @@ pub fn street_reader(id: &str, name: Option<&str>) -> Rival {
         r#"{{"id":{},"name":{},"cash":0,"debt":0,"bbls":[],"targetLtv":0,"bornM":0,"quirks":[],"mind":{{"v":1,"capital":"family_office","basis":"unlevered","premiumPp":0,"ltvTarget":0,"ltvMax":0,"holdYears":null,"horizon":{{"kind":"indefinite"}},"build":"none","box":{{"classes":null,"land":"never","plans":["hold"],"worn":true}},"edge":{{"buildCost":1,"leaseMonths":1,"leaseRent":1}},"outlook":{{"optimism":0,"extrapolation":0}},"people":[],"foundedM":0}}}}"#,
         serde_json::to_string(id).unwrap(), serde_json::to_string(name.unwrap_or(id)).unwrap());
     serde_json::from_str(&j).expect("streetReader: the reader's own record")
+}
+
+/// plans.ts underwrittenNoi1: the first year's income a buyer underwrites at the price it pays (0 for a lot,
+/// no price or no view of the deal), net of the tax the price assesses.
+pub fn underwritten_noi1(s: &GameState, lp: &value::LandPx, r: &Rival, rec: &ParcelRecord, bbl: &str, price: f64, cond: Option<&'static str>, cond_idx: Option<f64>) -> f64 {
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || !(price > 0.0) { return 0.0; }
+    let Some(v) = dealview::deal_view(s, lp, rec, bbl, price, cond, cond_idx, false, false, false, false) else { return 0.0 };
+    let m = mind::mind_of(s, r);
+    let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
+    let b0 = growth_belief(s, r, &m, v.k, v.loc_g);
+    let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
+    let st = stream_of(s, rec, &v, g_base, b0, let_y, v.cond_idx, &Over::default(), m.edge.leaseRent.0, 1.0);
+    noi_path(&st, 1).0[1] - st.tau * price
 }
 
 /// plans.ts ownRead: what this party believes the market pays for a building, $ (0 with no view).

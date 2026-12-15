@@ -89,6 +89,7 @@ pub mod closing;
 pub mod position;
 pub mod tape;
 pub mod comps;
+pub mod buying;
 pub mod transfer;
 pub mod investors;
 pub mod workout;
@@ -1792,6 +1793,59 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         }),
         // comps.ts recordComp on a spread of deeds not the player's (buildings and lots, several prices, grades, plans and
         // terms), each with acquire.ts sellerKeyOf before and noteConcession after; test/rs-step.mjs asks the same
+        // rivals.ts rivalBuys on a spread of deeds not the player's, at three prices, a living firm preferred in turn (or,
+        // on a deed with no job, nobody); test/rs-step.mjs asks the same
+        // not a step: plans.ts firmLimit with no view of the deal (planValues reads it at its market appraisal) on built
+        // deeds not the player's, for every third living firm; test/rs-step.mjs asks the same
+        "planNoViewAll" => return lots::with_parcels(|p| {
+            let mut visit: Vec<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
+            visit.extend(s.rivals.iter().flat_map(|r| r.bbls.iter().cloned()).enumerate().filter(|(i, _)| i % 4 == 1).map(|(_, b)| b));
+            let mut seen = std::collections::HashSet::new();
+            visit.retain(|b| seen.insert(b.clone()));
+            visit.retain(|b| s.holdings.get(b).is_none());
+            let town = maturities::Town::new(s, p);
+            let mut out: Vec<(Option<crate::state::JsNum>, Option<&str>)> = Vec::new();
+            let mut n = 0;
+            for b in &visit {
+                if n >= 10 { break; }
+                let Some(rec) = town.rec(s, b) else { continue };
+                if rec.class == crate::state::types::AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
+                n += 1;
+                for (k, r) in s.rivals.iter().enumerate() {
+                    if r.failedM.is_some() || k % 3 != 0 { continue; }
+                    let o = firmplans::PlanOpts { owner: false, held_m: None, end_m: None, exit_px: None, income: false };
+                    let l = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); firmplans::firm_limit(s, lp, recs, r, &rec, None, &o, lot.as_ref()) });
+                    out.push(match l { Some(l) => (Some(crate::state::JsNum(l.max)), Some(l.plan.plan)), None => (None, None) });
+                }
+            }
+            ret(&out)
+        }),
+        "rivalBuysAll" => return lots::with_parcels(|p| {
+            let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).collect();
+            if live.is_empty() { return ret(&Vec::<Option<String>>::new()); }
+            let keys: Vec<&str> = p.keys().collect();
+            let mut visit: Vec<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
+            visit.extend(s.rivals.iter().flat_map(|r| r.bbls.iter().cloned()).enumerate().filter(|(i, _)| i % 5 == 0).map(|(_, b)| b));
+            visit.extend(s.streetDeedHolder.as_ref().map_or(Vec::new(), |h| h.keys().take(6).map(String::from).collect::<Vec<_>>()));
+            visit.extend(keys.iter().enumerate().filter(|(i, _)| i % 211 == 7).map(|(_, k)| k.to_string()));
+            let mut seen = std::collections::HashSet::new();
+            visit.retain(|b| seen.insert(b.clone()));
+            visit.retain(|b| s.holdings.get(b).is_none());
+            visit.truncate(14);
+            let mut memo = firmend::StreetMemo::new();
+            let mut out: Vec<Option<String>> = Vec::new();
+            for (j, b) in visit.iter().enumerate() {
+                let Some(rec) = maturities::Town::new(s, p).rec(s, b) else { out.push(Some("-".into())); continue };
+                let base = match s.listings.iter().find(|l| &l.bbl == b) { Some(l) => l.ask.0, None => 1e6 + rec.bldgArea.0 * 150.0 + rec.lotArea.0 * 40.0 };
+                let price = base * [1.0, 0.7, 1.2][j % 3];
+                let no_prefer = j % 7 == 3 && !s.cityJobs.as_deref().unwrap_or(&[]).iter().any(|x| &x.bbl == b);
+                let prefer = if no_prefer { None } else { Some(live[(j * 3) % live.len()]) };
+                let got = buying::rival_buys(s, p, &rec, price, prefer, if j % 2 == 1 { Some("Some Estate") } else { None }, j % 4 == 1,
+                    if j % 6 == 5 { Some("x:receiver") } else { None }, j % 5 == 4, &mut memo);
+                out.push(got.map(|i| s.rivals[i].id.clone()));
+            }
+            ret(&out)
+        }),
         "recordCompAll" => return lots::with_parcels(|p| {
             let keys: Vec<&str> = p.keys().collect();
             let mut visit: Vec<String> = keys.iter().filter(|k| p.get(k).is_some_and(|r| r.class == crate::state::types::AssetClass::Land)).take(4).map(|k| k.to_string()).collect();

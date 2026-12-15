@@ -224,8 +224,7 @@ pub fn in_place_noi(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64) ->
         return holding::contract_noi_yr(rec, e, &h, s.month.0);
     }
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) {
-        // noiAfterTaxYr on a lot is its noiYr, no tax taken off (dealview::noi_after_tax_yr has no lot branch)
-        return super::value::noi_yr(rec, e, "standard", false, None);
+        return dealview::noi_after_tax_yr(rec, e, "standard", price);
     }
     match holding::disclosure_for(s, bbl) {
         Some(d) => holding::contract_noi_yr(rec, e, &holding::as_if_owned(s, bbl, price, &d, rec), s.month.0),

@@ -616,6 +616,13 @@ the month much. So:
   buildings with reads fresh, old and about an older building, and on the
   player's deeds.
 
+- **The brokers' surveys** (steps `tickBrokerSurvey` and `tickLandSurvey`, `surveys.rs`, on `tape.rs`'s
+  `pushPrint` and `pushLandPrint`): each class's six indications on its month of the quarter (the second-best
+  firm's number for a stabilised building, income plans only, read as a cap through its stabilised income), and the
+  land panel's two lots a month (the land funds' and builders' second-best number, or a land fund a sponsor would
+  raise where the street has none; a year with fewer than half the lots bid prints nothing). Wired with `viaRs`
+  (2026-12-15). The PREP moves the month across the quarter and the year, stresses firms, turns builders into pure
+  land funds and back, and seeds a year's tally that passes and fails the censoring rule.
 - **Your portfolio desk** (step `tickPortfolio`, `portfolio.rs`): a book taken to market gets one indication a
   month from the firms that can close it whole (`portfolioQuote`, `portfolioBuyers`, portfoliosale.ts
   `packageCanClose`, rivals.ts `packageFinance` and `packageRoom`), an approach lapses with its bid, and a fund behind
@@ -1684,6 +1691,17 @@ the month much. So:
     `rivalStress` mismatch that was already there (a stressed firm's refinance picks another lender;
     reported).
 
+- **Whether the street takes a new fund** (reader `firmEntryPitchAll`; `engine-rs/src/month/firmentry.rs`). rivals.ts
+  `firmEntryPitch`:
+  - the leverage: the cap rate plus underwritten growth, over the coupon a firm pays;
+  - the product: the year's trades and job starts per firm, against what a sponsor must deploy;
+  - the thinning: the money already chasing deals (`marketAppetite`);
+  - the pitch (the distress pitch when the coupon is over the total return), and the slots.
+
+  Its four constants (`RATE_SPREAD`, `SPREAD_FULL`, `DISTRESS_PITCH`, `DEPLOY_YR`) are exported from rivals.ts and
+  generated into tables.rs. Read by the firms' entry, successor funds, land funds and foreign money, and by month
+  close's fund raise. The PREP moves the cap rates and the index, adds and removes a year of trades, varies the
+  dry-powder record and makes firms builders or not. 140 replays match, with 115 different answers.
 - **The firms as companies** (step `tickCorporate`; `engine-rs/src/month/corporate.rs`, `investors.rs`).
   - corporate.ts whole:
     - deaths in the month they fall due, and January's retirements (firmMind.ts `principalDiesM` on the life
@@ -2487,6 +2505,17 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     stream. 56 replays match: 129 owners quote a number, 196 do not, 5 have no floor.
   - The lot index is the parcel table's keys in JS order (integer-like BBLs first), so each
     "reach" knock lands on the same deed in both engines.
+
+- **Fix (room.rs)**: a firm's cheque on a deed of yours under offer read `owned_holding_value`, which stopped
+  the port where the deed's appraisal was from an earlier year (value.ts liveHoldingValue). It now reads
+  credit.rs `live_holding_value`, on a copy of the state, since room.rs reads `&GameState`. bidAll's PREP gives a
+  quarter of the deeds under offer last year's appraisal: 16 such deeds in its 56 replays, all matching.
+- **Fix (dealview.rs)**: `stab_view_for` had no lot branch. TRAP: `value::noi_yr` has none either, but TS
+  `noiYr` on a lot is `lotStatementYr(...).noi` (a car park less its carry). So a bridge desk (Cordage) sized a
+  firm's land loan on no stabilised view in Rust: a smaller loan, and no contest noted (`s.loanCompete`). Found by
+  tickOffTape's replay. `value::noi_yr` itself is unchanged (35 callers); any new caller on a lot must take the
+  lot branch itself.
+- tickRivals' body now calls dev/city's `orphans::rescue_orphan` and `ownsites::review_own_sites`.
 
 - **Fix (investors.rs)**: investors.ts `openSources` touches the year's pool (`poolLeft` strikes
   it) only for types of investor open to the sponsor's band. `open_sources` struck it every time,

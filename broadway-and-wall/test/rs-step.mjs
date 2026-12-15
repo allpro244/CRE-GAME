@@ -608,6 +608,9 @@ const ALL = {
   // the denominator effect's sales (sim.ts listRebalance)
   listRebalance: (s) => E.listRebalance(s, parcels, Object.keys(parcels)),
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
+  // the brokers' cap survey, each class on its month of the quarter, and the land panel's two lots a month (propmarket.ts)
+  tickBrokerSurvey: (s) => E.tickBrokerSurvey(s, parcels),
+  tickLandSurvey: (s) => E.tickLandSurvey(s, parcels),
   // the player's portfolio desk (portfolio.ts tickPortfolio)
   tickPortfolio: (s) => E.tickPortfolio(s, parcels),
   noteStreetSubjectRents: (s) => {
@@ -912,6 +915,8 @@ const ALL = {
   // turns as listed, at the courthouse steps (open outcry), on an opening listing with its floor named, and as a
   // lender's sale; each round's room and view, then each bid as the round sorts them
   bidAll: (s) => {
+    // RS_COVER=1: deeds of yours under offer whose appraisal is from an earlier year (a firm's cheque on one reads its live mark)
+    if (process.env.RS_COVER) for (const h of Object.values(s.holdings ?? {})) if (h.sale && h.yrApprY !== undefined && h.yrApprY < Math.floor(s.month / 12)) cover["bidAll: under offer, last year's appraisal"] = (cover["bidAll: under offer, last year's appraisal"] ?? 0) + 1;
     const nums = [], words = [];
     const lis = (s.listings ?? []).filter((_, i) => i % 3 === 1).map((l) => ({ ...l }));
     for (const h of Object.values(s.holdings ?? {})) if (h.sale) lis.push({ bbl: h.bbl, ask: h.sale.ask, listedM: h.sale.listedM });
@@ -2128,12 +2133,14 @@ ALL.takePrivateQuoteAll = (s) => (s.rivals ?? []).map((r) => {
   const q = E.takePrivateQuote(s, parcels, r.id);
   return q ? [q.available ? 1 : 0, q.situation, q.situationWhy, q.deeds.length, q.gross, q.debt, q.cash, q.nav, q.keep, q.ask] : null;
 });
+// not a step: whether the street takes a new fund this month (rivals.ts firmEntryPitch)
+ALL.firmEntryPitchAll = (s) => { const p = E.firmEntryPitch(s); return [p.leverage, p.product, p.thin, p.pitch, p.traded, p.firms, p.slots, p.distress ? 1 : 0]; };
 // takeprivate.ts tickRivalTakeovers: July's debt buyers, unfed by the tape for a year, buying whole companies
 ALL.tickRivalTakeovers = (s) => E.tickRivalTakeovers(s, parcels);
 // auction.ts tickAuction: the banks' foreclosure files on the street, a funded reinstate, then August's credit bids
 ALL.tickAuction = (s) => E.tickAuction(s, parcels);
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["firmMoveAll", "quietOfferAll", "refiQuotesAll", "netWorthAll", "playerQuoteAll", "planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll", "holdoutAll"]);
+const READERS = new Set(["firmEntryPitchAll", "firmMoveAll", "quietOfferAll", "refiQuotesAll", "netWorthAll", "playerQuoteAll", "planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll", "holdoutAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -2709,7 +2716,9 @@ const PREP = {
       for (const k of Object.keys(x)) delete x[k];
       Object.assign(x, pr.s);
       const h = x.holdings[l.bbl];
-      if (rand() < 0.5) { h.yrApprY = Math.floor(x.month / 12); h.yrApprV = h.costBasis * (0.7 + rand() * 0.6); }
+      // this year's appraisal, last year's (a live mark: value.ts liveHoldingValue), or none (what it cost)
+      const u = rand();
+      if (u < 0.75) { h.yrApprY = Math.floor(x.month / 12) - (u < 0.5 ? 0 : 1); h.yrApprV = h.costBasis * (0.7 + rand() * 0.6); }
       const a = firm(), b = firm();
       h.sale = { ask: h.costBasis * 1.1, listedM: x.month, bids: [
         { name: a.name, firmId: a.id, price: h.costBasis * (0.8 + rand() * 0.4), credibility: 1, note: "" },
@@ -4077,6 +4086,24 @@ const PREP = {
       else if (r < 0.6 && x.rivals?.length) x.rivals[Math.floor(rand() * x.rivals.length)].bbls.push(b);
     }
   },
+  // every month of the quarter; firms stressed, failed, flush and short; a street with no land fund
+  tickBrokerSurvey: (x) => {
+    x.month += Math.floor(rand() * 3);
+    for (const r of x.rivals ?? []) {
+      if (rand() < 0.15) r.stressMs = 2;
+      if (rand() < 0.3) r.cash = rand() < 0.5 ? 1e5 : 4e8;
+    }
+  },
+  // every month of the year; a last year's tally that passes the censoring rule and one that does not; a street with
+  // its land funds (pure bankers), without them (the entrant's view), and builders stressed
+  tickLandSurvey: (x) => {
+    x.month += Math.floor(rand() * 12);
+    if (rand() < 0.5) x.econ.landSurveyTally = Array.from({ length: 11 }, (_, i) => [x.month - 11 + i, 2, rand() < 0.5 ? 0 : 2]);
+    for (const r of x.rivals ?? []) {
+      if (r.mind && rand() < 0.3) { r.mind.box.land = "to_bank"; r.mind.build = rand() < 0.5 ? "none" : "to_sell"; }
+      if (rand() < 0.15) r.stressMs = 2;
+    }
+  },
   // your deeds, and on them a book on the market (young and stale, bids live and lapsed, an ask in and out of reach),
   // an approach with and without its bid, or none (funds behind their pace ring, once; calls switched off)
   tickPortfolio: (x) => {
@@ -4761,6 +4788,17 @@ const PREP = {
       for (const k of ks) if (k !== keep) delete talks[k];
       for (const id of Object.keys(negs)) if (!id.startsWith(`${keep}|`) || rand() < 0.3) delete negs[id];
     }
+  },
+  // the street's spread above and below the coupon, a year of trades and jobs or none, money chasing deals or not
+  firmEntryPitchAll: (x) => {
+    const e = x.econ, m = x.month;
+    for (const k of ["office", "retail", "multifamily", "industrial"]) if (rand() < 0.5) e.capRate[k] = 3 + rand() * 7;
+    if (rand() < 0.4) e.indexRate = rand() * 12;
+    if (rand() < 0.5) { x.lastTradeM ??= {}; for (const b of Object.keys(parcels).slice(0, 40)) if (rand() < 0.5) x.lastTradeM[b] = m - Math.floor(rand() * 24); }
+    if (rand() < 0.2) delete x.lastTradeM;
+    if (rand() < 0.5) x.dryHist = Array.from({ length: 1 + Math.floor(rand() * 30) }, () => rand() * 0.6);
+    const bp = (x.rivals ?? []).find((r) => r.builderProf)?.builderProf;
+    for (const r of x.rivals ?? []) { if (bp && rand() < 0.1) r.builderProf = structuredClone(bp); else if (r.builderProf && rand() < 0.2) delete r.builderProf; }
   },
   // the firms as companies: a September or a January some years on (or the month as it is); principals dying this
   // month (the lead, the second, both) and principals past retiring age; every kind of money (heirs, sponsors,

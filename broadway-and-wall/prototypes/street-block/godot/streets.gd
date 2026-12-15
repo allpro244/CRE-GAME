@@ -254,7 +254,7 @@ func _on_ground(p: Vector2) -> bool:
 
 const KIT_PARTS := ["bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
-	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap"]
+	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand"]
 
 
 func build_ground(world) -> void:
@@ -1141,6 +1141,49 @@ func _plan_sheds() -> void:
 			sheds.append([a - nrm * back, t, nrm, s0, bays, swi - 0.5 + back])
 
 
+# Street vendors by the avenue corners: a hot-dog cart under its umbrella at the kerb, and
+# on the widest footways now and then a newsstand. Planned before the trees, which keep
+# clear of them.
+var vendors: Array = []          # [kind, Vector2, yaw]
+
+func _plan_vendors() -> void:
+	for f in P.get("faces", []):
+		var pts := _line(f["p"])
+		var hw: Array = f["hw"]; var sw: Array = f["sw"]
+		for i in pts.size() - 1:
+			var a := pts[i]; var b := pts[i + 1]
+			var L := a.distance_to(b)
+			var swi := float(sw[i]) if i < sw.size() else 0.0
+			var road := (float(hw[i]) if i < hw.size() else 0.0) - swi
+			if L < 30.0 or swi < 3.2 or road < 5.0:
+				continue
+			var t := (b - a) / L
+			var nrm := Vector2(-t.y, t.x)
+			var mid := (a + b) * 0.5
+			if not on_footway(mid + nrm * swi * 0.5):
+				nrm = -nrm
+				if not on_footway(mid + nrm * swi * 0.5):
+					continue
+			var kerb := a + nrm * swi
+			var yaw := _yaw_of(nrm) - PI * 0.5
+			var h := hsh(a.x, a.y, 94)
+			if h < 0.22 and _turn(pts, i, true):
+				var q := kerb + t * 9.0 - nrm * 1.0
+				if not in_shed(q, 1.0):
+					vendors.append(["foodcart", q, yaw])
+			elif h < 0.4 and swi >= 3.8 and _turn(pts, i + 1, false):
+				var q := kerb + t * (L - 9.5) - nrm * 1.3
+				if not in_shed(q, 1.5):
+					vendors.append(["newsstand", q, yaw])
+
+
+func _by_vendor(q: Vector2, r: float) -> bool:
+	for v in vendors:
+		if (v[1] as Vector2).distance_to(q) < r:
+			return true
+	return false
+
+
 # The height of the building standing on the ground at p (0 where none): world.gd's index.
 func _built_at(p: Vector2) -> float:
 	if W.bidx.is_empty():
@@ -1224,8 +1267,9 @@ func build_furniture(world) -> void:
 		kit[sp + "_lod"] = _kit_part("res://props/street_kit/%s_lod.glb" % sp)
 	# sidewalk sheds first: the street trees along their runs are not planted
 	_plan_sheds()
-	if not sheds.is_empty():
-		street_trees = street_trees.filter(func(st): return not in_shed(st[0], 1.0))
+	_plan_vendors()
+	if not sheds.is_empty() or not vendors.is_empty():
+		street_trees = street_trees.filter(func(st): return not in_shed(st[0], 1.0) and not _by_vendor(st[0], 2.6))
 	# the generator's own trees (parks, squares, yards): bigger, freer, a mix of greens
 	for q in P["points"].get("tree", []):
 		var tc := Color(0.85 + 0.3 * hsh(q[0], q[1], 68), 0.9 + 0.2 * hsh(q[0], q[1], 69), 0.8 + 0.3 * hsh(q[1], q[0], 70))
@@ -1285,7 +1329,10 @@ func build_furniture(world) -> void:
 					s += 35.0 + 30.0 * hsh(p.x, p.y, 7)
 	_lap("benches_manholes")
 	_place_sheds()
-	_lap("sheds")
+	for v in vendors:
+		_clear_around(v[1], 2.0)
+		_put(v[0], g3(v[1].x, v[1].y, KERB_H), v[2])
+	_lap("sheds_vendors")
 	_commit(kit)
 	_lap("commit_multimeshes")
 	_index_lots()
@@ -1704,7 +1751,7 @@ var _kit: Dictionary = {}
 var _mats: Dictionary = {}       # material name -> the material that replaces it
 var _paint: StandardMaterial3D
 var _car_mat: ShaderMaterial
-const FAR := ["namepost", "tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile"]
+const FAR := ["namepost", "tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand"]
 
 
 func _commit(kit: Dictionary) -> void:

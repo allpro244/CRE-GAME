@@ -994,6 +994,89 @@ SPECIES = {
 }
 
 
+# Street vendors. Both stand with their long side along the kerb (x), the kerb at +y and
+# the customers on the walk at -y.
+def _canopy(p, ma, mb, c, r, rise, n=8):
+    """an umbrella's canopy: n panels in two colours, a closed shell so it shows from under"""
+    from mathutils import Vector
+    cx, cy, cz = c
+    for layer, dz in ((0, 0.0), (1, -0.025)):
+        apex = p.bm.verts.new((cx, cy, cz + rise + dz))
+        rim = [p.bm.verts.new((cx + r * math.cos(k * 2 * math.pi / n), cy + r * math.sin(k * 2 * math.pi / n), cz + dz)) for k in range(n)]
+        for k in range(n):
+            vs = [apex, rim[k], rim[(k + 1) % n]]
+            f = p.bm.faces.new(vs if layer == 0 else list(reversed(vs)))
+            f.material_index = p.mi(ma if k % 2 == 0 else mb)
+
+
+def foodcart():
+    reset()
+    steel = mat("cartsteel", (0.5, 0.51, 0.53), 0.22, 0.9)
+    dark = mat("cartdark", (0.08, 0.08, 0.09), 0.6, 0.2)
+    glass = mat("cartglass", (0.16, 0.22, 0.24), 0.05, 0.3)
+    tyre = mat("carttyre", (0.04, 0.04, 0.04), 0.9)
+    blue = mat("umbrellablue", (0.08, 0.22, 0.6), 0.7)
+    yel = mat("umbrellayellow", (0.95, 0.72, 0.1), 0.7)
+    red = mat("cartred", (0.75, 0.1, 0.06), 0.6)
+    p = Part()
+    p.box(steel, (0, 0, 0.72), (2.0, 1.0, 0.7))                      # the body
+    # the printed side panels a cart wears: a yellow field, a red band, a blue foot
+    for y in (-0.505, 0.505):
+        p.box(yel, (0, y, 0.86), (1.96, 0.02, 0.36))
+        p.box(red, (0, y, 0.6), (1.96, 0.02, 0.14))
+        p.box(blue, (0, y, 0.44), (1.96, 0.02, 0.12))
+    p.box(dark, (0, -0.52, 0.86), (0.9, 0.02, 0.26))                 # the serving hatch
+    p.box(steel, (0, -0.58, 1.02), (1.8, 0.18, 0.04))                # a counter ledge
+    p.box(glass, (-0.25, 0, 1.2), (1.3, 0.85, 0.3))                  # the warming case
+    p.box(steel, (-0.25, 0, 1.36), (1.34, 0.89, 0.03))
+    p.box(steel, (0.65, 0.1, 1.12), (0.5, 0.6, 0.1))                 # the griddle
+    for x, col in ((0.55, red), (0.7, yel), (0.85, red)):            # condiment bottles
+        p.cyl(col, (x, -0.38, 1.16), 0.035, 0.22, 8)
+    for y in (-0.5, 0.5):
+        p.cyl(tyre, (-0.45, y, 0.3), 0.3, 0.1, 14, axis="Y")
+        p.cyl(steel, (-0.45, y, 0.3), 0.12, 0.12, 10, axis="Y")
+    p.box(steel, (0.85, 0, 0.18), (0.08, 0.8, 0.36))                 # the stand at the other end
+    p.box(steel, (1.25, 0, 0.6), (0.5, 0.06, 0.05))                  # the hitch
+    p.cyl(steel, (0.75, 0.3, 0.55), 0.15, 0.5, 10)                   # a gas bottle under it
+    p.cyl(steel, (0.0, 0.0, 2.0), 0.025, 1.3, 8)                     # the umbrella's pole
+    _canopy(p, blue, yel, (0.0, 0.0, 2.38), 1.35, 0.42)
+    p.save("foodcart", recalc=False)
+
+
+def newsstand():
+    reset()
+    green = mat("standgreen", (0.03, 0.09, 0.05), 0.55, 0.4)
+    trim = mat("standtrim", (0.55, 0.5, 0.36), 0.4, 0.6)
+    inside = mat("standinside", (0.12, 0.1, 0.09), 0.9)
+    mags = [mat("mag%d" % i, c, 0.35) for i, c in enumerate(((0.85, 0.15, 0.1), (0.95, 0.85, 0.75), (0.15, 0.35, 0.7),
+                                                            (0.95, 0.7, 0.1), (0.2, 0.2, 0.22), (0.7, 0.85, 0.9)))]
+    p = Part()
+    L, D, H = 3.0, 1.8, 2.4
+    p.box(green, (0, D / 2 - 0.05, H / 2), (L, 0.1, H))              # the back, to the kerb
+    for x in (-L / 2 + 0.05, L / 2 - 0.05):
+        p.box(green, (x, 0, H / 2), (0.1, D, H))
+    p.box(green, (0, -D / 2 + 0.05, 0.45), (L, 0.1, 0.9))           # the counter front
+    p.box(green, (0, -D / 2 + 0.05, 2.25), (L, 0.1, 0.3))           # the header
+    p.box(inside, (0, 0.1, 1.5), (L - 0.2, D - 0.4, 1.2))           # the dark inside
+    p.box(trim, (0, -D / 2 - 0.05, 0.92), (L + 0.1, 0.35, 0.05))    # the counter
+    p.box(green, (0, 0, H + 0.06), (L + 0.4, D + 0.4, 0.12))        # roof
+    p.box(trim, (0, 0, H + 0.14), (L + 0.44, D + 0.44, 0.04))
+    # the raised shutter, propped out over the counter
+    p.prism(green, [(-D / 2 - 0.05, 2.1), (-D / 2 - 0.75, 2.42), (-D / 2 - 0.75, 2.46), (-D / 2 - 0.05, 2.14)], -L / 2, L / 2)
+    # magazines: in rows on the counter, on the shelves inside and hung on both ends
+    k = 0
+    for i in range(10):
+        x = -L / 2 + 0.2 + i * 0.27
+        p.box(mags[k % 6], (x, -D / 2 - 0.05, 0.97), (0.22, 0.3, 0.04)); k += 1
+        for z in (1.25, 1.55, 1.85):
+            p.box(mags[(k * 7) % 6], (x, -D / 2 + 0.25, z), (0.22, 0.03, 0.28)); k += 1
+    for sx in (-1, 1):
+        for j in range(4):
+            for z in (0.7, 1.05, 1.4, 1.75):
+                p.box(mags[(j + int(z * 10)) % 6], (sx * (L / 2 + 0.02), -D / 2 + 0.3 + j * 0.36, z), (0.02, 0.26, 0.32))
+    p.save("newsstand")
+
+
 # Sidewalk sheds: the scaffold tunnel over a footway while a facade is worked on. One bay is
 # 3.05 m along x, 3 m deep along y (the street at +y; Godot stretches the depth to the
 # footway), the deck at 3 m on steel pipe posts in two rows, a hunter-green plywood
@@ -1059,5 +1142,5 @@ def street_trees():
         y.update(trunk=sp["trunk"] * 1.0, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
         grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
-bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); street_trees()
+bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); street_trees()
 print("KIT done ->", OUT)

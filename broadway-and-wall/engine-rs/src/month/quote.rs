@@ -237,7 +237,7 @@ pub fn loan_min(s: &GameState, p: &Product) -> f64 {
 }
 
 /// sizeRest: the loan sized by coverage, the desk's own model, the debt yield and (a bridge) the plan's value.
-fn size_rest(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_yr: f64, rate_pct: f64, stab: Option<f64>, klass: Option<&str>, condition: Option<&str>) -> (f64, f64, &'static str) {
+pub fn size_rest(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_yr: f64, rate_pct: f64, stab: Option<f64>, klass: Option<&str>, condition: Option<&str>) -> (f64, f64, &'static str) {
     let st = underwriting_standards(s);
     let (loose, shut) = (max(0.0, st), max(0.0, -st));
     let uw_rate = if p.floating { max(rate_pct + 1.0, rate_pct - short_index_of(&s.econ) + s.econ.indexRate.0) } else { rate_pct };

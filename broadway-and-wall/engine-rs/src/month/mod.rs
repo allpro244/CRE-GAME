@@ -60,6 +60,18 @@ pub mod holding;
 pub mod households;
 pub mod leasedesk;
 pub mod credit;
+pub mod loc;
+pub mod playerloans;
+pub mod playerquote;
+pub mod networth;
+pub mod balloon;
+pub mod playerworkout;
+pub mod facility;
+pub mod privatecredit;
+pub mod playernotes;
+pub mod refi;
+pub mod ledgerbook;
+pub mod playerexit;
 pub mod signing;
 pub mod respond;
 pub mod autolease;
@@ -2170,10 +2182,145 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let _ = respond::respond_loi(s, p, &mut snap, id, action, c);
             }
         }),
+        // credit.ts tickLoc: the line's month (review, interest, the shortfall drawn, idle cash swept, an over-advance called)
+        "tickLoc" => lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            loc::tick_loc(s, &mut dv, p, &mut snap);
+        }),
+        // debt.ts refiQuotes on every deed of the player's: each sheet's proceeds, coupon, sheet coupon and whether it is on
+        // offer; the value and the payoff (test/rs-step.mjs refiQuotesAll)
+        "refiQuotesAll" => return lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let bbls: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
+            let mut v: Vec<f64> = Vec::new();
+            for b in &bbls {
+                if let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) { let h = s.holdings.get(b).unwrap().clone(); let c = balloon::debt_collateral(s, &mut dv, p, &mut snap, &h, &rec); v.extend([c.value, c.noi, c.hair, c.stab.unwrap_or(-1.0), c.cost_cap.unwrap_or(-1.0), if c.vacant_dirt { 1.0 } else { 0.0 }]); }
+                let (qs, value, payoff) = refi::refi_quotes(s, &mut dv, p, &mut snap, b);
+                v.extend([value, payoff, qs.len() as f64]);
+                for q in &qs { v.extend([q.max_proceeds, q.rate_pct, q.sheet_pct, if q.available { 1.0 } else { 0.0 }]); }
+            }
+            ret(&v.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // the pieces of an exit the month's close reads (test/rs-step.mjs exitPartsAll): who gets what of the owners'
+        // side, a pledged deed's release, the stack's payoff and penalty, whether the coupon clears; then marks on the record
+        "exitPartsAll" => return lots::with_parcels(|p| {
+            use crate::state::types::SponsorEventKind as K;
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let bbls: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
+            let mut v: Vec<f64> = Vec::new();
+            for b in &bbls {
+                for amt in [1.25e6, -3.3e5] { let r = playerexit::route_proceeds(s, s.holdings.get(b), amt); v.extend([r.0, r.1, r.2]); }
+                let rc = refi::release_cost(s, &mut dv, p, &mut snap, b);
+                let h = s.holdings.get(b).unwrap().clone();
+                let (bal, pen) = facility::stack_payoff(&h, s.month.0, &s.econ);
+                let pmt = h.loan.val().map_or(0.0, |l| l.monthlyPmt.0);
+                let cf = if h.loan.val().is_some() && playerworkout::coupon_fundable(s, &mut dv, p, &mut snap, pmt) { 1.0 } else { 0.0 };
+                v.extend([rc, bal, pen, cf]);
+            }
+            for (i, k) in [K::Forced, K::Deficiency, K::Seized, K::Dpo].into_iter().enumerate() { playerexit::mark_sponsor(s, k, &format!("{} Main St", i + 1), 1e6 * (i as f64 + 0.3)); }
+            ret(&v.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // ledger.ts tickLedger: the street's loan rows squared, the firms' debt re-summed, the desks' books by class
+        "tickLedger" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            ledgerbook::tick_ledger(s, p, &mut snap)
+        }),
+        // notes.ts serviceNotes: a month of the notes the player owns
+        "serviceNotes" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            if s.notes.is_none() { s.notes = Some(Vec::new()); }
+            playernotes::service_notes(s, p, &mut snap)
+        }),
+        // privateCredit.ts tickPrivateCredit: firms' asks for a private bridge, lapsing and new
+        "tickPrivateCredit" => lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            privatecredit::tick_private_credit(s, &mut dv, p, &mut snap)
+        }),
+        // facility.ts tickFacility: a month of the player's crossed facility, and the cash it took
+        "tickFacility" => return lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            ret(&crate::state::JsNum(facility::tick_facility(s, &mut dv, p, &mut snap)))
+        }),
+        // workout.ts tickWorkouts and reinstateFundedForeclosures: the player's default files
+        "tickWorkouts" | "reinstateFundedForeclosures" => lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            if name == "tickWorkouts" { playerworkout::tick_workouts(s, &mut dv, p, &mut snap) } else { playerworkout::reinstate_funded_foreclosures(s, &mut dv, p, &mut snap) }
+        }),
+        // debt.ts tickLoan on every deed, as sim.ts calls it (the deed's cash flow is its last booked month here),
+        // and what each loan took, and of it the sweep's prepayment
+        "tickLoanAll" => return lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let bbls: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
+            let mut out: Vec<f64> = Vec::new();
+            for b in &bbls {
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                let cf = s.holdings.get(b).unwrap().noi12.as_ref().and_then(|v| v.last()).map_or(0.0, |v| v.0);
+                let mut swept = 0.0;
+                let paid = playerloans::tick_loan(s, &mut dv, p, &mut snap, Some(&rec), b, cf, &mut swept);
+                out.extend([paid, swept]);
+            }
+            ret(&out)
+        }),
         "tickHouseholdRegister" => { if s.households.is_some() { lots::with_parcels(|p| households::tick_household_register(s, p)) } }
-        "tickStreetLoans" => { if s.streetLoans.is_some() { lots::with_parcels(|p| streetloans::tick_street_loans(s, p)) } }
-        "readHolders" => { if s.streetLoans.is_some() { lots::with_parcels(|p| streetloans::read_holders(s, p)) } }
+        "tickStreetLoans" => lots::with_parcels(|p| streetloans::tick_street_loans(s, p)),
+        "readHolders" => lots::with_parcels(|p| streetloans::read_holders(s, p)),
         // not a step: the street's quotes on a grid of buildings, and each sheet's spread, advance, coverage and least loan
+        // value.ts portfolioMark and what is under it (test/rs-step.mjs netWorthAll)
+        "netWorthAll" => return lots::with_parcels(|p| {
+            use networth as nwm;
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let (nw, gav) = nwm::portfolio_mark(s, &mut dv, p, &mut snap);
+            let mut v = vec![nw, gav, nwm::net_worth(s, &mut dv, p, &mut snap)];
+            let m = s.month.0;
+            for (_, d) in s.syndications.as_ref().map_or(&[][..], |x| &x.0[..]).iter() {
+                v.extend([nwm::sponsor_position(d, 2e6, m, true), nwm::sponsor_position(d, -3e5, m, false), nwm::sponsor_position(d, 4e7, m, true)]);
+            }
+            for (_, h) in s.holdings.0.iter() { v.extend([nwm::partner_share(s, h), nwm::cip_equity(s, &h.bbl)]); }
+            let notes = s.notes.clone().unwrap_or_default();
+            for n in &notes {
+                if let Some(rec) = lots::resolve_rec(p, s, &mut snap, &n.bbl) { v.extend([nwm::collateral_as_is(&rec, &s.econ, 0.3), nwm::collateral_as_is(&rec, &s.econ, 0.95)]); }
+            }
+            ret(&v.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // debt.ts quote for the player on a grid of buildings at every sheet, and what may be written at all (test/rs-step.mjs playerQuoteAll)
+        "playerQuoteAll" => {
+            use playerquote as pq;
+            let mut v: Vec<f64> = Vec::new();
+            let klasses = [None, Some("office"), Some("multifamily"), Some("land")];
+            let conds = [None, Some("good"), Some("standard"), Some("worn")];
+            for (pi, p) in quote::products().enumerate() {
+                let mut i = pi;
+                for value in [2.5e6, 1.2e7, 6e7] { for y in [0.0, 0.045, 0.08] { for k in klasses {
+                    i += 1;
+                    let c = conds[i % 4];
+                    let stab = if i % 3 == 1 { Some(value * 1.3) } else { None };
+                    let g = if i % 5 == 0 { None } else { Some(value * [0.2, 0.9, 3.0, 40.0][i % 4]) };
+                    let appr = if i % 7 < 3 { Some(value * (1.0 + (i % 7) as f64 * 0.4)) } else { None };
+                    let q = pq::quote(s, &p, value, value * y, k, stab, c, g, appr);
+                    v.extend([q.0, q.1]);
+                } } }
+                v.extend([pq::hold_max_of(s, &p).unwrap_or(-1.0), pq::rel_advance(s, &p), if pq::product_open(s, &p) { 1.0 } else { 0.0 }]);
+                for c in conds { for sp in [None, Some(0.1), Some(0.5), Some(0.9)] { v.push(if pq::condition_ok(&p, c, sp) { 1.0 } else { 0.0 }); } }
+                for k in klasses { let r = pq::concentration_room(s, &p, k); v.extend([r.0, if r.1.is_finite() { r.1 } else { -1.0 }]); }
+            }
+            return ret(&v.into_iter().map(crate::state::JsNum).collect::<Vec<_>>());
+        }
         "quotesAll" => {
             let mut v: Vec<f64> = Vec::new();
             let klasses = [None, Some("office"), Some("retail"), Some("multifamily"), Some("industrial"), Some("land")];

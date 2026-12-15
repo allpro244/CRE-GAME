@@ -188,6 +188,3 @@ pub fn form_jv(s: &mut GameState, i: usize, bbl: &str, in_kind: f64, deal: &JvDe
     for (k, v) in src { sm.set(k, JsNum(v)); }
     jvs.set(bbl, RivalJvsEntry { lp: JsNum(0.0), gp: JsNum(max(0.0, round(in_kind))), m: month, mw: None, pitch: Some(JsNum(deal.pitch)), g: Some(JsNum(deal.g)), committed: Some(JsNum(deal.lp)), src: Some(sm) });
 }
-
-/// investors.ts raiseLegalCost: counsel for a raise — a floor in today's dollars, else 1% of the target.
-pub(crate) fn raise_legal_cost(s: &GameState, target: f64) -> f64 { round(max(25_000.0 * dollar_level(&s.econ), 0.01 * target)) }

@@ -1,6 +1,6 @@
 //! THE BOOKS AND THE FUND, READ: the statement, the sheet and the vehicle's views the screens show, each answered as
 //! TypeScript answers it and nothing moved (books.ts buildBalanceSheet, balanceSnapshotView, booksMonthAsYear,
-//! pnlView; fund.ts fundRaiseQuote, splitCheques, waterfall, fundReserve, gpInterestInFund, successorBar,
+//! pnlView; fund.ts splitCheques, waterfall, fundReserve, gpInterestInFund,
 //! fundDeployment, fundCanBuy, lpWouldEndPeriod, fundAdvanceCap). A view TypeScript takes an object for (a year of
 //! the statement, a month of the books, a December's stamp, the fund) is asked here by its place in the state.
 
@@ -68,7 +68,6 @@ fn books(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
 fn fund_views(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
     let m = s.month.0;
     Some(match name {
-        "fundRaiseQuote" => { let (ok, size, reason) = crate::month::fundraise::fund_raise_quote(s); json!({ "ok": ok, "size": size, "reason": reason }) }
         // splitCheques(s, equity, split, sponsorCanRaise)
         "splitCheques" => {
             let c = crate::month::buy::split_cheques(s, arg_num(a, 0), arg_num(a, 1), arg_num(a, 2));
@@ -84,7 +83,6 @@ fn fund_views(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
                 "waterfall" => { let w = fund::waterfall(f, arg_num(a, 0));
                     json!({ "pref": w.pref, "capital": w.capital, "split": w.split, "promote": w.promote, "toGpCoinvest": w.to_gp, "toLp": w.to_lp }) }
                 "gpInterestInFund" => json!(fund::gp_interest_in_fund(f, arg_num(a, 0))),
-                "successorBar" => match fund::successor_bar(f, m) { Some(t) => json!(t), None => Value::Null },
                 "fundDeployment" => {
                     let deployed = fund::deployed_of(f);
                     let elapsed = m - f.raisedM.0;

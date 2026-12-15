@@ -523,19 +523,3 @@ pub(super) fn distribute_in_kind(s: &mut GameState, nav: f64) -> InKind {
     }
     out
 }
-
-/// fund.ts successorBar: the LPA's successor clause on the live vehicle — the refusal, or none when a successor may raise.
-pub(crate) fn successor_bar(f: &PlayerFund, month: f64) -> Option<String> {
-    use crate::fmt::number_to_string;
-    use super::demand::money;
-    if f.settled == Some(true) || month > f.investEndM.0 { return None; }
-    let deployed = deployed_of(f);
-    let unmeasured = f.deployUnmeasured == Some(true);
-    if !unmeasured && deployed >= (1.0 - T::SUCCESSOR_DRY_SHARE) * f.size.0 { return None; }
-    let need = round((1.0 - T::SUCCESSOR_DRY_SHARE) * 100.0);
-    let tail = if unmeasured { ".".to_string() } else {
-        format!(" — it has {} of {} in buildings ({}%).", money(deployed), money(f.size.0), number_to_string((100.0 * deployed / max(1.0, f.size.0)).floor()))
-    };
-    Some(format!("Your fund's agreement holds a successor until it is {}% invested or its investment period ends ({}){tail} Every competitor's fund signs the same clause.",
-        number_to_string(need), super::econ::month_label(f.investEndM.0)))
-}

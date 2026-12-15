@@ -54,6 +54,9 @@ jobs:
       - name: the engine's tables in Rust are what the engine holds (phase 3; ~1 s)
         working-directory: broadway-and-wall
         run: node tools/rs-tables.mjs --check
+      - name: the interface switch's wrappers are what the engine's signatures and Rust's arms say (a new arm reruns tools/rs-iface-gen.mjs; ~4 s)
+        working-directory: broadway-and-wall
+        run: node tools/rs-iface-gen.mjs --check
       - name: the Rust month's runner table is sim.ts's month (phase 4; a flipped viaRs flips its runner.rs entry; ~0.1 s)
         working-directory: broadway-and-wall
         run: node tools/runner-table.mjs --check

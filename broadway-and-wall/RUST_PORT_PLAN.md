@@ -3548,6 +3548,10 @@ The screens' calls into the engine (rs-interface's list) answered by Rust's acti
      store's state, the month needs no second copy and no crossing until the page wants the result. Proof:
      `rs-action --held` (every action through the held slot) and `rs-runner --held`.
   2. The generator, `gen/`, the runtime in off mode, the plugin, and tests (a), (c) and (d).
+     **For every session porting an interface call:** a PR that adds an arm in engine-rs/src/actions/ (or
+     changes a wrapped function's signature) reruns `node tools/rs-iface-gen.mjs`. CI checks it in ~4 s
+     (`--check`). Two such PRs touching one module's gen file conflict there: rerun the generator after merging,
+     do not hand-merge it.
   3. The rs and shadow modes, with tests (b) and (e).
   4. Page loading under the flag, the report, and test (f).
 

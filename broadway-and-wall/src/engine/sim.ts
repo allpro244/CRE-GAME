@@ -430,25 +430,14 @@ function listRegisterDeed(
   maybeEarlyLook(s, listing, rec.address);
 }
 
-export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string[], opening = false) {
-  // The register's own life runs first, so a book that came to market this
-  // month is on the tape the player reads this month.
-  listHolderExit(s, parcels);
-  // AT THE OPENING THE TAPE HAS A PAST (2026-11-18). Holders leave the market
-  // at their own pace — estates, partnerships splitting (holderEvents.ts; the
-  // exit dice went in step 8 8.12) — and what they list stays on the tape for a
-  // listing agreement's term (LISTING_TERM_M). A tape opened in its first month carried
-  // one month of those exits and nothing older, so some towns opened with not
-  // one building for sale (seed 550991: 33 listings, every one a lot) where a
-  // month or three on they carried 13-36. The opening runs the same register
-  // for the months a listing lives, each listing dated the month it came up.
-  if (opening) {
-    for (let age = 1; age < LISTING_TERM_M; age++) {
-      const before = new Set(s.listings.map((l) => l.bbl));
-      listHolderExit(s, parcels);
-      for (const l of s.listings) if (!before.has(l.bbl)) { l.listedM -= age; l.expiresM -= age; }
-    }
-  }
+/** The tape's distress floor: 70% of what the deed conveys today (repriceTape). */
+const ASK_FLOOR = 0.70;
+
+/**
+ * THE TAPE AS IT STANDS, RE-READ EACH MONTH (refreshListings): what is on it
+ * before anybody new comes to market.
+ */
+export function repriceTape(s: GameState, parcels: ParcelTable) {
   // STALE LISTINGS REPRICE DOWN — TO A FLOOR, NOT TO ZERO.
   //
   // A monthly 1.5% cut compounded for the life of a listing, and the market
@@ -495,7 +484,6 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     const r = resolveRec(parcels, s, li.bbl);
     if (r) stampListing(s, r, li, li.sellerId ? gradeOf(s, r) : undefined);
   }
-  const ASK_FLOOR = 0.70;
   // ...AND A SELLER WHOSE BUILDING HAS APPRECIATED TAKES IT OFF THE MARKET.
   //
   // The cut above only ever ratchets DOWN. An ask is priced the month it is
@@ -574,26 +562,15 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     if (!keep && !s.holdings[l.bbl] && l.expiresM <= s.month) (s.withdrawn ??= {})[l.bbl] = { m: s.month, ask: l.ask };
     return keep;
   });
+}
+
+/**
+ * THE DEFAULTS' LISTINGS (refreshListings): a firm's loan past its cure
+ * period sold by its lender, a private owner in default selling ahead of the
+ * court.
+ */
+export function listDefaults(s: GameState, parcels: ParcelTable) {
   const listed = new Set(s.listings.map((l) => l.bbl));
-  // OWNERS DECIDE WHAT COMES TO MARKET (2026-11-11, REAL_ECONOMY_PLAN phase 3).
-  //
-  // The tape used to be a quota: a target count from the cycle and the credit
-  // window, topped up by drawing random parcels, with distress on a coin read
-  // off the same cycle. Nobody had decided to sell any of it. Now the supply
-  // is the owners' own decisions:
-  //
-  //   A DEFAULT. A building whose loan has gone unpaid is sold by its owner or
-  //   its lender (below) — the only source of distress on this tape.
-  //
-  //   A REVIEW. Every private owner looks at each of its buildings once a year,
-  //   on its basis month's anniversary once held a year (step 8 8.05), and
-  //   lists when its broker's opinion of value clears its reserve
-  //   (holderFloor.ts): the building's value to it in use on its own kind of
-  //   money's rate, the cost of selling and the tax a sale would crystallise,
-  //   or the round trip of an exchange. Owners with a lower cost of capital
-  //   than the street, or a gain they would pay tax on, hold.
-  //
-  // The register's events (estates, buyouts, windups: listHolderExit) stay.
   const distressList = (bbl: string, rec: ParcelRecord, value: number, lender?: string, balance?: number) => {
     let ask: number;
     let loanBasis: number | undefined;
@@ -686,6 +663,54 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     const value = conveyedValue(s, rec, bbl, true);
     if (value > 0) distressList(bbl, rec, value);
   }
+}
+
+export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string[], opening = false) {
+  // The register's own life runs first, so a book that came to market this
+  // month is on the tape the player reads this month.
+  listHolderExit(s, parcels);
+  // AT THE OPENING THE TAPE HAS A PAST (2026-11-18). Holders leave the market
+  // at their own pace — estates, partnerships splitting (holderEvents.ts; the
+  // exit dice went in step 8 8.12) — and what they list stays on the tape for a
+  // listing agreement's term (LISTING_TERM_M). A tape opened in its first month carried
+  // one month of those exits and nothing older, so some towns opened with not
+  // one building for sale (seed 550991: 33 listings, every one a lot) where a
+  // month or three on they carried 13-36. The opening runs the same register
+  // for the months a listing lives, each listing dated the month it came up.
+  if (opening) {
+    for (let age = 1; age < LISTING_TERM_M; age++) {
+      const before = new Set(s.listings.map((l) => l.bbl));
+      listHolderExit(s, parcels);
+      for (const l of s.listings) if (!before.has(l.bbl)) { l.listedM -= age; l.expiresM -= age; }
+    }
+  }
+  viaRs("repriceTape", s, () => repriceTape(s, parcels));
+  // OWNERS DECIDE WHAT COMES TO MARKET (2026-11-11, REAL_ECONOMY_PLAN phase 3).
+  //
+  // The tape used to be a quota: a target count from the cycle and the credit
+  // window, topped up by drawing random parcels, with distress on a coin read
+  // off the same cycle. Nobody had decided to sell any of it. Now the supply
+  // is the owners' own decisions:
+  //
+  //   A DEFAULT. A building whose loan has gone unpaid is sold by its owner or
+  //   its lender (below) — the only source of distress on this tape.
+  //
+  //   A REVIEW. Every private owner looks at each of its buildings once a year,
+  //   on its basis month's anniversary once held a year (step 8 8.05), and
+  //   lists when its broker's opinion of value clears its reserve
+  //   (holderFloor.ts): the building's value to it in use on its own kind of
+  //   money's rate, the cost of selling and the tax a sale would crystallise,
+  //   or the round trip of an exchange. Owners with a lower cost of capital
+  //   than the street, or a gain they would pay tax on, hold.
+  //
+  // The register's events (estates, buyouts, windups: listHolderExit) stay.
+  viaRs("listDefaults", s, () => listDefaults(s, parcels));
+  const listed = new Set(s.listings.map((l) => l.bbl));
+  const blocked = (bbl: string) =>
+    listed.has(bbl) || !!s.holdings[bbl] || !!s.merged?.[bbl] || !!s.cityGroundLeases?.[bbl] || isCivicLand(s, bbl)
+    // A LOT WITH A CRANE ON IT IS NOT FOR SALE AS DIRT: a live city job is
+    // somebody's construction site (half-built receiver sales carry their own path).
+    || (s.cityJobs ?? []).some((j) => j.bbl === bbl && !j.orphaned);
   // THE MATURITY WINDOW (step 8 8.13, streetLoans.ts maturityReviews): a
   // year before its balloon the owner reads its takeout. A gap it can fund
   // is a review of the deed, below; one it cannot leaves it a default's

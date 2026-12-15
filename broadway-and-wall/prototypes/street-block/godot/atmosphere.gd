@@ -337,14 +337,15 @@ func _update() -> void:
 	# haze and fog: aerial perspective makes distance read as distance
 	# fog takes the horizon's hue but not its full strength, so a sunset hazes rather than drowns
 	var fog_col := hor.lerp(zen, 0.3).lerp(Color(hor.get_luminance(), hor.get_luminance(), hor.get_luminance()), 0.35) * 0.85
-	env.fog_light_color = fog_col
+	# under cloud the haze is lit by a grey sky, not the sun: darker, so the street keeps its contrast
+	env.fog_light_color = fog_col * (1.0 - dull * 0.35)
 	env.fog_light_energy = 1.0
 	# 0.00012/m: extinction 3.9/visibility, a fair day's ~30 km
 	env.fog_density = 0.00012 * _haze * (1.0 + 0.4 * smoothstep(-2.0, 8.0, el) * (1.0 - smoothstep(8.0, 25.0, el))) * (1.0 + night * 0.3)
 	env.fog_aerial_perspective = 0.3 if night < 0.5 else 0.15
 	env.fog_sun_scatter = 0.35 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull) * (1.0 - night)
 	env.fog_height = 25.0
-	env.fog_height_density = 0.004 * _haze if weather in ["fog", "rain", "snow"] else 0.0012 * (1.0 + night)
+	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0008 * (1.0 + night)
 
 	# exposure and grading: night is kept dark but readable; golden hour warm and rich
 	# the eye opens up as the light falls: a little more exposure at low sun and dusk
@@ -369,6 +370,7 @@ func _update() -> void:
 		m.set_shader_parameter("chop", 0.9 if weather == "rain" else (0.35 if weather == "fog" else 0.55))
 		m.set_shader_parameter("rough", 0.12 if weather == "rain" else 0.035)
 	if rain:
+		_rain_kind(weather == "snow")
 		rain.emitting = weather in ["rain", "snow"] and tier >= 1
 		rain.visible = rain.emitting
 	if probe and absf(hours - _probe_hours) > 0.25:
@@ -613,7 +615,7 @@ func _make_rain() -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.8, 0.85, 0.95, 0.25)
+	m.albedo_color = Color(0.8, 0.85, 0.95, 0.35)
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	q.material = m
 	rain.draw_pass_1 = q
@@ -626,8 +628,63 @@ func _make_rain() -> void:
 	add_child(rain)
 
 
+# Rain falls in fast streaks; snow drifts down in slow flakes.
+var _rain_is_snow := false
+func _rain_kind(snow: bool) -> void:
+	if rain == null or snow == _rain_is_snow:
+		return
+	_rain_is_snow = snow
+	var pm: ParticleProcessMaterial = rain.process_material
+	var q: QuadMesh = rain.draw_pass_1
+	var m: StandardMaterial3D = q.material
+	if snow:
+		pm.initial_velocity_min = 1.0
+		pm.initial_velocity_max = 2.0
+		pm.gravity = Vector3(0.15, -0.12, 0.1)   # flakes fall at ~1-1.5 m/s, not accelerating
+		pm.spread = 25.0
+		pm.turbulence_enabled = true
+		pm.turbulence_noise_strength = 0.6
+		q.size = Vector2(0.09, 0.09)
+		m.albedo_color = Color(0.95, 0.96, 1.0, 0.85)
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.albedo_texture = _flake_tex()
+		rain.lifetime = 14.0
+		rain.amount = 16000
+		pm.emission_box_extents = Vector3(16, 10, 16)   # ~1 flake per m3 round the camera
+	else:
+		pm.initial_velocity_min = 22.0
+		pm.initial_velocity_max = 28.0
+		pm.gravity = Vector3(0, -9.8, 0)
+		pm.spread = 3.0
+		pm.turbulence_enabled = false
+		q.size = Vector2(0.02, 0.7)
+		m.albedo_color = Color(0.8, 0.85, 0.95, 0.35)
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+		m.albedo_texture = null
+		rain.lifetime = 2.0
+		rain.amount = 6000
+		pm.emission_box_extents = Vector3(25, 1, 25)
+	# start full, not with the first drops still 25 m up
+	rain.preprocess = rain.lifetime
+	rain.restart()
+
+
+static func _flake_tex() -> Texture2D:
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(0.5, 0.0)
+	t.width = 32
+	t.height = 32
+	return t
+
+
 func _physics_process(_d: float) -> void:
 	if rain and rain.emitting:
 		var cam := get_viewport().get_camera_3d()
 		if cam:
-			rain.global_position = cam.global_position + Vector3(0, 25, 0)
+			rain.global_position = cam.global_position + Vector3(0, 4.0 if _rain_is_snow else 25.0, 0)

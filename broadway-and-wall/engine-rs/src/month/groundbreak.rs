@@ -17,7 +17,7 @@ fn dev_mix(use_: &str) -> JsMap<JsNum> {
 
 /// contractors.ts signContract for a firm's job (the last one on the list): the job signs with the plan's contractor at
 /// its markup, and the winning bid goes on the book the index reads. Nothing before the contractors have a book.
-fn sign_firm_contract(s: &mut GameState, ji: usize, bid: Option<&(f64, String, f64)>) {
+pub fn sign_firm_contract(s: &mut GameState, ji: usize, bid: Option<&(f64, String, f64)>) {
     let Some((gc, _, markup)) = bid else { return };
     let Some(b) = s.econ.gcs.as_ref() else { return };
     let (id, name, firm) = if *gc == tb::OUT_OF_TOWN { (tb::OUT_OF_TOWN, tb::OUT_OF_TOWN_NAME.to_string(), None) } else {
@@ -34,7 +34,7 @@ fn sign_firm_contract(s: &mut GameState, ji: usize, bid: Option<&(f64, String, f
 }
 
 /// dev.ts noteRecordPlan: a filing bigger than anything standing in its class is news.
-fn note_record_plan(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: &str, sf: f64, floors: f64, who: &str) {
+pub fn note_record_plan(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: &str, sf: f64, floors: f64, who: &str) {
     if s.recordPlan.is_none() {
         let mut rp = JsMap::new();
         for k in ["office", "retail", "multifamily", "industrial"] { rp.set(k, JsNum(0.0)); }

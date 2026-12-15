@@ -840,8 +840,8 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   // The register's own life runs first, so a book that came to market this
   // month is on the tape the player reads this month. (The opening's replay of
   // the register's past is not the month's step.)
-  if (opening) listHolderExit(s, parcels);
-  else viaRs("listHolderExit", s, () => listHolderExit(s, parcels));
+  // (the month's refreshListings runs whole in Rust, sim.ts viaRs "refreshListings"; its six steps are proved one by one in test/rs-step.mjs)
+  listHolderExit(s, parcels);
   // AT THE OPENING THE TAPE HAS A PAST (2026-11-18). Holders leave the market
   // at their own pace — estates, partnerships splitting (holderEvents.ts; the
   // exit dice went in step 8 8.12) — and what they list stays on the tape for a
@@ -857,7 +857,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
       for (const l of s.listings) if (!before.has(l.bbl)) { l.listedM -= age; l.expiresM -= age; }
     }
   }
-  viaRs("repriceTape", s, () => repriceTape(s, parcels));
+  repriceTape(s, parcels);
   // OWNERS DECIDE WHAT COMES TO MARKET (2026-11-11, REAL_ECONOMY_PLAN phase 3).
   //
   // The tape used to be a quota: a target count from the cycle and the credit
@@ -877,17 +877,16 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   //   than the street, or a gain they would pay tax on, hold.
   //
   // The register's events (estates, buyouts, windups: listHolderExit) stay.
-  viaRs("listDefaults", s, () => listDefaults(s, parcels));
+  listDefaults(s, parcels);
   // (the opening's reviews have a past, so they are not the month's step)
-  if (opening) listReviews(s, parcels, bbls, true);
-  else viaRs("listReviews", s, () => listReviews(s, parcels, bbls, false));
+  listReviews(s, parcels, bbls, opening);
   // THE DENOMINATOR EFFECT (step 8 8.24, holderAlloc.ts): an institution
   // whose real estate has run over its policy range lists the excess. A
   // seller that must cut its allocation takes the broker's value, not its
   // own keep: its reserve is the lesser of its floor and the value [D].
-  if (!opening) viaRs("listRebalance", s, () => listRebalance(s, parcels, bbls));
+  if (!opening) listRebalance(s, parcels, bbls);
   // (every listing on the tape: what the steps above listed)
-  viaRs("landSales", s, () => landSales(s, parcels, bbls, new Set(s.listings.map((l) => l.bbl))));
+  landSales(s, parcels, bbls, new Set(s.listings.map((l) => l.bbl)));
 }
 
 /**
@@ -2206,7 +2205,7 @@ function* tickMonthSteps(
 
   viaRs("quietDeskAndCentury", s, () => quietDeskAndCentury(s));
 
-  viaTs("refreshListings", s, () => withConveyedMemo(s, () => refreshListings(s, parcels, bbls)));
+  viaRs("refreshListings", s, () => withConveyedMemo(s, () => refreshListings(s, parcels, bbls)));
   // Any route that took a listing out from under a live contract this month
   // voids it and returns the earnest money (acquire.ts reconcileContracts).
   viaRs("reconcileContracts", s, () => reconcileContracts(s, parcels));

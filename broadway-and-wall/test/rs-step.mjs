@@ -553,6 +553,8 @@ const ALL = {
   listReviews: (s) => E.listReviews(s, parcels, Object.keys(parcels), false),
   // the denominator effect's sales (sim.ts listRebalance)
   listRebalance: (s) => E.listRebalance(s, parcels, Object.keys(parcels)),
+  // the month's refreshListings whole (sim.ts): the six steps above in its order, as the month runs it in Rust
+  refreshListings: (s) => E.refreshListings(s, parcels, Object.keys(parcels)),
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
   noteStreetSubjectRents: (s) => {
     const owned = new Set();
@@ -2041,6 +2043,8 @@ function editTa(o, k, f) {
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
 const moved = {}, cover = {}, threw = {}, ran = {}, spent = {};
 const PREP = {
+  // every door of the six steps it runs, each step's own PREP in its order
+  refreshListings: (x) => { for (const k of ["listHolderExit", "repriceTape", "listDefaults", "listReviews", "listRebalance", "landSales"]) PREP[k](x); },
   // the player's loans near maturity, past their first year or fresh, a balloon in default, the banks shut or the
   // payoff over what they lend; quotes open and lapsing, deeds cooling, a mezz, a private holder, a bridge lately;
   // lending firms flush or not

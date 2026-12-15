@@ -350,6 +350,10 @@ const TABLES = [
   // rivals.ts teamOf: the deal team a plan takes
   ["CLOSES_PER_PRO", E.CLOSES_PER_PRO],
   ["DEAL_WORK_M", E.DEAL_WORK_M],
+  // fundSize.ts: the fund-growth law's slopes (corporate.ts nextTeamWeight)
+  ["CHUNG_B0", E.CHUNG_B0],
+  ["CHUNG_BN", E.CHUNG_BN],
+  ["CHUNG_N_MAX", E.CHUNG_N_MAX],
   // beliefs.ts VALUATION_SD (a bid round's shade) and PREMARKET_M (months a listing goes only to its broker's clients)
   ["VALUATION_SD", E.VALUATION_SD],
   ["PREMARKET_M", E.PREMARKET_M],

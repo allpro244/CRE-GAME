@@ -1594,6 +1594,50 @@ the month much. So:
     `rivalStress` mismatch that was already there (a stressed firm's refinance picks another lender;
     reported).
 
+- **The firms as companies** (step `tickCorporate`; `engine-rs/src/month/corporate.rs`, `investors.rs`).
+  - corporate.ts whole:
+    - deaths in the month they fall due, and January's retirements (firmMind.ts `principalDiesM` on the life
+      table, `principalsLeave`, `retireAndLog`, `successorTeam`: mind.rs `principals` now takes the succession's
+      seat);
+    - the succession: heirs keep the firm, sell up, or keep the buildings in kind (rivals.ts `retireInKind`); a
+      sponsor sells to an institution, its next partners raise on the fund-growth law (fundSize.ts `poolGrowth`,
+      `chungSlope`, `excessOf`), it merges, or it runs off; an institution hands over;
+    - September's mergers (`bookMix`, `overlap`, `canAbsorb`, `growthOver`, `absorb`) and platform sales
+      (`institutionFor`, `gainFromTrade` on the take-private quote, `completePlatformSale`);
+    - the ten-year returns (the record's index, else the race chart).
+  - The rest of what it needs:
+    - rivals.ts `transferDeed`, its no-price path only (a deed moving with a company: the ledger and the hold
+      clock go with it, the old paper settles at nothing). The priced path (firmSells) is not ported and is not
+      reached from here;
+    - rivalDebt.ts `assumeBook`, rivals.ts `conveyedCondIdx` and `takeConveyedCond`;
+    - investors.ts `investorPool`, `poolLeft`, `drawRivalRaise`, `commitLocal`, `cityAttractiveness`,
+      `reAllocation`, and households.ts `investableSurplus` and `commitSavings` (households.rs, on a month context
+      outside the register's own tick).
+  - The fund-growth slopes are tables now (`CHUNG_B0`, `CHUNG_BN`, `CHUNG_N_MAX`).
+  - The PREP covers:
+    - Septembers and Januaries over twenty years;
+    - principals dying (the lead, the second, both) and past retiring age;
+    - every kind of money, and minds that hold for good or not, with closed-end horizons;
+    - records and race charts over ten years: doubled, failed, empty, under two years;
+    - funds closed on the pools;
+    - families that could keep the book in kind (one with a live job);
+    - fifteen-year platforms losing the leasing war;
+    - a street of one kind of money to merge, one too thin to, one that builds (so a merger carries a vacant lot);
+    - credit shut, no household register, no firms at all.
+  - Temporary counters reached every branch except four the month cannot reach:
+    - a conveyed deed no living firm owns (the absorbed firm is living while its deeds move);
+    - growthOver's length guard (its caller checks first);
+    - succession's guard for a failed or running-off firm (its callers exclude both);
+    - transferDeed's priced path.
+  - 140 replays match (two seeds, six months, fuzz 9).
+  - TRAP: plans.ts `planValues` with no view reads the building at its market appraisal (value.ts
+    `marketAppraisal`, no grade). firmplans.rs `plan_values` returns nothing without a view, so a caller of
+    `firmLimit(s, parcels, r, rec)` must build that view itself (`corporate.rs appraised_view`). That is a
+    difference waiting for any other caller, and it is the firms session's to close in firmplans.rs.
+    Found by the replay: mergers and platform sales chose differently until it was built.
+  - TRAP: retireInKind's name drops the company word by regex, and the leftmost match wins ("X Estate Co." loses
+    " Estate Co.", not " Co.").
+
 #### Item 5: development and the city (map, 2026-12-14)
 
 What the month runs of development and the city, in sim.ts's order, still in TypeScript:

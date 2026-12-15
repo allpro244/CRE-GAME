@@ -124,6 +124,7 @@ pub mod supply;
 pub mod tables;
 pub mod takeprivate;
 pub mod talks;
+pub mod corporate;
 pub mod sellerread;
 pub mod tenant;
 pub mod why_econ;
@@ -165,6 +166,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             ret(&out)
         }),
         "tickTalks" => lots::with_parcels(|p| talks::tick_talks(s, p)),
+        "tickCorporate" => lots::with_parcels(|p| corporate::tick_corporate(s, p)),
         "tickTakePrivateApproach" => lots::with_parcels(|p| takeprivate::tick_take_private_approach(s, p)),
         "tickCityGov" => citygov::tick_city_gov(s),
         "tickPlanning" => planning::tick_planning(s),

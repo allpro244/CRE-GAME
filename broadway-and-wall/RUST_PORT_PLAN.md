@@ -3224,6 +3224,13 @@ survey printed a different land level. TypeScript on a fresh copy of the state p
 memo the month keeps for later steps has to live in the state, or in Rust once the state does. memoCheck does
 not cover this one.
 
+- Your book sold whole, the first actions (corporate, 2026-12-15): portfolio.ts `listPortfolio`, `delistPortfolio`,
+  `repricePortfolio`, `counterPortfolio` and the schedule they read, `portfolioSettlement`, in
+  `month/actions/portfolio.rs`; `portfolio_quote_depth` hands back the quote's depth. rs-step `act:*`: 336 replays
+  identical (2 seeds × 6 months × `--fuzz 5`), every `if` counted both ways, every refusal text reached
+  (`ACTERR=1` prints them). TRAP: portfolioSettlement walks the facility on a COPY (TypeScript's shallow view);
+  Rust puts the copy on the state for each leg's `saleProceedsToSeller` and the state's own back after.
+
 ### Phase 5 — what Rust unlocks (after the port)
 
 - **Firms on many cores, one copy of the state** (option 2 without the copy

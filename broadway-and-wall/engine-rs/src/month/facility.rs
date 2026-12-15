@@ -26,7 +26,7 @@ use super::rivaldebt;
 
 /// facility.ts FACILITY_CURE_M, FACILITY_MIN_ASSETS
 const FACILITY_CURE_M: f64 = 12.0;
-const FACILITY_MIN_ASSETS: usize = 2;
+pub(crate) const FACILITY_MIN_ASSETS: usize = 2;
 const FACILITY_DESKS: [&str; 11] = ["harbor", "savings", "savings25", "pelican", "ashford", "bowline", "conduit", "harborFloat", "savingsFloat", "agencyArm", "agencyFixed"];
 /// debt.ts YM_FLOOR
 const YM_FLOOR: f64 = 0.01;

@@ -11,6 +11,7 @@
 use serde_json::Value;
 use crate::state::types::GameState;
 
+pub mod portfolio;
 pub mod settings;
 pub mod sell;
 
@@ -34,7 +35,7 @@ impl Answer {
 /// The action `name` on `s` with its arguments: None where no such action is in Rust; Some(None) for an action
 /// that returns only the state, Some(Some(answer)) for one that answers.
 pub fn run(name: &str, args: &[Value], s: &mut GameState) -> Option<Option<Answer>> {
-    settings::run(name, args, s).or_else(|| sell::run(name, args, s))
+    settings::run(name, args, s).or_else(|| sell::run(name, args, s)).or_else(|| portfolio::run(name, args, s))
 }
 
 /// Runs `f` on `s`; where it refuses, puts `s` back as it was handed (TypeScript's actions return the original state).

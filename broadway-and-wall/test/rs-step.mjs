@@ -2304,10 +2304,13 @@ ALL.tickAuction = (s) => E.tickAuction(s, parcels);
 // returns a new state has it put back into the replay's; one that answers ({ s, err?, msg?, ...more }) has its answer
 // compared too, as { err, msg, ret: more }. The Rust entry is action_json(name, args, state) (lib.rs).
 // ACTIONS: each ported action, and whether the TypeScript takes the parcel table after the state.
+// ACTERR=1: at the end, how often each refusal text came back (to see every refusal reached)
+if (process.env.ACTERR) process.on("exit", () => console.log(JSON.stringify(globalThis.__E ?? {}, null, 1)));
 const ACTIONS = {
   setStance: {}, setOps: {}, setFlatsPricing: {}, setFlatsTerms: {}, setMinLeaseSf: {}, setMinLeaseSfAll: {}, setLeasingHold: {},
   delist: {}, declineSaleOffer: {}, pullGroundOffer: {},
   setSaleInstructions: {}, repriceListing: { parcels: true }, setBroker: { parcels: true }, setBrokerAll: { parcels: true },
+  listPortfolio: { parcels: true }, delistPortfolio: {}, repricePortfolio: {}, counterPortfolio: {},
 };
 // as actions.ts adoptState: the month's noted reserves stay on the state object, which a clone does not carry
 // (GameState.monthReserve)
@@ -7391,6 +7394,15 @@ Object.assign(ARGS, {
   "act:repriceListing": (x) => { const b = onSale(x), ask = x.holdings[b]?.sale?.ask ?? 5e6; return [b, pickOf([ask * 0.8, ask * 1.2, ask, -1, 0, null, ask + 0.4])]; },
   "act:setBroker": (x) => [actBbl(x), arand() < 0.6],
   "act:setBrokerAll": () => [arand() < 0.6],
+  // a book of your deeds (some twice, some not yours), at an ask near its marks or not a number at all
+  "act:listPortfolio": (x) => {
+    const own = Object.keys(x.holdings), n = arand() < 0.15 ? 1 : 2 + Math.floor(arand() * 4);
+    const bbls = Array.from({ length: n }, () => (own.length && arand() < 0.9 ? pickOf(own) : "0-not-yours"));
+    return [bbls, pickOf([0, -1, 5e6, 2e7, 6e7, 1.5e8, NaN])];
+  },
+  "act:delistPortfolio": () => [],
+  "act:repricePortfolio": (x) => [pickOf([0, -5, (x.portfolioSale?.ask ?? 1e7) * 0.9, (x.portfolioSale?.ask ?? 1e7) * 1.01, (x.portfolioSale?.ask ?? 1e7) * 1.3])],
+  "act:counterPortfolio": (x) => { const b = x.portfolioSale?.bids?.[0]?.price ?? 1e7; return [pickOf([b, b * 1.004, b * 1.05, b * 1.15, b * 1.4, NaN])]; },
 });
 // states for them: buildings on the market (marketed or quiet, some with an offer from a firm or not), fees offered for
 // ground lease, a fee leased out (whose terms are the lessee's), letters on the desk
@@ -7429,6 +7441,32 @@ const bookPrep = (x) => {
   if (arand() < 0.15) x.holdings["0-split-since"] = { bbl: "0-split-since", boughtM: x.month - 12, costBasis: 3e6, loan: null, condition: "standard", tenants: [], cfHistory: [], sale: { ask: 4e6, listedM: x.month - 1 } };
 };
 for (const k of ["act:setSaleInstructions", "act:repriceListing", "act:setBroker", "act:setBrokerAll"]) PREP[k] = bookPrep;
+// a book to sell whole: bookPrep's deeds, then a process in the market or not (yours, or a buyer's unsolicited bid),
+// bids from firms on the street (countered, with a limit, lapsed), and the things that refuse a deed — a crane, a
+// workout, a JV partner, the fund's book beside the sponsor's — and a facility over some of them
+const bookOfPrep = (x, open = 0.6) => {
+  bookPrep(x);
+  const own = Object.keys(x.holdings), m = x.month;
+  for (const b of own) {
+    const h = x.holdings[b], r = arand();
+    const d0 = Object.values(x.developments ?? {})[0];
+    if (r < 0.04 && d0) x.developments[b] = { ...d0, bbl: b };
+    else if (r < 0.08) (x.workouts ??= {})[b] = { bbl: b, lender: "First Harbor Bank", startM: m - 2, stage: "notice", cause: "balloon", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 1 };
+    else if (r < 0.11) h.jv = { share: 0.3, partner: "Pier Partners", sinceM: m - 6, price: 1e6 };
+  }
+  if (!x.fund && arand() < 0.4) x.fund = { raisedM: m - 20, size: 5e7, uncalled: 3e7 * arand(), cash: 2e6 * arand(), called: 2e7, distributed: 0, promotePaid: 0, prefAccrued: 0, investEndM: m + 30, lifeEndM: m + 90, pref: 8, promote: 20, gpCommit: 0.02 };
+  if (x.fund && !x.fund.settled && arand() < 0.5) { const all = arand() < 0.3; for (const b of own) if (all || arand() < 0.5) h_fund(x.holdings[b]); }
+  if (own.length >= 2 && arand() < 0.5) x.facility = { bbls: own.slice(0, 2 + Math.floor(arand() * 3)), balance: arand() < 0.2 ? 0 : 3e6 + arand() * 2e7, drawn: 1e7, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: m - 10, maturityM: m + 40, ioUntilM: m, amortYears: 30, monthlyPmt: 6e4, minDSCR: 1.2, maxLTV: 0.7, recourse: true };
+  if (own.length >= 2 && arand() < open) {
+    const bbls = own.slice(0, 2 + Math.floor(arand() * 3)), riv = x.rivals ?? [];
+    const bid = () => { const r = pickOf(riv.length ? riv : [{ id: "r0", name: "Nobody & Co" }]); return { name: r.name, price: 1e7 + Math.round(3e7 * arand()), expiresM: m + (arand() < 0.8 ? 1 : -1), ...(arand() < 0.8 ? { firmId: r.id } : {}), ...(arand() < 0.6 ? { limit: 1.04 + 0.12 * arand() } : {}), ...(arand() < 0.25 ? { countered: true } : {}) }; };
+    x.portfolioSale = { bbls, ask: 2e7, listedM: m - 3, sumOfParts: 2.2e7, bids: arand() < 0.75 ? [bid(), ...(arand() < 0.5 ? [bid()] : [])] : [], ...(arand() < 0.3 ? { unsolicited: true } : {}) };
+  }
+};
+const h_fund = (h) => { if (h) h.fundOwned = true; };
+for (const k of ["act:delistPortfolio", "act:repricePortfolio", "act:counterPortfolio"]) PREP[k] = bookOfPrep;
+// listing one: mostly with no process in the way
+PREP["act:listPortfolio"] = (x) => { bookOfPrep(x, 0.15); for (const r of (x.rivals ?? []).slice(0, 12)) if (arand() < 0.5) r.cash += 8e7; };
 // holdingsMonth: a jittered locIdxMeanBy makes every building's opex NaN, and a NaN on the month's books is a separate gap
 // (fund.rs `add` puts a NaN line back to 0 on the next amount, where TypeScript keeps NaN; RUST_PORT_PLAN.md)
 const REAL = { holdingsMonth: ["locIdxMeanBy"], tickHouseholdRegister: ["wageIdx", "natWageIdx", "cpi", "natCpi", "priceLevel", "fiscalRel", "bsMigPull", "population"] };
@@ -7564,7 +7602,7 @@ for (const seed of SEEDS) {
       // a replay where the step left the state as it found it proves nothing about it: count the ones that moved it
       if (after !== text1) moved[step] = (moved[step] ?? 0) + 1;
       // an action is seen done (the state moved, no refusal) and refused (an err, or the state as it was handed)
-      if (step.startsWith("act:")) { const k = after !== text1 && !ret?.err ? "done" : "refused"; (actSeen[step] ??= { done: 0, refused: 0 })[k]++; }
+      if (step.startsWith("act:")) { const k = after !== text1 && !ret?.err ? "done" : "refused"; (actSeen[step] ??= { done: 0, refused: 0 })[k]++; if (process.env.ACTERR) { globalThis.__E ??= {}; const e = (ret?.err ?? "(none)").slice(0, 70); globalThis.__E[e] = (globalThis.__E[e] ?? 0) + 1; } }
       // RS_COVER=1: which kinds of news the step wrote, to see the branches a replay reached
       if (process.env.RS_COVER) { const n0 = JSON.parse(text1).news?.[0]; for (const n of ts.news ?? []) { if (n0 && n.q === n0.q && n.text === n0.text) break; const k = `${step}: ${String(n.text).split(/ [·,]/)[0].slice(0, 40)}`; cover[k] = (cover[k] ?? 0) + 1; } }
       const [got, gotRet] = rs.state_step(args === undefined ? step : `${step}\u0002${JSON.stringify(args)}`, text1).split("\u0001");
@@ -7613,5 +7651,5 @@ for (const step of STEPS) {
     if (!a.done || !a.refused) { console.error(`FAIL  ${step} was never ${a.done ? "refused" : "done"}: the replay proves only half of it`); bad++; }
   }
 }
-if (bad) { console.error(`rs-step: ${bad} of ${checked} replays differ`); process.exit(1); }
+if (bad) { console.error(`${process.env.ACTERR ? JSON.stringify(globalThis.__E, null, 1) : ""}rs-step: ${bad} of ${checked} replays differ`); process.exit(1); }
 console.log(`rs-step: ${STEPS.join(", ")} in Rust leave every value as TypeScript does (${checked} replays)`);

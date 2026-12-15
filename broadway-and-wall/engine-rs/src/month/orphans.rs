@@ -83,3 +83,79 @@ pub fn orphan_to_tape(s: &mut GameState) {
         }
     });
 }
+
+/// rivals.ts rescueOrphan: every frame stalled six months on the receiver's list is offered to the town's builders.
+pub fn rescue_orphan(s: &mut GameState) {
+    let month = s.month.0;
+    let stalled: Vec<usize> = s.cityJobs.iter().flatten().enumerate()
+        .filter(|(_, j)| j.orphaned == Some(true) && j.listedM.is_some_and(|m| month - m.0 >= 6.0)).map(|(i, _)| i).collect();
+    let Some(mk) = super::land::market_of(&s.econ) else { return };
+    let mut memo = super::firmend::StreetMemo::new();
+    super::lots::with_parcels(|p| { for ji in stalled { rescue_one(s, p, &mk, ji, &mut memo); } });
+}
+
+/// rivals.ts rescueOne: who takes the frame is who values it most (frameBid) among the builders with the money to
+/// close and carry the restart; at the ask when one meets it, at the best bid once it has sat a year.
+fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &crate::land::market::Market, ji: usize, memo: &mut super::firmend::StreetMemo) {
+    let j = s.cityJobs.as_ref().unwrap()[ji].clone();
+    if s.holdings.get(&j.bbl).is_some() || j.orphaned != Some(true) { return; }
+    let ask = s.listings.iter().find(|l| l.bbl == j.bbl).map_or(0.0, |l| l.ask.0);
+    let to_finish = max(0.0, j.cost.map_or(0.0, |v| v.0) - j.spent.map_or(0.0, |v| v.0));
+    let mut snap = super::lots::TownSnap::new(s, p);
+    let Some(rec_j) = super::lots::resolve_rec(p, s, &mut snap, &j.bbl) else { return };
+    let month = s.month.0;
+    let long_unsold = month - j.listedM.map_or(month, |v| v.0) >= 12.0;
+    let cpi = s.econ.cpi.map_or(1.0, |v| v.0);
+    let (mut taker, mut top): (Option<usize>, f64) = (None, 0.0);
+    for (i, r) in s.rivals.iter().enumerate() {
+        if r.failedM.is_some() { continue; }
+        if j.firmId.as_deref() == Some(r.id.as_str()) || super::mind::mind_of(s, r).build == BuildMode::None { continue; }
+        if r.bbls.iter().any(|b| *b == j.bbl) { continue; }
+        if super::room::deal_room(s, r, Some(&j.bbl), None) <= 0.0 { continue; }
+        let bid = frame_bid(s, r, &j, &rec_j, mk);
+        if !(bid > 0.0) || !(r.cash.0 > bid + to_finish * 0.4 + 2_000_000.0 * cpi) { continue; }
+        if bid > top { taker = Some(i); top = bid; }
+    }
+    let Some(t) = taker else { return };
+    if ask > 0.0 && top < ask && !long_unsold { return; }
+    let owns = s.rivals[t].bbls.iter().any(|b| *b == j.bbl);
+    let price = if owns { 0.0 } else { round((if ask > 0.0 && top >= ask { ask } else { top }) / 1000.0) * 1000.0 };
+    if !owns && !(price > 0.0) { return; }
+    if !owns {
+        // sellerKey: a firm, the player, a receiver; a private owner is settled with (ownerSells)
+        let held = s.rivals.iter().any(|r| r.bbls.iter().any(|b| *b == j.bbl));
+        if !held && s.holdings.get(&j.bbl).is_none() && !s.listings.iter().any(|l| l.bbl == j.bbl && l.receiverFor.is_some()) {
+            super::transfer::owner_sells(s, p, &j.bbl, price);
+        }
+        let r = &mut s.rivals[t];
+        r.cash = JsNum(r.cash.0 - price);
+        super::firmops::tag_rival_deed(month, r, "bought", price, Some(&j.bbl));
+        super::cityjobs::note_deployed(r, price);
+        r.basis = Some(JsNum(round(r.basis.map_or(0.0, |v| v.0) + price)));
+        let town = super::maturities::Town::new(s, p);
+        super::transfer::transfer_deed(s, &town, &j.bbl, t, price, true, Some(&rec_j), memo);
+    }
+    let was = j.firmId.as_deref().and_then(|id| s.rivals.iter().position(|x| x.id == id));
+    let taker_id = s.rivals[t].id.clone();
+    {
+        let jm = &mut s.cityJobs.as_mut().unwrap()[ji];
+        jm.orphaned = Some(false);
+        jm.firmId = Some(taker_id);
+    }
+    if let Some(w) = was { if s.rivals[w].failedM.is_none() { super::rivaldebt::sync_debt(s, w); } }
+    super::rivaldebt::sync_debt(s, t);
+    let rate = super::devdesk::construction_rate_pct(&s.econ, j.lender.as_deref().unwrap_or(""), 0.0);
+    {
+        let jm = &mut s.cityJobs.as_mut().unwrap()[ji];
+        jm.equityLeft = Some(JsNum(round(to_finish * 0.45)));
+        jm.cost = Some(JsNum(j.spent.map_or(0.0, |v| v.0) + to_finish));
+        jm.ratePct = Some(JsNum(rate));
+        jm.deliverM = JsNum(month + max(6.0, round((j.deliverM.0 - j.startM.0) * 0.5)));
+    }
+    s.listings.retain(|l| l.bbl != j.bbl);
+    let addr = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, &j.bbl).map_or_else(|| j.bbl.clone(), |r| r.address) };
+    let name = s.rivals[t].name.clone();
+    let text = if owns { format!("{name} restarted the stalled project it holds at {addr}. Construction resumes.") }
+        else { format!("{name} bought the stalled project at {addr} for {}. Construction resumes.", super::demand::money(price)) };
+    s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("event").unwrap(), text, bbl: None, why: None, lease: None });
+}

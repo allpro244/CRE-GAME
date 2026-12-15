@@ -138,13 +138,15 @@ pub fn market_appraisal_as(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: 
 }
 
 /// propmarket.ts impliedCap: the going-in cap a price implies on the appraisers' own read of the building.
-pub fn implied_cap(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, price: f64, cond: &'static str, cond_idx: Option<f64>) -> Option<f64> {
+/// `own_mv`: the player's own mark where the deed is theirs (rawMarketAppraisal's ownedValueParts).
+#[allow(clippy::too_many_arguments)]
+pub fn implied_cap(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, price: f64, cond: &'static str, cond_idx: Option<f64>, own_mv: Option<f64>) -> Option<f64> {
     if !(price > 0.0) || !built(rec) { return None; }
     let e = &s.econ;
     let idx = cond_idx.or_else(|| s.holdings.get(bbl).and_then(|h| h.condIdx).map(|v| v.0)).unwrap_or_else(|| deed_idx(s, rec, cond));
     let income = value::income_value_as_is(lp, rec, e, cond, Some(idx));
     if !(income > lp.value(rec) * 1.02) { return None; }
-    let mv = raw_market_appraisal(s, lp, rec, bbl, cond);
+    let mv = own_mv.unwrap_or_else(|| raw_market_appraisal(s, lp, rec, bbl, cond));
     if !(mv > 0.0) { return None; }
     let tau = value::tax_rate(e) * value::tax_borne_share(rec);
     let cap = value::cap_rate_for(rec, e, cond, Some(idx)) / 100.0;
@@ -170,16 +172,16 @@ pub fn income_plan(plan: &str) -> bool { matches!(plan, "hold" | "lease_up_hold"
 /// propmarket.ts printTrade: a building's sale on its class's cap tape (an income plan's, where the buyer says).
 #[allow(clippy::too_many_arguments)]
 pub fn print_trade(s: &mut GameState, lp: &LandPx, rec: &ParcelRecord, price: f64, buyer: &str, seller: &str, cond: &'static str,
-    distress: bool, off_market: bool, plan: Option<&str>) {
+    distress: bool, off_market: bool, plan: Option<&str>, own_mv: Option<f64>) {
     if !built(rec) { return; }
     if plan.is_some_and(|p| !income_plan(p)) { return; }
     let li = s.listings.iter().find(|l| l.bbl == rec.bbl);
     let li_why = li.and_then(|l| l.whyId).map(|v| v.0);
     let forced = li.and_then(|l| l.reason).is_some_and(|r| r.as_str() != "voluntary");
     let cond_idx = li.and_then(|l| l.condIdx).or_else(|| s.holdings.get(&rec.bbl).and_then(|h| h.condIdx)).map(|v| v.0);
-    let Some(c) = implied_cap(s, lp, rec, &rec.bbl, price, cond, cond_idx) else { return };
+    let Some(c) = implied_cap(s, lp, rec, &rec.bbl, price, cond, cond_idx, own_mv) else { return };
     if !distress && !off_market && !forced {
-        let raw = raw_market_appraisal(s, lp, rec, &rec.bbl, cond);
+        let raw = own_mv.unwrap_or_else(|| raw_market_appraisal(s, lp, rec, &rec.bbl, cond));
         note_appr_check(s, rec, price, raw);
     }
     let k = rec.class.as_str();

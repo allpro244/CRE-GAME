@@ -51,11 +51,13 @@ void fragment() {
 		c = tone * mix(1.0, 0.75 + 0.5 * g, fine) * (0.9 + 0.2 * blot);
 		rough = 0.95;
 	} else if (kind == 2) {
-		float patch = vnoise(p * 0.35 + 11.0);
-		c = tone * (0.75 + 0.5 * step(0.62, patch) * 0.6) * (0.85 + 0.3 * blot);
+		// patches of fresh tar 1-3 m across, a little darker and glossier than the old roof round them
+		float patch = vnoise(p * 0.75 + 11.0) * vnoise(p * 0.31 + 3.0);
+		float fresh = smoothstep(0.42, 0.5, patch) * mix(1.0, 0.5, 1.0 - mid);
+		c = tone * (1.0 - 0.22 * fresh) * (0.94 + 0.12 * blot);
 		float crack = abs(vnoise(p * 1.7) - 0.5);
 		c *= 1.0 - 0.3 * fine * (1.0 - smoothstep(0.0, 0.025, crack));
-		rough = 0.6 + 0.3 * patch;
+		rough = 0.85 - 0.3 * fresh;
 	} else if (kind == 3) {
 		float s = fbm(p * 0.6);
 		vec3 sedum = mix(vec3(0.16, 0.24, 0.07), vec3(0.32, 0.3, 0.1), smoothstep(0.35, 0.7, s));

@@ -3346,9 +3346,9 @@ answers "no action" for one and the caller runs TypeScript.
     - a negative deposit balance on paper (the quote's deposits are the same roll's);
     - withinAdvanceCap's refusal (a purchase the fund cannot pay is refused first, and the call on commitments
       covers the rest, so the GP advance does not grow).
-- **A bid on a listing, and off the market** (engine-rs `actions/buying.rs`, the sales session's; replayed by rs-action
-  as `buyListing` and `buyOffMarket`). It reuses the listings session's buy.rs `talk_on`, `read_of`, `cold_on_deed`
-  and offmarket.rs `submit_blind_bid`, `shut_door_with_owner`, `cold_refusal`, and their rs-action states (`buyPrep`,
+- **A bid on a listing, and off the market** (engine-rs `actions/buying.rs`, the sales session's; replayed by
+  test/rs-action/buying.mjs: `buyListing`, `buyOffMarket`, `closeDeal`, `hangUpOnCall`). It reuses the listings
+  session's buy.rs `talk_on`, `read_of`, `cold_on_deed` and offmarket.rs `submit_blind_bid`, `shut_door_with_owner`, `cold_refusal`, and their rs-action states (`buyPrep`,
   `offPrep`).
   - actions.ts buyListing. The checks run in order: the listing, a holder who will not take your call, a real number,
     the equity against what you can fund (buy.rs `buy_quote`, credit.rs `fundable_now`), and one offer a month. Then the
@@ -3364,6 +3364,16 @@ answers "no action" for one and the caller runs TypeScript.
     or to a holder who holds, the owner holds its ask; further under, the door shuts (shutDoorWithOwner). Its prep adds
     lapsed asks and calls with neither an ask nor a floor. 2 seeds × 7 months × 4 copies: 948 replays identical (244
     done, 704 refused); all 11 `if`s reached both ways.
+  - acquire.ts closeDeal (closeAgreed): a contract you signed, funded at its agreed price on the desk you choose; the
+    earnest money credited before the funding test and taken off the acquisitions line after. On buyPrep's agreed
+    talks, the contract the only talk on the desk, one on a lot the table does not know. 636 replays with
+    hangUpOnCall identical (closeDeal 74 done, 350 refused); every outcome of its 9 `if`s reached but two that cannot
+    happen (the talk funded was agreed, and the talks are still there to drop it from).
+  - TRAP: a refused closeDeal hands back TypeScript's working copy, the deposit taken back off it: the state as it
+    was less the clone's reserves (`keep`).
+  - sim.ts hangUpOnCall: an owner's inbound call with a number, dropped. TypeScript returns the state itself where
+    nothing applies and a spread of it (which keeps the month's noted reserves) where it drops the call, so the arm
+    keeps the state as left either way (`keep`; rs-action `unchanged`).
   - TRAP: the purse and the quote read the state as handed; the seller's answer reads TypeScript's clone, so
     `monthReserve` is cleared between them.
   - TRAP (as offmarket.rs says): where a holder hangs up, the approach in the state is the hang-up's copy, so

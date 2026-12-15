@@ -249,6 +249,17 @@ static func row(name: String) -> Dictionary:
 
 # The texture arrays (albedo, normal, ARM) and each layer's mean colour, from the imported textures.
 static func tex_arrays() -> Dictionary:
+	# built once from the imported textures (about 1.5 s), then kept in user:// for the next start
+	var tag := "user://wall_tex_v1_%d" % hash(WALL_TEX)
+	if FileAccess.file_exists(tag + "_avg.var"):
+		var f := FileAccess.open(tag + "_avg.var", FileAccess.READ)
+		var got := {"avg": f.get_var()}
+		for suf in ["diff", "nor", "arm"]:
+			var t = load(tag + "_" + suf + ".res") if ResourceLoader.exists(tag + "_" + suf + ".res") else null
+			if t is Texture2DArray:
+				got[suf] = t
+		if got.size() == 4 and got["avg"] is Array:
+			return got
 	var out := {"avg": []}
 	for suf in ["diff", "nor", "arm"]:
 		var imgs: Array[Image] = []
@@ -273,6 +284,10 @@ static func tex_arrays() -> Dictionary:
 		out[suf] = arr
 	while out["avg"].size() < 16:
 		out["avg"].append(Vector3.ONE * 0.5)
+	for suf in ["diff", "nor", "arm"]:
+		ResourceSaver.save(out[suf], tag + "_" + suf + ".res")
+	var f := FileAccess.open(tag + "_avg.var", FileAccess.WRITE)
+	f.store_var(out["avg"])
 	return out
 
 

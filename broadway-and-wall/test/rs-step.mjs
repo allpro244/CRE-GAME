@@ -1911,6 +1911,8 @@ ALL.takePrivateQuoteAll = (s) => (s.rivals ?? []).map((r) => {
   const q = E.takePrivateQuote(s, parcels, r.id);
   return q ? [q.available ? 1 : 0, q.situation, q.situationWhy, q.deeds.length, q.gross, q.debt, q.cash, q.nav, q.keep, q.ask] : null;
 });
+// takeprivate.ts tickRivalTakeovers: July's debt buyers, unfed by the tape for a year, buying whole companies
+ALL.tickRivalTakeovers = (s) => E.tickRivalTakeovers(s, parcels);
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
 const READERS = new Set(["refiQuotesAll", "netWorthAll", "playerQuoteAll", "planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll", "holdoutAll"]);
 const retSeen = {};
@@ -4277,6 +4279,22 @@ const PREP = {
     if (rand() < 0.15) { x.cash = 0; if (x.loc) x.loc.balance = 1e12; }
     if (rand() < 0.1) for (const b of Object.keys(x.holdings ?? {}).slice(1)) delete x.holdings[b];
     PREP.takePrivateQuoteAll(x);
+  },
+  // July or not; the boards' quotes as takePrivateQuoteAll varies them; debt buyers (some unfed a year, some
+  // builders, some stressed), deep pockets or none, leverage room or none, wide teams; targets cheap on their marks
+  tickRivalTakeovers: (x) => {
+    if (rand() < 0.85) x.month = 6 + 12 * Math.floor(rand() * 30);
+    PREP.takePrivateQuoteAll(x);
+    const m = x.month;
+    for (const r of (x.rivals ?? []).filter((q) => q.failedM === undefined)) {
+      if (r.mind && rand() < 0.6) r.mind.box.plans = [...new Set([...r.mind.box.plans, "buy_debt"])];
+      if (rand() < 0.75) r.heldSince = Object.fromEntries(r.bbls.map((b) => [b, m - 12 - Math.floor(rand() * (rand() < 0.1 ? 1 : 80))]));
+      if (rand() < 0.1) r.builderProf = r.builderProf ?? { bar: 0.1, minDemand: 40, spec: 0.5, maxFloors: 10, ltc: 0.6, uses: ["office"], outlook: 0, momentum: 0, maxShare: 0.3 };
+      if (rand() < 0.5) r.cash = (r.aum ?? 1e7) * rand() * 3;
+      if (rand() < 0.3 && r.mind) r.mind.ltvMax = 0.6 + rand() * 0.4;
+      if (rand() < 0.2) r.team = { acq: 1 + Math.floor(rand() * 4), N: 3, slots: 2, L: 1 + Math.floor(rand() * 6), am: 1, sizedM: m };
+      if (rand() < 0.3) r.debt = r.debt * rand() * 0.5;
+    }
   },
   takePrivateQuoteAll: (x) => {
     const m = x.month, live = (x.rivals ?? []).filter((r) => r.failedM === undefined);

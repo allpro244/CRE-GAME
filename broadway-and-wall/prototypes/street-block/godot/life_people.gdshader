@@ -22,6 +22,7 @@ uniform int clip_start[6];
 uniform int clip_len[6];
 
 varying flat vec3 top_col;
+varying flat float office;     // 1 on business blocks (people.gd stores it as a negative red)
 varying flat float seed;
 varying flat float region;
 varying vec4 tuv;              // CUSTOM2: texture u, v, layer, 1 if textured
@@ -39,7 +40,8 @@ mat4 bone(int b, int row) {
 }
 
 void vertex() {
-	top_col = INSTANCE_CUSTOM.rgb;
+	top_col = abs(INSTANCE_CUSTOM.rgb);
+	office = INSTANCE_CUSTOM.r < 0.0 ? 1.0 : 0.0;
 	float a = INSTANCE_CUSTOM.a;
 	bool talking = a >= 4.0;
 	bool standing = a >= 2.0;
@@ -121,7 +123,7 @@ void fragment() {
 	int r = int(region + 0.5);
 	// the trunk's edges run level: the waistband at 0.985 m, the collar at 1.465 m (rest pose)
 	if (r == 0 || r == 1) r = rest_y < 0.985 ? 1 : (rest_y > 1.465 ? 2 : 0);
-	else if (r == 2 && rest_y > 1.36 && rest_y < 1.465) r = 0;
+	else if (r == 2 && tuv.z > -1.5 && rest_y > 1.36 && rest_y < 1.465) r = 0;
 	vec3 c = vec3(0.5);
 	float rough = 0.85;
 	float sh = 0.4;
@@ -220,7 +222,12 @@ void fragment() {
 		c = vec3(0.01); rough = 0.15; sh = 0.6;
 	} else if (r == 8) {
 		float u = hash(seed * 23.9);
-		c = srgb(u < 0.6 ? vec3(0.04) : (u < 0.8 ? vec3(0.08, 0.1, 0.25) : vec3(0.55, 0.1, 0.1))); rough = 0.4;
+		// a backpack: nylon in the usual colours, a slow mottling of wear and folds
+		c = srgb(u < 0.3 ? vec3(0.07) : (u < 0.5 ? vec3(0.1, 0.12, 0.22) : (u < 0.65 ? vec3(0.22, 0.23, 0.25)
+			: (u < 0.77 ? vec3(0.24, 0.26, 0.17) : (u < 0.89 ? vec3(0.45, 0.12, 0.1) : vec3(0.15, 0.3, 0.42))))));
+		c *= 0.9 + 0.2 * lo;
+		h = vnoise(q * 400.0) * 0.3;
+		rough = 0.6; sh = 0.4;
 	} else if (r == 9) {
 		c = vec3(0.3); rough = 0.3;
 	} else if (r == 10) {
@@ -248,8 +255,32 @@ void fragment() {
 		// a garment or shoes in their own texture, tinted a little per person
 		vec4 t = texture(cloth, vec3(tuv.x, 1.0 - tuv.y, tuv.z));
 		vec3 hue = top_col / max(dot(top_col, vec3(0.333)), 0.04);
-		c = mix(t.rgb, clamp(t.rgb * hue, 0.0, 1.0), 0.5);
 		rough = 0.8; sh = 0.35; h = vnoise(q * 300.0) * 0.3;
+		if (rest_y > 0.97) {
+			// the top, tinted a little per person; the outfits' plain blue tees take the
+			// person's own shirt colour (four in five), keeping their folds and seams
+			c = mix(t.rgb, clamp(t.rgb * hue, 0.0, 1.0), 0.5);
+			if (t.b > t.r + 0.12 && t.b > t.g + 0.05 && hash(seed * 79.1) > 0.2) {
+				float lum = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+				c = top_col * clamp(0.8 + 1.1 * (lum - 0.3), 0.4, 1.4);
+			}
+		} else {
+			c = t.rgb;
+			// trousers: the outfits' bottoms are mostly jeans; most people wear other trousers,
+			// on business blocks three in four (charcoal, navy, grey, khaki), elsewhere about half
+			bool denim = t.b > t.r + 0.05 && t.b >= t.g;
+			if (denim && hash(seed * 71.3) > (office > 0.5 ? 0.22 : 0.5)) {
+				float tc = hash(seed * 73.9);
+				vec3 tr = srgb(office > 0.5
+					? (tc < 0.38 ? vec3(0.13, 0.13, 0.14) : (tc < 0.68 ? vec3(0.09, 0.11, 0.2) : (tc < 0.84 ? vec3(0.33, 0.33, 0.34) : vec3(0.55, 0.48, 0.34))))
+					: (tc < 0.25 ? vec3(0.12, 0.12, 0.13) : (tc < 0.45 ? vec3(0.1, 0.12, 0.2) : (tc < 0.62 ? vec3(0.55, 0.48, 0.34)
+						: (tc < 0.78 ? vec3(0.3, 0.31, 0.32) : (tc < 0.9 ? vec3(0.26, 0.27, 0.19) : vec3(0.05)))))));
+				// keep the folds and seams, not the jeans' fading
+				float lum = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+				c = tr * (0.8 + 0.5 * (lum - 0.42));
+				rough = 0.85; sh = 0.3; h = vnoise(q * 500.0) * 0.15;
+			}
+		}
 	} else if (r == 21) {
 		// hair cards: the texture's alpha cuts the strands; coloured as the person's hair
 		vec4 t = texture(cloth, vec3(tuv.x, 1.0 - tuv.y, tuv.z));

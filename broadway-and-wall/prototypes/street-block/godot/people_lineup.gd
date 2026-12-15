@@ -65,6 +65,8 @@ func _initialize() -> void:
 				seed = rng.randf()
 			var c: Color = shirts[rng.randi() % shirts.size()]
 			c.a = seed + (0.0 if row == 0 else (2.0 if i % 3 != 0 else 4.0))
+			if args.has("office"):
+				c.r = -maxf(c.r, 0.002)
 			var bk: int = ppl.bucket_of(seed)
 			var buf: PackedFloat32Array = ppl.bufs[bk][lod]
 			var n: int = ppl.cnt[bk][lod]

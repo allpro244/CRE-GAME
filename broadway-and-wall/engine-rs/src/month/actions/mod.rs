@@ -12,6 +12,7 @@ use serde_json::Value;
 use crate::state::types::GameState;
 
 pub mod settings;
+pub mod notes;
 
 /// What an action says beside the state, where TypeScript returns `{ s, err?, msg?, ...more }`: its refusal, its
 /// message, and the rest of what it returned (`more`, as JSON).
@@ -34,6 +35,7 @@ impl Answer {
 /// that returns only the state, Some(Some(answer)) for one that answers.
 pub fn run(name: &str, args: &[Value], s: &mut GameState) -> Option<Option<Answer>> {
     settings::run(name, args, s)
+        .or_else(|| notes::run(name, args, s))
 }
 
 /// Runs `f` on `s`; where it refuses, puts `s` back as it was handed (TypeScript's actions return the original state).

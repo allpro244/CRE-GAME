@@ -256,7 +256,7 @@ pub fn conveyed_deed<'a>(s: &'a GameState, lp: &LandPx, rec: &ParcelRecord, dist
     let mut v = HoldView {
         tenants: NONE, condition: cond, cond_idx: Some(idx), occ: None, res_rent_psf: None, service: None, stance: None, stance_by: None,
         landmarked: false, assessed: Some(value::asset_value(lp, rec, e, cond, None)), cost_basis: 0.0, tax_abate: None, systems_done: false,
-        ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, program: false, gro: None, parts: None,
+        ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, program: false, gro: None, parts: None, res_free: None,
     };
     if rec.class != AssetClass::Land && truthy(rec.bldgArea.0) {
         // buildRentRoll

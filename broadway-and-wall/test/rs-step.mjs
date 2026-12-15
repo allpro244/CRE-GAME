@@ -1137,6 +1137,29 @@ const ALL = {
     if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__ofStat ?? {}));
   },
   closeRecordMonth: (s) => { for (const r of s.rivals ?? []) if (r.failedM === undefined) E.closeRecordMonth(s, r); },
+  // deeds changing hands (rivals.ts transferDeed: a sale at a price, a transfer with no price, a deal at no price;
+  // firmSells to an outsider; streetLoans.ts ownerSells, a register deed's closing); what each sale netted
+  deedTransfers: (s) => {
+    const out = [];
+    const live = (s.rivals ?? []).filter((r) => r.failedM === undefined);
+    live.forEach((to, k) => {
+      if (k % 4 !== 1) return;
+      const from = live.find((r, j) => j > k && r.bbls.length);
+      if (!from) return;
+      const bbl = from.bbls[k % from.bbls.length];
+      const rec = E.resolveRec(parcels, s, bbl);
+      const mode = (k >> 2) % 3;
+      const price = mode === 0 ? Math.round((rec ? E.conveyedValue(s, rec, bbl) : 1e6) * 0.97) : 0;
+      E.transferDeed(s, bbl, to, price, mode !== 1, rec);
+    });
+    live.forEach((r, k) => {
+      if (k % 5 !== 3 || !r.bbls.length) return;
+      const b = r.bbls[0];
+      out.push(E.firmSells(s, r, b, 2e6 + k * 1e5, "x:market", E.resolveRec(parcels, s, b)));
+    });
+    Object.keys(s.streetDeedHolder ?? {}).forEach((b, i) => { if (i % 41 === 7) out.push(E.ownerSells(s, parcels, b, 1e6 + i * 1e3, "rival:x")); });
+    return out;
+  },
   // the street's read of a scheme (rivals.ts streetRead): the best hurdle among the firms that would and could build
   // it, and who, on 40 plans by use, financed and not, with and without the outlook, with the market's stretch read
   // here (dev.ts equityStretch, which keeps the usual construction leverage on the economy) or handed in
@@ -2547,6 +2570,20 @@ const PREP = {
     const q = rand();
     if (q < 0.3) delete x.econ.ltcUsualM; else if (q < 0.6) { x.econ.ltcUsual = 0.5 + rand() * 0.3; x.econ.ltcNow = 0.4 + rand() * 0.4; x.econ.ltcUsualM = x.month - 3; }
     else if (q < 0.7) x.econ.ltcUsualM = x.month;
+  },
+  // the seller's situation (sellerAll's), firms that built the deed they sell (its team re-sized), failed sellers
+  // with estates to pay, deal investors and ledgers on the deeds, deal logs absent, and register buys pending
+  deedTransfers: (x) => {
+    PREP.sellerAll(x);
+    for (const r of x.rivals ?? []) {
+      for (const b of r.bbls) {
+        if (rand() < 0.2) (r.deliveredM ??= {})[b] = x.month - Math.floor(rand() * 30);
+        if (rand() < 0.3) (r.deedCf ??= {})[b] = { cf: [x.month - 20, -1e6, x.month - 8, 8e4], from: x.month - 20 };
+      }
+      if (rand() < 0.2) delete r.deals;
+      if (rand() < 0.05 && r.failedM === undefined) { r.failedM = x.month - 2; r.endReason = "failed"; r.estate = { "First Harbor Bank": 5e5 }; }
+    }
+    for (const b of Object.keys(x.streetDeedHolder ?? {})) if (rand() < 0.1) (x.registerBuys ??= {})[b] = { px: 1e6, from: "x:market" };
   },
   // the money's jitter; empty offices short of their rent (no deeds, rows, line or jobs), with principals of
   // every age and tenure, records long enough to read a return on; high-water marks unset, low and high

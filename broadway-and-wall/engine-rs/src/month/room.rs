@@ -380,7 +380,7 @@ fn team_load(s: &GameState, r: &Rival, except: Option<&str>, at: f64, in_hand_by
 fn dev_team_slots(s: &GameState, r: &Rival) -> Option<f64> {
     if r.failedM.is_some() || r.retiredM.is_some() { return None; }
     if mind::mind_of(s, r).build == BuildMode::None { return None; }
-    match &r.devTeam { Some(t) => Some(t.slots.0), None => dev_team_of(s, r) }
+    match &r.devTeam { Some(t) => Some(t.slots.0), None => dev_team_sized(s, r).map(|t| t.slots) }
 }
 
 /// proforma.ts dominantOf(j.mix ?? devMix(j.use)): the first leg holding the largest share ("mixed" is office-led).
@@ -400,9 +400,15 @@ fn median_of(mut a: Vec<f64>) -> f64 {
     super::appr::js_sort_numbers(&mut a);
     (a[(a.len() - 1) >> 1] + a[a.len() >> 1]) / 2.0
 }
-/// devTeam.ts devTeamOf (teamFor's sizing of a building firm with no team on file): its slots.
-/// The firm's money is read on the town's land (positionOf's deployable).
-fn dev_team_of(s: &GameState, r: &Rival) -> Option<f64> {
+/// devTeam.ts devTeamOf's team: its managers, places, looks a month, pace (months) and cheque.
+pub struct SizedTeam { pub p: f64, pub slots: f64, pub l: f64, pub d: f64, pub e: f64 }
+/// devTeam.ts devTeamOf as teamFor and sizeDevTeam call it (no parcel table): None for a firm gone or that does not build.
+pub fn dev_team_sized(s: &GameState, r: &Rival) -> Option<SizedTeam> {
+    if r.failedM.is_some() || r.retiredM.is_some() { return None; }
+    if mind::mind_of(s, r).build == BuildMode::None { return None; }
+    dev_team_of(s, r)
+}
+fn dev_team_of(s: &GameState, r: &Rival) -> Option<SizedTeam> {
     const PROJECTS_PER_PM: f64 = 3.0;
     let m = mind::mind_of(s, r);
     let month = s.month.0;
@@ -482,7 +488,9 @@ fn dev_team_of(s: &GameState, r: &Rival) -> Option<f64> {
     if pencils12 == 0.0 && (r.lastPencilM.map_or(f64::NEG_INFINITY, |v| v.0) > since || r.bornM.0 > since) { pencils12 = 1.0; }
     let pencil_cap = pencils12 * d / 12.0;
     let pm = max(1.0, (min(money_cap, pencil_cap) / PROJECTS_PER_PM).ceil());
-    Some(pm * PROJECTS_PER_PM)
+    let slots = pm * PROJECTS_PER_PM;
+    let n = slots * 12.0 / d;
+    Some(SizedTeam { p: pm, slots, l: (n * T::LOOKS_PER_CLOSE / 12.0).ceil(), d, e })
 }
 
 /// devTeam.ts devRoom: places free in the development team in month `at`.

@@ -72,6 +72,7 @@ pub mod stress;
 pub mod deadfirm;
 pub mod assetmgmt;
 pub mod streetread;
+pub mod transfer;
 pub mod workout;
 pub mod firmplans;
 pub mod rent;
@@ -1502,6 +1503,35 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let (h, who) = streetread::street_read(s, &town, &plan, uses[i % 5], i % 3 != 2, i % 4 != 3, if i % 6 == 5 { Some(1.3) } else { None });
                 out.push(serde_json::json!(crate::state::JsNum(h)));
                 out.push(match who { Some(w) => serde_json::json!(w), None => serde_json::Value::Null });
+            }
+            ret(&out)
+        }),
+        // rivals.ts transferDeed, firmSells to an outsider, streetLoans.ts ownerSells (as test/rs-step.mjs runs them)
+        "deedTransfers" => return lots::with_parcels(|p| {
+            let mut memo = firmend::StreetMemo::new();
+            let mut out: Vec<serde_json::Value> = Vec::new();
+            let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).collect();
+            for (k, &to) in live.iter().enumerate() {
+                if k % 4 != 1 { continue; }
+                let Some(&from) = live.iter().enumerate().find(|(j, &i)| *j > k && !s.rivals[i].bbls.is_empty()).map(|(_, i)| i) else { continue };
+                let bbl = { let b = &s.rivals[from].bbls; b[k % b.len()].clone() };
+                let town = maturities::Town::new(s, p);
+                let rec = town.rec(s, &bbl);
+                let mode = (k >> 2) % 3;
+                let price = if mode == 0 { crate::jsnum::round(match &rec { Some(rc) => town.read(s, |lp, _, _| appraise::conveyed_value(s, lp, rc, false, None)), None => 1e6 } * 0.97) } else { 0.0 };
+                transfer::transfer_deed(s, &town, &bbl, to, price, mode != 1, rec.as_ref(), &mut memo);
+            }
+            for (k, &i) in live.iter().enumerate() {
+                if k % 5 != 3 || s.rivals[i].bbls.is_empty() { continue; }
+                let b = s.rivals[i].bbls[0].clone();
+                let town = maturities::Town::new(s, p);
+                let rec = town.rec(s, &b);
+                out.push(serde_json::json!(crate::state::JsNum(transfer::firm_sells(s, &town, i, &b, 2e6 + k as f64 * 1e5, true, rec.as_ref(), &mut memo))));
+            }
+            let keys: Vec<String> = s.streetDeedHolder.as_ref().map_or(Vec::new(), |h| h.keys().map(String::from).collect());
+            for (i, b) in keys.iter().enumerate() {
+                if i % 41 != 7 { continue; }
+                out.push(serde_json::json!(transfer::owner_sells(s, p, b, 1e6 + i as f64 * 1e3)));
             }
             ret(&out)
         }),

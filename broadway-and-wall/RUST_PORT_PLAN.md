@@ -1593,6 +1593,20 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - 56 replays match on two seeds over six months. ticketAll and bidAll (which read the team's room)
     still match.
 
+- **A deed changes hands** (step `deedTransfers`; `transfer.rs`). This is the closing path every
+  purchase, claim and transfer settles through:
+  - rivals.ts `transferDeed` (one deed, one owner: the holder paid at a price, or the ledger moved with
+    no price), `firmSells` (the gains tax charged, `gainsTax`; the loan and the line retired; the deal
+    investors' take; the ledger closed onto the record; an empty book settled, an estate paid, a
+    builder's team re-sized), `noteDeal` and `takeJv`;
+  - streetLoans.ts `noteRegisterBuy` and `ownerSells` (on streetloans.rs `owner_closes`);
+  - devTeam.ts `sizeDevTeam` (room.rs `dev_team_sized`, which returns the whole team now).
+  - The step moves deeds between living firms three ways (at a price, with no price, as a deal at no
+    price), sells some to outsiders, and closes some register deeds.
+  - The PREP adds the seller's situation, deeds the firms built, failed sellers, ledgers, missing
+    deal logs and pending register buys.
+  - 56 replays match on two seeds over six months.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

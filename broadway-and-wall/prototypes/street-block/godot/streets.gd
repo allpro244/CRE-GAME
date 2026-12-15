@@ -232,7 +232,7 @@ const GROUND_TEX := ["concrete_floor_02", "square_concrete_pavers", "grass_groun
 	"cobblestone_large_01", "weathered_planks", "gravel_ground_01", "bark_platanus", "bark_brown_02",
 	"brick_floor_02", "stone_pavers", "rectangular_paving"]
 const KIT_PARTS := ["bench", "signal", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
-	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit",
+	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
 	"tree_plane", "tree_locust", "tree_pear"]
 
 func _prefetch() -> void:
@@ -816,6 +816,7 @@ func build_furniture(world) -> void:
 	_stations()
 	_lap("stations")
 	_corner_posts()
+	_tactiles()
 	_lap("posts")
 	_waterfront()
 	_lap("waterfront")
@@ -988,6 +989,25 @@ func _stations() -> void:
 				continue
 			used[c[1]] = true
 			_put("subway", g3(at.x, at.y, KERB_H), _yaw_of(t) - PI * 0.5)
+
+
+# Where a crossing meets the kerb: a tactile warning pad on the footway, squared to the
+# crossing (natural plan: the derived crossings; classic: the generator's zebras).
+func _tactiles() -> void:
+	for c in crossings:
+		var mid: Vector2 = c[0]; var t: Vector2 = c[1]; var hl: float = c[2]
+		for e: float in [-1.0, 1.0]:
+			var p := mid + t * e * (hl + 0.75)
+			if on_footway(p):
+				_put("tactile", g3(p.x, p.y, KERB_H), _yaw_of(Vector2(-t.y, t.x)))
+	for line in P["lines"].get("zebra", []):
+		var l := _line(line)
+		if l.size() < 2:
+			continue
+		var u := (l[-1] - l[0]).normalized()
+		var p := l[0] - u * 1.0
+		if on_footway(p):
+			_put("tactile", g3(p.x, p.y, KERB_H), _yaw_of(Vector2(-u.y, u.x)))
 
 
 # Steel posts guard the corners: a pair either side of each crossing's footway end.

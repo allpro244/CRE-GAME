@@ -450,7 +450,9 @@ func _band(mb: MB, ring: PackedVector2Array, mask: Array, y0: float, y1: float, 
 
 
 # Shop awnings along one street wall: one per shopfront bay, or one long one.
-func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bool, fh := FLOOR_M) -> void:
+func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bool, fh := FLOOR_M, vac := 0.0, seed := 0.0) -> void:
+	if long and vac > 0.5:
+		return
 	var e := q - p
 	var L := e.length()
 	var t := e / L
@@ -472,6 +474,8 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 	for si_ in spans.size():
 		var sp: Vector2 = spans[si_]
 		if not long:
+			if fposmod((si_ + 1.0) * 0.618034 + seed, 1.0) < vac - 0.001:
+				continue   # an empty unit (walls.gdshader draws it with the same rule)
 			var hk := _h("%.1f,%.1f,%d" % [p.x, p.y, si_])
 			if hk < 0.22:
 				continue   # this tenant has no awning
@@ -557,7 +561,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				door_at = L * 0.5
 				if g == G_DOOR and L > 9.0:
 					door_at = L * (0.25 if tint.b < 0.5 else 0.75)
-		var flags := (64 if party[i] else 0) | (32 if street[i] else 0)
+		var flags := (64 if party[i] else 0) | (32 if street[i] else 0) | clampi(roundi(float(shop_vac.get(bbl, 0.0)) * 15.0), 0, 15)
 		var col := Color(wc.r, wc.g, wc.b, flags / 255.0)
 		var n := Vector3(e.y, 0, e.x) / L
 		var y1 := top + para
@@ -627,7 +631,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		for i in N:
 			var g: int = (gk & 15) if i == door_wall else (gk >> 4)
 			if open[i] and g == G_SHOP and lens[i] > 3.5:
-				_awnings(mb, ring[i], ring[(i + 1) % N], 5.6, ac, fposmod(tint.g * 7.0, 1.0) < 0.3, si["fh"])
+				_awnings(mb, ring[i], ring[(i + 1) % N], 5.6, ac, fposmod(tint.g * 7.0, 1.0) < 0.3, si["fh"], float(shop_vac.get(bbl, 0.0)), tint.a)
 	_roof(mb, ring, top, tint, fam, year)
 
 
@@ -657,6 +661,27 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 
 
 var top_of_bbl: Dictionary = {}
+var shop_vac: Dictionary = {}   # bbl -> share of its shop units standing empty (set_shop_vacancy)
+
+
+# The game's retail leases, building by building: [{bbl, vacant}] with vacant the share (0..1) of
+# the building's shop units that have no tenant. Empty units draw papered, whitewashed or shuttered
+# glass or a bare room, a painted-out fascia and no awning; only the lots that changed are rebuilt.
+func set_shop_vacancy(items: Array) -> void:
+	var nv := {}
+	for it in items:
+		nv[str(it["bbl"])] = clampf(float(it.get("vacant", 0.0)), 0.0, 1.0)
+	var touched := {}
+	for bbl in nv:
+		if absf(float(nv[bbl]) - float(shop_vac.get(bbl, 0.0))) > 0.03:
+			touched[cell_of_bbl.get(bbl, "")] = true
+	for bbl in shop_vac:
+		if not nv.has(bbl):
+			touched[cell_of_bbl.get(bbl, "")] = true
+	shop_vac = nv
+	for key in touched:
+		if key != "":
+			_build_cell(key)
 
 func _top_of(b: Dictionary) -> float:
 	return float(top_of_bbl.get(str(b["bbl"]), b["height"]))

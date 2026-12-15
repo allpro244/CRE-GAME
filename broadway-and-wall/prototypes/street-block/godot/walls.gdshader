@@ -182,7 +182,7 @@ struct Ctx {
 	vec2 m; float len; float top; float fh; float b; float n; float cell; float px; float py; float fl; float fv;
 	float hw; float y0; float y1; float r; float seed; float wear; vec3 d; float fres; float jit;
 	int kind; int shape; int lint; int gk; float door_at; bool shutters; bool body; bool street; bool lit_floor; float occ;
-	vec3 wall; vec3 tr; vec3 frame; vec3 accent; vec4 FB; vec4 FD; float rustic; float pier; float aa;
+	vec3 wall; vec3 tr; vec3 frame; vec3 accent; vec4 FB; vec4 FD; float rustic; float pier; float aa; float vac;
 };
 
 Surf flat_surf(vec3 alb, float rough) {
@@ -220,6 +220,10 @@ Surf ground_floor(Ctx c, Surf S) {
 		float sx = (fract(c.m.x / sb) - 0.5) * sb;
 		float sr = hash(vec2(si + c.seed * 41.0, c.top));
 		bool pier = abs(sx) > sb * 0.5 - (masonry ? 0.32 : 0.12) || c.m.x < 0.4 || c.m.x > c.len - 0.4;
+		// which units are empty: the building's vacant share, spread over its units by a fixed order
+		// (world.gd _awnings uses the same rule, so an empty unit has no awning either)
+		bool vacant = fract((si + 1.0) * 0.618034 + c.seed) < c.vac - 0.001;
+		float vk = hash(vec2(si * 3.7, c.seed * 13.0));   // how this empty unit is closed up
 		float sy0 = fh * 0.79;
 		if (py > sy0) {
 			// the sign band: a painted fascia, lettered
@@ -230,6 +234,7 @@ Surf ground_floor(Ctx c, Surf S) {
 			if (sr > 0.78) sc = vec3(0.55, 0.42, 0.12);
 			if (sr > 0.9) sc = c.tr * 0.9;
 			if (pier && masonry) return flat_surf(c.kind == K_CASTIRON ? c.frame : mix(c.wall, c.tr, 0.4), 0.8);
+			if (vacant) sc = mix(c.wall, vec3(0.5, 0.49, 0.47), 0.6) * (0.85 + 0.15 * vnoise(c.m * vec2(3.0, 9.0)));   // the last tenant's board, painted out
 			// a blank painted board (the tenant's name is the life step's): a moulded frame top and
 			// bottom, a fillet inside it, the paint a little glossy and a little sun-faded at the top
 			Surf s = flat_surf(sc * (0.92 + 0.12 * smoothstep(sy0, fh, py)), 0.35);
@@ -246,8 +251,8 @@ Surf ground_floor(Ctx c, Surf S) {
 			s.alb = masonry ? mix(c.wall, c.tr, 0.25) : c.frame;
 			return s;
 		}
-		// a roller shutter pulled down after hours on some shops
-		if (sr < 0.06) {   // a shop to let: its shutter down
+		// an empty unit closed with its roller shutter
+		if (vacant && vk < 0.25) {
 			Surf s = flat_surf(texture(tex_shutter, vec2(c.m.x / 3.0, -py / 3.0)).rgb * 0.55, 0.5);
 			s.metal = 0.4;
 			return s;
@@ -271,9 +276,30 @@ Surf ground_floor(Ctx c, Surf S) {
 		bool frame = abs(abs(sx) - (sb * 0.5 - 0.42)) < 0.06 || abs(py - tz) < 0.05 || abs(py - 0.53) < 0.04 || abs(py - sy0 + 0.03) < 0.04;
 		if (!frame && py > tz) frame = abs(fract((sx + sb) / 0.9) - 0.5) > 0.47;   // the transom's bars
 		if (frame) return flat_surf(c.frame, 0.45);
-		bool lit = hash(vec2(si, c.seed)) < 0.85;
+		if (vacant && vk < 0.6) {
+			// whitewashed glass, brushed on unevenly
+			float br = vnoise(vec2(c.m.x * 2.5, py * 0.6) + si * 7.0);
+			return flat_surf(vec3(0.78, 0.78, 0.74) * (0.78 + 0.25 * br) * (0.9 + 0.1 * vnoise(c.m * 12.0)), 0.75);
+		}
+		if (vacant && vk < 0.8) {
+			// brown paper taped inside the glass, sheet by sheet
+			vec2 sh = vec2(c.m.x / 0.9, py / 1.2);
+			float sheet = hash(floor(sh) + si);
+			vec3 pc = vec3(0.55, 0.43, 0.3) * (0.85 + 0.25 * sheet);
+			if (min(fract(sh.x), fract(sh.y)) < 0.03) pc *= 0.75;   // the overlaps
+			return flat_surf(pc * (0.9 + 0.1 * vnoise(c.m * 20.0)), 0.85);
+		}
+		bool lit = hash(vec2(si, c.seed)) < 0.85 && !vacant;
 		Surf s = flat_surf(c.FD.rgb * 0.15, 0.05);
 		s.spec = 0.3;
+		if (vacant) {
+			// an empty unit seen through clean glass: bare walls, a concrete floor, nothing on it
+			float t = 6.0 / c.d.z;
+			vec3 pb = vec3(g, 0.0) + c.d * min(t, (c.d.y < 0.0 ? -g.y / c.d.y : 99.0));
+			vec3 bare = pb.y < 0.02 ? vec3(0.3, 0.3, 0.29) : vec3(0.42, 0.41, 0.39);
+			s.emi = bare * exp(-t * 0.12) * (1.0 - c.fres * 0.8) * 0.45;
+			return s;
+		}
 		vec3 inside = shop_inside(vec2(g.x, g.y), c.d, sb, sr, lit);
 		// a display shelf just inside the glass, the shop's goods on it
 		if (g.y < 0.95 && g.y > 0.55 && hash(vec2(si, 4.0)) < 0.6) inside = mix(vec3(0.38, 0.34, 0.3), vec3(hash(vec2(floor(g.x * 4.0), si)), hash(vec2(si, floor(g.x * 4.0))), 0.45), 0.25) * 0.85;
@@ -702,6 +728,7 @@ void fragment() {
 	c.frame = FE.rgb; c.rustic = FE.a; c.accent = FG.rgb; c.pier = FG.a;
 	c.shutters = c.seed < FC.w;
 	c.street = (flags & 32) != 0;
+	c.vac = float(flags & 15) / 15.0;   // share of this building's shop units standing empty (the game's leases)
 
 	// ---- the wall material: a tiling texture recoloured to the building's own colour
 	float layer = FF.x;

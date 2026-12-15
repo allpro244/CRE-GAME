@@ -64,6 +64,8 @@ const TABLES = [
   ["INDUSTRY_SF_PER_WORKER", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].sfPerWorker)],
   ["INDUSTRY_OUT_PER_WORKER_K", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].outPerWorkerK)],
   ["INDUSTRY_GOS", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].gos)],
+  // an industry's oil and refined-fuel input per dollar of output, by index (the Economy page's oil bill, economyByIndustry)
+  ["INDUSTRY_OIL", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].exposure.oil)],
   // tenantBooks.ts
   ["SHED_RENT_PSF_2023", E.SHED_RENT_PSF_2023],
   // value.ts / plates.ts: the lot as the city reads it (resolveRec)

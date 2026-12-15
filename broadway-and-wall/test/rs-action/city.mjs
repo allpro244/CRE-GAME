@@ -36,5 +36,6 @@ export default {
   mainlandStats: { read: true, refused: (r) => r === null, ts: (s) => E.mainlandStats(s), prep: hhState, cases: () => [[]] },
   blockReport: { read: true, refused: (r) => r === null, ts: (s, [b]) => E.blockReport(s, parcels, b), prep: cityState,
     cases: (s) => [...new Set([...held(s), ...OTHER, ...bbls.filter((_, i) => i % 97 === 3).slice(0, 8)].map((b) => parcels[b]?.block).filter(Boolean)), "no-such-block"].map((k) => [k]) },
+  economyByIndustry: { read: true, refused: (r) => r === null, ts: (s) => E.economyByIndustry(s), cases: () => [[]] },
   isCivicLand: { read: true, refused: (r) => !r, ts: (s, [b]) => E.isCivicLand(s, b), prep: cityState, cases: (s) => civic(s).map((b) => [b]) },
 };

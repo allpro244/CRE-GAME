@@ -1,0 +1,235 @@
+// A firm buys a deed (rivals.ts rivalBuys): the named buyer (or, for a
+// stalled frame, the firm whose bid for the job clears the price by the
+// most), its equity, the call, the line and the acquisition loan, the seller
+// paid, the deed conveyed in the condition it was sold in, the comp
+// recorded. And the pieces it reads: conveyedCondIdx, takeConveyedCond,
+// noteUnderwriting, streetLoanCost, adjoinsOwnDirt, ltvCeiling, sellerKey.
+
+use crate::jsnum::{max, min, round};
+use crate::state::types::*;
+use crate::state::{JsMap, JsNum};
+use super::closing::{closing_fee, closing_finance, has_plan_at, AcqLoan, Fin};
+use super::maturities::Town;
+use super::tables as T;
+use super::{comps, firmops, firmplans, holding, mark, mind, rent, rivaldebt, room, transfer, workout};
+
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn is_land(rec: &ParcelRecord) -> bool { rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) }
+fn rk(r: &Rival) -> String { format!("rival:{}", r.id) }
+fn exiting(r: &Rival) -> bool { r.homeBy.is_some() || r.sellByM.is_some() }
+fn stressed(r: &Rival) -> bool { r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) }
+
+/// rivals.ts ltvCeiling: the most the firm's mandate lets it owe on its book.
+fn ltv_ceiling(s: &GameState, r: &Rival) -> f64 { mind::mind_of(s, r).ltvMax.0 }
+/// rivals.ts buildsAtAll.
+pub fn builds_at_all(s: &GameState, r: &Rival) -> bool { mind::mind_of(s, r).build != BuildMode::None }
+
+/// rivals.ts adjoinsOwnDirt: the lot touches a lot of the firm's own dirt (the adjacency table, merged lots by their root).
+pub fn adjoins_own_dirt(s: &GameState, town: &Town, r: &Rival, bbl: &str) -> bool {
+    let Some(ns) = crate::state::ADJACENCY.with(|a| a.borrow().as_ref().map(|t| t.get(bbl).cloned().unwrap_or_default())) else { return false };
+    for n in ns {
+        let root = s.merged.as_ref().and_then(|m| m.get(&n)).cloned().unwrap_or(n);
+        if root == bbl || !r.bbls.iter().any(|b| *b == root) { continue; }
+        if town.rec(s, &root).is_some_and(|rc| rc.class == AssetClass::Land) { return true; }
+    }
+    false
+}
+
+/// rivalDebt.ts streetLoanCost: a row's points and cap on what was borrowed.
+pub fn street_loan_cost(row: &CityLoan, borrowed: f64) -> f64 { rivaldebt::product_cost(row.product.as_deref(), borrowed, 0.0) }
+
+/// dealReview.ts noteUnderwriting: the first year's income a buyer underwrote, for its look-back.
+pub fn note_underwriting(l: Option<&mut DeedLedger>, month: f64, k: &str, noi1: f64) {
+    let Some(l) = l else { return };
+    if !(noi1 > 0.0) { return; }
+    let Some(ki) = super::appr::BUILT_CLASSES.iter().position(|c| *c == k) else { return };
+    l.uw = Some((JsNum(month), JsNum(round(noi1)), JsNum(ki as f64)));
+}
+
+/// rivals.ts conveyedCondIdx: the condition a building is sold in (its offering, its owner's record, yours, the street's).
+pub fn conveyed_cond_idx(s: &GameState, rec: &ParcelRecord) -> f64 {
+    let d = holding::disclosure_for(s, &rec.bbl);
+    if let Some(q) = d.as_ref().and_then(|d| d.cond_idx) { return q; }
+    if let Some(i) = owner_of(s, &rec.bbl) { if s.rivals[i].failedM.is_none() { return mark::deed_cond_idx(s, &s.rivals[i], rec); } }
+    if let Some(q) = s.holdings.get(&rec.bbl).and_then(|h| h.condIdx) { return q.0; }
+    holding::cond_idx_for_grade(s, rec, d.as_ref().and_then(|d| d.cond))
+}
+
+/// rivals.ts takeConveyedCond: the buyer's record of the building, in the condition it was sold in, held to its ceiling.
+pub fn take_conveyed_cond(s: &mut GameState, i: usize, rec: &ParcelRecord, q0: Option<f64>) {
+    let Some(q0) = q0 else { return };
+    if is_land(rec) { return; }
+    let q = max(0.20, min(rent::cond_ceiling(rec, s.month.0), q0));
+    let g = holding::cond_grade(q);
+    let month = s.month;
+    let r = &mut s.rivals[i];
+    let c0 = r.condIdx.map_or(0.72, |v| v.0);
+    r.cond.get_or_insert_with(JsMap::new).set(&rec.bbl, RivalCondEntry {
+        grade: Condition::from_js(if g == "obsolete" { "worn" } else { g }).unwrap(), m: month, q: JsNum(q), c0: JsNum(c0),
+    });
+}
+
+/// rivals.ts sellerKey: who a sale pays (a firm, you, a receiver, or the deed's owner off the books).
+pub fn seller_key(s: &GameState, bbl: &str, seller: Option<usize>) -> String {
+    if let Some(i) = seller { return rk(&s.rivals[i]); }
+    if s.holdings.get(bbl).is_some() { return "player".into(); }
+    if s.listings.iter().any(|l| l.bbl == bbl && l.receiverFor.is_some()) { return "x:receiver".into(); }
+    "x:owner".into()
+}
+
+fn class_noun(k: &str) -> &str { match k { "office" => "office", "multifamily" => "apartments", "retail" => "retail", "industrial" => "industrial", "land" => "a site", _ => k } }
+
+/// rivals.ts rivalBuys: `prefer` buys the deed at `price` if it can close (None if not); with no one preferred, a
+/// stalled frame goes to the firm whose bid for the job clears the price by the most. Returns the buyer.
+#[allow(clippy::too_many_arguments)]
+pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, price: f64, prefer: Option<usize>, seller_name: Option<&str>,
+    off_market: bool, payee: Option<&str>, signed: bool, memo: &mut super::firmend::StreetMemo) -> Option<usize> {
+    let bbl = rec.bbl.clone();
+    let seller = owner_of(s, &bbl);
+    let concede_key = comps::seller_key_of(s, p, &bbl);
+    let loan = AcqLoan::new(s, p, rec, price);
+    let closing = round(price * T::BUY_CLOSING);
+    let draw_for = |s: &mut GameState, i: usize, held: f64, with_fee: bool| -> Fin {
+        let debt = loan.of(s, &s.rivals[i]);
+        let fee = if with_fee { closing_fee(s, i, rec, price, debt) } else { 0.0 };
+        let town = Town::new(s, p);
+        closing_finance(s, &town, &s.rivals[i], price, debt, held, fee)
+    };
+    let held_of = |s: &GameState, i: usize, except: Option<&str>| { let town = Town::new(s, p); town.read(s, |_, recs, _| room::contracted_equity(s, recs, &s.rivals[i], except)) };
+    if let Some(pi) = prefer {
+        if Some(pi) == seller || stressed(&s.rivals[pi]) { return None; }
+        if !signed && s.rivals[pi].builderProf.is_none() { let town = Town::new(s, p); if !has_plan_at(s, &town, &s.rivals[pi], rec, price) { return None; } }
+        if !signed && room::deal_room(s, &s.rivals[pi], Some(&bbl), None) <= 0.0 { return None; }
+        let held = held_of(s, pi, Some(&bbl));
+        let fin0 = draw_for(s, pi, held, true);
+        if s.rivals[pi].cash.0 - held + fin0.call + fin0.draw < fin0.need { return None; }
+    }
+    let mut candidates: Vec<usize> = Vec::new();
+    match prefer {
+        Some(pi) => candidates.push(pi),
+        None => for i in 0..s.rivals.len() {
+            let r = &s.rivals[i];
+            if r.failedM.is_some() || Some(i) == seller || exiting(r) { continue; }
+            let bx = mind::mind_of(s, r).r#box;
+            let out_of_box = if is_land(rec) { matches!(bx.land, BoxLand::Never) } else {
+                match &bx.classes { crate::state::Nullable::Val(c) => !c.iter().any(|x| x.as_str() == rec.class.as_str()), _ => false }
+            };
+            if out_of_box { continue; }
+            if room::deal_room(s, r, Some(&bbl), None) <= 0.0 { continue; }
+            let town = Town::new(s, p);
+            let ticket = town.read(s, |lp, recs, _| room::ticket_of(s, lp, recs, r));
+            let at = if rec.class == AssetClass::Land { price / T::LAND_SHARE_TYPICAL } else { price };
+            if at < ticket && !(rec.class == AssetClass::Land && builds_at_all(s, r) && adjoins_own_dirt(s, &town, r, &bbl)) { continue; }
+            let held = held_of(s, i, None);
+            let fin = draw_for(s, i, held, held > 0.0);
+            let r = &s.rivals[i];
+            if r.cash.0 - held + fin.call + fin.draw < fin.need { continue; }
+            let aum_after = fin.aum + price;
+            let debt_after = r.debt.0 + fin.debt + fin.draw;
+            if aum_after > 0.0 && debt_after / aum_after > ltv_ceiling(s, r) { continue; }
+            if fin.debt + fin.draw > 0.0 && fin.aum > 0.0 && r.debt.0 / fin.aum > ltv_ceiling(s, r) { continue; }
+            if fin.debt > 0.0 && !rivaldebt::desk_with_room(s, &r.id, fin.debt, false) { continue; }
+            candidates.push(i);
+        },
+    }
+    if candidates.is_empty() { return None; }
+    let li_at = s.listings.iter().find(|l| l.bbl == bbl);
+    let is_distress = li_at.is_some_and(|l| l.distress == Some(true));
+    let going_in_noi = room::in_place_noi(s, rec, &bbl, price);
+    let mut best = prefer;
+    if prefer.is_none() {
+        if !s.cityJobs.as_deref().unwrap_or(&[]).iter().any(|j| j.bbl == bbl) { return None; }
+        panic!("not ported: rivals.ts frameBid (a stalled frame's buyer, on the desk's pro forma as if vacant)");
+    }
+    let bi = best.take().unwrap();
+    let built = !is_land(rec);
+    let uw_noi1 = if built {
+        let (cond, cond_idx) = (li_at.and_then(|l| l.cond).map(|c| c.as_str()), li_at.and_then(|l| l.condIdx).map(|v| v.0));
+        let m = super::land::market_of(&s.econ);
+        let lp = super::value::LandPx::new(&s.econ, m.as_ref());
+        firmplans::underwritten_noi1(s, &lp, &s.rivals[bi], rec, &bbl, price, cond, cond_idx)
+    } else { 0.0 };
+    let q0 = if built { Some(conveyed_cond_idx(s, rec)) } else { None };
+    {
+        let month = s.month.0;
+        let won = &mut s.rivals[bi];
+        won.buysM = Some(match &won.buysM { Some(b) if b.m.0 == month => RivalBuysM { m: JsNum(month), n: JsNum(b.n.0 + 1.0) }, _ => RivalBuysM { m: JsNum(month), n: JsNum(1.0) } });
+        let yr = (month / 12.0).floor();
+        if won.buysM.as_ref().unwrap().n.0 == 3.0 && won.spreeY.map_or(-1.0, |v| v.0) != yr {
+            won.spreeY = Some(JsNum(yr));
+            let ci_now = s.econ.creditIdx.0;
+            let what = if is_land(rec) { "lots".to_string() } else if rec.class == AssetClass::Multifamily { "apartment buildings".to_string() } else { format!("{} buildings", rec.class.as_str()) };
+            let dn = rec.districtName.as_deref().filter(|d| !d.is_empty());
+            let name = s.rivals[bi].name.clone();
+            let text = if ci_now < 0.92 {
+                format!("{name} bought three buildings this month with credit tight, the latest {}.", match dn { Some(d) => format!("in {d}"), None => "on the street".into() })
+            } else if is_distress {
+                format!("{name} bought three buildings this month, the latest from a distressed seller.")
+            } else {
+                format!("{name} closed on three deals this month, the latest {}{}.", if what == "lots" { "a lot".to_string() } else { format!("among its {what}") }, dn.map_or(String::new(), |d| format!(" in {d}")))
+            };
+            s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: text.trim().to_string(), bbl: None, why: None, lease: None });
+        }
+    }
+    let payee_key = payee.map(String::from).unwrap_or_else(|| seller_key(s, &bbl, seller));
+    if payee_key == "x:owner" { transfer::owner_sells(s, p, &bbl, price); }
+    if let Some(si) = seller {
+        let town = Town::new(s, p);
+        transfer::firm_sells(s, &town, si, &bbl, price, false, Some(rec), memo);
+    }
+    let fin = draw_for(s, bi, 0.0, true);
+    if fin.call > 0.0 { workout::call_capital(s, bi, fin.call); }
+    if fin.draw > 0.0 { rivaldebt::draw_line(s, bi, fin.draw); }
+    let month = s.month.0;
+    {
+        let r = &mut s.rivals[bi];
+        r.cash = JsNum(r.cash.0 - (fin.equity + closing));
+        firmops::tag_rival_deed(month, r, "bought", fin.equity + closing, Some(&bbl));
+        if built { note_underwriting(r.deedCf.as_mut().and_then(|m| m.get_mut(&bbl)), month, rec.class.as_str(), uw_noi1); }
+        super::cityjobs::note_deployed(r, fin.equity + closing);
+    }
+    if fin.debt > 0.0 {
+        let cond = holding::initial_condition(rec);
+        let stab = super::dealview::stab_view_for(rec, &s.econ, cond, price, None);
+        let ok = rivaldebt::originate_row(s, bi, &bbl, fin.debt, price, going_in_noi, rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, condition: Some(cond), opening: false, record: false }, false);
+        if ok {
+            let row = s.cityLoans.as_ref().unwrap().get(&bbl).unwrap().clone();
+            let cost = street_loan_cost(&row, fin.debt);
+            let r = &mut s.rivals[bi];
+            r.cash = JsNum(r.cash.0 - cost);
+            firmops::tag_rival_deed(month, r, "bought", cost, Some(&bbl));
+        }
+        if s.rivals[bi].cash.0 < 0.0 { let top = super::cityjobs::line_draw_for(s, bi, 0.0); if top > 0.0 { rivaldebt::draw_line(s, bi, top); } }
+    }
+    {
+        let r = &mut s.rivals[bi];
+        r.basis = Some(JsNum(round(r.basis.map_or(0.0, |v| v.0) + price + closing)));
+        r.aum = Some(JsNum(round(r.aum.map_or(0.0, |v| v.0) + price)));
+    }
+    let intent: Option<&'static str> = if built {
+        let town = Town::new(s, p);
+        town.read(s, |lp, recs, lot_for| {
+            let o = firmplans::PlanOpts { owner: false, held_m: None, end_m: None, exit_px: None, income: false };
+            // firmLimit with no view of the deal, as rivalBuys asks it (planValues reads it at its market appraisal)
+            let lot = lot_for(rec);
+            firmplans::firm_limit(s, lp, recs, &s.rivals[bi], rec, None, &o, lot.as_ref()).map(|l| l.plan.plan)
+        })
+    } else { None };
+    let neg_key = format!("{bbl}|firm:{}", s.rivals[bi].id);
+    let a0 = s.negs.as_ref().and_then(|n| n.get(&neg_key)).map_or(0.0, |n| n.A0.0);
+    let ask0 = if a0 != 0.0 && !a0.is_nan() { a0 } else { s.listings.iter().find(|l| l.bbl == bbl).map_or(0.0, |l| if l.ask.0 != 0.0 && !l.ask.0.is_nan() { l.ask.0 } else { 0.0 }) };
+    comps::note_concession(s, &concede_key, ask0, price);
+    { let town = Town::new(s, p); transfer::transfer_deed(s, &town, &bbl, bi, 0.0, true, None, memo); }
+    take_conveyed_cond(s, bi, rec, q0);
+    let was_distress = s.listings.iter().find(|l| l.bbl == bbl).is_some_and(|l| l.distress == Some(true));
+    let seller_name2 = match seller { Some(si) => s.rivals[si].name.clone(), None => seller_name.unwrap_or("a private owner").to_string() };
+    let grade = seller.map(|si| mark::asset_grade(&s.rivals[si], rec));
+    let buyer_name = s.rivals[bi].name.clone();
+    comps::record_comp(s, rec, price, &buyer_name, &seller_name2, was_distress, grade, off_market, intent);
+    let what = if is_land(rec) { "a site".to_string() } else { class_noun(rec.class.as_str()).to_string() };
+    let how = if was_distress { " — a distress sale" } else if off_market { " — never listed" } else { "" };
+    let id = s.rivals[bi].id.clone();
+    firmops::log_firm(s, &id, FirmMove::Buy, format!("Bought {} ({what}) from {seller_name2}{how}", rec.address), Some(&bbl), Some(price));
+    if let Some(si) = seller { let sid = s.rivals[si].id.clone(); firmops::log_firm(s, &sid, FirmMove::Sell, format!("Sold {} to {buyer_name}", rec.address), Some(&bbl), Some(price)); }
+    Some(bi)
+}

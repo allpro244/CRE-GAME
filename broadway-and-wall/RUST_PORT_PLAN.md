@@ -3006,6 +3006,15 @@ reproduce with `--roundtrip` (JSON only, no Rust):
   Every call site in engine-rs/src/month was checked against the TS file its function ports. The only mismatch is
   portfolios.rs `settle_reo_surplus`, fixed in #1334.
 
+- TRAP: a stale copy in the off-market refusals (found porting submitBlindBid and counterOffMarket, 2026-12-15).
+  When an owner ends the talks, actions.ts `shutDoorWithOwner` calls owners.ts `offend`, whose `hangUpWithHolder`
+  writes a spread copy of every approach to the holder's deeds back into `s.approaches`. The caller then deletes
+  `na.ask` (and `na.reserve`) on the approach object it held before the copy. So where the deed has a named holder,
+  the refused approach keeps its ask and floor; with no holder, they go. The news line's "18+ months" also reads the
+  copy's own cold date (the door), not the holder's longer one. Nothing reads a refused approach's ask, so the game is
+  unchanged. actions/offmarket.rs `shut_door_with_owner` copies it as TypeScript has it (it returns whether the
+  approach was replaced). A TS fix (delete on `s.approaches[bbl]`) would move no number, but it is its own PR.
+
 ### What the month still runs in TypeScript, and who ports it (2026-12-15)
 
 Of the month's 155 calls in sim.ts, 46 run through `viaRs` (proved in the month by rs-shadow and rs-drive). The
@@ -3335,6 +3344,24 @@ build-to-suit, demolition, ops → dev/city; portfolios, take-private, notes,
 street books → corporate; funds, raises, JVs, recaps, leaseholds, tax appeals,
 zoning, the setters and the harness → month close.
 
+#### (c) creation: a new game in Rust (creation, 2026-12-15)
+
+`engine-rs/src/creation/`, entry `creation_json(name, args, state)`: one of newGame's steps on a state, or one of
+its pure pieces (state "null"). sim.ts `newGameStepHook` names the steps (off in the game). Proof:
+`test/rs-newgame.mjs` replays each ported step on the state TypeScript handed it and compares the whole state;
+the matrix is seeds x city sizes (hamlet..giant) x every setup the start page sends (none, default, sandbox,
+inheritance, prefunds, a firm name, the clocks, the options off, rival capital, garbage), plus a game with no
+parcels. CI runs hamlet and city.
+
+Slices (each a PR): 1. the harness, normalizeSetup, generateFirmName, shortFirmName, stockFromParcels,
+restampOpeningHistory, the opening news (done); 2. initEcon; 3. initLenders + publishOpeningPrices (a new file,
+not lenders.rs); 4. initRivals; 5. ensureHolderLives; 6. the opening cap and land surveys; 7. reconcileDemand;
+8. settleOpeningRates + restrikeOpeningBooks; 9. inheritPortfolio; 10. the whole new_game in one call;
+11. firstListings; 12. restoreCuts, normalizeParcels, migrateHolderIds.
+
+Known limit: normalizeSetup's firm name is cut at 48 UTF-16 units; a cut through a surrogate pair leaves a lone
+surrogate in TypeScript, which a Rust String cannot hold (it becomes U+FFFD). The start page's input never sends one.
+
 #### The phase-4 runner: the month's own glue in Rust (corporate, 2026-12-15)
 
 The month is sim.ts `tickMonthSteps`: about 90 steps in a fixed order, the conditions around some of them (a
@@ -3417,7 +3444,7 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   `listStreetPortfolio` and `withdrawPortfolio`. In `engine-rs/src/actions/portfolio.rs` on the action entry, proved in
   test/rs-action.mjs (each seen done and refused, every refusal reached; the close with the fund's book and its tax,
   the pool repaid through its floor, an assembled site's lots, the 1031). `buyPortfolio`, `offerStreetBook`,
-  `acceptStreetBook` and `offerTakePrivate` wait for `execute_purchase` (#1349). TRAPs:
+  `acceptStreetBook` and `offerTakePrivate` follow on sales' `execute_purchase` (#1384). TRAPs:
   - portfolioSettlement walks the facility on a COPY (TypeScript's shallow view): Rust puts the copy on the state
     for each leg's `saleProceedsToSeller`, the state's own back after.
   - TypeScript records each deed's comp while the deed is still yours, so the tape's raw appraisal is the owned one
@@ -3433,6 +3460,13 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   withConveyedMemo) stays around them in TypeScript: its caches are memo-checked against a fresh read, so they are
   TypeScript's speed, not a stretch of the month. rs-runner and rs-drive --held pass 12 months on both seeds; the
   held drive crosses 192 times a seed for 12 months, from 432.
+
+- The street's books bought (corporate, 2026-12-15): portfoliosale.ts `buyPortfolio`, `offerStreetBook`,
+  `acceptStreetBook` in `actions/portfolio.rs`, each deed conveyed by sales' `execute_purchase` (all or none), a
+  desk's REO deeds settled with the desk, the package applied to a live 1031. rs-action: each done and refused.
+  GAP (sales'): `execute_purchase` at a NaN price (a jittered market pricing a deed at NaN) writes the holding through
+  `json!`, which drops a NaN `assessed` that TypeScript keeps as null, and the books' NaN line (fund.rs); rs-action
+  leaves such books out until it is fixed.
 
 ### Phase 5 — what Rust unlocks (after the port)
 

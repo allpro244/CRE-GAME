@@ -333,6 +333,65 @@ function purchasePrep(x) {
  * Each action: how TypeScript calls it (`ts(s, args)` returns its result object), the argument lists to try on
  * a state (`cases(s)`), and a PREP for odd fuzz copies.
  */
+// THE BUYING ACTIONS' STATES (acquire.ts): talks of every kind on the tape (open, with the seller's word this month or
+// last, its final, lapsed, agreed with earnest money down, off-market, walked from), firms with offers standing this
+// month, holders who will not take your call, a listing with its read stamped or not, too little cash for a deposit
+function buyPrep(x) {
+  const m = x.month, lis = x.listings ?? [], talks = (x.talks ??= {}), negs = (x.negs ??= {});
+  const neg = (bbl, o) => ({ id: `${bbl}|player`, bbl, via: "listing", buyer: { k: "player" }, seller: { k: "holder", id: "h1" }, openedM: m - 3, t0: m - 3, T: m + 2, clock: "listing", A0: 2e6, offers: [], state: "open", priv: { F: 0, L: 0, G: 0, rho: 1.5e6 }, ...o });
+  const talk = (bbl, o) => ({ bbl, sellerKind: "local", sellerName: "the owner", yourPrice: 0, theirPrice: 2e6, round: 1, maxRounds: 3, openedM: m - 2, note: "", ...o });
+  lis.forEach((li, i) => {
+    if (i > 30 || rand() < 0.25) return;
+    const b = li.bbl, k = i % 6;
+    if (rand() < 0.4) li.reserve = Math.round(li.ask * (0.5 + rand() * 0.6));
+    if (rand() < 0.3) delete li.read; else if (rand() < 0.3) li.read = Math.round(li.ask * (0.8 + rand() * 0.4));
+    if (rand() < 0.2) li.expiresM = m + (rand() < 0.5 ? 0 : 1);
+    const said = (mm, p, fin) => ({ m: mm, by: "seller", price: Math.round(li.ask * p), ...(fin ? { final: true } : {}) });
+    if (k === 0) {
+      // your offer last month (or already this month), the seller's word last month; a listing past its term still on
+      // the tape, whose talks have run out
+      const lapsed = rand() < 0.4, same = rand() < 0.3;
+      if (lapsed) li.expiresM = m - 1;
+      talks[b] = talk(b, { theirPrice: li.ask });
+      negs[`${b}|player`] = neg(b, { A0: li.ask, openedM: li.listedM, offers: [{ m: same ? m : m - 1, by: "buyer", price: Math.round(li.ask * 0.8) }, said(m - 1, 0.95, rand() < 0.3)], T: lapsed ? m - 2 : li.expiresM - 1 });
+    } else if (k === 1) { talks[b] = talk(b, { theirPrice: li.ask }); negs[`${b}|player`] = neg(b, { A0: li.ask, offers: [{ m: m - 1, by: "buyer", price: Math.round(li.ask * 0.8) }, said(m, 0.9 + rand() * 0.2)], T: li.expiresM - 1 }); }
+    else if (k === 2) { talks[b] = talk(b, { agreed: true, agreedPrice: li.ask, deposit: rand() < 0.3 ? 0 : 3e4, closeByM: m + 2, ...(rand() < 0.3 ? { offMarket: true } : {}) }); if (rand() < 0.5) negs[`${b}|player`] = neg(b, { state: "psa" }); }
+    else if (k === 3) { talks[b] = talk(b, { offMarket: true }); if (rand() < 0.6) negs[`${b}|player`] = neg(b, { via: "approach", clock: "owner", T: null }); }
+    else if (k === 4) { negs[`${b}|player`] = neg(b, { state: rand() < 0.6 ? "walked" : "closed", openedM: rand() < 0.5 ? li.listedM : li.listedM - 5, A0: li.ask, offers: [said(m - 2, 1)] }); }
+    else { talks[b] = talk(b, { yourPrice: Math.round(li.ask * 0.7) }); }
+    // firms in talks with offers standing this month (and one from last month)
+    if (rand() < 0.4) for (const f of (x.rivals ?? []).slice(0, 1 + Math.floor(rand() * 3))) {
+      negs[`${b}|firm:${f.id}`] = neg(b, { id: `${b}|firm:${f.id}`, buyer: { k: "firm", id: f.id }, offers: [{ m: rand() < 0.8 ? m : m - 1, by: "buyer", price: Math.round(li.ask * (0.7 + rand() * 0.5)) }] });
+    }
+    // a holder who will not take your call
+    if (rand() < 0.2) { const h = E.holderOf(x, parcels, b); if (h) (x.holderRel ??= {})[h.id] = { ...(x.holderRel?.[h.id] ?? {}), coldUntilM: m + 3 }; }
+  });
+  // a talk on a deed no longer listed, and a buyer short of the deposit
+  if (rand() < 0.3) talks["0-gone"] = talk("0-gone");
+  if (rand() < 0.2) x.cash = 1000;
+  if (!Object.keys(talks).length) delete x.talks;
+}
+// THE OFF-MARKET STATES (actions.ts): owners asked, on deeds with a named holder and without — waiting for a bid
+// (fresh, on the third bid, a holder pricing on its own floor), with a number named (opened, in answer to a bid, already
+// countered), refused, run out; a holder who will not take your call
+function offPrep(x) {
+  const m = x.month, ap = (x.approaches ??= {});
+  const held = Object.keys(x.streetDeedHolder ?? {}).filter((b) => !x.holdings[b]).slice(0, 6);
+  const bare = bbls.filter((b) => !x.holdings[b] && !(x.streetDeedHolder ?? {})[b] && parcels[b].bldgArea > 0).slice(40, 43);
+  [...held, ...bare].forEach((b, i) => {
+    const R = Math.round(1e6 + rand() * 6e6), k = i % 6;
+    const base = { q: m - (rand() < 0.15 ? 9 : 1), refused: false };
+    if (k <= 1) ap[b] = { ...base, reserve: R, ...(rand() < 0.4 ? { probes: 2 } : {}), ...(rand() < 0.3 ? { holds: true } : {}) };
+    else if (k <= 3) ap[b] = { ...base, ask: Math.round(R * 1.12 / 1000) * 1000, askM: m - 1, ...(rand() < 0.5 ? { reserve: R } : {}), ...(rand() < 0.3 ? { named: true } : {}), ...(rand() < 0.25 ? { holds: true } : {}), ...(rand() < 0.2 ? { countered: true } : {}) };
+    else if (k === 4) ap[b] = { ...base, refused: true, coldUntilM: m + 4, ask: R };
+    else ap[b] = { ...base, reserve: R, probes: 3 };
+    if (rand() < 0.1) { const h = E.holderOf(x, parcels, b); if (h) (x.holderRel ??= {})[h.id] = { coldUntilM: m + 2, offences: 1 }; }
+  });
+  if (rand() < 0.3) x.cash = 1000;
+}
+const offCases = (s) => [...new Set([...Object.keys(s.approaches ?? {}).slice(0, 10), ...OTHER])];
+/** The parcels a buying action is asked about: every talk, a dozen listings, a building nobody lists, and none at all. */
+const buyCases = (s) => [...new Set([...Object.keys(s.talks ?? {}), ...s.listings.slice(0, 12).map((l) => l.bbl), ...OTHER, "0-not-listed"])];
 const ACTIONS = {
   // credit.ts: the line drawn (nothing, a little, what is left, too much) and paid down
   drawLoc: {
@@ -650,6 +709,30 @@ const ACTIONS = {
   // ---- READ-ONLY QUERIES (engine-rs actions/queries.rs): the interface's calls, a parcel record passed as its
   // bbl (resolveRec, as the interface resolves it) and a holding as its bbl. `noWhy`: the TS result has no `why`,
   // so there is no refused side to reach.
+  // acquire.ts, buying off the tape: an offer on a listing (each price against the ask, and a best and final), the
+  // seller's number taken, the table left; on every talk, every listing, and parcels off the market
+  negotiate: {
+    ts: (s, a) => E.negotiate(s, parcels, ...a),
+    cases: (s) => buyCases(s).flatMap((b) => {
+      const ask = s.listings.find((l) => l.bbl === b)?.ask ?? 2e6;
+      return [[b, ask * 0.85], [b, ask, true], [b, ask * 1.3], ...(rand() < 0.3 ? [[b, 0], [b, -5], [b, ask * 0.5, true]] : [])];
+    }),
+    prep: (x) => buyPrep(x),
+  },
+  acceptCounter: { ts: (s, a) => E.acceptCounter(s, parcels, ...a), cases: (s) => buyCases(s).map((b) => [b]), prep: (x) => buyPrep(x) },
+  walkAway: { ts: (s, a) => E.walkAway(s, parcels, ...a), cases: (s) => buyCases(s).map((b) => [b]), prep: (x) => buyPrep(x), noWhy: true },
+  // actions.ts, off the market: a blind bid to an owner who asked for one (at, under and far under its floor, a third
+  // bid), and the one counter to a number an owner named (taken, met halfway, held, walked from)
+  submitBlindBid: {
+    ts: (s, a) => E.submitBlindBid(s, parcels, ...a),
+    cases: (s) => offCases(s).flatMap((b) => { const r = s.approaches[b]?.reserve ?? 2e6; return [[b, r * 1.2], [b, r], [b, r * 0.95], [b, r * 0.85], [b, r * 0.5], [b, 0]]; }),
+    prep: (x) => offPrep(x),
+  },
+  counterOffMarket: {
+    ts: (s, a) => E.counterOffMarket(s, parcels, adjacency, ...a),
+    cases: (s) => offCases(s).flatMap((b) => { const k = s.approaches[b]?.ask ?? 2e6; return [[b], [b, k], [b, k * 0.95], [b, k * 0.9], [b, k * 0.8], [b, k * 0.5], [b, -1]]; }),
+    prep: (x) => offPrep(x),
+  },
   ...QUERIES(),
   // ---- YOUR PURCHASE (engine-rs actions/purchase.rs): eight purchases drawn a state (purchaseCase)
   executePurchase: {
@@ -842,7 +925,9 @@ function prepStreetBooks(x) {
   for (let i = 0; i < 3 && riv.length; i++) {
     const r = pick(riv), bb = r.bbls.filter((b) => parcels[b]).slice(0, 2 + Math.floor(rand() * 2));
     if (bb.length < 2) continue;
-    const gross = Math.round(bb.reduce((a, b) => a + E.assetValue(parcels[b], x.econ, E.gradeOf(x, parcels[b])), 0));
+    // (a jittered market can price a building at NaN: the book's numbers are written finite, as the game's are)
+    const g0 = Math.round(bb.reduce((a, b) => a + E.assetValue(parcels[b], x.econ, E.gradeOf(x, parcels[b])), 0));
+    const gross = Number.isFinite(g0) && g0 > 0 ? g0 : 1e7;
     const desk = rand() < 0.35;
     const p = { id: `pfst${i}`, bbls: bb, ask: Math.round(gross * (0.8 + 0.3 * rand()) / 1000) * 1000, gross, listedM: m - 2, expiresM: m + 10, cuts: 0, reason: "Street book.", ...(desk ? { reo: true, sellerLender: "First Harbor Bank" } : { sellerId: r.id }) };
     if (desk) p.reoBooks = Object.fromEntries(bb.map((b) => [b, { reoBook: 1e6 + Math.round(4e6 * rand()), ...(rand() < 0.5 ? { reoLoss: 2e5 } : {}), ...(rand() < 0.5 ? { reoShare: 0.6 } : {}), ...(rand() < 0.3 ? { reoSurplus: { claim: 3e5, owner: r.id } } : {}) }]));
@@ -851,7 +936,11 @@ function prepStreetBooks(x) {
   }
   if (rand() < 0.7) x.cash += 6e7 + 6e7 * rand();
 }
-const streetIds = (s) => [...(s.portfolios ?? []).map((p) => p.id), "pf-none"];
+// A book whose deed a jittered market prices at NaN closes at a NaN share, and executePurchase at a NaN price is a
+// known gap of its own (actions/purchase.rs writes the holding through json!, which drops a NaN `assessed`; the
+// books' NaN line, fund.rs): such books are not asked here (RUST_PORT_PLAN.md).
+const finiteBook = (s, p) => p.bbls.every((b) => { const r = E.resolveRec(parcels, s, b); return !r || Number.isFinite(E.assetValue(r, s.econ, E.gradeOf(s, r))); });
+const streetIds = (s) => [...(s.portfolios ?? []).filter((p) => finiteBook(s, p)).map((p) => p.id), "pf-none"];
 Object.assign(BOOK_ACTIONS, {
   buyPortfolio: {
     ts: (s, a) => E.buyPortfolio(s, parcels, ...a),

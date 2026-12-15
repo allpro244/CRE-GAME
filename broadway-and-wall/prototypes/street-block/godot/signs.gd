@@ -1,0 +1,389 @@
+# Signs: the game's REAL tenant names over the shopfronts, the anchor office tenant's
+# name high on a tower. No for-sale or for-lease banners, anywhere (owner, 2026-12-15).
+#
+# The page sends {t:"signs", items:[{bbl, names, shops}]} (src/godot/lifeItems.ts: the
+# player's rent rolls and the street rolls, shops first). Each sign
+# is placed once, on the frontage nearest a kerb. The boards are one MultiMesh for the
+# town; the lettering is a small pool of Label3Ds handed to the signs nearest the camera
+# whenever it moves on, so text costs the same however many tenants the town has.
+extends Node3D
+
+const POOL := 56
+const TEXT_R := 170.0
+const BOARDS := [Color(0.05, 0.12, 0.08), Color(0.04, 0.04, 0.05), Color(0.32, 0.05, 0.06), Color(0.05, 0.09, 0.2), Color(0.85, 0.82, 0.74), Color(0.2, 0.12, 0.07)]
+const INKS := [Color(0.95, 0.85, 0.55), Color(0.97, 0.96, 0.92), Color(0.95, 0.85, 0.55), Color(0.97, 0.96, 0.92), Color(0.1, 0.1, 0.1), Color(0.95, 0.85, 0.55)]
+
+var vols: Dictionary = {}           # bbl -> [{ring, base, top}]
+var curb_cells: Dictionary = {}     # Vector2i -> [[a, b]]
+var signs: Array = []               # {pos: Vector3, basis: Basis, w, h, text, ink, kind}
+var sign_cells: Dictionary = {}
+var boards: MultiMeshInstance3D
+var labels: Array = []
+var shadows: Array = []
+# bbl -> the share of its shop floor under lease (lifeItems.ts SignItem.let; absent = 1).
+# Which units along a wall stand empty is the buildings step's rule (world.gd: is_unit_vacant,
+# drawn as empty shops: empty room, papered glass, blank band); names go only on the rest.
+var shop_let: Dictionary = {}
+
+
+func unit_vacant(bbl: String, si: int) -> bool:
+	var W := _world()
+	if W != null and W.has_method("is_unit_vacant"):
+		return W.is_unit_vacant(bbl, si)
+	var vacant := 1.0 - float(shop_let.get(bbl, 1.0))
+	if vacant <= 0.0:
+		return false
+	var seed: float = W._tint(bbl).a if W != null else 0.0
+	return fposmod((si + 1) * 0.618034 + seed, 1.0) < vacant
+             # a dark copy behind each lettering: raised letters' shadow
+var fonts: Array = []
+# The shopfront's sign band is the buildings step's moulded fascia (walls.gdshader ground_floor:
+# fh * 0.79 to fh, fh the family's ground-floor height); the names are lettered on it, one per
+# shopfront bay (the wall split into bays of ~5.6 m), centred.
+const BAND_LO := 0.79
+const BAY_M := 5.6
+const G_SHOP := 1
+const INK_SETS := [Color(0.93, 0.8, 0.45), Color(0.97, 0.95, 0.9), Color(0.92, 0.88, 0.72), Color(0.82, 0.62, 0.28), Color(0.96, 0.96, 0.96)]
+var last_items: Array = []
+var eye := Vector3(INF, 0, 0)
+var t_since := 0.0
+var dirty := true
+
+
+static func g3(x: float, y: float, h: float) -> Vector3:
+	return Vector3(x, h, -y)
+
+
+func build(P: Dictionary) -> void:
+	for b in P["buildings"]:
+		var bbl := str(b["bbl"])
+		if bbl == "":
+			continue
+		var r := PackedVector2Array()
+		for q in b["ring"]:
+			r.append(Vector2(q[0], q[1]))
+		if not vols.has(bbl):
+			vols[bbl] = []
+		vols[bbl].append({"ring": _ccw(r), "base": float(b["base"]), "top": float(b["height"]), "cls": str(b["cls"]),
+			"year": int(b.get("year", 1950)), "floors": int(b.get("floors", 1)), "tone": int(b.get("tone", 0)), "deco": str(b.get("deco", ""))})
+	for line in P["lines"].get("curb", []):
+		for i in line.size() - 1:
+			var a := Vector2(line[i][0], line[i][1])
+			var c := Vector2(line[i + 1][0], line[i + 1][1])
+			var m := (a + c) * 0.5
+			var key := Vector2i(floori(m.x / 40.0), floori(m.y / 40.0))
+			if not curb_cells.has(key):
+				curb_cells[key] = []
+			curb_cells[key].append([a, c])
+	boards = _board_mmi()
+	for i in POOL:
+		labels.append(_label(64))
+		shadows.append(_label(64))
+	# the sign writers' faces: a serif, a grotesque, a condensed, a slab, a script (the
+	# player's own system fonts by name, Godot's default if none is there)
+	for names in [["Georgia", "Times New Roman", "DejaVu Serif", "Liberation Serif"], ["Helvetica Neue", "Arial", "DejaVu Sans", "Liberation Sans"],
+			["Arial Narrow", "Roboto Condensed", "DejaVu Sans Condensed", "Liberation Sans Narrow"], ["Rockwell", "Courier New", "DejaVu Sans Mono", "Liberation Mono"],
+			["Brush Script MT", "Segoe Script", "URW Chancery L", "Z003"]]:
+		var f := SystemFont.new()
+		f.font_names = PackedStringArray(names)
+		f.font_weight = 700 if names[0] != "Brush Script MT" else 400
+		fonts.append(f)
+
+
+func _board_mmi() -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE
+	mm.mesh = box
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.5
+	mi.material_override = m
+	mi.visibility_range_end = 700.0
+	add_child(mi)
+	return mi
+
+
+func _label(size: int) -> Label3D:
+	var l := Label3D.new()
+	l.font_size = size
+	l.outline_size = 0
+	l.shaded = false
+	l.double_sided = false
+	l.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	l.visible = false
+	l.visibility_range_end = TEXT_R + 40.0
+	add_child(l)
+	return l
+
+
+static func _ccw(r: PackedVector2Array) -> PackedVector2Array:
+	var a := 0.0
+	for i in r.size():
+		var p := r[i]; var q := r[(i + 1) % r.size()]
+		a += p.x * q.y - q.x * p.y
+	if a < 0.0:
+		r = r.duplicate(); r.reverse()
+	return r
+
+
+static func _h(s: String) -> float:
+	# String.hash is djb2-like: neighbouring lots' bbls and unit numbers hash a few counts apart,
+	# so a row of neighbours rolled alike. An integer finaliser (as world.gd's) spreads them.
+	var h := s.hash() & 0xffffffff
+	h = (((h >> 16) ^ h) * 0x45d9f3b) & 0xffffffff
+	h = (((h >> 16) ^ h) * 0x45d9f3b) & 0xffffffff
+	h = (h >> 16) ^ h
+	return float(h % 10000) / 10000.0
+
+
+func _kerb_dist(p: Vector2) -> float:
+	var best := INF
+	var k := Vector2i(floori(p.x / 40.0), floori(p.y / 40.0))
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			for s in curb_cells.get(k + Vector2i(dx, dy), []):
+				var a: Vector2 = s[0]; var b: Vector2 = s[1]
+				var ab := b - a
+				var t := clampf((p - a).dot(ab) / maxf(1e-6, ab.length_squared()), 0.0, 1.0)
+				best = minf(best, p.distance_to(a + ab * t))
+	return best
+
+
+# the volume's edges that face a street: [p, q, outward normal], best first
+func _frontage(ring: PackedVector2Array, max_n: int) -> Array:
+	var cand := []
+	for i in ring.size():
+		var p := ring[i]; var q := ring[(i + 1) % ring.size()]
+		var e := q - p
+		var L := e.length()
+		if L < 4.0:
+			continue
+		var nrm := Vector2(e.y, -e.x) / L
+		var d := _kerb_dist((p + q) * 0.5 + nrm * 0.5)
+		cand.append([d - L * 0.05, p, q, nrm])
+	cand.sort_custom(func(a, b): return a[0] < b[0])
+	var out := []
+	for c in cand:
+		if out.size() >= max_n or c[0] > cand[0][0] + 4.0 or c[0] > 18.0:
+			break
+		out.append([c[1], c[2], c[3]])
+	return out
+
+
+func _basis_out(nrm: Vector2) -> Basis:
+	var z := Vector3(nrm.x, 0, -nrm.y)
+	return Basis(Vector3.UP.cross(z), Vector3.UP, z)
+
+
+func set_signs(items: Array) -> void:
+	last_items = items
+	signs = []
+	sign_cells = {}
+	var xs := []
+	shop_let = {}
+	for it in items:
+		var bbl := str(it.get("bbl", ""))
+		var names: Array = it.get("names", [])
+		if it.has("let"):
+			shop_let[bbl] = float(it["let"])
+		if not vols.has(bbl) or names.is_empty():
+			continue
+		var vs: Array = vols[bbl]
+		var ground = null
+		var tall = null
+		for v in vs:
+			if v["base"] < 0.5 and (ground == null or _area(v["ring"]) > _area(ground["ring"])):
+				ground = v
+			if tall == null or v["top"] > tall["top"]:
+				tall = v
+		if ground == null:
+			continue
+		var shops := int(it.get("shops", 0))
+		var cls := str(ground["cls"])
+		if shops == 0 and cls in ["retail", "mixed", "hotel"]:
+			shops = 1
+		var hs := _h(bbl + "sign")
+		var shop_names := names.slice(0, shops)
+		var W := _world()
+		if not shop_names.is_empty() and ground["top"] >= 3.0 and W != null:
+			# the building's own ground floor: its family's height, which walls are shopfronts
+			var deco: String = ground["deco"]
+			var fam: String = W._family(cls, int(ground["year"]), int(ground["floors"]), int(ground["tone"]), bbl, deco, float(tall["top"]))
+			var fh: float = float(W.style_info.get(fam, {}).get("fh", 3.55))
+			var gk: int = W._ground_kind(cls, int(ground["floors"]), int(ground["year"]), bbl) if deco == "" else 0
+			var fr := _frontage(ground["ring"], 2)
+			var longest := -1.0
+			for f in fr:
+				longest = maxf(longest, (f[0] as Vector2).distance_to(f[1]))
+			var k := 0
+			for f in fr:
+				var p: Vector2 = f[0]; var q: Vector2 = f[1]; var nrm: Vector2 = f[2]
+				var L := p.distance_to(q)
+				var g := (gk & 15) if L >= longest - 0.01 else (gk >> 4)
+				if g != G_SHOP or L < 3.5:
+					continue
+				var ns := maxi(1, int(floor(L / BAY_M)))
+				var sb := L / ns
+				var bas := _basis_out(nrm)
+				var y0 := fh * BAND_LO
+				# one sign per tenant: a tenant with more bays than the street has names takes
+				# several bays, its name centred over them
+				var lets: Array = []
+				for u in ns:
+					if not unit_vacant(bbl, u):
+						lets.append(u)
+				var nl := lets.size()
+				var nt := mini(nl, shop_names.size())
+				for ti in nt:
+					# each tenant takes a run of the let units, its name centred over them
+					var g0 := int(floor(float(ti) * nl / nt)); var g1 := int(floor(float(ti + 1) * nl / nt))
+					var si: int = lets[g0]
+					var span := g1 - g0
+					var text := str(shop_names[(k + ti) % shop_names.size()])
+					var th := _h(text)
+					var cu := 0.0
+					for gi in range(g0, g1):
+						cu += float(lets[gi]) + 0.5
+					var mid := p.lerp(q, cu / span / ns) + nrm * 0.035
+					var pos := g3(mid.x, mid.y, (y0 + fh) * 0.5)
+					_add_sign({"pos": pos, "basis": bas, "w": minf(sb * span * 0.7, sb * 0.62 + 2.0), "h": (fh - y0) * 0.5, "text": text,
+						"ink": INK_SETS[int(th * 97.0) % INK_SETS.size()], "font": int(th * 13.0) % fonts.size(), "raised": th > 0.35})
+					# a blade sign out over the pavement at the bay's edge, for some shops
+					if fmod(th * 7.0, 1.0) < 0.3 and sb > 3.0:
+						var e := (q - p) / L
+						var foot := p + e * (si * sb + 0.45) + nrm * 0.55
+						var bw := 0.6; var bh := 0.85
+						var bpos := g3(foot.x, foot.y, fh + 0.35 + bh * 0.5)
+						# the board: out from the wall along its normal, its faces looking up and down the street
+						var n3 := Vector3(nrm.x, 0, -nrm.y)
+						var side := Basis(n3, Vector3.UP, n3.cross(Vector3.UP))
+						var bc: Color = BOARDS[int(th * 31.0) % BOARDS.size()]
+						xs.append([Transform3D(side * Basis.from_scale(Vector3(bw, bh, 0.06)), bpos), bc])
+						var ink: Color = INKS[int(th * 31.0) % BOARDS.size()]
+						for dir in [1.0, -1.0]:
+							var bb := _basis_out(nrm.rotated(PI * 0.5) * dir)
+							_add_sign({"pos": bpos + bb.z * 0.035, "basis": bb, "w": bw * 0.8, "h": 0.16, "text": text, "ink": ink,
+								"font": int(th * 13.0) % fonts.size(), "raised": false})
+				k += nt
+		# the anchor office tenant's name high on a tower
+		var office := names.slice(shops)
+		if not office.is_empty() and tall["top"] >= 40.0:
+			var fr2 := _frontage(tall["ring"], 1)
+			if not fr2.is_empty():
+				var p: Vector2 = fr2[0][0]; var q: Vector2 = fr2[0][1]; var nrm: Vector2 = fr2[0][2]
+				var mid := (p + q) * 0.5 + nrm * 0.08
+				var w := minf(p.distance_to(q) * 0.75, 2.0 + str(office[0]).length() * 0.9)
+				_add_sign({"pos": g3(mid.x, mid.y, tall["top"] - 2.6), "basis": _basis_out(nrm), "w": w, "h": 1.5, "text": str(office[0]).to_upper(), "ink": Color(0.95, 0.95, 0.92), "crown": true})
+	_fill(boards, xs)
+	dirty = true
+	if OS.get_environment("LIFE_SIGN_VIEWS") != "":
+		# for pictures: a view onto each of the first shop signs (shot.sh --view=x,y,dist,yaw)
+		var n := 0
+		for sg in signs:
+			if sg.get("crown", false) or sg["h"] < 0.2:
+				continue
+			var z: Vector3 = sg["basis"].z
+			print("SIGN_VIEW %s --view=%.1f,%.1f,14,%.0f,0.05" % [sg["text"], sg["pos"].x, -sg["pos"].z, rad_to_deg(atan2(z.x, z.z))])
+			n += 1
+			if n >= 6:
+				break
+
+
+static func _area(r: PackedVector2Array) -> float:
+	var a := 0.0
+	for i in r.size():
+		var p := r[i]; var q := r[(i + 1) % r.size()]
+		a += p.x * q.y - q.x * p.y
+	return abs(a) * 0.5
+
+
+func _add_sign(s: Dictionary) -> void:
+	var key := Vector2i(floori(s["pos"].x / 60.0), floori(s["pos"].z / 60.0))
+	if not sign_cells.has(key):
+		sign_cells[key] = []
+	sign_cells[key].append(signs.size())
+	signs.append(s)
+
+
+func _fill(mi: MultiMeshInstance3D, xs: Array) -> void:
+	var mm := mi.multimesh
+	mm.instance_count = xs.size()
+	for i in xs.size():
+		mm.set_instance_transform(i, xs[i][0])
+		mm.set_instance_color(i, xs[i][1])
+
+
+func _world() -> Node:
+	var w := get_parent().get_parent() if get_parent() else null
+	return w if w != null and w.has_method("_family") else null
+
+
+func _show(l: Label3D, s: Dictionary, shadow: Label3D = null) -> void:
+	var text: String = s["text"]
+	l.text = text
+	l.modulate = s["ink"]
+	if s.has("font") and not fonts.is_empty():
+		l.font = fonts[s["font"]]
+	# painted letters sit on the band; raised ones carry a thin dark edge and a shadow
+	l.outline_size = 6 if s.get("raised", false) else 0
+	l.outline_modulate = Color(0.05, 0.04, 0.03, 0.8)
+	# fit the lettering to the board: as tall as it may be, as narrow as it must be
+	var px: float = s["h"] / float(l.font_size)
+	var est := text.length() * 0.58 * l.font_size * px
+	if est > s["w"]:
+		px *= s["w"] / est
+	l.pixel_size = px
+	l.transform = Transform3D(s["basis"], s["pos"])
+	l.visible = true
+	if shadow != null:
+		shadow.visible = s.get("raised", false)
+		if shadow.visible:
+			shadow.text = text
+			shadow.font = l.font
+			shadow.pixel_size = l.pixel_size
+			shadow.modulate = Color(0, 0, 0, 0.45)
+			shadow.transform = Transform3D(s["basis"], s["pos"] - s["basis"].z * 0.012 + Vector3(0.015, -0.02, 0))
+
+
+func update_view(cam_pos: Vector3, delta: float) -> void:
+	t_since += delta
+	if not dirty and (t_since < 0.4 or cam_pos.distance_squared_to(eye) < 36.0):
+		return
+	t_since = 0.0
+	dirty = false
+	eye = cam_pos
+	var near := []
+	if cam_pos.y < TEXT_R * 1.5:
+		var k0 := Vector2i(floori((cam_pos.x - TEXT_R) / 60.0), floori((cam_pos.z - TEXT_R) / 60.0))
+		var k1 := Vector2i(floori((cam_pos.x + TEXT_R) / 60.0), floori((cam_pos.z + TEXT_R) / 60.0))
+		for x in range(k0.x, k1.x + 1):
+			for z in range(k0.y, k1.y + 1):
+				for i in sign_cells.get(Vector2i(x, z), []):
+					var s: Dictionary = signs[i]
+					var d := cam_pos.distance_squared_to(s["pos"])
+					if d < TEXT_R * TEXT_R * (9.0 if s.get("crown", false) else 1.0) and (cam_pos - s["pos"]).dot(s["basis"].z) > 0.0:
+						near.append([d, i])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	for j in POOL:
+		if j < near.size():
+			_show(labels[j], signs[near[j][1]], shadows[j])
+			labels[j].visibility_range_end = TEXT_R * (3.0 if signs[near[j][1]].get("crown", false) else 1.0) + 40.0
+		else:
+			labels[j].visible = false
+			shadows[j].visible = false
+
+
+# where the shop doors are (payload frame): under each shop sign, for people.gd
+func door_points() -> Array:
+	var out := []
+	for sg in signs:
+		if not sg.get("crown", false):
+			var q: Vector3 = sg["pos"] - sg["basis"].z * 0.1
+			out.append(Vector2(q.x, -q.z))
+	return out

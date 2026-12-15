@@ -46,7 +46,7 @@ pub fn owner_ask_psf(lp: &value::LandPx, rec: &ParcelRecord, e: &Econ) -> f64 {
 pub fn public_leads(s: &mut GameState) -> Vec<(String, &'static str, f64)> {
     let t = s.month.0;
     let mut out: Vec<(String, &'static str, f64)> = Vec::new();
-    let mut set = |out: &mut Vec<(String, &'static str, f64)>, b: &str, kind: &'static str| match out.iter_mut().find(|x| x.0 == b) { Some(x) => x.1 = kind, None => out.push((b.to_string(), kind, t)) };
+    let set = |out: &mut Vec<(String, &'static str, f64)>, b: &str, kind: &'static str| match out.iter_mut().find(|x| x.0 == b) { Some(x) => x.1 = kind, None => out.push((b.to_string(), kind, t)) };
     let loans: Vec<StreetLoan> = s.streetLoans.as_ref().map_or(Vec::new(), |m| m.0.iter().map(|(_, v)| v.clone()).collect());
     for x in &loans {
         if matches!(x.status, StreetLoanStatus::Watch | StreetLoanStatus::Default) { set(&mut out, &x.bbl, "default"); continue; }
@@ -162,7 +162,7 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
         let shut = |s: &GameState, bbl: &str| s.rivals[i].doors.as_ref().and_then(|d| d.get(bbl)).map_or(0.0, |v| v.0) > t && s.rivals[i].namedAsk.as_ref().and_then(|n| n.get(bbl)).is_none();
         let mut seen: Vec<String> = Vec::new();
         let mut cand: Vec<String> = Vec::new();
-        let mut add = |seen: &mut Vec<String>, cand: &mut Vec<String>, bbl: String| { if seen.contains(&bbl) || own.contains(&bbl) { return; } seen.push(bbl.clone()); cand.push(bbl); };
+        let add = |seen: &mut Vec<String>, cand: &mut Vec<String>, bbl: String| { if seen.contains(&bbl) || own.contains(&bbl) { return; } seen.push(bbl.clone()); cand.push(bbl); };
         if let Some(adj) = crate::state::ADJACENCY.with(|a| a.borrow().clone()) {
             let town = Town::new(s, p);
             for b in &own {
@@ -191,7 +191,7 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
         let plans: Vec<String> = m.r#box.plans.iter().map(|x| serde_json::to_value(x).unwrap().as_str().unwrap_or("").to_string()).collect();
         let let_up = plans.iter().any(|x| x == "lease_up_hold" || x == "lease_up_sell");
         let mut napkins: Vec<(String, f64)> = Vec::new();
-        let mut screen = |s: &mut GameState, reads: &mut Vec<(String, Option<DeedRead>)>, bbl: &str| -> Option<f64> {
+        let screen = |s: &mut GameState, reads: &mut Vec<(String, Option<DeedRead>)>, bbl: &str| -> Option<f64> {
             if shut(s, bbl) { return None; }
             // readOf, remembered for the month's every firm
             if !reads.iter().any(|x| x.0 == bbl) {

@@ -60,6 +60,7 @@ pub mod subject;
 pub mod owners;
 pub mod dealview;
 pub mod holding;
+pub mod holdingsmonth;
 pub mod earlylooks;
 pub mod households;
 pub mod leasedesk;
@@ -105,6 +106,7 @@ pub mod bidround;
 pub mod seller;
 pub mod negotiation;
 pub mod firmops;
+pub mod surveys;
 pub mod portfolio;
 pub mod listings;
 pub mod holderevents;
@@ -139,7 +141,9 @@ pub mod tables;
 pub mod takeprivate;
 pub mod talks;
 pub mod deskcalls;
+pub mod firmentry;
 pub mod corporate;
+pub mod auction;
 pub mod takeovers;
 pub mod sellerread;
 pub mod tenant;
@@ -181,8 +185,10 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }).collect();
             ret(&out)
         }),
+        "firmEntryPitchAll" => { let p = firmentry::firm_entry_pitch(s); return ret(&[p.leverage, p.product, p.thin, p.pitch, p.traded, p.firms, p.slots, if p.distress { 1.0 } else { 0.0 }].map(crate::state::JsNum)); }
         "tickTalks" => lots::with_parcels(|p| talks::tick_talks(s, p)),
         "tickCorporate" => lots::with_parcels(|p| corporate::tick_corporate(s, p)),
+        "tickAuction" => lots::with_parcels(|p| auction::tick_auction(s, p)),
         "tickRivalTakeovers" => lots::with_parcels(|p| takeovers::tick_rival_takeovers(s, p)),
         "tickTakePrivateApproach" => lots::with_parcels(|p| takeprivate::tick_take_private_approach(s, p)),
         "tickCityGov" => citygov::tick_city_gov(s),
@@ -2262,6 +2268,9 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // over every lot, as sim.ts runs it each month
         "syncStreetRolls" => lots::with_parcels(|p| { let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect(); street::sync_street_rolls(s, p, &bbls) }),
         "noteStreetSubjectRents" => lots::with_parcels(|p| subject::note_street_subject_rents(s, p)),
+        // propmarket.ts tickBrokerSurvey and tickLandSurvey, as sim.ts runs them each month
+        "tickBrokerSurvey" => lots::with_parcels(|p| surveys::tick_broker_survey(s, p)),
+        "tickLandSurvey" => lots::with_parcels(|p| surveys::tick_land_survey(s, p)),
         // portfolio.ts tickPortfolio: the player's portfolio desk
         "tickPortfolio" => lots::with_parcels(|p| portfolio::tick_portfolio(s, p)),
         // sim.ts landSales, on the tape refreshListings has built so far (its `listed`: every listing on it)
@@ -2687,6 +2696,21 @@ fn run_step_args(name: &str, args: &str, s: &mut GameState) -> Option<Option<Str
                 out
             });
             Some(Some(serde_json::to_string(&out).unwrap()))
+        }
+        // sim.ts holdingsMonth and debtClaims: handed the line's memo as the month left it (and debtClaims what the
+        // line had drawn as the month opened); each returns the memo it leaves
+        "holdingsMonth" | "debtClaims" => {
+            let a: serde_json::Value = serde_json::from_str(args).ok()?;
+            let memo: Option<[f64; 4]> = serde_json::from_value(a["locMemo"].clone()).expect("locMemo");
+            credit::loc_memo_set(memo.map(|m| (m[0], m[1], m[2], m[3])));
+            lots::with_parcels(|p| {
+                let mut snap = lots::TownSnap::new(s, p);
+                let mut dv = streetmonth::DeskViews::new(p);
+                if name == "holdingsMonth" { holdingsmonth::holdings_month(s, &mut dv, p, &mut snap); }
+                else { holdingsmonth::debt_claims(s, &mut dv, p, &mut snap, a["drawnAtOpen"].as_f64().unwrap_or(f64::NAN)); }
+            });
+            let left = credit::loc_memo_get().map(|m| [crate::state::JsNum(m.0), crate::state::JsNum(m.1), crate::state::JsNum(m.2), crate::state::JsNum(m.3)]);
+            Some(Some(serde_json::to_string(&left).unwrap()))
         }
         _ => None,
     }

@@ -616,6 +616,13 @@ the month much. So:
   buildings with reads fresh, old and about an older building, and on the
   player's deeds.
 
+- **The brokers' surveys** (steps `tickBrokerSurvey` and `tickLandSurvey`, `surveys.rs`, on `tape.rs`'s
+  `pushPrint` and `pushLandPrint`): each class's six indications on its month of the quarter (the second-best
+  firm's number for a stabilised building, income plans only, read as a cap through its stabilised income), and the
+  land panel's two lots a month (the land funds' and builders' second-best number, or a land fund a sponsor would
+  raise where the street has none; a year with fewer than half the lots bid prints nothing). Wired with `viaRs`
+  (2026-12-15). The PREP moves the month across the quarter and the year, stresses firms, turns builders into pure
+  land funds and back, and seeds a year's tally that passes and fails the censoring rule.
 - **Your portfolio desk** (step `tickPortfolio`, `portfolio.rs`): a book taken to market gets one indication a
   month from the firms that can close it whole (`portfolioQuote`, `portfolioBuyers`, portfoliosale.ts
   `packageCanClose`, rivals.ts `packageFinance` and `packageRoom`), an approach lapses with its bid, and a fund behind
@@ -1405,6 +1412,44 @@ the month much. So:
   TRAP: tickLoan mutates the deed's loan in place while fundableNow walks the book (lineBase reads every
   balance), so the Rust writes through `s.holdings` at each step rather than on a copy. In the renewal the
   new note is on the deed before its fee is drawn (the line's base reads it).
+- **The holdings loop in the month** (steps `holdingsMonth` and `debtClaims`; `engine-rs/src/month/holdingsmonth.rs`):
+  sim.ts's loop over the player's deeds, moved verbatim into `holdingsMonth` (a renovation finished, the deed's
+  income and its trailing twelve months, tickLoan, the books and the income statement's revenue, the lease-up
+  reserve drawn or closed, a JV partner's share, the quarter's report on the asset, the month's cash into the
+  account), and what follows it into `debtClaims` (the facility and its debt service, the line covering the
+  account, the line's one notice, handed `drawnAtOpen`). The extraction moved no number (a 12-month levered game
+  hashes the same; `pnpm conserve` passes). holding.rs `operating_statement` gives operatingStatement's egi,
+  baseRent and freeRent (operating_noi reads its noi, unchanged).
+  The month's first steps handed arguments besides the state: `viaRs(name, s, run, args)` takes them as a thunk,
+  read only while the hook is on; rs-shadow.mjs and rs-drive.mjs send them after the step's name and a \u0002
+  (month/mod.rs `run_step_args`), as rs-step.mjs's `ARGS` does for its replays.
+  TRAP: **the line's memo is module memory** (credit.ts `_locAvailCache`, keyed on the state, month, cash and
+  line balance). It does not forget a deed's loan moving, so one deed's tickLoan can hand the next a stale room;
+  that is the rule, and the crossing carries it: in (`locMemoOf`) and out (each step returns the memo it leaves;
+  rs-drive.mjs `SIDE` puts it back with `setLocMemo`).
+  TRAP: **two records in one deed's month.** The loop resolves the deed's record before a renovation finishing
+  this month stamps `specOf`/`gradesOf`; tickLoan (a balloon's `originate` reads `rec.buildSpec`), the income
+  statement and the quarter's report read that one, while ownedMonthlyNoi resolves the record again and reads
+  the new spec. The Rust does the same. (A finding for the TypeScript, not fixed here.)
+  FINDING (fund.rs, not fixed here): the books add as `(e[key] ?? 0) + amt`. In TypeScript a NaN written in the
+  month stays NaN; fund.rs `add` reads every NaN as the JSON null a save leaves and starts again from 0, so a
+  NaN line on the month's books comes back a number. Reached only on a jittered replay (a jittered
+  `locIdxMeanBy` makes every building's opex NaN), so holdingsMonth's replay keeps that input real (`REAL`).
+  The replays (rs-step.mjs `holdingsMonth`, `debtClaims`: tickLoanAll's and the facility's PREPs, with
+  renovations due, leased fees, JV partners, lease-up reserves with and without shell floors, full trailing
+  books, quarter months, the account overdrawn, the notice set or not) reach every outcome of the balloon, the
+  cures, breaches and sweeps, the mezz, missed payments, workouts, renovations, the reserve closing, the
+  facility's branches and the line's notice: 96 replays identical.
+  The proofs in the month: in rs-shadow.mjs and rs-drive.mjs the player owned nothing, so the loop never ran
+  there. `--levered` opens with five levered deeds bought with the game's own closing (test/rs-player.mjs:
+  cordage, harbor, pelican and savings paper; one seed left with $92K of cash, so the line's room is read). CI
+  runs both levered on `--only holdingsMonth,debtClaims,tickFacility,tickWorkouts,tickLoc`: 3 months on 550991
+  and 12007, identical shadowed and driven.
+  FINDING (not this step's): with the player's deeds, the street's rolls differ. In the shadow, tickStreetRolls
+  (`heldTenants[].hdNote` only in TypeScript; then `heldBooks[].ask` a month behind) and tickLeasing (the tenants'
+  `staff` and `fin`) differ from month 1 on 550991; driven, syncStreetRolls alone moves the tenants' `fin` though
+  it matches in the shadow (a crossing loss: identity or a module table). Every other ported step matches with
+  the player's book. Without it, as CI has always run, all match.
 - **The desks' quotes to the player** (reader `playerQuoteAll`; `engine-rs/src/month/playerquote.rs`): debt.ts
   `quote` for a borrower with a name (the file's advance `relAdvance`, the record's price, standing, a desk full of
   the player's paper or of one class `concentrationRoom`, the hold size `holdMaxOf` with cityscale.ts
@@ -1646,6 +1691,17 @@ the month much. So:
     `rivalStress` mismatch that was already there (a stressed firm's refinance picks another lender;
     reported).
 
+- **Whether the street takes a new fund** (reader `firmEntryPitchAll`; `engine-rs/src/month/firmentry.rs`). rivals.ts
+  `firmEntryPitch`:
+  - the leverage: the cap rate plus underwritten growth, over the coupon a firm pays;
+  - the product: the year's trades and job starts per firm, against what a sponsor must deploy;
+  - the thinning: the money already chasing deals (`marketAppetite`);
+  - the pitch (the distress pitch when the coupon is over the total return), and the slots.
+
+  Its four constants (`RATE_SPREAD`, `SPREAD_FULL`, `DISTRESS_PITCH`, `DEPLOY_YR`) are exported from rivals.ts and
+  generated into tables.rs. Read by the firms' entry, successor funds, land funds and foreign money, and by month
+  close's fund raise. The PREP moves the cap rates and the index, adds and removes a year of trades, varies the
+  dry-powder record and makes firms builders or not. 140 replays match, with 115 different answers.
 - **The firms as companies** (step `tickCorporate`; `engine-rs/src/month/corporate.rs`, `investors.rs`).
   - corporate.ts whole:
     - deaths in the month they fall due, and January's retirements (firmMind.ts `principalDiesM` on the life
@@ -1711,6 +1767,36 @@ the month much. So:
     panics on that comparator; `js_sort_by` gives V8's order. Found by the replay as a wasm `unreachable`.
   - TRAP: the candidates' order is `y.score - x.score || id`: a NaN score difference falls to the id compare
     (`||`), not to a tie.
+
+- **Foreclosure sales** (step `tickAuction`, run through viaRs; `engine-rs/src/month/auction.rs`). auction.ts as
+  #1283 left it, with no courthouse auction:
+  - The banks notice sales on the street's buildings (`tickBankForeclosures`). Borrowers who can, and should,
+    reinstate. A desk files on its own row three months unpaid, modifies a loan whose building carries its coupon,
+    or carries one rather than break its capital target.
+  - A funded reinstate pulls your building out (playerworkout.rs).
+  - Each August after the third July, the files settle on credit bids (`settleForeclosures`):
+    - your notes take their deeds (paying the borrower any excess over your claim);
+    - your buildings under a workout go to their lenders (`yoursToLender`: the senior, then the junior; guarantees;
+      a firm holding your paper books the deed; the desk lists its REO with the surplus owed past its claim);
+    - the banks' files go to their REO desks.
+  - Uses actions.ts `transferGroundLeaseOffBook` (ported here) and rivaldebt.rs `target_capital` (lenders.ts
+    `lenderConstitution().target`).
+  - portfoliosale.ts `openReoPortfolio` (a desk that took two or more deeds this August opens a package) is the
+    listings session's (#1317). Until it lands it is a named `todo!`, and the PREP gives each firm's file its own desk.
+  - The PREP covers:
+    - Augusts after the third July, and other months;
+    - notes filed and past their July (some worth more than owed);
+    - workouts in foreclosure, senior or junior, with mezz behind, recourse or not, accrued interest, a firm
+      holding your paper, or no debt left;
+    - the banks' files: past their July or not, firms able or not to cure, stressed, a dead firm, a listing in the
+      way, a row on another desk;
+    - rows three months unpaid to notice, modify or carry (a thin desk, a lot, a desk wound up).
+  - 140 replays match (fuzz 9). rs-shadow and rs-drive: 3 months on 2 seeds (the August settlement is proven by
+    the replay). Temporary counters reached every branch but one, which is unreachable:
+    yoursToLender's surplus to you. The credit bid is at most the debt, and the net is under the bid after fees.
+  - TRAP: a listing's REO numbers (loanBasis, mark, reoBook, reoLoss, reserve) are NaN where the market cannot
+    price the as-is value. TypeScript writes them as null. Built through `json!`, a NaN became an absent field,
+    so they are set on the struct.
 
 #### Item 5: development and the city (map, 2026-12-14)
 
@@ -2424,6 +2510,17 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     stream. 56 replays match: 129 owners quote a number, 196 do not, 5 have no floor.
   - The lot index is the parcel table's keys in JS order (integer-like BBLs first), so each
     "reach" knock lands on the same deed in both engines.
+
+- **Fix (room.rs)**: a firm's cheque on a deed of yours under offer read `owned_holding_value`, which stopped
+  the port where the deed's appraisal was from an earlier year (value.ts liveHoldingValue). It now reads
+  credit.rs `live_holding_value`, on a copy of the state, since room.rs reads `&GameState`. bidAll's PREP gives a
+  quarter of the deeds under offer last year's appraisal: 16 such deeds in its 56 replays, all matching.
+- **Fix (dealview.rs)**: `stab_view_for` had no lot branch. TRAP: `value::noi_yr` has none either, but TS
+  `noiYr` on a lot is `lotStatementYr(...).noi` (a car park less its carry). So a bridge desk (Cordage) sized a
+  firm's land loan on no stabilised view in Rust: a smaller loan, and no contest noted (`s.loanCompete`). Found by
+  tickOffTape's replay. `value::noi_yr` itself is unchanged (35 callers); any new caller on a lot must take the
+  lot branch itself.
+- tickRivals' body now calls dev/city's `orphans::rescue_orphan` and `ownsites::review_own_sites`.
 
 - **Fix (investors.rs)**: investors.ts `openSources` touches the year's pool (`poolLeft` strikes
   it) only for types of investor open to the sponsor's band. `open_sources` struck it every time,

@@ -1359,6 +1359,65 @@ func _place_sheds() -> void:
 		_put_xf("shed_cap", Transform3D(b, g3((e0 if fwd else e1).x, (e0 if fwd else e1).y, KERB_H)))
 
 
+# A camera eye below roof height inside a parked car's body is moved out sideways, 0.6 m
+# clear of it (world.eye_outside calls this for pictures).
+func eye_clear_of_cars(pt: Vector2, eye_y: float) -> Vector2:
+	if eye_y > 2.8:
+		return pt
+	var cell := Vector2i(floori(pt.x / CELL), floori(-pt.y / CELL))
+	for kind in LIFE_CARS:
+		for dx in [-1, 0, 1]:
+			for dz in [-1, 0, 1]:
+				for it in xf.get(kind, {}).get(cell + Vector2i(dx, dz), []):
+					var x: Transform3D = it[0]
+					var c := Vector2(x.origin.x, -x.origin.z)
+					var fwd := Vector2(-x.basis.z.x, x.basis.z.z).normalized()
+					var side := Vector2(-fwd.y, fwd.x)
+					var d := pt - c
+					var half := _car_len(kind) * 0.5 + 0.3
+					if absf(d.dot(fwd)) < half and absf(d.dot(side)) < 1.25:
+						var to := c + fwd * d.dot(fwd) + side * (1.85 if d.dot(side) >= 0.0 else -1.85)
+						print("SHOT WARNING: camera inside a parked ", kind, " at ", pt, ", moved to ", to)
+						return to
+	return pt
+
+
+# For life's pedestrians: what stands on the footways, as [Vector2 centre (payload frame),
+# radius m] to walk round. Built once after the furniture is placed; world's lamps included.
+const OBSTACLE_R := {"treepit": 0.75, "hydrant": 0.3, "hydrant_aged": 0.3, "planter": 0.6, "bench": 1.0,
+	"newsstand": 1.8, "wirebin": 0.35, "can": 0.3, "meter": 0.2, "newsboxes": 0.7, "mailbox": 0.4,
+	"bikerack": 1.0, "foodcart": 1.2, "shelter": 2.1, "signal": 0.25, "namepost": 0.12, "sign": 0.12,
+	"post": 0.15, "noparking": 0.12, "oneway": 0.12, "firealarm": 0.2, "subway": 2.0, "granitebench": 1.0,
+	"plazaplanter": 1.6}
+var _obstacles: Array = []
+
+func footway_obstacles() -> Array:
+	if not _obstacles.is_empty():
+		return _obstacles
+	for kind in OBSTACLE_R:
+		var r: float = OBSTACLE_R[kind]
+		for cell in xf.get(kind, {}):
+			for it in xf[kind][cell]:
+				var o: Vector3 = it[0].origin
+				_obstacles.append([Vector2(o.x, -o.z), r])
+	for bbl in yards:
+		for it in yards[bbl].get("items", []):
+			if OBSTACLE_R.has(it[0]):
+				var o: Vector3 = (it[1] as Transform3D).origin
+				_obstacles.append([Vector2(o.x, -o.z), OBSTACLE_R[it[0]]])
+	for cell in W.prop_xf.get("lamp", {}):
+		for x in W.prop_xf["lamp"][cell]:
+			_obstacles.append([Vector2(x.origin.x, -x.origin.z), 0.25])
+	# the shed posts: a row along the kerb side of each run
+	for sh in sheds:
+		var a: Vector2 = sh[0]; var t: Vector2 = sh[1]; var nrm: Vector2 = sh[2]
+		for k in int(sh[4]) + 1:
+			var s: float = sh[3] + k * SHED_BAY
+			_obstacles.append([a + t * s + nrm * (sh[5] - 0.12), 0.12])
+			_obstacles.append([a + t * s + nrm * 0.15, 0.12])
+	return _obstacles
+
+
 # The angle (radians) the face line turns at vertex i.
 func _bend(pts: PackedVector2Array, i: int) -> float:
 	var d0 := (pts[i] - pts[i - 1]).normalized()

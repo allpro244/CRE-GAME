@@ -51,8 +51,16 @@ float stitches(float d, float along, float w) {
 	return row * step(0.42, fract(along * 165.0));
 }
 
+// hero_kit.py draws the body on a first layout, then lengthens the thighs (LIFT 4 cm between
+// z 0.52 and 0.95) and raises the torso; undo it so the rules below stay in that layout
+float design_z(float z) {
+	if (z >= 0.99) return z - 0.04;
+	if (z > 0.52) return 0.52 + (z - 0.52) / (1.0 + 0.04 / 0.43);
+	return z;
+}
+
 void fragment() {
-	vec3 p = rest;
+	vec3 p = vec3(rest.x, rest.y, design_z(rest.z));
 	vec3 q = vec3(abs(p.x), p.y, p.z);      // mirrored: every rule is written for the right side
 	float aa = max(fwidth(p.z) + fwidth(p.x), 0.0006);
 	float along = p.z * 0.9 + q.x * 0.6 + p.y * 0.4;

@@ -139,12 +139,27 @@ func _dress(sm: StandardMaterial3D) -> Material:
 	sm.rim_enabled = true
 	sm.rim = 0.2
 	sm.rim_tint = 0.4
+	var arm := {
+		# coated graphite shell (helmet, chest plate): worn to grey primer on the edges
+		"hero_shell": {"base": Color(0.07, 0.08, 0.1), "worn": Color(0.32, 0.33, 0.35), "rough": 0.46, "coat": 0.18, "panel_lines": 1.0},
+		# orange armour: chips to pale primer and a little bare metal
+		"hero_armour": {"base": Color(0.86, 0.36, 0.1), "worn": Color(0.78, 0.72, 0.62), "rough": 0.48, "coat": 0.12},
+		"hero_trim": {"base": Color(0.42, 0.44, 0.47), "worn": Color(0.7, 0.71, 0.72), "rough": 0.38, "metal": 0.3, "coat": 0.1},
+		# brushed gunmetal casters and buckles
+		"hero_metal": {"base": Color(0.42, 0.44, 0.47), "worn": Color(0.75, 0.76, 0.78), "rough": 0.3, "metal": 1.0, "worn_metal": 1.0, "coat": 0.0, "brushed": 1.0},
+	}
+	for k in arm:
+		if n.begins_with(k):
+			var sh := ShaderMaterial.new()
+			sh.shader = load("res://hero_armour.gdshader")
+			for p in arm[k]:
+				sh.set_shader_parameter(p, arm[k][p])
+			return sh
 	if n.begins_with("hero_glow"):
 		sm.emission_energy_multiplier = 3.0
-	elif n.begins_with("hero_shell") or n.begins_with("hero_armour"):
-		sm.clearcoat_enabled = true
-		sm.clearcoat = 1.0
-		sm.clearcoat_roughness = 0.12
+	elif n.begins_with("hero_sole"):
+		sm.roughness = 0.92      # rubber
+		sm.rim_enabled = false
 	elif n.begins_with("hero_visor"):
 		sm.metallic = 1.0
 		sm.roughness = 0.03
@@ -152,10 +167,6 @@ func _dress(sm: StandardMaterial3D) -> Material:
 		sm.clearcoat_enabled = true
 		sm.clearcoat = 1.0
 		sm.clearcoat_roughness = 0.0
-	elif n.begins_with("hero_metal"):
-		sm.roughness = 0.28
-		sm.anisotropy_enabled = true
-		sm.anisotropy = 0.5
 	return sm
 
 

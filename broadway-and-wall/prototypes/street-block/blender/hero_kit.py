@@ -42,7 +42,7 @@ M = {
     "metal": mat("hero_metal", (0.32, 0.34, 0.37), 0.3, 1.0),
     "glow": mat("hero_glow", (0.1, 0.9, 0.8), 0.3, 0.0, (0.15, 1.0, 0.85), 6.0),
     "visor": mat("hero_visor", (0.012, 0.016, 0.02), 0.06, 0.6),
-    "sole": mat("hero_sole", (0.9, 0.36, 0.08), 0.8),
+    "sole": mat("hero_sole", (0.75, 0.3, 0.07), 0.92),
     "web": mat("hero_webbing", (0.16, 0.14, 0.11), 0.85),
     # hard parts: glossy clearcoated shells (helmet, chest plate) and orange armour (pads, crest)
     "shell": mat("hero_shell", (0.035, 0.04, 0.055), 0.32),
@@ -108,9 +108,9 @@ def edge(a, b):
     EDGES.append((a, b))
 
 node("pelvis", (0, -0.005, 0.975), (0.158, 0.115))
-node("waist", (0, 0.0, 1.10), (0.135, 0.1))
-node("ribs", (0, 0.015, 1.25), (0.172, 0.122))
-node("upchest", (0, 0.008, 1.385), (0.19, 0.118))
+node("waist", (0, 0.0, 1.10), (0.124, 0.096))
+node("ribs", (0, 0.017, 1.25), (0.18, 0.126))
+node("upchest", (0, 0.01, 1.385), (0.205, 0.12))
 node("neck0", (0, 0.0, 1.50), (0.058, 0.058))
 node("neck1", (0, 0.01, 1.58), (0.055, 0.055))
 node("skull", (0, 0.015, 1.68), (0.09, 0.1))
@@ -211,6 +211,9 @@ def finish(o, material, bone, smooth=True, bevel=0.0):
         b = o.modifiers.new("bev", "BEVEL"); b.width = bevel; b.segments = 2
         bpy.context.view_layer.objects.active = o
         bpy.ops.object.modifier_apply(modifier="bev")
+    if o.matrix_world != Matrix.Identity(4):   # bake any transform left on the object into its mesh
+        o.data.transform(o.matrix_world)
+        o.matrix_world = Matrix.Identity(4)
     o.data.materials.clear()
     o.data.materials.append(M[material])
     if smooth:
@@ -263,7 +266,9 @@ for v in o.data.vertices:
     v.co = HC + Vector((x * sx, y * sy - 0.006, z * sz))
 finish(o, "shell", "head")
 # orange crest running from brow to nape
-o = add("uv_sphere", HC + Vector((0, -0.01, 0.05)), (0.022, 0.125, 0.09), segments=24, ring_count=14)
+o = add("uv_sphere", HC + Vector((0, -0.012, 0.052)), (0.014, 0.122, 0.086), segments=24, ring_count=14)
+finish(o, "shell", "head")
+o = add("uv_sphere", HC + Vector((0, -0.012, 0.055)), (0.0055, 0.118, 0.086), segments=16, ring_count=14)
 finish(o, "armour", "head")
 # visor: one narrow band wrapping the front (dark glass), with a glowing slit inside it
 def band(r, z0, z1, a0, a1, y_off=0.0, n=28, depth=0.006, name="band"):
@@ -290,11 +295,11 @@ def band(r, z0, z1, a0, a1, y_off=0.0, n=28, depth=0.006, name="band"):
     mb = bpy.data.meshes.new(name); bmb.to_mesh(mb); bmb.free()
     ob = bpy.data.objects.new(name, mb); scene.collection.objects.link(ob)
     return ob
-o = band(0.1222, -0.03, 0.022, -1.35, 1.35, name="visor"); o.location = HC + Vector((0, 0.005, 0))
+o = band(0.1222, -0.03, 0.022, -1.35, 1.35, n=9, name="visor"); o.location = HC + Vector((0, 0.005, 0))   # faceted
 o.scale = (1.0, 1.06, 1.0)
 bpy.context.view_layer.objects.active = o; o.select_set(True)
 bpy.ops.object.transform_apply(location=True, scale=True)
-finish(o, "visor", "head")
+finish(o, "visor", "head", smooth=False)
 o = band(0.1235, -0.0045, 0.0015, -1.0, 1.0, name="slit"); o.location = HC + Vector((0, 0.005, 0))
 o.scale = (1.0, 1.06, 1.0)
 bpy.context.view_layer.objects.active = o
@@ -306,13 +311,13 @@ finish(o, "metal", "head", smooth=False, bevel=0.006)
 for i in range(3):
     o = add("cube", HC + Vector((0, 0.139, -0.081 + i * 0.012)), (0.024, 0.003, 0.0022), rot=(0.35, 0, 0))
     finish(o, "suit", "head", smooth=False)
-# ear pods with glowing rings
+# temple plates: a low grey plate let into each side of the shell with a short sensor slit
+# (no stuck-on pucks): the visor band runs into them
 for k in (1, -1):
-    o = add("cylinder", HC + Vector((0.118 * k, -0.01, -0.005)), (0.034, 0.034, 0.018), rot=(0, math.pi / 2, 0), vertices=20)
-    finish(o, "armour", "head", smooth=False, bevel=0.004)
-    o = add("torus", HC + Vector((0.128 * k, -0.01, -0.005)), (1, 1, 1), rot=(0, math.pi / 2, 0),
-            major_radius=0.024, minor_radius=0.0035, major_segments=20, minor_segments=6)
-    finish(o, "glow", "head")
+    o = dome(HC + Vector((0.104 * k, -0.012, 0.0)), (0.04, 0.05, 0.012), rot=(0, math.pi / 2 * k, 0), segments=24, flat=0.0)
+    finish(o, "trim", "head")
+    o = add("cube", HC + Vector((0.117 * k, -0.035, 0.012)), (0.003, 0.016, 0.0028), rot=(0.25, 0, 0))
+    finish(o, "glow", "head", smooth=False)
 # neck seal: a soft fabric gaiter from the collar up into the helmet, so no bare neck shows
 bpy.ops.mesh.primitive_cone_add(location=(0, 0.004, 1.555), vertices=32, radius1=0.083, radius2=0.066, depth=0.12)
 o = bpy.context.active_object
@@ -371,17 +376,17 @@ finish(o, "suit", "chest", smooth=False, bevel=0.01)
 for s, k in (("R", 1), ("L", -1)):
     X = lambda v: Vector((v.x * k, v.y, v.z))
     # layered pauldron: a dome over the shoulder, a second plate overlapping below it, a grey rim
-    o = dome(X(SH + Vector((0.01, 0, 0.02))), (0.078, 0.082, 0.05), rot=(0, 0.6 * k, 0))
+    o = dome(X(SH + Vector((0.012, 0, 0.022))), (0.088, 0.094, 0.034), rot=(0, 0.62 * k, 0), segments=36)
     finish(o, "armour", f"upper_arm.{s}")
-    o = dome(X(SH + Vector((0.06, 0, -0.035))), (0.06, 0.068, 0.04), rot=(0, 1.0 * k, 0))
+    o = dome(X(SH + Vector((0.068, 0, -0.03))), (0.064, 0.078, 0.024), rot=(0, 1.08 * k, 0), segments=32)
     finish(o, "armour", f"upper_arm.{s}")
-    o = dome(X(SH + Vector((0.008, 0, 0.012))), (0.083, 0.087, 0.03), rot=(0, 0.6 * k, 0), flat=1.0)
+    o = dome(X(SH + Vector((0.008, 0, 0.016))), (0.09, 0.096, 0.016), rot=(0, 0.62 * k, 0), flat=1.0, segments=36)
     finish(o, "shell", f"upper_arm.{s}")
     # gloved hand: palm, curled fingers, thumb, an orange knuckle plate. Built for the right
     # hand in a hand frame (x: back of the hand, y: thumb side, -z: down the fingers), mirrored for the left.
     back = Vector((math.cos(A_DOWN), 0, math.sin(A_DOWN)))
     HB = Matrix((back, Vector((0, 1, 0)), back.cross(Vector((0, 1, 0))))).transposed().to_4x4()
-    HM = Matrix.Translation(WR) @ HB
+    HM = Matrix.Translation(WR) @ HB @ Matrix.Scale(0.86, 4)   # hands a size smaller than the first cut
     def hand_piece(kind, loc, scale, rot=(0, 0, 0), material="glove", bevel=0.0, **kw):
         o = add(kind, loc, scale, rot, **kw)
         if bevel > 0:
@@ -441,6 +446,36 @@ for s, k in (("R", 1), ("L", -1)):
     o = add("torus", X(AN + Vector((0, -0.008, 0.1))), (1, 1.1, 1), major_radius=0.05, minor_radius=0.003, major_segments=20, minor_segments=5)
     finish(o, "glow", f"shin.{s}")
 
+# ------------------------------------------------------------------ proportions
+# Heroic-athletic, about eight heads: everything is drawn on the first layout above, then
+# the thighs are stretched (the hip rises LIFT, the knee stays), the torso rides up with it
+# and the head is made a size smaller. The suit shader undoes the same map (hero_suit.gdshader
+# design_z) so its panels stay where they were drawn.
+LIFT, THIGH0, THIGH1 = 0.04, 0.52, 0.95
+HEAD_Z, HEAD_K = 1.62, 0.88
+
+def remap(v):
+    x, y, z = v
+    if z >= THIGH1:
+        z += LIFT
+    elif z > THIGH0:
+        z = THIGH0 + (z - THIGH0) * (1.0 + LIFT / (THIGH1 - THIGH0))
+    if z > HEAD_Z:
+        x, y, z = x * HEAD_K, 0.012 + (y - 0.012) * HEAD_K, HEAD_Z + (z - HEAD_Z) * HEAD_K
+    return Vector((x, y, z))
+
+for ob in [body] + [g for g, _ in GEAR]:
+    for v in ob.data.vertices:
+        v.co = remap(v.co)
+    ob.data.update()
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.mode_set(mode="EDIT")
+for b in arm_data.edit_bones:
+    roll = b.roll
+    b.head = remap(b.head); b.tail = remap(b.tail)
+    b.roll = roll
+bpy.ops.object.mode_set(mode="OBJECT")
+
 # ------------------------------------------------------------------ skinning
 rest = {b.name: (b.head_local.copy(), b.tail_local.copy()) for b in arm_data.bones}
 DEFORM = [b for b in rest if b != "root"]
@@ -489,13 +524,27 @@ body.data.name = "Hero"
 # seams and fabric from where a point sits on the body at rest, so nothing swims when it moves
 while body.data.uv_layers:   # primitives bring their own UV maps; only the rest pose is kept
     body.data.uv_layers.remove(body.data.uv_layers[0])
+# how convex each point is (UV2.y): edges and corners of the armour wear first (hero_armour.gdshader)
+bm = bmesh.new(); bm.from_mesh(body.data); bm.verts.ensure_lookup_table()
+convex = [0.0] * len(bm.verts)
+for v in bm.verts:
+    if not v.link_edges:
+        continue
+    acc = 0.0
+    for e in v.link_edges:
+        o2 = e.other_vert(v)
+        d = (o2.co - v.co)
+        if d.length > 1e-6:
+            acc += v.normal.dot(d.normalized())
+    convex[v.index] = max(0.0, min(1.0, -acc / len(v.link_edges) * 1.5))
+bm.free()
 uv0 = body.data.uv_layers.new(name="rest_xy")
 uv1 = body.data.uv_layers.new(name="rest_z")
 for poly in body.data.polygons:
     for li in poly.loop_indices:
         co = body.data.vertices[body.data.loops[li].vertex_index].co
         uv0.data[li].uv = (co.x, co.y)
-        uv1.data[li].uv = (co.z, 0.0)
+        uv1.data[li].uv = (co.z, convex[body.data.loops[li].vertex_index])
 body.parent = rig
 mod = body.modifiers.new("rig", "ARMATURE")
 mod.object = rig

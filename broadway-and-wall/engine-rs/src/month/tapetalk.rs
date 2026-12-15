@@ -181,8 +181,11 @@ pub fn strike_deal(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, px: f6
     let dep = round(px * T::PSA_DEPOSIT_PCT);
     let mut snap = TownSnap::new(s, p);
     let mut dv = super::streetmonth::DeskViews::new(p);
-    let (_, _, total) = super::credit::spendable(s, &mut dv, p, &mut snap, true);
-    if total < dep { return Err(format!("Deposit on {} is short.", super::talks::fmt_m(px))); }
+    let (cash, line, total) = super::credit::spendable(s, &mut dv, p, &mut snap, true);
+    if total < dep {
+        let fm = super::talks::fmt_m;
+        return Err(format!("Deposit on {} is {}; available {} ({} cash, {} on the line).", fm(px), fm(dep), fm(total), fm(cash), fm(line)));
+    }
     super::credit::fund_and_book(s, &mut dv, p, &mut snap, dep, "bought", true, None);
     let prev = s.talks.as_ref().and_then(|t| t.get(bbl)).cloned();
     let a0 = neg(s, &player_neg_id(bbl)).map_or(f64::NAN, |n| n.A0.0);

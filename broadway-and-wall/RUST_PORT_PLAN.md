@@ -3022,6 +3022,22 @@ reproduce with `--roundtrip` (JSON only, no Rust):
   Every call site in engine-rs/src/month was checked against the TS file its function ports. The only mismatch is
   portfolios.rs `settle_reo_surplus`, fixed in #1334.
 
+### The insolvency clock and the facility's receiver (2026-12-15)
+
+- sim.ts `insolvencyMonth` and rivals.ts `conveyForeclosed` are month close's `engine-rs/src/month/insolvency.rs`
+  (#1288); `convey_foreclosed` and `Reo` are made reachable from facility.rs.
+- facility.ts `accelerate` past its grace (facility.rs; it used to panic): the receiver sells the pool deed by deed
+  (maturities.rs `foreclosure_sale`, the deed's closing, `convey_foreclosed`) until the balance and its 6% are
+  covered, releases the rest, pays a surplus, and books the shortfall to the guarantor or as the lender's loss
+  (spread over its credit-bid deeds' `reoLoss`).
+- Proof: rs-step `insolvencyMonth` (#1288's fuzz) and `tickFacility` (stories 5 and 6: accelerated 0-6 months
+  back, the pool far over or under the balance, a rich street, leased fees and files on the deeds). 8 months,
+  fuzz 24, both seeds: 900 replays identical. Counted in the TypeScript (then removed): every branch of the
+  receiver's sale (grace 8, bids 58, credit bids 560, released 237, surplus 4, recourse 5, lender's loss 6, reoLoss
+  110) and of conveyForeclosed (winner 49, another firm 4, nobody 15; REO 566, with share 6, none 13); the clock's
+  every branch except the line or the fund still able to pay after the shortfall draw (as #1288 found).
+  rs-shadow and rs-drive (3 months, two seeds, --split; and --levered) identical with `insolvencyMonth` in them.
+
 - TRAP: a stale copy in the off-market refusals (found porting submitBlindBid and counterOffMarket, 2026-12-15).
   When an owner ends the talks, actions.ts `shutDoorWithOwner` calls owners.ts `offend`, whose `hangUpWithHolder`
   writes a spread copy of every approach to the holder's deeds back into `s.approaches`. The caller then deletes

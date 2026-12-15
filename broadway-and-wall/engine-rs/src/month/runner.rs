@@ -69,8 +69,14 @@ pub const MONTH: &[Entry] = &[
     rs("tickLenders"),
     rs("tickPortfolio"),
     rs("tickFirm"),
-    // the firms' window: tickRivals, tickRivalAssembly, tickRivalTakeovers, tickCorporate, tickOffTape (and the yield)
-    ts("firmsTurn"),
+    // the firms' turn opens (the yield: helpers seed TypeScript's land memo, nothing in the state)
+    ts("firmsYield"),
+    // the firms' window (rivals.ts withFirmWindow: TypeScript's caches, each checked against a fresh read)
+    ts("tickRivals"),
+    rs("tickRivalAssembly"),
+    rs("tickRivalTakeovers"),
+    rs("tickCorporate"),
+    rs("tickOffTape"),
     rs("tickLedger"),
     rs("tickAuction"),
     rs("tickPrivateCredit"),

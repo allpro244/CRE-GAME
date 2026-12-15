@@ -72,7 +72,7 @@ var rain: GPUParticles3D
 # Elevation-keyed palette (degrees of sun elevation -> colours). Linear HDR-ish values.
 const EL := [2.0, 6.0, 12.0, 25.0, 60.0]
 const ZENITH := [
-	Color(0.14, 0.26, 0.52), Color(0.17, 0.33, 0.64), Color(0.18, 0.37, 0.72), Color(0.16, 0.36, 0.76), Color(0.12, 0.31, 0.74)]
+	Color(0.14, 0.26, 0.52), Color(0.17, 0.33, 0.64), Color(0.13, 0.27, 0.56), Color(0.11, 0.25, 0.56), Color(0.1, 0.24, 0.55)]
 const HORIZON := [
 	Color(1.0, 0.6, 0.34), Color(0.98, 0.74, 0.52), Color(0.86, 0.8, 0.76), Color(0.72, 0.8, 0.9), Color(0.66, 0.78, 0.92)]
 const GLOW := [

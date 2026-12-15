@@ -76,9 +76,9 @@ fn takeover_plan(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, half: &Listi
     if rec.lotArea.0 == 0.0 || rec.lotArea.0.is_nan() { return None; }
     let floors = max(1.0, round(half.floors.0));
     let coverage = max(0.08, min(0.9, half.sf.0 / max(1.0, rec.lotArea.0 * floors)));
-    // planDevelopment(..., "gmp", undefined, { vested: true, shell: true }): devplan.rs reads no use bar to vest past
+    // planDevelopment(..., "gmp", undefined, { vested: true, shell: true, player: None }): devplan.rs reads no use bar to vest past
     let ask = super::devplan::Ask { use_: half.r#use.clone(), floors, coverage, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None,
-        spec: 0.5, grades: None, mix: None, shell: true };
+        spec: 0.5, grades: None, mix: None, shell: true, player: None };
     let plan = super::devplan::plan_development(s, p, bbl, &ask)?;
     Some((rec, floors, plan))
 }

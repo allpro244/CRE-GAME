@@ -126,7 +126,7 @@ pub fn score_vac_of(econ: &Econ, use_: &str, score: f64) -> f64 {
     for b in 0..N_BANDS { let w = k[b]; st += w * at(&bk.stock, b); oc += w * at(&bk.occ, b); }
     if st > 0.0 { max(0.0, min(0.9, 1.0 - oc / st)) } else { fallback }
 }
-fn score_rent_mult(econ: &Econ, use_: &str, score: f64) -> f64 {
+pub(crate) fn score_rent_mult(econ: &Econ, use_: &str, score: f64) -> f64 {
     let Some(bk) = econ.bands.as_ref().and_then(|b| b.get(use_)) else { return 1.0 };
     let (mut a, mut w) = (0.0, 0.0);
     let k = band_kernel(score);

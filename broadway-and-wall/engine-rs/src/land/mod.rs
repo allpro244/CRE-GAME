@@ -18,6 +18,11 @@ use crate::jsnum::{fixed, max, min, round};
 /// The pro forma's lines the residual reads.
 pub struct ProForma {
     pub stab_noi: f64,
+    /// the market part's stabilised NOI on the underwritten rents (noiLines' noi): what a signed lease's income is
+    /// counted beyond
+    pub market_stab_noi: f64,
+    /// a product's anchor leases (none on a plain scheme)
+    pub anchors: Vec<AnchorLease>,
     pub exit_yield_pct: f64,
     pub non_land_basis: f64,
     pub lease_up_forgone: f64,
@@ -58,6 +63,10 @@ pub struct ProForma {
 }
 
 /// A build-to-suit lease a scheme is drawn around (BtsCommitment, as developmentProForma reads it).
+/// A product's anchor lease as the pro forma signs it (proforma.ts `anchors`: unnamed until the close names it).
+#[derive(Clone, Debug)]
+pub struct AnchorLease { pub label: &'static str, pub sf: f64, pub rent_psf: f64, pub credit: f64, pub ti_psf: f64, pub term_m: f64, pub bump_pct: f64 }
+
 #[derive(Clone, Debug)]
 pub struct Bts { pub use_: usize, pub credit: f64, pub sf: f64, pub rent_psf: f64, pub term_m: f64, pub ti_psf: f64 }
 /// What the desk's own plan asks beyond `Desk` (ProFormaInput.quote, custom.bts, ltcWanted).
@@ -88,6 +97,12 @@ pub struct Desk<'a> {
     pub demo: f64,
     /// custom.bidOf: this job's bid against the index for its gross feet (tenderQuote's ratio)
     pub bid_of: Option<&'a dyn Fn(f64) -> Option<f64>>,
+    /// contract "costplus": the trade carries no GMP premium (CONTRACT_PREMIUM); gmp when false
+    pub cost_plus: bool,
+    /// custom.groundRetail: None "auto" (shops where the street carries them), Some(true) "on", Some(false) "off"
+    pub ground_retail: Option<bool>,
+    /// custom.form: a chosen building form's (floor area kept, facade per sf) against the plain block
+    pub form: Option<(f64, f64)>,
 }
 
 /// What the residual asks of a scheme (ProFormaInput as residualCoreOf sets it).
@@ -143,19 +158,21 @@ fn rest_of_mix(mix: &Mix, share: f64) -> Mix {
 
 fn max_retail_share(floors: f64) -> f64 { if floors > 0.0 { min(1.0, RETAIL_FLOORS_MAX / floors) } else { 1.0 } }
 
-fn with_street_retail(mix: Mix, floors: f64, r: &Rec, m: &Market) -> Mix {
+fn with_street_retail(mix: Mix, floors: f64, r: &Rec, m: &Market, force: bool) -> Mix {
     let lead = dominant_of(&mix);
     if lead != OFFICE && lead != MULTIFAMILY { return mix; }
     if mix.get(RETAIL).unwrap_or(0.0) > 0.0 { return mix; }
     if floors < 2.0 { return mix; }
     let share = min(max_retail_share(floors), 1.25 / floors);
+    // the owner's call (DevDraft.groundRetail "on"): shops whatever the street says
+    if force { return rest_of_mix(&mix, share); }
     let alt = if lead == OFFICE { 0.0 } else { ground_floor_residual_psf(r, m, lead, floors) };
     if !(ground_floor_residual_psf(r, m, RETAIL, floors) > alt) { return mix; }
     rest_of_mix(&mix, share)
 }
 
 /// dev.ts tickCityGrowth's delivery programme: capRetail(withStreetRetail(mix)) (the city's ground floor too).
-pub fn street_programme(mix: Mix, floors: f64, r: &Rec, m: &Market) -> Mix { cap_retail(with_street_retail(mix, floors, r, m), floors) }
+pub fn street_programme(mix: Mix, floors: f64, r: &Rec, m: &Market) -> Mix { cap_retail(with_street_retail(mix, floors, r, m, false), floors) }
 
 fn cap_retail(mix: Mix, floors: f64) -> Mix {
     let share = mix.get(RETAIL).unwrap_or(0.0);
@@ -207,8 +224,11 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
     };
     let retail_only = raw.iter().all(|(k, v)| k == RETAIL || v == 0.0 || v.is_nan());
     let fl = if site.is_some() { 1.0 } else { max(1.0, min(round(o.floors), max_floors_for(r, cov, if retail_only { RETAIL } else { o.use_ }))) };
-    let form_kept = 1.0;
-    let form_skin = 1.0;
+    // (a product's form is its site plan: no form, no facade multiplier)
+    let (form_kept, form_skin) = match (&d.form, &site) {
+        (Some((kept, skin)), None) => (max(0.05, min(1.0, *kept)), max(0.8, min(3.0, *skin))),
+        _ => (1.0, 1.0),
+    };
     let plate = r.lot_area * cov * form_kept;
     let envelope = r.lot_area * o.envelope_far;
     if let Some(s) = &site { if s.gsf > envelope + 1.0 { return None; } }
@@ -216,7 +236,9 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
     let rentable = round((gsf * rentable_ratio(plate, fl)) / 100.0) * 100.0;
     if rentable < 2000.0 { return None; }
 
-    let mix = if prod.is_some() { raw } else { cap_retail(with_street_retail(raw, fl, r, m), fl) };
+    let mix = if prod.is_some() { raw } else {
+        match d.ground_retail { Some(false) => cap_retail(raw, fl), on => cap_retail(with_street_retail(raw, fl, r, m, on == Some(true)), fl) }
+    };
     let pre_let = match prod { Some(p) => max(0.0, min(1.0, products::anchor_share(p))), None => 0.0 };
     // `prod?.anchors.length ? undefined : custom?.bts`, held to the use's share of the building
     let bts = match (&x.bts, prod) {
@@ -230,9 +252,9 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
     let bid_k = match d.bid_of.and_then(|f| f(gsf)) { Some(b) => b, None => expected_tender_ratio(m, gsf) };
     let cost_mult = o.cost_mult;
     let hard_cost = match (&site, prod) {
-        (Some(s), Some(p)) => round(products::hard_cost_base(p, s) * m.costIdx * bid_k * (1.0 + CONTRACT_PREMIUM_GMP) * spec_k * cost_mult),
+        (Some(s), Some(p)) => round(products::hard_cost_base(p, s) * m.costIdx * bid_k * (1.0 + if d.cost_plus { 0.0 } else { CONTRACT_PREMIUM_GMP }) * spec_k * cost_mult),
         _ => round(gsf * over_mix(&mix, |u| HARD_COST_PSF[u] * construction_type_mult(u, fl)) * m.costIdx * bid_k * height_premium(fl)
-            * (1.0 + CONTRACT_PREMIUM_GMP) * spec_k * cost_mult * (1.0 + EXTERIOR_CLOSURE_SHARE * (form_skin - 1.0))),
+            * (1.0 + if d.cost_plus { 0.0 } else { CONTRACT_PREMIUM_GMP }) * spec_k * cost_mult * (1.0 + EXTERIOR_CLOSURE_SHARE * (form_skin - 1.0))),
     };
     let soft_cost = round(hard_cost * SOFT_COST);
     let demo = d.demo;
@@ -298,8 +320,7 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
     }
 
     // the anchors' leases (products)
-    struct A { sf: f64, rent_psf: f64, credit: f64, ti_psf: f64, term_m: f64 }
-    let mut anchors: Vec<A> = Vec::new();
+    let mut anchors: Vec<AnchorLease> = Vec::new();
     let mut anchor_free = 0.0;
     if let (Some(p), Some(_)) = (prod, &site) {
         for a in p.anchors {
@@ -308,7 +329,7 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
             let rent_raw = rent_psf0 * a.rent_ratio;
             let mut i = 0.0;
             while i < a.n {
-                anchors.push(A { sf: each, rent_psf: fixed(rent_raw, 2), credit: a.credit, ti_psf: a.ti_psf, term_m: a.term_y * 12.0 });
+                anchors.push(AnchorLease { label: a.label, sf: each, rent_psf: fixed(rent_raw, 2), credit: a.credit, ti_psf: a.ti_psf, term_m: a.term_y * 12.0, bump_pct: a.bump_pct });
                 anchor_free += rent_raw * each * a.free_m / 12.0;
                 i += 1.0;
             }
@@ -420,6 +441,8 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
 
     Some(ProForma {
         stab_noi,
+        market_stab_noi,
+        anchors,
         exit_yield_pct,
         non_land_basis: cost_total + interest_reserve + points_cost,
         lease_up_forgone,

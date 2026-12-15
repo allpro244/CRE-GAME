@@ -56,6 +56,7 @@ pub const M_PER_DEG_LAT: f64 = 111320.0;
 pub const CELL_DEG: f64 = 0.003;
 pub const ANCHORED_LOT_MIN_SF: f64 = 100000.0;
 pub const ANCHOR_RADII: &'static [f64] = &[4800.0, 8000.0, 12000.0];
+pub const ANCHOR_NAMES: &'static [(&'static str, &'static [&'static str])] = &[("grocer", &["Harvest Table Market", "County Fresh Foods", "Riverside Grocers", "Green Basket", "Prairie Pantry"]), ("junior anchor", &["Homestead Supply", "Northgate Outfitters", "Bramble Home", "Pinecrest Sports", "Linden Pet and Feed", "Cobalt Office Supply"]), ("big box", &["Keystone Home Center", "Atlas Electronics", "Summit Warehouse Club", "Fieldstone Furniture", "Granary Discount", "Mainline Hardware"]), ("single tenant", &["Corner Rx Pharmacy", "First Prairie Bank", "Burger Depot", "Morning Grind Coffee", "Tidewater Credit Union", "Quick Lube and Tire"]), ("manufacturer", &["Halvorsen Precision", "Ridgeway Plastics", "Ironbridge Fabrication", "Calder Food Processing", "Westfield Components"])];
 pub const MARKET_NORM_SF: &'static [(&'static str, f64)] = &[("office", 5000.0), ("retail", 2500.0), ("industrial", 12000.0)];
 pub const PLATE_RENT_BETA: &'static [(&'static str, f64)] = &[("office", 0.07), ("retail", 0.05), ("industrial", 0.08), ("multifamily", 0.0)];
 pub const SPEC_RENT_SLOPE: &'static [(&'static str, f64)] = &[("office", 0.44), ("multifamily", 0.4), ("industrial", 0.27), ("retail", 0.3)];

@@ -170,13 +170,19 @@ pub fn recovery_for(t: &Tenant, opex_now: f64, tax_now: f64) -> (f64, f64) {
     (total * share, total * (1.0 - share))
 }
 
-/// operatingStatement's lines the month reads: (egi, baseRent, freeRent, noi). A leased fee's are all zero.
-pub struct OpStatement { pub egi: f64, pub base_rent: f64, pub free_rent: f64, pub noi: f64 }
+/// operatingStatement's lines (value.ts, field for field). A leased fee's are all zero.
+#[derive(Default, serde::Serialize)]
+#[allow(non_snake_case)]
+pub struct OpStatement {
+    #[serde(rename = "baseRent")] pub base_rent: f64, #[serde(rename = "freeRent")] pub free_rent: f64,
+    pub recoveredOpex: f64, pub recoveredTax: f64, pub egi: f64, pub opex: f64, pub mgmt: f64, pub reserve: f64, pub tax: f64,
+    pub noi: f64, pub groundRent: f64, pub leasedSf: f64, pub vacantSf: f64, pub leakage: f64, pub opexPsf: f64, pub taxPsf: f64,
+}
 /// operatingStatement(...).noi for a building.
 pub fn operating_noi(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64) -> f64 { operating_statement(rec, e, h, month).noi }
 /// value.ts operatingStatement: egi, baseRent (the flats' roll in it), freeRent (the flats' free weeks in it), noi
 pub fn operating_statement(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64) -> OpStatement {
-    if h.ground_leased { return OpStatement { egi: 0.0, base_rent: 0.0, free_rent: 0.0, noi: 0.0 }; }
+    if h.ground_leased { return OpStatement::default(); }
     let ground_rent = h.ground_rent_out.unwrap_or(0.0);
     let cls = rec.class.as_str();
     let opex_at = |u: &str, svc: Option<f64>| managed_opex_psf(u, e, plant_save(rec, h), svc) * value::loc_opex_mult(rec, e, u);
@@ -189,8 +195,9 @@ pub fn operating_statement(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f6
     for u in lots::uses(rec) { opex_bill += lots::use_rentable_sf(rec, &u) * opex_at(&u, h.service); }
     let tax_bill = gross_tax_yr(rec, h, e);
     let tax_now_psf = tax_bill / max(1.0, lots::rentable_sf(rec));
-    let (mut base_rent, mut rec_opex, mut rec_tax, mut free) = (0.0, 0.0, 0.0, res_free);
+    let (mut base_rent, mut leased_sf, mut rec_opex, mut rec_tax, mut free) = (0.0, 0.0, 0.0, 0.0, res_free);
     for t in h.tenants {
+        leased_sf += t.sf.0;
         let u = t.r#use.map_or(cls, |u| u.as_str());
         let (o, x) = recovery_for(t, opex_at(u, recoverable_service(h.service)), tax_now_psf);
         rec_opex += o; rec_tax += x;
@@ -201,7 +208,16 @@ pub fn operating_statement(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f6
     let mgmt = egi * T::MGMT_FEE;
     let reserve = res_egi * T::APT_RESERVE;
     let noi = egi - opex_bill - mgmt - reserve - tax_bill - ground_rent;
-    OpStatement { egi, base_rent: base_rent + res_egi, free_rent: free, noi }
+    let billed = opex_bill + tax_bill;
+    let let_sf = lots::rentable_sf(rec);
+    let res_let = res_sf * occ;
+    OpStatement {
+        base_rent: base_rent + res_egi, free_rent: free, recoveredOpex: rec_opex, recoveredTax: rec_tax, egi,
+        opex: opex_bill, mgmt, reserve, tax: tax_bill, noi, groundRent: ground_rent,
+        leasedSf: crate::jsnum::round(leased_sf + res_let), vacantSf: max(0.0, crate::jsnum::round(let_sf - leased_sf - res_let)),
+        leakage: if billed > 0.0 { max(0.0, billed - rec_opex - rec_tax) / billed } else { 0.0 },
+        opexPsf: opex_bill / max(1.0, let_sf), taxPsf: if res_sf >= let_sf - 1.0 { tax_bill / max(1.0, let_sf) } else { tax_now_psf },
+    }
 }
 
 /// holdingNOIYr for a building (a lot's statement is not ported).

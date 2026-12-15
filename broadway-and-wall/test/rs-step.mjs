@@ -110,6 +110,23 @@ const ALL = {
     return [x.net, x.gain, x.tax, x.kick, x.breakFee, x.release, x.loanPayoff, x.toSeller, x.partner, x.investors, x.forgiven,
       E.saleClosesIntoExchange(s, h, x.tax) ? 1 : 0, E.exchangeMinPrice(s, h, px), E.sellerCashAtClose(s, parcels, h, px)];
   })),
+  // not a step: a half-built job taken over with its site (dev.ts takeoverEquityNeed, takeoverDevelopment;
+  // contractors.ts takeoverPrice) on every listing that carries one, then the records a closing leaves with a
+  // holder and a firm (owners.ts credit, rivals.ts tie) for the first few deeds and firms
+  takeoverAll: (s) => {
+    const out = [];
+    for (const li of [...s.listings]) {
+      const half = li.halfBuilt;
+      if (!half) continue;
+      const tp = E.takeoverPrice(s, li.bbl, half.sf, half.costToComplete, half.gcBid);
+      out.push(E.takeoverEquityNeed(s, parcels, li.bbl, half), tp.cost, tp.bid ? tp.bid.markup : -1);
+      E.takeoverDevelopment(s, parcels, li.bbl, half);
+      E.takeoverDevelopment(s, parcels, li.bbl, half);   // the job is yours now: a second call leaves it be
+    }
+    for (const b of Object.keys(s.holdings ?? {}).slice(0, 4)) E.credit(s, `own:${b}`);
+    for (const r of (s.rivals ?? []).slice(0, 4)) out.push(++E.tie(s, r.id).deals);
+    return out;
+  },
   // your month as a seller (actions.ts tickSales: the holdout, the unsolicited caller, a campaign's early and due
   // bids, lapses, the quiet room, the late bidder, a leased fee's caller, then the broker's standing instructions)
   tickSales: (s) => E.tickSales(s, parcels, adjacency),
@@ -739,6 +756,8 @@ const ALL = {
   tickLandSurvey: (s) => E.tickLandSurvey(s, parcels),
   // the player's portfolio desk (portfolio.ts tickPortfolio)
   tickPortfolio: (s) => E.tickPortfolio(s, parcels),
+  // the package market (portfoliosale.ts tickPortfolios): books on the tape clear, walk, lapse or break up; a failed firm's book goes to its desk
+  tickPortfolios: (s) => E.tickPortfolios(s, parcels),
   noteStreetSubjectRents: (s) => {
     const owned = new Set();
     for (const r of s.rivals ?? []) for (const b of r.bbls) owned.add(b);
@@ -4411,6 +4430,53 @@ const PREP = {
   },
   // your deeds, and on them a book on the market (young and stale, bids live and lapsed, an ask in and out of reach),
   // an approach with and without its bid, or none (funds behind their pace ring, once; calls switched off)
+  // books on the tape: yours (some deeds gone), a firm's (some sold off it), an anonymous seller's and a desk's REO
+  // (fresh, cut four and nine times, with its books and talks); asks under the bids and over them, on a quarter's
+  // turn and off it, lapsed and live; firms flush and short; a firm failing this month with its whole book
+  tickPortfolios: (x) => {
+    prepDeeds(x);
+    const own = Object.keys(x.holdings ?? {});
+    const firms = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    for (const r of firms) if (rand() < 0.3) r.cash = rand() < 0.5 ? 2e5 : 8e8;
+    const lenders = (x.lenders ?? []).map((l) => l.name);
+    const owned = new Set([...own, ...firms.flatMap((r) => r.bbls)]);
+    const free = Object.keys(parcels).filter((b) => !owned.has(b) && parcels[b]?.class !== "land").slice(0, 400);
+    const pick = (arr, n) => { const out = []; for (let i = 0; i < n && arr.length; i++) out.push(arr[Math.floor(rand() * arr.length)]); return [...new Set(out)]; };
+    const book = (bbls, extra) => {
+      const gross = bbls.length * 6e6;
+      const listedM = x.month - Math.floor(rand() * 13);
+      return { id: `pf${Math.floor(rand() * 1e9)}`, bbls, ask: Math.round(gross * (0.4 + rand() * 1.2)), gross, listedM,
+        expiresM: rand() < 0.3 ? x.month : x.month + 6, cuts: Math.floor(rand() * 3), reason: "test", ...extra };
+    };
+    x.portfolios = [];
+    if (own.length >= 2 && rand() < 0.6) {
+      const bbls = own.slice(0, 2 + Math.floor(rand() * 4));
+      x.portfolios.push(book(bbls, { player: true, ...(rand() < 0.6 ? { ask: 1e5 * bbls.length, reserve: 1e5 } : {}) }));
+      for (const b of bbls) if (x.holdings[b]) x.holdings[b].inPackage = true;
+      if (rand() < 0.2) delete x.holdings[bbls[bbls.length - 1]];
+    }
+    const seller = firms.find((r) => r.bbls.length >= 3);
+    if (seller && rand() < 0.7) {
+      const p = book(seller.bbls.slice(0, 3 + Math.floor(rand() * 3)), { sellerId: seller.id, ...(rand() < 0.5 ? { reserve: Math.round(1e7 * rand()) } : {}) });
+      x.portfolios.push(p);
+      if (rand() < 0.2) seller.bbls = seller.bbls.filter((b) => b !== p.bbls[0]);
+    }
+    if (free.length && rand() < 0.5) x.portfolios.push(book(pick(free, 4), {}));
+    if (free.length && lenders.length) {
+      for (const cuts of [0, 3, 7, 9]) {
+        if (rand() < 0.4) continue;
+        const bbls = pick(free, 4 + Math.floor(rand() * 3));
+        const books = {};
+        for (const b of bbls) if (rand() < 0.6) books[b] = { reoBook: 4e6, reoLoss: Math.round(1e6 * rand()), ...(rand() < 0.3 ? { reoShare: 0.5 } : {}) };
+        const p = book(bbls, { reo: true, sellerLender: lenders[Math.floor(rand() * lenders.length)], reoBorrower: `Borrower ${cuts}`, cuts, reoBooks: books });
+        if (rand() < 0.5) p.listedM = x.month - 3 * (1 + Math.floor(rand() * 4));
+        if (rand() < 0.4) p.talks = { yourPrice: Math.round(p.ask * 0.8), theirPrice: Math.round(p.ask * 1.1), openedM: x.month - 1 };
+        x.portfolios.push(p);
+      }
+    }
+    const big = firms.filter((r) => r.bbls.length >= 4);
+    if (big.length && rand() < 0.5) { const r = big[Math.floor(rand() * big.length)]; r.failedM = x.month; }
+  },
   tickPortfolio: (x) => {
     prepDeeds(x);
     const own = Object.keys(x.holdings ?? {});
@@ -5444,6 +5510,30 @@ const PREP = {
   tickPlanning: (x) => prepPlanning(x),
   tickSplits: (x) => prepSplits(x),
   tickBrokerCalls: (x) => prepBrokerCalls(x),
+  // half-built jobs on listed lots (each use, some barely started, some nearly done, a bid on record or not, big
+  // enough for the out-of-town builder or not), some on a deed you hold or with your job already on it; the
+  // contractors' book present or not, the abatement on or off; holders and firms you have closed with before
+  takeoverAll: (x) => {
+    const m = x.month, uses = ["office", "multifamily", "retail", "industrial"];
+    const lots = Object.keys(parcels).filter((b) => parcels[b].lotArea > 0);
+    x.listings ??= [];
+    for (let i = 0; i < 8; i++) {
+      const b = lots[Math.floor(rand() * lots.length)];
+      let li = x.listings.find((l) => l.bbl === b);
+      if (!li) { li = { bbl: b, ask: 1e6, listedM: m, expiresM: m + 12 }; x.listings.push(li); }
+      const sf = rand() < 0.2 ? 2e6 : 2e4 + rand() * 3e5;
+      li.halfBuilt = { use: uses[Math.floor(rand() * 4)], sf, floors: 1 + rand() * 30, progress: rand() < 0.2 ? 1.2 : rand(), costToComplete: sf * (50 + rand() * 300),
+        ...(rand() < 0.5 ? { gcBid: 0.05 + rand() * 0.2 } : {}) };
+      if (rand() < 0.15) x.holdings[b] = { bbl: b, boughtM: m - 5, costBasis: 3e6, loan: null, condition: "standard", tenants: [], cfHistory: [] };
+      if (rand() < 0.2) (x.cityJobs ??= []).push({ ...(x.cityJobs?.[0] ?? {}), bbl: b });
+    }
+    if (rand() < 0.2) delete x.cityJobs;
+    if (rand() < 0.2) delete x.econ.gcs;
+    if (x.econ.gov && rand() < 0.5) x.econ.gov.policy.abate = rand() < 0.5 ? null : { pct: 0.5, years: 10 };
+    if (rand() < 0.5) { x.holderRel ??= {}; for (const b of Object.keys(x.holdings ?? {}).slice(0, 2)) x.holderRel[`own:${b}`] = { deals: 2, coldUntilM: m + 3 }; }
+    if (rand() < 0.5) delete x.street;
+    else for (const r of (x.rivals ?? []).slice(0, 4)) if (rand() < 0.5) (x.street ??= {})[r.id] = { deals: 1, beats: 0, insults: 0, lastM: m - 7 };
+  },
   // listings and approaches with paper (prepDeeds), distressed and not, refused approaches; a fund investing, past its
   // period, settled, or none, with a split set or the old flag; raises with reserves; a firm with epithets old and new
   buyPiecesAll: (x) => {
@@ -7197,7 +7287,7 @@ function diff(a, b, path, out, max = 12) {
     return;
   }
   if (typeof a === "number" && typeof b === "number") { if (!Object.is(a, b)) out.push(`${path}: ${a} (TypeScript) vs ${b} (Rust)`); return; }
-  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") { if (a !== b) out.push(`${path}: ${JSON.stringify(a)?.slice(0, 60)} vs ${JSON.stringify(b)?.slice(0, 60)}`); return; }
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") { if (a !== b) out.push(`${path}: ${JSON.stringify(a)?.slice(0, +(process.env.RS_DIFF_W ?? 60))} vs ${JSON.stringify(b)?.slice(0, +(process.env.RS_DIFF_W ?? 60))}`); return; }
   if (Array.isArray(a) !== Array.isArray(b)) { out.push(`${path}: array vs object`); return; }
   if (Array.isArray(a)) {
     if (a.length !== b.length) { out.push(`${path}: length ${a.length} vs ${b.length}`); return; }
@@ -7297,7 +7387,7 @@ for (const seed of SEEDS) {
       if (step === "tickSplits") rs.parcels_load(PARCELS_TEXT);
       if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} ${step}: ${got}`); process.exit(1); }
       const out = [];
-      diff(want, JSON.parse(got), "$", out);
+      diff(want, JSON.parse(got), "$", out, +(process.env.RS_DIFF_N ?? 12));
       // ...and what the step returned, where it returns something
       if (ret !== undefined || gotRet !== undefined) diff(ret === undefined ? null : JSON.parse(JSON.stringify(ret)), gotRet === undefined ? null : JSON.parse(gotRet, noNegZero), "return", out);
       checked++; ran[step] = (ran[step] ?? 0) + 1;

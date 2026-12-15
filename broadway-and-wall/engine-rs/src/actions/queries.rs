@@ -1,0 +1,82 @@
+//! READ-ONLY QUERIES the interface asks of the engine between months (value.ts, leasing.ts, mix.ts, space.ts,
+//! dev.ts, absorption.ts, pricing.ts, market.ts): each runs the Rust port of the TypeScript function on the state
+//! as handed, leaves it untouched, and answers the function's return value (`ret`, JSON: NaN and Infinity read
+//! null, as JSON.stringify writes them).
+//!
+//! The arguments are the TypeScript call's, with a parcel record passed as its bbl: the arm resolves it as the
+//! interface does (`resolveRec(parcels, game, bbl)`), and a holding is `game.holdings[bbl]`. A record or holding
+//! that is not there answers null (the interface never asks it). Proved by test/rs-action.mjs (`read: true`).
+use serde_json::Value;
+use crate::state::types::*;
+use crate::state::JsMap;
+use crate::month::{holding, lots, rent, value};
+use super::{arg, num, text, Outcome};
+
+fn ans(v: Value) -> Outcome { Outcome { ret: Some(v), ..Default::default() } }
+fn n(x: f64) -> Value { serde_json::to_value(x).unwrap_or(Value::Null) }
+/// An optional number argument: `undefined` (JSON null or absent) is None.
+fn opt(args: &[Value], i: usize) -> Option<f64> { arg(args, i).as_f64() }
+/// A Condition argument; None for `undefined` (or a string no grade is).
+fn grade(args: &[Value], i: usize) -> Option<&'static str> { arg(args, i).as_str().and_then(Condition::from_js).map(|c| c.as_str()) }
+
+/// `resolveRec(parcels, game, bbl)`, and `f` on it; None where the parcel is not in the table.
+fn with_rec<R>(s: &GameState, bbl: &str, f: impl FnOnce(&ParcelRecord, &JsMap<ParcelRecord>) -> R) -> Option<R> {
+    lots::with_parcels(|p| {
+        let mut snap = lots::TownSnap::new(s, p);
+        let rec = lots::resolve_rec(p, s, &mut snap, bbl)?;
+        Some(f(&rec, p))
+    })
+}
+/// `f` on the bbl's record and the player's holding of it.
+fn with_held<R>(s: &GameState, bbl: &str, f: impl FnOnce(&ParcelRecord, &Holding) -> R) -> Option<R> {
+    let h = s.holdings.get(bbl)?;
+    with_rec(s, bbl, |rec, _| f(rec, h))
+}
+fn or_null(v: Option<Value>) -> Outcome { ans(v.unwrap_or(Value::Null)) }
+
+/// The queries this module answers; None for a name it does not know.
+pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
+    let b = text(args, 0);
+    Some(match name {
+        // ---- value.ts
+        "initialCondition" => or_null(with_rec(s, &b, |rec, _| Value::String(holding::initial_condition(rec).into()))),
+        // (s, rec, bbl, grade, parcels): the bbl is the record's
+        "marketAppraisal" => {
+            let g = grade(args, 1);
+            let rec = with_rec(s, &b, |rec, _| rec.clone());
+            or_null(rec.map(|rec| lots::with_parcels(|p| n(crate::month::planning::market_appraisal(s, p, &rec, &b, g)))))
+        }
+        "useRentableSf" => { let u = text(args, 1); or_null(with_rec(s, &b, |rec, _| n(lots::use_rentable_sf(rec, &u)))) }
+        "marketRentPsfYr" => { let (c, i) = (grade(args, 1).unwrap_or(""), opt(args, 2)); or_null(with_rec(s, &b, |rec, _| n(value::market_rent_psf_yr(rec, &s.econ, c, i)))) }
+        "flatsRollPsf" => or_null(with_held(s, &b, |rec, h| n(holding::flats_roll_psf(rec, &s.econ, &holding::HoldView::of(h))))),
+        "useRentPsfYr" => {
+            let (c, u, i) = (grade(args, 1).unwrap_or(""), text(args, 2), opt(args, 3));
+            or_null(with_rec(s, &b, |rec, _| n(rent::use_rent_psf_yr(rec, &s.econ, c, &u, i))))
+        }
+        "operatingStatement" => {
+            let m = num(args, 1);
+            or_null(with_held(s, &b, |rec, h| serde_json::to_value(holding::operating_statement(rec, &s.econ, &holding::HoldView::of(h), m)).unwrap()))
+        }
+        // (t): the holding's tenant at the index
+        "recoveryOf" => {
+            let t = s.holdings.get(&b).and_then(|h| h.tenants.get(num(args, 1) as usize));
+            or_null(t.map(|t| Value::String(crate::month::leasedesk::recovery_of(t).into())))
+        }
+        "landValue" => or_null(with_rec(s, &b, |rec, _| {
+            let mk = crate::month::land::market_of(&s.econ);
+            n(value::LandPx::new(&s.econ, mk.as_ref()).value(rec))
+        })),
+        "physicalOcc" => or_null(with_held(s, &b, |rec, h| n(holding::physical_occ(rec, &holding::HoldView::of(h))))),
+        "assetValue" => {
+            let (c, i) = (grade(args, 1).unwrap_or(""), opt(args, 2));
+            or_null(with_rec(s, &b, |rec, _| {
+                let mk = crate::month::land::market_of(&s.econ);
+                n(value::asset_value(&value::LandPx::new(&s.econ, mk.as_ref()), rec, &s.econ, c, i))
+            }))
+        }
+        "capRateFor" => { let (c, i) = (grade(args, 1).unwrap_or(""), opt(args, 2)); or_null(with_rec(s, &b, |rec, _| n(value::cap_rate_for(rec, &s.econ, c, i)))) }
+        "plateOf" => or_null(with_rec(s, &b, |rec, _| n(lots::plate_of(rec)))),
+        "remainingAbatement" => { let m = num(args, 1); or_null(s.holdings.get(&b).map(|h| n(holding::remaining_abatement(&holding::HoldView::of(h), m)))) }
+        _ => return None,
+    })
+}

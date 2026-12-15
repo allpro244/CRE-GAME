@@ -16,6 +16,7 @@ pub mod deedexit;
 pub mod firmdeals;
 pub mod quiet;
 pub mod sales;
+pub mod takeover;
 pub mod buy;
 pub mod devdesk;
 pub mod devmonth;
@@ -282,6 +283,23 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 }
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: a half-built job taken over with its site, then a holder's and a firm's record of you
+        // (takeover.rs; test/rs-step.mjs takeoverAll)
+        "takeoverAll" => return lots::with_parcels(|p| {
+            let mut out: Vec<f64> = Vec::new();
+            let lis: Vec<(String, crate::state::types::ListingHalfBuilt)> = s.listings.iter().filter_map(|l| l.halfBuilt.clone().map(|h| (l.bbl.clone(), h))).collect();
+            for (b, half) in &lis {
+                let (cost, bid) = takeover::takeover_price(s, b, half.sf.0, half.costToComplete.0, half.gcBid.map(|v| v.0));
+                out.extend([takeover::takeover_equity_need(s, p, b, half), cost, bid.map_or(-1.0, |x| x.2)]);
+                takeover::takeover_development(s, p, b, half);
+                takeover::takeover_development(s, p, b, half);
+            }
+            let hs: Vec<String> = s.holdings.keys().take(4).map(String::from).collect();
+            for b in &hs { takeover::credit_holder(s, &format!("own:{b}")); }
+            let rs: Vec<String> = s.rivals.iter().take(4).map(|r| r.id.clone()).collect();
+            for id in &rs { let t = takeover::tie(s, id); t.deals.0 += 1.0; out.push(t.deals.0); }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
         // not a step: the pieces your purchase reads (buy.rs; test/rs-step.mjs buyPiecesAll)
         "buyPiecesAll" => return lots::with_parcels(|p| {
@@ -2357,6 +2375,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickLandSurvey" => lots::with_parcels(|p| surveys::tick_land_survey(s, p)),
         // portfolio.ts tickPortfolio: the player's portfolio desk
         "tickPortfolio" => lots::with_parcels(|p| portfolio::tick_portfolio(s, p)),
+        // portfoliosale.ts tickPortfolios: the package market (books clear whole, walk their price, or break up)
+        "tickPortfolios" => lots::with_parcels(|p| portfolios::tick_portfolios(s, p)),
         // sim.ts landSales, on the tape refreshListings has built so far (its `listed`: every listing on it)
         "landSales" => lots::with_parcels(|p| listings::land_sales(s, p)),
         // sim.ts refreshListings (the month's, not the opening's): the six steps below, in its order

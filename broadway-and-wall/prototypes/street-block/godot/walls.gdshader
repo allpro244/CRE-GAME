@@ -632,6 +632,21 @@ Surf storey(Ctx c, Surf S) {
 	vec2 q = vec2(c.px - c.jit, c.py);
 	float hw = c.hw; float y0 = c.y0; float y1 = c.y1;
 	int shape = c.shape;
+	// the ground floor of a walk-up or row house: its windows raised over a basement, low basement
+	// windows at the pavement, iron grilles over the ground-floor glass on most of them
+	bool walkup_gf = c.gk == G_DOOR && c.fl == 0.0 && (c.kind == K_BRICK || c.kind == K_STONE || c.kind == K_ROMAN || c.kind == K_CLAP || c.kind == K_STUCCO || c.kind == K_TUDOR);
+	if (walkup_gf) {
+		y0 = max(y0, 1.15);
+		y1 = max(y1, y0 + 1.3);
+		float bq = abs(c.px - c.jit);
+		if (c.py > 0.12 && c.py < 0.72 && bq < hw * 0.85) {
+			// a basement window at the pavement, barred, dark behind
+			float bx = fract((c.px - c.jit) / 0.11);
+			if (bx < 0.18 || c.py > 0.68 || c.py < 0.16) return flat_surf(vec3(0.06, 0.06, 0.06), 0.5);
+			return flat_surf(vec3(0.03, 0.035, 0.04), 0.2);
+		}
+		if (c.py < 0.12 || (c.py > 0.72 && c.py < 0.82 && bq < hw * 0.95)) return flat_surf(mix(c.wall, c.tr, 0.5) * 0.8, 0.8);   // its sill and the plinth
+	}
 	// pomo arches its top floor; Romanesque and stucco arch the first floor
 	if (c.kind == K_POMO && c.m.y > c.top - fh * 1.2) shape = W_ARCH;
 	if ((c.kind == K_STUCCO || c.kind == K_ROMAN) && c.fl == 0.0) { shape = W_ARCH; hw = min(c.b * 0.36, 1.4); y1 = fh * 0.88; }
@@ -657,7 +672,11 @@ Surf storey(Ctx c, Surf S) {
 			if (abs(qx) < ow + 0.1 && c.py < y0 && c.py > y0 - 0.1) { W.alb = c.tr * 1.05; W.nm = flatn; }
 			if (abs(qx) < ow + 0.06 && c.py < y0 - 0.1 && c.py > y0 - 0.12) W.alb *= 0.6;   // the sill's shadow line
 		}
-		if (c.lint == L_FLAT && abs(qx) < ow + 0.1 && c.py > y1 && c.py < y1 + 0.24) { W.alb = c.tr; W.nm = flatn; W.rough = 0.8; }
+		if (c.lint == L_FLAT && abs(qx) < ow + 0.1 && c.py > y1 && c.py < y1 + 0.24) {
+			// a stone lintel standing ~15 cm proud: its lit face, a dark underside line, its shadow on the brick each side
+			W.alb = c.tr * (c.py < y1 + 0.035 ? 0.45 : (c.py > y1 + 0.21 ? 1.12 : 1.0)); W.nm = flatn; W.rough = 0.8;
+		}
+		if ((c.lint == L_FLAT || c.lint == L_KEY) && abs(qx) > ow + 0.1 && abs(qx) < ow + 0.28 && c.py > y1 - 0.1 && c.py < y1 + 0.2) W.alb *= 0.82;
 		if (c.lint == L_KEY) {
 			if (abs(qx) < ow + 0.14 && c.py > y1 && c.py < y1 + 0.28) { W.alb = c.tr * (fract((qx + ow) / 0.3) < 0.08 ? 0.75 : 1.0); W.nm = flatn; }
 			if (abs(qx) < 0.16 && c.py > y1 && c.py < y1 + 0.38) { W.alb = c.tr * 1.12; W.nm = flatn; }
@@ -700,6 +719,13 @@ Surf storey(Ctx c, Surf S) {
 	if ((c.kind == K_STUCCO || c.kind == K_MODERNE || c.lint == L_HOOD) && c.fl >= 1.0 && hash(vec2(c.cell + c.seed * 3.0, c.fl)) < 0.35 && q.y < y0 + 0.95) {
 		float bx = fract(q.x / 0.12);
 		if (bx < 0.22 || q.y < y0 + 0.06 || abs(q.y - y0 - 0.92) < 0.03) return flat_surf(vec3(0.05), 0.5);
+	}
+	// iron security grilles over the walk-up's ground-floor windows, a little scroll band at the top
+	if (walkup_gf && c.seed > 0.3) {
+		float gx = fract((q.x + hw) / 0.13);
+		bool gb = gx < 0.14 || abs(q.y - y0 - 0.05) < 0.03 || abs(q.y - (y1 - 0.25)) < 0.025;
+		if (q.y > y1 - 0.25 && abs(fract((q.x + hw) / 0.26) - 0.5) < 0.12 && abs(fract((q.y - y1) / 0.25) - 0.5) < 0.2) gb = true;
+		if (gb) return flat_surf(vec3(0.05, 0.05, 0.055), 0.45);
 	}
 	// ---- inside the opening: the reveal, then the glass at the back of it
 	float rev = c.FB.w;
@@ -801,6 +827,13 @@ void fragment() {
 	vec3 avg = tex_avg[int(layer)];
 	vec3 base = mix(tex, tex / max(avg, vec3(0.04)) * COLOR.rgb, FF.z);
 	vec3 arm = texture(tex_arm, tuv).rgb;
+	int li = int(layer);
+	if (li == 0 || li == 1 || li == 2 || li == 5 || li == 11) {
+		// every brick fired a little differently: lighter, darker, a little redder or browner
+		vec2 bc = vec2(m.x / 0.215 + 0.5 * mod(floor(m.y / 0.067), 2.0), m.y / 0.067);
+		float bh = hash(floor(bc) + c.seed * 31.0);
+		base *= vec3(0.9 + 0.2 * bh, 0.9 + 0.18 * fract(bh * 7.3), 0.9 + 0.16 * fract(bh * 3.1));
+	}
 	float grime = 0.3 + 0.6 * c.wear;
 	float big = vnoise(vec2(m.x * 0.11 + c.seed * 37.0, m.y * 0.09 + c.seed * 13.0));
 	float streak = vnoise(vec2(m.x * 1.9 + c.seed * 11.0, m.y * 0.07));
@@ -848,7 +881,7 @@ void fragment() {
 	float attic = floor((top - 1.05) / c.fh);
 	if (tiered && len > 12.0) {
 		if (c.n >= 5.0 && mod(c.n, 2.0) == 1.0 && c.cell == floor(c.n * 0.5)) c.hw = min(c.hw * 1.35, c.b * 0.36);
-		if (c.fl == 1.0 && top > c.fh * 4.0 && c.seed > 0.3) { c.y1 += 0.22; if (c.lint == L_FLAT) c.lint = L_PED; }
+		if (c.fl == 1.0 && top > c.fh * 4.0 && c.seed > 0.3) { c.y1 += 0.22; if (c.lint == L_FLAT) c.lint = L_KEY; }
 		if (c.fl == attic && attic >= 3.0 && c.seed < 0.7) { c.y0 = c.y1 - (c.y1 - c.y0) * 0.55; if (c.lint != L_NONE) c.lint = L_FLAT; }
 	}
 

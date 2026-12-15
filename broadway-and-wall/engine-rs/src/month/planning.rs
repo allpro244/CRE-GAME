@@ -281,3 +281,39 @@ fn decide_variance(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         }
     }
 }
+
+/// zoning.ts varianceQuote as the player's filing reads it (fileVariance): what the application costs, how long the
+/// board takes, the grant asked, the target, and counsel's read of the findings (findingsLine, whole). None where
+/// quoteCore has nothing to apply for.
+pub(crate) struct FilingQuote { pub cost: f64, pub months: f64, pub grant: f64, pub target_far: f64, pub findings: String }
+pub(crate) fn variance_filing_quote(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, target_far: Option<f64>) -> Option<FilingQuote> {
+    let q = quote_core(s, p, bbl, target_far)?;
+    // quoteCore's price: counsel on the land, scaled by the ask (the unrounded target) and by relief already won
+    let m = super::land::market_of(&s.econ);
+    let land = LandPx::new(&s.econ, m.as_ref()).value(&q.rec);
+    let t = match target_far { Some(t) if t.is_finite() => t, _ => q.current * 1.34 };
+    let target = max(q.current * 1.10, crate::jsnum::min(q.current * 3.0, t));
+    let scale = ((target / q.current - 1.0) / 0.34).sqrt();
+    let already = s.variance.as_ref().and_then(|v| v.get(bbl)).map_or(0.0, |v| v.0);
+    let prior = if already > 0.0 { 1.35 + 0.12 * already } else { 1.0 };
+    let cost = round(hearing_counsel(s, land) * scale * prior);
+    let months = round(9.0 + 6.0 * scale + if already > 0.0 { 3.0 } else { 0.0 });
+    let u = use_core(s, p, bbl, &q);
+    let f = findings_of(s, p, bbl, &q, &u);
+    let line = findings_line(&f);
+    let findings = if f.why == "granted" { line } else { format!("refused: {line}") };
+    Some(FilingQuote { cost, months, grant: q.grant, target_far: q.target, findings })
+}
+
+/// zoning.ts landmarkHardship for the player's contest: (noi, needed, hardship, counsel), or None where there is no
+/// building to designate.
+pub(crate) fn landmark_hardship(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<(f64, f64, bool, f64)> {
+    let mut snap = TownSnap::new(s, p);
+    let rec = lots::resolve_rec(p, s, &mut snap, bbl)?;
+    if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { return None; }
+    let m = super::land::market_of(&s.econ);
+    let lp = LandPx::new(&s.econ, m.as_ref());
+    Some(hardship(s, &lp, &rec, bbl))
+}
+/// zoning.ts HEARING_M, for the contest of a designated building (its hearing calendared on the day).
+pub(crate) const LANDMARK_HEARING_M: f64 = HEARING_M;

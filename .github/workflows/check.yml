@@ -39,6 +39,9 @@ jobs:
       - name: the playable opens (headless Chrome, ~25 s)
         working-directory: broadway-and-wall
         run: node test/playable-loads.mjs
+      - name: the Godot bridge needs nothing of the old map's drawing (three, MapLibre, src/map/real; ~0.1 s)
+        working-directory: broadway-and-wall
+        run: node test/godot-decoupled.mjs
       - name: rng audit
         working-directory: broadway-and-wall
         run: node tools/rng-audit.mjs

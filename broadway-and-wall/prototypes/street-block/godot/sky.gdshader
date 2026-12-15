@@ -113,9 +113,12 @@ void sky() {
 
 	if (!AT_CUBEMAP_PASS) {
 		float clear = 1.0 - smoothstep(0.3, 0.8, cover);
-		// the sun's disc and its tight bloom
+		// the sun: a warm, blinding disc (bright enough to bloom) in a warm glare that fills
+		// the sky round it at any height, so it can never read as a pale moon
 		float disc = smoothstep(0.99985, 0.99993, mu);
-		col += sun_col * (disc * 24.0 + pow(max(mu, 0.0), 1800.0) * 1.5) * sun_up * clear * smoothstep(-0.02, 0.02, h);
+		vec3 warm = sun_col * vec3(1.0, 0.9, 0.72);
+		float m = max(mu, 0.0);
+		col += warm * (disc * 60.0 + pow(m, 1800.0) * 4.0 + pow(m, 64.0) * 0.9 + pow(m, 8.0) * 0.25) * sun_up * clear * smoothstep(-0.02, 0.02, h);
 	}
 	if (AT_CUBEMAP_PASS) {
 		col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, radiance_sat);

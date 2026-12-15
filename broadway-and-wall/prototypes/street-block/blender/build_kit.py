@@ -340,18 +340,18 @@ def balcony():
     glass or bar infill, on the wall at y = 0, reaching out along -y; x along the wall"""
     p = Part("balcony")
     W, D = 2.7, 1.35
-    p.box("coping", (0, -D / 2, -0.09), (W, D, 0.18))
-    p.box("coping", (0, -D + 0.02, -0.21), (W, 0.05, 0.06))     # the drip
-    p.box("steel", (0, -D + 0.05, 1.05), (W, 0.05, 0.05))       # top rail
+    p.box("coping", (0, -D / 2, 0.075), (W, D, 0.15))        # a 15 cm slab, flush to the wall
+    p.box("coping", (0, -D + 0.02, -0.02), (W, 0.04, 0.04))     # the drip
+    p.box("steel", (0, -D + 0.05, 1.2), (W, 0.05, 0.05))        # top rail, 1.05 m over the slab
     for x in (-W / 2 + 0.03, W / 2 - 0.03):
-        p.box("steel", (x, -D / 2, 1.05), (0.05, D, 0.05))
+        p.box("steel", (x, -D / 2, 1.2), (0.05, D, 0.05))
     for i in range(23):
         x = -W / 2 + 0.06 + i * (W - 0.12) / 22
-        p.box("steel", (x, -D + 0.05, 0.52), (0.02, 0.02, 1.04))
+        p.box("steel", (x, -D + 0.05, 0.68), (0.02, 0.02, 1.04))
     for i in range(10):
         y = -0.1 - i * (D - 0.2) / 9
         for x in (-W / 2 + 0.03, W / 2 - 0.03):
-            p.box("steel", (x, y, 0.52), (0.02, 0.02, 1.04))
+            p.box("steel", (x, y, 0.68), (0.02, 0.02, 1.04))
     return p.save()
 
 

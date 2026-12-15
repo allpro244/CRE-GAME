@@ -45,7 +45,20 @@ void fragment() {
 	// winter strips the crown leaf by leaf: the leaves whose shade is under the fall go first
 	float fall = smoothstep(0.62, 0.95, city_season);
 	keep *= step(fall * 1.05, shade);
-	ALPHA = best * keep;
+	// and the card shows the crown's fine twigs instead: spokes from the card's middle that
+	// wander, fork and thin toward the rim
+	vec2 d = uv - 0.5;
+	float ang = atan(d.y, d.x) / 6.2832 + 0.5;
+	float r = length(d) * 2.0;
+	float spokes = 7.0;
+	float wob = (h1(floor(vec2(ang * spokes, r * 3.0)) + 1.7) - 0.5) * 0.25 * r;
+	float a1 = fract(ang * spokes + wob);
+	float twig = 1.0 - smoothstep(0.0, 0.055 * (1.2 - r), min(a1, 1.0 - a1));
+	float a2 = fract(ang * spokes * 2.0 + 0.5 + wob * 1.7);
+	twig = max(twig, (1.0 - smoothstep(0.0, 0.038 * (1.1 - r), min(a2, 1.0 - a2))) * step(0.45, r));
+	twig *= step(r, 0.92) * step(0.08, r);
+	float leafa = best * keep;
+	ALPHA = max(leafa, twig * fall);
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	vec3 col = leaf.rgb * tint * (0.75 + 0.5 * shade);
 	// spring fresh yellow-green; autumn turns leaf by leaf to yellow, orange and russet
@@ -55,6 +68,7 @@ void fragment() {
 	col = mix(col, autumn * (0.8 + 0.3 * shade), turn);
 	// the lower, inner side of the crown is in its own shade
 	col *= mix(0.7, 1.05, clamp(NORMAL.y * 0.5 + 0.5, 0.0, 1.0));
+	col = mix(col, vec3(0.06, 0.05, 0.04), step(leafa, 0.5) * fall);
 	ALBEDO = col;
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.3;

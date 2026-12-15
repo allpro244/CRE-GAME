@@ -96,11 +96,14 @@ static func _pal(tab: Array, el: float) -> Color:
 func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
 	sun = p_sun
 	env = p_env
+	# the shared globals, guarded by metas that streets.gd and life.gd use too ("city_globals":
+	# wet and snow; "city_season_global": season). Not global_shader_parameter_get_list():
+	# that is editor-only and stalls a running game.
 	if not Engine.has_meta("city_globals"):
 		Engine.set_meta("city_globals", true)
 		for gname in ["city_wet", "city_snow"]:
 			RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
-	if not Engine.has_meta("city_season_global"):   # shared guard with streets.gd (chief of staff)
+	if not Engine.has_meta("city_season_global"):
 		Engine.set_meta("city_season_global", true)
 		RenderingServer.global_shader_parameter_add("city_season", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 	sky_mat = ShaderMaterial.new()
@@ -125,12 +128,14 @@ func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
 	env.glow_hdr_threshold = 1.0
 	env.glow_hdr_scale = 2.0
 	env.adjustment_enabled = true
-	env.ssao_radius = 2.0
-	env.ssao_intensity = 2.2
-	env.ssao_power = 1.6
-	env.ssao_detail = 0.6
+	# contact shade: a tight radius so kerbs, steps and building bases sit on the ground,
+	# and a little of it on direct light too (real contact shadows darken sunlit corners)
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 3.0
+	env.ssao_power = 1.5
+	env.ssao_detail = 1.0
 	env.ssao_horizon = 0.06
-	env.ssao_light_affect = 0.15
+	env.ssao_light_affect = 0.3
 	env.ssil_radius = 6.0
 	env.ssil_intensity = 0.8
 	env.ssr_max_steps = 64
@@ -159,6 +164,7 @@ func attach_world(w: Node3D) -> void:
 	if w == world or w == null:
 		return
 	world = w
+	var t0 := Time.get_ticks_usec()
 	# the mainland lies where the old renderer put it: by the city's seed (src/map/real/sky.ts)
 	var C = get_parent().get("C")
 	var seed := 1.0
@@ -167,7 +173,9 @@ func attach_world(w: Node3D) -> void:
 	sky_mat.set_shader_parameter("shore_az", fposmod(seed * 2.399963, TAU))
 	sky_mat.set_shader_parameter("shore_seed", fposmod(seed, 97.0))
 	_take_water()
+	var t1 := Time.get_ticks_usec()
 	_update()
+	print("WORLD light attach %.0f ms (water, shore field, leaves, snow, clouds, probe) + update %.0f ms" % [(t1 - t0) / 1000.0, (Time.get_ticks_usec() - t1) / 1000.0])
 
 
 # ------------------------------------------------------------------ the game's controls
@@ -334,7 +342,8 @@ func _update() -> void:
 	var fill := Color(0.6, 0.62, 0.65).lerp(grey, dull)
 	env.ambient_light_color = fill.lerp(bounce, 0.5)
 	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun
-	env.ambient_light_energy = 1.2 * (1.0 + dull * 0.25)
+	# measured: shade at street level must land ~35-45% of sunlit on screen (it was 20%)
+	env.ambient_light_energy = 2.0 * (1.0 + dull * 0.2)
 	if probe:
 		probe.ambient_color = env.ambient_light_color
 		probe.ambient_color_energy = env.ambient_light_energy
@@ -453,7 +462,23 @@ func _grade(gold: float, dull: float) -> void:
 	env.adjustment_color_correction = t
 
 
+# For pictures and bisecting cost: --hide=<script name part> hides (and stops) every node whose
+# script path contains it, e.g. --hide=life drops traffic and crowds.
+var _hid := false
 func _process(delta: float) -> void:
+	if not _hid:
+		_hid = true
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--hide="):
+				var want := a.split("=")[1]
+				var n := 0
+				for nd in get_tree().root.find_children("*", "", true, false):
+					var sc = nd.get_script()
+					if sc and sc.resource_path.contains(want):
+						nd.process_mode = Node.PROCESS_MODE_DISABLED
+						if nd is Node3D: nd.visible = false
+						n += 1
+				print("WORLD hid ", n, " ", want)
 	_cloud_shadow_step(delta)
 	_measure()
 	# the reflection probe follows the camera across the city
@@ -485,7 +510,9 @@ func _take_water() -> void:
 		return
 	if world.has_method("water_materials"):
 		water_mats = world.water_materials()
+	var ts := Time.get_ticks_usec()
 	_shore_field()
+	print("WORLD light shore field %.0f ms" % ((Time.get_ticks_usec() - ts) / 1000.0))
 	_take_leaves()
 	_snow_on_roofs()
 	_make_cloud_shadows()
@@ -625,7 +652,7 @@ func _cloud_shadow_look(dull: float) -> void:
 	g.set_offset(1, edge + 0.08)
 	g.set_color(1, Color(1, 1, 1, 1))
 	# under a cloud the sun is gone and only the sky lights the ground: about half as bright
-	clouds.albedo_mix = 0.5 * smoothstep(0.08, 0.25, cov) * (1.0 - dull)
+	clouds.albedo_mix = 0.35 * smoothstep(0.08, 0.25, cov) * (1.0 - dull)
 	clouds.visible = clouds.albedo_mix > 0.01
 
 

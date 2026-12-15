@@ -182,7 +182,7 @@ struct Ctx {
 	vec2 m; float len; float top; float fh; float b; float n; float cell; float px; float py; float fl; float fv;
 	float hw; float y0; float y1; float r; float seed; float wear; vec3 d; float fres; float jit;
 	int kind; int shape; int lint; int gk; float door_at; bool shutters; bool body; bool street; bool lit_floor; float occ;
-	vec3 wall; vec3 tr; vec3 frame; vec3 accent; vec4 FB; vec4 FD; float rustic; float pier; float aa;
+	vec3 wall; vec3 tr; vec3 frame; vec3 accent; vec4 FB; vec4 FD; float rustic; float pier; float aa; float vac;
 };
 
 Surf flat_surf(vec3 alb, float rough) {
@@ -190,19 +190,80 @@ Surf flat_surf(vec3 alb, float rough) {
 	return s;
 }
 
-// A shop's interior seen through the window: the room plus shelves and stock along the back wall.
+// A shop's interior seen through the window: a box (side walls, floor, ceiling, back wall) traced
+// along the view ray, and a layer of furniture 2.2 m in (tables, a shelf island, a counter) traced
+// first, so what is near the glass moves against what is at the back. Five fit-outs by the unit's
+// own number: grocery, cafe, boutique, restaurant, bank. Warm light (about 2800 K) that falls off
+// toward the back; dark floors and walls so it glows through the glass rather than glaring.
+vec3 item_tex(vec2 p, float r) {
+	// many small packages on a shelf: each its own muted colour and height, a shadow between
+	vec2 cell = vec2(floor(p.x * 11.0), floor(p.y / 0.32));
+	float h = hash(cell + r * 17.0);
+	vec3 col = mix(vec3(0.55, 0.5, 0.42), vec3(hash(cell + 3.1), hash(cell + 7.7), hash(cell + 1.9)), 0.55);
+	float top = 0.12 + 0.17 * h;
+	float fy = fract(p.y / 0.32) * 0.32;
+	float fx = fract(p.x * 11.0);
+	if (fy < 0.025) return vec3(0.62, 0.6, 0.56);                // the shelf's edge
+	if (fy > top + 0.03 || fx < 0.08) return vec3(0.1, 0.09, 0.08);   // the dark gap behind
+	return col * (0.75 + 0.25 * fy / top);
+}
+
 vec3 shop_inside(vec2 g, vec3 d, float w, float r, bool lit) {
+	int kind = int(floor(fract(r * 5.31) * 5.0));
 	float depth = 7.5;
-	vec3 c = room(g, d, w, 3.4, depth, r, lit, true);
-	float t = depth / d.z;
-	vec3 p = vec3(g, 0.0) + d * t;
-	if (abs(p.x) < w * 0.5 && p.y < 2.4 && p.y > 0.3) {
-		float shelf = fract(p.y / 0.45);
-		vec3 stock = vec3(hash(vec2(floor(p.x * 3.0), floor(p.y / 0.45) + r * 9.0)), hash(vec2(floor(p.x * 3.0) + 7.0, r)), hash(vec2(r, floor(p.y / 0.45))));
-		c = shelf < 0.12 ? vec3(0.5) : mix(vec3(0.3), stock, 0.6);
-		c *= exp(-t * (lit ? 0.05 : 0.14));
+	float H = 3.3;
+	vec3 o = vec3(g, 0.0);
+	float tx = ((d.x > 0.0 ? w * 0.5 : -w * 0.5) - o.x) / d.x;
+	float ty = ((d.y > 0.0 ? H : 0.0) - o.y) / d.y;
+	float tz = depth / d.z;
+	float t = max(0.0, min(min(tx, ty), tz));
+	vec3 p = o + d * t;
+	vec3 wallc = kind == 0 ? vec3(0.5, 0.5, 0.48) : (kind == 1 ? vec3(0.3, 0.2, 0.14) : (kind == 2 ? vec3(0.62, 0.6, 0.57) : (kind == 3 ? vec3(0.28, 0.14, 0.1) : vec3(0.58, 0.57, 0.55))));
+	vec3 floorc = kind == 2 ? vec3(0.45, 0.33, 0.22) : (kind == 4 ? vec3(0.42, 0.41, 0.4) : vec3(0.22, 0.18, 0.15));
+	vec3 c;
+	if (t == tz) {
+		c = wallc;
+		if (kind == 0 && p.y > 0.2 && p.y < 2.2) c = item_tex(p.xy, r);
+		if (kind == 1 && p.y < 1.1) c = p.y > 1.02 ? vec3(0.12) : vec3(0.36, 0.22, 0.14);   // the counter
+		if (kind == 1 && p.y > 1.1 && p.y < 1.5 && abs(p.x - 0.4) < 0.35) c = vec3(0.7, 0.7, 0.68);   // the espresso machine
+		if (kind == 1 && p.y > 1.6 && p.y < 2.4) c = vec3(0.12, 0.1, 0.08) + 0.5 * step(0.8, hash(floor(p.xy * vec2(6.0, 8.0))));   // the menu board
+		if (kind == 2 && p.y > 0.55 && p.y < 1.65) {
+			float gx = fract(p.x * 4.0);
+			vec3 cloth = mix(vec3(0.45, 0.42, 0.4), vec3(hash(vec2(floor(p.x * 4.0), r)), hash(vec2(r, floor(p.x * 4.0))), 0.4), 0.5);
+			if (gx > 0.12 && p.y > 0.55 + 0.4 * hash(vec2(floor(p.x * 4.0), 2.0))) c = cloth * (0.8 + 0.2 * gx);
+			if (abs(p.y - 1.62) < 0.02) c = vec3(0.7);   // the rail
+		}
+		if (kind == 3 && p.y > 0.9 && p.y < 2.0 && abs(fract(p.x * 0.6) - 0.5) < 0.18) c = vec3(0.45, 0.35, 0.2);   // framed pictures
+		if (kind == 4 && p.y < 1.15) c = p.y > 1.08 ? vec3(0.15, 0.13, 0.12) : vec3(0.48, 0.44, 0.38);   // the bank counter
+	} else if (t == ty) {
+		c = d.y > 0.0 ? vec3(0.6, 0.58, 0.55) : floorc;
+		if (d.y > 0.0) {
+			float lamp = 1.0 - smoothstep(0.0, 0.35, length(fract(p.xz / vec2(1.8, 1.8)) - 0.5) * 1.8);
+			c += vec3(1.4, 1.1, 0.75) * lamp;   // ceiling lights
+		}
+	} else {
+		c = wallc * 0.85;
+		if (kind == 0 && p.y > 0.2 && p.y < 2.2) c = item_tex(vec2(p.z, p.y), r) * 0.85;
 	}
-	return c;
+	// the furniture layer, 2.2 m in from the glass
+	float tm = 2.2 / d.z;
+	if (tm < t) {
+		vec3 q = o + d * tm;
+		bool hit = false;
+		vec3 fc = vec3(0.0);
+		if (kind == 0 && q.y < 1.55 && abs(q.x) < w * 0.28) { hit = true; fc = q.y > 0.15 ? item_tex(q.xy + vec2(3.3, 0.0), r) : vec3(0.3); }
+		if ((kind == 1 || kind == 3) && w > 2.5) {
+			float tx2 = (fract(q.x / 1.5 + 0.5) - 0.5) * 1.5;
+			if (q.y < 0.78 && q.y > 0.72 && abs(tx2) < 0.4) { hit = true; fc = kind == 3 ? vec3(0.85, 0.84, 0.8) : vec3(0.3, 0.2, 0.12); }   // table top
+			if (q.y < 0.72 && abs(tx2) < 0.04) { hit = true; fc = vec3(0.1); }   // its leg
+			if (kind == 3 && q.y < 0.78 && q.y > 0.5 && abs(tx2) < 0.4) { hit = true; fc = vec3(0.8, 0.79, 0.76); }   // the cloth
+			if (q.y < 0.95 && abs(abs(tx2) - 0.55) < 0.06) { hit = true; fc = vec3(0.12, 0.08, 0.06); }   // chair backs
+		}
+		if (kind == 2 && q.y < 0.85 && abs(q.x) < w * 0.18) { hit = true; fc = q.y > 0.78 ? mix(vec3(0.5), vec3(hash(vec2(floor(q.x * 5.0), r)), 0.4, 0.5), 0.4) : vec3(0.35, 0.27, 0.2); }
+		if (hit) { c = fc; t = tm; }
+	}
+	vec3 light = vec3(1.0, 0.82, 0.6) * (lit ? 1.0 : 0.35);
+	return c * light * exp(-t * 0.07);
 }
 
 // The ground floor: shopfronts, a lobby, a front door or loading doors.
@@ -218,6 +279,10 @@ Surf ground_floor(Ctx c, Surf S) {
 		float sx = (fract(c.m.x / sb) - 0.5) * sb;
 		float sr = hash(vec2(si + c.seed * 41.0, c.top));
 		bool pier = abs(sx) > sb * 0.5 - (masonry ? 0.32 : 0.12) || c.m.x < 0.4 || c.m.x > c.len - 0.4;
+		// which units are empty: the building's vacant share, spread over its units by a fixed order
+		// (world.gd _awnings uses the same rule, so an empty unit has no awning either)
+		bool vacant = fract((si + 1.0) * 0.618034 + c.seed) < c.vac - 0.001;
+		float vk = hash(vec2(si * 3.7, c.seed * 13.0));   // how this empty unit is closed up
 		float sy0 = fh * 0.79;
 		if (py > sy0) {
 			// the sign band: a painted fascia, lettered
@@ -228,6 +293,7 @@ Surf ground_floor(Ctx c, Surf S) {
 			if (sr > 0.78) sc = vec3(0.55, 0.42, 0.12);
 			if (sr > 0.9) sc = c.tr * 0.9;
 			if (pier && masonry) return flat_surf(c.kind == K_CASTIRON ? c.frame : mix(c.wall, c.tr, 0.4), 0.8);
+			if (vacant) sc = mix(c.wall, vec3(0.5, 0.49, 0.47), 0.6) * (0.85 + 0.15 * vnoise(c.m * vec2(3.0, 9.0)));   // the last tenant's board, painted out
 			// a blank painted board (the tenant's name is the life step's): a moulded frame top and
 			// bottom, a fillet inside it, the paint a little glossy and a little sun-faded at the top
 			Surf s = flat_surf(sc * (0.92 + 0.12 * smoothstep(sy0, fh, py)), 0.35);
@@ -244,8 +310,8 @@ Surf ground_floor(Ctx c, Surf S) {
 			s.alb = masonry ? mix(c.wall, c.tr, 0.25) : c.frame;
 			return s;
 		}
-		// a roller shutter pulled down after hours on some shops
-		if (sr < 0.06) {   // a shop to let: its shutter down
+		// an empty unit closed with its roller shutter
+		if (vacant && vk < 0.25) {
 			Surf s = flat_surf(texture(tex_shutter, vec2(c.m.x / 3.0, -py / 3.0)).rgb * 0.55, 0.5);
 			s.metal = 0.4;
 			return s;
@@ -269,10 +335,32 @@ Surf ground_floor(Ctx c, Surf S) {
 		bool frame = abs(abs(sx) - (sb * 0.5 - 0.42)) < 0.06 || abs(py - tz) < 0.05 || abs(py - 0.53) < 0.04 || abs(py - sy0 + 0.03) < 0.04;
 		if (!frame && py > tz) frame = abs(fract((sx + sb) / 0.9) - 0.5) > 0.47;   // the transom's bars
 		if (frame) return flat_surf(c.frame, 0.45);
-		bool lit = hash(vec2(si, c.seed)) < 0.85;
-		Surf s = flat_surf(c.FD.rgb * 0.2, 0.05);
-		vec3 inside = shop_inside(vec2(g.x, g.y), c.d, sb, sr, lit);
-		s.emi = inside * (1.0 - c.fres * 0.8) * 0.3;
+		if (vacant && vk < 0.6) {
+			// whitewashed glass, brushed on unevenly
+			float br = vnoise(vec2(c.m.x * 2.5, py * 0.6) + si * 7.0);
+			return flat_surf(vec3(0.78, 0.78, 0.74) * (0.78 + 0.25 * br) * (0.9 + 0.1 * vnoise(c.m * 12.0)), 0.75);
+		}
+		if (vacant && vk < 0.8) {
+			// brown paper taped inside the glass, sheet by sheet
+			vec2 sh = vec2(c.m.x / 0.9, py / 1.2);
+			float sheet = hash(floor(sh) + si);
+			vec3 pc = vec3(0.55, 0.43, 0.3) * (0.85 + 0.25 * sheet);
+			if (min(fract(sh.x), fract(sh.y)) < 0.03) pc *= 0.75;   // the overlaps
+			return flat_surf(pc * (0.9 + 0.1 * vnoise(c.m * 20.0)), 0.85);
+		}
+		bool lit = hash(vec2(si, c.seed)) < 0.85 && !vacant;
+		Surf s = flat_surf(c.FD.rgb * 0.15, 0.05);
+		s.spec = 0.3;
+		if (vacant) {
+			// an empty unit seen through clean glass: bare walls, a concrete floor, nothing on it
+			float t = 6.0 / c.d.z;
+			vec3 pb = vec3(g, 0.0) + c.d * min(t, (c.d.y < 0.0 ? -g.y / c.d.y : 99.0));
+			vec3 bare = pb.y < 0.02 ? vec3(0.3, 0.3, 0.29) : vec3(0.42, 0.41, 0.39);
+			s.emi = bare * exp(-t * 0.12) * (1.0 - c.fres * 0.8) * 0.45;
+			return s;
+		}
+		vec3 inside = shop_inside(vec2(g.x, g.y), c.d, sb, sr + si * 0.37, lit);
+		s.emi = inside * (1.0 - c.fres * 0.8) * 0.9;
 		return s;
 	}
 	if (c.gk == G_LOADING) {
@@ -344,6 +432,32 @@ Surf ground_floor(Ctx c, Surf S) {
 			Surf s = flat_surf(c.FD.rgb * 0.25, 0.04); s.metal = 0.1;
 			vec2 g = vec2(lx, py) + c.d.xy / c.d.z * 0.2;
 			s.emi = room(g, c.d, mu, fh, 9.0, c.r, true, true) * (1.0 - c.fres * 0.8) * 0.35;
+			return s;
+		}
+		if (c.gk == G_LOBBY) {
+			// an office or bank's base: polished granite, tall recessed windows between pilasters,
+			// a plinth at the foot and a band at the top
+			float pb = 3.6;
+			float pn = max(1.0, floor(c.len / pb));
+			float pw = c.len / pn;
+			float lx = (fract(c.m.x / pw) - 0.5) * pw;
+			vec3 granite = mix(vec3(0.16, 0.15, 0.15), c.tr * 0.55, 0.35) * (0.9 + 0.2 * vnoise(c.m * 6.0));
+			float wy0 = 0.75, wy1 = fh * 0.86;
+			float whw = pw * 0.5 - 0.45;
+			if (py < 0.45 || py > fh - 0.25) return flat_surf(granite * (py < 0.45 ? 0.8 : 1.15), 0.25);
+			if (abs(lx) > whw) {
+				Surf s = flat_surf(granite * (abs(abs(lx) - whw) < 0.05 ? 0.55 : 1.0), 0.2);
+				s.spec = 0.7;
+				return s;
+			}
+			if (py < wy0) return flat_surf(granite * 0.85, 0.2);
+			vec2 g = vec2(lx, py) + c.d.xy / c.d.z * 0.3;
+			if (abs(g.x) > whw || g.y > wy1 || g.y < wy0) return flat_surf(granite * 0.45, 0.4);   // the reveal
+			if (py > wy1) return flat_surf(granite * 1.05, 0.2);
+			if (abs(g.x) > whw - 0.06 || abs(g.y - (wy0 + (wy1 - wy0) * 0.72)) < 0.04 || abs(g.x) < 0.03) return flat_surf(vec3(0.12, 0.12, 0.11), 0.35);
+			Surf s = flat_surf(c.FD.rgb * 0.22, 0.04);
+			s.spec = 0.35;
+			s.emi = room(g, c.d, pw, fh, 8.0, c.r, true, true) * (1.0 - c.fres * 0.8) * 0.45;
 			return s;
 		}
 	}
@@ -607,11 +721,13 @@ Surf storey(Ctx c, Surf S) {
 		if (abs(g.y - yc) < 0.03) { s.alb = c.frame; s.emi = vec3(0.0); }
 	}
 	if (c.kind == K_SHED || c.kind == K_DAYLIGHT || c.kind == K_MILL) {
-		// wired, dusty factory glass: some panes milky, a few broken or painted out
+		// wired factory glass: a few panes dusty, a few dark
 		float pane = hash(floor(g * vec2(c.FB.y / (2.0 * hw), c.FB.z / (y1 - y0))) + c.seed);
 		if (pane < 0.35 * c.wear) s.emi *= 0.2;
-		s.alb = mix(s.alb, vec3(0.42, 0.46, 0.44), 0.5 * step(0.6, pane));
-		s.rough = 0.25;
+		// a few panes dulled by dust, not a checkerboard
+		float milky = smoothstep(0.75, 1.0, pane) * 0.35 * c.wear;
+		s.alb = mix(s.alb, vec3(0.30, 0.32, 0.30), milky);
+		s.rough = mix(0.08, 0.2, milky);
 	}
 	return s;
 }
@@ -671,6 +787,7 @@ void fragment() {
 	c.frame = FE.rgb; c.rustic = FE.a; c.accent = FG.rgb; c.pier = FG.a;
 	c.shutters = c.seed < FC.w;
 	c.street = (flags & 32) != 0;
+	c.vac = float(flags & 15) / 15.0;   // share of this building's shop units standing empty (the game's leases)
 
 	// ---- the wall material: a tiling texture recoloured to the building's own colour
 	float layer = FF.x;

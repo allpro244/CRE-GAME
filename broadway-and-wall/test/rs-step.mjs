@@ -1558,8 +1558,18 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
     E.assetValue(r, e, "standard"), E.assetValue(r, e, "worn", 0.55),
   ];
 });
+// the corporate month (appended last, so the steps before keep their shards and PREP draws)
+// acquire.ts tickTalks, on the state as save.ts loads it (migrateNegs: an owner's open-ended clock is Infinity, not null)
+ALL.tickTalks = (s) => { E.migrateNegs(s); E.tickTalks(s, parcels); };
+// takeprivate.ts tickTakePrivateApproach: July's banker ringing the player for a board that wants out
+ALL.tickTakePrivateApproach = (s) => E.tickTakePrivateApproach(s, parcels);
+// not a step: the board's quote for every firm (takeprivate.ts takePrivateQuote), the numbers the approach reads
+ALL.takePrivateQuoteAll = (s) => (s.rivals ?? []).map((r) => {
+  const q = E.takePrivateQuote(s, parcels, r.id);
+  return q ? [q.available ? 1 : 0, q.situation, q.situationWhy, q.deeds.length, q.gross, q.debt, q.cash, q.nav, q.keep, q.ask] : null;
+});
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["saleProceedsAll", "worthCallAll", "planAll", "devSchemeAll", "canvassAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["saleProceedsAll", "worthCallAll", "planAll", "devSchemeAll", "canvassAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "takePrivateQuoteAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -3227,6 +3237,90 @@ const PREP = {
   // job, sponsors short of the call or the coupon (some curing), a failed or missing firm, a line to draw, marks
   // unstruck, anonymous jobs past their commitment in frightened credit
   fundJobs: (x) => prepJobs(x),
+  // the player's talks of every kind: contracts falling due unfunded (deposits to a firm, a holder, an off-market
+  // holder, nobody; the listing relisted or still live), contracts not yet due; talks on a listing live, ending
+  // or extended; talks whose listing is gone (with and without a negotiation); talks from an old save with no
+  // negotiation (the seller's read stamped or not); an approach on an owner's open clock; finished negotiations
+  // let go or kept (walked while the listing lives), a firm's kept
+  tickTalks: (x) => {
+    const m = x.month, lis = x.listings ?? [], talks = (x.talks ??= {}), negs = (x.negs ??= {});
+    const neg = (bbl, o) => ({ id: `${bbl}|player`, bbl, via: "listing", buyer: { k: "player" }, seller: { k: "holder", id: "h1" }, openedM: m - 3, t0: m - 3, T: m + 2, clock: "listing", A0: 2e6, offers: [], state: "open", priv: { F: 0, L: 0, G: 0, rho: 1.5e6 }, ...o });
+    const talk = (bbl, o) => ({ bbl, sellerKind: "local", sellerName: "the owner", yourPrice: 0, theirPrice: 2e6, round: 1, maxRounds: 3, openedM: m - 2, note: "", ...o });
+    lis.forEach((li, i) => {
+      if (i > 24 || rand() < 0.3) return;
+      const b = li.bbl, k = i % 8, offers = [{ m: m - 2, by: "seller", price: 2.2e6 }, ...(rand() < 0.6 ? [{ m: m - 1, by: "buyer", price: 1.7e6 }] : []), ...(rand() < 0.5 ? [{ m: m - 1, by: "seller", price: 2e6, ...(rand() < 0.5 ? { final: true } : {}) }] : [])];
+      if (k <= 2) {
+        talks[b] = talk(b, { agreed: true, agreedPrice: 1.9e6, deposit: k === 2 ? 0 : Math.round(rand() * 3e6), ...(k === 1 ? { closeByM: m + 2 } : rand() < 0.5 ? { closeByM: m - Math.floor(rand() * 3) } : { openedM: m - 3 - Math.floor(rand() * 3) }), ...(rand() < 0.3 ? { offMarket: true } : {}) });
+        if (rand() < 0.5) li.expiresM = m - Math.floor(rand() * 2);
+        if (rand() < 0.5) (x.streetDeedHolder ??= {})[b] = `h${i}`; else if (rand() < 0.5 && x.streetDeedHolder) delete x.streetDeedHolder[b];
+        if (rand() < 0.3) (x.holderCash ??= {})[`h${i}`] = 1e5;
+      } else if (k === 3) { talks[b] = talk(b); negs[`${b}|player`] = neg(b, { T: m - 2, offers }); li.expiresM = m - Math.floor(rand() * 2); }
+      else if (k === 4) { talks[b] = talk(b, { note: rand() < 0.5 ? "kept" : "" }); negs[`${b}|player`] = neg(b, { offers: rand() < 0.2 ? [] : offers, T: m + Math.floor(rand() * 4) }); if (rand() < 0.4) li.expiresM = m + 8; }
+      else if (k === 5) { talks[b] = talk(b, { yourPrice: rand() < 0.5 ? 1.6e6 : 0, openedM: m + (rand() < 0.3 ? 2 : -4), ...(rand() < 0.5 ? { final: true } : {}) }); const rd = rand() < 0.4 ? undefined : 1.8e6; if (rd === undefined) {
+          if (rand() < 0.5) li.ask = 0;
+          if (rand() < 0.4) { delete li.roll; delete li.occ; }
+          if (rand() < 0.6) { delete li.cond; delete li.condIdx; }
+          const w = rand();
+          if (w < 0.3) { delete li.sellerId; delete li.receiverFor; delete li.holder; } else if (w < 0.45) { delete li.sellerId; li.receiverFor = "Alden Savings & Trust"; }
+        } for (const l of lis) if (l.bbl === b) { if (rd === undefined) delete l.read; else l.read = rd; } if (rand() < 0.3) li.clock = "estate"; }
+      else if (k === 6) { const g = `${b.slice(0, -1)}9`; if (lis.some((l) => l.bbl === g)) return; talks[g] = talk(g); if (rand() < 0.5) negs[`${g}|player`] = neg(g); }
+      else { talks[b] = talk(b, { offMarket: true }); if (rand() < 0.7) negs[`${b}|player`] = neg(b, { via: "approach", clock: "owner", T: null, offers }); }
+      if (rand() < 0.3) negs[`${b}|firm:f1`] = neg(b, { id: `${b}|firm:f1`, buyer: { k: "firm", id: "f1" }, state: "closed" });
+      if (rand() < 0.3 && !talks[b]) negs[`${b}|player`] = neg(b, { state: rand() < 0.6 ? "walked" : "closed", openedM: m - (rand() < 0.5 ? 1 : 40) });
+    });
+    // an old talk on a listed lot (the seller reads the dirt)
+    const lot = lis.find((l) => parcels[l.bbl] && (parcels[l.bbl].class === "land" || !(parcels[l.bbl].bldgArea > 0)) && !talks[l.bbl]);
+    if (lot) { for (const l of lis) if (l.bbl === lot.bbl) delete l.read; talks[lot.bbl] = talk(lot.bbl); delete negs[`${lot.bbl}|player`]; }
+    // an agreed contract on a firm's deed
+    const r = (x.rivals ?? []).find((f) => f.failedM === undefined && f.bbls.length);
+    if (r) talks[r.bbls[0]] = talk(r.bbls[0], { agreed: true, deposit: 5e5, closeByM: m });
+    // one talk left, and nothing else negotiating (the talks and the negotiations empty out)
+    if (rand() < 0.2) {
+      const ks = Object.keys(talks), keep = ks[Math.floor(rand() * ks.length)];
+      for (const k of ks) if (k !== keep) delete talks[k];
+      for (const id of Object.keys(negs)) if (!id.startsWith(`${keep}|`) || rand() < 0.3) delete negs[id];
+    }
+  },
+  // a July some years on (the banker calls once a year), the player with deeds and a purse or without, an offer
+  // live or lapsing, a call in the last three years, a game over; firms in arrears, near their ceiling, losing
+  // the leasing war or healthy; firms cooling off, building, with a deed the player owns, notes or talks on, or
+  // civic; marks under their debt, and the street's mark scaled so the cheap screen passes and fails
+  tickTakePrivateApproach: (x) => {
+    if (rand() < 0.85) x.month = 6 + 12 * Math.floor(rand() * 30);
+    if (rand() < 0.8) prepDeeds(x);
+    if (rand() < 0.8) x.cash = 1e6 * Math.exp(rand() * 7);
+    const m = x.month, tp = rand();
+    if (tp < 0.15) x.takePrivate = { offer: { firmId: "x", name: "X", m: m - 5, expiresM: m - 1 + Math.floor(rand() * 3), ask: 1e6, why: "" } };
+    else if (tp < 0.25) x.takePrivate = { lastApproachM: m - 12 - Math.floor(rand() * 40) };
+    else if (tp < 0.3) x.gameOver = { cause: "bankrupt" };
+    if (rand() < 0.15) { x.cash = 0; if (x.loc) x.loc.balance = 1e12; }
+    if (rand() < 0.1) for (const b of Object.keys(x.holdings ?? {}).slice(1)) delete x.holdings[b];
+    PREP.takePrivateQuoteAll(x);
+  },
+  takePrivateQuoteAll: (x) => {
+    const m = x.month, live = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    for (const r of live) {
+      const k = rand();
+      if (k < 0.04) r.failedM = m - 1;
+      else if (k < 0.15) r.stressMs = 1 + Math.floor(rand() * 4);
+      else if (k < 0.3 && r.mind) r.mind.ltvMax = rand() * 0.5;
+      else if (k < 0.45) { r.occ = 0.5 + rand() * 0.3; r.mktOcc = r.occ + rand() * 0.2; }
+      if (rand() < 0.5) r.aum = (r.aum ?? 1e7) * Math.exp(rand() * 4 - 2);
+      if (rand() < 0.2) r.debt = (r.aum ?? 1e7) * (0.5 + rand());
+      if (rand() < 0.1) ((x.takePrivate ??= {}).cool ??= {})[r.id] = m + Math.floor(rand() * 6) - 3;
+      if (rand() < 0.08 && r.mind) r.mind.capital = "owner_user";
+      if (rand() < 0.03) r.bbls.push("1999990001");
+      if (rand() < 0.08) (x.cityJobs ??= []).push({ ...(x.cityJobs?.[0] ?? { bbl: r.bbls[0] ?? "0", startM: m, deliverM: m + 20 }), firmId: r.id, orphaned: rand() < 0.3 });
+      const b = r.bbls[Math.floor(rand() * r.bbls.length)];
+      if (b && rand() < 0.15) {
+        const w = rand();
+        if (w < 0.25 && x.holdings) { const h0 = Object.values(x.holdings)[0]; if (h0) x.holdings[b] = { ...structuredClone(h0), bbl: b }; }
+        else if (w < 0.5) (x.civicLand ??= {})[b] = { kind: "park", fromM: m };
+        else if (w < 0.75) (x.talks ??= {})[b] = { bbl: b, sellerKind: "developer", sellerName: r.name, yourPrice: 0, theirPrice: 1e6, round: 0, maxRounds: 3, openedM: m, note: "" };
+        else (x.notes ??= []).push({ id: `n${b}`, bbl: b, address: b, originator: "Bank", obligorId: r.id, obligor: r.name, face: 1e6, ratePct: 6, maturityM: m + 30, perf: "performing", boughtM: m - 3, basis: 9e5, collected: 0, mods: 0 });
+      }
+    }
+  },
   // City Hall off its usual path: opened afresh, a July budget under each platform or a board, a November
   // election, paper due with the market shut (a crisis), a board handing back, a revaluation, abatements and
   // rent stabilisation in force, works on the books, last month's deeds

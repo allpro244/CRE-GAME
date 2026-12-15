@@ -2003,7 +2003,7 @@ export const monthMarkHook: {
   ts: null | ((name: string, s: GameState, run: () => unknown) => unknown);
   mark: null | ((s: GameState, at: "rs" | "ts") => void);
 } = { ts: null, mark: null };
-function viaTs<T>(name: string, s: GameState, run: () => T): T {
+export function viaTs<T>(name: string, s: GameState, run: () => T): T {
   return monthMarkHook.ts ? (monthMarkHook.ts(name, s, run) as T) : run();
 }
 function monthMark(s: GameState, at: "rs" | "ts"): void { monthMarkHook.mark?.(s, at); }

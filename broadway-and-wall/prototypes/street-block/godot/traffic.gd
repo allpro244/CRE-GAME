@@ -21,6 +21,8 @@ const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_bus", "car_
 const MODEL_W := [0.26, 0.2, 0.12, 0.1, 0.04, 0.07, 0.04, 0.17]
 const MODEL_LEN := [4.85, 4.6, 5.0, 5.4, 12.0, 7.4, 1.8, 4.1]   # blender/car_body.py's bodies
 const BUS := 4
+const TRUCK := 5
+const VAN := 3
 const BIKE := 6
 const DWELL := Vector2(10.0, 22.0)  # seconds a bus stands at a stop: boarding, by how many wait
 const PAINTS := [
@@ -80,12 +82,15 @@ var c_served := PackedInt32Array()  # the edge whose stop the bus has already ma
 var c_next := PackedInt32Array()    # the street a car will turn into at the end of this one (-1: not chosen yet)
 var c_box := PackedInt32Array()     # the junction whose box a car is crossing (-1: none)
 var c_stuck := PackedFloat32Array() # seconds a car has been held back from an overlap
+var e_road := PackedFloat32Array()  # per edge and direction (2e + fwd): centre line to the kerb on its right, or -1
+var e_kind: Array = []              # per edge and direction: "bus", "bike" or "" (streets.gd _lane_kind)
 var c_prev := PackedInt32Array()    # the street a car came in by (its curve through the junction)
 var c_prevf := PackedInt32Array()
 var c_prevl := PackedInt32Array()
 var c_hash0 := PackedFloat32Array() # the density hashes (c_hash is 9 while a car is off the street)
 var box_in := {}                    # junction -> {car: its light's group}: who is in the box
-const STREETS := preload("res://streets.gd")   # signal_state: the lamps' own phases
+const STREETS := preload("res://streets.gd")
+const LM := preload("res://life_meshes.gd")   # cars.bin (a const, not a class_name: a bare parse check sees it)   # signal_state: the lamps' own phases
 var placed_at := Vector2.INF        # where the pool was last dealt out
 
 
@@ -150,6 +155,7 @@ func build(P: Dictionary) -> void:
 		node_phase[i] = rng.randf() * CYCLE
 		if not node_edges[i].is_empty():
 			node_axis[i] = fposmod(_heading_out(i, node_edges[i][0]), PI)
+	_kerbs(P)
 	_make_meshes()
 	n = MAX_CARS if e_a.size() > 0 else 0
 	for arr in [c_edge, c_fwd, c_lane, c_model, c_slot]:
@@ -289,10 +295,10 @@ func _make_meshes() -> void:
 
 static func _load_mesh(path: String) -> Array:
 	# cars.bin first (life_meshes.gd: no resource loader), the glb if it is not there
-	var bm: Mesh = LifeMeshes.mesh(path.get_file().get_basename())
+	var bm: Mesh = LM.mesh(path.get_file().get_basename())
 	if bm != null:
 		return [bm]
-	if LifeMeshes._file != null:
+	if LM._file != null:
 		return []                       # cars.bin is there and has no such model (no *_lo)
 	if not ResourceLoader.exists(path):
 		return []
@@ -385,7 +391,8 @@ func _place(i: int) -> Array:
 	var e := c_edge[i]
 	var s := c_s[i]
 	var L := e_len[e]
-	var bike := 1.2 if c_model[i] == BIKE else 0.0
+	var bike := 1.2 if c_model[i] == BIKE else (-1.0 if c_model[i] == BUS else 0.0)
+	wide_hw = 1.28 if c_model[i] == BUS else (1.2 if c_model[i] == TRUCK else (1.0 if c_model[i] == VAN else 0.95))
 	if s > L - STOP_BACK and c_next[i] >= 0 and c_next[i] != e:
 		var nd: int = e_b[e] if c_fwd[i] == 1 else e_a[e]
 		var nx := c_next[i]
@@ -407,7 +414,104 @@ func _lane_pt(e: int, fwd: int, lane: int, s: float, extra: float) -> Array:
 		var t := a; a = b; b = t
 	var d := (b - a) / e_len[e]
 	var right := Vector2(d.y, -d.x)
-	return [a + d * s + right * (1.75 + 3.1 * lane + extra), d]
+	return [a + d * s + right * _lane_off(e, fwd, lane, extra), d]
+
+
+# how far right of the centre line a lane runs: lanes are laid from the kerb inward, past what
+# the kerb side holds (streets.gd: a 2.4 m parking lane, or a bus lane 0.3-3.6 m out, or a bike
+# lane 0.3-2.0 m out); a bus in its bus lane, a bike in its bike lane. extra > 0: a bike
+var wide_hw := 0.95                  # set by _place: the half width of the vehicle being placed
+func _lane_off(e: int, fwd: int, lane: int, extra: float) -> float:
+	var k := e * 2 + fwd
+	if k >= e_road.size() or e_road[k] <= 0.0:
+		return 1.75 + 3.1 * lane + maxf(extra, 0.0)
+	var road := e_road[k]
+	var kind: String = e_kind[k]
+	if extra > 0.0 and kind == "bike":
+		return road - 1.15
+	if extra < 0.0 and kind == "bus":
+		return road - 1.95
+	var reserved := 3.75 if kind == "bus" else (2.12 if kind == "bike" else (2.45 if road >= 4.2 else 0.3))
+	# the traffic lanes fill from that edge in towards the centre line; on a street too narrow
+	# for a full lane each way the cars keep just right of the line (two pass with ~0.3 m spare)
+	var inner := road - reserved
+	var nl := e_lanes[e]
+	var lw := clampf(inner / nl, 2.2, 3.3)
+	var off := inner - (nl - mini(lane, nl - 1) - 0.5) * lw
+	# a wide vehicle (a truck, a bus out of a bus lane) keeps its whole body off the kerb side
+	off = minf(off, inner - wide_hw - 0.2)
+	return maxf(1.08, off)
+
+
+# the kerbs: for every edge and direction, the distance from the centre line to the kerb on the
+# right and what runs along it there (streets.gd's block faces: half-street, footway, _lane_kind)
+func _kerbs(P: Dictionary) -> void:
+	e_road.resize(e_a.size() * 2)
+	e_road.fill(-1.0)
+	e_kind.resize(e_a.size() * 2)
+	e_kind.fill("")
+	var w = get_parent().get_parent() if get_parent() else null
+	var st = w.streets if w != null and "streets" in w else null
+	if st == null or not st.has_method("_lane_kind"):
+		print("TRAFFIC kerbs: no streets node (lanes from the centre line)")
+		return
+	var segs := {}
+	for f in P.get("faces", []):
+		var pts: Array = f["p"]
+		var hw: Array = f["hw"]; var sw: Array = f["sw"]
+		for i in pts.size() - 1:
+			var a := Vector2(pts[i][0], pts[i][1]); var b := Vector2(pts[i + 1][0], pts[i + 1][1])
+			var L := a.distance_to(b)
+			if L < 3.0:
+				continue
+			var swi := float(sw[i]) if i < sw.size() else 0.0
+			var hwi := float(hw[i]) if i < hw.size() else 0.0
+			var t := (b - a) / L
+			var nrm := Vector2(-t.y, t.x)
+			var mid := (a + b) * 0.5
+			if not st.on_footway(mid + nrm * swi * 0.5):
+				nrm = -nrm
+			var road := hwi - swi
+			var kind: String = st._lane_kind(a, road) if road > 0.0 else ""
+			var ka := a + nrm * swi; var kb := b + nrm * swi
+			var item := [ka, kb, nrm, kind]
+			var n2 := int(ceil(L / 20.0)) + 1
+			for u in n2 + 1:
+				var q := ka.lerp(kb, float(u) / n2)
+				var key := Vector2i(floori(q.x / 30.0), floori(q.y / 30.0))
+				if not segs.has(key):
+					segs[key] = []
+				segs[key].append(item)
+	for e in e_a.size():
+		var pa := node_pos[e_a[e]]; var pb := node_pos[e_b[e]]
+		var m := (pa + pb) * 0.5
+		var nl := 2
+		for fwd in 2:
+			var d := (pb - pa).normalized() if fwd == 1 else (pa - pb).normalized()
+			var right := Vector2(d.y, -d.x)
+			var best := INF; var bk := ""
+			var key := Vector2i(floori(m.x / 30.0), floori(m.y / 30.0))
+			for dx in [-1, 0, 1]:
+				for dy in [-1, 0, 1]:
+					for it in segs.get(key + Vector2i(dx, dy), []):
+						var kn: Vector2 = it[2]
+						if kn.dot(right) > -0.7:
+							continue               # a kerb facing the other way (the far side)
+						var dd := _seg_dist(m, it[0], it[1])
+						var side: float = (it[0] - m).dot(right)
+						if side > 0.5 and dd < best and dd < 25.0:
+							best = dd; bk = it[3]
+			if best < INF:
+				e_road[e * 2 + fwd] = best
+				e_kind[e * 2 + fwd] = bk
+				var reserved := 3.75 if bk == "bus" else (2.12 if bk == "bike" else (2.45 if best >= 4.2 else 0.3))
+				nl = mini(nl, clampi(int(floor((best - reserved) / 2.8)), 1, 2))
+		e_lanes[e] = mini(e_lanes[e], nl)
+	var found := 0
+	for v in e_road:
+		if v > 0.0: found += 1
+	print("TRAFFIC kerbs found for %d of %d lane sides" % [found, e_road.size()])
+
 
 
 # the curve through a junction from p (a point and its way) to q, at u (0..1): its point, heading
@@ -761,7 +865,7 @@ func _boxes(idx := false) -> Array:
 		var m := c_model[i]
 		var hw := 0.95
 		if mmi[m] != null:
-			hw = mmi[m].multimesh.mesh.get_aabb().size.x * 0.5
+			hw = mmi[m].multimesh.mesh.get_aabb().size.x * 0.5 - 0.1   # (the body: mirrors fold past)
 		var tag = i if idx else "%s#%d e%d f%d l%d/%d s%.1f/%.1f" % [MODELS[m], i, c_edge[i], c_fwd[i], c_lane[i], e_lanes[c_edge[i]], c_s[i], e_len[c_edge[i]]]
 		out.append([p, Vector2(cos(yaw), sin(yaw)), MODEL_LEN[m] * 0.5, hw, tag])
 	if not _parked_read:
@@ -776,7 +880,7 @@ func _boxes(idx := false) -> Array:
 				for k in mm.instance_count:
 					var xf: Transform3D = mi.global_transform * mm.get_instance_transform(k)
 					var fwd := xf.basis * Vector3(0, 0, -1)
-					_parked.append([Vector2(xf.origin.x, -xf.origin.z), Vector2(fwd.x, -fwd.z).normalized(), bb.size.z * 0.5, bb.size.x * 0.5, "parked"])
+					_parked.append([Vector2(xf.origin.x, -xf.origin.z), Vector2(fwd.x, -fwd.z).normalized(), bb.size.z * 0.5, bb.size.x * 0.5 - 0.1, "parked"])
 	if idx:
 		if _pk_at != centre:
 			_pk_at = centre

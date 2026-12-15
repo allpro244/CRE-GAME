@@ -14,6 +14,7 @@ pub mod brokercalls;
 pub mod sale;
 pub mod deedexit;
 pub mod firmdeals;
+pub mod quiet;
 pub mod sales;
 pub mod devdesk;
 pub mod devmonth;
@@ -298,6 +299,62 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 }
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: a firm's move on its line on a grid off each living firm's cash (quiet.rs; test/rs-step.mjs firmMoveAll)
+        "firmMoveAll" => {
+            let mut nums: Vec<f64> = Vec::new();
+            let t = s.month.0;
+            for r in s.rivals.iter().filter(|x| x.failedM.is_none()).take(6) {
+                let w = crate::jsnum::max(1e4, r.cash.0.abs()) % 7e6 + 1e5;
+                for (t0, tb, te) in [(t, t + 6.0, t + 6.0), (t - 3.0, t + 2.0, t + 9.0), (t - 1.0, t - 1.0, t)] {
+                    let bk = quiet::firm_book(w, w * 0.9, w * 0.7, t0, tb, te, 0.05, Some(w * 0.98), Some(if t0 % 2.0 != 0.0 { 2.0 } else { 0.0 }), false, None);
+                    for a in [None, Some(w * 0.8), Some(w * 1.1), Some(w * 2.0)] {
+                        for sb in [None, Some(w * 0.75)] {
+                            for rv in [None, Some((w * 0.85, w * 0.95))] {
+                                match quiet::firm_move(&bk, t, a, sb, te, rv) {
+                                    quiet::FirmMove::Offer { price, accept } => nums.extend([price, if accept { 1.0 } else { 0.0 }]),
+                                    quiet::FirmMove::Walk(_) => nums.extend([-1.0, 0.0]),
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>());
+        }
+        // a firm's quiet sales (quiet.rs; test/rs-step.mjs quietSalesAll)
+        "quietSalesAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut memo = firmend::StreetMemo::new();
+            let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).collect();
+            let mut nums: Vec<f64> = Vec::new();
+            for &ri in live.iter().take(6) {
+                let mind = mind::mind_of(s, &s.rivals[ri]);
+                let bs: Vec<String> = s.rivals[ri].bbls.iter().take(4).cloned().collect();
+                for b in &bs { if let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) { nums.push(if quiet::seller_event(s, p, ri, &mind, &rec, b) { 1.0 } else { 0.0 }); } }
+            }
+            for (i, &sel) in live.iter().take(6).enumerate() {
+                let buyer = live[(i + 1) % live.len()];
+                let b = s.rivals[sel].bbls.iter().find(|x| p.get(x).is_some_and(|r| r.class != crate::state::types::AssetClass::Land && r.bldgArea.0 > 0.0) && !s.listings.iter().any(|l| &l.bbl == *x)).cloned();
+                let Some(b) = b else { continue };
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, &b) else { continue };
+                if buyer == sel { continue; }
+                let v = if i == 5 { 1500.0 } else { rec.bldgArea.0 * [150.0, 20.0, 210.0, 30.0, 270.0][i] };
+                let afford = v * if i % 2 == 1 { 2.0 } else { 0.9 };
+                let mx = v * if i % 3 == 1 { 1.3 } else { 1.05 };
+                let q = quiet::open_quiet(s, p, sel, &rec, &b, v * 0.9, v * 1.1, s.month.0 + if i == 5 { 9.0 } else { (i % 3) as f64 }, (buyer, mx, Some(afford)), "fund-life", None, &mut memo);
+                match q {
+                    quiet::Quiet::Sold { buyer: bi, price } => { nums.extend([1.0, price, bi as f64]); quiet::quiet_sold_news(s, p, &mut snap, sel, &rec, bi); }
+                    quiet::Quiet::Open => nums.extend([2.0, 0.0, -1.0]),
+                    quiet::Quiet::Fell => nums.extend([3.0, 0.0, -1.0]),
+                }
+            }
+            for (i, &sel) in live.iter().take(3).enumerate() {
+                let Some(b) = s.rivals[sel].bbls.get(1).cloned() else { continue };
+                if !s.listings.iter().any(|l| l.bbl == b) { quiet::list_voluntary(s, sel, &b, 1e6 + i as f64, 1.2e6 + i as f64, if i == 0 { Some(7.0) } else { None }); }
+            }
+            let talks = quiet::quiet_talk_bbls(s);
+            ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), talks))
         }),
         // a deed leaving the book, each of yours in turn (deedexit.rs; test/rs-step.mjs deedExitAll)
         "deedExitAll" => return lots::with_parcels(|p| {

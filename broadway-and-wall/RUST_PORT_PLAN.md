@@ -2105,6 +2105,24 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   Every branch is reached.
   TRAP: each held lot's view is built first (`firmdeals::default_view`), as TS planValues builds it when handed
   none.
+- **A firm's quiet sales** (step `quietSalesAll`, reader `firmMoveAll`; `engine-rs/src/month/quiet.rs`, all for
+  tickRivals). These are:
+  - firmDeals.ts `openQuiet`: a forced seller rings its top bidder privately, on the one rulebook (the buyer's
+    `firmBook` and `firmMove`, its `readOpening` and `finalOffer`, against negotiation.ts `sellerAnswer`). An
+    accept closes through buying.rs `rival_buys`; a counter opens the talk in `s.negs`;
+  - rivals.ts `quietTalkBbls`, `quietSoldNews` (with `stakeIn`), `sellerEvent` (the planned hold up, or the
+    building delivered and let, read through dealView's letting gap) and `listVoluntary` (on the seller's clock).
+
+  rivals.ts exports `quietTalkBbls` and `listVoluntary`. acquire.ts adds `PSA_DEPOSIT_PCT`, because auction.ts also
+  exports a `DEPOSIT_PCT` and the bundle keeps neither. No behaviour changed.
+
+  The step gives each of the first six living firms one quiet try with the next firm as buyer, at numbers it
+  can pay or not and under or over the ask. The reader runs `firmMove` on a grid: with and without the seller's
+  word, a standing bid, a rival in the room, at and past the deadline. Every branch is reached but one, which
+  cannot fire: openQuiet's fall-through when the buyer's first move is a walk or a zero price. openQuiet never
+  asks with a pursuit, and once the walk-away is at least a price tick, the opening on a read above it is the
+  walk-away itself.
+
 - **The quiet listing's offer** (reader `quietOfferAll`; `sales.rs` `quiet_offer`, `own_read_on_listing`,
   `opening_on_listing`). This is actions.ts `quietOffer`: each firm in the room answers your ask on its own line
   (negotiation.ts `buyerAnswer` on its read of your floor). The best answer from a firm whose number you have not

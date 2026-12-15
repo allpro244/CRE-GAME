@@ -64,16 +64,32 @@ function diff(a, b, path, out, max = 12) {
  * mid-month rebuilt those views on a later state: a firm's walk-away price on a talk moved (seed 550991, month 8),
  * a firm's looks were filed as passes (12007, month 6). A typed column of the same kind and length is copied into.
  */
-function patchInto(dst, src) {
+/**
+ * THE ECON'S WHOLE-REPLACED FIELDS ARE REPLACED WHOLE. TypeScript's writers hand these a fresh object (the bands
+ * and their clock, bands.ts; last year's queue; the comps, comps.ts; the desks' prices, lenders.ts; the tenders,
+ * contractors.ts; the cap grid and location risk), and the land memo tells a move by the object's identity
+ * (value.ts residualGateHolds; landMarketRead compares a field with itself when it was written into in place).
+ * Patched into the old object, the land memo kept its prices across a January re-stamp driven by Rust (seed 12007,
+ * month 12: land-talk walk-aways $1,000 apart, stampBands). A field whose data did not move keeps its object.
+ */
+const WHOLE = new Set((process.env.RS_WHOLE ?? "tierCtx,bandStamp,landQueuePrev,landComps,deskPx,tenderExp,capFit,locRisk").split(",").filter(Boolean));
+const sameJson = (a, b) => JSON.stringify(a, replacer) === JSON.stringify(b, replacer);
+function patchInto(dst, src, path = "") {
+  if (path === "econ") {
+    for (const k of Object.keys(dst)) if (!(k in src)) delete dst[k];
+    for (const k of Object.keys(src)) dst[k] = WHOLE.has(k) && dst[k] && typeof dst[k] === "object" ? (sameJson(dst[k], src[k]) ? dst[k] : revived(src[k])) : patchValue(dst[k], src[k]);
+    return dst;
+  }
   if (Array.isArray(dst) && Array.isArray(src)) {
     for (let i = 0; i < src.length; i++) dst[i] = patchValue(dst[i], src[i]);
     dst.length = src.length;
     return dst;
   }
   for (const k of Object.keys(dst)) if (!(k in src)) delete dst[k];
-  for (const k of Object.keys(src)) dst[k] = patchValue(dst[k], src[k]);
+  for (const k of Object.keys(src)) dst[k] = path === "" && k === "econ" ? patchEcon(dst[k], src[k]) : patchValue(dst[k], src[k]);
   return dst;
 }
+function patchEcon(a, b) { return a && b && typeof a === "object" && typeof b === "object" ? patchInto(a, b, "econ") : b; }
 function patchValue(a, b) {
   // a typed column as the replacer wrote it, revived here rather than by JSON.parse's reviver (which makes the
   // parse of a 5 MB state ~5x slower: a crossing's largest single cost)
@@ -83,7 +99,7 @@ function patchValue(a, b) {
     return b;
   }
   if (a && b && typeof a === "object" && typeof b === "object" && !ArrayBuffer.isView(a) && !ArrayBuffer.isView(b)
-    && Array.isArray(a) === Array.isArray(b)) return patchInto(a, b);
+    && Array.isArray(a) === Array.isArray(b)) return patchInto(a, b, "-");
   return revived(b);
 }
 /** A new value from a crossing, its typed columns revived (patchValue's job where nothing was there to patch). */

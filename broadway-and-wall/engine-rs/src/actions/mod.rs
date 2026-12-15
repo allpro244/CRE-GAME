@@ -17,10 +17,12 @@ pub mod buy;
 pub mod buying;
 pub mod debt;
 pub mod debtreads;
+pub mod firmreads;
 pub mod fund;
 pub mod leasing;
 pub mod lendersreads;
 pub mod offmarket;
+pub mod peers;
 pub mod portfolio;
 pub mod purchase;
 pub mod queries;
@@ -96,10 +98,12 @@ const RUNS: &[Run] = &[
     buying::run,
     debt::run,
     debtreads::run,
+    firmreads::run,
     fund::run,
     leasing::run,
     lendersreads::run,
     offmarket::run,
+    peers::run,
     portfolio::run,
     purchase::run,
     queries::run,

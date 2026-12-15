@@ -252,7 +252,7 @@ const TABLES = [
   ...Object.entries(E.DEM).map(([k, v]) => [`DEM_${k}`, v]),
   ...Object.entries(E.ROW).map(([k, v]) => [`ROW_${k}`, v]),
   // firmMind.ts: a firm's founding mind (foundMind), the capital table by field (a missing hold or life is [])
-  ...["basis", "premium", "ltv", "hold", "life", "build", "plans", "land", "worn", "pool"].map((f) => [`CAPITAL_${f.toUpperCase()}`, Object.fromEntries(Object.entries(E.MIND_K.CAPITAL).map(([k, row]) => [k, row[f] ?? []]))]),
+  ...["label", "basis", "premium", "ltv", "hold", "life", "build", "plans", "land", "worn", "pool"].map((f) => [`CAPITAL_${f.toUpperCase()}`, Object.fromEntries(Object.entries(E.MIND_K.CAPITAL).map(([k, row]) => [k, row[f] ?? []]))]),
   ["GC_FEE", E.MIND_K.GC_FEE],
   // workout.ts: an extension's term and its terms by desk kind, healthy then stretched (fee, bump, paydown)
   ["EXTENSION_M", E.EXTENSION_M],
@@ -578,6 +578,14 @@ const TABLES = [
   ["OFFERS_PER_LOOK", E.OFFERS_PER_LOOK],
   // firmCapital.ts: a firm's tier by name (standing.ts yearReview)
   ["TIER_LABEL", E.TIER_LABEL],
+  // firmCapital.ts: the player's named milestones, in order (firmMilestonesHit, nextFirmMilestone)
+  ["MILESTONE_LABELS", E.MILESTONE_LABELS],
+  // firm.ts: a firm's name parts (generateFirmName)
+  ["FIRM_FIRST", E.FIRM_NAME_K.FIRST],
+  ["FIRM_SUFFIX", E.FIRM_NAME_K.SUFFIX],
+  // firmMind.ts: a plan and a class in words (planWord, mandateLine)
+  ["PLAN_WORD", E.MIND_WORDS.PLAN_WORD],
+  ["CLASS_WORD", E.MIND_WORDS.CLASS_WORD],
   // a new game (market.ts initEcon and its pieces: citySize, regionSize, densityPriceScales, openingTobinQ, the phase clock)
   ["CAP_BASE", E.CAP_BASE],
   ["PARTICIPATION", E.PARTICIPATION],

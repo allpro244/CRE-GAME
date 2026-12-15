@@ -37,6 +37,9 @@ const SUFFIX = [
   "& Sons", "Realty", "Capital", "Trust", "Development", "Associates",
 ];
 
+/** The name parts, for the Rust port's tables (tools/rs-tables.mjs). */
+export const FIRM_NAME_K = { FIRST, SUFFIX };
+
 /** A name for a firm that does not have one yet. */
 export function generateFirmName(seed: number): { name: string; short: string } {
   const a = FIRST[Math.abs(Math.round(seed * 2654435761)) % FIRST.length];

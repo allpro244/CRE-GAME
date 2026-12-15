@@ -3419,6 +3419,41 @@ answers "no action" for one and the caller runs TypeScript.
   - TRAP (as offmarket.rs says): where a holder hangs up, the approach in the state is the hang-up's copy, so
     buyOffMarket's `delete na.ask` does not reach it; the news reads the door's own cold date.
 
+#### The firms' reads for the screens (firms, 2026-12-15)
+
+`engine-rs/src/actions/firmreads.rs` and `actions/peers.rs` hold group (b)'s firm side, as action_json reads:
+- rivals.ts: marketAppetite, gradeOf, rivalCondition, assetGrade, markRival, livingRivals, firmEntryPitch,
+  positionOf (with the parcel table and without);
+- firm.ts: firmName, firmShort, generateFirmName;
+- firmLog.ts: movesOf, streetMoves;
+- firmMind.ts: mindOf, capitalLabel, planWord, mandateLine;
+- firmCapital.ts: firmCapital, firmMilestonesHit, nextFirmMilestone;
+- standing.ts: firmTier;
+- firmCard.ts: beliefRows, cardLines, latestPlan;
+- peers.ts: cityRankings.
+
+A firm is passed as its id, and a firm not on the street reads null.
+
+**How they were checked.** test/rs-action.mjs replays them on states that vary:
+- the firms: a mind or condition index missing, a repositioned deed, a failed firm, the dry-powder record, a
+  fund's size and deployment;
+- the player's standing: lender files, clean and forced exits, a fund live, failed, returned or paid in kind,
+  milestones;
+- the street's diary and its latest buys;
+- the beliefs: some firms' or all missing;
+- the peers: the month moved past the record, so the projection runs; the nation's series missing; a short
+  history.
+
+**Shared code and data.**
+- `monthclose::firm_capital_read` is the one copy of firmCapital's pillars: the year mark's tier and the screen's
+  readout both use it.
+- `peers.rs` reads src/data/peerCities.json, compiled in (`include_str!`).
+- The tables CAPITAL_LABEL, MILESTONE_LABELS, FIRM_FIRST/SUFFIX, PLAN_WORD and CLASS_WORD come from the engine
+  (tools/rs-tables.mjs). firmCard joins the harness bundle (test/entry.mjs).
+
+**Owned elsewhere.** The rest of standing.ts and reputation.ts is month close's (actions/standing.rs).
+returnsToDate is loan month's. competitorOpeningRange is setup (group c), and it returns a function.
+
 #### The interface's calls into the engine (inventory, 2026-12-15)
 
 The month is not the whole engine: the screens call `src/engine` directly.

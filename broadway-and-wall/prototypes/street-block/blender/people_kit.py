@@ -391,6 +391,28 @@ def fit_item(kind, name, part, region):
     return ob
 
 
+def bone_weights(dst, B):
+    """Each vertex of dst weighted to its two nearest bones (by distance to the bone's
+    segment): for coats, whose sleeves stand off the arm and must follow its bones."""
+    dst.vertex_groups.clear()
+    groups = {b[0]: dst.vertex_groups.new(name=b[0]) for b in B}
+    segs = [(b[0], Vector(b[2]), Vector(b[3])) for b in B if not b[0].startswith(("hand", "foot", "head", "neck"))]
+    for v in dst.data.vertices:
+        ds = []
+        for (n, a, b) in segs:
+            ab = b - a
+            t = max(0.0, min(1.0, (v.co - a).dot(ab) / max(1e-9, ab.dot(ab))))
+            ds.append(((v.co - (a + ab * t)).length, n))
+        ds.sort()
+        (d0, n0), (d1, n1) = ds[0], ds[1]
+        w0 = 1.0 / max(d0, 0.005) ** 2; w1 = 1.0 / max(d1, 0.005) ** 2
+        if d1 > d0 * 2.5:
+            w1 = 0.0
+        groups[n0].add([v.index], w0 / (w0 + w1), "REPLACE")
+        if w1 > 0:
+            groups[n1].add([v.index], w1 / (w0 + w1), "REPLACE")
+
+
 def copy_weights(src, dst):
     """Each vertex of dst takes the bone weights of the nearest vertex of src."""
     from mathutils.kdtree import KDTree
@@ -406,6 +428,84 @@ def copy_weights(src, dst):
         _, i, _ = kd.find(v.co)
         for n, w in sw[i]:
             groups[n].add([v.index], w, "REPLACE")
+
+
+COAT, PADDED = 22, 23
+
+
+def coat_items(fem, ob, J):
+    """Winter coats grown from the body's own surface (the A-pose body, before the arms come
+    down, so they are posed with it): a shell over the torso and arms, stood off the body and
+    smoothed of its anatomy; the overcoat also hangs a skirt from the hips to below the knee.
+    Part 80 the overcoat, 81 the short padded jacket; worn by about half the people in winter."""
+    out = []
+    hip_z = (J["r-upper-leg"].z + J["l-upper-leg"].z) / 2
+    neck_z = J["neck"].z
+    knee_z = (J["r-knee"].z + J["l-knee"].z) / 2
+    arms = [(J["%s-shoulder" % m], J["%s-elbow" % m], J["%s-hand" % m]) for m in ("r", "l")]
+
+    def seg_d(p, a, b):
+        ab = b - a
+        t = max(0.0, min(1.0, (p - a).dot(ab) / max(1e-9, ab.dot(ab))))
+        return (p - (a + ab * t)).length, t
+
+    me0 = ob.data
+    for part, region, low, thick in ((80, COAT, hip_z - 0.12, 0.028), (81, PADDED, hip_z - 0.06, 0.04)):
+        bm = bmesh.new()
+        bm.from_mesh(me0)
+        bm.normal_update()
+        keep = set()
+        for v in bm.verts:
+            p = v.co
+            on_arm = False
+            for (sh, el, wr) in arms:
+                d1, _ = seg_d(p, sh, el)
+                d2, t2 = seg_d(p, el, wr)
+                if d1 < 0.085 or (d2 < 0.07 and t2 < 0.8):
+                    on_arm = True
+            near_hand = any((p - h).length < 0.16 for h in (J["r-hand"], J["l-hand"]))
+            if ((low < p.z < neck_z - 0.01) or on_arm) and not near_hand:
+                keep.add(v)
+        dead = [v for v in bm.verts if v not in keep]
+        bmesh.ops.delete(bm, geom=dead, context="VERTS")
+        # loose bits (a cuff cut off at the wrist) go
+        seen = set()
+        for v in list(bm.verts):
+            if v in seen or not v.is_valid:
+                continue
+            isl, stack = [], [v]
+            while stack:
+                x = stack.pop()
+                if x in seen:
+                    continue
+                seen.add(x); isl.append(x)
+                for e in x.link_edges:
+                    stack.append(e.other_vert(x))
+            if len(isl) < 150:
+                bmesh.ops.delete(bm, geom=isl, context="VERTS")
+        # smooth the anatomy off the torso only: smoothing would shrink the sleeves to sticks
+        torso = [v for v in bm.verts if v.is_valid and abs(v.co.x) < 0.17]
+        for it in range(10):
+            bmesh.ops.smooth_vert(bm, verts=torso, factor=0.7, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+        bm.normal_update()
+        for v in bm.verts:
+            v.co += v.normal * thick
+        if part == 80:
+            # the skirt of the coat, hanging from the hips to below the knee
+            hw = abs(J["r-upper-leg"].x - J["l-upper-leg"].x)
+            c = bmesh.ops.create_cone(bm, cap_ends=False, segments=24, radius1=hw * 1.6, radius2=hw * 1.45, depth=hip_z - knee_z + 0.02)
+            for v in c["verts"]:
+                v.co = v.co + Vector((0, (J["r-upper-leg"].y + J["l-upper-leg"].y) / 2 - 0.005, (hip_z + knee_z) / 2 - 0.08))
+        me = bpy.data.meshes.new("coat%d" % part)
+        bm.to_mesh(me)
+        bm.free()
+        for pl in me.polygons:
+            pl.use_smooth = True
+        g = bpy.data.objects.new("coat%d" % part, me)
+        scene.collection.objects.link(g)
+        g["part"] = part; g["region"] = region; g["layer"] = -1
+        out.append(g)
+    return out
 
 
 def mh_bones(J):
@@ -486,10 +586,15 @@ def mh_body(fem, items=()):
     scene.collection.objects.link(ob)
     for p in me.polygons:
         p.use_smooth = True
+    worn += coat_items(fem, ob, J)
     rig = rig_from(mh_bones(J), "rig_a")
     weigh(ob, rig)
+    BA = mh_bones(J)
     for g in worn:
-        copy_weights(ob, g)
+        if g.get("part", 0) >= 80:
+            bone_weights(g, BA)
+        else:
+            copy_weights(ob, g)
         m = g.modifiers.new("arm", "ARMATURE")
         m.object = rig
     # bring the arms down from the A pose: each upper arm to hang 8 degrees off the body,
@@ -571,7 +676,6 @@ def mh_parts(fem, P, ob, B, eyes, er):
     chest = bone["chest"][0]
     back = min((v.co.y for v in ob.data.vertices if abs(v.co.z - chest.z) < 0.08), default=chest.y - 0.16) - 0.03
     P.box(Vector((bone["thigh.L"][0].x - 0.17, hip.y, hip.z + 0.02)), (0.07, 0.26, 0.22), BAG, "pelvis", part=3)
-    P.bar(Vector((bone["thigh.L"][0].x - 0.12, hip.y, hip.z + 0.12)), Vector((bone["shoulder.R"][1].x * 0.6, 0.08, bone["shoulder.R"][1].z)), 0.03, BAG, "chest", part=3)
     P.box(Vector((0, back - 0.07, chest.z + 0.02)), (0.3, 0.13, 0.4), PACK, "chest", part=8)
     # the phone and umbrella in the right hand (4, 5)
     hand = bone["hand.R"][0] + (bone["hand.R"][1] - bone["hand.R"][0]) * 0.5
@@ -627,10 +731,10 @@ def build(fem, level, outfit=None):
         rig = rig_from(B)
         # fewer triangles further away: decimated (the body more than its clothes; hair cards
         # keep their shape)
+        # about 15k / 6k / 2k triangles drawn for a person near / mid / far
         for o in [ob] + worn:
-            ratio = (0.55 if o is ob else 0.8) if level == 2 else ((0.22 if o is ob else 0.35) if level == 1 else (0.08 if o is ob else 0.15))
-            if o in worn and o.get("region") == HAIRTEX:
-                ratio = 1.0 if level > 0 else 0.4
+            kind = "body" if o is ob else ("hair" if o.get("region") == HAIRTEX else ("coat" if o.get("part", 0) >= 80 else "cloth"))
+            ratio = {"body": (0.3, 0.1, 0.03), "hair": (0.6, 0.25, 0.1), "coat": (0.5, 0.2, 0.06), "cloth": (0.45, 0.16, 0.05)}[kind][2 - level]
             if ratio < 1.0:
                 dm = o.modifiers.new("dec", "DECIMATE")
                 dm.ratio = ratio
@@ -640,7 +744,22 @@ def build(fem, level, outfit=None):
                 bpy.ops.object.modifier_apply(modifier="dec")
         weigh(ob, rig)
         for g in worn:
-            copy_weights(ob, g)
+            if g.get("part", 0) >= 80:
+                bone_weights(g, B)
+            else:
+                copy_weights(ob, g)
+            if g.get("part", 0) == 80:
+                # the overcoat's skirt swings from the hips, not with each leg
+                hz = (B[[b[0] for b in B].index("thigh.R")][2].z)
+                pv = g.vertex_groups.get("pelvis") or g.vertex_groups.new(name="pelvis")
+                for v in g.data.vertices:
+                    if v.co.z < hz - 0.03:
+                        k = min(1.0, (hz - 0.03 - v.co.z) / 0.15) * 0.75
+                        for x in v.groups:
+                            gr = g.vertex_groups[x.group]
+                            if gr.name != "pelvis":
+                                gr.add([v.index], x.weight * (1.0 - k), "REPLACE")
+                        pv.add([v.index], k, "ADD")
         # now the body under the clothes can go
         ga = ob.data.attributes.get("gone")
         if ga is not None:
@@ -716,7 +835,7 @@ def build(fem, level, outfit=None):
                 v = gm.vertices[vi]
                 uv = uvd[li].uv if uvd else (0.0, 0.0)
                 tri.append(len(verts))
-                verts.append((v.co.copy(), v.normal.copy(), (0, g["part"]), (g["region"], 0), gw[vi], (uv[0], uv[1], float(g["layer"]), 1.0)))
+                verts.append((v.co.copy(), v.normal.copy(), (0, g["part"]), (g["region"], 0), gw[vi], (uv[0], uv[1], float(g["layer"]), 1.0 if g["layer"] >= 0 else 0.0)))
             tris.append(tri)
     # rigid parts
     P = Parts()

@@ -10,6 +10,7 @@ shader_type spatial;
 render_mode cull_back;
 
 global uniform float city_wet;
+global uniform float city_season;   // atmosphere.gd: 1 deep winter .. 0 high summer (coats from 0.6)
 uniform sampler2D anim : filter_nearest;
 // the outfit's, hair's and shoes' own textures (MakeHuman's CC0 system assets), one layer each
 uniform sampler2DArray cloth : source_color, filter_linear_mipmap, repeat_disable;
@@ -65,7 +66,11 @@ void vertex() {
 	int hair_style = debug_style >= 0 ? debug_style : int(hash(ph * 41.3) * float(nh));
 	int shoe_style = int(hash(ph * 43.7) * 2.0);
 	if (part > 39.5 && part < 59.5 && int(part + 0.5) - 40 != hair_style && !debug_all_hair) hide = true;
-	if (part > 59.5 && int(part + 0.5) - 60 != shoe_style) hide = true;
+	if (part > 59.5 && part < 79.5 && int(part + 0.5) - 60 != shoe_style) hide = true;
+	// winter coats: about half the people, an overcoat or a padded jacket
+	bool coat_on = city_season >= 0.6 && hash(ph * 51.7) < 0.55;
+	int coat_kind = hash(ph * 53.9) < 0.55 ? 80 : 81;
+	if (part > 79.5 && (!coat_on || int(part + 0.5) != coat_kind)) hide = true;
 	// the clip and where in it: a walk cycle is two steps, ~1.44 m; the pace is people.gd's
 	int clip = standing ? (talking ? 4 : (phone ? 5 : 3)) : (umbrella ? 2 : (phone ? 1 : 0));
 	float pace = 1.1 + 0.45 * fract(ph * 7.0);
@@ -231,7 +236,15 @@ void fragment() {
 		float hc = hash(seed * 7.7);
 		c = srgb(hc < 0.55 ? vec3(0.05, 0.04, 0.04) : (hc < 0.84 ? vec3(0.2, 0.13, 0.08) : vec3(0.35)));
 	}
-	if (r == 20) {
+	if (r == 22 || r == 23) {
+		// coats: wool for the overcoat, quilted nylon for the jacket, in the coats' colours
+		float cc = hash(seed * 61.3);
+		vec3 coatc = srgb(cc < 0.22 ? vec3(0.13, 0.13, 0.14) : (cc < 0.4 ? vec3(0.12, 0.15, 0.25) : (cc < 0.56 ? vec3(0.6, 0.48, 0.32)
+			: (cc < 0.68 ? vec3(0.3, 0.32, 0.22) : (cc < 0.78 ? vec3(0.38, 0.1, 0.12) : (cc < 0.9 ? vec3(0.36, 0.36, 0.37) : vec3(0.05)))))));
+		c = coatc * (0.92 + 0.12 * lo);
+		if (r == 22) { h = vnoise(q * 260.0) * 0.6; rough = 0.92; sh = 0.25; }
+		else { float band = sin(q.y * 70.0); h = 0.7 * band * band; rough = 0.45; sh = 0.5; c *= 0.9 + 0.15 * band * band; }
+	} else if (r == 20) {
 		// a garment or shoes in their own texture, tinted a little per person
 		vec4 t = texture(cloth, vec3(tuv.x, 1.0 - tuv.y, tuv.z));
 		vec3 hue = top_col / max(dot(top_col, vec3(0.333)), 0.04);

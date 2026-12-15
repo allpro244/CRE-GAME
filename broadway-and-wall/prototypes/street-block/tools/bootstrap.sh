@@ -23,7 +23,7 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -q $pk >/dev/null 2>&1 || (apt
 ls /usr/share/vulkan/icd.d/lvp_icd*.json >/dev/null 2>&1 || echo "WARNING: no lavapipe: Godot will render with OpenGL, not Forward+" >&2
 sh "$HERE/tools/fetch-assets.sh"
 # the crowd (step 5, life): MakeHuman's CC0 body, clothes, hair and skins, built into assets/life/people.bin
-sh "$HERE/tools/fetch-people.sh" && (cd "$HERE" && blender -b --python blender/people_kit.py >/dev/null 2>&1 || echo "people_kit.py failed: no pedestrians")
+sh "$HERE/tools/fetch-people.sh" && (cd "$HERE" && blender -b --python blender/people_kit.py >/dev/null 2>&1 && python3 tools/people-tex-clean.py assets/life/people_tex || echo "people_kit.py failed: no pedestrians")
 blender -b --python "$HERE/blender/street_kit.py" >/dev/null 2>&1   # assets/props/street_kit (step 3)
 (cd "$REPO" && pnpm install --frozen-lockfile >/dev/null 2>&1 || pnpm install >/dev/null)
 "$HERE/tools/payload.sh" 12345 natural city village "$HERE/assets/payload-natural.json"

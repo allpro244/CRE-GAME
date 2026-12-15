@@ -32,12 +32,14 @@ var p_mode := PackedInt32Array()
 var p_t := PackedFloat32Array()     # seconds left in this mode (SHOP, CROSS, GROUP)
 var p_goal := PackedFloat32Array()  # a door's s on the path this walker is going into, or -1
 var p_depth := PackedFloat32Array() # how far in from the kerb that door is
+var p_bucket := PackedInt32Array() # which outfit's mesh a person wears (by the district round them)
 var p_at := PackedVector2Array()    # where each one stood last frame (payload frame): groups gather round it
 
 # the crowd's figures (blender/people_kit.py): [build][lod] MultiMeshInstance3D, a buffer and
 # a count each; build 0 masc, 1 fem; lod 0 near (subdivided twice), 1 mid, 2 far
 var crowd: Array = []
 var by_sex: Array = [[], []]        # bucket indices of each build
+var bucket_name: Array = []         # each bucket's "build|outfit"
 var bufs: Array = []
 var cnt: Array = []
 var eye := Vector3.ZERO             # the camera (life.gd), for each figure's level of detail
@@ -51,10 +53,12 @@ var rng := RandomNumberGenerator.new()
 var busy := 1.0                     # the market (life.set_market): share of people at work
 var placed_at := Vector2.INF        # where the pool was last dealt out
 
+# the tint each person's clothes lean to: a real wardrobe's colours (charcoal, navy, black,
+# grey, camel, olive, burgundy, cream, white, brown, a few brighter)
 const SHIRTS := [
-	Color(0.08, 0.08, 0.1), Color(0.9, 0.9, 0.88), Color(0.15, 0.2, 0.35), Color(0.45, 0.08, 0.08),
-	Color(0.35, 0.36, 0.38), Color(0.55, 0.45, 0.3), Color(0.12, 0.25, 0.18), Color(0.7, 0.55, 0.15),
-	Color(0.2, 0.32, 0.55), Color(0.6, 0.3, 0.35), Color(0.05, 0.05, 0.05), Color(0.75, 0.72, 0.65)]
+	Color(0.12, 0.12, 0.13), Color(0.1, 0.13, 0.25), Color(0.05, 0.05, 0.06), Color(0.42, 0.42, 0.43),
+	Color(0.62, 0.5, 0.34), Color(0.32, 0.34, 0.22), Color(0.4, 0.1, 0.13), Color(0.85, 0.82, 0.72),
+	Color(0.92, 0.92, 0.9), Color(0.35, 0.24, 0.16), Color(0.2, 0.35, 0.55), Color(0.55, 0.25, 0.2)]
 
 
 func build(P: Dictionary) -> void:
@@ -69,7 +73,7 @@ func build(P: Dictionary) -> void:
 		var key := Vector2i(floori(c.x / 50.0), floori(c.y / 50.0))
 		if not cents.has(key):
 			cents[key] = []
-		cents[key].append([c, float(p.get("demand", 50))])
+		cents[key].append([c, float(p.get("demand", 50)), str(p.get("cls", "")) in ["office", "mixed", "hotel"]])
 	for line in P["lines"].get("curb", []):
 		if line.size() < 2:
 			continue
@@ -109,7 +113,7 @@ func build(P: Dictionary) -> void:
 			if d0.dot(d1) < 0.6:
 				corners.append(cum[v])
 		var id := paths.size()
-		paths.append([pts, cum, side, dem, closed, corners, []])
+		paths.append([pts, cum, side, dem, closed, corners, [], best != null and best.size() > 2 and bool(best[2])])
 		for i in pts.size():
 			var key := Vector2i(floori(pts[i].x / CELL), floori(pts[i].y / CELL))
 			if not cells.has(key):
@@ -128,6 +132,7 @@ func build(P: Dictionary) -> void:
 	p_custom.resize(n)
 	p_mode.resize(n)
 	p_at.resize(n)
+	p_bucket.resize(n)
 	for i in n:
 		_spawn(i)
 
@@ -242,6 +247,7 @@ func _dress(i: int, standing: bool) -> void:
 	var seed := rng.randf()
 	c.a = seed + (2.0 if standing else 0.0) + (2.0 if p_mode[i] == GROUP else 0.0)
 	p_custom[i] = c
+	p_bucket[i] = _pick_bucket(seed, i)
 	# the pace the shader's walk cycle is timed to (life_people.gdshader: pace)
 	p_v[i] = 1.1 + 0.45 * fmod(seed * 7.0, 1.0)
 
@@ -432,7 +438,7 @@ func _write(i: int, p: Vector2, d: Vector2, hidden := false) -> void:
 		return
 	var c: Color = p_custom[i]
 	var seed := fmod(c.a, 1.0)
-	var b := bucket_of(seed)
+	var b := p_bucket[i] if p_bucket[i] < crowd.size() else bucket_of(seed)
 	var dist := eye.distance_to(Vector3(p.x, 1.0, -p.y))
 	var l := 0 if dist < LOD_M[0] else (1 if dist < LOD_M[1] else 2)
 	var buf: PackedFloat32Array = bufs[b][l]
@@ -471,7 +477,10 @@ func _load_crowd(path: String) -> bool:
 	for i in f.get_32():
 		layers.append(f.get_buffer(f.get_32()).get_string_from_ascii())
 	var tex_array: Texture2DArray = null
-	var tcp := "user://people_cache/%d_textures.res" % stamp
+	var tstamp := stamp
+	for nm in layers:
+		tstamp += FileAccess.get_modified_time("res://life/people_tex/%s.png" % nm) % 100000
+	var tcp := "user://people_cache/%d_textures.res" % tstamp
 	if ResourceLoader.exists(tcp):
 		tex_array = load(tcp)
 	if tex_array == null:
@@ -555,6 +564,7 @@ func _load_crowd(path: String) -> bool:
 	# one bucket per build and outfit ("masc|male_elegantsuit01"), three levels of detail each
 	crowd = []; bufs = []; cnt = []
 	by_sex = [[], []]
+	bucket_name = []
 	var mats := {}
 	for key in order:
 		var kind: String = key.split("|")[0]
@@ -593,8 +603,46 @@ func _load_crowd(path: String) -> bool:
 			var bb := PackedFloat32Array(); bb.resize(MAX_PEOPLE * 20)
 			row_buf.append(bb)
 		by_sex[sex].append(crowd.size())
+		bucket_name.append(key)
 		crowd.append(row_mi); bufs.append(row_buf); cnt.append([0, 0, 0])
 	return not crowd.is_empty()
+
+
+# an outfit for someone near lots of this use: business blocks dress in suits and office
+# wear, job sites in work clothes, everywhere else mostly casual. Weights per outfit name.
+const DRESS := {
+	"office": {"elegant": 0.55, "work": 0.03, "casual": 0.42},
+	"other": {"elegant": 0.18, "work": 0.07, "casual": 0.75},
+}
+
+
+func _pick_bucket(seed: float, i: int) -> int:
+	var sex := 1 if fmod(seed * 13.0, 1.0) < 0.5 else 0
+	var l: Array = by_sex[sex] if not by_sex[sex].is_empty() else by_sex[1 - sex]
+	if l.is_empty():
+		return 0
+	var office := false
+	if p_path.size() > i and p_path[i] < paths.size():
+		office = bool(paths[p_path[i]][7])
+	var w: Dictionary = DRESS["office" if office else "other"]
+	var tot := 0.0
+	var ws := []
+	for b in l:
+		var nm: String = bucket_name[b]
+		var kind := "elegant" if nm.contains("elegant") else ("work" if nm.contains("work") else "casual")
+		var n_kind := 0
+		for b2 in l:
+			var nm2: String = bucket_name[b2]
+			if ("elegant" if nm2.contains("elegant") else ("work" if nm2.contains("work") else "casual")) == kind:
+				n_kind += 1
+		var x: float = float(w[kind]) / n_kind
+		ws.append(x); tot += x
+	var r := fmod(seed * 37.0, 1.0) * tot
+	for k in l.size():
+		r -= ws[k]
+		if r <= 0.0:
+			return l[k]
+	return l[l.size() - 1]
 
 
 # which bucket a person is drawn from: their build, then one of its outfits (by their seed)

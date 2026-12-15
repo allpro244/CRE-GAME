@@ -18,7 +18,7 @@ func build(P: Dictionary) -> void:
 	# global_shader_parameter_get*: editor-only, and it stalled software rendering.)
 	if not Engine.has_meta("city_globals"):
 		Engine.set_meta("city_globals", true)
-		for g in ["city_wet", "city_snow"]:
+		for g in ["city_wet", "city_snow", "city_season"]:
 			RenderingServer.global_shader_parameter_add(g, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 	if OS.get_environment("LIFE_WET") != "":
 		RenderingServer.global_shader_parameter_set("city_wet", float(OS.get_environment("LIFE_WET")))   # pictures of the rain

@@ -61,7 +61,8 @@ fn block_shape_mult(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &LOI) -
     let kind = match l.blockId {
         Some(id) => {
             let h = s.holdings.get_mut(bbl).unwrap();
-            let blocks = match &h.blocks { Some(b) => b.clone(), None => ld::blocks_of(rec, h) };
+            // the blocks as the building stands now, not the `h.blocks` cache (leasing.ts: it went stale when a tenant left)
+            let blocks = ld::blocks_of(rec, h);
             blocks.iter().find(|b| b.id.0 == id.0).map(|b| b.kind.as_str())
         }
         None => None,

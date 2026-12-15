@@ -3377,6 +3377,34 @@ export class RealCityLayer {
 
   /** Forms already standing in this city, by key: the deed that holds each (see signature.ts — a landmark is unique). */
   private sigClaims = new Map<SignatureKey, string>();
+  /** PROTOTYPE (Godot shell): set while godotLandmarks() collects the forms' parts. */
+  private opsSink?: (ops: unknown[], W: (r: P2[]) => P2[], bear: number, fam: string) => void;
+
+  /**
+   * PROTOTYPE (Godot shell, src/godot/landmarks.ts): the generated stock's
+   * landmark towers, each as the parts its form is built from, in this layer's
+   * metres (x east, y north from `center`). Needs no GL: nothing is drawn.
+   */
+  godotLandmarks(): { bbl: string; key: string; fam: string; bear: number; ops: unknown[] }[] {
+    if (!Object.keys(this.families).length) this.families = makeFamilies(this.seed || 1);
+    const topZ = new Map<string, number>();
+    for (const v of this.volumes) if (v.b && !v.k) topZ.set(v.b, Math.max(topZ.get(v.b) ?? 0, v.z1));
+    const out: { bbl: string; key: string; fam: string; bear: number; ops: unknown[] }[] = [];
+    for (const [bbl, sig] of this.planSignatures(topZ)) {
+      const v = sig.base;
+      const ring = v.r.map((p) => this.project(p));
+      const k = keyOf(bbl), top = topZ.get(bbl) ?? v.z1;
+      const fam0 = familyFor(v.c, v.y || 1950, top, hash01(k ^ 0x3c1f, this.seed), v.t ?? 4, this.nbOf(ring));
+      this.opsSink = (ops, W, bear, fam) => {
+        type O = { t: string; r?: P2[]; secs?: { r: P2[]; z: number }[]; u?: number; v?: number; r0?: number } & Record<string, unknown>;
+        out.push({ bbl, key: sig.key, fam, bear, ops: (ops as O[]).map((o) => o.t === "vol" ? { ...o, r: W(o.r!) }
+          : o.t === "loft" ? { ...o, secs: o.secs!.map((x) => ({ r: W(x.r), z: x.z })) }
+          : (() => { const [x, y] = W([[o.u!, o.v!]])[0]; return { ...o, u: x, v: y, r: (o.r as unknown as number) + bear }; })()) });
+      };
+      try { this.signatureTower(ring, top, fam0, [1, 1, 1], bbl, k, false, v.c, sig.key); } finally { this.opsSink = undefined; }
+    }
+    return out;
+  }
   /** the street forms shown on job sites in this build of the new stock: no two jobs rise as the same landmark (buildItem) */
   private siteSigs = new Set<SignatureKey>();
 
@@ -4053,6 +4081,8 @@ export class RealCityLayer {
         capture({ local: ring0.map(([x, y]) => [(x - cx) * U[0] + (y - cy) * U[1], (x - cx) * V[0] + (y - cy) * V[1]] as P2), ringsAt, world: W });
         return true;
       }
+      // PROTOTYPE (Godot shell): hand the finished form's parts over instead of drawing them
+      if (this.opsSink && clip === undefined) { this.opsSink(ops, W, bear, fam); return true; }
       // CLIPPED: the form going up (buildSite). Only its skin to height
       // `clip` is drawn: each volume and each lofted shaft cut there, open on
       // top, and a crown, a spire, a pinnacle or a mast only once the skin

@@ -120,15 +120,8 @@ pub fn noi_mgmt(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool,
     (rent_ + recovered) * T::MGMT_FEE
 }
 
-/// locRiskPremium(...).prem
-fn loc_risk_prem(e: &Econ, rec: &ParcelRecord, k: &str) -> f64 {
-    let Some(t) = e.locRisk.as_ref().and_then(|m| m.get(k)) else { return 0.0 };
-    if is_land(rec) || !(rec.bldgArea.0 > 0.0) { return 0.0; }
-    let w = T::get(T::SCORE_LOC_WEIGHT, k).unwrap_or(0.5);
-    let b = max(0.0, min(T::N_BANDS - 1.0, ((w * rent::loc_score_of(rec, k) + (1.0 - w) * 50.0) / 10.0).floor()));
-    if b.is_nan() { return 0.0; }
-    t.prem.get(b as usize).map_or(0.0, |x| x.0)
-}
+/// locRiskPremium(...).prem: the location risk premium on the cap rate (dealview.rs loc_risk_premium, one port of the rule)
+fn loc_risk_prem(e: &Econ, rec: &ParcelRecord, k: &str) -> f64 { super::dealview::loc_risk_premium(e, rec, k).0 }
 
 /// capRateFor
 pub fn cap_rate_for(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {

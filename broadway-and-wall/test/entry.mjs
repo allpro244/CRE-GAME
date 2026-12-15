@@ -34,6 +34,8 @@ export const MODULES = [
   "firmMind", "plans",
   // firm: the player firm's epithets (tickFirm), for the Rust port's replay.
   "firm",
+  // setup: the setup page's world (normalizeSetup, shortFirmName), for the Rust port of newGame.
+  "setup",
   // mindMigrate: old minds re-papered against their record on load (step 10.03).
   "mindMigrate",
   // firmRecord: each firm's partners' flows and its flow-adjusted return (step 9); fundSize: the next fund's size from it (9.02).

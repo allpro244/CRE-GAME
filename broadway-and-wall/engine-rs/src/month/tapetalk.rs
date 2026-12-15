@@ -166,7 +166,14 @@ pub fn seller_of_full(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSna
 
 /// acquire.ts strikeDeal (a listed deal): a price under contract with hard earnest money. Err with the reason.
 pub fn strike_deal(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, px: f64, kind: SellerKind, name: &str, address: &str) -> Result<(), String> {
-    if !s.listings.iter().any(|l| l.bbl == bbl) {
+    strike_deal_opts(s, p, bbl, px, kind, name, address, false)
+}
+/// strikeDeal with `opts.offMarket`: an off-market handshake needs the approach it came from, not a listing, and its
+/// talk says so.
+#[allow(clippy::too_many_arguments)]
+pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, px: f64, kind: SellerKind, name: &str, address: &str, off_market: bool) -> Result<(), String> {
+    let gone = if off_market { s.approaches.get(bbl).is_none() } else { !s.listings.iter().any(|l| l.bbl == bbl) };
+    if gone {
         if s.talks.as_ref().and_then(|t| t.get(bbl)).is_some_and(|t| t.agreed != Some(true)) {
             let t = s.talks.as_mut().unwrap();
             t.remove(bbl);
@@ -177,8 +184,11 @@ pub fn strike_deal(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, px: f6
     let dep = round(px * T::PSA_DEPOSIT_PCT);
     let mut snap = TownSnap::new(s, p);
     let mut dv = super::streetmonth::DeskViews::new(p);
-    let (_, _, total) = super::credit::spendable(s, &mut dv, p, &mut snap, true);
-    if total < dep { return Err(format!("Deposit on {} is short.", super::talks::fmt_m(px))); }
+    let (cash, line, total) = super::credit::spendable(s, &mut dv, p, &mut snap, true);
+    if total < dep {
+        let fm = super::talks::fmt_m;
+        return Err(format!("Deposit on {} is {}; available {} ({} cash, {} on the line).", fm(px), fm(dep), fm(total), fm(cash), fm(line)));
+    }
     super::credit::fund_and_book(s, &mut dv, p, &mut snap, dep, "bought", true, None);
     let prev = s.talks.as_ref().and_then(|t| t.get(bbl)).cloned();
     let a0 = neg(s, &player_neg_id(bbl)).map_or(f64::NAN, |n| n.A0.0);
@@ -198,7 +208,7 @@ pub fn strike_deal(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, px: f6
         openedM: prev.as_ref().map_or(s.month, |t| t.openedM), r#final: None, stalls: None,
         note: format!("Agreed at {} with {name}{} {} of earnest money is posted and hard. Place the debt and fund it by {due} or the deposit is theirs.",
             fm(px), if name.ends_with('.') { "" } else { "." }, fm(dep)),
-        agreed: Some(true), agreedPrice: Some(JsNum(px)), closeByM: Some(JsNum(month + T::CLOSE_WINDOW_M)), deposit: Some(JsNum(dep)), offMarket: None,
+        agreed: Some(true), agreedPrice: Some(JsNum(px)), closeByM: Some(JsNum(month + T::CLOSE_WINDOW_M)), deposit: Some(JsNum(dep)), offMarket: if off_market { Some(true) } else { None },
     };
     s.talks.get_or_insert_with(JsMap::new).set(bbl, t);
     news(s, "deal", format!("Under contract at {address}: {} agreed with {name}, {} down. The rest is due by {due}.", fm(px), fm(dep)));

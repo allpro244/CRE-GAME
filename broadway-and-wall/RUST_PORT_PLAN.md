@@ -2749,6 +2749,17 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - The lot index is the parcel table's keys in JS order (integer-like BBLs first), so each
     "reach" knock lands on the same deed in both engines.
 
+- **The firms' month** (rivals.ts `tickRivals`, `month/rivalsmonth.rs`) is whole: corporate's firmentry.rs,
+  dev/city's orphans.rs and ownsites.rs, loans' firmdebt.rs and sales' quiet.rs are called, and the step
+  `tickRivals` replays it. 56 replays match. Its PREP puts some firms at the end of their arrears calendar or at
+  a notice quarter, empties some (no deeds, loans, jobs or cash), and all but closes the entry test's raise, so
+  the replays reach: 6 firms born, 27 failed (the desks take the relationship), 29 wound up (an empty office it
+  could not pay for), 27 receiver listings, 100 voluntary and 88 maturity listings, 12 quiet talks opened. Not
+  reached here: a quiet sale that closes at once between two firms (sales' step for openQuiet replays it).
+  - noteReserve (`room::note_reserve`) writes each firm's reserve to `GameState.monthReserve` at the top of the
+    month, as TS does (#1335, #1344), and reserveOf reads it for the rest of the month.
+  - Still a todo: portfoliosale.ts listWindDownPackage (the listings session's), not reached by these replays.
+
 - **The firm deals off the tape** (firmDeals.ts `tickOffTape`) are ported in `month/offtape.rs`, on deskcalls.rs:
   serviceApproach, serviceQuiet, openApproach, ownerRead, deedBids, playerCover, settle, closeApproach, closeQuiet,
   quietFallsThrough (with rivals.ts listForcedExit), toListingTalk, endTalk, postStanding, pruneFirmNegs,
@@ -2773,6 +2784,11 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   tickOffTape's replay. `value::noi_yr` itself is unchanged (35 callers); any new caller on a lot must take the
   lot branch itself.
 - tickRivals' body now calls dev/city's `orphans::rescue_orphan` and `ownsites::review_own_sites`.
+
+- **Fix (firmops.rs)**: a second copy of supply.ts `stallSupplyProject` refreshed `econ.pipeline`; the TS one
+  leaves the month's pipeline snapshot alone. An orphaned city job (rivals.ts orphanCityJob) then moved the
+  pipeline in Rust only. The tickRivals replay found it on a jittered state; firmops now calls
+  `cityjobs::stall_supply_project`, the one copy.
 
 - **Fix (investors.rs)**: investors.ts `openSources` touches the year's pool (`poolLeft` strikes
   it) only for types of investor open to the sponsor's band. `open_sources` struck it every time,
@@ -3005,6 +3021,15 @@ reproduce with `--roundtrip` (JSON only, no Rust):
 
   Every call site in engine-rs/src/month was checked against the TS file its function ports. The only mismatch is
   portfolios.rs `settle_reo_surplus`, fixed in #1334.
+
+- TRAP: a stale copy in the off-market refusals (found porting submitBlindBid and counterOffMarket, 2026-12-15).
+  When an owner ends the talks, actions.ts `shutDoorWithOwner` calls owners.ts `offend`, whose `hangUpWithHolder`
+  writes a spread copy of every approach to the holder's deeds back into `s.approaches`. The caller then deletes
+  `na.ask` (and `na.reserve`) on the approach object it held before the copy. So where the deed has a named holder,
+  the refused approach keeps its ask and floor; with no holder, they go. The news line's "18+ months" also reads the
+  copy's own cold date (the door), not the holder's longer one. Nothing reads a refused approach's ask, so the game is
+  unchanged. actions/offmarket.rs `shut_door_with_owner` copies it as TypeScript has it (it returns whether the
+  approach was replaced). A TS fix (delete on `s.approaches[bbl]`) would move no number, but it is its own PR.
 
 ### What the month still runs in TypeScript, and who ports it (2026-12-15)
 
@@ -3378,6 +3403,24 @@ whoever owns leasing (respond.rs, autolease.rs); development, programmes,
 build-to-suit, demolition, ops → dev/city; portfolios, take-private, notes,
 street books → corporate; funds, raises, JVs, recaps, leaseholds, tax appeals,
 zoning, the setters and the harness → month close.
+
+#### (c) creation: a new game in Rust (creation, 2026-12-15)
+
+`engine-rs/src/creation/`, entry `creation_json(name, args, state)`: one of newGame's steps on a state, or one of
+its pure pieces (state "null"). sim.ts `newGameStepHook` names the steps (off in the game). Proof:
+`test/rs-newgame.mjs` replays each ported step on the state TypeScript handed it and compares the whole state;
+the matrix is seeds x city sizes (hamlet..giant) x every setup the start page sends (none, default, sandbox,
+inheritance, prefunds, a firm name, the clocks, the options off, rival capital, garbage), plus a game with no
+parcels. CI runs hamlet and city.
+
+Slices (each a PR): 1. the harness, normalizeSetup, generateFirmName, shortFirmName, stockFromParcels,
+restampOpeningHistory, the opening news (done); 2. initEcon; 3. initLenders + publishOpeningPrices (a new file,
+not lenders.rs); 4. initRivals; 5. ensureHolderLives; 6. the opening cap and land surveys; 7. reconcileDemand;
+8. settleOpeningRates + restrikeOpeningBooks; 9. inheritPortfolio; 10. the whole new_game in one call;
+11. firstListings; 12. restoreCuts, normalizeParcels, migrateHolderIds.
+
+Known limit: normalizeSetup's firm name is cut at 48 UTF-16 units; a cut through a surrogate pair leaves a lone
+surrogate in TypeScript, which a Rust String cannot hold (it becomes U+FFFD). The start page's input never sends one.
 
 #### The phase-4 runner: the month's own glue in Rust (corporate, 2026-12-15)
 

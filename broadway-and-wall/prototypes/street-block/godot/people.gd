@@ -1,0 +1,1158 @@
+# People on the pavements: smooth figures (blender/people_kit.py: two builds, three levels
+# of detail, skinned on the GPU by life_people.gdshader from baked bone matrices) walking
+# the kerb lines on the lots' side, chatting in groups, waiting at corners, looking in
+# windows, going in and out of the shops whose real tenants' signs hang over the doors.
+#
+# A pool near the camera; each figure is written to its build's and distance's MultiMesh,
+# one transform a frame. How many are out follows the demand of the streets round the
+# camera (the game's own demand score, per lot) and the market (life.set_market). Which
+# clip each plays (walk, phone, umbrella in the rain, idle, talk) is decided in the shader
+# from its seed and state. Work per frame scales with the pool, never the city.
+extends Node3D
+
+const MAX_PEOPLE := 600
+const CELL := 80.0
+
+var paths: Array = []               # [PackedVector2Array points, PackedFloat32Array cumulative, side, demand, closed]
+var cells: Dictionary = {}          # Vector2i -> [path ids]
+
+var n := 0
+var p_path := PackedInt32Array()
+var p_seg := PackedInt32Array()
+var p_s := PackedFloat32Array()     # metres along the path
+var p_dir := PackedFloat32Array()   # +1 / -1
+var p_v := PackedFloat32Array()
+var p_off := PackedFloat32Array()   # metres in from the kerb
+var p_custom: Array = []            # Color: shirt rgb, a = seed (+2 standing)
+# what each one is doing: WALK; SHOP (standing at a window); GROUP (one of 2-3 chatting,
+# placed round their group's first member: slots 10k..10k+2); CROSS (waiting at a corner
+# to cross); ENTER (turning into a shop door and going in); LEAVE (coming out of one)
+enum { WALK, SHOP, GROUP, CROSS, ENTER, LEAVE, SIT, WAIT, XING, STAND }   # STAND: alone, stopped on the pavement (often on the phone)
+# XING: over the road on the crossing, from p_x0 to p_x1, while the walk sign is on
+# SIT: on one of the streets' benches (streets.gd), facing the street; WAIT: at a bus stop
+var seats: Array = []               # [path id, s, off, payload pos]: two places a bench
+var seat_owner := PackedInt32Array()
+var stops: Array = []               # [path id, s, off, payload pos]: bus shelters
+var p_seat := PackedInt32Array()    # the seat a sitter has, or -1
+var p_x0 := PackedVector2Array()    # a crossing's start and end (payload frame)
+var p_x1 := PackedVector2Array()
+var p_mode := PackedInt32Array()
+var p_t := PackedFloat32Array()     # seconds left in this mode (SHOP, CROSS, GROUP)
+var p_goal := PackedFloat32Array()  # a door's s on the path this walker is going into, or -1
+var p_depth := PackedFloat32Array() # how far in from the kerb that door is
+var p_bucket := PackedInt32Array() # which outfit's mesh a person wears (by the district round them)
+var p_at := PackedVector2Array()    # where each one stood last frame (payload frame): groups gather round it
+var p_dodge := PackedFloat32Array() # metres stepped aside (+ along the kerb's normal) round a tree, a post, a bench
+var avoid := true
+const AVOID_M := 80.0                # people step round things only this near the eye (past it no one can tell)
+var pgrid := {}                     # 2 m cell -> the people standing there last frame
+var obs := {}                       # 4 m cell -> [Vector3(x, y, r)]: the street furniture people keep off (set_obstacles)
+const OBS_CELL := 4.0
+# each kind's footprint as a circle (metres): tree pits and trunks, posts and poles, boxes, benches
+const OBS_R := {"treepit": 1.0, "hydrant": 0.3, "hydrant_aged": 0.3, "lamp": 0.25, "post": 0.2, "signal": 0.3,
+	"namepost": 0.15, "sign": 0.15, "noparking": 0.15, "oneway": 0.15, "meter": 0.15, "mailbox": 0.4,
+	"firealarm": 0.2, "standpipe": 0.25, "newsboxes": 0.6, "wirebin": 0.35, "can": 0.35, "planter": 0.65,
+	"bikerack": 0.6, "bench": 0.5, "subway": 1.6, "bollard": 0.15, "cone": 0.25, "barrier": 0.6, "fountain": 2.5}
+
+# the crowd's figures (blender/people_kit.py): [build][lod] MultiMeshInstance3D, a buffer and
+# a count each; build 0 masc, 1 fem; lod 0 near (subdivided twice), 1 mid, 2 far
+var crowd: Array = []
+var by_sex: Array = [[], []]        # bucket indices of each build
+var bucket_name: Array = []         # each bucket's "build|outfit"
+var bufs: Array = []
+var cnt: Array = []
+var pend: Array = []                # this frame's figures before their level of detail is chosen
+var eye := Vector3.ZERO             # the camera (life.gd), for each figure's level of detail
+var clear_r := 0.0                   # --life-clear: nobody placed within this of the eye
+const LOD_M := [22.0, 70.0]
+var buf := PackedFloat32Array()
+var centre := Vector2.ZERO
+var radius := 220.0
+var live := 0
+var active := true
+var rng := RandomNumberGenerator.new()
+var busy := 1.0                     # the market (life.set_market): share of people at work
+var placed_at := Vector2.INF        # where the pool was last dealt out
+
+# the tint each person's clothes lean to: a real wardrobe's colours (charcoal, navy, black,
+# grey, camel, olive, burgundy, cream, white, brown, a few brighter)
+const SHIRTS := [
+	Color(0.12, 0.12, 0.13), Color(0.1, 0.13, 0.25), Color(0.05, 0.05, 0.06), Color(0.42, 0.42, 0.43),
+	Color(0.62, 0.5, 0.34), Color(0.32, 0.34, 0.22), Color(0.4, 0.1, 0.13), Color(0.85, 0.82, 0.72),
+	Color(0.92, 0.92, 0.9), Color(0.35, 0.24, 0.16), Color(0.2, 0.35, 0.55), Color(0.55, 0.25, 0.2),
+	# and the less common: mustard, teal, olive, rust, dusty pink, sky blue, cream, forest, plum
+	Color(0.7, 0.55, 0.15), Color(0.1, 0.38, 0.4), Color(0.4, 0.42, 0.18), Color(0.6, 0.3, 0.12),
+	Color(0.75, 0.5, 0.52), Color(0.45, 0.6, 0.78), Color(0.9, 0.86, 0.74), Color(0.12, 0.28, 0.18), Color(0.35, 0.18, 0.35)]
+
+
+func build(P: Dictionary) -> void:
+	rng.seed = int(P["source"].get("seed", 1)) + 17
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--life-seed="):
+			rng.seed = int(a.get_slice("=", 1)) + 17   # (beauty.sh: the same crowd every take)
+		elif a.begins_with("--life-clear="):
+			clear_r = float(a.get_slice("=", 1))       # nobody placed this close to the eye
+	# lot centroids and demand on a 50 m grid: which side of a kerb the lots are, and how busy
+	var cents := {}
+	for p in P["parcels"]:
+		var r: Array = p["ring"]
+		var c := Vector2.ZERO
+		for q in r: c += Vector2(q[0], q[1])
+		c /= max(1, r.size())
+		var key := Vector2i(floori(c.x / 50.0), floori(c.y / 50.0))
+		if not cents.has(key):
+			cents[key] = []
+		cents[key].append([c, float(p.get("demand", 50)), str(p.get("cls", "")) in ["office", "mixed", "hotel"]])
+	# the roads' centre lines on a 50 m grid: a kerb's people walk on the side away from them
+	var roads := {}
+	for key2 in ["centerline0", "centerline1"]:
+		for l in P["lines"].get(key2, []):
+			for j in l.size() - 1:
+				var a2 := Vector2(l[j][0], l[j][1]); var b2 := Vector2(l[j + 1][0], l[j + 1][1])
+				var nseg := maxi(1, int(a2.distance_to(b2) / 20.0))
+				for u in nseg + 1:
+					var q2 := a2.lerp(b2, float(u) / nseg)
+					var k2 := Vector2i(floori(q2.x / 50.0), floori(q2.y / 50.0))
+					if not roads.has(k2):
+						roads[k2] = []
+					roads[k2].append([a2, b2])
+	for line in P["lines"].get("curb", []):
+		if line.size() < 2:
+			continue
+		var pts := PackedVector2Array()
+		for q in line:
+			pts.append(Vector2(q[0], q[1]))
+		var cum := PackedFloat32Array([0.0])
+		for i in pts.size() - 1:
+			cum.append(cum[i] + pts[i].distance_to(pts[i + 1]))
+		var L := cum[cum.size() - 1]
+		if L < 10.0:
+			continue
+		var mid_i := pts.size() / 2 - 1 if pts.size() > 2 else 0
+		var a := pts[mid_i]; var b := pts[mid_i + 1]
+		var m := (a + b) * 0.5
+		var t := (b - a).normalized()
+		var nrm := Vector2(-t.y, t.x)
+		var best = null
+		var bd := INF
+		var ck := Vector2i(floori(m.x / 50.0), floori(m.y / 50.0))
+		for dx in [-1, 0, 1]:
+			for dy in [-1, 0, 1]:
+				for cd in cents.get(ck + Vector2i(dx, dy), []):
+					var d: float = (cd[0] - m).length_squared()
+					if d < bd:
+						bd = d; best = cd
+		var side := 1.0
+		var dem := 0.4
+		if best != null:
+			side = 1.0 if (best[0] - m).dot(nrm) > 0.0 else -1.0
+			dem = clampf(best[1] / 100.0, 0.1, 1.0)
+		# the road decides when there is one near: the footway is the kerb's other side (the
+		# nearest lot can be across the street, beside a park or a square)
+		var vote := 0.0
+		for u in 5:
+			var fu := (float(u) + 0.5) / 5.0
+			var su := cum[cum.size() - 1] * fu
+			var gi := clampi(cum.bsearch(su) - 1, 0, pts.size() - 2)
+			var tu := (pts[gi + 1] - pts[gi]).normalized()
+			var nu := Vector2(-tu.y, tu.x)
+			var mu := pts[gi].lerp(pts[gi + 1], clampf((su - cum[gi]) / maxf(0.001, cum[gi + 1] - cum[gi]), 0.0, 1.0))
+			var kk := Vector2i(floori(mu.x / 50.0), floori(mu.y / 50.0))
+			var rd := INF; var rq := Vector2.ZERO
+			for dx in [-1, 0, 1]:
+				for dy in [-1, 0, 1]:
+					for sg in roads.get(kk + Vector2i(dx, dy), []):
+						var ab2: Vector2 = sg[1] - sg[0]
+						var tt := clampf((mu - sg[0]).dot(ab2) / maxf(1e-6, ab2.length_squared()), 0.0, 1.0)
+						var qq: Vector2 = sg[0] + ab2 * tt
+						var dd := mu.distance_squared_to(qq)
+						if dd < rd:
+							rd = dd; rq = qq
+			if rd < 40.0 * 40.0:
+				vote += -1.0 if (rq - mu).dot(nu) > 0.0 else 1.0
+		if vote != 0.0:
+			side = signf(vote)
+		var closed := pts[0].distance_to(pts[pts.size() - 1]) < 0.5
+		# corners: where the kerb turns (a junction's crossing): people wait there
+		var corners := PackedFloat32Array()
+		for v in range(1, pts.size() - 1):
+			var d0 := (pts[v] - pts[v - 1]).normalized(); var d1 := (pts[v + 1] - pts[v]).normalized()
+			if d0.dot(d1) < 0.6:
+				corners.append(cum[v])
+		var id := paths.size()
+		paths.append([pts, cum, side, dem, closed, corners, [], best != null and best.size() > 2 and bool(best[2]), [], []])
+		for i in pts.size():
+			var key := Vector2i(floori(pts[i].x / CELL), floori(pts[i].y / CELL))
+			if not cells.has(key):
+				cells[key] = []
+			if cells[key].is_empty() or cells[key][-1] != id:
+				cells[key].append(id)
+	if paths.is_empty():
+		return
+	if not _load_crowd("res://life/people.bin"):
+		return
+	n = MAX_PEOPLE
+	for arr in [p_path, p_seg]:
+		arr.resize(n)
+	for arr in [p_s, p_dir, p_v, p_off, p_t, p_goal, p_depth]:
+		arr.resize(n)
+	p_custom.resize(n)
+	p_mode.resize(n)
+	p_seat.resize(n)
+	p_seat.fill(-1)
+	p_x0.resize(n)
+	p_x1.resize(n)
+	p_at.resize(n)
+	p_dodge.resize(n)
+	p_bucket.resize(n)
+	for i in n:
+		_spawn(i)
+
+
+static func _load_mesh(path: String) -> Mesh:
+	if not ResourceLoader.exists(path):
+		return null
+	var scene = load(path)
+	if scene == null:
+		return null
+	var root: Node = scene.instantiate()
+	var out: Mesh = null
+	for c in root.find_children("*", "MeshInstance3D", true, false):
+		out = (c as MeshInstance3D).mesh
+		break
+	root.free()
+	return out
+
+
+func _pick_path() -> int:
+	var k0 := Vector2i(floori((centre.x - radius) / CELL), floori((centre.y - radius) / CELL))
+	var k1 := Vector2i(floori((centre.x + radius) / CELL), floori((centre.y + radius) / CELL))
+	var lists := []
+	for x in range(k0.x, k1.x + 1):
+		for y in range(k0.y, k1.y + 1):
+			var l = cells.get(Vector2i(x, y))
+			if l != null:
+				lists.append(l)
+	var id := 0
+	for attempt in 6:
+		if lists.is_empty():
+			id = rng.randi() % paths.size()
+		else:
+			var l: Array = lists[rng.randi() % lists.size()]
+			id = l[rng.randi() % l.size()]
+		# busier streets keep more of the people sent to them
+		if rng.randf() < float(paths[id][3]):
+			break
+	return id
+
+
+func _spawn(i: int) -> void:
+	p_dodge[i] = 0.0
+	var slot := i % 10
+	if p_seat[i] >= 0:
+		seat_owner[p_seat[i]] = -1
+		p_seat[i] = -1
+	# group members are placed with their group's first member (slot 0)
+	if slot == 1 or slot == 2:
+		p_mode[i] = GROUP
+		_dress(i, true)
+		return
+	var id := _pick_path()
+	var path: Array = paths[id]
+	var cum: PackedFloat32Array = path[1]
+	var L := cum[cum.size() - 1]
+	p_path[i] = id
+	# somewhere on this kerb inside the camera's circle (a kerb round a block runs far past it)
+	p_s[i] = rng.randf() * L
+	for attempt in 8:
+		var q0: Vector2 = _pos_at(path, p_s[i])
+		if q0.distance_squared_to(centre) < radius * radius * 0.8 and (clear_r <= 0.0 or Vector2(eye.x, -eye.z).distance_to(q0) > clear_r):
+			break
+		p_s[i] = rng.randf() * L
+	p_dir[i] = 1.0 if rng.randf() < 0.5 else -1.0
+	p_v[i] = rng.randf_range(1.1, 1.55)
+	p_off[i] = rng.randf_range(0.9, 1.9)
+	p_goal[i] = -1.0
+	p_mode[i] = WALK
+	var doors: Array = path[6]
+	var corners: PackedFloat32Array = path[5]
+	if slot == 0:
+		# a group of two or three, chatting on the pavement
+		p_mode[i] = GROUP
+		p_t[i] = rng.randf_range(25.0, 90.0)
+		p_off[i] = rng.randf_range(1.6, 2.6)
+	elif slot == 3 and not corners.is_empty() and rng.randf() < 0.35:
+		p_mode[i] = CROSS
+		p_s[i] = corners[rng.randi() % corners.size()] + rng.randf_range(-2.5, 2.5)
+		p_off[i] = rng.randf_range(0.45, 1.0)
+		p_t[i] = rng.randf_range(2.0, 6.0)          # at least this long; then till the walk sign
+	elif slot == 5 and rng.randf() < 0.6 and _sit(i):
+		_dress(i, true)
+		_sitting(i)
+		return
+	elif slot == 6 and rng.randf() < 0.6 and _wait_at_stop(i):
+		_dress(i, true)
+		return
+	elif slot == 4 and not doors.is_empty():
+		var d: Array = doors[rng.randi() % doors.size()]
+		p_mode[i] = SHOP
+		p_s[i] = d[0] + rng.randf_range(-1.5, 1.5)
+		p_off[i] = d[1] - 0.7
+		p_t[i] = rng.randf_range(8.0, 40.0)
+	elif not doors.is_empty() and rng.randf() < 0.45:
+		# out of a shop door onto the pavement (people appear where people do)
+		var d: Array = doors[rng.randi() % doors.size()]
+		p_mode[i] = LEAVE
+		p_s[i] = d[0]
+		p_depth[i] = rng.randf_range(0.9, 1.9)
+		p_off[i] = d[1] + 0.4
+	if p_mode[i] == WALK and slot >= 7 and rng.randf() < 0.3:
+		_stand(i, rng.randf_range(10.0, 60.0))
+	if p_mode[i] == WALK and not doors.is_empty() and rng.randf() < 0.35:
+		# going into a shop further along
+		var d: Array = doors[rng.randi() % doors.size()]
+		p_goal[i] = d[0]
+		p_depth[i] = d[1]
+		p_dir[i] = 1.0 if d[0] > p_s[i] else -1.0
+	p_s[i] = clampf(p_s[i], 0.0, L)
+	p_seg[i] = maxi(0, cum.bsearch(p_s[i]) - 1)
+	_dress(i, p_mode[i] != WALK and p_mode[i] != ENTER and p_mode[i] != LEAVE)
+
+
+# stopped alone on the pavement for t seconds (a call, a message, waiting for someone), facing
+# the street or along it; the shader gives about two in five standing a phone
+func _stand(i: int, t: float) -> void:
+	p_mode[i] = STAND
+	p_t[i] = t
+	p_off[i] = clampf(p_off[i] + rng.randf_range(-0.4, 0.6), 0.6, 2.8)
+	p_depth[i] = float(rng.randi() % 3)      # 0 the kerb, 1 along, 2 back along
+	p_goal[i] = -1.0
+
+
+func _sit(i: int) -> bool:
+	var k := _place_near(seats, seat_owner)
+	if k < 0:
+		return false
+	var st: Array = seats[k]
+	seat_owner[k] = i
+	p_seat[i] = k
+	if st[0] >= 0:
+		p_path[i] = st[0]
+		p_s[i] = st[1]
+		p_off[i] = maxf(0.9, st[2] - 0.8)
+	p_mode[i] = SIT
+	p_t[i] = rng.randf_range(40.0, 180.0)
+	p_dir[i] = 1.0 if rng.randf() < 0.5 else -1.0
+	p_v[i] = rng.randf_range(1.0, 1.4)
+	p_goal[i] = -1.0
+	var cum: PackedFloat32Array = paths[p_path[i]][1]
+	p_s[i] = clampf(p_s[i], 0.0, cum[cum.size() - 1])
+	p_seg[i] = maxi(0, cum.bsearch(p_s[i]) - 1)
+	return true
+
+
+func _wait_at_stop(i: int) -> bool:
+	var k := _place_near(stops, PackedInt32Array())
+	if k < 0:
+		return false
+	var st: Array = stops[k]
+	p_path[i] = st[0]
+	p_s[i] = st[1] + rng.randf_range(-3.5, 3.5)
+	p_off[i] = maxf(0.4, st[2] + rng.randf_range(-0.9, 0.6))
+	p_mode[i] = WAIT
+	p_t[i] = rng.randf_range(20.0, 100.0)
+	p_dir[i] = 1.0 if rng.randf() < 0.5 else -1.0
+	p_v[i] = rng.randf_range(1.1, 1.5)
+	p_goal[i] = -1.0
+	var cum: PackedFloat32Array = paths[st[0]][1]
+	p_s[i] = clampf(p_s[i], 0.0, cum[cum.size() - 1])
+	p_seg[i] = maxi(0, cum.bsearch(p_s[i]) - 1)
+	return true
+
+
+# the walk sign for people going the way dir points: streets.gd's signal_state, the same 60 s
+# cycle as the lamps (group by the heading; walk in the first 20 s of that group's green)
+static func _walk_on(dir: Vector2) -> bool:
+	var hd := atan2(dir.y, dir.x)
+	var g := 1.0 if fposmod(hd + PI * 0.25, PI) >= PI * 0.5 else 0.0
+	return fposmod(Time.get_ticks_msec() / 1000.0 - g * 30.0, 60.0) < 20.0
+
+
+# over the road from here, the way dir points, to the nearest other kerb straight across
+func _start_crossing(i: int, here: Vector2, dir: Vector2, from_path: int) -> bool:
+	var k := 5.0
+	while k < 34.0:
+		var q := here + dir * k
+		var near := _nearest_path(q)
+		if not near.is_empty() and near[0] != from_path and near[2] < 1.0:
+			p_x0[i] = here
+			p_x1[i] = q + dir * 1.0
+			p_t[i] = 0.0
+			p_mode[i] = XING
+			_standing(i, false)
+			return true
+		k += 1.5
+	return false
+
+
+func _sitting(i: int) -> void:
+	var c: Color = p_custom[i]
+	c.a = fmod(c.a, 1.0) + 8.0
+	p_custom[i] = c
+
+
+func _pos_at(path: Array, s: float) -> Vector2:
+	var pts: PackedVector2Array = path[0]
+	var cum: PackedFloat32Array = path[1]
+	var g := clampi(cum.bsearch(s) - 1, 0, pts.size() - 2)
+	return pts[g].lerp(pts[g + 1], clampf((s - cum[g]) / maxf(0.001, cum[g + 1] - cum[g]), 0.0, 1.0))
+
+
+func _dress(i: int, standing: bool) -> void:
+	var c: Color = SHIRTS[rng.randi() % SHIRTS.size()]
+	# a little variety round each shirt colour
+	c = c.lerp(Color(rng.randf(), rng.randf(), rng.randf()), 0.12)
+	var seed := rng.randf()
+	c.a = seed + (2.0 if standing else 0.0) + (2.0 if p_mode[i] == GROUP else 0.0)
+	# on business blocks the shader dresses more people in trousers (life_people.gdshader: office)
+	if p_path.size() > i and p_path[i] < paths.size() and bool(paths[p_path[i]][7]):
+		c.r = -maxf(c.r, 0.002)
+	p_custom[i] = c
+	p_bucket[i] = _pick_bucket(seed, i)
+	# the pace the shader's walk cycle is timed to (life_people.gdshader: pace)
+	p_v[i] = 1.1 + 0.45 * fmod(seed * 7.0, 1.0)
+
+
+func _standing(i: int, yes: bool) -> void:
+	var c: Color = p_custom[i]
+	c.a = fmod(c.a, 1.0) + (2.0 if yes else 0.0) + (2.0 if yes and p_mode[i] == GROUP else 0.0)
+	p_custom[i] = c
+
+
+# shop doors (payload frame) from signs.gd: each filed on the kerb path in front of it,
+# with how far in from the kerb it is
+func set_doors(pts: Array) -> void:
+	for path in paths:
+		path[6] = []
+	for q in pts:
+		var door: Vector2 = q
+		var best := -1; var bd := 9.0; var bs := 0.0
+		var key := Vector2i(floori(door.x / CELL), floori(door.y / CELL))
+		for dx in [-1, 0, 1]:
+			for dy in [-1, 0, 1]:
+				for id in cells.get(key + Vector2i(dx, dy), []):
+					var pts2: PackedVector2Array = paths[id][0]
+					var cum: PackedFloat32Array = paths[id][1]
+					for g in pts2.size() - 1:
+						var a := pts2[g]; var ab := pts2[g + 1] - a
+						var t := clampf((door - a).dot(ab) / maxf(1e-6, ab.length_squared()), 0.0, 1.0)
+						var d := door.distance_to(a + ab * t)
+						if d < bd:
+							bd = d; best = id; bs = cum[g] + ab.length() * t
+		if best >= 0 and bd > 1.5:
+			paths[best][6].append([bs, bd - 0.3])
+
+
+# the streets' benches and bus shelters (streets.gd xf: kind -> cell -> [[Transform3D, col]]),
+# each filed on the kerb path beside it: people sit on the benches (two to a bench, facing the
+# street) and wait at the stops
+# the street furniture as circles people keep off (streets.gd's placements): a walker steps
+# round what stands in the way ahead; anyone left inside one is set at its edge
+func set_obstacles(st) -> void:
+	obs = {}
+	avoid = OS.get_environment("LIFE_NOOBS") == ""   # (the check's control: nobody steps round anything)
+	var nn := 0
+	if st.has_method("footway_obstacles"):
+		# streets' own list: [centre, radius] for its furniture, the lamps and the shed posts
+		for o in st.footway_obstacles():
+			var c: Vector2 = o[0]
+			var key := Vector2i(floori(c.x / OBS_CELL), floori(c.y / OBS_CELL))
+			if not obs.has(key):
+				obs[key] = []
+			obs[key].append(Vector3(c.x, c.y, float(o[1])))
+			nn += 1
+		print("LIFE people keep off %d pieces of street furniture (streets' list)" % nn)
+		return
+	var xf: Dictionary = st.xf
+	for kind in xf:
+		var r: float = OBS_R.get(kind, 0.35 if String(kind).begins_with("tree_") else -1.0)
+		if r <= 0.0:
+			continue
+		for k in xf[kind]:
+			for it in xf[kind][k]:
+				var tr: Transform3D = it[0]
+				var q := Vector2(tr.origin.x, -tr.origin.z)
+				var pts := [q]
+				if kind == "bench" or kind == "barrier" or kind == "newsboxes":
+					# long things: a circle at each end too
+					var ax := Vector2(tr.basis.x.x, -tr.basis.x.z).normalized()
+					pts = [q - ax * 0.6, q, q + ax * 0.6]
+				for c in pts:
+					var key := Vector2i(floori(c.x / OBS_CELL), floori(c.y / OBS_CELL))
+					if not obs.has(key):
+						obs[key] = []
+					obs[key].append(Vector3(c.x, c.y, r if kind != "bench" else 0.45))
+					nn += 1
+	print("LIFE people keep off %d pieces of street furniture" % nn)
+
+
+# the obstacle nearest to overlapping p (a body ~0.3 m across): [centre, r] or [] if clear
+func _obstacle_at(p: Vector2, pad: float, who := -1, group := -1) -> Array:
+	var key := Vector2i(floori(p.x / OBS_CELL), floori(p.y / OBS_CELL))
+	var best := []
+	var bd := 0.0
+	if eye.y < 3.0:
+		# (and the eye at street level: the walker is somebody too)
+		var e2 := Vector2(eye.x, -eye.z)
+		var over_e: float = 1.0 + pad - e2.distance_to(p)
+		if over_e > bd:
+			bd = over_e
+			best = [e2, 1.0]
+	if who >= 0:
+		# (and the other people, where they stood last frame)
+		var k2 := Vector2i(floori(p.x / 2.0), floori(p.y / 2.0))
+		for dx in [-1, 0, 1]:
+			for dy in [-1, 0, 1]:
+				for j in pgrid.get(k2 + Vector2i(dx, dy), []):
+					if j == who or (group >= 0 and j - j % 10 == group) or p_mode[j] == SIT:
+						continue
+					var over: float = 0.25 + pad - p_at[j].distance_to(p)
+					if over > bd:
+						bd = over
+						best = [p_at[j], 0.25]
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			for o in obs.get(key + Vector2i(dx, dy), []):
+				var c := Vector2(o.x, o.y)
+				var over: float = o.z + pad - c.distance_to(p)
+				if over > bd:
+					bd = over
+					best = [c, o.z]
+	return best
+
+
+# someone (not i) standing within reach of q last frame, as an obstacle [centre, r]
+func _person_at(i: int, q: Vector2) -> Array:
+	var key := Vector2i(floori(q.x / 2.0), floori(q.y / 2.0))
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			for j in pgrid.get(key + Vector2i(dx, dy), []):
+				if j != i and p_at[j].distance_to(q) < 0.65:
+					return [p_at[j], 0.3]
+	return []
+
+
+# p moved out of anything it stands inside (twice: out of one may be into the next); on a kerb
+# (base, a point on the kerb line, nrm in from it) never out past the kerb into the road: round
+# the building side instead
+func _clear_of(p: Vector2, base := Vector2.INF, nrm := Vector2.ZERO, who := -1, group := -1) -> Vector2:
+	for k in 4:      # (out of one circle may be into the next: a tree pit is four)
+		var o := _obstacle_at(p, 0.28, who, group)
+		if o.is_empty():
+			break
+		var c: Vector2 = o[0]
+		var away := p - c
+		if away.length() < 0.01:
+			away = nrm if nrm != Vector2.ZERO else Vector2(1, 0)
+		var q := c + away.normalized() * (float(o[1]) + 0.3)
+		if base != Vector2.INF and (q - base).dot(nrm) < 0.35:
+			q = p + nrm * ((c - base).dot(nrm) + float(o[1]) + 0.3 - (p - base).dot(nrm))
+		p = q
+	return p
+
+
+func set_seats(xf: Dictionary) -> void:
+	seats = []
+	stops = []
+	for kind in ["bench", "shelter"]:
+		var cellsd: Dictionary = xf.get(kind, {})
+		for k in cellsd:
+			for it in cellsd[k]:
+				var tr: Transform3D = it[0]
+				var q := Vector2(tr.origin.x, -tr.origin.z)
+				# the bench's length (the kit's x) and the way it faces (+90 degrees: the street)
+				var yaw := atan2(-tr.basis.x.z, tr.basis.x.x)
+				var along := Vector2(cos(yaw), sin(yaw))
+				var facing := Vector2(cos(yaw + PI * 0.5), sin(yaw + PI * 0.5))
+				var near := _nearest_path(q)
+				if near.is_empty() or near[2] > 8.0:
+					near = [-1, 0.0, 0.0]          # in a park or square: no kerb to walk off along
+				if kind == "bench":
+					for ds in [-0.42, 0.42]:
+						seats.append([near[0], near[1] + ds, near[2], q + along * ds - facing * 0.1, facing])
+				elif near[0] >= 0:
+					stops.append([near[0], near[1], near[2], q, facing])
+	seat_owner.resize(seats.size())
+	seat_owner.fill(-1)
+	print("LIFE seats %d, stops %d (shelters %d)" % [seats.size(), stops.size(), xf.get("shelter", {}).size()])
+
+
+
+func _nearest_path(q: Vector2) -> Array:
+	var best := -1; var bd := 9.0; var bs := 0.0
+	var key := Vector2i(floori(q.x / CELL), floori(q.y / CELL))
+	# (a kerb's points can be a block apart: look two cells round)
+	var seen := {}
+	for dx in range(-2, 3):
+		for dy in range(-2, 3):
+			for id in cells.get(key + Vector2i(dx, dy), []):
+				if seen.has(id):
+					continue
+				seen[id] = true
+				var pts2: PackedVector2Array = paths[id][0]
+				var cum: PackedFloat32Array = paths[id][1]
+				for g in pts2.size() - 1:
+					var a := pts2[g]; var ab := pts2[g + 1] - a
+					var t := clampf((q - a).dot(ab) / maxf(1e-6, ab.length_squared()), 0.0, 1.0)
+					var d := q.distance_to(a + ab * t)
+					if d < bd:
+						bd = d; best = id; bs = cum[g] + ab.length() * t
+	return [] if best < 0 else [best, bs, bd]
+
+
+# a free place within the camera's circle from list (seats or stops), or -1
+func _place_near(list: Array, owners: PackedInt32Array) -> int:
+	if list.is_empty():
+		return -1
+	for attempt in 10:
+		var k := rng.randi() % list.size()
+		var q: Vector2 = list[k][3]
+		if q.distance_squared_to(centre) < radius * radius * 0.6 and (owners.is_empty() or owners[k] < 0):
+			return k
+	return -1
+
+
+func set_view(focus_xz: Vector3, cam_h: float) -> void:
+	# at walking height the pool gathers round the walker
+	radius = clampf(cam_h * 1.5 + 40.0, 45.0, 320.0)
+	centre = Vector2(focus_xz.x, -focus_xz.z)
+	# a jump (a fly-to, the first frame): deal the whole pool out round the new spot
+	if placed_at == Vector2.INF or centre.distance_to(placed_at) > radius * 0.8:
+		placed_at = centre
+		for i in n:
+			_spawn(i)
+	var on := cam_h < 420.0
+	if on != active:
+		active = on
+		visible = on
+	# how many are out: the busiest lots near the camera, and the market
+	var dem := _demand_near(centre)
+	live = mini(n, int(n * clampf(0.25 + 0.75 * dem, 0.2, 1.0) * clampf(busy, 0.5, 1.2)))
+	# at street level the circle is small: no more than about one walker to every 10 m2 of it
+	# (a busy Manhattan footway's density at its peak, spread over street and pavement alike),
+	# or the whole pool packs round the walker like a crowd leaving a stadium
+	live = mini(live, maxi(60, int(0.1 * radius * radius)))
+	live = live - live % 10
+
+
+func _demand_near(p: Vector2) -> float:
+	var l = cells.get(Vector2i(floori(p.x / CELL), floori(p.y / CELL)))
+	if l == null or l.is_empty():
+		return 0.4
+	var s := 0.0
+	for id in l:
+		s += float(paths[id][3])
+	return s / l.size()
+
+
+func _process(delta: float) -> void:
+	if n == 0 or not active:
+		return
+	var t0 := Time.get_ticks_usec()
+	_step(delta)
+	var lf := get_parent()
+	if lf and lf.prof:
+		lf.prof_us[1] += Time.get_ticks_usec() - t0
+
+
+func _step(delta: float) -> void:
+	delta = minf(delta, 0.1)
+	var r2 := radius * radius
+	var respawns := 0
+	live = live - live % 10
+	for b in cnt.size():
+		cnt[b] = [0, 0, 0]
+	# where everybody stood last frame (2 m cells): a walker steps round people too
+	pgrid = {}
+	for j in live:
+		var q := p_at[j]
+		var key := Vector2i(floori(q.x / 2.0), floori(q.y / 2.0))
+		if not pgrid.has(key):
+			pgrid[key] = []
+		pgrid[key].append(j)
+	for i in live:
+		var mode := p_mode[i]
+		var slot := i % 10
+		if mode == GROUP and slot != 0:
+			# stand round the group's first member, facing in
+			_place_member(i, i - slot, slot)
+			continue
+		if mode == SIT:
+			# on the bench: its seat and the way it faces; then up and off along the kerb (a
+			# bench in a park: away out of the picture)
+			var st: Array = seats[p_seat[i]]
+			p_t[i] -= delta
+			if p_t[i] <= 0.0:
+				seat_owner[p_seat[i]] = -1
+				p_seat[i] = -1
+				if st[0] < 0:
+					respawns += 1
+					_spawn(i)
+					continue
+				p_mode[i] = WALK
+				p_goal[i] = -1.0
+				_standing(i, false)
+			else:
+				p_at[i] = st[3]
+				_write(i, st[3], st[4])
+				continue
+			mode = WALK
+		if mode == XING:
+			var x0 := p_x0[i]; var x1 := p_x1[i]
+			var dd := x1 - x0
+			p_t[i] += p_v[i] * delta / maxf(0.5, dd.length())
+			if p_t[i] < 1.0:
+				var q := x0.lerp(x1, p_t[i])
+				p_at[i] = q
+				_write(i, q, dd.normalized())
+				continue
+			# over: on along the far kerb
+			var near := _nearest_path(x1)
+			if near.is_empty():
+				respawns += 1
+				_spawn(i)
+				continue
+			p_path[i] = near[0]
+			p_s[i] = near[1]
+			p_off[i] = rng.randf_range(0.9, 1.6)
+			p_mode[i] = WALK
+			var cm: PackedFloat32Array = paths[near[0]][1]
+			p_seg[i] = maxi(0, cm.bsearch(p_s[i]) - 1)
+			mode = WALK
+		var path: Array = paths[p_path[i]]
+		var pts: PackedVector2Array = path[0]
+		var cum: PackedFloat32Array = path[1]
+		var L := cum[cum.size() - 1]
+		var s := p_s[i]
+		var moving := false
+		match mode:
+			WALK:
+				s += p_dir[i] * p_v[i] * delta
+				moving = true
+				if p_goal[i] >= 0.0 and absf(s - p_goal[i]) < 0.35:
+					p_mode[i] = ENTER
+					s = p_goal[i]
+				elif p_goal[i] < 0.0 and slot >= 7 and rng.randf() < delta * 0.006:
+					# a walker stops for a moment (a message, a call), then goes on
+					_stand(i, rng.randf_range(5.0, 25.0))
+					_standing(i, true)
+			CROSS:
+				# waiting at the kerb for the walk sign (streets.gd's signals: the walk phase of the
+				# traffic going the way they cross is its first 20 s of green)
+				p_t[i] -= delta
+				if p_t[i] <= 0.0:
+					var g := p_seg[i]
+					var tt := (pts[g + 1] - pts[g]).normalized()
+					var nn := Vector2(-tt.y, tt.x) * float(path[2])
+					var here := pts[g] + tt * (s - cum[g]) + nn * p_off[i]
+					if _walk_on(-nn):
+						if _start_crossing(i, here, -nn, p_path[i]):
+							continue
+						p_mode[i] = WALK
+						_standing(i, false)
+					elif p_t[i] < -70.0:
+						p_mode[i] = WALK
+						_standing(i, false)
+			SHOP, GROUP, WAIT, STAND:
+				p_t[i] -= delta
+				if p_t[i] <= 0.0:
+					if mode == GROUP:
+						_spawn(i)
+						_spawn(i + 1)
+						_spawn(i + 2)
+						continue
+					p_mode[i] = WALK
+					p_goal[i] = -1.0
+					_standing(i, false)
+			ENTER:
+				p_off[i] += p_v[i] * delta
+				moving = true
+				if p_off[i] > p_depth[i] + 0.6:
+					respawns += 1
+					_spawn(i)
+					continue
+			LEAVE:
+				p_off[i] -= p_v[i] * delta
+				moving = true
+				if p_off[i] <= p_depth[i]:
+					p_mode[i] = WALK
+		if s > L or s < 0.0:
+			if path[4]:
+				s = fposmod(s, L)
+				p_seg[i] = maxi(0, cum.bsearch(s) - 1)
+			else:
+				p_dir[i] = -p_dir[i]
+				s = clampf(s, 0.0, L)
+		p_s[i] = s
+		var g := p_seg[i]
+		while g < pts.size() - 2 and s > cum[g + 1]:
+			g += 1
+		while g > 0 and s < cum[g]:
+			g -= 1
+		p_seg[i] = g
+		var a := pts[g]; var b := pts[g + 1]
+		var seg := maxf(0.001, cum[g + 1] - cum[g])
+		var t := (b - a) / seg
+		var nrm := Vector2(-t.y, t.x) * float(path[2])
+		var p := a + t * (s - cum[g]) + nrm * p_off[i]
+		if avoid and not obs.is_empty() and (p - Vector2(eye.x, -eye.z)).length_squared() < AVOID_M * AVOID_M:
+			# round what stands ahead: step aside, to whichever side of it is nearer, and back
+			var want := 0.0
+			if p_mode[i] == WALK:
+				var o := _obstacle_at(p + nrm * p_dodge[i] + t * p_dir[i] * 1.6, 0.35)
+				if o.is_empty():
+					o = _person_at(i, p + nrm * p_dodge[i] + t * p_dir[i] * 1.2)
+				if not o.is_empty():
+					var lat: float = (o[0] - p).dot(nrm)
+					var need: float = float(o[1]) + 0.4
+					want = lat - need if lat > 0.0 else lat + need
+					if p_off[i] + want < 0.4:
+						want = lat + need          # (no room on the kerb side: by the buildings)
+			p_dodge[i] = move_toward(p_dodge[i], want, delta * 1.3)
+			p = _clear_of(p + nrm * p_dodge[i], a + t * (s - cum[g]), nrm, i, i - i % 10 if p_mode[i] == GROUP else -1)
+		if (p - centre).length_squared() > r2 and respawns < 8:
+			respawns += 1
+			_spawn(i)
+			if slot == 0:
+				_spawn(i + 1); _spawn(i + 2)
+			continue
+		var d := t * p_dir[i]
+		match p_mode[i]:
+			ENTER: d = nrm
+			LEAVE: d = -nrm if p_off[i] > p_depth[i] + 0.8 else (t * p_dir[i] - nrm).normalized()
+			SHOP: d = nrm
+			STAND: d = -nrm if p_depth[i] < 0.5 else (t if p_depth[i] < 1.5 else -t)
+			CROSS: d = -nrm
+			WAIT: d = -nrm
+			GROUP: d = -t
+		p_at[i] = p
+		_write(i, p, d)
+	_flush()
+	var box := AABB(Vector3(centre.x - radius - 20.0, -2.0, -centre.y - radius - 20.0), Vector3(2.0 * radius + 40.0, 6.0, 2.0 * radius + 40.0))
+	for b in crowd.size():
+		for l in 3:
+			var mi: MultiMeshInstance3D = crowd[b][l]
+			mi.multimesh.buffer = bufs[b][l]
+			mi.multimesh.visible_instance_count = cnt[b][l]
+			mi.custom_aabb = box
+
+
+# a group member: on a little circle with the group's first member, facing its middle
+func _place_member(i: int, lead: int, slot: int) -> void:
+	var c: Vector2 = p_at[lead]
+	var path: Array = paths[p_path[lead]]
+	var pts: PackedVector2Array = path[0]
+	var g := p_seg[lead]
+	var t := (pts[g + 1] - pts[g]).normalized()
+	var nrm := Vector2(-t.y, t.x) * float(path[2])
+	var size := 3 if fmod(float(p_custom[lead].a), 1.0) < 0.5 else 2
+	if slot == 2 and size == 2:
+		# a pair this time: the third is not drawn
+		_write(i, c, Vector2.RIGHT, true)
+		return
+	# the first member stands at angle 0 on the circle; the others round it
+	var mid := c - t * 0.55
+	var ang := TAU * float(slot) / size
+	var pos := mid + (t * cos(ang) + nrm * sin(ang)) * 0.55
+	if avoid and not obs.is_empty() and (pos - Vector2(eye.x, -eye.z)).length_squared() < AVOID_M * AVOID_M:
+		# off the furniture and out of anyone else's way (not their own group's: it stands round)
+		pos = _clear_of(pos, Vector2.INF, nrm, i, lead)
+	p_at[i] = pos
+	_write(i, pos, (mid - pos).normalized())
+
+
+func _write(i: int, p: Vector2, d: Vector2, hidden := false) -> void:
+	if hidden:
+		return
+	pend.append([eye.distance_squared_to(Vector3(p.x, 1.0, -p.y)), i, p, d])
+
+
+# the frame's figures, nearest first: full detail for the nearest NEAR_MAX (and only they
+# cast shadows), the middle level for the next MID_MAX within LOD_M[1], the far mesh for the rest
+const NEAR_MAX := 40
+const MID_MAX := 120
+
+
+func _flush() -> void:
+	pend.sort_custom(func(a, b): return a[0] < b[0])
+	var n_near := 0; var n_mid := 0
+	for e in pend:
+		var i: int = e[1]
+		var p: Vector2 = e[2]
+		var d: Vector2 = e[3]
+		var dist := sqrt(float(e[0]))
+		var l := 2
+		if dist < LOD_M[0] and n_near < NEAR_MAX:
+			l = 0; n_near += 1
+		elif dist < LOD_M[1] and n_mid < MID_MAX:
+			l = 1; n_mid += 1
+		var c: Color = p_custom[i]
+		var seed := fmod(c.a, 1.0)
+		var b := p_bucket[i] if p_bucket[i] < crowd.size() else bucket_of(seed)
+		var buf: PackedFloat32Array = bufs[b][l]
+		var k: int = cnt[b][l] * 20
+		cnt[b][l] += 1
+		var basis := Basis(Vector3.UP, atan2(d.y, d.x) - PI * 0.5)
+		buf[k + 0] = basis.x.x; buf[k + 1] = basis.y.x; buf[k + 2] = basis.z.x; buf[k + 3] = p.x
+		buf[k + 4] = basis.x.y; buf[k + 5] = basis.y.y; buf[k + 6] = basis.z.y; buf[k + 7] = 0.15
+		buf[k + 8] = basis.x.z; buf[k + 9] = basis.y.z; buf[k + 10] = basis.z.z; buf[k + 11] = -p.y
+		buf[k + 12] = 1.0; buf[k + 13] = 1.0; buf[k + 14] = 1.0; buf[k + 15] = 1.0
+		buf[k + 16] = c.r; buf[k + 17] = c.g; buf[k + 18] = c.b; buf[k + 19] = c.a
+	pend.clear()
+
+
+# ------------------------------------------------------------------ the figures
+# assets/life/people.bin (blender/people_kit.py): meshes with their bones and weights, and
+# each build's clips as bone matrices. Six MultiMeshes: two builds x three levels of detail.
+func _load_crowd(path: String) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var stamp := FileAccess.get_modified_time(path)
+	var f := FileAccess.open(path, FileAccess.READ)
+	var magic := f.get_buffer(4).get_string_from_ascii()
+	if magic != "PPL2":
+		return false
+	var _nbones := f.get_32()
+	var nclips := f.get_32()
+	var starts := PackedInt32Array(); var lens := PackedInt32Array()
+	var row := 0
+	for c in nclips:
+		f.get_buffer(f.get_32())
+		var fr := f.get_32()
+		starts.append(row); lens.append(fr)
+		row += fr
+	# the clothes', hair's and shoes' textures, one layer each (life/people_tex/<name>.png)
+	var layers: Array = []
+	for i in f.get_32():
+		layers.append(f.get_buffer(f.get_32()).get_string_from_ascii())
+	var tex_array: Texture2DArray = null
+	var tstamp := stamp
+	for nm in layers:
+		tstamp += FileAccess.get_modified_time("res://life/people_tex/%s.png" % nm) % 100000
+	var tcp := "user://people_cache/%d_textures.res" % tstamp
+	if ResourceLoader.exists(tcp):
+		tex_array = load(tcp)
+	if tex_array == null:
+		var imgs: Array[Image] = []
+		for nm in layers:
+			var img: Image = null
+			var tp := "res://life/people_tex/%s.png" % nm
+			if ResourceLoader.exists(tp):
+				var tx: Texture2D = load(tp)
+				img = tx.get_image() if tx else null
+			if img == null:
+				img = Image.create(8, 8, false, Image.FORMAT_RGBA8)
+				img.fill(Color(0.5, 0.5, 0.5))
+			if img.is_compressed():
+				img.decompress()
+			img.convert(Image.FORMAT_RGBA8)
+			if img.get_width() != 1024:
+				img.resize(1024, 1024)
+			img.generate_mipmaps()
+			imgs.append(img)
+		tex_array = Texture2DArray.new()
+		if not imgs.is_empty():
+			tex_array.create_from_images(imgs)
+		DirAccess.make_dir_recursive_absolute("user://people_cache")
+		ResourceSaver.save(tex_array, tcp)
+	var meshes := {}
+	var anims := {}
+	var order: Array = []
+	var count := f.get_32()
+	for m in count:
+		var name := f.get_buffer(f.get_32()).get_string_from_ascii()
+		if name.begins_with("anim_"):
+			var rows := f.get_32(); var w := f.get_32()
+			var data := f.get_buffer(rows * w * 4)
+			var aimg := Image.create_from_data(w / 4, rows, false, Image.FORMAT_RGBAF, data)
+			anims[name.substr(5)] = ImageTexture.create_from_image(aimg)
+			continue
+		var nv := f.get_32(); var ni := f.get_32()
+		# a cache of the built mesh (Godot's own binary format loads ~20x faster than
+		# unpacking here), keyed to people.bin's date
+		var cp := "user://people_cache/%d_%s.res" % [stamp, name.replace("|", "_")]
+		if ResourceLoader.exists(cp):
+			f.seek(f.get_position() + nv * 22 * 4 + ni * 4)
+			meshes[name] = load(cp)
+			var key0 := name.substr(0, name.rfind("|"))
+			if not order.has(key0):
+				order.append(key0)
+			continue
+		var fl := f.get_buffer(nv * 22 * 4).to_float32_array()
+		var idx := f.get_buffer(ni * 4).to_int32_array()
+		var pos := PackedVector3Array(); var nrm := PackedVector3Array()
+		var uv := PackedVector2Array(); var uv2 := PackedVector2Array()
+		var c0 := PackedFloat32Array(); var c1 := PackedFloat32Array(); var c2 := PackedFloat32Array()
+		pos.resize(nv); nrm.resize(nv); uv.resize(nv); uv2.resize(nv); c0.resize(nv * 4); c1.resize(nv * 4); c2.resize(nv * 4)
+		for v in nv:
+			var o := v * 22
+			pos[v] = Vector3(fl[o], fl[o + 1], fl[o + 2])
+			nrm[v] = Vector3(fl[o + 3], fl[o + 4], fl[o + 5])
+			uv[v] = Vector2(fl[o + 6], fl[o + 7])
+			uv2[v] = Vector2(fl[o + 8], fl[o + 9])
+			for q in 4:
+				c0[v * 4 + q] = fl[o + 10 + q]
+				c1[v * 4 + q] = fl[o + 14 + q]
+				c2[v * 4 + q] = fl[o + 18 + q]
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = pos; arr[Mesh.ARRAY_NORMAL] = nrm
+		arr[Mesh.ARRAY_TEX_UV] = uv; arr[Mesh.ARRAY_TEX_UV2] = uv2
+		arr[Mesh.ARRAY_CUSTOM0] = c0; arr[Mesh.ARRAY_CUSTOM1] = c1; arr[Mesh.ARRAY_CUSTOM2] = c2
+		arr[Mesh.ARRAY_INDEX] = idx
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {},
+			(Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+			| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT))
+		meshes[name] = am
+		DirAccess.make_dir_recursive_absolute("user://people_cache")
+		ResourceSaver.save(am, cp)
+		var key := name.substr(0, name.rfind("|"))
+		if not order.has(key):
+			order.append(key)
+	# one bucket per build and outfit ("masc|male_elegantsuit01"), three levels of detail each
+	crowd = []; bufs = []; cnt = []
+	by_sex = [[], []]
+	bucket_name = []
+	var mats := {}
+	for key in order:
+		var kind: String = key.split("|")[0]
+		var sex := 1 if kind == "fem" else 0
+		if not mats.has(kind):
+			var m := ShaderMaterial.new()
+			m.shader = load("res://life_people.gdshader")
+			m.set_shader_parameter("anim", anims[kind])
+			m.set_shader_parameter("fem", sex == 1)
+			m.set_shader_parameter("clip_start", starts)
+			m.set_shader_parameter("clip_len", lens)
+			m.set_shader_parameter("cloth", tex_array)
+			# the build's six skins (people_kit.py SKINS): their first layer
+			var sb := 0
+			for li in layers.size():
+				if str(layers[li]).begins_with("skin_" + kind + "_"):
+					sb = li
+					break
+			m.set_shader_parameter("skin_base", sb)
+			mats[kind] = m
+		var row_mi := []; var row_buf := []
+		for l in 3:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = true
+			mm.use_colors = true          # see traffic.gd: the GL renderer wants both
+			mm.mesh = meshes["%s|%d" % [key, 2 - l]]
+			mm.instance_count = MAX_PEOPLE
+			mm.visible_instance_count = 0
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.material_override = mats[kind]
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+			row_mi.append(mi)
+			var bb := PackedFloat32Array(); bb.resize(MAX_PEOPLE * 20)
+			row_buf.append(bb)
+		by_sex[sex].append(crowd.size())
+		bucket_name.append(key)
+		crowd.append(row_mi); bufs.append(row_buf); cnt.append([0, 0, 0])
+	return not crowd.is_empty()
+
+
+# an outfit for someone near lots of this use: business blocks dress in suits and office
+# wear, job sites in work clothes, everywhere else mostly casual. Weights per outfit name.
+const DRESS := {
+	"office": {"elegant": 0.55, "work": 0.03, "casual": 0.42},
+	"other": {"elegant": 0.18, "work": 0.07, "casual": 0.75},
+}
+
+
+func _pick_bucket(seed: float, i: int) -> int:
+	var sex := 1 if fmod(seed * 13.0, 1.0) < 0.5 else 0
+	var l: Array = by_sex[sex] if not by_sex[sex].is_empty() else by_sex[1 - sex]
+	if l.is_empty():
+		return 0
+	var office := false
+	if p_path.size() > i and p_path[i] < paths.size():
+		office = bool(paths[p_path[i]][7])
+	var w: Dictionary = DRESS["office" if office else "other"]
+	var tot := 0.0
+	var ws := []
+	for b in l:
+		var nm: String = bucket_name[b]
+		var kind := "elegant" if nm.contains("elegant") else ("work" if nm.contains("work") else "casual")
+		var n_kind := 0
+		for b2 in l:
+			var nm2: String = bucket_name[b2]
+			if ("elegant" if nm2.contains("elegant") else ("work" if nm2.contains("work") else "casual")) == kind:
+				n_kind += 1
+		var x: float = float(w[kind]) / n_kind
+		ws.append(x); tot += x
+	var r := fmod(seed * 37.0, 1.0) * tot
+	for k in l.size():
+		r -= ws[k]
+		if r <= 0.0:
+			return l[k]
+	return l[l.size() - 1]
+
+
+# which bucket a person is drawn from: their build, then one of its outfits (by their seed)
+func bucket_of(seed: float) -> int:
+	var sex := 1 if fmod(seed * 13.0, 1.0) < 0.5 else 0
+	var l: Array = by_sex[sex] if not by_sex[sex].is_empty() else by_sex[1 - sex]
+	return l[int(fmod(seed * 29.0, 1.0) * l.size()) % l.size()]
+
+
+# for the people check (life.gd, LIFE_PCHECK): [standing inside street furniture, walker pairs
+# closer than 0.4 m, people counted]; not those on a bench, nor a group's members round their lead
+func check() -> Array:
+	var inside := 0
+	var close := 0
+	var cnt_n := 0
+	for i in live:
+		if p_mode[i] == SIT:
+			continue
+		if (p_at[i] - Vector2(eye.x, -eye.z)).length() > AVOID_M:
+			continue
+		cnt_n += 1
+		if not _obstacle_at(p_at[i], 0.15).is_empty():
+			inside += 1
+		var q := p_at[i]
+		var key := Vector2i(floori(q.x / 2.0), floori(q.y / 2.0))
+		for dx in [-1, 0, 1]:
+			for dy in [-1, 0, 1]:
+				for j in pgrid.get(key + Vector2i(dx, dy), []):
+					if j > i and p_mode[j] != SIT and not (p_mode[i] == GROUP and p_mode[j] == GROUP and j - j % 10 == i - i % 10) and p_at[j].distance_to(q) < 0.4:
+						close += 1
+	return [inside, close, cnt_n]
+
+
+# what the people within AVOID_M of the eye are doing (the check's summary)
+func stats() -> Dictionary:
+	var out := {"walk toward": 0, "walk away": 0, "walk across": 0}
+	var names := ["walk", "shop", "group", "cross", "enter", "leave", "sit", "wait", "xing", "stand"]
+	var e2 := Vector2(eye.x, -eye.z)
+	for i in live:
+		var q := p_at[i]
+		if q.distance_to(e2) > AVOID_M:
+			continue
+		if p_mode[i] == WALK:
+			var path: Array = paths[p_path[i]]
+			var pts: PackedVector2Array = path[0]
+			var g := p_seg[i]
+			var d := (pts[g + 1] - pts[g]).normalized() * p_dir[i]
+			var c := d.dot((e2 - q).normalized())
+			var k := "walk toward" if c > 0.5 else ("walk away" if c < -0.5 else "walk across")
+			out[k] += 1
+		else:
+			var k2: String = names[p_mode[i]]
+			out[k2] = out.get(k2, 0) + 1
+	return out

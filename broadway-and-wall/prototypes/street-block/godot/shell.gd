@@ -28,6 +28,7 @@ var vacancy_items: Array = []
 var sign_items: Array = []
 var market: Dictionary = {}      # lifeItems.ts marketItem: how busy the streets are
 var owned_list: Array = []
+var owned_status: Dictionary = {}   # --- buildings: bbl -> {listed, distress} (the parapet's state)
 var placed := false
 var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): the site gold, neighbours teal, hover white
 # The web view forwards clicks but its mouse-move events carry no movement, so a
@@ -131,6 +132,7 @@ func _on_ipc(msg: String) -> void:
 				_build_overlay()
 		"owned":
 			owned_list = m.get("bbls", [])
+			owned_status = m.get("status", {})   # --- buildings: {bbl: {listed, distress}}
 			_build_owned(owned_list)
 		"city":
 			_apply_city(m["city"])
@@ -153,6 +155,7 @@ func _on_ipc(msg: String) -> void:
 			if world:
 				world.set_dyn(dyn_items)
 				_rebuild_pick()
+				_build_owned(owned_list)   # --- buildings: the gold follows a delivered or cleared building
 			if life: life.set_dyn(dyn_items)
 
 
@@ -264,17 +267,23 @@ func _select_site(site: Array) -> void:
 # --- end buildings
 
 
+# --- buildings: your buildings gilded (lot_marks.gd set_owned), each deed's state on its parapet.
+# owned_list: the gilt deeds (folded children with their parent); owned_status: bbl -> {listed, distress}
 func _build_owned(bbls: Array) -> void:
-	if bbls.is_empty():
-		owned_mi.mesh = null
-		return
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	owned_mi.mesh = null   # the old cyan volume: the gold mark replaces it
+	var building := {}
+	for it in dyn_items:
+		building[str(it["bbl"])] = not bool(it.get("cons", false)) and float(it.get("h", 0.0)) > 0.0
+	var entries := []
 	for b in bbls:
-		for j in by_bbl.get(str(b), []):
-			_prism_arrays(st, j, 0.4, Color(0.2, 0.75, 0.95))
-	owned_mi.mesh = st.commit()
-	owned_mi.material_override = _flat_material(0.3)
+		var vols := []
+		if building.get(str(b), true):
+			for j in by_bbl.get(str(b), []):
+				vols.append([B[j]["ring"], float(B[j]["b"]["height"])])
+		var st: Dictionary = owned_status.get(str(b), {})
+		entries.append({"bbl": str(b), "vols": vols, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0))})
+	marks.set_owned(entries)
+# --- end buildings
 
 
 # --ipc-test: click and double-click the tallest building, as a player would (for headless checks)

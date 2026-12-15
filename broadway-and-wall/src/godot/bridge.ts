@@ -1,7 +1,7 @@
 // PROTOTYPE (branch claude/street-block-prototype only): the game's panels as a
 // transparent web layer over the Godot city. Godot's WebView (godot_wry) injects
 // `window.ipc`; with it present the game skips its own map and talks to Godot:
-//   page → Godot  window.ipc.postMessage(JSON)  {t:"ui",over} {t:"sel",bbl,site,nbrs} {t:"lens",lens} {t:"owned",bbls} {t:"ready"}
+//   page → Godot  window.ipc.postMessage(JSON)  {t:"ui",over} {t:"sel",bbl,site,nbrs} {t:"lens",lens} {t:"owned",bbls,status} {t:"ready"}
 //                 {t:"sky",month,weather,precipitation,overcast,snow} (the month's weather, cityVisualState)
 //   Godot → page  document "message" CustomEvent, detail = JSON  {t:"click"|"dbl"|"hover", bbl}
 import { useStore } from "@/state/store";
@@ -11,6 +11,7 @@ import { lifeSync } from "./lifeItems";
 import { landmarks } from "./landmarks";
 import { cityVisualState } from "@/map/cityVisuals";
 import { selMessage } from "./selMessage";
+import { ownedMessage } from "./ownedMessage";
 import type { BuildingVolume } from "@/map/volume";
 
 type Ipc = { postMessage: (s: string) => void };
@@ -123,13 +124,14 @@ export function startGodotBridge() {
       send({ t: "city", city });
       console.log(`godot: city sent in ${Math.round(performance.now() - t0)} ms`);
     }
-    if (s.game && (!p || s.game !== p.game)) {
+    if (s.game && (!p || s.game !== p.game || s.ownedMark !== p.ownedMark)) {
       const items = dynItems(s.game);
       const dk = JSON.stringify(items);
       if (dk !== dynKey) { dynKey = dk; send({ t: "dyn", items }); }
-      const owned = Object.keys(s.game.holdings ?? {});
-      const k = owned.join(",");
-      if (k !== ownedKey) { ownedKey = k; send({ t: "owned", bbls: owned }); }
+      // your buildings, gilded (the map bar's Mine), each deed's state on its parapet
+      const om = ownedMessage(s.game, s.ownedMark);
+      const k = JSON.stringify(om);
+      if (k !== ownedKey) { ownedKey = k; send(om); }
       // the light: this month's weather and snow, as the map's own sky reads it
       const v = cityVisualState(s.game);
       const sky = { t: "sky", month: ((Math.floor(s.game.month) % 12) + 12) % 12 + 1, weather: v.weather, precipitation: v.precipitation, overcast: v.overcast, snow: v.snowCover };

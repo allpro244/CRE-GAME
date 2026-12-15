@@ -1,4 +1,4 @@
-# Broadway & Wall — the street kit: low-poly street furniture and parked cars for the
+# Broadway & Wall — the street kit: low-poly street furniture, harbour and trees for the
 # Godot city (godot/streets.gd places them from the game's data as MultiMeshes).
 #
 #   blender -b --python blender/street_kit.py      # writes assets/props/street_kit/<part>.glb
@@ -119,75 +119,7 @@ class Part:
         print("KIT", name, len(me.polygons), "faces")
 
 
-# ------------------------------------------------------------------ cars
-
-def car(name, L, W, H, hood, trunk, cab_lo, roof_in, wheel_r=0.33):
-    reset()
-    paint = mat("paint", (0.8, 0.8, 0.8), 0.35, 0.3)
-    glass = mat("glass", (0.05, 0.07, 0.09), 0.08, 0.2)
-    tyre = mat("tyre", (0.03, 0.03, 0.03), 0.9)
-    trim = mat("trim", (0.08, 0.08, 0.08), 0.6)
-    head = mat("lamp", (0.9, 0.9, 0.85), 0.2, emit=(0.0, 0.0, 0.0))
-    tail = mat("taillamp", (0.6, 0.03, 0.02), 0.3)
-    p = Part()
-    y0, y1 = -L / 2, L / 2
-    # the lower body: side profile in (y, z), extruded across the width, cut into slices
-    # so the wheel arches open over the wheels (the tyres show, as on a real car)
-    top = [(y0, cab_lo - 0.1), (y0 + 0.2, cab_lo), (y1 - 0.25, cab_lo), (y1, cab_lo - 0.08)]
-
-    def top_at(y):
-        for (ya, za), (yb, zb) in zip(top, top[1:]):
-            if ya <= y <= yb:
-                return za + (zb - za) * (y - ya) / (yb - ya)
-        return top[-1][1]
-
-    wf, wr = y1 - 0.85, y0 + 0.85
-    arch = wheel_r + 0.06
-    cuts = [y0, wr - arch, wr + arch, wf - arch, wf + arch, y1]
-    for i in range(5):
-        ya, yb = cuts[i], cuts[i + 1]
-        bot = 2 * wheel_r + 0.02 if i in (1, 3) else 0.26
-        prof = [(ya, bot), (yb, bot)]
-        prof += [(yb, top_at(yb))] + [(y, z) for (y, z) in reversed(top) if ya < y < yb] + [(ya, top_at(ya))]
-        p.prism(paint, prof, -W / 2, W / 2)
-    # a dark sill and wheel-arch liners
-    p.box(trim, (0, (wr + wf) / 2, 0.3), (W + 0.02, wf - wr - 2 * arch - 0.05, 0.1))
-    for y in (wr, wf):
-        p.box(trim, (0, y, 2 * wheel_r + 0.01), (W - 0.04, 2 * arch, 0.03))
-    # door seams and handles, mirrors
-    for x in (-W / 2 - 0.006, W / 2 + 0.006):
-        p.box(trim, (x, (wr + wf) / 2 + 0.1, (cab_lo + 0.36) / 2 + 0.1), (0.01, 0.025, cab_lo - 0.45))
-        p.box(trim, (x, (wr + wf) / 2 + 0.45, cab_lo - 0.14), (0.015, 0.16, 0.03))
-        p.box(paint, (x * 1.06, y1 - hood - 0.15, cab_lo + 0.12), (0.1, 0.16, 0.11))
-    # the cabin (glass): narrower, from the end of the hood to the start of the trunk
-    a, b = y1 - hood, y0 + trunk
-    cab = [(b, cab_lo), (a, cab_lo), (a - roof_in[0], H - 0.03), (b + roof_in[1], H - 0.03)]
-    p.prism(glass, cab, -W / 2 + 0.1, W / 2 - 0.1)
-    # the roof panel over the glass
-    roof = [(b + roof_in[1] + 0.05, H - 0.05), (a - roof_in[0] - 0.05, H - 0.05), (a - roof_in[0] - 0.12, H), (b + roof_in[1] + 0.1, H)]
-    p.prism(paint, roof, -W / 2 + 0.14, W / 2 - 0.14)
-    # wheels, bumpers, lamps
-    rim = mat("rim", (0.55, 0.56, 0.58), 0.3, 0.8)
-    for x in (-W / 2 + 0.13, W / 2 - 0.13):
-        for y in (wr, wf):
-            p.cyl(tyre, (x, y, wheel_r), wheel_r, 0.23, 14, "X")
-            p.cyl(rim, (x * 1.0 + (0.12 if x > 0 else -0.12), y, wheel_r), wheel_r * 0.6, 0.01, 10, "X")
-    # number plates
-    plate = mat("plate", (0.85, 0.85, 0.8), 0.4)
-    p.box(plate, (0, y1 + 0.075, 0.42), (0.52, 0.01, 0.12))
-    p.box(plate, (0, y0 - 0.075, 0.5), (0.52, 0.01, 0.12))
-    p.box(trim, (0, y1 + 0.03, 0.4), (W - 0.06, 0.08, 0.18))
-    p.box(trim, (0, y0 - 0.03, 0.4), (W - 0.06, 0.08, 0.18))
-    for x in (-W / 2 + 0.25, W / 2 - 0.25):
-        p.box(head, (x, y1 + 0.005, cab_lo - 0.22), (0.32, 0.04, 0.12))
-        p.box(tail, (x, y0 - 0.005, cab_lo - 0.2), (0.3, 0.04, 0.14))
-    p.save(name)
-
-
-car("car_sedan", 4.7, 1.82, 1.45, 1.3, 1.0, 0.95, (0.5, 0.4))
-car("car_hatch", 4.1, 1.75, 1.5, 1.1, 0.35, 0.95, (0.45, 0.12))
-car("car_suv", 4.85, 1.95, 1.8, 1.2, 0.25, 1.1, (0.4, 0.1), 0.38)
-car("car_van", 5.3, 2.0, 2.25, 0.85, 0.08, 1.15, (0.25, 0.02), 0.36)
+# Cars: parked cars use the life step's car kit (blender/life_kit.py), one kit for moving and parked.
 
 # ------------------------------------------------------------------ furniture
 
@@ -378,24 +310,59 @@ def pile():
 
 
 def boat():
-    """a small motor launch, bow toward +y; the hull's 'paint' takes the instance colour"""
+    """a small motor launch, bow toward +y: a hull that narrows to the bow and flares above
+    the waterline, a rubbing strake, a deck, a cabin with a raked windscreen, seats in the
+    cockpit, an outboard on the transom; the hull's 'paint' takes the instance colour"""
     reset()
     paint = mat("paint", (0.8, 0.8, 0.8), 0.35, 0.1)
-    deck = mat("boatdeck", (0.75, 0.7, 0.6), 0.7)
-    white = mat("cabin", (0.92, 0.92, 0.9), 0.4)
-    glass = mat("glass", (0.05, 0.07, 0.09), 0.08, 0.2)
-    anti = mat("antifoul", (0.35, 0.08, 0.06), 0.8)
+    deck = mat("boatdeck", (0.55, 0.45, 0.32), 0.7)
+    white = mat("cabin", (0.85, 0.85, 0.83), 0.4)
+    glass = mat("glass", (0.02, 0.03, 0.04), 0.08, 0.2)
+    anti = mat("antifoul", (0.2, 0.03, 0.02), 0.8)
+    trim = mat("strake", (0.05, 0.05, 0.05), 0.6)
+    motor = mat("outboard", (0.04, 0.04, 0.045), 0.4, 0.3)
     p = Part()
-    L, W = 8.0, 2.6
-    # the hull in plan: a pointed bow, narrower below the waterline (antifouling red)
-    def plan(k):
-        return [(-W / 2 * k, -L / 2), (W / 2 * k, -L / 2), (W / 2 * k, L / 2 - 2.4), (0.0, L / 2), (-W / 2 * k, L / 2 - 2.4)]
-    p.slab(anti, plan(0.85), -0.35, 0.0)
-    p.slab(paint, plan(1.0), 0.0, 0.75)
-    p.box(deck, (0, -0.4, 0.76), (W - 0.2, L - 2.8, 0.02))
-    p.box(white, (0, -0.6, 1.3), (W - 0.7, 2.6, 1.1))
-    p.box(glass, (0, 0.71, 1.45), (W - 0.75, 0.02, 0.5))
+    L, W = 8.0, 2.7
+
+    def plan(k, bow):
+        # stern square, sides straight to 55% then curving in to a fine bow
+        pts = [(-W / 2 * k, -L / 2), (W / 2 * k, -L / 2)]
+        for t in (0.1, 0.35, 0.6, 0.8, 0.93):
+            y = -L / 2 + L * (0.45 + 0.55 * t)
+            w = W / 2 * k * math.cos(t * math.pi / 2) ** 0.7
+            pts.append((w, y))
+        pts.append((0.0, L / 2 * bow))
+        for t in (0.93, 0.8, 0.6, 0.35, 0.1):
+            y = -L / 2 + L * (0.45 + 0.55 * t)
+            w = W / 2 * k * math.cos(t * math.pi / 2) ** 0.7
+            pts.append((-w, y))
+        return pts
+    p.slab(anti, plan(0.82, 0.92), -0.4, 0.0)
+    p.slab(paint, plan(0.94, 0.97), 0.0, 0.4)
+    p.slab(paint, plan(1.0, 1.0), 0.4, 0.8)
+    p.slab(trim, plan(1.02, 1.01), 0.62, 0.7)
+    p.slab(deck, plan(0.9, 0.93), 0.8, 0.82)
+    # cabin forward of midships, a raked screen, a cockpit with seats behind
+    p.slab(white, [(-0.95, -0.4), (0.95, -0.4), (0.8, 1.6), (-0.8, 1.6)], 0.82, 1.6)
+    p.box(glass, (0, -0.42, 1.25), (1.7, 0.03, 0.5))
+    p.box(glass, (0.96, 0.6, 1.3), (0.02, 1.4, 0.35))
+    p.box(glass, (-0.96, 0.6, 1.3), (0.02, 1.4, 0.35))
+    p.box(white, (0, 0.55, 1.62), (1.75, 2.1, 0.06))
+    for x in (-0.6, 0.6):
+        p.box(white, (x, -1.6, 1.05), (0.6, 0.55, 0.45))
+    p.box(motor, (0, -L / 2 - 0.2, 0.75), (0.4, 0.45, 0.7))
+    p.box(motor, (0, -L / 2 - 0.25, 0.15), (0.12, 0.18, 0.7))
     p.save("boat")
+
+
+def cleat():
+    """a mooring cleat on a pier's edge"""
+    reset()
+    iron = mat("cleat", (0.05, 0.05, 0.05), 0.5, 0.7)
+    p = Part()
+    p.box(iron, (0, 0, 0.05), (0.12, 0.12, 0.1))
+    p.box(iron, (0, 0, 0.12), (0.4, 0.08, 0.05))
+    p.save("cleat")
 
 
 def ferry():
@@ -504,34 +471,61 @@ def bikerack():
     p.save("bikerack")
 
 
-def street_tree():
-    """A street tree at game weight (about 250 triangles): a tapered trunk and leader, and
-    110 leaf cards over the crown and inside it. The cards carry the
-    material 'leaves', which Godot swaps for godot/foliage.gdshader (leaf clumps drawn in
-    the shader, alpha-scissored; the instance colour tints each planting)."""
+def _limb(p, m, a, b, r0, r1, seg=6):
+    """a tapered branch from point a to point b"""
+    from mathutils import Vector
+    a = Vector(a); b = Vector(b)
+    d = b - a
+    res = bmesh.ops.create_cone(p.bm, cap_ends=False, segments=seg, radius1=r0, radius2=r1, depth=d.length)
+    vs = res["verts"]
+    q = Vector((0, 0, 1)).rotation_difference(d.normalized())
+    bmesh.ops.rotate(p.bm, verts=vs, cent=(0, 0, 0), matrix=q.to_matrix())
+    bmesh.ops.translate(p.bm, vec=(a + b) / 2, verts=vs)
+    k = p.mi(m)
+    for f in {f for v in vs for f in v.link_faces}:
+        f.material_index = k
+
+
+def tree(name, seed, trunk_h, trunk_r, crown_c, crown_r, cards, card_size, limbs, bark_name, leaves_name):
+    """A street tree at game weight (a few hundred triangles): a root flare, a tapered trunk,
+    limbs forking up into the crown with a few twigs off them, and leaf cards over the crown
+    and inside it. Materials by name, swapped in Godot: the bark for a bark texture, the
+    leaves for godot/foliage.gdshader (leaf clumps drawn in the shader, alpha-scissored, the
+    instance colour tints each planting)."""
     import random
-    from mathutils import Vector, Matrix
+    from mathutils import Vector
     reset()
-    random.seed(7)
-    bark = mat("bark", (0.07, 0.055, 0.04), 0.9)
-    leaves = mat("leaves", (0.25, 0.4, 0.15), 0.8)
+    random.seed(seed)
+    bark = mat(bark_name, (0.07, 0.055, 0.04), 0.9)
+    leaves = mat(leaves_name, (0.25, 0.4, 0.15), 0.8)
     p = Part()
-    p.cyl(bark, (0, 0, 1.4), 0.16, 2.8, 8, r2=0.11)
-    p.cyl(bark, (0, 0, 3.4), 0.11, 1.6, 6, r2=0.05)
-    C = Vector((0, 0, 5.0)); R = Vector((2.5, 2.5, 2.4))
+    # root flare, then the trunk tapering to the fork
+    p.cyl(bark, (0, 0, 0.18), trunk_r * 1.9, 0.36, 10, r2=trunk_r * 1.05)
+    _limb(p, bark, (0, 0, 0.3), (0, 0, trunk_h), trunk_r, trunk_r * 0.72, 10)
+    C = Vector(crown_c); R = Vector(crown_r)
+    top = Vector((0, 0, trunk_h))
+    for k in range(limbs):
+        a = k * math.tau / limbs + random.uniform(-0.3, 0.3)
+        out = Vector((math.cos(a), math.sin(a), 0))
+        end = C + Vector((out.x * R.x * 0.6, out.y * R.y * 0.6, random.uniform(-0.1, 0.45) * R.z))
+        mid = top + (end - top) * 0.45 + Vector((0, 0, 0.2))
+        _limb(p, bark, top - Vector((0, 0, 0.15)), mid, trunk_r * 0.6, trunk_r * 0.42, 6)
+        _limb(p, bark, mid, end, trunk_r * 0.42, trunk_r * 0.15, 5)
+        # a twig off each limb
+        tw = mid + (end - mid) * 0.5
+        side = Vector((-out.y, out.x, 0.4)) * random.choice([-1, 1])
+        _limb(p, bark, tw, tw + side.normalized() * R.x * 0.45, trunk_r * 0.2, trunk_r * 0.06, 4)
     bmesh.ops.recalc_face_normals(p.bm, faces=p.bm.faces)
-    # leaf cards: points on the crown ellipsoid, each card facing roughly outward
     uv_layer = p.bm.loops.layers.uv.verify()
     kl = p.mi(leaves)
-    for i in range(110):
-        z = random.uniform(-0.75, 1.0)
+    for i in range(cards):
+        z = random.uniform(-0.7, 1.0)
         a = random.uniform(0, math.tau)
         r = math.sqrt(max(0.0, 1 - z * z))
         n = Vector((math.cos(a) * r, math.sin(a) * r, z)).normalized()
-        c = C + Vector((n.x * R.x, n.y * R.y, n.z * R.z)) * (random.uniform(0.75, 1.0) if i < 80 else random.uniform(0.3, 0.7))
-        size = random.uniform(1.5, 2.2)
-        up = Vector((0, 0, 1))
-        tx = up.cross(n)
+        c = C + Vector((n.x * R.x, n.y * R.y, n.z * R.z)) * (random.uniform(0.75, 1.0) if i < cards * 0.72 else random.uniform(0.3, 0.7))
+        size = card_size * random.uniform(0.8, 1.15)
+        tx = Vector((0, 0, 1)).cross(n)
         if tx.length < 0.1:
             tx = Vector((1, 0, 0))
         tx.normalize()
@@ -539,14 +533,21 @@ def street_tree():
         rot = random.uniform(0, math.tau)
         tx, ty = tx * math.cos(rot) + ty * math.sin(rot), ty * math.cos(rot) - tx * math.sin(rot)
         h = size / 2
-        corners = [c - tx * h - ty * h, c + tx * h - ty * h, c + tx * h + ty * h, c - tx * h + ty * h]
-        vv = [p.bm.verts.new(q) for q in corners]
+        vv = [p.bm.verts.new(q) for q in (c - tx * h - ty * h, c + tx * h - ty * h, c + tx * h + ty * h, c - tx * h + ty * h)]
         f = p.bm.faces.new(vv)
         f.material_index = kl
         for loop, uv in zip(f.loops, [(0, 0), (1, 0), (1, 1), (0, 1)]):
             loop[uv_layer].uv = uv
-    p.save("street_tree", recalc=False)
+    p.save(name, recalc=False)
 
 
-bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_tree()
+def street_trees():
+    # London plane: the city's street tree, a broad round crown on a clean mottled trunk
+    tree("tree_plane", 7, 2.9, 0.17, (0, 0, 5.6), (2.8, 2.8, 2.6), 120, 1.9, 4, "bark_plane", "leaves_plane")
+    # honey locust: an airy, spreading vase of small leaves, dark furrowed bark
+    tree("tree_locust", 11, 2.6, 0.14, (0, 0, 5.2), (3.1, 3.1, 2.0), 95, 1.7, 5, "bark_brown", "leaves_locust")
+    # callery pear: a narrow upright oval, dense
+    tree("tree_pear", 13, 1.9, 0.12, (0, 0, 4.4), (1.7, 1.7, 2.8), 100, 1.5, 3, "bark_brown", "leaves_pear")
+
+bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
 print("KIT done ->", OUT)

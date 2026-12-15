@@ -4,7 +4,10 @@
 shader_type spatial;
 render_mode cull_back;
 
+#include "res://life_vehicle.gdshaderinc"
 varying vec4 vc;
+varying vec3 mp;
+varying vec3 mn;
 varying vec4 ic;
 
 // a cyclist's legs (blender/life_kit.py bike: UV part 1, side UV.x; glTF keeps V as 1 - v)
@@ -23,31 +26,19 @@ vec3 pedal(vec3 v, vec2 uv, float t) {
 void vertex() {
 	vc = COLOR;
 	VERTEX = pedal(VERTEX, UV, TIME);
+	mp = VERTEX;
+	mn = NORMAL;
 	ic = INSTANCE_CUSTOM;
 }
 
 void fragment() {
-	float k = vc.a;
-	vec3 base = vc.rgb;
-	float rough = 0.8;
-	float metal = 0.0;
-	vec3 em = vec3(0.0);
-	if (k > 0.875) {
-		base = ic.rgb;
-		rough = 0.28;
-		metal = 0.35;
-	} else if (k > 0.625) {
-		base = vec3(0.02, 0.03, 0.04);
-		rough = 0.04;
-		metal = 0.6;
-	} else if (k > 0.375) {
-		rough = 0.15;
-		em = vc.rgb * 0.15;
-	} else if (k > 0.125) {
-		em = vec3(1.0, 0.04, 0.02) * (ic.a * 2.0);
-	}
+	float rough; float metal; vec3 em; float coat; vec3 nudge;
+	vec3 base = vehicle(vc, ic.rgb, ic.a, mp, mn, ic.r * 7.0 + ic.g, rough, metal, em, coat, nudge);
 	ALBEDO = base;
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	EMISSION = em;
+	CLEARCOAT = coat;
+	CLEARCOAT_ROUGHNESS = 0.05;
+	NORMAL = normalize(NORMAL + nudge);
 }

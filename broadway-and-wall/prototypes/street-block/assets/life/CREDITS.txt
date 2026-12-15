@@ -1,0 +1,11 @@
+Life assets (step 5 of GODOT_CITY_PLAN.md)
+
+people.bin (blender/people_kit.py): the pedestrians' bodies are the MakeHuman base mesh
+(hm08, makehuman/data/3dobjs/base.obj) shaped by its macro targets
+(makehuman/data/targets/macrodetails/{caucasian,african,asian}-{female,male}-young.target),
+from https://github.com/makehumancommunity/makehuman. Each file states it "was explicitly
+released as CC0 in september 2020" (copyright holders then: Data Collection AB and the
+MakeHuman contributors). Fetched by tools/fetch-people.sh. Skeleton, weights, clips, hair,
+clothing regions and accessories are made by people_kit.py.
+
+Vehicles, cranes (blender/life_kit.py): made by the script, no outside assets.

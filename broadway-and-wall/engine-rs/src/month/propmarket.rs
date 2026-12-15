@@ -153,7 +153,7 @@ fn grid_q(ix: &ApprIndex, beta: &[f64], s2: f64, q0: f64) -> f64 {
 }
 
 /// landS2 (propmarket.ts): a land print's scatter, read off the tape's own window when it has the evidence.
-fn land_s2(s: &GameState, ix: &ApprIndex, beta: &[f64]) -> f64 {
+pub(super) fn land_s2(s: &GameState, ix: &ApprIndex, beta: &[f64]) -> f64 {
     let pooled = grid_s2(ix, beta);
     let month = s.month.0;
     let tape: Vec<&GameStateLandTapeItem> = s.landTape.as_ref().map_or(Vec::new(), |t| t.iter().filter(|p| p.m.0 > month - TAPE_MONTHS).collect());

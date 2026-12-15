@@ -1529,6 +1529,12 @@ const ALL = {
   // rivals.ts windDown for each living firm whose clock runs  // rivals.ts windDown for each living firm whose clock runs (a closed-end vehicle, or one called home or selling for its
   // heirs), each first given a package on the market (empty) so the one-package route declines, as it does for a firm
   // with one up
+  // offmarket.ts deskCalls (the month's calls off the tape), then actions.ts ownerAnswersCall on each, on the "calls" stream
+  deskCallsAll: (s) => E.deskCalls(s, parcels, adjacency).map((c) => {
+    const a = E.ownerAnswersCall(s, parcels, adjacency, c.rec, c.held, c.r, "calls");
+    if (process.env.RS_COVER) { const k = `deskCallsAll: ${a.refused ? "no floor" : a.quotes ? "quotes" : "no number"}`; cover[k] = (cover[k] ?? 0) + 1; }
+    return [c.r.id, c.rec.bbl, c.held.id, c.max, c.keep ?? 0, a.refused ? null : [a.reserve, a.quotes, a.ask ?? null, a.value, a.unadvised]];
+  }),
   windDownAll: (s) => {
     for (const r of s.rivals ?? []) {
       if (r.failedM !== undefined) continue;

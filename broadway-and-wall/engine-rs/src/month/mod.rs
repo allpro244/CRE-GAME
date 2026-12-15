@@ -127,6 +127,7 @@ pub mod supply;
 pub mod tables;
 pub mod takeprivate;
 pub mod talks;
+pub mod deskcalls;
 pub mod sellerread;
 pub mod tenant;
 pub mod why_econ;
@@ -1919,6 +1920,17 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 if s.rivals[i].failedM.is_some() { continue; }
                 if i % 2 == 0 { let town = maturities::Town::new(s, p); transfer::size_dev_team_with(s, i, Some(&town)); } else { transfer::size_dev_team(s, i); }
             }
+        }),
+        "deskCallsAll" => return lots::with_parcels(|p| {
+            let calls = deskcalls::desk_calls(s, p);
+            let nn = |v: f64| crate::state::JsNum(v);
+            let mut out: Vec<serde_json::Value> = Vec::new();
+            for c in calls {
+                let a = deskcalls::owner_answers_call(s, p, &c.rec, Some(&c.held), c.r, "calls");
+                out.push(serde_json::json!([s.rivals[c.r].id, c.rec.bbl, c.held.id, nn(c.max), nn(c.keep),
+                    a.map(|a| serde_json::json!([nn(a.reserve), a.quotes, a.ask.map(nn), nn(a.value), nn(a.unadvised)]))]));
+            }
+            ret(&out)
         }),
         "windDownAll" => return lots::with_parcels(|p| {
             let mut out: Vec<Vec<String>> = Vec::new();

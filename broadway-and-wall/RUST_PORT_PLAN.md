@@ -2253,6 +2253,15 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     (`{ ...(s.merged ?? {}) }`).
   - recordDryPowder was already ported (monthclose.rs).
 
+- **The desks call owners off the tape** (offmarket.ts `deskCalls`, `publicLeads`; actions.ts
+  `ownerAnswersCall`, `ownerNumber`, `assemblagePressure`; propmarket.ts `anchoredAsk`,
+  `sellerBasis`; value.ts `ownerAskPsf`) is ported in `month/deskcalls.rs`: the first half of
+  firmDeals.ts `tickOffTape`.
+  - The step `deskCallsAll` runs the month's calls, then each owner's answer on the "calls"
+    stream. 56 replays match: 129 owners quote a number, 196 do not, 5 have no floor.
+  - The lot index is the parcel table's keys in JS order (integer-like BBLs first), so each
+    "reach" knock lands on the same deed in both engines.
+
 - **Fix (investors.rs)**: investors.ts `openSources` touches the year's pool (`poolLeft` strikes
   it) only for types of investor open to the sponsor's band. `open_sources` struck it every time,
   so a sponsor in a band no type would back made a pool appear in Rust only. It was found when

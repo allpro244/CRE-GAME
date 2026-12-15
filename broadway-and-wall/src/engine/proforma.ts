@@ -56,7 +56,7 @@
 // solve it for land. There is no second copy. After: 1,095 lots on the same
 // probe, every one at hurdle 1.000; `test/residual-recon.mjs` holds it.
 import { bankRatePct, liveSpread } from "./pricing";
-import type { ParcelRecord } from "@/data/types";
+import type { BuildGrades, ParcelRecord } from "@/data/types";
 import type { BtsCommitment, BuiltClass, Contract, DevUse, Econ, UseMix } from "./types";
 import { BUILT_CLASSES, CONSTRUCTION_LENDER } from "./types";
 import { productOf, productCapSpread, layoutProduct, productHardCostBase, productBuildMonths, anchorShare, type ProductKey, type ProductSite } from "./products";
@@ -69,6 +69,7 @@ import {
   rentableRatio, marketRentPsfYr, useRentPsfYr, opexPsf, locOpexMult, RECOVERY_RATE, MGMT_FEE, noiYr, noiLines, devNoiTriple, capRateFor, useRentableSf,
   taxRate, taxBorneShare, physicalMaxFloors, scoreVacOf, overallScore, openingCondIdx, locationRentMult, DEV_MARGIN, idleLandCarryRate,
   legMemoOpen, legMemoClose, legMemoNow,
+  GRADE_KEYS, GRADE_SHARE,
 } from "./value";
 
 const clampP = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -473,6 +474,18 @@ export function reserveFor(commitment: number, ratePct: number, months: number):
  * building that leaks.
  */
 export const specCostMult = (spec: number) => 1 + 0.62 * (clamp01(spec) - 0.5);
+/**
+ * A BUILDING BUILT PART BY PART (BUILDING_QUALITY_PLAN.md PR 12): each part's
+ * share of hard cost (value.ts GRADE_SHARE, UNIFORMAT splits [S~]) at its own
+ * grade's multiplier. Five equal grades are exactly `specCostMult`: all
+ * Premium +15.5%, all Trophy +27.9%, as before.
+ */
+export function gradesCostMult(g: BuildGrades): number {
+  if (g.bones === g.roof && g.roof === g.facade && g.facade === g.mech && g.mech === g.lobby) return specCostMult(g.bones);
+  let a = 0;
+  for (const k of GRADE_KEYS) a += GRADE_SHARE[k] * specCostMult(g[k]);
+  return a;
+}
 export const clamp01 = (x: number) => Math.max(0, Math.min(1, x ?? 0.5));
 
 // The buildable envelope, and nothing else. Ashport has no use districts —
@@ -1001,6 +1014,8 @@ export interface ProFormaInput {
   coverage: number;
   contract?: Contract;
   spec?: number;
+  /** grades by part (phase 5); `spec` is then their cost-weighted mean and the hard cost is priced part by part (gradesCostMult) */
+  grades?: BuildGrades;
   custom?: {
     mix?: UseMix; bts?: BtsCommitment; groundRetail?: "auto" | "on" | "off";
     /** The massing is a structure already standing (a conversion, a takeover): no new-build coverage limit. */
@@ -1254,7 +1269,7 @@ function developmentProFormaOf(rec: ParcelRecord, econ: Econ, o: ProFormaInput):
 
   // the budget is the sum of the jobs, not a number attached to a label
   // ...priced on GROSS. You pay for the core; you do not let it.
-  const specK = specCostMult(spec);
+  const specK = o.grades ? gradesCostMult(o.grades) : specCostMult(spec);
   // A product is priced as its own job — shell, power, the paved acres and the
   // landscaped ones (products.ts) — and then exactly as every other building:
   // the cost index, the contract, the spec, this site's own bid.

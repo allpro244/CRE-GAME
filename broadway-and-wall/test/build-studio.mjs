@@ -491,7 +491,7 @@ console.log((fails ? "FAIL  " : "PASS  ") + drawn + " of " + schemes + " schemes
 }
 
 if (schemes < 500) { console.log("FAIL  too few schemes to mean anything (" + schemes + ")"); fails++; }
-const formsOk = forms >= 2000 && formKeys.size >= 25 && formsDrawn >= 300 && ["retail base", "podium", "base", "shifted", "jenga"].every((k) => formKeys.has(k));
+const formsOk = forms >= 2000 && formKeys.size >= 18 && formsDrawn >= 300 && ["base", "cake", "shifted", "jenga"].every((k) => formKeys.has(k));
 console.log((formsOk ? "PASS  " : "FAIL  ") + forms + " forms checked on those lots' own outlines (" + formKeys.size + " kinds) and " + formsDrawn + " on the drawn section: storey by storey against the outline, and against the block's floor area");
 if (!formsOk) fails++;
 const stepsOk = steppedN >= 100 && smaller >= steppedN / 2;

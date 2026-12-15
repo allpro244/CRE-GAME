@@ -22,7 +22,6 @@ const TENANT_REP_FEE: f64 = 0.04;
 const LISTED_REACH: f64 = 0.95;
 /// types.ts OPS_PLAN[1] ("Fund"): its multiple of the capital plan, and its lift on the wear.
 const FUND_MULT: f64 = 1.0;
-const FUND_LIFT: f64 = 1.15;
 
 fn cond_grade(idx: f64) -> &'static str {
     for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } }
@@ -123,7 +122,7 @@ pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) {
     }
     // the capital plan's cheque, and the plant's wear
     if s.rivals[i].condIdx.is_none() { s.rivals[i].condIdx = Some(JsNum(0.72)); }
-    let (mut wv, mut wear, mut ceil, mut bill) = (0.0, 0.0, 0.0, 0.0);
+    let (mut wv, mut wear, mut kept, mut ceil, mut bill) = (0.0, 0.0, 0.0, 0.0, 0.0);
     town.read(s, |lp, _, _| {
         let r = &s.rivals[i];
         for rec in recs.iter().flatten() {
@@ -132,11 +131,11 @@ pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) {
             let w = super::leasedesk::cond_wear(rec, s.month.0);
             // billed on the plant, not the value (dev.ts replacementCost)
             bill += super::leasedesk::cap_plan_bill_mo(value::replacement_cost(rec, &s.econ), w, FUND_MULT);
-            wv += v; wear += v * w; ceil += v * rent::cond_ceiling(rec, s.month.0);
+            wv += v; wear += v * w; kept += v * super::parts::maintained_wear(rec, w, s.month.0); ceil += v * rent::cond_ceiling(rec, s.month.0);
         }
     });
     if wv > 0.0 {
-        wear /= wv; ceil /= wv;
+        wear /= wv; kept /= wv; ceil /= wv;
         let c = s.rivals[i].condIdx.unwrap().0 - wear;
         s.rivals[i].condIdx = Some(JsNum(c));
         let draw = if bill > 0.0 { line_draw_for(s, town, &s.rivals[i], bill) } else { 0.0 };
@@ -147,7 +146,8 @@ pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) {
             let r = &mut s.rivals[i];
             r.cash = JsNum(r.cash.0 - bill);
             r.capexYr = Some(JsNum(r.capexYr.map_or(0.0, |v| v.0) + bill));
-            r.condIdx = Some(JsNum(r.condIdx.unwrap().0 + wear * FUND_LIFT));
+            // funded: the book ages at its parts' rated lives (value.ts maintainedWear)
+            r.condIdx = Some(JsNum(r.condIdx.unwrap().0 + (wear - kept)));
         }
         let r = &mut s.rivals[i];
         r.condIdx = Some(JsNum(max(0.20, min(ceil, r.condIdx.unwrap().0))));

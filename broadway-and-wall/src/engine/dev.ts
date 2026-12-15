@@ -5225,6 +5225,10 @@ export function tickCityGrowth(
   // EACH BUILDING FIRM REVIEWS ITS SITES (step 7 PR 7.10, firmDevReview): every
   // living firm whose mind builds, sheeted or not, with its own team's looks,
   // in turn from a different firm each month (no draw on the order)
+  firmDevReviews(s, parcels, bbls, adjacency);
+}
+/** Every living firm with a team reviews its sites (firmDevReview), in turn from a different firm each month. */
+export function firmDevReviews(s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null): void {
   const firms = (s.rivals ?? []).filter((r) => r.failedM === undefined && r.retiredM === undefined && !!teamFor(s, r));
   for (let i = 0; i < firms.length; i++) firmDevReview(s, parcels, bbls, adjacency, firms[(i + s.month) % firms.length]);
 }
@@ -5673,7 +5677,7 @@ function dropProposal(s: GameState, p: NonNullable<GameState["cityPlans"]>[numbe
  * otherwise dropped. This replaces SHELVE_AT 0.97 [K] and its stretch term:
  * the deposit and the price are what a squeeze is measured against.
  */
-function breakCommittedPlans(s: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null) {
+export function breakCommittedPlans(s: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null) {
   if (!s.cityPlans?.length) return;
   const keep: NonNullable<GameState["cityPlans"]> = [];
   const ownMoney = streetHasOwnMoney(s);

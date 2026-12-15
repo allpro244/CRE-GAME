@@ -25,6 +25,8 @@ pub mod orphans;
 pub mod tenders;
 pub mod groundbreak;
 pub mod ownsites;
+pub mod firmreview;
+pub mod breakplans;
 pub mod econ;
 pub mod economy;
 pub mod bands;
@@ -298,6 +300,14 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "reconcileContracts" => tenders::reconcile_contracts(s),
         "rescueOrphan" => orphans::rescue_orphan(s),
         // rivals.ts reviewOwnSites for every living firm, in the roster's order (as tickRivals calls it)
+        // dev.ts breakCommittedPlans: the plans on file whose start month has come start, close or walk
+        "breakCommittedPlans" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); breakplans::break_committed_plans(s, p, adj.as_ref()); }),
+        // dev.ts firmDevReviews (tickCityGrowth's reviews): every living firm with a team prices its sites and commits
+        "firmDevReviews" => lots::with_parcels(|p| {
+            let keys: Vec<String> = p.keys().map(String::from).collect();
+            let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone());
+            firmreview::firm_dev_reviews(s, p, &keys, adj.as_ref());
+        }),
         "reviewOwnSitesAll" => lots::with_parcels(|p| { for ri in 0..s.rivals.len() { if s.rivals[ri].failedM.is_none() { ownsites::review_own_sites(s, p, ri); } } }),
         // dev.ts ownerRedevelopment for the first six building firms on every 41st standing building: the use, the hurdle
         // and the plan's numbers (a step: the hurdle's first read of the month writes the equity stretch)

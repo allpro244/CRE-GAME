@@ -1836,6 +1836,26 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   build), best surplus per dollar of its equity first; a scheme it cannot fund is listed when a buyer nets more than
   the site without it. 56 replays match (every copy moves); in comparable states the branches all fire (6 sites
   listed, 30 starts, 387 repositionings, 8 teardowns over 24 states).
+- **The firms' development review** (step `firmDevReviews`; `engine-rs/src/month/firmreview.rs`; dev.ts `firmDevReviews`
+  was extracted from tickCityGrowth's last two lines so the replay calls the same loop). Each living firm with a team
+  works its looks over its passive leads (a founder's site, the lots next to its own) and its canvass. It screens
+  standing buildings for `worthClearing`, prices its own scheme (`devScheme`, assembled with `assembledLandBasis`),
+  picks the build tier by `tierProfit` (with `reserveGap`, which reads the plan's capital plan: `Plan.upkeep_cx` is
+  new), and commits the best surplus per dollar of its own equity (`commitPlan`: the land contract, its deposit leg,
+  `dev.commit` on the cause ledger with `whyBelief`, and the month's orders). `raiseContract`, `dropProposal`,
+  `noteOpening`, `retailWantsMixed`, `cityCoverage` (the mixed stack's tightest coverage) and teamFor's looks come
+  with it. TRAP: teamFor reads the team with no parcel table (`devTeamOf(s, null, r)`), unlike the January sizing,
+  which reads it with one. 42 replays match once the firms' investorPool fix (#1298) is in; the PREP plants a
+  founder's site that assembles and old one-storey buildings, so every branch fires in comparable states (96 commits,
+  73 under a land contract, 62 teardowns, 62 at another tier, assembly, 109 openings over 36 states).
+- **The committed schemes come due** (step `breakCommittedPlans`; `engine-rs/src/month/breakplans.rs`, with dev.ts
+  `breakCityGround` on the monthly path, `assemblyFree` and `demolishFor`). Each plan whose start month has come is
+  re-read on today's numbers and the firm's own hurdle (`firm_hurdle`; the street's `street_read` for a plan with no
+  firm). It starts (the job, the pipeline, `claim_job`, the contract at its bid, the teardown), closes on its land
+  contract and holds the lot, or walks (the deposit stays with the holder). 42 replays match. The PREP's plans are
+  drawn from the firm's own `devScheme` but are not ones the review committed, and most fail the firm's hurdle at
+  today's rents. It raises rents on most copies so the start branch fires (10 starts, 3 teardowns, 38 closings over
+  36 states). breakCityGround's backdated opening frames are not ported (game creation only).
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note).
   - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).

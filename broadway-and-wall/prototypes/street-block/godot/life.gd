@@ -156,7 +156,7 @@ func _process(delta: float) -> void:
 			traffic._step(0.1)
 			tus += Time.get_ticks_usec() - tq
 			if check:
-				if k % 10 == 0:
+				if k % 10 == 0 or OS.get_environment("LIFE_OVERLAP") == "2":
 					# the overlap check (traffic.gd): every simulated second, every pair
 					var ov: Array = traffic.overlaps()
 					seen += ov.size()
@@ -166,7 +166,11 @@ func _process(delta: float) -> void:
 							pairs[pk] = true
 							if str(ovp[1]).begins_with("parked"):
 								npk += 1
-							print("LIFE_OVERLAP_NEW t=%.0f s %s x %s" % [k * 0.1, ovp[0], ovp[1]])
+							print("LIFE_OVERLAP_NEW t=%.1f s %s x %s" % [k * 0.1, ovp[0], ovp[1]])
+							for tg in [str(ovp[0]), str(ovp[1])]:
+								if tg.contains("#"):
+									var ci := int(tg.get_slice("#", 1).get_slice(" ", 0))
+									print("   car %d stuck %.1f spawned %s v %.2f next %d prev %d box %d" % [ci, traffic.c_stuck[ci], traffic.spawned_now.has(ci), traffic.c_v[ci], traffic.c_next[ci], traffic.c_prev[ci], traffic.c_box[ci]])
 						if shown < 12:
 							shown += 1
 							print("LIFE_OVERLAP t=%.0f s %s x %s at %s" % [k * 0.1, ovp[0], ovp[1], ovp[2]])
@@ -174,7 +178,7 @@ func _process(delta: float) -> void:
 				people._step(0.1)
 		if check:
 			print("LIFE_OVERLAP incidents %d (pairs), %d of them with a parked car" % [pairs.size(), npk])
-			print("TRAFFIC dead-end turns %d" % traffic.wrong_way)
+			print("TRAFFIC dead-end turns %d, cars taken off touching %d" % [traffic.wrong_way, traffic.cleared])
 			print("LIFE_OVERLAP total %d over %.0f simulated s (traffic step %.2f ms, of it separating %.2f ms)" % [seen, warp, tus / 1000.0 / maxf(1.0, warp / 0.1), traffic.sep_us / 1000.0 / maxf(1.0, warp / 0.1)])
 			get_tree().quit()
 		warp = 0.0

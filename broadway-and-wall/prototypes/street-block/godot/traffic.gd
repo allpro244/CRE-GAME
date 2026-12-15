@@ -326,6 +326,8 @@ func _edges_near(p: Vector2, r: float) -> Array:
 	return out
 
 
+var cleared := 0                    # cars taken off the street by the separation's last check
+var spawned_now := {}              # cars dealt out afresh this step (no earlier place to go back to)
 func _spawn(i: int) -> void:
 	# a random street inside the circle (a random cell's random edge), on a free stretch
 	# of its lane and clear of the junctions at either end
@@ -372,6 +374,7 @@ func _spawn(i: int) -> void:
 	if c_hash0.is_empty():
 		c_hash0 = c_hash.duplicate()
 	c_hash[i] = c_hash0[i] if placed else 9.0
+	spawned_now[i] = true
 	if not placed:
 		if c_edge[i] < 0:
 			c_edge[i] = 0
@@ -400,7 +403,8 @@ func _place(i: int) -> Array:
 		for mm in MODELS.size():
 			model_hw.append(mmi[mm].multimesh.mesh.get_aabb().size.x * 0.5 - 0.1 if mmi[mm] != null else 0.95)
 	wide_hw = maxf(model_hw[m], 1.28 if m == BUS else (1.2 if m == TRUCK else (1.0 if m == VAN else 0.95)))
-	var sb1 := _sb(e, c_fwd[i] == 1)
+	# (the curve starts as the front crosses the stop line, not the middle: a bus steers early)
+	var sb1 := minf(_sb(e, c_fwd[i] == 1) + MODEL_LEN[c_model[i]] * 0.25, L * 0.45)
 	if s > L - sb1 and c_next[i] >= 0 and c_next[i] != e:
 		var nd: int = e_b[e] if c_fwd[i] == 1 else e_a[e]
 		var nx := c_next[i]
@@ -413,7 +417,7 @@ func _place(i: int) -> Array:
 	var sb0 := minf(_sb(e, c_fwd[i] == 0) + MODEL_LEN[c_model[i]] * 0.5, L * 0.45)
 	if s < sb0 and c_prev[i] >= 0 and c_prev[i] != e:
 		var pe := c_prev[i]
-		var sbp := _sb(pe, c_prevf[i] == 1)
+		var sbp := minf(_sb(pe, c_prevf[i] == 1) + MODEL_LEN[c_model[i]] * 0.25, e_len[pe] * 0.45)
 		return _arc(_lane_pt(pe, c_prevf[i], c_prevl[i], e_len[pe] - sbp, bike), _lane_pt(e, c_fwd[i], c_lane[i], sb0, bike), (sbp + s) / (sbp + sb0))
 	var q := _lane_pt(e, c_fwd[i], c_lane[i], s, bike)
 	return [q[0], atan2(q[1].y, q[1].x)]
@@ -630,6 +634,7 @@ var step_dt := 0.016                 # this step's simulated seconds (the body's
 func _step(delta: float) -> void:
 	delta = minf(delta, 0.1)
 	step_dt = delta
+	spawned_now = {}
 	clock += delta
 	# the queue on each lane: (edge, direction, lane) -> cars sorted by s
 	var lanes := {}
@@ -697,7 +702,7 @@ func _step(delta: float) -> void:
 				c_next[i] = _choose_exit(i, end_node, e)
 			var nx := c_next[i]
 			var fn := 1 if e_a[nx] == end_node else 0
-			var turn_m := 3.0 * absf(sin(wrapf(_heading_out(end_node, nx) - (_heading_out(end_node, e) + PI), -PI, PI)))
+			var turn_m := 0.0
 			var ln := e_lanes[nx] - 1 if (c_model[i] == BUS or c_model[i] == BIKE) else mini(c_lane[i], e_lanes[nx] - 1)
 			var lst = lanes.get((nx * 2 + fn) * 2 + ln)
 			if lst != null and not lst.is_empty() and nx != e:
@@ -752,7 +757,11 @@ func _step(delta: float) -> void:
 			box_in[end_node][i] = e * 4 + c_lane[i]
 		if s < c_s[i] + v * delta - 0.001:
 			c_v[i] = minf(c_v[i], (s - c_s[i]) / maxf(delta, 1e-4))
-		if s >= L:
+		if s >= L and node_edges[end_node].size() == 1:
+			# the end of a dead end (or of the streets laid out): it pulls in off the street,
+			# and another car takes the road somewhere else in the circle
+			_spawn(i)
+		elif s >= L:
 			c_prev[i] = e
 			c_prevf[i] = c_fwd[i]
 			c_prevl[i] = c_lane[i]
@@ -896,20 +905,28 @@ var _pk: Array = []                 # the parked cars round the circle (re-cut w
 var _pk_at := Vector2.INF
 
 
+# one car's body: [centre, unit heading, half length, half width, tag]
+func _box_of(i: int, idx: bool) -> Array:
+	var pl: Array = _place(i)
+	var p: Vector2 = pl[0] + Vector2(c_off[i].x, -c_off[i].z)
+	var yaw: float = c_yaw[i] if c_yaw[i] != INF else pl[1]
+	if idx and c_yaw[i] != INF:
+		# (the separation: the heading the body will be drawn with after this step's easing)
+		yaw = c_yaw[i] + wrapf(pl[1] - c_yaw[i], -PI, PI) * minf(1.0, step_dt * 6.0)
+	var m := c_model[i]
+	var hw := 0.95
+	if mmi[m] != null:
+		hw = mmi[m].multimesh.mesh.get_aabb().size.x * 0.5 - 0.1   # (the body: mirrors fold past)
+	var tag = i if idx else "%s#%d e%d f%d l%d/%d s%.1f/%.1f" % [MODELS[m], i, c_edge[i], c_fwd[i], c_lane[i], e_lanes[c_edge[i]], c_s[i], e_len[c_edge[i]]]
+	return [p, Vector2(cos(yaw), sin(yaw)), MODEL_LEN[m] * 0.5, hw, tag]
+
+
 func _boxes(idx := false) -> Array:
 	var out := []
 	for i in n:
 		if c_hash[i] > density:
 			continue
-		var pl: Array = _place(i)
-		var p: Vector2 = pl[0] + Vector2(c_off[i].x, -c_off[i].z)
-		var yaw: float = c_yaw[i] if c_yaw[i] != INF else pl[1]
-		var m := c_model[i]
-		var hw := 0.95
-		if mmi[m] != null:
-			hw = mmi[m].multimesh.mesh.get_aabb().size.x * 0.5 - 0.1   # (the body: mirrors fold past)
-		var tag = i if idx else "%s#%d e%d f%d l%d/%d s%.1f/%.1f" % [MODELS[m], i, c_edge[i], c_fwd[i], c_lane[i], e_lanes[c_edge[i]], c_s[i], e_len[c_edge[i]]]
-		out.append([p, Vector2(cos(yaw), sin(yaw)), MODEL_LEN[m] * 0.5, hw, tag])
+		out.append(_box_of(i, idx))
 	_read_parked()
 	if idx:
 		if _pk_at != centre:
@@ -1003,8 +1020,20 @@ func _stop_lines() -> void:
 	e_sb.fill(STOP_BACK)
 	var w = get_parent().get_parent() if get_parent() else null
 	var cr: Array = w.streets.crossings if w != null and "streets" in w and w.streets != null and "crossings" in w.streets else []
-	var cg := {}
+	# [centre, the way across the street, how far behind the centre its stop line is painted]:
+	# the natural plan's crossings (3.7 m) and the classic plan's zebras (2.6 m)
+	var zs := []
 	for c in cr:
+		zs.append([c[0], c[1], 3.7])
+	if w != null and "streets" in w and w.streets != null and "P" in w.streets:
+		for line in w.streets.P.get("lines", {}).get("zebra", []):
+			if line.size() < 2:
+				continue
+			var za := Vector2(line[0][0], line[0][1]); var zb := Vector2(line[-1][0], line[-1][1])
+			if za.distance_to(zb) > 1.0:
+				zs.append([(za + zb) * 0.5, (zb - za).normalized(), 2.6])
+	var cg := {}
+	for c in zs:
 		var key := Vector2i(floori(c[0].x / 30.0), floori(c[0].y / 30.0))
 		if not cg.has(key):
 			cg[key] = []
@@ -1026,7 +1055,7 @@ func _stop_lines() -> void:
 						var v: Vector2 = c[0] - np
 						var along := v.dot(d)
 						if absf(Vector2(d.y, -d.x).dot(v)) < 6.0 and along > 2.0 and along < 25.0 and absf(d.dot(c[1])) < 0.5:
-							best = minf(best, along + 3.7)
+							best = minf(best, along + float(c[2]))
 			var sb := best
 			if best == INF:
 				# no zebra: just past the widest crossing street's kerb
@@ -1239,7 +1268,7 @@ func overlaps() -> Array:
 	var grid := {}
 	for k in bx.size():
 		var c: Vector2 = bx[k][0]
-		var key := Vector2i(floori(c.x / 12.0), floori(c.y / 12.0))
+		var key := Vector2i(floori(c.x / 15.0), floori(c.y / 15.0))
 		if not grid.has(key):
 			grid[key] = []
 		grid[key].append(k)
@@ -1248,7 +1277,7 @@ func overlaps() -> Array:
 		var a: Array = bx[k]
 		if a[4] == "parked" and (a[0] - centre).length() > radius:
 			continue
-		var key := Vector2i(floori(a[0].x / 12.0), floori(a[0].y / 12.0))
+		var key := Vector2i(floori(a[0].x / 15.0), floori(a[0].y / 15.0))
 		for dx in [-1, 0, 1]:
 			for dy in [-1, 0, 1]:
 				for j in grid.get(key + Vector2i(dx, dy), []):
@@ -1270,7 +1299,7 @@ func _separate(prev_s: PackedFloat32Array, prev_e: PackedInt32Array, prev: Array
 	var grid := {}
 	for k in bx.size():
 		var c: Vector2 = bx[k][0]
-		var key := Vector2i(floori(c.x / 12.0), floori(c.y / 12.0))
+		var key := Vector2i(floori(c.x / 15.0), floori(c.y / 15.0))
 		if not grid.has(key):
 			grid[key] = []
 		grid[key].append(k)
@@ -1279,7 +1308,7 @@ func _separate(prev_s: PackedFloat32Array, prev_e: PackedInt32Array, prev: Array
 		var a: Array = bx[k]
 		if a[4] < 0:
 			continue
-		var key := Vector2i(floori(a[0].x / 12.0), floori(a[0].y / 12.0))
+		var key := Vector2i(floori(a[0].x / 15.0), floori(a[0].y / 15.0))
 		for dx in [-1, 0, 1]:
 			for dy in [-1, 0, 1]:
 				for j in grid.get(key + Vector2i(dx, dy), []):
@@ -1295,6 +1324,12 @@ func _separate(prev_s: PackedFloat32Array, prev_e: PackedInt32Array, prev: Array
 	for b in bx:
 		_grid_add(b)
 	for i in n:
+		if held.has(i) and spawned_now.has(i):
+			# dealt out onto something after all: off the street, to try again later (its old
+			# place, from before it was dealt, may be taken by now)
+			_leave_box(i)
+			c_hash[i] = 9.0
+			continue
 		if held.has(i):
 			# the whole move undone (a turn too)
 			if c_edge[i] != prev_e[i] or c_box[i] != prev[4][i]:
@@ -1319,6 +1354,46 @@ func _separate(prev_s: PackedFloat32Array, prev_e: PackedInt32Array, prev: Array
 				_spawn(i)
 		else:
 			c_stuck[i] = 0.0
+	if held.is_empty():
+		return
+	# a car put back where it was can still be touching something (its neighbour was put back
+	# too, or eased round since): it is taken off the street and dealt out again elsewhere
+	var g2 := {}
+	var now := {}
+	for k in bx.size():
+		var b: Array = bx[k]
+		if b[4] is int and held.has(b[4]):
+			continue
+		var key := Vector2i(floori(b[0].x / 15.0), floori(b[0].y / 15.0))
+		if not g2.has(key):
+			g2[key] = []
+		g2[key].append(b)
+	for i in held:
+		if c_hash[i] > density:
+			continue
+		var a: Array = _box_of(i, true)
+		now[i] = a
+		var key := Vector2i(floori(a[0].x / 15.0), floori(a[0].y / 15.0))
+		if not g2.has(key):
+			g2[key] = []
+		g2[key].append(a)
+	for i in now:
+		var a: Array = now[i]
+		var key := Vector2i(floori(a[0].x / 15.0), floori(a[0].y / 15.0))
+		var hit := false
+		for dx in [-1, 0, 1]:
+			for dy in [-1, 0, 1]:
+				for b in g2.get(key + Vector2i(dx, dy), []):
+					if b[4] is int and b[4] == i:
+						continue
+					var rr: float = a[2] + a[3] + b[2] + b[3]
+					if (b[0] - a[0]).length_squared() <= rr * rr and _sat(a, b):
+						hit = true
+		if hit:
+			_leave_box(i)
+			c_hash[i] = 9.0          # off the street (the hidden cars retry a place every so often)
+			a[0] = Vector2(INF, INF)
+			cleared += 1
 
 
 # would car i, placed at (e, fwd, lane, s), overlap any car or parked car? (against box_grid:

@@ -7,14 +7,16 @@
 //! it refuses after a change, puts it back (each arm says how), so the replay (test/rs-action.mjs) compares the
 //! whole state and the error string.
 //!
-//! One dispatcher, one module per owner: debt.rs (the loans session's: the player's debt); queries.rs (read-only
-//! queries the interface asks: an answer, the state untouched); settings.rs and filings.rs (the month close's:
-//! the player's settings on its buildings and sale book; its tax appeals and raises withdrawn).
+//! One dispatcher, one module per owner: debt.rs (the loans session's: the player's debt, with the debt screens'
+//! quotes in quotes.rs); queries.rs (read-only queries the interface asks: an answer, the state untouched);
+//! settings.rs, filings.rs and jv.rs (the month close's: the player's settings on its buildings and sale book; its
+//! tax appeals, zoning filings and raises withdrawn; its partners in a deed).
 use crate::state::types::GameState;
 use serde_json::Value;
 
 pub mod debt;
 pub mod queries;
+pub mod quotes;
 pub mod settings;
 pub mod filings;
 pub mod jv;
@@ -82,6 +84,9 @@ pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String>
     let before = s.clone();
     let Some(o) = debt::run(name, &mut s, &args).or_else(|| queries::run(name, &mut s, &args)).or_else(|| settings::run(name, &mut s, &args)).or_else(|| filings::run(name, &mut s, &args)).or_else(|| jv::run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
     if o.err.is_some() { s = before; }
+    // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
+    // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy)
+    else if o.ret.is_none() { s.monthReserve = None; }
     let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
     let mut head = serde_json::Map::new();
     if let Some(e) = o.err { head.insert("err".into(), Value::String(e)); }

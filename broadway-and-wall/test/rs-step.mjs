@@ -372,6 +372,8 @@ const ALL = {
   tickPrivateCredit: (s) => E.tickPrivateCredit(s, parcels),
   // privateCredit.ts tickPrivateBorrow: quotes to the player lapse, and the cheapest firm that will lend quotes
   tickPrivateBorrow: (s) => E.tickPrivateBorrow(s, parcels),
+  // notes.ts maybeSellYourLoan: the player's defaulted loan sold to a competitor, a performing one to a fund
+  maybeSellYourLoan: (s) => E.maybeSellYourLoan(s, parcels),
   // facility.ts tickFacility: a month of the player's crossed facility, and the cash it took
   tickFacility: (s) => E.tickFacility(s, parcels),
   // workout.ts tickWorkouts: a month of every default file of the player's
@@ -2777,6 +2779,25 @@ const PREP = {
       principal: 2e6, ratePct: 11, points: 0.02, termM: 12, ltv: 0.6, asIs: 3e6, why: "x", offeredM: m - 2, expiresM: m + (rand() < 0.6 ? 0 : 1) }));
     if (rand() < 0.3) x.nextPrivateBorrowId = 30;
     if (rand() < 0.3) x.econ.creditIdx = 0.6 + rand() * 0.2;
+  },
+  // tickLoanAll's notes, default files on many (senior or junior, in forbearance or not, opened lately or long ago),
+  // some already held by a firm; desks under pressure or not (capital cut), a debt fund with room or none; firms that
+  // buy debt with money (or not, stressed, failed), the player's own name among them
+  maybeSellYourLoan: (x) => {
+    PREP.tickLoanAll(x);
+    const m = x.month;
+    x.workouts = {};
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (!h.loan) continue;
+      if (rand() < 0.15) { h.loan.holder = rand() < 0.5 ? "Gotham Note Partners" : ""; }
+      if (rand() < 0.6) x.workouts[h.bbl] = { bbl: h.bbl, lender: "First Harbor Bank", startM: m - Math.floor(rand() * 8), stage: ["notice", "foreclosure", "forbearance"][Math.floor(rand() * 3)], cause: "arrears", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 0, ...(rand() < 0.15 ? { junior: true } : {}) };
+    }
+    for (const l of x.lenders ?? []) { const u = rand(); if (u < 0.35) l.capital = l.capital * (0.1 + rand() * 0.4); else if (u < 0.4) l.failedM = m - 1; }
+    for (const r of x.rivals ?? []) {
+      if (r.mind && rand() < 0.5 && !r.mind.box.plans.includes("buy_debt")) r.mind.box.plans.push("buy_debt");
+      const u = rand();
+      if (u < 0.5) r.cash = 5e7 + rand() * 3e8; else if (u < 0.6) r.stressMs = 2; else if (u < 0.65) r.failedM = m - 1;
+    }
   },
   // the line's book (creditAll's) and a facility on two or more of the deeds (one gone): floating or fixed, inside
   // its first year or not, interest-only or amortising, sized under or over the pool, current or months in arrears,

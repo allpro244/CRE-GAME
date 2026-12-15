@@ -58,6 +58,7 @@ pub mod dealview;
 pub mod holding;
 pub mod holdingsmonth;
 pub mod privateborrow;
+pub mod sellyourloan;
 pub mod households;
 pub mod leasedesk;
 pub mod credit;
@@ -2258,6 +2259,13 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
             privateborrow::tick_private_borrow(s, &mut dv, p, &mut snap)
+        }),
+        // notes.ts maybeSellYourLoan: a defaulted loan of the player's sold to a competitor, a performing one to a fund
+        "maybeSellYourLoan" => lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            sellyourloan::maybe_sell_your_loan(s, &mut dv, p, &mut snap)
         }),
         "tickPrivateCredit" => lots::with_parcels(|p| {
             credit::loc_memo_clear();

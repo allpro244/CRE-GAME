@@ -9,8 +9,10 @@ pick() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 for a in red_brick_03 brown_brick_02 dark_brick_wall concrete_wall_008 beige_wall_001 \
          concrete_pavement asphalt_02 concrete_floor_02 painted_metal_shutter \
          grass_ground granite_tile granite_wall seaworn_stone_tiles weathered_planks \
-         gravel_ground_01 coast_sand_01 seaside_rock herringbone_pavement square_concrete_pavers cobblestone_large_01 \
-         bark_platanus bark_brown_02; do
+         gravel_ground_01 coast_sand_01 seaside_rock herringbone_pavement \
+         square_concrete_pavers cobblestone_large_01 large_red_bricks \
+         large_sandstone_blocks brown_planks_03 factory_wall plastered_wall painted_brick \
+         concrete_slab_wall bark_platanus bark_brown_02; do
   j=$(api "$a")
   for p in Diffuse:diff nor_gl:nor arm:arm; do
     k=${p%%:*}; s=${p##*:}

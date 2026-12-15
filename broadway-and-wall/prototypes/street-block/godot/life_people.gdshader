@@ -1,0 +1,221 @@
+// The crowd (people.gd), skinned on the GPU. The meshes and clips come from
+// blender/people_kit.py (assets/life/people.bin): each vertex carries its four bones
+// (CUSTOM0) and weights (CUSTOM1); `anim` holds every clip's bone matrices, one row a
+// frame, three texels (the rows of a 3x4 matrix) a bone. UV = (side, part): part 3 bag,
+// 4 phone, 5 umbrella, 6 long hair, 7 skirt, 8 backpack, 10 short hair may be hidden per
+// person. UV2.x = whose colour a part wears (people_kit.py: TOP .. SLEEVE).
+// INSTANCE_CUSTOM.rgb = the top's colour; .a = the seed (0..1), + 2 standing, + 4 talking.
+// city_wet (atmosphere.gd's global): in the rain most walkers carry an umbrella.
+shader_type spatial;
+render_mode cull_back;
+
+global uniform float city_wet;
+uniform sampler2D anim : filter_nearest;
+uniform bool fem = false;
+uniform int clip_start[6];
+uniform int clip_len[6];
+
+varying flat vec3 top_col;
+varying flat float seed;
+varying flat float region;
+varying float rest_y;          // the rest pose's height: the waistband and collar decided per pixel
+varying vec3 rest_p;           // the rest pose's position: the cloth's weave and the hair's strands follow the body
+
+float hash(float p) { return fract(sin(p * 127.1 + 3.7) * 43758.5453); }
+vec3 srgb(vec3 c) { return pow(c, vec3(2.2)); }
+
+mat4 bone(int b, int row) {
+	vec4 r0 = texelFetch(anim, ivec2(b * 3, row), 0);
+	vec4 r1 = texelFetch(anim, ivec2(b * 3 + 1, row), 0);
+	vec4 r2 = texelFetch(anim, ivec2(b * 3 + 2, row), 0);
+	return mat4(vec4(r0.x, r1.x, r2.x, 0.0), vec4(r0.y, r1.y, r2.y, 0.0), vec4(r0.z, r1.z, r2.z, 0.0), vec4(r0.w, r1.w, r2.w, 1.0));
+}
+
+void vertex() {
+	top_col = INSTANCE_CUSTOM.rgb;
+	float a = INSTANCE_CUSTOM.a;
+	bool talking = a >= 4.0;
+	bool standing = a >= 2.0;
+	float ph = fract(a);
+	seed = ph;
+	region = UV2.x;
+	rest_y = VERTEX.y / (fem ? 0.95 : 1.0);
+	rest_p = VERTEX;
+	// who they are, from the seed (people.gd uses the same seed for the build and pace)
+	bool skirt = fem && hash(ph * 2.3) < 0.45;
+	bool long_hair = fem ? hash(ph * 4.1) < 0.72 : hash(ph * 4.1) < 0.07;
+	bool bag = hash(ph * 8.9) < (fem ? 0.4 : 0.18);
+	bool pack = !bag && hash(ph * 9.7) < 0.18;
+	bool umbrella = !standing && city_wet > 0.35 && hash(ph * 12.1) < 0.75;
+	bool phone = !umbrella && !talking && hash(ph * 13.3) < (standing ? 0.4 : 0.14);
+	float part = UV.y;
+	bool hide = (part > 2.5 && part < 3.5 && !bag) || (part > 3.5 && part < 4.5 && !phone)
+		|| (part > 4.5 && part < 5.5 && !umbrella) || (part > 5.5 && part < 6.5 && !long_hair)
+		|| (part > 6.5 && part < 7.5 && !skirt) || (part > 7.5 && part < 8.5 && !pack)
+		|| (part > 9.5 && long_hair);
+	// the clip and where in it: a walk cycle is two steps, ~1.44 m; the pace is people.gd's
+	int clip = standing ? (talking ? 4 : (phone ? 5 : 3)) : (umbrella ? 2 : (phone ? 1 : 0));
+	float pace = 1.1 + 0.45 * fract(ph * 7.0);
+	float rate = standing ? (talking ? 0.22 : 0.12) : pace / 1.44;
+	int n = clip_len[clip];
+	float f = fract(TIME * rate + ph * 5.0) * float(n);
+	int f0 = int(floor(f));
+	int f1 = (f0 + 1) % n;
+	float t = fract(f);
+	int r0 = clip_start[clip] + f0;
+	int r1 = clip_start[clip] + f1;
+	vec4 v = vec4(VERTEX, 1.0);
+	vec3 p = vec3(0.0);
+	vec3 nn = vec3(0.0);
+	for (int k = 0; k < 4; k++) {
+		float w = CUSTOM1[k];
+		if (w <= 0.0) continue;
+		int b = int(CUSTOM0[k] + 0.5);
+		mat4 m = bone(b, r0) * (1.0 - t) + bone(b, r1) * t;
+		p += w * (m * v).xyz;
+		nn += w * (mat3(m) * NORMAL);
+	}
+	// people are not all one height or one build
+	float hs = 0.93 + 0.12 * hash(ph * 3.7);
+	float ws = 0.92 + 0.18 * hash(ph * 5.3);
+	VERTEX = hide ? vec3(0.0, 1.0, 0.0) : p * vec3(ws, 1.0, ws) * hs;
+	NORMAL = normalize(nn);
+}
+
+float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float vnoise(vec3 p) {
+	vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
+// a height field to a bumped normal, from its screen-space slopes (no tangents needed)
+vec3 bump(vec3 n, float h, vec3 pos, float k) {
+	vec3 dpx = dFdx(pos); vec3 dpy = dFdy(pos);
+	float dhx = dFdx(h) * k; float dhy = dFdy(h) * k;
+	vec3 r1 = cross(dpy, n); vec3 r2 = cross(n, dpx);
+	float det = dot(dpx, r1);
+	vec3 g = sign(det) * (dhx * r1 + dhy * r2);
+	return normalize(abs(det) * n - g);
+}
+
+void fragment() {
+	int r = int(region + 0.5);
+	// the trunk's edges run level: the waistband at 0.985 m, the collar at 1.465 m (rest pose)
+	if (r == 0 || r == 1) r = rest_y < 0.985 ? 1 : (rest_y > 1.465 ? 2 : 0);
+	else if (r == 2 && rest_y > 1.36 && rest_y < 1.465) r = 0;
+	vec3 c = vec3(0.5);
+	float rough = 0.85;
+	float sh = 0.4;
+	float h = 0.0;            // the cloth's (or hair's) relief, metres-ish
+	float near = smoothstep(14.0, 4.0, length(VERTEX));   // the weave fades before it can shimmer
+	vec3 q = rest_p;
+	float ang = atan(q.x, q.z);
+	float lo = vnoise(q * 9.0 + seed * 50.0);              // a slow mottling: wear, light, folds
+	// skin: six tones across the human range (sRGB albedo of real skin, measured ~0.15-0.7)
+	float rs = hash(seed * 5.1);
+	vec3 skin = srgb(rs < 0.17 ? vec3(0.86, 0.7, 0.6) : (rs < 0.34 ? vec3(0.8, 0.62, 0.5) : (rs < 0.5 ? vec3(0.7, 0.52, 0.4)
+		: (rs < 0.67 ? vec3(0.56, 0.4, 0.3) : (rs < 0.84 ? vec3(0.4, 0.28, 0.21) : vec3(0.27, 0.19, 0.15))))));
+	bool shirt_knit = hash(seed * 31.1) < 0.4;
+	if (r == 0 || r == 12) {
+		bool bare = r == 12 && hash(seed * 15.7) > 0.75;
+		if (bare) {
+			c = skin; rough = 0.5; sh = 0.35;
+		} else {
+			c = top_col * (0.88 + 0.2 * lo);
+			if (shirt_knit) {
+				// a knit: ribs running down, a soft fuzz
+				h = 0.5 + 0.5 * sin(ang * 160.0) * 0.6 + vnoise(q * 300.0) * 0.4;
+				rough = 0.95;
+			} else {
+				// cotton: a fine plain weave, a placket down the front, the collar band
+				h = vnoise(q * 420.0) * 0.5 + 0.5 * sin(q.y * 1800.0) * sin(ang * 400.0) * 0.3;
+				if (abs(q.x) < 0.01 && q.z < -0.05 && rest_y > 1.0 && r == 0) { c *= 0.8; h += 0.6; }
+				rough = 0.8;
+			}
+			// hems: the collar, the cuffs, the shirt's edge over the waistband
+			if (r == 0 && rest_y > 1.435) { c *= 0.85; h += 0.5; }
+			if (r == 12 && rest_y < 0.93) { c *= 0.85; h += 0.5; }
+			if (r == 0 && rest_y < 1.01) { c *= 0.9; h += 0.4; }
+		}
+	} else if (r == 1) {
+		float b = hash(seed * 11.3);
+		bool denim = b < 0.52;
+		c = srgb(b < 0.3 ? vec3(0.27, 0.35, 0.5) : (b < 0.52 ? vec3(0.1, 0.1, 0.11) : (b < 0.68 ? vec3(0.3, 0.3, 0.32)
+			: (b < 0.8 ? vec3(0.62, 0.56, 0.42) : (b < 0.92 ? vec3(0.13, 0.16, 0.27) : vec3(0.45, 0.18, 0.2))))));
+		if (denim) {
+			// a twill: diagonal ribs, lighter wear on the thighs and knees
+			float tw = sin((q.y * 1.0 + ang * 0.035) * 3800.0);
+			h = 0.5 + 0.4 * tw + 0.3 * vnoise(q * 250.0);
+			float wear = smoothstep(0.55, 0.9, vnoise(vec3(q.x * 6.0, q.y * 3.0, q.z * 6.0) + seed)) * step(q.z, -0.02);
+			c = mix(c, c * 1.6 + 0.03, wear * 0.5) * (0.92 + 0.12 * vnoise(q * 60.0));
+			rough = 0.9;
+		} else {
+			// chinos and suiting: a fine twill, a pressed crease down the front of each leg
+			h = 0.5 + 0.25 * sin((q.y + ang * 0.02) * 5200.0) + 0.2 * vnoise(q * 380.0);
+			c *= 0.92 + 0.12 * lo;
+			rough = 0.85;
+		}
+		// the waistband and the hem at the shoe; creases behind the knee
+		if (rest_y > 0.95 && rest_y < 0.985) { c *= 0.82; h += 0.6; }
+		if (rest_y < 0.15) { c *= 0.85; h += 0.5; }
+		float knee = smoothstep(0.08, 0.0, abs(rest_y - 0.47));
+		h += knee * 0.8 * (0.5 + 0.5 * sin(rest_y * 260.0 + vnoise(q * 30.0) * 4.0));
+		c *= 1.0 - knee * 0.12 * vnoise(q * 40.0);
+	} else if (r == 2) {
+		// skin: a little blotch and pore, soft light through it
+		c = skin * (0.94 + 0.1 * vnoise(q * 80.0));
+		h = vnoise(q * 900.0) * 0.15;
+		rough = 0.52; sh = 0.35;
+		BACKLIGHT = skin * 0.25;
+	} else if (r == 3) {
+		float hc = hash(seed * 7.7);
+		c = srgb(hc < 0.3 ? vec3(0.05, 0.04, 0.04) : (hc < 0.55 ? vec3(0.16, 0.1, 0.07) : (hc < 0.72 ? vec3(0.32, 0.21, 0.13)
+			: (hc < 0.84 ? vec3(0.66, 0.54, 0.34) : (hc < 0.94 ? vec3(0.55, 0.55, 0.55) : vec3(0.42, 0.17, 0.08))))));
+		// strands: fine streaks running down and back over the head
+		float st = vnoise(vec3(ang * 40.0, q.y * 3.0, ang * 13.0));
+		c *= 0.7 + 0.6 * st;
+		h = st;
+		rough = 0.35 + 0.3 * st; sh = 0.65;
+	} else if (r == 4) {
+		float sz = hash(seed * 17.9);
+		bool sneaker = sz > 0.75;
+		c = srgb(sz < 0.45 ? vec3(0.05) : (sz < 0.75 ? vec3(0.26, 0.15, 0.08) : vec3(0.88, 0.88, 0.86)));
+		// leather: a tight sheen; trainers: canvas and a pale sole
+		rough = sneaker ? 0.7 : 0.28; sh = sneaker ? 0.3 : 0.6;
+		if (rest_y < 0.025) c = sneaker ? vec3(0.8) : vec3(0.03);
+		h = vnoise(q * 500.0) * 0.2;
+	} else if (r == 5) {
+		c = srgb(hash(seed * 19.1) < 0.5 ? vec3(0.33, 0.18, 0.09) : vec3(0.06)); rough = 0.35; sh = 0.55;
+		h = vnoise(q * 400.0) * 0.3;
+	} else if (r == 6) {
+		c = srgb(hash(seed * 21.3) < 0.5 ? vec3(0.1, 0.12, 0.16) : vec3(0.32, 0.1, 0.08));
+		h = 0.5 + 0.5 * sin(q.x * 3000.0) * sin(q.y * 3000.0);
+		rough = 0.8;
+	} else if (r == 7) {
+		c = vec3(0.01); rough = 0.15; sh = 0.6;
+	} else if (r == 8) {
+		float u = hash(seed * 23.9);
+		c = srgb(u < 0.6 ? vec3(0.04) : (u < 0.8 ? vec3(0.08, 0.1, 0.25) : vec3(0.55, 0.1, 0.1))); rough = 0.4;
+	} else if (r == 9) {
+		c = vec3(0.3); rough = 0.3;
+	} else if (r == 10) {
+		// eyes: a dark iris in a pale white, read as a glint at street distance
+		c = srgb(vec3(0.16, 0.11, 0.08)); rough = 0.1; sh = 0.8;
+	} else if (r == 11) {
+		c = skin * vec3(0.9, 0.74, 0.72);
+		rough = 0.4;
+	} else if (r == 14) {
+		c = srgb(vec3(0.86, 0.84, 0.8)); rough = 0.15; sh = 0.6;
+	} else if (r == 13) {
+		// brows take the hair's colour, a little darker
+		float hc = hash(seed * 7.7);
+		c = srgb(hc < 0.55 ? vec3(0.05, 0.04, 0.04) : (hc < 0.84 ? vec3(0.2, 0.13, 0.08) : vec3(0.35)));
+	}
+	if (near > 0.0 && h != 0.0) {
+		NORMAL = bump(NORMAL, h * 0.0012 * near, VERTEX, 1.0);
+	}
+	ALBEDO = c;
+	ROUGHNESS = rough;
+	SPECULAR = sh;
+}

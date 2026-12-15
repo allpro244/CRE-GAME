@@ -17,8 +17,12 @@ const SNAP := 1.0
 const STOP_BACK := 5.5          # the stop line, metres back from the junction's centre
 const GAP := 7.5                # bumper to bumper at a standstill, centre to centre
 const CYCLE := 26.0             # seconds for both phases of a light
-const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_bus", "car_truck"]
-const MODEL_W := [0.44, 0.2, 0.12, 0.12, 0.04, 0.08]
+const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_bus", "car_truck", "car_bike"]
+const MODEL_W := [0.42, 0.2, 0.12, 0.11, 0.04, 0.07, 0.04]
+const MODEL_LEN := [4.6, 4.8, 4.8, 5.2, 12.0, 7.4, 1.8]
+const BUS := 4
+const BIKE := 6
+const DWELL := Vector2(10.0, 22.0)  # seconds a bus stands at a stop: boarding, by how many wait
 const PAINTS := [
 	Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58), Color(0.3, 0.31, 0.33),
 	Color(0.08, 0.14, 0.3), Color(0.5, 0.06, 0.05), Color(0.75, 0.74, 0.7), Color(0.12, 0.2, 0.14),
@@ -61,6 +65,8 @@ var rng := RandomNumberGenerator.new()
 var busy := 1.0                     # the market (life.set_market): share of people at work
 var density := 1.0                  # life._density: the market times the hour; cars whose hash is over it stay home
 var c_hash := PackedFloat32Array()
+var c_dwell := PackedFloat32Array() # a bus's seconds left at its stop
+var c_served := PackedInt32Array()  # the edge whose stop the bus has already made
 var placed_at := Vector2.INF        # where the pool was last dealt out
 
 
@@ -113,6 +119,9 @@ func build(P: Dictionary) -> void:
 	c_off.resize(n)
 	c_col.resize(n)
 	c_hash.resize(n)
+	c_dwell.resize(n)
+	c_served.resize(n)
+	c_served.fill(-1)
 	var counts := []
 	counts.resize(MODELS.size()); counts.fill(0)
 	for i in n:
@@ -133,7 +142,7 @@ func build(P: Dictionary) -> void:
 		elif MODELS[m] == "car_bus":
 			col = Color(0.1, 0.3, 0.62) if rng.randf() < 0.6 else Color(0.85, 0.85, 0.82)
 		c_col[i] = col
-		c_vmax[i] = rng.randf_range(0.85, 1.1)
+		c_vmax[i] = rng.randf_range(0.85, 1.1) if m != BIKE else rng.randf_range(0.4, 0.55)
 		c_hash[i] = rng.randf()
 	for m in MODELS.size():
 		var b := PackedFloat32Array()
@@ -243,10 +252,12 @@ func _spawn(i: int) -> void:
 			continue
 		c_edge[i] = e
 		c_fwd[i] = fwd
-		c_lane[i] = lane
+		c_lane[i] = lane if c_model[i] != BUS and c_model[i] != BIKE else e_lanes[e] - 1
 		c_s[i] = s
 		break
 	c_v[i] = e_v[c_edge[i]] * 0.6
+	c_dwell[i] = 0.0
+	c_served[i] = -1
 	c_off[i] = Vector3.ZERO
 	c_yaw[i] = INF
 
@@ -260,7 +271,7 @@ func _place(i: int) -> Array:
 		var t := a; a = b; b = t
 	var d := (b - a) / e_len[e]
 	var right := Vector2(d.y, -d.x)
-	var lane_off := 1.75 + 3.1 * c_lane[i]
+	var lane_off := 1.75 + 3.1 * c_lane[i] + (1.2 if c_model[i] == BIKE else 0.0)
 	var p := a + d * c_s[i] + right * lane_off
 	return [p, atan2(d.y, d.x)]
 
@@ -279,6 +290,8 @@ func _green(node: int, e: int) -> bool:
 
 
 func set_view(focus_xz: Vector3, cam_h: float) -> void:
+	# sized so its 320 cars run as close together as flow.gd's (a car every ~12 m of street)
+	radius = clampf(cam_h * 0.6 + 140.0, 160.0, 240.0)
 	centre = Vector2(focus_xz.x, -focus_xz.z)
 	# a jump (a fly-to, the first frame): deal the whole pool out round the new spot
 	if placed_at == Vector2.INF or centre.distance_to(placed_at) > radius * 0.8:
@@ -286,8 +299,6 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 		c_edge.fill(-1)
 		for i in n:
 			_spawn(i)
-	# sized so its 320 cars run as close together as flow.gd's (a car every ~12 m of street)
-	radius = clampf(cam_h * 0.6 + 140.0, 160.0, 240.0)
 	var on := cam_h < 900.0
 	if on != active:
 		active = on
@@ -339,8 +350,21 @@ func _step(delta: float) -> void:
 		var target := vmax
 		var j := ahead[i]
 		if j >= 0:
-			var gap := c_s[j] - c_s[i] - GAP
+			# bumper to bumper: half of each one's length and a couple of metres between
+			var gap: float = c_s[j] - c_s[i] - (MODEL_LEN[c_model[i]] + MODEL_LEN[c_model[j]]) * 0.5 - 2.2
 			target = minf(target, maxf(0.0, gap * 0.9))
+		# buses make the stop a little past the middle of every other street they run
+		if c_model[i] == BUS and L > 45.0 and e % 2 == 0 and c_served[i] != e:
+			var to_bus := L * 0.55 - c_s[i]
+			if c_dwell[i] > 0.0:
+				c_dwell[i] -= delta
+				target = 0.0
+				if c_dwell[i] <= 0.0:
+					c_served[i] = e
+			elif to_bus > -0.5 and to_bus < 30.0:
+				target = minf(target, maxf(0.0, to_bus * 0.45))
+				if to_bus < 0.6 and c_v[i] < 0.4:
+					c_dwell[i] = rng.randf_range(DWELL.x, DWELL.y)
 		var end_node: int = e_b[e] if c_fwd[i] == 1 else e_a[e]
 		var to_stop := L - STOP_BACK - c_s[i]
 		if to_stop > -1.0 and to_stop < 40.0 and not _green(end_node, e):
@@ -403,6 +427,8 @@ func _turn(i: int, node: int, from_e: int) -> void:
 	c_edge[i] = e
 	c_fwd[i] = 1 if e_a[e] == node else 0
 	c_lane[i] = mini(c_lane[i], e_lanes[e] - 1)
+	if c_model[i] == BUS or c_model[i] == BIKE:
+		c_lane[i] = e_lanes[e] - 1
 
 
 func _write() -> void:

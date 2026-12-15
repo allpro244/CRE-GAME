@@ -1,0 +1,72 @@
+# A line-up of the traffic's vehicles (blender/life_kit.py, drawn with life_car.gdshader as
+# traffic.gd draws them) for judging them close up without the city.
+#   godot --path <dev> --resolution 1280x720 -s res://car_lineup.gd -- --out=x.png [--yaw=30]
+extends SceneTree
+
+func _initialize() -> void:
+	var args := {}
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("=")
+		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	var root := Node3D.new()
+	get_root().add_child(root)
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	# a daylight sky, so the paint and glass have something to reflect
+	var sky := Sky.new()
+	sky.sky_material = ProceduralSkyMaterial.new()
+	e.background_mode = Environment.BG_SKY
+	e.sky = sky
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.environment = e
+	root.add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(deg_to_rad(-40), deg_to_rad(40), 0)
+	sun.light_energy = 1.6
+	sun.shadow_enabled = true
+	root.add_child(sun)
+	var ground := MeshInstance3D.new()
+	var pm := PlaneMesh.new(); pm.size = Vector2(60, 60)
+	ground.mesh = pm
+	var gm := StandardMaterial3D.new(); gm.albedo_color = Color(0.3, 0.3, 0.32)
+	ground.material_override = gm
+	root.add_child(ground)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://life_car.gdshader")
+	var models := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus", "car_bike"]
+	var paints := [Color(0.55, 0.06, 0.05), Color(0.08, 0.14, 0.3), Color(0.95, 0.72, 0.06), Color(0.92, 0.92, 0.9), Color(0.1, 0.25, 0.55), Color(0.1, 0.3, 0.62), Color(0.2, 0.5, 0.3)]
+	var x := -9.0
+	var yaw := deg_to_rad(float(args.get("yaw", "35")))
+	for i in models.size():
+		var scene = load("res://life/%s.glb" % models[i])
+		var mesh: Mesh = null
+		var inst: Node = scene.instantiate()
+		for c in inst.find_children("*", "MeshInstance3D", true, false):
+			mesh = (c as MeshInstance3D).mesh
+			break
+		inst.free()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.use_colors = true
+		mm.mesh = mesh
+		mm.instance_count = 1
+		mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, yaw), Vector3(x, 0.15, -float(i % 2) * 3.0)))
+		mm.set_instance_color(0, Color(1, 1, 1, 1))
+		mm.set_instance_custom_data(0, Color(paints[i].r, paints[i].g, paints[i].b, 0.0))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = mat
+		root.add_child(mi)
+		x += 3.2 if models[i] != "car_bus" else 6.0
+	var cam := Camera3D.new()
+	cam.fov = 45
+	root.add_child(cam)
+	cam.look_at_from_position(Vector3(1.0, 3.2, 12.0), Vector3(1.0, 0.8, -1.0))
+	for f in 3:
+		await process_frame
+	get_root().get_texture().get_image().save_png(args.get("out", "cars.png"))
+	print("LINEUP saved")
+	quit()

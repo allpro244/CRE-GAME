@@ -29,7 +29,7 @@ const ROUTE_W := 4096
 const INST_W := 3072                 # 3 texels a car; a multiple of 3
 const FAR := 1600.0
 const TURN_MAX := 0.6                # radians: what still counts as straight on
-const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus", "car_mixer"]
+const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus", "car_mixer", "car_bike"]
 const PAINTS := [
 	Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58), Color(0.3, 0.31, 0.33),
 	Color(0.08, 0.14, 0.3), Color(0.5, 0.06, 0.05), Color(0.75, 0.74, 0.7), Color(0.12, 0.2, 0.14),
@@ -254,6 +254,16 @@ func _deal() -> void:
 		var wide := lanes > 1
 		var mixers: int = near_site.get(r, 0)
 		for dir in [1.0, -1.0]:
+			# cyclists keep to the kerb edge of the outer lane, slower than the cars
+			var nb := int(floor(L * dem / 160.0))
+			if nb == 0 and rng.randf() < L * dem / 160.0:
+				nb = 1
+			var bph := rng.randf() * L
+			var bv := rng.randf_range(4.2, 5.8)
+			for c in nb:
+				var col: Color = PAINTS[rng.randi() % PAINTS.size()]
+				var b: PackedFloat32Array = per[7]
+				b.append_array([float(R[0]), L, bv, fposmod(bph + c * L / nb, L), 1.75 + 3.1 * (lanes - 1) + 1.25, dir, rng.randf(), 0.0, col.r, col.g, col.b, 1.0])
 			for lane in lanes:
 				var gap := lerpf(42.0, 17.0, dem) * rng.randf_range(0.85, 1.2)
 				var n := int(floor(L / gap))

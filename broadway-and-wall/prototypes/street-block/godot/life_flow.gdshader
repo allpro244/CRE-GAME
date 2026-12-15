@@ -19,8 +19,24 @@ uniform float far = 1600.0;
 uniform vec3 eye = vec3(0.0);              // the camera (set by life.gd: the shadow pass has its own view)
 uniform vec3 hole = vec3(0.0, 0.0, 0.0);   // payload x, y, radius: traffic.gd's own cars
 
+#include "res://life_vehicle.gdshaderinc"
 varying vec4 vc;
+varying vec3 mp;
+varying vec3 mn;
 varying vec3 paint;
+
+// a cyclist's legs (blender/life_kit.py bike: UV part 1, side UV.x; glTF keeps V as 1 - v)
+// swing about the hip over the crank, the two legs half a turn apart
+vec3 pedal(vec3 v, vec2 uv, float t) {
+	if (abs(uv.y) < 0.5 && uv.x != 0.0) {
+		float ang = 0.5 * sin(t * 7.0 + (uv.x > 0.0 ? 0.0 : 3.14159));
+		float y = v.y - 0.92;
+		float z = v.z - 0.16;
+		v.y = 0.92 + y * cos(ang) - z * sin(ang);
+		v.z = 0.16 + y * sin(ang) + z * cos(ang);
+	}
+	return v;
+}
 
 vec2 route_at(int i) {
 	return texelFetch(route_tex, ivec2(i % route_w, i / route_w), 0).rg;
@@ -59,33 +75,22 @@ void vertex() {
 	k *= step(distance(vec3(p.x, 0.0, -p.y), eye), far);
 	vec3 fwd = vec3(d.x, 0.0, -d.y);
 	vec3 rt = vec3(d.y, 0.0, d.x);
+	VERTEX = pedal(VERTEX, UV, TIME + b.z * 9.0);
+	mp = VERTEX;
+	mn = NORMAL;
 	vec3 v = VERTEX * k;
 	VERTEX = rt * v.x + vec3(0.0, 1.0, 0.0) * v.y - fwd * v.z + vec3(p.x, 0.15, -p.y);
 	NORMAL = rt * NORMAL.x + vec3(0.0, 1.0, 0.0) * NORMAL.y - fwd * NORMAL.z;
 }
 
 void fragment() {
-	float k = vc.a;
-	vec3 base = vc.rgb;
-	float rough = 0.8;
-	float metal = 0.0;
-	vec3 em = vec3(0.0);
-	if (k > 0.875) {
-		base = paint;
-		rough = 0.28;
-		metal = 0.35;
-	} else if (k > 0.625) {
-		base = vec3(0.02, 0.03, 0.04);
-		rough = 0.04;
-		metal = 0.6;
-	} else if (k > 0.375) {
-		rough = 0.15;
-		em = vc.rgb * 0.15;
-	} else if (k > 0.125) {
-		em = vec3(0.0);
-	}
+	float rough; float metal; vec3 em; float coat; vec3 nudge;
+	vec3 base = vehicle(vc, paint, 0.0, mp, mn, paint.r * 7.0 + paint.g, rough, metal, em, coat, nudge);
 	ALBEDO = base;
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	EMISSION = em;
+	CLEARCOAT = coat;
+	CLEARCOAT_ROUGHNESS = 0.05;
+	NORMAL = normalize(NORMAL + nudge);
 }

@@ -647,21 +647,30 @@ def gait(t, stride, knee, arm, lean, bounce, elbow, speed_twist, crouch=0.0, arm
     s = math.sin(2 * math.pi * t)
     c = math.cos(2 * math.pi * t)
     s2 = math.cos(4 * math.pi * t)
-    # right leg leads at t=0; knees bend most when the leg swings through (passing pose)
-    rk = max(0.0, -c) * knee + max(0.0, s) * knee * 0.15 + crouch
-    lk = max(0.0, c) * knee + max(0.0, -s) * knee * 0.15 + crouch
+    # the right thigh swings forward while c > 0 (its knee folds to clear the ground) and bears
+    # the weight while c < 0 (a little give at the knee); the left is half a cycle behind
+    rk = max(0.0, c) * knee + max(0.0, -c) * knee * 0.12 + crouch
+    lk = max(0.0, -c) * knee + max(0.0, c) * knee * 0.12 + crouch
+    # weight shifts over the stance foot; the pelvis drops on the swinging side and the spine
+    # rolls back against it; heel strike then roll onto the toes and push off
+    sway = 0.012 + stride * 0.0002
+    tilt = 2.0 + stride * 0.05
+    push_r = max(0.0, -s) * max(0.0, -c * 1.4 + 0.3)
+    push_l = max(0.0, s) * max(0.0, c * 1.4 + 0.3)
     return P(
-        loc=(0, 0, -bounce * (0.5 + 0.5 * s2) - crouch * 0.003),
-        hips=[("z", speed_twist * s), ("x", -lean * 0.3)],
-        spine=[("x", -lean * 0.5), ("z", -speed_twist * 0.6 * s)],
-        chest=[("x", -lean * 0.4), ("z", -speed_twist * 0.8 * s)],
-        neck=[("x", lean * 0.4)], head=[("x", lean * 0.35), ("z", speed_twist * 0.4 * s)],
+        loc=(sway * -c, 0, -bounce * (0.5 + 0.5 * s2) - crouch * 0.003),
+        hips=[("z", speed_twist * s), ("y", tilt * c), ("x", -lean * 0.3)],
+        spine=[("x", -lean * 0.5), ("z", -speed_twist * 0.6 * s), ("y", -tilt * 0.7 * c)],
+        chest=[("x", -lean * 0.4 - bounce * 40 * s2), ("z", -speed_twist * 0.8 * s), ("y", -tilt * 0.3 * c)],
+        neck=[("x", lean * 0.4)], head=[("x", lean * 0.35 + bounce * 30 * s2), ("z", speed_twist * 0.4 * s)],
         thigh_R=[("x", stride * s + crouch * 0.6)], thigh_L=[("x", -stride * s + crouch * 0.6)],
         shin_R=[("x", -rk)], shin_L=[("x", -lk)],
-        foot_R=[("x", 0.25 * stride * max(0, -s) - 6 * max(0, s))], foot_L=[("x", 0.25 * stride * max(0, s) - 6 * max(0, -s))],
-        upper_arm_R=[("y", ARM_DOWN - arm_out), ("x", -arm * s)], upper_arm_L=[("y", ARM_DOWN - arm_out), ("x", arm * s)],
+        foot_R=[("x", 0.25 * stride * max(0, -s) + 8 * max(0, s) * max(0, -c) - 14 * push_r)],
+        foot_L=[("x", 0.25 * stride * max(0, s) + 8 * max(0, -s) * max(0, c) - 14 * push_l)],
+        toe_R=[("x", 35 * push_r)], toe_L=[("x", 35 * push_l)],
+        upper_arm_R=[("y", ARM_DOWN - arm_out + 2 * c), ("x", -arm * s)], upper_arm_L=[("y", ARM_DOWN - arm_out - 2 * c), ("x", arm * s)],
         forearm_R=[("x", elbow + 0.4 * elbow * max(0, -s))], forearm_L=[("x", elbow + 0.4 * elbow * max(0, s))],
-        hand_R=[("x", 6)], hand_L=[("x", 6)],
+        hand_R=[("x", 6 + 6 * s)], hand_L=[("x", 6 - 6 * s)],
     )
 
 def idle(t):
@@ -670,6 +679,7 @@ def idle(t):
              hips=[("y", 2.0 * math.sin(2 * math.pi * t))], spine=[("x", 1.5 * b)], chest=[("x", 1.2 * b)],
              head=[("z", 4 * math.sin(2 * math.pi * t + 1)), ("x", -3)],
              thigh_R=[("y", 3), ("x", 2)], thigh_L=[("y", -1), ("x", -1)], shin_R=[("x", -6)], shin_L=[("x", -2)],
+             shoulder_R=[("y", 2.5 * b)], shoulder_L=[("y", -2.5 * b)],
              upper_arm_R=[("y", ARM_DOWN + 2 * b), ("x", 4)], upper_arm_L=[("y", ARM_DOWN + 2 * b), ("x", 2)],
              forearm_R=[("x", 14 + 2 * b)], forearm_L=[("x", 10 + 2 * b)], hand_R=[("x", 10)], hand_L=[("x", 10)])
 

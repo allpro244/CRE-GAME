@@ -127,7 +127,7 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         let off_class = !pr.classes.is_empty() && classes.iter().any(|c| c.is_some_and(|c| !pr.classes.split(',').any(|x| x == c)));
         let bench = if pr.floating { short_index_of(&s.econ) } else { s.econ.indexRate.0 };
         let spread_cut = 0.35 * score;
-        let rate_pct = fixed(max(0.5, single.1 - spread_cut), 2);
+        let rate_pct = fixed(max(0.5, single.rate_pct - spread_cut), 2);
         let advance = min(0.85, pq::stated_ltv(s, &pr, None, None, LossAt::default(), 1.0) * (1.0 - st.advance_cut) + 0.06 * score);
         let by_ltv = advance * value;
         let ppd = pmt_per_dollar(rate_pct, pr.io_m, pr.amort_years);

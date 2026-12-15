@@ -257,6 +257,10 @@ thread_local! {
 }
 /// `_locAvailCache = null`; also the boundary of a new state object
 pub fn loc_memo_clear() { LOC_MEMO.with(|m| *m.borrow_mut() = None); }
+/// credit.ts locMemoOf: the memo as it stands, (month, cash, line, room)
+pub fn loc_memo_get() -> Option<(f64, f64, f64, f64)> { LOC_MEMO.with(|m| *m.borrow()) }
+/// credit.ts setLocMemo: the memo a step is handed (a step run alone starts with none: loc_memo_clear)
+pub fn loc_memo_set(m: Option<(f64, f64, f64, f64)>) { LOC_MEMO.with(|c| *c.borrow_mut() = m); }
 /// credit.ts locAvailable
 pub fn loc_available(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> f64 {
     let bal = s.loc.balance.0;

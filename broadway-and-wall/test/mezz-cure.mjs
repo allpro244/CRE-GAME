@@ -36,9 +36,10 @@ const books = (g) => g.booksMonthly?.at(-1) ?? {};
 // senior (IO, covenant holiday so no equity cure muddies the books), Cordage mezz.
 function setup() {
   let g = E.firstListings(E.newGame(12007, parcels, 25_000_000), parcels, bbls);
-  const li = g.listings[0];
-  const bought = E.buyListing(g, parcels, li.bbl, "cash");
-  if (bought.err) throw new Error(bought.err);
+  // the first listing $25M of cash can close on (the tape's first need not be one)
+  let li, bought;
+  for (const l of g.listings) { const r = E.buyListing(g, parcels, l.bbl, "cash"); if (!r.err && r.s.holdings[l.bbl]) { li = l; bought = r; break; } }
+  if (!bought) throw new Error("no listing $25M can buy");
   g = bought.s;
   const bbl = li.bbl, h = g.holdings[bbl];
   const asIs = Math.round(E.ownedHoldingValue(g, parcels, h));

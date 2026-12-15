@@ -3220,7 +3220,7 @@ const PREP = {
   updateReputation: (x) => prepReputation(x),
   // the book in every shape: a live fund (deposits on its deeds, jobs it builds), co-owned, syndicated and JV deeds,
   // deals whose deed is gone, jobs in the ground, notes performing and not (an obligor gone), a receiver's claim, a
-  // signed contract's deposit, an auction deposit, a trust note, brokers owed, a facility and a drawn line
+  // signed contract's deposit, a trust note, brokers owed, a facility and a drawn line
   markMonth: (x) => prepMark(x),
   // deeds gone and held: leased fees on both (the city's ground leases opened and not), assembled sites (the parent held,
   // the lot left behind with its deposits, some in the fund), workout files with a loan, a mezz and nothing, ledgers, and
@@ -4510,7 +4510,7 @@ function prepMark(x) {
     ratePct: 7, maturityM: m + 30, perf: rand() < 0.4 ? "performing" : "nonperforming", boughtM: m - 10, basis: 3e6 * (0.5 + rand()), collected: 0, mods: 0 });
   if (rand() < 0.5) x.receivership = [{ from: "Bank", amount: 4e5, payM: m + 6, seizedM: m - 2 }, { from: "Bank", amount: 1e5, payM: m + 6 }];
   if (rand() < 0.5) x.talks = { [keys[9]]: { bbl: keys[9], sellerKind: "estate", sellerName: "x", yourPrice: 1e6, theirPrice: 1.2e6, round: 1, maxRounds: 3, openedM: m - 1, note: "x", agreed: rand() < 0.7, ...(rand() < 0.7 ? { deposit: 3e4 } : {}) } };
-  if (rand() < 0.3) x.auction = { m, lots: [], deposit: 2e5 };
+  rand(); // (the auction deposit, gone with the auction; the draw is kept so the PREP stream after it does not move)
   if (rand() < 0.4) x.leasingPayables = [{ bbl: keys[3], amount: 4e4, m: m - 1 }];
   if (rand() < 0.3) x.facility = { bbls: [], balance: rand() < 0.2 ? 0 : 3e7, drawn: 3e7, ratePct: 6.5, lender: "x", productId: "x", originM: 0, maturityM: m + 60,
     ioUntilM: 0, amortYears: 30, monthlyPmt: 2e5, minDSCR: 1.25, maxLTV: 0.65, recourse: false };

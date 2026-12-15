@@ -129,8 +129,10 @@ const fail = (msg) => { failed = true; console.log(`FAIL  ${msg}`); };
   const forced = (seniorFrac) => {
     const parcels = JSON.parse(JSON.stringify(P0));
     let g = E.firstListings(E.newGame(12007, parcels, 25_000_000), parcels, bbls);
-    const li = g.listings[0];
-    g = E.buyListing(g, parcels, li.bbl, "cash").s;
+    // the first listing $25M of cash can close on (the tape's first need not be one)
+    let li;
+    for (const l of g.listings) { const r = E.buyListing(g, parcels, l.bbl, "cash"); if (!r.err && r.s.holdings[l.bbl]) { li = l; g = r.s; break; } }
+    if (!li) throw new Error("no listing $25M can buy");
     const bbl = li.bbl, h = g.holdings[bbl];
     const asIs = Math.round(E.ownedHoldingValue(g, parcels, h));
     const bal = Math.round(asIs * seniorFrac);

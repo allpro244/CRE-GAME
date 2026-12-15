@@ -134,6 +134,14 @@ func _process(delta: float) -> void:
 	if h < 40.0 and fwd.length() > 0.1:
 		pc = Vector3(o.x, 0, o.z) + fwd.normalized() * 35.0
 	people.set_view(pc, h)
+	if OS.get_environment("LIFE_SIGDBG") != "":
+		var w = get_parent()
+		var sx: Dictionary = w.streets.xf.get("signal", {})
+		for k in sx:
+			for it in sx[k]:
+				print("SIGNAL ", it[0].origin.x, " ", -it[0].origin.z)
+		print("SIGNALS cells ", sx.size(), " kinds ", w.streets.xf.keys())
+		get_tree().quit()
 	if warp > 0.0:
 		# pictures: run the street on for a while before the first frame (LIFE_WARP=seconds),
 		# so queues form at the red lights; the lights hold their state meanwhile

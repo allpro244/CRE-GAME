@@ -92,8 +92,8 @@ void fragment() {
 		vec2 o = vec2(hash(id + 1.3), hash(id + 2.9)) * (1.0 - sz);
 		vec2 e = min(f - o, o + sz - f);
 		float inside = step(0.0, min(e.x, e.y));
-		if (h < 0.1) { col = mix(col, col * 0.62, inside); rough = mix(rough, 0.7, inside); }
-		else if (h < 0.15) { col = mix(col, col * 1.15 + 0.02, inside); }
+		if (h < 0.1) { col = mix(col, col * 0.8, inside); rough = mix(rough, 0.7, inside); }
+		else if (h < 0.15) { col = mix(col, col * 1.07 + 0.01, inside); }
 		// sealed cracks: thin dark lines along noise iso-lines
 		float pn = texture(patch_tex, wp.xz / 36.0).r;
 		float crack = 1.0 - smoothstep(0.0, 0.006, abs(pn - 0.5));

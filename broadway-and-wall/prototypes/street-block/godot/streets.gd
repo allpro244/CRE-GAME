@@ -278,15 +278,15 @@ func build_ground(world) -> void:
 	_index_ground()
 	_lap("index")
 	var M := {
-		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.73, 0.745, 0.765), 0.25, {"desat": 0.95}),
-		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(0.83, 0.845, 0.87), 0.25, {"desat": 0.95}),
+		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.76, 0.75, 0.73), 0.25, {"desat": 0.95}),
+		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(0.85, 0.84, 0.82), 0.25, {"desat": 0.95}),
 		"grass": _ground_mat("grass_ground", 3.5, Color(0.62, 0.86, 0.5), 0.4, {"dry": 0.3, "lawn": 1.0}),
 		"sand": _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2),
 		"marsh": _ground_mat("grass_ground", 4.0, Color(0.7, 0.8, 0.65), 0.5, {"dry": 1.0}),
 		"rock": _ground_mat("seaside_rock", 5.0, Color(0.85, 0.85, 0.82), 0.3),
 		"asphalt": _ground_mat("asphalt_02", 5.0, Color(0.9, 0.9, 0.9), 0.5, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
 		"alley": _ground_mat("asphalt_02", 4.0, Color(0.8, 0.78, 0.75), 0.6, {"road": 1.0, "patch_tex": _noise_tex(0.03, 12)}),
-		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(0.87, 0.885, 0.91), 0.35, {"stain": 1.0, "footway": 1.0, "desat": 0.92}),
+		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(0.9, 0.89, 0.87), 0.35, {"stain": 1.0, "footway": 1.0, "desat": 0.92}),
 		"esplanade": _ground_mat("herringbone_pavement", 2.5, Color(0.9, 0.9, 0.89), 0.25, {"desat": 0.9}),
 		"kerb": W._std("granite_tile", 1.2, Color(0.9, 0.9, 0.88), 0.7),
 		"gutter": _ground_mat("concrete_floor_02", 2.0, Color(0.5, 0.5, 0.5), 0.3, {"gutter": 1.0, "desat": 0.9}),
@@ -328,13 +328,14 @@ func build_ground(world) -> void:
 	# footways pave by district (the generator's district tone): concrete flags, brick,
 	# modern pavers, bluestone, warm concrete
 	# poured concrete flags (~1.5 m, tooled joints, each its own age) for the plain
-	# footways; brick, modern pavers and bluestone keep their textures
-	var flags := _ground_mat("concrete_floor_02", 3.0, Color(0.68, 0.84, 0.93), 0.15, {"stain": 1.0, "footway": 1.0, "desat": 1.0, "flags": 1.0})
-	var flags_warm := _ground_mat("concrete_floor_02", 3.0, Color(0.72, 0.85, 0.9), 0.15, {"stain": 1.0, "footway": 1.0, "desat": 1.0, "flags": 1.0})
+	# footways; brick, modern pavers and bluestone keep their textures. Tints stay neutral
+	# (a cool tint on the desaturated flags read as a blue-grey band round every block)
+	var flags := _ground_mat("concrete_floor_02", 3.0, Color(0.9, 0.89, 0.87), 0.15, {"stain": 1.0, "footway": 1.0, "desat": 1.0, "flags": 1.0})
+	var flags_warm := _ground_mat("concrete_floor_02", 3.0, Color(0.93, 0.9, 0.85), 0.15, {"stain": 1.0, "footway": 1.0, "desat": 1.0, "flags": 1.0})
 	var walk_mats := [flags,
 		_ground_mat("brick_floor_02", 1.6, Color(1.3, 1.08, 0.98), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.25}),
 		_ground_mat("rectangular_paving", 3.0, Color(0.93, 0.93, 0.92), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.8}),
-		_ground_mat("stone_pavers", 2.6, Color(0.76, 0.8, 0.86), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.85}),
+		_ground_mat("stone_pavers", 2.6, Color(0.8, 0.8, 0.8), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.85}),
 		flags_warm]
 	for poly in P["ground"].get("sidewalk", []):
 		var di := int(poly.get("d", 0)) % 5
@@ -1074,6 +1075,8 @@ func near_door(p: Vector2, r := 2.0) -> bool:
 func _put(kind: String, at: Vector3, yaw: float, col := Color.WHITE, s := 1.0) -> void:
 	if kind in AT_DOORS and near_door(Vector2(at.x, -at.z)):
 		return
+	if KEEP_CLEAR.has(kind) and _crowded(Vector2(at.x, -at.z)):
+		return
 	var cell := Vector2i(floori(at.x / CELL), floori(at.z / CELL))
 	if not xf.has(kind):
 		xf[kind] = {}
@@ -1138,7 +1141,12 @@ func _plan_sheds() -> void:
 			var span := minf(L - 22.0, 18.0 + 30.0 * hsh(b.x, b.y, 91))
 			var bays := floori(span / SHED_BAY)
 			var s0 := (L - bays * SHED_BAY) * (0.35 + 0.3 * hsh(a.y, a.x, 92))
-			sheds.append([a - nrm * back, t, nrm, s0, bays, swi - 0.5 + back])
+			var sh := [a - nrm * back, t, nrm, s0, bays, swi - 0.5 + back]
+			sheds.append(sh)
+			var c0: Vector2 = sh[0] + t * s0; var c1: Vector2 = c0 + t * bays * SHED_BAY
+			var c2: Vector2 = c0 + nrm * sh[5]; var c3: Vector2 = c1 + nrm * sh[5]
+			_grid_add(_shed_grid, Vector2(minf(minf(c0.x, c1.x), minf(c2.x, c3.x)), minf(minf(c0.y, c1.y), minf(c2.y, c3.y))),
+				Vector2(maxf(maxf(c0.x, c1.x), maxf(c2.x, c3.x)), maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y))), sh)
 
 
 # Street vendors by the avenue corners: a hot-dog cart under its umbrella at the kerb, and
@@ -1171,14 +1179,16 @@ func _plan_vendors() -> void:
 				var q := kerb + t * 9.0 - nrm * 1.0
 				if not in_shed(q, 1.0):
 					vendors.append(["foodcart", q, yaw])
+					_grid_add(_vendor_grid, q, q, vendors[-1])
 			elif h < 0.4 and swi >= 3.8 and _turn(pts, i + 1, false):
 				var q := kerb + t * (L - 9.5) - nrm * 1.3
 				if not in_shed(q, 1.5):
 					vendors.append(["newsstand", q, yaw])
+					_grid_add(_vendor_grid, q, q, vendors[-1])
 
 
 func _by_vendor(q: Vector2, r: float) -> bool:
-	for v in vendors:
+	for v in _vendor_grid.get(Vector2i(floori(q.x / 10.0), floori(q.y / 10.0)), []):
 		if (v[1] as Vector2).distance_to(q) < r:
 			return true
 	return false
@@ -1196,10 +1206,37 @@ func _built_at(p: Vector2) -> float:
 
 func in_shed(q: Vector2, pad := 0.0) -> bool:
 	_plan_sheds()
-	for sh in sheds:
+	for sh in _shed_grid.get(Vector2i(floori(q.x / 10.0), floori(q.y / 10.0)), []):
 		var d: Vector2 = q - sh[0]
 		var s: float = d.dot(sh[1]); var o: float = d.dot(sh[2])
 		if s > sh[3] - pad and s < sh[3] + sh[4] * SHED_BAY + pad and o > -0.5 and o < sh[5] + pad:
+			return true
+	return false
+
+
+# Sheds and vendors by 10 m cell (each entered in every cell its footprint, grown 3 m, touches),
+# so a placement asks only its own cell
+var _shed_grid: Dictionary = {}
+var _vendor_grid: Dictionary = {}
+
+func _grid_add(g: Dictionary, lo: Vector2, hi: Vector2, it) -> void:
+	for cx in range(floori((lo.x - 3.0) / 10.0), floori((hi.x + 3.0) / 10.0) + 1):
+		for cy in range(floori((lo.y - 3.0) / 10.0), floori((hi.y + 3.0) / 10.0) + 1):
+			var k := Vector2i(cx, cy)
+			if not g.has(k):
+				g[k] = []
+			g[k].append(it)
+
+
+# Nothing small stands under a shed or crowds a vendor but the meters and hydrants at the kerb
+const KEEP_CLEAR := {"mailbox": 1, "firealarm": 1, "newsboxes": 1, "can": 1, "wirebin": 1, "bench": 1, "planter": 1,
+	"bikerack": 1, "namepost": 1, "noparking": 1, "oneway": 1, "sign": 1, "post": 1}
+
+func _crowded(p: Vector2) -> bool:
+	if in_shed(p, 0.3):
+		return true
+	for v in _vendor_grid.get(Vector2i(floori(p.x / 10.0), floori(p.y / 10.0)), []):
+		if (v[1] as Vector2).distance_to(p) < 2.0:
 			return true
 	return false
 
@@ -1220,12 +1257,6 @@ func _place_sheds() -> void:
 		var e0 := a + t * s0 + nrm * depth * 0.5
 		_put_xf("shed_end", Transform3D(b, g3((e1 if fwd else e0).x, (e1 if fwd else e0).y, KERB_H)))
 		_put_xf("shed_cap", Transform3D(b, g3((e0 if fwd else e1).x, (e0 if fwd else e1).y, KERB_H)))
-	# nothing else stands under a shed but the meters and hydrants at its kerb
-	for kind in SMALL:
-		if kind == "meter" or kind.begins_with("hydrant") or not xf.has(kind):
-			continue
-		for cell in xf[kind]:
-			xf[kind][cell] = xf[kind][cell].filter(func(it): return not in_shed(Vector2(it[0].origin.x, -it[0].origin.z), 0.3))
 
 
 func _yaw_of(dir: Vector2) -> float:
@@ -1330,7 +1361,6 @@ func build_furniture(world) -> void:
 	_lap("benches_manholes")
 	_place_sheds()
 	for v in vendors:
-		_clear_around(v[1], 2.0)
 		_put(v[0], g3(v[1].x, v[1].y, KERB_H), v[2])
 	_lap("sheds_vendors")
 	_commit(kit)
@@ -1341,6 +1371,7 @@ func build_furniture(world) -> void:
 		if not _lot_footprints(bbl).is_empty():
 			yards[bbl] = {"sig": _sig(bbl), "items": _yard_items(bbl), "lawn": _yard_lawn(bbl)}
 			_mark(bbl)
+	_lap("yard_items")
 	_flush_yards()
 	_lap("yards")
 	print(timing())
@@ -1731,7 +1762,11 @@ func _rail_section() -> Array:
 # whose file is missing (the kit not built: blender/street_kit.py) is skipped, said once.
 var _missing: Array = []
 
+static var _part_cache: Dictionary = {}   # path -> split parts: a rebuilt city reuses them
+
 func _kit_part(path: String) -> Array:
+	if _part_cache.has(path):
+		return _part_cache[path]
 	if not ResourceLoader.exists(path):
 		if _missing.is_empty():
 			push_warning("streets: kit parts missing, run blender/street_kit.py (first: %s)" % path)
@@ -1744,6 +1779,7 @@ func _kit_part(path: String) -> Array:
 			var one := ArrayMesh.new()
 			one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(si))
 			out.append([one, part[1], mesh.surface_get_material(si)])
+	_part_cache[path] = out
 	return out
 
 
@@ -1956,14 +1992,19 @@ func _mark(bbl: String) -> void:
 
 func _flush_yards() -> void:
 	_flush_queued = false
+	var in_cell := {}       # cell -> the dressed lots in it (one pass, not a pass a cell)
+	for bbl in yards:
+		var c = yard_cell.get(bbl)
+		if c != null and yard_dirty.has(c):
+			if not in_cell.has(c):
+				in_cell[c] = []
+			in_cell[c].append(bbl)
 	for cell in yard_dirty:
 		for n in yard_nodes.get(cell, []):
 			if is_instance_valid(n):
 				n.queue_free()
 		var by_kind := {}
-		for bbl in yards:
-			if yard_cell.get(bbl) != cell:
-				continue
+		for bbl in in_cell.get(cell, []):
 			for it in yards[bbl]["items"]:
 				if not by_kind.has(it[0]):
 					by_kind[it[0]] = []
@@ -1972,9 +2013,7 @@ func _flush_yards() -> void:
 		# the gardens' lawns in this cell: one mesh
 		var lmb = W.get_script().MB.new()
 		var any := false
-		for bbl in yards:
-			if yard_cell.get(bbl) != cell:
-				continue
+		for bbl in in_cell.get(cell, []):
 			for poly in yards[bbl].get("lawn", []):
 				var tri := Geometry2D.triangulate_polygon(poly)
 				for k in range(0, tri.size() - 2, 3):

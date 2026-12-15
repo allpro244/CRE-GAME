@@ -55,7 +55,7 @@ pub fn player_space(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 }
 
 /// history.ts distressTally: buildings back to their lenders, firms failed, banks closed, in the last `months`.
-fn distress_tally(s: &GameState, months: f64) -> (f64, f64, f64) {
+pub(crate) fn distress_tally(s: &GameState, months: f64) -> (f64, f64, f64) {
     let since = s.month.0 - months;
     let mut defaults = 0.0;
     for (_, log) in s.propertyLog.iter().flat_map(|m| m.0.iter()) {

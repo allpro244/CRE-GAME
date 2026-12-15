@@ -27,6 +27,7 @@ pub mod reads;
 pub mod recap;
 pub mod settings;
 pub mod standing;
+pub mod street;
 pub mod views;
 
 /// What an action answers besides the state.
@@ -105,6 +106,7 @@ const RUNS: &[Run] = &[
     reads::run,
     recap::run,
     settings::run,
+    street::run,
 ];
 
 /// The action `name` on the state `text` with `args`.

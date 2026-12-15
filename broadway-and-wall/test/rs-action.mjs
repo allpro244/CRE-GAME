@@ -41,6 +41,7 @@ const MODULES = [
   "recap",
   "settings",
   "standing",
+  "street",
   "views",
 ];
 for (const m of MODULES) Object.assign(ACTIONS, (await import(`./rs-action/${m}.mjs`)).default);

@@ -239,6 +239,7 @@ func _label(text: String, at: Vector3, size: int, col: Color) -> Label3D:
 	l.outline_modulate = Color(0, 0, 0, 0.85)
 	l.no_depth_test = true
 	l.render_priority = 10
+	l.layers = 2   # labels sit on their own layer: cloud-shadow decals and reflection probes skip them
 	add_child(l)
 	return l
 
@@ -578,10 +579,12 @@ func _process(delta: float) -> void:
 	var far: float = V["tiers"]["label_far"]
 	for l in district_labels:
 		l.visible = h > far
+	# down among the buildings (under ~40 m) the street speaks for itself: no floating names or values
+	var street := h < 40.0
 	for l in near_labels:   # place names: the neighbourhood you are looking at, not the whole city at once
-		l.visible = h < 600.0 and l.global_position.distance_to(cam.global_position) < 900.0
+		l.visible = not street and h < 600.0 and l.global_position.distance_to(cam.global_position) < 900.0
 	for l in badges:        # values: only near enough to read which building they belong to
-		l.visible = l.global_position.distance_to(cam.global_position) < 450.0
+		l.visible = not street and l.global_position.distance_to(cam.global_position) < 450.0
 
 	hud_t += delta
 	if hud_t > 0.25:

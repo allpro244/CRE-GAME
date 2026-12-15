@@ -60,6 +60,9 @@ var _probe_hours := -100.0
 var _probe_at := Vector3(INF, 0, INF)
 
 var probe: ReflectionProbe
+var clouds: Decal               # cloud shadows drifting over the city
+var _cloud_noise: FastNoiseLite
+var _cloud_drift := Vector2.ZERO
 var water_mats: Array = []
 var rain: GPUParticles3D
 
@@ -347,6 +350,7 @@ func _update() -> void:
 	RenderingServer.global_shader_parameter_set("city_wet", _wet)
 	RenderingServer.global_shader_parameter_set("city_snow", _snow)
 	_dev_off()
+	_cloud_shadow_look(dull)
 	for m in water_mats:
 		m.set_shader_parameter("chop", 0.9 if weather == "rain" else (0.35 if weather == "fog" else 0.55))
 		m.set_shader_parameter("rough", 0.12 if weather == "rain" else 0.035)
@@ -388,7 +392,8 @@ func _grade(gold: float, dull: float) -> void:
 	env.adjustment_color_correction = t
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_cloud_shadow_step(delta)
 	# the reflection probe follows the camera across the city
 	if probe and tier >= 1:
 		var cam := get_viewport().get_camera_3d()
@@ -419,6 +424,7 @@ func _take_water() -> void:
 	if world.has_method("water_materials"):
 		water_mats = world.water_materials()
 	_shore_field()
+	_make_cloud_shadows()
 	if probe == null:
 		probe = ReflectionProbe.new()
 		probe.size = Vector3(2400, 500, 2400)
@@ -504,6 +510,71 @@ static func _fill_ring(img: Image, flat: Array, x0: float, y0: float, k: float, 
 			var xb := clampi(roundi(xs[j + 1]), 0, SHORE_PX)
 			if xb > xa:
 				img.fill_rect(Rect2i(xa, y, xb - xa, 1), col)
+
+
+# Cloud shadows: one big decal of soft noise over the town, darkening what it covers,
+# drifting with the wind. Fair-weather cumulus throw distinct shadows; a clear sky none;
+# under full overcast the whole sky is the shade, so they fade out there too.
+const CLOUD_D := 4000.0                      # metres the decal covers
+const CLOUD_WIND := Vector2(6.0, 2.5)        # m/s, east and north: a light breeze aloft
+func _make_cloud_shadows() -> void:
+	if clouds:
+		return
+	_cloud_noise = FastNoiseLite.new()
+	_cloud_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_cloud_noise.frequency = 0.012
+	_cloud_noise.fractal_octaves = 4
+	var nt := NoiseTexture2D.new()
+	nt.width = 512
+	nt.height = 512
+	nt.seamless = false
+	nt.noise = _cloud_noise
+	nt.color_ramp = Gradient.new()
+	nt.generate_mipmaps = true
+	clouds = Decal.new()
+	clouds.size = Vector3(CLOUD_D, 1200.0, CLOUD_D)
+	clouds.texture_albedo = nt
+	clouds.modulate = Color(0.05, 0.07, 0.12, 1.0)
+	clouds.albedo_mix = 0.35
+	clouds.normal_fade = 0.0
+	clouds.upper_fade = 0.0
+	clouds.lower_fade = 0.0
+	clouds.distance_fade_enabled = false
+	clouds.cull_mask = 1
+	add_child(clouds)
+	clouds.position = Vector3(0, 300.0, 0)
+	_cloud_shadow_look(0.0)
+
+
+func _cloud_shadow_look(dull: float) -> void:
+	if clouds == null:
+		return
+	var nt: NoiseTexture2D = clouds.texture_albedo
+	# the shadowed share follows the cloud cover; the dark is gone at clear and full overcast
+	var cov := clampf(_cover, 0.0, 1.0)
+	var g := nt.color_ramp
+	var edge := lerpf(0.68, 0.3, cov)
+	g.set_offset(0, edge - 0.08)
+	g.set_color(0, Color(1, 1, 1, 0))
+	g.set_offset(1, edge + 0.08)
+	g.set_color(1, Color(1, 1, 1, 1))
+	# under a cloud the sun is gone and only the sky lights the ground: about half as bright
+	clouds.albedo_mix = 0.7 * smoothstep(0.08, 0.25, cov) * (1.0 - dull)
+	clouds.visible = clouds.albedo_mix > 0.01
+
+
+func _cloud_shadow_step(delta: float) -> void:
+	if clouds == null or not clouds.visible:
+		return
+	_cloud_drift += CLOUD_WIND * delta
+	# x east, z south in the world: the decal slides downwind; once it has gone a quarter
+	# of its size, slide the noise the same distance and bring the decal back (no jump)
+	clouds.position = Vector3(_cloud_drift.x, clouds.position.y, -_cloud_drift.y)
+	if _cloud_drift.length() > CLOUD_D * 0.25:
+		var px := 512.0 / CLOUD_D
+		_cloud_noise.offset -= Vector3(_cloud_drift.x * px, -_cloud_drift.y * px, 0.0)
+		_cloud_drift = Vector2.ZERO
+		clouds.position = Vector3(0, clouds.position.y, 0)
 
 
 func _make_rain() -> void:

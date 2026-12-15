@@ -3132,6 +3132,12 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   TRAP: every success answers on a clone, and a clone carries none of the month's noted reserves (types.ts
   cloneStateRaw), so `sell::run` clears `monthReserve` first, before the firm's answer reads anything.
   TRAP: `listForSale`'s instructions are tested only when given (`null` is none), as `setSaleInstructions` reads them.
+  2 seeds × 7 months × 6 copies: 4166 replays identical (listForSale 203 done / 469 refused, setSaleInstructions
+  105/399, repriceListing 58/446, setBroker 341/139, setBrokerAll 110/58, counterSale 90/750, counterBid 125/283,
+  bestAndFinal 76/186, acceptBid 109/219). The firm's answers are rare outcomes, so their if-outcomes were counted
+  over four runs (the 73 ifs of the nine actions and firmAnswer, both ways). A firm's final counter is reached
+  through an assembler's offer, whose limit is its `asm`. Not reached: acceptBid's retrade at the signing (its
+  walk-away under the bid while it can still close at the bid, so its purse caps the walk and its cheque clears).
 
 #### The phase-4 runner: the month's own glue in Rust (corporate, 2026-12-15)
 

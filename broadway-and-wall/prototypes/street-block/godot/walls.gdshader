@@ -1043,6 +1043,8 @@ Surf ground_floor(Ctx c, Surf S) {
 			}
 			return S;
 		}
+		// the end bays: the plant's office, with the storey's own windows (handed back to storey())
+		if (li == 0.0 || li == ln - 1.0) { Surf n = S; n.alb = vec3(-1.0); return n; }
 		// between the docks: glass-block clerestories that light the floor and keep the street out
 		if (py > 2.5 && py < min(3.7, fh - 0.4) && ax < lbb * 0.3) {
 			vec2 gb = vec2(lx, py) / 0.2;

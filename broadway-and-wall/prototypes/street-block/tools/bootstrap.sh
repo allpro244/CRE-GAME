@@ -16,11 +16,13 @@ if ! command -v blender >/dev/null; then
   ln -sfn /opt/tools/blender-5.3.1-linux-x64/blender /usr/local/bin/blender
 fi
 command -v Xvfb >/dev/null || (apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q xvfb)
+[ -d /usr/share/vulkan/icd.d ] || apt-get update -q >/dev/null 2>&1 || true
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q mesa-vulkan-drivers libgl1 libxi6 libxkbcommon0 libsm6 >/dev/null 2>&1 || true
 sh "$HERE/tools/fetch-assets.sh"
 (cd "$REPO" && pnpm install --frozen-lockfile >/dev/null 2>&1 || pnpm install >/dev/null)
 "$HERE/tools/payload.sh" 12345 natural city village "$HERE/assets/payload-natural.json"
 "$HERE/tools/payload.sh" 12345 classic city village "$HERE/assets/payload-classic.json"
 "$HERE/tools/payload.sh" 12345 natural city metropolis "$HERE/assets/payload-metro.json"
+mkdir -p "$HERE/assets/hero" && blender -b -P "$HERE/blender/hero_kit.py" -- "$HERE/assets/hero/hero.glb" >/dev/null 2>&1
 "$HERE/tools/shell-dev.sh" /tmp/godot-dev
 echo "ready: godot $(godot --version), $(blender --version | head -1); dev project /tmp/godot-dev; payloads in assets/"

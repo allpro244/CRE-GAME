@@ -379,8 +379,49 @@ func _one_shot(out: String) -> void:
 				yaw = deg_to_rad(float(w[2]))
 				set_walking(true)
 				if w.size() > 3: walk_pitch = deg_to_rad(float(w[3]))
+			"--pose", "--sim", "--cam":   # the hero (hero.gd): see _hero_shot
+				pass
+	_hero_shot()
 	for i in frames:
 		await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png(out)
 	print("SHOT saved ", out)
 	get_tree().quit()
+
+
+# Pictures of the hero in walk mode (after --walk=x,y,yaw_deg):
+#   --pose=<anim>,<seconds>         hold one frame of one animation
+#   --sim=<secs>,<key+key>[;<secs>,<keys>...]  run the controller with keys held (W A S D jump swing walk)
+#   --cam=<yaw_deg>,<pitch_deg>[,zoom]   where the camera looks from
+func _hero_shot() -> void:
+	if not hero or not hero.active:
+		return
+	for a in OS.get_cmdline_user_args():
+		var kv := a.split("=")
+		if kv.size() < 2:
+			continue
+		var v := kv[1].split(",")
+		match kv[0]:
+			"--cam":   # f<deg>: from the hero's back, turned by deg
+				yaw = deg_to_rad(float(v[0].trim_prefix("f"))) + (hero.facing if v[0].begins_with("f") else 0.0)
+				walk_pitch = deg_to_rad(float(v[1])) if v.size() > 1 else walk_pitch
+				if v.size() > 2: hero.cam_zoom = float(v[2])
+			"--sim":   # segments: secs,keys;secs,keys...
+				for seg in kv[1].split(";"):
+					var sv := seg.split(",")
+					var keys: Array = Array(sv[1].split("+")) if sv.size() > 1 and sv[1] != "" else []
+					hero.simulate(float(sv[0]), keys, yaw)
+			"--pose":
+				hero.frozen = true
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--cam=f"):   # after a run, look from behind wherever the hero went
+			var v := a.split("=")[1].split(",")
+			yaw = hero.facing + deg_to_rad(float(v[0].trim_prefix("f")))
+			walk_pitch = deg_to_rad(float(v[1])) if v.size() > 1 else walk_pitch
+				hero.pose(v[0], float(v[1]) if v.size() > 1 else 0.0)
+	hero.frozen = true
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--cam=f"):   # after a run, look from behind wherever the hero went
+			var v := a.split("=")[1].split(",")
+			yaw = hero.facing + deg_to_rad(float(v[0].trim_prefix("f")))
+			walk_pitch = deg_to_rad(float(v[1])) if v.size() > 1 else walk_pitch

@@ -120,7 +120,7 @@ fn city_debt(g: &CityGov, kind: Option<&str>) -> f64 {
 }
 
 /// value.ts classValuePsf: a class's value a foot at an occupancy (the market's, by default).
-fn class_value_psf(e: &Econ, k: &str, occ: Option<f64>) -> f64 {
+pub(super) fn class_value_psf(e: &Econ, k: &str, occ: Option<f64>) -> f64 {
     let occ = occ.unwrap_or_else(|| 1.0 - gk(&e.cityVac, k).unwrap_or_else(|| opening_vac(k)));
     let rent = e.effRentIdx.as_ref().and_then(|m| gk(m, k)).or_else(|| gk(&e.rentIdx, k)).unwrap_or(f64::NAN);
     let opex = super::value::opex_psf(k, e);

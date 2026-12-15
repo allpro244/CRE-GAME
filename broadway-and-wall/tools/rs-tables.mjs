@@ -279,6 +279,8 @@ const TABLES = [
   ["FORECAST_H_M", E.FORECAST_H_M],
   ["GAP_CLOSE_YR", E.GAP_CLOSE_YR],
   ["GROUND_FMV_RESET_M", E.GROUND_FMV_RESET_M],
+  ["GROUND_TERM_MIN", E.GROUND_TERM_MIN],
+  ["GROUND_TOWER_TERM_MIN", E.GROUND_TOWER_TERM_MIN],
   // pricing.ts / lenders.ts: the desks' price law (deskPricing, liveSpread) and the line's coupon (credit.ts locRate)
   ["LENDER_KIND", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.kind]))],
   ["LENDER_CAPITAL_RATIO", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.capitalRatio]))],

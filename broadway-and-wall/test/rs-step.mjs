@@ -155,6 +155,9 @@ const ALL = {
   settleLeasingPayables: (s) => { E.settleLeasingPayables(s, parcels); },
   tickTaxAppeals: (s) => { E.tickTaxAppeals(s, parcels); },
   tickLeaseholds: (s) => { E.tickLeaseholds(s, parcels); },
+  annualAppraisals: (s) => { E.annualAppraisals(s, parcels); },
+  tickLandComps: (s) => { E.tickLandComps(s, parcels); },
+  tickGroundLeases: (s) => { E.tickGroundLeases(s, parcels); },
   // leasing.ts respondLOI on every live letter: accept, pass, or one of six counters (none, +3% with no free rent,
   // best and final at +10%, +15% and half the TI with the answer due, a longer term and a steeper bump, a cheaper
   // shorter lease with more free rent and the answer due); the whole state is compared
@@ -2060,6 +2063,89 @@ const PREP = {
   },
   // leaseholds whose ground rent steps this month or not, reviews due, past and not yet, the lease run out,
   // a review on a lot off the table, rents set far over and under the market
+  // deeds never appraised and bought this year or before, appraised last year, bought for nothing
+  annualAppraisals: (x) => {
+    prepLots(x);
+    const y = Math.floor(x.month / 12);
+    for (const h of Object.values(x.holdings ?? {})) {
+      const r = rand();
+      if (r < 0.3) { delete h.yrApprY; h.boughtM = y * 12 + Math.floor(rand() * 3) - 1; }
+      else if (r < 0.45) { delete h.yrApprY; h.costBasis = 0; }
+      else if (r < 0.7) { h.yrApprY = y - 1; h.yrApprV = 1e6; }
+    }
+  },
+  // land prints free, forced, off market above and below the mark, distressed, old, future, without the income approach;
+  // the quarter's month and the others; the seed month set and not
+  tickLandComps: (x) => {
+    prepLots(x);
+    if (rand() < 0.7) x.month = x.month - (x.month % 3);
+    if (rand() < 0.5) delete x.econ.landSeedM; else x.econ.landSeedM = x.month - Math.floor(rand() * 90);
+    const keys = Object.keys(parcels);
+    for (const c of x.comps ?? []) {
+      if (rand() < 0.5) continue;
+      c.sf = 0;
+      if (rand() < 0.2) c.bbl = keys[Math.floor(rand() * keys.length)];
+      c.m = x.month - Math.floor(rand() * 70) + (rand() < 0.05 ? 5 : 0);
+      c.mark = rand() < 0.15 ? undefined : c.psf * (0.6 + rand() * 0.8);
+      if (c.mark === undefined) delete c.mark;
+      const k = rand();
+      if (k < 0.3) c.forced = true; else delete c.forced;
+      if (k > 0.85) c.offMarket = true; else delete c.offMarket;
+      if (rand() < 0.1) c.distress = true; else delete c.distress;
+      if (rand() < 0.15) delete c.inc; else c.inc = 0.5 + rand();
+    }
+  },
+  // ground lots on offer (every review, short and tower terms, about to be taken, blocked), leases running out with a
+  // building that reverts, is bought out with cash and without, or was never built; leases on lots sold off; the city's
+  // leases (on a deed again, running out, reviews due); a cheap line and a dear one; reviews of every kind due and not
+  tickGroundLeases: (x) => {
+    prepLots(x);
+    const m = x.month, any = Object.values(x.holdings ?? {})[0];
+    if (!any) return;
+    const pick = (a) => a[Math.floor(rand() * a.length)];
+    const reviews = ["fixed", "cpi", "fmv"];
+    const lots = Object.keys(parcels).filter((b) => parcels[b].class === "land" && !(parcels[b].bldgArea > 0) && !x.holdings[b]);
+    const lease = (b, built) => {
+      const years = pick([49, 60, 75, 99]), start = m - Math.floor(rand() * years * 12);
+      return { bbl: b, startM: start, endM: rand() < 0.3 ? m - Math.floor(rand() * 2) : start + years * 12, rentYr: Math.round(1e5 + rand() * 2e6),
+        ...(rand() < 0.7 ? { openRentYr: Math.round(1e5 + rand() * 1e6) } : {}), stepPct: pick([12, 14, 16]), stepEveryM: pick([12, 120, 240]),
+        lastStepM: m - Math.floor(rand() * 250), tenant: "a grocery chain", review: pick(reviews), fmvCapPct: 3.5, use: "retail", sf: 2e4, floors: 2,
+        ...(built ? { builtM: m - Math.floor(rand() * 30) } : {}) };
+    };
+    for (let i = 0; i < 40 && lots.length; i++) {
+      const b = lots.splice(Math.floor(rand() * lots.length), 1)[0];
+      const h = { ...structuredClone(any), bbl: b, loan: null, tenants: [], costBasis: 1e6 };
+      delete h.sale; delete h.groundLeased; delete h.groundOffer; delete h.groundRentOut;
+      x.holdings[b] = h;
+      const r = rand();
+      if (r < 0.45) {
+        h.groundOffer = { years: pick([30, 49, 55, 60, 75, 99]), sinceM: m - Math.floor(rand() * 40), ...(rand() < 0.8 ? { review: pick(reviews) } : {}),
+          ...(rand() < 0.8 ? { takeAcc: 0.9 + rand() * 0.2 } : {}) };
+        if (rand() < 0.1) h.loan = structuredClone(Object.values(x.holdings).find((o) => o.loan)?.loan ?? null);
+        if (rand() < 0.1) x.built[b] = { class: "retail", bldgArea: 5e4, floors: 2, yearBuilt: 2000 };
+        if (rand() < 0.15 && x.lois?.length) x.lois.push({ ...structuredClone(x.lois[0]), bbl: b, id: Math.max(...x.lois.map((l) => l.id)) + 1 });
+      } else {
+        const built = rand() < 0.6;
+        (x.groundLeases ??= {})[b] = lease(b, built);
+        h.groundLeased = true;
+        if (built || rand() < 0.3) x.built[b] = { class: pick(["retail", "office", "industrial"]), bldgArea: Math.round(2e4 + rand() * 2e5), floors: 1 + Math.floor(rand() * 20),
+          yearBuilt: 1990 + Math.floor(rand() * 40), ...(rand() < 0.3 ? { mix: { retail: 0.5, office: 0.5 } } : {}) };
+        if (rand() < 0.3) (x.cityJobs ??= []).push({ bbl: b, use: "retail", sf: 2e4, floors: 2, startM: m - 3, deliverM: m + 9, groundLease: true });
+      }
+    }
+    for (let i = 0; i < 25 && lots.length; i++) {
+      const b = lots.splice(Math.floor(rand() * lots.length), 1)[0];
+      const built = rand() < 0.5;
+      if (rand() < 0.3) (x.groundLeases ??= {})[b] = lease(b, built);   // sold off: goes to the city's book
+      else (x.cityGroundLeases ??= {})[b] = lease(b, built);
+      if (built && rand() < 0.7) x.built[b] = { class: "retail", bldgArea: 3e4, floors: 2, yearBuilt: 2010 };
+    }
+    const own = Object.keys(x.holdings).filter((b) => !x.groundLeases?.[b]);
+    if (own.length && rand() < 0.5) { const b = pick(own); (x.cityGroundLeases ??= {})[b] = lease(b, true); }
+    const r = rand();
+    if (r < 0.3) x.cash = 1e3; else if (r < 0.5) x.cash = 1e9;
+    if (rand() < 0.5) x.econ.creditIdx = 0.4;
+  },
   tickLeaseholds: (x) => {
     prepLots(x);
     const keys = Object.keys(parcels), m = x.month;

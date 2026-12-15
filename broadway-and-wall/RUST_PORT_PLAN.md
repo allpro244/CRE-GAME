@@ -1363,6 +1363,15 @@ the month much. So:
   going dark and the major alert, both asks, bumps, remnant and grown expansions, leaving and refused
   renewals, renewal letters, tours read and offered, auto-leased tours).
 
+- **The appraisers' months and the player's ground leases** (steps `annualAppraisals`, `tickLandComps` in
+  `month/apprmonth.rs`; `tickGroundLeases` in `month/groundlease.rs`). January's deed values and the assessment
+  roll; the quarter's land comps by district with the forced-sale read; the ground lots on offer, taken, running
+  out (reverting, bought out, cleared), defaulting, and their rent reviews, with the city's leases.
+  TRAP: `{ ...raw, ...standing }` keeps the parcel's own key wherever the standing building has none (its mix
+  above all), so the Rust merges the two as JSON objects rather than copying fields. TRAP: `START_YEAR` is 2000;
+  read it from `tables.rs`, never retype it. TRAP: `GROUND_TENANTS` is not exported, so its eight rows are
+  copied in `groundlease.rs`; change both together.
+
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its
   balloons, its squeeze and its reviews.

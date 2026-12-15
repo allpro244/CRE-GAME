@@ -19,6 +19,8 @@ pub mod propmarket;
 pub mod inputs;
 pub mod lots;
 pub mod leasingmonth;
+pub mod apprmonth;
+pub mod groundlease;
 pub mod stamps;
 pub mod demand;
 pub mod beliefs;
@@ -1446,6 +1448,12 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             leasingmonth::tick_tax_appeals(s, p, &mut snap);
         }),
         // leasehold.ts tickLeaseholds (test/rs-step.mjs tickLeaseholds)
+        // value.ts annualAppraisals: the deeds' January values and the assessment roll (test/rs-step.mjs annualAppraisals)
+        "annualAppraisals" => lots::with_parcels(|p| apprmonth::annual_appraisals(s, p)),
+        // comps.ts tickLandComps: the quarter's land comps by district (test/rs-step.mjs tickLandComps)
+        "tickLandComps" => lots::with_parcels(|p| apprmonth::tick_land_comps(s, p)),
+        // actions.ts tickGroundLeases: the player's ground leases (test/rs-step.mjs tickGroundLeases)
+        "tickGroundLeases" => lots::with_parcels(|p| groundlease::tick_ground_leases(s, p)),
         "tickLeaseholds" => lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
             leasingmonth::tick_leaseholds(s, p, &mut snap);

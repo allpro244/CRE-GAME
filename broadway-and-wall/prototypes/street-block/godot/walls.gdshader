@@ -672,7 +672,11 @@ Surf storey(Ctx c, Surf S) {
 			if (abs(qx) < ow + 0.1 && c.py < y0 && c.py > y0 - 0.1) { W.alb = c.tr * 1.05; W.nm = flatn; }
 			if (abs(qx) < ow + 0.06 && c.py < y0 - 0.1 && c.py > y0 - 0.12) W.alb *= 0.6;   // the sill's shadow line
 		}
-		if (c.lint == L_FLAT && abs(qx) < ow + 0.1 && c.py > y1 && c.py < y1 + 0.24) { W.alb = c.tr; W.nm = flatn; W.rough = 0.8; }
+		if (c.lint == L_FLAT && abs(qx) < ow + 0.1 && c.py > y1 && c.py < y1 + 0.24) {
+			// a stone lintel standing ~15 cm proud: its lit face, a dark underside line, its shadow on the brick each side
+			W.alb = c.tr * (c.py < y1 + 0.035 ? 0.45 : (c.py > y1 + 0.21 ? 1.12 : 1.0)); W.nm = flatn; W.rough = 0.8;
+		}
+		if ((c.lint == L_FLAT || c.lint == L_KEY) && abs(qx) > ow + 0.1 && abs(qx) < ow + 0.28 && c.py > y1 - 0.1 && c.py < y1 + 0.2) W.alb *= 0.82;
 		if (c.lint == L_KEY) {
 			if (abs(qx) < ow + 0.14 && c.py > y1 && c.py < y1 + 0.28) { W.alb = c.tr * (fract((qx + ow) / 0.3) < 0.08 ? 0.75 : 1.0); W.nm = flatn; }
 			if (abs(qx) < 0.16 && c.py > y1 && c.py < y1 + 0.38) { W.alb = c.tr * 1.12; W.nm = flatn; }
@@ -823,6 +827,13 @@ void fragment() {
 	vec3 avg = tex_avg[int(layer)];
 	vec3 base = mix(tex, tex / max(avg, vec3(0.04)) * COLOR.rgb, FF.z);
 	vec3 arm = texture(tex_arm, tuv).rgb;
+	int li = int(layer);
+	if (li == 0 || li == 1 || li == 2 || li == 5 || li == 11) {
+		// every brick fired a little differently: lighter, darker, a little redder or browner
+		vec2 bc = vec2(m.x / 0.215 + 0.5 * mod(floor(m.y / 0.067), 2.0), m.y / 0.067);
+		float bh = hash(floor(bc) + c.seed * 31.0);
+		base *= vec3(0.9 + 0.2 * bh, 0.9 + 0.18 * fract(bh * 7.3), 0.9 + 0.16 * fract(bh * 3.1));
+	}
 	float grime = 0.3 + 0.6 * c.wear;
 	float big = vnoise(vec2(m.x * 0.11 + c.seed * 37.0, m.y * 0.09 + c.seed * 13.0));
 	float streak = vnoise(vec2(m.x * 1.9 + c.seed * 11.0, m.y * 0.07));
@@ -870,7 +881,7 @@ void fragment() {
 	float attic = floor((top - 1.05) / c.fh);
 	if (tiered && len > 12.0) {
 		if (c.n >= 5.0 && mod(c.n, 2.0) == 1.0 && c.cell == floor(c.n * 0.5)) c.hw = min(c.hw * 1.35, c.b * 0.36);
-		if (c.fl == 1.0 && top > c.fh * 4.0 && c.seed > 0.3) { c.y1 += 0.22; if (c.lint == L_FLAT) c.lint = L_PED; }
+		if (c.fl == 1.0 && top > c.fh * 4.0 && c.seed > 0.3) { c.y1 += 0.22; if (c.lint == L_FLAT) c.lint = L_KEY; }
 		if (c.fl == attic && attic >= 3.0 && c.seed < 0.7) { c.y0 = c.y1 - (c.y1 - c.y0) * 0.55; if (c.lint != L_NONE) c.lint = L_FLAT; }
 	}
 

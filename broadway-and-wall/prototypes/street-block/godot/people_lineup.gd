@@ -23,7 +23,7 @@ func _initialize() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation = Vector3(deg_to_rad(-40), deg_to_rad(30), 0)
 	sun.light_energy = 1.6
-	sun.shadow_enabled = true
+	sun.shadow_enabled = not args.has("noshadow")
 	root.add_child(sun)
 	var ground := MeshInstance3D.new()
 	var pm := PlaneMesh.new(); pm.size = Vector2(40, 40)
@@ -58,8 +58,11 @@ func _initialize() -> void:
 	for b in ppl.cnt.size():
 		ppl.cnt[b] = [0, 0, 0]
 	var k := 0
+	var solo := args.has("solo")
 	for row in 2:
 		for i in 9:
+			if solo and (row != 0 or i != 4):
+				continue
 			var x := (i - 4) * 1.1
 			var z := -row * 2.2
 			# find a seed whose build matches the column
@@ -92,6 +95,20 @@ func _initialize() -> void:
 	root.add_child(cam)
 	var d := float(args.get("dist", "9.5"))
 	cam.look_at_from_position(Vector3(0, 1.6, d), Vector3(0, 1.0, -1.0))
+	if args.has("strip"):
+		# a walk in N moments over one stride pair (a walk cycle is two steps, ~1.44 m)
+		var n := int(args["strip"])
+		cam.look_at_from_position(Vector3(0, 1.2, d), Vector3(0, 0.95, 0))
+		for k2 in n:
+			for b in ppl.crowd.size():
+				for l in 3:
+					ppl.crowd[b][l].material_override.set_shader_parameter("debug_time", 100.0 + float(k2) / float(n) * float(args.get("cycle", "1.0")))
+			for f in 3:
+				await process_frame
+			get_root().get_texture().get_image().save_png(args.get("out", "strip").trim_suffix(".png") + "_%d.png" % k2)
+		print("LINEUP strip saved")
+		quit()
+		return
 	for f in int(args.get("frames", "4")):
 		await process_frame
 	get_root().get_texture().get_image().save_png(args.get("out", "lineup.png"))

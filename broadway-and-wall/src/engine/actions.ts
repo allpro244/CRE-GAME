@@ -3714,7 +3714,7 @@ export function assemblageGain(s: GameState, parcels: ParcelTable, adjacency: Ad
   return whole - demo - held;
 }
 
-function unsolicitedBidder(
+export function unsolicitedBidder(
   s: GameState, parcels: ParcelTable, adjacency: Adjacency | null, rec: ParcelRecord, h: Holding, value: number,
 ): { firm: Rival; name: string; why: string; mult?: number } | null {
   // Only a firm on the street that could close at the mark picks up the

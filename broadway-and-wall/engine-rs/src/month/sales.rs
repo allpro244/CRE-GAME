@@ -3,9 +3,10 @@
 //! So far: the holdout. An assembler that owns lots around your deed prices the site your deed completes
 //! (actions.ts holdoutAssembler, assemblageGain).
 use crate::state::types::*;
-use crate::state::JsMap;
+use crate::state::{JsMap, JsNum};
 use super::lots::{self, TownSnap};
 use super::value::LandPx;
+use super::tables as T;
 
 /// `adjacency?.[bbl] ?? []` (state::ADJACENCY; none when the city has none, as TS's null).
 pub fn neighbours(bbl: &str) -> Vec<String> {
@@ -130,4 +131,683 @@ pub fn quiet_offer(s: &GameState, lp: &LandPx, classes: &[&str], rec: &ParcelRec
     let cover = answers.iter().enumerate().find(|(j, x)| *j != ti && id_of(x) != id_of(top)).map(|(_, x)| x);
     let price = match cover { Some(c) if top.takes && c.takes => crate::jsnum::max(ask, crate::jsnum::min(top.b.walk, c.b.bid)), _ => top.px };
     Some(QuietOffer { top: top.b.clone(), price: N::tick_down(price), cover: cover.map(|c| StreetBid { bid: c.px, ..c.b.clone() }), open: top.b0, t0: top.t0, rivals })
+}
+
+// ---------------------------------------------------------------- the room, the call, the caller
+
+use super::maturities::Town;
+
+fn news(s: &mut GameState, kind: &str, text: String) {
+    let q = s.month;
+    s.news.insert(0, NewsItem { q, kind: NewsItemKind::from_js(kind).unwrap(), text, bbl: None, why: None, lease: None });
+}
+fn money(x: f64) -> String { super::demand::money(x) }
+fn rng(s: &mut GameState) -> f64 { super::nation::draw(s, "sales") }
+fn rrange(s: &mut GameState, a: f64, b: f64) -> f64 { a + (b - a) * rng(s) }
+fn is_built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 }
+/// types.ts raiseAlert for a sale: a card, and the news.
+fn sale_alert(s: &mut GameState, title: String, body: String, detail: String) {
+    let id = s.nextAlertId.map_or(1.0, |v| v.0);
+    s.nextAlertId = Some(crate::state::JsNum(id + 1.0));
+    let q = s.month;
+    let text = format!("{title} — {body}");
+    s.alerts.get_or_insert_with(Vec::new).push(Alert { id: crate::state::JsNum(id), q, kind: AlertKind::from_js("sale").unwrap(), tone: AlertTone::from_js("good").unwrap(),
+        title, body, detail: Some(detail), bbl: None, why: None, stops: None });
+    s.news.insert(0, NewsItem { q, kind: NewsItemKind::Event, text, bbl: None, why: None, lease: None });
+    let alerts = s.alerts.as_mut().unwrap();
+    if alerts.len() > 8 { let k = alerts.len() - 8; alerts.drain(..k); }
+}
+
+/// actions.ts roomForYourSale: the street's round on your listed deed (the building round, or the land round),
+/// each firm that could close at its bid, its walk-away the lower of its number and its purse. None for a leased fee.
+pub fn room_for_your_sale(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, campaign: bool) -> Option<Vec<StreetBid>> {
+    let h = s.holdings.get(bbl)?;
+    let sale = h.sale.as_ref()?;
+    if h.groundLeased == Some(true) { return None; }
+    let li = super::bidround::RoundListing {
+        bbl: bbl.to_string(), ask: sale.ask.0, reserve: sale.instructions.as_ref().and_then(|i| i.declineBelow).map(|v| v.0),
+        listed_m: if campaign { None } else { Some(sale.listedM.0) }, cond: Some(h.condition.as_str()), cond_idx: h.condIdx.map(|v| v.0), tape: true,
+        ..Default::default()
+    };
+    let mut looks: super::bidround::Looks = s.rivals.iter().map(|r| r.looks.clone()).collect();
+    let bids = {
+        let town = Town::new(s, p);
+        town.read(s, |lp, recs, lot_for| {
+            let lot = lot_for(rec);
+            if is_built(rec) { super::bidround::bid_round(s, lp, recs, rec, &li, lot.as_ref(), Some(&mut looks)).0 }
+            else { super::bidround::land_bid_round(s, lp, recs, rec, &li, lot.as_ref(), Some(&mut looks)).0 }
+        })
+    };
+    for (r, l) in s.rivals.iter_mut().zip(looks) { r.looks = l; }
+    let mut out = Vec::new();
+    for b in bids {
+        if !super::closing::rival_can_close(s, p, b.r, rec, b.bid, false) { continue; }
+        let afford = b.afford;
+        out.push(StreetBid { ri: b.r, bid: b.bid, walk: crate::jsnum::max(b.bid, crate::jsnum::round(crate::jsnum::min(b.max, afford) / 1000.0) * 1000.0), w: b.uw.w, afford,
+            plan: if b.plan.is_empty() { None } else { Some(b.plan) } });
+    }
+    Some(out)
+}
+
+/// actions.ts walkAwayToday (walkAwayAsOutsider inside value.ts asOutsider): a firm's number and cheque for your
+/// deed today, re-run, and whether it could close at `price`. (walk, can close, purse binds); None when there is no
+/// firm to ask or nothing to price.
+pub fn walk_away_today(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm_id: Option<&str>, price: f64) -> Option<(f64, bool, bool)> {
+    super::dealview::as_outsider(|| {
+        let h = s.holdings.get(bbl)?.clone();
+        if firm_id.is_none() || h.groundLeased == Some(true) { return None; }
+        let rec = { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl)? };
+        let Some(ri) = s.rivals.iter().position(|x| Some(x.id.as_str()) == firm_id) else { return Some((0.0, false, false)) };
+        if s.rivals[ri].failedM.is_some() { return Some((0.0, false, false)); }
+        let can_close = super::closing::rival_can_close(s, p, ri, &rec, price, false);
+        let reference = h.sale.as_ref().map_or(price, |x| x.ask.0);
+        let town = Town::new(s, p);
+        if !is_built(&rec) {
+            let r = &s.rivals[ri];
+            return Some(town.read(s, |lp, recs, lot_for| {
+                let lot = lot_for(&rec);
+                let lim = super::firmdeals::limit_today(s, lp, recs, r, &rec, None, lot.as_ref());
+                let walk = super::firmdeals::walk_today(s, lp, recs, r, &rec, bbl, lim, reference, false);
+                (walk, can_close, walk < super::firmdeals::firm_w(lim.0, None))
+            }));
+        }
+        let (cond, cidx) = match h.sale.as_ref() { Some(_) => (Some(h.condition.as_str()), h.condIdx.map(|v| v.0)), None => (None, None) };
+        let r = &s.rivals[ri];
+        town.read(s, |lp, recs, lot_for| {
+            let view = super::dealview::deal_view(s, lp, &rec, bbl, reference, cond, cidx, false, false, false, false)?;
+            let lot = lot_for(&rec);
+            let lim = super::firmplans::firm_limit(s, lp, recs, r, &rec, Some(&view), &super::firmplans::PlanOpts::default(), lot.as_ref());
+            let mx = lim.as_ref().map_or(0.0, |l| l.max);
+            let keep = super::room::build_equity_of(s, r, lim.as_ref().and_then(|l| l.plan.inputs.build).unwrap_or(0.0));
+            let afford = super::bidround::affordable(s, lp, recs, r, &view, bbl, super::room::deal_ltv_cap(s, r), keep);
+            Some((crate::jsnum::round(crate::jsnum::max(0.0, crate::jsnum::min(mx, afford)) / 1000.0) * 1000.0, can_close, afford < mx))
+        })
+    })
+}
+
+/// actions.ts unsolicitedBidder: who rings about your deed, and why (an assembler's premium is still drawn).
+pub struct Caller { pub ri: usize, pub why: String, pub mult: Option<f64> }
+pub fn unsolicited_bidder(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &ParcelRecord, bbl: &str, value: f64) -> Option<Caller> {
+    let firms = super::closing::rivals_who_can_close(s, p, rec, value);
+    let nbrs = neighbours(&rec.bbl);
+    let around = |s: &GameState, ri: usize| s.rivals[ri].bbls.iter().filter(|b| nbrs.contains(b)).count();
+    let neighbour = if nbrs.is_empty() { None } else { firms.iter().copied().find(|&ri| around(s, ri) >= 2) };
+    if let Some(ri) = neighbour {
+        if rec.class == AssetClass::Land {
+            let n = around(s, ri);
+            let mult = rrange(s, 1.22, 1.55);
+            return Some(Caller { ri, why: format!("They own {n} adjacent lots and are assembling a site."), mult: Some(mult) });
+        }
+        let mult = rrange(s, 1.12, 1.34);
+        return Some(Caller { ri, why: "They own the adjacent lots; assemblage premium.".into(), mult: Some(mult) });
+    }
+    let mut coll: Vec<(usize, usize)> = Vec::new();
+    for &ri in &firms {
+        let bs = s.rivals[ri].bbls.clone();
+        let n = bs.iter().filter(|b| lots::resolve_rec(p, s, snap, b).is_some_and(|r| r.class == rec.class)).count();
+        if n >= 3 { coll.push((ri, n)); }
+    }
+    coll.sort_by(|a, b| b.1.cmp(&a.1));
+    if let Some(&(ri, n)) = coll.first() {
+        // the collector rings when its own number clears the mark (rivals.ts firmMaxPrice, as an outsider)
+        let mx = super::dealview::as_outsider(|| {
+            let view = super::firmdeals::default_view(s, p, rec, false);
+            let town = Town::new(s, p);
+            town.read(s, |lp, recs, lot_for| {
+                let lot = lot_for(rec);
+                super::firmplans::firm_limit(s, lp, recs, &s.rivals[ri], rec, view.as_ref(), &super::firmplans::PlanOpts::default(), lot.as_ref()).map_or(0.0, |l| l.max)
+            })
+        });
+        if mx >= value { return Some(Caller { ri, why: format!("They own {n} similar buildings."), mult: None }); }
+    }
+    let h = s.holdings.get(bbl);
+    let occ = if rec.bldgArea.0 > 0.0 {
+        let sf = h.map_or(0.0, |h| h.tenants.iter().fold(0.0, |a, t| a + t.sf.0));
+        crate::jsnum::min(1.0, sf / rec.bldgArea.0 + h.and_then(|h| h.occ).map_or(0.0, |v| v.0) * 0.5)
+    } else { 1.0 };
+    if firms.is_empty() { return None; }
+    let ri = firms[(rng(s) * firms.len() as f64).floor() as usize];
+    Some(Caller { ri, why: if occ < 0.7 { "Priced on the vacancy.".into() } else { "Strategic buyer.".into() }, mult: None })
+}
+
+/// actions.ts rankBids: live bids first, highest price first, at one price the one that would go further.
+pub fn rank_bids(bids: &mut [Bid]) {
+    super::firmops::js_sort_by(bids, |a, b| {
+        let d = (if a.dropped == Some(true) { 1.0 } else { 0.0 }) - (if b.dropped == Some(true) { 1.0 } else { 0.0 });
+        if d != 0.0 { return d; }
+        let d = b.price.0 - a.price.0; if d != 0.0 && !d.is_nan() { return d; }
+        b.max.map_or(0.0, |v| v.0) - a.max.map_or(0.0, |v| v.0)
+    });
+}
+fn bid_note(credibility: f64, cash: bool) -> String {
+    if cash { "Cash to close, no financing condition.".into() }
+    else if credibility > 0.5 { "Financed, but the lender is known.".into() }
+    else { "Aggressive number. Read the covenant before you count on it.".into() }
+}
+
+/// actions.ts runCallForOffers: offers due (or, with `early`, the firms that bid before the date).
+pub fn run_call_for_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, early: Option<&[String]>) {
+    let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return };
+    let Some(sale) = s.holdings.get(bbl).and_then(|h| h.sale.clone()) else { return };
+    let already: Vec<String> = sale.bids.iter().flatten().filter_map(|b| b.firmId.clone()).filter(|x| !x.is_empty()).collect();
+    let value = { let h = s.holdings.get(bbl).unwrap().clone(); let mut dv = super::streetmonth::DeskViews::new(p); super::credit::owned_holding_value(s, &mut dv, p, snap, &h) };
+    let ratio = sale.ask.0 / crate::jsnum::max(1.0, value);
+    let appetite = super::firmdeals::market_appetite(s);
+    let (hot_a, down_a) = (super::brokercalls::cycle_hot(&s.econ), super::brokercalls::cycle_down(&s.econ));
+    let phase = 0.35 + 1.0 * hot_a + 0.45 * (1.0 - hot_a) * (1.0 - down_a);
+    let expected = crate::jsnum::max(0.0, 3.4 * phase * crate::jsnum::max(0.3, appetite) * crate::jsnum::max(0.25, 2.1 - ratio));
+    let mut n = crate::jsnum::min(6.0, crate::jsnum::round(expected));
+    let mut bids: Vec<Bid> = Vec::new();
+    let room0 = room_for_your_sale(s, p, &rec, bbl, true);
+    let room: Option<Vec<StreetBid>> = room0.map(|r| r.into_iter().filter(|b| !already.contains(&s.rivals[b.ri].id) && early.is_none_or(|e| e.contains(&s.rivals[b.ri].id))).collect());
+    if early.is_some() && room.is_none() { return; }
+    if let Some(room) = room.as_ref() {
+        let floor = sale.instructions.as_ref().and_then(|i| i.declineBelow).map_or(0.0, |v| v.0);
+        let mk = super::land::market_of(&s.econ);
+        let lp = LandPx::new(&s.econ, mk.as_ref());
+        for b in room.iter().take(6) {
+            let opening = opening_on_listing(sale.ask.0, b.walk, own_read_on_listing(s, &lp, &rec, sale.ask.0, &s.rivals[b.ri]));
+            let price = crate::jsnum::min(b.bid, if b.walk >= floor && opening < floor { floor } else { opening });
+            if !(price > 0.0) { continue; }
+            let credibility = crate::jsnum::max(0.2, crate::jsnum::min(0.97, 1.0 - b.w * (price / crate::jsnum::max(1.0, b.afford))));
+            let r = &s.rivals[b.ri];
+            bids.push(Bid { name: r.name.clone(), firmId: Some(r.id.clone()), price: crate::state::JsNum(price), credibility: crate::state::JsNum(credibility),
+                note: bid_note(credibility, b.w <= 0.01), dropped: None, plan: b.plan.clone(), max: Some(crate::state::JsNum(b.walk)), countered: None,
+                atM: Some(s.month), open: Some(crate::state::JsNum(price)), counterM: None });
+        }
+        n = 0.0;
+    }
+    let live: Vec<usize> = if room.is_some() { Vec::new() } else { super::closing::rivals_who_can_close(s, p, &rec, value) };
+    let mut used: Vec<usize> = Vec::new();
+    let mut i = 0.0;
+    while i < n {
+        i += 1.0;
+        let open: Vec<usize> = live.iter().copied().filter(|r| !used.contains(r)).collect();
+        if open.is_empty() { break; }
+        let ri = open[(rng(s) * open.len() as f64).floor() as usize];
+        used.push(ri);
+        let enthusiasm = rng(s);
+        let own = value / (1.0 + T::BUY_CLOSING);
+        let price = crate::jsnum::round(super::bidround::shaded_bid(own, crate::jsnum::min(n, live.len() as f64)) / 1000.0) * 1000.0;
+        let u = rng(s);
+        let credibility = crate::jsnum::max(0.2, crate::jsnum::min(0.97, 1.0 - 0.55 * enthusiasm + (u - 0.5) * 0.3));
+        let r = &s.rivals[ri];
+        let note = if credibility > 0.75 { "Cash to close, no financing condition.".to_string() } else { bid_note(credibility, false) };
+        bids.push(Bid { name: r.name.clone(), firmId: Some(r.id.clone()), price: crate::state::JsNum(price), credibility: crate::state::JsNum(credibility), note,
+            max: Some(crate::state::JsNum(crate::jsnum::round(own / 1000.0) * 1000.0)), ..bid_defaults() });
+    }
+    super::firmops::js_sort_by(&mut bids, |a, b| b.price.0 - a.price.0);
+    let addr = rec.address.clone();
+    if early.is_some() {
+        if bids.is_empty() { return; }
+        let call_m = sale.callM.map_or(s.month.0, |v| v.0);
+        let title = format!("{} at {addr}", if bids.len() == 1 { format!("{} has bid", bids[0].name) } else { format!("{} early bids", bids.len()) });
+        let body = format!("{}{}, before the offer date of {}. Take it now, counter, or wait for the rest of the field.", money(bids[0].price.0),
+            if bids.len() > 1 { format!(" best of {}", bids.len()) } else { String::new() }, super::econ::month_label(call_m));
+        let detail = money(bids[0].price.0);
+        let sale = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
+        let mut all = sale.bids.take().unwrap_or_default();
+        all.extend(bids);
+        rank_bids(&mut all);
+        sale.bids = Some(all);
+        sale_alert(s, title, body, detail);
+        return;
+    }
+    let merged = {
+        let sale = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
+        let mut all = sale.bids.take().unwrap_or_default();
+        all.extend(bids);
+        rank_bids(&mut all);
+        sale.bids = Some(all.clone());
+        sale.callM = None;
+        all
+    };
+    if merged.is_empty() {
+        news(s, "warn", format!("No bids · {addr}. Offer date passed without a bid; consider the price or the building."));
+        return;
+    }
+    let top = merged[0].price.0;
+    let title = format!("{} bid{} in at {addr}", merged.len(), if merged.len() == 1 { "" } else { "s" });
+    let body = format!("Best is {} from {}{}. {} The list is on Deals and on the property — it will not wait forever.", money(top), merged[0].name,
+        if merged.len() > 1 { format!(", against {} second", money(merged[1].price.0)) } else { String::new() },
+        if top >= sale.ask.0 { "Over the whisper.".to_string() } else { format!("{}% under the whisper.", crate::fmt::number_to_string(crate::jsnum::round((1.0 - top / crate::jsnum::max(1.0, sale.ask.0)) * 100.0))) });
+    sale_alert(s, title, body, money(top));
+}
+fn bid_defaults() -> Bid {
+    Bid { name: String::new(), firmId: None, price: crate::state::JsNum(0.0), credibility: crate::state::JsNum(0.0), note: String::new(), dropped: None, plan: None, max: None,
+        countered: None, atM: None, open: None, counterM: None }
+}
+
+// ---------------------------------------------------------------- the closing
+
+/// actions.ts streetBuyerOf: the street firm behind an offer, by id, or by name on an older save; a living one.
+fn street_buyer_of(s: &GameState, firm_id: Option<&str>, from: Option<&str>) -> Option<usize> {
+    let i = match (firm_id, from) {
+        (Some(id), _) if !id.is_empty() => s.rivals.iter().position(|x| x.id == id),
+        (_, Some(f)) if !f.is_empty() => s.rivals.iter().position(|x| x.failedM.is_none() && x.name == f),
+        _ => None,
+    }?;
+    if s.rivals[i].failedM.is_none() { Some(i) } else { None }
+}
+
+/// actions.ts acceptSaleOffer: the deed closes to the buyer behind the offer. On a refusal the state is as it
+/// was (TS returns the state it was given) and the error is the player's.
+pub(super) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Result<(), String> {
+    let Some(h) = s.holdings.get(bbl).cloned() else { return Err("No live offer.".into()) };
+    let Some(offer) = h.sale.as_ref().and_then(|x| x.offer.clone()) else { return Err("No live offer.".into()) };
+    if s.month.0 > offer.expiresM.0 { return Err("That offer lapsed.".into()); }
+    let rec = { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl) };
+    let Some(rec) = rec else { return Err("Unknown parcel.".into()) };
+    let price = offer.price.0;
+    let gain = super::sale::sale_gains(s, &h, price).0;
+    let tax = super::sale::sponsors_sale_tax(s, &h, price);
+    let exchange = super::sale::sale_closes_into_exchange(s, &h, tax);
+    let pkg = offer.pkg == Some(true);
+    let buyer = if pkg { None } else { street_buyer_of(s, offer.firmId.as_deref(), offer.from.as_deref()) };
+    if !pkg {
+        let Some(bi) = buyer else { return Err(format!("{} is not on the street any more — there is nobody to close with.", offer.from.clone().unwrap_or_else(|| "That buyer".into()))) };
+        if super::room::deal_room(s, &s.rivals[bi], Some(bbl), None) <= 0.0 {
+            return Err(format!("{}'s acquisitions team has taken on as many deals as it can work right now; it cannot close yours.", s.rivals[bi].name));
+        }
+        if !super::closing::rival_can_close(s, p, bi, &rec, price, offer.contract == Some(true)) {
+            return Err(format!("{} cannot fund the close at {} any more.", s.rivals[bi].name, money(price)));
+        }
+    }
+    let before = s.clone();
+    let mut snap = lots::TownSnap::new(s, p);
+    let mut dv = super::streetmonth::DeskViews::new(p);
+    let px = super::sale::sale_proceeds_to_seller(s, &mut dv, p, &mut snap, &h, price);
+    let (kick, break_fee, release, to_seller) = (px.kick, px.break_fee, px.release, px.to_seller);
+    if px.forgiven > 0.0 {
+        if let Some(l) = h.loan.val() {
+            let lender = super::playerloans::loan_lender(l);
+            super::rivaldebt::charge_lender_loss(s, &lender, px.forgiven, Some(super::rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.into()),
+                cls: LossClass::Income, how: Some("short sale".into()), why: None }));
+            if let Some(mut d) = s.holdings.get(bbl).and_then(|x| x.loan.val()).map(|nl| nl.dflt) {
+                let cr = s.creditRec.take();
+                s.creditRec = super::rivaldebt::note_resolved(s, cr, &mut d, l.balance.0, px.forgiven, false);
+                if let Some(nl) = s.holdings.get_mut(bbl).and_then(|x| x.loan.val_mut()) { nl.dflt = d; }
+            }
+            news(s, "warn", format!("Short sale · {} · {} took {} and released the remaining {} of its loan rather than foreclose. Nothing to you; nothing owed.",
+                rec.address, lender, money(price), money(px.forgiven)));
+        }
+    }
+    let into_fund = super::sale::purse_is_fund(s, &h);
+    if into_fund && s.fund.as_ref().and_then(|f| f.val()).is_some() {
+        if to_seller >= 0.0 { super::fund::move_fund_cash(s.fund.as_mut().unwrap().val_mut().unwrap(), to_seller, "sale"); }
+        else { super::signing::vehicle_pay(s, -to_seller, "sale"); }
+    } else { s.cash.0 += to_seller; }
+    super::fund::log_books_deed(s, "sold", to_seller + kick + break_fee, bbl, into_fund);
+    if kick + break_fee > 0.0 { super::fund::log_books_deed(s, "debtSvc", kick + break_fee, bbl, into_fund); }
+    if release > 0.0 && s.facility.is_some() {
+        let f = s.facility.as_mut().unwrap();
+        f.balance.0 = crate::jsnum::max(0.0, f.balance.0 - release);
+        f.bbls.retain(|b| b != bbl);
+        let bal = f.balance.0;
+        news(s, "info", format!("Facility release · {} · {} (allocated share + {}%). Balance ${}M.", rec.address, money(release),
+            crate::fmt::number_to_string(crate::jsnum::round((T::RELEASE_PREMIUM - 1.0) * 100.0)), crate::fmt::to_fixed(bal / 1e6, 1)));
+        if bal <= 0.0 { s.facility = None; }
+    }
+    if exchange {
+        super::sale::open_exchange(s, tax, gain, super::sale::exchange_min_price(&before, &h, price), &rec.address, &[bbl.to_string()]);
+    } else if tax > 0.0 {
+        s.cash.0 -= tax;
+        s.taxesPaid = crate::state::JsNum(s.taxesPaid.0 + tax);
+        super::fund::log_books(s, "taxes", tax);
+    }
+    {
+        let mut ex = Exit { bbl: bbl.into(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: crate::state::JsNum(price), basis: h.costBasis,
+            gain: crate::state::JsNum(gain), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None };
+        let mut snap = lots::TownSnap::new(s, p);
+        let mut dv = super::streetmonth::DeskViews::new(p);
+        super::deedexit::settle_deed_payables_at_exit(s, &mut dv, p, &mut snap, bbl);
+        super::deedexit::close_deed_ledger(s, &mut ex);
+        s.exits.push(ex);
+    }
+    if s.exits.len() > 200 { s.exits.remove(0); }
+    let kids: Vec<String> = s.merged.as_ref().map_or(Vec::new(), |m| m.0.iter().filter(|(_, par)| par.as_str() == bbl).map(|(c, _)| c.clone()).collect());
+    for child in kids {
+        let Some(hc) = s.holdings.get(&child).cloned() else { continue };
+        super::signing::move_deposit(s, &child, -super::deedexit::deposits_on(&hc));
+        s.holdings.remove(&child);
+        if let Some(w) = s.workouts.as_mut() { w.remove(&child); }
+    }
+    if s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { super::groundlease::transfer_off_book(s, bbl); }
+    { let d = s.holdings.get(bbl).map_or(0.0, super::deedexit::deposits_on); super::signing::move_deposit(s, bbl, -d); }
+    let m = s.month;
+    s.lastTradeM.get_or_insert_with(JsMap::new).set(bbl, m);
+    super::deedexit::leave_deed_cond(s, bbl);
+    s.holdings.remove(bbl);
+    let mut took = None;
+    if let Some(bi) = buyer {
+        let id = s.rivals[bi].id.clone();
+        let named = s.rivals.iter().position(|r| r.id == id);
+        let short = super::privatecredit::firm_short(s);
+        let mut memo = super::firmend::StreetMemo::new();
+        took = match named { Some(ni) => super::buying::rival_buys(s, p, &rec, price, Some(ni), Some(&short), false, Some("player"), true, &mut memo), None => None };
+        if took.is_none() {
+            let name = before.rivals[bi].name.clone();
+            *s = before;
+            return Err(format!("{name} could not close."));
+        }
+    }
+    if took.is_none() {
+        let short = super::privatecredit::firm_short(s);
+        super::comps::record_comp(s, &rec, price, offer.from.as_deref().unwrap_or("a buyer"), &short, false, Some(h.condition.as_str()), false, None);
+        super::sale::note_register_buy(s, bbl, price, "player");
+    }
+    if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }
+    s.lois.retain(|l| l.bbl != bbl);
+    let tail = format!("{}{}{}",
+        if kick > 0.0 { format!(". Lender participation {}", money(kick)) } else { String::new() },
+        if break_fee > 0.0 { format!(", prepayment {}", money(break_fee)) } else { String::new() },
+        if exchange {
+            format!(". 1031 open: buy {} of property by {} and the {} of tax is deferred; whatever you do not replace is taxed then.",
+                money(super::sale::exchange_min_price(&before, &h, price)), super::econ::month_label(s.month.0 + T::EXCHANGE_WINDOW_M), money(tax))
+        } else if tax > 0.0 { format!(" ({} capital-gains tax withheld).", money(tax)) } else { ".".into() });
+    news(s, "deal", format!("Closed: {} at {}{} — {} of {} against basis{tail}", rec.address, money(price),
+        offer.from.as_ref().map_or(String::new(), |f| format!(" to {f}")), if gain >= 0.0 { "a gain" } else { "a loss" }, money(gain.abs())));
+    super::sale::sweep_loc_idle_cash(s, true);
+    Ok(())
+}
+
+/// actions.ts declineSaleOffer: the buyer heard no, and does not ring back with the same number.
+pub(super) fn decline_sale_offer(s: &mut GameState, bbl: &str) {
+    let Some(sale) = s.holdings.get_mut(bbl).and_then(|h| h.sale.as_mut()) else { return };
+    if let Some(o) = sale.offer.take() {
+        if let Some(id) = o.firmId.as_ref() { sale.passed.get_or_insert_with(JsMap::new).set(id, o.price); }
+    }
+}
+
+/// actions.ts vehicleShortAtClose: the close needed the sponsor's money for a vehicle deed.
+fn vehicle_short_at_close(before: &GameState, after: &GameState) -> bool {
+    let (Some(f0), Some(f1)) = (before.fund.as_ref().and_then(|f| f.val()), after.fund.as_ref().and_then(|f| f.val())) else { return false };
+    f1.gpAdvance.map_or(0.0, |v| v.0) > f0.gpAdvance.map_or(0.0, |v| v.0) + 1.0 || (f1.cash.0 < 0.0 && f1.cash.0 < f0.cash.0)
+}
+
+/// actions.ts applySaleInstructions: a signed contract closes on its date; the broker takes or turns down an
+/// offer on your standing instructions; a close that would leave you short is held for your signature.
+pub fn apply_sale_instructions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let keys: Vec<String> = s.holdings.keys().map(String::from).collect();
+    for bbl in &keys {
+        let Some(h) = s.holdings.get(bbl) else { continue };
+        let Some(sale) = h.sale.as_ref() else { continue };
+        let offer = sale.offer.clone();
+        let address = || -> String { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl).map_or(bbl.clone(), |r| r.address) };
+        if let Some(o) = offer.as_ref().filter(|o| o.contract == Some(true) && o.held != Some(true) && s.month.0 == o.expiresM.0) {
+            let addr = address();
+            let before = s.clone();
+            let r = accept_sale_offer(s, p, bbl);
+            let fund_short = vehicle_short_at_close(&before, s);
+            let cash_short = s.cash.0 < 0.0 && s.cash.0 < before.cash.0;
+            if r.is_err() || fund_short || cash_short {
+                *s = before;
+                let off = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap().offer.as_mut().unwrap();
+                off.held = Some(true);
+                off.expiresM = crate::state::JsNum(s.month.0 + 1.0);
+                let why = match &r { Err(e) => e.clone(), Ok(()) => "after the payoff and the tax it would leave you short".into() };
+                news(s, "warn", format!("Sale held · {addr} · {}: {why}. Sign by {}.", money(o.price.0), super::econ::month_label(s.month.0 + 1.0)));
+                continue;
+            }
+            news(s, "deal", format!("Closed: {addr} to {} for {}, on the contract you signed.", o.from.clone().unwrap_or_else(|| "the buyer".into()), money(o.price.0)));
+            continue;
+        }
+        let ins = sale.instructions.clone();
+        let (Some(o), Some(ins)) = (offer, ins) else { continue };
+        if sale.unsolicited == Some(true) || sale.bids.as_ref().is_some_and(|b| !b.is_empty()) { continue; }
+        if s.month.0 > o.expiresM.0 { continue; }
+        let addr = address();
+        let pxs = money(o.price.0);
+        if let Some(at) = ins.acceptAtOrAbove.filter(|a| o.price.0 >= a.0) {
+            if o.held == Some(true) { continue; }
+            let before = s.clone();
+            let r = accept_sale_offer(s, p, bbl);
+            let fund_short = vehicle_short_at_close(&before, s);
+            let cash_short = s.cash.0 < 0.0 && s.cash.0 < before.cash.0;
+            if r.is_err() || fund_short || cash_short {
+                *s = before;
+                s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap().offer.as_mut().unwrap().held = Some(true);
+                let why = match &r { Err(e) => e.clone(), Ok(()) => "after the payoff and the tax it would leave you short.".into() };
+                news(s, "warn", format!("Offer held · {addr} · {pxs} meets your standing price, but {why} Needs your signature."));
+                continue;
+            }
+            news(s, "deal", format!("Your broker accepted {pxs} for {addr} on your standing instruction (anything at or over {}).", money(at.0)));
+        } else if let Some(below) = ins.declineBelow.filter(|d| o.price.0 < d.0) {
+            decline_sale_offer(s, bbl);
+            news(s, "info", format!("Your broker turned down {pxs} for {addr} on your standing instruction (nothing under {}). The listing stays up.", money(below.0)));
+        }
+    }
+}
+
+// ---------------------------------------------------------------- the month
+
+fn ohv(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> f64 {
+    let h = s.holdings.get(bbl).unwrap().clone();
+    let mut snap = TownSnap::new(s, p);
+    let mut dv = super::streetmonth::DeskViews::new(p);
+    super::credit::owned_holding_value(s, &mut dv, p, &mut snap, &h)
+}
+fn rec_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<ParcelRecord> { let mut snap = TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl) }
+fn sale_mut<'a>(s: &'a mut GameState, bbl: &str) -> &'a mut HoldingSale { s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap() }
+fn pct(x: f64) -> String { crate::fmt::number_to_string(crate::jsnum::round(x * 100.0)) }
+
+/// The quiet listing's offer from a QuietOffer (tickSales' three `sale.offer = {...}` from quietOffer).
+fn offer_of(s: &GameState, q: &QuietOffer) -> HoldingSaleOffer {
+    let r = &s.rivals[q.top.ri];
+    HoldingSaleOffer { price: JsNum(q.price), expiresM: JsNum(s.month.0 + 2.0), countered: None, from: Some(r.name.clone()), firmId: Some(r.id.clone()), retrade: None,
+        held: None, contract: None, pkg: None, max: Some(JsNum(q.top.walk)), cover: q.cover.as_ref().map(|c| HoldingSaleOfferCover { from: s.rivals[c.ri].name.clone(), price: JsNum(c.bid) }),
+        atM: Some(JsNum(q.t0)), open: Some(JsNum(q.open)), counterM: None, rivals: if q.rivals != 0.0 && !q.rivals.is_nan() { Some(JsNum(q.rivals)) } else { None }, r#final: None, asm: None }
+}
+fn bare_offer(price: f64, expires: f64, from: &str, id: &str) -> HoldingSaleOffer {
+    HoldingSaleOffer { price: JsNum(price), expiresM: JsNum(expires), countered: None, from: Some(from.into()), firmId: Some(id.into()), retrade: None, held: None, contract: None,
+        pkg: None, max: None, cover: None, atM: None, open: None, counterM: None, rivals: None, r#final: None, asm: None }
+}
+fn new_sale(ask: f64, m: f64) -> HoldingSale {
+    HoldingSale { ask: JsNum(ask), listedM: JsNum(m), unsolicited: Some(true), arriveAcc: None, mode: None, callM: None, bids: None, round: None, offer: None, firmT0: None,
+        passed: None, instructions: None }
+}
+fn quiet_offer_now(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, room: &[StreetBid]) -> Option<QuietOffer> {
+    let mut snap = TownSnap::new(s, p);
+    let classes = super::firmdeals::tape_classes(s, p, &mut snap);
+    let m = super::land::market_of(&s.econ);
+    let lp = LandPx::new(&s.econ, m.as_ref());
+    quiet_offer(s, &lp, &classes, rec, s.holdings.get(bbl)?.sale.as_ref()?, room)
+}
+
+/// actions.ts tickSales: the month on your deeds. The phone rings (the holdout, then an unsolicited caller), a
+/// campaign's bids come in, offers lapse, a quiet listing's room answers, and the broker works what landed.
+pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let keys: Vec<String> = s.holdings.keys().map(String::from).collect();
+    for bbl in &keys {
+        let Some(h) = s.holdings.get(bbl) else { continue };
+        if h.sale.is_none() && s.developments.get(bbl).is_none() {
+            let rec0 = rec_of(s, p, bbl);
+            let any_live = s.holdings.0.iter().any(|(_, x)| x.sale.as_ref().is_some_and(|y| y.unsolicited == Some(true)))
+                || s.portfolioSale.as_ref().is_some_and(|ps| ps.bbls.iter().any(|b| b == bbl));
+            let h = s.holdings.get(bbl).unwrap();
+            let bought = h.boughtM.0;
+            if let Some(rec0) = rec0.as_ref().filter(|_| !any_live && s.noUnsolicited != Some(true) && s.month.0 - bought > 6.0) {
+                let skip = h.holdoutRung.clone().unwrap_or_default();
+                let asm = { let mut snap = TownSnap::new(s, p); holdout_assembler(s, p, &mut snap, rec0, bbl, &skip) };
+                let v = if asm.is_some() { ohv(s, p, bbl) } else { 0.0 };
+                let gain = asm.map_or(0.0, |a| a.2);
+                let px = if asm.is_some() && gain >= v && v > 0.0 {
+                    crate::jsnum::max(crate::jsnum::round(v), super::negotiation::posted_opening(super::negotiation::tick_down(gain), v, T::VALUATION_SD))
+                } else { 0.0 };
+                let prem = if v > 0.0 { px / v } else { 1.0 };
+                if let Some((ri, n, _)) = asm {
+                    if px > 0.0 && super::closing::rival_can_close(s, p, ri, rec0, px, false) {
+                        let (id, name) = (s.rivals[ri].id.clone(), s.rivals[ri].name.clone());
+                        let m = s.month.0;
+                        let h = s.holdings.get_mut(bbl).unwrap();
+                        h.holdoutRung.get_or_insert_with(Vec::new).push(id.clone());
+                        let mut sale = new_sale(px, m);
+                        let mut o = bare_offer(px, m + 3.0, &name, &id);
+                        o.atM = Some(JsNum(m)); o.open = Some(JsNum(px)); o.asm = Some(JsNum(super::negotiation::tick_down(gain)));
+                        sale.offer = Some(o);
+                        h.sale = Some(sale);
+                        s.lastUnsolicitedM = Some(JsNum(m));
+                        news(s, "deal", format!("Assemblage offer · {} · {name} · {} ({}% over appraisal). They own {} adjacent lot{}. Good for three months.",
+                            rec0.address, money(px), pct(prem - 1.0), crate::fmt::number_to_string(n), if n == 1.0 { "" } else { "s" }));
+                        continue;
+                    }
+                }
+            }
+            let quiet = s.month.0 - s.lastUnsolicitedM.map_or(-60.0, |v| v.0) > 30.0;
+            if let Some(rec0) = rec0.as_ref().filter(|_| s.month.0 - bought > 18.0 && !any_live && quiet) {
+                let credit_ease = crate::jsnum::max(0.4, s.econ.creditIdx.0);
+                let pr = (0.0006 + 0.0014 * super::brokercalls::cycle_hot(&s.econ)) * credit_ease * (1.0 + rec0.demandScore.0 / 140.0);
+                let seed = s.seed.0;
+                let h = s.holdings.get_mut(bbl).unwrap();
+                let acc = h.unsolAcc.map_or_else(|| super::demand::hash01(&format!("{}:unsol:{bbl}", crate::fmt::number_to_string(seed))), |v| v.0) + pr;
+                h.unsolAcc = Some(JsNum(acc));
+                if acc >= 1.0 {
+                    h.unsolAcc = Some(JsNum(acc - 1.0));
+                    s.lastUnsolicitedM = Some(s.month);
+                    let v = ohv(s, p, bbl);
+                    let bidder = { let mut snap = TownSnap::new(s, p); unsolicited_bidder(s, p, &mut snap, rec0, bbl, v) };
+                    let mut px = 0.0;
+                    if let Some(mult) = bidder.as_ref().and_then(|b| b.mult) {
+                        let hw = super::brokercalls::cycle_hot(&s.econ);
+                        px = crate::jsnum::round(v * mult * rrange(s, 0.86 + 0.14 * hw, 0.98 + 0.12 * hw));
+                    } else if let Some(b) = bidder.as_ref() {
+                        let id = s.rivals[b.ri].id.clone();
+                        px = walk_away_today(s, p, bbl, Some(&id), v).map_or(0.0, |w| super::negotiation::posted_opening(w.0, v, T::VALUATION_SD));
+                    }
+                    if s.noUnsolicited == Some(true) { continue; }
+                    let Some(b) = bidder else { continue };
+                    if !(px > 0.0) || !super::closing::rival_can_close(s, p, b.ri, rec0, px, false) { continue; }
+                    let (id, name) = (s.rivals[b.ri].id.clone(), s.rivals[b.ri].name.clone());
+                    let m = s.month.0;
+                    let mut sale = new_sale(px, m);
+                    let mut o = bare_offer(px, m + 2.0, &name, &id);
+                    o.atM = Some(JsNum(m)); o.open = Some(JsNum(px));
+                    sale.offer = Some(o);
+                    s.holdings.get_mut(bbl).unwrap().sale = Some(sale);
+                    let vv = crate::jsnum::max(1.0, v);
+                    let rel = if px >= v { format!("{}% over", pct(px / vv - 1.0)) } else { format!("{}% under", pct(1.0 - px / vv)) };
+                    news(s, "deal", format!("Unsolicited offer · {} · {name} · {}, {rel} appraisal. {} Good for two months.", rec0.address, money(px), b.why));
+                }
+            }
+        }
+        let Some(sale) = s.holdings.get(bbl).and_then(|h| h.sale.clone()) else { continue };
+        let m = s.month.0;
+        if let Some(call_m) = sale.callM.filter(|c| m < c.0) {
+            let _ = call_m;
+            let rec = rec_of(s, p, bbl);
+            let room = match rec.as_ref() { Some(r) => room_for_your_sale(s, p, r, bbl, true), None => None };
+            let pre = room.as_ref().and_then(|rm| rm.iter().find(|b| b.walk >= sale.ask.0).cloned());
+            if let (Some(rec), Some(pre)) = (rec.as_ref(), pre) {
+                news(s, "deal", format!("Pre-emptive interest · {} · {} will pay your guidance; the broker has called offers early.", rec.address, s.rivals[pre.ri].name));
+                let mut snap = TownSnap::new(s, p);
+                run_call_for_offers(s, p, &mut snap, bbl, None);
+            } else if let (Some(_), Some(room)) = (rec.as_ref(), room.as_ref()) {
+                let mut ready: Vec<String> = Vec::new();
+                for b in room {
+                    let r = &s.rivals[b.ri];
+                    if super::room::deal_room(s, r, Some(bbl), None) >= 2.0 && !ready.contains(&r.id) { ready.push(r.id.clone()); }
+                }
+                if !ready.is_empty() { let mut snap = TownSnap::new(s, p); run_call_for_offers(s, p, &mut snap, bbl, Some(&ready)); }
+            }
+        }
+        if s.holdings.get(bbl).and_then(|h| h.sale.as_ref()).and_then(|x| x.callM).is_some_and(|c| s.month.0 >= c.0) {
+            let mut snap = TownSnap::new(s, p);
+            run_call_for_offers(s, p, &mut snap, bbl, None);
+        }
+        {
+            let sale = sale_mut(s, bbl);
+            if sale.bids.as_ref().is_some_and(|b| b.is_empty()) { sale.bids = None; sale.mode = Some(HoldingSaleMode::Quiet); }
+        }
+        let sale = s.holdings.get(bbl).unwrap().sale.clone().unwrap();
+        if sale.bids.as_ref().is_some_and(|b| !b.is_empty()) {
+            if s.month.0 - sale.listedM.0 > 14.0 {
+                let a = rec_of(s, p, bbl).map_or(bbl.clone(), |r| r.address);
+                s.holdings.get_mut(bbl).unwrap().sale = None;
+                news(s, "warn", format!("Bids expired · {a}. Left unanswered too long."));
+            }
+            continue;
+        }
+        if let Some(o) = sale.offer.as_ref().filter(|o| s.month.0 > o.expiresM.0) {
+            let a = rec_of(s, p, bbl).map_or(bbl.clone(), |r| r.address);
+            let px = o.price;
+            let unsol = sale.unsolicited == Some(true);
+            {
+                let sm = sale_mut(s, bbl);
+                if let Some(id) = o.firmId.as_ref() { sm.passed.get_or_insert_with(JsMap::new).set(id, px); }
+                sm.offer = None;
+            }
+            if unsol { s.holdings.get_mut(bbl).unwrap().sale = None; }
+            news(s, "warn", format!("The {} offer on {a} lapsed unanswered.{}", money(px.0), if unsol { " Unsolicited; no listing." } else { " Listing still active." }));
+            continue;
+        }
+        if sale.unsolicited == Some(true) && sale.offer.is_none() { s.holdings.get_mut(bbl).unwrap().sale = None; continue; }
+        let Some(rec) = rec_of(s, p, bbl) else { continue };
+        let room = if sale.mode == Some(HoldingSaleMode::Marketed) { None } else { room_for_your_sale(s, p, &rec, bbl, false) };
+        if let Some(room) = room.as_ref().filter(|r| !r.is_empty()) {
+            let ids: Vec<String> = room.iter().map(|b| s.rivals[b.ri].id.clone()).collect();
+            let sm = sale_mut(s, bbl);
+            let t0 = sm.firmT0.get_or_insert_with(JsMap::new);
+            for id in ids { if t0.get(&id).is_none() { t0.set(&id, JsNum(m)); } }
+        }
+        let has_offer = sale.offer.is_some();
+        let _mark = if room.is_some() || has_offer { ohv(s, p, bbl) } else { 0.0 };
+        if let (Some(room), Some(o)) = (room.as_ref(), sale.offer.as_ref()) {
+            if o.contract != Some(true) && o.retrade.as_ref().is_none_or(|x| x.is_empty()) && o.countered != Some(true) && o.pkg != Some(true) {
+                if let Some(q) = quiet_offer_now(s, p, &rec, bbl, room).filter(|q| q.price > o.price.0) {
+                    let other = Some(&s.rivals[q.top.ri].id) != o.firmId.as_ref();
+                    let no = offer_of(s, &q);
+                    sale_mut(s, bbl).offer = Some(no);
+                    let name = s.rivals[q.top.ri].name.clone();
+                    news(s, "deal", if other {
+                        format!("{name} tops {} · {} · {} against {}. Good for two months.", o.from.clone().unwrap_or_else(|| "the standing offer".into()), rec.address, money(q.price), money(o.price.0))
+                    } else { format!("{name} · {} · offer raised to {}.", rec.address, money(q.price)) });
+                }
+            }
+            continue;
+        }
+        if let Some(o) = sale.offer.as_ref() {
+            let late = if o.contract != Some(true) && o.retrade.as_ref().is_none_or(|x| x.is_empty()) && o.countered != Some(true) && o.pkg != Some(true) && o.price.0 < sale.ask.0 {
+                room_for_your_sale(s, p, &rec, bbl, true)
+            } else { None };
+            let q = late.and_then(|l| {
+                let f: Vec<StreetBid> = l.into_iter().filter(|b| Some(&s.rivals[b.ri].id) != o.firmId.as_ref() && Some(&s.rivals[b.ri].name) != o.from.as_ref()).collect();
+                quiet_offer_now(s, p, &rec, bbl, &f)
+            });
+            if let Some(q) = q.filter(|q| q.price > o.price.0) {
+                let no = offer_of(s, &q);
+                sale_mut(s, bbl).offer = Some(no);
+                news(s, "deal", format!("{} · {} · offer raised to {}.", s.rivals[q.top.ri].name, rec.address, money(q.price)));
+            }
+            continue;
+        }
+        if sale.callM.is_some_and(|c| s.month.0 < c.0) { continue; }
+        if let Some(room) = room.as_ref() {
+            if let Some(q) = quiet_offer_now(s, p, &rec, bbl, room) {
+                let no = offer_of(s, &q);
+                sale_mut(s, bbl).offer = Some(no);
+                let tail = match q.cover.as_ref() { Some(c) => format!("; next best {} from {}", money(c.bid), s.rivals[c.ri].name), None => "; the only bid in the room".into() };
+                news(s, "deal", format!("Offer in from {}: {} for {} (ask {}){tail}. Good for two months.", s.rivals[q.top.ri].name, money(q.price), rec.address, money(sale.ask.0)));
+            }
+            continue;
+        }
+        let value = ohv(s, p, bbl);
+        let ratio = sale.ask.0 / crate::jsnum::max(1.0, value);
+        let phase_adj = super::firmdeals::market_appetite(s);
+        let staleness = crate::jsnum::min(0.06, (s.month.0 - sale.listedM.0) * 0.004);
+        let pr = crate::jsnum::max(0.01, crate::jsnum::min(0.5, (0.55 - 0.42 * ratio) * phase_adj + staleness));
+        let acc = sale.arriveAcc.map_or(0.0, |v| v.0) + pr;
+        sale_mut(s, bbl).arriveAcc = Some(JsNum(acc));
+        if acc >= 1.0 {
+            sale_mut(s, bbl).arriveAcc = Some(JsNum(acc - 1.0));
+            let bid = crate::jsnum::round(crate::jsnum::min(sale.ask.0, super::bidround::shaded_bid(value / (1.0 + T::BUY_CLOSING), 1.0)));
+            let able = super::closing::rivals_who_can_close(s, p, &rec, bid);
+            if !able.is_empty() {
+                let ri = able[(rng(s) * able.len() as f64).floor() as usize];
+                let (id, name) = (s.rivals[ri].id.clone(), s.rivals[ri].name.clone());
+                sale_mut(s, bbl).offer = Some(bare_offer(bid, s.month.0 + 2.0, &name, &id));
+                news(s, "deal", format!("Offer in from {name}: {} for {} (ask {}). Good for two months.", money(bid), rec.address, money(sale.ask.0)));
+            }
+        }
+    }
+    apply_sale_instructions(s, p);
 }

@@ -170,9 +170,22 @@ fn street_loan(s: &GameState, rec: &ParcelRecord, cond: &str, cond_idx: f64, pri
     street_refi_proceeds(s, price, noi, 0.95, stab, Some(desks))
 }
 
-/// value.ts hiddenFromStreet: the player's deed, read by a firm (`outside`), before it is on offer.
+thread_local! {
+    /// value.ts asOutsider's counter: inside it every read of the player's deed is a firm's (hiddenFromStreet).
+    static OUTSIDE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+/// value.ts asOutsider: `f` reads the player's undisclosed deeds as a firm on the street does, however deep the
+/// read goes (TS keeps this as a counter; the Rust readers also take an explicit `outside`).
+pub fn as_outsider<T>(f: impl FnOnce() -> T) -> T {
+    OUTSIDE.with(|o| o.set(o.get() + 1));
+    let out = f();
+    OUTSIDE.with(|o| o.set(o.get() - 1));
+    out
+}
+/// value.ts hiddenFromStreet: the player's deed, read by a firm (`outside`, or inside `as_outsider`), before it
+/// is on offer.
 pub fn hidden_from_street(s: &GameState, bbl: &str, outside: bool) -> bool {
-    outside && s.holdings.get(bbl).is_some_and(|h| h.sale.is_none())
+    (outside || OUTSIDE.with(|o| o.get()) > 0) && s.holdings.get(bbl).is_some_and(|h| h.sale.is_none())
 }
 
 /// dealView (no `own` paper passed): None for land or a price of nothing. `outside` is a firm's read (value.ts asOutsider).

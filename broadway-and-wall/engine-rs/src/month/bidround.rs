@@ -55,7 +55,7 @@ fn over_floor(bid: f64, cap: f64, floor: f64) -> f64 { if cap >= floor && bid < 
 /// propmarket.ts shade.
 fn shade() -> f64 { 3f64.sqrt() * T::VALUATION_SD }
 /// propmarket.ts shadedBid.
-fn shaded_bid(mx: f64, n: f64) -> f64 { mx * (1.0 - shade() / max(1.0, n)) }
+pub fn shaded_bid(mx: f64, n: f64) -> f64 { mx * (1.0 - shade() / max(1.0, n)) }
 
 /// propmarket.ts affordable: the most the firm can fund at the table, keeping `keep` in hand.
 pub fn affordable(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, v: &DealView, bbl: &str, ltv_cap: f64, keep: f64) -> f64 {

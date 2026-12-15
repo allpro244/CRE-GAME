@@ -48,7 +48,7 @@ export { memoCheck };
 import { ownerSells, noteRegisterBuy } from "./streetLoans";
 import { isCivicLand } from "./demand";
 import { dollarLevel, rng, newsChance, retireStock, CITY_STOCK, underwrittenGrowthPct, cycleDown, LEASE_TERM_M } from "./market";
-import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition, condIdxForGrade, disclosureFor, assessedValue, contractNoiYr, holdingNOIYr, physicalOcc, lotStatementYr, siteAtWork, marketAdj } from "./value";
+import { mergedTouched, holdingValue, assetValue, initialCondition, inPlace, landRead, landValue, noiAfterTaxYr, occupancy, resolveRec, worthTheCall, rentableFromSpec, ownerAskPsf, condWear, maintainedWear, capPlanBillMo, condCeiling, condGrade, initialCondIdx, marketAppraisal, streetCondition, condIdxForGrade, disclosureFor, assessedValue, contractNoiYr, holdingNOIYr, physicalOcc, lotStatementYr, siteAtWork, marketAdj } from "./value";
 import type { DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { BAND_TERMS, bandIdx, floorBand, inheritRecord, rivalBand, rivalScaleMult, scoreOf, type Band } from "./reputation";
@@ -3328,25 +3328,25 @@ export function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival
   // which is the `cx` upkeepOf deducts when a firm prices a building to buy:
   // one rulebook, so it spends what it underwrote). The firm's book carries
   // one condition, so the wear and the ceiling are its buildings', weighted by
-  // value. Funded, the plan lifts the book by the Fund plan's multiple of the
-  // wear (OPS_PLAN), as it does a player's building; it is the first line cut
+  // value. Funded (Maintain), the book ages at its parts' rated lives
+  // (value.ts maintainedWear), as a player's building does; it is the first line cut
   // when neither the account nor the line can pay this month's bill (the
   // player's rule, leasing.ts), and only then. It was a firm-wide 0.0024 a
   // month, 0.003 of AUM a year times a style's CARE.capex, a 0.0026 lift and
   // a six-months-of-bill cash test [none sourced].
   if (r.condIdx === undefined) r.condIdx = 0.72;
   const fund = planSpec(1);
-  let wV = 0, wear = 0, ceil = 0, bill = 0;
+  let wV = 0, wear = 0, kept = 0, ceil = 0, bill = 0;
   for (const bbl of r.bbls) {
     const rec = resolveRec(parcels, s, bbl);
     if (!rec || rec.class === "land" || !rec.bldgArea) continue;
     const v = Math.max(0, markAsset(s, r, rec).v);
     const w = condWear(rec, s.month);
     bill += capPlanBillMo(replacementCost(rec, s.econ), w, fund.mult);
-    wV += v; wear += v * w; ceil += v * condCeiling(rec, s.month);
+    wV += v; wear += v * w; kept += v * maintainedWear(rec, w, s.month); ceil += v * condCeiling(rec, s.month);
   }
   if (wV > 0) {
-    wear /= wV; ceil /= wV;
+    wear /= wV; kept /= wV; ceil /= wV;
     r.condIdx -= wear;
     const draw = bill > 0 ? lineDrawFor(s, parcels, r, bill) : 0;
     if (bill > 0 && r.cash + draw >= bill) {
@@ -3355,7 +3355,7 @@ export function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival
       mleg(s, rk(r), "cash", -bill, "capex", "x:contractors");
       noteRivalOpex(r, "capex", bill);
       r.capexYr = (r.capexYr ?? 0) + bill;
-      r.condIdx += wear * fund.lift;
+      r.condIdx += wear - kept;
     }
     r.condIdx = Math.max(0.20, Math.min(ceil, r.condIdx));
   }

@@ -3041,9 +3041,14 @@ const PREP = {
   tickPrograms: (x) => {
     for (const h of Object.values(x.holdings ?? {})) {
       if (rand() < 0.3) continue;
-      h.program = { id: ["lobby", "systems", "facade", "atrium"][Math.floor(rand() * 4)], untilM: x.month - (rand() < 0.8 ? 0 : -2) };
+      h.program = { id: ["lobby", "systems", "facade", "roof", "atrium"][Math.floor(rand() * 5)], untilM: x.month - (rand() < 0.8 ? 0 : -2) };
+      // a part replaced at another grade (dev.ts PR 14): the grade becomes the building's
+      if (rand() < 0.3) h.program.grade = [0.15, 0.5, 0.75, 0.95][Math.floor(rand() * 4)];
       if (rand() < 0.3) delete h.condIdx; else if (rand() < 0.3) h.condIdx = 0.95;
       if (rand() < 0.3) h.programsDone = { lobby: x.month - 200 };
+      // the four parts, uneven (value.ts BuildingParts), or none (an old save)
+      if (rand() < 0.4) h.parts = { roof: 0.3 + 0.6 * rand(), facade: 0.3 + 0.6 * rand(), mech: 0.3 + 0.6 * rand(), lobby: 0.3 + 0.6 * rand() };
+      else if (rand() < 0.3) delete h.parts;
     }
   },
   // frames a third built or more with interest built up (some a firm's worth, some not yet), on the player's deeds (auto-lease

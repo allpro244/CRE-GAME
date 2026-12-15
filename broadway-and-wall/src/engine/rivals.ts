@@ -3356,7 +3356,7 @@ export function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival
       drawLine(s, r, draw);
       r.cash -= bill;
       mleg(s, rk(r), "cash", -bill, "capex", "x:contractors");
-      noteRivalOpex(r, "capex", bill);
+      noteRivalOpex(s, r, "capex", bill);
       r.capexYr = (r.capexYr ?? 0) + bill;
       r.condIdx += wear - kept;
     }
@@ -6986,7 +6986,7 @@ export function rivalMoneyMonth(s: GameState, parcels: ParcelTable, r: Rival): {
   // EACH DEED'S MONTH on its own ledger (step 9.14): its NOI, its row's
   // service, its share of the book's capital plan and leasing spend.
   {
-    const ox = takeRivalOpex(r);
+    const ox = takeRivalOpex(s, r);
     tagRivalMonth(s, r, byBbl, svc.byRow, ox.capex, ox.leasing);
   }
   amortizeRows(s, r);

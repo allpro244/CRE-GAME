@@ -125,9 +125,8 @@ function fileSplit(g, table) {
 const GAPS = {
 };
 /**
- * WHAT A STEP LEAVES OUTSIDE THE STATE, put back from what its Rust arm returns. tickStreetRolls books each firm's
- * leasing commissions into rivalLedger.ts's month-long OPEX (module memory, taken by the firm's money block later
- * in the month); the Rust arm returns what it booked, firm by firm, and it is booked here the same way.
+ * WHAT A STEP LEAVES OUTSIDE THE STATE, put back from what its Rust arm returns. (The firms' commissions that
+ * tickStreetRolls books are on the state now: GameState.rivalOpex.)
  */
 const SIDE = {
   tickSplits: (s) => { E.restoreCuts(s, parcels, bbls); },
@@ -140,7 +139,6 @@ const SIDE = {
   // credit.ts's memo of the line's room is module memory too: these steps are handed it and return the one they leave
   holdingsMonth: (s, ret) => { E.setLocMemo(s, ret); return ret; },
   debtClaims: (s, ret) => { E.setLocMemo(s, ret); return ret; },
-  tickStreetRolls: (s, ret) => ret.forEach((o, i) => { const r = s.rivals[i]; if (r) { E.noteRivalOpex(r, "capex", o.capex); E.noteRivalOpex(r, "leasing", o.leasing); } }),
 };
 const driven = {};
 // --held: the state stays in Rust across consecutive steps and comes back only where TypeScript runs (sim.ts viaTs

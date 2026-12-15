@@ -507,12 +507,8 @@ const ALL = {
   readHolders: (s) => E.readHolders(s, parcels),
   // streetLoans.ts tickStreetLoans (a new game's first month seeds the opening book)
   tickStreetLoans: (s) => E.tickStreetLoans(s, parcels),
-  // streetRolls.ts tickStreetRolls, and the commissions each firm's month takes from it (rivalLedger.ts takeRivalOpex)
-  tickStreetRolls: (s) => {
-    for (const r of s.rivals ?? []) E.takeRivalOpex(r);
-    E.tickStreetRolls(s, parcels);
-    return (s.rivals ?? []).map((r) => E.takeRivalOpex(r));
-  },
+  // streetRolls.ts tickStreetRolls (the commissions each firm's month takes later are on the state: GameState.rivalOpex)
+  tickStreetRolls: (s) => { E.tickStreetRolls(s, parcels); },
   // credit.ts tickLoc: the line's month (the annual review, interest, the shortfall drawn, idle cash swept, an
   // over-advance called back and, after a quarter, charged the default margin)
   tickLoc: (s) => E.tickLoc(s, parcels),
@@ -1789,12 +1785,11 @@ const ALL = {
     return [nums, words];
   },
   // each living firm's money block (rivals.ts rivalMoneyMonth: its mark to its rows amortised), in the loop's order
-  rivalMoney: (s) => { for (const r of s.rivals ?? []) if (r.failedM === undefined) { E.takeRivalOpex(r); E.rivalMoneyMonth(s, parcels, r); } },
+  rivalMoney: (s) => { for (const r of s.rivals ?? []) if (r.failedM === undefined) E.rivalMoneyMonth(s, parcels, r); },
   // ...and its office and tax (rivalOfficeMonth): the overhead, an empty office wound up, January's tax
   rivalOffice: (s) => {
     for (const r of s.rivals ?? []) {
       if (r.failedM !== undefined) continue;
-      E.takeRivalOpex(r);
       const m = E.rivalMoneyMonth(s, parcels, r);
       const c0 = r.career?.length ?? 0, f0 = s.founderBids?.length ?? 0, t0 = r.taxPaid ?? 0;
       const live = E.rivalOfficeMonth(s, r, m.aum, m.noiYr, m.interest, m.onDeposit);
@@ -2027,10 +2022,10 @@ const ALL = {
     const out = [];
     for (const r of s.rivals ?? []) {
       if (r.failedM !== undefined) continue;
-      E.takeRivalOpex(r);
+      E.takeRivalOpex(s, r);
       const w0 = Object.keys(r.works ?? {}).length, t0 = s.tenantMoves?.length ?? 0;
       E.tickAssetManagement(s, parcels, r);
-      const o = E.takeRivalOpex(r);
+      const o = E.takeRivalOpex(s, r);
       out.push(o);
       if (process.env.RS_STAT) { if (o.capex > 0) n("capex"); if (Object.keys(r.works ?? {}).length < w0) n("works done"); if ((s.tenantMoves?.length ?? 0) > t0) n("walk"); }
     }
@@ -2056,7 +2051,6 @@ const ALL = {
     const st = (globalThis.__stStat ??= {}), n = (k) => (st[k] = (st[k] ?? 0) + 1);
     for (const r of s.rivals ?? []) {
       if (r.failedM !== undefined) continue;
-      E.takeRivalOpex(r);
       const m = E.rivalMoneyMonth(s, parcels, r);
       if (!E.rivalOfficeMonth(s, r, m.aum, m.noiYr, m.interest, m.onDeposit)) continue;
       E.tickMaturities(s, parcels, r, m.aum, m.noiYr, m.landV);
@@ -2078,7 +2072,6 @@ const ALL = {
     const st = (globalThis.__poStat ??= {}), n = (k) => (st[k] = (st[k] ?? 0) + 1);
     for (const r of s.rivals ?? []) {
       if (r.failedM !== undefined) continue;
-      E.takeRivalOpex(r);
       const m = E.rivalMoneyMonth(s, parcels, r);
       if (!E.rivalOfficeMonth(s, r, m.aum, m.noiYr, m.interest, m.onDeposit)) continue;
       E.tickMaturities(s, parcels, r, m.aum, m.noiYr, m.landV);
@@ -2096,7 +2089,6 @@ const ALL = {
     const st = (globalThis.__tmStat ??= {}), n = (k) => (st[k] = (st[k] ?? 0) + 1);
     for (const r of s.rivals ?? []) {
       if (r.failedM !== undefined) continue;
-      E.takeRivalOpex(r);
       const m = E.rivalMoneyMonth(s, parcels, r);
       if (!E.rivalOfficeMonth(s, r, m.aum, m.noiYr, m.interest, m.onDeposit)) continue;
       const l0 = s.listings.length, b0 = r.bbls.length, e0 = JSON.stringify(r.extendedTo ?? {}), c0 = r.cash;

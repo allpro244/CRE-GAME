@@ -181,9 +181,9 @@ pub fn tag_rival_month(s: &GameState, r: &mut Rival, by: &[(String, f64, f64, f6
 
 /// tickRivals' money block for one living firm: its book marked (aum, the record's
 /// month, markNoi/markLand), its rows repriced and served, rent in and deposit
-/// interest, each deed's month on its ledger, the rows amortised. The book-level
-/// capital and leasing spend come from tickAssetManagement, which this step does
-/// not run, so none is allocated.
+/// interest, each deed's month on its ledger, the rows amortised, with the book-level
+/// capital and leasing spend noted for the firm this month (GameState.rivalOpex)
+/// allocated by mark.
 pub fn rival_money(s: &mut GameState, parcels: &crate::state::JsMap<ParcelRecord>, i: usize) -> super::firmend::Month {
     let mk = {
         let st: &GameState = s;
@@ -206,8 +206,11 @@ pub fn rival_money(s: &mut GameState, parcels: &crate::state::JsMap<ParcelRecord
     let on_deposit = if cash0 > 0.0 { firmbills::cash_interest_monthly(s, cash0) } else { 0.0 };
     let moved = round(mk.cash / 12.0 - interest - amort + on_deposit);
     s.rivals[i].cash = JsNum(cash0 + moved);
+    // its share of the book's capital plan and leasing spend noted this month (rivalLedger.ts takeRivalOpex)
+    let id = s.rivals[i].id.clone();
+    let [capex, leasing] = super::streetmonth::take_rival_opex(s, &id);
     let c = s.rivals[i].clone(); let mut r = std::mem::replace(&mut s.rivals[i], c);
-    tag_rival_month(s, &mut r, &mk.by, &by_row, 0.0, 0.0);
+    tag_rival_month(s, &mut r, &mk.by, &by_row, capex, leasing);
     s.rivals[i] = r;
     amortize_rows(s, i);
     super::firmend::Month { aum: mk.aum, noi: mk.noi, interest, on_deposit, by_row, by: mk.by }

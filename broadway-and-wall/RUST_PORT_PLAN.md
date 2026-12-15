@@ -1402,9 +1402,16 @@ the month much. So:
   that completes this month stamps `specOf`/`gradesOf`, so tickLoan (a balloon's `originate` reads
   `rec.buildSpec`) reads the spec before the renovation. A record resolved in Rust at the call would read the new
   one, so the record crosses as an argument. (A finding for the TypeScript, not fixed here.)
-  The proofs: rs-shadow.mjs and rs-drive.mjs now open with the player owning five levered deeds bought with the
-  game's own closing (test/rs-player.mjs; `--idle` for none), so the holdings loop and the steps behind it
-  (tickFacility, tickWorkouts, tickLoc) meet a book; before this the player owned nothing in either.
+  The proofs: in rs-shadow.mjs and rs-drive.mjs the player owned nothing, so the holdings loop never ran there.
+  `--levered` opens with five levered deeds bought with the game's own closing (test/rs-player.mjs: cordage,
+  harbor, pelican and savings paper; one seed left with $92K of cash, so the line's room is read). CI runs both
+  levered on the player's debt steps (`--only tickLoan,tickFacility,tickWorkouts,tickLoc`): 3 months on 550991
+  and 12007, tickLoan 30 times, identical shadowed and driven.
+  FINDING (not this step's): with the player's deeds, the street's rolls differ. In the shadow, tickStreetRolls
+  (`heldTenants[].hdNote` only in TypeScript; then `heldBooks[].ask` a month behind) and tickLeasing (the tenants'
+  `staff` and `fin`) differ from month 1 on 550991; driven, syncStreetRolls alone moves the tenants' `fin` though
+  it matches in the shadow (a crossing loss: identity or a module table). Every other ported step matches with
+  the player's book. Without it, as CI has always run, all match.
 - **The desks' quotes to the player** (reader `playerQuoteAll`; `engine-rs/src/month/playerquote.rs`): debt.ts
   `quote` for a borrower with a name (the file's advance `relAdvance`, the record's price, standing, a desk full of
   the player's paper or of one class `concentrationRoom`, the hold size `holdMaxOf` with cityscale.ts

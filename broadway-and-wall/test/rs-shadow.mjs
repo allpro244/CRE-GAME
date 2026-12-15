@@ -11,9 +11,10 @@
 // it arises, not as a drift some steps later.
 //
 //   node tools/engine-rs.mjs --typed-state <dir>
-//   node test/rs-shadow.mjs --typed <dir> [--months 3] [--seeds 550991,12007] [--skip a,b] [--max 3] [--idle]
+//   node test/rs-shadow.mjs --typed <dir> [--months 3] [--seeds 550991,12007] [--skip a,b] [--only a,b] [--max 3] [--levered]
 //
-// The player opens with a few levered deeds (test/rs-player.mjs) so the holdings loop's steps run; --idle: none.
+// --levered: the player opens with a few levered deeds (test/rs-player.mjs), so the holdings loop's steps run
+// (tickLoan, once a deed); a new game's player owns none.
 //
 // --max n: stop after n differing steps (default 3); each is listed with its first differences.
 import { assertFreshBundle } from "./fresh.mjs";
@@ -30,6 +31,8 @@ const rs = createRequire(import.meta.url)(`${TYPED}/engine_rs.js`);
 const MONTHS = Number(arg("--months", 3));
 const SEEDS = arg("--seeds", "550991,12007").split(",").map(Number);
 const SKIP = new Set(arg("--skip", "").split(",").filter(Boolean));
+/** --only a,b: shadow these steps alone */
+const ONLY = arg("--only") ? new Set(arg("--only").split(",")) : null;
 const MAX = Number(arg("--max", 3));
 
 function b64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); }
@@ -84,7 +87,7 @@ const RET_HARNESS = new Set(["tickStreetRolls"]);
 const seen = {}, bad = {}, spent = { ts: 0, rs: 0, copy: 0 };
 let fails = 0, month = 0, seed = 0;
 E.monthStepHook.on = (name, s, run, args) => {
-  if (SKIP.has(name) || fails >= MAX) return run();
+  if (SKIP.has(name) || (ONLY && !ONLY.has(name)) || fails >= MAX) return run();
   if (GAPS[name]?.(s)) { gapped[name] = (gapped[name] ?? 0) + 1; return run(); }
   let t = performance.now();
   const text = JSON.stringify(s, replacer);
@@ -121,8 +124,8 @@ E.monthStepHook.on = (name, s, run, args) => {
 for (seed of SEEDS) {
   E.monthStepHook.on && load();
   let g = E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls);
-  // the player with loans (test/rs-player.mjs), so the holdings loop's steps meet a book; --idle: none
-  if (!process.argv.includes("--idle")) g = leverPlayer(E, g, parcels);
+  // --levered: the player with loans (test/rs-player.mjs), so the holdings loop's steps meet a book
+  if (process.argv.includes("--levered")) g = leverPlayer(E, g, parcels);
   for (let m = 1; m <= MONTHS && fails < MAX; m++) {
     month = g.month + 1;
     g = E.advanceMonth(g, parcels, bbls, adjacency);

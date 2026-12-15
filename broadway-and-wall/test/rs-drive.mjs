@@ -10,7 +10,9 @@
 // keyed on an object), which the switch-on has to cut.
 //
 //   node tools/engine-rs.mjs --typed-state <dir>
-//   node test/rs-drive.mjs --typed <dir> [--months 3] [--seeds 550991] [--skip a,b]
+//   node test/rs-drive.mjs --typed <dir> [--months 3] [--seeds 550991] [--skip a,b] [--only a,b] [--levered]
+//
+// --levered: the player opens with a few levered deeds (test/rs-player.mjs), so the holdings loop's steps run.
 import { assertFreshBundle } from "./fresh.mjs";
 import { createRequire } from "node:module";
 import { leverPlayer } from "./rs-player.mjs";
@@ -130,10 +132,10 @@ const drive = (name, s, run, args) => {
 
 let bad = 0;
 for (const seed of SEEDS) {
-  // the player with loans (test/rs-player.mjs), so the holdings loop's steps meet a book; --idle: none
+  // --levered: the player with loans (test/rs-player.mjs), so the holdings loop's steps meet a book
   const start = () => {
     const g0 = E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls);
-    return process.argv.includes("--idle") ? g0 : leverPlayer(E, g0, parcels);
+    return process.argv.includes("--levered") ? leverPlayer(E, g0, parcels) : g0;
   };
   // the game in TypeScript alone, month by month
   E.monthStepHook.on = null;

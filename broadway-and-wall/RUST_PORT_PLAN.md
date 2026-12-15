@@ -3368,7 +3368,17 @@ context's unrecorded read is scoreCard's.
 the street's record of a deed, buildings delivered at each spec and age, the stock vintages and the tier context,
 ground leases (with rent and without), and the year's appraisals.
 
-**Left (mine):** landRead (the whole read: both bids, the scheme, the option).
+**landRead, whole (its own PR).** `land::Opt` now carries the whole LandOption (V − K, V, K, the trigger V*, β, σ,
+δ, the use), and `land::land_read_whole` the whole LandRead. The scheme is `residual_scheme`'s (every use's bid
+and working, the as-built records), with its upkeep. The hot path keeps its shape: `residual_core` stores the
+option's other fields, which it already computed, and nothing else.
+
+**How landRead was checked.** It was replayed with every winner reached (builder, holder, sales, texture), ripe and
+waiting options, and lots with no scheme. rs-shadow (3 months × 550991 and 12007), rs-step (refreshLandQueue,
+tickLandComps, refreshDevelopmentFeasibility) and rs-runner all pass.
+
+**Runner timing for landRead** (12 months, 550991, interleaved): base 71.0 s and 67.0 s, with it 73.7 s and
+67.7 s. The means are 69.0 s and 70.7 s, within the run-to-run spread (the base alone moved 4 s).
 
 **Finding:** engine-rs has two collateral_as_is, in networth.rs and monthclose.rs (owners: month close and
 loans). The replay used networth.rs's.

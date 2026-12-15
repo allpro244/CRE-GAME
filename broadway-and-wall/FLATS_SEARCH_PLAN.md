@@ -960,6 +960,86 @@ the renewal becomes the landlord's posted choice.
 +20%): 100/80, 70, 75, 90, 75, 29%. Graded, with no wall.
 `tools/flats-ask.mjs` confirms that no flats letter reached the player.
 
+### Step 6: concessions as posted terms (2026-12-15)
+
+A landlord posts its terms; a household takes them or walks. No letter,
+counter or card exists for a flat (`tools/flats-ask.mjs` fails if one
+reaches the player; none did in any run).
+
+**What was built.**
+- **Free weeks on a new lease, 0-12.** A lease carries its face rent
+  (`rent`) and the months of it still free (`free`, a new register
+  column). The household's first bills are let off until those months are
+  used up. A household weighs the rent it will pay over the year,
+  face x (1 - weeks/52) (`Block.let`). The landlord screens it on the face
+  (`faceOf`), because that is what the lease says.
+- **The renewal offer.** It is now priced off the face, never the
+  first-year rent. A landlord can offer either:
+  - the face less the cost of a turn (as before: a month to make ready
+    plus its own months waiting, `fm`); or
+  - the face itself (`Holding.flatsRenew: "ask"`).
+- **Who decides.** The player sets both on the flats card (Posted terms:
+  None / 2 / 4 / 6 / 8 / 12 weeks, or Office; renew under the ask or at
+  it). Its ask is then the face, and households see face x (1 - weeks/52).
+  A street landlord, and the player's own office when the flats are priced
+  by the office, uses one rule (`freeWeeksFor`):
+  - its ask still comes from its months dark (step 5);
+  - where that ask is under the face rents already in the building, it
+    keeps the face at the leases in place and gives the gap as free weeks.
+  This is the face-rent defence landlords use in a soft market, because
+  the appraisal, the comps and every renewal read the face (RealPage and
+  Yardi concession surveys) [S~]. No vacancy line says "concede".
+- **Books.** The rent let off is never billed. A block of the player's
+  records it on its roll (`fr`, the month `frM`), and the operating
+  statement takes it out of the flats' income (`freeRent` shows it).
+  Mirrored in `operating_noi` (holding.rs), so the lender, the mark and
+  the DSCR test read the same NOI. The conserve bot now posts four free
+  weeks on any flats it owns, so the identity checks this path every run.
+- **Lease term (12-15 months): not built.** The model has no season: who
+  looks does not depend on the month of the year. A term that moves lease
+  ends out of winter would change nothing, and an inert control is a fake.
+  It becomes real when the register has a moving season.
+
+**Measured.**
+- Ask sweep with posted weeks (seed 1, 36 months; asks +0%, +10% x four,
+  +20% x three; weeks 0, 0/4/8/12, 0/8/12):
+  - +10% with none: 60-100% let;
+  - +10% with 4-12 weeks: 75-100% let, holding the face;
+  - +20% with none: emptied (14-57% let by month 36);
+  - +20% with 8 or 12 weeks: 80-100% let, at a face of 1.02-1.24x the
+    market.
+  A concession buys the letting and keeps the face, as in life; a bare
+  overask loses the building.
+- Street landlords' posted weeks (seed 1, 48 months, `scratchpad/fwdist.mjs`):
+  9-27% of blocks post them while rents fall (index 0.93 → 0.79), 2-3
+  weeks on average; none once rents rise. The 12-week bound never bound,
+  so it is a definition, not a rail.
+- Town (seed 1, 8 years, no player): vacancy 5.5-8.4%; turnover 35-56%.
+  Rent by income quintile runs $3,068 to $4,764 a month, and building
+  score 47.8 to 57.4, so households still sort by income.
+- Rust: households replays 28/28 (the 14-month replay across every step was
+  stopped before it reported: run it before merging); conserve 720 months
+  reconciled, exit 0; mechanism
+  counts unchanged (coins 10, draws 139, unsourced 196, ledger 4).
+
+**The churn swing, traced** (`scratchpad/churn.mjs`, per household, seed
+1, 6 years). At each notice decision the share giving notice holds steady:
+- households that stayed last time: 25-30%;
+- households that moved last time: 35-46%;
+- first decisions: 26-34%.
+
+Recent movers are the likeliest to move again, the real direction
+(duration dependence). The renewal-offer loop guessed in step 5 is
+therefore not it. Two things alternate:
+- "moved%" is lease ends that ended in a move. A household that finds
+  its next island flat during its notice moves early and is never counted
+  as a lease end, so the column reads search success as much as moves;
+- the lettings and the rent index (0.93, 1.05, 0.94, 1.08 by year) carry
+  step 5's ~3-year landlord cycle, which annual averages show as an
+  alternation.
+
+The open fault is the landlords' cycle, not the renters' choice.
+
 ## The final order (plan of record, 2026-12-14)
 
 Every point the owner and this file agreed on, by PR. Each engine PR also

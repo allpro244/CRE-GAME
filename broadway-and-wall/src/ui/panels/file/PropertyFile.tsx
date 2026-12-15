@@ -866,7 +866,7 @@ function VacantCard({ f, v, back, onBench }: { f: FileRead; v: FileRead["vac"][n
   );
 }
 
-function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameState; back: ReactNode; onBench: OpenBench }) {
+export function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameState; back: ReactNode; onBench: OpenBench }) {
   const fl = f.flats!;
   const perMo = fl.roll * fl.unitSf / 12, markMo = fl.mark * fl.unitSf / 12;
   const vs = fl.mark > 0 ? fl.roll / fl.mark - 1 : 0;

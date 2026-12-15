@@ -1189,6 +1189,9 @@ type Block = { idx: number; target: number; let: number; unitSf: number;
   street?: boolean; capU?: number; w?: number; limU?: number; rel?: number;
   /** its landlord's own estimate of the months a flat it lets out would stand empty at its ask (streetRolls.ts `priceFlats`) */
   fm?: number;
+  /** what one of its flats is worth against the island's typical flat: its market rent a flat (`let` over `rel`) over the island's
+   *  (the flats' geometric mean, by households) — the flat of like quality a household weighs it against (`wantsIsland`) */
+  q?: number;
   /** a block of the player's, let by its households as a street block is (2026-12-11); `cut`: the households it may still hold
    *  when its owner emptied flats elsewhere (a buyout) or it holds more than its flats; `ins`: the flats it let this month */
   mine?: boolean; cut?: number; ins?: number;
@@ -1337,6 +1340,14 @@ function readBlocks(s: GameState, parcels: ParcelTable, r: HouseholdRegister, by
     const b: Block = { idx: idxOf(x.bbl), target, let: (psf * x.unitSf) / 12, unitSf: x.unitSf, street: x.street, capU: x.capU, w: x.w, limU: x.limU, rel: x.rel, fm: x.fm, fw: x.fw };
     list.push(b); byIdx.set(b.idx, b);
   }
+  // EACH FLAT AGAINST THE ISLAND'S TYPICAL FLAT (2026-12-14): its market rent
+  // a flat over the geometric mean of every block's, weighed by households
+  // (`q`). A household weighs a flat against a home of like quality across the
+  // water (`wantsIsland`); the rent survey that gives the mainland's going
+  // rent is for one standard home.
+  let qW = 0, qS = 0;
+  for (const b of list) { const mu = b.let / (b.rel ?? 1); if (mu > 0 && b.target > 0) { qW += b.target; qS += b.target * Math.log(mu); } }
+  if (qW > 0) { const ref = qS / qW; for (const b of list) { const mu = b.let / (b.rel ?? 1); if (mu > 0) b.q = Math.exp(Math.log(mu) - ref); } }
   return { list, byIdx, psfAvg };
 }
 
@@ -1687,7 +1698,7 @@ function ensureTaste(R: Rand, a: HouseholdArrays, i: number) {
   if (Number.isNaN(a.taste[i])) a.taste[i] = LOC_SIGMA * R.n();
 }
 /** The month's island rents and economy, for the matching a move does (set for the length of a tick). */
-let CTX: { e: Econ; letAvg: number } | null = null;
+let CTX: { e: Econ; letAvg: number; q?: Map<number, number> } | null = null;
 /**
  * How far over the mainland's rent (log) this household would pay to live on
  * the island: its taste, the island's amenity centre and its commute saving
@@ -1706,14 +1717,31 @@ function islandPull(r: HouseholdRegister, a: HouseholdArrays, i: number, e: Econ
  * (-MOVE_LOG). Without it, a tenant left over a rent a point too dear and the
  * island's renters turned over 73% a year.
  */
-function wantsIsland(r: HouseholdRegister, a: HouseholdArrays, i: number, e: Econ, rentIsl: number, move = 0): boolean {
+/*
+ * ...AGAINST A HOME OF LIKE QUALITY (2026-12-14). `rentIsl` is the rent of a
+ * flat of quality `q` (Block.q: its market rent against the island's typical
+ * flat's), and the household weighs it against the rent of a home like it
+ * across the water — `q` times the mainland's going rent for the standard
+ * home — not against the standard home whatever the flat. Weighed against the
+ * standard home, a larger or better-placed flat was dearer than the mainland
+ * by exactly its premium to every household, however rich: the guest cards at
+ * the island's best blocks read under their market, their landlords cut to
+ * them every month, and the flats' prime band's rent swing fell from 1.0 to
+ * 0.22-0.35 of its premium in twenty years (seeds 7919, 12007; tools/mdga/
+ * flat-bands.mjs) — buyers read it as the prime flats' rents growing 2-5% a
+ * year slower than the class's and priced every prime block for it. What a
+ * household can pay still binds in dollars: the landlord's screen is on the
+ * rent itself, so the dearest flats go to the households that can carry them
+ * (sorting by income, Rosen 1974 hedonic pricing). [D: no constant.]
+ */
+function wantsIsland(r: HouseholdRegister, a: HouseholdArrays, i: number, e: Econ, rentIsl: number, move = 0, q = 1): boolean {
   if (r.locMu === undefined) return true;   // before the opening's books, nobody has chosen yet
   // the landlord's screen is for a household moving in: a sitting tenant is
   // not screened again at renewal (a quarter of US renters pay over half
   // their income in rent, Harvard JCHS) — it stays while it can pay
   const inc = verifiedPay(a, i);
   if (move <= 0 && (!(inc > 0) || (12 * rentIsl) / inc > SCREEN)) return false;
-  return Math.log(rentIsl / Math.max(1, r.mainRent)) <= islandPull(r, a, i, e) + move;
+  return Math.log(rentIsl / (Math.max(1, r.mainRent) * q)) <= islandPull(r, a, i, e) + move;
 }
 
 /**
@@ -1723,11 +1751,11 @@ function wantsIsland(r: HouseholdRegister, a: HouseholdArrays, i: number, e: Eco
  * rent), and no more than the landlord's income screen lets it sign for.
  * Undefined before the opening's books, when nobody has chosen yet.
  */
-function budgetOf(r: HouseholdRegister, a: HouseholdArrays, i: number, e: Econ, move = MOVE_LOG): number | undefined {
+function budgetOf(r: HouseholdRegister, a: HouseholdArrays, i: number, e: Econ, move = MOVE_LOG, q = 1): number | undefined {
   if (r.locMu === undefined) return undefined;
   const inc = verifiedPay(a, i);
   if (!(inc > 0)) return 0;
-  return Math.min(Math.max(1, r.mainRent) * Math.exp(islandPull(r, a, i, e) - move), (SCREEN * inc) / 12);
+  return Math.min(Math.max(1, r.mainRent) * q * Math.exp(islandPull(r, a, i, e) - move), (SCREEN * inc) / 12);
 }
 // ---------------------------------------------------------------- what a flat is worth to a household (FLATS_SEARCH_PLAN.md step 2)
 /**
@@ -2128,11 +2156,16 @@ function buyCheck(a: HouseholdArrays, i: number, H: HomeMkt, rentMo: number): nu
  * paying. Before the island's tastes are sorted (`locMu`) the margin stands
  * in: the mainland's rent.
  */
+/** The quality of an island renter's flat (Block.q), 1 for a household across the water or outside a month's tick. */
+function qOf(a: HouseholdArrays, i: number): number {
+  return a.ten[i] === TEN_RENT ? CTX?.q?.get(a.blk[i]) ?? 1 : 1;
+}
 function buyRent(r: HouseholdRegister, a: HouseholdArrays, i: number, rentMo: number): number {
   if (a.ten[i] !== TEN_RENT || !(r.mainRent > 0)) return rentMo;
   const main = Math.min(rentMo, mainRentFor(r, a, i));
   if (r.locMu === undefined || Number.isNaN(a.taste[i]) || !CTX) return main;
-  return Math.min(main, rentMo * Math.exp(-islandPull(r, a, i, CTX.e)));
+  // (its flat against the standard home the starter is: a flat of quality q at the rent of q standard ones)
+  return Math.min(main, (rentMo / qOf(a, i)) * Math.exp(-islandPull(r, a, i, CTX.e)));
 }
 /** Everything a lender asks of a first-time buyer but the cash: work or a pension, a record it takes, no rent owed, under 75, the starter's payment inside the front-end ratio. */
 function lenderTakes(a: HouseholdArrays, i: number, H: HomeMkt): boolean {
@@ -2412,7 +2445,7 @@ function moveIn(R: Rand, r: HouseholdRegister, b: Block, e: Econ, m: number, poo
     const c = want[Math.floor(R.u() * want.length)];
     const A = r.a!;
     if ((c < gone.length && gone[c]) || A.ten[c] !== TEN_MAINLAND || A.wt[c] < w) continue;
-    if (wantsIsland(r, A, c, e, b.let, -MOVE_LOG)) { j = c; break; }
+    if (wantsIsland(r, A, c, e, b.let, -MOVE_LOG, b.q)) { j = c; break; }
   }
   // else the first of SCREEN_TRIES applicants from across the water who can carry it, else the strongest of them
   let bestC = -1, bestInc = -1;
@@ -2452,7 +2485,7 @@ function letTo(R: Rand, r: HouseholdRegister, b: Block, e: Econ, m: number, want
   for (let k = 0; k < 16 && want.length; k++) {
     const c = want[Math.floor(R.u() * want.length)];
     if ((c < gone.length && gone[c]) || !(A.ten[c] === TEN_MAINLAND || readyToRent(r, A, c))) continue;
-    if (!wantsIsland(r, A, c, e, b.let, -MOVE_LOG)) continue;
+    if (!wantsIsland(r, A, c, e, b.let, -MOVE_LOG, b.q)) continue;
     // A RECORD WORN DOWN TO A FRACTION OF A HOUSEHOLD STILL MOVES A WHOLE ONE
     // (2026-11-13). A record across the water stands for many households and
     // loses weight each time one of them moves, buys or leaves; one worn under
@@ -4121,7 +4154,9 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
   let letSum = 0, letN = 0;
   for (const b of B.list) { letSum += b.target * b.let; letN += b.target; }
   const letAvg = letN > 0 ? letSum / letN : r.mainRent;
-  CTX = { e, letAvg };
+  const qBy = new Map<number, number>();
+  for (const b of B.list) if (b.q !== undefined) qBy.set(b.idx, b.q);
+  CTX = { e, letAvg, q: qBy };
   tickMainland(r, e, s.month);
   const fmt = (x: number) => Math.round(x).toLocaleString("en-US");
   // the region's renter households across the water: where the island's movers come from and go back to
@@ -4457,7 +4492,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
           const stay = flatValue(hv, b, V0) + Math.log(Math.max(1, b.let) / Math.max(1, offer)) + hv.sig * keptTaste(a, i) + moveLogOf(a, i, offer, e);
           const look = reserveOf(hv, street0, listW0, wTot0, a.wt[i], V0, NOTICE_M + 1)[NOTICE_M];
           goes = look > stay;
-        } else goes = !wantsIsland(r, a, i, e, offer, MOVE_LOG);
+        } else goes = !wantsIsland(r, a, i, e, offer, MOVE_LOG, b.q);
       }
       a.renew[i] = goes ? -1 : offer;
     }
@@ -4502,7 +4537,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
         } else buyHome(r, a, i, H, m);   // no owner like it to join: it buys as itself
         continue;
       }
-      if (!wantsIsland(r, a, i, e, renew, MOVE_LOG)) {
+      if (!wantsIsland(r, a, i, e, renew, MOVE_LOG, b.q)) {
         const up = renew / Math.max(1, a.rent[i]) - 1, sav = commuteSaving(a, i, e), pay = payOf(a, i);
         const priced = !(pay > 0) || (12 * renew) / pay > SCREEN;
         const reason: MoveReason = priced ? "afford" : sav < 0 && up < 0.03 ? "job" : "rent";
@@ -4908,7 +4943,8 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     const A = r.a!;
     const letById = new Map<number, number>();
     for (const b of B.list) letById.set(b.idx, b.let);
-    const letOf = (i: number) => (A.ten[i] === TEN_RENT ? letById.get(A.blk[i]) ?? letAvg : letAvg);
+    // (an island renter's flat at the rent of the standard home like it, `q`: the opening is sorted on like for like, as `wantsIsland` weighs)
+    const letOf = (i: number) => (A.ten[i] === TEN_RENT ? (letById.get(A.blk[i]) ?? letAvg) / qOf(A, i) : letAvg);
     let island = 0;
     for (let i = 0; i < r.n; i++) {
       if (A.ten[i] !== TEN_RENT && A.ten[i] !== TEN_MAINLAND) continue;
@@ -4932,7 +4968,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       let wantW = 0;
       for (let i = 0; i < r.n; i++) {
         const t = A.ten[i];
-        if (t === TEN_RENT ? wantsIsland(r, A, i, e, A.rent[i], MOVE_LOG) : t === TEN_MAINLAND && wantsIsland(r, A, i, e, letAvg, -MOVE_LOG)) {
+        if (t === TEN_RENT ? wantsIsland(r, A, i, e, A.rent[i], MOVE_LOG, qOf(A, i)) : t === TEN_MAINLAND && wantsIsland(r, A, i, e, letAvg, -MOVE_LOG)) {
           wantW += A.wt[i];
           if (t === TEN_MAINLAND) seekW += A.wt[i];
         }

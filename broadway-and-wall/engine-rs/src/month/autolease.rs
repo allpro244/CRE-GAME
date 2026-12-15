@@ -17,7 +17,7 @@ use super::{credit, econ::{lease_up_months_of, month_label}, land, pricing, rent
 
 const AUTO_WHO: &str = "Auto-lease";
 /// leasing.ts DISTRESS_ADD_PCT: the default-interest meter (rate + 2 points)
-const DISTRESS_ADD_PCT: f64 = 2.0;
+pub(super) const DISTRESS_ADD_PCT: f64 = 2.0;
 /// leasing.ts LANDLORD_TI_COST
 const LANDLORD_TI_COST: f64 = 1.0;
 /// leasing.ts TIGHT_AT_NO_PACKAGE / TIGHT_AT_FULL_PACKAGE
@@ -205,7 +205,7 @@ fn auto_over_cap(c: &AutoCaps, l: &LOI, mkt_face: Option<f64>) -> Option<String>
     None
 }
 /// autoCounterRent
-fn auto_counter_rent(l: &LOI, market: f64, ti: f64, free: f64, target: f64) -> f64 {
+pub(super) fn auto_counter_rent(l: &LOI, market: f64, ti: f64, free: f64, target: f64) -> f64 {
     let at = |r: f64| { let mut v = l.clone(); v.rentPsf = JsNum(r); v.tiPsf = JsNum(ti); v.freeM = JsNum(free); loi_mandate_score(&v, market) };
     let r0 = l.rentPsf.0;
     let s0 = at(r0);
@@ -291,7 +291,7 @@ fn auto_sign(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sna
 
 /// tenantCounterOutcome: the tenant's answer to the desk's counter (the letter takes the asked terms, or its
 /// opener back on a walk, or its counter-back)
-fn tenant_counter_outcome(s: &GameState, rec: &ParcelRecord, h: &Holding, l: &mut LOI, rent_psf: f64, ti: f64, free: f64, bump: f64) -> &'static str {
+pub(super) fn tenant_counter_outcome(s: &GameState, rec: &ParcelRecord, h: &Holding, l: &mut LOI, rent_psf: f64, ti: f64, free: f64, bump: f64) -> &'static str {
     if l.openRentPsf.is_none() { l.openRentPsf = Some(l.rentPsf); }
     if l.openTiPsf.is_none() { l.openTiPsf = Some(l.tiPsf); }
     if l.openFreeM.is_none() { l.openFreeM = Some(l.freeM); }
@@ -413,9 +413,13 @@ pub fn answer_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>
 
 /// leasing.ts autoLeaseDesk
 pub fn auto_lease_desk(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) {
-    let auto = |s: &GameState, b: &str| s.holdings.get(b).is_some_and(|h| h.autoLease == Some(true) && h.groundLeased != Some(true));
     // the month's views, as TS keeps them on the state for the whole desk
     let mut dv = DeskViews::new(p);
+    auto_lease_desk_in(s, &mut dv, p, snap);
+}
+/// autoLeaseDesk with the views the caller already holds on this state (tickLeasing's)
+pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p JsMap<ParcelRecord>, snap: &mut TownSnap) {
+    let auto = |s: &GameState, b: &str| s.holdings.get(b).is_some_and(|h| h.autoLease == Some(true) && h.groundLeased != Some(true));
     let mut seen_tour: Vec<f64> = Vec::new();
     let ids: Vec<f64> = s.lois.iter().map(|l| l.id.0).collect();
     for id in ids {
@@ -467,7 +471,7 @@ pub fn auto_lease_desk(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut To
             let prefix: &str = $prefix;
             if let Some(over) = auto_over_cap(&caps, &mine, mkt_face) { auto_pass(s, &mine, &rec, &format!("{prefix}{over}")); }
             else if !clears!(&mine) { let ne = ne_of(s, &mine); auto_pass(s, &mine, &rec, &format!("{prefix}{}", auto_why(ne, &rule))); }
-            else if !auto_sign(s, &mut dv, p, snap, &rec, &mut mine, &rule) { auto_pass(s, &mine, &rec, "cash and line cannot cover the fit-out and commission"); }
+            else if !auto_sign(s, dv, p, snap, &rec, &mut mine, &rule) { auto_pass(s, &mine, &rec, "cash and line cannot cover the fit-out and commission"); }
         }} }
         let countered_stage = mine.stage == Some(LOIStage::Countered);
         if clears!(&mine) || countered_stage { settle!(if countered_stage { "on their final, " } else { "" }); continue; }

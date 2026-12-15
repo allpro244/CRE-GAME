@@ -2130,7 +2130,7 @@ function* tickMonthSteps(
   // after every flow the month booked to their deeds, before it is marked.
   // Deal-by-deal raises circle, close or fail (raise.ts) — before the month
   // settles, so a raise that closed today settles with everything else.
-  tickRaises(s, parcels);
+  viaRs("tickRaises", s, () => tickRaises(s, parcels));
   viaRs("settleSyndications", s, () => settleSyndications(s, parcels));
   // The quarterly investor read (reputation.ts): the record, the street's
   // ranking, and the band the next raise is priced in.

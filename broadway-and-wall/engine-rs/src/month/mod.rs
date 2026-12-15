@@ -36,6 +36,7 @@ pub mod syndicate;
 pub mod reputation;
 pub mod fundraise;
 pub mod insolvency;
+pub mod raise;
 pub mod apprmonth;
 pub mod groundlease;
 pub mod blackswans;
@@ -702,6 +703,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         }
         "tickFundRaise" => fundraise::tick_fund_raise(s),
         "insolvencyMonth" => lots::with_parcels(|p| insolvency::insolvency_month(s, p)),
+        "tickRaises" => lots::with_parcels(|p| raise::tick_raises(s, p)),
         "checkMilestones" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::check_milestones(s, nw) }),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),

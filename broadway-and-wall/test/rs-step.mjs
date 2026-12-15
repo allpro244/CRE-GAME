@@ -549,6 +549,8 @@ const ALL = {
   insolvencyMonth: (s) => E.insolvencyMonth(s, parcels),
   // the player's fund raise on the road: shelved, waiting, closing (fund.ts tickFundRaise, closeFundRaise)
   tickFundRaise: (s) => E.tickFundRaise(s),
+  // deal-by-deal raises circling, and failing short of half their target (raise.ts tickRaises; a close that breaks ground waits on dev.ts startDevelopment)
+  tickRaises: (s) => E.tickRaises(s, parcels),
   // not a step: the street's test for a fund raise (rivals.ts firmEntryPitch) and the network's room (syndicate.ts ffAvailable)
   entryPitchAll: (s) => { const e = E.firmEntryPitch(s); return [e.leverage, e.product, e.thin, e.pitch, e.traded, e.firms, e.slots, e.distress ? 1 : 0, E.ffAvailable(s)]; },
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
@@ -4684,6 +4686,28 @@ const PREP = {
   // a raise on the road: young and due, the street open and shut, a live fund in the way or settled, a record of
   // funds (a big last one), cash for the co-invest and not, every band (and its reach on the street), the network
   // with room and none, the year's pool struck and not
+  // raises open on the firm's lots: on a job already in the ground and a lot sold (dropped), filed and not, mixed and
+  // single-use, every band and its reach, the network and the pools, sources that lost money with the sponsor and made it,
+  // an appeal, commitments already in; deadlines still open and passed (each short of half its target)
+  tickRaises: (x) => {
+    const m = x.month, keys = Object.keys(parcels);
+    PREP.tickFundRaise(x);
+    delete x.fundRaise;
+    x.raises = {};
+    const held = Object.keys(x.holdings ?? {});
+    for (const b of [...held, keys[3]]) {
+      const r = { bbl: b, target: [2e6, 2e7, 1e12][Math.floor(rand() * 3)], openedM: m - 5, deadlineM: m + (rand() < 0.5 ? 3 : -1), committed: {}, legal: 5e4,
+        job: { use: ["office", "retail", "multifamily", "mixed"][Math.floor(rand() * 4)], floors: 6, coverage: 0.6, contract: "gmp", spec: 0.5 } };
+      r.target = 1e12;   // (until startDevelopment is ported: no raise reaches half its target)
+      if (rand() < 0.3) r.committed = { ff: 1e5, local: 2e5 };
+      if (rand() < 0.3) r.appeal = rand() * 1.25;
+      if (rand() < 0.3) r.filed = { office: 1e4 };
+      x.raises[b] = r;
+    }
+    if (rand() < 0.6) x.synClosed = [0, 1, 2].map((i) => ({ bbl: keys[50 + i], address: "x", investor: "x", formedM: m - 60, closedM: m - [10, 50, 200][i], lpIn: 1e6,
+      lpOut: 1e6 * [1.3, rand() < 0.5 ? 0.8 : 1.8, 2][i], lpIrr: 0.1, gpIn: 1e5, gpOut: 1e5, sources: { local: 1e5, family: 1e5 }, ...(rand() < 0.2 ? { misconduct: true } : {}) }));
+    if (rand() < 0.15) delete x.raises;
+  },
   tickFundRaise: (x) => {
     const m = x.month;
     PREP.entryPitchAll(x);

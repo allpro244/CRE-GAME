@@ -1952,6 +1952,14 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     a leased fee among the deeds seized (its transfer is `closeDeedsMonth`'s, proved there).
     TRAP: a NaN reserve on the receiver's listing is a key TypeScript keeps (JSON null); build the listing's
     numbers on the struct, not through `serde_json::json!`, which drops it.
+  - Deal-by-deal raises (step `tickRaises`; `engine-rs/src/month/raise.rs`): raise.ts `tickRaises`, `closeRaise`;
+    investors.ts `circleMonth`, `commitHazard`, `circleNoise`, `relationshipFactor`, `streetPercentile` (on
+    reputation.rs `street_place`). 126 replays match; counters reached raises dropped (a job in the ground, a lot
+    sold), filed and not for each use, commitments from the network and each pool, investors who lost with the
+    sponsor (0.3) and made money (1.5), and raises failing short of half their target.
+    STUBS (named `todo!`): a raise that reaches half its target breaks ground through dev.ts `startDevelopment`
+    (this session ports it next, in startdev.rs), and a custom mixed scheme's mix through proforma.ts
+    `normalizeMix` (dev/city's devplan.rs `normalize_mix`, #1294). The replays keep every raise short of half.
   - All of the above run inside real months under rs-shadow and rs-drive (13 months on seed 550991, and 3 on
     both seeds): identical to TypeScript.
 - **What a sale of yours nets** (reader `saleProceedsAll`; `engine-rs/src/month/sale.rs`). The seller's side

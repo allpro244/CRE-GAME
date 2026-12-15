@@ -31,6 +31,11 @@ pub fn hearing_counsel(s: &GameState, land: f64) -> f64 { max(120_000.0, land * 
 
 /// zoning.ts landmarkHardship: (noi, needed, hardship, counsel).
 fn hardship(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str) -> (f64, f64, bool, f64) {
+    let (noi, _, needed, hard, counsel) = hardship_read(s, lp, rec, bbl);
+    (noi, needed, hard, counsel)
+}
+/// landmarkHardship whole: (noi, assessed, needed, hardship, counsel).
+fn hardship_read(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str) -> (f64, f64, f64, bool, f64) {
     let h = s.holdings.get(bbl);
     let noi = match h {
         Some(h) => super::holding::holding_noi_yr(rec, &s.econ, &super::holding::HoldView::of(h), s.month.0),
@@ -41,7 +46,7 @@ fn hardship(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str) -> (f64, 
         None => super::mark::assessed_value(s, lp, rec, super::holding::initial_condition(rec)),
     } * T::ASSESS_RATIO;
     let needed = assessed * HARDSHIP_RETURN;
-    (noi, needed, noi < needed, round(hearing_counsel(s, lp.value(rec))))
+    (noi, assessed, needed, noi < needed, round(hearing_counsel(s, lp.value(rec))))
 }
 fn is_built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan() }
 fn demand_linear(d: f64) -> f64 { 100.0 * super::rent::demand_idx(d) }
@@ -158,9 +163,9 @@ pub(crate) fn market_appraisal(s: &mut GameState, p: &JsMap<ParcelRecord>, lp_re
     raw * super::mark::market_adj(st, rec)
 }
 
-struct Quote { rec: ParcelRecord, grant: f64, env: f64, target: f64, current: f64 }
-/// quoteCore (the parts the findings read).
-fn quote_core(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, target_far: Option<f64>) -> Option<Quote> {
+pub(crate) struct Quote { pub rec: ParcelRecord, pub cost: f64, pub months: f64, pub grant: f64, pub env: f64, pub target: f64, pub current: f64, pub min: f64, pub max: f64 }
+/// quoteCore.
+pub(crate) fn quote_core(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, target_far: Option<f64>) -> Option<Quote> {
     let mut snap = TownSnap::new(s, p);
     let rec = lots::resolve_rec(p, s, &mut snap, bbl)?;
     if rec.lotArea.0 == 0.0 || rec.lotArea.0.is_nan() { return None; }
@@ -171,7 +176,15 @@ fn quote_core(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, target_far: Opt
     if hi <= current + 0.05 { return None; }
     let t = match target_far { Some(t) if t.is_finite() => t, _ => current * 1.34 };
     let target = max(lo, crate::jsnum::min(hi, t));
-    Some(Quote { grant: crate::jsnum::fixed(target - env, 2), env, target: crate::jsnum::fixed(target, 2), current, rec })
+    // the price: counsel on the land, scaled by the ask and by relief already won
+    let m = super::land::market_of(&s.econ);
+    let land = LandPx::new(&s.econ, m.as_ref()).value(&rec);
+    let scale = ((target / current - 1.0) / 0.34).sqrt();
+    let already = s.variance.as_ref().and_then(|v| v.get(bbl)).map_or(0.0, |v| v.0);
+    let prior = if already > 0.0 { 1.35 + 0.12 * already } else { 1.0 };
+    let cost = round(hearing_counsel(s, land) * scale * prior);
+    let months = round(9.0 + 6.0 * scale + if already > 0.0 { 3.0 } else { 0.0 });
+    Some(Quote { cost, months, grant: crate::jsnum::fixed(target - env, 2), env, target: crate::jsnum::fixed(target, 2), current, min: lo, max: hi, rec })
 }
 fn envelope_realisation(r: &ParcelRecord, e: &Econ) -> f64 {
     match super::land::rec_of(r, e) { Some(x) => crate::land::value::envelope_realisation(&x), None => panic!("planning: envelopeRealisation on a lot the land kernel will not take") }
@@ -185,28 +198,53 @@ fn builder_read(rec: &ParcelRecord, e: &Econ) -> (f64, Option<f64>) {
         Err(()) => panic!("planning: a residual on a lot the land kernel will not take"),
     }
 }
-struct Use { built_far: f64, adds: bool, usable_at: Option<f64> }
-fn use_core(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, q: &Quote) -> Use {
+/// useCore: the residual now and at the envelope asked for, the standing building per foot of lot, at the rents
+/// times `rent_mult` (1: today's, landRead/landReadAsIf), the standing read given or appraised.
+pub(crate) struct Use { pub built_far: f64, pub usable_now: f64, pub usable_at: f64, pub now: f64, pub at: f64, pub standing: f64, pub dirt: bool, pub adds: bool,
+    pub scheme_usable: Option<f64>, pub scheme_use: Option<&'static str> }
+fn residual_at(rec: &ParcelRecord, e: &Econ, f: f64) -> Option<crate::land::ResidualScheme> {
+    let m = super::land::market_of(e).unwrap_or_else(|| panic!("planning: the land market cannot be read here"));
+    match super::land::residual_scheme_at(rec, e, &m, f) { Ok(x) => x, Err(()) => panic!("planning: a residual on a lot the land kernel will not take") }
+}
+fn use_core(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, q: &Quote) -> Use { use_core_at(s, p, bbl, q, 1.0, None) }
+pub(crate) fn use_core_at(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, q: &Quote, rent_mult: f64, standing: Option<f64>) -> Use {
     let rec = &q.rec;
     let mut rec_at = rec.clone();
     rec_at.farMaxComm = JsNum(crate::jsnum::fixed(rec.farMaxComm.0 + q.grant, 2));
     rec_at.farMaxRes = JsNum(crate::jsnum::fixed(rec.farMaxRes.0 + q.grant, 2));
+    let usable = |r: &ParcelRecord| envelope_realisation(r, &s.econ) * max(r.farMaxComm.0, r.farMaxRes.0);
+    let (usable_now, usable_at) = (usable(rec), usable(&rec_at));
     let dirt = rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan();
-    let (now, _) = builder_read(rec, &s.econ);
-    let (at, usable_at) = builder_read(&rec_at, &s.econ);
-    let standing = if dirt { 0.0 } else {
-        let grade = s.holdings.get(bbl).map(|h| h.condition.as_str()).unwrap_or_else(|| super::holding::initial_condition(rec));
-        market_appraisal(s, p, rec, bbl, Some(grade)) / max(1.0, rec.lotArea.0)
+    let (now, at, scheme_usable, scheme_use) = if rent_mult == 1.0 {
+        let (now, _) = builder_read(rec, &s.econ);
+        let x = { let m = super::land::market_of(&s.econ).unwrap_or_else(|| panic!("planning: the land market cannot be read here"));
+            match super::land::residual_scheme(&rec_at, &s.econ, &m) { Ok(x) => x, Err(()) => panic!("planning: a residual on a lot the land kernel will not take") } };
+        (now, x.as_ref().map_or(0.0, |x| x.psf), x.as_ref().map(|x| x.usable), x.as_ref().map(|x| super::land::class_of(x.use_)))
+    } else {
+        let now = residual_at(rec, &s.econ, rent_mult).map_or(0.0, |x| x.psf);
+        let x = residual_at(&rec_at, &s.econ, rent_mult);
+        (now, x.as_ref().map_or(0.0, |x| x.psf), x.as_ref().map(|x| x.usable), x.as_ref().map(|x| super::land::class_of(x.use_)))
     };
-    Use { built_far: if rec.lotArea.0 > 0.0 { rec.bldgArea.0 / rec.lotArea.0 } else { 0.0 }, adds: at > max(now, standing), usable_at }
+    let standing = if dirt { 0.0 } else {
+        let st = match standing { Some(v) => v, None => {
+            let grade = s.holdings.get(bbl).map(|h| h.condition.as_str()).unwrap_or_else(|| super::holding::initial_condition(rec));
+            market_appraisal(s, p, rec, bbl, Some(grade)) / max(1.0, rec.lotArea.0)
+        } };
+        st * rent_mult
+    };
+    Use { built_far: if rec.lotArea.0 > 0.0 { rec.bldgArea.0 / rec.lotArea.0 } else { 0.0 }, usable_now, usable_at, now, at, standing, dirt,
+        adds: at > max(now, standing), scheme_usable, scheme_use }
 }
-struct Findings { grant_to: f64, grant: f64, area_far: f64, area_built: f64, area_zoned: f64, why: &'static str }
-fn findings_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, q: &Quote, u: &Use) -> Findings {
+pub(crate) struct Findings { pub need: bool, pub grant_to: f64, pub grant: f64, pub area_far: f64, pub area_built: f64, pub area_zoned: f64,
+    pub character: bool, pub prior: bool, pub why: &'static str }
+fn findings_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, q: &Quote, u: &Use) -> Findings { findings_in(s, p, bbl, q, u, None) }
+/// findingsOf, the area's densities given (built, zoned) or read from the lots around.
+pub(crate) fn findings_in(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, q: &Quote, u: &Use, area: Option<(f64, f64)>) -> Findings {
     let rec = &q.rec;
     let (current, env) = (q.current, q.env);
-    let grant_to = crate::jsnum::fixed(crate::jsnum::min(q.target, max(env, u.usable_at.unwrap_or(env))), 2);
-    let (mut built, mut zoned) = (0.0, 0.0);
-    for (b, w) in lots::nearby_lots(p, &rec.block) {
+    let grant_to = crate::jsnum::fixed(crate::jsnum::min(q.target, max(env, u.scheme_usable.unwrap_or(env))), 2);
+    let (mut built, mut zoned) = area.unwrap_or((0.0, 0.0));
+    if area.is_none() { for (b, w) in lots::nearby_lots(p, &rec.block) {
         if b == bbl { continue; }
         let Some(r) = lots::resolve_rec_only(p, s, &b) else { continue };
         if !(r.lotArea.0 > 0.0) { continue; }
@@ -215,16 +253,16 @@ fn findings_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, q: &Quote, u: 
             let own = s.variance.as_ref().and_then(|v| v.get(&b)).map_or(0.0, |v| v.0);
             zoned = max(zoned, max(max(r.farMaxComm.0, r.farMaxRes.0), 0.0) * w - own * w);
         }
-    }
+    } }
     let area_far = max(built, zoned);
     let character = grant_to <= area_far;
     let prior = s.variance.as_ref().and_then(|v| v.get(bbl)).map_or(0.0, |v| v.0) > 0.0 && u.built_far < current * envelope_realisation(rec, &s.econ);
     let grant = crate::jsnum::fixed(max(0.0, grant_to - env), 2);
     let why = if !u.adds { "need" } else if prior { "prior" } else if !(grant > 0.0) { "nil" } else if !character { "neighbourhood" } else { "granted" };
-    Findings { grant_to, grant: if why == "granted" { grant } else { 0.0 }, area_far: crate::jsnum::fixed(area_far, 2), area_built: crate::jsnum::fixed(built, 2), area_zoned: crate::jsnum::fixed(zoned, 2), why }
+    Findings { need: u.adds, character, prior, grant_to, grant: if why == "granted" { grant } else { 0.0 }, area_far: crate::jsnum::fixed(area_far, 2), area_built: crate::jsnum::fixed(built, 2), area_zoned: crate::jsnum::fixed(zoned, 2), why }
 }
 /// findingsLine, less its "refused: ".
-fn findings_line(f: &Findings) -> String {
+pub(crate) fn findings_line(f: &Findings) -> String {
     let line = match f.why {
         "granted" => format!("granted +{} FAR (to {}: what the best scheme builds)", fx(f.grant, 1), fx(f.grant_to, 1)),
         "need" => "refused: no hardship — the site earns as much at the envelope it has".into(),
@@ -288,16 +326,7 @@ fn decide_variance(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 pub(crate) struct FilingQuote { pub cost: f64, pub months: f64, pub grant: f64, pub target_far: f64, pub findings: String }
 pub(crate) fn variance_filing_quote(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, target_far: Option<f64>) -> Option<FilingQuote> {
     let q = quote_core(s, p, bbl, target_far)?;
-    // quoteCore's price: counsel on the land, scaled by the ask (the unrounded target) and by relief already won
-    let m = super::land::market_of(&s.econ);
-    let land = LandPx::new(&s.econ, m.as_ref()).value(&q.rec);
-    let t = match target_far { Some(t) if t.is_finite() => t, _ => q.current * 1.34 };
-    let target = max(q.current * 1.10, crate::jsnum::min(q.current * 3.0, t));
-    let scale = ((target / q.current - 1.0) / 0.34).sqrt();
-    let already = s.variance.as_ref().and_then(|v| v.get(bbl)).map_or(0.0, |v| v.0);
-    let prior = if already > 0.0 { 1.35 + 0.12 * already } else { 1.0 };
-    let cost = round(hearing_counsel(s, land) * scale * prior);
-    let months = round(9.0 + 6.0 * scale + if already > 0.0 { 3.0 } else { 0.0 });
+    let (cost, months) = (q.cost, q.months);
     let u = use_core(s, p, bbl, &q);
     let f = findings_of(s, p, bbl, &q, &u);
     let line = findings_line(&f);
@@ -314,6 +343,15 @@ pub(crate) fn landmark_hardship(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &st
     let m = super::land::market_of(&s.econ);
     let lp = LandPx::new(&s.econ, m.as_ref());
     Some(hardship(s, &lp, &rec, bbl))
+}
+/// zoning.ts landmarkHardship whole: (noi, assessed, needed, hardship, counsel).
+pub(crate) fn landmark_hardship_read(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<(f64, f64, f64, bool, f64)> {
+    let mut snap = TownSnap::new(s, p);
+    let rec = lots::resolve_rec(p, s, &mut snap, bbl)?;
+    if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { return None; }
+    let m = super::land::market_of(&s.econ);
+    let lp = LandPx::new(&s.econ, m.as_ref());
+    Some(hardship_read(s, &lp, &rec, bbl))
 }
 /// zoning.ts HEARING_M, for the contest of a designated building (its hearing calendared on the day).
 pub(crate) const LANDMARK_HEARING_M: f64 = HEARING_M;

@@ -43,6 +43,7 @@ pub mod standing;
 pub mod stories;
 pub mod street;
 pub mod views;
+pub mod zoning;
 
 /// What an action answers besides the state.
 #[derive(Default)]
@@ -135,6 +136,7 @@ const RUNS: &[Run] = &[
     settings::run,
     stories::run,
     street::run,
+    zoning::run,
 ];
 
 /// The action `name` on the state `text` with `args`.

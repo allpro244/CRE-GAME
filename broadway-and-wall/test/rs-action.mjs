@@ -56,6 +56,7 @@ const MODULES = [
   "stories",
   "street",
   "views",
+  "zoning",
 ];
 for (const m of MODULES) Object.assign(ACTIONS, (await import(`./rs-action/${m}.mjs`)).default);
 

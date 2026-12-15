@@ -2035,10 +2035,12 @@ function* tickMonthSteps(
   setRivalAdjacency(adjacency);
   // a save from before the 68 industries reopens its books on them (economy.ts)
   migrateEconomy(s);
-  // the month turns (the Rust month's first line; the save fix-ups above change nothing in a game that is current)
-  viaRs("monthOpens", s, () => { s.month++; });
+  // the line drawn as the month opens (the turn of the month does not move it): read here, in TypeScript, so the
+  // month's first step runs inside the Rust stretch rather than crossing on its own
   const drawnAtOpen = s.loc?.drawnTotal ?? 0;
   monthMark(s, "rs");
+  // the month turns (the Rust month's first line; the save fix-ups above change nothing in a game that is current)
+  viaRs("monthOpens", s, () => { s.month++; });
 
   // ONE SETTLEMENT MOMENT. Physical funding can slip or orphan a job this
   // month; those mutations used to land AFTER settleSupplyDeliveries inside

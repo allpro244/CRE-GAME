@@ -3700,6 +3700,31 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
 - **Data layout**: the indexes as integer ids and flat arrays (the 20x the
   kernels measured in `tools/lang-bench/`), now native to the language.
 - No garbage collector: the ~10% of a month it takes today goes.
+- **The held month's speed (the switch-on cannot ship slower than TypeScript; sales session, 2026-12-15).**
+  Measured on the rs-drive `--held` path (3 months, wasm typed build, a timer on every Rust call, JSON and GC). On
+  main the Rust-driven month ran 2.4–2.6x TypeScript's time (seed 550991: TS 4.1–4.3 s, driven 10.0–10.9 s; 12007:
+  3.5–4.0 s vs 9.1–9.2 s). Ranked:
+  1. Crossings, about 68% of the excess: 14 a month, about 200 ms per round trip of the 4.7–5 MB state (JS stringify
+     with rsReplacer 97 ms, 64 ms without the replacer; Rust parse ~30; Rust serialize ~25; JS parse 14; patchInto 35).
+  2. Rust's compute slower than TypeScript's on some steps, +1.5–2.0 s per 3 months: reviewTape 1.9–2.3x,
+     refreshDevelopmentFeasibility 4x, tickOffTape 2.7–3.2x, tickBrokerSurvey 3.4–4.5x, syncStreetRolls,
+     annualAppraisals and tickLandSurvey 3–7x; tickStreetLoans, tickStreetRolls, tickHouseholdRegister and the econ
+     steps are faster. The same step twice on one held state: tickBrokerSurvey 109 → 52 ms, reviewTape 104 → 66 ms
+     (views rebuilt per step, where TypeScript keeps module memos across steps).
+  3. Not the cause: GC (0.33 s driven vs 0.29 s TS); the build profile (opt 3, fat LTO, one codegen unit: −6% on
+     the Rust steps, and a 9.5 min build).
+  - **PR 1, the avoidable crossings** (rsDrive.ts, sim.ts): the month's opening mark moves before monthOpens (the
+    line drawn at the open is read first; the turn of the month does not move it); holdingsMonth and debtClaims run
+    on the held state with their arguments (`HELD_ARGS`: module memory and a local, never the state); tickSplits gives
+    the state back only in a month that recorded a lot. 42 → 12 crossings per 3 months; driven 8.0–8.3 s and 6.4–7.0
+    s (1.7–1.9x TS). rs-drive (with --split, and --levered on the loans' steps), rs-shadow, rs-runner and rs-gaps as
+    before.
+  - Next: a cheaper crossing (stringify without the replacer function; a patch of what moved), then step views kept
+    across held steps.
+- **Not engine calls; they stay where they are** (the interface's calls that are not ported as actions):
+  lotsplitGeom.ts applySplitFeatures (map drawing: the GeoJSON parcel features cut for the map, no game state in or
+  out; it stays with the interface and the map, which move to the game engine); sim.ts stopRule (a closure over
+  attentionItems: phase 5's switch layer); sim.ts restoreCuts (load-time parcel-table work: creation).
 
 #### The interface switch (listings, approved by the chief 2026-12-15)
 

@@ -2548,6 +2548,19 @@ reproduce with `--roundtrip` (JSON only, no Rust):
   opening, recorded in month 2; CI's month replays run with it (2026-12-15).
 - Also seen, harmless so far: -0 (loanTape cmp.junior.marginSum) and undefined-valued keys come back as 0 and absent.
 
+### Traps found 2026-12-15 (later)
+
+- TRAP: NaN and null are one value on the Rust side (2026-12-15, found by the loan-month session). The game's books add
+  with `(e[key] ?? 0) + amt`: a NaN already in memory stays NaN, while a null (what a save writes for NaN) counts as
+  0. JSON turns the NaN into null and JsNum reads null back as NaN, so Rust cannot tell them apart. fund.rs `add`
+  follows the saved game (NaN counts as 0). The two differ only when a NaN reaches the books, and that is a money
+  bug of its own that conserve fails on. Seen only on fuzzed replays, never in a played month. Phase 4 keeps the
+  state in Rust and does not cross JSON, so it must decide this once: the load turns null into 0 where TS reads `?? 0`.
+- TRAP: a held copy that was an alias. streetRolls.ts syncStreetRolls kept `e.heldTenants` and `e.heldBooks` as
+  the holdings' own tenant arrays and asking books, so the month's later edits (hdNote, staff, fin) showed through,
+  until a save and load cut the link. Rust copies; TypeScript copies too from its own PR (a rule fix, with conserve). Without the copy, rs-shadow and
+  rs-drive with the levered player differed from month 1. With it they are identical, and `pnpm conserve` passes.
+
 ### What the month still runs in TypeScript, and who ports it (2026-12-15)
 
 Of the month's 155 calls in sim.ts, 46 run through `viaRs` (proved in the month by rs-shadow and rs-drive). The
@@ -2569,6 +2582,30 @@ When a step is ported, wrap its call in sim.ts with `viaRs` and run rs-shadow an
 When every call goes through Rust, the month can cross once (phase 2), and that is where the speed comes from:
 today a Rust-driven month is slower (19.5 s of Rust steps against 2.8 s of TypeScript steps over 6 months), all of
 it the state's JSON crossing at every step.
+
+### The month's TypeScript gaps: phase 4's own measure (2026-12-15)
+
+`test/rs-gaps.mjs` (TypeScript only, no Rust build) plays months and, at every `viaRs` step, compares the state the
+step is handed with the state the previous step left. Where they differ, unported code ran in between: a GAP. The
+month is one Rust call when there are none. It also reports stretches that took time but changed nothing (unported
+code idle that month). A gap is a lower bound: code that changed nothing, or only module memory, does not show.
+
+On main at c0e1a62 (6 months, seeds 550991 and 12007, the idle opening player): **8 gaps**, about half the month's
+TypeScript time, and no idle stretches over 5 ms. By owner:
+- the month's opening (`freshMonthViews`, `restoreCuts`, `migrateEconomy`, `s.month++`): chief of staff, in the
+  phase-4 runner;
+- `tickStreetRolls → tickEcon`: noteStreetSubjectRents (listings);
+- `tickFirm → tickFirmHeldLoans`, 1.3 s, the largest: the firms' turn (tickRivals, tickRivalAssembly,
+  tickRivalTakeovers, tickCorporate, tickOffTape) plus tickPrivateBorrow, tickNotes and maybeSellYourLoan (firms,
+  corporate, sales, loans);
+- `tickCityGov → tickDevelopments`: tickCityGrowth (dev/city);
+- `tickBrokerCalls → tickTakePrivateApproach`: tickListingAbsorption, the surveys, tickPortfolios (sales, listings);
+- `stampPnlMonth → quietDeskAndCentury`: checkMilestones, stampYearMark (month close, #1288);
+- `quietDeskAndCentury → reconcileContracts`: refreshListings (listings);
+- `tickTaxAppeals → settleLeasingPayables`: tickLoc (loans, #1262).
+With the levered player (`--levered`, test/rs-player.mjs from the loan-month branch) there are 13: the five more are
+the holdings loop around tickLoan (loan month's holdingsMonth), tickAuction (being removed), tickPrivateBorrow /
+tickNotes / maybeSellYourLoan (loans), and playerSpace (wrapped in #1292).
 
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
@@ -2677,6 +2714,12 @@ not the old ones:
   rides along with a port. A port that needs a rule fixed fixes it in
   TypeScript first, in its own PR, with its own checks.
 - Every PR is small, starts from the latest main, and lands by PR.
+- **How the port sessions work together (2026-12-15).** Before porting a function, search every port branch,
+  not only main (`git grep "fn <name>"` over `refs/remotes/origin/claude/*`), and call what exists. Waiting on
+  someone else's piece, write against a named `todo!("<fn> — <owner>")` stub. Merge main into a PR only when it is
+  dirty (CI already tests the PR merged with main). Port PRs leave `playable/` alone: it conflicted on nearly every
+  merge, and CI's freshness check cannot see it (a fresh checkout gives every file the same mtime). The
+  coordinating session's PRs refresh it as they land. Whoever breaks main fixes it at once, in a one-line PR.
 - The engine's standing rules (CLAUDE.md: no fake numbers, the ledger, the
   conserve gate) are unchanged; a port moves code, not economics.
 - **Keep CI's Rust job inside its time limit (owner, 2026-12-12).** Compiling

@@ -1370,7 +1370,7 @@ export function voluntaryAtReserve(li: Pick<Listing, "ask" | "reserve" | "reason
 // ---------------------------------------------------------------- the tape
 
 export const TAPE_MONTHS = 36;
-const TAPE_MAX = 600;
+export const TAPE_MAX = 600;
 /** The reference building a class's cap is quoted for: mid location, standard condition, market spec. */
 export const CAP_REF_X: [number, number, number] = [0.5, 0.6, 0.5];
 
@@ -1623,10 +1623,10 @@ export const HUBER_K = 1.345;
  *  [M] = 2Φ(k) - 1 - 2kφ(k) + 2k²(1 - Φ(k)) at k = 1.345 ≈ 0.710. */
 export const HUBER_PSI2 = 0.7102;
 /** Closed years' means kept for the volatility record. */
-const YRS_KEPT = 40;
+export const YRS_KEPT = 40;
 /** The standard lot a land read is quoted for: 25 x 100 ft, the Manhattan standard lot.
  *  [S~] the 25 x 100 ft city lot laid out under the Commissioners' Plan of 1811. */
-const LAND_REF_LOT = 2500;
+export const LAND_REF_LOT = 2500;
 
 const dot = (a: number[], b: number[]) => a.reduce((t, v, i) => t + v * b[i], 0);
 

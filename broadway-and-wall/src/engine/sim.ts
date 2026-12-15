@@ -11,7 +11,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Econ, Exit, GameState, Listing } from "./types";
 import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe, coShareOn, mleg } from "./types";
 import { initEcon, initStreams, newsChance, tickEcon, stockFromParcels, RENT_BASE, restampOpeningHistory } from "./market";
-import { leaveDeedCond, GRADE_KEYS, specOfGrades, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue, disclosureFor, landPsfNow, seedLandPrices, landMarketCopy } from "./value";
+import { leaveDeedCond, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue, disclosureFor, landPsfNow, seedLandPrices, landMarketCopy } from "./value";
 import { engineSwitch } from "./engineSwitch";
 import { recordComp, tickLandComps } from "./comps";
 import { tickPlanning } from "./zoning";
@@ -36,7 +36,7 @@ import { tickHolders, holderOf, registerMix, HOLDER_IDS_V } from "./owners";
 import { migrateHolderIds } from "./holderIds";
 import { holderFloor, defaultFloor, lenderReserve, holderView, revealHolding } from "./holderFloor";
 import { reoAsk, initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
-import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickAutoReplace, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline, syncFiledPlans } from "./dev";
+import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickAutoReplace, finishRenovation, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline, syncFiledPlans } from "./dev";
 import { devTeamCostMonthly, playerDevManagers } from "./devTeam";
 import { rebalanceSales } from "./holderAlloc";
 import { tickHolderLives, eventReviews } from "./holderEvents";
@@ -1560,7 +1560,7 @@ function* tickMonthSteps(
   // ...and its leasing edge from its own lettings against everyone's (letRecord.ts, step 9.07).
   viaRs("tickLetEdges", s, () => tickLetEdges(s));
   viaRs("tickFund", s, () => tickFund(s));
-  windDownFund(s, parcels);
+  viaRs("windDownFund", s, () => windDownFund(s, parcels));
   // A raise on the road closes once its time is up and the last vehicle is wound up (fund.ts).
   tickFundRaise(s);
   viaRs("tickTrustNote", s, () => tickTrustNote(s));
@@ -1587,7 +1587,7 @@ function* tickMonthSteps(
   // The mortgage record reconciles against the street the moment the street
   // has finished moving, so the statement the note desk sells out of below is
   // never a month stale.
-  tickLedger(s, parcels);
+  viaRs("tickLedger", s, () => tickLedger(s, parcels));
   // The county's calendar: notices of sale on the street, the July docket,
   // and the August hammer. It reads the street the banks have just had, and
   // it must settle BEFORE the note desk services anything it just resolved.
@@ -1595,7 +1595,7 @@ function* tickMonthSteps(
   // Private credit asks spawn from the same stress the banks just revealed;
   // funding writes Notes that tickNotes will service. Phase B borrow quotes
   // read the same month — banks that just refused a takeout.
-  tickPrivateCredit(s, parcels);
+  viaRs("tickPrivateCredit", s, () => tickPrivateCredit(s, parcels));
   tickPrivateBorrow(s, parcels);
   // The paper desk reads the month the banks and the street have just had:
   // whose capital ratio broke, who stopped leasing, whose building sold out
@@ -1639,7 +1639,7 @@ function* tickMonthSteps(
     }
   }
   viaRs("tickPrograms", s, () => tickPrograms(s, parcels));
-  tickAutoReplace(s, parcels);
+  viaRs("tickAutoReplace", s, () => tickAutoReplace(s, parcels));
   viaRs("tickLeasing", s, () => tickLeasing(s, parcels));
   viaRs("tickGroundLeases", s, () => tickGroundLeases(s, parcels));
   viaRs("tickLeaseholds", s, () => tickLeaseholds(s, parcels));
@@ -1653,8 +1653,8 @@ function* tickMonthSteps(
   tickBrokerSurvey(s, parcels);     // every class, each quarter: the brokers' indications
   tickLandSurvey(s, parcels);       // ...and so does dirt
   tickPortfolios(s, parcels);        // and the package market, where books trade whole
-  tickTakePrivateApproach(s, parcels); // and a board that wants out rings the buyers who could close
-  tickTalks(s, parcels);             // a negotiation left open goes stale
+  viaRs("tickTakePrivateApproach", s, () => tickTakePrivateApproach(s, parcels)); // and a board that wants out rings the buyers who could close
+  viaRs("tickTalks", s, () => tickTalks(s, parcels)); // a negotiation left open goes stale
 
   viaRs("closeExchanges", s, () => closeExchanges(s));
 
@@ -1663,37 +1663,7 @@ function* tickMonthSteps(
   for (const h of Object.values(s.holdings)) {
     const rec = resolveRec(parcels, s, h.bbl);
     if (!rec) continue;
-    if (h.renovatingUntilM !== undefined && s.month >= h.renovatingUntilM) {
-      // Grade is a READING of condIdx. Writing the label alone lasted one
-      // month: tickLeasing recomputes h.condition = condGrade(h.condIdx) from
-      // the index nobody lifted, so a $210/sf gut bought one month of "good".
-      // One code path owns grade — lift the index to the building's ceiling.
-      //
-      // A gut moves the BONES toward (not to) modern. condCeiling reads
-      // yearBuilt and buildSpec only: floor-to-floor height and the core stay
-      // what they are (yearBuilt is left alone — a 1928 building never becomes
-      // a 2015 one), but a full re-clad and re-plant does lift the
-      // specification. The 0.4 step toward 0.75 is that lift. QUALITY_BALANCE_PLAN.md §1.
-      // The lifted spec is saved state (s.specOf, read by resolveRec), not a
-      // write to the static parcel table, which a reload rebuilds without it.
-      const spec0 = rec.buildSpec ?? 0.5;
-      const lift = (x: number) => x < 0.75 ? x + 0.4 * (0.75 - x) : x;
-      const spec = lift(spec0);
-      // built part by part (phase 5): every grade takes the same step
-      const g0 = s.gradesOf?.[h.bbl];
-      const grades = g0 ? { bones: lift(g0.bones), roof: lift(g0.roof), facade: lift(g0.facade), mech: lift(g0.mech), lobby: lift(g0.lobby) } : undefined;
-      if (grades) for (const k of GRADE_KEYS) grades[k] = +grades[k].toFixed(4);
-      if (grades) s.gradesOf![h.bbl] = grades;
-      else if (spec !== spec0) (s.specOf ??= {})[h.bbl] = +spec.toFixed(4);
-      const ceilingRec = { yearBuilt: rec.yearBuilt, buildSpec: grades ? specOfGrades(grades) : spec, ...(grades ? { grades } : {}) };
-      h.condIdx = condCeiling(ceilingRec, s.month);
-      // a gut replaces all four parts (Holding.parts)
-      h.parts = { roof: h.condIdx, facade: h.condIdx, mech: h.condIdx, lobby: h.condIdx };
-      h.condition = condGrade(h.condIdx);
-      h.lastCapM = s.month;
-      delete h.renovatingUntilM;
-      s.news.unshift({ q: s.month, kind: "deal", text: `Renovation complete · ${rec.address}. Space back on the market at the new rent.` });
-    }
+    if (h.renovatingUntilM !== undefined && s.month >= h.renovatingUntilM) finishRenovation(s, h, rec);
     // Deed NOI — building roll OR the absolutely-net ground coupon. holdingNOIYr
     // is correctly zero on a leased fee (opex sits with the lessee); cash still
     // arrives as ground rent and every CF / DSCR figure has to see it.
@@ -1785,7 +1755,7 @@ function* tickMonthSteps(
   // Its principal beyond the schedule — a cure, the sweep, a payoff — it books
   // itself as principal repaid (logPrincipal).
   {
-    const facCash = tickFacility(s, parcels);
+    const facCash = viaRs("tickFacility", s, () => tickFacility(s, parcels));
     if (facCash !== 0) logBooks(s, "debtSvc", facCash);
   }
 
@@ -1814,7 +1784,7 @@ function* tickMonthSteps(
       delete s.loc.payingNotes;
     }
   }
-  tickWorkouts(s, parcels);
+  viaRs("tickWorkouts", s, () => tickWorkouts(s, parcels));
 
   viaRs("chargeFirmMonth", s, () => chargeFirmMonth(s, parcels));
 
@@ -1834,7 +1804,7 @@ function* tickMonthSteps(
   // line still racked up twelve "insolvent" months, lost buildings to seizure,
   // and could end the run while credit remained. Real sponsors draw the
   // revolver before they are insolvent; the month has to do the same.
-  tickLoc(s, parcels);   // interest, sweeps, over-advance call, and the safety draw
+  viaRs("tickLoc", s, () => tickLoc(s, parcels));   // interest, sweeps, over-advance call, and the safety draw
   // Brokers owed a commission from a lease signed short are paid the first
   // month the account or the line can cover it.
   viaRs("settleLeasingPayables", s, () => settleLeasingPayables(s, parcels));

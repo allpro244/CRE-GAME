@@ -202,7 +202,7 @@ pub fn tick_loc_beliefs(e: &mut Econ) {
 
 // ---------------------------------------------------------------- the appraisers' grid
 
-fn dot(a: &[f64], b: &[f64]) -> f64 {
+pub(super) fn dot(a: &[f64], b: &[f64]) -> f64 {
     let mut t = 0.0;
     for (i, v) in a.iter().enumerate() { t += v * b.get(i).copied().unwrap_or(f64::NAN); }
     t
@@ -235,7 +235,7 @@ fn atf(xs: &[f64], i: usize) -> f64 { xs.get(i).copied().unwrap_or(f64::NAN) }
 fn set_f(xs: &mut Vec<f64>, i: usize, v: f64) { while xs.len() <= i { xs.push(f64::NAN); } xs[i] = v; }
 
 /// gridBeta (propmarket.ts): the ridge solution of the within-year normal equations.
-fn grid_beta(ix: &ApprIndex) -> Vec<f64> {
+pub(super) fn grid_beta(ix: &ApprIndex) -> Vec<f64> {
     let n = ix.Szy.len();
     let wi = within(ix);
     let mut m: Vec<Vec<f64>> = (0..n).map(|i| {
@@ -259,7 +259,7 @@ fn grid_beta(ix: &ApprIndex) -> Vec<f64> {
 }
 
 /// gridS2 (propmarket.ts): a print's scatter about the grid, the opening survey's dispersion as its prior.
-fn grid_s2(ix: &ApprIndex, beta: &[f64]) -> f64 {
+pub(super) fn grid_s2(ix: &ApprIndex, beta: &[f64]) -> f64 {
     let wi = within(ix);
     let n = beta.len();
     let mut quad = 0.0;
@@ -286,7 +286,7 @@ fn grid_q(ix: &ApprIndex, beta: &[f64], s2: f64, q0: f64) -> f64 {
 }
 
 /// zCap (propmarket.ts): a print's columns against the reference building and the survey.
-fn z_cap(p: &CapPrint) -> [f64; 7] {
+pub(super) fn z_cap(p: &CapPrint) -> [f64; 7] {
     let t = p.kind == CapPrintKind::T;
     [
         p.x.0 .0 - CAP_REF_X[0], p.x.1 .0 - CAP_REF_X[1], p.x.2 .0 - CAP_REF_X[2],
@@ -296,7 +296,7 @@ fn z_cap(p: &CapPrint) -> [f64; 7] {
 }
 
 /// netCap (propmarket.ts): a print net of its own location risk (NaN: no evidence).
-fn net_cap(p: &CapPrint) -> f64 {
+pub(super) fn net_cap(p: &CapPrint) -> f64 {
     let c = p.c.0 - p.lp.map_or(0.0, |v| v.0);
     if c > 0.5 { c } else { f64::NAN }
 }
@@ -317,7 +317,7 @@ fn w_median(xs: &[(f64, f64)], q: f64) -> f64 {
 }
 
 /// capIndex (propmarket.ts): a class's index, started from the read it stands at.
-fn cap_index<'a>(e: &'a mut Econ, tape: &[CapPrint], k: &str) -> &'a mut ApprIndex {
+pub(super) fn cap_index<'a>(e: &'a mut Econ, tape: &[CapPrint], k: &str) -> &'a mut ApprIndex {
     if e.capIdx.as_ref().and_then(|m| m.get(k)).is_none() {
         // logVar over the class's prints, net of their location risk
         let ls: Vec<f64> = tape.iter().filter(|p| p.k.as_str() == k).map(net_cap).filter(|&x| x > 0.0).map(log).collect();

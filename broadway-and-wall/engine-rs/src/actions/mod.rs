@@ -10,7 +10,8 @@
 //! One dispatcher, one module per owner: debt.rs (the loans session's: the player's debt, with the debt screens'
 //! quotes in quotes.rs); queries.rs (read-only queries the interface asks: an answer, the state untouched);
 //! settings.rs, filings.rs and jv.rs (the month close's: the player's settings on its buildings and sale book; its
-//! tax appeals, zoning filings and raises withdrawn; its partners in a deed).
+//! tax appeals, zoning filings and raises withdrawn; its partners in a deed); leasehold.rs (the land under its
+//! buildings sold and leased back, and bought back).
 use crate::state::types::GameState;
 use serde_json::Value;
 
@@ -20,6 +21,7 @@ pub mod quotes;
 pub mod settings;
 pub mod filings;
 pub mod jv;
+pub mod leasehold;
 
 /// What an action answers besides the state.
 #[derive(Default)]
@@ -82,7 +84,7 @@ pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String>
     // TypeScript returns the state it was handed on a refusal (`{ s, err }`, and fund.ts withinAdvanceCap): an
     // action here may have moved this one before it refused, so a refusal hands back the copy
     let before = s.clone();
-    let Some(o) = debt::run(name, &mut s, &args).or_else(|| queries::run(name, &mut s, &args)).or_else(|| settings::run(name, &mut s, &args)).or_else(|| filings::run(name, &mut s, &args)).or_else(|| jv::run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
+    let Some(o) = debt::run(name, &mut s, &args).or_else(|| queries::run(name, &mut s, &args)).or_else(|| settings::run(name, &mut s, &args)).or_else(|| filings::run(name, &mut s, &args)).or_else(|| jv::run(name, &mut s, &args)).or_else(|| leasehold::run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
     if o.err.is_some() { s = before; }
     // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
     // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy)

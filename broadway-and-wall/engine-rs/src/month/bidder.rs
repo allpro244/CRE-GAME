@@ -37,7 +37,7 @@ fn deployment_pace(raised: f64, end: f64, size: f64, deployed: f64, month: f64) 
     let period = max(1.0, end - raised);
     (elapsed - period * deployed / max(1.0, size), raised + T::FUND_LP_REVIEW_M * ((max(0.0, elapsed) / T::FUND_LP_REVIEW_M).floor() + 1.0))
 }
-fn lp_would_end_pace(raised: f64, end: f64, size: f64, deployed: f64, month: f64) -> bool {
+pub fn lp_would_end_pace(raised: f64, end: f64, size: f64, deployed: f64, month: f64) -> bool {
     if month >= end { return false; }
     deployment_pace(raised, end, size, deployed, month).0 >= T::FUND_LP_REVIEW_M
 }

@@ -14,7 +14,7 @@
  * Apart from the form, nothing priced reads the look: the 3D model draws it.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { FACADE_STYLES, FACADE_GROUPS, TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, secondChoicesFor, type FacadeGroup } from "@/map/real/RealCity";
+import { FACADE_STYLES, OFF_THE_DESK, FACADE_GROUPS, TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, secondChoicesFor, type FacadeGroup } from "@/map/real/RealCity";
 import { useStore } from "@/state/store";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/map/real/signature";
 import type { BuildingDesign } from "@/engine/types";
@@ -204,7 +204,9 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
   const forms = useLotForms(bbl, floors, cov, cls, year, product, design, onDesign, withForm);
 
   // the web catalogue is ~100 facades: one family at a time (owner, Oct 2026: "right now its crazy")
-  const styles = FACADE_STYLES.filter((f) => f.maxFloors >= floors);
+  // the near duplicates are off the menu, unless this design already wears one
+  const onDesk = (f: { key: string }) => !OFF_THE_DESK.has(f.key) || f.key === design.facade?.split("#")[0];
+  const styles = FACADE_STYLES.filter((f) => f.maxFloors >= floors && onDesk(f));
   const groups = FACADE_GROUPS.filter((g) => styles.some((f) => f.group === g.key));
   const [lookGroup, setLookGroup] = useState<FacadeGroup>(() => FACADE_STYLES.find((f) => f.key === design.facade?.split("#")[0])?.group ?? "street");
   const groupNow = groups.some((g) => g.key === lookGroup) ? lookGroup : groups[0]?.key;
@@ -265,7 +267,7 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
   const matName = (k: string) => SECOND_MATS.find((m) => m.key === k)?.name ?? FACADE_STYLES.find((f) => f.key === k)?.name ?? k;
   const topNow = design.signature ? "signature" : design.crown && crownOk ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
   const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from);
-  const allStyles = FACADE_STYLES.filter((f) => f.group === groupNow);
+  const allStyles = FACADE_STYLES.filter((f) => f.group === groupNow && onDesk(f));
 
   return (
     <div className="build-desk bd-look">

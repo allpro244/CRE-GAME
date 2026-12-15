@@ -102,7 +102,7 @@ pub fn asset_rate_of(s: &GameState, capital: &str, basis: TargetBasis, premium_p
 }
 /// plans.ts firmAssetRate: the firm's own unlevered rate.
 pub fn firm_asset_rate(s: &GameState, r: &Rival) -> f64 { asset_rate(s, r, &mind::mind_of(s, r)) }
-fn asset_rate(s: &GameState, r: &Rival, m: &FirmMind) -> f64 {
+pub fn asset_rate(s: &GameState, r: &Rival, m: &FirmMind) -> f64 {
     asset_rate_of(s, m.capital.as_str(), m.basis, m.premiumPp.0, &|| spread_adj(s, r))
 }
 
@@ -404,7 +404,7 @@ pub struct Upkeep { pub lease_share: f64, pub load: f64, pub loc_g: f64 }
 
 /// marginAt: the margin on market value this firm needs to build a scheme.
 #[allow(clippy::too_many_arguments)]
-fn margin_at(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, use_: &str, years: f64, exit_yield: f64, tax: f64, up: &Upkeep) -> f64 {
+pub fn margin_at(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, use_: &str, years: f64, exit_yield: f64, tax: f64, up: &Upkeep) -> f64 {
     let margin = build_margin(s, r, m, ra, years);
     if m.build == BuildMode::ToSell {
         let sale_cost = street_sale_cost(1_000_000.0, s) / 1_000_000.0;

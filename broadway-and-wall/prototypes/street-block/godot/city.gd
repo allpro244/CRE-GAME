@@ -145,6 +145,13 @@ func _ready() -> void:
 
 	var d: Array = V["downtown"]
 	focus = g([d[0], d[1], 0])
+	# --- step 4 (light): on a software renderer (llvmpipe, lavapipe, SwiftShader) start on
+	# the low tier so pictures finish; tier 2 there spends minutes compiling and drawing.
+	# An explicit --tier=N still wins (shell.gd applies it after this).
+	var adapter := RenderingServer.get_video_adapter_name().to_lower()
+	if adapter.contains("llvmpipe") or adapter.contains("lavapipe") or adapter.contains("swiftshader"):
+		tier = 0
+	# --- end step 4
 	apply_tier(tier)
 	if bench:
 		start_bench()

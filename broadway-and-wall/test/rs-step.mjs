@@ -399,6 +399,36 @@ const ALL = {
     ["forced", "deficiency", "seized", "dpo"].forEach((k, i) => E.markSponsor(s, k, `${i + 1} Main St`, 1e6 * (i + 0.3)));
     return v;
   },
+  // privateCredit.ts tickPrivateBorrow: the player's private quotes lapsing, and a new one on a deed no cheaper desk clears
+  tickPrivateBorrow: (s) => E.tickPrivateBorrow(s, parcels),
+  // notes.ts pCure and paperBuyers (each price, each kind of loan, with and without the building), then rivals.ts
+  // fundCheque on the first firms (the partners, then the line)
+  paperAll: (s) => {
+    const out = [];
+    for (const r of s.rivals ?? []) out.push(E.pCure(s, r, 1e6), E.pCure(s, r, 3e7));
+    out.push(E.pCure(s, undefined, 1e6));
+    const bb = Object.keys(parcels).filter((b) => parcels[b].lotArea > 4000);
+    const recs = [undefined, E.resolveRec(parcels, s, bb[0]), E.resolveRec(parcels, s, bb.find((b) => parcels[b].class === "land") ?? bb[1])];
+    for (const px of [0, 5e6, 6e7]) for (const perf of ["performing", "nonperforming"]) for (const rec of recs) {
+      const ids = E.paperBuyers(s, parcels, px, perf, s.rivals?.[0]?.id, rec).map((r) => s.rivals.indexOf(r));
+      out.push(ids.length, ...ids);
+    }
+    for (const r of (s.rivals ?? []).slice(0, 8)) out.push(E.fundCheque(s, parcels, r, r.cash + 3e6), r.cash);
+    return out;
+  },
+  // notes.ts takeRivalNotes: the loans the firms bought, foreclosed on the steps when their files come due
+  takeRivalNotes: (s) => E.takeRivalNotes(s, parcels),
+  // notes.ts takeDeed: a firm's deeds taken from it, by a deed in lieu and at the auction (a listing, an approach
+  // and talks on them dropped, a landmark, the house's auto-lease rule)
+  takeDeedAll: (s) => {
+    const rv = (s.rivals ?? []).filter((r) => r.bbls?.length).slice(0, 6);
+    rv.forEach((r, i) => {
+      const bbl = r.bbls[0];
+      const n = { id: `T${i}`, bbl, address: parcels[bbl]?.address ?? bbl, originator: "First Harbor Bank", obligorId: i === 5 ? "gone" : r.id, obligor: r.name,
+        face: 4e6 + i * 1e6, ratePct: 7, maturityM: s.month + 12, perf: "nonperforming", boughtM: s.month - 6, basis: 2.5e6 + i * 4e5, collected: 0, mods: 0 };
+      E.takeDeed(s, parcels, n, i % 2 ? "foreclosure" : "deed");
+    });
+  },
   // credit.ts coverCashShortfall: a negative balance drawn from the line, and what it drew
   coverCashShortfall: (s) => E.coverCashShortfall(s, parcels),
   // streetLoans.ts retireFoldedLoans: the private owners' notes on lots folded into a site, paid off
@@ -1994,6 +2024,69 @@ function editTa(o, k, f) {
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
 const moved = {}, cover = {}, threw = {}, ran = {}, spent = {};
 const PREP = {
+  // the player's loans near maturity, past their first year or fresh, a balloon in default, the banks shut or the
+  // payoff over what they lend; quotes open and lapsing, deeds cooling, a mezz, a private holder, a bridge lately;
+  // lending firms flush or not
+  tickPrivateBorrow: (x) => {
+    PREP.refiQuotesAll(x);
+    const m = x.month;
+    x.privateBorrowQuotes = [];
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (!h.loan) continue;
+      const u = rand();
+      h.loan.originM = m - (rand() < 0.85 ? 13 + Math.floor(rand() * 40) : 3);
+      if (u < 0.4) h.loan.maturityM = m + 1 + Math.floor(rand() * 6);
+      if (rand() < 0.4) h.loan.balance = h.loan.balance * (1.2 + rand());
+      if (rand() < 0.15) (x.workouts ??= {})[h.bbl] = { bbl: h.bbl, lender: "First Harbor Bank", startM: m - 2, stage: "notice", cause: "balloon", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 1 };
+      if (rand() < 0.1) h.loan.product = "private";
+      if (rand() < 0.08) h.lastPrivateBridgeM = m - 10;
+      if (rand() < 0.1) (x.privateQuoteCool ??= {})[h.bbl] = m + 3;
+      if (rand() < 0.15) x.privateBorrowQuotes.push({ id: "B9", lenderId: "x", lenderName: "Old Lender", bbl: h.bbl, address: "1 Old St", principal: 1e6, ratePct: 11, points: 0.02, termM: 12,
+        ltv: 0.6, asIs: 2e6, why: "", offeredM: m - 3, expiresM: m + (rand() < 0.6 ? 0 : 1) });
+    }
+    if (rand() < 0.3) x.econ.creditIdx = 0.2;
+    for (const r of x.rivals ?? []) {
+      if (rand() < 0.3) r.cash = 5e8;
+      // a mandate that lends (an opportunity fund's buy_debt), its premium in the band or over it
+      if (r.mind && rand() < 0.35) { if (!r.mind.box.plans.includes("buy_debt")) r.mind.box.plans.push("buy_debt"); delete r.stressMs; r.mind.premiumPp = rand() < 0.7 ? 3 + rand() * 4 : 12; }
+    }
+  },
+  // firms short of cash, stressed, over their ceiling or flush; uncalled capital to call (some under a partnership's
+  // minimum) or none
+  paperAll: (x) => {
+    for (const r of x.rivals ?? []) {
+      const u = rand();
+      if (u < 0.2) r.cash = 1e4; else if (u < 0.35) r.stressMs = 4; else if (u < 0.45) r.debt = (r.aum ?? 1e8) * 1.5; else if (u < 0.6) r.cash = 4e8;
+      if (rand() < 0.3) { delete r.aum; delete r.markNoi; }
+      if (rand() < 0.4) r.uncalled = 5e4 + rand() * 4e7;
+    }
+  },
+  // loans the firms bought on other firms' deeds, due or not, owed little (a bid on the steps takes it) or a lot
+  // (the credit bid does); a buyer gone or failed, a deed you own, a firm foreclosing on itself
+  takeRivalNotes: (x) => {
+    const rv = (x.rivals ?? []).filter((r) => r.bbls?.length);
+    x.rivalNotes = [];
+    rv.slice(0, 14).forEach((from, i) => {
+      const to = rv[(i + 3) % rv.length];
+      const bbl = from.bbls[0];
+      const u = rand();
+      x.rivalNotes.push({ bbl, firmId: u < 0.08 ? "gone" : u < 0.14 ? from.id : to.id, firm: to.name, face: rand() < 0.5 ? 2e5 + rand() * 1e6 : 3e7 + rand() * 9e7,
+        takeM: x.month - (rand() < 0.8 ? Math.floor(rand() * 3) : -4) });
+    });
+    if (rand() < 0.3 && rv[3]) rv[3].failedM = x.month - 1;
+  },
+  // a listing, an approach and talks on the deeds to be taken; a landmark; the auto-lease rule either way
+  takeDeedAll: (x) => {
+    const rv = (x.rivals ?? []).filter((r) => r.bbls?.length).slice(0, 6);
+    for (const r of rv) {
+      const bbl = r.bbls[0];
+      if (rand() < 0.4) x.listings.push({ bbl, ask: 5e6, listedM: x.month - 1, expiresM: x.month + 5, sellerId: r.id });
+      if (rand() < 0.3) (x.landmarks ??= {})[bbl] = x.month - 50;
+    }
+    const u = rand();
+    if (u < 0.3) x.autoLeaseNew = true; else if (u < 0.6) x.autoLeaseNew = false; else delete x.autoLeaseNew;
+    if (rand() < 0.5) { const r = rv[1]; if (r) (x.rivals.find((q) => q !== r && q.bbls) ?? r).bbls.push(r.bbls[0]); }
+  },
   // the account overdrawn by a little (no news), by a lot, by more than the line has, or not at all; a line drawn
   // already, or never drawn
   coverCashShortfall: (x) => {
@@ -2763,6 +2856,8 @@ const PREP = {
         const n = { id: `N${k++}`, bbl, address: rec.address, originator: "First Harbor Bank", obligorId: r.id, obligor: r.name, face, ratePct: 4 + rand() * 8,
           maturityM: m + (rand() < 0.3 ? 0 : 1 + Math.floor(rand() * 40)), perf, boughtM: m - 6, basis: Math.round(face * (0.5 + rand() * 0.6)), collected: 0, mods: 0 };
         if (perf === "nonperforming" && rand() < 0.4) { n.ratePct = 0.3 + rand(); n.face = Math.round(v * 0.03); n.basis = n.face; }
+        // under water and not carrying its coupon: the keys (takeDeed)
+        if (perf === "nonperforming" && rand() < 0.35) { n.face = Math.round(v * (1.2 + rand())); n.ratePct = 9 + rand() * 5; n.basis = Math.round(n.face * 0.6); }
         if (perf === "nonperforming") { if (rand() < 0.5) n.arrears = face * 0.02 * rand(); if (rand() < 0.4) { n.filedM = m - 2; n.saleM = m + 5; } if (rand() < 0.5) n.toldM = m - 3; }
         if (rand() < 0.25) { n.privateOriginated = true; (x.cityLoans ??= {})[bbl] = { bbl, lender: me, obligorId: r.id, balance: face, ratePct: n.ratePct, originM: m - 6, maturityM: n.maturityM, origValue: v, klass: rec.class, status: "current", heldBy: "player" }; }
         x.notes.push(n);

@@ -23,7 +23,7 @@ import { noteStreetSubjectRents } from "./subjectRent";
 import { initialCondIdx as initialCondIdxV, condIdxForGrade as condIdxForGradeV, useRentPsfYr as useRentPsfYrV } from "./value";
 import { forgetLocCtx } from "./tenantMarket";
 import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, depositsOn, stampListing, conveyedValue, ownerDisclosure, loiSigningCash, exclusiveFeeRate, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse, withConveyedMemo } from "./leasing";
-import { tickSales, tickListingAbsorption, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook, exchangeTaxAtRisk } from "./actions";
+import { tickSales, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook, exchangeTaxAtRisk } from "./actions";
 import { tickLeaseholds } from "./leasehold";
 import { stampYearMark, recordMarks } from "./standing";
 import { splitMonthCf } from "./jv";
@@ -57,7 +57,7 @@ import { generateFirmName, tickFirm, firmShort } from "./firm";
 import { tickWorkouts, couponFundable, NOTICE_M } from "./workout";
 import { tickPortfolios } from "./portfoliosale";
 import { tickTakePrivateApproach, tickRivalTakeovers, poss } from "./takeprivate";
-import { onSellerClock, tickOffTape } from "./firmDeals";
+import { onSellerClock, tickOffTape, reviewTape } from "./firmDeals";
 import { tickLedger } from "./ledger";
 import { tickNotes, maybeSellYourLoan, tickFirmHeldLoans } from "./notes";
 import { tickPrivateCredit, tickPrivateBorrow } from "./privateCredit";
@@ -65,7 +65,7 @@ import { tickAuction } from "./auction";
 import { tickPortfolio } from "./portfolio";
 import { reconcileSupplyQueue, clawbackSlippedDeliveries, stallSupplyProject } from "./supply";
 import { depreciableBasis, deprLifeYrs, settleIncomeTax, tickTaxAppeals } from "./tax";
-import { maybeEarlyLook } from "./broker";
+import { maybeEarlyLook, tickEarlyLooks } from "./broker";
 import { money } from "./money";
 import { tickBlackSwans } from "./blackswans";
 import { tickCityGov } from "./citygov";
@@ -1689,7 +1689,9 @@ function* tickMonthSteps(
   // trades have printed, so a quarter's marks read that quarter's sales.
   viaRs("tickLandComps", s, () => tickLandComps(s, parcels));
   viaRs("tickBrokerCalls", s, () => tickBrokerCalls(s, parcels, bbls));
-  tickListingAbsorption(s, parcels); // other buyers work the tape too
+  // other buyers work the tape too (actions.ts tickListingAbsorption, its two steps)
+  viaRs("tickEarlyLooks", s, () => tickEarlyLooks(s));
+  reviewTape(s, parcels);
   tickBrokerSurvey(s, parcels);     // every class, each quarter: the brokers' indications
   tickLandSurvey(s, parcels);       // ...and so does dirt
   tickPortfolios(s, parcels);        // and the package market, where books trade whole

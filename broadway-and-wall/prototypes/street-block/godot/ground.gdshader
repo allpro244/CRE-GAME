@@ -195,9 +195,14 @@ void fragment() {
 	if (weeds > 0.5) {
 		// dirt where the gravel has worn through, and weeds in clumps that thicken toward
 		// the lot's edges and follow the season: green, seeding yellow, then straw
-		float dirt = smoothstep(0.55, 0.75, texture(noise, wp.xz / 9.0 + 0.41).r);
+		float dirt = smoothstep(0.55, 0.75, texture(noise, mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6)) * wp.xz / 11.3 + 0.41).r);
 		col = mix(col, vec3(0.3, 0.25, 0.19), dirt * 0.6);
-		float w = smoothstep(0.38, 0.68, texture(noise, wp.xz / 3.2 + 0.3).r * 0.65 + texture(noise, wp.xz / 0.9 + 0.6).r * 0.35);
+		// clumps and drifts from three turned, unrelated scales (one scale repeats every few
+		// metres and reads as mown stripes)
+		vec2 r1 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * wp.xz;
+		vec2 r2 = mat2(vec2(0.28, -0.96), vec2(0.96, 0.28)) * wp.xz;
+		float m = texture(noise, r1 / 17.3 + 0.11).r * 0.5 + texture(noise, r2 / 6.1 + 0.43).r * 0.32 + texture(noise, wp.xz / 1.7 + 0.71).r * 0.18;
+		float w = smoothstep(0.42, 0.6, m);
 		float sz = city_season;
 		vec3 weed = mix(vec3(0.17, 0.24, 0.07), vec3(0.34, 0.32, 0.12), smoothstep(0.25, 0.5, sz));
 		weed = mix(weed, vec3(0.4, 0.35, 0.22), smoothstep(0.6, 0.95, sz));

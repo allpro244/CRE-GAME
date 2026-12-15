@@ -254,7 +254,7 @@ func _on_ground(p: Vector2) -> bool:
 
 const KIT_PARTS := ["bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
-	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover"]
+	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover", "tyre", "pallet", "shopcart", "rubble"]
 
 
 func build_ground(world) -> void:
@@ -282,6 +282,7 @@ func build_ground(world) -> void:
 		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(0.85, 0.84, 0.82), 0.25, {"desat": 0.95}),
 		"grass": _ground_mat("grass_ground", 3.5, Color(0.56, 0.75, 0.44), 0.35, {"dry": 0.15, "lawn": 1.0}),
 		"sand": _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2),
+		"trodden": _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.3, 0.25, 0.18), "amount": 0.85, "rough": 0.95, "wheel": 0.0}),
 		"vacant": _ground_mat("gravel_ground_01", 2.8, Color(0.64, 0.63, 0.6), 0.45, {"weeds": 1.0, "desat": 0.5}),
 		"marsh": _ground_mat("grass_ground", 4.0, Color(0.7, 0.8, 0.65), 0.5, {"dry": 1.0}),
 		"rock": _ground_mat("seaside_rock", 5.0, Color(0.85, 0.85, 0.82), 0.3),
@@ -2136,7 +2137,7 @@ func _yard(bbl: String) -> Dictionary:
 	if _lot_cls.get(bbl, "") == "land" and not W.dyn.has(bbl):
 		var g := _vacant_ground(bbl)
 		if not g.is_empty():
-			return {"sig": _sig(bbl), "items": _vacant_items(bbl), "lawn": [], "vacant": g}
+			return {"sig": _sig(bbl), "items": _vacant_items(bbl), "lawn": [], "vacant": g, "paths": _vacant_paths(bbl)}
 	return {}
 
 
@@ -2196,7 +2197,57 @@ func _vacant_items(bbl: String) -> Array:
 		if Geometry2D.is_point_in_polygon(p, lot) and _edge_dist(p, lot) > 2.0 and not on_footway(p) and hsh(p.x, p.y, 98) < 0.6:
 			var h := hsh(p.x, p.y, 99)
 			items.append(["tree_locust_y" if h < 0.6 else "tree_pear_y", Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3.ONE * (0.55 + 0.3 * h)), g3(p.x, p.y, z)), Color(1.0 + 0.1 * h, 1.0, 0.85)])
+	# what got dumped: a tyre, a pallet, a shopping cart on its side, here and there
+	var junk := ["tyre", "tyre", "pallet", "shopcart"]
+	for k in 1 + int(3.0 * hsh(lo.y, hi.x, 108)):
+		var p := Vector2(lerpf(lo.x, hi.x, hsh(hi.x + k, lo.y, 109)), lerpf(lo.y, hi.y, hsh(lo.x, hi.y + k, 110)))
+		if Geometry2D.is_point_in_polygon(p, lot) and _edge_dist(p, lot) > 1.2:
+			var kind: String = junk[int(hsh(p.x, p.y, 111) * junk.size()) % junk.size()]
+			items.append([kind, Transform3D(Basis(Vector3.UP, hsh(p.y, p.x, 112) * TAU), g3(p.x, p.y, z)), Color.WHITE])
+	# rubble heaped against the back and side lines, where nobody walks
+	for i in n:
+		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
+		var L := a.distance_to(b)
+		var t := (b - a) / L
+		var out := Vector2(t.y, -t.x)
+		if L < 6.0 or on_footway((a + b) * 0.5 + out * 1.2) or hsh(a.x, b.y, 113) > 0.5:
+			continue
+		var p: Vector2 = a + t * L * (0.2 + 0.6 * hsh(b.x, a.y, 114)) - out * 1.0
+		if Geometry2D.is_point_in_polygon(p, lot):
+			items.append(["rubble", Transform3D(Basis(Vector3.UP, _yaw_of(t)).scaled(Vector3.ONE * (0.8 + 0.6 * hsh(p.x, p.y, 115))), g3(p.x, p.y, z)), Color.WHITE])
 	return items
+
+
+# Desire lines: a trodden path or two across the lot, from a gap on its street side to
+# another street side or deep into the lot, as people cut across.
+func _vacant_paths(bbl: String) -> Array:
+	var lot: PackedVector2Array = W._ccw(W.lot_ring.get(bbl, PackedVector2Array()))
+	var n := lot.size()
+	var fronts := []
+	for i in n:
+		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
+		if a.distance_to(b) < 4.0:
+			continue
+		var t := (b - a).normalized()
+		if on_footway((a + b) * 0.5 + Vector2(t.y, -t.x) * 1.2):
+			fronts.append([a, b])
+	if fronts.is_empty() or absf(W._area(lot)) < 150.0:
+		return []
+	var out := []
+	var c: Vector2 = W._centroid(lot)
+	for k in 1 + int(hsh(c.x, c.y, 116) < 0.4):
+		var f: Array = fronts[int(hsh(c.x + k, c.y, 117) * fronts.size()) % fronts.size()]
+		var p0: Vector2 = (f[0] as Vector2).lerp(f[1], 0.25 + 0.5 * hsh(c.y, c.x + k, 118))
+		var p1: Vector2
+		if fronts.size() > 1 and hsh(c.x, c.y + k, 119) < 0.6:
+			var g: Array = fronts[(fronts.find(f) + 1) % fronts.size()]
+			p1 = (g[0] as Vector2).lerp(g[1], 0.25 + 0.5 * hsh(c.x - k, c.y, 120))
+		else:
+			p1 = c + (c - p0).normalized() * 4.0
+		# bend it a little through a point off the straight line
+		var mid := (p0 + p1) * 0.5 + (p1 - p0).orthogonal().normalized() * (hsh(p0.x, p1.y, 121) - 0.5) * 4.0
+		out.append([p0, mid, p1])
+	return out
 
 
 func clear_lot(bbl: String) -> void:
@@ -2252,6 +2303,11 @@ func _flush_yards() -> void:
 						var a: Vector2 = poly[tri[k]]; var b: Vector2 = poly[tri[k + 1]]; var c2: Vector2 = poly[tri[k + 2]]
 						lmb.tri(gm, g3(a.x, a.y, KERB_H + 0.004), g3(b.x, b.y, KERB_H + 0.004), g3(c2.x, c2.y, KERB_H + 0.004), Vector3.UP)
 						any = true
+		for bbl in in_cell.get(cell, []):
+			for pl in yards[bbl].get("paths", []):
+				for j in pl.size() - 1:
+					_strip_uv(lmb, _M["trodden"], pl[j], pl[j + 1], 0.0, 0.8, KERB_H + 0.01)
+					any = true
 		if any:
 			var lmi := MeshInstance3D.new()
 			lmi.mesh = lmb.commit()

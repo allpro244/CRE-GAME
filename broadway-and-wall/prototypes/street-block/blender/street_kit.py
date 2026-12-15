@@ -1234,6 +1234,83 @@ def utilitycover():
     p.save("utilitycover")
 
 
+# What gets dumped in a vacant lot: a tyre, a pallet, a shopping cart on its side, rubble.
+def tyre():
+    reset()
+    rub = mat("tyrerubber", (0.04, 0.04, 0.045), 0.85)
+    p = Part()
+    p.cyl(rub, (0, 0, 0.11), 0.34, 0.22, 20)
+    p.cyl(mat("tyrehole", (0.015, 0.015, 0.015), 0.9), (0, 0, 0.112), 0.2, 0.226, 16)
+    p.save("tyre")
+
+
+def pallet():
+    """a weathered 1.2 x 1.0 m pallet lying flat"""
+    reset()
+    wood = mat("palletwood", (0.45, 0.36, 0.24), 0.9)
+    p = Part()
+    for y in (-0.45, 0.0, 0.45):
+        p.box(wood, (0, y, 0.05), (1.2, 0.1, 0.1))
+    for i in range(7):
+        p.box(wood, (-0.55 + i * 0.183, 0, 0.11), (0.1, 1.0, 0.02))
+    for x in (-0.55, 0.55):
+        p.box(wood, (x, 0, 0.0), (0.1, 1.0, 0.02))
+    p.save("pallet")
+
+
+def shopcart():
+    """a shopping cart tipped on its side: the wire basket as its frame and a few wires"""
+    reset()
+    wire = mat("cartwire", (0.6, 0.6, 0.62), 0.35, 0.85)
+    red = mat("carthandle", (0.7, 0.1, 0.08), 0.6)
+    blk = mat("cartwheel", (0.05, 0.05, 0.05), 0.8)
+    p = Part()
+    # lying on its side: the basket's floor is now vertical at y = -0.28
+    L, W, H = 0.9, 0.55, 0.5
+    for (a, b) in (((-L / 2, -W / 2, 0.02), (L / 2, -W / 2, 0.02)), ((-L / 2, W / 2, 0.02), (L / 2, W / 2, 0.02)),
+                   ((-L / 2, -W / 2, H), (L / 2, -W / 2, H)), ((-L / 2, W / 2, H), (L / 2, W / 2, H)),
+                   ((-L / 2, -W / 2, 0.02), (-L / 2, W / 2, 0.02)), ((L / 2, -W / 2, 0.02), (L / 2, W / 2, 0.02)),
+                   ((-L / 2, -W / 2, H), (-L / 2, W / 2, H)), ((L / 2, -W / 2, H), (L / 2, W / 2, H)),
+                   ((-L / 2, -W / 2, 0.02), (-L / 2, -W / 2, H)), ((L / 2, -W / 2, 0.02), (L / 2, -W / 2, H)),
+                   ((-L / 2, W / 2, 0.02), (-L / 2, W / 2, H)), ((L / 2, W / 2, 0.02), (L / 2, W / 2, H))):
+        _limb(p, wire, a, b, 0.012, 0.012, 4)
+    for i in range(1, 8):                                            # the side's wires
+        x = -L / 2 + i * L / 8
+        _limb(p, wire, (x, -W / 2, 0.02), (x, -W / 2, H), 0.005, 0.005, 3)
+        _limb(p, wire, (x, W / 2, 0.02), (x, W / 2, H), 0.005, 0.005, 3)
+    for i in range(1, 5):
+        y = -W / 2 + i * W / 5
+        _limb(p, wire, (-L / 2, y, H), (L / 2, y, H), 0.005, 0.005, 3)
+    _limb(p, red, (L / 2 + 0.15, -W / 2, H + 0.05), (L / 2 + 0.15, W / 2, H + 0.05), 0.02, 0.02, 6)
+    for y in (-W / 2, W / 2):
+        _limb(p, wire, (L / 2, y, H), (L / 2 + 0.15, y, H + 0.05), 0.01, 0.01, 4)
+        p.cyl(blk, (-L / 2 - 0.05, y, 0.3), 0.05, 0.03, 10, axis="X")
+        p.cyl(blk, (L / 2 - 0.05, y, 0.3), 0.05, 0.03, 10, axis="X")
+    p.save("shopcart")
+
+
+def rubble():
+    """a low heap of broken concrete, brick and a rebar end, 1.6 m across"""
+    reset()
+    conc = mat("rubblestone", (0.52, 0.5, 0.47), 0.9)
+    brick = mat("rubblebrick", (0.5, 0.22, 0.15), 0.9)
+    steel = mat("rubblerebar", (0.3, 0.18, 0.1), 0.7, 0.5)
+    import random
+    rnd = random.Random(7)
+    p = Part()
+    for i in range(16):
+        x, y = rnd.uniform(-0.7, 0.7), rnd.uniform(-0.5, 0.5)
+        r = 1.0 - (x * x / 0.6 + y * y / 0.3)
+        if r < 0:
+            continue
+        s = rnd.uniform(0.15, 0.4)
+        m = brick if i % 4 == 0 else conc
+        sz = (0.22, 0.1, 0.07) if m is brick else (s, s * rnd.uniform(0.5, 1.0), s * 0.5)
+        p.box(m, (x, y, sz[2] * 0.4 + r * 0.12), sz, rnd.uniform(0, 3.1), rnd.uniform(-0.4, 0.4))
+    _limb(p, steel, (0.1, 0.05, 0.1), (0.35, 0.2, 0.55), 0.01, 0.01, 4)
+    p.save("rubble")
+
+
 # Sidewalk sheds: the scaffold tunnel over a footway while a facade is worked on. One bay is
 # 3.05 m along x, 3 m deep along y (the street at +y; Godot stretches the depth to the
 # footway), the deck at 3 m on steel pipe posts in two rows, a hunter-green plywood
@@ -1299,5 +1376,5 @@ def street_trees():
         y.update(trunk=sp["trunk"] * 1.0, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
         grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
-bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); street_trees()
+bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); tyre(); pallet(); shopcart(); rubble(); street_trees()
 print("KIT done ->", OUT)

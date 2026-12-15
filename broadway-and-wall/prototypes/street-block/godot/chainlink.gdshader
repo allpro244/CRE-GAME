@@ -17,10 +17,10 @@ void fragment() {
 	float d2 = abs(fract(q.x - q.y) - 0.5);
 	float d = min(d1, d2);
 	float fw = max(fwidth(q.x), fwidth(q.y)) * 1.4;
-	float wire = 1.0 - smoothstep(0.09 - fw, 0.09 + fw, d);
+	float wire = 1.0 - smoothstep(0.05 - fw, 0.05 + fw, d);   // 3 mm wire in 6 cm diamonds: about a fifth covered
 	float far = smoothstep(0.15, 0.45, fw);
-	ALPHA = mix(wire, 0.33, far);
-	ALBEDO = vec3(0.5, 0.52, 0.52);
+	ALPHA = mix(wire, 0.22, far);
+	ALBEDO = vec3(0.46, 0.47, 0.47);
 	METALLIC = 0.6;
 	ROUGHNESS = 0.45;
 }

@@ -3330,6 +3330,20 @@ the caller), but neither side holds it in the state: a crossing between two nami
 tenant's name could be drawn again. Not seen in a replay (rs-drive --held is clean for 12 months on both seeds).
 Left until one shows it; the fix then is the month's set in the state, or the month's departed names.
 
+- Your book sold whole (corporate, 2026-12-15): portfolio.ts `listPortfolio`, `delistPortfolio`, `repricePortfolio`,
+  `counterPortfolio`, `acceptPortfolioBid` and the schedule they read, `portfolioSettlement`; portfoliosale.ts
+  `listStreetPortfolio` and `withdrawPortfolio`. In `engine-rs/src/actions/portfolio.rs` on the action entry, proved in
+  test/rs-action.mjs (each seen done and refused, every refusal reached; the close with the fund's book and its tax,
+  the pool repaid through its floor, an assembled site's lots, the 1031). `buyPortfolio`, `offerStreetBook`,
+  `acceptStreetBook` and `offerTakePrivate` wait for `execute_purchase` (#1349). TRAPs:
+  - portfolioSettlement walks the facility on a COPY (TypeScript's shallow view): Rust puts the copy on the state
+    for each leg's `saleProceedsToSeller`, the state's own back after.
+  - TypeScript records each deed's comp while the deed is still yours, so the tape's raw appraisal is the owned one
+    (value.ts ownedValueParts): Rust passes `credit::owned_value` as `record_comp_own`'s `own_mv`, as playernotes.rs
+    does (tape.rs panics on the unported path otherwise). Any action that writes a comp before the deed leaves.
+  - An action TypeScript runs on a clone hands back a state without `monthReserve` (types.ts cloneStateRaw drops
+    it); one that works in place keeps it. Rust drops it where the action is done on a clone (`cloned`).
+
 ### Phase 5 — what Rust unlocks (after the port)
 
 - **Firms on many cores, one copy of the state** (option 2 without the copy

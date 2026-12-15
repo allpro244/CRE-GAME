@@ -9,7 +9,7 @@ use super::lots::TownSnap;
 use super::streetmonth::DeskViews;
 
 /// types.ts closeDeedLedger: the deed's ledger, once trusted, read into its exit record.
-pub(super) fn close_deed_ledger(s: &mut GameState, e: &mut Exit) {
+pub(crate) fn close_deed_ledger(s: &mut GameState, e: &mut Exit) {
     let Some(l) = s.deedCf.as_mut().and_then(|m| m.remove(&e.bbl)) else { return };
     let trusted = l.pooled.is_none() && l.stamp.is_none() && l.from.is_some_and(|f| f.0 <= e.boughtM.0);
     if !trusted { return; }
@@ -28,7 +28,7 @@ pub(super) fn pool_deed_ledger(s: &mut GameState, bbl: &str) {
 }
 
 /// leasing.ts settleDeedPayablesAtExit: the brokers paid at the closing, out of the proceeds, or accrued to the deed.
-pub(super) fn settle_deed_payables_at_exit(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) {
+pub(crate) fn settle_deed_payables_at_exit(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) {
     if !s.leasingPayables.iter().flatten().any(|x| x.bbl == bbl && x.accrued != Some(true)) { return; }
     let all = s.leasingPayables.clone().unwrap();
     let mut keep: Vec<GameStateLeasingPayablesItem> = Vec::new();
@@ -46,7 +46,7 @@ pub(super) fn settle_deed_payables_at_exit(s: &mut GameState, dv: &mut DeskViews
 }
 
 /// value.ts leaveDeedCond.
-pub(super) fn leave_deed_cond(s: &mut GameState, bbl: &str) {
+pub(crate) fn leave_deed_cond(s: &mut GameState, bbl: &str) {
     let Some(q) = s.holdings.get(bbl).and_then(|h| h.condIdx).map(|v| v.0) else { return };
     if !q.is_finite() { return; }
     let m = s.month;
@@ -54,4 +54,4 @@ pub(super) fn leave_deed_cond(s: &mut GameState, bbl: &str) {
 }
 
 /// leasing.ts depositsOn.
-pub(super) fn deposits_on(h: &Holding) -> f64 { h.tenants.iter().fold(0.0, |a, t| a + t.deposit.map_or(0.0, |v| v.0)) }
+pub(crate) fn deposits_on(h: &Holding) -> f64 { h.tenants.iter().fold(0.0, |a, t| a + t.deposit.map_or(0.0, |v| v.0)) }

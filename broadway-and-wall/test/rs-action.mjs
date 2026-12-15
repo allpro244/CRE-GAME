@@ -29,7 +29,10 @@ const CASES = Number(arg("--cases", 0));
 const MODULES = [
   "buy",
   "debt",
+  "debtreads",
+  "fund",
   "leasing",
+  "lendersreads",
   "offmarket",
   "queries",
   "settings",
@@ -130,6 +133,8 @@ for (const seed of SEEDS) {
             if (err || same) refused[name] = (refused[name] ?? 0) + 1; else moved[name] = (moved[name] ?? 0) + 1;
             // which refusal (its first words, and whether the standing note rides on it): the branches a replay reached
             { const k = A.tag ? `${name}: ${A.tag(rest.read, args)}` : `${name}: ${same ? "unchanged" : err ? err.slice(0, 28) + (/ The bank cut| standing/.test(err) ? " +standing" : "") : `done${msg ? ` · ${msg.replace(/[\d$,.]+/g, "#").slice(0, 34)}` : ""}`}`; why[k] = (why[k] ?? 0) + 1; }
+            // a list of docket items: which kinds the replay reached (the key's first word; a balloon by its kind)
+            if (A.kinds && Array.isArray(rest.read)) for (const it of rest.read) { const ks = String(it.key).split(":"); const k = `${name}: kind ${ks[0] === "balloon" ? `balloon:${ks[ks.length - 1]}` : ks[0]}${it.critical ? " (critical)" : it.soft ? " (soft)" : ""}`; why[k] = (why[k] ?? 0) + 1; }
             if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args).slice(0, 80)}):\n        ${out.join("\n        ")}`); }
           }
         }

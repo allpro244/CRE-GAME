@@ -299,7 +299,7 @@ fn expected_loss(l: &Lender, c: &str) -> f64 {
     (1.0 - w) * prior + w * own
 }
 
-fn insured_limit(s: &GameState) -> f64 { 100_000.0 * oo(s.depositCover, 1.0) * s.econ.costIdx.0 }
+pub(crate) fn insured_limit(s: &GameState) -> f64 { 100_000.0 * oo(s.depositCover, 1.0) * s.econ.costIdx.0 }
 /// maybeRaiseInsurance: the first bank to fail in a national recession, or beside another failure, raises the limit for good.
 fn maybe_raise_insurance(s: &mut GameState, i: usize) {
     let ls = s.lenders.as_deref().unwrap();

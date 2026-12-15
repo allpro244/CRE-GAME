@@ -3221,6 +3221,17 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   replays them all in four parts (`--shard`, `--cases 3`: a sampled run notes an action not seen both done and
   refused; the full run fails on it). Not reached by the replays yet: a fund's GP advance cap refusing, Cordage's
   mezz window shut, the credit book's limit on buyNote, a release price over what the player has.
+- **The player's fund vehicle** (engine-rs `actions/fund.rs`, 2026-12-15): raiseFund (with fundRaiseQuote, the
+  refusal it reads), callFundCapital, distributeFund (the waterfall, fund.rs `apply_distribute`) and fundSplitOf;
+  the raise's close is the month's (fundraise.rs). 544 replays on seeds 550991 and 12007. Not reached yet: the street
+  not backing funds, a band no source opens.
+- **The docket** (sim.ts `attentionItems`, engine-rs `actions/attention.rs`, 2026-12-15): the whole function as one
+  read-only query, its 41 kinds in TypeScript's order (critical first), with what it reads that was not yet in Rust:
+  buybox.ts `inBuyBox` (`landPencils` on the builder's residual, value.ts `inPlace`'s NOI), the fund's deployment
+  pace, credit.ts `operatingReserve` and `parkedOnLine`. rs-action replays it on states that carry a little of every
+  kind (`kinds: true` tallies the rows reached): 108 replays, 8 months, 2 seeds, 5 copies, every row the same. Not
+  reached yet: a construction capital call (the replay's states hold no development of the player's), the six-month
+  investment-period stop.
 - **Read-only queries** (engine-rs `actions/queries.rs`, chained after debt.rs; 2026-12-15): the interface's calls
   that answer a number or an object, each the existing Rust port of the TypeScript function (checked by hand to be
   the same rule, not a firm's or the street's variant), a parcel record passed as its bbl and resolved as the

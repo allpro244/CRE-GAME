@@ -1796,6 +1796,23 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   TRAP: TS passes the holding as it stood before the sale's clone into `settleDeedPayablesAtExit`. The Rust
   `partner_funds` reads the deed in the state. It is the same deed at that point in the close (it leaves the
   book afterwards); a caller that removes the holding first must move this call before the removal.
+- **What a firm reads when it answers a seller** (reader `firmReadsAll`; `engine-rs/src/month/firmdeals.rs`). The
+  pieces the player's sale (tickSales, quietOffer, firmAnswer) and the tape's talks share:
+  - firmDeals.ts `chaseHorizon`, `chaseEnds`, `classHazards`/`classHazard`, `limitToday`, `walkToday` (its
+    `chequeView` and propmarket.ts `affordable` on it), `firmW`, `forgoneOf`;
+  - rivals.ts `marketAppetite`;
+  - acquire.ts `concessionRead` with credibility.ts `credibilityKSums`.
+  The reader asks the first six living firms about every 4th listing and every 3rd of your deeds. The PREP gives
+  dry-powder records (rising, falling, all zero), sellers' concessions on record or not, pursuits let go this
+  month, last month or long ago, closed-end funds near or past the end of investing, a builder firm held to no
+  deal count, and a deed at no price. Every branch is reached.
+  TRAP: TS planValues builds a building's deal view itself when it is handed none, at the market's appraisal
+  (value.ts marketAppraisal, no grade). The Rust `firm_limit` reads the view it is given, so callers build it
+  first with `firmdeals::default_view`, which needs the state mutably (the player's own deed is its year's
+  appraisal). planning.rs `market_appraisal` now takes an optional grade (None is TS's undefined) and is
+  `pub(super)`; `tickPlanning` was replayed again and is unchanged.
+  TRAP: walkToday's view is the firm's read as an outsider only when the caller runs inside value.ts
+  `asOutsider` (actions.ts walkAwayToday). The Rust takes it as a flag (`outside`).
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

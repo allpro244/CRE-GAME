@@ -108,7 +108,12 @@ func _process(delta: float) -> void:
 	else:
 		flow.set_hole(traffic.centre, traffic.radius * 0.9 if traffic.active else 0.0)
 	people.eye = o
-	people.set_view(focus.lerp(Vector3(o.x, 0, o.z), 0.4), h)
+	# at street level the crowd's circle sits ahead of the walker, where they look
+	var pc := focus.lerp(Vector3(o.x, 0, o.z), 0.4)
+	var fwd := Vector3(d.x, 0, d.z)
+	if h < 40.0 and fwd.length() > 0.1:
+		pc = Vector3(o.x, 0, o.z) + fwd.normalized() * 35.0
+	people.set_view(pc, h)
 	signs.update_view(o, delta)
 	if prof:
 		prof_us[2] += Time.get_ticks_usec() - t0

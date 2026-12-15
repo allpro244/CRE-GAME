@@ -10,7 +10,7 @@
 # from its seed and state. Work per frame scales with the pool, never the city.
 extends Node3D
 
-const MAX_PEOPLE := 420
+const MAX_PEOPLE := 600
 const CELL := 80.0
 
 var paths: Array = []               # [PackedVector2Array points, PackedFloat32Array cumulative, side, demand, closed]
@@ -180,7 +180,12 @@ func _spawn(i: int) -> void:
 	var cum: PackedFloat32Array = path[1]
 	var L := cum[cum.size() - 1]
 	p_path[i] = id
+	# somewhere on this kerb inside the camera's circle (a kerb round a block runs far past it)
 	p_s[i] = rng.randf() * L
+	for attempt in 8:
+		if _pos_at(path, p_s[i]).distance_squared_to(centre) < radius * radius * 0.8:
+			break
+		p_s[i] = rng.randf() * L
 	p_dir[i] = 1.0 if rng.randf() < 0.5 else -1.0
 	p_v[i] = rng.randf_range(1.1, 1.55)
 	p_off[i] = rng.randf_range(0.9, 1.9)
@@ -220,6 +225,13 @@ func _spawn(i: int) -> void:
 	p_s[i] = clampf(p_s[i], 0.0, L)
 	p_seg[i] = maxi(0, cum.bsearch(p_s[i]) - 1)
 	_dress(i, p_mode[i] != WALK and p_mode[i] != ENTER and p_mode[i] != LEAVE)
+
+
+func _pos_at(path: Array, s: float) -> Vector2:
+	var pts: PackedVector2Array = path[0]
+	var cum: PackedFloat32Array = path[1]
+	var g := clampi(cum.bsearch(s) - 1, 0, pts.size() - 2)
+	return pts[g].lerp(pts[g + 1], clampf((s - cum[g]) / maxf(0.001, cum[g + 1] - cum[g]), 0.0, 1.0))
 
 
 func _dress(i: int, standing: bool) -> void:
@@ -264,14 +276,14 @@ func set_doors(pts: Array) -> void:
 
 
 func set_view(focus_xz: Vector3, cam_h: float) -> void:
+	# at walking height the pool gathers round the walker
+	radius = clampf(cam_h * 1.5 + 40.0, 45.0, 320.0)
 	centre = Vector2(focus_xz.x, -focus_xz.z)
 	# a jump (a fly-to, the first frame): deal the whole pool out round the new spot
 	if placed_at == Vector2.INF or centre.distance_to(placed_at) > radius * 0.8:
 		placed_at = centre
 		for i in n:
 			_spawn(i)
-	# at walking height the pool gathers round the walker
-	radius = clampf(cam_h * 1.5 + 80.0, 90.0, 320.0)
 	var on := cam_h < 420.0
 	if on != active:
 		active = on

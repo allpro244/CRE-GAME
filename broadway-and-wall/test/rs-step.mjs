@@ -171,6 +171,19 @@ const ALL = {
     }
     return [nums, words];
   },
+  // not a step: the loan a desk writes you on a purchase (actions.ts buyQuote) for the first eight listings and three
+  // of your deeds, all cash and on every desk, at full and half leverage, at the ask and a third over it
+  buyQuoteAll: (s) => {
+    const nums = [], words = [];
+    const bs = [...s.listings.slice(0, 8).map((l) => [l.bbl, l.ask]), ...Object.values(s.holdings ?? {}).slice(0, 3).map((h) => [h.bbl, h.costBasis]), ["9999999999", 1e6]];
+    for (const [b, ask] of bs) for (const id of ["cash", ...E.PRODUCTS.map((p) => p.id)]) for (const [lev, k] of [[1, 1], [0.5, 1.33], [1, 25]]) {
+      const q = E.buyQuote(s, parcels, b, Math.round(ask * k), id, lev);
+      nums.push(q.principal, q.ratePct, q.sheetPct ?? -1, q.equity, q.deposits, q.capPremium, q.pointsFee, q.ltvCap, q.uwDscr, q.appraised, q.uwBasis, q.overpay,
+        q.allInPct, q.uwNoi, q.modelBound ? 1 : 0, q.reqDscr, q.stabValue, q.stabNoi);
+      words.push(q.bind, q.sheetWhy ?? "-", q.advanceWhy ?? "-", q.guarantorWhy ?? "-");
+    }
+    return [nums, words];
+  },
   // not a step: what a firm reads when it answers a seller (firmdeals.rs): the street's appetite (rivals.ts
   // marketAppetite), a buyer's read of a seller's concessions (acquire.ts concessionRead); for the first six
   // living firms, its chase horizon (firmDeals.ts chaseEnds) from this month and from seven months back, the
@@ -2326,8 +2339,7 @@ ALL.maybeSuccessorFunds = (s) => E.maybeSuccessorFunds(s, parcels);
 // rivals.ts maybeNewFirm: a first close accrues; a founder waiting to spin out takes the slot first
 ALL.maybeNewFirm = (s) => E.maybeNewFirm(s);
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["unsolicitedAll", "paperWorthAll", "firmEntryPitchAll", "firmMoveAll", "quietOfferAll", "refiQuotesAll", "netWorthAll", "playerQuoteAll", "planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll", "holdoutAll"]);
-READERS.add("entryPitchAll"); // month close (a line of its own, so the list above merges)
+const READERS = new Set(["buyQuoteAll", "unsolicitedAll", "paperWorthAll", "firmEntryPitchAll", "firmMoveAll", "quietOfferAll", "refiQuotesAll", "netWorthAll", "playerQuoteAll", "planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll", "holdoutAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -2339,6 +2351,8 @@ function editTa(o, k, f) {
 }
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
 const moved = {}, cover = {}, threw = {}, ran = {}, spent = {};
+// a reader of the month close's, added here, away from the list above, so the list merges
+READERS.add("entryPitchAll");
 const PREP = {
   // every door of the six steps it runs, each step's own PREP in its order
   refreshListings: (x) => { for (const k of ["listHolderExit", "repriceTape", "listDefaults", "listReviews", "listRebalance", "landSales"]) PREP[k](x); },
@@ -5520,6 +5534,15 @@ const PREP = {
   tickPlanning: (x) => prepPlanning(x),
   tickSplits: (x) => prepSplits(x),
   tickBrokerCalls: (x) => prepBrokerCalls(x),
+  // the desks and the sponsor's record as the player's quote reads them (playerQuoteAll) on half the states, then
+  // buyPiecesAll's listings, deeds and fund
+  buyQuoteAll: (x) => {
+    if (rand() < 0.5) PREP.playerQuoteAll(x);
+    PREP.buyPiecesAll(x);
+    // a sponsor worth a little (a recourse desk signs no more than you are worth) or under water
+    const u = rand();
+    if (u < 0.3) x.cash -= E.netWorth(x, parcels) - (2e5 + rand() * 3e6); else if (u < 0.4) x.cash = -5e7 * rand();
+  },
   // half-built jobs on listed lots (each use, some barely started, some nearly done, a bid on record or not, big
   // enough for the out-of-town builder or not), some on a deed you hold or with your job already on it; the
   // contractors' book present or not, the abatement on or off; holders and firms you have closed with before

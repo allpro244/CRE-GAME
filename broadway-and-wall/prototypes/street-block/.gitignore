@@ -21,3 +21,5 @@ assets/payload-*.json
 # generated test data: payloads by tools/bootstrap.sh (payload.sh), the game's life by tools/life.sh
 assets/life-*.json
 assets/makehuman/
+assets/life/people.bin
+assets/life/people_tex/

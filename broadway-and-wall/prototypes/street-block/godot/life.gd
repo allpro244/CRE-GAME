@@ -18,10 +18,12 @@ func build(P: Dictionary) -> void:
 	# global_shader_parameter_get*: editor-only, and it stalled software rendering.)
 	if not Engine.has_meta("city_globals"):
 		Engine.set_meta("city_globals", true)
-		for g in ["city_wet", "city_snow"]:
+		for g in ["city_wet", "city_snow", "city_season"]:
 			RenderingServer.global_shader_parameter_add(g, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 	if OS.get_environment("LIFE_WET") != "":
 		RenderingServer.global_shader_parameter_set("city_wet", float(OS.get_environment("LIFE_WET")))   # pictures of the rain
+	var t0 := Time.get_ticks_msec()
+	var tl := []
 	for p in P["parcels"]:
 		var r: Array = p["ring"]
 		var c := Vector2.ZERO
@@ -29,24 +31,39 @@ func build(P: Dictionary) -> void:
 		lot_c[str(p["bbl"])] = c / maxf(1.0, r.size())
 	flow = preload("res://flow.gd").new()
 	add_child(flow)
+	tl.append("lots %d" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
 	flow.build(P)
+	tl.append("flow %d" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
 	if OS.get_environment("LIFE_OFF") != "":
 		visible = false   # debugging: the city without its life
 		process_mode = Node.PROCESS_MODE_DISABLED
 	traffic = preload("res://traffic.gd").new()
 	add_child(traffic)
 	traffic.build(P)
+	tl.append("traffic %d" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
 	people = preload("res://people.gd").new()
 	add_child(people)
 	people.build(P)
+	tl.append("people %d" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
 	signs = preload("res://signs.gd").new()
 	add_child(signs)
 	signs.build(P)
+	tl.append("signs %d" % (Time.get_ticks_msec() - t0))
+	# measuring: LIFE_HIDE=people,traffic,flow hides those
+	for part in OS.get_environment("LIFE_HIDE").split(",", false):
+		var nd = {"people": people, "traffic": traffic, "flow": flow, "signs": signs}.get(part)
+		if nd:
+			nd.visible = false
+			nd.process_mode = Node.PROCESS_MODE_DISABLED
+	print("LIFE built (ms): ", ", ".join(tl))
 
 
 func set_signs(items: Array) -> void:
+	var t0 := Time.get_ticks_msec()
 	signs.set_signs(items)
+	var t1 := Time.get_ticks_msec()
 	people.set_doors(signs.door_points())
+	print("LIFE signs set in %d ms, doors in %d ms" % [t1 - t0, Time.get_ticks_msec() - t1])
 
 
 # the game's dyn items (dynItems.ts): job sites still working send mixers down their streets
@@ -81,6 +98,7 @@ var prof_n := 0
 func _process(delta: float) -> void:
 	if prof:
 		prof_n += 1
+		print("LIFE_FRAME %d %d ms" % [prof_n, int(delta * 1000.0)])
 		if prof_n % 30 == 0:
 			print("LIFE_CROWD live %d, buckets %s, radius %d" % [people.live, str(people.cnt), people.radius])
 			print("LIFE_PROF traffic %d us, people %d us, life %d us a frame (cars %d, people %d, flow %d)" % [prof_us[0] / 30, prof_us[1] / 30, prof_us[2] / 30, traffic.n, people.live, flow.total])
@@ -104,6 +122,7 @@ func _process(delta: float) -> void:
 	else:
 		flow.set_hole(traffic.centre, traffic.radius * 0.9 if traffic.active else 0.0)
 	people.eye = o
+	traffic.eye = o
 	# at street level the crowd's circle sits ahead of the walker, where they look
 	var pc := focus.lerp(Vector3(o.x, 0, o.z), 0.4)
 	var fwd := Vector3(d.x, 0, d.z)

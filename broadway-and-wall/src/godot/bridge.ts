@@ -21,6 +21,22 @@ export const GODOT = typeof window !== "undefined" &&
 
 const send = (m: object) => ipc()?.postMessage(JSON.stringify(m));
 
+// HERO: walk mode (the third-person hero, godot/hero.gd). Godot owns the state and reports
+// it ({t:"walk",on}) whether F2 or the map's Walk button changed it; the button asks.
+let walkOn = false;
+const walkSubs = new Set<() => void>();
+export const godotWalk = {
+  get: () => walkOn,
+  subscribe: (f: () => void) => { walkSubs.add(f); return () => { walkSubs.delete(f); }; },
+  set: (on: boolean) => send({ t: "walk", on }),
+};
+function setWalkState(on: boolean) {
+  if (on === walkOn) return;
+  walkOn = on;
+  walkSubs.forEach((f) => f());
+}
+// END HERO
+
 /** The pointer is "over the UI" when the element under it is not the bare page. */
 function overUi(el: Element | null): boolean {
   if (!el) return false;
@@ -56,7 +72,6 @@ export function startGodotBridge() {
   // Ctrl move it, so the game's own hotkeys (Space = play/pause, letters, digits) stand
   // down — benched in the capture phase before the desks' window listeners see them.
   // Typing in a field is untouched. Godot reports {t:"walk",on} when F2 toggles it.
-  let walkOn = false;
   window.addEventListener("keydown", (e) => {
     if (!walkOn || e.metaKey || e.ctrlKey || e.altKey) return;
     const a = e.target as HTMLElement | null;
@@ -73,7 +88,7 @@ export function startGodotBridge() {
       const d = (ev as CustomEvent).detail;
       m = typeof d === "string" ? JSON.parse(d) : d;
     } catch { return; }
-    if (m.t === "walk") { walkOn = !!m.on; return; }   // HERO: see the hotkey bench above
+    if (m.t === "walk") { setWalkState(!!m.on); return; }   // HERO: hotkey bench above, Walk button
     const st = useStore.getState();
     if (st.phase !== "playing") return;
     if (m.t === "click") { if (m.bbl) st.focus(m.bbl, true); else st.select(null); }

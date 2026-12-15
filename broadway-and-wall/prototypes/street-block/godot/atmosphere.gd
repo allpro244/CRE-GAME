@@ -96,10 +96,17 @@ static func _pal(tab: Array, el: float) -> Color:
 func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
 	sun = p_sun
 	env = p_env
+	# the shared globals: atmosphere.gd is their owner, but streets.gd and life.gd may run
+	# first, so add only what is not there yet, and set the metas their guards read
+	# ("city_globals": wet, snow; "city_season_global": season)
+	# (never global_shader_parameter_get_list: editor-only, returns nothing in a run build)
 	if not Engine.has_meta("city_globals"):
 		Engine.set_meta("city_globals", true)
-		for gname in ["city_wet", "city_snow", "city_season"]:
+		for gname in ["city_wet", "city_snow"]:
 			RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
+	if not Engine.has_meta("city_season_global"):
+		Engine.set_meta("city_season_global", true)
+		RenderingServer.global_shader_parameter_add("city_season", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 	sky_mat = ShaderMaterial.new()
 	sky_mat.shader = load("res://sky.gdshader")
 	var sky := Sky.new()
@@ -156,6 +163,7 @@ func attach_world(w: Node3D) -> void:
 	if w == world or w == null:
 		return
 	world = w
+	var t0 := Time.get_ticks_usec()
 	# the mainland lies where the old renderer put it: by the city's seed (src/map/real/sky.ts)
 	var C = get_parent().get("C")
 	var seed := 1.0
@@ -164,7 +172,9 @@ func attach_world(w: Node3D) -> void:
 	sky_mat.set_shader_parameter("shore_az", fposmod(seed * 2.399963, TAU))
 	sky_mat.set_shader_parameter("shore_seed", fposmod(seed, 97.0))
 	_take_water()
+	var t1 := Time.get_ticks_usec()
 	_update()
+	print("WORLD light attach %.0f ms (water, shore field, leaves, snow, clouds, probe) + update %.0f ms" % [(t1 - t0) / 1000.0, (Time.get_ticks_usec() - t1) / 1000.0])
 
 
 # ------------------------------------------------------------------ the game's controls
@@ -326,29 +336,44 @@ func _update() -> void:
 	# reason a shaded street is never ink-blue. SDFGI (tier 2) computes it; below that this
 	# stands in for it (sunlit masonry reflects ~30% of a warm sun).
 	var bounce := _pal(SUNCOL, el) * Color(0.62, 0.56, 0.5) * (1.0 - dull * 0.6)
-	env.ambient_light_color = zen.lerp(hor, 0.5).lerp(bounce, 0.4)
-	env.ambient_light_sky_contribution = 0.45 - 0.25 * low_sun
-	env.ambient_light_energy = 1.1 * (1.0 + dull * 0.3)
+	# the open sky's share is kept small: a large sky term flattens lit and shaded faces
+	# into one colour. The rest is a neutral daylight fill plus the warm bounce.
+	var fill := Color(0.6, 0.62, 0.65).lerp(grey, dull)
+	env.ambient_light_color = fill.lerp(bounce, 0.5)
+	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun
+	# measured: shade at street level must land ~35-45% of sunlit on screen (it was 20%)
+	env.ambient_light_energy = 2.0 * (1.0 + dull * 0.2)
+	if probe:
+		probe.ambient_color = env.ambient_light_color
+		probe.ambient_color_energy = env.ambient_light_energy
 
 	# haze: aerial perspective makes distance read as distance. The horizon's hue but
 	# not its full strength, so a low sun hazes rather than drowns.
-	var fog_col := hor.lerp(zen, 0.3).lerp(Color(hor.get_luminance(), hor.get_luminance(), hor.get_luminance()), 0.35) * 0.85
+	# haze: a clean blue-grey of the horizon's brightness (never the horizon's own hue,
+	# which went lavender), warmer at low sun
+	var hl := hor.get_luminance()
+	var fog_col := Color(0.66, 0.74, 0.86).lerp(Color(0.95, 0.8, 0.62), low_sun * 0.6) * clampf(hl * 1.1, 0.4, 1.0)
 	# under cloud the haze is lit by a grey sky, not the sun: darker, so the street keeps its contrast
-	env.fog_light_color = fog_col * (1.0 - dull * 0.35)
+	env.fog_light_color = fog_col.lerp(grey, dull) * (1.0 - dull * 0.3)
 	env.fog_light_energy = 1.0
-	# 0.00012/m: extinction 3.9/visibility, a fair day's ~30 km; a little thicker at low sun
-	env.fog_density = 0.00012 * _haze * (1.0 + 0.4 * (1.0 - smoothstep(8.0, 25.0, el)))
-	env.fog_aerial_perspective = 0.3
+	# depth haze: clear for the first ~1.2 km (the town reads crisp), then thickening to
+	# the horizon; a fair day's visibility (~30 km) sets how far it goes
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 1200.0 / sqrt(_haze)
+	env.fog_depth_end = 9000.0 / _haze
+	env.fog_depth_curve = 1.6
+	env.fog_density = clampf(0.55 * sqrt(_haze), 0.0, 1.0)
+	env.fog_aerial_perspective = 0.0
 	env.fog_sun_scatter = 0.35 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
 	env.fog_height = 25.0
-	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0008
+	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0
 
 	# exposure and grading: rich and warm, never grey; golden hour richer still
 	env.tonemap_exposure = (1.0 + 0.25 * low_sun) * (1.0 + dull * 0.2)
 	var golden := 1.0 - smoothstep(10.0, 22.0, el)
 	_sat = 1.12 + golden * 0.08 - dull * 0.16 - winter * 0.05 + summer * 0.04
 	env.adjustment_saturation = _sat
-	env.adjustment_contrast = 1.06 + golden * 0.04 - dull * 0.05
+	env.adjustment_contrast = 1.1 + golden * 0.04 - dull * 0.06
 	env.adjustment_brightness = 1.0
 	_grade(golden * (1.0 - dull), dull)
 	env.glow_intensity = 0.35
@@ -358,6 +383,7 @@ func _update() -> void:
 	RenderingServer.global_shader_parameter_set("city_snow", _snow)
 	_season_look()
 	_dev_off()
+	_dev_tonemap()
 	_cloud_shadow_look(dull)
 	for m in water_mats:
 		m.set_shader_parameter("chop", 0.9 if weather == "rain" else (0.35 if weather == "fog" else 0.55))
@@ -369,6 +395,16 @@ func _update() -> void:
 		rain.visible = rain.emitting
 	if probe and absf(hours - _probe_hours) > 0.25:
 		_refresh_probe()
+
+
+var _is_shot := -1
+func _shot_run() -> bool:
+	if _is_shot == -1:
+		_is_shot = 0
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--shot"):
+				_is_shot = 1
+	return _is_shot == 1
 
 
 # For the cost table: --frame-ms prints the mean frame time over 60 frames after 30 to warm up
@@ -386,6 +422,13 @@ func _measure() -> void:
 	elif _mf == 90:
 		print("WORLD frame_ms tier=%d %.1f on %s" % [tier, (Time.get_ticks_usec() - _mt) / 60000.0, RenderingServer.get_video_adapter_name()])
 		_mf = -2
+
+
+# For tuning pictures: --tonemap=agx|aces|filmic picks the tone mapper.
+func _dev_tonemap() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--tonemap="):
+			env.tonemap_mode = {"agx": Environment.TONE_MAPPER_AGX, "aces": Environment.TONE_MAPPER_ACES, "filmic": Environment.TONE_MAPPER_FILMIC}.get(a.split("=")[1], env.tonemap_mode)
 
 
 # For tuning pictures: --atmo-off=fog,glow,adjust,ssao,ssil,sdfgi,ssr turns effects off.
@@ -418,7 +461,23 @@ func _grade(gold: float, dull: float) -> void:
 	env.adjustment_color_correction = t
 
 
+# For pictures and bisecting cost: --hide=<script name part> hides (and stops) every node whose
+# script path contains it, e.g. --hide=life drops traffic and crowds.
+var _hid := false
 func _process(delta: float) -> void:
+	if not _hid:
+		_hid = true
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--hide="):
+				var want := a.split("=")[1]
+				var n := 0
+				for nd in get_tree().root.find_children("*", "", true, false):
+					var sc = nd.get_script()
+					if sc and sc.resource_path.contains(want):
+						nd.process_mode = Node.PROCESS_MODE_DISABLED
+						if nd is Node3D: nd.visible = false
+						n += 1
+				print("WORLD hid ", n, " ", want)
 	_cloud_shadow_step(delta)
 	_measure()
 	# the reflection probe follows the camera across the city
@@ -450,7 +509,9 @@ func _take_water() -> void:
 		return
 	if world.has_method("water_materials"):
 		water_mats = world.water_materials()
+	var ts := Time.get_ticks_usec()
 	_shore_field()
+	print("WORLD light shore field %.0f ms" % ((Time.get_ticks_usec() - ts) / 1000.0))
 	_take_leaves()
 	_snow_on_roofs()
 	_make_cloud_shadows()
@@ -462,7 +523,9 @@ func _take_water() -> void:
 		probe.interior = false
 		probe.enable_shadows = false
 		probe.intensity = 0.9
-		probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+		# COLOR (set from the environment's fill every update), not DISABLED: DISABLED means
+		# no ambient light at all inside the box, and every shaded street went navy-black
+		probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 		probe.mesh_lod_threshold = 8.0
 		probe.update_mode = ReflectionProbe.UPDATE_ONCE
 		probe.cull_mask = 1
@@ -563,7 +626,7 @@ func _make_cloud_shadows() -> void:
 	clouds = Decal.new()
 	clouds.size = Vector3(CLOUD_D, 1200.0, CLOUD_D)
 	clouds.texture_albedo = nt
-	clouds.modulate = Color(0.05, 0.07, 0.12, 1.0)
+	clouds.modulate = Color(0.1, 0.105, 0.12, 1.0)
 	clouds.albedo_mix = 0.35
 	clouds.normal_fade = 0.0
 	clouds.upper_fade = 0.0
@@ -588,12 +651,15 @@ func _cloud_shadow_look(dull: float) -> void:
 	g.set_offset(1, edge + 0.08)
 	g.set_color(1, Color(1, 1, 1, 1))
 	# under a cloud the sun is gone and only the sky lights the ground: about half as bright
-	clouds.albedo_mix = 0.7 * smoothstep(0.08, 0.25, cov) * (1.0 - dull)
+	clouds.albedo_mix = 0.35 * smoothstep(0.08, 0.25, cov) * (1.0 - dull)
 	clouds.visible = clouds.albedo_mix > 0.01
 
 
 func _cloud_shadow_step(delta: float) -> void:
 	if clouds == null or not clouds.visible:
+		return
+	# pictures (--shot) hold the clouds still, so the same view always gets the same shade
+	if _shot_run():
 		return
 	_cloud_drift += CLOUD_WIND * delta
 	# x east, z south in the world: the decal slides downwind; once it has gone a quarter

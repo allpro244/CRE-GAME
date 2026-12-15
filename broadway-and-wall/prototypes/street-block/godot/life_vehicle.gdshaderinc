@@ -21,8 +21,8 @@ vec3 vehicle(vec4 vc, vec3 paint, float braking, vec3 mp, vec3 mn, float seed,
 	if (k > 0.875) {
 		// paint: a metallic base under a clear coat, the coat's slight orange peel
 		base = paint * (1.0 - 0.35 * grime);
-		rough = 0.3 + 0.35 * grime;
-		metal = 0.5;
+		rough = 0.16 + 0.4 * grime;
+		metal = 0.35;
 		coat = 1.0 - 0.7 * grime;
 		nudge = (vec3(vnoise3(mp * 90.0), vnoise3(mp * 90.0 + 7.1), vnoise3(mp * 90.0 + 3.3)) - 0.5) * 0.04;
 		// panel gaps down the sides (doors) and under the waist, darker in the seam
@@ -37,11 +37,13 @@ vec3 vehicle(vec4 vc, vec3 paint, float braking, vec3 mp, vec3 mn, float seed,
 		}
 	} else if (k > 0.625) {
 		// glass: tinted and glossy; behind it the seats' and headrests' silhouettes
-		base = vec3(0.02, 0.025, 0.03);
-		rough = 0.02;
-		metal = 0.9;
+		// glass: a mirror of the sky at a glancing angle (metal, very smooth), dark straight on
+		base = vec3(0.1, 0.12, 0.14);
+		rough = 0.01;
+		metal = 1.0;
 		float seat = step(0.95, mp.y) * step(mp.y, 1.25) * (step(abs(mp.z + 0.3), 0.18) + step(abs(mp.z - 0.6), 0.18)) * step(abs(mp.x), 0.6);
-		base = mix(base, vec3(0.06, 0.055, 0.05), clamp(seat, 0.0, 1.0) * 0.8);
+		base = mix(base, vec3(0.04, 0.035, 0.03), clamp(seat, 0.0, 1.0) * 0.8);
+		metal = mix(metal, 0.7, clamp(seat, 0.0, 1.0));
 	} else if (k > 0.375) {
 		// lamps: a clear lens over a chrome reflector
 		rough = 0.08; metal = 0.6;
@@ -52,8 +54,9 @@ vec3 vehicle(vec4 vc, vec3 paint, float braking, vec3 mp, vec3 mn, float seed,
 	} else {
 		// trim, tyres, rims: chrome and alloy shine, rubber stays matte
 		float lum = dot(vc.rgb, vec3(0.33));
-		if (lum > 0.6) { rough = 0.18; metal = 0.9; }
-		else if (lum < 0.1) { rough = 0.75; }
+		if (lum > 0.6) { rough = 0.18; metal = 0.9; }                      // chrome
+		else if (lum > 0.3) { rough = 0.32; metal = 0.85; }               // alloy rims
+		else if (lum < 0.1) { rough = 0.92; base = max(base, vec3(0.05)); } // tyres: matte rubber
 		base *= 1.0 - 0.3 * grime;
 	}
 	return base;

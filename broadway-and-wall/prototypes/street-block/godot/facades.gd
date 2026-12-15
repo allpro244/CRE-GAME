@@ -91,9 +91,9 @@ const FAMS := {
 	"shed": {"k": K_SHED, "tex": T_METAL, "ts": 3.0, "pal": ["a8a49a", "8f9497", "b5ad9b", "7d8a8c", "c2bba9", "6a7a70"], "trim": "9a9a96",
 		"bay": 4.2, "ww": 0.8, "wh": 0.25, "wc": 0.72, "px": 4.0, "py": 1.0, "lint": L_NONE, "fh": 4.5, "corn": "coping", "para": 0.4, "awn": 0.0},
 	# ---- post-war and after
-	"modern": {"k": K_PRECAST, "tex": T_CONCRETE, "ts": 4.0, "pal": ["c9c0b0", "b8b0a0", "d4ccbc", "a8a094"], "trim": "d0ccc4",
+	"modern": {"k": K_PRECAST, "tex": T_CONCRETE, "ts": 4.0, "pal": ["c9c0b0", "b8b0a0", "d4ccbc", "a8a094"], "trim": "d0ccc4", "acc": "5d6a74",
 		"ww": 0.84, "wh": 0.5, "wc": 0.56, "px": 3.0, "py": 1.0, "lint": L_NONE, "frame": "555b60", "corn": "coping", "para": 0.7, "rev": 0.2, "bay": 3.2},
-	"precast": {"k": K_PRECAST, "tex": T_CONCRETE, "ts": 4.0, "pal": ["d6d2c8", "c8c4ba", "e0dcd2", "bdb6aa"], "trim": "d6d2c8",
+	"precast": {"k": K_PRECAST, "tex": T_CONCRETE, "ts": 4.0, "pal": ["d6d2c8", "c8c4ba", "e0dcd2", "bdb6aa"], "trim": "d6d2c8", "acc": "7a6a58",
 		"ww": 0.5, "wh": 0.5, "px": 2.0, "py": 1.0, "lint": L_NONE, "frame": "4a4e52", "corn": "coping", "para": 0.6, "rev": 0.24, "bay": 3.0},
 	"midcentury": {"k": K_MIDC, "tex": T_CONCRETE, "ts": 4.0, "pal": ["e0ddd4", "d4d0c6", "c8c4b8"], "acc": "3a6a8a", "trim": "d8d4cc",
 		"ww": 0.82, "wh": 0.46, "wc": 0.6, "px": 3.0, "py": 1.0, "lint": L_NONE, "frame": "a8acae", "corn": "cap", "para": 0.5, "rev": 0.14, "bay": 3.0},
@@ -250,7 +250,21 @@ static func row(name: String) -> Dictionary:
 # The texture arrays (albedo, normal, ARM) and each layer's mean colour, from the imported textures.
 static func tex_arrays() -> Dictionary:
 	# built once from the imported textures (about 1.5 s), then kept in user:// for the next start
-	var tag := "user://wall_tex_v1_%d" % hash(WALL_TEX)
+	# the cache key covers every source file's size and date, so a changed or newly fetched texture
+	# rebuilds it; a missing texture builds a grey stand-in and the result is not cached
+	var sig := []
+	var complete := true
+	for n in WALL_TEX:
+		for suf in ["diff", "nor", "arm"]:
+			var src := "res://tex/%s_%s.jpg" % [n, suf]
+			var f := FileAccess.open(src, FileAccess.READ)
+			if f == null:
+				# an exported game keeps only the imported copy: fine; missing altogether is not
+				complete = complete and ResourceLoader.exists(src)
+				sig.append(src)
+			else:
+				sig.append([src, f.get_length(), FileAccess.get_modified_time(src)])
+	var tag := "user://wall_tex_v2_%d" % hash(sig)
 	if FileAccess.file_exists(tag + "_avg.var"):
 		var f := FileAccess.open(tag + "_avg.var", FileAccess.READ)
 		var got := {"avg": f.get_var()}
@@ -264,8 +278,13 @@ static func tex_arrays() -> Dictionary:
 	for suf in ["diff", "nor", "arm"]:
 		var imgs: Array[Image] = []
 		for n in WALL_TEX:
-			var tex: Texture2D = load("res://tex/%s_%s.jpg" % [n, suf])
-			var img: Image = tex.get_image()
+			var tex: Texture2D = load("res://tex/%s_%s.jpg" % [n, suf]) if ResourceLoader.exists("res://tex/%s_%s.jpg" % [n, suf]) else null
+			var img: Image = tex.get_image() if tex else null
+			if img == null:
+				push_warning("wall texture missing: %s_%s (run tools/fetch-assets.sh)" % [n, suf])
+				complete = false
+				img = Image.create(1024, 1024, false, Image.FORMAT_RGBA8)
+				img.fill(Color(0.5, 0.5, 1.0) if suf == "nor" else (Color(1.0, 0.8, 0.0) if suf == "arm" else Color(0.5, 0.5, 0.5)))
 			if img.is_compressed():
 				img.decompress()
 			img.clear_mipmaps()
@@ -284,10 +303,12 @@ static func tex_arrays() -> Dictionary:
 		out[suf] = arr
 	while out["avg"].size() < 16:
 		out["avg"].append(Vector3.ONE * 0.5)
+	if not complete:
+		return out
 	for suf in ["diff", "nor", "arm"]:
 		ResourceSaver.save(out[suf], tag + "_" + suf + ".res")
-	var f := FileAccess.open(tag + "_avg.var", FileAccess.WRITE)
-	f.store_var(out["avg"])
+	var fw := FileAccess.open(tag + "_avg.var", FileAccess.WRITE)
+	fw.store_var(out["avg"])
 	return out
 
 

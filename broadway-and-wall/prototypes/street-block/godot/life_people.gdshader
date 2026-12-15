@@ -10,14 +10,21 @@ shader_type spatial;
 render_mode cull_back;
 
 global uniform float city_wet;
+global uniform float city_season;   // atmosphere.gd: 1 deep winter .. 0 high summer (coats from 0.6)
 uniform sampler2D anim : filter_nearest;
+// the outfit's, hair's and shoes' own textures (MakeHuman's CC0 system assets), one layer each
+uniform sampler2DArray cloth : source_color, filter_linear_mipmap, repeat_disable;
 uniform bool fem = false;
+uniform bool debug_all_hair = false;
+uniform int debug_style = -1;
+uniform int skin_base = 0;
 uniform int clip_start[6];
 uniform int clip_len[6];
 
 varying flat vec3 top_col;
 varying flat float seed;
 varying flat float region;
+varying vec4 tuv;              // CUSTOM2: texture u, v, layer, 1 if textured
 varying float rest_y;          // the rest pose's height: the waistband and collar decided per pixel
 varying vec3 rest_p;           // the rest pose's position: the cloth's weave and the hair's strands follow the body
 
@@ -39,6 +46,7 @@ void vertex() {
 	float ph = fract(a);
 	seed = ph;
 	region = UV2.x;
+	tuv = CUSTOM2;
 	rest_y = VERTEX.y / (fem ? 0.95 : 1.0);
 	rest_p = VERTEX;
 	// who they are, from the seed (people.gd uses the same seed for the build and pace)
@@ -52,7 +60,17 @@ void vertex() {
 	bool hide = (part > 2.5 && part < 3.5 && !bag) || (part > 3.5 && part < 4.5 && !phone)
 		|| (part > 4.5 && part < 5.5 && !umbrella) || (part > 5.5 && part < 6.5 && !long_hair)
 		|| (part > 6.5 && part < 7.5 && !skirt) || (part > 7.5 && part < 8.5 && !pack)
-		|| (part > 9.5 && long_hair);
+		|| (part > 9.5 && part < 10.5 && long_hair);
+	// real hair (40..) and shoes (60..): one style each, by the seed
+	int nh = fem ? 4 : 4;
+	int hair_style = debug_style >= 0 ? debug_style : int(hash(ph * 41.3) * float(nh));
+	int shoe_style = int(hash(ph * 43.7) * 2.0);
+	if (part > 39.5 && part < 59.5 && int(part + 0.5) - 40 != hair_style && !debug_all_hair) hide = true;
+	if (part > 59.5 && part < 79.5 && int(part + 0.5) - 60 != shoe_style) hide = true;
+	// winter coats: about half the people, an overcoat or a padded jacket
+	bool coat_on = city_season >= 0.6 && hash(ph * 51.7) < 0.55;
+	int coat_kind = hash(ph * 53.9) < 0.55 ? 80 : 81;
+	if (part > 79.5 && (!coat_on || int(part + 0.5) != coat_kind)) hide = true;
 	// the clip and where in it: a walk cycle is two steps, ~1.44 m; the pace is people.gd's
 	int clip = standing ? (talking ? 4 : (phone ? 5 : 3)) : (umbrella ? 2 : (phone ? 1 : 0));
 	float pace = 1.1 + 0.45 * fract(ph * 7.0);
@@ -76,7 +94,7 @@ void vertex() {
 		nn += w * (mat3(m) * NORMAL);
 	}
 	// people are not all one height or one build
-	float hs = 0.93 + 0.12 * hash(ph * 3.7);
+	float hs = 0.92 + 0.16 * hash(ph * 3.7);      // heights within about 8% either way
 	float ws = 0.92 + 0.18 * hash(ph * 5.3);
 	VERTEX = hide ? vec3(0.0, 1.0, 0.0) : p * vec3(ws, 1.0, ws) * hs;
 	NORMAL = normalize(nn);
@@ -163,8 +181,14 @@ void fragment() {
 		h += knee * 0.8 * (0.5 + 0.5 * sin(rest_y * 260.0 + vnoise(q * 30.0) * 4.0));
 		c *= 1.0 - knee * 0.12 * vnoise(q * 40.0);
 	} else if (r == 2) {
-		// skin: a little blotch and pore, soft light through it
+		// skin: MakeHuman's painted skins (young and middle-aged, three ethnicities a build),
+		// a little blotch and pore, soft light through it
 		c = skin * (0.94 + 0.1 * vnoise(q * 80.0));
+		if (tuv.z < -1.5) {
+			int k = int(hash(seed * 5.1) * 6.0);
+			c = texture(cloth, vec3(tuv.x, 1.0 - tuv.y, float(skin_base + k))).rgb;
+			skin = c;
+		}
 		h = vnoise(q * 900.0) * 0.15;
 		rough = 0.52; sh = 0.35;
 		BACKLIGHT = skin * 0.25;
@@ -211,6 +235,32 @@ void fragment() {
 		// brows take the hair's colour, a little darker
 		float hc = hash(seed * 7.7);
 		c = srgb(hc < 0.55 ? vec3(0.05, 0.04, 0.04) : (hc < 0.84 ? vec3(0.2, 0.13, 0.08) : vec3(0.35)));
+	}
+	if (r == 22 || r == 23) {
+		// coats: wool for the overcoat, quilted nylon for the jacket, in the coats' colours
+		float cc = hash(seed * 61.3);
+		vec3 coatc = srgb(cc < 0.22 ? vec3(0.13, 0.13, 0.14) : (cc < 0.4 ? vec3(0.12, 0.15, 0.25) : (cc < 0.56 ? vec3(0.6, 0.48, 0.32)
+			: (cc < 0.68 ? vec3(0.3, 0.32, 0.22) : (cc < 0.78 ? vec3(0.38, 0.1, 0.12) : (cc < 0.9 ? vec3(0.36, 0.36, 0.37) : vec3(0.05)))))));
+		c = coatc * (0.92 + 0.12 * lo);
+		if (r == 22) { h = vnoise(q * 260.0) * 0.6; rough = 0.92; sh = 0.25; }
+		else { float band = sin(q.y * 70.0); h = 0.7 * band * band; rough = 0.45; sh = 0.5; c *= 0.9 + 0.15 * band * band; }
+	} else if (r == 20) {
+		// a garment or shoes in their own texture, tinted a little per person
+		vec4 t = texture(cloth, vec3(tuv.x, 1.0 - tuv.y, tuv.z));
+		vec3 hue = top_col / max(dot(top_col, vec3(0.333)), 0.04);
+		c = mix(t.rgb, clamp(t.rgb * hue, 0.0, 1.0), 0.5);
+		rough = 0.8; sh = 0.35; h = vnoise(q * 300.0) * 0.3;
+	} else if (r == 21) {
+		// hair cards: the texture's alpha cuts the strands; coloured as the person's hair
+		vec4 t = texture(cloth, vec3(tuv.x, 1.0 - tuv.y, tuv.z));
+		float hc = hash(seed * 7.7);
+		vec3 hcol = srgb(hc < 0.3 ? vec3(0.05, 0.04, 0.04) : (hc < 0.55 ? vec3(0.16, 0.1, 0.07) : (hc < 0.72 ? vec3(0.32, 0.21, 0.13)
+			: (hc < 0.84 ? vec3(0.66, 0.54, 0.34) : (hc < 0.94 ? vec3(0.55, 0.55, 0.55) : vec3(0.42, 0.17, 0.08))))));
+		float lum = dot(t.rgb, vec3(0.333));
+		c = hcol * (0.55 + 1.2 * lum);
+		rough = 0.4; sh = 0.6; h = 0.0;
+		ALPHA = t.a;
+		ALPHA_SCISSOR_THRESHOLD = 0.3;
 	}
 	if (near > 0.0 && h != 0.0) {
 		NORMAL = bump(NORMAL, h * 0.0012 * near, VERTEX, 1.0);

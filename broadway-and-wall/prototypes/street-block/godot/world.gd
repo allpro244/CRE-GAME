@@ -106,9 +106,11 @@ class MB:
 	func wquad(mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, uv: Array, uv2: Vector2, col: Color, c0: Color, c1: Color) -> void:
 		quad(mat, a, b, c, d, n, uv, uv2, col)
 		var s := _s(mat)
+		var a0: PackedFloat32Array = s["c0"]
+		var a1: PackedFloat32Array = s["c1"]
 		for i in 6:
-			s["c0"].append_array([c0.r, c0.g, c0.b, c0.a])
-			s["c1"].append_array([c1.r, c1.g, c1.b, c1.a])
+			a0.push_back(c0.r); a0.push_back(c0.g); a0.push_back(c0.b); a0.push_back(c0.a)
+			a1.push_back(c1.r); a1.push_back(c1.g); a1.push_back(c1.b); a1.push_back(c1.a)
 
 	func tri(mat, a: Vector3, b: Vector3, c: Vector3, n: Vector3, ua := Vector2.ZERO, ub := Vector2.ZERO, uc := Vector2.ZERO, uv2 := Vector2.ZERO, col := Color.WHITE) -> void:
 		var s := _s(mat)
@@ -116,11 +118,17 @@ class MB:
 		if (b - a).cross(c - a).dot(n) > 0.0:
 			var t := b; b = c; c = t
 			var tu := ub; ub = uc; uc = tu
-		s["v"].append_array([a, b, c])
-		s["n"].append_array([n, n, n])
-		s["uv"].append_array([ua, ub, uc])
-		s["uv2"].append_array([uv2, uv2, uv2])
-		s["c"].append_array([col, col, col])
+		# push_back, not append_array([...]): no temporary Array per triangle (a third of build time)
+		var v: PackedVector3Array = s["v"]
+		var vn: PackedVector3Array = s["n"]
+		var vu: PackedVector2Array = s["uv"]
+		var vu2: PackedVector2Array = s["uv2"]
+		var vc: PackedColorArray = s["c"]
+		v.push_back(a); v.push_back(b); v.push_back(c)
+		vn.push_back(n); vn.push_back(n); vn.push_back(n)
+		vu.push_back(ua); vu.push_back(ub); vu.push_back(uc)
+		vu2.push_back(uv2); vu2.push_back(uv2); vu2.push_back(uv2)
+		vc.push_back(col); vc.push_back(col); vc.push_back(col)
 
 	func quad(mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, uv := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], uv2 := Vector2.ZERO, col := Color.WHITE) -> void:
 		tri(mat, a, b, c, n, uv[0], uv[1], uv[2], uv2, col)
@@ -248,7 +256,8 @@ var style_info: Dictionary = {}     # family -> {pal, trim, para, corn, awn, cur
 var roofs_mat: ShaderMaterial       # every flat roof: finish and tone by vertex (roofs.gdshader)
 var cornice_mat: ShaderMaterial     # carved cornice members: dentils, modillions, brackets (trim.gdshader)
 var band_mat: StandardMaterial3D    # cornices, courses, coping: per-building colour by vertex
-var awning_mat: StandardMaterial3D
+var awning_mat: ShaderMaterial
+var lamp_mat: StandardMaterial3D   # downlights in arcade ceilings
 var bidx: Dictionary = {}           # 30 m cell -> [[ring, base, top, bbl, bbox]] for party-wall tests
 
 
@@ -278,9 +287,12 @@ func _building_materials() -> void:
 	cornice_mat.set_shader_parameter("tex_diff", load("res://tex/concrete_wall_008_diff.jpg"))
 	roofs_mat = ShaderMaterial.new()
 	roofs_mat.shader = load("res://roofs.gdshader")
-	awning_mat = _flat(Color.WHITE, 0.85)
-	awning_mat.vertex_color_use_as_albedo = true
-	awning_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	lamp_mat = _flat(Color(1.0, 0.95, 0.85), 0.3)
+	lamp_mat.emission_enabled = true
+	lamp_mat.emission = Color(1.0, 0.85, 0.62)
+	lamp_mat.emission_energy_multiplier = 2.5
+	awning_mat = ShaderMaterial.new()
+	awning_mat.shader = load("res://awning.gdshader")
 	print("WALLS %d families, materials in %d ms" % [fam_id.size(), Time.get_ticks_msec() - t0])
 
 
@@ -353,6 +365,8 @@ func _bidx_build() -> void:
 
 
 # How high the neighbours stand against wall p->q (CCW ring): 0 if any part of it looks onto open air.
+var cover_skip := ""   # a lot whose own volumes do not count as neighbours (an arcade's set-back wall)
+
 func _cover(p: Vector2, q: Vector2, base: float) -> float:
 	if bidx.is_empty():
 		_bidx_build()
@@ -364,7 +378,7 @@ func _cover(p: Vector2, q: Vector2, base: float) -> float:
 		var s: Vector2 = p + e * f + n2 * 1.2
 		var best := 0.0
 		for it in bidx.get(Vector2i(floori(s.x / 30.0), floori(s.y / 30.0)), []):
-			if it[1] > base + 2.0 or it[2] < base + 2.0 or it[2] <= best or dyn.has(it[3]):
+			if it[1] > base + 2.0 or it[2] < base + 2.0 or it[2] <= best or dyn.has(it[3]) or it[3] == cover_skip:
 				continue
 			if (it[4] as Rect2).has_point(s) and Geometry2D.is_point_in_polygon(s, it[0]):
 				best = it[2]
@@ -441,8 +455,12 @@ func _band(mb: MB, ring: PackedVector2Array, mask: Array, y0: float, y1: float, 
 			mb.quad(mat, g3(q.x, q.y, y0), g3(oq.x, oq.y, y0), g3(oq.x, oq.y, y1), g3(q.x, q.y, y1), Vector3(t.x, 0, -t.y), ZUV, Vector2.ZERO, col)
 
 
-# Shop awnings along one street wall: one per shopfront bay, or one long one.
-func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bool, fh := FLOOR_M) -> void:
+# Shop awnings along one street wall: one per shopfront unit (or one long one), canvas on a frame:
+# from the wall below the sign band out ~1.4 m and down, sagging a little between the arms, a
+# valance hanging from the front edge. Pattern by tenant: plain, striped, striped and scalloped.
+func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bool, fh := FLOOR_M, vac := 0.0, seed := 0.0) -> void:
+	if long and vac > 0.5:
+		return
 	var e := q - p
 	var L := e.length()
 	var t := e / L
@@ -450,8 +468,9 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 	var nb: float = max(1.0, floor(L / bay_m))
 	var b := L / nb
 	var yi := fh * 0.77
-	var yo := fh * 0.58
-	var dep := 1.25
+	var dep := 1.45
+	var drop := 0.7
+	var val := 0.3
 	var spans := []
 	if long:
 		spans.append(Vector2(0.3, L - 0.3))
@@ -460,16 +479,45 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 			spans.append(Vector2((k + 0.5) * b - b * 0.42, (k + 0.5) * b + b * 0.42))
 	var n3 := Vector3(n.x, 0, -n.y)
 	var t3 := Vector3(t.x, 0, -t.y)
-	var up := (n3 * (yi - yo) + Vector3.UP * dep).normalized()
-	for sp: Vector2 in spans:
-		var a0 := p + t * sp.x
-		var a1 := p + t * sp.y
-		var b0 := a0 + n * dep
-		var b1 := a1 + n * dep
-		mb.quad(awning_mat, g3(a0.x, a0.y, yi), g3(a1.x, a1.y, yi), g3(b1.x, b1.y, yo), g3(b0.x, b0.y, yo), up, ZUV, Vector2.ZERO, col)
-		mb.quad(awning_mat, g3(b0.x, b0.y, yo), g3(b1.x, b1.y, yo), g3(b1.x, b1.y, yo - 0.32), g3(b0.x, b0.y, yo - 0.32), n3, ZUV, Vector2.ZERO, col)
-		mb.tri(awning_mat, g3(a0.x, a0.y, yi), g3(b0.x, b0.y, yo), g3(b0.x, b0.y, yo - 0.32), -t3, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col)
-		mb.tri(awning_mat, g3(a1.x, a1.y, yi), g3(b1.x, b1.y, yo), g3(b1.x, b1.y, yo - 0.32), t3, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col)
+	for si_ in spans.size():
+		var sp: Vector2 = spans[si_]
+		var pat := 0 if _h("%.1f,%.1f" % [p.x, p.y]) < 0.5 else 1
+		if not long:
+			if _unit_vacant(vac, seed, si_):
+				continue   # an empty unit (walls.gdshader draws it with the same rule)
+			var hk := _h("%.1f,%.1f,%d" % [p.x, p.y, si_])
+			if hk < 0.22:
+				continue   # this tenant has no awning
+			col = _lin(AWNINGS[int(hk * 977.0) % AWNINGS.size()])
+			pat = 0 if hk < 0.55 else (1 if hk < 0.8 else 2)
+		var cc := Color(col.r, col.g, col.b, pat / 255.0)
+		var w := sp.y - sp.x
+		# the slope in three strips across, the middle one sagging 6 cm, then the valance
+		var segs := 6
+		for k in segs:
+			var u0 := float(k) / segs
+			var u1 := float(k + 1) / segs
+			var a0 := p + t * (sp.x + w * u0)
+			var a1 := p + t * (sp.x + w * u1)
+			var s0 := 0.06 * sin(PI * u0)
+			var s1 := 0.06 * sin(PI * u1)
+			var pts := []
+			for f: float in [0.0, 0.5, 1.0]:
+				var sag: float = 4.0 * f * (1.0 - f)
+				pts.append([g3(a0.x + n.x * dep * f, a0.y + n.y * dep * f, yi - drop * f - s0 * sag), g3(a1.x + n.x * dep * f, a1.y + n.y * dep * f, yi - drop * f - s1 * sag), f])
+			for r in 2:
+				var A: Vector3 = pts[r][0]; var B: Vector3 = pts[r][1]; var C: Vector3 = pts[r + 1][1]; var D: Vector3 = pts[r + 1][0]
+				var nn := (B - A).cross(D - A).normalized()
+				if nn.y < 0.0: nn = -nn
+				var v0: float = pts[r][2] * 0.78; var v1: float = pts[r + 1][2] * 0.78
+				mb.quad(awning_mat, A, B, C, D, nn, [Vector2(w * u0, v0), Vector2(w * u1, v0), Vector2(w * u1, v1), Vector2(w * u0, v1)], Vector2.ZERO, cc)
+			var F0: Vector3 = pts[2][0]; var F1: Vector3 = pts[2][1]
+			mb.quad(awning_mat, F0, F1, F1 + Vector3.DOWN * val, F0 + Vector3.DOWN * val, n3, [Vector2(w * u0, 0.78), Vector2(w * u1, 0.78), Vector2(w * u1, 1.0), Vector2(w * u0, 1.0)], Vector2.ZERO, cc)
+		# the side cheeks and the steel arms
+		for side in [0, 1]:
+			var a := p + t * (sp.x if side == 0 else sp.y)
+			var tri_n := -t3 if side == 0 else t3
+			mb.tri(awning_mat, g3(a.x, a.y, yi), g3(a.x + n.x * dep, a.y + n.y * dep, yi - drop), g3(a.x + n.x * dep, a.y + n.y * dep, yi - drop - val), tri_n, Vector2(0, 0), Vector2(0, 0.78), Vector2(0, 1.0), Vector2.ZERO, cc)
 
 
 # One volume: walls (the shader draws windows, surrounds, ground floors and wear), then real depth
@@ -543,7 +591,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				door_at = L * 0.5
 				if g == G_DOOR and L > 9.0:
 					door_at = L * (0.25 if tint.b < 0.5 else 0.75)
-		var flags := (64 if party[i] else 0) | (32 if street[i] else 0)
+		var flags := (64 if party[i] else 0) | (32 if street[i] else 0) | clampi(roundi(float(shop_vac.get(bbl, 0.0)) * 15.0), 0, 15)
 		var col := Color(wc.r, wc.g, wc.b, flags / 255.0)
 		var n := Vector3(e.y, 0, e.x) / L
 		var y1 := top + para
@@ -587,16 +635,35 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				_band(mb, ring, street, top - 0.25, top + 0.05, 0.45, _lin("a4502e") * (0.85 + 0.3 * tint.g))
 			"cap":
 				_band(mb, ring, all, top - 0.1, top + 0.45, 0.12, _lin("6a6e72") if si["curtain"] else bc * 0.9)
+	# expressed slab edges on post-war frames: a concrete lip at every floor, the shadow line under it
+	if si["kind"] in [FAC.K_PRECAST, FAC.K_GRID, FAC.K_BRUTAL, FAC.K_MIDC] and top - base > 6.0:
+		var fh2: float = si["fh"]
+		var f := ceilf((base + 0.5) / fh2) * fh2
+		while f < top - 1.2:
+			_band(mb, ring, street, f - 0.12, f + 0.18, 0.16 if si["kind"] != FAC.K_BRUTAL else 0.3, bc * 1.02, 4)
+			f += fh2
 	# a base course over the ground floor on masonry styles
 	if base < 0.5 and top > FLOOR_M * 2.0 and si["kind"] in [FAC.K_STONE, FAC.K_CASTIRON, FAC.K_DECO, FAC.K_TERRA, FAC.K_MILL, FAC.K_ROMAN]:
 		_band(mb, ring, open, si["fh"] * 0.98, si["fh"] * 0.98 + 0.4, 0.1, bc)
+	# the storefront cornice: a moulded ledge over every shopfront, the sign band under it
+	if base < 0.5 and top > FLOOR_M * 1.4:
+		var shopw := []
+		var any := false
+		for i in N:
+			var g: int = (gk & 15) if i == door_wall else (gk >> 4)
+			shopw.append(open[i] and g == G_SHOP)
+			any = any or shopw[i]
+		if any:
+			_band(mb, ring, shopw, si["fh"] * 0.98, si["fh"] * 0.98 + 0.32, 0.22, bc * 0.95, 4)
+			# the fascia's lower moulding: a small ledge between the sign board and the glass
+			_band(mb, ring, shopw, si["fh"] * 0.775, si["fh"] * 0.79, 0.09, bc * 0.85, 4)
 	# shop awnings on the shopfront walls
 	if base < 0.5 and top > FLOOR_M * 1.4 and tint.b < si["awn"]:
 		var ac := _lin(AWNINGS[int(tint.r * 97.0) % AWNINGS.size()])
 		for i in N:
 			var g: int = (gk & 15) if i == door_wall else (gk >> 4)
 			if open[i] and g == G_SHOP and lens[i] > 3.5:
-				_awnings(mb, ring[i], ring[(i + 1) % N], 5.6, ac, fposmod(tint.g * 7.0, 1.0) < 0.3, si["fh"])
+				_awnings(mb, ring[i], ring[(i + 1) % N], 5.6, ac, fposmod(tint.g * 7.0, 1.0) < 0.3, si["fh"], roundi(float(shop_vac.get(bbl, 0.0)) * 15.0) / 15.0, tint.a)
 	_roof(mb, ring, top, tint, fam, year)
 
 
@@ -626,6 +693,59 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 
 
 var top_of_bbl: Dictionary = {}
+var shop_vac: Dictionary = {}   # bbl -> share of its shop units standing empty (set_shop_vacancy)
+
+
+# The game's retail leases, building by building: [{bbl, vacant}] with vacant the share (0..1) of
+# the building's shop units that have no tenant. Empty units draw papered, whitewashed or shuttered
+# glass or a bare room, a painted-out fascia and no awning; only the lots that changed are rebuilt.
+# THE rule for which shop units stand empty, shared by walls.gdshader (the same arithmetic on the
+# vertex flag), _awnings, and signs.gd: units are numbered along each street wall, unit_count() of
+# them; unit si is empty when fract((si + 1) * 0.618034 + seed) < the building's vacant share.
+const SHOP_UNIT_M := 5.6
+
+static func unit_count(wall_len: float) -> int:
+	return maxi(1, floori(wall_len / SHOP_UNIT_M))
+
+
+static func _unit_vacant(vac: float, seed: float, si: int) -> bool:
+	return fposmod((si + 1.0) * 0.618034 + seed, 1.0) < vac - 0.001
+
+
+# Is shop unit si (0-based, counted from the wall's first corner in the footprint's CCW order)
+# of building bbl empty? wall_len (optional) bounds si; the unit width is wall_len / unit_count.
+func is_unit_vacant(bbl: String, si: int, wall_len := -1.0) -> bool:
+	if si < 0 or (wall_len > 0.0 and si >= unit_count(wall_len)):
+		return false
+	var vac := roundi(float(shop_vac.get(bbl, 0.0)) * 15.0) / 15.0   # what the shader sees (4 bits)
+	return _unit_vacant(vac, _tint(bbl).a, si)
+
+
+# The life step's {t:"signs"} items straight from the page: let (0..1) is the leased share of a
+# building's shop floor (absent = fully let). Turns them into set_shop_vacancy's form.
+func set_shop_let(sign_items: Array) -> void:
+	var v := []
+	for it in sign_items:
+		if it.has("let"):
+			v.append({"bbl": str(it["bbl"]), "vacant": 1.0 - float(it["let"])})
+	set_shop_vacancy(v)
+
+
+func set_shop_vacancy(items: Array) -> void:
+	var nv := {}
+	for it in items:
+		nv[str(it["bbl"])] = clampf(float(it.get("vacant", 0.0)), 0.0, 1.0)
+	var touched := {}
+	for bbl in nv:
+		if absf(float(nv[bbl]) - float(shop_vac.get(bbl, 0.0))) > 0.03:
+			touched[cell_of_bbl.get(bbl, "")] = true
+	for bbl in shop_vac:
+		if not nv.has(bbl):
+			touched[cell_of_bbl.get(bbl, "")] = true
+	shop_vac = nv
+	for key in touched:
+		if key != "":
+			_build_cell(key)
 
 func _top_of(b: Dictionary) -> float:
 	return float(top_of_bbl.get(str(b["bbl"]), b["height"]))
@@ -664,10 +784,19 @@ func _build_cell(key: String) -> void:
 		var gk := _ground_kind(str(b["cls"]), int(b["floors"]), int(b["year"]), key2) if str(b["deco"]) == "" else G_NONE
 		var cp := _crown_plan(b, fam)
 		var roofed: bool = int(b["roof"]) == 1 or str(b["deco"]) != ""
-		if cp.is_empty():
-			_volume(mb, b["r2"], float(b["base"]), float(b["height"]), fam, _tint(key2), false, false, roofed, gk, int(b["year"]), key2, int(b.get("_i", -1)))
-		else:
-			_volume(mb, b["r2"], float(b["base"]), cp["cut"], fam, _tint(key2), false, false, true, gk, int(b["year"]), key2, int(b.get("_i", -1)))
+		var b0 := float(b["base"])
+		var ar := _arcade_plan(b, fam)
+		if not ar.is_empty():
+			# the colonnade: the ground floor set back behind columns, the tower carried over it
+			cover_skip = key2
+			_volume(mb, ar["inset"], 0.0, ar["h"], fam, _tint(key2), false, false, false, gk, int(b["year"]), key2)
+			cover_skip = ""
+			_arcade(mb, b["r2"], ar, _tint(key2), fam)
+			b0 = ar["h"] - 0.4
+			gk = G_NONE
+		var bt_: float = float(b["height"]) if cp.is_empty() else float(cp["cut"])
+		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)))
+		if not cp.is_empty():
 			_crown(mb, cp, fam, _tint(key2), int(b["year"]))
 	for bbl in dyn:
 		if cell_of_bbl.get(bbl, "") == key:
@@ -678,7 +807,10 @@ func _build_cell(key: String) -> void:
 	chunks[key] = mi
 
 
+var bt := {}   # buildings phase timings, ms (printed on the WORLD line)
+
 func _build_buildings() -> void:
+	var t := Time.get_ticks_usec()
 	for p in P["parcels"]:
 		var r := _ring2(p["ring"])
 		lot_ring[str(p["bbl"])] = r
@@ -694,12 +826,86 @@ func _build_buildings() -> void:
 		vols_by_cell[key].append(b)
 		if int(b["roof"]) == 1 and str(b["deco"]) == "" and not landmark_bbls.has(str(b["bbl"])):
 			_roof_kit(b, r)
+	bt["roofkit"] = (Time.get_ticks_usec() - t) / 1000; t = Time.get_ticks_usec()
 	if bidx.is_empty():
 		_bidx_build()
+	bt["bidx"] = (Time.get_ticks_usec() - t) / 1000; t = Time.get_ticks_usec()
 	for b in P["buildings"]:
 		_wall_kit(b)
+	bt["wallkit"] = (Time.get_ticks_usec() - t) / 1000; t = Time.get_ticks_usec()
 	for key in vols_by_cell:
 		_build_cell(key)
+	bt["cells"] = (Time.get_ticks_usec() - t) / 1000
+
+
+# ARCADES. A freestanding post-war office or apartment tower often stands on columns: the ground
+# floor glazed and set back 3 m behind a colonnade, a covered walk round it (the plaza bonus of
+# the 1961 zoning). {} unless the lot qualifies; same answer every time it is asked.
+var arcade_cache := {}
+
+func _arcade_plan(b: Dictionary, fam: String) -> Dictionary:
+	var bbl := str(b["bbl"])
+	if float(b["base"]) > 0.5 or bbl == "" or landmark_bbls.has(bbl):
+		return {}
+	if arcade_cache.has(bbl):
+		return arcade_cache[bbl]
+	var out := {}
+	var si: Dictionary = style_info.get(fam, {})
+	var floors := int(b["floors"])
+	if not si.is_empty() and int(b["year"]) >= 1955 and floors >= 8 and str(b["cls"]) in ["office", "mixed", "multifamily", "hotel"] \
+			and si["kind"] in [FAC.K_PRECAST, FAC.K_GRID, FAC.K_BRUTAL, FAC.K_CURTAIN, FAC.K_FINS, FAC.K_RIBBON, FAC.K_MIDC] and _h(bbl + "arc") < 0.45:
+		var ring := _ccw(b["r2"])
+		var free := true
+		for i in ring.size():
+			var p := ring[i]
+			var q := ring[(i + 1) % ring.size()]
+			if p.distance_to(q) > 0.5 and _cover(p, q, 0.0) > 0.0:
+				free = false
+				break
+		if free:
+			var off := Geometry2D.offset_polygon(ring, -3.0)
+			if not off.is_empty() and _area(off[0]) > _area(ring) * 0.4:
+				var fh: float = si["fh"]
+				out = {"inset": _ccw(off[0]), "h": fh * (1.0 if floors < 20 else 2.0), "fh": fh}
+	arcade_cache[bbl] = out
+	return out
+
+
+func _arcade(mb: MB, ring: PackedVector2Array, ar: Dictionary, tint: Color, fam: String) -> void:
+	ring = _ccw(ring)
+	var h: float = ar["h"]
+	var col: Color = style_info[fam]["trim"] * (0.9 + 0.2 * tint.g)
+	var all := []
+	for v in ring: all.append(true)
+	# the ceiling of the walk and the beam along its front: a band 3 m deep, inward
+	_band(mb, ring, all, h - 0.4, h, -3.0, col * 0.8)
+	# columns along every edge, at about 6 m, one on each corner
+	var N := ring.size()
+	for i in N:
+		var p := ring[i]
+		var q := ring[(i + 1) % N]
+		var L := p.distance_to(q)
+		if L < 1.0:
+			continue
+		var t := (q - p) / L
+		var n := Vector2(t.y, -t.x)
+		var k := maxi(1, roundi(L / 6.0))
+		for j in k:
+			var at := p + t * (L * float(j) / float(k)) - n * 0.45
+			if j == 0:
+				at += t * 0.45
+			# a square post-war column: a plinth, the shaft, a plain capital block under the beam
+			_box(mb, band_mat, Vector3(at.x, 0.0, at.y), Vector2(0.95, 0.95), 0.35)
+			_box(mb, band_mat, Vector3(at.x, 0.0, at.y), Vector2(0.7, 0.7), h - 0.4)
+			_box(mb, band_mat, Vector3(at.x, h - 0.7, at.y), Vector2(0.88, 0.88), 0.3)
+		# downlights in the ceiling of the walk, every 3 m along its middle
+		var kl := maxi(1, int(L / 3.0))
+		for j in kl:
+			var c := p + t * (L * (j + 0.5) / kl) - n * 1.6
+			var hx := t * 0.18
+			var hy := n * 0.18
+			var z := h - 0.41
+			mb.quad(lamp_mat, g3(c.x - hx.x - hy.x, c.y - hx.y - hy.y, z), g3(c.x + hx.x - hy.x, c.y + hx.y - hy.y, z), g3(c.x + hx.x + hy.x, c.y + hx.y + hy.y, z), g3(c.x - hx.x + hy.x, c.y - hx.y + hy.y, z), Vector3.DOWN)
 
 
 # CROWNS. A tower's top as the old renderer drew it (RealCity crown kinds, by family): the deco
@@ -752,6 +958,24 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 		plan["cut"] = top - fh
 		plan["mansard"] = [ring, top - fh, fh * 1.4, min(2.2, side * 0.12)]
 		return plan
+	if kind in [FAC.K_PRECAST, FAC.K_GRID, FAC.K_BRUTAL, FAC.K_MIDC, FAC.K_RIBBON] and floors >= 6:
+		var off := Geometry2D.offset_polygon(ring, -min(2.5, side * 0.15))
+		if off.is_empty() or _area(off[0]) < 60.0:
+			return {}
+		plan["cut"] = top
+		plan["screen"] = [_ccw(off[0]), top, top + 3.2]
+		return plan
+	if floors >= 15 and kind not in [FAC.K_CURTAIN, FAC.K_FINS, FAC.K_DIAGRID]:
+		var off := Geometry2D.offset_polygon(ring, -min(3.5, side * 0.15))
+		if off.is_empty() or _area(off[0]) < 80.0:
+			return {}
+		var pr := _ccw(off[0])
+		tiers.append([pr, top - fh, top])
+		plan["cut"] = top - fh
+		var off2 := Geometry2D.offset_polygon(pr, -2.0)
+		if not off2.is_empty():
+			plan["screen"] = [_ccw(off2[0]), top, top + 3.0]
+		return plan
 	if kind in [FAC.K_CURTAIN, FAC.K_FINS, FAC.K_DIAGRID] and floors >= 14:
 		var off := Geometry2D.offset_polygon(ring, -min(3.0, side * 0.12))
 		if off.is_empty():
@@ -763,8 +987,25 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 
 
 func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int) -> void:
-	for t in cp["tiers"]:
-		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year)
+	var deco: bool = style_info.get(fam, {}).get("kind", -1) == FAC.K_DECO
+	var nt: int = cp["tiers"].size()
+	for k in nt:
+		var t: Array = cp["tiers"][k]
+		# the top tier clad in glazed terra cotta on deco towers, the crown's richer material
+		var tf := "terracotta" if deco and k == nt - 1 and tint.r < 0.6 else fam
+		_volume(mb, t[0], t[1], t[2], tf, tint, false, false, true, G_NONE, year)
+	if deco and nt > 0:
+		var tc: Color = style_info[fam]["trim"]
+		var metal := _lin(["b8a26a", "9aa0a4", "c8b48a"][int(tint.b * 3.0) % 3])   # gilt, stainless, bronze
+		# piers rising past each setback's parapet, a finial on each, and the crown's spire or mast
+		for k in nt:
+			var t: Array = cp["tiers"][k]
+			_piers(mb, t[0], t[2] - 7.0, t[2] + 2.2, 4.8, 0.55, 0.35, tc * 1.05, metal)
+		var last: Array = cp["tiers"][nt - 1]
+		var c := _centroid(last[0])
+		if Geometry2D.is_point_in_polygon(c, last[0]) and tint.g < 0.65:
+			var side := sqrt(_area(last[0]))
+			_spire(mb, c, last[2], clamp(side * 0.35, 3.0, 7.0), clamp(side * 1.1, 10.0, 24.0), metal, tc)
 	if not cp["mansard"].is_empty():
 		var m: Array = cp["mansard"]
 		var col := _lin(["4a5058", "3e434a", "5f8f7e", "6b9a88"][int(tint.g * 4.0) % 4])   # slate, or copper gone green
@@ -773,7 +1014,68 @@ func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int) -> void
 		var sc: Array = cp["screen"]
 		var all := []
 		for v in sc[0]: all.append(true)
-		_band(mb, sc[0], all, sc[1], sc[2], 0.05, _lin("3a3d40"))
+		var lc: Color = style_info.get(fam, {}).get("trim", _lin("9a9c9c"))
+		_band(mb, sc[0], all, sc[1], sc[2], 0.05, lc * 0.75, 4)
+
+
+# Piers at `spacing` along every edge of a ring from y0 to y1, standing `d` proud, each topped by a
+# small pyramid finial in `fin`.
+func _piers(mb: MB, ring: PackedVector2Array, y0: float, y1: float, spacing: float, w: float, d: float, col: Color, fin: Color) -> void:
+	var N := ring.size()
+	for i in N:
+		var p := ring[i]
+		var q := ring[(i + 1) % N]
+		var L := p.distance_to(q)
+		if L < 2.0:
+			continue
+		var t := (q - p) / L
+		var n := Vector2(t.y, -t.x)
+		var k := maxi(1, int(L / spacing))
+		for j in k + 1:
+			var s := L * float(j) / float(k)
+			var o := p + t * s
+			var a := o - t * w * 0.5 - n * 0.05
+			var b := o + t * w * 0.5 - n * 0.05
+			var c := b + n * (d + 0.05)
+			var e := a + n * (d + 0.05)
+			for f in [[a, b], [b, c], [c, e], [e, a]]:
+				var u: Vector2 = f[1] - f[0]
+				var nn := Vector3(u.y, 0, u.x).normalized()
+				mb.quad(band_mat, g3(f[0].x, f[0].y, y0), g3(f[1].x, f[1].y, y0), g3(f[1].x, f[1].y, y1), g3(f[0].x, f[0].y, y1), nn, ZUV, Vector2.ZERO, col)
+			var m := (a + b + c + e) * 0.25
+			for f in [[a, b], [b, c], [c, e], [e, a]]:
+				var u: Vector2 = f[1] - f[0]
+				var nn := Vector3(u.y, 0.6, u.x).normalized()
+				mb.tri(band_mat, g3(f[0].x, f[0].y, y1), g3(f[1].x, f[1].y, y1), g3(m.x, m.y, y1 + 1.1), nn, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, fin)
+
+
+# A deco spire: a square base drum, then a tapering octagonal needle with a ball.
+func _spire(mb: MB, c: Vector2, z: float, r: float, h: float, metal: Color, stone: Color) -> void:
+	var seg := 8
+	var rings := [[r, z], [r, z + h * 0.18], [r * 0.6, z + h * 0.2], [r * 0.5, z + h * 0.45], [r * 0.12, z + h * 0.95], [0.0, z + h]]
+	for k in rings.size() - 1:
+		var r0: float = rings[k][0]; var z0: float = rings[k][1]
+		var r1: float = rings[k + 1][0]; var z1: float = rings[k + 1][1]
+		var col := stone if k < 2 else metal
+		for i in seg:
+			var a0 := TAU * i / seg + PI / seg
+			var a1 := TAU * (i + 1) / seg + PI / seg
+			var p0 := c + Vector2(cos(a0), sin(a0)) * r0
+			var p1 := c + Vector2(cos(a1), sin(a1)) * r0
+			var q0 := c + Vector2(cos(a0), sin(a0)) * r1
+			var q1 := c + Vector2(cos(a1), sin(a1)) * r1
+			var am := (a0 + a1) * 0.5
+			var nn := Vector3(cos(am) * (z1 - z0), maxf(0.0, r0 - r1), -sin(am) * (z1 - z0)).normalized()
+			if r1 > 0.001:
+				mb.quad(band_mat, g3(p0.x, p0.y, z0), g3(p1.x, p1.y, z0), g3(q1.x, q1.y, z1), g3(q0.x, q0.y, z1), nn, ZUV, Vector2.ZERO, col)
+			else:
+				mb.tri(band_mat, g3(p0.x, p0.y, z0), g3(p1.x, p1.y, z0), g3(c.x, c.y, z1), nn, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col)
+		if r1 < r0 - 0.01 and r1 > 0.001:
+			# the ledge where the section steps in
+			for i in seg:
+				var a0 := TAU * i / seg + PI / seg
+				var a1 := TAU * (i + 1) / seg + PI / seg
+				mb.quad(band_mat, g3(c.x + cos(a0) * r0, c.y + sin(a0) * r0, z1), g3(c.x + cos(a1) * r0, c.y + sin(a1) * r0, z1), g3(c.x + cos(a1) * r1, c.y + sin(a1) * r1, z1), g3(c.x + cos(a0) * r1, c.y + sin(a0) * r1, z1), Vector3.UP, ZUV, Vector2.ZERO, col)
 
 
 # A mansard: steep faces from the ring at z0 to a ring inset by `run` at z0 + h, then a flat top.
@@ -940,7 +1242,7 @@ func _wall_kit(b: Dictionary) -> void:
 		var n := Vector2(t.y, -t.x)
 		var yaw := atan2(n.x, -n.y)
 		var at := p + t * dpos + n * 0.02
-		if (gk & 15) == G_LOBBY and top > 6.0:
+		if (gk & 15) == G_LOBBY and top > 6.0 and _arcade_plan(b, fam).is_empty():
 			_add_prop("canopy", g3(at.x, at.y, min(fh * 0.86, 3.4) + 0.55), yaw)
 		elif (gk & 15) == G_DOOR and year < 1960 and cls != "industrial":
 			_add_prop("steps", g3(at.x, at.y, KERB_H - 0.05), yaw)
@@ -968,6 +1270,39 @@ func _wall_kit(b: Dictionary) -> void:
 				if y > top - 2.0:
 					break
 				_add_prop("fire_escape_low" if f == 1 else "fire_escape", g3(at.x, at.y, y), yaw)
+	# balconies on post-war apartment slabs: every other bay of the street walls, floor 2 up
+	var kind_b: int = si["kind"]
+	if cls in ["multifamily", "residential", "mixed"] and year >= 1950 and floors >= 4 and kind_b in [FAC.K_PRECAST, FAC.K_BRICK, FAC.K_CONTEMP, FAC.K_MIDC] \
+			and not (kind_b == FAC.K_BRICK and year < 1955) and _h(bbl + "balc") < 0.5:
+		var bay: float = si["bay"]
+		var cpb := _crown_plan(b, fam)
+		var btop: float = cpb["cut"] if not cpb.is_empty() and cpb.has("cut") and cpb["cut"] < top - 0.5 else top   # never on a set-back storey
+		var stack := 2 + int(_h(bbl + "bs") * 2.0)   # a stack of balconies every second or third bay
+		for o in opens:
+			var L: float = o[0]
+			if L < 8.0:
+				continue
+			var p := ring[o[1]]
+			var q := ring[(o[1] + 1) % N]
+			var t := (q - p) / L
+			var n := Vector2(t.y, -t.x)
+			var yaw := atan2(n.x, -n.y)
+			var nbay: float = maxf(1.0, floor(L / bay))
+			var bw: float = L / nbay
+			for k in int(nbay):
+				if k % stack != 0 or k == 0 or k == int(nbay) - 1:
+					continue
+				var at := p + t * ((k + 0.5) * bw) + n * 0.01
+				var hk := _h(bbl + "bk" + str(k) + str(o[1]))
+				var f0 := 1 + int(hk * 2.0)            # some stacks start a floor higher
+				var skip := int(fposmod(hk * 13.0, 1.0) * float(floors))   # one floor of the stack left open
+				for f in range(f0, floors):
+					var y := f * fh
+					if y > btop - 2.5:
+						break
+					if f == skip and floors > 5:
+						continue
+					_add_prop("balcony", g3(at.x, at.y, y), yaw)
 	# chimneys on the party walls of old, low buildings
 	if year < 1940 and floors <= 7 and base_f in WALKUPS + ["clapboard", "tudor", "stucco"] and not partys.is_empty():
 		var k := 0
@@ -995,6 +1330,14 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 	var off := Geometry2D.offset_polygon(_ccw(lot), inset)
 	var ring: PackedVector2Array = off[0] if off.size() > 0 else lot
 	var h := float(it["h"])
+	# --- streets (step 3) dresses the lot's forecourt and courtyard: cleared while it is torn down
+	# or building, dressed again once the new building stands (safe without streets' methods)
+	if streets != null:
+		if bool(it.get("cons", false)) or h <= 0.0:
+			if streets.has_method("clear_lot"): streets.clear_lot(bbl)
+		elif streets.has_method("dress_lot"):
+			streets.dress_lot(bbl)
+	# --- end streets hook
 	if bool(it.get("cons", false)):
 		_job_site(mb, it, lot, ring, h)
 	else:
@@ -1317,7 +1660,7 @@ func _kit_materials() -> Dictionary:
 
 func _proc_props() -> void:
 	var mats := _kit_materials()
-	for kind in ["tank", "bulkhead", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps"]:
+	for kind in ["tank", "bulkhead", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony"]:
 		var parts := _load_prop("res://kit/%s.glb" % kind)
 		for part in parts:
 			var mesh: Mesh = part[0]
@@ -1333,7 +1676,9 @@ func _proc_props() -> void:
 
 
 func _build_props() -> void:
+	var tk := Time.get_ticks_usec()
 	_proc_props()
+	bt["kitload"] = (Time.get_ticks_usec() - tk) / 1000
 	prop_meshes["lamp"] = _load_prop("res://props/street_lamp_01/street_lamp_01.gltf")
 	prop_meshes["ac"] = _load_prop("res://props/exterior_aircon_unit/exterior_aircon_unit.gltf")
 	# the payload's trees (parks, squares) are placed by streets.gd with the game-weight kit tree
@@ -1399,19 +1744,26 @@ func _build_props() -> void:
 
 func build(payload: Dictionary) -> void:
 	var t0 := Time.get_ticks_msec()
+	var ph := {}
+	var tp := Time.get_ticks_msec()
 	P = payload
 	_make_materials()
+	ph["materials"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
 	_build_ground()
+	ph["ground"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
 	for lm in P.get("landmarks", []):
 		landmark_bbls[str(lm["bbl"])] = true
 	_build_buildings()
+	ph["buildings"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
 	if not landmark_bbls.is_empty():
 		var lmn := preload("res://landmarks.gd").new()
 		add_child(lmn)
 		lmn.build(self, P["landmarks"])
+	ph["landmarks"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
 	_build_props()
-	print("WORLD built %s: %d lots, %d volumes, %d chunks, %d prop groups in %d ms" % [
-		P["source"]["name"], P["parcels"].size(), P["buildings"].size(), chunks.size(), props.size(), Time.get_ticks_msec() - t0])
+	ph["props"] = Time.get_ticks_msec() - tp
+	print("WORLD built %s: %d lots, %d volumes, %d chunks, %d prop groups in %d ms %s buildings %s" % [
+		P["source"]["name"], P["parcels"].size(), P["buildings"].size(), chunks.size(), props.size(), Time.get_ticks_msec() - t0, ph, bt])
 
 
 # items: [{bbl, cls, h, floors, year, cons, prog, stopped, cov}] -- every lot the game has changed

@@ -242,18 +242,22 @@ func _prefetch() -> void:
 			paths.append("res://tex/%s_%s.jpg" % [t, m])
 	for p in paths:
 		if ResourceLoader.exists(p):
-			ResourceLoader.load_threaded_request(p, "", false)
+			ResourceLoader.load_threaded_request(p, "", false)   # sub-threads deadlocked the merged build (chief of staff)
 
 
 func build_ground(world) -> void:
 	W = world
-	_prefetch()
+	pass # _prefetch()  (chief of staff: disabled, deadlocked the merged build)
 	# the weather and season globals ground.gdshader reads: atmosphere.gd (step 4) owns and
 	# sets them; register any it has not, so the ground compiles without it
-	var have := RenderingServer.global_shader_parameter_get_list()
-	for gname in ["city_wet", "city_snow", "city_season"]:
-		if not have.has(StringName(gname)):
-			RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.25 if gname == "city_season" else 0.0)
+	# (chief of staff: global_shader_parameter_get_list is editor-only and stalls; use the shared meta guard)
+	if not Engine.has_meta("city_globals"):
+		Engine.set_meta("city_globals", true)
+		for gname in ["city_wet", "city_snow"]:
+			RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
+	if not Engine.has_meta("city_season_global"):
+		Engine.set_meta("city_season_global", true)
+		RenderingServer.global_shader_parameter_add("city_season", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.25)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--season="):   # dev pictures: 0 spring .. 1 bare winter
 			RenderingServer.global_shader_parameter_set("city_season", float(a.split("=")[1]))

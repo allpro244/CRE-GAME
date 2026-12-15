@@ -17,9 +17,9 @@ const SNAP := 1.0
 const STOP_BACK := 5.5          # the stop line, metres back from the junction's centre
 const GAP := 7.5                # bumper to bumper at a standstill, centre to centre
 const CYCLE := 26.0             # seconds for both phases of a light
-const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_bus", "car_truck", "car_bike"]
-const MODEL_W := [0.42, 0.2, 0.12, 0.11, 0.04, 0.07, 0.04]
-const MODEL_LEN := [4.6, 4.8, 4.8, 5.2, 12.0, 7.4, 1.8]
+const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_bus", "car_truck", "car_bike", "car_hatch"]
+const MODEL_W := [0.26, 0.2, 0.12, 0.1, 0.04, 0.07, 0.04, 0.17]
+const MODEL_LEN := [4.6, 4.75, 4.8, 5.3, 12.0, 7.4, 1.8, 4.05]
 const BUS := 4
 const BIKE := 6
 const DWELL := Vector2(10.0, 22.0)  # seconds a bus stands at a stop: boarding, by how many wait
@@ -27,6 +27,12 @@ const PAINTS := [
 	Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58), Color(0.3, 0.31, 0.33),
 	Color(0.08, 0.14, 0.3), Color(0.5, 0.06, 0.05), Color(0.75, 0.74, 0.7), Color(0.12, 0.2, 0.14),
 	Color(0.35, 0.25, 0.16), Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58)]
+# the fleet's colours as they are on the road (paint makers' global popularity surveys,
+# e.g. Axalta 2023: white ~25%, black ~22%, grey ~19%, silver ~8%, blue ~9%, red ~8%,
+# beige/brown ~4%, green ~2%, others ~3%) -- [colour, share]
+const FLEET := [[Color(0.9, 0.9, 0.88), 0.25], [Color(0.035, 0.035, 0.04), 0.22], [Color(0.32, 0.33, 0.35), 0.13], [Color(0.16, 0.165, 0.17), 0.06],
+	[Color(0.62, 0.63, 0.65), 0.08], [Color(0.08, 0.13, 0.3), 0.06], [Color(0.25, 0.38, 0.6), 0.03], [Color(0.45, 0.05, 0.04), 0.06],
+	[Color(0.62, 0.1, 0.06), 0.02], [Color(0.45, 0.38, 0.28), 0.04], [Color(0.1, 0.22, 0.14), 0.02], [Color(0.55, 0.42, 0.1), 0.03]]
 
 # the graph
 var node_pos := PackedVector2Array()
@@ -55,7 +61,11 @@ var c_yaw := PackedFloat32Array()
 var c_col: Array = []
 
 var mmi: Array = []                 # one MultiMeshInstance3D per model
-var bufs: Array = []                # PackedFloat32Array per model
+var bufs: Array = []                # PackedFloat32Array per model (the detailed cars)
+var mmi_lo: Array = []              # the light model (blender/car_loft.py *_lo) for all but the nearest
+var bufs_lo: Array = []
+var eye := Vector3.ZERO             # the camera (life.gd)
+const NEAR_CARS := 30               # this many nearest cars get the detailed model and cast shadows
 var mat: ShaderMaterial
 var clock := 0.0
 var centre := Vector2.ZERO          # the camera's circle (payload frame)
@@ -136,7 +146,7 @@ func build(P: Dictionary) -> void:
 		c_model[i] = m
 		c_slot[i] = counts[m]
 		counts[m] += 1
-		var col: Color = PAINTS[rng.randi() % PAINTS.size()]
+		var col: Color = fleet_paint(rng)
 		if MODELS[m] == "car_taxi":
 			col = Color(0.95, 0.72, 0.06)
 		elif MODELS[m] == "car_bus":
@@ -148,6 +158,11 @@ func build(P: Dictionary) -> void:
 		var b := PackedFloat32Array()
 		b.resize(counts[m] * 20)
 		bufs.append(b)
+		var bl := PackedFloat32Array()
+		bl.resize(counts[m] * 20)
+		bufs_lo.append(bl)
+		if mmi_lo[m] != null:
+			mmi_lo[m].multimesh.instance_count = counts[m]
 		if mmi[m] != null:
 			mmi[m].multimesh.instance_count = counts[m]
 	c_edge.fill(-1)
@@ -182,21 +197,24 @@ func _make_meshes() -> void:
 		var parts: Array = _load_mesh("res://life/%s.glb" % m)
 		if parts.is_empty():
 			mmi.append(null)
+			mmi_lo.append(null)
 			continue
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		# an instance colour too (white): without one the GL compatibility renderer feeds the
-		# custom data in as COLOR and the vertex colours' part codes are lost
-		mm.use_colors = true
-		mm.mesh = parts[0]
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		mi.visibility_range_end = 900.0
-		add_child(mi)
-		mmi.append(mi)
+		var lo: Array = _load_mesh("res://life/%s_lo.glb" % m)
+		for k in 2:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = true
+			# an instance colour too (white): without one the GL compatibility renderer feeds the
+			# custom data in as COLOR and the vertex colours' part codes are lost
+			mm.use_colors = true
+			mm.mesh = parts[0] if k == 0 or lo.is_empty() else lo[0]
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.material_override = mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if k == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = 900.0
+			add_child(mi)
+			(mmi if k == 0 else mmi_lo).append(mi)
 
 
 static func _load_mesh(path: String) -> Array:
@@ -302,7 +320,7 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 	var on := cam_h < 900.0
 	if on != active:
 		active = on
-		for m in mmi:
+		for m in mmi + mmi_lo:
 			if m != null:
 				m.visible = on
 
@@ -432,8 +450,20 @@ func _turn(i: int, node: int, from_e: int) -> void:
 
 
 func _write() -> void:
+	# the nearest NEAR_CARS on the road get the detailed model; the rest the light one
+	var order := []
 	for i in n:
-		var pl: Array = _place(i)
+		if c_hash[i] <= density:
+			var pl: Array = _place(i)
+			var p: Vector2 = pl[0]
+			order.append([eye.distance_squared_to(Vector3(p.x, 1.0, -p.y)), i, pl])
+	order.sort_custom(func(a, b): return a[0] < b[0])
+	var nh := []; var nl := []
+	for m in MODELS.size():
+		nh.append(0); nl.append(0)
+	for r in order.size():
+		var i: int = order[r][1]
+		var pl: Array = order[r][2]
 		var p: Vector2 = pl[0]
 		var hd: float = pl[1]
 		# ease the body round a turn rather than snap it
@@ -443,11 +473,13 @@ func _write() -> void:
 		c_yaw[i] = yaw
 		# Godot: the model faces -z; heading hd in payload frame -> rotation about up
 		var basis := Basis(Vector3.UP, yaw - PI * 0.5)
-		if c_hash[i] > density:
-			basis = basis.scaled(Vector3.ZERO)
 		var o := Vector3(p.x, 0.15, -p.y) + c_off[i]
-		var b: PackedFloat32Array = bufs[c_model[i]]
-		var k := c_slot[i] * 20
+		var m := c_model[i]
+		var near := r < NEAR_CARS or mmi_lo[m] == null
+		var b: PackedFloat32Array = bufs[m] if near else bufs_lo[m]
+		var k: int = (nh[m] if near else nl[m]) * 20
+		if near: nh[m] += 1
+		else: nl[m] += 1
 		b[k + 0] = basis.x.x; b[k + 1] = basis.y.x; b[k + 2] = basis.z.x; b[k + 3] = o.x
 		b[k + 4] = basis.x.y; b[k + 5] = basis.y.y; b[k + 6] = basis.z.y; b[k + 7] = o.y
 		b[k + 8] = basis.x.z; b[k + 9] = basis.y.z; b[k + 10] = basis.z.z; b[k + 11] = o.z
@@ -456,7 +488,21 @@ func _write() -> void:
 		b[k + 12] = 1.0; b[k + 13] = 1.0; b[k + 14] = 1.0; b[k + 15] = 1.0
 		b[k + 16] = col.r; b[k + 17] = col.g; b[k + 18] = col.b
 		b[k + 19] = 1.0 if c_v[i] < 2.0 else 0.0
+	var box := AABB(Vector3(centre.x - radius - 40.0, -5.0, -centre.y - radius - 40.0), Vector3(2.0 * radius + 80.0, 30.0, 2.0 * radius + 80.0))
 	for m in mmi.size():
 		if mmi[m] != null and bufs[m].size() > 0:
 			mmi[m].multimesh.buffer = bufs[m]
-			mmi[m].custom_aabb = AABB(Vector3(centre.x - radius - 40.0, -5.0, -centre.y - radius - 40.0), Vector3(2.0 * radius + 80.0, 30.0, 2.0 * radius + 80.0))
+			mmi[m].multimesh.visible_instance_count = nh[m]
+			mmi[m].custom_aabb = box
+		if mmi_lo[m] != null and bufs_lo[m].size() > 0:
+			mmi_lo[m].multimesh.buffer = bufs_lo[m]
+			mmi_lo[m].multimesh.visible_instance_count = nl[m]
+			mmi_lo[m].custom_aabb = box
+
+static func fleet_paint(r: RandomNumberGenerator) -> Color:
+	var x := r.randf()
+	for f in FLEET:
+		x -= float(f[1])
+		if x <= 0.0:
+			return f[0]
+	return FLEET[0][0]

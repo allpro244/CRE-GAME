@@ -29,11 +29,17 @@ const ROUTE_W := 4096
 const INST_W := 3072                 # 3 texels a car; a multiple of 3
 const FAR := 1600.0
 const TURN_MAX := 0.6                # radians: what still counts as straight on
-const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus", "car_mixer", "car_bike"]
+const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus", "car_mixer", "car_bike", "car_hatch"]
 const PAINTS := [
 	Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58), Color(0.3, 0.31, 0.33),
 	Color(0.08, 0.14, 0.3), Color(0.5, 0.06, 0.05), Color(0.75, 0.74, 0.7), Color(0.12, 0.2, 0.14),
 	Color(0.35, 0.25, 0.16), Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58)]
+# the fleet's colours as they are on the road (paint makers' global popularity surveys,
+# e.g. Axalta 2023: white ~25%, black ~22%, grey ~19%, silver ~8%, blue ~9%, red ~8%,
+# beige/brown ~4%, green ~2%, others ~3%) -- [colour, share]
+const FLEET := [[Color(0.9, 0.9, 0.88), 0.25], [Color(0.035, 0.035, 0.04), 0.22], [Color(0.32, 0.33, 0.35), 0.13], [Color(0.16, 0.165, 0.17), 0.06],
+	[Color(0.62, 0.63, 0.65), 0.08], [Color(0.08, 0.13, 0.3), 0.06], [Color(0.25, 0.38, 0.6), 0.03], [Color(0.45, 0.05, 0.04), 0.06],
+	[Color(0.62, 0.1, 0.06), 0.02], [Color(0.45, 0.38, 0.28), 0.04], [Color(0.1, 0.22, 0.14), 0.02], [Color(0.55, 0.42, 0.1), 0.03]]
 const TRUCK_PAINTS := [Color(0.92, 0.92, 0.9), Color(0.75, 0.1, 0.08), Color(0.1, 0.25, 0.55), Color(0.12, 0.42, 0.2), Color(0.9, 0.55, 0.1)]
 
 # routes: [start texel, length m, lanes each way, demand 0-1, mid point (payload)]
@@ -41,7 +47,9 @@ var routes: Array = []
 var route_img: Image
 var route_tex: ImageTexture
 var inst_tex: ImageTexture
-var mmi: Array = []                  # one MultiMeshInstance3D per model
+var mmi: Array = []                  # every chunk's MultiMeshInstance3Ds (rebuilt by _deal)
+var meshes: Array = []               # each model's far mesh
+const CHUNK := 300.0                 # routes are drawn in chunks of the town this size: the engine culls the chunks out of view
 var mats: Array = []
 var counts: Array = []
 var sites: Array = []                # job sites' centres (payload frame)
@@ -57,7 +65,10 @@ func build(P: Dictionary) -> void:
 	var t0 := Time.get_ticks_msec()
 	_routes(P)
 	for m in MODELS:
-		var mesh: Mesh = _load_mesh("res://life/%s.glb" % m)
+		# the far cars wear the light model where there is one (blender/car_loft.py: *_lo)
+		var mesh: Mesh = _load_mesh("res://life/%s_lo.glb" % m)
+		if mesh == null:
+			mesh = _load_mesh("res://life/%s.glb" % m)
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://life_flow.gdshader")
 		mat.set_shader_parameter("route_tex", route_tex)
@@ -66,19 +77,7 @@ func build(P: Dictionary) -> void:
 		mat.set_shader_parameter("step_m", STEP)
 		mat.set_shader_parameter("far", FAR)
 		mats.append(mat)
-		if mesh == null:
-			mmi.append(null)
-			continue
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = mesh
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		mi.custom_aabb = bounds
-		add_child(mi)
-		mmi.append(mi)
+		meshes.append(mesh)
 	_deal()
 	print("FLOW %d routes, %d cars in %d ms" % [routes.size(), total, Time.get_ticks_msec() - t0])
 
@@ -229,9 +228,8 @@ func _dir_from(npos: PackedVector2Array, ea: PackedInt32Array, eb: PackedInt32Ar
 # density, closer on the busy streets); each car's model, paint and hash are drawn once.
 func _deal() -> void:
 	rng.seed = seed0
-	var per: Array = []                  # model -> PackedFloat32Array of 12 floats a car
-	for m in MODELS:
-		per.append(PackedFloat32Array())
+	var per := {}                        # Vector3i(cell x, cell y, model) -> PackedFloat32Array of 12 floats a car
+	var cell_box := {}                   # Vector2i -> AABB of its routes (Godot frame)
 	# the routes that pass a job site, for the mixers
 	var near_site := {}
 	for s in sites:
@@ -249,6 +247,11 @@ func _deal() -> void:
 	for r in routes.size():
 		var R: Array = routes[r]
 		var L: float = R[1]
+		var mid: Vector2 = R[4]
+		var cell := Vector2i(floori(mid.x / CHUNK), floori(mid.y / CHUNK))
+		for q in R[5]:
+			var g := Vector3(q.x, 0.0, -q.y)
+			cell_box[cell] = AABB(g, Vector3.ZERO) if not cell_box.has(cell) else (cell_box[cell] as AABB).expand(g)
 		var lanes: int = R[2]
 		var dem: float = clampf(R[3], 0.1, 1.0)
 		var wide := lanes > 1
@@ -261,8 +264,10 @@ func _deal() -> void:
 			var bph := rng.randf() * L
 			var bv := rng.randf_range(4.2, 5.8)
 			for c in nb:
-				var col: Color = PAINTS[rng.randi() % PAINTS.size()]
-				var b: PackedFloat32Array = per[7]
+				var col: Color = fleet_paint(rng)
+				var bk := Vector3i(cell.x, cell.y, 7)
+				if not per.has(bk): per[bk] = PackedFloat32Array()
+				var b: PackedFloat32Array = per[bk]
 				b.append_array([float(R[0]), L, bv, fposmod(bph + c * L / nb, L), 1.75 + 3.1 * (lanes - 1) + 1.25, dir, rng.randf(), 0.0, col.r, col.g, col.b, 1.0])
 			for lane in lanes:
 				var gap := lerpf(42.0, 17.0, dem) * rng.randf_range(0.85, 1.2)
@@ -277,7 +282,7 @@ func _deal() -> void:
 					var m := _pick(wide, lane, dem)
 					if mixers > 0 and c % 2 == 0:
 						m = 6; mixers -= 1
-					var col: Color = PAINTS[rng.randi() % PAINTS.size()]
+					var col: Color = fleet_paint(rng)
 					if MODELS[m] == "car_taxi":
 						col = Color(0.95, 0.72, 0.06)
 					elif MODELS[m] == "car_bus":
@@ -288,17 +293,25 @@ func _deal() -> void:
 						col = Color(0.95, 0.55, 0.08) if rng.randf() < 0.5 else Color(0.85, 0.85, 0.82)
 					var lat := 1.75 + 3.1 * lane
 					var ph := fposmod(ph0 + c * L / n + rng.randf_range(-0.2, 0.2) * L / n, L)
-					var b: PackedFloat32Array = per[m]
+					var mk := Vector3i(cell.x, cell.y, m)
+					if not per.has(mk): per[mk] = PackedFloat32Array()
+					var b: PackedFloat32Array = per[mk]
 					b.append_array([float(R[0]), L, speed, ph, lat, dir, rng.randf(), 0.0, col.r, col.g, col.b, 1.0])
-	# one texture, every model's cars in a run of their own
+	# one texture, each chunk's cars of each model in a run of their own; one MultiMesh a run,
+	# placed at its chunk's centre with the chunk's bounds, so the engine culls what is out of view
+	for x in mmi:
+		if x != null:
+			x.queue_free()
+	mmi = []
 	var all := PackedFloat32Array()
 	total = 0
-	counts = []
-	for m in MODELS.size():
-		var b: PackedFloat32Array = per[m]
+	var runs := []
+	for key in per:
+		var b: PackedFloat32Array = per[key]
 		var cnt := b.size() / 12
-		mats[m].set_shader_parameter("inst_base", total)
-		counts.append(cnt)
+		if cnt == 0 or meshes[key.z] == null:
+			continue
+		runs.append([key, total, cnt])
 		total += cnt
 		all.append_array(b)
 	var texels := total * 3
@@ -309,31 +322,45 @@ func _deal() -> void:
 		inst_tex = ImageTexture.create_from_image(img)
 	else:
 		inst_tex.update(img)
-	for m in MODELS.size():
-		mats[m].set_shader_parameter("inst_tex", inst_tex)
-		if mmi[m] == null:
-			continue
-		var mm: MultiMesh = mmi[m].multimesh
-		mm.instance_count = counts[m]
+	for m in mats:
+		m.set_shader_parameter("inst_tex", inst_tex)
+	for run in runs:
+		var key: Vector3i = run[0]
+		var box: AABB = cell_box[Vector2i(key.x, key.y)]
+		var c := box.get_center()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = meshes[key.z]
+		mm.instance_count = run[2]
 		# every instance sits at the origin; the shader places it
 		var buf := PackedFloat32Array()
-		buf.resize(counts[m] * 12)
-		for i in counts[m]:
+		buf.resize(run[2] * 12)
+		for i in run[2]:
 			buf[i * 12 + 0] = 1.0; buf[i * 12 + 5] = 1.0; buf[i * 12 + 10] = 1.0
 		mm.buffer = buf
-		mmi[m].custom_aabb = bounds
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = mats[key.z]
+		mi.position = c
+		mi.custom_aabb = AABB(box.position - c - Vector3(6, 2, 6), box.size + Vector3(12, 8, 12))
+		# far cars cast no shadows: the near traffic (traffic.gd) does
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = FAR + box.size.length() * 0.5
+		mi.set_instance_shader_parameter("inst_base", run[1])
+		add_child(mi)
+		mmi.append(mi)
 
 
 func _pick(wide: bool, lane: int, dem: float) -> int:
-	# sedan, suv, taxi, van, truck, bus: taxis follow the busy streets, buses the wide ones
-	var w := [0.44, 0.22, 0.05 + 0.2 * dem, 0.1, 0.07, (0.05 if wide and lane == 0 else 0.0)]
+	# [model, weight]: sedans, hatchbacks, SUVs, cabs (on the busy streets), vans, trucks, buses (wide streets)
+	var w := [[0, 0.26], [8, 0.18], [1, 0.2], [2, 0.04 + 0.16 * dem], [3, 0.09], [4, 0.06], [5, (0.05 if wide and lane == 0 else 0.0)]]
 	var tot := 0.0
-	for x in w: tot += x
+	for x in w: tot += float(x[1])
 	var r := rng.randf() * tot
-	for i in w.size():
-		r -= w[i]
+	for x in w:
+		r -= float(x[1])
 		if r <= 0.0:
-			return i
+			return int(x[0])
 	return 0
 
 
@@ -376,3 +403,11 @@ func set_eye(o: Vector3) -> void:
 func set_hole(c: Vector2, r: float) -> void:
 	for m in mats:
 		m.set_shader_parameter("hole", Vector3(c.x, c.y, r))
+
+static func fleet_paint(r: RandomNumberGenerator) -> Color:
+	var x := r.randf()
+	for f in FLEET:
+		x -= float(f[1])
+		if x <= 0.0:
+			return f[0]
+	return FLEET[0][0]

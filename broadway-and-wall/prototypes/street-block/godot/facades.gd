@@ -250,7 +250,21 @@ static func row(name: String) -> Dictionary:
 # The texture arrays (albedo, normal, ARM) and each layer's mean colour, from the imported textures.
 static func tex_arrays() -> Dictionary:
 	# built once from the imported textures (about 1.5 s), then kept in user:// for the next start
-	var tag := "user://wall_tex_v1_%d" % hash(WALL_TEX)
+	# the cache key covers every source file's size and date, so a changed or newly fetched texture
+	# rebuilds it; a missing texture builds a grey stand-in and the result is not cached
+	var sig := []
+	var complete := true
+	for n in WALL_TEX:
+		for suf in ["diff", "nor", "arm"]:
+			var src := "res://tex/%s_%s.jpg" % [n, suf]
+			var f := FileAccess.open(src, FileAccess.READ)
+			if f == null:
+				# an exported game keeps only the imported copy: fine; missing altogether is not
+				complete = complete and ResourceLoader.exists(src)
+				sig.append(src)
+			else:
+				sig.append([src, f.get_length(), FileAccess.get_modified_time(src)])
+	var tag := "user://wall_tex_v2_%d" % hash(sig)
 	if FileAccess.file_exists(tag + "_avg.var"):
 		var f := FileAccess.open(tag + "_avg.var", FileAccess.READ)
 		var got := {"avg": f.get_var()}
@@ -264,8 +278,13 @@ static func tex_arrays() -> Dictionary:
 	for suf in ["diff", "nor", "arm"]:
 		var imgs: Array[Image] = []
 		for n in WALL_TEX:
-			var tex: Texture2D = load("res://tex/%s_%s.jpg" % [n, suf])
-			var img: Image = tex.get_image()
+			var tex: Texture2D = load("res://tex/%s_%s.jpg" % [n, suf]) if ResourceLoader.exists("res://tex/%s_%s.jpg" % [n, suf]) else null
+			var img: Image = tex.get_image() if tex else null
+			if img == null:
+				push_warning("wall texture missing: %s_%s (run tools/fetch-assets.sh)" % [n, suf])
+				complete = false
+				img = Image.create(1024, 1024, false, Image.FORMAT_RGBA8)
+				img.fill(Color(0.5, 0.5, 1.0) if suf == "nor" else (Color(1.0, 0.8, 0.0) if suf == "arm" else Color(0.5, 0.5, 0.5)))
 			if img.is_compressed():
 				img.decompress()
 			img.clear_mipmaps()
@@ -284,10 +303,12 @@ static func tex_arrays() -> Dictionary:
 		out[suf] = arr
 	while out["avg"].size() < 16:
 		out["avg"].append(Vector3.ONE * 0.5)
+	if not complete:
+		return out
 	for suf in ["diff", "nor", "arm"]:
 		ResourceSaver.save(out[suf], tag + "_" + suf + ".res")
-	var f := FileAccess.open(tag + "_avg.var", FileAccess.WRITE)
-	f.store_var(out["avg"])
+	var fw := FileAccess.open(tag + "_avg.var", FileAccess.WRITE)
+	fw.store_var(out["avg"])
 	return out
 
 

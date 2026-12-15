@@ -2265,6 +2265,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "noteStreetSubjectRents" => lots::with_parcels(|p| subject::note_street_subject_rents(s, p)),
         // portfolio.ts tickPortfolio: the player's portfolio desk
         "tickPortfolio" => lots::with_parcels(|p| portfolio::tick_portfolio(s, p)),
+        // portfoliosale.ts tickPortfolios: the package market (books clear whole, walk their price, or break up)
+        "tickPortfolios" => lots::with_parcels(|p| portfolios::tick_portfolios(s, p)),
         // sim.ts landSales, on the tape refreshListings has built so far (its `listed`: every listing on it)
         "landSales" => lots::with_parcels(|p| listings::land_sales(s, p)),
         // sim.ts repriceTape: the tape as it stands, re-read at the top of refreshListings

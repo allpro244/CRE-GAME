@@ -992,13 +992,23 @@ Surf ground_floor(Ctx c, Surf S) {
 					float fall = exp(-max(0.0, py - DH) * 0.15);
 					Surf s = flat_surf(col * fall, 0.8); s.emi = col * 0.25; return s;
 				}
-				// the roll door: ribbed slats, a row of vision panels, a rubber seal along its foot
-				if (py < db + 0.08) return flat_surf(vec3(0.04), 0.7);
+				// the roll door: a rubber seal along its foot, a bottom bar, the guides either side,
+				// and ribbed slats every 9 cm, each with a lit top edge and a dark joint under it
+				if (py < db + 0.06) return flat_surf(vec3(0.04), 0.7);
+				if (py < db + 0.18) { Surf s = flat_surf(vec3(0.5, 0.51, 0.52) * (py > db + 0.15 ? 1.25 : 1.0), 0.35); s.metal = 0.8; return s; }
+				if (ax > 1.56) {
+					Surf s = flat_surf(vec3(0.28, 0.29, 0.3) * (ax < 1.6 ? 1.5 : (ax > 1.66 ? 0.6 : 1.0)), 0.45); s.metal = 0.7;
+					return s;
+				}
+				float vp = py - raised - DH;
+				float sp = fract(vp / 0.09);
 				Surf s = flat_surf(texture(tex_shutter, vec2(lx / 3.4, -(py - raised) / 3.4)).rgb * doorc, 0.45);
 				s.metal = 0.5;
-				float vp = py - raised - DH;
+				s.alb *= sp < 0.1 ? 0.45 : (sp > 0.82 ? 1.3 : 0.92 + 0.1 * sp);
+				s.nm = vec3(0.5, clamp(0.5 + 0.38 * cos(sp * 6.2832), 0.0, 1.0), 1.0);
+				s.alb *= 0.9 + 0.15 * vnoise(vec2(lx * 0.8, py * 0.5) + li * 5.0);   // dented, dirtier low down
+				if (vp < 0.8) s.alb *= 0.8 + 0.25 * vp;
 				if (hash(vec2(li, c.seed * 17.0)) < 0.6 && vp > 1.35 && vp < 1.6 && abs(fract(lx / 0.68) - 0.5) < 0.38) { s.alb = vec3(0.04, 0.05, 0.06); s.rough = 0.1; s.metal = 0.0; s.spec = 0.6; }
-				if (ax > 1.62) s.alb *= 0.55;   // the guides
 				s.alb *= 0.85 + 0.15 * smoothstep(dtop, dtop - 0.4, py);   // in the head's shadow at the top
 				return s;
 			}
@@ -1014,10 +1024,17 @@ Surf ground_floor(Ctx c, Surf S) {
 				if (py < DH + 1.2 && vnoise(c.m * vec2(9.0, 3.0)) > 0.62) gc = vec3(0.3, 0.27, 0.22);
 				Surf s = flat_surf(gc, 0.6); s.metal = 0.3; return s;
 			}
-			if (ax < 1.84 && py > dtop - 0.02 && py < dtop + 0.08) return flat_surf(vec3(0.22, 0.23, 0.24), 0.5);   // the head angle
-			// the bay's number, stencilled white on a black plate over the door
-			vec2 np = vec2(lx, py - dtop - 0.42);
-			if (abs(np.x) < 0.3 && abs(np.y) < 0.2 && fh - dtop > 0.75) {
+			if (ax < 1.9 && py > dtop - 0.02 && py < dtop + 0.42) {
+				// the hood: the steel box the curtain rolls up into, its lip lit, its foot in shadow
+				Surf s = flat_surf(mix(vec3(0.5, 0.51, 0.5), doorc, 0.4) * (py > dtop + 0.38 ? 1.3 : (py < dtop + 0.05 ? 0.4 : 0.95 + 0.1 * vnoise(c.m * 3.0))), 0.4);
+				s.metal = 0.7;
+				if (ax > 1.86) s.alb *= 0.6;   // its end plates
+				return s;
+			}
+			if (ax < 1.9 && py > dtop + 0.42 && py < dtop + 0.6) return flat_surf(S.alb * 0.6, 0.8);   // the hood's shadow on the wall
+			// the bay's number, stencilled white on a black plate over the hood
+			vec2 np = vec2(lx, py - dtop - 0.85);
+			if (abs(np.x) < 0.3 && abs(np.y) < 0.2 && fh - dtop > 1.1) {
 				float num = li + 1.0;
 				vec2 q2 = vec2((np.x < 0.0 ? np.x + 0.13 : np.x - 0.13) / 0.1, np.y / 0.16);
 				if (num < 10.0) q2 = vec2(np.x / 0.11, np.y / 0.16);
@@ -1035,18 +1052,31 @@ Surf ground_floor(Ctx c, Surf S) {
 			if (lx > 0.0 && abs(lp.x + 0.0) < 0.015 && lp.y > 0.06 && lp.y < 0.35) return flat_surf(vec3(0.1), 0.5);   // its arm
 			if (py < DH) {
 				// the dock face: rubber bumpers either side, the leveler's steel lip, a yellow edge
-				if (ax > 1.1 && ax < 1.42 && py > 0.72 && py < 1.12) return flat_surf(vec3(0.035) * (fract(py / 0.05) < 0.2 ? 0.6 : 1.0), 0.85);
+				if (ax > 1.1 && ax < 1.42 && py > 0.72 && py < 1.12) {
+					// the bumpers: laminated rubber, the faces worn grey where tailgates strike
+					float wear = smoothstep(0.4, 0.8, vnoise(vec2(lx * 9.0, py * 14.0) + li));
+					return flat_surf(mix(vec3(0.035), vec3(0.16, 0.155, 0.15), wear * 0.7) * (fract(py / 0.05) < 0.2 ? 0.6 : 1.0), 0.85);
+				}
 				if (ax < 1.1 && py > 1.08) { Surf s = flat_surf(vec3(0.3, 0.31, 0.31), 0.45); s.metal = 0.8; if (fract(lx / 0.06) < 0.3) s.alb *= 0.7; return s; }
 				if (py > 1.13) return flat_surf(vec3(0.82, 0.66, 0.12), 0.6);
 				float scuff = smoothstep(0.6, 0.85, vnoise(vec2(lx * 4.0, py * 10.0) + li * 3.0)) * step(ax, 1.5) * step(0.35, py);
-				return flat_surf(vec3(0.44, 0.43, 0.4) * (0.9 + 0.15 * vnoise(c.m * 5.0)) * (1.0 - 0.25 * scuff) * (py < 0.15 ? 0.7 : 1.0), 0.9);
+				// rust and grease run down from the leveler's lip; black rubber smeared round the bumpers
+				float stain = ax < 1.2 ? smoothstep(0.45, 0.75, vnoise(vec2(lx * 7.0, py * 0.6) + li * 2.0)) * smoothstep(0.2, 1.05, py) : 0.0;
+				float tyre = smoothstep(0.55, 0.9, vnoise(vec2(lx * 3.0, py * 11.0) + li * 7.0)) * step(0.95, ax) * step(ax, 1.7) * step(0.55, py);
+				vec3 dc = vec3(0.36, 0.35, 0.33) * (0.9 + 0.15 * vnoise(c.m * 5.0)) * (1.0 - 0.25 * scuff) * (py < 0.15 ? 0.7 : 1.0);
+				dc = mix(dc, vec3(0.22, 0.15, 0.09), stain * 0.6);
+				dc = mix(dc, vec3(0.05), tyre * 0.7);
+				return flat_surf(dc, 0.9);
 			}
 			return S;
 		}
 		// the end bays: the plant's office, with the storey's own windows (handed back to storey())
 		if (li == 0.0 || li == ln - 1.0) { Surf n = S; n.alb = vec3(-1.0); return n; }
 		// between the docks: glass-block clerestories that light the floor and keep the street out
-		if (py > 2.5 && py < min(3.7, fh - 0.4) && ax < lbb * 0.3) {
+		// (only in a masonry or concrete wall: a metal or glass skin carries its own glazing on)
+		bool solid_wall = c.kind == K_MILL || c.kind == K_DAYLIGHT || c.kind == K_PRECAST || c.kind == K_BRICK || c.kind == K_STONE || c.kind == K_ROMAN || c.kind == K_BRUTAL;
+		if (!solid_wall && py >= DH) { Surf n = S; n.alb = vec3(-1.0); return n; }
+		if (solid_wall && py > 2.5 && py < min(3.7, fh - 0.4) && ax < lbb * 0.3) {
 			vec2 gb = vec2(lx, py) / 0.2;
 			vec2 gf = fract(gb);
 			if (min(gf.x, gf.y) < 0.1 || ax > lbb * 0.3 - 0.06 || py < 2.56 || py > min(3.7, fh - 0.4) - 0.06) return flat_surf(vec3(0.42, 0.41, 0.38) * (1.0 - 0.3 * c.wear), 0.85);   // mortar and frame, grimed
@@ -1056,10 +1086,10 @@ Surf ground_floor(Ctx c, Surf S) {
 			s.spec = 0.6; s.emi = vec3(0.05, 0.06, 0.055) * rip;
 			return s;
 		}
-		if (py > 2.44 && py < 2.5 && ax < lbb * 0.3 + 0.05) return flat_surf(c.tr * 0.9, 0.7);   // the sill
+		if (solid_wall && py > 2.44 && py < 2.5 && ax < lbb * 0.3 + 0.05) return flat_surf(c.tr * 0.9, 0.7);   // the sill
 		if (py < DH && li > 0.0 && li < ln - 1.0) {   // the dock platform runs on under the bays between the doors
 			if (py > 1.13) return flat_surf(vec3(0.82, 0.66, 0.12) * 0.9, 0.6);
-			return flat_surf(vec3(0.44, 0.43, 0.4) * (0.9 + 0.15 * vnoise(c.m * 5.0)) * (py < 0.15 ? 0.7 : 1.0), 0.9);
+			return flat_surf(vec3(0.36, 0.35, 0.33) * (0.9 + 0.15 * vnoise(c.m * 5.0)) * (py < 0.15 ? 0.7 : 1.0), 0.9);
 		}
 		return S;   // other bays: the floor above's windows carry on
 	}

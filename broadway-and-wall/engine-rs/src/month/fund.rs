@@ -22,13 +22,13 @@ fn nz(x: f64) -> f64 { if x.is_nan() { 0.0 } else { x } }
 fn or(x: Option<JsNum>, d: f64) -> f64 { match x { Some(v) if !v.0.is_nan() => v.0, _ => d } }
 fn plural(n: f64) -> &'static str { if n == 1.0 { "" } else { "s" } }
 
-fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
+pub(super) fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
     let q = s.month;
     s.news.insert(0, NewsItem { q, kind, text, bbl: None, why: None, lease: None });
 }
 fn fund(s: &GameState) -> Option<&PlayerFund> { match &s.fund { Some(Nullable::Val(f)) => Some(f), _ => None } }
-fn fm(s: &mut GameState) -> &mut PlayerFund { match &mut s.fund { Some(Nullable::Val(f)) => f, _ => unreachable!("no fund") } }
-fn live(s: &GameState) -> bool { fund(s).is_some_and(|f| f.settled != Some(true)) }
+pub(super) fn fm(s: &mut GameState) -> &mut PlayerFund { match &mut s.fund { Some(Nullable::Val(f)) => f, _ => unreachable!("no fund") } }
+pub(super) fn live(s: &GameState) -> bool { fund(s).is_some_and(|f| f.settled != Some(true)) }
 
 // ── the books ───────────────────────────────────────────────────────────
 
@@ -190,7 +190,7 @@ pub(super) fn move_fund_cash(f: &mut PlayerFund, amt: f64, kind: &str) {
     fl.set(kind, JsNum(was + amt));
     if kind == "purchase" || kind == "sale" || kind == "build" { add_opt(&mut f.deedSettled, amt); }
 }
-fn repay_advance(s: &mut GameState, amt: f64) {
+pub(super) fn repay_advance(s: &mut GameState, amt: f64) {
     if !(amt > 0.0) { return; }
     let f = fm(s);
     f.gpAdvance = Some(JsNum(or(f.gpAdvance, 0.0) - amt));
@@ -226,7 +226,7 @@ pub(super) fn waterfall(f: &PlayerFund, amount: f64) -> Fall {
     let to_gp = round((pref + capital + split) * gp_capital_share(f));
     Fall { pref, capital, split, promote, to_gp, to_lp: pref + capital + split - to_gp }
 }
-fn apply_distribute(s: &mut GameState, amount: f64) -> f64 {
+pub(super) fn apply_distribute(s: &mut GameState, amount: f64) -> f64 {
     if !live(s) { return 0.0; }
     let mut want = round(min(amount, fm(s).cash.0));
     if want <= 0.0 { return 0.0; }
@@ -305,7 +305,7 @@ fn mark_sponsor(s: &mut GameState, address: &str, amount: f64) {
     }
 }
 /// settleFund: the vehicle wound up, its cash distributed, its record kept.
-fn settle_fund(s: &mut GameState) {
+pub(super) fn settle_fund(s: &mut GameState) {
     if !live(s) { return; }
     let cash = fm(s).cash.0;
     if cash > 0.0 { apply_distribute(s, cash); }
@@ -489,4 +489,37 @@ pub fn tick_firm_held_loans(s: &mut GameState) {
         let r = &mut s.rivals[fi];
         r.cash = JsNum(r.cash.0 + x.payoff.map_or(x.bal.0, |p| if p.0.is_nan() { x.bal.0 } else { p.0 }));
     }
+}
+
+/// What a liquidating trust owes the GP (fund.ts distributeInKind's return).
+pub(super) struct InKind { pub advance: f64, pub coinvest: f64, pub promote: f64, pub written_off: f64, pub total: f64 }
+/// fund.ts distributeInKind: the trust's NAV through the waterfall, the GP's legs a note on the trust (tickTrustNote pays it).
+pub(super) fn distribute_in_kind(s: &mut GameState, nav: f64) -> InKind {
+    let mut out = InKind { advance: 0.0, coinvest: 0.0, promote: 0.0, written_off: 0.0, total: 0.0 };
+    if !live(s) { return out; }
+    let mut rest = max(0.0, round(nav));
+    let owed = max(0.0, round(or(fm(s).gpAdvance, 0.0)));
+    out.advance = min(rest, owed);
+    rest -= out.advance;
+    repay_advance(s, out.advance);
+    { let f = fm(s); f.gpAdvance = Some(JsNum(0.0)); f.advInterest = Some(JsNum(0.0)); }
+    out.written_off = owed - out.advance;
+    if rest > 0.0 {
+        let f = fm(s);
+        let w = waterfall(f, rest);
+        f.prefAccrued = JsNum(f.prefAccrued.0 - w.pref);
+        f.capReturned = Some(JsNum(or(f.capReturned, 0.0) + w.capital));
+        f.distributed = JsNum(f.distributed.0 + (w.pref + w.capital + w.split));
+        f.promotePaid = JsNum(f.promotePaid.0 + w.promote);
+        out.coinvest = w.to_gp;
+        out.promote = w.promote;
+        if w.promote > 0.0 { s.promoteIncomeYr = Some(JsNum(or(s.promoteIncomeYr, 0.0) + w.promote)); }
+    }
+    out.total = out.advance + out.coinvest + out.promote;
+    if out.total > 0.0 {
+        let bal = match &s.trustNote { Some(Nullable::Val(n)) => n.balance.0, _ => 0.0 } + out.total;
+        let m = s.month;
+        s.trustNote = Some(Nullable::Val(crate::state::types::TrustNote { balance: JsNum(bal), monthly: JsNum((bal / T::TRUST_NOTE_M).ceil()), fromM: m }));
+    }
+    out
 }

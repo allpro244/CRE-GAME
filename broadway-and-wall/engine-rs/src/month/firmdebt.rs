@@ -3,71 +3,22 @@
 //! at the mandate's ceiling would leave short, and that the firm's money cannot cover, is listed for sale while
 //! a sale's time is left, on keep terms where the market covers keeping, else on forced terms).
 //!
-//! `maturityWindow` reads the firm's position (rivals.ts positionOf: its cash, its line's room, the equity its
-//! contracts hold, its year's bills and the balloons' gaps). The firm's month may hand it a snapshot taken at
-//! one fixed point (positionOf's window); `mat_pos` reads it fresh, as positionOf does on a state no month has
-//! closed on.
+//! `maturityWindow` reads the firm's position (position.rs `position_of`: its cash, its line's room, the equity
+//! its contracts hold, its year's bills and the balloons' gaps).
 use crate::jsnum::{max, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
 use super::demand::money;
 use super::econ::month_label;
-use super::firmplans::PlanOpts;
 use super::maturities::Town;
 use super::seller::{self, SaleWhy};
 use super::tables as T;
 use super::why::{why, Ev};
-use super::{appraise, bidround, dealview, firmbills, mark, mind, room, workout};
+use super::position::{exec_sell_m, position_of};
+use super::{appraise, bidround, dealview, firmbills, mark, mind, workout};
 
 /// rivals.ts ltvAim: the leverage its mandate aims at (firmMind.ts CAPITAL rows).
 pub fn ltv_aim(s: &GameState, r: &Rival) -> f64 { mind::mind_of(s, r).ltvTarget.0 }
-
-/// rivals.ts execSellM: the months a sale takes (the premarket, a round, the contract's close).
-pub fn exec_sell_m() -> f64 { T::PREMARKET_M + 1.0 + T::CONTRACT_CLOSE_M }
-
-/// What maturityWindow reads of the firm's position (rivals.ts FirmPosition).
-#[derive(Clone, Copy, Debug)]
-pub struct MatPos { pub cash: f64, pub line: f64, pub committed: f64, pub uses12: f64, pub noi12: f64, pub all_gaps: f64 }
-
-/// positionOf's read, fresh, for the fields maturityWindow uses. `all_gaps` sums the maturity deadlines' gaps in
-/// the deadlines' order (slack, then date: the balloons by date, the rows' order on a tie).
-pub fn mat_pos(s: &GameState, town: &Town, r: &Rival) -> MatPos {
-    town.read(s, |lp, recs, _| {
-        let b = firmbills::bills_of(s, lp, recs, r);
-        let m = mind::mind_of(s, r);
-        let mut dues: Vec<(f64, f64)> = Vec::new();
-        for x in firmbills::rows_of(s, &r.id) {
-            if !(x.balance.0 > 0.0) || !r.bbls.contains(&x.bbl) { continue; }
-            let hard = r.extendedTo.as_ref().and_then(|e| e.get(&x.bbl)).map_or(x.maturityM.0, |v| v.0);
-            // billsOf's gap, where it reads one (a balloon inside the window, on a deed it can resolve)
-            let rec = if hard - s.month.0 <= T::REFI_LEAD_M { recs(&x.bbl) } else { None };
-            let gap = match rec {
-                Some(rec) => {
-                    let a = mark::mark_asset(s, lp, r, &rec, true);
-                    max(0.0, x.balance.0 - dealview::street_refi_proceeds(s, a.v, a.noi, m.ltvMax.0, None, None).principal)
-                }
-                None => 0.0,
-            };
-            dues.push((hard, gap));
-        }
-        // the deadlines' sort (slack, then hardM); every maturity's exec is the same, so its slack orders by date
-        let sell = exec_sell_m();
-        dues.sort_by(|a, b| {
-            let d = (a.0 - s.month.0 - sell) - (b.0 - s.month.0 - sell);
-            let d = if d != 0.0 && !d.is_nan() { d } else { a.0 - b.0 };
-            if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal }
-        });
-        let mut all_gaps = 0.0;
-        for d in &dues { all_gaps += d.1; }
-        let aum = r.aum.map_or(0.0, |v| v.0);
-        MatPos {
-            cash: r.cash.0,
-            line: max(0.0, workout::line_room(s, r, aum, b.noi12, r.markLand.map_or(0.0, |v| v.0))),
-            committed: room::contracted_equity(s, recs, r, None),
-            uses12: b.uses12, noi12: b.noi12, all_gaps,
-        }
-    })
-}
 
 /// rivals.ts stakeIn: whether a firm's move is news to you (you know the firm, or it is on your block or in your district).
 fn stake_in(s: &GameState, town: &Town, rec: &ParcelRecord, firm_id: &str) -> bool {
@@ -81,9 +32,9 @@ fn stake_in(s: &GameState, town: &Town, rec: &ParcelRecord, firm_id: &str) -> bo
 
 struct Due { bbl: String, hard_m: f64, gap: f64 }
 
-/// rivals.ts maturityWindow(s, parcels, r, own): the firm at `i`, its position `pos` (mat_pos, or the month's
-/// snapshot). Adds every event deed to `own`.
-pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<String>, pos: Option<MatPos>) {
+/// rivals.ts maturityWindow(s, parcels, r, own): the firm at `i`. Adds every event deed to `own` (tickRivals'
+/// `wound`: those deeds are this month's alone).
+pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<String>) {
     let month = s.month.0;
     let mut dues: Vec<Due> = Vec::new();
     {
@@ -102,8 +53,10 @@ pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<S
         }
     }
     if dues.is_empty() { return; }
-    let pos = pos.unwrap_or_else(|| mat_pos(s, town, &s.rivals[i]));
-    let reserve_ex = max(0.0, pos.uses12 - pos.all_gaps - pos.noi12);
+    let pos = position_of(s, Some(town), &s.rivals[i]);
+    let mut all_gaps = 0.0;
+    for d in &pos.deadlines { if d.kind == "maturity" { all_gaps += d.gap.unwrap_or(0.0); } }
+    let reserve_ex = max(0.0, pos.uses12 - all_gaps - pos.noi12);
     let avail = pos.cash + pos.line + workout::recallable(s, &s.rivals[i]) - pos.committed - reserve_ex;
     dues.sort_by(|a, b| {
         let d = a.hard_m - b.hard_m;
@@ -140,8 +93,7 @@ pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<S
                     Some(max(bidround::forced_sale_price(s, lp, recs, &rec, bbl, max(1.0, v), lot.as_ref()),
                         seller::short_sale_floor(s, r, &rec, bbl, v, view.as_ref().map(|w| w.noi_pre)).unwrap_or(0.0)))
                 } else { None };
-                let k = PlanOpts { income: true, end_m: Some(hard_m), exit_px, ..Default::default() };
-                Some(seller::seller_terms_keeping(s, lp, recs, r, &rec, bbl, v, SaleWhy::Voluntary, Some(grade), Some(&k), lot.as_ref()))
+                Some(seller::seller_terms_keeping(s, lp, recs, r, &rec, bbl, v, SaleWhy::Voluntary, Some(grade), lot.as_ref(), Some((hard_m, exit_px))))
             } else { None };
             (v, forced, keep)
         });

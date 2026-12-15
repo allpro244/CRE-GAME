@@ -1473,15 +1473,26 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   frame can take, too big, on a job that is gone). Still to wire: the player's desk on a pre-lease letter
   (autolease.rs and respond.rs stop on one; TS `autoLeaseDesk` prices it on `letterView`'s vessel and
   signs it through `commitPrelease`, `respondLOI` the same), in the coordinating session's files.
+- **The desk's plan, and build-to-suit** (reader `planAll`, step `tickBuildToSuit`;
+  `engine-rs/src/month/devplan.rs`, and `land::pro_forma_ext`): dev.ts `planDevelopment` and
+  `underwriteDevelopment` on the land kernel's pro forma, which gains what the plan asks beyond the
+  residual (`Ext`: the construction lender's own desk quote, a build-to-suit lease, a wanted advance)
+  and the lines the plan reads (the advance's test, the rate, the build-to-suit's share and cost, the
+  first year's tax, the lease-up's clock and cover). `pro_forma_desk` calls it with nothing asked,
+  so the residual's arithmetic is unchanged (land, residual, plan and value readers re-run identical).
+  Then dev.ts `btsRentRead`, `mintBtsCommitment` and `tickBuildToSuit`. `planAll` matches on 84
+  replays over ten lots, four uses, two heights and a build-to-suit at two credits (advances sized by
+  cost, value, takeout and lease; plans no desk funds); `tickBuildToSuit` on 84 (tenants passing,
+  signing and walking from a start-by date).
+  Not ported: a plan for a product (products.ts; `planDevelopment`'s `custom.product`), a named panic.
+  FINDING (kept): `planDevelopment` reads the site's cost draw at `rec.siteAt.ground` when the lot has
+  one, but `underwriteDevelopment` passes `siteGroundMult` alone, so the same lot can be planned and
+  underwritten at two cost draws. Both are ported as they stand.
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
-  - The development pro forma in full: `planDevelopment` (the DevPlan: noi and use lines, tax,
-    the desk's quote, the land basis) and `underwriteDevelopment`. The land kernel's `pro_forma_desk`
-    carries most of the arithmetic (firmplans.rs builds `planReuseAt` on it) but not the desk-specific
-    quote or the plan's display lines.
+  - The plan's display lines (`noiLines`, `useLines`, the lender's note) and a product's plan.
   - `refreshDevelopmentFeasibility`, `refreshLandQueue` and `tickCityGrowth` read the firms through
     rivals.ts `streetRead` (`firmHurdle`, `canCarryAnother`, `hasFreeSlot`, `buildsAtAll`, `boxBuilds`)
     and `claimJob`, the firms' month (item 6). They are ported after those, or with them.
-  - `tickPrograms`, `tickBuildToSuit`: next; `tickBuildToSuit` needs the pro forma.
 - **Lot splits recorded** (step `tickSplits`; `engine-rs/src/month/splits.rs`). lotsplit.ts `tickSplits`
   whole. It only finishes splits filed in old saves (new ones are no longer filed), but it is the one step that
   writes the parcel table, so it is ported rather than left behind. What it does:

@@ -2888,6 +2888,24 @@ what it changes. Left to hold (per month): ~12 viaTs stretches and 4 marked bloc
 (tickStreetRolls' firm OPEX, tickSplits' parcel table), given back to apply it. As the gaps are ported, these go;
 at none, the month is one hold and one release, and phase 4's runner is that.
 
+**The switch-on harness (phase 4, step 1-2): one copy of the hook, in engine code.** `src/engine/rsDrive.ts`
+`installRsDrive(rs, table, adjacency, { held, replace, skip, only })` is what rs-drive's test hook was. It covers
+hold, release, crossing in place, migrateNegs, the side effects outside the state, and steps with arguments
+(which give the held state back first). It takes the Rust module as an argument, so the test, conserve and the
+page share it. Every crossing bumps the loan book's revision (`loanBookTouched`): month close found a takeout
+written in Rust left TypeScript's loan index stale (an extra start at seed 550991, month 3). It is off unless a
+harness or the page installs it.
+- **conserve with Rust driving** (`RS_TYPED=<dir> pnpm conserve`, held). It passes: no unexplained dollar over
+  3 seeds × 240 months. It took 3,071-3,236 s a seed against TypeScript's 377-385 s, about **8.2x over 20 years**
+  (the 3-month rs-drive shows about 5x: the state, and so each crossing, grows with the town).
+- **FINDING: the Rust-driven 20-year game is not TypeScript's.** conserve reconciled 720 months driven by Rust
+  against 715 in TypeScript (a bot's game ended at a different month). rs-drive --held without the bot first
+  differs at seed 12007, month 12 (the first January): firms' walk-away prices on land talks
+  (`negs.*|firm:rN.priv.W`, `offers[0].price`) are $1,000 apart. It is not a wrong port: rs-shadow over the same
+  12 months shows every step identical. It is not held mode: crossing at every step differs at the same place.
+  And it is not rivals.ts RESERVE: it differs with that memo bypassed. It is TypeScript memory that a crossing
+  leaves stale; the bisect over the driven steps is in the next entry.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

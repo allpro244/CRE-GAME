@@ -12,3 +12,4 @@ godot/*.jpg.import
 out
 assets/city.json
 out-shell
+assets/payload-*.json

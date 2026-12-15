@@ -466,6 +466,7 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 	var t := e / L
 	var n := Vector2(e.y, -e.x) / L
 	var nb: float = max(1.0, floor(L / bay_m))
+	long = long and nb <= 1.0   # one canvas across many tenants never happens: one per shop unless a single unit
 	var b := L / nb
 	var yi := fh * 0.77
 	var dep := 1.45

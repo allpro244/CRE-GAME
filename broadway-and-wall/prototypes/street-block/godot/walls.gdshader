@@ -343,25 +343,59 @@ Surf ground_floor(Ctx c, Surf S) {
 			s.metal = 0.4;
 			return s;
 		}
-		// the door: recessed at one side of the shopfront
+		// each tenant fits out its own front: 0 a traditional painted timber front with a transom,
+		// 1 an aluminium storefront (thin frame, glass nearly to the pavement), 2 a bodega (a
+		// shutter box under the sign, posters on the glass, a tiled riser), 3 a cafe (a panelled
+		// timber wainscot, a half curtain behind the glass)
+		float sth = hash(vec2(si * 1.7 + c.seed * 5.0, 9.1));
+		int sty = sth < 0.38 ? 0 : (sth < 0.62 ? 1 : (sth < 0.82 ? 2 : 3));
+		if (c.kind == K_CASTIRON && sty == 1) sty = 0;
+		float pk = hash(vec2(si * 2.3, c.seed * 17.0));
+		vec3 paint = pk < 0.2 ? vec3(0.03, 0.09, 0.05) : (pk < 0.4 ? vec3(0.18, 0.03, 0.03) : (pk < 0.55 ? vec3(0.02, 0.04, 0.1) : (pk < 0.7 ? vec3(0.02) : (pk < 0.85 ? vec3(0.55, 0.5, 0.4) : vec3(0.12, 0.16, 0.18)))));
+		vec3 fc = sty == 0 ? paint : (sty == 1 ? (pk < 0.5 ? vec3(0.5, 0.52, 0.53) : vec3(0.07, 0.06, 0.05)) : (sty == 2 ? vec3(0.4, 0.42, 0.43) : vec3(0.1, 0.06, 0.035)));
+		float fwid = sty == 1 ? 0.035 : 0.06;
+		float rh = sty == 1 ? 0.12 : (sty == 3 ? 0.95 : 0.5);
+		bool tran = sty == 0 || sty == 3;
+		float sbox = sty == 2 ? 0.38 : 0.0;   // the roller-shutter housing
+		if (sty == 2 && py > sy0 - sbox) {
+			Surf s = flat_surf(vec3(0.42, 0.43, 0.44) * (fract(py / 0.06) < 0.15 ? 0.8 : 1.0), 0.45); s.metal = 0.5;
+			if (py < sy0 - sbox + 0.03) s.alb *= 0.5;
+			return s;
+		}
+		// the door: recessed at one side of the shopfront (aluminium fronts set it almost flush)
 		float dx = (sr > 0.5 ? 1.0 : -1.0) * (sb * 0.5 - 1.1);
 		bool in_door = abs(sx - dx) < 0.55 && py < 2.5 && sb > 3.4;
-		if (py < 0.5 && !in_door) {
-			Surf s = flat_surf(mix(c.frame, c.accent, 0.5) * 0.8, 0.5);   // the stall riser
-			if (abs(py - 0.42) < 0.03) s.alb *= 1.5;
+		if (py < rh && !in_door) {
+			Surf s = flat_surf((sty == 0 ? fc : mix(c.frame, c.accent, 0.5)) * 0.8, 0.5);   // the stall riser
+			if (sty == 2) {   // glazed tile, a dark band at the top
+				vec2 tl = fract(vec2(c.m.x, py) / 0.15);
+				s.alb = (py > rh - 0.08 ? vec3(0.08, 0.1, 0.12) : mix(vec3(0.55, 0.55, 0.52), c.accent, 0.3)) * (min(tl.x, tl.y) < 0.06 ? 0.75 : 1.0);
+				s.rough = 0.25;
+			}
+			if (sty == 3) {   // panels: a sunk field inside a frame of stiles and rails
+				float lx = fract((sx + sb) / 0.9) * 0.9;
+				bool field = lx > 0.1 && lx < 0.8 && py > 0.15 && py < rh - 0.15;
+				s.alb = fc * (field ? (abs(py - rh + 0.17) < 0.02 ? 0.5 : 0.9) : 1.15);
+			}
+			if (sty == 1) s.alb = fc * 0.9;
+			if (abs(py - rh + 0.08) < 0.03 && sty == 0) s.alb *= 1.5;
 			return s;
 		}
 		vec2 q = vec2(sx, py);
-		float rev = in_door ? 1.1 : 0.12;
+		float rev = in_door ? (sty == 1 ? 0.25 : 1.1) : (sty == 1 ? 0.06 : 0.12);
 		vec2 g = q + c.d.xy / c.d.z * rev;
 		if (in_door) {
 			if (abs(g.x - dx) > 0.55 || g.y > 2.5) return flat_surf(c.wall * 0.35, 0.8);   // the recess
-			if (abs(g.x - dx) > 0.47 || g.y > 2.42 || g.y < 0.1 || abs(g.y - 1.05) < 0.05) return flat_surf(c.frame, 0.4);
+			if (abs(g.x - dx) > 0.55 - fwid * 1.3 || g.y > 2.5 - fwid * 1.3 || g.y < 0.1 || (sty != 1 && abs(g.y - 1.05) < 0.05)) return flat_surf(fc, 0.4);
+			if (sty == 1 && abs(g.x - dx - 0.3) < 0.02 && abs(g.y - 1.05) < 0.3) { Surf s = flat_surf(vec3(0.7), 0.2); s.metal = 0.9; return s; }   // the pull
 		}
 		float tz = fh * 0.66;
-		bool frame = abs(abs(sx) - (sb * 0.5 - 0.42)) < 0.06 || abs(py - tz) < 0.05 || abs(py - 0.53) < 0.04 || abs(py - sy0 + 0.03) < 0.04;
-		if (!frame && py > tz) frame = abs(fract((sx + sb) / 0.9) - 0.5) > 0.47;   // the transom's bars
-		if (frame) return flat_surf(c.frame, 0.45);
+		float top_g = sy0 - sbox;
+		bool frame = abs(abs(sx) - (sb * 0.5 - 0.42)) < fwid || abs(py - rh - 0.03) < fwid * 0.7 || abs(py - top_g + 0.03) < fwid * 0.7;
+		if (tran) frame = frame || abs(py - tz) < 0.05;
+		if (sty == 1 && sb > 4.2) frame = frame || abs(abs(sx) - sb * 0.22) < fwid * 0.6;   // the storefront's mullions
+		if (tran && !frame && py > tz) frame = abs(fract((sx + sb) / 0.9) - 0.5) > 0.47;   // the transom's bars
+		if (frame) return flat_surf(fc, sty == 1 ? 0.3 : 0.45);
 		if (vacant && vk < 0.6) {
 			// whitewashed glass, brushed on unevenly
 			float br = vnoise(vec2(c.m.x * 2.5, py * 0.6) + si * 7.0);
@@ -375,6 +409,22 @@ Surf ground_floor(Ctx c, Surf S) {
 			if (min(fract(sh.x), fract(sh.y)) < 0.03) pc *= 0.75;   // the overlaps
 			return flat_surf(pc * (0.9 + 0.1 * vnoise(c.m * 20.0)), 0.85);
 		}
+		if (sty == 2 && !vacant && py > 1.0 && py < top_g - 0.2) {
+			// the bodega's window: posters and price cards stuck inside the glass
+			vec2 pc = vec2(sx / 0.55, (py - 1.0) / 0.7);
+			float ph = hash(floor(pc) + si * 3.1 + c.seed);
+			vec2 pf = fract(pc);
+			if (ph > 0.55 && pf.x > 0.08 && pf.x < 0.92 && pf.y > 0.06 && pf.y < 0.94) {
+				vec3 pcol = ph > 0.85 ? vec3(0.8, 0.12, 0.08) : (ph > 0.75 ? vec3(0.9, 0.75, 0.1) : (ph > 0.65 ? vec3(0.85, 0.85, 0.82) : vec3(0.1, 0.3, 0.6)));
+				if (abs(pf.y - 0.6) < 0.08 || abs(pf.y - 0.35) < 0.04) pcol = mix(pcol, vec3(0.95), 0.6);   // the print
+				return flat_surf(pcol, 0.6);
+			}
+		}
+		if (sty == 3 && !vacant && py > rh && py < rh + 0.55 && abs(sx) < sb * 0.5 - 0.48) {
+			// a half curtain on a brass rod, gathered in folds
+			if (abs(py - rh - 0.55) < 0.015) { Surf s = flat_surf(vec3(0.6, 0.45, 0.2), 0.3); s.metal = 0.8; return s; }
+			return flat_surf(vec3(0.75, 0.72, 0.64) * (0.85 + 0.15 * sin(sx * 45.0)), 0.8);
+		}
 		bool lit = hash(vec2(si, c.seed)) < 0.85 && !vacant;
 		Surf s = flat_surf(c.FD.rgb * 0.15, 0.05);
 		s.spec = 0.3;
@@ -386,7 +436,12 @@ Surf ground_floor(Ctx c, Surf S) {
 			s.emi = bare * exp(-t * 0.12) * (1.0 - c.fres * 0.8) * 0.45;
 			return s;
 		}
-		vec3 inside = shop_inside(vec2(g.x, g.y), c.d, sb, sr + si * 0.37, lit);
+		float fr = sr + si * 0.37;
+		// the fit-out goes with the front: a bodega is a grocery, a cafe front a cafe or a restaurant
+		// (shop_inside picks kind floor(fract(r * 5.31) * 5): 0 grocery, 1 cafe, 3 restaurant)
+		if (sty == 2) fr = 0.5 / 26.55;
+		if (sty == 3) fr = (sr < 0.5 ? 1.5 : 3.5) / 26.55;
+		vec3 inside = shop_inside(vec2(g.x, g.y), c.d, sb, fr, lit);
 		s.emi = inside * (1.0 - c.fres * 0.8) * 0.9;
 		return s;
 	}

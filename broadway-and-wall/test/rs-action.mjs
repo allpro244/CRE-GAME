@@ -33,6 +33,54 @@ let lcg = 0x5bd1e995;
 const rand = () => ((lcg = (Math.imul(lcg, 1664525) + 1013904223) >>> 0) / 4294967296);
 const pick = (xs) => xs[Math.floor(rand() * xs.length)];
 
+/** The parcels a query is asked about: the player's deeds, a few listings, a bare lot and a building nobody lists. */
+const OTHER = [bbls.find((b) => parcels[b].class === "land" && parcels[b].lotArea > 4000), bbls.find((b) => parcels[b].class === "office" && parcels[b].bldgArea > 20000)].filter(Boolean);
+const held = (s) => Object.keys(s.holdings ?? {});
+const someBbls = (s) => [...held(s), ...s.listings.slice(0, 3).map((l) => l.bbl), ...OTHER];
+const rec = (s, b) => E.resolveRec(parcels, s, b);
+const H = (s, b) => s.holdings[b];
+const USES = ["office", "retail", "industrial", "multifamily"];
+const usesOf = (s, b) => { const r = rec(s, b); return r ? [...new Set([...E.uses(r), "multifamily"])] : []; };
+/** A holding's shapes the queries' branches turn on: free rent running, a leased fee, the flats' own rent, the market occupancy. */
+function prepHeld(x) {
+  for (const h of Object.values(x.holdings ?? {})) {
+    const v = rand();
+    if (v < 0.15) h.groundLeased = true;
+    else if (v < 0.35) delete h.resRentPsf;
+    else if (v < 0.5) h.resRentPsf = 20 + 40 * rand();
+    if (rand() < 0.3) delete h.occ;
+    if (rand() < 0.3) delete h.condIdx;
+    for (const t of h.tenants ?? []) if (rand() < 0.5) t.freeUntilM = x.month + Math.floor(rand() * 18) - 4;
+  }
+}
+function QUERIES() {
+  const q = (ts, cases, extra = {}) => ({ read: true, noWhy: true, ts, cases, prep: prepHeld, ...extra });
+  // value.ts
+  const out = {
+    initialCondition: q((s, [b]) => E.initialCondition(rec(s, b)), (s) => someBbls(s).map((b) => [b])),
+    marketAppraisal: q((s, [b, g]) => E.marketAppraisal(s, rec(s, b), b, g, parcels),
+      (s) => someBbls(s).flatMap((b) => { const h = H(s, b); return h ? [[b, h.condition]] : [[b, undefined], [b, E.initialCondition(rec(s, b))], [b, "worn"]]; })),
+    useRentableSf: q((s, [b, u]) => E.useRentableSf(rec(s, b), u), (s) => someBbls(s).flatMap((b) => usesOf(s, b).map((u) => [b, u]))),
+    marketRentPsfYr: q((s, [b, c, i]) => E.marketRentPsfYr(rec(s, b), s.econ, c, i),
+      (s) => someBbls(s).flatMap((b) => { const h = H(s, b); return h ? [[b, h.condition, h.condIdx], [b, h.condition]] : [[b, E.initialCondition(rec(s, b))], [b, "good"]]; })),
+    flatsRollPsf: q((s, [b]) => E.flatsRollPsf(rec(s, b), s.econ, H(s, b)), (s) => held(s).map((b) => [b])),
+    useRentPsfYr: q((s, [b, c, u, i]) => E.useRentPsfYr(rec(s, b), s.econ, c, u, i),
+      (s) => someBbls(s).flatMap((b) => { const h = H(s, b); return usesOf(s, b).map((u) => h ? [b, h.condition, u, h.condIdx] : [b, E.initialCondition(rec(s, b)), u]); })),
+    operatingStatement: q((s, [b, m]) => E.operatingStatement(rec(s, b), s.econ, H(s, b), m ?? Infinity), (s) => held(s).flatMap((b) => [[b, s.month], [b, undefined]])),
+    recoveryOf: q((s, [b, i]) => E.recoveryOf(H(s, b).tenants[i]), (s) => held(s).flatMap((b) => H(s, b).tenants.map((_, i) => [b, i])),
+      { prep: (x) => { prepHeld(x); for (const h of Object.values(x.holdings ?? {})) for (const t of h.tenants ?? []) { const v = rand(); if (v < 0.3) delete t.recovery; if (v < 0.5) t.net = !t.net; } } }),
+    landValue: q((s, [b]) => E.landValue(rec(s, b), s.econ), (s) => someBbls(s).map((b) => [b])),
+    physicalOcc: q((s, [b]) => E.physicalOcc(rec(s, b), H(s, b)), (s) => held(s).map((b) => [b])),
+    assetValue: q((s, [b, c, i]) => E.assetValue(rec(s, b), s.econ, c, i),
+      (s) => someBbls(s).flatMap((b) => { const h = H(s, b); return h ? [[b, h.condition, h.condIdx]] : [[b, E.initialCondition(rec(s, b))], [b, "standard"]]; })),
+    capRateFor: q((s, [b, c, i]) => E.capRateFor(rec(s, b), s.econ, c, i),
+      (s) => someBbls(s).flatMap((b) => { const h = H(s, b); return h ? [[b, h.condition, h.condIdx]] : [[b, E.initialCondition(rec(s, b))], [b, "worn", 0.3]]; })),
+    plateOf: q((s, [b]) => E.plateOf(rec(s, b)), (s) => someBbls(s).map((b) => [b])),
+    remainingAbatement: q((s, [b, m]) => E.remainingAbatement(H(s, b), m), (s) => held(s).flatMap((b) => [[b, s.month], [b, s.month + 7]])),
+  };
+  return out;
+}
+
 /**
  * Each action: how TypeScript calls it (`ts(s, args)` returns its result object), the argument lists to try on
  * a state (`cases(s)`), and a PREP for odd fuzz copies.
@@ -387,6 +435,10 @@ const ACTIONS = {
     cases: (s) => ACTIONS.placeMezz.cases(s),
     prep: (x) => ACTIONS.placeMezz.prep(x),
   },
+  // ---- READ-ONLY QUERIES (engine-rs actions/queries.rs): the interface's calls, a parcel record passed as its
+  // bbl (resolveRec, as the interface resolves it) and a holding as its bbl. `noWhy`: the TS result has no `why`,
+  // so there is no refused side to reach.
+  ...QUERIES(),
   repayLoc: {
     ts: (s, a) => E.repayLoc(s, ...a),
     cases: (s) => [[0], [-1], [NaN], [1e4], [(s.loc?.balance ?? 0) / 2], [s.loc?.balance ?? 0], [1e12]],
@@ -465,20 +517,26 @@ for (const seed of SEEDS) {
         { let h = 0x811c9dc5; for (const c of `${name}|${seed}|${g.month}|${f}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; lcg = h || 1; }
         let text1 = text;
         if (f % 2 === 1 && A.prep) { const x = JSON.parse(text); A.prep(x); text1 = JSON.stringify(x); }
-        let cs = A.cases(JSON.parse(text1, reviver));
+        // a read-only query reads one copy of the state for all its cases, and checks Rust's state whole once:
+        // every later case must hand back the same text
+        const shared = A.read ? JSON.parse(text1, reviver) : null;
+        let st0 = null;
+        let cs = A.cases(shared ?? JSON.parse(text1, reviver));
         // --cases N: at most N of them on this state (CI), picked by the harness's sequence
         if (CASES && cs.length > CASES) { const keep = []; while (keep.length < CASES) keep.push(cs.splice(Math.floor(rand() * cs.length), 1)[0]); cs = keep; }
         for (const args of cs) {
-          const ts = JSON.parse(text1, reviver);
+          const ts = shared ?? JSON.parse(text1, reviver);
           let r;
           try { r = A.ts(ts, args); } catch (err) { if (!f) throw err; continue; }
           // a read-only quote returns a plain object: the state must come back as it went in, and "refused" is a why
-          const { s: after, err, msg, ...rest } = A.read ? { s: JSON.parse(text1, reviver), err: (A.refused ? A.refused(r) : r?.why) ? (r?.why ?? "refused") : undefined, read: r } : r;
+          // (or what its `refused` says)
+          const { s: after, err, msg, ...rest } = A.read ? { s: st0 ? null : JSON.parse(text1, reviver), err: (A.refused ? A.refused(r) : r?.why) ? (r?.why ?? "refused") : undefined, read: r } : r;
           const got = rs.action_json(name, JSON.stringify(args), text1);
           if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args)}): ${got}`); process.exit(1); }
           const [st, head, ret] = got.split("\u0001");
           const out = [];
-          diff(JSON.parse(JSON.stringify(after, replacer)), JSON.parse(st), "$", out);
+          if (!A.read || st0 === null) { diff(JSON.parse(JSON.stringify(after, replacer)), JSON.parse(st), "$", out); if (A.read) st0 = st; }
+          else if (st !== st0) out.push("the state Rust handed back differs from the first case's");
           const h = JSON.parse(head);
           if (!A.read && (err ?? null) !== (h.err ?? null)) out.push(`err: ${JSON.stringify(err)} vs ${JSON.stringify(h.err)}`);
           if ((msg ?? null) !== (h.msg ?? null)) out.push(`msg: ${JSON.stringify(msg)} vs ${JSON.stringify(h.msg)}`);
@@ -501,7 +559,7 @@ for (const [k, n] of Object.entries(why).sort()) console.log(`      ${k}: ${n}`)
 for (const name of STEPS) {
   console.log(`      ${name}: done ${moved[name] ?? 0}, refused ${refused[name] ?? 0}`);
   // (a sampled run, --cases, cannot promise both sides of every action: there it is a note, and the full run is the proof)
-  if (!moved[name] || (!refused[name] && !ACTIONS[name].oneSided)) {
+  if (!moved[name] || (!refused[name] && !ACTIONS[name].oneSided && !ACTIONS[name].noWhy)) {
     if (CASES) console.log(`note  ${name} was never ${moved[name] ? "refused" : "done"} in this sample`);
     else { console.error(`FAIL  ${name} was never ${moved[name] ? "refused" : "done"}: the replay proves nothing about that side`); bad++; }
   }

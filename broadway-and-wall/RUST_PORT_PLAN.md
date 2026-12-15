@@ -3069,6 +3069,50 @@ what it changes. Left to hold (per month): ~12 viaTs stretches and 4 marked bloc
 (tickStreetRolls' firm OPEX, tickSplits' parcel table), given back to apply it. As the gaps are ported, these go;
 at none, the month is one hold and one release, and phase 4's runner is that.
 
+**The switch-on harness (phase 4, step 1-2): one copy of the hook, in engine code.** `src/engine/rsDrive.ts`
+`installRsDrive(rs, table, adjacency, { held, replace, skip, only })` is what rs-drive's test hook was. It covers
+hold, release, crossing in place, migrateNegs, the side effects outside the state, and steps with arguments
+(which give the held state back first). It takes the Rust module as an argument, so the test, conserve and the
+page share it. Every crossing bumps the loan book's revision (`loanBookTouched`): month close found a takeout
+written in Rust left TypeScript's loan index stale (an extra start at seed 550991, month 3). It is off unless a
+harness or the page installs it.
+- **conserve with Rust driving** (`RS_TYPED=<dir> pnpm conserve`, held). It passes: no unexplained dollar over
+  3 seeds × 240 months. It took 3,071-3,236 s a seed against TypeScript's 377-385 s, about **8.2x over 20 years**
+  (the 3-month rs-drive shows about 5x: the state, and so each crossing, grows with the town).
+- **FINDING: the Rust-driven 20-year game is not TypeScript's.** conserve reconciled 720 months driven by Rust
+  against 715 in TypeScript (a bot's game ended at a different month). rs-drive --held without the bot first
+  differs at seed 12007, month 12 (the first January): firms' walk-away prices on land talks
+  (`negs.*|firm:rN.priv.W`, `offers[0].price`) are $1,000 apart. It is not a wrong port: rs-shadow over the same
+  12 months shows every step identical. It is not held mode: crossing at every step differs at the same place.
+  And it is not rivals.ts RESERVE: it differs with that memo bypassed. It is TypeScript memory that a crossing
+  leaves stale.
+  **CAUSE (bisected with `--only`): stampBands' crossing.** value.ts's land memo gate (`LAND_GATE`) keeps the very
+  `econ.tierCtx` and `econ.bandStamp` objects it was built on, as its record of the bands. TypeScript's stampBands
+  assigns new objects each January, so the gate sees new data and clears the memo. A crossing patched January's
+  numbers into the old objects, editing the gate's own record, so the gate held, and last year's land residuals
+  were served on this year's bands. A deep copy taken after the patch could not help: by then the gate's record
+  already matched. **Fix (rsDrive.ts `REPLACED`; corporate found the same and its list, #1341, closed for this):**
+  a crossing swaps a changed whole-replaced econ field for a new object, as TypeScript's writers do. The fields are
+  `tierCtx`, `bandStamp`, `landQueuePrev`, `landComps`, `deskPx`, `tenderExp`, `capFit` and `locRisk`; the land
+  memo's gate and landMarketRead's snapshot keep each by identity. Seed 12007 then matches through month 14.
+  **THE RULE FOR THE SWITCH-ON: patch in place what TypeScript edits, replace what it replaces.** Patching keeps
+  identity, which the views keyed on an object need (bookIndex, POSITION, tenantMarket's CTX). But a field that
+  TypeScript's writer hands a fresh object, and that a reader keeps the old object of as a record, must come back as
+  a new object, or the reader compares the record with itself. A writer that starts replacing an econ field whole
+  adds it to `REPLACED`.
+- **The typed build's size against its speed** (2026-12-15, measured; the profile is unchanged). It stays at
+  opt-level 2 with no wasm-opt. **Revisit once the month is one Rust call**: today a Rust-driven month's time is
+  mostly the JSON crossings, so the Rust code's own speed decides little.
+
+  | typed build | wasm | gzip -9 | speed |
+  |---|---|---|---|
+  | opt-level 2 (today) | 13.31 MB | 3.66 MB | rs-shadow's Rust steps (3 months, 550991) 22.2 / 22.9 s |
+  | + wasm-opt -O (binaryen 116; 7 min) | 12.13 MB | 3.88 MB | rs-drive held 24.9 s against 25.9 s: no change |
+  | opt-level "s" | 10.18 MB | 2.88 MB | rs-shadow's Rust steps 26.8 s: ~19% slower |
+- **Still open:** on today's main, seed 12007 also differs at month 5 (`econ.landIx`, firms' `looks.seen/pass`),
+  with or without that fix. That is the identity-memo class corporate is bisecting, and the firms' RESERVE fix
+  (#1335).
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state
@@ -3103,7 +3147,7 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
 - Final proof on whole games: `pnpm conserve:full` (seven seeds × 50 years),
   `pnpm baseline:check`, `pnpm money-audit`, the full nightly suite.
 - **The player's actions** (what the interface calls between months) go through one wasm entry,
-  `action_json(name, args, state)` (engine-rs `actions/`): it returns the state after, `{err?, msg?}` and
+  `action_json(name, args, state)` (engine-rs `month/actions/`, month close's dispatcher, one module per owner): it returns the state after, `{err?, msg?}` and
   whatever else the action returns, and a refusal gives back the state it was handed, as TypeScript does.
   A read-only quote returns its object and leaves the state alone. Each is proved by `test/rs-action.mjs`,
   TypeScript and Rust on the same fuzzed states, the whole state compared, and the run fails an action never
@@ -3119,6 +3163,19 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   covenantNoiYr, on its holding or a what-if one the screen passes). Not reached by the replays yet: a fund's GP advance cap
   refusing, Cordage's mezz window shut, the credit book's limit on buyNote, a release price over what the player
   has.
+
+- **Read-only queries** (engine-rs `month/actions/queries.rs`, chained after debt.rs; 2026-12-15): the interface's calls
+  that answer a number or an object, each the existing Rust port of the TypeScript function (checked by hand to be
+  the same rule, not a firm's or the street's variant), a parcel record passed as its bbl and resolved as the
+  interface does (`resolveRec`), a holding as its bbl. rs-action proves each `read: true, noWhy: true` (no `why`, so
+  no refused side): the answer compared, Rust's state checked whole on the first case and as the same text after.
+  A read parses the state once for all its cases. 2 seeds × 7 months × 4 copies:
+  - value.ts (7040 replays): initialCondition 424, marketAppraisal 984 (owned, listed with and without a grade),
+    useRentableSf 784, marketRentPsfYr 848, flatsRollPsf 144, useRentPsfYr 784, operatingStatement 288 (the
+    statement's every line: holding.rs OpStatement now carries them all), recoveryOf 96, landValue 424, physicalOcc
+    144, assetValue 704, capRateFor 704, plateOf 424, remainingAbatement 288. Not exposed: landRead (its LandRead
+    carries the builder's and holder's bids, the scheme and the option; Rust's land_read_full answers the price,
+    the winner, the income and the seed only).
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 

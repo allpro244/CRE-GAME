@@ -180,6 +180,14 @@ void fragment() {
 		float puddle = smoothstep(1.0 - city_wet * 0.42, 1.04 - city_wet * 0.42, low) * (road > 0.5 || footway > 0.5 ? 1.0 : 0.0);
 		col = mix(col, col * 0.55, puddle);
 		rough = mix(rough, 0.03, puddle);
+		// rain rings on the puddles (and in the gutters' film of water)
+		vec2 rc = floor(wp.xz / 0.6);
+		vec2 rf = fract(wp.xz / 0.6) - 0.5 + (vec2(hash(rc), hash(rc + 3.3)) - 0.5) * 0.5;
+		float rt = fract(TIME * 0.9 + hash(rc + 7.1));
+		float ring = 1.0 - smoothstep(0.0, 0.03, abs(length(rf) - rt * 0.4));
+		float wetzone = max(puddle, gutter > 0.5 ? smoothstep(0.3, 1.0, UV.y) : 0.0);
+		NORMAL_MAP = mix(NORMAL_MAP, vec3(0.5 + rf.x * ring, 0.5 + rf.y * ring, 1.0), ring * (1.0 - rt) * wetzone * city_wet);
+		col *= 1.0 + ring * (1.0 - rt) * 0.25 * wetzone * city_wet;
 	} else if (city_wet > 0.001) {
 		col *= 1.0 - 0.2 * city_wet;
 	}
@@ -194,7 +202,9 @@ void fragment() {
 			rough = mix(rough, 0.35, cover);
 			cover *= 0.4;
 		} else if (footway > 0.5) {
-			cover *= 0.7;
+			cover = max(cover, smoothstep(0.1, 0.5, city_snow)) * 0.92;
+		} else if (gutter > 0.5) {
+			cover = max(cover, smoothstep(0.1, 0.4, city_snow));
 		}
 		col = mix(col, vec3(0.86, 0.88, 0.92), cover);
 		rough = mix(rough, 0.75, cover);

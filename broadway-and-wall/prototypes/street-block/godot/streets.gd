@@ -320,12 +320,12 @@ func build_ground(world) -> void:
 	# modern pavers, bluestone, warm concrete
 	# poured concrete flags (~1.5 m, tooled joints, each its own age) for the plain
 	# footways; brick, modern pavers and bluestone keep their textures
-	var flags := _ground_mat("concrete_floor_02", 3.0, Color(0.9, 0.91, 0.93), 0.15, {"stain": 1.0, "footway": 1.0, "desat": 0.95, "flags": 1.0})
-	var flags_warm := _ground_mat("concrete_floor_02", 3.0, Color(0.95, 0.93, 0.9), 0.15, {"stain": 1.0, "footway": 1.0, "desat": 0.9, "flags": 1.0})
+	var flags := _ground_mat("concrete_floor_02", 3.0, Color(0.68, 0.84, 0.93), 0.15, {"stain": 1.0, "footway": 1.0, "desat": 1.0, "flags": 1.0})
+	var flags_warm := _ground_mat("concrete_floor_02", 3.0, Color(0.72, 0.85, 0.9), 0.15, {"stain": 1.0, "footway": 1.0, "desat": 1.0, "flags": 1.0})
 	var walk_mats := [flags,
 		_ground_mat("brick_floor_02", 1.6, Color(1.3, 1.08, 0.98), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.25}),
 		_ground_mat("rectangular_paving", 3.0, Color(0.93, 0.93, 0.92), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.8}),
-		_ground_mat("stone_pavers", 2.6, Color(0.86, 0.9, 1.0), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.3}),
+		_ground_mat("stone_pavers", 2.6, Color(0.76, 0.8, 0.86), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.85}),
 		flags_warm]
 	for poly in P["ground"].get("sidewalk", []):
 		var di := int(poly.get("d", 0)) % 5
@@ -337,7 +337,13 @@ func build_ground(world) -> void:
 	W._ground(mb, "seawall", M["coping"], -0.7, 0.5, M["seawall"])
 	W._ground(mb, "pier", M["deck"], 0.0, 0.6, M["seawall"])
 	_lap("ground_polys")
+	M["snowbank"] = _shader("res://snowbank.gdshader", {"noise": _noise_tex(0.08, 61)})
 	_kerbs(mb, M)
+	if _bank_mb != null:
+		var bmi := MeshInstance3D.new()
+		bmi.mesh = _bank_mb.commit()
+		bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(bmi)
 	_lap("kerbs")
 	_markings(mb, M)
 	_lap("markings")
@@ -444,6 +450,30 @@ func _ground_poly(mb, poly: Dictionary, mat, z: float, z1: float, wall, aligned 
 			mb.quad(wall, g3(p.x, p.y, z), g3(q.x, q.y, z), g3(q.x, q.y, z1), g3(p.x, p.y, z1), Vector3(e.y, 0, e.x).normalized())
 
 
+# Snowbanks: a mound along every kerb, ploughed up from the road, drawn by snowbank.gdshader
+# (risen and white with city_snow, flat and hidden without). One mesh, built with the kerbs.
+var _bank_mb = null
+
+func _snowbank(stone: PackedVector2Array, gut: PackedVector2Array, s: float) -> void:
+	if _bank_mb == null:
+		_bank_mb = W.get_script().MB.new()
+	var mat = _M.get("snowbank")
+	var run := 0.0
+	for i in gut.size() - 1:
+		var a := gut[i]; var b := gut[i + 1]
+		var L := a.distance_to(b)
+		if L < 0.2:
+			continue
+		var t := (b - a) / L
+		var n := Vector2(-t.y, t.x) * s       # toward the kerb
+		# a low ridge across 1 m: in the gutter, up against the kerb (UV.y 0 road side, 1 kerb)
+		var p0 := a - n * 0.55; var p1 := b - n * 0.55
+		var q0 := a + n * 0.3; var q1 := b + n * 0.3
+		_bank_mb.quad(mat, g3(p0.x, p0.y, 0.05), g3(p1.x, p1.y, 0.05), g3(q1.x, q1.y, 0.05), g3(q0.x, q0.y, 0.05), Vector3.UP,
+			[Vector2(run, 0), Vector2(run + L, 0), Vector2(run + L, 1), Vector2(run, 1)])
+		run += L
+
+
 # The kerb: a granite edge stone along every kerb line (lighter, 0.3 m, a hair proud of
 # the footway) and a concrete gutter band on the road side. The footway's own walls are
 # the kerb face (_ground draws them).
@@ -468,6 +498,7 @@ func _kerbs(mb, M: Dictionary) -> void:
 		# on the left of the line when s > 0)
 		_strip_line(mb, M["kerbstone"], stone, 0.3, KERB_H + 0.006, s < 0.0)
 		_strip_line(mb, M["gutter"], gut, 0.5, 0.045, s < 0.0)
+		_snowbank(stone, gut, s)
 	for line in P["lines"].get("parkkerb", []):
 		_dashes(mb, M["granite"], _line(line), 0.35, KERB_H + 0.03, 1.0, 0.0)
 
@@ -775,7 +806,7 @@ func _piers(mb, M: Dictionary) -> void:
 func _wear(mb) -> void:
 	var nz := _noise_tex(0.05, 51)
 	var wheel := _shader("res://wear.gdshader", {"noise": nz, "tone": Color(0.04, 0.04, 0.045), "amount": 0.16, "rough": 0.45})
-	var oil := _shader("res://wear.gdshader", {"noise": nz, "tone": Color(0.02, 0.02, 0.02), "amount": 0.14, "rough": 0.3})
+	var oil := _shader("res://wear.gdshader", {"noise": nz, "tone": Color(0.02, 0.02, 0.02), "amount": 0.14, "rough": 0.3, "wheel": 0.0})
 	var seen := {}
 	for key in ["centerline0", "centerline1", "centerline2"]:
 		var lines: Array = P["lines"].get(key, [])
@@ -1089,7 +1120,7 @@ func _faces() -> void:
 			# bins and signals at corners
 			if c0 and hsh(a.x, a.y, 13) < 0.6:
 				var q := kerb + t * 3.0 - nrm * 0.55
-				_put("wirebin", g3(q.x, q.y, KERB_H), hsh(q.x, q.y) * TAU)
+				_put("wirebin", g3(q.x, q.y, KERB_H), hsh(q.x, q.y) * TAU, Color.WHITE, 0.88)
 			# a pair of galvanized cans at a building's front now and then (put out by the door)
 			if L > 15.0 and swi >= 2.5 and hsh(a.x, a.y, 20) < 0.14:
 				for j in 2:
@@ -1465,7 +1496,7 @@ func _commit(kit: Dictionary) -> void:
 		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.27, 0.42, 0.16), "cells": 6.0}),
 		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.4, 0.52, 0.17), "cells": 11.0}),
 		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.2, 0.35, 0.13), "cells": 8.0}),
-		"mulch": W._std("brown_mud_leaves_01", 1.2, Color(0.8, 0.75, 0.7), 0.95),
+		"mulch": _ground_mat("brown_mud_leaves_01", 1.2, Color(0.8, 0.75, 0.7), 0.2),
 		"lamp_red": _shader("res://signal_lamp.gdshader", {"which": 0}),
 		"lamp_amber": _shader("res://signal_lamp.gdshader", {"which": 1}),
 		"lamp_green": _shader("res://signal_lamp.gdshader", {"which": 2}),

@@ -2226,8 +2226,8 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     `reviewSince`; `yearOnRecord`.
   - Stubbed, as their owners port them:
     - corporate: maybeNewFirm, maybeSuccessorFunds, maybeLandFund, tickForeignMoney;
-    - dev/city: orphanToTape, rescueOrphan, reviewOwnSites;
-    - loans: noteReserve, maturityWindow, ltvAim;
+    - dev/city: rescueOrphan, reviewOwnSites (orphanToTape is wired to orphans.rs);
+    - loans: noteReserve (maturityWindow and ltvAim are wired to firmdebt.rs);
     - sales: quietTalkBbls, sellerEvent, openQuiet, quietSoldNews, listVoluntary;
     - this port: windDown, and the beaten deed offered to you.
 

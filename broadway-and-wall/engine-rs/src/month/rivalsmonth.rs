@@ -27,13 +27,13 @@ fn maybe_new_firm(_s: &mut GameState) { todo!("corporate: rivals.ts maybeNewFirm
 fn maybe_successor_funds(_s: &mut GameState, _p: &P) { todo!("corporate: rivals.ts maybeSuccessorFunds") }
 fn maybe_land_fund(_s: &mut GameState, _p: &P) { todo!("corporate: rivals.ts maybeLandFund") }
 fn tick_foreign_money(_s: &mut GameState) { todo!("corporate: rivals.ts tickForeignMoney") }
-fn orphan_to_tape(_s: &mut GameState, _p: &P) { todo!("dev/city: rivals.ts orphanToTape") }
+fn orphan_to_tape(s: &mut GameState, _p: &P) { super::orphans::orphan_to_tape(s) }
 fn rescue_orphan(_s: &mut GameState, _p: &P) { todo!("dev/city: rivals.ts rescueOrphan") }
 fn review_own_sites(_s: &mut GameState, _p: &P, _i: usize) { todo!("dev/city: rivals.ts reviewOwnSites") }
 fn note_reserve(_s: &mut GameState, _i: usize, _reserve: f64) { todo!("loans: rivals.ts noteReserve") }
-/// rivals.ts maturityWindow (loans: firmdebt::maturity_window(s, &Town, i, &mut wound)); adds the deeds it lists to `wound`.
-fn maturity_window(_s: &mut GameState, _p: &P, _i: usize, _wound: &mut Vec<String>) { todo!("loans: rivals.ts maturityWindow (firmdebt::maturity_window)") }
-fn ltv_aim(_s: &GameState, _r: &Rival) -> f64 { todo!("loans: rivals.ts ltvAim (firmdebt::ltv_aim)") }
+/// rivals.ts maturityWindow (loans' firmdebt.rs); adds the deeds it lists to `wound`.
+fn maturity_window(s: &mut GameState, p: &P, i: usize, wound: &mut Vec<String>) { let town = Town::new(s, p); super::firmdebt::maturity_window(s, &town, i, wound) }
+fn ltv_aim(s: &GameState, r: &Rival) -> f64 { super::firmdebt::ltv_aim(s, r) }
 fn quiet_talk_bbls(_s: &GameState) -> Vec<String> { todo!("sales: rivals.ts quietTalkBbls") }
 fn seller_event(_s: &GameState, _p: &P, _i: usize, _rec: &ParcelRecord, _bbl: &str) -> bool { todo!("sales: rivals.ts sellerEvent") }
 /// The quiet route's answer (firmDeals.ts openQuiet): sold to `buyer`, a negotiation open, or nothing doing.

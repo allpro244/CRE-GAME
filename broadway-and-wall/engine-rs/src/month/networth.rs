@@ -165,7 +165,6 @@ pub fn portfolio_mark(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
     nw += match &s.trustNote { Some(crate::state::Nullable::Val(t)) => t.balance.0, _ => 0.0 };
     for r in s.receivership.as_deref().unwrap_or(&[]) { if r.seizedM.is_some() { nw += r.amount.0; } }
     for (_, t) in s.talks.as_ref().map_or(&[][..], |m| &m.0[..]).iter() { if t.agreed == Some(true) { nw += or(t.deposit, 0.0); } }
-    nw += s.auction.as_ref().map_or(0.0, |a| a.deposit.0);
     for (_, d) in s.developments.0.iter() {
         let sunk = d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0;
         let hd = s.holdings.get(&d.bbl);

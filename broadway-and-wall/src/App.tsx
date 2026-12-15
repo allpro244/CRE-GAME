@@ -23,6 +23,7 @@ import { toastFact } from "@/ui/next/words";
 import Shell from "@/ui/next/Shell";
 import { GODOT, startGodotBridge } from "@/godot/bridge";
 import { GodotHoverCard } from "@/godot/HoverCard";
+import { GodotBadges, GodotEventPops } from "@/godot/Overlays";
 import "@/godot/godot.css";
 
 export default function App() {
@@ -84,6 +85,8 @@ export default function App() {
     <div className={"app" + (photoFrame ? " photo-frame" : "")}>
       {!GODOT && <MapBoundary><MapView /></MapBoundary>}
       {GODOT && playing && !photoFrame && <GodotHoverCard />}
+      {GODOT && playing && <GodotBadges />}
+      {GODOT && playing && <GodotEventPops />}
       {playing && !photoFrame && next && <Shell />}
       {playing && !photoFrame && !next && <TopBar />}
       {playing && !photoFrame && !next && <MapRail />}

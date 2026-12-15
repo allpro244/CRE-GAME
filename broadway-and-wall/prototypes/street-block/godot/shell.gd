@@ -153,6 +153,11 @@ func _on_ipc(msg: String) -> void:
 				status.text = ""
 		"clear":
 			_clear_city()
+		"watch":
+			# the lots the page pins chips to (Badges, the callout, EventPops): their places on
+			# screen come back as {t:"proj"} whenever the camera moves
+			watch = m.get("bbls", [])
+			proj_key = ""
 		"ready":
 			status.text = ""
 			if OS.get_cmdline_user_args().has("--ipc-test"):
@@ -254,8 +259,61 @@ func _unhandled_input(e: InputEvent) -> void:
 	super._unhandled_input(e)
 
 
+# SCREEN PROJECTION (the page's overlays): where each watched lot stands on screen. Its anchor
+# is the top of its tallest volume (an empty lot: its middle, at the kerb); x and y are
+# fractions of the window, on is 0 behind the camera or off the edges. Sent when the camera,
+# the window or the list changes, at most 20 times a second; d is the camera's distance (the
+# page fades its chips with it, as the old map did with its zoom).
+var watch: Array = []
+var proj_key := ""
+var proj_t := 0.0
+var parcel_mid: Dictionary = {}
+func _anchor(bbl: String) -> Vector3:
+	var parts: Array = by_bbl.get(bbl, [])
+	if not parts.is_empty():
+		var c := Vector2.ZERO; var n := 0; var top := 0.0
+		for i in parts:
+			for v in B[i]["ring"]:
+				c += v; n += 1
+			top = maxf(top, float(B[i]["y1"]))
+		c /= maxf(1.0, n)
+		return Vector3(c.x, top, c.y)
+	if parcel_mid.is_empty() and not C.is_empty():
+		for p in C.get("parcels", []):
+			var c2 := Vector2.ZERO
+			for q in p["ring"]: c2 += Vector2(q[0], q[1])
+			parcel_mid[str(p["bbl"])] = c2 / maxf(1.0, p["ring"].size())
+	var m2: Vector2 = parcel_mid.get(bbl, Vector2.INF)
+	return Vector3(m2.x, 1.0, -m2.y) if m2 != Vector2.INF else Vector3.INF
+
+
+func _project(delta: float) -> void:
+	proj_t += delta
+	if watch.is_empty() or proj_t < 0.05 or world == null:
+		return
+	var vs := get_viewport().get_visible_rect().size
+	var key := "%s|%s|%s" % [cam.global_transform, vs, watch.size()]
+	if key == proj_key:
+		return
+	proj_key = key
+	proj_t = 0.0
+	var pts := {}
+	for b in watch:
+		var a := _anchor(str(b))
+		if a == Vector3.INF:
+			continue
+		var on := 0
+		var sp := Vector2(-1, -1)
+		if not cam.is_position_behind(a):
+			sp = cam.unproject_position(a)
+			on = 1 if sp.x > -40 and sp.y > -40 and sp.x < vs.x + 40 and sp.y < vs.y + 40 else 0
+		pts[str(b)] = [snappedf(sp.x / vs.x, 0.0001), snappedf(sp.y / vs.y, 0.0001), on]
+	_send({"t": "proj", "pts": pts, "d": snappedf(cam.global_position.distance_to(focus), 0.1), "walk": walking})
+
+
 func _process(delta: float) -> void:
 	if ws_server: _ws_poll()     # DEV BRIDGE
+	_project(delta)
 	var p := DisplayServer.mouse_get_position()
 	if drag_l or drag_r:
 		var rel := Vector2(p - last_os)
@@ -399,6 +457,8 @@ func _apply_city(payload: Dictionary) -> void:
 		l.queue_free()
 	district_labels = []; near_labels = []; badges = []
 	C = payload
+	parcel_mid = {}
+	proj_key = ""
 	world = preload("res://world.gd").new()
 	add_child(world)
 	world.build(payload)
@@ -449,6 +509,8 @@ func _clear_city() -> void:
 	dyn_items = []; vacancy_items = []; sign_items = []; owned_list = []
 	market = {}
 	placed_key = ""
+	parcel_mid = {}
+	proj_key = ""
 	hover_i = -1
 	if walking: set_walking(false)
 	overlay_mi.mesh = null

@@ -19,7 +19,16 @@ var signs: Array = []               # {pos: Vector3, basis: Basis, w, h, text, i
 var sign_cells: Dictionary = {}
 var boards: MultiMeshInstance3D
 var labels: Array = []
-var shadows: Array = []             # a dark copy behind each lettering: raised letters' shadow
+var shadows: Array = []
+# bbl -> the share of its shop floor under lease (lifeItems.ts SignItem.let; absent = 1).
+# On each shopfront wall of ns bays, bays 0 .. round(ns * let) - 1 are let and lettered; the
+# rest are empty shops (the buildings step draws them: empty room, papered glass, blank band).
+var shop_let: Dictionary = {}
+
+
+func let_bays(bbl: String, ns: int) -> int:
+	return clampi(roundi(ns * float(shop_let.get(bbl, 1.0))), 0, ns)
+             # a dark copy behind each lettering: raised letters' shadow
 var fonts: Array = []
 # The shopfront's sign band is the buildings step's moulded fascia (walls.gdshader ground_floor:
 # fh * 0.79 to fh, fh the family's ground-floor height); the names are lettered on it, one per
@@ -164,9 +173,12 @@ func set_signs(items: Array) -> void:
 	signs = []
 	sign_cells = {}
 	var xs := []
+	shop_let = {}
 	for it in items:
 		var bbl := str(it.get("bbl", ""))
 		var names: Array = it.get("names", [])
+		if it.has("let"):
+			shop_let[bbl] = float(it["let"])
 		if not vols.has(bbl) or names.is_empty():
 			continue
 		var vs: Array = vols[bbl]
@@ -209,9 +221,10 @@ func set_signs(items: Array) -> void:
 				var y0 := fh * BAND_LO
 				# one sign per tenant: a tenant with more bays than the street has names takes
 				# several bays, its name centred over them
-				var nt := mini(ns, shop_names.size())
+				var nl := let_bays(bbl, ns)
+				var nt := mini(nl, shop_names.size())
 				for ti in nt:
-					var b0 := int(floor(float(ti) * ns / nt)); var b1 := int(floor(float(ti + 1) * ns / nt))
+					var b0 := int(floor(float(ti) * nl / nt)); var b1 := int(floor(float(ti + 1) * nl / nt))
 					var si := b0
 					var span := b1 - b0
 					var text := str(shop_names[(k + ti) % shop_names.size()])

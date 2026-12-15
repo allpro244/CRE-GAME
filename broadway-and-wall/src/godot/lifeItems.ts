@@ -3,32 +3,40 @@
 // leases (the player's rent rolls and the street rolls) and its listings.
 import type { GameState, Tenant } from "@/engine/types";
 
-/** A building's signs: its tenants' names, shops first (those go over the shopfronts). */
-export interface SignItem { bbl: string; names: string[]; shops: number }
+/** A building's signs: its tenants' names, shops first (those go over the shopfronts), and
+ *  `let`: the share of its shop floor under lease (let retail feet against let + empty ones,
+ *  from the same rolls; absent = all let). Godot letters only the let bays, and the
+ *  buildings step draws the rest as empty shops (signs.gd shop_let). */
+export interface SignItem { bbl: string; names: string[]; shops: number; let?: number }
 
 const MAX_NAMES = 4;
 
-function signOf(bbl: string, roll: Tenant[] | undefined): SignItem | null {
-  if (!roll?.length) return null;
-  const live = roll.filter((t) => t.name && !t.defaulted);
+function signOf(bbl: string, roll: Tenant[] | undefined, emptyShopSf = 0): SignItem | null {
+  const live = (roll ?? []).filter((t) => t.name && !t.defaulted);
   // biggest first: the anchor's name goes over the door
   const shops = live.filter((t) => t.use === "retail" || (t.use === undefined && (t.sector === "food" || t.sector === "apparel"))).sort((a, b) => b.sf - a.sf);
   const rest = live.filter((t) => !shops.includes(t)).sort((a, b) => b.sf - a.sf);
   const names = [...new Set([...shops, ...rest].map((t) => t.name))].slice(0, MAX_NAMES);
-  if (!names.length) return null;
-  return { bbl, names, shops: Math.min(names.length, new Set(shops.map((t) => t.name)).size) };
+  if (!names.length && emptyShopSf <= 0) return null;
+  const it: SignItem = { bbl, names, shops: Math.min(names.length, new Set(shops.map((t) => t.name)).size) };
+  const letSf = shops.reduce((a, t) => a + t.sf, 0);
+  if (emptyShopSf > 0) it.let = Math.round((letSf / (letSf + emptyShopSf)) * 100) / 100;
+  return it;
 }
 
 export function signItems(game: GameState): SignItem[] {
   const out: SignItem[] = [];
   const seen = new Set<string>();
   for (const [bbl, h] of Object.entries(game.holdings ?? {})) {
-    const s = signOf(bbl, h.tenants);
+    // the player's empty shop floor: on the market, or being made ready
+    const empty = (h.mktSince?.retail?.sf ?? 0) + (h.makeReady ?? []).filter((m) => m.use === "retail").reduce((a, m) => a + m.sf, 0);
+    const s = signOf(bbl, h.tenants, empty);
     if (s) { out.push(s); seen.add(bbl); }
   }
   for (const [bbl, r] of Object.entries(game.econ?.streetRolls ?? {})) {
     if (seen.has(bbl)) continue;
-    const s = signOf(bbl, r.t);
+    const empty = (r.vsf?.retail ?? 0) + (r.ready ?? []).filter((m) => m.use === "retail").reduce((a, m) => a + m.sf, 0);
+    const s = signOf(bbl, r.t, empty);
     if (s) out.push(s);
   }
   return out;

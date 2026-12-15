@@ -3779,14 +3779,15 @@ const PREP = {
     const m = x.month;
     if (rand() < 0.5) x.milestones = {}; else for (const k of Object.keys(x.milestones)) if (rand() < 0.5) delete x.milestones[k];
     if (rand() < 0.4) x.exits = [{ bbl: "x", address: "x", boughtM: 0, soldM: m, price: 2e6, basis: 1e6, gain: rand() < 0.5 ? 1e6 : -1e5, ...(rand() < 0.5 ? { irr: rand() < 0.3 ? null : 0.1 + rand() * 0.2 } : {}), ...(rand() < 0.3 ? { forced: true } : {}) }];
-    for (const h of Object.values(x.holdings ?? {})) for (const t of h.tenants) if (rand() < 0.3) t.startM = h.boughtM + 1;
+    for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.4) h.tenants.push({ name: "T", sector: "finance", credit: 1, sf: 2000, rentPsf: 30, net: false, startM: h.boughtM + (rand() < 0.5 ? 1 : 0), endM: m + 50 });
     if (rand() < 0.4) x.delivered = [0, 1, 30][Math.floor(rand() * 3)];
     if (rand() < 0.3) { prepFund(x); if (rand() < 0.5) x.fund.settled = true; if (rand() < 0.3) x.fund.failed = true; if (rand() < 0.3) x.fund.inKind = 1; }
     if (rand() < 0.2) x.fundsRaised = 2;
     if (rand() < 0.3) x.yearMarks = [{ y: -1, m: 0, nw: 1, rank: 1, of: 5, medianRival: 1, holdings: 0 }, { y: 0, m: 11, nw: 1, rank: rand() < 0.5 ? 1 : 3, of: 5, medianRival: 1, holdings: 0 }];
     if (rand() < 0.4) x.cash = 10 ** (6 + rand() * 4);
     const h0 = Object.values(x.holdings ?? {})[0], keys = Object.keys(parcels);
-    if (h0 && rand() < 0.3) for (let i = 1; i < 60; i++) x.holdings[keys[i * 7]] = { ...structuredClone(h0), bbl: keys[i * 7] };
+    const nClone = rand() < 0.5 ? 60 : 110;
+    if (h0 && rand() < 0.3) for (let i = 1; i < nClone; i++) x.holdings[keys[i * 7]] = { ...structuredClone(h0), bbl: keys[i * 7] };
     if (rand() < 0.3) x.month = [599, 600, 900, 1800, 2400][Math.floor(rand() * 5)];
     if (rand() < 0.15) x.setup = { v: 1, field: "standard", inherit: 0, home: "any", ...(x.setup ?? {}), sandbox: true };
   },

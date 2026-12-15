@@ -1763,6 +1763,11 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - The month's dry powder (step `recordDryPowder`; rivals.ts `recordDryPowder` on room.rs `deployable`, the
     position a fresh month reads). 126 replays match; counters reached builders left out, firms with money to
     put out, and an empty street (0).
+  - The milestones (step `checkMilestones`; sim.ts `MILESTONES`, exported for the replay). The Rust arm reads
+    the month's net worth off `portfolioMark` (nothing between `markMonth` and the milestones moves the mark).
+    126 replays match; every one of the 22 rungs was passed in them, and a sandbox scored nothing.
+  - All of the above run inside real months under rs-shadow and rs-drive (13 months on seed 550991, and 3 on
+    both seeds): identical to TypeScript.
 - **What a sale of yours nets** (reader `saleProceedsAll`; `engine-rs/src/month/sale.rs`). The seller's side
   of the closing table, the first piece of the player's sale (acceptSaleOffer is next):
   - actions.ts `saleProceedsToSeller`, `sellerCashAtClose`, `saleTaxQuote`, `saleFeeRate`, `quietFeeRate`,

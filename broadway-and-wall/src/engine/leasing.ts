@@ -8,7 +8,7 @@ import { why, whyTenantBooks } from "./why";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { Approach, AutoLeaseEntry, BuiltClass, Condition, Credit, GameState, Holding, Listing, LOI, Sector } from "./types";
 import { autoLeaseOnClose, START_YEAR } from "./types";
-import { raiseAlert, logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, madopt, memoCheck, sameData, sameSupply, supplyStamp, type SupplyStamp, clonePlain } from "./types";
+import { adoptState, raiseAlert, logBooks, accrueToDeed, moveDeposit, monthLabel, serviceSpec, planSpec, SVC_SPEED, SVC_START, SECTOR_CLASSES, cloneState, madopt, memoCheck, sameData, sameSupply, supplyStamp, type SupplyStamp, clonePlain } from "./types";
 import type { Econ, Tenant } from "./types";
 import { rng, rrange, recordDeal, openingVac, CONC_DEPTH, industryStress, industryPull, INDUSTRY_LABEL, noteTenantSfChange, reletMonths, labourSlack, RENT_BASE, turnoverYr, makeReadyMonths } from "./market";
 
@@ -1455,7 +1455,8 @@ export function tickLeasing(s: GameState, parcels: ParcelTable) {
   for (const l of [...s.lois]) {
     if (l.awaitM === undefined || l.awaitM > q || !l.pending) continue;
     const r = respondLOI(s, parcels, l.id, "counter", false, { ...l.pending, due: true });
-    if (r.s !== s) Object.assign(s, r.s);
+    // (and drops the month's noted reserves (GameState.monthReserve) were keyed by the firms' objects, which a clone taken back replaces)
+    if (r.s !== s) adoptState(s, r.s);
   }
 
   // A RELIEF ASK YOU LET LAPSE IS AN ANSWER. The tenant asked in writing and
@@ -3186,11 +3187,8 @@ export function autoLeaseDesk(s: GameState, parcels: ParcelTable) {
     const grant = a.kind === "giveback" || (r !== null && a.askPsf + 0.005 >= r.acceptPsf);
     const res = answerAsk(s, parcels, a.id, grant ? "grant" : "decline");
     if (res.err) continue;
-    // answerAsk drops `asks` when the last one is answered, and Object.assign
-    // copies keys without dropping any — hand the state over key by key.
-    for (const k of Object.keys(s) as (keyof GameState)[]) if (!(k in res.s)) delete (s as Partial<GameState>)[k];
-    Object.assign(s, res.s);
-    madopt(s, res.s);
+    // answerAsk drops `asks` when the last one is answered (types.ts adoptState drops it here too)
+    adoptState(s, res.s);
   }
 }
 

@@ -1,0 +1,567 @@
+# Streets and ground: the carriageways, kerbs, footways, markings, the water and the
+# waterfront, parks, and the street furniture and parked cars that stand on them.
+#
+# Built at run time from the game's payload (src/godot/cityPayload.ts) by world.gd:
+#   streets.build_ground(world)      the ground mesh (one surface per material) and the sea
+#   streets.build_furniture(world)   props as MultiMeshes per 150 m cell
+#
+# Everything is placed from the generator's own geometry: the footway width and the
+# half-street each block face fronts (payload "faces"), the kerb lines, zebras, centre
+# lines with their carriageway width, the esplanade's rail and benches with bearings.
+# Choices the generator does not make (which slot a car is parked in, where a hydrant
+# stands) are a hash of the position, so the same city always looks the same.
+#
+# Frame: payload metres (x east, y north) -> Godot (x, up, -y).
+extends Node3D
+
+const KERB_H := 0.15
+const CELL := 150.0
+const SMALL_RANGE := 260.0       # small furniture fades out past this (metres to the cell centre)
+
+var W                            # world.gd (helpers: g3, MB, _std, _flat, _load_prop)
+var P: Dictionary
+var near_props: Array = []       # small furniture: fixed draw distance
+var sw_cells: Dictionary = {}    # 40 m cell -> [[outer, holes...]] footway polygons
+var xf: Dictionary = {}          # kind -> cell -> [[Transform3D, Color]]
+var water_mat: ShaderMaterial
+var corners: Array = []          # Vector2: footway corners (signals, bins)
+
+
+static func g3(x: float, y: float, h: float) -> Vector3:
+	return Vector3(x, h, -y)
+
+
+static func hsh(x: float, y: float, salt := 0) -> float:
+	# a stable 0..1 from a position
+	var h := int(floor(x * 7.31) * 73856093) ^ int(floor(y * 7.31) * 19349663) ^ (salt * 83492791)
+	h = (h ^ (h >> 13)) * 1274126177
+	h = h ^ (h >> 16)
+	return float(abs(h) % 100000) / 100000.0
+
+
+# ------------------------------------------------------------------ materials
+
+func _shader(path: String, params: Dictionary) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load(path)
+	for k in params:
+		m.set_shader_parameter(k, params[k])
+	return m
+
+
+func _noise_tex(freq: float, seed_: int, normal := false, size := 512) -> NoiseTexture2D:
+	var n := FastNoiseLite.new()
+	n.seed = seed_
+	n.frequency = freq
+	n.fractal_octaves = 4
+	var t := NoiseTexture2D.new()
+	t.width = size; t.height = size
+	t.seamless = true
+	t.noise = n
+	if normal:
+		t.as_normal_map = true
+		t.bump_strength = 6.0
+	return t
+
+
+func _ground_mat(tex: String, scale_m: float, tint: Color, var_amt: float, extra := {}) -> ShaderMaterial:
+	var p := {
+		"tex_diff": load("res://tex/%s_diff.jpg" % tex),
+		"tex_nor": load("res://tex/%s_nor.jpg" % tex),
+		"tex_arm": load("res://tex/%s_arm.jpg" % tex),
+		"tex_m": scale_m, "tint": tint, "var_amt": var_amt,
+		"noise": _noise_tex(0.004, 7),
+	}
+	for k in extra:
+		p[k] = extra[k]
+	return _shader("res://ground.gdshader", p)
+
+
+# ------------------------------------------------------------------ geometry helpers
+
+func _line(l) -> PackedVector2Array:
+	var r := PackedVector2Array()
+	for q in l:
+		r.append(Vector2(q[0], q[1]))
+	return r
+
+
+func _band(mb, mat, a: Vector2, b: Vector2, w: float, z: float) -> void:
+	var t := (b - a).normalized()
+	var n := Vector2(-t.y, t.x) * (w * 0.5)
+	mb.quad(mat, g3(a.x - n.x, a.y - n.y, z), g3(b.x - n.x, b.y - n.y, z), g3(b.x + n.x, b.y + n.y, z), g3(a.x + n.x, a.y + n.y, z), Vector3.UP)
+
+
+# Dashes along a polyline with the phase carried across vertices, so a curved street's
+# line is one rhythm, not a restart at every bend. off: sideways offset (left +).
+func _dashes(mb, mat, line: PackedVector2Array, w: float, z: float, dash: float, gap: float, off := 0.0) -> void:
+	var phase := 0.0          # distance into the current dash+gap period
+	for i in line.size() - 1:
+		var a := line[i]; var b := line[i + 1]
+		var L := a.distance_to(b)
+		if L < 1e-3:
+			continue
+		var t := (b - a) / L
+		var o := Vector2(-t.y, t.x) * off
+		var s := 0.0
+		while s < L:
+			if gap <= 0.0:
+				_band(mb, mat, a + o + t * s, a + o + t * L, w, z)
+				break
+			if phase < dash:
+				var e: float = min(L, s + dash - phase)
+				_band(mb, mat, a + o + t * s, a + o + t * e, w, z)
+				phase += e - s; s = e
+			else:
+				var e2: float = min(L, s + dash + gap - phase)
+				phase += e2 - s; s = e2
+			if phase >= dash + gap - 1e-4:
+				phase = 0.0
+
+
+func _offset_line(line: PackedVector2Array, off: float) -> PackedVector2Array:
+	# a polyline moved sideways (left +), mitred at the joints
+	var r := PackedVector2Array()
+	var n := line.size()
+	for i in n:
+		var t0 := (line[i] - line[maxi(0, i - 1)]).normalized() if i > 0 else Vector2.ZERO
+		var t1 := (line[mini(n - 1, i + 1)] - line[i]).normalized() if i < n - 1 else Vector2.ZERO
+		var t := (t0 + t1).normalized()
+		if t == Vector2.ZERO:
+			t = t0 if t0 != Vector2.ZERO else t1
+		var nn := Vector2(-t.y, t.x)
+		var k: float = 1.0 / max(0.5, nn.dot(Vector2(-t1.y, t1.x) if t1 != Vector2.ZERO else Vector2(-t0.y, t0.x)))
+		r.append(line[i] + nn * off * k)
+	return r
+
+
+# ------------------------------------------------------------------ footway lookup
+
+func _index_sidewalks() -> void:
+	for poly in P["ground"].get("sidewalk", []):
+		var rings := []
+		for fr in poly["r"]:
+			rings.append(W._ring2(fr))
+		var lo := Vector2(INF, INF); var hi := -lo
+		for v in rings[0]:
+			lo = lo.min(v); hi = hi.max(v)
+		for cx in range(floori(lo.x / 40.0), floori(hi.x / 40.0) + 1):
+			for cy in range(floori(lo.y / 40.0), floori(hi.y / 40.0) + 1):
+				var k := Vector2i(cx, cy)
+				if not sw_cells.has(k):
+					sw_cells[k] = []
+				sw_cells[k].append(rings)
+
+
+func on_footway(p: Vector2) -> bool:
+	for rings in sw_cells.get(Vector2i(floori(p.x / 40.0), floori(p.y / 40.0)), []):
+		if Geometry2D.is_point_in_polygon(p, rings[0]):
+			var hole := false
+			for i in range(1, rings.size()):
+				if Geometry2D.is_point_in_polygon(p, rings[i]):
+					hole = true; break
+			if not hole:
+				return true
+	return false
+
+
+# ------------------------------------------------------------------ ground
+
+func build_ground(world) -> void:
+	W = world
+	P = world.P
+	_index_sidewalks()
+	var M := {
+		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.78, 0.77, 0.74), 0.25),
+		"grass": _shader("res://ground.gdshader", {"grass": 1.0, "noise": _noise_tex(0.006, 3), "tint": Color(0.3, 0.42, 0.2), "var_amt": 0.45}),
+		"sand": _shader("res://ground.gdshader", {"sand": 1.0, "noise": _noise_tex(0.01, 5), "tint": Color(0.82, 0.75, 0.6), "var_amt": 0.2}),
+		"marsh": _shader("res://ground.gdshader", {"grass": 1.0, "noise": _noise_tex(0.01, 9), "tint": Color(0.36, 0.45, 0.32), "var_amt": 0.5}),
+		"rock": _ground_mat("concrete_wall_008", 6.0, Color(0.58, 0.56, 0.53), 0.4),
+		"asphalt": _ground_mat("asphalt_02", 5.0, Color(0.9, 0.9, 0.9), 0.5, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
+		"alley": _ground_mat("asphalt_02", 4.0, Color(0.8, 0.78, 0.75), 0.6, {"road": 1.0, "patch_tex": _noise_tex(0.03, 12)}),
+		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(1.08, 1.06, 1.02), 0.35, {"stain": 1.0}),
+		"esplanade": _ground_mat("concrete_pavement", 3.0, Color(1.12, 1.05, 0.95), 0.25),
+		"kerb": W._std("concrete_wall_008", 1.5, Color(0.86, 0.86, 0.84), 0.75),
+		"gutter": W._std("concrete_floor_02", 2.0, Color(0.62, 0.61, 0.59), 0.85),
+		"granite": W._std("concrete_wall_008", 2.5, Color(0.6, 0.58, 0.56), 0.7),
+		"white": W._flat(Color(0.9, 0.9, 0.87), 0.55),
+		"yellow": W._flat(Color(0.88, 0.68, 0.16), 0.55),
+		"path": _ground_mat("concrete_floor_02", 3.0, Color(0.86, 0.8, 0.68), 0.3),
+		"soil": W._flat(Color(0.2, 0.15, 0.1), 1.0),
+		"grate": W._flat(Color(0.12, 0.12, 0.12), 0.5, 0.7),
+	}
+	water_mat = _shader("res://water.gdshader", {"wave_a": _noise_tex(0.02, 21, true), "wave_b": _noise_tex(0.035, 22, true), "foam_noise": _noise_tex(0.05, 23)})
+	var shallow_mat := _shader("res://water.gdshader", {"wave_a": _noise_tex(0.02, 21, true), "wave_b": _noise_tex(0.035, 22, true), "foam_noise": _noise_tex(0.05, 23),
+		"deep": Color(0.08, 0.26, 0.28), "shallow": Color(0.2, 0.42, 0.4)})
+	var sea = W.get_script().MB.new()
+	var R := 4000.0
+	sea.quad(water_mat, g3(-R, -R, -0.7), g3(R, -R, -0.7), g3(R, R, -0.7), g3(-R, R, -0.7), Vector3.UP)
+	var mb = W.get_script().MB.new()
+	W._ground(mb, "shallows", shallow_mat, -0.45)
+	W._ground(mb, "land", M["land"], 0.0)
+	W._ground(mb, "beach", M["sand"], 0.02)
+	W._ground(mb, "marsh", M["marsh"], 0.02)
+	W._ground(mb, "rock", M["rock"], 0.03)
+	W._ground(mb, "pavement", M["asphalt"], 0.04)
+	W._ground(mb, "alley", M["alley"], 0.05)
+	W._ground(mb, "block", M["land"], 0.0, KERB_H - 0.01)
+	W._ground(mb, "paveland", M["sidewalk"], 0.01)
+	W._ground(mb, "esplanade", M["esplanade"], 0.012)
+	W._ground(mb, "apron", M["asphalt"], 0.035)
+	W._ground(mb, "sidewalk", M["sidewalk"], 0.0, KERB_H, M["kerb"])
+	W._ground(mb, "park", M["grass"], 0.0, KERB_H + 0.02, M["granite"])
+	W._ground(mb, "median", M["grass"], 0.0, KERB_H + 0.02, M["granite"])
+	W._ground(mb, "stream", shallow_mat, -0.2)
+	W._ground(mb, "pond", shallow_mat, -0.1)
+	W._ground(mb, "seawall", M["granite"], -0.7, 0.5)
+	W._ground(mb, "pier", W._std("concrete_wall_008", 3.0), 0.0, 0.6)
+	_kerbs(mb, M)
+	_markings(mb, M)
+	for line in P["lines"].get("parkpath", []):
+		var l := _line(line)
+		_dashes(mb, M["path"], l, 2.4, KERB_H + 0.04, 1.0, 0.0)
+	_tree_pits(mb, M)
+	for m in [sea, mb]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = m.commit()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+
+
+# The kerb: a granite edge stone along every kerb line (lighter, 0.3 m, a hair proud of
+# the footway) and a concrete gutter band on the road side. The footway's own walls are
+# the kerb face (_ground draws them).
+func _kerbs(mb, M: Dictionary) -> void:
+	for line in P["lines"].get("curb", []):
+		var l := _line(line)
+		if l.size() < 2:
+			continue
+		# which side is the footway? test the middle of the longest segment
+		var best := 0; var bl := 0.0
+		for i in l.size() - 1:
+			var d := l[i].distance_to(l[i + 1])
+			if d > bl:
+				bl = d; best = i
+		var t := (l[best + 1] - l[best]).normalized()
+		var m := (l[best] + l[best + 1]) * 0.5
+		var left := Vector2(-t.y, t.x)
+		var s := 1.0 if on_footway(m + left * 0.6) else -1.0
+		var stone := _offset_line(l, s * 0.15)
+		var gut := _offset_line(l, -s * 0.25)
+		_dashes(mb, M["kerb"], stone, 0.3, KERB_H + 0.006, 1.0, 0.0)
+		_dashes(mb, M["gutter"], gut, 0.5, 0.045, 1.0, 0.0)
+	for line in P["lines"].get("parkkerb", []):
+		_dashes(mb, M["granite"], _line(line), 0.35, KERB_H + 0.03, 1.0, 0.0)
+
+
+# Centre lines by the generator's marking class and carriageway width: a narrow street
+# none, a two-way street a double yellow, an avenue a double yellow and lane dashes.
+# Zebras at the gridded corners, and a stop line before each half the traffic meets first.
+func _markings(mb, M: Dictionary) -> void:
+	for key in ["centerline0", "centerline1", "centerline2"]:
+		var lines: Array = P["lines"].get(key, [])
+		var ws: Array = P.get("linew", {}).get(key, [])
+		var mk := int(key.substr(10))
+		var seen := {}
+		for i in lines.size():
+			var l := _line(lines[i])
+			if l.size() < 2:
+				continue
+			# both blocks either side may send the same line
+			var k := "%d,%d,%d,%d" % [roundi(l[0].x + l[-1].x), roundi(l[0].y + l[-1].y), roundi(absf(l[0].x - l[-1].x)), roundi(absf(l[0].y - l[-1].y))]
+			if seen.has(k):
+				continue
+			seen[k] = true
+			var w: float = float(ws[i]) if i < ws.size() else (8.0 + 6.0 * mk)
+			if mk == 0:
+				if w >= 10.0:
+					_dashes(mb, M["white"], l, 0.12, 0.06, 3.0, 6.0)
+			else:
+				_dashes(mb, M["yellow"], l, 0.11, 0.06, 1.0, 0.0, 0.11)
+				_dashes(mb, M["yellow"], l, 0.11, 0.06, 1.0, 0.0, -0.11)
+				if mk == 2 or w >= 18.0:
+					for side in [-1.0, 1.0]:
+						_dashes(mb, M["white"], l, 0.12, 0.06, 3.0, 9.0, side * w * 0.25)
+	for line in P["lines"].get("zebra", []):
+		var l := _line(line)
+		if l.size() < 2:
+			continue
+		var a := l[0]; var b := l[-1]
+		var u := (b - a).normalized()
+		var across := Vector2(-u.y, u.x)
+		# stripes run along the traffic: bars 0.5 m wide, 3 m long, every 1.1 m from the kerb
+		var L := a.distance_to(b)
+		var s := 0.3
+		while s + 0.5 <= L:
+			var c := a + u * (s + 0.25)
+			_band(mb, M["white"], c - across * 1.5, c + across * 1.5, 0.5, 0.065)
+			s += 1.1
+		# right-hand traffic in this half runs along d (the kerb on its right); it meets
+		# the zebra first if it comes from the block's side, where the footway is
+		var d := Vector2(u.y, -u.x)
+		var probe := a - u * 1.2 - d * 3.0
+		if on_footway(probe):
+			var o := -d * 2.6
+			_band(mb, M["white"], a + o, b + o, 0.4, 0.066)
+
+
+func _tree_pits(mb, M: Dictionary) -> void:
+	for q in P["points"].get("tree", []):
+		var p := Vector2(q[0], q[1])
+		if not on_footway(p):
+			continue
+		var h := KERB_H + 0.004
+		var r := 0.6
+		mb.quad(M["soil"], g3(p.x - r, p.y - r, h), g3(p.x + r, p.y - r, h), g3(p.x + r, p.y + r, h), g3(p.x - r, p.y + r, h), Vector3.UP)
+		# a low iron guard on the pit's edge
+		for e in [[Vector2(-r, -r), Vector2(r, -r)], [Vector2(r, -r), Vector2(r, r)], [Vector2(r, r), Vector2(-r, r)], [Vector2(-r, r), Vector2(-r, -r)]]:
+			var a: Vector2 = p + e[0]; var b: Vector2 = p + e[1]
+			var t := (b - a).normalized()
+			var n := Vector2(-t.y, t.x)
+			mb.quad(M["grate"], g3(a.x, a.y, h), g3(b.x, b.y, h), g3(b.x, b.y, h + 0.35), g3(a.x, a.y, h + 0.35), Vector3(n.x, 0, -n.y))
+			mb.quad(M["grate"], g3(a.x, a.y, h), g3(b.x, b.y, h), g3(b.x, b.y, h + 0.35), g3(a.x, a.y, h + 0.35), Vector3(-n.x, 0, n.y))
+
+
+# ------------------------------------------------------------------ furniture and cars
+
+func _put(kind: String, at: Vector3, yaw: float, col := Color.WHITE, s := 1.0) -> void:
+	var cell := Vector2i(floori(at.x / CELL), floori(at.z / CELL))
+	if not xf.has(kind):
+		xf[kind] = {}
+	if not xf[kind].has(cell):
+		xf[kind][cell] = []
+	xf[kind][cell].append([Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), at), col])
+
+
+func _yaw_of(dir: Vector2) -> float:
+	# Godot yaw that turns payload +x to dir (counter-clockwise in the payload frame)
+	return atan2(dir.y, dir.x)
+
+
+const CAR_COLS := [Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58), Color(0.3, 0.31, 0.33),
+	Color(0.1, 0.15, 0.3), Color(0.5, 0.06, 0.05), Color(0.62, 0.58, 0.5), Color(0.15, 0.25, 0.18), Color(0.8, 0.8, 0.82), Color(0.08, 0.08, 0.1)]
+const CARS := ["car_sedan", "car_sedan", "car_hatch", "car_suv", "car_suv", "car_van"]
+
+
+func build_furniture(world) -> void:
+	W = world
+	var kit := {}
+	for k in ["car_sedan", "car_hatch", "car_suv", "car_van", "bench", "signal", "sign", "shelter", "bollard", "fountain"]:
+		kit[k] = W._load_prop("res://props/street_kit/%s.glb" % k)
+	kit["hydrant"] = W._load_prop("res://props/fire_hydrant/fire_hydrant.gltf")
+	kit["bin"] = W._load_prop("res://props/metal_trash_can/metal_trash_can.gltf")
+	kit["manhole"] = W._load_prop("res://props/water_manhole_cover/water_manhole_cover.gltf")
+	kit["rail"] = _rail_section()
+	_faces()
+	_waterfront()
+	_parks()
+	for q in P["points"].get("bench", []):
+		var yaw := deg_to_rad(float(q[2])) if q.size() > 2 else hsh(q[0], q[1]) * TAU
+		_put("bench", g3(q[0], q[1], KERB_H + 0.02), yaw)
+	# manholes down the carriageways, a few per block
+	for key in ["centerline0", "centerline1", "centerline2"]:
+		for line in P["lines"].get(key, []):
+			var l := _line(line)
+			for i in l.size() - 1:
+				var a := l[i]; var b := l[i + 1]
+				var L := a.distance_to(b)
+				var s := 8.0 + 20.0 * hsh(a.x, a.y, 5)
+				while s < L - 4.0:
+					var t := (b - a) / L
+					var side := 1.6 if hsh(a.x + s, a.y, 6) < 0.5 else -1.6
+					var p := a + t * s + Vector2(-t.y, t.x) * side
+					_put("manhole", g3(p.x, p.y, 0.05), hsh(p.x, p.y) * TAU)
+					s += 35.0 + 30.0 * hsh(p.x, p.y, 7)
+	_commit(kit)
+
+
+# Along every block face: parked cars in the kerb lane, hydrants, bins and signals at the
+# corners, a bus shelter on the wide streets, a sign now and then.
+func _faces() -> void:
+	for f in P.get("faces", []):
+		var pts := _line(f["p"])
+		var hw: Array = f["hw"]; var sw: Array = f["sw"]
+		var n := pts.size()
+		for i in n - 1:
+			var a := pts[i]; var b := pts[i + 1]
+			var L := a.distance_to(b)
+			var swi := float(sw[i]) if i < sw.size() else 0.0
+			var hwi := float(hw[i]) if i < hw.size() else 0.0
+			if L < 6.0 or swi < 1.5:
+				continue
+			var t := (b - a) / L
+			var nrm := Vector2(-t.y, t.x)
+			var mid := (a + b) * 0.5
+			if not on_footway(mid + nrm * swi * 0.5):
+				nrm = -nrm
+				if not on_footway(mid + nrm * swi * 0.5):
+					continue
+			# is each end a real corner (the face turns), or does the face run on (a curve)?
+			var c0 := _turn(pts, i, true)
+			var c1 := _turn(pts, i + 1, false)
+			var s0 := 8.0 if c0 else 0.0
+			var s1 := L - (8.0 if c1 else 0.0)
+			var road := hwi - swi             # the carriageway's half, kerb to centre
+			var kerb := a + nrm * swi
+			var stop_zone := Vector2(-1, -1)
+			# a bus stop on wide streets, now and then
+			if road >= 7.0 and swi >= 3.3 and L > 60.0 and hsh(a.x, a.y, 11) < 0.35:
+				var sp := L * 0.5
+				var q := kerb + t * sp - nrm * 1.6
+				_put("shelter", g3(q.x, q.y, KERB_H), _yaw_of(nrm) - PI * 0.5)
+				stop_zone = Vector2(sp - 10.0, sp + 12.0)
+			# a hydrant near one corner; its kerb stays clear
+			var hyd := -100.0
+			if L > 20.0:
+				hyd = (s0 + 4.0) if hsh(b.x, b.y, 12) < 0.5 else (s1 - 4.0)
+				var q := kerb + t * hyd - nrm * 0.45
+				_put("hydrant", g3(q.x, q.y, KERB_H), _yaw_of(t))
+			# bins and signals at corners
+			if c0 and hsh(a.x, a.y, 13) < 0.6:
+				var q := kerb + t * 3.0 - nrm * 0.55
+				_put("bin", g3(q.x, q.y, KERB_H), hsh(q.x, q.y) * TAU)
+			if c0 and road >= 5.5 and hsh(a.x, a.y, 14) < 0.7:
+				var q := kerb + t * 1.2 - nrm * 0.45
+				# the mast arm reaches out over the carriageway (the kit's +y)
+				_put("signal", g3(q.x, q.y, KERB_H), _yaw_of(nrm) - PI * 0.5)
+			if L > 30.0 and hsh(a.x, a.y, 15) < 0.4:
+				var q := kerb + t * (L * 0.3) - nrm * 0.35
+				_put("sign", g3(q.x, q.y, KERB_H), _yaw_of(-t) - PI * 0.5)
+			# parked cars: 6.3 m slots along the kerb lane, where the carriageway is wide enough
+			if road < 4.2:
+				continue
+			var s := s0 + 0.5
+			while s + 6.0 <= s1:
+				var mid_s := s + 3.15
+				var free: bool = absf(mid_s - hyd) > 5.0 and not (mid_s > stop_zone.x and mid_s < stop_zone.y)
+				var h := hsh(kerb.x + t.x * s, kerb.y + t.y * s, 17)
+				if free and h < 0.82:
+					var kind: String = CARS[int(hsh(kerb.x + s, kerb.y, 18) * CARS.size()) % CARS.size()]
+					var col: Color = CAR_COLS[int(hsh(kerb.x, kerb.y + s, 19) * CAR_COLS.size()) % CAR_COLS.size()]
+					if hsh(kerb.x - s, kerb.y, 20) < 0.06:
+						col = Color(0.95, 0.72, 0.08)       # a cab
+					var q := kerb + t * (mid_s + (h - 0.4) * 0.6) + nrm * 1.15
+					# right-hand traffic: a car faces the way its lane runs (the kerb on its right)
+					var fwd := Vector2(nrm.y, -nrm.x)
+					var yaw := _yaw_of(fwd) - PI * 0.5 + (h - 0.4) * 0.05
+					_put(kind, g3(q.x, q.y, 0.04), yaw, col)
+				s += 6.3
+
+
+func _turn(pts: PackedVector2Array, i: int, at_start: bool) -> bool:
+	# true when the face turns by more than 30 degrees at vertex i (or ends there)
+	var n := pts.size()
+	var closed := pts[0].distance_to(pts[n - 1]) < 0.05
+	var prev := i - 1; var next := i + 1
+	if closed:
+		if i == 0: prev = n - 2
+		if i == n - 1: next = 1
+	if prev < 0 or next >= n:
+		return true
+	var u := (pts[i] - pts[prev]).normalized()
+	var v := (pts[next] - pts[i]).normalized()
+	return u.dot(v) < 0.866
+
+
+func _waterfront() -> void:
+	# the esplanade rail: one section per generator point, along its bearing
+	for q in P["points"].get("rail", []):
+		var yaw := deg_to_rad(float(q[2])) if q.size() > 2 else 0.0
+		_put("rail", g3(q[0], q[1], 0.0), yaw)
+	# mooring bollards along the quay
+	for line in P["lines"].get("quay", []):
+		var l := _line(line)
+		var acc := 0.0
+		for i in l.size() - 1:
+			var a := l[i]; var b := l[i + 1]
+			var L := a.distance_to(b)
+			var s := acc
+			while s < L:
+				var p := a + (b - a) * (s / L)
+				_put("bollard", g3(p.x, p.y, 0.5), 0.0)
+				s += 18.0
+			acc = s - L
+
+
+func _parks() -> void:
+	# a fountain at the middle of a square or a good-sized park, on the lawn or its paths
+	for poly in P["ground"].get("park", []) + P["ground"].get("median", []):
+		var r: PackedVector2Array = W._ring2(poly["r"][0])
+		var area: float = W._area(r)
+		if area < 2500.0 or area > 90000.0:
+			continue
+		var c: Vector2 = W._centroid(r)
+		if not Geometry2D.is_point_in_polygon(c, r):
+			continue
+		var clear := true
+		for v in r:
+			if v.distance_to(c) < 9.0:
+				clear = false; break
+		if clear:
+			_put("fountain", g3(c.x, c.y, KERB_H + 0.02), 0.0)
+
+
+func _rail_section() -> Array:
+	# a 3.2 m length of esplanade railing along +x: a post and two rails
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color(0.1, 0.12, 0.11); iron.metallic = 0.6; iron.roughness = 0.45
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var post := BoxMesh.new(); post.size = Vector3(0.08, 1.1, 0.08)
+	var bar := BoxMesh.new(); bar.size = Vector3(3.2, 0.06, 0.06)
+	st.append_from(post, 0, Transform3D(Basis(), Vector3(-1.6, 0.55, 0)))
+	st.append_from(bar, 0, Transform3D(Basis(), Vector3(0, 1.08, 0)))
+	st.append_from(bar, 0, Transform3D(Basis(), Vector3(0, 0.55, 0)))
+	var m := st.commit()
+	m.surface_set_material(0, iron)
+	return [[m, Transform3D.IDENTITY]]
+
+
+func _commit(kit: Dictionary) -> void:
+	var paint := StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo = true
+	paint.roughness = 0.3
+	paint.metallic = 0.35
+	var far := ["car_sedan", "car_hatch", "car_suv", "car_van", "shelter", "signal", "fountain", "rail"]
+	for kind in xf:
+		var parts: Array = kit.get(kind, [])
+		for cell in xf[kind]:
+			var xs: Array = xf[kind][cell]
+			var c := Vector3.ZERO
+			for x in xs: c += x[0].origin
+			c /= xs.size()
+			for part in parts:
+				var mesh: Mesh = part[0]
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				var colored := kind.begins_with("car_")
+				mm.use_colors = colored
+				if colored:
+					mesh = mesh.duplicate() as Mesh
+					for si in mesh.get_surface_count():
+						var sm := mesh.surface_get_material(si)
+						if sm and sm.resource_name == "paint":
+							mesh.surface_set_material(si, paint)
+				if kind == "fountain":
+					mesh = mesh.duplicate() as Mesh
+					for si in mesh.get_surface_count():
+						var sm := mesh.surface_get_material(si)
+						if sm and sm.resource_name == "water":
+							mesh.surface_set_material(si, water_mat)
+				mm.mesh = mesh
+				mm.instance_count = xs.size()
+				for i in xs.size():
+					var x: Transform3D = xs[i][0]
+					mm.set_instance_transform(i, Transform3D(x.basis, x.origin - c) * part[1])
+					if colored:
+						mm.set_instance_color(i, xs[i][1])
+				var mmi := MultiMeshInstance3D.new()
+				mmi.multimesh = mm
+				mmi.position = c
+				if kind in far:
+					W.props.append(mmi)
+				else:
+					mmi.visibility_range_end = SMALL_RANGE
+					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "manhole" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+					near_props.append(mmi)
+				add_child(mmi)

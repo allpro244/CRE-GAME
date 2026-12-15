@@ -235,17 +235,22 @@ def fountain():
     # the basin wall: outside face, a moulded coping (torus-like roll and fillet), inside face
     lathe(p, stone, [(R + 0.32, 0.0), (R + 0.32, 0.35), (R + 0.42, 0.42), (R + 0.45, 0.52), (R + 0.38, 0.62),
                      (R + 0.2, 0.66), (R - 0.05, 0.64), (R - 0.12, 0.56), (R - 0.12, 0.2)], 40)
-    # water in the basin
+    # the basin's floor, pale tiles under clear water, and the water
+    floor = mat("basinfloor", (0.35, 0.45, 0.45), 0.6)
+    lathe(p, floor, [(R - 0.12, 0.06), (0.0, 0.06)], 40)
+    lathe(p, floor, [(R - 0.12, 0.06), (R - 0.12, 0.42)], 40)
     lathe(p, water, [(R - 0.12, 0.42), (0.0, 0.42)], 40)
     # the pedestal: a base, a fluted shaft (a 12-sided column), a neck
     lathe(p, stone, [(1.0, 0.42), (1.0, 0.6), (0.75, 0.7), (0.55, 0.75)], 24)
     lathe(p, stone, [(0.42, 0.75), (0.42, 1.55), (0.5, 1.6), (0.32, 1.7)], 12)
     # the raised bowl: underside curve up to a rolled lip, water inside
     lathe(p, stone, [(0.32, 1.7), (0.9, 1.78), (1.4, 1.92), (1.62, 2.05), (1.66, 2.16), (1.55, 2.2), (1.45, 2.1)], 32)
+    lathe(p, floor, [(1.45, 1.98), (0.0, 1.98)], 32)
     lathe(p, water, [(1.45, 2.12), (0.0, 2.12)], 32)
     # the finial and its jet
     lathe(p, stone, [(0.25, 2.12), (0.25, 2.4), (0.35, 2.5), (0.12, 2.7), (0.05, 2.75)], 12)
-    lathe(p, spill, [(0.06, 2.75), (0.04, 3.6), (0.12, 3.75), (0.0, 3.8)], 8)
+    lathe(p, spill, [(0.07, 2.75), (0.05, 3.9), (0.1, 4.25), (0.0, 4.3)], 10)
+    lathe(p, spill, [(0.1, 4.2), (0.45, 4.15), (0.8, 3.7), (1.05, 2.9), (1.2, 2.15)], 20)
     # the water spilling from the bowl's lip, a thin skirt falling and spreading to the basin
     lathe(p, spill, [(1.66, 2.14), (1.72, 1.6), (1.82, 0.95), (1.95, 0.44)], 32)
     p.save("fountain")

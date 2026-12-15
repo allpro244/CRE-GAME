@@ -1291,31 +1291,18 @@ func _batch(kind: String, xs: Array) -> Array:
 
 # Still water in a fountain's bowls: dark and glassy with a stir of ripples (the city's
 # water material foams wherever it lies near land); the spill and jet thin white water.
-var _fw: StandardMaterial3D
-var _sp: StandardMaterial3D
+var _fw: Material
+var _sp: Material
 
-func _fountain_water() -> StandardMaterial3D:
+func _fountain_water() -> Material:
 	if _fw == null:
-		_fw = StandardMaterial3D.new()
-		_fw.albedo_color = Color(0.05, 0.12, 0.13)
-		_fw.roughness = 0.04
-		_fw.metallic_specular = 0.7
-		_fw.normal_enabled = true
-		_fw.normal_texture = _noise_tex(0.08, 41, true)
-		_fw.normal_scale = 0.35
-		_fw.uv1_triplanar = true
-		_fw.uv1_world_triplanar = true
-		_fw.uv1_scale = Vector3.ONE * 0.4
+		_fw = _shader("res://fountain_water.gdshader", {})
 	return _fw
 
 
-func _spill() -> StandardMaterial3D:
+func _spill() -> Material:
 	if _sp == null:
-		_sp = StandardMaterial3D.new()
-		_sp.albedo_color = Color(0.85, 0.9, 0.92, 0.45)
-		_sp.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_sp.roughness = 0.3
-		_sp.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_sp = _shader("res://spill.gdshader", {})
 	return _sp
 
 

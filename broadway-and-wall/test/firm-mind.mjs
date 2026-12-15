@@ -252,7 +252,7 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
       // a payment the building and the firm cannot meet — so the coupon is not
       // fundable and the file is not pulled back from the steps (the house rule)
       h0.loan.monthlyPmt = 25_000_000;
-      // the county's first docket is month 30 (auction.ts FIRST_DOCKET_M), a July
+      // the first foreclosure sales settle in month 31 (auction.ts FIRST_SALE_M), the August after a July
       while (g.month % 12 !== 5 || g.month < 29) g.month++;
       w.saleM = g.month + 1; w.decideM = w.saleM;
       let s2 = g;

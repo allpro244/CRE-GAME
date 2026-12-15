@@ -6,7 +6,7 @@
 // mean of the lot centroids (the same frame as prototypes/street-block's
 // city.json, which this replaces). Ground polygons arrive triangulated, because
 // Godot's own triangulator cannot cut holes.
-import { ShapeUtils, Vector2 } from "three";
+import earcut from "earcut";
 import type { GeneratedCity } from "@/citygen/index.mjs";
 
 type LL = [number, number];
@@ -14,7 +14,15 @@ type Feature = { properties: Record<string, unknown>; geometry: { type: string; 
 
 /** A ground polygon: flat rings [x,y,x,y...] (outer first, then holes) and triangle indices into them, concatenated. */
 /** A ground polygon: rings (flat x,y), triangles; d = the district's tone 0-4 where the generator gives one (footways pave by it). */
+
 export interface GroundPoly { r: number[][]; t: number[]; d?: number }
+
+// a ring's signed area, as three's ShapeUtils.area: positive when counter-clockwise
+function signedArea(r: [number, number][]): number {
+  let a = 0;
+  for (let p = r.length - 1, q = 0; q < r.length; p = q++) a += r[p][0] * r[q][1] - r[q][0] * r[p][1];
+  return a * 0.5;
+}
 
 export interface CityPayload {
   source: { name: string; seed: number; origin: LL; extent: number[] };
@@ -74,12 +82,18 @@ export function cityPayload(c: GeneratedCity): CityPayload {
     if (g.type === "Polygon" && POLY.has(k)) {
       const rings = (g.coordinates as LL[][]).map(ring).filter((r) => r.length >= 3);
       if (!rings.length) continue;
-      const shape = rings.map((r) => r.map(([x, y]) => new Vector2(x, y)));
-      // triangulateShape wants the outer ring counter-clockwise and the holes clockwise
-      if (ShapeUtils.isClockWise(shape[0])) { shape[0].reverse(); rings[0].reverse(); }
-      for (let i = 1; i < shape.length; i++) if (!ShapeUtils.isClockWise(shape[i])) { shape[i].reverse(); rings[i].reverse(); }
-      const tris = ShapeUtils.triangulateShape(shape[0], shape.slice(1));
-      const gp: GroundPoly = { r: rings.map((r) => r.flat()), t: tris.flat() };
+      // the outer ring counter-clockwise and the holes clockwise, then earcut: exactly what
+      // three's ShapeUtils.triangulateShape did (it drops a repeated closing point from each
+      // ring before counting the hole offsets), without three
+      if (signedArea(rings[0]) < 0) rings[0].reverse();
+      for (let i = 1; i < rings.length; i++) if (signedArea(rings[i]) >= 0) rings[i].reverse();
+      const flat: number[] = [], holes: number[] = [];
+      rings.forEach((r, i) => {
+        const n = r.length > 2 && r[r.length - 1][0] === r[0][0] && r[r.length - 1][1] === r[0][1] ? r.length - 1 : r.length;
+        if (i > 0) holes.push(flat.length / 2);
+        for (let j = 0; j < n; j++) flat.push(r[j][0], r[j][1]);
+      });
+      const gp: GroundPoly = { r: rings.map((r) => r.flat()), t: earcut(flat, holes) };
       if (typeof f.properties.dt === "number") gp.d = f.properties.dt;
       (out.ground[k] ??= []).push(gp);
     } else if (g.type === "LineString" && LINE.has(k)) {

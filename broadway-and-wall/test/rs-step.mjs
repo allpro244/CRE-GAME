@@ -352,6 +352,12 @@ const ALL = {
     ["forced", "deficiency", "seized", "dpo"].forEach((k, i) => E.markSponsor(s, k, `${i + 1} Main St`, 1e6 * (i + 0.3)));
     return v;
   },
+  // credit.ts coverCashShortfall: a negative balance drawn from the line, and what it drew
+  coverCashShortfall: (s) => E.coverCashShortfall(s, parcels),
+  // streetLoans.ts retireFoldedLoans: the private owners' notes on lots folded into a site, paid off
+  retireFoldedLoans: (s) => E.retireFoldedLoans(s, parcels),
+  // rivals.ts maturityWindow for every firm, with its ltvAim: the deeds each one listed ahead of a balloon
+  maturityWindowAll: (s) => (s.rivals ?? []).map((r) => { const aim = E.ltvAim(s, r); const own = new Set(); E.maturityWindow(s, parcels, r, own); return [aim, [...own]]; }),
   // ledger.ts tickLedger: the street's loan rows squared, the firms' debt re-summed, the desks' books by class
   tickLedger: (s) => E.tickLedger(s, parcels),
   // notes.ts serviceNotes: a month of the notes the player owns (tickNotes makes the list first)
@@ -1932,6 +1938,49 @@ function editTa(o, k, f) {
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
 const moved = {}, cover = {}, threw = {}, ran = {}, spent = {};
 const PREP = {
+  // the account overdrawn by a little (no news), by a lot, by more than the line has, or not at all; a line drawn
+  // already, or never drawn
+  coverCashShortfall: (x) => {
+    const r = rand();
+    x.cash = r < 0.2 ? 5e5 : r < 0.4 ? -8e3 : r < 0.8 ? -(2e5 + rand() * 3e6) : -5e8;
+    if (rand() < 0.3) x.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 };
+    else if (rand() < 0.5) x.loc.balance = (x.loc.balance ?? 0) + rand() * 4e6;
+  },
+  // lots folded into a site: some with a named private owner who closes on the sale (at its last mark or the
+  // note's value), some the record does not name
+  retireFoldedLoans: (x) => {
+    const bbls = Object.keys(x.streetLoans ?? {});
+    if (!bbls.length) return;
+    x.merged ??= {};
+    for (const b of bbls) {
+      if (rand() > 0.15) continue;
+      x.merged[b] = bbls[0];
+      if (rand() < 0.5) { if (x.streetDeedHolder) delete x.streetDeedHolder[b]; }
+      if (rand() < 0.5 && x.streetDeedValue) delete x.streetDeedValue[b];
+    }
+  },
+  // balloons inside the window on the firms' deeds (some a sale's time ahead, some not, one too close to list), the
+  // money thin, the loans heavy; a listing of the firm's own and one of another seller's, a row its holder bought,
+  // a sale its ladder already ordered, a desk's extension, and a firm you know
+  maturityWindowAll: (x) => {
+    const rows = Object.values(x.cityLoans ?? {});
+    for (const r of x.rivals ?? []) {
+      const mine = rows.filter((c) => c.obligorId === r.id && c.balance > 0 && r.bbls.includes(c.bbl));
+      if (!mine.length) continue;
+      if (rand() < 0.7) r.cash = [0, 1e5, 2e6][Math.floor(rand() * 3)];
+      mine.forEach((c, j) => {
+        if (rand() < 0.25) return;
+        c.maturityM = x.month + [2, 3, 5, 8, 11, 14][Math.floor(rand() * 6)];
+        if (rand() < 0.6) c.balance *= 1 + rand() * 2;
+        if (j === 1 && rand() < 0.4) { (r.extendedTo ??= {})[c.bbl] = x.month + 6; }
+        if (j === 2 && rand() < 0.3) c.heldBy = "player";
+        if (j === 3 && rand() < 0.3) (r.balloonSale ??= {})[c.bbl] = x.month + 1;
+        if (j === 4 && rand() < 0.5) x.listings.push({ bbl: c.bbl, ask: 9e6, ...(rand() < 0.5 ? { reserve: 8e6 } : {}), listedM: x.month - 2, expiresM: x.month + 6, sellerId: r.id, reason: "review" });
+        if (j === 5 && rand() < 0.5) x.listings.push({ bbl: c.bbl, ask: 9e6, listedM: x.month - 2, expiresM: x.month + 6, sellerId: "someone-else" });
+      });
+      if (rand() < 0.3) (x.street ??= {})[r.id] = { deals: 1, beats: 0, insults: 0, lastM: x.month - 3 };
+    }
+  },
   // a town with its record written on: buildings delivered (some anchored, on the player's deeds), sites
   // assembled, land repriced, blocks drifted, districts rezoned, variances, landmarks, specs
   resolveRecAll: (x) => prepLots(x),
@@ -3933,7 +3982,7 @@ const PREP = {
   updateReputation: (x) => prepReputation(x),
   // the book in every shape: a live fund (deposits on its deeds, jobs it builds), co-owned, syndicated and JV deeds,
   // deals whose deed is gone, jobs in the ground, notes performing and not (an obligor gone), a receiver's claim, a
-  // signed contract's deposit, an auction deposit, a trust note, brokers owed, a facility and a drawn line
+  // signed contract's deposit, a trust note, brokers owed, a facility and a drawn line
   markMonth: (x) => prepMark(x),
   // deeds gone and held: leased fees on both (the city's ground leases opened and not), assembled sites (the parent held,
   // the lot left behind with its deposits, some in the fund), workout files with a loan, a mezz and nothing, ledgers, and
@@ -5365,7 +5414,7 @@ function prepMark(x) {
     ratePct: 7, maturityM: m + 30, perf: rand() < 0.4 ? "performing" : "nonperforming", boughtM: m - 10, basis: 3e6 * (0.5 + rand()), collected: 0, mods: 0 });
   if (rand() < 0.5) x.receivership = [{ from: "Bank", amount: 4e5, payM: m + 6, seizedM: m - 2 }, { from: "Bank", amount: 1e5, payM: m + 6 }];
   if (rand() < 0.5) x.talks = { [keys[9]]: { bbl: keys[9], sellerKind: "estate", sellerName: "x", yourPrice: 1e6, theirPrice: 1.2e6, round: 1, maxRounds: 3, openedM: m - 1, note: "x", agreed: rand() < 0.7, ...(rand() < 0.7 ? { deposit: 3e4 } : {}) } };
-  if (rand() < 0.3) x.auction = { m, lots: [], deposit: 2e5 };
+  rand(); // (the auction deposit, gone with the auction; the draw is kept so the PREP stream after it does not move)
   if (rand() < 0.4) x.leasingPayables = [{ bbl: keys[3], amount: 4e4, m: m - 1 }];
   if (rand() < 0.3) x.facility = { bbls: [], balance: rand() < 0.2 ? 0 : 3e7, drawn: 3e7, ratePct: 6.5, lender: "x", productId: "x", originM: 0, maturityM: m + 60,
     ioUntilM: 0, amortYears: 30, monthlyPmt: 2e5, minDSCR: 1.25, maxLTV: 0.65, recourse: false };

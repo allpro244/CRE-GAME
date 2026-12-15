@@ -263,3 +263,13 @@ func update_view(cam_pos: Vector3, delta: float) -> void:
 			labels[j].visibility_range_end = TEXT_R * (3.0 if signs[near[j][1]].get("crown", false) else 1.0) + 40.0
 		else:
 			labels[j].visible = false
+
+
+# where the shop doors are (payload frame): under each shop sign, for people.gd
+func door_points() -> Array:
+	var out := []
+	for sg in signs:
+		if not sg.get("crown", false):
+			var q: Vector3 = sg["pos"] - sg["basis"].z * 0.1
+			out.append(Vector2(q.x, -q.z))
+	return out

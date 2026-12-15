@@ -12,13 +12,11 @@ godot/*.jpg.import
 out
 assets/city.json
 out-shell
-<<<<<<< HEAD
+assets/hero/*.glb
+assets/hero/*.import
+assets/payload-*.json
 # generated: Godot import metadata, and the test payloads tools/bootstrap.sh makes
 *.import
-assets/payload-*.json
-=======
 
 # generated test data: payloads by tools/bootstrap.sh (payload.sh), the game's life by tools/life.sh
-assets/payload-*.json
 assets/life-*.json
->>>>>>> f464f20c762d8cb2cc7cf61ffb0e63695f1ff00c

@@ -352,6 +352,17 @@ const ALL = {
     ["forced", "deficiency", "seized", "dpo"].forEach((k, i) => E.markSponsor(s, k, `${i + 1} Main St`, 1e6 * (i + 0.3)));
     return v;
   },
+  // notes.ts takeDeed: a firm's deeds taken from it, by a deed in lieu and at the auction (a listing, an approach
+  // and talks on them dropped, a landmark, the house's auto-lease rule)
+  takeDeedAll: (s) => {
+    const rv = (s.rivals ?? []).filter((r) => r.bbls?.length).slice(0, 6);
+    rv.forEach((r, i) => {
+      const bbl = r.bbls[0];
+      const n = { id: `T${i}`, bbl, address: parcels[bbl]?.address ?? bbl, originator: "First Harbor Bank", obligorId: i === 5 ? "gone" : r.id, obligor: r.name,
+        face: 4e6 + i * 1e6, ratePct: 7, maturityM: s.month + 12, perf: "nonperforming", boughtM: s.month - 6, basis: 2.5e6 + i * 4e5, collected: 0, mods: 0 };
+      E.takeDeed(s, parcels, n, i % 2 ? "foreclosure" : "deed");
+    });
+  },
   // credit.ts coverCashShortfall: a negative balance drawn from the line, and what it drew
   coverCashShortfall: (s) => E.coverCashShortfall(s, parcels),
   // streetLoans.ts retireFoldedLoans: the private owners' notes on lots folded into a site, paid off
@@ -1929,6 +1940,18 @@ function editTa(o, k, f) {
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
 const moved = {}, cover = {}, threw = {}, ran = {}, spent = {};
 const PREP = {
+  // a listing, an approach and talks on the deeds to be taken; a landmark; the auto-lease rule either way
+  takeDeedAll: (x) => {
+    const rv = (x.rivals ?? []).filter((r) => r.bbls?.length).slice(0, 6);
+    for (const r of rv) {
+      const bbl = r.bbls[0];
+      if (rand() < 0.4) x.listings.push({ bbl, ask: 5e6, listedM: x.month - 1, expiresM: x.month + 5, sellerId: r.id });
+      if (rand() < 0.3) (x.landmarks ??= {})[bbl] = x.month - 50;
+    }
+    const u = rand();
+    if (u < 0.3) x.autoLeaseNew = true; else if (u < 0.6) x.autoLeaseNew = false; else delete x.autoLeaseNew;
+    if (rand() < 0.5) { const r = rv[1]; if (r) (x.rivals.find((q) => q !== r && q.bbls) ?? r).bbls.push(r.bbls[0]); }
+  },
   // the account overdrawn by a little (no news), by a lot, by more than the line has, or not at all; a line drawn
   // already, or never drawn
   coverCashShortfall: (x) => {
@@ -2698,6 +2721,8 @@ const PREP = {
         const n = { id: `N${k++}`, bbl, address: rec.address, originator: "First Harbor Bank", obligorId: r.id, obligor: r.name, face, ratePct: 4 + rand() * 8,
           maturityM: m + (rand() < 0.3 ? 0 : 1 + Math.floor(rand() * 40)), perf, boughtM: m - 6, basis: Math.round(face * (0.5 + rand() * 0.6)), collected: 0, mods: 0 };
         if (perf === "nonperforming" && rand() < 0.4) { n.ratePct = 0.3 + rand(); n.face = Math.round(v * 0.03); n.basis = n.face; }
+        // under water and not carrying its coupon: the keys (takeDeed)
+        if (perf === "nonperforming" && rand() < 0.35) { n.face = Math.round(v * (1.2 + rand())); n.ratePct = 9 + rand() * 5; n.basis = Math.round(n.face * 0.6); }
         if (perf === "nonperforming") { if (rand() < 0.5) n.arrears = face * 0.02 * rand(); if (rand() < 0.4) { n.filedM = m - 2; n.saleM = m + 5; } if (rand() < 0.5) n.toldM = m - 3; }
         if (rand() < 0.25) { n.privateOriginated = true; (x.cityLoans ??= {})[bbl] = { bbl, lender: me, obligorId: r.id, balance: face, ratePct: n.ratePct, originM: m - 6, maturityM: n.maturityM, origValue: v, klass: rec.class, status: "current", heldBy: "player" }; }
         x.notes.push(n);

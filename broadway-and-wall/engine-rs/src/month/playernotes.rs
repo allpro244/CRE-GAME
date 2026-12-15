@@ -4,8 +4,8 @@
 //! piling up, a reinstatement or a payoff when the building and the firm can fund one, and the keys
 //! offered by a borrower under water. privateCredit.ts `clearPrivateOrigination`.
 //!
-//! Not ported: taking the deed (`takeDeed`: a deed in lieu here) needs value.ts `recordComp`
-//! and rivals.ts `clearRivalClaims`; it stops with a named panic.
+//! Taking the deed (`takeDeed`: a deed in lieu here, the auction's foreclosure) with its wrecked roll, and
+//! rivals.ts `clearRivalClaims`.
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
@@ -163,7 +163,135 @@ pub fn service_notes(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut Town
             continue;
         }
         if !dead && mk.as_ref().unwrap().v < owed && noi_mo < cpn {
-            panic!("serviceNotes: taking the deed (takeDeed) is not ported yet");
+            let mut dv = super::streetmonth::DeskViews::new(p);
+            take_deed(s, &mut dv, p, snap, &n, DeedHow::Deed);
+            s.notes.as_mut().unwrap().remove(i);
+            continue;
         }
     }
+}
+
+// ---------------------------------------------------------------- taking the deed
+
+/// notes.ts takeDeed's `how`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DeedHow { Foreclosure, Deed }
+
+/// types.ts autoLeaseOnClose: the house rule for a deed that closes, else whether any deed of yours auto-leases.
+pub fn auto_lease_on_close(s: &GameState) -> bool {
+    if let Some(v) = s.autoLeaseNew { return v; }
+    s.holdings.0.iter().any(|(_, h)| h.autoLease == Some(true) && h.groundLeased != Some(true))
+}
+
+/// rivals.ts clearRivalClaims: every firm's book let go of a deed that left it.
+pub fn clear_rival_claims(s: &mut GameState, bbl: &str) {
+    for i in 0..s.rivals.len() {
+        if !s.rivals[i].bbls.iter().any(|b| b == bbl) { continue; }
+        let mut r = s.rivals[i].clone();
+        r.bbls.retain(|b| b != bbl);
+        super::firmops::forget_deed(Some(s), &mut r, bbl);
+        s.rivals[i] = r;
+    }
+}
+
+/// leasing.ts genRentRoll(s, rec, h) at a closing (settle): the roll, its tenants' deposits come across on the
+/// settlement statement (moveDeposit on a deed not yet on the book: to cash), and the street's listing with
+/// them (takeStreetListing).
+fn settled_roll(s: &mut GameState, rec: &ParcelRecord, h: &mut Holding) {
+    let roll = super::leasingmonth::gen_rent_roll_unsettled(s, rec, h, false);
+    if let Some(o) = roll.occ { h.occ = Some(JsNum(o)); }
+    if let Some(r) = roll.res_rent_psf { h.resRentPsf = Some(JsNum(r)); }
+    for t in &roll.tenants {
+        let d = t.deposit.map_or(0.0, |v| v.0);
+        if d != 0.0 && !d.is_nan() { s.cash = JsNum(s.cash.0 + d); }
+    }
+    h.tenants.extend(roll.tenants);
+    // takeStreetListing (a street roll's listing comes with it), then blocksOf (the vacant space, on the holding)
+    if rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan() && lots::is_commercial(rec) {
+        if let Some(street) = s.econ.streetRolls.as_ref().and_then(|r| r.get(&rec.bbl)).cloned() { take_street_listing(s, rec, h, street); }
+        super::leasedesk::blocks_of(rec, h);
+    }
+}
+fn take_street_listing(s: &GameState, rec: &ParcelRecord, h: &mut Holding, street: StreetRoll) {
+    if let Some(a) = street.ask { h.ask = Some(a); }
+    if let Some(v) = street.vac { h.askVac = Some(v); }
+    if let Some(v) = street.vsf { h.askVsf = Some(v); }
+    let month = s.month.0;
+    let ready: Vec<StreetRollReadyItem> = street.ready.unwrap_or_default().into_iter().filter(|r| r.readyM.0 > month).collect();
+    if !ready.is_empty() {
+        let mut mr: Vec<HoldingMakeReadyItem> = h.makeReady.take().unwrap_or_default().into_iter().filter(|r| r.readyM.0 > month).collect();
+        for r in ready {
+            let block = super::leasedesk::block_id_for_sf(rec, h, r.r#use.as_str(), r.sf.0);
+            mr.push(HoldingMakeReadyItem { sf: r.sf, readyM: r.readyM, r#use: Some(serde_json::from_value(serde_json::json!(r.r#use)).expect("a use")), blockId: block.map(JsNum) });
+        }
+        h.makeReady = Some(mr);
+    }
+}
+
+/// notes.ts takeDeed: the deed is yours, worn, on the roll its obligor was running (wreckedRoll), off the firm's
+/// book and the street's claims, printed on the tape as a distress sale at its mark.
+pub fn take_deed(s: &mut GameState, dv: &mut super::streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, n: &Note, how: DeedHow) {
+    let Some(rec) = lots::resolve_rec(p, s, snap, &n.bbl) else { return };
+    let ri = rival_ix(s, &n.obligorId);
+    let occ = owner_occ(ri.map(|i| &s.rivals[i]));
+    let cost_basis = round(n.basis.0 + if how == DeedHow::Foreclosure { n.face.0 * FILE_COST } else { 0.0 });
+    let assessed = round(collateral_as_is(&rec, &s.econ, occ));
+    let mut j = serde_json::json!({ "bbl": n.bbl, "boughtM": 0, "costBasis": 0, "loan": null,
+        "condition": "worn", "tenants": [], "cfHistory": [] });
+    if s.landmarks.as_ref().is_some_and(|l| l.get(&n.bbl).is_some()) { j["landmarked"] = serde_json::json!(true); }
+    if auto_lease_on_close(s) { j["autoLease"] = serde_json::json!(true); }
+    let mut h: Holding = serde_json::from_value(j).expect("the deed taken");
+    // set as numbers: a NaN is JSON's null, which the deed keeps as TypeScript does
+    h.boughtM = s.month; h.costBasis = JsNum(cost_basis); h.assessed = Some(JsNum(assessed));
+    // wreckedRoll: the market roll, culled to what the obligor was running; the deposits of those who left never came across
+    settled_roll(s, &rec, &mut h);
+    let total: f64 = h.tenants.iter().map(|t| t.sf.0).sum();
+    let mut cur = total;
+    let mut guard = 0;
+    while !h.tenants.is_empty() && cur > total * occ && { let g = guard; guard += 1; g < 200 } {
+        let k = (super::nation::draw(s, "econ") * h.tenants.len() as f64).floor() as usize;
+        let gone = h.tenants.remove(k);
+        cur -= gone.sf.0;
+        let d = -gone.deposit.map_or(0.0, |v| v.0);
+        if d != 0.0 && !d.is_nan() { s.cash = JsNum(s.cash.0 + d); }
+    }
+    if let Some(o) = h.occ { h.occ = Some(JsNum(min(o.0, occ))); }
+    s.holdings.set(&n.bbl, h);
+    if let Some(i) = ri {
+        let mut r = s.rivals[i].clone();
+        r.bbls.retain(|b| b != &n.bbl);
+        super::firmops::note_lost(s, &mut r, &n.bbl);
+        super::firmops::forget_deed(Some(s), &mut r, &n.bbl);
+        s.rivals[i] = r;
+        rivaldebt::drop_deed(s, i, &n.bbl);   // the debt went with the deed
+    }
+    clear_rival_claims(s, &n.bbl);
+    s.listings.retain(|l| l.bbl != n.bbl);
+    s.approaches.remove(&n.bbl);
+    if s.talks.as_ref().is_some_and(|t| t.get(&n.bbl).is_some()) {
+        s.talks.as_mut().unwrap().remove(&n.bbl);
+        if s.talks.as_ref().unwrap().is_empty() { s.talks = None; }
+    }
+    s.lastTradeM.get_or_insert_with(JsMap::new).set(&n.bbl, s.month);
+    let mark = {
+        let mk = land::market_of(&s.econ);
+        let lp = LandPx::new(&s.econ, mk.as_ref());
+        round(super::appraise::holding_value(&lp, &rec, &s.econ, &super::holding::HoldView::of(s.holdings.get(&n.bbl).unwrap()), Some(s.month.0)))
+    };
+    let me = firm_short(s);
+    // the tape reads the deed as yours now (rawMarketAppraisal: ownedValueParts)
+    let own_mv = if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
+        let h = s.holdings.get(&n.bbl).unwrap().clone();
+        Some(super::credit::owned_value(s, dv, &rec, &h))
+    } else { None };
+    super::comps::record_comp_own(s, &rec, mark, &me, &n.obligor, true, Some("worn"), false, None, own_mv);
+    let h = s.holdings.get(&n.bbl).unwrap();
+    let leased: f64 = h.tenants.iter().map(|t| t.sf.0).sum();
+    let built = rec.bldgArea.0 > 0.0;
+    let let_ = if built { format!("{}% leased", crate::fmt::number_to_string(round(100.0 * leased / max(1.0, rec.bldgArea.0)))) } else { "vacant site".to_string() };
+    let text = match how {
+        DeedHow::Deed => format!("Deed in lieu · {} from {}. Basis {}, worn condition, {}. Marked at {}.", n.address, n.obligor, money(n.basis.0), let_, money(mark)),
+        DeedHow::Foreclosure => format!("Won at foreclosure auction · {} · credit bid unopposed. Basis {} all in, worn, {}, marked at {}.", n.address, money(h.costBasis.0), let_, money(mark)),
+    };
+    news(s, NewsItemKind::Deal, text);
 }

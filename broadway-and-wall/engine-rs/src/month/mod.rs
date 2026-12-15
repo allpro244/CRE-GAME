@@ -2174,6 +2174,23 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
         }),
         // credit.ts tickLoc: the line's month (review, interest, the shortfall drawn, idle cash swept, an over-advance called)
+        // notes.ts takeDeed: a firm's deeds taken from it, by a deed in lieu and at the auction
+        "takeDeedAll" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let rv: Vec<usize> = (0..s.rivals.len()).filter(|&i| !s.rivals[i].bbls.is_empty()).take(6).collect();
+            for (k, &i) in rv.iter().enumerate() {
+                let r = &s.rivals[i];
+                // a deed a claim already took off this firm: TypeScript reads no record and does nothing
+                let Some(bbl) = r.bbls.first().cloned() else { continue };
+                let address = p.get(&bbl).map_or(bbl.clone(), |x| x.address.clone());
+                let n: crate::state::types::Note = serde_json::from_value(serde_json::json!({ "id": format!("T{k}"), "bbl": bbl, "address": address,
+                    "originator": "First Harbor Bank", "obligorId": if k == 5 { "gone".to_string() } else { r.id.clone() }, "obligor": r.name,
+                    "face": 4e6 + k as f64 * 1e6, "ratePct": 7, "maturityM": s.month.0 + 12.0, "perf": "nonperforming", "boughtM": s.month.0 - 6.0,
+                    "basis": 2.5e6 + k as f64 * 4e5, "collected": 0, "mods": 0 })).expect("a note");
+                playernotes::take_deed(s, &mut dv, p, &mut snap, &n, if k % 2 == 1 { playernotes::DeedHow::Foreclosure } else { playernotes::DeedHow::Deed });
+            }
+        }),
         // credit.ts coverCashShortfall: a negative balance drawn from the line, and what it drew
         "coverCashShortfall" => return lots::with_parcels(|p| {
             credit::loc_memo_clear();

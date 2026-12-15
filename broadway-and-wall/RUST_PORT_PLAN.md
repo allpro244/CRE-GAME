@@ -1477,6 +1477,15 @@ the month much. So:
   time is left (seller.rs `seller_terms_keeping`), on forced terms once it is not, or a listing of the firm's own
   dropped to them in place; the deeds join `wound`. Every branch counted (keep and forced listings, a drop in
   place, a keep over the mark, a listing too late to close, another seller's listing, a gap the money covers).
+- **Taking the deed** (step `takeDeedAll`, and `serviceNotes`' deed in lieu, no longer a named panic;
+  `engine-rs/src/month/playernotes.rs`): notes.ts `takeDeed` (`take_deed`, by a deed in lieu or at the auction) with
+  `wreckedRoll` (the roll culled on the econ stream to what the obligor was running, the leavers' deposits never
+  crossing), leasing.ts `genRentRoll` at a closing (`settled_roll`: the deposits to cash, `takeStreetListing`, then
+  `blocksOf`), types.ts `autoLeaseOnClose` and rivals.ts `clearRivalClaims`. The tape prints the trade on the deed
+  as the player's (value.ts rawMarketAppraisal reads ownedValueParts there): comps.rs `record_comp_own` hands
+  tape.rs `print_trade`/`implied_cap` the player's own mark (credit.rs `owned_value`); every other caller is
+  unchanged. TRAP: a deed's `assessed` or cost that is NaN on a jittered market is JSON's null and stays a key, so
+  the deed's numbers are set as numbers, not through JSON.
 - **The line's month-end draw and the folded lots' notes, in the month** (steps `coverCashShortfall`,
   `retireFoldedLoans`; already ported in credit.rs and streetloans.rs): proved on their own and wrapped in viaRs
   (sim.ts, every call in the month). Both of retireFoldedLoans' branches (a named owner closes, the record names

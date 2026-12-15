@@ -2389,6 +2389,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickLandSurvey" => lots::with_parcels(|p| surveys::tick_land_survey(s, p)),
         // portfolio.ts tickPortfolio: the player's portfolio desk
         "tickPortfolio" => lots::with_parcels(|p| portfolio::tick_portfolio(s, p)),
+        // portfoliosale.ts tickPortfolios: the package market (books clear whole, walk their price, or break up)
+        "tickPortfolios" => lots::with_parcels(|p| portfolios::tick_portfolios(s, p)),
         // sim.ts landSales, on the tape refreshListings has built so far (its `listed`: every listing on it)
         "landSales" => lots::with_parcels(|p| listings::land_sales(s, p)),
         // sim.ts refreshListings (the month's, not the opening's): the six steps below, in its order

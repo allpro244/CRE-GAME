@@ -102,7 +102,11 @@ let IDX: { key: string; at: Map<number, { id: string; i: number }[]> } | null = 
 function idxKey(s: GameState, n: number): string {
   let gens = 0;
   for (const k in s.holderLife ?? {}) gens += s.holderLife![k].gen;
-  return `${s.seed}|${lifeAnchorOf(s)}|${n}|${gens}`;
+  // THE MONTH IS IN THE KEY (2026-12-15): the index reads more than the register's size and generations — each
+  // holder's lives (a firm's people, livesOf), a firm's anchor (its first deed's pin) and whether it manages its own
+  // deeds (holderCapital) — so a firm's first deed, a change of its money or its people left the dates it held
+  // standing. It is read once a month (tickHolderLives), so it is struck afresh at each read.
+  return `${s.seed}|${lifeAnchorOf(s)}|${n}|${gens}|${s.month}`;
 }
 function deathsAt(s: GameState, parcels: ParcelTable, m: number): { h: Holder; i: number }[] {
   const reg = register(s, parcels);

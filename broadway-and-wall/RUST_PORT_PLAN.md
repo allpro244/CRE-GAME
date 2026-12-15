@@ -3293,6 +3293,13 @@ survey printed a different land level. TypeScript on a fresh copy of the state p
 memo the month keeps for later steps has to live in the state, or in Rust once the state does. memoCheck does
 not cover this one.
 
+TRAP (corporate, 2026-12-15): **the month's tenant names (leasing.ts NAMES_IN_USE) live outside the state.**
+pickName avoids every name in the set, which is built at the month's first name from the rolls, holdings and seekers
+and never pruned, so a tenant who left mid-month keeps its name taken. Rust mirrors it (draws.rs `Names`, kept by
+the caller), but neither side holds it in the state: a crossing between two naming steps rebuilds it, and a departed
+tenant's name could be drawn again. Not seen in a replay (rs-drive --held is clean for 12 months on both seeds).
+Left until one shows it; the fix then is the month's set in the state, or the month's departed names.
+
 ### Phase 5 — what Rust unlocks (after the port)
 
 - **Firms on many cores, one copy of the state** (option 2 without the copy

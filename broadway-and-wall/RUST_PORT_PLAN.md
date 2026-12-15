@@ -1557,6 +1557,8 @@ the month much. So:
   - 280 replays match (two seeds, six months, fuzz 9).
   - TRAP: TypeScript's `capitalOf` reads the mind's capital before the firm's own word. mind.rs `source_of`
     reads them the other way round, so `capital_of` is its own function.
+  - In the month: wrapped in `viaRs` (sim.ts) with tickTalks. rs-shadow, 12 months on two seeds: identical at all
+    24 calls of each. rs-drive, 12 months: identical.
 
 - **The player's negotiations a month on** (step `tickTalks`; `engine-rs/src/month/talks.rs`,
   `sellerread.rs`). It ports these from acquire.ts:
@@ -1937,6 +1939,18 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   `pub(super)`; `tickPlanning` was replayed again and is unchanged.
   TRAP: walkToday's view is the firm's read as an outsider only when the caller runs inside value.ts
   `asOutsider` (actions.ts walkAwayToday). The Rust takes it as a flag (`outside`).
+- **The holdout** (reader `holdoutAll`; `engine-rs/src/month/sales.rs`, the first of tickSales). These read
+  the lot adjacency (`state::ADJACENCY`, loaded once by `adjacency_load`):
+  - actions.ts `holdoutAssembler`: the living assembler, its plans assemble or redevelop, not under stress, not
+    already turned down, owning a lot next to your deed, with the largest assemblage gain (ties by id);
+  - `assemblageGain`: the block with your deed in it, cleared, on its own plans, less the demolition
+    (proforma.ts `wreckCost`), less its number as owner on each lot it holds there.
+
+  The reader asks every deed of yours, then every living firm's gain where it owns a lot next door. The PREP puts
+  neighbouring lots in firms' books, sets their plans, and adds stress, turn-downs and dirt priced up or down.
+  Every branch is reached.
+  TRAP: each held lot's view is built first (`firmdeals::default_view`), as TS planValues builds it when handed
+  none.
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

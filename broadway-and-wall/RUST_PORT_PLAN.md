@@ -1412,6 +1412,14 @@ the month much. So:
   TRAP: tickLoan mutates the deed's loan in place while fundableNow walks the book (lineBase reads every
   balance), so the Rust writes through `s.holdings` at each step rather than on a copy. In the renewal the
   new note is on the deed before its fee is drawn (the line's base reads it).
+- **A desk sells the player's loan** (step `maybeSellYourLoan`; `engine-rs/src/month/sellyourloan.rs`): notes.ts
+  `sellYourDefaultToACompetitor` (each debt buyer, `paperBuyers`, that admits the building offers its bid for the
+  deed, `firmLimit`, discounted at its own rate to the July auction and capped at the balance; the bank takes the
+  best if it beats `paperAsk`; the buyer's third in equity and the rest on its line, the bank's loss charged, the
+  file's lender and the loan's holder are the firm's, a firm-held loan row) and the performing loans a pressed desk
+  sells to a debt fund with room, the largest first, one a desk. The plan's shared `Room` is a speed memo only;
+  the Rust prices each firm alone. 48 replays identical (both sales, from five desks); shadowed and driven
+  identical, levered and idle.
 - **The holdings loop in the month** (steps `holdingsMonth` and `debtClaims`; `engine-rs/src/month/holdingsmonth.rs`):
   sim.ts's loop over the player's deeds, moved verbatim into `holdingsMonth` (a renovation finished, the deed's
   income and its trailing twelve months, tickLoan, the books and the income statement's revenue, the lease-up
@@ -1562,6 +1570,13 @@ the month much. So:
   the month's memo (REUSE_MEMO) where an earlier caller asked with the table: what a firm pays for the same paper
   depends on what ran first. paperWorth's users (loanToOwnBids, expireOffers, bringPaperToMarket,
   maybeSellYourLoan) wait on that call.
+- **The paper desk** (steps `paperWorthAll` (a reader), `loanToOwnBids`, `bringPaperToMarket`; paper.rs): notes.ts
+  `paperWorth` (on the town's parcels since its TS fix), `bestPaperBuyer`, `loanToOwnBids` (a hunter buys an open
+  defaulted loan on its line and files, on the file clock hash01 sets), `noteFairPct`, `noteAskPct`,
+  `sellingBecause` and `bringPaperToMarket` (a receiver's filing cabinet, a pressed desk's defaulted or performing
+  loan). TRAP: bringPaperToMarket sorts a receiver's loans with a comparator that is not an order ("watch" and
+  "workout" each sort first against the other), so the order is V8's sort's own: firmops::js_sort_by, which matches
+  it exactly below 64 rows. Every branch counted.
 - **The player's private quotes** (step `tickPrivateBorrow`, in the month through viaRs; privatecredit.rs
   `tick_private_borrow`): privateCredit.ts `tickPrivateBorrow` with `playerNeedsPrivateBorrow` (refiQuotes'
   sheets: a balloon file, a maturity inside six months, a gap to the payoff, the banks shut),
@@ -1817,7 +1832,8 @@ the month much. So:
   - Uses actions.ts `transferGroundLeaseOffBook` (ported here) and rivaldebt.rs `target_capital` (lenders.ts
     `lenderConstitution().target`).
   - portfoliosale.ts `openReoPortfolio` (a desk that took two or more deeds this August opens a package) is the
-    listings session's (#1317). Until it lands it is a named `todo!`, and the PREP gives each firm's file its own desk.
+    listings session's portfolios.rs (#1317). The replay that first called it found portfolios.rs printing money
+    with two places in the millions; portfoliosale.ts has its own money with one (as takeprivate.ts), now used.
   - The PREP covers:
     - Augusts after the third July, and other months;
     - notes filed and past their July (some worth more than owed);
@@ -2913,6 +2929,62 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   interface reads and the calls into the engine.
 - Final proof on whole games: `pnpm conserve:full` (seven seeds × 50 years),
   `pnpm baseline:check`, `pnpm money-audit`, the full nightly suite.
+
+#### The phase-4 runner: the month's own glue in Rust (corporate, 2026-12-15)
+
+The month is sim.ts `tickMonthSteps`: about 90 steps in a fixed order, the conditions around some of them (a
+quarter, a January, a first month), two locals carried between steps (`drawnAtOpen`, `nw`), the bookkeeping
+between steps (the insolvency clocks, the liquidity notice), one yield point (the firms' turn), and the stretches
+still in TypeScript (`viaTs`, `monthMark`, #1318). The runner ports that glue. It does not port any step.
+
+What it is:
+- `month::runner`: one table, `MONTH`, the month in sim.ts order. Each entry is a step name, a kind and a
+  condition:
+  - kinds: a ported step (run_step's arm), a glue block ported here, or a TypeScript stretch, named as its viaTs
+    or its marks name it;
+  - conditions: always; `month % 3 == 0`; January after the first month; "no stockVintage, or January"; "no
+    assessRoll, or January"; "no bandStamp, or January"; cash below zero.
+- `tick_month(s, ctx, from) -> Stop`. It runs the table from `from`: each ported entry in place, checking its
+  condition, until it meets a TypeScript entry. It returns that entry's index and name, or the month's end.
+  `ctx` holds the locals (`drawnAtOpen`, `nw`) and the yield ("firms"). The caller runs the TypeScript stretch
+  and calls again with the next index. Wired into nothing in the game.
+- `month_ts_left()`: the table's TypeScript entries, in order. That is the list the sessions shrink, as
+  test/rs-gaps.mjs measures it from the TypeScript side. A port flips its entry from TypeScript to ported; the
+  table, sim.ts's viaRs and the runner change in the same PR.
+- The glue ported here, each as a named block proved on its own (rs-step, with a PREP):
+  - `monthOpens` (already a step);
+  - the insolvency clocks: underwaterMs/insolventMs, the three-month notice, the two-year end, insolventMs reset.
+    The seizure itself is the chief of staff's `insolvencyMonth`, a TypeScript entry until ported;
+  - the liquidity notice (vacant floors against cash and line, every sixth month);
+  - the quarterly reputation pair's condition, the January tax, and the first-month stamps.
+  - The month's opening fix-ups (freshMonthViews, restoreCuts, setRivalAdjacency, migrateEconomy) and its close
+    (forgetMonthViews) are module memory and save migration. They stay TypeScript until phase 2 holds the state.
+
+The proof, `test/rs-month.mjs`:
+- It plays N months in TypeScript and records the state at every boundary between a ported stretch and a
+  TypeScript one (the hooks monthStepHook, monthMarkHook).
+- At each boundary it starts the runner from TypeScript's state there, with the same ctx, and checks that it
+  stops at the same next boundary with the same state.
+- Every ported stretch of the month is checked as one Rust call, conditions and order included. Seeds 550991
+  and 12007, 12 months (a January, quarters, an August), in CI's replay job once it is fast enough.
+- The reference is rs-drive with the state held (#1318). rs-month adds the runner's order and conditions; the
+  steps themselves are already proved.
+
+The order of PRs:
+1. this section;
+2. the table, `tick_month` and rs-month, with every inline block a TypeScript entry;
+3. the glue blocks one by one (the insolvency clocks, the liquidity notice), each flipping its entry;
+4. as each session lands a port, its entry flips in its own PR.
+
+When `month_ts_left()` is empty, the month is one Rust call (phase 2's crossing once a month).
+
+TRAP found while preparing this (2026-12-15): **module memory a later step reads**. rivals.ts RESERVE is each
+firm's reserve, noted at the opening of tickRivals' firm loop and read for the rest of the month (reserveOf). It
+lives outside the state, so a Rust step after it (tickLandSurvey's landMaxPrice, through fundablePlan) computes
+the reserve fresh. Seed 12007, month 10: firm r39 bid $0 in TypeScript and $82,504 in Rust on one lot, and the
+survey printed a different land level. TypeScript on a fresh copy of the state prints what Rust prints. Every
+memo the month keeps for later steps has to live in the state, or in Rust once the state does. memoCheck does
+not cover this one.
 
 ### Phase 5 — what Rust unlocks (after the port)
 

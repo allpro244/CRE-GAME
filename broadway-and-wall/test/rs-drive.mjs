@@ -129,6 +129,8 @@ const GAPS = {};
  */
 const SIDE = {
   tickSplits: (s) => { E.restoreCuts(s, parcels, bbls); },
+  // jobDelivered's takeout (originateRow) and the starts add rows to s.cityLoans in place: TS's loan index must be told (LOAN_REV)
+  tickCityGrowth: () => { E.loanBookTouched(); },
   // credit.ts's memo of the line's room is module memory too: these steps are handed it and return the one they leave
   holdingsMonth: (s, ret) => { E.setLocMemo(s, ret); return ret; },
   debtClaims: (s, ret) => { E.setLocMemo(s, ret); return ret; },

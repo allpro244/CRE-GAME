@@ -1663,6 +1663,44 @@ the month much. So:
   - TRAP: retireInKind's name drops the company word by regex, and the leftmost match wins ("X Estate Co." loses
     " Estate Co.", not " Co.").
 
+- **Who joins the street** (rivals.ts `maybeNewFirm`, `maybeSuccessorFunds`, `maybeLandFund`, `tickForeignMoney`;
+  `engine-rs/src/month/firmentry.rs`). These fill the four stubs in rivalsmonth.rs (tickRivals), and each is also a
+  step of its own for the replay.
+  - A first close accrues at the street's pitch, and a ready founder takes the slot first: the spinout's name, its
+    record and heritage (reputation.ts `inheritRecord`), its person, and the carry. A new name is the first unused
+    house of its kind (`kindNames`, `firmNameFromFounder`, `spareFirmName`).
+  - Successor funds: on the road, closing pro rata on the pools (`closeSponsorFunds`, fundSize.ts `proRataFill`),
+    the new fund's clock (`startFundClock`, firmMind.ts `refreshHorizon`), and a blocked junior leaving
+    (`blockedJunior`). Firms that ARE the money take their share of their own pools, and the open-end funds' share
+    is tilted by their rank (fundSize.ts `coreFlowFactors`, `trailingReturn`, `downsFlow`).
+  - Land funds raise on dirt listed or held under what a holder would pay (propmarket.ts `entrantBankerView`,
+    value.ts `ownerAskPsf`). The capital wave's funds are raised abroad and called home.
+  - Uses heirfirm.rs `firm_seats` and `investor_seats` (#1307) and investors.rs `draw_rival_raise`.
+  - New tables: the roster's houses by kind (`ROSTER_OPENING_KINDS`, `ROSTER_SPARE_KINDS`, from mindMigrate.ts
+    `legacySource`), `NAME_POOL`, `HOUSES`, the foreign and land funds' names, `OWN_POOLS`, `DOWNS_*`,
+    `RAISE_M`, `FIRST_TIME_SHARE`, `SUCCESSOR_RESERVE`, `SUCCESSOR_DRY_SHARE`, `MIN_TENURE_M`,
+    `RECORD_WINDOW_M` and `OWNER_ERR_SIGMA`.
+  - The PREPs cover:
+    - the street open, open only to distress money, or shut;
+    - founders ready or not, at the end of their window, with or without a person, outlook and lender file;
+    - the pool on, drawn down, or struck afresh;
+    - a crowded street (no seat), and every roster name and founder's form already taken;
+    - a set piece with two open-end funds ranked on a year's record, and a closed-end sponsor whose fund closes
+      with a junior the seat will not reach.
+  - 560 replays match (fuzz 9). Temporary counters reached every branch except these.
+  - Unreachable:
+    - blockedJunior's junior-past-retiring-age guard: closeSponsorFund calls retireAndLog just before it, which
+      retires every principal at that age;
+    - blockedJunior's multiple guard: it runs only once own > street, which already makes the multiple over 1;
+    - firmNameFromFounder's drawn name: the draws pick from the forms its first loop already found taken;
+    - spareFirmName's null (every surname with every other taken).
+  - Not reached by the PREP: spareFirmName's lead-equals-surname skip, and the two pair forms. They take every
+    roster name and every form of the lead's surname to be in use at once.
+  - TRAP: serde_json here keeps object keys sorted (no preserve_order). A `why` event's numbers built from `json!`
+    came out in a different key order than TypeScript's. They are built in order (`nmap`).
+  - TRAP: firmMind.ts `sourceOf` reads `r.capital` before the mind's. A PREP that sets only `mind.capital`
+    changes what `mindOf` says but not `sourceOf`.
+
 #### Item 5: development and the city (map, 2026-12-14)
 
 What the month runs of development and the city, in sim.ts's order, still in TypeScript:

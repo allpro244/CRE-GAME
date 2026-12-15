@@ -645,25 +645,60 @@ def barrier():
     p.save("barrier")
 
 
+def bike(p, frame, tyre, rim, black, cx):
+    """a city bicycle along y at x = cx: wheels 1.05 m apart, a diamond frame, a saddle,
+    swept handlebars"""
+    wb = 1.05
+    r = 0.34
+    for y in (-wb / 2, wb / 2):
+        ring(p, tyre, (cx, y, r), r, 0.035)
+        ring(p, rim, (cx, y, r), r - 0.04, 0.012)
+        for i in range(6):
+            a0 = i / 6 * math.pi
+            d = (0.0, math.cos(a0) * (r - 0.04), math.sin(a0) * (r - 0.04))
+            _limb(p, rim, (cx, y - d[1], r - d[2]), (cx, y + d[1], r + d[2]), 0.004, 0.004, 3)
+    bb = (cx, -0.02, 0.3)
+    seat = (cx, -0.22, 0.78)
+    head = (cx, 0.36, 0.82)
+    rear = (cx, -wb / 2, r)
+    front = (cx, wb / 2, r)
+    for a0, b0 in ((bb, seat), (seat, head), (bb, head), (bb, rear), (seat, rear), (head, front)):
+        _limb(p, frame, a0, b0, 0.018, 0.016, 5)
+    p.box(black, (cx, -0.25, 0.86), (0.1, 0.24, 0.05))          # saddle
+    _limb(p, frame, seat, (cx, -0.24, 0.85), 0.012, 0.012, 4)
+    _limb(p, frame, head, (cx, 0.32, 0.98), 0.014, 0.014, 4)     # the stem
+    _limb(p, black, (cx - 0.28, 0.28, 0.98), (cx + 0.28, 0.28, 0.98), 0.013, 0.013, 4)
+
+
+def ring(p, m, c, r, th, n=20):
+    """a thin torus-like ring in the y-z plane at c"""
+    for i in range(n):
+        a0 = i / n * math.tau
+        a1 = (i + 1) / n * math.tau
+        p0 = (c[0], c[1] + math.cos(a0) * r, c[2] + math.sin(a0) * r)
+        p1 = (c[0], c[1] + math.cos(a1) * r, c[2] + math.sin(a1) * r)
+        _limb(p, m, p0, p1, th / 2, th / 2, 4)
+
+
 def bikerack():
-    """a run of three steel hoops, the bikes park along y"""
+    """three steel hoops (the bikes park along y), two bicycles locked to them"""
     reset()
     steel = mat("rack", (0.55, 0.56, 0.58), 0.35, 0.8)
-    frame = mat("bikeframe", (0.12, 0.25, 0.45), 0.4, 0.3)
     tyre = mat("tyre", (0.03, 0.03, 0.03), 0.9)
+    rim = mat("rim", (0.55, 0.56, 0.58), 0.3, 0.8)
+    black = mat("saddle", (0.02, 0.02, 0.02), 0.6)
     p = Part()
     for i in range(3):
         x = -0.9 + i * 0.9
-        for y in (-0.3, 0.3):
-            p.box(steel, (x, y, 0.4), (0.05, 0.05, 0.8))
-        p.box(steel, (x, 0, 0.8), (0.05, 0.65, 0.05))
-    # one bike locked to the first hoop
-    for y in (-0.55, 0.55):
-        p.cyl(tyre, (-0.95, y, 0.34), 0.34, 0.04, 14, "X")
-    p.box(frame, (-0.95, 0, 0.55), (0.04, 1.0, 0.05))
-    p.box(frame, (-0.95, 0.15, 0.75), (0.04, 0.05, 0.4))
+        # an inverted-U hoop
+        _limb(p, steel, (x, -0.3, 0.0), (x, -0.3, 0.7), 0.025, 0.025, 6)
+        _limb(p, steel, (x, 0.3, 0.0), (x, 0.3, 0.7), 0.025, 0.025, 6)
+        _limb(p, steel, (x, -0.3, 0.7), (x, -0.2, 0.82), 0.025, 0.025, 6)
+        _limb(p, steel, (x, 0.3, 0.7), (x, 0.2, 0.82), 0.025, 0.025, 6)
+        _limb(p, steel, (x, -0.2, 0.82), (x, 0.2, 0.82), 0.025, 0.025, 6)
+    bike(p, mat("bikeframe", (0.04, 0.12, 0.3), 0.4, 0.3), tyre, rim, black, -0.75)
+    bike(p, mat("bikeframe2", (0.35, 0.04, 0.03), 0.4, 0.3), tyre, rim, black, 0.15)
     p.save("bikerack")
-
 
 def _limb(p, m, a, b, r0, r1, seg=6):
     """a tapered branch from point a to point b"""

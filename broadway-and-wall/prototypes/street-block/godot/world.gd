@@ -1764,7 +1764,9 @@ func _build_props() -> void:
 								bd = d; best = c
 				var side := n if best == Vector2.INF or (best - p).dot(n) > 0 else -n
 				var q := p + side * 0.55
-				_add_prop("lamp", g3(q.x, q.y, KERB_H), atan2(side.x, side.y) + PI)
+				# --- streets (step 3): no lamp in front of a door or a stoop
+				if streets == null or not streets.near_door(q):
+					_add_prop("lamp", g3(q.x, q.y, KERB_H), atan2(side.x, side.y) + PI)
 				s += 24.0
 			acc = s - L
 	for kind in prop_xf:

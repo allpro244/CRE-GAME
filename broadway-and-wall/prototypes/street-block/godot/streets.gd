@@ -839,7 +839,35 @@ func _tree_pits(mb, M: Dictionary) -> void:
 
 # ------------------------------------------------------------------ furniture and cars
 
+# The doors the buildings drew (world.gd's wall kit: a stoop's steps, a lobby's canopy), by
+# 10 m cell: no pole, sign, box or lamp stands within 2 m of one.
+var _doors: Dictionary = {}
+var _doors_built := false
+const AT_DOORS := ["lamp", "signal", "namepost", "sign", "noparking", "oneway", "hydrant", "bin", "meter", "newsboxes", "post", "bikerack", "planter", "bench", "shelter"]
+
+func near_door(p: Vector2, r := 2.0) -> bool:
+	if not _doors_built:
+		_doors_built = true
+		for kind in ["steps", "canopy"]:
+			for cell in W.prop_xf.get(kind, {}):
+				for x in W.prop_xf[kind][cell]:
+					var d := Vector2(x.origin.x, -x.origin.z)
+					var k := Vector2i(floori(d.x / 10.0), floori(d.y / 10.0))
+					if not _doors.has(k):
+						_doors[k] = []
+					_doors[k].append(d)
+	var k0 := Vector2i(floori(p.x / 10.0), floori(p.y / 10.0))
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			for d in _doors.get(k0 + Vector2i(dx, dy), []):
+				if p.distance_to(d) < r:
+					return true
+	return false
+
+
 func _put(kind: String, at: Vector3, yaw: float, col := Color.WHITE, s := 1.0) -> void:
+	if kind in AT_DOORS and near_door(Vector2(at.x, -at.z)):
+		return
 	var cell := Vector2i(floori(at.x / CELL), floori(at.z / CELL))
 	if not xf.has(kind):
 		xf[kind] = {}
@@ -1641,9 +1669,27 @@ func _yard_lawn(bbl: String) -> Array:
 				if not Geometry2D.is_polygon_clockwise(q):
 					next.append(q)
 		polys = next
+	# never onto the footway: keep only what lies inside the block (the sidewalk ring's hole)
+	var c: Vector2 = W._centroid(lot)
+	for rings in sw_cells.get(Vector2i(floori(c.x / 40.0), floori(c.y / 40.0)), []):
+		for hi in range(1, rings.size()):
+			if Geometry2D.is_point_in_polygon(c, rings[hi]):
+				var inner := []
+				for p in polys:
+					for q in Geometry2D.intersect_polygons(p, rings[hi]):
+						# a lawn reaching the street edge of the block is a front garden: paved
+						# downtown (it read as grass down the pavement), so only back and side
+						# gardens keep their lawn
+						var front := false
+						for v in q:
+							if _edge_dist(v, rings[hi]) < 2.5:
+								front = true; break
+						if not front:
+							inner.append(q)
+				polys = inner
 	var out := []
 	for p in polys:
-		if absf(W._area(p)) > 12.0:
+		if absf(W._area(p)) > 12.0 and not Geometry2D.is_polygon_clockwise(p):
 			out.append(p)
 	return out
 

@@ -276,6 +276,7 @@ func build_ground(world) -> void:
 	_lap("")
 	_index_sidewalks()
 	_index_ground()
+	_clean_faces()
 	_lap("index")
 	var M := {
 		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.76, 0.75, 0.73), 0.25, {"desat": 0.95}),
@@ -1085,12 +1086,16 @@ func _plan_trees() -> void:
 			var t0 := (L - n * step) * 0.5
 			var off := minf(1.1, swi * 0.3)
 			var kerb := a + nrm * swi
+			# the kerb must have the carriageway beyond it (a face line inside a wide paved
+			# area finds footway both ways, and its "kerb" was the building front)
+			if on_footway(kerb + nrm * 0.8) or on_footway(kerb + t * L * 0.5 + nrm * 0.8):
+				continue
 			for k in n + 1:
 				var s := t0 + k * step
 				if absf(s - 12.0) < 1.8 or absf(s - (L - 12.0)) < 1.8 or absf(s - 4.0) < 1.8 or absf(s - (L - 4.0)) < 1.8:
 					continue
 				var q := kerb + t * s - nrm * off
-				if not on_footway(q):
+				if not on_footway(q) or _built_at(q - nrm * 1.5) > 0.0:
 					continue
 				street_trees.append([q, sz0 * (0.93 + 0.14 * hsh(q.x, q.y, 63)), hsh(q.x, q.y, 64) * TAU, t, sp])
 
@@ -1379,6 +1384,18 @@ func eye_clear_of_cars(pt: Vector2, eye_y: float) -> Vector2:
 						var to := c + fwd * d.dot(fwd) + side * (1.85 if d.dot(side) >= 0.0 else -1.85)
 						print("SHOT WARNING: camera inside a parked ", kind, " at ", pt, ", moved to ", to)
 						return to
+	# nor inside a tree's trunk (street, park and yard trees)
+	for kind in TREES:
+		for dx in [-1, 0, 1]:
+			for dz in [-1, 0, 1]:
+				for it in xf.get(kind, {}).get(cell + Vector2i(dx, dz), []):
+					var o: Vector3 = (it[0] as Transform3D).origin
+					var c := Vector2(o.x, -o.z)
+					if c.distance_to(pt) < 0.7:
+						var away := (pt - c).normalized() if pt != c else Vector2(1, 0)
+						var to := c + away * 1.2
+						print("SHOT WARNING: camera inside a tree at ", pt, ", moved to ", to)
+						return to
 	return pt
 
 
@@ -1416,6 +1433,38 @@ func footway_obstacles() -> Array:
 			_obstacles.append([a + t * s + nrm * (sh[5] - 0.12), 0.12])
 			_obstacles.append([a + t * s + nrm * 0.15, 0.12])
 	return _obstacles
+
+
+# The generator's block faces now and then carry a bogus segment, a chord hundreds of metres
+# long across the town (6 in the classic plan, up to 724 m). A segment counts only if
+# footway lies beside it along most of its length; else its footway width is zeroed and
+# every face loop skips it. On streets' own copy of the payload (world's P is untouched).
+func _clean_faces() -> void:
+	var faces: Array = P.get("faces", []).duplicate(true)
+	var dropped := 0
+	for f in faces:
+		var pts := _line(f["p"])
+		var sw: Array = f["sw"]
+		for i in pts.size() - 1:
+			var a := pts[i]; var b := pts[i + 1]
+			var L := a.distance_to(b)
+			if L < 150.0 or i >= sw.size():
+				continue
+			var t := (b - a) / L
+			var nrm := Vector2(-t.y, t.x)
+			var w := maxf(float(sw[i]) * 0.5, 0.8)
+			var ok := 0
+			for k in 5:
+				var p := a + t * L * (0.1 + 0.2 * k)
+				if on_footway(p + nrm * w) or on_footway(p - nrm * w):
+					ok += 1
+			if ok < 4:
+				sw[i] = 0.0
+				dropped += 1
+	P = P.duplicate()
+	P["faces"] = faces
+	if dropped > 0:
+		print("STREETS faces: ", dropped, " bogus segment(s) skipped")
 
 
 # The angle (radians) the face line turns at vertex i.
@@ -1520,6 +1569,15 @@ func build_furniture(world) -> void:
 		street_trees = street_trees.filter(func(st): return not in_shed(st[0], 1.0) and not _by_vendor(st[0], 2.6))
 	# the generator's own trees (parks, squares, yards): bigger, freer, a mix of greens
 	for q in P["points"].get("tree", []):
+		# not against a building: the trunk and a 2 m ring round it clear of every wall
+		var tp := Vector2(q[0], q[1])
+		var walled := _built_at(tp) > 0.0
+		for k in 6:
+			if walled:
+				break
+			walled = _built_at(tp + Vector2(cos(k * TAU / 6.0), sin(k * TAU / 6.0)) * 2.0) > 0.0
+		if walled:
+			continue
 		var tc := Color(0.85 + 0.3 * hsh(q[0], q[1], 68), 0.9 + 0.2 * hsh(q[0], q[1], 69), 0.8 + 0.3 * hsh(q[1], q[0], 70))
 		var sp: String = "tree_plane" if hsh(q[0], q[1], 78) < 0.6 else "tree_locust"
 		_put(sp, g3(q[0], q[1], KERB_H), hsh(q[0], q[1], 75) * TAU, tc, 0.95 + 0.35 * hsh(q[0], q[1], 76))

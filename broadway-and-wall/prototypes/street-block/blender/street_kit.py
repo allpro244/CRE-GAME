@@ -1083,7 +1083,6 @@ def newsstand():
     skin = mat("vendorskin", (0.45, 0.3, 0.22), 0.7)
     coat = mat("vendorcoat", (0.12, 0.14, 0.2), 0.8)
     cap = mat("vendorcap", (0.5, 0.08, 0.06), 0.7)
-    glass = mat("coolerglass", (0.3, 0.38, 0.42), 0.05, 0.2)
     white = mat("coolerwhite", (0.85, 0.86, 0.86), 0.4)
     covers = [mat("mag%d" % i, c, 0.35) for i, c in enumerate(((0.8, 0.12, 0.08), (0.92, 0.88, 0.8), (0.12, 0.3, 0.65),
                                                               (0.95, 0.72, 0.1), (0.12, 0.12, 0.13), (0.62, 0.8, 0.88),
@@ -1122,21 +1121,27 @@ def newsstand():
         p.box(paper, (x, -D / 2 - 0.16, W0 + 0.045 + hgt / 2), (0.3, 0.24, hgt))
         p.box(ink, (x, -D / 2 - 0.16, W0 + 0.05 + hgt), (0.26, 0.2, 0.004))
     # the vendor behind the counter
-    p.cyl(coat, (0.25, 0.1, 1.05), 0.17, 1.0, 12)                    # legs and coat
-    p.cyl(coat, (0.25, 0.1, 1.5), 0.22, 0.5, 12)
-    for sx in (-1, 1):                                               # arms, on the counter
-        _limb(p, coat, (0.25 + sx * 0.2, 0.08, 1.68), (0.25 + sx * 0.25, -0.5, 1.05), 0.06, 0.05)
-    p.cyl(coat, (0.25, 0.1, 1.78), 0.08, 0.08, 10)
-    p.cyl(skin, (0.25, 0.1, 1.92), 0.1, 0.22, 12)
-    p.cyl(cap, (0.25, 0.1, 2.05), 0.11, 0.06, 12)
-    p.box(cap, (0.25, -0.03, 2.03), (0.16, 0.12, 0.015))
+    vx = -0.3
+    p.cyl(coat, (vx, 0.15, 0.95), 0.17, 0.8, 12)                     # legs and coat
+    p.cyl(coat, (vx, 0.15, 1.38), 0.22, 0.46, 12)                    # the body
+    for sx in (-1, 1):                                               # arms at the sides
+        _limb(p, coat, (vx + sx * 0.23, 0.15, 1.56), (vx + sx * 0.28, 0.05, 1.12), 0.06, 0.05)
+    p.cyl(coat, (vx, 0.15, 1.63), 0.08, 0.08, 10)
+    p.cyl(skin, (vx, 0.15, 1.76), 0.1, 0.2, 12)
+    p.cyl(cap, (vx, 0.15, 1.88), 0.11, 0.06, 12)
+    p.box(cap, (vx, 0.02, 1.86), (0.16, 0.12, 0.015))
     # the drinks cooler inside, its glass front to the window, bottles on three shelves
-    cx, cy = -1.05, 0.35
+    cx, cy = 0.95, 0.4
     p.box(white, (cx, cy + 0.08, 1.45), (0.62, 0.5, 1.0))
-    p.box(glass, (cx, cy - 0.18, 1.45), (0.56, 0.02, 0.9))
+    p.box(inside, (cx, 0.215, 1.45), (0.5, 0.01, 0.92))               # its dark back, behind the bottles
+    for dx in (-0.28, 0.28):                                          # the open door's frame
+        p.box(white, (cx + dx, 0.15, 1.45), (0.05, 0.14, 1.0))
+    for z in (0.97, 1.93):
+        p.box(white, (cx, 0.15, z), (0.6, 0.14, 0.05))
     for k, z in enumerate((1.1, 1.38, 1.66)):
+        p.box(white, (cx, 0.15, z - 0.005), (0.5, 0.12, 0.01))
         for j in range(5):
-            p.cyl(bottles[(j + k) % 4], (cx - 0.22 + j * 0.11, cy - 0.08, z + 0.1), 0.03, 0.2, 8, r2=0.022)
+            p.cyl(bottles[(j + k) % 4], (cx - 0.2 + j * 0.1, 0.15, z + 0.1), 0.03, 0.2, 8, r2=0.022)
     # angled racks under the counter: three rows of magazines leaning back on steel ledges
     k = 0
     for row, z in enumerate((0.22, 0.48, 0.74)):

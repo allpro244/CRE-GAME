@@ -46,7 +46,7 @@ pub fn investor_seats(s: &mut GameState) -> f64 {
     for r in &s.rivals {
         if r.failedM.is_some() || r.retiredM.is_some() { continue; }
         if r.builderProf.is_some() { builders += 1.0; }
-        else if !r.wave.is_some_and(|w| w.0 != 0.0 && !w.0.is_nan()) && mind::source_of(r) != "land_fund" { investors += 1.0; }
+        else if r.wave != Some(true) && mind::source_of(r) != "land_fund" { investors += 1.0; }
     }
     let pop = s.econ.population.map_or(0.0, |v| v.0);
     let cap = min(cbp_firms(pop, builders), firm_ceiling(s) - builders);

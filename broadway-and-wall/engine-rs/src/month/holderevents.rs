@@ -490,7 +490,8 @@ fn partner_leaves(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: 
         return out;
     }
     if others.len() == 1 {
-        let heirs = hl::found_heirs(s, &h.id, life_state(s, &h.id).r#gen.0 + 1.0, month, &others[0]);
+        let g1 = life_state(s, &h.id).r#gen.0 + 1.0;
+        let heirs = hl::found_heirs(s, &h.id, g1, month, &others[0]);
         let st = life_state(s, &h.id);
         st.r#gen = JsNum(st.r#gen.0 + 1.0);
         st.left = None;

@@ -5,8 +5,11 @@ import * as T from "@/engine/space";
 import { via } from "../runtime";
 
 export const availability: typeof T.availability = via("availability", T.availability, {"ret":"read","args":["econ","json"]});
+export const blockKey: typeof T.blockKey = via("blockKey", T.blockKey, {"ret":"read","args":["json"]});
 export const deliverySchedule: typeof T.deliverySchedule = via("deliverySchedule", T.deliverySchedule, {"ret":"read","args":["econ","json","json"]});
+export const legDemand: typeof T.legDemand = via("legDemand", T.legDemand, {"ret":"read","args":["json"]});
 export const legRent: typeof T.legRent = via("legRent", T.legRent, {"ret":"read","args":["json"]});
 export const legVacancy: typeof T.legVacancy = via("legVacancy", T.legVacancy, {"ret":"read","args":["json"]});
 export const marketBalance: typeof T.marketBalance = via("marketBalance", T.marketBalance, {"ret":"read","args":["econ","json"]});
+export const monthsOfSupply: typeof T.monthsOfSupply = via("monthsOfSupply", T.monthsOfSupply, {"ret":"read","args":["econ","json"]});
 export const submarkets: typeof T.submarkets = via("submarkets", T.submarkets, {"ret":"read","args":["state","parcels","json","json"]});

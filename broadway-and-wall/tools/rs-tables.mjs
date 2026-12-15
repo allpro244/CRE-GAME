@@ -524,8 +524,6 @@ const TABLES = [
   ["PART_WEAR", E.PART_WEAR],
   // value.ts GRADE_SHARE: a building's hard cost by part, the weights its one spec is read from (specOfGrades)
   ["GRADE_SHARE", E.GRADE_SHARE],
-  // value.ts: a renovation's hard cost a foot, by class (renovationCost)
-  ["RENO_COST_PSF", E.RENO_COST_PSF],
   ["PART_END", E.PART_END],
   ["PLANT_SAVING", E.PLANT_SAVING],
   ["BUYOUT_PREMIUM", E.BUYOUT_PREMIUM],
@@ -650,7 +648,6 @@ const TABLES = [
   ["HOLDER_KINDS", E.HOLDER_KINDS],
   ["COMPLETION_SHARE", E.COMPLETION_SHARE],
   ["SF_UC_PER_ESTAB", E.SF_UC_PER_ESTAB],
-  ["RIVAL_CAPITAL_MULT", Object.fromEntries(E.RIVAL_CAPITAL.map((c) => [c.id, c.mult]))],
   ["FIELD_DROP", Object.fromEntries(E.FIELDS.map((f) => [f.id, f.drop.join(",")]))],
   ["PHASE_NEXT_M", Object.fromEntries(Object.entries(E.PHASE_CFG).map(([k, c]) => [k, c.nextM]))],
   // citygen specialty.mjs townLQ: the traded industries' national jobs a resident (floorDemand.mjs FLOOR_PER_RESIDENT)

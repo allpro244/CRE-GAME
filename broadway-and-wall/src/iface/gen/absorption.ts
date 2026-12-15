@@ -5,3 +5,5 @@ import * as T from "@/engine/absorption";
 import { via } from "../runtime";
 
 export const currentAskPsfYr: typeof T.currentAskPsfYr = via("currentAskPsfYr", T.currentAskPsfYr, {"ret":"read","args":["rec","econ","holding","json"]});
+export const currentPackage: typeof T.currentPackage = via("currentPackage", T.currentPackage, {"ret":"read","args":["econ","holding","json"]});
+export const supportableOcc: typeof T.supportableOcc = via("supportableOcc", T.supportableOcc, {"ret":"read","args":["econ","rec","json"]});

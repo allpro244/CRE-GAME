@@ -5,5 +5,11 @@ import * as T from "@/engine/acquire";
 import { via } from "../runtime";
 
 export const acceptCounter: typeof T.acceptCounter = via("acceptCounter", T.acceptCounter, {"ret":"act","args":["state","parcels","json"]});
+export const approachLastM: typeof T.approachLastM = via("approachLastM", T.approachLastM, {"ret":"read","args":["json"]});
+export const approachLive: typeof T.approachLive = via("approachLive", T.approachLive, {"ret":"read","args":["json","json"]});
+export const lastMonthOf: typeof T.lastMonthOf = via("lastMonthOf", T.lastMonthOf, {"ret":"read","args":["state","json"]});
 export const negotiate: typeof T.negotiate = via("negotiate", T.negotiate, {"ret":"act","args":["state","parcels","json","json","json"]});
+export const sellerOf: typeof T.sellerOf = via("sellerOf", T.sellerOf, {"ret":"read","args":["state","parcels","json"]});
+export const sellerText: typeof T.sellerText = via("sellerText", T.sellerText, {"ret":"read","args":["json"]});
+export const settleRead: typeof T.settleRead = via("settleRead", T.settleRead, {"ret":"read","args":["state","parcels","json"]});
 export const walkAway: typeof T.walkAway = via("walkAway", T.walkAway, {"ret":"act","args":["state","parcels","json"]});

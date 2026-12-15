@@ -4,12 +4,15 @@ export * from "@/engine/facility";
 import * as T from "@/engine/facility";
 import { via } from "../runtime";
 
+export const allocatedAmount: typeof T.allocatedAmount = via("allocatedAmount", T.allocatedAmount, {"ret":"read","args":["state","parcels","json"]});
 export const facilityDrawTerms: typeof T.facilityDrawTerms = via("facilityDrawTerms", T.facilityDrawTerms, {"ret":"read","args":["json","json","json","json","json","json"]});
 export const facilityMetrics: typeof T.facilityMetrics = via("facilityMetrics", T.facilityMetrics, {"ret":"read","args":["state","parcels"]});
 export const facilityQuotes: typeof T.facilityQuotes = via("facilityQuotes", T.facilityQuotes, {"ret":"read","args":["state","parcels","json"]});
 export const facilityStatus: typeof T.facilityStatus = via("facilityStatus", T.facilityStatus, {"ret":"read","args":["state","parcels"]});
 export const openFacility: typeof T.openFacility = via("openFacility", T.openFacility, {"ret":"act","args":["state","parcels","json","json","json"]});
 export const pledgeable: typeof T.pledgeable = via("pledgeable", T.pledgeable, {"ret":"read","args":["state","parcels"]});
+export const pledged: typeof T.pledged = via("pledged", T.pledged, {"ret":"read","args":["state","json"]});
 export const refinanceFacility: typeof T.refinanceFacility = via("refinanceFacility", T.refinanceFacility, {"ret":"act","args":["state","parcels","json","json"]});
+export const releaseCost: typeof T.releaseCost = via("releaseCost", T.releaseCost, {"ret":"read","args":["state","parcels","json"]});
 export const releaseFromFacility: typeof T.releaseFromFacility = via("releaseFromFacility", T.releaseFromFacility, {"ret":"act","args":["state","parcels","json"]});
 export const repayFacility: typeof T.repayFacility = via("repayFacility", T.repayFacility, {"ret":"act","args":["state","json","parcels","json"]});

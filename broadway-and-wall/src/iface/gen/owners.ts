@@ -4,4 +4,6 @@ export * from "@/engine/owners";
 import * as T from "@/engine/owners";
 import { via } from "../runtime";
 
+export const coldOnDeed: typeof T.coldOnDeed = via("coldOnDeed", T.coldOnDeed, {"ret":"read","args":["state","parcels","json"]});
+export const coldRefuseMsg: typeof T.coldRefuseMsg = via("coldRefuseMsg", T.coldRefuseMsg, {"ret":"read","args":["json"]});
 export const holderOf: typeof T.holderOf = via("holderOf", T.holderOf, {"ret":"read","args":["state","parcels","json"]});

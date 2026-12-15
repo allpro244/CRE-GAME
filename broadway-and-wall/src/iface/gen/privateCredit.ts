@@ -9,4 +9,5 @@ export const creditBookRoom: typeof T.creditBookRoom = via("creditBookRoom", T.c
 export const declinePrivateAsk: typeof T.declinePrivateAsk = via("declinePrivateAsk", T.declinePrivateAsk, {"ret":"act","args":["state","json"]});
 export const declinePrivateBorrowQuote: typeof T.declinePrivateBorrowQuote = via("declinePrivateBorrowQuote", T.declinePrivateBorrowQuote, {"ret":"act","args":["state","json"]});
 export const fundPrivateAsk: typeof T.fundPrivateAsk = via("fundPrivateAsk", T.fundPrivateAsk, {"ret":"act","args":["state","parcels","json"]});
+export const privateBookFace: typeof T.privateBookFace = via("privateBookFace", T.privateBookFace, {"ret":"read","args":["state"]});
 export const privateSleeveCapacity: typeof T.privateSleeveCapacity = via("privateSleeveCapacity", T.privateSleeveCapacity, {"ret":"read","args":["state","parcels"]});

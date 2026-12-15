@@ -4,4 +4,5 @@ export * from "@/engine/market";
 import * as T from "@/engine/market";
 import { via } from "../runtime";
 
+export const chairStance: typeof T.chairStance = via("chairStance", T.chairStance, {"ret":"read","args":["json"]});
 export const shortIndexOf: typeof T.shortIndexOf = via("shortIndexOf", T.shortIndexOf, {"ret":"read","args":["json"]});

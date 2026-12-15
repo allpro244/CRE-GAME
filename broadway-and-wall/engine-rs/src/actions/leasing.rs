@@ -192,8 +192,6 @@ fn spec_suites(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: Buil
     Answer::msg("Spec suites under way.")
 }
 
-/// leasing.ts blendExtendQuote: the cut a tenant takes for term (or the term at its own rent, a bargain), and the
-/// commission; None outside its window (0.75 to 6 years left) or for a tenant that is not there.
 /// leasing.ts blendExtendQuote: what a tenant 9 months to 6 years from expiry takes for more term.
 pub struct BlendQuote { pub idx: usize, pub name: String, pub sf: f64, pub current: f64, pub market: f64, pub new_rent: f64, pub add_m: f64, pub new_end_m: f64, pub give_up: f64, pub cost: f64 }
 pub fn blend_extend_quote(s: &GameState, rec: &ParcelRecord, h: &Holding, idx: f64) -> Option<BlendQuote> {
@@ -210,11 +208,6 @@ pub fn blend_extend_quote(s: &GameState, rec: &ParcelRecord, h: &Holding, idx: f
     };
     let add_m = round(max(24.0, min(96.0, 36.0 + 48.0 * (over - 0.95))));
     let annual_give = round((t.rentPsf.0 - new_rent) * t.sf.0 * left);
-    Some(BlendQuote {
-        idx: i, name: t.name.clone(), sf: t.sf.0, current: t.rentPsf.0, market, new_rent, add_m, new_end_m: t.endM.0 + add_m,
-        give_up: if bargain { max(0.0, round((market - t.rentPsf.0) * t.sf.0 * add_m / 12.0)) } else { max(0.0, annual_give) },
-        cost: round(new_rent * t.sf.0 * ((left * 12.0 + add_m) / 12.0) * 0.02),
-    })
     let give_up = if bargain { max(0.0, round((market - t.rentPsf.0) * t.sf.0 * add_m / 12.0)) } else { max(0.0, annual_give) };
     let cost = round(new_rent * t.sf.0 * ((left * 12.0 + add_m) / 12.0) * 0.02);
     Some(BlendQuote { idx: i, name: t.name.clone(), sf: t.sf.0, current: t.rentPsf.0, market, new_rent, add_m, new_end_m: t.endM.0 + add_m, give_up, cost })

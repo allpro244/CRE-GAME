@@ -4,5 +4,8 @@ export * from "@/engine/goals";
 import * as T from "@/engine/goals";
 import { via } from "../runtime";
 
+export const goalDef: typeof T.goalDef = via("goalDef", T.goalDef, {"ret":"read","args":["json"]});
 export const goalProgress: typeof T.goalProgress = via("goalProgress", T.goalProgress, {"ret":"read","args":["state","parcels"]});
 export const goalVerdict: typeof T.goalVerdict = via("goalVerdict", T.goalVerdict, {"ret":"read","args":["state","parcels"]});
+export const goalsOpen: typeof T.goalsOpen = via("goalsOpen", T.goalsOpen, {"ret":"read","args":["state","parcels"]});
+export const newGoal: typeof T.newGoal = via("newGoal", T.newGoal, {"ret":"read","args":["json","json","state"]});

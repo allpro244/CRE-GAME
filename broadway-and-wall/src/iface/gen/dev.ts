@@ -4,9 +4,16 @@ export * from "@/engine/dev";
 import * as T from "@/engine/dev";
 import { via } from "../runtime";
 
+export const demolish: typeof T.demolish = via("demolish", T.demolish, {"ret":"act","args":["json"]});
+export const demolitionCost: typeof T.demolitionCost = via("demolitionCost", T.demolitionCost, {"ret":"read","args":["json","state"]});
 export const maxBuildable: typeof T.maxBuildable = via("maxBuildable", T.maxBuildable, {"ret":"read","args":["json"]});
+export const proposeBuildToSuit: typeof T.proposeBuildToSuit = via("proposeBuildToSuit", T.proposeBuildToSuit, {"ret":"act","args":["state","parcels","json","json","json","json","json"]});
 export const replacementCost: typeof T.replacementCost = via("replacementCost", T.replacementCost, {"ret":"read","args":["json","econ"]});
 export const setFlatsPricing: typeof T.setFlatsPricing = via("setFlatsPricing", T.setFlatsPricing, {"ret":"state","args":["state","json","json"]});
 export const setFlatsTerms: typeof T.setFlatsTerms = via("setFlatsTerms", T.setFlatsTerms, {"ret":"state","args":["state","json","json"]});
 export const setOps: typeof T.setOps = via("setOps", T.setOps, {"ret":"state","args":["state","json","json"]});
+export const setOpsPolicy: typeof T.setOpsPolicy = via("setOpsPolicy", T.setOpsPolicy, {"ret":"state","args":["state","json","json"]});
 export const setStance: typeof T.setStance = via("setStance", T.setStance, {"ret":"state","args":["state","json","json","json"]});
+export const startProgram: typeof T.startProgram = via("startProgram", T.startProgram, {"ret":"act","args":["json"]});
+export const takeoutHedgeCost: typeof T.takeoutHedgeCost = via("takeoutHedgeCost", T.takeoutHedgeCost, {"ret":"read","args":["json","json"]});
+export const takeoutHedgeRequired: typeof T.takeoutHedgeRequired = via("takeoutHedgeRequired", T.takeoutHedgeRequired, {"ret":"read","args":["json"]});

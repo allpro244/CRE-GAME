@@ -4,4 +4,7 @@ export * from "@/engine/pricing";
 import * as T from "@/engine/pricing";
 import { via } from "../runtime";
 
+export const appetiteAdvance: typeof T.appetiteAdvance = via("appetiteAdvance", T.appetiteAdvance, {"ret":"read","args":["json"]});
 export const bankRatePct: typeof T.bankRatePct = via("bankRatePct", T.bankRatePct, {"ret":"read","args":["json","json","json"]});
+export const costFloor: typeof T.costFloor = via("costFloor", T.costFloor, {"ret":"read","args":["json","json","json"]});
+export const lossClassOf: typeof T.lossClassOf = via("lossClassOf", T.lossClassOf, {"ret":"read","args":["json"]});

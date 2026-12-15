@@ -5,7 +5,13 @@ import * as T from "@/engine/mix";
 import { via } from "../runtime";
 
 export const districtLabel: typeof T.districtLabel = via("districtLabel", T.districtLabel, {"ret":"read","args":["json"]});
+export const districtLabelOf: typeof T.districtLabelOf = via("districtLabelOf", T.districtLabelOf, {"ret":"read","args":["json","json"]});
 export const dominantUse: typeof T.dominantUse = via("dominantUse", T.dominantUse, {"ret":"read","args":["rec"]});
 export const isMixedUse: typeof T.isMixedUse = via("isMixedUse", T.isMixedUse, {"ret":"read","args":["rec"]});
+export const mixLabel: typeof T.mixLabel = via("mixLabel", T.mixLabel, {"ret":"read","args":["rec"]});
+export const mixName: typeof T.mixName = via("mixName", T.mixName, {"ret":"read","args":["rec"]});
+export const mixOf: typeof T.mixOf = via("mixOf", T.mixOf, {"ret":"read","args":["json"]});
+export const overShops: typeof T.overShops = via("overShops", T.overShops, {"ret":"read","args":["rec"]});
+export const readsMixed: typeof T.readsMixed = via("readsMixed", T.readsMixed, {"ret":"read","args":["rec"]});
 export const useSf: typeof T.useSf = via("useSf", T.useSf, {"ret":"read","args":["rec","json"]});
 export const uses: typeof T.uses = via("uses", T.uses, {"ret":"read","args":["rec"]});

@@ -24,7 +24,14 @@ const GEN = join(SRC, "iface", "gen");
 const CHECK = process.argv.includes("--check");
 
 /** Exceptions to what the signature says: "module:name" -> { skip?: reason, args?: [...], ret?: ... }. */
-const HAND = {};
+const HAND = {
+  // the TypeScript call passes a Map, Set or function the Rust arm builds for itself from the state: they answer in
+  // TypeScript until each wrapper drops that argument (the arms are proven by test/rs-action.mjs either way)
+  "actions:siteDeeds": { skip: "kids is a Map the arm reads off the state" },
+  "actions:siteLotArea": { skip: "kids is a Map the arm reads off the state" },
+  "buybox:isOpenSite": { skip: "building is a Set the arm reads off the state" },
+  "value:noiLines": { skip: "occOf is a function" },
+};
 
 const { kind, used } = interfaceCalls();
 const arms = rustArms();

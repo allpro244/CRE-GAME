@@ -69,7 +69,6 @@ fn neutral_ground_rent(land: f64, e: &Econ, terms_for: impl Fn(f64) -> GroundTer
     hi
 }
 
-struct Quote { land: f64, cap_pct: f64, rent_yr: f64, step_pct: f64, step_every_m: f64, take_mult: f64, fmv_cap_pct: f64 }
 pub(crate) struct Quote { pub land: f64, pub cap_pct: f64, pub rent_yr: f64, pub step_pct: f64, pub step_every_m: f64, pub take_mult: f64, pub fmv_cap_pct: f64 }
 /// actions.ts groundLeaseQuote (the numbers the month reads).
 pub(crate) fn ground_lease_quote(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, years: f64, review: &str) -> Option<Quote> {

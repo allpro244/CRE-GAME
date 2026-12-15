@@ -14,6 +14,7 @@ pub mod brokercalls;
 pub mod sale;
 pub mod deedexit;
 pub mod firmdeals;
+pub mod quiet;
 pub mod sales;
 pub mod devdesk;
 pub mod devmonth;
@@ -53,6 +54,7 @@ pub mod flats;
 pub mod pricing;
 pub mod fund;
 pub mod winddown;
+pub mod opening;
 pub mod land;
 pub mod value;
 pub mod street;
@@ -62,6 +64,7 @@ pub mod subject;
 pub mod owners;
 pub mod dealview;
 pub mod holding;
+pub mod earlylooks;
 pub mod households;
 pub mod leasedesk;
 pub mod credit;
@@ -85,6 +88,7 @@ pub mod mark;
 pub mod bidder;
 pub mod firmbills;
 pub mod firmdebt;
+pub mod paper;
 pub mod team;
 pub mod rivalbook;
 pub mod firmend;
@@ -105,6 +109,7 @@ pub mod bidround;
 pub mod seller;
 pub mod negotiation;
 pub mod firmops;
+pub mod portfolio;
 pub mod listings;
 pub mod holderevents;
 pub mod heirfirm;
@@ -121,6 +126,8 @@ pub mod tape;
 pub mod comps;
 pub mod buying;
 pub mod rivalsmonth;
+pub mod firmwinddown;
+pub mod assembly;
 pub mod transfer;
 pub mod investors;
 pub mod workout;
@@ -134,6 +141,7 @@ pub mod supply;
 pub mod tables;
 pub mod takeprivate;
 pub mod talks;
+pub mod deskcalls;
 pub mod corporate;
 pub mod takeovers;
 pub mod sellerread;
@@ -255,6 +263,32 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
+        // not a step: the quiet listing's offer on each of your deeds on sale, from a room of the first five living
+        // firms (sales.rs quiet_offer; test/rs-step.mjs quietOfferAll)
+        "quietOfferAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let m = land::market_of(&s.econ);
+            let lp = value::LandPx::new(&s.econ, m.as_ref());
+            let classes = firmdeals::tape_classes(s, p, &mut snap);
+            let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).take(5).collect();
+            let mut nums: Vec<f64> = Vec::new();
+            let keys: Vec<String> = s.holdings.keys().map(String::from).collect();
+            for b in &keys {
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                let h = s.holdings.get(b).unwrap();
+                let Some(sale) = h.sale.as_ref() else { continue };
+                let room: Vec<sales::StreetBid> = live.iter().enumerate().map(|(i, &ri)| {
+                    let walk = crate::jsnum::round(h.costBasis.0 * (0.7 + 0.15 * i as f64) / 1000.0) * 1000.0;
+                    sales::StreetBid { ri, bid: walk * 0.94, walk, w: 0.5, afford: walk * 1.1, plan: None }
+                }).collect();
+                let q = sales::quiet_offer(s, &lp, &classes, &rec, sale, &room);
+                nums.extend(match &q {
+                    None => [-1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0],
+                    Some(q) => [q.top.ri as f64, q.price, q.open, q.t0, q.rivals, q.cover.as_ref().map_or(-1.0, |c| c.ri as f64), q.cover.as_ref().map_or(0.0, |c| c.bid)],
+                });
+            }
+            ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
         // not a step: the holdout on each of your deeds (sales.rs; test/rs-step.mjs holdoutAll)
         "holdoutAll" => return lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
@@ -272,6 +306,62 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 }
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: a firm's move on its line on a grid off each living firm's cash (quiet.rs; test/rs-step.mjs firmMoveAll)
+        "firmMoveAll" => {
+            let mut nums: Vec<f64> = Vec::new();
+            let t = s.month.0;
+            for r in s.rivals.iter().filter(|x| x.failedM.is_none()).take(6) {
+                let w = crate::jsnum::max(1e4, r.cash.0.abs()) % 7e6 + 1e5;
+                for (t0, tb, te) in [(t, t + 6.0, t + 6.0), (t - 3.0, t + 2.0, t + 9.0), (t - 1.0, t - 1.0, t)] {
+                    let bk = quiet::firm_book(w, w * 0.9, w * 0.7, t0, tb, te, 0.05, Some(w * 0.98), Some(if t0 % 2.0 != 0.0 { 2.0 } else { 0.0 }), false, None);
+                    for a in [None, Some(w * 0.8), Some(w * 1.1), Some(w * 2.0)] {
+                        for sb in [None, Some(w * 0.75)] {
+                            for rv in [None, Some((w * 0.85, w * 0.95))] {
+                                match quiet::firm_move(&bk, t, a, sb, te, rv) {
+                                    quiet::FirmMove::Offer { price, accept } => nums.extend([price, if accept { 1.0 } else { 0.0 }]),
+                                    quiet::FirmMove::Walk(_) => nums.extend([-1.0, 0.0]),
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>());
+        }
+        // a firm's quiet sales (quiet.rs; test/rs-step.mjs quietSalesAll)
+        "quietSalesAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut memo = firmend::StreetMemo::new();
+            let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).collect();
+            let mut nums: Vec<f64> = Vec::new();
+            for &ri in live.iter().take(6) {
+                let mind = mind::mind_of(s, &s.rivals[ri]);
+                let bs: Vec<String> = s.rivals[ri].bbls.iter().take(4).cloned().collect();
+                for b in &bs { if let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) { nums.push(if quiet::seller_event(s, p, ri, &mind, &rec, b) { 1.0 } else { 0.0 }); } }
+            }
+            for (i, &sel) in live.iter().take(6).enumerate() {
+                let buyer = live[(i + 1) % live.len()];
+                let b = s.rivals[sel].bbls.iter().find(|x| p.get(x).is_some_and(|r| r.class != crate::state::types::AssetClass::Land && r.bldgArea.0 > 0.0) && !s.listings.iter().any(|l| &l.bbl == *x)).cloned();
+                let Some(b) = b else { continue };
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, &b) else { continue };
+                if buyer == sel { continue; }
+                let v = if i == 5 { 1500.0 } else { rec.bldgArea.0 * [150.0, 20.0, 210.0, 30.0, 270.0][i] };
+                let afford = v * if i % 2 == 1 { 2.0 } else { 0.9 };
+                let mx = v * if i % 3 == 1 { 1.3 } else { 1.05 };
+                let q = quiet::open_quiet(s, p, sel, &rec, &b, v * 0.9, v * 1.1, s.month.0 + if i == 5 { 9.0 } else { (i % 3) as f64 }, (buyer, mx, Some(afford)), "fund-life", None, &mut memo);
+                match q {
+                    quiet::Quiet::Sold { buyer: bi, price } => { nums.extend([1.0, price, bi as f64]); quiet::quiet_sold_news(s, p, &mut snap, sel, &rec, bi); }
+                    quiet::Quiet::Open => nums.extend([2.0, 0.0, -1.0]),
+                    quiet::Quiet::Fell => nums.extend([3.0, 0.0, -1.0]),
+                }
+            }
+            for (i, &sel) in live.iter().take(3).enumerate() {
+                let Some(b) = s.rivals[sel].bbls.get(1).cloned() else { continue };
+                if !s.listings.iter().any(|l| l.bbl == b) { quiet::list_voluntary(s, sel, &b, 1e6 + i as f64, 1.2e6 + i as f64, if i == 0 { Some(7.0) } else { None }); }
+            }
+            let talks = quiet::quiet_talk_bbls(s);
+            ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), talks))
         }),
         // a deed leaving the book, each of yours in turn (deedexit.rs; test/rs-step.mjs deedExitAll)
         "deedExitAll" => return lots::with_parcels(|p| {
@@ -754,6 +844,9 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickForecasts" => lots::with_parcels(|p| forecasts::tick_forecasts(s, p)),
         "tickLetEdges" => forecasts::tick_let_edges(s),
         "tickFund" => fund::tick_fund(s),
+        "monthOpens" => s.month = crate::state::JsNum(s.month.0 + 1.0),
+        "playerSpace" => lots::with_parcels(|p| opening::player_space(s, p)),
+        "distressWaveNews" => opening::distress_wave_news(s),
         "windDownFund" => return lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
@@ -1988,6 +2081,47 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // on a deed with no job, nobody); test/rs-step.mjs asks the same
         // not a step: plans.ts firmLimit with no view of the deal (planValues reads it at its market appraisal) on built
         // deeds not the player's, for every third living firm; test/rs-step.mjs asks the same
+        // rivals.ts windDown for each living firm whose clock runs (a closed-end vehicle, or one called home or selling
+        // for its heirs), each first given a package on the market (empty) so the one-package route declines, as it does
+        // for a firm with one up; test/rs-step.mjs does the same
+        // rivals.ts tickRivalAssembly on the city's adjacency, as sim.ts runs it
+        "tickRivalAssembly" => lots::with_parcels(|p| assembly::tick_rival_assembly(s, p)),
+        // devTeam.ts sizeDevTeam on every living firm, with the parcel table on every other one (tickDevTeams,
+        // jobDelivered) and without it otherwise (firmSells); test/rs-step.mjs does the same
+        "sizeDevTeamAll" => lots::with_parcels(|p| {
+            for i in 0..s.rivals.len() {
+                if s.rivals[i].failedM.is_some() { continue; }
+                if i % 2 == 0 { let town = maturities::Town::new(s, p); transfer::size_dev_team_with(s, i, Some(&town)); } else { transfer::size_dev_team(s, i); }
+            }
+        }),
+        "deskCallsAll" => return lots::with_parcels(|p| {
+            let calls = deskcalls::desk_calls(s, p);
+            let nn = |v: f64| crate::state::JsNum(v);
+            let mut out: Vec<serde_json::Value> = Vec::new();
+            for c in calls {
+                let a = deskcalls::owner_answers_call(s, p, &c.rec, Some(&c.held), c.r, "calls");
+                out.push(serde_json::json!([s.rivals[c.r].id, c.rec.bbl, c.held.id, nn(c.max), nn(c.keep),
+                    a.map(|a| serde_json::json!([nn(a.reserve), a.quotes, a.ask.map(nn), nn(a.value), nn(a.unadvised)]))]));
+            }
+            ret(&out)
+        }),
+        "windDownAll" => return lots::with_parcels(|p| {
+            let mut out: Vec<Vec<String>> = Vec::new();
+            for i in 0..s.rivals.len() {
+                if s.rivals[i].failedM.is_some() { continue; }
+                let id = s.rivals[i].id.clone();
+                let pf = serde_json::json!({ "id": format!("pf-{id}"), "bbls": [], "ask": 0, "gross": 0, "reserve": 0, "listedM": s.month.0, "expiresM": s.month.0, "cuts": 0, "sellerId": id, "reason": "" });
+                s.portfolios.get_or_insert_with(Vec::new).push(serde_json::from_value(pf).unwrap());
+            }
+            for i in 0..s.rivals.len() {
+                let r = &s.rivals[i];
+                if r.failedM.is_some() || r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { continue; }
+                let closed = mind::mind_of(s, r).horizon.get("kind").and_then(|x| x.as_str()) == Some("closed_end");
+                if !closed && r.homeBy.is_none() && r.sellByM.is_none() { continue; }
+                out.push(firmwinddown::wind_down(s, p, i));
+            }
+            ret(&out)
+        }),
         "planNoViewAll" => return lots::with_parcels(|p| {
             let mut visit: Vec<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
             visit.extend(s.rivals.iter().flat_map(|r| r.bbls.iter().cloned()).enumerate().filter(|(i, _)| i % 4 == 1).map(|(_, b)| b));
@@ -2008,6 +2142,21 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     let l = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); firmplans::firm_limit(s, lp, recs, r, &rec, None, &o, lot.as_ref()) });
                     out.push(match l { Some(l) => (Some(crate::state::JsNum(l.max)), Some(l.plan.plan)), None => (None, None) });
                 }
+            }
+            ret(&out)
+        }),
+        // rivals.ts rivalBuys with nobody preferred, on the city's jobs (a frame's buyer, frameBid), single-use frames
+        // not the player's, at three prices; test/rs-step.mjs asks the same
+        "frameBuysAll" => return lots::with_parcels(|p| {
+            let jobs: Vec<(String, f64)> = s.cityJobs.as_deref().unwrap_or(&[]).iter().filter(|j| j.r#use != "mixed").map(|j| (j.bbl.clone(), j.spent.map_or(0.0, |v| v.0))).collect();
+            let mut memo = firmend::StreetMemo::new();
+            let mut out: Vec<Option<String>> = Vec::new();
+            for (k, (b, spent)) in jobs.iter().enumerate().take(10) {
+                if s.holdings.get(b).is_some() { continue; }
+                let Some(rec) = maturities::Town::new(s, p).rec(s, b) else { continue };
+                let price = crate::jsnum::max(1e5, spent * [0.3, 0.6, 1.0][k % 3]);
+                let got = buying::rival_buys(s, p, &rec, price, None, None, false, None, false, &mut memo);
+                out.push(got.map(|i| s.rivals[i].id.clone()));
             }
             ret(&out)
         }),
@@ -2132,6 +2281,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // over every lot, as sim.ts runs it each month
         "syncStreetRolls" => lots::with_parcels(|p| { let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect(); street::sync_street_rolls(s, p, &bbls) }),
         "noteStreetSubjectRents" => lots::with_parcels(|p| subject::note_street_subject_rents(s, p)),
+        // portfolio.ts tickPortfolio: the player's portfolio desk
+        "tickPortfolio" => lots::with_parcels(|p| portfolio::tick_portfolio(s, p)),
         // sim.ts landSales, on the tape refreshListings has built so far (its `listed`: every listing on it)
         "landSales" => lots::with_parcels(|p| listings::land_sales(s, p)),
         // sim.ts repriceTape: the tape as it stands, re-read at the top of refreshListings
@@ -2269,6 +2420,53 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
         }),
         // credit.ts tickLoc: the line's month (review, interest, the shortfall drawn, idle cash swept, an over-advance called)
+        // privateCredit.ts tickPrivateBorrow: the player's private quotes lapsing, and a new one where no cheaper desk clears
+        "tickPrivateBorrow" => lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            privatecredit::tick_private_borrow(s, &mut dv, p, &mut snap);
+        }),
+        // notes.ts pCure and paperBuyers, then rivals.ts fundCheque on the first firms
+        "paperAll" => return lots::with_parcels(|p| {
+            let mut out: Vec<f64> = Vec::new();
+            for r in &s.rivals { out.push(paper::p_cure(s, Some(r), 1e6)); out.push(paper::p_cure(s, Some(r), 3e7)); }
+            out.push(paper::p_cure(s, None, 1e6));
+            let bb: Vec<&String> = p.0.iter().filter(|(_, r)| r.lotArea.0 > 4000.0).map(|(b, _)| b).collect();
+            let land = bb.iter().find(|b| p.get(b).is_some_and(|r| r.class == crate::state::types::AssetClass::Land)).copied().or(bb.get(1).copied());
+            let town = maturities::Town::new(s, p);
+            let recs = [None, bb.first().and_then(|b| town.rec(s, b)), land.and_then(|b| town.rec(s, b))];
+            let ob = s.rivals.first().map(|r| r.id.clone());
+            for px in [0.0, 5e6, 6e7] { for perf in [true, false] { for rec in &recs {
+                let ids = paper::paper_buyers(s, &town, px, perf, ob.as_deref(), rec.as_ref());
+                out.push(ids.len() as f64); out.extend(ids.iter().map(|&i| i as f64));
+            } } }
+            for i in 0..s.rivals.len().min(8) {
+                let need = s.rivals[i].cash.0 + 3e6;
+                let town = maturities::Town::new(s, p);
+                out.push(paper::fund_cheque(s, &town, i, need)); out.push(s.rivals[i].cash.0);
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // notes.ts takeRivalNotes: the loans the firms bought, foreclosed on the steps when their files come due
+        "takeRivalNotes" => lots::with_parcels(|p| playernotes::take_rival_notes(s, p)),
+        // notes.ts takeDeed: a firm's deeds taken from it, by a deed in lieu and at the auction
+        "takeDeedAll" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let rv: Vec<usize> = (0..s.rivals.len()).filter(|&i| !s.rivals[i].bbls.is_empty()).take(6).collect();
+            for (k, &i) in rv.iter().enumerate() {
+                let r = &s.rivals[i];
+                // a deed a claim already took off this firm: TypeScript reads no record and does nothing
+                let Some(bbl) = r.bbls.first().cloned() else { continue };
+                let address = p.get(&bbl).map_or(bbl.clone(), |x| x.address.clone());
+                let n: crate::state::types::Note = serde_json::from_value(serde_json::json!({ "id": format!("T{k}"), "bbl": bbl, "address": address,
+                    "originator": "First Harbor Bank", "obligorId": if k == 5 { "gone".to_string() } else { r.id.clone() }, "obligor": r.name,
+                    "face": 4e6 + k as f64 * 1e6, "ratePct": 7, "maturityM": s.month.0 + 12.0, "perf": "nonperforming", "boughtM": s.month.0 - 6.0,
+                    "basis": 2.5e6 + k as f64 * 4e5, "collected": 0, "mods": 0 })).expect("a note");
+                playernotes::take_deed(s, &mut dv, p, &mut snap, &n, if k % 2 == 1 { playernotes::DeedHow::Foreclosure } else { playernotes::DeedHow::Deed });
+            }
+        }),
         // credit.ts coverCashShortfall: a negative balance drawn from the line, and what it drew
         "coverCashShortfall" => return lots::with_parcels(|p| {
             credit::loc_memo_clear();
@@ -2293,7 +2491,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let bbls: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
             let mut v: Vec<f64> = Vec::new();
             for b in &bbls {
-                if let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) { let h = s.holdings.get(b).unwrap().clone(); let c = balloon::debt_collateral(s, &mut dv, p, &mut snap, &h, &rec); v.extend([c.value, c.noi, c.hair, c.stab.unwrap_or(-1.0), c.cost_cap.unwrap_or(-1.0), if c.vacant_dirt { 1.0 } else { 0.0 }]); }
+                if let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) { let h = s.holdings.get(b).unwrap().clone(); let c = balloon::debt_collateral(s, &mut dv, p, &mut snap, &h, &rec); v.extend([c.value, c.noi, c.hair, c.stab.map_or(-1.0, |v| v.value), c.cost_cap.unwrap_or(-1.0), if c.vacant_dirt { 1.0 } else { 0.0 }]); }
                 let (qs, value, payoff) = refi::refi_quotes(s, &mut dv, p, &mut snap, b);
                 v.extend([value, payoff, qs.len() as f64]);
                 for q in &qs { v.extend([q.max_proceeds, q.rate_pct, q.sheet_pct, if q.available { 1.0 } else { 0.0 }]); }
@@ -2382,6 +2580,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&out)
         }),
+        // broker.ts tickEarlyLooks: private windows that closed with nothing to show for them
+        "tickEarlyLooks" => earlylooks::tick_early_looks(s),
         "tickHouseholdRegister" => { if s.households.is_some() { lots::with_parcels(|p| households::tick_household_register(s, p)) } }
         "tickStreetLoans" => lots::with_parcels(|p| streetloans::tick_street_loans(s, p)),
         "readHolders" => lots::with_parcels(|p| streetloans::read_holders(s, p)),
@@ -2416,11 +2616,17 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 for value in [2.5e6, 1.2e7, 6e7] { for y in [0.0, 0.045, 0.08] { for k in klasses {
                     i += 1;
                     let c = conds[i % 4];
-                    let stab = if i % 3 == 1 { Some(value * 1.3) } else { None };
+                    let stab = if i % 3 == 1 { Some(pq::StabView { noi_yr: value * y * 1.4, value: value * 1.3 }) } else { None };
                     let g = if i % 5 == 0 { None } else { Some(value * [0.2, 0.9, 3.0, 40.0][i % 4]) };
                     let appr = if i % 7 < 3 { Some(value * (1.0 + (i % 7) as f64 * 0.4)) } else { None };
                     let q = pq::quote(s, &p, value, value * y, k, stab, c, g, appr);
-                    v.extend([q.0, q.1]);
+                    // the whole Quote: flags (-1 absent), the legs (-2 not finite) and the desk's words (a hash; -1 absent)
+                    let b = |x: Option<bool>| x.map_or(-1.0, |t| if t { 1.0 } else { 0.0 });
+                    let n = |x: Option<f64>| x.map_or(-1.0, |t| if t.is_finite() { t } else { -2.0 });
+                    let hs = |x: &Option<String>| x.as_ref().map_or(-1.0, |t| t.encode_utf16().enumerate().fold(0.0, |a, (j, c)| a + c as f64 * ((j % 7) as f64 + 1.0)));
+                    v.extend([q.principal, q.rate_pct, b(Some(q.dscr_constrained)), b(q.model_constrained), b(Some(q.dy_constrained)), n(Some(q.debt_yield)),
+                        hs(&q.conc_why), b(q.hold_capped), b(q.stab_constrained), n(q.advance_ltv_today), hs(&q.advance_why), n(q.stated_ltv), hs(&q.sheet_why),
+                        b(q.guarantor_constrained), hs(&q.guarantor_why), n(q.by_ltv), n(q.by_dscr), n(q.by_cover), n(q.uw_dscr), n(q.by_debt_yield)]);
                 } } }
                 v.extend([pq::hold_max_of(s, &p).unwrap_or(-1.0), pq::rel_advance(s, &p), if pq::product_open(s, &p) { 1.0 } else { 0.0 }]);
                 for c in conds { for sp in [None, Some(0.1), Some(0.5), Some(0.9)] { v.push(if pq::condition_ok(&p, c, sp) { 1.0 } else { 0.0 }); } }

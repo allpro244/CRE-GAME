@@ -189,7 +189,7 @@ pub(super) fn jv_fund(s: &mut GameState, ri: usize, bbl: &str, cheque: f64) -> f
     lp
 }
 /// rivals.ts noteDeployed: a fund's deployed capital.
-pub(super) fn note_deployed(r: &mut Rival, amt: f64) {
+pub fn note_deployed(r: &mut Rival, amt: f64) {
     if r.uncalled.is_none() || !(amt > 0.0) { return; }
     r.fundDeployed = Some(JsNum(round(o(r.fundDeployed, 0.0) + amt)));
 }

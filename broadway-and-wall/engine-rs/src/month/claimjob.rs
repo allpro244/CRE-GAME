@@ -247,5 +247,7 @@ pub fn plan_of_json(v: &serde_json::Value) -> Plan {
             let u = |k: &str| match v.get("upkeep").and_then(|x| x.get(k)) { Some(serde_json::Value::Number(x)) => x.as_f64().unwrap(), Some(serde_json::Value::Null) => f64::NAN, _ => 0.0 };
             super::firmplans::Upkeep { lease_share: u("leaseShare"), load: u("load"), loc_g: u("locG") }
         },
+        // the rest (a product, the build's grades) claimJob does not read, and the replay's schemes carry none
+        ..Plan::default()
     }
 }

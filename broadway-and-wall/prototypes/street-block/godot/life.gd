@@ -48,7 +48,7 @@ func build(P: Dictionary) -> void:
 	var w = get_parent()
 	if w != null and "streets" in w and w.streets != null and "xf" in w.streets:
 		people.set_seats(w.streets.xf)
-		people.set_obstacles(w.streets.xf)
+		people.set_obstacles(w.streets)
 	tl.append("people %d" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
 	signs = preload("res://signs.gd").new()
 	add_child(signs)

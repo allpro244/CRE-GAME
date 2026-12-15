@@ -443,10 +443,22 @@ func set_doors(pts: Array) -> void:
 # street) and wait at the stops
 # the street furniture as circles people keep off (streets.gd's placements): a walker steps
 # round what stands in the way ahead; anyone left inside one is set at its edge
-func set_obstacles(xf: Dictionary) -> void:
+func set_obstacles(st) -> void:
 	obs = {}
 	avoid = OS.get_environment("LIFE_NOOBS") == ""   # (the check's control: nobody steps round anything)
 	var nn := 0
+	if st.has_method("footway_obstacles"):
+		# streets' own list: [centre, radius] for its furniture, the lamps and the shed posts
+		for o in st.footway_obstacles():
+			var c: Vector2 = o[0]
+			var key := Vector2i(floori(c.x / OBS_CELL), floori(c.y / OBS_CELL))
+			if not obs.has(key):
+				obs[key] = []
+			obs[key].append(Vector3(c.x, c.y, float(o[1])))
+			nn += 1
+		print("LIFE people keep off %d pieces of street furniture (streets' list)" % nn)
+		return
+	var xf: Dictionary = st.xf
 	for kind in xf:
 		var r: float = OBS_R.get(kind, 0.35 if String(kind).begins_with("tree_") else -1.0)
 		if r <= 0.0:

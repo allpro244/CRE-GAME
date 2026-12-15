@@ -38,12 +38,14 @@ vec3 vehicle(vec4 vc, vec3 paint, float braking, vec3 mp, vec3 mn, float seed,
 	} else if (k > 0.625) {
 		// glass: tinted and glossy; behind it the seats' and headrests' silhouettes
 		// glass: a mirror of the sky at a glancing angle (metal, very smooth), dark straight on
-		base = vec3(0.1, 0.12, 0.14);
-		rough = 0.01;
-		metal = 1.0;
+		// (a tinted pane: dark straight on, the sky and street in it at a glance; it read
+		// as plain blue paint when it was a pure mirror)
+		base = vec3(0.02, 0.024, 0.028);
+		rough = 0.06;
+		metal = 0.12;
 		float seat = step(0.95, mp.y) * step(mp.y, 1.25) * (step(abs(mp.z + 0.3), 0.18) + step(abs(mp.z - 0.6), 0.18)) * step(abs(mp.x), 0.6);
 		base = mix(base, vec3(0.04, 0.035, 0.03), clamp(seat, 0.0, 1.0) * 0.8);
-		metal = mix(metal, 0.7, clamp(seat, 0.0, 1.0));
+		metal = mix(metal, 0.2, clamp(seat, 0.0, 1.0));
 	} else if (k > 0.375) {
 		// lamps: a clear lens over a chrome reflector
 		rough = 0.08; metal = 0.6;
@@ -60,4 +62,15 @@ vec3 vehicle(vec4 vc, vec3 paint, float braking, vec3 mp, vec3 mn, float seed,
 		base *= 1.0 - 0.3 * grime;
 	}
 	return base;
+}
+
+
+// snow lying on a vehicle's upper faces (model normal up): above 0.3 of city_snow a parked car
+// carries a blanket on its roof, bonnet and boot, a moving one only a thin film, patchy
+float snow_on(vec3 mp, vec3 mn, float snow, bool parked) {
+	if (snow < 0.3 || mp.y < 0.55) return 0.0;
+	float up = smoothstep(0.5, 0.85, mn.y);
+	float amt = parked ? smoothstep(0.3, 0.6, snow) : 0.35 * smoothstep(0.3, 0.9, snow);
+	float pch = smoothstep(0.25, 0.6, vnoise3(mp * 4.0) + 0.3 * smoothstep(0.3, 1.0, snow));
+	return up * amt * pch;
 }

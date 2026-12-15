@@ -1,7 +1,7 @@
 //! THE CITY'S SMALL READS: City Hall's budget and debt, the central bank's chair, a block's and a district's keys,
 //! the market's months of supply, a deed's concession package and supportable occupancy, the city's land, answered
 //! as TypeScript answers them and nothing moved (citygov.ts revTotal, opSpend, cityDebt; market.ts chairStance;
-//! space.ts blockKey, legDemand, monthsOfSupply; absorption.ts currentPackage, supportableOcc; demand.ts isCivicLand; households.ts payInDollars, mainlandStats; demand.ts blockReport; economy.ts economyByIndustry).
+//! space.ts blockKey, legDemand, monthsOfSupply; absorption.ts currentPackage, supportableOcc; demand.ts isCivicLand; households.ts payInDollars, mainlandStats; demand.ts blockReport; economy.ts economyByIndustry, firmBooks).
 //! A budget's lines are asked by name ("lastFy", "mo", "fy" on econ.gov), a deed by its bbl, a parcel record by its
 //! bbl as the town resolves it; a pure reader over a small object (a leg, a block's key) takes the object.
 
@@ -46,6 +46,38 @@ fn economy_by_industry(s: &GameState) -> Value {
     }).collect())
 }
 
+/// economy.ts firmBooks: one of the economy's named firms, its statement — revenue by buyer, inputs by industry
+/// (local and imported), its costs, margin and payout, its cash, debt and equity. None for a firm not in the books.
+fn firm_books(s: &GameState, id: f64) -> Value {
+    use crate::month::tables as T;
+    const BUYER_TYPES: [&str; 5] = ["households", "firms", "government", "construction", "exports"];
+    let Some(e) = s.economy.as_ref() else { return Value::Null };
+    let Some(l) = e.last.val() else { return Value::Null };
+    let f = &e.f;
+    let Some(n) = (0..(e.L.slot.n.0 as usize)).find(|&k| f.id.get(k) == id) else { return Value::Null };
+    let n_ind = T::INDUSTRY_IDS.len();
+    let i = f.ind.get(n) as usize;
+    let b: Vec<f64> = l.buy.get(i).map_or_else(Vec::new, |v| v.iter().map(|x| x.0).collect());
+    let tot = { let t = b.iter().fold(0.0, |a, v| a + v); if t == 0.0 || t.is_nan() { 1.0 } else { t } };
+    let rev = f.rev.get(n);
+    let mut by = serde_json::Map::new();
+    for (j, k) in BUYER_TYPES.iter().enumerate() { by.insert((*k).into(), json!(rev * b.get(j).copied().unwrap_or(f64::NAN) / tot)); }
+    let mut inputs = serde_json::Map::new();
+    for (j, k) in T::INDUSTRY_IDS.iter().enumerate() {
+        let a = T::IO_A_FLAT[i * n_ind + j];
+        let rpc = e.rpc.get(j).map_or(f64::NAN, |x| x.0);
+        inputs.insert((*k).into(), json!({ "local": rev * a * rpc, "imported": rev * a * (1.0 - rpc) }));
+    }
+    let acc = crate::month::economy::Acc::Slot(n);
+    json!({
+        "id": id, "industry": T::INDUSTRY_IDS[i], "label": T::INDUSTRY_LABELS[i], "heads": f.hc.get(n),
+        "revenue": rev, "revenueBy": Value::Object(by), "inputsBy": Value::Object(inputs),
+        "wages": f.wages.get(n), "inputs": f.inputs.get(n), "rent": f.rent.get(n), "prodTax": f.prodTax.get(n), "interest": f.interest.get(n), "incomeTax": f.incomeTax.get(n),
+        "ebitda": f.ebitda.get(n), "margin": if rev > 0.0 { f.ebitda.get(n) / rev } else { 0.0 }, "payout": f.payout.get(n),
+        "cash": crate::month::economy::cash_of(&e.L, acc), "debt": crate::month::economy::debt_of(&e.L, acc), "equity": f.eq.get(n),
+    })
+}
+
 fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
     Some(match name {
         // revTotal(L) / opSpend(L): L as econ.gov's lines by name
@@ -82,6 +114,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             match rec { Some(r) => json!(crate::month::leasedesk::supportable_occ(&s.econ, &r, use_.as_deref())), None => Value::Null }
         }
         "economyByIndustry" => economy_by_industry(s),
+        "firmBooks" => firm_books(s, arg_num(a, 0)),
         "isCivicLand" => json!(crate::month::listings::is_civic_land(s, arg_str(a, 0))),
         // blockReport(s, parcels, block)
         "blockReport" => lots::with_parcels(|p| crate::month::demand::block_report(s, p, arg_str(a, 0))).unwrap_or(Value::Null),

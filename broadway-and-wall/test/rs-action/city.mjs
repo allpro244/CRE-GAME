@@ -37,5 +37,7 @@ export default {
   blockReport: { read: true, refused: (r) => r === null, ts: (s, [b]) => E.blockReport(s, parcels, b), prep: cityState,
     cases: (s) => [...new Set([...held(s), ...OTHER, ...bbls.filter((_, i) => i % 97 === 3).slice(0, 8)].map((b) => parcels[b]?.block).filter(Boolean)), "no-such-block"].map((k) => [k]) },
   economyByIndustry: { read: true, refused: (r) => r === null, ts: (s) => E.economyByIndustry(s), cases: () => [[]] },
+  firmBooks: { read: true, refused: (r) => r === null, ts: (s, [id]) => E.firmBooks(s, id),
+    cases: (s) => { const ids = s.economy?.f?.id ? [...s.economy.f.id].filter((x) => x >= 0).slice(0, 6) : []; return [...ids, -12345].map((id) => [id]); } },
   isCivicLand: { read: true, refused: (r) => !r, ts: (s, [b]) => E.isCivicLand(s, b), prep: cityState, cases: (s) => civic(s).map((b) => [b]) },
 };

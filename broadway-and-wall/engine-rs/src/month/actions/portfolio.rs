@@ -168,6 +168,161 @@ fn counter_portfolio(s: &mut GameState, price: f64) -> Answer {
     Answer::msg("Bidder walked.")
 }
 
+/// portfolio.ts acceptPortfolioBid(s, parcels): the best live indication closes. Every deed settles on its own leg of
+/// the one price (portfolioSettlement): its payoffs, its fees, its deposits, its exit and its comp; the pool repaid
+/// where it falls through its floor; the sponsor's gain into a 1031 (the fund's taxed at the close); and the deeds
+/// land in the buyer's book on its equity and acquisition mortgages written deed by deed (rivalDebt.financePackage).
+fn accept_portfolio_bid(s: &mut GameState, p: &P) -> Answer {
+    let Some(ps) = s.portfolioSale.clone() else { return Answer::err("No live indication.") };
+    let Some(bid) = ps.bids.first().cloned() else { return Answer::err("No live indication.") };
+    if s.month.0 > bid.expiresM.0 { return Answer::err("That indication lapsed."); }
+    let firm0 = match &bid.firmId {
+        Some(id) => s.rivals.iter().position(|r| &r.id == id),
+        None => s.rivals.iter().position(|r| r.failedM.is_none() && r.name == bid.name),
+    };
+    let Some(wi) = firm0.filter(|&i| s.rivals[i].failedM.is_none()) else {
+        return Answer::err(format!("{} is not on the street any more — there is nobody to close with.", bid.name));
+    };
+    let live0: Vec<String> = ps.bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
+    if !super::super::room::package_room(s, &s.rivals[wi], live0.len() as f64) {
+        return Answer::err(format!("{}'s acquisitions team has taken on other deals since it bid and cannot work the book now.", bid.name));
+    }
+    if !super::super::portfolio::package_can_close(s, p, wi, &live0, bid.price.0, false) {
+        return Answer::err(format!("{} cannot fund {} for the book any more.", bid.name, money(bid.price.0)));
+    }
+    let keep = s.clone();
+    let price = bid.price.0;
+    let live: Vec<String> = ps.bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
+    let book = portfolio_settlement(s, p, &live, price);
+    // what the winner underwrites, read before the deeds leave your book
+    let (fin_debt, fin_equity) = {
+        let sn = std::cell::RefCell::new(TownSnap::new(s, p));
+        let st: &GameState = s;
+        let rs = |b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b);
+        super::super::portfolio::package_finance(st, &rs, &st.rivals[wi], &live, price, false)
+    };
+    let marks: Vec<(String, f64, f64, Option<&'static str>, Option<&'static str>)> = {
+        let mut snap = TownSnap::new(s, p);
+        let mut dv = DeskViews::new(p);
+        let mut out = Vec::new();
+        for b in &live {
+            let rec = lots::resolve_rec(p, s, &mut snap, b);
+            let h = s.holdings.get(b).cloned();
+            let v = match &h { Some(h) => max(1.0, owned_holding_value(s, &mut dv, p, &mut snap, h)), None => 1.0 };
+            let noi = rec.as_ref().map_or(0.0, |r| max(0.0, super::super::room::in_place_noi(s, r, b, v)));
+            out.push((b.clone(), v, noi, rec.as_ref().map(|r| r.class.as_str()), h.as_ref().map(|h| h.condition.as_str())));
+        }
+        out
+    };
+    if book.total_mark <= 0.0 { *s = keep; return Answer::err("There is nothing left in that portfolio."); }
+    if mixes_vehicles(s, &live) {
+        *s = keep;
+        return Answer::err("Portfolio now mixes fund and firm buildings (LP conflict). Withdraw and sell each separately.");
+    }
+    let into_fund = !live.is_empty() && on_fund_book(s, &live[0]);
+    let exchange = !into_fund;
+    let (mut cash_to_you, mut tax_total, mut gain_total, mut to_fund) = (0.0, 0.0, 0.0, 0.0);
+    if into_fund && s.fund.as_ref().and_then(|f| f.val()).is_some() {
+        let net = book.legs.iter().fold(0.0, |a, l| a + l.p.to_seller);
+        if net >= 0.0 { super::super::fund::move_fund_cash(s.fund.as_mut().unwrap().val_mut().unwrap(), net, "sale"); }
+        else { super::super::signing::vehicle_pay(s, -net, "sale"); }
+    }
+    let seller = super::super::privatecredit::firm_short(s);
+    for leg in &book.legs {
+        let bbl = leg.bbl.as_str();
+        let h = s.holdings.get(bbl).cloned().unwrap();
+        let rec = { let mut snap = TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl).unwrap() };
+        if into_fund { to_fund += leg.p.to_seller; } else { cash_to_you += leg.p.to_seller; }
+        if let Some(f) = s.facility.as_mut().filter(|f| f.bbls.iter().any(|b| b == bbl)) {
+            f.balance = JsNum(max(0.0, f.balance.0 - leg.p.release));
+            f.bbls.retain(|b| b != bbl);
+            if f.balance.0 <= 0.0 { s.facility = None; }
+        }
+        gain_total += leg.p.gain;
+        tax_total += leg.p.tax;
+        super::super::fund::log_books_deed(s, "sold", leg.p.to_seller + leg.p.kick + leg.p.break_fee, bbl, into_fund);
+        if leg.p.kick + leg.p.break_fee > 0.0 { super::super::fund::log_books_deed(s, "debtSvc", leg.p.kick + leg.p.break_fee, bbl, into_fund); }
+        {
+            let mut ex = Exit { bbl: bbl.into(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: JsNum(leg.price), basis: h.costBasis,
+                gain: JsNum(leg.p.gain), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None };
+            let mut snap = TownSnap::new(s, p);
+            let mut dv = DeskViews::new(p);
+            super::super::deedexit::settle_deed_payables_at_exit(s, &mut dv, p, &mut snap, bbl);
+            super::super::deedexit::close_deed_ledger(s, &mut ex);
+            s.exits.push(ex);
+        }
+        // the tape reads the deed as yours still (rawMarketAppraisal: ownedValueParts), as playernotes.rs does
+        let own_mv = if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
+            let mut dv = DeskViews::new(p);
+            Some(super::super::credit::owned_value(s, &mut dv, &rec, &h))
+        } else { None };
+        super::super::comps::record_comp_own(s, &rec, leg.price, &bid.name, &seller, false, Some(h.condition.as_str()), false, None, own_mv);
+        if s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { super::super::groundlease::transfer_off_book(s, bbl); }
+        { let d = s.holdings.get(bbl).map_or(0.0, super::super::deedexit::deposits_on); super::super::signing::move_deposit(s, bbl, -d); }
+        let kids: Vec<String> = s.merged.as_ref().map_or(Vec::new(), |m| m.0.iter().filter(|(_, par)| par.as_str() == bbl).map(|(c, _)| c.clone()).collect());
+        for child in kids {
+            let Some(hc) = s.holdings.get(&child).cloned() else { continue };
+            super::super::signing::move_deposit(s, &child, -super::super::deedexit::deposits_on(&hc));
+            s.holdings.remove(&child);
+            if let Some(w) = s.workouts.as_mut() { w.remove(&child); }
+        }
+        let m = s.month;
+        s.lastTradeM.get_or_insert_with(JsMap::new).set(bbl, m);
+        super::super::deedexit::leave_deed_cond(s, bbl);
+        s.holdings.remove(bbl);
+        if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }
+        s.lois.retain(|l| l.bbl != bbl);
+    }
+    if book.facility_due > 0.0 && s.facility.is_some() {
+        cash_to_you -= book.facility_due;
+        super::super::fund::log_books(s, "sold", -book.facility_due);
+        let lender = s.facility.as_ref().unwrap().lender.clone();
+        news(s, NewsItemKind::Warn, format!("{} of portfolio proceeds repaid the {} facility in full: the pool fell below {FACILITY_MIN_ASSETS} assets at closing.", money(book.facility_due), lender));
+        s.facility = None;
+    }
+    while s.exits.len() > 200 { s.exits.remove(0); }
+    s.cash = JsNum(s.cash.0 + cash_to_you);
+    if exchange && tax_total > 0.0 {
+        super::super::sale::open_exchange(s, tax_total, gain_total, price, &format!("the {}-building portfolio", live.len()), &live);
+    } else if tax_total > 0.0 {
+        s.cash = JsNum(s.cash.0 - tax_total);
+        s.taxesPaid = JsNum(s.taxesPaid.0 + tax_total);
+        super::super::fund::log_books(s, "taxes", tax_total);
+    }
+    {
+        let closing = round(price * super::super::tables::BUY_CLOSING);
+        s.rivals[wi].cash = JsNum(s.rivals[wi].cash.0 - (fin_equity + closing));
+        super::super::cityjobs::note_deployed(&mut s.rivals[wi], fin_equity + closing);
+        let items: Vec<(&str, f64, f64, Option<&str>, Option<&str>)> = marks.iter().map(|x| (x.0.as_str(), x.1, x.2, x.3, x.4)).collect();
+        super::super::package::finance_package(s, wi, fin_debt, &items);
+        let w = &mut s.rivals[wi];
+        w.basis = Some(JsNum(round(w.basis.map_or(0.0, |v| v.0) + fin_equity + closing)));
+        w.aum = Some(JsNum(round(w.aum.map_or(0.0, |v| v.0) + price)));
+        let month = s.month.0;
+        for b in &live {
+            let w = &mut s.rivals[wi];
+            if !w.bbls.contains(b) { w.bbls.push(b.clone()); }
+            w.heldSince.get_or_insert_with(JsMap::new).set(b, JsNum(month));
+            super::super::transfer::note_deal(w, b, month);
+        }
+        super::super::portfolios::note_package(s, wi, &live, month);
+        let id = s.rivals[wi].id.clone();
+        super::super::firmops::log_firm(s, &id, FirmMove::Buy, format!("Bought {} buildings from {} as one portfolio", live.len(), seller), live.first().map(String::as_str), Some(price));
+    }
+    s.portfolioSale = None;
+    let text = format!("Closed the portfolio: {} buildings to {} at {}, {}{}", live.len(), bid.name, money(price),
+        if into_fund {
+            format!("{} to the fund after payoffs. {}", money(to_fund), if cash_to_you < 0.0 { format!("{} of your own went to the facility. ", money(-cash_to_you)) } else { String::new() })
+        } else { format!("{} to you after payoffs. ", money(cash_to_you)) },
+        if exchange && tax_total > 0.0 {
+            format!("1031 open: redeploy {} by {} to defer all of it; any shortfall is taxed (up to {}).", money(price),
+                super::super::econ::month_label(s.month.0 + super::super::tables::EXCHANGE_WINDOW_M), money(tax_total))
+        } else if tax_total > 0.0 { format!("{} of tax withheld.", money(tax_total)) } else { "No gain, no tax.".to_string() });
+    news(s, NewsItemKind::Deal, text);
+    super::super::sale::sweep_loc_idle_cash(s, true);
+    Answer::msg("Portfolio closed.")
+}
+
 pub fn run(name: &str, a: &[Value], s: &mut GameState) -> Option<Option<Answer>> {
     Some(match name {
         "listPortfolio" => {
@@ -179,6 +334,7 @@ pub fn run(name: &str, a: &[Value], s: &mut GameState) -> Option<Option<Answer>>
         "delistPortfolio" => { s.portfolioSale = None; None }
         "repricePortfolio" => Some(reprice_portfolio(s, arg_num(a, 0).unwrap_or(f64::NAN))),
         "counterPortfolio" => Some(counter_portfolio(s, arg_num(a, 0).unwrap_or(f64::NAN))),
+        "acceptPortfolioBid" => Some(lots::with_parcels(|p| accept_portfolio_bid(s, p))),
         _ => return None,
     })
 }

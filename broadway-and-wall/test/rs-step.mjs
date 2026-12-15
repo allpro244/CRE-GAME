@@ -2310,7 +2310,7 @@ const ACTIONS = {
   setStance: {}, setOps: {}, setFlatsPricing: {}, setFlatsTerms: {}, setMinLeaseSf: {}, setMinLeaseSfAll: {}, setLeasingHold: {},
   delist: {}, declineSaleOffer: {}, pullGroundOffer: {},
   setSaleInstructions: {}, repriceListing: { parcels: true }, setBroker: { parcels: true }, setBrokerAll: { parcels: true },
-  listPortfolio: { parcels: true }, delistPortfolio: {}, repricePortfolio: {}, counterPortfolio: {},
+  listPortfolio: { parcels: true }, delistPortfolio: {}, repricePortfolio: {}, counterPortfolio: {}, acceptPortfolioBid: { parcels: true },
 };
 // as actions.ts adoptState: the month's noted reserves stay on the state object, which a clone does not carry
 // (GameState.monthReserve)
@@ -7401,6 +7401,7 @@ Object.assign(ARGS, {
     return [bbls, pickOf([0, -1, 5e6, 2e7, 6e7, 1.5e8, NaN])];
   },
   "act:delistPortfolio": () => [],
+  "act:acceptPortfolioBid": () => [],
   "act:repricePortfolio": (x) => [pickOf([0, -5, (x.portfolioSale?.ask ?? 1e7) * 0.9, (x.portfolioSale?.ask ?? 1e7) * 1.01, (x.portfolioSale?.ask ?? 1e7) * 1.3])],
   "act:counterPortfolio": (x) => { const b = x.portfolioSale?.bids?.[0]?.price ?? 1e7; return [pickOf([b, b * 1.004, b * 1.05, b * 1.15, b * 1.4, NaN])]; },
 });
@@ -7458,7 +7459,8 @@ const bookOfPrep = (x, open = 0.6) => {
   if (x.fund && !x.fund.settled && arand() < 0.5) { const all = arand() < 0.3; for (const b of own) if (all || arand() < 0.5) h_fund(x.holdings[b]); }
   if (own.length >= 2 && arand() < 0.5) x.facility = { bbls: own.slice(0, 2 + Math.floor(arand() * 3)), balance: arand() < 0.2 ? 0 : 3e6 + arand() * 2e7, drawn: 1e7, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: m - 10, maturityM: m + 40, ioUntilM: m, amortYears: 30, monthlyPmt: 6e4, minDSCR: 1.2, maxLTV: 0.7, recourse: true };
   if (own.length >= 2 && arand() < open) {
-    const bbls = own.slice(0, 2 + Math.floor(arand() * 3)), riv = x.rivals ?? [];
+    // (not the deed the table does not know: a close resolves every deed it conveys, in TypeScript with `!`)
+    const bbls = own.filter((b) => parcels[b]).slice(0, 2 + Math.floor(arand() * 3)), riv = x.rivals ?? [];
     const bid = () => { const r = pickOf(riv.length ? riv : [{ id: "r0", name: "Nobody & Co" }]); return { name: r.name, price: 1e7 + Math.round(3e7 * arand()), expiresM: m + (arand() < 0.8 ? 1 : -1), ...(arand() < 0.8 ? { firmId: r.id } : {}), ...(arand() < 0.6 ? { limit: 1.04 + 0.12 * arand() } : {}), ...(arand() < 0.25 ? { countered: true } : {}) }; };
     x.portfolioSale = { bbls, ask: 2e7, listedM: m - 3, sumOfParts: 2.2e7, bids: arand() < 0.75 ? [bid(), ...(arand() < 0.5 ? [bid()] : [])] : [], ...(arand() < 0.3 ? { unsolicited: true } : {}) };
   }
@@ -7467,6 +7469,32 @@ const h_fund = (h) => { if (h) h.fundOwned = true; };
 for (const k of ["act:delistPortfolio", "act:repricePortfolio", "act:counterPortfolio"]) PREP[k] = bookOfPrep;
 // listing one: mostly with no process in the way
 PREP["act:listPortfolio"] = (x) => { bookOfPrep(x, 0.15); for (const r of (x.rivals ?? []).slice(0, 12)) if (arand() < 0.5) r.cash += 8e7; };
+// closing one: a process in the market nearly always, its best bid from a firm with the money (or not, or gone)
+PREP["act:acceptPortfolioBid"] = (x) => {
+  bookOfPrep(x, 0.9);
+  const ps = x.portfolioSale, riv = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+  if (!ps?.bids?.length || !riv.length) return;
+  // most often a firm that can close it (portfoliosale.ts packageCanClose, asked of the TypeScript), else any
+  const price = 5e6 + Math.round(4e7 * arand()), live = ps.bbls.filter((b) => x.holdings[b]);
+  for (const f of riv) if (arand() < 0.5) f.cash += 1.5e8;
+  const able = arand() < 0.8 ? riv.filter((f) => E.packageCanClose(x, parcels, f, live, price)) : [];
+  const r = able.length ? pickOf(able) : pickOf(riv);
+  ps.bids[0] = { ...ps.bids[0], name: r.name, firmId: arand() < 0.85 ? r.id : undefined, expiresM: x.month + (arand() < 0.9 ? 1 : -1), price };
+  if (ps.bids[0].firmId === undefined) delete ps.bids[0].firmId;
+  if (arand() < 0.1) r.failedM = x.month - 1;
+  // the fund's whole book, bought cheap (its gain the sponsor's co-invest share pays tax on at the close)
+  if (arand() < 0.3) {
+    x.fund ??= { raisedM: x.month - 20, size: 5e7, uncalled: 1e7, cash: 1e6, called: 2e7, distributed: 0, promotePaid: 0, prefAccrued: 0, investEndM: x.month + 30, lifeEndM: x.month + 90, pref: 8, promote: 20, gpCommit: 0.05 };
+    delete x.fund.settled;
+    x.fund.gpCommit = 1e6;   // dollars: the sponsor's co-invest share is gpCommit / called
+    for (const b of Object.keys(x.holdings)) { x.holdings[b].fundOwned = live.includes(b); delete x.holdings[b].jv; if (live.includes(b)) x.holdings[b].costBasis = 5e5; }
+  }
+  // an assembled site in the book: a lot folded into one of its deeds, held beside it
+  if (arand() < 0.4 && live.length) {
+    const child = Object.keys(parcels).find((b) => !x.holdings[b] && parcels[b].class === "land" && !(x.rivals ?? []).some((f) => f.bbls.includes(b)));
+    if (child) { x.holdings[child] = { ...x.holdings[live[0]], bbl: child, tenants: [], sale: undefined }; (x.merged ??= {})[child] = live[0]; }
+  }
+};
 // holdingsMonth: a jittered locIdxMeanBy makes every building's opex NaN, and a NaN on the month's books is a separate gap
 // (fund.rs `add` puts a NaN line back to 0 on the next amount, where TypeScript keeps NaN; RUST_PORT_PLAN.md)
 const REAL = { holdingsMonth: ["locIdxMeanBy"], tickHouseholdRegister: ["wageIdx", "natWageIdx", "cpi", "natCpi", "priceLevel", "fiscalRel", "bsMigPull", "population"] };
@@ -7605,6 +7633,8 @@ for (const seed of SEEDS) {
       if (step.startsWith("act:")) { const k = after !== text1 && !ret?.err ? "done" : "refused"; (actSeen[step] ??= { done: 0, refused: 0 })[k]++; if (process.env.ACTERR) { globalThis.__E ??= {}; const e = (ret?.err ?? "(none)").slice(0, 70); globalThis.__E[e] = (globalThis.__E[e] ?? 0) + 1; } }
       // RS_COVER=1: which kinds of news the step wrote, to see the branches a replay reached
       if (process.env.RS_COVER) { const n0 = JSON.parse(text1).news?.[0]; for (const n of ts.news ?? []) { if (n0 && n.q === n0.q && n.text === n0.text) break; const k = `${step}: ${String(n.text).split(/ [·,]/)[0].slice(0, 40)}`; cover[k] = (cover[k] ?? 0) + 1; } }
+      // ACTDUMP=<dir>: the state and arguments handed to Rust, for a native replay (engine-rs step-bench) of one that panics
+      if (process.env.ACTDUMP) { const fs = await import("node:fs"); fs.writeFileSync(process.env.ACTDUMP + "/state.json", text1); fs.writeFileSync(process.env.ACTDUMP + "/args.json", JSON.stringify(args ?? null)); }
       const [got, gotRet] = rs.state_step(args === undefined ? step : `${step}\u0002${JSON.stringify(args)}`, text1).split("\u0001");
       // tickSplits writes the Rust table: the next replay starts from the city's
       if (step === "tickSplits") rs.parcels_load(PARCELS_TEXT);

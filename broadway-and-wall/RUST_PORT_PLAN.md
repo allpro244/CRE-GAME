@@ -3230,6 +3230,11 @@ not cover this one.
   identical (2 seeds × 6 months × `--fuzz 5`), every `if` counted both ways, every refusal text reached
   (`ACTERR=1` prints them). TRAP: portfolioSettlement walks the facility on a COPY (TypeScript's shallow view);
   Rust puts the copy on the state for each leg's `saleProceedsToSeller` and the state's own back after.
+- ...and closed (corporate, 2026-12-15): portfolio.ts `acceptPortfolioBid` in the same file. 420 replays of the five
+  identical; the close 15 times (the fund's book with its tax, the pool repaid through its floor, an assembled
+  site's lots, the 1031). TRAP: TypeScript records each deed's comp while the deed is still yours, so the tape's
+  raw appraisal is the owned one (value.ts ownedValueParts): Rust passes `credit::owned_value` as `record_comp_own`'s
+  `own_mv`, as playernotes.rs does (tape.rs panics on the unported path otherwise).
 
 ### Phase 5 — what Rust unlocks (after the port)
 

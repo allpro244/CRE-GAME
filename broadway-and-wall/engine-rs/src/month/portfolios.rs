@@ -95,7 +95,7 @@ pub fn settle_reo_sale(s: &mut GameState, bbl: &str, receiver_for: Option<&str>,
 }
 
 /// rivals.ts notePackage: the package's deeds stay in the team's hands until it has worked them all.
-fn note_package(s: &mut GameState, w: usize, bbls: &[String], month: f64) {
+pub(crate) fn note_package(s: &mut GameState, w: usize, bbls: &[String], month: f64) {
     if s.rivals[w].builderProf.is_some() || bbls.is_empty() { return; }
     let (_, slots) = room::staff_of(s, &s.rivals[w]);
     let to = month + T::DEAL_WORK_M * (bbls.len() as f64 / slots).ceil();

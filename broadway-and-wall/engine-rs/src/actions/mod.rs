@@ -38,6 +38,7 @@ pub mod recap;
 pub mod sell;
 pub mod settings;
 pub mod standing;
+pub mod stories;
 pub mod street;
 pub mod views;
 
@@ -128,6 +129,7 @@ const RUNS: &[Run] = &[
     recap::run,
     sell::run,
     settings::run,
+    stories::run,
     street::run,
 ];
 

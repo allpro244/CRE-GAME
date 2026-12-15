@@ -51,6 +51,7 @@ const MODULES = [
   "sell",
   "settings",
   "standing",
+  "stories",
   "street",
   "views",
 ];

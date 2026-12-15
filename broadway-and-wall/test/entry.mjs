@@ -131,6 +131,8 @@ export const MODULES = [
   "storyline",
   // jobTrouble — what is wrong with a construction job, in words (display only; the Rust port's queries).
   "jobTrouble",
+  // cycleDigest: the month's digest and its deliveries (the cycle screen), for the Rust port's replay.
+  "cycleDigest",
   // books carries the balance-sheet stamp and month→year view helpers the
   // Books page uses for monthly income and last year's close.
   "books",

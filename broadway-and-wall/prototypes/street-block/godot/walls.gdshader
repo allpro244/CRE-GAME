@@ -69,6 +69,9 @@ const int W_POINT = 4; const int W_CHICAGO = 5; const int W_TRIPLE = 6;
 const int L_NONE = 0; const int L_FLAT = 1; const int L_PED = 2; const int L_KEY = 3; const int L_HOOD = 4;
 // ground floors
 const int G_NONE = 0; const int G_SHOP = 1; const int G_LOBBY = 2; const int G_DOOR = 3; const int G_LOADING = 4;
+// The front door of a masonry or frame walk-up sits on a stoop; world.gd's _wall_kit uses the same rule.
+#define STOOP_KIND(k) (k == K_BRICK || k == K_STONE || k == K_ROMAN || k == K_CLAP || k == K_STUCCO || k == K_TUDOR)
+const float STOOP_H = 0.68;
 
 varying vec3 w_n;
 varying flat vec4 v_c0;
@@ -150,11 +153,33 @@ Surf glass_pane(vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, b
 		return s;
 	}
 	vec3 inside = room(vec2(g.x, g.y), d, bw, fh, office ? 8.0 : 4.5, r, lit, office);
+	// a room with nobody home and the lights off reads nearly black by day; a lamp left on glows faintly
+	float dark = step(0.62, fract(r * 17.9));
+	if (!lit) inside *= mix(1.0, 0.35, dark);
+	float near = 0.0;   // 1 where a blind or curtain hangs right behind the glass, in daylight
 	if (blinds) {
-		float bl = step(0.35, fract(r * 3.7)) * (0.15 + 0.75 * fract(r * 13.3));
-		vec3 blc = mix(vec3(0.78, 0.74, 0.64), vec3(0.62, 0.64, 0.66), step(0.5, fract(r * 23.0)));
-		if (g.y > hi.y - bl * gs.y) inside = blc * 0.6 * (lit ? 1.4 : 1.0);
-		if (fract(r * 31.0) > 0.72 && abs(g.x - (lo.x + hi.x) * 0.5) > gs.x * 0.28) inside = mix(vec3(0.5, 0.22, 0.18), vec3(0.6, 0.55, 0.42), step(0.5, fract(r * 41.0))) * (lit ? 0.9 : 0.5);
+		// a roller blind or venetian at its own height in every window, a few right down, many up
+		float bh = fract(r * 13.3);
+		float bl = step(0.25, fract(r * 3.7)) * (bh < 0.3 ? 0.08 + bh : (bh < 0.8 ? 0.3 + 0.5 * bh : 0.95));
+		vec3 blc = mix(vec3(0.80, 0.76, 0.66), vec3(0.64, 0.66, 0.68), step(0.5, fract(r * 23.0)));
+		if (g.y > hi.y - bl * gs.y) {
+			float slat = office ? 0.85 + 0.15 * step(0.3, fract(g.y / 0.05)) : 1.0;
+			inside = blc * 0.75 * slat * (lit ? 1.3 : 1.0);
+			if (abs(g.y - (hi.y - bl * gs.y)) < 0.025) inside *= 0.6;   // the blind's bottom rail
+			near = 1.0;
+		}
+		// curtains drawn to the sides, or a sheer net across the lower sash of an apartment
+		float cx = abs(g.x - (lo.x + hi.x) * 0.5) / (gs.x * 0.5);
+		float ck = fract(r * 31.0);
+		if (!office && ck > 0.55 && cx > 0.55 + 0.15 * fract(r * 7.7)) {
+			vec3 cc = mix(vec3(0.55, 0.24, 0.2), vec3(0.66, 0.6, 0.46), step(0.5, fract(r * 41.0)));
+			cc = mix(cc, vec3(0.32, 0.36, 0.42), step(0.8, fract(r * 61.0)));
+			inside = cc * (0.8 + 0.2 * sin(g.x * 40.0)) * (lit ? 0.9 : 0.6);   // folds
+			near = 1.0;
+		} else if (!office && ck < 0.22 && gl.y < gs.y * 0.55) {
+			inside = mix(inside, vec3(0.82, 0.8, 0.76), 0.65);   // a net curtain
+			near = 1.0;
+		}
 		// a window air conditioner in the lower sash of an old apartment
 		if (!office && fract(r * 53.0) < 0.16 * wear && gl.y < gs.y * 0.3 && abs(g.x - (lo.x + hi.x) * 0.5) < gs.x * 0.36) {
 			s.alb = vec3(0.62, 0.62, 0.6) * (gl.y < gs.y * 0.27 ? 1.0 : 0.6) * (0.85 + 0.15 * step(0.5, fract(g.x * 18.0)));
@@ -170,7 +195,9 @@ Surf glass_pane(vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, b
 	s.rough = 0.05 + 0.05 * wear;
 	s.metal = 0.0;
 	s.spec = 0.5;
-	s.emi = inside * (1.0 - fres * 0.8) * 0.1 * (1.0 - cov);
+	s.emi = inside * (1.0 - fres * 0.8) * mix(0.1, 0.28, near) * (1.0 - cov);
+	if (!lit && dark < 0.5 && fract(r * 71.0) > 0.86 && near < 0.5) s.emi += vec3(0.05, 0.035, 0.015) * smoothstep(0.6, 0.0, length(vec2(g.x - (lo.x + hi.x) * 0.5, (g.y - lo.y) - gs.y * 0.3)));   // a lamp left on
+	s.alb *= mix(1.0, 0.6, near);   // less of the street mirrored where the blind is right behind it
 	s.spec = 0.5 * (0.35 + 0.65 * rec);
 	s.alb = mix(s.alb, frame, cov);
 	s.rough = mix(s.rough, 0.5, cov);
@@ -381,17 +408,32 @@ Surf ground_floor(Ctx c, Surf S) {
 		return S;   // other bays: the floor above's windows carry on
 	}
 	if (c.gk == G_LOBBY || c.gk == G_DOOR) {
-		float dw = c.gk == G_LOBBY ? 2.6 : 0.75;
-		float dh = c.gk == G_LOBBY ? min(fh * 0.86, 3.4) : 2.45;
+		// a walk-up's front door stands at the top of a stoop (four 17 cm risers, kit part "stoop")
+		bool stoop = c.gk == G_DOOR && STOOP_KIND(c.kind);
+		float sh = stoop ? STOOP_H : 0.0;
+		float dw = c.gk == G_LOBBY ? 2.6 : 0.62;
+		float dh = c.gk == G_LOBBY ? min(fh * 0.86, 3.4) : min(2.75, fh - sh - 0.55);
 		float dx = c.m.x - c.door_at;
-		if (c.door_at >= 0.0 && abs(dx) < dw + 0.4 && py < dh + 0.7) {
+		float py0 = py;
+		py -= sh;
+		if (c.door_at >= 0.0 && abs(dx) < dw + 0.4 && py0 < dh + sh + 0.7) {
 			vec2 q = vec2(dx, py);
-			// the surround: a stone frame round a front door, a metal frame round a lobby
-			if (abs(dx) > dw || py > dh) {
+			// the surround: a moulded stone frame round a front door, a metal frame round a lobby
+			if (abs(dx) > dw || py > dh || py < 0.0) {
 				if (c.gk == G_DOOR) {
-					if (c.lint == L_PED && py > dh + 0.15 && py < dh + 0.15 + 0.5 * (1.0 - abs(dx) / (dw + 0.4))) return flat_surf(c.tr, 0.7);
-					if (py < dh + 0.25) return flat_surf(c.tr * (abs(dx) > dw + 0.3 ? 1.0 : 0.92), 0.7);
-					return S;
+					if (py < 0.0) return flat_surf(c.tr * 0.8, 0.85);   // the plinth behind the stoop
+					// a pediment on grand fronts; otherwise a flat hood on two little brackets
+					if (c.lint == L_PED && py > dh + 0.28 && py < dh + 0.28 + 0.5 * (1.0 - abs(dx) / (dw + 0.4))) return flat_surf(c.tr * (py > dh + 0.2 + 0.5 * (1.0 - abs(dx) / (dw + 0.4)) ? 1.12 : 1.0), 0.7);
+					if (py > dh + 0.18 && py < dh + 0.32) return flat_surf(c.tr * (py < dh + 0.21 ? 0.5 : (py > dh + 0.29 ? 1.15 : 1.0)), 0.7);   // the hood: lit top, dark underside
+					if (py > dh + 0.32) return S;
+					if (py > dh && abs(abs(dx) - dw - 0.2) < 0.08) return flat_surf(c.tr * 0.85, 0.7);   // the brackets
+					if (py > dh && py < dh + 0.18) return flat_surf(c.tr * 0.7, 0.8);   // the frieze, shaded by the hood
+					if (abs(dx) > dw + 0.32) return S;
+					// the architrave: three fasciae stepping back, the innermost in shade
+					float ad = max(abs(dx) - dw, py - dh);
+					float k = ad < 0.06 ? 0.55 : (ad < 0.16 ? 0.9 : (ad < 0.19 ? 0.7 : 1.05));
+					if (abs(abs(dx) - dw - 0.33) < 0.02 && py < dh) k *= 0.75;   // its shadow on the brick
+					return flat_surf(c.tr * k, 0.7);
 				}
 				Surf s = flat_surf(masonry ? c.tr * 0.85 : c.frame, 0.4);
 				if (py > dh + 0.15 && py < dh + 0.55 && abs(dx) < 1.2 && fract(dx * 2.5) < 0.6) {   // the street number
@@ -400,20 +442,31 @@ Surf ground_floor(Ctx c, Surf S) {
 				return s;
 			}
 			vec2 g = q + c.d.xy / c.d.z * 0.35;
-			if (abs(g.x) > dw || g.y > dh) return flat_surf(c.wall * 0.4, 0.8);
+			if (abs(g.x) > dw || g.y > dh) return flat_surf(c.wall * (g.y > dh ? 0.3 : 0.45), 0.8);   // the door's reveal, the head darkest
 			if (c.gk == G_DOOR) {
-				// a panelled door, the upper half glazed, a transom light above
-				bool tr_l = g.y > 2.0;
-				if (tr_l && abs(g.y - 2.0) > 0.05 && abs(g.x) < dw - 0.06) {
-					Surf s = flat_surf(c.FD.rgb * 0.5, 0.05); s.metal = 0.6;
-					s.emi = vec3(1.0, 0.8, 0.5) * 0.1 * step(0.3, c.seed);
+				// a panelled door (a pair on a wide stoop), the upper panels glazed, a transom light above
+				float tz = dh - 0.5;
+				if (g.y > tz) {
+					if (abs(g.y - tz) < 0.05 || abs(g.x) > dw - 0.05 || g.y > dh - 0.05) return flat_surf(c.frame * 1.2 + 0.05, 0.5);
+					if (abs(fract(g.x / (dw * 0.5)) - 0.5) > 0.46) return flat_surf(c.frame * 1.2 + 0.05, 0.5);   // the transom's bars
+					Surf s = flat_surf(c.FD.rgb * 0.3, 0.05); s.spec = 0.5;
+					s.emi = vec3(1.0, 0.8, 0.5) * 0.08 * step(0.3, c.seed);   // the hall light behind it
 					return s;
 				}
 				vec3 dc = c.accent;
-				bool glazed = g.y > 1.1 && g.y < 1.85 && abs(abs(g.x) - dw * 0.5) < dw * 0.35;
-				Surf s = flat_surf(dc * (abs(g.x) < 0.02 ? 0.5 : 1.0), 0.45);
-				if (glazed) s.alb = vec3(0.05);
-				if (abs(fract(g.y / 0.55) - 0.5) > 0.46 && g.y < 1.1) s.alb *= 0.7;
+				bool pair = stoop && c.seed > 0.5;
+				float lx = pair ? abs(abs(g.x) - dw * 0.5) : abs(g.x);
+				float lw = pair ? dw * 0.5 : dw;
+				Surf s = flat_surf(dc, 0.45);
+				if (pair && abs(g.x) < 0.015) s.alb *= 0.4;   // the meeting stiles
+				// stiles and rails, the panels sunk with a shaded top edge and a lit bottom one
+				float rl = mod(g.y, tz * 0.5);
+				bool panel = lx < lw - 0.14 && rl > 0.12 && rl < tz * 0.5 - 0.1;
+				if (panel) {
+					s.alb *= rl > tz * 0.5 - 0.13 ? 0.6 : (rl < 0.15 ? 1.15 : 0.88);
+					if (abs(lx) < lw - 0.16 && g.y > tz * 0.5 && rl > 0.15 && rl < tz * 0.5 - 0.13) { s.alb = c.FD.rgb * 0.2; s.rough = 0.05; s.spec = 0.5; }   // glass in the upper panels
+				}
+				if (abs(g.x - (pair ? 0.06 : dw - 0.1)) < 0.025 && abs(g.y - 1.0) < 0.04) { s.alb = vec3(0.6, 0.5, 0.25); s.metal = 0.9; s.rough = 0.3; }   // the knob
 				return s;
 			}
 			// the lobby: bright, a stone floor, a desk; doors in the glass
@@ -669,8 +722,9 @@ Surf storey(Ctx c, Surf S) {
 		float ow = c.hw;   // surrounds run round the whole group
 		// sills on everything masonry; lintels by family
 		if (c.kind != K_RIBBON && c.kind != K_GRID && c.kind != K_DAYLIGHT && c.kind != K_MIDC && c.kind != K_METAL) {
-			if (abs(qx) < ow + 0.1 && c.py < y0 && c.py > y0 - 0.1) { W.alb = c.tr * 1.05; W.nm = flatn; }
-			if (abs(qx) < ow + 0.06 && c.py < y0 - 0.1 && c.py > y0 - 0.12) W.alb *= 0.6;   // the sill's shadow line
+			// a stone sill ~12 cm proud: a lit top edge, its face, then the shadow it casts, deepest right under it
+			if (abs(qx) < ow + 0.1 && c.py < y0 && c.py > y0 - 0.1) { W.alb = c.tr * (c.py > y0 - 0.025 ? 1.18 : 0.95); W.nm = flatn; }
+			if (abs(qx) < ow + 0.13 && c.py < y0 - 0.1 && c.py > y0 - 0.24) W.alb *= mix(0.45, 1.0, smoothstep(y0 - 0.1, y0 - 0.24, c.py) * 1.0 + smoothstep(ow + 0.04, ow + 0.13, abs(qx)) * 0.6);
 		}
 		if (c.lint == L_FLAT && abs(qx) < ow + 0.1 && c.py > y1 && c.py < y1 + 0.24) {
 			// a stone lintel standing ~15 cm proud: its lit face, a dark underside line, its shadow on the brick each side

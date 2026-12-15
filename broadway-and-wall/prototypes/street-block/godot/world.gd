@@ -1240,6 +1240,7 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 
 # The kit on a building's walls, from the same data that drew them: fire escapes up the front of
 # pre-war walk-ups, a canopy over a lobby door, steps to a front door, chimneys on old party walls.
+const STOOP_KINDS := [FAC.K_BRICK, FAC.K_STONE, FAC.K_ROMAN, FAC.K_CLAP, FAC.K_STUCCO, FAC.K_TUDOR]
 const WALKUPS := ["brick", "buff", "brownstone", "castiron", "gothic", "romanesque", "georgian", "decobrick"]
 
 func _wall_kit(b: Dictionary) -> void:
@@ -1288,7 +1289,8 @@ func _wall_kit(b: Dictionary) -> void:
 		var at := p + t * dpos + n * 0.02
 		if (gk & 15) == G_LOBBY and top > 6.0 and _arcade_plan(b, fam).is_empty():
 			_add_prop("canopy", g3(at.x, at.y, min(fh * 0.86, 3.4) + 0.55), yaw)
-		elif (gk & 15) == G_DOOR and year < 1960 and cls != "industrial":
+		elif (gk & 15) == G_DOOR and int(FAC.row(fam)["k"]) in STOOP_KINDS:
+			# the same rule as walls.gdshader's STOOP_KIND: the shader raises the door 0.68 m to meet it
 			_add_prop("steps", g3(at.x, at.y, KERB_H - 0.05), yaw)
 	# fire escapes: walk-ups of four to eight floors, built before the 1940s
 	var base_f := fam.split("#")[0]

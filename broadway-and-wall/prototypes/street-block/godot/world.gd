@@ -474,7 +474,7 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 	for si_ in spans.size():
 		var sp: Vector2 = spans[si_]
 		if not long:
-			if fposmod((si_ + 1.0) * 0.618034 + seed, 1.0) < vac - 0.001:
+			if _unit_vacant(vac, seed, si_):
 				continue   # an empty unit (walls.gdshader draws it with the same rule)
 			var hk := _h("%.1f,%.1f,%d" % [p.x, p.y, si_])
 			if hk < 0.22:
@@ -631,7 +631,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		for i in N:
 			var g: int = (gk & 15) if i == door_wall else (gk >> 4)
 			if open[i] and g == G_SHOP and lens[i] > 3.5:
-				_awnings(mb, ring[i], ring[(i + 1) % N], 5.6, ac, fposmod(tint.g * 7.0, 1.0) < 0.3, si["fh"], float(shop_vac.get(bbl, 0.0)), tint.a)
+				_awnings(mb, ring[i], ring[(i + 1) % N], 5.6, ac, fposmod(tint.g * 7.0, 1.0) < 0.3, si["fh"], roundi(float(shop_vac.get(bbl, 0.0)) * 15.0) / 15.0, tint.a)
 	_roof(mb, ring, top, tint, fam, year)
 
 
@@ -667,6 +667,28 @@ var shop_vac: Dictionary = {}   # bbl -> share of its shop units standing empty 
 # The game's retail leases, building by building: [{bbl, vacant}] with vacant the share (0..1) of
 # the building's shop units that have no tenant. Empty units draw papered, whitewashed or shuttered
 # glass or a bare room, a painted-out fascia and no awning; only the lots that changed are rebuilt.
+# THE rule for which shop units stand empty, shared by walls.gdshader (the same arithmetic on the
+# vertex flag), _awnings, and signs.gd: units are numbered along each street wall, unit_count() of
+# them; unit si is empty when fract((si + 1) * 0.618034 + seed) < the building's vacant share.
+const SHOP_UNIT_M := 5.6
+
+static func unit_count(wall_len: float) -> int:
+	return maxi(1, floori(wall_len / SHOP_UNIT_M))
+
+
+static func _unit_vacant(vac: float, seed: float, si: int) -> bool:
+	return fposmod((si + 1.0) * 0.618034 + seed, 1.0) < vac - 0.001
+
+
+# Is shop unit si (0-based, counted from the wall's first corner in the footprint's CCW order)
+# of building bbl empty? wall_len is the wall's length; the unit width is wall_len / unit_count.
+func is_unit_vacant(bbl: String, wall_len: float, si: int) -> bool:
+	if si < 0 or si >= unit_count(wall_len):
+		return false
+	var vac := roundi(float(shop_vac.get(bbl, 0.0)) * 15.0) / 15.0   # what the shader sees (4 bits)
+	return _unit_vacant(vac, _tint(bbl).a, si)
+
+
 func set_shop_vacancy(items: Array) -> void:
 	var nv := {}
 	for it in items:

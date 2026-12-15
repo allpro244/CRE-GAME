@@ -32,7 +32,7 @@ pub fn period_end_m(s: &GameState, r: &Rival) -> Option<f64> {
     invest_end_m(s, r)
 }
 /// fund.ts deploymentPace: (behindM, nextReviewM)
-fn deployment_pace(raised: f64, end: f64, size: f64, deployed: f64, month: f64) -> (f64, f64) {
+pub(crate) fn deployment_pace(raised: f64, end: f64, size: f64, deployed: f64, month: f64) -> (f64, f64) {
     let elapsed = month - raised;
     let period = max(1.0, end - raised);
     (elapsed - period * deployed / max(1.0, size), raised + T::FUND_LP_REVIEW_M * ((max(0.0, elapsed) / T::FUND_LP_REVIEW_M).floor() + 1.0))

@@ -3508,6 +3508,15 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   kernels measured in `tools/lang-bench/`), now native to the language.
 - No garbage collector: the ~10% of a month it takes today goes.
 
+#### The stop rule as data (2026-12-15)
+
+`stopRule` was a closure over the month a run began. It is now data, `StopRuleData` (sim.ts `stopRuleData`: the cards
+seen, the docket's keys and the items already due at the start, the clock setting, the stopping alerts already
+raised), evaluated by `stopAt`; the closure is `stopAt` on that data, so every caller is unchanged. Rust evaluates the
+same data (engine-rs attention.rs: `attention_items`, `stop_rule`, `stop_at`; wasm `attention_json`). Proof:
+test/rs-stop.mjs (a played game's docket, the rule and each month's stop, by both; CI runs 30 months of one seed),
+and `advanceUntilAttention` on a played game, two seeds, 48 months: the same 77 stops before and after.
+
 ### Phase 6 — the desktop app runs the native engine
 
 The shell from track D switches from the TypeScript engine in a worker to

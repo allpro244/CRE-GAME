@@ -3452,26 +3452,52 @@ export function opportunitiesStop(s: GameState): boolean {
 }
 
 /**
- * `seen`: attention keys the player has already been shown on a card and put
- * off ("Not now" on a tenant's letter). The card was the interruption; the
- * clock does not stop a second time for the same letter at its deadline. The
- * item stays on the docket, in Next due and on the map. Critical items stop
- * regardless.
+ * THE STOP RULE AS DATA (RUST_PORT_PLAN phase 5): everything the rule keeps from the month the run began, so the
+ * rule can be saved, handed across, and evaluated by Rust (engine-rs attention.rs `stop_at`) as well as here.
  */
-export function stopRule(s: GameState, parcels: ParcelTable, seen?: ReadonlySet<string> | readonly string[]): (cur: GameState) => AttentionItem | undefined {
-  const seenSet = seen ? new Set(seen) : null;
+export interface StopRuleData {
+  /** The cards already seen and put off (absent: none given). */
+  seen?: string[];
+  /** The docket's keys when the run began. */
+  before: string[];
+  /** The dated items already due when the run began. */
+  dueAtStart: string[];
+  /** GameState.clockStops when the run began. */
+  mode?: GameState["clockStops"];
+  /** The alerts that stop the clock (a swan, the Fed, `Alert.stops`) already raised when the run began. */
+  swansBefore: number[];
+}
+/** A swan, the central bank, or a ground tenant's default or a failed bank holding your money (`Alert.stops`). */
+const alertStops = (a: { kind: string; stops?: boolean }) => a.kind === "swan" || a.kind === "fed" || !!a.stops;
+
+export function stopRuleData(s: GameState, parcels: ParcelTable, seen?: ReadonlySet<string> | readonly string[]): StopRuleData {
   const start = attentionItems(s, parcels);
-  const before = new Set(start.map((a) => a.key));
-  const dueAtStart = new Set(start.filter((a) => a.lastM !== undefined && s.month >= a.lastM).map((a) => a.key));
-  // WHAT STOPS THE CLOCK (GameState.clockStops). Absent (and the retired
-  // "money") is the standard rule: only items where not answering costs the
-  // firm something it already has — a balloon, a sweep, a lapsing tenant, a
-  // capital call, a workout. The opportunities (a listing, a first look, a
-  // broker's call, a bid, a book for sale, a loan for sale) wait on the
-  // docket; missing one costs nothing you own, and stopping for them buried
-  // the stops that did. "opportunities" lets those stop it too; "everything"
-  // adds the soft notices. A critical item stops it in every mode.
-  const mode = s.clockStops;
+  return {
+    ...(seen ? { seen: [...seen] } : {}),
+    before: start.map((a) => a.key),
+    dueAtStart: start.filter((a) => a.lastM !== undefined && s.month >= a.lastM).map((a) => a.key),
+    ...(s.clockStops !== undefined ? { mode: s.clockStops } : {}),
+    swansBefore: (s.alerts ?? []).filter(alertStops).map((a) => a.id),
+  };
+}
+
+/**
+ * What stops the run in the month `cur` reached, on the rule's data.
+ *
+ * WHAT STOPS THE CLOCK (GameState.clockStops). Absent (and the retired
+ * "money") is the standard rule: only items where not answering costs the
+ * firm something it already has — a balloon, a sweep, a lapsing tenant, a
+ * capital call, a workout. The opportunities (a listing, a first look, a
+ * broker's call, a bid, a book for sale, a loan for sale) wait on the
+ * docket; missing one costs nothing you own, and stopping for them buried
+ * the stops that did. "opportunities" lets those stop it too; "everything"
+ * adds the soft notices. A critical item stops it in every mode.
+ */
+export function stopAt(rule: StopRuleData, cur: GameState, parcels: ParcelTable): AttentionItem | undefined {
+  const seenSet = rule.seen ? new Set(rule.seen) : null;
+  const before = new Set(rule.before);
+  const dueAtStart = new Set(rule.dueAtStart);
+  const mode = rule.mode;
   const counts = (a: AttentionItem, st: GameState) => a.critical ? true
     : seenSet?.has(a.key) ? false
     : mode === "everything" ? true
@@ -3489,27 +3515,36 @@ export function stopRule(s: GameState, parcels: ParcelTable, seen?: ReadonlySet<
   // A ground tenant's default or the failure of a bank holding your debt or
   // deposits (`Alert.stops`) is the firm's own money: it stops the clock the
   // way a docket item does, in every mode but after the swan and the Fed.
-  const stops = (a: { kind: string; stops?: boolean }) => a.kind === "swan" || a.kind === "fed" || !!a.stops;
-  const swansBefore = new Set((s.alerts ?? []).filter(stops).map((a) => a.id));
-  return (cur) => {
-    const fresh = (cur.alerts ?? []).filter((a) => stops(a) && !swansBefore.has(a.id));
-    const swan = fresh.find((a) => a.kind === "swan" || a.kind === "fed") ?? fresh[0];
-    if (swan) return {
-      key: `${swan.kind}:${swan.id}`,
-      label: swan.kind !== "swan" ? swan.title : `${swan.tone === "good" ? "A white swan" : "A black swan"} — ${swan.title}`,
-      critical: swan.kind === "swan" && swan.tone !== "good",
-    };
-    // A LETTER STOPS THE CLOCK THE MONTH IT ARRIVES (owner, 2026-12-12: "every
-    // LOI is a pop up card and stops the game unless you're on autoleasing").
-    // A dated item otherwise stops only on its last month, so a letter used to
-    // wait out most of its fuse inside a Year click. attentionItems lists only
-    // the letters the owner answers (loiNeedsPrincipal): auto-lease ones do not
-    // stop it. A letter put off with "Decide later" stops it again on its last month.
-    const due = attentionItems(cur, parcels).filter((a) => counts(a, cur) && (a.lastM !== undefined
-      ? (cur.month >= a.lastM && !dueAtStart.has(a.key)) || (a.key.startsWith("loi:") && !before.has(a.key))
-      : !before.has(a.key)));
-    return due.find((a) => a.critical) ?? due[0];
+  const swansBefore = new Set(rule.swansBefore);
+  const fresh = (cur.alerts ?? []).filter((a) => alertStops(a) && !swansBefore.has(a.id));
+  const swan = fresh.find((a) => a.kind === "swan" || a.kind === "fed") ?? fresh[0];
+  if (swan) return {
+    key: `${swan.kind}:${swan.id}`,
+    label: swan.kind !== "swan" ? swan.title : `${swan.tone === "good" ? "A white swan" : "A black swan"} — ${swan.title}`,
+    critical: swan.kind === "swan" && swan.tone !== "good",
   };
+  // A LETTER STOPS THE CLOCK THE MONTH IT ARRIVES (owner, 2026-12-12: "every
+  // LOI is a pop up card and stops the game unless you're on autoleasing").
+  // A dated item otherwise stops only on its last month, so a letter used to
+  // wait out most of its fuse inside a Year click. attentionItems lists only
+  // the letters the owner answers (loiNeedsPrincipal): auto-lease ones do not
+  // stop it. A letter put off with "Decide later" stops it again on its last month.
+  const due = attentionItems(cur, parcels).filter((a) => counts(a, cur) && (a.lastM !== undefined
+    ? (cur.month >= a.lastM && !dueAtStart.has(a.key)) || (a.key.startsWith("loi:") && !before.has(a.key))
+    : !before.has(a.key)));
+  return due.find((a) => a.critical) ?? due[0];
+}
+
+/**
+ * `seen`: attention keys the player has already been shown on a card and put
+ * off ("Not now" on a tenant's letter). The card was the interruption; the
+ * clock does not stop a second time for the same letter at its deadline. The
+ * item stays on the docket, in Next due and on the map. Critical items stop
+ * regardless. (The rule is data, `stopRuleData`; this is it evaluated by `stopAt`.)
+ */
+export function stopRule(s: GameState, parcels: ParcelTable, seen?: ReadonlySet<string> | readonly string[]): (cur: GameState) => AttentionItem | undefined {
+  const rule = stopRuleData(s, parcels, seen);
+  return (cur) => stopAt(rule, cur, parcels);
 }
 
 // Run up to `cap` months, stopping when something needs the player.

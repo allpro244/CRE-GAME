@@ -14,10 +14,9 @@ fn lender_arg(args: &[Value], i: usize) -> Option<Lender> { args.get(i).filter(|
 const DEPOSIT_SPREAD_PCT: f64 = 1.5;
 const OPERATING_DISCOUNT_PCT: f64 = 0.5;
 fn kind_target(name: &str) -> f64 { T::get(T::LENDER_CAPITAL_RATIO, name).unwrap_or(0.1) }
-fn constitution(l: &Lender) -> Value {
+fn constitution(name: &str, k: &str) -> Value {
     let rows = T::LENDER_CONSTITUTION;
-    let k = l.kind.as_str();
-    let key = format!("{}|{k}", l.name);
+    let key = format!("{name}|{k}");
     let raw = rows.iter().find(|r| r[0] == key).or_else(|| rows.iter().find(|r| r[0] == format!("|{k}"))).map(|r| r[1]).unwrap_or("null");
     serde_json::from_str(raw).unwrap_or(Value::Null)
 }
@@ -56,7 +55,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "insuredLimit" => ans(n(crate::month::lenders::insured_limit(s))),
         "lenderBlurb" => ans(json!(T::LENDER_BLURB.iter().find(|x| x.0 == text(args, 0)).map_or("", |x| x.1))),
         "lenderByName" => { let nm = text(args, 0); ans(s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == nm).map_or(Value::Null, |l| serde_json::to_value(l).unwrap_or(Value::Null))) }
-        "lenderConstitution" => ans(lender_arg(args, 0).map_or(Value::Null, |l| constitution(&l))),
+        // read off the object's name and kind (all the TypeScript reads of it)
+        "lenderConstitution" => { let l = arg(args, 0); ans(constitution(l.get("name").and_then(|v| v.as_str()).unwrap_or(""), l.get("kind").and_then(|v| v.as_str()).unwrap_or(""))) }
         "lenderHealth" => {
             let Some(l) = lender_arg(args, 0) else { return Some(ans(Value::Null)) };
             if let Some(f) = l.failedM {

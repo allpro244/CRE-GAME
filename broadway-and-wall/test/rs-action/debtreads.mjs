@@ -29,7 +29,7 @@ export default {
       relDiscount: r((s, a) => E.relDiscount(s, ...a), () => sheets().map((p) => [p])),
       singleNameCap: r((s, a) => E.singleNameCap(...a), () => [["bank"], ["life"], ["conduit"], ["fund"], [undefined]]),
       standardsWord: r((s, a) => E.standardsWord(...a), () => [-1, -0.5, -0.3, -0.15, 0, 0.15, 0.3, 0.5, 0.8].map((v) => [v])),
-      statedLtv: r((s, a) => E.statedLtv(s, ...a), () => sheets().flatMap((p) => [[p], [p, "office", "standard"], [p, "retail", "worn"], [p, "multifamily"]])),
+      statedLtv: r((s, a) => E.statedLtv(s, ...a), () => sheets().flatMap((p) => [[p], [p, "office", "standard"], [p, "retail", "worn"], [p, "multifamily"]]), { refused: (x) => !(x.ltv > 0) }),
       underwritingStandards: r((s) => E.underwritingStandards(s), () => [[]]),
       windowOpen: r((s, a) => E.windowOpen(s, ...a), () => sheets().map((p) => [p])),
     };

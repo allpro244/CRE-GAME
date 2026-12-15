@@ -354,6 +354,47 @@ vec3 shop_inside(vec2 g, vec3 d, float w, float r, bool lit) {
 }
 
 // The ground floor: shopfronts, a lobby, a front door or loading doors.
+// A pre-war office lobby seen through its doors: a marble floor in a check, veined marble walls,
+// a coffered ceiling lit from the coffers, a security desk 3.5 m in, and at the back (11 m) a bank
+// of bronze elevator doors with a lit indicator over each.
+vec3 lobby_inside(vec2 g, vec3 d, float w, float H, float r) {
+	float depth = 11.0;
+	vec3 o = vec3(g, 0.0);
+	float tx = ((d.x > 0.0 ? w * 0.5 + 1.5 : -w * 0.5 - 1.5) - o.x) / d.x;
+	float ty = ((d.y > 0.0 ? H : 0.0) - o.y) / d.y;
+	float tz = depth / d.z;
+	float t = max(0.0, min(min(tx, ty), tz));
+	vec3 p = o + d * t;
+	vec3 marble = vec3(0.78, 0.74, 0.66) * (0.9 + 0.1 * sin(p.x * 3.0 + p.y * 7.0 + 4.0 * sin(p.y * 2.0 + p.z)));   // veined
+	vec3 c;
+	if (t == tz) {
+		c = marble;
+		float ex = fract(p.x / 2.0 + 0.5) - 0.5;
+		if (abs(ex) * 2.0 < 0.58 && p.y < 2.4) c = vec3(0.42, 0.28, 0.12) * (abs(ex) < 0.006 ? 0.5 : 1.0) * (0.85 + 0.3 * step(0.5, fract(p.y * 2.0)));   // bronze doors
+		if (abs(ex) * 2.0 < 0.62 && p.y > 2.4 && p.y < 2.7) c = abs(ex) * 2.0 < 0.2 && p.y > 2.5 && p.y < 2.6 ? vec3(2.0, 1.4, 0.6) : vec3(0.35, 0.24, 0.1);   // the indicator
+	} else if (t == ty) {
+		if (d.y > 0.0) {
+			vec2 cf = abs(fract(p.xz / 1.6) - 0.5);
+			c = max(cf.x, cf.y) > 0.42 ? vec3(0.55, 0.5, 0.42) : vec3(1.6, 1.4, 1.1);   // coffers, lit from within
+		} else {
+			vec2 ck = floor(p.xz / 0.6);
+			c = mod(ck.x + ck.y, 2.0) < 1.0 ? vec3(0.8, 0.77, 0.7) : vec3(0.18, 0.15, 0.13);
+			c *= 0.9 + 0.2 * smoothstep(1.0, 0.0, abs(fract(p.z / 1.6) - 0.5) * 3.0);   // the ceiling's light shining in it
+		}
+	} else {
+		c = marble * 0.9;
+		if (abs(fract(p.z / 3.0) - 0.5) < 0.06) c = vec3(0.5, 0.42, 0.3);   // pilasters
+	}
+	// the security desk, 3.5 m in: a dark wood front with a marble top, a lamp on it
+	float td = 3.5 / d.z;
+	if (td < t) {
+		vec3 q = o + d * td;
+		if (abs(q.x) < 1.4 && q.y < 1.05) { c = q.y > 0.98 ? vec3(0.7, 0.66, 0.6) : vec3(0.2, 0.12, 0.07) * (abs(fract(q.x / 0.7) - 0.5) < 0.45 ? 1.0 : 0.6); t = td; }
+		else if (abs(q.x - 0.9) < 0.12 && q.y > 1.05 && q.y < 1.4) { c = vec3(1.8, 1.4, 0.8); t = td; }
+	}
+	return c * vec3(1.0, 0.92, 0.8) * exp(-t * 0.05);
+}
+
 // The base of a pre-war stone office or bank (a lobby wall on a stone, deco, terra-cotta or
 // Romanesque building): banded rustication over a polished granite plinth, tall arched windows
 // between, and at the door a two-storey-feeling entrance arch with voussoirs and a keystone, a
@@ -405,7 +446,7 @@ Surf grand_lobby(Ctx c, Surf S, float py, float fh) {
 	vec2 g = vec2(x, py) + c.d.xy / c.d.z * rev;
 	bool inside_g = abs(g.x) < hw && g.y > y0 && (g.y < yc || length(vec2(g.x, g.y - yc)) < hw);
 	if (!inside_g) return flat_surf(stone * (g.y > yc ? 0.4 : 0.62), 0.8);
-	vec3 hall = room(vec2(g.x, g.y), c.d, hw * 2.0, ytop, 12.0, 0.95, true, true) * vec3(1.15, 1.0, 0.8);
+	vec3 hall = lobby_inside(vec2(g.x, g.y), c.d, hw * 2.0, max(ytop, 4.2), c.seed);
 	if (!at_door) {
 		bool bar = abs(fract(g.x / 0.62 + 0.5) - 0.5) > 0.45 || abs(fract((g.y - y0) / 0.9) - 0.5) > 0.46;
 		if (bar) { Surf s = flat_surf(bronze, 0.35); s.metal = 0.85; return s; }
@@ -422,13 +463,34 @@ Surf grand_lobby(Ctx c, Surf S, float py, float fh) {
 	}
 	float ax = abs(g.x);
 	if (ax < 1.0) {
-		// the revolving door: a bronze canopy, a drum of curved glass, four wings at 45 degrees
-		if (g.y > dtop - 0.3) { Surf s = flat_surf(bronze * (g.y > dtop - 0.05 ? 1.3 : 1.0), 0.3); s.metal = 0.9; return s; }
-		if (ax > 0.96 || g.y < 0.06) { Surf s = flat_surf(bronze, 0.3); s.metal = 0.9; return s; }
-		if (abs(ax - 0.62) < 0.03 || (abs(g.x) < 0.025)) { Surf s = flat_surf(bronze * 0.9, 0.35); s.metal = 0.85; return s; }   // the wings' stiles, edge on
-		float curv = sqrt(max(0.0, 1.0 - ax * ax));   // the drum's curve: the glass turns away at its edges
-		Surf s = flat_surf(c.FD.rgb * 0.2, 0.04); s.spec = 0.5 + 0.5 * (1.0 - curv);
-		s.emi = hall * (1.0 - c.fres * 0.8) * 0.5 * curv;
+		// the revolving door: a bronze canopy, a drum of curved glass 2 m across standing proud of
+		// the doors, and inside it four glazed wings at 45 degrees, traced in plan
+		if (g.y > dtop - 0.35) { Surf s = flat_surf(bronze * (g.y > dtop - 0.06 ? 1.35 : (g.y < dtop - 0.3 ? 0.6 : 1.0)), 0.3); s.metal = 0.9; return s; }
+		if (ax > 0.94 || g.y < 0.08) { Surf s = flat_surf(bronze * (ax > 0.97 ? 0.7 : 1.0), 0.3); s.metal = 0.9; return s; }
+		float R = 1.0;
+		float zf = R - sqrt(max(0.0, R * R - g.x * g.x));   // where the ray meets the drum's curved front
+		vec2 pp = vec2(g.x, zf);
+		vec2 dd = normalize(vec2(c.d.x, c.d.z));
+		float tw = 99.0; float wr = 0.0;
+		for (int k = 0; k < 2; k++) {
+			vec2 nrm = k == 0 ? vec2(0.7071, -0.7071) : vec2(0.7071, 0.7071);   // the wing planes through the axis (0, R)
+			float den = dot(dd, nrm);
+			if (abs(den) > 1e-3) {
+				float tt = -dot(pp - vec2(0.0, R), nrm) / den;
+				vec2 h = pp + dd * tt;
+				float rr = length(h - vec2(0.0, R));
+				if (tt > 0.0 && tt < tw && rr < R) { tw = tt; wr = rr; }
+			}
+		}
+		float curv = sqrt(max(0.0, 1.0 - ax * ax));
+		Surf s = flat_surf(c.FD.rgb * 0.18, 0.03); s.spec = 0.6 + 0.4 * (1.0 - curv);
+		vec3 behind = hall * 0.5;
+		if (tw < 90.0) {
+			if (wr > R - 0.07 || abs(g.y - 1.0) < 0.04) { s.alb = bronze; s.metal = 0.9; s.rough = 0.3; s.emi = vec3(0.0); return s; }   // the wing's bronze edge and push bar
+			behind *= 0.6;   // seen through two panes
+		}
+		if (abs(g.x) < 0.03) { s.alb = bronze * 0.8; s.metal = 0.9; s.emi = vec3(0.0); return s; }   // the central post
+		s.emi = behind * (1.0 - c.fres * 0.8) * curv;
 		return s;
 	}
 	// brass doors either side: polished, panelled, the upper panel glazed, a push bar across
@@ -1228,7 +1290,7 @@ void fragment() {
 	// render and stucco: the photographed grain is about 4x too coarse at the family's tile size, so
 	// the grain (colour, normal, roughness) comes from a tile a quarter the size, and the tile at full
 	// size, blurred, carries only the broad patchiness of the render
-	bool render_l = int(layer) == 3 || int(layer) == 10;
+	bool render_l = int(layer) == 3 || int(layer) == 10 || int(layer) == 7;
 	vec3 broad = vec3(1.0);
 	if (render_l) {
 		vec3 bl = textureLod(tex_diff, tuv, 4.0).rgb;
@@ -1240,6 +1302,21 @@ void fragment() {
 	vec3 base = mix(tex, tex / max(avg, vec3(0.04)) * COLOR.rgb, FF.z);
 	vec3 arm = texture(tex_arm, tuv).rgb;
 	int li = int(layer);
+	if (li == 7) {
+		// dressed ashlar (limestone, brownstone): the photo's courses read as logs, so its grain
+		// alone is kept (sampled 4x finer, above) and the blocks are laid here: courses 0.6 m,
+		// blocks 0.9-1.5 m, a thin recessed joint, each block cut from a slightly different bed
+		float crs = floor(m.y / 0.6);
+		float bl = 0.9 + 0.6 * hash(vec2(crs, c.seed * 5.0));
+		float bx = (m.x + hash(vec2(crs, 3.0)) * bl) / bl;
+		float bid = hash(vec2(floor(bx), crs) + c.seed * 13.0);
+		base = COLOR.rgb * mix(1.0, clamp(lum(tex) / max(lum(tex_avg[7]), 0.04), 0.5, 1.5), 0.3);   // the family's stone, the photo's grain only faintly
+		base *= 0.93 + 0.12 * bid;
+		float jx = min(fract(bx), 1.0 - fract(bx)) * bl, jy = min(fract(m.y / 0.6), 1.0 - fract(m.y / 0.6)) * 0.6;
+		float j = min(jx, jy);
+		if (j < 0.008) base *= 0.6;
+		else if (j < 0.02 && jy < jx && fract(m.y / 0.6) < 0.5) base *= 1.08;   // the arris under each joint catches the sky
+	}
 	if (li == 0 || li == 1 || li == 2 || li == 5 || li == 11) {
 		// every brick fired a little differently: lighter, darker, a little redder or browner
 		vec2 bc = vec2(m.x / 0.215 + 0.5 * mod(floor(m.y / 0.067), 2.0), m.y / 0.067);

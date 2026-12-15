@@ -6271,14 +6271,18 @@ const PREP = {
       if (rand() < 0.3) d.said = { startM: d.startM, cost: d.costTotal, months: d.deliverM - d.startM };
       if (rand() < 0.2) h.broker = true;
       if (rand() < 0.5) {
-        const rec = E.resolveRec(parcels, x, d.bbl);
-        if (rec) {
+        const base = E.resolveRec(parcels, x, d.bbl);
+        if (base) {
+          // priced on the building as it will stand (leasing.ts asBuiltView), in the uses the job has, as the game
+          // writes a pre-lease letter (preleaseLetter). This runs on the jittered economy, before REAL puts its inputs
+          // back: a rent index jittered below zero prices a letter at NaN, which no engine writes, so it is not kept
+          const { rec, h: hb } = E.asBuiltView(base, d, h);
+          const has = d.mix ?? { [d.use]: 1 };
           d.signed = [];
           for (const [use, sf] of [["office", 8000], ["retail", 4000], ["office", 9e6]]) {
-            try {
-              const loi = E.writePreleaseLetter(x, rec, h, d.bbl, use, sf, x.month, 24);
-              d.signed.push({ sf, use, discount: 1, name: loi.name, loi });
-            } catch { /* a use the building has not got */ }
+            if (!((has[use] ?? 0) > 0)) continue;
+            const loi = E.writePreleaseLetter(x, rec, hb, d.bbl, use, sf, x.month, 24);
+            if (Number.isFinite(loi.rentPsf) && Number.isFinite(loi.resNE)) d.signed.push({ sf, use, discount: 1, name: loi.name, loi });
           }
         }
       } else {

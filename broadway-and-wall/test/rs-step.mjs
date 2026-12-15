@@ -88,6 +88,16 @@ const ALL = {
   tickDevelopments: (s) => E.tickDevelopments(s, parcels),
   // dev.ts tickPrograms: capital programmes finishing on the player's deeds
   tickPrograms: (s) => E.tickPrograms(s, parcels),
+  // dev.ts tickAutoReplace: the deeds on a standing order replace the part furthest past due
+  tickAutoReplace: (s) => E.tickAutoReplace(s, parcels),
+  // dev.ts finishRenovation on each deed whose gut is done, as sim.ts tickMonth's holdings loop runs it
+  finishRenovations: (s) => {
+    for (const h of Object.values(s.holdings)) {
+      const rec = E.resolveRec(parcels, s, h.bbl);
+      if (!rec) continue;
+      if (h.renovatingUntilM !== undefined && s.month >= h.renovatingUntilM) E.finishRenovation(s, h, rec);
+    }
+  },
   // dev.ts tickConstructionLeasing: letters on the player's frames and on the firms' (answered by the firm)
   tickConstructionLeasing: (s) => E.tickConstructionLeasing(s, parcels),
   // dev.ts tickBuildToSuit: listed sites drawing tenants, prospects walking
@@ -164,6 +174,12 @@ const ALL = {
       if (!x) out.push(-9); else out.push(...nums(x));
       const w = E.underwriteDevelopment(s, parcels, b, u, 6, 0.62, undefined, spec, 0.6);
       if (!w) out.push(-9); else out.push(...nums(w.plan), w.clears ? 1 : 0, w.financeable ? 1 : 0, w.appetite);
+    }
+    // the studio's custom grades (part by part, and five equal), on the first two lots
+    for (const b of lots.slice(0, 2)) for (const g of [[0.95, 0.15, 0.75, 0.5, 0.95], [0.75, 0.75, 0.75, 0.75, 0.75]]) for (const u of ["office", "multifamily"]) {
+      const grades = { bones: g[0], roof: g[1], facade: g[2], mech: g[3], lobby: g[4] };
+      const x = E.planDevelopment(s, parcels, b, u, 6, 0.6, "gmp", undefined, { grades });
+      if (!x) out.push(-9); else out.push(...nums(x));
     }
     // a product's plan (products.ts): every key at its own use, and one at a use it is not, on the lots above and the land
     // lots over 20,000 sf (the town's biggest)
@@ -3293,7 +3309,8 @@ const PREP = {
     if (r < 0.4) { for (const k in x.econ.rentIdx) x.econ.rentIdx[k] *= 3; if (x.econ.effRentIdx) for (const k in x.econ.effRentIdx) x.econ.effRentIdx[k] *= 3; }
     else if (r < 0.6) { x.econ.creditIdx = 0.1; for (const l of x.lenders ?? []) l.failedM = x.month - 1; }
     if (rand() < 0.3) delete x.econ.gcs;
-    if (rand() < 0.3 && x.econ.gov) x.econ.gov.policy.abate = { pct: 0.7, years: 15 };
+    // a policy written as citygov.ts writes one: the stamp the land memo keys on moves with it
+    if (rand() < 0.3 && x.econ.gov) { x.econ.gov.policy.abate = { pct: 0.7, years: 15 }; x.econ.govStamp = (x.econ.govStamp ?? 0) + 1; }
   },
   // build-to-suit listings on vacant lots of the player's (each use, some tenants due this month, one long listed), and
   // prospects signed (some past their start-by date, one on a deed gone)
@@ -3328,6 +3345,32 @@ const PREP = {
   // rents three times today's on most copies: dirt dear enough that a scheme assembles its vacant neighbours (plottage)
   devSchemeAll: (x) => {
     if (rand() < 0.7) { const e = x.econ; for (const k in e.rentIdx) e.rentIdx[k] *= 3; if (e.effRentIdx) for (const k in e.effRentIdx) e.effRentIdx[k] *= 3; }
+  },
+  // standing orders on most deeds, parts worn past due (some just new), the purse short or long, a partner's or the
+  // fund's deed, a job already running
+  tickAutoReplace: (x) => {
+    prepDeeds(x);
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.8) h.autoReplace = true;
+      if (rand() < 0.7) h.parts = { roof: 0.2 + rand() * 0.8, facade: 0.2 + rand() * 0.8, mech: 0.2 + rand() * 0.8, lobby: rand() < 0.3 ? 0.99 : 0.2 + rand() * 0.8 };
+      else if (rand() < 0.5) delete h.parts;
+      if (rand() < 0.1) h.program = { id: "roof", untilM: x.month + 2 };
+      if (rand() < 0.1) h.fundShare = 0.4;
+      if (rand() < 0.1) h.jv = { partner: "Ardent Capital", share: 0.5, sinceM: x.month - 12, price: 1e6 };
+    }
+    const u = rand();
+    if (u < 0.3) x.cash = 2e4; else if (u < 0.6) x.cash = 5e7;
+  },
+  // guts finishing on the player's deeds (some next month), built part by part or to one spec, some already top spec
+  finishRenovations: (x) => {
+    prepDeeds(x);
+    const G = [0.15, 0.5, 0.75, 0.95];
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.7) h.renovatingUntilM = x.month - (rand() < 0.8 ? 0 : -1);
+      const u = rand();
+      if (u < 0.4) (x.gradesOf ??= {})[h.bbl] = { bones: G[Math.floor(rand() * 4)], roof: G[Math.floor(rand() * 4)], facade: 0.5, mech: G[Math.floor(rand() * 4)], lobby: 0.95 };
+      else if (u < 0.6) (x.specOf ??= {})[h.bbl] = G[Math.floor(rand() * 4)];
+    }
   },
   // the trades: an order book owed, crews lost, a first month with no memory
   tickCrews: (x) => {
@@ -3740,8 +3783,8 @@ function prepCityGov(x) {
     if (rand() < 0.6) { x.month = x.month - (x.month % 12) + 18; g.cash = 5e8; g.spread = 0.5; e.creditIdx = 1; }
   }
   if (rand() < 0.2) delete g.reval;
-  if (rand() < 0.3) g.policy.abate = { pct: 0.7, years: 15 };
-  if (rand() < 0.3) g.policy.rentCap = { share: 0.7, sinceYr: 2000 };
+  if (rand() < 0.3) { g.policy.abate = { pct: 0.7, years: 15 }; e.govStamp = (e.govStamp ?? 0) + 1; }
+  if (rand() < 0.3) { g.policy.rentCap = { share: 0.7, sinceYr: 2000 }; e.govStamp = (e.govStamp ?? 0) + 1; }
   if (rand() < 0.3) g.policy.transferRate = [0.004, 0.008, 0.012][Math.floor(rand() * 3)];
   if (rand() < 0.3) g.policy.service = [0.7, 0.95, 1.1, 1.18][Math.floor(rand() * 4)];
   if (rand() < 0.3) g.works.push({ id: "w1", kind: "park", left: 3e6, perM: 2e5 }, { id: "w2", kind: "station", left: 1.5, perM: 9 });
@@ -4211,7 +4254,7 @@ function prepMarket(x) {
   else if (r < 0.5) delete e.landComps;
   else if (r < 0.6) { delete e.landQueue; delete e.landSigma; }
   else if (r < 0.7) { e.landSeedW = rand() * 3; e.locIdxDevP90 = 0.5 + rand(); }
-  else if (r < 0.8 && e.gov?.policy) e.gov.policy.abate = { pct: rand() * 0.8, years: 1 + Math.floor(rand() * 15) };
+  else if (r < 0.8 && e.gov?.policy) { e.gov.policy.abate = { pct: rand() * 0.8, years: 1 + Math.floor(rand() * 15) }; e.govStamp = (e.govStamp ?? 0) + 1; }
   if (rand() < 0.3) for (const k of Object.keys(e.rentIdx ?? {})) e.rentIdx[k] *= 0.6 + rand() * 0.8;
   if (rand() < 0.2) e.costIdx *= 0.8 + rand() * 0.5;
 }
@@ -4406,10 +4449,6 @@ for (const seed of SEEDS) {
       const ts = JSON.parse(text1, reviver);
       let ret;
       // a jittered state the TypeScript refuses (sfc.transfer throws on a non-finite amount) is not a replay
-      // A reader starts on an empty TypeScript land memo, as Rust starts every replay fresh: a reader's land reads
-      // left in the memo (devSchemeAll's, planAll's) were served to the next reader on another state up to a third off a
-      // fresh read (RUST_PORT_PLAN.md, item 5 finding), so a reader's answer depended on the readers run before it.
-      if (READERS.has(step)) E.swapLandMemo(null);
       try { ret = ALL[step](ts); } catch (err) { threw[step] = (threw[step] ?? 0) + 1; if (!f) throw err; continue; }
       const after = JSON.stringify(ts, replacer);
       const want = JSON.parse(after);

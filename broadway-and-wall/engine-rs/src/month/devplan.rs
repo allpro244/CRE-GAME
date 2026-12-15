@@ -26,6 +26,15 @@ pub struct Plan {
     pub upkeep: super::firmplans::Upkeep,
     /// the product (products.ts) and the trade draw its anchor pulls from (DevPlan.product's key and draw)
     pub product: Option<(usize, Option<f64>)>,
+    /// the grades it is built to, part by part (DevPlan.grades), when the studio set them
+    pub grades: Option<BuildGrades>,
+}
+/// A plan of zeros at the market spec, the construction lender's: a base for a caller (or a replay) that fills
+/// only the fields it reads, so a new field does not break it (`Plan { ltc: .., ..Plan::default() }`).
+impl Default for Plan {
+    fn default() -> Plan {
+        Plan { sf: 0.0, rentable: 0.0, floors: 0.0, coverage: 0.0, mix: JsMap::new(), far: 0.0, far_max: 0.0, hard_cost: 0.0, soft_cost: 0.0, contingency: 0.0, demo: 0.0, lease_up: 0.0, lease_up_forgone: 0.0, lease_up_tau_m: 0.0, market_share: 0.0, lease_up_covered: 0.0, cost_total: 0.0, land_basis: 0.0, land_carry: 0.0, basis_total: 0.0, stab_noi: 0.0, exit_yield: 0.0, tax_yr1: 0.0, market_cap: 0.0, cap_today: 0.0, tax_load_pct: 0.0, ltc: 0.0, ltc_max: 0.0, ltc_sized_by: 0, commitment: 0.0, interest_reserve: 0.0, rate_pct: 0.0, lender: T::CONSTRUCTION_LENDER, points: 0.0, points_cost: 0.0, equity: 0.0, equity_at_close: 0.0, months: 0.0, yield_on_cost: 0.0, yield_on_cost_ex_land: 0.0, exit_cap: 0.0, required_yield: 0.0, hurdle_ratio: 0.0, spec: 0.5, bts_share: 0.0, upkeep: super::firmplans::Upkeep { lease_share: 0.0, load: 0.0, loc_g: 0.0 }, product: None, grades: None }
+    }
 }
 impl Plan {
     /// Every number the plan carries, in DevPlan's order (the replay's reader).
@@ -46,8 +55,18 @@ pub fn site_cost_mult(s: &GameState, bbl: &str, ground: f64) -> f64 {
 }
 fn class_ix(u: &str) -> usize { super::appr::BUILT_CLASSES.iter().position(|c| *c == u).unwrap_or_else(|| panic!("devplan: a use the kernel has not got ({u})")) }
 
+/// proforma.ts gradesCostMult: five equal grades are that grade's multiplier; otherwise each part's at its hard-cost share.
+pub fn grades_cost_mult(g: &BuildGrades) -> f64 {
+    let v = [g.bones.0, g.roof.0, g.facade.0, g.mech.0, g.lobby.0];
+    let k = |x: f64| 1.0 + 0.62 * (crate::land::value::clamp01(x) - 0.5);
+    if v[0] == v[1] && v[1] == v[2] && v[2] == v[3] && v[3] == v[4] { return k(v[0]); }
+    let mut a = 0.0;
+    for (i, key) in ["bones", "roof", "facade", "mech", "lobby"].iter().enumerate() { a += T::get(T::GRADE_SHARE, key).unwrap_or(0.0) * k(v[i]); }
+    a
+}
+
 /// What a plan is asked (planDevelopment's arguments, as the month's callers pass them).
-pub struct Ask { pub use_: String, pub floors: f64, pub coverage: f64, pub cost_mult: Option<f64>, pub bts: Option<Bts>, pub land_basis: Option<f64>, pub lead_m: f64, pub ltc_wanted: Option<f64>, pub product: Option<String>, pub spec: f64 }
+pub struct Ask { pub use_: String, pub floors: f64, pub coverage: f64, pub cost_mult: Option<f64>, pub bts: Option<Bts>, pub land_basis: Option<f64>, pub lead_m: f64, pub ltc_wanted: Option<f64>, pub product: Option<String>, pub spec: f64, pub grades: Option<BuildGrades> }
 
 /// dev.ts planDevelopment (lender undefined: the construction lender's desk).
 pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &Ask) -> Option<Plan> {
@@ -72,7 +91,9 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
         let q = qs.iter().find(|q| q.lender == T::CONSTRUCTION_LENDER).unwrap();
         lv::Quote { rate_pct: q.rate_pct, ltc_max: q.ltc_max, points: q.points, open: q.open }
     };
-    let ext = Ext { quote: Some(&quote), bts: a.bts.clone(), ltc_wanted: a.ltc_wanted, spec: Some(a.spec) };
+    // built part by part: the spec is the grades' cost-weighted mean, and the hard cost is priced part by part
+    let spec = a.grades.as_ref().map_or(a.spec, super::lots::spec_of_grades);
+    let ext = Ext { quote: Some(&quote), bts: a.bts.clone(), ltc_wanted: a.ltc_wanted, spec: Some(spec), spec_k: a.grades.as_ref().map(grades_cost_mult) };
     // A product reads the trade area its anchor would pull from (tradeAreaDemand); an unknown key is no product
     let product = a.product.as_deref().and_then(crate::land::products::index_of).map(|i| {
         let pt = &crate::land::products::PRODUCTS[i];
@@ -117,7 +138,7 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
         stab_noi: pf.stab_noi, exit_yield: pf.exit_yield_pct, tax_yr1: pf.tax_yr1, market_cap: pf.exit_cap, cap_today: pf.exit_cap, tax_load_pct: pf.exit_yield_pct - pf.exit_cap,
         ltc: pf.ltc, ltc_max: pf.ltc_max, ltc_sized_by: pf.ltc_sized_by, commitment: pf.commitment, interest_reserve: pf.interest_reserve, rate_pct: pf.rate_pct,
         lender: T::CONSTRUCTION_LENDER, points: pf.points, points_cost: pf.points_cost, equity: project_cost - pf.commitment, equity_at_close: round((project_cost - pf.commitment) * 0.55),
-        months: pf.months, yield_on_cost: yoc, yield_on_cost_ex_land: yoc_ex, exit_cap: pf.exit_yield_pct, required_yield: required, hurdle_ratio: hurdle, spec: crate::jsnum::max(0.0, crate::jsnum::min(1.0, a.spec)), bts_share: pf.bts_share, upkeep, product,
+        months: pf.months, yield_on_cost: yoc, yield_on_cost_ex_land: yoc_ex, exit_cap: pf.exit_yield_pct, required_yield: required, hurdle_ratio: hurdle, spec: crate::jsnum::max(0.0, crate::jsnum::min(1.0, spec)), bts_share: pf.bts_share, upkeep, product, grades: a.grades.clone(),
     };
     // `for (const k in plan) if (typeof v === "number" && !Number.isFinite(v)) return null`
     if plan.numbers().iter().any(|v| !v.is_finite()) { return None; }
@@ -128,7 +149,7 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
 pub struct Underwriting { pub plan: Plan, pub clears: bool, pub financeable: bool, pub appetite: f64 }
 pub fn underwrite_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: &str, floors: f64, coverage: f64, land_basis: Option<f64>, lead_m: f64, product: Option<&str>, spec: f64, ltc_wanted: Option<f64>) -> Option<Underwriting> {
     let ground = super::lots::site_ground_mult(p, bbl);
-    let ask = Ask { use_: use_.into(), floors, coverage, cost_mult: Some(site_cost_mult(s, bbl, ground)), bts: None, land_basis, lead_m, ltc_wanted, product: product.map(String::from), spec };
+    let ask = Ask { use_: use_.into(), floors, coverage, cost_mult: Some(site_cost_mult(s, bbl, ground)), bts: None, land_basis, lead_m, ltc_wanted, product: product.map(String::from), spec, grades: None };
     let plan = plan_development(s, p, bbl, &ask)?;
     let financeable = plan.ltc_max > 0.0 && plan.commitment > 0.0;
     let clears = financeable && plan.hurdle_ratio >= 1.0;
@@ -144,7 +165,7 @@ fn bts_fit_out(use_: &str) -> (f64, &'static str) { (if use_ == "office" { 35.0 
 
 /// dev.ts btsRentRead: (market, ceiling, need, sf) — what the shell needs to clear its hurdle against what the tenant would pay.
 pub fn bts_rent_read(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: &str, floors: f64, coverage: f64, credit: f64, term_y: f64) -> Option<(f64, f64, f64, f64)> {
-    let base = Ask { use_: use_.into(), floors, coverage, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5 };
+    let base = Ask { use_: use_.into(), floors, coverage, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None };
     let plan = plan_development(s, p, bbl, &base)?;
     let mut snap = super::lots::TownSnap::new(s, p);
     let rec = super::lots::resolve_rec(p, s, &mut snap, bbl)?;
@@ -160,7 +181,7 @@ pub fn bts_rent_read(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: &s
     let ceiling = market * (1.0 + 0.10);
     let (ti, _) = bts_fit_out(use_);
     let hurdle_at = |rent: f64| -> f64 {
-        let ask = Ask { use_: use_.into(), floors, coverage, cost_mult: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5,
+        let ask = Ask { use_: use_.into(), floors, coverage, cost_mult: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None,
             bts: Some(Bts { use_: class_ix(use_), credit, sf, rent_psf: rent, term_m: bts_term_y(Some(term_y)) * 12.0, ti_psf: ti }) };
         plan_development(s, p, bbl, &ask).map_or(0.0, |x| x.hurdle_ratio)
     };
@@ -178,7 +199,7 @@ pub fn bts_rent_read(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: &s
 enum Minted { Bts(BtsCommitment), Walked(String, f64, f64) }
 /// dev.ts mintBtsCommitment: a named tenant reads the shell's rent; it signs at the market (or what the shell needs) or walks.
 fn mint_bts(s: &mut GameState, names: &mut super::draws::Names, p: &JsMap<ParcelRecord>, bbl: &str, use_: &str, floors: f64, coverage: f64, term_years: f64) -> Option<Minted> {
-    let base = Ask { use_: use_.into(), floors, coverage, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5 };
+    let base = Ask { use_: use_.into(), floors, coverage, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None };
     let plan0 = plan_development(s, p, bbl, &base)?;
     let sf0 = (plan0.rentable * plan0.mix.get(use_).map_or(1.0, |v| v.0)).floor();
     let credit = if matches!(use_, "office" | "retail" | "industrial") && super::leasereads::credit_of_size(use_, sf0) == 2.0 { 2.0 } else { 1.0 };
@@ -234,7 +255,7 @@ pub fn tick_build_to_suit(s: &mut GameState) {
             if blocked { s.holdings.get_mut(&key).unwrap().btsOffer = None; continue; }
             let rec = rec.unwrap();
             let use_ = offer.r#use.as_str();
-            let ask = Ask { use_: use_.into(), floors: offer.floors.0, coverage: offer.coverage.0, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5 };
+            let ask = Ask { use_: use_.into(), floors: offer.floors.0, coverage: offer.coverage.0, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None };
             let Some(plan) = plan_development(s, p, &bbl, &ask) else { s.holdings.get_mut(&key).unwrap().btsOffer = None; continue };
             let demand = super::lots::live_demand(s, rec.demandScore.0, &rec.block) / 100.0;
             let size_hard = max(0.55, crate::jsnum::min(2.4, plan.sf / 90_000.0));

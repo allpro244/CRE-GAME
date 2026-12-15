@@ -21,7 +21,7 @@ use super::{appraise, bidround, dealview, firmbills, mark, mind, workout};
 pub fn ltv_aim(s: &GameState, r: &Rival) -> f64 { mind::mind_of(s, r).ltvTarget.0 }
 
 /// rivals.ts stakeIn: whether a firm's move is news to you (you know the firm, or it is on your block or in your district).
-fn stake_in(s: &GameState, town: &Town, rec: &ParcelRecord, firm_id: &str) -> bool {
+pub(super) fn stake_in(s: &GameState, town: &Town, rec: &ParcelRecord, firm_id: &str) -> bool {
     if s.street.as_ref().is_some_and(|m| m.get(firm_id).is_some()) { return true; }
     let bbls: Vec<String> = s.holdings.0.iter().map(|(b, _)| b.clone()).collect();
     for b in bbls {

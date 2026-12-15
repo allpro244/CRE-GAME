@@ -616,6 +616,15 @@ the month much. So:
   buildings with reads fresh, old and about an older building, and on the
   player's deeds.
 
+- **Your portfolio desk** (step `tickPortfolio`, `portfolio.rs`): a book taken to market gets one indication a
+  month from the firms that can close it whole (`portfolioQuote`, `portfolioBuyers`, portfoliosale.ts
+  `packageCanClose`, rivals.ts `packageFinance` and `packageRoom`), an approach lapses with its bid, and a fund behind
+  its deployment pace rings with a number for a slice of your best buildings (propmarket.ts `packageBids`). TRAP:
+  value.ts `asOutsider` hides your undisclosed deeds from every read under it (`hiddenFromStreet`); in Rust it is the
+  `outside` flag, carried to dealView and to inPlace (room.rs `in_place_noi_as`). `marketAppraisal` does not read it:
+  your deed is always appraised as yours. TRAP: market.ts `rrange` draws on the econ stream by default (draws.rs
+  `rrange` is the leasing stream's). The PREP gives you forty deeds, a book on the market in each state (young and
+  stale, bids live and lapsed, an approach with and without its bid) and opens closed-end funds behind their pace.
 - **The land tape** (step `landSales`, `listings.rs`, the first piece of sim.ts `refreshListings`): each private
   owner's vacant lot, at its review (`deedBasisMonth`), listed where the lot is ripe or a land fund would clear the
   owner's reservation (`landFundBid`, `ownerAskPsf`). Wired in the month with `viaRs`; so is `noteStreetSubjectRents`

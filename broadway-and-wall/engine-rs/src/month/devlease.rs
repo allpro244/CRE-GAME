@@ -261,3 +261,28 @@ pub fn tick_construction_leasing(s: &mut GameState) {
         }
     }
 }
+
+/// The player's job as the letters read it.
+fn job_of(d: &Development) -> Job {
+    Job { bbl: d.bbl.clone(), use_: d.r#use.as_str().to_string(), mix: Some(d.mix.clone()), sf: d.sf.0, floors: d.floors.0, spec: d.spec.map(|v| v.0),
+        deliver_m: d.deliverM.0, start_m: d.startM.0, anchors_sf: d.anchors.iter().flatten().fold(0.0, |a, x| a + x.sf.0), taken: 0.0 }
+}
+/// leasing.ts letterView: the as-built view a pre-lease letter on the player's job is priced against (None when the job is gone).
+pub fn letter_view(s: &GameState, loi: &LOI) -> Option<(ParcelRecord, Holding)> {
+    let d = s.developments.get(&loi.bbl)?;
+    let base = super::lots::with_parcels(|p| p.get(&loi.bbl).cloned())?;
+    Some(as_built_view(&base, &job_of(d), s.holdings.get(&loi.bbl)))
+}
+/// leasing.ts commitPrelease: the paper goes on the job (delivery signs it); Err(why) when it cannot.
+pub fn commit_prelease(s: &mut GameState, loi: &LOI, rec: &ParcelRecord) -> Result<(), String> {
+    let Some(d) = s.developments.get(&loi.bbl) else { return Err("That building is no longer under construction.".into()) };
+    let use_ = loi.r#use.map(|u| u.as_str().to_string()).unwrap_or_else(|| "office".into());
+    let leasable = round(super::lots::use_rentable_sf(rec, &use_)) - job_of(d).anchors_sf;
+    let left = leasable - d.signed.iter().flatten().fold(0.0, |a, x| a + x.sf.0);
+    if left + 0.5 < loi.sf.0 {
+        return Err(format!("{} wants {} sf; only {} sf is still unlet.", loi.name, crate::fmt::to_locale_string(round(loi.sf.0)), crate::fmt::to_locale_string(max(0.0, round(left)))));
+    }
+    let row = PreLet { sf: loi.sf, r#use: use_, discount: JsNum(1.0), name: loi.name.clone(), loi: Some(loi.clone()) };
+    s.developments.get_mut(&loi.bbl).unwrap().signed.get_or_insert_with(Vec::new).push(row);
+    Ok(())
+}

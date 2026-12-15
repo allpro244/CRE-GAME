@@ -1469,8 +1469,10 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   TRAP: autolease.rs reads the holding off the state by its lot; a firm's job has no holding there, so
   `firm_takes_prelease` puts the as-built vessel on the state under the lot for the desk's reads and
   takes it off again (a firm's job is never on a deed of the player's; asserted).
-  Still to do: the player's desk on a pre-lease letter (autolease.rs and respond.rs stop on one:
-  TS `autoLeaseDesk`'s pre-lease branch with `letterView`, and `respondLOI` with `commitPrelease`).
+  `letterView` and `commitPrelease` are ported and proved too (reader `commitPreleaseAll`: letters the
+  frame can take, too big, on a job that is gone). Still to wire: the player's desk on a pre-lease letter
+  (autolease.rs and respond.rs stop on one; TS `autoLeaseDesk` prices it on `letterView`'s vessel and
+  signs it through `commitPrelease`, `respondLOI` the same), in the coordinating session's files.
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The development pro forma in full: `planDevelopment` (the DevPlan: noi and use lines, tax,
     the desk's quote, the land basis) and `underwriteDevelopment`. The land kernel's `pro_forma_desk`

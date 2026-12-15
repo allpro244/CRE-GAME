@@ -63,6 +63,11 @@ const ALL = {
   tickPrograms: (s) => E.tickPrograms(s, parcels),
   // dev.ts tickConstructionLeasing: letters on the player's frames and on the firms' (answered by the firm)
   tickConstructionLeasing: (s) => E.tickConstructionLeasing(s, parcels),
+  // not a step: every pre-lease letter on the player's desk committed to its job (leasing.ts letterView, commitPrelease)
+  commitPreleaseAll: (s) => s.lois.filter((l) => l.kind === "prelease").map((l) => {
+    const v = E.letterView(s, parcels, l);
+    return v ? E.commitPrelease(s, l, v.rec) : "-";
+  }),
   // dev.ts tickDevelopments, with every job due this month moved to the next, on both sides (the month's work alone)
   tickDevelopmentsUndelivered: (s) => {
     for (const d of Object.values(s.developments)) if (d.deliverM <= s.month) d.deliverM = s.month + 1;
@@ -1255,7 +1260,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["commitPreleaseAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -2642,6 +2647,17 @@ const PREP = {
     }
     for (const r of x.rivals ?? []) if (rand() < 0.3) r.cash = -1e6;
     if (rand() < 0.2) x.autoLeaseNew = true;
+  },
+  // pre-lease letters on the player's frames: some the frame can take, some too big, one on a job that is gone
+  commitPreleaseAll: (x) => {
+    PREP.tickConstructionLeasing(x);
+    E.tickConstructionLeasing(x, parcels);
+    // a letter priced on a jittered market can carry a NaN, which JSON writes as null (a PREP never writes null)
+    x.lois = x.lois.filter((l) => Object.values(l).every((v) => typeof v !== "number" || Number.isFinite(v)));
+    for (const d of Object.values(x.developments ?? {})) if (d.signed) d.signed = d.signed.filter((g) => !g.loi || Object.values(g.loi).every((v) => typeof v !== "number" || Number.isFinite(v)));
+    const devs = Object.values(x.developments ?? {});
+    for (const d of devs) for (const sf of [5000, 3e6]) x.lois.push({ id: 90000 + sf, bbl: d.bbl, kind: "prelease", use: "office", name: "Q", sector: "finance", credit: 1, sf, rentPsf: 40, termM: 60, tiPsf: 10, freeM: 2, net: false, expiresM: x.month + 2 });
+    x.lois.push({ id: 91, bbl: "gone", kind: "prelease", name: "G", sector: "finance", credit: 1, sf: 100, rentPsf: 40, termM: 60, tiPsf: 10, freeM: 2, net: false, expiresM: x.month + 2 });
   },
   // the player's jobs delivering: due this month, with a build-to-suit or anchors, as a product, pre-lets on letters
   // (signed, and some the building cannot take), a takeout fixed or capped, mezz carried, a lease-up reserve (some in a

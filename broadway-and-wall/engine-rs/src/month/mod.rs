@@ -99,6 +99,18 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickDevelopments" => devmonth::tick_developments(s),
         "tickPrograms" => devmonth::tick_programs(s),
         "tickConstructionLeasing" => devlease::tick_construction_leasing(s),
+        // not a step: every pre-lease letter on the player's desk committed to its job (leasing.ts letterView, commitPrelease)
+        "commitPreleaseAll" => {
+            let lois: Vec<_> = s.lois.iter().filter(|l| l.kind.as_str() == "prelease").cloned().collect();
+            let mut out: Vec<Option<String>> = Vec::new();
+            for l in lois {
+                match devlease::letter_view(s, &l) {
+                    None => out.push(Some("-".into())),
+                    Some((rec, _)) => out.push(devlease::commit_prelease(s, &l, &rec).err()),
+                }
+            }
+            return ret(&out);
+        }
         // dev.ts tickDevelopments, with every job due this month moved to the next (delivery is not ported yet), on both sides
         "tickDevelopmentsUndelivered" => {
             let m = s.month.0;

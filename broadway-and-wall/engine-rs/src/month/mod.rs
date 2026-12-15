@@ -96,6 +96,10 @@ pub mod why;
 
 use crate::state::types::GameState;
 
+/// planAll's product grid (rs-step.mjs PLAN_PRODUCTS): each key at its use, and the box asked as a shop.
+const PLAN_PRODUCTS: [(&str, &str); 11] = [("pad", "retail"), ("strip", "retail"), ("neighborhood", "retail"), ("community", "retail"), ("power", "retail"),
+    ("grocery", "retail"), ("flex", "industrial"), ("shallowbay", "industrial"), ("bulk", "industrial"), ("manufacturing", "industrial"), ("bulk", "retail")];
+
 /// The steps ported so far, by their TypeScript names.
 /// quotesAll's grid (test/rs-step.mjs asks the same)
 const QUOTE_VALUES: [f64; 3] = [2.5e6, 1.2e7, 6e7];
@@ -176,9 +180,9 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             for b in &lots_ {
                 for u in ["office", "multifamily", "retail", "industrial"] {
                     for fl in [3.0, 12.0] {
-                        let ask = devplan::Ask { use_: u.into(), floors: fl, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None };
+                        let ask = devplan::Ask { use_: u.into(), floors: fl, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None };
                         match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
-                        match devplan::underwrite_development(s, p, b, u, fl, 0.62, None, 0.0) {
+                        match devplan::underwrite_development(s, p, b, u, fl, 0.62, None, 0.0, None) {
                             None => out.push(-9.0),
                             Some(w) => { out.extend(w.plan.numbers()); out.extend([w.clears as u8 as f64, w.financeable as u8 as f64, w.appetite]); }
                         }
@@ -186,8 +190,22 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 }
                 for (credit, rent) in [(2.0, 45.0), (1.0, 20.0)] {
                     let bts = crate::land::Bts { use_: 0, credit, sf: 20000.0, rent_psf: rent, term_m: 240.0, ti_psf: 50.0 };
-                    let ask = devplan::Ask { use_: "office".into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: Some(bts), land_basis: Some(1e6), lead_m: 0.0, ltc_wanted: Some(0.5) };
+                    let ask = devplan::Ask { use_: "office".into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: Some(bts), land_basis: Some(1e6), lead_m: 0.0, ltc_wanted: Some(0.5), product: None };
                     match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
+                }
+            }
+            // a product's plan (products.ts): every key at its own use, and one at a use it is not, on the lots above and
+            // the land lots over 20,000 sf (the town's biggest)
+            let big: Vec<String> = p.0.iter().filter(|(_, r)| r.class == crate::state::types::AssetClass::Land && r.lotArea.0 > 20000.0).map(|(b, _)| b.clone()).collect();
+            for b in lots_.iter().chain(big.iter()) {
+                for (key, u) in PLAN_PRODUCTS {
+                    let ask = devplan::Ask { use_: u.into(), floors: 1.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: Some(key.into()) };
+                    let prod = |x: &devplan::Plan| [x.product.map_or(-1.0, |(i, _)| i as f64), x.product.and_then(|(_, d)| d).unwrap_or(-1.0)];
+                    match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => { out.extend(x.numbers()); out.extend(prod(&x)); } }
+                    match devplan::underwrite_development(s, p, b, u, 1.0, 0.62, None, 0.0, Some(key)) {
+                        None => out.push(-9.0),
+                        Some(w) => { out.extend(w.plan.numbers()); out.extend(prod(&w.plan)); out.extend([w.clears as u8 as f64, w.financeable as u8 as f64, w.appetite]); }
+                    }
                 }
             }
             ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())

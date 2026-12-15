@@ -119,6 +119,20 @@ const ALL = {
         if (!x) out.push(-9); else out.push(...nums(x));
       }
     }
+    // a product's plan (products.ts): every key at its own use, and one at a use it is not, on the lots above and the land
+    // lots over 20,000 sf (the town's biggest)
+    const big = Object.entries(parcels).filter(([, r]) => r.class === "land" && r.lotArea > 20000).map(([b]) => b);
+    for (const b of [...lots, ...big]) {
+      const PIX = ["pad", "strip", "neighborhood", "community", "power", "grocery", "flex", "shallowbay", "bulk", "manufacturing"];
+      const prod = (x) => [x.product ? PIX.indexOf(x.product.key) : -1, x.product?.draw ?? -1];
+      for (const [key, u] of [["pad", "retail"], ["strip", "retail"], ["neighborhood", "retail"], ["community", "retail"], ["power", "retail"],
+        ["grocery", "retail"], ["flex", "industrial"], ["shallowbay", "industrial"], ["bulk", "industrial"], ["manufacturing", "industrial"], ["bulk", "retail"]]) {
+        const x = E.planDevelopment(s, parcels, b, u, 1, 0.6, "gmp", undefined, { product: key });
+        if (!x) out.push(-9); else out.push(...nums(x), ...prod(x));
+        const w = E.underwriteDevelopment(s, parcels, b, u, 1, 0.62, undefined, 0.5, undefined, key);
+        if (!w) out.push(-9); else out.push(...nums(w.plan), ...prod(w.plan), w.clears ? 1 : 0, w.financeable ? 1 : 0, w.appetite);
+      }
+    }
     return out;
   },
   // not a step: every pre-lease letter on the player's desk committed to its job (leasing.ts letterView, commitPrelease)

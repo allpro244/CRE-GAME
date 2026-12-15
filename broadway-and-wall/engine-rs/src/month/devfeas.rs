@@ -89,7 +89,7 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
                     let mut best: Option<f64> = None;
                     let mut h = f64::NEG_INFINITY;
                     for fl in floor_ladder(use_, floors) {
-                        let Some(u) = super::devplan::underwrite_development(s, p, bbl, use_, fl, plate, None, 0.0) else { continue };
+                        let Some(u) = super::devplan::underwrite_development(s, p, bbl, use_, fl, plate, None, 0.0, None) else { continue };
                         if !u.financeable && !own_money { continue; }
                         let hi = super::streetread::street_read(s, &town, &start_plan(&u.plan), use_, u.financeable, false, None).0;
                         if hi > h { h = hi; best = Some(hi); }
@@ -116,7 +116,7 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
                 let mut best_h = f64::NEG_INFINITY;
                 for fl in floor_ladder(use_, floors) {
                     if rec.lotArea.0 * plate * fl < rec.bldgArea.0 * 1.08 { continue; }
-                    let u = super::devplan::underwrite_development(s, p, bbl, use_, fl, plate, Some(opp), 0.0);
+                    let u = super::devplan::underwrite_development(s, p, bbl, use_, fl, plate, Some(opp), 0.0, None);
                     if let Some(u) = &u { if u.clears && u.appetite > best { best = u.appetite; } }
                     if let Some(u) = u.filter(|u| u.financeable || own_money) {
                         best_h = max(best_h, super::streetread::street_read(s, &town, &start_plan(&u.plan), use_, u.financeable, false, None).0);

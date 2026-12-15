@@ -1581,8 +1581,15 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   TRAP: the desk finds a letter by id. respondAll's PREP numbered letters without moving `nextLoiId`, so a
   pre-lease letter written after it took id 1 twice and Rust worked the wrong one. Ids are unique in a game
   (`s.nextLoiId++`); the PREP now moves the counter.
+- **A product's plan** (devplan.rs `Ask.product`, `Plan.product`; `underwrite_development`'s product): the kernel's
+  product scheme (products.ts) with its anchor's trade draw, read as `resolveRec` stamped it or
+  `tradeAreaDemand`; an unknown key plans as no product, as `productOf` does. planAll now plans and underwrites
+  every product key at its use (and a box asked as a shop) on its lots and on the four land lots over 20,000 sf;
+  56 replays match. FINDING: this island's largest land lot is 34k sf, so a neighbourhood centre and anything
+  bigger never fits, and the trade draw is never read in the replay (pad, strip and flex plans are; pad has no
+  trade radius).
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
-  - The plan's display lines (`noiLines`, `useLines`, the lender's note) and a product's plan.
+  - The plan's display lines (`noiLines`, `useLines`, the lender's note).
   - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).
 - **Lot splits recorded** (step `tickSplits`; `engine-rs/src/month/splits.rs`). lotsplit.ts `tickSplits`
   whole. It only finishes splits filed in old saves (new ones are no longer filed), but it is the one step that
@@ -1919,6 +1926,42 @@ owner retires the HTML file, the WebAssembly build goes with it.
 | Rust as WebAssembly, one copy of the rules (phase 4) | ~1.5–2x faster |
 | + data layout (phase 5) | more; measured per index |
 | desktop app, native, all cores (phase 6) | ~3–4x faster than today |
+
+### Building quality landed (PR 1258, 2026-12-15): what is ported, what is not
+
+`BUILDING_QUALITY_PLAN.md`, all five phases, is on main. A building's
+condition is now four parts (roof, facade, mechanicals, lobby; `Holding.parts`),
+each with its own life, wear and grade (`s.gradesOf`, value.ts `GRADE_SHARE`).
+Upkeep is Maintain or Defer (`OPS_PLAN` has two entries; Reposition is gone).
+A works job replaces one part, like for like or one grade up or down
+(`Holding.program.grade`).
+
+**Mirrored in Rust and replayed identical** (rs-step, 112 replays plus CI):
+- `engine-rs/src/month/parts.rs`: value.ts partWear, partMaintainedWear,
+  partUpkeepBack, roofLeaking, partsMean, syncParts and maintainedWear.
+  PART_LIFE_Y and PART_WEAR are tables.
+- tickLeasing's condition block (`leasingmonth.rs`): parts, Maintain/Defer,
+  and the leak.
+- tickDevelopments' delivery (`devmonth.rs`): each part opens at its grade,
+  and `gradesOf` is written.
+- tickPrograms (`devmonth.rs`): the part becomes new, at the job's grade.
+- assetManagement's firm book (`assetmgmt.rs`): maintained wear.
+- Grade reads: `lots.rs` spec_of_grades/gradesOf, `rent.rs` (the bones),
+  `holding.rs` plant_save, and `dealview.rs`/`firmplans.rs` (job price by
+  part grade, catch-up by part).
+
+**Still TypeScript only.** Whoever ports these must use the rules above,
+not the old ones:
+1. dev.ts `tickAutoReplace` (sim.ts runs it right after tickPrograms). On a
+   holding with `autoReplace`, it starts the part furthest past due through
+   programRefusal/beginProgram. Fund holdings are skipped.
+2. The gut renovation finishing inside sim.ts tickMonth (`renovatingUntilM`).
+   It lifts every grade in `gradesOf` (or `specOf`), sets condIdx to the
+   ceiling and sets all four parts to it.
+3. Player actions: dev.ts `startProgram(s, parcels, bbl, id, grade?)`, which
+   uses partGrades/withPartGrade and prices at the grade, and the studio's
+   Custom grades (`planDevelopment` custom.grades, proforma
+   `gradesCostMult`).
 
 ## Rules while the port runs
 

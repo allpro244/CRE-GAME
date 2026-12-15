@@ -388,6 +388,9 @@ const ALL = {
     }
   },
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
+  // the brokers' cap survey, each class on its month of the quarter, and the land panel's two lots a month (propmarket.ts)
+  tickBrokerSurvey: (s) => E.tickBrokerSurvey(s, parcels),
+  tickLandSurvey: (s) => E.tickLandSurvey(s, parcels),
   noteStreetSubjectRents: (s) => {
     const owned = new Set();
     for (const r of s.rivals ?? []) for (const b of r.bbls) owned.add(b);
@@ -3300,6 +3303,24 @@ const PREP = {
       else if (r < 0.5) { (x.deedHolder ??= {})[b] = { id: `x${i % 4}`, m: x.month - 5 }; if (rand() < 0.4) (x.lastTradeM ??= {})[b] = x.month - Math.floor(rand() * 10); }
       else if (r < 0.55) (x.civicLand ??= {})[b] = { kind: "park", fromM: x.month };
       else if (r < 0.6 && x.rivals?.length) x.rivals[Math.floor(rand() * x.rivals.length)].bbls.push(b);
+    }
+  },
+  // every month of the quarter; firms stressed, failed, flush and short; a street with no land fund
+  tickBrokerSurvey: (x) => {
+    x.month += Math.floor(rand() * 3);
+    for (const r of x.rivals ?? []) {
+      if (rand() < 0.15) r.stressMs = 2;
+      if (rand() < 0.3) r.cash = rand() < 0.5 ? 1e5 : 4e8;
+    }
+  },
+  // every month of the year; a last year's tally that passes the censoring rule and one that does not; a street with
+  // its land funds (pure bankers), without them (the entrant's view), and builders stressed
+  tickLandSurvey: (x) => {
+    x.month += Math.floor(rand() * 12);
+    if (rand() < 0.5) x.econ.landSurveyTally = Array.from({ length: 11 }, (_, i) => [x.month - 11 + i, 2, rand() < 0.5 ? 0 : 2]);
+    for (const r of x.rivals ?? []) {
+      if (r.mind && rand() < 0.3) { r.mind.box.land = "to_bank"; r.mind.build = rand() < 0.5 ? "none" : "to_sell"; }
+      if (rand() < 0.15) r.stressMs = 2;
     }
   },
   noteStreetSubjectRents: (x) => {

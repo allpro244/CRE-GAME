@@ -509,7 +509,7 @@ export function industryPull(e: Econ, k: Sector): number {
 // rateGap is the cycle's DEVIATION from the monetary era, not an absolute
 // level: policy tightens into a peak and is cut in a recession, but whether
 // that means 3% or 13% is a question about the era, not about the cycle.
-const PHASE_CFG: Record<MarketPhase, { rateGap: number; rentDrift: number; devDrift: number; nextM: [number, number]; next: MarketPhase }> = {
+export const PHASE_CFG: Record<MarketPhase, { rateGap: number; rentDrift: number; devDrift: number; nextM: [number, number]; next: MarketPhase }> = {
   recovery: { rateGap: -0.75, rentDrift: 0.0014, devDrift: +0.034, nextM: [12, 24], next: "expansion" },
   expansion: { rateGap: +0.35, rentDrift: 0.0037, devDrift: +0.027, nextM: [24, 54], next: "peak" },
   peak: { rateGap: +1.95, rentDrift: 0.0014, devDrift: +0.014, nextM: [6, 15], next: "recession" },

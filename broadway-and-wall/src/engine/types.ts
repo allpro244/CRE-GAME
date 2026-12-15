@@ -1041,7 +1041,7 @@ export interface BuildingDesign {
   facade?: string;
   /** index into the renderer's trim paints (stone, green, black, terracotta, grey) */
   trim?: number;
-  roof?: "flat" | "gable" | "hip" | "mansard";
+  roof?: "flat" | "gable" | "hip" | "mansard" | "gambrel" | "shed" | "sawtooth";
   /**
    * the ground storey: a double-height glass lobby, a rusticated stone base,
    * columns (pilotis) with the lobby set back, an arcade, or the facade run
@@ -1052,7 +1052,9 @@ export interface BuildingDesign {
   /** how a tall building finishes */
   // (a save from before 2026-12-11 can carry "cake", the old wedding-cake
   // crown; it is drawn as the street's top: the Setbacks form is that shape)
-  crown?: "none" | "setback" | "spire" | "mast";
+  // the later six are crowns the city already drew on its own towers, named
+  // for the player (owner, 2026-12-15: "a few more crowns")
+  crown?: "none" | "setback" | "spire" | "mast" | "lantern" | "slant" | "helipad" | "ziggurat" | "chateau" | "pinnacles";
   /**
    * THE FRONT'S DEPTH: what stands out of the wall. Floor bands (slab edges
    * run out as white ledges), window frames (a box round every window),
@@ -1061,6 +1063,15 @@ export interface BuildingDesign {
    * the period's own relief. Absent = what the facade's period does.
    */
   depth?: "flat" | "bands" | "frames" | "balconies" | "grid" | "bays" | "loggias";
+  /**
+   * WHAT IS ADDED ON TOP OF THE WALL (owner, 2026-12-15: "add multiple into
+   * one"). `depth` is how the wall itself is modelled, one at a time; these
+   * stand off it and combine with it and with each other: floor bands with
+   * balconies, frames with pop-out bays. Balconies and pop-out bays take the
+   * same bays, so one or the other. Old saves name these in `depth` itself,
+   * which still draws.
+   */
+  depthAdd?: ("bands" | "balconies" | "bays")[];
   /**
    * A SECOND MATERIAL on the front: whole bays clad in another facade (a
    * family key, e.g. "glass", "stackbrick"), standing a little proud of the

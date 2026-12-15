@@ -182,7 +182,7 @@ pub fn pnl_add(s: &mut GameState, key: &str, amt: f64) {
 pub fn co_share_on(s: &GameState, h: &Holding) -> f64 {
     match h.fundShare { Some(f) if f.0 > 0.0 && f.0 < 1.0 && h.fundOwned != Some(true) && live(s) => f.0, _ => 0.0 }
 }
-pub(super) fn move_fund_cash(f: &mut PlayerFund, amt: f64, kind: &str) {
+pub(crate) fn move_fund_cash(f: &mut PlayerFund, amt: f64, kind: &str) {
     if amt == 0.0 || amt.is_nan() { return; }
     f.cash = JsNum(f.cash.0 + amt);
     let fl = f.flows.get_or_insert_with(JsMap::new);
@@ -226,7 +226,7 @@ pub(super) fn waterfall(f: &PlayerFund, amount: f64) -> Fall {
     let to_gp = round((pref + capital + split) * gp_capital_share(f));
     Fall { pref, capital, split, promote, to_gp, to_lp: pref + capital + split - to_gp }
 }
-pub(super) fn apply_distribute(s: &mut GameState, amount: f64) -> f64 {
+pub(crate) fn apply_distribute(s: &mut GameState, amount: f64) -> f64 {
     if !live(s) { return 0.0; }
     let mut want = round(min(amount, fm(s).cash.0));
     if want <= 0.0 { return 0.0; }

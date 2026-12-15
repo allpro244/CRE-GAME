@@ -16,6 +16,7 @@ import { projection, type Proj } from "./projection";
 import { cityVisualState } from "@/map/cityVisuals";
 import { selMessage } from "./selMessage";
 import { ownedMessage } from "./ownedMessage";
+import { marksMessage, namesMessage } from "./mapMarks";
 import type { BuildingVolume } from "@/map/volume";
 
 type Ipc = { postMessage: (s: string) => void };
@@ -146,7 +147,8 @@ export function startGodotBridge() {
     else if (m.t === "hover") st.hover(m.bbl ?? null);
   });
 
-  let ownedKey = "";
+  let ownedKey = "", marksKey = "", namesKey = "";
+  let origin: [number, number] | null = null;
   let selKey = "";
   let dynKey = "";
   let lensKey = "";
@@ -170,6 +172,17 @@ export function startGodotBridge() {
       if (bbls.length) send({ t: "fit", bbls, off: panelOffset() });
     }
     if (!p || s.lens !== p.lens) send({ t: "lens", lens: s.lens });
+    if (p && s.game && s.parcels && (s.mapFilter !== p.mapFilter || s.mapFirm !== p.mapFirm)) {
+      const mm = marksMessage(s.game, s.parcels, s.mapFilter, s.mapFirm);
+      const mk = JSON.stringify(mm);
+      if (mk !== marksKey) { marksKey = mk; send(mm); }
+    }
+    // the place names: the bar's Names switch, and the civic works' names (parks, stations, bridges)
+    if (origin && (!p || s.placeNames !== p.placeNames || s.game?.lines !== p.game?.lines)) {
+      const nm = namesMessage(s.game, s.parcels, s.city, origin, s.placeNames);
+      const nk = JSON.stringify(nm);
+      if (nk !== namesKey) { namesKey = nk; send(nm); }
+    }
     // step 4 (light): the Graphics setting picks Godot's look (city.gd apply_graphics)
     if (!p || s.graphics !== p.graphics) send({ t: "graphics", q: s.graphics });
     // the active lens's colours, lot by lot (lensItems.ts), only when they change
@@ -183,11 +196,14 @@ export function startGodotBridge() {
       citySent = s.city;
       const t0 = performance.now();
       const city = cityPayload(s.city);
+      origin = city.source.origin;
       lotRings = new Map(city.parcels.map((pp) => [pp.bbl, pp.ring as [number, number][]]));   // the player's forms are solved on these (dynItems)
       try {
         (city as unknown as { landmarks: unknown }).landmarks = landmarks(s.city.buildings3d as BuildingVolume[], city.source.origin, s.city.seed);
       } catch (e) { console.warn("godot: landmarks failed", e); }
       send({ t: "city", city });
+      const nm = namesMessage(s.game, s.parcels, s.city, origin, s.placeNames);
+      namesKey = JSON.stringify(nm); send(nm);
       projection.reset();
       console.log(`godot: city sent in ${Math.round(performance.now() - t0)} ms`);
     }
@@ -199,6 +215,12 @@ export function startGodotBridge() {
       const om = ownedMessage(s.game, s.ownedMark);
       const k = JSON.stringify(om);
       if (k !== ownedKey) { ownedKey = k; send(om); }
+      // the map's pins and filter (mapMarks.ts): what is for sale, and Book / Cranes / one firm
+      if (s.parcels) {
+        const mm = marksMessage(s.game, s.parcels, s.mapFilter, s.mapFirm);
+        const mk = JSON.stringify(mm);
+        if (mk !== marksKey) { marksKey = mk; send(mm); }
+      }
       // the light: this month's weather and snow, as the map's own sky reads it
       const v = cityVisualState(s.game);
       const sky = { t: "sky", month: ((Math.floor(s.game.month) % 12) + 12) % 12 + 1, weather: v.weather, precipitation: v.precipitation, overcast: v.overcast, snow: v.snowCover };
@@ -234,7 +256,7 @@ export function startGodotBridge() {
     // (on the first menu too: a page reloaded over a shell still showing the last town)
     if (s.phase === "menu") {
       send({ t: "clear" });
-      citySent = null; ownedKey = ""; dynKey = ""; skyKey = "";
+      citySent = null; ownedKey = ""; marksKey = ""; namesKey = ""; origin = null; dynKey = ""; skyKey = "";
       projection.reset();
     }
   };

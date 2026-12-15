@@ -546,7 +546,7 @@ func _person_at(i: int, q: Vector2) -> Array:
 # (base, a point on the kerb line, nrm in from it) never out past the kerb into the road: round
 # the building side instead
 func _clear_of(p: Vector2, base := Vector2.INF, nrm := Vector2.ZERO, who := -1, group := -1) -> Vector2:
-	for k in 2:
+	for k in 4:      # (out of one circle may be into the next: a tree pit is four)
 		var o := _obstacle_at(p, 0.28, who, group)
 		if o.is_empty():
 			break

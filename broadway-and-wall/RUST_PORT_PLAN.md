@@ -1486,6 +1486,18 @@ the month much. So:
     `rivalStress` mismatch that was already there (a stressed firm's refinance picks another lender;
     reported).
 
+- **Whether the street takes a new fund** (reader `firmEntryPitchAll`; `engine-rs/src/month/firmentry.rs`). rivals.ts
+  `firmEntryPitch`:
+  - the leverage: the cap rate plus underwritten growth, over the coupon a firm pays;
+  - the product: the year's trades and job starts per firm, against what a sponsor must deploy;
+  - the thinning: the money already chasing deals (`marketAppetite`);
+  - the pitch (the distress pitch when the coupon is over the total return), and the slots.
+
+  Its four constants (`RATE_SPREAD`, `SPREAD_FULL`, `DISTRESS_PITCH`, `DEPLOY_YR`) are exported from rivals.ts and
+  generated into tables.rs. Read by the firms' entry, successor funds, land funds and foreign money, and by month
+  close's fund raise. The PREP moves the cap rates and the index, adds and removes a year of trades, varies the
+  dry-powder record and makes firms builders or not. 140 replays match, with 115 different answers.
+
 #### Item 5: development and the city (map, 2026-12-14)
 
 What the month runs of development and the city, in sim.ts's order, still in TypeScript:

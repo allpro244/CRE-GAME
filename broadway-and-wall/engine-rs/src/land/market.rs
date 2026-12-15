@@ -35,37 +35,37 @@ pub fn at(d: &Option<PerClass<f64>>, k: usize) -> Option<f64> {
     d.as_ref().and_then(|d| d.get(k).copied())
 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 pub struct TenderExp { pub loads: Vec<f64>, pub markup: Vec<f64> }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 pub struct LandQueue { pub psf: Vec<f64>, pub ahead: Vec<f64>, pub total: f64, pub absYr: f64, pub r: f64 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 pub struct Bands { pub stock: Vec<f64>, pub occ: Vec<f64>, pub rent: Vec<f64>, pub read: Option<Vec<f64>> }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 pub struct LocBands { pub w: Vec<f64>, pub rent: Vec<f64>, pub read: Option<Vec<f64>> }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 pub struct LocRisk { pub prem: Vec<f64> }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 pub struct TierCtx { pub month: f64, pub vintage: Option<PerClass<f64>> }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 pub struct OpexIdx { pub labour: f64, pub energy: f64, pub ins: f64 }
 
 /// The construction lender's desk price (`econ.deskPx[CONSTRUCTION_LENDER]`).
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 pub struct DeskPx { pub fund: f64, pub opex: f64, pub el: LossBy, pub cap: LossBy }
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 pub struct LossBy { pub construction: Option<f64>, pub land: Option<f64> }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 pub struct Abate { pub pct: f64, pub years: f64 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 pub struct Market {
     pub locIdxMean: Option<f64>,
     pub landIdx: f64,

@@ -96,7 +96,7 @@ pub const MONTH: &[Entry] = &[
     rs("tickGroundLeases"),
     rs("tickLeaseholds"),
     rs("tickBuildToSuit"),
-    ts("tickSales"),
+    rs("tickSales"),
     rs("tickLandComps"),
     rs("tickBrokerCalls"),
     rs("tickEarlyLooks"),

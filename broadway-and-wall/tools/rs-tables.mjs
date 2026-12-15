@@ -454,6 +454,8 @@ const TABLES = [
   ["PRODUCT_TERMS", E.PRODUCTS.map((p) => [p.id, !!p.recourse, p.prepay, p.prepayM ?? 0, p.kicker ?? -1])],
   // a desk's name as its sheet prints it (debt.ts quote: "<label> lends on … only")
   ["PRODUCT_LABELS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.label.split(" · ")[0]]))],
+  // each sheet whole, as debt.ts productById hands it to the interface (PRODUCTS, then INTERNAL_PRODUCTS), as JSON
+  ["PRODUCTS_JSON", [...E.PRODUCTS, ...E.INTERNAL_PRODUCTS].map((p) => [p.id, JSON.stringify(p)])],
   // ...and whole, as the refinance and facility desks print it (debt.ts refinance, facility.ts facilityQuotes)
   ["PRODUCT_FULL_LABELS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.label]))],
   // the fields the refinance card copies off a sheet as the sheet has them (a missing one stays missing), as JSON
@@ -510,6 +512,10 @@ const TABLES = [
   ["CONDUIT_PRODUCT_LENDER", E.PRODUCTS.find((p) => p.window)?.lender ?? ""],
   ["PRODUCT_LENDER", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.lender]))],
   ["LENDER_NAMES", E.lenderNames()],
+  // lenders.ts lenderBlurb and lenderConstitution (as JSON), by name, and by kind alone for a name KIND does not know
+  ["LENDER_BLURB", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.blurb ?? ""]))],
+  ["LENDER_CONSTITUTION", [...Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [`${k}|${v.kind}`, JSON.stringify(E.lenderConstitution({ name: k, kind: v.kind }))]),
+    ...["bank", "life", "conduit", "fund"].map((kind) => [`|${kind}`, JSON.stringify(E.lenderConstitution({ name: "", kind }))])]],
   ["LENDING_OPEX_PCT", E.LENDERS_K.LENDING_OPEX_PCT],
   ["LENDER_TAX_RATE", E.LENDERS_K.TAX_RATE],
   ["WHOLESALE_SPREAD", E.LENDERS_K.WHOLESALE_SPREAD],

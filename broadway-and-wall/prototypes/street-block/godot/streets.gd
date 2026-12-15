@@ -2366,7 +2366,7 @@ func _yard(bbl: String) -> Dictionary:
 		var g := _vacant_ground(bbl)
 		if not g.is_empty():
 			var paths := _vacant_paths(bbl)
-			return {"sig": _sig(bbl), "items": _vacant_items(bbl, paths), "lawn": [], "vacant": g, "paths": paths}
+			return {"sig": _sig(bbl), "items": _vacant_items(bbl, paths, g), "lawn": [], "vacant": g, "paths": paths}
 	return {}
 
 
@@ -2560,21 +2560,29 @@ func _vacant_ground(bbl: String) -> Array:
 	return out
 
 
-func _vacant_items(bbl: String, paths: Array) -> Array:
+func _vacant_items(bbl: String, paths: Array, ground: Array) -> Array:
 	var lot: PackedVector2Array = W._ccw(W.lot_ring.get(bbl, PackedVector2Array()))
 	var items := []
 	var z := KERB_H - 0.01
 	var n := lot.size()
-	for i in n:
-		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
+	# the fence stands on the lot's open ground's street edges: the ground is clipped to the
+	# block edge (a lot ring can reach across the footway to the kerb, and its fence then ran
+	# outside the street trees)
+	var fence_edges := []
+	for gp in ground:
+		var gn: int = gp.size()
+		for i in gn:
+			var a: Vector2 = gp[i]; var b: Vector2 = gp[(i + 1) % gn]
+			if a.distance_to(b) < 2.0:
+				continue
+			var t := (b - a).normalized()
+			if on_footway((a + b) * 0.5 + Vector2(t.y, -t.x) * 0.8):
+				fence_edges.append([a, b])
+	for fe in fence_edges:
+		var a: Vector2 = fe[0]; var b: Vector2 = fe[1]
 		var L := a.distance_to(b)
-		if L < 2.0:
-			continue
 		var t := (b - a) / L
 		var out := Vector2(t.y, -t.x)                  # outward of a counter-clockwise ring
-		var mid := (a + b) * 0.5
-		if not on_footway(mid + out * 1.2):
-			continue
 		# the fence along the street side, 0.3 m in, in 2.5 m panels; a gap for a gate now and then
 		var k := maxi(1, roundi((L - 0.6) / 2.5))
 		var step := (L - 0.6) / k

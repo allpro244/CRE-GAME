@@ -182,11 +182,22 @@ Surf glass_pane(vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, b
 			near = 1.0;
 		}
 		// a window air conditioner in the lower sash of an old apartment
-		if (!office && fract(r * 53.0) < 0.16 * wear && gl.y < gs.y * 0.3 && abs(g.x - (lo.x + hi.x) * 0.5) < gs.x * 0.36) {
+		if (!office && fract(r * 53.0) < 0.06 + 0.16 * wear && gl.y < gs.y * 0.3 && abs(g.x - (lo.x + hi.x) * 0.5) < gs.x * 0.36) {
 			s.alb = vec3(0.62, 0.62, 0.6) * (gl.y < gs.y * 0.27 ? 1.0 : 0.6) * (0.85 + 0.15 * step(0.5, fract(g.x * 18.0)));
 			s.rough = 0.5; s.metal = 0.3; s.spec = 0.4; s.emi = vec3(0.0);
 			return s;
 		}
+	}
+	// a lower sash pushed up for air: no glass there, the room seen straight, the meeting rails doubled
+	if (!office && blinds && fract(r * 67.0) < 0.1 && gs.y > 0.9) {
+		float op = gs.y * (0.25 + 0.2 * fract(r * 71.0));
+		if (gl.y < op) {
+			if (gl.y > op - 0.05) { s.alb = frame; s.rough = 0.5; s.metal = 0.2; s.emi = vec3(0.0); return s; }
+			s.alb = vec3(0.0); s.rough = 1.0; s.metal = 0.0; s.spec = 0.0;
+			s.emi = inside * 0.35;
+			return s;
+		}
+		if (abs(gl.y - gs.y * 0.5 - op * 0.5) < 0.03) { s.alb = frame; s.rough = 0.5; s.metal = 0.2; s.emi = vec3(0.0); return s; }
 	}
 	// plain glass: dark, 4% reflective head-on, a mirror only at grazing angles (Fresnel does that)
 	// the recess: the head and the jambs keep the sky off the glass near them
@@ -203,6 +214,16 @@ Surf glass_pane(vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, b
 	s.alb = mix(s.alb, frame, cov);
 	s.rough = mix(s.rough, 0.5, cov);
 	return s;
+}
+
+// Porcelain enamel or painted steel after decades outside: the colour chalks toward grey, and
+// fades unevenly from panel to panel, with a rust-brown streak here and there from the fixings.
+vec3 enamel(vec3 a, vec2 m, float seed) {
+	float pn = hash(floor(m / vec2(1.5, 1.2)) + seed);
+	vec3 g = mix(a, vec3(lum(a)), 0.4 + 0.15 * pn);
+	g = mix(g, vec3(0.5, 0.5, 0.48), 0.12 + 0.12 * pn);   // chalking
+	g *= 0.92 + 0.12 * vnoise(m * vec2(4.0, 1.0) + seed);
+	return mix(g, vec3(0.22, 0.13, 0.08), 0.25 * smoothstep(0.75, 0.95, vnoise(vec2(m.x * 6.0, m.y * 0.4) + seed * 3.0)));
 }
 
 // Everything a fragment of wall needs to know, worked out once in fragment().
@@ -897,7 +918,7 @@ Surf wall_between(Ctx c, Surf S, vec2 q) {
 		}
 	} else if (c.kind == K_RIBBON || c.kind == K_METAL) {
 		float jt = fract(c.m.x / (c.kind == K_METAL ? 0.6 : 1.5));
-		S.alb = c.kind == K_RIBBON ? c.accent * (jt < 0.015 ? 0.7 : 1.0) : c.wall * (jt < 0.04 ? 0.6 : (jt < 0.08 ? 1.1 : 1.0));
+		S.alb = c.kind == K_RIBBON ? enamel(c.accent, c.m, c.seed) * (jt < 0.015 ? 0.7 : 1.0) : c.wall * (jt < 0.04 ? 0.6 : (jt < 0.08 ? 1.1 : 1.0));
 		S.rough = 0.35; S.metal = 0.4; S.nm = vec3(0.5, 0.5, 1.0);
 	} else if (c.kind == K_GRID || c.kind == K_DAYLIGHT || c.kind == K_BRUTAL) {
 		bool colm = abs(px) > b * 0.5 - (c.kind == K_GRID ? 0.3 : 0.42);
@@ -947,7 +968,7 @@ Surf wall_between(Ctx c, Surf S, vec2 q) {
 		S.alb = c.wall * (sl < 0.25 ? 0.5 : 0.95 + 0.1 * hash(vec2(floor(c.m.x / 0.11), 3.0)));
 		S.nm = vec3(0.5, 0.5, 1.0);
 	} else if (c.kind == K_MIDC) {
-		if (abs(px) < hw + 0.05 && py < c.y0) S.alb = c.accent * (py > c.y0 - 0.05 ? 0.6 : 1.0);   // the enamel panel under each window
+		if (abs(px) < hw + 0.05 && py < c.y0) S.alb = enamel(c.accent, c.m, c.seed) * (py > c.y0 - 0.05 ? 0.6 : 1.0);   // the enamel panel under each window
 	} else if (c.kind == K_MODERNE) {
 		for (int k = 0; k < 3; k++) {
 			if (abs(py - (c.y1 + 0.18 + float(k) * 0.16)) < 0.035) S.alb = c.accent;
@@ -1008,6 +1029,24 @@ Surf storey(Ctx c, Surf S) {
 	if (shape == W_TRIPLE) { float tw = 2.0 * hw / 3.0; sub = clamp(round(q.x / tw), -1.0, 1.0) * tw; q.x -= sub; hw = tw * 0.5 - 0.06; shape = W_RECT; }
 	if (shape == W_CHICAGO) shape = W_RECT;
 	bool in_open = in_shape(q, hw, y0, y1, shape);
+	// a window box on the sill of the odd apartment: a painted or terra-cotta trough, and what grows
+	// in it spilling over the lower glass (geraniums, ivy)
+	bool homey = c.kind == K_BRICK || c.kind == K_STONE || c.kind == K_STUCCO || c.kind == K_CLAP || c.kind == K_ROMAN || c.kind == K_TUDOR || c.kind == K_MODERNE;
+	if (homey && c.fl >= 1.0 && hash(vec2(c.cell * 1.3 + c.seed * 11.0, c.fl * 3.7)) < 0.09 && abs(c.px - c.jit) < c.hw + 0.06 && c.py > y0 - 0.12 && c.py < y0 + 0.36) {
+		float bk = hash(vec2(c.cell, c.fl + c.seed));
+		if (c.py < y0 + 0.12) {
+			vec3 bc = bk < 0.4 ? vec3(0.42, 0.18, 0.1) : (bk < 0.7 ? vec3(0.025, 0.06, 0.035) : vec3(0.16, 0.16, 0.15));
+			Surf s = flat_surf(bc * (c.py > y0 + 0.09 ? 1.2 : (c.py < y0 - 0.09 ? 0.6 : 1.0)), 0.7);
+			return s;
+		}
+		float lv = vnoise(vec2(c.m.x * 14.0, c.py * 14.0) + c.cell * 5.0);
+		float top_ = y0 + 0.2 + 0.22 * vnoise(vec2(c.m.x * 5.0, c.fl) + c.seed);
+		if (c.py < top_ && lv > 0.22) {
+			vec3 leaf = mix(vec3(0.05, 0.14, 0.04), vec3(0.12, 0.25, 0.06), lv);
+			if (bk > 0.3 && hash(floor(vec2(c.m.x, c.py) * 18.0)) > 0.7) leaf = bk > 0.65 ? vec3(0.6, 0.06, 0.05) : vec3(0.75, 0.35, 0.5);   // the flowers
+			return flat_surf(leaf, 0.8);
+		}
+	}
 	if (!in_open) {
 		Surf W = wall_between(c, S, q);
 		float qx = c.px - c.jit;
@@ -1105,6 +1144,22 @@ Surf storey(Ctx c, Surf S) {
 		float milky = smoothstep(0.75, 1.0, pane) * 0.35 * c.wear;
 		s.alb = mix(s.alb, vec3(0.30, 0.32, 0.30), milky);
 		s.rough = mix(0.08, 0.2, milky);
+	}
+	// over a shop, the odd upstairs tenant (a tailor, a dentist, a lawyer) gilds its name on the
+	// glass: a line of gold-leaf letters across the middle, shaded edges, not meant to be read
+	if (c.gk == G_SHOP && c.fl == 1.0 && hash(vec2(floor(c.m.x / (c.b * 3.0)), c.seed * 19.0)) < 0.3) {
+		float ly = (g.y - (y0 + (y1 - y0) * 0.45)) / 0.2;
+		if (abs(ly) < 1.0 && abs(g.x) < hw - 0.12) {
+			vec2 lc = vec2(g.x / 0.13, ly * 2.5);
+			float li = floor(lc.x);
+			float lh = hash(vec2(li, c.cell + c.seed * 7.0));
+			vec2 lf = vec2(fract(lc.x), lc.y * 0.5 + 0.5);
+			ivec2 bit = ivec2(int(lf.x * 3.0), int(lf.y * 5.0));
+			int pattern = int(lh * 32767.0);
+			bool on = lf.x > 0.12 && lf.x < 0.88 && ((pattern >> (bit.y * 3 + bit.x)) & 1) != 0;
+			if (lh < 0.12) on = false;   // a space between words
+			if (on) { s.alb = vec3(0.8, 0.6, 0.25); s.metal = 0.9; s.rough = 0.25; s.emi = vec3(0.0); }
+		}
 	}
 	return s;
 }

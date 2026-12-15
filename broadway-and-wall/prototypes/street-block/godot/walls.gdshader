@@ -632,6 +632,21 @@ Surf storey(Ctx c, Surf S) {
 	vec2 q = vec2(c.px - c.jit, c.py);
 	float hw = c.hw; float y0 = c.y0; float y1 = c.y1;
 	int shape = c.shape;
+	// the ground floor of a walk-up or row house: its windows raised over a basement, low basement
+	// windows at the pavement, iron grilles over the ground-floor glass on most of them
+	bool walkup_gf = c.gk == G_DOOR && c.fl == 0.0 && (c.kind == K_BRICK || c.kind == K_STONE || c.kind == K_ROMAN || c.kind == K_CLAP || c.kind == K_STUCCO || c.kind == K_TUDOR);
+	if (walkup_gf) {
+		y0 = max(y0, 1.15);
+		y1 = max(y1, y0 + 1.3);
+		float bq = abs(c.px - c.jit);
+		if (c.py > 0.12 && c.py < 0.72 && bq < hw * 0.85) {
+			// a basement window at the pavement, barred, dark behind
+			float bx = fract((c.px - c.jit) / 0.11);
+			if (bx < 0.18 || c.py > 0.68 || c.py < 0.16) return flat_surf(vec3(0.06, 0.06, 0.06), 0.5);
+			return flat_surf(vec3(0.03, 0.035, 0.04), 0.2);
+		}
+		if (c.py < 0.12 || (c.py > 0.72 && c.py < 0.82 && bq < hw * 0.95)) return flat_surf(mix(c.wall, c.tr, 0.5) * 0.8, 0.8);   // its sill and the plinth
+	}
 	// pomo arches its top floor; Romanesque and stucco arch the first floor
 	if (c.kind == K_POMO && c.m.y > c.top - fh * 1.2) shape = W_ARCH;
 	if ((c.kind == K_STUCCO || c.kind == K_ROMAN) && c.fl == 0.0) { shape = W_ARCH; hw = min(c.b * 0.36, 1.4); y1 = fh * 0.88; }
@@ -700,6 +715,13 @@ Surf storey(Ctx c, Surf S) {
 	if ((c.kind == K_STUCCO || c.kind == K_MODERNE || c.lint == L_HOOD) && c.fl >= 1.0 && hash(vec2(c.cell + c.seed * 3.0, c.fl)) < 0.35 && q.y < y0 + 0.95) {
 		float bx = fract(q.x / 0.12);
 		if (bx < 0.22 || q.y < y0 + 0.06 || abs(q.y - y0 - 0.92) < 0.03) return flat_surf(vec3(0.05), 0.5);
+	}
+	// iron security grilles over the walk-up's ground-floor windows, a little scroll band at the top
+	if (walkup_gf && c.seed > 0.3) {
+		float gx = fract((q.x + hw) / 0.13);
+		bool gb = gx < 0.14 || abs(q.y - y0 - 0.05) < 0.03 || abs(q.y - (y1 - 0.25)) < 0.025;
+		if (q.y > y1 - 0.25 && abs(fract((q.x + hw) / 0.26) - 0.5) < 0.12 && abs(fract((q.y - y1) / 0.25) - 0.5) < 0.2) gb = true;
+		if (gb) return flat_surf(vec3(0.05, 0.05, 0.055), 0.45);
 	}
 	// ---- inside the opening: the reveal, then the glass at the back of it
 	float rev = c.FB.w;

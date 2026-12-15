@@ -12,6 +12,7 @@ pub mod planning;
 pub mod splits;
 pub mod brokercalls;
 pub mod sale;
+pub mod closing;
 pub mod devdesk;
 pub mod devmonth;
 pub mod devlease;

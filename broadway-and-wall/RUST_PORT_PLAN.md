@@ -2443,6 +2443,16 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - TRAP: a value.rs helper that mirrors a TS one must take every branch the TS one does, including the lot branch
     its callers usually guard. A caller that forgets the guard gets 0, not an error.
 
+- **Your sale book's settings** (actions `setSaleInstructions`, `repriceListing`, `setBroker`, `setBrokerAll`, replayed
+  as `act:*`; `actions/sell.rs`). These are actions.ts's, with `saleInstructionsError` and `cleanInstructions`. The
+  PREP gives the player a few buildings first, since a new game's player holds none. Every `if` in the six
+  functions is counted both ways; 336 replays identical.
+  - TRAP: a standing instruction arrives as JSON, where a NaN is `null`. TS's `!== undefined` treats a present
+    `null` as given, so `sell.rs` reads a key as absent, given or given-but-not-a-number.
+  - TRAP (the harness, all `act:*`): TS's `clone` does not carry `GameState.monthReserve`, and the harness's
+    `into` deleted every key the clone lacked. Main's actions keep that key (actions.ts `adoptState`), so `into`
+    now does too.
+
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes
   due on its own date and is worked down the ladder: renewed (with cash taken out where the spread pays the

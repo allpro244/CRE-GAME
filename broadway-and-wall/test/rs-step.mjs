@@ -2307,8 +2307,11 @@ ALL.tickAuction = (s) => E.tickAuction(s, parcels);
 const ACTIONS = {
   setStance: {}, setOps: {}, setFlatsPricing: {}, setFlatsTerms: {}, setMinLeaseSf: {}, setMinLeaseSfAll: {}, setLeasingHold: {},
   delist: {}, declineSaleOffer: {}, pullGroundOffer: {},
+  setSaleInstructions: {}, repriceListing: { parcels: true }, setBroker: { parcels: true }, setBrokerAll: { parcels: true },
 };
-const into = (s, n) => { if (n !== s) { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, n); } };
+// as actions.ts adoptState: the month's noted reserves stay on the state object, which a clone does not carry
+// (GameState.monthReserve)
+const into = (s, n) => { if (n !== s) { for (const k of Object.keys(s)) if (k !== "monthReserve") delete s[k]; Object.assign(s, n); } };
 function actCall(name, s, args) {
   const r = E[name](s, ...(ACTIONS[name].parcels ? [parcels] : []), ...args);
   if (r && typeof r === "object" && r.s && typeof r.s === "object" && "holdings" in r.s) {
@@ -7379,6 +7382,16 @@ Object.assign(ARGS, {
   "act:declineSaleOffer": (x) => { const off = Object.keys(x.holdings).filter((b) => x.holdings[b].sale?.offer); return [off.length && arand() < 0.8 ? pickOf(off) : actBbl(x)]; },
   "act:pullGroundOffer": (x) => { const go = Object.keys(x.holdings).filter((b) => x.holdings[b].groundOffer); return [go.length && arand() < 0.7 ? pickOf(go) : actBbl(x)]; },
 });
+// your sale book's settings: standing instructions (either side, both, none, ill-formed, withdrawn), a new ask (a cut,
+// a raise, the same, none), the leasing exclusive on a building or the book
+const onSale = (x) => { const sel = Object.keys(x.holdings).filter((b) => x.holdings[b].sale); return sel.length && arand() < 0.8 ? pickOf(sel) : actBbl(x); };
+Object.assign(ARGS, {
+  "act:setSaleInstructions": (x) => [onSale(x), pickOf([null, {}, { acceptAtOrAbove: 3e6 }, { declineBelow: 1.5e6 }, { acceptAtOrAbove: 3e6, declineBelow: 1.5e6 },
+    { acceptAtOrAbove: 1e6, declineBelow: 2e6 }, { acceptAtOrAbove: -5 }, { declineBelow: 0 }, { acceptAtOrAbove: null }, { declineBelow: null }, { acceptAtOrAbove: 2.4e6 + 0.4 }])],
+  "act:repriceListing": (x) => { const b = onSale(x), ask = x.holdings[b]?.sale?.ask ?? 5e6; return [b, pickOf([ask * 0.8, ask * 1.2, ask, -1, 0, null, ask + 0.4])]; },
+  "act:setBroker": (x) => [actBbl(x), arand() < 0.6],
+  "act:setBrokerAll": () => [arand() < 0.6],
+});
 // states for them: buildings on the market (marketed or quiet, some with an offer from a firm or not), fees offered for
 // ground lease, a fee leased out (whose terms are the lessee's), letters on the desk
 const actPrep = (x) => {
@@ -7393,11 +7406,29 @@ const actPrep = (x) => {
     }
     if (arand() < 0.25) h.groundOffer = { years: 99, sinceM: x.month - 1 };
     if (arand() < 0.15) h.groundLeased = true;
+    if (h.sale && arand() < 0.3) { h.sale.instructions = { acceptAtOrAbove: 4e6 }; if (arand() < 0.3) h.sale.unsolicited = true; if (h.sale.offer && arand() < 0.5) h.sale.offer.held = true; }
+    if (arand() < 0.3) h.broker = true;
     if (arand() < 0.2) { h.stanceBy = { office: 1 }; h.minLeaseSf = 2000; h.flatsFreeW = 2; h.flatsRenew = "ask"; h.flatsPricing = "office"; h.autoReplace = true; }
   }
   if (own.length && (x.lois ?? []).length && arand() < 0.5) { const b = pickOf(own); for (const l of x.lois.slice(0, 3)) l.bbl = b; }
 };
 for (const k of Object.keys(ARGS)) if (k.startsWith("act:")) PREP[k] = actPrep;
+// your sale book's settings act on deeds you hold: a new game's player holds none, so these states give it a few
+// buildings first (on the actions' own sequence), some residential, then actPrep's listings and offers
+let BUILT;
+const bookPrep = (x) => {
+  BUILT ??= Object.keys(parcels).filter((b) => parcels[b].class !== "land" && parcels[b].bldgArea > 0);
+  const owned = new Set((x.rivals ?? []).flatMap((r) => r.bbls));
+  for (let i = 0; i < 8; i++) {
+    const b = pickOf(BUILT);
+    if (owned.has(b) || x.holdings[b]) continue;
+    x.holdings[b] = { bbl: b, boughtM: x.month - 12, costBasis: 2e6 + Math.round(2e7 * arand()), loan: null, condition: "standard", tenants: [], cfHistory: [] };
+  }
+  actPrep(x);
+  // a deed on sale that the parcel table does not know (a lot split since)
+  if (arand() < 0.15) x.holdings["0-split-since"] = { bbl: "0-split-since", boughtM: x.month - 12, costBasis: 3e6, loan: null, condition: "standard", tenants: [], cfHistory: [], sale: { ask: 4e6, listedM: x.month - 1 } };
+};
+for (const k of ["act:setSaleInstructions", "act:repriceListing", "act:setBroker", "act:setBrokerAll"]) PREP[k] = bookPrep;
 // holdingsMonth: a jittered locIdxMeanBy makes every building's opex NaN, and a NaN on the month's books is a separate gap
 // (fund.rs `add` puts a NaN line back to 0 on the next amount, where TypeScript keeps NaN; RUST_PORT_PLAN.md)
 const REAL = { holdingsMonth: ["locIdxMeanBy"], tickHouseholdRegister: ["wageIdx", "natWageIdx", "cpi", "natCpi", "priceLevel", "fiscalRel", "bsMigPull", "population"] };

@@ -6,6 +6,7 @@
 import { useStore } from "@/state/store";
 import { cityPayload } from "./cityPayload";
 import { dynItems } from "./dynItems";
+import { lifeSync } from "./lifeItems";
 
 type Ipc = { postMessage: (s: string) => void };
 const ipc = (): Ipc | undefined => (window as unknown as { ipc?: Ipc }).ipc;
@@ -84,6 +85,7 @@ export function startGodotBridge() {
     }
   };
   useStore.subscribe((s, p) => sync(s, p));
+  useStore.subscribe((s, p) => lifeSync(s.game, p?.game, send));
 
   // Godot builds whatever town the game makes; the test run is Somewhere, city size, village, seed 12345.
   const begin = () => {

@@ -620,7 +620,7 @@ fn space_market(s: &mut GameState, month_deliveries: &JsMap<JsNum>, month_abs: &
 // ---------------------------------------------------------------- the cause ledger's pointers and the month's reads (why.ts, whyReads.ts, space.ts)
 
 /// whyGet (why.ts): the event with this id, while the ledger holds it.
-fn why_get(s: &GameState, id: Option<f64>) -> Option<&WhyEvent> {
+pub(crate) fn why_get(s: &GameState, id: Option<f64>) -> Option<&WhyEvent> {
     let l = s.why.as_ref()?;
     let id = id.filter(|x| t(Some(JsNum(*x))))?;
     if l.ev.is_empty() { return None; }

@@ -19,6 +19,7 @@ pub mod offmarket;
 pub mod queries;
 pub mod quotes;
 pub mod settings;
+pub mod stories;
 
 /// What an action answers besides the state.
 #[derive(Default)]
@@ -89,6 +90,7 @@ const RUNS: &[Run] = &[
     offmarket::run,
     queries::run,
     settings::run,
+    stories::run,
 ];
 
 /// The action `name` on the state `text` with `args`.

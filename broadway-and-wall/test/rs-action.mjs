@@ -33,6 +33,7 @@ const MODULES = [
   "offmarket",
   "queries",
   "settings",
+  "stories",
 ];
 for (const m of MODULES) Object.assign(ACTIONS, (await import(`./rs-action/${m}.mjs`)).default);
 

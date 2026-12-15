@@ -127,6 +127,8 @@ export const MODULES = [
   "firmCapital",
   // storyline — headliners, story stages and what's coming (display only).
   "storyline",
+  // cycleDigest: the month's digest and its deliveries (the cycle screen), for the Rust port's replay.
+  "cycleDigest",
   // books carries the balance-sheet stamp and month→year view helpers the
   // Books page uses for monthly income and last year's close.
   "books",

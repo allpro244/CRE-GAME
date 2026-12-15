@@ -8,6 +8,7 @@
 // Godot's own triangulator cannot cut holes.
 import { ShapeUtils, Vector2 } from "three";
 import type { GeneratedCity } from "@/citygen/index.mjs";
+import { seamsOf } from "./seams";
 
 type LL = [number, number];
 type Feature = { properties: Record<string, unknown>; geometry: { type: string; coordinates: unknown } };
@@ -29,6 +30,8 @@ export interface CityPayload {
   /** Street faces: a block's lot line, and per segment the half-street it fronts (hw) and its footway (sw), metres. */
   faces: { p: LL[]; hw: number[]; sw: number[] }[];
   labels: { kind: string; name: string; at: LL }[];
+  /** District seams [x0, y0, x1, y1] (seams.ts): dashed under the market lenses. */
+  seams: number[][];
 }
 
 const POLY = new Set(["land", "shallows", "beach", "seawall", "rock", "marsh", "esplanade", "paveland", "park", "stream", "apron", "pavement", "crosswalk", "alley", "sidewalk", "block", "pier", "water", "median", "pond"]);
@@ -64,13 +67,16 @@ export function cityPayload(c: GeneratedCity): CityPayload {
     points: {},
     faces: [],
     labels: [],
+    seams: [],
   };
+  const cells: { d: string; r: LL[] }[] = [];
   for (const v of c.buildings3d as { b: string; c: string; y: number; t: number; f: number; z0: number; z1: number; d: number; k?: number; x?: number; dk?: string; r: LL[] }[]) {
     if (!v.r?.length || !(v.z1 > v.z0) || v.k) continue;
     out.buildings.push({ bbl: v.b, cls: v.c, year: v.y, floors: v.f, base: r2(v.z0), height: r2(v.z1), tone: v.t ?? 0, roof: v.x ? 1 : 0, deco: v.d ? (v.dk ?? "box") : "", ring: ring(v.r) });
   }
   for (const f of (c.context as { features: Feature[] }).features) {
     const k = String(f.properties.kind), g = f.geometry;
+    if (g.type === "Polygon" && k === "pavement" && f.properties.d) cells.push({ d: String(f.properties.d), r: ring((g.coordinates as LL[][])[0]) });
     if (g.type === "Polygon" && POLY.has(k)) {
       const rings = (g.coordinates as LL[][]).map(ring).filter((r) => r.length >= 3);
       if (!rings.length) continue;
@@ -96,6 +102,7 @@ export function cityPayload(c: GeneratedCity): CityPayload {
     }
   }
   const xs = out.parcels.flatMap((p) => p.ring.map((q) => q[0])), ys = out.parcels.flatMap((p) => p.ring.map((q) => q[1]));
+  out.seams = seamsOf(cells);
   out.source.extent = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map((v) => Math.round(v));
   return out;
 }

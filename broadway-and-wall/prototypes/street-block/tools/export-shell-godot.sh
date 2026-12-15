@@ -12,7 +12,13 @@ WRY="${WRY:?set WRY to the unpacked godot_wry/addons/godot_wry folder}"
 P="$OUT/proj"; rm -rf "$P" "$OUT/windows" "$OUT/linux"; mkdir -p "$P/addons/godot_wry/bin" "$P/ui" "$OUT/windows" "$OUT/linux"
 G="$HERE/godot"
 # no baked city: the game sends its own and world.gd builds it
-cp -L "$G/city_view.json" "$G/city.gd" "$G/shell.gd" "$G/shell.tscn" "$G/world.gd" "$G/walls.gdshader" "$P/"
+cp -L "$G/city_view.json" "$G/shell.tscn" "$P/"
+# every script and shader except the old baked-city/bench mains (steps add their own: landmarks.gd, atmosphere.gd, life.gd...)
+for f in "$G"/*.gd "$G"/*.gdshader; do
+  case "$(basename "$f")" in main.gd|perf.gd) ;; *) cp -L "$f" "$P/" ;; esac
+done
+# Blender kits the steps generate (assets/kit, assets/life, ...), when present
+for k in kit life street; do [ -d "$HERE/assets/$k" ] && cp -rL "$HERE/assets/$k" "$P/$k"; done
 cp -rL "$HERE/assets/tex" "$P/tex"
 cp -rL "$HERE/assets/props" "$P/props"
 cp "$WRY/WRY.gdextension" "$P/addons/godot_wry/"

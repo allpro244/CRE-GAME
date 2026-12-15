@@ -285,6 +285,10 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
             inherit::inherit(s, &p);
         },
+        // the load path: the recorded splits' lots back into the parcel table; returns the lots added
+        "restoreCuts" => return Ok(Some(Value::from(load::restore_cuts(s)))),
+        // a reader: the parcel table as Rust holds it
+        "parcelsDump" => return Ok(Some(Value::from(crate::state::PARCELS.with(|p| p.borrow().as_ref().map(|t| serde_json::to_string(t).unwrap())).unwrap_or_default()))),
         "settleOpeningRates" => rivals_open::settle_opening_rates(s),
         "restrikeOpeningBooks" => if truthy(Some(arg(args, 0))) {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;

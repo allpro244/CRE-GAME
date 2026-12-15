@@ -3276,7 +3276,7 @@ parcels. CI runs hamlet and city.
 
 Slices (each a PR): 1. the harness, normalizeSetup, generateFirmName, shortFirmName, stockFromParcels,
 restampOpeningHistory, the opening news (done, #1372); 2. initEcon (open_game: the literal, the setup's flags, initEcon with
-the pre-history and the opening rents' q solve; the literal's banks are handed in until 3); 3. done (creation/lenders_open.rs); 4. done (creation/composition.rs, rivals_open.rs); 5-8 done (minds and lives, the opening surveys, reconcileDemand, the books restruck); 9 ported, pending (below); 3. initLenders + publishOpeningPrices (a new file,
+the pre-history and the opening rents' q solve; the literal's banks are handed in until 3); 3. done (creation/lenders_open.rs); 4. done (creation/composition.rs, rivals_open.rs); 5-8 done (minds and lives, the opening surveys, reconcileDemand, the books restruck); 9 ported, pending (below); 12: normalizeParcels and restoreCuts done; migrateHolderIds is a pre-v2 save's migration (a new game opens at HOLDER_IDS_V and it returns at once), left with save.ts in TypeScript; 3. initLenders + publishOpeningPrices (a new file,
 not lenders.rs); 4. initRivals; 5. ensureHolderLives; 6. the opening cap and land surveys; 7. reconcileDemand;
 8. settleOpeningRates + restrikeOpeningBooks; 9. inheritPortfolio; 10. the whole new_game in one call;
 11. firstListings; 12. restoreCuts, normalizeParcels, migrateHolderIds.

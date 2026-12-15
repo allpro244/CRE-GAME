@@ -173,6 +173,27 @@ for (const size of SIZES) {
   piece("stockFromParcels", [], E.stockFromParcels(parcels));
   const where = { citySize: city.size, cityLots: Object.keys(parcels).length };
   for (const seed of SEEDS) for (const name of SETUP_NAMES) open(seed, parcels, name, where);
+  // the load path's restoreCuts: a game whose firms recorded two lot splits (cut in that order, a third filed and not
+  // yet done), its table restored in TypeScript and in Rust, the lots added and the whole table compared
+  {
+    const g = E.newGame(SEEDS[0], parcels, 2_500_000, undefined, where);
+    const deeds = g.rivals.flatMap((r) => r.bbls.map((b) => [r, b])).filter(([, b]) => parcels[b]?.lotArea > 4000).slice(0, 3);
+    deeds.forEach(([r, b], i) => {
+      const P = parcels[b], a = Math.round(P.lotArea / 2);
+      const piece = (bbl, area, j) => ({ bbl, a: area, f: (P.lotFront ?? 25) / 2, d: P.lotDepth ?? 100, c: [P.centroid[0] + j * 1e-4, P.centroid[1]] });
+      (g.splits ??= []).push({ id: 3 - i, parent: b, cuts: [], n: 2, pieces: [piece(b, a, 0), piece(`${b}-s${3 - i}`, P.lotArea - a, 1)], kind: "minor", filedM: 0, doneM: 2, cost: 3e4, odds: 1, by: r.id, ...(i < 2 ? { done: true } : {}) });
+    });
+    g.cutOrder = g.splits.filter((sp) => sp.done).map((sp) => "s:" + sp.id).reverse();
+    const table = structuredClone(parcels);
+    const want = E.restoreCuts(g, table, Object.keys(table));
+    const got = call("restoreCuts", [], JSON.stringify(g)).ret;
+    const out = [];
+    diff(want, got, "added", out);
+    diff(JSON.parse(JSON.stringify(table)), JSON.parse(call("parcelsDump", [], JSON.stringify(g)).ret), "parcels", out);
+    checked++; ran.restoreCuts = (ran.restoreCuts ?? 0) + 1; if (want.length) moved.restoreCuts = (moved.restoreCuts ?? 0) + 1;
+    if (out.length) fail(`${size} restoreCuts`, out);
+    rs.parcels_load(JSON.stringify(parcels));
+  }
   console.log(`ok    ${size} (${where.cityLots} lots): ${SEEDS.length} seed(s) x ${SETUP_NAMES.length} setup(s), ${((performance.now() - t0) / 1000).toFixed(1)} s`);
 }
 for (const seed of SEEDS) open(seed, undefined, "none", undefined);

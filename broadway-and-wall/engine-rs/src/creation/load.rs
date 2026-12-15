@@ -55,3 +55,21 @@ pub fn normalize_parcels(text: &str) -> Result<String, String> {
     for (k, v) in fixes { table.set(k, v); }
     Ok(jv::stringify(&t))
 }
+
+/// sim.ts restoreCuts: the recorded splits' lots put back into the parcel table (state::PARCELS) in the order they
+/// were cut, then every recorded split (each is idempotent). The lots added, in order.
+pub fn restore_cuts(s: &crate::state::types::GameState) -> Vec<String> {
+    let mut added = Vec::new();
+    if let Some(order) = s.cutOrder.as_ref().filter(|o| !o.is_empty()) {
+        for c in order {
+            if !c.starts_with('s') { continue; }
+            let k: String = c.chars().skip(2).collect();
+            // splits.get(k): the recorded split whose String(id) is k
+            if let Some(sp) = s.splits.iter().flatten().find(|sp| crate::fmt::number_to_string(sp.id.0) == k) {
+                crate::month::splits::materialize_split(sp, &mut added);
+            }
+        }
+    }
+    if s.splits.is_some() { crate::month::splits::materialize_splits(s, &mut added); }
+    added
+}

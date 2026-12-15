@@ -254,7 +254,7 @@ func _on_ground(p: Vector2) -> bool:
 
 const KIT_PARTS := ["bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
-	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand"]
+	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink"]
 
 
 func build_ground(world) -> void:
@@ -282,6 +282,7 @@ func build_ground(world) -> void:
 		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(0.85, 0.84, 0.82), 0.25, {"desat": 0.95}),
 		"grass": _ground_mat("grass_ground", 3.5, Color(0.56, 0.75, 0.44), 0.35, {"dry": 0.15, "lawn": 1.0}),
 		"sand": _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2),
+		"vacant": _ground_mat("gravel_ground_01", 2.8, Color(0.64, 0.63, 0.6), 0.45, {"weeds": 1.0, "desat": 0.5}),
 		"marsh": _ground_mat("grass_ground", 4.0, Color(0.7, 0.8, 0.65), 0.5, {"dry": 1.0}),
 		"rock": _ground_mat("seaside_rock", 5.0, Color(0.85, 0.85, 0.82), 0.3),
 		"asphalt": _ground_mat("asphalt_02", 5.0, Color(0.9, 0.9, 0.9), 0.5, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
@@ -1451,8 +1452,9 @@ func build_furniture(world) -> void:
 	_index_lots()
 	for p in P["parcels"]:
 		var bbl := str(p["bbl"])
-		if not _lot_footprints(bbl).is_empty():
-			yards[bbl] = {"sig": _sig(bbl), "items": _yard_items(bbl), "lawn": _yard_lawn(bbl)}
+		var y := _yard(bbl)
+		if not y.is_empty():
+			yards[bbl] = y
 			_mark(bbl)
 	_lap("yard_items")
 	_flush_yards()
@@ -1900,6 +1902,7 @@ func _commit(kit: Dictionary) -> void:
 		"lamp_green": _shader("res://signal_lamp.gdshader", {"which": 2}),
 		"ped_walk": _shader("res://signal_lamp.gdshader", {"which": 3}),
 		"ped_stop": _shader("res://signal_lamp.gdshader", {"which": 4}),
+		"chainmesh": _shader("res://chainlink.gdshader", {}),
 	}
 	_car_mat = ShaderMaterial.new()
 	_car_mat.shader = load("res://life_car.gdshader")
@@ -2056,8 +2059,86 @@ func dress_lot(bbl: String) -> void:
 	var sig := _sig(bbl)
 	if yards.has(bbl) and yards[bbl]["sig"] == sig:
 		return
-	yards[bbl] = {"sig": sig, "items": _yard_items(bbl), "lawn": _yard_lawn(bbl)}
+	var y := _yard(bbl)
+	if y.is_empty():
+		if yards.has(bbl):
+			yards.erase(bbl)
+			_mark(bbl)
+		return
+	yards[bbl] = y
 	_mark(bbl)
+
+
+# What a lot's open ground is: a built lot's garden or forecourt, or, while a "land" lot stands
+# empty (nothing of the game's on it), New York's vacant lot: gravel and weeds behind a
+# chain-link fence on its street sides, a little scrub.
+func _yard(bbl: String) -> Dictionary:
+	if not _lot_footprints(bbl).is_empty():
+		return {"sig": _sig(bbl), "items": _yard_items(bbl), "lawn": _yard_lawn(bbl)}
+	if _lot_cls.get(bbl, "") == "land" and not W.dyn.has(bbl):
+		var g := _vacant_ground(bbl)
+		if not g.is_empty():
+			return {"sig": _sig(bbl), "items": _vacant_items(bbl), "lawn": [], "vacant": g}
+	return {}
+
+
+func _vacant_ground(bbl: String) -> Array:
+	var lot: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
+	if lot.size() < 3:
+		return []
+	var polys: Array = Geometry2D.offset_polygon(W._ccw(lot), -0.05)
+	var c: Vector2 = W._centroid(lot)
+	for rings in sw_cells.get(Vector2i(floori(c.x / 40.0), floori(c.y / 40.0)), []):
+		for hi in range(1, rings.size()):
+			if Geometry2D.is_point_in_polygon(c, rings[hi]):
+				var inner := []
+				for p in polys:
+					for q in Geometry2D.intersect_polygons(p, rings[hi]):
+						inner.append(q)
+				polys = inner
+	var out := []
+	for p in polys:
+		if absf(W._area(p)) > 12.0 and not Geometry2D.is_polygon_clockwise(p):
+			out.append(p)
+	return out
+
+
+func _vacant_items(bbl: String) -> Array:
+	var lot: PackedVector2Array = W._ccw(W.lot_ring.get(bbl, PackedVector2Array()))
+	var items := []
+	var z := KERB_H - 0.01
+	var n := lot.size()
+	for i in n:
+		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
+		var L := a.distance_to(b)
+		if L < 2.0:
+			continue
+		var t := (b - a) / L
+		var out := Vector2(t.y, -t.x)                  # outward of a counter-clockwise ring
+		var mid := (a + b) * 0.5
+		if not on_footway(mid + out * 1.2):
+			continue
+		# the fence along the street side, 0.3 m in, in 2.5 m panels; a gap for a gate now and then
+		var k := maxi(1, roundi((L - 0.6) / 2.5))
+		var step := (L - 0.6) / k
+		var gate := -1 if hsh(a.x, a.y, 94) < 0.5 else int(hsh(b.x, b.y, 95) * k)
+		for j in k:
+			if j == gate:
+				continue
+			var q := a + t * (0.3 + step * (j + 0.5)) - out * 0.3
+			var bs := Basis(Vector3.UP, _yaw_of(t)) * Basis.from_scale(Vector3(step / 2.5, 1.0, 1.0))
+			items.append(["chainlink", Transform3D(bs, g3(q.x, q.y, z)), Color.WHITE])
+	# scrub: a young tree or two that seeded itself, near the back
+	var lo := Vector2(INF, INF); var hi := -lo
+	for v in lot:
+		lo = lo.min(v); hi = hi.max(v)
+	var tries := int(clampf(absf(W._area(lot)) / 350.0, 0.0, 4.0))
+	for k in tries:
+		var p := Vector2(lerpf(lo.x, hi.x, hsh(lo.x + k, lo.y, 96)), lerpf(lo.y, hi.y, hsh(lo.y, lo.x + k, 97)))
+		if Geometry2D.is_point_in_polygon(p, lot) and _edge_dist(p, lot) > 2.0 and not on_footway(p) and hsh(p.x, p.y, 98) < 0.6:
+			var h := hsh(p.x, p.y, 99)
+			items.append(["tree_locust_y" if h < 0.6 else "tree_pear_y", Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3.ONE * (0.55 + 0.3 * h)), g3(p.x, p.y, z)), Color(1.0 + 0.1 * h, 1.0, 0.85)])
+	return items
 
 
 func clear_lot(bbl: String) -> void:
@@ -2105,12 +2186,14 @@ func _flush_yards() -> void:
 		var lmb = W.get_script().MB.new()
 		var any := false
 		for bbl in in_cell.get(cell, []):
-			for poly in yards[bbl].get("lawn", []):
-				var tri := Geometry2D.triangulate_polygon(poly)
-				for k in range(0, tri.size() - 2, 3):
-					var a: Vector2 = poly[tri[k]]; var b: Vector2 = poly[tri[k + 1]]; var c2: Vector2 = poly[tri[k + 2]]
-					lmb.tri(_M["grass"], g3(a.x, a.y, KERB_H + 0.004), g3(b.x, b.y, KERB_H + 0.004), g3(c2.x, c2.y, KERB_H + 0.004), Vector3.UP)
-					any = true
+			for which in ["lawn", "vacant"]:
+				var gm = _M["grass"] if which == "lawn" else _M["vacant"]
+				for poly in yards[bbl].get(which, []):
+					var tri := Geometry2D.triangulate_polygon(poly)
+					for k in range(0, tri.size() - 2, 3):
+						var a: Vector2 = poly[tri[k]]; var b: Vector2 = poly[tri[k + 1]]; var c2: Vector2 = poly[tri[k + 2]]
+						lmb.tri(gm, g3(a.x, a.y, KERB_H + 0.004), g3(b.x, b.y, KERB_H + 0.004), g3(c2.x, c2.y, KERB_H + 0.004), Vector3.UP)
+						any = true
 		if any:
 			var lmi := MeshInstance3D.new()
 			lmi.mesh = lmb.commit()

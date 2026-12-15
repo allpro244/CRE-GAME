@@ -1086,6 +1086,22 @@ def newsstand():
     p.save("newsstand")
 
 
+def chainlink():
+    """a chain-link fence panel 2.5 m along x (posts at both ends), 2.4 m high: galvanized
+    pipe posts and rails, the mesh a thin sheet Godot draws with chainlink.gdshader"""
+    reset()
+    pipe = mat("fencepipe", (0.55, 0.56, 0.56), 0.4, 0.8)
+    mesh = mat("chainmesh", (0.5, 0.52, 0.52), 0.5, 0.7)
+    p = Part()
+    L, H = 2.5, 2.4
+    for x in (-L / 2, L / 2):
+        p.cyl(pipe, (x, 0, H / 2 + 0.05), 0.03, H + 0.1, 8)
+    p.cyl(pipe, (0, 0, H), 0.02, L, 8, axis="X")
+    p.cyl(pipe, (0, 0, 0.08), 0.015, L, 8, axis="X")
+    p.box(mesh, (0, 0, H / 2 + 0.04), (L, 0.004, H - 0.08))
+    p.save("chainlink")
+
+
 # Sidewalk sheds: the scaffold tunnel over a footway while a facade is worked on. One bay is
 # 3.05 m along x, 3 m deep along y (the street at +y; Godot stretches the depth to the
 # footway), the deck at 3 m on steel pipe posts in two rows, a hunter-green plywood
@@ -1151,5 +1167,5 @@ def street_trees():
         y.update(trunk=sp["trunk"] * 1.0, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
         grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
-bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); street_trees()
+bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); street_trees()
 print("KIT done ->", OUT)

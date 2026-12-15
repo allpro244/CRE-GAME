@@ -21,6 +21,7 @@ uniform float detile = 0.6;     // blend in a second, rotated sample where the n
 
 uniform float desat = 0.0;      // paving: pull the photo texture's own hue toward grey before the tint
 uniform float lawn = 0.0;
+uniform float weeds = 0.0;      // a vacant lot: gravel and bare dirt with weeds in clumps, by the season
 uniform float flags = 0.0;      // poured concrete flags: UV in metres squared to the street
 uniform float kerbstone = 0.0;  // UV.x metres along the kerb, UV.y 0 at the road edge: joints and a rounded arris
 uniform float gutter = 0.0;     // UV.x along, UV.y 1 at the kerb: damper toward the kerb, grit, autumn leaves       // grass that follows the season
@@ -189,6 +190,18 @@ void fragment() {
 		c2 = mix(c2, autumn, smoothstep(0.42, 0.62, sz) * (0.6 + 0.4 * n2));
 		c2 = mix(c2, winter, smoothstep(0.65, 1.0, sz));
 		col = c2;
+		rough = 0.95;
+	}
+	if (weeds > 0.5) {
+		// dirt where the gravel has worn through, and weeds in clumps that thicken toward
+		// the lot's edges and follow the season: green, seeding yellow, then straw
+		float dirt = smoothstep(0.55, 0.75, texture(noise, wp.xz / 9.0 + 0.41).r);
+		col = mix(col, vec3(0.3, 0.25, 0.19), dirt * 0.6);
+		float w = smoothstep(0.4, 0.6, texture(noise, wp.xz / 3.2 + 0.3).r * 0.7 + n3 * 0.3);
+		float sz = city_season;
+		vec3 weed = mix(vec3(0.26, 0.33, 0.12), vec3(0.42, 0.4, 0.17), smoothstep(0.25, 0.5, sz));
+		weed = mix(weed, vec3(0.44, 0.38, 0.24), smoothstep(0.6, 0.95, sz));
+		col = mix(col, weed * (0.8 + 0.4 * n3), w * 0.9);
 		rough = 0.95;
 	}
 	// wet: everything darkens and shines; puddles stand in the low spots of roads and flags

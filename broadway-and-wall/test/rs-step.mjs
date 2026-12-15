@@ -75,6 +75,20 @@ const ALL = {
     return [x.net, x.gain, x.tax, x.kick, x.breakFee, x.release, x.loanPayoff, x.toSeller, x.partner, x.investors, x.forgiven,
       E.saleClosesIntoExchange(s, h, x.tax) ? 1 : 0, E.exchangeMinPrice(s, h, px), E.sellerCashAtClose(s, parcels, h, px)];
   })),
+  // a deed leaving the book, each of yours in turn (deedexit.rs): its brokers paid at the table or accrued
+  // (leasing.ts settleDeedPayablesAtExit), its ledger closed into an exit record (types.ts closeDeedLedger), its
+  // condition left on the street (value.ts leaveDeedCond); every third deed's ledger pooled first (poolDeedLedger);
+  // returns each deed's deposits (depositsOn)
+  deedExitAll: (s) => Object.keys(s.holdings ?? {}).map((b, i) => {
+    const h = s.holdings[b];
+    if (i % 3 === 2) E.poolDeedLedger(s, b);
+    E.settleDeedPayablesAtExit(s, parcels, b, h);
+    const ex = { bbl: b, address: "x", boughtM: h.boughtM, soldM: s.month, price: h.costBasis, basis: h.costBasis, gain: 0 };
+    E.closeDeedLedger(s, ex);
+    s.exits.push(ex);
+    E.leaveDeedCond(s, b);
+    return E.depositsOn(h);
+  }),
   // lot splits filed in an older save, recorded (lotsplit.ts tickSplits). It writes the parcel table, so it runs on a
   // copy of the table and of the BBL list, and returns what it added to the list and every piece's record after it
   // (the Rust table is loaded again after each replay, below)
@@ -3201,6 +3215,22 @@ const PREP = {
   tickPlanning: (x) => prepPlanning(x),
   tickSplits: (x) => prepSplits(x),
   tickBrokerCalls: (x) => prepBrokerCalls(x),
+  // cheques waiting at the table (settleLeasingPayables'), and each deed's ledger: from before or after it was
+  // bought, pooled, stamped, with a plan's IRR finite or not, money in or none
+  deedExitAll: (x) => {
+    PREP.settleLeasingPayables(x);
+    x.deedCf ??= {};
+    for (const [b, h] of Object.entries(x.holdings ?? {})) {
+      if (rand() < 0.15) { delete x.deedCf[b]; continue; }
+      const from = h.boughtM + (rand() < 0.7 ? 0 : rand() < 0.5 ? -3 : 4);
+      const cf = [from, -(1e6 + rand() * 5e6)];
+      for (let m = from + 1; m < x.month && cf.length < 40; m += 1 + Math.floor(rand() * 4)) cf.push(m, (rand() - 0.3) * 2e5);
+      if (rand() < 0.1) cf[1] = 5e5;
+      x.deedCf[b] = { cf, from, ...(rand() < 0.15 ? { pooled: 1 } : {}), ...(rand() < 0.1 ? { stamp: 1 } : {}),
+        ...(rand() < 0.4 ? { plan: { irr: rand() < 0.8 ? 0.05 + rand() * 0.1 : Infinity } } : {}) };
+      if (rand() < 0.6) h.condIdx = rand(); else delete h.condIdx;
+    }
+  },
   // the credit line's books (creditAll's: loans, mezz, fund and co-owned deeds), then JV partners, syndicates (pending
   // flows either way, several hurdles), kickers, prepayment, workouts (a short sale the lender takes or refuses),
   // recourse paper, the facility, marketed and quiet sales, depreciation taken, firms you have closed with

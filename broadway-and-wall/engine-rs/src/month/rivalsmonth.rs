@@ -27,12 +27,13 @@ fn maybe_new_firm(s: &mut GameState) { super::firmentry::maybe_new_firm(s) }
 fn maybe_successor_funds(s: &mut GameState, p: &P) { super::firmentry::maybe_successor_funds(s, p) }
 fn maybe_land_fund(s: &mut GameState, p: &P) { super::firmentry::maybe_land_fund(s, p) }
 fn tick_foreign_money(s: &mut GameState) { super::firmentry::tick_foreign_money(s) }
-fn orphan_to_tape(_s: &mut GameState, _p: &P) { todo!("dev/city: rivals.ts orphanToTape") }
+fn orphan_to_tape(s: &mut GameState, _p: &P) { super::orphans::orphan_to_tape(s) }
 fn rescue_orphan(_s: &mut GameState, _p: &P) { todo!("dev/city: rivals.ts rescueOrphan") }
 fn review_own_sites(_s: &mut GameState, _p: &P, _i: usize) { todo!("dev/city: rivals.ts reviewOwnSites") }
 fn note_reserve(_s: &mut GameState, _i: usize, _reserve: f64) { todo!("loans: rivals.ts noteReserve") }
-fn maturity_window(_s: &mut GameState, _p: &P, _i: usize, _wound: &[String]) { todo!("loans: rivals.ts maturityWindow") }
-fn ltv_aim(_s: &GameState, _r: &Rival) -> f64 { todo!("loans: rivals.ts ltvAim") }
+/// rivals.ts maturityWindow (loans' firmdebt.rs); adds the deeds it lists to `wound`.
+fn maturity_window(s: &mut GameState, p: &P, i: usize, wound: &mut Vec<String>) { let town = Town::new(s, p); super::firmdebt::maturity_window(s, &town, i, wound) }
+fn ltv_aim(s: &GameState, r: &Rival) -> f64 { super::firmdebt::ltv_aim(s, r) }
 fn quiet_talk_bbls(_s: &GameState) -> Vec<String> { todo!("sales: rivals.ts quietTalkBbls") }
 fn seller_event(_s: &GameState, _p: &P, _i: usize, _rec: &ParcelRecord, _bbl: &str) -> bool { todo!("sales: rivals.ts sellerEvent") }
 /// The quiet route's answer (firmDeals.ts openQuiet): sold to `buyer`, a negotiation open, or nothing doing.
@@ -41,9 +42,20 @@ enum Quiet { Sold(usize), Open, None }
 fn open_quiet(_s: &mut GameState, _p: &P, _i: usize, _rec: &ParcelRecord, _bbl: &str, _f: f64, _a0: f64, _t: f64, _top: usize, _why: f64) -> Quiet { todo!("sales: firmDeals.ts openQuiet") }
 fn quiet_sold_news(_s: &mut GameState, _p: &P, _i: usize, _rec: &ParcelRecord, _buyer: usize) { todo!("sales: rivals.ts quietSoldNews") }
 fn list_voluntary(_s: &mut GameState, _i: usize, _bbl: &str, _reserve: f64, _ask: f64, _why: f64) { todo!("sales: rivals.ts listVoluntary") }
-fn approach_beaten(_s: &mut GameState, _p: &P, _i: usize, _rec: &ParcelRecord, _bbl: &str, _ask: f64, _v: f64) -> bool { todo!("firms: the beaten deed offered to you (leasing.ts stampApproach with an ask, worthTheCall)") }
-/// rivals.ts windDown: a closed-end vehicle or an exiting firm sells what its clock says it must; the deeds it put up.
-fn wind_down(_s: &mut GameState, _p: &P, _i: usize) -> Vec<String> { todo!("firms: rivals.ts windDown") }
+/// tickRivals' first look: a firm selling a deed it outbid you for offers it to you before the tape (an approach,
+/// stamped with its roll), if the call is worth taking. Mutates the approaches and the news.
+fn approach_beaten(s: &mut GameState, p: &P, i: usize, rec: &ParcelRecord, bbl: &str, ask: f64, v: f64) {
+    let a = serde_json::json!({ "q": s.month.0, "refused": false, "ask": JsNum(ask), "inbound": true });
+    s.approaches.set(bbl, serde_json::from_value(a).expect("an approach"));
+    super::leasingmonth::stamp_approach(s, rec, bbl);
+    let worth = { let mut snap = super::lots::TownSnap::new(s, p); super::brokercalls::worth_the_call(s, p, &mut snap, rec, bbl, ask, v) };
+    if !worth { s.approaches.remove(bbl); return; }
+    let beat = s.beaten.as_deref().unwrap_or(&[]).iter().find(|b| b.bbl == bbl && b.firmId == s.rivals[i].id).cloned().unwrap();
+    let money = super::demand::money;
+    let text = format!("{} offers you {} (they outbid you in {}). Paid {}; asking {}. First look before the tape.",
+        s.rivals[i].name, rec.address, super::econ::month_label(beat.m.0), money(beat.theirs.0), money(ask));
+    s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
+}
 
 // ---------------------------------------------------------------- the firm's own pieces
 
@@ -129,8 +141,8 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
         let lev = { let town = Town::new(s, p); payout::rival_payout_month(s, &town, i, mo.aum) };
         let m = mind::mind_of(s, &s.rivals[i]);
         let winds_down = m.horizon.get("kind").and_then(|x| x.as_str()) == Some("closed_end") || exiting(&s.rivals[i]);
-        let wound: Vec<String> = if winds_down && !stressed(&s.rivals[i]) { wind_down(s, p, i) } else { Vec::new() };
-        if !stressed(&s.rivals[i]) { maturity_window(s, p, i, &wound); }
+        let mut wound: Vec<String> = if winds_down && !stressed(&s.rivals[i]) { super::firmwinddown::wind_down(s, p, i) } else { Vec::new() };
+        if !stressed(&s.rivals[i]) { maturity_window(s, p, i, &mut wound); }
         let mut to_sell: Vec<String> = Vec::new();
         if !stressed(&s.rivals[i]) {
             leverage_cut(s, p, i, lev, mo.aum, &wound, &mut to_sell);

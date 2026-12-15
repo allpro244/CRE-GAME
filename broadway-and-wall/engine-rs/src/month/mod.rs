@@ -9,6 +9,8 @@ pub mod contractors;
 pub mod cityjobs;
 pub mod citygov;
 pub mod planning;
+pub mod splits;
+pub mod brokercalls;
 pub mod devdesk;
 pub mod devmonth;
 pub mod devlease;
@@ -122,6 +124,35 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickTakePrivateApproach" => lots::with_parcels(|p| takeprivate::tick_take_private_approach(s, p)),
         "tickCityGov" => citygov::tick_city_gov(s),
         "tickPlanning" => planning::tick_planning(s),
+        // actions.ts tickBrokerCalls, over the table's lots in its order (test/rs-step.mjs tickBrokerCalls)
+        "tickBrokerCalls" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let bbls: Vec<String> = p.keys().map(String::from).collect();
+            brokercalls::tick_broker_calls(s, p, &mut snap, &bbls);
+        }),
+        // not a step: value.ts worthTheCall on every 17th lot at 0.95, 1.05 and 1.3 times its street value (test/rs-step.mjs worthCallAll)
+        "worthCallAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let keys: Vec<String> = p.keys().map(String::from).collect();
+            let mk = land::market_of(&s.econ);
+            let lp = value::LandPx::new(&s.econ, mk.as_ref());
+            let mut out: Vec<f64> = Vec::new();
+            for (i, b) in keys.iter().enumerate() {
+                if i % 17 != 3 { continue; }
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { out.push(-2.0); continue };
+                let v = value::asset_value(&lp, &rec, &s.econ, flats::grade_of(s, &rec), None);
+                for k in [0.95, 1.05, 1.3] { out.push(if brokercalls::worth_the_call(s, p, &mut snap, &rec, b, v * k, v) { 1.0 } else { 0.0 }); }
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // lotsplit.ts tickSplits: what it added to the BBL list, then every piece's record in the table after it
+        // (test/rs-step.mjs tickSplits; the harness loads the table again after each replay)
+        "tickSplits" => {
+            let added = splits::tick_splits(s);
+            let pieces: Vec<String> = s.splits.iter().flatten().flat_map(|sp| sp.pieces.iter().map(|p| p.bbl.clone())).collect();
+            let recs: Vec<(String, Option<crate::state::types::ParcelRecord>)> = lots::with_parcels(|p| pieces.into_iter().map(|b| { let r = p.get(&b).cloned(); (b, r) }).collect());
+            return ret(&(added, recs));
+        }
         "tickDevelopments" => devmonth::tick_developments(s),
         "tickPrograms" => devmonth::tick_programs(s),
         "tickConstructionLeasing" => devlease::tick_construction_leasing(s),

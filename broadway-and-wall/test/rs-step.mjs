@@ -3893,14 +3893,15 @@ const PREP = {
   // a quarter's handbacks (in and out of the window), failed and absorbed firms, closed banks, a wave said lately or long ago
   distressWaveNews: (x) => {
     const m = x.month;
-    if (rand() < 0.6) x.month = m - (m % 3);
+    if (rand() < 0.95) x.month = m - (m % 3);
     const mm = x.month;
     x.propertyLog ??= {};
-    const n = Math.floor(rand() * 9);
-    for (let i = 0; i < n; i++) (x.propertyLog[`b${i % 4}`] ??= []).push({ m: mm - Math.floor(rand() * 5), kind: rand() < 0.85 ? "default" : "trade" });
+    // enough defaults inside the quarter, often enough, that the wave is said on the CI shard's few replays too
+    const n = 5 + Math.floor(rand() * 8);
+    for (let i = 0; i < n; i++) (x.propertyLog[`b${i % 4}`] ??= []).push({ m: mm - Math.floor(rand() * 4), kind: rand() < 0.85 ? "default" : "trade" });
     for (const r of (x.rivals ?? []).slice(0, 3)) if (rand() < 0.4) { r.failedM = mm - Math.floor(rand() * 5); r.endReason = rand() < 0.7 ? "failed" : "absorbed"; }
     x.bankFails = rand() < 0.5 ? [] : [{ lender: "Harbor", kind: "bank", m: mm - 1, book: 1e8, delinq: 0.1, yours: 0 }, ...(rand() < 0.5 ? [{ lender: "Ashford", kind: "bank", m: mm - 4, book: 2e8, delinq: 0.2, yours: 1e6 }] : [])];
-    if (rand() < 0.5) x.distressWaveM = mm - (rand() < 0.5 ? 6 : 13); else delete x.distressWaveM;
+    if (rand() < 0.3) x.distressWaveM = mm - (rand() < 0.5 ? 6 : 13); else delete x.distressWaveM;
   },
   // A FUND AT ITS END: ground leases, loans, mezz, workouts, JV and syndicate deeds, ledgers and cheques at the table
   // (tickGroundLeases', saleProceedsAll', deedExitAll'), then the fund (prepFund) with its extension run out, some

@@ -9,7 +9,8 @@
 //!
 //! One dispatcher, one module per owner: debt.rs (the loans session's: the player's debt, with the debt screens'
 //! quotes in quotes.rs); buy.rs and offmarket.rs (the listings session's: buying off the tape, acquire.ts, and off
-//! the market, actions.ts); queries.rs (read-only queries the interface asks: an answer, the state untouched).
+//! the market, actions.ts); queries.rs (read-only queries the interface asks: an answer, the state untouched);
+//! settings.rs (the month close's: the player's settings on its buildings and sale book).
 use crate::state::types::GameState;
 use serde_json::Value;
 
@@ -21,6 +22,7 @@ pub mod leasing;
 pub mod offmarket;
 pub mod queries;
 pub mod quotes;
+pub mod settings;
 
 /// What an action answers besides the state.
 #[derive(Default)]
@@ -96,7 +98,8 @@ pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String>
         .or_else(|| fund::run(name, &mut s, &args))
         .or_else(|| leasing::run(name, &mut s, &args))
         .or_else(|| offmarket::run(name, &mut s, &args))
-        .or_else(|| queries::run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
+        .or_else(|| queries::run(name, &mut s, &args))
+        .or_else(|| settings::run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
     if o.err.is_some() && !o.keep { s = before; }
     // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
     // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy)

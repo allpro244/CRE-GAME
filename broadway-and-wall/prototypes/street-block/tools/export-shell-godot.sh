@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Package "the game's panels over the Godot city" as a Windows program.
+# Needs: Godot 4.8 + export templates, the godot_wry add-on unpacked at
+# $WRY (default: scratch download; https://github.com/doceazedo/godot_wry, MIT), and
+# the game's one-file build (pnpm package:onefile -> broadway-and-wall/dist/broadway-and-wall.html).
+# Output: <out>/GodotPanelsTest-windows.zip (exe + godot_wry.dll + READ_ME)
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+APP="$(cd "$HERE/../.." && pwd)"
+OUT="${1:-$HERE/out-shell}"
+WRY="${WRY:?set WRY to the unpacked godot_wry/addons/godot_wry folder}"
+P="$OUT/proj"; rm -rf "$P" "$OUT/windows" "$OUT/linux"; mkdir -p "$P/addons/godot_wry/bin" "$P/ui" "$OUT/windows" "$OUT/linux"
+G="$HERE/godot"
+# no baked city: the game sends its own and world.gd builds it
+cp -L "$G/city_view.json" "$G/shell.tscn" "$P/"
+# every script and shader except the old baked-city/bench mains (steps add their own: landmarks.gd, atmosphere.gd, life.gd...)
+for f in "$G"/*.gd "$G"/*.gdshader "$G"/*.gdshaderinc; do
+  case "$(basename "$f")" in main.gd|perf.gd) ;; *) cp -L "$f" "$P/" ;; esac
+done
+# Blender kits the steps generate (assets/kit, assets/life, ...), when present
+for k in kit life street hero; do [ -d "$HERE/assets/$k" ] && cp -rL "$HERE/assets/$k" "$P/$k"; done
+# the walk-mode hero (blender/hero_kit.py -> assets/hero/hero.glb)
+[ -s "$HERE/assets/hero/hero.glb" ] || echo "WARNING: assets/hero/hero.glb missing (blender -b -P blender/hero_kit.py -- assets/hero/hero.glb): no hero in walk mode"
+# the crowd (life): people.bin and people_tex/ are generated (bootstrap.sh: fetch-people.sh + people_kit.py)
+[ -s "$HERE/assets/life/people.bin" ] || echo "WARNING: assets/life/people.bin missing (run fetch-people.sh and blender -b --python blender/people_kit.py): no pedestrians"
+cp -rL "$HERE/assets/tex" "$P/tex"
+cp -rL "$HERE/assets/props" "$P/props"
+cp "$WRY/WRY.gdextension" "$P/addons/godot_wry/"
+cp -r "$WRY/bin/x86_64-pc-windows-msvc" "$WRY/bin/x86_64-unknown-linux-gnu" "$P/addons/godot_wry/bin/"
+[ -d "$WRY/icons" ] && cp -r "$WRY/icons" "$P/addons/godot_wry/"
+cp "$APP/dist/broadway-and-wall.html" "$P/ui/index.html"
+sed -e 's|export_path="../out/windows/BroadwayStreetTest.exe"|export_path="../windows/GodotPanelsTest.exe"|' \
+    -e 's|export_path="../out/linux/BroadwayStreetTest.x86_64"|export_path="../linux/GodotPanelsTest.x86_64"|' \
+    -e 's|include_filter="\*.json"|include_filter="*.json,ui/*.html,life/*.bin"|' \
+    "$G/export/export_presets.cfg" > "$P/export_presets.cfg"
+sed -e 's|run/main_scene="res://main.tscn"|run/main_scene="res://shell.tscn"|' \
+    -e 's|config/name=.*|config/name="Broadway \& Wall (Godot city, game panels)"|' \
+    -e 's|^window/size/viewport_height=720|window/size/viewport_height=720\nwindow/size/mode=2|' \
+    "$G/project.godot" > "$P/project.godot"
+cd "$P"
+# size: textures the scripts load themselves (wall arrays, people) import lossless, ~1.5-2 MB a
+# 1024 px photo; in the build they go lossy WebP (q 0.8, ~0.2 MB). Same memory once loaded
+# (both are kept uncompressed); the dev project keeps its lossless imports.
+find . -name "*.import" -print0 | xargs -0 grep -l "^compress/mode=0" | while read -r f; do
+  sed -i -e 's|^compress/mode=0|compress/mode=1|' -e 's|^compress/lossy_quality=.*|compress/lossy_quality=0.8|' "$f"
+  rm -f ".godot/imported/$(basename "${f%.import}")"-*.ctex 2>/dev/null || true
+done
+godot --headless --path . --import >/dev/null 2>&1 || true
+# a full editor scan so class_name scripts (LifeMeshes, ...) are in the global class cache the export carries
+godot --headless --editor --path . --quit >/dev/null 2>&1 || true
+godot --headless --path . --export-release "Windows" ../windows/GodotPanelsTest.exe > ../export-win.log 2>&1 || true
+godot --headless --path . --export-release "Linux" ../linux/GodotPanelsTest.x86_64 > ../export-linux.log 2>&1 || true
+cp "$G/export/READ_ME_SHELL.txt" ../windows/READ_ME.txt
+cd ../windows && ls -la && rm -f ../GodotPanelsTest-windows.zip && zip -q -6 ../GodotPanelsTest-windows.zip *.exe *.dll READ_ME.txt
+ls -la "$OUT"/*.zip "$OUT/linux"

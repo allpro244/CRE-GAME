@@ -679,6 +679,36 @@ pub fn package_of(e: &Econ, k: &str) -> f64 {
     let eff = om(&e.effRentIdx, k).unwrap_or(face);
     if face > 0.0 { max(0.0, 1.0 - eff / face) } else { 0.0 }
 }
+/// space.ts realEffRentYoy: real effective rent now against twelve months ago (0 before a year of record).
+pub fn real_eff_rent_yoy(e: &Econ, k: &str) -> f64 {
+    let h = &e.history;
+    let then = if h.len() >= 13 { Some(&h[h.len() - 13]) } else { None };
+    let eff_then = then.and_then(|t| om(&t.effRent, k).or_else(|| om(&t.rent, k)));
+    let (Some(t), Some(et)) = (then, eff_then) else { return 0.0 };
+    if !(et != 0.0 && !et.is_nan() && et > 0.0) { return 0.0; }
+    let now = om(&e.effRentIdx, k).or_else(|| gm(&e.rentIdx, k)).unwrap_or(0.0) / max(0.01, o(e.cpi, 1.0));
+    now / (et / max(0.01, o(t.cpi, 1.0))) - 1.0
+}
+/// space.ts marketBalance: (state, soft, pkg, availCh, rentCh, note) — who has the whip hand, read off what the market is doing.
+pub fn market_balance(e: &Econ, k: &str) -> (&'static str, bool, f64, f64, f64, &'static str) {
+    let (pkg, avail_ch, rent_ch) = (package_of(e, k), avail_yoy(e, k), real_eff_rent_yoy(e, k));
+    let year = e.history.len() >= 13;
+    let (tighter, looser) = (avail_ch < -0.01, avail_ch > 0.01);
+    let (up, down) = (rent_ch > 0.01, rent_ch < -0.01);
+    let state = if !year { "balanced" }
+        else if pkg >= 0.12 && looser && down { "glut" }
+        else if (up && !looser) || (tighter && !down) { if rent_ch > 0.05 && avail_ch <= 0.0 { "acute shortage" } else { "landlord's market" } }
+        else if (down && !tighter) || (looser && !up) { "tenant's market" }
+        else { "balanced" };
+    let note = match state {
+        "acute shortage" => "Real rents are running and space keeps getting scarcer. Every site pencils \u{2014} which is precisely when the next glut gets started.",
+        "landlord's market" => "Real rents are rising or space is getting scarcer. You can push rents and hold back on concessions; a new building here has a market waiting for it.",
+        "balanced" => "Neither side has the whip hand. Rents track inflation and a development has to earn its spread the hard way.",
+        "tenant's market" => "Real rents are slipping or space is piling up. Tenants have choices: expect concessions, longer voids and slower lease-up; a spec building is a bet on a turn.",
+        _ => "Too much space chasing too few tenants. Face rents hold and then break; nothing should break ground until the excess is absorbed.",
+    };
+    (state, state == "tenant's market" || state == "glut", pkg, avail_ch, rent_ch, note)
+}
 fn months_of_supply(e: &Econ, k: &str) -> Option<f64> {
     let stock = gm(&e.stock, k).unwrap_or_else(|| get(CITY_STOCK, k));
     let vacant = stock * availability(e, k);
@@ -848,7 +878,8 @@ fn fx4(m: &JsMap<JsNum>, n: u32, f: impl Fn(&str, f64) -> f64) -> JsMap<JsNum> {
 fn round4(m: &JsMap<JsNum>) -> JsMap<JsNum> { let mut o = JsMap::new(); for k in BUILT_CLASSES { o.set(k, JsNum(round(gm(m, k).unwrap_or(0.0)))); } o }
 
 /// recordHistory (market.ts): the month's line in the city's record.
-fn record_history(e: &mut Econ, q: f64, abs: &JsMap<JsNum>, comp: &JsMap<JsNum>) {
+/// `abs`/`comp` None: the line written without the month's flows (restampOpeningHistory).
+pub fn record_history(e: &mut Econ, q: f64, abs: Option<&JsMap<JsNum>>, comp: Option<&JsMap<JsNum>>) {
     let sub = e.sublet.clone();
     let stock = e.stock.clone();
     let p = EconHistoryPoint {
@@ -879,8 +910,8 @@ fn record_history(e: &mut Econ, q: f64, abs: &JsMap<JsNum>, comp: &JsMap<JsNum>)
         rent: Some(fx4(&e.rentIdx, 2, |_, v| v)),
         effRent: e.effRentIdx.as_ref().map(|m| fx4(m, 2, |_, v| v)),
         cap: Some(fx4(&e.capRate, 2, |_, v| v)),
-        abs: Some(round4(abs)),
-        comp: Some(round4(comp)),
+        abs: abs.map(round4),
+        comp: comp.map(round4),
         stock: Some(round4(&e.stock)),
         occupied: Some(round4(&e.occupied)),
     };
@@ -968,7 +999,7 @@ pub fn tick_econ(s: &mut GameState) {
     {
         let month = s.month.0;
         let e = &mut s.econ;
-        record_history(e, month, &month_abs, &month_comp);
+        record_history(e, month, Some(&month_abs), Some(&month_comp));
         let cm = o(e.creditIdxMean, 1.0);
         e.creditIdxMean = some(cm + (e.creditIdx.0 - o(e.creditIdxMean, 1.0)) / CREDIT_MEMORY_M);
         if month % 12.0 == 0.0 {

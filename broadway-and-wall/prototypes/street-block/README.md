@@ -1,5 +1,13 @@
 # Street block prototype — Blender + Bevy vs Blender + Godot
 
+> **Decision (owner, 2026-12-15): Godot 4 is the engine for the whole renderer,
+> with Blender for assets.** Measured on the owner's PC (RTX 5070 Ti, 1440p),
+> the whole city ran 2.6-3.6x faster in Godot at every quality level (high: 221
+> fps, slowest 1% at 131, against Bevy's 86 and 48) and loaded faster; Godot also
+> looked better at street level and at dusk. Details: CITY_TEST.md. The Bevy
+> viewers stay here as the record of the comparison.
+
+
 A test, not game code. It answers one question for the owner: **which engine
 should draw a walkable Broadway & Wall?** Both engines get the same block, the
 same art, the same cameras and the same walking rules, so the only thing that
@@ -57,6 +65,43 @@ cd godot && godot --path . -- --shots
 ```bash
 SAMPLES=64 blender -b --python blender/build_block.py -- --render
 ```
+
+## Performance test (Godot, on your PC)
+
+A neighbourhood of the detailed block, 7 x 7 = 49 blocks (about half a square
+kilometre at full street-level detail), with an on-screen counter: frames per
+second, the slowest 1% of frames, draw calls, triangles and video memory.
+
+Walk it (1 / 2 / 3 switch Low / Medium / High, G toggles flying with Q / E for
+down / up, H hides the counter):
+
+```bash
+cd godot && godot --path . res://perf.tscn
+```
+
+Benchmark it: flies a fixed route (along the streets, then over the roofs) for
+20 seconds at each quality level, prints the results and saves them to
+`shots/perf_<your graphics card>.json`:
+
+```bash
+cd godot && godot --path . res://perf.tscn -- --bench
+```
+
+Add `--grid=9` for 81 blocks. Quality levels: **High** is the look in the
+comparison shots (real-time bounced light, ambient occlusion, reflections, 8K
+sun shadows); **Medium** drops the bounced light and reflections; **Low** also
+drops ambient occlusion and glow, renders at 75% resolution and shows street
+props only within 90 m. Godot simplifies distant meshes on its own at every
+level.
+
+In the window, **B** runs the same benchmark without the command line and
+shows the results on screen (also copied to the clipboard); **F11** toggles
+full screen; **Esc** frees the mouse, and a second Esc quits.
+
+**As a stand-alone program** (nothing to install on the PC that runs it):
+`tools/export-perf.sh` packages the test with Godot's export templates into
+`out/BroadwayStreetTest-windows.zip` (a 210 MB .exe that opens full screen)
+and a Linux build. Results are saved beside the .exe.
 
 ## What is in the kit
 

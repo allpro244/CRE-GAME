@@ -82,7 +82,7 @@ const EL := [2.0, 6.0, 12.0, 25.0, 60.0]
 const ZENITH := [
 	Color(0.14, 0.26, 0.52), Color(0.17, 0.33, 0.64), Color(0.13, 0.27, 0.56), Color(0.11, 0.25, 0.56), Color(0.1, 0.24, 0.55)]
 const HORIZON := [
-	Color(1.0, 0.6, 0.34), Color(0.98, 0.74, 0.52), Color(0.86, 0.8, 0.76), Color(0.72, 0.8, 0.9), Color(0.66, 0.78, 0.92)]
+	Color(0.86, 0.78, 0.72), Color(0.82, 0.8, 0.8), Color(0.86, 0.8, 0.76), Color(0.72, 0.8, 0.9), Color(0.66, 0.78, 0.92)]
 const GLOW := [
 	Color(1.0, 0.5, 0.2), Color(1.0, 0.62, 0.3), Color(1.0, 0.75, 0.5), Color(0.9, 0.85, 0.75), Color(0.8, 0.82, 0.85)]
 const SUNCOL := [
@@ -368,7 +368,8 @@ func _update() -> void:
 	env.ambient_light_color = fill.lerp(bounce, lerpf(0.5, 0.3, low_sun))
 	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun
 	# measured: shade at street level must land ~35-45% of sunlit on screen (it was 20%)
-	env.ambient_light_energy = 2.0 * (1.0 + dull * 0.2)
+	# a little more fill at low sun: warm light off the sunlit street and facades lifts the shade
+	env.ambient_light_energy = 2.0 * (1.0 + dull * 0.2) * (1.0 + 0.2 * low_sun)
 	if probe:
 		probe.ambient_color = env.ambient_light_color
 		probe.ambient_color_energy = env.ambient_light_energy
@@ -378,7 +379,7 @@ func _update() -> void:
 	# haze: a clean blue-grey of the horizon's brightness (never the horizon's own hue,
 	# which went lavender), warmer at low sun
 	var hl := hor.get_luminance()
-	var fog_col := Color(0.66, 0.74, 0.86).lerp(Color(0.95, 0.8, 0.62), low_sun * 0.6) * clampf(hl * 1.1, 0.4, 1.0)
+	var fog_col := Color(0.66, 0.74, 0.86).lerp(Color(0.95, 0.8, 0.62), low_sun * 0.3) * clampf(hl * 1.1, 0.4, 1.0)
 	# under cloud the haze is lit by a grey sky, not the sun: darker, so the street keeps its contrast
 	env.fog_light_color = fog_col.lerp(grey, dull) * (1.0 - dull * 0.3)
 	env.fog_light_energy = 1.0

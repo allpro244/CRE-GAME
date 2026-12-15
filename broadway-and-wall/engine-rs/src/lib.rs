@@ -151,6 +151,13 @@ pub fn state_step(name: &str, text: &str) -> String {
 }
 
 #[cfg(feature = "typed-state")]
+/// state_step for a step handed arguments besides the state (sim.ts viaRs `args`, as JSON): tickLoan's deed.
+#[wasm_bindgen]
+pub fn state_step_args(name: &str, text: &str, args: &str) -> String {
+    month::step_json_args(name, text, args).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
 /// Phase 3's timing (tools/rs-step-bench.mjs): one ported step run `n` times on
 /// fresh copies of a state read once. Returns `n`, or "error: ...". The caller
 /// times two counts and takes the difference, so the JSON is not in the time.

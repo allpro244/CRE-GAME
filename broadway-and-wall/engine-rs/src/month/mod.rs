@@ -1957,6 +1957,24 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&out)
         }),
+        // debt.ts tickLoan on one deed, as sim.ts's holdings loop calls it (state_step_args): the deed, its month's
+        // income, the record the loop resolved, and the line's memo as the loop left it (credit.ts locMemoOf). Returns
+        // what the loan took, of it the sweep's prepayment, and the memo it leaves.
+        "tickLoan" => return lots::with_parcels(|p| {
+            let a = STEP_ARGS.with(|a| a.borrow().clone()).expect("tickLoan: no arguments (state_step_args)");
+            let bbl = a["bbl"].as_str().expect("tickLoan: bbl").to_string();
+            // a NaN income crosses as null
+            let cf = a["cf"].as_f64().unwrap_or(f64::NAN);
+            let rec: Option<crate::state::types::ParcelRecord> = serde_json::from_value(a["rec"].clone()).expect("tickLoan: rec");
+            let memo: Option<[f64; 4]> = serde_json::from_value(a["locMemo"].clone()).expect("tickLoan: locMemo");
+            credit::loc_memo_set(memo.map(|m| (m[0], m[1], m[2], m[3])));
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let mut swept = 0.0;
+            let paid = playerloans::tick_loan(s, &mut dv, p, &mut snap, rec.as_ref(), &bbl, cf, &mut swept);
+            let left = credit::loc_memo_get().map(|m| vec![m.0, m.1, m.2, m.3]);
+            ret(&(crate::state::JsNum(paid), crate::state::JsNum(swept), left.map(|v| v.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())))
+        }),
         "tickHouseholdRegister" => { if s.households.is_some() { lots::with_parcels(|p| households::tick_household_register(s, p)) } }
         "tickStreetLoans" => lots::with_parcels(|p| streetloans::tick_street_loans(s, p)),
         "readHolders" => lots::with_parcels(|p| streetloans::read_holders(s, p)),
@@ -2066,6 +2084,18 @@ pub fn step_n(name: &str, text: &str, n: u32) -> Result<u32, String> {
         std::hint::black_box(&s);
     }
     Ok(n)
+}
+thread_local! {
+    /// What a step is handed besides the state (sim.ts viaRs `args`), for the call it is set for.
+    static STEP_ARGS: std::cell::RefCell<Option<serde_json::Value>> = const { std::cell::RefCell::new(None) };
+}
+/// step_json for a step handed arguments (a JSON object; sim.ts viaRs `args`)
+pub fn step_json_args(name: &str, text: &str, args: &str) -> Result<String, String> {
+    let v: serde_json::Value = serde_json::from_str(args).map_err(|e| format!("args: {e}"))?;
+    STEP_ARGS.with(|a| *a.borrow_mut() = Some(v));
+    let out = step_json(name, text);
+    STEP_ARGS.with(|a| *a.borrow_mut() = None);
+    out
 }
 pub fn step_json(name: &str, text: &str) -> Result<String, String> {
     let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;

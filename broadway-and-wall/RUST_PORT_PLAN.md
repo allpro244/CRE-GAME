@@ -1390,6 +1390,21 @@ the month much. So:
   TRAP: tickLoan mutates the deed's loan in place while fundableNow walks the book (lineBase reads every
   balance), so the Rust writes through `s.holdings` at each step rather than on a copy. In the renewal the
   new note is on the deed before its fee is drawn (the line's base reads it).
+- **tickLoan in the month** (step `tickLoan`, one deed, wrapped in sim.ts's holdings loop): the first step handed
+  arguments besides the state. `viaRs(name, s, run, args)` takes them as a thunk, read only while the hook is on;
+  the harnesses send them with `state_step_args` (lib.rs; month/mod.rs `STEP_ARGS`). tickLoan is handed the deed,
+  its month's income, the record the loop resolved, and the line's memo; it returns what the loan took, the sweep's
+  part of it, and the memo it leaves.
+  TRAP: **the line's memo is module memory** (credit.ts `_locAvailCache`, keyed on the state, month, cash and
+  line balance). It does not forget a deed's loan moving, so one deed's tickLoan can hand the next a stale room;
+  that is the rule, and the crossing must carry it: in (`locMemoOf`) and out (`setLocMemo`, rs-drive.mjs `SIDE`).
+  TRAP: **the record is the loop's, not a fresh one.** sim.ts resolves the deed's record before a renovation
+  that completes this month stamps `specOf`/`gradesOf`, so tickLoan (a balloon's `originate` reads
+  `rec.buildSpec`) reads the spec before the renovation. A record resolved in Rust at the call would read the new
+  one, so the record crosses as an argument. (A finding for the TypeScript, not fixed here.)
+  The proofs: rs-shadow.mjs and rs-drive.mjs now open with the player owning five levered deeds bought with the
+  game's own closing (test/rs-player.mjs; `--idle` for none), so the holdings loop and the steps behind it
+  (tickFacility, tickWorkouts, tickLoc) meet a book; before this the player owned nothing in either.
 - **The desks' quotes to the player** (reader `playerQuoteAll`; `engine-rs/src/month/playerquote.rs`): debt.ts
   `quote` for a borrower with a name (the file's advance `relAdvance`, the record's price, standing, a desk full of
   the player's paper or of one class `concentrationRoom`, the hold size `holdMaxOf` with cityscale.ts

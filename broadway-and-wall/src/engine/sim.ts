@@ -30,7 +30,7 @@ import { splitMonthCf } from "./jv";
 import { tickTalks, reconcileContracts, approachLive, approachLastM } from "./acquire";
 import { tickLoan, productById, loanLender, stackPayoff, balloonLadder, drawLeaseUpReserve, leaseUpRoom, BALLOON_NOTICE_M, COVENANT_TRAIL_M } from "./debt";
 import { markSponsor } from "./sponsor";
-import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService, operatingReserve } from "./credit";
+import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService, operatingReserve, locMemoOf } from "./credit";
 import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
 import { tickHolders, holderOf, registerMix, HOLDER_IDS_V } from "./owners";
 import { migrateHolderIds } from "./holderIds";
@@ -1096,9 +1096,10 @@ export const helperShards = { answered: 0 };
  * really meets in the month, and to say at which step the two first differ.
  * The name is the step's in engine-rs (month/mod.rs).
  */
-export const monthStepHook: { on: null | ((name: string, s: GameState, run: () => unknown) => unknown) } = { on: null };
-function viaRs<T>(name: string, s: GameState, run: () => T): T {
-  return monthStepHook.on ? (monthStepHook.on(name, s, run) as T) : run();
+export const monthStepHook: { on: null | ((name: string, s: GameState, run: () => unknown, args?: () => unknown) => unknown) } = { on: null };
+/** `args`: what a step is handed besides the state (a deed, its month's income), asked for only while the hook is on. */
+function viaRs<T>(name: string, s: GameState, run: () => T, args?: () => unknown): T {
+  return monthStepHook.on ? (monthStepHook.on(name, s, run, args) as T) : run();
 }
 
 /** One month on `s` in place, pausing where helpers can take work: once, as the firms' turn opens. */
@@ -1341,14 +1342,18 @@ function* tickMonthSteps(
     // prepayment: the same dollars leave the deed (cf below is unchanged, so a
     // JV split and a vehicle's settlement move exactly what they did), but
     // they are principal repaid, not debt service (types.ts logPrincipal).
-    const swept = { principal: 0 };
-    const debtCash = tickLoan(s, parcels, rec, h, noiQ, swept); // may refi, sweep, or force a sale
+    // (In Rust: the step "tickLoan" is handed the deed, its income and the record resolved above, and the line's
+    // memo as the loop left it, credit.ts locMemoOf; it hands back the memo it leaves, RUST_PORT_PLAN.md.)
+    const [debtCash, sweptPrincipal] = viaRs("tickLoan", s, () => {
+      const swept = { principal: 0 };
+      return [tickLoan(s, parcels, rec, h, noiQ, swept), swept.principal, locMemoOf(s)] as const; // may refi, sweep, or force a sale
+    }, () => ({ bbl: h.bbl, cf: noiQ, rec, locMemo: locMemoOf(s) }));
     logBooks(s, "noi", noiQ, h.bbl);
     // The income statement's revenue line, off the same operating statement
     // the quarterly report below reads (a leased fee's revenue is its coupon).
     stampPnlDeed(s, h, noiQ, h.groundLeased ? null : (operatingStatement(rec, s.econ, h, s.month).egi ?? 0));
-    logBooks(s, "debtSvc", debtCash - swept.principal, h.bbl);
-    logPrincipal(s, -swept.principal, h.bbl);
+    logBooks(s, "debtSvc", debtCash - sweptPrincipal, h.bbl);
+    logPrincipal(s, -sweptPrincipal, h.bbl);
     if (!s.holdings[h.bbl]) continue; // forced sale removed it
     let cf = noiQ - debtCash;
     h.cfHistory.push(Math.round(cf));

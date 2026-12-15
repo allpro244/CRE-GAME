@@ -514,6 +514,28 @@ const ALL = {
   },
   // privateCredit.ts tickPrivateBorrow: the player's private quotes lapsing, and a new one on a deed no cheaper desk clears
   tickPrivateBorrow: (s) => E.tickPrivateBorrow(s, parcels),
+  // notes.ts paperWorth and bestPaperBuyer: each firm's worth for each of the first loans on the street's book,
+  // both kinds, then the best of them at three asks
+  paperWorthAll: (s) => {
+    const out = [];
+    const rows = Object.values(s.cityLoans ?? {}).filter((x) => x.balance > 0).slice(0, 12);
+    const firms = (s.rivals ?? []).slice(0, 10);
+    for (const x of rows) {
+      const rec = E.resolveRec(parcels, s, x.bbl);
+      if (!rec) { out.push(-1); continue; }
+      const ob = (s.rivals ?? []).find((r) => r.id === x.obligorId);
+      for (const perf of ["nonperforming", "performing"]) {
+        for (const r of firms) out.push(E.paperWorth(s, parcels, rec, x.bbl, r, ob, x.balance, perf, x.ratePct, x.maturityM));
+        const pool = firms.filter((r) => r.id !== x.obligorId);
+        for (const k of [0.1, 0.5, 0.9]) { const b = E.bestPaperBuyer(s, parcels, rec, { bbl: x.bbl, obligorId: x.obligorId, face: x.balance, perf, ratePct: x.ratePct, maturityM: x.maturityM }, x.balance * k, pool); out.push(b ? s.rivals.indexOf(b) : -1); }
+      }
+    }
+    return out;
+  },
+  // notes.ts loanToOwnBids: the open defaulted offers bought by the hunter that values them most
+  loanToOwnBids: (s) => E.loanToOwnBids(s, parcels),
+  // notes.ts bringPaperToMarket: a receiver's or a pressed desk's loan put on the offer sheet
+  bringPaperToMarket: (s) => { if (!s.noteOffers) s.noteOffers = []; if (!s.notes) s.notes = []; E.bringPaperToMarket(s, parcels); },
   // notes.ts pCure and paperBuyers (each price, each kind of loan, with and without the building), then rivals.ts
   // fundCheque on the first firms (the partners, then the line)
   paperAll: (s) => {
@@ -567,8 +589,12 @@ const ALL = {
   tickLedger: (s) => E.tickLedger(s, parcels),
   // notes.ts serviceNotes: a month of the notes the player owns (tickNotes makes the list first)
   serviceNotes: (s) => { if (!s.notes) s.notes = []; E.serviceNotes(s, parcels); },
+  // notes.ts tickNotes: the player's paper a month (service, the firms' notes, the sheet's bids, offers lapsing, new paper)
+  tickNotes: (s) => E.tickNotes(s, parcels),
   // privateCredit.ts tickPrivateCredit: firms' asks for a private bridge, lapsing and new
   tickPrivateCredit: (s) => E.tickPrivateCredit(s, parcels),
+  // notes.ts maybeSellYourLoan: the player's defaulted loan sold to a competitor, a performing one to a fund
+  maybeSellYourLoan: (s) => E.maybeSellYourLoan(s, parcels),
   // facility.ts tickFacility: a month of the player's crossed facility, and the cash it took
   tickFacility: (s) => E.tickFacility(s, parcels),
   // workout.ts tickWorkouts: a month of every default file of the player's
@@ -664,6 +690,8 @@ const ALL = {
   listReviews: (s) => E.listReviews(s, parcels, Object.keys(parcels), false),
   // the denominator effect's sales (sim.ts listRebalance)
   listRebalance: (s) => E.listRebalance(s, parcels, Object.keys(parcels)),
+  // the month's refreshListings whole (sim.ts): the six steps above in its order, as the month runs it in Rust
+  refreshListings: (s) => E.refreshListings(s, parcels, Object.keys(parcels)),
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
   // the brokers' cap survey, each class on its month of the quarter, and the land panel's two lots a month (propmarket.ts)
   tickBrokerSurvey: (s) => E.tickBrokerSurvey(s, parcels),
@@ -2221,7 +2249,7 @@ ALL.maybeSuccessorFunds = (s) => E.maybeSuccessorFunds(s, parcels);
 // rivals.ts maybeNewFirm: a first close accrues; a founder waiting to spin out takes the slot first
 ALL.maybeNewFirm = (s) => E.maybeNewFirm(s);
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["firmEntryPitchAll", "firmMoveAll", "quietOfferAll", "refiQuotesAll", "netWorthAll", "playerQuoteAll", "planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll", "holdoutAll"]);
+const READERS = new Set(["paperWorthAll", "firmEntryPitchAll", "firmMoveAll", "quietOfferAll", "refiQuotesAll", "netWorthAll", "playerQuoteAll", "planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll", "holdoutAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -2234,6 +2262,35 @@ function editTa(o, k, f) {
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
 const moved = {}, cover = {}, threw = {}, ran = {}, spent = {};
 const PREP = {
+  // every door of the six steps it runs, each step's own PREP in its order
+  refreshListings: (x) => { for (const k of ["listHolderExit", "repriceTape", "listDefaults", "listReviews", "listRebalance", "landSales"]) PREP[k](x); },
+  // a few firms given a debt-buying mandate (none forms by itself in these years), flush or not
+  paperWorthAll: (x) => {
+    for (const r of (x.rivals ?? []).slice(0, 10)) if (r.mind && rand() < 0.5) { if (!r.mind.box.plans.includes("buy_debt")) r.mind.box.plans.push("buy_debt"); r.cash = rand() < 0.5 ? 5e8 : r.cash; }
+  },
+  // defaulted and performing offers open on the street's loans (cheap and dear), hunters with a debt mandate and
+  // the money or without it, an offer on a lot gone
+  loanToOwnBids: (x) => {
+    PREP.paperWorthAll(x);
+    for (const r of x.rivals ?? []) delete r.stressMs;
+    const rows = Object.values(x.cityLoans ?? {}).filter((c) => c.balance > 0).slice(0, 6);
+    x.noteOffers = rows.map((c, i) => ({ id: `NO${i}`, bbl: c.bbl, address: "1 Main St", lender: c.lender, obligorId: c.obligorId, obligor: "Obligor",
+      face: c.balance, ratePct: c.ratePct, maturityM: c.maturityM, perf: rand() < 0.75 ? "nonperforming" : "performing", askPct: [0.15, 0.4, 0.8, 1.0][Math.floor(rand() * 4)],
+      cure: 0.3, offeredM: x.month - 1, expiresM: x.month + 2, why: "" }));
+    if (rand() < 0.2 && x.noteOffers.length) x.noteOffers.push({ ...x.noteOffers[0], id: "NOx", bbl: "9999999999" });
+  },
+  // desks failed or in receivership (loans not current), desks pressed by delinquency or capital, and none; offers
+  // already open; firms stressed
+  bringPaperToMarket: (x) => {
+    for (const l of x.lenders ?? []) {
+      const u = rand();
+      if (u < 0.12) l.failedM = x.month - 2; else if (u < 0.22) l.receiverUntilM = x.month + 6;
+      else if (u < 0.45) l.delinquent = 0.03 + rand() * 0.05; else if (u < 0.6) l.capital = l.book * 0.02;
+    }
+    for (const c of Object.values(x.cityLoans ?? {})) if (rand() < 0.25) c.status = rand() < 0.5 ? "workout" : "watch";
+    for (const r of x.rivals ?? []) if (rand() < 0.3) r.stressMs = 3;
+    if (rand() < 0.3) x.noteOffers = [];
+  },
   // the player's loans near maturity, past their first year or fresh, a balloon in default, the banks shut or the
   // payoff over what they lend; quotes open and lapsing, deeds cooling, a mezz, a private holder, a bridge lately;
   // lending firms flush or not
@@ -3052,6 +3109,20 @@ const PREP = {
   // the firm rich or dry), not paying (filed or not, arrears, a firm able to reinstate or pay off), private paper
   // with its street row, a deed the firm has sold, a firm that failed, a building gone; never so far under water that
   // the firm hands over the keys (takeDeed is not ported)
+  // serviceNotes' and takeRivalNotes' books, and offers on the sheet: lapsing this month or not, performing or in
+  // default, on deeds of firms and of nobody, at asks a buyer meets or none does; firms that buy debt with money or not
+  tickNotes: (x) => {
+    PREP.serviceNotes(x);
+    if (PREP.takeRivalNotes) PREP.takeRivalNotes(x);
+    const m = x.month, rv = (x.rivals ?? []).filter((r) => r.bbls?.length);
+    x.noteOffers = rv.slice(0, 8).map((r, i) => ({ id: `O${i}`, bbl: r.bbls[0], address: `${i} Main St`, lender: "First Harbor Bank", obligorId: rand() < 0.1 ? "gone" : r.id, obligor: r.name,
+      face: 2e6 + rand() * 8e6, ratePct: 5 + rand() * 3, maturityM: m + 12 + Math.floor(rand() * 60), perf: i % 2 ? "performing" : "nonperforming",
+      askPct: i % 2 ? 0.5 + rand() * 0.5 : 0.05 + rand() * 0.4, cure: rand() * 0.6, why: "x", offeredM: m - 2, expiresM: m + (rand() < 0.7 ? 0 : 2) }));
+    for (const r of x.rivals ?? []) {
+      if (r.mind && rand() < 0.5 && !r.mind.box.plans.includes("buy_debt")) r.mind.box.plans.push("buy_debt");
+      if (rand() < 0.5) r.cash = 3e7 + rand() * 2e8;
+    }
+  },
   serviceNotes: (x) => {
     PREP.creditAll(x);
     const m = x.month, rv = (x.rivals ?? []).filter((r) => r.bbls?.length), me = x.firm?.short ?? "You";
@@ -3111,6 +3182,25 @@ const PREP = {
     // an ask whose deed is still the firm's and still free of liens: nobody wrote it
     for (const a of x.privateAsks) if (rand() < 0.5 && a.rivalId !== "gone") { delete x.cityLoans?.[a.bbl]; x.notes = (x.notes ?? []).filter((n) => n.bbl !== a.bbl); if (x.holdings?.[a.bbl]) x.holdings[a.bbl].loan = null; }
     if (rand() < 0.3) x.nextPrivateAskId = 40;
+  },
+  // tickLoanAll's notes, default files on many (senior or junior, in forbearance or not, opened lately or long ago),
+  // some already held by a firm; desks under pressure or not (capital cut), a debt fund with room or none; firms that
+  // buy debt with money (or not, stressed, failed), the player's own name among them
+  maybeSellYourLoan: (x) => {
+    PREP.tickLoanAll(x);
+    const m = x.month;
+    x.workouts = {};
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (!h.loan) continue;
+      if (rand() < 0.15) { h.loan.holder = rand() < 0.5 ? "Gotham Note Partners" : ""; }
+      if (rand() < 0.6) x.workouts[h.bbl] = { bbl: h.bbl, lender: "First Harbor Bank", startM: m - Math.floor(rand() * 8), stage: ["notice", "foreclosure", "forbearance"][Math.floor(rand() * 3)], cause: "arrears", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 0, ...(rand() < 0.15 ? { junior: true } : {}) };
+    }
+    for (const l of x.lenders ?? []) { const u = rand(); if (u < 0.35) l.capital = l.capital * (0.1 + rand() * 0.4); else if (u < 0.4) l.failedM = m - 1; }
+    for (const r of x.rivals ?? []) {
+      if (r.mind && rand() < 0.5 && !r.mind.box.plans.includes("buy_debt")) r.mind.box.plans.push("buy_debt");
+      const u = rand();
+      if (u < 0.5) r.cash = 5e7 + rand() * 3e8; else if (u < 0.6) r.stressMs = 2; else if (u < 0.65) r.failedM = m - 1;
+    }
   },
   // the tape's listings in private windows: a firm's quiet call closing or not, a broker's early look closing, still
   // open or never set, on a deed in talks or owned or neither, from a broker with a relationship on file or none

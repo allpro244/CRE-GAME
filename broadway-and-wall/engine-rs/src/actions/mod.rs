@@ -23,6 +23,7 @@ pub mod offmarket;
 pub mod portfolio;
 pub mod queries;
 pub mod quotes;
+pub mod sell;
 pub mod settings;
 
 /// What an action answers besides the state.
@@ -37,6 +38,7 @@ pub struct Outcome {
 impl Outcome {
     pub fn err(e: impl Into<String>) -> Outcome { Outcome { err: Some(e.into()), ..Default::default() } }
     pub fn ok() -> Outcome { Outcome::default() }
+    pub fn msg(m: impl Into<String>) -> Outcome { Outcome { msg: Some(m.into()), ..Default::default() } }
 }
 
 /// vehicles.ts ConsentAction.
@@ -97,6 +99,7 @@ const RUNS: &[Run] = &[
     offmarket::run,
     portfolio::run,
     queries::run,
+    sell::run,
     settings::run,
 ];
 

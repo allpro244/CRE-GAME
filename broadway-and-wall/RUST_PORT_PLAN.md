@@ -3340,6 +3340,30 @@ hands back its working copy (answerAsk's "no longer on the roll", respondLOI's s
 state as the arm left it. Every action that answers on `cloneState` drops `monthReserve`, as the clone does.
 One gap, by design: a pre-lease letter is priced as the building it will be (development); `action_json`
 answers "no action" for one and the caller runs TypeScript.
+- **Your sale book** (engine-rs `actions/sell.rs`, the sales session's; 2026-12-15): listForSale,
+  setSaleInstructions, repriceListing, setBroker, setBrokerAll, and the negotiation, counterSale, counterBid,
+  bestAndFinal, acceptBid, with actions.ts firmAnswer as `sales::firm_answer` (the firm's walk-away today, its line
+  re-anchored on where it stands, its read and the room's, negotiation.rs buyer_answer, and only a number it can
+  close at). rs-action's `salePrep` gives the player more deeds and puts some on the market (quiet, a campaign, a
+  bid list from living firms, an offer from one), prices the offers off the building's appraisal, and leaves the
+  firms flush or broke, with room to deal or not; each action draws six of its cases a state (`some`).
+  TRAP: every success answers on a clone, and a clone carries none of the month's noted reserves (types.ts
+  cloneStateRaw), so `sell::run` clears `monthReserve` first, before the firm's answer reads anything.
+  TRAP: `listForSale`'s instructions are tested only when given (`null` is none), as `setSaleInstructions` reads them.
+  2 seeds × 7 months × 6 copies: 4166 replays identical (listForSale 203 done / 469 refused, setSaleInstructions
+  105/399, repriceListing 58/446, setBroker 341/139, setBrokerAll 110/58, counterSale 90/750, counterBid 125/283,
+  bestAndFinal 76/186, acceptBid 109/219). The firm's answers are rare outcomes, so their if-outcomes were counted
+  over four runs (the 73 ifs of the nine actions and firmAnswer, both ways). A firm's final counter is reached
+  through an assembler's offer, whose limit is its `asm`. Not reached: acceptBid's retrade at the signing (its
+  walk-away under the bid while it can still close at the bid, so its purse caps the walk and its cheque clears).
+  - **acceptSaleOffer as the interface's call** (sell.rs, on sales.rs `accept_sale_offer`, the month's port): its
+    checks read the state as handed and the port settles the clone's reserves itself, so `sell::run` does not clear
+    them first for this one. Its prep adds lapsed offers, a package's close, a buyer gone from the street, a buyer
+    able to close (flush, a clear year, room on its team, a signed contract), a short sale (a non-recourse loan in
+    workout, priced about at the deed's worth), a facility with a balance left or not, a fund deed, a ground lease, a
+    workout, and a long exit list. 2 seeds × 7 months × 6 copies: 277 replays identical (38 done, 239 refused);
+    every outcome of its 22 `if`s reached but two that cannot happen (a short sale's deed always still carries its
+    loan when the record is written, and a buyer rivalCanClose passed always closes in rivalBuys).
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 

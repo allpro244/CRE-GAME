@@ -3647,7 +3647,7 @@ Godot's process as native Rust.
 
 | | TypeScript (Node) | native Rust |
 |---|---|---|
-| a month (month 13) | **2,436 ms** (2,401 in the 94 ported steps) | the runner's stretches on the held state: **1,316 ms** |
+| a month (month 13) | **2,436 ms** (2,401 in the 94 ported steps) | each ported step alone on the month-13 state: **1,510 ms** (see 2) |
 | tickRivals | 864 ms | 195 ms |
 | the state in / out | JSON.parse 22 ms / stringify 117 ms | hold 31 ms / out 16 ms |
 | the town in | (resident) | 5 ms |
@@ -3668,10 +3668,16 @@ Godot's process as native Rust.
    site's ground multiplier, a fresh TownSnap): ~165 µs, against TypeScript's 2.9 µs `resolveRec`. A memo of
    resolved records kept with the held state (cleared when the state is held again, an action lands, or the month
    runs) should bring reads to TypeScript's order.
-2. **`refreshDevelopmentFeasibility` costs 744 ms natively, alone, and runs every month in the runner**, while
-   TypeScript spent 0 ms on it in month 13. TypeScript skips or memoizes it (a cache outside the state?). Find
-   TypeScript's condition and port it. It is half of the native month.
-3. With (2), the native month is ~0.6 s against TypeScript's 2.4 s before any threads.
+2. ~~refreshDevelopmentFeasibility runs every month natively~~ **Withdrawn (the bench's error):** Rust has
+   TypeScript's skip (devfeas.rs, `sitePencil && month % 12 != 0`). The dumped state was at month 12 and the bench
+   started the runner after `monthSetup`, which is where the month advances, so the step ran as January's annual
+   refresh. Measured again with the state at month 13, each ported step alone on that state:
+   - native, **1,510 ms in 99 steps**, against TypeScript's 2,401 ms in its 94;
+   - **two steps are slower natively than in TypeScript**: `reviewTape` 421 ms against 185, and `tickOffTape`
+     327 against 166 (likely a memo TypeScript keeps and the port rebuilds). They are the next to profile;
+   - `tickRivals` 364 against 864.
+3. A fair whole-month comparison needs the runner over real months (rs-runner's stretches, natively). This table's
+   month row is a single state, not a run.
 
 #### The PRs, in order (each shown to the chief before it is built)
 
@@ -3680,7 +3686,7 @@ Godot's process as native Rust.
 2. shell.gd and `src/godot/bridge.ts`: the `{t:"eng"}` messages, and an async engine client in the page.
 3. The month native in the app: the store's advance goes to `BwEngine` under the Godot shell (a flag first),
    with the state back once a month. Proof: rs-drive's held month, and the same month through the client.
-4. The two findings above (the record memo; refreshDevelopmentFeasibility's condition).
+4. The findings above: the record memo, and reviewTape's and tickOffTape's native cost.
 5. The player's actions async through the native engine.
 6. The firms' helpers as engine threads.
 7. When the owner retires the one-file HTML, the WebAssembly build goes with it.

@@ -57,6 +57,7 @@ pub mod owners;
 pub mod dealview;
 pub mod holding;
 pub mod holdingsmonth;
+pub mod privateborrow;
 pub mod households;
 pub mod leasedesk;
 pub mod credit;
@@ -2251,6 +2252,13 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             playernotes::service_notes(s, p, &mut snap)
         }),
         // privateCredit.ts tickPrivateCredit: firms' asks for a private bridge, lapsing and new
+        // privateCredit.ts tickPrivateBorrow: firms' quotes to the player lapse, and the cheapest that will lend quotes
+        "tickPrivateBorrow" => lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            privateborrow::tick_private_borrow(s, &mut dv, p, &mut snap)
+        }),
         "tickPrivateCredit" => lots::with_parcels(|p| {
             credit::loc_memo_clear();
             let mut snap = lots::TownSnap::new(s, p);

@@ -1854,7 +1854,7 @@ function* tickMonthSteps(
   viaRs("reviewTape", s, () => reviewTape(s, parcels));
   viaRs("tickBrokerSurvey", s, () => tickBrokerSurvey(s, parcels));     // every class, each quarter: the brokers' indications
   viaRs("tickLandSurvey", s, () => tickLandSurvey(s, parcels));       // ...and so does dirt
-  viaTs("tickPortfolios", s, () => tickPortfolios(s, parcels));        // and the package market, where books trade whole
+  viaRs("tickPortfolios", s, () => tickPortfolios(s, parcels));        // and the package market, where books trade whole
   viaRs("tickTakePrivateApproach", s, () => tickTakePrivateApproach(s, parcels)); // and a board that wants out rings the buyers who could close
   viaRs("tickTalks", s, () => tickTalks(s, parcels)); // a negotiation left open goes stale
 

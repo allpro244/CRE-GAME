@@ -103,7 +103,7 @@ pub const MONTH: &[Entry] = &[
     ts("reviewTape"),
     rs("tickBrokerSurvey"),
     rs("tickLandSurvey"),
-    ts("tickPortfolios"),
+    rs("tickPortfolios"),
     rs("tickTakePrivateApproach"),
     rs("tickTalks"),
     rs("closeExchanges"),

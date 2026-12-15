@@ -110,6 +110,23 @@ const ALL = {
     return [x.net, x.gain, x.tax, x.kick, x.breakFee, x.release, x.loanPayoff, x.toSeller, x.partner, x.investors, x.forgiven,
       E.saleClosesIntoExchange(s, h, x.tax) ? 1 : 0, E.exchangeMinPrice(s, h, px), E.sellerCashAtClose(s, parcels, h, px)];
   })),
+  // not a step: a half-built job taken over with its site (dev.ts takeoverEquityNeed, takeoverDevelopment;
+  // contractors.ts takeoverPrice) on every listing that carries one, then the records a closing leaves with a
+  // holder and a firm (owners.ts credit, rivals.ts tie) for the first few deeds and firms
+  takeoverAll: (s) => {
+    const out = [];
+    for (const li of [...s.listings]) {
+      const half = li.halfBuilt;
+      if (!half) continue;
+      const tp = E.takeoverPrice(s, li.bbl, half.sf, half.costToComplete, half.gcBid);
+      out.push(E.takeoverEquityNeed(s, parcels, li.bbl, half), tp.cost, tp.bid ? tp.bid.markup : -1);
+      E.takeoverDevelopment(s, parcels, li.bbl, half);
+      E.takeoverDevelopment(s, parcels, li.bbl, half);   // the job is yours now: a second call leaves it be
+    }
+    for (const b of Object.keys(s.holdings ?? {}).slice(0, 4)) E.credit(s, `own:${b}`);
+    for (const r of (s.rivals ?? []).slice(0, 4)) out.push(++E.tie(s, r.id).deals);
+    return out;
+  },
   // your month as a seller (actions.ts tickSales: the holdout, the unsolicited caller, a campaign's early and due
   // bids, lapses, the quiet room, the late bidder, a leased fee's caller, then the broker's standing instructions)
   tickSales: (s) => E.tickSales(s, parcels, adjacency),
@@ -5475,6 +5492,30 @@ const PREP = {
   tickPlanning: (x) => prepPlanning(x),
   tickSplits: (x) => prepSplits(x),
   tickBrokerCalls: (x) => prepBrokerCalls(x),
+  // half-built jobs on listed lots (each use, some barely started, some nearly done, a bid on record or not, big
+  // enough for the out-of-town builder or not), some on a deed you hold or with your job already on it; the
+  // contractors' book present or not, the abatement on or off; holders and firms you have closed with before
+  takeoverAll: (x) => {
+    const m = x.month, uses = ["office", "multifamily", "retail", "industrial"];
+    const lots = Object.keys(parcels).filter((b) => parcels[b].lotArea > 0);
+    x.listings ??= [];
+    for (let i = 0; i < 8; i++) {
+      const b = lots[Math.floor(rand() * lots.length)];
+      let li = x.listings.find((l) => l.bbl === b);
+      if (!li) { li = { bbl: b, ask: 1e6, listedM: m, expiresM: m + 12 }; x.listings.push(li); }
+      const sf = rand() < 0.2 ? 2e6 : 2e4 + rand() * 3e5;
+      li.halfBuilt = { use: uses[Math.floor(rand() * 4)], sf, floors: 1 + rand() * 30, progress: rand() < 0.2 ? 1.2 : rand(), costToComplete: sf * (50 + rand() * 300),
+        ...(rand() < 0.5 ? { gcBid: 0.05 + rand() * 0.2 } : {}) };
+      if (rand() < 0.15) x.holdings[b] = { bbl: b, boughtM: m - 5, costBasis: 3e6, loan: null, condition: "standard", tenants: [], cfHistory: [] };
+      if (rand() < 0.2) (x.cityJobs ??= []).push({ ...(x.cityJobs?.[0] ?? {}), bbl: b });
+    }
+    if (rand() < 0.2) delete x.cityJobs;
+    if (rand() < 0.2) delete x.econ.gcs;
+    if (x.econ.gov && rand() < 0.5) x.econ.gov.policy.abate = rand() < 0.5 ? null : { pct: 0.5, years: 10 };
+    if (rand() < 0.5) { x.holderRel ??= {}; for (const b of Object.keys(x.holdings ?? {}).slice(0, 2)) x.holderRel[`own:${b}`] = { deals: 2, coldUntilM: m + 3 }; }
+    if (rand() < 0.5) delete x.street;
+    else for (const r of (x.rivals ?? []).slice(0, 4)) if (rand() < 0.5) (x.street ??= {})[r.id] = { deals: 1, beats: 0, insults: 0, lastM: m - 7 };
+  },
   // listings and approaches with paper (prepDeeds), distressed and not, refused approaches; a fund investing, past its
   // period, settled, or none, with a split set or the old flag; raises with reserves; a firm with epithets old and new
   buyPiecesAll: (x) => {

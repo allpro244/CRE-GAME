@@ -1,0 +1,36 @@
+{
+  "blocks": 49,
+  "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor",
+  "driver": "1.4.357",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti",
+  "resolution": "(2560.0, 1440.0)",
+  "results": [
+    {
+      "avg_ms": 0.682394929885023,
+      "draw_calls": 715.564911801836,
+      "fps": 1465.4270660664,
+      "low1_fps": 736.377025036819,
+      "tier": "low",
+      "triangles_m": 1.40119910733904,
+      "video_mem_mb": 507.650238037109
+    },
+    {
+      "avg_ms": 1.68895896475318,
+      "draw_calls": 1355.26811349434,
+      "fps": 592.080696375081,
+      "low1_fps": 300.0,
+      "tier": "medium",
+      "triangles_m": 5.4754421905928,
+      "video_mem_mb": 690.709808349609
+    },
+    {
+      "avg_ms": 4.37286921675771,
+      "draw_calls": 1653.00568306011,
+      "fps": 228.682805369024,
+      "low1_fps": 90.0,
+      "tier": "high",
+      "triangles_m": 14.7518422697268,
+      "video_mem_mb": 1376.50448608398
+    }
+  ]
+}

@@ -81,6 +81,10 @@ pub fn cond_mult_at(idx: f64) -> f64 { cond_lerp(idx, T::CONDITION_RENT_MULT) }
 
 /// buildingScore(rec, condIdx given or the street's unrecorded read, at the tier context).
 fn building_score(rec: &ParcelRecord, cond_idx: Option<f64>, month: f64, vintage: &crate::state::JsMap<JsNum>) -> f64 {
+    building_score_parts(rec, cond_idx, month, vintage).0
+}
+/// buildingScore's score and its three parts before rounding: (score, structure, condition, competitiveness).
+pub fn building_score_parts(rec: &ParcelRecord, cond_idx: Option<f64>, month: f64, vintage: &crate::state::JsMap<JsNum>) -> (f64, f64, f64, f64) {
     let structure = 40.0 * max(0.0, min(1.0, spec_of(rec)));
     let idx = match cond_idx { Some(c) => c, None => unrecorded_cond_idx(rec, month) };
     let condition = 35.0 * max(0.0, min(1.0, (idx - 0.20) / 0.77));
@@ -88,7 +92,7 @@ fn building_score(rec: &ParcelRecord, cond_idx: Option<f64>, month: f64, vintage
     let age = year - if truthy(rec.yearBuilt.0) { rec.yearBuilt.0 } else { year };
     let stock_age = year - or(vintage.get(rec.class.as_str()), year - 40.0);
     let competitiveness = 25.0 / (1.0 + fmath::exp((age - stock_age) / 10.0));
-    round(structure + condition + competitiveness)
+    (round(structure + condition + competitiveness), structure, condition, competitiveness)
 }
 /// overallScore.
 pub fn overall_score(rec: &ParcelRecord, econ: &Econ, use_: Option<&str>, cond_idx: Option<f64>) -> f64 {

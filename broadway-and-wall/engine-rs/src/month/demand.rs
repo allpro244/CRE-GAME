@@ -594,3 +594,56 @@ pub fn tick_demand(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
         .map(|l| (l.siteBbl.clone().or_else(|| l.bbl.clone()), kind_str(l.kind).to_string(), l.name.clone(), 2000.0 + (or(l.rumorM.as_ref(), l.annM.0) / 12.0).floor())).collect();
     for (bbl, kind, name, since) in opened { news_at(s, "event", work_opened(&kind, &name, since), bbl); }
 }
+
+/// demand.ts MIXED_PROBE: the mixed stack blockReport tries against the single uses.
+const MIXED_PROBE: [(&str, f64); 3] = [("retail", 0.15), ("office", 0.45), ("multifamily", 0.40)];
+/// demand.ts blockReport: a block's jobs, residents and amenity in its walk, against the city's full measure of each;
+/// its drift since the opening, hiring, top trades, the nearest funded line, and the programme that would lift it
+/// most per foot (and whether any use stands out). None for a block the model does not know.
+pub(crate) fn block_report(s: &GameState, parcels: &JsMap<ParcelRecord>, block: &str) -> Option<serde_json::Value> {
+    use serde_json::json;
+    let model = demand_model(parcels);
+    let &bi = model.block_ix.get(block)?;
+    let b = &model.blocks[bi];
+    let occ = occupied_stock(s, parcels, &model, true);
+    let (mut j, mut r, mut a) = (0.0, 0.0, 0.0);
+    for &(n, w) in &b.neighbours {
+        let Some(st) = occ.get(&model.blocks[n].id) else { continue };
+        for (k, v) in st { let c = contribution(k, v * w); j += c.0; r += c.1; a += c.2; }
+    }
+    let acres = b.nb_land_area / 43_560.0;
+    let norm = |jj: f64, rr: f64, aa: f64| emergence_of((jj / acres) / model.ref_jobs, (rr / acres) / model.ref_pop, (aa / acres) / model.ref_amen);
+    let mix = json!({ "jobs": (j / acres) / model.ref_jobs, "residents": (r / acres) / model.ref_pop, "amenity": (a / acres) / model.ref_amen });
+    const PROBE_SF: f64 = 60_000.0;
+    let here = norm(j, r, a);
+    let cands: [(&str, &[(&str, f64)]); 5] = [("office", &[("office", 1.0)]), ("retail", &[("retail", 1.0)]), ("multifamily", &[("multifamily", 1.0)]), ("industrial", &[("industrial", 1.0)]), ("mixed", &MIXED_PROBE)];
+    let mut wants = "mixed";
+    let (mut best_gain, mut second_gain) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for (key, m) in cands {
+        let (mut cj, mut cr, mut ca) = (0.0, 0.0, 0.0);
+        for &(u, share) in m { let c = contribution(u, PROBE_SF * share); cj += c.0; cr += c.1; ca += c.2; }
+        let gain = norm(j + cj, r + cr, a + ca) - here;
+        if gain > best_gain { second_gain = best_gain; best_gain = gain; wants = key; } else if gain > second_gain { second_gain = gain; }
+    }
+    let mut trades: Vec<(&str, f64)> = T::SECTORS.iter().map(|k| (*k, model.trades.get(bi).and_then(|t| t.iter().find(|(x, _)| x == k)).map_or(0.0, |x| x.1))).collect();
+    super::firmops::js_sort_by(&mut trades, |x, y| y.1 - x.1);
+    let trades: Vec<serde_json::Value> = trades.into_iter().take(3).map(|(k, share)| json!({ "k": k, "label": T::get(T::INDUSTRY_LABEL, k).unwrap_or(""), "share": share })).collect();
+    let mut line: Option<serde_json::Value> = None;
+    let mut best_pts = f64::NAN;
+    for l in s.lines.as_deref().unwrap_or(&[]) {
+        let sig = l.sigma.map_or(T::LINE_SIGMA, |v| v.0);
+        let d = fmath::hypot(&[b.cx - l.cx.0, b.cy - l.cy.0]);
+        if d > sig * 1.6 { continue; }
+        let p = l.pts.0 * fmath::exp(-(d * d) / (2.0 * sig * sig));
+        if line.is_none() || p > best_pts {
+            best_pts = fixed(p, 1);
+            line = Some(json!({ "name": l.name, "monthsOut": l.openM.0 - s.month.0, "pts": fixed(p, 1), "kind": l.kind.map_or("station", |k| k.as_str()) }));
+        }
+    }
+    let g = |m: Option<&JsMap<JsNum>>| m.and_then(|m| m.get(block)).map_or(0.0, |v| v.0);
+    Some(json!({
+        "jobs": round(j), "residents": round(r), "amenitySf": round(a), "baseD": b.base_d,
+        "drift": fixed(g(Some(&s.blockD)) - g(s.blockA.as_ref()), 2), "hiring": fixed(g(s.blockJ.as_ref()), 1),
+        "trades": trades, "line": line, "mix": mix, "wants": wants, "balanced": !(best_gain > second_gain * 1.35),
+    }))
+}

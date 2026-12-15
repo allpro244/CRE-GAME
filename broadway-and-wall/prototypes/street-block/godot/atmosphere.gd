@@ -96,9 +96,11 @@ static func _pal(tab: Array, el: float) -> Color:
 func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
 	sun = p_sun
 	env = p_env
-	if not Engine.has_meta("city_globals"):
-		Engine.set_meta("city_globals", true)
-		for gname in ["city_wet", "city_snow", "city_season"]:
+	# the shared globals: atmosphere.gd is their owner, but streets.gd and life.gd may run
+	# first, so add only what is not there yet
+	var have := RenderingServer.global_shader_parameter_get_list()
+	for gname in ["city_wet", "city_snow", "city_season"]:
+		if not have.has(gname):
 			RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 	sky_mat = ShaderMaterial.new()
 	sky_mat.shader = load("res://sky.gdshader")
@@ -156,6 +158,7 @@ func attach_world(w: Node3D) -> void:
 	if w == world or w == null:
 		return
 	world = w
+	var t0 := Time.get_ticks_usec()
 	# the mainland lies where the old renderer put it: by the city's seed (src/map/real/sky.ts)
 	var C = get_parent().get("C")
 	var seed := 1.0
@@ -164,7 +167,9 @@ func attach_world(w: Node3D) -> void:
 	sky_mat.set_shader_parameter("shore_az", fposmod(seed * 2.399963, TAU))
 	sky_mat.set_shader_parameter("shore_seed", fposmod(seed, 97.0))
 	_take_water()
+	var t1 := Time.get_ticks_usec()
 	_update()
+	print("WORLD light attach %.0f ms (water, shore field, leaves, snow, clouds, probe) + update %.0f ms" % [(t1 - t0) / 1000.0, (Time.get_ticks_usec() - t1) / 1000.0])
 
 
 # ------------------------------------------------------------------ the game's controls
@@ -450,7 +455,23 @@ func _grade(gold: float, dull: float) -> void:
 	env.adjustment_color_correction = t
 
 
+# For pictures and bisecting cost: --hide=<script name part> hides (and stops) every node whose
+# script path contains it, e.g. --hide=life drops traffic and crowds.
+var _hid := false
 func _process(delta: float) -> void:
+	if not _hid:
+		_hid = true
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--hide="):
+				var want := a.split("=")[1]
+				var n := 0
+				for nd in get_tree().root.find_children("*", "", true, false):
+					var sc = nd.get_script()
+					if sc and sc.resource_path.contains(want):
+						nd.process_mode = Node.PROCESS_MODE_DISABLED
+						if nd is Node3D: nd.visible = false
+						n += 1
+				print("WORLD hid ", n, " ", want)
 	_cloud_shadow_step(delta)
 	_measure()
 	# the reflection probe follows the camera across the city
@@ -482,7 +503,9 @@ func _take_water() -> void:
 		return
 	if world.has_method("water_materials"):
 		water_mats = world.water_materials()
+	var ts := Time.get_ticks_usec()
 	_shore_field()
+	print("WORLD light shore field %.0f ms" % ((Time.get_ticks_usec() - ts) / 1000.0))
 	_take_leaves()
 	_snow_on_roofs()
 	_make_cloud_shadows()

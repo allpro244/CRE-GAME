@@ -6,8 +6,8 @@ The game becomes the desktop app: Godot draws the city, the React panels sit on 
 WebView. The OLD MAP STAYS as the browser game's backup (owner, 2026-12-15: "keep the browser
 game as a backup in case we ever want to revert"): `src/map/MapView.tsx`, `src/map/real/` and
 MapLibre are NOT deleted. They are frozen (no new features or polish) but must keep building and
-passing CI. Outside the Godot window (`GODOT` false) the browser game runs exactly as before. Tag
-`browser-map-final` marks main just before the swap work.
+passing CI. Outside the Godot window (`GODOT` false) the browser game runs exactly as before. Branch
+`claude/browser-map-final` marks main just before the swap work (dbc1923bd).
 
 How it lands: the Godot step 1 is on main (PR #1379). Every item below lands as its own small PR to
 main, branched from the latest `origin/main` (merge main in again before opening it). Each agent

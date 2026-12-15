@@ -249,7 +249,23 @@ fn principal_fee(h: Option<&Holding>, l: &LOI) -> f64 {
 /// autoSign
 #[allow(clippy::too_many_arguments)]
 fn auto_sign(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &ParcelRecord, l: &mut LOI, rule: &AutoAccept) -> bool {
-    if l.kind.as_str() == "prelease" { panic!("autoLeaseDesk: a pre-lease letter is not ported (development)"); }
+    if l.kind.as_str() == "prelease" {
+        // NOTHING MOVES TODAY: the fit-out, commission and deposit move the month the building delivers (dev.ts deliver)
+        let market = loi_market(s, rec, &l.bbl.clone(), l);
+        let ne = loi_mandate_score(l, market);
+        let deal = if rule.ask_ne > 0.0 { (ne * market) / rule.ask_ne } else { 1.0 };
+        if super::devlease::commit_prelease(s, l, rec).is_err() { return false; }
+        remove_loi(s, l.id.0);
+        let mut e = entry(s, &l.bbl, AutoLeaseEntryV::Signed, l.sf.0);
+        e.ne = Some(JsNum(ne));
+        e.deal = Some(JsNum(deal));
+        e.floor = if rule.ask_ne > 0.0 { Some(JsNum(rule.accept_ne / rule.ask_ne)) } else { None };
+        log_auto(s, e);
+        let text = format!("{AUTO_WHO} agreed a pre-lease with {} at {} (under construction, delivers {}): {} sf at ${}/sf from delivery — nets {}% of your ask.",
+            l.name, rec.address, month_label(l.deliverM.map_or(s.month.0, |v| v.0)), to_locale_string(round(l.sf.0)), to_fixed(l.rentPsf.0, 2), number_to_string(round(deal * 100.0)));
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: Some(l.bbl.clone()), why: None, lease: None });
+        return true;
+    }
     let bbl = l.bbl.clone();
     // the log and the news carry the holding's own bbl (TS h.bbl)
     let hb = s.holdings.get(&bbl).map_or_else(|| bbl.clone(), |h| h.bbl.clone());
@@ -424,84 +440,87 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
     let ids: Vec<f64> = s.lois.iter().map(|l| l.id.0).collect();
     for id in ids {
         let Some(loi) = s.lois.iter().find(|l| l.id.0 == id).cloned() else { continue };
-        if loi.kind.as_str() == "prelease" {
-            let on = s.holdings.get(&loi.bbl).is_some_and(|h| h.groundLeased != Some(true) && h.autoLease.unwrap_or_else(|| s.autoLeaseNew.unwrap_or_else(|| s.holdings.keys().any(|k| s.holdings.get(k).is_some_and(|h| h.autoLease == Some(true) && h.groundLeased != Some(true))))));
-            if on { panic!("autoLeaseDesk: a pre-lease letter is not ported (development)"); }
-            continue;
-        }
-        if !auto(s, &loi.bbl) { continue; }
+        let pre = loi.kind.as_str() == "prelease";
+        if if pre { !super::devlease::prelease_on_auto(s, &loi.bbl) } else { !auto(s, &loi.bbl) } { continue; }
         let bbl = loi.bbl.clone();
-        if s.holdings.get(&bbl).is_none() { continue; }
-        let Some(rec) = lots::resolve_rec(p, s, snap, &bbl) else { continue };
-        let mut mine = loi.clone();
-        if let Some(tour) = loi.tourId {
-            if seen_tour.contains(&tour.0) { continue; }
-            seen_tour.push(tour.0);
-            let party: Vec<LOI> = s.lois.iter().filter(|l| l.tourId.map(|v| v.0) == Some(tour.0)).cloned().collect();
-            if party.len() > 1 {
-                let mut scored: Vec<(f64, LOI)> = Vec::new();
-                for l in party { let m = loi_market(s, &rec, &bbl, &l); scored.push((loi_mandate_score(&l, m), l)); }
-                scored.sort_by(|a, b| { let d = b.0 - a.0; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
-                mine = scored[0].1.clone();
-                let lost: Vec<f64> = scored[1..].iter().map(|x| x.1.id.0).collect();
-                s.lois.retain(|l| !lost.contains(&l.id.0));
+        // A BUILDING STILL GOING UP IS PRICED AS THE BUILDING IT WILL BE (leasing.ts letterView): the view's
+        // holding stands in under the lot while the letter is worked, and the real one goes back after.
+        let view = if pre { super::devlease::letter_view(s, &loi) } else { None };
+        if view.is_none() && s.holdings.get(&bbl).is_none() { continue; }
+        let rec = match &view { Some((r, _)) => r.clone(), None => match lots::resolve_rec(p, s, snap, &bbl) { Some(r) => r, None => continue } };
+        let real = view.map(|(_, vh)| { let old = s.holdings.get(&bbl).cloned(); s.holdings.set(&bbl, vh); old });
+        'one: {
+            let mut mine = loi.clone();
+            if let Some(tour) = loi.tourId {
+                if seen_tour.contains(&tour.0) { break 'one; }
+                seen_tour.push(tour.0);
+                let party: Vec<LOI> = s.lois.iter().filter(|l| l.tourId.map(|v| v.0) == Some(tour.0)).cloned().collect();
+                if party.len() > 1 {
+                    let mut scored: Vec<(f64, LOI)> = Vec::new();
+                    for l in party { let m = loi_market(s, &rec, &bbl, &l); scored.push((loi_mandate_score(&l, m), l)); }
+                    scored.sort_by(|a, b| { let d = b.0 - a.0; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
+                    mine = scored[0].1.clone();
+                    let lost: Vec<f64> = scored[1..].iter().map(|x| x.1.id.0).collect();
+                    s.lois.retain(|l| !lost.contains(&l.id.0));
+                }
             }
-        }
-        if mine.referred == Some(true) { continue; }
-        let caps = auto_caps_of(s, s.holdings.get(&bbl).unwrap());
-        let over_size = caps.max_sf.is_some_and(|c| mine.sf.0 >= c);
-        let major = is_major_lease(&rec, &mine);
-        if major || over_size {
-            mine.referred = Some(true);
-            let hb = s.holdings.get(&bbl).unwrap().bbl.clone();
-            let e = entry(s, &hb, AutoLeaseEntryV::Referred, mine.sf.0);
-            log_auto(s, e);
-            let text = format!("{AUTO_WHO} referred {} at {} to you — ", mine.name, rec.address)
-                + &if major { format!("{} sf major lease needs owner approval.", to_locale_string(round(mine.sf.0))) }
-                   else { format!("{} sf is over your {} sf auto-lease limit.", to_locale_string(round(mine.sf.0)), to_locale_string(caps.max_sf.unwrap())) };
-            news(s, NewsItemKind::Warn, text);
-            if let Some(o) = s.lois.iter_mut().find(|o| o.id.0 == mine.id.0) { *o = mine; }
-            continue;
-        }
-        let rule = auto_accept(s, &rec, &bbl, &mine);
-        let mkt_face = if caps.mkt { let u = use_of(&rec, &mine); Some(holding_market(s, &rec, &bbl, &u)) } else { None };
-        let ne_of = |s: &mut GameState, l: &LOI| { let m = loi_market(s, &rec, &bbl, l); loi_mandate_score(l, m) * max(1.0, m) };
-        macro_rules! clears { ($l:expr) => {{ let l: &LOI = $l; auto_over_cap(&caps, l, mkt_face).is_none() && ne_of(s, l) + 0.005 >= rule.accept_ne }} }
-        macro_rules! settle { ($prefix:expr) => {{
-            let prefix: &str = $prefix;
-            if let Some(over) = auto_over_cap(&caps, &mine, mkt_face) { auto_pass(s, &mine, &rec, &format!("{prefix}{over}")); }
-            else if !clears!(&mine) { let ne = ne_of(s, &mine); auto_pass(s, &mine, &rec, &format!("{prefix}{}", auto_why(ne, &rule))); }
-            else if !auto_sign(s, dv, p, snap, &rec, &mut mine, &rule) { auto_pass(s, &mine, &rec, "cash and line cannot cover the fit-out and commission"); }
-        }} }
-        let countered_stage = mine.stage == Some(LOIStage::Countered);
-        if clears!(&mine) || countered_stage { settle!(if countered_stage { "on their final, " } else { "" }); continue; }
-        if mine.countered == Some(true) { continue; }
-        let market = loi_market(s, &rec, &bbl, &mine);
-        let (lim_free, lim_ti) = auto_cap_limits(&caps, &mine);
-        let ti = min(mine.tiPsf.0, lim_ti);
-        let free = min(mine.freeM.0, lim_free);
-        let ne_rent = auto_counter_rent(&mine, market, ti, free, rule.ask_ne / max(1.0, market));
-        if !ne_rent.is_finite() {
-            let why = match auto_over_cap(&caps, &mine, mkt_face) { Some(w) => w, None => { let ne = ne_of(s, &mine); auto_why(ne, &rule) } };
-            auto_pass(s, &mine, &rec, &why);
-            continue;
-        }
-        let rent_psf = match mkt_face { Some(f) => max(ne_rent, (f * 100.0).ceil() / 100.0), None => ne_rent };
-        let bump = bump_of(mine.bumpPct);
-        let outcome = { let h = s.holdings.get(&bbl).unwrap().clone(); tenant_counter_outcome(s, &rec, &h, &mut mine, rent_psf, ti, free, bump) };
-        if outcome == "walked" {
-            let hb = s.holdings.get(&bbl).unwrap().bbl.clone();
-            let e = entry(s, &hb, AutoLeaseEntryV::Walked, mine.sf.0);
-            log_auto(s, e);
-            remove_loi(s, mine.id.0);
-            let text = format!("{AUTO_WHO} countered {} at {} at your ask, ${}/sf", mine.name, rec.address, to_fixed(rent_psf, 2))
-                + &if ti < mine.tiPsf.0 { format!(" with ${}/sf fit-out", number_to_string(round(ti))) } else { String::new() }
-                + &if free < mine.freeM.0 { format!(" and {} mo free", number_to_string(free)) } else { String::new() }
-                + ", and they walked.";
-            news(s, NewsItemKind::Info, text);
-            continue;
-        }
+            if mine.referred == Some(true) { break 'one; }
+            let caps = auto_caps_of(s, s.holdings.get(&bbl).unwrap());
+            let over_size = caps.max_sf.is_some_and(|c| mine.sf.0 >= c);
+            let major = is_major_lease(&rec, &mine);
+            if major || over_size {
+                mine.referred = Some(true);
+                let hb = s.holdings.get(&bbl).unwrap().bbl.clone();
+                let e = entry(s, &hb, AutoLeaseEntryV::Referred, mine.sf.0);
+                log_auto(s, e);
+                let text = format!("{AUTO_WHO} referred {} at {} to you — ", mine.name, rec.address)
+                    + &if major { format!("{} sf major lease needs owner approval.", to_locale_string(round(mine.sf.0))) }
+                       else { format!("{} sf is over your {} sf auto-lease limit.", to_locale_string(round(mine.sf.0)), to_locale_string(caps.max_sf.unwrap())) };
+                news(s, NewsItemKind::Warn, text);
+                if let Some(o) = s.lois.iter_mut().find(|o| o.id.0 == mine.id.0) { *o = mine; }
+                break 'one;
+            }
+            let rule = auto_accept(s, &rec, &bbl, &mine);
+            let mkt_face = if caps.mkt { let u = use_of(&rec, &mine); Some(holding_market(s, &rec, &bbl, &u)) } else { None };
+            let ne_of = |s: &mut GameState, l: &LOI| { let m = loi_market(s, &rec, &bbl, l); loi_mandate_score(l, m) * max(1.0, m) };
+            macro_rules! clears { ($l:expr) => {{ let l: &LOI = $l; auto_over_cap(&caps, l, mkt_face).is_none() && ne_of(s, l) + 0.005 >= rule.accept_ne }} }
+            macro_rules! settle { ($prefix:expr) => {{
+                let prefix: &str = $prefix;
+                if let Some(over) = auto_over_cap(&caps, &mine, mkt_face) { auto_pass(s, &mine, &rec, &format!("{prefix}{over}")); }
+                else if !clears!(&mine) { let ne = ne_of(s, &mine); auto_pass(s, &mine, &rec, &format!("{prefix}{}", auto_why(ne, &rule))); }
+                else if !auto_sign(s, dv, p, snap, &rec, &mut mine, &rule) { auto_pass(s, &mine, &rec, "cash and line cannot cover the fit-out and commission"); }
+            }} }
+            let countered_stage = mine.stage == Some(LOIStage::Countered);
+            if clears!(&mine) || countered_stage { settle!(if countered_stage { "on their final, " } else { "" }); break 'one; }
+            if mine.countered == Some(true) { break 'one; }
+            let market = loi_market(s, &rec, &bbl, &mine);
+            let (lim_free, lim_ti) = auto_cap_limits(&caps, &mine);
+            let ti = min(mine.tiPsf.0, lim_ti);
+            let free = min(mine.freeM.0, lim_free);
+            let ne_rent = auto_counter_rent(&mine, market, ti, free, rule.ask_ne / max(1.0, market));
+            if !ne_rent.is_finite() {
+                let why = match auto_over_cap(&caps, &mine, mkt_face) { Some(w) => w, None => { let ne = ne_of(s, &mine); auto_why(ne, &rule) } };
+                auto_pass(s, &mine, &rec, &why);
+                break 'one;
+            }
+            let rent_psf = match mkt_face { Some(f) => max(ne_rent, (f * 100.0).ceil() / 100.0), None => ne_rent };
+            let bump = bump_of(mine.bumpPct);
+            let outcome = { let h = s.holdings.get(&bbl).unwrap().clone(); tenant_counter_outcome(s, &rec, &h, &mut mine, rent_psf, ti, free, bump) };
+            if outcome == "walked" {
+                let hb = s.holdings.get(&bbl).unwrap().bbl.clone();
+                let e = entry(s, &hb, AutoLeaseEntryV::Walked, mine.sf.0);
+                log_auto(s, e);
+                remove_loi(s, mine.id.0);
+                let text = format!("{AUTO_WHO} countered {} at {} at your ask, ${}/sf", mine.name, rec.address, to_fixed(rent_psf, 2))
+                    + &if ti < mine.tiPsf.0 { format!(" with ${}/sf fit-out", number_to_string(round(ti))) } else { String::new() }
+                    + &if free < mine.freeM.0 { format!(" and {} mo free", number_to_string(free)) } else { String::new() }
+                    + ", and they walked.";
+                news(s, NewsItemKind::Info, text);
+                break 'one;
+            }
         settle!(if outcome == "took" { "" } else { "on their counter-back, " });
+        }
+        match real { Some(Some(h)) => s.holdings.set(&bbl, h), Some(None) => { s.holdings.remove(&bbl); } None => {} }
     }
     let asks: Vec<TenantAsk> = s.asks.clone().unwrap_or_default();
     for a in asks {

@@ -5052,7 +5052,7 @@ function writeRolls(s: GameState, r: HouseholdRegister, B: { list: Block[] }, se
     const roll = rolls[r.blocks[b.idx]];
     if (!roll) continue;
     const door = DOORS?.get(b.idx);
-    priceFlats(roll, door?.x, door?.u ?? 0, comp, e.rentIdx.multifamily, clock, MAKE_READY_M);
+    priceFlats(roll, door?.x, door?.u ?? 0, comp, e.rentIdx.multifamily, clock, MAKE_READY_M, 1 / seen);
     const l = [...(cohorts.get(b.idx)?.values() ?? [])].map((x) => ({ ...x, sf: Math.round(x.sf) }));
     roll.l = l;
     if (b.fw) roll.fw = b.fw; else delete roll.fw;
@@ -5081,7 +5081,7 @@ function writeRolls(s: GameState, r: HouseholdRegister, B: { list: Block[] }, se
       ...(prev?.vac !== undefined ? { vac: prev.vac } : {}), ...(prev?.cq ? { cq: prev.cq } : {}),
     };
     // the leasing office files the month's cards and reads the ask that would earn most over a lease (`px`, shown, not taken)
-    priceFlats(f, door?.x, door?.u ?? 0, comp, e.rentIdx.multifamily, clock, MAKE_READY_M);
+    priceFlats(f, door?.x, door?.u ?? 0, comp, e.rentIdx.multifamily, clock, MAKE_READY_M, 1 / seen);
     const rel = Math.log(Math.max(1e-6, b.rel ?? 1));
     f.ld = door?.x.length ?? 0;
     for (const x of door?.x ?? []) if (x >= rel - 1e-9) f.yes++;

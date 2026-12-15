@@ -2557,7 +2557,7 @@ export function inPlacePsf(l: { sf: number; rent: number }[] | undefined): numbe
   for (const x of l ?? []) { sf += x.sf; r += x.sf * x.rent; }
   return sf > 0 ? r / sf : undefined;
 }
-export function priceFlats(roll: FlatRoll, cards: number[] | undefined, free: number, comp: number | undefined, idxNow = 1, clock?: number, readyM = 0): void {
+export function priceFlats(roll: FlatRoll, cards: number[] | undefined, free: number, comp: number | undefined, idxNow = 1, clock?: number, readyM = 0, fresh = 1): void {
   const now = cards?.length ? cards.slice().sort((p, q) => q - p) : [];
   // this month's cards, compressed for the months after it
   const hist = (roll.cq ?? []).slice(-(FLAT_LOOKBACK_M - 1));
@@ -2623,8 +2623,23 @@ export function priceFlats(roll: FlatRoll, cards: number[] | undefined, free: nu
     // and the index ran 5% a month to 1.6x the mainland's rents in a year and
     // a half before the empty flats caught up (seed 1). Its own ask is set
     // against the rents the clock was measured at. [D: no constant.]
+    //
+    // ...BY WHAT IS NEW IN IT (2026-12-15). The clock is the mean of `seen`
+    // months of lettings, and in a month one of them is new (`fresh`, 1 /
+    // seen). Every landlord took the whole step the clock asked for each
+    // month, so each re-priced on lettings it had already priced on, five
+    // months in six of them, all together: the asks ran a two-to-three-year
+    // cycle of 10-20% either side (seed 12007 with the renters' affordable
+    // search: 26.5 -> 20.0 at 12% vacancy -> 28.8 at 9% -> 26.2 -> 30.0;
+    // seed 7919 29.1 -> 25.4 -> 35.7 -> 32.9 -> 40.0), landlords raising
+    // at 8-9% vacancy, and the game opened wherever the 24-month history left
+    // the swing. Stepped by the new month's share, the asks follow the town
+    // (12007: 23.0 -> 29.2 in six years, vacancy 4.5-10.7%; 7919: 26.8 ->
+    // 37.8, 4.9-9.4%). A step of a half was worse than the whole (slower,
+    // larger swings): the share is the window's, not a damping chosen to
+    // look smooth. [D: the clock's own window; no constant.]
     const post = clock !== undefined ? readyM + Math.max(0, clock - readyM) * Math.exp(MF_EPS * (px0 - (comp ?? 0))) : 0;
-    roll.px = +(post > 0 ? px0 + Math.log((MF_BEST_M + readyM) / post) / MF_EPS : px0).toFixed(5);
+    roll.px = +(post > 0 ? px0 + fresh * Math.log((MF_BEST_M + readyM) / post) / MF_EPS : px0).toFixed(5);
   } else if (free > 0 && pts.length) roll.px = +px0.toFixed(5);
   if (pts.length && free > 0) {
     // its own read of how long a flat waits for a signer at that ask, on its cards (renewals price against it, households.ts)

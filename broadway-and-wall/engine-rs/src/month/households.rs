@@ -2229,7 +2229,7 @@ trait Roll { fn cq(&mut self) -> &mut Option<Vec<FlatRollCqItem>>; fn px(&mut se
 impl Roll for FlatRoll { fn cq(&mut self) -> &mut Option<Vec<FlatRollCqItem>> { &mut self.cq } fn px(&mut self) -> &mut Option<JsNum> { &mut self.px } fn fm(&mut self) -> &mut Option<JsNum> { &mut self.fm } fn ld(&mut self) -> &mut Option<JsNum> { &mut self.ld } }
 impl Roll for HoldingFlats { fn cq(&mut self) -> &mut Option<Vec<FlatRollCqItem>> { &mut self.cq } fn px(&mut self) -> &mut Option<JsNum> { &mut self.px } fn fm(&mut self) -> &mut Option<JsNum> { &mut self.fm } fn ld(&mut self) -> &mut Option<JsNum> { &mut self.ld } }
 fn wait_m(free: f64, k: f64) -> f64 { (free + 1.0) / (2.0 * k) }
-fn price_flats(roll: &mut impl Roll, cards: Option<&Vec<f64>>, free: f64, comp: Option<f64>, idx_now: f64, clock: Option<f64>, ready_m: f64) {
+fn price_flats(roll: &mut impl Roll, cards: Option<&Vec<f64>>, free: f64, comp: Option<f64>, idx_now: f64, clock: Option<f64>, ready_m: f64, fresh: f64) {
     let mut now: Vec<f64> = cards.map_or(Vec::new(), |c| c.clone());
     now.sort_by(|p, q| js_cmp(q - p));
     let cq = roll.cq().clone().unwrap_or_default();
@@ -2252,9 +2252,9 @@ fn price_flats(roll: &mut impl Roll, cards: Option<&Vec<f64>>, free: f64, comp: 
     let px0 = match *roll.px() { Some(v) if v.0.is_finite() => v.0, _ => comp.unwrap_or(0.0) };
     let priced = free > 0.0 && clock.is_some();
     if priced {
-        // streetRolls.ts `priceFlats`: a flat's whole time empty, at its own ask against the rents the clock was read at (`comp`), toward the best months on the market plus the make-ready
+        // streetRolls.ts `priceFlats`: a flat's whole time empty, at its own ask against the rents the clock was read at (`comp`), toward the best months on the market plus the make-ready, by the share of the clock that is new this month (`fresh`, 1 / seen)
         let post = match clock { Some(c) => ready_m + max(0.0, c - ready_m) * exp(MF_EPS * (px0 - comp.unwrap_or(0.0))), None => 0.0 };
-        *roll.px() = Some(JsNum(fixed(if post > 0.0 { px0 + log((MF_BEST_M + ready_m) / post) / MF_EPS } else { px0 }, 5)));
+        *roll.px() = Some(JsNum(fixed(if post > 0.0 { px0 + fresh * log((MF_BEST_M + ready_m) / post) / MF_EPS } else { px0 }, 5)));
     } else if free > 0.0 && !pts.is_empty() { *roll.px() = Some(JsNum(fixed(px0, 5))); }
     if !pts.is_empty() && free > 0.0 {
         let months = 1.0 + hist.len() as f64;
@@ -2336,7 +2336,7 @@ fn write_rolls(mo: &Mo, s: &mut GameState, r: &Reg, a: &Cols, B: &Blocks, seek_w
         let bbl = &r.blocks[b.idx];
         let Some(roll) = s.econ.flatRolls.as_mut().and_then(|f| f.get_mut(bbl)) else { continue };
         let d = door(b.idx);
-        price_flats(roll, d.map(|d| &d.x), d.map_or(0.0, |d| d.u), comp, idx_now, clock, MAKE_READY_M);
+        price_flats(roll, d.map(|d| &d.x), d.map_or(0.0, |d| d.u), comp, idx_now, clock, MAKE_READY_M, 1.0 / seen);
         let l = leases(b.idx);
         roll.occ = JsNum(l.iter().fold(0.0, |t, x| t + x.sf.0));
         roll.l = Some(l);
@@ -2361,7 +2361,7 @@ fn write_rolls(mo: &Mo, s: &mut GameState, r: &Reg, a: &Cols, B: &Blocks, seek_w
             cq: prev.and_then(|p| p.cq.clone()), fm: None, m: JsNum(m), at: JsNum(0.0), r#in: JsNum(b.ins.unwrap_or(0.0)), out: JsNum(outs), yes: JsNum(0.0),
             fw: None, fr: None, frM: None,
         };
-        price_flats(&mut f, d.map(|d| &d.x), d.map_or(0.0, |d| d.u), comp, idx_now, clock, MAKE_READY_M);
+        price_flats(&mut f, d.map(|d| &d.x), d.map_or(0.0, |d| d.u), comp, idx_now, clock, MAKE_READY_M, 1.0 / seen);
         let rel = log(max(1e-6, b.rel.unwrap_or(1.0)));
         f.ld = Some(JsNum(d.map_or(0.0, |d| d.x.len() as f64)));
         if let Some(d) = d { for x in &d.x { if *x >= rel - 1e-9 { f.yes = JsNum(f.yes.0 + 1.0); } } }

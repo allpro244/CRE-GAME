@@ -1113,6 +1113,43 @@ This branch's search (each household values each flat itself, with a card
 capped at its means) had already removed most of main's prime discount.
 6b removes what remained: the cards from households that could never sign.
 
+### Step 6c: landlords step by what is new on the clock (2026-12-15)
+
+The owner approved changing `priceFlats` to fix the cycle traced under
+6b (the lease-risk session was told first).
+
+**Diagnosis.** The town's clock is the mean of up to six months of
+lettings. Every landlord with a flat to let took the whole step it asked
+for each month, so all of them re-priced together on lettings they had
+already priced on. Scaling the step (a diagnostic, never committed) found
+the cause, seed 12007, 72 months:
+- whole step: a 2-3 year cycle, 26.5 → 20.0 → 28.8 → 26.2 → 30.0;
+- half: worse, 20.9 → 34.6 with 14% vacancy;
+- a quarter or a sixth: smooth.
+
+The cycle is in the step, not the level.
+
+**The fix.** The step is the share of the clock that is new: one month of
+`seen` (1/seen). That is the clock's own window, with no constant. The
+"renewals a raise loses" idea from the trace was not needed: once the
+landlords stop double-counting, they stop raising into 8-9% vacancy.
+
+**Measured** (eight years, rent index every six months):
+- seed 12007: 23.1 → 24.4 → 23.7 → 25.4 → 27.6 → 29.1 → 30.8, vacancy
+  4.6-8.7%;
+- seed 7919: 26.7 → 28.0 → 27.1 → 30.4 → 34.2 → 37.8 → 37.0, vacancy
+  3.4-9.4%, with a soft patch in years 6-7.
+
+The opening now starts at 23.1 (12007) against 22.2 before 6b and 26.5
+with 6b alone. Rust: households replays 28/28 and 45/45. Mechanism counts
+unchanged. Conserve: 720 months reconciled.
+
+Seed 1, eight years with no player (flats-search):
+- rents follow pay (1.03 → 1.26, then 1.16; pay 1.43);
+- vacancy 5.9-10.9%, in a slower, gentler swing;
+- turnover 59-70% a year in years 3-6, averaging 54% (life: about
+  45-55%). To watch in step 7.
+
 ## The final order (plan of record, 2026-12-14)
 
 Every point the owner and this file agreed on, by PR. Each engine PR also

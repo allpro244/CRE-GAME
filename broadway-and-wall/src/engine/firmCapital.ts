@@ -10,7 +10,7 @@
 import type { GameState } from "./types";
 
 /** Labels only — keep in sync with MILESTONES in sim.ts (avoids an import cycle with sim.ts). */
-const MILESTONE_LABELS: Record<string, string> = {
+export const MILESTONE_LABELS: Record<string, string> = {
   deed1: "First deed recorded",
   lease1: "First lease signed",
   tower1: "First development delivered",

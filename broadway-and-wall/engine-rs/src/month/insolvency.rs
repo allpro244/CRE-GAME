@@ -19,8 +19,8 @@ fn news(s: &mut GameState, text: String) {
 }
 
 /// The creditors' sale (rivals.ts conveyForeclosed): `reo` is (lender, loan basis, the senior's loss, its share).
-struct Reo { lender: String, loan_basis: f64, reo_loss: f64, share: Option<f64> }
-fn convey_foreclosed(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, px: f64, bid: bool, winner: Option<usize>,
+pub(super) struct Reo { pub(super) lender: String, pub(super) loan_basis: f64, pub(super) reo_loss: f64, pub(super) share: Option<f64> }
+pub(super) fn convey_foreclosed(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, px: f64, bid: bool, winner: Option<usize>,
     seller: &str, creditors: &str, cond: Option<&'static str>, mark: f64, reo: Option<&Reo>) -> Option<String> {
     s.listings.retain(|l| l.bbl != rec.bbl);
     let m = s.month.0;

@@ -71,7 +71,11 @@ Measured on main, 2026-12-12:
   come first in numeric order, then the rest in insertion order. Rust maps do
   neither. The state's maps are ported as a map type that reproduces exactly
   that order, or every loop over deeds runs in a different order and the
-  month differs.
+  month differs. TRAP: a value read through `serde_json::Value` (a query's or
+  an action's arguments in `action_json`, anything built with `json!`) has its
+  object keys SORTED, since serde_json is built without `preserve_order`. A
+  query whose answer depends on key order (proforma.ts dominantOf on a tie)
+  must be handed ordered pairs, not an object (batch 4).
 - **Text the engine writes must match too**: news lines and labels use
   `toFixed` (860 sites) and `toLocaleString` (125). Both are ported as small
   formatting functions with their own tests against the JavaScript output.
@@ -3022,6 +3026,22 @@ reproduce with `--roundtrip` (JSON only, no Rust):
   Every call site in engine-rs/src/month was checked against the TS file its function ports. The only mismatch is
   portfolios.rs `settle_reo_surplus`, fixed in #1334.
 
+### The insolvency clock and the facility's receiver (2026-12-15)
+
+- sim.ts `insolvencyMonth` and rivals.ts `conveyForeclosed` are month close's `engine-rs/src/month/insolvency.rs`
+  (#1288); `convey_foreclosed` and `Reo` are made reachable from facility.rs.
+- facility.ts `accelerate` past its grace (facility.rs; it used to panic): the receiver sells the pool deed by deed
+  (maturities.rs `foreclosure_sale`, the deed's closing, `convey_foreclosed`) until the balance and its 6% are
+  covered, releases the rest, pays a surplus, and books the shortfall to the guarantor or as the lender's loss
+  (spread over its credit-bid deeds' `reoLoss`).
+- Proof: rs-step `insolvencyMonth` (#1288's fuzz) and `tickFacility` (stories 5 and 6: accelerated 0-6 months
+  back, the pool far over or under the balance, a rich street, leased fees and files on the deeds). 8 months,
+  fuzz 24, both seeds: 900 replays identical. Counted in the TypeScript (then removed): every branch of the
+  receiver's sale (grace 8, bids 58, credit bids 560, released 237, surplus 4, recourse 5, lender's loss 6, reoLoss
+  110) and of conveyForeclosed (winner 49, another firm 4, nobody 15; REO 566, with share 6, none 13); the clock's
+  every branch except the line or the fund still able to pay after the shortfall draw (as #1288 found).
+  rs-shadow and rs-drive (3 months, two seeds, --split; and --levered) identical with `insolvencyMonth` in them.
+
 - TRAP: a stale copy in the off-market refusals (found porting submitBlindBid and counterOffMarket, 2026-12-15).
   When an owner ends the talks, actions.ts `shutDoorWithOwner` calls owners.ts `offend`, whose `hangUpWithHolder`
   writes a spread copy of every approach to the holder's deeds back into `s.approaches`. The caller then deletes
@@ -3205,6 +3225,17 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   replays them all in four parts (`--shard`, `--cases 3`: a sampled run notes an action not seen both done and
   refused; the full run fails on it). Not reached by the replays yet: a fund's GP advance cap refusing, Cordage's
   mezz window shut, the credit book's limit on buyNote, a release price over what the player has.
+- **The player's fund vehicle** (engine-rs `actions/fund.rs`, 2026-12-15): raiseFund (with fundRaiseQuote, the
+  refusal it reads), callFundCapital, distributeFund (the waterfall, fund.rs `apply_distribute`) and fundSplitOf;
+  the raise's close is the month's (fundraise.rs). 544 replays on seeds 550991 and 12007. Not reached yet: the street
+  not backing funds, a band no source opens.
+- **The docket** (sim.ts `attentionItems`, engine-rs `actions/attention.rs`, 2026-12-15): the whole function as one
+  read-only query, its 41 kinds in TypeScript's order (critical first), with what it reads that was not yet in Rust:
+  buybox.ts `inBuyBox` (`landPencils` on the builder's residual, value.ts `inPlace`'s NOI), the fund's deployment
+  pace, credit.ts `operatingReserve` and `parkedOnLine`. rs-action replays it on states that carry a little of every
+  kind (`kinds: true` tallies the rows reached): 108 replays, 8 months, 2 seeds, 5 copies, every row the same. Not
+  reached yet: a construction capital call (the replay's states hold no development of the player's), the six-month
+  investment-period stop.
 - **Read-only queries** (engine-rs `actions/queries.rs`, chained after debt.rs; 2026-12-15): the interface's calls
   that answer a number or an object, each the existing Rust port of the TypeScript function (checked by hand to be
   the same rule, not a firm's or the street's variant), a parcel record passed as its bbl and resolved as the
@@ -3302,6 +3333,55 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
       reader; appraise.rs holding_value returns the value alone; over 150 lines); ownerAt (OwnerView needs
       holderAccounts' whole statement, where holderfloor.rs carries five lines, plus rivalAccounts, ownerIndex's walk
       of the deed table, firmMind.ts mandateLine with the CAPITAL labels and standingWith; about 180 lines).
+  - The screens' small reads (batch 4, month/screens.rs's batch-4 section and demand.rs block_report new, the rest
+    existing ports; 2026-12-15; 52605 replays in three runs, 2 seeds × 7 months × 4 copies):
+    - acquire.ts, actions.ts, firm.ts, firmMind.ts, storyline.ts, demand.ts, standing.ts, streetRolls.ts, comps.ts,
+      dev.ts, goals.ts, holderLife.ts, jobTrouble.ts (31821 replays): approachLastM 185 and approachLive 735
+      (brokercalls.rs; the approach on the bbl: a number named, refused, lapsed; true 51), lastMonthOf 672
+      (tapetalk.rs), sellerOf 4880 (tapetalk.rs seller_of_full, now with the register's holderId: a failed firm's
+      receiver, a stressed firm, a short sale, a receiver's listing, each kind held and anonymous), sellerText 336
+      (SELLER_TEXT now a generated table; seller_label reads it), siteDeeds 257 (one to four deeds), saleExchangeNote
+      1008 (null, the floor, every $1: a deed depreciated past its basis), counterFrom 392, groundLeaseQuote 11872
+      (groundlease.rs, its Quote now carries the land and the coupon: pad and tower terms on each review, null on
+      built and short ground), firmShort and firmName 56 each, capitalLabel 784 (CAPITAL_LABEL generated), mindOf
+      1948 (founded and stored minds), labelOf 1948, blockReport 1536 (a line funded in the walk, of each kind, a
+      sigma; balanced or not; null), ordinal 1120, lookingFor 224, salesYear 504 (a short tape, sf 0, distress, no
+      year before, salesTapeFrom), takeoutHedgeCost 840 and takeoutHedgeRequired 280, demolitionCost 760, goalDef
+      448, holdersUnderPressure 84 (each of the six reasons, none), jobTrouble 896 (each of the six labels, null;
+      jobTrouble.ts is now in test/entry.mjs's bundle).
+    - leasing.ts, mix.ts, proforma.ts, propmarket.ts, rivals.ts, sim.ts, types.ts, value.ts (19488 replays):
+      netEffectivePsf 2304, depositsHeld 56, blendExtendQuote 528 (actions/leasing.rs blend_extend_quote, now
+      blendExtend's own: a cut 67, a bargain 18, null), leasableUses 1316, notReadySf 1440, autoLeaseRule 288 (on a
+      copy: the general rule, the falling floor with and without caps), renewalIntent 96 (on a copy), unlettable-
+      RemainderSf 720, mixName 1316 (over shops 167, a split, one use), dominantOf 336, capReadLine 336 (stale, a
+      read, none), marketAppetite 84, gradeOf 4600, firmOverheadMonthly 84 (on a copy; with and without prevGav),
+      planSpec 168, liveDemand 2016, buildTier 784, proFormaNOIYr 2280 (value.rs pro_forma_noi_yr, now also
+      dealview.rs stab_view_for's), asIfOwned 448 (screens.rs as_if_owned_json), contractNoiYr 288.
+    - The harness fails when TypeScript is nudged (tried: counterFrom's tick +1, salesYear's median, jobTrouble's
+      overdue sentence: 62 of 192 replays differ). Findings: none differ. TRAP: an object argument reaches Rust as a
+      serde_json map, which (no preserve_order) sorts its keys, so a read whose answer turns on key order gets the
+      wrong order: dominantOf's mix is passed as its entries. TRAPs: proforma.ts dominantOf is ported twice
+      (devmonth.rs on a mix map, land/value.rs on the kernel's Mix); firmOverheadMonthly (monthclose.rs) writes
+      firmOverheadAnnual and PROJECTS_PER_PM as literals, not tables; flats.rs grade_of keeps its own private
+      owner_of. No TypeScript read of the batch writes its state (checked: the state's JSON after each call against
+      before, 3 months × 2 copies). Not reached: autoLeaseRule's floor at the ask (it always falls while space waits).
+    - Skipped: none of the batch.
+  - value.ts's ask, flats, occupancy and income reads (batch 5, 2026-12-15; 33322 replays, 2 seeds × 7 months ×
+    4 copies): askPctOfStance 816 and askStanceOfPct 784 (holding.rs, new; settings.rs setStance's private stance_of
+    now calls them: halves, the -99 floor and past it, NaN, ±Infinity and null to 0), stanceOf 720 (holding.rs, new,
+    now askPremium's body: a use's own, the building's, none), flatsAskPsf 216 (holding.rs, new, households.rs
+    heldFlatsDoor's inline copy now calls it: the leasing office's price, none, a px of 0), flatsMarkPsf 144,
+    managedRentPsfYr 432 (respond.rs market_rent, now pub: a use 288, the blend 144; stances by use, landmarked),
+    heldOccupancy 216 (appraise.rs), holdingNOIYr 648 (holding.rs: a gut with and without ground rent out, a leased
+    fee, the clock before and after), netEquivalentRent 2016 (screens.rs, with classExpensePsf's total: each use, a
+    rent given, none, zero, below zero; the class vacancy and cap missing, a cap under the 3% floor), occupancy 1974
+    (value.rs), useOccupancy 11721 (rent.rs: as is and stabilised, the street's rolls gone, the lease-up running),
+    ownedMonthlyNoi 216 (credit.rs owned_holding_noi_yr_from_rec / 12: a leased fee's coupon, zero and negative, a
+    gut), streetLetShare 5264 (rent.rs: none 4154, full 257, a share 853), newerStock 8155 (screens.rs: ties in year
+    and size broken by bbl, firmops::js_sort_by; every limit, 0, negative and fractional as slice reads them).
+    The harness fails when TypeScript is nudged (newerStock's tie-break reversed, netEquivalentRent's unrecovered
+    share +1e-12). Findings: none differ. TRAP: askPctOfStance's argument cannot be NaN or Infinity across JSON (it
+    reads null, so Rust answers 0 where TypeScript answers NaN or Infinity); a saved stance is always finite.
 
 #### The leasing desk as actions (2026-12-15)
 
@@ -3313,7 +3393,34 @@ hands back its working copy (answerAsk's "no longer on the roll", respondLOI's s
 state as the arm left it. Every action that answers on `cloneState` drops `monthReserve`, as the clone does.
 One gap, by design: a pre-lease letter is priced as the building it will be (development); `action_json`
 answers "no action" for one and the caller runs TypeScript.
+- **Your sale book** (engine-rs `actions/sell.rs`, the sales session's; 2026-12-15): listForSale,
+  setSaleInstructions, repriceListing, setBroker, setBrokerAll, and the negotiation, counterSale, counterBid,
+  bestAndFinal, acceptBid, with actions.ts firmAnswer as `sales::firm_answer` (the firm's walk-away today, its line
+  re-anchored on where it stands, its read and the room's, negotiation.rs buyer_answer, and only a number it can
+  close at). rs-action's `salePrep` gives the player more deeds and puts some on the market (quiet, a campaign, a
+  bid list from living firms, an offer from one), prices the offers off the building's appraisal, and leaves the
+  firms flush or broke, with room to deal or not; each action draws six of its cases a state (`some`).
+  TRAP: every success answers on a clone, and a clone carries none of the month's noted reserves (types.ts
+  cloneStateRaw), so `sell::run` clears `monthReserve` first, before the firm's answer reads anything.
+  TRAP: `listForSale`'s instructions are tested only when given (`null` is none), as `setSaleInstructions` reads them.
+  2 seeds × 7 months × 6 copies: 4166 replays identical (listForSale 203 done / 469 refused, setSaleInstructions
+  105/399, repriceListing 58/446, setBroker 341/139, setBrokerAll 110/58, counterSale 90/750, counterBid 125/283,
+  bestAndFinal 76/186, acceptBid 109/219). The firm's answers are rare outcomes, so their if-outcomes were counted
+  over four runs (the 73 ifs of the nine actions and firmAnswer, both ways). A firm's final counter is reached
+  through an assembler's offer, whose limit is its `asm`. Not reached: acceptBid's retrade at the signing (its
+  walk-away under the bid while it can still close at the bid, so its purse caps the walk and its cheque clears).
+  - **acceptSaleOffer as the interface's call** (sell.rs, on sales.rs `accept_sale_offer`, the month's port): its
+    checks read the state as handed and the port settles the clone's reserves itself, so `sell::run` does not clear
+    them first for this one. Its prep adds lapsed offers, a package's close, a buyer gone from the street, a buyer
+    able to close (flush, a clear year, room on its team, a signed contract), a short sale (a non-recourse loan in
+    workout, priced about at the deed's worth), a facility with a balance left or not, a fund deed, a ground lease, a
+    workout, and a long exit list. 2 seeds × 7 months × 6 copies: 277 replays identical (38 done, 239 refused);
+    every outcome of its 22 `if`s reached but two that cannot happen (a short sale's deed always still carries its
+    loan when the record is written, and a buyer rivalCanClose passed always closes in rivalBuys).
 - **Your purchase** (engine-rs `actions/purchase.rs`, the sales session's; replayed by rs-action as `executePurchase`).
+  A price that is not a finite number is refused first in both engines (#1430: "That price is not a number. Nothing
+  closed."), so a NaN market read never books a NaN basis or a NaN books line; a street book's or take-private's leg
+  refuses its whole closing with it.
   This is actions.ts `executePurchase` with `withinAdvanceCap` (mod.rs `advance_cap_refusal`), `execute_purchase`
   public in the crate for the buying actions and the corporate session. It covers:
   - the refusals: a city ground lease, a civic lot, an unknown lot, a deed you own, a crane on site, a desk that
@@ -3326,7 +3433,6 @@ answers "no action" for one and the caller runs TypeScript.
     with the distress flag and the fund's deposits, `move_deposit_of`, `take_street_listing_of`);
   - the desk's REO true-up and surplus, the news, the deed ledger's plan, a half-built job taken over;
   - the LPs' allocation record and the tape.
-
   rs-action's `purchasePrep` gives a fund (a split, all of it, short, near its cap), a sponsor flush or short, 1031s
   open, listings with paper or none and without a grade, distressed, REO with a surplus, half-built jobs,
   approaches with paper, house rules, landmarks, the city's lots and ground leases, works on a deed, and a failed
@@ -3346,6 +3452,65 @@ answers "no action" for one and the caller runs TypeScript.
     - a negative deposit balance on paper (the quote's deposits are the same roll's);
     - withinAdvanceCap's refusal (a purchase the fund cannot pay is refused first, and the call on commitments
       covers the rest, so the GP advance does not grow).
+- **A bid on a listing, and off the market** (engine-rs `actions/buying.rs`, the sales session's; replayed by rs-action
+  as `buyListing` and `buyOffMarket`). It reuses the listings session's buy.rs `talk_on`, `read_of`, `cold_on_deed`
+  and offmarket.rs `submit_blind_bid`, `shut_door_with_owner`, `cold_refusal`, and their rs-action states (`buyPrep`,
+  `offPrep`).
+  - actions.ts buyListing. The checks run in order: the listing, a holder who will not take your call, a real number,
+    the equity against what you can fund (buy.rs `buy_quote`, credit.rs `fundable_now`), and one offer a month. Then the
+    seller answers on its own line, acquire.ts sellerNeeds (`seller_needs`: your talk on the listing, its floor, the
+    best standing offer a firm has made, tapetalk.rs `standing_top`, and its read). At or over what it needs and its
+    floor, the deed closes (purchase.rs `execute_purchase`). Under it, the seller says what it would take and how many
+    firms have offers in, and the ask stands (`{ refused: true }`). `bidPrep` adds offers made this month, a listing
+    the table does not know, and the purse short or flush. 2 seeds × 7 months × 4 copies: 448 replays identical (166
+    done, 282 refused). Every outcome of the 12 `if`s of buyListing, sellerNeeds, talkOn and coldOnDeed is reached but
+    one that cannot happen (a refused bid's listing is always still there to mark).
+  - actions.ts buyOffMarket. The owner's ask is taken at or over it; a blind bid goes where it asked for one
+    (submitBlindBid). Your number is put to its floor (actions.ts ownerFloor): over it, the deed closes; within its room,
+    or to a holder who holds, the owner holds its ask; further under, the door shuts (shutDoorWithOwner). Its prep adds
+    lapsed asks and calls with neither an ask nor a floor. 2 seeds × 7 months × 4 copies: 948 replays identical (244
+    done, 704 refused); all 11 `if`s reached both ways.
+  - TRAP: the purse and the quote read the state as handed; the seller's answer reads TypeScript's clone, so
+    `monthReserve` is cleared between them.
+  - TRAP (as offmarket.rs says): where a holder hangs up, the approach in the state is the hang-up's copy, so
+    buyOffMarket's `delete na.ask` does not reach it; the news reads the door's own cold date.
+#### The firms' reads for the screens (firms, 2026-12-15)
+`engine-rs/src/actions/firmreads.rs` and `actions/peers.rs` hold group (b)'s firm side, as action_json reads:
+- rivals.ts: marketAppetite, gradeOf, rivalCondition, assetGrade, markRival, livingRivals, firmEntryPitch,
+  positionOf (with the parcel table and without);
+- firm.ts: firmName, firmShort, generateFirmName;
+- firmLog.ts: movesOf, streetMoves;
+- firmMind.ts: mindOf, capitalLabel, planWord, mandateLine;
+- firmCapital.ts: firmCapital, firmMilestonesHit, nextFirmMilestone;
+- standing.ts: firmTier;
+- firmCard.ts: beliefRows, cardLines, latestPlan;
+- peers.ts: cityRankings.
+A firm is passed as its id, and a firm not on the street reads null.
+**How they were checked.** test/rs-action.mjs replays them on states that vary:
+- the firms: a mind or condition index missing, a repositioned deed, a failed firm, the dry-powder record, a
+  fund's size and deployment;
+- the player's standing: lender files, clean and forced exits, a fund live, failed, returned or paid in kind,
+  milestones;
+- the street's diary and its latest buys;
+- the beliefs: some firms' or all missing;
+- the peers: the month moved past the record, so the projection runs; the nation's series missing; a short
+  history.
+**Shared code and data.**
+- `monthclose::firm_capital_read` is the one copy of firmCapital's pillars: the year mark's tier and the screen's
+  readout both use it.
+- `peers.rs` reads src/data/peerCities.json, compiled in (`include_str!`).
+- The tables CAPITAL_LABEL, MILESTONE_LABELS, FIRM_FIRST/SUFFIX, PLAN_WORD and CLASS_WORD come from the engine
+  (tools/rs-tables.mjs). firmCard joins the harness bundle (test/entry.mjs).
+**Owned elsewhere.** The rest of standing.ts and reputation.ts is month close's (actions/standing.rs).
+returnsToDate is loan month's. competitorOpeningRange is setup (group c), and it returns a function.
+- **Reads from the sale desk and the month bar** (engine-rs `actions/deskreads.rs`, the sales session's; replayed by
+  test/rs-action/deskreads.mjs, `read: true`): actions.ts quietFeeRate and saleFeeRate (month/sale.rs), counterTakeOdds,
+  and sim.ts opportunitiesStop, monthCashBit and firmBookStress. The states have the street's record of you, deeds on the
+  market marketed or quiet or not, fund deeds, each of the book's conditions as often as the others, a town whose firms
+  are all gone, and the clock's stop setting. 2 seeds × 7 months × 4 copies: 2584 replays identical; all 13 `if`s reached
+  both ways. counterFrom, saleExchangeNote and firmOverheadMonthly are #1410's. Not here: saleExchangeLadder (it reuses
+  #1410's exchange note once that lands), sim.ts stopRule (a closure over attentionItems, phase 5), and restoreCuts (it
+  rewrites the parcel table, not the state).
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 
@@ -3414,10 +3579,18 @@ inheritance, prefunds, a firm name, the clocks, the options off, rival capital, 
 parcels. CI runs hamlet and city.
 
 Slices (each a PR): 1. the harness, normalizeSetup, generateFirmName, shortFirmName, stockFromParcels,
-restampOpeningHistory, the opening news (done); 2. initEcon; 3. initLenders + publishOpeningPrices (a new file,
+restampOpeningHistory, the opening news (done, #1372); 2. initEcon (open_game: the literal, the setup's flags, initEcon with
+the pre-history and the opening rents' q solve; the literal's banks are handed in until 3); 3. done (creation/lenders_open.rs); 3. initLenders + publishOpeningPrices (a new file,
 not lenders.rs); 4. initRivals; 5. ensureHolderLives; 6. the opening cap and land surveys; 7. reconcileDemand;
 8. settleOpeningRates + restrikeOpeningBooks; 9. inheritPortfolio; 10. the whole new_game in one call;
 11. firstListings; 12. restoreCuts, normalizeParcels, migrateHolderIds.
+
+TRAP (found in slice 2): **serde_json's `Map` sorts its keys** (the crate does not enable `preserve_order`). A
+state or a map built with `json!` and read typed comes out with every JsMap in alphabetical order, and a later step
+walking it (simulateHistory's draws over `Object.keys(econ.rentIdx)`) takes its draws in the wrong order. The
+values matched everywhere else, so only the rents moved. creation/ writes what it builds as JSON text in the
+engine's order (`econ::obj`) or sets typed fields; rs-newgame fails where Rust holds a map's keys sorted and
+TypeScript does not.
 
 Known limit: normalizeSetup's firm name is cut at 48 UTF-16 units; a cut through a surrogate pair leaves a lone
 surrogate in TypeScript, which a Rust String cannot hold (it becomes U+FFFD). The start page's input never sends one.
@@ -3527,12 +3700,8 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   TRAP (closed by sales in #1384): `execute_purchase` at a NaN price (a jittered market pricing a deed at NaN) wrote
   the holding through `json!`, which dropped a NaN `assessed` that TypeScript keeps as null; costBasis and assessed
   are now set on the struct.
-  TRAP (open, the typed state's): a book of two or more deeds, one priced at NaN, puts NaN on the books' `bought`
-  line, and TypeScript's line stays NaN through the next leg (`(e.bought ?? 0) + amt`: NaN is not nullish). The
-  typed state reads a JSON null and an in-memory NaN alike (JsNum NaN), so fund.rs `add`'s `nz` restarts the line
-  at 0 on the next leg and Rust writes a number where TypeScript writes null. One deed alone matches (sales'
-  replay). No game prices a deed at NaN, so rs-action leaves such books out; closing it needs the books' lines to
-  tell null from NaN (Option<JsNum>), the same split as every `?? 0` read of a line written in the same action.
+  A book with a deed priced at NaN is refused whole (#1430: executePurchase refuses a non-finite price in both
+  engines), so rs-action asks every book.
 
 - A firm taken private (corporate, 2026-12-15): takeprivate.ts `offerTakePrivate` and the closing it runs (`runClose`:
   each deed by sales' `execute_purchase` at its share of the real-estate price, on the cheapest desk that will lend

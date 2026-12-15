@@ -17,7 +17,7 @@ fn clamp01(x: f64) -> f64 { max(0.0, min(1.0, x)) }
 fn addr(p: &P, bbl: &str) -> String { p.get(bbl).map_or_else(|| bbl.to_string(), |r| r.address.clone()) }
 
 /// owners.ts coldOnDeed + coldRefuseMsg: the named holder of this deed who refuses you today, as the refusal.
-fn cold_refusal(s: &GameState, p: &P, bbl: &str) -> Option<String> {
+pub(super) fn cold_refusal(s: &GameState, p: &P, bbl: &str) -> Option<String> {
     let mut snap = lots::TownSnap::new(s, p);
     owners::holder_of(s, p, &mut snap, bbl).filter(|h| brokercalls::is_cold(s, &h.id)).map(|h| format!(
         "{} will not sell to you. Whatever happened between you, they have not forgotten it. It is still for sale — just not to you.", h.name))
@@ -67,7 +67,7 @@ fn offend(s: &mut GameState, p: &P, id: &str, months: f64) {
 /// remembers it. Returns the approach's own cold date (what the news reads) and whether a holder's hang-up replaced
 /// the approach. TRAP, as TypeScript has it: the hang-up writes a copy of the approach into the state, so the
 /// caller's later edits to the one it held (`delete na.ask`) do not land where a holder was found.
-fn shut_door_with_owner(s: &mut GameState, p: &P, bbl: &str, offence: f64) -> (f64, bool) {
+pub(super) fn shut_door_with_owner(s: &mut GameState, p: &P, bbl: &str, offence: f64) -> (f64, bool) {
     let month = s.month.0;
     let cold = month + round(DOOR_MIN_M + (DOOR_MAX_M - DOOR_MIN_M) * clamp01(offence));
     if let Some(a) = s.approaches.get_mut(bbl) { a.refused = true; a.coldUntilM = Some(JsNum(cold)); }
@@ -79,7 +79,7 @@ fn shut_door_with_owner(s: &mut GameState, p: &P, bbl: &str, offence: f64) -> (f
 }
 
 /// actions.ts submitBlindBid + bidBlind: a number to an owner who asked for a bid.
-fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) -> Outcome {
+pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) -> Outcome {
     if let Some(e) = cold_refusal(s, p, bbl) { return Outcome::err(e); }
     let Some(a) = s.approaches.get(bbl).cloned() else { return Outcome::err("No open offer request on that building.") };
     if a.refused || a.ask.is_some() || a.reserve.is_none() { return Outcome::err("No open offer request on that building."); }

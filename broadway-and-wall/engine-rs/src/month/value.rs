@@ -82,6 +82,12 @@ pub fn loc_opex_mult(rec: &ParcelRecord, e: &Econ, cls: &str) -> f64 {
     pow(rent::location_rent_mult(rec, e, Some(cls)), T::OPEX_LOC_ELASTICITY)
 }
 
+/// value.ts proFormaNOIYr: the seller's stabilised forecast, less the tax the price assesses (a lot's is its noiYr,
+/// its statement, with no tax taken again).
+pub fn pro_forma_noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, price: f64) -> f64 {
+    if is_land(rec) || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return noi_yr(rec, e, condition, true, None); }
+    noi_yr(rec, e, condition, true, None) - price * tax_rate(e) * tax_borne_share(rec)
+}
 /// noiYr for a building (a lot's statement is not ported: callers ask only of buildings).
 pub fn noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, cond_idx: Option<f64>) -> f64 {
     // a lot (land, or no building): what it earns as a car park less its carry (value.ts noiYr -> lotStatementYr)

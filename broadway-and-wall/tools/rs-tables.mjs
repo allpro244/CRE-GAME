@@ -17,10 +17,18 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "engine-rs/src/month/tables.rs");
 const E = await import(join(ROOT, "test/.engine.mjs"));
+const { FLOOR_PER_RESIDENT } = await import(join(ROOT, "src/citygen/floorDemand.mjs"));
 
 /** The tables: a Rust name, and the value (read from the engine). */
 const TABLES = [
   ["SECTORS", E.SECTORS],
+  // reputation.ts BAND_TERMS: what investors sign, by band, a table per term
+  ["BAND_HURDLES", Object.fromEntries(Object.entries(E.BAND_TERMS).map(([b, t]) => [b, t.hurdles]))],
+  ["BAND_PROMOTES", Object.fromEntries(Object.entries(E.BAND_TERMS).map(([b, t]) => [b, t.promotes]))],
+  ["BAND_DEV_FEE", Object.fromEntries(Object.entries(E.BAND_TERMS).map(([b, t]) => [b, t.devFee]))],
+  ["BAND_AM_FEE", Object.fromEntries(Object.entries(E.BAND_TERMS).map(([b, t]) => [b, t.amFee]))],
+  ["BAND_INVESTOR", Object.fromEntries(Object.entries(E.BAND_TERMS).map(([b, t]) => [b, t.investor]))],
+  ["BAND_GUARANTEE", Object.fromEntries(Object.entries(E.BAND_TERMS).map(([b, t]) => [b, t.guarantee]))],
   ["INDUSTRY_VOL", E.INDUSTRY_VOL],
   ["INDUSTRY_LABEL", E.INDUSTRY_LABEL],
   ["INDUSTRY_IDS", E.INDUSTRY_IDS],
@@ -251,7 +259,7 @@ const TABLES = [
   ...Object.entries(E.DEM).map(([k, v]) => [`DEM_${k}`, v]),
   ...Object.entries(E.ROW).map(([k, v]) => [`ROW_${k}`, v]),
   // firmMind.ts: a firm's founding mind (foundMind), the capital table by field (a missing hold or life is [])
-  ...["basis", "premium", "ltv", "hold", "life", "build", "plans", "land", "worn", "pool"].map((f) => [`CAPITAL_${f.toUpperCase()}`, Object.fromEntries(Object.entries(E.MIND_K.CAPITAL).map(([k, row]) => [k, row[f] ?? []]))]),
+  ...["label", "basis", "premium", "ltv", "hold", "life", "build", "plans", "land", "worn", "pool"].map((f) => [`CAPITAL_${f.toUpperCase()}`, Object.fromEntries(Object.entries(E.MIND_K.CAPITAL).map(([k, row]) => [k, row[f] ?? []]))]),
   ["GC_FEE", E.MIND_K.GC_FEE],
   // workout.ts: an extension's term and its terms by desk kind, healthy then stretched (fee, bump, paydown)
   ["EXTENSION_M", E.EXTENSION_M],
@@ -453,6 +461,8 @@ const TABLES = [
   ["PRODUCT_TERMS", E.PRODUCTS.map((p) => [p.id, !!p.recourse, p.prepay, p.prepayM ?? 0, p.kicker ?? -1])],
   // a desk's name as its sheet prints it (debt.ts quote: "<label> lends on … only")
   ["PRODUCT_LABELS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.label.split(" · ")[0]]))],
+  // each sheet whole, as debt.ts productById hands it to the interface (PRODUCTS, then INTERNAL_PRODUCTS), as JSON
+  ["PRODUCTS_JSON", [...E.PRODUCTS, ...E.INTERNAL_PRODUCTS].map((p) => [p.id, JSON.stringify(p)])],
   // ...and whole, as the refinance and facility desks print it (debt.ts refinance, facility.ts facilityQuotes)
   ["PRODUCT_FULL_LABELS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.label]))],
   // the fields the refinance card copies off a sheet as the sheet has them (a missing one stays missing), as JSON
@@ -509,6 +519,10 @@ const TABLES = [
   ["CONDUIT_PRODUCT_LENDER", E.PRODUCTS.find((p) => p.window)?.lender ?? ""],
   ["PRODUCT_LENDER", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.lender]))],
   ["LENDER_NAMES", E.lenderNames()],
+  // lenders.ts lenderBlurb and lenderConstitution (as JSON), by name, and by kind alone for a name KIND does not know
+  ["LENDER_BLURB", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.blurb ?? ""]))],
+  ["LENDER_CONSTITUTION", [...Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [`${k}|${v.kind}`, JSON.stringify(E.lenderConstitution({ name: k, kind: v.kind }))]),
+    ...["bank", "life", "conduit", "fund"].map((kind) => [`|${kind}`, JSON.stringify(E.lenderConstitution({ name: "", kind }))])]],
   ["LENDING_OPEX_PCT", E.LENDERS_K.LENDING_OPEX_PCT],
   ["LENDER_TAX_RATE", E.LENDERS_K.TAX_RATE],
   ["WHOLESALE_SPREAD", E.LENDERS_K.WHOLESALE_SPREAD],
@@ -571,6 +585,42 @@ const TABLES = [
   ["OFFERS_PER_LOOK", E.OFFERS_PER_LOOK],
   // firmCapital.ts: a firm's tier by name (standing.ts yearReview)
   ["TIER_LABEL", E.TIER_LABEL],
+  // firmCapital.ts: the player's named milestones, in order (firmMilestonesHit, nextFirmMilestone)
+  ["MILESTONE_LABELS", E.MILESTONE_LABELS],
+  // firm.ts: a firm's name parts (generateFirmName)
+  ["FIRM_FIRST", E.FIRM_NAME_K.FIRST],
+  ["FIRM_SUFFIX", E.FIRM_NAME_K.SUFFIX],
+  // firmMind.ts: a plan and a class in words (planWord, mandateLine)
+  ["PLAN_WORD", E.MIND_WORDS.PLAN_WORD],
+  ["CLASS_WORD", E.MIND_WORDS.CLASS_WORD],
+  // the screens' reads (actions/queries.rs, batch 4): a seller kind's words (acquire.ts sellerText: label, blurb, holds)
+  ["SELLER_TEXT", Object.fromEntries(["estate", "institution", "partnership", "developer", "local", "lender"].map((k) => { const t = E.sellerText(k); return [k, [t.label, t.blurb, t.holds]]; }))],
+  // goals.ts GOALS: id, label, detail, years
+  ["GOALS", E.GOALS.map((g) => [g.id, g.label, g.detail, g.years])],
+  // types.ts OPS_PLAN: key, label, mult, blurb
+  ["OPS_PLAN", E.OPS_PLAN.map((p) => [p.key, p.label, p.mult, p.blurb])],
+  // value.ts BUILD_TIERS' words: key, label, blurb
+  ["BUILD_TIER_TEXT", E.BUILD_TIERS.map((t) => [t.key, t.label, t.blurb])],
+  // dev.ts: the takeout's hedge (takeoutHedgeCost, takeoutHedgeRequired)
+  ["TAKEOUT_LOCK_FEE", E.TAKEOUT_LOCK_FEE],
+  ["TAKEOUT_HEDGE_LTC", E.TAKEOUT_HEDGE_LTC],
+  // mix.ts USE_WORD: a use as a broker names it (mixName, mixLabel)
+  ["USE_WORD", E.USE_WORD],
+  // a new game (market.ts initEcon and its pieces: citySize, regionSize, densityPriceScales, openingTobinQ, the phase clock)
+  ["CAP_BASE", E.CAP_BASE],
+  ["PARTICIPATION", E.PARTICIPATION],
+  ["PEOPLE_PER_HOME", E.PEOPLE_PER_HOME],
+  ["OFF_FLOOR_SHARE_NAT", E.OFF_FLOOR_SHARE_NAT],
+  ["REF_CITY_FAR", E.REF_CITY_FAR],
+  ["DENSITY_WAGE_ELAST", E.DENSITY_WAGE_ELAST],
+  ["DENSITY_RENT_ELAST", E.DENSITY_RENT_ELAST],
+  ["Q_V0", E.Q_V0],
+  ["Q_ELAST", E.Q_ELAST],
+  ["HOLDER_IDS_V", E.HOLDER_IDS_V],
+  ["SANDBOX_CASH", E.SANDBOX_CASH],
+  ["PHASE_NEXT_M", Object.fromEntries(Object.entries(E.PHASE_CFG).map(([k, c]) => [k, c.nextM]))],
+  // citygen specialty.mjs townLQ: the traded industries' national jobs a resident (floorDemand.mjs FLOOR_PER_RESIDENT)
+  ["TRADED_JOBS", Object.fromEntries(FLOOR_PER_RESIDENT.filter((r) => r.traded).map((r) => [r.id, r.jobs]))],
 ];
 for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
 

@@ -93,7 +93,7 @@ pub fn counter_back_pub(l: &mut LOI, target: f64, rent: f64, ti: f64, free: f64,
 }
 
 /// managedRentPsfYr(rec, econ, h, loi.use): the use's own market, or the building's blend without one
-pub(super) fn market_rent(rec: &ParcelRecord, e: &Econ, h: &Holding, use_: Option<&str>) -> f64 {
+pub fn market_rent(rec: &ParcelRecord, e: &Econ, h: &Holding, use_: Option<&str>) -> f64 {
     let hv = holding::HoldView::of(h);
     match use_ {
         Some(u) => holding::managed_rent_psf_yr(rec, e, &hv, u),

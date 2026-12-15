@@ -4,7 +4,6 @@
 //! not held, a fee leased out) changes nothing and refuses nothing, as in TypeScript.
 use serde_json::Value;
 use crate::jsnum::{max, min, round};
-use crate::month::tables as T;
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
 use super::Outcome;
@@ -28,9 +27,8 @@ fn is_own(s: &GameState, bbl: &str) -> bool { s.holdings.get(bbl).is_some_and(|h
 
 /// value.ts askStanceOfPct(askPctOfStance(stance)): the stance kept to whole points of ask.
 fn stance_of(stance: f64) -> f64 {
-    let pct = round(stance * T::ASK_STEP * 100.0);
-    let p = if pct.is_finite() { max(T::ASK_MIN_PCT, round(pct)) } else { 0.0 };
-    p / (T::ASK_STEP * 100.0)
+    use crate::month::holding::{ask_pct_of_stance, ask_stance_of_pct};
+    ask_stance_of_pct(ask_pct_of_stance(Some(stance)))
 }
 
 /// The setting `name` on `s` with its arguments (after the state): None where it is not one of these.

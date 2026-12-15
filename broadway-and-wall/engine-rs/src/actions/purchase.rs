@@ -21,7 +21,7 @@ fn money(x: f64) -> String { crate::month::demand::money(x) }
 fn pct(x: f64) -> String { crate::fmt::number_to_string(round(x * 100.0)) }
 fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
 fn cond_grade(idx: f64) -> &'static str { for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } } "obsolete" }
-fn fundable(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
+pub(super) fn fundable(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
     let mut dv = DeskViews::new(p);
     let mut snap = TownSnap::new(s, p);
     credit::fundable_now(s, &mut dv, p, &mut snap, true)
@@ -42,6 +42,8 @@ pub fn execute_purchase(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
 
 #[allow(clippy::too_many_arguments)]
 fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, product: &str, off_market: bool, lev: f64, o: &Opts) -> Result<GameState, String> {
+    // actions.ts: a price that is not a finite number is not a price (refused before anything is read)
+    if !price.is_finite() { return Err("That price is not a number. Nothing closed.".into()); }
     let entity = o.entity;
     if s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return Err("That land is under a ground lease. Not for sale as freehold.".into()); }
     if crate::month::listings::is_civic_land(s, bbl) { return Err("The city took that lot for a public project. Not for sale.".into()); }

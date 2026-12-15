@@ -218,14 +218,17 @@ void fragment() {
 		float soak = city_wet * (road > 0.5 ? 1.0 : 0.85);
 		col *= 1.0 - 0.38 * soak;
 		rough = mix(rough, 0.12, soak * 0.9);   // [city-light] wet asphalt mirrors the sky and facades
+		NORMAL_MAP = mix(NORMAL_MAP, vec3(0.5, 0.5, 1.0), soak * 0.5);   // [city-light] water fills the grain
 		float low = texture(noise, wp.xz / 14.0 + 0.19).r * 0.7 + n3 * 0.3;
 		float puddle = smoothstep(1.0 - city_wet * 0.5, 1.04 - city_wet * 0.5, low) * (road > 0.5 || footway > 0.5 ? 1.0 : 0.0);
 		// [city-light, weather board] water stands along the kerb in the gutter, in pools
 		if (gutter > 0.5) {
 			puddle = max(puddle, smoothstep(0.35, 0.75, UV.y) * smoothstep(0.35, 0.5, low));
 		}
-		col = mix(col, col * 0.55, puddle);
-		rough = mix(rough, 0.03, puddle);
+		// [city-light] standing water: a dark, flat mirror (no grain of the asphalt under it)
+		col = mix(col, col * 0.2, puddle);
+		rough = mix(rough, 0.02, puddle);
+		NORMAL_MAP = mix(NORMAL_MAP, vec3(0.5, 0.5, 1.0), puddle * 0.9);
 		// rain rings on the puddles (and in the gutters' film of water)
 		vec2 rc = floor(wp.xz / 0.6);
 		vec2 rf = fract(wp.xz / 0.6) - 0.5 + (vec2(hash(rc), hash(rc + 3.3)) - 0.5) * 0.5;

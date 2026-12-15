@@ -105,9 +105,9 @@ fn zero_lines() -> BudgetLines {
         principal: z, notesRepaid: z, borrowed: z,
     }
 }
-fn rev_total(r: &BudgetLinesRev) -> f64 { r.property.0 + r.payroll.0 + r.sales.0 + r.transfer.0 + r.fees.0 + r.aid.0 + r.interest.0 }
+pub(crate) fn rev_total(r: &BudgetLinesRev) -> f64 { r.property.0 + r.payroll.0 + r.sales.0 + r.transfer.0 + r.fees.0 + r.aid.0 + r.interest.0 }
 fn spend_total(x: &BudgetLinesSpend) -> f64 { x.services.0 + x.schools.0 + x.pensions.0 + x.interest.0 + x.capital.0 }
-fn op_spend(x: &BudgetLinesSpend) -> f64 { x.services.0 + x.schools.0 + x.pensions.0 + x.interest.0 }
+pub(crate) fn op_spend(x: &BudgetLinesSpend) -> f64 { x.services.0 + x.schools.0 + x.pensions.0 + x.interest.0 }
 fn add_lines(a: &mut BudgetLines, b: &BudgetLines) {
     let (ar, br) = (&mut a.rev, &b.rev);
     for (x, y) in [(&mut ar.property, br.property), (&mut ar.payroll, br.payroll), (&mut ar.sales, br.sales), (&mut ar.transfer, br.transfer), (&mut ar.fees, br.fees), (&mut ar.aid, br.aid), (&mut ar.interest, br.interest)] { x.0 += y.0; }
@@ -115,7 +115,7 @@ fn add_lines(a: &mut BudgetLines, b: &BudgetLines) {
     for (x, y) in [(&mut as_.services, bs.services), (&mut as_.schools, bs.schools), (&mut as_.pensions, bs.pensions), (&mut as_.interest, bs.interest), (&mut as_.capital, bs.capital)] { x.0 += y.0; }
     a.principal.0 += b.principal.0; a.notesRepaid.0 += b.notesRepaid.0; a.borrowed.0 += b.borrowed.0;
 }
-fn city_debt(g: &CityGov, kind: Option<&str>) -> f64 {
+pub(crate) fn city_debt(g: &CityGov, kind: Option<&str>) -> f64 {
     g.bonds.iter().fold(0.0, |a, b| a + if kind.map_or(true, |k| b.kind.as_str() == k) { b.face.0 } else { 0.0 })
 }
 

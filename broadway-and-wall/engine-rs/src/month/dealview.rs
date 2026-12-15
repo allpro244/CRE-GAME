@@ -113,9 +113,7 @@ pub fn street_refi_proceeds(s: &GameState, value: f64, noi_yr: f64, max_ltv: f64
 
 /// debt.ts stabViewFor: the stabilised value the bridge desk sizes on.
 pub fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>) -> Option<f64> {
-    // value.ts proFormaNOIYr: a lot's is its noiYr, which for a lot is its statement (lotStatementYr), no tax taken again
-    let stab_noi = if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) { value::lot_statement_noi(rec, e) }
-        else { value::noi_yr(rec, e, condition, true, None) - basis * value::tax_rate(e) * value::tax_borne_share(rec) };
+    let stab_noi = value::pro_forma_noi_yr(rec, e, condition, basis);
     let stab_cap = value::cap_rate_for(rec, e, condition, cond_idx);
     if !(stab_cap > 0.0 && stab_noi > 0.0) { return None; }
     Some((stab_noi / stab_cap) * 100.0)

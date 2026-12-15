@@ -128,12 +128,7 @@ function prepStreetBooks(x) {
   }
   if (rand() < 0.7) x.cash += 6e7 + 6e7 * rand();
 }
-// A book with a deed a jittered market prices at NaN closes at NaN shares, and the books' line it lands on cannot match
-// (RUST_PORT_PLAN.md, the street's books' TRAP): TypeScript's line stays NaN through the next leg's `(x ?? 0) + amt`,
-// while the typed state reads NaN and JSON null alike, so Rust's `nz` restarts it at the next leg. Such books are not
-// asked here; no game prices a deed at NaN.
-const finiteBook = (s, p) => p.bbls.every((b) => { const r = E.resolveRec(parcels, s, b); return !r || Number.isFinite(E.assetValue(r, s.econ, E.gradeOf(s, r))); });
-const streetIds = (s) => [...(s.portfolios ?? []).filter((p) => finiteBook(s, p)).map((p) => p.id), "pf-none"];
+const streetIds = (s) => [...(s.portfolios ?? []).map((p) => p.id), "pf-none"];
 Object.assign(BOOK_ACTIONS, {
   buyPortfolio: {
     ts: (s, a) => E.buyPortfolio(s, parcels, ...a),

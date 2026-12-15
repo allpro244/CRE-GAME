@@ -594,3 +594,56 @@ pub fn tick_demand(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
         .map(|l| (l.siteBbl.clone().or_else(|| l.bbl.clone()), kind_str(l.kind).to_string(), l.name.clone(), 2000.0 + (or(l.rumorM.as_ref(), l.annM.0) / 12.0).floor())).collect();
     for (bbl, kind, name, since) in opened { news_at(s, "event", work_opened(&kind, &name, since), bbl); }
 }
+
+/// blockReport: what a block is made of right now, for the panel (the model's numbers, phrased for a person;
+/// actions/queries.rs). None for a block the model does not know.
+pub fn block_report(s: &GameState, parcels: &JsMap<ParcelRecord>, block: &str) -> Option<serde_json::Value> {
+    use serde_json::{json, Value};
+    let num = |x: f64| serde_json::to_value(x).unwrap_or(Value::Null);
+    let model = demand_model(parcels);
+    let &bi = model.block_ix.get(block)?;
+    let b = &model.blocks[bi];
+    let occ = occupied_stock(s, parcels, &model, true);
+    let (mut j, mut r, mut a) = (0.0, 0.0, 0.0);
+    for &(o, w) in &b.neighbours {
+        let Some(st) = occ.get(&model.blocks[o].id) else { continue };
+        for (k, v) in st { let c = contribution(k, nz(*v) * w); j += c.0; r += c.1; a += c.2; }
+    }
+    let acres = b.nb_land_area / 43_560.0;
+    let norm = |jj: f64, rr: f64, aa: f64| emergence_of((jj / acres) / model.ref_jobs, (rr / acres) / model.ref_pop, (aa / acres) / model.ref_amen);
+    let mix = json!({ "jobs": num((j / acres) / model.ref_jobs), "residents": num((r / acres) / model.ref_pop), "amenity": num((a / acres) / model.ref_amen) });
+    // demand.ts PROBE_SF and MIXED_PROBE (retail 0.15, office 0.45, multifamily 0.40)
+    const PROBE_SF: f64 = 60_000.0;
+    let here = norm(j, r, a);
+    let cands: [(&str, &[(&str, f64)]); 5] = [("office", &[("office", 1.0)]), ("retail", &[("retail", 1.0)]), ("multifamily", &[("multifamily", 1.0)]),
+        ("industrial", &[("industrial", 1.0)]), ("mixed", &[("retail", 0.15), ("office", 0.45), ("multifamily", 0.40)])];
+    let mut wants = "mixed";
+    let (mut best, mut second) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for (key, mx) in cands {
+        let (mut cj, mut cr, mut ca) = (0.0, 0.0, 0.0);
+        for &(u, sh) in mx { let c = contribution(u, PROBE_SF * sh); cj += c.0; cr += c.1; ca += c.2; }
+        let gain = norm(j + cj, r + cr, a + ca) - here;
+        if gain > best { second = best; best = gain; wants = key; } else if gain > second { second = gain; }
+    }
+    let get = |m: &Option<JsMap<JsNum>>| m.as_ref().and_then(|m| m.get(block)).map_or(0.0, |v| v.0);
+    let mut trades: Vec<(&str, f64)> = T::SECTORS.iter().map(|k| (*k, model.trades[bi].iter().find(|(x, _)| x == k).map_or(0.0, |x| x.1))).collect();
+    super::firmops::js_sort_by(&mut trades, |x, y| y.1 - x.1);
+    let mut line: Option<(String, f64, f64, &'static str)> = None;
+    for l in s.lines.iter().flatten() {
+        let sig = or(l.sigma.as_ref(), T::LINE_SIGMA);
+        let d = fmath::hypot(&[b.cx - l.cx.0, b.cy - l.cy.0]);
+        if d > sig * 1.6 { continue; }
+        let p = l.pts.0 * fmath::exp(-(d * d) / (2.0 * sig * sig));
+        if line.as_ref().is_none_or(|x| p > x.2) { line = Some((l.name.clone(), l.openM.0 - s.month.0, fixed(p, 1), kind_str(l.kind))); }
+    }
+    Some(json!({
+        "jobs": num(round(j)), "residents": num(round(r)), "amenitySf": num(round(a)),
+        "baseD": num(b.base_d),
+        "drift": num(fixed(s.blockD.get(block).map_or(0.0, |v| v.0) - get(&s.blockA), 2)),
+        "hiring": num(fixed(get(&s.blockJ), 1)),
+        "trades": trades.iter().take(3).map(|(k, sh)| json!({ "k": k, "label": T::get(T::INDUSTRY_LABEL, k).unwrap_or(""), "share": num(*sh) })).collect::<Vec<_>>(),
+        "line": line.map_or(Value::Null, |(name, out, pts, kind)| json!({ "name": name, "monthsOut": num(out), "pts": num(pts), "kind": kind })),
+        "mix": mix, "wants": wants,
+        "balanced": !(best > second * 1.35),
+    }))
+}

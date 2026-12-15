@@ -84,7 +84,16 @@ export default {
   leasedFeeValue: m((s, [b, mo, sf]) => E.leasedFeeValue(s.groundLeases[b], E.bareLandRec(parcels, s, b), s.econ, mo, sf),
     (s) => Object.keys(s.groundLeases ?? {}).filter((b) => rec(s, b)).flatMap((b) => [[b, s.month], [b, s.month + 300, 8e4], [b, s.month, undefined]])),
   netWorth: m((s) => E.netWorth(s, parcels), () => [[]], { copies: 3 }),
+  portfolioMark: m((s) => E.portfolioMark(s, parcels), () => [[]], { copies: 3 }),
   ownedHoldingValue: m((s, [b]) => E.ownedHoldingValue(s, parcels, H(s, b)), (s) => held(s).map((b) => [b])),
+  // the bridges: each owned deed (a leased fee, a lot, a building in lease-up, tenants leaving); every building asked
+  // about, disclosed or not, at its grade or none
+  valueBridge: m((s, [b]) => E.valueBridge(s, rec(s, b), H(s, b), parcels), (s) => held(s).map((b) => [b]),
+    { prep: (x) => { prepMarks(x); for (const h of Object.values(x.holdings ?? {})) { if (rand() < 0.3) h.deliveredM = x.month - Math.floor(rand() * 24); for (const t of h.tenants ?? []) if (rand() < 0.15) t.nonRenewM = x.month; } },
+      tag: (r) => (r ? `bridge ${r.steps.length} steps${r.steps.some((x) => x.key === "other") ? ", other" : ""}` : "null") }),
+  marketValueBridge: m((s, [b, g]) => E.marketValueBridge(s, rec(s, b), b, g, parcels),
+    (s) => [...new Set([...(s.listings ?? []).slice(0, 8).map((l) => l.bbl), ...asked(s)])].flatMap((b) => [[b, undefined], [b, pick(GRADES.slice(1))]]),
+    { tag: (r) => (r ? (r.parts.noi > 0 ? "income" : "stabilised") : "null") }),
   propertyTaxYr: m((s, [b]) => E.propertyTaxYr(rec(s, b), H(s, b), s.econ), (s) => held(s).map((b) => [b])),
   rentableFromSpec: q((s, [g, f]) => E.rentableFromSpec(g, f), () => [[0, 3], [-5, 1], [1e5, 1], [3e5, 12], [8e5, 0], [2e4, 3]]),
 };

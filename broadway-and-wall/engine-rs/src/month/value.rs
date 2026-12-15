@@ -52,7 +52,7 @@ pub fn blend_by(rec: &ParcelRecord, mut f: impl FnMut(&str) -> f64) -> f64 {
     if w > 0.0 { sum / w } else { 0.0 }
 }
 /// blend (mix.ts): a table weighted by the mix, uses the table lacks left out.
-fn blend(rec: &ParcelRecord, table: &crate::state::JsMap<crate::state::JsNum>) -> f64 {
+pub fn blend(rec: &ParcelRecord, table: &crate::state::JsMap<crate::state::JsNum>) -> f64 {
     let (mut sum, mut w) = (0.0, 0.0);
     for (k, share) in lots::mix_of(rec) {
         let Some(v) = table.get(&k) else { continue };

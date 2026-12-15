@@ -146,6 +146,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }
         // (s, parcels)
         "netWorth" => ans(n(lots::with_parcels(|p| crate::month::monthclose::portfolio_mark(s, p).0))),
+        "portfolioMark" => ans(lots::with_parcels(|p| { let (nw, gav) = crate::month::monthclose::portfolio_mark(s, p); json!({ "nw": n(nw), "gav": n(gav) }) })),
         // (s, parcels, h)
         "ownedHoldingValue" => {
             let h = s.holdings.get(&b).cloned();
@@ -157,8 +158,105 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }
         // (rec, h, econ)
         "propertyTaxYr" => or_null(s.holdings.get(&b).and_then(|h| with_rec(s, &b, |rec| n(appraise::property_tax_yr(rec, &crate::month::holding::HoldView::of(h), &s.econ))))),
+        // (s, rec, h, parcels): the holding's bbl
+        "valueBridge" => {
+            let h = s.holdings.get(&b).cloned();
+            let rec = with_rec(s, &b, |rec| rec.clone());
+            ans(match (h, rec) { (Some(h), Some(rec)) => value_bridge(s, &rec, &h).unwrap_or(Value::Null), _ => Value::Null })
+        }
+        // (s, rec, bbl, grade, parcels)
+        "marketValueBridge" => {
+            let g = grade(args, 1);
+            let rec = with_rec(s, &b, |rec| rec.clone());
+            ans(rec.and_then(|rec| market_value_bridge(s, &rec, &b, g)).unwrap_or(Value::Null))
+        }
         _ => return None,
     })
+}
+
+/// value.ts valueBridge: the owned deed's mark, step by step.
+fn value_bridge(s: &mut GameState, rec: &ParcelRecord, h: &Holding) -> Option<Value> {
+    let o = lots::with_parcels(|p| { let mut dv = crate::month::streetmonth::DeskViews::new(p); crate::month::credit::owned_value_parts(s, &mut dv, rec, h) });
+    let parts = o.parts?;
+    build_bridge(rec, &s.econ, &crate::month::holding::HoldView::of(h), s.month.0, &h.bbl, &parts, o.leaving_adj, o.roll_adj, o.value)
+}
+/// value.ts marketValueBridge: yours through valueBridge; a disclosed building's on the vessel marketAppraisal marks.
+fn market_value_bridge(s: &mut GameState, rec: &ParcelRecord, bbl: &str, grade: Option<&'static str>) -> Option<Value> {
+    use crate::month::holding;
+    if let Some(h) = s.holdings.get(bbl).cloned() { return value_bridge(s, rec, &h); }
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return None; }
+    let s: &GameState = s;
+    let d = holding::disclosure_for(s, bbl)?;
+    let cond = d.cond.or(grade).unwrap_or_else(|| holding::initial_condition(rec));
+    let idx = d.cond_idx.unwrap_or_else(|| holding::cond_idx_for_grade(s, rec, d.cond.or(grade)));
+    let mk = land::market_of(&s.econ);
+    let lp = value::LandPx::new(&s.econ, mk.as_ref());
+    let mut vessel = holding::as_if_owned(s, bbl, 0.0, &d, rec);
+    vessel.cost_basis = 0.0;
+    vessel.assessed = Some(value::asset_value(&lp, rec, &s.econ, cond, Some(idx)));
+    let p = appraise::holding_value_parts(&lp, rec, &s.econ, &vessel, Some(s.month.0));
+    build_bridge(rec, &s.econ, &vessel, s.month.0, bbl, &p, 0.0, 0.0, p.value)
+}
+/// value.ts buildBridge: the appraisal's steps, small ones folded into "other", and the facts the lines quote.
+#[allow(clippy::too_many_arguments)]
+fn build_bridge(rec: &ParcelRecord, e: &Econ, h: &crate::month::holding::HoldView, month: f64, bbl: &str, p: &appraise::ValueParts, leaving_adj: f64, roll_adj: f64, mark: f64) -> Option<Value> {
+    use crate::month::holding;
+    if !p.building { return None; }
+    let mut raw: Vec<(&str, f64)> = Vec::new();
+    if p.noi > 0.0 {
+        raw.push(("anchor", p.noi / p.capIdx));
+        raw.push(("buildingCap", p.noi / p.cap - p.noi / p.capIdx));
+        raw.push(("flatsRoll", p.gapF * p.Df - p.gapF / p.cap));
+        raw.push(("leaseRoll", p.gapC * p.Dc - p.gapC / p.cap));
+        raw.push(("vacancy", p.vacN / p.cap - p.vacN * p.Dm));
+    } else {
+        raw.push(("stabilised", p.stab));
+        raw.push(("flatsRoll", p.gapF * p.Df));
+        raw.push(("leaseRoll", p.gapC * p.Dc));
+        raw.push(("vacancy", -p.vacN * p.Dm));
+    }
+    let net = p.marked - p.abate;
+    let freehold = max(p.floor, net) + p.tAbPv;
+    raw.push(("firstLeaseUp", p.firstUp - p.blended));
+    raw.push(("vacancyFloor", p.marked - p.firstUp));
+    raw.push(("freeRent", -p.abate));
+    raw.push(("landFloor", max(p.floor, net) - net));
+    raw.push(("taxAbatement", p.tAbPv));
+    raw.push(("groundRent", p.value - freehold));
+    raw.push(("leaving", leaving_adj));
+    raw.push(("rollover", roll_adj));
+    let (lo, mid, hi) = screens::appraise(bbl, mark);
+    raw.push(("appraiser", mid - mark));
+    let small = max(1000.0, mark.abs() * 0.005);
+    let mut steps: Vec<(&str, f64)> = Vec::new();
+    let mut other = 0.0;
+    for (k, v) in raw {
+        let start = k == "anchor" || k == "stabilised";
+        let named = k == "buildingCap" || k == "appraiser";
+        if start || (named && v != 0.0) || v.abs() >= small { steps.push((k, v)); } else { other += v; }
+    }
+    if other.abs() >= 0.5 { steps.push(("other", other)); } else if other != 0.0 { steps[0].1 += other; }
+    let res_sf = lots::use_rentable_sf(rec, "multifamily");
+    let (mut vs_mkt, mut months) = (Value::Null, Value::Null);
+    if res_sf > 0.0 {
+        let mk = holding::flats_mark_psf(rec, e, h);
+        vs_mkt = n(if mk > 0.0 { holding::flats_roll_psf(rec, e, h) / mk - 1.0 } else { 0.0 });
+        let km = 1.0 - crate::fmath::pow(1.0 - holding::roll_terms(rec, e, h, month).flat_k, 1.0 / 12.0);
+        if km > 0.0 { months = n(1.0 / km); }
+    }
+    let sf_tot = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0);
+    let walt = if sf_tot > 0.0 { h.tenants.iter().fold(0.0, |a, t| a + ((t.endM.0 - month) / 12.0) * t.sf.0) / sf_tot } else { 0.0 };
+    let total = steps.iter().fold(0.0, |a, st| a + st.1);
+    Some(json!({
+        "steps": steps.iter().map(|(k, v)| json!({ "key": k, "v": n(*v) })).collect::<Vec<_>>(),
+        "mark": n(mark), "total": n(total), "band": json!({ "lo": n(lo), "mid": n(mid), "hi": n(hi) }),
+        "parts": serde_json::to_value(p).unwrap_or(Value::Null),
+        "info": json!({
+            "cls": rec.class.as_str(), "occ": n(holding::physical_occ(rec, h)), "stabOcc": n(value::stabilised_occupancy(rec, e)),
+            "leases": n(h.tenants.iter().filter(|t| t.defaulted != Some(true)).count() as f64),
+            "walt": n(walt), "stabNoi": n(p.cap * p.stab), "flatsVsMkt": vs_mkt, "flatsMonths": months,
+        }),
+    }))
 }
 
 /// value.ts scoreCard: the score's lines, each out of 100.

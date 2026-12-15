@@ -143,20 +143,29 @@ pub fn rollover_reserve(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecor
     round(reserve)
 }
 /// value.ts ownedValueParts(...).value: the deed's mark on today's market, before the appraisers' sales factor
-pub fn owned_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
+pub fn owned_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 { owned_value_parts(s, dv, rec, h).value }
+
+/// value.ts OwnedValueParts: the mark, the appraisal's steps (None for a leased fee or a lot under a job), and what
+/// the leases leaving and the rollover reserve took off it.
+pub struct OwnedParts { pub value: f64, pub parts: Option<appraise::ValueParts>, pub leaving_adj: f64, pub roll_adj: f64 }
+/// value.ts ownedValueParts
+pub fn owned_value_parts(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> OwnedParts {
+    let only = |value: f64| OwnedParts { value, parts: None, leaving_adj: 0.0, roll_adj: 0.0 };
     let month = s.month.0;
-    let v = {
+    let (parts, v0, v1) = {
         let st: &GameState = s;
         let m = land::market_of(&st.econ);
         let lp = LandPx::new(&st.econ, m.as_ref());
         if let (true, Some(gl)) = (h.groundLeased == Some(true), st.groundLeases.as_ref().and_then(|g| g.get(&h.bbl))) {
             let imp = match gl.sf { Some(v) => v.0, None => st.built.get(&h.bbl).map_or(0.0, |b| b.bldgArea.0) };
-            return leased_fee_value(gl, &lp, &appraise::bare_lot(rec), &st.econ, month, imp);
+            return only(leased_fee_value(gl, &lp, &appraise::bare_lot(rec), &st.econ, month, imp));
         }
         if let Some(dev) = st.developments.get(&h.bbl) {
-            if dirt(rec) && h.costBasis.0 > 0.0 { return dev.landMark.unwrap_or(h.costBasis).0; }
+            if dirt(rec) && h.costBasis.0 > 0.0 { return only(dev.landMark.unwrap_or(h.costBasis).0); }
         }
-        let mut v = appraise::holding_value(&lp, rec, &st.econ, &HoldView::of(h), Some(month));
+        let parts = appraise::holding_value_parts(&lp, rec, &st.econ, &HoldView::of(h), Some(month));
+        let v0 = parts.value;
+        let mut v = v0;
         let leaving = |t: &Tenant| (t.nonRenewM.is_some() || t.leavingFor.as_deref().is_some_and(|x| !x.is_empty())) && t.endM.0 > month && t.defaulted != Some(true);
         if built(rec) && h.tenants.iter().any(leaving) {
             let stay: Vec<Tenant> = h.tenants.iter().filter(|t| !leaving(t)).cloned().collect();
@@ -166,16 +175,18 @@ pub fn owned_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h:
             let owed = h.tenants.iter().filter(|t| leaving(t)).fold(0.0, |a, t| a + t.rentPsf.0 * t.sf.0 * (t.endM.0 - month) / 12.0);
             v = min(v, dark + owed);
         }
-        v
+        (parts, v0, v)
     };
+    let v = v1;
     let roll = if built(rec) { min(rollover_reserve(s, dv, rec, &appraisal_view(h)), v * 0.25) } else { 0.0 };
-    if h.groundRentOut.is_some() {
+    let out = if h.groundRentOut.is_some() {
         if roll > 0.0 { max(0.0, v - roll) } else { v }
     } else if roll > 0.0 {
         let m = land::market_of(&s.econ);
         let lp = LandPx::new(&s.econ, m.as_ref());
         max(value::land_appraisal_floor(&lp, rec, &s.econ, 1.0, 0.0), v - roll)
-    } else { v }
+    } else { v };
+    OwnedParts { value: out, parts: Some(parts), leaving_adj: v1 - v0, roll_adj: out - v1 }
 }
 /// value.ts liveHoldingValue
 pub fn live_holding_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {

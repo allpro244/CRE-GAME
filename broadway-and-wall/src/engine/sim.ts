@@ -1813,7 +1813,7 @@ function* tickMonthSteps(
   // whose capital ratio broke, who stopped leasing, whose building sold out
   // from under whose mortgage. It cannot run before either of them.
   viaRs("tickNotes", s, () => tickNotes(s, parcels));
-  viaTs("maybeSellYourLoan", s, () => maybeSellYourLoan(s, parcels));
+  viaRs("maybeSellYourLoan", s, () => maybeSellYourLoan(s, parcels));
   viaRs("tickFirmHeldLoans", s, () => tickFirmHeldLoans(s));
   viaRs("tickPlanning", s, () => tickPlanning(s, parcels, bbls));
   // lot splits already filed in an older save finish here (lotsplit.ts); new ones are no longer filed

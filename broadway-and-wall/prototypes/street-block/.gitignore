@@ -12,3 +12,6 @@ godot/*.jpg.import
 out
 assets/city.json
 out-shell
+# generated: Godot import metadata, and the test payloads tools/bootstrap.sh makes
+*.import
+assets/payload-*.json

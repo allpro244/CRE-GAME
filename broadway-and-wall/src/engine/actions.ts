@@ -43,7 +43,7 @@ import { heldByRaises } from "./investors";
 // can still be undefined, and a copy taken then made every player purchase's
 // closing cost NaN (caught by conserve, 2026-11-06; the state-hash check had
 // no player purchases in it).
-const SALE_FRICTION = 0.012;  // legal, title, diligence — the unavoidable rest
+export const SALE_FRICTION = 0.012;  // legal, title, diligence — the unavoidable rest
 
 /**
  * In-place deposits that settle onto the buyer at this closing — the same
@@ -1547,6 +1547,7 @@ function revertLesseeImprovement(
   const raw = parcels[bbl];
   const asRec = { ...(raw!), ...standing, yearBuilt: standing.yearBuilt };
   h.condIdx = initialCondIdx(asRec, s.month);
+  delete h.parts;   // a building it never had: its parts start from this condition (value.ts syncParts)
   h.condition = condGrade(h.condIdx);
   // Opened when the lessee topped out — not today. An aged shell is vacant
   // work, not a brand-new delivery with a four-year lease-up mark.

@@ -344,6 +344,12 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     s.built.get_mut(&bbl).unwrap().buildSpec = Some(JsNum(spec));
     let mut bones = super::lots::with_parcels(|p| p.get(&bbl).cloned()).unwrap();
     bones.yearBuilt = JsNum(bones_year); bones.buildSpec = Some(JsNum(spec));
+    // built part by part (phase 5): the grades are saved, and each part opens at its own grade
+    bones.grades = d.grades.clone();
+    match &d.grades {
+        Some(g) => { s.gradesOf.get_or_insert_with(JsMap::new).set(&bbl, g.clone()); }
+        None => { if let Some(m) = s.gradesOf.as_mut() { m.remove(&bbl); } }
+    }
     let ceiling = super::rent::cond_ceiling(&bones, month);
     let ops = s.opsPolicy.clone();
     let min_default = s.minLeaseDefault;
@@ -351,7 +357,16 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         let h = s.holdings.get_mut(&bbl).unwrap();
         h.condition = Condition::from_js("good").unwrap();
         h.taxAbate = d.taxAbate.as_ref().map(|a| HoldingTaxAbate { pct: a.pct, untilM: JsNum(month + a.years.0 * 12.0) });
-        h.condIdx = Some(JsNum(min(ceiling, crate::land::value::opening_cond_idx(spec))));
+        if bones.grades.is_some() {
+            let mut p = [0.0; 4];
+            for i in 0..4 { p[i] = min(ceiling, crate::land::value::opening_cond_idx(super::parts::part_spec(&bones, i))); }
+            h.parts = Some(super::parts::to(p));
+            h.condIdx = Some(JsNum(super::parts::parts_mean(&p)));
+        } else {
+            let c = min(ceiling, crate::land::value::opening_cond_idx(spec));
+            h.condIdx = Some(JsNum(c));
+            h.parts = Some(super::parts::to([c; 4]));   // a new building: four new parts
+        }
         h.service = Some(JsNum(ops.as_ref().map_or(0.0, |o| o.service.0)));
         h.stance = Some(JsNum(ops.as_ref().and_then(|o| o.stance).map_or(0.0, |v| v.0)));
         h.plan = Some(JsNum(ops.as_ref().map_or(1.0, |o| o.plan.0)));
@@ -441,9 +456,21 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     s.lenderRel.set(&lender, JsNum(max(0.0, min(100.0, was + 2.0))));
     s.lois.retain(|l| !(l.kind.as_str() == "prelease" && l.bbl == bbl));
     let (mut placed, mut lost) = (0.0, 0.0);
+    let mut names = super::draws::Names::default();
     for sg in d.signed.iter().flatten() {
         let Some(built) = resolve(s, &bbl) else { lost += sg.sf.0; continue };
-        let Some(loi) = &sg.loi else { panic!("devmonth: a pre-let with no letter (leasing.ts genAnchorTenant) is not ported") };
+        let Some(loi) = &sg.loi else {
+            // an older save's pre-let: a size and a discount, placed at market (leasing.ts genAnchorTenant)
+            let mut h = s.holdings.get(&bbl).unwrap().clone();
+            let mut ok = super::devlease::gen_anchor_tenant(s, &mut names, &built, &mut h, sg.sf.0, sg.discount.0, Some(&sg.r#use));
+            if !ok {
+                let vac = super::leasereads::use_vacant_sf(&built, &h, &sg.r#use, Some(month));
+                ok = vac >= 1.0 && super::devlease::gen_anchor_tenant(s, &mut names, &built, &mut h, vac, sg.discount.0, Some(&sg.r#use));
+            }
+            s.holdings.set(&bbl, h);
+            if ok { placed += 1.0; } else { lost += sg.sf.0; }
+            continue;
+        };
         let before = s.holdings.get(&bbl).unwrap().tenants.len();
         let mut l = loi.clone();
         l.kind = LOIKind::from_js("new").unwrap();
@@ -492,14 +519,15 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
 
 // ---------------------------------------------------------------- capital programmes
 
-/// dev.ts PROGRAMS (id, label) and PROGRAM_LIFT.
-const PROGRAMS: [(&str, &str, f64); 3] = [("lobby", "Lobby refresh", 0.08), ("systems", "Systems & HVAC", 0.17), ("facade", "Facade program", 0.21)];
+/// dev.ts PROGRAMS (id, label, the part it replaces: 0 roof, 1 facade, 2 mech, 3 lobby).
+const PROGRAMS: [(&str, &str, usize); 4] = [("roof", "Roof", 0), ("facade", "Facade", 1), ("systems", "Mechanicals", 2), ("lobby", "Lobby", 3)];
 /// value.ts condGrade.
 fn cond_grade(idx: f64) -> &'static str {
     for (g, lo) in T::COND_BANDS { if idx >= *lo { return g; } }
     "obsolete"
 }
-/// dev.ts tickPrograms: a capital programme finished lifts the building toward its ceiling.
+/// dev.ts tickPrograms: a finished job makes its part new (BUILDING_QUALITY_PLAN.md PR 8), at
+/// the grade it was done to when that differs (PR 14: the grade is the building's from then on).
 pub fn tick_programs(s: &mut GameState) {
     let month = s.month.0;
     let keys: Vec<String> = s.holdings.0.iter().map(|(k, _)| k.clone()).collect();
@@ -508,13 +536,26 @@ pub fn tick_programs(s: &mut GameState) {
         let Some(prog) = h.program.clone() else { continue };
         if month < prog.untilM.0 { continue; }
         let bbl = h.bbl.clone();
+        s.holdings.get_mut(&key).unwrap().programsDone.get_or_insert_with(JsMap::new).set(&prog.id, JsNum(month));
+        let p = PROGRAMS.iter().find(|x| x.0 == prog.id);
+        let g = prog.grade.map(|v| v.0);
+        if let (Some(g), Some(p)) = (g, p) {
+            if let Some(r0) = resolve(s, &bbl) {
+                let one = r0.buildSpec.map_or(0.5, |v| v.0);
+                let mut gs = r0.grades.clone().unwrap_or(BuildGrades { bones: JsNum(one), roof: JsNum(one), facade: JsNum(one), mech: JsNum(one), lobby: JsNum(one) });
+                match p.2 { 0 => gs.roof = JsNum(g), 1 => gs.facade = JsNum(g), 2 => gs.mech = JsNum(g), _ => gs.lobby = JsNum(g) }
+                s.gradesOf.get_or_insert_with(JsMap::new).set(&bbl, gs);
+            }
+        }
         let rec = resolve(s, &bbl);
         let h = s.holdings.get_mut(&key).unwrap();
-        h.programsDone.get_or_insert_with(JsMap::new).set(&prog.id, JsNum(month));
-        let p = PROGRAMS.iter().find(|x| x.0 == prog.id);
-        if let Some(rec) = &rec {
-            let lift = p.map_or(0.0, |x| x.2);
-            let idx = min(super::rent::cond_ceiling(rec, month), o(h.condIdx, 0.7) + lift);
+        if let (Some(rec), Some(p)) = (&rec, p) {
+            let c = o(h.condIdx, 0.6);
+            let mut pts = h.parts.as_ref().map_or([c; 4], super::parts::of);
+            let new = super::parts::part_new(rec, month, p.2);
+            pts[p.2] = if g.is_some() { new } else { max(pts[p.2], new) };
+            h.parts = Some(super::parts::to(pts));
+            let idx = super::parts::parts_mean(&pts);
             h.condIdx = Some(JsNum(idx));
             h.condition = Condition::from_js(cond_grade(idx)).unwrap();
             h.lastCapM = Some(JsNum(month));

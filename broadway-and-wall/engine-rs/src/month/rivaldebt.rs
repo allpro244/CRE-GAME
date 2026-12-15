@@ -179,7 +179,8 @@ pub fn pick_desk(s: &mut GameState, obligor: &str, amount: f64, value: f64, noi_
         C { lender: c.lender, product: c.product, rate_pct, term_m: c.term_m, principal: c.principal, room, writes: c.principal >= amount * 0.98 && room >= amount }
     }).collect();
     let mut writers: Vec<&C> = offers.iter().filter(|c| c.writes).collect();
-    writers.sort_by(|a, b| a.rate_pct.partial_cmp(&b.rate_pct).unwrap_or(std::cmp::Ordering::Equal));
+    // V8's own order (firmops::js_sort_by): a NaN coupon or room off a NaN in the book is ordered as the TypeScript orders it
+    super::firmops::js_sort_by(&mut writers, |a, b| a.rate_pct - b.rate_pct);
     if let Some(best) = writers.first() {
         let contest = |c: &C| quote::Contest { lender: c.lender, product: c.product, rate_pct: c.rate_pct, principal: c.principal, room: Some(c.room) };
         let ws: Vec<quote::Contest> = writers.iter().map(|c| contest(c)).collect();
@@ -193,17 +194,17 @@ pub fn pick_desk(s: &mut GameState, obligor: &str, amount: f64, value: f64, noi_
     }
     let of = |c: &C| Origination { lender: c.lender.to_string(), rate_pct: c.rate_pct, term_m: c.term_m, product: c.product.to_string() };
     let mut roomy: Vec<&C> = offers.iter().filter(|c| c.room >= amount).collect();
-    roomy.sort_by(|a, b| b.principal.partial_cmp(&a.principal).unwrap_or(std::cmp::Ordering::Equal));
+    super::firmops::js_sort_by(&mut roomy, |a, b| b.principal - a.principal);
     if let Some(c) = roomy.first() { return of(c); }
     if !offers.is_empty() {
         let mut cs: Vec<&C> = offers.iter().collect();
-        cs.sort_by(|a, b| b.room.partial_cmp(&a.room).unwrap_or(std::cmp::Ordering::Equal));
+        super::firmops::js_sort_by(&mut cs, |a, b| b.room - a.room);
         return of(cs[0]);
     }
     // every window shut: the desk with the most room, at the street's coupon for its benchmark
     let ls = s.lenders.as_deref().unwrap_or(&[]);
     let mut live: Vec<(usize, &Lender)> = ls.iter().enumerate().filter(|(_, l)| l.failedM.is_none() && l.kind != LenderKind::Fund).collect();
-    live.sort_by(|a, b| rooms[b.0].partial_cmp(&rooms[a.0]).unwrap_or(std::cmp::Ordering::Equal));
+    super::firmops::js_sort_by(&mut live, |a, b| rooms[b.0] - rooms[a.0]);
     let best = live.first().map(|x| x.1);
     let fallback = quote::product_by_id(if noi_yr > 0.0 { "harbor" } else { "land" }).unwrap();
     let lender = best.map_or(fallback.lender.to_string(), |l| l.name.clone());
@@ -325,7 +326,7 @@ pub fn pay_down(s: &mut GameState, i: usize, amt: f64) -> f64 {
     if left > 0.0 {
         let id = r.id.clone();
         let mut keys: Vec<(String, f64)> = s.cityLoans.as_ref().map_or(Vec::new(), |l| l.0.iter().filter(|(_, x)| x.obligorId == id).map(|(k, x)| (k.clone(), x.ratePct.0)).collect());
-        keys.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        super::firmops::js_sort_by(&mut keys, |a, b| b.1 - a.1);
         for (k, _) in keys {
             if left <= 0.0 { break; }
             let l = s.cityLoans.as_mut().unwrap();
@@ -459,7 +460,7 @@ pub fn mark_payments(s: &mut GameState, i: usize, shortfall: f64, by_row: &[(Str
     if shortfall > 0.0 {
         let mut left = shortfall;
         let mut order: Vec<(String, f64)> = keys.iter().map(|k| { let b = s.cityLoans.as_ref().unwrap().get(k).unwrap().bbl.clone(); let c = cover(&b); (b, c) }).collect();
-        order.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        super::firmops::js_sort_by(&mut order, |a, b| a.1 - b.1);
         for (b, _) in order {
             if left <= 0.0 { break; }
             left -= svc_of(&b).unwrap_or(0.0);

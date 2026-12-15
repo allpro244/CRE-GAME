@@ -361,21 +361,15 @@ fn label(plan: &str, s: &GameState, inp: &PlanInputs) -> String {
 
 fn has(m: &FirmMind, o: &PlanOpts, p: PlanKind) -> bool { m.r#box.plans.contains(&p) || (o.owner && p == PlanKind::Hold) }
 
-/// dev.ts programCost.
-fn program_cost(rec: &ParcelRecord, s: &GameState, cost_psf: f64) -> f64 { round(rec.bldgArea.0 * cost_psf * s.econ.costIdx.0) }
+/// dev.ts programCost: a foot of building, or of roof for the roof.
+fn program_cost(rec: &ParcelRecord, s: &GameState, id: &str, cost_psf: f64) -> f64 { round(super::dealview::program_area(rec, id) * cost_psf * super::dealview::spec_cost_mult(super::dealview::part_spec(rec, id)) * s.econ.costIdx.0) }
 
-/// repositionWork: (the grade reached, the spend, the months).
-pub fn reposition_work(s: &GameState, rec: &ParcelRecord, cond_idx: f64, catch_up: f64) -> (f64, f64, f64) {
-    let ceil = rent::cond_ceiling(rec, s.month.0);
-    let mut q = max(cond_idx, min(T::CATCHUP_TO, ceil));
-    let (mut spend, mut months) = (catch_up, 0.0);
-    for &(id, cost_psf, m) in T::PROGRAMS {
-        let lift = T::get(T::PROGRAM_LIFT, id).unwrap_or(0.0);
-        if !(lift > 0.0) || q + lift > ceil + 1e-9 { continue; }
-        q += lift;
-        spend += program_cost(rec, s, cost_psf);
-        months += m;
-    }
+/// repositionWork: (the grade reached, the spend, the months): every part replaced.
+pub fn reposition_work(s: &GameState, rec: &ParcelRecord, cond_idx: f64, _catch_up: f64) -> (f64, f64, f64) {
+    let q = super::dealview::part_new(rec, s.month.0);
+    if !(q > cond_idx + 1e-9) { return (cond_idx, 0.0, 0.0); }
+    let (mut spend, mut months) = (0.0, 0.0);
+    for &(id, cost_psf, m) in T::PROGRAMS { spend += program_cost(rec, s, id, cost_psf); months += m; }
     (q, spend, months)
 }
 
@@ -430,7 +424,7 @@ pub struct SchemeOnSite { pub site: f64, pub start: f64, pub margin: f64, pub ye
 
 /// schemeAt: one scheme's worth to this firm on the cleared site today.
 #[allow(clippy::too_many_arguments)]
-fn scheme_at(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &ParcelRecord, use_: &'static str, usable: f64, cost_psf: f64, w: &crate::land::Work, up: &Upkeep) -> Option<SchemeOnSite> {
+pub(super) fn scheme_at(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &ParcelRecord, use_: &'static str, usable: f64, cost_psf: f64, w: &crate::land::Work, up: &Upkeep) -> Option<SchemeOnSite> {
     let gsf = usable * rec.lotArea.0;
     let mkt = w.stab_noi / (w.exit_yield_pct / 100.0);
     let vac = s.econ.cityVac.get(use_).map_or(0.08, |v| v.0);

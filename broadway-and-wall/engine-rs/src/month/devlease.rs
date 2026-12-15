@@ -286,3 +286,36 @@ pub fn commit_prelease(s: &mut GameState, loi: &LOI, rec: &ParcelRecord) -> Resu
     s.developments.get_mut(&loi.bbl).unwrap().signed.get_or_insert_with(Vec::new).push(row);
     Ok(())
 }
+
+/// leasing.ts genAnchorTenant: a construction pre-let from an older save (a size and a discount, no
+/// letter) placed onto the roll at market. False when the space will not demise.
+pub fn gen_anchor_tenant(s: &mut GameState, names: &mut Names, rec: &ParcelRecord, h: &mut Holding, sf_wanted: f64, discount: f64, for_use: Option<&str>) -> bool {
+    if !super::lots::is_commercial(rec) { return false; }
+    let uses = ld::leasable_uses(rec);
+    let use_: String = match for_use { Some(u) if uses.iter().any(|x| x == u) => u.to_string(), _ => uses.first().cloned().unwrap_or_else(|| "office".into()) };
+    let vacant = lr::use_vacant_sf(rec, h, &use_, Some(s.month.0));
+    let stack = super::lots::stack_for_use(rec, &use_);
+    let sf_anchor = round(min(max(0.0, sf_wanted), vacant));
+    if sf_anchor < 1.0 { return false; }
+    let floor = super::street::min_lettable_sf(rec, &use_);
+    if sf_anchor < floor && vacant < floor { return false; }
+    let sector = super::draws::pick_sector(s, &use_);
+    let credit = ld::size_grade(&use_, sf_anchor).unwrap_or(1.0);
+    let market = super::rent::use_rent_psf_yr(rec, &s.econ, h.condition.as_str(), &use_, h.condIdx.map(|v| v.0)) * discount;
+    let name = names.pick_name(s, sector);
+    let rent = crate::jsnum::fixed(market * super::draws::rrange(s, 0.9, 0.97), 2);
+    let basis = super::street::lease_basis(&use_);
+    let stop = super::signing::stop_psf_now(rec, &s.econ, h, Some(&use_));
+    let term = lr::chosen_term_m(&s.econ, credit, sector);
+    let exp_psf = super::street::tenant_expense_psf_yr(basis, stop, term, &s.econ);
+    let month = s.month.0;
+    let mut t = Tenant { zSeen: None, tasteU: None, name, fid: None, ind: None, hcRef: None, spw: None, hdNote: None, staffSign: None, empRef: None, empInd: None, catch: None, quality: None,
+        r#use: TenantUse::from_js(&use_), sector: Sector::from_js(sector).unwrap(), credit: JsNum(credit), sf: JsNum(sf_anchor), rentPsf: JsNum(rent), bumpPct: None,
+        net: basis == "nnn", recovery: TenantRecovery::from_js(basis), baseStopPsf: Some(JsNum(crate::jsnum::fixed(stop, 2))), expPsf: Some(JsNum(crate::jsnum::fixed(exp_psf, 2))),
+        startM: JsNum(month), endM: JsNum(month + round(term)), freeUntilM: None, fitM: None, defaulted: None, deposit: None, staff: None,
+        fin: None, askedM: None, reliefAskedM: None, nonRenewM: None, nonRenewWhy: None, leavingFor: None, strainedM: None, floorLo: None, floorHi: None };
+    if let Some(st) = &stack { if !super::signing::place_on_stack(rec, &mut h.tenants, &mut t, st) { return false; } }
+    h.tenants.push(t);
+    ld::blocks_of(rec, h);
+    true
+}

@@ -52,27 +52,6 @@ export function roundTri(n: number, r: number, rot = 0): P2[] {
   return out;
 }
 
-/**
- * THE Y PLAN. Three wings of half-width w at 120° round a core, each wing
- * reaching its own length: the plan the buttressed-core supertall is built
- * on, because a Y braces itself against the wind from every side. Nine
- * points, counter-clockwise; each wing must reach past the core's notch.
- */
-export function yPlan(w: number, len: [number, number, number], rot = Math.PI / 2): P2[] {
-  const out: P2[] = [];
-  const notch = w / Math.sin(Math.PI / 3);
-  for (let j = 0; j < 3; j++) {
-    const t = rot + (j * 2 * Math.PI) / 3;
-    const dx = Math.cos(t), dy = Math.sin(t), px = -dy, py = dx;
-    const nt = t - Math.PI / 3;
-    out.push([Math.cos(nt) * notch, Math.sin(nt) * notch]);
-    const L = Math.max(len[j], notch + w * 0.6);
-    out.push([dx * L - px * w, dy * L - py * w]);
-    out.push([dx * L + px * w, dy * L + py * w]);
-  }
-  return out;
-}
-
 /** Turn and scale a local plan about its origin. */
 export function turn(r: P2[], a: number, s = 1, du = 0, dv = 0): P2[] {
   const c = Math.cos(a), si = Math.sin(a);

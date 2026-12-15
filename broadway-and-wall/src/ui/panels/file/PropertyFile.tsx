@@ -36,7 +36,7 @@ import { CREDIT_LABEL, START_YEAR, monthLabel, BUILT_CLASSES } from "@/engine/ty
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import {
-  resolveRec, marketAppraisal, operatingStatement, scoreParts, buildingScore, recoveryOf, useRentPsfYr,
+  resolveRec, marketAppraisal, operatingStatement, scoreParts, scoreCard, buildingScore, recoveryOf, useRentPsfYr,
   ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr, siteAtWork,
 } from "@/engine/value";
 import { farMaxFor, maxBuildable } from "@/engine/dev";
@@ -107,7 +107,7 @@ function benchSig(g: GameState | null | undefined, bbl: string): string {
   if (!g || !h) return "";
   const by = h.stanceBy ? Object.entries(h.stanceBy).map(([k, v]) => `${k}:${v}`).join(",") : "";
   const sp = h.specSuites ? `${h.specSuites.sf}:${h.specSuites.readyM}:${h.specSuites.use}` : "";
-  return [h.autoLease ? 1 : 0, JSON.stringify(h.autoCaps ?? ""), by, sp, h.flatsPricing ?? ""].join("|");
+  return [h.autoLease ? 1 : 0, JSON.stringify(h.autoCaps ?? ""), by, sp, h.flatsPricing ?? "", h.flatsFreeW ?? "", h.flatsRenew ?? ""].join("|");
 }
 
 export function PropertyFile({ bbl }: { bbl: string }) {
@@ -409,7 +409,7 @@ function tipFor(f: FileRead | null, k: string): [string, string, string] | null 
   if (k.startsWith("v:")) {
     const v = f.vac.find((x) => x.use === k.slice(2));
     if (!v) return null;
-    return [`Empty ${v.use} · ${sf(Math.round(v.vacant))}`, `Asking ${psf2(v.ask)} · market ${psf2(v.mkt)}`,
+    return [`Empty ${v.use} · ${sf(Math.round(v.vacant))}`, `Asking ${psf2(v.ask)} · effective ${psf2(v.mkt)}`,
       v.onMarketM !== null && v.onMarketM > 0 ? `${v.onMarketM} mo on the market` : "Click for the space"];
   }
   const x = f.tenants[Number(k.slice(1))];
@@ -828,7 +828,7 @@ function VacantCard({ f, v, back, onBench }: { f: FileRead; v: FileRead["vac"][n
       <div className="pf-who-sub">{sf(Math.round(v.vacant))} of {sf(Math.round(v.rentable))} {v.use}</div>
       <div className="pf-trio">
         <div><b>{psf2(v.ask)}</b><span>asking /sf</span></div>
-        <div><b className={over > 0.04 ? "pf-warn" : ""}>{Math.abs(over) < 0.005 ? "at mkt" : signed(over)}</b><span>vs {psf2(v.mkt)} market</span></div>
+        <div><b className={over > 0.04 ? "pf-warn" : ""}>{Math.abs(over) < 0.005 ? "at mkt" : signed(over)}</b><span>vs {psf2(v.mkt)} effective</span></div>
         <div><b className={(v.onMarketM ?? 0) >= 12 ? "pf-warn" : ""}>{v.onMarketM !== null ? `${v.onMarketM} mo` : "—"}</b><span>on the market</span></div>
       </div>
       <KV rows={[
@@ -866,7 +866,7 @@ function VacantCard({ f, v, back, onBench }: { f: FileRead; v: FileRead["vac"][n
   );
 }
 
-function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameState; back: ReactNode; onBench: OpenBench }) {
+export function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameState; back: ReactNode; onBench: OpenBench }) {
   const fl = f.flats!;
   const perMo = fl.roll * fl.unitSf / 12, markMo = fl.mark * fl.unitSf / 12;
   const vs = fl.mark > 0 ? fl.roll / fl.mark - 1 : 0;
@@ -903,7 +903,7 @@ function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameState; b
         ["Your ask", `${psf2(fl.mark)} /sf/yr · ${usd(markMo)}/mo`, { title: fl.pricing === "office"
           ? "What a new household signs at here, and what a sitting one is offered at renewal: your leasing office's read of the guest cards, with your ask on top."
           : "What a new household signs at here, and what a sitting one is offered at renewal: the market rent for this block, with your ask on top." }],
-        d?.office != null && ["Leasing office reads", `${psf2(d.office)} /sf/yr`, { title: "The ask that would earn most over a year's lease, read off the guest cards of the households that toured here lately: what the street's landlords ask on theirs." }],
+        d?.office != null && ["Leasing office reads", `${psf2(d.office)} /sf/yr`, { title: "The ask that would earn most over a year's lease, read off the guest cards of the households that toured here lately: what other landlords here ask on theirs." }],
         d && fl.total > fl.leased && ["A flat waits", d.waitM >= 11.95 ? "nobody at your ask lately" : `about ${d.waitM.toFixed(1)} months at your ask`, { warn: d.waitM >= 3 }],
         ["Market here", `${psf2(mkt)} /sf/yr`],
         ["Rent a year", usd(rentYr), { strong: true, title: "The leases in place, each at the rent it was signed at." }],
@@ -936,13 +936,66 @@ function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameState; b
           title="Ask the market rent for this block whatever comes to the door. Your ask moves it."
           onClick={() => useStore.getState().flatsPricing(f.bbl, "set")}>Hold the market rent</button>
         <button type="button" role="radio" aria-checked={fl.pricing === "office"} className={"btn btn-sm" + (fl.pricing === "office" ? " pf-on" : "")}
-          title="Ask what the guest cards say a flat lets for, as the street's landlords do: it fills faster when the cards run under the market, and can hold out on a few rich leads."
+          title="Ask what the guest cards say a flat lets for, as other landlords here do: it fills faster when the cards run under the market, and can hold out on a few rich leads."
           onClick={() => useStore.getState().flatsPricing(f.bbl, "office")}>Price from the cards</button>
       </div>
+      <FlatsTerms f={f} fl={fl} markMo={markMo} />
       <div className="pf-desks">
         <button type="button" className="btn btn-sm btn-buy" onClick={() => onBench("full", "ask")}>Set the ask</button>
       </div>
     </div>
+  );
+}
+
+/** The weeks free a block can post on a new lease (the owner's option set, 2026-12-14: 0-12 weeks). */
+const FREE_WEEK_STEPS = [0, 2, 4, 6, 8, 12];
+
+/**
+ * THE POSTED TERMS (FLATS_SEARCH_PLAN.md step 6). A household takes them or
+ * walks: there is no letter and no counter. Weeks free lower only a new
+ * lease's first year; the face is what renewals and the appraisal read.
+ */
+function FlatsTerms({ f, fl, markMo }: { f: FileRead; fl: NonNullable<FileRead["flats"]>; markMo: number }) {
+  const t = fl.terms;
+  const office = fl.pricing === "office" && t.own === null;
+  // with weeks of the owner's own the ask is the face; on the office's rule the ask is the first year's rent
+  const faceMo = t.own !== null ? markMo : markMo / (1 - t.freeW / 52);
+  const firstYrMo = faceMo * (1 - t.freeW / 52);
+  const set = (freeW: number | null) => useStore.getState().flatsTerms(f.bbl, { freeW });
+  return (
+    <>
+      <div className="pf-sub-h pf-flat-h">Posted terms</div>
+      <div className="pf-dim pf-tipline">Households take these or walk on: flats send no letters.</div>
+      <KV rows={[
+        ["Weeks free, new lease", t.freeW > 0 ? `${t.freeW} week${t.freeW === 1 ? "" : "s"}${office ? " · the leasing office's" : ""}` : "none",
+          { title: "Free rent at the start of a new year's lease. It lowers what the first year pays, not the face: renewals and the appraisal read the face." }],
+        t.freeW > 0 && ["First year pays", `${usd(firstYrMo)}/mo, on a face of ${usd(faceMo)}/mo`, { title: "A household weighs a flat by what its first year costs. At the first renewal it is offered the face, and may leave over the jump." }],
+        t.freedMo > 0 && ["Let off this month", usd(t.freedMo), { title: "Rent your households' free weeks let them off this month, off the flats' income." }],
+      ]} />
+      <div className="pf-flat-pricing" role="radiogroup" aria-label="Weeks free on a new lease">
+        {fl.pricing === "office" && (
+          <button type="button" role="radio" aria-checked={t.own === null} className={"btn btn-sm" + (t.own === null ? " pf-on" : "")}
+            title="The leasing office posts weeks free when its ask falls under the rents the sitting tenants pay, holding the face, as the street's landlords do."
+            onClick={() => set(null)}>Office</button>
+        )}
+        {FREE_WEEK_STEPS.map((w) => {
+          const on = t.own === w || (t.own === null && !office && w === 0);
+          return (
+            <button key={w} type="button" role="radio" aria-checked={on} className={"btn btn-sm" + (on ? " pf-on" : "")}
+              title={w === 0 ? "No free rent: the first year pays the face." : `${w} weeks free on each new lease: the first year pays ${Math.round(100 * (1 - w / 52))}% of the face.`}
+              onClick={() => set(w === 0 && fl.pricing !== "office" ? null : w)}>{w === 0 ? "None" : `${w} wk`}</button>
+          );
+        })}
+      </div>
+      <div className="pf-flat-pricing" role="radiogroup" aria-label="The renewal offered">
+        <button type="button" role="radio" aria-checked={t.renew === "turn"} className={"btn btn-sm" + (t.renew === "turn" ? " pf-on" : "")}
+          title="Offer a sitting tenant the face less what a turn would cost you (a month made ready and the months a flat waits): it stays more often."
+          onClick={() => useStore.getState().flatsTerms(f.bbl, { renew: "turn" })}>Renew under the ask</button>
+        <button type="button" role="radio" aria-checked={t.renew === "ask"} className={"btn btn-sm" + (t.renew === "ask" ? " pf-on" : "")}
+          title="Offer a sitting tenant the face itself: more rent from those who stay, more who leave."
+          onClick={() => useStore.getState().flatsTerms(f.bbl, { renew: "ask" })}>Renew at the ask</button>
+      </div>
+    </>
   );
 }
 
@@ -1127,6 +1180,7 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
   const sp = scoreParts(rec, game.econ, undefined, h.condIdx);
   const b = f.built ? (sp.building ?? buildingScore(rec, { condIdx: h.condIdx }, { month: game.month, stockVintage: game.econ.tierCtx?.vintage })) : null;
   const legs = f.built ? usesOf(rec) : [];
+  const card = scoreCard(rec, game.econ, undefined, h.condIdx);
   const tags: string[] = [];
   if (rec.corner) tags.push("corner");
   if ((rec.shoreM ?? 9999) < 300) tags.push("waterfront");
@@ -1144,9 +1198,9 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
       <div className="pf-h">{f.built ? "Building and place" : "The place"}<span className="pf-h-note">{districtLabel(rec)}{tags.length ? ` · ${tags.join(" · ")}` : ""}</span></div>
       <div className="pf-parts">
         {b && <>
-          <Bar k="Bones" v={b.structure} of={40} />
-          <Bar k="Condition" v={b.condition} of={35} />
-          <Bar k="Newness" v={b.competitiveness} of={25} />
+          <Bar k="Bones" v={card.building?.bones ?? 0} of={100} />
+          <Bar k="Condition" v={card.building?.condition ?? 0} of={100} />
+          <Bar k="Newness" v={card.building?.newness ?? 0} of={100} />
         </>}
         <Bar k="Location" v={sp.location} of={100} />
         <Bar k="Demand now" v={demand} of={100} />

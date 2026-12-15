@@ -11,7 +11,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Econ, Exit, GameState, Listing } from "./types";
 import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe, coShareOn, mleg } from "./types";
 import { initEcon, initStreams, newsChance, tickEcon, stockFromParcels, RENT_BASE, restampOpeningHistory } from "./market";
-import { leaveDeedCond, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue, disclosureFor, landPsfNow, seedLandPrices, landMarketCopy } from "./value";
+import { leaveDeedCond, GRADE_KEYS, specOfGrades, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue, disclosureFor, landPsfNow, seedLandPrices, landMarketCopy } from "./value";
 import { engineSwitch } from "./engineSwitch";
 import { recordComp, tickLandComps } from "./comps";
 import { tickPlanning } from "./zoning";
@@ -36,7 +36,7 @@ import { tickHolders, holderOf, registerMix, HOLDER_IDS_V } from "./owners";
 import { migrateHolderIds } from "./holderIds";
 import { holderFloor, defaultFloor, lenderReserve, holderView, revealHolding } from "./holderFloor";
 import { reoAsk, initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
-import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline, syncFiledPlans } from "./dev";
+import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickAutoReplace, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline, syncFiledPlans } from "./dev";
 import { devTeamCostMonthly, playerDevManagers } from "./devTeam";
 import { rebalanceSales } from "./holderAlloc";
 import { tickHolderLives, eventReviews } from "./holderEvents";
@@ -1089,6 +1089,18 @@ async function priceTownOnHelpers(s: GameState, parcels: ParcelTable, bbls: stri
 /** Shards the helpers have answered in this thread (display and checks only: state/simWorker.ts reports it). */
 export const helperShards = { answered: 0 };
 
+/**
+ * EACH MONTH STEP THAT HAS A RUST PORT, NAMED (RUST_PORT_PLAN.md phase 3). In
+ * the game the hook is off and the step runs as written. test/rs-shadow.mjs
+ * turns it on to run every such step in Rust too, on the state the step
+ * really meets in the month, and to say at which step the two first differ.
+ * The name is the step's in engine-rs (month/mod.rs).
+ */
+export const monthStepHook: { on: null | ((name: string, s: GameState, run: () => unknown) => unknown) } = { on: null };
+function viaRs<T>(name: string, s: GameState, run: () => T): T {
+  return monthStepHook.on ? (monthStepHook.on(name, s, run) as T) : run();
+}
+
 /** One month on `s` in place, pausing where helpers can take work: once, as the firms' turn opens. */
 function* tickMonthSteps(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null,
@@ -1110,15 +1122,15 @@ function* tickMonthSteps(
   // fundJobs draws no rng — only cash and schedule — so moving it ahead of
   // tickEcon does not re-roll the century. Reconcile after it so stalled /
   // slipped dates are what the economy settles.
-  reconcileSupplyQueue(s, parcels);
-  fundJobs(s, parcels);
-  reconcileSupplyQueue(s, parcels);
-  refreshDevelopmentFeasibility(s, parcels, bbls);
-  refreshLandQueue(s, parcels, bbls);
+  viaRs("reconcileSupplyQueue", s, () => reconcileSupplyQueue(s, parcels));
+  viaRs("fundJobs", s, () => fundJobs(s, parcels));
+  viaRs("reconcileSupplyQueue", s, () => reconcileSupplyQueue(s, parcels));
+  viaRs("refreshDevelopmentFeasibility", s, () => refreshDevelopmentFeasibility(s, parcels, bbls));
+  viaRs("refreshLandQueue", s, () => refreshLandQueue(s, parcels, bbls));
   s.econ.playerNow = playerSpace(s, parcels);
   // The street's tenants: who is where, and who failed (streetRolls.ts).
-  syncStreetRolls(s, parcels, bbls);
-  tickStreetRolls(s, parcels);
+  viaRs("syncStreetRolls", s, () => syncStreetRolls(s, parcels, bbls));
+  viaRs("tickStreetRolls", s, () => tickStreetRolls(s, parcels));
   // ...and each new lease is evidence on its building's own rent (subjectRent.ts):
   // read against the market the letting read for it (streetRolls.ts bld).
   {
@@ -1130,52 +1142,52 @@ function* tickMonthSteps(
       return useRentPsfYrV(rec, s.econ, cond, k, ci);
     });
   }
-  tickEcon(s);
+  viaRs("tickEcon", s, () => tickEcon(s));
   // The plans on file, as this month's public record shows them (step 7 PR 7.06).
-  syncFiledPlans(s);
+  viaRs("syncFiledPlans", s, () => syncFiledPlans(s));
   // The nation's oil, priced for everything live that reads it (inputs.ts).
-  tickOilPrice(s);
+  viaRs("tickOilPrice", s, () => tickOilPrice(s));
   // ...and what a building costs to run: labour, energy, insurance (inputs.ts).
-  tickOpexInputs(s);
+  viaRs("tickOpexInputs", s, () => tickOpexInputs(s));
   // ...and the town's renters move, to the households the city houses.
-  tickStreetFlats(s, parcels);
+  viaRs("tickStreetFlats", s, () => tickStreetFlats(s, parcels));
   // ...the city's firms set their heads (economy.ts, the labour demand), the
   // household register follows the flats and fills those jobs (households.ts),
   // and the firms' books are kept (economy.ts), each on its own stream. The
   // engine reads them next month: the town's jobs, people and the demand for
   // space are theirs (ONE_ECONOMY_PLAN.md step 2).
-  tickFirms(s);
-  tickHouseholdRegister(s, parcels);
-  tickEconomy(s);
+  viaRs("tickEconFirms", s, () => tickFirms(s));
+  viaRs("tickHouseholdRegister", s, () => tickHouseholdRegister(s, parcels));
+  viaRs("tickEconomy", s, () => tickEconomy(s));
   // ...and what the engine reads of them next month (ONE_ECONOMY_PLAN.md step 2).
-  economyToEngine(s);
+  viaRs("economyToEngine", s, () => economyToEngine(s));
   // The neighbourhood settles before anyone acts on it: last month's
   // deliveries and lettings are now standing, so the city, the tenants and
   // the appraisers all read the same block this month.
-  tickDemand(s, parcels);
+  viaRs("tickDemand", s, () => tickDemand(s, parcels));
   // ...and the appraisers carry their opinions forward by what the year's sales say (value.ts tickApprLag).
-  tickApprLag(s);
+  viaRs("tickApprLag", s, () => tickApprLag(s));
   // ...and every firm revises what it believes from what it has seen this quarter (beliefs.ts).
-  tickBeliefs(s, parcels);
+  viaRs("tickBeliefs", s, () => tickBeliefs(s, parcels));
   // ...and scores the growth it forecast a year ago, its own against the street's (forecastRecord.ts; read only).
-  tickForecasts(s, parcels);
+  viaRs("tickForecasts", s, () => tickForecasts(s, parcels));
   // ...and its leasing edge from its own lettings against everyone's (letRecord.ts, step 9.07).
-  tickLetEdges(s);
-  tickFund(s);
+  viaRs("tickLetEdges", s, () => tickLetEdges(s));
+  viaRs("tickFund", s, () => tickFund(s));
   windDownFund(s, parcels);
   // A raise on the road closes once its time is up and the last vehicle is wound up (fund.ts).
   tickFundRaise(s);
-  tickTrustNote(s);
+  viaRs("tickTrustNote", s, () => tickTrustNote(s));
   // The private owners pay their mortgages, or do not, before the desks
   // close the month's books (streetLoans.ts).
-  tickStreetLoans(s, parcels);
-  tickLenders(s);
+  viaRs("tickStreetLoans", s, () => tickStreetLoans(s, parcels));
+  viaRs("tickLenders", s, () => tickLenders(s));
   // Workouts run AFTER the holdings debt pass below: equity cures and this
   // month's NOI have to land before the desk decides whether to file. Running
   // them first was how a funded firm watched a foreclosure notice print in the
   // same month the cure cheque would have cleared.
   tickPortfolio(s, parcels);
-  tickFirm(s, parcels);
+  viaRs("tickFirm", s, () => tickFirm(s, parcels));
   // the firms' window: their marks remembered while they work (rivals.ts withFirmWindow)
   // the firms' turn opens: helpers, if any, price the town's lots on this market
   yield "firms";
@@ -1204,26 +1216,26 @@ function* tickMonthSteps(
   // from under whose mortgage. It cannot run before either of them.
   tickNotes(s, parcels);
   maybeSellYourLoan(s, parcels);
-  tickFirmHeldLoans(s);
-  tickPlanning(s, parcels, bbls);
+  viaRs("tickFirmHeldLoans", s, () => tickFirmHeldLoans(s));
+  viaRs("tickPlanning", s, () => tickPlanning(s, parcels, bbls));
   // lot splits already filed in an older save finish here (lotsplit.ts); new ones are no longer filed
   tickSplits(s, parcels, bbls);
   // The rare thing that dates a city (blackswans.ts) — before the builders
   // look, so a district that burned this month is dirt they can see.
-  tickBlackSwans(s, parcels, bbls, adjacency);
+  viaRs("tickBlackSwans", s, () => tickBlackSwans(s, parcels, bbls, adjacency));
   // City Hall: the budget, the bonds, the mayor — after the swans have reset
   // the month's job and migration pulls it adds to (citygov.ts).
-  tickCityGov(s);
+  viaRs("tickCityGov", s, () => tickCityGov(s));
   tickCityGrowth(s, parcels, bbls, adjacency);
-  tickDevelopments(s, parcels);
+  viaRs("tickDevelopments", s, () => tickDevelopments(s, parcels));
   // Player site-risk can slip a job after econ settled it. Put the SF back
   // into the queue and out of stock — same identity as city funding slips.
-  clawbackSlippedDeliveries(s);
-  tickConstructionLeasing(s, parcels);
-  if (!s.stockVintage || s.month % 12 === 0) stampStockVintage(s, parcels);
+  viaRs("clawbackSlippedDeliveries", s, () => clawbackSlippedDeliveries(s));
+  viaRs("tickConstructionLeasing", s, () => tickConstructionLeasing(s, parcels));
+  if (!s.stockVintage || s.month % 12 === 0) viaRs("stampStockVintage", s, () => stampStockVintage(s, parcels));
   // January (and the first month played): the year's appraisals and the assessment roll
-  if (!s.econ.assessRoll || s.month % 12 === 0) annualAppraisals(s, parcels);
-  if (!s.econ.bandStamp || s.month % 12 === 0) stampBands(s, parcels);
+  if (!s.econ.assessRoll || s.month % 12 === 0) viaRs("annualAppraisals", s, () => annualAppraisals(s, parcels));
+  if (!s.econ.bandStamp || s.month % 12 === 0) viaRs("stampBands", s, () => stampBands(s, parcels));
   // A FORECLOSURE WAVE IS NEWS (2026-10-15). One handback is a line on the
   // tape; a quarter in which the desks take back a run of buildings is the
   // story of the year, and it was arriving as the same one-line items.
@@ -1240,16 +1252,17 @@ function* tickMonthSteps(
       });
     }
   }
-  tickPrograms(s, parcels);
-  tickLeasing(s, parcels);
-  tickGroundLeases(s, parcels);
-  tickLeaseholds(s, parcels);
-  tickBuildToSuit(s, parcels);
+  viaRs("tickPrograms", s, () => tickPrograms(s, parcels));
+  tickAutoReplace(s, parcels);
+  viaRs("tickLeasing", s, () => tickLeasing(s, parcels));
+  viaRs("tickGroundLeases", s, () => tickGroundLeases(s, parcels));
+  viaRs("tickLeaseholds", s, () => tickLeaseholds(s, parcels));
+  viaRs("tickBuildToSuit", s, () => tickBuildToSuit(s, parcels));
   tickSales(s, parcels, adjacency);
   // The dirt reprices off what the dirt has been fetching — after the month's
   // trades have printed, so a quarter's marks read that quarter's sales.
-  tickLandComps(s, parcels);
-  tickBrokerCalls(s, parcels, bbls);
+  viaRs("tickLandComps", s, () => tickLandComps(s, parcels));
+  viaRs("tickBrokerCalls", s, () => tickBrokerCalls(s, parcels, bbls));
   tickListingAbsorption(s, parcels); // other buyers work the tape too
   tickBrokerSurvey(s, parcels);     // every class, each quarter: the brokers' indications
   tickLandSurvey(s, parcels);       // ...and so does dirt
@@ -1298,10 +1311,18 @@ function* tickMonthSteps(
       // The lifted spec is saved state (s.specOf, read by resolveRec), not a
       // write to the static parcel table, which a reload rebuilds without it.
       const spec0 = rec.buildSpec ?? 0.5;
-      const spec = spec0 < 0.75 ? spec0 + 0.4 * (0.75 - spec0) : spec0;
-      if (spec !== spec0) (s.specOf ??= {})[h.bbl] = +spec.toFixed(4);
-      const ceilingRec = { yearBuilt: rec.yearBuilt, buildSpec: spec };
+      const lift = (x: number) => x < 0.75 ? x + 0.4 * (0.75 - x) : x;
+      const spec = lift(spec0);
+      // built part by part (phase 5): every grade takes the same step
+      const g0 = s.gradesOf?.[h.bbl];
+      const grades = g0 ? { bones: lift(g0.bones), roof: lift(g0.roof), facade: lift(g0.facade), mech: lift(g0.mech), lobby: lift(g0.lobby) } : undefined;
+      if (grades) for (const k of GRADE_KEYS) grades[k] = +grades[k].toFixed(4);
+      if (grades) s.gradesOf![h.bbl] = grades;
+      else if (spec !== spec0) (s.specOf ??= {})[h.bbl] = +spec.toFixed(4);
+      const ceilingRec = { yearBuilt: rec.yearBuilt, buildSpec: grades ? specOfGrades(grades) : spec, ...(grades ? { grades } : {}) };
       h.condIdx = condCeiling(ceilingRec, s.month);
+      // a gut replaces all four parts (Holding.parts)
+      h.parts = { roof: h.condIdx, facade: h.condIdx, mech: h.condIdx, lobby: h.condIdx };
       h.condition = condGrade(h.condIdx);
       h.lastCapM = s.month;
       delete h.renovatingUntilM;
@@ -1696,7 +1717,7 @@ function* tickMonthSteps(
   }
   // Appeal decisions follow the annual roll so a successful challenge is not
   // immediately partly undone by the same January reassessment.
-  tickTaxAppeals(s, parcels);
+  viaRs("tickTaxAppeals", s, () => tickTaxAppeals(s, parcels));
 
   // THE LINE BEFORE THE BAILIFF.
   //
@@ -1709,7 +1730,7 @@ function* tickMonthSteps(
   tickLoc(s, parcels);   // interest, sweeps, over-advance call, and the safety draw
   // Brokers owed a commission from a lease signed short are paid the first
   // month the account or the line can cover it.
-  settleLeasingPayables(s, parcels);
+  viaRs("settleLeasingPayables", s, () => settleLeasingPayables(s, parcels));
 
   // insolvency: after six months underwater the creditors don't end you — they
   // start taking things. One asset a month, sold at a distressed bid, until the
@@ -2129,7 +2150,7 @@ function* tickMonthSteps(
   // month's opening reconcile would have cleared. Mid-month rival exits made
   // that race load-bearing. Close it here so the month that ends is the
   // month the gate reads.
-  reconcileSupplyQueue(s, parcels);
+  viaRs("reconcileSupplyQueue", s, () => reconcileSupplyQueue(s, parcels));
   // a lot folded into a site after the loan desks' tick: its owner's note was paid at that sale
   retireFoldedLoans(s, parcels);
   // the tender a typical builder expects by the job's size, on the books as the month closes (the land residual's hard cost)

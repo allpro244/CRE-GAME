@@ -26,12 +26,14 @@ export const MODULES = [
   "tenantMarket",
   // subjectRent: each building's own rent, read from its new leases (2026-12-12)
   "subjectRent",
-  "sim", "leasing", "actions", "credit", "value", "dev", "debt", "demand",
+  "sim", "leasing", "actions", "credit", "value", "dev", "capplan", "debt", "demand",
   "invariants", "rivals", "sponsor", "mix", "acquire", "comps", "propmarket", "market",
   "zoning", "lotcode", "lotsplit", "lotsplitGeom", "products", "homeprice", "lenders", "proforma", "yourStudy", "workout", "portfolio", "portfoliosale", "auction", "notes",
   "privateCredit", "broker", "loanbook", "casualty", "amortize", "pricing", "ledger", "rivalDebt", "corporate", "firmLog",
   // firmMind: what each firm is (COMPETITORS_DATA_MODEL.md, the competitor rebuild).
   "firmMind", "plans",
+  // firm: the player firm's epithets (tickFirm), for the Rust port's replay.
+  "firm",
   // mindMigrate: old minds re-papered against their record on load (step 10.03).
   "mindMigrate",
   // firmRecord: each firm's partners' flows and its flow-adjusted return (step 9); fundSize: the next fund's size from it (9.02).

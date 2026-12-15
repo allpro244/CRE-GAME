@@ -66,6 +66,8 @@ pub struct Ext<'a> {
     /// the construction desk's quote on the programme and its pre-reserve cost (the market's when absent)
     pub quote: Option<&'a dyn Fn(&Mix, f64) -> Quote>,
     pub bts: Option<Bts>,
+    /// the building's spec (proforma.ts `o.spec`; the market's 0.5 when absent)
+    pub spec: Option<f64>,
     pub ltc_wanted: Option<f64>,
 }
 
@@ -166,7 +168,7 @@ fn cap_retail(mix: Mix, floors: f64) -> Mix {
 }
 
 /// maxFloorsFor (proforma.ts)
-fn max_floors_for(r: &Rec, coverage: f64, u: usize) -> f64 {
+pub fn max_floors_for(r: &Rec, coverage: f64, u: usize) -> f64 {
     let far = max(max(r.far_comm, r.far_res), 2.0);
     let zoning = max(1.0, (far / max(0.08, coverage)).ceil());
     let plate = r.lot_area * max(0.08, coverage);
@@ -186,8 +188,8 @@ pub fn pro_forma_desk(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk) -> Option<ProForm
 pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option<ProForma> {
     let m = cx.m;
     if r.lot_area == 0.0 || r.lot_area.is_nan() { return None; }
-    let spec = 0.5;
-    if !o.floors.is_finite() || !o.coverage.is_finite() { return None; }
+    let spec = x.spec.unwrap_or(0.5);
+    if !o.floors.is_finite() || !o.coverage.is_finite() || !spec.is_finite() { return None; }
     let prod: Option<&Product> = o.product.map(|(i, _)| &PRODUCTS[i]);
     if let Some(p) = prod { if p.key == "grocery" || p.use_ != o.use_ { return None; } }
     let site = match prod { Some(p) => Some(products::layout(p, r.lot_area, Some(o.coverage))?), None => None };
@@ -509,7 +511,11 @@ pub fn residual_core_with(r: &Rec, cx: &Ctx, seen: &mut dyn FnMut(&Scheme, Optio
 
 /// readLand (value.ts): the price, a credibility-weighted blend of the
 /// residual, the district's sales and the town's texture.
-pub fn land_psf(r: &Rec, cx: &Ctx) -> f64 {
+pub fn land_psf(r: &Rec, cx: &Ctx) -> f64 { land_read(r, cx).0 }
+
+/// readLand's price and which piece of evidence carried the most of it (LandRead.winner: 0 builder,
+/// 1 holder, 2 sales, 3 texture).
+pub fn land_read(r: &Rec, cx: &Ctx) -> (f64, u8) {
     let m = cx.m;
     let mean = m.locIdxMean.unwrap_or(0.62);
     let level = max(0.35, 1.0 + 0.85 * (demand_idx(r.demand) - mean));
@@ -528,7 +534,11 @@ pub fn land_psf(r: &Rec, cx: &Ctx) -> f64 {
     let w_sales = if sales > 0.0 { r.comps.unwrap().1 } else { 0.0 };
     let w_s = if seed > 0.0 { w_seed } else { 0.0 };
     let w_tot = w_sales + w_s + LAND_CREDIBILITY;
-    (w_sales * sales + w_s * seed + LAND_CREDIBILITY * income) / w_tot
+    let psf = (w_sales * sales + w_s * seed + LAND_CREDIBILITY * income) / w_tot;
+    let mut winner = if ripe { 0u8 } else { 1u8 };
+    let mut top = f64::NEG_INFINITY;
+    for (k, v) in [(winner, LAND_CREDIBILITY * income), (2u8, w_sales * sales), (3u8, w_s * seed)] { if v > top { top = v; winner = k; } }
+    (psf, winner)
 }
 
 /// Checks the market's arrays are as long as the land path indexes them.
@@ -628,9 +638,9 @@ pub fn land_explain(market_json: &str, rec: &[f64]) -> String {
 /// A scheme's working (value.ts ResidualScheme.work), less its upkeep.
 #[derive(Clone, Debug)]
 pub struct Work { pub stab_noi: f64, pub exit_yield_pct: f64, pub tax_pct: f64, pub forgone: f64, pub carry: f64, pub queue: f64, pub months: f64 }
-/// value.ts UseScheme, less its building.
+/// value.ts UseScheme (its building as the kernel built it; the as-built record is the caller's, land.rs as_built).
 #[derive(Clone, Debug)]
-pub struct UseScheme { pub cost_psf: f64, pub usable: f64, pub floors: f64, pub coverage: f64, pub work: Work, pub product: Option<usize> }
+pub struct UseScheme { pub cost_psf: f64, pub usable: f64, pub floors: f64, pub coverage: f64, pub work: Work, pub product: Option<usize>, pub built: Built }
 /// value.ts ResidualScheme (its upkeep is the caller's: it reads the building, `built`).
 #[derive(Clone, Debug)]
 pub struct ResidualScheme {
@@ -645,7 +655,7 @@ fn work_of(pf: &ProForma, queue: f64) -> Work {
         forgone: pf.lease_up_forgone, carry: pf.land_carry_rate, queue, months: pf.months }
 }
 fn use_scheme_of(pf: &ProForma, lot_area: f64, queue: f64, product: Option<usize>) -> UseScheme {
-    UseScheme { cost_psf: pf.non_land_basis / pf.gsf, usable: pf.gsf / lot_area, floors: pf.floors, coverage: pf.coverage, work: work_of(pf, queue), product }
+    UseScheme { cost_psf: pf.non_land_basis / pf.gsf, usable: pf.gsf / lot_area, floors: pf.floors, coverage: pf.coverage, work: work_of(pf, queue), product, built: pf.built.clone() }
 }
 
 /// residualCoreOf's `best` with its `all` (value.ts residualScheme at today's rents): the

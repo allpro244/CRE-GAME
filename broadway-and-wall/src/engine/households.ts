@@ -69,11 +69,14 @@
 // they are a shape parameter, stated as such (CLAUDE.md).
 import type { ParcelTable } from "@/data/types";
 import type { Econ, GameState } from "./types";
+import { logBooks } from "./types";
 import { HH_RENT_SHARE0, shortIndexOf, recordDeal, OPENING_VAC, SF_PER_HOME } from "./market";
-import { resolveRecBare, useRentableSf, HARD_COST_PSF, constructionTypeMult, SOFT_COST, CONTINGENCY } from "./value";
+import { resolveRecBare, useRentableSf, M_PER_DEG_LAT, HARD_COST_PSF, constructionTypeMult, SOFT_COST, CONTINGENCY } from "./value";
 import { LAND_SHARE_TYPICAL } from "./tax";
-import { flatUnitSf, priceFlats, flatComps, flatWaitAt, heldFlatsDoor, type FlatRoll } from "./streetRolls";
+import { flatUnitSf, priceFlats, flatComps, flatWaitAt, clockWaitAt, heldFlatsDoor, freeWeeksFor, inPlacePsf, MF_EPS, type FlatRoll } from "./streetRolls";
 import { HH_SIZE, INCOME_SIGMA, TAX_INS, DTI, COMMUTE, REF_HOME, medianIncome, mortgageRate, fundamentalHomePsf } from "./homeprice";
+import { hash01 } from "./hash";
+import { gumbel } from "./tenantMarket";
 import { why, whyOnce, whyAt } from "./why";
 import { RE_ALLOC, SAVERS } from "./investors";
 import { whyIndustry, whyFirmLoss, firmNamesOf, whyTown, NAT_OPEN_RATE } from "./economy";
@@ -137,8 +140,15 @@ const MORTGAGED = 0.62;
  * still wants an island flat, so most of these are moves from one island flat
  * to another (turnover without a household less). Replaces leasing.ts
  * MF_TURNOVER and the street's 0.22 + out + buy + jobs (FORMULA_LEDGER #11).
+ *
+ * (2026-12-14, FLATS_SEARCH_PLAN step 4.) The housing reasons — a new or
+ * better home, a better neighbourhood, other housing reasons, 27 of the 51
+ * points — are now the household's own choice at its renewal: its flat
+ * against the street's, net of its move (`moveLogOf`). Only family and
+ * other reasons (24 points) are still drawn: nothing in the register makes
+ * them. RESID_MOVE = 0.24 x 0.45.
  */
-const RESID_MOVE = 0.51 * 0.45;
+const RESID_MOVE = 0.24 * 0.45;
 /**
  * OWNERS WHO MOVE: about 5% of owner households a year (CPS ASEC geographic
  * mobility 2015-19), and about a third of those movers rent where they land:
@@ -895,11 +905,18 @@ const FIELDS = {
   disp: Uint8Array,
   // its taste for owning, in OWN_SIGMA units about `ownMu` (NaN until drawn): persistent, drifting a little each decision (`ownTaste`)
   own: Float32Array,
+  // FLATS_SEARCH_PLAN step 3: what a sitting island renter answered NOTICE_M before its lease ends — the renewal rent it
+  // accepted (> 0), or −1: it gave notice and goes at the lease's end; 0 until it answers (a new lease, a save from before)
+  renew: Float32Array,
+  // its taste for the block it lives in (a standard Gumbel, `tasteOf`), kept from the look it signed on: what staying is worth to it at a renewal (step 4); NaN until known (`keptTaste`)
+  tasteB: Float32Array,
+  // FLATS_SEARCH_PLAN step 6: the months of its lease's rent still free (the landlord's posted free weeks, from the first month billed)
+  free: Float32Array,
 } as const;
 /** A child's age the register has not drawn yet (a save from before stage 4). [M: a sentinel code — the largest Uint8.] */
 const KID_UNKNOWN = 255;
 /** Columns a save from before them does not carry, and what they hold then. [M: the sentinel codes above, not quantities.] */
-const FIELD_DEFAULT: Partial<Record<keyof typeof FIELDS, number>> = { ind1: IND_NONE, ind2: IND_NONE, emp3: EMP_NONE, ind3: IND_NONE, taste: NaN, kOld: 255, kYoung: 255, partner: 255, oAge: 255, bufM: NaN, disp: 0, own: NaN };
+const FIELD_DEFAULT: Partial<Record<keyof typeof FIELDS, number>> = { ind1: IND_NONE, ind2: IND_NONE, emp3: EMP_NONE, ind3: IND_NONE, taste: NaN, kOld: 255, kYoung: 255, partner: 255, oAge: 255, bufM: NaN, disp: 0, own: NaN, renew: 0, tasteB: NaN };
 type FieldName = keyof typeof FIELDS;
 export type HouseholdArrays = { [K in FieldName]: InstanceType<(typeof FIELDS)[K]> };
 const FIELD_NAMES = Object.keys(FIELDS) as FieldName[];
@@ -956,6 +973,8 @@ export interface HouseholdRegister {
   payRef?: number[];
   /** households a town that pays more than its prices has drawn, short of a whole one of the region's weight (MOVE_ELAST) */
   drawAcc?: number;
+  /** ids of the households that came to the region last month: each looks at the island's flats in its first month, not on a lease's anniversary (FLATS_SEARCH_PLAN step 3) */
+  fresh?: number[];
   /** The island renters' median income over the town's median, fixed at the opening. */
   renterInc: number;
   /** The flats' effective rent index and the wage index at the opening: the engine's own burden is 30% moved by their ratio. */
@@ -1175,7 +1194,13 @@ type Block = { idx: number; target: number; let: number; unitSf: number;
   q?: number;
   /** a block of the player's, let by its households as a street block is (2026-12-11); `cut`: the households it may still hold
    *  when its owner emptied flats elsewhere (a buyout) or it holds more than its flats; `ins`: the flats it let this month */
-  mine?: boolean; cut?: number; ins?: number };
+  mine?: boolean; cut?: number; ins?: number;
+  /** its posted terms beyond the ask (step 6): weeks free on a new lease (`let` is then the face less them), and a renewal at the face (`ra`) rather than less a turn */
+  fw?: number; ra?: boolean };
+/** The face a block posts: what a new lease is written at, its weeks free on top (`let` is what the first year pays). */
+const faceOf = (b: Block) => b.let / (1 - (b.fw ?? 0) / 52);
+/** The months of a new lease's rent its free weeks forgive. */
+const freeMonthsOf = (b: Block) => ((b.fw ?? 0) * 12) / 52;
 
 /**
  * THE ISLAND'S FLATS, AS HOUSEHOLDS: every street block's let flats (its roll,
@@ -1186,7 +1211,7 @@ type Block = { idx: number; target: number; let: number; unitSf: number;
  */
 type RawBlock = { bbl: string; units: number; unitSf: number; psf: number | null; street?: boolean; capU?: number; w?: number; limU?: number; rel?: number;
   /** its landlord's own estimate of the months a flat it lets out would stand empty at its ask (streetRolls.ts `priceFlats`) */
-  fm?: number; mine?: boolean; cut?: number };
+  fm?: number; mine?: boolean; cut?: number; fw?: number; ra?: boolean };
 /**
  * A street block's flat size, through the register's memo when it has one.
  * Resolving 2,000 records a month was most of a region month's cost, and a
@@ -1222,11 +1247,13 @@ function rawBlocks(s: GameState, parcels: ParcelTable, memo?: UnitMemo, all = fa
     let newest: { rent: number; endM: number } | null = null;
     for (const x of roll.l ?? []) if (!newest || x.endM > newest.endM) newest = x;
     const psf = roll.ask ?? roll.mkt ?? (newest ? newest.rent : null);
+    // its free weeks, by the street's rule, against the face its sitting tenants pay (streetRolls.ts `freeWeeksFor`)
+    const fw = psf !== null ? freeWeeksFor(psf, inPlacePsf(roll.l)) : 0;
     if (psf !== null) { rs += psf * roll.occ; sf += roll.occ; }
     const capSf = memo?.[bbl]?.[3] ?? 0;
     if (all && psf === null) continue;   // a block not yet priced by the street: next month
     raw.push(all
-      ? { bbl, units: roll.occ / unitSf, unitSf, psf, street: true, capU: capSf / unitSf, w: roll.w ?? 1, limU: (roll.lim ?? 2 * unitSf) / unitSf, rel: roll.ask && roll.mkt ? roll.ask / roll.mkt : 1, fm: roll.fm }
+      ? { bbl, units: roll.occ / unitSf, unitSf, psf, street: true, capU: capSf / unitSf, w: roll.w ?? 1, limU: (roll.lim ?? 2 * unitSf) / unitSf, rel: roll.ask && roll.mkt ? roll.ask / roll.mkt : 1, fm: roll.fm, fw }
       : { bbl, units: roll.occ / unitSf, unitSf, psf });
   }
   const psfAvg = sf > 0 ? rs / sf : 0;
@@ -1258,9 +1285,14 @@ function rawBlocks(s: GameState, parcels: ParcelTable, memo?: UnitMemo, all = fa
       // foreclosure's roll), or more households than it has flats (its flats
       // were re-counted): those over it leave
       const cutByOwner = h.flats !== undefined && (h.occ ?? 0) < h.flats.at - 1e-9;
+      // its posted terms (step 6): the owner's free weeks on its ask as the
+      // face; or, on the leasing office, the street's rule on the office's ask
+      const own = h.flatsFreeW;
+      const fw = own !== undefined ? Math.max(0, Math.min(12, Math.round(own))) : h.flatsPricing === "office" ? freeWeeksFor(d.ask, inPlacePsf(h.flats?.l)) : 0;
+      const ask = own !== undefined ? d.ask * (1 - fw / 52) : d.ask;
       raw.push({
-        bbl: h.bbl, units, unitSf, psf: d.ask, mine: true, capU, w: d.w, limU: d.lim / unitSf,
-        rel: d.mkt > 0 ? d.ask / d.mkt : 1, fm: h.flats?.fm, cut: cutByOwner ? units : undefined,
+        bbl: h.bbl, units, unitSf, psf: ask, mine: true, capU, w: d.w, limU: d.lim / unitSf,
+        rel: d.mkt > 0 ? ask / d.mkt : 1, fm: h.flats?.fm, cut: cutByOwner ? units : undefined, fw, ra: h.flatsRenew === "ask",
       });
       continue;
     }
@@ -1297,7 +1329,7 @@ function readBlocks(s: GameState, parcels: ParcelTable, r: HouseholdRegister, by
     const psf = x.psf ?? psfAvg;
     if (x.mine) {
       // its households are counted, not rounded into the town's running total
-      const b: Block = { idx: idxOf(x.bbl), target: Math.round(x.units / r.wIsland), let: (psf * x.unitSf) / 12, unitSf: x.unitSf, mine: true, capU: x.capU, w: x.w, limU: x.limU, rel: x.rel, fm: x.fm, ins: 0,
+      const b: Block = { idx: idxOf(x.bbl), target: Math.round(x.units / r.wIsland), let: (psf * x.unitSf) / 12, unitSf: x.unitSf, mine: true, capU: x.capU, w: x.w, limU: x.limU, rel: x.rel, fm: x.fm, ins: 0, fw: x.fw, ra: x.ra,
         cut: x.cut !== undefined ? x.cut : (x.capU !== undefined ? Math.floor(x.capU + 1e-6) : undefined) };
       list.push(b); byIdx.set(b.idx, b);
       continue;
@@ -1305,7 +1337,7 @@ function readBlocks(s: GameState, parcels: ParcelTable, r: HouseholdRegister, by
     cum += x.units / r.wIsland;
     const target = Math.round(cum) - done;
     done += target;
-    const b: Block = { idx: idxOf(x.bbl), target, let: (psf * x.unitSf) / 12, unitSf: x.unitSf, street: x.street, capU: x.capU, w: x.w, limU: x.limU, rel: x.rel, fm: x.fm };
+    const b: Block = { idx: idxOf(x.bbl), target, let: (psf * x.unitSf) / 12, unitSf: x.unitSf, street: x.street, capU: x.capU, w: x.w, limU: x.limU, rel: x.rel, fm: x.fm, fw: x.fw };
     list.push(b); byIdx.set(b.idx, b);
   }
   // EACH FLAT AGAINST THE ISLAND'S TYPICAL FLAT (2026-12-14): its market rent
@@ -1375,7 +1407,7 @@ function addAgent(r: HouseholdRegister): number {
   for (const k of FIELD_NAMES) (a[k] as Uint8Array)[i] = 0;
   a.id[i] = r.nextId++;
   a.blk[i] = -1; a.emp1[i] = EMP_NONE; a.emp2[i] = EMP_NONE; a.emp3[i] = EMP_NONE;
-  a.ind1[i] = IND_NONE; a.ind2[i] = IND_NONE; a.ind3[i] = IND_NONE; a.taste[i] = NaN; a.bufM[i] = NaN; a.own[i] = NaN;
+  a.ind1[i] = IND_NONE; a.ind2[i] = IND_NONE; a.ind3[i] = IND_NONE; a.taste[i] = NaN; a.bufM[i] = NaN; a.own[i] = NaN; a.tasteB[i] = NaN;
   return i;
 }
 
@@ -1725,6 +1757,316 @@ function budgetOf(r: HouseholdRegister, a: HouseholdArrays, i: number, e: Econ, 
   if (!(inc > 0)) return 0;
   return Math.min(Math.max(1, r.mainRent) * q * Math.exp(islandPull(r, a, i, e) - move), (SCREEN * inc) / 12);
 }
+// ---------------------------------------------------------------- what a flat is worth to a household (FLATS_SEARCH_PLAN.md step 2)
+/**
+ * HOW MUCH MORE A RICHER HOUSEHOLD SPENDS ON ITS HOME: the income elasticity
+ * of renters' housing demand, about 0.4-0.7 in the US (Mayo 1981, a survey of
+ * the estimates; Albouy, Ehrlich & Liu 2016, ~0.6 within metros) [S~]. Two
+ * things scale with it here: what a household will pay for a block's place
+ * and finish over the typical flat's (a richer one values a dear address or a
+ * fine building more), and how much a dollar of rent matters to it against
+ * its taste for a place (Bayer, Ferreira & McMillan 2007: the price
+ * coefficient falls with income) — each measured against the town's average
+ * renter, who values every block at its market rent.
+ */
+const HOUSING_INC_ELAST = 0.5;
+/**
+ * A HOUSEHOLD'S TASTE FOR A PLACE, as a share of its rent (the scale of a
+ * Gumbel; the logit of discrete-choice housing models). Derived as office's
+ * TASTE is (tenantMarket.ts): a flat on the market about a month means a
+ * block's lettings answer its ask with eps = 1 + 12/1 = 13 (streetRolls.ts
+ * MF_EPS), and the scale is (S/(S+1)) / eps with a shortlist of S. At that, a block 10% over
+ * its market gets about a quarter of the households it would at the market,
+ * not none. [D: from the months on market and the shortlist; no constant.]
+ */
+const MF_TASTE = (SHORTLIST / (SHORTLIST + 1)) / MF_EPS;
+/** The mean of a standard Gumbel (Euler-Mascheroni), for the expected best of a shortlist [D]. */
+const EULER = 0.5772156649015329;
+
+/**
+ * WHERE ITS PEOPLE WORK (FLATS_SEARCH_PLAN.md step 2b). An earner placed with
+ * one of the island's named firms (employer code = the firm's id, Tenant.fid)
+ * works in that firm's building: the street's roll or a holding that houses
+ * it (the largest floor it holds, when it has more than one). Its commute
+ * from a block is the crow-flies distance to that building, on the road and
+ * back each working day (homeprice.ts COMMUTE: 1.3 on the road per crow km,
+ * 250 days), at the running cost of a car and half its wage for the time —
+ * the same facts as the crossing (`crossCostMo`). Each household weighs the
+ * blocks by its own trips over the average renter household's: a block's
+ * market rent already prices what the typical household's trips cost from
+ * there (P1), so only the difference is this household's own. An earner
+ * across the water or not yet placed has no island workplace here (the
+ * crossing is in `islandPull`). [D: no constant.]
+ */
+type JobGeo = {
+  /** each firm's building (km east and north of the town's first block) and its trips' mean distance from the town's flats */
+  fx: Map<number, number>; fy: Map<number, number>; dbar: Map<number, number>;
+  /** each block's position (km), by block index (NaN: no record) */
+  bx: Float64Array; by: Float64Array;
+  /** at each block, the average renter household's trips over their own mean ($ a month) */
+  rel: Float64Array };
+/** An earner's commute, $ a month for each crow-flies km between its flat and its work (homeprice.ts COMMUTE, as `crossCostMo`). */
+function commuteRate(e: Econ, wage: number): number {
+  return (2 * 1.3 * 250 * (COMMUTE.perKm * (e.wageIdx ?? 1) + (COMMUTE.vot * (wage / 2080)) / COMMUTE.kmh)) / 12;
+}
+const kmApart = (x0: number, y0: number, x1: number, y1: number) => Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+function jobGeo(s: GameState, parcels: ParcelTable, r: HouseholdRegister, a: HouseholdArrays, e: Econ, list: Block[], byHH: boolean): JobGeo | undefined {
+  if (!byHH || !r.blocks.length) return undefined;
+  const c0 = parcels[r.blocks[0]]?.centroid;
+  if (!c0) return undefined;
+  const kmLat = M_PER_DEG_LAT / 1000, kmLon = kmLat * Math.cos((c0[1] * Math.PI) / 180);
+  const at = (bbl: string): [number, number] | undefined => {
+    const c = parcels[bbl]?.centroid;
+    return c ? [(c[0] - c0[0]) * kmLon, (c[1] - c0[1]) * kmLat] : undefined;
+  };
+  // each firm's building: the largest floor it holds (ties: the lower lot code)
+  const best = new Map<number, { sf: number; bbl: string }>();
+  const see = (bbl: string, ts: { fid?: number; sf: number }[] | undefined) => {
+    for (const t of ts ?? []) {
+      if (t.fid === undefined || !(t.sf > 0)) continue;
+      const o = best.get(t.fid);
+      if (!o || t.sf > o.sf || (t.sf === o.sf && bbl < o.bbl)) best.set(t.fid, { sf: t.sf, bbl });
+    }
+  };
+  for (const [bbl, roll] of Object.entries(s.econ.streetRolls ?? {})) see(bbl, roll.t);
+  for (const [bbl, h] of Object.entries(s.holdings)) see(bbl, h.tenants);
+  const fx = new Map<number, number>(), fy = new Map<number, number>();
+  for (const [fid, o] of best) { const p = at(o.bbl); if (p) { fx.set(fid, p[0]); fy.set(fid, p[1]); } }
+  const nB = r.blocks.length, bx = new Float64Array(nB).fill(NaN), by = new Float64Array(nB).fill(NaN);
+  for (let k = 0; k < nB; k++) { const p = at(r.blocks[k]); if (p) { bx[k] = p[0]; by[k] = p[1]; } }
+  // the town's flats, by the households they hold
+  const flats: { k: number; w: number }[] = [];
+  let wF = 0;
+  for (const b of list) if ((b.street || b.mine) && (b.capU ?? 0) > 0 && Number.isFinite(bx[b.idx])) { flats.push({ k: b.idx, w: b.capU! }); wF += b.capU!; }
+  if (!(wF > 0)) return undefined;
+  // the renters' trips, by firm ($ a month a km, by weight), in the order the register first names each firm
+  const trips = new Map<number, number>();
+  let hh = 0;
+  for (let i = 0; i < r.n; i++) {
+    if (a.ten[i] !== TEN_RENT) continue;
+    hh += a.wt[i];
+    for (const [f, w] of [[a.emp1[i], a.wage1[i]], [a.emp2[i], a.wage2[i]], [a.emp3[i], a.wage3[i]]]) {
+      if (f >= 0 && fx.has(f)) trips.set(f, (trips.get(f) ?? 0) + a.wt[i] * commuteRate(e, w));
+    }
+  }
+  const dbar = new Map<number, number>();
+  for (const [f, x] of fx) {
+    const y = fy.get(f)!;
+    let d = 0;
+    for (const q of flats) d += q.w * kmApart(bx[q.k], by[q.k], x, y);
+    dbar.set(f, d / wF);
+  }
+  const rel = new Float64Array(nB);
+  if (hh > 0) for (const q of flats) {
+    let c = 0;
+    for (const [f, t] of trips) c += t * (kmApart(bx[q.k], by[q.k], fx.get(f)!, fy.get(f)!) - dbar.get(f)!);
+    rel[q.k] = c / hh;
+  }
+  return { fx, fy, dbar, bx, by, rel };
+}
+/**
+ * WHAT A HOUSEHOLD NEEDS IN SPACE, against the average renter's: its persons
+ * on the scale of the HHS poverty guideline (POVERTY_1 and POVERTY_ADD a
+ * person after the first), the government's own measure of how a household's
+ * needs grow with its size. A flat bigger than the typical one is worth that
+ * much more to a household that needs more room, and less to one alone. [D]
+ */
+const needOf = (a: HouseholdArrays, i: number) => POVERTY_1 + POVERTY_ADD * Math.max(0, a.adults[i] + a.kids[i] - 1);
+/** The month's references for valuing flats: the median pay, the average renter's pay term and needs, the typical flat's market rent, $/sf and size (log), and where the town works. */
+type FlatValueCtx = { yRef: number; yBar: number; nBar: number; lnM: number; lnP: number; lnS: number; geo?: JobGeo };
+function flatValueCtx(r: HouseholdRegister, a: HouseholdArrays, e: Econ, list: Block[], byHH: boolean, geo?: JobGeo): FlatValueCtx {
+  const yRef = Math.max(1, medianIncome(e));
+  let ys = 0, yw = 0, ns = 0;
+  for (let i = 0; i < r.n; i++) if (a.ten[i] === TEN_RENT) { ys += a.wt[i] * Math.pow(Math.max(0, verifiedPay(a, i)) / yRef, HOUSING_INC_ELAST); ns += a.wt[i] * needOf(a, i); yw += a.wt[i]; }
+  let w = 0, mu = 0, ps = 0, ss = 0;
+  for (const b of list) {
+    if (!(byHH && (b.street || b.mine))) continue;
+    const cap = b.capU ?? 0, mkt = b.let / (b.rel ?? 1);
+    if (!(cap > 0) || !(mkt > 0) || !(b.unitSf > 0)) continue;
+    w += cap; mu += cap * Math.log(mkt); ps += cap * Math.log(mkt / b.unitSf); ss += cap * Math.log(b.unitSf);
+  }
+  return { yRef, yBar: yw > 0 && ys > 0 ? ys / yw : 1, nBar: yw > 0 ? ns / yw : POVERTY_1, lnM: w > 0 ? mu / w : 0, lnP: w > 0 ? ps / w : 0, lnS: w > 0 ? ss / w : 0, geo };
+}
+/** A household as it values flats this month (`flatValue`); built only for one with pay (a budget over zero). */
+type HouseholdView = { lnPull: number; kq: number; kn: number; sig: number; screen: number;
+  /** its earners at the island's firms: firm id and $ a month a km, in pairs */
+  jobs: number[] };
+function householdView(r: HouseholdRegister, a: HouseholdArrays, i: number, e: Econ, V: FlatValueCtx, move: number): HouseholdView {
+  const pay = verifiedPay(a, i);
+  // its pay against the town's average renter's, in the housing-demand term (1 for the average renter)
+  const y = Math.pow(Math.max(0, pay) / V.yRef, HOUSING_INC_ELAST) / V.yBar;
+  const jobs: number[] = [];
+  if (V.geo) for (const [f, w] of [[a.emp1[i], a.wage1[i]], [a.emp2[i], a.wage2[i]], [a.emp3[i], a.wage3[i]]]) {
+    if (f >= 0 && V.geo.fx.has(f)) jobs.push(f, commuteRate(e, w));
+  }
+  return {
+    // the most it would pay for the typical island flat over staying across the water (`wantsIsland` solved for the rent), log
+    lnPull: Math.log(Math.max(1, r.mainRent)) + islandPull(r, a, i, e) - move,
+    kq: y - 1,
+    // its needs in space against the average renter's (`needOf`)
+    kn: needOf(a, i) / V.nBar - 1,
+    sig: MF_TASTE * y,
+    // the landlord's income screen: the most it may sign for (a fact about the trade, SCREEN)
+    screen: (SCREEN * pay) / 12,
+    jobs,
+  };
+}
+/**
+ * WHAT A FLAT IS WORTH TO THIS HOUSEHOLD OVER WHAT IS ASKED, log of the
+ * rent: the most it would pay for the typical flat (its pull to the island),
+ * scaled by this flat's market rent over the typical flat's (its size, its
+ * block, its street, as the market prices them), with this block's $/sf over
+ * the typical worth more to a household that spends more on its home than
+ * the average renter and less to one that spends less — over the block's
+ * ask. Zero: it would just as soon stay where it is.
+ */
+function flatValue(hv: HouseholdView, b: Block, V: FlatValueCtx): number {
+  const mkt = b.let / (b.rel ?? 1);
+  let v = hv.lnPull - V.lnM + hv.kq * (Math.log(mkt / b.unitSf) - V.lnP) + hv.kn * (Math.log(b.unitSf) - V.lnS) - Math.log(b.rel ?? 1);
+  // its own trips from here, over the average renter's (`jobGeo`), as a share of the flat's market rent
+  const g = V.geo;
+  if (g && Number.isFinite(g.bx[b.idx]) && mkt > 0) {
+    let c = 0;
+    for (let k = 0; k < hv.jobs.length; k += 2) {
+      const f = hv.jobs[k];
+      c += hv.jobs[k + 1] * (kmApart(g.bx[b.idx], g.by[b.idx], g.fx.get(f)!, g.fy.get(f)!) - g.dbar.get(f)!);
+    }
+    v -= (c - g.rel[b.idx]) / mkt;
+  }
+  return v;
+}
+/**
+ * ITS TASTE FOR ONE BLOCK: a standard Gumbel from a hash of who it is (the
+ * record's id, which of its households) and which block — the same every time
+ * that household looks at that block, and no random stream advanced. Random
+ * utility: who this household is, not a roll of whether it signs. [D]
+ */
+function tasteOf(id: number, h: number, blockIdx: number): number {
+  return gumbel(hash01(`fl:${id}:${h}:${blockIdx}`));
+}
+/**
+ * AN ISLAND RENTER'S TASTE FOR ITS OWN BLOCK (step 4): the one it signed on,
+ * kept. A household found in its flat with none kept (the opening's renters,
+ * a save from before) chose that block as the best of a shortlist, so its
+ * taste is the best of SHORTLIST of its tastes for the block. Read as an
+ * average taste, the opening's renters valued their own flats below any the
+ * street showed, and four in five moved in the first year (seeds 0-1).
+ * [D: the shortlist's best; no constant.]
+ */
+function keptTaste(a: HouseholdArrays, i: number): number {
+  if (Number.isNaN(a.tasteB[i])) {
+    let t = -Infinity;
+    for (let k = 1; k <= SHORTLIST; k++) t = Math.max(t, tasteOf(a.id[i], k, a.blk[i]));
+    a.tasteB[i] = t;
+  }
+  return a.tasteB[i];
+}
+/**
+ * WHAT LOOKING ON IS WORTH, by the looks left before its deadline (index 0:
+ * none left — staying where it is, worth 0). With a Gumbel taste for each
+ * place the expected best of a shortlist of S is the logsum of the flats it
+ * could take, sig·(γ + ln(S · mean exp(v/sig))) over this month's listings as
+ * a shortlist draws them; one more look is worth the better of that and the
+ * looks after it (McCall 1970's reservation, with a deadline). It signs a
+ * flat that beats the value of looking on, so it is choosy with weeks in hand
+ * and takes what it can at the end — and no rent over any line is "never".
+ * (The hours a look takes — half a dozen tours at half the wage, USDOT — come
+ * to about 1% of a year's rent, and are left out.) [D: no constant.]
+ */
+function reserveOf(hv: HouseholdView, rooms: { b: Block; room: number }[], listW: (x: any) => number, need: number, V: FlatValueCtx, looks = NOTICE_M): number[] {
+  const vs = rooms.map((x) => (x.room >= need && faceOf(x.b) <= hv.screen && listW(x) > 0 ? flatValue(hv, x.b, V) : -Infinity));
+  // its shortlists are drawn from the listings it can carry (the seekers' loop), so the mean is over those
+  let wTot = 0;
+  for (const x of rooms) if (faceOf(x.b) <= hv.screen) wTot += listW(x);
+  let mx = -Infinity;
+  for (const v of vs) if (v > mx) mx = v;
+  let sum = 0;
+  if (mx > -Infinity) for (let k = 0; k < rooms.length; k++) if (vs[k] > -Infinity) sum += listW(rooms[k]) * Math.exp((vs[k] - mx) / hv.sig);
+  // ln of S times the mean of exp(v/sig) over the listings (a full block or one it cannot pay for adds nothing)
+  const lnS = sum > 0 && wTot > 0 ? Math.log(SHORTLIST) + mx / hv.sig + Math.log(sum / wTot) : -Infinity;
+  const res = [0];
+  for (let j = 1; j < looks; j++) {
+    // (with nothing on the market it could take, a look is worth no more than the looks after it)
+    if (lnS === -Infinity) { res.push(res[j - 1]); continue; }
+    const z = res[j - 1] / hv.sig;
+    const lse = Math.max(z, lnS) + Math.log(1 + Math.exp(-Math.abs(z - lnS)));
+    res.push(hv.sig * (EULER + lse));
+  }
+  return res;
+}
+
+/**
+ * WHAT BREAKING A FLAT'S LEASE COSTS: the rent to the lease's end, at most
+ * BREAK_FEE_M months of it. A residential lease's early-termination fee is
+ * commonly one to two months' rent, and where none is written the tenant owes
+ * the rent until the flat is re-let, which the landlord must try to do
+ * (the duty to mitigate, in most states). [S~: lease-break fees in standard
+ * US apartment leases; NOTICE_M's sources.]
+ */
+const BREAK_FEE_M = 2;
+/**
+ * AN ISLAND RENTER THAT LEAVES ITS FLAT BEFORE ITS LEASE ENDS PAYS TO BREAK
+ * IT (2026-12-14, FLATS_SEARCH_PLAN step 3). It walked away owing nothing,
+ * and the landlord lost the rest of the lease. It pays from its savings what
+ * it has, up to the fee (the rest goes unpaid). A block of the player's takes
+ * it as rent, through the books.
+ */
+function breakLease(s: GameState, r: HouseholdRegister, a: HouseholdArrays, i: number): void {
+  const left = a.leaseEnd[i] - s.month;
+  if (!(left > 0)) return;
+  const paid = Math.max(0, Math.min(a.rent[i] * Math.min(left, BREAK_FEE_M), a.sav[i]));
+  if (!(paid > 0)) return;
+  a.sav[i] -= paid;
+  const bbl = a.blk[i] >= 0 ? r.blocks[a.blk[i]] : undefined;
+  if (bbl !== undefined && s.holdings[bbl]) {
+    const amt = paid * a.wt[i];
+    s.cash += amt;
+    logBooks(s, "noi", amt, bbl);
+  }
+}
+/**
+ * WHAT A MOVE COSTS THIS HOUSEHOLD, in log points of a year's rent at `rent`
+ * (step 4). The movers: a local move with movers runs ~$1,250 for a single
+ * person's things to ~$2,000 for a family's (American Moving & Storage
+ * Association, as MOVE_LOG), so $250 a person past the first, to four. The
+ * days off: each earner loses MOVE_DAYS working days, at half its wage (the
+ * value of personal time, US DOT, as the commute: homeprice.ts COMMUTE). Over
+ * the twelve months of a lease. A family moves less readily than a single
+ * renter, and a well-paid one less than a poor one, by the same dollars that
+ * make it so in life.
+ */
+const MOVERS_1 = 1250, MOVERS_ADD = 250;
+/** Working days a local move takes, packing and moving [S~: the common guidance, a day to pack and a day to move]. */
+const MOVE_DAYS = 2;
+function moveLogOf(a: HouseholdArrays, i: number, rent: number, e: Econ): number {
+  const persons = a.adults[i] + a.kids[i];
+  const movers = (MOVERS_1 + MOVERS_ADD * Math.min(3, Math.max(0, persons - 1))) * (e.priceLevel ?? 1) * (e.cpi ?? 1);
+  const days = MOVE_DAYS * 8 * COMMUTE.vot * (slotEarn(a.emp1[i], a.wage1[i]) + slotEarn(a.emp2[i], a.wage2[i]) + slotEarn(a.emp3[i], a.wage3[i])) * 12 / 2080;
+  return (movers + days) / Math.max(1, 12 * rent);
+}
+/**
+ * THE RENEWAL A SITTING TENANT IS OFFERED: the new-lease ask less what a turn
+ * would cost the landlord spread over the lease (a month made ready and the
+ * months the town's clock says a flat waits for a signer at its ask, `fm`):
+ * the rent a month that keeping the flat let pays as much as a turn does —
+ * a turn's months dark, then a lease at the ask — so
+ * face x LEASE_M / (LEASE_M + turnM). (It was face x (1 - turnM/LEASE_M),
+ * a year's rent against a year's: that counts the turn's dark months but
+ * not the lease the turn buys, and came to nothing at a twelve-month wait.)
+ * It follows the
+ * street down as well as up: renewal rents fell with new-lease rents in the
+ * soft markets of 2009-10 and 2020 (RealPage and Yardi trade-outs) [S~]. It
+ * was held at 97% of the rent paid; once households weighed a renewal
+ * against the street (step 4), that floor kept sitting tenants a fifth over
+ * the asks after a fall, and three in four of the opening's renters left in
+ * the first year (seed 0: 75%; without it, 40%). (FLATS_SEARCH_PLAN.md step 4.)
+ */
+function renewalOffer(b: Block): number {
+  // (the face, not the first year's rent: free weeks are a new lease's, step 6; or the face itself where its owner offers that, `ra`)
+  if (b.ra) return faceOf(b);
+  const turnM = MAKE_READY_M + Math.max(0, b.fm ?? 0);
+  return faceOf(b) * LEASE_M / (LEASE_M + turnM);
+}
 /**
  * An island household moving for family or other reasons signs another
  * island flat (RESID_MOVE): it leaves its own (already counted out of its
@@ -1733,12 +2075,14 @@ function budgetOf(r: HouseholdRegister, a: HouseholdArrays, i: number, e: Econ, 
  */
 function moveWithin(r: HouseholdRegister, b: Block, i: number, m: number): boolean {
   const a = r.a!;
-  a.blk[i] = b.idx; a.rent[i] = b.let; a.leaseEnd[i] = m + 12;
+  a.blk[i] = b.idx; a.rent[i] = faceOf(b); a.free[i] = freeMonthsOf(b); a.leaseEnd[i] = m + 12; a.renew[i] = 0;
   r.flow.movedIn += a.wt[i];
   return true;
 }
 /** This month's guest cards, by block index: each lead's budget over the block's market rent for a flat (log), and the flats it listed (writeRolls hands them to the rolls). Not saved: it lives one month. */
 let DOORS: Map<number, { x: number[]; u: number; h: number[]; a: number }> | null = null;
+/** The rent each block's households were let off this month by their leases' free weeks, $, by block index (step 6; writeRolls files it). Not saved. */
+const FREED = new Map<number, number>();
 /**
  * WHAT A LANDLORD CAN LEARN AT ITS DOOR (2026-11-13). Every card carried the
  * most its household would pay — its true limit — so a landlord knew each
@@ -2135,7 +2479,7 @@ function moveIn(R: Rand, r: HouseholdRegister, b: Block, e: Econ, m: number, poo
     fillMoney(R, a, i, income, false, e);
   }
   a.wt[i] = w; a.ten[i] = TEN_RENT; a.blk[i] = b.idx;
-  a.rent[i] = b.let; a.leaseEnd[i] = m + 12; a.owed[i] = 0; a.arrears[i] = 0;
+  a.rent[i] = faceOf(b); a.free[i] = freeMonthsOf(b); a.leaseEnd[i] = m + 12; a.renew[i] = 0; a.owed[i] = 0; a.arrears[i] = 0;
   r.flow.movedIn += w;
 }
 
@@ -2182,7 +2526,7 @@ function letTo(R: Rand, r: HouseholdRegister, b: Block, e: Econ, m: number, want
     a.wt[c] -= w;
     if (a.wt[c] < 1e-6 && c < gone.length) gone[c] = 1;
     a.wt[i] = w; a.ten[i] = TEN_RENT; a.blk[i] = b.idx;
-    a.rent[i] = b.let; a.leaseEnd[i] = m + 12; a.owed[i] = 0; a.arrears[i] = 0;
+    a.rent[i] = faceOf(b); a.free[i] = freeMonthsOf(b); a.leaseEnd[i] = m + 12; a.renew[i] = 0; a.owed[i] = 0; a.arrears[i] = 0;
     r.flow.movedIn += w;
     return true;
   }
@@ -2466,8 +2810,12 @@ function mainRoomFor(r: HouseholdRegister, w: number): boolean {
   const a = r.a;
   let base = HELD.get(r.flow);
   if (!base) {
+    // (2026-12-14: the `else` here bound to the inner `if`, so every row that
+    // was not a renter across the water set the count back to the ladder's
+    // tally — the count was the tally plus the mainland renters after the
+    // register's last other row; found by the Rust port, RUST_PORT_PLAN.md)
     let held = 0;
-    if (a) for (let i = 0; i < r.n; i++) if (a.ten[i] === TEN_MAINLAND) held += a.wt[i];
+    if (a) { for (let i = 0; i < r.n; i++) if (a.ten[i] === TEN_MAINLAND) held += a.wt[i]; }
     else held = mk.occ;
     base = { held, signed: mk.signed };
     HELD.set(r.flow, base);
@@ -3044,7 +3392,7 @@ function unite(R: Rand, r: HouseholdRegister, i: number, list: number[], cum: Fl
     // the home
     if (a.ten[i] === TEN_OWN && a.ten[j] === TEN_OWN) a.sav[i] += 0.94 * Math.max(0, a.hval[j] - a.mort[j]);
     else if (a.ten[j] === TEN_OWN || (a.ten[i] === TEN_DOUBLED && a.ten[j] === TEN_MAINLAND)) {
-      a.ten[i] = a.ten[j]; a.rent[i] = a.rent[j]; a.blk[i] = a.blk[j]; a.leaseEnd[i] = a.leaseEnd[j];
+      a.ten[i] = a.ten[j]; a.rent[i] = a.rent[j]; a.blk[i] = a.blk[j]; a.leaseEnd[i] = a.leaseEnd[j]; a.renew[i] = a.renew[j]; a.free[i] = a.free[j];
       a.mort[i] = a.mort[j]; a.mortRate[i] = a.mortRate[j]; a.mortPmt[i] = a.mortPmt[j]; a.hval[i] = a.hval[j];
     }
     // the partner's earner
@@ -3235,6 +3583,7 @@ function matchJobs(s: GameState, R: Rand, r: HouseholdRegister, D: Demand, e: Ec
       leave.push(i); r.flow.left = (r.flow.left ?? 0) + a.wt[i];
       for (let k = 0; k < 3; k++) if (EMP()[k][i] !== EMP_NONE) { EMP()[k][i] = EMP_NONE; IND()[k][i] = IND_NONE; WAGE()[k][i] = 0; UN()[k][i] = 0; }
       if (a.ten[i] === TEN_RENT) {
+        breakLease(s, r, a, i);
         r.flow.movedOut += a.wt[i];
         noteOut(r, i, "other", () => ({
           n: { here: +pull.toFixed(3), realPay: +realPayRel(e).toFixed(3), fiscalRel: +(e.fiscalRel ?? 1).toFixed(3) },
@@ -3676,6 +4025,7 @@ function matchJobs(s: GameState, R: Rand, r: HouseholdRegister, D: Demand, e: Ec
     if (out && R.u() < LEAVE_JOBLESS_M) {
       leave.push(i); r.flow.left = (r.flow.left ?? 0) + c.wt[i];
       if (c.ten[i] === TEN_RENT) {
+        breakLease(s, r, c, i);
         r.flow.movedOut += c.wt[i];
         const ind = c.ind1[i];
         noteOut(r, i, "jobloss", () => ({
@@ -3707,6 +4057,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
   if (!s.econ) return;
   if (!s.households) { s.households = seedHouseholdRegister(s, parcels); return; }
   const r = s.households;
+  FREED.clear();
   if (!r.a) unpackHouseholds(r);
   else reviveColumns(r);
   const e = s.econ, m = s.month;
@@ -3836,6 +4187,13 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     let housing = 0;
     if (ten === TEN_RENT || ten === TEN_MAINLAND) housing = a.rent[i];
     else if (ten === TEN_OWN) housing = a.mortPmt[i] + (TAX_INS / 12) * a.hval[i];
+    // its lease's free weeks, from the first month billed (step 6): the rent it is let off goes on its landlord's books (writeRolls)
+    if (ten === TEN_RENT && a.free[i] > 0) {
+      const off = housing * Math.min(1, a.free[i]);
+      housing -= off;
+      a.free[i] = Math.max(0, a.free[i] - 1);
+      if (a.blk[i] >= 0) FREED.set(a.blk[i], (FREED.get(a.blk[i]) ?? 0) + w * off);
+    }
     // income: pay less tax, and what Washington pays a household of its means (SNAP, the EITC)
     const gross = grossOf(a, i);
     const xfer = fedTransfers(a, i, e, gross, housing);
@@ -4086,6 +4444,19 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       }
     }
   }
+  // WHAT THE STREET OFFERS A SITTING TENANT AS IT ANSWERS ITS RENEWAL (step
+  // 4): the flats empty at the month's start in the blocks letting them,
+  // each block drawing tours as the seekers' shortlists do (`listW`), valued
+  // by the household as it values any flat (`flatValue`, `reserveOf`).
+  const GEO = jobGeo(s, parcels, r, a, e, B.list, byHH);
+  const V0 = flatValueCtx(r, a, e, B.list, byHH, GEO);
+  const street0: { b: Block; room: number; free: number }[] = [];
+  if (byHH) for (const b of B.list) {
+    if (!(b.street || b.mine) || b.limU === 0) continue;
+    const room = Math.floor(b.capU ?? 0) - (atStart.get(b.idx) ?? 0);
+    if (room > 0) street0.push({ b, room, free: room / r.wIsland });
+  }
+  const listW0 = (x: { b: Block; free: number }) => (x.b.w ?? 1) * Math.max(0, x.free);
   const inBlock = new Map<number, number[]>();
   // island households moving for family or other reasons, looking for their next island flat this month
   const residMovers: number[] = [];
@@ -4095,9 +4466,60 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     const b = B.byIdx.get(a.blk[i]);
     if (!b) { noteOut(r, i, "other", () => ({ n: {}, t: "A household moved out of a block being emptied" })); toMainland(R, r, i, pool, gone); continue; }
     ensureTaste(R, a, i);
-    if (a.leaseEnd[i] <= m) {
-      // RENEW OR MOVE (stage 2): buy, choose the mainland at the renewal rent, or move for another reason
+    // ITS ANSWER, GIVEN NOTICE_M BEFORE ITS LEASE ENDS (2026-12-14,
+    // FLATS_SEARCH_PLAN.md step 3). A renter is offered its renewal and
+    // answers it — signs, or gives notice — weeks before the lease ends, and
+    // the landlord lists a flat on notice before it falls empty. The answer
+    // was taken in the month the lease ended, so a landlord's flats "coming
+    // free" were the town's average share of its lease ends (`leaseMoveRate`,
+    // a six-month mean of last year's), not the notices it had: a dear town's
+    // move-outs reached the landlords only as empty flats. The same choice
+    // (buy, the mainland at the offer, another reason to move), taken then;
+    // the renewal it signs starts when the lease ends. [D: NOTICE_M, sourced.]
+    if (a.leaseEnd[i] <= m + NOTICE_M && a.renew[i] === 0) {
+      const offer = renewalOffer(b);
+      const c = D && r.ownMu !== undefined ? buyCheck(a, i, H, buyRent(r, a, i, offer)) : null;
+      // (family and other reasons it moves for, which the register does not make: RESID_MOVE)
+      let goes = (c !== null && r.ownMu! + OWN_SIGMA * ownTaste(R, a, i) >= c) || R.u() < RESID_MOVE;
+      if (!goes) {
+        // RENEWAL AGAINST THE STREET (2026-12-14, FLATS_SEARCH_PLAN step 4).
+        // It weighed its renewal only against the mainland, and then a coin
+        // (RESID_MOVE, then 0.51 x 0.45: 85% of the island's moves) sent a
+        // share of the rest away at random, the housing reasons with the
+        // family ones. Now it
+        // weighs three things. Its own flat at the offer: what the flat is
+        // worth to it, its kept taste for the place, and the move it saves.
+        // The island's other flats: the value of its notice weeks' looks
+        // (`reserveOf`). And the mainland, which is the floor of that search,
+        // worth 0. It goes when looking is worth more than staying. Nothing
+        // is drawn; who moves is who would gain by it, net of its own
+        // move's cost (`moveLogOf`).
+        const budget = budgetOf(r, a, i, e, 0);
+        if (byHH && (b.street || b.mine) && budget !== undefined && budget > 0) {
+          const hv = householdView(r, a, i, e, V0, 0);
+          const stay = flatValue(hv, b, V0) + Math.log(Math.max(1, b.let) / Math.max(1, offer)) + hv.sig * keptTaste(a, i) + moveLogOf(a, i, offer, e);
+          const look = reserveOf(hv, street0, listW0, a.wt[i], V0, NOTICE_M + 1)[NOTICE_M];
+          goes = look > stay;
+        } else goes = !wantsIsland(r, a, i, e, offer, MOVE_LOG, b.q);
+      }
+      a.renew[i] = goes ? -1 : offer;
+    }
+    if (a.leaseEnd[i] <= m && a.renew[i] > 0) {
+      // it signed its renewal at notice: the new lease starts
       r.flow.leaseEnds! += w;
+      a.rent[i] = a.renew[i];
+      a.renew[i] = 0;
+      // the renewal runs from the day the old lease ended, not from the month
+      // its end was seen: the opening's leases that ended at month 0 (a month
+      // the register does not run) were renewed at month 1 to month 13 with
+      // that month's own, and every year after, 15% of the island's leases
+      // ended in one month and none in the month before it (seed 1)
+      a.leaseEnd[i] += LEASE_M;
+      if (byHH && (b.street || b.mine)) recordDeal(e, "multifamily", m, (b.rel ?? 1) * a.rent[i] / Math.max(1, b.let), b.unitSf * w, true);
+    } else if (a.leaseEnd[i] <= m) {
+      // IT GAVE NOTICE, AND GOES (stage 2): it buys, takes the mainland at the renewal rent, or moves for another reason
+      r.flow.leaseEnds! += w;
+      a.renew[i] = 0;
       // A RENEWAL IS PRICED AGAINST WHAT TURNOVER COSTS (2026-11-03). Lose
       // this tenant and the flat takes a month to make ready and then stands
       // empty for as long as the landlord's own cards say a flat waits for a
@@ -4110,8 +4532,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       // sitting tenant got the newcomers' raise and moved out (measured:
       // flats vacancy +2.1-2.8pp after a +30% arrivals wave, +0.4-0.7pp with
       // renewals held), so vacancy rose BECAUSE rents rose.
-      const turnM = MAKE_READY_M + Math.max(0, b.fm ?? 0);
-      const renew = Math.max(a.rent[i] * 0.97, b.let * Math.max(0, 1 - turnM / LEASE_M));
+      const renew = renewalOffer(b);
       const c = D && r.ownMu !== undefined ? buyCheck(a, i, H, buyRent(r, a, i, renew)) : null;
       if (c !== null && r.ownMu! + OWN_SIGMA * ownTaste(R, a, i) >= c) {
         const j = ownerLike(R, r, i, gone);
@@ -4137,8 +4558,8 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
         toMainland(R, r, i, pool, gone, false);
         continue;
       }
-      if (R.u() < RESID_MOVE) {
-        noteOut(r, i, "other", () => ({ n: {}, t: "A household moved for family or other reasons" }));
+      {
+        noteOut(r, i, "other", () => ({ n: {}, t: "A household moved, for a flat it liked better or for family reasons" }));
         r.flow.leaseMoves! += w;
         // ...AND LOOKS FOR ITS NEXT FLAT ON THE ISLAND FIRST (2026-11-29).
         // Such a mover still wants an island flat (RESID_MOVE: most of these
@@ -4156,9 +4577,6 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
         residMovers.push(i);
         continue;
       }
-      a.rent[i] = renew;
-      a.leaseEnd[i] = m + 12;
-      if (byHH && (b.street || b.mine)) recordDeal(e, "multifamily", m, (b.rel ?? 1) * renew / Math.max(1, b.let), b.unitSf * w, true);
     }
     const l = inBlock.get(b.idx);
     if (l) l.push(i); else inBlock.set(b.idx, [i]);
@@ -4173,8 +4591,6 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
   // it would pay for, up to each block's letting pace. A flat nobody chooses
   // stands empty, and its rent answers.
   const rooms: { b: Block; room: number; free: number; empty: number }[] = [];
-  // the share of tenants at a lease end who leave: the notices a landlord expects (the street's own record)
-  const leaving = Math.max(0, Math.min(1, r.leaseMoveRate ?? 0.5));
   for (const b of B.list) {
     if (!(byHH && (b.street || b.mine))) continue;
     const l = inBlock.get(b.idx) ?? [];
@@ -4222,9 +4638,10 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     // battery). A block whose flats are all let lists those coming free and
     // reads the cards of the movers who tour them.
     let soon = 0;
-    for (const i of l) if (a.leaseEnd[i] > m && a.leaseEnd[i] <= m + NOTICE_M) soon += a.wt[i] / r.wIsland;
+    // (the notices it holds: households that answered their renewal by going, step 3)
+    for (const i of l) if (a.renew[i] < 0 && a.leaseEnd[i] > m && a.leaseEnd[i] <= m + NOTICE_M) soon += a.wt[i] / r.wIsland;
     // (the exposure in records, as the cards are: one a look)
-    const free = Math.max(room, cap - occW) / r.wIsland + leaving * soon;
+    const free = Math.max(room, cap - occW) / r.wIsland + soon;
     if (room > 0 || free > 0) rooms.push({ b, room, free, empty: cap - occW });
   }
   // WHO IS LOOKING THIS MONTH, AND WHAT EACH LANDLORD SEES AT ITS DOOR
@@ -4243,6 +4660,9 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
   // taking cards this month (the leads still come; it has nothing left to
   // show them), so a block that fills fast knows it was cheap.
   DOORS = null;
+  // the households that came last month look once, this month (below), with a flat to look at or not
+  const fresh = new Set(r.fresh ?? []);
+  delete r.fresh;
   let unmet = 0;
   if (!rooms.length && byHH) for (const c of want) unmet += Math.floor(r.a!.wt[c] / r.wIsland) * r.wIsland;
   if (rooms.length) {
@@ -4260,17 +4680,21 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     // month 36), while the market rent the engine reads for a block has no
     // term for its size. [D: the listing count is the block's own; no constant.]
     const listW = (x: (typeof rooms)[number]) => (x.b.w ?? 1) * Math.max(0, x.free);
-    const wTot = rooms.reduce((t, x) => t + listW(x), 0);
-    const pickRoom = () => { let u = R.u() * wTot; for (const x of rooms) { u -= listW(x); if (u <= 0) return x; } return rooms[rooms.length - 1]; };
-    // ...and among the flats free to move into now (the broker's second look when the list had none)
-    const nowRooms = rooms.filter((x) => x.room > 0);
-    const wNow = nowRooms.reduce((t, x) => t + listW(x), 0);
-    const pickNow = () => { let u = R.u() * wNow; for (const x of nowRooms) { u -= listW(x); if (u <= 0) return x; } return nowRooms[nowRooms.length - 1]; };
+    const pickFrom = (list: typeof rooms, w: number) => { let u = R.u() * w; for (const x of list) { u -= listW(x); if (u <= 0) return x; } return list[list.length - 1]; };
     const doors = (DOORS = new Map<number, { x: number[]; u: number; h: number[]; a: number }>());
     for (const x of rooms) doors.set(x.b.idx, { x: [], u: x.free, h: [], a: Math.log(Math.max(1e-6, x.b.rel ?? 1)) });
     const seekers: { c: number; n: number }[] = [];
     const ready: number[] = [];
     for (let i = 0; i < r.n; i++) if (!(i < gone.length && gone[i]) && readyToRent(r, a, i)) ready.push(i);
+    // WHO LOOKS THIS MONTH (2026-12-14, FLATS_SEARCH_PLAN step 3). A renter
+    // across the water looks when its lease there comes up, once a year (its
+    // anniversary, phased by its id). A household with no lease to wait out
+    // looks at once: one that came to the region last month, in its first
+    // month (it took a home across the water on arrival; it was shopping the
+    // whole region), and a doubled-up household ready for its own place,
+    // every month until it has one. Both waited for an anniversary: a
+    // newcomer up to a year, and of the doubled-up only a twelfth looked a
+    // month. [D: no constant.]
     for (const c of pool.concat(ready)) {
       // A DOUBLED-UP HOUSEHOLD READY FOR ITS OWN PLACE LOOKS HERE TOO
       // (2026-11-12): with work and a deposit it hunts the whole region, the
@@ -4281,87 +4705,114 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       // and no island landlord ever saw that demand at its door.
       if (gone[c] || !(a.ten[c] === TEN_MAINLAND || readyToRent(r, a, c))) continue;
       const W = a.wt[c] / r.wIsland, ph = a.id[c] % 12;
-      const n = Math.floor(((m + ph + 1) * W) / 12) - Math.floor(((m + ph) * W) / 12);
+      const n = a.ten[c] === TEN_DOUBLED || fresh.has(a.id[c]) ? Math.max(1, Math.floor(W))
+        : Math.floor(((m + ph + 1) * W) / 12) - Math.floor(((m + ph) * W) / 12);
       if (n > 0) seekers.push({ c, n });
     }
     // ...and the island's own households moving for family or other reasons
     // (RESID_MOVE, above), each once, with the month's movers
     for (const c of residMovers) seekers.push({ c, n: 1 });
     for (let j = seekers.length - 1; j > 0; j--) { const q = Math.floor(R.u() * (j + 1)); const t = seekers[j]; seekers[j] = seekers[q]; seekers[q] = t; }
-    // WHAT FLATS ARE LETTING FOR, AND WHAT ONE MORE MONTH OF LOOKING COSTS
-    // (2026-12-12). A renter knows the going rate — what flats like the one in
-    // front of it let for lately, against their own blocks' market (the
-    // street's comps, `flatComps`) — and will not pay more over it than
-    // looking another month would cost: a month's rent over the year's lease
-    // (1/LEASE_M of the going rent). It signed for the best value on its list
-    // whatever that value was, so a renter whose list showed no other flat
-    // free paid up to its budget: measured (tools/flats-ask.mjs, MAXK=20, seeds
-    // 0-3, months 24-60), the player's walk-ups at 1.5x their market let 88% of
-    // their flats and out-earned the market by a quarter, and the street's own
-    // walk-ups asked 1.1-1.2x on a few rich cards (FLATS_LEASING_PLAN finding
-    // B). Its guest card says the same: the most it would pay here is no more
-    // than the going rate and the month. [D: one month of a twelve-month lease; no constant.]
-    const goingRel = Math.exp(flatComps(e, m) ?? 0);
-    const searchCap = goingRel * (1 + 1 / LEASE_M);
+    // THE RENTER'S CHOICE (2026-12-14, FLATS_SEARCH_PLAN.md step 2). Every
+    // renter used to rank the flats it toured the same way, by rent over the
+    // block's market rent, and would never pay more over the going rate than
+    // a month's rent (`searchCap`, 2026-12-12). So one block's demand was a
+    // step: measured (tools/flats-ask.mjs, seeds 0-1, 36 months), a block of
+    // the player's at +15% over its market had 16-33 households tour it every
+    // month and not one would pay; at the market it filled on the first
+    // tours; and renters of every income lived in the same buildings at
+    // nearly the same rent (the top income fifth 8-10x the bottom's pay, 1.2x
+    // its rent). Now each household values each flat for itself
+    // (`flatValue`): what the flat is worth to it against what is asked, its
+    // own taste for the place, and a search with a deadline (`reserveOf`).
+    // Nothing caps what a household may pay but its means (the landlord's
+    // income screen, SCREEN).
+    const V = flatValueCtx(r, a, e, B.list, byHH, GEO);
     for (const { c, n } of seekers) {
       // an island household moving anyway pays the move wherever it goes, so
       // the island is not weighed against the mainland less the move
       const within = a.ten[c] === TEN_RENT;
       const budget = budgetOf(r, a, c, e, within ? 0 : MOVE_LOG);
-      // ...what it would pay for each flat, against a home like it across the water (`wantsIsland`)
-      const budAt = (y: (typeof rooms)[number]) => budget !== undefined && y.b.q !== undefined ? budgetOf(r, a, c, e, within ? 0 : MOVE_LOG, y.b.q)! : budget;
-      // each whole household the agent stands for looks once
+      const need = within ? a.wt[c] : 1;
+      const hv = budget !== undefined && budget > 0 ? householdView(r, a, c, e, V, within ? 0 : MOVE_LOG) : undefined;
+      // A RENTER TOURS WHAT IT CAN CARRY (2026-12-15, with the lease-risk
+      // session). Real renters filter a search by price before they tour.
+      // Every household toured by listing weight whatever its income, so the
+      // ones that could not pass a prime block's income screen still stood at
+      // its door and wrote cards capped at their means, and the block priced
+      // on them as its demand: measured (tools/mdga/flat-bands.mjs, seeds 7919
+      // and 12007, 20 years, on main's search) the prime band's rent swing fell
+      // to 0.46-0.67 of its premium, and buyers priced prime flats for rents
+      // growing slower than the class. Its shortlist, the flats ready now it
+      // falls back on, and the value of looking on (`reserveOf`) are now drawn
+      // from the listings whose face passes the landlord's screen for it
+      // (SCREEN, a fact about the trade); with none, it tours nothing and
+      // writes no card. [D: no constant.]
+      const tour = hv ? rooms.filter((x) => faceOf(x.b) <= hv.screen) : rooms;
+      const wTour = tour.reduce((t, x) => t + listW(x), 0);
+      const tourNow = tour.filter((x) => x.room > 0);
+      const wTourNow = tourNow.reduce((t, x) => t + listW(x), 0);
+      if (!(wTour > 0)) continue;
+      // what one more look is worth to it, by the looks it has left before its deadline (`reserveOf`)
+      const res = hv ? reserveOf(hv, rooms, listW, need, V) : undefined;
+      // each whole household the agent stands for looks
       for (let h = n; h > 0 && !(c < gone.length && gone[c]); h--) {
-        // the shortlist, toured whole: a renter compares before it signs
-        const seen: typeof rooms = [];
-        for (let k = 0; k < SHORTLIST; k++) { const x = pickRoom(); if (!seen.includes(x)) seen.push(x); }
-        if (nowRooms.length && !seen.some((x) => x.room > 0)) for (let k = 0; k < SHORTLIST; k++) { const x = pickNow(); if (!seen.includes(x)) seen.push(x); }
-        // A RENTER BUYS VALUE, NOT THE LOWEST RENT (2026-11-03). It weighs
-        // each flat's rent against what the flat is worth — its size, its
-        // block, its street, which the market prices as the flat's market
-        // rent — and signs for the best value it can pay for: the lowest
-        // rent over market. Comparing bare monthly rents (as #560 did) made a
-        // better-placed flat only ever lose: measured on seed 11, blocks 8-30%
-        // empty drew ~55 leads a month at 4-8% over market and let a flat in
-        // only 12-16% of months.
-        const val = (y: (typeof rooms)[number]) => y.b.rel ?? 1;
-        // each door's card: the most it would pay HERE, having seen the rest —
-        // its budget, or this flat at the value of the best other flat on its
-        // list it could have taken, whichever is less ("where else are you looking?")
-        // A CARD IS A LEAD THE LANDLORD COULD HAVE SIGNED (2026-11-12). A block
-        // with flats empty but none ready to show this month (a flat freed is
-        // made ready first: `room` 0) took the cards of households that could
-        // not sign there and signed elsewhere or went home — and priced its
-        // next month on them as if they had been its signers. Measured, seed
-        // 7919 years 1-6: 163-386 cards a month at or over the ask at such
-        // doors against 85-146 at doors with a flat to let (every one of which
-        // signed), so the landlords most likely to be empty read two to three
-        // times the demand they had and held asks at 1.2-1.7x the market while
-        // 85-90% of the households touring found nothing they could pay. A
-        // full block (no flat empty) still keeps its door: there the cards are
-        // the shortage it prices.
-        if (budget !== undefined && budget > 0) for (const x of seen) {
-          if (x.room === 0 && x.empty > 0) continue;
-          const mktUnit = x.b.let / (x.b.rel ?? 1);
-          if (!(mktUnit > 0)) continue;
-          const bx = budAt(x)!;
-          let alt = Math.min(bx, mktUnit * searchCap);
-          for (const y of seen) if (y !== x && y.room > 0 && y.b.let <= budAt(y)!) alt = Math.min(alt, mktUnit * val(y));
-          // with nowhere else to go and the rent within its means it says only yes (`settleDoors`)
-          const d = doors.get(x.b.idx)!;
-          if (alt >= bx && bx >= x.b.let) d.h.push(Math.log(bx / mktUnit));
-          else d.x.push(+Math.log(alt / mktUnit).toFixed(4));
+        let signed = false;
+        // A SEARCH WITH A DEADLINE (step 2): it has the weeks of its notice,
+        // NOTICE_M looks, each a fresh shortlist; it signs the best flat on a
+        // list if that beats what its remaining looks are worth, and at the
+        // last look, if it beats staying where it is. (The looks are taken
+        // in the month its lease ends; FLATS_SEARCH_PLAN step 3 spreads them
+        // over the months of its notice.)
+        for (let left = (hv ? NOTICE_M : 1) - 1; left >= 0 && !signed; left--) {
+          // the shortlist, toured whole: a renter compares before it signs
+          const seen: typeof rooms = [];
+          for (let k = 0; k < SHORTLIST; k++) { const x = pickFrom(tour, wTour); if (!seen.includes(x)) seen.push(x); }
+          if (tourNow.length && !seen.some((x) => x.room > 0)) for (let k = 0; k < SHORTLIST; k++) { const x = pickFrom(tourNow, wTourNow); if (!seen.includes(x)) seen.push(x); }
+          let pick: (typeof rooms)[number] | undefined;
+          if (!hv) {
+            // before the opening's books nobody has a budget: the best value on the list
+            for (const x of seen) if (x.room >= need && (budget === undefined || x.b.let <= budget) && (!pick || (x.b.rel ?? 1) < (pick.b.rel ?? 1))) pick = x;
+          } else {
+            // what each flat on the list is worth to it over its rent, its taste for the place in it
+            const u = seen.map((x) => flatValue(hv, x.b, V) + hv.sig * tasteOf(a.id[c], h, x.b.idx));
+            // (the landlord screens on the face it writes the lease at, step 6)
+            const can = seen.map((x) => x.room >= need && faceOf(x.b) <= hv.screen);
+            let best = -1;
+            for (let k = 0; k < seen.length; k++) if (can[k] && (best < 0 || u[k] > u[best])) best = k;
+            const bar = res![left];
+            // EACH DOOR'S CARD (2026-11-12, 2026-12-14): the most it would pay
+            // HERE having seen the rest of its list — the rent at which this
+            // flat is worth no more to it than the best other flat it could
+            // take, or than looking on (`bar`) — and never over its means. A
+            // block with flats empty but none ready to show takes no cards
+            // (2026-11-12: it read the leads it could not sign as its own).
+            // One that would sign here at the ask says only yes, and the yeses
+            // bid against each other (`settleDoors`).
+            if (budget! > 0) for (let k = 0; k < seen.length; k++) {
+              const x = seen[k];
+              if (x.room === 0 && x.empty > 0) continue;
+              const mktUnit = x.b.let / (x.b.rel ?? 1);
+              if (!(mktUnit > 0)) continue;
+              let other = bar;
+              for (let j = 0; j < seen.length; j++) if (j !== k && can[j] && u[j] > other) other = u[j];
+              const most = Math.min(x.b.let * Math.exp(u[k] - other), hv.screen * x.b.let / faceOf(x.b));
+              const d = doors.get(x.b.idx)!;
+              if (k === best && u[k] >= bar && most >= x.b.let) d.h.push(Math.log(most / mktUnit));
+              else d.x.push(+Math.log(Math.max(1e-9, most) / mktUnit).toFixed(4));
+            }
+            if (best >= 0 && u[best] >= bar) pick = seen[best];
+          }
+          if (!pick) continue;
+          const wSign = within ? a.wt[c] : Math.min(r.wIsland, pick.room);
+          if (!(within ? moveWithin(r, pick.b, c, m) : letTo(R, r, pick.b, e, m, [c], gone, wSign))) break;
+          // the household keeps its taste for the place it chose (a renewal weighs staying on it, step 4)
+          r.a!.tasteB[within ? c : r.n - 1] = hv ? tasteOf(a.id[c], h, pick.b.idx) : 0;
+          recordDeal(e, "multifamily", m, pick.b.rel ?? 1, pick.b.unitSf * wSign);
+          if (pick.b.mine) pick.b.ins = (pick.b.ins ?? 0) + wSign;
+          pick.room -= wSign;
+          signed = true;
         }
-        // ...and it signs for the best value on the list it can pay for
-        let pick: (typeof rooms)[number] | undefined;
-        const need = within ? a.wt[c] : 1;
-        for (const x of seen) if (x.room >= need && (budget === undefined || x.b.let <= budAt(x)!) && val(x) <= searchCap && (!pick || val(x) < val(pick))) pick = x;
-        if (!pick) break;
-        const wSign = within ? a.wt[c] : Math.min(r.wIsland, pick.room);
-        if (!(within ? moveWithin(r, pick.b, c, m) : letTo(R, r, pick.b, e, m, [c], gone, wSign))) break;
-        recordDeal(e, "multifamily", m, pick.b.rel ?? 1, pick.b.unitSf * wSign);
-        if (pick.b.mine) pick.b.ins = (pick.b.ins ?? 0) + wSign;
-        pick.room -= wSign;
       }
     }
   }
@@ -4478,6 +4929,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       if (b.emp3[i] === EMP_UNEMP) b.un3[i] = UI_MONTHS + 1;
       fillMoney(R, b, i, income, false, e);
       b.wt[i] = r.wRegion; rentOrDouble(r, b, i);
+      (r.fresh ??= []).push(b.id[i]);
       r.flow.arrived = (r.flow.arrived ?? 0) + r.wRegion;
       // A MOVER MAY HAVE OWNED WHERE IT CAME FROM (households stage 2): at the
       // nation's ownership for its age (OWN_BY_AGE), it sold and brings the
@@ -4591,13 +5043,25 @@ function writeRolls(s: GameState, r: HouseholdRegister, B: { list: Block[] }, se
   // it would have looked (a block's draw on movers, streetRolls `w`)
   // each landlord prices next month on this month's guest cards, or on the street's comps (streetRolls.ts `priceFlats`)
   const comp = flatComps(e, s.month);
+  // THE TOWN'S CLOCK (2026-12-14): how long a flat stands empty between
+  // households — the island's empty flats last month over the flats let a
+  // month in the last six, the month a freed flat is made ready
+  // (MAKE_READY_M) included. Each landlord reads it at its own ask
+  // (streetRolls.ts `priceFlats`). [D]
+  // (Over the months of lettings it has: the first month of play has one.)
+  let newSf = 0, first = s.month;
+  for (const d of e.deals?.multifamily ?? []) if (!d.r && d.m > s.month - 6) { newSf += d.sf; first = Math.min(first, d.m); }
+  const fsPrev = e.flatSpace;
+  const seen = s.month - first + 1;
+  const clock = fsPrev && fsPrev.cap > 0 && newSf > 0 ? (fsPrev.cap - fsPrev.let) / (newSf / seen) : undefined;
   for (const b of byIdx.values()) {
     const roll = rolls[r.blocks[b.idx]];
     if (!roll) continue;
     const door = DOORS?.get(b.idx);
-    priceFlats(roll, door?.x, door?.u ?? 0, comp, e.rentIdx.multifamily);
+    priceFlats(roll, door?.x, door?.u ?? 0, comp, e.rentIdx.multifamily, clock, MAKE_READY_M, 1 / seen);
     const l = [...(cohorts.get(b.idx)?.values() ?? [])].map((x) => ({ ...x, sf: Math.round(x.sf) }));
     roll.l = l;
+    if (b.fw) roll.fw = b.fw; else delete roll.fw;
     roll.occ = l.reduce((t, x) => t + x.sf, 0);
     const capSf = (b.capU ?? 0) * b.unitSf;
     const vacant = capSf - roll.occ > b.unitSf;
@@ -4623,14 +5087,19 @@ function writeRolls(s: GameState, r: HouseholdRegister, B: { list: Block[] }, se
       ...(prev?.vac !== undefined ? { vac: prev.vac } : {}), ...(prev?.cq ? { cq: prev.cq } : {}),
     };
     // the leasing office files the month's cards and reads the ask that would earn most over a lease (`px`, shown, not taken)
-    priceFlats(f, door?.x, door?.u ?? 0, comp, e.rentIdx.multifamily);
+    priceFlats(f, door?.x, door?.u ?? 0, comp, e.rentIdx.multifamily, clock, MAKE_READY_M, 1 / seen);
     const rel = Math.log(Math.max(1e-6, b.rel ?? 1));
     f.ld = door?.x.length ?? 0;
     for (const x of door?.x ?? []) if (x >= rel - 1e-9) f.yes++;
     // ...and how long a flat waits for a signer at the ask the player set (its renewals are priced against it)
-    f.fm = +flatWaitAt(f, door?.u ?? 0, rel, e.rentIdx.multifamily).toFixed(2);
+    // (the town's clock at its ask, as the street's blocks read it, streetRolls.ts `priceFlats`; its own cards before the town has let a flat)
+    f.fm = +(clock !== undefined && (door?.u ?? 0) > 0 ? clockWaitAt(clock, MAKE_READY_M, rel, comp) : flatWaitAt(f, door?.u ?? 0, rel, e.rentIdx.multifamily)).toFixed(2);
     f.ask = +((12 * b.let) / Math.max(1, b.unitSf)).toFixed(2);
     f.mkt = +(f.ask / Math.max(1e-6, b.rel ?? 1)).toFixed(2);
+    // its posted free weeks, and the rent they let its households off this month (on the books: value.ts operatingStatement)
+    if (b.fw) f.fw = b.fw;
+    const freed = FREED.get(b.idx) ?? 0;
+    if (freed > 0) { f.fr = +freed.toFixed(2); f.frM = s.month; }
     const vacant = capSf - occSf > b.unitSf - 0.5;
     if (vacant && f.vac === undefined) f.vac = s.month;
     else if (!vacant) delete f.vac;

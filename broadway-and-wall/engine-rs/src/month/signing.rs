@@ -162,7 +162,7 @@ pub fn note_tenant_sf_change(s: &mut GameState, use_: &str, delta: f64) {
 pub fn stop_psf_now(rec: &ParcelRecord, e: &Econ, h: &Holding, use_: Option<&str>) -> f64 {
     let ab = match &h.taxAbate { Some(a) if e.m.map_or(0.0, |v| v.0) < a.untilM.0 => a.pct.0, _ => 0.0 };
     let tax = h.assessed.unwrap_or(h.costBasis).0 * value::tax_rate(e) * (1.0 - ab) / max(1.0, lots::rentable_sf(rec));
-    let sys = h.programsDone.as_ref().is_some_and(|p| p.get("systems").is_some());
+    let sys = holding::plant_save(rec, &holding::HoldView::of(h));
     let svc = h.service.map(|v| v.0);
     let op = match use_ {
         Some(u) => holding::managed_opex_psf(u, e, sys, svc) * value::loc_opex_mult(rec, e, u),
@@ -202,7 +202,7 @@ fn seeker_signed(s: &mut GameState, fid: f64) -> Option<Tenant> {
     firm
 }
 /// plates.ts placeOnStack
-fn place_on_stack(rec: &ParcelRecord, tenants: &mut [Tenant], t: &mut Tenant, stack: &lots::PlateStack) -> bool {
+pub(super) fn place_on_stack(rec: &ParcelRecord, tenants: &mut [Tenant], t: &mut Tenant, stack: &lots::PlateStack) -> bool {
     ld::assign_tenant_floors(rec, tenants);
     let n = stack.floors.max(0.0) as usize;
     let mut used = vec![0.0; n];

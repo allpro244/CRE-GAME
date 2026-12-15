@@ -282,6 +282,8 @@ fn street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, housed: Option
         let stale = stale_discount(match vac_at { None => 0.0, Some(v) => m - nz(v.0) });
         let w = fmath::exp((sc - 55.0) / 25.0) * fmath::pow(1.0 / stale, 2.0) * care;
         if by_households {
+            // (no score term since 2026-12-14: households value the block themselves, households.ts `flatValue`)
+            let w = fmath::pow(1.0 / stale, 2.0) * care;
             let r = roll(s, bbl);
             r.w = Some(JsNum(fixed(w, 4)));
             r.ask = Some(JsNum(fixed(mkt * own, 2)));

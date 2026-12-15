@@ -116,6 +116,15 @@ export interface RsDrive {
  * table, which is outside the state: it is put into the game's table from the state (restoreCuts, the game's own
  * load path). (The firms' commissions tickStreetRolls books are on the state: GameState.rivalOpex.)
  */
+/**
+ * STEPS WHOSE ARGUMENTS READ NO FIELD OF THE STATE, so they run on the held state: what they are handed is module
+ * memory keyed on the state's identity (credit.ts locMemoOf) and the month's own locals (drawnAtOpen). Every other
+ * step with arguments reads them off the game's object, which is stale while Rust holds it, and crosses.
+ */
+const HELD_ARGS = new Set(["holdingsMonth", "debtClaims"]);
+/** Side effects that write only module memory keyed on the state's identity: no need for the state back. */
+const SIDE_STATELESS = new Set(["holdingsMonth", "debtClaims"]);
+
 function sideOf(t: RsTable): Record<string, (s: GameState, ret: unknown) => unknown> {
   return {
     tickSplits: (s) => { restoreCuts(s, t.parcels(), t.bbls()); return undefined; },
@@ -192,17 +201,18 @@ export function installRsDrive(rs: RsEngine, t: RsTable, adjacency: Record<strin
   monthStepHook.on = (name, s, run, args) => {
     if (o.skip?.has(name) || (o.only && !o.only.has(name))) { release(s); return run(); }
     // a step handed more than the state (a deed, its month's income) crosses with it: the held state is given back first
-    if (o.held && heldOk && tsDepth === 0 && !args) {
+    if (o.held && heldOk && tsDepth === 0 && (!args || HELD_ARGS.has(name))) {
       if (!held) {
         const e = rs.state_hold(JSON.stringify(s, rsReplacer));
         if (e) throw new Error(`rsDrive: hold: ${e}`);
         held = true; d.crossings++;
       }
-      const out = rs.state_step_held(name);
+      const out = rs.state_step_held(args ? `${name}\u0002${JSON.stringify(args(), rsReplacer)}` : name);
       if (out.startsWith("error: ")) throw new Error(`rsDrive: ${name}: ${out.slice(0, 300)}`);
       d.driven[name] = (d.driven[name] ?? 0) + 1;
       const back = out ? JSON.parse(out.slice(1), rsReviver) : undefined;
       // a step that leaves something outside the state reads the state it left: give it back first
+      if (side[name] && SIDE_STATELESS.has(name)) return side[name](s, back);
       if (side[name]) { why(`given back for ${name}'s side effect`); release(s); return side[name](s, back); }
       return back;
     }

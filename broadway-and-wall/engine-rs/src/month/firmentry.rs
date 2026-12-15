@@ -78,6 +78,8 @@ fn open_and_milestone(s: &mut GameState, i: usize, text: String) {
     firmend::milestone(s, &mut r, text);
     s.rivals[i] = r;
 }
+/// A why event's numbers, in the order TypeScript wrote them.
+fn nmap(xs: &[(&str, f64)]) -> JsMap<JsNum> { JsMap::of(xs.iter().map(|(k, v)| (k.to_string(), JsNum(*v))).collect()) }
 fn news(s: &mut GameState, text: String) {
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, text, bbl: None, why: None, lease: None });
 }
@@ -120,7 +122,7 @@ pub fn tick_foreign_money(s: &mut GameState) {
         "bbls": [], "targetLtv": ltv, "bornM": month, "uncalled": uncalled, "wave": true }));
     open_and_milestone(s, i, format!("Raised abroad in the capital wave, with {}", money(equity)));
     let ev = why::Ev { a: Some(WhyEventA::Rival), aid: Some(id.clone()), name: Some(name.clone()),
-        n: Some(serde_json::from_value(serde_json::json!({ "equity": equity, "waveMoney": wmoney, "raised": raised })).unwrap()),
+        n: Some(nmap(&[("equity", equity), ("waveMoney", wmoney), ("raised", raised)])),
         ..why::Ev::new("firm.founded", format!("{name} raised {} abroad to buy here · {} of the wave's {} now in town", money(equity), money(raised), money(wmoney))) };
     why::why(s, ev, &[]);
     news(s, format!("{name} has raised {} abroad to buy in this town. New buyer in the market.", money(equity)));
@@ -208,8 +210,523 @@ pub fn maybe_land_fund(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     open_and_milestone(s, i, format!("Founded as a land fund, with {} raised", money(equity)));
     let from_savers = if savers >= 1.0 { format!(" ({} of it from {} local savers)", money(local), crate::fmt::to_locale_string(round(savers))) } else { String::new() };
     let ev = why::Ev { a: Some(WhyEventA::Rival), aid: Some(id.clone()), name: Some(name.clone()),
-        n: Some(serde_json::from_value(serde_json::json!({ "equity": equity, "lots": lots_n, "pipeline": round(pipeline), "dry": round(dry), "local": round(local), "savers": round(savers) })).unwrap()),
+        n: Some(nmap(&[("equity", equity), ("lots", lots_n as f64), ("pipeline", round(pipeline)), ("dry", round(dry)), ("local", round(local)), ("savers", round(savers))])),
         ..why::Ev::new("firm.founded", format!("{name} raised {}{from_savers} to bank land: {lots_n} lots listed under what a holder would pay, more than the land funds in town could buy", money(equity))) };
     why::why(s, ev, &[]);
     news(s, format!("{name} has raised {} to buy land and hold it for the builders. New buyer of dirt.", money(equity)));
+}
+
+// ---------------------------------------------------------------- successor funds
+
+fn own_pools(c: &str) -> &'static [&'static str] { T::get(T::OWN_POOLS, c).unwrap_or(&[]) }
+fn capital_of(s: &GameState, r: &Rival) -> String { mind::mind_of(s, r).capital.as_str().to_string() }
+/// investors.ts: the investor types a band opens, in their order.
+fn band_ids(band: &str) -> Vec<&'static str> {
+    investors::INVESTOR_TYPES.iter().filter(|t| investors::band_idx(band) >= investors::band_idx(t.2)).map(|t| t.0).collect()
+}
+fn pool_left(s: &mut GameState, id: &str) -> f64 { let p = investors::investor_pool(s); investors::pool_left(p, id) }
+
+/// fundSize.ts windowStart: the record's window opens at the last close, at most RECORD_WINDOW_M back.
+fn window_start(s: &GameState, r: &Rival) -> f64 {
+    max(r.record.as_ref().and_then(|x| x.fund.as_ref()).map_or(f64::NEG_INFINITY, |f| f.m.0), s.month.0 - T::RECORD_WINDOW_M)
+}
+/// fundSize.ts recordAndStreet.
+fn record_and_street(s: &GameState, r: &Rival) -> (Option<f64>, Option<f64>) {
+    let a = window_start(s, r);
+    match firmend::record_return(r, a) {
+        None => (None, None),
+        Some(own) => { let mut memo = firmend::StreetMemo::new(); (Some(own), firmend::street_return(s, a, &mut memo)) }
+    }
+}
+/// fundSize.ts firstCloseMultiple.
+pub fn first_close_multiple(own: Option<f64>, street: Option<f64>) -> f64 { max(0.0, 1.0 + super::corporate::chung_slope(1.0) * super::corporate::excess_of(own, street)) }
+/// fundSize.ts successorMultiple.
+fn successor_multiple(s: &mut GameState, i: usize) -> f64 {
+    let r = &s.rivals[i];
+    let n = r.record.as_ref().and_then(|x| x.fund.as_ref()).map(|f| f.n.0).or(r.funds.map(|v| v.0)).unwrap_or(1.0);
+    let (own, street) = record_and_street(s, r);
+    max(0.0, super::corporate::pool_growth(s, i) + super::corporate::chung_slope(n) * super::corporate::excess_of(own, street))
+}
+/// fundSize.ts proRataFill: funds closing the same month share the pools pro rata, pool by pool in order.
+fn pro_rata_fill(wants: &[f64], ids_of: &[Vec<&'static str>], left: &[(&'static str, f64)], order: &[&'static str]) -> Vec<Vec<(&'static str, f64)>> {
+    let mut unmet: Vec<f64> = wants.iter().map(|w| max(0.0, round(*w))).collect();
+    let mut out: Vec<Vec<(&'static str, f64)>> = wants.iter().map(|_| Vec::new()).collect();
+    for id in order {
+        let l = max(0.0, left.iter().find(|x| x.0 == *id).map_or(0.0, |x| x.1).floor());
+        if !(l > 0.0) { continue; }
+        let mut tot = 0.0;
+        for i in 0..unmet.len() { if unmet[i] > 0.0 && ids_of[i].contains(id) { tot += unmet[i]; } }
+        if !(tot > 0.0) { continue; }
+        let f = if l >= tot { 1.0 } else { l / tot };
+        for i in 0..unmet.len() {
+            if !(unmet[i] > 0.0) || !ids_of[i].contains(id) { continue; }
+            let x = if f >= 1.0 { unmet[i] } else { (unmet[i] * f).floor() };
+            if x > 0.0 { out[i].push((id, x)); unmet[i] -= x; }
+        }
+    }
+    out
+}
+/// fundSize.ts downsFlow: the monthly flow a fund's rank predicts (Downs et al. 2016, Table 4 (i)).
+fn downs_flow(rank: f64) -> f64 {
+    let x = max(0.0, min(1.0, rank));
+    let low = min(0.2, x);
+    let mid = min(0.6, x - low);
+    let high = x - low - mid;
+    T::DOWNS_LOW * low + T::DOWNS_MID * mid + T::DOWNS_HIGH * high
+}
+/// fundSize.ts trailingReturn: the record's last twelve months, annualised.
+fn trailing_return(r: &Rival) -> Option<f64> {
+    let rec = r.record.as_ref()?;
+    if rec.end.is_some() { return None; }
+    let cm = rec.cm?.0;
+    if !(rec.idx.0 > 0.0) { return None; }
+    let yr = &rec.yr;
+    let mut k: Option<usize> = None;
+    let mut i = 0;
+    while i < yr.len() { if yr[i].0 <= cm - 12.0 { k = Some(i); } i += 3; }
+    let k = k?;
+    if !(yr[k + 2].0 > 0.0) { return None; }
+    let v = crate::fmath::pow(rec.idx.0 / yr[k + 2].0, 12.0 / (cm - yr[k].0)) - 1.0;
+    if v.is_finite() { Some(v) } else { None }
+}
+/// fundSize.ts coreFlowFactors: each open-end fund's share of its pools, tilted by its rank on trailing return.
+fn core_flow_factors(funds: &[(usize, f64)], s: &GameState) -> Vec<(usize, f64)> {
+    let mut ranked: Vec<(usize, f64)> = funds.iter().filter_map(|&(i, _)| trailing_return(&s.rivals[i]).map(|r| (i, r))).collect();
+    let mut beta: Vec<(usize, f64)> = Vec::new();
+    if ranked.len() >= 2 {
+        super::firmops::js_sort_by(&mut ranked, |a, b| a.1 - b.1);
+        let n = ranked.len();
+        let mut i = 0;
+        while i < n {
+            let mut j = i;
+            while j + 1 < n && ranked[j + 1].1 == ranked[i].1 { j += 1; }
+            let rank = ((i + j) as f64 / 2.0) / (n - 1) as f64;
+            for k in i..=j { let r = ranked[k].0; match beta.iter_mut().find(|x| x.0 == r) { Some(e) => e.1 = downs_flow(rank), None => beta.push((r, downs_flow(rank))) } }
+            i = j + 1;
+        }
+    }
+    let bbar = if beta.is_empty() { 0.0 } else { beta.iter().fold(0.0, |a, x| a + x.1) / beta.len() as f64 };
+    let (mut sum_b, mut sum_w) = (0.0, 0.0);
+    let mut out: Vec<(usize, f64)> = Vec::new();
+    for &(i, built) in funds {
+        let b = beta.iter().find(|x| x.0 == i).map(|x| x.1);
+        let w = max(0.0, T::DOWNS_LEVEL + 12.0 * (b.unwrap_or(bbar) - bbar));
+        match out.iter_mut().find(|x| x.0 == i) { Some(e) => e.1 = w, None => out.push((i, w)) }
+        sum_b += max(0.0, built);
+        sum_w += max(0.0, built) * w;
+    }
+    let norm = if sum_w > 0.0 { sum_b / sum_w } else { 1.0 };
+    for e in out.iter_mut() { e.1 = if sum_w > 0.0 { e.1 * norm } else { 1.0 }; }
+    out
+}
+/// rivals.ts poolStock: the town's built stock at its conveyed value, struck once a year on the pool.
+fn pool_stock(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
+    if let Some(v) = s.investorPool.as_ref().and_then(|x| x.stock) { return v.0; }
+    let v = {
+        let s: &GameState = s;
+        let mut snap = lots::TownSnap::new(s, p);
+        let mk = super::land::market_of(&s.econ);
+        let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
+        let mut v = 0.0;
+        for (bbl, _) in p.0.iter() {
+            let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { continue };
+            if rec.class.as_str() == "land" || !(rec.bldgArea.0 > 0.0) { continue; }
+            v += max(0.0, super::appraise::conveyed_value(s, &lp, &rec, false, None));
+        }
+        v
+    };
+    let st = round(v);
+    investors::investor_pool(s).stock = Some(JsNum(st));
+    st
+}
+/// firmMind.ts refreshHorizon: the mind's horizon re-read at a new fund's clock.
+fn refresh_horizon(s: &mut GameState, i: usize) {
+    let Some(m) = s.rivals[i].mind.as_ref() else { return };
+    let h = mind::horizon_of(s, &s.rivals[i], m.capital.as_str());
+    let o = &m.horizon;
+    let k = |v: &serde_json::Value, f: &str| v.get(f).cloned();
+    let differ = k(&h, "kind") != k(o, "kind") || (k(&h, "kind").as_ref().and_then(|x| x.as_str()) == Some("closed_end") && k(o, "kind").as_ref().and_then(|x| x.as_str()) == Some("closed_end")
+        && (k(&h, "vintageM") != k(o, "vintageM") || k(&h, "investEndM") != k(o, "investEndM") || k(&h, "endM") != k(o, "endM")));
+    if differ { s.rivals[i].mind.as_mut().unwrap().horizon = h; }
+}
+/// rivals.ts startFundClock: a new fund's clock; deeds already held keep the old fund's vintage.
+fn start_fund_clock(s: &mut GameState, i: usize) {
+    let cap = capital_of(s, &s.rivals[i]);
+    if !T::get(T::CAPITAL_LIFE, &cap).unwrap().is_empty() {
+        let old = super::bidder::fund_vintage_m(s, &s.rivals[i]);
+        let r = &mut s.rivals[i];
+        let bb = r.bbls.clone();
+        let d = r.deedFundM.get_or_insert_with(JsMap::new);
+        for b in bb { if d.get(&b).is_none() { d.set(&b, JsNum(old)); } }
+    }
+    s.rivals[i].fundM = Some(s.month);
+    refresh_horizon(s, i);
+}
+/// rivals.ts blockedJunior: a junior who would not get the seat during this fund leaves to raise their own.
+fn blocked_junior(s: &mut GameState, i: usize) {
+    let id = s.rivals[i].id.clone();
+    if s.founderBids.as_ref().is_some_and(|bs| bs.iter().any(|b| b.fromFirmId == id && b.readyM.0 == s.month.0)) { return; }
+    let m = mind::mind_of(s, &s.rivals[i]);
+    let (Some(lead), Some(junior)) = (m.people.first().cloned(), m.people.get(1).cloned()) else { return };
+    if m.horizon.get("kind").and_then(|x| x.as_str()) != Some("closed_end") { return; }
+    let invest_end = m.horizon.get("investEndM").and_then(|x| x.as_f64()).unwrap_or(f64::NAN);
+    if (lead.born.0 + T::RETIRE_AGE - T::START_YEAR) * 12.0 <= invest_end { return; }
+    if s.month.0 - firmend::tenure_start_of(&s.rivals[i], &junior) < T::MIN_TENURE_M { return; }
+    if T::START_YEAR + (s.month.0 / 12.0).floor() - junior.born.0 >= T::RETIRE_AGE { return; }
+    let (own, street) = record_and_street(s, &s.rivals[i]);
+    let (Some(o), Some(st)) = (own, street) else { return };
+    if !(o > st) { return; }
+    if first_close_multiple(own, street) < 0.25 { return; }
+    { let r = s.rivals[i].clone(); firmend::push_leaver(s, &r, &junior, FounderBidWhy::Blocked); }
+    let hire = mind::successor_team(s, &s.rivals[i], m.capital.as_str())[1].clone();
+    let mut people = vec![lead, hire];
+    people.extend(m.people.iter().skip(2).cloned());
+    s.rivals[i].mind = Some(FirmMind { people, ..m });
+}
+/// rivals.ts closeSponsorFund: the fund closes; the reserve held back, the clock restarted, the team re-sized.
+fn close_sponsor_fund(s: &mut GameState, i: usize, equity: f64, target: f64, ids: &[&'static str], pool_cap: f64) {
+    let uncalled = round(equity * T::SUCCESSOR_RESERVE);
+    s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + (equity - uncalled));
+    { let mut r = s.rivals[i].clone(); super::workout::note_flow(s, &mut r, equity - uncalled, false); s.rivals[i] = r; }
+    let month = s.month;
+    {
+        let r = &mut s.rivals[i];
+        r.uncalled = Some(JsNum(max(0.0, r.uncalled.map_or(0.0, |v| v.0)) + uncalled));
+        r.fundSize = Some(JsNum(equity));
+    }
+    start_fund_clock(s, i);
+    let funds = {
+        let r = &mut s.rivals[i];
+        r.fundDeployed = Some(JsNum(0.0));
+        r.fundEndM = None;
+        let funds = r.funds.map_or(1.0, |v| v.0) + 1.0;
+        r.funds = Some(JsNum(funds));
+        if let Some(rec) = r.record.as_mut() {
+            let n = rec.fund.as_ref().map_or(funds - 1.0, |f| f.n.0) + 1.0;
+            rec.fund = Some(serde_json::from_value(serde_json::json!({ "m": month, "idx": rec.idx, "poolCap": pool_cap, "ids": ids, "n": n })).unwrap());
+        }
+        funds
+    };
+    super::corporate::retire_and_log(s, i);
+    blocked_junior(s, i);
+    if s.rivals[i].builderProf.is_none() { let t = super::team::team_of(s, &s.rivals[i]); s.rivals[i].team = Some(super::position::staff_from(s, &t)); }
+    let f = crate::fmt::number_to_string(funds);
+    { let mut r = s.rivals[i].clone(); firmend::milestone(s, &mut r, format!("Closed Fund {f} at {}", money(equity))); s.rivals[i] = r; }
+    let r = s.rivals[i].clone();
+    firmend::log_firm(s, &r, FirmMove::Event, format!("Closed Fund {f} at {}, {}% of its {} target", money(equity), crate::fmt::number_to_string(round(100.0 * equity / target)), money(target)));
+    news(s, format!("{} closed its Fund {f} at {}.", r.name, money(equity)));
+}
+/// rivals.ts closeSponsorFunds: the funds RAISE_M months on the road close together on what their pools hold,
+/// pro rata; a sponsor in trouble, or one that would close under a quarter of its last fund, comes home empty.
+fn close_sponsor_funds(s: &mut GameState, rs: &[usize], raising: &dyn Fn(&Rival) -> bool) -> Vec<usize> {
+    if rs.is_empty() { return Vec::new(); }
+    let order: Vec<&'static str> = investors::INVESTOR_TYPES.iter().map(|t| t.0).collect();
+    struct C { i: usize, target: f64, ids: Vec<&'static str>, prior: f64, ok: bool, got: Vec<(&'static str, f64)>, equity: f64 }
+    let mut cs: Vec<C> = Vec::new();
+    for &i in rs {
+        let target = s.rivals[i].fundRaise.as_ref().unwrap().target.0;
+        s.rivals[i].fundRaise = None;
+        let ids = band_ids(super::room::rival_band(s, &s.rivals[i]));
+        let r = &s.rivals[i];
+        cs.push(C { i, target, ids, prior: r.fundSize.map_or_else(|| max(0.0, eq_of(r)), |v| v.0), ok: raising(r), got: Vec::new(), equity: 0.0 });
+    }
+    let left: Vec<(&'static str, f64)> = order.iter().map(|id| (*id, pool_left(s, id))).collect();
+    let mut table: Vec<usize> = (0..cs.len()).filter(|&k| cs[k].ok).collect();
+    while !table.is_empty() {
+        let fill = pro_rata_fill(&table.iter().map(|&k| cs[k].target).collect::<Vec<_>>(), &table.iter().map(|&k| cs[k].ids.clone()).collect::<Vec<_>>(), &left, &order);
+        for (n, &k) in table.iter().enumerate() { cs[k].got = fill[n].clone(); cs[k].equity = fill[n].iter().fold(0.0, |a, x| a + x.1); }
+        let keep: Vec<usize> = table.iter().copied().filter(|&k| cs[k].equity > 0.0 && cs[k].equity >= 0.25 * cs[k].prior).collect();
+        if keep.len() == table.len() { break; }
+        for &k in &table { if !keep.contains(&k) { cs[k].got = Vec::new(); cs[k].equity = 0.0; } }
+        table = keep;
+    }
+    let cap = investors::investor_pool(s).cap.clone();
+    for c in &cs {
+        if !(c.equity > 0.0) {
+            let why = if c.ok { "its investors had committed elsewhere" } else { "its investors would not close into a firm in trouble" };
+            let r = s.rivals[c.i].clone();
+            firmend::log_firm(s, &r, FirmMove::Event, format!("Came off the road without its Fund {}: {why}", crate::fmt::number_to_string(r.funds.map_or(1.0, |v| v.0) + 1.0)));
+            news(s, format!("{} came off the road without a fund: {why}.", r.name));
+            continue;
+        }
+        for id in &c.ids { if let Some(&(_, g)) = c.got.iter().find(|x| x.0 == *id) { if g > 0.0 { investors::draw_rival_raise(s, g, &[id]); } } }
+        let pool_cap = c.ids.iter().fold(0.0, |a, id| a + max(0.0, cap.get(id).map_or(0.0, |v| v.0)));
+        close_sponsor_fund(s, c.i, c.equity, c.target, &c.ids, pool_cap);
+    }
+    rs.to_vec()
+}
+
+/// rivals.ts rivalPeriodOpen: a fund raised here, not ended by its partners, still in its investment period.
+pub fn rival_period_open(s: &GameState, r: &Rival) -> bool {
+    if r.uncalled.is_none() || r.fundEndM.is_some() { return false; }
+    let h = mind::horizon_of(s, r, &capital_of(s, r));
+    let end = if h.get("kind").and_then(|x| x.as_str()) == Some("closed_end") { h.get("investEndM").and_then(|x| x.as_f64()).unwrap_or(f64::NAN) } else { super::bidder::fund_vintage_m(s, r) + T::FUND_INVEST_M };
+    s.month.0 < end
+}
+/// rivals.ts maybeSuccessorFunds: sponsors mostly invested go on the road for their next fund (closing RAISE_M
+/// months later); firms that ARE the money (REITs, open-end funds, pension accounts, families) take their share of
+/// their own pools once a year; with the street shut to funds, every raise on the road is shelved.
+pub fn maybe_successor_funds(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let ep = firm_entry_pitch(s);
+    if !(ep.product > 0.0 && ep.pitch > 0.0) {
+        for i in living(s) {
+            if s.rivals[i].fundRaise.is_none() { continue; }
+            s.rivals[i].fundRaise = None;
+            let r = s.rivals[i].clone();
+            firmend::log_firm(s, &r, FirmMove::Event, format!("Shelved its Fund {} raise: the street had stopped backing real estate funds", crate::fmt::number_to_string(r.funds.map_or(1.0, |v| v.0) + 1.0)));
+            news(s, format!("{} has shelved its fund raise: the street is not backing real estate funds right now.", r.name));
+        }
+        return;
+    }
+    let raising = |r: &Rival| !(r.builderProf.is_some() || r.wave == Some(true) || r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) || r.failedM.is_some() || r.runOffM.is_some());
+    let (pool_yr, pool_cap) = { let pl = investors::investor_pool(s); (pl.yr.0, pl.cap.clone()) };
+    let month = s.month.0;
+    let on_road: Vec<usize> = living(s).into_iter().filter(|&i| s.rivals[i].fundRaise.as_ref().is_some_and(|f| month - f.m.0 >= T::RAISE_M)).collect();
+    let off_road = close_sponsor_funds(s, &on_road, &raising);
+    let built_of = |r: &Rival| max(0.0, r.aum.map_or(0.0, |v| v.0) - r.markLand.map_or(0.0, |v| v.0));
+    let mut core_factor: Option<Vec<(usize, f64)>> = None;
+    for i in living(s) {
+        if s.rivals[i].fundRaise.is_some() || off_road.contains(&i) { continue; }
+        if !raising(&s.rivals[i]) { continue; }
+        let eq = eq_of(&s.rivals[i]);
+        if !(eq > 0.0) { continue; }
+        let dry = { let town = super::maturities::Town::new(s, p); max(0.0, super::claimjob::free_cash(s, &town, &s.rivals[i])) } + max(0.0, s.rivals[i].uncalled.map_or(0.0, |v| v.0));
+        let hz = mind::horizon_of(s, &s.rivals[i], &capital_of(s, &s.rivals[i]));
+        let late = hz.get("kind").and_then(|x| x.as_str()) == Some("closed_end") && month >= hz.get("investEndM").and_then(|x| x.as_f64()).unwrap_or(f64::NAN) - T::RAISE_M;
+        let unc = max(0.0, s.rivals[i].uncalled.map_or(0.0, |v| v.0));
+        if !late && dry >= T::SUCCESSOR_DRY_SHARE * (eq + unc) { continue; }
+        let cap_s = capital_of(s, &s.rivals[i]);
+        let own = own_pools(&cap_s);
+        let band = super::room::rival_band(s, &s.rivals[i]);
+        let ids: Vec<&'static str> = band_ids(band).into_iter().filter(|id| !own.contains(id)).collect();
+        if !own.is_empty() {
+            if s.rivals[i].ownYr.is_some_and(|v| v.0 == pool_yr) { continue; }
+            let stock = pool_stock(s, p);
+            let src = super::mind::source_of(&s.rivals[i]);
+            let built = built_of(&s.rivals[i]) * if src == "core_open_end" {
+                if core_factor.is_none() {
+                    let funds: Vec<(usize, f64)> = living(s).into_iter().filter(|&x| { let rx = &s.rivals[x]; super::mind::source_of(rx) == "core_open_end" && raising(rx) && !own_pools(&super::mind::source_of(rx)).is_empty() }).map(|x| (x, built_of(&s.rivals[x]))).collect();
+                    core_factor = Some(core_flow_factors(&funds, s));
+                }
+                core_factor.as_ref().unwrap().iter().find(|x| x.0 == i).map_or(1.0, |x| x.1)
+            } else { 1.0 };
+            let mut take = 0.0;
+            for id in own.iter().copied().chain(ids.iter().copied()) {
+                let left = pool_left(s, id);
+                let amt = round(if stock > 0.0 { min(max(0.0, pool_cap.get(id).map_or(0.0, |v| v.0)) * built / stock, left) } else { 0.0 });
+                if !(amt > 0.0) { continue; }
+                investors::draw_rival_raise(s, amt, &[id]);
+                take += amt;
+            }
+            s.rivals[i].ownYr = Some(JsNum(pool_yr));
+            if !(take > 0.0) { continue; }
+            s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + take);
+            { let mut r = s.rivals[i].clone(); super::workout::note_flow(s, &mut r, take, false); s.rivals[i] = r; }
+            let reit = src == "reit_listed" || src == "reit_nontraded";
+            let open = src == "core_open_end" || src == "pension_sma";
+            let what = if reit { format!("completed a share offering of {}", money(take)) } else if open { format!("took in {} of new commitments", money(take)) } else { format!("drew {} more from the family", money(take)) };
+            { let mut r = s.rivals[i].clone(); firmend::milestone(s, &mut r, format!("Raised {} ({})", money(take), if reit { "share offering" } else if open { "new commitments" } else { "the family" })); s.rivals[i] = r; }
+            let name = s.rivals[i].name.clone();
+            news(s, format!("{name} {what}."));
+            continue;
+        }
+        {
+            let r = &s.rivals[i];
+            if !late && r.uncalled.is_some() && r.fundDeployed.is_some() && r.fundSize.map_or(0.0, |v| v.0) > 0.0
+                && rival_period_open(s, r) && r.fundDeployed.unwrap().0 < (1.0 - T::SUCCESSOR_DRY_SHARE) * r.fundSize.unwrap().0 { continue; }
+        }
+        if ids.is_empty() { continue; }
+        let band_avail = ids.iter().fold(0.0, |a, id| a + pool_left(s, id));
+        let prior = s.rivals[i].fundSize.map_or(eq, |v| v.0);
+        if band_avail < 0.25 * prior { continue; }
+        let want = round(prior * successor_multiple(s, i));
+        if !(want > 0.0) || min(want, band_avail) < 0.25 * prior { continue; }
+        s.rivals[i].fundRaise = Some(serde_json::from_value(serde_json::json!({ "m": s.month, "target": want })).unwrap());
+        let r = &s.rivals[i];
+        let text = format!("{} is on the road raising its Fund {}, a {} target.", r.name, crate::fmt::number_to_string(r.funds.map_or(1.0, |v| v.0) + 1.0), money(want));
+        news(s, text);
+    }
+}
+
+// ---------------------------------------------------------------- a new firm
+
+/// rivals.ts spareFirmName: when the seeded names are used up, every surname with every form, then two founders.
+fn spare_firm_name(used: &[String], lead: Option<&str>, houses: &[&str]) -> Option<String> {
+    let pool = T::NAME_POOL;
+    let heads: Vec<&str> = match lead { Some(l) => vec![l], None => pool.to_vec() };
+    let has = |n: &str| used.iter().any(|u| u == n);
+    for a in &heads { for h in houses { let n = format!("{a} {h}"); if !has(&n) { return Some(n); } } }
+    for a in &heads {
+        for b in pool {
+            if a == b { continue; }
+            let n = format!("{a} & {b}"); if !has(&n) { return Some(n); }
+            let m = format!("{a} {b} {}", T::HOUSES[(a.encode_utf16().count() + b.encode_utf16().count()) % T::HOUSES.len()]); if !has(&m) { return Some(m); }
+        }
+    }
+    None
+}
+/// rivals.ts kindNames(s, kind, 1, used)[0]: the first unused house of its kind in this town's order, else a new one.
+fn kind_name(s: &GameState, kind: &str, used: &mut Vec<String>) -> String {
+    let of_kind = |xs: &[(&str, &str)]| -> Vec<String> {
+        let mut v: Vec<&str> = xs.iter().filter(|(n, k)| *k == kind && !used.iter().any(|u| u == n)).map(|(n, _)| *n).collect();
+        super::firmops::js_sort_by(&mut v, |a, b| mind::founding(s, a, "seat") - mind::founding(s, b, "seat"));
+        v.into_iter().map(String::from).collect()
+    };
+    let mut names = of_kind(T::ROSTER_OPENING_KINDS);
+    names.extend(of_kind(T::ROSTER_SPARE_KINDS));
+    if let Some(n) = names.into_iter().next() { used.push(n.clone()); return n; }
+    let pool = T::NAME_POOL;
+    let forms: Vec<&str> = if kind == "pension_sma" { T::PENSION_HOUSES.to_vec() } else if kind.starts_with("reit") { T::REIT_HOUSES.to_vec() } else { T::HOUSES.iter().copied().filter(|h| *h != "Development Co.").collect() };
+    let lead = pool[(mind::founding(s, &format!("{kind}:0"), "lead") * pool.len() as f64).floor() as usize];
+    let at = (mind::founding(s, &format!("{kind}:0"), "house") * forms.len() as f64).floor() as usize;
+    let rot: Vec<&str> = forms[at..].iter().chain(forms[..at].iter()).copied().collect();
+    let name = spare_firm_name(used, Some(lead), &rot).or_else(|| spare_firm_name(used, None, T::HOUSES)).unwrap_or_else(|| format!("{lead} 0"));
+    used.push(name.clone());
+    name
+}
+/// rivals.ts firmNameFromFounder: the founder's surname with the first free house; else drawn on the roster stream.
+fn firm_name_from_founder(s: &mut GameState, stem: &str, used: &[String]) -> String {
+    let last = stem.split_whitespace().last().unwrap_or("").to_string();
+    let last = if last.is_empty() { "Spinout".to_string() } else { last };
+    let has = |n: &str| used.iter().any(|u| u == n);
+    for h in T::HOUSES { let n = format!("{last} {h}"); if !has(&n) { return n; } }
+    for _ in 0..20 {
+        let n = format!("{last} {}", T::HOUSES[(super::nation::draw(s, "roster") * T::HOUSES.len() as f64).floor() as usize]);
+        if !has(&n) { return n; }
+    }
+    spare_firm_name(used, Some(&last), T::HOUSES).unwrap_or_else(|| format!("{last} Capital {}", crate::fmt::number_to_string(s.month.0)))
+}
+/// reputation.ts inheritRecord: the spinout's share of its parent's good deals, newest thirty, dated as they were.
+fn inherit_record(s: &GameState, parent: &Rival, share: f64) -> Vec<RivalHeritageItem> {
+    let mut ev: Vec<super::room::Ev> = super::room::rival_evidence(s, parent).into_iter().filter(|e| e.ev > 0.0 && s.month.0 - e.m <= super::room::DROP_M).collect();
+    super::firmops::js_sort_by(&mut ev, |a, b| b.m - a.m);
+    ev.into_iter().take(30).map(|e| RivalHeritageItem { m: JsNum(e.m), ev: JsNum(round(e.ev * share * 100.0) / 100.0), size: JsNum(round(e.size * share * 1000.0) / 1000.0) }).collect()
+}
+
+/// rivals.ts maybeNewFirm: a first close accrues at the street's pitch (a founder waiting to spin out takes the
+/// slot first); when it reaches one, a new fund is raised from the year's first-time money, sized on its team's record.
+pub fn maybe_new_firm(s: &mut GameState) {
+    if super::heirfirm::investor_seats(s) <= 0.0 { s.entryProgress = Some(JsNum(0.0)); return; }
+    let ep = firm_entry_pitch(s);
+    let street_open = ep.leverage > 0.0 && ep.product > 0.0 && ep.pitch > 0.0;
+    let distress_open = ep.distress && ep.product > 0.0 && ep.pitch > 0.0;
+    let month = s.month.0;
+    let ready_idx = s.founderBids.as_ref().and_then(|bs| bs.iter().position(|b| b.readyM.0 <= month));
+    const FOUNDER_WINDOW_M: f64 = 18.0;
+    if let (Some(k), true) = (ready_idx, street_open) {
+        let b = &mut s.founderBids.as_mut().unwrap()[k];
+        b.openMs = Some(JsNum(b.openMs.map_or(0.0, |v| v.0) + 1.0));
+    }
+    if !street_open && !distress_open { s.entryProgress = Some(JsNum(0.0)); return; }
+    let mut founder: Option<FounderBid> = if street_open { ready_idx.map(|k| s.founderBids.as_ref().unwrap()[k].clone()) } else { None };
+    let pool_on = s.poolEntry == Some(true);
+    let parent_early = match &founder { Some(f) if s.rivalReputation.is_some() => s.rivals.iter().position(|x| x.id == f.fromFirmId), _ => None };
+    let heritage: Vec<RivalHeritageItem> = match parent_early {
+        Some(pi) => {
+            let share = founder.as_ref().unwrap().share.map_or_else(|| 1.0 / max(1.0, mind::mind_of(s, &s.rivals[pi]).people.len() as f64), |v| v.0);
+            inherit_record(s, &s.rivals[pi], share)
+        }
+        None => Vec::new(),
+    };
+    let raise_band = if heritage.is_empty() { "Unknown" } else {
+        let ev: Vec<super::room::Ev> = heritage.iter().map(|h| super::room::Ev { m: h.m.0, ev: h.ev.0, size: h.size.0, investor: false }).collect();
+        let (sc, n, deals, inv) = super::room::score_of(&ev, month);
+        super::room::floor_band(sc, n, deals, inv)
+    };
+    let mut raise_ids: Vec<&'static str> = vec!["local", "family"];
+    if investors::band_idx(raise_band) >= investors::band_idx("Institutional") { raise_ids.push("endowment"); }
+    if investors::band_idx(raise_band) >= investors::band_idx("Blue-chip") { raise_ids.push("pension"); }
+    let pool_avail = if pool_on { let mut a = 0.0; for id in &raise_ids { a += { let p = investors::investor_pool(s); investors::pool_left(p, id) }; } a } else { f64::INFINITY };
+    let typical = first_close_of(s, &raise_ids);
+    let pool_factor = if pool_on { min(1.0, pool_avail / max(1.0, typical)) } else { 1.0 };
+    if pool_factor < 1.0 { s.poolBindMs = Some(JsNum(s.poolBindMs.map_or(0.0, |v| v.0) + 1.0)); }
+    let progress = s.entryProgress.map_or(0.0, |v| v.0) + min(1.0, ep.pitch * max(1.0, ep.slots) / T::RAISE_M) * pool_factor;
+    s.entryProgress = Some(JsNum(progress));
+    if progress < 1.0 {
+        if let Some(f) = &founder {
+            // the bid as it stands (its pitching clock ran above)
+            let open_ms = s.founderBids.as_ref().unwrap()[ready_idx.unwrap()].openMs.map_or(0.0, |v| v.0);
+            if open_ms >= FOUNDER_WINDOW_M {
+                let k = ready_idx.unwrap();
+                s.founderBids.as_mut().unwrap().remove(k);
+                s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("The team leaving {} could not raise — no first close; the spinout is off.", f.fromFirmName), bbl: None, why: None, lease: None });
+            }
+        }
+        return;
+    }
+    s.entryProgress = Some(JsNum(progress - 1.0));
+    let mut used: Vec<String> = s.rivals.iter().map(|r| r.name.clone()).collect();
+    let mut name = String::new();
+    let mut spawned_from: Option<serde_json::Value> = None;
+    if let Some(f) = founder.as_mut() {
+        // the bid as it stands now (openMs counted above)
+        *f = s.founderBids.as_ref().unwrap()[ready_idx.unwrap()].clone();
+        s.founderBids.as_mut().unwrap().remove(ready_idx.unwrap());
+        let stem = f.stem.clone().or(f.name.clone()).unwrap_or_default();
+        name = firm_name_from_founder(s, &stem, &used);
+        spawned_from = Some(serde_json::json!({ "firmId": f.fromFirmId, "firmName": f.fromFirmName }));
+    }
+    let parent = founder.as_ref().and_then(|f| s.rivals.iter().position(|x| x.id == f.fromFirmId));
+    let (rec, street) = match parent { Some(pi) => record_and_street(s, &s.rivals[pi]), None => (None, None) };
+    let w = first_close_multiple(rec, street);
+    let low_q = street_quartile_equity(s);
+    let equity = round(min(min(typical * w, if pool_on { max(pool_avail, 0.0) } else { f64::INFINITY }), low_q.unwrap_or(f64::INFINITY)));
+    if !(equity >= 0.25 * typical) || !(equity > 0.0) { return; }
+    let (from, savers) = investors::draw_rival_raise(s, equity, &raise_ids);
+    let got = |id: &str| from.iter().find(|x| x.0 == id).map_or(0.0, |x| x.1);
+    if founder.is_none() { note_first_close(s, equity); }
+    let kind = if founder.is_some() { "value_add_fund" } else if ep.distress { "opportunity_fund" } else if got("endowment") > 0.0 || got("pension") > 0.0 { "value_add_fund" } else { "syndicator" };
+    let id = format!("r{}", s.rivals.len());
+    if founder.is_none() { name = kind_name(s, kind, &mut used); }
+    let ltv = founded_ltv(s, &id, kind);
+    let uncalled = round(equity * T::SUCCESSOR_RESERVE);
+    let mut v = serde_json::json!({ "id": id, "name": name, "capital": kind, "cash": equity - uncalled, "debt": 0, "bbls": [], "targetLtv": ltv,
+        "bornM": s.month, "uncalled": uncalled, "fundSize": equity, "fundDeployed": 0 });
+    if let Some(sf) = spawned_from { v["spawnedFrom"] = sf; }
+    let i = push_rival(s, v);
+    let pool_cap = { let pc = &investors::investor_pool(s).cap; raise_ids.iter().fold(0.0, |a, id| a + max(0.0, pc.get(id).map_or(0.0, |v| v.0))) };
+    {
+        let mut r = s.rivals[i].clone();
+        let nav = rivalbook::nav_of(&r);
+        rivalbook::open_record(s, &mut r, nav, false);
+        r.record.as_mut().unwrap().fund = Some(serde_json::from_value(serde_json::json!({ "m": s.month, "idx": 1, "poolCap": pool_cap, "ids": raise_ids, "n": 1 })).unwrap());
+        let by = match parent { Some(pi) => format!(" by partners out of {}", s.rivals[pi].name), None => String::new() };
+        firmend::milestone(s, &mut r, format!("Founded{by}, with {} raised", money(equity)));
+        r.home = parent.and_then(|pi| s.rivals[pi].home.clone());
+        if !heritage.is_empty() { r.heritage = Some(heritage); }
+        if let Some(person) = founder.as_ref().and_then(|f| f.person.clone()) {
+            r.founder = Some(person.name.clone());
+            let mut bm = mind::found_mind(s, &r);
+            if let Some(p0) = bm.people.first_mut() { p0.name = person.name.clone(); p0.born = person.born; }
+            if let Some(o) = founder.as_ref().and_then(|f| f.carry.as_ref()).and_then(|c| c.outlook.clone()) { bm.outlook = serde_json::from_value(serde_json::to_value(o).unwrap()).unwrap(); }
+            r.mind = Some(bm);
+        }
+        if let Some(c) = founder.as_ref().and_then(|f| f.carry.as_ref()) {
+            if let Some(fc) = c.fc.clone() { r.fc = Some(fc); }
+            if let Some(l) = c.lenderRel.clone() { r.lenderRel = Some(l); }
+            if let Some(cr) = c.creditRec.clone() { r.creditRec = Some(cr); }
+        }
+        r.targetLtv = JsNum(founded_ltv(s, &id, &mind::source_of(&r)));
+        s.rivals[i] = r;
+    }
+    let local = got("local");
+    let inst = equity - local;
+    let sv = round(savers);
+    let mut nv = vec![("equity", equity), ("local", round(local)), ("savers", sv), ("institutions", round(inst))];
+    if let Some(x) = rec { nv.push(("ret5", crate::fmt::to_fixed(x, 4).parse::<f64>().unwrap())); }
+    if let Some(x) = street { nv.push(("street5", crate::fmt::to_fixed(x, 4).parse::<f64>().unwrap())); }
+    let from_txt = if sv > 0.0 { format!(" from {} local savers{}", crate::fmt::to_locale_string(sv), if inst > 0.0 { format!(" and {} from institutions", money(inst)) } else { String::new() }) } else { " from institutions".to_string() };
+    let rec_txt = match rec {
+        Some(x) => format!(": its team's record {}% a year to its partners against the street's {}%", crate::fmt::number_to_string(round(x * 100.0)), crate::fmt::number_to_string(round(street.unwrap_or(0.0) * 100.0))),
+        None => ": a first fund, no record — the first-timers' share of the year's money".to_string(),
+    };
+    let ev = why::Ev { a: Some(WhyEventA::Rival), aid: Some(id.clone()), name: Some(name.clone()), n: Some(nmap(&nv)),
+        ..why::Ev::new("firm.founded", format!("{name} raised {}{from_txt}{rec_txt}", money(equity))) };
+    why::why(s, ev, &[]);
+    let eqm = crate::fmt::to_fixed(equity / 1e6, 0);
+    let text = match &founder {
+        Some(f) => format!("{name} has raised ${eqm}M, spinning out of {}. New buyer in the market.", f.fromFirmName),
+        None => format!("{name} has raised ${eqm}M to buy buildings. New buyer in the market."),
+    };
+    news(s, text);
 }

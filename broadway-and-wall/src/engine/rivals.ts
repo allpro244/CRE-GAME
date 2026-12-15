@@ -110,7 +110,7 @@ import { closeRivalLedger, foldRivalLedger, moveRivalLedger, noteRivalOpex, pool
 // Each row's `style` and `profile` are the legacy words its kind of money is
 // read off (mindMigrate.ts legacySource, the frozen reading) — roster data, not
 // a field any firm carries (step 10.26).
-const FIRMS: { name: string; style: LegacyStyle; equity: number; ltv: number; profile?: string }[] = [
+export const FIRMS: { name: string; style: LegacyStyle; equity: number; ltv: number; profile?: string }[] = [
   // --- the establishment: patient money, low leverage, never a forced seller
   { name: "Calloway & Reed", style: "family", equity: 7_000_000, ltv: 0.32 },
   { name: "Harbor Point Partners", style: "core", equity: 9_000_000, ltv: 0.52 },
@@ -2131,9 +2131,9 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
 export const openingProbe: { on: boolean; last?: { target: TownTarget; seats: Record<FirmKind, number>; party: Record<string, string>; builders0: number } } = { on: false };
 
 /** A pension account or an insurer's is named as one (firmMind.ts SMA_NAME reads these). */
-const PENSION_HOUSES = ["Mutual Life", "Employees' Pension Fund", "Assurance"];
+export const PENSION_HOUSES = ["Mutual Life", "Employees' Pension Fund", "Assurance"];
 /** A REIT is a trust by law (26 U.S.C. 856), and is named as one. */
-const REIT_HOUSES = ["Realty Trust", "Property Trust", "Income Trust"];
+export const REIT_HOUSES = ["Realty Trust", "Property Trust", "Income Trust"];
 
 /**
  * THE NAMES A KIND OF MONEY OPENS UNDER: the roster's houses of that kind
@@ -3643,7 +3643,7 @@ function buildOwnerIx(rs: Rival[]): OwnerIx {
 // are still there and somebody always raises a fund to buy them — a city that
 // loses three shops over a century and never gains one is not a city, it is a
 // slow liquidation.
-const NEW_FIRMS: { name: string; style: LegacyStyle }[] = [
+export const NEW_FIRMS: { name: string; style: LegacyStyle }[] = [
   { name: "Northgate Partners", style: "opportunistic" },
   { name: "Sable & Hale", style: "core" },
   { name: "Drydock Holdings", style: "merchant" },
@@ -3696,7 +3696,7 @@ const SURNAMES = [
   "Norrington", "Ovington", "Prentiss", "Quimby", "Rothwell", "Selkirk",
   "Thackeray", "Underhill", "Vance", "Wardlow", "Yarrow", "Ziegler",
 ];
-const HOUSES = [
+export const HOUSES = [
   "Partners", "Capital", "Holdings", "& Sons", "Realty",
   "Development Co.", "Trust", "Investors", "Property Group", "& Co.",
 ];
@@ -3708,7 +3708,7 @@ const HOUSES = [
  * no stream moves: both surname tables with every form, then two founders.
  */
 let NAME_POOL: string[] | null = null;   // lazy: owners.ts imports this module
-const namePool = () => (NAME_POOL ??= [...new Set([...SURNAMES, ...OWNER_SURNAMES])]);
+export const namePool = () => (NAME_POOL ??= [...new Set([...SURNAMES, ...OWNER_SURNAMES])]);
 function spareFirmName(used: Set<string>, lead?: string, houses = HOUSES): string | null {
   const pool = namePool();
   const heads = lead ? [lead] : pool;
@@ -3957,7 +3957,7 @@ function firmNameFromFounder(s: GameState, stem: string, used: Set<string>): str
  * No RNG; no feud.
  */
 /** Months in the seat before a principal has a record of their own: the two years r is read on (fundSize.ts) [D]. */
-const MIN_TENURE_M = 24;
+export const MIN_TENURE_M = 24;
 const tenureStartOf = (r: Rival, p: Person): number => p.joinedM ?? r.mind?.foundedM ?? r.bornM ?? 0;
 /** A month a principal born in `born` reaches RETIRE_AGE (January of that year). */
 const retireMonthOf = (born: number): number => (born + RETIRE_AGE - START_YEAR) * 12;
@@ -4151,7 +4151,7 @@ function streetQuartileEquity(s: GameState): number | undefined {
  * of each by the stock it manages, paid in; the closed-end fund on the
  * ladder is a GP sponsor's and the player's.
  */
-function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
+export function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
   const { product, pitch } = firmEntryPitch(s);
   if (!(product > 0 && pitch > 0)) {
     // A RAISE IN FLIGHT DIES WITH THE WINDOW, as a first close's does
@@ -4423,7 +4423,7 @@ export const SUCCESSOR_DRY_SHARE = 0.25;
 export const SUCCESSOR_RESERVE = 0.40;
 
 
-function maybeNewFirm(s: GameState) {
+export function maybeNewFirm(s: GameState) {
   // no seat for a domestic investor (investorSeats: the CBP count under the
   // street's ceiling): nothing raises, nothing accrues
   if (investorSeats(s) <= 0) { s.entryProgress = 0; return; }

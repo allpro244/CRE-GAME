@@ -367,6 +367,24 @@ const TABLES = [
   ["FOREIGN_FUNDS", E.FOREIGN_FUNDS],
   ["LAND_FUNDS", E.LAND_FUNDS],
   ["OWNER_ERR_SIGMA", E.OWNER_ERR_SIGMA],
+  // rivals.ts the money a firm that IS the money raises from (OWN_POOLS) and a junior's tenure before it spins out;
+  // fundSize.ts the open-end funds' flow on their rank (Downs et al. 2016) and firmRecord.ts the record's window
+  ["OWN_POOLS", E.OWN_POOLS],
+  ["MIN_TENURE_M", E.MIN_TENURE_M],
+  ["SUCCESSOR_DRY_SHARE", E.SUCCESSOR_DRY_SHARE],
+  ["DOWNS_LOW", E.DOWNS_LOW],
+  ["DOWNS_MID", E.DOWNS_MID],
+  ["DOWNS_HIGH", E.DOWNS_HIGH],
+  ["DOWNS_LEVEL", E.DOWNS_LEVEL],
+  ["RECORD_WINDOW_M", E.RECORD_WINDOW_M],
+  // rivals.ts the roster's houses by kind of money, in the opening's order then the spare list's (kindNames; legacySource
+  // reads each one's kind), the surnames a spare name is built from (namePool), and the houses' forms
+  ["ROSTER_OPENING_KINDS", Object.fromEntries(E.FIRMS.map((f) => [f.name, E.legacySource(f)]))],
+  ["ROSTER_SPARE_KINDS", Object.fromEntries(E.NEW_FIRMS.map((f) => [f.name, E.legacySource(f)]))],
+  ["NAME_POOL", E.namePool()],
+  ["HOUSES", E.HOUSES],
+  ["PENSION_HOUSES", E.PENSION_HOUSES],
+  ["REIT_HOUSES", E.REIT_HOUSES],
   // beliefs.ts VALUATION_SD (a bid round's shade) and PREMARKET_M (months a listing goes only to its broker's clients)
   ["VALUATION_SD", E.VALUATION_SD],
   ["PREMARKET_M", E.PREMARKET_M],

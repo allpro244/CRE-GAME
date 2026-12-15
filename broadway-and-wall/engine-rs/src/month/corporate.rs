@@ -106,7 +106,7 @@ fn deaths_and_log(s: &mut GameState, i: usize) -> bool {
     true
 }
 /// firmMind.ts retireAndLog: this January's retirements at one firm, to its log.
-fn retire_and_log(s: &mut GameState, i: usize) {
+pub(super) fn retire_and_log(s: &mut GameState, i: usize) {
     let before = mind_at(s, i).people.first().map(|p| p.name.clone());
     let m = s.rivals[i].mind.clone().unwrap();
     let yr = year(s);
@@ -168,11 +168,11 @@ fn street_ten_year_return(s: &GameState) -> Option<f64> {
     if xs.is_empty() { None } else { Some(xs[xs.len() / 2]) }
 }
 /// fundSize.ts chungSlope.
-fn chung_slope(n: f64) -> f64 { let k = min(T::CHUNG_N_MAX, max(1.0, n.floor())); T::CHUNG_B0 + T::CHUNG_BN * k }
+pub(super) fn chung_slope(n: f64) -> f64 { let k = min(T::CHUNG_N_MAX, max(1.0, n.floor())); T::CHUNG_B0 + T::CHUNG_BN * k }
 /// fundSize.ts excessOf.
-fn excess_of(own: Option<f64>, street: Option<f64>) -> f64 { match (own, street) { (Some(o), Some(st)) => o - st, _ => 0.0 } }
+pub(super) fn excess_of(own: Option<f64>, street: Option<f64>) -> f64 { match (own, street) { (Some(o), Some(st)) => o - st, _ => 0.0 } }
 /// fundSize.ts poolGrowth: the pools it closed on now, over then; 1 with no close on the record.
-fn pool_growth(s: &mut GameState, i: usize) -> f64 {
+pub(super) fn pool_growth(s: &mut GameState, i: usize) -> f64 {
     let Some(f) = s.rivals[i].record.as_ref().and_then(|x| x.fund.clone()) else { return 1.0 };
     if !(f.poolCap.0 > 0.0) { return 1.0; }
     let cap = investors::investor_pool(s).cap.clone();

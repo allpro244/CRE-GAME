@@ -175,6 +175,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickCorporate" => lots::with_parcels(|p| corporate::tick_corporate(s, p)),
         "maybeLandFund" => lots::with_parcels(|p| firmentry::maybe_land_fund(s, p)),
         "tickForeignMoney" => firmentry::tick_foreign_money(s),
+        "maybeNewFirm" => firmentry::maybe_new_firm(s),
+        "maybeSuccessorFunds" => lots::with_parcels(|p| firmentry::maybe_successor_funds(s, p)),
         "tickTakePrivateApproach" => lots::with_parcels(|p| takeprivate::tick_take_private_approach(s, p)),
         "tickCityGov" => citygov::tick_city_gov(s),
         "tickPlanning" => planning::tick_planning(s),

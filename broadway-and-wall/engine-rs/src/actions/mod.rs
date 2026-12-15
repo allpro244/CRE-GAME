@@ -19,6 +19,7 @@ pub mod debtreads;
 pub mod fund;
 pub mod leasing;
 pub mod lendersreads;
+pub mod loanbook;
 pub mod offmarket;
 pub mod queries;
 pub mod quotes;
@@ -93,6 +94,7 @@ const RUNS: &[Run] = &[
     fund::run,
     leasing::run,
     lendersreads::run,
+    loanbook::run,
     offmarket::run,
     queries::run,
     settings::run,

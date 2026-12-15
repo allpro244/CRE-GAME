@@ -2386,6 +2386,16 @@ function forgetMonthViews(s: GameState): void {
  * nothing, so a Month click is unchanged (test/span-months.mjs).
  */
 export function freshMonthViews(s: GameState): void {
+  forgetMonthMemory(s);
+  // ...and last month's noted reserves (GameState.monthReserve), which a copy never carries (types.ts cloneStateRaw).
+  // They are read only in their own month (rivals.ts reserveOf), so no number moves; but a month run in place (the
+  // sim worker's `owned` copy, a span) kept the key where the last month wrote it, and a copy writes it anew at the
+  // end, so the two states differed in key order, which a save and the determinism hash both see
+  // (test/helpers-determinism.mjs, "in place", from month 2).
+  delete s.monthReserve;
+}
+/** freshMonthViews' module memory alone (no value of the state): what a driver that runs the step in Rust still drops here (rsDrive.ts). */
+export function forgetMonthMemory(s: GameState): void {
   forgetMonthViews(s);
   forgetNamesInUse(s);
   forgetSkyline(s);

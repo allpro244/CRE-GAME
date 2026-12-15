@@ -29,8 +29,10 @@ void fragment() {
 	// the oil stripe between them is under the snow
 	float sn = smoothstep(0.1, 0.5, city_snow);
 	float sl = sn * wheel;
-	c = mix(c, mix(vec3(0.33, 0.31, 0.28), vec3(0.09, 0.085, 0.08), smoothstep(0.35, 0.8, across)), sl);
-	a = mix(a, smoothstep(0.0, 0.45, across) * (0.8 + 0.2 * n) * 0.95, sl);
+	// [city-light, weather board] the road is ploughed dark (ground.gdshader): the wheel
+	// paths are only a darker, wetter sheen in it, not pale ruts
+	c = mix(c, vec3(0.06, 0.06, 0.06), sl);
+	a = mix(a, smoothstep(0.2, 0.8, across) * (0.8 + 0.2 * n) * 0.45, sl);
 	r = mix(r, 0.12, sl);
 	a *= 1.0 - sn * (1.0 - wheel);
 	// rain: the wheel paths shine

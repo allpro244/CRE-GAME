@@ -217,9 +217,13 @@ void fragment() {
 	if (city_wet > 0.001 && grass < 0.5 && lawn < 0.5 && sand < 0.5) {
 		float soak = city_wet * (road > 0.5 ? 1.0 : 0.85);
 		col *= 1.0 - 0.38 * soak;
-		rough = mix(rough, 0.22, soak * 0.85);
+		rough = mix(rough, 0.12, soak * 0.9);   // [city-light] wet asphalt mirrors the sky and facades
 		float low = texture(noise, wp.xz / 14.0 + 0.19).r * 0.7 + n3 * 0.3;
-		float puddle = smoothstep(1.0 - city_wet * 0.42, 1.04 - city_wet * 0.42, low) * (road > 0.5 || footway > 0.5 ? 1.0 : 0.0);
+		float puddle = smoothstep(1.0 - city_wet * 0.5, 1.04 - city_wet * 0.5, low) * (road > 0.5 || footway > 0.5 ? 1.0 : 0.0);
+		// [city-light, weather board] water stands along the kerb in the gutter, in pools
+		if (gutter > 0.5) {
+			puddle = max(puddle, smoothstep(0.35, 0.75, UV.y) * smoothstep(0.35, 0.5, low));
+		}
 		col = mix(col, col * 0.55, puddle);
 		rough = mix(rough, 0.03, puddle);
 		// rain rings on the puddles (and in the gutters' film of water)
@@ -239,12 +243,14 @@ void fragment() {
 		float drift = texture(noise, wp.xz / 6.0 + 0.53).r * 0.6 + n3 * 0.4;
 		float cover = smoothstep(1.0 - city_snow * 1.25, 1.15 - city_snow, drift);
 		if (road > 0.5) {
-			// ploughed but not cleared: packed snow, pale grey and patchy, lies over the
-			// whole carriageway (the wheel tracks are cut dark through it, wear.gdshader)
-			float pack = smoothstep(0.2, 0.7, city_snow) * (0.78 + 0.22 * smoothstep(0.3, 0.7, drift));
-			vec3 packed = vec3(0.76, 0.77, 0.8) * (0.9 + 0.14 * n3) - vec3(0.06) * smoothstep(0.55, 0.85, n1);
-			col = mix(col, packed, pack);
-			rough = mix(rough, 0.6, pack);
+			// [city-light, weather board] ploughed and salted, as a New York avenue the day
+			// after: dark wet asphalt with grey slush lying in patches, not a white sheet
+			float slush = smoothstep(0.45, 0.75, drift) * smoothstep(0.2, 0.7, city_snow);
+			col *= 1.0 - 0.4 * smoothstep(0.1, 0.5, city_snow);
+			rough = mix(rough, 0.25, smoothstep(0.1, 0.5, city_snow));
+			vec3 grey = vec3(0.55, 0.56, 0.58) * (0.85 + 0.2 * n3);
+			col = mix(col, grey, slush * 0.85);
+			rough = mix(rough, 0.55, slush);
 			cover = 0.0;
 		} else if (footway > 0.5) {
 			cover = max(cover, smoothstep(0.1, 0.5, city_snow)) * 0.92;

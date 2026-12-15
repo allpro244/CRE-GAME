@@ -1,0 +1,79 @@
+{
+ "note": "Camera shots shared by Blender, Bevy and Godot. Blender coordinates: x along the block, y across it, z up, metres. Engines convert to Y-up as (x, z, -y). Sun azimuth is clockwise from +y; elevation above the horizon.",
+ "sun": {
+  "azimuth_deg": 205,
+  "elevation_deg": 34
+ },
+ "shots": [
+  {
+   "name": "1_across_the_street",
+   "pos": [
+    -25,
+    -34.3,
+    1.85
+   ],
+   "look": [
+    4,
+    -24,
+    7
+   ],
+   "fov_deg": 72
+  },
+  {
+   "name": "2_down_the_sidewalk",
+   "pos": [
+    -29,
+    -28.6,
+    1.85
+   ],
+   "look": [
+    30,
+    -28.2,
+    5.0
+   ],
+   "fov_deg": 72
+  },
+  {
+   "name": "3_street_corner",
+   "pos": [
+    38.5,
+    -27,
+    1.85
+   ],
+   "look": [
+    18,
+    -4,
+    11
+   ],
+   "fov_deg": 72
+  },
+  {
+   "name": "4_north_side",
+   "pos": [
+    26,
+    35.8,
+    1.85
+   ],
+   "look": [
+    -8,
+    24,
+    9
+   ],
+   "fov_deg": 72
+  },
+  {
+   "name": "5_aerial",
+   "pos": [
+    -75,
+    -95,
+    62
+   ],
+   "look": [
+    0,
+    -2,
+    8
+   ],
+   "fov_deg": 48
+  }
+ ]
+}

@@ -49,6 +49,7 @@ pub mod playerworkout;
 pub mod facility;
 pub mod privatecredit;
 pub mod playernotes;
+pub mod refi;
 pub mod signing;
 pub mod respond;
 pub mod autolease;
@@ -1659,6 +1660,22 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
             loc::tick_loc(s, &mut dv, p, &mut snap);
+        }),
+        // debt.ts refiQuotes on every deed of the player's: each sheet's proceeds, coupon, sheet coupon and whether it is on
+        // offer; the value and the payoff (test/rs-step.mjs refiQuotesAll)
+        "refiQuotesAll" => return lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let bbls: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
+            let mut v: Vec<f64> = Vec::new();
+            for b in &bbls {
+                if let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) { let h = s.holdings.get(b).unwrap().clone(); let c = balloon::debt_collateral(s, &mut dv, p, &mut snap, &h, &rec); v.extend([c.value, c.noi, c.hair, c.stab.unwrap_or(-1.0), c.cost_cap.unwrap_or(-1.0), if c.vacant_dirt { 1.0 } else { 0.0 }]); }
+                let (qs, value, payoff) = refi::refi_quotes(s, &mut dv, p, &mut snap, b);
+                v.extend([value, payoff, qs.len() as f64]);
+                for q in &qs { v.extend([q.max_proceeds, q.rate_pct, q.sheet_pct, if q.available { 1.0 } else { 0.0 }]); }
+            }
+            ret(&v.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
         // notes.ts serviceNotes: a month of the notes the player owns
         "serviceNotes" => lots::with_parcels(|p| {

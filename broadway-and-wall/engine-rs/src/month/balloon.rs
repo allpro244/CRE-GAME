@@ -159,7 +159,7 @@ fn scheduled_payment(balance: f64, rate_pct: f64, io: bool, amort_years: f64) ->
 }
 /// debt.ts playerOffers: every other desk's quote to the player on this building
 #[allow(clippy::too_many_arguments)]
-fn player_offers(s: &GameState, chosen: &Product, price: f64, noi_yr: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<f64>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>) -> Vec<Contest> {
+pub fn player_offers(s: &GameState, chosen: &Product, price: f64, noi_yr: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<f64>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>) -> Vec<Contest> {
     let land = !(noi_yr > 0.0);
     let mut out = Vec::new();
     for pr in qt::products() {

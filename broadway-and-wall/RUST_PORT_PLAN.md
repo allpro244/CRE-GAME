@@ -1444,6 +1444,15 @@ the month much. So:
   next booking, so a second booking in the same month erases it. Only a NaN amount reaches it (a jittered market:
   a negative location pivot makes `collateralAsIs` NaN); the PREP keeps such buildings off a defaulted note. A
   whole month in Rust should carry the state's own nulls apart from the month's NaNs (phase 4).
+- **The player's refinance card, its numbers** (reader `refiQuotesAll`; `engine-rs/src/month/refi.rs`): debt.ts
+  `refiQuotes` (every sheet on the deed's `debtCollateral`, cut for the roll, at `playerRate`, refused as the same
+  loan again by `noOpRefi` with `refiCost`, what may be written; the payoff with a pledged deed's release,
+  facility.ts `allocatedAmount` and `releaseCost`). The reader also returns `debtCollateral` itself on every deed.
+  The card's words are not ported. It is what `tickPrivateBorrow` reads.
+  FINDING (Rust, fixed): `holding.rs` `holding_noi_yr` had no lot branch: value.ts `holdingNOIYr` reads a lot (land,
+  or no building) as `lotStatementYr(rec, econ).noi`, the car park less the carry, and the Rust went on to the
+  operating statement and read 0. No replay had asked it about a lot until the refinance card read the player's
+  development site. `lot_statement_noi` is the branch now; the whole replay suite was re-run on it.
 
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its

@@ -135,6 +135,18 @@ const ALL = {
     }
     return out;
   },
+  // debt.ts refiQuotes on every deed of the player's: each sheet's proceeds, coupon, sheet coupon and whether it is on
+  // offer; the value and the payoff
+  refiQuotesAll: (s) => {
+    const v = [];
+    for (const b of Object.keys(s.holdings ?? {})) {
+      const r = E.refiQuotes(s, parcels, b);
+      { const h = s.holdings[b], rec = E.resolveRec(parcels, s, b); if (rec) { const c = E.debtCollateral(s, parcels, h, rec); v.push(c.value, c.noi, c.hair.mult, c.stab?.value ?? -1, c.costCap ?? -1, c.vacantDirt ? 1 : 0); } }
+      v.push(r.value, r.payoff, r.quotes.length);
+      for (const q of r.quotes) v.push(q.maxProceeds, q.ratePct, q.sheetPct, q.available ? 1 : 0);
+    }
+    return v;
+  },
   // notes.ts serviceNotes: a month of the notes the player owns (tickNotes makes the list first)
   serviceNotes: (s) => { if (!s.notes) s.notes = []; E.serviceNotes(s, parcels); },
   // privateCredit.ts tickPrivateCredit: firms' asks for a private bridge, lapsing and new
@@ -1467,7 +1479,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["netWorthAll", "playerQuoteAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["refiQuotesAll", "netWorthAll", "playerQuoteAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -2137,6 +2149,20 @@ const PREP = {
     else if (z < 0.4) { x.cash = 1e4; x.loc.balance = fin(E.locLimit(x, parcels), 0) + 1e6; x.cash = fin(E.monthlyDebtService(x), 0) + 2e5 * rand(); }
     const d0 = Object.values(x.developments ?? {})[0];
     if (d0 && rand() < 0.4) for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.3) x.developments[h.bbl] = { ...JSON.parse(JSON.stringify(d0)), bbl: h.bbl };
+  },
+  // tickLoanAll's notes (every product, mezz, defaults, the record and standing), a facility on some deeds, and notes
+  // just written on the sheet that would quote them again (the same loan: nothing to refinance)
+  refiQuotesAll: (x) => {
+    PREP.tickLoanAll(x);
+    const m = x.month, hs = Object.values(x.holdings ?? {}).filter((h) => !h.fundOwned);
+    for (const h of hs) {
+      if (h.loan && rand() < 0.3) { h.loan.product = ["harbor", "savings", "pelican", "conduit", "harborFloat"][Math.floor(rand() * 5)]; h.loan.originM = m - Math.floor(rand() * 3); h.loan.maturityM = m + 30 + Math.floor(rand() * 60); delete h.loan.holder; if (rand() < 0.5) { h.loan.prepay = "stepdown"; h.loan.prepayUntilM = m + 30; } }
+      if (rand() < 0.15) h.boughtM = m - 2;
+    }
+    if (hs.length >= 2 && rand() < 0.6) {
+      const pool = hs.slice(0, 2 + Math.floor(rand() * 3)).map((h) => h.bbl);
+      x.facility = { bbls: pool, balance: 5e6 + rand() * 3e7, drawn: 1e7, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: m - 10, maturityM: m + 40, ioUntilM: m, amortYears: 30, monthlyPmt: 6e4, minDSCR: 1.2, maxLTV: 0.7, recourse: true };
+    }
   },
   // notes the player owns on firms' buildings: performing (paying, maturing now, the building short of its coupon,
   // the firm rich or dry), not paying (filed or not, arrears, a firm able to reinstate or pay off), private paper

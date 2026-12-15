@@ -9,12 +9,9 @@
 // something to act on), each also jittered `--fuzz` times; on odd copies an action's PREP shapes the state
 // for its rarer branches. Every action must have changed a state somewhere and refused somewhere, or the
 // replay proves nothing about it (the run fails naming it).
-import { assertFreshBundle } from "./fresh.mjs";
 import { createRequire } from "node:module";
+import { ACTIONS, E, EARLIER, appWhere, bbls, adjacency, city, parcels, rand, replacer, reseed, reviver } from "./rs-action/common.mjs";
 
-assertFreshBundle();
-const E = await import("./.engine.mjs");
-const { loadCity, appWhere } = await import("./city.mjs");
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const TYPED = arg("--typed");
 if (!TYPED) { console.error("rs-action: --typed <dir> (node tools/engine-rs.mjs --typed-state <dir>)"); process.exit(2); }
@@ -24,430 +21,20 @@ const SEEDS = arg("--seeds", "550991,12007").split(",").map(Number);
 const FUZZ = Number(arg("--fuzz", 3));
 const CASES = Number(arg("--cases", 0));
 
-const city = loadCity(0, E.normalizeParcels);
-const { parcels, bbls, adjacency } = city;
 { const n = rs.parcels_load(JSON.stringify(parcels)); if (String(n).startsWith("error")) { console.error(`rs-action: parcels_load: ${n}`); process.exit(1); } }
 { const n = rs.adjacency_load(JSON.stringify(adjacency ?? null)); if (String(n).startsWith("error")) { console.error(`rs-action: adjacency_load: ${n}`); process.exit(1); } }
 
-let lcg = 0x5bd1e995;
-const rand = () => ((lcg = (Math.imul(lcg, 1664525) + 1013904223) >>> 0) / 4294967296);
-const pick = (xs) => xs[Math.floor(rand() * xs.length)];
-
-/** The parcels a query is asked about: the player's deeds, a few listings, a bare lot and a building nobody lists. */
-const OTHER = [bbls.find((b) => parcels[b].class === "land" && parcels[b].lotArea > 4000), bbls.find((b) => parcels[b].class === "office" && parcels[b].bldgArea > 20000)].filter(Boolean);
-const held = (s) => Object.keys(s.holdings ?? {});
-const someBbls = (s) => [...held(s), ...s.listings.slice(0, 3).map((l) => l.bbl), ...OTHER];
-const rec = (s, b) => E.resolveRec(parcels, s, b);
-const H = (s, b) => s.holdings[b];
-const USES = ["office", "retail", "industrial", "multifamily"];
-const usesOf = (s, b) => { const r = rec(s, b); return r ? [...new Set([...E.uses(r), "multifamily"])] : []; };
-/** A holding's shapes the queries' branches turn on: free rent running, a leased fee, the flats' own rent, the market occupancy. */
-function prepHeld(x) {
-  for (const h of Object.values(x.holdings ?? {})) {
-    const v = rand();
-    if (v < 0.15) h.groundLeased = true;
-    else if (v < 0.35) delete h.resRentPsf;
-    else if (v < 0.5) h.resRentPsf = 20 + 40 * rand();
-    if (rand() < 0.3) delete h.occ;
-    if (rand() < 0.3) delete h.condIdx;
-    for (const t of h.tenants ?? []) if (rand() < 0.5) t.freeUntilM = x.month + Math.floor(rand() * 18) - 4;
-  }
-}
-function QUERIES() {
-  const q = (ts, cases, extra = {}) => ({ read: true, noWhy: true, ts, cases, prep: prepHeld, ...extra });
-  // value.ts
-  const out = {
-    initialCondition: q((s, [b]) => E.initialCondition(rec(s, b)), (s) => someBbls(s).map((b) => [b])),
-    marketAppraisal: q((s, [b, g]) => E.marketAppraisal(s, rec(s, b), b, g, parcels),
-      (s) => someBbls(s).flatMap((b) => { const h = H(s, b); return h ? [[b, h.condition]] : [[b, undefined], [b, E.initialCondition(rec(s, b))], [b, "worn"]]; })),
-    useRentableSf: q((s, [b, u]) => E.useRentableSf(rec(s, b), u), (s) => someBbls(s).flatMap((b) => usesOf(s, b).map((u) => [b, u]))),
-    marketRentPsfYr: q((s, [b, c, i]) => E.marketRentPsfYr(rec(s, b), s.econ, c, i),
-      (s) => someBbls(s).flatMap((b) => { const h = H(s, b); return h ? [[b, h.condition, h.condIdx], [b, h.condition]] : [[b, E.initialCondition(rec(s, b))], [b, "good"]]; })),
-    flatsRollPsf: q((s, [b]) => E.flatsRollPsf(rec(s, b), s.econ, H(s, b)), (s) => held(s).map((b) => [b])),
-    useRentPsfYr: q((s, [b, c, u, i]) => E.useRentPsfYr(rec(s, b), s.econ, c, u, i),
-      (s) => someBbls(s).flatMap((b) => { const h = H(s, b); return usesOf(s, b).map((u) => h ? [b, h.condition, u, h.condIdx] : [b, E.initialCondition(rec(s, b)), u]); })),
-    operatingStatement: q((s, [b, m]) => E.operatingStatement(rec(s, b), s.econ, H(s, b), m ?? Infinity), (s) => held(s).flatMap((b) => [[b, s.month], [b, undefined]])),
-    recoveryOf: q((s, [b, i]) => E.recoveryOf(H(s, b).tenants[i]), (s) => held(s).flatMap((b) => H(s, b).tenants.map((_, i) => [b, i])),
-      { prep: (x) => { prepHeld(x); for (const h of Object.values(x.holdings ?? {})) for (const t of h.tenants ?? []) { const v = rand(); if (v < 0.3) delete t.recovery; if (v < 0.5) t.net = !t.net; } } }),
-    landValue: q((s, [b]) => E.landValue(rec(s, b), s.econ), (s) => someBbls(s).map((b) => [b])),
-    physicalOcc: q((s, [b]) => E.physicalOcc(rec(s, b), H(s, b)), (s) => held(s).map((b) => [b])),
-    assetValue: q((s, [b, c, i]) => E.assetValue(rec(s, b), s.econ, c, i),
-      (s) => someBbls(s).flatMap((b) => { const h = H(s, b); return h ? [[b, h.condition, h.condIdx]] : [[b, E.initialCondition(rec(s, b))], [b, "standard"]]; })),
-    capRateFor: q((s, [b, c, i]) => E.capRateFor(rec(s, b), s.econ, c, i),
-      (s) => someBbls(s).flatMap((b) => { const h = H(s, b); return h ? [[b, h.condition, h.condIdx]] : [[b, E.initialCondition(rec(s, b))], [b, "worn", 0.3]]; })),
-    plateOf: q((s, [b]) => E.plateOf(rec(s, b)), (s) => someBbls(s).map((b) => [b])),
-    remainingAbatement: q((s, [b, m]) => E.remainingAbatement(H(s, b), m), (s) => held(s).flatMap((b) => [[b, s.month], [b, s.month + 7]])),
-  };
-  // leasing.ts: the letters are arguments (the interface holds the letter): the state's own, and one of each kind
-  // written for each deed, its fee as the interface reads it (exclusiveFeeRate) and the house rate
-  const letters = (s) => [...(s.lois ?? []), ...held(s).flatMap((b) => ["new", "renewal", "expansion", "prelease"].map((kind, i) => ({
-    id: 900 + i, bbl: b, kind, name: "Probe Tenant LLC", sector: "law", credit: i % 3, sf: 1500 + 9000 * rand(), rentPsf: 20 + 60 * rand(),
-    termM: 36 + Math.floor(rand() * 96), tiPsf: rand() < 0.3 ? 0 : 60 * rand(), freeM: Math.floor(rand() * 8), net: rand() < 0.5, expiresM: s.month + 2,
-    ...(rand() < 0.5 ? { bumpPct: rand() < 0.2 ? NaN : 4 * rand() } : {}), ...(rand() < 0.4 ? { demiseCost: 2e5 * rand() } : {}),
-  })))];
-  const prepBroker = (x) => { prepHeld(x); for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.5) h.broker = true; };
-  Object.assign(out, {
-    walt: q((s, [b, m]) => E.walt(H(s, b), m), (s) => held(s).flatMap((b) => [[b, s.month], [b, s.month + 30]]),
-      { prep: (x) => { prepHeld(x); for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.3) h.tenants = []; } }),
-    useVacantSf: q((s, [b, u, m]) => E.useVacantSf(rec(s, b), H(s, b), u, m), (s) => held(s).flatMap((b) => usesOf(s, b).flatMap((u) => [[b, u, s.month], [b, u, undefined]])),
-      { prep: (x) => { prepHeld(x); for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.6) h.makeReady = [...(h.makeReady ?? []), { sf: 2000 * rand(), readyM: x.month + 2, ...(rand() < 0.7 ? { use: USES[Math.floor(rand() * 4)] } : {}) }]; } }),
-    minLettableSf: q((s, [b, u]) => E.minLettableSf(rec(s, b), u), (s) => someBbls(s).flatMap((b) => usesOf(s, b).map((u) => [b, u]))),
-    loiSigningCost: q((s, [l, f]) => E.loiSigningCost(l, f), (s) => letters(s).flatMap((l) => [[l, E.exclusiveFeeRate(s.holdings[l.bbl], l)], [l, undefined]]), { prep: prepBroker }),
-    loiSigningCash: q((s, [l, f]) => E.loiSigningCash(l, f), (s) => letters(s).map((l) => [l, E.exclusiveFeeRate(s.holdings[l.bbl], l)]), { prep: prepBroker }),
-    bumpOf: q((s, [t]) => E.bumpOf(t), (s) => [...letters(s), ...held(s).flatMap((b) => H(s, b).tenants)].map((t) => [t])),
-    exclusiveFeeRate: q((s, [b, l]) => E.exclusiveFeeRate(s.holdings[b], l), (s) => letters(s).flatMap((l) => [[l.bbl, l], [l.bbl, undefined]]), { prep: prepBroker }),
-    isCommercial: q((s, [b]) => E.isCommercial(rec(s, b)), (s) => someBbls(s).map((b) => [b])),
-    vacantSf: q((s, [b]) => E.vacantSf(rec(s, b), H(s, b)), (s) => held(s).map((b) => [b])),
-    // mix.ts, space.ts
-    dominantUse: q((s, [b]) => E.dominantUse(rec(s, b)), (s) => someBbls(s).map((b) => [b])),
-    uses: q((s, [b]) => E.uses(rec(s, b)), (s) => someBbls(s).map((b) => [b])),
-    useSf: q((s, [b, u]) => E.useSf(rec(s, b), u), (s) => someBbls(s).flatMap((b) => usesOf(s, b).map((u) => [b, u]))),
-    availability: q((s, [k]) => E.availability(s.econ, k), () => USES.map((k) => [k]),
-      { prep: (x) => { const v = rand(); if (v < 0.3) delete x.econ.sublet; else if (v < 0.5) for (const k of Object.keys(x.econ.cityVac)) if (rand() < 0.5) delete x.econ.cityVac[k]; else if (v < 0.6) for (const k of Object.keys(x.econ.stock)) if (rand() < 0.5) delete x.econ.stock[k]; } }),
-  });
-  // dev.ts, absorption.ts, pricing.ts, market.ts
-  Object.assign(out, {
-    replacementCost: q((s, [b]) => E.replacementCost(rec(s, b), s.econ), (s) => someBbls(s).map((b) => [b])),
-    currentAskPsfYr: q((s, [b, u]) => E.currentAskPsfYr(rec(s, b), s.econ, H(s, b), u), (s) => held(s).flatMap((b) => usesOf(s, b).map((u) => [b, u])),
-      { prep: (x) => { prepHeld(x); for (const h of Object.values(x.holdings ?? {})) { const v = rand(); if (v < 0.3) delete h.ask; else if (v < 0.5 && h.ask) for (const k of Object.keys(h.ask)) h.ask[k].a = 0; if (rand() < 0.4) h.darkMs = Math.floor(rand() * 30); if (rand() < 0.3) h.stance = 1; } } }),
-    // as the banks' desk and the markets' money strip call it: each bank's income product on its own benchmark
-    bankRatePct: q((s, [bn, sp, t]) => E.bankRatePct(bn, sp, t), (s) => [
-      ...E.PRODUCTS.filter((p) => !p.mezz).flatMap((p) => { const bench = p.floating ? E.shortIndexOf(s.econ) : s.econ.indexRate, sp = E.productSpread(s, p); return [[bench, sp, { rel: E.relDiscount(s, p) }], [bench, sp]]; }),
-      [-3, 1, {}], [5, 2, { standingAdd: 0.5, rel: 0.25, dealAdd: 0.1 }], [0.015, 0.02, { rel: 0.3 }]]),
-    shortIndexOf: q((s) => E.shortIndexOf(s.econ), () => [[]],
-      { prep: (x) => { const v = rand(); if (v < 0.4) delete x.econ.shortIndex; if (v < 0.2) delete x.econ.nat; } }),
-  });
-  return out;
-}
-
-/**
- * Each action: how TypeScript calls it (`ts(s, args)` returns its result object), the argument lists to try on
- * a state (`cases(s)`), and a PREP for odd fuzz copies.
- */
-const ACTIONS = {
-  // credit.ts: the line drawn (nothing, a little, what is left, too much) and paid down
-  drawLoc: {
-    ts: (s, a) => E.drawLoc(s, parcels, ...a),
-    cases: (s) => { const av = E.locAvailable(s, parcels); return [[0], [-5e4], [NaN], [5e4], [Math.max(1, av * 0.5)], [av], [av + 1e5], [1e12]]; },
-    prep: (x) => { const u = rand(); if (u < 0.3) x.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 }; else if (u < 0.5) x.loc.balance = (x.loc.balance ?? 0) + 5e6; if (rand() < 0.3) x.sponsor = { events: [{ m: x.month - 2, kind: "deficiency", address: "1 Main St", amount: 4e5 }] }; },
-  },
-  // debt.ts payOffLoan: every deed, one not held; the player flush or not, a deed pledged to the facility, a JV
-  // partner, a mezz behind the senior, a penalty, a balance already zero, a fund deed near its advance cap
-  payOffLoan: {
-    ts: (s, a) => E.payOffLoan(s, parcels, ...a),
-    cases: (s) => [...Object.keys(s.holdings ?? {}).map((b) => [b]), ["9999999999"]],
-    prep: (x) => {
-      const hs = Object.values(x.holdings ?? {});
-      const u = rand();
-      if (u < 0.3) x.cash = 5e8; else if (u < 0.5) x.cash = 1e4;
-      hs.forEach((h, i) => {
-        if (!h.loan) return;
-        const v = rand();
-        if (v < 0.15) h.jv = { partner: "Partner LP", share: 0.3, sinceM: x.month - 6, price: 1e6 };
-        else if (v < 0.3) h.mezz = { ...h.loan, holder: "Cordage Debt Partners", balance: 3e5, principal: 3e5, recourse: false, monthlyPmt: 3000 };
-        else if (v < 0.4) h.loan.balance = 0;
-        if (rand() < 0.4) { h.loan.prepay = ["open", "stepdown", "yieldmaint"][Math.floor(rand() * 3)]; h.loan.prepayUntilM = x.month + 24; }
-        if (i === 0 && rand() < 0.2) x.facility = { bbls: [h.bbl], balance: 1e6, drawn: 1e6, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: x.month - 10, maturityM: x.month + 40, ioUntilM: x.month, amortYears: 30, monthlyPmt: 6e3, minDSCR: 1.2, maxLTV: 0.7, recourse: true };
-      });
-      if (rand() < 0.15 && hs[1]?.loan) { delete hs[1].loan; hs[1].loan = null; }
-    },
-  },
-  // debt.ts paydownLoan: each deed by nothing, a bad amount, a little, half, and the whole balance; the payOffLoan
-  // states, and covenants breached (a sweep on, months in breach) that a smaller loan may cure
-  paydownLoan: {
-    ts: (s, a) => E.paydownLoan(s, parcels, ...a),
-    cases: (s) => [...Object.values(s.holdings ?? {}).flatMap((h) => { const b = h.loan?.balance ?? 1e6; return [[h.bbl, 0], [h.bbl, NaN], [h.bbl, 1e5], [h.bbl, b * 0.5], [h.bbl, b * 0.95], [h.bbl, b]]; }), ["9999999999", 1e5]],
-    prep: (x) => {
-      ACTIONS.payOffLoan.prep(x);
-      for (const h of Object.values(x.holdings ?? {})) if (h.loan && rand() < 0.5) { h.loan.dscrFail = rand() < 0.6; h.loan.breachMs = Math.floor(rand() * 4); h.loan.sweep = true; h.loan.cleanQs = 1; }
-    },
-  },
-  // debt.ts refinance: each deed onto every sheet (and an unknown id, which reads as the first), at full, half and
-  // no leverage; the payOffLoan states (JV, mezz, the facility, penalties), the player short of cash and line, a
-  // workout open, the standing marked (sheets shut), the same note again (the no-op refusal)
-  refinance: {
-    ts: (s, a) => E.refinance(s, parcels, ...a),
-    cases: (s) => {
-      const ids = ["harbor", "savings", "savings25", "pelican", "conduit", "harborFloat", "savingsFloat", "agencyArm", "agencyFixed", "ashford", "bowline", "cordage", "mezz", "land", "tideLand", "nope"];
-      const out = [];
-      for (const h of Object.values(s.holdings ?? {})) {
-        for (const id of ids) out.push([h.bbl, id]);
-        if (h.loan) { out.push([h.bbl, h.loan.product, 0.5]); out.push([h.bbl, h.loan.product, 1]); out.push([h.bbl, "harbor", 0.05]); }
-      }
-      out.push(["9999999999", "harbor"]);
-      return out;
-    },
-    prep: (x) => {
-      ACTIONS.payOffLoan.prep(x);
-      if (rand() < 0.3) { x.cash = 0; x.loc = { ...(x.loc ?? {}), balance: 1e9 }; }
-      for (const h of Object.values(x.holdings ?? {})) {
-        if (h.loan && rand() < 0.3) { h.loan.originM = x.month - Math.floor(rand() * 3); h.loan.maturityM = x.month + 120; }
-        if (rand() < 0.15) x.workouts = { ...(x.workouts ?? {}), [h.bbl]: { bbl: h.bbl, lender: "First Harbor Bank", startM: x.month - 2, stage: "notice", cause: "covenant", cure: 1e5, decideM: x.month + 4, asks: 0, missedMs: 0 } };
-      }
-      if (rand() < 0.2) x.sponsor = { events: [{ m: x.month - 2, kind: "deficiency", address: "1 Main St", amount: 4e7 }, { m: x.month - 1, kind: "seized", address: "2 Main St", amount: 1e6 }] };
-    },
-  },
-  // facility.ts openFacility: the deeds pledged in pairs and all together (one held, one not), onto every desk and
-  // one that writes no facility, at full, a tenth and no leverage; a facility already live (refinanced), the
-  // accelerating desk, mezz and workouts on the deeds, the player short of cash and line, the window shut
-  openFacility: {
-    ts: (s, a) => E.openFacility(s, parcels, ...a),
-    cases: (s) => {
-      const hs = Object.keys(s.holdings ?? {});
-      const pools = [hs, hs.slice(0, 2), hs.slice(1), [hs[0], "9999999999"]].filter((x) => x.length);
-      const ids = ["harbor", "savings", "pelican", "conduit", "harborFloat", "agencyArm", "bowline", "cordage"];
-      const out = [];
-      for (const pool of pools) for (const id of ids) out.push([pool, id]);
-      if (hs.length) { out.push([hs, "harbor", 0.5]); out.push([hs, "savings", 0]); out.push([hs, "pelican", 0.01]); }
-      return out;
-    },
-    prep: (x) => {
-      ACTIONS.payOffLoan.prep(x);
-      const hs = Object.values(x.holdings ?? {});
-      if (rand() < 0.3) { x.cash = 0; x.loc = { ...(x.loc ?? {}), balance: 1e9 }; }
-      if (rand() < 0.25 && hs.length >= 2) x.facility = { bbls: [hs[0].bbl, hs[1].bbl], balance: 2e6 * rand(), drawn: 2e6, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: x.month - 10, maturityM: x.month + 40, ioUntilM: x.month, amortYears: 30, monthlyPmt: 6e3, minDSCR: 1.2, maxLTV: 0.7, recourse: true, ...(rand() < 0.4 ? { accelM: x.month - 1 } : {}) };
-      for (const h of hs) if (rand() < 0.15) x.workouts = { ...(x.workouts ?? {}), [h.bbl]: { bbl: h.bbl, lender: "First Harbor Bank", startM: x.month - 2, stage: "notice", cause: "covenant", cure: 1e5, decideM: x.month + 4, asks: 0, missedMs: 0 } };
-      if (rand() < 0.2) x.sponsor = { events: [{ m: x.month - 2, kind: "deficiency", address: "1 Main St", amount: 4e7 }, { m: x.month - 1, kind: "seized", address: "2 Main St", amount: 1e6 }] };
-    },
-  },
-  // a live facility on two or three of the deeds (the states the facility actions need): balance, breach, sweep,
-  // arrears, acceleration and a notice, a desk shut by the sponsor's record, the player short of cash and line
-  facilityState: (x) => {
-    const hs = Object.values(x.holdings ?? {});
-    if (hs.length < 2 || rand() < 0.1) return;
-    const bbls = hs.slice(0, rand() < 0.5 ? 2 : 3).map((h) => h.bbl);
-    for (const b of bbls) { x.holdings[b].loan = null; x.holdings[b].mezz = null; }
-    const u = rand();
-    x.facility = { bbls, balance: u < 0.1 ? 0 : 1e6 + 4e6 * rand(), drawn: 5e6, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: x.month - 10, maturityM: x.month + 40, ioUntilM: x.month + (rand() < 0.5 ? 6 : 0), amortYears: 30, monthlyPmt: 25e3, minDSCR: 1.2 + rand(), maxLTV: 0.3 + 0.5 * rand(), recourse: true };
-    if (rand() < 0.4) { x.facility.breachedSince = x.month - 3; x.facility.sweep = true; }
-    if (rand() < 0.2) x.facility.arrearsMs = 1;
-    if (rand() < 0.2) x.facility.noticedM = x.month - 1;
-    if (rand() < 0.2) x.facility.accelM = x.month - 1;
-    if (rand() < 0.3) { x.cash = 1e4 * rand(); x.loc = { ...(x.loc ?? {}), balance: rand() < 0.5 ? 1e9 : 0 }; }
-  },
-  // facility.ts releaseFromFacility: each deed (pledged or not) out of the pool
-  releaseFromFacility: {
-    ts: (s, a) => E.releaseFromFacility(s, parcels, ...a),
-    cases: (s) => [...Object.keys(s.holdings ?? {}).map((b) => [b]), ["9999999999"]],
-    prep: (x) => ACTIONS.facilityState(x),
-  },
-  // facility.ts refinanceFacility: the pool onto every facility desk (and one that writes none) at full, a tenth and
-  // no leverage
-  refinanceFacility: {
-    ts: (s, a) => E.refinanceFacility(s, parcels, ...a),
-    cases: () => [...["harbor", "savings", "pelican", "conduit", "harborFloat", "agencyArm", "bowline", "cordage"].map((id) => [id]), ["harbor", 0.5], ["savings", 0], ["pelican", 0.01], ["harborFloat", 2]],
-    prep: (x) => { ACTIONS.facilityState(x); if (rand() < 0.2) x.sponsor = { events: [{ m: x.month - 2, kind: "deficiency", address: "1 Main St", amount: 4e7 }, { m: x.month - 1, kind: "seized", address: "2 Main St", amount: 1e6 }] }; },
-  },
-  // facility.ts repayFacility: nothing, a little, half, all and more; from cash, or the line too
-  repayFacility: {
-    ts: (s, a) => E.repayFacility(s, a[0], parcels, a[1]),
-    cases: (s) => { const b = s.facility?.balance ?? 1e6; return [0, -5, NaN, 1e4, b / 2, b, b * 3].flatMap((v) => [[v, false], [v, true]]); },
-    prep: (x) => ACTIONS.facilityState(x),
-  },
-  // default files on the deeds (the states the workout actions need): each cause and stage, a junior file on a mezz,
-  // an ask already spent or an extension already given, arrears, default flags, the player short of cash and line
-  workoutState: (x) => {
-    const hs = Object.values(x.holdings ?? {});
-    x.workouts = {};
-    for (const h of hs) {
-      if (rand() < 0.15) continue;
-      const junior = rand() < 0.2;
-      if (junior) h.mezz = { ...(h.loan ?? {}), product: "mezz", holder: "Cordage Debt Partners", balance: 3e5 + 5e5 * rand(), principal: 8e5, ratePct: 11, monthlyPmt: 3000, maturityM: x.month + (rand() < 0.5 ? -3 : 30), originM: x.month - 30, arrearsMs: Math.floor(rand() * 4) };
-      else if (!h.loan && rand() < 0.5) continue;
-      const L = junior ? h.mezz : h.loan;
-      if (L && rand() < 0.3) L.dflt = true;
-      if (L && rand() < 0.15) L.extensions = 1;
-      if (L && rand() < 0.3) L.arrearsMs = Math.floor(rand() * 5);
-      x.workouts[h.bbl] = { bbl: h.bbl, lender: junior ? "Cordage Debt Partners" : "First Harbor Bank", startM: x.month - 2, stage: pick(["notice", "forbearance", "foreclosure"]), cause: pick(["balloon", "covenant", "arrears"]), ...(junior ? { junior: true } : {}), cure: 1e5, decideM: x.month + 4, asks: rand() < 0.2 ? 1 : 0, missedMs: 0, ...(rand() < 0.3 ? { accrued: 2e4 * rand() } : {}), ...(rand() < 0.3 ? { servicing: rand() < 0.5 } : {}) };
-    }
-    const u = rand();
-    if (u < 0.3) { x.cash = 1e4 * rand(); x.loc = { ...(x.loc ?? {}), balance: 1e9 }; } else if (u < 0.5) x.cash = 5e8;
-    if (rand() < 0.25) x.sponsor = { events: [{ m: x.month - 2, kind: "deficiency", address: "1 Main St", amount: 4e7 }] };
-  },
-  // workout.ts serviceWorkout: each deed's file paid or stopped
-  serviceWorkout: {
-    ts: (s, a) => E.serviceWorkout(s, a[0], a[1], parcels),
-    cases: (s) => [...Object.keys(s.holdings ?? {}), "9999999999"].flatMap((b) => [[b, true], [b, false]]),
-    prep: (x) => ACTIONS.workoutState(x),
-  },
-  // workout.ts cureWorkout: each deed's file cured
-  cureWorkout: {
-    ts: (s, a) => E.cureWorkout(s, parcels, ...a),
-    cases: (s) => [...Object.keys(s.holdings ?? {}), "9999999999"].map((b) => [b]),
-    prep: (x) => ACTIONS.workoutState(x),
-  },
-  // workout.ts requestForbearance: each deed's file extended (or refused)
-  requestForbearance: {
-    ts: (s, a) => E.requestForbearance(s, parcels, ...a),
-    cases: (s) => [...Object.keys(s.holdings ?? {}), "9999999999"].map((b) => [b]),
-    prep: (x) => ACTIONS.workoutState(x),
-  },
-  // workout.ts deedInLieu: each deed's keys handed back on its file (a loss or none, mezz behind, a ground lease)
-  deedInLieu: {
-    ts: (s, a) => E.deedInLieu(s, parcels, ...a),
-    cases: (s) => [...Object.keys(s.holdings ?? {}), "9999999999"].map((b) => [b]),
-    prep: (x) => { ACTIONS.workoutState(x); for (const h of Object.values(x.holdings ?? {})) if (h.loan && rand() < 0.4) h.loan.balance *= 1 + 3 * rand(); },
-  },
-  // notes on the firms' buildings (the states the note desk needs): desks' offers to buy, notes held (performing or
-  // not, filed, restructured once, privately originated), the obligor flush or broke or failed, the book full
-  noteState: (x) => {
-    const rs = (x.rivals ?? []).filter((r) => r.bbls?.length);
-    x.noteOffers = []; x.notes = x.notes ?? [];
-    for (let k = 0; k < 4 && rs.length; k++) {
-      const r = pick(rs), bbl = pick(r.bbls), face = 5e5 + 4e6 * rand();
-      const perf = rand() < 0.5 ? "performing" : "nonperforming";
-      x.noteOffers.push({ id: `O${k}`, bbl, address: `${k} Test St`, lender: "First Harbor Bank", obligorId: r.id, obligor: r.name, face, ratePct: 5 + 4 * rand(), maturityM: x.month + 6 + Math.floor(30 * rand()), perf, askPct: 0.4 + 0.6 * rand(), cure: 0.3, offeredM: x.month, expiresM: x.month + 3, why: "" });
-      x.notes.push({ id: `T${k}`, bbl, address: `${k} Note St`, originator: "First Harbor Bank", obligorId: r.id, obligor: r.name, face, ratePct: 5 + 4 * rand(), maturityM: x.month + 6 + Math.floor(30 * rand()), perf, boughtM: x.month - 3, basis: face * 0.6, collected: 0, mods: rand() < 0.2 ? 1 : 0, ...(rand() < 0.2 ? { filedM: x.month - 1, saleM: x.month + 6 } : {}), ...(rand() < 0.2 ? { privateOriginated: true } : {}) });
-      if (rand() < 0.3) r.cash = rand() < 0.5 ? 0 : 5e7;
-      if (rand() < 0.1) r.failedM = x.month - 1;
-    }
-    const u = rand();
-    if (u < 0.3) { x.cash = 1e4 * rand(); x.loc = { ...(x.loc ?? {}), balance: 1e9 }; } else if (u < 0.45) x.cash = 5e8;
-  },
-  buyNote: { ts: (s, a) => E.buyNote(s, parcels, ...a), cases: (s) => [...(s.noteOffers ?? []).map((o) => [o.id]), ["nope"]], prep: (x) => ACTIONS.noteState(x) },
-  modifyNote: { ts: (s, a) => E.modifyNote(s, parcels, ...a), cases: (s) => [...(s.notes ?? []).map((n) => [n.id]), ["nope"]], prep: (x) => ACTIONS.noteState(x) },
-  fileOnNote: { ts: (s, a) => E.fileOnNote(s, parcels, ...a), cases: (s) => [...(s.notes ?? []).map((n) => [n.id]), ["nope"]], prep: (x) => ACTIONS.noteState(x) },
-  sellNote: { ts: (s, a) => E.sellNote(s, parcels, ...a), cases: (s) => [...(s.notes ?? []).map((n) => [n.id]), ["nope"]], prep: (x) => ACTIONS.noteState(x) },
-  // read only: what the street would pay for a note, and who (the note is the argument)
-  noteBid: { read: true, refused: (r) => !r.buyer, ts: (s, a) => E.noteBid(s, parcels, ...a), cases: (s) => (s.notes ?? []).map((n) => [n]), prep: (x) => ACTIONS.noteState(x) },
-  // notes.ts discountedPayoff (and the read-only payoffQuote): each deed's defaulted senior retired below par; desks
-  // pressed for capital, a firm that bought the loan
-  discountedPayoff: {
-    ts: (s, a) => E.discountedPayoff(s, parcels, ...a),
-    cases: (s) => [...Object.keys(s.holdings ?? {}), "9999999999"].map((b) => [b]),
-    prep: (x) => {
-      ACTIONS.workoutState(x);
-      for (const l of x.lenders ?? []) if (rand() < 0.4) l.capital *= 0.1 + 0.5 * rand();
-      const h = Object.values(x.holdings ?? {}).find((h) => h.loan);
-      const r = (x.rivals ?? [])[0];
-      if (h && r && rand() < 0.3) { h.loan.holderFirmId = r.id; x.firmHeldLoans = [{ bbl: h.bbl, firmId: r.id, paid: h.loan.balance * 0.6, bal: h.loan.balance, m: x.month - 2 }]; }
-    },
-  },
-  payoffQuote: { read: true, refused: (r) => !r || !r.open, ts: (s, a) => E.payoffQuote(s, parcels, ...a), cases: (s) => ACTIONS.discountedPayoff.cases(s), prep: (x) => ACTIONS.discountedPayoff.prep(x) },
-  // firms' asks to borrow from you, and firms' quotes to lend to you (the private desk): lapsed, the borrower failed
-  // or gone from the deed, a lien already there, the sleeve, the reserve and the one-borrower limit; a pledged
-  // deed, a lender with no money, a takeout that does not cover the stack
-  privateState: (x) => {
-    const rs = (x.rivals ?? []).filter((r) => r.bbls?.length);
-    x.privateAsks = []; x.privateBorrowQuotes = [];
-    for (let k = 0; k < 3 && rs.length; k++) {
-      const r = pick(rs), bbl = rand() < 0.85 ? pick(r.bbls) : "9999999999";
-      x.privateAsks.push({ id: `A${k}`, rivalId: r.id, rivalName: r.name, bbl, address: `${k} Ask St`, face: 2e5 + 3e6 * rand(), ratePct: 9 + 3 * rand(), points: 0.02, termM: 24, ltv: 0.6, asIs: 5e6, why: "", offeredM: x.month, expiresM: x.month + (rand() < 0.15 ? -1 : 2) });
-      if (rand() < 0.1) r.failedM = x.month - 1;
-    }
-    const hs = Object.values(x.holdings ?? {});
-    for (let k = 0; k < hs.length; k++) {
-      const r = (x.rivals ?? [])[Math.floor(rand() * (x.rivals ?? []).length)];
-      if (!r) break;
-      const h = hs[k];
-      x.privateBorrowQuotes.push({ id: `Q${k}`, lenderId: r.id, lenderName: r.name, bbl: h.bbl, address: `${k} Quote St`, principal: (h.loan?.balance ?? 1e6) * (0.5 + rand()), ratePct: 10 + 2 * rand(), points: 0.02, termM: 24, ltv: 0.7, asIs: 4e6, why: "", offeredM: x.month, expiresM: x.month + (rand() < 0.15 ? -1 : 2) });
-      if (rand() < 0.5) { r.cash = 5e8; r.stressMs = 0; if (r.mind?.box?.plans && !r.mind.box.plans.includes("buy_debt")) r.mind.box.plans.push("buy_debt"); }
-    }
-    const u = rand();
-    if (u < 0.3) { x.cash = 1e4 * rand(); x.loc = { ...(x.loc ?? {}), balance: 1e9 }; } else if (u < 0.6) x.cash = 5e8;
-    if (rand() < 0.2 && hs.length >= 2) x.facility = { bbls: [hs[0].bbl, hs[1].bbl], balance: 1e6, drawn: 1e6, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: x.month - 10, maturityM: x.month + 40, ioUntilM: x.month, amortYears: 30, monthlyPmt: 6e3, minDSCR: 1.2, maxLTV: 0.7, recourse: true };
-  },
-  fundPrivateAsk: { ts: (s, a) => E.fundPrivateAsk(s, parcels, ...a), cases: (s) => [...(s.privateAsks ?? []).map((o) => [o.id]), ["nope"]], prep: (x) => ACTIONS.privateState(x) },
-  declinePrivateAsk: { ts: (s, a) => E.declinePrivateAsk(s, ...a), cases: (s) => [...(s.privateAsks ?? []).map((o) => [o.id]), ["nope"]], prep: (x) => ACTIONS.privateState(x) },
-  acceptPrivateBorrowQuote: { ts: (s, a) => E.acceptPrivateBorrowQuote(s, parcels, ...a), cases: (s) => [...(s.privateBorrowQuotes ?? []).map((o) => [o.id]), ["nope"]], prep: (x) => ACTIONS.privateState(x) },
-  declinePrivateBorrowQuote: { ts: (s, a) => E.declinePrivateBorrowQuote(s, ...a), cases: (s) => [...(s.privateBorrowQuotes ?? []).map((o) => [o.id]), ["nope"]], prep: (x) => ACTIONS.privateState(x) },
-  // read only: the refinance card on each deed (the refinance states), and its advice line on it at a few needs
-  refiQuotes: { read: true, refused: (r) => !r.quotes.length, ts: (s, a) => E.refiQuotes(s, parcels, ...a), cases: (s) => [...Object.keys(s.holdings ?? {}), "9999999999"].map((b) => [b]), prep: (x) => ACTIONS.refinance.prep(x) },
-  deskAdvice: {
-    read: true, refused: (r) => r === undefined,
-    ts: (s, a) => E.deskAdvice(...a),
-    cases: (s) => Object.keys(s.holdings ?? {}).flatMap((b) => { const q = E.refiQuotes(s, parcels, b).quotes; return [[q, 0, false], [q, 5e5, true], [q, 3e6, true], [q, 5e7, false]]; }),
-    prep: (x) => ACTIONS.refinance.prep(x),
-  },
-  // read only: the facility card on a pool (the openFacility states) and the facility page's status line
-  facilityQuotes: {
-    read: true, refused: (r) => !r.some((q) => q.available),
-    ts: (s, a) => E.facilityQuotes(s, parcels, ...a),
-    cases: (s) => { const hs = Object.keys(s.holdings ?? {}); return [hs, hs.slice(0, 2), hs.slice(1), [hs[0], "9999999999"]].filter((x) => x.length && x[0]).map((x) => [x]); },
-    prep: (x) => ACTIONS.openFacility.prep(x),
-  },
-  facilityStatus: { read: true, refused: (r) => r === "", ts: (s) => E.facilityStatus(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.facilityState(x) },
-  // read only: the small numbers the screens read (the line, the cheque split, payoffs and penalties, the facility's
-  // metrics and draw terms, a desk's mood on a file, the credit book's rooms)
-  spendable: { read: true, oneSided: true, refused: (r) => !(r.total > 0), ts: (s) => E.spendable(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.repayLoc.prep(x) },
-  locRate: { read: true, oneSided: true, refused: (r) => !(r > 0), ts: (s) => E.locRate(s), cases: () => [[]], prep: (x) => ACTIONS.repayLoc.prep(x) },
-  locAvailable: { read: true, refused: (r) => !(r > 0), ts: (s) => E.locAvailable(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.repayLoc.prep(x) },
-  locLimit: { read: true, refused: (r) => !(r > 0), ts: (s) => E.locLimit(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.drawLoc.prep(x) },
-  locDrawFor: { read: true, refused: (r) => r.short > 0, ts: (s, a) => E.locDrawFor(s, parcels, ...a), cases: () => [[0], [1e4], [5e5], [3e6], [1e9], [5e5, { allowLoc: false }]], prep: (x) => ACTIONS.repayLoc.prep(x) },
-  payOffDue: { read: true, refused: (r) => !(r.penalty > 0), ts: (s, a) => E.payOffDue(a[0], a[1], s.econ), cases: (s) => Object.values(s.holdings ?? {}).flatMap((h) => [h.loan, h.mezz].filter(Boolean).map((l) => [l, s.month])), prep: (x) => ACTIONS.payOffLoan.prep(x) },
-  prepayPenalty: { read: true, refused: (r) => !(r > 0), ts: (s, a) => E.prepayPenalty(a[0], a[1], s.econ), cases: (s) => Object.values(s.holdings ?? {}).flatMap((h) => [h.loan, h.mezz].filter(Boolean).flatMap((l) => [[l, s.month], [{ ...l, balance: l.balance / 2 }, s.month]])), prep: (x) => ACTIONS.payOffLoan.prep(x) },
-  facilityMetrics: { read: true, refused: (r) => r.dscr === null, ts: (s) => E.facilityMetrics(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.facilityState(x) },
-  facilityDrawTerms: { read: true, refused: (r) => !(r.annualDs > 0), ts: (s, a) => E.facilityDrawTerms(...a), cases: () => [[5e6, 6, 12, 25, 6e5, 1e7], [5e6, 6.5, 0, 30, 4e5, 8e6], [0, 6, 0, 30, 4e5, 0], [2e6, 7, 0, 25, 0, 3e6]], prep: null },
-  creditBookRoom: { read: true, refused: (r) => !(r > 0), ts: (s) => E.creditBookRoom(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.noteState(x) },
-  privateSleeveCapacity: { read: true, refused: (r) => !(r > 0), ts: (s) => E.privateSleeveCapacity(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.privateState(x) },
-  workoutMood: { read: true, refused: (r) => !r.willExtend, ts: (s, a) => E.workoutMood(s, ...a), cases: (s) => [...(s.lenders ?? []).map((l) => [l.name]), ...Object.values(s.workouts ?? {}).map((w) => [w.lender, w.bbl])], prep: (x) => { ACTIONS.workoutState(x); for (const l of x.lenders ?? []) if (rand() < 0.4) l.capital *= 0.1 + 0.5 * rand(); } },
-  // read only: the deeds a pool could take (the facility states, files, sales, partners)
-  pledgeable: { read: true, refused: (r) => !r.length, ts: (s) => E.pledgeable(s, parcels), cases: () => [[]], prep: (x) => { ACTIONS.payOffLoan.prep(x); if (rand() < 0.3) ACTIONS.workoutState(x); } },
-  // read only: a deed's debt readings, on its holding and on a what-if one with the loan halved
-  ...Object.fromEntries([["dscr", (s, r, h) => E.dscr(r, s, h)], ["ltv", (s, r, h) => E.ltv(r, s, h, parcels)], ["lenderValue", (s, r, h) => E.lenderValue(s, r, h, parcels)],
-    ["equityCureNeed", (s, r, h) => E.equityCureNeed(r, s, h, parcels)], ["covenantNoiYr", (s, r, h) => E.covenantNoiYr(s, r, h)]].map(([k, f]) => [k, {
-    read: true, oneSided: k === "lenderValue" || k === "ltv", refused: (r) => r === null || !(r > 0),
-    ts: (s, a) => { const r = E.resolveRec(parcels, s, a[0]); const h = a[1] ?? s.holdings[a[0]]; return r && h ? f(s, r, h) : null; },
-    cases: (s) => Object.values(s.holdings ?? {}).flatMap((h) => [[h.bbl], ...(h.loan ? [[h.bbl, { ...h, loan: { ...h.loan, balance: h.loan.balance / 2, monthlyPmt: h.loan.monthlyPmt / 2 } }]] : [])]),
-    prep: (x) => ACTIONS.paydownLoan.prep(x),
-  }])),
-  // debt.ts buyRateCap: each deed and one not held; floating or fixed (by the flag or a "float" product), a short
-  // or long bench, a cap already bought, the premium beyond cash and the line or paid partly from the line
-  buyRateCap: {
-    ts: (s, a) => E.buyRateCap(s, parcels, ...a),
-    cases: (s) => [...Object.keys(s.holdings ?? {}).map((b) => [b]), ["9999999999"]],
-    prep: (x) => {
-      const u = rand();
-      if (u < 0.3) x.cash = 1e3 * rand(); else if (u < 0.5) x.cash = -2e4;
-      { const w = rand(); if (w < 0.3) x.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 }; else if (w < 0.6) x.loc = { ...(x.loc ?? {}), balance: 1e9 }; }
-      for (const h of Object.values(x.holdings ?? {})) {
-        if (!h.loan) continue;
-        const v = rand();
-        if (v < 0.5) h.loan.floating = true; else if (v < 0.65) { delete h.loan.floating; h.loan.product = "float"; } else if (v < 0.75) h.loan.floating = false;
-        if (rand() < 0.4) h.loan.bench = rand() < 0.5 ? "short" : "long";
-        if (rand() < 0.15) h.loan.cap = { strike: 5, expiresM: x.month + 12 };
-      }
-    },
-  },
-  // debt.ts placeMezz: each deed and one not held; a senior Cordage or private holds, mezz already on, the
-  // facility, a workout, a fund deed, a big senior that leaves no room, the line drawn (the idle-cash sweep)
-  placeMezz: {
-    ts: (s, a) => E.placeMezz(s, parcels, ...a),
-    cases: (s) => [...Object.keys(s.holdings ?? {}).map((b) => [b]), ["9999999999"]],
-    prep: (x) => {
-      const hs = Object.values(x.holdings ?? {});
-      if (rand() < 0.4) x.loc = { ...(x.loc ?? {}), balance: (x.loc?.balance ?? 0) + 3e6 * rand() };
-      hs.forEach((h, i) => {
-        if (!h.loan) return;
-        const v = rand();
-        if (v < 0.1) h.loan.product = ["cordage", "bridge", "pelican", "conduit"][Math.floor(rand() * 4)];
-        else if (v < 0.2) h.loan.holder = "Some Fund LP";
-        else if (v < 0.3) h.mezz = { ...h.loan, holder: "Cordage Debt Partners", balance: rand() < 0.5 ? 0 : 3e5, principal: 3e5 };
-        else if (v < 0.4) { x.workouts = { ...(x.workouts ?? {}), [h.bbl]: { bbl: h.bbl, lender: "First Harbor Bank", startM: x.month - 2, stage: "notice", cause: "covenant", cure: 1e5, decideM: x.month + 4, asks: 0, missedMs: 0 } }; }
-        else if (v < 0.5) h.loan.balance *= 0.3 + rand();
-        if (i === 0 && rand() < 0.15) x.facility = { bbls: [h.bbl], balance: 1e6, drawn: 1e6, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: x.month - 10, maturityM: x.month + 40, ioUntilM: x.month, amortYears: 30, monthlyPmt: 6e3, minDSCR: 1.2, maxLTV: 0.7, recourse: true };
-        if (i === 1 && rand() < 0.2) h.jv = { partner: "Partner LP", share: 0.3, sinceM: x.month - 6, price: 1e6 };
-      });
-      if (rand() < 0.3) x.sponsor = { events: [{ m: x.month - 2, kind: "deficiency", address: "1 Main St", amount: 4e5 }] };
-    },
-  },
-  // read only: the quote the mezz panel shows (the same states)
-  mezzQuote: {
-    read: true,
-    ts: (s, a) => E.mezzQuote(s, parcels, ...a),
-    cases: (s) => ACTIONS.placeMezz.cases(s),
-    prep: (x) => ACTIONS.placeMezz.prep(x),
-  },
-  // ---- READ-ONLY QUERIES (engine-rs actions/queries.rs): the interface's calls, a parcel record passed as its
-  // bbl (resolveRec, as the interface resolves it) and a holding as its bbl. `noWhy`: the TS result has no `why`,
-  // so there is no refused side to reach.
-  ...QUERIES(),
-  repayLoc: {
-    ts: (s, a) => E.repayLoc(s, ...a),
-    cases: (s) => [[0], [-1], [NaN], [1e4], [(s.loc?.balance ?? 0) / 2], [s.loc?.balance ?? 0], [1e12]],
-    prep: (x) => { const u = rand(); if (u < 0.25) x.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 }; else x.loc.balance = (x.loc.balance ?? 0) + 2e6 * rand(); if (rand() < 0.3) x.cash = -5e4; else if (rand() < 0.3) x.cash = 3e5; },
-  },
-};
+// the modules' actions (test/rs-action/<module>.mjs, one per engine-rs actions module), merged in alphabetical order:
+// an action runs on its own seed, so the order moves nothing but which part of a --shard run takes it
+const MODULES = [
+  "buy",
+  "debt",
+  "leasing",
+  "offmarket",
+  "queries",
+  "settings",
+];
+for (const m of MODULES) Object.assign(ACTIONS, (await import(`./rs-action/${m}.mjs`)).default);
 
 function jitter(o, depth) {
   if (!o || typeof o !== "object" || o.__ta) return;
@@ -457,16 +44,6 @@ function jitter(o, depth) {
     else if (depth > 0) jitter(v, depth - 1);
   }
 }
-function b64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); }
-const replacer = (_k, v) => ArrayBuffer.isView(v) && !(v instanceof DataView) ? { __ta: v.constructor.name, b64: b64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) } : v;
-const reviver = (_k, v) => {
-  if (v && typeof v === "object" && typeof v.__ta === "string" && typeof v.b64 === "string") {
-    const bin = atob(v.b64); const u8 = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    return new globalThis[v.__ta](u8.buffer);
-  }
-  return v;
-};
 const noNegZero = (_k, v) => (Object.is(v, -0) ? 0 : v);
 function diff(a, b, path, out, max = 12) {
   if (out.length >= max) return;
@@ -509,53 +86,58 @@ for (const seed of SEEDS) {
     if (g.gameOver) g = { ...g, gameOver: null };
     if (m > 0 && Object.keys(g.holdings).length < 3) g = buyWithLoans(g);
     const base = JSON.stringify(g, replacer);
+    if (m === 0) EARLIER.first = base;
     for (let f = 0; f <= FUZZ; f++) {
       let text = base;
-      { let h = 0x811c9dc5; for (const c of `jitter|${seed}|${g.month}|${f}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; lcg = h || 1; }
+      { let h = 0x811c9dc5; for (const c of `jitter|${seed}|${g.month}|${f}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; reseed(h); }
       if (f > 0) { const x = JSON.parse(base); const { month, seed: sd } = x; jitter(x, 0); jitter(x.econ, 1); jitter(x.loc, 0); x.month = month; x.seed = sd; text = JSON.stringify(x); }
       for (const name of STEPS) {
         const A = ACTIONS[name];
         // each action's prep and picks from its own seed (FNV-1a of the action, the seed, the month and the copy), so
         // which actions run beside it (--actions, --shard) does not move its states
-        { let h = 0x811c9dc5; for (const c of `${name}|${seed}|${g.month}|${f}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; lcg = h || 1; }
-        let text1 = text;
-        if (f % 2 === 1 && A.prep) { const x = JSON.parse(text); A.prep(x); text1 = JSON.stringify(x); }
-        // a read-only query reads one copy of the state for all its cases, and checks Rust's state whole once:
-        // every later case must hand back the same text
-        const shared = A.read ? JSON.parse(text1, reviver) : null;
-        let st0 = null;
-        let cs = A.cases(shared ?? JSON.parse(text1, reviver));
-        // --cases N: at most N of them on this state (CI), picked by the harness's sequence
-        if (CASES && cs.length > CASES) { const keep = []; while (keep.length < CASES) keep.push(cs.splice(Math.floor(rand() * cs.length), 1)[0]); cs = keep; }
-        for (const args of cs) {
-          const ts = shared ?? JSON.parse(text1, reviver);
-          let r;
-          try { r = A.ts(ts, args); } catch (err) { if (!f) throw err; continue; }
-          // a read-only quote returns a plain object: the state must come back as it went in, and "refused" is a why
-          // (or what its `refused` says)
-          const { s: after, err, msg, ...rest } = A.read ? { s: st0 ? null : JSON.parse(text1, reviver), err: (A.refused ? A.refused(r) : r?.why) ? (r?.why ?? "refused") : undefined, read: r } : r;
-          const got = rs.action_json(name, JSON.stringify(args), text1);
-          if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args)}): ${got}`); process.exit(1); }
-          const [st, head, ret] = got.split("\u0001");
-          const out = [];
-          if (!A.read || st0 === null) { diff(JSON.parse(JSON.stringify(after, replacer)), JSON.parse(st), "$", out); if (A.read) st0 = st; }
-          else if (st !== st0) out.push("the state Rust handed back differs from the first case's");
-          const h = JSON.parse(head);
-          if (!A.read && (err ?? null) !== (h.err ?? null)) out.push(`err: ${JSON.stringify(err)} vs ${JSON.stringify(h.err)}`);
-          if ((msg ?? null) !== (h.msg ?? null)) out.push(`msg: ${JSON.stringify(msg)} vs ${JSON.stringify(h.msg)}`);
-          if (A.read) diff(JSON.parse(JSON.stringify(rest.read) ?? "null"), JSON.parse(ret, noNegZero), "return", out);
-          else if (Object.keys(rest).length || ret !== "null") diff(JSON.parse(JSON.stringify(Object.keys(rest).length ? rest : null)), JSON.parse(ret, noNegZero), "return", out);
-          checked++;
-          // refused: an err, or (an action that returns the state alone) the state as it was handed
-          const same = !A.read && !err && JSON.stringify(after, replacer) === text1;
-          if (err || same) refused[name] = (refused[name] ?? 0) + 1; else moved[name] = (moved[name] ?? 0) + 1;
-          // which refusal (its first words, and whether the standing note rides on it): the branches a replay reached
-          { const k = `${name}: ${same ? "unchanged" : err ? err.slice(0, 28) + (/ The bank cut| standing/.test(err) ? " +standing" : "") : `done${msg ? ` · ${msg.replace(/[\d$,.]+/g, "#").slice(0, 34)}` : ""}`}`; why[k] = (why[k] ?? 0) + 1; }
-          if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args).slice(0, 80)}):\n        ${out.join("\n        ")}`); }
+        { let h = 0x811c9dc5; for (const c of `${name}|${seed}|${g.month}|${f}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; reseed(h); }
+        // `copies`: a read whose branches turn on the state alone (a goal, a year closed) takes several prepped copies
+        const texts = f % 2 === 1 && A.prep ? Array.from({ length: A.copies ?? 1 }, () => { const x = JSON.parse(text); A.prep(x); return JSON.stringify(x); }) : [text];
+        for (const text1 of texts) {
+          // a read-only query reads one copy of the state for all its cases, and checks Rust's state whole once:
+          // every later case must hand back the same text
+          const shared = A.read ? JSON.parse(text1, reviver) : null;
+          let st0 = null;
+          let cs = A.cases(shared ?? JSON.parse(text1, reviver));
+          // --cases N: at most N of them on this state (CI), picked by the harness's sequence
+          if (CASES && cs.length > CASES) { const keep = []; while (keep.length < CASES) keep.push(cs.splice(Math.floor(rand() * cs.length), 1)[0]); cs = keep; }
+          for (const args of cs) {
+            const ts = shared ?? JSON.parse(text1, reviver);
+            let r;
+            try { r = A.ts(ts, args); } catch (err) { if (!f) throw err; continue; }
+            // a read-only quote returns a plain object: the state must come back as it went in, and "refused" is a why
+            // (or what its `refused` says)
+            const { s: after, err, msg, ...rest } = A.read ? { s: st0 ? null : JSON.parse(text1, reviver), err: (A.refused ? A.refused(r) : r?.why) ? (r?.why ?? "refused") : undefined, read: r } : r;
+            const got = rs.action_json(name, JSON.stringify(args, replacer), text1);
+            if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args)}): ${got}`); process.exit(1); }
+            const [st, head, ret] = got.split("\u0001");
+            const out = [];
+            if (!A.read || st0 === null) { diff(JSON.parse(JSON.stringify(after, replacer)), JSON.parse(st), "$", out); if (A.read) st0 = st; }
+            else if (st !== st0) out.push("the state Rust handed back differs from the first case's");
+            const h = JSON.parse(head);
+            if (!A.read && (err ?? null) !== (h.err ?? null)) out.push(`err: ${JSON.stringify(err)} vs ${JSON.stringify(h.err)}`);
+            if ((msg ?? null) !== (h.msg ?? null)) out.push(`msg: ${JSON.stringify(msg)} vs ${JSON.stringify(h.msg)}`);
+            if (A.read) diff(JSON.parse(JSON.stringify(rest.read) ?? "null"), JSON.parse(ret, noNegZero), "return", out);
+            else if (Object.keys(rest).length || ret !== "null") diff(JSON.parse(JSON.stringify(Object.keys(rest).length ? rest : null)), JSON.parse(ret, noNegZero), "return", out);
+            checked++;
+            // refused: an err, or (an action that returns the state alone) the state as it was handed
+            const same = !A.read && !err && JSON.stringify({ ...after, monthReserve: undefined }, replacer) === JSON.stringify({ ...JSON.parse(text1, reviver), monthReserve: undefined }, replacer);
+            if (err || same) refused[name] = (refused[name] ?? 0) + 1; else moved[name] = (moved[name] ?? 0) + 1;
+            // which refusal (its first words, and whether the standing note rides on it): the branches a replay reached
+            { const k = A.tag ? `${name}: ${A.tag(rest.read, args)}` : `${name}: ${same ? "unchanged" : err ? err.slice(0, 28) + (/ The bank cut| standing/.test(err) ? " +standing" : "") : `done${msg ? ` · ${msg.replace(/[\d$,.]+/g, "#").slice(0, 34)}` : ""}`}`; why[k] = (why[k] ?? 0) + 1; }
+            if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args).slice(0, 80)}):\n        ${out.join("\n        ")}`); }
+          }
         }
       }
     }
+    EARLIER.prev = base;
   }
+  EARLIER.first = EARLIER.prev = null;
   console.log(`ok    seed ${seed}: ${STEPS.length} action(s) on ${MONTHS + 1} states, each also ${FUZZ} times jittered`);
 }
 for (const [k, n] of Object.entries(why).sort()) console.log(`      ${k}: ${n}`);

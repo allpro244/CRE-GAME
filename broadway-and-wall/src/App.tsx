@@ -21,6 +21,8 @@ import MapBoundary from "@/ui/MapBoundary";
 import { useNext } from "@/ui/next/nextStore";
 import { toastFact } from "@/ui/next/words";
 import Shell from "@/ui/next/Shell";
+import { GODOT, startGodotBridge } from "@/godot/bridge";
+import "@/godot/godot.css";
 
 export default function App() {
   const loadError = useStore((s) => s.loadError);
@@ -61,6 +63,7 @@ export default function App() {
   });
   useEffect(() => {
     void bootMenu();
+    startGodotBridge();
   }, []);
   // RightPanel (and its keybindings) unmount in photo frame — keep P/Esc here.
   useEffect(() => {
@@ -78,7 +81,7 @@ export default function App() {
   }, [photoFrame]);
   return (
     <div className={"app" + (photoFrame ? " photo-frame" : "")}>
-      <MapBoundary><MapView /></MapBoundary>
+      {!GODOT && <MapBoundary><MapView /></MapBoundary>}
       {playing && !photoFrame && next && <Shell />}
       {playing && !photoFrame && !next && <TopBar />}
       {playing && !photoFrame && !next && <MapRail />}

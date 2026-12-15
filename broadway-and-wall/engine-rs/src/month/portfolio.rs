@@ -328,9 +328,10 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
     let (sum_parts, _) = portfolio_quote(s, p, &bbls);
     let mut owned: std::collections::HashMap<String, f64> = std::collections::HashMap::new();
     for b in &bbls { if let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) { let v = market_appraisal(s, p, &rec, b); owned.insert(b.clone(), v); } }
+    // only the bids are read as an outsider (asOutsider wraps packageBids, not packageCanClose)
     let bids = package_bids(s, p, &bbls, None, true, &owned);
     let mut who: Vec<PackageBid> = Vec::new();
-    for b in bids { if ringers.contains(&b.r) && package_can_close(s, p, b.r, &bbls, b.bid, true) { who.push(b); } }
+    for b in bids { if ringers.contains(&b.r) && package_can_close(s, p, b.r, &bbls, b.bid, false) { who.push(b); } }
     if who.is_empty() { return; }
     firmops::js_sort_by(&mut who, |a, b| bidder::deploy_ramp(s, &s.rivals[b.r]) - bidder::deploy_ramp(s, &s.rivals[a.r]));
     let (bi, price) = (who[0].r, who[0].bid);

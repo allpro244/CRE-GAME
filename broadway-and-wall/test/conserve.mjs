@@ -4,6 +4,9 @@
 //   pnpm conserve:full            seven seeds, fifty years each (nightly, pnpm check)
 //   SEEDS=11,22 pnpm conserve     a subset
 //   HZ=120 pnpm conserve          a quicker pass
+//   RS_TYPED=<dir> pnpm conserve  the month driven by the Rust engine wherever a step is ported, the state held
+//                                 in Rust between steps (src/engine/rsDrive.ts; build <dir> with
+//                                 node tools/engine-rs.mjs --typed-state <dir>); RS_CROSS=1 crosses at every step
 //
 // SHORT BY DEFAULT (2026-12-08). Seven seeds x fifty years one after another
 // took about 80 minutes, so the check CLAUDE.md asks for after every money
@@ -50,6 +53,8 @@ const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);   // a fi
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
+// RS_TYPED=<dir>: the typed Rust engine that drives the month (phase 4's switch-on, src/engine/rsDrive.ts)
+const RS = process.env.RS_TYPED ? (await import("node:module")).createRequire(import.meta.url)(join(process.env.RS_TYPED, "engine_rs.js")) : null;
 const FULL = !!process.env.CONSERVE_FULL;
 const SEEDS = (process.env.SEEDS ?? (FULL ? "550991,12007,73303,11,22,33,4242" : "550991,12007,22")).split(",").map(Number);
 const HZ = Number(process.env.HZ ?? (FULL ? 600 : 240));
@@ -104,6 +109,8 @@ async function runSeed(seed) {
   let prev = { cash: liquidity(g), books: bookTotals(g), loc: g.loc?.balance ?? 0, dep: depositsHeld(g) };
   const breaks = [];
   let worst = 0, cum = 0;
+  const drive = RS ? E.installRsDrive(RS, { parcels: () => parcels, bbls: () => bbls }, adjacency, { held: !process.env.RS_CROSS }) : null;
+  const t0 = performance.now();
 
   for (let m = 0; m < HZ; m++) {
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
@@ -139,6 +146,8 @@ async function runSeed(seed) {
     prev = { cash: liquidity(g), books: nb, loc: nl, dep: nd };
     if (g.gameOver) break;
   }
+  const ms = performance.now() - t0;
+  if (drive) { drive.release(g); drive.uninstall(); }
   totalBreaks += breaks.length;
   funded += bot.funded;
   for (const k of [...IN, ...OUT]) coverage[k] += Math.abs(bookTotals(g)[k] ?? 0);
@@ -147,7 +156,7 @@ async function runSeed(seed) {
     const { createHash } = await import("node:crypto");
     console.log(`HASH conserve seed ${seed} ${createHash("sha256").update(JSON.stringify(g)).digest("hex").slice(0, 16)}`);
   }
-  rows.push({ seed, breaks, worst, cum });
+  rows.push({ seed, breaks, worst, cum, ms, rs: drive ? { driven: Object.values(drive.driven).reduce((a, b) => a + b, 0), crossings: drive.crossings } : undefined });
 }
 
 if (CHILD || SEEDS.length === 1) {
@@ -181,9 +190,9 @@ if (CHILD || SEEDS.length === 1) {
 
 console.log(`\nCONSERVATION — does every dollar come from somewhere?`);
 console.log(`${SEEDS.length} seeds x ${HZ} months, a player leasing at market and buying on a clock\n`);
-console.log(`seed        out of balance   worst single month   cumulative unexplained`);
+console.log(`seed        out of balance   worst single month   cumulative unexplained   time${RS ? "   (Rust-driven)" : ""}`);
 for (const r of rows) {
-  console.log(`${String(r.seed).padEnd(12)}${String(r.breaks.length ? ">=" + r.breaks.length : "none").padEnd(17)}${M(r.worst).padStart(14)}${M(r.cum).padStart(24)}`);
+  console.log(`${String(r.seed).padEnd(12)}${String(r.breaks.length ? ">=" + r.breaks.length : "none").padEnd(17)}${M(r.worst).padStart(14)}${M(r.cum).padStart(24)}${`${(r.ms / 1000).toFixed(1)} s`.padStart(9)}${r.rs ? `   ${r.rs.driven} Rust steps, ${r.rs.crossings} crossings` : ""}`);
   for (const b of r.breaks) {
     console.log(`   m${String(b.m).padStart(3)}  unexplained ${M(b.resid)}${b.resid > 0 ? "   (money APPEARED — a liability released with no entry)" : "   (money VANISHED — a payment nobody booked)"}`);
     console.log(`         dCash ${b.dCash}  dLoc ${b.dLoc}  dDeposits ${b.dDep}  books ${JSON.stringify(b.parts)}`);

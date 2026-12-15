@@ -618,6 +618,74 @@ def tactile():
     p.save("tactile")
 
 
+def kerbramp():
+    """A dropped kerb at a crossing: a concrete wedge from the footway (z 0.16 at y = 0,
+    the kerb line, carried 0.35 m back over the kerb stone) down to the road at y = 1.1
+    (+y runs out into the road), flared at the sides, with a field of yellow tactile domes
+    on its lower half. 1.6 m wide (x)."""
+    reset()
+    conc = mat("rampconcrete", (0.2, 0.2, 0.2), 0.85)
+    dome = mat("tactile", (0.75, 0.5, 0.03), 0.6)
+    p = Part()
+    W2 = 0.8
+    H = 0.16
+    # the ramp body in section along y, extruded across x
+    p.prism(conc, [(-0.35, 0.0), (1.1, 0.0), (1.1, 0.04), (0.0, H), (-0.35, H)], -W2, W2)
+    # flares either side: triangular wings sloping down to the road
+    for sx in (-1, 1):
+        a = [p.bm.verts.new(v) for v in ((sx * W2, -0.35, 0.0), (sx * W2, 1.1, 0.0), (sx * W2, -0.35, H), (sx * W2, 0.0, H),
+                                          (sx * (W2 + 0.3), -0.35, 0.0), (sx * (W2 + 0.3), -0.35, H))]
+        k = p.mi(conc)
+        for fv in ([a[0], a[4], a[5], a[2]], [a[2], a[5], a[3]], [a[3], a[5], a[4], a[1]]):
+            f = p.bm.faces.new(fv if sx > 0 else list(reversed(fv)))
+            f.material_index = k
+    # domes on the slope's lower half
+    for i in range(10):
+        for j in range(4):
+            y = 0.45 + j * 0.15
+            z = H * (1.0 - y / 1.1) + 0.04 * (y / 1.1)
+            p.cyl(dome, (-0.68 + i * 0.15, y, z + 0.006), 0.035, 0.012, 6, r2=0.025)
+    p.box(dome, (0, 0.67, H * 0.4 + 0.004), (1.5, 0.5, 0.004))
+    p.save("kerbramp")
+
+
+def wirebin():
+    """a corner litter basket: a green wire-mesh drum (open rings and uprights) on its foot"""
+    reset()
+    wire = mat("binwire", (0.03, 0.15, 0.06), 0.5, 0.4)
+    bag = mat("binbag", (0.02, 0.02, 0.02), 0.7)
+    p = Part()
+    R = 0.3
+    for z in (0.08, 0.3, 0.52, 0.74, 0.92):
+        ring_xy(p, wire, (0, 0, z), R + (0.02 if z > 0.9 else 0.0), 0.02)
+    for i in range(16):
+        a0 = i / 16 * math.tau
+        _limb(p, wire, (math.cos(a0) * R * 0.85, math.sin(a0) * R * 0.85, 0.02), (math.cos(a0) * R, math.sin(a0) * R, 0.92), 0.008, 0.008, 3)
+    p.cyl(bag, (0, 0, 0.5), R - 0.04, 0.82, 12)
+    p.save("wirebin")
+
+
+def can():
+    """a clean galvanized trash can with its lid on, for a building's front"""
+    reset()
+    zinc = mat("galv", (0.45, 0.47, 0.48), 0.45, 0.8)
+    p = Part()
+    p.cyl(zinc, (0, 0, 0.36), 0.25, 0.72, 16, r2=0.27)
+    for z in (0.15, 0.4, 0.62):
+        p.cyl(zinc, (0, 0, z), 0.26 + z * 0.03, 0.03, 16)
+    p.cyl(zinc, (0, 0, 0.76), 0.29, 0.06, 16, r2=0.24)
+    p.box(zinc, (0, 0, 0.82), (0.16, 0.03, 0.04))
+    p.save("can")
+
+
+def ring_xy(p, m, c, r, th, n=20):
+    """a thin ring in the x-y plane at c"""
+    for i in range(n):
+        a0 = i / n * math.tau
+        a1 = (i + 1) / n * math.tau
+        _limb(p, m, (c[0] + math.cos(a0) * r, c[1] + math.sin(a0) * r, c[2]), (c[0] + math.cos(a1) * r, c[1] + math.sin(a1) * r, c[2]), th / 2, th / 2, 4)
+
+
 def cone():
     reset()
     org = mat("coneorange", (0.95, 0.35, 0.05), 0.5)
@@ -885,5 +953,5 @@ def street_trees():
         y.update(trunk=sp["trunk"] * 1.0, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
         grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
-bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
+bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
 print("KIT done ->", OUT)

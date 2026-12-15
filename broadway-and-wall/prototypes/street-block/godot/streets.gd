@@ -244,7 +244,8 @@ func _on_ground(p: Vector2) -> bool:
 
 
 const KIT_PARTS := ["bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
-	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile"]
+	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
+	"kerbramp", "wirebin", "can"]
 
 
 func build_ground(world) -> void:
@@ -317,13 +318,18 @@ func build_ground(world) -> void:
 	W._ground(mb, "apron", M["asphalt"], 0.035)
 	# footways pave by district (the generator's district tone): concrete flags, brick,
 	# modern pavers, bluestone, warm concrete
-	var walk_mats := [M["sidewalk"],
+	# poured concrete flags (~1.5 m, tooled joints, each its own age) for the plain
+	# footways; brick, modern pavers and bluestone keep their textures
+	var flags := _ground_mat("concrete_floor_02", 3.0, Color(0.9, 0.91, 0.93), 0.15, {"stain": 1.0, "footway": 1.0, "desat": 0.95, "flags": 1.0})
+	var flags_warm := _ground_mat("concrete_floor_02", 3.0, Color(0.95, 0.93, 0.9), 0.15, {"stain": 1.0, "footway": 1.0, "desat": 0.9, "flags": 1.0})
+	var walk_mats := [flags,
 		_ground_mat("brick_floor_02", 1.6, Color(1.3, 1.08, 0.98), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.25}),
 		_ground_mat("rectangular_paving", 3.0, Color(0.93, 0.93, 0.92), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.8}),
 		_ground_mat("stone_pavers", 2.6, Color(0.86, 0.9, 1.0), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.3}),
-		_ground_mat("concrete_pavement", 4.5, Color(1.06, 1.0, 0.92), 0.35, {"stain": 1.0, "footway": 1.0, "desat": 0.6})]
+		flags_warm]
 	for poly in P["ground"].get("sidewalk", []):
-		_ground_poly(mb, poly, walk_mats[int(poly.get("d", 0)) % 5], 0.0, KERB_H, M["kerb"])
+		var di := int(poly.get("d", 0)) % 5
+		_ground_poly(mb, poly, walk_mats[di], 0.0, KERB_H, M["kerb"], di == 0 or di == 4)
 	W._ground(mb, "park", M["grass"], 0.0, KERB_H + 0.02, M["granite"])
 	W._ground(mb, "median", M["grass"], 0.0, KERB_H + 0.02, M["granite"])
 	W._ground(mb, "stream", shallow_mat, -0.2)
@@ -399,17 +405,36 @@ func _park_paths() -> Array:
 
 # One ground polygon (world.gd _ground draws a whole kind with one material): its top, and
 # with z1 its walls (the kerb face).
-func _ground_poly(mb, poly: Dictionary, mat, z: float, z1: float, wall) -> void:
+func _ground_poly(mb, poly: Dictionary, mat, z: float, z1: float, wall, aligned := false) -> void:
 	var rings: Array = []
 	var pts := PackedVector3Array()
-	for fr in poly["r"]:
-		var r: PackedVector2Array = W._ring2(fr)
+	var owner := []          # per point: [ring, local index]
+	for ri in poly["r"].size():
+		var r: PackedVector2Array = W._ring2(poly["r"][ri])
 		rings.append(r)
-		for v in r:
-			pts.append(g3(v.x, v.y, z1))
+		for li in r.size():
+			pts.append(g3(r[li].x, r[li].y, z1))
+			owner.append([ri, li])
 	var t: Array = poly["t"]
 	for k in range(0, t.size() - 2, 3):
-		mb.tri(mat, pts[int(t[k])], pts[int(t[k + 1])], pts[int(t[k + 2])], Vector3.UP)
+		var i0 := int(t[k]); var i1 := int(t[k + 1]); var i2 := int(t[k + 2])
+		if not aligned:
+			mb.tri(mat, pts[i0], pts[i1], pts[i2], Vector3.UP)
+			continue
+		# UVs in metres squared to the street: along and across the nearest ring edge (the
+		# kerb's, or the block's), from that edge's start, so the flags' joints run true
+		var pick := i0
+		for i in [i0, i1, i2]:
+			if owner[i][0] == 0:
+				pick = i; break
+		var r: PackedVector2Array = rings[owner[pick][0]]
+		var li: int = owner[pick][1]
+		var o := r[li]
+		var d := (r[(li + 1) % r.size()] - o).normalized()
+		var uv := func(p: Vector3) -> Vector2:
+			var q := Vector2(p.x, -p.z) - o
+			return Vector2(q.dot(d), q.dot(Vector2(-d.y, d.x)))
+		mb.tri(mat, pts[i0], pts[i1], pts[i2], Vector3.UP, uv.call(pts[i0]), uv.call(pts[i1]), uv.call(pts[i2]))
 	for r in rings:
 		for i in r.size():
 			var p: Vector2 = r[i]; var q: Vector2 = r[(i + 1) % r.size()]
@@ -843,7 +868,7 @@ func _tree_pits(mb, M: Dictionary) -> void:
 # 10 m cell: no pole, sign, box or lamp stands within 2 m of one.
 var _doors: Dictionary = {}
 var _doors_built := false
-const AT_DOORS := ["lamp", "signal", "namepost", "sign", "noparking", "oneway", "hydrant", "bin", "meter", "newsboxes", "post", "bikerack", "planter", "bench", "shelter"]
+const AT_DOORS := ["lamp", "signal", "namepost", "sign", "noparking", "oneway", "hydrant", "bin", "wirebin", "meter", "newsboxes", "post", "bikerack", "planter", "bench", "shelter"]
 
 func near_door(p: Vector2, r := 2.0) -> bool:
 	if not _doors_built:
@@ -1021,7 +1046,12 @@ func _faces() -> void:
 			# bins and signals at corners
 			if c0 and hsh(a.x, a.y, 13) < 0.6:
 				var q := kerb + t * 3.0 - nrm * 0.55
-				_put("bin", g3(q.x, q.y, KERB_H), hsh(q.x, q.y) * TAU)
+				_put("wirebin", g3(q.x, q.y, KERB_H), hsh(q.x, q.y) * TAU)
+			# a pair of galvanized cans at a building's front now and then (put out by the door)
+			if L > 15.0 and swi >= 2.5 and hsh(a.x, a.y, 20) < 0.14:
+				for j in 2:
+					var q := a + t * (L * 0.55 + j * 0.62) + nrm * 0.4
+					_put("can", g3(q.x, q.y, KERB_H), hsh(q.x, q.y, 21) * TAU)
 			# newspaper boxes by the corner on a good footway, their windows to the walk
 			if c0 and swi >= 2.8 and hsh(a.x, a.y, 19) < 0.45:
 				var q := kerb + t * 5.0 - nrm * 0.6
@@ -1146,20 +1176,24 @@ func _stations() -> void:
 # Where a crossing meets the kerb: a tactile warning pad on the footway, squared to the
 # crossing (natural plan: the derived crossings; classic: the generator's zebras).
 func _tactiles() -> void:
+	# a dropped kerb (kerbramp: the wedge down to the road, its tactile domes) at each end of
+	# every crossing: the derived crossings on the natural plan, the generator's zebras on the
+	# classic one (a zebra starts 0.6 m out from its kerb)
 	for c in crossings:
 		var mid: Vector2 = c[0]; var t: Vector2 = c[1]; var hl: float = c[2]
 		for e: float in [-1.0, 1.0]:
-			var p := mid + t * e * (hl + 0.75)
-			if on_footway(p):
-				_put("tactile", g3(p.x, p.y, KERB_H), _yaw_of(Vector2(-t.y, t.x)))
+			var k := mid + t * e * (hl + 0.4)
+			var into := -t * e
+			if on_footway(k - into * 0.6):
+				_put("kerbramp", g3(k.x, k.y, 0.0), _yaw_of(into) - PI * 0.5)
 	for line in P["lines"].get("zebra", []):
 		var l := _line(line)
 		if l.size() < 2:
 			continue
 		var u := (l[-1] - l[0]).normalized()
-		var p := l[0] - u * 1.0
-		if on_footway(p):
-			_put("tactile", g3(p.x, p.y, KERB_H), _yaw_of(Vector2(-u.y, u.x)))
+		var k := l[0] - u * 0.6
+		if on_footway(k - u * 0.6):
+			_put("kerbramp", g3(k.x, k.y, 0.0), _yaw_of(u) - PI * 0.5)
 
 
 # Steel posts guard the corners: a pair either side of each crossing's footway end.

@@ -21,6 +21,7 @@ uniform float detile = 0.6;     // blend in a second, rotated sample where the n
 
 uniform float desat = 0.0;      // paving: pull the photo texture's own hue toward grey before the tint
 uniform float lawn = 0.0;
+uniform float flags = 0.0;      // poured concrete flags: UV in metres squared to the street
 uniform float kerbstone = 0.0;  // UV.x metres along the kerb, UV.y 0 at the road edge: joints and a rounded arris
 uniform float gutter = 0.0;     // UV.x along, UV.y 1 at the kerb: damper toward the kerb, grit, autumn leaves       // grass that follows the season
 uniform float footway = 0.0;    // shovelled: snow lies thinner, puddles in the low flags
@@ -113,6 +114,28 @@ void fragment() {
 		float w = 1.0 - smoothstep(0.0, 0.8 + 0.3 * (n3 - 0.5), UV.x);
 		col *= 1.0 - 0.55 * w;
 		rough = mix(rough, 0.3, w);
+	}
+	if (flags > 0.5) {
+		// 1.5 m flags with tooled joints and a smooth trowelled margin; each flag its own
+		// pour: newer patches lighter, a few stained, some cracked (more near the kerb's trees)
+		vec2 fu = UV / 1.5;
+		vec2 cell = floor(fu);
+		vec2 f = fract(fu);
+		float jd = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 1.5;
+		float joint = 1.0 - smoothstep(0.004, 0.014, jd);
+		float margin = smoothstep(0.02, 0.05, jd) * (1.0 - smoothstep(0.05, 0.09, jd));
+		float age = hash(cell);
+		col *= age > 0.88 ? 1.13 : (age < 0.1 ? 0.88 : 0.96 + 0.08 * hash(cell + 2.1));
+		col *= 1.0 + margin * 0.06;
+		if (hash(cell + 5.3) < 0.14) {
+			float cr = abs((f.x - 0.5) * 0.8 - (f.y - 0.5) + 0.15 * sin(f.x * 19.0 + hash(cell) * 6.0));
+			col *= 1.0 - (1.0 - smoothstep(0.0, 0.012, cr)) * 0.5;
+		}
+		if (hash(cell + 9.7) < 0.1) {
+			col *= 1.0 - 0.18 * smoothstep(0.5, 0.0, length(f - vec2(hash(cell + 1.0), hash(cell + 2.0))));
+		}
+		col *= 1.0 - joint * 0.5;
+		rough = mix(rough, 0.92, joint);
 	}
 	if (kerbstone > 0.5) {
 		// stones of 1.2 m with dark joints; the road edge rounded and worn lighter

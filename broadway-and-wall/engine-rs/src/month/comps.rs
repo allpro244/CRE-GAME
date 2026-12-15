@@ -35,6 +35,13 @@ pub fn land_evidence_weight(c: &Comp2, e: &Econ) -> f64 {
 #[allow(clippy::too_many_arguments)]
 pub fn record_comp(s: &mut GameState, rec: &ParcelRecord, price: f64, buyer: &str, seller: &str, distress: bool,
     condition: Option<&'static str>, off_market: bool, plan: Option<&str>) {
+    record_comp_own(s, rec, price, buyer, seller, distress, condition, off_market, plan, None)
+}
+/// recordComp on a deed that is the player's when it prints: `own_mv` is its own mark (value.ts ownedValueParts,
+/// credit.rs `owned_value`), which the tape's raw appraisal reads in place of the street's.
+#[allow(clippy::too_many_arguments)]
+pub fn record_comp_own(s: &mut GameState, rec: &ParcelRecord, price: f64, buyer: &str, seller: &str, distress: bool,
+    condition: Option<&'static str>, off_market: bool, plan: Option<&str>, own_mv: Option<f64>) {
     if price <= 0.0 { return; }
     firmops::record_property_event(s, &rec.bbl, PropertyEvent {
         m: s.month, kind: PropertyEventKind::Trade, r#use: None, sf: None, floors: None,
@@ -76,7 +83,7 @@ pub fn record_comp(s: &mut GameState, rec: &ParcelRecord, price: f64, buyer: &st
         capAt: if built { Some(JsNum(fixed(e.capRate.get(rec.class.as_str()).map_or(0.0, |v| v.0), 3))) } else { None },
     };
     s.comps.as_mut().unwrap().push(comp.clone());
-    if built { tape::print_trade(s, &lp, rec, price, buyer, seller, cond, distress, off_market, plan); }
+    if built { tape::print_trade(s, &lp, rec, price, buyer, seller, cond, distress, off_market, plan, own_mv); }
     else { tape::print_land_trade(s, rec, price * land_evidence_adj(&comp, &e), land_evidence_weight(&comp, &e)); }
     s.compsTotal = Some(JsNum(s.compsTotal.map_or(0.0, |v| v.0) + 1.0));
     s.compsVolume = Some(JsNum(s.compsVolume.map_or(0.0, |v| v.0) + px));

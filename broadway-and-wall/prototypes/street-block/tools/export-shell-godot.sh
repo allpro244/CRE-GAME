@@ -18,7 +18,9 @@ for f in "$G"/*.gd "$G"/*.gdshader "$G"/*.gdshaderinc; do
   case "$(basename "$f")" in main.gd|perf.gd) ;; *) cp -L "$f" "$P/" ;; esac
 done
 # Blender kits the steps generate (assets/kit, assets/life, ...), when present
-for k in kit life street; do [ -d "$HERE/assets/$k" ] && cp -rL "$HERE/assets/$k" "$P/$k"; done
+for k in kit life street hero; do [ -d "$HERE/assets/$k" ] && cp -rL "$HERE/assets/$k" "$P/$k"; done
+# the walk-mode hero (blender/hero_kit.py -> assets/hero/hero.glb)
+[ -s "$HERE/assets/hero/hero.glb" ] || echo "WARNING: assets/hero/hero.glb missing (blender -b -P blender/hero_kit.py -- assets/hero/hero.glb): no hero in walk mode"
 # the crowd (life): people.bin and people_tex/ are generated (bootstrap.sh: fetch-people.sh + people_kit.py)
 [ -s "$HERE/assets/life/people.bin" ] || echo "WARNING: assets/life/people.bin missing (run fetch-people.sh and blender -b --python blender/people_kit.py): no pedestrians"
 cp -rL "$HERE/assets/tex" "$P/tex"
@@ -37,6 +39,8 @@ sed -e 's|run/main_scene="res://main.tscn"|run/main_scene="res://shell.tscn"|' \
     "$G/project.godot" > "$P/project.godot"
 cd "$P"
 godot --headless --path . --import >/dev/null 2>&1 || true
+# a full editor scan so class_name scripts (LifeMeshes, ...) are in the global class cache the export carries
+godot --headless --editor --path . --quit >/dev/null 2>&1 || true
 godot --headless --path . --export-release "Windows" ../windows/GodotPanelsTest.exe > ../export-win.log 2>&1 || true
 godot --headless --path . --export-release "Linux" ../linux/GodotPanelsTest.x86_64 > ../export-linux.log 2>&1 || true
 cp "$G/export/READ_ME_SHELL.txt" ../windows/READ_ME.txt

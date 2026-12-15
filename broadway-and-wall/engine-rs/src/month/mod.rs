@@ -80,6 +80,7 @@ pub mod assetmgmt;
 pub mod streetread;
 pub mod claimjob;
 pub mod closing;
+pub mod position;
 pub mod transfer;
 pub mod investors;
 pub mod workout;
@@ -1626,6 +1627,25 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // rivals.ts transferDeed, firmSells to an outsider, streetLoans.ts ownerSells (as test/rs-step.mjs runs them)
         // not a step: whether each living firm could close on a grid of deeds and prices (rivals.ts rivalCanClose,
         // hasPlanAt, rivalsWhoCanClose); test/rs-step.mjs asks the same
+        // not a step: every firm's position (rivals.ts positionOf), every third one read with no parcel table
+        "positionAll" => return lots::with_parcels(|p| {
+            let mut out: Vec<serde_json::Value> = Vec::new();
+            for (k, r) in s.rivals.iter().enumerate() {
+                let town = maturities::Town::new(s, p);
+                let x = position::position_of(s, if k % 3 == 0 { None } else { Some(&town) }, r);
+                let t = &x.team;
+                let st = &x.staff;
+                let nn = |v: f64| crate::state::JsNum(v);
+                out.push(serde_json::json!([nn(x.cash), nn(x.line), nn(x.committed), nn(x.uncalled), nn(x.debt), nn(x.maturing_n), nn(x.maturing_balance), x.maturing_first_m.map(nn),
+                    nn(x.team_room), x.top_district.as_ref().map(|d| d.0.clone()), x.top_district.as_ref().map(|d| nn(d.1)),
+                    x.book.iter().map(|(k, v)| serde_json::json!([k, nn(*v)])).collect::<Vec<_>>(),
+                    x.clock.map(|c| [nn(c.0), nn(c.1)]), nn(x.noi12), nn(x.uses12), nn(x.reserve), nn(x.deployable), nn(x.lev), nn(x.ltv_target), nn(x.ltv_max),
+                    x.deadlines.iter().map(|d| serde_json::json!([d.kind, d.bbl, nn(d.hardM), nn(d.exec), nn(d.slack), d.n.map(nn), d.gap.map(nn)])).collect::<Vec<_>>(),
+                    [nn(t.hold_y), nn(t.equity_yr), nn(t.deal_equity), nn(t.sells_yr), nn(t.planned), nn(t.acq), nn(t.n), nn(t.slots), nn(t.l), nn(t.am)],
+                    [st.acq, st.N, st.slots, st.L]]));
+            }
+            ret(&out)
+        }),
         "canCloseAll" => return lots::with_parcels(|p| {
             let mut out: Vec<serde_json::Value> = Vec::new();
             let keys: Vec<&str> = p.keys().collect();

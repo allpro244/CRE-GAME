@@ -1255,6 +1255,19 @@ const ALL = {
     }
     return [got?.id ?? null, held.pool];
   }),
+  // not a step: every firm's position (rivals.ts positionOf), every third one read with no parcel table
+  positionAll: (s) => s.rivals.map((r, k) => {
+    const x = E.positionOf(s, k % 3 === 0 ? null : parcels, r);
+    const t = x.team, st = x.staff;
+    // RS_COVER=1: the deadlines the positions carried
+    if (process.env.RS_COVER) for (const d of x.deadlines) { const c = `positionAll: ${d.kind}${d.gap !== undefined ? " with a gap" : ""}`; cover[c] = (cover[c] ?? 0) + 1; }
+    return [x.cash, x.line, x.committed, x.uncalled, x.debt, x.maturing.n, x.maturing.balance, x.maturing.firstM ?? null,
+      x.teamRoom, x.topDistrict?.key ?? null, x.topDistrict?.share ?? null, Object.entries(x.book),
+      x.clock ? [x.clock.investLeftM, x.clock.lifeLeftM] : null, x.noi12, x.uses12, x.reserve, x.deployable, x.lev, x.ltvTarget, x.ltvMax,
+      x.deadlines.map((d) => [d.kind, d.bbl ?? null, d.hardM, d.exec, d.slack, d.n ?? null, d.gap ?? null]),
+      [t.holdY, t.equityYr, t.dealEquity, t.sellsYr, t.planned, t.acq, t.N, t.slots, t.L, t.am],
+      [st.acq, st.N, st.slots, st.L]];
+  }),
   // not a step: whether each living firm could close on a grid of deeds and prices (rivals.ts rivalCanClose, hasPlanAt, rivalsWhoCanClose)
   canCloseAll: (s) => {
     const out = [];
@@ -1561,7 +1574,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll"]);
+const READERS = new Set(["positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -2725,6 +2738,15 @@ const PREP = {
   },
   // the seller's situation (sellerAll's), firms that built the deed they sell (its team re-sized), failed sellers
   // with estates to pay, deal investors and ledgers on the deeds, deal logs absent, and register buys pending
+  // positionAll: the heirs' and the called-home clocks, and leverage over the mandate's ceiling
+  positionAll: (x) => {
+    for (const r of x.rivals ?? []) {
+      const u = rand();
+      if (u < 0.2) r.homeBy = x.month + Math.floor(rand() * 30);
+      else if (u < 0.4) r.sellByM = x.month + Math.floor(rand() * 40);
+      else if (u < 0.55) r.debt = (r.aum ?? 0) * (0.5 + rand());
+    }
+  },
   // claimJobAll: firms with the money to carry a job (so a lot another firm holds is bought, firmSells), and a
   // town whose deal investors are all spoken for (so a start is held by the pool)
   claimJobAll: (x) => {

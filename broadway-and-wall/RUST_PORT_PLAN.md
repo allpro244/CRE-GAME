@@ -1760,6 +1760,17 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - The harness can now save a differing replay's input: `RS_FAILDUMP=<dir>` writes it for
     `step-bench`.
 
+- **A firm's position** (rivals.ts `positionOf`, `readPosition`, `staffOf`, `execSellM`) is ported
+  in `month/position.rs` and is pub (the loans session's tickPrivateBorrow reads it).
+  - It covers the money, the balloons with their refinancing gaps, the deadlines, the book, the
+    clocks, the team and the staff.
+  - TypeScript's two memos (`windowPosition` and the month's) are pure, so Rust reads the position
+    fresh each time.
+  - The replay is the reader `positionAll`: every firm, every third one read with no parcel table.
+    The PREP sets the heirs' and called-home clocks and leverage over the mandate's ceiling.
+  - 56 replays match. Every deadline kind is reached except `invest_end`, which no state here
+    carries (TypeScript reads none either).
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

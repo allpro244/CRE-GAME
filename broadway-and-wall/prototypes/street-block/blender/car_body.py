@@ -12,7 +12,7 @@
 
 def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tumble=0.11,
          sill=0.3, hatch=False, sign=False, steel=False, lo=False, flat_roof=False, van=False,
-         kind="car", p=None, y0=0.0, axles=None, rake_f=20.0, rake_r=15.0, corner=None):
+         kind="car", p=None, y0=0.0, axles=None, rake_f=20.0, rake_r=15.0, corner=None, suv=False):
     """cab = (rear screen base y, rear screen top y, front screen top y, front screen base y).
     kind: "car", "cab" (a truck's cab: no wheels, lamps of its own; drawn into p at y0) or "bus".
     rake_f, rake_r: the ends lean back from the bumper to the bonnet or boot lip, in degrees."""
@@ -84,6 +84,9 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
         zs = belt + 0.03 * (cr - y) / L          # the shoulder line rises a little to the tail
         zt = top(y)
         dk = deck(y)
+        # where the bonnet falls to the nose the shoulder falls with it (one clean panel: the
+        # wings' tops may not stand above the bonnet's edge)
+        zs = min(zs, dk - 0.03)
         g = max(0.0, min(1.0, (zt - dk - 0.02) / 0.3))     # 0 the deck, 1 a full greenhouse
         zm = max((zb + zs) * 0.5, zb + 0.04)
         lower = [(0.0, zb), (w * 0.9, zb), (w * 0.985, min(zb + 0.05, zm)), (w, zm), (w * 0.995, zs - 0.05), (w * 0.985, zs),
@@ -161,6 +164,11 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
     # shaded blotchy), cut loose along their rims
     caps = [f for f in caps if f.is_valid]
     bmesh.ops.split_edges(bm, edges=list({e for f in caps for e in f.edges}))
+    # (filled with even triangles, smooth among themselves: the rake bends the panel, and a fan
+    # of long thin triangles across it showed as folds)
+    tri = bmesh.ops.triangulate(bm, faces=caps, quad_method="BEAUTY", ngon_method="BEAUTY")
+    for f in tri["faces"]:
+        f.smooth = True
     # the ends lean back from the bumper to the bonnet's and the boot's lip (a wall there reads
     # as a toy's), and the bumpers tuck in under the body's sides
     zf = sill + 0.12
@@ -324,8 +332,18 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
             # the mirror on its arm by the A pillar; door handles on the shoulder
             big = kind in ("cab", "bus")
             mz = belt + (0.5 if big else 0.1)
-            p.box((s * (halfw(cf) + (0.2 if big else 0.07)), cf - 0.12, mz), (0.06 if big else 0.12, 0.08, 0.3 if big else 0.1), BLACK if big else PAINT)
-            p.bar(Vector((s * (halfw(cf) - 0.02), cf - 0.1, mz - 0.04)), Vector((s * (halfw(cf) + (0.18 if big else 0.05)), cf - 0.12, mz - 0.01)), 0.02, BLACK)
+            if big:
+                p.box((s * (halfw(cf) + 0.2), cf - 0.12, mz), (0.06, 0.08, 0.3), BLACK)
+                p.bar(Vector((s * (halfw(cf) - 0.02), cf - 0.1, mz - 0.04)), Vector((s * (halfw(cf) + 0.18), cf - 0.12, mz - 0.01)), 0.02, BLACK)
+            else:
+                # a car's mirror: a small body-coloured housing on a short arm from the door's
+                # front corner under the A pillar (a black sail plate there), its glass behind
+                xd = halfw(cf - 0.15)
+                my = cf - 0.17
+                p.box((s * (xd - 0.01), my + 0.02, belt + 0.035), (0.04, 0.16, 0.07), BLACK)            # the sail
+                p.box((s * (xd + 0.045), my, belt + 0.06), (0.09, 0.05, 0.035), PAINT)                  # the arm
+                p.box((s * (xd + 0.13), my, belt + 0.085), (0.15, 0.075, 0.095), PAINT, taper=0.82)     # the housing
+                p.box((s * (xd + 0.13), my - 0.04, belt + 0.085), (0.13, 0.008, 0.075), GLASS)          # the glass
             if not bus:
                 for yy in ((cf + crt) / 2 + 0.25, (cr + cft) / 2 - 0.45) if kind == "car" and not van else (cf - 0.4,):
                     p.box((s * (halfw(yy) + 0.004), yy, belt - 0.07), (0.02, 0.16, 0.025), CHROME)
@@ -381,6 +399,17 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
             pz = deck_r - 0.3 if not hatch else sill + 0.24
             on_face(0, pz, False, 0.006 if not hatch else 0.028, (0.56, 0.012, 0.15), BLACK)
             on_face(0, pz, False, 0.014 if not hatch else 0.036, (0.52, 0.006, 0.11), PLATE)
+    if suv and not lo:
+        # roof rails on short feet, and the spare wheel on the tailgate under its cover
+        xr = W / 2 - inset - tumble - 0.14
+        for sx in (-1, 1):
+            p.bar(Vector((sx * xr, crt + 0.12, roof + 0.07)), Vector((sx * xr, cft - 0.12, roof + 0.07)), 0.03, BLACK)
+            for yy in (crt + 0.14, cft - 0.14):
+                p.box((sx * xr, yy, roof + 0.035), (0.03, 0.06, 0.06), BLACK)
+    if suv:
+        sp = ry(-h, deck_r - 0.35)
+        p.cyl((0, sp - 0.09, deck_r - 0.35), 0.34, 0.2, BLACK, axis="y", seg=18 if not lo else 10)
+        p.cyl((0, sp - 0.1, deck_r - 0.35), 0.27, 0.2, PAINT, axis="y", seg=18 if not lo else 10)
     if sign:
         p.box((0, (crt + cft) / 2, roof + 0.13), (0.6, 0.24, 0.2), (1.0, 0.95, 0.75, 0.5))
         p.box((0, (crt + cft) / 2, roof + 0.025), (0.4, 0.2, 0.04), BLACK)
@@ -406,10 +435,16 @@ def car_kit():
     # a compact SUV ~4.6 x 1.86 x 1.68, wheelbase 2.69; a hatch ~4.1 x 1.78 x 1.45; a full-size van
     # ~5.4 x 2.0 x 2.1, wheelbase 3.4. The bonnet falls ~10 cm to its lip; the ends rake back.
     for lo in (False, True):
-        car3("car_sedan", 4.85, 1.85, 2.83, 0.33, 0.95, 0.92, 1.44, 0.83, 0.88, (-1.25, -0.6, 0.55, 1.18), lo=lo)
-        car3("car_taxi", 5.0, 1.86, 2.9, 0.33, 0.98, 0.92, 1.45, 0.83, 0.88, (-1.3, -0.65, 0.55, 1.2), sign=True, lo=lo)
-        car3("car_hatch", 4.1, 1.78, 2.6, 0.31, 0.85, 0.9, 1.44, 0.8, 0.95, (-1.92, -1.78, 0.45, 1.02), hatch=True, lo=lo, rake_r=8.0)
-        car3("car_suv", 4.6, 1.86, 2.69, 0.36, 0.9, 1.04, 1.68, 0.96, 1.05, (-2.18, -2.0, 0.55, 1.1), hatch=True, sill=0.42, tumble=0.09, flat_roof=True, lo=lo, rake_r=8.0)
+        # a modern three-box sedan: a shorter bonnet, the screen raked well back, a high short boot
+        car3("car_sedan", 4.85, 1.85, 2.83, 0.33, 0.95, 0.95, 1.45, 0.8, 0.98, (-1.5, -0.8, 0.4, 1.35), lo=lo, rake_f=22.0)
+        # the cab: a minivan (~5.0 x 1.96 x 1.75), stubby nose, a long screen, a near-upright tail
+        car3("car_taxi", 5.0, 1.96, 3.0, 0.34, 0.95, 1.0, 1.75, 0.9, 1.05, (-2.3, -2.2, 0.75, 1.75), hatch=True, sill=0.36,
+             tumble=0.06, flat_roof=True, sign=True, lo=lo, rake_r=4.0, corner=0.38)
+        # a hatch: short nose, the steep hatch glass close to the tail
+        car3("car_hatch", 4.1, 1.78, 2.6, 0.31, 0.82, 0.95, 1.47, 0.82, 0.98, (-1.85, -1.6, 0.3, 1.2), hatch=True, lo=lo, rake_r=6.0)
+        # a compact SUV: tall (1.75 m), high off the road, a square back with the spare and rails
+        car3("car_suv", 4.65, 1.88, 2.7, 0.37, 0.9, 1.1, 1.75, 1.0, 1.1, (-2.2, -2.05, 0.55, 1.3), hatch=True, sill=0.4, tumble=0.07,
+             flat_roof=True, lo=lo, rake_r=3.0, rake_f=14.0, suv=True)
         car3("car_van", 5.4, 2.0, 3.4, 0.36, 0.85, 1.08, 2.08, 1.02, 1.95, (-2.66, -2.6, 1.5, 2.08), hatch=True, sill=0.42, tumble=0.04, inset=0.05, steel=True, flat_roof=True, van=True, lo=lo, rake_r=3.0)
         # a 12 m city bus: flat sides, a near-upright screen, a window every 1.25 m bay
         car3("car_bus", 12.0, 2.55, 6.0, 0.5, 2.6, 1.2, 3.0, 1.2, 1.25, (-5.92, -5.9, 5.72, 5.97), hatch=True, sill=0.38,

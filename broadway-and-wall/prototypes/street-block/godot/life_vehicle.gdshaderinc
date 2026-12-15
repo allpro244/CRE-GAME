@@ -32,10 +32,6 @@ vec3 vehicle(vec4 vc, vec3 paint, float braking, vec3 mp, vec3 mn, float seed,
 			float g = min(min(abs(zz + 1.0), abs(zz - 0.05)), abs(zz - 1.1));
 			if (g < 0.012) { base *= 0.25; rough = 0.6; }
 		}
-		if (mn.y > 0.6 && mp.z < -0.9 && mp.y < 1.05) {
-			// the bonnet's shut line
-			if (abs(abs(mp.x) - 0.62) < 0.01) base *= 0.3;
-		}
 	} else if (k > 0.625) {
 		// glass: tinted and glossy; behind it the seats' and headrests' silhouettes
 		// glass: a mirror of the sky at a glancing angle (metal, very smooth), dark straight on

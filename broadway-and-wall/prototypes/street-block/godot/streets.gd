@@ -264,7 +264,7 @@ func build_ground(world) -> void:
 		"gutter": W._std("concrete_floor_02", 2.0, Color(0.42, 0.41, 0.4), 0.45),
 		"granite": W._std("granite_tile", 2.0, Color(0.8, 0.78, 0.76), 0.7),
 		"seawall": W._std("seaworn_stone_tiles", 3.0, Color(0.75, 0.74, 0.72), 0.8),
-		"coping": _ground_mat("cobblestone_large_01", 3.0, Color(0.8, 0.8, 0.8), 0.4, {"desat": 0.8}),
+		"coping": _ground_mat("cobblestone_large_01", 2.4, Color(0.7, 0.72, 0.76), 0.35, {"desat": 1.0}),
 		"deck": W._std("weathered_planks", 2.5, Color(0.9, 0.85, 0.8), 0.85),
 		"fascia": W._flat(Color(0.2, 0.16, 0.12), 0.85),
 		"white": W._flat(Color(0.9, 0.9, 0.87), 0.55),
@@ -541,6 +541,51 @@ func _seawall_notches(mb, edges: Array, coping) -> void:
 			mb.quad(coping, g3(q.x, q.y, 0.535), g3(p2.x, p2.y, 0.535), g3(p2.x - n.x * C, p2.y - n.y * C, 0.535), g3(q.x - n.x * C, q.y - n.y * C, 0.535), Vector3.UP)
 
 
+# The quay's paving: granite setts laid in a pattern. Along the coping a band of large
+# granite kerbs, behind it a drainage channel (a slot in a dark iron strip), and across the
+# apron every 12 m a band of pale granite running back from the edge to the end of the wall.
+func _in_seawall(p: Vector2) -> bool:
+	for poly in P["ground"].get("seawall", []):
+		if Geometry2D.is_point_in_polygon(p, W._ring2(poly["r"][0])):
+			return true
+	return false
+
+
+func _quay_paving(mb, edges: Array) -> void:
+	var band = W._std("granite_tile", 1.6, Color(0.62, 0.63, 0.65), 0.6)
+	var pale = W._std("granite_tile", 1.6, Color(1.05, 1.06, 1.08), 0.6)
+	var iron = W._flat(Color(0.05, 0.05, 0.055), 0.4, 0.6)
+	var z := 0.505
+	var acc := 0.0
+	for e in edges:
+		var a: Vector2 = e[0]; var b: Vector2 = e[1]; var o: Vector2 = e[2]
+		var L := a.distance_to(b)
+		if L < 2.0:
+			continue
+		var t := (b - a) / L
+		var n := -o
+		var q0 := a + n * 0.8; var q1 := b + n * 0.8
+		var p0 := a + n * 1.7; var p1 := b + n * 1.7
+		mb.quad(band, g3(q0.x, q0.y, z), g3(q1.x, q1.y, z), g3(p1.x, p1.y, z), g3(p0.x, p0.y, z), Vector3.UP)
+		var c0 := a + n * 4.85; var c1 := b + n * 4.85
+		var c2 := a + n * 5.15; var c3 := b + n * 5.15
+		if _in_seawall((c0 + c1) * 0.5):
+			mb.quad(iron, g3(c0.x, c0.y, z), g3(c1.x, c1.y, z), g3(c3.x, c3.y, z), g3(c2.x, c2.y, z), Vector3.UP)
+		# the cross bands, their rhythm carried along from edge to edge
+		var s := fposmod(-acc, 12.0)
+		while s < L:
+			var m := a + t * s
+			var d := 1.7
+			while d < 40.0 and _in_seawall(m + n * (d + 0.5)):
+				d += 1.0
+			if d > 2.7:
+				var w0 := m + n * 1.7 - t * 0.45; var w1 := m + n * 1.7 + t * 0.45
+				var w2 := m + n * d + t * 0.45; var w3 := m + n * d - t * 0.45
+				mb.quad(pale, g3(w0.x, w0.y, z), g3(w1.x, w1.y, z), g3(w2.x, w2.y, z), g3(w3.x, w3.y, z), Vector3.UP)
+			s += 12.0
+		acc += L
+
+
 # The shore: every coast edge (the outer rings of land, beach, rock, marsh and seawall whose
 # outside is not ground). Beaches and natural ground slope on down under the water; beach
 # seams are closed; the seawall gets its coping and its notches closed; beaches a wet band.
@@ -590,6 +635,7 @@ func _shoreline(mb, sand_seam, coping, sand_wet) -> void:
 						[Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)])
 	_seawall_notches(mb, sea_edges, coping)
 	_sea_edges = sea_edges
+	_quay_paving(mb, sea_edges)
 
 
 
@@ -1124,10 +1170,16 @@ func _waterfront() -> void:
 			if k % 6 == 0:
 				var lq := p + n * 1.2
 				_put("lamp", g3(lq.x, lq.y, 0.5), _yaw_of(-n) + PI * 0.5)
-			if k % 8 == 4:
-				var bq2 := p + n * 3.4
-				if _on_ground(bq2):
-					_put("bench", g3(bq2.x, bq2.y, 0.5), _yaw_of(-n) - PI * 0.5)
+			if k % 10 == 4 and not at_pier:
+				# a group: planter, two benches facing the water, planter
+				for j in 4:
+					var gq := p + n * 3.2 + t * (float(j) - 1.5) * 2.2
+					if not _in_seawall(gq):
+						continue
+					if j == 0 or j == 3:
+						_put("planter", g3(gq.x, gq.y, 0.5), _yaw_of(t), Color.WHITE, 0.85)
+					else:
+						_put("bench", g3(gq.x, gq.y, 0.5), _yaw_of(-n) - PI * 0.5)
 			if k % 5 == 2:
 				var tq := p + n * 9.0
 				if _on_ground(tq) and not on_footway(tq):

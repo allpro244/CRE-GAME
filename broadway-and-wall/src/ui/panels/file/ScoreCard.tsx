@@ -4,16 +4,18 @@
  * Read off engine/value.ts scoreCard; this file does no arithmetic of its own
  * beyond showing the weights.
  */
-import type { ParcelRecord } from "@/data/types";
+import type { ParcelRecord, ParcelTable } from "@/data/types";
+import { useStore } from "@/state/store";
 import type { Holding, GameState } from "@/engine/types";
 import { OPS_SERVICE, SVC_START } from "@/engine/types";
-import { scoreCard, buildTier, BUILDING_WEIGHTS } from "@/engine/value";
+import { scoreCard, buildTier, BUILDING_WEIGHTS, condScore100, PART_IDS, PART_LABEL, PART_WEIGHT, partDueM, partLifeM, partEffAgeM, roofLeaking, newerStock } from "@/engine/value";
+import { monthLabel, START_YEAR } from "@/engine/types";
 
 const pct = (w: number) => `${Math.round(w * 100)}%`;
 
-function Line({ k, v, w, note, sub }: { k: string; v: number; w?: number; note?: string; sub?: boolean }) {
+function Line({ k, v, w, note, sub, sub2, warn }: { k: string; v: number; w?: number; note?: string; sub?: boolean; sub2?: boolean; warn?: boolean }) {
   return (
-    <div className={"pf-sc-line" + (sub ? " pf-sc-sub" : "")} title={note}>
+    <div className={"pf-sc-line" + (sub ? " pf-sc-sub" : "") + (sub2 ? " pf-sc-sub2" : "") + (warn ? " pf-sc-warn" : "")} title={note}>
       <span className="pf-sc-k">{k}</span>
       <div className="pf-meter"><div className="pf-meter-fill pf-meter-ink" style={{ width: `${Math.max(0, Math.min(100, v)).toFixed(0)}%` }} /></div>
       <b className="pf-sc-v">{v}</b>
@@ -23,7 +25,18 @@ function Line({ k, v, w, note, sub }: { k: string; v: number; w?: number; note?:
   );
 }
 
+/** "; since 2031, 4 newer offices opened: 12 Pine (2034), 40 Water (2033)" — what lowered newness (value.ts newerStock). */
+function newerNote(game: GameState, parcels: ParcelTable | null, rec: ParcelRecord, h: Holding, useWord: string): string {
+  if (!parcels) return "";
+  const since = START_YEAR + Math.floor((h.boughtM ?? game.month) / 12);
+  const nw = newerStock(game, parcels, rec, since);
+  if (!nw.n) return "";
+  const plural = nw.n === 1 ? useWord : useWord === "block of flats" ? "blocks of flats" : `${useWord}s`;
+  return `; since ${since}, ${nw.n} newer ${plural} opened in the city: ${nw.latest.map((x) => `${x.address} (${x.year})`).join(", ")}${nw.n > nw.latest.length ? ", …" : ""}`;
+}
+
 export function ScoreBreakdown({ rec, h, game }: { rec: ParcelRecord; h: Holding; game: GameState }) {
+  const parcels = useStore((st) => st.parcels);
   const c = scoreCard(rec, game.econ, undefined, h.condIdx);
   const b = c.building;
   const svc = OPS_SERVICE.find((o) => o.key === (h.service ?? 0))!;
@@ -38,9 +51,21 @@ export function ScoreBreakdown({ rec, h, game }: { rec: ParcelRecord; h: Holding
       {b && <>
         <Line k="Building" v={b.score} w={1 - c.locWeight} note={b.grade === "Trophy" ? "a Trophy building" : `a Class ${b.grade} building`} />
         <Line sub k="Bones" v={b.bones} w={BUILDING_WEIGHTS.bones} note={`${buildTier(rec.buildSpec).label} build: plates, height, structure (permanent)`} />
-        <Line sub k="Condition" v={b.condition} w={BUILDING_WEIGHTS.condition} note={h.condition ? `${h.condition}; wears every month, the capital plan and works put it back` : undefined} />
+        <Line sub k="Condition" v={b.condition} w={BUILDING_WEIGHTS.condition} note={h.parts ? "the four parts below, at their weights" : h.condition ? `${h.condition}; wears every month; upkeep slows it, works put it back` : undefined} />
+        {h.parts && PART_IDS.map((k) => {
+          const q = h.parts![k];
+          const due = partDueM(rec, k, q, game.month);
+          const age = Math.round(partEffAgeM(rec, k, q, game.month) / 12);
+          const life = Math.round(partLifeM(k, rec.buildSpec) / 12);
+          const late = due <= game.month;
+          const leak = k === "roof" && roofLeaking(h.parts!);
+          return <Line key={k} sub2 k={PART_LABEL[k]} v={Math.round(condScore100(q))} w={PART_WEIGHT[k]}
+            note={leak
+              ? `past its life and leaking: the facade, mechanicals and lobby wear as if unmaintained`
+              : `like ${age} of ${life} years old · ${late ? "due now" : `due ${monthLabel(due)}`}`} warn={late} />;
+        })}
         <Line sub k="Newness" v={b.newness} w={BUILDING_WEIGHTS.newness}
-          note={b.stockYear !== null ? `built ${b.built}; the city's average ${useWord} ${b.stockYear}` : `built ${b.built}`} />
+          note={(b.stockYear !== null ? `built ${b.built}; the city's average ${useWord} ${b.stockYear}` : `built ${b.built}`) + newerNote(game, parcels, rec, h, useWord)} />
       </>}
       <div className="pf-sc-svc">
         Service <b>{svc.label}</b> · {Math.round(100 * (h.svcIdx ?? SVC_START))}/100

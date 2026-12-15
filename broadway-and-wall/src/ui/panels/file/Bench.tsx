@@ -19,7 +19,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useStore } from "@/state/store";
 import type { GameState, Holding, BuiltClass } from "@/engine/types";
-import { OPS_SERVICE, OPS_PLAN, SVC_START, monthLabel } from "@/engine/types";
+import { OPS_SERVICE, OPS_PLAN, planSpec, SVC_START, monthLabel } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import {
@@ -34,7 +34,8 @@ import {
 } from "@/engine/leasing";
 import { LEASE_TERM_M } from "@/engine/market";
 import { leaseUpMonthsOf } from "@/engine/proforma";
-import { PROGRAMS, programCost, programEffect, demolitionCost } from "@/engine/dev";
+import { PROGRAMS, programCost, programEffect, partGrades, demolitionCost, replacementCost } from "@/engine/dev";
+import { partSchedule } from "@/engine/capplan";
 import { spendable } from "@/engine/credit";
 import type { AutoCaps } from "@/engine/leasing";
 import { marketRentFor } from "@/engine/leasing";
@@ -565,13 +566,15 @@ function ServiceLever({ f, game, parcels }: P) {
 
 function PlanLever({ f, game, parcels }: P) {
   const { rec, h, bbl } = f;
-  const saved = (h.plan ?? 1) as 0 | 1 | 2;
+  const saved = (h.plan ?? 1) as 0 | 1;
   const [d, setD] = useState(saved);
   useEffect(() => setD(saved), [saved, bbl]);
   const gav = ownedHoldingValue(game, parcels, h);
   const wear = condWear(rec, game.month);
-  const planYr = (mult: number) => capPlanBillMo(gav, wear, mult) * 12;
-  const nowYr = planYr(OPS_PLAN[saved].mult), nextYr = planYr(OPS_PLAN[d].mult);
+  // the bill the tick writes: on the plant, not the value (value.ts capPlanBillMo)
+  const repl = replacementCost(rec, game.econ);
+  const planYr = (mult: number) => capPlanBillMo(repl, wear, mult) * 12;
+  const nowYr = planYr(planSpec(saved).mult), nextYr = planYr(planSpec(d).mult);
   return (
     <>
       <div className="pf-choices">
@@ -587,34 +590,76 @@ function PlanLever({ f, game, parcels }: P) {
         ]} note={`Condition is ${Math.round(condScore100(h.condIdx ?? 0.6))}/100 today. It moves over years, not months.`} />
       )}
       <Acts>
-        <button type="button" className="btn btn-sm btn-buy" disabled={d === saved} onClick={() => useStore.getState().ops(bbl, { plan: d })}>{d === saved ? "Choose a plan" : `Switch to ${OPS_PLAN[d].label}`}</button>
+        <button type="button" className="btn btn-sm btn-buy" disabled={d === saved} onClick={() => useStore.getState().ops(bbl, { plan: d })}>{d === saved ? "Choose upkeep" : `Switch to ${planSpec(d).label}`}</button>
         {d !== saved && <button type="button" className="btn btn-sm" onClick={() => setD(saved)}>Reset</button>}
       </Acts>
+      <Schedule f={f} game={game} parcels={parcels} plan={d} gav={gav} />
     </>
   );
 }
 
-function WorksLever({ f, game }: P) {
+/** THE NEXT TEN YEARS (BUILDING_QUALITY_PLAN.md §4.6): each part's due date and its job at today's price, on the upkeep shown (capplan.ts partSchedule). */
+function Schedule({ f, game, plan, gav }: P & { plan: 0 | 1; gav: number }) {
   const { rec, h, bbl } = f;
+  const rows = partSchedule(game, rec, { ...h, plan }, gav, 10);
+  const total = rows.reduce((a, r) => a + r.cost, 0);
+  return (
+    <div className="pf-sched">
+      <div className="pf-sched-head">The next ten years{plan !== (h.plan ?? 1) ? ` on ${planSpec(plan).label}` : ""}</div>
+      {rows.length === 0
+        ? <div className="pf-dim">No part falls due in ten years.</div>
+        : <table className="pf-table"><tbody>
+            {rows.map((r, i) => (
+              <tr key={i} className={r.m <= game.month ? "pf-bad" : undefined}>
+                <td>{r.m <= game.month ? "now" : monthLabel(r.m)}</td><td>{r.label}</td><td className="num">{usd(r.cost)}</td>
+              </tr>
+            ))}
+            <tr className="pf-sched-total"><td /><td>Total, at today's prices</td><td className="num">{usd(total)}</td></tr>
+          </tbody></table>}
+      <label className="pf-sched-auto" title="The month a part falls due its job starts on its own, at the usual price, one job at a time, when cash and line can pay. Fund buildings are replaced by hand.">
+        <input type="checkbox" checked={!!h.autoReplace} onChange={(e) => useStore.getState().ops(bbl, { autoReplace: e.target.checked })} />
+        Replace parts when due
+      </label>
+    </div>
+  );
+}
+
+export function WorksLever({ f, game }: P) {
+  const { rec, h, bbl } = f;
+  // the grade each part would be replaced at: like for like unless picked (PR 14)
+  const [pick, setPick] = useState<Record<string, number>>({});
   return (
     <div className="pf-rows">
       {PROGRAMS.map((p) => {
-        const e = programEffect(game, rec, h, p);
-        const cost = programCost(rec, game, p);
+        const grades = partGrades(rec, p.part);
+        const g = pick[p.id];
+        const other = g !== undefined && !grades.find((x) => x.same && Math.abs(x.spec - g) < 1e-9) ? g : undefined;
+        const e = programEffect(game, rec, h, p, other);
+        const cost = programCost(rec, game, p, other);
         const bits: string[] = [];
         if (e.rentPct >= 0.005) bits.push(`rent +${(e.rentPct * 100).toFixed(0)}%`);
         if (e.opexPct <= -0.005) bits.push(`operating cost ${(e.opexPct * 100).toFixed(0)}%`);
-        const what = bits.length ? bits.join(", ") : "little gain: this building is near the best its age allows";
+        const isNew = other === undefined && e.partTo - e.partFrom < 0.005;
+        const what = isNew ? "as good as new" : bits.length ? bits.join(", ") : "little rent gain at this building's age";
+        const due = e.dueM <= game.month ? "due now" : `due ${monthLabel(e.dueM)}`;
         return (
           <div className="pf-work" key={p.id}>
             <div>
               <b>{p.label}</b>
-              <span>{what} · condition {Math.round(condScore100(e.condFrom))} → {Math.round(condScore100(e.condTo))} · {p.months} months</span>
+              <span>{Math.round(condScore100(e.partFrom))} → {Math.round(condScore100(e.partTo))} · {due} · {what} · building condition {Math.round(condScore100(e.condFrom))} → {Math.round(condScore100(e.condTo))} · {p.months} months</span>
+              {e.state !== "running" && (
+                <span className="pf-grade-pick" title="Replace like for like, or one grade up or down. The new grade is the part's from then on: what it costs, how long it lasts and how it reads to a buyer.">
+                  {grades.map((x) => (
+                    <button key={x.spec} type="button" className={"btn btn-xs" + ((other === undefined ? x.same : Math.abs(x.spec - other) < 1e-9) ? " on" : "")}
+                      onClick={() => setPick({ ...pick, [p.id]: x.spec })}>{x.label}{x.same ? " (as is)" : ""}</button>
+                  ))}
+                </span>
+              )}
             </div>
-            {e.state === "fresh" ? <em className="pf-good" title="The same job comes round again on its cycle.">fresh until {monthLabel(e.dueM!)}</em>
-              : e.state === "running" ? <em>under way to {monthLabel(h.program!.untilM)}</em>
-              : <button type="button" className="btn btn-sm btn-buy" disabled={!!h.program} title={h.program ? "One job at a time" : undefined}
-                  onClick={() => useStore.getState().program(bbl, p.id)}>Start · {usd(cost)}</button>}
+            {e.state === "running" ? <em>under way to {monthLabel(h.program!.untilM)}</em>
+              : isNew ? <em className="pf-good">new</em>
+              : <button type="button" className={"btn btn-sm" + (e.state === "due" ? " btn-buy" : "")} disabled={!!h.program} title={h.program ? "One job at a time" : e.state === "due" ? "Past its life: replacing it now" : "Replacing it before it falls due"}
+                  onClick={() => useStore.getState().program(bbl, p.id, other)}>{other === undefined ? "Replace" : `Replace as ${grades.find((x) => x.spec === other)!.label}`} · {usd(cost)}</button>}
           </div>
         );
       })}
@@ -766,16 +811,16 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
       rows.push(L("payers", "Who pays the rent", `${Math.round(ex.byInd[0].v * 100)}% ${shortInd(ex.byInd[0].key as never).split(" (")[0]}`, <div className="pf-payers"><RentExposure holding={h} /></div>));
     }
   } else if (!renovating) {
-    const plan = OPS_PLAN[h.plan ?? 1];
-    const planYr = capPlanBillMo(ownedHoldingValue(game, parcels, h), condWear(rec, month), plan.mult) * 12;
-    rows.push(L("plan", "Capital plan", plan.label, <PlanLever {...p} />, {
+    const plan = planSpec(h.plan);
+    const planYr = capPlanBillMo(replacementCost(rec, game.econ), condWear(rec, month), plan.mult) * 12;
+    rows.push(L("plan", "Upkeep", plan.label, <PlanLever {...p} />, {
       sub: `condition ${Math.round(condScore100(h.condIdx ?? 0.6))}/100${h.condition ? ` (${h.condition})` : ""}${planYr > 0 ? ` · ${usd(planYr)}/yr` : ""}`,
       tone: h.condition === "obsolete" ? "bad" : h.condition === "worn" ? "warn" : undefined,
     }));
     const running = PROGRAMS.find((x) => x.id === h.program?.id);
     const dueN = PROGRAMS.filter((x) => programEffect(game, rec, h, x).state === "due").length;
-    rows.push(L("works", "One-off works", running ? `${running.label} under way` : dueN ? `${dueN} of ${PROGRAMS.length} available` : "All fresh", <WorksLever {...p} />, {
-      sub: running ? `done ${monthLabel(h.program!.untilM)}` : "Lobby, systems, facade",
+    rows.push(L("works", "Replace a part", running ? `${running.label} under way` : dueN ? `${dueN} of ${PROGRAMS.length} due` : "None due", <WorksLever {...p} />, {
+      sub: running ? `done ${monthLabel(h.program!.untilM)}` : "Roof, facade, mechanicals, lobby",
     }));
     if (h.condition !== "good") rows.push(L("gut", "Gut renovation", usd(renovationCost(rec, game.econ)), <GutLever {...p} />, { sub: `${RENO_MONTHS} months dark` }));
   }

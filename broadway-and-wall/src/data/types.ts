@@ -5,6 +5,9 @@
 /** "house": a detached single-family home — owner-occupied or a single-family rental, never commercial space. */
 export type AssetClass = "office" | "retail" | "multifamily" | "industrial" | "land" | "house";
 
+/** A building's grades by part, 0..1 each (0.15 Value, 0.5 Standard, 0.75 Premium, 0.95 Trophy). */
+export interface BuildGrades { bones: number; roof: number; facade: number; mech: number; lobby: number }
+
 export interface ParcelRecord {
   bbl: string;
   address: string;
@@ -71,6 +74,15 @@ export interface ParcelRecord {
    * the core, the slab. Read by `condCeiling`. QUALITY_BALANCE_PLAN.md §1.
    */
   buildSpec?: number;
+  /**
+   * HOW EACH PART WAS BUILT (BUILDING_QUALITY_PLAN.md phase 5): the bones and
+   * the four replaceable parts, each 0..1 on the same scale as buildSpec.
+   * Absent on a building built to one spec (every part at buildSpec). Where
+   * present, resolveRec sets buildSpec to their cost-weighted mean
+   * (engine/value.ts specOfGrades), so every reader of one spec reads the
+   * building as a whole.
+   */
+  grades?: BuildGrades;
   demandScore: number;  // 0–100
   /**
    * A PRODUCT TYPE (engine/products.ts): a delivered pad, centre, flex

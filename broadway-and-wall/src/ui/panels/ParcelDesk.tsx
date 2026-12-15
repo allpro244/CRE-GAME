@@ -1265,23 +1265,23 @@ function ParcelPanelInner({
             </>
           )}
           <OpsChoices bbl={selectedBBL} h={holding} />
-          <div className="ops-choice-k" style={{ marginTop: 10 }}>One-off programmes</div>
+          <div className="ops-choice-k" style={{ marginTop: 10 }}>Replace a part</div>
           <div className="btn-row">
             {PROGRAMS.map((p) => {
               const e = programEffect(game, rec, holding, p);
-              const done = e.state === "fresh";
+              const isNew = e.partTo - e.partFrom < 0.005;
               const running = e.state === "running";
               const cost = programCost(rec, game, p);
-              const what = [e.rentPct >= 0.005 ? `rent +${(e.rentPct * 100).toFixed(0)}%` : "", e.opexPct <= -0.005 ? `operating cost ${(e.opexPct * 100).toFixed(0)}%` : ""].filter(Boolean).join(", ") || "little gain at this building's age";
+              const what = [e.rentPct >= 0.005 ? `rent +${(e.rentPct * 100).toFixed(0)}%` : "", e.opexPct <= -0.005 ? `operating cost ${(e.opexPct * 100).toFixed(0)}%` : ""].filter(Boolean).join(", ") || "little rent gain at this building's age";
               return (
                 <button
                   key={p.id}
                   className="btn"
-                  disabled={done || !!holding.program}
-                  title={`${what} · ${p.months} months${done ? ` · fresh until ${monthLabel(e.dueM!)}` : ""}`}
+                  disabled={isNew || !!holding.program}
+                  title={`${isNew ? "as good as new" : what} · ${e.dueM <= game.month ? "due now" : `due ${monthLabel(e.dueM)}`} · ${p.months} months`}
                   onClick={() => useStore.getState().program(selectedBBL, p.id)}
                 >
-                  {done ? "✓ " : running ? "⏳ " : ""}{p.label} · {usd(cost)}
+                  {isNew ? "✓ " : running ? "⏳ " : ""}{p.label} · {usd(cost)}
                 </button>
               );
             })}

@@ -1151,7 +1151,7 @@
 .pf-sc-head { font-size: 13px; display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px; }
 .pf-sc-head b { font-family: var(--mono); font-size: 15px; }
 .pf-sc-hint { margin-left: auto; font-size: 11px; color: var(--ink-dim); }
-.pf-sc-line { display: grid; grid-template-columns: 86px minmax(0, 1fr) 30px 44px; gap: 8px; align-items: center; }
+.pf-sc-line { display: grid; grid-template-columns: 104px minmax(0, 1fr) 30px 44px; gap: 8px; align-items: center; }
 .pf-sc-line.pf-sc-sub .pf-sc-k { padding-left: 12px; }
 .pf-sc-k { color: var(--ink-dim); }
 .pf-sc-v { font-family: var(--mono); font-size: 12px; text-align: right; }
@@ -1159,3 +1159,26 @@
 .pf-sc-note { grid-column: 2 / -1; font-size: 11px; color: var(--ink-dim); margin-top: -3px; }
 .pf-sc-svc { margin-top: 4px; display: flex; align-items: baseline; gap: 6px; color: var(--ink-dim); }
 .pf-sc-svc b { color: var(--ink); }
+.pf-sc-line.pf-sc-sub2 .pf-sc-k { padding-left: 24px; }
+.pf-sc-line.pf-sc-sub2 .pf-meter { height: 5px; }
+.pf-sc-line.pf-sc-warn .pf-sc-note, .pf-sc-line.pf-sc-warn .pf-sc-v { color: var(--bad, #b3412e); }
+
+/* the upkeep's ten-year schedule (Bench.tsx Schedule) */
+.pf-sched { margin-top: 10px; }
+.pf-sched-head { font-weight: 600; margin-bottom: 4px; }
+.pf-sched .pf-table { width: 100%; border-collapse: collapse; }
+.pf-sched .pf-table td { padding: 2px 6px 2px 0; }
+.pf-sched .pf-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.pf-sched-total td { border-top: 1px solid var(--line, #ccc); font-weight: 600; }
+.pf-sched-auto { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+
+/* custom quality: a grade per part (Build.tsx GradePickers) */
+.pf-grades { display: flex; flex-direction: column; gap: 4px; padding: 4px 2px 2px; }
+.pf-grade-row { display: grid; grid-template-columns: 92px auto 1fr; gap: 8px; align-items: center; }
+.pf-grade-k { font-size: 12px; }
+.pf-grade-v { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; opacity: .8; }
+
+/* a works job's grade: like for like, or one step up or down (Bench.tsx WorksLever) */
+.pf-grade-pick { display: flex; gap: 4px; margin-top: 4px; }
+.pf-grade-pick .btn { font-size: 11px; padding: 1px 6px; }
+.pf-grade-pick .btn.on { background: var(--accent, #2b5); color: #fff; border-color: transparent; }

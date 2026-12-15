@@ -38,30 +38,112 @@ for (const bbl of bbls) {
   }
   if (n > 4000) break;
 }
-// THE WORKS SAY WHAT THEY DO (phase 1, PR 2): the effect is the engine's own,
-// so a worn building gains, one at its ceiling gains next to nothing, and a
-// job done this year reads "fresh" until its cycle comes round.
+// THE WORKS SAY WHAT THEY DO (PR 2, PR 8): a job replaces its part, so on a
+// worn building every job is due and raises the part to new; on a building
+// at its ceiling the part is already new and nothing is gained; a part just
+// replaced is not due again until its life has run.
 let w = 0;
 for (const bbl of bbls) {
   const rec = E.resolveRec(parcels, g, bbl);
   if (!rec || rec.class !== "office" || !rec.bldgArea) continue;
-  const ceil = E.condCeiling(rec, g.month);
-  const worn = { bbl, tenants: [], condIdx: Math.min(0.45, ceil - 0.25) };
-  const top = { bbl, tenants: [], condIdx: ceil };
+  const fresh = E.partNew(rec, g.month);
+  const worn = { bbl, tenants: [], condIdx: Math.min(0.45, fresh - 0.25) };
+  const top = { bbl, tenants: [], condIdx: fresh };
   for (const p of E.PROGRAMS) {
     const a = E.programEffect(g, rec, worn, p), b = E.programEffect(g, rec, top, p);
-    check(a.state === "due" && a.rentPct > 0.03, `${bbl} ${p.id} on a worn building: ${a.state} ${(a.rentPct * 100).toFixed(1)}%`);
-    check(b.rentPct < 0.005, `${bbl} ${p.id} at its ceiling still claims ${(b.rentPct * 100).toFixed(1)}%`);
-    const done = E.programEffect(g, rec, { ...worn, programsDone: { [p.id]: g.month - 1 } }, p);
-    check(done.state === "fresh" && done.dueM > g.month, `${bbl} ${p.id} done last month reads ${done.state}`);
-    const old = E.programEffect(g, rec, { ...worn, programsDone: { [p.id]: g.month - 1000 } }, p);
-    check(old.state === "due", `${bbl} ${p.id} done 83 years ago reads ${old.state}`);
+    check(a.state === "due" && Math.abs(a.partTo - fresh) < 1e-9 && a.condTo > a.condFrom && a.rentPct > 0, `${bbl} ${p.id} on a worn building: ${a.state} part ${a.partFrom.toFixed(2)}->${a.partTo.toFixed(2)} rent ${(a.rentPct * 100).toFixed(1)}%`);
+    check(b.rentPct < 0.005 && b.partTo - b.partFrom < 0.005, `${bbl} ${p.id} at new still claims ${(b.rentPct * 100).toFixed(1)}%`);
+    const parts = { roof: 0.45, facade: 0.45, mech: 0.45, lobby: 0.45, [p.part]: fresh };
+    const done = E.programEffect(g, rec, { ...worn, parts, condIdx: E.partsMean(parts) }, p);
+    check(done.state === "fresh" && done.dueM >= g.month + E.partLifeM(p.part, rec.buildSpec) - 1, `${bbl} ${p.id} just replaced reads ${done.state} due ${done.dueM}`);
+    // the price: a foot of building, or of roof for the roof
+    const area = p.part === "roof" ? rec.bldgArea / Math.max(1, rec.floors ?? 1) : rec.bldgArea;
+    check(E.programCost(rec, g, p) === Math.round(area * p.costPsf * g.econ.costIdx), `${bbl} ${p.id} priced off the wrong feet`);
   }
   const sys = E.programEffect(g, rec, worn, E.PROGRAMS.find((p) => p.id === "systems"));
-  check(sys.opexPct < -0.05, `${bbl} systems cuts operating cost: ${(sys.opexPct * 100).toFixed(1)}%`);
+  check(sys.opexPct < -0.05, `${bbl} new mechanicals cut operating cost: ${(sys.opexPct * 100).toFixed(1)}%`);
+  // a buyer's catch-up: four equal parts read the same as one number
+  const c1 = E.catchUpCapex(rec, 0.40, g.econ.costIdx, g.month), c4 = E.catchUpCapex(rec, 0.40, g.econ.costIdx, g.month, { roof: 0.4, facade: 0.4, mech: 0.4, lobby: 0.4 });
+  check(c1 > 0 && Math.abs(c1 - c4) < 1e-6 * c1, `${bbl} catch-up by parts ${c4} against one number ${c1}`);
   if (++w >= 200) break;
 }
 check(w > 0, "no office to test the works on");
+
+// NEW PLANT SAVES, AND THE SAVING FADES (phase 2, PR 5): none without the
+// systems job; all of it on new mechanicals; none at the end of their life.
+{
+  const rec = { buildSpec: 0.5 };
+  const open = E.openingCondIdx(0.5);
+  const done = { programsDone: { systems: 1 } };
+  check(E.plantSave(rec, { parts: { roof: 0.9, facade: 0.9, mech: open, lobby: 0.9 } }) === 0, "plant saving without the systems job");
+  check(E.plantSave(rec, { ...done, parts: { roof: 0.9, facade: 0.9, mech: open, lobby: 0.9 } }) === 1, "new plant saves all of it");
+  const mid = E.plantSave(rec, { ...done, parts: { roof: 0.9, facade: 0.9, mech: (open + E.PART_END) / 2, lobby: 0.9 } });
+  check(Math.abs(mid - 0.5) < 1e-9, `half-way plant saves half: ${mid}`);
+  check(E.plantSave(rec, { ...done, parts: { roof: 0.9, facade: 0.9, mech: E.PART_END - 0.1, lobby: 0.9 } }) === 0, "plant past its life saves nothing");
+}
+// UPKEEP AND LEAKS (PR 6, PR 7): kept, a part ages at its rated life and never
+// gains; deferred, it wears the full share; under a leaking roof the other
+// three get no upkeep.
+{
+  const rec = { yearBuilt: 1960, buildSpec: 0.5, class: "office", bldgArea: 100000 };
+  const m = 120, wear = E.condWear(rec, m), ceil = E.condCeiling(rec, m);
+  const dry = { roof: 0.8, facade: 0.8, mech: 0.8, lobby: 0.8 };
+  const kept = { ...dry }, left = { ...dry };
+  E.stepParts(rec, kept, wear, m, true, ceil); E.stepParts(rec, left, wear, m, false, ceil);
+  for (const k of E.PART_IDS) {
+    check(kept[k] < dry[k] && kept[k] >= left[k], `${k} kept ${kept[k]} deferred ${left[k]} from ${dry[k]}`);
+    const rated = (E.partNew(rec, m) - E.PART_END) / E.partLifeM(k, 0.5);
+    check(Math.abs((dry[k] - kept[k]) - Math.min(rated, wear * E.PART_WEAR[k])) < 1e-12, `${k} kept wears its rated pace`);
+  }
+  const wet = { roof: E.PART_END - 0.05, facade: 0.8, mech: 0.8, lobby: 0.8 };
+  E.stepParts(rec, wet, wear, m, true, ceil);
+  for (const k of ["facade", "mech", "lobby"]) check(Math.abs(wet[k] - left[k]) < 1e-12, `${k} under a leaking roof wears as if deferred`);
+}
+// THE SCHEDULE AND REPLACE-WHEN-DUE (PR 9): a worn building lists all four
+// parts now; set to replace when due, the next month a job is under way and
+// paid through the books.
+{
+  let buy = null;
+  for (const li of g.listings ?? []) {
+    const rec = E.resolveRec(parcels, g, li.bbl);
+    if (!rec || rec.class !== "office" || !rec.bldgArea || li.ask > g.cash * 0.5) continue;
+    const r = E.executePurchase(g, parcels, li.bbl, li.ask, "cash", false, 1);
+    if (!r.err) { buy = li.bbl; g = r.s; break; }
+  }
+  check(!!buy, "bought nothing to test replace-when-due on");
+  if (buy) {
+    const rec = E.resolveRec(parcels, g, buy);
+    const h = g.holdings[buy];
+    h.parts = { roof: 0.40, facade: 0.40, mech: 0.40, lobby: 0.40 }; h.condIdx = 0.40;
+    const sched = E.partSchedule(g, rec, h, 1e8, 10);
+    for (const k of E.PART_IDS) check(sched.some((r) => r.part === k && r.m === g.month), `schedule lists ${k} now: ${JSON.stringify(sched.slice(0, 6))}`);
+    h.autoReplace = true;
+    const capex0 = g.books?.capex ?? 0, cash0 = g.cash;
+    g = E.advanceQuarter(g, parcels, bbls, adjacency);
+    const h1 = g.holdings[buy];
+    check(!!h1?.program, `replace-when-due started nothing (cash ${Math.round(g.cash)})`);
+    if (h1?.program) {
+      const p = E.PROGRAMS.find((x) => x.id === h1.program.id);
+      check(p.part === "roof" || p.part === "facade" || p.part === "mech" || p.part === "lobby", `started ${h1.program.id}`);
+      check(g.news.some((n) => /standing order/.test(n.text)), "no news of the automatic start");
+    }
+  }
+}
+// NEWNESS NAMES ITS CAUSE (PR 10): the newer deliveries of the same use since
+// a year, newest first, not this building, not older ones, not other uses.
+{
+  const ks = bbls.filter((b) => parcels[b]?.class === "office").slice(0, 5);
+  const fake = { ...g, built: {
+    [ks[0]]: { class: "office", bldgArea: 50000, floors: 5, yearBuilt: 2031 },
+    [ks[1]]: { class: "office", bldgArea: 90000, floors: 9, yearBuilt: 2034 },
+    [ks[2]]: { class: "retail", bldgArea: 90000, floors: 2, yearBuilt: 2035 },
+    [ks[3]]: { class: "office", bldgArea: 70000, floors: 7, yearBuilt: 2019 },
+    [ks[4]]: { class: "office", bldgArea: 70000, floors: 7, yearBuilt: 2033 },
+  } };
+  const nw = E.newerStock(fake, parcels, { bbl: ks[4], class: "office", yearBuilt: 2010 }, 2030);
+  check(nw.n === 2 && nw.latest[0].bbl === ks[1] && nw.latest[1].bbl === ks[0] && nw.latest[0].year === 2034, `newer stock: ${JSON.stringify(nw)}`);
+  check(typeof nw.latest[0].address === "string" && nw.latest[0].address.length > 0, "newer stock without an address");
+}
 console.log(`\nSCORE CARD: ${n} cards read, works on ${w} offices, ${bad} failures\n`);
 if (!n) { console.log("  FAIL  no cards read"); process.exit(1); }
 process.exit(bad ? 1 : 0);

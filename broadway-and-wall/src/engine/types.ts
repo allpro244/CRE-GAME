@@ -1,6 +1,6 @@
 // The simulation state. Everything the game knows that isn't static parcel
 // data lives here, and it must stay JSON-serializable — saves are snapshots.
-import type { AssetClass } from "@/data/types";
+import type { AssetClass, BuildGrades } from "@/data/types";
 import type { Lender } from "./lenders";
 import type { LandlordAsk } from "./tenantMarket";
 
@@ -617,6 +617,8 @@ export interface Loan {
   cap?: { strike: number; expiresM: number }; // purchased rate cap: index capped at strike
 }
 
+/** A building's four parts (Holding.parts): Roof, Facade, Mechanicals, Lobby, each a condition index 0-1. */
+export interface BuildingParts { roof: number; facade: number; mech: number; lobby: number }
 export interface Holding {
   /**
    * THE LENDER'S APPRAISAL (debt.ts lenderValue): re-struck once a year, and
@@ -703,9 +705,8 @@ export interface Holding {
    * measured at 1.2% of NOI down and 2.1% of NOI up, which is a rounding
    * error — and it decides who renews.
    *
-   * `plan` is what you put back into the bones. Defer is free and the building
-   * goes off; Fund holds the line; Reposition turns it round over a decade at
-   * nearly twice the money.
+   * `plan` is the upkeep: Maintain (each part lasts its rated life) or Defer
+   * (free, and every part wears about twice as fast).
    *
    * Both default to the middle, so a player who never opens the panel is
    * running exactly the building this game shipped with. See OPS_SERVICE and
@@ -713,7 +714,7 @@ export interface Holding {
    * the day a deed closes.
    */
   service?: -1 | 0 | 1;
-  plan?: 0 | 1 | 2;
+  plan?: 0 | 1;
   /**
    * HOW THE BUILDING IS RUN, AS THE TENANTS EXPERIENCE IT — a 31-month
    * exponential average of the service level rather than the switch itself.
@@ -981,8 +982,22 @@ export interface Holding {
    * Cleared when the job starts. See DevelopSection / setDevDraft.
    */
   devDraft?: DevDraft;
-  program?: { id: string; untilM: number };  // capital program underway
+  program?: { id: string; untilM: number; grade?: number };  // capital program underway; grade: the part is being replaced at another grade (BUILDING_QUALITY_PLAN.md PR 14)
+  /**
+   * REPLACE PARTS WHEN DUE (BUILDING_QUALITY_PLAN.md §4.3, PR 9; off unless
+   * set): the month a part falls due its job starts on its own, at the usual
+   * price, one job at a time, when cash and line can pay (dev.ts tickAutoReplace).
+   */
+  autoReplace?: boolean;
   programsDone?: Record<string, number>;     // id -> completed quarter
+  /**
+   * THE FOUR PARTS OF THE BUILDING (BUILDING_QUALITY_PLAN.md §4.2): each one's
+   * condition index on condIdx's own 0-1 scale. `condIdx` is their weighted
+   * mean (value.ts partsMean), written back every month, so every reader of
+   * condIdx is untouched. Absent on a save from before the parts: the monthly
+   * tick sets all four to condIdx (value.ts syncParts).
+   */
+  parts?: BuildingParts;
   cfHistory: number[];
   /**
    * THE LAST TWELVE MONTHS OF THIS DEED'S NOI, AS BOOKED, newest last — the
@@ -1129,6 +1144,8 @@ export interface DevDraft {
   ltcWant: number;
   bank: string;
   spec: number;
+  /** Custom quality (BUILDING_QUALITY_PLAN.md PR 13): a grade per part; `spec` is then their cost-weighted mean. Absent = one of the four presets. */
+  grades?: BuildGrades;
   split: { retail: number; office: number; multifamily: number };
   reuseTarget?: "multifamily" | "mixed";
   /**
@@ -1193,6 +1210,8 @@ export interface Development {
   takeout?: { kind: "cap"; strike: number; expiresM: number } | { kind: "fixed"; ratePct: number };
   /** what it is being built to, 0..1 with 0.5 as market standard */
   spec?: number;
+  /** what each part is being built to (BUILDING_QUALITY_PLAN.md phase 5); `spec` is then their cost-weighted mean */
+  grades?: BuildGrades;
   /** The tax abatement in force when ground broke (citygov.ts) — eligibility is fixed at commencement, as 421-a's was. */
   taxAbate?: { pct: number; years: number };
   /** the look the developer chose (see BuildingDesign); looks only */
@@ -4477,7 +4496,7 @@ export interface GameState {
    * building in those saves is already doing. Widening it is free; defaulting
    * it to anything else would silently reprice somebody's whole book on load.
    */
-  opsPolicy?: { service: -1 | 0 | 1; plan: 0 | 1 | 2; stance?: number };
+  opsPolicy?: { service: -1 | 0 | 1; plan: 0 | 1; stance?: number };
   /**
    * The house minimum new lease, sf (leasing.ts setMinLeaseSfAll): written to
    * every deed when set, and the floor a building bought or delivered later
@@ -4727,6 +4746,13 @@ export interface GameState {
    * of the state the sim worker hands back — the spec silently reset to 0.5.
    */
   specOf?: Record<string, number>;
+  /**
+   * WHAT EACH PART OF A BUILDING WAS BUILT OR REPLACED TO, by bbl
+   * (BUILDING_QUALITY_PLAN.md phase 5). Written by a delivery with a mixed
+   * spec and by a part replaced at another grade; read by resolveRec, which
+   * sets the record's buildSpec to the grades' cost-weighted mean.
+   */
+  gradesOf?: Record<string, BuildGrades>;
   /**
    * THE CITY'S STOCK BY VINTAGE — sf-weighted mean year built, per use.
    * Restamped each January by sim.ts (stampStockVintage) so the building
@@ -6417,32 +6443,34 @@ export const OPS_SERVICE = [
 export function serviceSpec(v?: -1 | 0 | 1) { return OPS_SERVICE[(v ?? 0) + 1]; }
 
 /**
- * THE CAPITAL PLAN, ON A DIAL.
+ * UPKEEP: MAINTAIN OR DEFER (BUILDING_QUALITY_PLAN.md §4.3, PR 6).
  *
- * `mult` is what you spend against CAP_PLAN_RATE; `lift` is what it buys,
- * in multiples of the month's wear. Fund at 1.15 is a shade ahead of decay,
- * which is what a properly funded reserve does and what this engine already
- * did before there was a choice — so the default changes nothing. Reposition
- * costs 1.8x and lifts 1.75x, deliberately sub-linear: the first dollar of
- * capital buys the most, and turning a building round through the reserve is
- * the slow, expensive way to do it. The sharp instrument is a programme.
+ * Two settings, one meaning each. MAINTAIN pays the reserve (CAP_PLAN_RATE,
+ * sourced) and each of the four parts ages at its rated life (value.ts
+ * PART_LIFE_Y, which is a life UNDER routine upkeep: that is how useful-life
+ * tables are written). DEFER pays nothing and the parts age at the building's
+ * full wear (condWear), which on the town's stock comes to roughly twice the
+ * rated pace: a deferred roof lasts about half as long. Nothing in either
+ * setting raises a part; putting quality back is what works are for (dev.ts
+ * PROGRAMS).
  *
- * Deferring is free and it is sometimes right — for a three-year flip, for a
- * building you are emptying for demolition, for a month when the bank is on
- * you. It is ruinous over a twenty-year hold. That is the entire decision, and
- * it is the first time hold period has been a strategic variable.
+ * The three-way dial this replaced (Defer / Fund / Reposition) carried two
+ * lift multipliers set by eye ([K] 1.15 and 1.75 of the month's wear);
+ * they are gone. A save on Reposition loads as Maintain (save.ts).
  *
- * [K: judgement, no source found — spend multiples and lifts set by eye.]
+ * Deferring is free and sometimes right: a three-year flip, a building you
+ * are emptying to knock down, a month when the bank is on you. Over a long
+ * hold it is ruinous. *
+ * [D: definitions. Defer spends nothing; Maintain spends the sourced reserve;
+ * what each does to the parts is read from the sourced lives and the wear.]
  */
 export const OPS_PLAN = [
-  { key: 0 as const, label: "Defer", mult: 0, lift: 0,
-    blurb: "nothing goes back in — free today, and the building goes off" },
-  { key: 1 as const, label: "Fund", mult: 1, lift: 1.15,
-    blurb: "roofs, lifts and plant on schedule — holds the line" },
-  { key: 2 as const, label: "Reposition", mult: 1.8, lift: 1.75,
-    blurb: "ahead of the wear — a grade back over a decade, at nearly twice the money" },
+  { key: 0 as const, label: "Defer", mult: 0,
+    blurb: "no upkeep: cash today, and every part wears out about twice as fast" },
+  { key: 1 as const, label: "Maintain", mult: 1,
+    blurb: "routine upkeep: each part lasts its rated life" },
 ];
-export function planSpec(v?: 0 | 1 | 2) { return OPS_PLAN[v ?? 1]; }
+export function planSpec(v?: 0 | 1) { return OPS_PLAN[v === 0 ? 0 : 1]; }
 
 /** How fast tenants notice a change of service. 0.022/month is a 31-month half-life. [K: judgement, no source found for the half-life.] */
 export const SVC_SPEED = 0.022;

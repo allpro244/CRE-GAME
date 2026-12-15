@@ -94,7 +94,7 @@ fn o(x: Option<JsNum>, d: f64) -> f64 { x.map_or(d, |v| v.0) }
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 fn clamp(v: f64, a: f64, b: f64) -> f64 { max(a, min(b, v)) }
 fn gk(m: &JsMap<JsNum>, k: &str) -> Option<f64> { m.get(k).map(|v| v.0) }
-fn opening_vac(k: &str) -> f64 { T::get(T::OPENING_VAC, k).unwrap() }
+pub(super) fn opening_vac(k: &str) -> f64 { T::get(T::OPENING_VAC, k).unwrap() }
 fn js_mod(a: f64, b: f64) -> f64 { a % b }
 
 fn zero_lines() -> BudgetLines {

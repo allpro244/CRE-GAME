@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Package "the game's panels over the Godot city" as a Windows program.
+# Needs: everything export-city-godot.sh needs, the godot_wry add-on unpacked at
+# $WRY (default: scratch download; https://github.com/doceazedo/godot_wry, MIT), and
+# the game's one-file build (pnpm package:onefile -> broadway-and-wall/dist/broadway-and-wall.html).
+# Output: <out>/GodotPanelsTest-windows.zip (exe + godot_wry.dll + READ_ME)
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+APP="$(cd "$HERE/../.." && pwd)"
+OUT="${1:-$HERE/out-shell}"
+WRY="${WRY:?set WRY to the unpacked godot_wry/addons/godot_wry folder}"
+P="$OUT/proj"; rm -rf "$P" "$OUT/windows" "$OUT/linux"; mkdir -p "$P/addons/godot_wry/bin" "$P/ui" "$OUT/windows" "$OUT/linux"
+G="$HERE/godot"
+cp -L "$G/city.glb" "$G/city.json" "$G/city_view.json" "$G/city.gd" "$G/shell.gd" "$G/shell.tscn" "$P/"
+cp "$WRY/WRY.gdextension" "$P/addons/godot_wry/"
+cp -r "$WRY/bin/x86_64-pc-windows-msvc" "$WRY/bin/x86_64-unknown-linux-gnu" "$P/addons/godot_wry/bin/"
+[ -d "$WRY/icons" ] && cp -r "$WRY/icons" "$P/addons/godot_wry/"
+cp "$APP/dist/broadway-and-wall.html" "$P/ui/index.html"
+sed -e 's|export_path="../out/windows/BroadwayStreetTest.exe"|export_path="../windows/GodotPanelsTest.exe"|' \
+    -e 's|export_path="../out/linux/BroadwayStreetTest.x86_64"|export_path="../linux/GodotPanelsTest.x86_64"|' \
+    -e 's|include_filter="\*.json"|include_filter="*.json,ui/*.html"|' \
+    "$G/export/export_presets.cfg" > "$P/export_presets.cfg"
+sed -e 's|run/main_scene="res://main.tscn"|run/main_scene="res://shell.tscn"|' \
+    -e 's|config/name=.*|config/name="Broadway \& Wall (Godot city, game panels)"|' \
+    -e 's|^window/size/viewport_height=720|window/size/viewport_height=720\nwindow/size/mode=2|' \
+    "$G/project.godot" > "$P/project.godot"
+cd "$P"
+godot --headless --path . --import >/dev/null 2>&1 || true
+godot --headless --path . --export-release "Windows" ../windows/GodotPanelsTest.exe > ../export-win.log 2>&1 || true
+godot --headless --path . --export-release "Linux" ../linux/GodotPanelsTest.x86_64 > ../export-linux.log 2>&1 || true
+cp "$G/export/READ_ME_SHELL.txt" ../windows/READ_ME.txt
+cd ../windows && ls -la && rm -f ../GodotPanelsTest-windows.zip && zip -q -6 ../GodotPanelsTest-windows.zip *.exe *.dll READ_ME.txt
+ls -la "$OUT"/*.zip "$OUT/linux"

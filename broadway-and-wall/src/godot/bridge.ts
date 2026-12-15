@@ -1,0 +1,87 @@
+// PROTOTYPE (branch claude/street-block-prototype only): the game's panels as a
+// transparent web layer over the Godot city. Godot's WebView (godot_wry) injects
+// `window.ipc`; with it present the game skips its own map and talks to Godot:
+//   page → Godot  window.ipc.postMessage(JSON)  {t:"ui",over} {t:"sel",bbl} {t:"lens",lens} {t:"owned",bbls} {t:"ready"}
+//   Godot → page  document "message" CustomEvent, detail = JSON  {t:"click"|"dbl"|"hover", bbl}
+import { useStore } from "@/state/store";
+
+type Ipc = { postMessage: (s: string) => void };
+const ipc = (): Ipc | undefined => (window as unknown as { ipc?: Ipc }).ipc;
+
+/** True inside the Godot shell (or with ?godot for testing in a browser). */
+export const GODOT = typeof window !== "undefined" &&
+  (!!ipc() || new URLSearchParams(location.search).has("godot"));
+
+const send = (m: object) => ipc()?.postMessage(JSON.stringify(m));
+
+/** The pointer is "over the UI" when the element under it is not the bare page. */
+function overUi(el: Element | null): boolean {
+  if (!el) return false;
+  if (el === document.documentElement || el === document.body) return false;
+  if (el.id === "root" || el.classList.contains("app")) return false;
+  return true;
+}
+
+let started = false;
+(window as unknown as { __bw?: unknown }).__bw = useStore; // debugging handle (prototype)
+export function startGodotBridge() {
+  if (started || !GODOT) return;
+  started = true;
+  document.documentElement.classList.add("godot-shell");
+
+  let lastOver: boolean | null = null;
+  const track = (e: PointerEvent | MouseEvent) => {
+    const over = overUi(document.elementFromPoint(e.clientX, e.clientY));
+    if (over !== lastOver) { lastOver = over; send({ t: "ui", over }); }
+  };
+  window.addEventListener("pointermove", track, { capture: true, passive: true });
+  window.addEventListener("pointerdown", track, { capture: true, passive: true });
+  // Typing in a field must not drive the camera.
+  const focusMsg = () => {
+    const a = document.activeElement as HTMLElement | null;
+    const typing = !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable);
+    send({ t: "typing", on: typing });
+  };
+  document.addEventListener("focusin", focusMsg);
+  document.addEventListener("focusout", () => setTimeout(focusMsg, 0));
+
+  document.addEventListener("message", (ev) => {
+    let m: { t?: string; bbl?: string | null } = {};
+    try {
+      const d = (ev as CustomEvent).detail;
+      m = typeof d === "string" ? JSON.parse(d) : d;
+    } catch { return; }
+    const st = useStore.getState();
+    if (st.phase !== "playing") return;
+    if (m.t === "click") { if (m.bbl) st.focus(m.bbl, true); else st.select(null); }
+    else if (m.t === "dbl" && m.bbl) st.openProperty(m.bbl, "summary");
+    else if (m.t === "hover") st.hover(m.bbl ?? null);
+  });
+
+  let ownedKey = "";
+  const sync = (s: ReturnType<typeof useStore.getState>, p?: ReturnType<typeof useStore.getState>) => {
+    if (!p || s.selectedBBL !== p.selectedBBL) send({ t: "sel", bbl: s.selectedBBL ?? null });
+    if (!p || s.flyTo !== p.flyTo) { if (s.flyTo) send({ t: "fly", bbl: s.flyTo.bbl }); }
+    if (!p || s.lens !== p.lens) send({ t: "lens", lens: s.lens });
+    if (s.game && (!p || s.game !== p.game)) {
+      const owned = Object.keys(s.game.holdings ?? {});
+      const k = owned.join(",");
+      if (k !== ownedKey) { ownedKey = k; send({ t: "owned", bbls: owned }); }
+    }
+  };
+  useStore.subscribe((s, p) => sync(s, p));
+
+  // The Godot city (prototypes/street-block/assets/city.json) is this exact town:
+  // Somewhere, city size, village, seed 12345, classic streets (makeCity's default).
+  const begin = () => {
+    const st = useStore.getState();
+    if (st.phase === "playing" || st.phase === "generating") return;
+    void st.startRun("somewhere", "city", "village", undefined, { streets: "classic" }, 12345).then(() => {
+      sync(useStore.getState());
+      send({ t: "ready" });
+    });
+  };
+  // bootMenu runs first and may land on the menu; start the run once it settles.
+  const unsub = useStore.subscribe((s) => { if (s.phase === "menu") { unsub(); begin(); } });
+  setTimeout(begin, 1500);
+}

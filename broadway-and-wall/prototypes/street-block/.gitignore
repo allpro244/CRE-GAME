@@ -11,3 +11,4 @@ godot/*.png
 godot/*.jpg.import
 out
 assets/city.json
+out-shell

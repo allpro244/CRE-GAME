@@ -347,7 +347,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				press_at = mb.position
 				dragged = false
 			elif not dragged:
-				_select(_pick(mb.position))
+				_clicked(_pick(mb.position))
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
 			drag_r = mb.pressed
 	elif e is InputEventMouseMotion:
@@ -419,6 +419,19 @@ func _pick(at: Vector2) -> int:
 				if y >= x["y0"] and y <= x["y1"]:
 					best = t; best_i = i
 	return best_i
+
+
+# hooks the web-panel shell (shell.gd) overrides
+func _clicked(i: int) -> void:
+	_select(i)
+
+
+func _keys_blocked() -> bool:
+	return false
+
+
+func _fly_step(_delta: float) -> void:
+	pass
 
 
 func _bbl_parts(i: int) -> Array:
@@ -559,15 +572,17 @@ func _process(delta: float) -> void:
 	elif shots:
 		_shot_step()
 	else:
+		_fly_step(delta)
 		var v := Vector3.ZERO
 		var right := Vector3(cos(yaw), 0, -sin(yaw))
 		var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
-		if Input.is_key_pressed(KEY_W): v += fwd
-		if Input.is_key_pressed(KEY_S): v -= fwd
-		if Input.is_key_pressed(KEY_D): v += right
-		if Input.is_key_pressed(KEY_A): v -= right
-		if Input.is_key_pressed(KEY_Q): yaw += delta * 1.2
-		if Input.is_key_pressed(KEY_E): yaw -= delta * 1.2
+		var keys := not _keys_blocked()
+		if keys and Input.is_key_pressed(KEY_W): v += fwd
+		if keys and Input.is_key_pressed(KEY_S): v -= fwd
+		if keys and Input.is_key_pressed(KEY_D): v += right
+		if keys and Input.is_key_pressed(KEY_A): v -= right
+		if keys and Input.is_key_pressed(KEY_Q): yaw += delta * 1.2
+		if keys and Input.is_key_pressed(KEY_E): yaw -= delta * 1.2
 		focus += v * delta * max(6.0, dist * 0.8) * (3.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0)
 		_place_map_camera()
 		hover_t += delta

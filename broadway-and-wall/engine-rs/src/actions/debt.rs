@@ -55,6 +55,10 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let q = with_town(s, |s, dv, p, snap| crate::month::paper::payoff_quote(s, dv, p, snap, &b));
             Outcome { ret: Some(q.map_or(serde_json::Value::Null, |q| serde_json::json!({ "px": q.px, "bal": q.bal, "open": q.open, "why": q.why }))), ..Default::default() }
         }
+        "fundPrivateAsk" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::privatecredit::fund_private_ask(s, dv, p, snap, &b))) }
+        "declinePrivateAsk" => done(crate::month::privatecredit::decline_private_ask(s, &super::text(args, 0))),
+        "acceptPrivateBorrowQuote" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::privatecredit::accept_private_borrow_quote(s, dv, p, snap, &b))) }
+        "declinePrivateBorrowQuote" => done(crate::month::privatecredit::decline_private_borrow_quote(s, &super::text(args, 0))),
         "buyRateCap" => buy_rate_cap(s, &super::text(args, 0)),
         "placeMezz" => place_mezz(s, &super::text(args, 0)),
         // read only: the quote the mezz panel shows

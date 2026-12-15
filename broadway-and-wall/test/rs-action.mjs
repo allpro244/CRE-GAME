@@ -236,6 +236,33 @@ const ACTIONS = {
     },
   },
   payoffQuote: { read: true, refused: (r) => !r || !r.open, ts: (s, a) => E.payoffQuote(s, parcels, ...a), cases: (s) => ACTIONS.discountedPayoff.cases(s), prep: (x) => ACTIONS.discountedPayoff.prep(x) },
+  // firms' asks to borrow from you, and firms' quotes to lend to you (the private desk): lapsed, the borrower failed
+  // or gone from the deed, a lien already there, the sleeve, the reserve and the one-borrower limit; a pledged
+  // deed, a lender with no money, a takeout that does not cover the stack
+  privateState: (x) => {
+    const rs = (x.rivals ?? []).filter((r) => r.bbls?.length);
+    x.privateAsks = []; x.privateBorrowQuotes = [];
+    for (let k = 0; k < 3 && rs.length; k++) {
+      const r = pick(rs), bbl = rand() < 0.85 ? pick(r.bbls) : "9999999999";
+      x.privateAsks.push({ id: `A${k}`, rivalId: r.id, rivalName: r.name, bbl, address: `${k} Ask St`, face: 2e5 + 3e6 * rand(), ratePct: 9 + 3 * rand(), points: 0.02, termM: 24, ltv: 0.6, asIs: 5e6, why: "", offeredM: x.month, expiresM: x.month + (rand() < 0.15 ? -1 : 2) });
+      if (rand() < 0.1) r.failedM = x.month - 1;
+    }
+    const hs = Object.values(x.holdings ?? {});
+    for (let k = 0; k < hs.length; k++) {
+      const r = (x.rivals ?? [])[Math.floor(rand() * (x.rivals ?? []).length)];
+      if (!r) break;
+      const h = hs[k];
+      x.privateBorrowQuotes.push({ id: `Q${k}`, lenderId: r.id, lenderName: r.name, bbl: h.bbl, address: `${k} Quote St`, principal: (h.loan?.balance ?? 1e6) * (0.5 + rand()), ratePct: 10 + 2 * rand(), points: 0.02, termM: 24, ltv: 0.7, asIs: 4e6, why: "", offeredM: x.month, expiresM: x.month + (rand() < 0.15 ? -1 : 2) });
+      if (rand() < 0.5) { r.cash = 5e8; r.stressMs = 0; if (r.mind?.box?.plans && !r.mind.box.plans.includes("buy_debt")) r.mind.box.plans.push("buy_debt"); }
+    }
+    const u = rand();
+    if (u < 0.3) { x.cash = 1e4 * rand(); x.loc = { ...(x.loc ?? {}), balance: 1e9 }; } else if (u < 0.6) x.cash = 5e8;
+    if (rand() < 0.2 && hs.length >= 2) x.facility = { bbls: [hs[0].bbl, hs[1].bbl], balance: 1e6, drawn: 1e6, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: x.month - 10, maturityM: x.month + 40, ioUntilM: x.month, amortYears: 30, monthlyPmt: 6e3, minDSCR: 1.2, maxLTV: 0.7, recourse: true };
+  },
+  fundPrivateAsk: { ts: (s, a) => E.fundPrivateAsk(s, parcels, ...a), cases: (s) => [...(s.privateAsks ?? []).map((o) => [o.id]), ["nope"]], prep: (x) => ACTIONS.privateState(x) },
+  declinePrivateAsk: { ts: (s, a) => E.declinePrivateAsk(s, ...a), cases: (s) => [...(s.privateAsks ?? []).map((o) => [o.id]), ["nope"]], prep: (x) => ACTIONS.privateState(x) },
+  acceptPrivateBorrowQuote: { ts: (s, a) => E.acceptPrivateBorrowQuote(s, parcels, ...a), cases: (s) => [...(s.privateBorrowQuotes ?? []).map((o) => [o.id]), ["nope"]], prep: (x) => ACTIONS.privateState(x) },
+  declinePrivateBorrowQuote: { ts: (s, a) => E.declinePrivateBorrowQuote(s, ...a), cases: (s) => [...(s.privateBorrowQuotes ?? []).map((o) => [o.id]), ["nope"]], prep: (x) => ACTIONS.privateState(x) },
   // debt.ts buyRateCap: each deed and one not held; floating or fixed (by the flag or a "float" product), a short
   // or long bench, a cap already bought, the premium beyond cash and the line or paid partly from the line
   buyRateCap: {

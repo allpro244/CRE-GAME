@@ -233,13 +233,17 @@ pub fn in_place_noi(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64) ->
 }
 
 /// value.ts ownedHoldingValueFromRec: the year's appraisal of a deed of yours, held all year, or what it cost
-/// until its first January. The live mark past that (liveHoldingValue, ownedValueParts) is not ported: a
-/// deed that needs it stops the port here rather than be given another number.
-fn owned_holding_value(s: &GameState, h: &Holding) -> f64 {
+/// until its first January, else its live mark (credit.rs live_holding_value). That reads the state through
+/// `&mut` (its desk views), so it reads a copy here: nothing it writes is a fact of the game.
+fn owned_holding_value(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 {
     let y = (s.month.0 / 12.0).floor();
     if h.yrApprY.is_some_and(|v| v.0 == y) { if let Some(v) = h.yrApprV { return v.0; } }
     if h.yrApprY.is_none() && h.costBasis.0 > 0.0 { return h.costBasis.0; }
-    panic!("not ported: value.ts liveHoldingValue (a deed of yours with no appraisal this year and no cost)");
+    super::lots::with_parcels(|p| {
+        let mut sc = s.clone();
+        let mut dv = super::streetmonth::DeskViews::new(p);
+        super::credit::live_holding_value(&mut sc, &mut dv, rec, h)
+    })
 }
 
 /// rivals.ts acquisitionLoan(s, parcels, rec, price)(r): the loan the desks write a firm on a deed of yours at
@@ -249,7 +253,7 @@ fn acquisition_loan(s: &GameState, rec: &ParcelRecord, price: f64, r: &Rival) ->
     let grade = holding::initial_condition(rec);
     // (marketAppraisal on a deed of yours: the year's appraisal)
     let appraised = match s.holdings.get(&rec.bbl) {
-        Some(h) => owned_holding_value(s, h),
+        Some(h) => owned_holding_value(s, rec, h),
         None => panic!("not ported: value.ts rawMarketAppraisal (a deed in hand is always one of yours)"),
     };
     let uw_basis = if appraised > 0.0 { min(price, appraised) } else { price };

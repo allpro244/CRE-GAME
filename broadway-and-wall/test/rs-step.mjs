@@ -803,6 +803,8 @@ const ALL = {
   // turns as listed, at the courthouse steps (open outcry), on an opening listing with its floor named, and as a
   // lender's sale; each round's room and view, then each bid as the round sorts them
   bidAll: (s) => {
+    // RS_COVER=1: deeds of yours under offer whose appraisal is from an earlier year (a firm's cheque on one reads its live mark)
+    if (process.env.RS_COVER) for (const h of Object.values(s.holdings ?? {})) if (h.sale && h.yrApprY !== undefined && h.yrApprY < Math.floor(s.month / 12)) cover["bidAll: under offer, last year's appraisal"] = (cover["bidAll: under offer, last year's appraisal"] ?? 0) + 1;
     const nums = [], words = [];
     const lis = (s.listings ?? []).filter((_, i) => i % 3 === 1).map((l) => ({ ...l }));
     for (const h of Object.values(s.holdings ?? {})) if (h.sale) lis.push({ bbl: h.bbl, ask: h.sale.ask, listedM: h.sale.listedM });
@@ -2535,7 +2537,9 @@ const PREP = {
       for (const k of Object.keys(x)) delete x[k];
       Object.assign(x, pr.s);
       const h = x.holdings[l.bbl];
-      if (rand() < 0.5) { h.yrApprY = Math.floor(x.month / 12); h.yrApprV = h.costBasis * (0.7 + rand() * 0.6); }
+      // this year's appraisal, last year's (a live mark: value.ts liveHoldingValue), or none (what it cost)
+      const u = rand();
+      if (u < 0.75) { h.yrApprY = Math.floor(x.month / 12) - (u < 0.5 ? 0 : 1); h.yrApprV = h.costBasis * (0.7 + rand() * 0.6); }
       const a = firm(), b = firm();
       h.sale = { ask: h.costBasis * 1.1, listedM: x.month, bids: [
         { name: a.name, firmId: a.id, price: h.costBasis * (0.8 + rand() * 0.4), credibility: 1, note: "" },

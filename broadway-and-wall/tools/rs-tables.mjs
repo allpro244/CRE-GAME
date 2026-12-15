@@ -270,6 +270,17 @@ const TABLES = [
   ["REIT_SAFE_HARBOUR_M", E.REIT_SAFE_HARBOUR_M],
   ["FUND_PREF", E.FUND_PREF],
   ["FUND_PROMOTE", E.FUND_PROMOTE],
+  // investors.ts PITCH_MULT.conservative: how a firm pitches a deal (rivals.ts dealPitch)
+  ["PITCH_CONSERVATIVE", E.PITCH_MULT.conservative],
+  // comps.ts MAX_COMPS, SALES_TAPE_M; propmarket.ts TAPE_MAX, YRS_KEPT, LAND_REF_LOT (the comps sheet and the tapes, comps.rs and tape.rs)
+  ["MAX_COMPS", E.MAX_COMPS],
+  ["SALES_TAPE_M", E.SALES_TAPE_M],
+  ["TAPE_MAX", E.TAPE_MAX],
+  ["YRS_KEPT", E.YRS_KEPT],
+  ["LAND_REF_LOT", E.LAND_REF_LOT],
+  // rivals.ts OWN_REVIEW_M (a firm reviews each deed it holds once a year), LISTING_TERM_M (a voluntary listing's term)
+  ["OWN_REVIEW_M", E.OWN_REVIEW_M],
+  ["LISTING_TERM_M", E.LISTING_TERM_M],
   ["PSA_TAPE_M", E.PSA_TAPE_M],
   // dev.ts PROGRAMS (id, $/sf, months): one job per part; "roof" is priced a foot of roof (dev.ts programArea); leasing.ts TI_ASK is above
   ["PROGRAMS", E.PROGRAMS.map((p) => [p.id, p.costPsf, p.months])],
@@ -455,6 +466,7 @@ const TABLES = [
   ["FUND_INVEST_M", E.FUND_INVEST_M],
   ["FUND_MGMT_FEE", E.FUND_MGMT_FEE],
   ["FUND_RESERVE_FLOOR", E.FUND_RESERVE_FLOOR],
+  ["TRUST_NOTE_M", E.TRUST_NOTE_M],
   // value.ts: a building's income and value (noiYr, capRateFor, incomeValueAsIs)
   ["OPEX_CONTROLLABLE", E.OPEX_CONTROLLABLE],
   ["OPEX_FIXED", E.OPEX_FIXED],

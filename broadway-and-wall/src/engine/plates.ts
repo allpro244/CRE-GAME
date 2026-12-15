@@ -369,9 +369,19 @@ export function blocksOf(rec: ParcelRecord, h: Holding): SpaceBlock[] {
   return blocks;
 }
 
+/**
+ * THE VACANT BLOCKS AS A READ: blocksOf on a copy of the holding (its tenants copied), so a screen or a check
+ * never stamps the store. blocksOf writes each tenant's floors and `h.blocks`; called from a screen it changed the
+ * game, since the engine reads both (the LOI's block, a tenant's floor span), so what a month did depended on which
+ * screens the player had opened, and a Rust engine (which reads a copy) would play a different month.
+ */
+export function blocksRead(rec: ParcelRecord, h: Holding): SpaceBlock[] {
+  return blocksOf(rec, { ...h, tenants: h.tenants.map((t) => ({ ...t })) });
+}
+
 /** Per-use identity the invariant checks. `useSf` here is the RENTABLE use area. */
 export function blockIdentity(rec: ParcelRecord, h: Holding): { use: BuiltClass; tenantSf: number; blockSf: number; useSf: number; ok: boolean }[] {
-  const blocks = blocksOf(rec, h);
+  const blocks = blocksRead(rec, h);
   return commercialUsesOf(rec).map((use) => {
     const tenantSf = h.tenants.filter((t) => tenantUse(t, rec) === use).reduce((a, t) => a + t.sf, 0);
     const blockSf = blocks.filter((b) => b.use === use).reduce((a, b) => a + b.sf, 0);

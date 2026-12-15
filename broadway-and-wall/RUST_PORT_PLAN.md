@@ -2749,6 +2749,17 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - The lot index is the parcel table's keys in JS order (integer-like BBLs first), so each
     "reach" knock lands on the same deed in both engines.
 
+- **The firms' month** (rivals.ts `tickRivals`, `month/rivalsmonth.rs`) is whole: corporate's firmentry.rs,
+  dev/city's orphans.rs and ownsites.rs, loans' firmdebt.rs and sales' quiet.rs are called, and the step
+  `tickRivals` replays it. 56 replays match. Its PREP puts some firms at the end of their arrears calendar or at
+  a notice quarter, empties some (no deeds, loans, jobs or cash), and all but closes the entry test's raise, so
+  the replays reach: 6 firms born, 27 failed (the desks take the relationship), 29 wound up (an empty office it
+  could not pay for), 27 receiver listings, 100 voluntary and 88 maturity listings, 12 quiet talks opened. Not
+  reached here: a quiet sale that closes at once between two firms (sales' step for openQuiet replays it).
+  - noteReserve (`room::note_reserve`) writes each firm's reserve to `GameState.monthReserve` at the top of the
+    month, as TS does (#1335, #1344), and reserveOf reads it for the rest of the month.
+  - Still a todo: portfoliosale.ts listWindDownPackage (the listings session's), not reached by these replays.
+
 - **The firm deals off the tape** (firmDeals.ts `tickOffTape`) are ported in `month/offtape.rs`, on deskcalls.rs:
   serviceApproach, serviceQuiet, openApproach, ownerRead, deedBids, playerCover, settle, closeApproach, closeQuiet,
   quietFallsThrough (with rivals.ts listForcedExit), toListingTalk, endTalk, postStanding, pruneFirmNegs,
@@ -2773,6 +2784,11 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   tickOffTape's replay. `value::noi_yr` itself is unchanged (35 callers); any new caller on a lot must take the
   lot branch itself.
 - tickRivals' body now calls dev/city's `orphans::rescue_orphan` and `ownsites::review_own_sites`.
+
+- **Fix (firmops.rs)**: a second copy of supply.ts `stallSupplyProject` refreshed `econ.pipeline`; the TS one
+  leaves the month's pipeline snapshot alone. An orphaned city job (rivals.ts orphanCityJob) then moved the
+  pipeline in Rust only. The tickRivals replay found it on a jittered state; firmops now calls
+  `cityjobs::stall_supply_project`, the one copy.
 
 - **Fix (investors.rs)**: investors.ts `openSources` touches the year's pool (`poolLeft` strikes
   it) only for types of investor open to the sponsor's band. `open_sources` struck it every time,
@@ -3242,6 +3258,50 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
     private asks, portfolio bids, take-privates, early looks), the lease kinds (renewals, non-renewals, tenant
     asks, dark tenants, the roll) and the exchange, with their helpers (fundDeployment, locAvailable,
     balloonLadder, fundAdvanceCap/Room, canClose, inBuyBox, leaseUpRoom, loiNeedsPrincipal, vehicleSigns, ...).
+  - The screens' reads (batch 3, month/screens.rs new, the rest existing ports; 2026-12-15; 34628 replays in two
+    runs, 2 seeds × 7 months × 4 copies):
+    - value.ts, demand.ts, mix.ts, history.ts, dev.ts, space.ts (20156 replays): inPlace 1408 (screens.rs, asIfOwned
+      written as the object TypeScript returns: yours, a leased fee of yours, dirt, a listing's disclosed paper, the
+      class model), demandNow 1316 (lots.rs live_demand: a block's drift, its anchor, a capped anchor),
+      ownedHoldingNoiYr 144 and ownedContractNoiYr 144 (credit.rs, holding.rs: leased fees, guts under way),
+      scoreParts 3040 (rent.rs building_score_parts, now building_score's body: with and without the tier context, a
+      use and a condition given), appraise 3936 (screens.rs, the per-parcel hash; an empty bbl, negative values),
+      isLeasedFee 200, avgUnitSf 1316, districtLabel 1316, isMixedUse 1316 (delivered mixes of two and three uses:
+      true 308, false 1008), maxBuildable 1316 (the 0.01 steps summed as TypeScript sums them), deliverySchedule 280
+      (overdue cohorts, none, 1-4 years), legVacancy 672 and legRent 672 (the legs submarkets returns),
+      marketBalance 560 (econ.rs market_balance, real_eff_rent_yoy new: every state reached, glut 13, acute
+      shortage 60; no year of record, a history rent without the effective one), describePropertyEvent 2540 (each
+      of the nine kinds, every optional line present, empty and zero).
+    - leasing.ts, space.ts, standing.ts, actions.ts (14472 replays): occupancyRead 216 (fully let 19, a remainder
+      22), portfolioOccupancy 112 (null 31: leased fees and merged lots out), unitStatus 288 (make-ready by use and
+      unused), marketRentFor 576 (effective and face, the ask stance by use), submarkets 112 (by district and by
+      block, the whole table), returnsToDate 112 (reputation.rs returns_to_date, now record_marks' first half and
+      rs-step's updateReputation unchanged: pooled, a ledger from after the deed, IRRs at a year held, recourse
+      under water), buyQuote 13056 (buy.rs buy_quote, the object TypeScript returns, every bind reached:
+      appraisal, closed, condition, credit, dscr, dy, guarantor, income, ltv, minloan, none, stab).
+    - The harness fails when TypeScript is nudged (tried: appraise's mid +1, marketBalance's soft on a glut,
+      inPlace's disclosed vessel's plan: 75 of 1980 replays differ). Findings: none differ. Finding for
+      TypeScript: unitStatus is a read that writes. Through plates.ts blocksOf it sets each tenant's floorLo/floorHi
+      and `h.blocks` on the store's own holding; the Rust query reads a copy. A screen read should not move state.
+      Measured (state-ab, sorted keys, --sales, 36 months; unitStatus on every holding after each month against
+      none): 550991 differs in 1 month of 36, 12007 in 5, each gone the next month, since the engine restamps
+      (blocksOf on acquisition, on each signing and in the lease month). The engine reads what it stamps:
+      leasing.ts's LOI block kind takes a cached `h.blocks` first, recombinationCost reads the tenant's floor span,
+      and assignTenantFloors keeps floors already set; the fix waits on the chief.
+      FINDING (owner decides, not changed): unitStatusByUse counts a tenant with no `use` under dominantUse, while
+      blocksOf counts it under the first commercial use. On flats over shops the two disagree.
+      TRAPs: value.rs loc_risk_prem and dealview.rs loc_risk_premium are one rule ported twice (to dedupe in a later
+      PR if they are the same rule); networth.rs and
+      sale.rs each port vehicles.ts partnerShare; the `money` helpers in month/ are demand.rs's (money.ts) or
+      takeprivate.rs's (its own), so use those. The typed state has no `built[].unitsRes`, and a delivered record
+      written with one fails the state check.
+    - Skipped: landRead (its LandRead carries the ResidualScheme with every use's bid and its working, and the
+      LandOption's v, k, vStar, beta, sigma and delta; Rust's land kernel keeps the price, the winner, the income and
+      the seed only, so the port would add several hundred lines to land/mod.rs); marketValueBridge (holdingValueParts'
+      every term, the term-and-reversion legs gapF/gapC/vacN with their D's, and ownedValueParts with the rollover
+      reader; appraise.rs holding_value returns the value alone; over 150 lines); ownerAt (OwnerView needs
+      holderAccounts' whole statement, where holderfloor.rs carries five lines, plus rivalAccounts, ownerIndex's walk
+      of the deed table, firmMind.ts mandateLine with the CAPITAL labels and standingWith; about 180 lines).
 
 #### The leasing desk as actions (2026-12-15)
 

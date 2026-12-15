@@ -156,6 +156,7 @@ pub mod takeprivate;
 pub mod talks;
 pub mod deskcalls;
 pub mod summary;
+pub mod screens;
 pub mod firmentry;
 pub mod corporate;
 pub mod runner;
@@ -2214,6 +2215,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
         }),
         "tickOffTape" => lots::with_parcels(|p| offtape::tick_off_tape(s, p)),
+        "tickRivals" => lots::with_parcels(|p| rivalsmonth::tick_rivals(s, p)),
         "deskCallsAll" => return lots::with_parcels(|p| {
             let calls = deskcalls::desk_calls(s, p);
             let nn = |v: f64| crate::state::JsNum(v);
@@ -2227,12 +2229,6 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         }),
         "windDownAll" => return lots::with_parcels(|p| {
             let mut out: Vec<Vec<String>> = Vec::new();
-            for i in 0..s.rivals.len() {
-                if s.rivals[i].failedM.is_some() { continue; }
-                let id = s.rivals[i].id.clone();
-                let pf = serde_json::json!({ "id": format!("pf-{id}"), "bbls": [], "ask": 0, "gross": 0, "reserve": 0, "listedM": s.month.0, "expiresM": s.month.0, "cuts": 0, "sellerId": id, "reason": "" });
-                s.portfolios.get_or_insert_with(Vec::new).push(serde_json::from_value(pf).unwrap());
-            }
             for i in 0..s.rivals.len() {
                 let r = &s.rivals[i];
                 if r.failedM.is_some() || r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { continue; }

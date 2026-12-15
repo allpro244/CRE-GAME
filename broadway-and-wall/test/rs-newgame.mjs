@@ -82,7 +82,6 @@ function order(a, b, path, out, max = 6) {
  */
 const PENDING = {
   registerMix: "owners.ts registerMix: not ported yet",
-  growOpeningHouseholds: "not ported yet",
   seedOpeningPipeline: "not ported yet",
   openingFirmReviews: "not ported yet",
   refreshListingsOpening: "refreshListings' opening branch is not in Rust's refresh_listings yet",
@@ -118,7 +117,7 @@ let PARCELS_TEXT = "null";
 const ran = {}, moved = {};
 /** What each step is handed besides the state, as newGame hands it. */
 const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels], initLenders: (_c, parcels) => [!!parcels], initRivals: (_c, parcels) => [!!parcels], publishOpeningPrices: () => [], ensureMinds: () => [], ensureHolderLives: () => [], openingCapSurvey: (_c, parcels) => [!!parcels], openingLandSurvey: (_c, parcels) => [!!parcels], reconcileDemand: (_c, parcels) => [!!parcels], settleOpeningRates: () => [], restrikeOpeningBooks: (_c, parcels) => [!!parcels],
-  migrateHolderIds: () => [], syncStreetRolls: () => [], cityLoanScale: () => [], playerSpace: () => [], noteFirmLive0: () => [], markOpeningBooks: () => [], ensureTeams: () => [],
+  migrateHolderIds: () => [], syncStreetRolls: () => [], growOpeningHouseholds: () => [], cityLoanScale: () => [], playerSpace: () => [], noteFirmLive0: () => [], markOpeningBooks: () => [], ensureTeams: () => [],
   inheritPortfolio: (_c, parcels, setup) => [!!(parcels && E.normalizeSetup(setup ?? {}).inherit && setup)] };
 function open(seed, parcels0, setupName, where) {
   const setup = SETUPS[setupName];

@@ -66,8 +66,28 @@ function diff(a, b, path, out, max = 12) {
 }
 
 const city = loadCity(0, E.normalizeParcels);
-const { parcels, bbls, adjacency } = city;
-const PARCELS_TEXT = JSON.stringify(parcels);
+const { adjacency } = city;
+const PARCELS_TEXT = JSON.stringify(city.parcels);
+// a split writes the parcel table (outside the state): each seed plays on its own copy of it and of the BBL list,
+// the TypeScript step writing this copy and the Rust step Rust's own (loaded again for each seed)
+let parcels = JSON.parse(PARCELS_TEXT), bbls = [...city.bbls];
+
+/**
+ * --split: a firm files a two-lot split of one of its deeds at the opening, recorded in month 2 (lotsplit.ts
+ * tickSplits), so the months carry a parcel table that changes (RUST_PORT_PLAN.md: the table is outside the state).
+ */
+function fileSplit(g, table) {
+  if (!process.argv.includes("--split")) return g;
+  for (const r of g.rivals ?? []) {
+    const b = r.bbls.find((q) => table[q] && table[q].lotArea > 4000 && !g.listings.some((l) => l.bbl === q) && !g.developments?.[q] && !g.cityLoans?.[q]);
+    if (!b) continue;
+    const P = table[b], a = Math.round(P.lotArea / 2);
+    const piece = (bbl, area, i) => ({ bbl, a: area, f: (P.lotFront ?? 25) / 2, d: P.lotDepth ?? 100, c: [P.centroid[0] + i * 1e-4, P.centroid[1]] });
+    g.splits = [...(g.splits ?? []), { id: 1, parent: b, cuts: [], n: 2, pieces: [piece(b, a, 0), piece(`${b}-s1`, P.lotArea - a, 1)], kind: "minor", filedM: g.month, doneM: g.month + 2, cost: 3e4, odds: 1, by: r.id }];
+    return g;
+  }
+  return g;
+}
 const ADJ_TEXT = JSON.stringify(adjacency ?? null); // the lot adjacency a firm's scheme assembles on (state::ADJACENCY)
 const load = () => {
   const n = rs.parcels_load(PARCELS_TEXT); if (String(n).startsWith("error")) { console.error(`rs-shadow: parcels_load: ${n}`); process.exit(1); }
@@ -83,7 +103,7 @@ const GAPS = {
 };
 const gapped = {};
 /** Steps whose Rust arm returns something only for rs-step.mjs's replay. */
-const RET_HARNESS = new Set(["tickStreetRolls"]);
+const RET_HARNESS = new Set(["tickStreetRolls", "tickSplits"]);
 const seen = {}, bad = {}, spent = { ts: 0, rs: 0, copy: 0 };
 let fails = 0, month = 0, seed = 0;
 E.monthStepHook.on = (name, s, run, args) => {
@@ -123,13 +143,15 @@ E.monthStepHook.on = (name, s, run, args) => {
 
 for (seed of SEEDS) {
   E.monthStepHook.on && load();
-  let g = E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls);
+  parcels = JSON.parse(PARCELS_TEXT); bbls = [...city.bbls];
+  let g = fileSplit(E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls), parcels);
   // --levered: the player with loans (test/rs-player.mjs), so the holdings loop's steps meet a book
   if (process.argv.includes("--levered")) g = leverPlayer(E, g, parcels);
   for (let m = 1; m <= MONTHS && fails < MAX; m++) {
     month = g.month + 1;
     g = E.advanceMonth(g, parcels, bbls, adjacency);
   }
+  if (process.argv.includes("--split")) for (const sp of g.splits ?? []) console.log(`      --split: ${sp.parent} ${sp.done ? "recorded" : sp.lapsed ? `lapsed (${sp.lapsed})` : "pending"}, ${sp.pieces.filter((q) => parcels[q.bbl]).length} of ${sp.pieces.length} pieces in the table`);
   console.log(`      seed ${seed}: ${MONTHS} month(s)`);
 }
 const names = Object.keys(seen);

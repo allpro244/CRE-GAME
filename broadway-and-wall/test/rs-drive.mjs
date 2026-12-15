@@ -86,8 +86,30 @@ function patchValue(a, b) {
 const PATCH = !process.argv.includes("--replace");
 
 const city = loadCity(0, E.normalizeParcels);
-const { parcels, bbls, adjacency } = city;
-const PARCELS_TEXT = JSON.stringify(parcels);
+const { adjacency } = city;
+const PARCELS_TEXT = JSON.stringify(city.parcels);
+// A SPLIT WRITES THE PARCEL TABLE, which is outside the state (lotsplit.ts tickSplits). Each run plays on its own copy
+// of the table and the BBL list, and a split recorded by Rust is put into this run's copy from the state
+// (sim.ts restoreCuts, the game's own load path): Rust's table took the same pieces in its own step.
+let parcels = JSON.parse(PARCELS_TEXT), bbls = [...city.bbls];
+const freshTable = () => { parcels = JSON.parse(PARCELS_TEXT); bbls = [...city.bbls]; };
+
+/**
+ * --split: a firm files a two-lot split of one of its deeds at the opening, recorded in month 2 (lotsplit.ts
+ * tickSplits), so the months carry a parcel table that changes (RUST_PORT_PLAN.md: the table is outside the state).
+ */
+function fileSplit(g, table) {
+  if (!process.argv.includes("--split")) return g;
+  for (const r of g.rivals ?? []) {
+    const b = r.bbls.find((q) => table[q] && table[q].lotArea > 4000 && !g.listings.some((l) => l.bbl === q) && !g.developments?.[q] && !g.cityLoans?.[q]);
+    if (!b) continue;
+    const P = table[b], a = Math.round(P.lotArea / 2);
+    const piece = (bbl, area, i) => ({ bbl, a: area, f: (P.lotFront ?? 25) / 2, d: P.lotDepth ?? 100, c: [P.centroid[0] + i * 1e-4, P.centroid[1]] });
+    g.splits = [...(g.splits ?? []), { id: 1, parent: b, cuts: [], n: 2, pieces: [piece(b, a, 0), piece(`${b}-s1`, P.lotArea - a, 1)], kind: "minor", filedM: g.month, doneM: g.month + 2, cost: 3e4, odds: 1, by: r.id }];
+    return g;
+  }
+  return g;
+}
 const GAPS = {};
 /**
  * WHAT A STEP LEAVES OUTSIDE THE STATE, put back from what its Rust arm returns. tickStreetRolls books each firm's
@@ -95,6 +117,7 @@ const GAPS = {};
  * in the month); the Rust arm returns what it booked, firm by firm, and it is booked here the same way.
  */
 const SIDE = {
+  tickSplits: (s) => { E.restoreCuts(s, parcels, bbls); },
   // credit.ts's memo of the line's room is module memory too: these steps are handed it and return the one they leave
   holdingsMonth: (s, ret) => { E.setLocMemo(s, ret); return ret; },
   debtClaims: (s, ret) => { E.setLocMemo(s, ret); return ret; },
@@ -135,7 +158,8 @@ let bad = 0;
 for (const seed of SEEDS) {
   // --levered: the player with loans (test/rs-player.mjs), so the holdings loop's steps meet a book
   const start = () => {
-    const g0 = E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls);
+    freshTable();
+    const g0 = fileSplit(E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls), parcels);
     return process.argv.includes("--levered") ? leverPlayer(E, g0, parcels) : g0;
   };
   // the game in TypeScript alone, month by month
@@ -158,6 +182,7 @@ for (const seed of SEEDS) {
     if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month}: the Rust-driven month differs\n        ${out.join("\n        ")}`); break; }
   }
   E.monthStepHook.on = null;
+  if (process.argv.includes("--split")) for (const sp of g.splits ?? []) console.log(`      --split: ${sp.parent} ${sp.done ? "recorded" : sp.lapsed ? `lapsed (${sp.lapsed})` : "pending"}, ${sp.pieces.filter((q) => parcels[q.bbl]).length} of ${sp.pieces.length} pieces in the table`);
   console.log(`      seed ${seed}: ${MONTHS} month(s), TypeScript ${(tsMs / 1000).toFixed(1)} s, Rust-driven ${((performance.now() - t) / 1000).toFixed(1)} s (the state crossing as JSON at every step)`);
 }
 console.log(`      ${Object.keys(driven).length} steps driven by Rust: ${Object.entries(driven).map(([k, n]) => `${k} ${n}`).join(", ")}`);

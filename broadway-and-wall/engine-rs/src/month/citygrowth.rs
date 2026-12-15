@@ -102,7 +102,7 @@ fn on_schedule(s: &GameState, key: &str, rate: f64) -> f64 {
     (x + rate).floor() - x.floor()
 }
 /// market.ts retireStock.
-fn retire_stock(e: &mut Econ, rec: &ParcelRecord) {
+pub(super) fn retire_stock(e: &mut Econ, rec: &ParcelRecord) {
     for k in BUILT_CLASSES {
         let sf = super::lots::use_rentable_sf(rec, k);
         if sf > 0.0 { super::devmonth::add_stock(e, k, -sf); }

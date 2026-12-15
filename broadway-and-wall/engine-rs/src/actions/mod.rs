@@ -15,6 +15,7 @@ use serde_json::Value;
 pub mod buy;
 pub mod debt;
 pub mod leasing;
+pub mod mix;
 pub mod offmarket;
 pub mod queries;
 pub mod quotes;
@@ -86,6 +87,7 @@ const RUNS: &[Run] = &[
     buy::run,
     debt::run,
     leasing::run,
+    mix::run,
     offmarket::run,
     queries::run,
     settings::run,

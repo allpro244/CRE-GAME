@@ -30,6 +30,7 @@ const MODULES = [
   "buy",
   "debt",
   "leasing",
+  "mix",
   "offmarket",
   "queries",
   "settings",

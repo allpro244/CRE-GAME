@@ -1498,7 +1498,8 @@ function* tickMonthSteps(
   setRivalAdjacency(adjacency);
   // a save from before the 68 industries reopens its books on them (economy.ts)
   migrateEconomy(s);
-  s.month++;
+  // the month turns (the Rust month's first line; the save fix-ups above change nothing in a game that is current)
+  viaRs("monthOpens", s, () => { s.month++; });
   const drawnAtOpen = s.loc?.drawnTotal ?? 0;
 
   // ONE SETTLEMENT MOMENT. Physical funding can slip or orphan a job this

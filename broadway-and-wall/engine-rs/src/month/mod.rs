@@ -648,6 +648,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickForecasts" => lots::with_parcels(|p| forecasts::tick_forecasts(s, p)),
         "tickLetEdges" => forecasts::tick_let_edges(s),
         "tickFund" => fund::tick_fund(s),
+        "monthOpens" => s.month = crate::state::JsNum(s.month.0 + 1.0),
         "playerSpace" => lots::with_parcels(|p| opening::player_space(s, p)),
         "distressWaveNews" => opening::distress_wave_news(s),
         "windDownFund" => return lots::with_parcels(|p| {

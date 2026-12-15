@@ -300,6 +300,7 @@ const ALL = {
   tickStreetFlats: (s) => E.tickStreetFlats(s, parcels),
   tickFund: (s) => E.tickFund(s),
   windDownFund: (s) => E.windDownFund(s, parcels),
+  monthOpens: (s) => { s.month++; },
   playerSpace: (s) => { s.econ.playerNow = E.playerSpace(s, parcels); },
   distressWaveNews: (s) => E.distressWaveNews(s),
   syncStreetRolls: (s) => E.syncStreetRolls(s, parcels, Object.keys(parcels)),

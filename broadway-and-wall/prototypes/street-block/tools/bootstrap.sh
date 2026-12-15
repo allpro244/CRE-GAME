@@ -16,7 +16,11 @@ if ! command -v blender >/dev/null; then
   ln -sfn /opt/tools/blender-5.3.1-linux-x64/blender /usr/local/bin/blender
 fi
 command -v Xvfb >/dev/null || (apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q xvfb)
-DEBIAN_FRONTEND=noninteractive apt-get install -y -q mesa-vulkan-drivers libgl1 libxi6 libxkbcommon0 libsm6 >/dev/null 2>&1 || true
+# lavapipe (software Vulkan): without it Godot falls back to OpenGL (Compatibility), which has
+# no SSAO/SSIL/SSR/SDFGI and 8 lights an object, so pictures would not show the real renderer
+pk="mesa-vulkan-drivers libgl1 libxi6 libxkbcommon0 libsm6"
+DEBIAN_FRONTEND=noninteractive apt-get install -y -q $pk >/dev/null 2>&1 || (apt-get update -q >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -q $pk >/dev/null 2>&1) || true
+ls /usr/share/vulkan/icd.d/lvp_icd*.json >/dev/null 2>&1 || echo "WARNING: no lavapipe: Godot will render with OpenGL, not Forward+" >&2
 sh "$HERE/tools/fetch-assets.sh"
 (cd "$REPO" && pnpm install --frozen-lockfile >/dev/null 2>&1 || pnpm install >/dev/null)
 "$HERE/tools/payload.sh" 12345 natural city village "$HERE/assets/payload-natural.json"

@@ -357,13 +357,31 @@ func _update() -> void:
 	_cloud_shadow_look(dull)
 	for m in water_mats:
 		m.set_shader_parameter("chop", 0.9 if weather == "rain" else (0.35 if weather == "fog" else 0.55))
-		m.set_shader_parameter("rough", 0.12 if weather == "rain" else 0.035)
+		# low tier has no TAA: a little rougher, or the far waves alias into glitter
+		m.set_shader_parameter("rough", (0.12 if weather == "rain" else 0.035) + (0.05 if tier == 0 else 0.0))
 	if rain:
 		_rain_kind(weather == "snow")
 		rain.emitting = weather in ["rain", "snow"] and tier >= 1
 		rain.visible = rain.emitting
 	if probe and absf(hours - _probe_hours) > 0.25:
 		_refresh_probe()
+
+
+# For the cost table: --frame-ms prints the mean frame time over 60 frames after 30 to warm up
+# (run with --frames=100 or more so the picture waits for it).
+var _mf := -1
+var _mt := 0
+func _measure() -> void:
+	if _mf == -1:
+		_mf = 0 if OS.get_cmdline_user_args().has("--frame-ms") else -2
+	if _mf < 0:
+		return
+	_mf += 1
+	if _mf == 30:
+		_mt = Time.get_ticks_usec()
+	elif _mf == 90:
+		print("WORLD frame_ms tier=%d %.1f on %s" % [tier, (Time.get_ticks_usec() - _mt) / 60000.0, RenderingServer.get_video_adapter_name()])
+		_mf = -2
 
 
 # For tuning pictures: --atmo-off=fog,glow,adjust,ssao,ssil,sdfgi,ssr turns effects off.
@@ -398,6 +416,7 @@ func _grade(gold: float, dull: float) -> void:
 
 func _process(delta: float) -> void:
 	_cloud_shadow_step(delta)
+	_measure()
 	# the reflection probe follows the camera across the city
 	if probe and tier >= 1:
 		var cam := get_viewport().get_camera_3d()

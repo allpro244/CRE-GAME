@@ -284,18 +284,13 @@ def truck(name="car_truck", mixer=False):
     cy = L / 2 - cab_L / 2
     # chassis rail and cab: paint, windscreen and side glass
     p.box((0, -0.3, 0.75), (W * 0.7, L - 0.6, 0.3), BLACK)
-    # the cab lofted like the cars: a tall rounded box, a raked screen, side windows
-    _loft_body(p, cab_L, W, 1.7, 2.85, 1.65, 2.8, (-1.05, -1.0, 0.6, 1.0), (), 0.5, True, y0=cy, z0=0.72, plan_n=8.0)
+    # the cab: a flat-sided box built like the cars (car_body.py), an upright screen raked a
+    # little, the door's window and a quarter window, a big grille and mirrors on arms
+    car3("cab", cab_L, W, 0.0, 0.5, 0.0, 1.55, 2.85, 1.5, 2.75, (-cab_L / 2 + 0.02, -cab_L / 2 + 0.03, cab_L / 2 - 0.35, cab_L / 2 - 0.05),
+         inset=0.03, tumble=0.03, sill=0.75, hatch=True, flat_roof=True, kind="cab", p=p, y0=cy, axles=(cab_L / 2 - 1.3 + 0.0,), rake_f=8.0, rake_r=0.0, corner=0.15)
     for s in (-1, 1):
-        p.box((s * (W / 2 + 0.16), L / 2 - 0.35, 2.05), (0.06, 0.16, 0.42), BLACK)   # mirrors
-        p.bar((s * (W / 2 - 0.02), L / 2 - 0.3, 1.75), (s * (W / 2 + 0.14), L / 2 - 0.35, 1.95), 0.025, BLACK)
-        p.box((s * W * 0.38, L / 2 + 0.01, 1.05), (0.32, 0.04, 0.16), HEAD)
         p.box((s * W * 0.4, -L / 2 - 0.01, 0.95), (0.22, 0.04, 0.22), TAIL)
-    p.box((0, L / 2 + 0.04, 0.75), (W * 0.98, 0.12, 0.3), BLACK)
-    # the cab's grille: bars across a dark opening, a badge
-    p.box((0, L / 2 + 0.012, 1.35), (W * 0.6, 0.02, 0.5), BLACK)
-    for k in range(5):
-        p.box((0, L / 2 + 0.025, 1.15 + k * 0.1), (W * 0.58, 0.015, 0.025), CHROME)
+    p.box((0, L / 2 + 0.04, 0.75), (W * 0.98, 0.12, 0.3), BLACK)               # the front bumper
     body_L = L - cab_L - 0.25
     by = -L / 2 + body_L / 2
     if mixer:
@@ -506,8 +501,6 @@ def _write_bin():
 
 
 car_kit()
-bus2()
-bus2(lo=True)
 truck()
 truck("car_mixer", mixer=True)
 bike()

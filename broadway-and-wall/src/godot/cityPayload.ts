@@ -21,12 +21,17 @@ export interface CityPayload {
   buildings: { bbl: string; cls: string; year: number; floors: number; base: number; height: number; tone: number; roof: number; deco: string; ring: LL[] }[];
   ground: Record<string, GroundPoly[]>;
   lines: Record<string, LL[][]>;
-  points: Record<string, LL[]>;
+  /** lines' widths in metres, parallel to lines[k] (centre lines: the carriageway; crossings: the deck) */
+  linew: Record<string, number[]>;
+  /** Point features; bench and rail carry a third number, their bearing in degrees (counter-clockwise from east). */
+  points: Record<string, number[][]>;
+  /** Street faces: a block's lot line, and per segment the half-street it fronts (hw) and its footway (sw), metres. */
+  faces: { p: LL[]; hw: number[]; sw: number[] }[];
   labels: { kind: string; name: string; at: LL }[];
 }
 
-const POLY = new Set(["land", "shallows", "beach", "seawall", "rock", "marsh", "esplanade", "paveland", "park", "stream", "apron", "pavement", "crosswalk", "alley", "sidewalk", "block", "pier", "water"]);
-const LINE = new Set(["centerline", "zebra", "curb", "parkpath", "quay", "parkkerb"]);
+const POLY = new Set(["land", "shallows", "beach", "seawall", "rock", "marsh", "esplanade", "paveland", "park", "stream", "apron", "pavement", "crosswalk", "alley", "sidewalk", "block", "pier", "water", "median", "pond"]);
+const LINE = new Set(["centerline", "zebra", "curb", "parkpath", "quay", "parkkerb", "crossing"]);
 
 export function cityPayload(c: GeneratedCity): CityPayload {
   const parcels = (Array.isArray(c.parcels) ? c.parcels : Object.values(c.parcels)) as unknown as { bbl: string | number; centroid: LL; address: string; class: string; districtName: string; landPsf: number; demandScore: number; assessedTotal: number; lotArea: number; floors: number; yearBuilt: number }[];
@@ -54,7 +59,9 @@ export function cityPayload(c: GeneratedCity): CityPayload {
     buildings: [],
     ground: {},
     lines: {},
+    linew: {},
     points: {},
+    faces: [],
     labels: [],
   };
   for (const v of c.buildings3d as { b: string; c: string; y: number; t: number; f: number; z0: number; z1: number; d: number; k?: number; x?: number; dk?: string; r: LL[] }[]) {
@@ -73,11 +80,16 @@ export function cityPayload(c: GeneratedCity): CityPayload {
       const tris = ShapeUtils.triangulateShape(shape[0], shape.slice(1));
       (out.ground[k] ??= []).push({ r: rings.map((r) => r.flat()), t: tris.flat() });
     } else if (g.type === "LineString" && LINE.has(k)) {
-      (out.lines[k === "centerline" ? `centerline${f.properties.mk ?? 0}` : k] ??= []).push((g.coordinates as LL[]).map(P));
+      const key = k === "centerline" ? `centerline${f.properties.mk ?? 0}` : k;
+      (out.lines[key] ??= []).push((g.coordinates as LL[]).map(P));
+      if (k === "centerline" || k === "crossing") (out.linew[key] ??= []).push(Number(f.properties.w ?? 0));
+    } else if (g.type === "LineString" && k === "street" && Array.isArray(f.properties.hw)) {
+      out.faces.push({ p: (g.coordinates as LL[]).map(P), hw: f.properties.hw as number[], sw: f.properties.sw as number[] });
     } else if (g.type === "Point" && k === "label") {
       out.labels.push({ kind: String(f.properties.labelKind), name: String(f.properties.name), at: P(g.coordinates as LL) });
     } else if (g.type === "Point") {
-      (out.points[k] ??= []).push(P(g.coordinates as LL));
+      const rot = f.properties.rot;
+      (out.points[k] ??= []).push(typeof rot === "number" ? [...P(g.coordinates as LL), rot] : P(g.coordinates as LL));
     }
   }
   const xs = out.parcels.flatMap((p) => p.ring.map((q) => q[0])), ys = out.parcels.flatMap((p) => p.ring.map((q) => q[1]));

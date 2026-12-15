@@ -281,7 +281,7 @@ export function tickNotes(s: GameState, parcels: ParcelTable) {
  * paid you off, they handed you the keys, or the hammer fell — and each of
  * those happens once.
  */
-function serviceNotes(s: GameState, parcels: ParcelTable) {
+export function serviceNotes(s: GameState, parcels: ParcelTable) {
   for (let i = s.notes!.length - 1; i >= 0; i--) {
     const n = s.notes![i];
     const rec = resolveRec(parcels, s, n.bbl);

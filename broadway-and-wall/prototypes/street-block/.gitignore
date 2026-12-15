@@ -12,4 +12,7 @@ godot/*.jpg.import
 out
 assets/city.json
 out-shell
+
+# generated test data: payloads by tools/bootstrap.sh (payload.sh), the game's life by tools/life.sh
 assets/payload-*.json
+assets/life-*.json

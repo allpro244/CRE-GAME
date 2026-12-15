@@ -478,6 +478,11 @@ const TABLES = [
   ["FIRST_CALL_M", E.FIRST_CALL_M],
   ["CLOSE_WINDOW_M", E.CLOSE_WINDOW_M],
   ["OWNER_ROOM", E.OWNER_ROOM],
+  // actions.ts: a sale's costs and tax (saleTaxQuote, saleFeeRate); notes.ts: the legal of filing (shortSaleRelief)
+  ["SALE_FRICTION", E.SALE_FRICTION],
+  ["SALE_BROKERAGE", E.SALE_BROKERAGE],
+  ["CAP_GAINS_RATE", E.CAP_GAINS_RATE],
+  ["FILE_COST", E.FILE_COST],
 ];
 for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
 

@@ -10,7 +10,7 @@ use super::value::LandPx;
 use super::{appraise, firmplans, lots, mark, mind, room};
 
 /// takeprivate.ts money (its own: millions to one place, thousands with no separator).
-fn money(n: f64) -> String {
+pub fn money(n: f64) -> String {
     if n.abs() >= 1e9 { return format!("${}B", to_fixed(n / 1e9, 2)); }
     if n.abs() >= 1e6 { return format!("${}M", to_fixed(n / 1e6, 1)); }
     format!("${}K", number_to_string(round(n / 1000.0)))
@@ -63,8 +63,9 @@ fn blocked(s: &GameState, r: &Rival) -> bool {
 }
 
 /// What tickTakePrivateApproach reads of takePrivateQuote.
-pub struct Quote { /// the deeds as the quote lists them (by value, highest first)
-    pub deed_bbls: Vec<String>, pub available: bool, pub situation: Situation, pub situation_why: String, pub deeds: usize, pub gross: f64, pub debt: f64, pub cash: f64, pub nav: f64, pub keep: f64, pub ask: f64 }
+pub struct Quote { /// the deeds as the quote lists them (by value, highest first), each at its conveyed value
+    pub deed_values: Vec<(String, f64)>, /// the book marked (markRival's aum, rounded)
+    pub book_mark: f64, pub available: bool, pub situation: Situation, pub situation_why: String, pub deeds: usize, pub gross: f64, pub debt: f64, pub cash: f64, pub nav: f64, pub keep: f64, pub ask: f64 }
 
 /// takeprivate.ts takePrivateQuote, the numbers (pure: reads the state, draws nothing, writes nothing). Each deed
 /// as it conveys (the firm's grade), the least each would sell for on the firm's terms, the ask max(NAV, keep).
@@ -95,7 +96,7 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
         && !cool.is_some_and(|c| s.month.0 < c) && !blocked(s, r);
     // deeds.sort((a, b) => b.value - a.value): stable, a NaN difference equal
     listed.sort_by(|a, b| { let d = b.1 - a.1; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
-    Quote { deed_bbls: listed.into_iter().map(|x| x.0).collect(), available, situation: sit, situation_why, deeds, gross, debt, cash, nav, keep, ask }
+    Quote { deed_values: listed, book_mark: round(m.aum), available, situation: sit, situation_why, deeds, gross, debt, cash, nav, keep, ask }
 }
 
 /// takeprivate.ts tickTakePrivateApproach: once a year (July), at most one call every three years, a board whose

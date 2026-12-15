@@ -10,7 +10,7 @@ use crate::state::types::{CapitalSource, FirmMind, FirmMove, GameState, GameStat
     TakePrivateRecordCapital};
 use crate::state::{JsMap, JsNum, Nullable};
 use super::value::LandPx;
-use super::{appr, buying, maturities, transfer, firmend, firmops, firmplans, holderfloor, holding, investors, life, lots, mark, mind, rivalbook, rivaldebt, room,
+use super::{appr, buying, maturities, transfer, firmend, firmops, firmplans, holderfloor, investors, life, lots, mark, mind, rivalbook, rivaldebt, room,
     tables as T, takeprivate, workout};
 
 type Recs<'a> = room::Recs<'a>;
@@ -187,7 +187,7 @@ fn next_team_weight(s: &mut GameState, i: usize) -> f64 {
 // ---------------------------------------------------------------- the deeds moving with a company
 
 /// rivalDebt.ts assumeBook: the survivor takes the paper.
-fn assume_book(s: &mut GameState, from: usize, to: usize) {
+pub(super) fn assume_book(s: &mut GameState, from: usize, to: usize) {
     let (fid, tid) = (s.rivals[from].id.clone(), s.rivals[to].id.clone());
     if let Some(l) = s.cityLoans.as_mut() { for (_, x) in l.0.iter_mut() { if x.obligorId == fid { x.obligorId = tid.clone(); } } }
     let lb = s.rivals[from].lineBal.map_or(0.0, |v| v.0);
@@ -305,13 +305,13 @@ fn complete_merger(s: &mut GameState, p: &JsMap<ParcelRecord>, into: usize, from
 }
 
 /// plans.ts firmLimit(s, parcels, r, rec): its value for the deed, with no view of its own given.
-fn limit_max(s: &GameState, lp: &LandPx, recs: Recs, mk: Option<&crate::land::market::Market>, r: &Rival, rec: &ParcelRecord) -> Option<f64> {
+pub(super) fn limit_max(s: &GameState, lp: &LandPx, recs: Recs, mk: Option<&crate::land::market::Market>, r: &Rival, rec: &ParcelRecord) -> Option<f64> {
     let lot = mk.and_then(|m| firmplans::lot_of(s, rec, m));
     firmplans::firm_limit(s, lp, recs, r, rec, None, &firmplans::PlanOpts::default(), lot.as_ref()).map(|l| l.max)
 }
 
 /// The month's read of the town for the firms' valuations (a land market, a price ruler, records by deed).
-fn with_reads<T>(s: &GameState, p: &JsMap<ParcelRecord>, f: impl FnOnce(&LandPx, Recs, Option<&crate::land::market::Market>) -> T) -> T {
+pub(super) fn with_reads<T>(s: &GameState, p: &JsMap<ParcelRecord>, f: impl FnOnce(&LandPx, Recs, Option<&crate::land::market::Market>) -> T) -> T {
     let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
     let mk = super::land::market_of(&s.econ);
     let lp = LandPx::new(&s.econ, mk.as_ref());
@@ -390,7 +390,7 @@ fn gain_from_trade(s: &GameState, p: &JsMap<ParcelRecord>, i: usize, inst: &Riva
         let q = takeprivate::take_private_quote(s, lp, recs, mk, &s.rivals[i]);
         if q.deeds == 0 || q.gross - q.debt <= 0.0 { return false; }
         let mut worth = 0.0;
-        for b in &q.deed_bbls {
+        for (b, _) in &q.deed_values {
             let Some(rec) = recs(b) else { continue };
             worth += limit_max(s, lp, recs, mk, inst, &rec).unwrap_or(0.0);
         }

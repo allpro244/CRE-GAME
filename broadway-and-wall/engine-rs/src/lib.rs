@@ -7,6 +7,7 @@ use wasm_bindgen::prelude::*;
 
 pub mod fmath;
 pub mod fmt;
+pub mod fxhash;
 pub mod jsmap;
 pub mod jsnum;
 pub mod jsvalue;

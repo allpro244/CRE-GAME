@@ -1846,6 +1846,7 @@ func _rail_section() -> Array:
 var _missing: Array = []
 
 static var _part_cache: Dictionary = {}   # path -> split parts: a rebuilt city reuses them
+static var _part_keep: Array = []         # the imported meshes the parts were split from
 
 func _kit_part(path: String) -> Array:
 	if _part_cache.has(path):
@@ -1858,6 +1859,9 @@ func _kit_part(path: String) -> Array:
 	var out := []
 	for part in W._load_prop(path):
 		var mesh: Mesh = part[0]
+		# keep the imported mesh alive: freeing it (and its materials) forces a sync with the
+		# render thread, which cost buildings 700 ms (chief of staff, from 1198015)
+		_part_keep.append(mesh)
 		for si in mesh.get_surface_count():
 			var one := ArrayMesh.new()
 			one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(si))

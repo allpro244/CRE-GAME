@@ -865,6 +865,26 @@ Object.assign(BOOK_ACTIONS, {
   },
   acceptStreetBook: { ts: (s, a) => E.acceptStreetBook(s, parcels, ...a), cases: (s) => streetIds(s).map((id) => [id]), prep: prepStreetBooks },
 });
+// A FIRM TAKEN PRIVATE (takeprivate.ts): a few firms a state, at their ask, under it, an insult under it, nothing,
+// and over it, on cash or on the desks; a player who can raise the cheque most of the time, a board cooling off,
+// a firm already gone, and an offer on the desk from its banker.
+const tpFirms = (s) => (s.rivals ?? []).filter((r) => r.bbls.length).slice(0, 40).filter((_, i) => i % 9 === (s.month % 9)).slice(0, 3).map((r) => r.id);
+Object.assign(BOOK_ACTIONS, {
+  offerTakePrivate: {
+    ts: (s, a) => E.offerTakePrivate(s, parcels, ...a),
+    cases: (s) => [...tpFirms(s), "r-none"].flatMap((id) => {
+      const k = E.takePrivateQuote(s, parcels, id)?.ask ?? 1e7, fin = rand() < 0.5 ? "cash" : "debt";
+      return [[id, k, fin], [id, k * 0.95, fin], [id, k * 0.7, fin], [id, 0, fin], [id, k * 1.2, fin]];
+    }),
+    prep: (x) => {
+      if (rand() < 0.75) x.cash += 1e8 + 3e8 * rand();
+      const riv = (x.rivals ?? []).filter((r) => r.bbls.length);
+      if (riv.length && rand() < 0.3) { const r = pick(riv); ((x.takePrivate ??= {}).cool ??= {})[r.id] = x.month + 6; }
+      if (riv.length && rand() < 0.3) { const r = pick(riv); (x.takePrivate ??= {}).offer = { firmId: r.id, name: r.name, m: x.month - 1, expiresM: x.month + 3, ask: 1e7, why: "A banker rang." }; }
+      if (riv.length && rand() < 0.15) { const r = pick(riv); r.failedM = x.month - 1; if (rand() < 0.5) r.takenPrivateM = x.month - 1; }
+    },
+  },
+});
 Object.assign(ACTIONS, BOOK_ACTIONS);
 
 function jitter(o, depth) {

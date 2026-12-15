@@ -18,6 +18,7 @@ pub mod leasing;
 pub mod portfolio;
 pub mod queries;
 pub mod quotes;
+pub mod takeprivate;
 
 /// What an action answers besides the state.
 #[derive(Default)]
@@ -86,7 +87,7 @@ pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String>
     // TypeScript returns the state it was handed on a refusal (`{ s, err }`, and fund.ts withinAdvanceCap): an
     // action here may have moved this one before it refused, so a refusal hands back the copy
     let before = s.clone();
-    let Some(o) = debt::run(name, &mut s, &args).or_else(|| leasing::run(name, &mut s, &args)).or_else(|| portfolio::run(name, &mut s, &args)).or_else(|| queries::run(name, &mut s, &args)).or_else(|| purchase::run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
+    let Some(o) = debt::run(name, &mut s, &args).or_else(|| leasing::run(name, &mut s, &args)).or_else(|| portfolio::run(name, &mut s, &args)).or_else(|| takeprivate::run(name, &mut s, &args)).or_else(|| queries::run(name, &mut s, &args)).or_else(|| purchase::run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
     if o.err.is_some() && !o.keep { s = before; }
     // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
     // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy)

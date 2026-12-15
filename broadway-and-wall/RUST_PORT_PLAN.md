@@ -3610,7 +3610,7 @@ parcels. CI runs hamlet and city.
 
 Slices (each a PR): 1. the harness, normalizeSetup, generateFirmName, shortFirmName, stockFromParcels,
 restampOpeningHistory, the opening news (done, #1372); 2. initEcon (open_game: the literal, the setup's flags, initEcon with
-the pre-history and the opening rents' q solve; the literal's banks are handed in until 3); 3. done (creation/lenders_open.rs); 4. done (creation/composition.rs, rivals_open.rs); 5-8 done (minds and lives, the opening surveys, reconcileDemand, the books restruck); 9 ported, pending (below); 11 (firstListings): its steps named (newGameStepHook); migrateHolderIds (the guard), cityLoanScale, playerSpace, noteFirmLive0, the books marked and trimmed, ensureTeams done; registerMix, growOpeningHouseholds, seedOpeningPipeline, openingFirmReviews, the opening refreshListings pending; 12: normalizeParcels and restoreCuts done; migrateHolderIds is a pre-v2 save's migration (a new game opens at HOLDER_IDS_V and it returns at once), left with save.ts in TypeScript; 3. initLenders + publishOpeningPrices (a new file,
+the pre-history and the opening rents' q solve; the literal's banks are handed in until 3); 3. done (creation/lenders_open.rs); 4. done (creation/composition.rs, rivals_open.rs); 5-8 done (minds and lives, the opening surveys, reconcileDemand, the books restruck); 9 ported, pending (below); 11 (firstListings): its steps named (newGameStepHook); migrateHolderIds (the guard), cityLoanScale, playerSpace, noteFirmLive0, the books marked and trimmed, ensureTeams done; registerMix, growOpeningHouseholds, seedOpeningPipeline, openingFirmReviews, the opening refreshListings pending; 12: normalizeParcels and restoreCuts done; the load (save.ts migrateSaveState on a v40 save: unpackHouseholds with mendPeople, regrowEconomy's growCols, ensureStreams, the life anchor, the sales tape's start, the module memory a save drops) done, proved by test/rs-load.mjs; an older save is refused in Rust and migrates in TypeScript; migrateHolderIds is a pre-v2 save's migration (a new game opens at HOLDER_IDS_V and it returns at once), left with save.ts in TypeScript; 3. initLenders + publishOpeningPrices (a new file,
 not lenders.rs); 4. initRivals; 5. ensureHolderLives; 6. the opening cap and land surveys; 7. reconcileDemand;
 8. settleOpeningRates + restrikeOpeningBooks; 9. inheritPortfolio; 10. the whole new_game in one call;
 11. firstListings; 12. restoreCuts, normalizeParcels, migrateHolderIds.
@@ -3627,6 +3627,11 @@ BLOCKER (found in slice 9): **the opening street**. syncStreetRolls on a town wi
 `growing` and `openingRef` set, then the rents, concessions and occupancy read off what grew. month/streetmonth.rs
 and flats.rs run with both flags off. inheritPortfolio (slice 9) and firstListings (slice 11) both reach it; the
 growing mode has to be ported into the street's month (about eight branches) before either can be replayed.
+
+OPEN ITEM (phase 5, the desktop app): **saves from older versions**. Rust reads back a save this version wrote
+(creation/load.rs load_save, v40) and refuses an older one; save.ts migrateSaveState's migrations of older saves
+stay in TypeScript. To decide before the switch: whether an old save loads through TypeScript once and is then
+re-saved at the current version (Rust never meets an old one), or whether the migrations are ported.
 
 FINDING (slice 12): mix.ts deriveMix memoises a "mixed" lot's derived mix by bbl in module memory (DERIVED) and
 never clears it, so a second town opened in the same page session reads the first town's mix for a bbl both share

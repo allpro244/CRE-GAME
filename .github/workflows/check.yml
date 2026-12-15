@@ -235,6 +235,11 @@ jobs:
           - part: a new game
             test: rs-newgame.mjs
             args: --sizes hamlet,city --seeds 550991
+          # a save read back (engine-rs creation/load.rs): each month saved as the game exports it and read back by
+          # save.ts migrateSaveState and by Rust, the whole state compared (test/rs-load.mjs; ~1 min)
+          - part: a save read back
+            test: rs-load.mjs
+            args: --months 3 --seeds 550991
     name: rust replay (${{ matrix.part }})
     env:
       READERS: resolveRecAll,resolveRecBareAll,rentAll,landAll,valueAll,syncStreetRolls,holdersAll,dealViewAll,valueToAll,appraiseAll,markAll,billsAll,planIncome,planUse,residualAll,roomAll,limitAll,ticketAll,bidAll,tapeAll,landBidAll,holderLifeAll,holderBooksAll,holderTaxAll,holderViewAll,holderFloorAll,streetShopAll,tenantMarketAll,leaseReadsAll,locCtxAll

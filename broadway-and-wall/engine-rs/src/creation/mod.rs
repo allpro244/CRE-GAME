@@ -321,6 +321,8 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
                 crate::month::flats::tick_street_flats(s, &p, Some(housed))
             });
         }
+        // a save this version wrote, read back (save.ts migrateSaveState's path for it)
+        "loadSave" => load::load_save(s)?,
         "noteFirmLive0" => first::note_firm_live0(s),
         "markOpeningBooks" => {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;

@@ -3554,6 +3554,24 @@ The screens' calls into the engine (rs-interface's list) answered by Rust's acti
   3. The rs and shadow modes, with tests (b) and (e).
   4. Page loading under the flag, the report, and test (f).
 
+  PR 3, landed rules (listings, 2026-12-15):
+  - **Arguments.** A parameter named `rec` that a ParcelRecord can be passed to (the engine's `rec: { bldgArea;
+    floors }` subsets) crosses as a record. A string named `bbl` beside a record or holding of the same lot crosses
+    once, because the arms take the lot once. A second GameState (periodRecap's earlier state) crosses as JSON. An
+    argument an arm does not take is marked `unsent` in HAND, and a call that passes one answers in TypeScript.
+    **Finding:** `inPlace`'s `ownPaper` is not taken by Rust's arm, so with it the call stays TypeScript.
+  - **An action's state.** `iface_call` hands back the after-state with the call, or "" when the state is as it
+    was. In that case the switch returns the very object it was given, as TypeScript does for a refusal or for
+    nothing to do.
+  - **Comparison.** A key holding `undefined` compares as no key: JSON drops it, and a screen reading `o.k` sees
+    undefined either way. Infinity, -0, NaN and a top-level `undefined` are still told apart.
+  - **The shadow's write detector** is proved by a probe, a wrapped read that writes. The engine's known one
+    (unitStatus) already reads on a copy (`blocksRead`), and no case in the replay wrote its state.
+  - **Measured** (seed 550991, months 0-1, 422 cases): rs answers 700 of 700 calls; shadow, 422 of 422 the same.
+    Each case holds a fresh copy, so Rust's 74 s is crossings: ~0.17 s a hold at this size. In the game a state
+    crosses once a month or once an action. A read also answers on a clone of the held state. Cost on the page is
+    measured in PR 4.
+
 ### Phase 6 — the desktop app runs the native engine
 
 The shell from track D switches from the TypeScript engine in a worker to

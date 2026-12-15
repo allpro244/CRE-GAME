@@ -24,6 +24,7 @@ var status: Label
 var world: Node3D
 var dyn_items: Array = []
 var life: Node3D                 # traffic, people, signs (life.gd), under the world
+var vacancy_items: Array = []
 var sign_items: Array = []
 var market: Dictionary = {}      # lifeItems.ts marketItem: how busy the streets are
 var owned_list: Array = []
@@ -124,6 +125,10 @@ func _on_ipc(msg: String) -> void:
 			# the game's month and weather (step 4, light): atmosphere.gd
 			if atmo:
 				atmo.set_sky(m)
+		"vacancy":
+			# the game's empty shop units, building by building (step 2: world.set_shop_vacancy)
+			vacancy_items = m.get("items", [])
+			if world: world.set_shop_vacancy(vacancy_items)
 		"signs":
 			sign_items = m.get("items", [])
 			if life: life.set_signs(sign_items)
@@ -309,6 +314,8 @@ func _apply_city(payload: Dictionary) -> void:
 	prop_mm = world.props
 	if not dyn_items.is_empty():
 		world.set_dyn(dyn_items)
+	if not vacancy_items.is_empty():
+		world.set_shop_vacancy(vacancy_items)
 	_attach_life(payload)
 	_rebuild_pick()
 	_make_labels()
@@ -415,6 +422,8 @@ func _one_shot(out: String) -> void:
 				if j is Dictionary:
 					_on_ipc(JSON.stringify({"t": "dyn", "items": j.get("dyn", [])}))
 					_on_ipc(JSON.stringify({"t": "signs", "items": j.get("signs", [])}))
+					if j.has("vacancy"):
+						_on_ipc(JSON.stringify({"t": "vacancy", "items": j["vacancy"]}))
 					if j.has("market"):
 						var mk: Dictionary = j["market"]
 						mk["t"] = "market"

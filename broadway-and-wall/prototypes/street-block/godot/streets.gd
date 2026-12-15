@@ -25,6 +25,7 @@ var sw_cells: Dictionary = {}    # 40 m cell -> [[outer, holes...]] footway poly
 var xf: Dictionary = {}          # kind -> cell -> [[Transform3D, Color]]
 var water_mat: ShaderMaterial
 var corners: Array = []          # Vector2: footway corners (signals, bins)
+var _M: Dictionary = {}           # the ground materials (build_ground)
 var gcells: Dictionary = {}      # 40 m cell -> outer rings of every piece of ground (land, beach, seawall...)
 var piers: Array = []            # [root, out (to the water), along, length, is_terminal]
 var street_trees: Array = []     # [Vector2, scale, yaw]: planted along the faces (_plan_trees)
@@ -228,9 +229,10 @@ func _on_ground(p: Vector2) -> bool:
 # parked cars) load while world.gd builds the buildings.
 const GROUND_TEX := ["concrete_floor_02", "square_concrete_pavers", "grass_ground", "coast_sand_01", "seaside_rock",
 	"asphalt_02", "concrete_pavement", "herringbone_pavement", "granite_tile", "seaworn_stone_tiles",
-	"cobblestone_large_01", "weathered_planks", "gravel_ground_01", "bark_platanus", "bark_brown_02"]
+	"cobblestone_large_01", "weathered_planks", "gravel_ground_01", "bark_platanus", "bark_brown_02",
+	"brick_floor_02", "stone_pavers", "rectangular_paving"]
 const KIT_PARTS := ["bench", "signal", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
-	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit",
+	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
 	"tree_plane", "tree_locust", "tree_pear"]
 
 func _prefetch() -> void:
@@ -283,7 +285,7 @@ func build_ground(world) -> void:
 		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(1.08, 1.06, 1.02), 0.35, {"stain": 1.0, "footway": 1.0}),
 		"esplanade": _ground_mat("herringbone_pavement", 2.5, Color(0.86, 0.85, 0.84), 0.25),
 		"kerb": W._std("granite_tile", 1.2, Color(0.9, 0.9, 0.88), 0.7),
-		"gutter": W._std("concrete_floor_02", 2.0, Color(0.62, 0.61, 0.59), 0.85),
+		"gutter": W._std("concrete_floor_02", 2.0, Color(0.42, 0.41, 0.4), 0.45),
 		"granite": W._std("granite_tile", 2.0, Color(0.8, 0.78, 0.76), 0.7),
 		"seawall": W._std("seaworn_stone_tiles", 3.0, Color(0.75, 0.74, 0.72), 0.8),
 		"coping": _ground_mat("cobblestone_large_01", 3.0, Color(0.72, 0.72, 0.71), 0.4),
@@ -297,6 +299,7 @@ func build_ground(world) -> void:
 		"edging": W._flat(Color(0.16, 0.15, 0.14), 0.5, 0.6),
 	}
 	# the water look is step 4's (water.gdshader + atmosphere.gd shore foam): one material set, driven by the atmosphere
+	_M = M
 	_lap("materials")
 	water_mat = W._water_mat(0.0)
 	var shallow_mat: ShaderMaterial = W._water_mat(1.0)
@@ -317,13 +320,22 @@ func build_ground(world) -> void:
 	W._ground(mb, "paveland", M["sidewalk"], 0.01)
 	W._ground(mb, "esplanade", M["esplanade"], 0.012)
 	W._ground(mb, "apron", M["asphalt"], 0.035)
-	W._ground(mb, "sidewalk", M["sidewalk"], 0.0, KERB_H, M["kerb"])
+	# footways pave by district (the generator's district tone): concrete flags, brick,
+	# modern pavers, bluestone, warm concrete
+	var walk_mats := [M["sidewalk"],
+		_ground_mat("brick_floor_02", 1.6, Color(1.3, 1.08, 0.98), 0.3, {"stain": 1.0, "footway": 1.0}),
+		_ground_mat("rectangular_paving", 3.0, Color(0.95, 0.95, 0.95), 0.3, {"stain": 1.0, "footway": 1.0}),
+		_ground_mat("stone_pavers", 2.6, Color(0.86, 0.9, 1.0), 0.3, {"stain": 1.0, "footway": 1.0}),
+		_ground_mat("concrete_pavement", 4.5, Color(1.12, 1.06, 0.96), 0.35, {"stain": 1.0, "footway": 1.0})]
+	for poly in P["ground"].get("sidewalk", []):
+		_ground_poly(mb, poly, walk_mats[int(poly.get("d", 0)) % 5], 0.0, KERB_H, M["kerb"])
 	W._ground(mb, "park", M["grass"], 0.0, KERB_H + 0.02, M["granite"])
 	W._ground(mb, "median", M["grass"], 0.0, KERB_H + 0.02, M["granite"])
 	W._ground(mb, "stream", shallow_mat, -0.2)
 	W._ground(mb, "pond", shallow_mat, -0.1)
 	W._ground(mb, "seawall", M["coping"], -0.7, 0.5, M["seawall"])
 	W._ground(mb, "pier", M["deck"], 0.0, 0.6, M["seawall"])
+	_lap("ground_polys")
 	_kerbs(mb, M)
 	_lap("kerbs")
 	_markings(mb, M)
@@ -357,6 +369,28 @@ func build_ground(world) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 	_lap("ground_mesh")
+
+
+# One ground polygon (world.gd _ground draws a whole kind with one material): its top, and
+# with z1 its walls (the kerb face).
+func _ground_poly(mb, poly: Dictionary, mat, z: float, z1: float, wall) -> void:
+	var rings: Array = []
+	var pts := PackedVector3Array()
+	for fr in poly["r"]:
+		var r: PackedVector2Array = W._ring2(fr)
+		rings.append(r)
+		for v in r:
+			pts.append(g3(v.x, v.y, z1))
+	var t: Array = poly["t"]
+	for k in range(0, t.size() - 2, 3):
+		mb.tri(mat, pts[int(t[k])], pts[int(t[k + 1])], pts[int(t[k + 2])], Vector3.UP)
+	for r in rings:
+		for i in r.size():
+			var p: Vector2 = r[i]; var q: Vector2 = r[(i + 1) % r.size()]
+			var e := q - p
+			if e.length() < 1e-3:
+				continue
+			mb.quad(wall, g3(p.x, p.y, z), g3(q.x, q.y, z), g3(q.x, q.y, z1), g3(p.x, p.y, z1), Vector3(e.y, 0, e.x).normalized())
 
 
 # The kerb: a granite edge stone along every kerb line (lighter, 0.3 m, a hair proud of
@@ -502,14 +536,44 @@ func _crossings(mb, M: Dictionary) -> void:
 			_band(mb, M["white"], e0 + o, e1 + o, 0.4, 0.067)
 
 
-# The wash line: a 3.5 m band on the water outward from every coast edge (land, beach,
-# rock, marsh and seawall outer rings). Where an edge runs inland the band lies under
-# the ground beside it and never shows.
+# The generator lays the seawall in pieces whose water edges step in and out where two
+# meet. Close each notch: from the end of one piece's water edge to the start of the next
+# piece's, a slanted length of wall (cobbled top, granite coping, stone face down into the
+# water), so the quay reads as one continuous wall.
+func _seawall_notches(mb, edges: Array, coping) -> void:
+	var top = _M["coping"]; var face = _M["seawall"]
+	for e in edges:
+		var q: Vector2 = e[1]
+		for f in edges:
+			if f[3] == e[3]:
+				continue
+			var p2: Vector2 = f[0]
+			var gap := q.distance_to(p2)
+			if gap < 0.3 or gap > 15.0:
+				continue
+			# the next piece's water edge starts just along from this one's end: close the
+			# gap with a length of wall running a few metres inland under both pieces
+			var o: Vector2 = (e[2] + f[2]).normalized()
+			var t := (p2 - q).normalized()
+			var n := Vector2(t.y, -t.x)
+			if n.dot(o) < 0.0:
+				n = -n
+			var D := 7.0
+			mb.quad(top, g3(q.x, q.y, 0.5), g3(p2.x, p2.y, 0.5), g3(p2.x - o.x * D, p2.y - o.y * D, 0.5), g3(q.x - o.x * D, q.y - o.y * D, 0.5), Vector3.UP)
+			mb.quad(face, g3(q.x, q.y, -0.7), g3(p2.x, p2.y, -0.7), g3(p2.x, p2.y, 0.5), g3(q.x, q.y, 0.5), Vector3(n.x, 0, -n.y))
+			var C := 0.8
+			mb.quad(coping, g3(q.x, q.y, 0.535), g3(p2.x, p2.y, 0.535), g3(p2.x - n.x * C, p2.y - n.y * C, 0.535), g3(q.x - n.x * C, q.y - n.y * C, 0.535), Vector3.UP)
+
+
+# The shore: every coast edge (the outer rings of land, beach, rock, marsh and seawall whose
+# outside is not ground). Beaches and natural ground slope on down under the water; beach
+# seams are closed; the seawall gets its coping and its notches closed; beaches a wet band.
 func _shoreline(mb, sand_seam, coping, sand_wet) -> void:
 	var rock := _ground_mat("seaside_rock", 4.0, Color(0.7, 0.7, 0.68), 0.35)
 	var wet := _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2, {"wetband": 1.0})
 	var kinds := GROUND_KINDS
 	var on_ground := func(p: Vector2) -> bool: return _on_ground(p)
+	var sea_edges := []
 	for kind in kinds:
 		for poly in P["ground"].get(kind, []):
 			var r: PackedVector2Array = W._ccw(W._ring2(poly["r"][0]))
@@ -539,6 +603,7 @@ func _shoreline(mb, sand_seam, coping, sand_wet) -> void:
 					var nrm3 := Vector3(o.x, F / 1.0, -o.y).normalized()
 					mb.quad(sm, g3(a.x, a.y, zt), g3(b.x, b.y, zt), g3(b.x + o.x * F, b.y + o.y * F, -1.2), g3(a.x + o.x * F, a.y + o.y * F, -1.2), nrm3)
 				if kind == "seawall":
+					sea_edges.append([p, q, o, poly])
 					# the coping: a band of dressed granite along the edge, a hair proud
 					var C := 0.8
 					mb.quad(coping, g3(p.x, p.y, 0.53), g3(q.x, q.y, 0.53), g3(q.x - o.x * C, q.y - o.y * C, 0.53), g3(p.x - o.x * C, p.y - o.y * C, 0.53), Vector3.UP)
@@ -547,6 +612,8 @@ func _shoreline(mb, sand_seam, coping, sand_wet) -> void:
 					var B := 7.0
 					mb.quad(wet, g3(p.x, p.y, 0.03), g3(q.x, q.y, 0.03), g3(q.x - o.x * B, q.y - o.y * B, 0.03), g3(p.x - o.x * B, p.y - o.y * B, 0.03), Vector3.UP,
 						[Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)])
+	_seawall_notches(mb, sea_edges, coping)
+
 
 
 
@@ -753,6 +820,7 @@ func build_furniture(world) -> void:
 	_stations()
 	_lap("stations")
 	_corner_posts()
+	_tactiles()
 	_lap("posts")
 	_waterfront()
 	_lap("waterfront")
@@ -925,6 +993,25 @@ func _stations() -> void:
 				continue
 			used[c[1]] = true
 			_put("subway", g3(at.x, at.y, KERB_H), _yaw_of(t) - PI * 0.5)
+
+
+# Where a crossing meets the kerb: a tactile warning pad on the footway, squared to the
+# crossing (natural plan: the derived crossings; classic: the generator's zebras).
+func _tactiles() -> void:
+	for c in crossings:
+		var mid: Vector2 = c[0]; var t: Vector2 = c[1]; var hl: float = c[2]
+		for e: float in [-1.0, 1.0]:
+			var p := mid + t * e * (hl + 0.75)
+			if on_footway(p):
+				_put("tactile", g3(p.x, p.y, KERB_H), _yaw_of(Vector2(-t.y, t.x)))
+	for line in P["lines"].get("zebra", []):
+		var l := _line(line)
+		if l.size() < 2:
+			continue
+		var u := (l[-1] - l[0]).normalized()
+		var p := l[0] - u * 1.0
+		if on_footway(p):
+			_put("tactile", g3(p.x, p.y, KERB_H), _yaw_of(Vector2(-u.y, u.x)))
 
 
 # Steel posts guard the corners: a pair either side of each crossing's footway end.

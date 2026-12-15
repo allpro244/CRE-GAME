@@ -445,6 +445,19 @@ def treepit():
     p.save("treepit")
 
 
+def tactile():
+    """the warning pad at a crossing's kerb: a 1.2 x 0.6 m plate of truncated domes (x along
+    the kerb), safety yellow"""
+    reset()
+    plate = mat("tactile", (0.75, 0.5, 0.03), 0.6)
+    p = Part()
+    p.box(plate, (0, 0, 0.006), (1.2, 0.6, 0.012))
+    for i in range(8):
+        for j in range(4):
+            p.cyl(plate, (-0.525 + i * 0.15, -0.225 + j * 0.15, 0.018), 0.035, 0.012, 6, r2=0.025)
+    p.save("tactile")
+
+
 def cone():
     reset()
     org = mat("coneorange", (0.95, 0.35, 0.05), 0.5)
@@ -570,5 +583,5 @@ def street_trees():
     # callery pear: a narrow upright oval, dense
     tree("tree_pear", 13, 1.9, 0.12, (0, 0, 4.4), (1.7, 1.7, 2.8), 100, 1.5, 3, "bark_brown", "leaves_pear")
 
-bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
+bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
 print("KIT done ->", OUT)

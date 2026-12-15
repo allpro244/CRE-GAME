@@ -574,7 +574,7 @@ func step(delta: float) -> void:
 			frozen_placed = true
 			global_transform = Transform3D(Basis(Vector3.UP, facing), pos)
 		_animate(0.0)
-		tree.advance(0.0)
+		if tree: tree.advance(0.0)   # no rig loaded in pictures (chief of staff)
 		_place_camera(delta, true)
 		_update_fx(delta)
 		return

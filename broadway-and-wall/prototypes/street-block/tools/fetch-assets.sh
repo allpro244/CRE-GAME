@@ -12,7 +12,8 @@ for a in red_brick_03 brown_brick_02 dark_brick_wall concrete_wall_008 beige_wal
          gravel_ground_01 coast_sand_01 seaside_rock herringbone_pavement \
          square_concrete_pavers cobblestone_large_01 large_red_bricks \
          large_sandstone_blocks brown_planks_03 factory_wall plastered_wall painted_brick \
-         concrete_slab_wall bark_platanus bark_brown_02; do
+         concrete_slab_wall bark_platanus bark_brown_02 \
+         brick_floor_02 stone_pavers rectangular_paving; do
   j=$(api "$a")
   for p in Diffuse:diff nor_gl:nor arm:arm; do
     k=${p%%:*}; s=${p##*:}
@@ -33,7 +34,8 @@ done
 # their textures' images, which needs the lossless import.
 for a in concrete_floor_02 square_concrete_pavers grass_ground coast_sand_01 seaside_rock asphalt_02 \
          concrete_pavement herringbone_pavement granite_tile seaworn_stone_tiles cobblestone_large_01 \
-         weathered_planks gravel_ground_01 bark_platanus bark_brown_02; do
+         weathered_planks gravel_ground_01 bark_platanus bark_brown_02 \
+         brick_floor_02 stone_pavers rectangular_paving; do
   for s in diff nor arm; do
     f="tex/${a}_$s.jpg.import"
     if [ -f "$f" ]; then

@@ -19,7 +19,23 @@ var signs: Array = []               # {pos: Vector3, basis: Basis, w, h, text, i
 var sign_cells: Dictionary = {}
 var boards: MultiMeshInstance3D
 var labels: Array = []
-var shadows: Array = []             # a dark copy behind each lettering: raised letters' shadow
+var shadows: Array = []
+# bbl -> the share of its shop floor under lease (lifeItems.ts SignItem.let; absent = 1).
+# Which units along a wall stand empty is the buildings step's rule (world.gd: is_unit_vacant,
+# drawn as empty shops: empty room, papered glass, blank band); names go only on the rest.
+var shop_let: Dictionary = {}
+
+
+func unit_vacant(bbl: String, si: int) -> bool:
+	var W := _world()
+	if W != null and W.has_method("is_unit_vacant"):
+		return W.is_unit_vacant(bbl, si)
+	var vacant := 1.0 - float(shop_let.get(bbl, 1.0))
+	if vacant <= 0.0:
+		return false
+	var seed: float = W._tint(bbl).a if W != null else 0.0
+	return fposmod((si + 1) * 0.618034 + seed, 1.0) < vacant
+             # a dark copy behind each lettering: raised letters' shadow
 var fonts: Array = []
 # The shopfront's sign band is the buildings step's moulded fascia (walls.gdshader ground_floor:
 # fh * 0.79 to fh, fh the family's ground-floor height); the names are lettered on it, one per
@@ -164,9 +180,12 @@ func set_signs(items: Array) -> void:
 	signs = []
 	sign_cells = {}
 	var xs := []
+	shop_let = {}
 	for it in items:
 		var bbl := str(it.get("bbl", ""))
 		var names: Array = it.get("names", [])
+		if it.has("let"):
+			shop_let[bbl] = float(it["let"])
 		if not vols.has(bbl) or names.is_empty():
 			continue
 		var vs: Array = vols[bbl]
@@ -209,14 +228,23 @@ func set_signs(items: Array) -> void:
 				var y0 := fh * BAND_LO
 				# one sign per tenant: a tenant with more bays than the street has names takes
 				# several bays, its name centred over them
-				var nt := mini(ns, shop_names.size())
+				var lets: Array = []
+				for u in ns:
+					if not unit_vacant(bbl, u):
+						lets.append(u)
+				var nl := lets.size()
+				var nt := mini(nl, shop_names.size())
 				for ti in nt:
-					var b0 := int(floor(float(ti) * ns / nt)); var b1 := int(floor(float(ti + 1) * ns / nt))
-					var si := b0
-					var span := b1 - b0
+					# each tenant takes a run of the let units, its name centred over them
+					var g0 := int(floor(float(ti) * nl / nt)); var g1 := int(floor(float(ti + 1) * nl / nt))
+					var si: int = lets[g0]
+					var span := g1 - g0
 					var text := str(shop_names[(k + ti) % shop_names.size()])
 					var th := _h(text)
-					var mid := p.lerp(q, (b0 + span * 0.5) / ns) + nrm * 0.035
+					var cu := 0.0
+					for gi in range(g0, g1):
+						cu += float(lets[gi]) + 0.5
+					var mid := p.lerp(q, cu / span / ns) + nrm * 0.035
 					var pos := g3(mid.x, mid.y, (y0 + fh) * 0.5)
 					_add_sign({"pos": pos, "basis": bas, "w": minf(sb * span * 0.7, sb * 0.62 + 2.0), "h": (fh - y0) * 0.5, "text": text,
 						"ink": INK_SETS[int(th * 97.0) % INK_SETS.size()], "font": int(th * 13.0) % fonts.size(), "raised": th > 0.35})

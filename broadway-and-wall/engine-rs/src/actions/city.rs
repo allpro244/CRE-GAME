@@ -1,7 +1,7 @@
 //! THE CITY'S SMALL READS: City Hall's budget and debt, the central bank's chair, a block's and a district's keys,
 //! the market's months of supply, a deed's concession package and supportable occupancy, the city's land, answered
 //! as TypeScript answers them and nothing moved (citygov.ts revTotal, opSpend, cityDebt; market.ts chairStance;
-//! space.ts blockKey, legDemand, monthsOfSupply; absorption.ts currentPackage, supportableOcc; demand.ts isCivicLand; households.ts payInDollars, mainlandStats; demand.ts blockReport; economy.ts economyByIndustry, firmBooks).
+//! space.ts blockKey, legDemand, monthsOfSupply; absorption.ts currentPackage, supportableOcc; demand.ts isCivicLand; households.ts payInDollars, mainlandStats; demand.ts blockReport; economy.ts economyByIndustry, firmBooks, firmLinks).
 //! A budget's lines are asked by name ("lastFy", "mo", "fy" on econ.gov), a deed by its bbl, a parcel record by its
 //! bbl as the town resolves it; a pure reader over a small object (a leg, a block's key) takes the object.
 
@@ -115,6 +115,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         }
         "economyByIndustry" => economy_by_industry(s),
         "firmBooks" => firm_books(s, arg_num(a, 0)),
+        "firmLinks" => crate::month::economy::firm_links(s, arg_num(a, 0)),
         "isCivicLand" => json!(crate::month::listings::is_civic_land(s, arg_str(a, 0))),
         // blockReport(s, parcels, block)
         "blockReport" => lots::with_parcels(|p| crate::month::demand::block_report(s, p, arg_str(a, 0))).unwrap_or(Value::Null),

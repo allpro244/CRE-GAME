@@ -471,6 +471,18 @@ SHOP_NAMES = ["DELICATESSEN", "HARDWARE", "LAUNDROMAT", "PHARMACY", "BAKERY", "L
 shop_i = 0
 
 
+def interior_box(mb, a, t, n, s0, s1, top, d0, d1, wall="shop_in", floor="room_floor"):
+    """A closed room behind shop or lobby glass: back, both sides, floor, ceiling, all facing in.
+    Without the sides you see past the room into the building's empty shell at a slant."""
+    P = lambda s, z, d: Vector((a.x + t.x * s + n.x * d, a.y + t.y * s + n.y * d, z))
+    A, B = -d0, -d1
+    mb.poly([P(s0, 0, B), P(s1, 0, B), P(s1, top, B), P(s0, top, B)], wall)              # back, faces +n
+    mb.poly([P(s0, 0, A), P(s0, 0, B), P(s0, top, B), P(s0, top, A)], wall)              # left, faces +t
+    mb.poly([P(s1, 0, B), P(s1, 0, A), P(s1, top, A), P(s1, top, B)], wall)              # right, faces -t
+    mb.poly([P(s0, 0.02, A), P(s1, 0.02, A), P(s1, 0.02, B), P(s0, 0.02, B)], floor)     # floor, up
+    mb.poly([P(s0, top, B), P(s1, top, B), P(s1, top, A), P(s0, top, A)], wall)          # ceiling, down
+
+
 def storefronts(mb, a, t, n, L, g, wall):
     """Ground floor of shops: piers, bulkheads, display glass, doors, sign bands, awnings."""
     global shop_i
@@ -512,9 +524,6 @@ def storefronts(mb, a, t, n, L, g, wall):
                     frame="frame_bronze", mullions=(ncol, 1), room=False)
             # the shop inside: lit back wall, shelves with goods
             Pin = lambda s, z, d: Vector((a.x + t.x * s + n.x * d, a.y + t.y * s + n.y * d, z))
-            mb.poly([Pin(ga - 0.3, 0.0, -5.0), Pin(gb + 0.3, 0.0, -5.0), Pin(gb + 0.3, g, -5.0), Pin(ga - 0.3, g, -5.0)], "shop_in")
-            mb.poly([Pin(ga - 0.3, 0.02, -0.15), Pin(gb + 0.3, 0.02, -0.15), Pin(gb + 0.3, 0.02, -5.0), Pin(ga - 0.3, 0.02, -5.0)], "room_floor")
-            mb.poly([Pin(ga - 0.3, g - 0.4, -5.0), Pin(gb + 0.3, g - 0.4, -5.0), Pin(gb + 0.3, g - 0.4, -0.15), Pin(ga - 0.3, g - 0.4, -0.15)], "shop_in")
             for sh in range(int((gb - ga) / 1.4) + 1):
                 ss = ga + 0.2 + sh * 1.4
                 if ss + 1.0 > gb:
@@ -530,7 +539,7 @@ def storefronts(mb, a, t, n, L, g, wall):
         opening(mb, a, t, n, ds0, ds1, 0.0, sign0 - 0.35, 0.6, paint, glass="glass", frame="frame_bronze",
                 mullions=(1, 1), room=False)
         Pd = lambda s, z, d: Vector((a.x + t.x * s + n.x * d, a.y + t.y * s + n.y * d, z))
-        mb.poly([Pd(ds0 - 0.3, 0, -5.0), Pd(ds1 + 0.3, 0, -5.0), Pd(ds1 + 0.3, g, -5.0), Pd(ds0 - 0.3, g, -5.0)], "shop_in")
+        interior_box(mb, a, t, n, s0, s1, sign0 - 0.2, 0.12, 5.0)
         # gaps around door/display
         for ga, gb in ((s0, ds0), (ds1, s1)):
             if ga < gb:
@@ -629,8 +638,7 @@ def lobby_floor(mb, a, t, n, L, g, wall):
     mb.quad_sz(a, t, 0, L, g - 0.6, g, wall)
     opening(mb, a, t, n, 0.0, L, 0.0, g - 0.6, d, "precast", glass="glass", frame="frame_bronze",
             mullions=(nb * 2, 1), room=False)
-    mb.poly([P(0, 0.0, -d - 6), P(L, 0.0, -d - 6), P(L, g, -d - 6), P(0, g, -d - 6)], "shop_in")
-    mb.poly([P(0, 0.02, -d), P(L, 0.02, -d), P(L, 0.02, -d - 6), P(0, 0.02, -d - 6)], "limestone")
+    interior_box(mb, a, t, n, 0.0, L, g - 0.6, d, d + 6, floor="limestone")
     mb.obox(P(L / 2 - 1.5, 0.02, -d - 4.5), T * 3.0, N * 0.8, Vector((0, 0, 1.1)), "frame_bronze")
     mb.quad_sz(a, t, 0, L, g - 0.62, g - 0.6, wall)
     place_text(ADDR_NUM, 0.55, "letters_gold", a, t, n, L / 2, g - 0.3, 0.06, C_BLOCK)

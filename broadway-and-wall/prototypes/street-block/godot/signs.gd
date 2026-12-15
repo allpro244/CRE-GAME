@@ -263,17 +263,6 @@ func update_view(cam_pos: Vector3, delta: float) -> void:
 			labels[j].visibility_range_end = TEXT_R * (3.0 if signs[near[j][1]].get("crown", false) else 1.0) + 40.0
 		else:
 			labels[j].visible = false
-<<<<<<< HEAD
-	var ns := []
-	for i in sale.size():
-		ns.append([cam_pos.distance_squared_to(sale[i]["pos"]), i])
-	ns.sort_custom(func(a, b): return a[0] < b[0])
-	for j in SALE_POOL:
-		if j < ns.size() and ns[j][0] < 600.0 * 600.0:
-			_show(sale_labels[j], sale[ns[j][1]])
-			sale_labels[j].visibility_range_end = 640.0
-		else:
-			sale_labels[j].visible = false
 
 
 # where the shop doors are (payload frame): under each shop sign, for people.gd
@@ -284,5 +273,3 @@ func door_points() -> Array:
 			var q: Vector3 = sg["pos"] - sg["basis"].z * 0.1
 			out.append(Vector2(q.x, -q.z))
 	return out
-=======
->>>>>>> origin/claude/city-buildings

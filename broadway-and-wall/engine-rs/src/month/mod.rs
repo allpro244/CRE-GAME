@@ -106,6 +106,7 @@ pub mod bidround;
 pub mod seller;
 pub mod negotiation;
 pub mod firmops;
+pub mod surveys;
 pub mod portfolio;
 pub mod listings;
 pub mod holderevents;
@@ -2269,6 +2270,9 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // over every lot, as sim.ts runs it each month
         "syncStreetRolls" => lots::with_parcels(|p| { let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect(); street::sync_street_rolls(s, p, &bbls) }),
         "noteStreetSubjectRents" => lots::with_parcels(|p| subject::note_street_subject_rents(s, p)),
+        // propmarket.ts tickBrokerSurvey and tickLandSurvey, as sim.ts runs them each month
+        "tickBrokerSurvey" => lots::with_parcels(|p| surveys::tick_broker_survey(s, p)),
+        "tickLandSurvey" => lots::with_parcels(|p| surveys::tick_land_survey(s, p)),
         // portfolio.ts tickPortfolio: the player's portfolio desk
         "tickPortfolio" => lots::with_parcels(|p| portfolio::tick_portfolio(s, p)),
         // sim.ts landSales, on the tape refreshListings has built so far (its `listed`: every listing on it)

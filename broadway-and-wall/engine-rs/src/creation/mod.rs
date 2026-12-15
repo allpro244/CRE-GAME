@@ -16,6 +16,7 @@ use crate::state::{JsMap, JsNum};
 use serde_json::{Map, Value};
 
 pub mod econ;
+pub mod lenders_open;
 
 // ── the pure pieces ─────────────────────────────────────────────────────
 
@@ -169,10 +170,9 @@ pub fn opening_news(s: &mut GameState, cash0: f64, parcels: Option<&JsMap<Parcel
 // ── the opening state ───────────────────────────────────────────────────
 
 /// sim.ts newGame up to its economy: the state literal, the setup's flags and initEcon. `setup_in` is what the
-/// start page sent (None: no setup asked for); `lenders` the literal's banks as JSON text (initLenders, still
-/// TypeScript's). The state is written as JSON text in newGame's own key order and read typed: a JsMap keeps the
+/// start page sent (None: no setup asked for). The state is written as JSON text in newGame's own key order and read typed: a JsMap keeps the
 /// order it is read in, and later steps walk it in that order.
-pub fn open_game(seed: f64, cash0: f64, setup_in: Option<&Value>, where_: Option<&Value>, parcels: Option<&JsMap<ParcelRecord>>, lenders: &str) -> Result<GameState, String> {
+pub fn open_game(seed: f64, cash0: f64, setup_in: Option<&Value>, where_: Option<&Value>, parcels: Option<&JsMap<ParcelRecord>>) -> Result<GameState, String> {
     use econ::{num, obj};
     let setup = setup_in.map(normalize_setup);
     let sandbox = setup.as_ref().is_some_and(|s| s.get("sandbox") == Some(&Value::Bool(true)));
@@ -187,7 +187,7 @@ pub fn open_game(seed: f64, cash0: f64, setup_in: Option<&Value>, where_: Option
         ("month", num(0.0)), ("cash", num(cash0)), ("econ", econ::econ_literal(&city, &dens)),
         ("holdings", e()), ("listings", a()), ("lois", a()), ("nextLoiId", num(1.0)), ("approaches", e()), ("developments", e()),
         ("built", e()), ("cityBuilt", a()), ("landAdj", e()), ("blockD", e()), ("blockA", e()), ("blockE", e()), ("blockJ", e()),
-        ("lines", a()), ("sponsor", "{\"events\":[]}".into()), ("rivals", a()), ("lenderRel", e()), ("lenders", lenders.to_string()),
+        ("lines", a()), ("sponsor", "{\"events\":[]}".into()), ("rivals", a()), ("lenderRel", e()), ("lenders", lenders_open::init_lenders_text(parcels.map(|_| &city), 1.0)),
         ("firm", obj(&[("name", Value::from(name).to_string()), ("short", Value::from(short).to_string()), ("foundedM", num(0.0)), ("epithets", a())])),
         ("delivered", num(0.0)), ("workouts", e()), ("notes", a()), ("noteOffers", a()), ("nextNoteId", num(1.0)), ("rivalNotes", a()),
         ("totalLots", num(parcels.map_or(0, |p| p.len()) as f64)),
@@ -237,12 +237,10 @@ fn piece(name: &str, args: &[Value]) -> Option<Result<Value, String>> {
             let (setup, where_) = (some(arg(args, 2)), some(arg(args, 3)));
             let seed = arg(args, 0).as_f64().unwrap_or(f64::NAN);
             let cash0 = arg(args, 1).as_f64().unwrap_or(f64::NAN);
-            // the literal's banks, as JSON text (a string argument), so their maps keep their order
-            let lenders = arg(args, 5).as_str().unwrap_or("null").to_string();
             let r = if truthy(Some(arg(args, 4))) {
-                crate::state::PARCELS.with(|p| open_game(seed, cash0, setup.as_ref(), where_.as_ref(), p.borrow().as_ref(), &lenders))
+                crate::state::PARCELS.with(|p| open_game(seed, cash0, setup.as_ref(), where_.as_ref(), p.borrow().as_ref()))
             } else {
-                open_game(seed, cash0, setup.as_ref(), where_.as_ref(), None, &lenders)
+                open_game(seed, cash0, setup.as_ref(), where_.as_ref(), None)
             };
             // the state as text (its maps in their order), carried as a string
             match r { Ok(s) => Value::from(serde_json::to_string(&s).map_err(|e| e.to_string()).ok()?), Err(e) => return Some(Err(e)) }
@@ -260,6 +258,13 @@ fn piece(name: &str, args: &[Value]) -> Option<Result<Value, String>> {
 fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, String> {
     match name {
         "restampOpeningHistory" => restamp_opening_history(&mut s.econ),
+        // the banks sized in this town's own dollars (args: [hasParcels])
+        "initLenders" => if truthy(Some(arg(args, 0))) {
+            let stock = crate::state::PARCELS.with(|p| p.borrow().as_ref().map(stock_from_parcels)).ok_or("no parcels loaded")?;
+            let pl = s.econ.priceLevel.map_or(1.0, |v| v.0);
+            s.lenders = Some(lenders_open::init_lenders(Some(&stock), pl));
+        },
+        "publishOpeningPrices" => lenders_open::publish_opening_prices(s),
         "openingNews" => {
             let cash0 = arg(args, 0).as_f64().unwrap_or(f64::NAN);
             if truthy(Some(arg(args, 1))) {

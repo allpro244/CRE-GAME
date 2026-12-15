@@ -102,17 +102,17 @@ console.log(`ok    pieces: normalizeSetup, generateFirmName, shortFirmName`);
 /** The steps replayed, and how often each moved the state. */
 const ran = {}, moved = {};
 /** What each step is handed besides the state, as newGame hands it. */
-const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels] };
+const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels], initLenders: (_c, parcels) => [!!parcels], publishOpeningPrices: () => [] };
 function open(seed, parcels, setupName, where) {
   const setup = SETUPS[setupName];
   const cash0 = 2_500_000 + seed % 7 * 500_000;
   E.newGameStepHook.on = (name, s, run) => {
     const before = JSON.stringify(s, replacer);
     run();
-    // the state as opened: Rust builds it from newGame's own arguments (the literal's banks handed over until initLenders is ported)
+    // the state as opened: Rust builds it from newGame's own arguments
     if (name === "openGame") {
       const out0 = [];
-      const got = JSON.parse(call("openGame", [seed, cash0, setup ?? null, where ?? null, !!parcels, JSON.stringify(s.lenders ?? null)]).ret);
+      const got = JSON.parse(call("openGame", [seed, cash0, setup ?? null, where ?? null, !!parcels]).ret);
       // ...and in the same key order: a map's order is what a later step walks it in
       order(JSON.parse(before), got, "$", out0);
       const out = [];

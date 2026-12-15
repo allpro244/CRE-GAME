@@ -24,7 +24,7 @@ use crate::state::{JsMap, JsNum, TypedArray};
 use crate::state::types::{
     EconFlatSpace, FlatRoll, FlatRollCqItem, FlatRollLItem, GameState, HomeBuyer, HouseholdArrays as Cols, HouseholdFlows,
     HouseholdRegister as Reg, HouseholdRegisterMk, HouseholdRegisterMkPipeItem, HouseholdRegisterMkQueueItem,
-    HouseholdRegisterYr, Holding, HoldingFlats, HoldingFlatsPricing, ParcelRecord, Tenant, WhyEventA,
+    HouseholdRegisterYr, Holding, HoldingFlats, HoldingFlatsPricing, HoldingFlatsRenew, ParcelRecord, Tenant, WhyEventA,
 };
 use super::tables as T;
 use super::why::{why, why_once, Ev};
@@ -188,7 +188,7 @@ macro_rules! cols {
          &mut $a.emp1, &mut $a.wage1, &mut $a.un1, &mut $a.emp2, &mut $a.wage2, &mut $a.un2, &mut $a.sav, &mut $a.debt, &mut $a.debtRate,
          &mut $a.mort, &mut $a.mortRate, &mut $a.mortPmt, &mut $a.hval, &mut $a.arrears, &mut $a.credit, &mut $a.clean, &mut $a.yperm,
          &mut $a.ind1, &mut $a.ind2, &mut $a.emp3, &mut $a.wage3, &mut $a.un3, &mut $a.ind3, &mut $a.taste, &mut $a.owed, &mut $a.kOld,
-         &mut $a.kYoung, &mut $a.partner, &mut $a.oAge, &mut $a.bufM, &mut $a.disp, &mut $a.own, &mut $a.renew, &mut $a.tasteB]
+         &mut $a.kYoung, &mut $a.partner, &mut $a.oAge, &mut $a.bufM, &mut $a.disp, &mut $a.own, &mut $a.renew, &mut $a.tasteB, &mut $a.free]
     };
 }
 macro_rules! each {
@@ -643,6 +643,8 @@ struct Mo {
     /// (`ensureCap`), its writes would go to the old ones. Set while that holds: a reallocation then stops.
     guard: bool,
     own_move_yr: [f64; 6],
+    /// households.ts FREED: the rent each block's households' free weeks let them off this month, by block index
+    freed: HashMap<usize, f64>,
 }
 
 type Detail<'d> = Box<dyn FnOnce(&mut GameState) -> (Vec<(String, f64)>, String, Option<f64>) + 'd>;
@@ -1127,7 +1129,7 @@ fn tick_mainland(mo: &mut Mo, r: &mut Reg, a: &mut Cols, cost: f64, cap: f64, m:
     let start = (mk.homes0.0 + mk.homesB0.unwrap().0) * pow(pencil / max(1e-6, mk.pencil0.unwrap().0), HOUSING_SUPPLY_ELAST) - mk.homes.0 - or(mk.homesB, 0.0) - piped;
     if start > 0.0 { mk.pipe.push(HouseholdRegisterMkPipeItem { m: JsNum(m + MAIN_BUILD_M), n: JsNum(start / MAIN_BUILD_M) }); }
 }
-fn flat_roll0() -> FlatRoll { FlatRoll { occ: JsNum(0.0), vac: None, l: None, mkt: None, w: None, lim: None, ask: None, px: None, ld: None, cq: None, fm: None } }
+fn flat_roll0() -> FlatRoll { FlatRoll { occ: JsNum(0.0), vac: None, l: None, mkt: None, w: None, lim: None, ask: None, px: None, ld: None, cq: None, fm: None, fw: None, fr: None, frM: None } }
 
 // ---------------------------------------------------------------- the island's blocks, as the month reads them
 #[derive(Clone)]
@@ -1135,6 +1137,25 @@ struct Block {
     idx: usize, target: f64, let_: f64, unit_sf: f64,
     street: bool, cap_u: Option<f64>, w: Option<f64>, lim_u: Option<f64>, rel: Option<f64>, fm: Option<f64>,
     mine: bool, cut: Option<f64>, ins: Option<f64>,
+    /// step 6: weeks free on a new lease (`let_` is then the face less them), and a renewal at the face
+    fw: Option<f64>, ra: bool,
+}
+/// households.ts `faceOf`
+fn face_of(b: &Block) -> f64 { b.let_ / (1.0 - b.fw.unwrap_or(0.0) / 52.0) }
+/// households.ts `freeMonthsOf`
+fn free_months_of(b: &Block) -> f64 { (b.fw.unwrap_or(0.0) * 12.0) / 52.0 }
+/// streetRolls.ts FREE_WEEKS_MAX / `freeWeeksFor`
+const FREE_WEEKS_MAX: f64 = 12.0;
+fn free_weeks_for(ask_psf: f64, in_place: Option<f64>) -> f64 {
+    let Some(ip) = in_place else { return 0.0 };
+    if !(ask_psf > 0.0) || !(ip > ask_psf) { return 0.0; }
+    min(FREE_WEEKS_MAX, round(52.0 * (1.0 - ask_psf / ip)))
+}
+/// streetRolls.ts `inPlacePsf`
+fn in_place_psf(l: Option<&[FlatRollLItem]>) -> Option<f64> {
+    let (mut sf, mut r) = (0.0, 0.0);
+    for x in l.unwrap_or(&[]) { sf += x.sf.0; r += x.sf.0 * x.rent.0; }
+    if sf > 0.0 { Some(r / sf) } else { None }
 }
 
 // ---------------------------------------------------------------- moving in and out
@@ -1173,7 +1194,7 @@ fn move_in(mo: &mut Mo, r: &mut Reg, a: &mut Cols, b: &Block, m: f64, pool: &[us
         fill_money(&mut mo.R, a, i, income, false, &mo.x);
     }
     a.wt.set(i, w); a.ten.set(i, TEN_RENT); a.blk.set(i, b.idx as f64);
-    a.rent.set(i, b.let_); a.leaseEnd.set(i, m + 12.0); a.renew.set(i, 0.0); a.owed.set(i, 0.0); a.arrears.set(i, 0.0);
+    a.rent.set(i, face_of(b)); a.free.set(i, free_months_of(b)); a.leaseEnd.set(i, m + 12.0); a.renew.set(i, 0.0); a.owed.set(i, 0.0); a.arrears.set(i, 0.0);
     r.flow.movedIn = JsNum(r.flow.movedIn.0 + w);
 }
 fn let_to(mo: &mut Mo, r: &mut Reg, a: &mut Cols, b: &Block, m: f64, want: &[usize], gone: &mut Marks, w: f64) -> bool {
@@ -1203,7 +1224,7 @@ fn let_to(mo: &mut Mo, r: &mut Reg, a: &mut Cols, b: &Block, m: f64, want: &[usi
         a.wt.add(c, -w);
         if a.wt.get(c) < 1e-6 { gone.set(c, 1); }
         a.wt.set(i, w); a.ten.set(i, TEN_RENT); a.blk.set(i, b.idx as f64);
-        a.rent.set(i, b.let_); a.leaseEnd.set(i, m + 12.0); a.renew.set(i, 0.0); a.owed.set(i, 0.0); a.arrears.set(i, 0.0);
+        a.rent.set(i, face_of(b)); a.free.set(i, free_months_of(b)); a.leaseEnd.set(i, m + 12.0); a.renew.set(i, 0.0); a.owed.set(i, 0.0); a.arrears.set(i, 0.0);
         r.flow.movedIn = JsNum(r.flow.movedIn.0 + w);
         return true;
     }
@@ -1466,7 +1487,7 @@ fn unite(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, i0: usize, l
         }
         if a.ten.get(i) == TEN_OWN && a.ten.get(j) == TEN_OWN { let v = 0.94 * max(0.0, a.hval.get(j) - a.mort.get(j)); a.sav.add(i, v); }
         else if a.ten.get(j) == TEN_OWN || (a.ten.get(i) == TEN_DOUBLED && a.ten.get(j) == TEN_MAINLAND) {
-            for c in [&mut a.ten, &mut a.rent, &mut a.blk, &mut a.leaseEnd, &mut a.renew, &mut a.mort, &mut a.mortRate, &mut a.mortPmt, &mut a.hval] { let v = c.get(j); c.set(i, v); }
+            for c in [&mut a.ten, &mut a.rent, &mut a.blk, &mut a.leaseEnd, &mut a.renew, &mut a.free, &mut a.mort, &mut a.mortRate, &mut a.mortPmt, &mut a.hval] { let v = c.get(j); c.set(i, v); }
         }
         let (e1, w1, u1, d1) = (a.emp1.get(j), a.wage1.get(j), a.un1.get(j), a.ind1.get(j));
         a.emp2.set(i, e1); a.wage2.set(i, w1); a.un2.set(i, u1); a.ind2.set(i, d1);
@@ -2038,7 +2059,7 @@ fn block_unit_sf(s: &GameState, parcels: &P, bbl: &str, memo: Option<&mut JsMap<
     }
     unit_sf
 }
-struct RawBlock { bbl: String, units: f64, unit_sf: f64, psf: Option<f64>, street: bool, cap_u: Option<f64>, w: Option<f64>, lim_u: Option<f64>, rel: Option<f64>, fm: Option<f64>, mine: bool, cut: Option<f64> }
+struct RawBlock { bbl: String, units: f64, unit_sf: f64, psf: Option<f64>, street: bool, cap_u: Option<f64>, w: Option<f64>, lim_u: Option<f64>, rel: Option<f64>, fm: Option<f64>, mine: bool, cut: Option<f64>, fw: Option<f64>, ra: bool }
 fn raw_blocks(s: &GameState, parcels: &P, memo: &mut JsMap<Vec<JsNum>>, all: bool) -> (Vec<RawBlock>, f64) {
     let mut raw = Vec::new();
     let (mut rs, mut sf) = (0.0, 0.0);
@@ -2050,15 +2071,16 @@ fn raw_blocks(s: &GameState, parcels: &P, memo: &mut JsMap<Vec<JsNum>>, all: boo
             let mut newest: Option<&FlatRollLItem> = None;
             for x in roll.l.as_deref().unwrap_or(&[]) { if newest.map_or(true, |n| x.endM.0 > n.endM.0) { newest = Some(x); } }
             let psf = opt(roll.ask).or(opt(roll.mkt)).or(newest.map(|n| n.rent.0));
+            let fw = match psf { Some(p) => free_weeks_for(p, in_place_psf(roll.l.as_deref())), None => 0.0 };
             if let Some(p) = psf { rs += p * roll.occ.0; sf += roll.occ.0; }
             let cap_sf = memo.get(bbl.as_str()).and_then(|v| v.get(3)).map_or(0.0, |x| x.0);
             if all && psf.is_none() { continue; }
             raw.push(if all {
                 let rel = if truthy(or(roll.ask, 0.0)) && truthy(or(roll.mkt, 0.0)) { roll.ask.unwrap().0 / roll.mkt.unwrap().0 } else { 1.0 };
                 RawBlock { bbl: bbl.clone(), units: roll.occ.0 / unit_sf, unit_sf, psf, street: true, cap_u: Some(cap_sf / unit_sf), w: Some(or(roll.w, 1.0)),
-                    lim_u: Some(or(roll.lim, 2.0 * unit_sf) / unit_sf), rel: Some(rel), fm: opt(roll.fm), mine: false, cut: None }
+                    lim_u: Some(or(roll.lim, 2.0 * unit_sf) / unit_sf), rel: Some(rel), fm: opt(roll.fm), mine: false, cut: None, fw: Some(fw), ra: false }
             } else {
-                RawBlock { bbl: bbl.clone(), units: roll.occ.0 / unit_sf, unit_sf, psf, street: false, cap_u: None, w: None, lim_u: None, rel: None, fm: None, mine: false, cut: None }
+                RawBlock { bbl: bbl.clone(), units: roll.occ.0 / unit_sf, unit_sf, psf, street: false, cap_u: None, w: None, lim_u: None, rel: None, fm: None, mine: false, cut: None, fw: None, ra: false }
             });
         }
     }
@@ -2075,9 +2097,14 @@ fn raw_blocks(s: &GameState, parcels: &P, memo: &mut JsMap<Vec<JsNum>>, all: boo
             let units = or(h.occ, 0.0) * cap_u;
             let d = held_flats_door(s, &rec, h, cap);
             let cut_by_owner = h.flats.as_ref().is_some_and(|f| or(h.occ, 0.0) < f.at.0 - 1e-9);
+            // households.ts: its posted terms (step 6)
+            let own = opt(h.flatsFreeW);
+            let fw = match own { Some(o) => max(0.0, min(12.0, round(o))), None => if h.flatsPricing == Some(HoldingFlatsPricing::Office) { free_weeks_for(d.2, in_place_psf(h.flats.as_ref().and_then(|f| f.l.as_deref()))) } else { 0.0 } };
+            let ask = if own.is_some() { d.2 * (1.0 - fw / 52.0) } else { d.2 };
             raw.push(RawBlock {
-                bbl: h.bbl.clone(), units, unit_sf, psf: Some(d.2), street: false, cap_u: Some(cap_u), w: Some(d.0), lim_u: Some(d.1 / unit_sf),
-                rel: Some(if d.3 > 0.0 { d.2 / d.3 } else { 1.0 }), fm: h.flats.as_ref().and_then(|f| opt(f.fm)), mine: true, cut: if cut_by_owner { Some(units) } else { None },
+                bbl: h.bbl.clone(), units, unit_sf, psf: Some(ask), street: false, cap_u: Some(cap_u), w: Some(d.0), lim_u: Some(d.1 / unit_sf),
+                rel: Some(if d.3 > 0.0 { ask / d.3 } else { 1.0 }), fm: h.flats.as_ref().and_then(|f| opt(f.fm)), mine: true, cut: if cut_by_owner { Some(units) } else { None },
+                fw: Some(fw), ra: h.flatsRenew == Some(HoldingFlatsRenew::Ask),
             });
             continue;
         }
@@ -2087,7 +2114,7 @@ fn raw_blocks(s: &GameState, parcels: &P, memo: &mut JsMap<Vec<JsNum>>, all: boo
         let cap = lots::use_rentable_sf(&rec, "multifamily");
         if !(cap > 0.0) { continue; }
         let unit_sf = max(300.0, flats::flat_unit_sf(&rec, cap));
-        raw.push(RawBlock { bbl: h.bbl.clone(), units: occ * cap / unit_sf, unit_sf, psf: None, street: false, cap_u: None, w: None, lim_u: None, rel: None, fm: None, mine: false, cut: None });
+        raw.push(RawBlock { bbl: h.bbl.clone(), units: occ * cap / unit_sf, unit_sf, psf: None, street: false, cap_u: None, w: None, lim_u: None, rel: None, fm: None, mine: false, cut: None, fw: None, ra: false });
     }
     (raw, psf_avg)
 }
@@ -2125,7 +2152,7 @@ fn read_blocks(s: &GameState, parcels: &P, r: &mut Reg, by_hh: bool) -> Blocks {
         if x.mine {
             let cut = if x.cut.is_some() { x.cut } else { x.cap_u.map(|c| (c + 1e-6).floor()) };
             let b = Block { idx: idx_of(r, &x.bbl), target: round(x.units / wI), let_: (psf * x.unit_sf) / 12.0, unit_sf: x.unit_sf, street: false, cap_u: x.cap_u,
-                w: x.w, lim_u: x.lim_u, rel: x.rel, fm: x.fm, mine: true, cut, ins: Some(0.0) };
+                w: x.w, lim_u: x.lim_u, rel: x.rel, fm: x.fm, mine: true, cut, ins: Some(0.0), fw: x.fw, ra: x.ra };
             by_idx.insert(b.idx, list.len()); list.push(b);
             continue;
         }
@@ -2133,7 +2160,7 @@ fn read_blocks(s: &GameState, parcels: &P, r: &mut Reg, by_hh: bool) -> Blocks {
         let target = round(cum) - done;
         done += target;
         let b = Block { idx: idx_of(r, &x.bbl), target, let_: (psf * x.unit_sf) / 12.0, unit_sf: x.unit_sf, street: x.street, cap_u: x.cap_u,
-            w: x.w, lim_u: x.lim_u, rel: x.rel, fm: x.fm, mine: false, cut: None, ins: None };
+            w: x.w, lim_u: x.lim_u, rel: x.rel, fm: x.fm, mine: false, cut: None, ins: None, fw: x.fw, ra: false };
         by_idx.insert(b.idx, list.len()); list.push(b);
     }
     Blocks { list, by_idx }
@@ -2159,11 +2186,12 @@ fn break_lease(s: &mut GameState, r: &Reg, a: &mut Cols, i: usize) {
 }
 /// households.ts `renewalOffer`: the new-lease ask less a turn's cost over the lease, or 0.97 of the rent now.
 fn renewal_offer(b: &Block) -> f64 {
+    if b.ra { return face_of(b); }
     let turn_m = MAKE_READY_M + max(0.0, b.fm.unwrap_or(0.0));
-    b.let_ * max(0.0, 1.0 - turn_m / LEASE_M)
+    face_of(b) * max(0.0, 1.0 - turn_m / LEASE_M)
 }
 fn move_within(r: &mut Reg, a: &mut Cols, b: &Block, i: usize, m: f64) -> bool {
-    a.blk.set(i, b.idx as f64); a.rent.set(i, b.let_); a.leaseEnd.set(i, m + 12.0); a.renew.set(i, 0.0);
+    a.blk.set(i, b.idx as f64); a.rent.set(i, face_of(b)); a.free.set(i, free_months_of(b)); a.leaseEnd.set(i, m + 12.0); a.renew.set(i, 0.0);
     r.flow.movedIn = JsNum(r.flow.movedIn.0 + a.wt.get(i));
     true
 }
@@ -2297,6 +2325,7 @@ fn write_rolls(mo: &Mo, s: &mut GameState, r: &Reg, a: &Cols, B: &Blocks, seek_w
         let l = leases(b.idx);
         roll.occ = JsNum(l.iter().fold(0.0, |t, x| t + x.sf.0));
         roll.l = Some(l);
+        roll.fw = match b.fw { Some(v) if truthy(v) => Some(JsNum(v)), _ => None };
         let cap_sf = b.cap_u.unwrap_or(0.0) * b.unit_sf;
         let vacant = cap_sf - roll.occ.0 > b.unit_sf;
         if vacant && roll.vac.is_none() { roll.vac = Some(JsNum(m)); } else if !vacant { roll.vac = None; }
@@ -2315,6 +2344,7 @@ fn write_rolls(mo: &Mo, s: &mut GameState, r: &Reg, a: &Cols, B: &Blocks, seek_w
         let mut f = HoldingFlats {
             occ: JsNum(occ_sf), vac: prev.and_then(|p| p.vac), l: Some(l), mkt: None, w: None, lim: None, ask: None, px: None, ld: None,
             cq: prev.and_then(|p| p.cq.clone()), fm: None, m: JsNum(m), at: JsNum(0.0), r#in: JsNum(b.ins.unwrap_or(0.0)), out: JsNum(outs), yes: JsNum(0.0),
+            fw: None, fr: None, frM: None,
         };
         price_flats(&mut f, d.map(|d| &d.x), d.map_or(0.0, |d| d.u), comp, idx_now, clock, MAKE_READY_M);
         let rel = log(max(1e-6, b.rel.unwrap_or(1.0)));
@@ -2324,6 +2354,9 @@ fn write_rolls(mo: &Mo, s: &mut GameState, r: &Reg, a: &Cols, B: &Blocks, seek_w
         let ask = fixed((12.0 * b.let_) / max(1.0, b.unit_sf), 2);
         f.ask = Some(JsNum(ask));
         f.mkt = Some(JsNum(fixed(ask / max(1e-6, b.rel.unwrap_or(1.0)), 2)));
+        if let Some(v) = b.fw { if truthy(v) { f.fw = Some(JsNum(v)); } }
+        let freed = mo.freed.get(&b.idx).copied().unwrap_or(0.0);
+        if freed > 0.0 { f.fr = Some(JsNum(fixed(freed, 2))); f.frM = Some(JsNum(m)); }
         let vacant = cap_sf - occ_sf > b.unit_sf - 0.5;
         if vacant && f.vac.is_none() { f.vac = Some(JsNum(m)); } else if !vacant { f.vac = None; }
         let occ = if cap_sf > 0.0 { min(1.0, occ_sf / cap_sf) } else { 0.0 };
@@ -2509,7 +2542,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     let mut mo = Mo {
         R: Rand::of(s), x, settling: false, ctx: None, held: None,
         mine: s.holdings.0.iter().map(|(k, _)| k.clone()).collect(), outs: Some((Vec::new(), HashMap::new())), doors: None, guard: false,
-        own_move_yr: own_move_yr(),
+        own_move_yr: own_move_yr(), freed: HashMap::new(),
     };
     let D = read_demand(s);
     let by_hh = D.is_some() && r.locMu.is_some() && s.econ.flatRolls.as_ref().is_some_and(|f| !f.0.is_empty());
@@ -2613,6 +2646,14 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         let mut housing = 0.0;
         if ten == TEN_RENT || ten == TEN_MAINLAND { housing = a.rent.get(i); }
         else if ten == TEN_OWN { housing = a.mortPmt.get(i) + (T::TAX_INS / 12.0) * a.hval.get(i); }
+        // households.ts: its lease's free weeks, from the first month billed (step 6)
+        if ten == TEN_RENT && a.free.get(i) > 0.0 {
+            let off = housing * min(1.0, a.free.get(i));
+            housing -= off;
+            let fl = max(0.0, a.free.get(i) - 1.0); a.free.set(i, fl);
+            let bk = a.blk.get(i);
+            if bk >= 0.0 { *mo.freed.entry(bk as usize).or_insert(0.0) += w * off; }
+        }
         let gross = gross_of(&a, i);
         let xfer = fed_transfers(&a, i, &mo.x, gross, housing);
         let net = gross * (1.0 - tax_rate(gross * 12.0, &mo.x)) + xfer;
@@ -2839,7 +2880,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                     let hv = household_view(&r, &a, i, &mo.x, &V0, 0.0);
                     let stay = flat_value(&hv, b.idx, b.let_, b.rel.unwrap_or(1.0), b.unit_sf, &V0) + log(max(1.0, b.let_) / max(1.0, offer)) + hv.sig * kept_taste(&mut a, i) + move_log_of(&a, i, offer, &mo.x);
                     let vs: Vec<f64> = street0.iter().map(|&(bk, room, free)| { let sb = &B.list[bk]; let lw = sb.w.unwrap_or(1.0) * max(0.0, free);
-                        if room >= a.wt.get(i) && sb.let_ <= hv.screen && lw > 0.0 { flat_value(&hv, sb.idx, sb.let_, sb.rel.unwrap_or(1.0), sb.unit_sf, &V0) } else { f64::NEG_INFINITY } }).collect();
+                        if room >= a.wt.get(i) && face_of(sb) <= hv.screen && lw > 0.0 { flat_value(&hv, sb.idx, sb.let_, sb.rel.unwrap_or(1.0), sb.unit_sf, &V0) } else { f64::NEG_INFINITY } }).collect();
                     let ws: Vec<f64> = street0.iter().map(|&(bk, _, free)| B.list[bk].w.unwrap_or(1.0) * max(0.0, free)).collect();
                     let look = reserve_core(&hv, &vs, &ws, w_tot0, NOTICE_M as usize + 1)[NOTICE_M as usize];
                     goes = look > stay;
@@ -2964,7 +3005,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             let need = if within { a.wt.get(c) } else { 1.0 };
             let hv = if budget.map_or(false, |b| b > 0.0) { Some(household_view(&r, &a, c, &mo.x, &V, mv)) } else { None };
             let res: Option<Vec<f64>> = hv.as_ref().map(|hv| {
-                let vs: Vec<f64> = rooms.iter().map(|x| if x.room >= need && x.let_ <= hv.screen && list_w(x) > 0.0 { flat_value(hv, x.idx, x.let_, x.rel, B.list[x.bk].unit_sf, &V) } else { f64::NEG_INFINITY }).collect();
+                let vs: Vec<f64> = rooms.iter().map(|x| if x.room >= need && face_of(&B.list[x.bk]) <= hv.screen && list_w(x) > 0.0 { flat_value(hv, x.idx, x.let_, x.rel, B.list[x.bk].unit_sf, &V) } else { f64::NEG_INFINITY }).collect();
                 let ws: Vec<f64> = rooms.iter().map(|x| list_w(x)).collect();
                 reserve_core(hv, &vs, &ws, w_tot, NOTICE_M as usize)
             });
@@ -2990,7 +3031,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                         }
                         Some(hv) => {
                             let u: Vec<f64> = seen.iter().map(|&xk| { let x = &rooms[xk]; flat_value(hv, x.idx, x.let_, x.rel, B.list[x.bk].unit_sf, &V) + hv.sig * taste_of(a.id.get(c), h_ts, x.idx) }).collect();
-                            let can: Vec<bool> = seen.iter().map(|&xk| { let x = &rooms[xk]; x.room >= need && x.let_ <= hv.screen }).collect();
+                            let can: Vec<bool> = seen.iter().map(|&xk| { let x = &rooms[xk]; x.room >= need && face_of(&B.list[x.bk]) <= hv.screen }).collect();
                             let mut best: i64 = -1;
                             for k in 0..seen.len() { if can[k] && (best < 0 || u[k] > u[best as usize]) { best = k as i64; } }
                             let bar = res.as_ref().unwrap()[left as usize];
@@ -3001,7 +3042,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                                 if !(mkt_unit > 0.0) { continue; }
                                 let mut other = bar;
                                 for j in 0..seen.len() { if j != k && can[j] && u[j] > other { other = u[j]; } }
-                                let most = min(x.let_ * exp(u[k] - other), hv.screen);
+                                let most = min(x.let_ * exp(u[k] - other), hv.screen * x.let_ / face_of(&B.list[x.bk]));
                                 let d = mo.doors.as_mut().unwrap().1.get_mut(&x.idx).unwrap();
                                 if k as i64 == best && u[k] >= bar && most >= x.let_ { d.h.push(log(most / mkt_unit)); } else { d.x.push(fixed(log(max(1e-9, most) / mkt_unit), 4)); }
                             }

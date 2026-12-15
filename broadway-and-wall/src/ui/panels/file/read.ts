@@ -124,6 +124,8 @@ export interface FlatsRead {
   expiries: number[];
   /** this month at the door: the leads that toured, how many would pay the ask, signed, left; the leasing office's read of the ask ($/sf/yr) and a flat's wait at yours (months) */
   door: { leads: number; yes: number; signed: number; left: number; office: number | null; waitM: number; ask: number } | null;
+  /** the posted terms beyond the ask (Holding.flatsFreeW, flatsRenew): the weeks free on a new lease now posted, the owner's own choice (null: none set), the renewal offered, and the rent free weeks let households off this month ($) */
+  terms: { freeW: number; own: number | null; renew: "turn" | "ask"; freedMo: number };
 }
 
 export interface DebtRead {
@@ -241,6 +243,7 @@ function flatsRead(rec: ParcelRecord, game: GameState, h: Holding, total: number
     roll: flatsRollPsf(rec, game.econ, h), mark: flatsAskPsf(rec, game.econ, h),
     rentable: useRentableSf(rec, "multifamily"),
     leases, expiries, pricing: h.flatsPricing ?? "set",
+    terms: { freeW: f?.fw ?? 0, own: h.flatsFreeW ?? null, renew: h.flatsRenew ?? "turn", freedMo: f && f.frM === month ? f.fr ?? 0 : 0 },
     door: live && f ? {
       leads: f.ld ?? 0, yes: f.yes, signed: Math.round(f.in), left: f.out,
       office: f.px !== undefined && f.mkt ? f.mkt * Math.exp(f.px) : null,

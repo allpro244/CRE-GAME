@@ -73,7 +73,7 @@ import { logBooks } from "./types";
 import { HH_RENT_SHARE0, shortIndexOf, recordDeal, OPENING_VAC, SF_PER_HOME } from "./market";
 import { resolveRecBare, useRentableSf, M_PER_DEG_LAT, HARD_COST_PSF, constructionTypeMult, SOFT_COST, CONTINGENCY } from "./value";
 import { LAND_SHARE_TYPICAL } from "./tax";
-import { flatUnitSf, priceFlats, flatComps, flatWaitAt, heldFlatsDoor, MF_EPS, type FlatRoll } from "./streetRolls";
+import { flatUnitSf, priceFlats, flatComps, flatWaitAt, heldFlatsDoor, freeWeeksFor, inPlacePsf, MF_EPS, type FlatRoll } from "./streetRolls";
 import { HH_SIZE, INCOME_SIGMA, TAX_INS, DTI, COMMUTE, REF_HOME, medianIncome, mortgageRate, fundamentalHomePsf } from "./homeprice";
 import { hash01 } from "./hash";
 import { gumbel } from "./tenantMarket";
@@ -910,6 +910,8 @@ const FIELDS = {
   renew: Float32Array,
   // its taste for the block it lives in (a standard Gumbel, `tasteOf`), kept from the look it signed on: what staying is worth to it at a renewal (step 4); NaN until known (`keptTaste`)
   tasteB: Float32Array,
+  // FLATS_SEARCH_PLAN step 6: the months of its lease's rent still free (the landlord's posted free weeks, from the first month billed)
+  free: Float32Array,
 } as const;
 /** A child's age the register has not drawn yet (a save from before stage 4). [M: a sentinel code — the largest Uint8.] */
 const KID_UNKNOWN = 255;
@@ -1189,7 +1191,13 @@ type Block = { idx: number; target: number; let: number; unitSf: number;
   fm?: number;
   /** a block of the player's, let by its households as a street block is (2026-12-11); `cut`: the households it may still hold
    *  when its owner emptied flats elsewhere (a buyout) or it holds more than its flats; `ins`: the flats it let this month */
-  mine?: boolean; cut?: number; ins?: number };
+  mine?: boolean; cut?: number; ins?: number;
+  /** its posted terms beyond the ask (step 6): weeks free on a new lease (`let` is then the face less them), and a renewal at the face (`ra`) rather than less a turn */
+  fw?: number; ra?: boolean };
+/** The face a block posts: what a new lease is written at, its weeks free on top (`let` is what the first year pays). */
+const faceOf = (b: Block) => b.let / (1 - (b.fw ?? 0) / 52);
+/** The months of a new lease's rent its free weeks forgive. */
+const freeMonthsOf = (b: Block) => ((b.fw ?? 0) * 12) / 52;
 
 /**
  * THE ISLAND'S FLATS, AS HOUSEHOLDS: every street block's let flats (its roll,
@@ -1200,7 +1208,7 @@ type Block = { idx: number; target: number; let: number; unitSf: number;
  */
 type RawBlock = { bbl: string; units: number; unitSf: number; psf: number | null; street?: boolean; capU?: number; w?: number; limU?: number; rel?: number;
   /** its landlord's own estimate of the months a flat it lets out would stand empty at its ask (streetRolls.ts `priceFlats`) */
-  fm?: number; mine?: boolean; cut?: number };
+  fm?: number; mine?: boolean; cut?: number; fw?: number; ra?: boolean };
 /**
  * A street block's flat size, through the register's memo when it has one.
  * Resolving 2,000 records a month was most of a region month's cost, and a
@@ -1236,11 +1244,13 @@ function rawBlocks(s: GameState, parcels: ParcelTable, memo?: UnitMemo, all = fa
     let newest: { rent: number; endM: number } | null = null;
     for (const x of roll.l ?? []) if (!newest || x.endM > newest.endM) newest = x;
     const psf = roll.ask ?? roll.mkt ?? (newest ? newest.rent : null);
+    // its free weeks, by the street's rule, against the face its sitting tenants pay (streetRolls.ts `freeWeeksFor`)
+    const fw = psf !== null ? freeWeeksFor(psf, inPlacePsf(roll.l)) : 0;
     if (psf !== null) { rs += psf * roll.occ; sf += roll.occ; }
     const capSf = memo?.[bbl]?.[3] ?? 0;
     if (all && psf === null) continue;   // a block not yet priced by the street: next month
     raw.push(all
-      ? { bbl, units: roll.occ / unitSf, unitSf, psf, street: true, capU: capSf / unitSf, w: roll.w ?? 1, limU: (roll.lim ?? 2 * unitSf) / unitSf, rel: roll.ask && roll.mkt ? roll.ask / roll.mkt : 1, fm: roll.fm }
+      ? { bbl, units: roll.occ / unitSf, unitSf, psf, street: true, capU: capSf / unitSf, w: roll.w ?? 1, limU: (roll.lim ?? 2 * unitSf) / unitSf, rel: roll.ask && roll.mkt ? roll.ask / roll.mkt : 1, fm: roll.fm, fw }
       : { bbl, units: roll.occ / unitSf, unitSf, psf });
   }
   const psfAvg = sf > 0 ? rs / sf : 0;
@@ -1272,9 +1282,14 @@ function rawBlocks(s: GameState, parcels: ParcelTable, memo?: UnitMemo, all = fa
       // foreclosure's roll), or more households than it has flats (its flats
       // were re-counted): those over it leave
       const cutByOwner = h.flats !== undefined && (h.occ ?? 0) < h.flats.at - 1e-9;
+      // its posted terms (step 6): the owner's free weeks on its ask as the
+      // face; or, on the leasing office, the street's rule on the office's ask
+      const own = h.flatsFreeW;
+      const fw = own !== undefined ? Math.max(0, Math.min(12, Math.round(own))) : h.flatsPricing === "office" ? freeWeeksFor(d.ask, inPlacePsf(h.flats?.l)) : 0;
+      const ask = own !== undefined ? d.ask * (1 - fw / 52) : d.ask;
       raw.push({
-        bbl: h.bbl, units, unitSf, psf: d.ask, mine: true, capU, w: d.w, limU: d.lim / unitSf,
-        rel: d.mkt > 0 ? d.ask / d.mkt : 1, fm: h.flats?.fm, cut: cutByOwner ? units : undefined,
+        bbl: h.bbl, units, unitSf, psf: ask, mine: true, capU, w: d.w, limU: d.lim / unitSf,
+        rel: d.mkt > 0 ? ask / d.mkt : 1, fm: h.flats?.fm, cut: cutByOwner ? units : undefined, fw, ra: h.flatsRenew === "ask",
       });
       continue;
     }
@@ -1311,7 +1326,7 @@ function readBlocks(s: GameState, parcels: ParcelTable, r: HouseholdRegister, by
     const psf = x.psf ?? psfAvg;
     if (x.mine) {
       // its households are counted, not rounded into the town's running total
-      const b: Block = { idx: idxOf(x.bbl), target: Math.round(x.units / r.wIsland), let: (psf * x.unitSf) / 12, unitSf: x.unitSf, mine: true, capU: x.capU, w: x.w, limU: x.limU, rel: x.rel, fm: x.fm, ins: 0,
+      const b: Block = { idx: idxOf(x.bbl), target: Math.round(x.units / r.wIsland), let: (psf * x.unitSf) / 12, unitSf: x.unitSf, mine: true, capU: x.capU, w: x.w, limU: x.limU, rel: x.rel, fm: x.fm, ins: 0, fw: x.fw, ra: x.ra,
         cut: x.cut !== undefined ? x.cut : (x.capU !== undefined ? Math.floor(x.capU + 1e-6) : undefined) };
       list.push(b); byIdx.set(b.idx, b);
       continue;
@@ -1319,7 +1334,7 @@ function readBlocks(s: GameState, parcels: ParcelTable, r: HouseholdRegister, by
     cum += x.units / r.wIsland;
     const target = Math.round(cum) - done;
     done += target;
-    const b: Block = { idx: idxOf(x.bbl), target, let: (psf * x.unitSf) / 12, unitSf: x.unitSf, street: x.street, capU: x.capU, w: x.w, limU: x.limU, rel: x.rel, fm: x.fm };
+    const b: Block = { idx: idxOf(x.bbl), target, let: (psf * x.unitSf) / 12, unitSf: x.unitSf, street: x.street, capU: x.capU, w: x.w, limU: x.limU, rel: x.rel, fm: x.fm, fw: x.fw };
     list.push(b); byIdx.set(b.idx, b);
   }
   return { list, byIdx, psfAvg };
@@ -1931,7 +1946,7 @@ function keptTaste(a: HouseholdArrays, i: number): number {
  * to about 1% of a year's rent, and are left out.) [D: no constant.]
  */
 function reserveOf(hv: HouseholdView, rooms: { b: Block; room: number }[], listW: (x: any) => number, wTot: number, need: number, V: FlatValueCtx, looks = NOTICE_M): number[] {
-  const vs = rooms.map((x) => (x.room >= need && x.b.let <= hv.screen && listW(x) > 0 ? flatValue(hv, x.b, V) : -Infinity));
+  const vs = rooms.map((x) => (x.room >= need && faceOf(x.b) <= hv.screen && listW(x) > 0 ? flatValue(hv, x.b, V) : -Infinity));
   let mx = -Infinity;
   for (const v of vs) if (v > mx) mx = v;
   let sum = 0;
@@ -2010,8 +2025,10 @@ function moveLogOf(a: HouseholdArrays, i: number, rent: number, e: Econ): number
  * the first year (seed 0: 75%; without it, 40%). (FLATS_SEARCH_PLAN.md step 4.)
  */
 function renewalOffer(b: Block): number {
+  // (the face, not the first year's rent: free weeks are a new lease's, step 6; or the face itself where its owner offers that, `ra`)
+  if (b.ra) return faceOf(b);
   const turnM = MAKE_READY_M + Math.max(0, b.fm ?? 0);
-  return b.let * Math.max(0, 1 - turnM / LEASE_M);
+  return faceOf(b) * Math.max(0, 1 - turnM / LEASE_M);
 }
 /**
  * An island household moving for family or other reasons signs another
@@ -2021,12 +2038,14 @@ function renewalOffer(b: Block): number {
  */
 function moveWithin(r: HouseholdRegister, b: Block, i: number, m: number): boolean {
   const a = r.a!;
-  a.blk[i] = b.idx; a.rent[i] = b.let; a.leaseEnd[i] = m + 12; a.renew[i] = 0;
+  a.blk[i] = b.idx; a.rent[i] = faceOf(b); a.free[i] = freeMonthsOf(b); a.leaseEnd[i] = m + 12; a.renew[i] = 0;
   r.flow.movedIn += a.wt[i];
   return true;
 }
 /** This month's guest cards, by block index: each lead's budget over the block's market rent for a flat (log), and the flats it listed (writeRolls hands them to the rolls). Not saved: it lives one month. */
 let DOORS: Map<number, { x: number[]; u: number; h: number[]; a: number }> | null = null;
+/** The rent each block's households were let off this month by their leases' free weeks, $, by block index (step 6; writeRolls files it). Not saved. */
+const FREED = new Map<number, number>();
 /**
  * WHAT A LANDLORD CAN LEARN AT ITS DOOR (2026-11-13). Every card carried the
  * most its household would pay — its true limit — so a landlord knew each
@@ -2418,7 +2437,7 @@ function moveIn(R: Rand, r: HouseholdRegister, b: Block, e: Econ, m: number, poo
     fillMoney(R, a, i, income, false, e);
   }
   a.wt[i] = w; a.ten[i] = TEN_RENT; a.blk[i] = b.idx;
-  a.rent[i] = b.let; a.leaseEnd[i] = m + 12; a.renew[i] = 0; a.owed[i] = 0; a.arrears[i] = 0;
+  a.rent[i] = faceOf(b); a.free[i] = freeMonthsOf(b); a.leaseEnd[i] = m + 12; a.renew[i] = 0; a.owed[i] = 0; a.arrears[i] = 0;
   r.flow.movedIn += w;
 }
 
@@ -2465,7 +2484,7 @@ function letTo(R: Rand, r: HouseholdRegister, b: Block, e: Econ, m: number, want
     a.wt[c] -= w;
     if (a.wt[c] < 1e-6 && c < gone.length) gone[c] = 1;
     a.wt[i] = w; a.ten[i] = TEN_RENT; a.blk[i] = b.idx;
-    a.rent[i] = b.let; a.leaseEnd[i] = m + 12; a.renew[i] = 0; a.owed[i] = 0; a.arrears[i] = 0;
+    a.rent[i] = faceOf(b); a.free[i] = freeMonthsOf(b); a.leaseEnd[i] = m + 12; a.renew[i] = 0; a.owed[i] = 0; a.arrears[i] = 0;
     r.flow.movedIn += w;
     return true;
   }
@@ -3331,7 +3350,7 @@ function unite(R: Rand, r: HouseholdRegister, i: number, list: number[], cum: Fl
     // the home
     if (a.ten[i] === TEN_OWN && a.ten[j] === TEN_OWN) a.sav[i] += 0.94 * Math.max(0, a.hval[j] - a.mort[j]);
     else if (a.ten[j] === TEN_OWN || (a.ten[i] === TEN_DOUBLED && a.ten[j] === TEN_MAINLAND)) {
-      a.ten[i] = a.ten[j]; a.rent[i] = a.rent[j]; a.blk[i] = a.blk[j]; a.leaseEnd[i] = a.leaseEnd[j]; a.renew[i] = a.renew[j];
+      a.ten[i] = a.ten[j]; a.rent[i] = a.rent[j]; a.blk[i] = a.blk[j]; a.leaseEnd[i] = a.leaseEnd[j]; a.renew[i] = a.renew[j]; a.free[i] = a.free[j];
       a.mort[i] = a.mort[j]; a.mortRate[i] = a.mortRate[j]; a.mortPmt[i] = a.mortPmt[j]; a.hval[i] = a.hval[j];
     }
     // the partner's earner
@@ -3996,6 +4015,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
   if (!s.econ) return;
   if (!s.households) { s.households = seedHouseholdRegister(s, parcels); return; }
   const r = s.households;
+  FREED.clear();
   if (!r.a) unpackHouseholds(r);
   else reviveColumns(r);
   const e = s.econ, m = s.month;
@@ -4123,6 +4143,13 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     let housing = 0;
     if (ten === TEN_RENT || ten === TEN_MAINLAND) housing = a.rent[i];
     else if (ten === TEN_OWN) housing = a.mortPmt[i] + (TAX_INS / 12) * a.hval[i];
+    // its lease's free weeks, from the first month billed (step 6): the rent it is let off goes on its landlord's books (writeRolls)
+    if (ten === TEN_RENT && a.free[i] > 0) {
+      const off = housing * Math.min(1, a.free[i]);
+      housing -= off;
+      a.free[i] = Math.max(0, a.free[i] - 1);
+      if (a.blk[i] >= 0) FREED.set(a.blk[i], (FREED.get(a.blk[i]) ?? 0) + w * off);
+    }
     // income: pay less tax, and what Washington pays a household of its means (SNAP, the EITC)
     const gross = grossOf(a, i);
     const xfer = fedTransfers(a, i, e, gross, housing);
@@ -4693,7 +4720,8 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
           } else {
             // what each flat on the list is worth to it over its rent, its taste for the place in it
             const u = seen.map((x) => flatValue(hv, x.b, V) + hv.sig * tasteOf(a.id[c], h, x.b.idx));
-            const can = seen.map((x) => x.room >= need && x.b.let <= hv.screen);
+            // (the landlord screens on the face it writes the lease at, step 6)
+            const can = seen.map((x) => x.room >= need && faceOf(x.b) <= hv.screen);
             let best = -1;
             for (let k = 0; k < seen.length; k++) if (can[k] && (best < 0 || u[k] > u[best])) best = k;
             const bar = res![left];
@@ -4712,7 +4740,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
               if (!(mktUnit > 0)) continue;
               let other = bar;
               for (let j = 0; j < seen.length; j++) if (j !== k && can[j] && u[j] > other) other = u[j];
-              const most = Math.min(x.b.let * Math.exp(u[k] - other), hv.screen);
+              const most = Math.min(x.b.let * Math.exp(u[k] - other), hv.screen * x.b.let / faceOf(x.b));
               const d = doors.get(x.b.idx)!;
               if (k === best && u[k] >= bar && most >= x.b.let) d.h.push(Math.log(most / mktUnit));
               else d.x.push(+Math.log(Math.max(1e-9, most) / mktUnit).toFixed(4));
@@ -4976,6 +5004,7 @@ function writeRolls(s: GameState, r: HouseholdRegister, B: { list: Block[] }, se
     priceFlats(roll, door?.x, door?.u ?? 0, comp, e.rentIdx.multifamily, clock, MAKE_READY_M);
     const l = [...(cohorts.get(b.idx)?.values() ?? [])].map((x) => ({ ...x, sf: Math.round(x.sf) }));
     roll.l = l;
+    if (b.fw) roll.fw = b.fw; else delete roll.fw;
     roll.occ = l.reduce((t, x) => t + x.sf, 0);
     const capSf = (b.capU ?? 0) * b.unitSf;
     const vacant = capSf - roll.occ > b.unitSf;
@@ -5009,6 +5038,10 @@ function writeRolls(s: GameState, r: HouseholdRegister, B: { list: Block[] }, se
     f.fm = +flatWaitAt(f, door?.u ?? 0, rel, e.rentIdx.multifamily).toFixed(2);
     f.ask = +((12 * b.let) / Math.max(1, b.unitSf)).toFixed(2);
     f.mkt = +(f.ask / Math.max(1e-6, b.rel ?? 1)).toFixed(2);
+    // its posted free weeks, and the rent they let its households off this month (on the books: value.ts operatingStatement)
+    if (b.fw) f.fw = b.fw;
+    const freed = FREED.get(b.idx) ?? 0;
+    if (freed > 0) { f.fr = +freed.toFixed(2); f.frM = s.month; }
     const vacant = capSf - occSf > b.unitSf - 0.5;
     if (vacant && f.vac === undefined) f.vac = s.month;
     else if (!vacant) delete f.vac;

@@ -2451,6 +2451,8 @@ export function playerTenantLeft(s: GameState, t: Tenant, bbl: string, whyId?: n
  */
 /** A block's let flats: their feet, the month it fell vacant, its leases, and its asking rent this month ($/sf a year, for the households choosing where to live). */
 export interface FlatRoll { occ: number; vac?: number; l?: { sf: number; rent: number; endM: number }[]; mkt?: number;
+  /** the weeks of free rent it posts on a new lease (`freeWeeksFor`; a player's block: the owner's choice), and the rent its households were let off this month, $ (`frM`: that month) */
+  fw?: number; fr?: number; frM?: number;
   /** the block's draw on movers (score, staleness, its owner's care) and its month's letting limit, sf (households.ts reads them) */
   w?: number; lim?: number; ask?: number;
   /** its landlord's ask over the flats' market rent for the block (log), set on its own guest cards (`priceFlats`) */
@@ -2528,6 +2530,33 @@ const waitM = (free: number, k: number) => (free + 1) / (2 * k);
 export const MF_MONTHS_ON_MARKET = 1;
 export const MF_EPS = 1 + LEASE_M / MF_MONTHS_ON_MARKET;
 const MF_BEST_M = LEASE_M / (MF_EPS - 1);
+/**
+ * FREE WEEKS ON A NEW LEASE (FLATS_SEARCH_PLAN.md step 6). A landlord's ask
+ * (`priceFlats`) is what a new household pays over its first year. When that
+ * falls below the rent its sitting tenants pay (the roll's face, in place),
+ * it can post the lower rent as a lower face, which every renewal and every
+ * appraisal then reads, or hold the face and give the difference as weeks
+ * free on the first year, which only the new lease reads. Landlords in a soft
+ * market hold the face and concede (RealPage and Yardi concession surveys:
+ * "a month free" is the common unit, two months the deep end) [S~], so it
+ * holds the face at what is in place and gives the gap in whole weeks, to
+ * FREE_WEEKS_MAX; past that the face itself falls. The cost comes due at the
+ * first renewal: the household is then offered the face, and weighs it
+ * against the street (households.ts). Nothing when the ask is at or over the
+ * face in place: there is no face to protect. [D: the gap; the option set's
+ * bound is the owner's (2026-12-14: 0-12 weeks).]
+ */
+export const FREE_WEEKS_MAX = 12;
+export function freeWeeksFor(askPsf: number, inPlacePsf: number | undefined): number {
+  if (!(askPsf > 0) || inPlacePsf === undefined || !(inPlacePsf > askPsf)) return 0;
+  return Math.min(FREE_WEEKS_MAX, Math.round(52 * (1 - askPsf / inPlacePsf)));
+}
+/** A roll's face rent in place, $/sf/yr: its leases by their feet (undefined with none). */
+export function inPlacePsf(l: { sf: number; rent: number }[] | undefined): number | undefined {
+  let sf = 0, r = 0;
+  for (const x of l ?? []) { sf += x.sf; r += x.sf * x.rent; }
+  return sf > 0 ? r / sf : undefined;
+}
 export function priceFlats(roll: FlatRoll, cards: number[] | undefined, free: number, comp: number | undefined, idxNow = 1, clock?: number, readyM = 0): void {
   const now = cards?.length ? cards.slice().sort((p, q) => q - p) : [];
   // this month's cards, compressed for the months after it

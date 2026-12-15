@@ -5764,12 +5764,14 @@ export function operatingStatement(rec: ParcelRecord, econ: Econ, h: Holding, mo
   const legs = uses(rec);
   const resSf = useRentableSf(rec, "multifamily");
   const occ = resSf > 0 ? (h.occ ?? occupancy(rec, econ)) : 0;
-  const resEgi = resSf * occ * (resSf > 0 ? flatsRollPsf(rec, econ, h) : 0);
+  // the rent its households' free weeks let them off this month (FLATS_SEARCH_PLAN.md step 6), a year's rate as the rest
+  const resFree = h.flats?.frM === month ? 12 * (h.flats.fr ?? 0) : 0;
+  const resEgi = resSf * occ * (resSf > 0 ? flatsRollPsf(rec, econ, h) : 0) - resFree;
   let opexBill = 0;
   for (const u of legs) opexBill += useRentableSf(rec, u) * opexAt(u, h.service);
   const taxBill = grossTaxYr(rec, h, econ);
   const taxNowPsf = taxBill / Math.max(1, rentableSf(rec));   // per rentable foot, as billed (see above)
-  let baseRent = 0, leasedSf = 0, recOpex = 0, recTax = 0, free = 0;
+  let baseRent = 0, leasedSf = 0, recOpex = 0, recTax = 0, free = resFree;
   for (const t of h.tenants) {
     leasedSf += t.sf;
     // Recoveries keep running through a free-rent period — free rent is a

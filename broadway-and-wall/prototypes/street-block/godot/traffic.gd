@@ -395,7 +395,11 @@ func _place(i: int) -> Array:
 	var s := c_s[i]
 	var L := e_len[e]
 	var bike := 1.2 if c_model[i] == BIKE else (-1.0 if c_model[i] == BUS else 0.0)
-	wide_hw = 1.28 if c_model[i] == BUS else (1.2 if c_model[i] == TRUCK else (1.0 if c_model[i] == VAN else 0.95))
+	var m := c_model[i]
+	if model_hw.is_empty():
+		for mm in MODELS.size():
+			model_hw.append(mmi[mm].multimesh.mesh.get_aabb().size.x * 0.5 - 0.1 if mmi[mm] != null else 0.95)
+	wide_hw = maxf(model_hw[m], 1.28 if m == BUS else (1.2 if m == TRUCK else (1.0 if m == VAN else 0.95)))
 	var sb1 := _sb(e, c_fwd[i] == 1)
 	if s > L - sb1 and c_next[i] >= 0 and c_next[i] != e:
 		var nd: int = e_b[e] if c_fwd[i] == 1 else e_a[e]
@@ -429,6 +433,7 @@ func _lane_pt(e: int, fwd: int, lane: int, s: float, extra: float) -> Array:
 # how far right of the centre line a lane runs: lanes are laid from the kerb inward, past what
 # the kerb side holds (streets.gd: a 2.4 m parking lane, or a bus lane 0.3-3.6 m out, or a bike
 # lane 0.3-2.0 m out); a bus in its bus lane, a bike in its bike lane. extra > 0: a bike
+var model_hw := PackedFloat32Array()  # each model's half width as the overlap check has it
 var wide_hw := 0.95                  # set by _place: the half width of the vehicle being placed
 func _lane_off(e: int, fwd: int, lane: int, extra: float) -> float:
 	var k := e * 2 + fwd
@@ -454,7 +459,9 @@ func _lane_off(e: int, fwd: int, lane: int, extra: float) -> float:
 		var lw0 := (r - mid) / nl0
 		var off0 := r - (nl0 - mini(lane, nl0 - 1) - 0.5) * lw0
 		if r - mid < 2.0 * wide_hw + 0.2:
-			return (r + mid) * 0.5
+			# too narrow a half for this one (a truck on a side street): it keeps off the parked
+			# row and straddles the line, as they do
+			return minf((r + mid) * 0.5, r - wide_hw - 0.15)
 		return clampf(off0, mid + wide_hw + 0.05, r - wide_hw - 0.15)
 	var reserved := 3.75 if kind == "bus" else (2.12 if kind == "bike" else (2.45 if road >= 4.2 else 0.3))
 	# the traffic lanes fill from that edge in towards the centre line; on a street too narrow
@@ -544,9 +551,10 @@ func _kerbs(P: Dictionary) -> void:
 # the curve through a junction from p (a point and its way) to q, at u (0..1): its point, heading
 static func _arc(p: Array, q: Array, u: float) -> Array:
 	u = clampf(u, 0.0, 1.0)
-	var k: float = p[0].distance_to(q[0]) * 0.45
-	var p0: Vector2 = p[0]; var p1: Vector2 = p[0] + p[1] * k
-	var p2: Vector2 = q[0] - q[1] * k; var p3: Vector2 = q[0]
+	# (it leaves the turn already lined up with its new lane: the far end's handle is the longer)
+	var k: float = p[0].distance_to(q[0])
+	var p0: Vector2 = p[0]; var p1: Vector2 = p[0] + p[1] * k * 0.35
+	var p2: Vector2 = q[0] - q[1] * k * 0.75; var p3: Vector2 = q[0]
 	var w := 1.0 - u
 	var pt := p0 * w * w * w + p1 * 3.0 * w * w * u + p2 * 3.0 * w * u * u + p3 * u * u * u
 	var dv := (p1 - p0) * 3.0 * w * w + (p2 - p1) * 6.0 * w * u + (p3 - p2) * 3.0 * u * u
@@ -921,6 +929,7 @@ func _read_parked() -> void:
 	if _parked_read:
 		return
 	_parked_read = true
+	var t0 := Time.get_ticks_msec()
 	var w = get_parent().get_parent() if get_parent() else null
 	if w != null and "streets" in w and w.streets != null and "_car_mat" in w.streets:
 		for mi in w.streets.find_children("*", "MultiMeshInstance3D", true, false):
@@ -972,6 +981,7 @@ func _read_parked() -> void:
 			continue
 		e_park[k] = minf(e_park[k], absf(side) - float(q[3]) - 0.1)
 	_settle_ways()
+	print("TRAFFIC parked rows, ways and stop lines settled in %d ms" % (Time.get_ticks_msec() - t0))
 
 
 # each street's clear road (kerb to kerb, less its parked rows, bus and bike lanes) decides its
@@ -1042,9 +1052,9 @@ func _clear_corners() -> void:
 		if node_edges[nd].size() < 2:
 			continue
 		if node_edges[nd].size() == 2:
-			# a bend: a corner too if it turns more than ~30 degrees
+			# a bend (the lanes swing across it): a corner too, unless the street runs straight on
 			var e0: int = node_edges[nd][0]; var e1: int = node_edges[nd][1]
-			if cos(_heading_out(nd, e0) - _heading_out(nd, e1)) < -0.87:
+			if cos(_heading_out(nd, e0) - _heading_out(nd, e1)) < -0.996:
 				continue
 		var r := 6.0 if node_edges[nd].size() == 2 else 0.0
 		for e in node_edges[nd]:
@@ -1086,6 +1096,30 @@ func _in_mouth(ng: Dictionary, p: Vector2, hl: float) -> bool:
 	return false
 
 
+# can a car arrive at this junction by some street and find no other to leave by?
+func _trapped(nd: int) -> bool:
+	if node_edges[nd].size() < 2:
+		return false
+	var ins := 0; var outs := 0; var both := 0
+	for o in node_edges[nd]:
+		var out_ok := e_one[o] < 0 or e_one[o] == (1 if e_a[o] == nd else 0)
+		var in_ok := e_one[o] < 0 or not out_ok
+		if out_ok and in_ok:
+			both += 1
+		elif out_ok:
+			outs += 1
+		else:
+			ins += 1
+	return (ins + both > 0) and (outs + both == 0 or (outs == 0 and both == 1))
+
+
+static func _root(uf: PackedInt32Array, e: int) -> int:
+	while uf[e] != e:
+		uf[e] = uf[uf[e]]
+		e = uf[e]
+	return e
+
+
 func _settle_ways() -> void:
 	e_clear.resize(e_a.size() * 2)
 	e_clear.fill(-1.0)
@@ -1104,53 +1138,87 @@ func _settle_ways() -> void:
 			if e_park[k] < INF:
 				r = minf(r, e_park[k])
 			e_clear[k] = maxf(r, 0.01)
-		if e_clear[e * 2] <= 0.0 or e_clear[e * 2 + 1] <= 0.0:
+	# a street runs on through its straight joints as one: its lanes keep the narrowest clear road
+	# along it, and it is one-way or two-way the whole length
+	var uf := PackedInt32Array()
+	uf.resize(e_a.size())
+	for e in e_a.size():
+		uf[e] = e
+	for nd in node_pos.size():
+		if node_edges[nd].size() == 2:
+			var e0: int = node_edges[nd][0]; var e1: int = node_edges[nd][1]
+			if cos(_heading_out(nd, e0) - _heading_out(nd, e1)) < -0.996:
+				var r0 := _root(uf, e0); var r1 := _root(uf, e1)
+				if r0 != r1:
+					uf[r1] = r0
+	var cr := {}; var cl := {}
+	var rk := PackedInt32Array(); rk.resize(e_a.size() * 2)   # per edge: its right, its left side
+	for e in e_a.size():
+		var d := (node_pos[e_b[e]] - node_pos[e_a[e]]).normalized()
+		var cd := d if (d.y > 0.0 or (d.y == 0.0 and d.x > 0.0)) else -d
+		var kr := e * 2 + (1 if d.dot(cd) > 0.0 else 0)
+		var kl := e * 2 + 1 - (kr - e * 2)
+		rk[e * 2] = kr; rk[e * 2 + 1] = kl
+		var r := _root(uf, e)
+		if e_clear[kr] > 0.0:
+			cr[r] = minf(cr.get(r, INF), e_clear[kr])
+		if e_clear[kl] > 0.0:
+			cl[r] = minf(cl.get(r, INF), e_clear[kl])
+	# a street that ends in a dead end runs both ways (what comes in has to come out)
+	var dead := {}
+	for e in e_a.size():
+		if node_edges[e_a[e]].size() == 1 or node_edges[e_b[e]].size() == 1:
+			dead[_root(uf, e)] = true
+	var way_of := {}
+	for e in e_a.size():
+		var r := _root(uf, e)
+		if not cr.has(r) or not cl.has(r):
 			continue
-		var wd := e_clear[e * 2] + e_clear[e * 2 + 1]
-		if wd >= 5.0:
+		e_clear[rk[e * 2]] = cr[r]
+		e_clear[rk[e * 2 + 1]] = cl[r]
+		var wd: float = cr[r] + cl[r]
+		if wd >= 5.0 or dead.has(r):
 			e_lanes[e] = mini(e_lanes[e], clampi(int(floor(wd * 0.5 / 2.7)), 1, 2))
 			continue
 		e_lanes[e] = 1
 		var pa := node_pos[e_a[e]]; var pb := node_pos[e_b[e]]
 		var d := (pb - pa).normalized()
-		var cd := d if (d.y > 0.0 or (d.y == 0.0 and d.x > 0.0)) else -d   # the street's line, either way
-		var nrm := Vector2(-cd.y, cd.x)
-		var band := int(floor(((pa + pb) * 0.5).dot(nrm) / 90.0))
-		var way := cd if band % 2 == 0 else -cd
-		e_one[e] = 1 if d.dot(way) > 0.0 else 0
+		if not way_of.has(r):
+			# alternating street by street, as neighbouring parallel streets run opposite ways
+			var cd := d if (d.y > 0.0 or (d.y == 0.0 and d.x > 0.0)) else -d
+			var nrm := Vector2(-cd.y, cd.x)
+			var band := int(floor(((pa + pb) * 0.5).dot(nrm) / 90.0))
+			way_of[r] = cd if band % 2 == 0 else -cd
+		e_one[e] = 1 if d.dot(way_of[r]) > 0.0 else 0
 		ones += 1
 	# no junction a car can drive into and not out of: where every street at a junction is a
 	# one-way coming in, the one that turns least from the others runs out instead
 	var flips := 0
-	for it in 6:
+	var opened := 0
+	for it in 80:
 		var changed := false
 		for nd in node_pos.size():
-			if node_edges[nd].size() < 2:
+			if not _trapped(nd):
 				continue
-			# every street a car can arrive by needs another it may leave by
-			var ins := 0; var outs := 0; var both := 0
-			for o in node_edges[nd]:
-				var out_ok := e_one[o] < 0 or e_one[o] == (1 if e_a[o] == nd else 0)
-				var in_ok := e_one[o] < 0 or not out_ok
-				if out_ok and in_ok:
-					both += 1
-				elif out_ok:
-					outs += 1
-				else:
-					ins += 1
-			var trapped := (ins + both > 0) and (outs + both == 0 or (outs == 0 and both == 1))
-			if trapped:
-				for k in node_edges[nd].size():
-					var o: int = node_edges[nd][(k + nd + it) % node_edges[nd].size()]
-					if e_one[o] >= 0 and e_one[o] != (1 if e_a[o] == nd else 0):
+			# turn an incoming one-way round; past a few rounds (they can chase each other round
+			# a block), open it both ways instead, which always settles
+			for k in node_edges[nd].size():
+				var o: int = node_edges[nd][(k + nd + it) % node_edges[nd].size()]
+				if e_one[o] >= 0 and e_one[o] != (1 if e_a[o] == nd else 0):
+					if it < 8:
 						e_one[o] = 1 if e_a[o] == nd else 0
 						flips += 1
-						changed = true
-						break
+					else:
+						e_one[o] = -1
+						e_lanes[o] = 1
+						opened += 1
+						ones -= 1
+					changed = true
+					break
 		if not changed:
 			break
 	_stop_lines()
-	print("TRAFFIC %d one-way streets turned round so no junction is a trap" % flips)
+	print("TRAFFIC %d one-way streets turned round, %d opened both ways, so no junction is a trap" % [flips, opened])
 	print("TRAFFIC %d of %d streets one-way (too narrow between their parked rows for two)" % [ones, e_a.size()])
 
 
@@ -1218,7 +1286,7 @@ func _separate(prev_s: PackedFloat32Array, prev_e: PackedInt32Array, prev: Array
 					if j == k:
 						continue
 					var b: Array = bx[j]
-					var rr: float = a[2] + b[2]
+					var rr: float = a[2] + a[3] + b[2] + b[3]   # (corner to corner: the half lengths and widths)
 					if (b[0] - a[0]).length_squared() > rr * rr:
 						continue               # too far apart to touch whatever their headings
 					if _sat(a, b):

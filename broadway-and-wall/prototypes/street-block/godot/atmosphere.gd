@@ -418,6 +418,7 @@ func _take_water() -> void:
 		return
 	if world.has_method("water_materials"):
 		water_mats = world.water_materials()
+	_shore_field()
 	if probe == null:
 		probe = ReflectionProbe.new()
 		probe.size = Vector3(2400, 500, 2400)
@@ -434,6 +435,75 @@ func _take_water() -> void:
 		probe.visible = tier >= 1
 	_refresh_probe()
 	_make_rain()
+
+
+# The shore, for the water's foam and shallows: the island ("land" rings and the
+# beaches, sea walls and rocks) drawn once at load into a 512 px mask over the town,
+# then blurred at two scales. R = within ~15 m of the land, G = within ~60 m.
+const SHORE_PX := 512
+func _shore_field() -> void:
+	var C = get_parent().get("C")
+	if typeof(C) != TYPE_DICTIONARY or not C.has("ground") or water_mats.is_empty():
+		return
+	var ex: Array = C.get("source", {}).get("extent", [-800, -800, 800, 800])
+	var pad := 300.0
+	var x0 := float(ex[0]) - pad
+	var y0 := float(ex[1]) - pad
+	var size := maxf(float(ex[2]) - float(ex[0]), float(ex[3]) - float(ex[1])) + pad * 2.0
+	var k := SHORE_PX / size
+	var img := Image.create(SHORE_PX, SHORE_PX, false, Image.FORMAT_L8)
+	for kind in ["land", "beach", "seawall", "rock", "marsh"]:
+		for poly in C["ground"].get(kind, []):
+			var rings: Array = poly["r"]
+			for ri in rings.size():
+				# the first ring is the outline; any others are holes (a pond, a basin)
+				_fill_ring(img, rings[ri], x0, y0, k, Color(1, 1, 1) if ri == 0 else Color(0, 0, 0))
+	var near: Image = img.duplicate()
+	near.resize(SHORE_PX / 4, SHORE_PX / 4, Image.INTERPOLATE_BILINEAR)
+	near.resize(SHORE_PX, SHORE_PX, Image.INTERPOLATE_CUBIC)
+	var far: Image = img.duplicate()
+	far.resize(SHORE_PX / 16, SHORE_PX / 16, Image.INTERPOLATE_BILINEAR)
+	far.resize(SHORE_PX, SHORE_PX, Image.INTERPOLATE_CUBIC)
+	var nd := near.get_data()
+	var fd := far.get_data()
+	var rg := PackedByteArray()
+	rg.resize(SHORE_PX * SHORE_PX * 2)
+	for i in SHORE_PX * SHORE_PX:
+		rg[i * 2] = nd[i]
+		rg[i * 2 + 1] = fd[i]
+	var out := Image.create_from_data(SHORE_PX, SHORE_PX, false, Image.FORMAT_RG8, rg)
+	var tex := ImageTexture.create_from_image(out)
+	for m in water_mats:
+		m.set_shader_parameter("shore_tex", tex)
+		m.set_shader_parameter("shore_rect", Vector4(x0, y0, size, size))
+
+
+static func _fill_ring(img: Image, flat: Array, x0: float, y0: float, k: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in range(0, flat.size() - 1, 2):
+		pts.append(Vector2((float(flat[i]) - x0) * k, (float(flat[i + 1]) - y0) * k))
+	var n := pts.size()
+	if n < 3:
+		return
+	var lo := SHORE_PX
+	var hi := 0
+	for q in pts:
+		lo = mini(lo, floori(q.y))
+		hi = maxi(hi, ceili(q.y))
+	for y in range(maxi(lo, 0), mini(hi, SHORE_PX - 1) + 1):
+		var fy := y + 0.5
+		var xs: Array = []
+		for i in n:
+			var a := pts[i]
+			var b := pts[(i + 1) % n]
+			if (a.y <= fy) != (b.y <= fy):
+				xs.append(a.x + (fy - a.y) / (b.y - a.y) * (b.x - a.x))
+		xs.sort()
+		for j in range(0, xs.size() - 1, 2):
+			var xa := clampi(roundi(xs[j]), 0, SHORE_PX)
+			var xb := clampi(roundi(xs[j + 1]), 0, SHORE_PX)
+			if xb > xa:
+				img.fill_rect(Rect2i(xa, y, xb - xa, 1), col)
 
 
 func _make_rain() -> void:

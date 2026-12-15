@@ -279,12 +279,11 @@ def truck(name="car_truck", mixer=False):
     cy = L / 2 - cab_L / 2
     # chassis rail and cab: paint, windscreen and side glass
     p.box((0, -0.3, 0.75), (W * 0.7, L - 0.6, 0.3), BLACK)
-    p.box((0, cy, 1.0 + 0.55), (W, cab_L, 1.5), PAINT)
-    p.box((0, cy + 0.15, 2.2), (W * 0.98, cab_L * 0.8, 0.9), PAINT, taper=0.95)
-    p.box((0, L / 2 + 0.01, 2.2), (W * 0.86, 0.05, 0.75), GLASS)
+    # the cab lofted like the cars: a tall rounded box, a raked screen, side windows
+    _loft_body(p, cab_L, W, 1.7, 2.85, 1.65, 2.8, (-1.05, -1.0, 0.6, 1.0), (), 0.5, True, y0=cy, z0=0.72, plan_n=8.0)
     for s in (-1, 1):
-        p.box((s * W * 0.495, cy + 0.3, 2.2), (0.04, 0.9, 0.62), GLASS)
-        p.box((s * (W / 2 + 0.12), L / 2 - 0.25, 2.0), (0.06, 0.14, 0.4), BLACK)   # mirrors
+        p.box((s * (W / 2 + 0.16), L / 2 - 0.35, 2.05), (0.06, 0.16, 0.42), BLACK)   # mirrors
+        p.bar((s * (W / 2 - 0.02), L / 2 - 0.3, 1.75), (s * (W / 2 + 0.14), L / 2 - 0.35, 1.95), 0.025, BLACK)
         p.box((s * W * 0.38, L / 2 + 0.01, 1.05), (0.32, 0.04, 0.16), HEAD)
         p.box((s * W * 0.4, -L / 2 - 0.01, 0.95), (0.22, 0.04, 0.22), TAIL)
     p.box((0, L / 2 + 0.04, 0.75), (W * 0.98, 0.12, 0.3), BLACK)
@@ -446,7 +445,8 @@ def crane():
 
 exec(open(os.path.join(HERE, "car_loft.py")).read())
 car_kit()
-bus()
+bus2()
+bus2(lo=True)
 truck()
 truck("car_mixer", mixer=True)
 bike()

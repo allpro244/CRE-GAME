@@ -11,10 +11,10 @@
 # near model; the far model (_lo) is the loft itself.
 
 
-def _loft_body(p, L, W, belt, roof, nose, tail, cab, wheel_y, wr, sub, hatch=False, glass_tint=GLASS):
+def _loft_body(p, L, W, belt, roof, nose, tail, cab, wheel_y, wr, sub, hatch=False, glass_tint=GLASS, y0=0.0, z0=0.3, plan_n=5.0, posts=0.0):
     """cab = (rear base, rear top, front top, front base) along y; wheel_y = the axles."""
     cr, crt, cft, cf = cab
-    N = 30
+    N = 30 if posts == 0.0 else 90
     ys = [-L / 2 + L * (0.5 - 0.5 * math.cos(math.pi * i / (N - 1))) for i in range(N)]
 
     def lerp(a, b, t):
@@ -36,7 +36,7 @@ def _loft_body(p, L, W, belt, roof, nose, tail, cab, wheel_y, wr, sub, hatch=Fal
         return cr <= y <= cf
 
     def bottom(y):
-        b = 0.3
+        b = z0
         for yw in wheel_y:
             d = y - yw
             if abs(d) < wr + 0.06:
@@ -45,7 +45,7 @@ def _loft_body(p, L, W, belt, roof, nose, tail, cab, wheel_y, wr, sub, hatch=Fal
 
     def halfw(y):
         t = min(1.0, abs(y) / (L / 2 + 0.001))
-        return W / 2 * (1.0 - t ** 5) ** 0.2 + 0.0001
+        return W / 2 * (1.0 - t ** plan_n) ** (1.0 / plan_n) + 0.0001
 
     bm = bmesh.new()
     col = bm.loops.layers.color.new("Col")
@@ -63,7 +63,7 @@ def _loft_body(p, L, W, belt, roof, nose, tail, cab, wheel_y, wr, sub, hatch=Fal
         else:
             pts = [(0, zb), (0.9 * w, zb), (w, zb + 0.08), (w, (zb + zt) * 0.5), (0.985 * w, zt - 0.06), (0.93 * w, zt - 0.015),
                    (0.82 * w, zt), (0.55 * w, zt + 0.01), (0, zt + 0.015)]
-        half = [Vector((x, y, z)) for (x, z) in pts]
+        half = [Vector((x, y + y0, z)) for (x, z) in pts]
         full = half + [Vector((-v.x, v.y, v.z)) for v in reversed(half[1:-1])]
         rings.append([bm.verts.new(v) for v in full])
     K = len(rings[0])
@@ -80,6 +80,9 @@ def _loft_body(p, L, W, belt, roof, nose, tail, cab, wheel_y, wr, sub, hatch=Fal
             top_band = jj in (6, 7)                       # windscreen / roof / rear screen
             if side:
                 pillar = ym > cf - 0.1 or ym < cr + 0.12 or abs(ym - (crt + cft) / 2 + 0.05) < 0.07
+                if posts > 0.0:
+                    # a bus: window posts every bay, not a B pillar
+                    pillar = ym > cf - 0.1 or ym < cr + 0.12 or (ym / posts - math.floor(ym / posts)) < 0.09
                 if hatch and ym < crt:
                     pillar = pillar or ym < cr + 0.25
                 return PAINT if pillar else glass_tint
@@ -202,3 +205,26 @@ def car_kit():
         car2("car_hatch", L=4.05, W=1.76, tail=1.02, cab=(-1.8, -1.6, 0.35, 0.95), wb=2.55, hatch=True, lo=lo)
         car2("car_suv", L=4.75, W=1.92, belt=1.08, roof=1.72, nose=0.92, tail=1.12, cab=(-2.15, -1.9, 0.55, 1.05), wb=2.8, wr=0.36, hatch=True, lo=lo)
         car2("car_van", L=5.3, W=2.0, belt=1.12, roof=2.2, nose=0.95, tail=2.08, cab=(-2.62, -2.55, 1.35, 1.75), wb=3.3, wr=0.36, hatch=True, steel=True, lo=lo)
+
+
+def bus2(lo=False):
+    """A city bus: a long rounded box lofted like the cars, a deep window band with posts,
+    a near-vertical screen, a destination display, a door, steel wheels."""
+    p = Part()
+    L, W = 12.0, 2.5
+    wheel_y = (L / 2 - 2.6, -L / 2 + 3.4)
+    _loft_body(p, L, W, 1.25, 3.02, 2.95, 2.95, (-5.93, -5.9, 5.78, 5.96), wheel_y, 0.5, not lo,
+               z0=0.35, plan_n=12.0, posts=1.25)
+    h = L / 2
+    p.box((0, h + 0.005, 2.78), (1.5, 0.04, 0.22), (1.0, 0.68, 0.1, 0.5))            # the destination
+    for s in (-1, 1):
+        p.box((s * 0.85, h + 0.01, 0.72), (0.36, 0.05, 0.16), HEAD)
+        p.box((s * 1.0, -h - 0.01, 0.85), (0.24, 0.05, 0.36), TAIL)
+    p.box((0, h + 0.02, 0.45), (W * 0.95, 0.1, 0.22), BLACK)
+    p.box((0, -h - 0.02, 0.45), (W * 0.95, 0.1, 0.22), BLACK)
+    # the front door on the kerb side (+x), glazed, with its frame
+    p.box((W / 2 + 0.005, h - 1.0, 1.6), (0.02, 1.1, 2.3), GLASS)
+    p.box((W / 2 + 0.01, h - 1.0, 1.6), (0.02, 0.05, 2.3), BLACK)
+    p.box((0, 0, 3.08), (W * 0.7, L * 0.45, 0.16), (0.7, 0.7, 0.7, 0.0))               # roof pod
+    wheels2(p, (-W / 2 + 0.16, W / 2 - 0.16), wheel_y, 0.5, 0.3, lo=lo, steel=True)
+    p.export("car_bus" + ("_lo" if lo else ""))

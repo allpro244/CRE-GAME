@@ -174,6 +174,15 @@ fn anchor_open(s: &GameState, bbl: &str, names: Option<&Vec<String>>) -> bool {
     h.tenants.iter().any(|t| names.contains(&t.name) && t.endM.0 > s.month.0)
 }
 
+/// value.ts specOfGrades: five equal grades are that grade; otherwise the grades at their hard-cost shares, in GRADE_KEYS order.
+pub fn spec_of_grades(g: &crate::state::types::BuildGrades) -> f64 {
+    let v = [g.bones.0, g.roof.0, g.facade.0, g.mech.0, g.lobby.0];
+    if v[0] == v[1] && v[1] == v[2] && v[2] == v[3] && v[3] == v[4] { return v[0]; }
+    let mut a = 0.0;
+    for (i, k) in ["bones", "roof", "facade", "mech", "lobby"].iter().enumerate() { a += super::tables::get(super::tables::GRADE_SHARE, k).unwrap_or(0.0) * v[i]; }
+    a
+}
+
 /// resolveBase: what stands on the lot now, its zoning and its live demand.
 fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
     let bbl = rec.bbl.as_str();
@@ -185,13 +194,19 @@ fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
     let marked = s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some());
     let zu = s.zoneUse.as_ref().and_then(|z| z.get(bbl)).filter(|z| !z.is_empty());
     // specOf[bbl] ?? b.buildSpec: a null in specOf falls through, a null buildSpec is kept (null)
-    let spec: Option<f64> = match s.specOf.as_ref().and_then(|x| x.get(bbl)) {
-        Some(v) if !v.0.is_nan() => Some(v.0),
-        _ => b.and_then(|b| b.buildSpec).map(|v| v.0),
+    // gradesOf[bbl] (phase 5): the grades' cost-weighted mean (value.ts specOfGrades) before specOf and built
+    let grades = s.gradesOf.as_ref().and_then(|x| x.get(bbl));
+    let spec: Option<f64> = match grades {
+        Some(g) => Some(spec_of_grades(g)),
+        None => match s.specOf.as_ref().and_then(|x| x.get(bbl)) {
+            Some(v) if !v.0.is_nan() => Some(v.0),
+            _ => b.and_then(|b| b.buildSpec).map(|v| v.0),
+        },
     };
     if b.is_none() && !truthy(adj) && !truthy(dd) && zx == 1.0 && !truthy(vr) && !marked && zu.is_none() && spec.is_none() { return rec.clone(); }
     let mut out = rec.clone();
     if let Some(sp) = spec { out.buildSpec = Some(JsNum(sp)); }
+    if let Some(g) = grades { out.grades = Some(g.clone()); }
     if let Some(z) = zu { out.zoneDist = z.clone(); }
     if marked {
         let built_far = if rec.lotArea.0 > 0.0 { rec.bldgArea.0 / rec.lotArea.0 } else { 0.0 };

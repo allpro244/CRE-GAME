@@ -2,8 +2,7 @@
 // under the 1961 Zoning Resolution and its 1987 contextual districts, so these
 // are the forms that law lets a developer build: the street wall, the
 // contextual base and setback, the sky-exposure-plane setbacks (the modern
-// wedding cake), the courtyard and the U, the tower on a base or a podium,
-// paired towers. Each is one of the city generator's own families
+// wedding cake), the tower on a base. Each is one of the city generator's own families
 // (massing.mjs), so a player's building and the city's are drawn by one hand,
 // and each refuses a lot it does not fit (massingStack returns null), which is
 // what makes "which forms fit this lot" a real question with a real answer.
@@ -30,42 +29,29 @@ export const PLAYER_FORMS = [
   { key: "step", family: "step", name: "Contextual setback", blurb: "a street wall to the cornice line, the upper floors set back behind it", minFloors: 7 },
   { key: "cake", family: "cake", name: "Setbacks (wedding cake)", blurb: "steps back as it rises under the sky exposure plane; terraces on every step", minFloors: 10 },
   { key: "terrace", family: "terrace", name: "Penthouse terraces", blurb: "the top floors pulled in for terraced penthouses", minFloors: 7 },
-  { key: "courtyard", family: "courtyard", name: "Courtyard", blurb: "wings round a garden court: light for every flat, less floor area", minFloors: 3 },
-  { key: "lightcourt", family: "lightcourt", name: "U-plan (light court)", blurb: "a court open to the rear: every room on a window", minFloors: 4 },
-  { key: "podium", family: "podium", name: "Podium and tower", blurb: "a podium on the whole footprint, the tower set back above it", minFloors: 15 },
-  { key: "retail base", family: "retail base", name: "Retail base", blurb: "a shop base on the whole footprint; the floors above set back from it", minFloors: 4 },
-  { key: "endtowers", family: "endtowers", name: "End towers", blurb: "a lower middle between two towers at the ends", minFloors: 8 },
-  { key: "twins", family: "twins", name: "Twin towers", blurb: "two towers on a common base: the Central Park West type", minFloors: 20 },
-  { key: "notch", family: "notch", name: "Notched slab", blurb: "a slab with its corners notched for more corner rooms", minFloors: 10 },
-  { key: "telescope", family: "telescope", name: "Telescoping slab", blurb: "the plate steps in where the lift banks end", minFloors: 20 },
   // the rest of the generator's own families (massing.mjs), so a player can
   // build every shape the city builds. The corner campanile is left out: its
   // tower rises above the height the player chose, so it would add floors the
   // desk did not price.
   { key: "loft", family: "loft", name: "Loft step", blurb: "a full block with one shallow setback for the top floor", minFloors: 5 },
   { key: "crest", family: "crest", name: "Raised parapet", blurb: "a deco crest: one band of the roofline carried up past the rest", minFloors: 4 },
-  { key: "dumbbell", family: "dumbbell", name: "Dumbbell", blurb: "full-depth ends and a waist notched in on both sides for air and light", minFloors: 4 },
   { key: "mech", family: "mech", name: "Mid-rise setback", blurb: "one setback half-way up, the upper floors a little narrower", minFloors: 8 },
   { key: "taper", family: "taper", name: "Taper", blurb: "two or three gentle setbacks near the top", minFloors: 10 },
   { key: "shifted", family: "shifted", name: "Shifted stack", blurb: "each block slides sideways off the one below: an overhang and a terrace at every stage", minFloors: 8 },
   { key: "zigzag", family: "zigzag", name: "Deco ziggurat", blurb: "setbacks off the street sides only, stepped to the sky exposure plane", minFloors: 12 },
-  { key: "cruciform", family: "cruciform", name: "Cruciform tower", blurb: "a plus-shaped shaft on a low base: every office near a window", minFloors: 15 },
   { key: "ferriss", family: "ferriss", name: "Tower with wings", blurb: "a central tower carried up out of stepped wings", minFloors: 20 },
   { key: "chamfertaper", family: "chamfertaper", name: "Chamfered taper", blurb: "the corners cut back deeper at each stage, an octagon by the top", minFloors: 20 },
   { key: "twist", family: "twist", name: "Twisting tower", blurb: "every few floors turn on the ones below, so the corners spiral up", minFloors: 20 },
   { key: "quarter", family: "quarter", name: "Tower on a quarter", blurb: "the 1916 tower exemption: a slim shaft on a quarter of the plate, over a stepped base", minFloors: 25 },
-  // plan shapes drawn for the player only (massing.mjs, owner 2026-12-08)
-  { key: "lplan", family: "lplan", name: "L-plan", blurb: "a wing down the long side and one across an end, the open corner a yard", minFloors: 3 },
-  { key: "tplan", family: "tplan", name: "T-plan", blurb: "a bar along the street and a stem running back from its middle", minFloors: 4 },
-  { key: "hplan", family: "hplan", name: "H-plan", blurb: "two full-depth end wings joined by a narrower middle, a light court each side", minFloors: 4 },
+  // more shapes drawn for the player only (massing.mjs, owner 2026-12-08; the
+  // podium, retail base, telescoping slab and every plan shape were removed
+  // 2026-12-14 by the owner)
   { key: "stepterrace", family: "stepterrace", name: "Terraced front", blurb: "a sheer back wall, the front stepping back every few floors with a garden on each step", minFloors: 5 },
   { key: "skislope", family: "skislope", name: "Ski slope", blurb: "the roof steps down the long way, tall at one end and low at the other", minFloors: 8 },
   { key: "pedestal", family: "pedestal", name: "On a pedestal", blurb: "the lobby storeys pulled in under the full plate, so the building hovers", minFloors: 8 },
   { key: "jenga", family: "jenga", name: "Jenga stack", blurb: "blocks of three or four floors, each slid off the one below: all cantilevers and corner balconies", minFloors: 12 },
-  { key: "slabtower", family: "slabtower", name: "Slab and tower", blurb: "a long low slab with one tower carried up at an end", minFloors: 15 },
   { key: "obelisk", family: "obelisk", name: "Tapering tower", blurb: "the plate narrows a little at every stage, leaning in on all four sides", minFloors: 20 },
   { key: "hourglass", family: "hourglass", name: "Hourglass", blurb: "the plate pinches in at the middle and swells back out at the top", minFloors: 20 },
-  { key: "yplan", family: "yplan", name: "Y-plan tower", blurb: "three wings off a core, 120 degrees apart, each a little lower than the last: every flat on a window, short corridors", minFloors: 15 },
   { key: "turned", family: "turned", name: "Turned tower", blurb: "a square shaft turned 45 degrees on a street-wall podium: a prow at every corner, sun on four faces", minFloors: 15 },
 ];
 
@@ -95,45 +81,6 @@ export function schemeFootprint(lot, cov, centre) {
 }
 
 const areaOf = (r) => Math.abs(polygonArea([r]));
-
-/**
- * THE TWO FAMILIES THAT OVERSAIL THE FOOTPRINT. In the generated city a
- * retail base or a podium runs out toward the lot line under a building that
- * stands on the footprint (massing.mjs). A player's scheme cannot: its
- * footprint is the coverage it bought, and the coverage limit holds at grade
- * (see the head of this file). Drawn the city's way, the base was floor area
- * on the map that the pro forma did not build, let or charge for, and it
- * measured `retained` above 1, which the engine clamped back to the block.
- * Measured 2026-12-08 on the reference town's 381 vacant lots, every use and
- * height the desk allows: all 10,527 offers of these two forms, of 62,666
- * form offers in all, up to 1.75 (the base counted twice where the building
- * passes through it).
- *
- * So a player's base stands on the footprint, and the floors above it keep
- * the share of it that the city's own building of the family keeps of its
- * base on this lot (footprint to base, by area): the same composition, drawn
- * at the size the coverage allows. The base is as high as the city draws it.
- * The floors above are the footprint moved in on every side (stepIn) until
- * they keep that share. Null where the city's base is no wider than its
- * building, where the setback would be under a foot (a ledge, not a form),
- * or where the floors above are not a floor anybody builds (STACK_MIN_SF,
- * massing.mjs tierStands).
- */
-const OVERSAIL = new Set(["retail base", "podium"]);
-function onFootprint(city, footprint, hM, klass) {
-  const base = city.tiers[0];
-  const a = areaOf(footprint), keep = a * (a / areaOf(base.ring));
-  if (!(keep < a) || hM - base.top < 0.6) return null;
-  // the deepest setback that still keeps the share (area falls as the ring moves in)
-  let lo = 0, hi = Math.sqrt(a) / 2, upper = null;
-  for (let i = 0; i < 16; i++) {
-    const m = (lo + hi) / 2, r = stepIn(footprint, m);
-    if (r && areaOf(r) >= keep) { lo = m; upper = r; } else hi = m;
-  }
-  if (!upper || lo < FT || sfOf(upper) < STACK_MIN_SF) return null;
-  const tiers = [{ ring: footprint, base: 0, top: base.top }, { ring: upper, base: base.top, top: hM }];
-  return tiers.every((t) => tierStands(t, klass)) ? tiers : null;
-}
 
 /**
  * EVERY STOREY STANDS ON THE FOOTPRINT. A few of the city's families move a
@@ -218,7 +165,7 @@ export function formTiers({ bbl, footprint, lotRing, hM, year, klass, form, stac
   if (!f) return null;
   const r = massingStack({ ring: footprint, lotRing, hM, year, klass, u: (k) => hashU(bbl, k), families: [f.family] });
   if (!(r && r.tiers.length >= 2)) return null;
-  const tiers = OVERSAIL.has(f.family) ? onFootprint(r, footprint, hM, klass) : heldIn(r.tiers, footprint, klass);
+  const tiers = heldIn(r.tiers, footprint, klass);
   if (!tiers) return null;
   // the player's own steps on the form's own tiers (applyStack)
   return stack && stack.length > 1 ? applyStack(tiers, hM, stack)?.tiers ?? null : tiers;

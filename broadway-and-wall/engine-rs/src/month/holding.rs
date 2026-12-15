@@ -42,6 +42,8 @@ pub struct HoldView<'a> {
     pub program: bool,
     /// the ground lease it pays, whole (leaseholdTerms)
     pub gro: Option<&'a crate::state::types::HoldingGroundRentOut>,
+    /// its four parts (Holding.parts): roof, facade, mech, lobby
+    pub parts: Option<[f64; 4]>,
 }
 
 impl<'a> HoldView<'a> {
@@ -55,6 +57,7 @@ impl<'a> HoldView<'a> {
             ground_rent_out: h.groundRentOut.as_ref().map(|g| g.rentYr.0), renovating_until: h.renovatingUntilM.map(|v| v.0),
             ground_leased: h.groundLeased == Some(true),
             delivered_m: h.deliveredM.map(|v| v.0), program: h.program.is_some(), gro: h.groundRentOut.as_ref(),
+            parts: h.parts.as_ref().map(|p| [p.roof.0, p.facade.0, p.mech.0, p.lobby.0]),
         }
     }
 }
@@ -95,7 +98,7 @@ pub fn as_if_owned<'a>(s: &'a GameState, bbl: &str, price: f64, d: &Disclosure<'
         service: Some(s.opsPolicy.as_ref().map_or(0.0, |o| o.service.0)), stance: Some(s.opsPolicy.as_ref().and_then(|o| o.stance).map_or(0.0, |v| v.0)),
         stance_by: None, landmarked: s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()), assessed: Some(price), cost_basis: price,
         tax_abate: None, systems_done: false, ground_rent_out: None, renovating_until: None, ground_leased: false,
-        delivered_m: None, program: false, gro: None,
+        delivered_m: None, program: false, gro: None, parts: None,
     }
 }
 
@@ -125,13 +128,22 @@ fn service_opex(service: Option<f64>) -> f64 {
 }
 pub fn recoverable_service(service: Option<f64>) -> Option<f64> { Some(min(service.unwrap_or(0.0), 0.0)) }
 /// managedOpexPsf
-pub fn managed_opex_psf(cls: &str, e: &Econ, systems_done: bool, service: Option<f64>) -> f64 {
+/// value.ts plantSave: the share of the new-plant saving a building still has (none unless you replaced the plant; fading as the mechanicals age).
+pub fn plant_save(rec: &ParcelRecord, h: &HoldView) -> f64 {
+    if !h.systems_done { return 0.0; }
+    let q = h.parts.map(|p| p[2]).or(h.cond_idx).unwrap_or(0.6);
+    // value.ts partSpec(rec, "mech"): the mechanicals' own grade where the building has grades
+    let open = crate::land::value::opening_cond_idx(rec.grades.as_ref().map_or(rec.buildSpec.map_or(0.5, |v| v.0), |g| g.mech.0));
+    if open > T::PART_END { max(0.0, min(1.0, (q - T::PART_END) / (open - T::PART_END))) } else { 0.0 }
+}
+/// managedOpexPsf (`save`: the share of PLANT_SAVING, plant_save)
+pub fn managed_opex_psf(cls: &str, e: &Econ, save: f64, service: Option<f64>) -> f64 {
     let ctrl_idx = match &e.opexIdx {
         None => e.costIdx.0,
         Some(o) => tab(T::OPEX_MIX_LABOUR, cls) * o.labour.0 + tab(T::OPEX_MIX_ENERGY, cls) * o.energy.0 + tab(T::OPEX_MIX_REPAIRS, cls) * e.costIdx.0,
     };
     let fixed_idx = match &e.opexIdx { Some(o) => e.costIdx.0 * crate::fmath::exp(o.ins.0), None => e.costIdx.0 };
-    tab(T::OPEX_CONTROLLABLE, cls) * (if systems_done { 0.82 } else { 1.0 }) * service_opex(service) * ctrl_idx + tab(T::OPEX_FIXED, cls) * fixed_idx
+    tab(T::OPEX_CONTROLLABLE, cls) * (1.0 - T::PLANT_SAVING * save) * service_opex(service) * ctrl_idx + tab(T::OPEX_FIXED, cls) * fixed_idx
 }
 
 /// grossTaxYr: the roll value times the assessment ratio and the mill rate, less an abatement.
@@ -160,7 +172,7 @@ pub fn operating_noi(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64) -> 
     if h.ground_leased { return 0.0; }
     let ground_rent = h.ground_rent_out.unwrap_or(0.0);
     let cls = rec.class.as_str();
-    let opex_at = |u: &str, svc: Option<f64>| managed_opex_psf(u, e, h.systems_done, svc) * value::loc_opex_mult(rec, e, u);
+    let opex_at = |u: &str, svc: Option<f64>| managed_opex_psf(u, e, plant_save(rec, h), svc) * value::loc_opex_mult(rec, e, u);
     let res_sf = lots::use_rentable_sf(rec, "multifamily");
     let occ = if res_sf > 0.0 { h.occ.unwrap_or_else(|| value::occupancy(rec, e)) } else { 0.0 };
     let res_egi = res_sf * occ * if res_sf > 0.0 { flats_roll_psf(rec, e, h) } else { 0.0 };
@@ -228,7 +240,7 @@ pub fn lease_up_gap_noi_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, gap_sf: f
     let cls = rec.class.as_str();
     let rent_ = value::market_rent_psf_yr(rec, e, h.condition, h.cond_idx) * rent::subject_rent_mult(e, rec, cls, e.m.map(|v| v.0));
     if cls == "multifamily" { return gap_sf * rent_ * (1.0 - T::MGMT_FEE - T::APT_RESERVE); }
-    let opex_recover = managed_opex_psf(cls, e, h.systems_done, recoverable_service(h.service)) * value::loc_opex_mult(rec, e, cls);
+    let opex_recover = managed_opex_psf(cls, e, plant_save(rec, h), recoverable_service(h.service)) * value::loc_opex_mult(rec, e, cls);
     let tax_now = gross_tax_yr(rec, h, e) / max(1.0, lots::rentable_sf(rec));
     gap_sf * (rent_ + tab(T::RECOVERY_RATE, cls) * (opex_recover + tax_now)) * (1.0 - T::MGMT_FEE)
 }

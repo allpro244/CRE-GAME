@@ -55,6 +55,7 @@ pub mod facility;
 pub mod privatecredit;
 pub mod playernotes;
 pub mod refi;
+pub mod ledgerbook;
 pub mod signing;
 pub mod respond;
 pub mod autolease;
@@ -1744,6 +1745,11 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 for q in &qs { v.extend([q.max_proceeds, q.rate_pct, q.sheet_pct, if q.available { 1.0 } else { 0.0 }]); }
             }
             ret(&v.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // ledger.ts tickLedger: the street's loan rows squared, the firms' debt re-summed, the desks' books by class
+        "tickLedger" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            ledgerbook::tick_ledger(s, p, &mut snap)
         }),
         // notes.ts serviceNotes: a month of the notes the player owns
         "serviceNotes" => lots::with_parcels(|p| {

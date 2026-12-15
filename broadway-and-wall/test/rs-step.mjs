@@ -205,6 +205,8 @@ const ALL = {
     }
     return v;
   },
+  // ledger.ts tickLedger: the street's loan rows squared, the firms' debt re-summed, the desks' books by class
+  tickLedger: (s) => E.tickLedger(s, parcels),
   // notes.ts serviceNotes: a month of the notes the player owns (tickNotes makes the list first)
   serviceNotes: (s) => { if (!s.notes) s.notes = []; E.serviceNotes(s, parcels); },
   // privateCredit.ts tickPrivateCredit: firms' asks for a private bridge, lapsing and new
@@ -2221,6 +2223,25 @@ const PREP = {
       const pool = hs.slice(0, 2 + Math.floor(rand() * 3)).map((h) => h.bbl);
       x.facility = { bbls: pool, balance: 5e6 + rand() * 3e7, drawn: 1e7, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: m - 10, maturityM: m + 40, ioUntilM: m, amortYears: 30, monthlyPmt: 6e4, minDSCR: 1.2, maxLTV: 0.7, recourse: true };
     }
+  },
+  // the player's loans (tickLoanAll's), a facility, the line drawn; then the street's rows: some on deeds their firm
+  // no longer owns, owned by another firm, or of a firm that failed; paper bought by the player or a firm; firms'
+  // debt drifted up or down from their rows, line and jobs; the desks' class books stale or missing
+  tickLedger: (x) => {
+    PREP.refiQuotesAll(x);
+    const m = x.month, rv = x.rivals ?? [], rows = Object.values(x.cityLoans ?? {});
+    for (const row of rows) {
+      const u = rand();
+      if (u < 0.05) { const r = rv.find((q) => q.id === row.obligorId); if (r) r.bbls = r.bbls.filter((b) => b !== row.bbl); }
+      else if (u < 0.08 && rv.length > 1) row.obligorId = rv[Math.floor(rand() * rv.length)].id;
+      else if (u < 0.12) { (x.notes ??= []).push({ id: "nl" + row.bbl, bbl: row.bbl, address: "x", originator: row.lender, obligorId: row.obligorId, obligor: "x", face: row.balance, ratePct: 6, maturityM: m + 20, perf: "performing", boughtM: m - 1, basis: row.balance, collected: 0, mods: 0 }); }
+      else if (u < 0.16 && rv.length) (x.rivalNotes ??= []).push({ bbl: row.bbl, firmId: rv[0].id, firm: rv[0].name, takeM: m - 1, face: row.balance });
+      else if (u < 0.2) row.heldBy = "stale";
+    }
+    if (rand() < 0.3 && rv.length) rv[Math.floor(rand() * rv.length)].failedM = m - 1;
+    for (const r of rv) { const u = rand(); if (u < 0.2) r.debt += 1e5 + rand() * 1e6; else if (u < 0.35) r.debt -= rand() * 5e5; else if (u < 0.4) r.debt += 0.5; }
+    for (const l of x.lenders ?? []) { const u = rand(); if (u < 0.3) delete l.classBook; else if (u < 0.6) l.classBook = { office: 1, ghost: 5 }; }
+    if (rand() < 0.3) delete x.cityLoans;
   },
   // notes the player owns on firms' buildings: performing (paying, maturing now, the building short of its coupon,
   // the firm rich or dry), not paying (filed or not, arrears, a firm able to reinstate or pay off), private paper

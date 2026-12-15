@@ -1453,6 +1453,12 @@ the month much. So:
   or no building) as `lotStatementYr(rec, econ).noi`, the car park less the carry, and the Rust went on to the
   operating statement and read 0. No replay had asked it about a lot until the refinance card read the player's
   development site. `lot_statement_noi` is the branch now; the whole replay suite was re-run on it.
+- **The street's loan ledger squared** (step `tickLedger`; `engine-rs/src/month/ledgerbook.rs`): ledger.ts
+  `tickLedger` (rows off deeds that changed hands or of firms that died, `heldBy` for paper bought by the player or a
+  firm, a firm's debt re-summed from its rows, line and jobs with a drift booked to the line or paid down, each desk's
+  `classBook`). With loanbook.ts `cityLoanBook(s, parcels)` and `deskTotals(...).byClass` as `classed_loan_book` and
+  `by_class`: a mirror of lenders.rs `city_loan_book` (which reads the book without parcels, so without classes),
+  loan for loan in the same order. Every branch counted.
 
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its

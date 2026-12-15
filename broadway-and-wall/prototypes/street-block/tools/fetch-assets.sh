@@ -1,0 +1,26 @@
+#!/bin/sh
+# Fetch the Poly Haven (CC0) textures and props the street block uses.
+# Downloads are not committed; run this once before blender/build_block.py.
+set -e
+cd "$(dirname "$0")/../assets"
+mkdir -p tex props
+api() { curl -sf "https://api.polyhaven.com/files/$1"; }
+pick() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
+for a in red_brick_03 brown_brick_02 dark_brick_wall concrete_wall_008 beige_wall_001 \
+         concrete_pavement asphalt_02 concrete_floor_02 painted_metal_shutter; do
+  j=$(api "$a")
+  for p in Diffuse:diff nor_gl:nor arm:arm; do
+    k=${p%%:*}; s=${p##*:}
+    [ -f "tex/${a}_$s.jpg" ] || curl -sf -o "tex/${a}_$s.jpg" "$(echo "$j" | pick "d['$k']['1k']['jpg']['url']")"
+  done
+done
+for a in street_lamp_01 fire_hydrant metal_trash_can exterior_aircon_unit water_manhole_cover \
+         tree_small_02 trashbag utility_box_01; do
+  [ -f "props/$a/$a.gltf" ] && continue
+  mkdir -p "props/$a"
+  j=$(api "$a")
+  curl -sf -o "props/$a/$a.gltf" "$(echo "$j" | pick "d['gltf']['1k']['gltf']['url']")"
+  echo "$j" | pick "'\n'.join(p+' '+v['url'] for p,v in d['gltf']['1k']['gltf']['include'].items())" |
+  while read -r p u; do mkdir -p "props/$a/$(dirname "$p")"; curl -sf -o "props/$a/$p" "$u"; done
+done
+echo "assets ready: $(ls tex | wc -l) textures, $(ls props | wc -l) props"

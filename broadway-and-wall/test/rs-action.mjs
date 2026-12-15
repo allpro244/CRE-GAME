@@ -29,6 +29,7 @@ const CASES = Number(arg("--cases", 0));
 const MODULES = [
   "buy",
   "debt",
+  "jv",
   "leasing",
   "offmarket",
   "queries",

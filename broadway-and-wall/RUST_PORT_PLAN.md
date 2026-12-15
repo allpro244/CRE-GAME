@@ -3334,8 +3334,10 @@ answers "no action" for one and the caller runs TypeScript.
   and sim.ts opportunitiesStop, monthCashBit and firmBookStress. The states have the street's record of you, deeds on the
   market marketed or quiet or not, fund deeds, each of the book's conditions as often as the others, a town whose firms
   are all gone, and the clock's stop setting. 2 seeds × 7 months × 4 copies: 2584 replays identical; all 13 `if`s reached
-  both ways. counterFrom, saleExchangeNote and firmOverheadMonthly are #1410's. Not here: saleExchangeLadder (it reuses
-  #1410's exchange note once that lands), sim.ts stopRule (a closure over attentionItems, phase 5), and restoreCuts (it
+  both ways. actions.ts saleExchangeLadder (on month/sale.rs: the replacement needed, the gain and tax deferred, the
+  window, what each purchase leaves due; at a gain, a loss, far over, a JV partner's share, a fund deed, depreciation
+  taken): 576 replays identical; its two `if`s reached but the one that cannot happen (a sale that owes tax has a gain
+  and a replacement price). counterFrom, saleExchangeNote and firmOverheadMonthly are #1410's. Not here: sim.ts stopRule (a closure over attentionItems, phase 5), and restoreCuts (it
   rewrites the parcel table, not the state).
 
 #### The interface's calls into the engine (inventory, 2026-12-15)

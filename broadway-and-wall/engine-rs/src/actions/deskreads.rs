@@ -1,7 +1,8 @@
 //! READS FROM THE SALE DESK AND THE MONTH BAR (actions.ts, sim.ts): what a quiet listing pays its broker
 //! (quietFeeRate) and what a sale pays (saleFeeRate), the chance an owner who named a number takes your counter
 //! (counterTakeOdds), whether opportunities stop the clock (opportunitiesStop), the month's cash on the Advance toast
-//! (monthCashBit), and the book's own health beside the city's phase (firmBookStress). Each runs the Rust port on the
+//! (monthCashBit), the book's own health beside the city's phase (firmBookStress), and the 1031 a sale opens
+//! (saleExchangeLadder). Each runs the Rust port on the
 //! state as handed, leaves it untouched, and answers the function's return value (`ret`). Proved by
 //! test/rs-action/deskreads.mjs (`read: true`).
 use serde_json::{json, Value};
@@ -62,6 +63,30 @@ fn firm_book_stress(s: &GameState) -> Value {
     out("steady".into(), false, format!("All loans current. City cycle: {phase} (market, not your firm)."))
 }
 
+/// actions.ts saleExchangeLadder(s, parcels, h, price): the 1031 a sale at `price` opens, as the screen's ladder: the
+/// replacement it needs, the gain and tax it defers, the window, and what each purchase leaves due (§1031(b): the
+/// shortfall is taxed first). None where the sale does not close into an exchange or there is nothing to defer.
+fn sale_exchange_ladder(s: &mut GameState, h: &Holding, price: f64) -> Value {
+    let tax = crate::month::lots::with_parcels(|p| {
+        let mut snap = crate::month::lots::TownSnap::new(s, p);
+        let mut dv = crate::month::streetmonth::DeskViews::new(p);
+        sale::sale_proceeds_to_seller(s, &mut dv, p, &mut snap, h, price).tax
+    });
+    if !sale::sale_closes_into_exchange(s, h, tax) { return Value::Null; }
+    let (pp, g) = (sale::exchange_min_price(s, h, price), max(0.0, sale::sale_gains(s, h, price).0));
+    if !(g > 0.0) || !(pp > 0.0) { return Value::Null; }
+    let due = |q: f64| round(tax * min(g, max(0.0, pp - q)) / g);
+    let floor = max(0.0, pp - g);
+    // [...new Set([0, floor, mid, P].map(round))].sort((a, b) => a - b)
+    let mut buys: Vec<f64> = Vec::new();
+    for x in [0.0, floor, round(floor + (pp - floor) / 2.0), pp].map(round) { if !buys.iter().any(|&y| y == x || (x.is_nan() && y.is_nan())) { buys.push(x); } }
+    crate::month::firmops::js_sort_by(&mut buys, |a, b| a - b);
+    json!({
+        "minPrice": n(pp), "gain": n(g), "tax": n(tax), "byM": n(s.month.0 + crate::month::tables::EXCHANGE_WINDOW_M),
+        "rows": buys.iter().map(|&b| json!({ "buy": n(b), "due": n(due(b)), "deferred": n(tax - due(b)) })).collect::<Vec<_>>(),
+    })
+}
+
 /// The reads this module answers; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     Some(match name {
@@ -80,6 +105,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "monthCashBit" => ans(Value::String(month_cash_bit(num(args, 0)))),
         // (s)
         "firmBookStress" => ans(firm_book_stress(s)),
+        // (s, parcels, h, price): the holding by its bbl
+        "saleExchangeLadder" => {
+            let Some(h) = s.holdings.get(&text(args, 0)).cloned() else { return Some(ans(Value::Null)) };
+            ans(sale_exchange_ladder(s, &h, num(args, 1)))
+        }
         _ => return None,
     })
 }

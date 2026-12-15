@@ -1,6 +1,6 @@
 // THE PLAYER'S ACTIONS IN RUST, reads from the sale desk and the month bar (actions.ts, sim.ts; engine-rs
 // actions/deskreads.rs): this module's entries in test/rs-action.mjs's ACTIONS, with their states' preps.
-import { E, held, pick, rand } from "./common.mjs";
+import { E, held, parcels, pick, rand } from "./common.mjs";
 
 /**
  * States for the reads: the street's record of you (firms you have traded with, a contract record clean or burnt),
@@ -45,6 +45,18 @@ export default {
   // sim.ts
   opportunitiesStop: q((s) => E.opportunitiesStop(s), () => [[]]),
   monthCashBit: q((s, [d]) => E.monthCashBit(d), () => [[0], [4e3], [-9e3], [2.5e4], [-2.5e4], [999_400], [1.234e6], [-7.891e6], [Infinity], [NaN]]),
+  // actions.ts saleExchangeLadder: a sale at a gain, at a loss, far over; a JV partner's share off the replacement, a
+  // fund deed (no 1031 of the sponsor's), depreciation taken
+  saleExchangeLadder: q((s, [b, px]) => E.saleExchangeLadder(s, parcels, s.holdings[b], px),
+    (s) => held(s).slice(0, 4).flatMap((b) => { const c = s.holdings[b].costBasis || 3e6; return [c * 0.7, c * 1.1, c * 1.6, c * 4].map((px) => [b, Math.round(px)]); }), {
+      prep: (x) => {
+        deskState(x);
+        for (const h of Object.values(x.holdings ?? {})) {
+          if (rand() < 0.25) h.jv = { partner: "Partner LP", share: 0.3, sinceM: x.month - 6, price: 1e6 };
+          if (rand() < 0.4) h.deprTaken = Math.round((h.costBasis || 3e6) * 0.1 * rand());
+        }
+      },
+    }),
   firmBookStress: q((s) => E.firmBookStress(s), () => [[]], {
     // each of the book's conditions as often as the others
     prep: (x) => {

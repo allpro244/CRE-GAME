@@ -78,6 +78,7 @@ pub mod appraise;
 pub mod mark;
 pub mod bidder;
 pub mod firmbills;
+pub mod package;
 pub mod firmdebt;
 pub mod team;
 pub mod rivalbook;
@@ -2237,6 +2238,24 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 out.push((aim, own));
             }
             ret(&out)
+        }),
+        // rivals.ts packageFinance and rivalDebt.ts financePackage: six firms each take another's first four deeds
+        "packageAll" => return lots::with_parcels(|p| {
+            let mut out: Vec<f64> = Vec::new();
+            let rv: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).collect();
+            for k in 0..rv.len().min(6) {
+                let (i, from) = (rv[k], rv[(k + 1) % rv.len()]);
+                let bbls: Vec<String> = s.rivals[from].bbls.iter().take(4).cloned().collect();
+                let price = 4e6 * (k as f64 + 1.0) * (bbls.len().max(1) as f64);
+                let town = maturities::Town::new(s, p);
+                let (debt, equity) = package::package_finance(s, &town, &s.rivals[i], &bbls, price);
+                out.push(debt); out.push(equity);
+                let classes: Vec<Option<String>> = bbls.iter().map(|b| town.rec(s, b).map(|r| r.class.as_str().to_string())).collect();
+                let marks: Vec<(&str, f64, f64, Option<&str>, Option<&str>)> = bbls.iter().enumerate().map(|(j, b)| (b.as_str(), price * (j as f64 + 1.0) / 10.0,
+                    price * 0.05 / (j as f64 + 1.0), classes[j].as_deref(), if j % 2 == 1 { Some("fair") } else { None })).collect();
+                package::finance_package(s, i, if k == 5 { 0.0 } else { debt }, &marks);
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
         // ledger.ts tickLedger: the street's loan rows squared, the firms' debt re-summed, the desks' books by class
         "tickLedger" => lots::with_parcels(|p| {

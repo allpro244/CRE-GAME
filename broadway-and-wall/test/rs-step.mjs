@@ -97,7 +97,7 @@ const ALL = {
     words.push(E.describeFirm(s), E.describeFirm(s, { withEpithet: false }));
     for (const h of Object.values(s.holdings ?? {}).slice(0, 3)) for (const p of E.PRODUCTS) {
       const r = E.playerRate(s, p, 6 + (h.costBasis % 3), h.costBasis * 0.6, h.costBasis, h.costBasis * 0.06, h.condition, "office");
-      nums.push(r.ratePct, r.sheetPct);
+      nums.push(r.ratePct, r.sheetPct, E.allInCostPct(p, r.ratePct));
     }
     for (const li of s.listings.slice(0, 6)) {
       E.creditBrokerFee(s, li.bbl);

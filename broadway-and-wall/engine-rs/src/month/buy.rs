@@ -121,3 +121,10 @@ pub fn player_rate(s: &GameState, p: &super::quote::Product, sheet_pct: f64, amo
     let won = super::quote::Contest { lender: p.lender, product: p.id, rate_pct: sheet_pct, principal: amount, room: None };
     (super::quote::matched_rate(s, &won, &offers, amount, price, klass), sheet_pct)
 }
+
+/// debt.ts allInCostPct: what the money costs a year, all in (the coupon, and the points and a cap spread over the hold).
+pub fn all_in_cost_pct(p: &super::quote::Product, rate_pct: f64) -> f64 {
+    let hold_yrs = max(1.0, min(7.0, p.term_m / 12.0));
+    let cap = if p.floating { super::tables::CAP_PREMIUM_PCT } else { 0.0 };
+    crate::fmt::to_fixed(rate_pct + (super::tables::get(super::tables::PRODUCT_POINTS, p.id).unwrap_or(0.0) + cap) * 100.0 / hold_yrs, 2).parse::<f64>().unwrap()
+}

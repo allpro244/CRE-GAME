@@ -1,0 +1,99 @@
+# Life (step 5 of GODOT_CITY_PLAN.md): traffic, people, signs and for-sale banners.
+# shell.gd adds one of these under the world after it is built, and hands it the
+# page's {t:"signs"} and {t:"sale"} messages. Everything here follows the camera:
+# the point it looks at on the ground and its height decide what is out.
+extends Node3D
+
+var traffic: Node3D
+var flow: Node3D
+var lot_c: Dictionary = {}           # bbl -> lot centre (payload frame), for job sites
+var people: Node3D
+var signs: Node3D
+var busy := 1.0
+
+
+func build(P: Dictionary) -> void:
+	for p in P["parcels"]:
+		var r: Array = p["ring"]
+		var c := Vector2.ZERO
+		for q in r: c += Vector2(q[0], q[1])
+		lot_c[str(p["bbl"])] = c / maxf(1.0, r.size())
+	flow = preload("res://flow.gd").new()
+	add_child(flow)
+	flow.build(P)
+	traffic = preload("res://traffic.gd").new()
+	add_child(traffic)
+	traffic.build(P)
+	people = preload("res://people.gd").new()
+	add_child(people)
+	people.build(P)
+	signs = preload("res://signs.gd").new()
+	add_child(signs)
+	signs.build(P)
+
+
+func set_signs(items: Array) -> void:
+	signs.set_signs(items)
+
+
+func set_sale(bbls: Array) -> void:
+	signs.set_sale(bbls)
+
+
+# the game's dyn items (dynItems.ts): job sites still working send mixers down their streets
+func set_dyn(items: Array) -> void:
+	var cs := []
+	for it in items:
+		if bool(it.get("cons", false)) and not bool(it.get("stopped", false)) and lot_c.has(str(it["bbl"])):
+			cs.append(lot_c[str(it["bbl"])])
+	flow.set_sites(cs)
+
+
+# how many are out: the market (the game has no night: owner, 2026-12-15)
+func _density() -> void:
+	var d := busy
+	traffic.density = d
+	flow.set_density(d)
+
+
+# lifeItems.ts marketItem: busy = share of the labour force at work against the norm
+func set_market(m: Dictionary) -> void:
+	busy = clampf(float(m.get("busy", 1.0)), 0.5, 1.2)
+	traffic.busy = busy
+	people.busy = busy
+	_density()
+
+
+var prof := OS.get_environment("LIFE_PROF") != ""
+var prof_us := [0, 0, 0]
+var prof_n := 0
+
+
+func _process(delta: float) -> void:
+	if prof:
+		prof_n += 1
+		if prof_n % 30 == 0:
+			print("LIFE_PROF traffic %d us, people %d us, life %d us a frame (cars %d, people %d, flow %d)" % [prof_us[0] / 30, prof_us[1] / 30, prof_us[2] / 30, traffic.n, people.live, flow.total])
+			prof_us = [0, 0, 0]
+	var t0 := Time.get_ticks_usec()
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var o := cam.global_position
+	var d := -cam.global_basis.z
+	var focus := o
+	if d.y < -0.05:
+		focus = o + d * minf(o.y / -d.y, 1500.0)
+	focus.y = 0.0
+	var h := maxf(o.y, 1.0)
+	traffic.set_view(focus.lerp(Vector3(o.x, 0, o.z), 0.3), h)
+	flow.set_eye(o)
+	if OS.get_environment("LIFE_FLOW_ONLY") != "":
+		traffic.visible = false   # debugging: the GPU flow alone
+		flow.set_hole(Vector2.ZERO, 0.0)
+	else:
+		flow.set_hole(traffic.centre, traffic.radius * 0.9 if traffic.active else 0.0)
+	people.set_view(focus.lerp(Vector3(o.x, 0, o.z), 0.4), h)
+	signs.update_view(o, delta)
+	if prof:
+		prof_us[2] += Time.get_ticks_usec() - t0

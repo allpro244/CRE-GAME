@@ -7,6 +7,7 @@
 import { useStore } from "@/state/store";
 import { cityPayload } from "./cityPayload";
 import { dynItems } from "./dynItems";
+import { lifeSync } from "./lifeItems";
 import { landmarks } from "./landmarks";
 import { cityVisualState } from "@/map/cityVisuals";
 import type { BuildingVolume } from "@/map/volume";
@@ -98,6 +99,7 @@ export function startGodotBridge() {
     }
   };
   useStore.subscribe((s, p) => sync(s, p));
+  useStore.subscribe((s, p) => lifeSync(s.game, p?.game, send));
 
   // Godot builds whatever town the game makes; the test run is Somewhere, city size, village, seed 12345.
   const begin = () => {

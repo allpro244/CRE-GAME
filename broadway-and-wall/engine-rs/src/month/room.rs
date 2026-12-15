@@ -20,13 +20,13 @@ const NEG_FADE_M: f64 = 120.0;
 
 /// One piece of evidence on a firm's record (reputation.ts Evidence): its month, weight, size and whether
 /// investors were in it.
-struct Ev { m: f64, ev: f64, size: f64, investor: bool }
+pub(super) struct Ev { pub m: f64, pub ev: f64, pub size: f64, pub investor: bool }
 
 /// reputation.ts priceLevel.
-fn price_level(e: &Econ) -> f64 { e.priceLevel.map_or(1.0, |v| v.0) * e.cpi.map_or(1.0, |v| v.0) }
+pub(super) fn price_level(e: &Econ) -> f64 { e.priceLevel.map_or(1.0, |v| v.0) * e.cpi.map_or(1.0, |v| v.0) }
 
 /// reputation.ts outcomeEvidence.
-fn outcome_evidence(actual: Option<f64>, pitch: Option<f64>, multiple: f64) -> f64 {
+pub(super) fn outcome_evidence(actual: Option<f64>, pitch: Option<f64>, multiple: f64) -> f64 {
     if multiple < 0.4 { return -60.0; }
     if multiple < 0.7 { return -45.0; }
     if multiple < 0.9 { return -30.0; }
@@ -42,7 +42,7 @@ fn outcome_evidence(actual: Option<f64>, pitch: Option<f64>, multiple: f64) -> f
 }
 
 /// reputation.ts ownMoneyEvidence.
-fn own_money_evidence(multiple: f64) -> f64 {
+pub(super) fn own_money_evidence(multiple: f64) -> f64 {
     if multiple < 1.0 { return outcome_evidence(None, None, multiple); }
     if multiple >= 2.5 { return 8.0; }
     if multiple >= 1.6 { return 6.0; }
@@ -50,12 +50,12 @@ fn own_money_evidence(multiple: f64) -> f64 {
 }
 
 /// reputation.ts sizeWeight.
-fn size_weight(equity: f64, level: f64) -> f64 {
+pub(super) fn size_weight(equity: f64, level: f64) -> f64 {
     if equity > 0.0 { cbrt(equity / (T::REF_EQUITY * max(1e-6, level))) } else { 0.0 }
 }
 
 /// reputation.ts concentration.
-fn concentration(share: f64, promised: bool) -> f64 {
+pub(super) fn concentration(share: f64, promised: bool) -> f64 {
     let c = 0.6 + 1.4 * min(1.0, max(0.0, share));
     if promised { max(1.0, c) } else { c }
 }
@@ -70,7 +70,7 @@ fn market_index(s: &GameState, m: f64) -> Option<f64> {
 }
 
 /// reputation.ts faultMult.
-fn fault_mult(s: &GameState, from_m: f64, to_m: f64) -> f64 {
+pub(super) fn fault_mult(s: &GameState, from_m: f64, to_m: f64) -> f64 {
     match (market_index(s, from_m), market_index(s, to_m)) {
         (Some(a), Some(b)) if a != 0.0 && b != 0.0 && b / a <= 0.9 => 0.5,
         _ => 1.0,
@@ -78,7 +78,7 @@ fn fault_mult(s: &GameState, from_m: f64, to_m: f64) -> f64 {
 }
 
 /// reputation.ts rivalEvidence.
-fn rival_evidence(s: &GameState, r: &Rival) -> Vec<Ev> {
+pub(super) fn rival_evidence(s: &GameState, r: &Rival) -> Vec<Ev> {
     let mut out: Vec<Ev> = Vec::new();
     let level = price_level(&s.econ);
     if r.bornM.0 <= 0.0 {

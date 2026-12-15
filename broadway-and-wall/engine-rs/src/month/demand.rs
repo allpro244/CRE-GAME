@@ -356,7 +356,7 @@ pub fn money(n: f64) -> String {
     format!("{sign}{}", crate::fmt::to_locale_string(round(a)))
 }
 /// acquire.ts fmtM.
-fn fmt_m(n: f64) -> String {
+pub(super) fn fmt_m(n: f64) -> String {
     let a = n.abs();
     if a >= 1e9 { return format!("${}B", to_fixed(n / 1e9, 2)); }
     if a >= 1e6 { return money(n); }

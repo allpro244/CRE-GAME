@@ -6,6 +6,21 @@ city that looks phenomenal from the skyline down to the sidewalk. Prototype
 branch only: `claude/street-block-prototype`. Nothing goes to `main` without the
 owner asking.
 
+> **NO NIGHT, EVER (owner, 2026-12-15, permanent).** This game will never have
+> night time. No night mode, no dusk, no night lighting, no lit windows at night,
+> no lamp light pools, no night headlights, no `night` uniforms, `--night` flags
+> or code kept "for later". Daylight only: morning to golden hour. Any night code
+> found is deleted, not disabled.
+
+> **NO FOR-SALE OR FOR-LEASE BANNERS (owner, 2026-12-15, permanent).** Nothing in the
+> city advertises a listing: no sale or lease banners, boards or labels.
+
+> **WHEN A STEP IS DONE (owner, 2026-12-15).** No step stops until it looks
+> phenomenal, and at the very least clearly better than the old three.js
+> renderer. The owner is spending the week on visuals. Steps do NOT screenshot
+> the old renderer (wasted time); the chief of staff (the parent session) judges
+> each step's `shots/<step>/*.jpg` against it and accepts or sends the step back.
+
 ## How the city gets to the screen (step 1, landed)
 
 - The game (`src/godot/bridge.ts`) sends Godot its city whenever it is generated
@@ -51,6 +66,28 @@ is replaced.
 4. **Light and atmosphere.** Time of day, DAYLIGHT ONLY (owner 2026-12-15: no night whatsoever; the hour is held to sun >= 6 degrees),
    sky, fog and haze, seasons and weather, water that reflects, post-processing
    and quality tiers that stay fast.
+   *Step 4 as built* (`godot/atmosphere.gd`, `sky.gdshader`, `water.gdshader`,
+   `snow.gdshaderinc`): a daylight clock from the game's month (sun >= 6 degrees), the
+   game's weather via the bridge's `{t:"sky"}`, haze, golden hour, the far shore, foam,
+   drifting cloud shadows, seasons on the trees, snow on roofs, a warm split-tone grade.
+   Globals for other shaders: `city_season`, `city_snow` (use `city_snow_apply` from
+   `snow.gdshaderinc`), `city_wet`.
+
+   *Cost per tier* (2026-12-15, metro payload, 1280x720, Forward+ on lavapipe =
+   software Vulkan on CPU: compare the RATIOS, not the milliseconds; mean of 60 frames
+   after 30, `--frame-ms`):
+
+   | Tier | What it adds | Overview 700 m | Street level |
+   |---|---|---|---|
+   | 0 low | 2-split sun shadows, cheap glow, haze, 0.75 render scale, MSAA 2x | 320 ms (1.0x) | 755 ms (1.0x) |
+   | 1 medium | + SSAO, 4 splits, TAA, reflection probe, full scale | 700 ms (2.2x) | 1213 ms (1.6x) |
+   | 2 high | + SSR, SSIL, SDFGI, PCSS sun | 1075 ms (3.4x) | 1989 ms (2.6x) |
+
+   Pictures must be taken with lavapipe present (`ls /usr/share/vulkan/icd.d/lvp_icd*`):
+   without it Godot silently falls back to OpenGL (Compatibility), which has no
+   SSAO/SSIL/SSR/SDFGI and caps lights at 8 an object, so nothing it shows is the real
+   renderer. bootstrap.sh now installs it and warns if it is missing.
+
 5. **Life.** Moving traffic and pedestrians, construction sites that read as
    sites (fences, hoardings, cranes, the frame rising), signage with the game's
    real tenant names, for-sale banners.

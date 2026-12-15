@@ -154,6 +154,9 @@ fn with_street_retail(mix: Mix, floors: f64, r: &Rec, m: &Market) -> Mix {
     rest_of_mix(&mix, share)
 }
 
+/// dev.ts tickCityGrowth's delivery programme: capRetail(withStreetRetail(mix)) (the city's ground floor too).
+pub fn street_programme(mix: Mix, floors: f64, r: &Rec, m: &Market) -> Mix { cap_retail(with_street_retail(mix, floors, r, m), floors) }
+
 fn cap_retail(mix: Mix, floors: f64) -> Mix {
     let share = mix.get(RETAIL).unwrap_or(0.0);
     if share <= 0.0 || floors <= 0.0 { return mix; }

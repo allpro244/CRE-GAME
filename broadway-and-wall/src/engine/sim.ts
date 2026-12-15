@@ -1806,7 +1806,7 @@ function* tickMonthSteps(
   // City Hall: the budget, the bonds, the mayor — after the swans have reset
   // the month's job and migration pulls it adds to (citygov.ts).
   viaRs("tickCityGov", s, () => tickCityGov(s));
-  tickCityGrowth(s, parcels, bbls, adjacency);
+  viaRs("tickCityGrowth", s, () => tickCityGrowth(s, parcels, bbls, adjacency));
   viaRs("tickDevelopments", s, () => tickDevelopments(s, parcels));
   // Player site-risk can slip a job after econ settled it. Put the SF back
   // into the queue and out of stock — same identity as city funding slips.

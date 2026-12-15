@@ -1524,6 +1524,10 @@ the month much. So:
   (`openingNote`) spread across the live desks by `bookShareOf` less what each already holds of the town's named paper
   (`classed_loan_book`), best debt yield first, under each desk's one-borrower limit on the book it opens with. The
   new-game states seed over 5,000 notes on the replays, every one matching.
+- **A book bought on one cheque** (step `packageAll`; `engine-rs/src/month/package.rs`): rivalDebt.ts
+  `financePackage` (`finance_package(s, i, total, &[(bbl, v, noi, class, condition)])`: the package's debt spread
+  by value, each piece written by its desk), for portfoliosale.ts tickPortfolios; its sizing (packageFinance) is
+  the listings port's portfolio.rs `package_finance`.
 - **The exit's small pieces, for the month's close** (step `exitPartsAll`; `engine-rs/src/month/playerexit.rs`):
   vehicles.ts `routeProceeds` (a fund deed, a co-owned one, a syndicate, a JV partner, none; a surplus and a
   shortfall), sponsor.ts `markSponsor` of every kind (with the lost-standing alert), and, already ported, facility.ts
@@ -2029,9 +2033,54 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   build), best surplus per dollar of its equity first; a scheme it cannot fund is listed when a buyer nets more than
   the site without it. 56 replays match (every copy moves); in comparable states the branches all fire (6 sites
   listed, 30 starts, 387 repositionings, 8 teardowns over 24 states).
-- **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
-  - The plan's display lines (`noiLines`, `useLines`, the lender's note).
-  - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).
+- **The firms' development review** (step `firmDevReviews`; `engine-rs/src/month/firmreview.rs`; dev.ts `firmDevReviews`
+  was extracted from tickCityGrowth's last two lines so the replay calls the same loop). Each living firm with a team
+  works its looks over its passive leads (a founder's site, the lots next to its own) and its canvass. It screens
+  standing buildings for `worthClearing`, prices its own scheme (`devScheme`, assembled with `assembledLandBasis`),
+  picks the build tier by `tierProfit` (with `reserveGap`, which reads the plan's capital plan: `Plan.upkeep_cx` is
+  new), and commits the best surplus per dollar of its own equity (`commitPlan`: the land contract, its deposit leg,
+  `dev.commit` on the cause ledger with `whyBelief`, and the month's orders). `raiseContract`, `dropProposal`,
+  `noteOpening`, `retailWantsMixed`, `cityCoverage` (the mixed stack's tightest coverage) and teamFor's looks come
+  with it. TRAP: teamFor reads the team with no parcel table (`devTeamOf(s, null, r)`), unlike the January sizing,
+  which reads it with one. 42 replays match once the firms' investorPool fix (#1298) is in; the PREP plants a
+  founder's site that assembles and old one-storey buildings, so every branch fires in comparable states (96 commits,
+  73 under a land contract, 62 teardowns, 62 at another tier, assembly, 109 openings over 36 states).
+- **The committed schemes come due** (step `breakCommittedPlans`; `engine-rs/src/month/breakplans.rs`, with dev.ts
+  `breakCityGround` on the monthly path, `assemblyFree` and `demolishFor`). Each plan whose start month has come is
+  re-read on today's numbers and the firm's own hurdle (`firm_hurdle`; the street's `street_read` for a plan with no
+  firm). It starts (the job, the pipeline, `claim_job`, the contract at its bid, the teardown), closes on its land
+  contract and holds the lot, or walks (the deposit stays with the holder). 42 replays match. The PREP's plans are
+  drawn from the firm's own `devScheme` but are not ones the review committed, and most fail the firm's hurdle at
+  today's rents. It raises rents on most copies so the start branch fires (10 starts, 3 teardowns, 38 closings over
+  36 states). breakCityGround's backdated opening frames are not ported (game creation only).
+- **The town's builders, once a month** (step `tickBuildersAll`; `engine-rs/src/month/founders.rs`: dev.ts
+  `publicOpenings`, `tickBuilders` with `convertRegister`, `tickBuilderFirms` and `foundersFor`). A withdrawn listing
+  whose scheme clears its last ask is an opening. A founder sets up for an opening when its need fits the year's
+  first-time money (rivals.ts `firstCloseOf`, `firstClosedThisYear`, `noteFirstClose`), there is a seat
+  (`firmCeiling`/`firmSeats`) and the scheme passes (`founderScheme`); it is named by `builderName`. A builder with
+  a year of looks and nothing found or held winds up at the January sizing. An old save's register becomes firms.
+  42 replays match; every branch fires in comparable states (15 founded, 9 wound up, 3 public openings, 24 register
+  conversions over 48 states).
+- **The deliveries** (step `tickDeliveries`; `engine-rs/src/month/deliveries.rs`; dev.ts `tickDeliveries` was
+  extracted from tickCityGrowth's first loop, no rule change). Each job whose month has come opens: on the map with
+  its ground floor (`land::street_programme`, new: capRetail(withStreetRetail) for a job with no programme), the
+  block's demand nudged, the record and the city's list written. It then goes to whoever built it: a ground lessee;
+  the firm (rivals.ts `jobDelivered`: the deed, the construction debt rolled into a takeout row, the team resized
+  with the parcel table); or an old register's merchant (`settleMerchant` and `settleBuilder`: worth against the
+  loan, the keys handed back and a receiver's listing, the builder folding). 42 replays match (179 takeouts, 30
+  merchant settlements, 22 receiver listings, 14 builders folding over 48 states; the ground-lessee branch is not
+  reached). TRAP: a NaN set through `serde_json::json!` becomes null and then an absent field; TypeScript keeps
+  `reserve: NaN` on the object, so the field is set directly.
+- **The teams** (step `tickDevTeams`; citygrowth.rs `tick_dev_teams`): sized in January and for a firm with none,
+  with the parcel table (the firms' `size_dev_team_with`, #1298). 42 replays match.
+- **tickCityGrowth whole** (step `tickCityGrowth`; citygrowth.rs `tick_city_growth`), under `viaRs` in sim.ts. The
+  crews, the exit valves, the deliveries, the openings and builders, the teams, the committed schemes and every
+  firm's review. rs-step, rs-shadow and rs-drive (3 months, seeds 550991 and 12007) match. It leans on the firms'
+  `size_dev_team_with` and investorPool fix (#1298), listings.rs `owner_ask_psf` and `house_broker_name`, and
+  investors.rs `draw_rival_raise`.
+- **What item 5 still needs:** nothing the month runs. The plan's display lines (`noiLines`, `useLines`, the
+  lender's note) are read only by the UI and never stored in GameState; breakCityGround's backdated opening frames
+  run only at game creation (seedOpeningPipeline).
 - **Lot splits recorded** (step `tickSplits`; `engine-rs/src/month/splits.rs`). lotsplit.ts `tickSplits`
   whole. It only finishes splits filed in old saves (new ones are no longer filed), but it is the one step that
   writes the parcel table, so it is ported rather than left behind. What it does:

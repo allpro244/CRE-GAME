@@ -373,6 +373,10 @@ const ALL = {
   repriceTape: (s) => E.repriceTape(s, parcels),
   // the defaults' listings (sim.ts listDefaults): the lenders' REO and the owners in default, a known shop's first look
   listDefaults: (s) => E.listDefaults(s, parcels),
+  // the owners' reviews (sim.ts listReviews, the month's): the maturity window, works delivered, the first reveal, reviews
+  listReviews: (s) => E.listReviews(s, parcels, Object.keys(parcels), false),
+  // the denominator effect's sales (sim.ts listRebalance)
+  listRebalance: (s) => E.listRebalance(s, parcels, Object.keys(parcels)),
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
   noteStreetSubjectRents: (s) => {
     const owned = new Set();
@@ -3062,6 +3066,41 @@ const PREP = {
   // run out, lapsed, held by you, the city's
   // firms' loans in workout past the cure period (some held by a note buyer, some short of it), owners' notes in
   // default (some on a firm's deed or already listed), shops that know you (and the calls switched off)
+  // notes a year or less from their balloon (some already read this term, some in default or on a deed you hold),
+  // holders with cash, a year's CFADS and nothing; works done and not; the reveal not yet run; holders with an
+  // event this month (a death's review, a retirement's, a divorce's); deeds on their basis month's anniversary
+  listReviews: (x) => {
+    for (const sl of Object.values(x.streetLoans ?? {})) {
+      const r = rand();
+      if (r < 0.3) { sl.maturityM = x.month + 1 + Math.floor(rand() * 12); if (rand() < 0.8) delete sl.leadM; else sl.leadM = sl.originM; if (rand() < 0.3) sl.balance = Math.round(sl.balance * (1.2 + rand())); }
+      if (rand() < 0.05) sl.status = "default";
+      if (rand() < 0.2) (x.holderCash ??= {})[sl.holderId] = rand() < 0.5 ? 0 : Math.round(sl.balance * rand());
+    }
+    const keys = Object.keys(parcels), h0 = Object.values(x.holdings ?? {})[0];
+    for (let i = 0; i < 6; i++) {
+      const b = keys[Math.floor(rand() * keys.length)];
+      (x.deedWorks ??= {})[b] = { q: 0.5 + rand() * 0.4, doneM: x.month - (rand() < 0.6 ? 0 : -3), cost: 1e5, holderId: "s0" };
+    }
+    if (rand() < 0.3) { delete x.holdRevealM; if (rand() < 0.6) delete x.holderPrem; }
+    const reasons = ["retire", "divorce", undefined];
+    for (const [id, l] of Object.entries(x.holderLife ?? {})) if (rand() < 0.2) { l.reviewM = x.month; const w = reasons[Math.floor(rand() * 3)]; if (w) l.reviewWhy = w; else delete l.reviewWhy; }
+    for (const b of keys) {
+      const rec = parcels[b];
+      if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
+      const r = rand();
+      if (r < 0.3) (x.lastTradeM ??= {})[b] = x.month - 12 * (1 + Math.floor(rand() * 5));
+      else if (r < 0.35 && h0) x.holdings[b] ??= JSON.parse(JSON.stringify(h0));
+    }
+  },
+  // the fiscal year's close (and not), institutions' books read before (a market that fell, one that rose) and not,
+  // the register's appraisals on some deeds
+  listRebalance: (x) => {
+    if (rand() < 0.7) x.month = 12 * Math.floor(x.month / 12) + 6;
+    const keys = Object.keys(parcels);
+    for (let i = 0; i < 200; i++) { const b = keys[Math.floor(rand() * keys.length)]; if (rand() < 0.5) (x.streetDeedValue ??= {})[b] = Math.round(1e6 + rand() * 3e7); }
+    if (x.holderAlloc && rand() < 0.5) for (const a of Object.values(x.holderAlloc)) { a.eq *= 0.5 + rand(); a.other = Math.round(a.other * (0.2 + rand())); }
+    else if (rand() < 0.5) delete x.holderAlloc;
+  },
   listDefaults: (x) => {
     for (const cl of Object.values(x.cityLoans ?? {})) {
       const r = rand();

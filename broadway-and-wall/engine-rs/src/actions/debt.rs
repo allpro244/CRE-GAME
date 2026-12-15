@@ -20,6 +20,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }),
         "repayLoc" => repay_loc(s, num(args, 0)),
         "payOffLoan" => pay_off_loan(s, &super::text(args, 0)),
+        "paydownLoan" => paydown_loan(s, &super::text(args, 0), num(args, 1)),
         _ => return None,
     })
 }
@@ -108,4 +109,69 @@ fn pay_off_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     } else { format!("Paid off {addr}: ${} to {lender}{and_mezz}. Free and clear.", loc_str(balance)) };
     news(s, NewsItemKind::Deal, text);
     Outcome { msg: Some(if penalty > 0.0 { format!("Paid off — ${} (incl. ${} break fee).", loc_str(due), loc_str(penalty)) } else { format!("Paid off — ${}.", loc_str(due)) }), ..Default::default() }
+}
+
+/// debt.ts paydownLoan (withinAdvanceCap over paydownLoanUncapped): a partial prepayment from cash and the line,
+/// the paper's own prepayment terms on the dollars that leave early, the payment recast, and a breached covenant
+/// lifted where the smaller loan is back onside.
+pub fn paydown_loan(s: &mut GameState, bbl: &str, amount: f64) -> Outcome {
+    let before = s.clone();
+    let o = with_town(s, |s, dv, p, snap| paydown_loan_uncapped(s, dv, p, snap, bbl, amount));
+    if o.err.is_none() {
+        if let Some(why) = super::advance_cap_refusal(&before, s) { return Outcome::err(why); }
+    }
+    o
+}
+fn paydown_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str, amount: f64) -> Outcome {
+    let Some(h0) = s.holdings.get(bbl).cloned() else { return Outcome::err("Nothing to pay down on that deed.") };
+    let Some(loan0) = h0.loan.val().cloned() else { return Outcome::err("Nothing to pay down on that deed.") };
+    if let Some(why) = super::consent_for(s, Some(&h0), super::Consent::Debt) { return Outcome::err(why); }
+    let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Outcome::err("Unknown parcel.") };
+    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return Outcome::err("Pledged to your facility. Pay down the facility instead."); }
+    let amt = round(amount);
+    if !amt.is_finite() || amt <= 0.0 { return Outcome::err("Pay down a positive amount."); }
+    let bal = round(loan0.balance.0);
+    if amt >= bal { return Outcome::err("That is the full balance. Use Pay off."); }
+    let penalty = crate::month::facility::prepay_penalty(&loan0, amt, s.month.0, &s.econ);
+    let due = amt + penalty;
+    let room = credit::fundable_now(s, dv, p, snap, true);
+    if room < due {
+        let pen = if penalty > 0.0 { format!(" (${} + ${} to prepay early)", loc_str(amt), loc_str(penalty)) } else { String::new() };
+        return Outcome::err(format!("Need ${}{pen} — you have ${} in cash and on your line.", loc_str(due), loc_str(max(0.0, round(room)))));
+    }
+    let paid = credit::fund_cash_need(s, dv, p, snap, due, true);
+    if paid < due { return Outcome::err(format!("Could not raise the ${} from cash and the line.", loc_str(due))); }
+    crate::month::playerloans::log_principal(s, -amt, bbl);
+    if penalty > 0.0 { crate::month::fund::log_books_deed(s, "debtSvc", penalty, bbl, false); }
+    let month = s.month.0;
+    {
+        let l = s.holdings.get_mut(bbl).unwrap().loan.val_mut().unwrap();
+        l.balance = JsNum(max(0.0, l.balance.0 - amt));
+        crate::month::signing::recast_payment(l, month);
+    }
+    let h = s.holdings.get(bbl).unwrap().clone();
+    let loan = h.loan.val().unwrap().clone();
+    let lender = crate::month::playerloans::loan_lender(&loan);
+    let rec_now = lots::resolve_rec(p, s, snap, bbl);
+    let addr = rec_now.as_ref().map_or(bbl.to_string(), |r| r.address.clone());
+    let mut cured = false;
+    if let Some(rn) = &rec_now {
+        if loan.dscrFail == Some(true) || loan.breachMs.map_or(0.0, |v| v.0) > 0.0 {
+            let d2 = if loan.minDSCR.0 > 0.0 && loan.dscrFail == Some(true) { crate::month::playerloans::dscr(s, rn, &h) } else { None };
+            let l2 = if crate::month::playerloans::ltv_tested(&loan) { crate::month::playerloans::ltv(s, dv, rn, &h) } else { None };
+            if d2.is_none_or(|d| d >= loan.minDSCR.0) && l2.is_none_or(|l| l <= loan.maxLTV.0) {
+                let l = s.holdings.get_mut(bbl).unwrap().loan.val_mut().unwrap();
+                l.sweep = false; l.cleanQs = JsNum(0.0); l.breachMs = Some(JsNum(0.0)); l.dscrFail = None;
+                cured = true;
+            }
+        }
+    }
+    let _ = rec;
+    let l = s.holdings.get(bbl).unwrap().loan.val().unwrap().clone();
+    let pen_txt = if penalty > 0.0 { format!(", plus ${} to prepay early", loc_str(penalty)) } else { String::new() };
+    let text = format!("Paid ${} off the {lender} note on {addr}{pen_txt}. ${} left; the payment is now ${} a month.{}", loc_str(amt),
+        loc_str(round(l.balance.0)), loc_str(l.monthlyPmt.0), if cured { " The covenants are back onside: the cash sweep is lifted." } else { "" });
+    news(s, NewsItemKind::Deal, text);
+    let pen_msg = if penalty > 0.0 { format!(" (+${} prepayment)", loc_str(penalty)) } else { String::new() };
+    Outcome { msg: Some(format!("Paid down ${}{pen_msg} — payment now ${}/mo.", loc_str(amt), loc_str(l.monthlyPmt.0))), ..Default::default() }
 }

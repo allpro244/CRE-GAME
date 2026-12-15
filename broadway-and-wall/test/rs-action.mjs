@@ -64,6 +64,16 @@ const ACTIONS = {
       if (rand() < 0.15 && hs[1]?.loan) { delete hs[1].loan; hs[1].loan = null; }
     },
   },
+  // debt.ts paydownLoan: each deed by nothing, a bad amount, a little, half, and the whole balance; the payOffLoan
+  // states, and covenants breached (a sweep on, months in breach) that a smaller loan may cure
+  paydownLoan: {
+    ts: (s, a) => E.paydownLoan(s, parcels, ...a),
+    cases: (s) => [...Object.values(s.holdings ?? {}).flatMap((h) => { const b = h.loan?.balance ?? 1e6; return [[h.bbl, 0], [h.bbl, NaN], [h.bbl, 1e5], [h.bbl, b * 0.5], [h.bbl, b * 0.95], [h.bbl, b]]; }), ["9999999999", 1e5]],
+    prep: (x) => {
+      ACTIONS.payOffLoan.prep(x);
+      for (const h of Object.values(x.holdings ?? {})) if (h.loan && rand() < 0.5) { h.loan.dscrFail = rand() < 0.6; h.loan.breachMs = Math.floor(rand() * 4); h.loan.sweep = true; h.loan.cleanQs = 1; }
+    },
+  },
   repayLoc: {
     ts: (s, a) => E.repayLoc(s, ...a),
     cases: (s) => [[0], [-1], [NaN], [1e4], [(s.loc?.balance ?? 0) / 2], [s.loc?.balance ?? 0], [1e12]],

@@ -1,9 +1,10 @@
 // What the real game sends Godot, recorded in a browser, for replaying into a shot
-// (godot/shell.gd --msgs-file). The page is the game's one-file build with a stand-in
+// (godot/shell.gd: --payload-file=<out>/city.json --msgs=<out>/<lens>.json). The page is the game's one-file build with a stand-in
 // for godot_wry's window.ipc, so src/godot/bridge.ts runs exactly as in the Godot window:
 // menu -> the run starts (Somewhere, seed 12345) -> months played -> each lens opened.
 //   node tools/page-msgs.mjs <out dir> [months=12] [lens,lens,...]
-// Writes <out>/<lens>.json: the latest city, sky, dyn, owned, lens and lensdata messages.
+// Writes <out>/city.json (the city the page sent) and <out>/<lens>.json: the latest sky, dyn,
+// owned, lens and lensdata messages.
 // Needs playable/broadway-and-wall.html (pnpm package:playable).
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -41,13 +42,14 @@ console.log("bought", bought, "holdings", await page.evaluate(() => Object.keys(
 for (let i = 0; i < 4; i++) await page.evaluate(() => window.__store.getState().advance({ quiet: true }));   // the purchase closes
 
 const latest = (msgs, t) => msgs.filter((m) => m.t === t).pop();
+writeFileSync(join(out, "city.json"), JSON.stringify(await page.evaluate(() => window.__msgs.filter((m) => m.t === "city").pop()?.city)));
 for (const lens of lensArg.split(",")) {
   const t0 = Date.now();
   await page.evaluate((l) => window.__store.getState().setLens(l), lens);
   await page.waitForTimeout(300);
   const msgs = await page.evaluate(() => window.__msgs);
   const ld = latest(msgs, "lensdata");
-  const keep = ["city", "sky", "dyn", "owned"].map((t) => latest(msgs, t)).filter(Boolean);
+  const keep = ["sky", "dyn", "owned"].map((t) => latest(msgs, t)).filter(Boolean);
   keep.push({ t: "lens", lens }, ld);
   writeFileSync(join(out, lens + ".json"), JSON.stringify(keep));
   const n = ld ? Object.keys(ld.vals).length : 0;

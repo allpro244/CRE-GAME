@@ -3524,9 +3524,15 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
 - The street's books bought (corporate, 2026-12-15): portfoliosale.ts `buyPortfolio`, `offerStreetBook`,
   `acceptStreetBook` in `actions/portfolio.rs`, each deed conveyed by sales' `execute_purchase` (all or none), a
   desk's REO deeds settled with the desk, the package applied to a live 1031. rs-action: each done and refused.
-  GAP (sales'): `execute_purchase` at a NaN price (a jittered market pricing a deed at NaN) writes the holding through
-  `json!`, which drops a NaN `assessed` that TypeScript keeps as null, and the books' NaN line (fund.rs); rs-action
-  leaves such books out until it is fixed.
+  TRAP (closed by sales in #1384): `execute_purchase` at a NaN price (a jittered market pricing a deed at NaN) wrote
+  the holding through `json!`, which dropped a NaN `assessed` that TypeScript keeps as null; costBasis and assessed
+  are now set on the struct.
+  TRAP (open, the typed state's): a book of two or more deeds, one priced at NaN, puts NaN on the books' `bought`
+  line, and TypeScript's line stays NaN through the next leg (`(e.bought ?? 0) + amt`: NaN is not nullish). The
+  typed state reads a JSON null and an in-memory NaN alike (JsNum NaN), so fund.rs `add`'s `nz` restarts the line
+  at 0 on the next leg and Rust writes a number where TypeScript writes null. One deed alone matches (sales'
+  replay). No game prices a deed at NaN, so rs-action leaves such books out; closing it needs the books' lines to
+  tell null from NaN (Option<JsNum>), the same split as every `?? 0` read of a line written in the same action.
 
 ### Phase 5 — what Rust unlocks (after the port)
 

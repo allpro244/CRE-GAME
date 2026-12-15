@@ -104,3 +104,46 @@ pub fn grow_opening_households(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if let Some(pool) = e.pool.as_mut() { pool.set("multifamily", JsNum(o)); }
     }
 }
+
+/// owners.ts registerMix: the register's mix of holder kinds by tier, read at the opening's economy (frozen on the
+/// state at firstListings).
+pub fn register_mix(s: &GameState, p: &JsMap<ParcelRecord>) -> JsMap<Vec<JsNum>> {
+    use super::composition as C;
+    use crate::state::types::AssetClass;
+    let e = &s.econ;
+    let pop = e.population.map_or(0.0, |v| v.0);
+    let emp = if pop != 0.0 && !pop.is_nan() { C::emp_share(pop) } else {
+        // nationalEmp: the national employer share, population-weighted over CBP's tiers
+        let (mut tp, mut x) = (0.0, 0.0);
+        for t in T::CBP_TIERS_ALL { tp += t[0]; x += t[0] * C::emp_share(t[0] * 1e6 / t[1]); }
+        x / tp
+    };
+    let inh = crate::month::holderlife::inherited_share();
+    let mut acc = [[0.0f64; 4]; 3];
+    let mk = crate::month::land::market_of(e);
+    let lp = crate::month::value::LandPx::new(e, mk.as_ref());
+    let dollar = e.priceLevel.map_or(1.0, |v| v.0) * e.cpi.map_or(1.0, |v| v.0);
+    for (bbl, rec) in p.0.iter() {
+        let k = match rec.class { AssetClass::Office => "office", AssetClass::Retail => "retail", AssetClass::Multifamily => "multifamily", AssetClass::Industrial => "industrial", _ => continue };
+        if !(rec.bldgArea.0 > 0.0) { continue; }
+        let v = crate::month::value::asset_value(&lp, rec, e, crate::month::holding::initial_condition(rec), None);
+        let v12 = v / dollar * T::CPI_2012_PER_2024;
+        let sh = C::share_of(k, rec.bldgArea.0, v12, emp, true);
+        let tier = crate::month::owners::tier_of(rec, crate::month::owners::hash01(&format!("{bbl}:t")));
+        let row = &mut acc[match tier.as_str() { "major" => 0, "middle" => 1, _ => 2 }];
+        // shares: [8] nonprofit, [9] occupier, [10] individual, [11] local_llc
+        row[0] += sh[8];
+        row[1] += sh[9] + sh[10] * (1.0 - inh);
+        row[2] += sh[10] * inh;
+        row[3] += sh[11];
+    }
+    let all: Vec<f64> = (0..4).map(|i| acc.iter().fold(0.0, |a, r| a + r[i])).collect();
+    let norm = |r: &[f64]| -> Option<Vec<f64>> { let t = r.iter().fold(0.0, |a, x| a + x); if t > 0.0 { Some(r.iter().map(|x| x / t).collect()) } else { None } };
+    let town = norm(&all).unwrap_or_else(|| vec![0.25; 4]);
+    let mut out = JsMap::new();
+    for (ti, t) in ["major", "middle", "small"].iter().enumerate() {
+        let v = norm(&acc[ti]).unwrap_or_else(|| town.clone());
+        out.set(t, v.into_iter().map(|x| JsNum(round(x * 1e6) / 1e6)).collect());
+    }
+    out
+}

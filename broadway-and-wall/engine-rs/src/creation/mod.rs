@@ -323,6 +323,10 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
         }
         // a save this version wrote, read back (save.ts migrateSaveState's path for it)
         "loadSave" => load::load_save(s)?,
+        "registerMix" => if s.registerMix.is_none() {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            s.registerMix = Some(first::register_mix(s, &p));
+        },
         "growOpeningHouseholds" => {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
             first::grow_opening_households(s, &p);

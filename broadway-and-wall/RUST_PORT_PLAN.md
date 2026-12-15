@@ -2140,6 +2140,29 @@ When every call goes through Rust, the month can cross once (phase 2), and that 
 today a Rust-driven month is slower (19.5 s of Rust steps against 2.8 s of TypeScript steps over 6 months), all of
 it the state's JSON crossing at every step.
 
+### The month's TypeScript gaps: phase 4's own measure (2026-12-15)
+
+`test/rs-gaps.mjs` (TypeScript only, no Rust build) plays months and, at every `viaRs` step, compares the state the
+step is handed with the state the previous step left. Where they differ, unported code ran in between: a GAP. The
+month is one Rust call when there are none. It also reports stretches that took time but changed nothing (unported
+code idle that month). A gap is a lower bound: code that changed nothing, or only module memory, does not show.
+
+On main at c0e1a62 (6 months, seeds 550991 and 12007, the idle opening player): **8 gaps**, about half the month's
+TypeScript time, and no idle stretches over 5 ms. By owner:
+- the month's opening (`freshMonthViews`, `restoreCuts`, `migrateEconomy`, `s.month++`): chief of staff, in the
+  phase-4 runner;
+- `tickStreetRolls → tickEcon`: noteStreetSubjectRents (listings);
+- `tickFirm → tickFirmHeldLoans`, 1.3 s, the largest: the firms' turn (tickRivals, tickRivalAssembly,
+  tickRivalTakeovers, tickCorporate, tickOffTape) plus tickPrivateBorrow, tickNotes and maybeSellYourLoan (firms,
+  corporate, sales, loans);
+- `tickCityGov → tickDevelopments`: tickCityGrowth (dev/city);
+- `tickBrokerCalls → tickTakePrivateApproach`: tickListingAbsorption, the surveys, tickPortfolios (sales, listings);
+- `stampPnlMonth → quietDeskAndCentury`: checkMilestones, stampYearMark (month close, #1288);
+- `quietDeskAndCentury → reconcileContracts`: refreshListings (listings);
+- `tickTaxAppeals → settleLeasingPayables`: tickLoc (loans, #1262).
+A player who owns and borrows opens more (the holdings loop, the line); run it again with the levered player once
+rs-player lands.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

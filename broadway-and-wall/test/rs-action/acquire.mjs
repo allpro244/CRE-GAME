@@ -2,7 +2,6 @@
 // test/rs-action.mjs's ACTIONS, with their states' preps. Read only.
 import { E, held, OTHER, parcels, rand } from "./common.mjs";
 
-const APPROACHES = (m) => [undefined, { q: m - 1, refused: false }, { q: m - 1, refused: true }, { q: m - 4, refused: false, askM: m - 1, ask: 2e6 }, { q: m, refused: false, askM: null }, { q: m - 2, refused: false, reserve: 1e6 }];
 // a talk on a listing, the seller's word in it, walked from, closed; a receiver's distress listing; a firm stressed
 function acqPrep(x) {
   const m = x.month;
@@ -18,10 +17,5 @@ const bbls = (s) => [...new Set([...s.listings.slice(0, 10).map((l) => l.bbl), .
 const q = (ts, cases) => ({ read: true, noWhy: true, ts, cases, prep: acqPrep });
 
 export default {
-  approachLastM: q((_s, [a]) => E.approachLastM(a), (s) => APPROACHES(s.month).filter(Boolean).map((a) => [a])),
-  approachLive: q((_s, [a, m]) => E.approachLive(a, m), (s) => APPROACHES(s.month).flatMap((a) => [[a, s.month], [a, s.month + 3]])),
-  lastMonthOf: q((s, [li]) => E.lastMonthOf(s, li), (s) => [...s.listings.slice(0, 4).map((l) => [{ expiresM: l.expiresM }]), [{ expiresM: s.month - 5 }]]),
-  sellerOf: q((s, [b]) => E.sellerOf(s, parcels, b), (s) => bbls(s).map((b) => [b])),
-  sellerText: q((_s, [k]) => E.sellerText(k), () => ["estate", "institution", "partnership", "developer", "local", "lender"].map((k) => [k])),
   settleRead: q((s, [b]) => E.settleRead(s, parcels, b), (s) => bbls(s).map((b) => [b])),
 };

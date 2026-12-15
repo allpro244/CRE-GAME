@@ -17,7 +17,7 @@ pub fn living_rivals(s: &GameState) -> impl Iterator<Item = &Rival> { s.rivals.i
 
 /// rivals.ts firmEntryPitch: the street's appetite for a new fund (leverage × product × thin).
 pub struct EntryPitch { pub leverage: f64, pub product: f64, pub thin: f64, pub pitch: f64, pub traded: f64, pub firms: f64, pub slots: f64, pub distress: bool }
-pub(crate) fn firm_entry_pitch(s: &GameState) -> EntryPitch {
+pub(super) fn firm_entry_pitch(s: &GameState) -> EntryPitch {
     let c = |k: &str| s.econ.capRate.get(k).map_or(f64::NAN, |v| v.0);
     let cap = (c("office") + c("retail") + c("multifamily") + c("industrial")) / 4.0;
     let spread = cap + super::dealview::underwritten_growth_pct(&s.econ) - (s.econ.indexRate.0 + RATE_SPREAD);

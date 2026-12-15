@@ -24,7 +24,6 @@ pub mod offmarket;
 pub mod queries;
 pub mod quotes;
 pub mod renovation;
-pub mod rivals;
 pub mod settings;
 
 /// What an action answers besides the state.
@@ -101,7 +100,6 @@ const RUNS: &[Run] = &[
     offmarket::run,
     queries::run,
     renovation::run,
-    rivals::run,
     settings::run,
 ];
 

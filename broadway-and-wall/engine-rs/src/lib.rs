@@ -151,6 +151,14 @@ pub fn state_step(name: &str, text: &str) -> String {
 }
 
 #[cfg(feature = "typed-state")]
+/// Phase 4: one of the player's actions (month/playeract.rs) with its arguments (JSON) on a state's JSON: the
+/// state's JSON after it (then \u{1} and its answer, where it gives one), or "error: ...".
+#[wasm_bindgen]
+pub fn action_json(name: &str, args: &str, text: &str) -> String {
+    month::action_json(name, args, text).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
 /// Phase 3's timing (tools/rs-step-bench.mjs): one ported step run `n` times on
 /// fresh copies of a state read once. Returns `n`, or "error: ...". The caller
 /// times two counts and takes the difference, so the JSON is not in the time.

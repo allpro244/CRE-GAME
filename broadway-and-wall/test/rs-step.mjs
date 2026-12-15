@@ -2179,6 +2179,20 @@ ALL.firmEntryPitchAll = (s) => { const p = E.firmEntryPitch(s); return [p.levera
 ALL.tickRivalTakeovers = (s) => E.tickRivalTakeovers(s, parcels);
 // auction.ts tickAuction: the banks' foreclosure files on the street, a funded reinstate, then August's credit bids
 ALL.tickAuction = (s) => E.tickAuction(s, parcels);
+// THE PLAYER'S ACTIONS (month/playeract.rs; RUST_PORT_PLAN.md phase 4, the interface's calls): each TypeScript action
+// returns a new state, put back into the replay's; one that answers (`{ s, err?, msg? }`) returns its answer
+const into = (s, n) => { if (n !== s) { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, n); } };
+const answer = (s, r) => { into(s, r.s); return { err: r.err, msg: r.msg }; };
+ALL["act:setStance"] = (s, a) => into(s, E.setStance(s, a.bbl, a.stance, a.use));
+ALL["act:setOps"] = (s, a) => into(s, E.setOps(s, a.bbl, a.ops));
+ALL["act:setFlatsPricing"] = (s, a) => into(s, E.setFlatsPricing(s, a.bbl, a.mode));
+ALL["act:setFlatsTerms"] = (s, a) => into(s, E.setFlatsTerms(s, a.bbl, a.t));
+ALL["act:setMinLeaseSf"] = (s, a) => into(s, E.setMinLeaseSf(s, a.bbl, a.sf));
+ALL["act:setMinLeaseSfAll"] = (s, a) => into(s, E.setMinLeaseSfAll(s, a.sf));
+ALL["act:setLeasingHold"] = (s, a) => into(s, E.setLeasingHold(s, a.bbl, a.on));
+ALL["act:delist"] = (s, a) => into(s, E.delist(s, a.bbl));
+ALL["act:declineSaleOffer"] = (s, a) => into(s, E.declineSaleOffer(s, a.bbl));
+ALL["act:pullGroundOffer"] = (s, a) => answer(s, E.pullGroundOffer(s, a.bbl));
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
 const READERS = new Set(["firmEntryPitchAll", "firmMoveAll", "quietOfferAll", "refiQuotesAll", "netWorthAll", "playerQuoteAll", "planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll", "holdoutAll", "entryPitchAll"]);
 const retSeen = {};
@@ -6757,6 +6771,50 @@ const ARGS = {
     return JSON.parse(JSON.stringify(out));
   },
 };
+// The player's actions: their arguments, and states that reach their branches. Drawn from their own sequence (arand),
+// so the other steps' jitter is the same with or without them.
+let alcg = 0x6d2b79f5;
+const arand = () => ((alcg = (Math.imul(alcg, 1664525) + 1013904223) >>> 0) / 4294967296);
+const pickOf = (a) => a[Math.floor(arand() * a.length)];
+// a holding of the player's (most of the time), or a lot it does not own
+const actBbl = (x) => { const own = Object.keys(x.holdings); return own.length && arand() < 0.85 ? pickOf(own) : "0-not-yours"; };
+const USES = ["office", "retail", "multifamily", "industrial"];
+Object.assign(ARGS, {
+  "act:setStance": (x) => ({ bbl: actBbl(x), stance: pickOf([0, 1, -1, 2.5, -3, -20, 7]), ...(arand() < 0.4 ? { use: pickOf(USES) } : {}) }),
+  "act:setOps": (x) => ({ bbl: actBbl(x), ops: { ...(arand() < 0.6 ? { service: pickOf([-1, 0, 1]) } : {}), ...(arand() < 0.5 ? { plan: pickOf([0, 1]) } : {}),
+    ...(arand() < 0.5 ? { autoReplace: arand() < 0.5 } : {}) } }),
+  "act:setFlatsPricing": (x) => ({ bbl: actBbl(x), mode: pickOf(["office", "set"]) }),
+  "act:setFlatsTerms": (x) => ({ bbl: actBbl(x), t: { ...(arand() < 0.7 ? { freeW: pickOf([null, 0, 3, 4.6, 20, -2]) } : {}), ...(arand() < 0.6 ? { renew: pickOf(["turn", "ask"]) } : {}) } }),
+  "act:setMinLeaseSf": (x) => ({ bbl: actBbl(x), sf: pickOf([0, 2500, 4999.6, -10, 12000]) }),
+  "act:setMinLeaseSfAll": () => ({ sf: pickOf([0, 3000, 7500.4, -1]) }),
+  "act:setLeasingHold": (x) => {
+    // where the letters are, most of the time
+    const withLoi = (x.lois ?? []).map((l) => l.bbl).filter((b) => x.holdings[b]);
+    return { bbl: withLoi.length && arand() < 0.6 ? pickOf(withLoi) : actBbl(x), on: arand() < 0.6 };
+  },
+  "act:delist": (x) => { const sel = Object.keys(x.holdings).filter((b) => x.holdings[b].sale); return { bbl: sel.length && arand() < 0.8 ? pickOf(sel) : actBbl(x) }; },
+  "act:declineSaleOffer": (x) => { const off = Object.keys(x.holdings).filter((b) => x.holdings[b].sale?.offer); return { bbl: off.length && arand() < 0.8 ? pickOf(off) : actBbl(x) }; },
+  "act:pullGroundOffer": (x) => { const go = Object.keys(x.holdings).filter((b) => x.holdings[b].groundOffer); return { bbl: go.length && arand() < 0.7 ? pickOf(go) : actBbl(x) }; },
+});
+// states for them: buildings on the market (marketed or quiet, some with an offer from a firm or not), fees offered for
+// ground lease, a fee leased out (whose terms are the lessee's), letters on the desk
+const actPrep = (x) => {
+  const own = Object.keys(x.holdings);
+  for (const b of own) {
+    const h = x.holdings[b];
+    const r = arand();
+    if (r < 0.35) {
+      h.sale = { ask: 1e6 + Math.round(9e6 * arand()), listedM: x.month - 2, mode: arand() < 0.5 ? "marketed" : "quiet" };
+      if (arand() < 0.6) h.sale.offer = { price: 2e6, expiresM: x.month + 1, ...(arand() < 0.7 ? { firmId: pickOf(x.rivals ?? [{ id: "r0" }]).id } : {}) };
+      if (arand() < 0.3) h.sale.passed = { r9: 1e6 };
+    }
+    if (arand() < 0.25) h.groundOffer = { years: 99, sinceM: x.month - 1 };
+    if (arand() < 0.15) h.groundLeased = true;
+    if (arand() < 0.2) { h.stanceBy = { office: 1 }; h.minLeaseSf = 2000; h.flatsFreeW = 2; h.flatsRenew = "ask"; h.flatsPricing = "office"; h.autoReplace = true; }
+  }
+  if (own.length && (x.lois ?? []).length && arand() < 0.5) { const b = pickOf(own); for (const l of x.lois.slice(0, 3)) l.bbl = b; }
+};
+for (const k of Object.keys(ARGS)) if (k.startsWith("act:")) PREP[k] = actPrep;
 // holdingsMonth: a jittered locIdxMeanBy makes every building's opex NaN, and a NaN on the month's books is a separate gap
 // (fund.rs `add` puts a NaN line back to 0 on the next amount, where TypeScript keeps NaN; RUST_PORT_PLAN.md)
 const REAL = { holdingsMonth: ["locIdxMeanBy"], tickHouseholdRegister: ["wageIdx", "natWageIdx", "cpi", "natCpi", "priceLevel", "fiscalRel", "bsMigPull", "population"] };

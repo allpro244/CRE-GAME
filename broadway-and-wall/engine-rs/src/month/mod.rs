@@ -44,6 +44,7 @@ pub mod reputation;
 pub mod fundraise;
 pub mod insolvency;
 pub mod raise;
+pub mod playeract;
 pub mod apprmonth;
 pub mod groundlease;
 pub mod blackswans;
@@ -2729,6 +2730,8 @@ struct ClaimArg { bbl: String, r#use: String, sf: f64, floors: f64, deliverM: f6
 
 /// The steps that take arguments, read from JSON.
 fn run_step_args(name: &str, args: &str, s: &mut GameState) -> Option<Option<String>> {
+    // the player's actions (playeract.rs), replayed as steps: `act:<name>`
+    if let Some(a) = name.strip_prefix("act:") { return playeract::run(a, &serde_json::from_str(args).ok()?, s); }
     match name {
         // rivals.ts claimJob on each site in turn, the job put on the city's list first as dev.ts developerLook does
         "claimJobAll" => {
@@ -2785,6 +2788,15 @@ pub fn step_n(name: &str, text: &str, n: u32) -> Result<u32, String> {
         std::hint::black_box(&s);
     }
     Ok(n)
+}
+/// The player's action `name` (playeract.rs) with its arguments (JSON) on a state's JSON: the state after it, then
+/// \u{1} and the action's answer where it gives one.
+pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String> {
+    let a: serde_json::Value = serde_json::from_str(args).map_err(|e| format!("args: {e}"))?;
+    let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
+    let Some(ret) = playeract::run(name, &a, &mut s) else { return Err(format!("no action {name} in Rust")) };
+    let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
+    Ok(match ret { Some(r) => format!("{out}\u{1}{r}"), None => out })
 }
 pub fn step_json(name: &str, text: &str) -> Result<String, String> {
     let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;

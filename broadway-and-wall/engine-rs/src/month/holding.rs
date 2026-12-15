@@ -170,9 +170,13 @@ pub fn recovery_for(t: &Tenant, opex_now: f64, tax_now: f64) -> (f64, f64) {
     (total * share, total * (1.0 - share))
 }
 
+/// operatingStatement's lines the month reads: (egi, baseRent, freeRent, noi). A leased fee's are all zero.
+pub struct OpStatement { pub egi: f64, pub base_rent: f64, pub free_rent: f64, pub noi: f64 }
 /// operatingStatement(...).noi for a building.
-pub fn operating_noi(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64) -> f64 {
-    if h.ground_leased { return 0.0; }
+pub fn operating_noi(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64) -> f64 { operating_statement(rec, e, h, month).noi }
+/// value.ts operatingStatement: egi, baseRent (the flats' roll in it), freeRent (the flats' free weeks in it), noi
+pub fn operating_statement(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64) -> OpStatement {
+    if h.ground_leased { return OpStatement { egi: 0.0, base_rent: 0.0, free_rent: 0.0, noi: 0.0 }; }
     let ground_rent = h.ground_rent_out.unwrap_or(0.0);
     let cls = rec.class.as_str();
     let opex_at = |u: &str, svc: Option<f64>| managed_opex_psf(u, e, plant_save(rec, h), svc) * value::loc_opex_mult(rec, e, u);
@@ -185,18 +189,19 @@ pub fn operating_noi(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64) -> 
     for u in lots::uses(rec) { opex_bill += lots::use_rentable_sf(rec, &u) * opex_at(&u, h.service); }
     let tax_bill = gross_tax_yr(rec, h, e);
     let tax_now_psf = tax_bill / max(1.0, lots::rentable_sf(rec));
-    let (mut base_rent, mut rec_opex, mut rec_tax) = (0.0, 0.0, 0.0);
+    let (mut base_rent, mut rec_opex, mut rec_tax, mut free) = (0.0, 0.0, 0.0, res_free);
     for t in h.tenants {
         let u = t.r#use.map_or(cls, |u| u.as_str());
         let (o, x) = recovery_for(t, opex_at(u, recoverable_service(h.service)), tax_now_psf);
         rec_opex += o; rec_tax += x;
-        if let Some(f) = t.freeUntilM { if month < f.0 { continue; } }
+        if let Some(f) = t.freeUntilM { if month < f.0 { free += t.rentPsf.0 * t.sf.0; continue; } }
         base_rent += t.rentPsf.0 * t.sf.0;
     }
     let egi = res_egi + base_rent + rec_opex + rec_tax;
     let mgmt = egi * T::MGMT_FEE;
     let reserve = res_egi * T::APT_RESERVE;
-    egi - opex_bill - mgmt - reserve - tax_bill - ground_rent
+    let noi = egi - opex_bill - mgmt - reserve - tax_bill - ground_rent;
+    OpStatement { egi, base_rent: base_rent + res_egi, free_rent: free, noi }
 }
 
 /// holdingNOIYr for a building (a lot's statement is not ported).

@@ -110,7 +110,7 @@ import { closeRivalLedger, foldRivalLedger, moveRivalLedger, noteRivalOpex, pool
 // Each row's `style` and `profile` are the legacy words its kind of money is
 // read off (mindMigrate.ts legacySource, the frozen reading) — roster data, not
 // a field any firm carries (step 10.26).
-const FIRMS: { name: string; style: LegacyStyle; equity: number; ltv: number; profile?: string }[] = [
+export const FIRMS: { name: string; style: LegacyStyle; equity: number; ltv: number; profile?: string }[] = [
   // --- the establishment: patient money, low leverage, never a forced seller
   { name: "Calloway & Reed", style: "family", equity: 7_000_000, ltv: 0.32 },
   { name: "Harbor Point Partners", style: "core", equity: 9_000_000, ltv: 0.52 },
@@ -182,7 +182,7 @@ const FIRMS: { name: string; style: LegacyStyle; equity: number; ltv: number; pr
   { name: "Dovecote Properties", style: "family", equity: 2_700_000, ltv: 0.40, profile: "neighbourhood" },
 ];
 
-const RATE_SPREAD = 1.9;   // what a firm of this size pays over the index
+export const RATE_SPREAD = 1.9;   // what a firm of this size pays over the index
 
 // HOW MUCH OF THE BOOK IS ACTUALLY AMORTISING: each loan's own product
 // schedule (rivalDebt.ts rowPrincipal, step 10.06), the player's rule. The
@@ -2131,9 +2131,9 @@ export function initRivals(s: GameState, parcels: ParcelTable, bbls: string[]): 
 export const openingProbe: { on: boolean; last?: { target: TownTarget; seats: Record<FirmKind, number>; party: Record<string, string>; builders0: number } } = { on: false };
 
 /** A pension account or an insurer's is named as one (firmMind.ts SMA_NAME reads these). */
-const PENSION_HOUSES = ["Mutual Life", "Employees' Pension Fund", "Assurance"];
+export const PENSION_HOUSES = ["Mutual Life", "Employees' Pension Fund", "Assurance"];
 /** A REIT is a trust by law (26 U.S.C. 856), and is named as one. */
-const REIT_HOUSES = ["Realty Trust", "Property Trust", "Income Trust"];
+export const REIT_HOUSES = ["Realty Trust", "Property Trust", "Income Trust"];
 
 /**
  * THE NAMES A KIND OF MONEY OPENS UNDER: the roster's houses of that kind
@@ -3643,7 +3643,7 @@ function buildOwnerIx(rs: Rival[]): OwnerIx {
 // are still there and somebody always raises a fund to buy them — a city that
 // loses three shops over a century and never gains one is not a city, it is a
 // slow liquidation.
-const NEW_FIRMS: { name: string; style: LegacyStyle }[] = [
+export const NEW_FIRMS: { name: string; style: LegacyStyle }[] = [
   { name: "Northgate Partners", style: "opportunistic" },
   { name: "Sable & Hale", style: "core" },
   { name: "Drydock Holdings", style: "merchant" },
@@ -3696,7 +3696,7 @@ const SURNAMES = [
   "Norrington", "Ovington", "Prentiss", "Quimby", "Rothwell", "Selkirk",
   "Thackeray", "Underhill", "Vance", "Wardlow", "Yarrow", "Ziegler",
 ];
-const HOUSES = [
+export const HOUSES = [
   "Partners", "Capital", "Holdings", "& Sons", "Realty",
   "Development Co.", "Trust", "Investors", "Property Group", "& Co.",
 ];
@@ -3708,7 +3708,7 @@ const HOUSES = [
  * no stream moves: both surname tables with every form, then two founders.
  */
 let NAME_POOL: string[] | null = null;   // lazy: owners.ts imports this module
-const namePool = () => (NAME_POOL ??= [...new Set([...SURNAMES, ...OWNER_SURNAMES])]);
+export const namePool = () => (NAME_POOL ??= [...new Set([...SURNAMES, ...OWNER_SURNAMES])]);
 function spareFirmName(used: Set<string>, lead?: string, houses = HOUSES): string | null {
   const pool = namePool();
   const heads = lead ? [lead] : pool;
@@ -3771,7 +3771,7 @@ export const RAISE_M = 14;
 // capitalises); it is positive leverage when that beats the coupon. The same
 // six centuries read that spread positive in 95.2% of months, p50 +1.98, and
 // p90 of the positive months +3.53 (+3.39 on #164). 3.5 is that percentile.
-const SPREAD_FULL = 3.5;
+export const SPREAD_FULL = 3.5;
 /**
  * DISTRESS CAPITAL RAISES WHEN LEVERAGE DOES NOT (Oct 2026). With the coupon
  * over the total return no levered fund can pitch, and the entry hazard was
@@ -3786,7 +3786,7 @@ const SPREAD_FULL = 3.5;
  * The money is real, so the towns it reaches build more: on the five seeds
  * it touched, jobs +6% and office rent +7% on the 12-seed paired baseline.
  */
-const DISTRESS_PITCH = 0.3;
+export const DISTRESS_PITCH = 0.3;
 
 // HOW MUCH PRODUCT ONE SHOP NEEDS A YEAR TO BE A SHOP.
 //
@@ -3796,7 +3796,7 @@ const DISTRESS_PITCH = 0.3;
 // than a number chosen here: a sponsor who cannot deploy at that rate does not
 // finish the fund, does not earn the promote, and does not raise a second one —
 // and his investors work that out before the first one closes.
-const DEPLOY_YR = 2;
+export const DEPLOY_YR = 2;
 
 /**
  * NEW CAPITAL ENTERS BECAUSE THERE IS MONEY TO BE MADE — AND STOPS WHEN THERE
@@ -3957,7 +3957,7 @@ function firmNameFromFounder(s: GameState, stem: string, used: Set<string>): str
  * No RNG; no feud.
  */
 /** Months in the seat before a principal has a record of their own: the two years r is read on (fundSize.ts) [D]. */
-const MIN_TENURE_M = 24;
+export const MIN_TENURE_M = 24;
 const tenureStartOf = (r: Rival, p: Person): number => p.joinedM ?? r.mind?.foundedM ?? r.bornM ?? 0;
 /** A month a principal born in `born` reaches RETIRE_AGE (January of that year). */
 const retireMonthOf = (born: number): number => (born + RETIRE_AGE - START_YEAR) * 12;
@@ -4035,7 +4035,7 @@ export function spinOnEnd(s: GameState, r: Rival): void {
  * raised in a typical year (Preqin, 2015-2023: 4-10%, falling in tight years).
  * Calibration. [S]
  */
-const FIRST_TIME_SHARE = 0.06;
+export const FIRST_TIME_SHARE = 0.06;
 
 /** What a first-time sponsor raises this year from the sources open to it: FIRST_TIME_SHARE of their year's money. */
 export function firstCloseOf(s: GameState, ids: string[] = ["local", "family"]): number {
@@ -4151,7 +4151,7 @@ function streetQuartileEquity(s: GameState): number | undefined {
  * of each by the stock it manages, paid in; the closed-end fund on the
  * ladder is a GP sponsor's and the player's.
  */
-function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
+export function maybeSuccessorFunds(s: GameState, parcels: ParcelTable) {
   const { product, pitch } = firmEntryPitch(s);
   if (!(product > 0 && pitch > 0)) {
     // A RAISE IN FLIGHT DIES WITH THE WINDOW, as a first close's does
@@ -4420,10 +4420,10 @@ export const OWN_POOLS: Partial<Record<CapitalSource, OwnPool[]>> = {
 /** Dry powder under this share of the firm's capital opens a successor fund: the LPA successor-fund clause, 70-75% invested [S: ILPA Principles 3.0 (2019); see maybeSuccessorFunds]. */
 export const SUCCESSOR_DRY_SHARE = 0.25;
 /** Share of a fund's commitments held back uncalled: a successor's, a first close's (maybeNewFirm), a land fund's and a capital wave's (step 6.21). [S: 30-50% reserve practice for closed-end vehicles; the midpoint.] */
-const SUCCESSOR_RESERVE = 0.40;
+export const SUCCESSOR_RESERVE = 0.40;
 
 
-function maybeNewFirm(s: GameState) {
+export function maybeNewFirm(s: GameState) {
   // no seat for a domestic investor (investorSeats: the CBP count under the
   // street's ceiling): nothing raises, nothing accrues
   if (investorSeats(s) <= 0) { s.entryProgress = 0; return; }
@@ -4659,7 +4659,7 @@ function maybeNewFirm(s: GameState) {
 // ---------------------------------------------------------------- foreign money
 
 /** Funds raised abroad when a capital wave finds the town. */
-const FOREIGN_FUNDS = [
+export const FOREIGN_FUNDS = [
   "Marunouchi Estates America", "Rhein-Atlantik Immobilien", "Nordvik Pension Property", "Gulf Crescent Holdings",
   "Han River Realty", "Tasman Property Trust", "Lusitania Capital", "Kaimon Realty USA", "Zurichsee Real Estate",
   "Pearl Delta Investments",
@@ -4681,7 +4681,7 @@ const FOREIGN_FUNDS = [
  * goes to the tape against that deadline, paced as a fund at term (windDown).
  * Its own money, not the city's pool.
  */
-function tickForeignMoney(s: GameState) {
+export function tickForeignMoney(s: GameState) {
   const w = s.econ.capWave;
   if (!w || w.share === undefined) return;
   if ((w.phase === "out" || w.phase === "fade") && !w.home) {
@@ -4725,7 +4725,7 @@ function tickForeignMoney(s: GameState) {
 // ---------------------------------------------------------------- land funds
 
 /** Names for the town's land funds: patient money that buys dirt and waits for the builders. */
-const LAND_FUNDS = [
+export const LAND_FUNDS = [
   "Fallow Ground Partners", "Kettle Pond Land Co.", "Ashgrove Land Trust", "Meridale Acreage Fund",
   "Copperbeech Land Partners", "Stillwater Holdings", "Long Field Capital", "Greyhollow Land Co.",
 ];
@@ -4753,7 +4753,7 @@ const LAND_FUNDS = [
  * coin each month. Hash draws: the rivals stream is untouched unless a fund
  * is raised.
  */
-function maybeLandFund(s: GameState, parcels: ParcelTable) {
+export function maybeLandFund(s: GameState, parcels: ParcelTable) {
   if (firmSeats(s) <= 0) return;
   if (s.month % RAISE_M !== RAISE_M - 1) return;
   const bv = entrantBankerView();
@@ -6741,7 +6741,7 @@ export function appraiseBooks(s: GameState, parcels: ParcelTable) {
 }
 
 /** The deeds in quiet talks with a buyer (step 5 PR12c). */
-function quietTalkBbls(s: GameState): Set<string> {
+export function quietTalkBbls(s: GameState): Set<string> {
   const out = new Set<string>();
   // walked in place: the register runs to thousands of talks on a big map, and
   // this is asked once per firm a month (perf, 2026-12-11)
@@ -6879,7 +6879,7 @@ export function openingFirmReviews(s: GameState, parcels: ParcelTable): number {
 }
 
 /** A willing seller's listing: its terms, its name, one listing term (LISTING_TERM_M, step 6.09) on its seller's line. Mutates `s`. */
-function listVoluntary(s: GameState, r: Rival, bbl: string, terms: { reserve: number; ask: number }, whyId?: number): void {
+export function listVoluntary(s: GameState, r: Rival, bbl: string, terms: { reserve: number; ask: number }, whyId?: number): void {
   s.listings.push(onSellerClock(s, {
     bbl, ask: terms.ask, reserve: terms.reserve, ...(whyId !== undefined ? { whyId } : {}),
     listedM: s.month, expiresM: s.month + LISTING_TERM_M,
@@ -8353,7 +8353,7 @@ export function exitClock(r: Rival): { fromM: number; hardM: number } | undefine
 /** Whether a firm is selling its whole book against a deadline and buying nothing (exitClock). */
 export const exiting = (r: Rival) => r.homeBy !== undefined || r.sellByM !== undefined;
 
-function windDown(s: GameState, parcels: ParcelTable, r: Rival): Set<string> {
+export function windDown(s: GameState, parcels: ParcelTable, r: Rival): Set<string> {
   const wound = new Set<string>();
   type Due = { bbl: string; rec: ParcelRecord; hardM: number; v: number; grade: Condition; keep?: { reserve: number; ask: number }; cost: number; li?: Listing };
   const kept: Due[] = [], listed: Due[] = [];

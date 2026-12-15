@@ -53,7 +53,7 @@ export const SALE_FRICTION = 0.012;  // legal, title, diligence — the unavoida
  * `buyQuote.equity` printed a number ~$4–5k above what actually left the
  * account on every occupied close.
  */
-function incomingDeposits(s: GameState, bbl: string): number {
+export function incomingDeposits(s: GameState, bbl: string): number {
   const listing = s.listings.find((l) => l.bbl === bbl);
   const ap = s.approaches[bbl];
   const paper = listing && (listing.roll !== undefined || listing.occ !== undefined) ? listing
@@ -1977,7 +1977,7 @@ function firmValuationAgeM(s: GameState, r: Rival, bbl: string, stressed: boolea
  * which is the right shape for "time since the last event" and puts plenty of
  * owners at two years and a long tail at thirty.
  */
-const PRIVATE_VALUATION_AGE_M = 132;
+export const PRIVATE_VALUATION_AGE_M = 132;
 
 /** Box-Muller, the same way demand.ts draws its normals. */
 function gauss(s: GameState, ch: RngChannel = "sales"): number {
@@ -2090,7 +2090,7 @@ function ownersView(s: GameState, rec: ParcelRecord, value: number, ageM: number
  * the age of its valuation: a firm's mark, or a private holder's own draw
  * (firmValuationAgeM, holderValuationAgeM).
  */
-const QUOTE_HALF_M = 60;
+export const QUOTE_HALF_M = 60;
 
 /**
  * HOW FAR OFF A PROFESSIONAL LEASH THE NUMBER IS, 0 to 1.

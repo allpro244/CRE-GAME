@@ -195,14 +195,20 @@ fn run_entry(name: &'static str, s: &mut GameState, ctx: &mut Ctx) -> Result<(),
 /// entry (its index returned) or the month's end. A game already over does not turn the month.
 pub fn tick_month(s: &mut GameState, ctx: &mut Ctx, from: usize) -> Result<Stop, String> {
     if from == 0 && s.gameOver.val().is_some() { return Ok(Stop { at: None }); }
+    // THE LINE'S MEMO IS THE STRETCH'S TOO (credit.ts locAvailable's cache): any step that reads the line's room
+    // (liquidityNotice, insolvencyMonth, fundCashNeed...) leaves it, and the next one in the month may read it, as
+    // in TypeScript. The stretch starts from the one it is handed and hands back the one it leaves.
+    super::credit::loc_memo_set(ctx.locMemo.map(|m| (m[0].0, m[1].0, m[2].0, m[3].0)));
     let mut i = from;
-    while i < MONTH.len() {
+    let stop = loop {
+        if i >= MONTH.len() { break None; }
         let e = &MONTH[i];
-        if e.kind == Kind::Ts { return Ok(Stop { at: Some(i) }); }
+        if e.kind == Kind::Ts { break Some(i); }
         if runs(s, e.when) { run_entry(e.name, s, ctx)?; }
         i += 1;
-    }
-    Ok(Stop { at: None })
+    };
+    ctx.locMemo = super::credit::loc_memo_get().map(|m| [JsNum(m.0), JsNum(m.1), JsNum(m.2), JsNum(m.3)]);
+    Ok(Stop { at: stop })
 }
 
 /// The month's entries still in TypeScript, in order.

@@ -13,7 +13,7 @@ export function AskNudge({ stance, set, small, label }: { stance: number; set: (
   const btn = "btn" + (small ? " btn-sm" : "");
   // Zero is the street's asking rent (absorption.ts currentAskPsfYr), not the
   // rent leases sign at: called that (playtest 2026-12-07, two "market" rents).
-  const word = pct === 0 ? "Street" : `${pct > 0 ? "+" : "−"}${Math.abs(pct)}%`;
+  const word = pct === 0 ? "Market ask" : `${pct > 0 ? "+" : "−"}${Math.abs(pct)}%`;
   return (
     <>
       <span className="seg" role="group" aria-label={label}>
@@ -22,14 +22,14 @@ export function AskNudge({ stance, set, small, label }: { stance: number; set: (
             onClick={() => set(askStanceOfPct(pct + d))}>−{-d}%</button>
         ))}
         <button type="button" className={btn + (pct === 0 ? " btn-on" : "")} aria-pressed={pct === 0}
-          title="Ask what the street's landlords are asking" onClick={() => set(0)}>Street</button>
+          title="Ask what landlords here are asking: the market ask, before free rent and fit-out" onClick={() => set(0)}>Market ask</button>
         {STEPS.slice(2).map((d) => (
           <button key={d} type="button" className={btn} title={`Ask ${d}% more: fewer letters, a slower lease-up`}
             onClick={() => set(askStanceOfPct(pct + d))}>+{d}%</button>
         ))}
       </span>
       <span className={"ask-nudge-v" + (pct > 0 ? " pos" : pct < 0 ? " neg" : "")}
-        title={`New leases are asked at ${word === "Street" ? "the street's asking rent" : word + " against the street's asking rent"} (the old Push and Fill were ${Math.round(ASK_STEP * 100)}% either way)`}>
+        title={`New leases are asked at ${word === "Market ask" ? "the market ask" : word + " against the market ask"} (the old Push and Fill were ${Math.round(ASK_STEP * 100)}% either way)`}>
         {word}
       </span>
     </>

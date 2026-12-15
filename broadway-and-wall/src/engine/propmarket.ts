@@ -37,7 +37,7 @@
 // advance, widen the spread and tighten coverage, so each buyer's capital
 // stack carries more of its own expensive equity, so it pays less. Nothing
 // here says "spreads widen in a crunch".
-import { noteApprCheck, rawMarketAppraisal, assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf, useRentPsfYr, apprRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, residualSchemeLive, hiddenFromStreet, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, ordinaryRollRent, contractPremiumValue, COND_BANDS, condGrade, noiAfterTaxYr, leaseUpGapNoiYr, letGapCommission, stabilisedOccupancy, rentableSf, scoreVacOf, locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M, vacantPossessionCost, remainingAbatement, BUYOUT_PREMIUM, occupancy, streetCondition, streetCondIdxAt, condIdxForGrade, type Disclosure } from "./value";
+import { landMemoGen, noteApprCheck, rawMarketAppraisal, assetValue, capRateFor, initialCondIdx, demandLinear, incomeValueAsIs, initialCondition, inPlace, landValue, noiYr, resolveRec, specWearMult, taxBorneShare, taxRate, interimUsePsfYr, useOccupancy, useRentableSf, useRentPsfYr, apprRentPsfYr, COND_DECAY, COND_WEAR_REF, overallScore, landRead, residualSchemeLive, hiddenFromStreet, GAP_CLOSE_YR, gapDuration, rollTerms, rollDurations, type RollTerms, ordinaryRollRent, contractPremiumValue, COND_BANDS, condGrade, noiAfterTaxYr, leaseUpGapNoiYr, letGapCommission, stabilisedOccupancy, rentableSf, scoreVacOf, locRiskPremium, locRiskTable, locFill, locBandCounts, LOC_MEMORY_M, LOC_YEAR_M, vacantPossessionCost, remainingAbatement, BUYOUT_PREMIUM, occupancy, streetCondition, streetCondIdxAt, condIdxForGrade, type Disclosure } from "./value";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { ApprIndex, BuiltClass, CapPrint, CapRead, Condition, Econ, GameState, Listing, Rival } from "./types";
 import { CAP_PLAN_RATE, START_YEAR } from "./types";
@@ -2384,7 +2384,14 @@ function rentVol(e: Econ, k: BuiltClass): number {
   return Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / xs.length);
 }
 
-let bankMemo: { e: Econ | null; m: number; scheme: Map<string, number>; val: Map<string, number>; vol: Map<BuiltClass, number> } = { e: null, m: -1, scheme: new Map(), val: new Map(), vol: new Map() };
+/**
+ * THE BANKER'S MEMO IS KEYED ON THE LAND MARKET IT READ (2026-12-15). It was keyed on the econ object and the month,
+ * so a value struck in the firms' turn was served for the rest of the month after the council's tax rate
+ * (tickCityGov, econ.taxMult) and the comps (tickLandComps) moved in place: a later reader (tickDevelopments,
+ * reviewTape's land rounds, tickLandSurvey) got a number a fresh read would not give, and Rust, which reads fresh,
+ * could not match it. It now also keys on the land memo's generation (value.ts landMemoGen), cleared with it.
+ */
+let bankMemo: { e: Econ | null; m: number; g: number; scheme: Map<string, number>; val: Map<string, number>; vol: Map<BuiltClass, number> } = { e: null, m: -1, g: -1, scheme: new Map(), val: new Map(), vol: new Map() };
 
 /**
  * WHAT A LOT IS WORTH TO SOMEBODY WHO WILL HOLD IT FOR A BUILDER.
@@ -2417,7 +2424,8 @@ export function bankerHoldValue(s: GameState, r: Rival, rec: ParcelRecord, waitO
 export function holdValueFor(s: GameState, bv: BankerView, rec: ParcelRecord, waitOnly = false): number {
   if (!(rec.lotArea > 0)) return 0;
   const e = s.econ;
-  if (bankMemo.e !== e || bankMemo.m !== s.month) bankMemo = { e, m: s.month, scheme: new Map(), val: new Map(), vol: new Map() };
+  const g = landMemoGen(e);
+  if (bankMemo.e !== e || bankMemo.m !== s.month || bankMemo.g !== g) bankMemo = { e, m: s.month, g, scheme: new Map(), val: new Map(), vol: new Map() };
   // KEYED ON THE RENT MULTIPLE ITSELF (2026-12-12): it was keyed on the
   // multiple to three decimals, so a firm whose belief put a node within half
   // a thousandth of another's was handed the other's scheme, by which asked

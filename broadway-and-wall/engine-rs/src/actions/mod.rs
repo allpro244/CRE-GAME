@@ -47,9 +47,11 @@ pub mod recap;
 pub mod renovation;
 pub mod sell;
 pub mod settings;
+pub mod sitegeo;
 pub mod standing;
 pub mod stories;
 pub mod street;
+pub mod study;
 pub mod views;
 
 /// What an action answers besides the state.
@@ -149,8 +151,10 @@ const RUNS: &[Run] = &[
     renovation::run,
     sell::run,
     settings::run,
+    sitegeo::run,
     stories::run,
     street::run,
+    study::run,
 ];
 
 /// The action `name` on the state `text` with `args`.

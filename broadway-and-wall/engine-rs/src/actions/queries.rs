@@ -98,6 +98,17 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "useSf" => { let u = text(args, 1); or_null(with_rec(s, &b, |rec, _| n(lots::use_sf(rec, &u)))) }
         // (econ, k)
         "availability" => ans(n(crate::month::econ::availability(&s.econ, &b))),
+        // ---- dev.ts, absorption.ts, pricing.ts, market.ts
+        "replacementCost" => or_null(with_rec(s, &b, |rec, _| n(value::replacement_cost(rec, &s.econ)))),
+        "currentAskPsfYr" => { let u = text(args, 1); or_null(with_held(s, &b, |rec, h| n(leasereads::current_ask_psf_yr(rec, &s.econ, h, &u)))) }
+        // (bench, spread, { standingAdd?, rel?, dealAdd? })
+        "bankRatePct" => {
+            let t = arg(args, 2);
+            let k = |f: &str| t.get(f).and_then(Value::as_f64).unwrap_or(0.0);
+            ans(n(crate::month::pricing::bank_rate_pct(num(args, 0), num(args, 1), k("standingAdd"), k("rel"), k("dealAdd"))))
+        }
+        // (econ)
+        "shortIndexOf" => ans(n(crate::month::pricing::short_index_of(&s.econ))),
         _ => return None,
     })
 }

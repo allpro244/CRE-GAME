@@ -937,3 +937,14 @@ pub fn list_holder_exit(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let reason = if kind.as_deref() == Some("estate") { "estate" } else { "voluntary" };
     for b in &bbls { list_register_deed(s, p, b, distress, reason, &bbls); }
 }
+
+/// sim.ts refreshListings, the month's (the opening's replays the register's past and stays TypeScript): the
+/// register's exits, the tape re-read, the defaults, the owners' reviews, the denominator effect, the land tape.
+pub fn refresh_listings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    list_holder_exit(s, p);
+    reprice_tape(s, p);
+    list_defaults(s, p);
+    list_reviews(s, p);
+    list_rebalance(s, p);
+    land_sales(s, p);
+}

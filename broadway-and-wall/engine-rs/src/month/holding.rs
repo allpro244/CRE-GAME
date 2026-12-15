@@ -208,15 +208,8 @@ pub fn operating_statement(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f6
 pub fn holding_noi_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, current_q: f64) -> f64 {
     if let Some(r) = h.renovating_until { if current_q < r { return -max(0.0, rec.bldgArea.0) * 1.2 - h.ground_rent_out.unwrap_or(0.0); } }
     if h.ground_leased { return 0.0; }
-    if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return lot_statement_noi(rec, e); }
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return value::lot_statement_noi(rec, e); }
     operating_noi(rec, e, h, current_q)
-}
-/// value.ts lotStatementYr(rec, econ).noi: a lot's car park less its carry (tax and the idle insurance)
-pub fn lot_statement_noi(rec: &ParcelRecord, e: &Econ) -> f64 {
-    let m = super::land::market_of(e);
-    let lp = value::LandPx::new(e, m.as_ref());
-    let park = match (&m, super::land::rec_of(rec, e)) { (Some(m), Some(r)) => crate::land::value::interim_use_psf_yr(&r, m) * rec.lotArea.0, _ => f64::NAN };
-    park - lp.value(rec) * (value::tax_rate(e) + crate::land::value::IDLE_LAND_INS)
 }
 /// contractNoiYr: every lease at its contract rent; a gut still reads as one.
 pub fn contract_noi_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64) -> f64 {

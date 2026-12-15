@@ -535,10 +535,17 @@ export function syncStreetRolls(s: GameState, parcels: ParcelTable, bbls: string
   if (e.seekers) e.seekers = e.seekers.filter((k) => !k.from || !!e.streetRolls![k.from]);
   syncFlats(s, parcels, bbls, opening);
   // What the player holds today, so a sale next month can carry it to the street.
-  e.heldTenants = Object.fromEntries(Object.entries(s.holdings).map(([b, h]) => [b, h.tenants ?? []]));
+  // A COPY, NOT THE HOLDING'S OWN OBJECTS (2026-12-15). These held the live
+  // tenant array and asking book, so whatever the month did to them after
+  // this line (the leasing desk's staff and credit, the street's head-count
+  // note) showed through here too, until a save and reload cut the link and
+  // the same game played on from a different street. Measured with the Rust
+  // port's shadow, a levered player: tenants' hdNote, staff and fin differed
+  // from the first month. Today's tenants, as the line says.
+  e.heldTenants = Object.fromEntries(Object.entries(s.holdings).map(([b, h]) => [b, structuredClone(h.tenants ?? [])]));
   e.heldBooks = Object.fromEntries(Object.entries(s.holdings).filter(([, h]) => h.ask || h.askVac || h.makeReady?.length).map(([b, h]) => {
     const ready = (h.makeReady ?? []).filter((r) => r.readyM > s.month).map((r) => ({ ...(r.use ? { use: r.use as BuiltClass } : {}), sf: r.sf, readyM: r.readyM }));
-    return [b, { ...(h.ask ? { ask: h.ask } : {}), ...(h.askVac ? { vac: h.askVac } : {}), ...(h.askVsf ? { vsf: h.askVsf } : {}), ...(ready.length ? { ready } : {}) }];
+    return [b, { ...(h.ask ? { ask: structuredClone(h.ask) } : {}), ...(h.askVac ? { vac: { ...h.askVac } } : {}), ...(h.askVsf ? { vsf: { ...h.askVsf } } : {}), ...(ready.length ? { ready } : {}) }];
   }));
   if (opening) growOpeningStreet(s, parcels);
 }

@@ -1560,7 +1560,7 @@ function* tickMonthSteps(
   // ...and its leasing edge from its own lettings against everyone's (letRecord.ts, step 9.07).
   viaRs("tickLetEdges", s, () => tickLetEdges(s));
   viaRs("tickFund", s, () => tickFund(s));
-  windDownFund(s, parcels);
+  viaRs("windDownFund", s, () => windDownFund(s, parcels));
   // A raise on the road closes once its time is up and the last vehicle is wound up (fund.ts).
   tickFundRaise(s);
   viaRs("tickTrustNote", s, () => tickTrustNote(s));
@@ -1653,8 +1653,8 @@ function* tickMonthSteps(
   tickBrokerSurvey(s, parcels);     // every class, each quarter: the brokers' indications
   tickLandSurvey(s, parcels);       // ...and so does dirt
   tickPortfolios(s, parcels);        // and the package market, where books trade whole
-  tickTakePrivateApproach(s, parcels); // and a board that wants out rings the buyers who could close
-  tickTalks(s, parcels);             // a negotiation left open goes stale
+  viaRs("tickTakePrivateApproach", s, () => tickTakePrivateApproach(s, parcels)); // and a board that wants out rings the buyers who could close
+  viaRs("tickTalks", s, () => tickTalks(s, parcels)); // a negotiation left open goes stale
 
   viaRs("closeExchanges", s, () => closeExchanges(s));
 

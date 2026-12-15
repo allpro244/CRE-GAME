@@ -489,7 +489,9 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 		spans.append(Vector2(0.3, L - 0.3))
 	else:
 		for k in int(nb):
-			spans.append(Vector2((k + 0.5) * b - b * 0.42, (k + 0.5) * b + b * 0.42))
+			# inside the unit's own opening: walls.gdshader puts the shopfront's frame 0.42 m in from
+			# each unit edge, so the canvas stops short of it and never crosses a pier or mullion
+			spans.append(Vector2(k * b + 0.5, (k + 1) * b - 0.5))
 	var n3 := Vector3(n.x, 0, -n.y)
 	var t3 := Vector3(t.x, 0, -t.y)
 	for si_ in spans.size():
@@ -526,11 +528,34 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 				mb.quad(awning_mat, A, B, C, D, nn, [Vector2(w * u0, v0), Vector2(w * u1, v0), Vector2(w * u1, v1), Vector2(w * u0, v1)], Vector2.ZERO, cc)
 			var F0: Vector3 = pts[2][0]; var F1: Vector3 = pts[2][1]
 			mb.quad(awning_mat, F0, F1, F1 + Vector3.DOWN * val, F0 + Vector3.DOWN * val, n3, [Vector2(w * u0, 0.78), Vector2(w * u1, 0.78), Vector2(w * u1, 1.0), Vector2(w * u0, 1.0)], Vector2.ZERO, cc)
-		# the side cheeks and the steel arms
+		# the iron frame: a wall rail, a front bar under the valance, and at each end a raked arm
+		var iron := Color(0.04, 0.04, 0.045, 0.0)
+		var w0 := p + t * sp.x
+		var w1 := p + t * sp.y
+		_bar(mb, g3(w0.x, w0.y, yi + 0.02) + n3 * 0.03, g3(w1.x, w1.y, yi + 0.02) + n3 * 0.03, 0.035, iron)
+		_bar(mb, g3(w0.x + n.x * dep, w0.y + n.y * dep, yi - drop - 0.02), g3(w1.x + n.x * dep, w1.y + n.y * dep, yi - drop - 0.02), 0.03, iron)
+		for wa: Vector2 in [w0, w1]:
+			_bar(mb, g3(wa.x, wa.y, yi - 0.55) + n3 * 0.02, g3(wa.x + n.x * dep, wa.y + n.y * dep, yi - drop - 0.02), 0.025, iron)   # the folding arm, from a bracket below
+		# the side cheeks
 		for side in [0, 1]:
 			var a := p + t * (sp.x if side == 0 else sp.y)
 			var tri_n := -t3 if side == 0 else t3
 			mb.tri(awning_mat, g3(a.x, a.y, yi), g3(a.x + n.x * dep, a.y + n.y * dep, yi - drop), g3(a.x + n.x * dep, a.y + n.y * dep, yi - drop - val), tri_n, Vector2(0, 0), Vector2(0, 0.78), Vector2(0, 1.0), Vector2.ZERO, cc)
+
+
+# A thin square bar from a to b (awning frames): four faces, the awning material in a dark colour.
+func _bar(mb: MB, a: Vector3, b: Vector3, w: float, col: Color) -> void:
+	var ax := (b - a).normalized()
+	var u := ax.cross(Vector3.UP)
+	if u.length() < 0.1:
+		u = ax.cross(Vector3.RIGHT)
+	u = u.normalized() * w * 0.5
+	var v := ax.cross(u).normalized() * w * 0.5
+	var sides := [[u, v], [v, -u], [-u, -v], [-v, u]]
+	for sd in sides:
+		var e0: Vector3 = sd[0] + sd[1]
+		var e1: Vector3 = sd[0] - sd[1]
+		mb.quad(awning_mat, a + e1, b + e1, b + e0, a + e0, sd[0].normalized(), [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], Vector2.ZERO, col)
 
 
 # One volume: walls (the shader draws windows, surrounds, ground floors and wear), then real depth

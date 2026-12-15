@@ -266,13 +266,22 @@ vec3 shop_inside(vec2 g, vec3 d, float w, float r, bool lit) {
 	} else if (t == ty) {
 		c = d.y > 0.0 ? vec3(0.6, 0.58, 0.55) : floorc;
 		if (d.y > 0.0) {
-			float lamp = 1.0 - smoothstep(0.0, 0.35, length(fract(p.xz / vec2(1.8, 1.8)) - 0.5) * 1.8);
-			c += vec3(1.4, 1.1, 0.75) * lamp;   // ceiling lights
+			if (kind == 0 || kind == 4) {
+				// fluorescent strips, front to back, cool white
+				float st = abs(fract(p.x / 1.4 + 0.5) - 0.5) * 1.4;
+				c = mix(c, vec3(2.2, 2.3, 2.3), (1.0 - smoothstep(0.05, 0.08, st)) * step(0.4, fract(p.z / 2.4)));
+			} else {
+				float lamp = 1.0 - smoothstep(0.0, 0.35, length(fract(p.xz / vec2(1.8, 1.8)) - 0.5) * 1.8);
+				c += vec3(1.4, 1.1, 0.75) * lamp * 0.6;   // recessed downlights
+			}
 		}
 	} else {
 		c = wallc * 0.85;
 		if (kind == 0 && p.y > 0.2 && p.y < 2.2) c = item_tex(vec2(p.z, p.y), r) * 0.85;
 	}
+	// light falls from the ceiling: walls brighter at the top, darker into the floor's corners
+	if (t != ty) c *= 0.7 + 0.4 * clamp(p.y / H, 0.0, 1.0);
+	if (t == tz) c *= 0.8 + 0.2 * smoothstep(0.0, 0.6, min(abs(p.x - w * 0.5), abs(p.x + w * 0.5)));
 	// the furniture layer, 2.2 m in from the glass
 	float tm = 2.2 / d.z;
 	if (tm < t) {
@@ -289,6 +298,34 @@ vec3 shop_inside(vec2 g, vec3 d, float w, float r, bool lit) {
 		}
 		if (kind == 2 && q.y < 0.85 && abs(q.x) < w * 0.18) { hit = true; fc = q.y > 0.78 ? mix(vec3(0.5), vec3(hash(vec2(floor(q.x * 5.0), r)), 0.4, 0.5), 0.4) : vec3(0.35, 0.27, 0.2); }
 		if (hit) { c = fc; t = tm; }
+	}
+	// a customer or two, 3.4 m in (the staff behind the counter at the back): a head, a body, legs
+	float tp = 3.4 / d.z;
+	if (tp < t && fract(r * 37.0) < 0.6) {
+		vec3 q = o + d * tp;
+		for (int k = 0; k < 2; k++) {
+			float hk = hash(vec2(r * 13.0, float(k)));
+			if (k == 1 && hk < 0.5) break;
+			float px = (hk - 0.5) * w * 0.7;
+			float ht = 1.6 + 0.2 * fract(hk * 7.0);
+			float dx = q.x - px;
+			bool body = (length(vec2(dx, (q.y - ht + 0.11) * 0.8)) < 0.1)
+				|| (q.y > 0.85 && q.y < ht - 0.22 && abs(dx) < 0.2 - 0.05 * smoothstep(ht - 0.5, ht - 0.22, q.y))
+				|| (q.y < 0.85 && abs(abs(dx) - 0.08) < 0.065);
+			if (body) {
+				vec3 cl = mix(vec3(0.12, 0.12, 0.14), vec3(hash(vec2(hk, 1.0)), hash(vec2(hk, 2.0)), hash(vec2(hk, 3.0))) * 0.6, 0.5);
+				c = q.y > ht - 0.22 ? vec3(0.45, 0.32, 0.25) * (0.6 + 0.6 * fract(hk * 3.0)) : (q.y < 0.85 ? vec3(0.1, 0.11, 0.14) : cl);
+				t = tp;
+			}
+		}
+	}
+	// cafe and restaurant pendants, 1.6 m in: a warm shade on a cord
+	float tl = 1.6 / d.z;
+	if ((kind == 1 || kind == 3) && tl < t) {
+		vec3 q = o + d * tl;
+		float lx = (fract(q.x / 1.5 + 0.5) - 0.5) * 1.5;
+		if (q.y > 2.15 && q.y < 2.4 && abs(lx) < 0.16 * (q.y - 2.1) / 0.3) { c = vec3(2.4, 1.7, 0.9) * (q.y < 2.2 ? 1.0 : 0.35); t = tl * 0.2; }
+		else if (q.y > 2.4 && abs(lx) < 0.01) { c = vec3(0.05); t = tl; }
 	}
 	vec3 light = vec3(1.0, 0.82, 0.6) * (lit ? 1.0 : 0.35);
 	return c * light * exp(-t * 0.07);
@@ -426,6 +463,45 @@ Surf ground_floor(Ctx c, Surf S) {
 			else if (ly < 0.14 || ly > 0.84) s.alb = sc * 0.55;   // the fillet's shadow line
 			float ex = sb * 0.5 - abs(sx);
 			if (ex < 0.5) s.alb *= ex < 0.42 ? (ex < 0.36 ? 1.0 : 0.6) : 1.0;
+			// a trade emblem at one end of an occupied band (signs.gd centres the tenant's name):
+			// a coffee cup, a pharmacy's cross, a hanger, a knife and fork, or the street number
+			float bh = fh - sy0;
+			vec2 e = vec2(sx + sb * 0.5 - 0.6 - bh * 0.5, py - sy0 - bh * 0.5) / (bh * 0.36);   // -1..1 in the emblem
+			if (!vacant && trade != 1 && max(abs(e.x), abs(e.y)) < 1.05 && ly > 0.15 && ly < 0.85) {
+				vec3 ink = lum(sc) < 0.25 ? vec3(0.85, 0.7, 0.35) : vec3(0.06);   // gold leaf on dark paint, black on light
+				bool on = false;
+				if (trade == 2) {   // the cup: a bowl, a handle, two wisps of steam
+					on = (e.y < 0.1 && e.y > -0.75 && abs(e.x + 0.15) < 0.5 - 0.15 * max(0.0, -e.y - 0.4))
+						|| abs(length(vec2(e.x - 0.42, e.y + 0.3)) - 0.2) < 0.07
+						|| (e.y > 0.3 && e.y < 0.95 && abs(e.x + 0.15 - 0.12 * sin(e.y * 9.0) + 0.2) < 0.05)
+						|| (e.y > 0.3 && e.y < 0.95 && abs(e.x + 0.15 - 0.12 * sin(e.y * 9.0 + 1.5) - 0.2) < 0.05);
+				} else if (trade == 4) {
+					on = (abs(e.x) < 0.28 && abs(e.y) < 0.85) || (abs(e.y) < 0.28 && abs(e.x) < 0.85);
+					ink = vec3(0.1, 0.6, 0.25);
+				} else if (trade == 3) {   // a hanger: the hook, the shoulders, the bar
+					on = (abs(length(vec2(e.x, e.y - 0.62)) - 0.2) < 0.06 && e.y > 0.55)
+						|| (e.y < 0.45 && e.y > -0.5 && abs(e.y - (0.45 - 0.95 * abs(e.x) / 0.9)) < 0.08 && abs(e.x) < 0.9)
+						|| (abs(e.y + 0.5) < 0.07 && abs(e.x) < 0.9);
+				} else if (trade == 6) {   // a knife and a fork
+					on = (abs(e.x + 0.35) < 0.07 && abs(e.y) < 0.9) || (e.y > 0.2 && abs(e.x + 0.25) < 0.16 && e.x < -0.25 + 0.16 * (e.y - 0.2) / 0.7)
+						|| (abs(e.x - 0.35) < 0.07 && e.y < 0.35 && e.y > -0.9)
+						|| (e.y > 0.35 && e.y < 0.9 && abs(fract((e.x - 0.15) / 0.2) - 0.5) < 0.2 && abs(e.x - 0.35) < 0.22) || (abs(e.y - 0.35) < 0.07 && abs(e.x - 0.35) < 0.22);
+				} else {   // the street number, two digits in a seven-segment hand
+					float num = 10.0 + floor(hash(vec2(si, c.seed * 61.0)) * 89.0);
+					float dg = e.x < 0.0 ? floor(num / 10.0) : mod(num, 10.0);
+					vec2 q2 = vec2((e.x < 0.0 ? e.x + 0.5 : e.x - 0.5) / 0.38, e.y / 0.85);
+					int dd = int(dg);
+					// segments a..g as bits: 0 0x3F, 1 0x06, 2 0x5B, 3 0x4F, 4 0x66, 5 0x6D, 6 0x7D, 7 0x07, 8 0x7F, 9 0x6F
+					int segs = dd == 0 ? 63 : (dd == 1 ? 6 : (dd == 2 ? 91 : (dd == 3 ? 79 : (dd == 4 ? 102 : (dd == 5 ? 109 : (dd == 6 ? 125 : (dd == 7 ? 7 : (dd == 8 ? 127 : 111))))))));
+					float tw = 0.18;
+					bool hz = abs(q2.x) < 0.6;
+					bool vl = abs(q2.x + 0.6) < tw, vr = abs(q2.x - 0.6) < tw;
+					on = ((segs & 1) != 0 && hz && abs(q2.y - 0.9) < tw) || ((segs & 64) != 0 && hz && abs(q2.y) < tw) || ((segs & 8) != 0 && hz && abs(q2.y + 0.9) < tw)
+						|| ((segs & 2) != 0 && vr && q2.y > 0.0 && q2.y < 0.9) || ((segs & 4) != 0 && vr && q2.y < 0.0 && q2.y > -0.9)
+						|| ((segs & 32) != 0 && vl && q2.y > 0.0 && q2.y < 0.9) || ((segs & 16) != 0 && vl && q2.y < 0.0 && q2.y > -0.9);
+				}
+				if (on) { s.alb = ink; s.metal = lum(sc) < 0.25 && trade != 4 ? 0.7 : 0.0; s.rough = 0.3; }
+			}
 			return s;
 		}
 		if (pier) {
@@ -546,8 +622,8 @@ Surf ground_floor(Ctx c, Surf S) {
 			return flat_surf(vec3(0.75, 0.72, 0.64) * (0.85 + 0.15 * sin(sx * 45.0)), 0.8);
 		}
 		bool lit = hash(vec2(si, c.seed)) < 0.85 && !vacant;
-		Surf s = flat_surf(c.FD.rgb * 0.15, 0.05);
-		s.spec = 0.3;
+		Surf s = flat_surf(c.FD.rgb * 0.15, 0.04);
+		s.spec = 0.5;   // plate glass: the street caught faintly over the interior (SSR and the probe)
 		if (vacant) {
 			// an empty unit seen through clean glass: bare walls, a concrete floor, nothing on it
 			float t = 6.0 / c.d.z;

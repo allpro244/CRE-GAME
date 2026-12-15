@@ -29,11 +29,17 @@ const ROUTE_W := 4096
 const INST_W := 3072                 # 3 texels a car; a multiple of 3
 const FAR := 1600.0
 const TURN_MAX := 0.6                # radians: what still counts as straight on
-const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus", "car_mixer", "car_bike"]
+const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus", "car_mixer", "car_bike", "car_hatch"]
 const PAINTS := [
 	Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58), Color(0.3, 0.31, 0.33),
 	Color(0.08, 0.14, 0.3), Color(0.5, 0.06, 0.05), Color(0.75, 0.74, 0.7), Color(0.12, 0.2, 0.14),
 	Color(0.35, 0.25, 0.16), Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58)]
+# the fleet's colours as they are on the road (paint makers' global popularity surveys,
+# e.g. Axalta 2023: white ~25%, black ~22%, grey ~19%, silver ~8%, blue ~9%, red ~8%,
+# beige/brown ~4%, green ~2%, others ~3%) -- [colour, share]
+const FLEET := [[Color(0.9, 0.9, 0.88), 0.25], [Color(0.035, 0.035, 0.04), 0.22], [Color(0.32, 0.33, 0.35), 0.13], [Color(0.16, 0.165, 0.17), 0.06],
+	[Color(0.62, 0.63, 0.65), 0.08], [Color(0.08, 0.13, 0.3), 0.06], [Color(0.25, 0.38, 0.6), 0.03], [Color(0.45, 0.05, 0.04), 0.06],
+	[Color(0.62, 0.1, 0.06), 0.02], [Color(0.45, 0.38, 0.28), 0.04], [Color(0.1, 0.22, 0.14), 0.02], [Color(0.55, 0.42, 0.1), 0.03]]
 const TRUCK_PAINTS := [Color(0.92, 0.92, 0.9), Color(0.75, 0.1, 0.08), Color(0.1, 0.25, 0.55), Color(0.12, 0.42, 0.2), Color(0.9, 0.55, 0.1)]
 
 # routes: [start texel, length m, lanes each way, demand 0-1, mid point (payload)]
@@ -57,7 +63,10 @@ func build(P: Dictionary) -> void:
 	var t0 := Time.get_ticks_msec()
 	_routes(P)
 	for m in MODELS:
-		var mesh: Mesh = _load_mesh("res://life/%s.glb" % m)
+		# the far cars wear the light model where there is one (blender/car_loft.py: *_lo)
+		var mesh: Mesh = _load_mesh("res://life/%s_lo.glb" % m)
+		if mesh == null:
+			mesh = _load_mesh("res://life/%s.glb" % m)
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://life_flow.gdshader")
 		mat.set_shader_parameter("route_tex", route_tex)
@@ -261,7 +270,7 @@ func _deal() -> void:
 			var bph := rng.randf() * L
 			var bv := rng.randf_range(4.2, 5.8)
 			for c in nb:
-				var col: Color = PAINTS[rng.randi() % PAINTS.size()]
+				var col: Color = fleet_paint(rng)
 				var b: PackedFloat32Array = per[7]
 				b.append_array([float(R[0]), L, bv, fposmod(bph + c * L / nb, L), 1.75 + 3.1 * (lanes - 1) + 1.25, dir, rng.randf(), 0.0, col.r, col.g, col.b, 1.0])
 			for lane in lanes:
@@ -277,7 +286,7 @@ func _deal() -> void:
 					var m := _pick(wide, lane, dem)
 					if mixers > 0 and c % 2 == 0:
 						m = 6; mixers -= 1
-					var col: Color = PAINTS[rng.randi() % PAINTS.size()]
+					var col: Color = fleet_paint(rng)
 					if MODELS[m] == "car_taxi":
 						col = Color(0.95, 0.72, 0.06)
 					elif MODELS[m] == "car_bus":
@@ -325,15 +334,15 @@ func _deal() -> void:
 
 
 func _pick(wide: bool, lane: int, dem: float) -> int:
-	# sedan, suv, taxi, van, truck, bus: taxis follow the busy streets, buses the wide ones
-	var w := [0.44, 0.22, 0.05 + 0.2 * dem, 0.1, 0.07, (0.05 if wide and lane == 0 else 0.0)]
+	# [model, weight]: sedans, hatchbacks, SUVs, cabs (on the busy streets), vans, trucks, buses (wide streets)
+	var w := [[0, 0.26], [8, 0.18], [1, 0.2], [2, 0.04 + 0.16 * dem], [3, 0.09], [4, 0.06], [5, (0.05 if wide and lane == 0 else 0.0)]]
 	var tot := 0.0
-	for x in w: tot += x
+	for x in w: tot += float(x[1])
 	var r := rng.randf() * tot
-	for i in w.size():
-		r -= w[i]
+	for x in w:
+		r -= float(x[1])
 		if r <= 0.0:
-			return i
+			return int(x[0])
 	return 0
 
 
@@ -376,3 +385,11 @@ func set_eye(o: Vector3) -> void:
 func set_hole(c: Vector2, r: float) -> void:
 	for m in mats:
 		m.set_shader_parameter("hole", Vector3(c.x, c.y, r))
+
+static func fleet_paint(r: RandomNumberGenerator) -> Color:
+	var x := r.randf()
+	for f in FLEET:
+		x -= float(f[1])
+		if x <= 0.0:
+			return f[0]
+	return FLEET[0][0]

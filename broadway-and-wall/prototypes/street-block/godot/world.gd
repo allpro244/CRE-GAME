@@ -461,7 +461,13 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 	var n3 := Vector3(n.x, 0, -n.y)
 	var t3 := Vector3(t.x, 0, -t.y)
 	var up := (n3 * (yi - yo) + Vector3.UP * dep).normalized()
-	for sp: Vector2 in spans:
+	for si_ in spans.size():
+		var sp: Vector2 = spans[si_]
+		if not long:
+			var hk := _h("%.1f,%.1f,%d" % [p.x, p.y, si_])
+			if hk < 0.22:
+				continue   # this tenant has no awning
+			col = _lin(AWNINGS[int(hk * 977.0) % AWNINGS.size()])
 		var a0 := p + t * sp.x
 		var a1 := p + t * sp.y
 		var b0 := a0 + n * dep
@@ -587,6 +593,13 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				_band(mb, ring, street, top - 0.25, top + 0.05, 0.45, _lin("a4502e") * (0.85 + 0.3 * tint.g))
 			"cap":
 				_band(mb, ring, all, top - 0.1, top + 0.45, 0.12, _lin("6a6e72") if si["curtain"] else bc * 0.9)
+	# expressed slab edges on post-war frames: a concrete lip at every floor, the shadow line under it
+	if si["kind"] in [FAC.K_PRECAST, FAC.K_GRID, FAC.K_BRUTAL, FAC.K_MIDC] and top - base > 6.0:
+		var fh2: float = si["fh"]
+		var f := ceilf((base + 0.5) / fh2) * fh2
+		while f < top - 1.2:
+			_band(mb, ring, street, f - 0.12, f + 0.18, 0.16 if si["kind"] != FAC.K_BRUTAL else 0.3, bc * 1.02, 4)
+			f += fh2
 	# a base course over the ground floor on masonry styles
 	if base < 0.5 and top > FLOOR_M * 2.0 and si["kind"] in [FAC.K_STONE, FAC.K_CASTIRON, FAC.K_DECO, FAC.K_TERRA, FAC.K_MILL, FAC.K_ROMAN]:
 		_band(mb, ring, open, si["fh"] * 0.98, si["fh"] * 0.98 + 0.4, 0.1, bc)
@@ -752,6 +765,13 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 		plan["cut"] = top - fh
 		plan["mansard"] = [ring, top - fh, fh * 1.4, min(2.2, side * 0.12)]
 		return plan
+	if kind in [FAC.K_PRECAST, FAC.K_GRID, FAC.K_BRUTAL, FAC.K_MIDC, FAC.K_RIBBON] and floors >= 6:
+		var off := Geometry2D.offset_polygon(ring, -min(2.5, side * 0.15))
+		if off.is_empty() or _area(off[0]) < 60.0:
+			return {}
+		plan["cut"] = top
+		plan["screen"] = [_ccw(off[0]), top, top + 3.2]
+		return plan
 	if kind in [FAC.K_CURTAIN, FAC.K_FINS, FAC.K_DIAGRID] and floors >= 14:
 		var off := Geometry2D.offset_polygon(ring, -min(3.0, side * 0.12))
 		if off.is_empty():
@@ -763,8 +783,25 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 
 
 func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int) -> void:
-	for t in cp["tiers"]:
-		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year)
+	var deco: bool = style_info.get(fam, {}).get("kind", -1) == FAC.K_DECO
+	var nt: int = cp["tiers"].size()
+	for k in nt:
+		var t: Array = cp["tiers"][k]
+		# the top tier clad in glazed terra cotta on deco towers, the crown's richer material
+		var tf := "terracotta" if deco and k == nt - 1 and tint.r < 0.6 else fam
+		_volume(mb, t[0], t[1], t[2], tf, tint, false, false, true, G_NONE, year)
+	if deco and nt > 0:
+		var tc: Color = style_info[fam]["trim"]
+		var metal := _lin(["b8a26a", "9aa0a4", "c8b48a"][int(tint.b * 3.0) % 3])   # gilt, stainless, bronze
+		# piers rising past each setback's parapet, a finial on each, and the crown's spire or mast
+		for k in nt:
+			var t: Array = cp["tiers"][k]
+			_piers(mb, t[0], t[2] - 7.0, t[2] + 2.2, 4.8, 0.55, 0.35, tc * 1.05, metal)
+		var last: Array = cp["tiers"][nt - 1]
+		var c := _centroid(last[0])
+		if Geometry2D.is_point_in_polygon(c, last[0]) and tint.g < 0.65:
+			var side := sqrt(_area(last[0]))
+			_spire(mb, c, last[2], clamp(side * 0.35, 3.0, 7.0), clamp(side * 1.1, 10.0, 24.0), metal, tc)
 	if not cp["mansard"].is_empty():
 		var m: Array = cp["mansard"]
 		var col := _lin(["4a5058", "3e434a", "5f8f7e", "6b9a88"][int(tint.g * 4.0) % 4])   # slate, or copper gone green
@@ -774,6 +811,66 @@ func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int) -> void
 		var all := []
 		for v in sc[0]: all.append(true)
 		_band(mb, sc[0], all, sc[1], sc[2], 0.05, _lin("3a3d40"))
+
+
+# Piers at `spacing` along every edge of a ring from y0 to y1, standing `d` proud, each topped by a
+# small pyramid finial in `fin`.
+func _piers(mb: MB, ring: PackedVector2Array, y0: float, y1: float, spacing: float, w: float, d: float, col: Color, fin: Color) -> void:
+	var N := ring.size()
+	for i in N:
+		var p := ring[i]
+		var q := ring[(i + 1) % N]
+		var L := p.distance_to(q)
+		if L < 2.0:
+			continue
+		var t := (q - p) / L
+		var n := Vector2(t.y, -t.x)
+		var k := maxi(1, int(L / spacing))
+		for j in k + 1:
+			var s := L * float(j) / float(k)
+			var o := p + t * s
+			var a := o - t * w * 0.5 - n * 0.05
+			var b := o + t * w * 0.5 - n * 0.05
+			var c := b + n * (d + 0.05)
+			var e := a + n * (d + 0.05)
+			for f in [[a, b], [b, c], [c, e], [e, a]]:
+				var u: Vector2 = f[1] - f[0]
+				var nn := Vector3(u.y, 0, u.x).normalized()
+				mb.quad(band_mat, g3(f[0].x, f[0].y, y0), g3(f[1].x, f[1].y, y0), g3(f[1].x, f[1].y, y1), g3(f[0].x, f[0].y, y1), nn, ZUV, Vector2.ZERO, col)
+			var m := (a + b + c + e) * 0.25
+			for f in [[a, b], [b, c], [c, e], [e, a]]:
+				var u: Vector2 = f[1] - f[0]
+				var nn := Vector3(u.y, 0.6, u.x).normalized()
+				mb.tri(band_mat, g3(f[0].x, f[0].y, y1), g3(f[1].x, f[1].y, y1), g3(m.x, m.y, y1 + 1.1), nn, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, fin)
+
+
+# A deco spire: a square base drum, then a tapering octagonal needle with a ball.
+func _spire(mb: MB, c: Vector2, z: float, r: float, h: float, metal: Color, stone: Color) -> void:
+	var seg := 8
+	var rings := [[r, z], [r, z + h * 0.18], [r * 0.6, z + h * 0.2], [r * 0.5, z + h * 0.45], [r * 0.12, z + h * 0.95], [0.0, z + h]]
+	for k in rings.size() - 1:
+		var r0: float = rings[k][0]; var z0: float = rings[k][1]
+		var r1: float = rings[k + 1][0]; var z1: float = rings[k + 1][1]
+		var col := stone if k < 2 else metal
+		for i in seg:
+			var a0 := TAU * i / seg + PI / seg
+			var a1 := TAU * (i + 1) / seg + PI / seg
+			var p0 := c + Vector2(cos(a0), sin(a0)) * r0
+			var p1 := c + Vector2(cos(a1), sin(a1)) * r0
+			var q0 := c + Vector2(cos(a0), sin(a0)) * r1
+			var q1 := c + Vector2(cos(a1), sin(a1)) * r1
+			var am := (a0 + a1) * 0.5
+			var nn := Vector3(cos(am) * (z1 - z0), maxf(0.0, r0 - r1), -sin(am) * (z1 - z0)).normalized()
+			if r1 > 0.001:
+				mb.quad(band_mat, g3(p0.x, p0.y, z0), g3(p1.x, p1.y, z0), g3(q1.x, q1.y, z1), g3(q0.x, q0.y, z1), nn, ZUV, Vector2.ZERO, col)
+			else:
+				mb.tri(band_mat, g3(p0.x, p0.y, z0), g3(p1.x, p1.y, z0), g3(c.x, c.y, z1), nn, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col)
+		if r1 < r0 - 0.01 and r1 > 0.001:
+			# the ledge where the section steps in
+			for i in seg:
+				var a0 := TAU * i / seg + PI / seg
+				var a1 := TAU * (i + 1) / seg + PI / seg
+				mb.quad(band_mat, g3(c.x + cos(a0) * r0, c.y + sin(a0) * r0, z1), g3(c.x + cos(a1) * r0, c.y + sin(a1) * r0, z1), g3(c.x + cos(a1) * r1, c.y + sin(a1) * r1, z1), g3(c.x + cos(a0) * r1, c.y + sin(a0) * r1, z1), Vector3.UP, ZUV, Vector2.ZERO, col)
 
 
 # A mansard: steep faces from the ring at z0 to a ring inset by `run` at z0 + h, then a flat top.
@@ -968,6 +1065,32 @@ func _wall_kit(b: Dictionary) -> void:
 				if y > top - 2.0:
 					break
 				_add_prop("fire_escape_low" if f == 1 else "fire_escape", g3(at.x, at.y, y), yaw)
+	# balconies on post-war apartment slabs: every other bay of the street walls, floor 2 up
+	var kind_b: int = si["kind"]
+	if cls in ["multifamily", "residential", "mixed"] and year >= 1950 and floors >= 4 and kind_b in [FAC.K_PRECAST, FAC.K_BRICK, FAC.K_CONTEMP, FAC.K_MIDC] \
+			and not (kind_b == FAC.K_BRICK and year < 1955) and _h(bbl + "balc") < 0.5:
+		var bay: float = si["bay"]
+		var stack := 2 + int(_h(bbl + "bs") * 2.0)   # a stack of balconies every second or third bay
+		for o in opens:
+			var L: float = o[0]
+			if L < 8.0:
+				continue
+			var p := ring[o[1]]
+			var q := ring[(o[1] + 1) % N]
+			var t := (q - p) / L
+			var n := Vector2(t.y, -t.x)
+			var yaw := atan2(n.x, -n.y)
+			var nbay: float = maxf(1.0, floor(L / bay))
+			var bw: float = L / nbay
+			for k in int(nbay):
+				if k % stack != 0 or k == 0 or k == int(nbay) - 1:
+					continue
+				var at := p + t * ((k + 0.5) * bw) + n * 0.02
+				for f in range(1, floors):
+					var y := f * fh
+					if y > top - 2.5:
+						break
+					_add_prop("balcony", g3(at.x, at.y, y + 0.02), yaw)
 	# chimneys on the party walls of old, low buildings
 	if year < 1940 and floors <= 7 and base_f in WALKUPS + ["clapboard", "tudor", "stucco"] and not partys.is_empty():
 		var k := 0
@@ -1317,7 +1440,7 @@ func _kit_materials() -> Dictionary:
 
 func _proc_props() -> void:
 	var mats := _kit_materials()
-	for kind in ["tank", "bulkhead", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps"]:
+	for kind in ["tank", "bulkhead", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony"]:
 		var parts := _load_prop("res://kit/%s.glb" % kind)
 		for part in parts:
 			var mesh: Mesh = part[0]

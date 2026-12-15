@@ -35,6 +35,7 @@ import type { ParcelTable } from "@/data/types";
 import type { SimReply, SimRequest } from "./simWorker";
 import { nativeMonth, nativeSpan } from "@/engine/nativeMonth";
 import { nativeEngine } from "@/godot/engineClient";
+import { ifaceAdopt, ifaceMode } from "@/iface/runtime";
 
 type Adj = Record<string, string[]> | null;
 type Span = ReturnType<typeof advanceUntilAttention>;
@@ -211,12 +212,19 @@ export async function monthOffThread(s: GameState, parcels: ParcelTable, bbls: s
   const t0 = performance.now();
   try { return await monthCore(s, parcels, bbls, adjacency); } finally { waited = Math.round(performance.now() - t0); }
 }
+/**
+ * The desktop build's one copy: the native month's state goes into the page's engine (the interface switch's
+ * WebAssembly, `?iface=rs`), so the screens' reads and the player's actions answer on that state with no second
+ * crossing. Nothing when the switch is off.
+ */
+const adoptInPage = (s: GameState, text: string) => { if (ifaceMode() !== "ts") ifaceAdopt(s, text); };
+
 async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Adj): Promise<GameState> {
   // THE DESKTOP APP'S NATIVE ENGINE (Godot started with --native-engine; RUST_PORT_PLAN.md phase 6): the month runs
   // natively in Godot's process. Off everywhere else; a month it cannot play runs below, as before.
   if (nativeEngine.ready()) {
     try {
-      const r = await nativeMonth(s, parcels, bbls, adjacency, (c, a, b, n) => nativeEngine.call(c, a, b, n));
+      const r = await nativeMonth(s, parcels, bbls, adjacency, (c, a, b, n) => nativeEngine.call(c, a, b, n), adoptInPage);
       where = "native";
       return r;
     } catch (e) { console.warn("The native engine could not play this month; it runs here:", String((e as Error)?.message ?? e)); }
@@ -245,7 +253,7 @@ export async function spanOffThread(s: GameState, parcels: ParcelTable, bbls: st
   // the desktop app's native engine (as monthCore): the span's months natively, the same stop
   if (nativeEngine.ready()) {
     try {
-      const r = await nativeSpan(s, parcels, bbls, adjacency, cap, seen, (c, a, b, n) => nativeEngine.call(c, a, b, n));
+      const r = await nativeSpan(s, parcels, bbls, adjacency, cap, seen, (c, a, b, n) => nativeEngine.call(c, a, b, n), adoptInPage);
       where = "native";
       return r;
     } catch (e) { console.warn("The native engine could not play this span; it runs here:", String((e as Error)?.message ?? e)); }

@@ -112,6 +112,20 @@ let current: GameState | null = null;
 export function install(rs: IfaceEngine | null, t: IfaceTown | null = null): void {
   engine = rs; town = t; townAt = null; heldObj = null;
 }
+/**
+ * THE MONTH'S STATE, HELD WITHOUT A SECOND CROSSING (RUST_PORT_PLAN.md phase 6, the desktop build): the native
+ * engine played the month and handed back its state's text, which the page parsed into `s`; the page's engine holds
+ * that same text, so the screens' calls answer on the month's state with no stringify of it and no drift between
+ * two copies. False when there is no engine or town yet (the next call holds `s` as usual).
+ */
+export function ifaceAdopt(s: GameState, text: string): boolean {
+  if (!engine || !townReady()) return false;
+  const r = engine.state_hold(text);
+  if (r) { heldObj = null; return false; }
+  heldObj = s;
+  return true;
+}
+
 /** The state the game is on (the store calls this when `game` changes). */
 export function ifaceState(s: GameState | null): void { current = s; }
 

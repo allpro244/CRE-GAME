@@ -28,11 +28,24 @@ async function ok(p: Promise<string>, what: string): Promise<string> {
   return r;
 }
 
+/** What the caller does with the month's state as it came back: its text, which closing the month does not change. */
+export type OnState = (s: GameState, text: string) => void;
+
 export async function nativeMonth(
   prev: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null, call: EngineCall,
+  onState?: OnState,
 ): Promise<GameState> {
+  const r = await monthText(prev, parcels, bbls, adjacency, call);
+  if (r && onState) onState(r.s, r.text);
+  return r ? r.s : prev;
+}
+
+/** The month, and the text of the state it ended on (null: the game is over). */
+async function monthText(
+  prev: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null, call: EngineCall,
+): Promise<{ s: GameState; text: string } | null> {
   const s = openMonthNative(prev, parcels, bbls, adjacency);
-  if (!s) return prev;
+  if (!s) return null;
   const cuts = s.cutOrder?.length ?? 0;
   if (!town || town.table !== parcels || town.adj !== adjacency || town.cuts !== cuts) {
     await ok(call("parcels_load", JSON.stringify(parcels)), "parcels_load");
@@ -54,11 +67,13 @@ export async function nativeMonth(
     if (name !== "firmsYield") throw new Error(`native month: the runner stops at ${name}, a TypeScript stretch the page cannot run here`);
     from = r.at + 1;
   }
-  const out = JSON.parse(await ok(call("state_held"), "state_held"), rsReviver) as GameState;
+  const text = await ok(call("state_held"), "state_held");
+  const out = JSON.parse(text, rsReviver) as GameState;
   // a lot split this month is in the state: the page's table takes it (the game's own load path)
   restoreCuts(out, parcels, bbls);
+  // the month's views go (module memory only: the state, and so its text, is as it came back)
   closeMonthNative(out);
-  return out;
+  return { s: out, text };
 }
 
 /**
@@ -68,16 +83,20 @@ export async function nativeMonth(
  */
 export async function nativeSpan(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null, cap: number,
-  seen: readonly string[] | undefined, call: EngineCall,
+  seen: readonly string[] | undefined, call: EngineCall, onState?: OnState,
 ): Promise<{ s: GameState; months: number; reason: string | null; key?: string; critical?: boolean }> {
   if (s.gameOver || cap <= 0) return { s, months: 0, reason: null };
   const stop = stopRule(s, parcels, seen);
-  let cur = s;
+  let cur = s, text: string | null = null;
+  // the span's last state goes to `onState` once, as it ends
+  const end = <T>(r: T): T => { if (text !== null && onState) onState(cur, text); return r; };
   for (let i = 1; i <= cap; i++) {
-    cur = await nativeMonth(cur, parcels, bbls, adjacency, call);
+    const r = await monthText(cur, parcels, bbls, adjacency, call);
+    if (!r) break;
+    cur = r.s; text = r.text;
     const fresh = stop(cur);
-    if (fresh) return { s: cur, months: i, reason: fresh.label, key: fresh.key, critical: fresh.critical };
-    if (cur.gameOver) return { s: cur, months: i, reason: null };
+    if (fresh) return end({ s: cur, months: i, reason: fresh.label, key: fresh.key, critical: fresh.critical });
+    if (cur.gameOver) return end({ s: cur, months: i, reason: null });
   }
-  return { s: cur, months: cap, reason: null };
+  return end({ s: cur, months: cap, reason: null });
 }

@@ -94,7 +94,9 @@ func _ready() -> void:
 	web.set("devtools", true)
 	web.set("autoplay", true)
 	web.set("data_directory", ProjectSettings.globalize_path("user://webview"))
-	web.set("url", "res://ui/index.html")
+	# the desktop build with the native engine: the page answers its reads and actions in its own Rust (the interface
+	# switch, ?iface=rs; the typed WebAssembly beside the page) and the month runs natively here (engine_link.gd)
+	web.set("url", "res://ui/index.html" + ("?iface=rs" if OS.get_cmdline_user_args().has("--native-engine") else ""))
 	web.set_anchors_preset(Control.PRESET_FULL_RECT)
 	web.connect("ipc_message", _on_ipc)
 	layer.add_child(web)

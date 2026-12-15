@@ -2763,6 +2763,63 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
 - Final proof on whole games: `pnpm conserve:full` (seven seeds × 50 years),
   `pnpm baseline:check`, `pnpm money-audit`, the full nightly suite.
 
+#### The interface's calls into the engine (inventory, 2026-12-15)
+
+The month is not the whole engine: the screens call `src/engine` directly.
+Counted on main at 7d8714c63 (`tools`-free script: every value a file outside
+`src/engine` imports from it; 228 files): **681 symbols from 85 modules.**
+"In Rust" below means engine-rs has a function of the same snake_case name: a
+proxy, checked by hand for the actions (a same-named Rust fn can be the firms'
+version of the rule, e.g. `deed_in_lieu` is rivals.ts's).
+
+| group | what | symbols | TS lines (own bodies) | same-named in Rust |
+|---|---|---|---|---|
+| (a) actions | what the store dispatches (src/state/store.ts): buy, sell, lease, finance, develop, raise, funds, notes, zoning | 115 | 4,905 | 9 fns (772 lines) |
+| (b) queries | values, quotes, statements, views the screens read | 436 fns | 6,950 | 187 (3,146 lines) |
+| (c) creation and load | newGame 170, firstListings 68, initEcon 317, normalizeParcels, migrateHolderIds 116, restoreCuts, save.ts | 17 fns | 839 | 0 |
+| (k) constants | labels, tables, setup options | 89 | — | — |
+
+**(a) The actions already ported whole** (the month's auto-play calls them):
+acceptSaleOffer (portfolios.rs/sales.rs), respondLOI (respond.rs), answerAsk
+(autolease.rs), drawLoc (credit.rs). The rest, ranked by the share of the
+engine functions each reaches (three calls deep) that Rust already has:
+75-90%: refinance, refinanceFacility, openFacility, counterSale, counterBid,
+requestForbearance, listPortfolio, acceptPortfolioBid, acceptPrivateBorrowQuote,
+the leasing setters (setAutoLease, setAutoCaps, setBuildingAutoCaps);
+60-75%: approachOwner, buyListing, buyOffMarket, deedInLieu (player's),
+contestLandmark, fileVariance, fileTaxAppeal, repayFacility, releaseFromFacility,
+the notes desk (buyNote, sellNote, fileOnNote, discountedPayoff), paydownLoan,
+payOffLoan, placeMezz, buyRateCap, offerTakePrivate, buyPortfolio, recapBuyout,
+leasehold (sellLandLeaseBack, buyLandBack), negotiate, acceptCounter,
+startDevelopment, startAdaptiveReuse, demolish, bestAndFinal, acceptBid;
+under 60%: assembleLots, counterOffMarket, closeDeal, raiseFund, callFundCapital,
+closeRaiseNow, jv (sellStake, buyOutPartner, fundTakesSiteShare),
+proposeBuildToSuit, startProgram, setOpsPolicy, applySplitFeatures;
+and ~25 setters and declines with no Rust callee at all (setBroker, delist,
+declineSaleOffer, setSaleInstructions, setStance, setOps, setFlats*, setMinLeaseSf*,
+setLeasingHold, cancelRaise, pullGroundOffer, delistPortfolio...), each a few
+lines of field writes. Store-dispatched reads (attentionItems 649 lines,
+portfolioMonthlyCF, yearReview, periodRecap, goalVerdict) belong with (b).
+
+**Order.** (1) The entry and its proof: `action_json(name, args, state)` in
+engine-rs, and an rs-step-style replay that runs the TS action and the Rust one
+on the same fuzzed states, comparing the state and the returned value (or the
+refusal). Prove it on the setters first: no rule to port, so a failure is the
+harness. (2) The actions whose pieces are in Rust, each its own small PR. (3)
+The large ones (buying, assembly, build-to-suit, portfolio sales), after their
+pieces. (4) (b) as reader arms, screen by screen; (c) last (newGame and
+firstListings are world generation; save.ts stays TypeScript in the browser).
+Nothing is wired into the interface until a group is whole.
+
+**Who.** Each action goes to the session that owns the pieces it reuses:
+selling, listing, brokers and offers → the player's sales session; buying,
+approaches, negotiation, assembly → listings/corporate; debt, facility, line,
+workouts, private credit → the loans sessions; leasing answers and setters →
+whoever owns leasing (respond.rs, autolease.rs); development, programmes,
+build-to-suit, demolition, ops → dev/city; portfolios, take-private, notes,
+street books → corporate; funds, raises, JVs, recaps, leaseholds, tax appeals,
+zoning, the setters and the harness → month close.
+
 ### Phase 5 — what Rust unlocks (after the port)
 
 - **Firms on many cores, one copy of the state** (option 2 without the copy

@@ -278,7 +278,7 @@ vec4 graffiti(vec2 p, float seed) {
 struct Ctx {
 	vec2 m; float len; float top; float fh; float b; float n; float cell; float px; float py; float fl; float fv;
 	float hw; float y0; float y1; float r; float seed; float wear; vec3 d; float fres; float jit;
-	int kind; int shape; int lint; int gk; float door_at; bool shutters; bool body; bool street; bool lit_floor; float occ;
+	int kind; int shape; int lint; int gk; float door_at; bool shutters; bool body; bool street; bool lit_floor; float occ; bool corner0; bool corner1;
 	vec3 wall; vec3 tr; vec3 frame; vec3 accent; vec4 FB; vec4 FD; float rustic; float pier; float aa; float vac; bool party;
 };
 
@@ -568,7 +568,9 @@ Surf ground_floor(Ctx c, Surf S) {
 		// the trade: 0 deli, 1 bank, 2 cafe, 3 dry cleaner, 4 pharmacy, 5 boutique, 6 restaurant, 7 other
 		int trade = sth < 0.16 ? 0 : (sth < 0.24 ? 1 : (sth < 0.38 ? 2 : (sth < 0.48 ? 3 : (sth < 0.58 ? 4 : (sth < 0.74 ? 5 : (sth < 0.86 ? 6 : 7))))));
 		if (trade == 1 && !masonry) trade = 4;
-		bool pier = abs(sx) > sb * 0.5 - (masonry ? 0.32 : 0.12) || c.m.x < 0.4 || c.m.x > c.len - 0.4;
+		// a street corner carries a broad pier (the building's corner, often in stone)
+		float cpw = masonry ? 0.75 : 0.3;
+		bool pier = abs(sx) > sb * 0.5 - (masonry ? 0.32 : 0.12) || c.m.x < (c.corner0 ? cpw : 0.4) || c.m.x > c.len - (c.corner1 ? cpw : 0.4);
 		// which units are empty: the building's vacant share, spread over its units by a fixed order
 		// (world.gd _awnings uses the same rule, so an empty unit has no awning either)
 		bool vacant = fract((si + 1.0) * 0.618034 + c.seed) < c.vac - 0.001;
@@ -682,6 +684,9 @@ Surf ground_floor(Ctx c, Surf S) {
 		}
 		// the door: recessed at one side of the shopfront (aluminium fronts set it almost flush)
 		float dx = (sr > 0.5 ? 1.0 : -1.0) * (sb * 0.5 - 1.1);
+		// the corner shop's door is at the corner, beside the corner pier (the bodega on the corner)
+		if (si == 0.0 && c.corner0) dx = -(sb * 0.5 - 1.45);
+		if (si == ns - 1.0 && c.corner1) dx = sb * 0.5 - 1.45;
 		bool in_door = abs(sx - dx) < 0.55 && py < 2.5 && sb > 3.4;
 		if (py < rh && !in_door) {
 			Surf s = flat_surf((sty == 0 ? fc : mix(c.frame, c.accent, 0.5)) * 0.8, 0.5);   // the stall riser
@@ -1138,9 +1143,12 @@ Surf wall_between(Ctx c, Surf S, vec2 q) {
 		S.rough = 0.3;
 		if (mod(c.fl, 3.0) == 2.0 && fv > 0.88) S.alb = c.accent;
 	}
-	// quoins: long and short stones at the corners of stone and Georgian fronts
-	if (c.street && (c.kind == K_STONE || (c.kind == K_BRICK && c.lint == L_KEY) || c.kind == K_ROMAN)) {
-		float qd = min(c.m.x, c.len - c.m.x);
+	// quoins: long and short stones up the street corners (not where a neighbour abuts) of stone,
+	// Georgian and Romanesque fronts, and of about half the brick and stucco ones
+	bool quoined = c.kind == K_STONE || (c.kind == K_BRICK && c.lint == L_KEY) || c.kind == K_ROMAN
+		|| ((c.kind == K_BRICK || c.kind == K_STUCCO) && hash(vec2(c.seed, 57.0)) < 0.5);
+	if (c.street && quoined && (c.corner0 || c.corner1) && c.m.y < c.top - 0.9) {
+		float qd = min(c.corner0 ? c.m.x : 1e6, c.corner1 ? c.len - c.m.x : 1e6);
 		float qc = fract(c.m.y / 0.62);
 		float qw = qc < 0.5 ? 0.85 : 0.55;
 		if (qd < qw) { S.alb = c.tr * (qc < 0.04 || abs(qc - 0.5) < 0.04 ? 0.6 : 1.0); S.nm = vec3(0.5, 0.5, 1.0); }
@@ -1626,6 +1634,7 @@ void fragment() {
 	c.py = c.fv * c.fh;
 	c.body = len > 1.6 && m.y < top - 1.0 && !party;
 	c.party = party;
+	c.corner0 = (flags & 16) != 0; c.corner1 = (flags & 128) != 0;   // street corners at the wall's start and end
 	c.occ = 0.5 + 0.4 * c.seed;
 	c.lit_floor = hash(vec2(c.fl, c.seed * 17.0 + top)) < 0.55 + 0.4 * c.occ;
 	float bay = FA.x;

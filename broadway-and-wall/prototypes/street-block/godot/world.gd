@@ -367,6 +367,9 @@ func _bidx_build() -> void:
 			lo = Vector2(min(lo.x, v.x), min(lo.y, v.y))
 			hi = Vector2(max(hi.x, v.x), max(hi.y, v.y))
 		var e := [r, float(b["base"]), float(b["height"]), str(b["bbl"]), Rect2(lo, hi - lo).grow(0.01), bi]
+		if not vols_of_bbl.has(e[3]):
+			vols_of_bbl[e[3]] = []
+		vols_of_bbl[e[3]].append(e)
 		for cx in range(floori(lo.x / 30.0), floori(hi.x / 30.0) + 1):
 			for cy in range(floori(lo.y / 30.0), floori(hi.y / 30.0) + 1):
 				var k := Vector2i(cx, cy)
@@ -680,7 +683,11 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				door_at = L * 0.5
 				if g == G_DOOR and L > 9.0:
 					door_at = L * (0.25 if tint.b < 0.5 else 0.75)
-		var flags := (64 if party[i] else 0) | (32 if street[i] else 0) | clampi(roundi(float(shop_vac.get(bbl, 0.0)) * 15.0), 0, 15)
+		# corners: 16 if the wall before this one also faces the street (a street corner at the
+		# wall's start), 128 if the wall after it does (at its end)
+		var cf0 := 16 if open[(i - 1 + N) % N] and lens[(i - 1 + N) % N] > 2.0 else 0
+		var cf1 := 128 if open[(i + 1) % N] and lens[(i + 1) % N] > 2.0 else 0
+		var flags := (64 if party[i] else 0) | (32 if street[i] else 0) | cf0 | cf1 | clampi(roundi(float(shop_vac.get(bbl, 0.0)) * 15.0), 0, 15)
 		var col := Color(wc.r, wc.g, wc.b, flags / 255.0)
 		var n := Vector3(e.y, 0, e.x) / L
 		var y1 := top + para
@@ -767,20 +774,21 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 
 
 # The rings of the same building's taller volumes standing on this roof (a setback's tower).
+var vols_of_bbl: Dictionary = {}   # bbl -> its volumes' bidx entries (_bidx_build)
+
 func _uppers(ring: PackedVector2Array, top: float, bbl: String, vid: int) -> Array:
 	var out := []
 	if bbl == "" or vid < 0:
 		return out
 	if bidx.is_empty():
 		_bidx_build()
-	var c := _centroid(ring)
-	var seen := {}
-	for v in ring:
-		for it in bidx.get(Vector2i(floori(v.x / 30.0), floori(v.y / 30.0)), []) + bidx.get(Vector2i(floori(c.x / 30.0), floori(c.y / 30.0)), []):
-			if it[3] != bbl or it[5] == vid or seen.has(it[5]) or float(it[1]) < top - 0.6 or float(it[2]) <= top + 1.0:
-				continue
-			seen[it[5]] = true
-			out.append(it[0])
+	var mine: Array = vols_of_bbl.get(bbl, [])
+	if mine.size() < 2:
+		return out
+	for it in mine:
+		if it[5] == vid or float(it[1]) < top - 0.6 or float(it[2]) <= top + 1.0:
+			continue
+		out.append(it[0])
 	return out
 
 

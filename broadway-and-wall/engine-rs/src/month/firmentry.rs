@@ -40,24 +40,7 @@ fn hash01(k: &str) -> f64 { super::demand::hash01(k) }
 fn money(n: f64) -> String { super::demand::money(n) }
 fn seed(s: &GameState) -> String { crate::fmt::number_to_string(s.seed.0) }
 
-/// rivals.ts builtStockSf: the town's built stock, the four uses.
-fn built_stock_sf(s: &GameState) -> f64 {
-    let st = &s.econ.stock;
-    ["office", "retail", "multifamily", "industrial"].iter().fold(0.0, |t, k| t + max(0.0, st.get(k).map_or(0.0, |v| v.0)))
-}
-/// rivals.ts firmCeiling: the street's ceiling, the opening street grown with the stock (writes the opening stock once).
-pub fn firm_ceiling(s: &mut GameState) -> f64 {
-    let now = built_stock_sf(s);
-    if !s.firmStock0.is_some_and(|v| v.0 > 0.0) && now > 0.0 { s.firmStock0 = Some(JsNum(now)); }
-    let grow = match s.firmStock0 { Some(v) if v.0 > 0.0 => now / v.0, _ => 1.0 };
-    let base = max(T::FIRM_CEILING_MIN, min(T::FIRM_CEILING_MAX, s.firmLive0.map_or(T::FIRM_CEILING_MIN, |v| v.0)));
-    max(T::FIRM_CEILING_MIN, min(T::FIRM_CEILING_MAX, round(base * grow)))
-}
-/// rivals.ts firmSeats: seats under the ceiling, against the living firms not retired.
-pub fn firm_seats(s: &mut GameState) -> f64 {
-    let live = s.rivals.iter().filter(|r| r.failedM.is_none() && r.retiredM.is_none()).count() as f64;
-    firm_ceiling(s) - live
-}
+use super::heirfirm::firm_seats;
 /// rivals.ts foundedLtv: its kind's leverage, at its own place in the range (three places).
 pub fn founded_ltv(s: &GameState, id: &str, kind: &str) -> f64 {
     let ltv = T::get(T::CAPITAL_LTV, kind).unwrap();

@@ -359,10 +359,8 @@ const TABLES = [
   ["SPREAD_FULL", E.SPREAD_FULL],
   ["DISTRESS_PITCH", E.DISTRESS_PITCH],
   ["DEPLOY_YR", E.DEPLOY_YR],
-  // rivals.ts who joins the street: the street's ceiling, the raise's months, the first-timers' share, the
+  // rivals.ts who joins the street: the raise's months, the first-timers' share, the
   // commitments a new fund holds back, the names of the wave's funds and of land funds; value.ts an owner's misread
-  ["FIRM_CEILING_MIN", E.FIRM_CEILING_MIN],
-  ["FIRM_CEILING_MAX", E.FIRM_CEILING_MAX],
   ["RAISE_M", E.RAISE_M],
   ["FIRST_TIME_SHARE", E.FIRST_TIME_SHARE],
   ["SUCCESSOR_RESERVE", E.SUCCESSOR_RESERVE],

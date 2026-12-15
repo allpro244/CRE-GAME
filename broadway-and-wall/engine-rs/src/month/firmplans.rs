@@ -426,7 +426,7 @@ pub struct SchemeOnSite { pub site: f64, pub start: f64, pub margin: f64, pub ye
 
 /// schemeAt: one scheme's worth to this firm on the cleared site today.
 #[allow(clippy::too_many_arguments)]
-fn scheme_at(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &ParcelRecord, use_: &'static str, usable: f64, cost_psf: f64, w: &crate::land::Work, up: &Upkeep) -> Option<SchemeOnSite> {
+pub(super) fn scheme_at(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &ParcelRecord, use_: &'static str, usable: f64, cost_psf: f64, w: &crate::land::Work, up: &Upkeep) -> Option<SchemeOnSite> {
     let gsf = usable * rec.lotArea.0;
     let mkt = w.stab_noi / (w.exit_yield_pct / 100.0);
     let vac = s.econ.cityVac.get(use_).map_or(0.08, |v| v.0);

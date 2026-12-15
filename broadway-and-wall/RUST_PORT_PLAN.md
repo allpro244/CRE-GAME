@@ -1607,6 +1607,17 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     deal logs and pending register buys.
   - 56 replays match on two seeds over six months.
 
+- **The town's equity and a firm's deal investors** (reader `investorsAll`; `investors.rs`):
+  - investors.ts `cityAttractiveness`, `rePremium`, `reAllocation`, the year's pool (`investorPool`),
+    `poolLeft`, `openSources`, `pitchAppeal` and `commitDealPartners`;
+  - reputation.ts `rivalScaleMult`;
+  - rivals.ts `dealPartners`, `formJv`, `firmNetworkCap` and `firmFfLeft`.
+  - Not ported: the savers (households.ts `investableSurplus`, `commitSavings`, through investors.ts
+    SAVERS). They sit in households.rs, another session's file. A year's pool struck on a town with a
+    register, and a local commitment to a deal, stop with a named panic. The reader skips states
+    without this year's pool, and formJv is not replayed yet. Both wait on those two functions.
+  - 56 replays match on two seeds over six months.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

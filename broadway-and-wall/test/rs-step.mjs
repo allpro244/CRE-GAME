@@ -517,6 +517,31 @@ const ALL = {
     if (process.env.RS_STAT) console.log(JSON.stringify(globalThis.__lbStat));
     return nums;
   },
+  // not a step: the town's equity and each living firm's deal investors (investors.ts cityAttractiveness,
+  // reAllocation, investorPool's caps, poolLeft, pitchAppeal; reputation.ts rivalScaleMult; rivals.ts dealPartners
+  // on three cheques at a pitch off its index)
+  investorsAll: (s) => {
+    const nums = [], words = [];
+    nums.push(E.cityAttractiveness(s.econ), E.reAllocation(s.econ));
+    // a year's pool struck on a town with households reads the savers (households.ts investableSurplus), not
+    // ported yet: those states read no further
+    if (s.households && s.investorPool?.yr !== Math.floor(s.month / 12)) return [nums, words];
+    E.investorPool(s);
+    for (const id of ["local", "family", "endowment", "pension"]) nums.push(E.poolLeft(s, id));
+    (s.rivals ?? []).forEach((r, k) => {
+      if (r.failedM !== undefined) return;
+      const band = E.rivalBand(s, r);
+      words.push(band);
+      nums.push(E.rivalScaleMult(s, r));
+      for (const pitch of [0.04, 0.08, 0.12]) nums.push(E.pitchAppeal(pitch, 0.08, band));
+      for (const eq of [0, 2e6, 3e7]) {
+        const d = E.dealPartners(s, r, eq, 0.05 + 0.01 * (k % 7));
+        nums.push(d.g, d.g0, d.lp, d.short ? 1 : 0, d.sources.length);
+        for (const x of d.sources) { words.push(x.id); nums.push(x.left); }
+      }
+    });
+    return [nums, words];
+  },
   // not a step: a named firm as a seller (rivals.ts gainsTaxOn, disposalNet, duressOffer, routeSaleNet,
   // duressReserve, voluntaryTerms, rivalAsk; propmarket.ts sellerTerms, redeployCost) on every 3rd deed of each living
   // firm's book, each way in turn; then every 5th listing as the first living firm would price it, with no grade
@@ -1423,7 +1448,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["investorsAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -2584,6 +2609,18 @@ const PREP = {
       if (rand() < 0.05 && r.failedM === undefined) { r.failedM = x.month - 2; r.endReason = "failed"; r.estate = { "First Harbor Bank": 5e5 }; }
     }
     for (const b of Object.keys(x.streetDeedHolder ?? {})) if (rand() < 0.1) (x.registerBuys ??= {})[b] = { px: 1e6, from: "x:market" };
+  },
+  // the room's jitter (bands, records, deal terms); the year's pool drawn down by kind, firms' own networks and the
+  // partners already signed on their deeds; the town's labour market and caps against the nation's
+  investorsAll: (x) => {
+    PREP.roomAll(x);
+    const p = x.investorPool;
+    if (p) for (const id of ["local", "family", "endowment", "pension"]) if (rand() < 0.5) p.used[id] = (p.cap[id] ?? 0) * rand() * 1.2;
+    for (const r of x.rivals ?? []) {
+      if (rand() < 0.3) r.ffNet = { cap: rand() * 2e7 };
+      for (const b of r.bbls) if (rand() < 0.1) (r.jvs ??= {})[b] = { lp: 1e6, gp: 1e5, m: x.month - 5, src: { ff: rand() * 5e6, local: 1e6 }, committed: 2e6 };
+    }
+    if (rand() < 0.5) x.econ.unemployment = 0.03 + rand() * 0.08;
   },
   // the money's jitter; empty offices short of their rent (no deeds, rows, line or jobs), with principals of
   // every age and tenure, records long enough to read a return on; high-water marks unset, low and high

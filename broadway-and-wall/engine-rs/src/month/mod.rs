@@ -73,6 +73,7 @@ pub mod deadfirm;
 pub mod assetmgmt;
 pub mod streetread;
 pub mod transfer;
+pub mod investors;
 pub mod workout;
 pub mod firmplans;
 pub mod rent;
@@ -737,6 +738,30 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     nums.extend([N::room_still(w, a0, k as f64, tables::VALUATION_SD), N::posted_opening(w, a0, if k == 0 { 0.0 } else { 0.06 * k as f64 })]);
                 }
                 nums.extend([N::tick_up(a0 * 1.2345), N::tick_down(a0 * 1.2345)]);
+            }
+            return ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words));
+        }
+        // not a step: the town's equity and each living firm's deal investors (investors.rs)
+        "investorsAll" => {
+            let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
+            nums.extend([investors::city_attractiveness(&s.econ), investors::re_allocation(&s.econ)]);
+            // (a year's pool on a town with households reads the savers: not ported, so no further)
+            if s.households.is_some() && s.investorPool.as_ref().map(|p| p.yr.0) != Some((s.month.0 / 12.0).floor()) {
+                return ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words));
+            }
+            let p = investors::investor_pool(s).clone();
+            for id in ["local", "family", "endowment", "pension"] { nums.push(investors::pool_left(&p, id)); }
+            for k in 0..s.rivals.len() {
+                if s.rivals[k].failedM.is_some() { continue; }
+                let band = room::rival_band(s, &s.rivals[k]);
+                words.push(band.to_string());
+                nums.push(investors::rival_scale_mult(s, &s.rivals[k]));
+                for pitch in [0.04, 0.08, 0.12] { nums.push(investors::pitch_appeal(pitch, 0.08, band)); }
+                for eq in [0.0, 2e6, 3e7] {
+                    let d = investors::deal_partners(s, k, eq, 0.05 + 0.01 * (k % 7) as f64);
+                    nums.extend([d.g, d.g0, d.lp, if d.short { 1.0 } else { 0.0 }, d.sources.len() as f64]);
+                    for (id, left) in &d.sources { words.push(id.to_string()); nums.push(*left); }
+                }
             }
             return ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words));
         }

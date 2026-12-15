@@ -32,6 +32,15 @@ owner asking.
 > (3) cornices and parapets, (4) crowns and landmarks. Rules: the procedural code
 > still decides where each piece goes; pieces are instanced (MultiMesh) with LODs
 > so the whole city stays fast; aerial views keep the shader detail.
+>
+> **Pulled forward now (chief of staff, 2026-12-15, owner left it to us):** three
+> Blender kits start this week because the close-up view depends on them and
+> their shape doesn't depend on facade rules: (a) **shopfront and entrance kit**
+> (buildings: one module per ground-floor bay); (b) **vehicles** (life: properly
+> modelled car, taxi, van, truck and bus bodies replace the boxy ones); (c) **street
+> and park trees** (streets: Blender Sapling/geometry-nodes trees per species, with
+> real branching and leaf clusters, plus a bare winter variant). Window frames,
+> cornices and crowns stay procedural until the rules are settled.
 
 ## How the city gets to the screen (step 1, landed)
 

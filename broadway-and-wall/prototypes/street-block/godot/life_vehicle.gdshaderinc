@@ -19,12 +19,13 @@ vec3 vehicle(vec4 vc, vec3 paint, float braking, vec3 mp, vec3 mn, float seed,
 	// road grime: darker and duller towards the sills and behind the wheels
 	float grime = smoothstep(0.6, 0.2, mp.y) * (0.5 + 0.5 * vnoise3(mp * vec3(6.0, 14.0, 3.0) + seed * 9.0));
 	if (k > 0.875) {
-		// paint: a metallic base under a clear coat, the coat's slight orange peel
+		// paint: a base coat under a full clear coat (the coat carries the gloss: a clean,
+		// unbroken reflection; the base under it a little rough), the coat's faint orange peel
 		base = paint * (1.0 - 0.35 * grime);
-		rough = 0.16 + 0.4 * grime;
-		metal = 0.35;
-		coat = 1.0 - 0.7 * grime;
-		nudge = (vec3(vnoise3(mp * 90.0), vnoise3(mp * 90.0 + 7.1), vnoise3(mp * 90.0 + 3.3)) - 0.5) * 0.04;
+		rough = 0.25 + 0.35 * grime;
+		metal = 0.2;
+		coat = 1.0 - 0.6 * grime;
+		nudge = (vec3(vnoise3(mp * 140.0), vnoise3(mp * 140.0 + 7.1), vnoise3(mp * 140.0 + 3.3)) - 0.5) * 0.008;
 		// panel gaps down the sides (doors) and under the waist, darker in the seam
 		if (abs(mn.x) > 0.6 && mp.y > 0.35 && mp.y < 1.05) {
 			float zz = mp.z;

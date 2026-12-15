@@ -4,7 +4,7 @@
 shader_type spatial;
 render_mode cull_back;
 
-uniform vec3 deep_col : source_color = vec3(0.03, 0.08, 0.1);
+uniform vec3 deep_col : source_color = vec3(0.04, 0.13, 0.15);   // deep blue-green, not navy-black
 uniform vec3 shallow_col : source_color = vec3(0.10, 0.2, 0.22);
 uniform float shallow = 0.0;      // 1 = the lighter shallows band
 uniform float rough = 0.04;

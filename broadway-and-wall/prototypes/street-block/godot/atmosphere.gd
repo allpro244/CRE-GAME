@@ -521,8 +521,9 @@ func _take_water() -> void:
 	_make_cloud_shadows()
 	if probe == null:
 		probe = ReflectionProbe.new()
-		probe.size = Vector3(2400, 500, 2400)
-		probe.max_distance = 2500.0
+		# far bigger than any view, so its box edge never shows as a square on the sea
+		probe.size = Vector3(12000, 800, 12000)
+		probe.max_distance = 8000.0
 		probe.box_projection = false
 		probe.interior = false
 		probe.enable_shadows = false
@@ -611,18 +612,18 @@ static func _fill_ring(img: Image, flat: Array, x0: float, y0: float, k: float, 
 # Cloud shadows: one big decal of soft noise over the town, darkening what it covers,
 # drifting with the wind. Fair-weather cumulus throw distinct shadows; a clear sky none;
 # under full overcast the whole sky is the shade, so they fade out there too.
-const CLOUD_D := 4000.0                      # metres the decal covers
+const CLOUD_D := 16000.0                     # metres the decal covers: its edges stay out in the haze
 const CLOUD_WIND := Vector2(6.0, 2.5)        # m/s, east and north: a light breeze aloft
 func _make_cloud_shadows() -> void:
 	if clouds:
 		return
 	_cloud_noise = FastNoiseLite.new()
 	_cloud_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	_cloud_noise.frequency = 0.012
+	_cloud_noise.frequency = 0.024             # ~650 m cloud shadows at 15.6 m a pixel
 	_cloud_noise.fractal_octaves = 4
 	var nt := NoiseTexture2D.new()
-	nt.width = 512
-	nt.height = 512
+	nt.width = 1024
+	nt.height = 1024
 	nt.seamless = false
 	nt.noise = _cloud_noise
 	nt.color_ramp = Gradient.new()
@@ -670,7 +671,7 @@ func _cloud_shadow_step(delta: float) -> void:
 	# of its size, slide the noise the same distance and bring the decal back (no jump)
 	clouds.position = Vector3(_cloud_drift.x, clouds.position.y, -_cloud_drift.y)
 	if _cloud_drift.length() > CLOUD_D * 0.25:
-		var px := 512.0 / CLOUD_D
+		var px := 1024.0 / CLOUD_D
 		_cloud_noise.offset -= Vector3(_cloud_drift.x * px, -_cloud_drift.y * px, 0.0)
 		_cloud_drift = Vector2.ZERO
 		clouds.position = Vector3(0, clouds.position.y, 0)

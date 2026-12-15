@@ -1,0 +1,57 @@
+//! THE HELD STATE'S VIEWS (RUST_PORT_PLAN.md phase 5, the held month's speed).
+//!
+//! TypeScript keeps some reads of the town for as long as the state object lives in the month: value.ts
+//! corniceDatum memoises each block's skyline per state object (a WeakMap, dropped at the month's opening,
+//! freshMonthViews), built block by block at the first read. A Rust step rebuilt them at every step. The state held
+//! in Rust between steps (month::hold_json) is one object for as long as it is held, as TypeScript's is for the month,
+//! so its views are kept here, keyed to the hold (a generation bumped by every hold) and the month, and built lazily
+//! at the first read, as TypeScript builds them. A re-hold (the state given back to TypeScript and read in again)
+//! starts them afresh. Any other state (a step replayed on its own JSON, a copy a step makes of the state) is not the
+//! held one and reads as before.
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use crate::state::types::GameState;
+
+thread_local! {
+    /// Bumped by every hold: views from an earlier hold are not this state's.
+    static GEN: Cell<u64> = const { Cell::new(0) };
+    /// The held state's address while a step runs on it (0 otherwise).
+    static HELD_AT: Cell<usize> = const { Cell::new(0) };
+    /// The blocks' skyline (value.ts corniceDatum): hold generation, month, and the datum by block.
+    static CORNICE: RefCell<Option<(u64, f64, HashMap<String, f64>)>> = RefCell::new(None);
+}
+
+/// A new state is held: its views start empty.
+pub fn new_hold() {
+    GEN.with(|g| g.set(g.get() + 1));
+    CORNICE.with(|c| *c.borrow_mut() = None);
+}
+/// Run a step on the held state `s`, marking it as the held one for the step's views.
+pub fn on_held<R>(s: &mut GameState, f: impl FnOnce(&mut GameState) -> R) -> R {
+    HELD_AT.with(|h| h.set(s as *const GameState as usize));
+    let r = f(s);
+    HELD_AT.with(|h| h.set(0));
+    r
+}
+/// The held state's key for its views (the hold generation and the month), or None for any other state.
+pub fn held_key(s: &GameState) -> Option<(u64, f64)> { if is_held(s) { Some((GEN.with(|g| g.get()), s.month.0)) } else { None } }
+fn is_held(s: &GameState) -> bool {
+    let at = HELD_AT.with(|h| h.get());
+    at != 0 && at == s as *const GameState as usize
+}
+/// value.ts corniceDatum's memo: the block's datum as this held state first read it this month (`compute` where it
+/// has not), or `compute` itself for any state that is not the held one.
+pub fn cornice(s: &GameState, block: &str, compute: impl FnOnce() -> f64) -> f64 {
+    if !is_held(s) { return compute(); }
+    let (g, m) = (GEN.with(|g| g.get()), s.month.0);
+    if let Some(v) = CORNICE.with(|c| c.borrow().as_ref().filter(|(cg, cm, _)| *cg == g && *cm == m).and_then(|(_, _, x)| x.get(block).copied())) {
+        return v;
+    }
+    let v = compute();
+    CORNICE.with(|c| {
+        let mut c = c.borrow_mut();
+        if !matches!(&*c, Some((cg, cm, _)) if *cg == g && *cm == m) { *c = Some((g, m, HashMap::new())); }
+        c.as_mut().unwrap().2.insert(block.to_string(), v);
+    });
+    v
+}

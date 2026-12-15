@@ -3699,6 +3699,15 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   stays single-copy, as today.
 - **Data layout**: the indexes as integer ids and flat arrays (the 20x the
   kernels measured in `tools/lang-bench/`), now native to the language.
+- **The held state's views** (engine-rs `month/heldviews.rs`, the sales session's, 2026-12-15). value.ts keeps the
+  blocks' skyline (corniceDatum, per block, built at the first read) and the town its trade areas read (drawSnap and
+  its memo, DRAW_ON) for as long as the state object lives in its month; a Rust step rebuilt both at every step. The
+  state held in Rust (month::hold_json) is one object while held, so its views are kept keyed to the hold (a generation
+  every hold bumps) and the month: the skyline block by block at the first read, the town at the step's first
+  TownSnap, shared by the stretch's steps with its trade-area memo. A re-hold starts them afresh; a lot split drops
+  the town (lots::forget_table); any other state (a replay's own JSON, a copy a step makes) reads as before. Held Rust
+  step time, 3 months, median of three: seed 550991 5.50 → 3.94 s, 12007 5.04 → 3.75 s; rs-drive --held (3 months
+  × 2 seeds with --split, 12 months on 550991, --levered on the loans' steps) and rs-shadow identical.
 - No garbage collector: the ~10% of a month it takes today goes.
 
 ### Phase 6 — the desktop app runs the native engine

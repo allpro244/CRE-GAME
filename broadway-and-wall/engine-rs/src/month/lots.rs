@@ -286,7 +286,7 @@ struct Geo {
 }
 thread_local! { static GEO: RefCell<Option<std::rc::Rc<Geo>>> = const { RefCell::new(None) }; }
 /// The table changed: its derived views go (state::load_parcels).
-pub fn forget_table() { GEO.with(|g| *g.borrow_mut() = None); }
+pub fn forget_table() { GEO.with(|g| *g.borrow_mut() = None); TOWN.with(|t| *t.borrow_mut() = None); }
 
 fn ground_raw(shore: Option<&JsNum>) -> f64 {
     match shore { Some(m) if m.0 >= 0.0 => 1.0 + T::SITE_FILL_PREMIUM * fmath::exp(-m.0 / T::SITE_FILL_REACH_M), _ => 1.0 }
@@ -357,6 +357,10 @@ fn block_top_floors(s: &GameState, parcels: &JsMap<ParcelRecord>, lots: &[String
 }
 /// blockDatumFloors / corniceDatum: the best distance-adjusted height near the block.
 pub fn cornice_datum(s: &GameState, parcels: &JsMap<ParcelRecord>, block: &str) -> f64 {
+    // value.ts corniceDatum: memoised per state object for the month (the held state's: month/heldviews.rs)
+    super::heldviews::cornice(s, block, || cornice_datum_now(s, parcels, block))
+}
+fn cornice_datum_now(s: &GameState, parcels: &JsMap<ParcelRecord>, block: &str) -> f64 {
     let g = geo(parcels);
     let mut datum = 0.0;
     match g.block_ix.get(block) {
@@ -381,9 +385,26 @@ pub fn nearby_lots(parcels: &JsMap<ParcelRecord>, block: &str) -> Vec<(String, f
 }
 
 /// The town as the month's first trade-area read found it (value.ts drawSnap): each deed's floor area and floor area x live demand.
-pub struct TownSnap { area: Vec<f64>, ad: Vec<f64>, w: f64, d: f64, memo: HashMap<(String, u64), f64> }
+/// The held state's steps share one (value.ts keeps it for the state object's month, DRAW_ON): see `TOWN`.
+pub struct TownSnap { data: std::rc::Rc<TownData>, memo: std::rc::Rc<std::cell::RefCell<HashMap<(String, u64), f64>>> }
+pub struct TownData { area: Vec<f64>, ad: Vec<f64>, w: f64, d: f64 }
+thread_local! {
+    /// The held state's town (value.ts DRAW_SNAP and DRAW_MEMO, keyed on the state, its month and the table):
+    /// heldviews' key, and the town and trade areas read in it. A lot split drops it (`forget_table`).
+    static TOWN: std::cell::RefCell<Option<((u64, f64), TownSnap)>> = const { std::cell::RefCell::new(None) };
+}
+impl Clone for TownSnap {
+    fn clone(&self) -> Self { TownSnap { data: self.data.clone(), memo: self.memo.clone() } }
+}
 impl TownSnap {
     pub fn new(s: &GameState, parcels: &JsMap<ParcelRecord>) -> TownSnap {
+        let Some(key) = super::heldviews::held_key(s) else { return Self::build(s, parcels) };
+        if let Some(t) = TOWN.with(|c| c.borrow().as_ref().filter(|(k, _)| *k == key).map(|(_, t)| t.clone())) { return t; }
+        let t = Self::build(s, parcels);
+        TOWN.with(|c| *c.borrow_mut() = Some((key, t.clone())));
+        t
+    }
+    fn build(s: &GameState, parcels: &JsMap<ParcelRecord>) -> TownSnap {
         let n = parcels.len();
         let (mut area, mut ad) = (vec![0.0; n], vec![0.0; n]);
         let (mut w, mut d) = (0.0, 0.0);
@@ -394,13 +415,13 @@ impl TownSnap {
             ad[i] = a * live_demand(s, p.demandScore.0, &p.block);
             w += a; d += ad[i];
         }
-        TownSnap { area, ad, w, d, memo: HashMap::new() }
+        TownSnap { data: std::rc::Rc::new(TownData { area, ad, w, d }), memo: Default::default() }
     }
 }
 /// tradeAreaDemand: the demand of the trade area round a lot, weighted by floor area.
 pub fn trade_area_demand(snap: &mut TownSnap, parcels: &JsMap<ParcelRecord>, bbl: &str, radius: f64) -> f64 {
     let key = (bbl.to_string(), radius.to_bits());
-    if let Some(v) = snap.memo.get(&key) { return *v; }
+    if let Some(v) = snap.memo.borrow().get(&key) { return *v; }
     let Some(me) = parcels.get(bbl) else { return 50.0 };
     let g = geo(parcels);
     let c0 = (me.centroid.0.0, me.centroid.1.0);
@@ -409,20 +430,21 @@ pub fn trade_area_demand(snap: &mut TownSnap, parcels: &JsMap<ParcelRecord>, bbl
     let (r2lo, r2hi) = (radius * radius * (1.0 - 1e-9), radius * radius * (1.0 + 1e-9));
     let fx = max((g.lon0 - c0.0).abs(), (g.lon1 - c0.0).abs()) * m_lon;
     let fy = max((g.lat0 - c0.1).abs(), (g.lat1 - c0.1).abs()) * T::M_PER_DEG_LAT;
-    if fx * fx + fy * fy < r2lo { w = snap.w; d = snap.d; } else {
+    let sd = &*snap.data;
+    if fx * fx + fy * fy < r2lo { w = sd.w; d = sd.d; } else {
         // every deed in table order: the grid's candidates are a superset of the circle in the same order, so the same sum
         for (i, (_, p)) in parcels.0.iter().enumerate() {
-            if !(snap.area[i] > 0.0) { continue; }
+            if !(sd.area[i] > 0.0) { continue; }
             let c = p.centroid;
             let (dx, dy) = ((c.0.0 - c0.0) * m_lon, (c.1.0 - c0.1) * T::M_PER_DEG_LAT);
             let d2 = dx * dx + dy * dy;
             if d2 > r2hi || (d2 >= r2lo && fmath::hypot(&[dx, dy]) > radius) { continue; }
-            w += snap.area[i];
-            d += snap.ad[i];
+            w += sd.area[i];
+            d += sd.ad[i];
         }
     }
     let out = fixed(if w > 0.0 { d / w } else if me.demandScore.0.is_nan() { 50.0 } else { me.demandScore.0 }, 2);
-    snap.memo.insert(key, out);
+    snap.memo.borrow_mut().insert(key, out);
     out
 }
 

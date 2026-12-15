@@ -441,9 +441,21 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     s.lenderRel.set(&lender, JsNum(max(0.0, min(100.0, was + 2.0))));
     s.lois.retain(|l| !(l.kind.as_str() == "prelease" && l.bbl == bbl));
     let (mut placed, mut lost) = (0.0, 0.0);
+    let mut names = super::draws::Names::default();
     for sg in d.signed.iter().flatten() {
         let Some(built) = resolve(s, &bbl) else { lost += sg.sf.0; continue };
-        let Some(loi) = &sg.loi else { panic!("devmonth: a pre-let with no letter (leasing.ts genAnchorTenant) is not ported") };
+        let Some(loi) = &sg.loi else {
+            // an older save's pre-let: a size and a discount, placed at market (leasing.ts genAnchorTenant)
+            let mut h = s.holdings.get(&bbl).unwrap().clone();
+            let mut ok = super::devlease::gen_anchor_tenant(s, &mut names, &built, &mut h, sg.sf.0, sg.discount.0, Some(&sg.r#use));
+            if !ok {
+                let vac = super::leasereads::use_vacant_sf(&built, &h, &sg.r#use, Some(month));
+                ok = vac >= 1.0 && super::devlease::gen_anchor_tenant(s, &mut names, &built, &mut h, vac, sg.discount.0, Some(&sg.r#use));
+            }
+            s.holdings.set(&bbl, h);
+            if ok { placed += 1.0; } else { lost += sg.sf.0; }
+            continue;
+        };
         let before = s.holdings.get(&bbl).unwrap().tenants.len();
         let mut l = loi.clone();
         l.kind = LOIKind::from_js("new").unwrap();

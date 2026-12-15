@@ -4215,7 +4215,7 @@ const MAINTENANCE_SHARE = 0.45;
  * men are idle. US construction employment rose 45% over 2011-2019 and fell
  * 30% over 2006-2011, which is that order of speed.
  */
-function tickCrews(s: GameState, bbls: string[]) {
+export function tickCrews(s: GameState, bbls: string[]) {
   const e = s.econ;
   const owed = e.startOwed ? Object.values(e.startOwed).reduce((a, v) => a + Math.max(0, v), 0) : 0;
   const live = jobLoad(s);
@@ -4589,7 +4589,7 @@ function yourDistrict(s: GameState, parcels: ParcelTable, rec: { district?: stri
   return !!rec.district && Object.keys(s.holdings).some((b) => resolveRec(parcels, s, b)?.district === rec.district);
 }
 
-function tickIndustrialExit(s: GameState, parcels: ParcelTable, bbls: string[]) {
+export function tickIndustrialExit(s: GameState, parcels: ParcelTable, bbls: string[]) {
   const e = s.econ;
   const ic = e.industComp ?? 1;
   // ANY SURPLUS, NOT ONLY THE SECULAR KIND (2026-10-15). This returned unless
@@ -4719,7 +4719,7 @@ function tickIndustrialExit(s: GameState, parcels: ParcelTable, bbls: string[]) 
  * marginally-soft one almost none — which is the historical range, cited
  * above, not a balance choice.
  */
-function tickSurplusExit(s: GameState, parcels: ParcelTable, bbls: string[]) {
+export function tickSurplusExit(s: GameState, parcels: ParcelTable, bbls: string[]) {
   const e = s.econ;
   // ONE WRECKING BALL, CITY-WIDE — not one per glutted class. The first cut
   // ran this loop per class with independent dice, and a seed whose office,
@@ -4823,7 +4823,7 @@ function tickSurplusExit(s: GameState, parcels: ParcelTable, bbls: string[]) {
  * empty retires ~5%/yr of its off-map stock, the clearance rate of a city in
  * genuine decline (Detroit, Youngstown); a shallow glut almost none. No dice.
  */
-function retireOffMapSurplus(s: GameState, parcels: ParcelTable, bbls: string[]) {
+export function retireOffMapSurplus(s: GameState, parcels: ParcelTable, bbls: string[]) {
   const e = s.econ;
   if (!e.offMapSf) {
     const mapped: Record<BuiltClass, number> = { office: 0, retail: 0, multifamily: 0, industrial: 0 };

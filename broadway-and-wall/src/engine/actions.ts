@@ -53,7 +53,7 @@ export const SALE_FRICTION = 0.012;  // legal, title, diligence — the unavoida
  * `buyQuote.equity` printed a number ~$4–5k above what actually left the
  * account on every occupied close.
  */
-function incomingDeposits(s: GameState, bbl: string): number {
+export function incomingDeposits(s: GameState, bbl: string): number {
   const listing = s.listings.find((l) => l.bbl === bbl);
   const ap = s.approaches[bbl];
   const paper = listing && (listing.roll !== undefined || listing.occ !== undefined) ? listing

@@ -126,7 +126,10 @@ fn fin(x: f64) -> R<f64> { if x.is_finite() { Ok(x) } else { Err(Refused) } }
 fn opt(x: Option<f64>, absent: f64) -> R<f64> { match x { None => Ok(absent), Some(v) => fin(v) } }
 
 /// One lot as landRs.ts landRecRs lays it out, or None where it is refused.
-pub fn rec_of(r: &ParcelRecord, e: &Econ) -> Option<Rec> {
+pub fn rec_of(r: &ParcelRecord, e: &Econ) -> Option<Rec> { rec_buf(r, e).map(|b| Rec::read(&b)) }
+
+/// The numbers `rec_of` reads the lot from: everything the land kernel knows of it.
+pub fn rec_buf(r: &ParcelRecord, e: &Econ) -> Option<[f64; REC_STRIDE]> {
     let mut b = [0.0; REC_STRIDE];
     let go = |b: &mut [f64; REC_STRIDE]| -> R<()> {
         b[0] = fin(r.lotArea.0)?;
@@ -157,7 +160,7 @@ pub fn rec_of(r: &ParcelRecord, e: &Econ) -> Option<Rec> {
         Ok(())
     };
     go(&mut b).ok()?;
-    Some(Rec::read(&b))
+    Some(b)
 }
 
 /// The land prices of `recs` on one market: None for a lot that cannot be priced here.

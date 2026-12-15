@@ -275,7 +275,7 @@ pub fn broker_score(s: &GameState, id: &str) -> f64 {
     if s.month.0 - rel.lastFeeM.0 > FADE_M { raw * 0.5 } else { raw }
 }
 /// broker.ts relFor: the shop's record of you, opened on first use; its name.
-fn rel_for(s: &mut GameState, id: &str) -> String {
+pub(super) fn rel_for(s: &mut GameState, id: &str) -> String {
     let n: f64 = id.get(1..).and_then(|x| x.parse::<f64>().ok()).filter(|v| *v != 0.0 && !v.is_nan()).unwrap_or(0.0);
     let name = house_broker_name(s, n);
     let month = s.month;

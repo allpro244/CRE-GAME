@@ -480,12 +480,34 @@ def boat():
     f.material_index = kb
     p.slab(trim, [(x, y) for (x, y, z) in ring(1.02, 0, 0)][::1] if False else [(-W / 2 * 1.02, -L / 2), (W / 2 * 1.02, -L / 2), (W / 2 * 1.02, 0.4), (-W / 2 * 1.02, 0.4)], 0.62, 0.7)
     p.slab(deck, [(-W / 2 * 0.92, -L / 2 + 0.1), (W / 2 * 0.92, -L / 2 + 0.1), (W / 2 * 0.92, 0.4), (0.0, L / 2 - 0.6), (-W / 2 * 0.92, 0.4)], 0.8, 0.82)
-    # cabin forward of midships, a raked screen, a cockpit with seats behind
-    p.slab(white, [(-0.95, -0.4), (0.95, -0.4), (0.8, 1.6), (-0.8, 1.6)], 0.82, 1.6)
-    p.box(glass, (0, -0.42, 1.25), (1.7, 0.03, 0.5))
-    p.box(glass, (0.96, 0.6, 1.3), (0.02, 1.4, 0.35))
-    p.box(glass, (-0.96, 0.6, 1.3), (0.02, 1.4, 0.35))
-    p.box(white, (0, 0.55, 1.62), (1.75, 2.1, 0.06))
+    # the wheelhouse forward of midships: side profile with a raked windscreen at the front
+    # (+y) and a raked back, a cambered roof overhanging a little, glass all round
+    house = [(-0.6, 0.82), (1.75, 0.82), (1.75, 1.15), (1.35, 1.75), (-0.45, 1.75), (-0.6, 1.5)]
+    p.prism(white, house, -0.85, 0.85)
+    # windows: the screen on the raked front, a long light each side, one in the back
+    p.prism(glass, [(1.73, 1.2), (1.76, 1.2), (1.4, 1.7), (1.37, 1.7)], -0.75, 0.75)
+    for xs in (-0.86, 0.86):
+        p.box(glass, (xs, 0.55, 1.45), (0.02, 1.6, 0.34))
+    p.box(glass, (0, -0.56, 1.5), (1.4, 0.02, 0.28))
+    # the cambered roof: a shallow arch in section, overhanging front and sides
+    roof = [(-0.98, 1.75), (0.98, 1.75), (0.85, 1.83), (0.45, 1.89), (0.0, 1.91), (-0.45, 1.89), (-0.85, 1.83)]
+    a = [p.bm.verts.new((x, -0.55, z)) for x, z in roof]
+    b = [p.bm.verts.new((x, 1.5, z)) for x, z in roof]
+    kr = p.mi(white)
+    fs = [p.bm.faces.new(list(reversed(a))), p.bm.faces.new(b)]
+    for i in range(len(roof)):
+        j = (i + 1) % len(roof)
+        fs.append(p.bm.faces.new([a[i], a[j], b[j], b[i]]))
+    for f in fs:
+        f.material_index = kr
+    # grab rails along the gunwales on stanchions, and a bow rail
+    rail = mat("boatrail", (0.6, 0.62, 0.64), 0.25, 0.9)
+    for xs in (-1.0, 1.0):
+        for y in (-3.2, -2.0, -0.8, 2.0, 2.8):
+            p.box(rail, (xs * (W / 2 - 0.12), y, 1.02), (0.025, 0.025, 0.4))
+        p.box(rail, (xs * (W / 2 - 0.12), -2.0, 1.22), (0.03, 2.4, 0.03))
+        p.box(rail, (xs * (W / 2 - 0.2), 2.4, 1.22), (0.03, 0.8, 0.03))
+    p.box(rail, (0, 3.4, 1.2), (0.6, 0.03, 0.03))
     for x in (-0.6, 0.6):
         p.box(white, (x, -1.6, 1.05), (0.6, 0.55, 0.45))
     p.box(motor, (0, -L / 2 - 0.2, 0.75), (0.4, 0.45, 0.7))

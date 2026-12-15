@@ -42,6 +42,10 @@ const someDeeds = (s) => [...held(s), ...OTHER, ...bbls.filter((_, i) => i % 157
 
 const HEADS = ["loi", "tenant-ask", "portfolio-bid", "watch", "broker", "fund-idle", "fund-review", "delivered", "bank-seized", "ti-book-fund", "reo", "early-look", "offer", "sale-bids", "contract-close", "nonrenew", "lease-roll", "capital-plan", "tenant-dark", "balloon", "sweep", "arrears", "renewed", "mezz-arrears", "mezz-balloon", "facility-balloon", "facility-sweep", "facility-arrears", "facility-called", "facility-accel", "facility-renewed", "capital-call", "workout", "contract", "talks", "exchange", "note", "npl", "private-ask", "private-borrow", "street-book", "take-private", "line-over", "cash-runway", "cash", "ti-book", "sheet-review", "over", "unknown-kind"];
 export default {
+  streetReader: { read: true, noWhy: true, ts: (s, a) => E.streetReader(...a), cases: () => [["you"], ["you", "Harbor & Pine"], ["r7", "Somebody"]] },
+  ownReadOf: { read: true, noWhy: true, ts: (s, [b, p, c, i]) => { const r = E.resolveRec(parcels, s, b); return r ? E.ownReadOf(s, E.streetReader("you", s.firm?.short), r, b, p, c, i) : NaN; },
+    prep: (x) => ACTIONS.saleProceedsToSeller.prep(x),
+    cases: (s) => [...held(s), ...s.listings.slice(0, 3).map((l) => l.bbl), ...OTHER].flatMap((b) => { const p = s.holdings[b]?.costBasis ?? s.listings.find((l) => l.bbl === b)?.ask ?? 2e6; return [[b, p], [b, p, "worn"], [b, p * 1.4, "good", 0.9]]; }) },
   assignTenantFloors: { read: true, refused: (r) => r === null, ts: (s, [b]) => { const h = s.holdings[b], r = h && E.resolveRec(parcels, s, b); if (!r) return null; const fl = h.tenants.map((t) => ({ ...t })); E.assignTenantFloors(r, fl); return fl; },
     cases: (s) => [...held(s), "0-none"].map((b) => [b]) },
   blocksOf: { read: true, refused: (r) => r === null, ts: (s, [b]) => { const h = s.holdings[b], r = h && E.resolveRec(parcels, s, b); return r ? E.blocksOf(r, { ...h, tenants: h.tenants.map((t) => ({ ...t })) }) : null; },

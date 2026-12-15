@@ -3,7 +3,7 @@
 //! ceremony, answered as TypeScript answers them and nothing moved (owners.ts coldOnDeed, coldRefuseMsg;
 //! propmarket.ts capReadLine; history.ts distressTally; tenantMarket.ts freeCeilM; broker.ts brokerScore,
 //! houseBrokerName; contractors.ts contractorName; stories.ts storyRank; deliveryNotice.ts deliveryWorthCeremony;
-//! streetRolls.ts lookingFor; jobTrouble.ts jobTrouble; holdSell.ts holdVsSell; attentionRoute.ts routeAttention; plates.ts assignTenantFloors, blocksOf).
+//! streetRolls.ts lookingFor; jobTrouble.ts jobTrouble; holdSell.ts holdVsSell; attentionRoute.ts routeAttention; plates.ts assignTenantFloors, blocksOf; plans.ts streetReader, ownReadOf).
 
 use serde_json::{json, Value};
 use crate::fmt::{number_to_string, to_fixed};
@@ -176,6 +176,28 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         // holdVsSell(s, parcels, rec, h, price): the deed by its bbl
         "holdVsSell" => hold_vs_sell(s, arg_str(a, 0), arg_num(a, 1)),
         "routeAttention" => route_attention(s, arg_str(a, 0)),
+        // streetReader(id, name?): the reader's record as TypeScript builds it (id, name, mind, quirks: no more)
+        "streetReader" => {
+            let r = crate::month::firmplans::street_reader(arg_str(a, 0), a.get(1).and_then(Value::as_str));
+            let full = serde_json::to_value(&r).unwrap();
+            json!({ "id": full["id"], "name": full["name"], "mind": full["mind"], "quirks": full["quirks"] })
+        }
+        // ownReadOf(s, streetReader("you", firm.short), rec, bbl, pRef, cond?, condIdx?): your read, as the property
+        // file asks it — the deed by its bbl
+        "ownReadOf" => {
+            let bbl = arg_str(a, 0);
+            const CONDS: [&str; 4] = ["obsolete", "worn", "standard", "good"];
+            let cond: Option<&'static str> = a.get(2).and_then(Value::as_str).and_then(|c| CONDS.iter().find(|x| **x == c).copied());
+            let cond_idx = a.get(3).and_then(Value::as_f64);
+            let reader = crate::month::firmplans::street_reader("you", s.firm.as_ref().map(|f| f.short.as_str()));
+            json!(lots::with_parcels(|p| {
+                let town = crate::month::maturities::Town::new(s, p);
+                match town.rec(s, bbl) {
+                    Some(rec) => town.read(s, |lp, _, _| crate::month::sellerread::own_read_of(s, lp, &reader, &rec, bbl, arg_num(a, 1), cond, cond_idx, None)),
+                    None => f64::NAN,
+                }
+            }))
+        }
         // assignTenantFloors(rec, tenants) / blocksOf(rec, h): the deed by its bbl, on a copy of its roll (the screens
         // stack a copy); assignTenantFloors answers the roll it floored
         "assignTenantFloors" | "blocksOf" => {

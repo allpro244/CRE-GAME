@@ -26,12 +26,15 @@ const WASM_BINDGEN = "0.2.100";
 const argv = process.argv.slice(2);
 
 /**
- * Every source file of the build the game ships, in a fixed order. src/month/
- * and src/state/ are compiled only with the typed-state feature (lib.rs), never
- * into the pkg, so they are left out: a port of a month step does not touch the
- * stamp, and parallel ports stop conflicting on it (2026-12-15).
+ * Every source file of the build the game ships, in a fixed order. A module
+ * lib.rs declares under the typed-state feature (src/month, src/state,
+ * src/actions, ...) is never compiled into the pkg, and neither are the
+ * binaries (src/bin), so they are left out: a port of a month step or an
+ * action does not touch the stamp, and parallel ports stop conflicting on it
+ * (2026-12-15). Read off lib.rs, so a new gated module is left out too.
  */
-const GATED = new Set(["src/month", "src/state"]);
+const GATED = new Set(["src/bin"]);
+for (const m of readFileSync(join(CRATE, "src", "lib.rs"), "utf8").matchAll(/#\[cfg\(feature = "typed-state"\)\]\s*pub mod (\w+);/g)) GATED.add(`src/${m[1]}`);
 function sources(dir = CRATE) {
   const out = [];
   for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {

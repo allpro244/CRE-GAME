@@ -2978,13 +2978,6 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
       });
     }
   }
-  // The July docket is live for one month — miss it and the lots are gone.
-  if (s.auction && s.month < s.auction.m) {
-    out.push({
-      key: `auction:${s.auction.m}`,
-      label: `County foreclosure docket — ${s.auction.lots.length} lot${s.auction.lots.length === 1 ? "" : "s"}, hammer ${monthLabel(s.auction.m)}`,
-    });
-  }
   // A note tells you it has stopped paying ONCE. The key carries the month it
   // told you, so it can never stop the clock a second time.
   for (const n of s.notes ?? []) {

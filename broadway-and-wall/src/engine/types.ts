@@ -5072,13 +5072,6 @@ export interface GameState {
    * payoff, or the auction's net) — absent means par.
    */
   firmHeldLoans?: { bbl: string; firmId: string; paid: number; bal: number; m: number; payoff?: number }[];
-  /**
-   * THE JULY AUCTION. Docket published when the tick lands on July; the hammer
-   * falls on the August tick, so the player holds the flyer for exactly one
-   * month — long enough to register bids, never long enough to become a chore.
-   * See engine/auction.ts.
-   */
-  auction?: { m: number; lots: AuctionLot[]; deposit: number };
   /** Sales the banks have noticed on the street — the pipeline into July. */
   bankFcls?: BankForeclosure[];
   /** A bundle of buildings in the market as one trade. See engine/portfolio.ts. */
@@ -5189,14 +5182,6 @@ export interface GameState {
    * vacancy (Bühlmann-Straub across the firms). null: infinite (no weight).
    */
   credK?: { m: number; c: Partial<Record<BuiltClass, { comp: number | null; own: number | null }>> };
-  /**
-   * The player does not want the July docket thrown in their face. The auction
-   * still happens, on the same day, with the same lots — this only stops the
-   * card. The docket is on Marketplace either way, and so is the switch.
-   */
-  auctionQuiet?: boolean;
-  /** Last docket's outcomes on lots you bid on. Cleared once read. */
-  auctionResults?: { m: number; rows: AuctionResultRow[] };
   // Revolving line against the portfolio — see credit.ts for its size and price.
   loc: {
     balance: number; drawnTotal: number; interestPaid: number;
@@ -6765,53 +6750,6 @@ export interface Workout {
   accrued?: number;
 }
 
-/**
- * ONE LOT ON THE JULY DOCKET.
- *
- * A completed foreclosure does not hand anybody a deed. It produces a sale —
- * once a year, in July, on the courthouse steps, everything in the county that
- * has finished the process crosses the block together. The noteholder credit-
- * bids up to what it is owed; cash bids above that pay the noteholder off in
- * full and take the building; anything above the debt goes to the borrower who
- * just lost it, because that is the law.
- */
-/** One line of what the hammer did to a number you registered. */
-export interface AuctionResultRow {
-  bbl: string;
-  address: string;
-  /** won · outbid · paidoff (your debt cleared) · nocash · pulled · lostyours */
-  outcome: "won" | "outbid" | "paidoff" | "nocash" | "pulled" | "lostyours";
-  yourBid: number;
-  price: number;
-  winner?: string;
-  note?: string;
-}
-
-export interface AuctionLot {
-  id: string;
-  bbl: string;
-  address: string;
-  /**
-   * note        — you hold the mortgage; your debt is the credit bid.
-   * bank        — a lender foreclosing on somebody on the street.
-   * receiver    — a dead firm's building, sold for whatever it brings.
-   * yours       — YOUR building; your lender is the one credit-bidding.
-   */
-  kind: "note" | "bank" | "receiver" | "yours";
-  /** Everything owed: principal, arrears, legal. The credit-bid ceiling. */
-  debt: number;
-  /** Who is foreclosing — a lender name, a receiver, or your own shop. */
-  holder: string;
-  borrowerId?: string;
-  borrower?: string;
-  noteId?: string;          // kind "note": which of your notes this settles
-  /** The referee's minimum. Below this the lot is struck to the foreclosing party. */
-  upset: number;
-  /** What the flyer says it might be worth, as-is. No diligence, no warranty. */
-  est: number;
-  /** Your registered bid, if any. Ten per cent is down the day you register. */
-  yourBid?: number;
-}
 
 /**
  * A LENDER'S FILE ON SOMEBODY ELSE. A bank that has run out of patience with a

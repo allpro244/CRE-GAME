@@ -287,9 +287,7 @@ pub fn portfolio_mark(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (f64, f64) 
         n
     };
     let mut fund_nav = match &live_fund { Some(f) => f.cash.0 - fund_deposits(s), None => 0.0 };
-    let partner = |s: &GameState, h: &Holding| -> f64 {
-        if credit::fund_purse(s, Some(h)) || super::fund::co_share_on(s, h) > 0.0 || s.syndications.as_ref().is_some_and(|x| x.get(&h.bbl).is_some()) { 0.0 } else { h.jv.as_ref().map_or(0.0, |j| j.share.0) }
-    };
+    let partner = super::sale::partner_share;
     let cip_equity = |s: &GameState, bbl: &str| -> f64 {
         match s.developments.get(bbl) { Some(d) => max(0.0, d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0 - d.loanBalance.0), None => 0.0 }
     };
@@ -385,22 +383,12 @@ pub fn quiet_desk_and_century(s: &mut GameState) {
     }
 }
 
-/// vehicles.ts taxShare: the share of a deed's taxable income the sponsor reports.
-fn tax_share(s: &GameState, h: &Holding) -> f64 {
-    let live = s.fund.as_ref().and_then(|f| f.val()).filter(|f| f.settled != Some(true));
-    if credit::fund_purse(s, Some(h)) { return live.map_or(0.0, super::fund::gp_capital_share); }
-    if let (Some(fs), Some(f)) = (h.fundShare, live) { if fs.0 > 0.0 && fs.0 < 1.0 { return (1.0 - fs.0) + fs.0 * super::fund::gp_capital_share(f); } }
-    if let Some(deal) = s.syndications.as_ref().and_then(|x| x.get(&h.bbl)) { return 1.0 - super::syndicate::lp_cap_share(deal); }
-    match &h.jv { Some(j) => 1.0 - j.share.0, None => 1.0 }
-}
 /// books.ts outsideShare: the minority's share of a deed's income on the firm's statement.
 fn outside_share(s: &GameState, h: &Holding) -> f64 {
-    if s.syndications.as_ref().is_some_and(|x| x.get(&h.bbl).is_some()) { return 1.0 - tax_share(s, h); }
+    if s.syndications.as_ref().is_some_and(|x| x.get(&h.bbl).is_some()) { return 1.0 - super::sale::tax_share(s, h); }
     let co = super::fund::co_share_on(s, h);
     if co > 0.0 { return co; }
-    // vehicles.ts partnerShare: a JV's share, when the deed is in no other vehicle
-    if credit::fund_purse(s, Some(h)) { return 0.0; }
-    h.jv.as_ref().map_or(0.0, |j| j.share.0)
+    super::sale::partner_share(s, h)
 }
 
 /// books.ts stampPnlMonth: the month's accrued interest, the minority's share of it, and a twelfth of the depreciation.

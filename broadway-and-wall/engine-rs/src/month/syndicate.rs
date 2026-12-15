@@ -1,9 +1,10 @@
-//! THE PLAYER'S SYNDICATES at the month's close: waterfall.ts (the deal's hurdles and promote) and
+//! THE PLAYER'S SYNDICATES at the month's close: waterfall.ts `accrueMonth` and `seriesIrr` (the rest of the
+//! waterfall is sale.rs's) and
 //! syndicate.ts `settleSyndications`, `reviewSyndications`, `closeSyndication`, `chargeDealFee`.
 
 use crate::fmath::pow;
 use crate::fmt::{to_fixed, to_locale_string};
-use crate::jsnum::{max, min, round};
+use crate::jsnum::{max, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum, Nullable};
 use super::fund::{log_books, log_books_deed, pnl_add};
@@ -21,77 +22,9 @@ pub fn accrue_month(w: &mut Syndication) {
     }
     if w.gpBal.0 > 0.0 { w.gpBal = JsNum(w.gpBal.0 * pow(1.0 + w.hurdles[0].0, 1.0 / 12.0)); }
 }
-fn contribute(w: &mut Syndication, lp: f64, gp: f64) {
-    for k in 0..w.hurdles.len() { w.lpBal[k] = JsNum(w.lpBal[k].0 + lp); }
-    w.gpBal = JsNum(w.gpBal.0 + gp);
-    w.lpCap = JsNum(w.lpCap.0 + lp);
-    w.gpCap = JsNum(w.gpCap.0 + gp);
-}
-/// lpCapShare: the investors' share of the capital in.
-pub fn lp_cap_share(w: &Syndication) -> f64 {
-    let t = w.lpCap.0 + w.gpCap.0;
-    if t > 0.0 { w.lpCap.0 / t } else { 0.0 }
-}
-fn pay_lp(w: &mut Syndication, a: f64) { for b in w.lpBal.iter_mut() { *b = JsNum(max(0.0, b.0 - a)); } }
-/// distribute: `amount` through the tiers; (lp, gp).
-fn distribute(w: &mut Syndication, amount: f64) -> (f64, f64) {
-    if !(amount > 0.0) { return (0.0, 0.0); }
-    let (mut rest, mut lp) = (amount, 0.0);
-    let due0 = w.lpBal[0].0 + w.gpBal.0;
-    if due0 > 0.0 {
-        let x = min(rest, due0);
-        let a = x * (w.lpBal[0].0 / due0);
-        lp += a;
-        pay_lp(w, a);
-        w.gpBal = JsNum(max(0.0, w.gpBal.0 - (x - a)));
-        rest -= x;
-    }
-    let cap = lp_cap_share(w);
-    let mut k = 1;
-    while k < w.hurdles.len() && rest > 0.0 {
-        let f = (1.0 - w.promotes[k - 1].0) * cap;
-        if f > 0.0 && w.lpBal[k].0 > 0.0 {
-            let z = min(rest, w.lpBal[k].0 / f);
-            lp += z * f;
-            pay_lp(w, z * f);
-            rest -= z;
-        }
-        k += 1;
-    }
-    if rest > 0.0 {
-        let f = (1.0 - w.promotes[w.promotes.len() - 1].0) * cap;
-        lp += rest * f;
-        pay_lp(w, rest * f);
-    }
-    let lp_r = round(lp);
-    (lp_r, amount - lp_r)
-}
+pub use super::sale::{lp_cap_share, settle_period};
 /// distribute(w, amount).gp
-pub fn distribute_gp(w: &mut Syndication, amount: f64) -> f64 { distribute(w, amount).1 }
-/// settlePeriod: the month's pending cash through the waterfall (a call when negative). Returns the sponsor's cash.
-pub fn settle_period(w: &mut Syndication, month: f64, held: bool) -> f64 {
-    let p = w.pending.0;
-    w.pending = JsNum(0.0);
-    w.settled = JsNum(w.settled.0 + p);
-    if p > 0.0 {
-        let (lp, gp) = distribute(w, p);
-        w.lpDist = JsNum(w.lpDist.0 + lp);
-        w.gpDist = JsNum(w.gpDist.0 + gp);
-        if truthy(lp) { w.lpFlows.push(JsNum(month)); w.lpFlows.push(JsNum(lp)); }
-        return -lp;
-    }
-    if p < 0.0 {
-        let need = -p;
-        let room = if held { max(0.0, w.lpCommit.0 - w.lpCalled.0) } else { 0.0 };
-        let lp = min(room, round(need * w.lpShare.0));
-        contribute(w, lp, need - lp);
-        w.lpCalled = JsNum(w.lpCalled.0 + lp);
-        w.gpIn = JsNum(w.gpIn.0 + (need - lp));
-        if truthy(lp) { w.lpFlows.push(JsNum(month)); w.lpFlows.push(JsNum(-lp)); }
-        return lp;
-    }
-    0.0
-}
+pub fn distribute_gp(w: &mut Syndication, amount: f64) -> f64 { super::sale::distribute(w, amount).1 }
 /// seriesIrr: the annualised IRR of (month, amount) pairs, by bisection; None when it has no sign change.
 pub fn series_irr(cf: &[JsNum]) -> Option<f64> {
     if cf.len() < 4 { return None; }

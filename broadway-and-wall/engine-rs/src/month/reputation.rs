@@ -30,12 +30,7 @@ struct Ev { m: f64, ev: f64, size: f64, investor: bool, misconduct: bool }
 /// standing.ts DeedReturn (what the reputation reads of it).
 pub struct DeedReturn { pub bbl: String, pub equity_in: f64, pub multiple: f64, pub irr: Option<f64>, pub years: f64 }
 
-/// vehicles.ts partnerShare: a JV partner's share of the deed (none in the fund, co-owned or syndicated).
-fn partner_share(s: &GameState, h: &Holding) -> f64 {
-    if credit::fund_purse(s, Some(h)) || super::fund::co_share_on(s, h) > 0.0 { return 0.0; }
-    if s.syndications.as_ref().is_some_and(|m| m.get(&h.bbl).is_some()) { return 0.0; }
-    h.jv.as_ref().map_or(0.0, |j| j.share.0)
-}
+use super::sale::partner_share;
 
 /// standing.ts returnsToDate, then recordMarks: the levered return on each deed with its own ledger,
 /// and the unlevered multiple on each other deed of the firm's own.

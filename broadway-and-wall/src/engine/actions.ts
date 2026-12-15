@@ -43,7 +43,7 @@ import { heldByRaises } from "./investors";
 // can still be undefined, and a copy taken then made every player purchase's
 // closing cost NaN (caught by conserve, 2026-11-06; the state-hash check had
 // no player purchases in it).
-const SALE_FRICTION = 0.012;  // legal, title, diligence — the unavoidable rest
+export const SALE_FRICTION = 0.012;  // legal, title, diligence — the unavoidable rest
 
 /**
  * In-place deposits that settle onto the buyer at this closing — the same

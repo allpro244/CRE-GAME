@@ -95,8 +95,9 @@ static func _pal(tab: Array, el: float) -> Color:
 func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
 	sun = p_sun
 	env = p_env
-	for gname in ["city_night", "city_wet", "city_snow"]:
-		if not RenderingServer.global_shader_parameter_get_list().has(gname):
+	if not Engine.has_meta("city_globals"):
+		Engine.set_meta("city_globals", true)
+		for gname in ["city_night", "city_wet", "city_snow"]:
 			RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 	sky_mat = ShaderMaterial.new()
 	sky_mat.shader = load("res://sky.gdshader")
@@ -306,7 +307,7 @@ func _update() -> void:
 	env.fog_height_density = 0.004 * _haze if weather in ["fog", "rain", "snow"] else 0.0012 * (1.0 + night)
 
 	# exposure and grading: night is kept dark but readable; golden hour warm and rich
-	env.tonemap_exposure = lerpf(1.05, 2.2, night) * (1.0 + dull * 0.25)
+	env.tonemap_exposure = lerpf(1.3, 2.2, night) * (1.0 + dull * 0.25)
 	var golden := smoothstep(-2.0, 4.0, el) * (1.0 - smoothstep(10.0, 22.0, el))
 	_sat = 1.06 + golden * 0.08 - dull * 0.18 - winter * 0.06 + summer * 0.04 - night * 0.05
 	env.adjustment_saturation = _sat

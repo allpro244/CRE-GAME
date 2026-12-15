@@ -1302,7 +1302,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
       const freeM = t.freeUntilM !== undefined ? Math.max(0, t.freeUntilM - m) : 0;
       const termM = Math.max(0, t.endM - m - freeM);
       const fee = Math.round(t.rentPsf * t.sf * (termM / 12) * RENEWAL_SELF_FEE);
-      if (fee > 0) { lord.cash -= fee; mleg(s, rk(lord), "cash", -fee, "leasing", "x:brokers"); noteRivalOpex(lord, "leasing", fee); }
+      if (fee > 0) { lord.cash -= fee; mleg(s, rk(lord), "cash", -fee, "leasing", "x:brokers"); noteRivalOpex(s, lord, "leasing", fee); }
     }
   };
 
@@ -1379,7 +1379,7 @@ function tickFirms(s: GameState, parcels: ParcelTable, opening: boolean) {
     // firm's book standing in for the rest (playtest parity, 2026-12-12).
     if (lord && !opening) {
       const fee = Math.round(face * pick.take * (termM / 12) * (roll.broker ? EXCLUSIVE_FEE : TENANT_REP_FEE));
-      if (fee > 0) { lord.cash -= fee; mleg(s, rk(lord), "cash", -fee, "leasing", "x:brokers"); noteRivalOpex(lord, "leasing", fee); }
+      if (fee > 0) { lord.cash -= fee; mleg(s, rk(lord), "cash", -fee, "leasing", "x:brokers"); noteRivalOpex(s, lord, "leasing", fee); }
     }
     if (lord && !opening) {
       const mtl = V.monthsToLet(k);

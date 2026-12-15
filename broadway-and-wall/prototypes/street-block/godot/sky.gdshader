@@ -20,6 +20,10 @@ uniform vec3 cloud_lit : source_color = vec3(1.0, 0.97, 0.92);
 uniform vec3 cloud_shade : source_color = vec3(0.55, 0.6, 0.7);
 uniform float intensity = 1.0;
 uniform vec2 wind = vec2(0.004, 0.0015);
+// the sky as reflections and ambient see it (the radiance cubemap) is less saturated than
+// the sky you look at: a rough road or wall reflects the whole bright dome, which averages
+// toward white, not the deep zenith blue (a saturated cubemap turned every street navy)
+uniform float radiance_sat = 0.55;
 // the far shore: a mainland across the water, two ridges greyed by the air between
 uniform float shore_seed = 3.0;
 uniform float shore_az = 4.2;          // radians from north towards east: where the mainland lies
@@ -112,6 +116,9 @@ void sky() {
 		// the sun's disc and its tight bloom
 		float disc = smoothstep(0.99985, 0.99993, mu);
 		col += sun_col * (disc * 24.0 + pow(max(mu, 0.0), 1800.0) * 1.5) * sun_up * clear * smoothstep(-0.02, 0.02, h);
+	}
+	if (AT_CUBEMAP_PASS) {
+		col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, radiance_sat);
 	}
 	COLOR = col * intensity;
 }

@@ -897,6 +897,15 @@ Surf curtain_wall(Ctx c, Surf S) {
 	bool span = c.fv < 0.22;
 	vec3 glass = c.FD.rgb;
 	bool mirror = lum(glass) > 0.2;
+	// pressure caps stand 10 cm proud of the glass: seen at an angle, a cap's side shows beside it
+	// (the side facing the eye), and under the transom at each slab its soffit or top
+	float sm = mx > 0.0 ? mx - mu * 0.5 : mx + mu * 0.5;   // signed distance from the nearest mullion
+	float side = 0.1 * abs(c.d.x / max(c.d.z, 0.05));
+	bool cap_side = !mull && sm * c.d.x < 0.0 && abs(sm) < 0.05 + side;
+	float sy = c.py < c.fh * 0.5 ? c.py : c.py - c.fh;
+	float tside = 0.1 * abs(c.d.y / max(c.d.z, 0.05));
+	bool cap_top = abs(sy) > 0.04 && sy * c.d.y < 0.0 && abs(sy) < 0.04 + tside;
+	if (abs(sy) < 0.04) mull = true;   // the transom cap at the slab line
 	if (c.kind == K_FINS) {
 		// a fin every bay standing 0.6 m proud: seen edge-on it is a thin line, obliquely a broad face
 		float fx = fract(c.m.x / c.b) * c.b;
@@ -926,9 +935,15 @@ Surf curtain_wall(Ctx c, Surf S) {
 		return s;
 	}
 	float r = hash(vec2(floor(c.m.x / (mu * 2.0)) + c.seed * 91.0, c.fl + c.top));
+	if ((cap_side || cap_top) && c.body && c.kind != K_FINS) {
+		Surf s = flat_surf(c.frame * (cap_top && c.d.y > 0.0 ? 0.45 : 0.7), 0.35); s.metal = 0.6;
+		return s;
+	}
 	if (mull || span) {
-		Surf s = flat_surf(mull ? c.frame : glass * 0.5 + vec3(0.02), mull ? 0.3 : 0.12);
-		s.metal = mull ? 0.6 : 0.8;
+		// spandrel glass: opaque behind (a back-painted or fritted shadow box), a different tone and
+		// sheen from the vision glass, so the floors read as bands
+		Surf s = flat_surf(mull ? c.frame : mix(glass, c.frame, 0.3) * 0.55 + vec3(0.025), mull ? 0.3 : 0.18);
+		s.metal = mull ? 0.6 : 0.55;
 		if (span && c.kind == K_CURTAIN && c.accent.r >= 0.0 && fract(c.seed * 7.0) < 0.3) s.alb = c.accent;   // coloured spandrel panels
 		if (span && abs(c.fv - 0.21) < 0.008) s.alb = c.frame;
 		return s;
@@ -1321,7 +1336,68 @@ Surf party_wall(Ctx c, Surf S) {
 	return S;
 }
 
+// The base of a post-war tower: a double-height glass lobby set back 3.5 m behind its column line,
+// the recess traced (a lit soffit with downlights, granite paving, the glass wall at the back with
+// the lobby inside it), a deep fascia over the columns where the tower's frame is carried.
+#define MODERN_LOBBY(k) (k == K_CURTAIN || k == K_FINS || k == K_DIAGRID || k == K_RIBBON || k == K_GRID || k == K_PRECAST || k == K_BRUTAL || k == K_CONTEMP || k == K_MIDC || k == K_POMO || k == K_METAL)
+Surf modern_lobby(Ctx c, Surf S) {
+	float H = 2.0 * c.fh;
+	float py = c.m.y;
+	float nb = max(1.0, floor(c.len / 9.0 + 0.5));
+	float cb = c.len / nb;
+	float lx = (fract(c.m.x / cb) - 0.5) * cb;
+	bool concrete = c.kind == K_BRUTAL || c.kind == K_PRECAST || c.kind == K_GRID || c.kind == K_POMO;
+	vec3 colc = concrete ? c.wall * 1.05 : mix(c.frame, vec3(0.7, 0.71, 0.72), 0.5);   // stainless or concrete
+	float cw = concrete ? 0.45 : 0.4;
+	float soff = H - 1.0;
+	if (py > soff) {   // the fascia: a deep band over the recess, a reveal under it
+		Surf s = flat_surf((concrete ? c.wall : c.frame) * (py < soff + 0.08 ? 0.4 : 1.0), 0.4);
+		s.metal = concrete ? 0.0 : 0.5;
+		return s;
+	}
+	if (abs(lx) > cb * 0.5 - cw || c.m.x < cw || c.m.x > c.len - cw) {   // the columns
+		Surf s = flat_surf(colc * (0.9 + 0.1 * step(0.5, fract(py / 1.2))), concrete ? 0.8 : 0.25);
+		s.metal = concrete ? 0.0 : 0.8;
+		return s;
+	}
+	// the recess, traced from the column line: x across the bay, y up, z in
+	float R = 3.5;
+	vec3 d = c.d;
+	vec3 o = vec3(lx, py, 0.0);
+	float hw = cb * 0.5 - cw;
+	float tx = ((d.x > 0.0 ? hw : -hw) - o.x) / d.x;
+	float ty = d.y > 0.0 ? (soff - o.y) / d.y : -o.y / d.y;
+	float tz = R / d.z;
+	float t = min(min(tx, ty), tz);
+	vec3 p = o + d * t;
+	if (t == tz) {
+		// the lobby's glass wall: tall panes, a door pair in the middle of the door bay
+		float gx = fract((p.x + 0.75) / 1.5);
+		bool fr = gx < 0.03 || p.y < 0.08 || abs(p.y - 2.6) < 0.04 || p.y > soff - 0.08;
+		if (fr) { Surf s = flat_surf(c.frame * 1.2, 0.3); s.metal = 0.7; return s; }
+		Surf s = flat_surf(c.FD.rgb * 0.2, 0.04); s.spec = 0.6;
+		// one lobby behind all the bays: its desk faces the door, the elevators run along the back
+		float bx = c.m.x - lx + p.x - (c.door_at >= 0.0 ? c.door_at : c.len * 0.5);
+		s.emi = lobby_inside(vec2(bx, p.y), d, c.len, H - 0.5, c.seed) * (1.0 - c.fres * 0.8) * 0.5;
+		return s;
+	}
+	if (t == ty && d.y > 0.0) {   // the soffit: aluminium panels, downlights in rows
+		vec2 dl = fract(vec2(p.x / 1.5, p.z / 1.2)) - 0.5;
+		Surf s = flat_surf(vec3(0.62, 0.62, 0.6) * (fract(p.z / 0.6) < 0.04 ? 0.7 : 1.0), 0.4);
+		if (length(dl) < 0.07) s.emi = vec3(1.6, 1.45, 1.2);
+		return s;
+	}
+	if (t == ty) {   // the granite paving under the canopy of the tower
+		vec2 tl = fract(p.xz / vec2(0.9, 0.6));
+		return flat_surf(vec3(0.28, 0.27, 0.27) * (min(tl.x, tl.y) < 0.03 ? 0.7 : 1.0) * (0.9 + 0.15 * hash(floor(p.xz / vec2(0.9, 0.6)))), 0.3);
+	}
+	Surf s = flat_surf(colc * 0.75, concrete ? 0.8 : 0.3);   // the column's side, in the recess
+	s.metal = concrete ? 0.0 : 0.8;
+	return s;
+}
+
 Surf detail(Ctx c, Surf S) {
+	if (c.gk == G_LOBBY && MODERN_LOBBY(c.kind) && c.m.y < 2.0 * c.fh && c.top > 4.0 * c.fh) return modern_lobby(c, S);
 	if (c.gk != G_NONE && c.m.y < c.fh && !(c.gk == G_LOADING && c.m.y > c.fh)) {
 		Surf G = ground_floor(c, S);
 		if (G.alb.r >= 0.0) return G;
@@ -1471,9 +1547,10 @@ void fragment() {
 	}
 
 	Surf R = S;
-	if (far < 1.0 || (m.y < c.fh && c.gk != 0)) R = detail(c, S);
+	float gfh = (c.gk == G_LOBBY && MODERN_LOBBY(c.kind) && top > 4.0 * c.fh) ? 2.0 * c.fh : c.fh;   // a modern lobby is double height
+	if (far < 1.0 || (m.y < gfh && c.gk != 0)) R = detail(c, S);
 	else if (party && len > 3.0) R = party_wall(c, S);   // a ghost sign and a demolished neighbour's outline read from far off
-	if (far > 0.0 && c.body && !(m.y < c.fh && c.gk != 0)) {
+	if (far > 0.0 && c.body && !(m.y < gfh && c.gk != 0)) {
 		// the middle and far look: each window a box-filtered rectangle (no shimmer), lit or dark
 		// as a whole; once a bay is a few pixels wide, the wall's average
 		bool curtain = c.kind == K_CURTAIN || c.kind == K_FINS || c.kind == K_DIAGRID;

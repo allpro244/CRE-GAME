@@ -735,6 +735,9 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	if si["kind"] in [FAC.K_PRECAST, FAC.K_GRID, FAC.K_BRUTAL, FAC.K_MIDC] and top - base > 6.0:
 		var fh2: float = si["fh"]
 		var f := ceilf((base + 0.5) / fh2) * fh2
+		# a double-height lobby (walls.gdshader modern_lobby) has no slab at its first floor line
+		if base < 0.5 and ((gk & 15) == G_LOBBY or (gk >> 4) == G_LOBBY) and top > 4.0 * fh2:
+			f = maxf(f, 2.0 * fh2)
 		while f < top - 1.2:
 			_band(mb, ring, street, f - 0.12, f + 0.18, 0.16 if si["kind"] != FAC.K_BRUTAL else 0.3, bc * 1.02, 4)
 			f += fh2

@@ -2918,10 +2918,15 @@ harness or the page installs it.
   assigns new objects each January, so the gate sees new data and clears the memo. A crossing patched January's
   numbers into the old objects, editing the gate's own record, so the gate held, and last year's land residuals
   were served on this year's bands. A deep copy taken after the patch could not help: by then the gate's record
-  already matched. **Fix (rsDrive.ts `REPLACED`):** a crossing swaps a changed `tierCtx`/`bandStamp` for a new
-  object, as TypeScript does. Seed 12007 then matches through month 14. TRAP for the switch-on: patching in place
-  is right for objects TypeScript edits (views keyed on them must survive) and wrong for objects it replaces when a
-  reader keeps the old one as a record. Any new such field goes in `REPLACED`.
+  already matched. **Fix (rsDrive.ts `REPLACED`; corporate found the same and its list, #1341, closed for this):**
+  a crossing swaps a changed whole-replaced econ field for a new object, as TypeScript's writers do. The fields are
+  `tierCtx`, `bandStamp`, `landQueuePrev`, `landComps`, `deskPx`, `tenderExp`, `capFit` and `locRisk`; the land
+  memo's gate and landMarketRead's snapshot keep each by identity. Seed 12007 then matches through month 14.
+  **THE RULE FOR THE SWITCH-ON: patch in place what TypeScript edits, replace what it replaces.** Patching keeps
+  identity, which the views keyed on an object need (bookIndex, POSITION, tenantMarket's CTX). But a field that
+  TypeScript's writer hands a fresh object, and that a reader keeps the old object of as a record, must come back as
+  a new object, or the reader compares the record with itself. A writer that starts replacing an econ field whole
+  adds it to `REPLACED`.
 - **Still open:** on today's main, seed 12007 also differs at month 5 (`econ.landIx`, firms' `looks.seen/pass`),
   with or without that fix. That is the identity-memo class corporate is bisecting, and the firms' RESERVE fix
   (#1335).

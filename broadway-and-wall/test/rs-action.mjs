@@ -41,6 +41,7 @@ const MODULES = [
   "fund",
   "jv",
   "leasehold",
+  "leasereads",
   "leasing",
   "lendersreads",
   "mix",

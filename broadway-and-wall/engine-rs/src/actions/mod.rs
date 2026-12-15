@@ -26,6 +26,7 @@ pub mod firmreads;
 pub mod fund;
 pub mod jv;
 pub mod leasehold;
+pub mod leasereads;
 pub mod leasing;
 pub mod lendersreads;
 pub mod mix;
@@ -121,6 +122,7 @@ const RUNS: &[Run] = &[
     fund::run,
     jv::run,
     leasehold::run,
+    leasereads::run,
     leasing::run,
     lendersreads::run,
     mix::run,

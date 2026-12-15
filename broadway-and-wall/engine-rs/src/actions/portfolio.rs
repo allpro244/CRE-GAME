@@ -364,22 +364,21 @@ fn withdraw_portfolio(s: &mut GameState, id: &str) {
     s.portfolios = Some(s.portfolios.take().unwrap_or_default().into_iter().filter(|x| x.id != id).collect());
 }
 
-/// An action TypeScript runs on a clone (cloneState): done, it hands back a state without the month's noted reserves
-/// (types.ts cloneStateRaw drops GameState.monthReserve; a refusal returns the state it was handed, which keeps them).
-fn cloned(s: &mut GameState, o: Outcome) -> Outcome { if o.err.is_none() { s.monthReserve = None; } o }
+/// An action TypeScript runs on the state it is handed: done, it keeps the month's noted reserves (Outcome.in_place).
+fn in_place(o: Outcome) -> Outcome { Outcome { in_place: o.err.is_none(), ..o } }
 
 /// The book's actions: Some(outcome) for one of them, None for any other.
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
     let bbls = |a: &[Value]| -> Vec<String> { arg(a, 0).as_array().map(|v| v.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default() };
     Some(match name {
-        "listPortfolio" => { let (b, ask) = (bbls(a), num(a, 1)); let o = lots::with_parcels(|p| list_portfolio(s, p, &b, ask)); cloned(s, o) }
+        "listPortfolio" => { let (b, ask) = (bbls(a), num(a, 1)); lots::with_parcels(|p| list_portfolio(s, p, &b, ask)) }
         // portfolio.ts delistPortfolio(s): the process ended, whatever it was
-        "delistPortfolio" => { s.portfolioSale = None; cloned(s, Outcome::ok()) }
-        "repricePortfolio" => { let o = reprice_portfolio(s, num(a, 0)); cloned(s, o) }
-        "counterPortfolio" => { let o = counter_portfolio(s, num(a, 0)); cloned(s, o) }
-        "acceptPortfolioBid" => { let o = lots::with_parcels(|p| accept_portfolio_bid(s, p)); cloned(s, o) }
-        "listStreetPortfolio" => { let (b, ask) = (bbls(a), arg(a, 1).as_f64()); lots::with_parcels(|p| list_street_portfolio(s, p, &b, ask)) }
-        "withdrawPortfolio" => { let id = super::text(a, 0); withdraw_portfolio(s, &id); Outcome::ok() }
+        "delistPortfolio" => { s.portfolioSale = None; Outcome::ok() }
+        "repricePortfolio" => reprice_portfolio(s, num(a, 0)),
+        "counterPortfolio" => counter_portfolio(s, num(a, 0)),
+        "acceptPortfolioBid" => lots::with_parcels(|p| accept_portfolio_bid(s, p)),
+        "listStreetPortfolio" => { let (b, ask) = (bbls(a), arg(a, 1).as_f64()); in_place(lots::with_parcels(|p| list_street_portfolio(s, p, &b, ask))) }
+        "withdrawPortfolio" => { let id = super::text(a, 0); withdraw_portfolio(s, &id); in_place(Outcome::ok()) }
         _ => return None,
     })
 }

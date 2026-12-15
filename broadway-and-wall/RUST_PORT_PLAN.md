@@ -3354,7 +3354,8 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
     (value.ts ownedValueParts): Rust passes `credit::owned_value` as `record_comp_own`'s `own_mv`, as playernotes.rs
     does (tape.rs panics on the unported path otherwise). Any action that writes a comp before the deed leaves.
   - An action TypeScript runs on a clone hands back a state without `monthReserve` (types.ts cloneStateRaw drops
-    it); one that works in place keeps it. Rust drops it where the action is done on a clone (`cloned`).
+    it); one that works in place keeps it. action_json drops it for every action that goes through, unless the arm
+    says `Outcome.in_place` (listStreetPortfolio and withdrawPortfolio work in place).
 
 ### Phase 5 — what Rust unlocks (after the port)
 

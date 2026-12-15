@@ -20,7 +20,12 @@ pub mod quotes;
 
 /// What an action answers besides the state.
 #[derive(Default)]
-pub struct Outcome { pub err: Option<String>, pub msg: Option<String>, pub ret: Option<Value> }
+pub struct Outcome {
+    pub err: Option<String>, pub msg: Option<String>, pub ret: Option<Value>,
+    /// The TypeScript action works on the state it is handed (no cloneState): done, the state keeps the month's
+    /// noted reserves, as that object does (portfoliosale.ts listStreetPortfolio, withdrawPortfolio).
+    pub in_place: bool,
+}
 impl Outcome {
     pub fn err(e: impl Into<String>) -> Outcome { Outcome { err: Some(e.into()), ..Default::default() } }
     pub fn ok() -> Outcome { Outcome::default() }
@@ -83,7 +88,7 @@ pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String>
     if o.err.is_some() { s = before; }
     // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
     // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy)
-    else if o.ret.is_none() { s.monthReserve = None; }
+    else if o.ret.is_none() && !o.in_place { s.monthReserve = None; }
     let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
     let mut head = serde_json::Map::new();
     if let Some(e) = o.err { head.insert("err".into(), Value::String(e)); }

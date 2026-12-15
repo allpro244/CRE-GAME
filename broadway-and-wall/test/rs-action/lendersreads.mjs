@@ -19,7 +19,7 @@ const prep = (x) => {
   if (rand() < 0.3) x.cash = pick([-1e5, 5e4, 5e7]);
   if (rand() < 0.3 && (x.lenders ?? []).length) x.bankId = pick(x.lenders).id;
 };
-const r = (ts, cases) => ({ read: true, noWhy: true, ts, cases, prep });
+const r = (ts, cases, extra = {}) => ({ read: true, noWhy: true, ts, cases, prep, ...extra });
 const each = (s) => (s.lenders ?? []).map((l) => [l]);
 const names = (s) => [...(s.lenders ?? []).map((l) => l.name), "Nobody Bank"].map((n) => [n]);
 
@@ -34,6 +34,7 @@ export default {
   lenderHealth: r((s, a) => E.lenderHealth(...a), (s) => (s.lenders ?? []).flatMap((l) => [[l], [l, s.econ]])),
   lenderPressure: r((s, a) => E.lenderPressure(...a), (s) => [...each(s), [undefined]]),
   marketDepositRate: r((s) => E.marketDepositRate(s), () => [[]]),
-  stayingPower: r((s, a) => E.stayingPower(s, ...a), each),
+  // its `why` explains every word; "refused" is a desk not quoting
+  stayingPower: r((s, a) => E.stayingPower(s, ...a), each, { refused: (x) => x?.word === "closed" }),
   targetCapital: r((s, a) => E.targetCapital(...a), names),
 };

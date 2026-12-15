@@ -54,6 +54,7 @@ const MODULES = [
   "settings",
   "standing",
   "stories",
+  "storyline",
   "street",
   "views",
 ];

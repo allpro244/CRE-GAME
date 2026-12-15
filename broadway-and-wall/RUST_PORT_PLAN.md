@@ -3509,6 +3509,22 @@ returnsToDate is loan month's. competitorOpeningRange is setup (group c), and it
   #1410's exchange note once that lands), sim.ts stopRule (a closure over attentionItems, phase 5), and restoreCuts (it
   rewrites the parcel table, not the state).
 
+#### The cast (storyline.ts headliners, 2026-12-15)
+
+`engine-rs/src/actions/storyline.rs`: headliners (the roles nemesis, neighbour, high-flyer, circling and upstart, then
+the biggest books to `max`), with arcOf, whyLine, comingFor and plans.ts firmPlanLine (bestPlan with the view
+planValues makes when handed none, as firmreads.rs latest_plan builds it, on resolveRec's record). The firm itself
+(`r`) is the state's rival as it serializes. labelOf is queries.rs's and beatsBetween stories.rs's; storyline.ts has
+no other interface read. Its marketAppraisal is tape.rs market_appraisal_as on a deed not the player's, and
+planning.rs market_appraisal (which writes) on a copy where a firm's deed is the player's.
+Proof: test/rs-action/storyline.mjs (ties, your defaulted paper in a firm's hands and filed on, deeds and jobs on the
+player's block, credit booms and crunches, distress on the tape, stress, upstarts, uncalled money, called-home and
+heirs' sales, planned holds, balloons, half-assembled blocks). 270 prepped states identical (3 seeds × 6 months ×
+15), every role and every living firm's arc reached (crisis 134, strained 121, raising 135, deploying 268,
+overreaching 170), every coming line (filed on 20, holds your loan 77, the plan 1495, must sell 398, planned hold
+118, balloons 1212, assembly 50, tops out 172, LP money 94); rs-action 180 replays (2 seeds, 2 months, fuzz 3; max
+6, 5 and 2). Findings: none differ.
+
 #### The interface's calls into the engine (inventory, 2026-12-15)
 
 The month is not the whole engine: the screens call `src/engine` directly.

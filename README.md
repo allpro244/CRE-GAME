@@ -5,6 +5,13 @@ This repository contains **one game: Broadway & Wall**.
 There is no other playable product in this repo. Work only under
 [`broadway-and-wall/`](broadway-and-wall/).
 
+**The game is the desktop app**: Godot 4 draws the city (code, Blender kits and the
+release script in [`broadway-and-wall/prototypes/street-block/`](broadway-and-wall/prototypes/street-block/)),
+and the game's React panels sit on top in a web view. The old MapLibre + three.js map
+in the browser build is the frozen backup (branch `claude/browser-map-final`).
+Build the desktop app with `bash broadway-and-wall/prototypes/street-block/tools/release.sh`
+(see `RELEASE_CHECK.md` there).
+
 ## Start here
 
 ```bash

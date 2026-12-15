@@ -4,5 +4,11 @@ export * from "@/engine/zoning";
 import * as T from "@/engine/zoning";
 import { via } from "../runtime";
 
+export const approvalChance: typeof T.approvalChance = via("approvalChance", T.approvalChance, {"ret":"read","args":["state","parcels","bbl","json","json"]});
 export const contestLandmark: typeof T.contestLandmark = via("contestLandmark", T.contestLandmark, {"ret":"act","args":["state","parcels","bbl"]});
 export const fileVariance: typeof T.fileVariance = via("fileVariance", T.fileVariance, {"ret":"act","args":["state","parcels","bbl","json"]});
+export const findingsLine: typeof T.findingsLine = via("findingsLine", T.findingsLine, {"ret":"read","args":["json"]});
+export const landmarkHardship: typeof T.landmarkHardship = via("landmarkHardship", T.landmarkHardship, {"ret":"read","args":["state","parcels","bbl"]});
+export const varianceFindings: typeof T.varianceFindings = via("varianceFindings", T.varianceFindings, {"ret":"read","args":["state","parcels","bbl","json"]});
+export const varianceQuote: typeof T.varianceQuote = via("varianceQuote", T.varianceQuote, {"ret":"read","args":["state","parcels","bbl","json"]});
+export const varianceUse: typeof T.varianceUse = via("varianceUse", T.varianceUse, {"ret":"read","args":["state","parcels","bbl","json"]});

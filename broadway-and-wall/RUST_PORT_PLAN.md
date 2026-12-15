@@ -72,6 +72,17 @@ Measured on main, 2026-12-12:
   neither. The state's maps are ported as a map type that reproduces exactly
   that order, or every loop over deeds runs in a different order and the
   month differs.
+  TRAP (actions, 2026-12-15): `serde_json::Value` (no `preserve_order`) sorts
+  an object's keys. An action argument read through `Value` loses its order:
+  a custom use mix `{ office: 0.5, multifamily: 0.5 }` came back
+  multifamily-first, so the tie for its dominant use (the first key holding
+  the largest share) broke the other way, and the build months, the cap and
+  the cost all moved. Read an object argument whose ORDER matters with
+  `actions::ordered_mix` / `ordered_arg` (the arguments' raw text, parsed
+  into JsMap). A `json!` object sorts too: a record built with `json!` and
+  then `from_value` loses its maps' order, so set those maps on the typed
+  record afterwards (actions/dev.rs startDevelopment's `d.mix`). rs-action's
+  `order` option checks named maps' key order.
 - **Text the engine writes must match too**: news lines and labels use
   `toFixed` (860 sites) and `toLocaleString` (125). Both are ported as small
   formatting functions with their own tests against the JavaScript output.
@@ -3473,6 +3484,11 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   withConveyedMemo) stays around them in TypeScript: its caches are memo-checked against a fresh read, so they are
   TypeScript's speed, not a stretch of the month. rs-runner and rs-drive --held pass 12 months on both seeds; the
   held drive crosses 192 times a seed for 12 months, from 432.
+- **Stays as interface data (not ported; `tools/rs-interface.mjs`'s remaining count can leave these out).** Functions
+  the interface imports from src/engine that compute nothing: they hand back catalogue entries whose labels and
+  blurbs are words for the screen, and the UI can keep them when the TypeScript engine retires.
+  - products.ts `productOf(key)` and `productsForUse(use)`: the product catalogue's own entries (PRODUCT_TYPES).
+    Rust holds the numbers the pro forma reads (land/products.rs), and `layoutProduct`, which computes, is ported.
 
 ### Phase 5 — what Rust unlocks (after the port)
 

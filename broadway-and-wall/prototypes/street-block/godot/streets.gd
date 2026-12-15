@@ -902,7 +902,7 @@ func _lanes(mb, M: Dictionary) -> void:
 	var red := _ground_mat("asphalt_02", 5.0, Color(0.78, 0.2, 0.15), 0.3, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)})
 	var green := _ground_mat("asphalt_02", 5.0, Color(0.28, 0.62, 0.32), 0.3, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)})
 	var trench := _ground_mat("asphalt_02", 3.0, Color(0.55, 0.55, 0.56), 0.4)
-	var pot = W._flat(Color(0.03, 0.03, 0.03), 0.95)
+	var pot = W._flat(Color(0.05, 0.05, 0.05), 0.9)
 	for f in P.get("faces", []):
 		var pts := _line(f["p"])
 		var hw: Array = f["hw"]; var sw: Array = f["sw"]
@@ -947,7 +947,10 @@ func _lanes(mb, M: Dictionary) -> void:
 				var ts := s0 + (s1 - s0) * hsh(b.x, b.y, 28)
 				var c0 := kerb + t * ts + nrm * 0.2; var c1 := kerb + t * (ts + 0.9) + nrm * 0.2
 				var c2 := kerb + t * (ts + 0.9) + nrm * road; var c3 := kerb + t * ts + nrm * road
-				_quad_up(mb, trench, c0, c1, c2, c3, 0.044)
+				# cut through the lane paint, its joints sealed in a darker line
+				_quad_up(mb, trench, c0, c1, c2, c3, 0.064)
+				_band(mb, pot, c0, c3, 0.05, 0.0645)
+				_band(mb, pot, c1, c2, 0.05, 0.0645)
 			if road >= 3.0 and hsh(a.x, a.y, 29) < 0.18:
 				var ps := s0 + (s1 - s0) * hsh(a.y, a.x, 30)
 				var pc := kerb + t * ps + nrm * (1.0 + road * 0.6 * hsh(b.y, b.x, 31))
@@ -957,7 +960,7 @@ func _lanes(mb, M: Dictionary) -> void:
 					var an := (k + 1) * TAU / 7.0
 					var rr := r * (0.7 + 0.5 * hsh(pc.x + k, pc.y, 33))
 					var nx := pc + Vector2(cos(an), sin(an)) * rr
-					mb.tri(pot, g3(pc.x, pc.y, 0.046), g3(prev.x, prev.y, 0.046), g3(nx.x, nx.y, 0.046), Vector3.UP)
+					mb.tri(pot, g3(pc.x, pc.y, 0.067), g3(prev.x, prev.y, 0.067), g3(nx.x, nx.y, 0.067), Vector3.UP)
 					prev = nx
 
 

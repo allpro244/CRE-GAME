@@ -147,3 +147,69 @@ pub fn register_mix(s: &GameState, p: &JsMap<ParcelRecord>) -> JsMap<Vec<JsNum>>
     }
     out
 }
+
+/// rivals.ts openingFirmReviews: the firms' own-book reviews that fell before the opening, on the tape. Each firm's
+/// built deeds in the order the monthly review takes them (oldest look first, ties by deed), `OWN_REVIEW_M` turns a
+/// year; a deed whose turn fell some months back was reviewed then, and listed then if the firm would sell (a quiet
+/// seller's buyer in the room took it off the tape instead). Returns the deeds listed.
+pub fn opening_firm_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
+    use crate::month as M;
+    let mut listed = 0.0;
+    let mut on_tape: std::collections::HashSet<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
+    let jobs: std::collections::HashSet<String> = s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).collect();
+    for i in 0..s.rivals.len() {
+        {
+            let r = &s.rivals[i];
+            if r.failedM.is_some() || r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) || r.bbls.is_empty() { continue; }
+        }
+        let town = M::maturities::Town::new(s, p);
+        let mut book: Vec<(String, f64, ParcelRecord)> = Vec::new();
+        for b in s.rivals[i].bbls.clone() {
+            if s.holdings.get(&b).is_some() || on_tape.contains(&b) || s.developments.get(&b).is_some() || jobs.contains(&b) || s.rivals[i].works.as_ref().is_some_and(|w| w.get(&b).is_some()) { continue; }
+            let Some(rec) = town.rec(s, &b) else { continue };
+            if rec.class == crate::state::types::AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { continue; }
+            let last = M::rivalsmonth::review_since(s, &s.rivals[i], &b);
+            book.push((b, last, rec));
+        }
+        if book.is_empty() { continue; }
+        M::firmops::js_sort_by(&mut book, |x, y| { let d = x.1 - y.1; if d != 0.0 && !d.is_nan() { d } else if x.0 < y.0 { -1.0 } else if x.0 > y.0 { 1.0 } else { 0.0 } });
+        let per = (book.len() as f64 / T::OWN_REVIEW_M).ceil();
+        let quiet = M::rivalsmonth::quiet_capital(M::mind::mind_of(s, &s.rivals[i]).capital);
+        for (k, (b, _, rec)) in book.iter().enumerate() {
+            let age = T::LISTING_TERM_M - 1.0 - (k as f64 / per).floor();
+            if age < 1.0 { continue; }
+            let month = s.month.0;
+            s.rivals[i].lastReviewM.get_or_insert_with(JsMap::new).set(b, JsNum(month - age));
+            let town = M::maturities::Town::new(s, p);
+            let r = &s.rivals[i];
+            let grade = M::mark::asset_grade(r, rec);
+            let (v, keep, terms) = town.read(s, |lp, recs, lot_for| {
+                let v = M::appraise::conveyed_value(s, lp, rec, false, Some(grade));
+                if !(v > 0.0) { return (v, None, None); }
+                let lot = lot_for(rec);
+                let keep = M::seller::seller_terms(s, lp, recs, r, rec, b, v, M::seller::SaleWhy::Voluntary, Some(grade), lot.as_ref());
+                if !(keep.read > 0.0 && keep.reserve <= keep.read) { return (v, Some(keep), None); }
+                (v, Some(keep), Some(M::seller::voluntary_terms(s, lp, recs, r, rec, b, v, lot.as_ref())))
+            });
+            let _ = keep;
+            let Some((reserve, ask)) = terms else { continue };
+            if quiet {
+                let li = M::bidround::RoundListing { bbl: b.clone(), ask: max(1.0, v), reserve: Some(reserve), ..Default::default() };
+                let (bids, _, _) = town.read(s, |lp, recs, lot_for| { let lot = lot_for(rec); M::bidround::bid_round(s, lp, recs, rec, &li, lot.as_ref(), None) });
+                let mut ranked: Vec<&M::bidround::Bid> = bids.iter().collect();
+                M::firmops::js_sort_by(&mut ranked, |x, y| { let d = y.max - x.max; if d != 0.0 && !d.is_nan() { d } else if s.rivals[x.r].id < s.rivals[y.r].id { -1.0 } else { 1.0 } });
+                let (top, second) = (ranked.first().copied(), ranked.get(1).copied());
+                let f = max(reserve, second.map_or(0.0, |x| x.max));
+                let split = match top { Some(t) if t.max >= reserve => round((reserve + t.max) / 2.0 / 1000.0) * 1000.0, _ => 0.0 };
+                if top.is_some() && split > 0.0 && split >= f { continue; }
+            }
+            M::quiet::list_voluntary(s, i, b, reserve, ask, None);
+            let li = s.listings.last_mut().unwrap();
+            li.listedM = JsNum(li.listedM.0 - age);
+            if li.clock.is_none() { li.expiresM = JsNum(li.expiresM.0 - age); }
+            on_tape.insert(b.clone());
+            listed += 1.0;
+        }
+    }
+    listed
+}

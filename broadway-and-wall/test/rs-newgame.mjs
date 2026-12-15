@@ -75,15 +75,8 @@ function order(a, b, path, out, max = 6) {
   for (const k of ka) order(a[k], b[k], `${path}.${k}`, out, max);
 }
 
-/**
- * Steps ported but not yet replayed, and why. inheritPortfolio syncs the street's rolls on a town that has none,
- * which grows the opening street (streetRolls.ts growOpeningStreet: twelve years of the street's month with the
- * module flags `growing` and `openingRef` set); month/streetmonth.rs and flats.rs run with both off.
- */
+/** Steps ported but not yet replayed, and why (none: every step newGame and firstListings name is replayed). */
 const PENDING = {
-  seedOpeningPipeline: "not ported yet",
-  openingFirmReviews: "not ported yet",
-  refreshListingsOpening: "refreshListings' opening branch is not in Rust's refresh_listings yet",
 };
 
 let checked = 0, bad = 0;
@@ -116,7 +109,7 @@ let PARCELS_TEXT = "null";
 const ran = {}, moved = {};
 /** What each step is handed besides the state, as newGame hands it. */
 const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels], initLenders: (_c, parcels) => [!!parcels], initRivals: (_c, parcels) => [!!parcels], publishOpeningPrices: () => [], ensureMinds: () => [], ensureHolderLives: () => [], openingCapSurvey: (_c, parcels) => [!!parcels], openingLandSurvey: (_c, parcels) => [!!parcels], reconcileDemand: (_c, parcels) => [!!parcels], settleOpeningRates: () => [], restrikeOpeningBooks: (_c, parcels) => [!!parcels],
-  migrateHolderIds: () => [], syncStreetRolls: () => [], registerMix: () => [], growOpeningHouseholds: () => [], cityLoanScale: () => [], playerSpace: () => [], noteFirmLive0: () => [], markOpeningBooks: () => [], ensureTeams: () => [],
+  migrateHolderIds: () => [], syncStreetRolls: () => [], registerMix: () => [], growOpeningHouseholds: () => [], seedOpeningPipeline: () => [], openingFirmReviews: () => [], refreshListingsOpening: () => [], cityLoanScale: () => [], playerSpace: () => [], noteFirmLive0: () => [], markOpeningBooks: () => [], ensureTeams: () => [],
   inheritPortfolio: (_c, parcels, setup) => [!!(parcels && E.normalizeSetup(setup ?? {}).inherit && setup)] };
 function open(seed, parcels0, setupName, where) {
   const setup = SETUPS[setupName];

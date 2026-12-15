@@ -13,13 +13,19 @@ town. `world.gd` hands the ground and the street furniture to **`godot/streets.g
 | Crossings: continental zebras + stop lines | classic plan: generator `zebra`; natural plan: derived at every block corner that turns like a junction, from `faces` (`hw`, `sw`) | `_markings`, `_crossings` |
 | Kerbs 15 cm high (footway slab walls), granite edge stone, concrete gutter, kerb drains short of each corner | `sidewalk` polygons, `curb` lines, `faces` | `_ground`, `_kerbs`, `_faces` |
 | Footways paved by district (the generator's district tone, payload `d`): concrete flags, brick, modern pavers, bluestone, warm concrete; de-tiled, sparse gum and grime; darker damp gutters; lot forecourts in pavers | `sidewalk`, `block` | `_ground_poly`, `ground.gdshader` (`stain`, `detile`) |
-| Street trees: one species a face (London plane, honey locust, callery pear), 7.5-9.5 m, in granite-edged pits with iron guards; leaves follow `city_season` (autumn colours; bare in winter, the cards then draw fine twigs) | `faces` (footway ≥ 2 m) | `_plan_trees`, `_tree_pits`, `foliage.gdshader` |
-| Parks: lawn (CC0 grass, worn/dry patches, follows `city_season`), gravel paths between steel edging with worn lawn edges, granite park kerb, benches, fountains, the generator's trees (plane and locust) | `park`, `median`, `parkpath`, `parkkerb`, `bench` (with bearing), `tree` | `build_ground`, `_parks` |
+| Street trees: grown in Blender (trunk, limbs, branches, twigs; leaf-cluster cards at true scale), one species a face (London plane, honey locust, callery pear), a third young, 7.5-9.5 m, in granite-edged pits with iron guards; leaves follow `city_season` (autumn colours; bare in winter, the cards then draw fine twigs) | `faces` (footway ≥ 2 m) | `_plan_trees`, `_tree_pits`, `foliage.gdshader` |
+| Parks: lawn (CC0 grass, worn/dry patches, follows `city_season`), gravel paths between steel edging with worn lawn edges, granite park kerb, benches, fountains (turned basin, bowl, jet, spill, paved ring), lawns mown in stripes, leaf litter under every tree in autumn, the generator's trees (mature plane and locust) | `park`, `median`, `parkpath`, `parkkerb`, `bench` (with bearing), `tree` | `build_ground`, `_parks` |
 | Water: the material, its shelf colour and shore foam are step 4's (`water.gdshader`, `atmosphere.gd` shore field). Streets draws the geometry: the sea, creeks and ponds, and the shore sloping on down under the water (wet sand off beaches, rock off natural ground) so the waterline follows the coast; the generator's `shallows` are no longer a raised sheet | `stream`, `pond`; coast = outer rings of land/beach/rock/marsh whose outside is not ground | `_shoreline` |
-| Seawall: seaworn stone face, cobbled quay apron, granite coping on the water edge, mooring bollards; the gaps where the generator's pieces meet at a bend are closed, so it reads as one wall | `seawall`, `quay` | `build_ground`, `_shoreline`, `_seawall_notches`, `_waterfront` |
-| Piers (as the old map: every 70-100 m along the quay where it runs along the shore): plank deck on piles, cleats, lamps, rails; moored launches (hull plan with a fine bow, strake, cabin, cockpit, outboard); the ferry terminal and ferry on a long waterfront | `quay` | `_piers`, `_harbour` |
+| Seawall: seaworn stone face, cobbled quay apron, granite coping on the water edge; along the water edge a railing (open at the piers, with mooring bollards), lamps, benches facing the water, plane trees in pits on the apron; the gaps where the generator's pieces meet at a bend are closed, so it reads as one wall | `seawall`, `quay` | `build_ground`, `_shoreline`, `_seawall_notches`, `_waterfront` |
+| Piers (as the old map: every 70-100 m along the quay where it runs along the shore): plank deck on piles, cleats, lamps, rails; moored launches (lofted hull: V bottom, turned bilge, rising sheer; cabin, cockpit, outboard); the ferry terminal and ferry on a long waterfront | `quay` | `_piers`, `_harbour` |
 | Promenade: herringbone paving, the esplanade rail and benches on their bearings | `esplanade`, `rail`, `bench` | |
 | Kerbside: parked cars (the life step's car models and shader; 6.3 m slots, facing their lane, a cab now and then), pay stations, hydrants, bins, signals with mast arms, signposts, bus shelters, steel corner posts, tactile warning pads at every crossing, subway entrances at stations, benches/planters/bike racks on wide footways, road works now and then | `faces`, `station`, crossings | `_faces`, `_stations`, `_corner_posts` |
+
+Lots' yards: `dress_lot(bbl)` / `clear_lot(bbl)` (buildings' `_dyn_building` calls them;
+both idempotent, a footprint signature from `W.dyn` decides a redress). An apartment house
+gets a garden (lawn round the building, small trees, a bench under some), a shop or office a
+forecourt (trees in pits, planters); industry and empty land stay bare. Yard props are per
+150 m cell batches rebuilt on the next idle frame; every lot is dressed at build (~80 ms).
 
 Weather and season: `ground.gdshader` reads step 4's globals `city_snow`, `city_wet`,
 `city_season` (registered by streets.gd if atmosphere.gd has not). Snow lies on lawns and
@@ -36,26 +42,27 @@ hash of the position (`hsh`), so the same city always looks the same.
 `blender/street_kit.py` writes `assets/props/street_kit/*.glb` (gitignored; `tools/bootstrap.sh`
 runs it): bench, signal, signpost,
 shelter, mooring bollard, fountain, subway entrance, steel post, pay station, planter, pile,
-launch, cleat, tree pit, tactile pad, ferry, ferry terminal, kerb drain, cone, barrier, bike rack, and three
-**street trees** (~200 faces each: root flare, tapered trunk, limbs and twigs into the crown,
-95-120 leaf cards drawn by `godot/foliage.gdshader`; bark from CC0 bark_platanus /
-bark_brown_02). Godot swaps a part's `paint` for the instance colour (launches), `water` for
+launch, cleat, tree pit, tactile pad, ferry, ferry terminal, kerb drain, cone, barrier, bike rack, and the
+**grown trees** (`grown_tree`: a recursive branching generator; three species, mature and
+young, each with a LOD; leaf-cluster cards drawn by `godot/foliage.gdshader`; bark from CC0
+bark_platanus / bark_brown_02). Sapling Tree Gen is not bundled with Blender 5.3. Godot swaps a part's `paint` for the instance colour (launches), `water` for
 the water shader, the bark and leaves materials per species. Parked cars are the life
 step's (`assets/life`, `blender/life_kit.py`), so there is one car kit.
 
 ## Speed
 
-- `streets.gd` prints `STREETS ms: ...` per phase. Natural village, headless: streets'
-  share ~0.5 s (ground polygons ~110 ms, kerbs ~110 ms, the rest small); the whole
-  `WORLD built` 1.4 s headless, ~1.9 s rendered.
-- The ground's textures are VRAM-compressed with mipmaps (`fetch-assets.sh` writes their
-  `.import`): imported lossless and mipless they took ~0.75 s to load and shimmered.
-- Every texture and kit part streets.gd uses is requested on loader threads when the build
-  starts; the kit loads while the buildings build.
-- All furniture is MultiMesh per 150 m cell; small parts fade out past 260 m; tree pits are
-  a kit part on the trees' MultiMesh.
-- The CC0 tree the city used (`tree_small_02`) is **about 2 million triangles a copy**;
-  every tree is now a kit tree (~200 faces).
+- `streets.gd` prints `STREETS ms: ...` per phase. Natural village: streets' share ~0.6 s
+  headless (ground ~0.35 s, furniture ~0.2 s, yards ~0.08 s); in Forward+ the furniture's
+  kit load is ~0.3 s.
+- Kit parts are split once into single-surface meshes and every material goes on the
+  MultiMesh instance (`material_override`): never `surface_set_material` on an imported
+  mesh (that compiles pipelines at load). Missing kit parts are skipped with one warning.
+- The ground's and street props' textures are VRAM-compressed with mipmaps
+  (`fetch-assets.sh` writes their `.import`): lossless and mipless they took ~0.75 s to load.
+- No threaded loading: `load_threaded_request` of glTF scenes hung the Forward+ renderer, and
+  even textures-only deadlocked the merged build.
+- Furniture is MultiMesh per 150 m cell; small parts fade out past 260 m. Trees: the full
+  model (~2,000 faces mature, ~900 young) to 120 m, a LOD from the same skeleton to 1.5 km.
 
 ## Assets (all CC0, Poly Haven, fetched by `tools/fetch-assets.sh`)
 
@@ -68,10 +75,11 @@ water_manhole_cover, street_lamp_01).
 ## Pictures
 
 `shots/streets/*.jpg`, Forward+ (lavapipe), 1280x720, midday: a street at eye height, a
-crossing (tactile pad, posts, stop line), a bluestone street, the harbour from above, the
-square in autumn, a street in snow.
+crossing, the square's trees and fountain, the quay and pier, a park in autumn (leaf
+litter), an apartment house's garden.
 
 ## Not done / next
 
-- Plazas: lot forecourts are one paver material; the old map's courtyards (garden court,
-  paved yard with trees in grates) are a lot-level decision still to carry over.
+- Plazas on shop and office lots need open ground to show: in the test towns those lots are
+  nearly all building.
+- The trees' far LOD could become crossed-card impostors if the tree count grows a lot.

@@ -1470,11 +1470,6 @@ the month much. So:
   `releaseCost` (refi.rs), debt.ts `stackPayoff` (facility.rs), workout.ts `couponFundable` (playerworkout.rs).
   Not yet: sim.ts `receiverTakesJob` needs the deed's closing (`closeDeedLedger`, `settleDeedPayablesAtExit`,
   `leaveDeedCond`: the sales session's deedexit.rs).
-- TRAP (replays): value.ts's land memo (`landPsfNow`) is keyed on `econ.govStamp`, not on the policy itself;
-  citygov.ts bumps the stamp whenever an abatement or a rent cap turns on or off. A PREP that writes
-  `gov.policy.abate` without bumping it hands TypeScript the last copy's price (Rust keeps no such memo), which is
-  how `planAll` failed once its jittered copies were reshuffled (seed 550991, month 5). Every PREP that sets an
-  abatement now bumps the stamp, as the game does.
 
 - **The appraisers' months and the player's ground leases** (steps `annualAppraisals`, `tickLandComps` in
   `month/apprmonth.rs`; `tickGroundLeases` in `month/groundlease.rs`). January's deed values and the assessment
@@ -1755,12 +1750,14 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - 56 replays match on two seeds, each reading every living firm on every 23rd lot and, with the map, every 7th
     vacant lot. The PREP triples rents on most copies, because no scheme assembles at today's rents (at three
     times, 158 of 545 schemes take one to three neighbours).
-  FINDING (TypeScript, not changed here): TypeScript's land memo (value.ts LAND_MEMO / SCHEME_MEMO, gated by
-  `landMarketMatches`) carries reads from one state to another. After devScheme reads, planDevelopment got a
-  land basis about 0.7% off a fresh read of the very same state. After planAll's tiers, residualAll got scheme
-  prices up to a third off. Fresh TypeScript and Rust agree; `swapLandMemo(null)` before the read removes it. In a
-  game that is the same lot priced two ways by the order of the month's reads. rs-step now starts every reader's
-  TypeScript run on an empty land memo (as Rust starts every replay fresh). The memo's gate needs its own TS PR.
+  ROOT CAUSE, a replay artifact and not a game bug: replays that ran one reader after another on the same copy
+  disagreed with Rust. TypeScript's land memo gates the council's policy on `govStamp`, which citygov.ts bumps
+  every time an abatement or a rent cap turns on or off; those are the only policy fields a land read takes from
+  `econ.gov`, and the tax rate reaches it through `taxMult`, which the gate reads. Three PREPs (planAll's,
+  prepMarket's, prepGov's) wrote an abatement without the stamp, so the memo served a read struck under the other
+  policy (planDevelopment's land basis 0.7% off; residualAll's schemes up to a third off). The PREPs now bump
+  `govStamp` as citygov.ts does, and the replay keeps the shared memo, so a gate that misses a field the game
+  changes is still caught (as "the lot under a building" was).
 - **The plan's spec** (devplan.rs `Ask.spec`; the kernel's `Ext.spec`, 0.5 when absent): planDevelopment and
   underwriteDevelopment at any spec (value.ts BUILD_TIERS) and a wanted leverage, as firmDevReview prices a site's
   tiers. The kernel already read spec everywhere TypeScript does (the cost multiplier, the opening condition, the
@@ -1770,6 +1767,20 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   a month, by district in proportion to its deeds there plus one, each district walked from its cursor, the last
   door's tie by a hash (the sort's `||` read as V8 does, firmops `js_sort_by`). The month's lot list is the table's
   keys here; the wiring must pass sim.ts's list (a split's lot goes at its end). 56 replays match and move the cursors.
+- **Building quality's month pieces** (PR 1258's "still TypeScript only", items 1-2, and the studio's grades):
+  - dev.ts `tickAutoReplace` (step `tickAutoReplace`; devmonth.rs `tick_auto_replace`, under `viaRs` in sim.ts):
+    on a deed with a standing order, the part furthest past due (value.ts `partDueM`) is replaced like for like,
+    through programRefusal's questions (a ground lessee, a partner's consent, a part as good as new, cash and the
+    line) and paid as beginProgram pays (credit.rs `fund_and_book`). Fund deeds are replaced by hand. 56 replays
+    match, starting all four jobs.
+  - The gut renovation finishing (step `finishRenovations`; devmonth.rs `finish_renovation`): the code in sim.ts
+    tickMonth's holdings loop is now dev.ts `finishRenovation`, called from the same place (moved, not changed).
+    Every grade (or the one spec) lifts 0.4 of the way to 0.75, the condition goes to the ceiling, and all four
+    parts with it. 56 replays match. Its month wiring sits inside the coordinator's holdings loop, before each
+    deed's income.
+  - planDevelopment's custom grades (devplan.rs `Ask.grades`, `grades_cost_mult`; the kernel's `Ext.spec_k`):
+    the spec is the grades' cost-weighted mean and the hard cost is priced part by part. planAll adds a mixed and
+    an equal set; 56 replays match. `Plan` now implements `Default`, so a new field does not break other files.
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note).
   - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).

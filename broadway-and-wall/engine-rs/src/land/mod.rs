@@ -68,6 +68,8 @@ pub struct Ext<'a> {
     pub bts: Option<Bts>,
     /// the building's spec (proforma.ts `o.spec`; the market's 0.5 when absent)
     pub spec: Option<f64>,
+    /// a building built part by part: its hard cost's multiplier (proforma.ts gradesCostMult), in place of the spec's
+    pub spec_k: Option<f64>,
     pub ltc_wanted: Option<f64>,
 }
 
@@ -221,7 +223,7 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
     };
     let bts_share = match &bts { Some(b) => max(0.0, min(1.0, b.sf / max(1.0, rentable))), None => pre_let };
 
-    let spec_k = 1.0 + 0.62 * (clamp01(spec) - 0.5);
+    let spec_k = x.spec_k.unwrap_or_else(|| 1.0 + 0.62 * (clamp01(spec) - 0.5));
     let bid_k = match d.bid_of.and_then(|f| f(gsf)) { Some(b) => b, None => expected_tender_ratio(m, gsf) };
     let cost_mult = o.cost_mult;
     let hard_cost = match (&site, prod) {

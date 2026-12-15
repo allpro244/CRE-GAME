@@ -255,6 +255,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         }
         "tickDevelopments" => devmonth::tick_developments(s),
         "tickPrograms" => devmonth::tick_programs(s),
+        "tickAutoReplace" => devmonth::tick_auto_replace(s),
+        "finishRenovations" => devmonth::finish_renovations(s),
         "tickConstructionLeasing" => devlease::tick_construction_leasing(s),
         "tickBuildToSuit" => devplan::tick_build_to_suit(s),
         "refreshDevelopmentFeasibility" => devfeas::refresh_development_feasibility(s),
@@ -317,7 +319,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             for b in &lots_ {
                 for u in ["office", "multifamily", "retail", "industrial"] {
                     for fl in [3.0, 12.0] {
-                        let ask = devplan::Ask { use_: u.into(), floors: fl, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5 };
+                        let ask = devplan::Ask { use_: u.into(), floors: fl, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None };
                         match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
                         match devplan::underwrite_development(s, p, b, u, fl, 0.62, None, 0.0, None, 0.5, None) {
                             None => out.push(-9.0),
@@ -327,7 +329,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 }
                 for (credit, rent) in [(2.0, 45.0), (1.0, 20.0)] {
                     let bts = crate::land::Bts { use_: 0, credit, sf: 20000.0, rent_psf: rent, term_m: 240.0, ti_psf: 50.0 };
-                    let ask = devplan::Ask { use_: "office".into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: Some(bts), land_basis: Some(1e6), lead_m: 0.0, ltc_wanted: Some(0.5), product: None, spec: 0.5 };
+                    let ask = devplan::Ask { use_: "office".into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: Some(bts), land_basis: Some(1e6), lead_m: 0.0, ltc_wanted: Some(0.5), product: None, spec: 0.5, grades: None };
                     match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
                 }
             }
@@ -335,7 +337,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             for b in lots_.iter().take(3) {
                 for u in ["office", "multifamily", "industrial"] {
                     for spec in [0.15, 0.75, 0.95] {
-                        let ask = devplan::Ask { use_: u.into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: Some(0.6), product: None, spec };
+                        let ask = devplan::Ask { use_: u.into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: Some(0.6), product: None, spec, grades: None };
                         match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
                         match devplan::underwrite_development(s, p, b, u, 6.0, 0.62, None, 0.0, None, spec, Some(0.6)) {
                             None => out.push(-9.0),
@@ -344,12 +346,22 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     }
                 }
             }
+            // the studio's custom grades (part by part, and five equal), on the first two lots
+            for b in lots_.iter().take(2) {
+                for g in [[0.95, 0.15, 0.75, 0.5, 0.95], [0.75, 0.75, 0.75, 0.75, 0.75]] {
+                    let grades = crate::state::types::BuildGrades { bones: crate::state::JsNum(g[0]), roof: crate::state::JsNum(g[1]), facade: crate::state::JsNum(g[2]), mech: crate::state::JsNum(g[3]), lobby: crate::state::JsNum(g[4]) };
+                    for u in ["office", "multifamily"] {
+                        let ask = devplan::Ask { use_: u.into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: Some(grades.clone()) };
+                        match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
+                    }
+                }
+            }
             // a product's plan (products.ts): every key at its own use, and one at a use it is not, on the lots above and
             // the land lots over 20,000 sf (the town's biggest)
             let big: Vec<String> = p.0.iter().filter(|(_, r)| r.class == crate::state::types::AssetClass::Land && r.lotArea.0 > 20000.0).map(|(b, _)| b.clone()).collect();
             for b in lots_.iter().chain(big.iter()) {
                 for (key, u) in PLAN_PRODUCTS {
-                    let ask = devplan::Ask { use_: u.into(), floors: 1.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: Some(key.into()), spec: 0.5 };
+                    let ask = devplan::Ask { use_: u.into(), floors: 1.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: Some(key.into()), spec: 0.5, grades: None };
                     let prod = |x: &devplan::Plan| [x.product.map_or(-1.0, |(i, _)| i as f64), x.product.and_then(|(_, d)| d).unwrap_or(-1.0)];
                     match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => { out.extend(x.numbers()); out.extend(prod(&x)); } }
                     match devplan::underwrite_development(s, p, b, u, 1.0, 0.62, None, 0.0, Some(key), 0.5, None) {

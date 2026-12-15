@@ -156,6 +156,7 @@ pub mod takeprivate;
 pub mod talks;
 pub mod deskcalls;
 pub mod summary;
+pub mod screens;
 pub mod firmentry;
 pub mod corporate;
 pub mod runner;

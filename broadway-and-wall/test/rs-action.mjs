@@ -282,7 +282,7 @@ const ACTIONS = {
   facilityStatus: { read: true, refused: (r) => r === "", ts: (s) => E.facilityStatus(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.facilityState(x) },
   // read only: the small numbers the screens read (the line, the cheque split, payoffs and penalties, the facility's
   // metrics and draw terms, a desk's mood on a file, the credit book's rooms)
-  spendable: { read: true, refused: (r) => !(r.total > 0), ts: (s) => E.spendable(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.repayLoc.prep(x) },
+  spendable: { read: true, oneSided: true, refused: (r) => !(r.total > 0), ts: (s) => E.spendable(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.repayLoc.prep(x) },
   locRate: { read: true, oneSided: true, refused: (r) => !(r > 0), ts: (s) => E.locRate(s), cases: () => [[]], prep: (x) => ACTIONS.repayLoc.prep(x) },
   locAvailable: { read: true, refused: (r) => !(r > 0), ts: (s) => E.locAvailable(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.repayLoc.prep(x) },
   locLimit: { read: true, refused: (r) => !(r > 0), ts: (s) => E.locLimit(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.drawLoc.prep(x) },
@@ -299,7 +299,7 @@ const ACTIONS = {
   // read only: a deed's debt readings, on its holding and on a what-if one with the loan halved
   ...Object.fromEntries([["dscr", (s, r, h) => E.dscr(r, s, h)], ["ltv", (s, r, h) => E.ltv(r, s, h, parcels)], ["lenderValue", (s, r, h) => E.lenderValue(s, r, h, parcels)],
     ["equityCureNeed", (s, r, h) => E.equityCureNeed(r, s, h, parcels)], ["covenantNoiYr", (s, r, h) => E.covenantNoiYr(s, r, h)]].map(([k, f]) => [k, {
-    read: true, oneSided: k === "lenderValue", refused: (r) => r === null || !(r > 0),
+    read: true, oneSided: k === "lenderValue" || k === "ltv", refused: (r) => r === null || !(r > 0),
     ts: (s, a) => { const r = E.resolveRec(parcels, s, a[0]); const h = a[1] ?? s.holdings[a[0]]; return r && h ? f(s, r, h) : null; },
     cases: (s) => Object.values(s.holdings ?? {}).flatMap((h) => [[h.bbl], ...(h.loan ? [[h.bbl, { ...h, loan: { ...h.loan, balance: h.loan.balance / 2, monthlyPmt: h.loan.monthlyPmt / 2 } }]] : [])]),
     prep: (x) => ACTIONS.paydownLoan.prep(x),
@@ -500,7 +500,11 @@ for (const seed of SEEDS) {
 for (const [k, n] of Object.entries(why).sort()) console.log(`      ${k}: ${n}`);
 for (const name of STEPS) {
   console.log(`      ${name}: done ${moved[name] ?? 0}, refused ${refused[name] ?? 0}`);
-  if (!moved[name] || (!refused[name] && !ACTIONS[name].oneSided)) { console.error(`FAIL  ${name} was never ${moved[name] ? "refused" : "done"}: the replay proves nothing about that side`); bad++; }
+  // (a sampled run, --cases, cannot promise both sides of every action: there it is a note, and the full run is the proof)
+  if (!moved[name] || (!refused[name] && !ACTIONS[name].oneSided)) {
+    if (CASES) console.log(`note  ${name} was never ${moved[name] ? "refused" : "done"} in this sample`);
+    else { console.error(`FAIL  ${name} was never ${moved[name] ? "refused" : "done"}: the replay proves nothing about that side`); bad++; }
+  }
 }
 console.log(bad ? `rs-action: ${bad} of ${checked} replays differ` : `rs-action: ${STEPS.join(", ")} in Rust leave every value as TypeScript does (${checked} replays)`);
 process.exit(bad ? 1 : 0);

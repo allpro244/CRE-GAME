@@ -256,10 +256,10 @@ export function newGame(
   // ...and every holder's people are known alive from today (holderLife.ts; read only in 8.03).
   step("ensureHolderLives", () => ensureHolderLives(s));
   // Cap rates open where the street's own bidders say (propmarket.ts).
-  if (parcels) openingCapSurvey(s, parcels);
+  step("openingCapSurvey", () => { if (parcels) openingCapSurvey(s, parcels); });
   // ...and so does the land level (the first survey used to arrive six
   // months in and halve the town's dirt on the way to it).
-  if (parcels) openingLandSurvey(s, parcels);
+  step("openingLandSurvey", () => { if (parcels) openingLandSurvey(s, parcels); });
   // Make the map agree with itself before anybody looks at it: what is BUILT
   // on a block is part of what makes that block valuable, and the generator's
   // gravity score did not know that. See reconcileDemand.

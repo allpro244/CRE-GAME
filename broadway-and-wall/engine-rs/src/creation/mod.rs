@@ -19,6 +19,7 @@ pub mod econ;
 pub mod lenders_open;
 pub mod composition;
 pub mod rivals_open;
+pub mod surveys_open;
 
 // ── the pure pieces ─────────────────────────────────────────────────────
 
@@ -274,6 +275,10 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
         "ensureMinds" => crate::month::team::ensure_minds(s),
         // holderLife.ts ensureHolderLives: every holder's people known alive from today
         "ensureHolderLives" => if s.lifeAnchorM.is_none() { s.lifeAnchorM = Some(s.month); },
+        "openingCapSurvey" | "openingLandSurvey" => if truthy(Some(arg(args, 0))) {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            if name == "openingCapSurvey" { surveys_open::opening_cap_survey(s, &p) } else { surveys_open::opening_land_survey(s, &p) }
+        },
         // a reader: initRivals' deal before any firm exists (rivals.ts openingProbe.last)
         "openingDeal" => {
             let d = crate::state::PARCELS.with(|p| p.borrow().as_ref().map(|p| rivals_open::opening_deal(s, p))).ok_or("no parcels loaded")?;

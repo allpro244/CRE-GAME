@@ -19,6 +19,7 @@ var props: Array = []           # MultiMeshInstance3Ds (city.gd sets their draw 
 var chunks: Dictionary = {}     # cell key -> MeshInstance3D
 var cell_of_bbl: Dictionary = {}
 var vols_by_cell: Dictionary = {}   # cell key -> [building dicts]
+var landmark_bbls: Dictionary = {}   # lots whose landmark form (landmarks.gd) replaces their volumes
 var dyn: Dictionary = {}        # bbl -> dyn item (replaces the payload's volumes on that lot)
 var lot_ring: Dictionary = {}   # bbl -> PackedVector2Array (payload frame)
 var wall_mats: Dictionary = {}
@@ -372,7 +373,7 @@ func _build_cell(key: String) -> void:
 	var mb := MB.new()
 	for b in vols_by_cell.get(key, []):
 		var bbl := str(b["bbl"])
-		if bbl != "" and dyn.has(bbl):
+		if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl)):
 			continue
 		var fam := _family(str(b["cls"]), int(b["year"]), int(b["floors"]), int(b["tone"]), bbl if bbl != "" else str(b["ring"][0]), str(b["deco"]))
 		var shop: bool = str(b["cls"]) in ["retail", "office", "mixed", "hotel"] or (str(b["cls"]) == "residential" and int(b["floors"]) <= 6 and _h(bbl + "s") < 0.5)
@@ -399,7 +400,7 @@ func _build_buildings() -> void:
 			vols_by_cell[key] = []
 		vols_by_cell[key].append(b)
 		# a water tank on a pre-war roof of five floors or more, a bulkhead on most roofs
-		if int(b["roof"]) == 1 and str(b["deco"]) == "":
+		if int(b["roof"]) == 1 and str(b["deco"]) == "" and not landmark_bbls.has(str(b["bbl"])):
 			var c := _centroid(r)
 			var top := float(b["height"])
 			var bbl := str(b["bbl"])
@@ -759,7 +760,13 @@ func build(payload: Dictionary) -> void:
 	P = payload
 	_make_materials()
 	_build_ground()
+	for lm in P.get("landmarks", []):
+		landmark_bbls[str(lm["bbl"])] = true
 	_build_buildings()
+	if not landmark_bbls.is_empty():
+		var lmn := preload("res://landmarks.gd").new()
+		add_child(lmn)
+		lmn.build(self, P["landmarks"])
 	_build_props()
 	print("WORLD built %s: %d lots, %d volumes, %d chunks, %d prop groups in %d ms" % [
 		P["source"]["name"], P["parcels"].size(), P["buildings"].size(), chunks.size(), props.size(), Time.get_ticks_msec() - t0])

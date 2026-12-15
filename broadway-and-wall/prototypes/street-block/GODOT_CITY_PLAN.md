@@ -23,6 +23,18 @@ owner asking.
 - No baked city: Blender makes PARTS (facade pieces, rooftop kit, street
   furniture), Godot places them from game data.
 
+## The bar (owner, 2026-12-15)
+
+"A lot more detail in the entire environment, across all six steps, than the
+previous graphics engine had." The previous engine is the three.js city in
+`broadway-and-wall/src/map/real/` (RealCity.ts and friends: about 40 facade
+families with variants and tints in facades.ts, crowns and roofs, 37 signature
+landmark forms, parks.ts, traffic.ts, people.ts, site.ts job sites, sky.ts,
+clouds.ts, reflect.ts, post.ts). Read the part that matches your step: it is the
+floor to beat, and its DECISIONS (which family a building wears, which tower is
+a landmark, what a site looks like at each stage) carry over; only its drawing
+is replaced.
+
 ## Steps
 
 1. Run-time city from game data. **Done** (this commit).
@@ -42,8 +54,10 @@ owner asking.
 5. **Life.** Moving traffic and pedestrians, construction sites that read as
    sites (fences, hoardings, cranes, the frame rising), signage with the game's
    real tenant names, for-sale banners.
-6. **Street level and landmarks** (after 2–5): the walkable mode, signature
-   hand-made landmark buildings.
+6. **Street level and landmarks**: the walkable mode, and the landmarks. Started:
+   `src/godot/landmarks.ts` asks the old renderer's own catalogue
+   (RealCityLayer.godotLandmarks, no drawing) for each landmark tower's parts and
+   `godot/landmarks.gd` builds them. Only built-up towns have landmarks (90 m+).
 
 ## Who owns what (steps 2–5 run in parallel; keep to your files)
 
@@ -59,18 +73,23 @@ only your functions so merges stay clean.
 
 ## Working rules
 
-- Work in your own git worktree on your own local branch made from
-  `claude/street-block-prototype`. Commit there; do not push. The coordinator merges.
-- Assets that are not in git (downloaded textures and props): symlink
-  `prototypes/street-block/assets/tex` and `assets/props` to
-  `/home/user/CRE-GAME/broadway-and-wall/prototypes/street-block/assets/{tex,props}`.
-  New downloaded/CC0 assets go under `assets/` too and stay out of git (list them
-  and their source in your report). Only CC0 / freely licensed assets.
+- Each step runs as its own cloud session on its own branch (`claude/city-buildings`,
+  `claude/city-streets`, `claude/city-light`, `claude/city-life`), made from
+  `claude/street-block-prototype`. Commit small and push your own branch often.
+  Never push any other branch; the coordinator merges into the prototype branch.
+- First run `broadway-and-wall/prototypes/street-block/tools/bootstrap.sh`: it
+  installs Godot 4.8 and Blender 5.3.1, a virtual screen, the CC0 textures and
+  props (tools/fetch-assets.sh), node modules, test payloads in `assets/`
+  (natural, classic, metropolis) and a dev project at /tmp/godot-dev.
+- Downloaded assets stay out of git and are fetched by a script (extend
+  fetch-assets.sh); Blender-made kits are rebuilt by their script. Only CC0 /
+  freely licensed assets; list sources in your report.
 - Dev loop: `tools/shell-dev.sh <dir>` once, then
   `tools/shot.sh <dir> out.png --payload-file=<payload.json> --view=x,y,dist,yaw_deg,tilt [--night=1] [--tier=2]`
   (about 30 s a picture; software rendering, so judge looks, never speed).
-  A real game payload: `/tmp/claude-0/s/936988378993/scratchpad/payload-game.json`
-  (natural streets); make others with `tools/payload.sh`.
+  Payloads: `assets/payload-natural.json` (the game's default town),
+  `payload-classic.json`, `payload-metro.json` (built up, tall); make others
+  with `tools/payload.sh`.
 - Speed matters on the player's PC: geometry is cheap here (one quad per wall,
   windows in the shader), props are MultiMesh, distant detail uses
   `visibility_range`. Do not add per-building nodes.

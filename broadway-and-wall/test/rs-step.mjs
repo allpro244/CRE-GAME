@@ -2313,6 +2313,20 @@ const PREP = {
     const m = x.month;
     const cap = () => ({ ...(rand() < 0.5 ? { free: rand() * 2 } : {}), ...(rand() < 0.5 ? { ti: rand() * 2 } : {}), ...(rand() < 0.3 ? { mkt: rand() < 0.8 } : {}), ...(rand() < 0.3 ? { maxSf: Math.round(2000 + rand() * 20000) } : {}) });
     if (rand() < 0.6) x.autoCaps = cap();
+    // pre-lease letters on the player's frames (leasing.ts letterView: priced as the building it will be): the month's own
+    // letters, and some at a rent that passes, some too big to take, some a major lease
+    if (rand() < 0.7) {
+      // the letters PREP.respondAll numbered itself: the counter moves past them, as in a game (ids are unique)
+      x.nextLoiId = Math.max(x.nextLoiId ?? 1, ...x.lois.map((l) => l.id + 1));
+      PREP.tickConstructionLeasing(x);
+      E.tickConstructionLeasing(x, parcels);
+      x.lois = x.lois.filter((l) => Object.values(l).every((v) => typeof v !== "number" || Number.isFinite(v)));
+      for (const d of Object.values(x.developments ?? {})) if (d.signed) d.signed = d.signed.filter((g) => !g.loi || Object.values(g.loi).every((v) => typeof v !== "number" || Number.isFinite(v)));
+      let pid = 95000;
+      for (const d of Object.values(x.developments ?? {})) for (const [sf, rentPsf] of [[3000, 60], [4000, 4], [3e6, 40], [40000, 45]]) {
+        if (rand() < 0.6) x.lois.push({ id: pid++, bbl: d.bbl, kind: "prelease", use: "office", name: `Pre ${pid}`, sector: "finance", credit: 1, sf, rentPsf, termM: 60, tiPsf: 10, freeM: 2, net: false, expiresM: x.month + 2, ...(rand() < 0.7 ? { deliverM: d.deliverM } : {}) });
+      }
+    }
     let id = 1;
     x.asks = [];
     for (const h of Object.values(x.holdings ?? {})) {

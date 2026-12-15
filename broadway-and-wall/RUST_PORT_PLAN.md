@@ -1413,8 +1413,9 @@ the month much. So:
     `disposalNet`, `duressReserve`, `duressOffer`, `routeSaleNet`, `voluntaryTerms`, `rivalAsk`;
   - propmarket.ts `sellerTerms` (all three whys), `redeployCost`, `shortSaleFloor`; acquire.ts
     `pFail` and `psaFailRate`; firmMind.ts `deedHeldM`. team.rs `deed_end_m` is now public.
-  - Not ported: `sellerTerms`' `keeping` (windDown's income-only hold, `{ income: true, endM, exitPx }`).
-    It needs `firm_limit` to ask the income plans, and firmplans.rs is another session's file for now.
+  - `sellerTerms`' `keeping` (windDown's income-only hold, `{ income: true, endM, exitPx }`) is
+    `seller_terms_keeping`. firmplans.rs `PlanOpts` carries `income`, which `fundable_plan` passes to
+    `plan_values` (the edit agreed with firmplans.rs's owner). The reader replays it on every third deed.
   - The PREP gives loans over and under the deed at every coupon and maturity, deal investors, REITs
     inside their safe harbour, a basis, the street's failed contracts and your record, brokers off, ties.
   - 56 replays match on two seeds over six months. One seed's copies cover 120 sales routed to the
@@ -1983,6 +1984,130 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     and team room, and the leverage memory.
   - 56 replays match on two seeds over six months. ticketAll and bidAll (which read the team's room)
     still match.
+
+- **A deed changes hands** (step `deedTransfers`; `transfer.rs`). This is the closing path every
+  purchase, claim and transfer settles through:
+  - rivals.ts `transferDeed` (one deed, one owner: the holder paid at a price, or the ledger moved with
+    no price), `firmSells` (the gains tax charged, `gainsTax`; the loan and the line retired; the deal
+    investors' take; the ledger closed onto the record; an empty book settled, an estate paid, a
+    builder's team re-sized), `noteDeal` and `takeJv`;
+  - streetLoans.ts `noteRegisterBuy` and `ownerSells` (on streetloans.rs `owner_closes`);
+  - devTeam.ts `sizeDevTeam` (room.rs `dev_team_sized`, which returns the whole team now).
+  - The step moves deeds between living firms three ways (at a price, with no price, as a deal at no
+    price), sells some to outsiders, and closes some register deeds.
+  - The PREP adds the seller's situation, deeds the firms built, failed sellers, ledgers, missing
+    deal logs and pending register buys.
+  - 56 replays match on two seeds over six months.
+
+- **The town's equity and a firm's deal investors** (reader `investorsAll`; `investors.rs`):
+  - investors.ts `cityAttractiveness`, `rePremium`, `reAllocation`, the year's pool (`investorPool`),
+    `poolLeft`, `openSources`, `pitchAppeal` and `commitDealPartners`;
+  - reputation.ts `rivalScaleMult`;
+  - rivals.ts `dealPartners`, `formJv`, `firmNetworkCap` and `firmFfLeft`.
+  - The savers are ported too: households.ts `investableSurplus` and `commitSavings` are in
+    households.rs (pub), and investors.ts `commitLocal` is in investors.rs.
+    - A year's pool on a town with a register reads its savers, and a deal's local money leaves
+      their accounts.
+    - The reader now strikes pools afresh (the PREP deletes the pool in some states), signs a deal's
+      investors on every fourth firm (rivals.ts `formJv`, now exported) and commits local money to a
+      fund.
+  - 56 replays match on two seeds over six months.
+
+- **A firm takes the site and breaks ground** (rivals.ts `claimJob`, `poachForBuildToSuit`;
+  dev.ts `projectedDevIrr`, rivals.ts `dealPitch`, waterfall.ts `lpNetIrr`) is ported in
+  `month/claimjob.rs`, on item 5's `devplan::Plan` (there is no second DevPlan).
+  - The replay is `claimJobAll`. A step can now take arguments: test/rs-step.mjs `ARGS[step]` reads
+    them off the state, TypeScript gets the object, and Rust gets the JSON after the step's name and
+    a `\u0002` (mod.rs `run_step_args`). Here the arguments are sites (register deeds, tape lots,
+    firms' own lots), each with a scheme from TypeScript's `underwriteDevelopment` and a builder to
+    claim it. Some sites are next to the player; some have a deposit paid.
+  - The PREP gives firms money and empties the investors.
+  - 56 replays match on two seeds over six months. They reach claims from a register owner, from a
+    firm's book (firmSells) and from the tape, with and without the bank lending toward the site,
+    and starts no balance sheet carries.
+  - Not reached: a start held by the pool (no builder here takes partners: its sponsor share is 1),
+    and a build-to-suit poaching a tenant (the replay's player has no let building).
+  - A parity fix came with it: TypeScript's `tagLedger` dates a deed's `from` at its first "bought"
+    cheque, and `firmops::tag_ledger` had not.
+  - `cityjobs.rs` exposes `jv_fund`, `note_deployed` and `line_draw_for` as pub(super).
+
+- **Whether a firm can close** (rivals.ts `rivalCanClose`, `hasPlanAt`, `closingFinance`,
+  `closingFee`, `acquisitionLoan`, `closingCheque`, `rivalsWhoCanClose`) is ported in
+  `month/closing.rs`, all pub for the sales and corporate ports.
+  - The replay is the reader `canCloseAll`: ten deeds (the tape, the player's book, a spread of the
+    city) at three prices, against every living firm, some of them bound by a contract.
+  - 56 replays match.
+  - A parity fix came with it: TypeScript's `noiAfterTaxYr` on a lot is its `noiYr`, with no tax
+    taken off. `room::in_place_noi` called `dealview::noi_after_tax_yr`, which has no lot branch,
+    and so took tax off a lot's income.
+    - In a real game that turned a lot's 0 into a small negative, so a lot's loan was sized on land
+      desks either way. A jittered negative tax rate made it positive, and the loan went to the
+      income desks. That is how the replay found it.
+    - `dealview::noi_after_tax_yr` (another session's file) still has no lot branch. Its other
+      callers pass built deeds.
+
+- **A firm's position** (rivals.ts `positionOf`, `readPosition`, `staffOf`, `execSellM`) is ported
+  in `month/position.rs` and is pub (the loans session's tickPrivateBorrow reads it).
+  - It covers the money, the balloons with their refinancing gaps, the deadlines, the book, the
+    clocks, the team and the staff.
+  - TypeScript's two memos (`windowPosition` and the month's) are pure, so Rust reads the position
+    fresh each time.
+  - The replay is the reader `positionAll`: every firm, every third one read with no parcel table.
+    The PREP sets the heirs' and called-home clocks and leverage over the mandate's ceiling.
+  - 56 replays match. Every deadline kind is reached except `invest_end`, which no state here
+    carries (TypeScript reads none either).
+
+- **What a sale writes** is ported, so every sale in the month can record itself.
+  - `month/tape.rs` writes the cap and land tapes (propmarket.ts `printTrade`, `impliedCap`,
+    `pushPrint`, `capSee`, `apprSee`, `gridAdd`, `closeYear`, `features`, `deedIdx`,
+    `printLandTrade`, `impliedLandLevel`, `pushLandPrint`, `landX`; value.ts `noteApprCheck`,
+    `rawMarketAppraisal` for deeds that are not yours).
+  - `month/comps.rs` records the sale (comps.ts `recordComp`, `landEvidenceAdj`,
+    `landEvidenceWeight`; acquire.ts `noteConcession`, `sellerKeyOf`).
+  - Everything is pub for rivalBuys and the sales and survey steps. The tapes' reads stay in
+    capread.rs and propmarket.rs (now pub(super)).
+  - The land kernel has `land::land_read_full`, which returns LandRead's income and its texture.
+    LandRead's `texture` is the seed, 0.30 of the texture.
+  - The replay `recordCompAll` covers buildings and lots, at four prices and grades, with income and
+    other plans, distress and off-market sales. A PREP dates the appraisers' open year back so a
+    print closes it, and gives the forced-sale discount a measured weight.
+  - 56 replays match. They reach cap prints, land prints and year closes.
+  - TRAP: TypeScript's `features` reads `demandLinear(score) / 100`, which is not always
+    `demandIdx` to the last bit.
+
+- **A firm buys a deed** (rivals.ts `rivalBuys`) is ported in `month/buying.rs`, with
+  `conveyedCondIdx`, `takeConveyedCond`, `sellerKey`, `adjoinsOwnDirt` (on state::ADJACENCY),
+  `streetLoanCost`, dealReview.ts `noteUnderwriting` and plans.ts `underwrittenNoi1` (in firmplans.rs).
+  - The replay `rivalBuysAll` covers listings, firms' deeds, register deeds and a spread of the city
+    at three prices. Each has a living firm preferred in turn, or nobody where the deed has no job.
+    It covers the signed and off-market cases and a receiver as payee. The PREP gives firms money.
+  - 56 replays match. They reach purchases with and without a loan, three-in-a-month news, firms
+    selling (firmSells) and register owners selling (ownerSells).
+  - Not ported: `frameBid` (no buyer preferred, on a stalled frame: the desk's pro forma as if
+    vacant). It stops with a named panic.
+  - TRAP: `transferDeed`'s `deal` defaults to true.
+- **planValues with no view** reads the building at its market appraisal (value.ts
+  `marketAppraisal`, no grade), as TypeScript does. `firmplans::plan_values` returned nothing
+  instead. The reader `planNoViewAll` (firmLimit with no view) matches 56 replays.
+- **A lot's income**: value.ts `noiYr` on a lot is its statement (`lotStatementYr`: the car park
+  less the carry), and `noiAfterTaxYr` takes no tax off it.
+  - `dealview::noi_after_tax_yr` now has that branch (`lot_statement_noi_yr`), and
+    `room::in_place_noi` reads it.
+  - `value::noi_yr` (another session's file) still has no lot branch.
+  - dealViewAll, canCloseAll, roomAll, markAll, sellerAll and recordCompAll still match.
+
+- **The firms' month body** (rivals.ts `tickRivals`) is written in `month/rivalsmonth.rs` against
+  named `todo!()` stubs. It is not replayed yet and no step runs it.
+  - Written: the order of the month; the leverage cut (a quarter's end, over the ceiling: pay down,
+    then the deeds cheapest to give up); the own-book review (a twelfth a month, a stamped review and
+    a seller's event first); each sale's route (the quiet route for QUIET_CAPITAL, else a listing);
+    `reviewSince`; `yearOnRecord`.
+  - Stubbed, as their owners port them:
+    - corporate: maybeNewFirm, maybeSuccessorFunds, maybeLandFund, tickForeignMoney;
+    - dev/city: orphanToTape, rescueOrphan, reviewOwnSites;
+    - loans: noteReserve, maturityWindow, ltvAim;
+    - sales: quietTalkBbls, sellerEvent, openQuiet, quietSoldNews, listVoluntary;
+    - this port: windDown, and the beaten deed offered to you.
 
 ### Report before the firms (2026-12-12, as the owner asked)
 

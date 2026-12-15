@@ -2875,26 +2875,26 @@ What it is:
   - The month's opening fix-ups (freshMonthViews, restoreCuts, setRivalAdjacency, migrateEconomy) and its close
     (forgetMonthViews) are module memory and save migration. They stay TypeScript until phase 2 holds the state.
 
-The proof, `test/rs-month.mjs`:
+The proof, `test/rs-runner.mjs`:
 - It plays N months in TypeScript and records the state at every boundary between a ported stretch and a
   TypeScript one (the hooks monthStepHook, monthMarkHook).
 - At each boundary it starts the runner from TypeScript's state there, with the same ctx, and checks that it
   stops at the same next boundary with the same state.
 - Every ported stretch of the month is checked as one Rust call, conditions and order included. Seeds 550991
   and 12007, 12 months (a January, quarters, an August), in CI's replay job once it is fast enough.
-- The reference is rs-drive with the state held (#1318). rs-month adds the runner's order and conditions; the
+- The reference is rs-drive with the state held (#1318). rs-runner adds the runner's order and conditions; the
   steps themselves are already proved.
 
 The order of PRs:
 1. this section;
-2. the table, `tick_month` and rs-month, with every inline block a TypeScript entry;
+2. the table, `tick_month` and rs-runner, with every inline block a TypeScript entry;
 3. the glue blocks one by one (the insolvency clocks, the liquidity notice), each flipping its entry;
 4. as each session lands a port, its entry flips in its own PR.
 
 When `month_ts_left()` is empty, the month is one Rust call (phase 2's crossing once a month).
 
 PR 2 (corporate, 2026-12-15): `engine-rs/src/month/runner.rs` (MONTH: 96 entries, 13 still TypeScript),
-`tick_month`, and the wasm calls `month_run(state, ctx, from)` and `month_table()`, with `test/rs-month.mjs`.
+`tick_month`, and the wasm calls `month_run(state, ctx, from)` and `month_table()`, with `test/rs-runner.mjs`.
 Results:
 - Seed 550991, 12 months: every stretch matches (the table's order and conditions, the state, the stop, and
   drawnAtOpen, the line's memo and nw).

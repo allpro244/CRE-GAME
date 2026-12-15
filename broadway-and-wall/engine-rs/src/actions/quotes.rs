@@ -1,0 +1,241 @@
+//! The debt desks' read-only quotes the screens call (phase 4): each returns the object TypeScript returns, and
+//! leaves the state as it was. The refinance card (debt.ts `refiQuotes`, every sheet's quote with its words and
+//! why it is or is not on offer) and its advice line (`deskAdvice`).
+use serde_json::{json, Map, Value};
+use crate::jsnum::{max, min, round};
+use crate::state::types::*;
+use crate::state::JsMap;
+use crate::month::{balloon, credit, lots, networth, playerquote as pq, quote as qt, refi, streetmonth};
+use crate::month::demand::money;
+use crate::month::tables as T;
+
+fn fx(x: f64, d: u32) -> String { crate::fmt::to_fixed(x, d) }
+fn card(id: &str) -> Map<String, Value> {
+    let raw = T::PRODUCT_CARD.iter().find(|x| x.0 == id).map_or("{}", |x| x.1);
+    serde_json::from_str::<Value>(raw).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default()
+}
+fn put(m: &mut Map<String, Value>, k: &str, v: Value) { m.insert(k.to_string(), v); }
+fn put_opt(m: &mut Map<String, Value>, k: &str, v: Option<Value>) { if let Some(v) = v { m.insert(k.to_string(), v); } }
+/// a number as JSON would print it (NaN and infinities as null)
+fn n(x: f64) -> Value { serde_json::Number::from_f64(x).map_or(Value::Null, Value::Number) }
+
+/// debt.ts refiQuotes: {quotes, value, payoff}
+pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Value {
+    let empty = || json!({ "quotes": [], "value": 0, "payoff": 0 });
+    let Some(h) = s.holdings.get(bbl).cloned() else { return empty() };
+    let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return empty() };
+    let coll = balloon::debt_collateral(s, dv, p, snap, &h, &rec);
+    let (hair, hair_why) = balloon::collateral_haircut_why(&h, s.month.0, &s.econ, &rec);
+    let (value, noi, dirt) = (coll.value, coll.noi, coll.vacant_dirt);
+    let release = refi::release(s, dv, p, snap, bbl);
+    let nw = networth::net_worth(s, dv, p, snap);
+    let cond = Some(h.condition.as_str());
+    let klass = Some(coll.quote_class.as_str());
+    let spec = rec.buildSpec.map(|v| v.0);
+    let mut quotes = Vec::new();
+    for pr in qt::products() {
+        let basis = match coll.cost_cap { Some(cap) if qt::loss_class_of(&pr) != "junior" => min(coll.value, cap), _ => coll.value };
+        let raw = pq::quote(s, &pr, basis, noi, klass, coll.stab, cond, Some(nw), Some(coll.value));
+        let principal = round(raw.principal * hair);
+        let sheet_pct = raw.rate_pct;
+        let mut rate = sheet_pct;
+        if principal > 0.0 { rate = crate::month::buy::player_rate(s, &pr, sheet_pct, principal, basis, noi, cond, klass, coll.stab, Some(nw), spec, Some(coll.value)).0; }
+        let noop = if principal > 0.0 { refi::no_op_refi_why(s, &h, release.is_some(), &pr, principal, rate) } else { None };
+        let amortises = pr.amort_years > 0.0 && pr.io_m < pr.term_m;
+        let ds_io = principal * rate / 100.0;
+        let ds = if amortises { qt::monthly_payment(max(1.0, principal), rate, pr.amort_years) * 12.0 } else { ds_io };
+        let hold_capped = raw.hold_capped == Some(true);
+        let guar = raw.guarantor_constrained == Some(true);
+        let stab_c = raw.stab_constrained == Some(true);
+        let model_c = raw.model_constrained == Some(true);
+        let binding = if guar { "your guarantee" } else if hold_capped { "their hold size" } else if stab_c { "stabilised plan" }
+            else if raw.dy_constrained { "debt yield" } else if model_c { "their risk model" } else if raw.dscr_constrained { "coverage" } else { "advance rate" };
+        let binding_why = {
+            let mut parts: Vec<String> = Vec::new();
+            let on_advance = !hold_capped && !stab_c && !raw.dy_constrained && !raw.dscr_constrained && !guar;
+            if guar { if let Some(w) = raw.guarantor_why.as_ref().filter(|w| !w.is_empty()) { parts.push(w.clone()); } }
+            if model_c && !guar && !hold_capped {
+                parts.push(format!("{}'s own loss model on this building's income, in this town's market, lends {}% — under its {}% ceiling and its {}x coverage test",
+                    pr.lender, crate::fmt::number_to_string(round((if value > 0.0 { principal / value } else { 0.0 }) * 100.0)),
+                    crate::fmt::number_to_string(round((pr.max_ltv - 0.03) * 100.0)), fx(pr.min_dscr, 2)));
+            }
+            if on_advance { if let Some(w) = raw.advance_why.as_ref().filter(|w| !w.is_empty()) { parts.push(w.clone()); } }
+            if hair < 0.995 && raw.principal > 0.0 {
+                parts.push(format!("then the desk takes {}% off for the roll{}", crate::fmt::number_to_string(round((1.0 - hair) * 100.0)),
+                    hair_why.as_ref().filter(|w| !w.is_empty()).map_or(String::new(), |w| format!(": {w}"))));
+            }
+            if parts.is_empty() { None } else { Some(parts.join("; ")) }
+        };
+        let open = pq::product_open(s, &pr);
+        let window = qt::window_open(s, &pr);
+        let cond_ok = pq::condition_ok(&pr, cond, spec);
+        let available = if !open || !window { false } else if !cond_ok { false } else if pr.mezz || noop.is_some() { false }
+            else if !qt::on_income(&pr) { dirt } else { !dirt && principal > 0.0 };
+        let why: Option<String> = if !open {
+            Some(format!("This desk won't look at you — {}. It recovers with clean payments; bridge money will still talk in the meantime.", credit::standing_label(crate::month::pricing::sponsor_standing(s).mark)))
+        } else if !window { Some("The securitization window is closed — nobody is buying the bonds until markets reopen. Nothing about this building will change that.".into()) }
+        else if !cond_ok { Some(if pq::build_tier(spec.unwrap_or(0.5)) == "value" { "Life-company money does not lend on value-engineered buildings, however new." } else { "Life-company money wants a well-kept building. Renovate first." }.into()) }
+        else if pr.mezz { Some("Mezzanine sits behind a senior — use Place mezz on the refinance desk, do not replace the first lien.".into()) }
+        else if let Some(w) = noop.clone() { Some(w) }
+        else if pr.min_loan != 0.0 && principal == 0.0 && !dirt {
+            let lm = qt::loan_min(s, &pr);
+            Some(format!("Below their minimum check — {} doesn't underwrite anything under ${}M in this town.", pr.lender, fx(lm / 1e6, if lm >= 1e6 { 1 } else { 2 })))
+        } else if hold_capped {
+            Some(format!("{} won't hold more than ${}M on one asset — that is their limit, not this building's. A building this size needs a balance-sheet lender, a conduit, or the debt split across desks.",
+                pr.lender, fx(pq::hold_max_of(s, &pr).unwrap_or(0.0) / 1e6, 0)))
+        } else if let Some(c) = raw.conc_why.as_ref().filter(|c| !c.is_empty()) { Some(format!("{c}.")) }
+        else if let (Some(w), true) = (hair_why.as_ref().filter(|w| !w.is_empty()), hair < 0.95) { Some(format!("Proceeds cut {}% — {w}.", fx((1.0 - hair) * 100.0, 0))) }
+        else if !qt::on_income(&pr) && !dirt { Some(if h.groundLeased == Some(true) { "Land loans are for vacant land. This site has ground rent; use an income lender." } else { "Land loans are for vacant land. This site has a building." }.into()) }
+        else if qt::on_income(&pr) && dirt { Some("No income to underwrite — a vacant site only gets a land loan.".into()) }
+        else if let Some((price, unwind)) = release {
+            Some(if unwind { format!("Pledged to your facility, which is at its 2-deed minimum: the proceeds repay the whole line ({}) and every deed in the pool comes free.", money(price)) }
+                else { format!("Pledged to your facility: the proceeds first pay its release, {} (allocated share plus the premium).", money(price)) })
+        } else { None };
+        let c = card(pr.id);
+        let g = |k: &str| c.get(k).cloned();
+        let mut m = Map::new();
+        put(&mut m, "id", json!(pr.id));
+        put_opt(&mut m, "label", g("label"));
+        put_opt(&mut m, "blurb", g("blurb"));
+        put(&mut m, "ratePct", n(rate));
+        put(&mut m, "sheetPct", n(sheet_pct));
+        put(&mut m, "maxProceeds", n(principal));
+        put(&mut m, "ltvAtMax", n(if value > 0.0 { principal / value } else { 0.0 }));
+        put(&mut m, "dscrAtMax", n(if ds > 0.0 { noi / ds } else { 0.0 }));
+        put(&mut m, "dscrIoAtMax", n(if ds_io > 0.0 { noi / ds_io } else { 0.0 }));
+        put(&mut m, "allInPct", n(crate::month::buy::all_in_cost_pct(&pr, rate)));
+        put(&mut m, "lender", json!(pr.lender));
+        put_opt(&mut m, "bridge", g("bridge"));
+        put(&mut m, "debtYieldAtMax", n(if principal > 0.0 { noi / principal } else { 0.0 }));
+        put_opt(&mut m, "maxLTV", g("maxLTV"));
+        put_opt(&mut m, "ltvMaintenance", g("ltvMaintenance"));
+        put(&mut m, "advanceLtv", n(raw.stated_ltv.unwrap_or_else(|| pq::stated_ltv(s, &pr, None, None, qt::LossAt::default(), 1.0))));
+        put_opt(&mut m, "sheetWhy", raw.sheet_why.clone().map(Value::String));
+        put(&mut m, "noiUw", n(noi));
+        put_opt(&mut m, "minDSCR", g("minDSCR"));
+        put(&mut m, "binding", json!(binding));
+        put_opt(&mut m, "bindingWhy", binding_why.map(Value::String));
+        put_opt(&mut m, "advanceWhy", raw.advance_why.clone().map(Value::String));
+        put(&mut m, "advanceToday", n(if value > 0.0 { principal / value } else { 0.0 }));
+        put(&mut m, "haircut", n(hair));
+        for k in ["ioM", "termM", "amortYears", "points", "recourse", "prepay", "prepayM", "kicker", "floating"] { put_opt(&mut m, k, g(k)); }
+        put(&mut m, "available", json!(available));
+        put_opt(&mut m, "why", why.map(Value::String));
+        quotes.push(Value::Object(m));
+    }
+    let payoff = h.loan.val().map_or(0.0, |l| l.balance.0) + h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0) + release.map_or(0.0, |r| r.0);
+    json!({ "quotes": quotes, "value": n(value), "payoff": n(payoff) })
+}
+
+/// debt.ts deskAdvice: the cheapest permanent desk that reaches `need`, and what the bridge's extra money costs.
+pub fn desk_advice(quotes: &[Value], need: f64, stabilised: bool) -> Option<String> {
+    let f = |q: &Value, k: &str| q.get(k).and_then(|v| v.as_f64()).unwrap_or(f64::NAN);
+    let st = |q: &Value, k: &str| q.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let bridge = |q: &Value| q.get("bridge").and_then(|v| v.as_bool()).unwrap_or(false);
+    let live: Vec<&Value> = quotes.iter().filter(|q| q.get("available").and_then(|v| v.as_bool()).unwrap_or(false) && f(q, "maxProceeds") > 0.0).collect();
+    if live.is_empty() { return None; }
+    let mut perm: Vec<&Value> = live.iter().copied().filter(|q| !bridge(q)).collect();
+    crate::month::firmops::js_sort_by(&mut perm, |a, b| f(a, "allInPct") - f(b, "allInPct"));
+    let reach = perm.iter().copied().find(|q| f(q, "maxProceeds") >= need);
+    let mut by_most = live.clone();
+    crate::month::firmops::js_sort_by(&mut by_most, |a, b| f(b, "maxProceeds") - f(a, "maxProceeds"));
+    let most = by_most[0];
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(r) = reach { parts.push(format!("Cheapest money that {}: {} at {}% all in.", if need > 0.0 { "clears the payoff" } else { "will write it" }, st(r, "lender"), fx(f(r, "allInPct"), 2))); }
+    else if let Some(p0) = perm.first() { parts.push(format!("No permanent desk reaches {}; {} is the cheapest at {}% all in.", if need > 0.0 { "the payoff" } else { "it" }, st(p0, "lender"), fx(f(p0, "allInPct"), 2))); }
+    if let Some(r) = reach {
+        if bridge(most) && stabilised && st(most, "id") != st(r, "id") {
+            let extra = f(most, "maxProceeds") - f(r, "maxProceeds");
+            let term = qt::product_by_id(&st(most, "id")).map_or(36.0, |p| p.term_m);
+            parts.push(format!("{} offers {} more — bridge money on a building that is already let, at {} points a year more for all of it, with a balloon in {} years.",
+                st(most, "lender"), pq::usd_m(extra), fx(f(most, "allInPct") - f(r, "allInPct"), 2), crate::fmt::number_to_string(round(term / 12.0))));
+        }
+    }
+    if parts.is_empty() { None } else { Some(parts.join(" ")) }
+}
+
+/// facility.ts facilityQuotes: every facility desk's card on a pool, best net to you first.
+pub fn facility_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbls: &[String]) -> Value {
+    use crate::month::facility as fy;
+    let qs = fy::facility_quotes(s, dv, p, snap, bbls);
+    Value::Array(qs.into_iter().map(|q| {
+        let at_pmt = fy::facility_pmt(q.base, q.rate_pct, q.io_m, q.amort_years);
+        let at_ds = at_pmt * 12.0;
+        let ql = &q.quality;
+        let mut m = Map::new();
+        put(&mut m, "lender", json!(q.lender));
+        put(&mut m, "label", json!(q.label));
+        put(&mut m, "productId", json!(q.product_id));
+        put(&mut m, "ratePct", n(q.rate_pct));
+        put(&mut m, "base", n(q.base));
+        put(&mut m, "binding", json!(q.binding));
+        put(&mut m, "floating", json!(q.floating));
+        put(&mut m, "bench", json!(if q.floating { "short" } else { "long" }));
+        put(&mut m, "spread", n(q.spread));
+        put(&mut m, "recourse", json!(q.recourse));
+        put(&mut m, "maxLTV", n(q.max_ltv));
+        put(&mut m, "minDSCR", n(q.min_dscr));
+        put(&mut m, "advance", n(q.advance));
+        put(&mut m, "spreadCut", n(q.spread_cut));
+        put(&mut m, "amortYears", n(q.amort_years));
+        put(&mut m, "termM", n(q.term_m));
+        put(&mut m, "ioM", n(q.io_m));
+        put(&mut m, "points", n(q.points));
+        put(&mut m, "pmtPerDollar", n(q.pmt_per_dollar));
+        put(&mut m, "monthlyPmtAtBase", n(at_pmt));
+        put(&mut m, "dscrAtBase", n(if at_ds > 0.0 { q.noi / at_ds } else { 0.0 }));
+        put(&mut m, "payoff", n(q.payoff));
+        put(&mut m, "penalties", n(q.penalties));
+        put(&mut m, "fees", n(q.fees));
+        put(&mut m, "netToYou", n(q.net_to_you));
+        put(&mut m, "quality", json!({ "score": n(ql.score), "hhiValue": n(ql.hhi_value), "hhiClass": n(ql.hhi_class), "classes": ql.classes, "value": n(ql.value), "noi": n(ql.noi), "why": ql.why }));
+        put(&mut m, "available", json!(q.available));
+        put_opt(&mut m, "why", q.why.map(Value::String));
+        Value::Object(m)
+    }).collect())
+}
+
+/// facility.ts facilityStatus: the line at the top of the facility page.
+pub fn facility_status(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> String {
+    let Some(f) = s.facility.clone() else { return String::new() };
+    let (_, _, dscr, ltv) = crate::month::facility::facility_metrics(s, dv, p, snap);
+    let month = s.month.0;
+    let mo = |k: f64| if k == 1.0 { "" } else { "s" };
+    let n2 = crate::fmt::number_to_string;
+    if let Some(a) = f.accelM {
+        let left = max(0.0, 3.0 - (month - a.0));
+        return format!("ACCELERATED — the receiver sells the pool in {} month{} unless it is repaid or refinanced", n2(left), mo(left));
+    }
+    if let Some(nm) = f.noticedM {
+        let left = 12.0 - (month - nm.0);
+        return format!("MATURITY CALLED — swept, {} month{} to refinance or pay it down", n2(left), mo(left));
+    }
+    let arrears = f.arrearsMs.map_or(0.0, |v| v.0);
+    if arrears >= 3.0 {
+        let left = 12.0 - arrears;
+        return format!("PAYMENT DEFAULT — swept, {} month{} to bring it current before they accelerate", n2(left), mo(left));
+    }
+    if f.breachedSince.is_some() { return "COVENANT BREACH — every building swept into principal until the test passes".into(); }
+    if f.maturityM.0 - month <= 24.0 { return format!("matures {} — start refinancing", crate::month::econ::month_label(f.maturityM.0)); }
+    format!("{}x covered, {}% levered", fx(dscr.unwrap_or(0.0), 2), fx(ltv.unwrap_or(0.0) * 100.0, 0))
+}
+
+/// facility.ts pledgeable: the deeds a pool can take today (owned, standing, no file, not for sale, nobody's
+/// consent, the land yours), the most valuable first.
+pub fn pledgeable(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> Value {
+    let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
+    let mut out: Vec<(f64, Value)> = Vec::new();
+    for h in hs {
+        let Some(rec) = lots::resolve_rec(p, s, snap, &h.bbl) else { continue };
+        let gl_income = h.groundLeased == Some(true) && s.groundLeases.as_ref().and_then(|g| g.get(&h.bbl)).map_or(0.0, |g| g.rentYr.0) > 0.0;
+        if !gl_income && (rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan())) { continue; }
+        if s.workouts.as_ref().is_some_and(|w| w.get(&h.bbl).is_some()) { continue; }
+        if h.sale.is_some() { continue; }
+        if super::consent_for(s, Some(&h), super::Consent::Pledge).is_some() || h.groundRentOut.is_some() { continue; }
+        let value = credit::owned_holding_value(s, dv, p, snap, &h);
+        let loan = h.loan.val().map_or(0.0, |l| l.balance.0);
+        out.push((value, json!({ "bbl": h.bbl, "rec": rec, "h": h, "value": n(value), "loan": n(loan) })));
+    }
+    crate::month::firmops::js_sort_by(&mut out, |a, b| b.0 - a.0);
+    Value::Array(out.into_iter().map(|x| x.1).collect())
+}

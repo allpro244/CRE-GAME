@@ -7,9 +7,9 @@
 //! it refuses after a change, puts it back (each arm says how), so the replay (test/rs-action.mjs) compares the
 //! whole state and the error string.
 //!
-//! One dispatcher, one module per owner: debt.rs (the loans session's: the player's debt); buy.rs and offmarket.rs
-//! (the listings session's: buying off the tape, acquire.ts, and off the market, actions.ts); queries.rs (read-only queries the interface asks: an answer, the
-//! state untouched).
+//! One dispatcher, one module per owner: debt.rs (the loans session's: the player's debt, with the debt screens'
+//! quotes in quotes.rs); buy.rs and offmarket.rs (the listings session's: buying off the tape, acquire.ts, and off
+//! the market, actions.ts); queries.rs (read-only queries the interface asks: an answer, the state untouched).
 use crate::state::types::GameState;
 use serde_json::Value;
 
@@ -17,12 +17,14 @@ pub mod buy;
 pub mod debt;
 pub mod offmarket;
 pub mod queries;
+pub mod quotes;
 
 /// What an action answers besides the state.
 #[derive(Default)]
 pub struct Outcome {
     pub err: Option<String>, pub msg: Option<String>, pub ret: Option<Value>,
-    /// a refusal that keeps the state it changed (TypeScript answers `{ s: next, err }`, not the state it was handed)
+    /// the state as this arm leaves it is the one TypeScript answers with: a refusal that keeps what it changed
+    /// (`{ s: next, err }`), or an answer on the state it was handed (`{ s }`, no copy)
     pub keep: bool,
 }
 impl Outcome {
@@ -84,7 +86,11 @@ pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String>
     // action here may have moved this one before it refused, so a refusal hands back the copy
     let before = s.clone();
     let Some(o) = debt::run(name, &mut s, &args).or_else(|| buy::run(name, &mut s, &args)).or_else(|| offmarket::run(name, &mut s, &args)).or_else(|| queries::run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
-    if o.err.is_some() && !o.keep { s = before; }
+    if o.err.is_some() { if !o.keep { s = before; } }
+    // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
+    // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy,
+    // nor does an action that answers with the state it was handed: `keep`)
+    else if o.ret.is_none() && !o.keep { s.monthReserve = None; }
     let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
     let mut head = serde_json::Map::new();
     if let Some(e) = o.err { head.insert("err".into(), Value::String(e)); }

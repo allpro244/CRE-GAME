@@ -246,7 +246,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         "negotiate" => lots::with_parcels(|p| negotiate(s, p, &bbl, num(a, 1), arg(a, 2).as_bool().unwrap_or(false))),
         "acceptCounter" => lots::with_parcels(|p| accept_counter(s, p, &bbl)),
         // walkAway answers `{ s }` alone where there is no talk
-        "walkAway" => lots::with_parcels(|p| walk_away(s, p, &bbl)).unwrap_or_default(),
+        "walkAway" => lots::with_parcels(|p| walk_away(s, p, &bbl)).unwrap_or(Outcome { keep: true, ..Outcome::default() }),
         _ => return None,
     })
 }

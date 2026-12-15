@@ -305,6 +305,42 @@ vec3 item_tex(vec2 p, float r) {
 	return col * (0.75 + 0.25 * fy / top);
 }
 
+// a restaurant's walls: a dark timber dado, warm plaster over it (cream, ochre, oxblood or bare
+// brick, by the room), gilt-framed pictures, a glowing sconce between them; one room in three has
+// a back bar instead: lit shelves of bottles before a mirror
+vec3 rest_wall(vec2 p, float r, bool back) {
+	float wk = fract(r * 17.3);
+	vec3 pl = wk < 0.3 ? vec3(0.78, 0.62, 0.42) : (wk < 0.55 ? vec3(0.7, 0.45, 0.22) : (wk < 0.8 ? vec3(0.5, 0.16, 0.12) : vec3(0.52, 0.26, 0.17)));
+	if (wk >= 0.8) {   // bare brick
+		vec2 bc = vec2(p.x / 0.215 + 0.5 * mod(floor(p.y / 0.067), 2.0), p.y / 0.067);
+		pl *= min(fract(bc.x), fract(bc.y)) < 0.08 ? 0.6 : 0.85 + 0.3 * hash(floor(bc));
+	}
+	if (p.y < 1.0) return p.y > 0.94 ? vec3(0.3, 0.17, 0.09) : vec3(0.2, 0.11, 0.06) * (fract(p.x / 0.6) < 0.05 ? 0.6 : 1.0);   // the dado
+	if (back && fract(r * 29.0) < 0.33) {
+		// the back bar: three lit shelves of bottles, a mirror between them, above the dado
+		if (p.y < 1.1) return vec3(0.25, 0.14, 0.07);
+		float sy = fract((p.y - 1.1) / 0.4);
+		if (p.y < 2.3) {
+			if (sy < 0.06) return vec3(0.9, 0.75, 0.5) * 1.4;   // the shelf, lit along its edge
+			float bx = fract(p.x / 0.09);
+			float bh = hash(floor(vec2(p.x / 0.09, (p.y - 1.1) / 0.4)) + r);
+			if (sy < 0.55 + 0.3 * bh && bx > 0.2 && bx < 0.8 && bh > 0.15)
+				return mix(vec3(0.5, 0.3, 0.08), vec3(0.15, 0.4, 0.2), step(0.6, bh)) * (1.2 + 0.6 * (1.0 - abs(bx - 0.5) * 2.0));   // the bottles, backlit
+			return vec3(0.35, 0.3, 0.25);   // the mirror behind them
+		}
+	}
+	float fx = fract(p.x / 1.8) * 1.8 - 0.9;
+	if (abs(fx) < 0.36 && p.y > 1.35 && p.y < 2.05) {   // a picture in a gilt frame
+		if (abs(fx) > 0.31 || p.y < 1.4 || p.y > 2.0) return vec3(0.8, 0.6, 0.25);
+		float ph = hash(vec2(floor(p.x / 1.8), r));
+		return mix(vec3(0.15, 0.12, 0.08), vec3(0.35, 0.3, 0.2) + 0.2 * vec3(ph, fract(ph * 7.0), 0.3), 0.5 + 0.5 * vnoise(p * 9.0));
+	}
+	float sx = abs(fract(p.x / 1.8 + 0.5) * 1.8 - 0.9);
+	float glow = exp(-dot(vec2(sx, p.y - 1.95), vec2(sx, p.y - 1.95)) / 0.08);   // the sconce's pool of light
+	if (sx < 0.06 && abs(p.y - 1.95) < 0.07) return vec3(3.0, 2.2, 1.2);   // its lamp
+	return pl * (0.85 + 0.9 * glow);
+}
+
 vec3 shop_inside(vec2 g, vec3 d, float w, float r, bool lit) {
 	int kind = int(floor(fract(r * 5.31) * 5.0));
 	float depth = 7.5;
@@ -330,10 +366,10 @@ vec3 shop_inside(vec2 g, vec3 d, float w, float r, bool lit) {
 			if (gx > 0.12 && p.y > 0.55 + 0.4 * hash(vec2(floor(p.x * 4.0), 2.0))) c = cloth * (0.8 + 0.2 * gx);
 			if (abs(p.y - 1.62) < 0.02) c = vec3(0.7);   // the rail
 		}
-		if (kind == 3 && p.y > 0.9 && p.y < 2.0 && abs(fract(p.x * 0.6) - 0.5) < 0.18) c = vec3(0.45, 0.35, 0.2);   // framed pictures
+		if (kind == 3) c = rest_wall(p.xy, r, true);
 		if (kind == 4 && p.y < 1.15) c = p.y > 1.08 ? vec3(0.15, 0.13, 0.12) : vec3(0.48, 0.44, 0.38);   // the bank counter
 	} else if (t == ty) {
-		c = d.y > 0.0 ? vec3(0.6, 0.58, 0.55) : floorc;
+		c = d.y > 0.0 ? (kind == 3 ? vec3(0.62, 0.5, 0.36) : vec3(0.6, 0.58, 0.55)) : floorc;   // a restaurant's pressed-tin ceiling, painted cream
 		if (d.y > 0.0) {
 			if (kind == 0 || kind == 4) {
 				// fluorescent strips, front to back, cool white
@@ -345,16 +381,21 @@ vec3 shop_inside(vec2 g, vec3 d, float w, float r, bool lit) {
 			}
 		}
 	} else {
-		c = wallc * 0.85;
+		c = kind == 3 ? rest_wall(vec2(p.z, p.y), r, false) * 0.85 : wallc * 0.85;
 		if (kind == 0 && p.y > 0.2 && p.y < 2.2) c = item_tex(vec2(p.z, p.y), r) * 0.85;
 	}
 	// light falls from the ceiling: walls brighter at the top, darker into the floor's corners
 	if (t != ty) c *= 0.7 + 0.4 * clamp(p.y / H, 0.0, 1.0);
 	if (t == tz) c *= 0.8 + 0.2 * smoothstep(0.0, 0.6, min(abs(p.x - w * 0.5), abs(p.x + w * 0.5)));
-	// the furniture layer, 2.2 m in from the glass
-	float tm = 2.2 / d.z;
-	if (tm < t) {
+	// the furniture layer, 2.2 m in from the glass; a cafe or restaurant has two rows of tables,
+	// 1.2 and 3.2 m in, so a window seen at a slant shows the near row before the side wall
+	bool tables = kind == 1 || kind == 3;
+	for (int row = 0; row < 2; row++) {
+		if (row == 1 && !tables) break;
+		float tm = (tables ? (row == 0 ? 1.2 : 3.2) : 2.2) / d.z;
+		if (tm >= t) break;
 		vec3 q = o + d * tm;
+		q.x += float(row) * 0.75;   // the rows staggered
 		bool hit = false;
 		vec3 fc = vec3(0.0);
 		if (kind == 0 && q.y < 1.55 && abs(q.x) < w * 0.28) { hit = true; fc = q.y > 0.15 ? item_tex(q.xy + vec2(3.3, 0.0), r) : vec3(0.3); }
@@ -364,9 +405,16 @@ vec3 shop_inside(vec2 g, vec3 d, float w, float r, bool lit) {
 			if (q.y < 0.72 && abs(tx2) < 0.04) { hit = true; fc = vec3(0.1); }   // its leg
 			if (kind == 3 && q.y < 0.78 && q.y > 0.5 && abs(tx2) < 0.4) { hit = true; fc = vec3(0.8, 0.79, 0.76); }   // the cloth
 			if (q.y < 0.95 && abs(abs(tx2) - 0.55) < 0.06) { hit = true; fc = vec3(0.12, 0.08, 0.06); }   // chair backs
+			// diners at most tables: a head and shoulders over the chair, turned to the table
+			float dh = hash(vec2(floor(q.x / 1.5 + 0.5) * 2.0 + step(0.0, tx2), r * 11.0 + float(row) * 7.0));
+			float ddx = abs(tx2) - 0.5;
+			if (dh < 0.65 && ((length(vec2(ddx, (q.y - 1.25) * 0.85)) < 0.1) || (q.y > 0.78 && q.y < 1.13 && abs(ddx) < 0.19 - 0.06 * smoothstep(0.95, 1.13, q.y)))) {
+				hit = true;
+				fc = q.y > 1.14 ? vec3(0.5, 0.36, 0.28) * (0.6 + 0.6 * fract(dh * 9.0)) : mix(vec3(0.15), vec3(hash(vec2(dh, 1.0)), hash(vec2(dh, 2.0)), hash(vec2(dh, 3.0))) * 0.7, 0.6);
+			}
 		}
 		if (kind == 2 && q.y < 0.85 && abs(q.x) < w * 0.18) { hit = true; fc = q.y > 0.78 ? mix(vec3(0.5), vec3(hash(vec2(floor(q.x * 5.0), r)), 0.4, 0.5), 0.4) : vec3(0.35, 0.27, 0.2); }
-		if (hit) { c = fc; t = tm; }
+		if (hit) { c = fc; t = tm; break; }
 	}
 	// a customer or two, 3.4 m in (the staff behind the counter at the back): a head, a body, legs
 	float tp = 3.4 / d.z;
@@ -849,7 +897,7 @@ Surf ground_floor(Ctx c, Surf S) {
 				return flat_surf(pcol, 0.6);
 			}
 		}
-		if (sty == 3 && !vacant && py > rh && py < rh + 0.55 && abs(sx) < sb * 0.5 - 0.48) {
+		if (sty == 3 && !vacant && py > rh && py < rh + 0.55 && abs(sx) < sb * 0.5 - 0.48 && hash(vec2(si * 6.1, c.seed * 53.0)) < 0.5) {
 			// a half curtain on a brass rod, gathered in folds
 			if (abs(py - rh - 0.55) < 0.015) { Surf s = flat_surf(vec3(0.6, 0.45, 0.2), 0.3); s.metal = 0.8; return s; }
 			return flat_surf(vec3(0.75, 0.72, 0.64) * (0.85 + 0.15 * sin(sx * 45.0)), 0.8);

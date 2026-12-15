@@ -1431,6 +1431,19 @@ the month much. So:
   reason; the pick, the coupon over `privateBase`, points and term on the econ stream). Every branch counted.
   Not yet: `tickPrivateBorrow` (the player's private quotes) reads debt.ts `refiQuotes` (the refinance card) and
   rivals.ts `positionOf` (a firm's deployable cash), neither in Rust yet.
+- **The notes the player owns** (step `serviceNotes`; `engine-rs/src/month/playernotes.rs`): notes.ts `serviceNotes`
+  (exported for the replay, visibility only): the collateral sold (repaid out of the proceeds), the coupon, a
+  maturity repaid by the firm's refinancing (dealView's sizing) and its cash and line, `goBad`, arrears, a
+  reinstatement or a payoff, with privateCredit.ts `clearPrivateOrigination`. Every branch but one counted. Not
+  ported: taking the deed (`takeDeed`, a deed in lieu here) needs value.ts `recordComp` and rivals.ts
+  `clearRivalClaims`; it panics as not ported, and the PREP keeps defaulted notes small against their buildings.
+  The rest of `tickNotes` (the firms buying paper, loan-to-own, offers expiring, paper brought to market) and
+  `maybeSellYourLoan` read the firms' `positionOf`, `firmLimit` and `boxAdmits`.
+  TRAP (fund.rs `log_books`, not mine to change): a booked NaN is NaN in TypeScript for the rest of the month
+  (`(e[key] ?? 0) + amt` keeps it), but Rust cannot tell an in-month NaN from JSON's null and reads it as 0 at the
+  next booking, so a second booking in the same month erases it. Only a NaN amount reaches it (a jittered market:
+  a negative location pivot makes `collateralAsIs` NaN); the PREP keeps such buildings off a defaulted note. A
+  whole month in Rust should carry the state's own nulls apart from the month's NaNs (phase 4).
 
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its

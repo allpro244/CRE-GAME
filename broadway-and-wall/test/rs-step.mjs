@@ -124,6 +124,8 @@ const ALL = {
     }
     return out;
   },
+  // notes.ts serviceNotes: a month of the notes the player owns (tickNotes makes the list first)
+  serviceNotes: (s) => { if (!s.notes) s.notes = []; E.serviceNotes(s, parcels); },
   // privateCredit.ts tickPrivateCredit: firms' asks for a private bridge, lapsing and new
   tickPrivateCredit: (s) => E.tickPrivateCredit(s, parcels),
   // facility.ts tickFacility: a month of the player's crossed facility, and the cash it took
@@ -2124,6 +2126,40 @@ const PREP = {
     else if (z < 0.4) { x.cash = 1e4; x.loc.balance = fin(E.locLimit(x, parcels), 0) + 1e6; x.cash = fin(E.monthlyDebtService(x), 0) + 2e5 * rand(); }
     const d0 = Object.values(x.developments ?? {})[0];
     if (d0 && rand() < 0.4) for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.3) x.developments[h.bbl] = { ...JSON.parse(JSON.stringify(d0)), bbl: h.bbl };
+  },
+  // notes the player owns on firms' buildings: performing (paying, maturing now, the building short of its coupon,
+  // the firm rich or dry), not paying (filed or not, arrears, a firm able to reinstate or pay off), private paper
+  // with its street row, a deed the firm has sold, a firm that failed, a building gone; never so far under water that
+  // the firm hands over the keys (takeDeed is not ported)
+  serviceNotes: (x) => {
+    PREP.creditAll(x);
+    const m = x.month, rv = (x.rivals ?? []).filter((r) => r.bbls?.length), me = x.firm?.short ?? "You";
+    x.notes = [];
+    let k = 0;
+    for (const r of rv.slice(0, 12)) {
+      for (const bbl of r.bbls.slice(0, 2)) {
+        const rec = parcels[bbl];
+        if (!rec || rec.class === "land" || !rec.bldgArea) continue;
+        const v = E.markAsset(x, r, E.resolveRec(parcels, x, bbl) ?? rec).v;
+        if (!(v > 0)) continue;
+        const perf = rand() < 0.5 ? "performing" : "nonperforming";
+        const face = Math.round(v * (perf === "performing" ? 0.2 + rand() * 1.1 : 0.05 + rand() * 0.25));
+        const n = { id: `N${k++}`, bbl, address: rec.address, originator: "First Harbor Bank", obligorId: r.id, obligor: r.name, face, ratePct: 4 + rand() * 8,
+          maturityM: m + (rand() < 0.3 ? 0 : 1 + Math.floor(rand() * 40)), perf, boughtM: m - 6, basis: Math.round(face * (0.5 + rand() * 0.6)), collected: 0, mods: 0 };
+        if (perf === "nonperforming" && rand() < 0.4) { n.ratePct = 0.3 + rand(); n.face = Math.round(v * 0.03); n.basis = n.face; }
+        if (perf === "nonperforming") { if (rand() < 0.5) n.arrears = face * 0.02 * rand(); if (rand() < 0.4) { n.filedM = m - 2; n.saleM = m + 5; } if (rand() < 0.5) n.toldM = m - 3; }
+        if (rand() < 0.25) { n.privateOriginated = true; (x.cityLoans ??= {})[bbl] = { bbl, lender: me, obligorId: r.id, balance: face, ratePct: n.ratePct, originM: m - 6, maturityM: n.maturityM, origValue: v, klass: rec.class, status: "current", heldBy: "player" }; }
+        x.notes.push(n);
+      }
+      const u = rand();
+      if (u < 0.25) r.cash = 1e3; else if (u < 0.5) r.cash = 5e8;
+    }
+    // (a building whose as-is value is NaN on a jittered market is not given a defaulted note: see RUST_PORT_PLAN's
+    // TRAP on fund.rs log_books, which reads an in-month NaN as JSON's null)
+    for (const n of x.notes) { const r = rv.find((q) => q.id === n.obligorId), rec = E.resolveRec(parcels, x, n.bbl); if (rec && !Number.isFinite(E.collateralAsIs(rec, x.econ, Math.max(0.15, Math.min(0.95, r?.occ ?? 0.6))))) { n.perf = "performing"; delete n.arrears; delete n.filedM; delete n.saleM; delete n.toldM; } }
+    for (const n of x.notes) { const u = rand(); if (u < 0.08) { const r = rv.find((q) => q.id === n.obligorId); r.bbls = r.bbls.filter((b) => b !== n.bbl); } else if (u < 0.12) n.obligorId = "gone"; }
+    if (rand() < 0.3 && rv.length) rv[0].failedM = m - 1;
+    if (rand() < 0.2 && x.notes.length) x.notes[0].bbl = "9999999999";
   },
   // the line's book (creditAll's: the player's net worth), then firms stressed, dry or with a balloon inside six
   // months; liens already on their deeds (notes, the street's loans); asks open and lapsing (the borrower failed,

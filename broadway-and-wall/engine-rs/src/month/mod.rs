@@ -47,6 +47,7 @@ pub mod balloon;
 pub mod playerworkout;
 pub mod facility;
 pub mod privatecredit;
+pub mod playernotes;
 pub mod signing;
 pub mod respond;
 pub mod autolease;
@@ -1642,6 +1643,12 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
             loc::tick_loc(s, &mut dv, p, &mut snap);
+        }),
+        // notes.ts serviceNotes: a month of the notes the player owns
+        "serviceNotes" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            if s.notes.is_none() { s.notes = Some(Vec::new()); }
+            playernotes::service_notes(s, p, &mut snap)
         }),
         // privateCredit.ts tickPrivateCredit: firms' asks for a private bridge, lapsing and new
         "tickPrivateCredit" => lots::with_parcels(|p| {

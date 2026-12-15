@@ -575,13 +575,120 @@ def tree(name, seed, trunk_h, trunk_r, crown_c, crown_r, cards, card_size, limbs
     p.save(name, recalc=False)
 
 
+def grown_tree(name, seed, sp):
+    """A branched tree, grown recursively: a trunk to the crown base, limbs at the species'
+    angle, branches and twigs off them (each a tapered, gently bending tube), and leaf-cluster
+    cards at true scale round the twigs' outer ends. Written twice from one skeleton:
+    <name>.glb (near: every twig, ~0.6 m cards) and <name>_lod.glb (far: limbs and branches,
+    a few big cards). Materials as tree(): bark_*, leaves_* (swapped in Godot)."""
+    import random
+    from mathutils import Vector, Matrix
+    rnd = random.Random(seed)
+    segs = []      # (a, b, r0, r1, depth)
+    tips = []      # (point, direction, depth)
+
+    def grow(p, d, length, r, depth):
+        # a branch of 3 sub-segments bending a little toward light (up) and at random
+        n = 3
+        pts = [p]
+        dirs = [d]
+        cur = p.copy(); cd = d.copy()
+        for i in range(n):
+            cd = (cd + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * sp["wiggle"] + Vector((0, 0, sp["up"]))).normalized()
+            nxt = cur + cd * (length / n)
+            segs.append((cur, nxt, r * (1 - i / n * 0.6), r * (1 - (i + 1) / n * 0.6), depth))
+            cur = nxt
+            pts.append(cur); dirs.append(cd)
+        if depth >= sp["depth"]:
+            tips.append((cur, cd, depth))
+            return
+        kids = sp["kids"][depth]
+        for k in range(kids):
+            t = rnd.uniform(sp["kid_from"], 1.0)
+            j = min(n, max(1, int(round(t * n))))
+            base = pts[j]
+            parent = dirs[j]
+            # the child leaves its parent at the species' angle, round it at a golden step
+            ang = math.radians(sp["angle"][depth] + rnd.uniform(-12, 12))
+            roll = k * 2.39996 + rnd.uniform(-0.4, 0.4)
+            perp = parent.orthogonal().normalized()
+            perp = Matrix.Rotation(roll, 3, parent) @ perp
+            cdir = (parent * math.cos(ang) + perp * math.sin(ang)).normalized()
+            grow(base, cdir, length * sp["shrink"] * rnd.uniform(0.8, 1.1), r * sp["rshrink"], depth + 1)
+
+    # the trunk, then the limbs from its top
+    top = Vector((0, 0, sp["trunk"]))
+    segs.append((Vector((0, 0, 0)), top, sp["r"], sp["r"] * 0.8, -1))
+    for k in range(sp["limbs"]):
+        a = k * math.tau / sp["limbs"] + rnd.uniform(-0.3, 0.3)
+        ang = math.radians(sp["angle0"] + rnd.uniform(-8, 8))
+        d = Vector((math.cos(a) * math.sin(ang), math.sin(a) * math.sin(ang), math.cos(ang)))
+        grow(top - Vector((0, 0, 0.2)), d, sp["limb"] * rnd.uniform(0.85, 1.1), sp["r"] * 0.55, 0)
+    if sp.get("leader"):
+        grow(top, Vector((0, 0, 1)), sp["limb"] * 1.1, sp["r"] * 0.5, 0)
+
+    for lod in (False, True):
+        reset()
+        bark = mat(sp["bark"], (0.07, 0.055, 0.04), 0.9)
+        leaves = mat(sp["leaves"], (0.25, 0.4, 0.15), 0.8)
+        p = Part()
+        p.cyl(bark, (0, 0, 0.18), sp["r"] * 1.9, 0.36, 10, r2=sp["r"] * 1.05)
+        for (a0, b0, r0, r1, depth) in segs:
+            if lod and depth >= sp["depth"]:
+                continue
+            seg = 8 if depth < 0 else (6 if depth < 1 else (4 if depth < sp["depth"] else 3))
+            _limb(p, bark, a0, b0, max(r0, 0.012), max(r1, 0.008), seg)
+        bmesh.ops.recalc_face_normals(p.bm, faces=p.bm.faces)
+        uv_layer = p.bm.loops.layers.uv.verify()
+        kl = p.mi(leaves)
+        per_tip = 1 if lod else sp["cards"]
+        size = sp["card"] * (sp["lod_card"] if lod else 1.0)
+        for (pt, d, depth) in tips:
+            if lod and rnd.random() > sp["lod_keep"]:
+                continue
+            for c in range(per_tip):
+                cpos = pt + d * rnd.uniform(-0.2, 0.3) + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.6, 1))) * sp["spread"] * (1.6 if lod else 1.0)
+                n = (d + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(0, 1.2)))).normalized()
+                tx = Vector((0, 0, 1)).cross(n)
+                if tx.length < 0.1:
+                    tx = Vector((1, 0, 0))
+                tx.normalize()
+                ty = n.cross(tx).normalized()
+                rot = rnd.uniform(0, math.tau)
+                tx, ty = tx * math.cos(rot) + ty * math.sin(rot), ty * math.cos(rot) - tx * math.sin(rot)
+                h = size * rnd.uniform(0.85, 1.15) / 2
+                vv = [p.bm.verts.new(q) for q in (cpos - tx * h - ty * h, cpos + tx * h - ty * h, cpos + tx * h + ty * h, cpos - tx * h + ty * h)]
+                f = p.bm.faces.new(vv)
+                f.material_index = kl
+                for loop, uv in zip(f.loops, [(0, 0), (1, 0), (1, 1), (0, 1)]):
+                    loop[uv_layer].uv = uv
+        p.save(name + ("_lod" if lod else ""), recalc=False)
+
+
+SPECIES = {
+    # London plane: a clean trunk, three or four big limbs rising at ~40 degrees into a broad,
+    # open, round crown; big leaves
+    "plane": dict(trunk=2.9, r=0.19, limbs=4, angle0=38, limb=3.2, angle=[42, 48, 52], kids=[3, 3, 3],
+                  kid_from=0.35, shrink=0.62, rshrink=0.55, depth=3, wiggle=0.25, up=0.12,
+                  cards=6, card=0.75, spread=0.5, lod_card=3.2, lod_keep=0.45, bark="bark_plane", leaves="leaves_plane"),
+    # honey locust: a vase of limbs spreading wide and flat in layers; fine, airy leaflets
+    "locust": dict(trunk=2.4, r=0.15, limbs=5, angle0=55, limb=3.4, angle=[55, 60, 62], kids=[3, 3, 2],
+                   kid_from=0.3, shrink=0.6, rshrink=0.55, depth=3, wiggle=0.3, up=0.05,
+                   cards=4, card=0.65, spread=0.55, lod_card=3.0, lod_keep=0.5, bark="bark_brown", leaves="leaves_locust"),
+    # callery pear: a leader and tight, upright limbs; a dense, narrow oval
+    "pear": dict(trunk=1.8, r=0.12, limbs=4, angle0=22, limb=2.6, angle=[28, 32, 35], kids=[3, 3, 3],
+                 kid_from=0.3, shrink=0.6, rshrink=0.55, depth=3, wiggle=0.2, up=0.25, leader=True,
+                 cards=5, card=0.55, spread=0.38, lod_card=3.0, lod_keep=0.5, bark="bark_brown", leaves="leaves_pear"),
+}
+
+
 def street_trees():
-    # London plane: the city's street tree, a broad round crown on a clean mottled trunk
-    tree("tree_plane", 7, 2.9, 0.17, (0, 0, 5.6), (2.8, 2.8, 2.6), 120, 1.9, 4, "bark_plane", "leaves_plane")
-    # honey locust: an airy, spreading vase of small leaves, dark furrowed bark
-    tree("tree_locust", 11, 2.6, 0.14, (0, 0, 5.2), (3.1, 3.1, 2.0), 95, 1.7, 5, "bark_brown", "leaves_locust")
-    # callery pear: a narrow upright oval, dense
-    tree("tree_pear", 13, 1.9, 0.12, (0, 0, 4.4), (1.7, 1.7, 2.8), 100, 1.5, 3, "bark_brown", "leaves_pear")
+    for spn, sp in SPECIES.items():
+        grown_tree("tree_" + spn, 7 + len(spn), sp)
+        # a young tree of the same kind: smaller, thinner, a level less
+        y = dict(sp)
+        y.update(trunk=sp["trunk"] * 0.8, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
+        grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
 bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
 print("KIT done ->", OUT)

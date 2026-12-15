@@ -758,7 +758,8 @@ const CAR_COLS := [Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 
 # parked cars are the life step's car models (assets/life, blender/life_kit.py), drawn with its
 # car shader: one car kit for the moving and the parked
 const CARS := ["car_sedan", "car_sedan", "car_sedan", "car_suv", "car_suv", "car_van"]
-const TREES := ["tree_plane", "tree_locust", "tree_pear"]
+const TREES := ["tree_plane", "tree_plane_y", "tree_locust", "tree_locust_y", "tree_pear", "tree_pear_y"]
+const TREE_NEAR := 120.0         # metres: the full tree inside, its light LOD beyond
 const LIFE_CARS := ["car_sedan", "car_suv", "car_van", "car_taxi"]
 
 
@@ -776,17 +777,20 @@ func build_furniture(world) -> void:
 	kit["manhole"] = _kit_part("res://props/water_manhole_cover/water_manhole_cover.gltf")
 	for sp in TREES:
 		kit[sp] = _kit_part("res://props/street_kit/%s.glb" % sp)
+		kit[sp + "_lod"] = _kit_part("res://props/street_kit/%s_lod.glb" % sp)
 	# the generator's own trees (parks, squares, yards): bigger, freer, a mix of greens
 	for q in P["points"].get("tree", []):
 		var tc := Color(0.85 + 0.3 * hsh(q[0], q[1], 68), 0.9 + 0.2 * hsh(q[0], q[1], 69), 0.8 + 0.3 * hsh(q[1], q[0], 70))
 		var sp: String = "tree_plane" if hsh(q[0], q[1], 78) < 0.6 else "tree_locust"
-		_put(sp, g3(q[0], q[1], KERB_H), hsh(q[0], q[1], 75) * TAU, tc, 1.0 + 0.35 * hsh(q[0], q[1], 76))
+		_put(sp, g3(q[0], q[1], KERB_H), hsh(q[0], q[1], 75) * TAU, tc, 0.95 + 0.35 * hsh(q[0], q[1], 76))
 	for st in street_trees:
 		var q: Vector2 = st[0]
 		# one planting a face: the face's leaf tint, each tree a shade off it
 		var lt := 0.85 + 0.3 * hsh(st[3].x * 91.0, st[3].y * 37.0, 65)
 		var tc := Color(lt * (0.95 + 0.1 * hsh(q.x, q.y, 66)), lt, lt * (0.85 + 0.25 * hsh(st[3].y, st[3].x, 67)))
-		_put(st[4], g3(q.x, q.y, KERB_H), st[2], tc, st[1])
+		# a third of the plantings are young trees, a size and a level of branching less
+		var young := hsh(st[3].x * 13.0, st[3].y * 7.0, 79) < 0.33
+		_put(st[4] + ("_y" if young else ""), g3(q.x, q.y, KERB_H), st[2], tc, (1.0 if young else 0.85) * clampf(st[1], 0.8, 1.15))
 		_put("treepit", g3(q.x, q.y, KERB_H), _yaw_of(st[3]))
 	kit["rail"] = _rail_section()
 	_lap("load_kit_trees")
@@ -1184,13 +1188,23 @@ func _commit(kit: Dictionary) -> void:
 # One kind's instances (one cell) as MultiMeshInstance3Ds, one per surface of its kit part.
 func _batch(kind: String, xs: Array) -> Array:
 	var out := []
-	var parts: Array = _kit.get(kind, [])
 	var life_car: bool = kind in LIFE_CARS
 	var colored: bool = kind == "boat" or kind in TREES
 	var c := Vector3.ZERO
 	for x in xs: c += x[0].origin
 	c /= max(1, xs.size())
-	for part in parts:
+	# [part, range from, range to]: a tree is its full model near and its LOD beyond
+	var sets := []
+	if kind in TREES:
+		for part in _kit.get(kind, []):
+			sets.append([part, 0.0, TREE_NEAR])
+		for part in _kit.get(kind + "_lod", []):
+			sets.append([part, TREE_NEAR, 1500.0])
+	else:
+		for part in _kit.get(kind, []):
+			sets.append([part, 0.0, 0.0])
+	for st in sets:
+		var part: Array = st[0]
 		var mat: Material = part[2] if part.size() > 2 else null
 		var mname := mat.resource_name if mat else ""
 		if life_car:
@@ -1223,8 +1237,9 @@ func _batch(kind: String, xs: Array) -> Array:
 			mmi.material_override = mat
 		mmi.position = c
 		if kind in TREES:
-			# trees read from the air: their own long range, not the props' tier range
-			mmi.visibility_range_end = 1500.0
+			# trees read from the air: their own ranges, not the props' tier range
+			mmi.visibility_range_begin = st[1]
+			mmi.visibility_range_end = st[2]
 		elif kind in FAR:
 			W.props.append(mmi)
 		else:
@@ -1393,9 +1408,9 @@ func _yard_items(bbl: String) -> Array:
 			placed.append(p)
 			if kind == "plaza":
 				items.append(["treepit", Transform3D(Basis(Vector3.UP, 0.0), g3(p.x, p.y, z)), Color.WHITE])
-				items.append(["tree_plane" if h < 0.45 else "tree_locust", Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * (0.75 + 0.2 * h)), g3(p.x, p.y, z)), Color(0.95 + 0.1 * h, 1.0, 0.9 + 0.15 * h)])
+				items.append(["tree_plane_y" if h < 0.45 else "tree_locust_y", Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * (0.95 + 0.2 * h)), g3(p.x, p.y, z)), Color(0.95 + 0.1 * h, 1.0, 0.9 + 0.15 * h)])
 			else:
-				items.append(["tree_pear" if h < 0.4 else "tree_locust", Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * (0.6 + 0.25 * h)), g3(p.x, p.y, z)), Color(0.9 + 0.2 * h, 1.0, 0.9)])
+				items.append(["tree_pear_y" if h < 0.4 else "tree_locust_y", Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * (0.9 + 0.25 * h)), g3(p.x, p.y, z)), Color(0.9 + 0.2 * h, 1.0, 0.9)])
 			# a bench under one tree in three, facing its trunk
 			if h < 0.25:
 				var a := hsh(p.x, p.y, 93) * TAU

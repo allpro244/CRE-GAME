@@ -6,12 +6,11 @@ use crate::fmath::pow;
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::JsMap;
-use super::demand::money;
 use super::lots::{self, TownSnap};
 use super::maturities::Town;
 use super::rivaldebt::{self, Who};
 use super::streetmonth::DeskViews;
-use super::{credit, dealview, firmops, firmplans, mind, playerloans, position};
+use super::{credit, dealview, firmops, firmplans, playerloans, position};
 
 fn lender_by_name<'a>(s: &'a GameState, name: &str) -> Option<&'a Lender> { s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == name) }
 fn news(s: &mut GameState, kind: NewsItemKind, text: String, bbl: Option<String>) {
@@ -23,27 +22,12 @@ fn time_disc() -> f64 { pow(1.13, -14.0 / 12.0) }
 /// notes.ts paperAsk: what a bank takes for a defaulted loan
 pub fn paper_ask(bal: f64, value: f64, p: f64) -> f64 { min(bal, value) * time_disc() * (1.06 - 0.20 * p) }
 
-/// notes.ts paperBuyers (with no lot to admit): the firms that buy this paper and can fund `px`
-pub fn paper_buyers(s: &GameState, town: &Town, px: f64, performing: bool, obligor_id: Option<&str>) -> Vec<usize> {
-    let mut out = Vec::new();
-    for (i, r) in s.rivals.iter().enumerate() {
-        if r.failedM.is_some() || r.stressMs.is_some_and(|m| m.0 != 0.0 && !m.0.is_nan()) || obligor_id == Some(r.id.as_str()) { continue; }
-        let m = mind::mind_of(s, r);
-        let debt = m.r#box.plans.contains(&PlanKind::BuyDebt);
-        if !debt && !(performing && m.capital == CapitalSource::PensionSma) { continue; }
-        let pos = position::position_of(s, Some(town), r);
-        if pos.lev > m.ltvMax.0 || pos.deployable < px { continue; }
-        out.push(i);
-    }
-    out
-}
-
 /// notes.ts sellYourDefaultToACompetitor
 fn sell_your_default_to_a_competitor(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) {
     let Some(ws) = s.workouts.as_ref() else { return };
     let files: Vec<String> = ws.0.iter().map(|(k, _)| k.clone()).collect();
     let town = Town::new(s, p);
-    let hunters = paper_buyers(s, &town, 0.0, false, None);
+    let hunters = super::paper::paper_buyers(s, &town, 0.0, false, None, None);
     if hunters.is_empty() { return; }
     let mut used: Vec<String> = Vec::new();
     for key in files {

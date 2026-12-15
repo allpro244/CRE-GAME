@@ -623,6 +623,11 @@ the month much. So:
   raise where the street has none; a year with fewer than half the lots bid prints nothing). Wired with `viaRs`
   (2026-12-15). The PREP moves the month across the quarter and the year, stresses firms, turns builders into pure
   land funds and back, and seeds a year's tally that passes and fails the censoring rule.
+- **The land tape** (step `landSales`, `listings.rs`, the first piece of sim.ts `refreshListings`): each private
+  owner's vacant lot, at its review (`deedBasisMonth`), listed where the lot is ripe or a land fund would clear the
+  owner's reservation (`landFundBid`, `ownerAskPsf`). Wired in the month with `viaRs`; so is `noteStreetSubjectRents`
+  (2026-12-15). Found by the replay: sim.ts's `DEED_BASIS` memo was keyed without the lives' anchor
+  (`s.lifeAnchorM`), which the game never changes but a jittered replay does; the key now carries it.
 
 - **The register of deeds** (reader `holdersAll`, `owners.rs`): owners.ts
   `buildRegister`, `register` and `holderOf` (the tiers by size and by lot,

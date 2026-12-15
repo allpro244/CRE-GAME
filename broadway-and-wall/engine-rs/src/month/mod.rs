@@ -100,6 +100,7 @@ pub mod seller;
 pub mod negotiation;
 pub mod firmops;
 pub mod surveys;
+pub mod listings;
 pub mod maturities;
 pub mod payout;
 pub mod stress;
@@ -2053,6 +2054,12 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // propmarket.ts tickBrokerSurvey and tickLandSurvey, as sim.ts runs them each month
         "tickBrokerSurvey" => lots::with_parcels(|p| surveys::tick_broker_survey(s, p)),
         "tickLandSurvey" => lots::with_parcels(|p| surveys::tick_land_survey(s, p)),
+        // sim.ts landSales, on the tape refreshListings has built so far (its `listed`: every listing on it)
+        "landSales" => lots::with_parcels(|p| listings::land_sales(s, p)),
+        // sim.ts repriceTape: the tape as it stands, re-read at the top of refreshListings
+        "repriceTape" => lots::with_parcels(|p| listings::reprice_tape(s, p)),
+        // sim.ts listDefaults: the lenders' and the defaulting owners' listings, after the tape is re-read
+        "listDefaults" => lots::with_parcels(|p| listings::list_defaults(s, p)),
         "tickLenders" => lenders::tick_lenders(s),
         // streetLoans.ts readHolders, the quarterly read, on a state whose opening book is seeded
         // streetLoans.ts tickStreetLoans, on a state whose opening book is seeded

@@ -731,7 +731,8 @@ const ALL = {
         : k === 8 ? { rentPsf: l.rentPsf * 0.98, termM: l.termM - 12, freeM: l.freeM + 2, due: true }
         : undefined;
       const r = E.respondLOI(s, parcels, id, k < 2 ? "accept" : k === 2 ? "pass" : "counter", false, c);
-      if (r.s !== s) { for (const key of Object.keys(s)) if (!(key in r.s)) delete s[key]; Object.assign(s, r.s); }
+      // taken back as the month takes an action's state (actions.ts adoptState): the month's noted reserves stay on this object
+      if (r.s !== s) { for (const key of Object.keys(s)) if (!(key in r.s) && key !== "monthReserve") delete s[key]; Object.assign(s, r.s); }
     }
   },
   // the land tape (sim.ts landSales): each private owner's vacant lot at its review, listed where a builder or a land

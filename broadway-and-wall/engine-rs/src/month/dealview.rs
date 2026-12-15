@@ -120,9 +120,19 @@ pub fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, 
     Some((stab_noi / stab_cap) * 100.0)
 }
 
-/// noiAfterTaxYr for a building (a lot's, which needs the land table, is `lot_noi_after_tax_yr`)
+/// value.ts noiAfterTaxYr: a building's income less the tax the price assesses; a lot's is its noiYr, the lot's
+/// statement (`lot_statement_noi_yr`), with no tax taken off again.
 pub fn noi_after_tax_yr(rec: &ParcelRecord, e: &Econ, condition: &str, price: f64) -> f64 {
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return lot_statement_noi_yr(rec, e); }
     value::noi_yr(rec, e, condition, false, None) - price * value::tax_rate(e) * value::tax_borne_share(rec)
+}
+/// value.ts lotStatementYr(rec, econ).noi: what the lot earns as a car park less its carry (taxes and insurance on
+/// idle land), on a lot nobody is building on.
+pub fn lot_statement_noi_yr(rec: &ParcelRecord, e: &Econ) -> f64 {
+    let m = super::land::market_of(e);
+    let lp = value::LandPx::new(e, m.as_ref());
+    let park = match (&m, super::land::rec_of(rec, e)) { (Some(m), Some(r)) => crate::land::value::interim_use_psf_yr(&r, m) * rec.lotArea.0, _ => f64::NAN };
+    park - lp.value(rec) * (value::tax_rate(e) + crate::land::value::IDLE_LAND_INS)
 }
 
 /// value.ts noiAfterTaxYr for any deed: a lot (land, or no building) is its lotStatementYr, which carries its own tax.

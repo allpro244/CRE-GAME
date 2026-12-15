@@ -244,10 +244,12 @@ pub fn retire(s: &mut GameState, x: &StreetLoan, price: f64) {
 // ------------------------------------------------------------------ the quarterly read
 
 /// streetLoans.ts readHolders: who holds what, what it earns, and every change of hands since the last read.
-/// The first call seeds the opening book, which is not ported yet: it sizes the desks' shares less what they
-/// hold of the town's named paper (loanbook.ts cityLoanBook), and lenders.rs keeps that walk private.
+/// The first call seeds the opening book: each deed's opening note (openingNote), spread across the desks in the
+/// market's proportions (bookShareOf) less what each already holds of the town's named paper (loanbook.ts
+/// cityLoanBook, ledgerbook.rs), best debt yield first, no note over a desk's one-borrower limit.
 pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
-    assert!(s.streetLoans.is_some(), "not ported: streetLoans.ts readHolders' opening book (needs lenders.rs city_loan_book)");
+    let seeding = s.streetLoans.is_none();
+    s.streetLoans.get_or_insert_with(JsMap::new);
     let econ = s.econ.clone();
     let m = land::market_of(&econ);
     let lp = LandPx::new(&econ, m.as_ref());
@@ -258,6 +260,8 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let mut here: HashSet<String> = HashSet::new();
     // a change of hands to the register: the deed, its leverage, and the price
     let mut fresh: Vec<(Deed, f64, f64)> = Vec::new();
+    // the opening book's notes: the deed, its leverage, and how far into its term
+    let mut opening: Vec<(Deed, f64, f64)> = Vec::new();
     // a deed a desk took back and is selling is the desk's until it sells
     let mut receiver: HashSet<String> = s.listings.iter().filter(|l| l.receiverFor.as_deref().is_some_and(|r| !r.is_empty())).map(|l| l.bbl.clone()).collect();
     for pf in s.portfolios.iter().flatten() { if pf.reo == Some(true) && pf.sellerLender.is_some() { for b in &pf.bbls { receiver.insert(b.clone()); } } }
@@ -279,7 +283,10 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         match books.iter_mut().find(|b| b.0 == h.id) { Some(b) => b.2.push(d.clone()), None => books.push((h.id.clone(), h.clone(), vec![d.clone()])) };
         let x = s.streetLoans.as_ref().unwrap().get(bbl).cloned();
         let old = s.streetDeedHolder.as_ref().unwrap().get(bbl).cloned();
-        if old.as_deref() != Some(h.id.as_str()) {
+        if seeding {
+            let t = if v > 0.0 { opening_note(s, &h, &OpenDeed { bbl, v, noi, dirt, klass: &d.klass, condition: d.condition }) } else { None };
+            if let Some((amount, into)) = t { opening.push((d, amount / v, into)); }
+        } else if old.as_deref() != Some(h.id.as_str()) {
             // the new holder pays the price a sale to the market put on it, else its appraisal
             let px = s.registerBuys.as_ref().unwrap().get(bbl).map_or(round(v), |b| b.px.0);
             match (&old, &x) {
@@ -323,6 +330,7 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let drop: Vec<String> = hp.keys().filter(|k| !here.contains(*k)).map(String::from).collect();
         for k in drop { hp.remove(&k); }
     }
+    if seeding && !opening.is_empty() { seed_opening_book(s, p, &mut snap, opening); }
     // the buyers' notes: the cheapest desk with room for what it would write; with none, the buyer pays cash
     let mut extra: HashMap<String, f64> = HashMap::new();
     for (d, ltv, _px) in &fresh {
@@ -362,6 +370,45 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let drop: Vec<String> = cash.keys().filter(|k| cf.get(k).is_none()).map(String::from).collect();
     for k in drop { cash.remove(&k); }
     s.holderCfads = Some(cf);
+}
+
+/// lenders.ts bookShareOf: a desk's share of the town's property debt
+fn book_share_of(name: &str, kind: &str) -> f64 { T::get(T::BOOK_SHARE_OF, name).or_else(|| T::get(T::BOOK_SHARE_KIND, kind)).unwrap_or(0.0) }
+/// readHolders' opening book (the `seeding` branch)
+fn seed_opening_book(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, mut fresh: Vec<(Deed, f64, f64)>) {
+    let total = fresh.iter().fold(0.0, |a, f| a + f.0.v * f.1);
+    // deskTotals(cityLoanBook(s)).named: every named dollar each desk has out, in the book's order
+    let mut named: Vec<(String, f64)> = Vec::new();
+    for (holder, _, bal) in super::ledgerbook::classed_loan_book(s, p, snap) {
+        match named.iter_mut().find(|x| x.0 == holder) { Some(x) => x.1 += bal, None => named.push((holder, bal)) }
+    }
+    let named_of = |n: &str| named.iter().find(|x| x.0 == n).map_or(0.0, |x| x.1);
+    let live: Vec<(String, LenderKind)> = s.lenders.as_deref().unwrap_or(&[]).iter().filter(|l| l.failedM.is_none()).map(|l| (l.name.clone(), l.kind)).collect();
+    let share_sum = { let x = live.iter().fold(0.0, |a, l| a + book_share_of(&l.0, l.1.as_str())); if x != 0.0 && !x.is_nan() { x } else { 1.0 } };
+    let all = total + live.iter().fold(0.0, |a, l| a + named_of(&l.0));
+    let mut room: Vec<(String, f64)> = Vec::new();
+    let mut name_cap: Vec<(String, f64)> = Vec::new();
+    for (name, kind) in &live {
+        let target = all * book_share_of(name, kind.as_str()) / share_sum;
+        room.push((name.clone(), target - named_of(name)));
+        name_cap.push((name.clone(), rivaldebt::name_limit_at(name, *kind, target * rivaldebt::target_capital(name), target)));
+    }
+    let dy = |f: &(Deed, f64, f64)| f.0.noi / max(1.0, f.0.v * f.1);
+    fresh.sort_by(|a, b| {
+        let c = dy(b) - dy(a);
+        if c != 0.0 && !c.is_nan() { return if c < 0.0 { std::cmp::Ordering::Less } else { std::cmp::Ordering::Greater }; }
+        a.0.bbl.cmp(&b.0.bbl)
+    });
+    for (d, ltv, into) in &fresh {
+        let amt = d.v * ltv;
+        let pick = |q: &Offer| room.iter().find(|x| x.0 == q.lender).map_or(0.0, |x| x.1) >= amt && amt <= name_cap.iter().find(|x| x.0 == q.lender).map_or(0.0, |x| x.1);
+        let Some(loan) = write_loan(s, d, amt, *into, Some(&pick), false) else { continue };
+        if !(loan.balance.0 > 0.0) { continue; }
+        match room.iter_mut().find(|x| x.0 == loan.lender) { Some(x) => x.1 -= loan.balance.0, None => room.push((loan.lender.clone(), -loan.balance.0)) }
+        let term = loan.maturityM.0 - loan.originM.0;
+        s.streetLoans.as_mut().unwrap().set(&d.bbl, loan);
+        rivaldebt::note_loan_closed(s, None, term);
+    }
 }
 
 // ------------------------------------------------------------------ the month: payments, the balloon, the court

@@ -24,7 +24,7 @@ fn credit_lender_recovery(s: &mut GameState, lender: &str, amt: f64) -> f64 {
 }
 
 /// rivals.ts settleEstate: the estate pays its line, then the creditors who took losses, then (whole) its partners.
-fn settle_estate(s: &mut GameState, i: usize, memo: &mut StreetMemo) {
+pub fn settle_estate(s: &mut GameState, i: usize, memo: &mut StreetMemo) {
     if !(s.rivals[i].cash.0 > 0.0) { return; }
     if s.rivals[i].lineBal.map_or(0.0, |v| v.0) > 0.0 {
         let r = &mut s.rivals[i];

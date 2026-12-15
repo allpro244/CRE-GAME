@@ -270,6 +270,17 @@ const TABLES = [
   ["REIT_SAFE_HARBOUR_M", E.REIT_SAFE_HARBOUR_M],
   ["FUND_PREF", E.FUND_PREF],
   ["FUND_PROMOTE", E.FUND_PROMOTE],
+  // investors.ts PITCH_MULT.conservative: how a firm pitches a deal (rivals.ts dealPitch)
+  ["PITCH_CONSERVATIVE", E.PITCH_MULT.conservative],
+  // comps.ts MAX_COMPS, SALES_TAPE_M; propmarket.ts TAPE_MAX, YRS_KEPT, LAND_REF_LOT (the comps sheet and the tapes, comps.rs and tape.rs)
+  ["MAX_COMPS", E.MAX_COMPS],
+  ["SALES_TAPE_M", E.SALES_TAPE_M],
+  ["TAPE_MAX", E.TAPE_MAX],
+  ["YRS_KEPT", E.YRS_KEPT],
+  ["LAND_REF_LOT", E.LAND_REF_LOT],
+  // rivals.ts OWN_REVIEW_M (a firm reviews each deed it holds once a year), LISTING_TERM_M (a voluntary listing's term)
+  ["OWN_REVIEW_M", E.OWN_REVIEW_M],
+  ["LISTING_TERM_M", E.LISTING_TERM_M],
   ["PSA_TAPE_M", E.PSA_TAPE_M],
   // dev.ts PROGRAMS (id, $/sf, months): one job per part; "roof" is priced a foot of roof (dev.ts programArea); leasing.ts TI_ASK is above
   ["PROGRAMS", E.PROGRAMS.map((p) => [p.id, p.costPsf, p.months])],
@@ -389,6 +400,15 @@ const TABLES = [
   // minLoan (0 none), maxLoan (0 none), window, bridge, mezz, minCondition ("" none), classes ("," joined, "" any)
   ["PRODUCT_ROWS", E.PRODUCTS.map((p) => [p.id, p.lender, !!p.floating, p.termM, p.ioM, p.amortYears, p.maxLTV, p.minDSCR, p.debtYield,
     p.minLoan ?? 0, p.maxLoan ?? 0, !!p.window, !!p.bridge, !!p.mezz, p.minCondition ?? "", (p.classes ?? []).join(",")])],
+  // debt.ts productById over PRODUCTS then INTERNAL_PRODUCTS (else PRODUCTS[0]): id, lender, ltvMaintenance
+  ["LOAN_PRODUCT_ROWS", [...E.PRODUCTS, ...E.INTERNAL_PRODUCTS].map((p) => [p.id, p.lender, !!p.ltvMaintenance])],
+  // debt.ts PRODUCTS' closing terms: id, recourse, prepay, prepayM, kicker (-1 none)
+  ["PRODUCT_TERMS", E.PRODUCTS.map((p) => [p.id, !!p.recourse, p.prepay, p.prepayM ?? 0, p.kicker ?? -1])],
+  // cityscale.ts sizeAreaScale by declared size (read through debt.ts holdMaxOf on a $1B sheet), and the standard island's lot count
+  ["SIZE_AREA_SCALE", Object.fromEntries(["hamlet", "town", "city", "metro", "giant"].map((k) => [k, E.holdMaxOf({ citySize: k, econ: { cpi: 1 } }, { maxLoan: 1e9 }) / 1e9]))],
+  ["STANDARD_LOTS", Math.round(2000 / (E.holdMaxOf({ citySize: "none", cityLots: 2000, econ: { cpi: 1 } }, { maxLoan: 1e9 }) / 1e9))],
+  // value.ts BUILD_TIERS: key, spec
+  ["BUILD_TIERS", E.BUILD_TIERS.map((t) => [t.key, t.spec])],
   ["NATIONAL_PROPERTY_VOL", E.DEBT_K.NATIONAL_PROPERTY_VOL],
   ["RISK_PRIOR_YEARS", E.DEBT_K.PRIOR_YEARS],
   ["RECOVERY", E.DEBT_K.RECOVERY],
@@ -451,6 +471,7 @@ const TABLES = [
   ["FUND_INVEST_M", E.FUND_INVEST_M],
   ["FUND_MGMT_FEE", E.FUND_MGMT_FEE],
   ["FUND_RESERVE_FLOOR", E.FUND_RESERVE_FLOOR],
+  ["TRUST_NOTE_M", E.TRUST_NOTE_M],
   // value.ts: a building's income and value (noiYr, capRateFor, incomeValueAsIs)
   ["OPEX_CONTROLLABLE", E.OPEX_CONTROLLABLE],
   ["OPEX_FIXED", E.OPEX_FIXED],

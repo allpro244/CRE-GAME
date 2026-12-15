@@ -7,8 +7,22 @@ render_mode cull_back;
 varying vec4 vc;
 varying vec4 ic;
 
+// a cyclist's legs (blender/life_kit.py bike: UV part 1, side UV.x; glTF keeps V as 1 - v)
+// swing about the hip over the crank, the two legs half a turn apart
+vec3 pedal(vec3 v, vec2 uv, float t) {
+	if (abs(uv.y) < 0.5 && uv.x != 0.0) {
+		float ang = 0.5 * sin(t * 7.0 + (uv.x > 0.0 ? 0.0 : 3.14159));
+		float y = v.y - 0.92;
+		float z = v.z - 0.16;
+		v.y = 0.92 + y * cos(ang) - z * sin(ang);
+		v.z = 0.16 + y * sin(ang) + z * cos(ang);
+	}
+	return v;
+}
+
 void vertex() {
 	vc = COLOR;
+	VERTEX = pedal(VERTEX, UV, TIME);
 	ic = INSTANCE_CUSTOM;
 }
 

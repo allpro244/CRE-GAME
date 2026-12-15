@@ -1,6 +1,6 @@
-# Life (step 5 of GODOT_CITY_PLAN.md): traffic, people, signs and for-sale banners.
+# Life (step 5 of GODOT_CITY_PLAN.md): traffic, people and signs (no sale or lease banners: owner, 2026-12-15).
 # shell.gd adds one of these under the world after it is built, and hands it the
-# page's {t:"signs"} and {t:"sale"} messages. Everything here follows the camera:
+# page's {t:"signs"} messages. Everything here follows the camera:
 # the point it looks at on the ground and its height decide what is out.
 extends Node3D
 
@@ -13,6 +13,15 @@ var busy := 1.0
 
 
 func build(P: Dictionary) -> void:
+	# the weather's globals (city_wet, city_snow): atmosphere.gd registers them; the same
+	# guard here in case life runs without it. (Never read them back with
+	# global_shader_parameter_get*: editor-only, and it stalled software rendering.)
+	if not Engine.has_meta("city_globals"):
+		Engine.set_meta("city_globals", true)
+		for g in ["city_wet", "city_snow"]:
+			RenderingServer.global_shader_parameter_add(g, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
+	if OS.get_environment("LIFE_WET") != "":
+		RenderingServer.global_shader_parameter_set("city_wet", float(OS.get_environment("LIFE_WET")))   # pictures of the rain
 	for p in P["parcels"]:
 		var r: Array = p["ring"]
 		var c := Vector2.ZERO
@@ -21,6 +30,9 @@ func build(P: Dictionary) -> void:
 	flow = preload("res://flow.gd").new()
 	add_child(flow)
 	flow.build(P)
+	if OS.get_environment("LIFE_OFF") != "":
+		visible = false   # debugging: the city without its life
+		process_mode = Node.PROCESS_MODE_DISABLED
 	traffic = preload("res://traffic.gd").new()
 	add_child(traffic)
 	traffic.build(P)
@@ -34,10 +46,7 @@ func build(P: Dictionary) -> void:
 
 func set_signs(items: Array) -> void:
 	signs.set_signs(items)
-
-
-func set_sale(bbls: Array) -> void:
-	signs.set_sale(bbls)
+	people.set_doors(signs.door_points())
 
 
 # the game's dyn items (dynItems.ts): job sites still working send mixers down their streets
@@ -73,6 +82,7 @@ func _process(delta: float) -> void:
 	if prof:
 		prof_n += 1
 		if prof_n % 30 == 0:
+			print("LIFE_CROWD live %d, buckets %s, radius %d" % [people.live, str(people.cnt), people.radius])
 			print("LIFE_PROF traffic %d us, people %d us, life %d us a frame (cars %d, people %d, flow %d)" % [prof_us[0] / 30, prof_us[1] / 30, prof_us[2] / 30, traffic.n, people.live, flow.total])
 			prof_us = [0, 0, 0]
 	var t0 := Time.get_ticks_usec()
@@ -93,6 +103,7 @@ func _process(delta: float) -> void:
 		flow.set_hole(Vector2.ZERO, 0.0)
 	else:
 		flow.set_hole(traffic.centre, traffic.radius * 0.9 if traffic.active else 0.0)
+	people.eye = o
 	people.set_view(focus.lerp(Vector3(o.x, 0, o.z), 0.4), h)
 	signs.update_view(o, delta)
 	if prof:

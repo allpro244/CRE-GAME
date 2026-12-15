@@ -164,7 +164,7 @@ void fragment() {
 		// patchy, winter straw (city_season: 0 spring, 0.25 summer, 0.6 autumn, 1 winter)
 		float sz = city_season;
 		float lum = dot(col, vec3(0.299, 0.587, 0.114));
-		col = mix(vec3(lum), col, 0.82);
+		col = mix(vec3(lum), col, 0.88);
 		float clover = smoothstep(0.58, 0.72, texture(noise, wp.xz / 7.0 + 0.77).r);
 		col = mix(col, col * vec3(0.78, 0.86, 0.8), clover * 0.8);
 		float tired = smoothstep(0.6, 0.78, texture(noise, wp.xz / 13.0 + 0.19).r);

@@ -28,6 +28,10 @@ pub mod leasingmonth;
 pub mod monthclose;
 pub mod syndicate;
 pub mod reputation;
+pub mod apprmonth;
+pub mod groundlease;
+pub mod blackswans;
+pub mod firmrep;
 pub mod stamps;
 pub mod demand;
 pub mod beliefs;
@@ -235,6 +239,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickLandRead" => propmarket::tick_land_read(s),
         "tickCapRead" => capread::tick_cap_read(s),
         "tickEcon" => econ::tick_econ(s),
+        // economy.ts tickFirms: the city's firms set their heads, before the household register (test/rs-step.mjs tickEconFirms)
+        "tickEconFirms" => economy::tick_firms(s),
         "tickEconomy" => economy::tick_economy(s),
         "economyToEngine" => economy::economy_to_engine(s),
         "tickStreetTenants" => {
@@ -1709,6 +1715,25 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             leasingmonth::tick_tax_appeals(s, p, &mut snap);
         }),
         // leasehold.ts tickLeaseholds (test/rs-step.mjs tickLeaseholds)
+        // value.ts annualAppraisals: the deeds' January values and the assessment roll (test/rs-step.mjs annualAppraisals)
+        "annualAppraisals" => lots::with_parcels(|p| apprmonth::annual_appraisals(s, p)),
+        // comps.ts tickLandComps: the quarter's land comps by district (test/rs-step.mjs tickLandComps)
+        "tickLandComps" => lots::with_parcels(|p| apprmonth::tick_land_comps(s, p)),
+        // actions.ts tickGroundLeases: the player's ground leases (test/rs-step.mjs tickGroundLeases)
+        "tickGroundLeases" => lots::with_parcels(|p| groundlease::tick_ground_leases(s, p)),
+        // blackswans.ts tickBlackSwans: the shocks from outside the city (test/rs-step.mjs tickBlackSwans)
+        "tickBlackSwans" => lots::with_parcels(|p| blackswans::tick_black_swans(s, p)),
+        // firm.ts tickFirm: what the city says of the player firm (test/rs-step.mjs tickFirm)
+        "tickFirm" => lots::with_parcels(|p| firmrep::tick_firm(s, p)),
+        // blackswans.ts forceBlackSwan, one arm a kind: each start proved without waiting on the dice
+        "forceSwanEmbargo" => lots::with_parcels(|p| blackswans::force_black_swan(s, p, "embargo", None)),
+        "forceSwanArrivals" => lots::with_parcels(|p| blackswans::force_black_swan(s, p, "arrivals", None)),
+        "forceSwanWave" => lots::with_parcels(|p| blackswans::force_black_swan(s, p, "wave", None)),
+        "forceSwanPanic" => lots::with_parcels(|p| blackswans::force_black_swan(s, p, "panic", None)),
+        "forceSwanAnchor" => lots::with_parcels(|p| blackswans::force_black_swan(s, p, "anchor", None)),
+        "forceSwanNation" => lots::with_parcels(|p| {
+            for k in ["pandemic", "war", "foreign", "techboom", "tradewar"] { blackswans::force_black_swan(s, p, k, None); }
+        }),
         "tickLeaseholds" => lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
             leasingmonth::tick_leaseholds(s, p, &mut snap);

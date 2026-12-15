@@ -430,12 +430,7 @@ pub fn close_deeds_month(s: &mut GameState) {
     s.news.truncate(120);
     let gl_keys: Vec<String> = s.groundLeases.as_ref().map_or(Vec::new(), |g| g.keys().map(|k| k.to_string()).collect());
     for bbl in gl_keys {
-        if s.holdings.get(&bbl).is_some() { continue; }
-        let Some(gl) = s.groundLeases.as_ref().and_then(|g| g.get(&bbl)).cloned() else { continue };
-        s.cityGroundLeases.get_or_insert_with(JsMap::new).set(&bbl, gl);
-        let g = s.groundLeases.as_mut().unwrap();
-        g.remove(&bbl);
-        if g.is_empty() { s.groundLeases = None; }
+        if s.holdings.get(&bbl).is_none() { super::groundlease::transfer_off_book(s, &bbl); }
     }
     let merged: Vec<(String, String)> = s.merged.as_ref().map_or(Vec::new(), |m| m.0.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
     for (child, parent) in merged {

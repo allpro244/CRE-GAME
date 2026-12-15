@@ -364,8 +364,8 @@ fn withdraw_portfolio(s: &mut GameState, id: &str) {
     s.portfolios = Some(s.portfolios.take().unwrap_or_default().into_iter().filter(|x| x.id != id).collect());
 }
 
-/// An action TypeScript runs on the state it is handed: done, it keeps the month's noted reserves (Outcome.in_place).
-fn in_place(o: Outcome) -> Outcome { Outcome { in_place: o.err.is_none(), ..o } }
+/// An action TypeScript runs on the state it is handed: done, it keeps the month's noted reserves (Outcome.keep).
+fn in_place(o: Outcome) -> Outcome { Outcome { keep: o.err.is_none(), ..o } }
 
 /// The book's actions: Some(outcome) for one of them, None for any other.
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {

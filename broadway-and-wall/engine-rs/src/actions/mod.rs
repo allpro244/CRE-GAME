@@ -8,12 +8,12 @@
 //! whole state and the error string.
 //!
 //! One dispatcher, one module per owner: debt.rs (the loans session's: the player's debt, with the debt screens'
-//! quotes in quotes.rs); portfolio.rs (corporate's: your book sold whole, or offered to the street as a package);
-//! queries.rs (read-only queries the interface asks: an answer, the state untouched).
+//! quotes in quotes.rs); queries.rs (read-only queries the interface asks: an answer, the state untouched).
 use crate::state::types::GameState;
 use serde_json::Value;
 
 pub mod debt;
+pub mod leasing;
 pub mod portfolio;
 pub mod queries;
 pub mod quotes;
@@ -22,9 +22,10 @@ pub mod quotes;
 #[derive(Default)]
 pub struct Outcome {
     pub err: Option<String>, pub msg: Option<String>, pub ret: Option<Value>,
-    /// The TypeScript action works on the state it is handed (no cloneState): done, the state keeps the month's
-    /// noted reserves, as that object does (portfoliosale.ts listStreetPortfolio, withdrawPortfolio).
-    pub in_place: bool,
+    /// the state stays as the arm left it: on a refusal, TypeScript handed back its working copy, not the state it was
+    /// handed; on success, the arm already settled the clone's monthReserve (TypeScript returns the state itself
+    /// where nothing applies: setAutoLease on a lot not held keeps it)
+    pub keep: bool,
 }
 impl Outcome {
     pub fn err(e: impl Into<String>) -> Outcome { Outcome { err: Some(e.into()), ..Default::default() } }
@@ -84,11 +85,11 @@ pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String>
     // TypeScript returns the state it was handed on a refusal (`{ s, err }`, and fund.ts withinAdvanceCap): an
     // action here may have moved this one before it refused, so a refusal hands back the copy
     let before = s.clone();
-    let Some(o) = debt::run(name, &mut s, &args).or_else(|| portfolio::run(name, &mut s, &args)).or_else(|| queries::run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
-    if o.err.is_some() { s = before; }
+    let Some(o) = debt::run(name, &mut s, &args).or_else(|| leasing::run(name, &mut s, &args)).or_else(|| portfolio::run(name, &mut s, &args)).or_else(|| queries::run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
+    if o.err.is_some() && !o.keep { s = before; }
     // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
     // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy)
-    else if o.ret.is_none() && !o.in_place { s.monthReserve = None; }
+    else if o.err.is_none() && o.ret.is_none() && !o.keep { s.monthReserve = None; }
     let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
     let mut head = serde_json::Map::new();
     if let Some(e) = o.err { head.insert("err".into(), Value::String(e)); }

@@ -3208,6 +3208,17 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
     `$.econ.shortIndex: only in TypeScript`). The query keeps pricing.rs's, proved on the stored, policy and index
     routes; a save never writes a null there.
 
+#### The leasing desk as actions (2026-12-15)
+
+`engine-rs/src/actions/leasing.rs`: respondLOI, answerAsk, setAutoLease, setAutoCaps, setBuildingAutoCaps,
+buildSpecSuites, blendExtend, buyOutTenants, replayed in test/rs-action.mjs (letters written as rs-step's
+signAll writes them, countered, touring and final; tenants' asks; buildings on auto-lease; short cash).
+respondLOI's Rust returns the message TS shows (respond.rs, `Ok(msg)`). `Outcome.keep`: a refusal on which TS
+hands back its working copy (answerAsk's "no longer on the roll", respondLOI's struck-off letter) keeps the
+state as the arm left it. Every action that answers on `cloneState` drops `monthReserve`, as the clone does.
+One gap, by design: a pre-lease letter is priced as the building it will be (development); `action_json`
+answers "no action" for one and the caller runs TypeScript.
+
 #### The interface's calls into the engine (inventory, 2026-12-15)
 
 The month is not the whole engine: the screens call `src/engine` directly.
@@ -3355,7 +3366,14 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
     does (tape.rs panics on the unported path otherwise). Any action that writes a comp before the deed leaves.
   - An action TypeScript runs on a clone hands back a state without `monthReserve` (types.ts cloneStateRaw drops
     it); one that works in place keeps it. action_json drops it for every action that goes through, unless the arm
-    says `Outcome.in_place` (listStreetPortfolio and withdrawPortfolio work in place).
+    says `Outcome.keep` (listStreetPortfolio and withdrawPortfolio work in place).
+- The firms' turn split (corporate, 2026-12-15): the stretch sim.ts held in TypeScript from the yield to the end of
+  the firms' window is now the yield alone (runner.rs `firmsYield`: the helpers seed TypeScript's land memo and write
+  nothing to the state), then `tickRivals` as a viaTs (firms' port flips it), then tickRivalAssembly,
+  tickRivalTakeovers, tickCorporate and tickOffTape held in Rust. The window (rivals.ts withFirmWindow, leasing.ts
+  withConveyedMemo) stays around them in TypeScript: its caches are memo-checked against a fresh read, so they are
+  TypeScript's speed, not a stretch of the month. rs-runner and rs-drive --held pass 12 months on both seeds; the
+  held drive crosses 192 times a seed for 12 months, from 432.
 
 ### Phase 5 — what Rust unlocks (after the port)
 

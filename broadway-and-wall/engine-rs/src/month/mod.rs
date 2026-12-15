@@ -954,6 +954,27 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickLetEdges" => forecasts::tick_let_edges(s),
         "tickFund" => fund::tick_fund(s),
         "monthOpens" => s.month = crate::state::JsNum(s.month.0 + 1.0),
+        // THE MONTH'S OPENING (sim.ts tickMonthSteps' set-up, and advanceMonth's prologue). freshMonthViews and
+        // setRivalAdjacency are TypeScript's module memory: Rust keeps no view from one month to the next (each step
+        // builds its own) and holds the adjacency it was handed (adjacency_load), so they leave the state as it is.
+        "freshMonthViews" | "setRivalAdjacency" => {}
+        // a save's recorded splits as lots in Rust's table (creation/load.rs restore_cuts): the lots added, and every
+        // piece's record in the table after it (as tickSplits answers, for a driver that keeps a table of its own)
+        "restoreCuts" => {
+            let added = crate::creation::load::restore_cuts(s);
+            let pieces: Vec<String> = s.splits.iter().flatten().flat_map(|sp| sp.pieces.iter().map(|p| p.bbl.clone())).collect();
+            let recs: Vec<(String, Option<crate::state::types::ParcelRecord>)> = lots::with_parcels(|p| pieces.into_iter().map(|b| { let r = p.get(&b).cloned(); (b, r) }).collect());
+            return ret(&(added, recs));
+        }
+        // economy.ts migrateEconomy: a save from before the 68 industries reopens its books in TypeScript (save.ts's
+        // migrations stay there); a current game has nothing to migrate
+        "migrateEconomy" => if s.economy.as_ref().is_some_and(|e| !e.rpc.is_empty() && e.rpc.len() != economy::N_IND) {
+            panic!("not ported: economy.ts migrateEconomy on a save from before the 68 industries (it migrates in TypeScript)");
+        },
+        // holderIds.ts migrateHolderIds: the guard (a save before holder ids v2 migrates in TypeScript)
+        "migrateHolderIds" => if let Err(e) = crate::creation::first::migrate_holder_ids(s) { panic!("not ported: {e}"); },
+        // owners.ts registerMix, kept once read (`s.registerMix ??= registerMix(s, parcels)`)
+        "registerMix" => if s.registerMix.is_none() { let m = lots::with_parcels(|p| crate::creation::first::register_mix(s, p)); s.registerMix = Some(m); },
         "playerSpace" => lots::with_parcels(|p| opening::player_space(s, p)),
         "distressWaveNews" => opening::distress_wave_news(s),
         "windDownFund" => return lots::with_parcels(|p| {

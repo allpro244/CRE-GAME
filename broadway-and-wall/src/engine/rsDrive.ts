@@ -9,7 +9,8 @@
  */
 import type { GameState } from "./types";
 import type { ParcelTable } from "@/data/types";
-import { monthStepHook, monthMarkHook, restoreCuts } from "./sim";
+import { monthStepHook, monthMarkHook, restoreCuts, freshMonthViews } from "./sim";
+import { setRivalAdjacency } from "./rivals";
 import { migrateNegs } from "./acquire";
 import { loanBookTouched } from "./rivalDebt";
 import { setLocMemo } from "./credit";
@@ -116,14 +117,22 @@ export interface RsDrive {
  * table, which is outside the state: it is put into the game's table from the state (restoreCuts, the game's own
  * load path). (The firms' commissions tickStreetRolls books are on the state: GameState.rivalOpex.)
  */
-function sideOf(t: RsTable): Record<string, (s: GameState, ret: unknown) => unknown> {
+function sideOf(t: RsTable, adjacency: Record<string, string[]> | null): Record<string, (s: GameState, ret: unknown) => unknown> {
   return {
     tickSplits: (s) => { restoreCuts(s, t.parcels(), t.bbls()); return undefined; },
+    // the month's set-up: the same cut lots into the game's table, and TypeScript's module memory (which Rust keeps
+    // none of) dropped and pointed as the month in TypeScript does; none of it reads or writes the state's values
+    restoreCuts: (s) => { restoreCuts(s, t.parcels(), t.bbls()); return undefined; },
+    freshMonthViews: (s) => { freshMonthViews(s); return undefined; },
+    setRivalAdjacency: () => { setRivalAdjacency(adjacency); return undefined; },
     // credit.ts's memo of the line's room is module memory too: these steps are handed it and return the one they leave
     holdingsMonth: (s, ret) => { setLocMemo(s, ret as Parameters<typeof setLocMemo>[1]); return ret; },
     debtClaims: (s, ret) => { setLocMemo(s, ret as Parameters<typeof setLocMemo>[1]); return ret; },
   };
 }
+
+/** The sides that run on the held month without the state given back (sideOf's set-up entries). */
+const QUIET_SIDES = new Set(["restoreCuts", "freshMonthViews", "setRivalAdjacency"]);
 
 /**
  * Install the Rust-driven month: the parcel table and adjacency loaded into the Rust engine, and sim.ts's step and
@@ -153,7 +162,7 @@ export function installRsDrive(rs: RsEngine, t: RsTable, adjacency: Record<strin
   if (String(p).startsWith("error")) throw new Error(`rsDrive: parcels_load: ${p}`);
   const a = rs.adjacency_load(JSON.stringify(adjacency ?? null));
   if (String(a).startsWith("error")) throw new Error(`rsDrive: adjacency_load: ${a}`);
-  const side = sideOf(t);
+  const side = sideOf(t, adjacency);
   let held = false, heldOk = false, tsDepth = 0;
   const d: RsDrive = {
     driven: {}, crossings: 0, why: {},
@@ -202,7 +211,10 @@ export function installRsDrive(rs: RsEngine, t: RsTable, adjacency: Record<strin
       if (out.startsWith("error: ")) throw new Error(`rsDrive: ${name}: ${out.slice(0, 300)}`);
       d.driven[name] = (d.driven[name] ?? 0) + 1;
       const back = out ? JSON.parse(out.slice(1), rsReviver) : undefined;
-      // a step that leaves something outside the state reads the state it left: give it back first
+      // a step that leaves something outside the state reads the state it left: give it back first (the month's
+      // set-up's sides read no value the held month has changed: the state's identity, and its recorded cuts, which
+      // only tickSplits writes and whose side gives the state back)
+      if (side[name] && QUIET_SIDES.has(name)) return side[name](s, back);
       if (side[name]) { why(`given back for ${name}'s side effect`); release(s); return side[name](s, back); }
       return back;
     }

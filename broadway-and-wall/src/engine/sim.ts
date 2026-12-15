@@ -2036,16 +2036,20 @@ function* tickMonthSteps(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null,
 ): Generator<"firms", void, void> {
   if (s.gameOver) return;
-  freshMonthViews(s);
+  // what the line had drawn as the month opened (read before the set-up, which does not touch the line)
+  const drawnAtOpen = s.loc?.drawnTotal ?? 0;
+  // THE MONTH'S SET-UP IS THE MONTH'S (the Rust runner's, month/runner.rs): from here the state can stay in Rust.
+  // freshMonthViews and setRivalAdjacency are TypeScript's module memory (Rust keeps no view across months and
+  // holds its own adjacency); a driver that runs them in Rust runs their TypeScript side too (rsDrive.ts sideOf).
+  monthMark(s, "rs");
+  viaRs("freshMonthViews", s, () => freshMonthViews(s));
   // a save's recorded splits are lots before anything reads the table (lotsplit.ts)
-  restoreCuts(s, parcels, bbls);
-  setRivalAdjacency(adjacency);
+  viaRs("restoreCuts", s, () => { restoreCuts(s, parcels, bbls); });
+  viaRs("setRivalAdjacency", s, () => setRivalAdjacency(adjacency));
   // a save from before the 68 industries reopens its books on them (economy.ts)
-  migrateEconomy(s);
+  viaRs("migrateEconomy", s, () => migrateEconomy(s));
   // the month turns (the Rust month's first line; the save fix-ups above change nothing in a game that is current)
   viaRs("monthOpens", s, () => { s.month++; });
-  const drawnAtOpen = s.loc?.drawnTotal ?? 0;
-  monthMark(s, "rs");
 
   // ONE SETTLEMENT MOMENT. Physical funding can slip or orphan a job this
   // month; those mutations used to land AFTER settleSupplyDeliveries inside
@@ -2293,11 +2297,14 @@ export function advanceMonth(
 ): GameState {
   if (prev.gameOver) return prev;
   const s: GameState = cloneState(prev);
-  // an older save's register ids, split by tier once (holderIds.ts)
-  migrateHolderIds(s, parcels);
   if (moneyProbe.on) moneyProbe.onMonth?.(s);   // test/money-audit.mjs only
+  // THE PROLOGUE IS THE MONTH'S (the Rust runner's first entries, month/runner.rs, When::Prologue): from here the
+  // state can stay in Rust to the month's end
+  monthMark(s, "rs");
+  // an older save's register ids, split by tier once (holderIds.ts)
+  viaRs("migrateHolderIds", s, () => migrateHolderIds(s, parcels));
   // an older save's register mix, frozen at the economy it was loaded at (8.23)
-  s.registerMix ??= registerMix(s, parcels);
+  viaRs("registerMix", s, () => { s.registerMix ??= registerMix(s, parcels); });
   tickMonth(s, parcels, bbls, adjacency);
   return s;
 }
@@ -2371,7 +2378,7 @@ function forgetMonthViews(s: GameState): void {
  * the first month's for the whole span). On a fresh copy each drop finds
  * nothing, so a Month click is unchanged (test/span-months.mjs).
  */
-function freshMonthViews(s: GameState): void {
+export function freshMonthViews(s: GameState): void {
   forgetMonthViews(s);
   forgetNamesInUse(s);
   forgetSkyline(s);

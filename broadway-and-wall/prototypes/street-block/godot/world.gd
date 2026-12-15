@@ -1661,14 +1661,19 @@ func _kit_materials() -> Dictionary:
 func _proc_props() -> void:
 	var mats := _kit_materials()
 	for kind in ["tank", "bulkhead", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony"]:
-		var parts := _load_prop("res://kit/%s.glb" % kind)
-		for part in parts:
+		var src := _load_prop("res://kit/%s.glb" % kind)
+		# one mesh per surface, no material baked in; the shared material goes on the MultiMesh
+		# instance (part[2], material_override). Setting a surface material on the imported mesh
+		# instead compiled its pipelines on the spot: ~0.7 s a part on llvmpipe in the lit city.
+		var parts := []
+		for part in src:
 			var mesh: Mesh = part[0]
 			for s in mesh.get_surface_count():
 				var old := mesh.surface_get_material(s)
 				var nm := old.resource_name if old else ""
-				if mats.has(nm):
-					mesh.surface_set_material(s, mats[nm])
+				var one := ArrayMesh.new()
+				one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(s))
+				parts.append([one, part[1], mats.get(nm, old)])
 		if not parts.is_empty():
 			prop_meshes[kind] = parts
 	if not prop_meshes.has("tank"):
@@ -1735,6 +1740,8 @@ func _build_props() -> void:
 				var mmi := MultiMeshInstance3D.new()
 				mmi.multimesh = mm
 				mmi.position = c
+				if part.size() > 2 and part[2] != null:
+					mmi.material_override = part[2]   # the kit's shared material (_proc_props)
 				add_child(mmi)
 				props.append(mmi)
 	streets.build_furniture(self)

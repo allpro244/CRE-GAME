@@ -252,9 +252,9 @@ export function newGame(
   // pro formas) are priced off the desks' costs, not off a rate card.
   step("publishOpeningPrices", () => publishOpeningPrices(s));
   step("initRivals", () => { if (parcels) s.rivals = initRivals(s, parcels, Object.keys(parcels)); });
-  ensureMinds(s);
+  step("ensureMinds", () => ensureMinds(s));
   // ...and every holder's people are known alive from today (holderLife.ts; read only in 8.03).
-  ensureHolderLives(s);
+  step("ensureHolderLives", () => ensureHolderLives(s));
   // Cap rates open where the street's own bidders say (propmarket.ts).
   if (parcels) openingCapSurvey(s, parcels);
   // ...and so does the land level (the first survey used to arrive six

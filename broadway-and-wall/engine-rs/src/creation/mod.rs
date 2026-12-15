@@ -271,6 +271,9 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
             rivals_open::init_rivals(s, &p);
         },
+        "ensureMinds" => crate::month::team::ensure_minds(s),
+        // holderLife.ts ensureHolderLives: every holder's people known alive from today
+        "ensureHolderLives" => if s.lifeAnchorM.is_none() { s.lifeAnchorM = Some(s.month); },
         // a reader: initRivals' deal before any firm exists (rivals.ts openingProbe.last)
         "openingDeal" => {
             let d = crate::state::PARCELS.with(|p| p.borrow().as_ref().map(|p| rivals_open::opening_deal(s, p))).ok_or("no parcels loaded")?;

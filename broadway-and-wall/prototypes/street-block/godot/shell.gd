@@ -25,7 +25,6 @@ var world: Node3D
 var dyn_items: Array = []
 var life: Node3D                 # traffic, people, signs (life.gd), under the world
 var sign_items: Array = []
-var sale_bbls: Array = []
 var market: Dictionary = {}      # lifeItems.ts marketItem: how busy the streets are
 var owned_list: Array = []
 var placed := false
@@ -128,9 +127,6 @@ func _on_ipc(msg: String) -> void:
 		"signs":
 			sign_items = m.get("items", [])
 			if life: life.set_signs(sign_items)
-		"sale":
-			sale_bbls = m.get("bbls", [])
-			if life: life.set_sale(sale_bbls)
 		"market":
 			market = m
 			if life: life.set_market(market)
@@ -341,7 +337,6 @@ func _attach_life(payload: Dictionary) -> void:
 	world.add_child(life)
 	life.build(payload)
 	life.set_signs(sign_items)
-	life.set_sale(sale_bbls)
 	if not market.is_empty(): life.set_market(market)
 	life.set_dyn(dyn_items)
 
@@ -415,12 +410,11 @@ func _one_shot(out: String) -> void:
 				set_walking(true)
 				if w.size() > 3: walk_pitch = deg_to_rad(float(w[3]))
 			"--dyn-file":
-				# a JSON array of dyn items (dynItems.ts), or {dyn, signs, sale} from tools/life.sh
+				# a JSON array of dyn items (dynItems.ts), or {dyn, signs} from tools/life.sh
 				var j = JSON.parse_string(FileAccess.get_file_as_string(kv[1]))
 				if j is Dictionary:
 					_on_ipc(JSON.stringify({"t": "dyn", "items": j.get("dyn", [])}))
 					_on_ipc(JSON.stringify({"t": "signs", "items": j.get("signs", [])}))
-					_on_ipc(JSON.stringify({"t": "sale", "bbls": j.get("sale", [])}))
 					if j.has("market"):
 						var mk: Dictionary = j["market"]
 						mk["t"] = "market"

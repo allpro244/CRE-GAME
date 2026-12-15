@@ -34,14 +34,6 @@ export function signItems(game: GameState): SignItem[] {
   return out;
 }
 
-/** Every building on the market today: the tape's listings and the player's own. */
-export function saleItems(game: GameState): string[] {
-  const out = new Set<string>();
-  for (const l of game.listings ?? []) out.add(l.bbl);
-  for (const [bbl, h] of Object.entries(game.holdings ?? {})) if (h.sale && !h.sale.unsolicited) out.add(bbl);
-  return [...out].sort();
-}
-
 /** How busy the streets are: the people at work (the economy's own jobs and
  *  unemployment) and the phase of the cycle. Godot scales traffic and footfall
  *  by `busy`: the share of the labour force at work against the long-run US
@@ -58,16 +50,12 @@ export function marketItem(game: GameState): MarketItem {
 
 let signKey = "";
 let marketKey = "";
-let saleKey = "";
 /** The bridge's hook: send the signs and the market when they change (cheap keys; only on a new game state). */
 export function lifeSync(game: GameState | null | undefined, prev: GameState | null | undefined, send: (m: object) => void) {
   if (!game || game === prev) return;
   const items = signItems(game);
   const sk = JSON.stringify(items);
   if (sk !== signKey) { signKey = sk; send({ t: "signs", items }); }
-  const sale = saleItems(game);
-  const k = sale.join(",");
-  if (k !== saleKey) { saleKey = k; send({ t: "sale", bbls: sale }); }
   const mk = marketItem(game);
   const mkk = `${mk.phase}|${mk.unemployment.toFixed(3)}`;
   if (mkk !== marketKey) { marketKey = mkk; send({ t: "market", ...mk }); }

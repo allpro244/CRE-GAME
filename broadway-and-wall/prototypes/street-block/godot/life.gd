@@ -1,6 +1,6 @@
-# Life (step 5 of GODOT_CITY_PLAN.md): traffic, people, signs and for-sale banners.
+# Life (step 5 of GODOT_CITY_PLAN.md): traffic, people and signs (no sale or lease banners: owner, 2026-12-15).
 # shell.gd adds one of these under the world after it is built, and hands it the
-# page's {t:"signs"} and {t:"sale"} messages. Everything here follows the camera:
+# page's {t:"signs"} messages. Everything here follows the camera:
 # the point it looks at on the ground and its height decide what is out.
 extends Node3D
 
@@ -34,10 +34,6 @@ func build(P: Dictionary) -> void:
 
 func set_signs(items: Array) -> void:
 	signs.set_signs(items)
-
-
-func set_sale(bbls: Array) -> void:
-	signs.set_sale(bbls)
 
 
 # the game's dyn items (dynItems.ts): job sites still working send mixers down their streets

@@ -81,5 +81,35 @@ if (h?.parts && rec) {
   check(E.programCost(rec, g, fac) > E.programCost({ ...rec, grades: undefined, buildSpec: 0.5 }, g, fac), "a Trophy facade costs more to replace");
   check(E.programCost(rec, g, roof) < E.programCost({ ...rec, grades: undefined, buildSpec: 0.5 }, g, roof), "a Value roof costs less to replace");
 }
+
+// PR 14: a part replaced one grade up, like for like by default
+if (h && rec) {
+  const roof = E.PROGRAMS.find((p) => p.part === "roof");
+  const opts = E.partGrades(rec, "roof");
+  check(opts[0].same && Math.abs(opts[0].spec - 0.15) < 1e-9 && opts.length === 2 && opts[1].spec === 0.5, `a Value roof can go back as Value or up to Standard: ${opts.map((o) => o.label).join(", ")}`);
+  const bad1 = E.startProgram(g, parcels, lot, "roof", 0.95);
+  check(!!bad1.err, `two grades up is refused: ${bad1.err}`);
+  const want = E.programCost(rec, g, roof, 0.5);
+  check(want > E.programCost(rec, g, roof), "a Standard roof costs more than a Value one");
+  const fx = E.programEffect(g, rec, h, roof, 0.5);
+  check(fx.partTo > E.partNew(rec, g.month, "roof"), `it lands above a new Value roof: ${fx.partTo.toFixed(3)}`);
+  const cash0 = g.cash + (g.loc?.balance ? -g.loc.balance : 0);
+  const st = E.startProgram(g, parcels, lot, "roof", 0.5);
+  check(!st.err, `the Standard roof starts ${st.err ?? ""}`);
+  if (!st.err) {
+    g = st.s;
+    const paid = cash0 - (g.cash + (g.loc?.balance ? -g.loc.balance : 0));
+    check(Math.abs(paid - want) <= 1, `it is paid at the Standard price: ${paid} vs ${want}`);
+    check(g.holdings[lot].program?.grade === 0.5, "the job carries its grade");
+    for (let m = 0; m < 6 && g.holdings[lot]?.program; m++) g = E.advanceQuarter(g, parcels, bbls, adjacency);
+    const rec2 = E.resolveRec(parcels, g, lot);
+    check(g.gradesOf?.[lot]?.roof === 0.5 && g.gradesOf[lot].facade === mixG.facade, "the roof is Standard from now on, the rest unchanged");
+    check(rec2.buildSpec > mixSpec, `the building reads a little higher: ${mixSpec.toFixed(4)} -> ${rec2.buildSpec.toFixed(4)}`);
+    check(E.partLifeM("roof", E.partSpec(rec2, "roof")) === E.partLifeM("roof", 0.5), "the new roof lasts as a Standard one");
+    check(Math.abs(E.condCeiling(rec2, g.month) - E.condCeiling(rec, g.month)) < 1e-12, "the bones and ceiling are untouched");
+    const opts2 = E.partGrades(rec2, "roof");
+    check(opts2[0].label === "Standard" && opts2.length === 3, `next time: ${opts2.map((o) => o.label).join(", ")}`);
+  }
+}
 console.log(`\nBUILD GRADES: ${bad} failures\n`);
 process.exit(bad ? 1 : 0);

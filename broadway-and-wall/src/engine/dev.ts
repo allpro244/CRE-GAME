@@ -5,7 +5,7 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, opexPsf, plantSave, PART_END, PART_IDS, partSpec, specOfGrades, partNew, partsMean, partDueM, type PartId, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, siteGroundMult, tradeAreaDemand } from "./value";
+import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, opexPsf, plantSave, PART_END, PART_IDS, partSpec, specOfGrades, partNew, partsMean, partDueM, type PartId, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, buildTier, gradesAt, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, siteGroundMult, tradeAreaDemand } from "./value";
 import type { ParcelTable, ParcelRecord, BuildGrades } from "@/data/types";
 import { rentMultOf } from "./regime";
 import type { BtsCommitment, Builder, BuildingDesign, BuildingParts, BuiltClass, Contract, Holding, DevUse, Development, Econ, GameState, JobSaid, MerchantBook, Rival, UseMix } from "./types";
@@ -3669,9 +3669,38 @@ export function programOfPart(k: PartId): CapProgram { return PROGRAMS.find((p) 
 export function programArea(rec: { bldgArea: number; floors?: number }, p: Pick<CapProgram, "part">): number {
   return p.part === "roof" ? rec.bldgArea / Math.max(1, rec.floors ?? 1) : rec.bldgArea;
 }
-/** A job at the grade of the part it replaces (PR 12): its $/sf times that grade's cost multiplier (proforma.ts specCostMult; Standard is 1). */
-export function programCost(rec: { bldgArea: number; floors?: number; buildSpec?: number; grades?: BuildGrades }, s: GameState, p: CapProgram): number {
-  return Math.round(programArea(rec, p) * p.costPsf * specCostMult(partSpec(rec, p.part)) * s.econ.costIdx);
+/** A job at the grade of the part it replaces (PR 12), or at the grade it is replaced with (PR 14): its $/sf times that grade's cost multiplier (proforma.ts specCostMult; Standard is 1). */
+export function programCost(rec: { bldgArea: number; floors?: number; buildSpec?: number; grades?: BuildGrades }, s: GameState, p: CapProgram, grade?: number): number {
+  return Math.round(programArea(rec, p) * p.costPsf * specCostMult(grade ?? partSpec(rec, p.part)) * s.econ.costIdx);
+}
+
+/**
+ * THE GRADES A PART CAN BE REPLACED AT (BUILDING_QUALITY_PLAN.md PR 14): like
+ * for like by default, or one named step up or down (value.ts BUILD_TIERS) —
+ * a Standard lobby redone to Premium, a Premium roof put back as Standard.
+ * One step, because a job replaces the part, not the building around it: the
+ * bones and the other parts stay what they are. Like for like comes first.
+ */
+export function partGrades(rec: { buildSpec?: number; grades?: BuildGrades }, k: PartId): { spec: number; label: string; same: boolean }[] {
+  const now = partSpec(rec, k);
+  const i = BUILD_TIERS.indexOf(buildTier(now));
+  const out = [{ spec: now, label: buildTier(now).label, same: true }];
+  for (const j of [i - 1, i + 1]) {
+    const t = BUILD_TIERS[j];
+    if (t && Math.abs(t.spec - now) > 1e-9) out.push({ spec: t.spec, label: t.label, same: false });
+  }
+  return out;
+}
+/** The record as it reads once part `k` is at grade `g`: the grades with that one changed, and the one spec read from them (value.ts specOfGrades). */
+export function withPartGrade<R extends { buildSpec?: number; grades?: BuildGrades }>(rec: R, k: PartId, g: number): R {
+  const grades = { ...(rec.grades ?? gradesAt(rec.buildSpec ?? 0.5)), [k]: g };
+  return { ...rec, grades, buildSpec: specOfGrades(grades) };
+}
+/** A grade the job may be done at: one of partGrades, or nothing (like for like). */
+function gradeFor(rec: { buildSpec?: number; grades?: BuildGrades }, k: PartId, grade?: number): number | undefined {
+  if (grade === undefined) return undefined;
+  const ok = partGrades(rec, k).find((x) => Math.abs(x.spec - grade) < 1e-9);
+  return ok && !ok.same ? ok.spec : undefined;
 }
 
 /**
@@ -3736,22 +3765,25 @@ function partsOf(h: Holding): BuildingParts {
 }
 /** Under this much of a point from new, a part is new: there is nothing to replace. [D: half a point of a 0-100 score, the card's rounding] */
 const PART_NEW_EPS = 0.005;
-export function programEffect(s: GameState, rec: ParcelRecord, h: Holding, p: CapProgram): ProgramEffect {
+export function programEffect(s: GameState, rec: ParcelRecord, h: Holding, p: CapProgram, grade?: number): ProgramEffect {
   const parts = partsOf(h);
   const partFrom = parts[p.part];
-  const partTo = Math.max(partFrom, partNew(rec, s.month, p.part));
+  // at another grade the part lands where a new one of that grade opens (PR 14)
+  const g = gradeFor(rec, p.part, grade);
+  const partTo = g === undefined ? Math.max(partFrom, partNew(rec, s.month, p.part)) : partNew(withPartGrade(rec, p.part, g), s.month, p.part);
   const dueM = partDueM(rec, p.part, partFrom, s.month);
   const state: ProgramEffect["state"] = h.program?.id === p.id ? "running" : dueM <= s.month ? "due" : "fresh";
   const from = h.condIdx ?? partsMean(parts);
   const to = partsMean({ ...parts, [p.part]: partTo });
+  const rec1 = g === undefined ? rec : withPartGrade(rec, p.part, g);
   const r0 = marketRentPsfYr(rec, s.econ, condGrade(from), from);
-  const r1 = marketRentPsfYr(rec, s.econ, condGrade(to), to);
+  const r1 = marketRentPsfYr(rec1, s.econ, condGrade(to), to);
   let opexPct = 0;
   if (p.part === "mech" && rec.class !== "land") {
     // new plant against what the plant saves today (value.ts plantSave)
     const cls = rec.class as BuiltClass;
     const after = { ...h, programsDone: { ...(h.programsDone ?? {}), systems: s.month }, parts: { ...parts, mech: partTo }, condIdx: to };
-    const a = opexPsf(cls, s.econ, plantSave(rec, h), h.service), b = opexPsf(cls, s.econ, plantSave(rec, after), h.service);
+    const a = opexPsf(cls, s.econ, plantSave(rec, h), h.service), b = opexPsf(cls, s.econ, plantSave(rec1, after), h.service);
     opexPct = a > 0 ? b / a - 1 : 0;
   }
   return { state, dueM, partFrom, partTo, condFrom: from, condTo: to, rentPct: r0 > 0 ? r1 / r0 - 1 : 0, opexPct };
@@ -3762,7 +3794,7 @@ export function startProgram(...a: Parameters<typeof startProgramUncapped>): Ret
   return withinAdvanceCap(a[0], startProgramUncapped(...a));
 }
 /** Why this job cannot start on this building now, or null. The click and the automatic start ask the same questions. */
-function programRefusal(s: GameState, parcels: ParcelTable, bbl: string, h: Holding, rec: ParcelRecord, p: CapProgram): string | null {
+function programRefusal(s: GameState, parcels: ParcelTable, bbl: string, h: Holding, rec: ParcelRecord, p: CapProgram, grade?: number): string | null {
   if (h.groundLeased || s.groundLeases?.[bbl]) return "The ground lessee controls the building and its capital plan.";
   if (rec.class === "land" || !rec.bldgArea) return "Nothing to improve on a vacant lot.";
   { const why = consentFor(s, h, "redevelop"); if (why) return why; }
@@ -3770,11 +3802,12 @@ function programRefusal(s: GameState, parcels: ParcelTable, bbl: string, h: Hold
   // A PART CAN BE REPLACED WHENEVER IT IS NOT NEW (BUILDING_QUALITY_PLAN.md
   // PR 8): when it falls due, or earlier when the market makes it pay. A
   // new part has nothing to give.
-  if (partsOf(h)[p.part] >= partNew(rec, s.month, p.part) - PART_NEW_EPS) return `The ${p.label.toLowerCase()} here is as good as new.`;
+  // At another grade even a new part can be redone (PR 14).
+  if (grade === undefined && partsOf(h)[p.part] >= partNew(rec, s.month, p.part) - PART_NEW_EPS) return `The ${p.label.toLowerCase()} here is as good as new.`;
   // A facade, a plant replacement or a new lobby is capital spend on a
   // building you already own and intend to keep — the exact thing a corporate
   // revolver exists to bridge until the higher rents show up on the roll.
-  const cost = programCost(rec, s, p);
+  const cost = programCost(rec, s, p, grade);
   const liq = spendable(s, parcels);
   if (liq.total < cost) {
     return `${p.label} costs ${money(cost)}; available ${money(liq.total)} `
@@ -3783,21 +3816,25 @@ function programRefusal(s: GameState, parcels: ParcelTable, bbl: string, h: Hold
   return null;
 }
 /** The job starts: paid through the ledger now, done in its months (tickPrograms). Mutates `s`. */
-function beginProgram(s: GameState, parcels: ParcelTable, bbl: string, rec: ParcelRecord, p: CapProgram, auto = false) {
-  const cost = programCost(rec, s, p);
+function beginProgram(s: GameState, parcels: ParcelTable, bbl: string, rec: ParcelRecord, p: CapProgram, auto = false, grade?: number) {
+  const cost = programCost(rec, s, p, grade);
   fundAndBook(s, parcels, cost, "capex", { bbl });
-  s.holdings[bbl].program = { id: p.id, untilM: s.month + p.months };
-  s.news.unshift({ q: s.month, kind: "info", text: `${p.label} started${auto ? " (due, replaced on your standing order)" : ""} · ${rec.address} · ${money(cost)}.` });
+  s.holdings[bbl].program = { id: p.id, untilM: s.month + p.months, ...(grade !== undefined ? { grade } : {}) };
+  const at = grade !== undefined ? ` to ${buildTier(grade).label}` : "";
+  s.news.unshift({ q: s.month, kind: "info", text: `${p.label}${at} started${auto ? " (due, replaced on your standing order)" : ""} · ${rec.address} · ${money(cost)}.` });
 }
-function startProgramUncapped(s: GameState, parcels: ParcelTable, bbl: string, programId: string): { s: GameState; err?: string } {
+/** Start a job on a part: like for like, or at `grade`, one named step from its grade (partGrades). */
+function startProgramUncapped(s: GameState, parcels: ParcelTable, bbl: string, programId: string, grade?: number): { s: GameState; err?: string } {
   const h = s.holdings[bbl];
   const rec = resolveRec(parcels, s, bbl);
   const p = PROGRAMS.find((x) => x.id === programId);
   if (!h || !rec || !p) return { s, err: "No such program." };
-  const why = programRefusal(s, parcels, bbl, h, rec, p);
+  const g = gradeFor(rec, p.part, grade);
+  if (grade !== undefined && g === undefined && Math.abs(grade - partSpec(rec, p.part)) > 1e-9) return { s, err: "A part is replaced like for like or one grade up or down." };
+  const why = programRefusal(s, parcels, bbl, h, rec, p, g);
   if (why) return { s, err: why };
   const next = clone(s);
-  beginProgram(next, parcels, bbl, rec, p);
+  beginProgram(next, parcels, bbl, rec, p, false, g);
   return { s: next };
 }
 
@@ -3805,15 +3842,23 @@ export function tickPrograms(s: GameState, parcels: ParcelTable) {
   for (const h of Object.values(s.holdings)) {
     if (h.program && s.month >= h.program.untilM) {
       h.programsDone = { ...(h.programsDone ?? {}), [h.program.id]: s.month };
-      const rec = resolveRec(parcels, s, h.bbl);
       const p = PROGRAMS.find((x) => x.id === h.program!.id);
+      // AT ANOTHER GRADE (PR 14) the part's grade is the building's from now
+      // on, in the save (s.gradesOf, read by resolveRec): what it wears,
+      // costs to replace, saves on plant and reads to a buyer.
+      const g = h.program.grade;
+      if (g !== undefined && p) {
+        const r0 = resolveRec(parcels, s, h.bbl);
+        if (r0) (s.gradesOf ??= {})[h.bbl] = withPartGrade(r0, p.part, g).grades!;
+      }
+      const rec = resolveRec(parcels, s, h.bbl);
       // THE PART IS NEW (BUILDING_QUALITY_PLAN.md PR 8): the job replaces it,
       // up to where this building opens under the ceiling its age leaves
       // (value.ts partNew), because you cannot make a 1928 walk-up read as
       // new construction. The other three are untouched.
       if (rec && p) {
         const parts = partsOf(h);
-        parts[p.part] = Math.max(parts[p.part], partNew(rec, s.month, p.part));
+        parts[p.part] = g !== undefined ? partNew(rec, s.month, p.part) : Math.max(parts[p.part], partNew(rec, s.month, p.part));
         h.parts = parts;
         h.condIdx = partsMean(parts);
         h.condition = condGrade(h.condIdx);

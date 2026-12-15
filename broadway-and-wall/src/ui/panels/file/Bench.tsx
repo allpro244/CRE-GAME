@@ -34,7 +34,7 @@ import {
 } from "@/engine/leasing";
 import { LEASE_TERM_M } from "@/engine/market";
 import { leaseUpMonthsOf } from "@/engine/proforma";
-import { PROGRAMS, programCost, programEffect, demolitionCost, replacementCost } from "@/engine/dev";
+import { PROGRAMS, programCost, programEffect, partGrades, demolitionCost, replacementCost } from "@/engine/dev";
 import { partSchedule } from "@/engine/capplan";
 import { spendable } from "@/engine/credit";
 import type { AutoCaps } from "@/engine/leasing";
@@ -624,17 +624,22 @@ function Schedule({ f, game, plan, gav }: P & { plan: 0 | 1; gav: number }) {
   );
 }
 
-function WorksLever({ f, game }: P) {
+export function WorksLever({ f, game }: P) {
   const { rec, h, bbl } = f;
+  // the grade each part would be replaced at: like for like unless picked (PR 14)
+  const [pick, setPick] = useState<Record<string, number>>({});
   return (
     <div className="pf-rows">
       {PROGRAMS.map((p) => {
-        const e = programEffect(game, rec, h, p);
-        const cost = programCost(rec, game, p);
+        const grades = partGrades(rec, p.part);
+        const g = pick[p.id];
+        const other = g !== undefined && !grades.find((x) => x.same && Math.abs(x.spec - g) < 1e-9) ? g : undefined;
+        const e = programEffect(game, rec, h, p, other);
+        const cost = programCost(rec, game, p, other);
         const bits: string[] = [];
         if (e.rentPct >= 0.005) bits.push(`rent +${(e.rentPct * 100).toFixed(0)}%`);
         if (e.opexPct <= -0.005) bits.push(`operating cost ${(e.opexPct * 100).toFixed(0)}%`);
-        const isNew = e.partTo - e.partFrom < 0.005;
+        const isNew = other === undefined && e.partTo - e.partFrom < 0.005;
         const what = isNew ? "as good as new" : bits.length ? bits.join(", ") : "little rent gain at this building's age";
         const due = e.dueM <= game.month ? "due now" : `due ${monthLabel(e.dueM)}`;
         return (
@@ -642,11 +647,19 @@ function WorksLever({ f, game }: P) {
             <div>
               <b>{p.label}</b>
               <span>{Math.round(condScore100(e.partFrom))} → {Math.round(condScore100(e.partTo))} · {due} · {what} · building condition {Math.round(condScore100(e.condFrom))} → {Math.round(condScore100(e.condTo))} · {p.months} months</span>
+              {e.state !== "running" && (
+                <span className="pf-grade-pick" title="Replace like for like, or one grade up or down. The new grade is the part's from then on: what it costs, how long it lasts and how it reads to a buyer.">
+                  {grades.map((x) => (
+                    <button key={x.spec} type="button" className={"btn btn-xs" + ((other === undefined ? x.same : Math.abs(x.spec - other) < 1e-9) ? " on" : "")}
+                      onClick={() => setPick({ ...pick, [p.id]: x.spec })}>{x.label}{x.same ? " (as is)" : ""}</button>
+                  ))}
+                </span>
+              )}
             </div>
             {e.state === "running" ? <em>under way to {monthLabel(h.program!.untilM)}</em>
               : isNew ? <em className="pf-good">new</em>
               : <button type="button" className={"btn btn-sm" + (e.state === "due" ? " btn-buy" : "")} disabled={!!h.program} title={h.program ? "One job at a time" : e.state === "due" ? "Past its life: replacing it now" : "Replacing it before it falls due"}
-                  onClick={() => useStore.getState().program(bbl, p.id)}>Replace · {usd(cost)}</button>}
+                  onClick={() => useStore.getState().program(bbl, p.id, other)}>{other === undefined ? "Replace" : `Replace as ${grades.find((x) => x.spec === other)!.label}`} · {usd(cost)}</button>}
           </div>
         );
       })}

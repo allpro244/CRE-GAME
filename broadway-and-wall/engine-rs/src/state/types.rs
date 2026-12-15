@@ -4090,6 +4090,7 @@ pub struct YourStudy {
 pub struct HoldingProgram {
     pub id: String,
     pub untilM: JsNum,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub grade: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

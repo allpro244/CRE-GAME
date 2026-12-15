@@ -9,6 +9,21 @@ Absorbs `CAPEX_WORKS_PLAN.md`. The first pass of this plan (six parts, six
 readings, weather, facade law) was cut down in this pass; the cuts and why
 are in §3.
 
+**Status (2026-12-15): all five phases built** on branch
+`claude/realestate-game-claude-code-32bppd` (PR 1258). Phase 1: the score
+card. Phase 2: four parts, their lives and wear, plant savings by the
+mechanicals, Maintain/Defer upkeep (Reposition gone; a leaking roof wears the
+rest). Phase 3: works replace a part; the ten-year schedule; "replace parts
+when due". Phase 4: newer stock named on the Newness line. Phase 5: grades
+by part (`s.gradesOf`, value.ts `GRADE_SHARE` 37/3/16/32/12 [S~]); the one
+spec buyers and lenders read is their cost-weighted mean; the ceiling reads
+the bones; each part wears, opens and prices at its own grade; the studio's
+"Custom" quality picks a grade per part; a works job replaces like for like
+or one grade up or down (dev.ts `partGrades`, the grade lands in
+`s.gradesOf`). Five equal grades are the preset exactly: a ten-year digest
+of the world is unchanged by phase 5's data (test/build-grades.mjs,
+test/score-card.mjs). Firms build to presets and replace like for like.
+
 ---
 
 ## 1. What exists today (read from the code, 2026-12-14)

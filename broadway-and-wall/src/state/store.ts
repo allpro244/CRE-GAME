@@ -420,7 +420,7 @@ interface AppState {
   acceptCounter: (bbl: string) => void;
   walkAway: (bbl: string) => void;
   raze: (bbl: string) => void;
-  program: (bbl: string, id: string) => void;
+  program: (bbl: string, id: string, grade?: number) => void;
   stance: (bbl: string, v: number, use?: BuiltClass) => void;
   flatsPricing: (bbl: string, mode: "office" | "set") => void;
   ops: (bbl: string, v: { service?: -1 | 0 | 1; plan?: 0 | 1; autoReplace?: boolean }) => void;
@@ -1857,10 +1857,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  program: (bbl, id) => {
+  program: (bbl, id, grade) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = startProgram(game, parcels, bbl, id);
+    const r = startProgram(game, parcels, bbl, id, grade);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast("Program funded.");

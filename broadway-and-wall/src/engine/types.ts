@@ -982,7 +982,7 @@ export interface Holding {
    * Cleared when the job starts. See DevelopSection / setDevDraft.
    */
   devDraft?: DevDraft;
-  program?: { id: string; untilM: number };  // capital program underway
+  program?: { id: string; untilM: number; grade?: number };  // capital program underway; grade: the part is being replaced at another grade (BUILDING_QUALITY_PLAN.md PR 14)
   /**
    * REPLACE PARTS WHEN DUE (BUILDING_QUALITY_PLAN.md §4.3, PR 9; off unless
    * set): the month a part falls due its job starts on its own, at the usual

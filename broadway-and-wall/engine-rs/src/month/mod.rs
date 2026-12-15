@@ -52,6 +52,7 @@ pub mod subject;
 pub mod owners;
 pub mod dealview;
 pub mod holding;
+pub mod holdingsmonth;
 pub mod households;
 pub mod leasedesk;
 pub mod credit;
@@ -2037,23 +2038,17 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&out)
         }),
-        // debt.ts tickLoan on one deed, as sim.ts's holdings loop calls it (state_step_args): the deed, its month's
-        // income, the record the loop resolved, and the line's memo as the loop left it (credit.ts locMemoOf). Returns
-        // what the loan took, of it the sweep's prepayment, and the memo it leaves.
-        "tickLoan" => return lots::with_parcels(|p| {
-            let a = STEP_ARGS.with(|a| a.borrow().clone()).expect("tickLoan: no arguments (state_step_args)");
-            let bbl = a["bbl"].as_str().expect("tickLoan: bbl").to_string();
-            // a NaN income crosses as null
-            let cf = a["cf"].as_f64().unwrap_or(f64::NAN);
-            let rec: Option<crate::state::types::ParcelRecord> = serde_json::from_value(a["rec"].clone()).expect("tickLoan: rec");
-            let memo: Option<[f64; 4]> = serde_json::from_value(a["locMemo"].clone()).expect("tickLoan: locMemo");
+        // sim.ts holdingsMonth and debtClaims (state_step_args): handed the line's memo as the month left it (and
+        // debtClaims what the line had drawn as the month opened); each returns the memo it leaves
+        "holdingsMonth" | "debtClaims" => return lots::with_parcels(|p| {
+            let a = STEP_ARGS.with(|a| a.borrow().clone()).expect("holdingsMonth/debtClaims: no arguments (state_step_args)");
+            let memo: Option<[f64; 4]> = serde_json::from_value(a["locMemo"].clone()).expect("locMemo");
             credit::loc_memo_set(memo.map(|m| (m[0], m[1], m[2], m[3])));
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
-            let mut swept = 0.0;
-            let paid = playerloans::tick_loan(s, &mut dv, p, &mut snap, rec.as_ref(), &bbl, cf, &mut swept);
-            let left = credit::loc_memo_get().map(|m| vec![m.0, m.1, m.2, m.3]);
-            ret(&(crate::state::JsNum(paid), crate::state::JsNum(swept), left.map(|v| v.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())))
+            if name == "holdingsMonth" { holdingsmonth::holdings_month(s, &mut dv, p, &mut snap); }
+            else { holdingsmonth::debt_claims(s, &mut dv, p, &mut snap, a["drawnAtOpen"].as_f64().unwrap_or(f64::NAN)); }
+            ret(&credit::loc_memo_get().map(|m| [crate::state::JsNum(m.0), crate::state::JsNum(m.1), crate::state::JsNum(m.2), crate::state::JsNum(m.3)]))
         }),
         "tickHouseholdRegister" => { if s.households.is_some() { lots::with_parcels(|p| households::tick_household_register(s, p)) } }
         "tickStreetLoans" => lots::with_parcels(|p| streetloans::tick_street_loans(s, p)),

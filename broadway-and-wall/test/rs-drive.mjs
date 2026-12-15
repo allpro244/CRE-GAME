@@ -95,8 +95,9 @@ const GAPS = { tickStreetLoans: (s) => !s.streetLoans };
  * in the month); the Rust arm returns what it booked, firm by firm, and it is booked here the same way.
  */
 const SIDE = {
-  // credit.ts's memo of the line's room is module memory too: tickLoan is handed it and returns the one it leaves
-  tickLoan: (s, ret) => { E.setLocMemo(s, ret[2]); return ret; },
+  // credit.ts's memo of the line's room is module memory too: these steps are handed it and return the one they leave
+  holdingsMonth: (s, ret) => { E.setLocMemo(s, ret); return ret; },
+  debtClaims: (s, ret) => { E.setLocMemo(s, ret); return ret; },
   tickStreetRolls: (s, ret) => ret.forEach((o, i) => { const r = s.rivals[i]; if (r) { E.noteRivalOpex(r, "capex", o.capex); E.noteRivalOpex(r, "leasing", o.leasing); } }),
 };
 const driven = {};

@@ -150,14 +150,15 @@ jobs:
             test: rs-drive.mjs
             args: --months 3 --seeds 550991,12007
           # the same two, the player opening with levered deeds (test/rs-player.mjs) so the holdings loop runs, on the
-          # player's debt steps (tickLoan once a deed; ~1 min each). The street's rolls differ on the player's deeds
-          # (RUST_PORT_PLAN.md, tickLoan in the month), so they are proved in the runs above, not here.
+          # player's deeds and debt (holdingsMonth, debtClaims, the facility, workouts, the line; ~1 min each). The
+          # street's rolls differ on the player's deeds (RUST_PORT_PLAN.md, the holdings loop in the month), so they
+          # are proved in the runs above, not here.
           - part: the player's loans in the month
             test: rs-shadow.mjs
-            args: --months 3 --seeds 550991,12007 --levered --only tickLoan,tickFacility,tickWorkouts,tickLoc
+            args: --months 3 --seeds 550991,12007 --levered --only holdingsMonth,debtClaims,tickFacility,tickWorkouts,tickLoc
           - part: the player's loans driven by Rust
             test: rs-drive.mjs
-            args: --months 3 --seeds 550991,12007 --levered --only tickLoan,tickFacility,tickWorkouts,tickLoc
+            args: --months 3 --seeds 550991,12007 --levered --only holdingsMonth,debtClaims,tickFacility,tickWorkouts,tickLoc
     name: rust replay (${{ matrix.part }})
     env:
       READERS: resolveRecAll,resolveRecBareAll,rentAll,landAll,valueAll,syncStreetRolls,holdersAll,dealViewAll,valueToAll,appraiseAll,markAll,billsAll,planIncome,planUse,residualAll,roomAll,limitAll,ticketAll,bidAll,tapeAll,landBidAll,holderLifeAll,holderBooksAll,holderTaxAll,holderViewAll,holderFloorAll,streetShopAll,tenantMarketAll,leaseReadsAll,locCtxAll

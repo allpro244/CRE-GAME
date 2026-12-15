@@ -384,7 +384,7 @@ pub fn quiet_desk_and_century(s: &mut GameState) {
 }
 
 /// books.ts outsideShare: the minority's share of a deed's income on the firm's statement.
-fn outside_share(s: &GameState, h: &Holding) -> f64 {
+pub(super) fn outside_share(s: &GameState, h: &Holding) -> f64 {
     if s.syndications.as_ref().is_some_and(|x| x.get(&h.bbl).is_some()) { return 1.0 - super::sale::tax_share(s, h); }
     let co = super::fund::co_share_on(s, h);
     if co > 0.0 { return co; }

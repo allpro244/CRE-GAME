@@ -33,6 +33,13 @@ const rs = createRequire(import.meta.url)(`${TYPED}/engine_rs.js`);
 const MONTHS = Number(arg("--months", 12));
 const SEEDS = arg("--seeds", "550991,12007").split(",").map(Number);
 /** Each ported step and how TypeScript runs it on a state. */
+/** debtClaims's line at the month's opening: as it stands, or a draw already made this month (the notice's two ways). */
+const drawnAtOpenOf = (s) => (s.loc?.drawnTotal ?? 0) - (s.month % 2 ? 0 : 2.5e5);
+/** What a step is handed besides the state (sim.ts viaRs `args`), read off the state it starts from. */
+const ARGS = {
+  holdingsMonth: () => ({ locMemo: null }),
+  debtClaims: (s) => ({ drawnAtOpen: drawnAtOpenOf(s), locMemo: null }),
+};
 const ALL = {
   tickOilPrice: (s) => E.tickOilPrice(s),
   tickOpexInputs: (s) => E.tickOpexInputs(s),
@@ -294,6 +301,10 @@ const ALL = {
   // credit.ts tickLoc: the line's month (the annual review, interest, the shortfall drawn, idle cash swept, an
   // over-advance called back and, after a quarter, charged the default margin)
   tickLoc: (s) => E.tickLoc(s, parcels),
+  // sim.ts holdingsMonth (the player's deeds, one month) and debtClaims (the facility, the line covering the account,
+  // its notice): each with no memo of the line as it starts (ARGS), returning the memo it leaves
+  holdingsMonth: (s) => { E.holdingsMonth(s, parcels); return E.locMemoOf(s); },
+  debtClaims: (s) => { E.debtClaims(s, parcels, drawnAtOpenOf(s)); return E.locMemoOf(s); },
   // debt.ts tickLoan on every deed, as sim.ts calls it (the deed's cash flow is its last booked month here), and
   // what each loan took, and of it the sweep's prepayment
   tickLoanAll: (s) => {
@@ -2595,6 +2606,33 @@ const PREP = {
   // ago or never; swept, a clean quarter in, a breach of 23 months, arrears of two, a crumb left; a coverage or an LTV
   // breach, curable or not, cash to cure it or none, cures switched off; filed and in foreclosure (senior or junior);
   // mezz floating, maturing, behind, retired; on a quarter's test month or a year's turn
+  // tickLoanAll's notes, and the deeds' month around them: a renovation due, a leased fee, a JV partner (a month
+  // in surplus or short), a lease-up reserve to draw or to close (shell floors left or not), the trailing books full
+  // (noi12, cfHistory, a century of quarters), a quarter's month or not; the line drawn or not
+  holdingsMonth: (x) => {
+    PREP.tickLoanAll(x);
+    const m = x.month;
+    if (rand() < 0.5) x.month = m - (m % 3);
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.15) h.renovatingUntilM = x.month - Math.floor(rand() * 2);
+      if (rand() < 0.2 && !h.fundOwned && !h.fundShare) h.jv = { partner: "Partner LP", share: 0.2 + rand() * 0.3, sinceM: m - 12, price: 1e6 };
+      if (h.loan && rand() < 0.4) h.loan.leaseUpRoom = rand() < 0.1 ? 0.4 : 1e4 + rand() * 1e6;
+      if (rand() < 0.3) h.shellSf = { office: 1000 + rand() * 5000 }; else if (rand() < 0.5) delete h.shellSf;
+      if (rand() < 0.3) h.noi12 = Array.from({ length: 12 }, () => (rand() - 0.2) * 2e5);
+      if (rand() < 0.3) h.cfHistory = Array.from({ length: 40 }, () => Math.round((rand() - 0.3) * 1e5));
+      if (rand() < 0.2) h.hist = Array.from({ length: 400 }, (_, i) => [m - 1200 + 3 * i, 900, 3000, 1e6]);
+      if (rand() < 0.2) for (const t of h.tenants) if (rand() < 0.5) t.freeUntilM = x.month + 1 + Math.floor(rand() * 6);
+    }
+    for (const g of Object.values(x.groundLeases ?? {})) if (x.holdings?.[g.bbl] && rand() < 0.5) x.holdings[g.bbl].groundLeased = true;
+  },
+  // creditAll's book with the facility on some deeds (tickFacility's PREP where it has one), the account overdrawn or
+  // not, the line paying the notes already or not
+  debtClaims: (x) => {
+    (PREP.tickFacility ?? PREP.creditAll)(x);
+    const c = rand();
+    if (c < 0.4) x.cash = -2e6 * rand(); else if (c < 0.6) x.cash = 1e5 * rand();
+    if (x.loc && rand() < 0.5) x.loc.payingNotes = true;
+  },
   tickLoanAll: (x) => {
     PREP.creditAll(x);
     x.month += Math.floor(rand() * 13);
@@ -5221,7 +5259,9 @@ const FUZZ = Number(arg("--fuzz", 8));
  * price index scaled toward zero makes that ratio hundreds, and both engines then build a register of
  * millions and run out of memory. The ratio's inputs stay real; everything else the step reads is jittered.
  */
-const REAL = { tickHouseholdRegister: ["wageIdx", "natWageIdx", "cpi", "natCpi", "priceLevel", "fiscalRel", "bsMigPull", "population"] };
+// holdingsMonth: a jittered locIdxMeanBy makes every building's opex NaN, and a NaN on the month's books is a separate gap
+// (fund.rs `add` puts a NaN line back to 0 on the next amount, where TypeScript keeps NaN; RUST_PORT_PLAN.md)
+const REAL = { holdingsMonth: ["locIdxMeanBy"], tickHouseholdRegister: ["wageIdx", "natWageIdx", "cpi", "natCpi", "priceLevel", "fiscalRel", "bsMigPull", "population"] };
 let lcg = 0x2545f491;
 const rand = () => ((lcg = (Math.imul(lcg, 1664525) + 1013904223) >>> 0) / 4294967296);
 /** Scales every number held directly on `o` (an object or an array) and on what is `depth` levels under it. */
@@ -5353,7 +5393,7 @@ for (const seed of SEEDS) {
       if (after !== text1) moved[step] = (moved[step] ?? 0) + 1;
       // RS_COVER=1: which kinds of news the step wrote, to see the branches a replay reached
       if (process.env.RS_COVER) { const n0 = JSON.parse(text1).news?.[0]; for (const n of ts.news ?? []) { if (n0 && n.q === n0.q && n.text === n0.text) break; const k = `${step}: ${String(n.text).split(/ [·,]/)[0].slice(0, 40)}`; cover[k] = (cover[k] ?? 0) + 1; } }
-      const [got, gotRet] = rs.state_step(step, text1).split("\u0001");
+      const [got, gotRet] = (ARGS[step] ? rs.state_step_args(step, text1, JSON.stringify(ARGS[step](JSON.parse(text1)))) : rs.state_step(step, text1)).split("\u0001");
       // tickSplits writes the Rust table: the next replay starts from the city's
       if (step === "tickSplits") rs.parcels_load(PARCELS_TEXT);
       if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} ${step}: ${got}`); process.exit(1); }

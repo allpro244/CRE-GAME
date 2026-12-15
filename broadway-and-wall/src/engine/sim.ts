@@ -1513,18 +1513,14 @@ export function holdingsMonth(s: GameState, parcels: ParcelTable): void {
     // prepayment: the same dollars leave the deed (cf below is unchanged, so a
     // JV split and a vehicle's settlement move exactly what they did), but
     // they are principal repaid, not debt service (types.ts logPrincipal).
-    // (In Rust: the step "tickLoan" is handed the deed, its income and the record resolved above, and the line's
-    // memo as the loop left it, credit.ts locMemoOf; it hands back the memo it leaves, RUST_PORT_PLAN.md.)
-    const [debtCash, sweptPrincipal] = viaRs("tickLoan", s, () => {
-      const swept = { principal: 0 };
-      return [tickLoan(s, parcels, rec, h, noiQ, swept), swept.principal, locMemoOf(s)] as const; // may refi, sweep, or force a sale
-    }, () => ({ bbl: h.bbl, cf: noiQ, rec, locMemo: locMemoOf(s) }));
+    const swept = { principal: 0 };
+    const debtCash = tickLoan(s, parcels, rec, h, noiQ, swept); // may refi, sweep, or force a sale
     logBooks(s, "noi", noiQ, h.bbl);
     // The income statement's revenue line, off the same operating statement
     // the quarterly report below reads (a leased fee's revenue is its coupon).
     stampPnlDeed(s, h, noiQ, h.groundLeased ? null : (operatingStatement(rec, s.econ, h, s.month).egi ?? 0));
-    logBooks(s, "debtSvc", debtCash - sweptPrincipal, h.bbl);
-    logPrincipal(s, -sweptPrincipal, h.bbl);
+    logBooks(s, "debtSvc", debtCash - swept.principal, h.bbl);
+    logPrincipal(s, -swept.principal, h.bbl);
     if (!s.holdings[h.bbl]) continue; // forced sale removed it
     let cf = noiQ - debtCash;
     h.cfHistory.push(Math.round(cf));
@@ -1805,10 +1801,11 @@ function* tickMonthSteps(
   viaRs("closeExchanges", s, () => closeExchanges(s));
 
   // holdings: collect NOI, run the debt stack, finish renovations (holdingsMonth)
-  holdingsMonth(s, parcels);
+  // (In Rust each of these two is handed the line's memo, credit.ts locMemoOf, and hands back the one it leaves.)
+  viaRs("holdingsMonth", s, () => { holdingsMonth(s, parcels); return locMemoOf(s); }, () => ({ locMemo: locMemoOf(s) }));
 
   // the facility, the line covering the account, and the line's one notice (debtClaims)
-  debtClaims(s, parcels, drawnAtOpen);
+  viaRs("debtClaims", s, () => { debtClaims(s, parcels, drawnAtOpen); return locMemoOf(s); }, () => ({ drawnAtOpen, locMemo: locMemoOf(s) }));
   viaRs("tickWorkouts", s, () => tickWorkouts(s, parcels));
 
   viaRs("chargeFirmMonth", s, () => chargeFirmMonth(s, parcels));

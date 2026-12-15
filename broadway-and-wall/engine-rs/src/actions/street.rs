@@ -3,7 +3,7 @@
 //! ceremony, answered as TypeScript answers them and nothing moved (owners.ts coldOnDeed, coldRefuseMsg;
 //! propmarket.ts capReadLine; history.ts distressTally; tenantMarket.ts freeCeilM; broker.ts brokerScore,
 //! houseBrokerName; contractors.ts contractorName; stories.ts storyRank; deliveryNotice.ts deliveryWorthCeremony;
-//! streetRolls.ts lookingFor; jobTrouble.ts jobTrouble; holdSell.ts holdVsSell; attentionRoute.ts routeAttention; plates.ts assignTenantFloors, blocksOf; plans.ts streetReader, ownReadOf).
+//! streetRolls.ts lookingFor; jobTrouble.ts jobTrouble; holdSell.ts holdVsSell; attentionRoute.ts routeAttention; plates.ts assignTenantFloors, blocksOf; plans.ts streetReader, ownReadOf; holderLife.ts holdersUnderPressure).
 
 use serde_json::{json, Value};
 use crate::fmt::{number_to_string, to_fixed};
@@ -176,6 +176,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         // holdVsSell(s, parcels, rec, h, price): the deed by its bbl
         "holdVsSell" => hold_vs_sell(s, arg_str(a, 0), arg_num(a, 1)),
         "routeAttention" => route_attention(s, arg_str(a, 0)),
+        "holdersUnderPressure" => lots::with_parcels(|p| crate::month::holderlife::holders_under_pressure(s, p)),
         // streetReader(id, name?): the reader's record as TypeScript builds it (id, name, mind, quirks: no more)
         "streetReader" => {
             let r = crate::month::firmplans::street_reader(arg_str(a, 0), a.get(1).and_then(Value::as_str));

@@ -1,5 +1,13 @@
 # Street block prototype — Blender + Bevy vs Blender + Godot
 
+> **Decision (owner, 2026-12-15): Godot 4 is the engine for the whole renderer,
+> with Blender for assets.** Measured on the owner's PC (RTX 5070 Ti, 1440p),
+> the whole city ran 2.6-3.6x faster in Godot at every quality level (high: 221
+> fps, slowest 1% at 131, against Bevy's 86 and 48) and loaded faster; Godot also
+> looked better at street level and at dusk. Details: CITY_TEST.md. The Bevy
+> viewers stay here as the record of the comparison.
+
+
 A test, not game code. It answers one question for the owner: **which engine
 should draw a walkable Broadway & Wall?** Both engines get the same block, the
 same art, the same cameras and the same walking rules, so the only thing that

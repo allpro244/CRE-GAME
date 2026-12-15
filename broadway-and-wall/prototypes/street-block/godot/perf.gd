@@ -37,6 +37,8 @@ var route: Array = []
 var bench_tier := 0
 var bench_t := 0.0
 var results: Array = []
+var quit_after := false        # --bench from the command line quits when done; B in the window stays open
+var report := ""               # finished benchmark, shown on screen
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -154,9 +156,19 @@ func _ready() -> void:
 	apply_tier(tier)
 	print("PERF %d blocks built in %d ms on %s" % [grid * grid, Time.get_ticks_msec() - t0, RenderingServer.get_video_adapter_name()])
 	if bench:
+		quit_after = true
+		start_bench()
+
+func start_bench() -> void:
+	bench = true
+	report = ""
+	results.clear()
+	bench_t = 0.0
+	bench_ms.clear(); bench_calls = 0.0; bench_tris = 0.0; bench_n = 0
+	if route.is_empty():
 		_make_route()
-		bench_tier = 0
-		apply_tier(0)
+	bench_tier = 0
+	apply_tier(0)
 
 # Quality levels. Low is meant for integrated graphics, High is the comparison look.
 func apply_tier(t: int) -> void:
@@ -249,12 +261,19 @@ func _unhandled_input(e: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif e is InputEventKey and e.pressed:
 		match e.keycode:
-			KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			KEY_ESCAPE:   # first press frees the mouse, second quits
+				if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+					get_tree().quit()
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			KEY_1: apply_tier(0)
 			KEY_2: apply_tier(1)
 			KEY_3: apply_tier(2)
 			KEY_G: fly = not fly
 			KEY_H: hud.visible = not hud.visible
+			KEY_B: start_bench()
+			KEY_F11:
+				var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		yaw -= e.relative.x * 0.0025
 		pitch = clamp(pitch - e.relative.y * 0.0025, -1.5, 1.5)
@@ -272,12 +291,15 @@ func _stats(ms: Array) -> Dictionary:
 
 func _update_hud() -> void:
 	var st := _stats(frame_ms)
-	hud.text = "%s   tier %s   %d blocks\n%.0f fps   %.1f ms   1%% low %.0f fps\ndraw calls %d   triangles %.1f M   video memory %.0f MB\n1/2/3 quality  G fly  H hide" % [
+	hud.text = "%s   tier %s   %d blocks\n%.0f fps   %.1f ms   1%% low %.0f fps\ndraw calls %d   triangles %.1f M   video memory %.0f MB\n1/2/3 quality  G fly  H hide  F11 full screen  Esc twice quit  B benchmark (about 1.5 minutes)%s" % [
 		RenderingServer.get_video_adapter_name(), ["LOW", "MEDIUM", "HIGH"][tier], grid * grid,
 		st["fps"], st["avg_ms"], st["low1_fps"],
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6,
-		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0]
+		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
+		("\n\n" + report) if report != "" else ""]
+	if bench:
+		hud.text = "BENCHMARK running: %s quality, %.0f of %.0f s   (hands off)\n" % [["LOW", "MEDIUM", "HIGH"][bench_tier], bench_t, bench_seconds + 2.0] + hud.text
 
 var bench_ms: Array = []
 var bench_calls := 0.0
@@ -304,7 +326,11 @@ func _bench_step(delta: float) -> void:
 		bench_tier += 1
 		if bench_tier > 2:
 			_save_results()
-			get_tree().quit()
+			bench = false
+			if quit_after:
+				get_tree().quit()
+			else:
+				apply_tier(2)
 			return
 		apply_tier(bench_tier)
 
@@ -313,7 +339,22 @@ func _save_results() -> void:
 	var out := {"gpu": gpu, "driver": RenderingServer.get_video_adapter_api_version(), "cpu": OS.get_processor_name(),
 		"blocks": grid * grid, "resolution": str(get_viewport().get_visible_rect().size), "results": results}
 	var safe := gpu.to_lower().replace(" ", "_").replace("(", "").replace(")", "").replace(",", "")
-	var path := ProjectSettings.globalize_path("res://../shots/perf_%s.json" % safe.substr(0, 40))
+	var name := "perf_%s.json" % safe.substr(0, 40)
+	# run from the editor or the command line: ../shots; run as the exported program: beside the .exe
+	var dir := ProjectSettings.globalize_path("res://../shots") if OS.has_feature("editor") else OS.get_executable_path().get_base_dir()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var path := dir.path_join(name)
 	var f := FileAccess.open(path, FileAccess.WRITE)
-	f.store_string(JSON.stringify(out, "  "))
+	if f == null:
+		path = OS.get_user_data_dir().path_join(name)
+		f = FileAccess.open(path, FileAccess.WRITE)
+	var text := JSON.stringify(out, "  ")
+	if f != null:
+		f.store_string(text)
+	DisplayServer.clipboard_set(text)
+	var lines := "BENCHMARK DONE (also copied to the clipboard; paste it to Claude)\n%s, %s" % [gpu, out["resolution"]]
+	for r in results:
+		lines += "\n%-6s  %5.0f fps   1%% low %4.0f fps   %5.1f ms" % [r["tier"], r["fps"], r["low1_fps"], r["avg_ms"]]
+	lines += "\nsaved to " + path
+	report = lines
 	print("PERF results saved to ", path)

@@ -86,6 +86,15 @@ drops ambient occlusion and glow, renders at 75% resolution and shows street
 props only within 90 m. Godot simplifies distant meshes on its own at every
 level.
 
+In the window, **B** runs the same benchmark without the command line and
+shows the results on screen (also copied to the clipboard); **F11** toggles
+full screen; **Esc** frees the mouse, and a second Esc quits.
+
+**As a stand-alone program** (nothing to install on the PC that runs it):
+`tools/export-perf.sh` packages the test with Godot's export templates into
+`out/BroadwayStreetTest-windows.zip` (a 210 MB .exe that opens full screen)
+and a Linux build. Results are saved beside the .exe.
+
 ## What is in the kit
 
 Everything on the block is built by `build_block.py` from the game's numbers:

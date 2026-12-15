@@ -3,7 +3,7 @@
 //! ceremony, answered as TypeScript answers them and nothing moved (owners.ts coldOnDeed, coldRefuseMsg;
 //! propmarket.ts capReadLine; history.ts distressTally; tenantMarket.ts freeCeilM; broker.ts brokerScore,
 //! houseBrokerName; contractors.ts contractorName; stories.ts storyRank; deliveryNotice.ts deliveryWorthCeremony;
-//! streetRolls.ts lookingFor; jobTrouble.ts jobTrouble; holdSell.ts holdVsSell; attentionRoute.ts routeAttention).
+//! streetRolls.ts lookingFor; jobTrouble.ts jobTrouble; holdSell.ts holdVsSell; attentionRoute.ts routeAttention; plates.ts assignTenantFloors, blocksOf).
 
 use serde_json::{json, Value};
 use crate::fmt::{number_to_string, to_fixed};
@@ -176,6 +176,15 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         // holdVsSell(s, parcels, rec, h, price): the deed by its bbl
         "holdVsSell" => hold_vs_sell(s, arg_str(a, 0), arg_num(a, 1)),
         "routeAttention" => route_attention(s, arg_str(a, 0)),
+        // assignTenantFloors(rec, tenants) / blocksOf(rec, h): the deed by its bbl, on a copy of its roll (the screens
+        // stack a copy); assignTenantFloors answers the roll it floored
+        "assignTenantFloors" | "blocksOf" => {
+            let bbl = arg_str(a, 0);
+            let Some(mut h) = s.holdings.get(bbl).cloned() else { return Some(Value::Null) };
+            let Some(rec) = lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl) }) else { return Some(Value::Null) };
+            if name == "assignTenantFloors" { crate::month::leasedesk::assign_tenant_floors(&rec, &mut h.tenants); serde_json::to_value(&h.tenants).unwrap() }
+            else { serde_json::to_value(crate::month::leasedesk::blocks_of(&rec, &mut h)).unwrap() }
+        }
         _ => return None,
     })
 }

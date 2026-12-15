@@ -42,6 +42,10 @@ const someDeeds = (s) => [...held(s), ...OTHER, ...bbls.filter((_, i) => i % 157
 
 const HEADS = ["loi", "tenant-ask", "portfolio-bid", "watch", "broker", "fund-idle", "fund-review", "delivered", "bank-seized", "ti-book-fund", "reo", "early-look", "offer", "sale-bids", "contract-close", "nonrenew", "lease-roll", "capital-plan", "tenant-dark", "balloon", "sweep", "arrears", "renewed", "mezz-arrears", "mezz-balloon", "facility-balloon", "facility-sweep", "facility-arrears", "facility-called", "facility-accel", "facility-renewed", "capital-call", "workout", "contract", "talks", "exchange", "note", "npl", "private-ask", "private-borrow", "street-book", "take-private", "line-over", "cash-runway", "cash", "ti-book", "sheet-review", "over", "unknown-kind"];
 export default {
+  assignTenantFloors: { read: true, refused: (r) => r === null, ts: (s, [b]) => { const h = s.holdings[b], r = h && E.resolveRec(parcels, s, b); if (!r) return null; const fl = h.tenants.map((t) => ({ ...t })); E.assignTenantFloors(r, fl); return fl; },
+    cases: (s) => [...held(s), "0-none"].map((b) => [b]) },
+  blocksOf: { read: true, refused: (r) => r === null, ts: (s, [b]) => { const h = s.holdings[b], r = h && E.resolveRec(parcels, s, b); return r ? E.blocksOf(r, { ...h, tenants: h.tenants.map((t) => ({ ...t })) }) : null; },
+    cases: (s) => [...held(s), "0-none"].map((b) => [b]) },
   holdVsSell: { read: true, refused: (r) => r === null, ts: (s, [b, p]) => { const h = s.holdings[b], r = h && E.resolveRec(parcels, s, b); return r ? E.holdVsSell(s, parcels, r, h, p) : null; },
     prep: (x) => ACTIONS.saleProceedsToSeller.prep(x), cases: (s) => [...held(s), "0-none"].flatMap((b) => { const c = Math.max(1e5, s.holdings[b]?.costBasis ?? 1e6); return [Math.round(c * 0.6), c, Math.round(c * 1.5)].map((p) => [b, p]); }) },
   routeAttention: { read: true, noWhy: true, ts: (s, [k]) => E.routeAttention(k, s), prep: (x) => ACTIONS.answerAsk.prep(x),

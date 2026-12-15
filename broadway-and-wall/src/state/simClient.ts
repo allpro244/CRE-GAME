@@ -33,11 +33,13 @@ import { advanceMonth, advanceUntilAttention } from "@/engine/sim";
 import type { GameState } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import type { SimReply, SimRequest } from "./simWorker";
+import { nativeMonth } from "@/engine/nativeMonth";
+import { nativeEngine } from "@/godot/engineClient";
 
 type Adj = Record<string, string[]> | null;
 type Span = ReturnType<typeof advanceUntilAttention>;
 
-let where: "worker" | "ahead" | "page" | "none" = "none";
+let where: "worker" | "ahead" | "page" | "native" | "none" = "none";
 /** How long the page waited for the last month's state, ms (headless checks: window.__sim.waited()). */
 let waited = 0;
 /** Helper shards the month's workers report answered (state/simWorker.ts `helped`), the most any lane has said. */
@@ -199,6 +201,7 @@ function dropGuess() {
  * Nothing if that month is already being closed.
  */
 export function primeAhead(s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Adj) {
+  if (nativeEngine.ready()) return;   // the native engine plays the month: no TypeScript month ahead of it
   if (next && next.from === s && next.parcels === parcels) return;
   closeAhead(s, parcels, bbls, adjacency);
 }
@@ -209,6 +212,15 @@ export async function monthOffThread(s: GameState, parcels: ParcelTable, bbls: s
   try { return await monthCore(s, parcels, bbls, adjacency); } finally { waited = Math.round(performance.now() - t0); }
 }
 async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Adj): Promise<GameState> {
+  // THE DESKTOP APP'S NATIVE ENGINE (Godot started with --native-engine; RUST_PORT_PLAN.md phase 6): the month runs
+  // natively in Godot's process. Off everywhere else; a month it cannot play runs below, as before.
+  if (nativeEngine.ready()) {
+    try {
+      const r = await nativeMonth(s, parcels, bbls, adjacency, (c, a, b, n) => nativeEngine.call(c, a, b, n));
+      where = "native";
+      return r;
+    } catch (e) { console.warn("The native engine could not play this month; it runs here:", String((e as Error)?.message ?? e)); }
+  }
   // Already closed ahead from this very state?
   const ready = next && next.from === s && next.parcels === parcels ? next.p : null;
   if (next && !ready) dropGuess();

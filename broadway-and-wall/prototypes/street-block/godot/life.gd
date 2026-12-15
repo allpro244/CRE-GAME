@@ -192,7 +192,7 @@ func _process(delta: float) -> void:
 					for kk in st:
 						pst[kk] = pst.get(kk, 0) + st[kk]
 		if OS.get_environment("LIFE_PCHECK") != "":
-			print("LIFE_PCHECK over %.0f s: %d person-seconds inside street furniture, %d walker pairs closer than 0.4 m (of %d person-seconds); people step %.2f ms" % [warp, pin, ppair, pn, pus / 1000.0 / maxf(1.0, warp / 0.1)])
+			print("LIFE_PCHECK over %.0f s: %d person-seconds inside street furniture, %d pairs of people closer than 0.4 m (but a group's own) (of %d person-seconds); people step %.2f ms" % [warp, pin, ppair, pn, pus / 1000.0 / maxf(1.0, warp / 0.1)])
 			print("LIFE_PCHECK near the eye (person-seconds): ", pst)
 			get_tree().quit()
 		if check:

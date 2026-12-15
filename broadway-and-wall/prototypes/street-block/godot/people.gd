@@ -497,17 +497,24 @@ func set_obstacles(st) -> void:
 
 
 # the obstacle nearest to overlapping p (a body ~0.3 m across): [centre, r] or [] if clear
-func _obstacle_at(p: Vector2, pad: float, who := -1) -> Array:
+func _obstacle_at(p: Vector2, pad: float, who := -1, group := -1) -> Array:
 	var key := Vector2i(floori(p.x / OBS_CELL), floori(p.y / OBS_CELL))
 	var best := []
 	var bd := 0.0
+	if eye.y < 3.0:
+		# (and the eye at street level: the walker is somebody too)
+		var e2 := Vector2(eye.x, -eye.z)
+		var over_e: float = 1.0 + pad - e2.distance_to(p)
+		if over_e > bd:
+			bd = over_e
+			best = [e2, 1.0]
 	if who >= 0:
 		# (and the other people, where they stood last frame)
 		var k2 := Vector2i(floori(p.x / 2.0), floori(p.y / 2.0))
 		for dx in [-1, 0, 1]:
 			for dy in [-1, 0, 1]:
 				for j in pgrid.get(k2 + Vector2i(dx, dy), []):
-					if j == who:
+					if j == who or (group >= 0 and j - j % 10 == group) or p_mode[j] == SIT:
 						continue
 					var over: float = 0.25 + pad - p_at[j].distance_to(p)
 					if over > bd:
@@ -538,9 +545,9 @@ func _person_at(i: int, q: Vector2) -> Array:
 # p moved out of anything it stands inside (twice: out of one may be into the next); on a kerb
 # (base, a point on the kerb line, nrm in from it) never out past the kerb into the road: round
 # the building side instead
-func _clear_of(p: Vector2, base := Vector2.INF, nrm := Vector2.ZERO, who := -1) -> Vector2:
+func _clear_of(p: Vector2, base := Vector2.INF, nrm := Vector2.ZERO, who := -1, group := -1) -> Vector2:
 	for k in 2:
-		var o := _obstacle_at(p, 0.28, who)
+		var o := _obstacle_at(p, 0.28, who, group)
 		if o.is_empty():
 			break
 		var c: Vector2 = o[0]
@@ -812,7 +819,7 @@ func _step(delta: float) -> void:
 					if p_off[i] + want < 0.4:
 						want = lat + need          # (no room on the kerb side: by the buildings)
 			p_dodge[i] = move_toward(p_dodge[i], want, delta * 1.3)
-			p = _clear_of(p + nrm * p_dodge[i], a + t * (s - cum[g]), nrm, i if p_mode[i] == WALK else -1)
+			p = _clear_of(p + nrm * p_dodge[i], a + t * (s - cum[g]), nrm, i, i - i % 10 if p_mode[i] == GROUP else -1)
 		if (p - centre).length_squared() > r2 and respawns < 8:
 			respawns += 1
 			_spawn(i)
@@ -858,7 +865,9 @@ func _place_member(i: int, lead: int, slot: int) -> void:
 	var ang := TAU * float(slot) / size
 	var pos := mid + (t * cos(ang) + nrm * sin(ang)) * 0.55
 	if avoid and not obs.is_empty() and (pos - Vector2(eye.x, -eye.z)).length_squared() < AVOID_M * AVOID_M:
-		pos = _clear_of(pos)
+		# off the furniture and out of anyone else's way (not their own group's: it stands round)
+		pos = _clear_of(pos, Vector2.INF, nrm, i, lead)
+	p_at[i] = pos
 	_write(i, pos, (mid - pos).normalized())
 
 
@@ -1109,21 +1118,20 @@ func check() -> Array:
 	var close := 0
 	var cnt_n := 0
 	for i in live:
-		if p_mode[i] == SIT or (p_mode[i] == GROUP and i % 10 != 0):
+		if p_mode[i] == SIT:
 			continue
 		if (p_at[i] - Vector2(eye.x, -eye.z)).length() > AVOID_M:
 			continue
 		cnt_n += 1
 		if not _obstacle_at(p_at[i], 0.15).is_empty():
 			inside += 1
-		if p_mode[i] == WALK:
-			var q := p_at[i]
-			var key := Vector2i(floori(q.x / 2.0), floori(q.y / 2.0))
-			for dx in [-1, 0, 1]:
-				for dy in [-1, 0, 1]:
-					for j in pgrid.get(key + Vector2i(dx, dy), []):
-						if j > i and p_mode[j] == WALK and p_at[j].distance_to(q) < 0.4:
-							close += 1
+		var q := p_at[i]
+		var key := Vector2i(floori(q.x / 2.0), floori(q.y / 2.0))
+		for dx in [-1, 0, 1]:
+			for dy in [-1, 0, 1]:
+				for j in pgrid.get(key + Vector2i(dx, dy), []):
+					if j > i and p_mode[j] != SIT and not (p_mode[i] == GROUP and p_mode[j] == GROUP and j - j % 10 == i - i % 10) and p_at[j].distance_to(q) < 0.4:
+						close += 1
 	return [inside, close, cnt_n]
 
 

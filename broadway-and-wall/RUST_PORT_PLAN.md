@@ -1684,6 +1684,12 @@ the month much. So:
     `marketAppraisal`, no grade). The replay found mergers and platform sales choosing differently while
     firmplans.rs `plan_values` returned nothing without a view; it now builds that view itself, so
     `firm_limit(.., None, ..)` is the TypeScript call.
+  - Run through viaRs (sim.ts, inside the firms' window). rs-shadow over 12 months × 2 seeds is identical
+    (24 calls). rs-drive needs a SIDE hook: rivalDebt.ts assumeBook bumps the loan book's revision
+    (loanBookTouched), module memory every desk's walk of the record is keyed on, and a Rust run leaves it where
+    it was. tickRivalTakeovers assumes paper the same way and gets the same hook. With it, seed 550991 drives
+    12 months identical. Seed 12007 differs at month 12 by $1K in firms' offers on two lots, and it differs the
+    same way with tickCorporate left in TypeScript (--skip): that one is not this step's.
   - TRAP: retireInKind's name drops the company word by regex, and the leftmost match wins ("X Estate Co." loses
     " Estate Co.", not " Co.").
 

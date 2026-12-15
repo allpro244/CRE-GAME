@@ -115,6 +115,10 @@ const GAPS = {};
  */
 const SIDE = {
   tickSplits: (s) => { E.restoreCuts(s, parcels, bbls); },
+  // a merger's or a platform's paper moves (rivalDebt.ts assumeBook): the loan book's revision, which every desk's
+  // walk of the record is keyed on, moves with it
+  tickCorporate: () => { E.loanBookTouched(); },
+  tickRivalTakeovers: () => { E.loanBookTouched(); },
   tickStreetRolls: (s, ret) => ret.forEach((o, i) => { const r = s.rivals[i]; if (r) { E.noteRivalOpex(r, "capex", o.capex); E.noteRivalOpex(r, "leasing", o.leasing); } }),
 };
 const driven = {};

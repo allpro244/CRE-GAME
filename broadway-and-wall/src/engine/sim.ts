@@ -1632,7 +1632,7 @@ function* tickMonthSteps(
     tickRivals(s, parcels);
     tickRivalAssembly(s, parcels, adjacency);
     viaRs("tickRivalTakeovers", s, () => tickRivalTakeovers(s, parcels));
-    tickCorporate(s, parcels);
+    viaRs("tickCorporate", s, () => tickCorporate(s, parcels));
     tickOffTape(s, parcels, adjacency ?? {}); // and their desks ring the owners who have not listed (firmDeals.ts)
   }));
   // The mortgage record reconciles against the street the moment the street

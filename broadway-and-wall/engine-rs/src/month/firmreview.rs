@@ -57,14 +57,6 @@ pub(super) fn worth_clearing(s: &GameState, rec: &ParcelRecord, mk: &crate::land
     psf * rec.lotArea.0 - super::value::wreck_cost(rec.bldgArea.0, e.costIdx.0) > super::value::income_value_as_is(&lp, rec, e, grade, None)
 }
 
-// TEMP (not to merge): listings.rs owner_ask_psf, copied from the listings session's open PR (#1287) so the replay
-// runs; swapped for `super::listings::owner_ask_psf` once that lands.
-pub(super) fn owner_ask_psf(lp: &super::value::LandPx, rec: &ParcelRecord, s: &GameState) -> f64 {
-    let e = &s.econ;
-    let belief = match (e.landMkt, e.landBelief) { (Some(m), Some(b)) if m.0 != 0.0 && !m.0.is_nan() && b.0 != 0.0 && !b.0.is_nan() => b.0 / m.0, _ => 1.0 };
-    lp.psf(rec) * belief * crate::fmath::exp(0.15 * super::tenant::hash_normal(&rec.bbl))
-}
-
 /// dev.ts assembledLandBasis: the lead lot at its owner's ask, each neighbour at what its holder is expected to
 /// take, and the assembly's legal and title work; the neighbours merged into the lead lot (mutates s.merged).
 pub(super) fn assembled_land_basis(s: &mut GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::market::Market, bbl: &str, kids: &[String]) -> f64 {
@@ -73,7 +65,7 @@ pub(super) fn assembled_land_basis(s: &mut GameState, p: &JsMap<ParcelRecord>, m
     let mut kids_price = 0.0;
     for k in kids { let kr = super::lots::resolve_rec(p, s, &mut snap, k).unwrap(); kids_price += super::devfeas::redevelopment_basis(s, &kr, mk); }
     let lp = super::value::LandPx::new(&s.econ, Some(mk));
-    let total = owner_ask_psf(&lp, &own, s) * own.lotArea.0 + kids_price + (45_000.0 + 30_000.0 * (kids.len() as f64 + 1.0)) * s.econ.costIdx.0;
+    let total = super::listings::owner_ask_psf(&lp, &own, s) * own.lotArea.0 + kids_price + (45_000.0 + 30_000.0 * (kids.len() as f64 + 1.0)) * s.econ.costIdx.0;
     let m = s.merged.get_or_insert_with(JsMap::new);
     for k in kids { m.set(k, bbl.to_string()); }
     round(total)
@@ -143,16 +135,6 @@ fn drop_proposal(s: &mut GameState, pi: usize) {
     s.cityPlans.as_mut().unwrap().remove(pi);
 }
 
-// TEMP (not to merge): listings.rs house_broker_name (broker.ts houseBrokerName), copied from the listings session's
-// open PR (#1287); swapped for `super::listings::house_broker_name` once that lands.
-fn house_broker_name(s: &GameState, i: f64) -> String {
-    const FIRSTS: [&str; 8] = ["Marsh", "Calloway", "Whitfield", "Ostrander", "Vail", "Kerrigan", "Boland", "Ashe"];
-    const SECONDS: [&str; 8] = ["Reade", "Colton", "Fenwick", "Drummond", "Hale", "Quinn", "Marsden", "Voss"];
-    let (seed, i) = (crate::fmt::number_to_string(s.seed.0), crate::fmt::number_to_string(i));
-    let a = FIRSTS[(super::demand::hash01(&format!("bk:{seed}:{i}:a")) * 8.0).floor() as usize];
-    let b = SECONDS[(super::demand::hash01(&format!("bk:{seed}:{i}:b")) * 8.0).floor() as usize];
-    if a == b { format!("{a} & Partners") } else { format!("{a} {b}") }
-}
 /// beliefs.ts beliefOf, the whole class belief: the firm's own, the street's, or the survey's.
 fn class_belief(s: &GameState, id: &str, k: &str) -> ClassBelief {
     let b = s.beliefs.as_ref();
@@ -172,7 +154,7 @@ fn why_belief(s: &mut GameState, ri: usize, k: &str) -> f64 {
         let mut from: Vec<String> = Vec::new();
         if nc > 0.0 {
             let i = shop.get(1..).and_then(|x| x.parse::<f64>().ok()).filter(|v| *v != 0.0 && !v.is_nan()).unwrap_or(0.0);
-            from.push(format!("{} lease{} through {} this quarter", crate::fmt::number_to_string(nc), if nc == 1.0 { "" } else { "s" }, house_broker_name(s, i)));
+            from.push(format!("{} lease{} through {} this quarter", crate::fmt::number_to_string(nc), if nc == 1.0 { "" } else { "s" }, super::listings::house_broker_name(s, i)));
         }
         if b.ownSf.0 > 0.0 { from.push(format!("its own {}k sf", crate::fmt::number_to_string(round(b.ownSf.0 / 1000.0)))); }
         from.push(format!("a survey {} months old", crate::fmt::number_to_string(b.lagM.0)));

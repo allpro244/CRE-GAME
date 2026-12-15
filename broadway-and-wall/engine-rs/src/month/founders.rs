@@ -96,7 +96,7 @@ fn founder_scheme(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::mark
     let standing = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
     let land = match o.land { Some(l) => l.0, None => if standing { super::devfeas::redevelopment_basis(s, &rec, mk) } else {
         let lp = super::value::LandPx::new(&s.econ, Some(mk));
-        fr::owner_ask_psf(&lp, &rec, s) * rec.lotArea.0
+        super::listings::owner_ask_psf(&lp, &rec, s) * rec.lotArea.0
     } };
     let mut best: Option<(&'static str, f64, Rival)> = None;
     for row in FOUNDER_ROWS {
@@ -173,22 +173,6 @@ fn new_builder_firm(s: &mut GameState, b: &Builder, capital: f64) -> usize {
     i
 }
 
-// TEMP (not to merge): investors.rs draw_rival_raise, copied from the corporate session's open PR (#1303) so the replay
-// runs; swapped for `super::investors::draw_rival_raise` once that lands.
-fn draw_rival_raise(s: &mut GameState, equity: f64, ids: &[&str]) {
-    super::investors::investor_pool(s);
-    let mut rest = max(0.0, equity);
-    for id in ids {
-        let p = s.investorPool.as_mut().unwrap();
-        let used = p.used.get(id).map_or(0.0, |v| v.0);
-        let take = min(rest, max(0.0, p.cap.get(id).map_or(0.0, |v| v.0) - used));
-        p.used.set(id, JsNum(used + take));
-        if *id == "local" && take > 0.0 { super::investors::commit_local(s, take); }
-        rest -= take;
-    }
-    let p = s.investorPool.as_mut().unwrap();
-    p.rivals = JsNum(p.rivals.0 + max(0.0, equity));
-}
 /// dev.ts foundersFor: who sets up this month, one would-be founder an opening.
 fn founders_for(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let open = s.builderOpenings.take().unwrap_or_default();
@@ -201,7 +185,7 @@ fn founders_for(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if !(need > 0.0) || need > first_close_of(s) - first_closed_this_year(s) { continue; }
         let left = { let pl = super::investors::investor_pool(s); super::investors::pool_left(pl, "local") + super::investors::pool_left(pl, "family") };
         if left < need { continue; }
-        draw_rival_raise(s, need, &["local", "family"]);
+        super::investors::draw_rival_raise(s, need, &["local", "family"]);
         note_first_close(s, need);
         let i = found_builder_firm(s, row, need, &o.bbl);
         let r = &s.rivals[i];

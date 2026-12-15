@@ -1929,7 +1929,7 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   (`firmCeiling`/`firmSeats`) and the scheme passes (`founderScheme`); it is named by `builderName`. A builder with
   a year of looks and nothing found or held winds up at the January sizing. An old save's register becomes firms.
   42 replays match; every branch fires in comparable states (15 founded, 9 wound up, 3 public openings, 24 register
-  conversions over 48 states). Carries a marked TEMP copy of investors.rs `draw_rival_raise` (corporate, #1303).
+  conversions over 48 states).
 - **The deliveries** (step `tickDeliveries`; `engine-rs/src/month/deliveries.rs`; dev.ts `tickDeliveries` was
   extracted from tickCityGrowth's first loop, no rule change). Each job whose month has come opens: on the map with
   its ground floor (`land::street_programme`, new: capRetail(withStreetRetail) for a job with no programme), the
@@ -1944,9 +1944,9 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   with the parcel table (the firms' `size_dev_team_with`, #1298). 42 replays match.
 - **tickCityGrowth whole** (step `tickCityGrowth`; citygrowth.rs `tick_city_growth`), under `viaRs` in sim.ts. The
   crews, the exit valves, the deliveries, the openings and builders, the teams, the committed schemes and every
-  firm's review. rs-step, rs-shadow and rs-drive (3 months, seeds 550991 and 12007) match. It leans on #1298 (the
-  firms' `size_dev_team_with` and investorPool fix), #1287 (listings: `owner_ask_psf`, `house_broker_name`) and
-  #1303 (corporate: `draw_rival_raise`); the TEMP copies of the last three go before it merges.
+  firm's review. rs-step, rs-shadow and rs-drive (3 months, seeds 550991 and 12007) match. It leans on the firms'
+  `size_dev_team_with` and investorPool fix (#1298), listings.rs `owner_ask_psf` and `house_broker_name`, and
+  investors.rs `draw_rival_raise`.
 - **What item 5 still needs:** the plan's display lines (`noiLines`, `useLines`, the lender's note) and
   breakCityGround's backdated opening frames (game creation only).
 - **Lot splits recorded** (step `tickSplits`; `engine-rs/src/month/splits.rs`). lotsplit.ts `tickSplits`

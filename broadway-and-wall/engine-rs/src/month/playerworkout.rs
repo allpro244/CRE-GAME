@@ -367,3 +367,143 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         }
     }
 }
+
+/// workout.ts serviceWorkout: pay a file at the default rate from portfolio cash (the clock paused), or stop.
+pub fn service_workout(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, on: bool) -> Result<String, String> {
+    let (Some(w), Some(l)) = (wk(s, bbl).cloned(), fl(s, bbl)) else { return Err("There is nothing in default there.".into()) };
+    if on && w.stage == WorkoutStage::Foreclosure { return Err("Foreclosure filed. Options: pay arrears in full, deed in lieu, or auction.".into()); }
+    let month = s.month.0;
+    let nw = wkm(s, bbl);
+    nw.servicing = Some(on);
+    if on { nw.decideM = JsNum(max(nw.decideM.0, month + 1.0)); }
+    let place = lots::resolve_rec(p, s, snap, bbl).map(|r| r.address.clone()).filter(|a| !a.is_empty()).unwrap_or_else(|| bbl.to_string());
+    if on {
+        news(s, NewsItemKind::Deal, format!("Paying {place} from portfolio cash — {}/month at the default rate. Foreclosure clock paused.", money(round(l.monthlyPmt.0 * 1.15))));
+    } else {
+        news(s, NewsItemKind::Warn, format!("Stopped paying {place}. {}'s foreclosure clock resumes.", w.lender));
+    }
+    Ok(if on { "The lender will wait while you pay." } else { "Stopped." }.into())
+}
+
+/// workout.ts cureWorkout: the cure paid (cash, then the line) and the file closed.
+pub fn cure_workout(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Result<String, String> {
+    if wk(s, bbl).is_none() || fl(s, bbl).is_none() { return Err("There is nothing in default there.".into()); }
+    let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Err("Unknown parcel.".into()) };
+    refresh_cure_amount(s, dv, p, snap, bbl);
+    let cure = wk(s, bbl).unwrap().cure.0;
+    let have = cr::fundable_now(s, dv, p, snap, true);
+    if have < cure { return Err(format!("Cure costs {}; liquidity short {}.", money(cure), money(cure - have))); }
+    let paid = cr::fund_cash_need(s, dv, p, snap, cure, true);
+    apply_cure_payment(s, bbl, paid, &rec.address);
+    Ok("Cured.".into())
+}
+
+/// workout.ts requestForbearance: the one extension the desk may give, for its fee and paydown (cash, then the line).
+pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Result<String, String> {
+    let (Some(w), Some(l)) = (wk(s, bbl).cloned(), fl(s, bbl)) else { return Err("There is nothing in default there.".into()) };
+    if w.stage == WorkoutStage::Foreclosure { return Err("Foreclosure filed; no extension possible.".into()); }
+    if w.asks.0 >= 1.0 || or(l.extensions, 0.0) >= 1.0 { return Err("Already extended once; no second extension.".into()); }
+    let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Err("Unknown parcel.".into()) };
+    let mood = workout_mood(s, &w.lender, Some(bbl));
+    { let nw = wkm(s, bbl); nw.asks = JsNum(nw.asks.0 + 1.0); }
+    if !mood.will_extend {
+        news(s, NewsItemKind::Warn, format!("{} refused to extend at {}. {}", w.lender, rec.address, mood.why));
+        return Ok("Lender said no to an extension.".into());
+    }
+    let bal = l.balance.0;
+    let fee = round(bal * mood.fee_pct);
+    let paydown = round(bal * mood.paydown_pct);
+    let due = fee + paydown;
+    if cr::fundable_now(s, dv, p, snap, true) < due {
+        return Err(format!("{} will extend — for a {}% fee and a {}% paydown, {} total. Not enough cash.", w.lender,
+            crate::fmt::to_fixed(mood.fee_pct * 100.0, 0), crate::fmt::to_fixed(mood.paydown_pct * 100.0, 0), money(due)));
+    }
+    let paid_x = cr::fund_cash_need(s, dv, p, snap, due, true);
+    let fee_paid = min(fee, paid_x);
+    if fee_paid > 0.0 { fund::log_books_deed(s, "debtSvc", fee_paid, bbl, false); }
+    log_principal(s, -(paid_x - fee_paid), bbl);
+    let ext = wo::extension_months(s);
+    let month = s.month.0;
+    let junior = w.junior == Some(true);
+    let (mat, rate) = {
+        let ln = file_loan_mut(s, bbl, junior);
+        ln.balance = JsNum(max(0.0, ln.balance.0 - paydown));
+        ln.ratePct = JsNum(fixed(ln.ratePct.0 + mood.bump_pct, 2));
+        ln.maturityM = JsNum(month + ext);
+        ln.sweep = true;
+        ln.extensions = Some(JsNum(or(ln.extensions, 0.0) + 1.0));
+        signing::recast_payment(ln, month);
+        (ln.maturityM.0, ln.ratePct.0)
+    };
+    let nw = wkm(s, bbl);
+    nw.stage = WorkoutStage::Forbearance;
+    nw.decideM = JsNum(mat);
+    nw.servicing = Some(false);
+    news(s, NewsItemKind::Info, format!("{} extended {}at {} to {}: {} of fees, {} paid down, rate to {}%, cash flow swept.", w.lender,
+        if junior { "the mezz " } else { "" }, rec.address, month_label(mat), money(fee), money(paydown), crate::fmt::to_fixed(rate, 2)));
+    Ok("Extended.".into())
+}
+
+/// workout.ts deedInLieu: the keys handed back on a file; the whole stack settled (each holder takes its loss below
+/// 88% of the deed's value), the exit recorded, the deed off the book.
+pub fn deed_in_lieu(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Result<String, String> {
+    let w = wk(s, bbl).cloned();
+    let h = s.holdings.get(bbl).cloned();
+    let has_debt = h.as_ref().is_some_and(|h| h.loan.val().is_some() || mezz_val(h).is_some_and(|m| m.balance.0 > 0.0));
+    let (Some(w), Some(h), true) = (w, h, has_debt) else { return Err("There is nothing in default there.".into()) };
+    let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Err("Unknown parcel.".into()) };
+    let value = cr::owned_holding_value(s, dv, p, snap, &h);
+    let senior_bal = h.loan.val().map_or(0.0, |l| l.balance.0);
+    let mezz_bal = mezz_val(&h).map_or(0.0, |m| m.balance.0);
+    let bal = senior_bal + mezz_bal;
+    let loss = max(0.0, bal - value * 0.88);
+    let senior_loss = min(loss, max(0.0, senior_bal - value * 0.88));
+    let mezz_loss = loss - senior_loss;
+    let senior_holder = h.loan.val().map_or_else(|| w.lender.clone(), pl::loan_lender);
+    let mezz_holder = mezz_val(&h).and_then(|m| m.holder.clone()).unwrap_or_else(|| "Cordage Debt Partners".to_string());
+    let who = |cls: LossClass| Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.to_string()), cls, how: Some("deed in lieu".into()), why: None });
+    if senior_loss > 0.0 && h.loan.val().is_some() { rivaldebt::charge_lender_loss(s, &senior_holder, senior_loss, who(LossClass::Income)); }
+    if mezz_loss > 0.0 { rivaldebt::charge_lender_loss(s, &mezz_holder, mezz_loss, who(LossClass::Junior)); }
+    if s.holdings.get(bbl).is_some_and(|x| x.loan.val().is_some()) {
+        let mut d = s.holdings.get(bbl).unwrap().loan.val().unwrap().dflt;
+        let c = s.creditRec.clone();
+        s.creditRec = rivaldebt::note_resolved(s, c, &mut d, senior_bal, senior_loss, false);
+        s.holdings.get_mut(bbl).unwrap().loan.val_mut().unwrap().dflt = d;
+    }
+    if let Some(m) = s.holdings.get(bbl).and_then(mezz_val).filter(|m| m.balance.0 > 0.0).cloned() {
+        let mut d = m.dflt;
+        let c = s.creditRec.clone();
+        s.creditRec = rivaldebt::note_resolved(s, c, &mut d, m.balance.0, mezz_loss, false);
+        if let Some(Nullable::Val(x)) = s.holdings.get_mut(bbl).unwrap().mezz.as_mut() { x.dflt = d; }
+    }
+    bump_lender_rel(s, &w.lender, -12.0);
+    if mezz_val(&h).is_some() { bump_lender_rel(s, &mezz_holder, -8.0); }
+    {
+        let mut ex: Exit = serde_json::from_value(serde_json::json!({ "bbl": bbl, "address": rec.address, "boughtM": h.boughtM, "soldM": s.month, "price": round(bal),
+            "basis": h.costBasis, "gain": round(bal - h.costBasis.0), "forced": true })).unwrap();
+        super::deedexit::settle_deed_payables_at_exit(s, dv, p, snap, bbl);
+        super::deedexit::close_deed_ledger(s, &mut ex);
+        s.exits.push(ex);
+    }
+    let m = s.month;
+    super::signing::record_property_event(s, bbl, PropertyEvent { m, kind: PropertyEventKind::Default, r#use: None, sf: None, floors: None,
+        party: Some(w.lender.clone()), otherParty: None, amount: Some(JsNum(round(bal))), outcome: Some("Deed in lieu; debt settled and control transferred to lender".into()) });
+    let me = super::privatecredit::firm_short(s);
+    let own_mv = if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
+        let hn = s.holdings.get(bbl).unwrap().clone();
+        Some(cr::owned_value(s, dv, &rec, &hn))
+    } else { None };
+    super::comps::record_comp_own(s, &rec, round(bal), &w.lender, &me, true, Some(h.condition.as_str()), false, None, own_mv);
+    if s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { super::auction::transfer_ground_lease_off_book(s, bbl); }
+    let dep = super::deedexit::deposits_on(s.holdings.get(bbl).unwrap());
+    super::signing::move_deposit(s, bbl, -dep);
+    s.lastTradeM.get_or_insert_with(JsMap::new).set(bbl, m);
+    super::deedexit::leave_deed_cond(s, bbl);
+    s.holdings.remove(bbl);
+    drop_file(s, bbl);
+    s.lois.retain(|l| l.bbl != bbl);
+    super::playerexit::mark_sponsor(s, SponsorEventKind::Forced, &rec.address, 0.0);
+    news(s, NewsItemKind::Warn, format!("Handed {} back to {} — deed in lieu. Debt settled, no deficiency, no auction; recorded on your credit history. {}",
+        rec.address, w.lender, if loss > 0.0 { format!("Lender loss {}.", money(loss)) } else { "Lender made whole.".to_string() }));
+    Ok("Deed in lieu completed.".into())
+}

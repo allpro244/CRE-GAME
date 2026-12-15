@@ -158,7 +158,8 @@ for (const seed of SEEDS) {
             if (HELD) {
               if (!A.read || st0 === null) { const h = rs.state_hold(text1); if (h) { console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}: hold: ${h}`); process.exit(1); } }
               const c = rs.iface_call(name, JSON.stringify(args, replacer), !!A.read);
-              got = c.startsWith("error: ") ? c : `${rs.state_held()}\u0001${c}`;
+              // an action's third part is its after-state ("" when unchanged): the harness reads the held state whole
+              got = c.startsWith("error: ") ? c : `${rs.state_held()}\u0001${c.split("\u0001").slice(0, 2).join("\u0001")}`;
             } else got = rs.action_json(name, JSON.stringify(args, replacer), text1);
             if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args)}): ${got}`); process.exit(1); }
             const [st, head, ret] = got.split("\u0001");

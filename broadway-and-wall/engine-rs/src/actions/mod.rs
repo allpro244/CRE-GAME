@@ -233,8 +233,16 @@ fn answer(name: &str, s: &mut GameState, args: &str) -> Result<String, String> {
 
 /// THE INTERFACE'S CALL ON THE HELD STATE (src/iface, RUST_PORT_PLAN.md phase 5 prep): `name` with `args` on the state
 /// month/mod.rs HELD keeps, the same slot the month's held steps and runner use, so the interface and the month share
-/// one copy. An action leaves its after-state held (its JSON is `iface_state`'s); a read (`read`) answers on a copy
-/// and leaves the held state as it was, as a TypeScript read leaves the store's object. `{err?, msg?}` + "\u{1}" + ret.
+/// one copy. A read (`read`) answers on a copy and leaves the held state as it was, as a TypeScript read leaves the
+/// store's object: `{err?, msg?}` + "\u{1}" + ret. An action runs on the held state and leaves its after-state held,
+/// and adds "\u{1}" + that state's JSON, or "" where the state is as it was (a refusal, or nothing to do: TypeScript
+/// hands back the very object it was given, and the switch does too).
 pub fn call_held(name: &str, args: &str, read: bool) -> Result<String, String> {
-    crate::month::with_held(|s| if read { answer(name, &mut s.clone(), args) } else { answer(name, s, args) })
+    crate::month::with_held(|s| {
+        if read { return answer(name, &mut s.clone(), args); }
+        let before = serde_json::to_string(&*s).map_err(|e| format!("write: {e}"))?;
+        let out = answer(name, s, args)?;
+        let after = serde_json::to_string(&*s).map_err(|e| format!("write: {e}"))?;
+        Ok(format!("{out}\u{1}{}", if after == before { "" } else { after.as_str() }))
+    })
 }

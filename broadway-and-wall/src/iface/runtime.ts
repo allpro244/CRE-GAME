@@ -10,17 +10,40 @@
  * The wrappers are generated (src/iface/gen, tools/rs-iface-gen.mjs) and the interface reaches them through
  * vite.config.ts's plugin, so no screen imports this file. The Rust module is handed in (`install`), never
  * imported: the page bundle carries no WebAssembly.
+ *
+ * THE STATE CROSSES ONCE. Rust holds a copy of one state object (`state_hold`, the slot the month's held steps and
+ * runner use: one copy for the screens and the month). A call on that object does not cross; a call on another
+ * holds it first. An action Rust answers leaves its after-state held, and the object handed back to the game is
+ * that state, so the next read does not cross either. The store replaces `game` and never edits it, which is what
+ * makes identity enough. A reference into the state (its econ, a holding, a tenant, a lot's record) crosses as its
+ * bbl, and only when it IS the held state's own (a record: the one resolveRec gives for it); anything else, a
+ * what-if the screen built, falls through to TypeScript.
  */
+import { resolveRec } from "@/engine/value";
+import type { GameState, Holding } from "@/engine/types";
+import type { ParcelRecord, ParcelTable } from "@/data/types";
 
 export type Mode = "ts" | "rs" | "shadow";
 /** How an argument crosses: the held state, the town (Rust holds it), a reference into the held state, or JSON. */
-export type ArgKind = "state" | "parcels" | "adj" | "econ" | "rec" | "holding" | "json";
+export type ArgKind = "state" | "parcels" | "adj" | "econ" | "rec" | "holding" | "tenant" | "bbl" | "json"
+  /** an argument Rust's arm does not take: a call that passes one answers in TypeScript */
+  | "unsent";
 /** A wrapped function as its signature reads (tools/rs-iface-gen.mjs). */
 export interface Spec {
   /** "state": returns the state (a setter); "act": returns `{ s, err?, msg?, ... }`; "read": anything else */
   ret: "state" | "act" | "read";
   args: ArgKind[];
 }
+/** The typed Rust engine's calls the switch uses (engine-rs/src/lib.rs). */
+export interface IfaceEngine {
+  state_hold(json: string): string;
+  state_held(): string;
+  iface_call(name: string, args: string, read: boolean): string;
+  parcels_load(json: string): string;
+  adjacency_load(json: string): string;
+}
+/** The town the game plays on (a split writes the parcel table: its cut count moves). */
+export interface IfaceTown { parcels(): ParcelTable; adjacency(): unknown; cuts(): number }
 
 function modeAsked(): Mode {
   let m: string | null | undefined;
@@ -32,39 +55,248 @@ function modeAsked(): Mode {
 const MODE: Mode = modeAsked();
 export const ifaceMode = (): Mode => MODE;
 
-/** Per function: how often the interface called it, and why a call did not reach Rust. */
-export interface Count { calls: number; fell: Record<string, number> }
+// ---- the report ----
+/** One difference the shadow saw: where, and each side's value there. */
+export interface Diff { path: string; ts: string; rs: string }
+/** Per function: what the interface called and what each engine answered. */
+export interface Count {
+  calls: number;
+  /** answered by Rust (rs: the game took it; shadow: compared) */
+  rs: number;
+  same: number;
+  differ: number;
+  /** calls that did not reach Rust, by why */
+  fell: Record<string, number>;
+  /** the state crossed into Rust for it */
+  crossings: number;
+  /** a TypeScript read that changed the state it was handed (shadow): a read must not write */
+  wrote: number;
+  tsMs: number;
+  rsMs: number;
+  /** the first differences, and the first write, with their paths */
+  diffs: Diff[];
+}
 const counts = new Map<string, Count>();
-const countOf = (name: string): Count => counts.get(name) ?? counts.set(name, { calls: 0, fell: {} }).get(name)!;
+const countOf = (name: string): Count => counts.get(name)
+  ?? counts.set(name, { calls: 0, rs: 0, same: 0, differ: 0, fell: {}, crossings: 0, wrote: 0, tsMs: 0, rsMs: 0, diffs: [] }).get(name)!;
+const fell = (c: Count, why: string) => { c.fell[why] = (c.fell[why] ?? 0) + 1; };
 /** What the switch saw, per function (window.__iface.report()). */
 export function ifaceReport(): Record<string, Count> {
-  return Object.fromEntries([...counts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => [k, { calls: v.calls, fell: { ...v.fell } }]));
+  return Object.fromEntries([...counts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => [k, { ...v, fell: { ...v.fell }, diffs: v.diffs.map((d) => ({ ...d })) }]));
 }
 export function ifaceReset(): void { counts.clear(); }
 
-/** The Rust engine the switch calls (the typed build); none until the page or a harness installs it. */
-let engine: unknown = null;
-export function install(rs: unknown): void { engine = rs; }
+// ---- the engine, the town and the held state ----
+let engine: IfaceEngine | null = null;
+let town: IfaceTown | null = null;
+let townAt: { table: unknown; adj: unknown; cuts: number } | null = null;
+/** The state object Rust holds a copy of. */
+let heldObj: GameState | null = null;
+/** The game's current state, for a call that is handed only a piece of it (a record, a holding). */
+let current: GameState | null = null;
+
+/** The Rust engine (the typed build) and the town it answers on. */
+export function install(rs: IfaceEngine | null, t: IfaceTown | null = null): void {
+  engine = rs; town = t; townAt = null; heldObj = null;
+}
+/** The state the game is on (the store calls this when `game` changes). */
+export function ifaceState(s: GameState | null): void { current = s; }
 
 /** test/rs-iface.mjs: every wrapper calls the engine's function directly (TypeScript's answer, on the same engine). */
 let bypass = false;
 export function ifaceBypass(on: boolean): void { bypass = on; }
 
+// typed columns cross as base64 with their kind (engine/rsDrive.ts's replacer, kept here so the page's bundle
+// does not pull the month driver in)
+function b64(u8: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+const replacer = (_k: string, v: unknown): unknown =>
+  ArrayBuffer.isView(v) && !(v instanceof DataView)
+    ? { __ta: v.constructor.name, b64: b64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) } : v;
+const reviver = (_k: string, v: unknown): unknown => {
+  const t = v as { __ta?: unknown; b64?: unknown } | null;
+  if (!t || typeof t !== "object" || typeof t.__ta !== "string" || typeof t.b64 !== "string") return v;
+  const bin = atob(t.b64); const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new (globalThis as unknown as Record<string, new (b: ArrayBuffer) => unknown>)[t.__ta](u8.buffer);
+};
+
+/** The town into Rust when it is new or was cut; false when it cannot be. */
+function townReady(): boolean {
+  if (!engine || !town) return false;
+  const table = town.parcels(), adj = town.adjacency(), cuts = town.cuts();
+  if (townAt && townAt.table === table && townAt.adj === adj && townAt.cuts === cuts) return true;
+  const p = engine.parcels_load(JSON.stringify(table)), a = engine.adjacency_load(JSON.stringify(adj ?? null));
+  if (String(p).startsWith("error") || String(a).startsWith("error")) { townAt = null; return false; }
+  townAt = { table, adj, cuts };
+  heldObj = null; // a state read before the town changed was read against the old one
+  return true;
+}
+/** `s` held in Rust; the reason not, or null. */
+function hold(s: GameState, c: Count): string | null {
+  if (s === heldObj) return null;
+  const text = JSON.stringify(s, replacer);
+  const r = engine!.state_hold(text);
+  if (r) { heldObj = null; return `hold: ${r.slice(0, 60)}`; }
+  heldObj = s;
+  c.crossings++;
+  return null;
+}
+
+/** The arguments as Rust's arm takes them (actions/mod.rs: after the state and the town), or why they cannot cross. */
+function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
+  const out: unknown[] = [];
+  let lastRef: string | null = null; // a record and its holding side by side cross as one bbl
+  for (let i = 0; i < spec.args.length; i++) {
+    const v = a[i];
+    switch (spec.args[i]) {
+      case "state": if (v !== s) return "a second state"; break;
+      case "parcels": if (v !== town?.parcels()) return "another town"; break;
+      case "adj": if (v !== town?.adjacency()) return "another town"; break;
+      case "econ": if (v !== s.econ) return "an econ not the state's"; break;
+      case "holding": {
+        if (v == null) { out.push(null); lastRef = null; break; }
+        const h = v as Holding;
+        if (s.holdings[h.bbl] !== h) return "a holding not the state's";
+        if (lastRef !== h.bbl) out.push(h.bbl);
+        lastRef = h.bbl;
+        break;
+      }
+      case "rec": {
+        if (v == null) { out.push(null); lastRef = null; break; }
+        const r = v as ParcelRecord;
+        const own = town ? resolveRec(town.parcels(), s, r.bbl) : null;
+        if (!own || (own !== r && JSON.stringify(own, replacer) !== JSON.stringify(r, replacer))) return "a record not the state's";
+        if (lastRef !== r.bbl) out.push(r.bbl);
+        lastRef = r.bbl;
+        break;
+      }
+      case "tenant": {
+        let at: [string, number] | null = null;
+        for (const [b, h] of Object.entries(s.holdings)) { const k = h.tenants.indexOf(v as never); if (k >= 0) { at = [b, k]; break; } }
+        if (!at) return "a tenant not the state's";
+        out.push(at[0], at[1]); lastRef = null;
+        break;
+      }
+      case "bbl":
+        if (v !== lastRef) out.push(v ?? null);
+        lastRef = typeof v === "string" ? v : null;
+        break;
+      case "unsent": if (v != null) return "an argument Rust does not take"; break;
+      default: out.push(v === undefined ? null : v); lastRef = null;
+    }
+  }
+  return out;
+}
+
+type Answer = { v: unknown } | { why: string };
+/** The call answered by Rust on `s` (held first), as TypeScript would return it, or why not. */
+function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
+  if (!engine) return { why: "no engine" };
+  const s = (spec.args.includes("state") ? a[spec.args.indexOf("state")] : current) as GameState | null;
+  if (!s) return { why: "no state" };
+  if (!townReady()) return { why: "no town" };
+  const args = rustArgs(spec, a, s);
+  if (typeof args === "string") return { why: args };
+  const why = hold(s, c);
+  if (why) return { why };
+  let got: string;
+  try { got = engine.iface_call(name, JSON.stringify(args, replacer), spec.ret === "read"); }
+  catch (e) { engine = null; heldObj = null; return { why: `rust threw: ${String((e as Error)?.message ?? e).slice(0, 60)}` }; } // a panic leaves the instance unusable
+  if (got.startsWith("error: ")) return { why: got.startsWith("error: no action") ? "rust: no action" : `rust: ${got.slice(7, 60)}` };
+  const [head, ret, after] = got.split("\u0001");
+  const h = JSON.parse(head) as { err?: string; msg?: string };
+  const r = JSON.parse(ret, reviver) as unknown;
+  if (spec.ret === "read") return { v: r };
+  // an action: the state it was given where Rust's is as it was (a refusal, or nothing to do: TypeScript hands back
+  // that very object), else the state Rust now holds
+  let next = s;
+  if (after) { next = JSON.parse(after, reviver) as GameState; heldObj = next; }
+  if (spec.ret === "state") return { v: next };
+  return { v: { s: next, ...h, ...(r && typeof r === "object" ? r : {}) } };
+}
+
+// ---- comparing as the screen sees a value ----
 /**
- * THE WRAPPER: the engine's own function under `ts`. Under `rs` and `shadow` a call is counted and answered by
- * TypeScript until the crossing lands (the next PR); `spec` says how it will cross.
+ * Canonical text of a value: keys sorted, and Infinity, -0, NaN and undefined kept apart from null and 0. A key
+ * holding undefined reads as no key (JSON drops it, and a screen reading `o.k` sees undefined either way).
+ */
+export function shown(v: unknown): string {
+  const norm = (x: unknown): unknown => {
+    if (typeof x === "number") return Number.isFinite(x) ? (Object.is(x, -0) ? "#-0" : x) : `#${x}`;
+    if (x === undefined) return "#undefined";
+    if (!x || typeof x !== "object") return x;
+    if (ArrayBuffer.isView(x)) return replacer("", x);
+    if (Array.isArray(x)) return x.map(norm);
+    const o = x as Record<string, unknown>;
+    return Object.fromEntries(Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => [k, norm(o[k])]));
+  };
+  return JSON.stringify(norm(v)) ?? "#undefined";
+}
+/** The first place two values differ, with each side there. */
+function firstDiff(a: unknown, b: unknown, path = "$"): Diff | null {
+  if (shown(a) === shown(b)) return null;
+  if (a && b && typeof a === "object" && typeof b === "object" && !ArrayBuffer.isView(a) && !ArrayBuffer.isView(b)) {
+    const ka = Object.keys(a as object), kb = Object.keys(b as object);
+    for (const k of [...new Set([...ka, ...kb])].sort()) {
+      const d = firstDiff((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${path}.${k}`);
+      if (d) return d;
+    }
+  }
+  return { path, ts: shown(a).slice(0, 120), rs: shown(b).slice(0, 120) };
+}
+const now = () => globalThis.performance?.now() ?? Date.now();
+
+/**
+ * THE WRAPPER: the engine's own function under `ts`. Under `rs` a call goes to Rust where it can and to
+ * TypeScript where it cannot; under `shadow` both run and TypeScript's answer is returned.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function via<F extends (...a: any[]) => any>(name: string, fn: F, spec: Spec): F {
   if (MODE === "ts") return fn;
-  void spec;
   return ((...a: Parameters<F>) => {
     if (bypass) return fn(...a);
     const c = countOf(name);
     c.calls++;
-    const why = engine ? "not yet crossing" : "no engine";
-    c.fell[why] = (c.fell[why] ?? 0) + 1;
-    return fn(...a);
+    if (MODE === "rs") {
+      const t = now();
+      const r = rustAnswer(name, spec, a, c);
+      if ("v" in r) { c.rs++; c.rsMs += now() - t; return r.v; }
+      fell(c, r.why);
+      const t2 = now(); const v = fn(...a); c.tsMs += now() - t2;
+      return v;
+    }
+    // shadow: Rust first, on the state as it is before TypeScript touches it
+    const s = (spec.args.includes("state") ? a[spec.args.indexOf("state")] : current) as GameState | null;
+    const before = s ? JSON.stringify(s, replacer) : null;
+    const t = now();
+    const r = rustAnswer(name, spec, a, c);
+    c.rsMs += now() - t;
+    const t2 = now(); const v = fn(...a); c.tsMs += now() - t2;
+    // a read (or an action on its input) that changed the state it was handed: the #1382 kind
+    if (s && before !== null) {
+      const after = JSON.stringify(s, replacer);
+      if (after !== before) {
+        c.wrote++;
+        if (c.diffs.length < 4) c.diffs.push({ path: `wrote ${firstDiff(JSON.parse(before), JSON.parse(after))?.path ?? "$"}`, ts: "", rs: "" });
+        if (heldObj === s) heldObj = null; // Rust's copy is the state before the write
+      }
+    }
+    if (!("v" in r)) { fell(c, r.why); return v; }
+    c.rs++;
+    const d = firstDiff(v, r.v);
+    if (d) { c.differ++; if (c.diffs.length < 4) c.diffs.push(d); if (c.differ === 1) console.warn(`iface shadow: ${name} differs at ${d.path}: ts ${d.ts} rs ${d.rs}`); }
+    else {
+      c.same++;
+      // the action's result is the state Rust holds: the game goes on with TypeScript's object, the same state
+      const ns = spec.ret === "state" ? v : spec.ret === "act" ? (v as { s?: unknown })?.s : null;
+      if (ns && heldObj === (spec.ret === "state" ? r.v : (r.v as { s?: unknown }).s)) heldObj = ns as GameState;
+    }
+    return v;
   }) as F;
 }
 

@@ -13,3 +13,6 @@ export const sellerOf: typeof T.sellerOf = via("sellerOf", T.sellerOf, {"ret":"r
 export const sellerText: typeof T.sellerText = via("sellerText", T.sellerText, {"ret":"read","args":["json"]});
 export const settleRead: typeof T.settleRead = via("settleRead", T.settleRead, {"ret":"read","args":["state","parcels","json"]});
 export const walkAway: typeof T.walkAway = via("walkAway", T.walkAway, {"ret":"act","args":["state","parcels","json"]});
+export const acceptCounter: typeof T.acceptCounter = via("acceptCounter", T.acceptCounter, {"ret":"act","args":["state","parcels","bbl"]});
+export const negotiate: typeof T.negotiate = via("negotiate", T.negotiate, {"ret":"act","args":["state","parcels","bbl","json","json"]});
+export const walkAway: typeof T.walkAway = via("walkAway", T.walkAway, {"ret":"act","args":["state","parcels","bbl"]});

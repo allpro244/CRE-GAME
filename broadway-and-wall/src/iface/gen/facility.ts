@@ -15,4 +15,5 @@ export const pledged: typeof T.pledged = via("pledged", T.pledged, {"ret":"read"
 export const refinanceFacility: typeof T.refinanceFacility = via("refinanceFacility", T.refinanceFacility, {"ret":"act","args":["state","parcels","json","json"]});
 export const releaseCost: typeof T.releaseCost = via("releaseCost", T.releaseCost, {"ret":"read","args":["state","parcels","json"]});
 export const releaseFromFacility: typeof T.releaseFromFacility = via("releaseFromFacility", T.releaseFromFacility, {"ret":"act","args":["state","parcels","json"]});
+export const releaseFromFacility: typeof T.releaseFromFacility = via("releaseFromFacility", T.releaseFromFacility, {"ret":"act","args":["state","parcels","bbl"]});
 export const repayFacility: typeof T.repayFacility = via("repayFacility", T.repayFacility, {"ret":"act","args":["state","json","parcels","json"]});

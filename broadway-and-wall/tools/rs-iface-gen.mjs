@@ -7,8 +7,11 @@
 //
 // Each wrapped function's spec (what its arguments are, what it returns) is read from its TypeScript signature
 // with the compiler's checker, not written by hand:
-//   arguments: GameState "state", ParcelTable "parcels", Adjacency "adj", Econ "econ", ParcelRecord "rec",
-//              Holding "holding"; any other type "json" (a function, Map, Set or class instance stops the run).
+//   arguments: the first GameState "state" (a second one crosses as "json"), ParcelTable "parcels", Adjacency "adj",
+//              Econ "econ", ParcelRecord "rec" (also a parameter named rec that a ParcelRecord can be passed to: the
+//              engine's `rec: { bldgArea; floors }` subsets), Holding "holding", Tenant "tenant", a string named bbl
+//              "bbl" (Rust's arm takes the lot once); any other type "json" (a function, Map, Set or class instance
+//              stops the run).
 //   return:    GameState "state" (a setter), an object with `s: GameState` "act", anything else "read".
 // HAND below holds the exceptions, each with its reason; a function listed there with `skip` is not wrapped.
 //
@@ -31,6 +34,12 @@ const HAND = {
   "actions:siteLotArea": { skip: "kids is a Map the arm reads off the state" },
   "buybox:isOpenSite": { skip: "building is a Set the arm reads off the state" },
   "value:noiLines": { skip: "occOf is a function" },
+  // its parameter is `{ recovery?, net? }`, not Tenant; Rust's arm takes the tenant as its deed's bbl and its index
+  // on the roll (queries.rs), which the switch finds by identity in the held state
+  "value:recoveryOf": { args: ["tenant"] },
+  // ownPaper (the roll its owner discloses): Rust's arm does not take it (queries.rs: [bbl, price]), so a call that
+  // passes one answers in TypeScript
+  "value:inPlace": { args: ["rec", "state", "bbl", "json", "unsent"] },
 };
 
 const { kind, used } = interfaceCalls();
@@ -57,14 +66,16 @@ if (CHECK) {
 const ts = (await import("typescript")).default;
 const fileOf = (mod) => [".ts", ".tsx"].map((x) => join(SRC, "engine", mod + x)).find(existsSync);
 const mods = [...new Set(wrapped.map((k) => k.split(":")[0]))];
-const program = ts.createProgram(mods.map(fileOf), {
+const program = ts.createProgram([...mods.map(fileOf), join(SRC, "data", "types.ts")], {
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
   strict: true, skipLibCheck: true, noEmit: true, resolveJsonModule: true, jsx: ts.JsxEmit.ReactJSX,
   baseUrl: APP, paths: { "@/*": ["./src/*"] }, lib: ["lib.es2022.d.ts", "lib.dom.d.ts"],
 });
 const checker = program.getTypeChecker();
+const dataTypes = program.getSourceFile(join(SRC, "data", "types.ts"));
+const recType = checker.getDeclaredTypeOfSymbol(checker.getExportsOfModule(checker.getSymbolAtLocation(dataTypes)).find((s) => s.getName() === "ParcelRecord"));
 
-const NAMED = { GameState: "state", ParcelTable: "parcels", Adjacency: "adj", Econ: "econ", ParcelRecord: "rec", Holding: "holding" };
+const NAMED = { GameState: "state", ParcelTable: "parcels", Adjacency: "adj", Econ: "econ", ParcelRecord: "rec", Holding: "holding", Tenant: "tenant" };
 /** A type's alias or interface name, with null and undefined stripped from a union. */
 function named(t) {
   const parts = t.isUnion() ? t.types.filter((u) => !(u.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null))) : [t];
@@ -96,9 +107,13 @@ for (const key of wrapped) {
   const sigs = checker.getTypeOfSymbolAtLocation(sym, sf).getCallSignatures();
   if (sigs.length !== 1) { problems.push(`${key}: ${sigs.length} signatures (name it in HAND)`); continue; }
   const sig = sigs[0];
+  let states = 0;
   const args = hand.args ?? sig.getParameters().map((p) => {
     const t = checker.getTypeOfSymbolAtLocation(p, sf);
-    const k = NAMED[named(t)];
+    let k = NAMED[named(t)];
+    if (k === "state" && states++) k = "json";
+    if (!k && /^rec/i.test(p.getName()) && checker.isTypeAssignableTo(recType, t)) k = "rec";
+    if (!k && p.getName() === "bbl" && t.flags & ts.TypeFlags.String) k = "bbl";
     if (k) return k;
     const w = notJson(t);
     if (w) problems.push(`${key}: parameter ${p.getName()} is ${w}`);

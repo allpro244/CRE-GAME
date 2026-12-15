@@ -6,6 +6,7 @@ import { via } from "../runtime";
 
 export const districtLabel: typeof T.districtLabel = via("districtLabel", T.districtLabel, {"ret":"read","args":["json"]});
 export const districtLabelOf: typeof T.districtLabelOf = via("districtLabelOf", T.districtLabelOf, {"ret":"read","args":["json","json"]});
+export const districtLabel: typeof T.districtLabel = via("districtLabel", T.districtLabel, {"ret":"read","args":["rec"]});
 export const dominantUse: typeof T.dominantUse = via("dominantUse", T.dominantUse, {"ret":"read","args":["rec"]});
 export const isMixedUse: typeof T.isMixedUse = via("isMixedUse", T.isMixedUse, {"ret":"read","args":["rec"]});
 export const mixLabel: typeof T.mixLabel = via("mixLabel", T.mixLabel, {"ret":"read","args":["rec"]});

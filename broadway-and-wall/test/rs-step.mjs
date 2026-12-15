@@ -496,6 +496,9 @@ const ALL = {
   // fund clears its reservation; the tape it meets is the one refreshListings has built so far
   landSales: (s) => E.landSales(s, parcels, Object.keys(parcels), new Set(s.listings.map((l) => l.bbl))),
   // the tape as it stands, re-read at the top of refreshListings (sim.ts repriceTape)
+  // the register's own life (sim.ts listHolderExit, the month's): deaths, divorces, retirements and estates
+  // (holderEvents.ts tickHolderLives), the sums holders owe paid, and an older save's pending exits
+  listHolderExit: (s) => E.listHolderExit(s, parcels),
   repriceTape: (s) => E.repriceTape(s, parcels),
   // the defaults' listings (sim.ts listDefaults): the lenders' REO and the owners in default, a known shop's first look
   listDefaults: (s) => E.listDefaults(s, parcels),
@@ -3830,6 +3833,37 @@ const PREP = {
     x.brokerRel = {};
     for (const id of ["b0", "b1", "b2"]) if (rand() < 0.7) x.brokerRel[id] = { name: `Shop ${id}`, fees: Math.floor(rand() * 6), lastFeeM: x.month - Math.floor(rand() * 100), ignores: Math.floor(rand() * 2) };
     if (rand() < 0.15) x.brokersOff = true;
+  },
+  // the month moved across two years of the register's founded lives; estates at their distribution (and their
+  // trusts'), bills and buyouts falling due with cash and without; an older save's pending exits; the record of who
+  // holds what read or not
+  listHolderExit: (x) => {
+    x.month += Math.floor(rand() * 24);
+    const held = Object.entries(x.streetDeedHolder ?? {});
+    const ids = [...new Set(held.map(([, id]) => id))];
+    for (const id of ids) {
+      const r = rand();
+      const st = ((x.holderLife ??= {})[id] ??= { gen: 0 });
+      if (r < 0.08) st.estate = { diedM: x.month - 12, lettersM: x.month - 9, taxDueM: x.month - 3, distM: x.month - Math.floor(rand() * 2), reason: rand() < 0.3 ? "trust" : "estate" };
+      else if (r < 0.2) { st.needs = [{ dueM: x.month - Math.floor(rand() * 3), usd: Math.round(1e5 + rand() * 5e6), ratePct: rand() < 0.5 ? 0 : 9, sinceM: x.month - 6, what: ["buyout", "estateTax", "commission"][Math.floor(rand() * 3)], to: "someone" }]; if (rand() < 0.6) (x.holderCash ??= {})[id] = Math.round(rand() * 4e6); }
+    }
+    // a later generation's people on the record (holderLife.ts livesOf reads them every time), one dying this month,
+    // in every legal form; the generation drawn wide so the register's index of deaths is new to it
+    const forms = ["family", "developer", "llc", "trust", "general_partnership", "settled"];
+    for (const id of ids) {
+      if (rand() >= 0.12) continue;
+      const st = ((x.holderLife ??= {})[id] ??= { gen: 0 });
+      const form = forms[Math.floor(rand() * forms.length)];
+      const role = (k) => form === "general_partnership" || form === "llc" ? "partner" : k === 0 ? "head" : "spouse";
+      const n = 1 + Math.floor(rand() * 3);
+      st.gen = 1000 + Math.floor(rand() * 1e6);
+      st.form = form; st.anchorM = x.month - 24;
+      st.people = Array.from({ length: n }, (_, k) => ({ role: role(k), sex: rand() < 0.5 ? "m" : "f", bornM: x.month - 700 - k * 30, diedM: k === 0 || rand() < 0.3 ? x.month : x.month + 120 }));
+      st.heirs = Array.from({ length: Math.floor(rand() * 3) }, (_, k) => ({ role: "child", sex: rand() < 0.5 ? "m" : "f", bornM: x.month - 400 - k * 20, diedM: x.month + 400 }));
+      delete st.applied; delete st.left; delete st.estate;
+    }
+    if (rand() < 0.4 && held.length) x.holderPend = [{ id: "s1", m: x.month - 1, bbls: held.slice(0, 3).map(([b]) => b), distress: rand() < 0.5, kind: rand() < 0.5 ? "estate" : "partnership" }];
+    if (rand() < 0.2) delete x.streetDeedHolder;
   },
   repriceTape: (x) => {
     const L = x.listings ?? [], jobs = x.cityJobs ?? [], talk = Object.values(x.talks ?? {})[0], h0 = Object.values(x.holdings ?? {})[0];

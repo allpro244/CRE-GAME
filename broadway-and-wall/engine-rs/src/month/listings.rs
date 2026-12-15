@@ -871,3 +871,69 @@ pub fn list_rebalance(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         maybe_early_look(s, i, &rec.address);
     }
 }
+
+// ---------------------------------------------------------------- the register's own life
+
+/// owners.ts tickHolders: an older save's pending exit, on its month (the first due), still the register's.
+fn tick_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (Vec<String>, bool, Option<String>) {
+    let month = s.month.0;
+    let due = s.holderPend.as_ref().filter(|v| !v.is_empty()).and_then(|v| v.iter().position(|x| x.m.0 <= month));
+    if let Some(i) = due {
+        let pend = s.holderPend.as_mut().unwrap().remove(i);
+        if s.holderPend.as_ref().unwrap().is_empty() { s.holderPend = None; }
+        let mut snap = lots::TownSnap::new(s, p);
+        let free: Vec<String> = pend.bbls.iter().filter(|b| !s.listings.iter().any(|l| &l.bbl == *b) && s.holdings.get(b).is_none() && !owned_by_firm(s, b)
+            && lots::resolve_rec(p, s, &mut snap, b).is_some()).cloned().collect();
+        if !free.is_empty() { return (free, pend.distress, Some(pend.kind)); }
+    }
+    (Vec::new(), false, None)
+}
+
+/// sim.ts listRegisterDeed: one deed of a register holder's sale, listed on the seller's terms.
+fn list_register_deed(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, distress: bool, reason: &str, bbls: &[String]) {
+    if s.listings.iter().any(|l| l.bbl == bbl) || s.holdings.get(bbl).is_some() || is_civic_land(s, bbl) { return; }
+    let Some(rec) = ({ let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, bbl) }) else { return };
+    let mk = land::market_of(&s.econ);
+    let (mut li, due_m) = {
+        let st: &GameState = s;
+        let lp = value::LandPx::new(&st.econ, mk.as_ref());
+        let v = super::appraise::conveyed_value(st, &lp, &rec, distress, None);
+        if v <= 0.0 { return; }
+        let heard = if distress {
+            let sn = RefCell::new(lots::TownSnap::new(st, p));
+            let rs = |b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b);
+            let lot = mk.as_ref().and_then(|m| firmplans::lot_of(st, &rec, m));
+            super::bidround::forced_sale_ask(st, &lp, &rs, &rec, bbl, v, lot.as_ref())
+        } else { 0.0 };
+        let ask = round((if distress { if heard > 0.0 { heard } else { v } } else { anchored_ask(st, &rec, v) }) / 1000.0) * 1000.0;
+        let mut sn = lots::TownSnap::new(st, p);
+        let fl = holder_floor_on(st, p, &mut sn, &lp, &rec, bbl, v, Some(bbls));
+        let mut li: Listing = serde_json::from_value(serde_json::json!({ "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0, "reason": reason })).expect("listing");
+        let month = st.month.0;
+        put_nums(&mut li, match &fl { Some(f) => max(ask, f.0), None => ask }, month, month + LISTING_TERM_M, Some(fl.as_ref().map_or(0.0, |f| f.0)));
+        if distress { li.distress = Some(true); }
+        if let Some(f) = &fl { li.holder = Some(f.1.clone()); }
+        (li, fl.and_then(|f| f.2))
+    };
+    on_seller_clock_due(s, &mut li, due_m);
+    if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 { stamp_li(s, &rec, &mut li, None); }
+    if !distress { holder_ask(s, p, &rec, &mut li); }
+    s.listings.push(li);
+    let i = s.listings.len() - 1;
+    maybe_early_look(s, i, &rec.address);
+}
+
+/// sim.ts listHolderExit (the month's): the register's events (holderEvents.ts tickHolderLives) listed by the law the
+/// holding is in, then an older save's pending exits (owners.ts tickHolders).
+pub fn list_holder_exit(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let events = super::holderevents::tick_holder_lives(s, p);
+    let mut groups: Vec<(&'static str, Vec<String>)> = Vec::new();
+    for ev in &events { match groups.iter_mut().find(|(r, _)| *r == ev.reason) { Some(g) => g.1.push(ev.bbl.clone()), None => groups.push((ev.reason, vec![ev.bbl.clone()])) } }
+    for ev in &events {
+        let g = groups.iter().find(|(r, _)| *r == ev.reason).unwrap().1.clone();
+        list_register_deed(s, p, &ev.bbl, ev.distress, ev.reason, &g);
+    }
+    let (bbls, distress, kind) = tick_holders(s, p);
+    let reason = if kind.as_deref() == Some("estate") { "estate" } else { "voluntary" };
+    for b in &bbls { list_register_deed(s, p, b, distress, reason, &bbls); }
+}

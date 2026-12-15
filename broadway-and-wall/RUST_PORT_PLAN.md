@@ -2324,6 +2324,16 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     `uwDscr`, the why fields and a stabilised view), which is loans' `PlayerQuote` (#1313). Then
     `executePurchase` itself, `pub(super)` for the corporate session.
 
+- **A lot's income in value.rs `noi_yr`** (`value.rs` `lot_statement_noi`, `lot_statement_noi_at`). value.ts `noiYr`
+  on a lot (land, or no building) is the lot's statement (`lotStatementYr`): its car park less its carry. value.rs
+  `noi_yr` read the lot's uses, found none, and gave 0. Each caller that could see a lot guarded it with one of
+  three copies of the statement: dealview.rs `lot_statement_noi_yr`, holding.rs `lot_statement_noi` and mark.rs
+  `lot_noi_yr`. Loans' balloon.rs `stab_view_for` had no guard. Now `noi_yr` takes the lot branch first, as TS does,
+  and the three copies are one, value.rs `lot_statement_noi_at` (with the site flag and a land price in hand), plus
+  `lot_statement_noi` on this month's market.
+  - TRAP: a value.rs helper that mirrors a TS one must take every branch the TS one does, including the lot branch
+    its callers usually guard. A caller that forgets the guard gets 0, not an error.
+
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes
   due on its own date and is worked down the ladder: renewed (with cash taken out where the spread pays the

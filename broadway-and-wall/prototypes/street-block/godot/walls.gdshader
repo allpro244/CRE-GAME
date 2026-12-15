@@ -34,6 +34,8 @@ uniform vec4 fam_d[64];   // glass colour rgb (linear), mullion spacing (curtain
 uniform vec4 fam_e[64];   // frame colour rgb (linear), rusticated base (0/1)
 uniform vec4 fam_f[64];   // texture layer, metres per texture tile, recolour (0..1), staggered windows (share of bay)
 uniform vec4 fam_g[64];
+uniform sampler2D ghost_atlas : hint_default_black, filter_linear_mipmap;   // ghost signs' painted words
+const float GHOST_W[24] = float[](0.743, 0.597, 0.429, 0.696, 0.494, 0.525, 0.476, 0.401, 0.675, 0.707, 0.546, 0.804, 0.504, 0.413, 0.287, 0.502, 0.346, 0.360, 0.348, 0.274, 0.466, 0.501, 0.366, 0.556);
 global uniform float city_wet;   // atmosphere.gd: 0 dry .. 1 raining
 #include "res://snow.gdshaderinc"   // light's city_snow (declares the global itself)   // accent colour rgb (linear: spandrels, panels, shutters), pier width (m)
 
@@ -1250,7 +1252,8 @@ Surf party_wall(Ctx c, Surf S) {
 			// the rooms that were here: parged and plastered, patches of paint, the floors' lines
 			float pl = vnoise(vec2(x * 0.7, y * 0.5) + c.seed * 9.0);
 			vec3 room = mix(vec3(0.55, 0.53, 0.5), mix(vec3(0.6, 0.52, 0.42), vec3(0.42, 0.5, 0.5), step(0.5, hash(vec2(floor(x / 4.0), floor(y / c.fh))))), 0.35);
-			S.alb = mix(S.alb, room * (0.85 + 0.2 * pl), smoothstep(0.35, 0.55, pl) * 0.85);
+			// a thin wash of the old rooms' plaster and paint over the brick, uneven but never in blobs
+			S.alb = mix(S.alb, mix(S.alb, room, 0.6) * (0.9 + 0.15 * pl), 0.3 + 0.25 * smoothstep(0.3, 0.8, pl));
 			float fy = mod(y, c.fh);
 			if (fy < 0.25 && abs(fract(x / 0.41) - 0.5) < 0.18) S.alb *= 0.45;   // joist pockets
 			if (abs(fy - 0.26) < 0.03) S.alb *= 0.8;
@@ -1259,35 +1262,60 @@ Surf party_wall(Ctx c, Surf S) {
 			S.nm = mix(S.nm, vec3(0.5, 0.5, 1.0), 0.6);
 		}
 	}
-	// the ghost sign
+	// the ghost sign: a trade's name painted on the brick a lifetime ago, in sign-writer's letters
+	// (tools/bake-ghost-words.py: two OFL faces, twelve period trades, baked into ghost_atlas)
 	if (h1 >= 0.5 && h2 < 0.45 && c.top > 11.0) {
-		float x0 = c.len * 0.12, x1 = c.len * 0.88;
-		float y1 = c.top - 1.6, y0 = max(c.top - 9.0, c.fh * 2.5);
+		float x0 = c.len * 0.1, x1 = c.len * 0.9;
+		float y1 = c.top - 1.4, y0 = max(c.top - 10.0, c.fh * 2.5);
 		if (x > x0 && x < x1 && y > y0 && y < y1) {
 			float u = (x - x0) / (x1 - x0), v = (y - y0) / (y1 - y0);
 			float gk = hash(vec2(c.seed, 21.0));
-			vec3 ground = gk < 0.3 ? vec3(0.08, 0.08, 0.07) : (gk < 0.55 ? vec3(0.06, 0.16, 0.1) : (gk < 0.8 ? vec3(0.4, 0.08, 0.05) : vec3(0.75, 0.68, 0.5)));
-			vec3 ink = lum(ground) < 0.3 ? vec3(0.85, 0.8, 0.66) : vec3(0.1, 0.07, 0.05);
+			bool dark = gk < 0.7;   // cream letters on oxblood, deep green or black; else dark on cream
+			vec3 ground = gk < 0.25 ? vec3(0.17, 0.035, 0.03) : (gk < 0.5 ? vec3(0.03, 0.08, 0.05) : (gk < 0.7 ? vec3(0.03, 0.03, 0.03) : vec3(0.62, 0.56, 0.42)));
+			vec3 ink = dark ? vec3(0.78, 0.74, 0.62) : vec3(0.05, 0.04, 0.035);
+			float paint = 1.0;   // ground everywhere in the panel
 			vec3 col = ground;
-			if (u < 0.02 || u > 0.98 || v < 0.03 || v > 0.97) col = ink;   // the border
-			// two or three bands of blocky shapes where the words were
+			float bw = 0.035 * (y1 - y0);
+			if (min(min(x - x0, x1 - x), min(y - y0, y1 - y)) < bw) col = ink;   // the border
+			// one to three lines: the big word on top, smaller under it
+			int face = hash(vec2(c.seed, 33.0)) < 0.5 ? 0 : 12;
+			int nl = 1 + int(floor(hash(vec2(c.seed, 41.0)) * 3.0));
+			float slot = 1.0 / float(nl);
 			for (int k = 0; k < 3; k++) {
-				float bc = 0.25 + 0.27 * float(k);
-				float bh = k == 0 ? 0.11 : 0.07;
-				if (abs(v - (1.0 - bc)) < bh && u > 0.07 && u < 0.93) {
-					float cw = k == 0 ? 0.075 : 0.045;
-					float ci = floor(u / cw);
-					float hk = hash(vec2(ci, float(k) + c.seed));
-					vec2 lf = vec2(fract(u / cw), ((v - (1.0 - bc)) / bh) * 0.5 + 0.5);
-					ivec2 bit = ivec2(int(clamp((lf.x - 0.15) / 0.7, 0.0, 0.999) * 3.0), int(clamp(lf.y, 0.0, 0.999) * 5.0));
-					int pat = int(hk * 32767.0) | 4161;   // every glyph keeps a stem and a foot
-					if (hk > 0.1 && lf.x > 0.15 && lf.x < 0.85 && ((pat >> (bit.y * 3 + bit.x)) & 1) != 0) col = ink;
+				if (k >= nl) break;
+				float lv0 = 1.0 - slot * float(k + 1), lv1 = 1.0 - slot * float(k);
+				if (v < lv0 || v > lv1) continue;
+				float sh = (k == 0 ? 0.8 : 0.62) * slot * (y1 - y0);       // letter height in metres
+				int word = int(floor(hash(vec2(c.seed * 7.0, float(k))) * 12.0));
+				int row = face + word;
+				float ww = GHOST_W[row] * 8.0 * sh;                      // the word's width: a row is 8 heights wide
+				float lw = (x1 - x0) * 0.86;
+				if (ww > lw) { sh *= lw / ww; ww = lw; }
+				float cx = (x0 + x1) * 0.5;
+				float cy = y0 + (y1 - y0) * (lv0 + lv1) * 0.5;
+				vec2 g = vec2((x - (cx - ww * 0.5)) / ww, (y - (cy - sh * 0.5)) / sh);
+				if (g.x > 0.0 && g.x < 1.0 && g.y > 0.0 && g.y < 1.0) {
+					vec2 auv = vec2(g.x * GHOST_W[row], (float(row) + 1.0 - g.y) / 24.0);
+					float m = texture(ghost_atlas, auv).r;
+					col = mix(col, ink, m);
+				}
+				// a painted rule between lines, an arrow under the last on some
+				if (k < nl - 1 && abs(v - lv0) < 0.012 && abs(u - 0.5) < 0.38) col = ink;
+				if (k == nl - 1 && nl > 1 && hash(vec2(c.seed, 51.0)) < 0.4) {
+					float ay = lv0 + slot * 0.12;
+					float ax = u - 0.2;
+					if ((abs(v - ay) < 0.01 && ax > 0.0 && ax < 0.5) || (ax > 0.47 && ax < 0.56 && abs(v - ay) < (0.56 - ax) * 0.5)) col = ink;
 				}
 			}
-			// faded back into the brick, worst where the rain runs
-			float fade = (0.22 + 0.25 * vnoise(vec2(x * 1.5, y * 0.4) + c.seed)) * (0.6 + 0.4 * smoothstep(0.3, 0.6, vnoise(vec2(x * 0.5, y * 0.08) + 7.0)));
+			// weathering: the paint holds on the brick faces and is gone from the mortar; it flakes in
+			// patches; the lower part of the panel washes out
+			vec2 bc = vec2(x / 0.215 + 0.5 * mod(floor(y / 0.067), 2.0), y / 0.067);
+			vec2 bf = fract(bc);
+			bool mortar = bf.x < 0.05 || bf.y < 0.14;
+			float flake = smoothstep(0.3, 0.5, vnoise(vec2(x * 3.5, y * 3.5) + c.seed * 5.0) * 0.55 + vnoise(vec2(x * 16.0, y * 16.0)) * 0.45);
+			float keep = (mortar ? 0.15 : 1.0) * flake * smoothstep(0.0, 0.45, v) * (0.55 + 0.25 * vnoise(vec2(x * 0.4, y * 0.15)));
 			vec3 brick_tone = S.alb / max(lum(c.wall), 0.05);
-			S.alb = mix(S.alb, col * lum(brick_tone) * 1.1, fade);
+			S.alb = mix(S.alb, col * clamp(lum(brick_tone), 0.6, 1.2), clamp(keep, 0.0, 0.85));
 		}
 	}
 	return S;

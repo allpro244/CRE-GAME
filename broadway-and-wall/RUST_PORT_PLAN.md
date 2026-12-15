@@ -2828,6 +2828,23 @@ reproduce with `--roundtrip` (JSON only, no Rust):
   until a save and load cut the link. Rust copies; TypeScript copies too from its own PR (a rule fix, with conserve). Without the copy, rs-shadow and
   rs-drive with the levered player differed from month 1. With it they are identical, and `pnpm conserve` passes.
 
+- TRAP: five dollar formats (the money sweep, 2026-12-15; three mismatches found by replays the same day). A Rust
+  line must use the formatter its TypeScript line uses, and the formatter goes with the TS FILE, not the Rust file:
+  a Rust file that ports functions from two TS files can need two. The map:
+  - money.ts `money` ("$1.23M", "$123K", "$9,999", "−$" for negatives, "$—" for NaN) is `demand::money`. Nearly every
+    TS file imports it.
+  - portfoliosale.ts and takeprivate.ts each define their own `money` ("$1.2M", "$123K" below a million, "$NaNK" for
+    NaN). It is `takeprivate::money`. portfolios.rs uses it for portfoliosale.ts's lines only: its auction.ts
+    (`settleReoSurplus`) and lenders.ts lines use `demand::money`.
+  - acquire.ts `fmtM` is `demand::fmt_m` (talks.rs keeps a copy).
+  - debt.ts `usdM` is playerquote.rs `usd_m`.
+  - facility.ts `dollars` is facility.rs `dollars`.
+  - lenders.ts `usdShort` is `usd_short` in lenders.rs and rivaldebt.rs.
+  - streetLoans.ts `usdK` is streetloans.rs `usd_k`.
+
+  Every call site in engine-rs/src/month was checked against the TS file its function ports. The only mismatch is
+  portfolios.rs `settle_reo_surplus`, fixed in #1334.
+
 ### What the month still runs in TypeScript, and who ports it (2026-12-15)
 
 Of the month's 155 calls in sim.ts, 46 run through `viaRs` (proved in the month by rs-shadow and rs-drive). The

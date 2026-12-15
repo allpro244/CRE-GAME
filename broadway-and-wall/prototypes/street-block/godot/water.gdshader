@@ -17,6 +17,8 @@ uniform sampler2D shore_soft : hint_default_black, filter_linear, repeat_disable
 uniform sampler2D shore_tight : hint_default_black, filter_linear, repeat_disable;
 uniform vec4 shore_rect = vec4(-1000.0, -1000.0, 2000.0, 2000.0);   // payload metres x0, y0 (north), w, h
 uniform vec3 foam_col : source_color = vec3(0.92, 0.94, 0.95);
+uniform float ice = 0.0;          // winter: 0 open water .. 1 ponds frozen hard, shelf ice on soft shores (atmosphere.gd)
+uniform float ice_snow = 0.0;     // snow lying on the ice
 
 varying vec3 wpos;
 
@@ -100,6 +102,24 @@ void fragment() {
 	foam *= 1.0 - smoothstep(600.0, 2000.0, dist);
 	ALBEDO = mix(base, foam_col, foam * 0.85);
 	ROUGHNESS = mix(rough + 0.12 * far_w, 0.6, foam);
+	// ice. Ponds and the stream (shallow) freeze from the edges in, in irregular sheets;
+	// the harbour only grows shelf ice over the flats along soft shores (beach, marsh) in
+	// the hardest weeks, never against a sea wall where the tide keeps it broken
+	if (ice > 0.001) {
+		float blot = vnoise(wpos.xz * 0.08) * 0.6 + vnoise(wpos.xz * 0.5) * 0.3 + vnoise(wpos.xz * 2.1) * 0.1;
+		float pond = step(0.5, shallow) * smoothstep(1.05 - ice, 1.15 - ice, blot + 0.25);
+		float shelf = (1.0 - step(0.5, shallow)) * soft * smoothstep(0.6, 1.0, ice)
+				* smoothstep(0.6, 0.9, band * 1.6 + blot * 0.5 - (1.0 - ice) * 0.6);
+		float fz = max(pond, shelf);
+		// grey-green clear ice with white cracks and frost, and snow on it where snow lies
+		float crack = smoothstep(0.02, 0.0, abs(vnoise(wpos.xz * 0.9) - 0.5)) * 0.6;
+		vec3 ice_c = mix(vec3(0.2, 0.25, 0.26), vec3(0.42, 0.47, 0.48), blot) + crack * 0.3;   // dark clear ice, paler where frosted
+		float sn = ice_snow * smoothstep(0.35, 0.6, blot + ice_snow * 0.3);
+		ice_c = mix(ice_c, vec3(0.86, 0.88, 0.92), sn);
+		ALBEDO = mix(ALBEDO, ice_c, fz);
+		ROUGHNESS = mix(ROUGHNESS, mix(0.3, 0.8, sn), fz);
+		NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, fz));
+	}
 	METALLIC = 0.0;
 	SPECULAR = 0.45;   // less of the blue sky: harbour water reads slate, not navy
 }

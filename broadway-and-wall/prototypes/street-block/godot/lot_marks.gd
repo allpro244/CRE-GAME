@@ -3,6 +3,10 @@
 #   the selected site   gold  #f2c353, 4 px, every deed of an assembled site traced as one lot
 #   its neighbours      teal  #3fb3a8, 2 px, 90%   (the lots touching any deed of the site)
 #   the lot under the pointer  white, 2 px, 80%
+#   your buildings      a gilt lid on the roof, a band round the parapet saying what the deed is
+#                       doing (gold; listed: it breathes; a covenant sweep: rust; a workout: red),
+#                       and a gold lot line, 2 px, 70% ({t:"owned", bbls, status}: ownedMessage.ts;
+#                       empty when the map bar's Mine is off)
 # The page sends the site and its neighbours with the selection ({t:"sel", bbl, site, nbrs}:
 # siteDeeds and the store's adjacency, as MapView reads them); the hover is Godot's own pick.
 # Lines are drawn over everything (lot_line.gdshader), a constant width on screen.
@@ -17,14 +21,27 @@ var rings: Dictionary = {}       # bbl -> PackedVector2Array (x, z), counter-clo
 var sel_mi: MeshInstance3D
 var nbr_mi: MeshInstance3D
 var hov_mi: MeshInstance3D
+var owned_mi: MeshInstance3D
+var owned_line_mi: MeshInstance3D
 var site: Array = []
 var hovered := ""
+
+const GILT := Color(0.95, 0.66, 0.12)
+const RUST := Color(0.55, 0.24, 0.09)
+const RED := Color(0.78, 0.12, 0.10)
 
 
 func _ready() -> void:
 	sel_mi = _layer(GOLD, 4.0, 12)
 	nbr_mi = _layer(Color(TEAL.r, TEAL.g, TEAL.b, 0.9), 2.0, 11)
 	hov_mi = _layer(HOVER, 2.0, 10)
+	owned_line_mi = _layer(Color(GOLD.r, GOLD.g, GOLD.b, 0.7), 2.0, 9)
+	owned_mi = MeshInstance3D.new()
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://owned_mark.gdshader")
+	owned_mi.material_override = m
+	owned_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(owned_mi)
 
 
 func _layer(col: Color, px: float, prio: int) -> MeshInstance3D:
@@ -54,6 +71,7 @@ func set_parcels(parcels: Array) -> void:
 			rings[str(p["bbl"])] = r
 	site = []; hovered = ""
 	sel_mi.mesh = null; nbr_mi.mesh = null; hov_mi.mesh = null
+	owned_mi.mesh = null; owned_line_mi.mesh = null
 
 
 func set_selection(sel_site: Array, nbrs: Array) -> void:
@@ -73,6 +91,58 @@ func set_hover(bbl: String) -> void:
 		return
 	hovered = bbl
 	hov_mi.mesh = _lines([rings[bbl]]) if bbl != "" and rings.has(bbl) and not site.has(bbl) else null
+
+
+# entries: [{bbl, vols: [[ring (x, z), top]], listed: bool, distress: 0 none, 1 sweep, 2 workout}]
+# (shell.gd builds them from the game's volumes; a lot under construction has no volume to gild)
+func set_owned(entries: Array) -> void:
+	if entries.is_empty():
+		owned_mi.mesh = null
+		owned_line_mi.mesh = null
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lots := []
+	var any := false
+	for e in entries:
+		if rings.has(str(e["bbl"])):
+			lots.append(str(e["bbl"]))
+		var d := int(e.get("distress", 0))
+		var band := RED if d == 2 else (RUST if d == 1 else GILT)
+		var breathe := 1.0 if bool(e.get("listed", false)) else 0.0
+		for v in e["vols"]:
+			var r: PackedVector2Array = v[0]
+			if r.size() < 3:
+				continue
+			if Geometry2D.is_polygon_clockwise(r):
+				r = r.duplicate(); r.reverse()
+			var top := float(v[1])
+			any = true
+			# the lid: the roof's own outline, just over the deck (the roof's membrane and slab stand
+			# ~0.1-0.25 m over the walls' top; the rooftop kit stands through it)
+			st.set_color(Color(GILT.r, GILT.g, GILT.b, 0.0))
+			var tri := Geometry2D.triangulate_polygon(r)
+			for k in range(0, tri.size(), 3):
+				for j in [0, 2, 1]:
+					var p: Vector2 = r[tri[k + j]]
+					st.set_normal(Vector3.UP)
+					st.add_vertex(Vector3(p.x, top + 0.3, p.y))
+			# the band: a rail just inside the roof's edge, inside the parapet and above it (a cornice
+			# standing 1 m proud would hide a band on the wall), seen from the map's camera
+			var off := Geometry2D.offset_polygon(r, -0.2)
+			var rr: PackedVector2Array = off[0] if off.size() > 0 else r
+			st.set_color(Color(band.r, band.g, band.b, breathe))
+			for k in rr.size():
+				var a: Vector2 = rr[k]
+				var b: Vector2 = rr[(k + 1) % rr.size()]
+				var n := Vector3(b.y - a.y, 0.0, a.x - b.x).normalized()
+				var A0 := Vector3(a.x, top + 0.3, a.y); var B0 := Vector3(b.x, top + 0.3, b.y)
+				var A1 := Vector3(a.x, top + 1.25, a.y); var B1 := Vector3(b.x, top + 1.25, b.y)
+				for q in [A0, B0, B1, A0, B1, A1]:
+					st.set_normal(-n)
+					st.add_vertex(q)
+	owned_mi.mesh = st.commit() if any else null
+	owned_line_mi.mesh = _lines(_union(lots))
 
 
 # an assembled site's deeds as one outline (the old map folded them: mergeLotFeatures); lots

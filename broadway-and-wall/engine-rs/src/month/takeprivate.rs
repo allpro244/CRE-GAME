@@ -65,7 +65,14 @@ fn blocked(s: &GameState, r: &Rival) -> bool {
 /// What tickTakePrivateApproach reads of takePrivateQuote.
 pub struct Quote { /// the deeds as the quote lists them (by value, highest first), each at its conveyed value
     pub deed_values: Vec<(String, f64)>, /// the book marked (markRival's aum, rounded)
-    pub book_mark: f64, pub available: bool, pub situation: Situation, pub situation_why: String, pub deeds: usize, pub gross: f64, pub debt: f64, pub cash: f64, pub nav: f64, pub keep: f64, pub ask: f64 }
+    pub book_mark: f64, pub available: bool, pub situation: Situation, pub situation_why: String, pub deeds: usize, pub gross: f64, pub debt: f64, pub cash: f64, pub nav: f64, pub keep: f64, pub ask: f64,
+    /// the deeds in the quote's order: (bbl, address, value, land) — what a closing conveys, leg by leg
+    pub deed_rows: Vec<(String, String, f64, bool)>,
+    /// the tenants' deposits that come across with the rolls (Σ depositsOn of each deed's vessel)
+    pub deposits: f64,
+    /// why it is not for sale (TypeScript's `why`), when it is not
+    pub why: Option<String>,
+    pub name: String, pub capital: String, pub property_equity: f64 }
 
 /// takeprivate.ts takePrivateQuote, the numbers (pure: reads the state, draws nothing, writes nothing). Each deed
 /// as it conveys (the firm's grade), the least each would sell for on the firm's terms, the ask max(NAV, keep).
@@ -75,10 +82,16 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
     let why = match sit { Situation::Distressed => SaleWhy::Duress, Situation::Strained => SaleWhy::Forced, Situation::Healthy => SaleWhy::Voluntary };
     let (mut deeds, mut gross, mut reserve) = (0usize, 0.0, 0.0);
     let mut listed: Vec<(String, f64)> = Vec::new();
+    let mut rows: Vec<(String, String, f64, bool)> = Vec::new();
+    let mut deposits = 0.0;
     for b in &r.bbls {
         let Some(rec): Option<ParcelRecord> = recs(b) else { continue };
         let grade = mark::asset_grade(r, &rec);
-        let value = appraise::conveyed_value(s, lp, &rec, false, Some(grade));
+        // the value and the vessel the deed conveys on (leasing.ts conveyedDeed): its deposits come across with it
+        let (value, vessel) = appraise::conveyed_deed(s, lp, &rec, false, Some(grade));
+        deposits += vessel.tenants.iter().fold(0.0, |a, t| a + t.deposit.map_or(0.0, |v| v.0));
+        let land = rec.class == crate::state::types::AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan());
+        rows.push((b.clone(), rec.address.clone(), round(value), land));
         deeds += 1;
         listed.push((b.clone(), round(value)));
         gross += round(value);
@@ -96,7 +109,38 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
         && !cool.is_some_and(|c| s.month.0 < c) && !blocked(s, r);
     // deeds.sort((a, b) => b.value - a.value), in V8's order (a NaN difference reads as a tie there)
     super::firmops::js_sort_by(&mut listed, |a, b| b.1 - a.1);
-    Quote { deed_values: listed, book_mark: round(m.aum), available, situation: sit, situation_why, deeds, gross, debt, cash, nav, keep, ask }
+    super::firmops::js_sort_by(&mut rows, |a, b| b.2 - a.2);
+    let why = if available { None } else { Some(not_for_sale(s, recs, r, deeds, property_equity, cool)) };
+    Quote { deed_values: listed, book_mark: round(m.aum), available, situation: sit, situation_why, deeds, gross, debt, cash, nav, keep, ask,
+        deed_rows: rows, deposits, why, name: r.name.clone(), capital: capital_of(r), property_equity }
+}
+
+/// takePrivateQuote's refusals, in its order (with takeprivate.ts blockers): why the firm is not for sale.
+fn not_for_sale(s: &GameState, recs: room::Recs, r: &Rival, deeds: usize, property_equity: f64, cool: Option<f64>) -> String {
+    if r.failedM.is_some() {
+        return if r.takenPrivateM.is_some() { "You already own this firm.".into() } else { format!("{} is gone. What is left is the receiver's.", r.name) };
+    }
+    if deeds == 0 { return format!("{} owns nothing. There is no book to buy.", r.name); }
+    if capital_of(r) == "owner_user" {
+        return format!("{} is a company that owns its own premises, not a real estate firm. There is no book for sale — only a business you do not want.", r.name);
+    }
+    if property_equity <= 0.0 {
+        return format!("{} buildings no longer cover their paper. The equity is worth nothing and the board cannot sell what the lenders own — that conversation is with the receiver.", poss(&r.name));
+    }
+    if let Some(c) = cool.filter(|c| s.month.0 < *c) {
+        return format!("{} board turned you down. They will not take the call again before {}.", poss(&r.name), super::econ::month_label(c));
+    }
+    if s.cityJobs.as_ref().is_some_and(|js| js.iter().any(|j| j.firmId.as_deref() == Some(r.id.as_str()) && j.orphaned != Some(true))) {
+        return format!("{} has a building under construction. A construction lender does not consent to a change of control mid-job — wait for it to top out.", r.name);
+    }
+    for b in &r.bbls {
+        let addr = recs(b).map_or_else(|| b.clone(), |x| x.address.clone());
+        if s.holdings.get(b).is_some() { return format!("The record shows you already own {addr}. The title company will not close this until that is straightened out."); }
+        if s.cityGroundLeases.as_ref().is_some_and(|g| g.get(b).is_some()) || s.civicLand.as_ref().is_some_and(|c| c.get(b).is_some()) { return format!("{addr} is not freehold — it cannot convey with the company."); }
+        if s.notes.as_ref().is_some_and(|ns| ns.iter().any(|n| &n.bbl == b)) { return format!("You hold the loan on {addr}. Settle the note before buying the borrower."); }
+        if s.talks.as_ref().is_some_and(|t| t.get(b).is_some()) { return format!("You are already negotiating for {addr}. Finish or walk from that deal first."); }
+    }
+    String::new()
 }
 
 /// takeprivate.ts tickTakePrivateApproach: once a year (July), at most one call every three years, a board whose

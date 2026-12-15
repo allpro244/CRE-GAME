@@ -3821,6 +3821,15 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   A book with a deed priced at NaN is refused whole (#1430: executePurchase refuses a non-finite price in both
   engines), so rs-action asks every book.
 
+- A firm taken private (corporate, 2026-12-15): takeprivate.ts `offerTakePrivate` and the closing it runs (`runClose`:
+  each deed by sales' `execute_purchase` at its share of the real-estate price, on the cheapest desk that will lend
+  (`bestProduct`) or cash, its transfer tax funded and capitalised; the firm's paper repaid at par and the firm
+  retired from the street), in `actions/takeprivate.rs`. month/takeprivate.rs's quote now carries what the closing
+  reads: the deeds' rows (address, value, land) in the quote's order, the deposits that come across, and why it is
+  not for sale (takePrivateQuote's refusals with blockers). rs-action: 1120 replays identical; rs-step on
+  tickTakePrivateApproach and tickRivalTakeovers unchanged. TRAP: a board's no is a clone of the state the offer was
+  made on, and answers `{ refused: true }`: the entry keeps monthReserve on an answer, so the arm drops it itself.
+
 ### Phase 5 — what Rust unlocks (after the port)
 
 - **Firms on many cores, one copy of the state** (option 2 without the copy

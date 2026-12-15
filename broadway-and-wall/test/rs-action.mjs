@@ -69,6 +69,7 @@ const MODULES = [
   "stories",
   "street",
   "study",
+  "takeprivate",
   "valuereads",
   "views",
   "zoning",

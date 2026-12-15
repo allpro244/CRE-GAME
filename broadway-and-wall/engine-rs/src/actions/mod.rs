@@ -55,6 +55,7 @@ pub mod standing;
 pub mod stories;
 pub mod street;
 pub mod study;
+pub mod takeprivate;
 pub mod valuereads;
 pub mod views;
 pub mod zoning;
@@ -196,6 +197,7 @@ const RUNS: &[Run] = &[
     stories::run,
     street::run,
     study::run,
+    takeprivate::run,
     valuereads::run,
     zoning::run,
 ];

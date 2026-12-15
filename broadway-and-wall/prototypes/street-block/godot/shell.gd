@@ -8,6 +8,7 @@
 #                                   {t:"lens",lens} {t:"owned",bbls} {t:"ready"} {t:"walk",on}
 #                                   {t:"lensdata",lens,ramp,step,vals,rest,alpha} (city.gd set_lens_data)
 #   here → page   post_message     {t:"click"|"dbl"|"hover", bbl}
+#   both ways     the native engine's calls ({t:"eng"}, {t:"eng-r"}, {t:"eng-ready"}): engine_link.gd
 # Every mouse and key event reaches both; the page says when the pointer is over
 # a panel, and the camera ignores the mouse there.
 extends "res://city.gd"
@@ -33,6 +34,7 @@ var owned_list: Array = []
 var owned_status: Dictionary = {}   # --- buildings: bbl -> {listed, distress} (the parapet's state)
 var placed := false
 var placed_key := ""           # the town the camera was placed for (name|seed)
+var eng                          # the native engine for the page (engine_link.gd; on with --native-engine)
 var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): the site gold, neighbours teal, hover white
 # The web view forwards clicks but its mouse-move events carry no movement, so a
 # drag is read from the OS cursor while a button is held.
@@ -46,6 +48,7 @@ func _ready() -> void:
 	card.visible = false
 	owned_mi = MeshInstance3D.new()
 	add_child(owned_mi)
+	eng = preload("res://engine_link.gd").new(_send, OS.get_cmdline_user_args().has("--native-engine"))
 	# --- buildings: lot outlines
 	marks = preload("res://lot_marks.gd").new()
 	add_child(marks)
@@ -171,6 +174,9 @@ func _on_ipc(msg: String) -> void:
 			proj_key = ""
 		"ready":
 			status.text = ""
+			_send(eng.ready_message())
+		"eng":
+			eng.handle(m)
 			if OS.get_cmdline_user_args().has("--ipc-test"):
 				_self_test()
 		"sel":
@@ -336,6 +342,7 @@ func _apply_pause() -> void:
 
 func _process(delta: float) -> void:
 	if ws_server: _ws_poll()     # DEV BRIDGE
+	eng.poll()
 	_project(delta)
 	# the frame rate for the game's FPS readout, once a second
 	var now := Time.get_ticks_msec() / 1000.0      # (wall time: a slow frame's delta is capped)

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// THE ENGINE IN GODOT, HEADLESS (RUST_PORT_PLAN.md phase 6, PR 1): builds engine-gd (engine-rs as a GDExtension),
-// makes a throwaway Godot project around it, and has headless Godot run the interface switch's calls and a stretch of
+// THE ENGINE IN GODOT, HEADLESS (RUST_PORT_PLAN.md phase 6, PRs 1-2): builds engine-gd (engine-rs as a GDExtension),
+// makes a throwaway Godot project around it with shell.gd's engine_link.gd, and has headless Godot send the interface
+// switch's calls as the page sends them ({t:"eng"}) and run a stretch of
 // the month on the engine thread, on a real state (the test town, seed 550991, a few months in). Every answer must be
 // byte for byte what the WebAssembly build answers to the same calls: native Rust is the same engine.
 //
@@ -58,36 +59,47 @@ writeFileSync(join(DIR, "engine.gdextension"), `[configuration]\nentry_symbol = 
 // a fresh project lists its extensions here (written on import; the test writes it, no import pass)
 mkdirSync(join(DIR, ".godot"), { recursive: true });
 writeFileSync(join(DIR, ".godot", "extension_list.cfg"), "res://engine.gdextension\n");
+copyFileSync(join(APP, "prototypes", "street-block", "godot", "engine_link.gd"), join(DIR, "engine_link.gd"));
 writeFileSync(join(DIR, "test.gd"), `extends SceneTree
-# engine-gd-test: every call of calls.json through BwEngine's engine thread, answers to answers.json
-var e
-var ids := []
-var answers := {}
+# engine-gd-test: every call of calls.json as the page sends it ({t:"eng"}) through shell.gd's engine_link.gd and
+# BwEngine's engine thread; the {t:"eng-r"} answers to answers.json. And the link off: no engine, the page told so.
+var link
+var sent := []
+var n := 0
 var t0 := 0
 func _initialize():
-	e = ClassDB.instantiate("BwEngine")
-	if e == null:
-		print("ENGINE-GD: no BwEngine class")
+	var off = load("res://engine_link.gd").new(func(m): sent.append(m), false)
+	off.handle({"t": "eng", "id": 0, "call": "version"})
+	if off.ready_message()["on"] != false or sent.size() != 1 or sent[0].get("err", "") != "no native engine":
+		print("ENGINE-GD: the link off did not say so: %s" % [sent])
+		quit(1)
+		return
+	sent.clear()
+	link = load("res://engine_link.gd").new(func(m): sent.append(m), true)
+	if link.ready_message()["on"] != true:
+		print("ENGINE-GD: the link on found no BwEngine")
 		quit(1)
 		return
 	var calls = JSON.parse_string(FileAccess.get_file_as_string("res://calls.json"))
+	n = calls.size()
 	t0 = Time.get_ticks_msec()
-	for c in calls:
+	for i in calls.size():
+		var c = calls[i]
 		var a = c[1]
 		if a.begins_with("@"):
 			a = FileAccess.get_file_as_string("res://%s.json" % a.substr(1))
-		ids.append(e.submit(c[0], a, c[2], int(c[3]), c[4]))
+		link.handle({"t": "eng", "id": i + 1, "call": c[0], "a": a, "b": c[2], "n": c[3], "read": c[4]})
 func _process(_d):
-	for p in e.poll():
-		answers[str(p[0])] = p[1]
-	if answers.size() == ids.size():
+	link.poll()
+	if sent.size() == n:
 		var out := []
-		for id in ids:
-			out.append(Marshalls.utf8_to_base64(answers[str(id)]))
+		out.resize(n)
+		for m in sent:
+			out[int(m["id"]) - 1] = Marshalls.utf8_to_base64(str(m.get("out", "error: " + str(m.get("err", "")))))
 		var f = FileAccess.open("res://answers.json", FileAccess.WRITE)
 		f.store_string(JSON.stringify(out))
 		f.close()
-		print("ENGINE-GD: %d answers in %d ms" % [out.size(), Time.get_ticks_msec() - t0])
+		print("ENGINE-GD: %d answers through engine_link.gd in %d ms; the link off says so" % [n, Time.get_ticks_msec() - t0])
 		quit(0)
 	return false
 `);

@@ -77,7 +77,7 @@ fn fund_views(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         "fundReserve" => json!(fund::fund_reserve(s)),
         "fundCanBuy" => json!(the_fund(s).is_some_and(|f| f.settled != Some(true) && m <= f.investEndM.0 && f.cash.0 + f.uncalled.0 > 0.0)),
         // the rest read the fund itself (`s.fund`); TypeScript's answer with no fund is not asked
-        _ => {
+        "waterfall" | "gpInterestInFund" | "fundDeployment" | "lpWouldEndPeriod" | "fundAdvanceCap" => {
             let Some(f) = the_fund(s) else { return Some(Value::Null) };
             match name {
                 "waterfall" => { let w = fund::waterfall(f, arg_num(a, 0));
@@ -90,10 +90,10 @@ fn fund_views(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
                     json!({ "deployed": deployed, "behindM": fund::behind_m(f, deployed, m), "nextReviewM": next })
                 }
                 "lpWouldEndPeriod" => json!(fund::lp_would_end_period(f, m)),
-                "fundAdvanceCap" => json!(round(T::FUND_BORROW_CAP * f.size.0)),
-                _ => return None,
+                _ => json!(round(T::FUND_BORROW_CAP * f.size.0)),
             }
         }
+        _ => return None,
     })
 }
 

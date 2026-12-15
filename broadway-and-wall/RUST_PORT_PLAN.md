@@ -1611,6 +1611,66 @@ the month much. So:
     `rivalStress` mismatch that was already there (a stressed firm's refinance picks another lender;
     reported).
 
+- **The firms as companies** (step `tickCorporate`; `engine-rs/src/month/corporate.rs`, `investors.rs`).
+  - corporate.ts whole:
+    - deaths in the month they fall due, and January's retirements (firmMind.ts `principalDiesM` on the life
+      table, `principalsLeave`, `retireAndLog`, `successorTeam`: mind.rs `principals` now takes the succession's
+      seat);
+    - the succession: heirs keep the firm, sell up, or keep the buildings in kind (rivals.ts `retireInKind`); a
+      sponsor sells to an institution, its next partners raise on the fund-growth law (fundSize.ts `poolGrowth`,
+      `chungSlope`, `excessOf`), it merges, or it runs off; an institution hands over;
+    - September's mergers (`bookMix`, `overlap`, `canAbsorb`, `growthOver`, `absorb`) and platform sales
+      (`institutionFor`, `gainFromTrade` on the take-private quote, `completePlatformSale`);
+    - the ten-year returns (the record's index, else the race chart).
+  - The rest of what it needs, from main's shared pieces:
+    - transfer.rs `transfer_deed` with no price and not a deal (the company path: the ledger and the hold clock go
+      with the deed, the old paper settles at nothing);
+    - buying.rs `conveyed_cond_idx` and `take_conveyed_cond`;
+    - investors.rs `investor_pool`, `pool_left`, `commit_local`, and households.rs `investable_surplus`;
+    - new here: investors.rs `draw_rival_raise` and corporate.rs `assume_book` (rivalDebt.ts assumeBook).
+  - The fund-growth slopes are tables now (`CHUNG_B0`, `CHUNG_BN`, `CHUNG_N_MAX`).
+  - The PREP covers:
+    - Septembers and Januaries over twenty years;
+    - principals dying (the lead, the second, both) and past retiring age;
+    - every kind of money, and minds that hold for good or not, with closed-end horizons;
+    - records and race charts over ten years: doubled, failed, empty, under two years;
+    - funds closed on the pools;
+    - families that could keep the book in kind (one with a live job);
+    - fifteen-year platforms losing the leasing war;
+    - a street of one kind of money to merge, one too thin to, one that builds (so a merger carries a vacant lot);
+    - credit shut, no household register, no firms at all.
+  - Temporary counters reached every branch except four the month cannot reach:
+    - a conveyed deed no living firm owns (the absorbed firm is living while its deeds move);
+    - growthOver's length guard (its caller checks first);
+    - succession's guard for a failed or running-off firm (its callers exclude both);
+    - transferDeed's priced path.
+  - 140 replays match (two seeds, six months, fuzz 9).
+  - TRAP: plans.ts `planValues` with no view reads the building at its market appraisal (value.ts
+    `marketAppraisal`, no grade). The replay found mergers and platform sales choosing differently while
+    firmplans.rs `plan_values` returned nothing without a view; it now builds that view itself, so
+    `firm_limit(.., None, ..)` is the TypeScript call.
+  - TRAP: retireInKind's name drops the company word by regex, and the leftmost match wins ("X Estate Co." loses
+    " Estate Co.", not " Co.").
+
+- **A debt buyer buys a whole company** (step `tickRivalTakeovers`, run through viaRs; `engine-rs/src/month/takeovers.rs`).
+  - takeprivate.ts `tickRivalTakeovers`, each July:
+    - a debt buyer the tape has not fed for a year ranks the boards' own quotes (`takePrivateQuote`: equity per
+      dollar of ask, distress counting double) and looks at as many as its team can;
+    - it takes the one that leaves it most over the ask, on its own limits for the deeds (`firmLimit`, else the
+      conveyed value less the street's sale cost);
+    - the paper is assumed (`assumeBook`, corporate.rs), the deeds move with their condition (transfer.rs
+      `transfer_deed`, buying.rs), and the cheque comes from the account, the partners' capital and the line.
+  - rivals.ts `fundCheque` is ported here (assetmgmt.rs `line_draw_for` is now pub(super)). The take-private quote
+    also carries its deeds' values and the book mark.
+  - The PREP covers: July or not; debt buyers unfed for a year or fed this year, builders, stressed; deep
+    pockets or none; leverage room or none; wide teams; targets cheap on their marks. Temporary counters
+    reached every branch (each guard, a limit and none, a better pick replacing a first, takeovers done).
+  - 140 replays match (fuzz 9). rs-shadow and rs-drive: 12 months on 2 seeds (Julys included).
+  - TRAP: the deeds in the quote are sorted by value with a NaN difference (a deed with no value). A std sort
+    panics on that comparator; `js_sort_by` gives V8's order. Found by the replay as a wasm `unreachable`.
+  - TRAP: the candidates' order is `y.score - x.score || id`: a NaN score difference falls to the id compare
+    (`||`), not to a tie.
+
 #### Item 5: development and the city (map, 2026-12-14)
 
 What the month runs of development and the city, in sim.ts's order, still in TypeScript:
@@ -2406,7 +2466,9 @@ rest, by owner (sizes are the function bodies in lines; each also needs what it 
   tickNotes, maybeSellYourLoan, tickPrivateBorrow (71), coverCashShortfall, retireFoldedLoans.
 - firms: tickRivals (rivals.ts, 376, the firm's month), tickRivalAssembly (72), recordDryPowder, rivalBuys.
 - sales: tickSales (actions.ts, 340), tickListingAbsorption, tickOffTape (firmDeals.ts, 80).
-- corporate: tickCorporate, tickTakePrivateApproach, tickTalks (#1267), tickRivalTakeovers (99), auction removal.
+- corporate: tickCorporate (#1303), tickTakePrivateApproach, tickTalks (#1267), tickRivalTakeovers; the firms' entry
+  (maybeNewFirm, maybeSuccessorFunds, maybeLandFund, tickForeignMoney); tickPortfolios, tickPortfolio, then the
+  foreclosures (the auction itself was removed in TypeScript, #1283).
 - month close: tickRaises, settleSyndications, reviewSyndications, updateReputation, recordMarks, the month's stamps,
   checkMilestones (#1272).
 - dev/city: tickCityGrowth (165), tickAutoReplace, tickSplits (32), strikeExpectedTenders, reconcileContracts.

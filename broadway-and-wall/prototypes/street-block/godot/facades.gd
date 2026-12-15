@@ -264,7 +264,7 @@ static func tex_arrays() -> Dictionary:
 				sig.append(src)
 			else:
 				sig.append([src, f.get_length(), FileAccess.get_modified_time(src)])
-	var tag := "user://wall_tex_v2_%d" % hash(sig)
+	var tag := "user://wall_tex_v3_%d" % hash(sig)
 	if FileAccess.file_exists(tag + "_avg.var"):
 		var f := FileAccess.open(tag + "_avg.var", FileAccess.READ)
 		var got := {"avg": f.get_var()}
@@ -278,19 +278,33 @@ static func tex_arrays() -> Dictionary:
 	for suf in ["diff", "nor", "arm"]:
 		var imgs: Array[Image] = []
 		for n in WALL_TEX:
-			var tex: Texture2D = load("res://tex/%s_%s.jpg" % [n, suf]) if ResourceLoader.exists("res://tex/%s_%s.jpg" % [n, suf]) else null
-			var img: Image = tex.get_image() if tex else null
+			# the source JPG itself when it is there (a dev checkout): its pixels do not depend on how
+			# the editor chose to import it (VRAM-compressed imports do not always decompress); the
+			# imported texture's image only in an exported build
+			var src := "res://tex/%s_%s.jpg" % [n, suf]
+			var img: Image = null
+			if FileAccess.file_exists(src):
+				img = Image.load_from_file(ProjectSettings.globalize_path(src))
+			if img == null and ResourceLoader.exists(src):
+				var tex: Texture2D = load(src)
+				img = tex.get_image() if tex else null
+				if img and img.is_compressed() and img.decompress() != OK:
+					push_warning("wall texture %s_%s is VRAM-compressed and will not decompress" % [n, suf])
+					img = null
 			if img == null:
 				push_warning("wall texture missing: %s_%s (run tools/fetch-assets.sh)" % [n, suf])
 				complete = false
 				img = Image.create(1024, 1024, false, Image.FORMAT_RGBA8)
 				img.fill(Color(0.5, 0.5, 1.0) if suf == "nor" else (Color(1.0, 0.8, 0.0) if suf == "arm" else Color(0.5, 0.5, 0.5)))
-			if img.is_compressed():
-				img.decompress()
 			img.clear_mipmaps()
 			img.convert(Image.FORMAT_RGBA8)
 			if img.get_width() != 1024 or img.get_height() != 1024:
 				img.resize(1024, 1024, Image.INTERPOLATE_BILINEAR)
+			if img.get_format() != Image.FORMAT_RGBA8:
+				push_warning("wall texture %s_%s: unusable format %d" % [n, suf, img.get_format()])
+				complete = false
+				img = Image.create(1024, 1024, false, Image.FORMAT_RGBA8)
+				img.fill(Color(0.5, 0.5, 0.5))
 			if suf == "diff":
 				var one := img.duplicate() as Image
 				one.resize(1, 1, Image.INTERPOLATE_BILINEAR)
@@ -299,7 +313,9 @@ static func tex_arrays() -> Dictionary:
 			img.generate_mipmaps()
 			imgs.append(img)
 		var arr := Texture2DArray.new()
-		arr.create_from_images(imgs)
+		if arr.create_from_images(imgs) != OK or arr.get_layers() != WALL_TEX.size():
+			push_error("wall texture array %s could not be built" % suf)
+			complete = false
 		out[suf] = arr
 	while out["avg"].size() < 16:
 		out["avg"].append(Vector3.ONE * 0.5)

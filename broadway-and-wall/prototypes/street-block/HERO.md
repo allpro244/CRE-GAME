@@ -98,3 +98,33 @@ up to 2.2 s.
 - Hand IK on the line (the casting hand follows the anchor exactly).
 - Interior facades for line anchors on glass (now any wall or roof takes a line).
 - A camera that leans into the swing arc; sound.
+
+## Walk button
+
+In the game, the map controls (bottom of the city, `src/ui/MapControls.tsx`, after
+Stats / Mine / Names) carry a **Walk / Fly** button when the page runs inside the Godot
+shell. It sends `{t:"walk",on}` (`godotWalk.set` in `src/godot/bridge.ts`) and shows the
+state Godot reports back, so it stays right when F2 toggles walk mode instead.
+
+## Parked, to resume (owner, 2026-12-15: the hero is parked; feel is judged by playing)
+
+Last state: claude/city-hero; Forward+ finals in shots/hero/.
+
+- **Look (chief of staff, round-3 review):**
+  1. Pauldrons are big round orange discs: make small close-fitting shoulder caps that follow
+     the deltoid (< 60% of today's size), orange as an accent stripe, not the whole plate.
+  2. Too much neon: keep emission only on the visor slit and a small ring on the reel hub;
+     chest chevron, collar, wrist, ankle and yoke lines become seams or non-glowing piping.
+  3. Helmet still reads as a glossy bowling ball: matte-to-satin graphite with a subtle
+     carbon/composite texture; sharper silhouette (brow ridge, jaw guard, cheek planes);
+     no bright rim on the side plates.
+  4. Collar is a thick inflated ring: a slim neck seal.
+  5. Harness straps are flat grey sticks: webbing width and thickness, buckles, curving over
+     the shoulders.
+- **Secondary motion:** spring/jiggle on the reel and straps (a reel bone + SpringBoneSimulator3D).
+- **Camera vs traffic:** the camera avoids being inside a car/bus/person at its final spot,
+  but its ray does not test moving vehicles, so one can still pass between hero and lens.
+- **Feel tuning** (needs play, not pictures): run/sprint speeds, jump height, gravity
+  (1.7 g), reel pull and rope take-up, swing pump, release boost, wall-run duration, camera
+  lag/auto-follow rate, FOV kick; mouse orbit sensitivity in the web view.
+- Hand IK on the line beyond the upper-arm aim; landing roll at high speed; sound.

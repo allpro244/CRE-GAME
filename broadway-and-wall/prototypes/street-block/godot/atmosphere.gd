@@ -344,7 +344,7 @@ func _update() -> void:
 		sun.look_at_from_position(Vector3.ZERO, -_dir(e, s.y), Vector3.UP if absf(e) < 89.0 else Vector3.FORWARD)
 		sun.light_color = _pal(SUNCOL, el)
 		# peak ~1.8: with AgX and exposure 1 a lit brick wall sits mid-curve and keeps its colour
-		var energy := 1.8 * smoothstep(-3.0, 3.0, el) * lerpf(0.8, 1.0, smoothstep(3.0, 25.0, el))
+		var energy := 1.6 * smoothstep(-3.0, 3.0, el) * lerpf(0.8, 1.0, smoothstep(3.0, 25.0, el))
 		sun.light_energy = energy * (1.0 - dull * 0.82)
 		sun.shadow_opacity = 1.0 - dull * 0.7
 	else:
@@ -360,9 +360,10 @@ func _update() -> void:
 	var night_amb := Color(0.045, 0.05, 0.075).lerp(Color(0.07, 0.055, 0.045), 0.35)
 	# blue hour (sun 4-10 degrees down) keeps a bright blue sky; deep night starts after
 	var deep := 1.0 - smoothstep(-14.0, -6.0, el)
-	env.ambient_light_color = zen.lerp(Color(0.2, 0.3, 0.5), 0.3).lerp(night_amb, deep)
-	env.ambient_light_sky_contribution = clampf(0.8 - 0.45 * low_sun - 0.6 * deep, 0.0, 1.0)
-	env.ambient_light_energy = lerpf(0.75, 1.0, night) * (1.0 + dull * 0.5)
+	# the whole dome lights the shade, not the deep zenith alone: half horizon, so shade is blue-grey, not ink
+	env.ambient_light_color = zen.lerp(hor, 0.5).lerp(night_amb, deep)
+	env.ambient_light_sky_contribution = clampf(0.55 - 0.3 * low_sun - 0.5 * deep, 0.0, 1.0)
+	env.ambient_light_energy = lerpf(0.95, 1.0, night) * (1.0 + dull * 0.4)
 
 	# haze and fog: aerial perspective makes distance read as distance
 	# fog takes the horizon's hue but not its full strength, so a sunset hazes rather than drowns

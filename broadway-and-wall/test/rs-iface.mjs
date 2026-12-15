@@ -41,7 +41,7 @@ if (!process.env.RS_IFACE_CHILD) {
     `import * as RAW from "./.entry";`,
     `export { RAW as __ts };`,
     ...wrapped,
-    `export { ifaceMode, ifaceReport, ifaceReset, ifaceBypass, ifaceState, install, shown } from "../src/iface/runtime";`,
+    `export { ifaceMode, ifaceReport, ifaceReset, ifaceBypass, ifaceState, install, shown, via } from "../src/iface/runtime";`,
     "",
   ].join("\n"));
   const WIN = process.platform === "win32";
@@ -86,6 +86,16 @@ const SEEDS = arg("--seeds", "550991").split(",").map(Number);
 // a value as the screen gets it: Infinity, -0, NaN and undefined told apart from null and 0 (the switch's own)
 const shown = E.shown;
 let checked = 0, bad = 0, sameObj = 0, heldReads = 0;
+// (s) the write detector can fire: a read wrapped by the switch that writes the state it was handed (the #1382 kind;
+// the engine's own known one, unitStatus, now reads on a copy) must be reported, and the report starts clean after
+if (MODE === "shadow") {
+  const probe = E.via("probeWrites", (st) => { st.probeWrote = true; return 1; }, { ret: "read", args: ["state"] });
+  probe({ month: 1 });
+  const c = E.ifaceReport().probeWrites;
+  if (!(c?.wrote === 1)) { bad++; console.error(`FAIL  shadow: a read that wrote its state was not reported (${JSON.stringify(c)})`); }
+  else console.log(`ok    shadow: a read that writes its state is reported (${c.diffs[0]?.path})`);
+  E.ifaceReset();
+}
 for (const seed of SEEDS) {
   let g = E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls);
   for (let m = 0; m <= MONTHS; m++) {

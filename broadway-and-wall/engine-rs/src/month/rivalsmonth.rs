@@ -28,7 +28,7 @@ fn maybe_successor_funds(s: &mut GameState, p: &P) { super::firmentry::maybe_suc
 fn maybe_land_fund(s: &mut GameState, p: &P) { super::firmentry::maybe_land_fund(s, p) }
 fn tick_foreign_money(s: &mut GameState) { super::firmentry::tick_foreign_money(s) }
 fn orphan_to_tape(s: &mut GameState, _p: &P) { super::orphans::orphan_to_tape(s) }
-fn note_reserve(s: &mut GameState, i: usize, reserve: f64) { super::room::note_reserve(s, &s.rivals[i].id, reserve) }
+fn note_reserve(s: &mut GameState, i: usize, reserve: f64) { let id = s.rivals[i].id.clone(); super::room::note_reserve(s, &id, reserve) }
 /// rivals.ts maturityWindow (loans' firmdebt.rs); adds the deeds it lists to `wound`.
 fn maturity_window(s: &mut GameState, p: &P, i: usize, wound: &mut Vec<String>) { let town = Town::new(s, p); super::firmdebt::maturity_window(s, &town, i, wound) }
 fn ltv_aim(s: &GameState, r: &Rival) -> f64 { super::firmdebt::ltv_aim(s, r) }

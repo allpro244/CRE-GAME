@@ -2703,11 +2703,8 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   the replays reach: 6 firms born, 27 failed (the desks take the relationship), 29 wound up (an empty office it
   could not pay for), 27 receiver listings, 100 voluntary and 88 maturity listings, 12 quiet talks opened. Not
   reached here: a quiet sale that closes at once between two firms (sales' step for openQuiet replays it).
-  - noteReserve (`room::note_reserve`): TS keeps each firm's reserve, as tickRivals notes it at the top of the
-    month, in a memo on the state object (RESERVE), and reserveOf reads it for the rest of the month. Rust keeps
-    it in a thread-local keyed by month and cleared whenever a state is read in (`step_json`, `step_n`).
-  - Fix (rivalbook.rs): `rival_money` allocated no capital or leasing spend to the deeds' ledgers; it now takes
-    what tickAssetManagement and the street's leasing fees noted (takeRivalOpex), as TS does.
+  - noteReserve (`room::note_reserve`) writes each firm's reserve to `GameState.monthReserve` at the top of the
+    month, as TS does (#1335, #1344), and reserveOf reads it for the rest of the month.
   - Still a todo: portfoliosale.ts listWindDownPackage (the listings session's), not reached by these replays.
 
 - **The firm deals off the tape** (firmDeals.ts `tickOffTape`) are ported in `month/offtape.rs`, on deskcalls.rs:

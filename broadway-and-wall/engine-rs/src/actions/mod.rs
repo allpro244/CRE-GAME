@@ -7,11 +7,13 @@
 //! it refuses after a change, puts it back (each arm says how), so the replay (test/rs-action.mjs) compares the
 //! whole state and the error string.
 //!
-//! One dispatcher, one module per owner: debt.rs (the loans session's: the player's debt).
+//! One dispatcher, one module per owner: debt.rs (the loans session's: the player's debt); queries.rs (read-only
+//! queries the interface asks: an answer, the state untouched).
 use crate::state::types::GameState;
 use serde_json::Value;
 
 pub mod debt;
+pub mod queries;
 
 /// What an action answers besides the state.
 #[derive(Default)]
@@ -74,7 +76,7 @@ pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String>
     // TypeScript returns the state it was handed on a refusal (`{ s, err }`, and fund.ts withinAdvanceCap): an
     // action here may have moved this one before it refused, so a refusal hands back the copy
     let before = s.clone();
-    let Some(o) = debt::run(name, &mut s, &args) else { return Err(format!("no action {name} in Rust")) };
+    let Some(o) = debt::run(name, &mut s, &args).or_else(|| queries::run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
     if o.err.is_some() { s = before; }
     let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
     let mut head = serde_json::Map::new();

@@ -42,6 +42,7 @@ var acc := 0.0
 # swing
 var anchor := Vector3.ZERO
 var rope := 0.0
+var rope_goal := 0.0       # the reel takes in line until the bottom of the arc clears the street
 var side := "R"
 var cast_t := 0.0          # seconds since the line left the wrist
 var line_on := false
@@ -457,6 +458,8 @@ func _physics(dt: float, jump_key: bool) -> void:
 					var to_a := (anchor - grip).normalized()
 					vel += to_a * 26.0 * reel * dt
 					rope = max(rope - 7.0 * reel * dt, 6.0)
+				if rope > rope_goal:      # take in line fast enough that the arc never scrapes the street
+					rope = max(rope - 14.0 * dt, rope_goal)
 				pos += vel * dt
 				grip = pos + Vector3(0, 2.0, 0)
 				var d := grip - anchor
@@ -585,7 +588,7 @@ func _cast() -> void:
 			if rise < 5.0:
 				continue
 			var dist: float = hit["t"]
-			var s: float = -abs(dist - 30.0) * 0.6 + rise * 0.5 - abs(ya) * 0.08 + look.dot(d) * 6.0
+			var s: float = -abs(dist - 30.0) * 0.6 + rise * 0.8 - abs(ya) * 0.08 + look.dot(d) * 6.0
 			if s > best_s:
 				best_s = s; best = hit
 	var right := Vector3(cos(facing), 0, -sin(facing))
@@ -599,6 +602,8 @@ func _cast() -> void:
 	anchor = best["p"] + best["n"] * 0.05
 	side = "R" if (anchor - pos).dot(right) >= 0 else "L"
 	rope = (anchor - (pos + Vector3(0, 2.0, 0))).length()
+	var floor_y := _support(Vector3(anchor.x, pos.y, anchor.z), 0.0)
+	rope_goal = clamp(anchor.y - max(floor_y, city._ground_y(pos)) - 6.0, 6.0, rope)
 	if state == GROUND:
 		vel.y = max(vel.y, 5.0)          # a hop into the swing
 		pos.y += 0.05

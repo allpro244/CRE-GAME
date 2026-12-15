@@ -26,7 +26,22 @@ const CASES = Number(arg("--cases", 0));
 
 // the modules' actions (test/rs-action/<module>.mjs, one per engine-rs actions module), merged in alphabetical order:
 // an action runs on its own seed, so the order moves nothing but which part of a --shard run takes it
-for (const m of ["buy", "debt", "filings", "jv", "leasehold", "leasing", "offmarket", "queries", "reads", "recap", "settings", "standing", "views"]) Object.assign(ACTIONS, (await import(`./rs-action/${m}.mjs`)).default);
+const MODULES = [
+  "buy",
+  "debt",
+  "filings",
+  "jv",
+  "leasehold",
+  "leasing",
+  "offmarket",
+  "queries",
+  "reads",
+  "recap",
+  "settings",
+  "standing",
+  "views",
+];
+for (const m of MODULES) Object.assign(ACTIONS, (await import(`./rs-action/${m}.mjs`)).default);
 
 function jitter(o, depth) {
   if (!o || typeof o !== "object" || o.__ta) return;

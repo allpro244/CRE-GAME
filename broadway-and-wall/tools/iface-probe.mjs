@@ -23,15 +23,19 @@ page.on("console", (m) => { if (m.text().startsWith("iface")) warned.push(m.text
 const done = async (code, msg) => { console.log(msg); await browser.close(); process.exit(code); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const step = (s) => console.log(`      ${new Date().toISOString().slice(11, 19)} ${s}`);
+step("opening the page");
 await page.goto(`${base}${base.includes("?") ? "&" : "?"}iface=${mode}`);
 await page.waitForFunction(() => !!window.__store && [...document.querySelectorAll("button")].some((b) => b.textContent.includes("Break ground")), null, { timeout: limit * 1000 });
+step("breaking ground");
 await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.includes("Break ground"))?.click());
 await page.waitForFunction(() => window.__store.getState().phase === "playing", null, { timeout: limit * 1000 });
+step("playing; waiting for the engine");
 await page.waitForFunction(() => window.__iface?.totals().engine, null, { timeout: limit * 1000 }).catch(() => null);
 if (!(await page.evaluate(() => window.__iface?.totals().engine))) await done(1, `FAIL  no engine installed (is public/engine-rs-typed/ built?) ${warned.join(" | ")}`);
 const desks = ["1", "2", "3", "4", "5", "6"];
 for (let m = 0; m <= months; m++) {
-  if (m > 0) await page.evaluate(() => window.__store.getState().advance({ quiet: true }));
+  if (m > 0) { step(`month ${m}`); await page.evaluate(() => window.__store.getState().advance({ quiet: true })); }
   for (const k of desks) { await page.keyboard.press(k); await sleep(400); }
   const t = await page.evaluate(() => window.__iface.totals());
   console.log(`month ${m}: ${t.calls} calls, ${t.rs} answered by Rust, ${t.same} same, ${t.differ} differ, ${t.wrote} wrote, ${t.crossings} crossings`);

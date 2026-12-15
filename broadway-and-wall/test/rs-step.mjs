@@ -1919,6 +1919,10 @@ ALL.takePrivateQuoteAll = (s) => (s.rivals ?? []).map((r) => {
 });
 // not a step: whether the street takes a new fund this month (rivals.ts firmEntryPitch)
 ALL.firmEntryPitchAll = (s) => { const p = E.firmEntryPitch(s); return [p.leverage, p.product, p.thin, p.pitch, p.traded, p.firms, p.slots, p.distress ? 1 : 0]; };
+// rivals.ts tickForeignMoney: the capital wave's funds raised abroad (or called home)
+ALL.tickForeignMoney = (s) => E.tickForeignMoney(s);
+// rivals.ts maybeLandFund: a land fund raised on dirt listed (or held) under what a holder would pay
+ALL.maybeLandFund = (s) => E.maybeLandFund(s, parcels);
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
 const READERS = new Set(["firmEntryPitchAll", "refiQuotesAll", "netWorthAll", "playerQuoteAll", "planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll", "holdoutAll"]);
 const retSeen = {};
@@ -4339,6 +4343,48 @@ const PREP = {
     if (rand() < 0.15) { x.cash = 0; if (x.loc) x.loc.balance = 1e12; }
     if (rand() < 0.1) for (const b of Object.keys(x.holdings ?? {}).slice(1)) delete x.holdings[b];
     PREP.takePrivateQuoteAll(x);
+  },
+  // the wave coming in, holding, turning (called home, or already), with no share; its money struck or not, mostly
+  // raised or not; the street's ceiling full or not; the wave's names taken, some or all; a price level
+  tickForeignMoney: (x) => {
+    const ph = ["in", "hold", "out", "fade"][Math.floor(rand() * 4)];
+    x.econ.capWave = { phase: ph, leftM: 12, len: 24, from: x.month - 6, to: x.month + 18 };
+    const w = x.econ.capWave;
+    if (rand() < 0.9) w.share = 0.02 + rand() * 0.2;
+    if (rand() < 0.5) { w.money = rand() < 0.2 ? 1e6 : 2e7 + rand() * 2e8; w.raised = rand() < 0.5 ? undefined : w.money * rand(); if (w.raised === undefined) delete w.raised; }
+    if (rand() < 0.3) w.home = true;
+    if (rand() < 0.4) for (const r of x.rivals ?? []) if (rand() < 0.3) r.wave = true;
+    if (rand() < 0.25) x.firmLive0 = (x.rivals ?? []).length - 5 - Math.floor(rand() * 20);
+    if (rand() < 0.3) { const names = E.FOREIGN_FUNDS; const k = rand() < 0.3 ? names.length : Math.floor(rand() * names.length); (x.rivals ?? []).slice(0, k).forEach((r, i) => { if (i < k) r.name = names[i]; }); }
+    if (rand() < 0.3) x.econ.cpi = 0.5 + rand() * 2;
+    if (rand() < 0.2) x.firmStock0 = 0;
+  },
+  // a raise month or not; land listed (some cheap to a holder, some distressed, half built, forced or yours), dirt
+  // its owners hold; land banks with money dry or not; the pool on or off; the street full; land funds' names taken
+  maybeLandFund: (x) => {
+    if (rand() < 0.85) x.month = E.RAISE_M * (2 + Math.floor(rand() * 20)) - 1;
+    const m = x.month, owned = new Set((x.rivals ?? []).flatMap((r) => r.bbls));
+    const lots = Object.keys(parcels).filter((b) => parcels[b].class === "land" && !owned.has(b));
+    const n = rand() < 0.15 ? 1 : 2 + Math.floor(rand() * 8);
+    for (let i = 0; i < n && lots.length; i++) {
+      const b = lots[Math.floor(rand() * lots.length)], k = rand();
+      const li = { bbl: b, ask: 2e5 + rand() * 3e6, listedM: m - 2, expiresM: m + 4 };
+      if (rand() < 0.85) li.reserve = rand() < 0.1 ? 0 : (rand() < 0.6 ? 1e4 + rand() * 2e5 : 5e6 + rand() * 5e7);
+      if (k < 0.08) li.distress = true; else if (k < 0.14) li.halfBuilt = { use: "office", sf: 1e4, floors: 3, progress: 0.4, costToComplete: 1e6 }; else if (k < 0.2) li.reason = "receiver"; else if (k < 0.3) li.reason = "voluntary";
+      x.listings.push(li);
+      if (k > 0.95 && x.holdings) { const h0 = Object.values(x.holdings)[0]; if (h0) x.holdings[b] = { ...structuredClone(h0), bbl: b }; }
+    }
+    if (rand() < 0.3) for (const b of lots.slice(0, 30)) if (rand() < 0.3) (x.civicLand ??= {})[b] = { kind: "park", fromM: m };
+    if (rand() < 0.2) x.econ.landBelief = (x.econ.landMkt ?? 1) * (0.5 + rand());
+    for (const r of x.rivals ?? []) {
+      if (r.mind && rand() < 0.25) { r.mind.box.land = "to_bank"; if (rand() < 0.7) r.mind.build = "none"; }
+      if (rand() < 0.3) r.cash = rand() < 0.5 ? 0 : 1e6 + rand() * 1e8;
+    }
+    x.poolEntry = rand() < 0.6;
+    if (rand() < 0.15) x.firmLive0 = (x.rivals ?? []).length - 5 - Math.floor(rand() * 20);
+    if (rand() < 0.15) (x.rivals ?? []).slice(0, E.LAND_FUNDS.length).forEach((r, i) => { r.name = E.LAND_FUNDS[i]; });
+    if (rand() < 0.15) x.investorPool = undefined;
+    if (rand() < 0.2 && x.investorPool) for (const k of Object.keys(x.investorPool.used ?? {})) x.investorPool.used[k] = x.investorPool.cap[k] ?? 0;
   },
   takePrivateQuoteAll: (x) => {
     const m = x.month, live = (x.rivals ?? []).filter((r) => r.failedM === undefined);

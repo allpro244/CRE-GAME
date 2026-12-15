@@ -4035,7 +4035,7 @@ export function spinOnEnd(s: GameState, r: Rival): void {
  * raised in a typical year (Preqin, 2015-2023: 4-10%, falling in tight years).
  * Calibration. [S]
  */
-const FIRST_TIME_SHARE = 0.06;
+export const FIRST_TIME_SHARE = 0.06;
 
 /** What a first-time sponsor raises this year from the sources open to it: FIRST_TIME_SHARE of their year's money. */
 export function firstCloseOf(s: GameState, ids: string[] = ["local", "family"]): number {
@@ -4420,7 +4420,7 @@ export const OWN_POOLS: Partial<Record<CapitalSource, OwnPool[]>> = {
 /** Dry powder under this share of the firm's capital opens a successor fund: the LPA successor-fund clause, 70-75% invested [S: ILPA Principles 3.0 (2019); see maybeSuccessorFunds]. */
 export const SUCCESSOR_DRY_SHARE = 0.25;
 /** Share of a fund's commitments held back uncalled: a successor's, a first close's (maybeNewFirm), a land fund's and a capital wave's (step 6.21). [S: 30-50% reserve practice for closed-end vehicles; the midpoint.] */
-const SUCCESSOR_RESERVE = 0.40;
+export const SUCCESSOR_RESERVE = 0.40;
 
 
 function maybeNewFirm(s: GameState) {
@@ -4659,7 +4659,7 @@ function maybeNewFirm(s: GameState) {
 // ---------------------------------------------------------------- foreign money
 
 /** Funds raised abroad when a capital wave finds the town. */
-const FOREIGN_FUNDS = [
+export const FOREIGN_FUNDS = [
   "Marunouchi Estates America", "Rhein-Atlantik Immobilien", "Nordvik Pension Property", "Gulf Crescent Holdings",
   "Han River Realty", "Tasman Property Trust", "Lusitania Capital", "Kaimon Realty USA", "Zurichsee Real Estate",
   "Pearl Delta Investments",
@@ -4681,7 +4681,7 @@ const FOREIGN_FUNDS = [
  * goes to the tape against that deadline, paced as a fund at term (windDown).
  * Its own money, not the city's pool.
  */
-function tickForeignMoney(s: GameState) {
+export function tickForeignMoney(s: GameState) {
   const w = s.econ.capWave;
   if (!w || w.share === undefined) return;
   if ((w.phase === "out" || w.phase === "fade") && !w.home) {
@@ -4725,7 +4725,7 @@ function tickForeignMoney(s: GameState) {
 // ---------------------------------------------------------------- land funds
 
 /** Names for the town's land funds: patient money that buys dirt and waits for the builders. */
-const LAND_FUNDS = [
+export const LAND_FUNDS = [
   "Fallow Ground Partners", "Kettle Pond Land Co.", "Ashgrove Land Trust", "Meridale Acreage Fund",
   "Copperbeech Land Partners", "Stillwater Holdings", "Long Field Capital", "Greyhollow Land Co.",
 ];
@@ -4753,7 +4753,7 @@ const LAND_FUNDS = [
  * coin each month. Hash draws: the rivals stream is untouched unless a fund
  * is raised.
  */
-function maybeLandFund(s: GameState, parcels: ParcelTable) {
+export function maybeLandFund(s: GameState, parcels: ParcelTable) {
   if (firmSeats(s) <= 0) return;
   if (s.month % RAISE_M !== RAISE_M - 1) return;
   const bv = entrantBankerView();

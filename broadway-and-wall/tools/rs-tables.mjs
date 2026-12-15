@@ -354,12 +354,22 @@ const TABLES = [
   ["CHUNG_B0", E.CHUNG_B0],
   ["CHUNG_BN", E.CHUNG_BN],
   ["CHUNG_N_MAX", E.CHUNG_N_MAX],
-  // beliefs.ts VALUATION_SD (a bid round's shade) and PREMARKET_M (months a listing goes only to its broker's clients)
   // rivals.ts firmEntryPitch: the coupon a firm pays, the spread at full leverage, the distress pitch, the deals a year a sponsor deploys
   ["RATE_SPREAD", E.RATE_SPREAD],
   ["SPREAD_FULL", E.SPREAD_FULL],
   ["DISTRESS_PITCH", E.DISTRESS_PITCH],
   ["DEPLOY_YR", E.DEPLOY_YR],
+  // rivals.ts who joins the street: the street's ceiling, the raise's months, the first-timers' share, the
+  // commitments a new fund holds back, the names of the wave's funds and of land funds; value.ts an owner's misread
+  ["FIRM_CEILING_MIN", E.FIRM_CEILING_MIN],
+  ["FIRM_CEILING_MAX", E.FIRM_CEILING_MAX],
+  ["RAISE_M", E.RAISE_M],
+  ["FIRST_TIME_SHARE", E.FIRST_TIME_SHARE],
+  ["SUCCESSOR_RESERVE", E.SUCCESSOR_RESERVE],
+  ["FOREIGN_FUNDS", E.FOREIGN_FUNDS],
+  ["LAND_FUNDS", E.LAND_FUNDS],
+  ["OWNER_ERR_SIGMA", E.OWNER_ERR_SIGMA],
+  // beliefs.ts VALUATION_SD (a bid round's shade) and PREMARKET_M (months a listing goes only to its broker's clients)
   ["VALUATION_SD", E.VALUATION_SD],
   ["PREMARKET_M", E.PREMARKET_M],
   // rivals.ts CONTRACT_CLOSE_M: months from taking a bid on a marketed sale to its closing

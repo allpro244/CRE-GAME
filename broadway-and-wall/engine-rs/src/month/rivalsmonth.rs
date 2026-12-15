@@ -25,8 +25,8 @@ fn is_land(rec: &ParcelRecord) -> bool { rec.class == AssetClass::Land || !(rec.
 
 fn maybe_new_firm(_s: &mut GameState) { todo!("corporate: rivals.ts maybeNewFirm") }
 fn maybe_successor_funds(_s: &mut GameState, _p: &P) { todo!("corporate: rivals.ts maybeSuccessorFunds") }
-fn maybe_land_fund(_s: &mut GameState, _p: &P) { todo!("corporate: rivals.ts maybeLandFund") }
-fn tick_foreign_money(_s: &mut GameState) { todo!("corporate: rivals.ts tickForeignMoney") }
+fn maybe_land_fund(s: &mut GameState, p: &P) { super::firmentry::maybe_land_fund(s, p) }
+fn tick_foreign_money(s: &mut GameState) { super::firmentry::tick_foreign_money(s) }
 fn orphan_to_tape(_s: &mut GameState, _p: &P) { todo!("dev/city: rivals.ts orphanToTape") }
 fn rescue_orphan(_s: &mut GameState, _p: &P) { todo!("dev/city: rivals.ts rescueOrphan") }
 fn review_own_sites(_s: &mut GameState, _p: &P, _i: usize) { todo!("dev/city: rivals.ts reviewOwnSites") }

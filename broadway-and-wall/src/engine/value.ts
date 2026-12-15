@@ -1481,7 +1481,7 @@ export function refreshLandQueue(s: GameState, parcels: Record<string, ParcelRec
  * sitting — which is where development profit actually comes from.
  */
 const BELIEF_MONTHLY = 1 - Math.pow(0.6, 1 / 12);
-const OWNER_ERR_SIGMA = 0.15;
+export const OWNER_ERR_SIGMA = 0.15;
 function ownerErr(bbl: string): number {
   return hashNormal(bbl);
 }

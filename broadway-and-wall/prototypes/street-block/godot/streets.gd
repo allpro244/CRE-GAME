@@ -534,7 +534,7 @@ func _commit(kit: Dictionary) -> void:
 				var mesh: Mesh = part[0]
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
-				var colored := kind.begins_with("car_")
+				var colored: bool = kind.begins_with("car_")
 				mm.use_colors = colored
 				if colored:
 					mesh = mesh.duplicate() as Mesh

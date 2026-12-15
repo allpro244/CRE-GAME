@@ -29,6 +29,7 @@ var site_mat: StandardMaterial3D
 var crane_mat: StandardMaterial3D
 var prop_meshes: Dictionary = {}
 var prop_xf: Dictionary = {}    # kind -> {cell -> [Transform3D]}
+var streets                     # streets.gd: ground and street furniture
 
 
 static func g3(x: float, y: float, h: float) -> Vector3:
@@ -215,56 +216,10 @@ func _strip(mb: MB, mat, line: Array, w: float, z: float, dash := Vector2.ZERO) 
 
 
 func _build_ground() -> void:
-	var M := {
-		"water": _flat(Color(0.16, 0.3, 0.38), 0.05),
-		"shallows": _flat(Color(0.3, 0.5, 0.56), 0.1),
-		"land": _std("concrete_pavement", 3.0, Color(0.9, 0.9, 0.88)),
-		"grass": _flat(Color(0.3, 0.42, 0.22), 0.95),
-		"sand": _flat(Color(0.8, 0.73, 0.57), 0.95),
-		"marsh": _flat(Color(0.38, 0.5, 0.38), 0.95),
-		"rock": _flat(Color(0.54, 0.52, 0.5), 0.9),
-		"asphalt": _std("asphalt_02", 4.0),
-		"alley": _std("asphalt_02", 4.0, Color(0.85, 0.83, 0.8)),
-		"sidewalk": _std("concrete_pavement", 2.0),
-		"kerb": _std("concrete_wall_008", 2.0, Color(0.8, 0.8, 0.78)),
-		"precast": _std("concrete_wall_008", 3.0),
-		"white": _flat(Color(0.92, 0.92, 0.9), 0.6),
-		"yellow": _flat(Color(0.9, 0.72, 0.2), 0.6),
-		"path": _flat(Color(0.79, 0.75, 0.65), 0.9),
-	}
-	var sea := MB.new()
-	var R := 4000.0
-	sea.quad(M["water"], g3(-R, -R, -0.7), g3(R, -R, -0.7), g3(R, R, -0.7), g3(-R, R, -0.7), Vector3.UP)
-	var mb := MB.new()
-	_ground(mb, "shallows", M["shallows"], -0.45)
-	_ground(mb, "land", M["land"], 0.0)
-	_ground(mb, "beach", M["sand"], 0.02)
-	_ground(mb, "marsh", M["marsh"], 0.02)
-	_ground(mb, "rock", M["rock"], 0.03)
-	_ground(mb, "pavement", M["asphalt"], 0.04)
-	_ground(mb, "alley", M["alley"], 0.05)
-	_ground(mb, "block", M["land"], 0.0, KERB_H - 0.01)
-	# paved land lies UNDER the streets: it covers almost all the land
-	for k in ["paveland", "esplanade", "apron"]:
-		_ground(mb, k, M["sidewalk"], 0.01)
-	_ground(mb, "sidewalk", M["sidewalk"], 0.0, KERB_H, M["kerb"])
-	_ground(mb, "park", M["grass"], 0.0, KERB_H + 0.02, M["kerb"])
-	_ground(mb, "stream", M["shallows"], -0.2)
-	_ground(mb, "seawall", M["precast"], -0.7, 0.5)
-	_ground(mb, "pier", M["precast"], 0.0, 0.6)
-	for line in P["lines"].get("centerline1", []):
-		_strip(mb, M["white"], line, 0.15, 0.06, Vector2(3.0, 4.2))
-	for line in P["lines"].get("centerline0", []):
-		_strip(mb, M["yellow"], line, 0.12, 0.06)
-	for line in P["lines"].get("zebra", []):
-		_strip(mb, M["white"], line, 3.0, 0.065, Vector2(0.6, 0.66))
-	for line in P["lines"].get("parkpath", []):
-		_strip(mb, M["path"], line, 2.2, KERB_H + 0.04)
-	for m in [sea, mb]:
-		var mi := MeshInstance3D.new()
-		mi.mesh = m.commit()
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
+	# streets.gd (step 3) draws the ground, kerbs, markings, water and waterfront
+	streets = preload("res://streets.gd").new()
+	add_child(streets)
+	streets.build_ground(self)
 
 
 # ------------------------------------------------------------------ buildings
@@ -589,6 +544,7 @@ func _build_props() -> void:
 				mmi.position = c
 				add_child(mmi)
 				props.append(mmi)
+	streets.build_furniture(self)
 
 
 # ------------------------------------------------------------------ entry points

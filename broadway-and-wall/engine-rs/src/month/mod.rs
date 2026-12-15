@@ -2316,7 +2316,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             credit::loc_memo_clear();
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
-            let (nw, gav) = nwm::portfolio_mark(s, &mut dv, p, &mut snap);
+            let (nw, gav) = monthclose::portfolio_mark(s, p);
             let mut v = vec![nw, gav, nwm::net_worth(s, &mut dv, p, &mut snap)];
             let m = s.month.0;
             for (_, d) in s.syndications.as_ref().map_or(&[][..], |x| &x.0[..]).iter() {

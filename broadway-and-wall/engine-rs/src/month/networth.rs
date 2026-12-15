@@ -7,13 +7,12 @@
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
-use super::credit as cr;
+
 use super::lots::{self, TownSnap};
 use super::streetmonth::DeskViews;
 use super::value::{self as val, LandPx};
-use super::{fund, land, rent};
+use super::{land, rent};
 
-fn or(x: Option<JsNum>, d: f64) -> f64 { x.map_or(d, |v| v.0) }
 fn live_fund(s: &GameState) -> Option<&PlayerFund> { s.fund.as_ref().and_then(|f| f.val()).filter(|f| f.settled != Some(true)) }
 
 // ---------------------------------------------------------------- waterfall.ts
@@ -104,13 +103,6 @@ pub fn cip_equity(s: &GameState, bbl: &str) -> f64 {
     let Some(d) = s.developments.get(bbl) else { return 0.0 };
     max(0.0, d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0 - d.loanBalance.0)
 }
-/// types.ts fundDepositsHeld
-fn fund_deposits_held(s: &GameState) -> f64 {
-    if live_fund(s).is_none() { return 0.0; }
-    let mut n = 0.0;
-    for (_, h) in s.holdings.0.iter() { if h.fundOwned == Some(true) { for t in &h.tenants { n += or(t.deposit, 0.0); } } }
-    n
-}
 /// value.ts collateralAsIs: a worn building's value at an occupancy
 pub fn collateral_as_is(rec: &ParcelRecord, e: &Econ, occ: f64) -> f64 {
     let m = land::market_of(e);
@@ -130,63 +122,5 @@ pub fn collateral_as_is(rec: &ParcelRecord, e: &Econ, occ: f64) -> f64 {
     max(max(0.0, income), val::land_appraisal_floor(&lp, rec, e, 0.0, 0.0))
 }
 
-/// value.ts portfolioMark: (net worth, gross asset value)
-pub fn portfolio_mark(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> (f64, f64) {
-    let mut nw = s.cash.0;
-    let mut gav = 0.0;
-    nw -= s.facility.as_ref().map_or(0.0, |f| f.balance.0);
-    nw -= s.leasingPayables.as_deref().unwrap_or(&[]).iter().fold(0.0, |a, x| a + x.amount.0);
-    let live = live_fund(s).cloned();
-    let mut fund_nav = match &live { Some(f) => f.cash.0 - fund_deposits_held(s), None => 0.0 };
-    let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
-    for h in &hs {
-        let v = cr::owned_holding_value(s, dv, p, snap, h);
-        gav += v;
-        let eq = v - h.loan.val().map_or(0.0, |l| l.balance.0) - h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0);
-        if cr::fund_purse(s, Some(h)) { fund_nav += eq; continue; }
-        let co = fund::co_share_on(s, h);
-        if co > 0.0 { fund_nav += eq * co; nw += eq * (1.0 - co); continue; }
-        if let Some(deal) = s.syndications.as_ref().and_then(|m| m.get(&h.bbl)) {
-            nw += sponsor_position(deal, eq + cip_equity(s, &h.bbl), s.month.0, true);
-            continue;
-        }
-        nw += eq * (1.0 - partner_share(s, h));
-    }
-    for (_, d) in s.developments.0.iter() {
-        let hd = s.holdings.get(&d.bbl);
-        let share = if live.is_none() { 0.0 } else if cr::fund_purse(s, hd) { 1.0 } else { hd.map_or(0.0, |h| fund::co_share_on(s, h)) };
-        if !(share > 0.0) { continue; }
-        fund_nav += share * max(0.0, d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0 - d.loanBalance.0);
-    }
-    if let Some(f) = &live { nw += fund::gp_interest_in_fund(f, fund_nav); }
-    for (_, deal) in s.syndications.as_ref().map_or(&[][..], |m| &m.0[..]).iter() {
-        if s.holdings.get(&deal.bbl).is_none() { nw += sponsor_position(deal, 0.0, s.month.0, false); }
-    }
-    nw += match &s.trustNote { Some(crate::state::Nullable::Val(t)) => t.balance.0, _ => 0.0 };
-    for r in s.receivership.as_deref().unwrap_or(&[]) { if r.seizedM.is_some() { nw += r.amount.0; } }
-    for (_, t) in s.talks.as_ref().map_or(&[][..], |m| &m.0[..]).iter() { if t.agreed == Some(true) { nw += or(t.deposit, 0.0); } }
-    for (_, d) in s.developments.0.iter() {
-        let sunk = d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0;
-        let hd = s.holdings.get(&d.bbl);
-        let fund_deed = live.is_some() && cr::fund_purse(s, hd);
-        if !fund_deed && !s.syndications.as_ref().is_some_and(|m| m.get(&d.bbl).is_some()) {
-            nw += (1.0 - hd.map_or(0.0, |h| fund::co_share_on(s, h))) * max(0.0, sunk - d.loanBalance.0);
-        }
-        gav += d.costTotal.0;
-    }
-    let notes = s.notes.clone().unwrap_or_default();
-    for n in &notes {
-        if n.perf.as_str() == "performing" { nw += n.basis.0; continue; }
-        let Some(rec) = lots::resolve_rec(p, s, snap, &n.bbl) else { continue };
-        let occ = s.rivals.iter().find(|x| x.id == n.obligorId).and_then(|r| r.occ).map_or(0.5, |v| v.0);
-        nw += min(n.basis.0, round(collateral_as_is(&rec, &s.econ, occ)));
-    }
-    nw -= s.loc.balance.0;
-    for (_, h) in s.holdings.0.iter() {
-        if live.is_some() && h.fundOwned == Some(true) { continue; }
-        for t in &h.tenants { nw -= or(t.deposit, 0.0); }
-    }
-    (nw, gav)
-}
 /// value.ts netWorth
-pub fn net_worth(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> f64 { portfolio_mark(s, dv, p, snap).0 }
+pub fn net_worth(s: &mut GameState, _dv: &mut DeskViews, p: &JsMap<ParcelRecord>, _snap: &mut TownSnap) -> f64 { super::monthclose::portfolio_mark(s, p).0 }

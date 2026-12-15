@@ -63,6 +63,34 @@ const ALL = {
   tickPrograms: (s) => E.tickPrograms(s, parcels),
   // dev.ts tickConstructionLeasing: letters on the player's frames and on the firms' (answered by the firm)
   tickConstructionLeasing: (s) => E.tickConstructionLeasing(s, parcels),
+  // dev.ts tickBuildToSuit: listed sites drawing tenants, prospects walking
+  tickBuildToSuit: (s) => E.tickBuildToSuit(s, parcels),
+  // not a step: the desk's plan (dev.ts planDevelopment) and underwriting on a grid of lots (the first six vacant and four
+  // built lots over 4,000 sf on the table), uses and heights, and a build-to-suit plan at two credits
+  planAll: (s) => {
+    const out = [];
+    const SIZED = { cost: 0, value: 1, takeout: 2, lease: 3 };
+    const nums = (x) => [x.sf, x.rentable, x.floors, x.coverage, x.far, x.farMax, x.hardCost, x.softCost, x.contingency, x.demo, x.leaseUp,
+      x.leaseUpForgone, x.leaseUpTauM, x.marketShare, x.leaseUpCovered, x.costTotal, x.landBasis, x.landCarry, x.basisTotal,
+      x.stabNoi, x.exitYield, x.taxYr1, x.marketCap, x.capToday, x.taxLoadPct, x.ltc, x.ltcMax, SIZED[x.ltcSizedBy?.test ?? "cost"],
+      x.commitment, x.interestReserve, x.ratePct, x.points, x.pointsCost, x.equity, x.equityAtClose, x.months,
+      x.yieldOnCost, x.yieldOnCostExLand, x.exitCap, x.requiredYield, x.hurdleRatio, x.spec, x.btsShare];
+    const lots = []; let land = 0, built = 0;
+    for (const [b, r] of Object.entries(parcels)) { if (!(r.lotArea > 4000)) continue; if (r.class === "land") { if (land < 6) { lots.push(b); land++; } } else if (built < 4) { lots.push(b); built++; } }
+    for (const b of lots) {
+      for (const u of ["office", "multifamily", "retail", "industrial"]) for (const fl of [3, 12]) {
+        const x = E.planDevelopment(s, parcels, b, u, fl, 0.6, "gmp");
+        if (!x) out.push(-9); else out.push(...nums(x));
+        const w = E.underwriteDevelopment(s, parcels, b, u, fl, 0.62);
+        if (!w) out.push(-9); else out.push(...nums(w.plan), w.clears ? 1 : 0, w.financeable ? 1 : 0, w.appetite);
+      }
+      for (const [credit, rentPsf] of [[2, 45], [1, 20]]) {
+        const x = E.planDevelopment(s, parcels, b, "office", 6, 0.6, "gmp", 0.5, { bts: { name: "", sector: "tech", credit, use: "office", sf: 20000, rentPsf, termM: 240, tiPsf: 50, recovery: "base", signedM: s.month } }, undefined, 0.5, 1e6);
+        if (!x) out.push(-9); else out.push(...nums(x));
+      }
+    }
+    return out;
+  },
   // not a step: every pre-lease letter on the player's desk committed to its job (leasing.ts letterView, commitPrelease)
   commitPreleaseAll: (s) => s.lois.filter((l) => l.kind === "prelease").map((l) => {
     const v = E.letterView(s, parcels, l);
@@ -1411,7 +1439,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["planAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -2924,6 +2952,30 @@ const PREP = {
     }
     for (const r of x.rivals ?? []) if (rand() < 0.3) r.cash = -1e6;
     if (rand() < 0.2) x.autoLeaseNew = true;
+  },
+  // the plans off their path: rents high enough to clear the hurdle, credit shut (no desk funds it), the
+  // contractors' book gone (no tender), an abatement in force
+  planAll: (x) => {
+    const r = rand();
+    if (r < 0.4) { for (const k in x.econ.rentIdx) x.econ.rentIdx[k] *= 3; if (x.econ.effRentIdx) for (const k in x.econ.effRentIdx) x.econ.effRentIdx[k] *= 3; }
+    else if (r < 0.6) { x.econ.creditIdx = 0.1; for (const l of x.lenders ?? []) l.failedM = x.month - 1; }
+    if (rand() < 0.3) delete x.econ.gcs;
+    if (rand() < 0.3 && x.econ.gov) x.econ.gov.policy.abate = { pct: 0.7, years: 15 };
+  },
+  // build-to-suit listings on vacant lots of the player's (each use, some tenants due this month, one long listed), and
+  // prospects signed (some past their start-by date, one on a deed gone)
+  tickBuildToSuit: (x) => {
+    const h0 = Object.values(x.holdings ?? {})[0];
+    if (!h0) return;
+    const vac = Object.keys(parcels).filter((b) => parcels[b].class === "land" && !(parcels[b].bldgArea > 0) && parcels[b].lotArea > 6000 && !x.holdings[b] && !x.developments[b] && !(x.built?.[b]?.bldgArea > 0)).slice(0, 6);
+    vac.forEach((b, i) => {
+      const { btsOffer: _o, sale: _s, groundOffer: _g, ...base } = h0;
+      x.holdings[b] = { ...base, bbl: b };
+      if (i < 4) x.holdings[b].btsOffer = { use: ["office", "retail", "industrial", "office"][i], floors: [6, 1, 1, 3][i], coverage: [0.6, 0.35, 0.5, 0.6][i], sinceM: x.month - (i === 3 ? 30 : 3), ...(rand() < 0.5 ? { termY: [15, 25, 60][Math.floor(rand() * 3)] } : {}), lookAcc: rand() < 0.7 ? 0.995 : 0.2 };
+      else (x.btsProspects ??= {})[b] = { name: "Prospect Co", sector: "finance", credit: 2, use: "office", sf: 20000, rentPsf: 45, termM: 240, tiPsf: 35, recovery: "base", signedM: x.month - 14, bumpPct: 2, floors: 6, coverage: 0.6, startByM: x.month - (i === 4 ? 1 : -2) };
+    });
+    if (rand() < 0.3) (x.btsProspects ??= {})["gone-lot"] = { name: "Gone", sector: "finance", credit: 1, use: "retail", sf: 5000, rentPsf: 30, termM: 180, tiPsf: 24, recovery: "nnn", signedM: 0 };
+    if (rand() < 0.5) { const f = rand() < 0.5 ? 2 : 6; for (const k in x.econ.rentIdx) x.econ.rentIdx[k] *= f; if (x.econ.effRentIdx) for (const k in x.econ.effRentIdx) x.econ.effRentIdx[k] *= f; if (rand() < 0.5) for (const k in x.econ.capRate) x.econ.capRate[k] = 3.5; }
   },
   // pre-lease letters on the player's frames: some the frame can take, some too big, one on a job that is gone
   commitPreleaseAll: (x) => {

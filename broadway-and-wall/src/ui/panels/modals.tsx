@@ -3,26 +3,25 @@ import { currentAskPsfYr } from "@/engine/absorption";
 import { dominantUse } from "@/engine/mix";
 import { ASK_GAP_BAD, askGapWord } from "@/ui/panels/file/read";
 import { FirmLink } from "@/ui/FirmLink";
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { useStore, rewindPrefix } from "@/state/store";
 import { listSaves, type SaveMeta } from "@/engine/save";
 import { monthLabel, CREDIT_LABEL, START_YEAR } from "@/engine/types";
-import { ownedHoldingValue, ownedMonthlyNoi, resolveRec, collateralAsIs, capRateFor } from "@/engine/value";
+import { ownedHoldingValue, ownedMonthlyNoi, resolveRec } from "@/engine/value";
 import { ordinal } from "@/engine/standing";
 import { counterFrom, groundLeaseFreeReversion, saleClosesIntoExchange, saleExchangeNote, saleProceedsToSeller, sellerCashAtClose } from "@/engine/actions";
 import { MILESTONES, opportunitiesStop } from "@/engine/sim";
 import { loiSigningCash, exclusiveFeeRate, loiNeedsPrincipal } from "@/engine/leasing";
-import { depositFor as auctionDepositFor } from "@/engine/auction";
 import { portfolioQuote, portfolioSettlement } from "@/engine/portfolio";
 import { fundableNow, locAvailable } from "@/engine/credit";
 import { usd, pctSigned } from "@/ui/format";
 import { PortfolioCap, PortfolioLegList, PortfolioProceeds, PortfolioBidActions } from "@/ui/panels/PortfolioPage";
-import { physicalOcc, apMid, NWChart, Big, Row } from "@/ui/panels/shared";
+import { apMid, NWChart, Big, Row } from "@/ui/panels/shared";
 import { LoiCounterDraft, LoiTermsGrid, loiMarketPsf } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
 
-import { auctionRead, leasingDeskName, loiRead, saleOfferRead, workoutRead } from "@/ui/advisor";
+import { leasingDeskName, loiRead, saleOfferRead, workoutRead } from "@/ui/advisor";
 
 /** The space a letter is for, in words (owner, 2026-12-01: "specify if this is an office tenant, or whatever asset type it is"). */
 const LOI_USE_WORD: Record<string, string> = { office: "Office", retail: "Retail", industrial: "Industrial", multifamily: "Residential" };
@@ -164,251 +163,6 @@ function DefaultNoticeBody({
             Open property
           </button>
           <button className="btn" data-esc onClick={dismiss}>Close</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function auctionAwake(s: ReturnType<typeof useStore.getState>): boolean {
-  const g = s.game;
-  if (!g || g.gameOver) return false;
-  if (g.auctionResults?.rows?.length) return true;
-  const a = g.auction;
-  if (!a || g.month >= a.m) return false;
-  // Keep the subscriber alive when they asked for the sheet, or when the card
-  // would still auto-open. Quiet/popups-off with no request stays cold.
-  // The docket is an opportunity — it sits on Marketplace — unless one of the
-  // lots is YOUR building, which is the one auction that must be seen.
-  const yours = a.lots.some((l) => l.kind === "yours");
-  return s.auctionOpen || (!s.popupsOff && !g.auctionQuiet && (yours || opportunitiesStop(g)));
-}
-
-export function AuctionModal() {
-  const awake = useStore(auctionAwake);
-  const [seenM, setSeenM] = useState(-1);
-  const [seenResM, setSeenResM] = useState(-1);
-  const [bids, setBids] = useState<Record<string, string>>({});
-  if (!awake) return null;
-  return (
-    <AuctionBody
-      seenM={seenM} setSeenM={setSeenM}
-      seenResM={seenResM} setSeenResM={setSeenResM}
-      bids={bids} setBids={setBids}
-    />
-  );
-}
-
-function AuctionBody({
-  seenM, setSeenM, seenResM, setSeenResM, bids, setBids,
-}: {
-  seenM: number; setSeenM: (n: number) => void;
-  seenResM: number; setSeenResM: (n: number) => void;
-  bids: Record<string, string>; setBids: (b: Record<string, string>) => void;
-}) {
-  const game = useStore((s) => s.game)!;
-  const parcels = useStore((s) => s.parcels);
-  // Registration and the hammer both read cash plus the undrawn line (auction.ts).
-  const purse = parcels ? fundableNow(game, parcels) : game.cash;
-  const focus = useStore((s) => s.focus);
-  const auctionOpen = useStore((s) => s.auctionOpen);
-  const popupsOff = useStore((s) => s.popupsOff);
-  const setAuctionOpen = useStore((s) => s.setAuctionOpen);
-  const { bidAuction } = useStore.getState();
-
-  /* WHAT THE HAMMER DID TO YOUR NUMBER. You registered a bid, the sheet
-     closed, and the only record of whether you owned a building was a line on
-     the news ticker. The engine decided won / outbid / paid-off / could-not-
-     close all along; this is that decision, said to the person who made it. */
-  const res = game.auctionResults;
-  if (res && res.rows.length && seenResM !== res.m && !popupsOff) {
-    const WORD: Record<string, [string, string]> = {
-      won: ["WON", ""],
-      outbid: ["OUTBID", " neg"],
-      paidoff: ["PAID OFF IN FULL", ""],
-      nocash: ["FAILED TO CLOSE", " neg"],
-      pulled: ["PULLED", ""],
-      lostyours: ["YOUR BUILDING SOLD", " neg"],
-    };
-    return (
-      <div className="modal-backdrop modal-layer-auction">
-        <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 660 }}>
-          <div className="modal-kicker">Auction results · {monthLabel(res.m)}</div>
-          <div className="modal-title">{res.rows.length} lot{res.rows.length === 1 ? "" : "s"} bid</div>
-          <table className="tbl" style={{ marginTop: 8 }}>
-            <thead>
-              <tr><th>Lot</th><th>Outcome</th><th className="num">Your bid</th><th className="num">Price</th><th>Winner</th></tr>
-            </thead>
-            <tbody>
-              {res.rows.map((r) => (
-                <tr key={r.bbl}>
-                  <td style={{ cursor: "pointer" }} onClick={() => focus(r.bbl, true)}>{r.address}</td>
-                  <td className={"mono" + (WORD[r.outcome]?.[1] ?? "")}>{WORD[r.outcome]?.[0] ?? r.outcome}</td>
-                  <td className="num">{r.yourBid > 0 ? usd(r.yourBid) : "—"}</td>
-                  <td className="num">{r.price > 0 ? usd(r.price) : "—"}</td>
-                  <td className="dim">{r.winner ?? (r.outcome === "won" ? "you" : "—")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {res.rows.map((r) => r.note && (
-            <div key={r.bbl} className="hint" style={{ marginTop: 6 }}><b>{r.address}</b> · {r.note}</div>
-          ))}
-          <div className="modal-actions">
-            <button className="btn btn-buy" data-esc onClick={() => { setSeenResM(res.m); useStore.setState({ game: { ...game, auctionResults: undefined } }); }}>
-              OK
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const a = game.auction;
-  if (!parcels || game.gameOver || !a || game.month >= a.m) return null;
-  // A player who has turned the card off still gets the auction — the docket
-  // is on Marketplace and the bidding is the same — they just do not get it
-  // thrown at them. Opening it from that page sets `auctionOpen`, and that
-  // request beats BOTH of the reasons the sheet would otherwise stay shut:
-  // having dismissed it once this month, and having turned the card off for
-  // good. Asking for something and not getting it is the one outcome an
-  // opt-out must never produce.
-  if (auctionOpen) { /* they asked for it */ }
-  else if (seenM === a.m || game.auctionQuiet || popupsOff
-    || !(a.lots.some((l) => l.kind === "yours") || opportunitiesStop(game))) return null;
-
-  const parsed: Record<string, number> = {};
-  for (const [id, v] of Object.entries(bids)) {
-    const n = Math.round(parseFloat(v) * 1e6);
-    if (n > 0) parsed[id] = n;
-  }
-  const dep = a.lots.reduce((acc, l) => acc + (parsed[l.id] ? auctionDepositFor(l, parsed[l.id]) : 0), 0);
-  const kindWord = (k: string) =>
-    k === "note" ? "your foreclosure" : k === "yours" ? "YOUR BUILDING" : k === "bank" ? "bank foreclosure" : "receiver sale";
-  return (
-    <div className="modal-backdrop modal-layer-auction">
-      <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 720 }}>
-        <div className="modal-kicker">Foreclosure auction · {monthLabel(game.month)}</div>
-        <div className="modal-title">
-          {a.lots.length} lot{a.lots.length === 1 ? "" : "s"}
-          {/* THE ONE NUMBER YOU BID AGAINST. It was buried under the table in a
-              dim line that only appeared once you had typed something, so the
-              sheet asked for a number while hiding the constraint on it. */}
-          <span className="mono dim" style={{ float: "right", fontSize: 15 }}>cash {usd(game.cash)}</span>
-        </div>
-        <div className="modal-sub">
-          All cash · 10% at registration · as-is · lender credit-bids the debt; surplus to borrower
-        </div>
-        <table className="tbl" style={{ marginTop: 8 }}>
-          <thead>
-            <tr><th>Lot</th><th>Type</th><th className="num">NOI / yr</th><th className="num">Occ</th>
-              <th className="num">Debt / floor</th><th className="num">Flyer est.</th><th className="num">Your bid ($M)</th></tr>
-          </thead>
-          <tbody>
-            {a.lots.map((l) => {
-              // The broker's one line on the lot, under the lot — floor
-              // against flyer, from the numbers already in the row.
-              const read = auctionRead(game, l);
-              return (
-              <Fragment key={l.id}>
-              <tr>
-                <td style={{ cursor: "pointer" }} onClick={() => focus(l.bbl, true)}>{l.address}</td>
-                <td className={l.kind === "yours" ? "neg" : "dim"}>
-                  {kindWord(l.kind)} · {l.holder}{l.borrower && l.kind !== "yours" ? ` v. ${l.borrower}` : ""}
-                </td>
-                {/* WHAT YOU ARE ACTUALLY BUYING. The sheet quoted the debt and a
-                    flyer estimate — the seller's two numbers — and neither of
-                    the two a buyer underwrites. These are read off the same
-                    receiver's-condition basis `playerTakes` will hand you if you
-                    win: worn, at the borrower's occupancy, not the clean
-                    appraisal. Bidding blind on income was the whole complaint. */}
-                {(() => {
-                  const rec = resolveRec(parcels, game, l.bbl);
-                  if (!rec || rec.class === "land" || !rec.bldgArea) {
-                    return (<><td className="num dim">site</td><td className="num dim">—</td></>);
-                  }
-                  const borrower = game.rivals?.find((x) => x.id === l.borrowerId);
-                  // Your building may have left the book since the docket was posted
-                  // (sold out of default, deed in lieu): read the borrower's estimate then.
-                  const yoursNow = l.kind === "yours" ? game.holdings[l.bbl] : undefined;
-                  const occ = yoursNow
-                    ? physicalOcc(rec as never, yoursNow)
-                    : Math.max(0.15, Math.min(0.95, borrower?.occ ?? 0.4));
-                  // The engine's own receiver basis: worn condition, scaled by
-                  // the borrower's occupancy. Capitalised back through the
-                  // building's cap rate so the row shows income rather than a
-                  // second opinion about value. One source, two readings.
-                  const asIs = collateralAsIs(rec, game.econ, occ);
-                  const cap = capRateFor(rec, game.econ, "worn");
-                  const noi = cap > 0 ? Math.round(asIs * cap / 100) : 0;
-                  return (
-                    <>
-                      <td className="num" title="Worn condition at borrower's occupancy">
-                        {noi > 0 ? usd(noi) : <span className="neg">{usd(noi)}</span>}
-                      </td>
-                      <td className={"num" + (occ < 0.6 ? " neg" : "")}>{(occ * 100).toFixed(0)}%</td>
-                    </>
-                  );
-                })()}
-                <td className="num">{usd(l.kind === "receiver" ? l.upset : l.debt)}</td>
-                <td className="num">{usd(l.est)}</td>
-                <td className="num">
-                  {l.kind === "yours"
-                    ? <span className="dim" title="Cannot bid on your own foreclosure">—</span>
-                    : <input className="mono" style={{ width: 72, textAlign: "right" }} inputMode="decimal"
-                        placeholder={l.kind === "note" ? "credit" : (l.upset / 1e6).toFixed(2)}
-                        value={bids[l.id] ?? ""}
-                        onChange={(e) => setBids({ ...bids, [l.id]: e.target.value })} />}
-                </td>
-              </tr>
-              {read && (
-                <tr className="advisor-row">
-                  <td colSpan={7}>
-                    <div className="advisor-line">
-                      {read} <span className="advisor-desk">· Broker</span>
-                    </div>
-                  </td>
-                </tr>
-              )}
-              </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-        <div className="dim" style={{ marginTop: 6 }}>
-          {Object.keys(parsed).length
-            ? <>Deposits due: <b className="mono">{usd(dep)}</b> · cash + line {usd(purse)}</>
-            : a.lots.some((l) => l.kind === "note")
-              ? "Your notes credit-bid automatically."
-              : "Enter bids in $M."}
-        </div>
-        <div className="modal-actions">
-          <button className="btn btn-buy" disabled={!Object.keys(parsed).length || dep > purse}
-            onClick={() => { bidAuction(parsed); setSeenM(a.m); setAuctionOpen(false); }}>
-            Register bids{dep > 0 ? ` · ${usd(dep)} down` : ""}
-          </button>
-          <button className="btn" data-esc onClick={() => { setSeenM(a.m); setAuctionOpen(false); }}>Pass</button>
-          {/* THE CARD IS NOT THE AUCTION. Turning this off stops the interruption
-              and nothing else — so it has to say, in the same breath, where the
-              docket went and how to get the card back. An opt-out that leaves
-              the player unable to find the thing again is a trap. */}
-          {!game.auctionQuiet && (
-            <button
-              className="btn"
-              title="Auction still runs every July · see Marketplace"
-              onClick={() => {
-                const st = useStore.getState();
-                useStore.setState({ game: { ...st.game!, auctionQuiet: true } });
-                setSeenM(a.m);
-                setAuctionOpen(false);
-              }}
-            >
-              Hide this card
-            </button>
-          )}
-        </div>
-        <div className="modal-queue">
-          Sale at month end · also on <b>Marketplace</b>
         </div>
       </div>
     </div>

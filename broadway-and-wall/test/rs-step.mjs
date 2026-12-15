@@ -150,6 +150,13 @@ const ALL = {
         if (!x) out.push(-9); else out.push(...nums(x));
       }
     }
+    // the build tiers (value.ts BUILD_TIERS) at a wanted leverage, on the first three lots
+    for (const b of lots.slice(0, 3)) for (const u of ["office", "multifamily", "industrial"]) for (const spec of [0.15, 0.75, 0.95]) {
+      const x = E.planDevelopment(s, parcels, b, u, 6, 0.6, "gmp", 0.6, undefined, undefined, spec);
+      if (!x) out.push(-9); else out.push(...nums(x));
+      const w = E.underwriteDevelopment(s, parcels, b, u, 6, 0.62, undefined, spec, 0.6);
+      if (!w) out.push(-9); else out.push(...nums(w.plan), w.clears ? 1 : 0, w.financeable ? 1 : 0, w.appetite);
+    }
     // a product's plan (products.ts): every key at its own use, and one at a use it is not, on the lots above and the land
     // lots over 20,000 sf (the town's biggest)
     const big = Object.entries(parcels).filter(([, r]) => r.class === "land" && r.lotArea > 20000).map(([b]) => b);
@@ -4354,9 +4361,10 @@ for (const seed of SEEDS) {
       const ts = JSON.parse(text1, reviver);
       let ret;
       // a jittered state the TypeScript refuses (sfc.transfer throws on a non-finite amount) is not a replay
-      // planAll reads land prices through TypeScript's land memo, which a firm's scheme read (devSchemeAll) on another state
-      // can leave serving a read about 0.7% off a fresh one (RUST_PORT_PLAN.md, item 5 finding): each planAll starts on an empty memo
-      if (step === "planAll") E.swapLandMemo(null);
+      // A reader starts on an empty TypeScript land memo, as Rust starts every replay fresh: a reader's land reads
+      // left in the memo (devSchemeAll's, planAll's) were served to the next reader on another state up to a third off a
+      // fresh read (RUST_PORT_PLAN.md, item 5 finding), so a reader's answer depended on the readers run before it.
+      if (READERS.has(step)) E.swapLandMemo(null);
       try { ret = ALL[step](ts); } catch (err) { threw[step] = (threw[step] ?? 0) + 1; if (!f) throw err; continue; }
       const after = JSON.stringify(ts, replacer);
       const want = JSON.parse(after);

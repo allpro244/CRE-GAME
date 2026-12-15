@@ -1581,11 +1581,17 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - 56 replays match on two seeds, each reading every living firm on every 23rd lot and, with the map, every 7th
     vacant lot. The PREP triples rents on most copies, because no scheme assembles at today's rents (at three
     times, 158 of 545 schemes take one to three neighbours).
-  FINDING (TypeScript, not changed here): after `devScheme` reads on other states in the same process, TypeScript's
-  land memo (value.ts LAND_MEMO / SCHEME_MEMO, gated by `landMarketMatches`) served planDevelopment a land basis
-  about 0.7% off a fresh read of the very same state (seed 12007 month 5, jittered; fresh TypeScript and Rust
-  agree). `swapLandMemo(null)` before the read removes it. In a game that is the same lot priced two ways by the
-  order of the month's reads. The harness clears the memo before planAll; the memo's gate needs its own TS PR.
+  FINDING (TypeScript, not changed here): TypeScript's land memo (value.ts LAND_MEMO / SCHEME_MEMO, gated by
+  `landMarketMatches`) carries reads from one state to another. After devScheme reads, planDevelopment got a
+  land basis about 0.7% off a fresh read of the very same state. After planAll's tiers, residualAll got scheme
+  prices up to a third off. Fresh TypeScript and Rust agree; `swapLandMemo(null)` before the read removes it. In a
+  game that is the same lot priced two ways by the order of the month's reads. rs-step now starts every reader's
+  TypeScript run on an empty land memo (as Rust starts every replay fresh). The memo's gate needs its own TS PR.
+- **The plan's spec** (devplan.rs `Ask.spec`; the kernel's `Ext.spec`, 0.5 when absent): planDevelopment and
+  underwriteDevelopment at any spec (value.ts BUILD_TIERS) and a wanted leverage, as firmDevReview prices a site's
+  tiers. The kernel already read spec everywhere TypeScript does (the cost multiplier, the opening condition, the
+  as-built record); only the value was fixed. planAll adds every tier on three lots; 56 replays match, with land
+  prices unchanged.
 - **A builder's canvass** (reader `canvassAll`; citygrowth.rs `canvass`): dev.ts `canvass`, the doors a firm knocks on
   a month, by district in proportion to its deeds there plus one, each district walked from its cursor, the last
   door's tie by a hash (the sort's `||` read as V8 does, firmops `js_sort_by`). The month's lot list is the table's

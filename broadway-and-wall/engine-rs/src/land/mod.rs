@@ -66,6 +66,8 @@ pub struct Ext<'a> {
     /// the construction desk's quote on the programme and its pre-reserve cost (the market's when absent)
     pub quote: Option<&'a dyn Fn(&Mix, f64) -> Quote>,
     pub bts: Option<Bts>,
+    /// the building's spec (proforma.ts `o.spec`; the market's 0.5 when absent)
+    pub spec: Option<f64>,
     pub ltc_wanted: Option<f64>,
 }
 
@@ -186,8 +188,8 @@ pub fn pro_forma_desk(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk) -> Option<ProForm
 pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option<ProForma> {
     let m = cx.m;
     if r.lot_area == 0.0 || r.lot_area.is_nan() { return None; }
-    let spec = 0.5;
-    if !o.floors.is_finite() || !o.coverage.is_finite() { return None; }
+    let spec = x.spec.unwrap_or(0.5);
+    if !o.floors.is_finite() || !o.coverage.is_finite() || !spec.is_finite() { return None; }
     let prod: Option<&Product> = o.product.map(|(i, _)| &PRODUCTS[i]);
     if let Some(p) = prod { if p.key == "grocery" || p.use_ != o.use_ { return None; } }
     let site = match prod { Some(p) => Some(products::layout(p, r.lot_area, Some(o.coverage))?), None => None };

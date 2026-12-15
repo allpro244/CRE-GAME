@@ -1355,6 +1355,23 @@ func _place_sheds() -> void:
 		_put_xf("shed_cap", Transform3D(b, g3((e0 if fwd else e1).x, (e0 if fwd else e1).y, KERB_H)))
 
 
+# A car's length from its kit model (the life step's bodies), measured once.
+var _car_lens: Dictionary = {}
+
+func _car_len(kind: String) -> float:
+	if _car_lens.has(kind):
+		return _car_lens[kind]
+	var box := AABB()
+	var first := true
+	for part in _kit.get(kind, []):
+		var bb: AABB = (part[1] as Transform3D) * (part[0] as Mesh).get_aabb()
+		box = bb if first else box.merge(bb)
+		first = false
+	var l := 4.8 if first else maxf(box.size.x, box.size.z)
+	_car_lens[kind] = l
+	return l
+
+
 func _yaw_of(dir: Vector2) -> float:
 	# Godot yaw that turns payload +x to dir (counter-clockwise in the payload frame)
 	return atan2(dir.y, dir.x)
@@ -1392,6 +1409,7 @@ func build_furniture(world) -> void:
 	for sp in TREES:
 		kit[sp] = _kit_part("res://props/street_kit/%s.glb" % sp)
 		kit[sp + "_lod"] = _kit_part("res://props/street_kit/%s_lod.glb" % sp)
+	_kit = kit            # the parking reads the cars' lengths from it
 	# sidewalk sheds first: the street trees along their runs are not planted
 	_plan_sheds()
 	_plan_vendors()
@@ -1620,30 +1638,37 @@ func _faces() -> void:
 					_put("cone", g3(q.x, q.y, 0.045), hsh(q.x, q.y) * TAU)
 				var bq := kerb + t * works + nrm * 2.75
 				_put("barrier", g3(bq.x, bq.y, 0.045), _yaw_of(t))
-			# parked cars: 6.3 m slots along the kerb lane, where the carriageway is wide enough
+			# parked cars along the kerb lane, where the carriageway is wide enough
 			# and the kerb is not a bus or bike lane
 			if road < 4.2 or _lane_kind(a, road) != "":
 				continue
+			# each car takes its own length (the life kit's bodies: van 5.4 m, cab 5.0, sedan
+			# 4.85) and leaves 1.0-1.6 m to the next, as drivers do; an empty slot now and then
 			var s := s0 + 0.5
-			while s + 6.0 <= s1:
-				var mid_s := s + 3.15
-				var free: bool = absf(mid_s - hyd) > 5.0 and not (mid_s > stop_zone.x and mid_s < stop_zone.y) and absf(mid_s - works) > 8.0
+			var slot := 0
+			while true:
 				var h := hsh(kerb.x + t.x * s, kerb.y + t.y * s, 17)
-				if free and int(s / 6.3) % 4 == 2:
+				var kind: String = CARS[int(hsh(kerb.x + s, kerb.y, 18) * CARS.size()) % CARS.size()]
+				var col: Color = CAR_COLS[int(hsh(kerb.x, kerb.y + s, 19) * CAR_COLS.size()) % CAR_COLS.size()]
+				if hsh(kerb.x - s, kerb.y, 20) < 0.06:
+					kind = "car_taxi"
+					col = Color(0.95, 0.72, 0.08)       # a cab
+				var clen := _car_len(kind)
+				if s + clen > s1:
+					break
+				var mid_s := s + clen * 0.5
+				var free: bool = absf(mid_s - hyd) > 5.0 and not (mid_s > stop_zone.x and mid_s < stop_zone.y) and absf(mid_s - works) > 8.0
+				if free and slot % 4 == 2:
 					var mq := kerb + t * s - nrm * 0.45
 					_put("meter", g3(mq.x, mq.y, KERB_H), _yaw_of(-nrm) - PI * 0.5)
 				if free and h < 0.82:
-					var kind: String = CARS[int(hsh(kerb.x + s, kerb.y, 18) * CARS.size()) % CARS.size()]
-					var col: Color = CAR_COLS[int(hsh(kerb.x, kerb.y + s, 19) * CAR_COLS.size()) % CAR_COLS.size()]
-					if hsh(kerb.x - s, kerb.y, 20) < 0.06:
-						kind = "car_taxi"
-						col = Color(0.95, 0.72, 0.08)       # a cab
-					var q := kerb + t * (mid_s + (h - 0.4) * 0.6) + nrm * 1.15
+					var q := kerb + t * mid_s + nrm * (1.1 + 0.12 * hsh(kerb.y, kerb.x + s, 21))
 					# right-hand traffic: a car faces the way its lane runs (the kerb on its right)
 					var fwd := Vector2(nrm.y, -nrm.x)
-					var yaw := _yaw_of(fwd) - PI * 0.5 + (h - 0.4) * 0.05
+					var yaw := _yaw_of(fwd) - PI * 0.5 + (h - 0.4) * 0.04
 					_put(kind, g3(q.x, q.y, 0.04), yaw, col)
-				s += 6.3
+				s += clen + 1.0 + 0.6 * hsh(kerb.x + s, kerb.y - s, 22)
+				slot += 1
 
 
 

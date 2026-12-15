@@ -5,8 +5,8 @@
 //! building's (saleGains), the sponsor's own tax (sponsorsSaleTax), the
 //! vehicle a deed sits in (vehicles.ts vehicleOf, partnerShare, taxShare,
 //! routeProceeds, consentFor, exchangeMinPrice, purseOf), the loan stack's
-//! payoff (debt.ts stackPayoff), the facility's release (facility.ts
-//! releaseCost), a short sale the lender agrees to (shortSaleRelief) and the
+//! payoff (debt.ts stackPayoff, the loans session's facility.rs), the facility's release (facility.ts
+//! releaseCost, refi.rs), a short sale the lender agrees to (shortSaleRelief) and the
 //! syndicate's waterfall (waterfall.ts) for what its investors take.
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
@@ -44,15 +44,6 @@ pub fn tax_share(s: &GameState, h: &Holding) -> f64 {
         Some(Vehicle::Co(f)) => (1.0 - f) + f * gp_capital_share(s),
         Some(Vehicle::Fund) => gp_capital_share(s),
         Some(Vehicle::Jv(x)) => 1.0 - x,
-    }
-}
-/// vehicles.ts routeProceeds: (to the sponsor, to the vehicle, to the partner).
-pub fn route_proceeds(s: &GameState, h: &Holding, to_owners: f64) -> (f64, f64, f64) {
-    match vehicle_of(s, h) {
-        None | Some(Vehicle::Syn(_)) => (to_owners, 0.0, 0.0),
-        Some(Vehicle::Fund) => (0.0, to_owners, 0.0),
-        Some(Vehicle::Co(f)) => { let v = round(to_owners * f); (to_owners - v, v, 0.0) }
-        Some(Vehicle::Jv(x)) => { let p = round(to_owners * x); (to_owners - p, 0.0, p) }
     }
 }
 /// vehicles.ts consentFor(..., "exchange") is not null: the deed's vehicle has a say in rolling its gain.
@@ -178,36 +169,6 @@ pub fn sponsors_sale_tax(s: &GameState, h: &Holding, price: f64) -> f64 {
 /// actions.ts saleClosesIntoExchange.
 pub fn sale_closes_into_exchange(s: &GameState, h: &Holding, tax: f64) -> bool { tax > 0.0 && !exchange_needs_consent(s, h) }
 
-/// debt.ts payOffDue: (balance, penalty).
-fn pay_off_due(l: &Loan, month: f64, e: &Econ) -> (f64, f64) {
-    let balance = max(0.0, round(l.balance.0));
-    if balance <= 0.0 { return (0.0, 0.0); }
-    let pen = super::holderfloor::prepay_penalty(l.prepay.map_or("open", |x| x.as_str()), l.prepayUntilM.map_or(0.0, |v| v.0), balance, l.ratePct.0,
-        l.floating == Some(true), month, e);
-    (balance, pen)
-}
-/// debt.ts stackPayoff: (balance, penalty) of the senior loan and the mezz together.
-pub fn stack_payoff(h: &Holding, month: f64, e: &Econ) -> (f64, f64) {
-    let sen = h.loan.val().map_or((0.0, 0.0), |l| pay_off_due(l, month, e));
-    let mz = match h.mezz.as_ref().and_then(|m| m.val()) { Some(m) if m.balance.0 > 0.0 => pay_off_due(m, month, e), _ => (0.0, 0.0) };
-    (sen.0 + mz.0, sen.1 + mz.1)
-}
-/// facility.ts allocatedAmount and releaseCost.
-pub fn release_cost(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> f64 {
-    let Some(f) = s.facility.as_ref() else { return 0.0 };
-    if !f.bbls.iter().any(|b| b == bbl) { return 0.0; }
-    let (bbls, bal) = (f.bbls.clone(), f.balance.0);
-    let (mut tot, mut mine) = (0.0, 0.0);
-    for b in &bbls {
-        let Some(h) = s.holdings.get(b).cloned() else { continue };
-        if super::lots::resolve_rec(p, s, snap, b).is_none() { continue; }
-        let v = super::credit::owned_holding_value(s, dv, p, snap, &h);
-        tot += v;
-        if b == bbl { mine = v; }
-    }
-    let alloc = if tot > 0.0 { round(bal * (mine / tot)) } else { 0.0 };
-    min(s.facility.as_ref().map_or(0.0, |f| f.balance.0), round(alloc * T::RELEASE_PREMIUM))
-}
 /// types.ts nextJulyAfter.
 pub fn next_july_after(m: f64, min_gap: f64) -> f64 {
     let earliest = m + min_gap;
@@ -239,13 +200,13 @@ pub fn sale_proceeds_to_seller(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<
     let tax = sponsors_sale_tax(s, h, price);
     let kicker = h.loan.val().and_then(|l| l.kicker).map_or(0.0, |v| v.0);
     let kick = if kicker != 0.0 && !kicker.is_nan() && prop_gain > 0.0 { round(prop_gain * kicker) } else { 0.0 };
-    let (stack_bal, break_fee) = stack_payoff(h, s.month.0, &s.econ);
-    let release = release_cost(s, dv, p, snap, &h.bbl);
+    let (stack_bal, break_fee) = super::facility::stack_payoff(h, s.month.0, &s.econ);
+    let release = super::refi::release_cost(s, dv, p, snap, &h.bbl);
     let mut loan_payoff = stack_bal;
     let mut to_owners = net - loan_payoff - kick - break_fee - release;
     let forgiven = if to_owners < 0.0 { short_sale_relief(s, dv, p, snap, h, -to_owners) } else { 0.0 };
     if forgiven > 0.0 { loan_payoff -= forgiven; to_owners = 0.0; }
-    let (to_sponsor, to_vehicle, _) = route_proceeds(s, h, to_owners);
+    let (to_sponsor, to_vehicle, _) = super::playerexit::route_proceeds(s, Some(h), to_owners);
     let to_seller = to_sponsor + to_vehicle;
     let investors = s.syndications.as_ref().and_then(|m| m.get(&h.bbl)).map_or(0.0, |d| investors_take_of_exit(d, to_owners, s.month.0));
     Proceeds { net, gain, tax, kick, break_fee, release, loan_payoff, to_seller, partner: to_owners - to_seller, investors, forgiven }

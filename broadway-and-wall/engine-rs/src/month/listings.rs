@@ -1,0 +1,939 @@
+//! THE MONTH'S TAPE (sim.ts refreshListings), piece by piece on the typed state:
+//! `landSales` (the land tape: a private owner's dirt listed at its review when a
+//! builder or a land fund would clear its reservation), with `deedBasisMonth`,
+//! value.ts `ownerAskPsf` and rivals.ts `landFundBid`. Each is the TypeScript
+//! function of the same name, line for line, its operations in the same order.
+use std::cell::RefCell;
+use std::collections::HashSet;
+use crate::fmath::exp;
+use crate::jsnum::{max, round};
+use crate::land::Ctx;
+use crate::state::types::{AssetClass, GameState, Holder, Listing, ParcelRecord};
+use crate::state::{JsMap, JsNum};
+use super::{bidder, firmplans, holderlife, land, lots, mind, owners, room, value};
+use super::firmplans::BankerView;
+use super::tables as T;
+
+/// rivals.ts LISTING_TERM_M: a listing agreement's term.
+const LISTING_TERM_M: f64 = super::firmops::LISTING_TERM;
+
+fn truthy(x: Option<JsNum>) -> bool { x.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) }
+/// value.ts condGrade
+fn cond_grade(idx: f64) -> &'static str {
+    for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } }
+    "obsolete"
+}
+/// A listing's numbers set on the struct, not through JSON: JSON writes NaN as null, which reads back as no key,
+/// where TypeScript keeps the key (a NaN ask or reserve on a jittered state).
+fn put_nums(li: &mut Listing, ask: f64, listed_m: f64, expires_m: f64, reserve: Option<f64>) {
+    li.ask = JsNum(ask); li.listedM = JsNum(listed_m); li.expiresM = JsNum(expires_m);
+    if let Some(r) = reserve { li.reserve = Some(JsNum(r)); }
+}
+fn mod12(x: f64) -> f64 { ((x % 12.0) + 12.0) % 12.0 }
+fn owned_by_firm(s: &GameState, bbl: &str) -> bool { s.rivals.iter().any(|r| r.bbls.iter().any(|b| b == bbl)) }
+/// demand.ts isCivicLand
+pub fn is_civic_land(s: &GameState, bbl: &str) -> bool { s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some()) }
+
+/// sim.ts deedBasisMonth: the month the deed last traded, else its holder's basis month (holderLife.ts).
+pub fn deed_basis_month(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Option<f64> {
+    if let Some(t) = s.lastTradeM.as_ref().and_then(|m| m.get(bbl)) { return Some(t.0); }
+    let h = owners::holder_of(s, p, snap, bbl)?;
+    Some(holderlife::holder_basis_month(s, &h, bbl))
+}
+
+/// value.ts ownerAskPsf: what the owner believes its dirt is worth, $/sf.
+pub fn owner_ask_psf(lp: &value::LandPx, rec: &ParcelRecord, s: &GameState) -> f64 {
+    let e = &s.econ;
+    let belief = match (e.landMkt, e.landBelief) { (Some(m), Some(b)) if m.0 != 0.0 && !m.0.is_nan() && b.0 != 0.0 && !b.0.is_nan() => b.0 / m.0, _ => 1.0 };
+    lp.psf(rec) * belief * exp(0.15 * super::tenant::hash_normal(&rec.bbl))
+}
+
+/// rivals.ts landFundBid: the best a land fund on the street would pay to hold the lot (bankerHoldValue).
+pub fn land_fund_bid(s: &GameState, recs: room::Recs, mk: Option<&crate::land::market::Market>, rec: &ParcelRecord) -> f64 {
+    let mut best = 0.0;
+    let lot = mk.and_then(|m| firmplans::lot_of(s, rec, m));
+    for r in s.rivals.iter() {
+        if r.failedM.is_some() { continue; }
+        let m = mind::mind_of(s, r);
+        let banker = m.r#box.land.as_str() == "to_bank";
+        let builds = serde_json::to_value(m.build).unwrap().as_str() != Some("none");
+        if !banker || builds || truthy(r.stressMs) { continue; }
+        if !(r.cash.0 - room::contracted_equity(s, recs, r, None) > 0.0) { continue; }
+        let b = bidder::bidder_of(s, r);
+        let bv = BankerView { id: &r.id, lean: b.lean, eq_prem: b.eq_prem, ltv_cap: b.ltv_cap, file_spread: b.file_spread, own: None };
+        let v = match lot.as_ref() { Some(l) => firmplans::hold_value_for(s, &bv, rec, l, false), None => f64::NAN };
+        best = max(best, v);
+    }
+    best
+}
+
+/// sim.ts landSales: each private owner's vacant lot, at its review, comes to market when a builder's residual
+/// wins its read (ripe) or a land fund would clear its reservation. `listed` is the tape as refreshListings left it.
+pub fn land_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect();
+    let mut listed: HashSet<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
+    let jobs: HashSet<String> = s.cityJobs.iter().flatten().filter(|j| !j.orphaned.unwrap_or(false)).map(|j| j.bbl.clone()).collect();
+    let mut vacant: Vec<String> = Vec::new();
+    for bbl in &bbls {
+        if listed.contains(bbl) || s.holdings.get(bbl).is_some() || s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) || is_civic_land(s, bbl) { continue; }
+        if jobs.contains(bbl) { continue; }
+        if owned_by_firm(s, bbl) { continue; }
+        if let Some(t) = s.lastTradeM.as_ref().and_then(|m| m.get(bbl)) { if s.month.0 - t.0 < 24.0 { continue; } }
+        let Some(rec) = lots::resolve_rec_only(p, s, bbl) else { continue };
+        if rec.class != AssetClass::Land || !(rec.lotArea.0 > 0.0) { continue; }
+        vacant.push(bbl.clone());
+    }
+    if vacant.is_empty() { return; }
+    let mk = land::market_of(&s.econ);
+    let mut puts: Vec<Listing> = Vec::new();
+    {
+        let st: &GameState = s;
+        let snap = RefCell::new(lots::TownSnap::new(st, p));
+        let lp = value::LandPx::new(&st.econ, mk.as_ref());
+        let recs = |b: &str| lots::resolve_rec(p, st, &mut snap.borrow_mut(), b);
+        for bbl in &vacant {
+            let basis = { let mut sn = snap.borrow_mut(); deed_basis_month(st, p, &mut sn, bbl) };
+            let Some(basis_m) = basis else { continue };
+            if mod12(st.month.0 - basis_m) != 0.0 { continue; }
+            let Some(rec) = recs(bbl) else { continue };
+            let ripe = match (mk.as_ref(), land::rec_of(&rec, &st.econ)) {
+                // landRead's winner is "builder" only where the lot is ripe, which needs a builder's residual over 0
+                (Some(m), Some(kr)) => crate::land::land_read(&kr, &Ctx::new(m)).1 == 0,
+                _ => false,
+            };
+            if !ripe {
+                let reservation = max(lp.value(&rec), owner_ask_psf(&lp, &rec, st) * rec.lotArea.0);
+                if !(reservation > 0.0) || land_fund_bid(st, &recs, mk.as_ref(), &rec) < reservation * (1.0 + T::BUY_CLOSING) { continue; }
+            }
+            // put
+            let belief = owner_ask_psf(&lp, &rec, st) * rec.lotArea.0;
+            let v = max(lp.value(&rec), belief);
+            if !(v > 0.0) { continue; }
+            let ask = round(v / 1000.0) * 1000.0;
+            let mut li: Listing = serde_json::from_value(serde_json::json!({ "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0 })).expect("listing");
+            put_nums(&mut li, ask, st.month.0, st.month.0 + LISTING_TERM_M, Some(round(belief / 1000.0) * 1000.0));
+            puts.push(li);
+        }
+    }
+    for li in puts { listed.insert(li.bbl.clone()); s.listings.push(li); }
+}
+
+/// leasing.ts stampListing: the roll the deed will convey, written on the listing (a firm's at its grade). The listing
+/// is the caller's (TypeScript stamps a new listing before it is on the tape).
+pub fn stamp_li(s: &mut GameState, rec: &ParcelRecord, li: &mut Listing, grade: Option<&'static str>) {
+    if rec.class == AssetClass::Land || !truthy(Some(rec.bldgArea)) || li.roll.is_some() { return; }
+    let distress = li.distress.unwrap_or(false);
+    let idx = max(0.30, (match grade { Some(g) => super::rent::initial_cond_idx(rec, s.month.0, Some(g)), None => super::stamps::street_cond_idx_at(s, rec) }) - if distress { 0.10 } else { 0.0 });
+    let cond: &'static str = match grade { Some(g) if !distress => g, _ => cond_grade(idx) };
+    let assessed = { let mk = land::market_of(&s.econ); let lp = value::LandPx::new(&s.econ, mk.as_ref()); value::asset_value(&lp, rec, &s.econ, cond, None) };
+    let vessel: crate::state::types::Holding = serde_json::from_value(serde_json::json!({
+        "bbl": li.bbl, "boughtM": s.month.0, "costBasis": li.ask, "assessed": JsNum(assessed), "loan": null,
+        "condition": cond, "condIdx": JsNum(idx), "tenants": [], "cfHistory": [],
+    })).expect("vessel");
+    let roll = super::leasingmonth::gen_rent_roll_unsettled(s, rec, &vessel, distress);
+    li.cond = Some(serde_json::from_value(serde_json::Value::String(cond.into())).expect("cond"));
+    li.condIdx = Some(JsNum(idx));
+    li.resRentPsf = roll.res_rent_psf.map(JsNum);
+    li.roll = Some(roll.tenants);
+    if let Some(o) = roll.occ { li.occ = Some(JsNum(o)); }
+}
+/// stampListing on the tape's listing `i`, in place.
+pub fn stamp_listing(s: &mut GameState, rec: &ParcelRecord, i: usize, grade: Option<&'static str>) {
+    let mut li = s.listings[i].clone();
+    stamp_li(s, rec, &mut li, grade);
+    s.listings[i] = li;
+}
+
+/// sim.ts holderFloorOn: a private holder's floor on a building it lists, as the whole-dollar reserve, and who it is.
+pub fn holder_floor_on(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, lp: &value::LandPx, rec: &ParcelRecord, bbl: &str, value: f64,
+    book: Option<&[String]>) -> Option<(f64, String, Option<f64>)> {
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || !(value > 0.0) { return None; }
+    let h = owners::holder_of(s, p, snap, bbl)?;
+    if h.kind == crate::state::types::SellerKind::Lender { return None; }
+    let (_, vessel) = super::appraise::conveyed_deed(s, lp, rec, false, None);
+    let own = if super::holding::disclosure_for(s, bbl).is_some() { None } else { super::appraise::owner_disclosure(rec, &vessel, None) };
+    let v = super::dealview::deal_view_own(s, lp, rec, bbl, value, None, None, false, false, own, true, false)?;
+    let f = super::holderfloor::holder_floor(s, p, snap, lp, &h, rec, bbl, &v, value, book)?;
+    Some((round(f.f / 1000.0) * 1000.0, h.id.clone(), f.estate.map(|e| e.due_m)))
+}
+
+/// refreshListings' reprice: a lot under a live job comes off the tape; each roll ages (an unstamped listing is
+/// stamped); each ask is struck, cut, floored at 70% of what the deed conveys or withdrawn under 85%, and held to
+/// its holder's reserve; a desk's REO that ran out is renewed; a listing that ran out lapses into a lead.
+pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let month = s.month.0;
+    let live: HashSet<String> = s.cityJobs.iter().flatten().filter(|j| !j.orphaned.unwrap_or(false)).map(|j| j.bbl.clone()).collect();
+    if !live.is_empty() && s.listings.iter().any(|l| live.contains(&l.bbl) && l.halfBuilt.is_none()) {
+        s.listings.retain(|l| !live.contains(&l.bbl) || l.halfBuilt.is_some());
+    }
+    let mut snap = lots::TownSnap::new(s, p);
+    for i in 0..s.listings.len() {
+        if let Some(roll) = s.listings[i].roll.as_mut() {
+            if roll.iter().any(|t| t.endM.0 < month) { roll.retain(|t| t.endM.0 >= month); }
+            continue;
+        }
+        let bbl = s.listings[i].bbl.clone();
+        let Some(r) = lots::resolve_rec(p, s, &mut snap, &bbl) else { continue };
+        let grade = if s.listings[i].sellerId.as_deref().is_some_and(|x| !x.is_empty()) { Some(super::flats::grade_of(s, &r)) } else { None };
+        stamp_listing(s, &r, i, grade);
+    }
+    const ASK_FLOOR: f64 = 0.70;
+    const WITHDRAW_AT: f64 = 0.85;
+    // one listing at a time, each written before the next is read: a holder's floor reads the other listings' asks
+    // (holderFloor.ts, an exchange into a replacement on the tape), the earlier ones already re-struck
+    let mk = land::market_of(&s.econ);
+    let mut pulled: HashSet<String> = HashSet::new();
+    for i in 0..s.listings.len() {
+        let (ask, withdraw, reserve) = {
+            let st: &GameState = s;
+            let lp = value::LandPx::new(&st.econ, mk.as_ref());
+            let li = &st.listings[i];
+            let rec = lots::resolve_rec(p, st, &mut snap, &li.bbl);
+            let distress = li.distress.unwrap_or(false);
+            let v = rec.as_ref().map_or(0.0, |r| super::appraise::conveyed_value(st, &lp, r, distress, None));
+            let floor = v * ASK_FLOOR;
+            let mut ask = li.ask.0;
+            if truthy(li.askFactor) && li.listedM.0 == month && v > 0.0 { ask = round((v * li.askFactor.unwrap().0) / 1000.0) * 1000.0; }
+            if month - li.listedM.0 >= 4.0 { ask = round(ask * 0.985 / 1000.0) * 1000.0; }
+            let talking = st.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some());
+            if v > 0.0 && !distress && ask < v * WITHDRAW_AT && !talking { (ask, true, li.reserve) } else {
+                if floor > 0.0 && ask < floor { ask = round(floor / 1000.0) * 1000.0; }
+                (ask, false, li.reserve)
+            }
+        };
+        s.listings[i].ask = JsNum(ask);
+        if withdraw { pulled.insert(s.listings[i].bbl.clone()); continue; }
+        let mut reserve = reserve;
+        {
+            let st: &GameState = s;
+            let lp = value::LandPx::new(&st.econ, mk.as_ref());
+            let li = &st.listings[i];
+            if let Some(holder) = li.holder.as_deref() {
+                if let Some(r) = lots::resolve_rec(p, st, &mut snap, &li.bbl) {
+                    let v = super::appraise::conveyed_value(st, &lp, &r, li.distress.unwrap_or(false), None);
+                    if v > 0.0 {
+                        if let Some((res, hid, _)) = holder_floor_on(st, p, &mut snap, &lp, &r, &li.bbl, v, None) { if hid == holder { reserve = Some(JsNum(res)); } }
+                    }
+                }
+            }
+        }
+        s.listings[i].reserve = reserve;
+        if let Some(r) = reserve { if ask < r.0 { s.listings[i].ask = r; } }
+    }
+    if !pulled.is_empty() {
+        let wd = s.withdrawn.get_or_insert_with(JsMap::new);
+        for l in s.listings.iter() {
+            if pulled.contains(&l.bbl) { wd.set(&l.bbl, crate::state::types::GameStateWithdrawnEntry { m: JsNum(month), ask: l.ask }); }
+        }
+        s.listings.retain(|l| !pulled.contains(&l.bbl));
+    }
+    for i in 0..s.listings.len() {
+        let l = &s.listings[i];
+        if let Some(lender) = l.receiverFor.as_deref().filter(|x| !x.is_empty()) {
+            if l.expiresM.0 <= month && s.holdings.get(&l.bbl).is_none() && !is_civic_land(s, &l.bbl) {
+                let t = super::firmops::reo_term(s, lender);
+                s.listings[i].expiresM = JsNum(month + t);
+            }
+        }
+    }
+    let mut keep: Vec<bool> = Vec::with_capacity(s.listings.len());
+    for l in s.listings.iter() {
+        let held = s.holdings.get(&l.bbl).is_some();
+        let talking = s.talks.as_ref().is_some_and(|t| t.get(&l.bbl).is_some());
+        keep.push((l.expiresM.0 > month || talking) && !held && !is_civic_land(s, &l.bbl));
+    }
+    for (l, k) in s.listings.iter().zip(keep.iter()) {
+        if !*k && s.holdings.get(&l.bbl).is_none() && l.expiresM.0 <= month {
+            s.withdrawn.get_or_insert_with(JsMap::new).set(&l.bbl, crate::state::types::GameStateWithdrawnEntry { m: JsNum(month), ask: l.ask });
+        }
+    }
+    let mut it = keep.into_iter();
+    s.listings.retain(|_| it.next().unwrap());
+}
+
+// ---------------------------------------------------------------- the broker who calls you first (broker.ts)
+
+/// broker.ts EARLY_FEES and EARLY_WINDOW_M.
+const EARLY_FEES: f64 = 3.0;
+const EARLY_WINDOW_M: f64 = 2.0;
+const FADE_M: f64 = 72.0;
+const FIRSTS: [&str; 8] = ["Marsh", "Calloway", "Whitfield", "Ostrander", "Vail", "Kerrigan", "Boland", "Ashe"];
+const SECONDS: [&str; 8] = ["Reade", "Colton", "Fenwick", "Drummond", "Hale", "Quinn", "Marsden", "Voss"];
+fn seed_str(s: &GameState) -> String { crate::fmt::number_to_string(s.seed.0) }
+
+/// broker.ts houseBrokerName
+pub fn house_broker_name(s: &GameState, i: f64) -> String {
+    let i = crate::fmt::number_to_string(i);
+    let a = FIRSTS[(super::demand::hash01(&format!("bk:{}:{i}:a", seed_str(s))) * 8.0).floor() as usize];
+    let b = SECONDS[(super::demand::hash01(&format!("bk:{}:{i}:b", seed_str(s))) * 8.0).floor() as usize];
+    if a == b { format!("{a} & Partners") } else { format!("{a} {b}") }
+}
+/// broker.ts brokerScore
+pub fn broker_score(s: &GameState, id: &str) -> f64 {
+    let Some(rel) = s.brokerRel.as_ref().and_then(|r| r.get(id)) else { return 0.0 };
+    let raw = rel.fees.0 - rel.ignores.0;
+    if s.month.0 - rel.lastFeeM.0 > FADE_M { raw * 0.5 } else { raw }
+}
+/// broker.ts relFor: the shop's record of you, opened on first use; its name.
+fn rel_for(s: &mut GameState, id: &str) -> String {
+    let n: f64 = id.get(1..).and_then(|x| x.parse::<f64>().ok()).filter(|v| *v != 0.0 && !v.is_nan()).unwrap_or(0.0);
+    let name = house_broker_name(s, n);
+    let month = s.month;
+    let rels = s.brokerRel.get_or_insert_with(JsMap::new);
+    if rels.get(id).is_none() { rels.set(id, crate::state::types::GameStateBrokerRelEntry { name, fees: JsNum(0.0), lastFeeM: month, ignores: JsNum(0.0) }); }
+    rels.get(id).unwrap().name.clone()
+}
+/// broker.ts maybeEarlyLook: a known shop rings before the tape (listing `i`).
+pub fn maybe_early_look(s: &mut GameState, i: usize, address: &str) {
+    if s.brokersOff.unwrap_or(false) { return; }
+    let bbl = s.listings[i].bbl.clone();
+    let id = super::beliefs::broker_id_for(s, &bbl);
+    if broker_score(s, &id) < EARLY_FEES { return; }
+    let listed_m = crate::fmt::number_to_string(s.listings[i].listedM.0);
+    if super::demand::hash01(&format!("look:{}:{bbl}:{listed_m}", seed_str(s))) >= 0.5 { return; }
+    let name = rel_for(s, &id);
+    let month = s.month.0;
+    let li = &mut s.listings[i];
+    li.earlyUntilM = Some(JsNum(month + EARLY_WINDOW_M));
+    li.via = Some(id);
+    let text = format!("{name} called before the tape: {address} coming to market at {}. {}-month exclusive look.", super::demand::money(li.ask.0), crate::fmt::number_to_string(EARLY_WINDOW_M));
+    s.news.insert(0, crate::state::types::NewsItem { q: s.month, kind: crate::state::types::NewsItemKind::Deal, text, bbl: Some(bbl), why: None, lease: None });
+}
+
+// ---------------------------------------------------------------- the defaults
+
+/// The building's address as the news prints it.
+fn address(rec: &ParcelRecord) -> String { rec.address.clone() }
+
+/// refreshListings' blocked: on the tape, yours, merged, ground-leased, the city's, or a live job's site.
+fn blocked(s: &GameState, listed: &HashSet<String>, bbl: &str) -> bool {
+    listed.contains(bbl) || s.holdings.get(bbl).is_some() || s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some())
+        || s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) || is_civic_land(s, bbl)
+        || s.cityJobs.iter().flatten().any(|j| j.bbl == bbl && !j.orphaned.unwrap_or(false))
+}
+
+/// sim.ts listDefaults: a firm's loan past its cure period is sold by its lender (at what clears the paper); a private
+/// owner in default lists ahead of the court (at what its broker hears, not under the tape's floor or the court's).
+pub fn list_defaults(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let mut listed: HashSet<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
+    let mk = land::market_of(&s.econ);
+    let mut snap = lots::TownSnap::new(s, p);
+    // (bbl, the lender and the loan's balance and coupon where a desk sells)
+    let mut todo: Vec<(String, Option<(String, f64, f64)>)> = Vec::new();
+    for (bbl, cl) in s.cityLoans.iter().flat_map(|c| c.0.iter()) {
+        if cl.status.as_str() != "workout" || cl.arrearsMs.map_or(0.0, |v| v.0) < T::NOTICE_M || cl.heldBy.as_deref().is_some_and(|x| !x.is_empty()) { continue; }
+        todo.push((bbl.clone(), Some((cl.lender.clone(), cl.balance.0, cl.ratePct.0))));
+    }
+    let n_city = todo.len();
+    for (bbl, x) in s.streetLoans.iter().flat_map(|c| c.0.iter()) {
+        if x.status.as_str() != "default" { continue; }
+        todo.push((bbl.clone(), None));
+    }
+    for (k, (bbl, lender)) in todo.into_iter().enumerate() {
+        if blocked(s, &listed, &bbl) { continue; }
+        if k >= n_city && owned_by_firm(s, &bbl) { continue; }
+        let Some(rec) = lots::resolve_rec(p, s, &mut snap, &bbl) else { continue };
+        let built = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
+        let listing = {
+            let st: &GameState = s;
+            let lp = value::LandPx::new(&st.econ, mk.as_ref());
+            let value = super::appraise::conveyed_value(st, &lp, &rec, true, None);
+            if !(value > 0.0) { continue; }
+            let month = st.month.0;
+            let mut j = serde_json::json!({ "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0, "distress": true });
+            let (n_ask, n_res, n_basis): (f64, f64, Option<f64>);
+            match &lender {
+                Some((name, balance, rate)) => {
+                    let ask = super::streetloans::reo_ask(value);
+                    let reserve = super::holderbooks::lender_reserve(st, &lp, &rec, &bbl, *balance, Some(*rate), value, ask);
+                    j["reason"] = serde_json::json!("receiver");
+                    j["receiverFor"] = serde_json::json!(name);
+                    (n_ask, n_res, n_basis) = (ask, reserve, Some(crate::jsnum::min(value, max(0.0, *balance))));
+                }
+                None => {
+                    let sn = RefCell::new(lots::TownSnap::new(st, p));
+                    let recs = |b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b);
+                    // the lot's own scheme: a building's buyers price its redevelopment and conversion on it too
+                    let lot = mk.as_ref().and_then(|m| firmplans::lot_of(st, &rec, m));
+                    let heard = super::bidround::forced_sale_ask(st, &lp, &recs, &rec, &bbl, value, lot.as_ref());
+                    let mut ask = round(max(if heard > 0.0 { heard } else { value }, value * 0.70) / 1000.0) * 1000.0;
+                    let reserve = match st.streetLoans.as_ref().and_then(|l| l.get(&bbl)) {
+                        Some(loan) => {
+                            let noi = if built { super::dealview::deal_view(st, &lp, &rec, &bbl, value, None, None, false, false, true, false).map(|v| v.noi_pre) } else { None };
+                            let r = round(super::holderbooks::default_floor(st, Some(loan.ratePct.0), &rec, value, noi) / 1000.0) * 1000.0;
+                            ask = max(ask, r);
+                            r
+                        }
+                        None => 0.0,
+                    };
+                    (n_ask, n_res, n_basis) = (ask, reserve, None);
+                }
+            }
+            let mut li = serde_json::from_value::<Listing>(j).expect("listing");
+            put_nums(&mut li, n_ask, month, month + LISTING_TERM_M, Some(n_res));
+            if let Some(b) = n_basis { li.loanBasis = Some(JsNum(b)); }
+            (li, value)
+        };
+        let (mut li, value) = listing;
+        let ask = li.ask.0;
+        if built { stamp_li(s, &rec, &mut li, None); }
+        s.listings.push(li);
+        let i = s.listings.len() - 1;
+        listed.insert(bbl.clone());
+        maybe_early_look(s, i, &address(&rec));
+        if super::econ::news_chance(s, &format!("motivated:{bbl}"), 0.6) {
+            let gap = if value > 0.0 { (ask - value) / value } else { 0.0 };
+            let vs = if gap.abs() < 0.005 { "at appraisal".to_string() } else {
+                format!("{}% {} appraisal ({})", crate::fmt::number_to_string(round(gap.abs() * 100.0)), if gap < 0.0 { "under" } else { "over" }, super::demand::money(value))
+            };
+            let text = format!("Motivated seller: {} listed at {}, {vs}.", address(&rec), super::demand::money(ask));
+            s.news.insert(0, crate::state::types::NewsItem { q: s.month, kind: crate::state::types::NewsItemKind::Event, text, bbl: None, why: None, lease: None });
+        }
+    }
+}
+
+// ---------------------------------------------------------------- the maturity window (streetLoans.ts)
+
+/// streetLoans.ts REFI_LEAD_M: months before a balloon its owner works on the refinancing.
+const REFI_LEAD_M: f64 = 12.0;
+
+/// streetLoans.ts holderBorrow: a holder re-papers its buildings, biggest first, at the cheapest desk that writes more
+/// and has room, to `ltv_cap` of each, at a coupon under `max_rate_pct`. Returns what it raised net of the table, and
+/// the dearest coupon it paid.
+#[allow(clippy::too_many_arguments)]
+pub fn holder_borrow(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, holder_id: &str, bbls: &[String], want: f64, max_rate_pct: f64, ltv_cap: f64) -> (f64, f64) {
+    if s.streetLoans.is_none() { s.streetLoans = Some(JsMap::new()); }
+    if s.holderCash.is_none() { s.holderCash = Some(JsMap::new()); }
+    let Some(h) = owners::register(s, p).into_iter().find(|c| c.id == holder_id) else { return (0.0, 0.0) };
+    if !(want > 0.0) { return (0.0, 0.0); }
+    let mut extra: std::collections::HashMap<String, f64> = std::collections::HashMap::new();
+    // (bbl, value, noi, class, grade)
+    let mut deeds: Vec<(String, f64, f64, &'static str, &'static str)> = Vec::new();
+    {
+        let mk = land::market_of(&s.econ);
+        let lp = value::LandPx::new(&s.econ, mk.as_ref());
+        for bbl in bbls {
+            let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { continue };
+            if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
+            let grade = super::flats::grade_of(s, &rec);
+            let v = s.streetDeedValue.as_ref().and_then(|d| d.get(bbl)).map_or_else(|| value::asset_value(&lp, &rec, &s.econ, grade, None), |x| x.0);
+            if !(v > 0.0) { continue; }
+            deeds.push((bbl.clone(), v, super::dealview::noi_after_tax_yr(&rec, &s.econ, grade, v), rec.class.as_str(), grade));
+        }
+    }
+    super::firmops::js_sort_by(&mut deeds, |a, b| b.1 - a.1);
+    let (mut raised, mut rate) = (0.0, 0.0);
+    let month = s.month.0;
+    for d in &deeds {
+        if raised >= want { break; }
+        let x = s.streetLoans.as_ref().unwrap().get(&d.0).cloned();
+        if let Some(x) = &x { if x.status.as_str() == "default" || x.balloonM.is_some() || x.holderId != holder_id || x.share.is_some() { continue; } }
+        let bal = x.as_ref().map_or(0.0, |x| x.balance.0);
+        let qs: Vec<super::quote::DeskQuote> = super::quote::desk_quotes(s, d.1, d.2, Some(d.3), None, Some(d.4)).into_iter().filter(|q| q.rate_pct < max_rate_pct).collect();
+        for q in qs {
+            let head = crate::jsnum::min(q.principal, ltv_cap * d.1) - bal;
+            if !(head > 0.0) { continue; }
+            let cost0 = super::rivaldebt::product_cost(Some(q.product), 1.0, 0.0);
+            let add = round(crate::jsnum::min(head, (want - raised) / max(0.5, 1.0 - cost0)));
+            if !(add > 0.0) { continue; }
+            let replacing = match &x { Some(x) if x.lender == q.lender => bal, _ => 0.0 };
+            if !super::streetloans::desk_has_room(s, q.lender, holder_id, bal + add, &extra, replacing, None) { continue; }
+            let pen = x.as_ref().map_or(0.0, |x| super::holderfloor::street_prepay_penalty(x, month, &s.econ));
+            let cost = super::rivaldebt::product_cost(Some(q.product), add, bal) + pen;
+            if !(add > cost) { continue; }
+            let floating = super::quote::product_by_id(q.product).is_some_and(|p| p.floating);
+            let spread = if floating { Some(JsNum(super::appr::js_num(&crate::fmt::to_fixed(q.rate_pct - super::pricing::short_index_of(&s.econ), 2)))) } else { None };
+            let loan = match x.clone() {
+                Some(mut x) => {
+                    x.lender = q.lender.to_string(); x.product = q.product.to_string(); x.ratePct = JsNum(q.rate_pct);
+                    x.originM = JsNum(month); x.maturityM = JsNum(month + q.term_m); x.extensions = Some(JsNum(0.0));
+                    x.balance = JsNum(bal + add);
+                    x.spread = spread;
+                    x.status = serde_json::from_value(serde_json::json!("current")).unwrap();
+                    x
+                }
+                None => serde_json::from_value(serde_json::json!({
+                    "bbl": d.0, "lender": q.lender, "holderId": holder_id, "holder": h.name, "balance": JsNum(add),
+                    "ratePct": JsNum(q.rate_pct), "product": q.product, "originM": month, "maturityM": JsNum(month + q.term_m),
+                    "klass": d.3, "status": "current", "arrearsMs": 0, "noiYr": JsNum(round(d.2)), "value": JsNum(round(d.1)),
+                    "spread": spread,
+                })).expect("street loan"),
+            };
+            s.streetLoans.as_mut().unwrap().set(&d.0, loan);
+            *extra.entry(q.lender.to_string()).or_insert(0.0) += add;
+            let cash = s.holderCash.as_mut().unwrap();
+            let c0 = cash.get(holder_id).map_or(0.0, |v| v.0);
+            cash.set(holder_id, JsNum(round(c0 + add - cost)));
+            raised += add - cost;
+            rate = max(rate, q.rate_pct);
+            break;
+        }
+    }
+    (round(raised), rate)
+}
+
+/// streetLoans.ts maturityReviews: a year before its balloon each owner reads its takeout; a gap it can fund (its
+/// cash, what its book clears by then, borrowing against its other buildings) is a review, one it cannot is a sale
+/// ahead of the balloon (its note's key: TypeScript hands back the note itself, which a later holder's borrowing can
+/// re-paper, so the caller reads it off the book when it lists). Marks each note's window (leadM) and its gap.
+pub fn maturity_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> (HashSet<String>, Vec<String>) {
+    let mut review: HashSet<String> = HashSet::new();
+    let mut duress: Vec<String> = Vec::new();
+    let Some(l0) = s.streetLoans.as_ref() else { return (review, duress) };
+    let keys: Vec<String> = l0.keys().map(String::from).collect();
+    let none: std::collections::HashMap<String, f64> = std::collections::HashMap::new();
+    let mut svc: Option<std::collections::HashMap<String, f64>> = None;
+    let mut deeds_of: Option<std::collections::HashMap<String, Vec<String>>> = None;
+    let mut exposures: Option<std::collections::HashMap<String, std::collections::HashMap<String, f64>>> = None;
+    let month = s.month.0;
+    for bbl in keys {
+        let Some(x) = s.streetLoans.as_ref().unwrap().get(&bbl).cloned() else { continue };
+        let left = x.maturityM.0 - month;
+        if left <= 0.0 || left > REFI_LEAD_M || x.status.as_str() == "default" || x.balloonM.is_some() { continue; }
+        if x.leadM.is_some_and(|m| m.0 >= x.originM.0) { continue; }
+        s.streetLoans.as_mut().unwrap().get_mut(&bbl).unwrap().leadM = Some(JsNum(month));
+        if s.listings.iter().any(|l| l.bbl == bbl) || s.holdings.get(&bbl).is_some() { continue; }
+        // every holder's exposure by desk, off one walk of the register (exposureOf)
+        let held = {
+            let ex = exposures.get_or_insert_with(|| {
+                let mut m: std::collections::HashMap<String, std::collections::HashMap<String, f64>> = std::collections::HashMap::new();
+                for (_, y) in s.streetLoans.as_ref().unwrap().0.iter() {
+                    let e = m.entry(y.holderId.clone()).or_default();
+                    let v = e.get(&y.lender).copied().unwrap_or(0.0);
+                    e.insert(y.lender.clone(), v + y.balance.0 * y.share.map_or(1.0, |v| v.0));
+                }
+                m
+            });
+            ex.get(&x.holderId).cloned().unwrap_or_default()
+        };
+        let mut takeout = 0.0;
+        for q in super::quote::desk_quotes(s, x.value.0, x.noiYr.0, Some(&x.klass), None, None) {
+            let replacing = if q.lender == x.lender { x.balance.0 } else { 0.0 };
+            if super::streetloans::desk_has_room(s, q.lender, &x.holderId, crate::jsnum::min(q.principal, x.balance.0), &none, replacing, Some(&held)) { takeout = max(takeout, q.principal); }
+        }
+        let gap = round(x.balance.0 - takeout);
+        if gap <= 0.0 { s.streetLoans.as_mut().unwrap().get_mut(&bbl).unwrap().gap = None; review.insert(bbl); continue; }
+        s.streetLoans.as_mut().unwrap().get_mut(&bbl).unwrap().gap = Some(JsNum(gap));
+        let sv = svc.get_or_insert_with(|| {
+            let mut m: std::collections::HashMap<String, f64> = std::collections::HashMap::new();
+            for (_, y) in s.streetLoans.as_ref().unwrap().0.iter() {
+                let (i, a) = super::streetloans::street_debt_service(s, y);
+                let v = m.get(&y.holderId).copied().unwrap_or(0.0);
+                m.insert(y.holderId.clone(), v + i + a);
+            }
+            m
+        });
+        let net = s.holderCfads.as_ref().and_then(|c| c.get(&x.holderId)).map_or(0.0, |c| c.cfads.0) / 12.0 - sv.get(&x.holderId).copied().unwrap_or(0.0);
+        let mut fund = max(0.0, s.holderCash.as_ref().and_then(|c| c.get(&x.holderId)).map_or(0.0, |v| v.0)) + left * max(0.0, net);
+        if fund < gap {
+            let h = owners::register(s, p).into_iter().find(|c| c.id == x.holderId);
+            if let Some(h) = h.filter(|h| h.kind != crate::state::types::SellerKind::Lender && holderlife::estate_death_m(s, h).is_none()) {
+                let dm = deeds_of.get_or_insert_with(|| {
+                    let mut m: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+                    for (b, id) in s.streetDeedHolder.iter().flat_map(|d| d.0.iter()) { m.entry(id.clone()).or_default().push(b.clone()); }
+                    m
+                });
+                let others: Vec<String> = dm.get(&h.id).cloned().unwrap_or_default().into_iter().filter(|b| *b != bbl && s.holdings.get(b).is_none()).collect();
+                let hm = holderlife::holder_mind(s, &h);
+                let (raised, _) = holder_borrow(s, p, snap, &h.id, &others, gap - fund, s.econ.indexRate.0 + hm.premium_pp, hm.ltv_target);
+                fund += raised;
+                exposures = None;
+            }
+        }
+        if fund >= gap { review.insert(bbl); } else { duress.push(bbl); }
+    }
+    (review, duress)
+}
+
+// ---------------------------------------------------------------- the owners' reviews
+
+/// rivals.ts CONTRACT_CLOSE_M: months a contract takes to close.
+const CONTRACT_CLOSE_M: f64 = 2.0;
+/// propmarket.ts LOSS_AVERSION
+const LOSS_AVERSION: f64 = 0.15;
+
+/// propmarket.ts anchoredAsk: a building's seller asks over the value toward what it paid (loss aversion).
+pub fn anchored_ask(s: &GameState, rec: &ParcelRecord, value: f64) -> f64 {
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return value; }
+    match super::holdertax::last_sale(s, &rec.bbl) { Some((basis, _)) if basis > value => value + LOSS_AVERSION * (basis - value), _ => value }
+}
+
+/// firmDeals.ts onSellerClock with an estate's due month: the listing runs no later than the seller must sell.
+fn on_seller_clock_due(s: &GameState, li: &mut Listing, due_m: Option<f64>) {
+    let Some(d) = due_m else { return super::firmops::on_seller_clock(s, li) };
+    if li.receiverFor.as_deref().is_some_and(|x| !x.is_empty()) || !(d >= s.month.0) { return; }
+    if d + 1.0 < li.expiresM.0 {
+        li.expiresM = JsNum(max(s.month.0 + 1.0, d + 1.0));
+        li.clock = Some(crate::state::types::ListingClock::Estate);
+    }
+}
+
+/// sim.ts holderAsk: a holder asks from its own read of what the market pays, anchored, never under its reserve. The
+/// listing is not on the tape yet (the read looks there for a disclosed roll).
+fn holder_ask(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, li: &mut Listing) {
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return; }
+    let ask = {
+        let mk = land::market_of(&s.econ);
+        let lp = value::LandPx::new(&s.econ, mk.as_ref());
+        let read = super::sellerread::seller_read_of(s, &lp, p, rec, &li.bbl, li.ask.0, li.holder.as_deref());
+        if !(read > 0.0) { return; }
+        max(round(anchored_ask(s, rec, read) / 1000.0) * 1000.0, li.reserve.map_or(0.0, |v| v.0))
+    };
+    li.ask = JsNum(ask);
+}
+
+/// holderEvents.ts eventReviews: the deeds whose holders review their books this month on an event.
+pub fn event_reviews(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> HashSet<String> {
+    let mut out = HashSet::new();
+    let ids: Vec<String> = s.holderLife.iter().flat_map(|l| l.0.iter()).filter(|(_, v)| v.reviewM.is_some_and(|m| m.0 == s.month.0)).map(|(k, _)| k.clone()).collect();
+    if ids.is_empty() { return out; }
+    match s.streetDeedHolder.as_ref() {
+        None => { for id in &ids { for b in super::holderfloor::holdings_of(s, p, snap, id) { out.insert(b); } } }
+        Some(seen) => {
+            for (b, id) in seen.0.iter() { if ids.contains(id) && s.holdings.get(b).is_none() { out.insert(b.clone()); } }
+        }
+    }
+    out
+}
+
+/// holderLife.ts holderKeepPlan: the holder's best plan for a deed it holds, on its own mind (plans.ts
+/// holderPlanValues: the plan library through a firm with the holder's mind, as an owner). None for a lender.
+pub fn holder_keep_plan(s: &GameState, h: &Holder, rec: &ParcelRecord, view: &super::dealview::DealView, bbl: &str) -> Option<firmplans::PlanValue> {
+    if h.kind == crate::state::types::SellerKind::Lender { return None; }
+    let mut hm = holderlife::holder_mind(s, h);
+    if let Some(rev) = super::holderfloor::revealed_premium(s, &h.id, bbl) { hm.premium_pp = rev; }
+    let basis = T::CAPITAL_BASIS.iter().find(|(k, _)| *k == hm.capital).map(|(_, b)| *b).unwrap();
+    let j = serde_json::json!({
+        "id": format!("holder:{}", h.id), "name": h.id, "cash": 0, "debt": 0, "bbls": [], "targetLtv": 0, "bornM": 0, "quirks": [],
+        "mind": { "v": 1, "capital": hm.capital, "basis": basis, "premiumPp": JsNum(hm.premium_pp), "ltvTarget": JsNum(hm.ltv_target), "ltvMax": JsNum(hm.ltv_max),
+            "holdYears": null, "horizon": { "kind": "indefinite" }, "build": "none",
+            "box": { "classes": null, "land": "never", "plans": hm.plans, "worn": true },
+            "edge": { "buildCost": 1, "leaseMonths": 1, "leaseRent": 1 }, "outlook": { "optimism": 0, "extrapolation": 0 }, "people": [], "foundedM": 0 },
+    });
+    let r: crate::state::types::Rival = serde_json::from_value(j).expect("holder as a firm");
+    firmplans::plan_values(s, &r, rec, Some(view), &firmplans::PlanOpts { owner: true, ..Default::default() }, false, None).into_iter().next()
+}
+
+/// sim.ts holderWorks: a keeper whose building has worn below standard repositions it where that is its best plan.
+fn holder_works(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, h: &Holder, rec: &ParcelRecord, bbl: &str, value: f64) {
+    if s.deedWorks.as_ref().is_some_and(|w| w.get(bbl).is_some()) { return; }
+    let g = super::flats::grade_of(s, rec);
+    if g != "worn" && g != "obsolete" { return; }
+    let (q, spend, months) = {
+        let mk = land::market_of(&s.econ);
+        let lp = value::LandPx::new(&s.econ, mk.as_ref());
+        let Some(view) = super::dealview::deal_view(s, &lp, rec, bbl, value, Some(g), None, false, false, false, false) else { return };
+        let Some(holder) = owners::holder_of(s, p, snap, bbl) else { return };
+        if holder.id != h.id { return; }
+        let Some(best) = holder_keep_plan(s, &holder, rec, &view, bbl) else { return };
+        if best.plan != "reposition" { return; }
+        let (q, spend, months) = firmplans::reposition_work(s, rec, view.cond_idx, view.catch_up);
+        let spend = round(spend);
+        if !(spend > 0.0) || !(q > view.cond_idx) { return; }
+        (q, spend, months)
+    };
+    let done = s.month.0 + max(1.0, months);
+    s.deedWorks.get_or_insert_with(JsMap::new).set(bbl, crate::state::types::GameStateDeedWorksEntry { q: JsNum(q), doneM: JsNum(done), cost: JsNum(spend), holderId: h.id.clone() });
+    let text = format!("{} is repositioning {}: {} of work, done in {} months.", h.name, rec.address, super::demand::money(spend), crate::fmt::number_to_string(max(1.0, months)));
+    s.news.insert(0, crate::state::types::NewsItem { q: s.month, kind: crate::state::types::NewsItemKind::Info, text, bbl: Some(bbl.to_string()), why: None, lease: None });
+}
+
+/// holderFloor.ts revealHolding: what a holder's holding of a building reveals about its premium, at what it paid in
+/// today's money (the in-service year's market for a deed with no sale on record).
+fn reveal_holding(s: &mut GameState, h: &Holder, rec: &ParcelRecord, bbl: &str, view: &super::dealview::DealView, value: f64) {
+    if super::holderfloor::revealed_premium(s, &h.id, bbl).is_some() || !(value > 0.0) { return; }
+    let px = {
+        let mk = land::market_of(&s.econ);
+        let lp = value::LandPx::new(&s.econ, mk.as_ref());
+        let bas = super::holdertax::holder_basis(s, &lp, rec, bbl, h.since.0, Some(&h.id), value);
+        if bas.bought_m.is_none() && bas.in_service_y < T::START_YEAR { value * super::holdertax::real_cre_level(bas.in_service_y) } else { value }
+    };
+    if super::holderfloor::reveal_premium(s, h, rec, bbl, view, px).is_some() {
+        if let Some(r) = s.holderPrem.as_mut().and_then(|m| m.get_mut(bbl)) { r.held = Some(true); }
+    }
+}
+
+/// sim.ts listReviews (the month's, not the opening's): the maturity window's sales ahead of the balloon; the
+/// holders' works delivered; once, what each holder's holdings reveal of its premium; then each private owner's
+/// annual review (or an event's, or the maturity window's), listing where its own read clears its floor, else
+/// deciding what to do with what it keeps.
+pub fn list_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect();
+    let mut listed: HashSet<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
+    let mut snap = lots::TownSnap::new(s, p);
+    let mk = land::market_of(&s.econ);
+    let month = s.month.0;
+    let (mat_review, duress) = maturity_reviews(s, p, &mut snap);
+    for bbl in duress {
+        if blocked(s, &listed, &bbl) || owned_by_firm(s, &bbl) { continue; }
+        let Some(x) = s.streetLoans.as_ref().and_then(|l| l.get(&bbl)).cloned() else { continue };
+        let Some(rec) = lots::resolve_rec(p, s, &mut snap, &bbl) else { continue };
+        let built = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
+        let li = {
+            let st: &GameState = s;
+            let lp = value::LandPx::new(&st.econ, mk.as_ref());
+            let value = super::appraise::conveyed_value(st, &lp, &rec, true, None);
+            if !(value > 0.0) { continue; }
+            let sn = RefCell::new(lots::TownSnap::new(st, p));
+            let recs = |b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b);
+            let lot = mk.as_ref().and_then(|m| firmplans::lot_of(st, &rec, m));
+            let heard = super::bidround::forced_sale_ask(st, &lp, &recs, &rec, &bbl, value, lot.as_ref());
+            let noi = if built { super::dealview::deal_view(st, &lp, &rec, &bbl, value, None, None, false, false, true, false).map(|v| v.noi_pre) } else { None };
+            let reserve = round(super::holderbooks::default_floor(st, Some(x.ratePct.0), &rec, value, noi) / 1000.0) * 1000.0;
+            let ask = round(max(if heard > 0.0 { heard } else { value }, reserve) / 1000.0) * 1000.0;
+            let mut li = serde_json::from_value::<Listing>(serde_json::json!({
+                "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0, "distress": true, "reason": "maturity", "holder": x.holderId,
+            })).expect("listing");
+            put_nums(&mut li, ask, month, max(month + 1.0, x.maturityM.0 - CONTRACT_CLOSE_M), Some(reserve));
+            li
+        };
+        let mut li = li;
+        if built { stamp_li(s, &rec, &mut li, None); }
+        s.listings.push(li);
+        let i = s.listings.len() - 1;
+        listed.insert(bbl.clone());
+        maybe_early_look(s, i, &rec.address);
+        let text = format!("{} has put {} up for sale ahead of its balloon with {}: no desk will refinance what it owes.", x.holder, rec.address, x.lender);
+        s.news.insert(0, crate::state::types::NewsItem { q: s.month, kind: crate::state::types::NewsItemKind::Event, text, bbl: Some(bbl.clone()), why: None, lease: None });
+    }
+    let ev_review = event_reviews(s, p, &mut snap);
+    // a holder's works deliver the month they are done
+    let works: Vec<String> = s.deedWorks.iter().flat_map(|w| w.keys()).map(String::from).collect();
+    for bbl in works {
+        let w = s.deedWorks.as_ref().unwrap().get(&bbl).unwrap().clone();
+        if month < w.doneM.0 { continue; }
+        s.deedWorks.as_mut().unwrap().remove(&bbl);
+        if let Some(rec) = lots::resolve_rec(p, s, &mut snap, &bbl) {
+            let q = crate::jsnum::min(super::rent::cond_ceiling(&rec, month), w.q.0);
+            s.deedCond.get_or_insert_with(JsMap::new).set(&bbl, serde_json::from_value(serde_json::json!({ "q": JsNum(q), "m": month })).expect("deed cond"));
+        }
+    }
+    // once, before the first review: what each private holder's holding of a building reveals about its premium
+    if s.holdRevealM.is_none() {
+        s.holdRevealM = Some(JsNum(month));
+        for bbl in &bbls {
+            if s.holdings.get(bbl).is_some() || owned_by_firm(s, bbl) { continue; }
+            let Some(h) = owners::holder_of(s, p, &mut snap, bbl) else { continue };
+            if h.kind == crate::state::types::SellerKind::Lender { continue; }
+            let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { continue };
+            if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
+            let hv = { let lp = value::LandPx::new(&s.econ, mk.as_ref()); super::holderfloor::holder_view(s, &lp, &rec, bbl, Some(&h.id)) };
+            if let Some((view, value)) = hv { reveal_holding(s, &h, &rec, bbl, &view, value); }
+        }
+    }
+    for bbl in &bbls {
+        let ev = ev_review.contains(bbl) || mat_review.contains(bbl);
+        if blocked(s, &listed, bbl) { continue; }
+        let mut age = 0.0;
+        if !ev {
+            let Some(basis_m) = deed_basis_month(s, p, &mut snap, bbl) else { continue };
+            age = mod12(month - basis_m);
+            if age != 0.0 { continue; }
+            if month - age - basis_m < 12.0 { continue; }
+        }
+        let Some(holder) = owners::holder_of(s, p, &mut snap, bbl) else { continue };
+        if holder.kind == crate::state::types::SellerKind::Lender { continue; }
+        let life = s.holderLife.as_ref().and_then(|l| l.get(&holder.id));
+        let why = life.filter(|l| ev && l.reviewM.is_some_and(|m| m.0 == month)).and_then(|l| l.reviewWhy);
+        let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { continue };
+        if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
+        let got = {
+            let st: &GameState = s;
+            let lp = value::LandPx::new(&st.econ, mk.as_ref());
+            let conveyed = super::appraise::conveyed_value(st, &lp, &rec, false, None);
+            if conveyed <= 0.0 { continue; }
+            let read = super::sellerread::seller_read_of(st, &lp, p, &rec, bbl, conveyed, Some(&holder.id));
+            let value = if read != 0.0 && !read.is_nan() { read } else { conveyed };
+            let fl = holder_floor_on(st, p, &mut snap, &lp, &rec, bbl, value, None);
+            (value, fl, anchored_ask(st, &rec, value))
+        };
+        let (value, fl, anchored) = got;
+        let Some((reserve, fl_holder, due_m)) = fl.filter(|f| !(value < f.0)) else {
+            if age == 0.0 { holder_works(s, p, &mut snap, &holder, &rec, bbl, value); }
+            continue;
+        };
+        let listed_m = month - age;
+        let ask = round(anchored / 1000.0) * 1000.0;
+        let mut li: Listing = serde_json::from_value(serde_json::json!({
+            "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0, "holder": fl_holder,
+            "reason": why.map_or_else(|| serde_json::json!("review"), |w| serde_json::to_value(w).unwrap()),
+        })).expect("listing");
+        put_nums(&mut li, max(ask, reserve), listed_m, listed_m + LISTING_TERM_M, Some(reserve));
+        on_seller_clock_due(s, &mut li, due_m);
+        stamp_li(s, &rec, &mut li, None);
+        holder_ask(s, p, &rec, &mut li);
+        s.listings.push(li);
+        let i = s.listings.len() - 1;
+        listed.insert(bbl.clone());
+        maybe_early_look(s, i, &rec.address);
+    }
+}
+
+// ---------------------------------------------------------------- the denominator effect (holderAlloc.ts)
+
+/// holderAlloc.ts ERP, ALLOC_RANGE, ALLOC_REVIEW_MONTH; investors.ts RE_ALLOC.
+const ERP: f64 = 0.046;
+const ALLOC_RANGE: f64 = 0.03;
+const ALLOC_REVIEW_MONTH: f64 = 6.0;
+const RE_ALLOC: f64 = 0.108;
+
+/// holderAlloc.ts eqIndex: the liquid book's level, off the town's own economy.
+pub fn eq_index(e: &crate::state::types::Econ) -> f64 {
+    let nominal = e.outputIdx.map_or(1.0, |v| v.0) * e.cpi.map_or(1.0, |v| v.0);
+    let ey = max(0.01, e.indexRate.0 / 100.0 - e.inflExp.map_or(0.02, |v| v.0) + ERP);
+    nominal / ey
+}
+
+/// holderAlloc.ts rebalanceSales: at the fiscal year's close, each institution whose real estate has run over its
+/// policy range sells the excess, smallest deeds first that cover it. Writes each institution's books (holderAlloc).
+pub fn rebalance_sales(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbls: &[String]) -> Vec<(String, String)> {
+    if mod12(s.month.0) != ALLOC_REVIEW_MONTH { return Vec::new(); }
+    let mut books: Vec<(String, JsMap<JsNum>)> = Vec::new();
+    {
+        let mk = land::market_of(&s.econ);
+        let lp = value::LandPx::new(&s.econ, mk.as_ref());
+        for bbl in bbls {
+            if s.holdings.get(bbl).is_some() || owned_by_firm(s, bbl) { continue; }
+            let Some(h) = owners::holder_of(s, p, snap, bbl) else { continue };
+            if h.kind != crate::state::types::SellerKind::Institution { continue; }
+            let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { continue };
+            if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
+            let v = s.streetDeedValue.as_ref().and_then(|d| d.get(bbl)).map_or_else(|| value::asset_value(&lp, &rec, &s.econ, super::flats::grade_of(s, &rec), None), |x| x.0);
+            if !(v > 0.0) { continue; }
+            let at = match books.iter().position(|(id, _)| *id == h.id) { Some(i) => i, None => { books.push((h.id.clone(), JsMap::new())); books.len() - 1 } };
+            books[at].1.set(bbl, JsNum(round(v)));
+        }
+    }
+    let eq = eq_index(&s.econ);
+    let mut a = s.holderAlloc.take().unwrap_or_else(JsMap::new);
+    let gone: Vec<String> = a.keys().filter(|id| !books.iter().any(|(b, _)| b == id)).map(String::from).collect();
+    for id in gone { a.remove(&id); }
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (id, deeds) in books {
+        let re = deeds.0.iter().fold(0.0, |acc, (_, x)| acc + x.0);
+        let other = match a.get(&id) {
+            None => re * (1.0 - RE_ALLOC) / RE_ALLOC,
+            Some(prev) => {
+                let (mut sold, mut bought) = (0.0, 0.0);
+                for (k, v) in prev.book.0.iter() { if deeds.get(k).is_none() { sold += v.0; } }
+                for (k, v) in deeds.0.iter() { if prev.book.get(k).is_none() { bought += v.0; } }
+                max(0.0, prev.other.0 * eq / prev.eq.0 + sold - bought)
+            }
+        };
+        a.set(&id, crate::state::types::GameStateHolderAllocEntry { eq: JsNum(eq), other: JsNum(round(other)), book: deeds.clone() });
+        if !(re / (re + other) > RE_ALLOC + ALLOC_RANGE) { continue; }
+        let mut excess = re - RE_ALLOC * (re + other);
+        let mut left: Vec<(String, f64)> = deeds.0.iter().filter(|(b, _)| !s.listings.iter().any(|l| l.bbl == *b)).map(|(b, v)| (b.clone(), v.0)).collect();
+        super::firmops::js_sort_by(&mut left, |x, y| { let d = x.1 - y.1; if d != 0.0 && !d.is_nan() { d } else if x.0 < y.0 { -1.0 } else { 1.0 } });
+        while excess > 0.0 && !left.is_empty() {
+            let i = left.iter().position(|(_, v)| *v >= excess).unwrap_or(left.len() - 1);
+            let (bbl, v) = left.remove(i);
+            out.push((bbl, id.clone()));
+            excess -= v;
+        }
+    }
+    s.holderAlloc = Some(a);
+    out
+}
+
+/// refreshListings' denominator-effect sales (the month's, not the opening's): each listed on the seller's own read,
+/// its reserve the lesser of its floor and that read (an institution that must cut takes the broker's value).
+pub fn list_rebalance(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect();
+    let mut listed: HashSet<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
+    let mut snap = lots::TownSnap::new(s, p);
+    let mk = land::market_of(&s.econ);
+    let month = s.month.0;
+    for (bbl, holder) in rebalance_sales(s, p, &mut snap, &bbls) {
+        if blocked(s, &listed, &bbl) { continue; }
+        let Some(rec) = lots::resolve_rec(p, s, &mut snap, &bbl) else { continue };
+        let got = {
+            let st: &GameState = s;
+            let lp = value::LandPx::new(&st.econ, mk.as_ref());
+            let conveyed = super::appraise::conveyed_value(st, &lp, &rec, false, None);
+            if !(conveyed > 0.0) { continue; }
+            let read = super::sellerread::seller_read_of(st, &lp, p, &rec, &bbl, conveyed, Some(&holder));
+            let value = if read != 0.0 && !read.is_nan() { read } else { conveyed };
+            let fl = holder_floor_on(st, p, &mut snap, &lp, &rec, &bbl, value, None);
+            let reserve = round(crate::jsnum::min(fl.map_or(value, |f| f.0), value) / 1000.0) * 1000.0;
+            (reserve, round(anchored_ask(st, &rec, value) / 1000.0) * 1000.0)
+        };
+        let (reserve, ask) = got;
+        let mut li: Listing = serde_json::from_value(serde_json::json!({
+            "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0, "holder": holder, "reason": "rebalance",
+        })).expect("listing");
+        put_nums(&mut li, max(ask, reserve), month, month + LISTING_TERM_M, Some(reserve));
+        stamp_li(s, &rec, &mut li, None);
+        holder_ask(s, p, &rec, &mut li);
+        s.listings.push(li);
+        let i = s.listings.len() - 1;
+        listed.insert(bbl.clone());
+        maybe_early_look(s, i, &rec.address);
+    }
+}
+
+// ---------------------------------------------------------------- the register's own life
+
+/// owners.ts tickHolders: an older save's pending exit, on its month (the first due), still the register's.
+fn tick_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (Vec<String>, bool, Option<String>) {
+    let month = s.month.0;
+    let due = s.holderPend.as_ref().filter(|v| !v.is_empty()).and_then(|v| v.iter().position(|x| x.m.0 <= month));
+    if let Some(i) = due {
+        let pend = s.holderPend.as_mut().unwrap().remove(i);
+        if s.holderPend.as_ref().unwrap().is_empty() { s.holderPend = None; }
+        let mut snap = lots::TownSnap::new(s, p);
+        let free: Vec<String> = pend.bbls.iter().filter(|b| !s.listings.iter().any(|l| &l.bbl == *b) && s.holdings.get(b).is_none() && !owned_by_firm(s, b)
+            && lots::resolve_rec(p, s, &mut snap, b).is_some()).cloned().collect();
+        if !free.is_empty() { return (free, pend.distress, Some(pend.kind)); }
+    }
+    (Vec::new(), false, None)
+}
+
+/// sim.ts listRegisterDeed: one deed of a register holder's sale, listed on the seller's terms.
+fn list_register_deed(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, distress: bool, reason: &str, bbls: &[String]) {
+    if s.listings.iter().any(|l| l.bbl == bbl) || s.holdings.get(bbl).is_some() || is_civic_land(s, bbl) { return; }
+    let Some(rec) = ({ let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, bbl) }) else { return };
+    let mk = land::market_of(&s.econ);
+    let (mut li, due_m) = {
+        let st: &GameState = s;
+        let lp = value::LandPx::new(&st.econ, mk.as_ref());
+        let v = super::appraise::conveyed_value(st, &lp, &rec, distress, None);
+        if v <= 0.0 { return; }
+        let heard = if distress {
+            let sn = RefCell::new(lots::TownSnap::new(st, p));
+            let rs = |b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b);
+            let lot = mk.as_ref().and_then(|m| firmplans::lot_of(st, &rec, m));
+            super::bidround::forced_sale_ask(st, &lp, &rs, &rec, bbl, v, lot.as_ref())
+        } else { 0.0 };
+        let ask = round((if distress { if heard > 0.0 { heard } else { v } } else { anchored_ask(st, &rec, v) }) / 1000.0) * 1000.0;
+        let mut sn = lots::TownSnap::new(st, p);
+        let fl = holder_floor_on(st, p, &mut sn, &lp, &rec, bbl, v, Some(bbls));
+        let mut li: Listing = serde_json::from_value(serde_json::json!({ "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0, "reason": reason })).expect("listing");
+        let month = st.month.0;
+        put_nums(&mut li, match &fl { Some(f) => max(ask, f.0), None => ask }, month, month + LISTING_TERM_M, Some(fl.as_ref().map_or(0.0, |f| f.0)));
+        if distress { li.distress = Some(true); }
+        if let Some(f) = &fl { li.holder = Some(f.1.clone()); }
+        (li, fl.and_then(|f| f.2))
+    };
+    on_seller_clock_due(s, &mut li, due_m);
+    if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 { stamp_li(s, &rec, &mut li, None); }
+    if !distress { holder_ask(s, p, &rec, &mut li); }
+    s.listings.push(li);
+    let i = s.listings.len() - 1;
+    maybe_early_look(s, i, &rec.address);
+}
+
+/// sim.ts listHolderExit (the month's): the register's events (holderEvents.ts tickHolderLives) listed by the law the
+/// holding is in, then an older save's pending exits (owners.ts tickHolders).
+pub fn list_holder_exit(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let events = super::holderevents::tick_holder_lives(s, p);
+    let mut groups: Vec<(&'static str, Vec<String>)> = Vec::new();
+    for ev in &events { match groups.iter_mut().find(|(r, _)| *r == ev.reason) { Some(g) => g.1.push(ev.bbl.clone()), None => groups.push((ev.reason, vec![ev.bbl.clone()])) } }
+    for ev in &events {
+        let g = groups.iter().find(|(r, _)| *r == ev.reason).unwrap().1.clone();
+        list_register_deed(s, p, &ev.bbl, ev.distress, ev.reason, &g);
+    }
+    let (bbls, distress, kind) = tick_holders(s, p);
+    let reason = if kind.as_deref() == Some("estate") { "estate" } else { "voluntary" };
+    for b in &bbls { list_register_deed(s, p, b, distress, reason, &bbls); }
+}

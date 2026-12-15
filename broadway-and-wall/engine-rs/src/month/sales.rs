@@ -72,3 +72,62 @@ pub fn holdout_assembler(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut 
     }
     best
 }
+
+// ---------------------------------------------------------------- the quiet listing's offer
+
+/// actions.ts StreetBid: a firm in the room for your sale (roomForYourSale).
+#[derive(Clone, Debug)]
+pub struct StreetBid { pub ri: usize, pub bid: f64, pub walk: f64, pub w: f64, pub afford: f64, pub plan: Option<String> }
+
+/// actions.ts quietOffer's answer: the top bid, its price, the cover (its bid the cover's own answer), its
+/// opening and first month, and the count of others in the room.
+#[derive(Clone, Debug)]
+pub struct QuietOffer { pub top: StreetBid, pub price: f64, pub cover: Option<StreetBid>, pub open: f64, pub t0: f64, pub rivals: f64 }
+
+/// actions.ts ownReadOnListing: a firm's own read of what your listed building fetches, the ask when it has none.
+pub fn own_read_on_listing(s: &GameState, lp: &LandPx, rec: &ParcelRecord, ask: f64, r: &Rival) -> f64 {
+    let hd = s.holdings.get(&rec.bbl);
+    let own = super::sellerread::own_read_of(s, lp, r, rec, &rec.bbl, ask, hd.map(|h| h.condition.as_str()), hd.and_then(|h| h.condIdx).map(|v| v.0), None);
+    if own > 0.0 { own } else { ask }
+}
+/// actions.ts openingOnListing: the posted-price optimum against its read of your floor, never over the ask.
+pub fn opening_on_listing(ask: f64, walk: f64, rho_f: f64) -> f64 {
+    crate::jsnum::min(ask, super::negotiation::posted_opening(walk, crate::jsnum::min(ask, rho_f), super::tables::VALUATION_SD))
+}
+
+/// actions.ts quietOffer: each firm in the room answers your ask on its own line; the best answer from a firm
+/// whose number you have not let go is the offer, pushed to the cover's number when both take the ask.
+pub fn quiet_offer(s: &GameState, lp: &LandPx, classes: &[&str], rec: &ParcelRecord, sale: &HoldingSale, room: &[StreetBid]) -> Option<QuietOffer> {
+    use super::negotiation as N;
+    let (ask, t) = (sale.ask.0, s.month.0);
+    let hz = super::firmdeals::class_hazard(s, classes, rec.class.as_str());
+    let mut ids: Vec<&str> = Vec::new();
+    for b in room { let id = s.rivals[b.ri].id.as_str(); if !ids.contains(&id) { ids.push(id); } }
+    let rivals = crate::jsnum::max(0.0, ids.len() as f64 - 1.0);
+    let (cr_c, cr_z) = super::firmdeals::concession_read(s, "player");
+    let sigma = super::tables::VALUATION_SD * crate::jsnum::max(0.0, 1.0 - cr_z).sqrt();
+    struct Ans { b: StreetBid, b0: f64, t0: f64, px: f64, takes: bool }
+    let mut answers: Vec<Ans> = Vec::new();
+    for b in room {
+        let r = &s.rivals[b.ri];
+        let t0 = sale.firmT0.as_ref().and_then(|m| m.get(&r.id)).map_or(t, |v| v.0);
+        let rho_f = own_read_on_listing(s, lp, rec, ask, r);
+        let rhat = crate::jsnum::min(ask * crate::fmath::exp(-cr_c.unwrap_or(0.0)), rho_f);
+        let bk = N::BuyerBook { w: b.walk, rho_f, b0: opening_on_listing(ask, b.walk, rho_f), t0, tb: super::firmdeals::chase_ends(s, r, t0), top: Some(b.walk), h: hz,
+            rivals: if rivals > 0.0 { Some(rivals) } else { None }, seller: Some((rhat, sigma)), alt: None, fin: false, line: None };
+        let (kind, price, _, _) = N::buyer_answer(&bk, t, ask, false);
+        let px = match kind { "accept" => ask, "counter" => price, _ => 0.0 };
+        if px > 0.0 { answers.push(Ans { b: b.clone(), b0: bk.b0, t0, px, takes: kind == "accept" }); }
+    }
+    let id_of = |a: &Ans| s.rivals[a.b.ri].id.clone();
+    super::firmops::js_sort_by(&mut answers, |x, y| {
+        let d = y.px - x.px; if d != 0.0 && !d.is_nan() { return d; }
+        let d = y.b.walk - x.b.walk; if d != 0.0 && !d.is_nan() { return d; }
+        if id_of(x) < id_of(y) { -1.0 } else { 1.0 }
+    });
+    let ti = answers.iter().position(|x| sale.passed.as_ref().and_then(|m| m.get(&id_of(x))).map_or(0.0, |v| v.0) < x.px)?;
+    let top = &answers[ti];
+    let cover = answers.iter().enumerate().find(|(j, x)| *j != ti && id_of(x) != id_of(top)).map(|(_, x)| x);
+    let price = match cover { Some(c) if top.takes && c.takes => crate::jsnum::max(ask, crate::jsnum::min(top.b.walk, c.b.bid)), _ => top.px };
+    Some(QuietOffer { top: top.b.clone(), price: N::tick_down(price), cover: cover.map(|c| StreetBid { bid: c.px, ..c.b.clone() }), open: top.b0, t0: top.t0, rivals })
+}

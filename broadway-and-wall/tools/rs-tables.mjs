@@ -420,6 +420,8 @@ const TABLES = [
   ["LOAN_PRODUCT_ROWS", [...E.PRODUCTS, ...E.INTERNAL_PRODUCTS].map((p) => [p.id, p.lender, !!p.ltvMaintenance])],
   // debt.ts PRODUCTS' closing terms: id, recourse, prepay, prepayM, kicker (-1 none)
   ["PRODUCT_TERMS", E.PRODUCTS.map((p) => [p.id, !!p.recourse, p.prepay, p.prepayM ?? 0, p.kicker ?? -1])],
+  // a desk's name as its sheet prints it (debt.ts quote: "<label> lends on … only")
+  ["PRODUCT_LABELS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.label.split(" · ")[0]]))],
   // cityscale.ts sizeAreaScale by declared size (read through debt.ts holdMaxOf on a $1B sheet), and the standard island's lot count
   ["SIZE_AREA_SCALE", Object.fromEntries(["hamlet", "town", "city", "metro", "giant"].map((k) => [k, E.holdMaxOf({ citySize: k, econ: { cpi: 1 } }, { maxLoan: 1e9 }) / 1e9]))],
   ["STANDARD_LOTS", Math.round(2000 / (E.holdMaxOf({ citySize: "none", cityLots: 2000, econ: { cpi: 1 } }, { maxLoan: 1e9 }) / 1e9))],
@@ -524,6 +526,8 @@ const TABLES = [
   ["EXCHANGE_WINDOW_M", E.EXCHANGE_WINDOW_M],
   // firmDeals.ts: the longest a firm chases one deal (chaseHorizon)
   ["CHASE_M", E.CHASE_M],
+  // acquire.ts: earnest money on a signed contract (the seller weighs a buyer's deposit)
+  ["PSA_DEPOSIT_PCT", E.PSA_DEPOSIT_PCT],
 ];
 for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
 

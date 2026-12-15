@@ -1,5 +1,5 @@
 //! THE SCREENS' READS (actions/queries.rs asks them; batch 3): value.ts `inPlace`, `scoreParts` (with
-//! `buildingScore`'s parts) and `appraise`; leasing.ts `avgUnitSf`, `flatCount`, `suiteSf`, `unitStatusByUse`,
+//! `buildingScore`'s parts), `appraise`, `netEquivalentRent` (with `classExpensePsf`'s total) and `newerStock`; leasing.ts `avgUnitSf`, `flatCount`, `suiteSf`, `unitStatusByUse`,
 //! `unitStatus`, `occupancyRead` and `portfolioOccupancy`; dev.ts `maxBuildable`; space.ts `submarkets`,
 //! `deliverySchedule`, `legVacancy` and `legRent`; history.ts `describePropertyEvent`. None had a Rust port; each is
 //! the TypeScript function of the same name, line for line, its operations in the same order. None draws a random
@@ -94,6 +94,51 @@ pub fn appraise(bbl: &str, value: f64) -> (f64, f64, f64) {
     let bias = ((((h >> 8) % 1000) as f64) / 1000.0 - 0.5) * 0.07;
     let mid = value * (1.0 + bias);
     (mid * 0.94, mid, mid * 1.06)
+}
+
+/// value.ts classExpensePsf(...).total: the class's average bill, $/sf a year (the market opex and the tax on an
+/// average building of the class, its value the NOI at the class cap).
+fn class_expense_total(e: &Econ, k: &str, rent: f64) -> f64 {
+    let opex = super::value::opex_psf(k, e);
+    let unrec = 1.0 - super::tables::get(super::tables::RECOVERY_RATE, k).unwrap_or(0.0);
+    let occ = 1.0 - e.cityVac.get(k).map_or(0.08, |v| v.0);
+    let cap = max(0.03, e.capRate.get(k).map_or(7.0, |v| v.0) / 100.0);
+    let value_psf = max(0.0, (max(0.0, rent) * occ - unrec * opex) / cap);
+    let tax = value_psf * super::value::tax_rate(e);
+    opex + tax
+}
+/// value.ts netEquivalentRent(econ, k, rent = econ.rentIdx[k] ?? 0): the rent less what the landlord pays and does not recover.
+pub fn net_equivalent_rent(e: &Econ, k: &str, rent: Option<f64>) -> f64 {
+    let rent = rent.unwrap_or_else(|| e.rentIdx.get(k).map_or(0.0, |v| v.0));
+    if !(rent > 0.0) { return 0.0; }
+    max(0.0, rent - (1.0 - super::tables::get(super::tables::RECOVERY_RATE, k).unwrap_or(0.0)) * class_expense_total(e, k, rent))
+}
+
+/// value.ts newerStock(s, parcels, rec, since, limit = 3): the newer buildings of the record's use delivered since
+/// `since`, newest first ({ n, sf, latest }).
+pub fn newer_stock(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &ParcelRecord, since: f64, limit: f64) -> Value {
+    struct Row { bbl: String, address: String, year: f64, sf: f64 }
+    let mut all: Vec<Row> = Vec::new();
+    for (bbl, b) in s.built.0.iter() {
+        if *bbl == rec.bbl || b.class.as_str() != rec.class.as_str() || !truthy(b.bldgArea.0) || !truthy(b.yearBuilt.0) { continue; }
+        if b.yearBuilt.0 < since || b.yearBuilt.0 <= rec.yearBuilt.0 { continue; }
+        let address = lots::resolve_rec(p, s, snap, bbl).map_or_else(|| bbl.clone(), |r| r.address);
+        all.push(Row { bbl: bbl.clone(), address, year: b.yearBuilt.0, sf: b.bldgArea.0 });
+    }
+    super::firmops::js_sort_by(&mut all, |a, b| {
+        let y = b.year - a.year;
+        if truthy(y) { return y; }
+        let f = b.sf - a.sf;
+        if truthy(f) { return f; }
+        if a.bbl < b.bbl { -1.0 } else { 1.0 }
+    });
+    let sf = all.iter().fold(0.0, |a, x| a + x.sf);
+    // slice(0, limit): ToIntegerOrInfinity, a negative end counted from the back
+    let len = all.len() as f64;
+    let rel = if limit.is_nan() { 0.0 } else { limit.trunc() };
+    let end = if rel < 0.0 { max(len + rel, 0.0) } else { min(rel, len) } as usize;
+    json!({ "n": all.len(), "sf": n(sf),
+        "latest": all[..end].iter().map(|x| json!({ "bbl": x.bbl, "address": x.address, "year": n(x.year) })).collect::<Vec<_>>() })
 }
 
 // ---------------------------------------------------------------- leasing.ts

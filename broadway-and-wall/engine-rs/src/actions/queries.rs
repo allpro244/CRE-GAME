@@ -1,6 +1,7 @@
 //! READ-ONLY QUERIES the interface asks of the engine between months (value.ts, leasing.ts, mix.ts, space.ts,
 //! dev.ts, absorption.ts, pricing.ts, market.ts, history.ts, owners.ts, rivals.ts, actions.ts' sale reads, plates.ts; sim.ts, goals.ts and standing.ts's
-//! summaries, month/summary.rs; batch 3, the screens' reads, month/screens.rs): each runs the Rust port of the TypeScript function on the state
+//! summaries, month/summary.rs; batch 3, the screens' reads, month/screens.rs; batch 5, value.ts's ask, flats,
+//! occupancy and income reads): each runs the Rust port of the TypeScript function on the state
 //! as handed, leaves it untouched, and answers the function's return value (`ret`, JSON: NaN and Infinity read
 //! null, as JSON.stringify writes them).
 //!
@@ -244,6 +245,39 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                 if let Some(x) = q.sheet_pct { m.insert("sheetPct".into(), n(x)); }
                 for (k, v) in [("sheetWhy", q.sheet_why), ("advanceWhy", q.advance_why), ("guarantorWhy", q.guarantor_why)] { if let Some(v) = v { m.insert(k.into(), Value::String(v)); } }
                 o
+            }))
+        }
+        // ---- batch 5: value.ts's ask, flats, occupancy and income reads (the existing ports; screens.rs for two)
+        // (stance?) and (pct)
+        "askPctOfStance" => ans(n(holding::ask_pct_of_stance(opt(args, 0)))),
+        "askStanceOfPct" => ans(n(holding::ask_stance_of_pct(num(args, 0)))),
+        // (game.holdings[bbl], use?)
+        "stanceOf" => { let u = arg(args, 1).as_str().map(String::from); or_null(s.holdings.get(&b).map(|h| n(holding::stance_of(&holding::HoldView::of(h), u.as_deref())))) }
+        "flatsAskPsf" => or_null(with_held(s, &b, |rec, h| n(holding::flats_ask_psf(rec, &s.econ, h)))),
+        "flatsMarkPsf" => or_null(with_held(s, &b, |rec, h| n(holding::flats_mark_psf(rec, &s.econ, &holding::HoldView::of(h))))),
+        "heldOccupancy" => or_null(with_held(s, &b, |rec, h| n(crate::month::appraise::held_occupancy(rec, &s.econ, &holding::HoldView::of(h))))),
+        // (rec, econ, h, currentQ)
+        "holdingNOIYr" => { let q = num(args, 1); or_null(with_held(s, &b, |rec, h| n(holding::holding_noi_yr(rec, &s.econ, &holding::HoldView::of(h), q)))) }
+        // (rec, econ, h, use?): the use's own market, or the building's blend
+        "managedRentPsfYr" => { let u = arg(args, 1).as_str().map(String::from); or_null(with_held(s, &b, |rec, h| n(crate::month::respond::market_rent(rec, &s.econ, h, u.as_deref())))) }
+        // (econ, k, rent?)
+        "netEquivalentRent" => ans(n(screens::net_equivalent_rent(&s.econ, &b, opt(args, 1)))),
+        "occupancy" => or_null(with_rec(s, &b, |rec, _| n(value::occupancy(rec, &s.econ)))),
+        // (rec, econ, use, stabilised = false)
+        "useOccupancy" => { let (u, st) = (text(args, 1), arg(args, 2).as_bool().unwrap_or(false)); or_null(with_rec(s, &b, |rec, _| n(rent::use_occupancy(rec, &s.econ, &u, st)))) }
+        // (s, parcels, game.holdings[bbl]): the deed's NOI a month (0 for a deed whose parcel is not in the table)
+        "ownedMonthlyNoi" => {
+            let Some(h) = s.holdings.get(&b) else { return Some(ans(Value::Null)) };
+            ans(n(with_rec(s, &b, |rec, _| crate::month::credit::owned_holding_noi_yr_from_rec(s, rec, h)).unwrap_or(0.0) / 12.0))
+        }
+        // (rec, econ, use): undefined (no roll of the street's) reads null
+        "streetLetShare" => { let u = text(args, 1); or_null(with_rec(s, &b, |rec, _| rent::street_let_share(rec, &s.econ, &u).map_or(Value::Null, n))) }
+        // (s, parcels, rec, since, limit = 3)
+        "newerStock" => {
+            let (since, lim) = (num(args, 1), opt(args, 2).unwrap_or(3.0));
+            ans(lots::with_parcels(|p| {
+                let mut snap = lots::TownSnap::new(s, p);
+                match lots::resolve_rec(p, s, &mut snap, &b) { Some(rec) => screens::newer_stock(s, p, &mut snap, &rec, since, lim), None => Value::Null }
             }))
         }
         _ => return None,

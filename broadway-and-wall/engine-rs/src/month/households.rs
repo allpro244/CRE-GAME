@@ -2134,8 +2134,7 @@ fn held_flats_door(s: &GameState, rec: &ParcelRecord, h: &Holding, cap: f64) -> 
     let e = &s.econ;
     let ci = opt(h.condIdx);
     let mkt = rent::use_rent_psf_yr(rec, e, h.condition.as_str(), "multifamily", ci);
-    let px = if h.flatsPricing == Some(HoldingFlatsPricing::Office) { h.flats.as_ref().and_then(|f| opt(f.px)) } else { None };
-    let ask = holding::flats_mark_psf(rec, e, &holding::HoldView::of(h)) * match px { Some(p) if p.is_finite() => exp(p), _ => 1.0 };
+    let ask = holding::flats_ask_psf(rec, e, h);
     let stale = flats::stale_discount(match h.flats.as_ref().and_then(|f| opt(f.vac)) { None => 0.0, Some(v) => s.month.0 - v });
     // (no score term since 2026-12-14: households value the block themselves, `flat_value`)
     let w = pow(1.0 / stale, 2.0);

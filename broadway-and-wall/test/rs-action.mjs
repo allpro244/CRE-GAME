@@ -290,6 +290,61 @@ function QUERIES() {
       return bs.flatMap(([b, ask]) => ["cash", ...E.PRODUCTS.map((p) => p.id)].flatMap((id) => [[b, Math.round(ask), id, 1], [b, Math.round(ask * 1.33), id, 0.5], [b, Math.round(ask * 25), id]]));
     }, { prep: (x) => { prepHeld(x); if (rand() < 0.5) x.cash *= 0.1; }, tag: (r) => r.bind }),
   });
+  // batch 5: value.ts's ask, flats, occupancy and income reads
+  /** A deed's ask: the building's stance, one use's own, none; landmarked; the flats priced by the leasing office. */
+  function prepAsk(x) {
+    prepHeld(x);
+    for (const h of Object.values(x.holdings ?? {})) {
+      const v = rand();
+      if (v < 0.25) delete h.stance; else h.stance = pick([-1, 1, 2, 0.375, -12.375, 0]);
+      if (rand() < 0.4) h.stanceBy = { [pick(USES)]: pick([1, -0.5, 3]), ...(rand() < 0.5 ? { multifamily: -1 } : {}) }; else delete h.stanceBy;
+      if (rand() < 0.2) h.landmarked = true;
+      const f = rand();
+      if (f < 0.5) { h.flatsPricing = "office"; if (h.flats && rand() < 0.8) h.flats.px = pick([0.08, -0.15, 0]); else if (h.flats) delete h.flats.px; } else if (f < 0.6) delete h.flatsPricing;
+    }
+  }
+  /** The street's rolls gone (the model's read) and the lease-up running (a building months old). */
+  function prepOcc(x) {
+    prepMixes(x);
+    const v = rand();
+    if (v < 0.25) delete x.econ.streetRolls; else if (v < 0.5) delete x.econ.flatRolls;
+    for (const b of SAMPLE) if (x.built[b] && rand() < 0.5) x.built[b].yearBuilt = 2026 + Math.floor((x.month ?? 0) / 12) - pick([0, 1, 3]);
+  }
+  /** Deliveries of each use: the same year twice, the same year and size twice (the bbl breaks the tie), older ones. */
+  function prepNewer(x) {
+    const ys = [2028, 2029, 2029, 2031, 2026, 1990];
+    for (const b of SAMPLE) if (rand() < 0.6 && parcels[b].class !== "land") x.built[b] = { class: pick(USES.slice(0, 3)), bldgArea: pick([5e4, 5e4, 1.2e5, 3e5 * rand()]), floors: 6, yearBuilt: pick(ys) };
+  }
+  const recOf = (s, bs) => bs.filter((b) => rec(s, b));
+  const anyBbls = (s) => recOf(s, [...new Set([...someBbls(s), ...SAMPLE])]);
+  const sign = (r) => (r > 0 ? "+" : r < 0 ? "-" : "0");
+  Object.assign(out, {
+    // the stances an owner can save, undefined, and points past the floor; NaN and Infinity cannot be one (JSON)
+    askPctOfStance: q((s, [v]) => E.askPctOfStance(v), (s) => [[undefined], [null], [0], [1], [-1], [2.5], [0.0625], [-12.4], [1e3], [-1.3125], [0.3125], [-0.3125],
+      ...Object.values(s.holdings).map((h) => [h.stance])], { prep: prepAsk, tag: (r) => sign(r) }),
+    // whole points, halves (Math.round's), the floor and past it, non-finite (0)
+    askStanceOfPct: q((s, [v]) => E.askStanceOfPct(v), () => [[3], [-99], [-150], [2.5], [-2.5], [-0.5], [0.5], [0], [NaN], [Infinity], [-Infinity], [1e6], [null], [-98.6]],
+      { prep: null, tag: (r, [v]) => (!Number.isFinite(v) ? "non-finite" : v <= -99 ? "floor" : sign(r)) }),
+    stanceOf: q((s, [b, u]) => E.stanceOf(H(s, b), u), (s) => held(s).flatMap((b) => [[b], ...USES.map((u) => [b, u])]), { prep: prepAsk, tag: (r) => sign(r) }),
+    flatsAskPsf: q((s, [b]) => E.flatsAskPsf(rec(s, b), s.econ, H(s, b)), (s) => held(s).map((b) => [b]), { prep: prepAsk, copies: 2 }),
+    flatsMarkPsf: q((s, [b]) => E.flatsMarkPsf(rec(s, b), s.econ, H(s, b)), (s) => held(s).map((b) => [b]), { prep: prepAsk }),
+    managedRentPsfYr: q((s, [b, u]) => E.managedRentPsfYr(rec(s, b), s.econ, H(s, b), u), (s) => held(s).flatMap((b) => [[b], ...usesOf(s, b).map((u) => [b, u])]), { prep: prepAsk, tag: (r, [b, u]) => (u ? "a use" : "the blend") }),
+    heldOccupancy: q((s, [b]) => E.heldOccupancy(rec(s, b), s.econ, H(s, b)), (s) => held(s).map((b) => [b]), { prep: prepSliver, copies: 2, tag: (r) => (r >= 1 ? "full" : r > 0 ? "part" : "0") }),
+    // a gut running and done, a leased fee, the clock before and after
+    holdingNOIYr: q((s, [b, m]) => E.holdingNOIYr(rec(s, b), s.econ, H(s, b), m), (s) => held(s).flatMap((b) => [[b, s.month], [b, s.month + 7], [b, s.month - 2]]),
+      { prep: (x) => { prepHeld(x); for (const h of Object.values(x.holdings)) { const v = rand(); if (v < 0.25) { h.renovatingUntilM = x.month + 4; if (rand() < 0.5) h.groundRentOut = { holder: "Ashport Trust", rentYr: 1e5 * rand(), stepPct: 2, startM: x.month - 24, endM: x.month + 900, lastStepM: x.month - 24, price: 1e6 }; } } }, copies: 2, tag: (r) => sign(r) }),
+    // each use at its own rent, at the effective, none, below zero and above; the class's vacancy and cap missing
+    netEquivalentRent: q((s, [k, r]) => E.netEquivalentRent(s.econ, k, r), (s) => USES.flatMap((k) => [[k], [k, s.econ.effRentIdx?.[k]], [k, 0], [k, -5], [k, 40], [k, 2.5]]),
+      { prep: (x) => { for (const k of USES) { if (rand() < 0.3) delete x.econ.cityVac[k]; if (rand() < 0.3) delete x.econ.capRate[k]; if (rand() < 0.2) x.econ.capRate[k] = 1; } }, copies: 2, tag: (r) => sign(r) }),
+    occupancy: q((s, [b]) => E.occupancy(rec(s, b), s.econ), (s) => anyBbls(s).map((b) => [b]), { prep: prepOcc, copies: 2, tag: (r) => (r > 0 ? "let" : "0") }),
+    useOccupancy: q((s, [b, u, st]) => E.useOccupancy(rec(s, b), s.econ, u, st), (s) => anyBbls(s).flatMap((b) => usesOf(s, b).flatMap((u) => [[b, u], [b, u, true], [b, u, false]])), { prep: prepOcc, copies: 2, tag: (r, [b, u, st]) => (st ? "stabilised" : "as is") }),
+    ownedMonthlyNoi: q((s, [b]) => E.ownedMonthlyNoi(s, parcels, H(s, b)), (s) => held(s).map((b) => [b]),
+      { prep: (x) => { prepHeld(x); for (const h of Object.values(x.holdings)) { if (rand() < 0.2) h.renovatingUntilM = x.month + 4; if (h.groundLeased && rand() < 0.6) (x.groundLeases ??= {})[h.bbl] = { bbl: h.bbl, startM: x.month - 12, endM: x.month + 1200, stepPct: 2, stepEveryM: 60, lastStepM: x.month - 12, tenant: "Pell Street Holdings", ...(x.groundLeases?.[h.bbl] ?? {}), rentYr: pick([0, 2.5e5, -10]) }; } }, copies: 2, tag: (r) => sign(r) }),
+    streetLetShare: q((s, [b, u]) => E.streetLetShare(rec(s, b), s.econ, u), (s) => anyBbls(s).flatMap((b) => USES.map((u) => [b, u])), { prep: prepOcc, tag: (r) => (r === undefined ? "none" : r >= 1 ? "full" : "share") }),
+    // the city's own buildings and the deliveries, since years before and after, each limit
+    newerStock: q((s, [b, y, l]) => E.newerStock(s, parcels, rec(s, b), y, l), (s) => recOf(s, [...new Set([...someBbls(s), ...SAMPLE.slice(0, 12), ...Object.keys(s.built ?? {}).slice(0, 6)])])
+      .flatMap((b) => [[b, 1900], [b, 2028], [b, 2030, 1], [b, 0, 0], [b, 1900, 10], [b, 1900, -1], [b, 1900, 2.5]]), { prep: prepNewer, tag: (r) => (r.n > r.latest.length ? "more" : r.n ? "all" : "none") }),
+  });
   return out;
 }
 /** Buildings delivered mixed on the sample: two and three commercial uses, flats over shops, too few floors for each. */

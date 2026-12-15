@@ -3302,6 +3302,22 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
       reader; appraise.rs holding_value returns the value alone; over 150 lines); ownerAt (OwnerView needs
       holderAccounts' whole statement, where holderfloor.rs carries five lines, plus rivalAccounts, ownerIndex's walk
       of the deed table, firmMind.ts mandateLine with the CAPITAL labels and standingWith; about 180 lines).
+  - value.ts's ask, flats, occupancy and income reads (batch 5, 2026-12-15; 33322 replays, 2 seeds × 7 months ×
+    4 copies): askPctOfStance 816 and askStanceOfPct 784 (holding.rs, new; settings.rs setStance's private stance_of
+    now calls them: halves, the -99 floor and past it, NaN, ±Infinity and null to 0), stanceOf 720 (holding.rs, new,
+    now askPremium's body: a use's own, the building's, none), flatsAskPsf 216 (holding.rs, new, households.rs
+    heldFlatsDoor's inline copy now calls it: the leasing office's price, none, a px of 0), flatsMarkPsf 144,
+    managedRentPsfYr 432 (respond.rs market_rent, now pub: a use 288, the blend 144; stances by use, landmarked),
+    heldOccupancy 216 (appraise.rs), holdingNOIYr 648 (holding.rs: a gut with and without ground rent out, a leased
+    fee, the clock before and after), netEquivalentRent 2016 (screens.rs, with classExpensePsf's total: each use, a
+    rent given, none, zero, below zero; the class vacancy and cap missing, a cap under the 3% floor), occupancy 1974
+    (value.rs), useOccupancy 11721 (rent.rs: as is and stabilised, the street's rolls gone, the lease-up running),
+    ownedMonthlyNoi 216 (credit.rs owned_holding_noi_yr_from_rec / 12: a leased fee's coupon, zero and negative, a
+    gut), streetLetShare 5264 (rent.rs: none 4154, full 257, a share 853), newerStock 8155 (screens.rs: ties in year
+    and size broken by bbl, firmops::js_sort_by; every limit, 0, negative and fractional as slice reads them).
+    The harness fails when TypeScript is nudged (newerStock's tie-break reversed, netEquivalentRent's unrecovered
+    share +1e-12). Findings: none differ. TRAP: askPctOfStance's argument cannot be NaN or Infinity across JSON (it
+    reads null, so Rust answers 0 where TypeScript answers NaN or Infinity); a saved stance is always finite.
 
 #### The leasing desk as actions (2026-12-15)
 

@@ -1635,6 +1635,25 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   to. Every branch is reached, counted only inside the replays (`globalThis.__R` around the TypeScript call,
   in a throwaway copy of the harness). actions.ts now exports `SALE_FRICTION` for rs-tables (no behaviour
   change).
+- **A deed leaving the book** (step `deedExitAll`; `engine-rs/src/month/deedexit.rs`). These are the helpers
+  every exit shares, all `pub(super)`: the player's sale, a receiver's sale and a fund's wind-down call them.
+  - types.ts `closeDeedLedger` (the ledger read into the exit record once trusted) and `poolDeedLedger`;
+  - leasing.ts `settleDeedPayablesAtExit` (the brokers paid at the table, or accrued to the closed deed through
+    `accrueToDeed`);
+  - value.ts `leaveDeedCond`;
+  - leasing.ts `depositsOn`.
+
+  The step runs these on each of your deeds in turn: every third deed's ledger pooled first, then the payables,
+  then the exit record. Every branch is reached.
+
+  The sale's own close is also in `sale.rs`, written and not yet proved: actions.ts `openExchange`,
+  `applyExchangeReplacement` and `exchangeTaxAtRisk`, credit.ts `monthlyDebtService` and `sweepLocIdleCash`,
+  streetLoans.ts `noteRegisterBuy`. acceptSaleOffer's replay will prove them; it waits for the firms session's
+  `rivalBuys` and `recordComp`.
+
+  TRAP: TS passes the holding as it stood before the sale's clone into `settleDeedPayablesAtExit`. The Rust
+  `partner_funds` reads the deed in the state. It is the same deed at that point in the close (it leaves the
+  book afterwards); a caller that removes the holding first must move this call before the removal.
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

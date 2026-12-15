@@ -12,7 +12,7 @@ pub mod planning;
 pub mod splits;
 pub mod brokercalls;
 pub mod sale;
-pub mod closing;
+pub mod deedexit;
 pub mod devdesk;
 pub mod devmonth;
 pub mod devlease;
@@ -157,6 +157,25 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                         if sale::sale_closes_into_exchange(s, &h, x.tax) { 1.0 } else { 0.0 }, sale::exchange_min_price(s, &h, px),
                         sale::seller_cash_at_close(s, &mut dv, p, &mut snap, &h, px)]);
                 }
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // a deed leaving the book, each of yours in turn (deedexit.rs; test/rs-step.mjs deedExitAll)
+        "deedExitAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let keys: Vec<String> = s.holdings.keys().map(String::from).collect();
+            let mut out: Vec<f64> = Vec::new();
+            for (i, b) in keys.iter().enumerate() {
+                if i % 3 == 2 { deedexit::pool_deed_ledger(s, b); }
+                deedexit::settle_deed_payables_at_exit(s, &mut dv, p, &mut snap, b);
+                let h = s.holdings.get(b).unwrap().clone();
+                let mut ex = crate::state::types::Exit { bbl: b.clone(), address: "x".into(), boughtM: h.boughtM, soldM: s.month, price: h.costBasis, basis: h.costBasis,
+                    gain: crate::state::JsNum(0.0), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None };
+                deedexit::close_deed_ledger(s, &mut ex);
+                s.exits.push(ex);
+                deedexit::leave_deed_cond(s, b);
+                out.push(deedexit::deposits_on(&h));
             }
             ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),

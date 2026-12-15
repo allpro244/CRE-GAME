@@ -256,7 +256,8 @@ var style_info: Dictionary = {}     # family -> {pal, trim, para, corn, awn, cur
 var roofs_mat: ShaderMaterial       # every flat roof: finish and tone by vertex (roofs.gdshader)
 var cornice_mat: ShaderMaterial     # carved cornice members: dentils, modillions, brackets (trim.gdshader)
 var band_mat: StandardMaterial3D    # cornices, courses, coping: per-building colour by vertex
-var awning_mat: StandardMaterial3D
+var awning_mat: ShaderMaterial
+var lamp_mat: StandardMaterial3D   # downlights in arcade ceilings
 var bidx: Dictionary = {}           # 30 m cell -> [[ring, base, top, bbl, bbox]] for party-wall tests
 
 
@@ -286,9 +287,12 @@ func _building_materials() -> void:
 	cornice_mat.set_shader_parameter("tex_diff", load("res://tex/concrete_wall_008_diff.jpg"))
 	roofs_mat = ShaderMaterial.new()
 	roofs_mat.shader = load("res://roofs.gdshader")
-	awning_mat = _flat(Color.WHITE, 0.85)
-	awning_mat.vertex_color_use_as_albedo = true
-	awning_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	lamp_mat = _flat(Color(1.0, 0.95, 0.85), 0.3)
+	lamp_mat.emission_enabled = true
+	lamp_mat.emission = Color(1.0, 0.85, 0.62)
+	lamp_mat.emission_energy_multiplier = 2.5
+	awning_mat = ShaderMaterial.new()
+	awning_mat.shader = load("res://awning.gdshader")
 	print("WALLS %d families, materials in %d ms" % [fam_id.size(), Time.get_ticks_msec() - t0])
 
 
@@ -451,7 +455,9 @@ func _band(mb: MB, ring: PackedVector2Array, mask: Array, y0: float, y1: float, 
 			mb.quad(mat, g3(q.x, q.y, y0), g3(oq.x, oq.y, y0), g3(oq.x, oq.y, y1), g3(q.x, q.y, y1), Vector3(t.x, 0, -t.y), ZUV, Vector2.ZERO, col)
 
 
-# Shop awnings along one street wall: one per shopfront bay, or one long one.
+# Shop awnings along one street wall: one per shopfront unit (or one long one), canvas on a frame:
+# from the wall below the sign band out ~1.4 m and down, sagging a little between the arms, a
+# valance hanging from the front edge. Pattern by tenant: plain, striped, striped and scalloped.
 func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bool, fh := FLOOR_M, vac := 0.0, seed := 0.0) -> void:
 	if long and vac > 0.5:
 		return
@@ -462,8 +468,9 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 	var nb: float = max(1.0, floor(L / bay_m))
 	var b := L / nb
 	var yi := fh * 0.77
-	var yo := fh * 0.58
-	var dep := 1.25
+	var dep := 1.45
+	var drop := 0.7
+	var val := 0.3
 	var spans := []
 	if long:
 		spans.append(Vector2(0.3, L - 0.3))
@@ -472,9 +479,9 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 			spans.append(Vector2((k + 0.5) * b - b * 0.42, (k + 0.5) * b + b * 0.42))
 	var n3 := Vector3(n.x, 0, -n.y)
 	var t3 := Vector3(t.x, 0, -t.y)
-	var up := (n3 * (yi - yo) + Vector3.UP * dep).normalized()
 	for si_ in spans.size():
 		var sp: Vector2 = spans[si_]
+		var pat := 0 if _h("%.1f,%.1f" % [p.x, p.y]) < 0.5 else 1
 		if not long:
 			if _unit_vacant(vac, seed, si_):
 				continue   # an empty unit (walls.gdshader draws it with the same rule)
@@ -482,14 +489,35 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 			if hk < 0.22:
 				continue   # this tenant has no awning
 			col = _lin(AWNINGS[int(hk * 977.0) % AWNINGS.size()])
-		var a0 := p + t * sp.x
-		var a1 := p + t * sp.y
-		var b0 := a0 + n * dep
-		var b1 := a1 + n * dep
-		mb.quad(awning_mat, g3(a0.x, a0.y, yi), g3(a1.x, a1.y, yi), g3(b1.x, b1.y, yo), g3(b0.x, b0.y, yo), up, ZUV, Vector2.ZERO, col)
-		mb.quad(awning_mat, g3(b0.x, b0.y, yo), g3(b1.x, b1.y, yo), g3(b1.x, b1.y, yo - 0.32), g3(b0.x, b0.y, yo - 0.32), n3, ZUV, Vector2.ZERO, col)
-		mb.tri(awning_mat, g3(a0.x, a0.y, yi), g3(b0.x, b0.y, yo), g3(b0.x, b0.y, yo - 0.32), -t3, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col)
-		mb.tri(awning_mat, g3(a1.x, a1.y, yi), g3(b1.x, b1.y, yo), g3(b1.x, b1.y, yo - 0.32), t3, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col)
+			pat = 0 if hk < 0.55 else (1 if hk < 0.8 else 2)
+		var cc := Color(col.r, col.g, col.b, pat / 255.0)
+		var w := sp.y - sp.x
+		# the slope in three strips across, the middle one sagging 6 cm, then the valance
+		var segs := 6
+		for k in segs:
+			var u0 := float(k) / segs
+			var u1 := float(k + 1) / segs
+			var a0 := p + t * (sp.x + w * u0)
+			var a1 := p + t * (sp.x + w * u1)
+			var s0 := 0.06 * sin(PI * u0)
+			var s1 := 0.06 * sin(PI * u1)
+			var pts := []
+			for f: float in [0.0, 0.5, 1.0]:
+				var sag: float = 4.0 * f * (1.0 - f)
+				pts.append([g3(a0.x + n.x * dep * f, a0.y + n.y * dep * f, yi - drop * f - s0 * sag), g3(a1.x + n.x * dep * f, a1.y + n.y * dep * f, yi - drop * f - s1 * sag), f])
+			for r in 2:
+				var A: Vector3 = pts[r][0]; var B: Vector3 = pts[r][1]; var C: Vector3 = pts[r + 1][1]; var D: Vector3 = pts[r + 1][0]
+				var nn := (B - A).cross(D - A).normalized()
+				if nn.y < 0.0: nn = -nn
+				var v0: float = pts[r][2] * 0.78; var v1: float = pts[r + 1][2] * 0.78
+				mb.quad(awning_mat, A, B, C, D, nn, [Vector2(w * u0, v0), Vector2(w * u1, v0), Vector2(w * u1, v1), Vector2(w * u0, v1)], Vector2.ZERO, cc)
+			var F0: Vector3 = pts[2][0]; var F1: Vector3 = pts[2][1]
+			mb.quad(awning_mat, F0, F1, F1 + Vector3.DOWN * val, F0 + Vector3.DOWN * val, n3, [Vector2(w * u0, 0.78), Vector2(w * u1, 0.78), Vector2(w * u1, 1.0), Vector2(w * u0, 1.0)], Vector2.ZERO, cc)
+		# the side cheeks and the steel arms
+		for side in [0, 1]:
+			var a := p + t * (sp.x if side == 0 else sp.y)
+			var tri_n := -t3 if side == 0 else t3
+			mb.tri(awning_mat, g3(a.x, a.y, yi), g3(a.x + n.x * dep, a.y + n.y * dep, yi - drop), g3(a.x + n.x * dep, a.y + n.y * dep, yi - drop - val), tri_n, Vector2(0, 0), Vector2(0, 0.78), Vector2(0, 1.0), Vector2.ZERO, cc)
 
 
 # One volume: walls (the shader draws windows, surrounds, ground floors and wear), then real depth
@@ -627,6 +655,8 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			any = any or shopw[i]
 		if any:
 			_band(mb, ring, shopw, si["fh"] * 0.98, si["fh"] * 0.98 + 0.32, 0.22, bc * 0.95, 4)
+			# the fascia's lower moulding: a small ledge between the sign board and the glass
+			_band(mb, ring, shopw, si["fh"] * 0.775, si["fh"] * 0.79, 0.09, bc * 0.85, 4)
 	# shop awnings on the shopfront walls
 	if base < 0.5 and top > FLOOR_M * 1.4 and tint.b < si["awn"]:
 		var ac := _lin(AWNINGS[int(tint.r * 97.0) % AWNINGS.size()])
@@ -864,7 +894,18 @@ func _arcade(mb: MB, ring: PackedVector2Array, ar: Dictionary, tint: Color, fam:
 			var at := p + t * (L * float(j) / float(k)) - n * 0.45
 			if j == 0:
 				at += t * 0.45
+			# a square post-war column: a plinth, the shaft, a plain capital block under the beam
+			_box(mb, band_mat, Vector3(at.x, 0.0, at.y), Vector2(0.95, 0.95), 0.35)
 			_box(mb, band_mat, Vector3(at.x, 0.0, at.y), Vector2(0.7, 0.7), h - 0.4)
+			_box(mb, band_mat, Vector3(at.x, h - 0.7, at.y), Vector2(0.88, 0.88), 0.3)
+		# downlights in the ceiling of the walk, every 3 m along its middle
+		var kl := maxi(1, int(L / 3.0))
+		for j in kl:
+			var c := p + t * (L * (j + 0.5) / kl) - n * 1.6
+			var hx := t * 0.18
+			var hy := n * 0.18
+			var z := h - 0.41
+			mb.quad(lamp_mat, g3(c.x - hx.x - hy.x, c.y - hx.y - hy.y, z), g3(c.x + hx.x - hy.x, c.y + hx.y - hy.y, z), g3(c.x + hx.x + hy.x, c.y + hx.y + hy.y, z), g3(c.x - hx.x + hy.x, c.y - hx.y + hy.y, z), Vector3.DOWN)
 
 
 # CROWNS. A tower's top as the old renderer drew it (RealCity crown kinds, by family): the deco

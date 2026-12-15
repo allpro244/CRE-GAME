@@ -6434,7 +6434,7 @@ const SKIP = new Set(arg("--skip", "").split(",").filter(Boolean));
 const [SHARD_I, SHARD_N] = arg("--shard", "0/1").split("/").map(Number);
 if (!(SHARD_N >= 1 && SHARD_I >= 0 && SHARD_I < SHARD_N)) { console.error(`rs-step: --shard ${arg("--shard")} is not i/n with 0 <= i < n`); process.exit(1); }
 // steps whose port waits on a piece another session owns: replayed only when named (--steps), listed on every run
-const PENDING = { reviewTape: "the firms session's offtape.rs (settle, postStanding, endTalk, pruneFirmNegs, equityNeed) is stubbed in tapetalk.rs until it lands; then --prep-only replays the PREP's states (no firm's accept), and without it every state" };
+const PENDING = {};
 // --prep-only: only the replays a step's PREP made (a step whose real states reach a stub)
 const PREP_ONLY = process.argv.includes("--prep-only");
 const STEPS = arg("--steps", Object.keys(ALL).filter((k) => !PENDING[k]).join(",")).split(",").filter((k) => !SKIP.has(k)).filter((_, j) => j % SHARD_N === SHARD_I);

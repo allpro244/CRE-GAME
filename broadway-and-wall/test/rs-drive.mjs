@@ -112,8 +112,6 @@ function fileSplit(g, table) {
 }
 /** Steps the Rust port cannot run yet: the month runs them in TypeScript. */
 const GAPS = {
-  // firmDeals.ts settle is the firms session's (offtape.rs); tapetalk.rs `settle` is a stub until it lands
-  reviewTape: () => true,
 };
 /**
  * WHAT A STEP LEAVES OUTSIDE THE STATE, put back from what its Rust arm returns. tickStreetRolls books each firm's

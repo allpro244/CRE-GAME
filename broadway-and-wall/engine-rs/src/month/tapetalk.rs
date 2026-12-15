@@ -40,7 +40,6 @@ pub fn by_buyer() -> NegOfferBy { NegOfferBy::from_js("buyer").unwrap() }
 pub fn by_seller() -> NegOfferBy { NegOfferBy::from_js("seller").unwrap() }
 
 /// negotiation.ts standing: the side's last offer.
-pub fn standing(n: &Negotiation, by: NegOfferBy) -> Option<&NegOffer> { n.offers.iter().rev().find(|o| o.by == by) }
 
 pub fn neg<'a>(s: &'a GameState, id: &str) -> Option<&'a Negotiation> { s.negs.as_ref().and_then(|m| m.get(id)) }
 pub fn neg_mut<'a>(s: &'a mut GameState, id: &str) -> Option<&'a mut Negotiation> { s.negs.as_mut().and_then(|m| m.get_mut(id)) }
@@ -319,23 +318,5 @@ pub fn note_land_round_failed(s: &mut GameState, rec: &ParcelRecord, li: &Listin
     }
 }
 
-// ================================================================ THE FIRMS SESSION'S (offtape.rs), NOT YET LANDED
-// Stubs with the signatures the firms session gave (chief of staff's dedupe ruling, 2026-12-15). Swap this block
-// for `use super::offtape::{Accept, settle, post_standing, end_talk, prune_firm_negs, equity_need};` when it lands.
-use std::collections::HashSet;
-
-/// firmDeals.ts Accept: one firm's accepted deal awaiting the settle.
-#[derive(Clone, Debug)]
-pub struct Accept { pub firm_id: String, pub key: String, pub price: f64, pub surplus: f64, pub equity: f64 }
-/// firmDeals.ts settle: (kept in deed order, dropped); cap_of returns (k, eq).
-pub fn settle(_acc: Vec<Accept>, _cap_of: &mut dyn FnMut(&str) -> (f64, f64), _out: &mut HashSet<String>,
-    _rerun: &mut dyn FnMut(&str, &HashSet<String>) -> Option<Accept>) -> (Vec<Accept>, Vec<Accept>) { todo!("settle — firms (offtape.rs)") }
-/// firmDeals.ts postStanding.
-pub fn post_standing(_n: &mut Negotiation, _m: f64, _by: NegOfferBy, _price: f64, _fin: bool) -> bool { todo!("post_standing — firms (offtape.rs)") }
-/// firmDeals.ts endTalk.
-pub fn end_talk(_s: &mut GameState, _id: &str, _state: NegotiationState, _why: Option<NegotiationWhy>, _door: bool) { todo!("end_talk — firms (offtape.rs)") }
-/// firmDeals.ts pruneFirmNegs.
-pub fn prune_firm_negs(_s: &mut GameState) { todo!("prune_firm_negs — firms (offtape.rs)") }
-/// propmarket.ts equityNeed with firmDeals.ts chequeView folded in (the view struck at `price`).
-pub fn equity_need(_s: &GameState, _rec: &ParcelRecord, _bbl: &str, _r: &Rival, _price: f64) -> f64 { todo!("equity_need — firms (offtape.rs)") }
-// ================================================================ END OF THE FIRMS SESSION'S
+// The firms session's (offtape.rs): one copy of each, called from here.
+pub use super::offtape::{Accept, settle, post_standing, end_talk, prune_firm_negs, equity_need, standing};

@@ -74,9 +74,6 @@ load();
  * listed at the end of every run, so a gap is never silent. Remove an entry when its branch lands.
  */
 const GAPS = {
-  // streetLoans.ts readHolders' opening book (no s.streetLoans yet: a new game's first month) needs lenders.rs's
-  // city loan book with each loan's class; the Rust arm runs only once the book exists
-  tickStreetLoans: (s) => !s.streetLoans,
 };
 const gapped = {};
 /** Steps whose Rust arm returns something only for rs-step.mjs's replay. */

@@ -1011,7 +1011,7 @@ Surf wall_between(Ctx c, Surf S, vec2 q) {
 		float jx = fract(c.m.x / pw);
 		float jy = fract(c.m.y / (c.fh * (c.kind == K_PRECAST ? 1.0 : 0.5)));
 		float ph = hash(vec2(floor(c.m.x / pw), floor(c.m.y / (c.fh * 0.5))) + c.seed);
-		if (c.kind == K_CONTEMP && ph < 0.4) S.alb = mix(S.alb, c.accent * (0.9 + 0.2 * ph), 0.85);
+		if (c.kind == K_CONTEMP) S.alb *= 0.95 + 0.1 * ph;   // panel to panel within ±5%, on the window grid
 		if (c.kind == K_PRECAST && abs(px) < hw + 0.06 && py < c.y0 - 0.04 && py > 0.35) {
 			// a ribbed metal spandrel panel under the window, in the window's frame
 			S.alb = mix(c.accent, c.frame, 0.3) * (fract(c.m.x / 0.15) < 0.2 ? 0.75 : 1.0) * (abs(abs(px) - hw - 0.03) < 0.03 ? 0.6 : 1.0);
@@ -1465,7 +1465,9 @@ void fragment() {
 	vec3 broad = vec3(1.0);
 	if (render_l) {
 		vec3 bl = textureLod(tex_diff, tuv, 4.0).rgb;
-		broad = vec3(clamp(lum(bl) / max(lum(tex_avg[int(layer)]), 0.04), 0.75, 1.25));
+		// render's broad patchiness up to 25%; stone panels (layer 7) only 5%, they come from one quarry
+		float bk = int(layer) == 7 ? 0.05 : 0.25;
+		broad = vec3(clamp(lum(bl) / max(lum(tex_avg[int(layer)]), 0.04), 1.0 - bk, 1.0 + bk));
 		tuv.xy *= 4.0;
 	}
 	vec3 tex = texture(tex_diff, tuv).rgb * broad;
@@ -1477,16 +1479,20 @@ void fragment() {
 		// dressed ashlar (limestone, brownstone): the photo's courses read as logs, so its grain
 		// alone is kept (sampled 4x finer, above) and the blocks are laid here: courses 0.6 m,
 		// blocks 0.9-1.5 m, a thin recessed joint, each block cut from a slightly different bed
-		float crs = floor(m.y / 0.6);
-		float bl = 0.9 + 0.6 * hash(vec2(crs, c.seed * 5.0));
-		float bx = (m.x + hash(vec2(crs, 3.0)) * bl) / bl;
+		// courses a sixth of a storey, blocks a half or a third of a bay, broken bond course to
+		// course: the joints line up with the window grid
+		float ch = FB.x / 6.0;
+		float crs = floor(m.y / ch);
+		float bayw = len / max(1.0, floor(len / FA.x));
+		float bl = bayw / (mod(crs, 2.0) < 1.0 ? 2.0 : 3.0);
+		float bx = (m.x + (mod(crs, 2.0) < 1.0 ? 0.0 : bl * 0.5)) / bl;
 		float bid = hash(vec2(floor(bx), crs) + c.seed * 13.0);
-		base = COLOR.rgb * mix(1.0, clamp(lum(tex) / max(lum(tex_avg[7]), 0.04), 0.5, 1.5), 0.3);   // the family's stone, the photo's grain only faintly
-		base *= 0.93 + 0.12 * bid;
-		float jx = min(fract(bx), 1.0 - fract(bx)) * bl, jy = min(fract(m.y / 0.6), 1.0 - fract(m.y / 0.6)) * 0.6;
+		base = COLOR.rgb * mix(1.0, clamp(lum(tex) / max(lum(tex_avg[7]), 0.04), 0.5, 1.5), 0.25);   // the family's stone, the photo's grain only faintly
+		base *= 0.96 + 0.08 * bid;   // ±4% block to block
+		float jx = min(fract(bx), 1.0 - fract(bx)) * bl, jy = min(fract(m.y / ch), 1.0 - fract(m.y / ch)) * ch;
 		float j = min(jx, jy);
 		if (j < 0.008) base *= 0.6;
-		else if (j < 0.02 && jy < jx && fract(m.y / 0.6) < 0.5) base *= 1.08;   // the arris under each joint catches the sky
+		else if (j < 0.02 && jy < jx && fract(m.y / ch) < 0.5) base *= 1.06;   // the arris under each joint catches the sky
 	}
 	if (li == 0 || li == 1 || li == 2 || li == 5 || li == 11) {
 		// every brick fired a little differently: lighter, darker, a little redder or browner

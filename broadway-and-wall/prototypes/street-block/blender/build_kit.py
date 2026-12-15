@@ -37,7 +37,7 @@ COLS = {
     "louvre": (0.3, 0.31, 0.32), "fan": (0.04, 0.04, 0.045), "roofing": (0.18, 0.18, 0.19),
     "pot": (0.55, 0.28, 0.16), "glass": (0.2, 0.25, 0.28), "slab": (0.6, 0.6, 0.58),
     "railglass": (0.45, 0.52, 0.55), "foliage": (0.1, 0.22, 0.07), "chair": (0.2, 0.2, 0.21),
-    "canvas": (0.85, 0.82, 0.74),
+    "canvas": (0.85, 0.82, 0.74), "balslab": (0.8, 0.8, 0.78), "fascia": (0.12, 0.12, 0.13),
 }
 
 
@@ -365,8 +365,8 @@ def balcony():
     glass or bar infill, on the wall at y = 0, reaching out along -y; x along the wall"""
     p = Part("balcony")
     W, D = 2.7, 1.35
-    p.box("slab", (0, -D / 2, 0.075), (W, D, 0.15))          # a 15 cm slab, flush to the wall
-    p.box("slab", (0, -D + 0.02, -0.02), (W, 0.04, 0.04))       # the drip
+    p.box("balslab", (0, -D / 2, 0.075), (W, D, 0.15))       # a 15 cm slab, painted, flush to the wall
+    p.box("fascia", (0, -D + 0.12, -0.012), (W - 0.04, 0.025, 0.025))   # the drip groove under the edge
     p.box("steel", (0, -D + 0.05, 1.2), (W, 0.05, 0.05))        # top rail, 1.05 m over the slab
     for x in (-W / 2 + 0.03, W / 2 - 0.03):
         p.box("steel", (x, -D / 2, 1.2), (0.05, D, 0.05))
@@ -396,8 +396,10 @@ def balcony_glass():
     shoe with a slim top rail, glass returns at the ends"""
     p = Part("balcony_glass")
     W, D = 2.7, 1.5
-    p.box("slab", (0, -D / 2, 0.075), (W, D, 0.18))
-    p.box("steel", (0, -D + 0.04, 0.2), (W, 0.08, 0.1))            # the shoe
+    p.box("balslab", (0, -D / 2, 0.09), (W, D, 0.2))            # a 20 cm slab, soffit painted like its edge
+    p.box("fascia", (0, -D - 0.005, 0.09), (W + 0.01, 0.02, 0.22))  # a dark metal fascia on the edge
+    p.box("fascia", (0, -D + 0.12, -0.022), (W - 0.04, 0.025, 0.025))   # the drip groove
+    p.box("steel", (0, -D + 0.04, 0.22), (W, 0.06, 0.05))           # the shoe
     p.box("railglass", (0, -D + 0.04, 0.68), (W - 0.04, 0.02, 0.9))
     p.box("steel", (0, -D + 0.04, 1.15), (W, 0.06, 0.04))           # the cap rail
     for x in (-W / 2 + 0.01, W / 2 - 0.01):

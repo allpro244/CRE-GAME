@@ -12,7 +12,7 @@ uniform sampler2D route_tex : filter_nearest;
 uniform sampler2D inst_tex : filter_nearest;
 uniform int route_w = 4096;
 uniform int inst_w = 3072;
-uniform int inst_base = 0;
+instance uniform int inst_base = 0;   // this chunk's first car in inst_tex (flow.gd)
 uniform float step_m = 2.0;
 uniform float density = 1.0;
 uniform float far = 1600.0;
@@ -79,7 +79,8 @@ void vertex() {
 	mp = VERTEX;
 	mn = NORMAL;
 	vec3 v = VERTEX * k;
-	VERTEX = rt * v.x + vec3(0.0, 1.0, 0.0) * v.y - fwd * v.z + vec3(p.x, 0.15, -p.y);
+	// placed in the world; the node sits at its chunk's centre, so take that off again
+	VERTEX = rt * v.x + vec3(0.0, 1.0, 0.0) * v.y - fwd * v.z + vec3(p.x, 0.15, -p.y) - MODEL_MATRIX[3].xyz;
 	NORMAL = rt * NORMAL.x + vec3(0.0, 1.0, 0.0) * NORMAL.y - fwd * NORMAL.z;
 }
 

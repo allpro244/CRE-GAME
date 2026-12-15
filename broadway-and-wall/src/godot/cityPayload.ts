@@ -13,7 +13,8 @@ type LL = [number, number];
 type Feature = { properties: Record<string, unknown>; geometry: { type: string; coordinates: unknown } };
 
 /** A ground polygon: flat rings [x,y,x,y...] (outer first, then holes) and triangle indices into them, concatenated. */
-export interface GroundPoly { r: number[][]; t: number[] }
+/** A ground polygon: rings (flat x,y), triangles; d = the district's tone 0-4 where the generator gives one (footways pave by it). */
+export interface GroundPoly { r: number[][]; t: number[]; d?: number }
 
 export interface CityPayload {
   source: { name: string; seed: number; origin: LL; extent: number[] };
@@ -78,7 +79,9 @@ export function cityPayload(c: GeneratedCity): CityPayload {
       if (ShapeUtils.isClockWise(shape[0])) { shape[0].reverse(); rings[0].reverse(); }
       for (let i = 1; i < shape.length; i++) if (!ShapeUtils.isClockWise(shape[i])) { shape[i].reverse(); rings[i].reverse(); }
       const tris = ShapeUtils.triangulateShape(shape[0], shape.slice(1));
-      (out.ground[k] ??= []).push({ r: rings.map((r) => r.flat()), t: tris.flat() });
+      const gp: GroundPoly = { r: rings.map((r) => r.flat()), t: tris.flat() };
+      if (typeof f.properties.dt === "number") gp.d = f.properties.dt;
+      (out.ground[k] ??= []).push(gp);
     } else if (g.type === "LineString" && LINE.has(k)) {
       const key = k === "centerline" ? `centerline${f.properties.mk ?? 0}` : k;
       (out.lines[key] ??= []).push((g.coordinates as LL[]).map(P));

@@ -35,16 +35,23 @@ func _initialize() -> void:
 		RenderingServer.global_shader_parameter_add("city_wet", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, float(args["wet"]))
 	else:
 		RenderingServer.global_shader_parameter_add("city_wet", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
+	RenderingServer.global_shader_parameter_add("city_season", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, float(args.get("season", "0.8")))
 	var ppl = load("res://people.gd").new()
 	root.add_child(ppl)
 	ppl.set_process(false)
 	ppl._load_crowd("res://life/people.bin")
 	var lod := int(args.get("lod", "0"))
+	if args.has("style"):
+		for b in ppl.crowd.size():
+			ppl.crowd[b][0].material_override.set_shader_parameter("debug_style", int(args["style"]))
+	if args.has("allhair"):
+		for b in ppl.crowd.size():
+			ppl.crowd[b][0].material_override.set_shader_parameter("debug_all_hair", true)
 	# two rows: walkers (front), standing / talking / phone (back); masc and fem alternate
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(args.get("seed", "3"))
 	var shirts: Array = ppl.SHIRTS
-	for b in 2:
+	for b in ppl.cnt.size():
 		ppl.cnt[b] = [0, 0, 0]
 	var k := 0
 	for row in 2:
@@ -58,16 +65,17 @@ func _initialize() -> void:
 				seed = rng.randf()
 			var c: Color = shirts[rng.randi() % shirts.size()]
 			c.a = seed + (0.0 if row == 0 else (2.0 if i % 3 != 0 else 4.0))
-			var buf: PackedFloat32Array = ppl.bufs[want][lod]
-			var n: int = ppl.cnt[want][lod]
+			var bk: int = ppl.bucket_of(seed)
+			var buf: PackedFloat32Array = ppl.bufs[bk][lod]
+			var n: int = ppl.cnt[bk][lod]
 			var o := n * 20
 			var yaw := deg_to_rad(float(args.get("yaw", "180"))) + (0.0 if row == 0 else PI * (0.15 if i % 2 == 0 else -0.15))
 			var bs := Basis(Vector3.UP, yaw)
 			var vals := [bs.x.x, bs.y.x, bs.z.x, x, bs.x.y, bs.y.y, bs.z.y, 0.0, bs.x.z, bs.y.z, bs.z.z, z, 1, 1, 1, 1, c.r, c.g, c.b, c.a]
 			for q in 20:
 				buf[o + q] = vals[q]
-			ppl.cnt[want][lod] = n + 1
-	for b in 2:
+			ppl.cnt[bk][lod] = n + 1
+	for b in ppl.crowd.size():
 		for l in 3:
 			var mi: MultiMeshInstance3D = ppl.crowd[b][l]
 			mi.multimesh.buffer = ppl.bufs[b][l]

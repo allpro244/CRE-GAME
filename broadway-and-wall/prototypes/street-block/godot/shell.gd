@@ -422,6 +422,8 @@ func _one_shot(out: String) -> void:
 				if j is Dictionary:
 					_on_ipc(JSON.stringify({"t": "dyn", "items": j.get("dyn", [])}))
 					_on_ipc(JSON.stringify({"t": "signs", "items": j.get("signs", [])}))
+					if j.has("vacancy"):
+						_on_ipc(JSON.stringify({"t": "vacancy", "items": j["vacancy"]}))
 					if j.has("market"):
 						var mk: Dictionary = j["market"]
 						mk["t"] = "market"

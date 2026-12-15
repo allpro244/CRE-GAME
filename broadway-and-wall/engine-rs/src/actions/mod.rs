@@ -13,6 +13,7 @@ use crate::state::types::GameState;
 use serde_json::Value;
 
 pub mod buy;
+pub mod credit;
 pub mod debt;
 pub mod filings;
 pub mod jv;
@@ -91,6 +92,7 @@ pub fn text(args: &[Value], i: usize) -> String { arg(args, i).as_str().unwrap_o
 type Run = fn(&str, &mut GameState, &[Value]) -> Option<Outcome>;
 const RUNS: &[Run] = &[
     buy::run,
+    credit::run,
     debt::run,
     filings::run,
     jv::run,

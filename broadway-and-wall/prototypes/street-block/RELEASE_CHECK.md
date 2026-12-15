@@ -46,11 +46,18 @@ script runs before exporting. Non-resource files ride on the include filter
 - `Object 'WebView' already has member 'set_visible'`: godot_wry 1.0.2 registering against
   Godot 4.8; the web view still loads.
 
+## Size
+
+The export recompresses textures the scripts load themselves (wall arrays, people), which
+import lossless (~1.5-2 MB a 1024 px photo), as lossy WebP q 0.8 in the build only: the same
+memory once loaded, a third of the download. VRAM-compressed textures (S3TC/BPTC) ship once;
+there are no ETC2/ASTC copies, and the sources are already 1024 px. The biggest single item
+left is the street tree mesh (props/tree_small_02, 56 MB imported): streets is decimating it.
+
 ## Numbers (2026-12-15, prototype 10391e2b, before the final merge)
 
-| | |
-|---|---|
-| Windows exe | 376 MB (pack embedded) |
-| Windows zip to send | 255 MB |
-| Linux build | 347 MB |
-| Smoke test load (lavapipe, software) | CITY loaded in 7.8 s |
+| | before | with lossy WebP |
+|---|---|---|
+| Windows zip to send | 255 MB | 167 MB |
+| Windows exe | 376 MB | 288 MB |
+| Smoke test load (lavapipe) | 4.9 s | 4.4 s warm, 6.3 s cold (walls rebuilt) |

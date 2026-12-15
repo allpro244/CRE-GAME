@@ -38,6 +38,13 @@ sed -e 's|run/main_scene="res://main.tscn"|run/main_scene="res://shell.tscn"|' \
     -e 's|^window/size/viewport_height=720|window/size/viewport_height=720\nwindow/size/mode=2|' \
     "$G/project.godot" > "$P/project.godot"
 cd "$P"
+# size: textures the scripts load themselves (wall arrays, people) import lossless, ~1.5-2 MB a
+# 1024 px photo; in the build they go lossy WebP (q 0.8, ~0.2 MB). Same memory once loaded
+# (both are kept uncompressed); the dev project keeps its lossless imports.
+find . -name "*.import" -print0 | xargs -0 grep -l "^compress/mode=0" | while read -r f; do
+  sed -i -e 's|^compress/mode=0|compress/mode=1|' -e 's|^compress/lossy_quality=.*|compress/lossy_quality=0.8|' "$f"
+  rm -f ".godot/imported/$(basename "${f%.import}")"-*.ctex 2>/dev/null || true
+done
 godot --headless --path . --import >/dev/null 2>&1 || true
 # a full editor scan so class_name scripts (LifeMeshes, ...) are in the global class cache the export carries
 godot --headless --editor --path . --quit >/dev/null 2>&1 || true

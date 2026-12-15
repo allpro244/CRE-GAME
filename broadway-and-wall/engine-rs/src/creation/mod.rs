@@ -22,6 +22,7 @@ pub mod rivals_open;
 pub mod surveys_open;
 pub mod demand_open;
 pub mod inherit;
+pub mod load;
 
 // ── the pure pieces ─────────────────────────────────────────────────────
 
@@ -250,6 +251,8 @@ fn piece(name: &str, args: &[Value]) -> Option<Result<Value, String>> {
             // the state as text (its maps in their order), carried as a string
             match r { Ok(s) => Value::from(serde_json::to_string(&s).map_err(|e| e.to_string()).ok()?), Err(e) => return Some(Err(e)) }
         }
+        // the parcel table's JSON (a string), normalized
+        "normalizeParcels" => match load::normalize_parcels(arg(args, 0).as_str().unwrap_or("")) { Ok(x) => Value::from(x), Err(e) => return Some(Err(e)) },
         "stockFromParcels" => {
             let m = crate::state::PARCELS.with(|p| p.borrow().as_ref().map(stock_from_parcels));
             let Some(m) = m else { return Some(Err("no parcels loaded".into())) };

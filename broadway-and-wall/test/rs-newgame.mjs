@@ -157,6 +157,16 @@ function open(seed, parcels, setupName, where) {
 for (const size of SIZES) {
   const t0 = performance.now();
   const city = makeCity(PROCEDURAL, REFERENCE_SEED, { size, streets: "natural" });
+  // the load path's normalizeParcels, on the raw table with every fifth building filed "mixed" (an old table's
+  // kind: no generated town has one), compared as text (the key order is the table's)
+  {
+    const raw = structuredClone(city.parcels);
+    Object.values(raw).forEach((r, i) => { if (i % 5 === 2 && r.class !== "land") { r.class = "mixed"; delete r.mix; } });
+    const want = JSON.stringify(E.normalizeParcels(structuredClone(raw)));
+    const got = call("normalizeParcels", [JSON.stringify(raw)]).ret;
+    checked++; ran.normalizeParcels = (ran.normalizeParcels ?? 0) + 1; if (want !== JSON.stringify(raw)) moved.normalizeParcels = (moved.normalizeParcels ?? 0) + 1;
+    if (got !== want) { const out = []; diff(JSON.parse(want), JSON.parse(got), "parcels", out); if (!out.length) out.push("same values, different text (key order)"); fail(`${size} normalizeParcels`, out); }
+  }
   E.normalizeParcels(city.parcels);
   const { parcels } = city;
   { const n = rs.parcels_load(JSON.stringify(parcels)); if (String(n).startsWith("error")) { console.error(`rs-newgame: parcels_load: ${n}`); process.exit(1); } }

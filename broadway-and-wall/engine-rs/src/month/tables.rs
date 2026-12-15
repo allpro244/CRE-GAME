@@ -565,3 +565,4 @@ pub const SALE_BROKERAGE: f64 = 0.015;
 pub const CAP_GAINS_RATE: f64 = 0.2;
 pub const FILE_COST: f64 = 0.02;
 pub const EXCHANGE_WINDOW_M: f64 = 6.0;
+pub const CHASE_M: f64 = 12.0;

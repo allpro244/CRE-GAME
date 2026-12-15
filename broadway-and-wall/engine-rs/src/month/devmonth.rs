@@ -565,3 +565,89 @@ pub fn tick_programs(s: &mut GameState) {
         if let (Some(rec), Some(p)) = (&rec, p) { news(s, "info", format!("{} complete · {} · condition now {grade}.", p.1, rec.address)); }
     }
 }
+
+/// dev.ts tickAutoReplace: on a deed with a standing order to replace (Holding.autoReplace), the part furthest
+/// past due is replaced like for like, through the same refusals a click meets (programRefusal) and paid as a
+/// click pays (beginProgram). Fund deeds are replaced by hand.
+pub fn tick_auto_replace(s: &mut GameState) {
+    super::lots::with_parcels(|p| {
+        let mut dv = super::streetmonth::DeskViews::new(p);
+        let keys: Vec<String> = s.holdings.0.iter().map(|(k, _)| k.clone()).collect();
+        for bbl in keys {
+            let Some(h) = s.holdings.get(&bbl) else { continue };
+            if h.autoReplace != Some(true) || h.program.is_some() || h.groundLeased == Some(true) { continue; }
+            if h.fundOwned == Some(true) || h.fundShare.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { continue; }
+            let mut snap = super::lots::TownSnap::new(s, p);
+            let Some(rec) = super::lots::resolve_rec(p, s, &mut snap, &bbl) else { continue };
+            if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { continue; }
+            let month = s.month.0;
+            let c = h.condIdx.map_or(0.6, |v| v.0);
+            let parts = h.parts.as_ref().map_or([c, c, c, c], super::parts::of);
+            // programEffect's state and due month, for each job in PROGRAMS' order
+            let mut best: Option<usize> = None;
+            let mut best_due = f64::INFINITY;
+            for (pi, (_, _, part)) in PROGRAMS.iter().enumerate() {
+                let open = super::parts::part_new(&rec, month, *part);
+                let span = open - T::PART_END;
+                let life = super::parts::part_life_m(*part, super::parts::part_spec(&rec, *part));
+                let eff_age = if span > 0.0 { max(0.0, life * (open - parts[*part]) / span) } else { 0.0 };
+                let due = round(month + life - eff_age);
+                if due <= month && due < best_due { best = Some(pi); best_due = due; }
+            }
+            let Some(pi) = best else { continue };
+            let (id, label, part) = PROGRAMS[pi];
+            // programRefusal (like for like)
+            let h = s.holdings.get(&bbl).unwrap();
+            if s.groundLeases.as_ref().is_some_and(|g| g.get(&bbl).is_some()) { continue; }
+            if matches!(super::sale::vehicle_of(s, h), Some(super::sale::Vehicle::Jv(_)) | Some(super::sale::Vehicle::Syn(_))) { continue; }
+            if parts[part] >= super::parts::part_new(&rec, month, part) - 0.005 { continue; }
+            let (cost_psf, months) = T::PROGRAMS.iter().find(|x| x.0 == id).map(|x| (x.1, x.2)).unwrap();
+            let cost = round(super::dealview::program_area(&rec, id) * cost_psf * super::dealview::spec_cost_mult(super::parts::part_spec(&rec, part)) * s.econ.costIdx.0);
+            if super::credit::spendable(s, &mut dv, p, &mut snap, true).2 < cost { continue; }
+            // beginProgram
+            super::credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(&bbl));
+            s.holdings.get_mut(&bbl).unwrap().program = Some(HoldingProgram { id: id.into(), untilM: JsNum(month + months), grade: None });
+            news(s, "info", format!("{label} started (due, replaced on your standing order) · {} · {}.", rec.address, money(cost)));
+        }
+    });
+}
+
+/// dev.ts finishRenovation (sim.ts tickMonth, on each deed whose `renovatingUntilM` has come): the grades lifted a
+/// step toward modern (0.4 of the way to 0.75), the condition to the building's ceiling, all four parts with it.
+pub fn finish_renovation(s: &mut GameState, key: &str, bbl: &str, rec: &ParcelRecord) {
+    let month = s.month.0;
+    let spec0 = rec.buildSpec.map_or(0.5, |v| v.0);
+    let lift = |x: f64| if x < 0.75 { x + 0.4 * (0.75 - x) } else { x };
+    let spec = lift(spec0);
+    let grades = s.gradesOf.as_ref().and_then(|g| g.get(bbl)).map(|g0| {
+        let f = |x: JsNum| JsNum(crate::jsnum::fixed(lift(x.0), 4));
+        BuildGrades { bones: f(g0.bones), roof: f(g0.roof), facade: f(g0.facade), mech: f(g0.mech), lobby: f(g0.lobby) }
+    });
+    match &grades {
+        Some(g) => { s.gradesOf.as_mut().unwrap().set(bbl, g.clone()); }
+        None => if spec != spec0 { s.specOf.get_or_insert_with(JsMap::new).set(bbl, JsNum(crate::jsnum::fixed(spec, 4))); },
+    }
+    let mut ceiling = rec.clone();
+    ceiling.buildSpec = Some(JsNum(match &grades { Some(g) => super::lots::spec_of_grades(g), None => spec }));
+    ceiling.grades = grades.clone();
+    let idx = super::rent::cond_ceiling(&ceiling, month);
+    let h = s.holdings.get_mut(key).unwrap();
+    h.condIdx = Some(JsNum(idx));
+    h.parts = Some(BuildingParts { roof: JsNum(idx), facade: JsNum(idx), mech: JsNum(idx), lobby: JsNum(idx) });
+    h.condition = Condition::from_js(cond_grade(idx)).unwrap();
+    h.lastCapM = Some(JsNum(month));
+    h.renovatingUntilM = None;
+    news(s, "deal", format!("Renovation complete · {}. Space back on the market at the new rent.", rec.address));
+}
+/// The renovations due this month, as tickMonth's holdings loop finishes them (the replay's step; the loop's
+/// income for each deed comes after, in the month).
+pub fn finish_renovations(s: &mut GameState) {
+    let keys: Vec<String> = s.holdings.0.iter().map(|(k, _)| k.clone()).collect();
+    for key in keys {
+        let h = s.holdings.get(&key).unwrap();
+        let bbl = h.bbl.clone();
+        let Some(rec) = resolve(s, &bbl) else { continue };
+        let h = s.holdings.get(&key).unwrap();
+        if h.renovatingUntilM.is_some_and(|m| s.month.0 >= m.0) { finish_renovation(s, &key, &bbl, &rec); }
+    }
+}

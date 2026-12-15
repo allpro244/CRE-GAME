@@ -56,7 +56,19 @@ export function marketItem(game: GameState): MarketItem {
   return { phase: e?.phase ?? "expansion", unemployment: u, jobs: e?.jobs ?? 0, population: e?.population ?? 0, busy };
 }
 
+/** Empty shop floor by building, for the buildings step's empty shopfronts (world.gd
+ *  set_shop_vacancy): vacant = the share of its retail feet with no tenant, from the same
+ *  rolls as the signs. Unlisted = fully let. */
+export function vacancyItems(game: GameState): { bbl: string; vacant: number }[] {
+  const out: { bbl: string; vacant: number }[] = [];
+  for (const it of signItems(game)) {
+    if (it.let !== undefined && it.let < 1) out.push({ bbl: it.bbl, vacant: Math.round((1 - it.let) * 100) / 100 });
+  }
+  return out;
+}
+
 let signKey = "";
+let vacKey = "";
 let marketKey = "";
 /** The bridge's hook: send the signs and the market when they change (cheap keys; only on a new game state). */
 export function lifeSync(game: GameState | null | undefined, prev: GameState | null | undefined, send: (m: object) => void) {
@@ -64,6 +76,9 @@ export function lifeSync(game: GameState | null | undefined, prev: GameState | n
   const items = signItems(game);
   const sk = JSON.stringify(items);
   if (sk !== signKey) { signKey = sk; send({ t: "signs", items }); }
+  const vac = vacancyItems(game);
+  const vk = JSON.stringify(vac);
+  if (vk !== vacKey) { vacKey = vk; send({ t: "vacancy", items: vac }); }
   const mk = marketItem(game);
   const mkk = `${mk.phase}|${mk.unemployment.toFixed(3)}`;
   if (mkk !== marketKey) { marketKey = mkk; send({ t: "market", ...mk }); }

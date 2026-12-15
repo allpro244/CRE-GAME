@@ -1,0 +1,149 @@
+// THE PLAYER'S ACTIONS IN RUST (RUST_PORT_PLAN.md phase 4): each action the interface calls, run in
+// TypeScript and in Rust (engine-rs actions/, action_json) on the same states with the same arguments, and
+// the whole state after it, the error, the message and whatever else it returns compared.
+//
+//   node tools/engine-rs.mjs --typed-state <dir>
+//   node test/rs-action.mjs --typed <dir> [--months 6] [--seeds 550991,12007] [--actions drawLoc,...] [--fuzz 3]
+//
+// The states are a game's months in which the player bought buildings with loans (so a debt action has
+// something to act on), each also jittered `--fuzz` times; on odd copies an action's PREP shapes the state
+// for its rarer branches. Every action must have changed a state somewhere and refused somewhere, or the
+// replay proves nothing about it (the run fails naming it).
+import { assertFreshBundle } from "./fresh.mjs";
+import { createRequire } from "node:module";
+
+assertFreshBundle();
+const E = await import("./.engine.mjs");
+const { loadCity, appWhere } = await import("./city.mjs");
+const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
+const TYPED = arg("--typed");
+if (!TYPED) { console.error("rs-action: --typed <dir> (node tools/engine-rs.mjs --typed-state <dir>)"); process.exit(2); }
+const rs = createRequire(import.meta.url)(`${TYPED}/engine_rs.js`);
+const MONTHS = Number(arg("--months", 6));
+const SEEDS = arg("--seeds", "550991,12007").split(",").map(Number);
+const FUZZ = Number(arg("--fuzz", 3));
+
+const city = loadCity(0, E.normalizeParcels);
+const { parcels, bbls, adjacency } = city;
+{ const n = rs.parcels_load(JSON.stringify(parcels)); if (String(n).startsWith("error")) { console.error(`rs-action: parcels_load: ${n}`); process.exit(1); } }
+{ const n = rs.adjacency_load(JSON.stringify(adjacency ?? null)); if (String(n).startsWith("error")) { console.error(`rs-action: adjacency_load: ${n}`); process.exit(1); } }
+
+let lcg = 0x5bd1e995;
+const rand = () => ((lcg = (Math.imul(lcg, 1664525) + 1013904223) >>> 0) / 4294967296);
+const pick = (xs) => xs[Math.floor(rand() * xs.length)];
+
+/**
+ * Each action: how TypeScript calls it (`ts(s, args)` returns its result object), the argument lists to try on
+ * a state (`cases(s)`), and a PREP for odd fuzz copies.
+ */
+const ACTIONS = {
+  // credit.ts: the line drawn (nothing, a little, what is left, too much) and paid down
+  drawLoc: {
+    ts: (s, a) => E.drawLoc(s, parcels, ...a),
+    cases: (s) => { const av = E.locAvailable(s, parcels); return [[0], [-5e4], [NaN], [5e4], [Math.max(1, av * 0.5)], [av], [av + 1e5], [1e12]]; },
+    prep: (x) => { const u = rand(); if (u < 0.3) x.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 }; else if (u < 0.5) x.loc.balance = (x.loc.balance ?? 0) + 5e6; if (rand() < 0.3) x.sponsor = { events: [{ m: x.month - 2, kind: "deficiency", address: "1 Main St", amount: 4e5 }] }; },
+  },
+  repayLoc: {
+    ts: (s, a) => E.repayLoc(s, ...a),
+    cases: (s) => [[0], [-1], [NaN], [1e4], [(s.loc?.balance ?? 0) / 2], [s.loc?.balance ?? 0], [1e12]],
+    prep: (x) => { const u = rand(); if (u < 0.25) x.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 }; else x.loc.balance = (x.loc.balance ?? 0) + 2e6 * rand(); if (rand() < 0.3) x.cash = -5e4; else if (rand() < 0.3) x.cash = 3e5; },
+  },
+};
+
+function jitter(o, depth) {
+  if (!o || typeof o !== "object" || o.__ta) return;
+  for (const k of Object.keys(o)) {
+    const v = o[k];
+    if (typeof v === "number" && Number.isFinite(v)) o[k] = rand() < 0.15 ? v : v * (rand() * 4 - 1) + (v === 0 && rand() < 0.3 ? rand() - 0.5 : 0);
+    else if (depth > 0) jitter(v, depth - 1);
+  }
+}
+function b64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); }
+const replacer = (_k, v) => ArrayBuffer.isView(v) && !(v instanceof DataView) ? { __ta: v.constructor.name, b64: b64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) } : v;
+const reviver = (_k, v) => {
+  if (v && typeof v === "object" && typeof v.__ta === "string" && typeof v.b64 === "string") {
+    const bin = atob(v.b64); const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new globalThis[v.__ta](u8.buffer);
+  }
+  return v;
+};
+const noNegZero = (_k, v) => (Object.is(v, -0) ? 0 : v);
+function diff(a, b, path, out, max = 12) {
+  if (out.length >= max) return;
+  if (typeof a === "number" && typeof b === "number") { if (!Object.is(a, b)) out.push(`${path}: ${a} (TypeScript) vs ${b} (Rust)`); return; }
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") { if (a !== b) out.push(`${path}: ${JSON.stringify(a)?.slice(0, 80)} vs ${JSON.stringify(b)?.slice(0, 80)}`); return; }
+  if (Array.isArray(a) !== Array.isArray(b)) { out.push(`${path}: array vs object`); return; }
+  if (Array.isArray(a)) {
+    if (a.length !== b.length) { out.push(`${path}: length ${a.length} vs ${b.length}`); return; }
+    for (let i = 0; i < a.length; i++) diff(a[i], b[i], `${path}[${i}]`, out, max);
+    return;
+  }
+  for (const k of Object.keys(a)) { if (!(k in b)) out.push(`${path}.${k}: only in TypeScript`); else diff(a[k], b[k], `${path}.${k}`, out, max); }
+  for (const k of Object.keys(b)) if (!(k in a)) out.push(`${path}.${k}: only in Rust`);
+}
+
+/** A purse that buys a few let buildings with a bank's loan, so the months carry the player's debt. */
+function buyWithLoans(g) {
+  const lots = g.listings.map((l) => ({ l, rec: E.resolveRec(parcels, g, l.bbl) }))
+    .filter((x) => x.rec && x.rec.class !== "land" && x.rec.bldgArea > 4000 && x.l.ask > 600_000 && x.l.ask < g.cash * 0.25);
+  let n = 0;
+  for (const x of lots) {
+    if (n >= 3) break;
+    for (const prod of ["harbor", "savings", "cordage"]) {
+      const r = E.executePurchase(g, parcels, x.l.bbl, x.l.ask, prod, false, 1);
+      if (!r.err && r.s.holdings[x.l.bbl]) { g = r.s; n++; break; }
+    }
+  }
+  return g;
+}
+
+const STEPS = (arg("--actions") ?? Object.keys(ACTIONS).join(",")).split(",");
+let checked = 0, bad = 0;
+const moved = {}, refused = {}, why = {};
+for (const seed of SEEDS) {
+  let g = E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls);
+  for (let m = 0; m <= MONTHS; m++) {
+    if (m > 0) g = E.advanceMonth(g, parcels, bbls, adjacency);
+    if (g.gameOver) g = { ...g, gameOver: null };
+    if (m > 0 && Object.keys(g.holdings).length < 3) g = buyWithLoans(g);
+    const base = JSON.stringify(g, replacer);
+    for (let f = 0; f <= FUZZ; f++) {
+      let text = base;
+      if (f > 0) { const x = JSON.parse(base); const { month, seed: sd } = x; jitter(x, 0); jitter(x.econ, 1); jitter(x.loc, 0); x.month = month; x.seed = sd; text = JSON.stringify(x); }
+      for (const name of STEPS) {
+        const A = ACTIONS[name];
+        let text1 = text;
+        if (f % 2 === 1 && A.prep) { const x = JSON.parse(text); A.prep(x); text1 = JSON.stringify(x); }
+        for (const args of A.cases(JSON.parse(text1, reviver))) {
+          const ts = JSON.parse(text1, reviver);
+          let r;
+          try { r = A.ts(ts, args); } catch (err) { if (!f) throw err; continue; }
+          const { s: after, err, msg, ...rest } = r;
+          const got = rs.action_json(name, JSON.stringify(args), text1);
+          if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args)}): ${got}`); process.exit(1); }
+          const [st, head, ret] = got.split("\u0001");
+          const out = [];
+          diff(JSON.parse(JSON.stringify(after, replacer)), JSON.parse(st), "$", out);
+          const h = JSON.parse(head);
+          if ((err ?? null) !== (h.err ?? null)) out.push(`err: ${JSON.stringify(err)} vs ${JSON.stringify(h.err)}`);
+          if ((msg ?? null) !== (h.msg ?? null)) out.push(`msg: ${JSON.stringify(msg)} vs ${JSON.stringify(h.msg)}`);
+          if (Object.keys(rest).length || ret !== "null") diff(JSON.parse(JSON.stringify(Object.keys(rest).length ? rest : null)), JSON.parse(ret, noNegZero), "return", out);
+          checked++;
+          if (err) refused[name] = (refused[name] ?? 0) + 1; else moved[name] = (moved[name] ?? 0) + 1;
+          // which refusal (its first words, and whether the standing note rides on it): the branches a replay reached
+          { const k = `${name}: ${err ? err.slice(0, 28) + (/ The bank cut| standing/.test(err) ? " +standing" : "") : "done"}`; why[k] = (why[k] ?? 0) + 1; }
+          if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args).slice(0, 80)}):\n        ${out.join("\n        ")}`); }
+        }
+      }
+    }
+  }
+  console.log(`ok    seed ${seed}: ${STEPS.length} action(s) on ${MONTHS + 1} states, each also ${FUZZ} times jittered`);
+}
+for (const [k, n] of Object.entries(why).sort()) console.log(`      ${k}: ${n}`);
+for (const name of STEPS) {
+  console.log(`      ${name}: done ${moved[name] ?? 0}, refused ${refused[name] ?? 0}`);
+  if (!moved[name] || !refused[name]) { console.error(`FAIL  ${name} was never ${moved[name] ? "refused" : "done"}: the replay proves nothing about that side`); bad++; }
+}
+console.log(bad ? `rs-action: ${bad} of ${checked} replays differ` : `rs-action: ${STEPS.join(", ")} in Rust leave every value as TypeScript does (${checked} replays)`);
+process.exit(bad ? 1 : 0);

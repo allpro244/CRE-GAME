@@ -1379,6 +1379,34 @@ the month much. So:
   - TRAP for the month: tickRivals runs inside `withConveyedMemo` and `withFirmWindow`. Both memos
     are pure, and the Rust works each read out again.
 
+- **A board's banker rings the player** (step `tickTakePrivateApproach`, reader `takePrivateQuoteAll`;
+  `engine-rs/src/month/takeprivate.rs`). The first of the corporate month (tickCorporate, tickAuction,
+  tickTakePrivateApproach, tickPortfolios, tickTalks).
+  - takeprivate.ts `takePrivateQuote`: the numbers and whether the quote is open. It covers:
+    - the situation and its text (`situationOf`);
+    - each deed as it conveys at the firm's grade;
+    - the least each would sell for on the firm's terms (seller.rs `seller_terms`);
+    - NAV, keep and the ask;
+    - the blockers (as a yes or no).
+  - The quote's display lines are not ported (deeds' NOI, occupancy and deposits, the premium, `askWhy`).
+    Nothing in the month reads them.
+  - `tickTakePrivateApproach` covers the offer lapsing, July, the three-year gap, `newsChance`, the purse
+    (credit.rs `fundable_now`), the street's cheap screen, the best book by gross, and the offer and its
+    news line.
+  - Also ported: rivals.ts `ltvCeiling`, and the file's own `money` (millions to one place) and `poss`.
+  - The PREP covers:
+    - Julys over thirty years, the player with and without deeds or a purse;
+    - offers live and lapsing, a recent call, a game over;
+    - firms that have failed, are in arrears, near their ceiling or losing the leasing war;
+    - firms cooling off, building, owner-users, or holding a deed the player owns, a note, a talk or civic land;
+    - a deed missing from the table;
+    - the street's mark scaled both ways.
+  - Temporary counters in the bundle reached every branch except `takePrivateQuote` for an unknown firm,
+    which the month cannot reach.
+  - 280 replays match (two seeds, six months, fuzz 9).
+  - TRAP: TypeScript's `capitalOf` reads the mind's capital before the firm's own word. mind.rs `source_of`
+    reads them the other way round, so `capital_of` is its own function.
+
 #### Item 5: development and the city (map, 2026-12-14)
 
 What the month runs of development and the city, in sim.ts's order, still in TypeScript:

@@ -3007,6 +3007,21 @@ pub fn step_held(name: &str) -> Result<Option<String>, String> {
         run_step(name, s).ok_or_else(|| format!("no step {name} in Rust"))
     })
 }
+/// `f` on the held state (actions/mod.rs call_held: the interface's calls share the month's one copy).
+pub fn with_held<R>(f: impl FnOnce(&mut GameState) -> Result<R, String>) -> Result<R, String> {
+    HELD.with(|h| f(h.borrow_mut().as_mut().ok_or("no state held")?))
+}
+/// The held state's JSON; it stays held (the interface's after-state of an action).
+pub fn held_json() -> Result<String, String> {
+    with_held(|s| serde_json::to_string(s).map_err(|e| format!("write: {e}")))
+}
+/// The runner (runner.rs) on the held state from entry `from`, with the locals' JSON: the locals and the stop,
+/// `{"at": index | null, "ctx": ...}`. The month on the same copy the interface reads, with no crossing.
+pub fn month_run_held(ctx: &str, from: usize) -> Result<String, String> {
+    let mut c: runner::Ctx = serde_json::from_str(ctx).map_err(|e| format!("ctx: {e}"))?;
+    let stop = with_held(|s| runner::tick_month(s, &mut c, from))?;
+    Ok(format!("{{\"at\":{},\"ctx\":{}}}", stop.at.map_or("null".to_string(), |i| i.to_string()), serde_json::to_string(&c).unwrap()))
+}
 /// The held state's JSON, and it is no longer held.
 pub fn release_json() -> Result<String, String> {
     let s = HELD.with(|h| h.borrow_mut().take()).ok_or("no state held")?;

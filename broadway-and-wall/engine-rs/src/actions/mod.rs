@@ -94,21 +94,36 @@ const RUNS: &[Run] = &[
 /// The action `name` on the state `text` with `args`.
 pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String> {
     let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
+    let tail = answer(name, &mut s, args)?;
+    let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
+    Ok(format!("{out}\u{1}{tail}"))
+}
+
+/// The action `name` with `args` on the state `s`, in place: `{err?, msg?}` + "\u{1}" + what else it returned. One body
+/// for `action_json` (a state's JSON) and `call_held` (the state held in Rust).
+fn answer(name: &str, s: &mut GameState, args: &str) -> Result<String, String> {
     let args: Vec<Value> = match serde_json::from_str::<Value>(args).map_err(|e| format!("args: {e}"))? { Value::Array(a) => a, Value::Null => Vec::new(), v => vec![v] };
     // a state read in is a new state to the month's memos
     crate::month::credit::loc_memo_clear();
     // TypeScript returns the state it was handed on a refusal (`{ s, err }`, and fund.ts withinAdvanceCap): an
     // action here may have moved this one before it refused, so a refusal hands back the copy
     let before = s.clone();
-    let Some(o) = RUNS.iter().find_map(|run| run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
-    if o.err.is_some() && !o.keep { s = before; }
+    let Some(o) = RUNS.iter().find_map(|run| run(name, s, &args)) else { return Err(format!("no action {name} in Rust")) };
+    if o.err.is_some() && !o.keep { *s = before; }
     // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
     // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy)
     else if o.err.is_none() && o.ret.is_none() && !o.keep { s.monthReserve = None; }
-    let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
     let mut head = serde_json::Map::new();
     if let Some(e) = o.err { head.insert("err".into(), Value::String(e)); }
     if let Some(m) = o.msg { head.insert("msg".into(), Value::String(m)); }
     let ret = o.ret.map_or("null".to_string(), |v| v.to_string());
-    Ok(format!("{out}\u{1}{}\u{1}{ret}", Value::Object(head)))
+    Ok(format!("{}\u{1}{ret}", Value::Object(head)))
+}
+
+/// THE INTERFACE'S CALL ON THE HELD STATE (src/iface, RUST_PORT_PLAN.md phase 5 prep): `name` with `args` on the state
+/// month/mod.rs HELD keeps, the same slot the month's held steps and runner use, so the interface and the month share
+/// one copy. An action leaves its after-state held (its JSON is `iface_state`'s); a read (`read`) answers on a copy
+/// and leaves the held state as it was, as a TypeScript read leaves the store's object. `{err?, msg?}` + "\u{1}" + ret.
+pub fn call_held(name: &str, args: &str, read: bool) -> Result<String, String> {
+    crate::month::with_held(|s| if read { answer(name, &mut s.clone(), args) } else { answer(name, s, args) })
 }

@@ -3,7 +3,7 @@
 // the whole state after it, the error, the message and whatever else it returns compared.
 //
 //   node tools/engine-rs.mjs --typed-state <dir>
-//   node test/rs-action.mjs --typed <dir> [--months 6] [--seeds 550991,12007] [--actions drawLoc,...] [--fuzz 3] [--shard i/n] [--cases N]
+//   node test/rs-action.mjs --typed <dir> [--months 6] [--seeds 550991,12007] [--actions drawLoc,...] [--fuzz 3] [--shard i/n] [--cases N] [--held]
 //
 // The states are a game's months in which the player bought buildings with loans (so a debt action has
 // something to act on), each also jittered `--fuzz` times; on odd copies an action's PREP shapes the state
@@ -14,6 +14,7 @@ import { ACTIONS, E, EARLIER, appWhere, bbls, adjacency, city, parcels, rand, re
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const TYPED = arg("--typed");
+const HELD = process.argv.includes("--held");
 if (!TYPED) { console.error("rs-action: --typed <dir> (node tools/engine-rs.mjs --typed-state <dir>)"); process.exit(2); }
 const rs = createRequire(import.meta.url)(`${TYPED}/engine_rs.js`);
 const MONTHS = Number(arg("--months", 6));
@@ -113,7 +114,15 @@ for (const seed of SEEDS) {
             // a read-only quote returns a plain object: the state must come back as it went in, and "refused" is a why
             // (or what its `refused` says)
             const { s: after, err, msg, ...rest } = A.read ? { s: st0 ? null : JSON.parse(text1, reviver), err: (A.refused ? A.refused(r) : r?.why) ? (r?.why ?? "refused") : undefined, read: r } : r;
-            const got = rs.action_json(name, JSON.stringify(args, replacer), text1);
+            // --held: the interface's call (src/iface) on the state held in Rust, the month's own slot: an action held
+            // per case and its after-state read back (state_held); a read held once for all its cases, each answered on a
+            // copy, so every case must find the held state as the first did
+            let got;
+            if (HELD) {
+              if (!A.read || st0 === null) { const h = rs.state_hold(text1); if (h) { console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}: hold: ${h}`); process.exit(1); } }
+              const c = rs.iface_call(name, JSON.stringify(args, replacer), !!A.read);
+              got = c.startsWith("error: ") ? c : `${rs.state_held()}\u0001${c}`;
+            } else got = rs.action_json(name, JSON.stringify(args, replacer), text1);
             if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args)}): ${got}`); process.exit(1); }
             const [st, head, ret] = got.split("\u0001");
             const out = [];

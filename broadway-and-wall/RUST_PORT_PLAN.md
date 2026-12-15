@@ -1541,6 +1541,20 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   TRAP: TS writes `stampApproach(...)`'s returned record. Rust `stamp_approach` stamps the record already in
   `s.approaches`, so the port writes the bare record first and then stamps it. A record that was there and not
   live is overwritten, then deleted if the call is not made, as in TS.
+- **What a sale of yours nets** (reader `saleProceedsAll`; `engine-rs/src/month/sale.rs`). The seller's side
+  of the closing table, the first piece of the player's sale (acceptSaleOffer is next):
+  - actions.ts `saleProceedsToSeller`, `sellerCashAtClose`, `saleTaxQuote`, `saleFeeRate`, `quietFeeRate`,
+    `saleGains`, `sponsorsSaleTax`, `saleClosesIntoExchange`, `shortSaleRelief`;
+  - vehicles.ts `vehicleOf`, `partnerShare`, `taxShare`, `routeProceeds`, `consentFor` (its exchange rule),
+    `exchangeMinPrice`, `purseOf`;
+  - waterfall.ts `lpCapShare`, `distribute`, `settlePeriod`, `investorsTakeOfExit`;
+  - debt.ts `stackPayoff`; facility.ts `allocatedAmount`, `releaseCost`; types.ts `nextJulyAfter`.
+  The reader asks each of your deeds at three prices. The PREP adds fund and co-owned deeds, JV partners,
+  syndicates (one hurdle or three, money pending either way), kickers, prepayment, workouts (the lender takes a
+  short sale or refuses it), recourse, the facility, marketed and quiet sales, and a town with no firm to sell
+  to. Every branch is reached, counted only inside the replays (`globalThis.__R` around the TypeScript call,
+  in a throwaway copy of the harness). actions.ts now exports `SALE_FRICTION` for rs-tables (no behaviour
+  change).
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

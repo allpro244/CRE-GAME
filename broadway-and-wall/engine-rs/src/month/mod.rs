@@ -11,6 +11,7 @@ pub mod citygov;
 pub mod planning;
 pub mod splits;
 pub mod brokercalls;
+pub mod sale;
 pub mod devdesk;
 pub mod devmonth;
 pub mod devlease;
@@ -125,6 +126,25 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { out.push(-2.0); continue };
                 let v = value::asset_value(&lp, &rec, &s.econ, flats::grade_of(s, &rec), None);
                 for k in [0.95, 1.05, 1.3] { out.push(if brokercalls::worth_the_call(s, p, &mut snap, &rec, b, v * k, v) { 1.0 } else { 0.0 }); }
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: what a sale of each of your deeds nets at three prices (actions.ts saleProceedsToSeller, sellerCashAtClose,
+        // saleClosesIntoExchange, exchangeMinPrice; test/rs-step.mjs saleProceedsAll)
+        "saleProceedsAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let keys: Vec<String> = s.holdings.keys().map(String::from).collect();
+            let mut out: Vec<f64> = Vec::new();
+            for b in &keys {
+                let h = s.holdings.get(b).unwrap().clone();
+                for k in [0.3, 1.0, 1.6] {
+                    let px = crate::jsnum::round(crate::jsnum::max(1e5, h.costBasis.0) * k);
+                    let x = sale::sale_proceeds_to_seller(s, &mut dv, p, &mut snap, &h, px);
+                    out.extend([x.net, x.gain, x.tax, x.kick, x.break_fee, x.release, x.loan_payoff, x.to_seller, x.partner, x.investors, x.forgiven,
+                        if sale::sale_closes_into_exchange(s, &h, x.tax) { 1.0 } else { 0.0 }, sale::exchange_min_price(s, &h, px),
+                        sale::seller_cash_at_close(s, &mut dv, p, &mut snap, &h, px)]);
+                }
             }
             ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),

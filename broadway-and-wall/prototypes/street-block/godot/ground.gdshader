@@ -15,6 +15,8 @@ uniform float road = 0.0;
 uniform float grass = 0.0;
 uniform float sand = 0.0;
 uniform float stain = 0.0;
+uniform float dry = 0.0;        // lawns: worn, sun-dried patches toward straw
+uniform float detile = 0.6;     // blend in a second, rotated sample where the noise says, so tiles never line up
 
 varying vec3 wp;
 
@@ -38,9 +40,9 @@ void fragment() {
 		// two greens and some dry straw, mottled at three scales, with mown bands
 		vec3 g1 = tint.rgb;
 		vec3 g2 = tint.rgb * vec3(0.75, 0.9, 0.7);
-		vec3 dry = vec3(0.5, 0.47, 0.28);
+		vec3 straw = vec3(0.5, 0.47, 0.28);
 		col = mix(g1, g2, smoothstep(0.35, 0.65, n2));
-		col = mix(col, dry, smoothstep(0.62, 0.85, n1) * 0.35);
+		col = mix(col, straw, smoothstep(0.62, 0.85, n1) * 0.35);
 		col *= 0.88 + 0.24 * n3;
 		col *= 1.0 + 0.05 * sign(sin(wp.x * 0.7 + wp.z * 0.25));
 		rough = 0.95;
@@ -52,11 +54,18 @@ void fragment() {
 		rough = 0.95;
 		NORMAL_MAP = vec3(0.5 + rip * 0.06, 0.5, 1.0);
 	} else {
-		col = texture(tex_diff, uv).rgb * tint.rgb;
-		vec3 arm = texture(tex_arm, uv).rgb;
+		// two samples, the second turned and shifted, mixed by large-scale noise: no visible repeat
+		vec2 uv2 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * uv * 0.93 + vec2(0.37, 0.71);
+		float k = smoothstep(0.35, 0.65, n2) * detile;
+		col = mix(texture(tex_diff, uv).rgb, texture(tex_diff, uv2).rgb, k) * tint.rgb;
+		vec3 arm = mix(texture(tex_arm, uv).rgb, texture(tex_arm, uv2).rgb, k);
 		ao = arm.r;
 		rough = arm.g;
-		NORMAL_MAP = texture(tex_nor, uv).rgb;
+		NORMAL_MAP = mix(texture(tex_nor, uv).rgb, texture(tex_nor, uv2).rgb, k);
+		if (dry > 0.0) {
+			float d = smoothstep(0.55, 0.8, n1) * 0.6 + smoothstep(0.6, 0.85, n3) * 0.25;
+			col = mix(col, col * vec3(1.35, 1.15, 0.6), d * dry);
+		}
 	}
 	col *= 1.0 + (n1 - 0.5) * var_amt + (n2 - 0.5) * var_amt * 0.5;
 	if (road > 0.5) {
@@ -80,9 +89,12 @@ void fragment() {
 	}
 	if (stain > 0.5) {
 		// gum spots and old stains on a footway
-		float sp = texture(noise, wp.xz / 1.3 + 0.11).r;
-		col *= 1.0 - smoothstep(0.7, 0.76, sp) * 0.25;
-		col *= 1.0 - smoothstep(0.6, 0.8, n2) * 0.12;
+		// sparse small dark gum dots (a hash per 0.4 m cell), broad faint grime by the noise
+		vec2 gc = floor(wp.xz / 0.4);
+		vec2 gf = fract(wp.xz / 0.4) - 0.5;
+		float gum = step(0.985, hash(gc)) * (1.0 - smoothstep(0.04, 0.09, length(gf)));
+		col *= 1.0 - gum * 0.35;
+		col *= 1.0 - smoothstep(0.55, 0.85, n2) * 0.1;
 	}
 	ALBEDO = col;
 	ROUGHNESS = rough;

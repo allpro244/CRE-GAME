@@ -174,20 +174,24 @@ func build_ground(world) -> void:
 	_index_sidewalks()
 	var M := {
 		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.78, 0.77, 0.74), 0.25),
-		"grass": _shader("res://ground.gdshader", {"grass": 1.0, "noise": _noise_tex(0.006, 3), "tint": Color(0.3, 0.42, 0.2), "var_amt": 0.45}),
-		"sand": _shader("res://ground.gdshader", {"sand": 1.0, "noise": _noise_tex(0.01, 5), "tint": Color(0.82, 0.75, 0.6), "var_amt": 0.2}),
-		"marsh": _shader("res://ground.gdshader", {"grass": 1.0, "noise": _noise_tex(0.01, 9), "tint": Color(0.36, 0.45, 0.32), "var_amt": 0.5}),
-		"rock": _ground_mat("concrete_wall_008", 6.0, Color(0.58, 0.56, 0.53), 0.4),
+		"forecourt": _ground_mat("square_concrete_pavers", 3.0, Color(0.86, 0.86, 0.85), 0.25),
+		"grass": _ground_mat("grass_ground", 3.5, Color(0.62, 0.86, 0.5), 0.4, {"dry": 0.3}),
+		"sand": _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2),
+		"marsh": _ground_mat("grass_ground", 4.0, Color(0.7, 0.8, 0.65), 0.5, {"dry": 1.0}),
+		"rock": _ground_mat("seaside_rock", 5.0, Color(0.85, 0.85, 0.82), 0.3),
 		"asphalt": _ground_mat("asphalt_02", 5.0, Color(0.9, 0.9, 0.9), 0.5, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
 		"alley": _ground_mat("asphalt_02", 4.0, Color(0.8, 0.78, 0.75), 0.6, {"road": 1.0, "patch_tex": _noise_tex(0.03, 12)}),
 		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(1.08, 1.06, 1.02), 0.35, {"stain": 1.0}),
-		"esplanade": _ground_mat("concrete_pavement", 3.0, Color(1.12, 1.05, 0.95), 0.25),
-		"kerb": W._std("concrete_wall_008", 1.5, Color(0.86, 0.86, 0.84), 0.75),
+		"esplanade": _ground_mat("herringbone_pavement", 2.5, Color(0.86, 0.85, 0.84), 0.25),
+		"kerb": W._std("granite_tile", 1.2, Color(0.9, 0.9, 0.88), 0.7),
 		"gutter": W._std("concrete_floor_02", 2.0, Color(0.62, 0.61, 0.59), 0.85),
-		"granite": W._std("concrete_wall_008", 2.5, Color(0.6, 0.58, 0.56), 0.7),
+		"granite": W._std("granite_tile", 2.0, Color(0.8, 0.78, 0.76), 0.7),
+		"seawall": W._std("seaworn_stone_tiles", 3.0, Color(0.75, 0.74, 0.72), 0.8),
+		"coping": _ground_mat("granite_tile", 1.6, Color(0.7, 0.69, 0.67), 0.35),
+		"deck": W._std("weathered_planks", 2.5, Color(0.9, 0.85, 0.8), 0.85),
 		"white": W._flat(Color(0.9, 0.9, 0.87), 0.55),
 		"yellow": W._flat(Color(0.88, 0.68, 0.16), 0.55),
-		"path": _ground_mat("concrete_floor_02", 3.0, Color(0.86, 0.8, 0.68), 0.3),
+		"path": _ground_mat("gravel_ground_01", 2.5, Color(0.8, 0.76, 0.68), 0.3),
 		"soil": W._flat(Color(0.2, 0.15, 0.1), 1.0),
 		"grate": W._flat(Color(0.12, 0.12, 0.12), 0.5, 0.7),
 	}
@@ -205,7 +209,7 @@ func build_ground(world) -> void:
 	W._ground(mb, "rock", M["rock"], 0.03)
 	W._ground(mb, "pavement", M["asphalt"], 0.04)
 	W._ground(mb, "alley", M["alley"], 0.05)
-	W._ground(mb, "block", M["land"], 0.0, KERB_H - 0.01)
+	W._ground(mb, "block", M["forecourt"], 0.0, KERB_H - 0.01, M["kerb"])
 	W._ground(mb, "paveland", M["sidewalk"], 0.01)
 	W._ground(mb, "esplanade", M["esplanade"], 0.012)
 	W._ground(mb, "apron", M["asphalt"], 0.035)
@@ -214,8 +218,8 @@ func build_ground(world) -> void:
 	W._ground(mb, "median", M["grass"], 0.0, KERB_H + 0.02, M["granite"])
 	W._ground(mb, "stream", shallow_mat, -0.2)
 	W._ground(mb, "pond", shallow_mat, -0.1)
-	W._ground(mb, "seawall", M["granite"], -0.7, 0.5)
-	W._ground(mb, "pier", W._std("concrete_wall_008", 3.0), 0.0, 0.6)
+	W._ground(mb, "seawall", M["coping"], -0.7, 0.5, M["seawall"])
+	W._ground(mb, "pier", M["deck"], 0.0, 0.6, M["seawall"])
 	_kerbs(mb, M)
 	_markings(mb, M)
 	if not P["lines"].has("zebra"):

@@ -35,7 +35,12 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 // than a migration pass that every entry point has to remember to run, the mix
 // is derived on demand and cached — so an old save, a fresh pipeline run and
 // the test harness all agree without coordinating.
-const DERIVED = new Map<string, UseMix>();
+/**
+ * A mixed lot's derived mix, kept on the record it was derived for. It was a Map by bbl, which outlived the table:
+ * a second town opened in the same page session (bbls repeat between towns) read the first town's mix for a bbl
+ * both share. Keyed on the record, a new table's lots derive their own, and a record no longer held is let go.
+ */
+const DERIVED = new WeakMap<ParcelRecord, UseMix>();
 
 /** Stable per-parcel jitter, so a derived mix never changes between loads. */
 function hash01(key: string): number {
@@ -55,7 +60,7 @@ function hash01(key: string): number {
  * really offices or apartments with a lobby-level cafe.
  */
 function deriveMix(rec: ParcelRecord): UseMix {
-  const hit = DERIVED.get(rec.bbl);
+  const hit = DERIVED.get(rec);
   if (hit) return hit;
   const j = hash01(rec.bbl);
   const floors = Math.max(1, rec.floors || 1);
@@ -68,7 +73,7 @@ function deriveMix(rec: ParcelRecord): UseMix {
   const multifamily = rest * resLean;
   const office = rest - multifamily;
   const m = normalize({ retail, multifamily, office });
-  DERIVED.set(rec.bbl, m);
+  DERIVED.set(rec, m);
   return m;
 }
 

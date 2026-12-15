@@ -323,6 +323,37 @@ func apply_tier(t: int) -> void:
 	frame_ms.clear()
 
 
+# --- step 4 (light): the game's Graphics setting (Settings, six steps; store.ts
+# GraphicsQuality) onto the three looks above plus pixel density and texture filtering.
+# The tips in MiscPages.tsx say what each promises; this keeps those promises:
+#   low      tier 0, no sun shadows, 0.75 pixel density, no falling rain or snow
+#   medium   tier 1, softer shadows (smaller atlas), 0.85 pixel density
+#   high     tier 1, native pixels
+#   max      tier 2 (soft contact shadows, GI, light shafts), native pixels
+#   extreme  tier 2, drawn at 1.5x and scaled down, 16x texture filtering
+#   ultra    tier 2, drawn at 2x and scaled down, 16x texture filtering
+const GRAPHICS := {
+	"low": [0, 0.75, 2048], "medium": [1, 0.85, 2048], "high": [1, 1.0, 4096],
+	"max": [2, 1.0, 8192], "extreme": [2, 1.5, 8192], "ultra": [2, 2.0, 8192],
+}
+var graphics := ""
+func apply_graphics(q: String) -> void:
+	if not GRAPHICS.has(q):
+		return
+	graphics = q
+	var g: Array = GRAPHICS[q]
+	apply_tier(int(g[0]))
+	var vp := get_viewport()
+	vp.scaling_3d_scale = float(g[1])
+	# above 1x the picture is supersampled: FSR off, plain bilinear down to the screen
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if float(g[1]) > 1.0 else Viewport.ANISOTROPY_4X
+	RenderingServer.directional_shadow_atlas_set_size(int(g[2]), true)
+	if atmo and atmo.sun:
+		atmo.sun.shadow_enabled = q != "low"
+# --- end step 4
+
+
 # ------------------------------------------------------------------ camera
 
 func _cam_height() -> float:
@@ -639,6 +670,9 @@ func _ramp(u: float) -> Color:
 
 
 func _build_overlay() -> void:
+	if not lens_data.is_empty():
+		_build_lens()
+		return
 	if overlay_mode == 0:
 		overlay_mi.mesh = null
 		return
@@ -660,19 +694,90 @@ func _build_overlay() -> void:
 	for p in C["parcels"]:   # empty lots: the lot itself, just above the ground
 		if built.has(p["bbl"]):
 			continue
-		var r := PackedVector2Array()
-		for q in p["ring"]:
-			r.append(Vector2(q[0], -q[1]))
-		if Geometry2D.is_polygon_clockwise(r):
-			r.reverse()
-		var tri := Geometry2D.triangulate_polygon(r)
 		st.set_color(_ramp(rank.call(float(p[key]))))
-		for k in range(0, tri.size(), 3):
-			for m in [0, 2, 1]:
-				var v: Vector2 = r[tri[k + m]]
-				st.add_vertex(Vector3(v.x, 0.35, v.y))
+		for v in _lot_tris(p):
+			st.add_vertex(v)
 	overlay_mi.mesh = st.commit()
 	overlay_mi.material_override = _flat_material(0.55)
+
+
+# A lot's own polygon, triangulated once, just above the ground.
+var _lot_cache: Dictionary = {}
+func _lot_tris(p: Dictionary) -> PackedVector3Array:
+	var bbl := str(p["bbl"])
+	if _lot_cache.has(bbl):
+		return _lot_cache[bbl]
+	var r := PackedVector2Array()
+	for q in p["ring"]:
+		r.append(Vector2(q[0], -q[1]))
+	if Geometry2D.is_polygon_clockwise(r):
+		r.reverse()
+	var tri := Geometry2D.triangulate_polygon(r)
+	var out := PackedVector3Array()
+	for k in range(0, tri.size(), 3):
+		for m in [0, 2, 1]:
+			var v: Vector2 = r[tri[k + m]]
+			out.append(Vector3(v.x, 0.35, v.y))
+	_lot_cache[bbl] = out
+	return out
+
+
+# THE GAME'S LENSES (src/godot/lensItems.ts): the page sends each lot's place on
+# the lens's own ramp, worked out by the same functions and colours as the
+# browser map, so the legends in the interface match. Lots take the old fill's
+# opacity; a building with a value is wrapped in its colour, one without keeps
+# its own face.
+var lens_data: Dictionary = {}
+func set_lens_data(m: Dictionary) -> void:
+	lens_data = {} if str(m.get("lens", "none")) == "none" else m
+	_build_overlay()
+
+
+func _lens_colour(v: float) -> Color:
+	var ramp: Array = lens_data["ramp"]
+	var n := ramp.size()
+	if n == 0:
+		return Color.WHITE
+	if bool(lens_data.get("step", false)):
+		return Color.html(ramp[clampi(int(v), 0, n - 1)])
+	if n == 1:
+		return Color.html(ramp[0])
+	var u: float = clamp(v, 0.0, 1.0) * (n - 1)
+	var i: int = mini(int(u), n - 2)
+	return Color.html(ramp[i]).lerp(Color.html(ramp[i + 1]), u - i)
+
+
+func _build_lens() -> void:
+	if C.is_empty():
+		return
+	var vals: Dictionary = lens_data.get("vals", {})
+	var rest = lens_data.get("rest")
+	var a: float = float(lens_data.get("alpha", 0.82))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in B.size():
+		var p: Dictionary = B[i]["p"]
+		if p.is_empty() or not vals.has(p["bbl"]):
+			continue
+		var c := _lens_colour(float(vals[p["bbl"]]))
+		c.a = 0.9
+		_prism_arrays(st, i, 0.25, c)
+	for p in C["parcels"]:
+		var c: Color
+		if vals.has(p["bbl"]):
+			c = _lens_colour(float(vals[p["bbl"]]))
+		elif rest != null:
+			c = Color.html(str(rest))
+		else:
+			continue
+		c.a = a
+		st.set_color(c)
+		for v in _lot_tris(p):
+			st.add_vertex(v)
+	overlay_mi.mesh = st.commit()
+	var mat := _flat_material(1.0)
+	mat.disable_fog = true   # a key's colour, not part of the weather: the old map's flat fill
+	overlay_mi.material_override = mat
 
 
 # ------------------------------------------------------------------ frame

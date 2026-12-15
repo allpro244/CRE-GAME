@@ -861,13 +861,13 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
   return (
     <>
       <div className={"pf-yours-h" + (strip ? " pf-yours-h-lever" : "")}>{strip ? "The game writes in the costs. The market is yours to write." : "Your market study"}
-        <button type="button" className="btn btn-sm pf-yours-street" title="Write the street's figures into every box: today's asking rent for each use in a new building of this quality here, the months the market takes to let it to about 95% (the lease-up clock the bank underwrites), and the cap a building like it trades at today. Change any of them after."
+        <button type="button" className="btn btn-sm pf-yours-street" title="Write today's market figures into every box: the effective market rent (after free rent and fit-out, what leases sign at) for each use in a new building of this quality here, the months the market takes to let it to about 95% (the lease-up clock the bank underwrites), and the cap a building like it trades at today. Change any of them after."
           onClick={() => put({
             rent: { ...(g.rent ?? {}), ...Object.fromEntries(uses.map((u) => [u, Math.round((p.useLines?.[u]?.street ?? 0) * 100) / 100]).filter(([, v]) => (v as number) > 0)) },
             ...(street.leaseUpM !== undefined ? { leaseUpM: street.leaseUpM } : {}),
             ...(street.cap !== undefined ? { cap: street.cap } : {}),
           })}>
-          Use the street's figures</button>
+          Use today's market figures</button>
       </div>
       {uses.map((u) => (
         <div key={u} className="pf-yours-use">

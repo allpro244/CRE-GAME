@@ -454,7 +454,7 @@ function ParcelPanelInner({
         {isBuilt && (() => {
           const legs = usesOf(rec);
           if (legs.length <= 1) {
-            return <Row k="Market rent" v={"$" + marketRentPsfYr(rec, game.econ, cond).toFixed(0) + " /sf/yr"}
+            return <Row k="Market rent, effective" v={"$" + marketRentPsfYr(rec, game.econ, cond).toFixed(0) + " /sf/yr"}
               why={<WhyButton id={rentWhy(game, dominantUse(rec))} lead={rentLead(game, dominantUse(rec), marketRentPsfYr(rec, game.econ, cond))} />} />;
           }
           return (
@@ -462,7 +462,7 @@ function ParcelPanelInner({
               {legs.map((u) => (
                 <Row
                   key={u}
-                  k={`Market rent · ${CLASS_LABEL[u] ?? u}`}
+                  k={`Market rent, effective · ${CLASS_LABEL[u] ?? u}`}
                   v={"$" + useRentPsfYr(rec, game.econ, cond, u).toFixed(0) + " /sf/yr"}
                   why={<WhyButton id={rentWhy(game, u)} lead={rentLead(game, u, useRentPsfYr(rec, game.econ, cond, u))} />}
                 />

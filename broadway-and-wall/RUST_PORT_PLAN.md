@@ -1471,6 +1471,49 @@ the month much. So:
   Not yet: sim.ts `receiverTakesJob` needs the deed's closing (`closeDeedLedger`, `settleDeedPayablesAtExit`,
   `leaveDeedCond`: the sales session's deedexit.rs).
 
+- **The appraisers' months and the player's ground leases** (steps `annualAppraisals`, `tickLandComps` in
+  `month/apprmonth.rs`; `tickGroundLeases` in `month/groundlease.rs`). January's deed values and the assessment
+  roll; the quarter's land comps by district with the forced-sale read; the ground lots on offer, taken, running
+  out (reverting, bought out, cleared), defaulting, and their rent reviews, with the city's leases.
+  TRAP: `{ ...raw, ...standing }` keeps the parcel's own key wherever the standing building has none (its mix
+  above all), so the Rust merges the two as JSON objects rather than copying fields. TRAP: `START_YEAR` is 2000;
+  read it from `tables.rs`, never retype it. TRAP: `GROUND_TENANTS` is not exported, so its eight rows are
+  copied in `groundlease.rs`; change both together.
+
+- **The black swans** (step `tickBlackSwans` in `month/blackswans.rs`, and `forceSwan*` steps that start each kind
+  without waiting on the dice). The capital wave's phases, the panic and its lender loss, the old campus, the
+  embargo, the arrivals, the five national swans and their published hooks, and the anchor employers (chosen,
+  walking, breaking ground, reviewed, leaving). TRAP: `publishNatSwans` builds the sector maps with
+  `sec[k] = (sec[k] ?? 0) + d`, so their key order is the order the swans first touch each sector; the Rust keeps
+  an ordered list, not a map. TRAP: a "coming" anchor that does not walk falls through into the "here" block in
+  the same month (no `continue`). TRAP: the test towns have fewer than two growth poles, so anchors never fire
+  without the replay's `prepPoles`. TRAP: `ANCHOR_KIND` is not exported; its rows are copied in `blackswans.rs`.
+
+- **The firm's epithets** (step `tickFirm` in `month/firmrep.rs`): what the city says of the player firm
+  (firm.ts `claimsNow`), each claim keeping the month it first came true. TRAP: the class and the tenant industry
+  are read off `[...map.entries()].sort(...)[0]`, a stable sort, so a tie goes to the first inserted; the Rust
+  keeps ordered lists. TRAP: `new Map(epithets.map(...))` keeps the last of a repeated id. firm.ts joined
+  test/entry.mjs's module list so the replay can call it. 126 replays match at six months; every claim is
+  reached except "free and clear" (a book over $20M under 18% leverage, which the early replay months never hold).
+
+- **A sort that sees a NaN** (rivalDebt.ts `pickDesk`, `shopLoan`, `deskQuotes`, the line paydown and the
+  arrears order). TRAP: a jittered book can leave a desk's room or a coupon NaN, and `(a, b) => b.room - a.room`
+  is then not a consistent comparator: the order is whatever V8's TimSort makes of it. Rust's `sort_by` made
+  another, and a refinance went to Ashford instead of Alden (CI's rivalStress, once new steps moved the fuzz
+  stream onto that state). Those sorts now use `firmops::js_sort_by`, which runs V8's algorithm under 64
+  elements. Any port of a numeric `.sort` comparator should use it. TRAP within the trap: V8 reads a NaN
+  from the comparator as 0, a tie (`SortCompareUserFn`: `if (NumberIsNaN(v)) return 0`), not as a failed
+  `< 0`; js_sort_by does the same since a refinance went to First Harbor instead of Ashford (CI's rivalPayout,
+  three desks, one with a NaN room). rivals.ts `lineBankOf` (`x || y` on a NaN first key) uses it too.
+
+- **The city's firms** (economy.ts `tickFirms`, step `tickEconFirms`; `engine-rs/src/month/economy.rs`
+  `tick_firms`): firms gone from the street close their books, new ones get an industry, each industry's
+  heads and the off-map sample, oil, exports and the named links. TRAP: `x[i] += a + b - c` is
+  `x[i] + ((a + b) - c)` in JS, not `((x[i] + a) + b) - c`; the trend and lnNat updates were an ulp off until
+  grouped. TRAP: economy.ts's `Z_RHO`/`Z_SIG` (0.985, 0.033) are not tenantBooks.ts's (`Z_SIG` 0.075); they
+  are exported as `OFF_Z_RHO`/`OFF_Z_SIG`. Replayed 126 of 126 at 6 months, fuzz 8, with the opening, closures,
+  new firms, the first tender and lost customers all reached.
+
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its
   balloons, its squeeze and its reviews.
@@ -1628,8 +1671,15 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   TRAP: the desk finds a letter by id. respondAll's PREP numbered letters without moving `nextLoiId`, so a
   pre-lease letter written after it took id 1 twice and Rust worked the wrong one. Ids are unique in a game
   (`s.nextLoiId++`); the PREP now moves the counter.
+- **A product's plan** (devplan.rs `Ask.product`, `Plan.product`; `underwrite_development`'s product): the kernel's
+  product scheme (products.ts) with its anchor's trade draw, read as `resolveRec` stamped it or
+  `tradeAreaDemand`; an unknown key plans as no product, as `productOf` does. planAll now plans and underwrites
+  every product key at its use (and a box asked as a shop) on its lots and on the four land lots over 20,000 sf;
+  56 replays match. FINDING: this island's largest land lot is 34k sf, so a neighbourhood centre and anything
+  bigger never fits, and the trade draw is never read in the replay (pad, strip and flex plans are; pad has no
+  trade radius).
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
-  - The plan's display lines (`noiLines`, `useLines`, the lender's note) and a product's plan.
+  - The plan's display lines (`noiLines`, `useLines`, the lender's note).
   - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).
 - **Lot splits recorded** (step `tickSplits`; `engine-rs/src/month/splits.rs`). lotsplit.ts `tickSplits`
   whole. It only finishes splits filed in old saves (new ones are no longer filed), but it is the one step that
@@ -1966,6 +2016,42 @@ owner retires the HTML file, the WebAssembly build goes with it.
 | Rust as WebAssembly, one copy of the rules (phase 4) | ~1.5–2x faster |
 | + data layout (phase 5) | more; measured per index |
 | desktop app, native, all cores (phase 6) | ~3–4x faster than today |
+
+### Building quality landed (PR 1258, 2026-12-15): what is ported, what is not
+
+`BUILDING_QUALITY_PLAN.md`, all five phases, is on main. A building's
+condition is now four parts (roof, facade, mechanicals, lobby; `Holding.parts`),
+each with its own life, wear and grade (`s.gradesOf`, value.ts `GRADE_SHARE`).
+Upkeep is Maintain or Defer (`OPS_PLAN` has two entries; Reposition is gone).
+A works job replaces one part, like for like or one grade up or down
+(`Holding.program.grade`).
+
+**Mirrored in Rust and replayed identical** (rs-step, 112 replays plus CI):
+- `engine-rs/src/month/parts.rs`: value.ts partWear, partMaintainedWear,
+  partUpkeepBack, roofLeaking, partsMean, syncParts and maintainedWear.
+  PART_LIFE_Y and PART_WEAR are tables.
+- tickLeasing's condition block (`leasingmonth.rs`): parts, Maintain/Defer,
+  and the leak.
+- tickDevelopments' delivery (`devmonth.rs`): each part opens at its grade,
+  and `gradesOf` is written.
+- tickPrograms (`devmonth.rs`): the part becomes new, at the job's grade.
+- assetManagement's firm book (`assetmgmt.rs`): maintained wear.
+- Grade reads: `lots.rs` spec_of_grades/gradesOf, `rent.rs` (the bones),
+  `holding.rs` plant_save, and `dealview.rs`/`firmplans.rs` (job price by
+  part grade, catch-up by part).
+
+**Still TypeScript only.** Whoever ports these must use the rules above,
+not the old ones:
+1. dev.ts `tickAutoReplace` (sim.ts runs it right after tickPrograms). On a
+   holding with `autoReplace`, it starts the part furthest past due through
+   programRefusal/beginProgram. Fund holdings are skipped.
+2. The gut renovation finishing inside sim.ts tickMonth (`renovatingUntilM`).
+   It lifts every grade in `gradesOf` (or `specOf`), sets condIdx to the
+   ceiling and sets all four parts to it.
+3. Player actions: dev.ts `startProgram(s, parcels, bbl, id, grade?)`, which
+   uses partGrades/withPartGrade and prices at the grade, and the studio's
+   Custom grades (`planDevelopment` custom.grades, proforma
+   `gradesCostMult`).
 
 ## Rules while the port runs
 

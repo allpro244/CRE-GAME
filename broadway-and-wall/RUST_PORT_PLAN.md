@@ -1466,6 +1466,133 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   read-only (`state::PARCELS`). A ported month should run it in TypeScript before the month crosses,
   or drop it with the old saves.
 
+- **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
+  `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes
+  due on its own date and is worked down the ladder: renewed (with cash taken out where the spread pays the
+  table), paid from cash, moved to the line, extended by its desk, paid by a capital call, sold with equity
+  in it (`listUnderDuress`, rung to you or listed at the room's bid), short-sold (`listShortSale`), or handed
+  back (`deedInLieu`).
+  - `maturities.rs` also ports propmarket.ts `foreclosureSale` and `courthouseBid`, and debt.ts
+    `streetRefiProceeds` with its `binding`. quote.rs `street_quote_why` returns the test that sized a
+    quote; `street_quote` is unchanged.
+  - `firmops.rs` holds the small writers the firms' month shares: rivalLedger.ts `tagLedger`,
+    `tagRivalDeed`, `takeRivalLedger`, `closeRivalLedger`; types.ts `ledgerResult`; firmLog.ts `logFirm`
+    with its deed and price; rivals.ts `noteRealised`, `noteLost`, `forgetDeed`, `orphanCityJob`,
+    `setExtended`, `clearExtended`, `reoTerm`; history.ts `recordPropertyEvent`; supply.ts
+    `stallSupplyProject`; firmDeals.ts `onSellerClock`; lenders.ts `lenderPressure`.
+  - rivals.ts exports `tickMaturities` for the harness. Nothing else changes.
+  - A duress listing discloses the deed's roll as genRentRoll copies it: the street's tenants placed on the
+    stack (plates.ts `assignTenantFloors`). The first replay found the floors missing.
+  - Not reached from here: `deedInLieu`'s squeeze (no deed named: the weakest, or a foreclosure with a
+    surplus) and `listShortSale` over the whole book. Both port with the stress path.
+  - The PREP brings balloons due and past, paper extended and held for a sale, loans over what the desks
+    write, dry and flush accounts, uncalled commitments, mandates that lever up, deeds already listed.
+  - 56 replays match on two seeds over six months (28 s). Four months of both seeds reach every rung: 4 capital
+    calls, 5 extensions, 12 duress listings, an off-market ring, 4 short sales and dozens of hand-backs.
+  - TRAP for the month: the step builds the land market and the lots' snapshot once per firm (`Town`).
+    TypeScript reads the land through `LAND_CTX` and the conveyed value through `withConveyedMemo`. Both
+    are pure, so a whole-month port may hold one `Town` for the firms' turn.
+
+- **The firm's payout after its balloons** (step `rivalPayout`, a mover; `payout.rs`). rivals.ts
+  `rivalPayoutMonth` covers three things: an empty book's debt settled (`settleEmptyBook`), the LPs'
+  annual review of a fund's pace (`lpWouldEndPace`), and the surplus. The surplus is paid down to the
+  leverage target, then paid out as the firm's money sends it: a REIT's 90%, open-end, pension and
+  syndicator income, a closed-end fund after its period. It returns the book's leverage after the payout.
+  - The block was pulled out of tickRivals into `rivalPayoutMonth` as it was. `tools/perf-identical.mjs`
+    hashes 13 states of seed 550991 identical before and after.
+  - The step runs each living firm's money, office, balloons and `pruneExtensions` first, as tickRivals
+    does. bidder.rs `lp_would_end_pace` is now public.
+  - The PREP brings quarter ends, funds at their LPs' review ahead of and behind pace, every kind of
+    money, surpluses over the leverage target, empty books still owing, and recent distributions.
+  - 56 replays match on two seeds over six months (31 s). Three months of one seed's copies cover 26
+    payouts, 32 paydowns and 2 investment periods ended by the LPs.
+
+- **A firm in arrears** (step `rivalStress`, a mover; `stress.rs`). rivals.ts `rivalStressMonth`, the end
+  of a firm's month. An overdrawn account draws the line, and the month's payments are marked. Then the
+  arrears clock, a capital call, a sale to raise cash (`marketAssetToRaise`) or a short sale over the
+  whole book, the keys handed back (`deedInLieu`'s squeeze, a foreclosure with a surplus included), and
+  the failure (`chargeSponsorFailure`: the creditors paid from the forced sales and the account, recourse
+  pro rata, each desk charged its share). An empty book's clock runs, and a vehicle at its end winds up
+  (`vehicleOver`).
+  - Pulled out of tickRivals into `rivalStressMonth` as it was. With `rivalPayoutMonth`,
+    `tools/perf-identical.mjs` hashes 13 states of seeds 550991 and 12007 identical before and after.
+  - firmend.rs `Month` now carries the month's service by row and each deed's mark, for `markPayments`.
+  - The PREP puts firms behind at the months the clock lists, hands back and fails. It covers overdrafts
+    small and large, callable money, lines drawn, jobs carrying debt, and empty books on a spent vehicle
+    or a year idle.
+  - Three months of one seed's copies cover 12 failures, 8 wind-ups, 4 hand-backs, 12 duress or short
+    listings, and 64 firms caught up.
+
+- **A failed firm's month** (step `deadFirms`, a mover; `deadfirm.rs`). rivals.ts `deadFirmMonth`:
+  firmRecord.ts `deadRecordMonth`, the epilogue, `settleEstate` (lenders.ts `creditLenderRecovery`, ported
+  locally because lenders.rs is another session's file), and the receiver's releases. Each desk sells its
+  share of the book over its REO window, the dearest to carry first.
+  - Pulled out of tickRivals into `deadFirmMonth` as it was (perf-identical, as above).
+  - A listing's numbers are set after the listing is built, so a NaN stays JSON's null as in TypeScript.
+    `json!` drops them.
+  - TRAP (sorting): `(a, b) => a.y - b.y || (a.bbl < b.bbl ? -1 : 1)` is not a consistent comparator
+    when a yield is NaN (a deed with NaN income on a jittered town). The order then depends on V8's
+    algorithm. `firmops::js_sort_by` is V8's sort for arrays under 64 (one counted run, then binary
+    insertion) and a stable sort above that. It is exact for any comparator under 64, and for a
+    consistent one at any length. A replay found it (seed 550991, month 4, fuzz 1).
+
+- **A firm's asset management** (step `assetManagement`, a mover; `assetmgmt.rs`). rivals.ts
+  `tickAssetManagement`, the first thing a living firm does in its month:
+  - its book's occupancy against the market's (value.ts `occupancy` with the street's rolls taken out
+    and put back);
+  - its asset managers' reach (`leaseW`);
+  - a listing exclusive on space that has sat (leasing.ts `exclusivePays`, `exclusiveGainM`);
+  - the largest tenant lost this month (history.ts `noteTenantMove`, the news);
+  - the capital plan's cheque on the line where the account is short (`lineDrawFor`), and the
+    plant's wear;
+  - finished repositionings, and each repositioned deed's grade.
+  The capex goes through the OPEX side channel. The step returns each firm's take, and the replay
+  compares it.
+  - rivals.ts exports `tickAssetManagement` for the harness. Nothing else changes.
+  - Wiring for the month in Rust: `rivalbook::rival_money` still passes 0 capex and leasing. It must
+    take the firm's `take_rival_opex` once asset management and the street's month run before it.
+  - FINDING (TypeScript, kept exactly, not fixed): `exclusivePays` is never true on the street.
+    `exclusiveGainM` peaks under one month of letting (0.87-0.95 at age 0, about 0 from age 12). The
+    fee it must beat is (6% - 4%) of the term: 1.44 months on industrial, 1.68 on retail, 1.92 on
+    office. So a street roll never takes a listing exclusive, and `roll.broker` is only ever cleared.
+    LEASING_BROKER_PLAN.md is the place to decide whether that is the intent.
+
+- **One negotiation rulebook** (reader `negotiationAll`; `negotiation.rs`). negotiation.ts, the pure
+  rules every sale is struck by. None of it reads the state:
+  - the price tick, the seller's walk-away, target and line (`askAt`), and its answer to the standing
+    bids (`sellerAnswer`, `bidEV`);
+  - an owner's answer (`ownerAnswer`) and the deadline round (`deadlineRound`);
+  - the seller's line as a buyer reads it (`readLine`, `lineAt`, `waitOnLine`);
+  - the buyer's line (`bidAt`), the room still there (`roomStill`, `keptFor`), its answer (`buyerAnswer`)
+    and the posted opening (`postedOpening`).
+  `tapeHazard` was already in holderfloor.rs.
+  - The reader builds inputs from every listing and its first four living firms. They cover counters,
+    seller lines, deposits and failure odds, owners' own floors, asks and named prices, finalists
+    dropped, open-ended deadlines, buyers at, before and past their horizon, rivals in the room, the
+    seller's read with and without spread, and a pursuit elsewhere.
+  - 32 replays match on two seeds over three months.
+  - `deadlineRound`'s ranking uses `firmops::js_sort_by` (V8's order).
+
+- **The street's read of a scheme** (step `streetReadAll`; `streetread.rs`; item 5's feasibility and
+  city growth read it). rivals.ts `streetRead`: the best hurdle among the firms that would and could
+  build a scheme, and who. It brings with it:
+  - `firmHurdle`, `hurdleAt` and `outlookMult`;
+  - `buildsWithoutBank`, `boxBuilds` and `canCarryAnother`;
+  - devTeam.ts `hasFreeSlot`;
+  - plans.ts `builderMargin` (firmplans.rs `margin_at` and `asset_rate` are now public);
+  - dev.ts `equityStretch`. It keeps the market's usual construction leverage on the economy (`ltcNow`,
+    `ltcUsual`, `ltcUsualM`) at its first read of a month, so this is a step, not a reader. It reads
+    item 5's `devdesk.rs` desk table.
+  - **devTeam.ts `devTeamOf` is ported** (room.rs `dev_team_of`, teamFor's sizing of a building firm
+    with no team on file): its pace and cheque from its own jobs, the town's or the opening's, its money
+    (positionOf's deployable) and its pencils. The "not ported" stop in room.rs is gone. A month-0 state
+    reaches it: builders are first sized in tickCityGrowth (tickDevTeams).
+  - The step reads 40 plans (every use, financed and not, with and without the outlook, the stretch
+    read or handed in) on states whose PREP varies the builders' money, boxes, outlooks, stress, cash
+    and team room, and the leverage memory.
+  - 56 replays match on two seeds over six months. ticketAll and bidAll (which read the team's room)
+    still match.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

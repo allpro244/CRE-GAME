@@ -150,6 +150,11 @@ const ALL = {
   // leasing.ts autoLeaseDesk: the buildings on auto-lease answer their letters (sign, counter once, pass, refer)
   // and their tenants' relief and give-back asks; the whole state is compared
   autoLeaseAll: (s) => { E.autoLeaseDesk(s, parcels); },
+  stampApproaches: (s) => { E.stampApproaches(s, parcels); },
+  tickLeasing: (s) => { E.tickLeasing(s, parcels); },
+  settleLeasingPayables: (s) => { E.settleLeasingPayables(s, parcels); },
+  tickTaxAppeals: (s) => { E.tickTaxAppeals(s, parcels); },
+  tickLeaseholds: (s) => { E.tickLeaseholds(s, parcels); },
   // leasing.ts respondLOI on every live letter: accept, pass, or one of six counters (none, +3% with no free rent,
   // best and final at +10%, +15% and half the TI with the answer due, a longer term and a steeper bump, a cheaper
   // shorter lease with more free rent and the answer due); the whole state is compared
@@ -2111,6 +2116,115 @@ const PREP = {
     else if (u < 0.5) { x.cash = 1e3; x.loc.balance += 2e8 * rand(); }
     for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.04) h.groundLeased = true;
   },
+  // open off-market conversations on every kind of deed (land, flats, mixed, refused, some already papered),
+  // some deeds worn, some street rolls and flat rolls gone, and a state with no streams
+  stampApproaches: (x) => {
+    const keys = Object.keys(parcels), pick = () => keys[Math.floor(rand() * keys.length)];
+    x.approaches = {};
+    for (let i = 0; i < 120; i++) {
+      const b = pick();
+      x.approaches[b] = { q: x.month - Math.floor(rand() * 6), refused: rand() < 0.15, ...(rand() < 0.6 ? { ask: Math.round(rand() * 5e7) } : {}),
+        ...(rand() < 0.1 ? { occ: rand() } : {}), ...(rand() < 0.05 ? { roll: [] } : {}) };
+      if (rand() < 0.2) (x.deedCond ??= {})[b] = { q: 0.2 + rand() * 0.7, m: x.month - Math.floor(rand() * 60) };
+      if (rand() < 0.1 && x.econ.streetRolls) delete x.econ.streetRolls[b];
+      if (rand() < 0.2 && x.econ.flatRolls) delete x.econ.flatRolls[b];
+    }
+    if (rand() < 0.15) delete x.streams;
+  },
+  // autoLeaseAll's desk, and the month around it: approaches to stamp, letters due an answer, asks lapsing,
+  // leases ending now and in six months, tenants in trouble, grown and shrunk, flats on the books, worn deeds,
+  // capital plans and service levels, cash too low for the plan, tours booked on the player's space
+  tickLeasing: (x) => {
+    PREP.autoLeaseAll(x);
+    PREP.stampApproaches(x);
+    const m = x.month;
+    for (const l of x.lois ?? []) {
+      if (l.kind === "prelease") continue;
+      if (!l.pending && rand() < 0.4) l.pending = { rentPsf: +(l.rentPsf * (0.9 + rand() * 0.2)).toFixed(2), tiPsf: l.tiPsf, freeM: l.freeM, bumpPct: l.bumpPct ?? 3, termM: l.termM };
+      if (l.pending && rand() < 0.6) l.awaitM = m - Math.floor(rand() * 2);
+    }
+    for (const a of x.asks ?? []) if (rand() < 0.3) a.expiresM = m;
+    const tours = [];
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.3) h.service = [-1, 0, 1][Math.floor(rand() * 3)];
+      if (rand() < 0.3) h.plan = [0, 1, 2][Math.floor(rand() * 3)];
+      if (rand() < 0.2) delete h.condIdx;
+      if (rand() < 0.2) h.condIdx = 0.3 + rand() * 0.5;
+      if (rand() < 0.1) h.renovatingUntilM = m + 3;
+      if (rand() < 0.1) h.leasingHold = true;
+      if (rand() < 0.2) h.broker = true;
+      if (rand() < 0.15) h.minLeaseSf = Math.round(1000 + rand() * 10000);
+      if (rand() < 0.2) h.occ = rand();
+      if (rand() < 0.2) h.flats = { occ: 0.9, m: rand() < 0.5 ? m : m - 1, at: 0, in: 0, out: 0, yes: 0 };
+      if (rand() < 0.15) h.planCutM = m - 1;
+      for (const t of h.tenants ?? []) {
+        const r = rand();
+        if (r < 0.08) t.endM = m;
+        else if (r < 0.16) t.endM = m + 6;
+        else if (r < 0.2) { t.endM = m + 6; t.leavingFor = "a bigger floor elsewhere"; }
+        else if (r < 0.3) t.endM = m + 12 + Math.floor(rand() * 48);
+        if (rand() < 0.15) t.startM = m - 12 * (1 + Math.floor(rand() * 10));
+        if (rand() < 0.4) t.staff = (t.staffSign ?? 1) * (rand() < 0.6 ? 0.2 + rand() * 0.35 : 1.3 + rand());
+        if (rand() < 0.1) delete t.reliefAskedM;
+        if (rand() < 0.1) delete t.askedM;
+        if (rand() < 0.1 && t.fin) { t.fin.cash = -1; }
+      }
+      const seekers = x.econ.seekers ?? [];
+      for (let i = 0; i < 3 && seekers.length; i++) if (rand() < 0.4) {
+        const k = seekers[Math.floor(rand() * seekers.length)];
+        if (k.use === "multifamily") continue;
+        tours.push({ fid: k.fid, bbl: h.bbl, use: k.use, want: k.want, m,
+          ...(rand() < 0.5 ? { opt: { joint: 5 + rand() * 20, post: 20 + rand() * 40, res: 15 + rand() * 30, ...(rand() < 0.5 ? { u: rand() } : {}) } } : {}),
+          ...(rand() < 0.3 ? { alt: { joint: 5 + rand() * 20, post: 20 + rand() * 40, res: 15 + rand() * 30, ...(rand() < 0.5 ? { bbl: h.bbl } : {}) } } : {}) });
+      }
+    }
+    x.econ.playerTours = tours;
+    if (rand() < 0.2) x.cash = 1000;
+    // a letter's id is unique in a real state (nextLoiId only climbs): the desks find letters by id
+    x.nextLoiId = Math.max(x.nextLoiId ?? 1, ...(x.lois ?? []).map((l) => l.id + 1));
+  },
+  // cheques waiting for money: on held deeds (some with a JV partner) and gone ones, some accrued to a
+  // closed deed, sized from a few dollars to more than the player and the line can find, cash low or not
+  settleLeasingPayables: (x) => {
+    PREP.creditAll(x);
+    const bbls = Object.keys(x.holdings ?? {}), keys = Object.keys(parcels);
+    x.leasingPayables = [];
+    for (let i = 0, n = 1 + Math.floor(rand() * 6); i < n; i++) {
+      const bbl = rand() < 0.75 && bbls.length ? bbls[Math.floor(rand() * bbls.length)] : keys[Math.floor(rand() * keys.length)];
+      const amount = Math.round(rand() < 0.2 ? 1e8 * rand() : 2e6 * rand());
+      x.leasingPayables.push({ bbl, amount, m: x.month - Math.floor(rand() * 6), ...(rand() < 0.2 ? { accrued: true } : {}) });
+    }
+    for (const b of bbls) if (rand() < 0.2) x.holdings[b].jv = { share: 0.1 + rand() * 0.5, partner: "Partner", sinceM: x.month - 12, price: 1e6 };
+    if (rand() < 0.3) x.cash = Math.round(rand() * 2e6);
+  },
+  // appeals decided this month and not yet, on deeds assessed over and under their value (some with no
+  // assessment of their own), some ground-leased
+  tickTaxAppeals: (x) => {
+    PREP.creditAll(x);
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.2) continue;
+      const at = 1e6 + rand() * 4e7;
+      h.taxAppeal = { filedM: x.month - 9, decideM: x.month - (rand() < 0.75 ? Math.floor(rand() * 2) : -3), assessedAtFile: at, target: at * (0.5 + rand() * 0.5), fee: 25000, odds: rand() };
+      if (rand() < 0.3) delete h.assessed; else if (rand() < 0.6) h.assessed = at * (0.3 + rand() * 3);
+      if (rand() < 0.1) h.groundLeased = true;
+    }
+  },
+  // leaseholds whose ground rent steps this month or not, reviews due, past and not yet, the lease run out,
+  // a review on a lot off the table, rents set far over and under the market
+  tickLeaseholds: (x) => {
+    prepLots(x);
+    const keys = Object.keys(parcels), m = x.month;
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.3) continue;
+      const every = rand() < 0.5 ? undefined : 60 + Math.floor(rand() * 200);
+      h.groundRentOut = { holder: "The Estate", rentYr: Math.round(1e4 + rand() * 3e6), stepPct: rand() * 0.04, startM: m - Math.floor(rand() * 600),
+        endM: m + (rand() < 0.1 ? -1 : Math.floor(rand() * 900)), lastStepM: m - Math.floor(rand() * 14), price: 1e6,
+        ...(every !== undefined ? { resetEveryM: every } : {}), ...(rand() < 0.6 ? { lastResetM: m - Math.floor(rand() * 300) } : {}) };
+    }
+    const any = Object.values(x.holdings ?? {})[0];
+    if (any && rand() < 0.5) x.holdings["9999999999"] = { ...structuredClone(any), bbl: "9999999999",
+      groundRentOut: { holder: "The Estate", rentYr: 5e5, stepPct: 0.02, startM: m - 400, endM: m + 400, lastStepM: m - 12, price: 1e6, lastResetM: m - 300 } };
+  },
   autoReadsAll: (x) => PREP.autoLeaseAll(x),
   // respondAll's letters on buildings set to auto-lease (some not), with the firm's and the buildings' caps
   // (free rent, fit-out, the market floor, a size limit), months dark and the desk's log, letters on blocks, and
@@ -2423,6 +2537,12 @@ const PREP = {
       if (rand() < 0.4) r.mind.outlook = { ...r.mind.outlook, extrapolation: rand() * 2 - 1 };
       if (rand() < 0.1) r.stressMs = 2; else if (rand() < 0.1) r.cash = -1e5;
       if (r.mind.build !== "none") r.devTeam = { P: 1, slots: Math.floor(rand() * 3), L: 1, D: 30, E: 1e7, sizedM: x.month };
+      // ...or a builder with no team on file (devTeam.ts devTeamOf sizes it), pencilling sites so its money binds
+      if (r.mind.build !== "none" && rand() < 0.35) {
+        delete r.devTeam;
+        r.pencils = Array.from({ length: 2 + Math.floor(rand() * 8) }, (_, k) => ({ m: x.month - k, bbl: `p${k}` }));
+        if (rand() < 0.5) r.cash = rand() * 4e7;
+      }
     }
     const q = rand();
     if (q < 0.3) delete x.econ.ltcUsualM; else if (q < 0.6) { x.econ.ltcUsual = 0.5 + rand() * 0.3; x.econ.ltcNow = 0.4 + rand() * 0.4; x.econ.ltcUsualM = x.month - 3; }

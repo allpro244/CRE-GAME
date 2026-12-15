@@ -450,13 +450,14 @@ fn dev_team_of(s: &GameState, r: &Rival) -> Option<f64> {
         else if !town_j.is_empty() { median_of(town_j) }
         else if !priced.is_empty() { median_of(priced.iter().map(|j| eq_of(j)).collect()) }
         else { f64::NAN };
-    let dep = super::lots::with_parcels(|p| {
-        let snap = std::cell::RefCell::new(super::lots::TownSnap::new(s, p));
-        let mk = super::land::market_of(&s.econ);
-        let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
-        let recs = |b: &str| super::lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
-        deployable(s, &lp, &recs, r)
-    });
+    // positionOf(s, null, r).deployable, as teamFor and sizeDevTeam read it: no parcel table, so no balloon gaps in
+    // the bills (billsOf), no line room and no contracted cheques
+    let dep = {
+        let lp = super::value::LandPx::new(&s.econ, None);
+        let none = |_: &str| -> Option<ParcelRecord> { None };
+        let bills = super::firmbills::bills_of(s, &lp, &none, r);
+        max(0.0, r.cash.0 + deal_callable(s, r) - bills.reserve)
+    };
     let mut returning = 0.0;
     for j in jobs {
         if j.firmId.as_deref() != Some(r.id.as_str()) || j.orphaned == Some(true) || j.repudiatedM.is_some() || j.deliverM.0 > month + d { continue; }

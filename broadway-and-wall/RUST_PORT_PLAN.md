@@ -1337,6 +1337,32 @@ the month much. So:
   the caps, the floor). A letter with no use on a building of nothing but flats reads the building's blend.
   The tenant never walks on the desk's counter (it is never best-and-final), so that branch is not reached.
 
+- **The player's leasing month** (steps `tickLeasing` and `stampApproaches`;
+  `engine-rs/src/month/leasingmonth.rs`). leasing.ts `tickLeasing` whole, and what it alone needed:
+  - the paper on open off-market conversations (`stampApproaches`, with `genRentRoll` unsettled);
+  - the letters' sweep and the counters that come due (`respondLOI`); asks let lapse; dead letters;
+  - per deed:
+    - the flats' month (`flatRollMonth`);
+    - wear, service and the capital plan (`fundAndBook`);
+    - leases running out and their make-ready (`playerTenantLeft` sends the firm to the seekers with the
+      rent it paid);
+    - tenants going dark (and the alert);
+    - give-back and relief asks;
+    - the anniversary bump and the headcount;
+    - expansions and renewals (`offerForPlayer`);
+    - dark months;
+    - the player's tours becoming letters (`tourOpen`);
+  - then the building's own leasing team.
+  TRAP: TS keeps the desk views on the state object, so the whole month, `autoLeaseDesk` included, reads
+  one set (`auto_lease_desk_in` takes the caller's). TRAP: `staffMonth` with no month view reads the
+  industries fresh at each call; inside the real month `tickStreetRolls` has set that view for the
+  state, so wiring must hand the month's map through. TRAP: `monthLabel` of a NaN or fractional month
+  reads "undefined", as JavaScript indexes an array. TRAP: the desks find a letter by its id; ids are
+  unique in a real state, and the PREP keeps `nextLoiId` above every id it writes.
+  24 replays match at two months and every branch is reached (counters due, lapsed asks, move-outs,
+  going dark and the major alert, both asks, bumps, remnant and grown expansions, leaving and refused
+  renewals, renewal letters, tours read and offered, auto-leased tours).
+
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its
   balloons, its squeeze and its reviews.

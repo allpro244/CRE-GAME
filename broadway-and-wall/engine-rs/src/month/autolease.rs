@@ -413,9 +413,13 @@ pub fn answer_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>
 
 /// leasing.ts autoLeaseDesk
 pub fn auto_lease_desk(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) {
-    let auto = |s: &GameState, b: &str| s.holdings.get(b).is_some_and(|h| h.autoLease == Some(true) && h.groundLeased != Some(true));
     // the month's views, as TS keeps them on the state for the whole desk
     let mut dv = DeskViews::new(p);
+    auto_lease_desk_in(s, &mut dv, p, snap);
+}
+/// autoLeaseDesk with the views the caller already holds on this state (tickLeasing's)
+pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p JsMap<ParcelRecord>, snap: &mut TownSnap) {
+    let auto = |s: &GameState, b: &str| s.holdings.get(b).is_some_and(|h| h.autoLease == Some(true) && h.groundLeased != Some(true));
     let mut seen_tour: Vec<f64> = Vec::new();
     let ids: Vec<f64> = s.lois.iter().map(|l| l.id.0).collect();
     for id in ids {
@@ -467,7 +471,7 @@ pub fn auto_lease_desk(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut To
             let prefix: &str = $prefix;
             if let Some(over) = auto_over_cap(&caps, &mine, mkt_face) { auto_pass(s, &mine, &rec, &format!("{prefix}{over}")); }
             else if !clears!(&mine) { let ne = ne_of(s, &mine); auto_pass(s, &mine, &rec, &format!("{prefix}{}", auto_why(ne, &rule))); }
-            else if !auto_sign(s, &mut dv, p, snap, &rec, &mut mine, &rule) { auto_pass(s, &mine, &rec, "cash and line cannot cover the fit-out and commission"); }
+            else if !auto_sign(s, dv, p, snap, &rec, &mut mine, &rule) { auto_pass(s, &mine, &rec, "cash and line cannot cover the fit-out and commission"); }
         }} }
         let countered_stage = mine.stage == Some(LOIStage::Countered);
         if clears!(&mine) || countered_stage { settle!(if countered_stage { "on their final, " } else { "" }); continue; }

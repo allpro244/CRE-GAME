@@ -21,6 +21,7 @@ pub mod peers;
 pub mod queries;
 pub mod quotes;
 pub mod settings;
+pub mod valuereads;
 
 /// What an action answers besides the state.
 #[derive(Default)]
@@ -93,6 +94,7 @@ const RUNS: &[Run] = &[
     peers::run,
     queries::run,
     settings::run,
+    valuereads::run,
 ];
 
 /// The action `name` on the state `text` with `args`.

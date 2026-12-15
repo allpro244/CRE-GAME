@@ -73,7 +73,8 @@ fn vertical_core_sf(plate: f64, floors: Option<f64>) -> f64 {
     let lift = fl >= 5.0 || (fl >= 3.0 && plate >= 3000.0);
     T::CORE_STAIRS_SF + if lift { T::CORE_LIFT_SF } else { 0.0 }
 }
-fn core_loss(plate: f64, floors: Option<f64>) -> f64 { 0.07 + vertical_core_sf(plate, floors) / max(400.0, plate) }
+/// coreLoss: the share of a floor the core takes.
+pub fn core_loss(plate: f64, floors: Option<f64>) -> f64 { 0.07 + vertical_core_sf(plate, floors) / max(400.0, plate) }
 /// rentableRatio.
 pub fn rentable_ratio(plate: f64, floors: Option<f64>) -> f64 { clamp(1.0 - core_loss(plate, floors), 0.72, 0.92) }
 fn floors_of(rec: &ParcelRecord) -> f64 { max(1.0, if truthy(rec.floors.0) { rec.floors.0 } else { 1.0 }) }

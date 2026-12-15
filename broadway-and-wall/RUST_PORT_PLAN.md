@@ -3349,6 +3349,31 @@ A firm is passed as its id, and a firm not on the street reads null.
 **Owned elsewhere.** The rest of standing.ts and reputation.ts is month close's (actions/standing.rs).
 returnsToDate is loan month's. competitorOpeningRange is setup (group c), and it returns a function.
 
+#### value.ts's reads for the screens, first part (firms, 2026-12-15)
+
+`engine-rs/src/actions/valuereads.rs` holds value.ts's reads, under the split with loan month (they took a
+holding's income, occupancy and asks, and buildTier):
+- **The building's quality:** buildingGrade, buildingScore, condScore100, scoreCard, condIdxOf, condWear,
+  gradesAt, initialCondIdx, partDueM, partEffAgeM, partLifeM, roofLeaking, specOfGrades, capPlanBillMo,
+  renovationCost, plateEfficiency, rentableRatio, rentableSf, rentableFromSpec.
+- **The land, the marks and the net worth:** resolveRec, bareLandRec, landPsfNow, landPricesFor,
+  collateralAsIs, isVacantLandLoanCollateral, leasedFeeValue, netWorth, ownedHoldingValue, propertyTaxYr.
+
+buildingScore on a screen reads the deed's recorded condition (streetCondIdxAt on the whole state). The score
+context's unrecorded read is scoreCard's.
+
+**How they were checked.** Replayed in test/rs-action/valuereads.mjs on states that vary a holding's condition,
+the street's record of a deed, buildings delivered at each spec and age, the stock vintages and the tier context,
+ground leases (with rent and without), and the year's appraisals.
+
+**Left for a second part (mine):**
+- landRead (the whole read: both bids, the scheme, the option);
+- valueBridge and marketValueBridge (holdingValueParts and buildBridge, about 300 lines);
+- portfolioMark's whole return (monthclose::portfolio_mark answers only the net worth and the gross asset value).
+
+**Finding:** engine-rs has two collateral_as_is, in networth.rs and monthclose.rs (owners: month close and
+loans). The replay used networth.rs's.
+
 #### The interface's calls into the engine (inventory, 2026-12-15)
 
 The month is not the whole engine: the screens call `src/engine` directly.

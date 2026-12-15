@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Set up a fresh cloud container for the Godot city work: Godot 4.8, Blender 5.3.1,
+# a virtual screen and software Vulkan for pictures, the CC0 textures/props, node modules.
+# Run from anywhere: broadway-and-wall/prototypes/street-block/tools/bootstrap.sh
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$HERE/../../.." && pwd)"
+mkdir -p /opt/tools && cd /opt/tools
+if ! command -v godot >/dev/null; then
+  curl -sfLO https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+  unzip -qo Godot_v4.8-stable_linux.x86_64.zip && rm Godot_v4.8-stable_linux.x86_64.zip
+  ln -sfn /opt/tools/Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+fi
+if ! command -v blender >/dev/null; then
+  curl -sfL https://download.blender.org/release/Blender5.3/blender-5.3.1-linux-x64.tar.xz | tar xJ
+  ln -sfn /opt/tools/blender-5.3.1-linux-x64/blender /usr/local/bin/blender
+fi
+command -v Xvfb >/dev/null || (apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q xvfb)
+DEBIAN_FRONTEND=noninteractive apt-get install -y -q mesa-vulkan-drivers libgl1 libxi6 libxkbcommon0 libsm6 >/dev/null 2>&1 || true
+sh "$HERE/tools/fetch-assets.sh"
+(cd "$REPO" && pnpm install --frozen-lockfile >/dev/null 2>&1 || pnpm install >/dev/null)
+"$HERE/tools/payload.sh" 12345 natural city village "$HERE/assets/payload-natural.json"
+"$HERE/tools/payload.sh" 12345 classic city village "$HERE/assets/payload-classic.json"
+"$HERE/tools/payload.sh" 12345 natural city metropolis "$HERE/assets/payload-metro.json"
+"$HERE/tools/shell-dev.sh" /tmp/godot-dev
+echo "ready: godot $(godot --version), $(blender --version | head -1); dev project /tmp/godot-dev; payloads in assets/"

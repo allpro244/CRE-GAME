@@ -1449,6 +1449,8 @@ the month much. So:
   - 280 replays match (two seeds, six months, fuzz 9).
   - TRAP: TypeScript's `capitalOf` reads the mind's capital before the firm's own word. mind.rs `source_of`
     reads them the other way round, so `capital_of` is its own function.
+  - In the month: wrapped in `viaRs` (sim.ts) with tickTalks. rs-shadow, 12 months on two seeds: identical at all
+    24 calls of each. rs-drive, 12 months: identical.
 
 - **The player's negotiations a month on** (step `tickTalks`; `engine-rs/src/month/talks.rs`,
   `sellerread.rs`). It ports these from acquire.ts:

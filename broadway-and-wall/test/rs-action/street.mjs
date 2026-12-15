@@ -58,6 +58,8 @@ const someDeeds = (s) => [...held(s), ...OTHER, ...bbls.filter((_, i) => i % 157
 
 const HEADS = ["loi", "tenant-ask", "portfolio-bid", "watch", "broker", "fund-idle", "fund-review", "delivered", "bank-seized", "ti-book-fund", "reo", "early-look", "offer", "sale-bids", "contract-close", "nonrenew", "lease-roll", "capital-plan", "tenant-dark", "balloon", "sweep", "arrears", "renewed", "mezz-arrears", "mezz-balloon", "facility-balloon", "facility-sweep", "facility-arrears", "facility-called", "facility-accel", "facility-renewed", "capital-call", "workout", "contract", "talks", "exchange", "note", "npl", "private-ask", "private-borrow", "street-book", "take-private", "line-over", "cash-runway", "cash", "ti-book", "sheet-review", "over", "unknown-kind"];
 export default {
+  bestPlan: { read: true, refused: (r) => r === null, ts: (s, [id, b]) => { const r = s.rivals.find((x) => x.id === id), rec = E.resolveRec(parcels, s, b); return r && rec ? E.bestPlan(s, parcels, r, rec) : null; },
+    cases: (s) => (s.rivals ?? []).filter((r) => r.failedM === undefined).slice(0, 4).flatMap((r) => [...held(s).slice(0, 2), ...s.listings.slice(0, 3).map((l) => l.bbl), ...OTHER].map((b) => [r.id, b])) },
   leaseOutlook: { read: true, refused: (r) => r === null, ts: (s, [b, u]) => E.leaseOutlook(s, parcels, b, u),
     prep: (x) => { for (const h of Object.values(x.holdings ?? {})) { if (rand() < 0.5) h.tenants = h.tenants.filter(() => rand() < 0.4); if (rand() < 0.3) delete h.ask; } },
     cases: (s) => [...held(s), "0-none"].flatMap((b) => [...USES, "lab"].map((u) => [b, u])) },

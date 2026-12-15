@@ -3,7 +3,7 @@
 //! ceremony, answered as TypeScript answers them and nothing moved (owners.ts coldOnDeed, coldRefuseMsg;
 //! propmarket.ts capReadLine; history.ts distressTally; tenantMarket.ts freeCeilM; broker.ts brokerScore,
 //! houseBrokerName; contractors.ts contractorName; stories.ts storyRank; deliveryNotice.ts deliveryWorthCeremony;
-//! streetRolls.ts lookingFor; jobTrouble.ts jobTrouble; holdSell.ts holdVsSell; attentionRoute.ts routeAttention; plates.ts assignTenantFloors, blocksOf; plans.ts streetReader, ownReadOf; holderLife.ts holdersUnderPressure; holderFloor.ts situationCard; streetRolls.ts leaseOutlook).
+//! streetRolls.ts lookingFor; jobTrouble.ts jobTrouble; holdSell.ts holdVsSell; attentionRoute.ts routeAttention; plates.ts assignTenantFloors, blocksOf; plans.ts streetReader, ownReadOf; holderLife.ts holdersUnderPressure; holderFloor.ts situationCard; streetRolls.ts leaseOutlook; plans.ts bestPlan).
 
 use serde_json::{json, Value};
 use crate::fmt::{number_to_string, to_fixed};
@@ -82,6 +82,43 @@ fn hold_vs_sell(s: &mut GameState, bbl: &str, price: f64) -> Value {
             "sellCash": sell_cash, "edge": keep_equity - sell_cash,
             "shared": pr.partner > 0.0 || pr.investors > 0.0 || (sell_cash - (pr.to_seller - if exchange { 0.0 } else { pr.tax })).abs() > 1.0,
         })
+    })
+}
+
+/// plans.ts bestPlan(s, parcels, r, rec): a firm's best plan on a lot, as the sale and buying screens read it — the
+/// lot's market appraisal and the deal at it for a building, the firm's own rates, its plans by value.
+fn best_plan(s: &mut GameState, firm: &str, bbl: &str) -> Value {
+    let Some(r) = s.rivals.iter().find(|x| x.id == firm).cloned() else { return Value::Null };
+    lots::with_parcels(|p| {
+        let mut snap = lots::TownSnap::new(s, p);
+        let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { return Value::Null };
+        let mk = crate::month::land::market_of(&s.econ);
+        let land = rec.class == crate::state::types::AssetClass::Land || !(rec.bldgArea.0 > 0.0);
+        let view = if land { None } else {
+            let mark = crate::month::planning::market_appraisal(s, p, &rec, &rec.bbl.clone(), None);
+            let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
+            crate::month::dealview::deal_view(s, &lp, &rec, &rec.bbl, mark, None, None, false, false, false, false)
+        };
+        if !land && view.is_none() { return Value::Null; }
+        let lot = mk.as_ref().and_then(|m| crate::month::firmplans::lot_of(s, &rec, m));
+        let pv = crate::month::firmplans::plan_values(s, &r, &rec, view.as_ref(), &crate::month::firmplans::PlanOpts::default(), false, lot.as_ref());
+        match pv.into_iter().next() {
+            Some(v) => {
+                let i = &v.inputs;
+                let mut inputs = serde_json::Map::new();
+                let mut put = |k: &str, x: Value| { inputs.insert(k.into(), x); };
+                put("target", json!(i.target)); put("basis", json!(i.basis)); put("ltv", json!(i.ltv)); put("rate", json!(i.rate));
+                put("years", match i.years { Some(y) => json!(y), None => Value::Null });
+                put("growth", json!(i.growth)); put("letMonths", json!(i.let_months));
+                if let Some(x) = i.exit_cap { put("exitCap", json!(x)); }
+                put("capex", json!(i.capex)); put("noi", json!(i.noi));
+                if let Some(x) = &i.scheme { put("scheme", json!(x)); }
+                if let Some(x) = i.margin { put("margin", json!(x)); }
+                if let Some(x) = i.build { put("build", json!(x)); }
+                json!({ "plan": v.plan, "value": v.value, "label": v.label, "inputs": Value::Object(inputs) })
+            }
+            None => Value::Null,
+        }
     })
 }
 
@@ -204,6 +241,8 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         // leaseOutlook(s, parcels, bbl, use)
         "leaseOutlook" => { let (b, u) = (arg_str(a, 0).to_string(), arg_str(a, 1).to_string());
             lots::with_parcels(|p| crate::month::streetmonth::lease_outlook(s, p, &b, &u)).unwrap_or(Value::Null) }
+        // bestPlan(s, parcels, r, rec): the firm by its id, the lot by its bbl
+        "bestPlan" => best_plan(s, arg_str(a, 0), arg_str(a, 1)),
         "holdersUnderPressure" => lots::with_parcels(|p| crate::month::holderlife::holders_under_pressure(s, p)),
         // streetReader(id, name?): the reader's record as TypeScript builds it (id, name, mind, quirks: no more)
         "streetReader" => {

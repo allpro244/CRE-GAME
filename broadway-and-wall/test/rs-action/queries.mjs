@@ -339,6 +339,7 @@ function QUERIES() {
     asIfOwned: q((s, [b, p]) => E.asIfOwned(s, b, p, E.disclosureFor(s, b), rec(s, b)), (s) => [...new Set([...disclosed(s), ...apBbls(s)])].filter((b) => E.disclosureFor(s, b)).flatMap((b) => [[b, 1e6], [b, 3.3e7]]),
       { prep: (x) => { for (const l of x.listings) { const v = rand(); if (v < 0.2) delete l.cond; else if (v < 0.35) delete l.condIdx; } if (rand() < 0.3) (x.landmarks ??= {})[x.listings[0]?.bbl] = x.month; } }),
     contractNoiYr: q((s, [b, m]) => E.contractNoiYr(rec(s, b), s.econ, H(s, b), m), (s) => held(s).flatMap((b) => [[b, s.month], [b, s.month + 12]])),
+  });
   // batch 5: value.ts's ask, flats, occupancy and income reads
   /** A deed's ask: the building's stance, one use's own, none; landmarked; the flats priced by the leasing office. */
   function prepAsk(x) {

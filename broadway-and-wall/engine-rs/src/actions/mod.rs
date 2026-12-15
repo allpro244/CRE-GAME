@@ -12,6 +12,7 @@ use crate::state::types::GameState;
 use serde_json::Value;
 
 pub mod debt;
+pub mod quotes;
 
 /// What an action answers besides the state.
 #[derive(Default)]

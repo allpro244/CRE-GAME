@@ -263,6 +263,14 @@ const ACTIONS = {
   declinePrivateAsk: { ts: (s, a) => E.declinePrivateAsk(s, ...a), cases: (s) => [...(s.privateAsks ?? []).map((o) => [o.id]), ["nope"]], prep: (x) => ACTIONS.privateState(x) },
   acceptPrivateBorrowQuote: { ts: (s, a) => E.acceptPrivateBorrowQuote(s, parcels, ...a), cases: (s) => [...(s.privateBorrowQuotes ?? []).map((o) => [o.id]), ["nope"]], prep: (x) => ACTIONS.privateState(x) },
   declinePrivateBorrowQuote: { ts: (s, a) => E.declinePrivateBorrowQuote(s, ...a), cases: (s) => [...(s.privateBorrowQuotes ?? []).map((o) => [o.id]), ["nope"]], prep: (x) => ACTIONS.privateState(x) },
+  // read only: the refinance card on each deed (the refinance states), and its advice line on it at a few needs
+  refiQuotes: { read: true, refused: (r) => !r.quotes.length, ts: (s, a) => E.refiQuotes(s, parcels, ...a), cases: (s) => [...Object.keys(s.holdings ?? {}), "9999999999"].map((b) => [b]), prep: (x) => ACTIONS.refinance.prep(x) },
+  deskAdvice: {
+    read: true, refused: (r) => r === undefined,
+    ts: (s, a) => E.deskAdvice(...a),
+    cases: (s) => Object.keys(s.holdings ?? {}).flatMap((b) => { const q = E.refiQuotes(s, parcels, b).quotes; return [[q, 0, false], [q, 5e5, true], [q, 3e6, true], [q, 5e7, false]]; }),
+    prep: (x) => ACTIONS.refinance.prep(x),
+  },
   // debt.ts buyRateCap: each deed and one not held; floating or fixed (by the flag or a "float" product), a short
   // or long bench, a cap already bought, the premium beyond cash and the line or paid partly from the line
   buyRateCap: {
@@ -396,7 +404,7 @@ for (const seed of SEEDS) {
           const h = JSON.parse(head);
           if (!A.read && (err ?? null) !== (h.err ?? null)) out.push(`err: ${JSON.stringify(err)} vs ${JSON.stringify(h.err)}`);
           if ((msg ?? null) !== (h.msg ?? null)) out.push(`msg: ${JSON.stringify(msg)} vs ${JSON.stringify(h.msg)}`);
-          if (A.read) diff(JSON.parse(JSON.stringify(rest.read)), JSON.parse(ret, noNegZero), "return", out);
+          if (A.read) diff(JSON.parse(JSON.stringify(rest.read) ?? "null"), JSON.parse(ret, noNegZero), "return", out);
           else if (Object.keys(rest).length || ret !== "null") diff(JSON.parse(JSON.stringify(Object.keys(rest).length ? rest : null)), JSON.parse(ret, noNegZero), "return", out);
           checked++;
           if (err) refused[name] = (refused[name] ?? 0) + 1; else moved[name] = (moved[name] ?? 0) + 1;

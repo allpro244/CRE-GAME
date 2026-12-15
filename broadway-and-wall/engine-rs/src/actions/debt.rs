@@ -59,6 +59,13 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "declinePrivateAsk" => done(crate::month::privatecredit::decline_private_ask(s, &super::text(args, 0))),
         "acceptPrivateBorrowQuote" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::privatecredit::accept_private_borrow_quote(s, dv, p, snap, &b))) }
         "declinePrivateBorrowQuote" => done(crate::month::privatecredit::decline_private_borrow_quote(s, &super::text(args, 0))),
+        // read only: the refinance card and its advice line
+        "refiQuotes" => { let b = super::text(args, 0); let v = with_town(s, |s, dv, p, snap| super::quotes::refi_quotes(s, dv, p, snap, &b)); Outcome { ret: Some(v), ..Default::default() } }
+        "deskAdvice" => {
+            let qs: Vec<Value> = args.first().and_then(|v| v.as_array()).cloned().unwrap_or_default();
+            let a = super::quotes::desk_advice(&qs, num(args, 1), args.get(2).and_then(|v| v.as_bool()).unwrap_or(false));
+            Outcome { ret: Some(a.map_or(Value::Null, Value::String)), ..Default::default() }
+        }
         "buyRateCap" => buy_rate_cap(s, &super::text(args, 0)),
         "placeMezz" => place_mezz(s, &super::text(args, 0)),
         // read only: the quote the mezz panel shows

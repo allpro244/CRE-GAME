@@ -453,6 +453,11 @@ const TABLES = [
   ["PRODUCT_LABELS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.label.split(" · ")[0]]))],
   // ...and whole, as the refinance and facility desks print it (debt.ts refinance, facility.ts facilityQuotes)
   ["PRODUCT_FULL_LABELS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.label]))],
+  // the fields the refinance card copies off a sheet as the sheet has them (a missing one stays missing), as JSON
+  // (debt.ts refiQuotes)
+  ["PRODUCT_CARD", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, JSON.stringify({ label: p.label, blurb: p.blurb, lender: p.lender, bridge: p.bridge,
+    maxLTV: p.maxLTV, ltvMaintenance: p.ltvMaintenance, minDSCR: p.minDSCR, ioM: p.ioM, termM: p.termM, amortYears: p.amortYears, points: p.points,
+    recourse: p.recourse, prepay: p.prepay, prepayM: p.prepayM, kicker: p.kicker, floating: p.floating })]))],
   // cityscale.ts sizeAreaScale by declared size (read through debt.ts holdMaxOf on a $1B sheet), and the standard island's lot count
   ["SIZE_AREA_SCALE", Object.fromEntries(["hamlet", "town", "city", "metro", "giant"].map((k) => [k, E.holdMaxOf({ citySize: k, econ: { cpi: 1 } }, { maxLoan: 1e9 }) / 1e9]))],
   ["STANDARD_LOTS", Math.round(2000 / (E.holdMaxOf({ citySize: "none", cityLots: 2000, econ: { cpi: 1 } }, { maxLoan: 1e9 }) / 1e9))],

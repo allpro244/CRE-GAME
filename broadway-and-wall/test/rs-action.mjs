@@ -236,6 +236,34 @@ function leaseholdState(x) {
   if (own.length > 1 && rand() < 0.25) x.facility = { bbls: [own[own.length - 1]], balance: 1e6, drawn: 1e6, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: m - 10, maturityM: m + 40, ioUntilM: m, amortYears: 30, monthlyPmt: 6e3, minDSCR: 1.2, maxLTV: 0.7, recourse: true };
   if (rand() < 0.25) { x.cash = 0; x.loc = { ...(x.loc ?? {}), balance: 1e12, drawnTotal: 1e12 }; }
 }
+/**
+ * States for a recap: syndicates on the player's deeds, seasoned (delivered a year ago, or formed two years ago) or
+ * not, one on the market, one under construction; the investors' waterfall at its various stages, a control share
+ * (the transfer tax) or a minority one; the sponsor's band; the account and the line thin.
+ */
+function recapState(x) {
+  const own = Object.keys(x.holdings ?? {});
+  const m = x.month;
+  x.syndications = {};
+  own.forEach((b, i) => {
+    if (i > 0 && rand() < 0.3) return;
+    const lpC = 1e6 + rand() * 4e6, called = lpC * (rand() < 0.4 ? 1 : 0.5 + 0.5 * rand());
+    const hurdles = rand() < 0.5 ? [0.08] : [0.1, 0.12, 0.18];
+    const w = { bbl: b, investor: rand() < 0.5 ? "Friends and family" : "Local private investors", formedM: m - (rand() < 0.8 ? 30 : 10), lpShare: 0.8,
+      lpCommit: lpC, lpCalled: called, lpDist: rand() * called * 0.5, gpIn: called / 4, gpDist: 0, hurdles, promotes: hurdles.map((_, k) => [0, 0.2, 0.3][k] ?? 0.2),
+      lpBal: hurdles.map(() => called * (1 + rand() * 0.3)), gpBal: rand() < 0.3 ? 0 : 3e5, lpCap: called, gpCap: rand() < 0.5 ? called / 4 : called * 2,
+      pending: 0, tagged: 0, settled: 0, lpFlows: [m - 30, -called] };
+    if (rand() < 0.4) w.sources = { ff: lpC * 0.4, local: lpC * 0.6 };
+    x.syndications[b] = w;
+    const h = x.holdings[b];
+    const u = rand();
+    if (u < 0.5) h.deliveredM = m - 13 - Math.floor(rand() * 20);
+    else if (u < 0.65) h.deliveredM = m - 3;
+    else if (u < 0.72) h.sale = { ask: 4e6, listedM: m - 1, mode: "marketed" };
+  });
+  if (x.reputation && rand() < 0.5) x.reputation.band = ["Unknown", "Emerging", "Proven", "Institutional"][Math.floor(rand() * 4)];
+  if (rand() < 0.25) { x.cash = 0; x.loc = { ...(x.loc ?? {}), balance: 1e12, drawnTotal: 1e12 }; }
+}
 const ACTIONS = {
   // credit.ts: the line drawn (nothing, a little, what is left, too much) and paid down
   drawLoc: {
@@ -604,6 +632,9 @@ const ACTIONS = {
     cases: (s) => [...Object.keys(s.holdings ?? {}).slice(0, 5).map((b) => [b]), ["9999999999"]] },
   buyLandBack: { ts: (s, a) => E.buyLandBack(s, parcels, ...a), prep: leaseholdState,
     cases: (s) => [...Object.keys(s.holdings ?? {}).slice(0, 5).map((b) => [b]), ["9999999999"]] },
+  // recap.ts: the sponsor buys its syndicate's investors out of a stabilised deal
+  recapBuyout: { ts: (s, a) => E.recapBuyout(s, parcels, ...a), prep: recapState,
+    cases: (s) => [...Object.keys(s.syndications ?? {}).slice(0, 4).map((b) => [b]), ...Object.keys(s.holdings ?? {}).slice(0, 1).map((b) => [b]), ["9999999999"]] },
 };
 
 function jitter(o, depth) {

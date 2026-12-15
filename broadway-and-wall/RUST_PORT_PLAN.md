@@ -1822,6 +1822,24 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - 56 replays match. Every deadline kind is reached except `invest_end`, which no state here
     carries (TypeScript reads none either).
 
+- **What a sale writes** is ported, so every sale in the month can record itself.
+  - `month/tape.rs` writes the cap and land tapes (propmarket.ts `printTrade`, `impliedCap`,
+    `pushPrint`, `capSee`, `apprSee`, `gridAdd`, `closeYear`, `features`, `deedIdx`,
+    `printLandTrade`, `impliedLandLevel`, `pushLandPrint`, `landX`; value.ts `noteApprCheck`,
+    `rawMarketAppraisal` for deeds that are not yours).
+  - `month/comps.rs` records the sale (comps.ts `recordComp`, `landEvidenceAdj`,
+    `landEvidenceWeight`; acquire.ts `noteConcession`, `sellerKeyOf`).
+  - Everything is pub for rivalBuys and the sales and survey steps. The tapes' reads stay in
+    capread.rs and propmarket.rs (now pub(super)).
+  - The land kernel has `land::land_read_full`, which returns LandRead's income and its texture.
+    LandRead's `texture` is the seed, 0.30 of the texture.
+  - The replay `recordCompAll` covers buildings and lots, at four prices and grades, with income and
+    other plans, distress and off-market sales. A PREP dates the appraisers' open year back so a
+    print closes it, and gives the forced-sale discount a measured weight.
+  - 56 replays match. They reach cap prints, land prints and year closes.
+  - TRAP: TypeScript's `features` reads `demandLinear(score) / 100`, which is not always
+    `demandIdx` to the last bit.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

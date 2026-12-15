@@ -1289,6 +1289,32 @@ const ALL = {
     }
     return [got?.id ?? null, held.pool];
   }),
+  // comps.ts recordComp on a spread of deeds not the player's (buildings and lots, several prices, grades, plans and
+  // terms), each with acquire.ts sellerKeyOf before and noteConcession after
+  recordCompAll: (s) => {
+    const keys = Object.keys(parcels);
+    const visit = [...new Set([...keys.filter((k) => parcels[k].class === "land").slice(0, 4), ...s.listings.map((l) => l.bbl), ...s.rivals.flatMap((r) => r.bbls).slice(0, 10), ...keys.filter((_, i) => i % 131 === 5)])]
+      .filter((b) => !s.holdings[b]).slice(0, 16);
+    const out = [];
+    visit.forEach((b, j) => {
+      const rec = E.resolveRec(parcels, s, b);
+      if (!rec) return;
+      const li = s.listings.find((l) => l.bbl === b);
+      const base = li ? li.ask : 1e6 + rec.bldgArea * 150 + rec.lotArea * 50;
+      const price = base * [1, 0.6, 1.4, 0.9][j % 4];
+      out.push(E.sellerKeyOf(s, parcels, b));
+      const n0 = [s.capTape?.length ?? 0, s.landTape?.length ?? 0, s.capTape?.at(-1), s.landTape?.at(-1)];
+      E.recordComp(s, parcels, rec, price, `buyer${j}`, `seller${j}`, j % 3 === 1, [undefined, "worn", "good", "standard"][j % 4], j % 5 === 2,
+        [undefined, "hold", "build", "lease_up_sell", "reposition"][j % 5]);
+      // RS_COVER=1: the tapes the sale printed on
+      if (process.env.RS_COVER) {
+        const k = `recordCompAll: ${rec.class === "land" || !(rec.bldgArea > 0) ? "lot" : "building"}${s.capTape?.at(-1) !== n0[2] ? ", cap print" : ""}${s.landTape?.at(-1) !== n0[3] ? ", land print" : ""}`;
+        cover[k] = (cover[k] ?? 0) + 1;
+      }
+      E.noteConcession(s, `firm:x${j % 3}`, base, price);
+    });
+    return out;
+  },
   // not a step: every firm's position (rivals.ts positionOf), every third one read with no parcel table
   positionAll: (s) => s.rivals.map((r, k) => {
     const x = E.positionOf(s, k % 3 === 0 ? null : parcels, r);
@@ -2942,6 +2968,12 @@ const PREP = {
   },
   // the seller's situation (sellerAll's), firms that built the deed they sell (its team re-sized), failed sellers
   // with estates to pay, deal investors and ledgers on the deeds, deal logs absent, and register buys pending
+  // recordCompAll: the appraisers' open year dated back a year, so the next print closes it (propmarket.ts closeYear)
+  recordCompAll: (x) => {
+    for (const ix of [...Object.values(x.econ.capIdx ?? {}), x.econ.landIx]) if (ix?.cur && rand() < 0.6) ix.cur.yr -= 1;
+    // the tape's measured discount on a sale against a deadline (comps.ts landForcedRead)
+    if (rand() < 0.5) x.econ.landForced = { adj: 0.8 + rand() * 0.3, w: rand(), nF: 3, nM: 5 };
+  },
   // positionAll: the heirs' and the called-home clocks, and leverage over the mandate's ceiling
   positionAll: (x) => {
     for (const r of x.rivals ?? []) {

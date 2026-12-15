@@ -85,6 +85,8 @@ pub mod streetread;
 pub mod claimjob;
 pub mod closing;
 pub mod position;
+pub mod tape;
+pub mod comps;
 pub mod transfer;
 pub mod investors;
 pub mod workout;
@@ -1671,6 +1673,31 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     x.deadlines.iter().map(|d| serde_json::json!([d.kind, d.bbl, nn(d.hardM), nn(d.exec), nn(d.slack), d.n.map(nn), d.gap.map(nn)])).collect::<Vec<_>>(),
                     [nn(t.hold_y), nn(t.equity_yr), nn(t.deal_equity), nn(t.sells_yr), nn(t.planned), nn(t.acq), nn(t.n), nn(t.slots), nn(t.l), nn(t.am)],
                     [st.acq, st.N, st.slots, st.L]]));
+            }
+            ret(&out)
+        }),
+        // comps.ts recordComp on a spread of deeds not the player's (buildings and lots, several prices, grades, plans and
+        // terms), each with acquire.ts sellerKeyOf before and noteConcession after; test/rs-step.mjs asks the same
+        "recordCompAll" => return lots::with_parcels(|p| {
+            let keys: Vec<&str> = p.keys().collect();
+            let mut visit: Vec<String> = keys.iter().filter(|k| p.get(k).is_some_and(|r| r.class == crate::state::types::AssetClass::Land)).take(4).map(|k| k.to_string()).collect();
+            visit.extend(s.listings.iter().map(|l| l.bbl.clone()));
+            visit.extend(s.rivals.iter().flat_map(|r| r.bbls.iter().cloned()).take(10));
+            visit.extend(keys.iter().enumerate().filter(|(i, _)| i % 131 == 5).map(|(_, k)| k.to_string()));
+            let mut seen = std::collections::HashSet::new();
+            visit.retain(|b| seen.insert(b.clone()));
+            visit.retain(|b| s.holdings.get(b).is_none());
+            visit.truncate(16);
+            let mut out: Vec<String> = Vec::new();
+            for (j, b) in visit.iter().enumerate() {
+                let Some(rec) = maturities::Town::new(s, p).rec(s, b) else { continue };
+                let base = match s.listings.iter().find(|l| &l.bbl == b) { Some(l) => l.ask.0, None => 1e6 + rec.bldgArea.0 * 150.0 + rec.lotArea.0 * 50.0 };
+                let price = base * [1.0, 0.6, 1.4, 0.9][j % 4];
+                let cond = [None, Some("worn"), Some("good"), Some("standard")][j % 4];
+                let plan = [None, Some("hold"), Some("build"), Some("lease_up_sell"), Some("reposition")][j % 5];
+                out.push(comps::seller_key_of(s, p, b));
+                comps::record_comp(s, &rec, price, &format!("buyer{j}"), &format!("seller{j}"), j % 3 == 1, cond, j % 5 == 2, plan);
+                comps::note_concession(s, &format!("firm:x{}", j % 3), base, price);
             }
             ret(&out)
         }),

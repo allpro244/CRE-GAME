@@ -272,6 +272,12 @@ const TABLES = [
   ["FUND_PROMOTE", E.FUND_PROMOTE],
   // investors.ts PITCH_MULT.conservative: how a firm pitches a deal (rivals.ts dealPitch)
   ["PITCH_CONSERVATIVE", E.PITCH_MULT.conservative],
+  // comps.ts MAX_COMPS, SALES_TAPE_M; propmarket.ts TAPE_MAX, YRS_KEPT, LAND_REF_LOT (the comps sheet and the tapes, comps.rs and tape.rs)
+  ["MAX_COMPS", E.MAX_COMPS],
+  ["SALES_TAPE_M", E.SALES_TAPE_M],
+  ["TAPE_MAX", E.TAPE_MAX],
+  ["YRS_KEPT", E.YRS_KEPT],
+  ["LAND_REF_LOT", E.LAND_REF_LOT],
   ["PSA_TAPE_M", E.PSA_TAPE_M],
   // dev.ts PROGRAMS (id, $/sf, months): one job per part; "roof" is priced a foot of roof (dev.ts programArea); leasing.ts TI_ASK is above
   ["PROGRAMS", E.PROGRAMS.map((p) => [p.id, p.costPsf, p.months])],

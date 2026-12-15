@@ -513,7 +513,9 @@ pub fn land_psf(r: &Rec, cx: &Ctx) -> f64 { land_read(r, cx).0 }
 
 /// readLand's price and which piece of evidence carried the most of it (LandRead.winner: 0 builder,
 /// 1 holder, 2 sales, 3 texture).
-pub fn land_read(r: &Rec, cx: &Ctx) -> (f64, u8) {
+pub fn land_read(r: &Rec, cx: &Ctx) -> (f64, u8) { let (psf, winner, _, _) = land_read_full(r, cx); (psf, winner) }
+/// readLand in full: (price, winner, LandRead.income, LandRead.texture), the last being the texture's seed (texture x 0.30), as LandRead carries it.
+pub fn land_read_full(r: &Rec, cx: &Ctx) -> (f64, u8, f64, f64) {
     let m = cx.m;
     let mean = m.locIdxMean.unwrap_or(0.62);
     let level = max(0.35, 1.0 + 0.85 * (demand_idx(r.demand) - mean));
@@ -536,7 +538,7 @@ pub fn land_read(r: &Rec, cx: &Ctx) -> (f64, u8) {
     let mut winner = if ripe { 0u8 } else { 1u8 };
     let mut top = f64::NEG_INFINITY;
     for (k, v) in [(winner, LAND_CREDIBILITY * income), (2u8, w_sales * sales), (3u8, w_s * seed)] { if v > top { top = v; winner = k; } }
-    (psf, winner)
+    (psf, winner, income, seed)
 }
 
 /// Checks the market's arrays are as long as the land path indexes them.

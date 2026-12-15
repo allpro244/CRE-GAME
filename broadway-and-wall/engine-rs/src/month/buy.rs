@@ -128,3 +128,63 @@ pub fn all_in_cost_pct(p: &super::quote::Product, rate_pct: f64) -> f64 {
     let cap = if p.floating { super::tables::CAP_PREMIUM_PCT } else { 0.0 };
     crate::fmt::to_fixed(rate_pct + (super::tables::get(super::tables::PRODUCT_POINTS, p.id).unwrap_or(0.0) + cap) * 100.0 / hold_yrs, 2).parse::<f64>().unwrap()
 }
+
+/// actions.ts buyQuote: the loan a desk writes you on a purchase, and what the closing asks of you.
+#[derive(Clone, Debug, Default)]
+pub struct BuyQuote {
+    pub principal: f64, pub rate_pct: f64, pub sheet_pct: Option<f64>, pub equity: f64, pub deposits: f64, pub cap_premium: f64, pub points_fee: f64,
+    pub bind: &'static str, pub ltv_cap: f64, pub uw_dscr: f64, pub appraised: f64, pub uw_basis: f64, pub overpay: f64, pub all_in_pct: f64,
+    pub uw_noi: f64, pub model_bound: bool, pub req_dscr: f64, pub stab_value: f64, pub stab_noi: f64,
+    pub sheet_why: Option<String>, pub advance_why: Option<String>, pub guarantor_why: Option<String>,
+}
+fn nw(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) -> f64 {
+    let mut dv = super::streetmonth::DeskViews::new(p);
+    let mut snap = super::lots::TownSnap::new(s, p);
+    super::networth::net_worth(s, &mut dv, p, &mut snap)
+}
+pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, price: f64, product: &str, lev: f64) -> BuyQuote {
+    use super::{playerquote as pq, quote as qt};
+    let rec = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl) };
+    let closing = round(price * super::tables::BUY_CLOSING);
+    let deposits = incoming_deposits(s, bbl);
+    let base = BuyQuote { equity: price + closing - deposits, deposits, bind: "none", uw_basis: price, ..Default::default() };
+    let Some(rec) = rec.filter(|_| product != "cash") else { return base };
+    let prod = qt::product_by_id(product).unwrap_or_else(|| qt::products().next().unwrap());
+    let grade = conveyed_grade(s, &rec, bbl);
+    let ltv0 = |s: &GameState| pq::stated_ltv(s, &prod, None, None, qt::LossAt::default(), 1.0);
+    let no_loan = |s: &GameState, bind: &'static str, rate: f64| BuyQuote { rate_pct: rate, bind, ltv_cap: ltv0(s), ..base.clone() };
+    if !pq::product_open(s, &prod) || !qt::window_open(s, &prod) { return no_loan(s, "closed", 0.0); }
+    if !pq::condition_ok(&prod, Some(grade), rec.buildSpec.map(|v| v.0)) { return no_loan(s, "condition", 0.0); }
+    let appraised = super::planning::market_appraisal(s, p, &rec, bbl, Some(grade));
+    let uw_basis = if appraised > 0.0 { min(price, appraised) } else { price };
+    let overpay = max(0.0, price - uw_basis);
+    let stab = super::balloon::stab_view_for(&rec, &s.econ, grade, uw_basis, None);
+    let uw_noi = super::room::in_place_noi(s, &rec, bbl, uw_basis);
+    let g1 = nw(s, p);
+    let q = pq::quote(s, &prod, uw_basis, uw_noi, Some(rec.class.as_str()), stab, Some(grade), Some(g1), Some(appraised));
+    let levered = round(q.principal * max(0.0, min(1.0, lev)));
+    if levered < super::tables::MIN_ACQ_LOAN {
+        return BuyQuote { appraised, uw_basis, overpay, ..no_loan(s, if levered > 0.0 { "minloan" } else { "income" }, q.rate_pct) };
+    }
+    let principal = levered;
+    let g2 = nw(s, p);
+    let (rate, sheet) = player_rate(s, &prod, q.rate_pct, principal, uw_basis, uw_noi, Some(grade), Some(rec.class.as_str()), stab, Some(g2), rec.buildSpec.map(|v| v.0), Some(appraised));
+    let ltv_cap = q.stated_ltv.unwrap_or_else(|| ltv0(s));
+    let capped = ltv_cap * uw_basis;
+    let cap_premium = if prod.floating { super::rivaldebt::cap_premium_on(principal) } else { 0.0 };
+    let points_fee = round(principal * super::tables::get(super::tables::PRODUCT_POINTS, prod.id).unwrap_or(0.0));
+    let bind = if q.guarantor_constrained == Some(true) { "guarantor" }
+        else if overpay > price * 0.005 { "appraisal" }
+        else if q.stab_constrained == Some(true) { "stab" }
+        else if q.dscr_constrained { "dscr" }
+        else if q.dy_constrained { "dy" }
+        else if q.principal < capped * 0.995 { "credit" }
+        else { "ltv" };
+    BuyQuote {
+        principal, rate_pct: rate, sheet_pct: Some(sheet), equity: price - principal + closing + cap_premium + points_fee - deposits, deposits, cap_premium, points_fee,
+        bind, ltv_cap, uw_dscr: q.uw_dscr.unwrap_or(0.0), sheet_why: q.sheet_why.clone(), advance_why: q.advance_why.clone(), all_in_pct: all_in_cost_pct(&prod, rate),
+        guarantor_why: q.guarantor_why.clone(), appraised, uw_basis, overpay, uw_noi,
+        model_bound: q.model_constrained == Some(true) || (prod.bridge && q.dscr_constrained),
+        req_dscr: qt::required_dscr(s, &prod, Some(grade)), stab_value: stab.map_or(0.0, |v| v.value), stab_noi: stab.map_or(0.0, |v| v.noi_yr),
+    }
+}

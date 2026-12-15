@@ -1,0 +1,130 @@
+#!/usr/bin/env node
+// THE INTERFACE SWITCH'S WRAPPERS (RUST_PORT_PLAN.md, the interface switch): writes src/iface/gen/<module>.ts for
+// each engine module the interface imports a Rust-answered function from. Each file re-exports the engine module
+// whole and overrides the functions Rust's action entry answers with `via(...)` (src/iface/runtime.ts), so every
+// other export falls through to TypeScript untouched. The Vite plugin (vite.config.ts) points the interface's
+// `@/engine/<module>` imports at these files.
+//
+// Each wrapped function's spec (what its arguments are, what it returns) is read from its TypeScript signature
+// with the compiler's checker, not written by hand:
+//   arguments: GameState "state", ParcelTable "parcels", Adjacency "adj", Econ "econ", ParcelRecord "rec",
+//              Holding "holding"; any other type "json" (a function, Map, Set or class instance stops the run).
+//   return:    GameState "state" (a setter), an object with `s: GameState` "act", anything else "read".
+// HAND below holds the exceptions, each with its reason; a function listed there with `skip` is not wrapped.
+//
+//   node tools/rs-iface-gen.mjs           (write src/iface/gen/)
+//   node tools/rs-iface-gen.mjs --check   (CI: fail only on a wrapper whose Rust arm is gone; an arm with no wrapper
+//                                          yet falls through to TypeScript and is counted, not failed, so a new arm
+//                                          needs no regeneration: the merge trains regenerate gen/)
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { APP, SRC, interfaceCalls, rustArms } from "./lib/rs-iface-lists.mjs";
+
+const GEN = join(SRC, "iface", "gen");
+const CHECK = process.argv.includes("--check");
+
+/** Exceptions to what the signature says: "module:name" -> { skip?: reason, args?: [...], ret?: ... }. */
+const HAND = {};
+
+const { kind, used } = interfaceCalls();
+const arms = rustArms();
+const wrapped = [...used.keys()].filter((k) => kind.get(k) === "fn" && arms.has(k.split(":")[1])).sort();
+// one arm answers one name: two engine modules exporting a wrapped name would send both to it
+{
+  const by = new Map();
+  for (const k of wrapped) { const n = k.split(":")[1]; by.set(n, [...(by.get(n) ?? []), k]); }
+  const two = [...by.values()].filter((v) => v.length > 1);
+  if (two.length) { console.error(`rs-iface-gen: one Rust arm, two engine functions: ${two.map((v) => v.join(" & ")).join("; ")} (name one in HAND)`); process.exit(1); }
+}
+
+if (CHECK) {
+  const onDisk = !existsSync(GEN) ? [] : readdirSync(GEN, { recursive: true }).filter((p) => String(p).endsWith(".ts"));
+  const have = onDisk.flatMap((p) => [...readFileSync(join(GEN, String(p)), "utf8").matchAll(/^export const (\w+):/gm)].map((m) => m[1]));
+  const gone = have.filter((n) => !arms.has(n));
+  const notYet = wrapped.filter((k) => !have.includes(k.split(":")[1]));
+  if (gone.length) { console.error(`rs-iface-gen: wrappers whose Rust arm is gone: ${gone.join(", ")} (node tools/rs-iface-gen.mjs)`); process.exit(1); }
+  console.log(`rs-iface-gen: ${have.length} wrappers, each with its Rust arm; ${notYet.length} arms not yet wrapped (they answer in TypeScript until gen/ is regenerated)`);
+  process.exit(0);
+}
+
+const ts = (await import("typescript")).default;
+const fileOf = (mod) => [".ts", ".tsx"].map((x) => join(SRC, "engine", mod + x)).find(existsSync);
+const mods = [...new Set(wrapped.map((k) => k.split(":")[0]))];
+const program = ts.createProgram(mods.map(fileOf), {
+  target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
+  strict: true, skipLibCheck: true, noEmit: true, resolveJsonModule: true, jsx: ts.JsxEmit.ReactJSX,
+  baseUrl: APP, paths: { "@/*": ["./src/*"] }, lib: ["lib.es2022.d.ts", "lib.dom.d.ts"],
+});
+const checker = program.getTypeChecker();
+
+const NAMED = { GameState: "state", ParcelTable: "parcels", Adjacency: "adj", Econ: "econ", ParcelRecord: "rec", Holding: "holding" };
+/** A type's alias or interface name, with null and undefined stripped from a union. */
+function named(t) {
+  const parts = t.isUnion() ? t.types.filter((u) => !(u.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null))) : [t];
+  if (parts.length !== 1) return null;
+  const p = parts[0];
+  return (p.aliasSymbol ?? p.getSymbol())?.getName() ?? null;
+}
+/** Why a type cannot cross as JSON, or null. */
+function notJson(t, seen = new Set()) {
+  if (seen.has(t)) return null;
+  seen.add(t);
+  if (t.isUnion() || t.isIntersection()) { for (const u of t.types) { const w = notJson(u, seen); if (w) return w; } return null; }
+  if (t.getCallSignatures().length) return "a function";
+  const n = t.getSymbol()?.getName();
+  if (["Map", "Set", "WeakMap", "WeakSet", "Date", "Promise"].includes(n)) return `a ${n}`;
+  if (t.getSymbol()?.flags & ts.SymbolFlags.Class) return `a class instance (${n})`;
+  return null;
+}
+
+const specs = new Map(); // module -> [[name, spec]]
+const problems = [];
+for (const key of wrapped) {
+  const [mod, name] = key.split(":");
+  const hand = HAND[key] ?? {};
+  if (hand.skip) continue;
+  const sf = program.getSourceFile(fileOf(mod));
+  const sym = checker.getExportsOfModule(checker.getSymbolAtLocation(sf)).find((s) => s.getName() === name);
+  if (!sym) { problems.push(`${key}: not found`); continue; }
+  const sigs = checker.getTypeOfSymbolAtLocation(sym, sf).getCallSignatures();
+  if (sigs.length !== 1) { problems.push(`${key}: ${sigs.length} signatures (name it in HAND)`); continue; }
+  const sig = sigs[0];
+  const args = hand.args ?? sig.getParameters().map((p) => {
+    const t = checker.getTypeOfSymbolAtLocation(p, sf);
+    const k = NAMED[named(t)];
+    if (k) return k;
+    const w = notJson(t);
+    if (w) problems.push(`${key}: parameter ${p.getName()} is ${w}`);
+    return "json";
+  });
+  let ret = hand.ret;
+  if (!ret) {
+    const r = sig.getReturnType();
+    const sProp = r.getProperty?.("s");
+    ret = named(r) === "GameState" ? "state" : sProp && named(checker.getTypeOfSymbolAtLocation(sProp, sf)) === "GameState" ? "act" : "read";
+  }
+  if (!specs.has(mod)) specs.set(mod, []);
+  specs.get(mod).push([name, { ret, args }]);
+}
+if (problems.length) { console.error("rs-iface-gen: cannot place\n  " + problems.join("\n  ")); process.exit(1); }
+
+const files = new Map();
+for (const [mod, fns] of [...specs].sort()) {
+  const up = "../".repeat(mod.split("/").length);
+  files.set(`${mod}.ts`, [
+    "// GENERATED by tools/rs-iface-gen.mjs from the engine's signatures and engine-rs/src/actions: do not edit.",
+    `// The interface's \`@/engine/${mod}\` (vite.config.ts): the module whole, and the functions Rust answers through the switch.`,
+    `export * from "@/engine/${mod}";`,
+    `import * as T from "@/engine/${mod}";`,
+    `import { via } from "${up}runtime";`,
+    "",
+    ...fns.map(([name, spec]) => `export const ${name}: typeof T.${name} = via("${name}", T.${name}, ${JSON.stringify(spec)});`),
+    "",
+  ].join("\n"));
+}
+
+{
+  rmSync(GEN, { recursive: true, force: true });
+  for (const [p, t] of files) { mkdirSync(join(GEN, p, ".."), { recursive: true }); writeFileSync(join(GEN, p), t); }
+  console.log(`rs-iface-gen: wrote ${wrapped.length} functions in ${files.size} modules to src/iface/gen`);
+}

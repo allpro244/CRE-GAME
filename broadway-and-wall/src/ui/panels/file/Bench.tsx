@@ -59,7 +59,7 @@ const psf2 = (x: number) => `$${x.toFixed(2)}`;
 // landlord book every owner asks from (absorption.ts currentAskPsfYr,
 // streetRolls.ts) — not the rent leases sign at, so it is called that, and the
 // market rent is printed beside it.
-const pctWord = (p: number) => (p === 0 ? "the street's book" : `${p > 0 ? "+" : "−"}${Math.abs(p)}% on the street's book`);
+const pctWord = (p: number) => (p === 0 ? "the market ask" : `${p > 0 ? "+" : "−"}${Math.abs(p)}% on the market ask`);
 const useName = (u: string) => CLASS_LABEL[u as BuiltClass] ?? u;
 
 export interface P { f: FileRead; game: GameState; parcels: ParcelTable }
@@ -171,12 +171,12 @@ function PctSlider({ v, set, label }: { v: number; set: (n: number) => void; lab
       </div>
       <button type="button" className="pf-step" aria-label={`${label}: one point more`} onClick={() => set(clamp(v + 1))}>+</button>
       <button type="button" className="pf-step pf-step5" aria-label={`${label}: five points more`} onClick={() => set(clamp(v + 5))}>+5</button>
-      <input className="pf-ask-type" inputMode="numeric" aria-label={`${label}: points against the street's ask, typed`}
-        title="Type the ask against what the street's landlords ask, in percent (−20, 0, 7)"
+      <input className="pf-ask-type" inputMode="numeric" aria-label={`${label}: points against the market ask, typed`}
+        title="Type your ask against the market ask (what landlords here are asking), in percent (−20, 0, 7)"
         value={typed ?? String(v)} onChange={(e) => setTyped(e.target.value)} onBlur={done}
         onKeyDown={(e) => { if (e.key === "Enter") done(); if (e.key === "Escape") setTyped(null); }} />
       <button type="button" className={"btn btn-sm" + (v === 0 ? " btn-on" : "")} aria-pressed={v === 0}
-        title="Ask what the street's landlords are asking" onClick={() => set(0)}>Street</button>
+        title="Ask what landlords here are asking: the market ask, before free rent and fit-out" onClick={() => set(0)}>Market ask</button>
     </div>
   );
 }
@@ -246,8 +246,8 @@ function AskLever({ f, game, parcels }: P) {
             if (!(mk > 0) || !(eff > 0)) return null;
             const gap = Math.round((eff / mk - 1) * 100);
             return (
-              <div className="pf-dim" title="Landlords post an ask and tenants bargain down from it; leases sign between what the landlord will take and the ask. The market rent is where they sign, so most letters come in under the ask.">
-                {gap === 0 ? "Your ask, net of free rent and fit-out, is the market rent" : `Your ask, net of free rent and fit-out, is ${Math.abs(gap)}% ${gap > 0 ? "over" : "under"} the market rent`}{gap > 0 ? ": most letters will come in between the two" : ""}
+              <div className="pf-dim" title="Landlords post an ask and tenants bargain down from it; leases sign between what the landlord will take and the ask. The effective market rent is where they sign, so most letters come in under the ask.">
+                {gap === 0 ? "Your ask, net of free rent and fit-out, is the effective market rent" : `Your ask, net of free rent and fit-out, is ${Math.abs(gap)}% ${gap > 0 ? "over" : "under"} the effective market rent`}{gap > 0 ? ": most letters will come in between the two" : ""}
               </div>
             );
           })()}
@@ -266,7 +266,7 @@ function AskLever({ f, game, parcels }: P) {
       <Acts>
         <button type="button" className="btn btn-sm btn-buy" disabled={!dirty} onClick={commit}>Set the ask</button>
         {dirty && <button type="button" className="btn btn-sm" onClick={() => setDraft(saved)}>Reset</button>}
-        {!dirty && d.some((p) => p !== 0) && <button type="button" className="btn btn-sm" onClick={() => setAll(0)}>Back to the street ask</button>}
+        {!dirty && d.some((p) => p !== 0) && <button type="button" className="btn btn-sm" onClick={() => setAll(0)}>Back to the market ask</button>}
       </Acts>
     </>
   );

@@ -409,7 +409,7 @@ function tipFor(f: FileRead | null, k: string): [string, string, string] | null 
   if (k.startsWith("v:")) {
     const v = f.vac.find((x) => x.use === k.slice(2));
     if (!v) return null;
-    return [`Empty ${v.use} · ${sf(Math.round(v.vacant))}`, `Asking ${psf2(v.ask)} · market ${psf2(v.mkt)}`,
+    return [`Empty ${v.use} · ${sf(Math.round(v.vacant))}`, `Asking ${psf2(v.ask)} · effective ${psf2(v.mkt)}`,
       v.onMarketM !== null && v.onMarketM > 0 ? `${v.onMarketM} mo on the market` : "Click for the space"];
   }
   const x = f.tenants[Number(k.slice(1))];
@@ -828,7 +828,7 @@ function VacantCard({ f, v, back, onBench }: { f: FileRead; v: FileRead["vac"][n
       <div className="pf-who-sub">{sf(Math.round(v.vacant))} of {sf(Math.round(v.rentable))} {v.use}</div>
       <div className="pf-trio">
         <div><b>{psf2(v.ask)}</b><span>asking /sf</span></div>
-        <div><b className={over > 0.04 ? "pf-warn" : ""}>{Math.abs(over) < 0.005 ? "at mkt" : signed(over)}</b><span>vs {psf2(v.mkt)} market</span></div>
+        <div><b className={over > 0.04 ? "pf-warn" : ""}>{Math.abs(over) < 0.005 ? "at mkt" : signed(over)}</b><span>vs {psf2(v.mkt)} effective</span></div>
         <div><b className={(v.onMarketM ?? 0) >= 12 ? "pf-warn" : ""}>{v.onMarketM !== null ? `${v.onMarketM} mo` : "—"}</b><span>on the market</span></div>
       </div>
       <KV rows={[
@@ -903,7 +903,7 @@ export function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameS
         ["Your ask", `${psf2(fl.mark)} /sf/yr · ${usd(markMo)}/mo`, { title: fl.pricing === "office"
           ? "What a new household signs at here, and what a sitting one is offered at renewal: your leasing office's read of the guest cards, with your ask on top."
           : "What a new household signs at here, and what a sitting one is offered at renewal: the market rent for this block, with your ask on top." }],
-        d?.office != null && ["Leasing office reads", `${psf2(d.office)} /sf/yr`, { title: "The ask that would earn most over a year's lease, read off the guest cards of the households that toured here lately: what the street's landlords ask on theirs." }],
+        d?.office != null && ["Leasing office reads", `${psf2(d.office)} /sf/yr`, { title: "The ask that would earn most over a year's lease, read off the guest cards of the households that toured here lately: what other landlords here ask on theirs." }],
         d && fl.total > fl.leased && ["A flat waits", d.waitM >= 11.95 ? "nobody at your ask lately" : `about ${d.waitM.toFixed(1)} months at your ask`, { warn: d.waitM >= 3 }],
         ["Market here", `${psf2(mkt)} /sf/yr`],
         ["Rent a year", usd(rentYr), { strong: true, title: "The leases in place, each at the rent it was signed at." }],
@@ -936,7 +936,7 @@ export function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameS
           title="Ask the market rent for this block whatever comes to the door. Your ask moves it."
           onClick={() => useStore.getState().flatsPricing(f.bbl, "set")}>Hold the market rent</button>
         <button type="button" role="radio" aria-checked={fl.pricing === "office"} className={"btn btn-sm" + (fl.pricing === "office" ? " pf-on" : "")}
-          title="Ask what the guest cards say a flat lets for, as the street's landlords do: it fills faster when the cards run under the market, and can hold out on a few rich leads."
+          title="Ask what the guest cards say a flat lets for, as other landlords here do: it fills faster when the cards run under the market, and can hold out on a few rich leads."
           onClick={() => useStore.getState().flatsPricing(f.bbl, "office")}>Price from the cards</button>
       </div>
       <FlatsTerms f={f} fl={fl} markMo={markMo} />

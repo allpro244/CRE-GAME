@@ -12,7 +12,7 @@ use super::{lots, rent, stamps, value};
 use super::tables as T;
 
 fn tab(t: &[(&str, f64)], k: &str) -> f64 { t.iter().find(|r| r.0 == k).map_or(f64::NAN, |r| r.1) }
-fn cond_grade(idx: f64) -> &'static str {
+pub(super) fn cond_grade(idx: f64) -> &'static str {
     for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } }
     "obsolete"
 }

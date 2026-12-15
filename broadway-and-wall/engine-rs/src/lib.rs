@@ -18,6 +18,8 @@ pub mod state;
 pub mod month;
 #[cfg(feature = "typed-state")]
 pub mod actions;
+#[cfg(feature = "typed-state")]
+pub mod creation;
 
 /// The crate's version, read by the bridge to show the WebAssembly loaded.
 #[wasm_bindgen]
@@ -158,6 +160,14 @@ pub fn state_step(name: &str, text: &str) -> String {
 #[wasm_bindgen]
 pub fn action_json(name: &str, args: &str, text: &str) -> String {
     actions::action_json(name, args, text).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// Group (c), a new game (creation/mod.rs): one of newGame's steps on a state's JSON, or one of its pure pieces
+/// (state "null"), with its arguments (a JSON array). The state after it + "\u{1}" + what it returned; or "error: ...".
+#[wasm_bindgen]
+pub fn creation_json(name: &str, args: &str, text: &str) -> String {
+    creation::creation_json(name, args, text).unwrap_or_else(|e| format!("error: {e}"))
 }
 
 #[cfg(feature = "typed-state")]

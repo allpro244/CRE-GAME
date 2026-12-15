@@ -28,16 +28,14 @@ fn or0(x: Option<JsNum>) -> f64 { x.map_or(0.0, |v| v.0) }
 /// as the Investors page shows it (reputation.ts Evidence).
 struct Ev { m: f64, ev: f64, size: f64, investor: bool, misconduct: bool, kind: &'static str, label: String }
 
-/// standing.ts DeedReturn (what the reputation reads of it).
-pub struct DeedReturn { pub bbl: String, pub equity_in: f64, pub multiple: f64, pub irr: Option<f64>, pub years: f64 }
+/// standing.ts DeedReturn.
+pub struct DeedReturn { pub bbl: String, pub equity_in: f64, pub cash_back: f64, pub equity_now: f64, pub multiple: f64, pub irr: Option<f64>, pub years: f64 }
 
 use super::sale::partner_share;
 
-/// standing.ts returnsToDate, then recordMarks: the levered return on each deed with its own ledger,
-/// and the unlevered multiple on each other deed of the firm's own.
-pub fn record_marks(s: &mut GameState, p: &JsMap<ParcelRecord>) -> Vec<DeedReturn> {
-    let mut snap = lots::TownSnap::new(s, p);
-    let mut dv = streetmonth::DeskViews::new(p);
+/// standing.ts returnsToDate: the levered return on each deed with its own ledger, best IRR first (the Portfolio
+/// screen's and recordMarks' rows). It reads the marks through the desks' views, so it takes the caller's.
+pub fn returns_to_date(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, dv: &mut streetmonth::DeskViews) -> Vec<DeedReturn> {
     let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
     let m = s.month.0;
     let mut rows: Vec<DeedReturn> = Vec::new();
@@ -52,21 +50,32 @@ pub fn record_marks(s: &mut GameState, p: &JsMap<ParcelRecord>) -> Vec<DeedRetur
         while i < l.cf.len() { if l.cf[i].0 < 0.0 { inn -= l.cf[i].0; } else { back += l.cf[i].0; } i += 2; }
         if inn <= 0.0 { continue; }
         let loan = h.loan.val();
-        let raw = credit::owned_holding_value(s, &mut dv, p, &mut snap, h) - loan.map_or(0.0, |x| x.balance.0) - h.mezz.as_ref().and_then(|x| x.val()).map_or(0.0, |x| x.balance.0);
+        let raw = credit::owned_holding_value(s, dv, p, snap, h) - loan.map_or(0.0, |x| x.balance.0) - h.mezz.as_ref().and_then(|x| x.val()).map_or(0.0, |x| x.balance.0);
         let eq_now = (if loan.is_some_and(|x| x.recourse == Some(true)) { raw } else { max(0.0, raw) }) * (1.0 - partner_share(s, h));
         let mut cf: Vec<f64> = l.cf.iter().map(|v| v.0).collect();
         let last = cf.len() - 2;
         if cf[last] == m { cf[last + 1] += eq_now; } else { cf.push(m); cf.push(eq_now); }
         let irr = if m - h.boughtM.0 >= 12.0 { super::firmend::deed_irr(&cf) } else { None };
-        rows.push(DeedReturn { bbl: h.bbl.clone(), equity_in: inn, multiple: (back + eq_now) / inn, irr, years: (m - h.boughtM.0) / 12.0 });
+        rows.push(DeedReturn { bbl: h.bbl.clone(), equity_in: inn, cash_back: back, equity_now: eq_now, multiple: (back + eq_now) / inn, irr, years: (m - h.boughtM.0) / 12.0 });
     }
     firmops::js_sort_by(&mut rows, |a, b| b.irr.unwrap_or(-9.0) - a.irr.unwrap_or(-9.0));
+    rows
+}
+
+/// standing.ts returnsToDate, then recordMarks: the levered return on each deed with its own ledger,
+/// and the unlevered multiple on each other deed of the firm's own.
+pub fn record_marks(s: &mut GameState, p: &JsMap<ParcelRecord>) -> Vec<DeedReturn> {
+    let mut snap = lots::TownSnap::new(s, p);
+    let mut dv = streetmonth::DeskViews::new(p);
+    let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
+    let m = s.month.0;
+    let mut rows = returns_to_date(s, p, &mut snap, &mut dv);
     let have: Vec<String> = rows.iter().map(|r| r.bbl.clone()).collect();
     for h in &hs {
         if have.contains(&h.bbl) || credit::fund_purse(s, Some(h)) || !(h.costBasis.0 > 0.0) { continue; }
         let value = credit::owned_holding_value(s, &mut dv, p, &mut snap, h);
         let share = 1.0 - partner_share(s, h);
-        rows.push(DeedReturn { bbl: h.bbl.clone(), equity_in: 0.35 * h.costBasis.0 * share, multiple: value / h.costBasis.0, irr: None, years: (m - h.boughtM.0) / 12.0 });
+        rows.push(DeedReturn { bbl: h.bbl.clone(), equity_in: 0.35 * h.costBasis.0 * share, cash_back: 0.0, equity_now: value * share, multiple: value / h.costBasis.0, irr: None, years: (m - h.boughtM.0) / 12.0 });
     }
     rows
 }

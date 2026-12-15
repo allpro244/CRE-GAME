@@ -7,27 +7,25 @@
 //! it refuses after a change, puts it back (each arm says how), so the replay (test/rs-action.mjs) compares the
 //! whole state and the error string.
 //!
-//! One dispatcher, one module per owner: debt.rs (the loans session's: the player's debt, with the debt screens'
-//! quotes in quotes.rs); queries.rs (read-only queries the interface asks: an answer, the state untouched);
-//! settings.rs, filings.rs and jv.rs (the month close's: the player's settings on its buildings and sale book; its
-//! tax appeals, zoning filings and raises withdrawn; its partners in a deed); leasehold.rs (the land under its
-//! buildings sold and leased back, and bought back); recap.rs (a syndicate's investors bought out); reads.rs (the month close's reads: the
-//! Portfolio, Books, property-file, sale and partners screens' quotes and views).
+//! One dispatcher, one module per area, each saying in its own header what it holds; RUNS lists them one a line in
+//! alphabetical order, and each module's replay entries are test/rs-action/<module>.mjs.
 use crate::state::types::GameState;
 use serde_json::Value;
 
+pub mod buy;
 pub mod debt;
-pub mod leasing;
-pub mod queries;
-pub mod quotes;
-pub mod settings;
 pub mod filings;
 pub mod jv;
 pub mod leasehold;
-pub mod recap;
+pub mod leasing;
+pub mod offmarket;
+pub mod queries;
+pub mod quotes;
 pub mod reads;
-pub mod views;
+pub mod recap;
+pub mod settings;
 pub mod standing;
+pub mod views;
 
 /// What an action answers besides the state.
 #[derive(Default)]
@@ -35,7 +33,7 @@ pub struct Outcome {
     pub err: Option<String>, pub msg: Option<String>, pub ret: Option<Value>,
     /// the state stays as the arm left it: on a refusal, TypeScript handed back its working copy, not the state it was
     /// handed; on success, the arm already settled the clone's monthReserve (TypeScript returns the state itself
-    /// where nothing applies: setAutoLease on a lot not held keeps it)
+    /// where nothing applies: setAutoLease on a lot not held keeps it, walkAway with no talk keeps it)
     pub keep: bool,
 }
 impl Outcome {
@@ -87,6 +85,24 @@ pub fn arg(args: &[Value], i: usize) -> &Value { args.get(i).unwrap_or(&Value::N
 pub fn num(args: &[Value], i: usize) -> f64 { arg(args, i).as_f64().unwrap_or(f64::NAN) }
 pub fn text(args: &[Value], i: usize) -> String { arg(args, i).as_str().unwrap_or("").to_string() }
 
+/// Every module's actions, one a line in alphabetical order (a new module adds its own line, so modules landing at
+/// once do not touch the same one): each answers its own names and None for the rest. No two answer the same name,
+/// so the order decides nothing.
+type Run = fn(&str, &mut GameState, &[Value]) -> Option<Outcome>;
+const RUNS: &[Run] = &[
+    buy::run,
+    debt::run,
+    filings::run,
+    jv::run,
+    leasehold::run,
+    leasing::run,
+    offmarket::run,
+    queries::run,
+    reads::run,
+    recap::run,
+    settings::run,
+];
+
 /// The action `name` on the state `text` with `args`.
 pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String> {
     let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
@@ -96,7 +112,7 @@ pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String>
     // TypeScript returns the state it was handed on a refusal (`{ s, err }`, and fund.ts withinAdvanceCap): an
     // action here may have moved this one before it refused, so a refusal hands back the copy
     let before = s.clone();
-    let Some(o) = debt::run(name, &mut s, &args).or_else(|| leasing::run(name, &mut s, &args)).or_else(|| queries::run(name, &mut s, &args)).or_else(|| settings::run(name, &mut s, &args)).or_else(|| filings::run(name, &mut s, &args)).or_else(|| jv::run(name, &mut s, &args)).or_else(|| leasehold::run(name, &mut s, &args)).or_else(|| recap::run(name, &mut s, &args)).or_else(|| reads::run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
+    let Some(o) = RUNS.iter().find_map(|run| run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
     if o.err.is_some() && !o.keep { s = before; }
     // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
     // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy)

@@ -115,6 +115,15 @@ class Part:
         bpy.ops.object.select_all(action="DESELECT")
         ob.select_set(True)
         bpy.context.view_layer.objects.active = ob
+        if len(self.mats) > 1:
+            # one mesh a material: Godot then uses each imported mesh as it is (splitting
+            # surfaces at load cost ~240 ms), each with its own swapped material
+            bpy.ops.object.mode_set(mode="EDIT")
+            bpy.ops.mesh.select_all(action="SELECT")
+            bpy.ops.mesh.separate(type="MATERIAL")
+            bpy.ops.object.mode_set(mode="OBJECT")
+            for o in bpy.context.scene.objects:
+                o.select_set(True)
         bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), export_format="GLB", use_selection=True, export_apply=True)
         print("KIT", name, len(me.polygons), "faces")
 

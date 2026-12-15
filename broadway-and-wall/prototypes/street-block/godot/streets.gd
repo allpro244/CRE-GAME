@@ -1862,6 +1862,10 @@ func _kit_part(path: String) -> Array:
 		# keep the imported mesh alive: freeing it (and its materials) forces a sync with the
 		# render thread, which cost buildings 700 ms (chief of staff, from 1198015)
 		_part_keep.append(mesh)
+		if mesh.get_surface_count() == 1:
+			# the kit exports one mesh a material (street_kit.py): used as imported
+			out.append([mesh, part[1], mesh.surface_get_material(0)])
+			continue
 		for si in mesh.get_surface_count():
 			var one := ArrayMesh.new()
 			one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(si))

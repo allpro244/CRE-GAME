@@ -224,30 +224,12 @@ func _on_ground(p: Vector2) -> bool:
 	return false
 
 
-# The ground's textures, requested on loader threads the moment the build starts (they are
-# waited on a moment later). Not the kit's glTF scenes: loading those on threads hung the
-# Vulkan (Forward+) renderer.
-const GROUND_TEX := ["concrete_floor_02", "square_concrete_pavers", "grass_ground", "coast_sand_01", "seaside_rock",
-	"asphalt_02", "concrete_pavement", "herringbone_pavement", "granite_tile", "seaworn_stone_tiles",
-	"cobblestone_large_01", "weathered_planks", "gravel_ground_01", "bark_platanus", "bark_brown_02",
-	"brick_floor_02", "stone_pavers", "rectangular_paving"]
 const KIT_PARTS := ["bench", "signal", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
-	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
-	"tree_plane", "tree_locust", "tree_pear"]
-
-func _prefetch() -> void:
-	var paths := []
-	for t in GROUND_TEX:
-		for m in ["diff", "nor", "arm"]:
-			paths.append("res://tex/%s_%s.jpg" % [t, m])
-	for p in paths:
-		if ResourceLoader.exists(p):
-			ResourceLoader.load_threaded_request(p, "", false)   # sub-threads deadlocked the merged build (chief of staff)
+	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile"]
 
 
 func build_ground(world) -> void:
 	W = world
-	pass # _prefetch()  (chief of staff: disabled, deadlocked the merged build)
 	# the weather and season globals ground.gdshader reads: atmosphere.gd (step 4) owns and
 	# sets them; register any it has not, so the ground compiles without it
 	# (chief of staff: global_shader_parameter_get_list is editor-only and stalls; use the shared meta guard)
@@ -267,21 +249,21 @@ func build_ground(world) -> void:
 	_index_ground()
 	_lap("index")
 	var M := {
-		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.78, 0.77, 0.74), 0.25),
-		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(1.0, 0.99, 0.97), 0.25),
+		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.78, 0.76, 0.72), 0.25, {"desat": 0.8}),
+		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(0.88, 0.855, 0.81), 0.25, {"desat": 0.8}),
 		"grass": _ground_mat("grass_ground", 3.5, Color(0.62, 0.86, 0.5), 0.4, {"dry": 0.3, "lawn": 1.0}),
 		"sand": _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2),
 		"marsh": _ground_mat("grass_ground", 4.0, Color(0.7, 0.8, 0.65), 0.5, {"dry": 1.0}),
 		"rock": _ground_mat("seaside_rock", 5.0, Color(0.85, 0.85, 0.82), 0.3),
 		"asphalt": _ground_mat("asphalt_02", 5.0, Color(0.9, 0.9, 0.9), 0.5, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
 		"alley": _ground_mat("asphalt_02", 4.0, Color(0.8, 0.78, 0.75), 0.6, {"road": 1.0, "patch_tex": _noise_tex(0.03, 12)}),
-		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(1.08, 1.06, 1.02), 0.35, {"stain": 1.0, "footway": 1.0}),
-		"esplanade": _ground_mat("herringbone_pavement", 2.5, Color(0.86, 0.85, 0.84), 0.25),
+		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(0.92, 0.89, 0.85), 0.35, {"stain": 1.0, "footway": 1.0, "desat": 0.75}),
+		"esplanade": _ground_mat("herringbone_pavement", 2.5, Color(0.95, 0.93, 0.89), 0.25, {"desat": 0.7}),
 		"kerb": W._std("granite_tile", 1.2, Color(0.9, 0.9, 0.88), 0.7),
 		"gutter": W._std("concrete_floor_02", 2.0, Color(0.42, 0.41, 0.4), 0.45),
 		"granite": W._std("granite_tile", 2.0, Color(0.8, 0.78, 0.76), 0.7),
 		"seawall": W._std("seaworn_stone_tiles", 3.0, Color(0.75, 0.74, 0.72), 0.8),
-		"coping": _ground_mat("cobblestone_large_01", 3.0, Color(0.72, 0.72, 0.71), 0.4),
+		"coping": _ground_mat("cobblestone_large_01", 3.0, Color(0.85, 0.83, 0.8), 0.4, {"desat": 0.6}),
 		"deck": W._std("weathered_planks", 2.5, Color(0.9, 0.85, 0.8), 0.85),
 		"fascia": W._flat(Color(0.2, 0.16, 0.12), 0.85),
 		"white": W._flat(Color(0.9, 0.9, 0.87), 0.55),
@@ -316,10 +298,10 @@ func build_ground(world) -> void:
 	# footways pave by district (the generator's district tone): concrete flags, brick,
 	# modern pavers, bluestone, warm concrete
 	var walk_mats := [M["sidewalk"],
-		_ground_mat("brick_floor_02", 1.6, Color(1.3, 1.08, 0.98), 0.3, {"stain": 1.0, "footway": 1.0}),
-		_ground_mat("rectangular_paving", 3.0, Color(0.95, 0.95, 0.95), 0.3, {"stain": 1.0, "footway": 1.0}),
-		_ground_mat("stone_pavers", 2.6, Color(0.86, 0.9, 1.0), 0.3, {"stain": 1.0, "footway": 1.0}),
-		_ground_mat("concrete_pavement", 4.5, Color(1.12, 1.06, 0.96), 0.35, {"stain": 1.0, "footway": 1.0})]
+		_ground_mat("brick_floor_02", 1.6, Color(1.3, 1.08, 0.98), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.25}),
+		_ground_mat("rectangular_paving", 3.0, Color(0.98, 0.96, 0.92), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.6}),
+		_ground_mat("stone_pavers", 2.6, Color(0.86, 0.9, 1.0), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.3}),
+		_ground_mat("concrete_pavement", 4.5, Color(1.06, 1.0, 0.92), 0.35, {"stain": 1.0, "footway": 1.0, "desat": 0.6})]
 	for poly in P["ground"].get("sidewalk", []):
 		_ground_poly(mb, poly, walk_mats[int(poly.get("d", 0)) % 5], 0.0, KERB_H, M["kerb"])
 	W._ground(mb, "park", M["grass"], 0.0, KERB_H + 0.02, M["granite"])
@@ -785,15 +767,15 @@ func build_furniture(world) -> void:
 	_lap("")
 	var kit := {}
 	for k in KIT_PARTS:
-		kit[k] = W._load_prop("res://props/street_kit/%s.glb" % k)
-	kit["lamp"] = W._load_prop("res://props/street_lamp_01/street_lamp_01.gltf")
+		kit[k] = _kit_part("res://props/street_kit/%s.glb" % k)
+	kit["lamp"] = _kit_part("res://props/street_lamp_01/street_lamp_01.gltf")
 	for k in LIFE_CARS:
-		kit[k] = W._load_prop("res://life/%s.glb" % k)
-	kit["hydrant"] = W._load_prop("res://props/fire_hydrant/fire_hydrant.gltf")
-	kit["bin"] = W._load_prop("res://props/metal_trash_can/metal_trash_can.gltf")
-	kit["manhole"] = W._load_prop("res://props/water_manhole_cover/water_manhole_cover.gltf")
+		kit[k] = _kit_part("res://life/%s.glb" % k)
+	kit["hydrant"] = _kit_part("res://props/fire_hydrant/fire_hydrant.gltf")
+	kit["bin"] = _kit_part("res://props/metal_trash_can/metal_trash_can.gltf")
+	kit["manhole"] = _kit_part("res://props/water_manhole_cover/water_manhole_cover.gltf")
 	for sp in TREES:
-		kit[sp] = W._load_prop("res://props/street_kit/%s.glb" % sp)
+		kit[sp] = _kit_part("res://props/street_kit/%s.glb" % sp)
 	# the generator's own trees (parks, squares, yards): bigger, freer, a mix of greens
 	for q in P["points"].get("tree", []):
 		var tc := Color(0.85 + 0.3 * hsh(q[0], q[1], 68), 0.9 + 0.2 * hsh(q[0], q[1], 69), 0.8 + 0.3 * hsh(q[1], q[0], 70))
@@ -1140,6 +1122,28 @@ func _rail_section() -> Array:
 	return [[m, Transform3D.IDENTITY]]
 
 
+# A kit part as [[single-surface mesh, local transform, its own material], ...]. Split once
+# per part: materials then go on each MultiMesh instance (material_override), never onto
+# the shared imported mesh (surface_set_material there compiles pipelines at load). A part
+# whose file is missing (the kit not built: blender/street_kit.py) is skipped, said once.
+var _missing: Array = []
+
+func _kit_part(path: String) -> Array:
+	if not ResourceLoader.exists(path):
+		if _missing.is_empty():
+			push_warning("streets: kit parts missing, run blender/street_kit.py (first: %s)" % path)
+		_missing.append(path)
+		return []
+	var out := []
+	for part in W._load_prop(path):
+		var mesh: Mesh = part[0]
+		for si in mesh.get_surface_count():
+			var one := ArrayMesh.new()
+			one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(si))
+			out.append([one, part[1], mesh.surface_get_material(si)])
+	return out
+
+
 func _commit(kit: Dictionary) -> void:
 	var paint := StandardMaterial3D.new()
 	paint.vertex_color_use_as_albedo = true
@@ -1158,39 +1162,30 @@ func _commit(kit: Dictionary) -> void:
 	var far := ["tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile"]
 	for kind in xf:
 		var parts: Array = kit.get(kind, [])
+		var life_car: bool = kind in LIFE_CARS
+		var colored: bool = kind == "boat" or kind in TREES
 		for cell in xf[kind]:
 			var xs: Array = xf[kind][cell]
 			var c := Vector3.ZERO
 			for x in xs: c += x[0].origin
 			c /= xs.size()
 			for part in parts:
-				var mesh: Mesh = part[0]
+				var mat: Material = part[2] if part.size() > 2 else null
+				var mname := mat.resource_name if mat else ""
+				if life_car:
+					mat = car_mat
+				elif mname == "paint" and colored:
+					mat = paint
+				elif tree_mats.has(mname):
+					mat = tree_mats[mname]
+				elif mname == "water" and kind == "fountain":
+					mat = water_mat
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
-				var life_car: bool = kind in LIFE_CARS
-				var colored: bool = kind == "boat" or kind in TREES
 				mm.use_colors = colored or life_car
 				# life's car shader: paint in the custom data, white instance colour (see traffic.gd)
 				mm.use_custom_data = life_car
-				if colored:
-					mesh = mesh.duplicate() as Mesh
-					for si in mesh.get_surface_count():
-						var sm := mesh.surface_get_material(si)
-						if sm and sm.resource_name == "paint":
-							mesh.surface_set_material(si, paint)
-				if kind in TREES:
-					mesh = mesh.duplicate() as Mesh
-					for si in mesh.get_surface_count():
-						var sm := mesh.surface_get_material(si)
-						if sm and tree_mats.has(sm.resource_name):
-							mesh.surface_set_material(si, tree_mats[sm.resource_name])
-				if kind == "fountain":
-					mesh = mesh.duplicate() as Mesh
-					for si in mesh.get_surface_count():
-						var sm := mesh.surface_get_material(si)
-						if sm and sm.resource_name == "water":
-							mesh.surface_set_material(si, water_mat)
-				mm.mesh = mesh
+				mm.mesh = part[0]
 				mm.instance_count = xs.size()
 				for i in xs.size():
 					var x: Transform3D = xs[i][0]
@@ -1203,10 +1198,13 @@ func _commit(kit: Dictionary) -> void:
 						mm.set_instance_custom_data(i, Color(pc.r, pc.g, pc.b, 0.0))
 				var mmi := MultiMeshInstance3D.new()
 				mmi.multimesh = mm
-				if life_car:
-					mmi.material_override = car_mat
+				if mat:
+					mmi.material_override = mat
 				mmi.position = c
-				if kind in far:
+				if kind in TREES:
+					# trees read from the air: their own long range, not the props' tier range
+					mmi.visibility_range_end = 1500.0
+				elif kind in far:
 					W.props.append(mmi)
 				else:
 					mmi.visibility_range_end = SMALL_RANGE

@@ -19,6 +19,7 @@ uniform float wetband = 0.0;    // a band whose UV.x runs 0 at the water to 1 in
 uniform float dry = 0.0;        // lawns: worn, sun-dried patches toward straw
 uniform float detile = 0.6;     // blend in a second, rotated sample where the noise says, so tiles never line up
 
+uniform float desat = 0.0;      // paving: pull the photo texture's own hue toward grey before the tint
 uniform float lawn = 0.0;       // grass that follows the season
 uniform float footway = 0.0;    // shovelled: snow lies thinner, puddles in the low flags
 // weather and season from atmosphere.gd (step 4): 0..1 each; season 0 spring .. 0.25 summer
@@ -66,7 +67,8 @@ void fragment() {
 		// two samples, the second turned and shifted, mixed by large-scale noise: no visible repeat
 		vec2 uv2 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * uv * 0.93 + vec2(0.37, 0.71);
 		float k = smoothstep(0.35, 0.65, n2) * detile;
-		col = mix(texture(tex_diff, uv).rgb, texture(tex_diff, uv2).rgb, k) * tint.rgb;
+		col = mix(texture(tex_diff, uv).rgb, texture(tex_diff, uv2).rgb, k);
+		col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), desat) * tint.rgb;
 		vec3 arm = mix(texture(tex_arm, uv).rgb, texture(tex_arm, uv2).rgb, k);
 		ao = arm.r;
 		rough = arm.g;

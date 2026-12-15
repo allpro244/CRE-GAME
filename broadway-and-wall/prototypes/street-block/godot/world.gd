@@ -274,6 +274,11 @@ static func _lin(hex: String) -> Color:
 
 func _building_materials() -> void:
 	var t0 := Time.get_ticks_msec()
+	# walls.gdshader reads city_wet: register the weather globals if nobody has yet (the shared guard)
+	if not Engine.has_meta("city_globals"):
+		Engine.set_meta("city_globals", true)
+		for gname in ["city_wet", "city_snow"]:
+			RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 	var B := FAC.build_material()
 	wall_mat = B["mat"]
 	fam_id = B["id"]
@@ -1360,7 +1365,8 @@ func _wall_kit(b: Dictionary) -> void:
 						continue
 					_add_prop("balcony", g3(at.x, at.y, y), yaw)
 	# chimneys on the party walls of old, low buildings
-	if year < 1940 and floors <= 7 and base_f in WALKUPS + ["clapboard", "tudor", "stucco"] and not partys.is_empty():
+	# (only where this volume is the building's roof: a chimney at the top of a lower volume floats)
+	if year < 1940 and floors <= 7 and base_f in WALKUPS + ["clapboard", "tudor", "stucco"] and not partys.is_empty() and absf(_top_of(b) - top) < 0.5:
 		var k := 0
 		for pw in partys:
 			if k >= 2 or _h(bbl + "ch" + str(k)) > 0.7:

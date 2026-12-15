@@ -33,7 +33,8 @@ uniform vec4 fam_c[64];   // kind, window shape, lintel, shutters (share of buil
 uniform vec4 fam_d[64];   // glass colour rgb (linear), mullion spacing (curtain walls)
 uniform vec4 fam_e[64];   // frame colour rgb (linear), rusticated base (0/1)
 uniform vec4 fam_f[64];   // texture layer, metres per texture tile, recolour (0..1), staggered windows (share of bay)
-uniform vec4 fam_g[64];   // accent colour rgb (linear: spandrels, panels, shutters), pier width (m)
+uniform vec4 fam_g[64];
+global uniform float city_wet;   // atmosphere.gd: 0 dry .. 1 raining   // accent colour rgb (linear: spandrels, panels, shutters), pier width (m)
 
 // kinds
 const int K_BRICK = 0;      // punched windows in brick: walk-ups, row houses, mid-century brick
@@ -776,7 +777,15 @@ Surf curtain_wall(Ctx c, Surf S) {
 	float bl = step(0.55, fract(r * 3.7)) * fract(r * 13.3) * 0.7;
 	if (c.py > fh - 0.35 - bl * (fh - 1.0)) inside = vec3(0.55, 0.55, 0.52) * (0.92 + 0.15 * c.aa * (step(0.5, fract(c.py * 12.0)) - 0.5)) * (lit ? 1.3 : 0.8);
 	// coated curtain-wall glass reflects more than plain glass; mirror glass most of all
-	Surf s = flat_surf(glass * (mirror ? 0.6 : 0.35), 0.03 + 0.04 * vnoise(c.m * 0.3) + 0.02 * c.wear);
+	// each panel hung a little out of true and dished (oil-canning): a hashed tilt of 2-4 degrees
+	// and a slight bow, and its own polish, so the reflected sky breaks into a mosaic
+	vec2 pid = vec2(floor(c.m.x / mu), c.fl + c.top * 0.37);
+	float ph1 = hash(pid + c.seed * 7.0), ph2 = hash(pid * 1.3 + 5.1);
+	vec2 tilt = (vec2(ph1, ph2) - 0.5) * 2.0;
+	tilt = sign(tilt) * mix(vec2(0.035), vec2(0.07), abs(tilt));   // tan 2..4 degrees
+	tilt += vec2(mx / mu, (c.py / fh - 0.5)) * 0.03;               // the dish across the panel
+	Surf s = flat_surf(glass * (mirror ? 0.6 : 0.35), 0.02 + 0.06 * hash(pid + 11.3));
+	s.nm = vec3(0.5 + tilt * 0.5 / 1.8, 1.0);
 	s.metal = mirror ? 0.8 : 0.35;
 	s.spec = 0.8;
 	s.emi = inside * (1.0 - c.fres) * (mirror ? 0.06 : 0.16);
@@ -1200,6 +1209,29 @@ void fragment() {
 		F.emi = mask * vec3(0.03) * (1.0 + c.seed);
 		R.alb = mix(R.alb, F.alb, far); R.emi = mix(R.emi, F.emi, far); R.rough = mix(R.rough, F.rough, far);
 		R.metal = mix(R.metal, F.metal, far); R.nm = mix(R.nm, vec3(0.5, 0.5, 1.0), far); R.ao = mix(R.ao, 1.0, far); R.spec = mix(R.spec, F.spec, far);
+	}
+	// rain: masonry and render darken and go glossy where they soak, darkest in streaks under
+	// sills and copings; glass gets droplets near the eye
+	if (city_wet > 0.0) {
+		float w = city_wet;
+		bool glassy = R.rough < 0.12 && R.metal > 0.2 || R.spec > 0.75;
+		if (!glassy) {
+			float sd = fract(m.y / max(c.fh, 1.0));
+			float wstreak = smoothstep(0.45, 0.8, vnoise(vec2(m.x * 3.5 + c.seed * 17.0, m.y * 0.18))) * (exp(-(1.0 - sd) * 4.0) + smoothstep(top - 3.0, top - 0.3, m.y));
+			R.alb *= mix(1.0, 0.75, w) * (1.0 - 0.18 * w * wstreak);
+			R.rough *= mix(1.0, 0.6, w) * (1.0 - 0.25 * w * wstreak);
+		} else if (far < 0.5) {
+			vec2 dc = m / 0.035;
+			vec2 di = floor(dc);
+			float dh = hash(di + c.seed);
+			vec2 dp = fract(dc) - 0.5 - (vec2(hash(di + 3.3), hash(di + 7.1)) - 0.5) * 0.4;
+			float dr = 0.18 + 0.2 * hash(di + 1.7);
+			if (dh < 0.35 * w && length(dp) < dr) {
+				R.nm = vec3(0.5 + dp / dr * 0.35, 1.0);
+				R.rough = 0.02;
+				R.alb *= 0.8;
+			}
+		}
 	}
 	ALBEDO = R.alb;
 	EMISSION = R.emi;

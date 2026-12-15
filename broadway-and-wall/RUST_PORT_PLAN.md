@@ -1473,19 +1473,74 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   frame can take, too big, on a job that is gone). Still to wire: the player's desk on a pre-lease letter
   (autolease.rs and respond.rs stop on one; TS `autoLeaseDesk` prices it on `letterView`'s vessel and
   signs it through `commitPrelease`, `respondLOI` the same), in the coordinating session's files.
+- **The desk's plan, and build-to-suit** (reader `planAll`, step `tickBuildToSuit`;
+  `engine-rs/src/month/devplan.rs`, and `land::pro_forma_ext`): dev.ts `planDevelopment` and
+  `underwriteDevelopment` on the land kernel's pro forma, which gains what the plan asks beyond the
+  residual (`Ext`: the construction lender's own desk quote, a build-to-suit lease, a wanted advance)
+  and the lines the plan reads (the advance's test, the rate, the build-to-suit's share and cost, the
+  first year's tax, the lease-up's clock and cover). `pro_forma_desk` calls it with nothing asked,
+  so the residual's arithmetic is unchanged (land, residual, plan and value readers re-run identical).
+  Then dev.ts `btsRentRead`, `mintBtsCommitment` and `tickBuildToSuit`. `planAll` matches on 84
+  replays over ten lots, four uses, two heights and a build-to-suit at two credits (advances sized by
+  cost, value, takeout and lease; plans no desk funds); `tickBuildToSuit` on 84 (tenants passing,
+  signing and walking from a start-by date).
+  Not ported: a plan for a product (products.ts; `planDevelopment`'s `custom.product`), a named panic.
+  FINDING (kept): `planDevelopment` reads the site's cost draw at `rec.siteAt.ground` when the lot has
+  one, but `underwriteDevelopment` passes `siteGroundMult` alone, so the same lot can be planned and
+  underwritten at two cost draws. Both are ported as they stand.
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
-  - The development pro forma in full: `planDevelopment` (the DevPlan: noi and use lines, tax,
-    the desk's quote, the land basis) and `underwriteDevelopment`. The land kernel's `pro_forma_desk`
-    carries most of the arithmetic (firmplans.rs builds `planReuseAt` on it) but not the desk-specific
-    quote or the plan's display lines.
+  - The plan's display lines (`noiLines`, `useLines`, the lender's note) and a product's plan.
   - `refreshDevelopmentFeasibility`, `refreshLandQueue` and `tickCityGrowth` read the firms through
     rivals.ts `streetRead` (`firmHurdle`, `canCarryAnother`, `hasFreeSlot`, `buildsAtAll`, `boxBuilds`)
     and `claimJob`, the firms' month (item 6). They are ported after those, or with them.
-  - `tickPrograms`, `tickBuildToSuit`: next; `tickBuildToSuit` needs the pro forma.
-- **Not ported, by decision: `tickSplits`** (lotsplit.ts). It finishes lot splits filed in old saves
-  only (new ones are no longer filed) and rewrites the parcel table itself, which the Rust holds
-  read-only (`state::PARCELS`). A ported month should run it in TypeScript before the month crosses,
-  or drop it with the old saves.
+- **Lot splits recorded** (step `tickSplits`; `engine-rs/src/month/splits.rs`). lotsplit.ts `tickSplits`
+  whole. It only finishes splits filed in old saves (new ones are no longer filed), but it is the one step that
+  writes the parcel table, so it is ported rather than left behind. What it does:
+  - the board's vote on a major split (`hash01`), and the split refused;
+  - the player's recording (`recordSplit`):
+    - the new lots' records (`splitRecords`, `pieceAddress`), with a lost corner and an easement's burden;
+    - land deeds (`landHolding`) carrying the parent's landAdj and zoneUse;
+    - basis and assessment divided by relative value (`ownedHoldingValue`);
+    - the loan split by value, or the lots released at 115% with a paydown and its prepayment;
+    - all or nothing when the cash is short;
+  - a firm's recording (`recordRivalSplit`).
+  How the table is written: the records are built from a copy of the parent, then written in one short
+  `PARCELS.borrow_mut()` with `JsMap::set` (JavaScript's key order). Every view kept on the table is then
+  forgotten (`splits::forget_caches`: the lot geometry and the demand model, as TS `bumpTable`). No borrow is
+  held across a call. The step returns the BBLs it added to the list: Rust keeps no BBL list, and until the
+  month runs in Rust the caller writes the lots into its own table and list.
+  Proof: rs-step runs the TypeScript on a copy of the table and list. It compares the state, the BBLs added and
+  every piece's record in the table after the step, then loads the Rust table again. Every branch is reached
+  except one that cannot be: the fund-short throw after the cash check (`fundCashNeed` with no line pays in
+  full whenever `floor(cash) >= due`, and `due` is whole).
+  TRAP: TS keeps the desk views and the month's location context on the state object, so a whole month that
+  records two splits values the second with a context built before the first was written. The Rust builds
+  fresh views per split; the replay starts from a fresh state each time, so it cannot see the difference. A
+  ported month must hand the month's views through, as the leasing month does.
+  TRAP: the rollback restores the holdings, this split's pieces and the BBL list. The table keeps lots that
+  materializeSplits wrote for other recorded splits, and so do the landAdj/zoneUse copies and anything
+  `fundCashNeed` or the valuations wrote. TS does the same, and Rust matches it.
+  Found, not changed: lotsplit.ts says pieceAddress turns "16 Cortland St" into "16A Cortland St", but the first
+  new lot is k = 1, so it is "16B Cortland St" (the comment on the next line, "lot B", agrees with the code).
+- **The broker's off-market call** (step `tickBrokerCalls`, reader `worthCallAll`; `engine-rs/src/month/brokercalls.rs`).
+  actions.ts `tickBrokerCalls`:
+  - the gate (`FIRST_CALL_M`);
+  - the odds: book, cycle (`cycleHot`), credit, purchasing power (`locAvailable`, the book's equity), record
+    (`closeOdds`), one draw either way;
+  - the broker's file: the class held most, in the broker's order. The first pool is the deeds of firms you know
+    plus holders you have closed with (`relOf`, `isCold`); the second is the town. Skipped: open conversations
+    (`approachLive`), listings, and values outside the book's band (`netWorthLike`, `dollarLevel`);
+  - the whisper:
+    - a firm's own ask (`rivalAsk`, under stress or not);
+    - a register holder's floor and room, on its own stamped paper (`holderView`, `holderFloor`, `OWNER_ROOM`);
+    - a lender's or anyone else's motivated discount (`cycleDown`, the idle desk);
+  - the cap; the yield test (value.ts `worthTheCall`, also proved alone by `worthCallAll`); the news.
+  TRAP: `bbls` is sim.ts's list. The replay passes the table's keys, which are the list's order until a split
+  appends a lot whose BBL reads as an array index (the table puts it in numeric order, the list at the end).
+  The wiring must pass the month's list.
+  TRAP: TS writes `stampApproach(...)`'s returned record. Rust `stamp_approach` stamps the record already in
+  `s.approaches`, so the port writes the bare record first and then stamps it. A record that was there and not
+  live is overwritten, then deleted if the call is not made, as in TS.
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

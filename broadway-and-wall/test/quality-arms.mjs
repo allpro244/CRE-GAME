@@ -42,7 +42,7 @@ const h = {
 
 const idx = g.econ.rentIdx.office;
 const base = E.managedRentPsfYr(rec, g.econ, { ...h, programsDone: {} });
-const condHi = E.condGrade(Math.min(0.97, 0.70 + (E.PROGRAM_LIFT.lobby ?? 0) + (E.PROGRAM_LIFT.facade ?? 0)));
+const condHi = E.condGrade(Math.min(0.97, 0.70 + 0.08 + 0.21)); // the old lobby + facade lifts, as a fixed probe point
 const afterLift = E.managedRentPsfYr(rec, g.econ, { ...h, condition: condHi, condIdx: 0.70 + 0.08 + 0.21, programsDone: {} });
 const afterExplicit = E.managedRentPsfYr(rec, g.econ, { ...h, programsDone: { lobby: 1, facade: 1 } });
 const both = E.managedRentPsfYr(rec, g.econ, {
@@ -121,9 +121,8 @@ const LEV_SEEDS = ARM_SEEDS.slice(0, Number(process.env.LEV_SEEDS ?? 3));
 
 const ARMS = [
   { id: "strip",         label: "strip — defer, lean",     service: -1, plan: 0, programs: false, gut: false },
-  { id: "baseline",      label: "baseline — fund, market", service:  0, plan: 1, programs: false, gut: false },
+  { id: "baseline",      label: "baseline — maintain, market", service:  0, plan: 1, programs: false, gut: false },
   { id: "institutional", label: "institutional service",   service:  1, plan: 1, programs: false, gut: false },
-  { id: "reposition",    label: "reposition plan",         service:  0, plan: 2, programs: false, gut: false },
   { id: "programs",      label: "capital programs",        service:  0, plan: 1, programs: true,  gut: false },
   { id: "gut",           label: "gut when eligible",       service:  0, plan: 1, programs: false, gut: true  },
 ];

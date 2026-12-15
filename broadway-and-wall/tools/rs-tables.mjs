@@ -252,9 +252,8 @@ const TABLES = [
   ["FUND_PREF", E.FUND_PREF],
   ["FUND_PROMOTE", E.FUND_PROMOTE],
   ["PSA_TAPE_M", E.PSA_TAPE_M],
-  // dev.ts PROGRAMS (id, $/sf, months) and the condition each lifts; leasing.ts TI_ASK is above
+  // dev.ts PROGRAMS (id, $/sf, months): one job per part; "roof" is priced a foot of roof (dev.ts programArea); leasing.ts TI_ASK is above
   ["PROGRAMS", E.PROGRAMS.map((p) => [p.id, p.costPsf, p.months])],
-  ["PROGRAM_LIFT", E.PROGRAM_LIFT],
   // proforma.ts constructionDesks: each desk's sheet spread (what it quotes with no published price)
   ["CONSTRUCTION_DESK_SPREAD", Object.fromEntries(E.constructionDesks().map((d) => [d.name, d.spread]))],
   // value.ts SITE_COST_SIGMA: the builder's and the season's part of a site's cost (siteCostMult)
@@ -397,9 +396,16 @@ const TABLES = [
   ["COND_DECAY", E.COND_DECAY],
   ["COND_WEAR_REF", E.COND_WEAR_REF],
   ["CATCHUP_TO", E.CATCHUP_TO],
+  ["PART_WEIGHT", E.PART_WEIGHT],
+  // value.ts PART_LIFE_Y and PART_WEAR: each part's life at standard, and its share of the month's wear
+  ["PART_LIFE_Y", E.PART_LIFE_Y],
+  ["PART_WEAR", E.PART_WEAR],
+  // value.ts GRADE_SHARE: a building's hard cost by part, the weights its one spec is read from (specOfGrades)
+  ["GRADE_SHARE", E.GRADE_SHARE],
+  ["PART_END", E.PART_END],
+  ["PLANT_SAVING", E.PLANT_SAVING],
   ["BUYOUT_PREMIUM", E.BUYOUT_PREMIUM],
   // dev.ts catchUpCapex: the cheapest programme per point of condition it lifts, $/sf
-  ["CATCHUP_PER_PT", E.PROGRAMS.reduce((a, p) => { const l = E.PROGRAM_LIFT[p.id] ?? 0; return l > 0 ? Math.min(a, p.costPsf / l) : a; }, Infinity)],
   ["PRODUCT_CAP_SPREAD", Object.entries(E.PRODUCT_TYPES).map(([k, p]) => [k, p.capSpread ?? 0])],
   ["SUBJECT_TERMS", Object.entries(E.SUBJECT_TERMS).map(([k, t]) => [k, t.pb, t.r, t.rho])],
   ["CONDUIT_PRODUCT_LENDER", E.PRODUCTS.find((p) => p.window)?.lender ?? ""],
@@ -443,6 +449,14 @@ const TABLES = [
   ["FLOOR_DEFAULT", E.FLOOR_DEFAULT],
   ["COMMERCIAL_SUITE_MIN", E.COMMERCIAL_SUITE_MIN],
   ["DEFAULT_BUMP_PCT", E.DEFAULT_BUMP_PCT],
+  // lotsplit.ts / lotcode.ts: a recorded split's lots (splitRecords, recordSplit)
+  ["SPLIT_CORNER_K", E.CORNER_K],
+  ["SPLIT_DEMAND_GAMMA", E.DEMAND_GAMMA],
+  ["RELEASE_PREMIUM", E.RELEASE_PREMIUM],
+  // actions.ts tickBrokerCalls: the town learns your name; acquire.ts: how long an owner's number holds; beliefs.ts: an owner's room
+  ["FIRST_CALL_M", E.FIRST_CALL_M],
+  ["CLOSE_WINDOW_M", E.CLOSE_WINDOW_M],
+  ["OWNER_ROOM", E.OWNER_ROOM],
 ];
 for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
 

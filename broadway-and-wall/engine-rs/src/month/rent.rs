@@ -38,7 +38,8 @@ pub fn loc_score_of(rec: &ParcelRecord, cls: &str) -> f64 {
 
 // ── condition (value.ts) ────────────────────────────────────────────────
 
-fn spec_of(rec: &ParcelRecord) -> f64 { ord(rec.buildSpec, 0.5) }
+/// value.ts bonesSpec: the bones' grade, or the one spec (an absent spec is 0.5; a null one reads as 0).
+fn spec_of(rec: &ParcelRecord) -> f64 { match &rec.grades { Some(g) => g.bones.0, None => ord(rec.buildSpec, 0.5) } }
 pub fn cond_ceiling(rec: &ParcelRecord, month: f64) -> f64 {
     let age = START_YEAR + (month / 12.0).floor() - nz(rec.yearBuilt.0);
     let spec = spec_of(rec);

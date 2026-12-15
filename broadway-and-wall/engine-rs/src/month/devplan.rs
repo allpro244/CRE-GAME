@@ -185,7 +185,7 @@ pub fn underwrite_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str,
 
 // ---------------------------------------------------------------- build-to-suit
 
-fn bts_term_y(y: Option<f64>) -> f64 { let t = round(match y { Some(v) if v.is_finite() => v, _ => 20.0 }); max(15.0, crate::jsnum::min(50.0, t)) }
+pub(crate) fn bts_term_y(y: Option<f64>) -> f64 { let t = round(match y { Some(v) if v.is_finite() => v, _ => 20.0 }); max(15.0, crate::jsnum::min(50.0, t)) }
 /// dev.ts btsFitOut: (tiPsf, recovery).
 fn bts_fit_out(use_: &str) -> (f64, &'static str) { (if use_ == "office" { 35.0 } else if use_ == "retail" { 24.0 } else { 8.0 }, if use_ == "office" { "base" } else { "nnn" }) }
 

@@ -5,7 +5,7 @@ import { E, OTHER, parcels, rand } from "./common.mjs";
 // THE BUYING ACTIONS' STATES (acquire.ts): talks of every kind on the tape (open, with the seller's word this month or
 // last, its final, lapsed, agreed with earnest money down, off-market, walked from), firms with offers standing this
 // month, holders who will not take your call, a listing with its read stamped or not, too little cash for a deposit
-function buyPrep(x) {
+export function buyPrep(x) {
   const m = x.month, lis = x.listings ?? [], talks = (x.talks ??= {}), negs = (x.negs ??= {});
   const neg = (bbl, o) => ({ id: `${bbl}|player`, bbl, via: "listing", buyer: { k: "player" }, seller: { k: "holder", id: "h1" }, openedM: m - 3, t0: m - 3, T: m + 2, clock: "listing", A0: 2e6, offers: [], state: "open", priv: { F: 0, L: 0, G: 0, rho: 1.5e6 }, ...o });
   const talk = (bbl, o) => ({ bbl, sellerKind: "local", sellerName: "the owner", yourPrice: 0, theirPrice: 2e6, round: 1, maxRounds: 3, openedM: m - 2, note: "", ...o });

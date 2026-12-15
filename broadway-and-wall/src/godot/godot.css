@@ -2,3 +2,12 @@
 html.godot-shell, html.godot-shell body, html.godot-shell #root, html.godot-shell .app {
   background: transparent !important;
 }
+
+/* the hover card at the cursor over the Godot city (HoverCard.tsx): the map's card, fixed to the window */
+html.godot-shell .godot-hover-tip { position: fixed; z-index: 40; pointer-events: none; }
+
+/* the map's chips over the Godot city (Overlays.tsx): a layer the size of the window under the
+   panels; each chip placed at its lot's projected point */
+html.godot-shell .godot-chips { position: fixed; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
+html.godot-shell .godot-chips .godot-chip { position: absolute; left: 0; top: 0; }
+html.godot-shell .godot-chips .map-badge { pointer-events: auto; }

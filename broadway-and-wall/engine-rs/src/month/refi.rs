@@ -23,7 +23,7 @@ const RELEASE_PREMIUM: f64 = 1.15;
 const FACILITY_MIN_ASSETS: usize = 2;
 
 /// facility.ts allocatedAmount
-fn allocated_amount(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> f64 {
+pub(crate) fn allocated_amount(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> f64 {
     let Some(f) = s.facility.as_ref().filter(|f| f.bbls.iter().any(|b| b == bbl)) else { return 0.0 };
     let (bbls, bal) = (f.bbls.clone(), f.balance.0);
     let (mut tot, mut mine) = (0.0, 0.0);

@@ -668,6 +668,8 @@ const ALL = {
   maybeSellYourLoan: (s) => E.maybeSellYourLoan(s, parcels),
   // facility.ts tickFacility: a month of the player's crossed facility, and the cash it took
   tickFacility: (s) => E.tickFacility(s, parcels),
+  // the insolvency clock: the months underwater, a seizure, the receiver, game over (sim.ts insolvencyMonth)
+  insolvencyMonth: (s) => E.insolvencyMonth(s, parcels),
   // workout.ts tickWorkouts: a month of every default file of the player's
   tickWorkouts: (s) => E.tickWorkouts(s, parcels),
   // workout.ts reinstateFundedForeclosures: filings the firm can cure or keep current pulled off the docket
@@ -3433,7 +3435,7 @@ const PREP = {
     // one story per state: a small pool balance at maturity (renewed; its fees financed or wired, or short), the
     // eleventh month unpaid, a breach with the cash to cure it (all of it when the pool earns nothing), a year in
     // breach with no cash, a swept pool earning more than its payment
-    const story = Math.floor(rand() * 6);
+    const story = Math.floor(rand() * 7);
     if (story < 5) { delete f.accelM; delete f.accelWhy; }
     if (story === 0 || story === 4) {
       // a pool of the deeds that earn (value.ts ownedHoldingNoiYr on the copy), so the desks size it
@@ -3453,6 +3455,60 @@ const PREP = {
     else if (story === 2) { f.originM = m - 20; f.maxLTV = 0.05; f.maturityM = m + 30; delete f.arrearsMs; x.cash = 1e9; if (rand() < 0.5) for (const b of f.bbls) if (x.holdings[b]) x.holdings[b].noi12 = [-5e4]; }
     else if (story === 3) { f.originM = m - 30; f.maxLTV = 0.05; f.minDSCR = 9; f.breachedSince = m - 12; f.sweep = true; f.maturityM = m + 30; delete f.arrearsMs; x.cash = 0; x.loc.balance = 5e8; x.loc.drawnTotal = 5e8; }
     else if (story === 4) { f.sweep = true; f.maturityM = m + 30; f.balance = f.drawn = Math.round(f.balance * 0.3); f.monthlyPmt = Math.round(f.balance * rate / 1200); x.cash = 2e7; delete f.arrearsMs; }
+    // the receiver's sale (facility.ts accelerate past its grace): accelerated three months back or more; a pool
+    // worth far more than the balance (the lien satisfied, deeds released, a surplus) or far less (a shortfall,
+    // recourse or the lender's loss); a street rich enough to outbid the credit bid, or not
+    if (story >= 5) {
+      // (a quarter still in the grace months, at the default rate)
+      f.accelM = m - (rand() < 0.25 ? Math.floor(rand() * 3) : 3 + Math.floor(rand() * 4));
+      const v = rand();
+      if (v < 0.35) { f.balance = f.drawn = Math.round(worth * 0.02) + 1e5; } else if (v < 0.7) { f.balance = f.drawn = Math.round(worth * 3 + 5e7); }
+      if (rand() < 0.5) for (const r of x.rivals ?? []) r.cash = Math.abs(r.cash) * 10 + 5e7;
+      if (rand() < 0.3) for (const b of f.bbls) if (x.holdings[b]) (x.groundLeases ??= {})[b] = { bbl: b, startM: m - 20, endM: m + 900, rentYr: 2e5, stepPct: 0.1, stepEveryM: 60, lastStepM: m - 20, tenant: "a church" };
+      if (rand() < 0.3) for (const b of f.bbls) if (x.holdings[b]) (x.workouts ??= {})[b] = { bbl: b, lender: f.lender, startM: m - 1, stage: "notice", cause: "arrears", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 1 };
+    }
+  },
+  // a firm underwater: the clock's months (3, 6 and more, two years), a sandbox, cash short with the line's room and
+  // without, deeds to seize (on file and not, a loan the firm can pay, syndicated, a JV's, the fund's and co-owned;
+  // senior and mezz, recourse and not; pledged to the facility; a leased fee; deposits), only jobs in the ground, nothing
+  insolvencyMonth: (x) => {
+    const m = x.month;
+    prepMark(x);
+    const u = rand();
+    x.cash = u < 0.15 ? 1e5 : -(10 ** (4 + rand() * 4));
+    x.insolventMs = [0, 2, 5, 6, 9][Math.floor(rand() * 5)];
+    x.underwaterMs = rand() < 0.15 ? 23 : x.insolventMs;
+    if (rand() < 0.1) x.setup = { v: 1, field: "standard", inherit: 0, home: "any", ...(x.setup ?? {}), sandbox: true };
+    if (rand() < 0.5) x.loc.balance = 5e8;
+    const loan = (bal) => ({ product: ["savings", "harbor", "cordage"][Math.floor(rand() * 3)], principal: bal, balance: bal, ratePct: 6, spread: 2, ioUntilM: 0, amortYears: 30,
+      maturityM: m + 60, monthlyPmt: [1e3, 5e4, 5e7][Math.floor(rand() * 3)], minDSCR: 1.25, maxLTV: 0.75, sweep: false, cleanQs: 0, originM: m - 30, ...(rand() < 0.4 ? { recourse: true } : {}) });
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.6) h.loan = loan(h.costBasis * [0.3, 0.9, 1.6][Math.floor(rand() * 3)]); else if (rand() < 0.5) h.loan = null;
+      if (rand() < 0.3) h.mezz = { ...loan(2e6), product: "mezz", ratePct: 11 };
+      if (rand() < 0.2) (x.workouts ??= {})[h.bbl] = { bbl: h.bbl, lender: "First Harbor Bank", startM: m - 1, stage: "notice", cause: "arrears", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 1 };
+      if (rand() < 0.15) (x.groundLeases ??= {})[h.bbl] = { bbl: h.bbl, startM: m - 20, endM: m + 900, rentYr: 2e5, stepPct: 0.1, stepEveryM: 60, lastStepM: m - 20, tenant: "a church" };
+    }
+    // a deed bought cheap (a gain to tax), a facility over every deed, a rich street that bids, a job that owes more than it is worth
+    for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.3) h.costBasis = 1e5;
+    if (rand() < 0.4) x.facility = { bbls: Object.keys(x.holdings ?? {}), balance: 4e7, drawn: 4e7, ratePct: 6.5, lender: "First Harbor Bank", productId: "x", originM: 0, maturityM: m + 60,
+      ioUntilM: 0, amortYears: 30, monthlyPmt: 2e5, minDSCR: 1.25, maxLTV: 0.65, recourse: false };
+    if (rand() < 0.4) { for (const r of x.rivals ?? []) r.cash = Math.abs(r.cash) * 10 + 5e7; x.cash = -1e4; for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.7) h.loan = null; }
+    for (const d of Object.values(x.developments ?? {})) if (rand() < 0.4) d.loanBalance = 1e9;
+    // a large building of the firm's own, unencumbered or lightly: the auction has bidders, some deeds sold at a gain
+    const h0 = Object.values(x.holdings ?? {})[0], keys = Object.keys(parcels);
+    if (h0 && rand() < 0.5) {
+      const big = [...keys].filter((b) => parcels[b].class !== "land" && !x.holdings[b]).sort((a, c) => (parcels[c].bldgArea ?? 0) - (parcels[a].bldgArea ?? 0))[Math.floor(rand() * 40)];
+      x.holdings[big] = { ...structuredClone(h0), bbl: big, tenants: [], loan: rand() < 0.5 ? null : loan(2e6), costBasis: rand() < 0.5 ? 1e5 : 5e8, boughtM: m - 40, yrApprY: Math.floor(m / 12), yrApprV: 3e7 + rand() * 3e7 };
+      delete x.holdings[big].mezz; delete x.syndications?.[big]; delete x.holdings[big].jv; delete x.holdings[big].fundOwned; delete x.holdings[big].fundShare;
+      if (rand() < 0.3) (x.workouts ??= {})[big] = { bbl: big, lender: "First Harbor Bank", startM: m - 1, stage: "notice", cause: "arrears", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 1 };
+      if (rand() < 0.6) (x.groundLeases ??= {})[big] = { bbl: big, startM: m - 20, endM: m + 900, rentYr: 2e5, stepPct: 0.1, stepEveryM: 60, lastStepM: m - 20, tenant: "a church" };
+      if (rand() < 0.4) { x.loc.balance = 5e8; delete x.fund; }
+      if (rand() < 0.4) for (const [b, h] of Object.entries(x.holdings)) (x.workouts ??= {})[b] = { bbl: b, lender: "First Harbor Bank", startM: m - 1, stage: "notice", cause: "arrears", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 1 };
+    }
+    const r = rand();
+    if (r < 0.15) { for (const b of Object.keys(x.holdings ?? {})) if (!x.developments?.[b]) delete x.holdings[b]; }
+    else if (r < 0.25) { x.holdings = {}; x.developments = {}; }
+    if (rand() < 0.1) x.gameOver = null;
   },
   // tickLoanAll's notes, and a default file on many of them: every cause and stage, senior or junior, matured or
   // not (an extension spent or not), serviced for months, due now or later, in its sixth month, a fund or a firm
@@ -6271,14 +6327,18 @@ const PREP = {
       if (rand() < 0.3) d.said = { startM: d.startM, cost: d.costTotal, months: d.deliverM - d.startM };
       if (rand() < 0.2) h.broker = true;
       if (rand() < 0.5) {
-        const rec = E.resolveRec(parcels, x, d.bbl);
-        if (rec) {
+        const base = E.resolveRec(parcels, x, d.bbl);
+        if (base) {
+          // priced on the building as it will stand (leasing.ts asBuiltView), in the uses the job has, as the game
+          // writes a pre-lease letter (preleaseLetter). This runs on the jittered economy, before REAL puts its inputs
+          // back: a rent index jittered below zero prices a letter at NaN, which no engine writes, so it is not kept
+          const { rec, h: hb } = E.asBuiltView(base, d, h);
+          const has = d.mix ?? { [d.use]: 1 };
           d.signed = [];
           for (const [use, sf] of [["office", 8000], ["retail", 4000], ["office", 9e6]]) {
-            try {
-              const loi = E.writePreleaseLetter(x, rec, h, d.bbl, use, sf, x.month, 24);
-              d.signed.push({ sf, use, discount: 1, name: loi.name, loi });
-            } catch { /* a use the building has not got */ }
+            if (!((has[use] ?? 0) > 0)) continue;
+            const loi = E.writePreleaseLetter(x, rec, hb, d.bbl, use, sf, x.month, 24);
+            if (Number.isFinite(loi.rentPsf) && Number.isFinite(loi.resNE)) d.signed.push({ sf, use, discount: 1, name: loi.name, loi });
           }
         }
       } else {

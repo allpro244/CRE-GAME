@@ -12,15 +12,37 @@
 use crate::state::types::GameState;
 use serde_json::Value;
 
+pub mod attention;
 pub mod buy;
+pub mod buying;
+pub mod city;
+pub mod credit;
 pub mod debt;
+pub mod debtreads;
+pub mod deskreads;
+pub mod dev;
+pub mod filings;
+pub mod firmreads;
+pub mod fund;
+pub mod jv;
+pub mod leasehold;
 pub mod leasing;
+pub mod lendersreads;
+pub mod mix;
 pub mod offmarket;
+pub mod peers;
 pub mod portfolio;
 pub mod purchase;
 pub mod queries;
 pub mod quotes;
+pub mod reads;
+pub mod recap;
+pub mod sell;
 pub mod settings;
+pub mod standing;
+pub mod stories;
+pub mod street;
+pub mod views;
 
 /// What an action answers besides the state.
 #[derive(Default)]
@@ -34,6 +56,7 @@ pub struct Outcome {
 impl Outcome {
     pub fn err(e: impl Into<String>) -> Outcome { Outcome { err: Some(e.into()), ..Default::default() } }
     pub fn ok() -> Outcome { Outcome::default() }
+    pub fn msg(m: impl Into<String>) -> Outcome { Outcome { msg: Some(m.into()), ..Default::default() } }
 }
 
 /// vehicles.ts ConsentAction.
@@ -86,13 +109,32 @@ pub fn text(args: &[Value], i: usize) -> String { arg(args, i).as_str().unwrap_o
 type Run = fn(&str, &mut GameState, &[Value]) -> Option<Outcome>;
 const RUNS: &[Run] = &[
     buy::run,
+    buying::run,
+    city::run,
+    credit::run,
     debt::run,
+    debtreads::run,
+    deskreads::run,
+    dev::run,
+    filings::run,
+    firmreads::run,
+    fund::run,
+    jv::run,
+    leasehold::run,
     leasing::run,
+    lendersreads::run,
+    mix::run,
     offmarket::run,
+    peers::run,
     portfolio::run,
     purchase::run,
     queries::run,
+    reads::run,
+    recap::run,
+    sell::run,
     settings::run,
+    stories::run,
+    street::run,
 ];
 
 /// The action `name` on the state `text` with `args`.

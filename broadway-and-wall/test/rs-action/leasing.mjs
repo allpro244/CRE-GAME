@@ -5,7 +5,7 @@ import { E, H, held, parcels, pick, rand } from "./common.mjs";
 
 /** The leasing desk's states: buildings on auto-lease (some with their own caps), tenants' asks (a rent cut for
  * term, space handed back, a tenant gone), a fee leased out, short cash. */
-function prepDesk(x) {
+export function prepDesk(x) {
   let id = 9000;
   x.asks = [];
   for (const h of Object.values(x.holdings ?? {})) {

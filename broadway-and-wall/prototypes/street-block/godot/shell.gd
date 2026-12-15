@@ -6,6 +6,7 @@
 # JSON messages:
 #   page → here   ipc_message      {t:"ui",over} {t:"typing",on} {t:"sel",bbl} {t:"fly",bbl}
 #                                   {t:"lens",lens} {t:"owned",bbls} {t:"ready"} {t:"walk",on}
+#                                   {t:"lensdata",lens,ramp,step,vals,rest,alpha} (city.gd set_lens_data)
 #   here → page   post_message     {t:"click"|"dbl"|"hover", bbl}
 # Every mouse and key event reaches both; the page says when the pointer is over
 # a panel, and the camera ignores the mouse there.
@@ -20,6 +21,7 @@ var last_hover := ""
 var fly_from := {}
 var fly_to := {}
 var fly_t := 1.0
+var fly_dur := 0.9
 var status: Label
 var world: Node3D
 var dyn_items: Array = []
@@ -28,7 +30,9 @@ var vacancy_items: Array = []
 var sign_items: Array = []
 var market: Dictionary = {}      # lifeItems.ts marketItem: how busy the streets are
 var owned_list: Array = []
+var owned_status: Dictionary = {}   # --- buildings: bbl -> {listed, distress} (the parapet's state)
 var placed := false
+var placed_key := ""           # the town the camera was placed for (name|seed)
 var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): the site gold, neighbours teal, hover white
 # The web view forwards clicks but its mouse-move events carry no movement, so a
 # drag is read from the OS cursor while a button is held.
@@ -68,6 +72,15 @@ func _ready() -> void:
 		if a.begins_with("--shot="):
 			_one_shot(a.split("=")[1])
 			return
+	# DEV BRIDGE (tools/godot-web.mjs): the same messages over a local WebSocket, for working
+	# where the web view cannot run (godot_wry on Linux): the page opens with ?godot=ws://127.0.0.1:PORT
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--ws-bridge="):
+			ws_server = TCPServer.new()
+			ws_server.listen(int(a.split("=")[1]), "127.0.0.1")
+			status.text = "Waiting for the game's page (dev bridge on port %s)…" % a.split("=")[1]
+			return
+	# END DEV BRIDGE
 	if not ClassDB.class_exists("WebView"):
 		status.text = "The web view add-on did not load (godot_wry). The city still works on its own."
 		return
@@ -89,6 +102,39 @@ func _send(m: Dictionary) -> void:
 		web.call("post_message", JSON.stringify(m))
 		if OS.get_cmdline_user_args().has("--ipc-log"):
 			print("GODOT> ", JSON.stringify(m))
+	# DEV BRIDGE
+	elif ws_peer and ws_peer.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		ws_peer.send_text(JSON.stringify(m))
+		if OS.get_cmdline_user_args().has("--ipc-log"):
+			print("GODOT> ", JSON.stringify(m).left(160))
+	# END DEV BRIDGE
+
+
+# DEV BRIDGE: one page at a time; its text frames are ipc messages
+var ws_server: TCPServer
+var ws_peer: WebSocketPeer
+func _ws_poll() -> void:
+	if ws_server.is_connection_available():
+		ws_peer = WebSocketPeer.new()
+		ws_peer.inbound_buffer_size = 64 * 1024 * 1024      # (the city arrives as one message)
+		ws_peer.max_queued_packets = 4096
+		ws_peer.accept_stream(ws_server.take_connection())
+	if ws_peer == null:
+		return
+	ws_peer.poll()
+	while ws_peer.get_available_packet_count() > 0:
+		var txt := ws_peer.get_packet().get_string_from_utf8()
+		if txt.begins_with("{\"t\":\"_shot\""):
+			_ws_shot(JSON.parse_string(txt))     # the harness's own picture of the frame
+		else:
+			_on_ipc(txt)
+
+
+func _ws_shot(m: Dictionary) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(str(m.get("path", "user://shot.png")))
+	_send({"t": "_shot_done", "path": m.get("path", "")})
+# END DEV BRIDGE
 
 
 func _on_ipc(msg: String) -> void:
@@ -102,6 +148,27 @@ func _on_ipc(msg: String) -> void:
 			ui_over = bool(m["over"])
 		"typing":
 			typing = bool(m["on"])
+		"phase":
+			# the game's own start flow: the status text goes once play starts
+			if str(m.get("phase", "")) == "playing":
+				status.text = ""
+		"clear":
+			_clear_city()
+		"pause":
+			# a page over the city, or the clock running: the streets' life stops and the frames
+			# slow to what changes need (the old map's rule); off again when the city is back
+			paused = bool(m.get("on", false))
+			_apply_pause()
+		"photo":
+			# photo frame: Godot's own captions go with the game's chrome
+			photo = bool(m.get("on", false))
+			captions_off = photo
+			status.visible = not photo
+		"watch":
+			# the lots the page pins chips to (Badges, the callout, EventPops): their places on
+			# screen come back as {t:"proj"} whenever the camera moves
+			watch = m.get("bbls", [])
+			proj_key = ""
 		"ready":
 			status.text = ""
 			if OS.get_cmdline_user_args().has("--ipc-test"):
@@ -120,17 +187,19 @@ func _on_ipc(msg: String) -> void:
 			# --- end buildings
 		"fly":
 			set_walking(false)
-			_fly(str(m.get("bbl", "")))
+			_fly(str(m.get("bbl", "")), float(m.get("off", 0.0)))
+		"fit":
+			set_walking(false)
+			_fit(m.get("bbls", []), float(m.get("off", 0.0)))
 		"walk":
 			set_walking(bool(m.get("on", not walking)))
 		"lens":
-			var l := str(m.get("lens", "none"))
-			var mode := 1 if l == "land" else (2 if l == "demand" else 0)
-			if mode != overlay_mode:
-				overlay_mode = mode
-				_build_overlay()
+			pass   # the mode; its colours follow in "lensdata"
+		"lensdata":
+			set_lens_data(m)
 		"owned":
 			owned_list = m.get("bbls", [])
+			owned_status = m.get("status", {})   # --- buildings: {bbl: {listed, distress}}
 			_build_owned(owned_list)
 		"city":
 			_apply_city(m["city"])
@@ -138,6 +207,9 @@ func _on_ipc(msg: String) -> void:
 			# the game's month and weather (step 4, light): atmosphere.gd
 			if atmo:
 				atmo.set_sky(m)
+		"graphics":
+			# the game's Graphics setting (step 4, light): city.gd apply_graphics
+			apply_graphics(str(m.get("q", "")))
 		"vacancy":
 			# the game's empty shop units, building by building (step 2: world.set_shop_vacancy)
 			vacancy_items = m.get("items", [])
@@ -153,6 +225,7 @@ func _on_ipc(msg: String) -> void:
 			if world:
 				world.set_dyn(dyn_items)
 				_rebuild_pick()
+				_build_owned(owned_list)   # --- buildings: the gold follows a delivered or cleared building
 			if life: life.set_dyn(dyn_items)
 
 
@@ -200,7 +273,75 @@ func _unhandled_input(e: InputEvent) -> void:
 	super._unhandled_input(e)
 
 
+# SCREEN PROJECTION (the page's overlays): where each watched lot stands on screen. Its anchor
+# is the top of its tallest volume (an empty lot: its middle, at the kerb); x and y are
+# fractions of the window, on is 0 behind the camera or off the edges. Sent when the camera,
+# the window or the list changes, at most 20 times a second; d is the camera's distance (the
+# page fades its chips with it, as the old map did with its zoom).
+var watch: Array = []
+var proj_key := ""
+var proj_t := 0.0
+var parcel_mid: Dictionary = {}
+func _anchor(bbl: String) -> Vector3:
+	var parts: Array = by_bbl.get(bbl, [])
+	if not parts.is_empty():
+		var c := Vector2.ZERO; var n := 0; var top := 0.0
+		for i in parts:
+			for v in B[i]["ring"]:
+				c += v; n += 1
+			top = maxf(top, float(B[i]["y1"]))
+		c /= maxf(1.0, n)
+		return Vector3(c.x, top, c.y)
+	if parcel_mid.is_empty() and not C.is_empty():
+		for p in C.get("parcels", []):
+			var c2 := Vector2.ZERO
+			for q in p["ring"]: c2 += Vector2(q[0], q[1])
+			parcel_mid[str(p["bbl"])] = c2 / maxf(1.0, p["ring"].size())
+	var m2: Vector2 = parcel_mid.get(bbl, Vector2.INF)
+	return Vector3(m2.x, 1.0, -m2.y) if m2 != Vector2.INF else Vector3.INF
+
+
+func _project(delta: float) -> void:
+	proj_t += delta
+	if watch.is_empty() or proj_t < 0.05 or world == null:
+		return
+	var vs := get_viewport().get_visible_rect().size
+	var key := "%s|%s|%s" % [cam.global_transform, vs, watch.size()]
+	if key == proj_key:
+		return
+	proj_key = key
+	proj_t = 0.0
+	var pts := {}
+	for b in watch:
+		var a := _anchor(str(b))
+		if a == Vector3.INF:
+			continue
+		var on := 0
+		var sp := Vector2(-1, -1)
+		if not cam.is_position_behind(a):
+			sp = cam.unproject_position(a)
+			on = 1 if sp.x > -40 and sp.y > -40 and sp.x < vs.x + 40 and sp.y < vs.y + 40 else 0
+		pts[str(b)] = [snappedf(sp.x / vs.x, 0.0001), snappedf(sp.y / vs.y, 0.0001), on]
+	_send({"t": "proj", "pts": pts, "d": snappedf(cam.global_position.distance_to(focus), 0.1), "walk": walking})
+
+
+var paused := false
+var photo := false
+var fps_t := 0.0
+func _apply_pause() -> void:
+	if life:
+		life.process_mode = Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
+	Engine.max_fps = 12 if paused else 0
+
+
 func _process(delta: float) -> void:
+	if ws_server: _ws_poll()     # DEV BRIDGE
+	_project(delta)
+	# the frame rate for the game's FPS readout, once a second
+	var now := Time.get_ticks_msec() / 1000.0      # (wall time: a slow frame's delta is capped)
+	if now - fps_t >= 1.0:
+		fps_t = now
+		_send({"t": "fps", "v": Engine.get_frames_per_second()})
 	var p := DisplayServer.mouse_get_position()
 	if drag_l or drag_r:
 		var rel := Vector2(p - last_os)
@@ -227,23 +368,55 @@ func _walk_changed(on: bool) -> void:
 	_send({"t": "walk", "on": on})
 
 
-func _fly(bbl: String) -> void:
+func _fly(bbl: String, off := 0.0) -> void:
 	var parts: Array = by_bbl.get(bbl, [])
 	if parts.is_empty():
+		var a := _anchor(bbl)       # an empty lot: its middle
+		if a != Vector3.INF:
+			_fly_to(Vector3(a.x, 0, a.z), 140.0, off, 0.9)
 		return
 	var box: AABB = B[parts[0]]["aabb"]
 	for j in parts:
 		box = box.merge(B[j]["aabb"])
 	var c := box.get_center()
+	_fly_to(Vector3(c.x, 0, c.z), clamp(max(box.size.y, box.size.x) * 3.0, 90.0, 600.0), off, 0.9)
+
+
+# the whole book in frame ("show book on map"): every lot's anchor inside, the panel's room kept
+func _fit(bbls: Array, off := 0.0) -> void:
+	var lo := Vector3.INF; var hi := -Vector3.INF
+	for b in bbls:
+		var a := _anchor(str(b))
+		if a == Vector3.INF:
+			continue
+		lo = Vector3(minf(lo.x, a.x), 0, minf(lo.z, a.z)); hi = Vector3(maxf(hi.x, a.x), 0, maxf(hi.z, a.z))
+	if lo == Vector3.INF:
+		return
+	var c := (lo + hi) * 0.5
+	var span := maxf(hi.x - lo.x, hi.z - lo.z) + 120.0
+	var vfov := deg_to_rad(cam.fov)
+	_fly_to(c, clampf(span * 0.75 / tan(vfov * 0.5), 250.0, 4500.0), off, 1.4)
+
+
+# a flight to focus c at distance d; off (a fraction of the window's width) moves where c lands
+# on screen to the right, leaving the panels' side of the window to them
+func _fly_to(c: Vector3, d: float, off: float, secs: float) -> void:
+	if off != 0.0:
+		var vs := get_viewport().get_visible_rect().size
+		var hfov := 2.0 * atan(tan(deg_to_rad(cam.fov) * 0.5) * vs.x / maxf(1.0, vs.y))
+		var w := 2.0 * d * tan(hfov * 0.5)            # the view's width at the focus
+		var right := Vector3(cos(yaw), 0, -sin(yaw))
+		c -= right * off * w
 	fly_from = {"focus": focus, "dist": dist}
-	fly_to = {"focus": Vector3(c.x, 0, c.z), "dist": clamp(max(box.size.y, box.size.x) * 3.0, 90.0, 600.0)}
+	fly_to = {"focus": c, "dist": d}
+	fly_dur = secs
 	fly_t = 0.0
 
 
 func _fly_step(delta: float) -> void:
 	if fly_t >= 1.0:
 		return
-	fly_t = min(1.0, fly_t + delta / 0.9)
+	fly_t = min(1.0, fly_t + delta / fly_dur)
 	var u := smoothstep(0.0, 1.0, fly_t)
 	focus = fly_from["focus"].lerp(fly_to["focus"], u)
 	dist = exp(lerp(log(float(fly_from["dist"])), log(float(fly_to["dist"])), u))
@@ -264,17 +437,23 @@ func _select_site(site: Array) -> void:
 # --- end buildings
 
 
+# --- buildings: your buildings gilded (lot_marks.gd set_owned), each deed's state on its parapet.
+# owned_list: the gilt deeds (folded children with their parent); owned_status: bbl -> {listed, distress}
 func _build_owned(bbls: Array) -> void:
-	if bbls.is_empty():
-		owned_mi.mesh = null
-		return
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	owned_mi.mesh = null   # the old cyan volume: the gold mark replaces it
+	var building := {}
+	for it in dyn_items:
+		building[str(it["bbl"])] = not bool(it.get("cons", false)) and float(it.get("h", 0.0)) > 0.0
+	var entries := []
 	for b in bbls:
-		for j in by_bbl.get(str(b), []):
-			_prism_arrays(st, j, 0.4, Color(0.2, 0.75, 0.95))
-	owned_mi.mesh = st.commit()
-	owned_mi.material_override = _flat_material(0.3)
+		var vols := []
+		if building.get(str(b), true):
+			for j in by_bbl.get(str(b), []):
+				vols.append([B[j]["ring"], float(B[j]["b"]["height"])])
+		var st: Dictionary = owned_status.get(str(b), {})
+		entries.append({"bbl": str(b), "vols": vols, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0))})
+	marks.set_owned(entries)
+# --- end buildings
 
 
 # --ipc-test: click and double-click the tallest building, as a player would (for headless checks)
@@ -308,7 +487,8 @@ func _fake_page() -> void:
 			{"bbl": a, "cls": "office", "h": 140.0, "floors": 39, "year": 2003, "cov": 0.55},
 			{"bbl": b2, "cls": "residential", "h": 70.0, "floors": 20, "year": 2004, "cons": true, "prog": 0.55, "cov": 0.7}]},
 		{"t": "fly", "bbl": a}, "shot_d",
-		{"t": "lens", "lens": "land"}, "shot_b", {"t": "lens", "lens": "none"}, {"t": "sel", "bbl": null}, "shot_c"]
+		{"t": "lens", "lens": "listings"}, {"t": "lensdata", "lens": "listings", "ramp": ["#d8d4cb", "#c8452f"], "step": true, "vals": {a: 1, b2: 0}, "rest": null, "alpha": 0.52}, "shot_b",
+		{"t": "lens", "lens": "none"}, {"t": "lensdata", "lens": "none", "ramp": [], "step": true, "vals": {}, "rest": null, "alpha": 0},  {"t": "sel", "bbl": null}, "shot_c"]
 	for s in steps:
 		await get_tree().create_timer(4.0).timeout
 		if s is String:
@@ -337,6 +517,8 @@ func _apply_city(payload: Dictionary) -> void:
 		l.queue_free()
 	district_labels = []; near_labels = []; badges = []
 	C = payload
+	parcel_mid = {}
+	proj_key = ""
 	world = preload("res://world.gd").new()
 	add_child(world)
 	world.build(payload)
@@ -349,7 +531,10 @@ func _apply_city(payload: Dictionary) -> void:
 	_rebuild_pick()
 	_make_labels()
 	apply_tier(tier)
-	if not placed:
+	# a new town (not the same one grown): the camera starts over its most valuable building
+	var key := "%s|%s" % [payload.get("source", {}).get("name", ""), payload.get("source", {}).get("seed", "")]
+	if key != placed_key:
+		placed_key = key
 		placed = true
 		# start over the most valuable building in town
 		var best := {}
@@ -360,18 +545,50 @@ func _apply_city(payload: Dictionary) -> void:
 			var c := Vector2.ZERO
 			for q in best["ring"]: c += Vector2(q[0], q[1])
 			c /= best["ring"].size()
-			focus = Vector3(c.x, 0, -c.y)
-			dist = 700.0
+			# the opening shot (the old map's 5.5 s fly-in): the whole town from high, then down
+			# over its most valuable building
+			var ext: Array = C.get("source", {}).get("extent", [-800, -800, 800, 800])
+			focus = Vector3((float(ext[0]) + float(ext[2])) * 0.5, 0, -(float(ext[1]) + float(ext[3])) * 0.5)
+			dist = clampf(maxf(float(ext[2]) - float(ext[0]), float(ext[3]) - float(ext[1])) * 1.4, 1200.0, 6000.0)
+			_fly_to(Vector3(c.x, 0, -c.y), 700.0, 0.0, 5.5)
 	_select(-1)
 	marks.set_parcels(C["parcels"])   # --- buildings: lot outlines
-	if overlay_mode > 0:
+	_lot_cache = {}
+	if overlay_mode > 0 or not lens_data.is_empty():
 		_build_overlay()
 	_build_owned(owned_list)
+
+
+# back to the game's menu: the town goes (the next run sends its own, even the same one)
+func _clear_city() -> void:
+	if world:
+		world.queue_free()
+		world = null
+	life = null
+	for l in district_labels + near_labels + badges:
+		l.queue_free()
+	district_labels = []; near_labels = []; badges = []
+	B = []
+	by_bbl = {}
+	dyn_items = []; vacancy_items = []; sign_items = []; owned_list = []
+	market = {}
+	placed_key = ""
+	parcel_mid = {}
+	proj_key = ""
+	hover_i = -1
+	if walking: set_walking(false)
+	overlay_mi.mesh = null
+	if marks:
+		marks.set_parcels([]); marks.set_selection([], []); marks.set_hover("")
+	_select(-1)
+	_build_owned([])
+	status.text = ""
 
 
 func _attach_life(payload: Dictionary) -> void:
 	life = preload("res://life.gd").new()
 	world.add_child(life)
+	_apply_pause.call_deferred()
 	life.build(payload)
 	life.set_signs(sign_items)
 	if not market.is_empty(): life.set_market(market)
@@ -430,6 +647,8 @@ func _one_shot(out: String) -> void:
 				if v.size() > 4: pitch_off = float(v[4])
 			"--tier":
 				apply_tier(int(kv[1]))
+			"--graphics":
+				apply_graphics(kv[1])   # step 4: low|medium|high|max|extreme|ultra, as the game's setting
 			"--frames":
 				frames = int(kv[1])
 			"--eye":

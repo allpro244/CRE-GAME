@@ -620,7 +620,7 @@ fn space_market(s: &mut GameState, month_deliveries: &JsMap<JsNum>, month_abs: &
 // ---------------------------------------------------------------- the cause ledger's pointers and the month's reads (why.ts, whyReads.ts, space.ts)
 
 /// whyGet (why.ts): the event with this id, while the ledger holds it.
-fn why_get(s: &GameState, id: Option<f64>) -> Option<&WhyEvent> {
+pub(crate) fn why_get(s: &GameState, id: Option<f64>) -> Option<&WhyEvent> {
     let l = s.why.as_ref()?;
     let id = id.filter(|x| t(Some(JsNum(*x))))?;
     if l.ev.is_empty() { return None; }
@@ -709,7 +709,7 @@ pub fn market_balance(e: &Econ, k: &str) -> (&'static str, bool, f64, f64, f64, 
     };
     (state, state == "tenant's market" || state == "glut", pkg, avail_ch, rent_ch, note)
 }
-fn months_of_supply(e: &Econ, k: &str) -> Option<f64> {
+pub(crate) fn months_of_supply(e: &Econ, k: &str) -> Option<f64> {
     let stock = gm(&e.stock, k).unwrap_or_else(|| get(CITY_STOCK, k));
     let vacant = stock * availability(e, k);
     let pipe = gm(&e.pipeline, k).unwrap_or(0.0);

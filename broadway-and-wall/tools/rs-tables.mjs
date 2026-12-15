@@ -445,6 +445,9 @@ const TABLES = [
   ["CBP_TIERS_ROWS", E.CBP_TIERS.map((t) => [t.popM, t.areas, t.apt, t.nonres])],
   ["FIRM_CEILING_MIN", E.FIRM_CEILING_MIN],
   ["FIRM_CEILING_MAX", E.FIRM_CEILING_MAX],
+  // value.ts RENO_COST_PSF and RENO_MONTHS: a renovation's cost by class, and its months (actions.ts startRenovation)
+  ["RENO_COST_PSF", E.RENO_COST_PSF],
+  ["RENO_MONTHS", E.RENO_MONTHS],
   ["PRODUCT_ROWS", E.PRODUCTS.map((p) => [p.id, p.lender, !!p.floating, p.termM, p.ioM, p.amortYears, p.maxLTV, p.minDSCR, p.debtYield,
     p.minLoan ?? 0, p.maxLoan ?? 0, !!p.window, !!p.bridge, !!p.mezz, p.minCondition ?? "", (p.classes ?? []).join(",")])],
   // debt.ts productById over PRODUCTS then INTERNAL_PRODUCTS (else PRODUCTS[0]): id, lender, ltvMaintenance

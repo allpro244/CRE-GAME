@@ -15,10 +15,12 @@ use serde_json::Value;
 pub mod assembly;
 pub mod buy;
 pub mod debt;
+pub mod groundlease;
 pub mod leasing;
 pub mod offmarket;
 pub mod queries;
 pub mod quotes;
+pub mod renovation;
 pub mod settings;
 
 /// What an action answers besides the state.
@@ -87,9 +89,11 @@ const RUNS: &[Run] = &[
     assembly::run,
     buy::run,
     debt::run,
+    groundlease::run,
     leasing::run,
     offmarket::run,
     queries::run,
+    renovation::run,
     settings::run,
 ];
 

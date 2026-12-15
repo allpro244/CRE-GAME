@@ -30,9 +30,11 @@ const MODULES = [
   "assembly",
   "buy",
   "debt",
+  "groundlease",
   "leasing",
   "offmarket",
   "queries",
+  "renovation",
   "settings",
 ];
 for (const m of MODULES) Object.assign(ACTIONS, (await import(`./rs-action/${m}.mjs`)).default);

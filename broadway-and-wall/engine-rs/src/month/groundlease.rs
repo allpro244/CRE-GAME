@@ -69,9 +69,9 @@ fn neutral_ground_rent(land: f64, e: &Econ, terms_for: impl Fn(f64) -> GroundTer
     hi
 }
 
-struct Quote { rent_yr: f64, step_pct: f64, step_every_m: f64, take_mult: f64, fmv_cap_pct: f64 }
+pub(crate) struct Quote { pub land: f64, pub cap_pct: f64, pub rent_yr: f64, pub step_pct: f64, pub step_every_m: f64, pub take_mult: f64, pub fmv_cap_pct: f64 }
 /// actions.ts groundLeaseQuote (the numbers the month reads).
-fn ground_lease_quote(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, years: f64, review: &str) -> Option<Quote> {
+pub(crate) fn ground_lease_quote(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, years: f64, review: &str) -> Option<Quote> {
     let raw = p.get(bbl)?;
     if raw.class != AssetClass::Land || raw.bldgArea.0 > 0.0 { return None; }
     if s.built.get(bbl).map_or(0.0, |b| b.bldgArea.0) > 0.0 { return None; }
@@ -98,7 +98,7 @@ fn ground_lease_quote(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSna
         };
         cap_pct = 100.0 * neutral_ground_rent(land, &s.econ, terms_for, land * cap_pct / 100.0) / land;
     }
-    Some(Quote { rent_yr: round(land * (cap_pct / 100.0)), step_pct, step_every_m, take_mult, fmv_cap_pct })
+    Some(Quote { land, cap_pct, rent_yr: round(land * (cap_pct / 100.0)), step_pct, step_every_m, take_mult, fmv_cap_pct })
 }
 
 /// dev.ts cityValueToReplacement and buildClimate.

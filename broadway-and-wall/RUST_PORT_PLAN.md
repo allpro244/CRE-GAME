@@ -1488,11 +1488,19 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   FINDING (kept): `planDevelopment` reads the site's cost draw at `rec.siteAt.ground` when the lot has
   one, but `underwriteDevelopment` passes `siteGroundMult` alone, so the same lot can be planned and
   underwritten at two cost draws. Both are ported as they stand.
+- **What pencils in the town** (step `refreshDevelopmentFeasibility`; `engine-rs/src/month/devfeas.rs`):
+  the January sample of vacant and replaceable lots (the seed's LCG over the table), each
+  underwritten at every use and rung (devplan.rs, value.ts `schemeFloorLadder`), the street's best
+  hurdle on each (item 6's streetread.rs), `redevelopmentBasis` on the kernel's new `land::land_read`
+  (the price and which evidence carried it; `land_psf` returns its price, unchanged), and the market's
+  `sitePencil`, `siteHurdle` and `infillShare`. 56 replays match on CI's run (32 run the full read,
+  about a second each).
+  TRAP: the street's read writes the economy (`equityStretch`) while the read goes on; the month's
+  `Town` (land market, lots) is struck once at the start, as TypeScript's LAND_CTX holds it.
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note) and a product's plan.
-  - `refreshDevelopmentFeasibility`, `refreshLandQueue` and `tickCityGrowth` read the firms through
-    rivals.ts `streetRead` (`firmHurdle`, `canCarryAnother`, `hasFreeSlot`, `buildsAtAll`, `boxBuilds`)
-    and `claimJob`, the firms' month (item 6). They are ported after those, or with them.
+  - `refreshLandQueue` and `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs);
+    city growth also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).
 - **Not ported, by decision: `tickSplits`** (lotsplit.ts). It finishes lot splits filed in old saves
   only (new ones are no longer filed) and rewrites the parcel table itself, which the Rust holds
   read-only (`state::PARCELS`). A ported month should run it in TypeScript before the month crosses,

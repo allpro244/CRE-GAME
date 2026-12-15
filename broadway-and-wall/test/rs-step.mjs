@@ -65,6 +65,8 @@ const ALL = {
   tickConstructionLeasing: (s) => E.tickConstructionLeasing(s, parcels),
   // dev.ts tickBuildToSuit: listed sites drawing tenants, prospects walking
   tickBuildToSuit: (s) => E.tickBuildToSuit(s, parcels),
+  // dev.ts refreshDevelopmentFeasibility (the table's keys as the lots it samples)
+  refreshDevelopmentFeasibility: (s) => E.refreshDevelopmentFeasibility(s, parcels, Object.keys(parcels)),
   // not a step: the desk's plan (dev.ts planDevelopment) and underwriting on a grid of lots (the first six vacant and four
   // built lots over 4,000 sf on the table), uses and heights, and a build-to-suit plan at two credits
   planAll: (s) => {
@@ -2976,6 +2978,13 @@ const PREP = {
     });
     if (rand() < 0.3) (x.btsProspects ??= {})["gone-lot"] = { name: "Gone", sector: "finance", credit: 1, use: "retail", sf: 5000, rentPsf: 30, termM: 180, tiPsf: 24, recovery: "nnn", signedM: 0 };
     if (rand() < 0.5) { const f = rand() < 0.5 ? 2 : 6; for (const k in x.econ.rentIdx) x.econ.rentIdx[k] *= f; if (x.econ.effRentIdx) for (const k in x.econ.effRentIdx) x.econ.effRentIdx[k] *= f; if (rand() < 0.5) for (const k in x.econ.capRate) x.econ.capRate[k] = 3.5; }
+  },
+  // the feasibility read due (its January, or never run), on markets that pencil or not, with credit shut on some
+  refreshDevelopmentFeasibility: (x) => {
+    delete x.econ.sitePencil;
+    if (rand() < 0.3) delete x.econ.siteHurdle;
+    if (rand() < 0.3) { for (const k in x.econ.rentIdx) x.econ.rentIdx[k] *= 2.5; if (x.econ.effRentIdx) for (const k in x.econ.effRentIdx) x.econ.effRentIdx[k] *= 2.5; }
+    else if (rand() < 0.2) x.econ.creditIdx = 0.1;
   },
   // pre-lease letters on the player's frames: some the frame can take, some too big, one on a job that is gone
   commitPreleaseAll: (x) => {

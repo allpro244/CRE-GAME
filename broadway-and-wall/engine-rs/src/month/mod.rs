@@ -13,6 +13,7 @@ pub mod devdesk;
 pub mod devmonth;
 pub mod devlease;
 pub mod devplan;
+pub mod devfeas;
 pub mod econ;
 pub mod economy;
 pub mod bands;
@@ -109,6 +110,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickPrograms" => devmonth::tick_programs(s),
         "tickConstructionLeasing" => devlease::tick_construction_leasing(s),
         "tickBuildToSuit" => devplan::tick_build_to_suit(s),
+        "refreshDevelopmentFeasibility" => devfeas::refresh_development_feasibility(s),
         // not a step: the desk's plan (dev.ts planDevelopment) and underwriting on a grid of lots, uses and heights, with and
         // without a build-to-suit (devplan.rs); the lots are the first of each kind on the table (rs-step.mjs PLAN_LOTS)
         "planAll" => return lots::with_parcels(|p| {

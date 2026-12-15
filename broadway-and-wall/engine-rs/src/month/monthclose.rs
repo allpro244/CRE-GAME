@@ -671,3 +671,24 @@ pub fn maybe_stamp_year_end_balance(s: &mut GameState, p: &JsMap<ParcelRecord>) 
     if n > 120 { without.drain(0..n - 120); }
     s.balanceHistory = Some(without);
 }
+
+/// sim.ts liquidityNotice: twice a year, cash and line too thin for the leases waiting on empty floors.
+pub fn liquidity_notice(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    if !(s.cash.0 >= 0.0) || s.gameOver.val().is_some() { return; }
+    let mut snap = lots::TownSnap::new(s, p);
+    let mut dv = streetmonth::DeskViews::new(p);
+    let liquid = s.cash.0 + credit::loc_available(s, &mut dv, p, &mut snap);
+    let mut empty_sf = 0.0;
+    let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
+    for h in &hs {
+        if s.developments.get(&h.bbl).is_some() { continue; }
+        let Some(rec) = lots::resolve_rec(p, s, &mut snap, &h.bbl) else { continue };
+        if rec.class == AssetClass::Land { continue; }
+        empty_sf += super::leasereads::vacant_sf(&rec, h);
+    }
+    if empty_sf > 8000.0 && liquid < max(400_000.0, empty_sf * 0.35) && s.month.0 % 6.0 == 0.0 {
+        let l = if liquid >= 1e6 { money(liquid) } else { format!("${}k", crate::fmt::to_fixed(liquid / 1000.0, 0)) };
+        let text = format!("{}k sf vacant vs {l} of cash and line. TI and commissions are due at signing.", crate::fmt::to_fixed(empty_sf / 1000.0, 0));
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
+    }
+}

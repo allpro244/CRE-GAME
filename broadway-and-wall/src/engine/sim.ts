@@ -2124,7 +2124,7 @@ function* tickMonthSteps(
   viaRs("settleLeasingPayables", s, () => settleLeasingPayables(s, parcels));
 
   insolvencyMonth(s, parcels);
-  liquidityNotice(s, parcels);
+  viaRs("liquidityNotice", s, () => liquidityNotice(s, parcels));
 
   // The month's settlement with every syndicate's investors (syndicate.ts):
   // after every flow the month booked to their deeds, before it is marked.

@@ -436,6 +436,8 @@ const ALL = {
   stampYearMark: (s) => E.stampYearMark(s, parcels, E.portfolioMark(s, parcels).nw),
   // December's balance sheet kept (books.ts maybeStampYearEndBalance)
   maybeStampYearEndBalance: (s) => E.maybeStampYearEndBalance(s, parcels),
+  // twice a year, cash and line too thin for the empty floors (sim.ts liquidityNotice)
+  liquidityNotice: (s) => E.liquidityNotice(s, parcels),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // the firms' January appraisal of their books (rivals.ts appraiseBooks), and a moved key in any month
   appraiseBooks: (s) => E.appraiseBooks(s, parcels),
@@ -3867,6 +3869,23 @@ const PREP = {
   // its lenders, its exits and its fund in each state, rivals gone, a named firm
   // the book in every shape (prepMark), in a December and not, a ground lease, buildings and lots, this year's sheet
   // already kept, a long history
+  // empty floors against thin money: a month that tells and one that does not, cash overdrawn and flush, the line drawn,
+  // tenants gone from some deeds, a job in the ground on one, the game over
+  liquidityNotice: (x) => {
+    if (rand() < 0.6) x.month -= x.month % 6;
+    const u = rand();
+    if (u < 0.2) x.cash = -1e5; else if (u < 0.6) x.cash = rand() * 3e5; else if (u < 0.8) x.cash = 2e6 * rand();
+    if (rand() < 0.3) x.loc.balance = x.loc.limit ?? 5e6;
+    for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.6) h.tenants = h.tenants.slice(0, Math.floor(rand() * h.tenants.length));
+    const h0 = Object.values(x.holdings ?? {})[0], keys = Object.keys(parcels);
+    if (h0) for (let i = 1; i < 4; i++) { const b = keys[i * 211]; x.holdings[b] = { ...structuredClone(h0), bbl: b, tenants: [] }; }
+    // a book of the town's largest buildings, all empty, against a few million: the notice in millions
+    if (h0 && rand() < 0.25) {
+      for (const b of [...keys].sort((a, c) => (parcels[c].bldgArea ?? 0) - (parcels[a].bldgArea ?? 0)).slice(0, 150)) x.holdings[b] = { ...structuredClone(h0), bbl: b, tenants: [] };
+      x.cash = 1.5e6;
+    }
+    if (rand() < 0.1) x.gameOver = { cause: "x" };
+  },
   maybeStampYearEndBalance: (x) => {
     prepMark(x);
     if (rand() < 0.7) x.month = x.month - (x.month % 12) + 11;

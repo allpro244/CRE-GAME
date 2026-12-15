@@ -639,6 +639,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // its net worth is the month's mark (markMonth); nothing between the two moves it
         "stampYearMark" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::stamp_year_mark(s, p, nw) }),
         "maybeStampYearEndBalance" => lots::with_parcels(|p| monthclose::maybe_stamp_year_end_balance(s, p)),
+        "liquidityNotice" => lots::with_parcels(|p| monthclose::liquidity_notice(s, p)),
         "checkMilestones" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::check_milestones(s, nw) }),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),

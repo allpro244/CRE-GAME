@@ -1792,6 +1792,10 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     `buildBalanceSheet`'s arithmetic, credit.rs `line_sizing` for the line's limit). 126 replays match;
     counters reached every class (buildings, lots, leased fees; syndicated and co-owned), fund deeds and jobs,
     notes not performing, this year's sheet replaced and the history trimmed at 120.
+  - The liquidity notice (step `liquidityNotice`, lifted from tickMonthSteps with the insolvency clock,
+    `insolvencyMonth`, whose port waits on the loans and sales sessions' exit helpers). 126 replays match;
+    counters reached each test (empty floors, money thin, the sixth month) and the notice in thousands. Not
+    reached: the notice in millions (a book with ~3M sf empty carries a line far over 35% of it).
   - All of the above run inside real months under rs-shadow and rs-drive (13 months on seed 550991, and 3 on
     both seeds): identical to TypeScript.
 - **What a sale of yours nets** (reader `saleProceedsAll`; `engine-rs/src/month/sale.rs`). The seller's side

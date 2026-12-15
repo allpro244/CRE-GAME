@@ -1702,7 +1702,7 @@ function* tickMonthSteps(
   viaRs("tickBrokerCalls", s, () => tickBrokerCalls(s, parcels, bbls));
   // other buyers work the tape too (actions.ts tickListingAbsorption, its two steps)
   viaRs("tickEarlyLooks", s, () => tickEarlyLooks(s));
-  reviewTape(s, parcels);
+  viaRs("reviewTape", s, () => reviewTape(s, parcels));
   tickBrokerSurvey(s, parcels);     // every class, each quarter: the brokers' indications
   tickLandSurvey(s, parcels);       // ...and so does dirt
   tickPortfolios(s, parcels);        // and the package market, where books trade whole

@@ -94,6 +94,8 @@ load();
  * listed at the end of every run, so a gap is never silent. Remove an entry when its branch lands.
  */
 const GAPS = {
+  // firmDeals.ts settle is the firms session's (offtape.rs); tapetalk.rs `settle` is a stub until it lands
+  reviewTape: () => true,
 };
 const gapped = {};
 /** Steps whose Rust arm returns something only for rs-step.mjs's replay. */

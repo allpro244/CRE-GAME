@@ -438,6 +438,8 @@ const ALL = {
   maybeStampYearEndBalance: (s) => E.maybeStampYearEndBalance(s, parcels),
   // twice a year, cash and line too thin for the empty floors (sim.ts liquidityNotice)
   liquidityNotice: (s) => E.liquidityNotice(s, parcels),
+  // not a step: the street's test for a fund raise (rivals.ts firmEntryPitch) and the network's room (syndicate.ts ffAvailable)
+  entryPitchAll: (s) => { const e = E.firmEntryPitch(s); return [e.leverage, e.product, e.thin, e.pitch, e.traded, e.firms, e.slots, e.distress ? 1 : 0, E.ffAvailable(s)]; },
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // the firms' January appraisal of their books (rivals.ts appraiseBooks), and a moved key in any month
   appraiseBooks: (s) => E.appraiseBooks(s, parcels),
@@ -1636,7 +1638,7 @@ ALL.takePrivateQuoteAll = (s) => (s.rivals ?? []).map((r) => {
   return q ? [q.available ? 1 : 0, q.situation, q.situationWhy, q.deeds.length, q.gross, q.debt, q.cash, q.nav, q.keep, q.ask] : null;
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["firmReadsAll", "saleProceedsAll", "worthCallAll", "planAll", "devSchemeAll", "canvassAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "takePrivateQuoteAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["entryPitchAll", "firmReadsAll", "saleProceedsAll", "worthCallAll", "planAll", "devSchemeAll", "canvassAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "takePrivateQuoteAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -3871,6 +3873,22 @@ const PREP = {
   // already kept, a long history
   // empty floors against thin money: a month that tells and one that does not, cash overdrawn and flush, the line drawn,
   // tenants gone from some deeds, a job in the ground on one, the game over
+  // the street off its path: rates over and under the buildings' return, trades this year and older, the city's jobs,
+  // a record of dry powder (none, thin, flush), builders among the firms; the network with live deals and a fund
+  entryPitchAll: (x) => {
+    const e = x.econ, m = x.month;
+    if (rand() < 0.4) e.indexRate = [1, 4, 9, 14][Math.floor(rand() * 4)];
+    if (rand() < 0.2) for (const k of ["office", "retail", "multifamily", "industrial"]) e.capRate[k] = 3 + rand() * 6;
+    const keys = Object.keys(parcels);
+    x.lastTradeM = {};
+    for (let i = 0; i < Math.floor(rand() * 40); i++) x.lastTradeM[keys[i * 13]] = m - Math.floor(rand() * 20);
+    for (const j of x.cityJobs ?? []) if (rand() < 0.5) j.startM = m - Math.floor(rand() * 20);
+    const u = rand();
+    if (u < 0.3) delete x.dryHist; else if (u < 0.6) x.dryHist = [0.3, 0.2, 0.05]; else x.dryHist = [0.1, 0.2, 0.6];
+    for (const r of x.rivals ?? []) if (rand() < 0.2) r.builderProf ??= { bar: 0.1, minDemand: 40, spec: 0.5, maxFloors: 10, ltc: 0.6, uses: ["office"], outlook: 0, momentum: 0, maxShare: 0.3 };
+    if (rand() < 0.5) prepSyndicates(x);
+    if (rand() < 0.4) { prepFund(x); if (rand() < 0.5) x.fund.ffCommit = 2e6; }
+  },
   liquidityNotice: (x) => {
     if (rand() < 0.6) x.month -= x.month % 6;
     const u = rand();

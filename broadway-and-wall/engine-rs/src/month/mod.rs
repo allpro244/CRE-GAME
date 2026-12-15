@@ -31,6 +31,7 @@ pub mod leasingmonth;
 pub mod monthclose;
 pub mod syndicate;
 pub mod reputation;
+pub mod fundraise;
 pub mod apprmonth;
 pub mod groundlease;
 pub mod blackswans;
@@ -640,6 +641,11 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "stampYearMark" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::stamp_year_mark(s, p, nw) }),
         "maybeStampYearEndBalance" => lots::with_parcels(|p| monthclose::maybe_stamp_year_end_balance(s, p)),
         "liquidityNotice" => lots::with_parcels(|p| monthclose::liquidity_notice(s, p)),
+        // not a step: the street's test for a fund raise (rivals.ts firmEntryPitch) and the network's room (syndicate.ts ffAvailable)
+        "entryPitchAll" => {
+            let e = fundraise::firm_entry_pitch(s);
+            return ret(&[e.leverage, e.product, e.thin, e.pitch, e.traded, e.firms, e.slots, if e.distress { 1.0 } else { 0.0 }, fundraise::ff_available(s)]);
+        }
         "checkMilestones" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::check_milestones(s, nw) }),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),

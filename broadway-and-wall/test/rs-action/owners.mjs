@@ -22,9 +22,9 @@ const someLots = (s) => [...held(s).slice(0, 1), ...OTHER, ...bbls.filter((_, i)
 
 export default {
   ownerAt: { read: true, refused: (r) => r === null, ts: (s, [b]) => E.ownerAt(s, parcels, b), prep: ownerState, cases: (s) => someLots(s).map((b) => [b]) },
-  // ownerById and allOwners are not replayed yet: they read the firms out of ownerIndex's epoch memo, which keeps
-  // the firm records of the first state of the month it saw (and with them each firm's own mark memo), so on a
-  // second copy of a month TypeScript answers off the first copy's records (ownership.ts; a fix to read the firms off
-  // the state is with the chief of staff)
+  ownerById: { read: true, refused: (r) => r === null, ts: (s, [id]) => E.ownerById(s, parcels, id), prep: ownerState,
+    cases: (s) => [...(s.rivals ?? []).slice(0, 4).map((r) => r.id), ...someLots(s).map((b) => E.holderOf(s, parcels, b)?.id).filter(Boolean).slice(0, 4), "nobody"].map((id) => [id]) },
+  // allOwners is not replayed yet: on a jittered copy one firm far down the list (seed 550991's r30, 18 deeds) marks
+  // differently in Rust and TypeScript (markRival on a jittered economy), which reorders the list: open
   ownerIndex: { read: true, noWhy: true, ts: (s) => { const i = E.ownerIndex(s, parcels); return { books: [...i.books.entries()], rivals: [...i.rivals.keys()] }; }, cases: () => [[]] },
 };

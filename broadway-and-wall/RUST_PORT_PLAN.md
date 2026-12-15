@@ -3699,6 +3699,12 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   stays single-copy, as today.
 - **Data layout**: the indexes as integer ids and flat arrays (the 20x the
   kernels measured in `tools/lang-bench/`), now native to the language.
+- **A firm's founded mind kept** (month/mind.rs mind_of, the sales session's, 2026-12-15). A firm with no stored mind
+  had it founded anew (foundMind: its draws hashed from the seed, its principals' names and ages) at every read, ~0.5 s
+  of a held 3-month run. foundMind reads the seed, the month and the firm's id, capital, target leverage, birth, fund
+  vintage, founder and classes, nothing else: the minds founded are kept by exactly those (numbers bit for bit), so
+  no number moves. Held Rust steps, median of three: seed 550991 5.53 → 5.16 s, 12007 5.04 → 4.79 s; rs-drive
+  --held --split and rs-shadow identical.
 - No garbage collector: the ~10% of a month it takes today goes.
 
 ### Phase 6 — the desktop app runs the native engine

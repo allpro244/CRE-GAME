@@ -213,8 +213,17 @@ func _route_at(u: float) -> Transform3D:
 	var look := Vector3(ahead.x, p.y - (6.0 if p.y > 20 else -1.0), ahead.z)
 	return Transform3D.IDENTITY.looking_at(look - p, Vector3.UP).translated(p)
 
+# Frame time from the wall clock, not `delta`: Godot's delta smoothing snaps delta to
+# whole fractions of the monitor's refresh, which rounded the first real 1% lows to
+# exactly 300 and 90 fps (RTX 5070 Ti run, 2026-12-15).
+var last_us := 0
+var real_ms := 0.0
+
 func _process(delta: float) -> void:
-	frame_ms.append(delta * 1000.0)
+	var now := Time.get_ticks_usec()
+	real_ms = (now - last_us) / 1000.0 if last_us > 0 else delta * 1000.0
+	last_us = now
+	frame_ms.append(real_ms)
 	if frame_ms.size() > 600:
 		frame_ms.pop_front()
 	hud_t += delta
@@ -310,7 +319,7 @@ func _bench_step(delta: float) -> void:
 	bench_t += delta
 	cam.global_transform = _route_at(bench_t / bench_seconds)
 	if bench_t > 2.0:   # let the tier settle (shaders, GI) before measuring
-		bench_ms.append(delta * 1000.0)
+		bench_ms.append(real_ms)
 		bench_calls += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 		bench_tris += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
 		bench_n += 1

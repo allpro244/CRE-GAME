@@ -98,8 +98,11 @@ func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
 	env = p_env
 	if not Engine.has_meta("city_globals"):
 		Engine.set_meta("city_globals", true)
-		for gname in ["city_wet", "city_snow", "city_season"]:
+		for gname in ["city_wet", "city_snow"]:
 			RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
+	if not Engine.has_meta("city_season_global"):   # shared guard with streets.gd (chief of staff)
+		Engine.set_meta("city_season_global", true)
+		RenderingServer.global_shader_parameter_add("city_season", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 	sky_mat = ShaderMaterial.new()
 	sky_mat.shader = load("res://sky.gdshader")
 	var sky := Sky.new()

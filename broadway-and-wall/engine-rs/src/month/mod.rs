@@ -56,6 +56,7 @@ pub mod subject;
 pub mod owners;
 pub mod dealview;
 pub mod holding;
+pub mod earlylooks;
 pub mod households;
 pub mod leasedesk;
 pub mod credit;
@@ -2298,6 +2299,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&out)
         }),
+        // broker.ts tickEarlyLooks: private windows that closed with nothing to show for them
+        "tickEarlyLooks" => earlylooks::tick_early_looks(s),
         "tickHouseholdRegister" => { if s.households.is_some() { lots::with_parcels(|p| households::tick_household_register(s, p)) } }
         "tickStreetLoans" => lots::with_parcels(|p| streetloans::tick_street_loans(s, p)),
         "readHolders" => lots::with_parcels(|p| streetloans::read_holders(s, p)),

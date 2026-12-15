@@ -318,7 +318,7 @@ pub fn desk_quotes(s: &GameState, value: f64, noi_yr: f64, klass: Option<&str>, 
         if !(principal > 0.0) { continue; }
         out.push(DeskQuote { lender: p.lender, rate_pct, term_m: p.term_m, product: p.id, principal });
     }
-    out.sort_by(|a, b| a.rate_pct.partial_cmp(&b.rate_pct).unwrap_or(std::cmp::Ordering::Equal));
+    super::firmops::js_sort_by(&mut out, |a, b| a.rate_pct - b.rate_pct);
     out
 }
 

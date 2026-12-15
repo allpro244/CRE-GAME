@@ -50,8 +50,8 @@ interface LeaseRow {
   key: string; bbl: string; addr: string; t: Tenant; idx: number; mkt: number; loi?: LOI;
 }
 
-// the ask is against the street's ask (what landlords post), not the market rent (where leases sign): +0 is "the street"
-const stanceWord = (v: number) => { const p = askPctOfStance(v); return p > 0 ? `+${p}% on the street` : p < 0 ? `−${-p}% on the street` : "the street's ask"; };
+// the ask is against the street's ask (what landlords post), not the market rent (where leases sign): +0 is "the market ask"
+const stanceWord = (v: number) => { const p = askPctOfStance(v); return p > 0 ? `+${p}% on the market ask` : p < 0 ? `−${-p}% on the market ask` : "the market ask"; };
 
 export function LeasingPage() {
   const parcels = useStore((s) => s.parcels)!;

@@ -539,6 +539,7 @@ pub const ASSESS_RATIO: f64 = 0.7;
 pub const MILL_RATE: f64 = 0.025842857142857143;
 pub const APT_RESERVE: f64 = 0.03;
 pub const ASK_STEP: f64 = 0.08;
+pub const ASK_MIN_PCT: f64 = -99.0;
 pub const OPS_SERVICE_OPEX: &'static [f64] = &[0.9, 1.0, 1.12];
 pub const RENEW_STAB: f64 = 0.85;
 pub const RENEW_P: &'static [(&'static str, f64)] = &[("office", 0.6), ("retail", 0.65), ("industrial", 0.7)];

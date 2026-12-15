@@ -3081,6 +3081,20 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
     (V8's) where it was Rust's stable sort: the same order for any month that is a number. TRAP: the many private
     `owner_of` copies in month/ are the same rule as deskcalls.rs's; reuse that one. Cost: a query parses the whole
     state per case in Rust, so holderOf's 5000 cases dominate the run (~20 min for the seven).
+  - The screens' summary reads (month/summary.rs, new: none had a Rust port; 1644 replays): portfolioMonthlyCF 84
+    (sim.ts, with portfolioPropertyMonthlyCF: the debt states, the line drawn, construction loans), goalProgress
+    196 and goalVerdict 196 (goals.ts: every goal, met, part, none, settled, past its deadline; a fund vehicle,
+    fund deeds, JV shares), yearReview 1008 (standing.ts, with competitorYear and ordinal: closed years written
+    in, ranks up, down, level and first, 11th-13th and 21st-23rd, a tier off the list, a fractional year;
+    TIER_LABEL is now a generated table), periodRecap 160 (the earlier state passed whole as the argument: the
+    month before, the opening, the same state). A read whose branches turn on the state alone takes `copies`
+    prepped states and a `tag` that counts the answers it reached. Findings: none differ.
+    Skipped: attentionItems (sim.ts, 648 lines, 41 kinds of item: the docket). It would need the bank seizure,
+    the debt kinds (arrears, balloons, the facility's six, mezz, notes, NPLs, REO, sweeps, workouts; the loans
+    session's), the fund's advance, review, idle cash and calls, the deal kinds (offers, contracts, LOIs, talks,
+    private asks, portfolio bids, take-privates, early looks), the lease kinds (renewals, non-renewals, tenant
+    asks, dark tenants, the roll) and the exchange, with their helpers (fundDeployment, locAvailable,
+    balloonLadder, fundAdvanceCap/Room, canClose, inBuyBox, leaseUpRoom, loiNeedsPrincipal, vehicleSigns, ...).
 
 #### The phase-4 runner: the month's own glue in Rust (corporate, 2026-12-15)
 

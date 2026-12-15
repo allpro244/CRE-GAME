@@ -1,5 +1,6 @@
 //! READ-ONLY QUERIES the interface asks of the engine between months (value.ts, leasing.ts, mix.ts, space.ts,
-//! dev.ts, absorption.ts, pricing.ts, market.ts, history.ts, owners.ts, rivals.ts, actions.ts' sale reads, plates.ts): each runs the Rust port of the TypeScript function on the state
+//! dev.ts, absorption.ts, pricing.ts, market.ts, history.ts, owners.ts, rivals.ts, actions.ts' sale reads, plates.ts; sim.ts, goals.ts and standing.ts's
+//! summaries, month/summary.rs): each runs the Rust port of the TypeScript function on the state
 //! as handed, leaves it untouched, and answers the function's return value (`ret`, JSON: NaN and Infinity read
 //! null, as JSON.stringify writes them).
 //!
@@ -134,6 +135,24 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }
         // (s, game.holdings[bbl], tax)
         "saleClosesIntoExchange" => { let t = num(args, 1); or_null(s.holdings.get(&b).map(|h| Value::Bool(crate::month::sale::sale_closes_into_exchange(s, h, t)))) }
+        // ---- the screens' summary reads (month/summary.rs)
+        // (s, parcels)
+        "portfolioMonthlyCF" => ans(n(lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::summary::portfolio_monthly_cf(s, p, &mut snap) }))),
+        "goalProgress" | "goalVerdict" => ans(lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            if name == "goalVerdict" { crate::month::summary::goal_verdict(s, Some(p), Some(&mut snap)).map_or(Value::Null, |v| Value::String(v.into())) }
+            else { crate::month::summary::goal_progress(s, Some(p), Some(&mut snap)).map_or(Value::Null, |(share, text)| serde_json::json!({ "share": n(share), "text": text })) }
+        })),
+        // (s, y, milestoneList, startYear)
+        "yearReview" => {
+            let list: Vec<crate::month::summary::Milestone> = serde_json::from_value(arg(args, 1).clone()).unwrap_or_default();
+            ans(crate::month::summary::year_review(s, num(args, 0), &list, num(args, 2)).map_or(Value::Null, |r| json(&r)))
+        }
+        // (a, b): the earlier state is the argument, the later one the state
+        "periodRecap" => match serde_json::from_value::<GameState>(arg(args, 0).clone()) {
+            Ok(a) => ans(json(&crate::month::summary::period_recap(&a, s))),
+            Err(e) => Outcome::err(format!("periodRecap: the earlier state: {e}")),
+        },
         "stacksOf" => or_null(with_rec(s, &b, |rec, _| json(&lots::stacks_of(rec)))),
         _ => return None,
     })

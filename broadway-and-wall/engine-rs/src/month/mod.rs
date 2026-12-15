@@ -676,8 +676,6 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "stampPnlMonth" => monthclose::stamp_pnl_month(s),
         "quietDeskAndCentury" => monthclose::quiet_desk_and_century(s),
         "closeDeedsMonth" => monthclose::close_deeds_month(s),
-        "reconcileContracts" => lots::with_parcels(|p| monthclose::reconcile_contracts(s, p)),
-        "strikeExpectedTenders" => contractors::strike_expected_tenders(s),
         "recordDryPowder" => lots::with_parcels(|p| monthclose::record_dry_powder(s, p)),
         // its net worth is the month's mark (markMonth); nothing between the two moves it
         "stampYearMark" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::stamp_year_mark(s, p, nw) }),
@@ -688,6 +686,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let e = fundraise::firm_entry_pitch(s);
             return ret(&[e.leverage, e.product, e.thin, e.pitch, e.traded, e.firms, e.slots, if e.distress { 1.0 } else { 0.0 }, fundraise::ff_available(s)]);
         }
+        "tickFundRaise" => fundraise::tick_fund_raise(s),
         "checkMilestones" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::check_milestones(s, nw) }),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),

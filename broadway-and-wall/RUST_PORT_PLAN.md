@@ -1785,13 +1785,11 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     performing on a building and a lot (an obligor gone), stale and fresh letters, inbound asks, a
     negotiation, and the century passed.
   - The deeds that left (step `closeDeedsMonth`, lifted: the news cap, actions.ts `transferGroundLeaseOffBook`,
-    an assembled site's lots, workout files, types.ts `sweepDeedLedgers`) and acquire.ts `reconcileContracts`
-    (`voidContract`). 252 replays match; counters reached leased fees gone and held (the city's leases opened
-    and not), lots left behind with deposits and without (in the fund and not), files with a loan, a mezz and
-    nothing, and contracts voided with earnest money and without, on a lot in the table and one gone.
-  - The month's expected tenders (step `strikeExpectedTenders`; contractors.rs, with `expectedLowest` on
-    negotiation.ts `normCdf` as mind.rs has it). 126 replays match; counters reached no book yet, an unfunded
-    book, and bonding that cuts some bidders and all of them.
+    an assembled site's lots, workout files, types.ts `sweepDeedLedgers`). 252 replays match; counters reached
+    leased fees gone and held (the city's leases opened and not), lots left behind with deposits and without
+    (in the fund and not), and files with a loan, a mezz and nothing.
+  - `reconcileContracts` and `strikeExpectedTenders` were ported twice, here and in tenders.rs (above); the
+    tenders.rs ports are kept and this session's copies removed, so each has one Rust port.
   - The month's dry powder (step `recordDryPowder`; rivals.ts `recordDryPowder` on room.rs `deployable`, the
     position a fresh month reads). 126 replays match; counters reached builders left out, firms with money to
     put out, and an empty street (0).
@@ -1810,6 +1808,15 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     `insolvencyMonth`, whose port waits on the loans and sales sessions' exit helpers). 126 replays match;
     counters reached each test (empty floors, money thin, the sixth month) and the notice in thousands. Not
     reached: the notice in millions (a book with ~3M sf empty carries a line far over 35% of it).
+  - The player's fund raise (step `tickFundRaise`; `engine-rs/src/month/fundraise.rs`): fund.ts `tickFundRaise`,
+    `closeFundRaise`, `fundSizeNow`; rivals.ts `firmEntryPitch` (pub(super), for the corporate session too) and
+    `livingRivals`; syndicate.ts `ffAvailable`; reputation.ts `playerTerms`' band and `scaleMult`, on
+    investors.rs. `firmEntryPitch` and `ffAvailable` are also proved alone (reader `entryPitchAll`, 104
+    different answers). 126 replays match; counters reached a raise shelved, too young, behind a live fund,
+    off the road without a fund (with a last fund and without), without the co-invest in cash, closed full and
+    short (a first fund and a successor), and commitments from the network and each of the four pools.
+    FIXED on the way: investors.rs `open_sources` struck the year's investor pool even when the band opens no
+    investor type; TypeScript strikes it only through `poolLeft`, so a low band left no pool on the state.
   - All of the above run inside real months under rs-shadow and rs-drive (13 months on seed 550991, and 3 on
     both seeds): identical to TypeScript.
 - **What a sale of yours nets** (reader `saleProceedsAll`; `engine-rs/src/month/sale.rs`). The seller's side

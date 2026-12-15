@@ -444,11 +444,8 @@ const ALL = {
   markMonth: (s) => E.markMonth(s, parcels),
   stampPnlMonth: (s) => E.stampPnlMonth(s),
   quietDeskAndCentury: (s) => E.quietDeskAndCentury(s),
-  // the month's close of the deeds that left (sim.ts closeDeedsMonth), and contracts voided (acquire.ts reconcileContracts)
+  // the month's close of the deeds that left (sim.ts closeDeedsMonth)
   closeDeedsMonth: (s) => E.closeDeedsMonth(s),
-  reconcileContracts: (s) => E.reconcileContracts(s, parcels),
-  // the month's expected tenders struck onto the economy (contractors.ts strikeExpectedTenders)
-  strikeExpectedTenders: (s) => E.strikeExpectedTenders(s),
   // the month's dry-powder ratio over the firms that bid (rivals.ts recordDryPowder)
   recordDryPowder: (s) => E.recordDryPowder(s, parcels),
   // the milestones passed this month (sim.ts checkMilestones), on the month's mark
@@ -459,6 +456,8 @@ const ALL = {
   maybeStampYearEndBalance: (s) => E.maybeStampYearEndBalance(s, parcels),
   // twice a year, cash and line too thin for the empty floors (sim.ts liquidityNotice)
   liquidityNotice: (s) => E.liquidityNotice(s, parcels),
+  // the player's fund raise on the road: shelved, waiting, closing (fund.ts tickFundRaise, closeFundRaise)
+  tickFundRaise: (s) => E.tickFundRaise(s),
   // not a step: the street's test for a fund raise (rivals.ts firmEntryPitch) and the network's room (syndicate.ts ffAvailable)
   entryPitchAll: (s) => { const e = E.firmEntryPitch(s); return [e.leverage, e.product, e.thin, e.pitch, e.traded, e.firms, e.slots, e.distress ? 1 : 0, E.ffAvailable(s)]; },
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
@@ -3547,19 +3546,7 @@ const PREP = {
     if (rand() < 0.3) delete x.deedCf;
     if (rand() < 0.5) while (x.news.length < 130) x.news.push({ q: m, kind: "info", text: "x" });
   },
-  // negotiations and contracts on buildings listed, held, off-market and gone, with earnest money and without
-  reconcileContracts: (x) => {
-    const m = x.month, keys = Object.keys(parcels);
-    const listed = x.listings.map((l) => l.bbl), held = Object.keys(x.holdings ?? {});
-    const bbls = [listed[0], held[0], keys[31], keys[37], keys[41], "gone-lot"].filter(Boolean);
-    if (rand() < 0.2) { delete x.talks; return; }
-    x.talks = {};
-    for (const b of bbls) {
-      if (rand() < 0.2) continue;
-      x.talks[b] = { bbl: b, sellerKind: "estate", sellerName: "x", yourPrice: 1e6, theirPrice: 1.2e6, round: 1, maxRounds: 3, openedM: m - 1, note: "x",
-        ...(rand() < 0.6 ? { agreed: true } : {}), ...(rand() < 0.6 ? { deposit: [0, 3e4, 2.5e6][Math.floor(rand() * 3)] } : {}), ...(rand() < 0.2 ? { offMarket: true } : {}) };
-    }
-  },
+
   stampPnlMonth: (x) => prepMark(x),
   // somebody at the door (a fresh letter, an offer, a bid list, an inbound ask, a negotiation) or nobody, and the
   // century passed and not
@@ -4196,8 +4183,6 @@ const PREP = {
     if (rand() < 0.3) { x.econ.crewWorkforce = 0.5; B.lastEntryM = x.month - 12; }
     if (rand() < 0.3) B.signed = [{ who: "firm", gc: B.firms[0]?.name ?? "x", markup: 0.1, sf: 30000, w: 1.2 }];
   },
-  // the contractors' books off their path (none yet, unfunded, firms broke, a thin workforce), as tickContractors' PREP
-  strikeExpectedTenders: (x) => PREP.tickContractors(x),
   // the street's money off its path: firms broke and flush, builders (left out), a firm failed, an empty street
   // every rung reachable: deeds and exits (forced, at a gain, at a 20% IRR), leases signed since purchase, jobs
   // delivered, a fund returned (failed, in kind), funds raised, a year at the top, the book's size, years in town,
@@ -4223,6 +4208,28 @@ const PREP = {
     for (const r of x.rivals ?? []) if (rand() < 0.2) r.builderProf ??= { bar: 0.1, minDemand: 40, spec: 0.5, maxFloors: 10, ltc: 0.6, uses: ["office"], outlook: 0, momentum: 0, maxShare: 0.3 };
     if (rand() < 0.5) prepSyndicates(x);
     if (rand() < 0.4) { prepFund(x); if (rand() < 0.5) x.fund.ffCommit = 2e6; }
+  },
+  // a raise on the road: young and due, the street open and shut, a live fund in the way or settled, a record of
+  // funds (a big last one), cash for the co-invest and not, every band (and its reach on the street), the network
+  // with room and none, the year's pool struck and not
+  tickFundRaise: (x) => {
+    const m = x.month;
+    PREP.entryPitchAll(x);
+    if (rand() < 0.15) { delete x.fundRaise; return; }
+    x.fundRaise = { m: m - [3, 14, 20][Math.floor(rand() * 3)], target: [2e7, 6e7, 3e8][Math.floor(rand() * 3)] };
+    if (x.fund && rand() < 0.6) x.fund.settled = true;
+    if (rand() < 0.4) x.fundHistory = [{ raisedM: m - 150, closedM: m - 20, size: [5e6, 5e7, 2e9][Math.floor(rand() * 3)], called: 4e7, distributed: 5e7, gpCommit: 1e6 }];
+    if (rand() < 0.3) x.fundsRaised = 1 + Math.floor(rand() * 3);
+    const c = rand();
+    if (c < 0.2) x.cash = 1e5; else if (c < 0.7) x.cash = 5e6 + rand() * 5e7;
+    const bands = ["Toxic", "Questioned", "Unknown", "Emerging", "Proven", "Institutional", "Blue-chip"];
+    if (rand() < 0.8) x.reputation = { band: bands[Math.floor(rand() * 7)], score: 0, rank: 1, of: 20, m: m - 3, ...(rand() < 0.5 ? { sizeRank: 1 + Math.floor(rand() * 20) } : {}) };
+    if (rand() < 0.3) x.ffNetwork = { cap: rand() < 0.3 ? 0 : 2e7 };
+    if (rand() < 0.3) delete x.investorPool;
+    // a large raise on a fresh year's pool from the top of the street: the network, then each type in turn
+    if (rand() < 0.25) { x.reputation = { band: "Blue-chip", score: 80, rank: 1, of: 20, m: m - 3, sizeRank: 1 }; delete x.investorPool; x.fundRaise.target = 3e9; x.cash = 5e8; x.ffNetwork = { cap: 1e6 }; }
+    // nothing traded in a year: the street shuts the raise
+    if (rand() < 0.2) { x.lastTradeM = {}; for (const j of x.cityJobs ?? []) j.startM = m - 30; }
   },
   liquidityNotice: (x) => {
     if (rand() < 0.6) x.month -= x.month % 6;

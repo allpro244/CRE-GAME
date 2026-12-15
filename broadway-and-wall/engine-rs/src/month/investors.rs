@@ -64,7 +64,7 @@ pub fn commit_local(s: &mut GameState, amount: f64) -> f64 {
 pub fn pool_left(p: &GameStateInvestorPool, id: &str) -> f64 { max(0.0, p.cap.get(id).map_or(0.0, |v| v.0) - p.used.get(id).map_or(0.0, |v| v.0)) }
 
 /// reputation.ts scaleAt
-fn scale_at(size_rank: Option<f64>, of: f64) -> f64 {
+pub(super) fn scale_at(size_rank: Option<f64>, of: f64) -> f64 {
     let Some(rank) = size_rank.filter(|x| *x != 0.0 && !x.is_nan()) else { return 1.0 };
     if !(of > 1.0) { return 1.0; }
     let pct = (of - rank) / (of - 1.0);
@@ -79,6 +79,8 @@ pub fn rival_scale_mult(s: &GameState, r: &Rival) -> f64 {
 pub fn open_sources(s: &mut GameState, band: &str, ff_left: f64, reach: f64) -> Vec<(&'static str, f64)> {
     let mut out = Vec::new();
     if band_idx(band) >= band_idx("Questioned") { out.push(("ff", max(0.0, ff_left))); }
+    // TypeScript strikes the year's pool only through poolLeft, so only when the band opens a type
+    if !INVESTOR_TYPES.iter().any(|(_, _, b)| band_idx(band) >= band_idx(b)) { return out; }
     let p = investor_pool(s).clone();
     for (id, _, b) in INVESTOR_TYPES { if band_idx(band) >= band_idx(b) { out.push((id, pool_left(&p, id) * reach)); } }
     out

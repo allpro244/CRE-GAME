@@ -1876,7 +1876,7 @@ function* tickMonthSteps(
   viaRs("tickFund", s, () => tickFund(s));
   viaRs("windDownFund", s, () => windDownFund(s, parcels));
   // A raise on the road closes once its time is up and the last vehicle is wound up (fund.ts).
-  tickFundRaise(s);
+  viaRs("tickFundRaise", s, () => tickFundRaise(s));
   viaRs("tickTrustNote", s, () => tickTrustNote(s));
   // The private owners pay their mortgages, or do not, before the desks
   // close the month's books (streetLoans.ts).

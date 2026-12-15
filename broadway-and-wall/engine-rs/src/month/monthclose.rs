@@ -440,24 +440,6 @@ pub fn close_deeds_month(s: &mut GameState) {
     }
 }
 
-/// acquire.ts reconcileContracts: a listed building gone from under a contract voids it (voidContract), earnest money back.
-pub fn reconcile_contracts(s: &mut GameState, p: &JsMap<ParcelRecord>) {
-    let Some(talks) = s.talks.as_ref() else { return };
-    let all: Vec<Talks> = talks.0.iter().map(|(_, t)| t.clone()).collect();
-    for t in all {
-        if t.offMarket == Some(true) || s.holdings.get(&t.bbl).is_some() { continue; }
-        if s.listings.iter().any(|l| l.bbl == t.bbl) { continue; }
-        let why = format!("{} withdrawn before closing; contract void", p.get(&t.bbl).map_or(t.bbl.as_str(), |r| r.address.as_str()));
-        // voidContract
-        let Some(tk) = s.talks.as_mut().and_then(|m| m.remove(&t.bbl)) else { continue };
-        if s.talks.as_ref().is_some_and(|m| m.is_empty()) { s.talks = None; }
-        let dep = if tk.agreed == Some(true) { tk.deposit.map_or(0.0, |d| d.0) } else { 0.0 };
-        if dep > 0.0 { s.cash = JsNum(s.cash.0 + dep); log_books(s, "bought", -dep); }
-        let text = format!("{why}{}.", if dep > 0.0 { format!(" and your {} of earnest money is returned", super::demand::fmt_m(dep)) } else { String::new() });
-        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
-    }
-    if s.talks.as_ref().is_some_and(|m| m.is_empty()) { s.talks = None; }
-}
 
 /// rivals.ts recordDryPowder: Σ deployable / Σ (deployable + invested equity) over the living firms that bid, to four places.
 pub fn record_dry_powder(s: &mut GameState, p: &JsMap<ParcelRecord>) {

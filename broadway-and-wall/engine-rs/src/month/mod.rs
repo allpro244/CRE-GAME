@@ -26,6 +26,10 @@ pub mod orphans;
 pub mod tenders;
 pub mod groundbreak;
 pub mod ownsites;
+pub mod firmreview;
+pub mod breakplans;
+pub mod founders;
+pub mod deliveries;
 pub mod econ;
 pub mod economy;
 pub mod bands;
@@ -84,6 +88,7 @@ pub mod appraise;
 pub mod mark;
 pub mod bidder;
 pub mod firmbills;
+pub mod package;
 pub mod firmdebt;
 pub mod paper;
 pub mod team;
@@ -106,6 +111,7 @@ pub mod bidround;
 pub mod seller;
 pub mod negotiation;
 pub mod firmops;
+pub mod surveys;
 pub mod portfolio;
 pub mod listings;
 pub mod holderevents;
@@ -140,7 +146,9 @@ pub mod tables;
 pub mod takeprivate;
 pub mod talks;
 pub mod deskcalls;
+pub mod firmentry;
 pub mod corporate;
+pub mod auction;
 pub mod takeovers;
 pub mod sellerread;
 pub mod tenant;
@@ -182,8 +190,10 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }).collect();
             ret(&out)
         }),
+        "firmEntryPitchAll" => { let p = firmentry::firm_entry_pitch(s); return ret(&[p.leverage, p.product, p.thin, p.pitch, p.traded, p.firms, p.slots, if p.distress { 1.0 } else { 0.0 }].map(crate::state::JsNum)); }
         "tickTalks" => lots::with_parcels(|p| talks::tick_talks(s, p)),
         "tickCorporate" => lots::with_parcels(|p| corporate::tick_corporate(s, p)),
+        "tickAuction" => lots::with_parcels(|p| auction::tick_auction(s, p)),
         "tickRivalTakeovers" => lots::with_parcels(|p| takeovers::tick_rival_takeovers(s, p)),
         "tickTakePrivateApproach" => lots::with_parcels(|p| takeprivate::tick_take_private_approach(s, p)),
         "tickCityGov" => citygov::tick_city_gov(s),
@@ -397,6 +407,22 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "reconcileContracts" => tenders::reconcile_contracts(s),
         "rescueOrphan" => orphans::rescue_orphan(s),
         // rivals.ts reviewOwnSites for every living firm, in the roster's order (as tickRivals calls it)
+        // dev.ts tickCityGrowth: the month's development and the city's growth, whole
+        "tickCityGrowth" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); citygrowth::tick_city_growth(s, p, adj.as_ref()); }),
+        // devTeam.ts tickDevTeams: each building firm's team, sized in January and for a firm with none
+        "tickDevTeams" => lots::with_parcels(|p| citygrowth::tick_dev_teams(s, p)),
+        // tickCityGrowth's deliveries: every job whose month has come opens (rivals.ts jobDelivered, dev.ts settleMerchant)
+        "tickDeliveries" => lots::with_parcels(|p| deliveries::tick_deliveries(s, p)),
+        // dev.ts publicOpenings then tickBuilders (tickCityGrowth's builders: the openings, the founders, the January wind-up)
+        "tickBuildersAll" => lots::with_parcels(|p| { founders::public_openings(s, p); founders::tick_builders(s, p); }),
+        // dev.ts breakCommittedPlans: the plans on file whose start month has come start, close or walk
+        "breakCommittedPlans" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); breakplans::break_committed_plans(s, p, adj.as_ref()); }),
+        // dev.ts firmDevReviews (tickCityGrowth's reviews): every living firm with a team prices its sites and commits
+        "firmDevReviews" => lots::with_parcels(|p| {
+            let keys: Vec<String> = p.keys().map(String::from).collect();
+            let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone());
+            firmreview::firm_dev_reviews(s, p, &keys, adj.as_ref());
+        }),
         "reviewOwnSitesAll" => lots::with_parcels(|p| { for ri in 0..s.rivals.len() { if s.rivals[ri].failedM.is_none() { ownsites::review_own_sites(s, p, ri); } } }),
         // dev.ts ownerRedevelopment for the first six building firms on every 41st standing building: the use, the hurdle
         // and the plan's numbers (a step: the hurdle's first read of the month writes the equity stretch)
@@ -2263,6 +2289,9 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // over every lot, as sim.ts runs it each month
         "syncStreetRolls" => lots::with_parcels(|p| { let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect(); street::sync_street_rolls(s, p, &bbls) }),
         "noteStreetSubjectRents" => lots::with_parcels(|p| subject::note_street_subject_rents(s, p)),
+        // propmarket.ts tickBrokerSurvey and tickLandSurvey, as sim.ts runs them each month
+        "tickBrokerSurvey" => lots::with_parcels(|p| surveys::tick_broker_survey(s, p)),
+        "tickLandSurvey" => lots::with_parcels(|p| surveys::tick_land_survey(s, p)),
         // portfolio.ts tickPortfolio: the player's portfolio desk
         "tickPortfolio" => lots::with_parcels(|p| portfolio::tick_portfolio(s, p)),
         // portfoliosale.ts tickPortfolios: the package market (books clear whole, walk their price, or break up)
@@ -2515,6 +2544,23 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&out)
         }),
+        // rivalDebt.ts financePackage: six firms each take another's first four deeds on 55% debt
+        "packageAll" => return lots::with_parcels(|p| {
+            let out: Vec<f64> = Vec::new();
+            let rv: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).collect();
+            for k in 0..rv.len().min(6) {
+                let (i, from) = (rv[k], rv[(k + 1) % rv.len()]);
+                let bbls: Vec<String> = s.rivals[from].bbls.iter().take(4).cloned().collect();
+                let price = 4e6 * (k as f64 + 1.0) * (bbls.len().max(1) as f64);
+                let town = maturities::Town::new(s, p);
+                let debt = price * 0.55;
+                let classes: Vec<Option<String>> = bbls.iter().map(|b| town.rec(s, b).map(|r| r.class.as_str().to_string())).collect();
+                let marks: Vec<(&str, f64, f64, Option<&str>, Option<&str>)> = bbls.iter().enumerate().map(|(j, b)| (b.as_str(), price * (j as f64 + 1.0) / 10.0,
+                    price * 0.05 / (j as f64 + 1.0), classes[j].as_deref(), if j % 2 == 1 { Some("fair") } else { None })).collect();
+                package::finance_package(s, i, if k == 5 { 0.0 } else { debt }, &marks);
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
         // ledger.ts tickLedger: the street's loan rows squared, the firms' debt re-summed, the desks' books by class
         "tickLedger" => lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
@@ -2576,7 +2622,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             credit::loc_memo_clear();
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
-            let (nw, gav) = nwm::portfolio_mark(s, &mut dv, p, &mut snap);
+            let (nw, gav) = monthclose::portfolio_mark(s, p);
             let mut v = vec![nw, gav, nwm::net_worth(s, &mut dv, p, &mut snap)];
             let m = s.month.0;
             for (_, d) in s.syndications.as_ref().map_or(&[][..], |x| &x.0[..]).iter() {

@@ -28,8 +28,6 @@ fn maybe_successor_funds(_s: &mut GameState, _p: &P) { todo!("corporate: rivals.
 fn maybe_land_fund(_s: &mut GameState, _p: &P) { todo!("corporate: rivals.ts maybeLandFund") }
 fn tick_foreign_money(_s: &mut GameState) { todo!("corporate: rivals.ts tickForeignMoney") }
 fn orphan_to_tape(s: &mut GameState, _p: &P) { super::orphans::orphan_to_tape(s) }
-fn rescue_orphan(_s: &mut GameState, _p: &P) { todo!("dev/city: rivals.ts rescueOrphan") }
-fn review_own_sites(_s: &mut GameState, _p: &P, _i: usize) { todo!("dev/city: rivals.ts reviewOwnSites") }
 fn note_reserve(_s: &mut GameState, _i: usize, _reserve: f64) { todo!("loans: rivals.ts noteReserve") }
 /// rivals.ts maturityWindow (loans' firmdebt.rs); adds the deeds it lists to `wound`.
 fn maturity_window(s: &mut GameState, p: &P, i: usize, wound: &mut Vec<String>) { let town = Town::new(s, p); super::firmdebt::maturity_window(s, &town, i, wound) }
@@ -113,7 +111,7 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
     mark::appraise_books(s, p);
     team::ensure_teams(s);
     orphan_to_tape(s, p);
-    rescue_orphan(s, p);
+    super::orphans::rescue_orphan(s);
     for i in 0..s.rivals.len() {
         if s.rivals[i].failedM.is_some() { continue; }
         let reserve = { let town = Town::new(s, p); town.read(s, |lp, recs, _| firmbills::bills_of(s, lp, recs, &s.rivals[i]).reserve) };
@@ -132,7 +130,7 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
             continue;
         }
         { let town = Town::new(s, p); assetmgmt::tick_asset_management(s, &town, i); }
-        review_own_sites(s, p, i);
+        super::ownsites::review_own_sites(s, p, i);
         let mo = rivalbook::rival_money(s, p, i);
         if !firmend::office_and_tax(s, i, &mo, &mut memo) { continue; }
         let land_v = s.rivals[i].markLand.map_or(0.0, |v| v.0);

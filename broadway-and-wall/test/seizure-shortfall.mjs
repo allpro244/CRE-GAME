@@ -91,6 +91,13 @@ for (const seed of (process.env.SEEDS ?? "4242,11").split(",").map(Number)) {
   check(!ctl.ex && !!ctl.g.holdings[bbl], "control: no seizure, the building is still owned");
   check(!!non.ex && !!rec.ex, `both seizures sold the building (${non.ex ? K(non.ex.price) : "not sold"} gross)`);
   if (!non.ex || !rec.ex) continue;
+  // WHAT THE SEIZURE CHARGED OFF, NOT THE MONTH (2026-12-15). A lender's charge-off total moves for every
+  // borrower it lends to, and in the same month the street's other notes default too: measured, First Harbor
+  // wrote off $204K (seed 4242) and $183K (seed 11), and Cordage $97K (seed 11), on other borrowers' paper in
+  // the control month with no seizure. Those were read as this seizure's, so the "shortfall" the recourse
+  // borrower should pay was overstated by exactly them, and Cordage seemed to write off more than its claim.
+  // Each run's charge-offs are read against the control month's.
+  for (const r of [non, rec]) { r.chargedOff -= ctl.chargedOff; r.mezzOff -= ctl.mezzOff; }
   // The shortfall, as the lender books it on the non-recourse run.
   const shortfall = non.chargedOff;
   check(shortfall > 0 && shortfall < lien * 1.1, `non-recourse: ${non.lender} charges off the shortfall (${K(shortfall)} of a ${K(lien)} lien)`);
@@ -104,6 +111,11 @@ for (const seed of (process.env.SEEDS ?? "4242,11").split(",").map(Number)) {
   const tNon = taxOf(non) - taxOf(ctl), tRec = taxOf(rec) - taxOf(ctl);
   if (tNon || tRec) console.log(`  the sale's own tax: non-recourse ${K(tNon)}, recourse ${K(tRec)}`);
   const dNon = non.cash - ctl.cash + tNon, dRec = rec.cash - ctl.cash + tRec;
+  // THE DEPOSITS THAT GO WITH THE DEED ARE THOSE STILL HELD AT THE SEIZURE (2026-12-15), not at the month's
+  // start: a tenant that leaves in the month is handed its deposit back in every run. Measured, seed 11: $41.7K
+  // held at the start, $19.1K at the month's end ($22.6K refunded to a tenant that left), and the seizure cost
+  // exactly the $19.1K. The control run, which keeps the building, holds what the seizure would have conveyed.
+  for (const r of [non, rec]) r.deposits = E.depositsOn(ctl.g.holdings[bbl]);
   check(Math.abs(dNon + non.deposits) <= TOL,
     `non-recourse: the seizure costs the borrower no cash beyond the deposits that go with the deed (${K(dNon)}; deposits ${K(-non.deposits)})`);
   check(rec.chargedOff === 0, `recourse: the lender charges off nothing (${K(rec.chargedOff)})`);
@@ -114,6 +126,7 @@ for (const seed of (process.env.SEEDS ?? "4242,11").split(",").map(Number)) {
   // senior's only after that. The forced sale charged the senior first, so a
   // mezz smaller than the net walked away whole while the bank ate its share.
   const mzRun = run(g, bbl, { recourse: false, seize: true, mezz: 300_000 });
+  mzRun.chargedOff -= ctl.chargedOff; mzRun.mezzOff -= ctl.mezzOff;
   if (mzRun.ex) {
     const mzClaim = mzRun.claim.mezzBal + mzRun.claim.mezzPenalty;
     const hole = mzRun.chargedOff + mzRun.mezzOff;

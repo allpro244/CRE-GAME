@@ -17,6 +17,10 @@ fn arg_obj(a: &[Value], i: usize) -> &Value { a.get(i).unwrap_or(&Value::Null) }
 /// TypeScript's cloneState leaves the month's noted reserves off the copy an action returns (GameState.monthReserve):
 /// where the action clones, the state it hands back has none.
 fn cloned(s: &mut GameState) { s.monthReserve = None; }
+/// The state handed back as it came, not TypeScript's copy (`return s`): the month's noted reserves stay. The
+/// dispatcher clears them for an action that answers no `ret`; a `ret` of null keeps them and reads back as none
+/// (action_json writes an absent `ret` as null too).
+fn kept() -> Outcome { Outcome { ret: Some(Value::Null), ..Outcome::ok() } }
 
 /// A holding the player sets terms on: its own, not a fee it has leased out (`!h || h.groundLeased` refuses).
 fn own_holding<'a>(s: &'a mut GameState, bbl: &str) -> Option<&'a mut Holding> {
@@ -79,6 +83,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         // leasing.ts setMinLeaseSf(s, bbl, sf): the smallest suite the building lets, from next month's tours (the
         // state handed back as it came where the building is not the player's to set)
         "setMinLeaseSf" => {
+            if !is_own(s, &bbl) { return Some(kept()); }
             if is_own(s, &bbl) {
                 cloned(s);
                 let v = max(0.0, round(arg_num(a, 1).unwrap_or(f64::NAN)));
@@ -95,6 +100,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         }
         // leasing.ts setLeasingHold(s, bbl, on): the building off the market (its letters withdrawn), or back on
         "setLeasingHold" => {
+            if !is_own(s, &bbl) { return Some(kept()); }
             if is_own(s, &bbl) {
                 cloned(s);
                 let on = arg_bool(a, 1);

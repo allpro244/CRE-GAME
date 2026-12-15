@@ -55,7 +55,7 @@ pub fn stated_ltv_why(s: &GameState, p: &Product, klass: Option<&str>, condition
     (fixed(ltv, 4), why)
 }
 /// debt.ts usdM
-fn usd_m(x: f64) -> String {
+pub fn usd_m(x: f64) -> String {
     if x >= 1e6 { format!("${}M", crate::fmt::to_fixed(x / 1e6, if x >= 1e7 { 0 } else { 1 })) } else { format!("${}K", n2s(round(x / 1e3))) }
 }
 /// debt.ts concentrationRoom: (the class test's cut, the single-name room)

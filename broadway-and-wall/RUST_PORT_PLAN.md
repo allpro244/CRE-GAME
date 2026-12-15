@@ -616,6 +616,13 @@ the month much. So:
   buildings with reads fresh, old and about an older building, and on the
   player's deeds.
 
+- **The brokers' surveys** (steps `tickBrokerSurvey` and `tickLandSurvey`, `surveys.rs`, on `tape.rs`'s
+  `pushPrint` and `pushLandPrint`): each class's six indications on its month of the quarter (the second-best
+  firm's number for a stabilised building, income plans only, read as a cap through its stabilised income), and the
+  land panel's two lots a month (the land funds' and builders' second-best number, or a land fund a sponsor would
+  raise where the street has none; a year with fewer than half the lots bid prints nothing). Wired with `viaRs`
+  (2026-12-15). The PREP moves the month across the quarter and the year, stresses firms, turns builders into pure
+  land funds and back, and seeds a year's tally that passes and fails the censoring rule.
 - **Your portfolio desk** (step `tickPortfolio`, `portfolio.rs`): a book taken to market gets one indication a
   month from the firms that can close it whole (`portfolioQuote`, `portfolioBuyers`, portfoliosale.ts
   `packageCanClose`, rivals.ts `packageFinance` and `packageRoom`), an approach lapses with its bid, and a fund behind

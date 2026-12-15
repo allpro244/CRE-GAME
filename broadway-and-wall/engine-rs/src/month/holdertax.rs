@@ -126,19 +126,40 @@ pub fn underpayment_rate_pct(s: &GameState) -> f64 { super::pricing::short_index
 /// One event of propertyTimeline, as far as the readers here need it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TimelineEvent { pub m: f64, pub trade: bool, pub amount: Option<f64> }
+/// A row of propertyTimeline: an event of the deed's log, or a sale off the comps tape folded in.
+enum TlRow<'a> { Log(&'a PropertyEvent), Comp(&'a Comp2) }
+impl TlRow<'_> {
+    fn m(&self) -> f64 { match self { TlRow::Log(e) => e.m.0, TlRow::Comp(c) => c.m.0 } }
+    fn trade(&self) -> bool { match self { TlRow::Log(e) => e.kind == PropertyEventKind::Trade, TlRow::Comp(_) => true } }
+    fn amount(&self) -> Option<f64> { match self { TlRow::Log(e) => e.amount.map(|a| a.0), TlRow::Comp(c) => Some(c.price.0) } }
+}
 /// history.ts propertyTimeline: the deed's log, the comps tape folded in for older saves, newest first.
-pub fn property_timeline(s: &GameState, bbl: &str) -> Vec<TimelineEvent> {
-    let mut out: Vec<TimelineEvent> = s.propertyLog.as_ref().and_then(|l| l.get(bbl)).map_or_else(Vec::new, |v| v.iter().map(|e| TimelineEvent {
-        m: e.m.0, trade: e.kind == PropertyEventKind::Trade, amount: e.amount.map(|a| a.0),
-    }).collect());
+fn timeline_rows<'a>(s: &'a GameState, bbl: &str) -> Vec<TlRow<'a>> {
+    let mut out: Vec<TlRow> = s.propertyLog.as_ref().and_then(|l| l.get(bbl)).map_or_else(Vec::new, |v| v.iter().map(TlRow::Log).collect());
     for c in s.comps.iter().flatten() {
         if c.bbl != bbl { continue; }
-        if out.iter().any(|e| e.trade && e.m == c.m.0 && e.amount == Some(c.price.0)) { continue; }
-        out.push(TimelineEvent { m: c.m.0, trade: true, amount: Some(c.price.0) });
+        if out.iter().any(|e| e.trade() && e.m() == c.m.0 && e.amount() == Some(c.price.0)) { continue; }
+        out.push(TlRow::Comp(c));
     }
-    // Array.prototype.sort is stable: equal months keep their order
-    out.sort_by(|a, b| { let d = b.m - a.m; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
+    // `out.sort((a, b) => b.m - a.m)`: V8's sort (stable; a NaN difference a tie)
+    super::firmops::js_sort_by(&mut out, |a, b| b.m() - a.m());
     out
+}
+/// propertyTimeline as the readers here need it (the month, a trade or not, the amount).
+pub fn property_timeline(s: &GameState, bbl: &str) -> Vec<TimelineEvent> {
+    timeline_rows(s, bbl).iter().map(|e| TimelineEvent { m: e.m(), trade: e.trade(), amount: e.amount() }).collect()
+}
+/// propertyTimeline whole, as the deed's History tab reads it: a comp folds in as a trade, buyer and seller its
+/// parties, its price the amount, its outcome how it sold.
+pub fn property_events(s: &GameState, bbl: &str) -> Vec<PropertyEvent> {
+    timeline_rows(s, bbl).into_iter().map(|e| match e {
+        TlRow::Log(e) => e.clone(),
+        TlRow::Comp(c) => PropertyEvent {
+            m: c.m, kind: PropertyEventKind::Trade, r#use: None, sf: None, floors: None,
+            party: Some(c.buyer.clone()), otherParty: Some(c.seller.clone()), amount: Some(c.price),
+            outcome: Some((if c.distress == Some(true) { "distress sale" } else if c.offMarket == Some(true) { "off-market" } else { "marketed" }).into()),
+        },
+    }).collect()
 }
 /// lastSale: the deed's last recorded sale, (price, month).
 pub fn last_sale(s: &GameState, bbl: &str) -> Option<(f64, f64)> {

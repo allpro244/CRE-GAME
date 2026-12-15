@@ -29,6 +29,8 @@ const { parcels, bbls, adjacency } = city;
 { const n = rs.parcels_load(JSON.stringify(parcels)); if (String(n).startsWith("error")) { console.error(`rs-action: parcels_load: ${n}`); process.exit(1); } }
 { const n = rs.adjacency_load(JSON.stringify(adjacency ?? null)); if (String(n).startsWith("error")) { console.error(`rs-action: adjacency_load: ${n}`); process.exit(1); } }
 
+/** The month-0 state and the month before this one (periodRecap's earlier side), as JSON. */
+const EARLIER = { first: null, prev: null };
 let lcg = 0x5bd1e995;
 const rand = () => ((lcg = (Math.imul(lcg, 1664525) + 1013904223) >>> 0) / 4294967296);
 const pick = (xs) => xs[Math.floor(rand() * xs.length)];
@@ -166,7 +168,106 @@ function QUERIES() {
     shortIndexOf: q((s) => E.shortIndexOf(s.econ), () => [[]],
       { prep: (x) => { const v = rand(); if (v < 0.4) delete x.econ.shortIndex; if (v < 0.2) delete x.econ.nat; } }),
   });
+  // history.ts, owners.ts, rivals.ts, actions.ts' sale reads, plates.ts
+  const firmBbls = (s) => (s.rivals ?? []).flatMap((r) => r.bbls.slice(0, 2));
+  const logBbls = (s) => [...Object.keys(s.propertyLog ?? {}).slice(0, 6), ...(s.comps ?? []).slice(0, 6).map((c) => c.bbl)];
+  const sample = bbls.filter((_, i) => i % 97 === 5);
+  const prices = (h) => { const c = Math.max(1e5, h.costBasis); return [0, 1e5, Math.round(c * 0.3), Math.round(c * 0.7), c, Math.round(c * 1.6), c * 4]; };
+  const MIXES = [{ retail: 0.2, office: 0.8 }, { retail: 0.15, industrial: 0.25, office: 0.6 }, { retail: 0.1, office: 0.5, multifamily: 0.4 }, { industrial: 0.7, retail: 0.3 }, { multifamily: 1 }];
+  Object.assign(out, {
+    // the log, an old save's (no log: the comps fold in), a log and the tape both holding the same trade
+    propertyTimeline: q((s, [b]) => E.propertyTimeline(s, b), (s) => [...new Set([...logBbls(s), ...someBbls(s)])].map((b) => [b]),
+      { prep: (x) => { const v = rand(); if (v < 0.4) delete x.propertyLog; else if (v < 0.7) for (const c of (x.comps ?? []).slice(0, 4)) (x.propertyLog[c.bbl] ??= []).push({ m: c.m, kind: "trade", party: c.buyer, amount: c.price }); for (const c of x.comps ?? []) if (rand() < 0.3) { c.distress = rand() < 0.5; c.offMarket = rand() < 0.5; } } }),
+    // a deed of the player's, a firm's, the city's, a retired family's pin, a sold deed's salt, one not in the table
+    holderOf: q((s, [b]) => E.holderOf(s, parcels, b), (s) => [...new Set([...someBbls(s), ...firmBbls(s), ...sample, ...Object.keys(s.civicLand ?? {}).slice(0, 2), "9999999999"])].map((b) => [b]),
+      { prep: (x) => {
+        const r = x.retiredHolders?.[0];
+        for (const b of sample) { const v = rand(); if (v < 0.2) (x.deedSalt ??= {})[b] = x.month - Math.floor(rand() * 30); else if (v < 0.35 && r) { (x.deedHolder ??= {})[b] = { id: r.id, m: x.month - 3 }; if (rand() < 0.4) (x.lastTradeM ??= {})[b] = x.month - 1; } else if (v < 0.4) (x.civicLand ??= {})[b] = { kind: "park", fromM: x.month }; }
+      } }),
+    ownerOf: q((s, [b]) => E.ownerOf(s, b), (s) => [...new Set([...firmBbls(s), ...someBbls(s), "9999999999"])].map((b) => [b]),
+      { prep: (x) => { const rs = x.rivals ?? []; if (rs.length > 1 && rs[0].bbls.length) rs[1].bbls = [...rs[1].bbls, rs[0].bbls[0]]; } }),
+    // each deed at a sweep of prices (the sale screen's), on the debt states: a JV, a mezz, a penalty, the
+    // facility, a workout on non-recourse paper (a short sale), a kicker, a fund deed
+    saleProceedsToSeller: q((s, [b, p]) => E.saleProceedsToSeller(s, parcels, H(s, b), p), (s) => held(s).flatMap((b) => prices(H(s, b)).map((p) => [b, p])), { prep: prepSale }),
+    sellerCashAtClose: q((s, [b, p]) => E.sellerCashAtClose(s, parcels, H(s, b), p), (s) => held(s).flatMap((b) => prices(H(s, b)).map((p) => [b, p])), { prep: prepSale }),
+    saleClosesIntoExchange: q((s, [b, t]) => E.saleClosesIntoExchange(s, H(s, b), t), (s) => held(s).flatMap((b) => [[b, 0], [b, 1e5], [b, -5], [b, NaN], [b, E.saleProceedsToSeller(s, parcels, H(s, b), H(s, b).costBasis * 1.5).tax]]), { prep: prepSale }),
+    // the city's buildings, and ones delivered mixed: two or three commercial uses, flats over shops, too few floors for each
+    stacksOf: q((s, [b]) => E.stacksOf(rec(s, b)), (s) => [...new Set([...someBbls(s), ...sample])].map((b) => [b]),
+      { prep: (x) => { for (const b of sample) if (rand() < 0.5 && parcels[b].class !== "land") { const mix = pick(MIXES); x.built[b] = { class: Object.keys(mix).at(-1), mix, bldgArea: 2e4 + 3e5 * rand(), floors: pick([1, 2, 3, 6, 14, 40]), yearBuilt: 2026 }; } } }),
+  });
+  // the screens' summary reads (sim.ts, goals.ts, standing.ts)
+  const GOALS = ["street", "nw100", "builder", "landlord", "manager", "nw500", "developer"];
+  const bucket = (x) => (x === null || x === undefined ? "null" : typeof x === "object" ? "object" : String(x));
+  Object.assign(out, {
+    // the top bar's cash flow on the debt states: mezz, the facility, the line drawn, construction loans
+    portfolioMonthlyCF: q((s) => E.portfolioMonthlyCF(s, parcels), () => [[]],
+      { prep: (x) => { prepSale(x); if (rand() < 0.5) x.loc.balance = 4e6 * rand(); else x.loc.balance = 0; for (const d of Object.values(x.developments ?? {})) d.loanBalance = 1e7 * rand(); }, copies: 2 }),
+    // every goal, met and not, past its deadline, already settled
+    goalProgress: q((s) => E.goalProgress(s, parcels), () => [[]], { prep: prepGoal, copies: 6, tag: (r) => (r ? `${r.share >= 1 ? "met" : r.share > 0 ? "part" : "none"}` : "null") }),
+    goalVerdict: q((s) => E.goalVerdict(s, parcels), () => [[]], { prep: prepGoal, copies: 6, tag: bucket }),
+    // each year asked, closed or not, with the year's marks, books, stamps and milestones written in
+    yearReview: q((s, [y, list, sy]) => E.yearReview(s, y, list, sy), () => [-2, -1, 0, 1, 2, 3, 4, 1.5].map((y) => [y, E.MILESTONES, E.START_YEAR]).concat([[1, [], 1990]]),
+      { prep: prepYears, copies: 3, tag: (r) => (r ? (r.verdict.split(/[ .]/).slice(0, 2).join(" ")) : "null") }),
+    // the month before, the opening, and the same state twice
+    periodRecap: q((s, [a]) => E.periodRecap(a, s), (s) => [EARLIER.prev, EARLIER.first].filter(Boolean).map((t) => [JSON.parse(t, reviver)]).concat([[s]])),
+  });
   return out;
+}
+/** A fund vehicle of the player's (raised, settled, failed, ended in kind). */
+function fakeFund(x) {
+  const called = rand() < 0.2 ? 0 : 2e7 * rand();
+  x.fund = { raisedM: x.month - Math.floor(rand() * 40), size: 5e7, uncalled: 1e7, cash: 1e6, called, distributed: 3e7 * rand(), promotePaid: 0, prefAccrued: 0, investEndM: x.month + 12, lifeEndM: x.month + 60, pref: 0.08, promote: 0.2, gpCommit: 1e6 };
+  const v = rand();
+  if (v < 0.4) { x.fund.settled = true; if (rand() < 0.3) x.fund.failed = true; else if (rand() < 0.4) x.fund.inKind = 2; }
+}
+/** A goal of each kind, at the states its progress turns on. */
+function prepGoal(x) {
+  const id = pick(["street", "nw100", "builder", "landlord", "manager", "nw500", "developer"]);
+  x.goal = { id, setM: x.month - Math.floor(rand() * 30), deadlineM: x.month + (rand() < 0.3 ? -1 : 40) };
+  if (rand() < 0.1) x.goal.doneM = x.month - 1; else if (rand() < 0.1) x.goal.failedM = x.month - 1;
+  if (rand() < 0.4) x.goal.base = Math.floor(rand() * 4);
+  if (rand() < 0.15) delete x.goal;
+  x.delivered = Math.floor(rand() * 20);
+  if (rand() < 0.3) delete x.delivered;
+  x.nwHistory.push(pick([5e7, 1.2e8, 6e8, -3e6, 9.95e7]) * (0.5 + rand()));
+  if (rand() < 0.1) x.nwHistory = [];
+  if (rand() < 0.5) fakeFund(x);
+  if (x.fund && rand() < 0.5) for (const h of Object.values(x.holdings)) if (rand() < 0.4) h.fundOwned = true;
+  for (const h of Object.values(x.holdings)) { if (rand() < 0.5) h.occ = rand(); if (rand() < 0.2) h.jv = { partner: "Partner LP", share: 0.3, sinceM: x.month - 6, price: 1e6 }; if (rand() < 0.4) for (const t of h.tenants) t.sf *= 20; }
+  prepYears(x);
+}
+/** Closed years: the marks (ranks up, down, level, first), the books, each deed's stamps, milestones, firms come and gone. */
+function prepYears(x) {
+  const ms = [...(x.yearMarks ?? []).filter((m) => m.y < 0)];
+  const names = (x.rivals ?? []).map((r) => r.name);
+  const n = Math.floor(rand() * 5);
+  for (let y = 0; y < n; y++) {
+    const of = 3 + Math.floor(rand() * 8);
+    ms.push({ y, m: y * 12 + 11, nw: pick([3e7, 5e7, -2e6, 0, 8e7]) * (0.5 + rand()), rank: pick([1, 1, 2, 3, 11, 12, 13, 21, 22, 23, of]), of, medianRival: rand() < 0.2 ? 0 : 4e7 * rand(),
+      holdings: 3, ...(rand() < 0.6 && names.length ? { above: pick(names) } : {}), ...(rand() < 0.7 ? { tier: pick([0, 1, 2, 3, 4, 5, 9]) } : {}) });
+  }
+  if (ms.length && rand() < 0.3) ms.push({ ...ms.at(-1), y: ms.length + 1, m: (ms.length + 1) * 12 + 11, rank: ms.at(-1).rank });
+  x.yearMarks = ms;
+  if (x.books?.length) for (let y = 0; y < n; y++) if (rand() < 0.7) x.books.push({ ...x.books[0], yr: y, noi: 3e6 * rand(), leasing: 2e5 * rand(), capex: 3e5 * rand(), debtSvc: 1e6 * rand(), ga: 4e5 * rand() + 0.5, taxes: 1e5 * rand(), bought: 2e7 * rand(), sold: 1e7 * rand() });
+  for (const h of Object.values(x.holdings)) {
+    if (rand() < 0.5) h.boughtM = Math.floor(rand() * 48) - 6;
+    if (rand() < 0.7) { h.hist = []; for (let m = -6 + Math.floor(rand() * 6); m < 60; m += 3) h.hist.push([m, Math.floor(1000 * rand()), 40 * rand(), 3e6 * rand()]); }
+    for (const t of h.tenants) if (rand() < 0.4) t.startM = Math.floor(rand() * 48) - 6;
+  }
+  const ids = E.MILESTONES.map((m) => m.id);
+  for (const id of ids) { const v = rand(); if (v < 0.3) x.milestones[id] = Math.floor(rand() * 48); else if (v < 0.5) delete x.milestones[id]; }
+  for (const c of x.comps ?? []) { if (rand() < 0.5) c.m = Math.floor(rand() * 48); if (rand() < 0.4 && names.length) c.buyer = pick(names); }
+  for (const r of x.rivals ?? []) { if (rand() < 0.3) r.bornM = Math.floor(rand() * 48) - 6; if (rand() < 0.15) r.failedM = Math.floor(rand() * 48); }
+}
+function prepSale(x) {
+  ACTIONS.placeMezz.prep(x);
+  const u = rand();
+  for (const h of Object.values(x.holdings ?? {})) {
+    if (h.loan && rand() < 0.4) { h.loan.recourse = false; delete h.mezz; x.workouts = { ...(x.workouts ?? {}), [h.bbl]: { bbl: h.bbl, lender: "First Harbor Bank", startM: x.month - 2, stage: "notice", cause: "covenant", cure: 1e5, decideM: x.month + 4, asks: 0, missedMs: 0 } }; }
+    if (h.loan && rand() < 0.3) h.loan.kicker = 0.1 + 0.2 * rand();
+    if (rand() < 0.3) h.deprTaken = h.costBasis * 0.2 * rand();
+    if (u < 0.3 && rand() < 0.5) { if (!x.fund) fakeFund(x); h.fundOwned = true; }
+  }
 }
 
 /**
@@ -664,6 +765,7 @@ for (const seed of SEEDS) {
     if (g.gameOver) g = { ...g, gameOver: null };
     if (m > 0 && Object.keys(g.holdings).length < 3) g = buyWithLoans(g);
     const base = JSON.stringify(g, replacer);
+    if (m === 0) EARLIER.first = base;
     for (let f = 0; f <= FUZZ; f++) {
       let text = base;
       { let h = 0x811c9dc5; for (const c of `jitter|${seed}|${g.month}|${f}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; lcg = h || 1; }
@@ -673,45 +775,48 @@ for (const seed of SEEDS) {
         // each action's prep and picks from its own seed (FNV-1a of the action, the seed, the month and the copy), so
         // which actions run beside it (--actions, --shard) does not move its states
         { let h = 0x811c9dc5; for (const c of `${name}|${seed}|${g.month}|${f}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; lcg = h || 1; }
-        let text1 = text;
-        if (f % 2 === 1 && A.prep) { const x = JSON.parse(text); A.prep(x); text1 = JSON.stringify(x); }
-        // a read-only query reads one copy of the state for all its cases, and checks Rust's state whole once:
-        // every later case must hand back the same text
-        const shared = A.read ? JSON.parse(text1, reviver) : null;
-        let st0 = null;
-        let cs = A.cases(shared ?? JSON.parse(text1, reviver));
-        // --cases N: at most N of them on this state (CI), picked by the harness's sequence
-        if (CASES && cs.length > CASES) { const keep = []; while (keep.length < CASES) keep.push(cs.splice(Math.floor(rand() * cs.length), 1)[0]); cs = keep; }
-        for (const args of cs) {
-          const ts = shared ?? JSON.parse(text1, reviver);
-          let r;
-          try { r = A.ts(ts, args); } catch (err) { if (!f) throw err; continue; }
-          // a read-only quote returns a plain object: the state must come back as it went in, and "refused" is a why
-          // (or what its `refused` says)
-          const { s: after, err, msg, ...rest } = A.read ? { s: st0 ? null : JSON.parse(text1, reviver), err: (A.refused ? A.refused(r) : r?.why) ? (r?.why ?? "refused") : undefined, read: r } : r;
-          const got = rs.action_json(name, JSON.stringify(args), text1);
-          if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args)}): ${got}`); process.exit(1); }
-          const [st, head, ret] = got.split("\u0001");
-          const out = [];
-          if (!A.read || st0 === null) { diff(JSON.parse(JSON.stringify(after, replacer)), JSON.parse(st), "$", out); if (A.read) st0 = st; }
-          else if (st !== st0) out.push("the state Rust handed back differs from the first case's");
-          const h = JSON.parse(head);
-          if (!A.read && (err ?? null) !== (h.err ?? null)) out.push(`err: ${JSON.stringify(err)} vs ${JSON.stringify(h.err)}`);
-          if ((msg ?? null) !== (h.msg ?? null)) out.push(`msg: ${JSON.stringify(msg)} vs ${JSON.stringify(h.msg)}`);
-          if (A.read) diff(JSON.parse(JSON.stringify(rest.read) ?? "null"), JSON.parse(ret, noNegZero), "return", out);
-          else if (Object.keys(rest).length || ret !== "null") diff(JSON.parse(JSON.stringify(Object.keys(rest).length ? rest : null)), JSON.parse(ret, noNegZero), "return", out);
-          checked++;
-          // refused: an err, or (an action that returns the state alone) the state as it was handed, the month's noted
-          // reserves aside (TypeScript's copy does not carry them: types.ts cloneState)
-          const same = !A.read && !err && JSON.stringify({ ...after, monthReserve: undefined }, replacer) === JSON.stringify({ ...JSON.parse(text1, reviver), monthReserve: undefined }, replacer);
-          if (err || same) refused[name] = (refused[name] ?? 0) + 1; else moved[name] = (moved[name] ?? 0) + 1;
-          // which refusal (its first words, and whether the standing note rides on it): the branches a replay reached
-          { const k = `${name}: ${same ? "unchanged" : err ? err.slice(0, 28) + (/ The bank cut| standing/.test(err) ? " +standing" : "") : `done${msg ? ` · ${msg.replace(/[\d$,.]+/g, "#").slice(0, 34)}` : ""}`}`; why[k] = (why[k] ?? 0) + 1; }
-          if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args).slice(0, 80)}):\n        ${out.join("\n        ")}`); }
+        // `copies`: a read whose branches turn on the state alone (a goal, a year closed) takes several prepped copies
+        const texts = f % 2 === 1 && A.prep ? Array.from({ length: A.copies ?? 1 }, () => { const x = JSON.parse(text); A.prep(x); return JSON.stringify(x); }) : [text];
+        for (const text1 of texts) {
+          // a read-only query reads one copy of the state for all its cases, and checks Rust's state whole once:
+          // every later case must hand back the same text
+          const shared = A.read ? JSON.parse(text1, reviver) : null;
+          let st0 = null;
+          let cs = A.cases(shared ?? JSON.parse(text1, reviver));
+          // --cases N: at most N of them on this state (CI), picked by the harness's sequence
+          if (CASES && cs.length > CASES) { const keep = []; while (keep.length < CASES) keep.push(cs.splice(Math.floor(rand() * cs.length), 1)[0]); cs = keep; }
+          for (const args of cs) {
+            const ts = shared ?? JSON.parse(text1, reviver);
+            let r;
+            try { r = A.ts(ts, args); } catch (err) { if (!f) throw err; continue; }
+            // a read-only quote returns a plain object: the state must come back as it went in, and "refused" is a why
+            // (or what its `refused` says)
+            const { s: after, err, msg, ...rest } = A.read ? { s: st0 ? null : JSON.parse(text1, reviver), err: (A.refused ? A.refused(r) : r?.why) ? (r?.why ?? "refused") : undefined, read: r } : r;
+            const got = rs.action_json(name, JSON.stringify(args, replacer), text1);
+            if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args)}): ${got}`); process.exit(1); }
+            const [st, head, ret] = got.split("\u0001");
+            const out = [];
+            if (!A.read || st0 === null) { diff(JSON.parse(JSON.stringify(after, replacer)), JSON.parse(st), "$", out); if (A.read) st0 = st; }
+            else if (st !== st0) out.push("the state Rust handed back differs from the first case's");
+            const h = JSON.parse(head);
+            if (!A.read && (err ?? null) !== (h.err ?? null)) out.push(`err: ${JSON.stringify(err)} vs ${JSON.stringify(h.err)}`);
+            if ((msg ?? null) !== (h.msg ?? null)) out.push(`msg: ${JSON.stringify(msg)} vs ${JSON.stringify(h.msg)}`);
+            if (A.read) diff(JSON.parse(JSON.stringify(rest.read) ?? "null"), JSON.parse(ret, noNegZero), "return", out);
+            else if (Object.keys(rest).length || ret !== "null") diff(JSON.parse(JSON.stringify(Object.keys(rest).length ? rest : null)), JSON.parse(ret, noNegZero), "return", out);
+            checked++;
+            // refused: an err, or (an action that returns the state alone) the state as it was handed
+            const same = !A.read && !err && JSON.stringify({ ...after, monthReserve: undefined }, replacer) === JSON.stringify({ ...JSON.parse(text1, reviver), monthReserve: undefined }, replacer);
+            if (err || same) refused[name] = (refused[name] ?? 0) + 1; else moved[name] = (moved[name] ?? 0) + 1;
+            // which refusal (its first words, and whether the standing note rides on it): the branches a replay reached
+            { const k = A.tag ? `${name}: ${A.tag(rest.read, args)}` : `${name}: ${same ? "unchanged" : err ? err.slice(0, 28) + (/ The bank cut| standing/.test(err) ? " +standing" : "") : `done${msg ? ` · ${msg.replace(/[\d$,.]+/g, "#").slice(0, 34)}` : ""}`}`; why[k] = (why[k] ?? 0) + 1; }
+            if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args).slice(0, 80)}):\n        ${out.join("\n        ")}`); }
+          }
         }
       }
     }
+    EARLIER.prev = base;
   }
+  EARLIER.first = EARLIER.prev = null;
   console.log(`ok    seed ${seed}: ${STEPS.length} action(s) on ${MONTHS + 1} states, each also ${FUZZ} times jittered`);
 }
 for (const [k, n] of Object.entries(why).sort()) console.log(`      ${k}: ${n}`);

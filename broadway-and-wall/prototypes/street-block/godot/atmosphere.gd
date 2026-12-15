@@ -541,9 +541,10 @@ func _take_water() -> void:
 
 
 # The shore, for the water's foam and shallows: the island ("land" rings and the
-# beaches, sea walls and rocks) drawn once at load into a 512 px mask over the town,
-# then blurred at two scales. R = within ~15 m of the land, G = within ~60 m.
-const SHORE_PX := 512
+# beaches, sea walls and rocks) drawn once at load into a 1024 px mask (2 m a pixel),
+# blurred at several scales. R = near (~8 m), G = far (~30 m), B = soft shore (beach,
+# rock, marsh: surf allowed), A = tight (~4 m: the waterline at a wall or quay).
+const SHORE_PX := 1024
 func _shore_field() -> void:
 	var C = get_parent().get("C")
 	if typeof(C) != TYPE_DICTIONARY or not C.has("ground") or water_mats.is_empty():
@@ -555,30 +556,35 @@ func _shore_field() -> void:
 	var size := maxf(float(ex[2]) - float(ex[0]), float(ex[3]) - float(ex[1])) + pad * 2.0
 	var k := SHORE_PX / size
 	var img := Image.create(SHORE_PX, SHORE_PX, false, Image.FORMAT_L8)
+	var soft := Image.create(SHORE_PX, SHORE_PX, false, Image.FORMAT_L8)   # beaches, rocks, marsh only
 	for kind in ["land", "beach", "seawall", "rock", "marsh"]:
 		for poly in C["ground"].get(kind, []):
 			var rings: Array = poly["r"]
 			for ri in rings.size():
 				# the first ring is the outline; any others are holes (a pond, a basin)
 				_fill_ring(img, rings[ri], x0, y0, k, Color(1, 1, 1) if ri == 0 else Color(0, 0, 0))
-	var near: Image = img.duplicate()
-	near.resize(SHORE_PX / 4, SHORE_PX / 4, Image.INTERPOLATE_BILINEAR)
-	near.resize(SHORE_PX, SHORE_PX, Image.INTERPOLATE_CUBIC)
-	var far: Image = img.duplicate()
-	far.resize(SHORE_PX / 16, SHORE_PX / 16, Image.INTERPOLATE_BILINEAR)
-	far.resize(SHORE_PX, SHORE_PX, Image.INTERPOLATE_CUBIC)
-	var nd := near.get_data()
-	var fd := far.get_data()
-	var rg := PackedByteArray()
-	rg.resize(SHORE_PX * SHORE_PX * 2)
-	for i in SHORE_PX * SHORE_PX:
-		rg[i * 2] = nd[i]
-		rg[i * 2 + 1] = fd[i]
-	var out := Image.create_from_data(SHORE_PX, SHORE_PX, false, Image.FORMAT_RG8, rg)
-	var tex := ImageTexture.create_from_image(out)
+				if kind in ["beach", "rock", "marsh"] and ri == 0:
+					_fill_ring(soft, rings[ri], x0, y0, k, Color(1, 1, 1))
+	var near := _blurred(img, 4)      # ~8 m
+	var far := _blurred(img, 16)      # ~30 m
+	var tight := _blurred(img, 2)     # ~4 m: the waterline at a wall
+	var sft := _blurred(soft, 16)     # where the shore is soft enough for surf (spread out over the water)
+	# four one-channel textures (no per-pixel interleaving in script: that cost ~300 ms)
+	var texs := [ImageTexture.create_from_image(near), ImageTexture.create_from_image(far),
+		ImageTexture.create_from_image(sft), ImageTexture.create_from_image(tight)]
 	for m in water_mats:
-		m.set_shader_parameter("shore_tex", tex)
+		m.set_shader_parameter("shore_near", texs[0])
+		m.set_shader_parameter("shore_far", texs[1])
+		m.set_shader_parameter("shore_soft", texs[2])
+		m.set_shader_parameter("shore_tight", texs[3])
 		m.set_shader_parameter("shore_rect", Vector4(x0, y0, size, size))
+
+
+static func _blurred(src: Image, f: int) -> Image:
+	var b: Image = src.duplicate()
+	b.resize(SHORE_PX / f, SHORE_PX / f, Image.INTERPOLATE_BILINEAR)
+	b.resize(SHORE_PX, SHORE_PX, Image.INTERPOLATE_CUBIC)
+	return b
 
 
 static func _fill_ring(img: Image, flat: Array, x0: float, y0: float, k: float, col: Color) -> void:

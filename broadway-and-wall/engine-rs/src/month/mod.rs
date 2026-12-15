@@ -143,6 +143,7 @@ pub mod talks;
 pub mod deskcalls;
 pub mod firmentry;
 pub mod corporate;
+pub mod auction;
 pub mod takeovers;
 pub mod sellerread;
 pub mod tenant;
@@ -187,6 +188,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "firmEntryPitchAll" => { let p = firmentry::firm_entry_pitch(s); return ret(&[p.leverage, p.product, p.thin, p.pitch, p.traded, p.firms, p.slots, if p.distress { 1.0 } else { 0.0 }].map(crate::state::JsNum)); }
         "tickTalks" => lots::with_parcels(|p| talks::tick_talks(s, p)),
         "tickCorporate" => lots::with_parcels(|p| corporate::tick_corporate(s, p)),
+        "tickAuction" => lots::with_parcels(|p| auction::tick_auction(s, p)),
         "tickRivalTakeovers" => lots::with_parcels(|p| takeovers::tick_rival_takeovers(s, p)),
         "tickTakePrivateApproach" => lots::with_parcels(|p| takeprivate::tick_take_private_approach(s, p)),
         "tickCityGov" => citygov::tick_city_gov(s),

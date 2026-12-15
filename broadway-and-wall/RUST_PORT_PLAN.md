@@ -1622,6 +1622,11 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     the fund, co-owned, syndicated, a JV's and the firm's own, a fund's NAV positive and nothing, notes not
     performing on a building and a lot (an obligor gone), stale and fresh letters, inbound asks, a
     negotiation, and the century passed.
+  - The deeds that left (step `closeDeedsMonth`, lifted: the news cap, actions.ts `transferGroundLeaseOffBook`,
+    an assembled site's lots, workout files, types.ts `sweepDeedLedgers`) and acquire.ts `reconcileContracts`
+    (`voidContract`). 252 replays match; counters reached leased fees gone and held (the city's leases opened
+    and not), lots left behind with deposits and without (in the fund and not), files with a loan, a mezz and
+    nothing, and contracts voided with earnest money and without, on a lot in the table and one gone.
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

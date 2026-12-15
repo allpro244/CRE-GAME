@@ -1443,6 +1443,38 @@ export function quietDeskAndCentury(s: GameState): void {
   }
 }
 
+/** The month's news trimmed, and deeds that left the book take what was tied to them: a leased fee, an assembled site's lots, a workout file, the deed's ledger. */
+export function closeDeedsMonth(s: GameState): void {
+  if (s.news.length > 120) s.news.length = 120;
+
+  // A deed that left the book takes its leased fee with it — the lease
+  // continues off-book, it does not evaporate. A creditor can seize land out
+  // from under a lease at any point in the month; the ledger agrees by month-end.
+  for (const bbl of Object.keys(s.groundLeases ?? {})) {
+    if (!s.holdings[bbl]) transferGroundLeaseOffBook(s, bbl);
+  }
+  // AN ASSEMBLED SITE STAYS ONE SITE WHOEVER OWNS IT. A player's site keeps
+  // its lots as deeds (actions.ts assembleLots); a firm's or the street's has
+  // absorbed them. A site goes as a whole, by any door — a sale, a seizure, a
+  // receiver: a lot of yours left behind under a site you no longer hold
+  // leaves your book with it, deposits and all. The lots never fall back out:
+  // a building, if one stands, stands across all of them.
+  for (const [child, parent] of Object.entries(s.merged ?? {})) {
+    if (s.holdings[parent] || !s.holdings[child]) continue;
+    moveDeposit(s, s.holdings[child], -depositsOn(s.holdings[child]));
+    delete s.holdings[child];
+  }
+  // The same for a workout file. A deed that left the book by any route takes
+  // its default with it — a file on a building you no longer own would
+  // otherwise sit there and eventually foreclose on somebody else's property.
+  for (const bbl of Object.keys(s.workouts ?? {})) {
+    if (!s.holdings[bbl]?.loan && !(s.holdings[bbl]?.mezz?.balance)) delete s.workouts![bbl];
+  }
+  // ...and its equity ledger. An exit closes its own; this catches the routes
+  // that take a deed with no exit record (a receiver selling a crossed pool).
+  sweepDeedLedgers(s);
+}
+
 /** One month on `s` in place, pausing where helpers can take work: once, as the firms' turn opens. */
 function* tickMonthSteps(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null,
@@ -2128,34 +2160,7 @@ function* tickMonthSteps(
   // Any route that took a listing out from under a live contract this month
   // voids it and returns the earnest money (acquire.ts reconcileContracts).
   reconcileContracts(s, parcels);
-  if (s.news.length > 120) s.news.length = 120;
-
-  // A deed that left the book takes its leased fee with it — the lease
-  // continues off-book, it does not evaporate. A creditor can seize land out
-  // from under a lease at any point in the month; the ledger agrees by month-end.
-  for (const bbl of Object.keys(s.groundLeases ?? {})) {
-    if (!s.holdings[bbl]) transferGroundLeaseOffBook(s, bbl);
-  }
-  // AN ASSEMBLED SITE STAYS ONE SITE WHOEVER OWNS IT. A player's site keeps
-  // its lots as deeds (actions.ts assembleLots); a firm's or the street's has
-  // absorbed them. A site goes as a whole, by any door — a sale, a seizure, a
-  // receiver: a lot of yours left behind under a site you no longer hold
-  // leaves your book with it, deposits and all. The lots never fall back out:
-  // a building, if one stands, stands across all of them.
-  for (const [child, parent] of Object.entries(s.merged ?? {})) {
-    if (s.holdings[parent] || !s.holdings[child]) continue;
-    moveDeposit(s, s.holdings[child], -depositsOn(s.holdings[child]));
-    delete s.holdings[child];
-  }
-  // The same for a workout file. A deed that left the book by any route takes
-  // its default with it — a file on a building you no longer own would
-  // otherwise sit there and eventually foreclose on somebody else's property.
-  for (const bbl of Object.keys(s.workouts ?? {})) {
-    if (!s.holdings[bbl]?.loan && !(s.holdings[bbl]?.mezz?.balance)) delete s.workouts![bbl];
-  }
-  // ...and its equity ledger. An exit closes its own; this catches the routes
-  // that take a deed with no exit record (a receiver selling a crossed pool).
-  sweepDeedLedgers(s);
+  closeDeedsMonth(s);
 
   // PHYSICAL AND ECONOMIC AGREE AT THE MONTH BOUNDARY.
   //

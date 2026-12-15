@@ -466,6 +466,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "markMonth" => return lots::with_parcels(|p| ret(&monthclose::mark_month(s, p))),
         "stampPnlMonth" => monthclose::stamp_pnl_month(s),
         "quietDeskAndCentury" => monthclose::quiet_desk_and_century(s),
+        "closeDeedsMonth" => monthclose::close_deeds_month(s),
+        "reconcileContracts" => lots::with_parcels(|p| monthclose::reconcile_contracts(s, p)),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),
         "appraiseBooks" => lots::with_parcels(|p| mark::appraise_books(s, p)),

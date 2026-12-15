@@ -313,6 +313,9 @@ const ALL = {
   markMonth: (s) => E.markMonth(s, parcels),
   stampPnlMonth: (s) => E.stampPnlMonth(s),
   quietDeskAndCentury: (s) => E.quietDeskAndCentury(s),
+  // the month's close of the deeds that left (sim.ts closeDeedsMonth), and contracts voided (acquire.ts reconcileContracts)
+  closeDeedsMonth: (s) => E.closeDeedsMonth(s),
+  reconcileContracts: (s) => E.reconcileContracts(s, parcels),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // the firms' January appraisal of their books (rivals.ts appraiseBooks), and a moved key in any month
   appraiseBooks: (s) => E.appraiseBooks(s, parcels),
@@ -2925,6 +2928,51 @@ const PREP = {
   // deals whose deed is gone, jobs in the ground, notes performing and not (an obligor gone), a receiver's claim, a
   // signed contract's deposit, an auction deposit, a trust note, brokers owed, a facility and a drawn line
   markMonth: (x) => prepMark(x),
+  // deeds gone and held: leased fees on both (the city's ground leases opened and not), assembled sites (the parent held,
+  // the lot left behind with its deposits, some in the fund), workout files with a loan, a mezz and nothing, ledgers, and
+  // a month's news past the cap
+  closeDeedsMonth: (x) => {
+    const m = x.month, keys = Object.keys(parcels), held = Object.keys(x.holdings ?? {});
+    if (rand() < 0.5) prepFund(x);
+    const h0 = x.holdings[held[0]];
+    if (h0) for (let i = 1; i < 5; i++) {
+      const b = keys[i * 173];
+      x.holdings[b] = { ...structuredClone(h0), bbl: b };
+      if (rand() < 0.6) x.holdings[b].tenants.push({ name: "T", sector: "finance", credit: 1, sf: 2000, rentPsf: 30, net: false, startM: m - 5, endM: m + 50, deposit: 3e4 });
+      if (rand() < 0.5) x.holdings[b].loan = { product: "x", principal: 3e6, balance: 2e6, ratePct: 6, spread: 2, ioUntilM: 0, amortYears: 30, maturityM: m + 60, monthlyPmt: 2e4, minDSCR: 1.25, maxLTV: 0.75, sweep: false, cleanQs: 0, originM: m - 20 };
+    }
+    const all = Object.keys(x.holdings), gone = [keys[13], keys[17], keys[19]];
+    const gl = (b) => ({ bbl: b, startM: m - 20, endM: m + 900, rentYr: 2e5, stepPct: 0.1, stepEveryM: 60, lastStepM: m - 20, tenant: "a church" });
+    if (rand() < 0.7) { x.groundLeases = {}; for (const b of [all[0], ...gone.slice(0, 2)]) if (b) x.groundLeases[b] = gl(b); }
+    if (rand() < 0.4) x.cityGroundLeases = { [keys[23]]: gl(keys[23]) };
+    x.merged = {};
+    if (all.length > 2) { x.merged[all[1]] = gone[0]; x.merged[all[2]] = all[0]; x.merged[gone[1]] = gone[2]; }
+    x.workouts = {};
+    for (const b of [...all, gone[0]]) {
+      if (rand() < 0.4) continue;
+      const h = x.holdings[b];
+      if (h && rand() < 0.4) h.loan = null;
+      if (h && rand() < 0.4) h.mezz = { product: "mezz", principal: 2e6, balance: rand() < 0.5 ? 0 : 2e6, ratePct: 11, spread: 6, ioUntilM: 0, amortYears: 0, maturityM: m + 24, monthlyPmt: 0, minDSCR: 1, maxLTV: 0.9, sweep: false, cleanQs: 0, originM: 0 };
+      x.workouts[b] = { bbl: b, lender: "First Harbor Bank", startM: m - 1, stage: "notice", cause: "arrears", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 1 };
+    }
+    x.deedCf = {};
+    for (const b of [...all, ...gone]) if (rand() < 0.7) x.deedCf[b] = { cf: [m - 10, -1e6] };
+    if (rand() < 0.3) delete x.deedCf;
+    if (rand() < 0.5) while (x.news.length < 130) x.news.push({ q: m, kind: "info", text: "x" });
+  },
+  // negotiations and contracts on buildings listed, held, off-market and gone, with earnest money and without
+  reconcileContracts: (x) => {
+    const m = x.month, keys = Object.keys(parcels);
+    const listed = x.listings.map((l) => l.bbl), held = Object.keys(x.holdings ?? {});
+    const bbls = [listed[0], held[0], keys[31], keys[37], keys[41], "gone-lot"].filter(Boolean);
+    if (rand() < 0.2) { delete x.talks; return; }
+    x.talks = {};
+    for (const b of bbls) {
+      if (rand() < 0.2) continue;
+      x.talks[b] = { bbl: b, sellerKind: "estate", sellerName: "x", yourPrice: 1e6, theirPrice: 1.2e6, round: 1, maxRounds: 3, openedM: m - 1, note: "x",
+        ...(rand() < 0.6 ? { agreed: true } : {}), ...(rand() < 0.6 ? { deposit: [0, 3e4, 2.5e6][Math.floor(rand() * 3)] } : {}), ...(rand() < 0.2 ? { offMarket: true } : {}) };
+    }
+  },
   stampPnlMonth: (x) => prepMark(x),
   // somebody at the door (a fresh letter, an offer, a bid list, an inbound ask, a negotiation) or nobody, and the
   // century passed and not

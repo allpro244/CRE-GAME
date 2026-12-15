@@ -422,3 +422,56 @@ pub fn stamp_pnl_month(s: &mut GameState) {
     super::fund::pnl_add(s, "jv", -jv_int);
     super::fund::pnl_add(s, "depr", depr);
 }
+
+/// sim.ts closeDeedsMonth: the news trimmed, and deeds that left the book take with them their leased fee
+/// (actions.ts transferGroundLeaseOffBook), an assembled site's lots, a workout file and the deed's ledger
+/// (types.ts sweepDeedLedgers).
+pub fn close_deeds_month(s: &mut GameState) {
+    s.news.truncate(120);
+    let gl_keys: Vec<String> = s.groundLeases.as_ref().map_or(Vec::new(), |g| g.keys().map(|k| k.to_string()).collect());
+    for bbl in gl_keys {
+        if s.holdings.get(&bbl).is_some() { continue; }
+        let Some(gl) = s.groundLeases.as_ref().and_then(|g| g.get(&bbl)).cloned() else { continue };
+        s.cityGroundLeases.get_or_insert_with(JsMap::new).set(&bbl, gl);
+        let g = s.groundLeases.as_mut().unwrap();
+        g.remove(&bbl);
+        if g.is_empty() { s.groundLeases = None; }
+    }
+    let merged: Vec<(String, String)> = s.merged.as_ref().map_or(Vec::new(), |m| m.0.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+    for (child, parent) in merged {
+        if s.holdings.get(&parent).is_some() || s.holdings.get(&child).is_none() { continue; }
+        let dep = s.holdings.get(&child).unwrap().tenants.iter().fold(0.0, |a, t| a + t.deposit.map_or(0.0, |d| d.0));
+        super::signing::move_deposit(s, &child, -dep);
+        s.holdings.remove(&child);
+    }
+    let wk: Vec<String> = s.workouts.as_ref().map_or(Vec::new(), |w| w.keys().map(|k| k.to_string()).collect());
+    for bbl in wk {
+        let h = s.holdings.get(&bbl);
+        let loan = h.is_some_and(|h| h.loan.val().is_some());
+        let mezz = h.and_then(|h| h.mezz.as_ref()).and_then(|z| z.val()).is_some_and(|z| z.balance.0 != 0.0 && !z.balance.0.is_nan());
+        if !loan && !mezz { s.workouts.as_mut().unwrap().remove(&bbl); }
+    }
+    if let Some(cf) = s.deedCf.as_ref() {
+        let gone: Vec<String> = cf.keys().filter(|b| s.holdings.get(b).is_none()).map(|b| b.to_string()).collect();
+        for b in gone { s.deedCf.as_mut().unwrap().remove(&b); }
+    }
+}
+
+/// acquire.ts reconcileContracts: a listed building gone from under a contract voids it (voidContract), earnest money back.
+pub fn reconcile_contracts(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let Some(talks) = s.talks.as_ref() else { return };
+    let all: Vec<Talks> = talks.0.iter().map(|(_, t)| t.clone()).collect();
+    for t in all {
+        if t.offMarket == Some(true) || s.holdings.get(&t.bbl).is_some() { continue; }
+        if s.listings.iter().any(|l| l.bbl == t.bbl) { continue; }
+        let why = format!("{} withdrawn before closing; contract void", p.get(&t.bbl).map_or(t.bbl.as_str(), |r| r.address.as_str()));
+        // voidContract
+        let Some(tk) = s.talks.as_mut().and_then(|m| m.remove(&t.bbl)) else { continue };
+        if s.talks.as_ref().is_some_and(|m| m.is_empty()) { s.talks = None; }
+        let dep = if tk.agreed == Some(true) { tk.deposit.map_or(0.0, |d| d.0) } else { 0.0 };
+        if dep > 0.0 { s.cash = JsNum(s.cash.0 + dep); log_books(s, "bought", -dep); }
+        let text = format!("{why}{}.", if dep > 0.0 { format!(" and your {} of earnest money is returned", super::demand::fmt_m(dep)) } else { String::new() });
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
+    }
+    if s.talks.as_ref().is_some_and(|m| m.is_empty()) { s.talks = None; }
+}

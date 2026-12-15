@@ -3807,7 +3807,7 @@ const PREP = {
     if (rand() < 0.3) x.receivership = [{ from: "First Harbor Bank", amount: 4e5, payM: m + 6, ...(rand() < 0.6 ? { seizedM: m - 1 } : {}) }];
     if (rand() < 0.3) rand(); // the auction deposit is gone (#1283); its draw kept for the stream
     if (rand() < 0.3) x.leasingPayables = [{ bbl: keys[0], amount: rand() * 2e5, m }];
-    if (rand() < 0.3) rand(); // the auction deposit is gone (#1283); its draw kept for the stream
+    if (rand() < 0.3 && x.facility) x.facility.balance *= rand() * 2;
   },
   playerQuoteAll: (x) => {
     PREP.quotesAll(x);

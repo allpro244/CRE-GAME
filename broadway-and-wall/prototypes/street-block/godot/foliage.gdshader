@@ -8,6 +8,8 @@ render_mode cull_disabled;
 uniform vec4 leaf : source_color = vec4(0.27, 0.42, 0.16, 1.0);
 uniform float cells = 7.0;
 
+global uniform float city_season;   // 0 spring .. 0.25 summer .. 0.6 autumn .. 1 bare (atmosphere.gd)
+
 varying vec3 tint;
 
 void vertex() {
@@ -40,9 +42,17 @@ void fragment() {
 	}
 	// clumps thin toward the rim of the card
 	float keep = step(rim, 0.95 - 0.35 * h1(id * 1.3));
+	// winter strips the crown leaf by leaf: the leaves whose shade is under the fall go first
+	float fall = smoothstep(0.62, 0.95, city_season);
+	keep *= step(fall * 1.05, shade);
 	ALPHA = best * keep;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	vec3 col = leaf.rgb * tint * (0.75 + 0.5 * shade);
+	// spring fresh yellow-green; autumn turns leaf by leaf to yellow, orange and russet
+	col = mix(col * vec3(1.05, 1.15, 0.7), col, smoothstep(0.0, 0.22, city_season));
+	float turn = smoothstep(0.35, 0.62, city_season + (shade - 0.5) * 0.25);
+	vec3 autumn = mix(vec3(0.75, 0.52, 0.1), vec3(0.62, 0.2, 0.06), h1(id * 2.1 + shade));
+	col = mix(col, autumn * (0.8 + 0.3 * shade), turn);
 	// the lower, inner side of the crown is in its own shade
 	col *= mix(0.7, 1.05, clamp(NORMAL.y * 0.5 + 0.5, 0.0, 1.0));
 	ALBEDO = col;

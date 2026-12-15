@@ -29,9 +29,9 @@ pub fn floor_ladder(use_: &str, env: f64) -> Vec<f64> {
     }
     out
 }
-fn coverage_of(use_: &str) -> f64 { super::appr::BUILT_CLASSES.iter().position(|c| *c == use_).map_or(1.0, |i| min(1.0, crate::land::value::MAX_COVERAGE[i])) }
+pub(super) fn coverage_of(use_: &str) -> f64 { super::appr::BUILT_CLASSES.iter().position(|c| *c == use_).map_or(1.0, |i| min(1.0, crate::land::value::MAX_COVERAGE[i])) }
 fn use_ix(use_: &str) -> usize { super::appr::BUILT_CLASSES.iter().position(|c| *c == use_).unwrap() }
-fn start_plan(p: &super::devplan::Plan) -> super::streetread::StartPlan {
+pub(super) fn start_plan(p: &super::devplan::Plan) -> super::streetread::StartPlan {
     super::streetread::StartPlan { yield_on_cost: p.yield_on_cost, exit_cap: p.exit_cap, months: p.months, sf: p.sf, tax_load_pct: p.tax_load_pct, upkeep: Some(p.upkeep) }
 }
 fn sort_num(v: &mut [f64]) { v.sort_by(|a, b| { let d = a - b; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } }); }

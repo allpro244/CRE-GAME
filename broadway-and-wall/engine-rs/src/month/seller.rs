@@ -5,8 +5,7 @@
 //! - rivals.ts `basisShare`, `gainsTaxOn`, `jvLpTake`, `disposalNet`,
 //!   `duressReserve`, `duressOffer`, `routeSaleNet`, `voluntaryTerms`,
 //!   `rivalAsk`;
-//! - propmarket.ts `sellerTerms` (without `keeping`: windDown's income-only
-//!   hold is not ported), `redeployCost`, `shortSaleFloor`;
+//! - propmarket.ts `sellerTerms` (with `keeping`: windDown's income-only hold), `redeployCost`, `shortSaleFloor`;
 //! - acquire.ts `pFail`, `psaFailRate`; firmMind.ts `deedHeldM`.
 
 use crate::jsnum::{max, min, round};
@@ -121,6 +120,12 @@ pub struct Terms { pub reserve: f64, pub ask: f64, pub in_use: f64, pub read: f6
 #[allow(clippy::too_many_arguments)]
 pub fn seller_terms(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, rec: &ParcelRecord, bbl: &str, mark_v: f64, why: SaleWhy,
     grade: Option<&'static str>, lot: Option<&Lot>) -> Terms {
+    seller_terms_keeping(s, lp, recs, r, rec, bbl, mark_v, why, grade, lot, None)
+}
+/// sellerTerms with `keeping` = { income: true, endM, exitPx } (windDown's and maturityWindow's keep on income alone).
+#[allow(clippy::too_many_arguments)]
+pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, rec: &ParcelRecord, bbl: &str, mark_v: f64, why: SaleWhy,
+    grade: Option<&'static str>, lot: Option<&Lot>, keeping: Option<(f64, Option<f64>)>) -> Terms {
     let listed = s.listings.iter().any(|l| l.bbl == bbl);
     let q_own = match owner_of(s, bbl) { Some(i) if s.rivals[i].id == r.id => Some(mark::deed_cond_idx(s, r, rec)), _ => None };
     // leasing.ts ownerDisclosure: the deed as it conveys at the owner's grade, at its own index where it owns it
@@ -135,7 +140,8 @@ pub fn seller_terms(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, re
     };
     let in_use = match &view {
         Some(v) => {
-            let o = PlanOpts { owner: true, held_m: Some(deed_held_m(s, r, bbl)), end_m: team::deed_end_m(s, r, bbl), ..Default::default() };
+            let mut o = PlanOpts { owner: true, held_m: Some(deed_held_m(s, r, bbl)), end_m: team::deed_end_m(s, r, bbl), ..Default::default() };
+            if let Some((end_m, exit_px)) = keeping { o.income = true; o.end_m = Some(end_m); o.exit_px = exit_px; }
             firmplans::firm_limit(s, lp, recs, r, rec, Some(v), &o, lot).map_or(mark_v, |l| l.max)
         }
         None => mark_v,

@@ -1370,8 +1370,9 @@ the month much. So:
     `disposalNet`, `duressReserve`, `duressOffer`, `routeSaleNet`, `voluntaryTerms`, `rivalAsk`;
   - propmarket.ts `sellerTerms` (all three whys), `redeployCost`, `shortSaleFloor`; acquire.ts
     `pFail` and `psaFailRate`; firmMind.ts `deedHeldM`. team.rs `deed_end_m` is now public.
-  - Not ported: `sellerTerms`' `keeping` (windDown's income-only hold, `{ income: true, endM, exitPx }`).
-    It needs `firm_limit` to ask the income plans, and firmplans.rs is another session's file for now.
+  - `sellerTerms`' `keeping` (windDown's income-only hold, `{ income: true, endM, exitPx }`) is
+    `seller_terms_keeping`. firmplans.rs `PlanOpts` carries `income`, which `fundable_plan` passes to
+    `plan_values` (the edit agreed with firmplans.rs's owner). The reader replays it on every third deed.
   - The PREP gives loans over and under the deed at every coupon and maturity, deal investors, REITs
     inside their safe harbour, a basis, the street's failed contracts and your record, brokers off, ties.
   - 56 replays match on two seeds over six months. One seed's copies cover 120 sales routed to the

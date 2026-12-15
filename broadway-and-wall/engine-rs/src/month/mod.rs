@@ -416,7 +416,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 for (i, &ri) in live.iter().enumerate() {
                     let o = match (i + j) % 3 {
                         0 => PlanOpts::default(),
-                        1 => PlanOpts { owner: true, held_m: Some(12.0 * (i % 5) as f64), end_m: if i % 2 == 1 { Some(month + 30.0 + 12.0 * (i % 4) as f64) } else { None }, exit_px: None },
+                        1 => PlanOpts { owner: true, held_m: Some(12.0 * (i % 5) as f64), end_m: if i % 2 == 1 { Some(month + 30.0 + 12.0 * (i % 4) as f64) } else { None }, exit_px: None, income: false },
                         _ => PlanOpts { exit_px: Some(v.stab_pre * 11.0), end_m: Some(month + 36.0), ..Default::default() },
                     };
                     let pv = income_plans(s, &s.rivals[ri], &rec, &v, &o);
@@ -461,7 +461,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 for (i, r) in live.iter().enumerate() {
                     let o = match (i + j) % 3 {
                         0 => PlanOpts::default(),
-                        1 => PlanOpts { owner: true, held_m: Some(12.0 * (i % 5) as f64), end_m: if i % 2 == 1 { Some(month + 30.0 + 12.0 * (i % 4) as f64) } else { None }, exit_px: None },
+                        1 => PlanOpts { owner: true, held_m: Some(12.0 * (i % 5) as f64), end_m: if i % 2 == 1 { Some(month + 30.0 + 12.0 * (i % 4) as f64) } else { None }, exit_px: None, income: false },
                         _ => PlanOpts { exit_px: Some(v.as_ref().map_or(1e6, |v| v.stab_pre) * 11.0), end_m: Some(month + 36.0), ..Default::default() },
                     };
                     let pv = plan_values(s, r, &rec, v.as_ref(), &o, false, lot.as_ref());
@@ -791,6 +791,10 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     let t = seller_terms(s, &lp, &recs, r, &rec, b, v, why, Some(g), lot.as_ref());
                     nums.extend([v, t.reserve, t.ask, t.in_use, t.read]);
                     if j % 3 == 0 { let (rs, a) = voluntary_terms(s, &lp, &recs, r, &rec, b, v, lot.as_ref()); nums.extend([rs, a]); }
+                    if j % 3 == 1 {
+                        let k = seller_terms_keeping(s, &lp, &recs, r, &rec, b, v, SaleWhy::Voluntary, Some(g), lot.as_ref(), Some((s.month.0 + 6.0 + (j % 30) as f64, if j % 2 == 1 { Some(v * 0.9) } else { None })));
+                        nums.extend([k.reserve, k.ask, k.in_use, k.read]);
+                    }
                     if j % 4 == 1 {
                         let o = duress_offer(s, &lp, &recs, r, b, &rec, j % 8 == 1, &lot_for);
                         let srec = recs(b).unwrap_or_else(|| rec.clone());

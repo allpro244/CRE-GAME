@@ -564,6 +564,11 @@ const ALL = {
         const t = E.sellerTerms(s, parcels, r, rec, b, v, why, g);
         nums.push(v, t.reserve, t.ask, t.inUse, t.read);
         if (j % 3 === 0) { const vt = E.voluntaryTerms(s, parcels, r, rec, b, v); nums.push(vt.reserve, vt.ask); }
+        // windDown's keep: the income plans alone, to the fund's hard date, at a forced sale's price where one is named
+        if (j % 3 === 1) {
+          const k = E.sellerTerms(s, parcels, r, rec, b, v, "voluntary", g, { income: true, endM: s.month + 6 + (j % 30), ...(j % 2 ? { exitPx: v * 0.9 } : {}) });
+          nums.push(k.reserve, k.ask, k.inUse, k.read);
+        }
         if (j % 4 === 1) {
           const o = E.duressOffer(s, parcels, r, b, rec, j % 8 === 1);
           nums.push(o.v, o.heard, o.desperate, o.quietAsk, o.price, E.routeSaleNet(o, s), E.duressReserve(s, r, b, o.price, rec));

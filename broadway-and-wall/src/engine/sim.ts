@@ -1267,8 +1267,8 @@ function* tickMonthSteps(
   tickBrokerSurvey(s, parcels);     // every class, each quarter: the brokers' indications
   tickLandSurvey(s, parcels);       // ...and so does dirt
   tickPortfolios(s, parcels);        // and the package market, where books trade whole
-  tickTakePrivateApproach(s, parcels); // and a board that wants out rings the buyers who could close
-  tickTalks(s, parcels);             // a negotiation left open goes stale
+  viaRs("tickTakePrivateApproach", s, () => tickTakePrivateApproach(s, parcels)); // and a board that wants out rings the buyers who could close
+  viaRs("tickTalks", s, () => tickTalks(s, parcels)); // a negotiation left open goes stale
 
   // The 1031 clock: at the close of the window, whatever gain the replacement
   // bought did not cover is boot, and its share of the deferred tax is due —

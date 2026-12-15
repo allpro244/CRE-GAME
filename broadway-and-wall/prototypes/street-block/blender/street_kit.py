@@ -1311,6 +1311,78 @@ def rubble():
     p.save("rubble")
 
 
+# An office tower's plaza: raised granite planters with a seat edge, granite benches, and now
+# and then an abstract sculpture (a cube balanced on its corner, or a tilted steel arc).
+def plazaplanter():
+    """a raised planter 3.0 x 1.6 m, 0.5 m high: granite walls with a wide seat edge, soil,
+    clipped shrubs (a young tree is planted in its middle by streets.gd)"""
+    reset()
+    gran = mat("plazagranite", (0.62, 0.6, 0.57), 0.7)
+    soil = mat("plazasoil", (0.16, 0.12, 0.08), 1.0)
+    shrub = mat("plazashrub", (0.12, 0.24, 0.08), 0.9)
+    p = Part()
+    L, D, H = 3.0, 1.6, 0.5
+    for y in (-D / 2 + 0.15, D / 2 - 0.15):
+        p.box(gran, (0, y, H / 2), (L, 0.3, H))
+    for x in (-L / 2 + 0.15, L / 2 - 0.15):
+        p.box(gran, (x, 0, H / 2), (0.3, D - 0.6, H))
+    p.box(soil, (0, 0, H - 0.08), (L - 0.6, D - 0.6, 0.04))
+    # clipped shrubs: overlapping rounded clumps, two greens
+    shrub2 = mat("plazashrub2", (0.16, 0.3, 0.1), 0.9)
+    import random
+    rnd = random.Random(11)
+    for i, x in enumerate((-1.05, -0.7, -0.4, 0.4, 0.7, 1.05)):
+        y = rnd.uniform(-0.2, 0.2)
+        r = rnd.uniform(0.2, 0.28)
+        res = bmesh.ops.create_icosphere(p.bm, subdivisions=2, radius=r)
+        bmesh.ops.scale(p.bm, vec=(1.0, 1.0, 0.8), verts=res["verts"])
+        bmesh.ops.translate(p.bm, vec=(x, y, H + r * 0.6), verts=res["verts"])
+        kk = p.mi(shrub if i % 2 else shrub2)
+        for f in {f for v in res["verts"] for f in v.link_faces}:
+            f.material_index = kk
+    p.save("plazaplanter")
+
+
+def granitebench():
+    reset()
+    gran = mat("plazagranite", (0.62, 0.6, 0.57), 0.7)
+    p = Part()
+    p.box(gran, (0, 0, 0.42), (2.0, 0.55, 0.08))
+    for x in (-0.75, 0.75):
+        p.box(gran, (x, 0, 0.19), (0.3, 0.5, 0.38))
+    p.save("granitebench")
+
+
+def sculptures():
+    # the cube on its corner, black steel on a low plinth
+    reset()
+    blk = mat("sculptblack", (0.05, 0.05, 0.055), 0.45, 0.6)
+    gran = mat("plazagranite", (0.62, 0.6, 0.57), 0.7)
+    p = Part()
+    p.cyl(gran, (0, 0, 0.1), 1.0, 0.2, 16)
+    r = bmesh.ops.create_cube(p.bm, size=1.8)
+    from mathutils import Matrix
+    bmesh.ops.rotate(p.bm, verts=r["verts"], cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(45), 3, "X") @ Matrix.Rotation(math.radians(35.26), 3, "Y"))
+    bmesh.ops.translate(p.bm, vec=(0, 0, 0.2 + 1.8 * 0.866), verts=r["verts"])
+    kk = p.mi(blk)
+    for f in {f for v in r["verts"] for f in v.link_faces}:
+        f.material_index = kk
+    p.save("sculpt_cube")
+    # the tilted arc: a weathering-steel plate 6 m long, 2.8 m high, curved, leaning a little
+    reset()
+    rust = mat("sculptrust", (0.32, 0.15, 0.07), 0.8, 0.3)
+    p = Part()
+    R, n = 5.0, 12
+    for i in range(n):
+        a0 = -0.6 + 1.2 * i / n
+        a1 = -0.6 + 1.2 * (i + 1) / n
+        cx = R * (math.cos((a0 + a1) / 2) - 1.0)
+        cy = R * math.sin((a0 + a1) / 2)
+        seg = R * (a1 - a0) + 0.01
+        p.box(rust, (cx, cy, 1.4), (0.06, seg, 2.8), (a0 + a1) / 2, 0.0)
+    p.save("sculpt_arc")
+
+
 # Sidewalk sheds: the scaffold tunnel over a footway while a facade is worked on. One bay is
 # 3.05 m along x, 3 m deep along y (the street at +y; Godot stretches the depth to the
 # footway), the deck at 3 m on steel pipe posts in two rows, a hunter-green plywood
@@ -1376,5 +1448,5 @@ def street_trees():
         y.update(trunk=sp["trunk"] * 1.0, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
         grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
-bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); tyre(); pallet(); shopcart(); rubble(); street_trees()
+bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); tyre(); pallet(); shopcart(); rubble(); plazaplanter(); granitebench(); sculptures(); street_trees()
 print("KIT done ->", OUT)

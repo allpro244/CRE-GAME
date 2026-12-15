@@ -254,7 +254,7 @@ func _on_ground(p: Vector2) -> bool:
 
 const KIT_PARTS := ["bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
-	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover", "tyre", "pallet", "shopcart", "rubble"]
+	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover", "tyre", "pallet", "shopcart", "rubble", "plazaplanter", "granitebench", "sculpt_cube", "sculpt_arc"]
 
 
 func build_ground(world) -> void:
@@ -283,6 +283,7 @@ func build_ground(world) -> void:
 		"grass": _ground_mat("grass_ground", 3.5, Color(0.56, 0.75, 0.44), 0.35, {"dry": 0.15, "lawn": 1.0}),
 		"sand": _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2),
 		"trodden": _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.3, 0.25, 0.18), "amount": 0.85, "rough": 0.95, "wheel": 0.0}),
+		"plazastone": _ground_mat("granite_tile", 1.6, Color(0.84, 0.82, 0.79), 0.25, {"desat": 0.6}),
 		"vacant": _ground_mat("gravel_ground_01", 2.8, Color(0.64, 0.63, 0.6), 0.45, {"weeds": 1.0, "desat": 0.5}),
 		"marsh": _ground_mat("grass_ground", 4.0, Color(0.7, 0.8, 0.65), 0.5, {"dry": 1.0}),
 		"rock": _ground_mat("seaside_rock", 5.0, Color(0.85, 0.85, 0.82), 0.3),
@@ -2133,12 +2134,159 @@ func dress_lot(bbl: String) -> void:
 # chain-link fence on its street sides, a little scrub.
 func _yard(bbl: String) -> Dictionary:
 	if not _lot_footprints(bbl).is_empty():
+		var fronts := _tower_setback(bbl)
+		if not fronts.is_empty():
+			var g := _open_ground(bbl)
+			if not g.is_empty():
+				return {"sig": _sig(bbl), "items": _plaza_items(bbl, fronts), "lawn": [], "plaza": g}
 		return {"sig": _sig(bbl), "items": _yard_items(bbl), "lawn": _yard_lawn(bbl)}
 	if _lot_cls.get(bbl, "") == "land" and not W.dyn.has(bbl):
 		var g := _vacant_ground(bbl)
 		if not g.is_empty():
 			return {"sig": _sig(bbl), "items": _vacant_items(bbl), "lawn": [], "vacant": g, "paths": _vacant_paths(bbl)}
 	return {}
+
+
+# An office tower (or any of eight floors and up) standing more than 4 m back from a street
+# line has a plaza in front: its street edges [a, b, out] if so, else [].
+func _tower_setback(bbl: String) -> Array:
+	var cls: String = _lot_cls.get(bbl, "")
+	var floors := int(_lot_floors.get(bbl, 0))
+	var d: Dictionary = W.dyn.get(bbl, {})
+	if d.has("floors"):
+		floors = int(d["floors"])
+	if cls != "office" and floors < 8:
+		return []
+	var lot: PackedVector2Array = W._ccw(W.lot_ring.get(bbl, PackedVector2Array()))
+	var feet := _lot_footprints(bbl)
+	var n := lot.size()
+	var fronts := []
+	var deep := 0.0
+	for i in n:
+		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
+		var L := a.distance_to(b)
+		if L < 8.0:
+			continue
+		var t := (b - a) / L
+		var out := Vector2(t.y, -t.x)
+		if not on_footway((a + b) * 0.5 + out * 1.2):
+			continue
+		var back := 99.0
+		for fr in [0.3, 0.5, 0.7]:
+			var p: Vector2 = a + t * L * fr
+			for dd in range(1, 16):
+				var q: Vector2 = p - out * float(dd)
+				var inside := false
+				for f in feet:
+					if Geometry2D.is_point_in_polygon(q, f):
+						inside = true
+				if inside:
+					back = minf(back, float(dd))
+					break
+		if back > 4.0 and back < 99.0:
+			fronts.append([a, b, out, back])
+			deep = maxf(deep, back)
+	return fronts if deep > 4.0 else []
+
+
+# The lot's open ground (the lot less its buildings, kept inside the block): a plaza's paving.
+func _open_ground(bbl: String) -> Array:
+	var lot: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
+	var feet := _lot_footprints(bbl)
+	var polys: Array = Geometry2D.offset_polygon(W._ccw(lot), -0.05)
+	for f in feet:
+		var grown: Array = Geometry2D.offset_polygon(W._ccw(f), 0.15)
+		if grown.is_empty():
+			continue
+		var next := []
+		for p in polys:
+			for q in Geometry2D.clip_polygons(p, grown[0]):
+				if not Geometry2D.is_polygon_clockwise(q):
+					next.append(q)
+		polys = next
+	var c: Vector2 = W._centroid(lot)
+	for rings in sw_cells.get(Vector2i(floori(c.x / 40.0), floori(c.y / 40.0)), []):
+		for hi in range(1, rings.size()):
+			if Geometry2D.is_point_in_polygon(c, rings[hi]):
+				var inner := []
+				for p in polys:
+					for q in Geometry2D.intersect_polygons(p, rings[hi]):
+						inner.append(q)
+				polys = inner
+	var out := []
+	for p in polys:
+		if absf(W._area(p)) > 12.0 and not Geometry2D.is_polygon_clockwise(p):
+			out.append(p)
+	return out
+
+
+func _plaza_items(bbl: String, fronts: Array) -> Array:
+	var lot: PackedVector2Array = W._ccw(W.lot_ring.get(bbl, PackedVector2Array()))
+	var feet := _lot_footprints(bbl)
+	var z := KERB_H - 0.01
+	var items := []
+	# steel posts along each street edge, a walk left open in the middle to the doors
+	for fr in fronts:
+		var a: Vector2 = fr[0]; var b: Vector2 = fr[1]; var out: Vector2 = fr[2]
+		var L := a.distance_to(b)
+		var t := (b - a) / L
+		var s := 0.9
+		while s < L - 0.9:
+			if absf(s - L * 0.5) > 2.6:
+				var q := a + t * s - out * 0.4
+				items.append(["post", Transform3D(Basis(Vector3.UP, 0.0), g3(q.x, q.y, z)), Color.WHITE])
+			s += 2.2
+	# raised planters in the open, each with a young tree and a granite bench before it
+	var placed := []
+	var lo := Vector2(INF, INF); var hi := -lo
+	for v in lot:
+		lo = lo.min(v); hi = hi.max(v)
+	var main: Array = fronts[0]
+	var along: Vector2 = ((main[1] as Vector2) - (main[0] as Vector2)).normalized()
+	var y := lo.y + 1.5
+	while y < hi.y:
+		var x := lo.x + 1.5
+		while x < hi.x:
+			var p := Vector2(x, y)
+			if placed.size() < 4 and Geometry2D.is_point_in_polygon(p, lot) and _clear_of(p, feet, 2.0) and _edge_dist(p, lot) > 1.6 and not on_footway(p):
+				var ok := true
+				for q in placed:
+					if p.distance_to(q) < 7.5:
+						ok = false
+				var d0 := p - (main[0] as Vector2)
+				if ok and absf(d0.dot(along) - (main[0] as Vector2).distance_to(main[1]) * 0.5) < 2.5:
+					ok = false       # keep the walk to the doors open
+				if ok:
+					placed.append(p)
+					var yaw := _yaw_of(along)
+					items.append(["plazaplanter", Transform3D(Basis(Vector3.UP, yaw), g3(p.x, p.y, z)), Color.WHITE])
+					var h := hsh(p.x, p.y, 122)
+					items.append(["tree_locust_y" if h < 0.6 else "tree_pear_y", Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3.ONE * (0.8 + 0.2 * h)), g3(p.x, p.y, z + 0.45)), Color(0.95, 1.0, 0.92)])
+					var bq: Vector2 = p + along * (2.8 if hsh(p.y, p.x, 126) < 0.5 else -2.8)
+					if Geometry2D.is_point_in_polygon(bq, lot) and _clear_of(bq, feet, 1.0) and _edge_dist(bq, lot) > 0.8:
+						items.append(["granitebench", Transform3D(Basis(Vector3.UP, yaw), g3(bq.x, bq.y, z)), Color.WHITE])
+			x += 2.5
+		y += 2.5
+	# now and then a sculpture, in the most open spot
+	if hsh(lo.x, lo.y, 123) < 0.45:
+		var best := Vector2.INF; var bd := 0.0
+		var yy := lo.y + 2.0
+		while yy < hi.y:
+			var xx := lo.x + 2.0
+			while xx < hi.x:
+				var p := Vector2(xx, yy)
+				if Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and _clear_of(p, feet, 2.2):
+					var d := _edge_dist(p, lot)
+					for q in placed:
+						d = minf(d, p.distance_to(q) - 2.0)
+					if d > bd:
+						bd = d; best = p
+				xx += 1.5
+			yy += 1.5
+		if bd > 2.2:
+			var kind := "sculpt_cube" if hsh(best.x, best.y, 124) < 0.55 else "sculpt_arc"
+			items.append([kind, Transform3D(Basis(Vector3.UP, hsh(best.y, best.x, 125) * TAU), g3(best.x, best.y, z)), Color.WHITE])
+	return items
 
 
 func _vacant_ground(bbl: String) -> Array:
@@ -2295,8 +2443,8 @@ func _flush_yards() -> void:
 		var lmb = W.get_script().MB.new()
 		var any := false
 		for bbl in in_cell.get(cell, []):
-			for which in ["lawn", "vacant"]:
-				var gm = _M["grass"] if which == "lawn" else _M["vacant"]
+			for which in ["lawn", "vacant", "plaza"]:
+				var gm = _M["grass"] if which == "lawn" else (_M["vacant"] if which == "vacant" else _M["plazastone"])
 				for poly in yards[bbl].get(which, []):
 					var tri := Geometry2D.triangulate_polygon(poly)
 					for k in range(0, tri.size() - 2, 3):

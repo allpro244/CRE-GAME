@@ -252,28 +252,30 @@ export function newGame(
   // pro formas) are priced off the desks' costs, not off a rate card.
   step("publishOpeningPrices", () => publishOpeningPrices(s));
   step("initRivals", () => { if (parcels) s.rivals = initRivals(s, parcels, Object.keys(parcels)); });
-  ensureMinds(s);
+  step("ensureMinds", () => ensureMinds(s));
   // ...and every holder's people are known alive from today (holderLife.ts; read only in 8.03).
-  ensureHolderLives(s);
+  step("ensureHolderLives", () => ensureHolderLives(s));
   // Cap rates open where the street's own bidders say (propmarket.ts).
-  if (parcels) openingCapSurvey(s, parcels);
+  step("openingCapSurvey", () => { if (parcels) openingCapSurvey(s, parcels); });
   // ...and so does the land level (the first survey used to arrive six
   // months in and halve the town's dirt on the way to it).
-  if (parcels) openingLandSurvey(s, parcels);
+  step("openingLandSurvey", () => { if (parcels) openingLandSurvey(s, parcels); });
   // Make the map agree with itself before anybody looks at it: what is BUILT
   // on a block is part of what makes that block valuable, and the generator's
   // gravity score did not know that. See reconcileDemand.
-  if (parcels) reconcileDemand(s, parcels);
-  if (parcels) settleOpeningRates(s);
+  step("reconcileDemand", () => { if (parcels) reconcileDemand(s, parcels); });
+  step("settleOpeningRates", () => { if (parcels) settleOpeningRates(s); });
   // ...and the firms' opening mortgages are struck on the values the surveys settled (rivals.ts restrikeOpeningBooks).
-  if (parcels) restrikeOpeningBooks(s, parcels);
+  step("restrikeOpeningBooks", () => { if (parcels) restrikeOpeningBooks(s, parcels); });
   // Month 0 on the record is the opening as settled, not the provisional levels the surveys replaced.
   step("restampOpeningHistory", () => restampOpeningHistory(s.econ));
   // The family's buildings, if any, after the rivals have taken theirs.
-  if (parcels && setup?.inherit) {
-    inheritPortfolio(s, parcels);
-    s.nwHistory = [netWorth(s, parcels)];
-  }
+  step("inheritPortfolio", () => {
+    if (parcels && setup?.inherit) {
+      inheritPortfolio(s, parcels);
+      s.nwHistory = [netWorth(s, parcels)];
+    }
+  });
   step("openingNews", () => openingNews(s, cash0, parcels));
   return s;
 }

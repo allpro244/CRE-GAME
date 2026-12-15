@@ -1,7 +1,7 @@
 // THE PLAYER'S ACTIONS IN RUST, the player's debt: the line, loans, the facility, workouts, notes, the private desk
 // and their quotes (engine-rs actions/debt.rs, quotes.rs): this module's entries in test/rs-action.mjs's ACTIONS,
 // with their states' preps.
-import { ACTIONS, adjacency, appWhere, b64, bbls, city, E, EARLIER, H, held, OTHER, parcels, pick, rand, rec, replacer, reseed, reviver, someBbls, USES, usesOf } from "./common.mjs";
+import { ACTIONS, bbls, E, parcels, pick, rand } from "./common.mjs";
 
 export default {
   // credit.ts: the line drawn (nothing, a little, what is left, too much) and paid down

@@ -1,6 +1,6 @@
 // THE PLAYER'S ACTIONS IN RUST, the player's settings on its buildings and sale book (engine-rs actions/settings.rs):
 // this module's entries in test/rs-action.mjs's ACTIONS, with their states' preps.
-import { ACTIONS, adjacency, appWhere, b64, bbls, city, E, EARLIER, H, held, OTHER, parcels, pick, rand, rec, replacer, reseed, reviver, someBbls, USES, usesOf } from "./common.mjs";
+import { E, rand } from "./common.mjs";
 
 /**
  * Each action: how TypeScript calls it (`ts(s, args)` returns its result object), the argument lists to try on

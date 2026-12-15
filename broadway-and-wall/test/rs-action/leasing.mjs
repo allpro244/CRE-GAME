@@ -1,7 +1,7 @@
 // THE PLAYER'S ACTIONS IN RUST, the leasing desk: letters, tenants' asks, auto-lease, spec suites, blend-and-extend,
 // buyouts (engine-rs actions/leasing.rs): this module's entries in test/rs-action.mjs's ACTIONS, with their states'
 // preps.
-import { ACTIONS, adjacency, appWhere, b64, bbls, city, E, EARLIER, H, held, OTHER, parcels, pick, rand, rec, replacer, reseed, reviver, someBbls, USES, usesOf } from "./common.mjs";
+import { E, H, held, parcels, pick, rand } from "./common.mjs";
 
 /** The leasing desk's states: buildings on auto-lease (some with their own caps), tenants' asks (a rent cut for
  * term, space handed back, a tenant gone), a fee leased out, short cash. */

@@ -1,6 +1,6 @@
 // THE PLAYER'S ACTIONS IN RUST, buying off the tape (acquire.ts; engine-rs actions/buy.rs): this module's entries in
 // test/rs-action.mjs's ACTIONS, with their states' preps.
-import { ACTIONS, adjacency, appWhere, b64, bbls, city, E, EARLIER, H, held, OTHER, parcels, pick, rand, rec, replacer, reseed, reviver, someBbls, USES, usesOf } from "./common.mjs";
+import { E, OTHER, parcels, rand } from "./common.mjs";
 
 // THE BUYING ACTIONS' STATES (acquire.ts): talks of every kind on the tape (open, with the seller's word this month or
 // last, its final, lapsed, agreed with earnest money down, off-market, walked from), firms with offers standing this

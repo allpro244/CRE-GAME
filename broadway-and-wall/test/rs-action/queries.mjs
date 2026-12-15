@@ -1,6 +1,6 @@
 // THE PLAYER'S ACTIONS IN RUST, the read-only queries the interface asks (engine-rs actions/queries.rs): this
 // module's entries in test/rs-action.mjs's ACTIONS, with their states' preps.
-import { ACTIONS, adjacency, appWhere, b64, bbls, city, E, EARLIER, H, held, OTHER, parcels, pick, rand, rec, replacer, reseed, reviver, someBbls, USES, usesOf } from "./common.mjs";
+import { ACTIONS, bbls, E, EARLIER, H, held, parcels, pick, rand, rec, reviver, someBbls, USES, usesOf } from "./common.mjs";
 
 const SAMPLE = bbls.filter((_, i) => i % 97 === 5);
 /** A holding's shapes the queries' branches turn on: free rent running, a leased fee, the flats' own rent, the market occupancy. */

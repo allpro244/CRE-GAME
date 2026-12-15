@@ -49,6 +49,7 @@ const MODULES = [
   "leasereads",
   "leasing",
   "lendersreads",
+  "loanbook",
   "mix",
   "offmarket",
   "opening",

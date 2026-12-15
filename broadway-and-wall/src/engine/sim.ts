@@ -264,9 +264,9 @@ export function newGame(
   // on a block is part of what makes that block valuable, and the generator's
   // gravity score did not know that. See reconcileDemand.
   step("reconcileDemand", () => { if (parcels) reconcileDemand(s, parcels); });
-  if (parcels) settleOpeningRates(s);
+  step("settleOpeningRates", () => { if (parcels) settleOpeningRates(s); });
   // ...and the firms' opening mortgages are struck on the values the surveys settled (rivals.ts restrikeOpeningBooks).
-  if (parcels) restrikeOpeningBooks(s, parcels);
+  step("restrikeOpeningBooks", () => { if (parcels) restrikeOpeningBooks(s, parcels); });
   // Month 0 on the record is the opening as settled, not the provisional levels the surveys replaced.
   step("restampOpeningHistory", () => restampOpeningHistory(s.econ));
   // The family's buildings, if any, after the rivals have taken theirs.

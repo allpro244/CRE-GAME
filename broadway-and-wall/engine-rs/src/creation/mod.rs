@@ -276,6 +276,11 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
         "ensureMinds" => crate::month::team::ensure_minds(s),
         // holderLife.ts ensureHolderLives: every holder's people known alive from today
         "ensureHolderLives" => if s.lifeAnchorM.is_none() { s.lifeAnchorM = Some(s.month); },
+        "settleOpeningRates" => rivals_open::settle_opening_rates(s),
+        "restrikeOpeningBooks" => if truthy(Some(arg(args, 0))) {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            rivals_open::restrike_opening_books(s, &p);
+        },
         "reconcileDemand" => if truthy(Some(arg(args, 0))) {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
             demand_open::reconcile_demand(s, &p);

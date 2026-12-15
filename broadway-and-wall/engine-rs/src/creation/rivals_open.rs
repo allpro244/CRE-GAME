@@ -233,3 +233,57 @@ pub fn init_rivals(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
     }
 }
 fn class_ix(k: &str) -> usize { match k { "office" => 0, "retail" => 1, "multifamily" => 2, _ => 3 } }
+
+// ── the books struck on the settled opening ─────────────────────────────
+
+/// rivals.ts settleOpeningRates: each firm holding deeds pays the index as it opened.
+pub fn settle_opening_rates(s: &mut GameState) {
+    let ix = s.econ.indexRate;
+    for r in s.rivals.iter_mut() { if !r.bbls.is_empty() { r.rateYr = Some(ix); } }
+}
+/// rivals.ts bookAppraisal (as month/mark.rs has it, private there).
+fn book_appraisal(s: &GameState, lp: &crate::month::value::LandPx, rec: &ParcelRecord, cond: &'static str) -> f64 {
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return crate::month::value::asset_value(lp, rec, &s.econ, cond, None); }
+    crate::month::appraise::conveyed_value(s, lp, rec, false, Some(cond)) * crate::month::mark::market_adj(s, rec)
+}
+/// rivals.ts restrikeOpeningBooks: the firms' opening mortgages struck again on the values the surveys settled.
+pub fn restrike_opening_books(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
+    use crate::jsnum::{max, round};
+    let mult = s.setup.as_ref().and_then(|x| x.rivalCapital).and_then(|c| get(T::RIVAL_CAPITAL_MULT, c.as_str())).unwrap_or(1.0);
+    for i in 0..s.rivals.len() {
+        if s.rivals[i].bbls.is_empty() { continue; }
+        let (mut equity, mut basis) = (0.0, 0.0);
+        let bbls = s.rivals[i].bbls.clone();
+        let ltv = s.rivals[i].targetLtv.0;
+        let id = s.rivals[i].id.clone();
+        for bbl in &bbls {
+            let Some(rec) = parcels.get(bbl) else { continue };
+            let v = {
+                let mk = crate::month::land::market_of(&s.econ);
+                let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
+                book_appraisal(s, &lp, rec, crate::month::mark::asset_grade(&s.rivals[i], rec))
+            };
+            let (debt, noi) = opening_loan(s, rec, v, ltv);
+            let mine = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).is_some_and(|x| x.obligorId == id);
+            if mine {
+                if debt > 0.0 {
+                    let row = s.cityLoans.as_mut().unwrap().get_mut(bbl).unwrap();
+                    row.balance = JsNum(debt);
+                    row.origValue = JsNum(round(max(v, 1.0)));
+                } else {
+                    s.cityLoans.as_mut().unwrap().remove(bbl);
+                }
+            } else if debt > 0.0 {
+                let c = crate::month::holding::initial_condition(rec);
+                let ask = crate::month::rivaldebt::Ask { klass: Some(rec.class.as_str()), stab: None, condition: Some(c), opening: true, record: false };
+                crate::month::rivaldebt::originate_row(s, i, bbl, debt, v, noi, ask, true);
+            }
+            basis += v;
+            equity += v - debt;
+        }
+        crate::month::rivaldebt::sync_debt(s, i);
+        s.rivals[i].basis = Some(JsNum(round(basis)));
+        let dry = crate::month::mind::founding(s, &id, "dry");
+        s.rivals[i].cash = JsNum(round(equity * dry * T::SUCCESSOR_DRY_SHARE * mult));
+    }
+}

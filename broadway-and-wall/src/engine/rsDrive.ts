@@ -9,7 +9,7 @@
  */
 import type { GameState } from "./types";
 import type { ParcelTable } from "@/data/types";
-import { monthStepHook, monthMarkHook, restoreCuts, freshMonthViews } from "./sim";
+import { monthStepHook, monthMarkHook, restoreCuts, forgetMonthMemory } from "./sim";
 import { setRivalAdjacency } from "./rivals";
 import { migrateNegs } from "./acquire";
 import { loanBookTouched } from "./rivalDebt";
@@ -123,7 +123,7 @@ function sideOf(t: RsTable, adjacency: Record<string, string[]> | null): Record<
     // the month's set-up: the same cut lots into the game's table, and TypeScript's module memory (which Rust keeps
     // none of) dropped and pointed as the month in TypeScript does; none of it reads or writes the state's values
     restoreCuts: (s) => { restoreCuts(s, t.parcels(), t.bbls()); return undefined; },
-    freshMonthViews: (s) => { freshMonthViews(s); return undefined; },
+    freshMonthViews: (s) => { forgetMonthMemory(s); return undefined; },
     setRivalAdjacency: () => { setRivalAdjacency(adjacency); return undefined; },
     // credit.ts's memo of the line's room is module memory too: these steps are handed it and return the one they leave
     holdingsMonth: (s, ret) => { setLocMemo(s, ret as Parameters<typeof setLocMemo>[1]); return ret; },

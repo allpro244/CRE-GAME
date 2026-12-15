@@ -956,8 +956,10 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "monthOpens" => s.month = crate::state::JsNum(s.month.0 + 1.0),
         // THE MONTH'S OPENING (sim.ts tickMonthSteps' set-up, and advanceMonth's prologue). freshMonthViews and
         // setRivalAdjacency are TypeScript's module memory: Rust keeps no view from one month to the next (each step
-        // builds its own) and holds the adjacency it was handed (adjacency_load), so they leave the state as it is.
-        "freshMonthViews" | "setRivalAdjacency" => {}
+        // builds its own) and holds the adjacency it was handed (adjacency_load). freshMonthViews also drops last
+        // month's noted reserves (read only in their own month), as a copy of the state never carries them.
+        "freshMonthViews" => s.monthReserve = None,
+        "setRivalAdjacency" => {}
         // a save's recorded splits as lots in Rust's table (creation/load.rs restore_cuts): the lots added, and every
         // piece's record in the table after it (as tickSplits answers, for a driver that keeps a table of its own)
         "restoreCuts" => {

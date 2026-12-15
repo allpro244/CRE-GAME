@@ -311,6 +311,12 @@ pub fn contracted_equity(s: &GameState, recs: Recs, r: &Rival, except: Option<&s
     held
 }
 
+/// rivals.ts noteReserve: the firm's reserve for the rest of the month, on the state (GameState.monthReserve).
+pub fn note_reserve(s: &mut GameState, id: &str, v: f64) {
+    let m = s.month;
+    if s.monthReserve.as_ref().is_none_or(|x| x.m.0 != m.0) { s.monthReserve = Some(GameStateMonthReserve { m, by: crate::state::JsMap::new() }); }
+    s.monthReserve.as_mut().unwrap().by.set(id, crate::state::JsNum(v));
+}
 /// rivals.ts reserveOf: the reserve tickRivals noted for the firm this month (GameState.monthReserve), else
 /// read fresh (billsOf's reserve: what the firm keeps back). TS's second memo (positionOf's) is set only at the
 /// month's close, so no step of the month reads it.

@@ -2120,7 +2120,7 @@ function* tickMonthSteps(
   // withConveyedMemo). Both are caches checked against a fresh read (types.ts memoCheck), so a step run in Rust,
   // which reads fresh, gives the same numbers: the window is TypeScript's speed, not a stretch of the month.
   withFirmWindow(s, () => withConveyedMemo(s, () => {
-    viaTs("tickRivals", s, () => tickRivals(s, parcels));
+    viaRs("tickRivals", s, () => tickRivals(s, parcels));
     viaRs("tickRivalAssembly", s, () => tickRivalAssembly(s, parcels, adjacency));
     viaRs("tickRivalTakeovers", s, () => tickRivalTakeovers(s, parcels));
     viaRs("tickCorporate", s, () => tickCorporate(s, parcels));

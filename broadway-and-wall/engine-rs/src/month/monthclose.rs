@@ -439,24 +439,6 @@ pub fn close_deeds_month(s: &mut GameState) {
     }
 }
 
-/// acquire.ts reconcileContracts: a listed building gone from under a contract voids it (voidContract), earnest money back.
-pub fn reconcile_contracts(s: &mut GameState, p: &JsMap<ParcelRecord>) {
-    let Some(talks) = s.talks.as_ref() else { return };
-    let all: Vec<Talks> = talks.0.iter().map(|(_, t)| t.clone()).collect();
-    for t in all {
-        if t.offMarket == Some(true) || s.holdings.get(&t.bbl).is_some() { continue; }
-        if s.listings.iter().any(|l| l.bbl == t.bbl) { continue; }
-        let why = format!("{} withdrawn before closing; contract void", p.get(&t.bbl).map_or(t.bbl.as_str(), |r| r.address.as_str()));
-        // voidContract
-        let Some(tk) = s.talks.as_mut().and_then(|m| m.remove(&t.bbl)) else { continue };
-        if s.talks.as_ref().is_some_and(|m| m.is_empty()) { s.talks = None; }
-        let dep = if tk.agreed == Some(true) { tk.deposit.map_or(0.0, |d| d.0) } else { 0.0 };
-        if dep > 0.0 { s.cash = JsNum(s.cash.0 + dep); log_books(s, "bought", -dep); }
-        let text = format!("{why}{}.", if dep > 0.0 { format!(" and your {} of earnest money is returned", super::demand::fmt_m(dep)) } else { String::new() });
-        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
-    }
-    if s.talks.as_ref().is_some_and(|m| m.is_empty()) { s.talks = None; }
-}
 
 /// rivals.ts recordDryPowder: Σ deployable / Σ (deployable + invested equity) over the living firms that bid, to four places.
 pub fn record_dry_powder(s: &mut GameState, p: &JsMap<ParcelRecord>) {
@@ -469,4 +451,225 @@ pub fn record_dry_powder(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     }
     let v = if dry + held > 0.0 { round((dry / (dry + held)) * 1e4) / 1e4 } else { 0.0 };
     s.dryHist.get_or_insert_with(Vec::new).push(JsNum(v));
+}
+
+/// sim.ts MILESTONES and checkMilestones: each rung passed is stamped with the month and told once.
+pub fn check_milestones(s: &mut GameState, nw: f64) {
+    if s.setup.as_ref().is_some_and(|g| g.sandbox) { return; }
+    let n_hold = s.holdings.len() as f64;
+    let delivered = or0(s.delivered);
+    let fund = s.fund.as_ref().and_then(|f| f.val());
+    let fund1 = fund.is_some_and(|f| f.settled == Some(true) && f.failed != Some(true) && !f.inKind.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan())) || or0(s.fundsRaised) >= 2.0;
+    let m = s.month.0;
+    let tests: [(&str, &str, bool); 22] = [
+        ("deed1", "First deed recorded", n_hold + s.exits.len() as f64 >= 1.0),
+        ("lease1", "First lease signed", s.holdings.0.iter().any(|(_, h)| h.tenants.iter().any(|t| t.startM.0 > h.boughtM.0))),
+        ("tower1", "First development delivered", delivered >= 1.0),
+        ("exit1", "First profitable exit", s.exits.iter().any(|e| e.forced != Some(true) && e.gain.0 > 0.0)),
+        ("irr20", "An exit at a 20% IRR", s.exits.iter().any(|e| e.forced != Some(true) && e.irr.as_ref().and_then(|x| x.val()).map_or(-1.0, |v| v.0) >= 0.2)),
+        ("nw25", "Net worth $25M", nw >= 25e6),
+        ("nw100", "Net worth $100M", nw >= 100e6),
+        ("fund1", "A fund raised and returned", fund1),
+        ("nw500", "Net worth $500M", nw >= 500e6),
+        ("street1", "Top of the league", s.yearMarks.as_deref().unwrap_or(&[]).iter().any(|x| x.y.0 >= 0.0 && x.rank.0 == 1.0)),
+        ("nw1b", "The billion-dollar book", nw >= 1e9),
+        ("ten", "Ten buildings under management", n_hold >= 10.0),
+        ("twentyfive", "A quarter-hundred holdings", n_hold >= 25.0),
+        ("half", "Fifty years in town", m >= 600.0),
+        ("nw5b", "Five billion under management", nw >= 5e9),
+        ("fifty", "Fifty buildings under management", n_hold >= 50.0),
+        ("hundred", "A hundred deeds recorded", n_hold + s.exits.len() as f64 >= 100.0),
+        ("builder", "Twenty-five buildings of your own making", delivered >= 25.0),
+        ("share", "A twentieth of the city's built stock", n_hold >= max(12.0, 0.05 * (s.builtAtStart.0 + s.built.len() as f64))),
+        ("diamond", "Seventy-five years in town", m >= 900.0),
+        ("sesqui", "A hundred and fifty years in town", m >= 1800.0),
+        ("bicent", "Two centuries in town", m >= 2400.0),
+    ];
+    for (id, label, pass) in tests {
+        if s.milestones.get(id).is_none() && pass {
+            s.milestones.set(id, s.month);
+            s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, text: format!("\u{25c6} Milestone: {label}."), bbl: None, why: None, lease: None });
+        }
+    }
+}
+
+/// firmCapital.ts firmCapital(...).tier: the firm's maturity, 0 to 5, off its lenders, clean exits, vehicle and book.
+pub fn firm_capital_tier(s: &GameState) -> f64 {
+    let vals: Vec<f64> = s.lenderRel.0.iter().map(|(_, v)| v.0).collect();
+    let lender = if vals.is_empty() { 20.0 } else { vals.iter().fold(0.0, |a, b| a + b) / vals.len() as f64 };
+    let exits = s.exits.iter().filter(|e| e.forced != Some(true) && e.gain.0 > 0.0).count() as f64;
+    let fund = s.fund.as_ref().and_then(|f| f.val());
+    let live_fund = fund.is_some_and(|f| f.settled != Some(true));
+    let fund_realised = fund.is_some_and(|f| f.settled == Some(true) && f.failed != Some(true) && !f.inKind.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()));
+    let nw = match s.nwHistory.last() { Some(v) => v.0, None => s.cash.0 };
+    let holdings = s.holdings.len() as f64;
+    let clamp01 = |x: f64| max(0.0, crate::jsnum::min(1.0, x));
+    let pillars = [
+        clamp01((lender - 20.0) / 80.0),
+        clamp01(exits / 8.0),
+        if live_fund { 1.0 } else if s.fundFailedM.is_some() { 0.15 } else if fund_realised { 0.75 } else { 0.0 },
+        clamp01(0.55 * crate::jsnum::min(1.0, crate::fmath::log10(max(1.0, nw)) / 9.0) + 0.45 * crate::jsnum::min(1.0, holdings / 40.0)),
+    ];
+    let score = pillars.iter().fold(0.0, |a, p| a + p) / pillars.len() as f64;
+    max(0.0, crate::jsnum::min(5.0, (score * 6.0 - 1e-9).floor()))
+}
+
+/// standing.ts streetStanding: (rank, of, medianRival, the name above) among the living firms by equity.
+fn street_standing(s: &GameState, town: &Town, nw: f64) -> (f64, f64, f64, Option<String>) {
+    let me = s.firm.as_ref().map_or_else(|| "You".to_string(), |f| f.name.clone());
+    let mut board: Vec<(String, f64, bool)> = vec![(me, nw, true)];
+    for r in s.rivals.iter().filter(|r| r.failedM.is_none()) {
+        let aum = town.read(s, |lp, recs, _| super::mark::mark_rival(s, lp, recs, r).aum);
+        board.push((r.name.clone(), aum - r.debt.0 + r.cash.0, false));
+    }
+    super::firmops::js_sort_by(&mut board, |a, b| b.1 - a.1);
+    let i = board.iter().position(|x| x.2).unwrap();
+    let mut others: Vec<f64> = board.iter().filter(|x| !x.2).map(|x| x.1).collect();
+    super::firmops::js_sort_by(&mut others, |a, b| a - b);
+    let median = if others.is_empty() { 0.0 } else { others[(others.len() - 1) / 2] };
+    ((i + 1) as f64, board.len() as f64, median, if i > 0 { Some(board[i - 1].0.clone()) } else { None })
+}
+
+/// standing.ts stampYearMark: the opening mark the first time, then each December's.
+pub fn stamp_year_mark(s: &mut GameState, p: &JsMap<ParcelRecord>, nw: f64) {
+    let town = Town::new(s, p);
+    if s.yearMarks.is_none() {
+        let nw0 = s.nwHistory.first().map_or(nw, |v| v.0);
+        let (rank, of, med, above) = street_standing(s, &town, nw0);
+        let tier = firm_capital_tier(s);
+        s.yearMarks = Some(vec![YearMark { y: JsNum(-1.0), m: JsNum(0.0), nw: JsNum(nw0), rank: JsNum(rank), of: JsNum(of), medianRival: JsNum(med), holdings: JsNum(0.0), above, tier: Some(JsNum(tier)) }]);
+    }
+    if s.month.0 % 12.0 != 11.0 { return; }
+    let y = (s.month.0 / 12.0).floor();
+    if s.yearMarks.as_ref().unwrap().iter().any(|x| x.y.0 == y) { return; }
+    let (rank, of, med, above) = street_standing(s, &town, nw);
+    let tier = firm_capital_tier(s);
+    let mark = YearMark { y: JsNum(y), m: s.month, nw: JsNum(round(nw)), rank: JsNum(rank), of: JsNum(of), medianRival: JsNum(round(med)), holdings: JsNum(s.holdings.len() as f64), above, tier: Some(JsNum(tier)) };
+    let ym = s.yearMarks.as_mut().unwrap();
+    ym.push(mark);
+    if ym.len() > 240 { let n = ym.len() - 240; ym.drain(1..1 + n); }
+}
+
+/// books.ts captureBalanceSnapshot (buildBalanceSheet, line by line): the sheet as December closes.
+fn capture_balance_snapshot(s: &mut GameState, p: &JsMap<ParcelRecord>) -> BalanceSnapshot {
+    let mut snap = lots::TownSnap::new(s, p);
+    let mut dv = streetmonth::DeskViews::new(p);
+    let m = s.month.0;
+    let (mut prop_gross, mut mortgages, mut land_only, mut bldg_count, mut land_count) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    let (mut mezz, mut partners, mut fund_nav, mut fund_deeds) = (0.0, 0.0, 0.0, 0.0);
+    let live_fund: Option<PlayerFund> = s.fund.as_ref().and_then(|f| f.val()).filter(|f| f.settled != Some(true)).cloned();
+    let deps_on = |h: &Holding| h.tenants.iter().fold(0.0, |a, t| a + t.deposit.map_or(0.0, |d| d.0));
+    let fund_deposits = |s: &GameState| -> f64 {
+        if live_fund.is_none() { return 0.0; }
+        s.holdings.0.iter().filter(|(_, h)| h.fundOwned == Some(true)).fold(0.0, |a, (_, h)| a + deps_on(h))
+    };
+    if let Some(f) = &live_fund { fund_nav = f.cash.0 - fund_deposits(s); }
+    let mut by_class: JsMap<BalanceSnapshotByClassEntry> = JsMap::new();
+    let cip_equity = |s: &GameState, bbl: &str| -> f64 {
+        match s.developments.get(bbl) { Some(d) => max(0.0, d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0 - d.loanBalance.0), None => 0.0 }
+    };
+    let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
+    for h in &hs {
+        let Some(rec) = lots::resolve_rec(p, s, &mut snap, &h.bbl) else { continue };
+        let v = credit::owned_holding_value(s, &mut dv, p, &mut snap, h);
+        let debt = h.loan.val().map_or(0.0, |l| l.balance.0);
+        let junior = h.mezz.as_ref().and_then(|x| x.val()).map_or(0.0, |l| l.balance.0);
+        if credit::fund_purse(s, Some(h)) { fund_nav += v - debt - junior; fund_deeds += 1.0; continue; }
+        let co = super::fund::co_share_on(s, h);
+        if co > 0.0 { fund_nav += (v - debt - junior) * co; fund_deeds += 1.0; }
+        mezz += junior;
+        if let Some(deal) = s.syndications.as_ref().and_then(|x| x.get(&h.bbl)) {
+            let eq_all = v - debt - junior + cip_equity(s, &h.bbl);
+            let mut t = deal.clone();
+            partners += eq_all - sponsor_position(&mut t, eq_all, m, true);
+        } else {
+            partners += (v - debt - junior) * (if co > 0.0 { co } else { super::sale::partner_share(s, h) });
+        }
+        prop_gross += v;
+        mortgages += debt;
+        let cls: String = if h.groundLeased == Some(true) { "leased fee".into() }
+            else if rec.class == AssetClass::Land || !(rec.floors.0 > 0.0) { "land".into() } else { rec.class.as_str().to_string() };
+        if cls == "land" || cls == "leased fee" { land_only += v; land_count += 1.0; } else { bldg_count += 1.0; }
+        let e = match by_class.get(&cls) { Some(e) => e.clone(), None => BalanceSnapshotByClassEntry { n: JsNum(0.0), gross: JsNum(0.0), debt: JsNum(0.0) } };
+        by_class.set(&cls, BalanceSnapshotByClassEntry { n: JsNum(e.n.0 + 1.0), gross: JsNum(e.gross.0 + v), debt: JsNum(e.debt.0 + debt) });
+    }
+    for (_, deal) in s.syndications.as_ref().map_or(&[][..], |x| &x.0[..]) {
+        if s.holdings.get(&deal.bbl).is_none() { let mut t = deal.clone(); partners -= sponsor_position(&mut t, 0.0, m, false); }
+    }
+    let (mut cip, mut cip_debt, mut cip_n) = (0.0, 0.0, 0.0);
+    for (_, d) in &s.developments.0 {
+        let sunk = max(0.0, d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0);
+        let lb = d.loanBalance.0;
+        let h = s.holdings.get(&d.bbl);
+        if live_fund.is_some() && credit::fund_purse(s, h) { fund_nav += max(0.0, sunk - lb); continue; }
+        let co = h.map_or(0.0, |h| super::fund::co_share_on(s, h));
+        if co > 0.0 { fund_nav += co * max(0.0, sunk - lb); partners += co * max(0.0, sunk - crate::jsnum::min(lb, sunk)); }
+        cip += sunk;
+        cip_debt += crate::jsnum::min(lb, sunk);
+        cip_n += 1.0;
+    }
+    let mut notes_val = 0.0;
+    let notes = s.notes.clone().unwrap_or_default();
+    if !notes.is_empty() {
+        let town = Town::new(s, p);
+        for n in &notes {
+            if n.perf == NotePerf::Performing { notes_val += n.basis.0; continue; }
+            let Some(rec) = town.rec(s, &n.bbl) else { continue };
+            let occ = s.rivals.iter().find(|x| x.id == n.obligorId).and_then(|r| r.occ).map_or(0.5, |v| v.0);
+            let c = town.read(s, |lp, _, _| collateral_as_is(lp, &rec, &s.econ, occ));
+            notes_val += crate::jsnum::min(n.basis.0, round(c));
+        }
+    }
+    let deposits = s.holdings.0.iter().fold(0.0, |a, (_, h)| a + deps_on(h)) - fund_deposits(s);
+    let loc_bal = s.loc.balance.0;
+    let loc_lim = credit::line_sizing(s, &mut dv, p, &mut snap).limit;
+    let facility = s.facility.as_ref().map_or(0.0, |f| f.balance.0);
+    let cash = s.cash.0;
+    let fund_interest = live_fund.as_ref().map_or(0.0, |f| super::fund::gp_interest_in_fund(f, fund_nav)) + s.trustNote.as_ref().and_then(|t| t.val()).map_or(0.0, |t| t.balance.0);
+    let total_assets = cash + prop_gross + max(0.0, cip) + notes_val + fund_interest;
+    let brokers = s.leasingPayables.as_deref().unwrap_or(&[]).iter().fold(0.0, |a, x| a + x.amount.0);
+    let total_liab = mortgages + mezz + partners + cip_debt + facility + loc_bal + deposits + brokers;
+    let nw_engine = portfolio_mark(s, p).0;
+    let rate = super::pricing::loc_rate(s);
+    let j = JsNum;
+    BalanceSnapshot {
+        m: s.month, cash: j(cash), deposits: j(deposits), propGross: j(prop_gross), mortgages: j(mortgages), landOnly: j(land_only),
+        bldgCount: j(bldg_count), landCount: j(land_count), byClass: by_class, cip: j(cip), cipDebt: j(cip_debt), cipN: j(cip_n),
+        notesVal: j(notes_val), noteCount: j(notes.len() as f64), locBal: j(loc_bal), locLim: j(loc_lim), facility: j(facility),
+        fundInterest: Some(j(fund_interest)), fundDeeds: Some(j(fund_deeds)), mezz: Some(j(mezz)), partners: Some(j(partners)),
+        totalAssets: j(total_assets), totalLiab: j(total_liab), equity: j(total_assets - total_liab), nwEngine: j(nw_engine), rate: j(rate),
+    }
+}
+
+/// books.ts maybeStampYearEndBalance: December's sheet kept, one a year, the last 120.
+pub fn maybe_stamp_year_end_balance(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    if s.month.0 < 0.0 || s.month.0 % 12.0 != 11.0 { return; }
+    let snap = capture_balance_snapshot(s, p);
+    let yr = (s.month.0 / 12.0).floor();
+    let mut without: Vec<BalanceSnapshot> = s.balanceHistory.take().unwrap_or_default().into_iter().filter(|b| (b.m.0 / 12.0).floor() != yr).collect();
+    without.push(snap);
+    let n = without.len();
+    if n > 120 { without.drain(0..n - 120); }
+    s.balanceHistory = Some(without);
+}
+
+/// sim.ts liquidityNotice: twice a year, cash and line too thin for the leases waiting on empty floors.
+pub fn liquidity_notice(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    if !(s.cash.0 >= 0.0) || s.gameOver.val().is_some() { return; }
+    let mut snap = lots::TownSnap::new(s, p);
+    let mut dv = streetmonth::DeskViews::new(p);
+    let liquid = s.cash.0 + credit::loc_available(s, &mut dv, p, &mut snap);
+    let mut empty_sf = 0.0;
+    let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
+    for h in &hs {
+        if s.developments.get(&h.bbl).is_some() { continue; }
+        let Some(rec) = lots::resolve_rec(p, s, &mut snap, &h.bbl) else { continue };
+        if rec.class == AssetClass::Land { continue; }
+        empty_sf += super::leasereads::vacant_sf(&rec, h);
+    }
+    if empty_sf > 8000.0 && liquid < max(400_000.0, empty_sf * 0.35) && s.month.0 % 6.0 == 0.0 {
+        let l = if liquid >= 1e6 { money(liquid) } else { format!("${}k", crate::fmt::to_fixed(liquid / 1000.0, 0)) };
+        let text = format!("{}k sf vacant vs {l} of cash and line. TI and commissions are due at signing.", crate::fmt::to_fixed(empty_sf / 1000.0, 0));
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
+    }
 }

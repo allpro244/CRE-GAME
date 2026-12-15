@@ -43,6 +43,9 @@ pub mod leasingmonth;
 pub mod monthclose;
 pub mod syndicate;
 pub mod reputation;
+pub mod fundraise;
+pub mod insolvency;
+pub mod raise;
 pub mod apprmonth;
 pub mod groundlease;
 pub mod blackswans;
@@ -283,6 +286,22 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 }
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: the loan a desk writes you on a purchase (buy.rs buy_quote; test/rs-step.mjs buyQuoteAll)
+        "buyQuoteAll" => return lots::with_parcels(|p| {
+            let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
+            let mut bs: Vec<(String, f64)> = s.listings.iter().take(8).map(|l| (l.bbl.clone(), l.ask.0)).collect();
+            bs.extend(s.holdings.0.iter().take(3).map(|(_, h)| (h.bbl.clone(), h.costBasis.0)));
+            bs.push(("9999999999".into(), 1e6));
+            let mut ids: Vec<&'static str> = vec!["cash"];
+            ids.extend(quote::products().map(|p| p.id));
+            for (b, ask) in &bs { for id in &ids { for (lev, k) in [(1.0, 1.0), (0.5, 1.33), (1.0, 25.0)] {
+                let q = buy::buy_quote(s, p, b, crate::jsnum::round(ask * k), id, lev);
+                nums.extend([q.principal, q.rate_pct, q.sheet_pct.unwrap_or(-1.0), q.equity, q.deposits, q.cap_premium, q.points_fee, q.ltv_cap, q.uw_dscr, q.appraised,
+                    q.uw_basis, q.overpay, q.all_in_pct, q.uw_noi, q.model_bound as u8 as f64, q.req_dscr, q.stab_value, q.stab_noi]);
+                words.extend([q.bind.to_string(), q.sheet_why.unwrap_or("-".into()), q.advance_why.unwrap_or("-".into()), q.guarantor_why.unwrap_or("-".into())]);
+            } } }
+            ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words))
         }),
         // not a step: a half-built job taken over with its site, then a holder's and a firm's record of you
         // (takeover.rs; test/rs-step.mjs takeoverAll)
@@ -952,9 +971,20 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "stampPnlMonth" => monthclose::stamp_pnl_month(s),
         "quietDeskAndCentury" => monthclose::quiet_desk_and_century(s),
         "closeDeedsMonth" => monthclose::close_deeds_month(s),
-        "reconcileContracts" => lots::with_parcels(|p| monthclose::reconcile_contracts(s, p)),
-        "strikeExpectedTenders" => contractors::strike_expected_tenders(s),
         "recordDryPowder" => lots::with_parcels(|p| monthclose::record_dry_powder(s, p)),
+        // its net worth is the month's mark (markMonth); nothing between the two moves it
+        "stampYearMark" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::stamp_year_mark(s, p, nw) }),
+        "maybeStampYearEndBalance" => lots::with_parcels(|p| monthclose::maybe_stamp_year_end_balance(s, p)),
+        "liquidityNotice" => lots::with_parcels(|p| monthclose::liquidity_notice(s, p)),
+        // not a step: the street's test for a fund raise (rivals.ts firmEntryPitch) and the network's room (syndicate.ts ffAvailable)
+        "entryPitchAll" => {
+            let e = fundraise::firm_entry_pitch(s);
+            return ret(&[e.leverage, e.product, e.thin, e.pitch, e.traded, e.firms, e.slots, if e.distress { 1.0 } else { 0.0 }, fundraise::ff_available(s)]);
+        }
+        "tickFundRaise" => fundraise::tick_fund_raise(s),
+        "insolvencyMonth" => lots::with_parcels(|p| insolvency::insolvency_month(s, p)),
+        "tickRaises" => lots::with_parcels(|p| raise::tick_raises(s, p)),
+        "checkMilestones" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::check_milestones(s, nw) }),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),
         "appraiseBooks" => lots::with_parcels(|p| mark::appraise_books(s, p)),

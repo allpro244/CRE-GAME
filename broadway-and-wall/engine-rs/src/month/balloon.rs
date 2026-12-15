@@ -37,13 +37,13 @@ fn concentration(h: &Holding) -> f64 {
     if total > 0.0 { top / total } else { 0.0 }
 }
 /// leasing.ts walt
-fn walt(h: &Holding, q: f64) -> f64 {
+pub(crate) fn walt(h: &Holding, q: f64) -> f64 {
     let tot = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0);
     if tot == 0.0 || tot.is_nan() { return 0.0; }
     h.tenants.iter().fold(0.0, |a, t| a + ((t.endM.0 - q) / 12.0) * t.sf.0) / tot
 }
-/// value.ts industryConcentration: (the top trade's share, the stressed share)
-fn industry_concentration(h: &Holding, e: &Econ) -> (f64, f64) {
+/// value.ts industryConcentration: (the top trade's share, the stressed share, the top trade)
+fn industry_concentration(h: &Holding, e: &Econ) -> (f64, f64, Option<String>) {
     let mut total = 0.0;
     let mut by: Vec<(&str, f64)> = Vec::new();
     for t in &h.tenants {
@@ -52,19 +52,21 @@ fn industry_concentration(h: &Holding, e: &Econ) -> (f64, f64) {
         let k = t.sector.as_str();
         match by.iter_mut().find(|x| x.0 == k) { Some(x) => x.1 += a, None => by.push((k, a)) }
     }
-    if total <= 0.0 { return (0.0, 0.0); }
-    let (mut top_v, mut stressed) = (0.0, 0.0);
+    if total <= 0.0 { return (0.0, 0.0, None); }
+    let (mut top_v, mut stressed, mut top) = (0.0, 0.0, None);
     for (k, v) in &by {
-        if *v > top_v { top_v = *v; }
+        if *v > top_v { top_v = *v; top = Some(k.to_string()); }
         stressed += v * leasedesk::industry_stress(e, k);
     }
-    (top_v / total, stressed / total)
+    (top_v / total, stressed / total, top)
 }
 /// debt.ts collateralHaircut(...).mult
-pub fn collateral_haircut(h: &Holding, month: f64, e: &Econ, rec: &ParcelRecord) -> f64 {
-    if h.tenants.is_empty() { return 1.0; }
+pub fn collateral_haircut(h: &Holding, month: f64, e: &Econ, rec: &ParcelRecord) -> f64 { collateral_haircut_why(h, month, e, rec).0 }
+/// debt.ts collateralHaircut: (mult, why)
+pub fn collateral_haircut_why(h: &Holding, month: f64, e: &Econ, rec: &ParcelRecord) -> (f64, Option<String>) {
+    if h.tenants.is_empty() { return (1.0, None); }
     let comm_sf = if rec.bldgArea.0 > 0.0 { max(0.0, min(1.0, lots::commercial_share(rec))) } else { 1.0 };
-    if comm_sf <= 0.02 { return 1.0; }
+    if comm_sf <= 0.02 { return (1.0, None); }
     let conc = concentration(h);
     let w = walt(h, month);
     let (mut sf_tot, mut w_credit, mut roll_sf) = (0.0, 0.0, 0.0);
@@ -77,9 +79,20 @@ pub fn collateral_haircut(h: &Holding, month: f64, e: &Econ, rec: &ParcelRecord)
     let roll_share = if truthy(sf_tot) { roll_sf / sf_tot } else { 0.0 };
     let conc_hit = max(0.0, conc - 0.35) / 0.65 * if credit >= 1.6 && w >= 8.0 { 0.0 } else if credit >= 1.6 || w >= 5.0 { 0.05 } else { 0.10 };
     let roll_hit = max(0.0, roll_share - 0.5) / 0.5 * 0.10;
-    let (share, stressed) = industry_concentration(h, e);
+    let (share, stressed, sector) = industry_concentration(h, e);
     let ind_hit = (if h.tenants.len() >= 4 { max(0.0, share - 0.5) / 0.5 * 0.06 } else { 0.0 }) + stressed * 0.15;
-    max(0.75, 1.0 - comm_sf * (conc_hit + roll_hit + ind_hit))
+    let mult = max(0.75, 1.0 - comm_sf * (conc_hit + roll_hit + ind_hit));
+    let pc = |x: f64| crate::fmt::to_fixed(x * 100.0, 0);
+    let why = if mult >= 0.995 { None }
+        else if let (true, Some(sec)) = (ind_hit > 0.05, sector.as_deref()) {
+            let label = T::INDUSTRY_LABEL.iter().find(|x| x.0 == sec).map_or("", |x| x.1).to_lowercase();
+            Some(format!("{}% of the income is {label}{}", pc(share), if stressed > 0.25 { ", and that trade is contracting" } else { "" }))
+        }
+        else if conc_hit > 0.03 && roll_hit > 0.03 { Some(format!("the biggest tenant is {}% of the roll and {}% of it rolls inside two years", pc(conc), pc(roll_share))) }
+        else if conc_hit > 0.03 { Some(format!("the biggest tenant is {}% of the roll", pc(conc))) }
+        else if roll_hit > 0.03 { Some(format!("{}% of the roll expires inside two years", pc(roll_share))) }
+        else { None };
+    (mult, why)
 }
 
 /// debt.ts debtCollateral
@@ -100,7 +113,7 @@ fn season_plan(plan: StabView, age_m: f64) -> Option<StabView> {
     if w > 0.0 { Some(StabView { noi_yr: plan.noi_yr, value: plan.value * w }) } else { None }
 }
 /// debt.ts stabViewFor: the plan's stabilised income (proFormaNOIYr) and its value at the building's cap.
-fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>) -> Option<StabView> {
+pub(super) fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>) -> Option<StabView> {
     let built = rec.class != AssetClass::Land && rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan();
     let tax = if built { basis * super::value::tax_rate(e) * super::value::tax_borne_share(rec) } else { 0.0 };
     let stab_noi = super::value::noi_yr(rec, e, condition, true, None) - tax;

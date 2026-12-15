@@ -344,6 +344,8 @@ const TABLES = [
   ["CAP_TERM_M", E.CAP_TERM_M],
   ["DEFAULT_DPD_M", E.DEFAULT_DPD_M],
   ["PRODUCT_POINTS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.points ?? 0]))],
+  // actions.ts MIN_ACQ_LOAN: the smallest cheque any desk writes on a purchase (buyQuote)
+  ["MIN_ACQ_LOAN", E.MIN_ACQ_LOAN],
   ["BILL_FUNDS_GAP_PCT", E.BILL_FUNDS_GAP_PCT],
   // the firms' bills (rivals.ts billsOf): the deposit and sweep yields, the planning team's wage, the income tax, the refinancing lead
   ["MMF_EXPENSE_PCT", E.MMF_EXPENSE_PCT],
@@ -451,6 +453,13 @@ const TABLES = [
   ["PRODUCT_TERMS", E.PRODUCTS.map((p) => [p.id, !!p.recourse, p.prepay, p.prepayM ?? 0, p.kicker ?? -1])],
   // a desk's name as its sheet prints it (debt.ts quote: "<label> lends on … only")
   ["PRODUCT_LABELS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.label.split(" · ")[0]]))],
+  // ...and whole, as the refinance and facility desks print it (debt.ts refinance, facility.ts facilityQuotes)
+  ["PRODUCT_FULL_LABELS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.label]))],
+  // the fields the refinance card copies off a sheet as the sheet has them (a missing one stays missing), as JSON
+  // (debt.ts refiQuotes)
+  ["PRODUCT_CARD", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, JSON.stringify({ label: p.label, blurb: p.blurb, lender: p.lender, bridge: p.bridge,
+    maxLTV: p.maxLTV, ltvMaintenance: p.ltvMaintenance, minDSCR: p.minDSCR, ioM: p.ioM, termM: p.termM, amortYears: p.amortYears, points: p.points,
+    recourse: p.recourse, prepay: p.prepay, prepayM: p.prepayM, kicker: p.kicker, floating: p.floating })]))],
   // cityscale.ts sizeAreaScale by declared size (read through debt.ts holdMaxOf on a $1B sheet), and the standard island's lot count
   ["SIZE_AREA_SCALE", Object.fromEntries(["hamlet", "town", "city", "metro", "giant"].map((k) => [k, E.holdMaxOf({ citySize: k, econ: { cpi: 1 } }, { maxLoan: 1e9 }) / 1e9]))],
   ["STANDARD_LOTS", Math.round(2000 / (E.holdMaxOf({ citySize: "none", cityLots: 2000, econ: { cpi: 1 } }, { maxLoan: 1e9 }) / 1e9))],
@@ -469,6 +478,7 @@ const TABLES = [
   ["MILL_RATE", E.MILL_RATE],
   ["APT_RESERVE", E.APT_RESERVE],
   ["ASK_STEP", E.ASK_STEP],
+  ["ASK_MIN_PCT", E.ASK_MIN_PCT],
   // OPS_SERVICE's operating-cost multiple, by service -1, 0, +1
   ["OPS_SERVICE_OPEX", E.OPS_SERVICE.map((o) => o.opex)],
   ["RENEW_STAB", E.CITYGOV_K.RENEW_STAB],

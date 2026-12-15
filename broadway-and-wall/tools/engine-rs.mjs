@@ -66,19 +66,26 @@ if (argv.includes("--check")) {
 // typed-state), for the state checks only (test/rs-state.mjs --typed): written
 // to <dir> for Node, never committed; the build the game ships leaves it out.
 const TYPED = argv.indexOf("--typed-state");
+// --typed-web [dir]: the same typed build for the page (phase 4's switch-on, `?engine=rs`): wasm-bindgen's web glue
+// and the WebAssembly, fetched by the sim worker at run time (src/engine-rs/typed.ts), never inlined and never
+// committed. Default dir public/engine-rs-typed (git-ignored; vite.config.ts keeps public/ out of the build).
+const TYPED_WEB = argv.indexOf("--typed-web");
 const env = {
   ...process.env,
   RUSTFLAGS: [process.env.RUSTFLAGS ?? "", `--remap-path-prefix=${CRATE}=engine-rs`,
     `--remap-path-prefix=${process.env.CARGO_HOME ?? join(process.env.HOME ?? "", ".cargo")}=cargo`].join(" ").trim(),
 };
-if (TYPED >= 0) {
-  const out = argv[TYPED + 1];
+if (TYPED >= 0 || TYPED_WEB >= 0) {
+  const web = TYPED_WEB >= 0;
+  const given = argv[(web ? TYPED_WEB : TYPED) + 1];
+  const out = given && !given.startsWith("--") ? given : web ? join(APP, "public", "engine-rs-typed") : "";
   if (!out) throw new Error("engine-rs: --typed-state <dir>");
   execFileSync("cargo", ["build", "--profile", "typed", "--locked", "--lib", "--features", "typed-state", "--target", "wasm32-unknown-unknown"], { cwd: CRATE, stdio: "inherit", env });
   const raw = join(CRATE, "target", "wasm32-unknown-unknown", "typed", `${NAME}.wasm`);
   mkdirSync(out, { recursive: true });
-  execFileSync("wasm-bindgen", ["--target", "nodejs", "--out-dir", out, raw], { stdio: "inherit" });
-  console.log(`engine-rs: the build with the typed state (${statSync(join(out, `${NAME}_bg.wasm`)).size} bytes) -> ${out}`);
+  execFileSync("wasm-bindgen", ["--target", web ? "web" : "nodejs", "--out-dir", out, raw], { stdio: "inherit" });
+  const size = statSync(join(out, `${NAME}_bg.wasm`)).size;
+  console.log(`engine-rs: the build with the typed state${web ? " for the page" : ""} (${size} bytes) -> ${out}`);
   process.exit(0);
 }
 execFileSync("cargo", ["build", "--release", "--locked", "--lib", "--target", "wasm32-unknown-unknown"], { cwd: CRATE, stdio: "inherit", env });

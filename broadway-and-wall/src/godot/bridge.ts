@@ -15,6 +15,7 @@ import { landmarks } from "./landmarks";
 import { projection, type Proj } from "./projection";
 import { cityVisualState } from "@/map/cityVisuals";
 import { selMessage } from "./selMessage";
+import { standHeadlessCity, watchDesignPreview } from "./headlessCity";
 import { ownedMessage } from "./ownedMessage";
 import type { BuildingVolume } from "@/map/volume";
 
@@ -190,6 +191,12 @@ export function startGodotBridge() {
       send({ t: "city", city });
       projection.reset();
       console.log(`godot: city sent in ${Math.round(performance.now() - t0)} ms`);
+    }
+    // the Build desk's and the property file's 3D views draw from the old map's layer, stood up
+    // headless (nothing drawn: headlessCity.ts) once the city and its game are both here: the layer
+    // is seeded with the game's citySeed, as MapView plants it
+    if (s.city && s.game) {
+      try { standHeadlessCity(s.city, s.game.citySeed ?? 1, s.game.month); watchDesignPreview(); } catch (e) { console.warn("godot: headless city failed", e); }
     }
     if (s.game && (!p || s.game !== p.game || s.ownedMark !== p.ownedMark)) {
       const items = dynItems(s.game, lotRings);

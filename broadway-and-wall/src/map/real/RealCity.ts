@@ -2463,6 +2463,38 @@ export class RealCityLayer {
     return true;
   }
 
+  /**
+   * GODOT SHELL (src/godot/headlessCity.ts): under the Godot city the old map is never mounted, so
+   * nothing calls onAdd and `activeCity` stays null, and the Build desk's and the property file's
+   * 3D views (SchemeViewer, BuildingViewer: schemeModel, buildingModel), which draw on canvases of
+   * their own, had no city to ask. This stands the layer up with no map and no renderer: the
+   * families (the glass marked to take the viewer's own sky, as the map's did) and the city's
+   * buildings (buildCity: the deeds the models are cut from), nothing drawn. The ground, the
+   * markings and the street life are the map's and are not built.
+   */
+  startHeadless(): void {
+    activeCity = this;
+    const sky = new THREE.Texture();   // a stand-in: the viewers swap any envMap for their own sky
+    this.families = makeFamilies(this.seed || 1, (f) => { if (f.glass || f.key === "ribbon") f.mat.envMap = sky; });
+    this.queue = new Map();
+    void (async () => {
+      this.sliceEnd = performance.now() + RealCityLayer.SLICE_MS;
+      try {
+        await this.buildCity();
+        this.pickGrid = null;
+      } catch (e) {
+        if (e === ABANDONED) return;
+        this.failure = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+        console.error("3D city (headless) build failed:", e);
+        return;
+      }
+      const q = this.queue;
+      this.queue = null;
+      for (const f of q?.values() ?? []) f();
+      this.live = true;   // built: the models are ready (the Performance panel reads "drawn")
+    })();
+  }
+
   onRemove() {
     this.gone = true;
     if (activeCity === this) activeCity = null;

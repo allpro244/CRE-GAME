@@ -2789,6 +2789,28 @@ With the levered player (`--levered`, test/rs-player.mjs from the loan-month bra
 the holdings loop around tickLoan (loan month's holdingsMonth), tickAuction (being removed), tickPrivateBorrow /
 tickNotes / maybeSellYourLoan (loans), and playerSpace (wrapped in #1292).
 
+### The state held in Rust between steps, and the marks (2026-12-15)
+
+MEASURED: a month driven by Rust with the state crossing as JSON at every step was **16x slower** than TypeScript
+(rs-drive, seed 550991, 6 months: 148 s against 9 s). The Rust steps are fast; the crossing is not. At month 6 the
+state is ~5 MB of JSON, and one crossing (stringify, Rust's read and write, parse, patch) cost ~0.3 s, at ~75 a
+month. Two fixes, numbers unchanged (rs-drive identical on both seeds, held and per step):
+- JSON.parse with a reviver is ~5x slower than without (78 against 16 ms on that state): the typed columns are now
+  revived inside the patch that already walks the state (rs-drive patchValue / revived). 148 -> 93 s.
+- **The state is held in Rust across consecutive ported steps** (`state_hold` / `state_step_held` /
+  `state_release`, month/mod.rs HELD) and crosses back only where TypeScript still runs. 93 -> 35 s, 872 -> 282
+  crossings. `rs-drive --held` is what CI runs; `--why` lists where the state still crosses.
+
+For that the month must SAY where TypeScript runs. In sim.ts every stretch of the month that reads or writes the
+state outside a viaRs step sits in `viaTs(name, s, run)` or between `monthMark(s, "ts")` and `monthMark(s, "rs")`.
+**Rule for the port sessions: when you port a stretch, turn its viaTs into a viaRs (and drop its marks); when you
+add TypeScript to the month, mark it.** `test/rs-gaps.mjs` FAILS on a change between two steps that no mark covers
+(at 2026-12-15: 9 gaps, every one marked). A READ the marks miss cannot be seen by hashing; rs-drive --held finds
+what it changes. Left to hold (per month): ~12 viaTs stretches and 4 marked blocks (each a release and a re-hold),
+5 steps nested in refreshListings (a full crossing each), and two steps with a side effect outside the state
+(tickStreetRolls' firm OPEX, tickSplits' parcel table), given back to apply it. As the gaps are ported, these go;
+at none, the month is one hold and one release, and phase 4's runner is that.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

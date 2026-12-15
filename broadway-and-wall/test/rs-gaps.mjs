@@ -13,6 +13,8 @@
 // show. Run several months and seeds; the gap count reaching 0 on every one is
 // phase 4's precondition, and the time share is what the port has left to win.
 //
+// It also FAILS on a gap that no viaTs or monthMark (sim.ts) covers: see THE MARKS below.
+//
 //   node test/rs-gaps.mjs [--months 3] [--seeds 550991,12007] [--list] [--levered]
 import { assertFreshBundle } from "./fresh.mjs";
 import { createHash } from "node:crypto";
@@ -41,6 +43,14 @@ let depth = 0, lastHash = null, lastName = "(month opens)", lastT = 0;
 const quiet = new Map();
 const SLOW_MS = 5;
 const note = (key, ms) => { const g = gaps.get(key) ?? { n: 0, ms: 0 }; g.n++; g.ms += ms; gaps.set(key, g); };
+// THE MARKS (sim.ts viaTs / monthMark). A month driven by Rust holds the state in Rust across consecutive steps and
+// gives it back only where the month says TypeScript runs. A gap no mark covers is TypeScript writing a state Rust
+// holds: under the switch-on it writes a stale copy and the write is lost. Such a gap FAILS this test.
+// (A read no mark covers cannot be seen by hashing; test/rs-drive.mjs --held catches what it changes.)
+let tsMark = true, tsDepth = 0, sawTs = true;
+const unmarked = new Map();
+E.monthMarkHook.mark = (_s, at) => { tsMark = at === "ts"; if (tsMark) sawTs = true; };
+E.monthMarkHook.ts = (_name, _s, run) => { sawTs = true; tsDepth++; try { return run(); } finally { tsDepth--; } };
 E.monthStepHook.on = (name, s, run) => {
   if (depth > 0) return run(); // a step inside a step: part of the outer one
   const t0 = performance.now();
@@ -50,7 +60,10 @@ E.monthStepHook.on = (name, s, run) => {
   const between = t0 - lastT;
   if (lastHash !== null) {
     gapMs += between;
-    if (h0 !== lastHash) note(`${lastName} → ${name}`, between);
+    if (h0 !== lastHash) {
+      note(`${lastName} → ${name}`, between);
+      if (!(sawTs || tsMark || tsDepth > 0)) unmarked.set(`${lastName} → ${name}`, (unmarked.get(`${lastName} → ${name}`) ?? 0) + 1);
+    }
     else if (between > SLOW_MS) quiet.set(`${lastName} → ${name}`, (quiet.get(`${lastName} → ${name}`) ?? 0) + between);
   }
   depth++;
@@ -59,6 +72,7 @@ E.monthStepHook.on = (name, s, run) => {
   const t2 = performance.now();
   stepMs += t2 - t1;
   lastHash = hash(s);
+  sawTs = tsMark || tsDepth > 0;
   lastName = name;
   lastT = performance.now();
   hashMs += lastT - t2;
@@ -94,6 +108,7 @@ for (const seed of SEEDS) {
     // the month's close: from the last step to advanceMonth's return
     gapMs += performance.now() - lastT;
     if (hash(g) !== lastHash) note(`${lastName} → (month closes)`, performance.now() - lastT);
+    lastHash = null; // what runs between months (a new game's opening listings) is no gap of the month
     monthsPlayed++;
   }
 }
@@ -107,4 +122,6 @@ const q = [...quiet.entries()].sort((a, b) => b[1] - a[1]);
 if (q.length) console.log(`      ${q.length} stretch(es) over ${SLOW_MS} ms that left the state unchanged (TypeScript still to port, idle here):\n${q.map(([k, ms]) => `        ${(ms / 1000).toFixed(2).padStart(7)} s  ${k}`).join("\n")}`);
 const tot = stepMs + gapMs;
 console.log(`      time: ported steps ${(stepMs / 1000).toFixed(1)} s (${((100 * stepMs) / tot).toFixed(0)}%), TypeScript between them ${(gapMs / 1000).toFixed(1)} s (${((100 * gapMs) / tot).toFixed(0)}%); hashing ${(hashMs / 1000).toFixed(1)} s not counted`);
-console.log(`rs-gaps: ${rows.length ? `${rows.length} gap(s) left before the month is one Rust call` : "no gaps: the month is ported steps end to end"}`);
+for (const [k, n] of unmarked) console.error(`FAIL  ${n}x ${k}: TypeScript changed the state between two steps with no viaTs or monthMark around it (sim.ts), so a month held in Rust would lose the change`);
+console.log(`rs-gaps: ${rows.length ? `${rows.length} gap(s) left before the month is one Rust call` : "no gaps: the month is ported steps end to end"}${unmarked.size ? `; ${unmarked.size} UNMARKED` : ", every one marked"}`);
+if (unmarked.size) process.exit(1);

@@ -1185,13 +1185,13 @@ func _clear_corners() -> void:
 	var keep := []
 	for q in _parked:
 		if q[7] or _in_mouth(ng, q[0], float(q[2])):
-			var mm: MultiMesh = q[5]
-			mm.set_instance_transform(q[6], Transform3D(Basis().scaled(Vector3.ZERO), mm.get_instance_transform(q[6]).origin))
+			# (streets lays none there now: counted as a warning only; kept, drawn and checked)
 			gone += 1
+			keep.append(q)
 		else:
 			keep.append(q)
 	_parked = keep
-	print("TRAFFIC %d parked cars cleared from junction mouths and the carriageway" % gone)
+	print("TRAFFIC WARNING %d parked cars in junction mouths or the carriageway (streets should lay none there)" % gone)
 
 
 # is a car of half length hl at p inside a junction's stop-line ring and on one of its streets

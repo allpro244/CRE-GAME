@@ -72,7 +72,7 @@ void vertex() {
 	// real hair (40..) and shoes (60..): one style each, by the seed
 	int nh = fem ? 4 : 4;
 	int hair_style = debug_style >= 0 ? debug_style : int(hash(ph * 41.3) * float(nh));
-	int shoe_style = int(hash(ph * 43.7) * 2.0);
+	int shoe_style = int(hash(ph * 43.7) * 3.0);
 	if (part > 39.5 && part < 59.5 && int(part + 0.5) - 40 != hair_style && !debug_all_hair) hide = true;
 	if (part > 59.5 && part < 79.5 && int(part + 0.5) - 60 != shoe_style) hide = true;
 	// winter coats: about half the people, an overcoat or a padded jacket
@@ -370,9 +370,12 @@ void fragment() {
 			// the top, tinted a little per person; the outfits' plain blue tees take the
 			// person's own shirt colour (four in five), keeping their folds and seams
 			c = mix(t.rgb, clamp(t.rgb * hue, 0.0, 1.0), 0.5);
-			if (t.b > t.r + 0.12 && t.b > t.g + 0.05 && hash(seed * 79.1) > 0.2) {
-				float lum = dot(t.rgb, vec3(0.3, 0.59, 0.11));
-				c = top_col * clamp(0.8 + 1.1 * (lum - 0.3), 0.4, 1.4);
+			float tlum = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+			bool blue_tee = t.b > t.r + 0.12 && t.b > t.g + 0.05;
+			// most people's top in their own colour (the outfit's folds and seams kept through
+			// its brightness): one outfit in many colourways; dark suit jackets stay dark
+			if ((blue_tee && hash(seed * 79.1) > 0.2) || (tlum > 0.14 && hash(seed * 79.1) > 0.3)) {
+				c = top_col * clamp(0.8 + 1.1 * (tlum - 0.3), 0.4, 1.4);
 			}
 		} else {
 			c = t.rgb;

@@ -122,6 +122,8 @@ const ALL = {
   tickBandsNoMonth: (s) => { for (const k of ["office", "retail", "multifamily", "industrial"]) E.tickBands(s.econ, k); },
   tickLandRead: (s) => E.tickLandRead(s),
   tickCapRead: (s) => E.tickCapRead(s),
+  // economy.ts tickFirms (the city's firms, not streetRolls.ts's): who closed, who opened, each industry's heads, the named links
+  tickEconFirms: (s) => E.tickFirms(s),
   tickEconomy: (s) => E.tickEconomy(s),
   economyToEngine: (s) => E.economyToEngine(s),
   tickCapitulation: (s) => { for (const k of ["office", "retail", "multifamily", "industrial"]) E.tickCapitulation(s.econ, k); },
@@ -3370,6 +3372,32 @@ const PREP = {
   // the month the books run (the jitter moves `cur.m` off it); some months the opening (no books yet), a
   // ledger short of cash, the past year and the posted pay not yet kept, holes in the served shares,
   // the lenders' other readings of the short rate, no register of jobs left open
+  tickEconFirms: (x) => {
+    // the opening (no books yet), or books from a month the street has since changed
+    if (rand() < 0.15) { delete x.economy; return; }
+    const E = x.economy;
+    if (!E) return;
+    if (rand() < 0.15) E.last = null;
+    if (rand() < 0.1) delete E.emp;
+    if (rand() < 0.2) { delete E.XJ0; delete E.sigma; delete E.x0; delete E.emp0; }
+    if (rand() < 0.2) delete E.tech0;
+    // firms gone from the street (their books close), firms new to it (with and without an industry named)
+    const rolls = Object.values(x.econ.streetRolls ?? {});
+    for (const roll of rolls) {
+      if (rand() < 0.3) roll.t = roll.t.filter(() => rand() > 0.2);
+      if (rand() < 0.3) for (const t of roll.t.slice(0, 3)) {
+        const c = { ...t, fid: 900000 + Math.floor(rand() * 90000) };
+        if (rand() < 0.5) delete c.ind;
+        roll.t.push(c);
+      }
+    }
+    // links due to renew now, suppliers gone
+    if (E.lk) {
+      editTa(E.lk, "ren", (a) => { for (let i = 0; i < a.length; i++) if (rand() < 0.2) a[i] = x.month; });
+      editTa(E.lk, "s", (a) => { for (let i = 0; i < a.length; i++) if (rand() < 0.05) a[i] = 999999; });
+    }
+    if (rand() < 0.3) delete E.lk;
+  },
   tickEconomy: (x) => {
     const E = x.economy;
     if (!E) return;

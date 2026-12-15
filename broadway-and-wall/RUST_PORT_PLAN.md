@@ -1395,6 +1395,14 @@ the month much. So:
   stream onto that state). Those sorts now use `firmops::js_sort_by`, which runs V8's algorithm under 64
   elements. Any port of a numeric `.sort` comparator should use it.
 
+- **The city's firms** (economy.ts `tickFirms`, step `tickEconFirms`; `engine-rs/src/month/economy.rs`
+  `tick_firms`): firms gone from the street close their books, new ones get an industry, each industry's
+  heads and the off-map sample, oil, exports and the named links. TRAP: `x[i] += a + b - c` is
+  `x[i] + ((a + b) - c)` in JS, not `((x[i] + a) + b) - c`; the trend and lnNat updates were an ulp off until
+  grouped. TRAP: economy.ts's `Z_RHO`/`Z_SIG` (0.985, 0.033) are not tenantBooks.ts's (`Z_SIG` 0.075); they
+  are exported as `OFF_Z_RHO`/`OFF_Z_SIG`. Replayed 126 of 126 at 6 months, fuzz 8, with the opening, closures,
+  new firms, the first tender and lost customers all reached.
+
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its
   balloons, its squeeze and its reviews.

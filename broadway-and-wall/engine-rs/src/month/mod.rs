@@ -179,6 +179,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickLandRead" => propmarket::tick_land_read(s),
         "tickCapRead" => capread::tick_cap_read(s),
         "tickEcon" => econ::tick_econ(s),
+        // economy.ts tickFirms: the city's firms set their heads, before the household register (test/rs-step.mjs tickEconFirms)
+        "tickEconFirms" => economy::tick_firms(s),
         "tickEconomy" => economy::tick_economy(s),
         "economyToEngine" => economy::economy_to_engine(s),
         "tickStreetTenants" => {

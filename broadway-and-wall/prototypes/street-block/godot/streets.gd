@@ -26,6 +26,7 @@ var xf: Dictionary = {}          # kind -> cell -> [[Transform3D, Color]]
 var water_mat: ShaderMaterial
 var corners: Array = []          # Vector2: footway corners (signals, bins)
 var _M: Dictionary = {}           # the ground materials (build_ground)
+var _sea_edges: Array = []       # [p, q, outward normal, poly]: the seawall's water edges
 var gcells: Dictionary = {}      # 40 m cell -> outer rings of every piece of ground (land, beach, seawall...)
 var piers: Array = []            # [root, out (to the water), along, length, is_terminal]
 var street_trees: Array = []     # [Vector2, scale, yaw]: planted along the faces (_plan_trees)
@@ -588,6 +589,7 @@ func _shoreline(mb, sand_seam, coping, sand_wet) -> void:
 					mb.quad(wet, g3(p.x, p.y, 0.03), g3(q.x, q.y, 0.03), g3(q.x - o.x * B, q.y - o.y * B, 0.03), g3(p.x - o.x * B, p.y - o.y * B, 0.03), Vector3.UP,
 						[Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)])
 	_seawall_notches(mb, sea_edges, coping)
+	_sea_edges = sea_edges
 
 
 
@@ -1096,19 +1098,46 @@ func _waterfront() -> void:
 	for q in P["points"].get("rail", []):
 		var yaw := deg_to_rad(float(q[2])) if q.size() > 2 else 0.0
 		_put("rail", g3(q[0], q[1], 0.0), yaw)
-	# mooring bollards along the quay
-	for line in P["lines"].get("quay", []):
-		var l := _line(line)
-		var acc := 0.0
-		for i in l.size() - 1:
-			var a := l[i]; var b := l[i + 1]
-			var L := a.distance_to(b)
-			var s := acc
-			while s < L:
-				var p := a + (b - a) * (s / L)
-				_put("bollard", g3(p.x, p.y, 0.5), 0.0)
-				s += 18.0
-			acc = s - L
+	# the quay: a railing along the seawall's water edge (open at the piers, where the
+	# mooring bollards stand), lamps along the rail, benches facing the water, and a row of
+	# plane trees in pits set back on the apron
+	var k := 0
+	for e in _sea_edges:
+		var a: Vector2 = e[0]; var b: Vector2 = e[1]; var o: Vector2 = e[2]
+		var L := a.distance_to(b)
+		if L < 2.0:
+			continue
+		var t := (b - a) / L
+		var n := -o
+		var s := 1.6
+		while s < L - 1.0:
+			var p := a + t * s
+			k += 1
+			var at_pier := false
+			for pr in piers:
+				if p.distance_to(pr[0]) < 8.0:
+					at_pier = true; break
+			if at_pier:
+				if k % 4 == 0:
+					var bq := p + n * 0.5
+					_put("bollard", g3(bq.x, bq.y, 0.5), 0.0)
+			else:
+				var rq := p + n * 0.5
+				_put("rail", g3(rq.x, rq.y, 0.5), _yaw_of(t))
+			if k % 6 == 0:
+				var lq := p + n * 1.2
+				_put("lamp", g3(lq.x, lq.y, 0.5), _yaw_of(-n) + PI * 0.5)
+			if k % 8 == 4:
+				var bq2 := p + n * 3.4
+				if _on_ground(bq2):
+					_put("bench", g3(bq2.x, bq2.y, 0.5), _yaw_of(-n) - PI * 0.5)
+			if k % 5 == 2:
+				var tq := p + n * 9.0
+				if _on_ground(tq) and not on_footway(tq):
+					_put("treepit", g3(tq.x, tq.y, 0.5), _yaw_of(t))
+					_put("tree_plane", g3(tq.x, tq.y, 0.5), hsh(tq.x, tq.y, 81) * TAU, Color(1, 1, 0.95), 0.85 + 0.15 * hsh(tq.x, tq.y, 82))
+					_put("litter", g3(tq.x, tq.y, 0.52), 0.0, Color.WHITE, 0.7)
+			s += 3.2
 
 
 func _parks() -> void:

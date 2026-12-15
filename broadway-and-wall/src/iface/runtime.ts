@@ -273,6 +273,8 @@ export function via<F extends (...a: any[]) => any>(name: string, fn: F, spec: S
     if (bypass) return fn(...a);
     const c = countOf(name);
     c.calls++;
+    // no engine yet (the page is still fetching it) or none at all: TypeScript, with nothing else done
+    if (!engine) { fell(c, "no engine"); return fn(...a); }
     if (MODE === "rs") {
       const t = now();
       const r = rustAnswer(name, spec, a, c);

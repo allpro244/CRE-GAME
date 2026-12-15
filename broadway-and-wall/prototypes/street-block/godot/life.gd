@@ -5,13 +5,24 @@
 extends Node3D
 
 var traffic: Node3D
+var flow: Node3D
+var lot_c: Dictionary = {}           # bbl -> lot centre (payload frame), for job sites
 var people: Node3D
 var signs: Node3D
 var night := -1.0
 var t_night := 0.0
+var busy := 1.0
 
 
 func build(P: Dictionary) -> void:
+	for p in P["parcels"]:
+		var r: Array = p["ring"]
+		var c := Vector2.ZERO
+		for q in r: c += Vector2(q[0], q[1])
+		lot_c[str(p["bbl"])] = c / maxf(1.0, r.size())
+	flow = preload("res://flow.gd").new()
+	add_child(flow)
+	flow.build(P)
 	traffic = preload("res://traffic.gd").new()
 	add_child(traffic)
 	traffic.build(P)
@@ -31,11 +42,37 @@ func set_sale(bbls: Array) -> void:
 	signs.set_sale(bbls)
 
 
+# the game's dyn items (dynItems.ts): job sites still working send mixers down their streets
+func set_dyn(items: Array) -> void:
+	var cs := []
+	for it in items:
+		if bool(it.get("cons", false)) and not bool(it.get("stopped", false)) and lot_c.has(str(it["bbl"])):
+			cs.append(lot_c[str(it["bbl"])])
+	flow.set_sites(cs)
+
+
+# how many are out: the market times the hour
+func _density() -> void:
+	var d := busy * lerpf(1.0, 0.32, clampf(night, 0.0, 1.0))
+	traffic.density = d
+	flow.set_density(d)
+
+
+# lifeItems.ts marketItem: busy = share of the labour force at work against the norm
+func set_market(m: Dictionary) -> void:
+	busy = clampf(float(m.get("busy", 1.0)), 0.5, 1.2)
+	traffic.busy = busy
+	people.busy = busy
+	_density()
+
+
 func set_night(v: float) -> void:
 	night = v
 	people.night = v
 	if traffic.mat:
 		traffic.mat.set_shader_parameter("night", v)
+	flow.set_night(v)
+	_density()
 
 
 func _process(delta: float) -> void:
@@ -59,5 +96,11 @@ func _process(delta: float) -> void:
 	focus.y = 0.0
 	var h := maxf(o.y, 1.0)
 	traffic.set_view(focus.lerp(Vector3(o.x, 0, o.z), 0.3), h)
+	flow.set_eye(o)
+	if OS.get_environment("LIFE_FLOW_ONLY") != "":
+		traffic.visible = false   # debugging: the GPU flow alone
+		flow.set_hole(Vector2.ZERO, 0.0)
+	else:
+		flow.set_hole(traffic.centre, traffic.radius * 0.9 if traffic.active else 0.0)
 	people.set_view(focus.lerp(Vector3(o.x, 0, o.z), 0.4), h)
 	signs.update_view(o, delta)

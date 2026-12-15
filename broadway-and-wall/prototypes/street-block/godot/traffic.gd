@@ -17,8 +17,8 @@ const SNAP := 1.0
 const STOP_BACK := 5.5          # the stop line, metres back from the junction's centre
 const GAP := 7.5                # bumper to bumper at a standstill, centre to centre
 const CYCLE := 26.0             # seconds for both phases of a light
-const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_bus"]
-const MODEL_W := [0.46, 0.22, 0.12, 0.16, 0.04]
+const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_bus", "car_truck"]
+const MODEL_W := [0.44, 0.2, 0.12, 0.12, 0.04, 0.08]
 const PAINTS := [
 	Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58), Color(0.3, 0.31, 0.33),
 	Color(0.08, 0.14, 0.3), Color(0.5, 0.06, 0.05), Color(0.75, 0.74, 0.7), Color(0.12, 0.2, 0.14),
@@ -58,6 +58,9 @@ var centre := Vector2.ZERO          # the camera's circle (payload frame)
 var radius := 380.0
 var active := true
 var rng := RandomNumberGenerator.new()
+var busy := 1.0                     # the market (life.set_market): share of people at work
+var density := 1.0                  # life._density: the market times the hour; cars whose hash is over it stay home
+var c_hash := PackedFloat32Array()
 var placed_at := Vector2.INF        # where the pool was last dealt out
 
 
@@ -109,6 +112,7 @@ func build(P: Dictionary) -> void:
 		arr.resize(n)
 	c_off.resize(n)
 	c_col.resize(n)
+	c_hash.resize(n)
 	var counts := []
 	counts.resize(MODELS.size()); counts.fill(0)
 	for i in n:
@@ -130,6 +134,7 @@ func build(P: Dictionary) -> void:
 			col = Color(0.1, 0.3, 0.62) if rng.randf() < 0.6 else Color(0.85, 0.85, 0.82)
 		c_col[i] = col
 		c_vmax[i] = rng.randf_range(0.85, 1.1)
+		c_hash[i] = rng.randf()
 	for m in MODELS.size():
 		var b := PackedFloat32Array()
 		b.resize(counts[m] * 16)
@@ -277,6 +282,8 @@ func _process(delta: float) -> void:
 	# the queue on each lane: (edge, direction, lane) -> cars sorted by s
 	var lanes := {}
 	for i in n:
+		if c_hash[i] > density:
+			continue
 		var key := (c_edge[i] * 2 + c_fwd[i]) * 2 + c_lane[i]
 		if lanes.has(key):
 			lanes[key].append(i)
@@ -294,6 +301,8 @@ func _process(delta: float) -> void:
 	var r2 := radius * radius
 	var respawns := 0
 	for i in n:
+		if c_hash[i] > density:
+			continue
 		var e := c_edge[i]
 		var L := e_len[e]
 		var vmax := e_v[e] * c_vmax[i]
@@ -378,6 +387,8 @@ func _write() -> void:
 		c_yaw[i] = yaw
 		# Godot: the model faces -z; heading hd in payload frame -> rotation about up
 		var basis := Basis(Vector3.UP, yaw - PI * 0.5)
+		if c_hash[i] > density:
+			basis = basis.scaled(Vector3.ZERO)
 		var o := Vector3(p.x, 0.15, -p.y) + c_off[i]
 		var b: PackedFloat32Array = bufs[c_model[i]]
 		var k := c_slot[i] * 16

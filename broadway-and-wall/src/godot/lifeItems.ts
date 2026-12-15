@@ -42,7 +42,22 @@ export function saleItems(game: GameState): string[] {
   return [...out].sort();
 }
 
+/** How busy the streets are: the people at work (the economy's own jobs and
+ *  unemployment) and the phase of the cycle. Godot scales traffic and footfall
+ *  by `busy`: the share of the labour force at work against the long-run US
+ *  norm (BLS 1948-2024 average unemployment, 5.7%), so a recession with 12%
+ *  out of work has about 7% fewer people going to work than a normal year. */
+export interface MarketItem { phase: string; unemployment: number; jobs: number; population: number; busy: number }
+
+export function marketItem(game: GameState): MarketItem {
+  const e = game.econ;
+  const u = e?.unemployment ?? 0.057;
+  const busy = (1 - u) / (1 - 0.057);
+  return { phase: e?.phase ?? "expansion", unemployment: u, jobs: e?.jobs ?? 0, population: e?.population ?? 0, busy };
+}
+
 let signKey = "";
+let marketKey = "";
 let saleKey = "";
 /** The bridge's hook: send the signs and the market when they change (cheap keys; only on a new game state). */
 export function lifeSync(game: GameState | null | undefined, prev: GameState | null | undefined, send: (m: object) => void) {
@@ -53,4 +68,7 @@ export function lifeSync(game: GameState | null | undefined, prev: GameState | n
   const sale = saleItems(game);
   const k = sale.join(",");
   if (k !== saleKey) { saleKey = k; send({ t: "sale", bbls: sale }); }
+  const mk = marketItem(game);
+  const mkk = `${mk.phase}|${mk.unemployment.toFixed(3)}`;
+  if (mkk !== marketKey) { marketKey = mkk; send({ t: "market", ...mk }); }
 }

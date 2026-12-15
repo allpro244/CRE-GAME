@@ -31,6 +31,7 @@ var live := 0
 var night := 0.0
 var active := true
 var rng := RandomNumberGenerator.new()
+var busy := 1.0                     # the market (life.set_market): share of people at work
 var placed_at := Vector2.INF        # where the pool was last dealt out
 
 const SHIRTS := [
@@ -183,7 +184,7 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 			mmi.visible = on
 	# how many are out: the busiest lots near the camera, fewer at night
 	var dem := _demand_near(centre)
-	live = int(n * clampf(0.25 + 0.75 * dem, 0.2, 1.0) * lerpf(1.0, 0.3, night))
+	live = mini(n, int(n * clampf(0.25 + 0.75 * dem, 0.2, 1.0) * lerpf(1.0, 0.3, night) * clampf(busy, 0.5, 1.2)))
 
 
 func _demand_near(p: Vector2) -> float:

@@ -5,6 +5,7 @@
 #                                           says what the part is (life.gd's car shader):
 #                                           1.0 paint (the instance's colour), 0.75 glass,
 #                                           0.5 headlamp, 0.25 tail lamp, 0.0 matte (tyres, trim)
+#   car_truck, car_mixer                   a box truck (deliveries) and a concrete mixer (job sites)
 #   person                                  a figure 1.75 m tall; alpha = 1.0 top, 0.75 trousers,
 #                                           0.5 skin, 0.0 hair/shoes. UV.x = -1/+1 the limb's side,
 #                                           UV.y = 1 leg, 2 arm (the walk is done in the shader)
@@ -165,6 +166,45 @@ def bus():
     p.export("car_bus")
 
 
+def truck(name="car_truck", mixer=False):
+    """A box truck (deliveries) or a concrete mixer (job sites): painted cab, body behind."""
+    p = Part()
+    L, W = (8.2, 2.45) if mixer else (7.4, 2.4)
+    cab_L = 2.1
+    cy = L / 2 - cab_L / 2
+    # chassis rail and cab: paint, windscreen and side glass
+    p.box((0, -0.3, 0.75), (W * 0.7, L - 0.6, 0.3), BLACK)
+    p.box((0, cy, 1.0 + 0.55), (W, cab_L, 1.5), PAINT)
+    p.box((0, cy + 0.15, 2.2), (W * 0.98, cab_L * 0.8, 0.9), PAINT, taper=0.95)
+    p.box((0, L / 2 + 0.01, 2.2), (W * 0.86, 0.05, 0.75), GLASS)
+    for s in (-1, 1):
+        p.box((s * W * 0.495, cy + 0.3, 2.2), (0.04, 0.9, 0.62), GLASS)
+        p.box((s * (W / 2 + 0.12), L / 2 - 0.25, 2.0), (0.06, 0.14, 0.4), BLACK)   # mirrors
+        p.box((s * W * 0.38, L / 2 + 0.01, 1.05), (0.32, 0.04, 0.16), HEAD)
+        p.box((s * W * 0.4, -L / 2 - 0.01, 0.95), (0.22, 0.04, 0.22), TAIL)
+    p.box((0, L / 2 + 0.04, 0.75), (W * 0.98, 0.12, 0.3), BLACK)
+    body_L = L - cab_L - 0.25
+    by = -L / 2 + body_L / 2
+    if mixer:
+        # the drum: a tilted cylinder, matte grey with a painted band, on a frame
+        tilt = Matrix.Rotation(0.18, 3, "X")
+        res = bmesh.ops.create_cone(p.bm, cap_ends=True, segments=14, radius1=1.15, radius2=0.7, depth=body_L * 0.95)
+        rot = Matrix.Rotation(-math.pi / 2, 3, "X")
+        for v in res["verts"]:
+            v.co = tilt @ (rot @ v.co) + Vector((0, by, 2.2))
+        p._paint(list({f for v in res["verts"] for f in v.link_faces}), (0.78, 0.78, 0.76, 0.0), (0, 0))
+        p.box((0, by - body_L / 2 + 0.2, 1.7), (0.5, 0.6, 1.2), BLACK)                    # chute
+        p.box((0, by, 1.05), (W * 0.8, body_L * 0.8, 0.3), PAINT)
+    else:
+        # the box body: white matte (fleet livery), a roll-up door at the back
+        p.box((0, by, 0.95 + 1.3), (W * 1.02, body_L, 2.6), (0.92, 0.92, 0.9, 0.0))
+        p.box((0, -L / 2 - 0.02, 2.2), (W * 0.9, 0.04, 2.3), (0.7, 0.7, 0.68, 0.0))
+        p.box((0, by, 3.56), (W * 1.02, body_L, 0.04), PAINT)                              # livery stripe
+    wheels(p, (-W / 2 + 0.15, W / 2 - 0.15), (L / 2 - 1.3,), r=0.5, w=0.3)
+    wheels(p, (-W / 2 + 0.15, W / 2 - 0.15), (-L / 2 + 1.6, -L / 2 + (2.9 if mixer else 1.6)), r=0.5, w=0.3)
+    p.export(name)
+
+
 def person():
     p = Part()
     SKIN = (1, 1, 1, 0.5)
@@ -272,6 +312,8 @@ car("car_taxi", L=4.8, sign=True)
 car("car_suv", L=4.8, W=1.95, van=False)
 car("car_van", L=5.2, W=2.0, van=True)
 bus()
+truck()
+truck("car_mixer", mixer=True)
 person()
 crane()
 print("LIFE done")

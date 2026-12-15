@@ -26,6 +26,7 @@ var dyn_items: Array = []
 var life: Node3D                 # traffic, people, signs (life.gd), under the world
 var sign_items: Array = []
 var sale_bbls: Array = []
+var market: Dictionary = {}      # lifeItems.ts marketItem: how busy the streets are
 var owned_list: Array = []
 var placed := false
 # The web view forwards clicks but its mouse-move events carry no movement, so a
@@ -123,11 +124,15 @@ func _on_ipc(msg: String) -> void:
 		"sale":
 			sale_bbls = m.get("bbls", [])
 			if life: life.set_sale(sale_bbls)
+		"market":
+			market = m
+			if life: life.set_market(market)
 		"dyn":
 			dyn_items = m.get("items", [])
 			if world:
 				world.set_dyn(dyn_items)
 				_rebuild_pick()
+			if life: life.set_dyn(dyn_items)
 
 
 func _select(i: int) -> void:
@@ -324,6 +329,8 @@ func _attach_life(payload: Dictionary) -> void:
 	life.build(payload)
 	life.set_signs(sign_items)
 	life.set_sale(sale_bbls)
+	if not market.is_empty(): life.set_market(market)
+	life.set_dyn(dyn_items)
 
 
 # Picking reads the payload's volumes, with every lot the game changed replaced by what stands there now.
@@ -389,6 +396,10 @@ func _one_shot(out: String) -> void:
 					_on_ipc(JSON.stringify({"t": "dyn", "items": j.get("dyn", [])}))
 					_on_ipc(JSON.stringify({"t": "signs", "items": j.get("signs", [])}))
 					_on_ipc(JSON.stringify({"t": "sale", "bbls": j.get("sale", [])}))
+					if j.has("market"):
+						var mk: Dictionary = j["market"]
+						mk["t"] = "market"
+						_on_ipc(JSON.stringify(mk))
 				elif j is Array:
 					_on_ipc(JSON.stringify({"t": "dyn", "items": j}))
 	for i in frames:

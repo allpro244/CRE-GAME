@@ -145,9 +145,38 @@ func _process(delta: float) -> void:
 	if warp > 0.0:
 		# pictures: run the street on for a while before the first frame (LIFE_WARP=seconds),
 		# so queues form at the red lights; the lights hold their state meanwhile
+		var check := OS.get_environment("LIFE_OVERLAP") != ""
+		var seen := 0
+		var shown := 0
+		var pairs := {}
+		var npk := 0
+		var tus := 0
 		for k in int(warp / 0.1):
+			var tq := Time.get_ticks_usec()
 			traffic._step(0.1)
-			people._step(0.1)
+			tus += Time.get_ticks_usec() - tq
+			if check:
+				if k % 10 == 0:
+					# the overlap check (traffic.gd): every simulated second, every pair
+					var ov: Array = traffic.overlaps()
+					seen += ov.size()
+					for ovp in ov:
+						var pk := str(ovp[0]).get_slice(" ", 0) + "|" + (str(ovp[1]).get_slice(" ", 0) if not str(ovp[1]).begins_with("parked") else str(ovp[1]).get_slice(")", 0))
+						if not pairs.has(pk):
+							pairs[pk] = true
+							if str(ovp[1]).begins_with("parked"):
+								npk += 1
+							print("LIFE_OVERLAP_NEW t=%.0f s %s x %s" % [k * 0.1, ovp[0], ovp[1]])
+						if shown < 12:
+							shown += 1
+							print("LIFE_OVERLAP t=%.0f s %s x %s at %s" % [k * 0.1, ovp[0], ovp[1], ovp[2]])
+			else:
+				people._step(0.1)
+		if check:
+			print("LIFE_OVERLAP incidents %d (pairs), %d of them with a parked car" % [pairs.size(), npk])
+			print("TRAFFIC dead-end turns %d" % traffic.wrong_way)
+			print("LIFE_OVERLAP total %d over %.0f simulated s (traffic step %.2f ms, of it separating %.2f ms)" % [seen, warp, tus / 1000.0 / maxf(1.0, warp / 0.1), traffic.sep_us / 1000.0 / maxf(1.0, warp / 0.1)])
+			get_tree().quit()
 		warp = 0.0
 	signs.update_view(o, delta)
 	if prof:

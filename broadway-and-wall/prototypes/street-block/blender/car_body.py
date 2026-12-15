@@ -142,7 +142,7 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
                 continue
             jj = j if j < H - 1 else K - 1 - j       # the mirrored half's faces, as the first half's
             rg = region(jj, (ya + yb) / 2, (g0 + g1) / 2)
-            f.smooth = rg != GLASS
+            f.smooth = True                     # (glass too: a flat facet mirrors one patch of sky)
             for l in f.loops:
                 l[col] = rg
                 l[uvl].uv = (0, 0)

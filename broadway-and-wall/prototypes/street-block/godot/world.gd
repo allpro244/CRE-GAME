@@ -2129,6 +2129,43 @@ func _build_props() -> void:
 	streets.build_furniture(self)
 
 
+# A camera inside a building sees its cornices and parapets from within as bars across the
+# picture (walls cull from inside): three agents' shots were spoiled that way. Returns the eye
+# moved 1 m clear of any building it stands in (below that building's top), with a warning.
+func eye_outside(eye: Vector3, fwd := Vector3.ZERO) -> Vector3:
+	var pt := Vector2(eye.x, -eye.z)
+	var dir := Vector2(fwd.x, -fwd.z).normalized()
+	for _pass in 3:
+		var hit := false
+		for b in P.get("buildings", []):
+			if not b.has("r2") or eye.y > float(b["height"]) or eye.y < float(b["base"]):
+				continue
+			var r: PackedVector2Array = b["r2"]
+			if not Geometry2D.is_point_in_polygon(pt, r):
+				continue
+			# out the way the camera looks (it meant to see what is ahead), else the nearest edge
+			var to := pt
+			if dir != Vector2.ZERO:
+				var k := 0.0
+				while k < 80.0 and Geometry2D.is_point_in_polygon(to, r):
+					k += 0.5
+					to = pt + dir * k
+				to += dir * 1.0
+			if dir == Vector2.ZERO or Geometry2D.is_point_in_polygon(to, r):
+				var best := INF
+				for i in r.size():
+					var q := Geometry2D.get_closest_point_to_segment(pt, r[i], r[(i + 1) % r.size()])
+					if q.distance_to(pt) < best:
+						best = q.distance_to(pt); to = q + (q - pt).normalized()
+			print("SHOT WARNING: camera inside ", b["bbl"], " at ", pt, ", moved to ", to, " (1 m outside)")
+			pt = to
+			hit = true
+			break
+		if not hit:
+			break
+	return Vector3(pt.x, eye.y, -pt.y)
+
+
 # ------------------------------------------------------------------ entry points
 
 func build(payload: Dictionary) -> void:

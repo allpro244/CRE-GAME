@@ -141,7 +141,7 @@ PAINT = (1, 1, 1, 1.0)
 GLASS = (0.06, 0.08, 0.1, 0.75)
 HEAD = (0.95, 0.95, 0.9, 0.5)
 TAIL = (0.7, 0.05, 0.04, 0.25)
-BLACK = (0.04, 0.04, 0.045, 0.0)
+BLACK = (0.05, 0.05, 0.052, 0.0)
 GREY = (0.5, 0.5, 0.52, 0.0)
 
 
@@ -162,9 +162,9 @@ def wheels(p, xs, ys, r=0.33, w=0.24):
             p.cyl((x + sx * (w / 2 + 0.012), y, r), r * 0.16, 0.03, RIM, axis="x", seg=10)
 
 
-RIM = (0.66, 0.67, 0.7, 0.0)
-DARKRIM = (0.05, 0.05, 0.055, 0.0)
-WALL = (0.09, 0.085, 0.08, 0.0)
+RIM = (0.42, 0.43, 0.45, 0.0)          # alloy: mid grey, the shader makes it metal
+DARKRIM = (0.025, 0.025, 0.028, 0.0)
+WALL = (0.075, 0.073, 0.07, 0.0)
 CHROME = (0.72, 0.72, 0.74, 0.0)
 PLATE = (0.88, 0.88, 0.82, 0.0)
 AMBER = (0.95, 0.5, 0.05, 0.0)
@@ -317,13 +317,16 @@ def truck(name="car_truck", mixer=False):
         # the livery: a broad stripe in the fleet colour down each side
         for s in (-1, 1):
             p.box((s * W * 0.512, by, 2.0), (0.02, body_L * 0.98, 0.45), PAINT)
-        # rear doors: two leaves, hinges, latch bars, a step
+        # corner posts up the box's four corners
         ry = -L / 2 - 0.02
-        for s in (-1, 1):
-            p.box((s * W * 0.25, ry, 2.2), (W * 0.48, 0.04, 2.35), (0.85, 0.85, 0.83, 0.0))
-            for zz in (1.3, 2.2, 3.1):
-                p.box((s * W * 0.49, ry - 0.03, zz), (0.06, 0.04, 0.16), BLACK)
-            p.bar((s * W * 0.12, ry - 0.04, 1.15), (s * W * 0.12, ry - 0.04, 3.25), 0.03, CHROME)
+        for sx in (-1, 1):
+            for yy in (by - body_L / 2, by + body_L / 2):
+                p.box((sx * W * 0.51, yy, 2.25), (0.08, 0.08, 2.62), (0.7, 0.7, 0.69, 0.0))
+        # a roll-up rear door: slats across, a handle and a step
+        p.box((0, ry, 2.2), (W * 0.92, 0.03, 2.35), (0.82, 0.82, 0.8, 0.0))
+        for k in range(14):
+            p.box((0, ry - 0.02, 1.1 + k * 0.165), (W * 0.9, 0.02, 0.02), (0.6, 0.6, 0.59, 0.0))
+        p.box((0, ry - 0.04, 1.2), (0.4, 0.04, 0.05), CHROME)
         p.box((0, ry - 0.15, 0.75), (W * 0.6, 0.3, 0.06), BLACK)
     wheels(p, (-W / 2 + 0.15, W / 2 - 0.15), (L / 2 - 1.3,), r=0.5, w=0.3)
     wheels(p, (-W / 2 + 0.15, W / 2 - 0.15), (-L / 2 + 1.6, -L / 2 + (2.9 if mixer else 1.6)), r=0.5, w=0.3)

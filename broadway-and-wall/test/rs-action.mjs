@@ -54,6 +54,7 @@ const MODULES = [
   "offmarket",
   "opening",
   "owners",
+  "paper",
   "peers",
   "portfolio",
   "purchase",

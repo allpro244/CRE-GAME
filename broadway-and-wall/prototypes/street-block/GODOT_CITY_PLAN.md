@@ -14,9 +14,9 @@ owner asking.
 
 > **WHEN A STEP IS DONE (owner, 2026-12-15).** No step stops until it looks
 > phenomenal, and at the very least clearly better than the old three.js
-> renderer. The owner is spending the week on visuals. Each step proves it with
-> side-by-side pictures (old renderer left, Godot right) in `shots/<step>/cmp_*.jpg`;
-> the chief of staff (the parent session) accepts or sends the step back.
+> renderer. The owner is spending the week on visuals. Steps do NOT screenshot
+> the old renderer (wasted time); the chief of staff (the parent session) judges
+> each step's `shots/<step>/*.jpg` against it and accepts or sends the step back.
 
 ## How the city gets to the screen (step 1, landed)
 

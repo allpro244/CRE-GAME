@@ -48,6 +48,7 @@ func build(P: Dictionary) -> void:
 	var w = get_parent()
 	if w != null and "streets" in w and w.streets != null and "xf" in w.streets:
 		people.set_seats(w.streets.xf)
+		people.set_obstacles(w.streets.xf)
 	tl.append("people %d" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
 	signs = preload("res://signs.gd").new()
 	add_child(signs)
@@ -150,6 +151,10 @@ func _process(delta: float) -> void:
 		var seen := 0
 		var shown := 0
 		var pairs := {}
+		var pin := 0
+		var pus := 0
+		var ppair := 0
+		var pn := 0
 		var npk := 0
 		var tus := 0
 		for k in int(warp / 0.1):
@@ -176,7 +181,15 @@ func _process(delta: float) -> void:
 							shown += 1
 							print("LIFE_OVERLAP t=%.0f s %s x %s at %s" % [k * 0.1, ovp[0], ovp[1], ovp[2]])
 			else:
+				var tp := Time.get_ticks_usec()
 				people._step(0.1)
+				pus += Time.get_ticks_usec() - tp
+				if OS.get_environment("LIFE_PCHECK") != "" and k % 10 == 0:
+					var r: Array = people.check()
+					pin += r[0]; ppair += r[1]; pn += r[2]
+		if OS.get_environment("LIFE_PCHECK") != "":
+			print("LIFE_PCHECK over %.0f s: %d person-seconds inside street furniture, %d walker pairs closer than 0.4 m (of %d person-seconds); people step %.2f ms" % [warp, pin, ppair, pn, pus / 1000.0 / maxf(1.0, warp / 0.1)])
+			get_tree().quit()
 		if check:
 			print("LIFE_OVERLAP incidents %d (pairs), %d of them with a parked car" % [pairs.size(), npk])
 			print("TRAFFIC dead-end turns %d, cars taken off touching %d (unseen), steps touching in sight %d, popped in sight %d" % [traffic.wrong_way, traffic.cleared, traffic.seen_touch, traffic.pops])

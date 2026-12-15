@@ -42,6 +42,17 @@ var p_goal := PackedFloat32Array()  # a door's s on the path this walker is goin
 var p_depth := PackedFloat32Array() # how far in from the kerb that door is
 var p_bucket := PackedInt32Array() # which outfit's mesh a person wears (by the district round them)
 var p_at := PackedVector2Array()    # where each one stood last frame (payload frame): groups gather round it
+var p_dodge := PackedFloat32Array() # metres stepped aside (+ along the kerb's normal) round a tree, a post, a bench
+var avoid := true
+const AVOID_M := 80.0                # people step round things only this near the eye (past it no one can tell)
+var pgrid := {}                     # 2 m cell -> the people standing there last frame
+var obs := {}                       # 4 m cell -> [Vector3(x, y, r)]: the street furniture people keep off (set_obstacles)
+const OBS_CELL := 4.0
+# each kind's footprint as a circle (metres): tree pits and trunks, posts and poles, boxes, benches
+const OBS_R := {"treepit": 1.0, "hydrant": 0.3, "hydrant_aged": 0.3, "lamp": 0.25, "post": 0.2, "signal": 0.3,
+	"namepost": 0.15, "sign": 0.15, "noparking": 0.15, "oneway": 0.15, "meter": 0.15, "mailbox": 0.4,
+	"firealarm": 0.2, "standpipe": 0.25, "newsboxes": 0.6, "wirebin": 0.35, "can": 0.35, "planter": 0.65,
+	"bikerack": 0.6, "bench": 0.5, "subway": 1.6, "bollard": 0.15, "cone": 0.25, "barrier": 0.6, "fountain": 2.5}
 
 # the crowd's figures (blender/people_kit.py): [build][lod] MultiMeshInstance3D, a buffer and
 # a count each; build 0 masc, 1 fem; lod 0 near (subdivided twice), 1 mid, 2 far
@@ -189,6 +200,7 @@ func build(P: Dictionary) -> void:
 	p_x0.resize(n)
 	p_x1.resize(n)
 	p_at.resize(n)
+	p_dodge.resize(n)
 	p_bucket.resize(n)
 	for i in n:
 		_spawn(i)
@@ -232,6 +244,7 @@ func _pick_path() -> int:
 
 
 func _spawn(i: int) -> void:
+	p_dodge[i] = 0.0
 	var slot := i % 10
 	if p_seat[i] >= 0:
 		seat_owner[p_seat[i]] = -1
@@ -428,6 +441,92 @@ func set_doors(pts: Array) -> void:
 # the streets' benches and bus shelters (streets.gd xf: kind -> cell -> [[Transform3D, col]]),
 # each filed on the kerb path beside it: people sit on the benches (two to a bench, facing the
 # street) and wait at the stops
+# the street furniture as circles people keep off (streets.gd's placements): a walker steps
+# round what stands in the way ahead; anyone left inside one is set at its edge
+func set_obstacles(xf: Dictionary) -> void:
+	obs = {}
+	avoid = OS.get_environment("LIFE_NOOBS") == ""   # (the check's control: nobody steps round anything)
+	var nn := 0
+	for kind in xf:
+		var r: float = OBS_R.get(kind, 0.35 if String(kind).begins_with("tree_") else -1.0)
+		if r <= 0.0:
+			continue
+		for k in xf[kind]:
+			for it in xf[kind][k]:
+				var tr: Transform3D = it[0]
+				var q := Vector2(tr.origin.x, -tr.origin.z)
+				var pts := [q]
+				if kind == "bench" or kind == "barrier" or kind == "newsboxes":
+					# long things: a circle at each end too
+					var ax := Vector2(tr.basis.x.x, -tr.basis.x.z).normalized()
+					pts = [q - ax * 0.6, q, q + ax * 0.6]
+				for c in pts:
+					var key := Vector2i(floori(c.x / OBS_CELL), floori(c.y / OBS_CELL))
+					if not obs.has(key):
+						obs[key] = []
+					obs[key].append(Vector3(c.x, c.y, r if kind != "bench" else 0.45))
+					nn += 1
+	print("LIFE people keep off %d pieces of street furniture" % nn)
+
+
+# the obstacle nearest to overlapping p (a body ~0.3 m across): [centre, r] or [] if clear
+func _obstacle_at(p: Vector2, pad: float, who := -1) -> Array:
+	var key := Vector2i(floori(p.x / OBS_CELL), floori(p.y / OBS_CELL))
+	var best := []
+	var bd := 0.0
+	if who >= 0:
+		# (and the other people, where they stood last frame)
+		var k2 := Vector2i(floori(p.x / 2.0), floori(p.y / 2.0))
+		for dx in [-1, 0, 1]:
+			for dy in [-1, 0, 1]:
+				for j in pgrid.get(k2 + Vector2i(dx, dy), []):
+					if j == who:
+						continue
+					var over: float = 0.25 + pad - p_at[j].distance_to(p)
+					if over > bd:
+						bd = over
+						best = [p_at[j], 0.25]
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			for o in obs.get(key + Vector2i(dx, dy), []):
+				var c := Vector2(o.x, o.y)
+				var over: float = o.z + pad - c.distance_to(p)
+				if over > bd:
+					bd = over
+					best = [c, o.z]
+	return best
+
+
+# someone (not i) standing within reach of q last frame, as an obstacle [centre, r]
+func _person_at(i: int, q: Vector2) -> Array:
+	var key := Vector2i(floori(q.x / 2.0), floori(q.y / 2.0))
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			for j in pgrid.get(key + Vector2i(dx, dy), []):
+				if j != i and p_at[j].distance_to(q) < 0.65:
+					return [p_at[j], 0.3]
+	return []
+
+
+# p moved out of anything it stands inside (twice: out of one may be into the next); on a kerb
+# (base, a point on the kerb line, nrm in from it) never out past the kerb into the road: round
+# the building side instead
+func _clear_of(p: Vector2, base := Vector2.INF, nrm := Vector2.ZERO, who := -1) -> Vector2:
+	for k in 2:
+		var o := _obstacle_at(p, 0.28, who)
+		if o.is_empty():
+			break
+		var c: Vector2 = o[0]
+		var away := p - c
+		if away.length() < 0.01:
+			away = nrm if nrm != Vector2.ZERO else Vector2(1, 0)
+		var q := c + away.normalized() * (float(o[1]) + 0.3)
+		if base != Vector2.INF and (q - base).dot(nrm) < 0.35:
+			q = p + nrm * ((c - base).dot(nrm) + float(o[1]) + 0.3 - (p - base).dot(nrm))
+		p = q
+	return p
+
+
 func set_seats(xf: Dictionary) -> void:
 	seats = []
 	stops = []
@@ -539,6 +638,14 @@ func _step(delta: float) -> void:
 	live = live - live % 10
 	for b in cnt.size():
 		cnt[b] = [0, 0, 0]
+	# where everybody stood last frame (2 m cells): a walker steps round people too
+	pgrid = {}
+	for j in live:
+		var q := p_at[j]
+		var key := Vector2i(floori(q.x / 2.0), floori(q.y / 2.0))
+		if not pgrid.has(key):
+			pgrid[key] = []
+		pgrid[key].append(j)
 	for i in live:
 		var mode := p_mode[i]
 		var slot := i % 10
@@ -660,6 +767,21 @@ func _step(delta: float) -> void:
 		var t := (b - a) / seg
 		var nrm := Vector2(-t.y, t.x) * float(path[2])
 		var p := a + t * (s - cum[g]) + nrm * p_off[i]
+		if avoid and not obs.is_empty() and (p - Vector2(eye.x, -eye.z)).length_squared() < AVOID_M * AVOID_M:
+			# round what stands ahead: step aside, to whichever side of it is nearer, and back
+			var want := 0.0
+			if p_mode[i] == WALK:
+				var o := _obstacle_at(p + nrm * p_dodge[i] + t * p_dir[i] * 1.6, 0.35)
+				if o.is_empty():
+					o = _person_at(i, p + nrm * p_dodge[i] + t * p_dir[i] * 1.2)
+				if not o.is_empty():
+					var lat: float = (o[0] - p).dot(nrm)
+					var need: float = float(o[1]) + 0.4
+					want = lat - need if lat > 0.0 else lat + need
+					if p_off[i] + want < 0.4:
+						want = lat + need          # (no room on the kerb side: by the buildings)
+			p_dodge[i] = move_toward(p_dodge[i], want, delta * 1.3)
+			p = _clear_of(p + nrm * p_dodge[i], a + t * (s - cum[g]), nrm, i if p_mode[i] == WALK else -1)
 		if (p - centre).length_squared() > r2 and respawns < 8:
 			respawns += 1
 			_spawn(i)
@@ -703,6 +825,8 @@ func _place_member(i: int, lead: int, slot: int) -> void:
 	var mid := c - t * 0.55
 	var ang := TAU * float(slot) / size
 	var pos := mid + (t * cos(ang) + nrm * sin(ang)) * 0.55
+	if avoid and not obs.is_empty() and (pos - Vector2(eye.x, -eye.z)).length_squared() < AVOID_M * AVOID_M:
+		pos = _clear_of(pos)
 	_write(i, pos, (mid - pos).normalized())
 
 
@@ -944,3 +1068,28 @@ func bucket_of(seed: float) -> int:
 	var sex := 1 if fmod(seed * 13.0, 1.0) < 0.5 else 0
 	var l: Array = by_sex[sex] if not by_sex[sex].is_empty() else by_sex[1 - sex]
 	return l[int(fmod(seed * 29.0, 1.0) * l.size()) % l.size()]
+
+
+# for the people check (life.gd, LIFE_PCHECK): [standing inside street furniture, walker pairs
+# closer than 0.4 m, people counted]; not those on a bench, nor a group's members round their lead
+func check() -> Array:
+	var inside := 0
+	var close := 0
+	var cnt_n := 0
+	for i in live:
+		if p_mode[i] == SIT or (p_mode[i] == GROUP and i % 10 != 0):
+			continue
+		if (p_at[i] - Vector2(eye.x, -eye.z)).length() > AVOID_M:
+			continue
+		cnt_n += 1
+		if not _obstacle_at(p_at[i], 0.15).is_empty():
+			inside += 1
+		if p_mode[i] == WALK:
+			var q := p_at[i]
+			var key := Vector2i(floori(q.x / 2.0), floori(q.y / 2.0))
+			for dx in [-1, 0, 1]:
+				for dy in [-1, 0, 1]:
+					for j in pgrid.get(key + Vector2i(dx, dy), []):
+						if j > i and p_mode[j] == WALK and p_at[j].distance_to(q) < 0.4:
+							close += 1
+	return [inside, close, cnt_n]

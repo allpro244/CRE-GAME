@@ -256,7 +256,7 @@ fn default_odds(s: &GameState, during_build: bool) -> f64 {
 }
 
 /// value.ts restrikeAppraisal
-fn restrike_appraisal(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, bbl: &str) {
+pub(crate) fn restrike_appraisal(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, bbl: &str) {
     let Some(h) = s.holdings.get(bbl).cloned() else { return };
     let mut snap = TownSnap::new(s, p);
     let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { return };

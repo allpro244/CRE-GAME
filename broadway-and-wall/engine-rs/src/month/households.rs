@@ -3226,3 +3226,64 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     *s.households.as_mut().unwrap() = r;
     mo.R.done(s);
 }
+
+// ---------------------------------------------------------------- the savers (investors.ts SAVERS)
+
+/// A month's context read outside the month's tick (no CTX: an island renter's flat reads 1).
+fn mo_outside(s: &GameState) -> Mo {
+    Mo {
+        R: Rand::of(s), x: X::of(s), settling: false, ctx: None, qby: HashMap::new(), held: None,
+        mine: HashSet::new(), outs: None, doors: None, guard: false, own_move_yr: own_move_yr(), freed: HashMap::new(),
+    }
+}
+/// households.ts goalOf: what a household keeps back (its buffer of permanent income, and its deposit if it plans to buy).
+fn goal_of(mo: &Mo, r: &Reg, a: &Cols, i: usize, H: &HomeMkt) -> f64 {
+    buffer_of(a, i) * max(0.0, a.yperm.get(i)) + if plans_to_buy(mo, r, a, i, H) { (DOWN_SAVE + CLOSING) * H.starter } else { 0.0 }
+}
+/// households.ts investableSurplus: the town's savings over every household's goal, and the (weighted) households
+/// that hold some. None with no register.
+pub fn investable_surplus(s: &mut GameState) -> Option<(f64, f64)> {
+    s.households.as_ref()?;
+    if s.households.as_ref().unwrap().a.is_none() { panic!("households: a packed register (unpackHouseholds) is not ported"); }
+    let a = s.households.as_mut().unwrap().a.take().unwrap();
+    let mo = mo_outside(s);
+    let H = home_market(&mo.x);
+    let r = s.households.as_ref().unwrap();
+    let (mut dollars, mut savers) = (0.0, 0.0);
+    for i in 0..n_of(r) {
+        let over = a.sav.get(i) - goal_of(&mo, r, &a, i, &H);
+        if over > 0.0 { dollars += a.wt.get(i) * over; savers += a.wt.get(i); }
+    }
+    s.households.as_mut().unwrap().a = Some(a);
+    Some((dollars, savers))
+}
+/// households.ts commitSavings: savers put up to `alloc` of what they hold over their goal into a fund, the largest
+/// surpluses first, until `amount` is raised; the money leaves their savings. Returns (taken, savers).
+pub fn commit_savings(s: &mut GameState, amount: f64, alloc: f64) -> (f64, f64) {
+    if s.households.is_none() || !(amount > 0.0) { return (0.0, 0.0); }
+    if s.households.as_ref().unwrap().a.is_none() { panic!("households: a packed register (unpackHouseholds) is not ported"); }
+    let mut a = s.households.as_mut().unwrap().a.take().unwrap();
+    let mo = mo_outside(s);
+    let H = home_market(&mo.x);
+    let r = s.households.as_ref().unwrap();
+    let mut over: Vec<(usize, f64)> = Vec::new();
+    for i in 0..n_of(r) {
+        let x = a.sav.get(i) - goal_of(&mo, r, &a, i, &H);
+        if x > 0.0 { over.push((i, x)); }
+    }
+    // Array.prototype.sort is stable; the surpluses are finite
+    over.sort_by(|p, q| q.1.partial_cmp(&p.1).unwrap_or(std::cmp::Ordering::Equal));
+    let (mut rest, mut taken, mut savers) = (amount, 0.0, 0.0);
+    for (i, x) in over {
+        if rest <= 0.0 { break; }
+        let w = a.wt.get(i);
+        let each = alloc * x;
+        if !(each > 0.0) { continue; }
+        let put = min(each, rest / w);
+        a.sav.add(i, -put);
+        taken += w * put; rest -= w * put;
+        savers += w * (put / each);
+    }
+    s.households.as_mut().unwrap().a = Some(a);
+    (taken, savers)
+}

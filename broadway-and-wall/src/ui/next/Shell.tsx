@@ -22,7 +22,7 @@ import { NotesPage } from "@/ui/panels/NotesPage";
 import { SavesPage, SettingsPage, PrimerPage } from "@/ui/panels/MiscPages";
 import { LeasingPage } from "@/ui/panels/LeasingPage";
 import { DebtPage } from "@/ui/panels/DebtPage";
-import { DecisionModal, AlertModal, AuctionModal, DefaultNoticeModal, GameOverPage } from "@/ui/panels/modals";
+import { DecisionModal, AlertModal, DefaultNoticeModal, GameOverPage } from "@/ui/panels/modals";
 import { useNext } from "./nextStore";
 import { FOOT_PAGES, PLACES, placeById, placeOf, visibleTabs, type PlaceId } from "./places";
 import { hudVitals } from "./derive";
@@ -104,7 +104,6 @@ export default function Shell() {
       <AlertModal />
       <DefaultNoticeModal />
       <DecisionModal />
-      <AuctionModal />
       {/* the moments, drawn only when opened from their Inbox row (R6) */}
       <YearReview />
       {moment === "goal" && goalOn && <GoalCard />}

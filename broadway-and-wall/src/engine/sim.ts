@@ -1608,7 +1608,7 @@ function* tickMonthSteps(
   // ...and its leasing edge from its own lettings against everyone's (letRecord.ts, step 9.07).
   viaRs("tickLetEdges", s, () => tickLetEdges(s));
   viaRs("tickFund", s, () => tickFund(s));
-  windDownFund(s, parcels);
+  viaRs("windDownFund", s, () => windDownFund(s, parcels));
   // A raise on the road closes once its time is up and the last vehicle is wound up (fund.ts).
   tickFundRaise(s);
   viaRs("tickTrustNote", s, () => tickTrustNote(s));
@@ -1635,7 +1635,7 @@ function* tickMonthSteps(
   // The mortgage record reconciles against the street the moment the street
   // has finished moving, so the statement the note desk sells out of below is
   // never a month stale.
-  tickLedger(s, parcels);
+  viaRs("tickLedger", s, () => tickLedger(s, parcels));
   // The county's calendar: notices of sale on the street, the July docket,
   // and the August hammer. It reads the street the banks have just had, and
   // it must settle BEFORE the note desk services anything it just resolved.
@@ -1643,7 +1643,7 @@ function* tickMonthSteps(
   // Private credit asks spawn from the same stress the banks just revealed;
   // funding writes Notes that tickNotes will service. Phase B borrow quotes
   // read the same month — banks that just refused a takeout.
-  tickPrivateCredit(s, parcels);
+  viaRs("tickPrivateCredit", s, () => tickPrivateCredit(s, parcels));
   tickPrivateBorrow(s, parcels);
   // The paper desk reads the month the banks and the street have just had:
   // whose capital ratio broke, who stopped leasing, whose building sold out
@@ -1803,14 +1803,14 @@ function* tickMonthSteps(
   // Its principal beyond the schedule — a cure, the sweep, a payoff — it books
   // itself as principal repaid (logPrincipal).
   {
-    const facCash = tickFacility(s, parcels);
+    const facCash = viaRs("tickFacility", s, () => tickFacility(s, parcels));
     if (facCash !== 0) logBooks(s, "debtSvc", facCash);
   }
 
   // DEBT HAS FIRST CLAIM ON LIQUIDITY. Cover a negative balance from the line
   // before the workout desk looks at anybody, then let that desk auto-cure any
   // file the firm can fund. Order matters: NOI → debt → line → workouts.
-  coverCashShortfall(s, parcels);
+  viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
   // ONE NOTICE, NOT A MONTHLY ALARM. A firm that runs its operating account dry
   // and lets the revolver carry the notes is not missing payments, and should
   // not be told it is — but it should be told once that it is now borrowing at
@@ -1832,7 +1832,7 @@ function* tickMonthSteps(
       delete s.loc.payingNotes;
     }
   }
-  tickWorkouts(s, parcels);
+  viaRs("tickWorkouts", s, () => tickWorkouts(s, parcels));
 
   viaRs("chargeFirmMonth", s, () => chargeFirmMonth(s, parcels));
 
@@ -1852,7 +1852,7 @@ function* tickMonthSteps(
   // line still racked up twelve "insolvent" months, lost buildings to seizure,
   // and could end the run while credit remained. Real sponsors draw the
   // revolver before they are insolvent; the month has to do the same.
-  tickLoc(s, parcels);   // interest, sweeps, over-advance call, and the safety draw
+  viaRs("tickLoc", s, () => tickLoc(s, parcels));   // interest, sweeps, over-advance call, and the safety draw
   // Brokers owed a commission from a lease signed short are paid the first
   // month the account or the line can cover it.
   viaRs("settleLeasingPayables", s, () => settleLeasingPayables(s, parcels));
@@ -1893,7 +1893,7 @@ function* tickMonthSteps(
     } else if (s.insolventMs >= 6) {
       // Last draw before the bailiff — if the line still covers the hole,
       // there is nothing to seize.
-      coverCashShortfall(s, parcels);
+      viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
       if (s.cash >= 0) {
         s.insolventMs = 0;
       } else {
@@ -2089,7 +2089,7 @@ function* tickMonthSteps(
         // A seizure can leave cash still short while the revolver still has
         // room (the sale waterfall took the deed; the line was never asked).
         // Draw before the next month's clock reads the balance.
-        coverCashShortfall(s, parcels);
+        viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
         s.news.unshift({
           q: s.month, kind: "warn",
           text: (gpOut
@@ -2110,7 +2110,7 @@ function* tickMonthSteps(
       } else if (locAvailable(s, parcels) > 0 || fundableNow(s, parcels) > 0) {
         // Book empty of seizable deeds (everything in workout / development /
         // coupon-current) but liquidity remains — keep the run alive.
-        coverCashShortfall(s, parcels);
+        viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
         if (s.cash >= 0) s.insolventMs = 0;
       } else if (Object.values(s.developments).some((d) => s.holdings[d.bbl])) {
         // A JOB IN THE GROUND IS STILL AN ASSET. The run used to end here with
@@ -2126,7 +2126,7 @@ function* tickMonthSteps(
           .sort((a, b) => (b.equitySpent + b.drawn) - (a.equitySpent + a.drawn))[0];
         const { address, sunk, gross, surplus, shortfall } = receiverTakesJob(s, parcels, d);
         markSponsor(s, "seized", address, shortfall);
-        coverCashShortfall(s, parcels);
+        viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
         s.news.unshift({
           q: s.month, kind: "warn",
           text: `Receiver took your project at ${address}: site and frame ${Math.round(100 * sunk / Math.max(1, d.costTotal))}% built, valued at ${money(gross)}. `
@@ -2206,7 +2206,7 @@ function* tickMonthSteps(
   // month the gate reads.
   viaRs("reconcileSupplyQueue", s, () => reconcileSupplyQueue(s, parcels));
   // a lot folded into a site after the loan desks' tick: its owner's note was paid at that sale
-  retireFoldedLoans(s, parcels);
+  viaRs("retireFoldedLoans", s, () => retireFoldedLoans(s, parcels));
   // the tender a typical builder expects by the job's size, on the books as the month closes (the land residual's hard cost)
   viaRs("strikeExpectedTenders", s, () => strikeExpectedTenders(s));
   // THE MONTH CLOSES THE SAME WAY HOWEVER MANY MONTHS ARE RUN. Both used to
@@ -3043,13 +3043,6 @@ export function attentionItems(s: GameState, parcels?: ParcelTable | null): Atte
         lastM: o.expiresM,
       });
     }
-  }
-  // The July docket is live for one month — miss it and the lots are gone.
-  if (s.auction && s.month < s.auction.m) {
-    out.push({
-      key: `auction:${s.auction.m}`,
-      label: `County foreclosure docket — ${s.auction.lots.length} lot${s.auction.lots.length === 1 ? "" : "s"}, hammer ${monthLabel(s.auction.m)}`,
-    });
   }
   // A note tells you it has stopped paying ONCE. The key carries the month it
   // told you, so it can never stop the clock a second time.

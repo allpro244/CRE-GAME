@@ -12,8 +12,6 @@ export type AttentionPage =
 export type AttentionRoute = {
   page?: AttentionPage;
   bbl?: string;
-  /** Open the July auction card. */
-  auction?: boolean;
   /** Which view of the page to land on (e.g. Players → "street"). */
   view?: string;
 };
@@ -85,7 +83,6 @@ export function routeAttention(key: string, game: GameState | null): AttentionRo
   if (head === "street-book") return { page: "market" };
   // The entity desk lives in the rival's drawer on the Street table (City → Players).
   if (head === "take-private") return { page: "players", view: "street" };
-  if (head === "auction") return { page: "market", auction: true };
   if (head === "line-over" || head === "cash-runway") return { page: "debt" };
   if (head === "cash") return { page: "books" };
   if (head === "ti-book" || head === "sheet-review") return { page: "leasing" };

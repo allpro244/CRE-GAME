@@ -136,6 +136,21 @@ function sideOf(t: RsTable): Record<string, (s: GameState, ret: unknown) => unkn
  * Install the Rust-driven month: the parcel table and adjacency loaded into the Rust engine, and sim.ts's step and
  * mark hooks pointed at it. Returns the handle that counts what it drove and takes the hooks off again.
  */
+/**
+ * FIELDS TYPESCRIPT REPLACES AND NEVER EDITS, so a reader may hold the old object as a record of the old values.
+ * value.ts's land memo gate (LAND_GATE) keeps the very `tierCtx` and `bandStamp` it was built on, and bands.ts
+ * stampBands writes new ones each January: a crossing that patched January's numbers into the old objects edited the
+ * gate's record with them, so the gate held, and last year's land residuals were served on this year's bands
+ * (seed 12007, month 12: firms' walk-away prices on land talks $1,000 apart; RUST_PORT_PLAN.md). A changed one is
+ * swapped for a new object, as TypeScript does.
+ */
+const REPLACED: (keyof GameState["econ"])[] = ["tierCtx", "bandStamp"];
+function fresh(s: GameState, src: Partial<GameState>): GameState {
+  const e = s.econ as unknown as Obj, n = src.econ as unknown as Obj | undefined;
+  if (e && n) for (const k of REPLACED) if (e[k] !== undefined && JSON.stringify(e[k]) !== JSON.stringify(n[k])) delete e[k];
+  return s;
+}
+
 export function installRsDrive(rs: RsEngine, t: RsTable, adjacency: Record<string, string[]> | null, o: RsDriveOptions = {}): RsDrive {
   const p = rs.parcels_load(JSON.stringify(t.parcels()));
   if (String(p).startsWith("error")) throw new Error(`rsDrive: parcels_load: ${p}`);
@@ -155,7 +170,7 @@ export function installRsDrive(rs: RsEngine, t: RsTable, adjacency: Record<strin
    *  the book object and a revision (rivalDebt.ts LOAN_REV): a takeout written in Rust left later TypeScript steps on
    *  a stale index (month close's finding: an extra start at seed 550991, month 3), so the revision moves. */
   const land = (s: GameState, text: string) => {
-    if (!o.replace) patchInto(s, JSON.parse(text));
+    if (!o.replace) { const src = JSON.parse(text) as Partial<GameState>; patchInto(fresh(s, src), src); }
     else { const next = JSON.parse(text, rsReviver) as Obj; for (const k of Object.keys(s)) delete (s as unknown as Obj)[k]; Object.assign(s, next); }
     migrateNegs(s);
     loanBookTouched();

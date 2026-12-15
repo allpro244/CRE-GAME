@@ -2912,7 +2912,19 @@ harness or the page installs it.
   (`negs.*|firm:rN.priv.W`, `offers[0].price`) are $1,000 apart. It is not a wrong port: rs-shadow over the same
   12 months shows every step identical. It is not held mode: crossing at every step differs at the same place.
   And it is not rivals.ts RESERVE: it differs with that memo bypassed. It is TypeScript memory that a crossing
-  leaves stale; the bisect over the driven steps is in the next entry.
+  leaves stale.
+  **CAUSE (bisected with `--only`): stampBands' crossing.** value.ts's land memo gate (`LAND_GATE`) keeps the very
+  `econ.tierCtx` and `econ.bandStamp` objects it was built on, as its record of the bands. TypeScript's stampBands
+  assigns new objects each January, so the gate sees new data and clears the memo. A crossing patched January's
+  numbers into the old objects, editing the gate's own record, so the gate held, and last year's land residuals
+  were served on this year's bands. A deep copy taken after the patch could not help: by then the gate's record
+  already matched. **Fix (rsDrive.ts `REPLACED`):** a crossing swaps a changed `tierCtx`/`bandStamp` for a new
+  object, as TypeScript does. Seed 12007 then matches through month 14. TRAP for the switch-on: patching in place
+  is right for objects TypeScript edits (views keyed on them must survive) and wrong for objects it replaces when a
+  reader keeps the old one as a record. Any new such field goes in `REPLACED`.
+- **Still open:** on today's main, seed 12007 also differs at month 5 (`econ.landIx`, firms' `looks.seen/pass`),
+  with or without that fix. That is the identity-memo class corporate is bisecting, and the firms' RESERVE fix
+  (#1335).
 
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 

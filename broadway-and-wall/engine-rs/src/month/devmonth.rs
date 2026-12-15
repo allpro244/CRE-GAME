@@ -429,7 +429,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         let carried = max(0.0, round(lb + mb));
         if matches!(h.mezz, Some(crate::state::Nullable::Val(_))) { h.mezz = Some(crate::state::Nullable::Null); }
         let bal = d.loanBalance.0 + carried;
-        h.loan = crate::state::Nullable::Val(Loan { dflt: None, origValue: None, product: "miniperm".into(), floating: Some(!fixed_tk), bench: if fixed_tk { None } else { LoanBench::from_js("long") },
+        h.loan = crate::state::Nullable::Val(Loan { dflt: None, renewedM: None, origValue: None, product: "miniperm".into(), floating: Some(!fixed_tk), bench: if fixed_tk { None } else { LoanBench::from_js("long") },
             points: None, recourse: None, prepay: LoanPrepay::from_js("open"), prepayUntilM: Some(JsNum(month)), kicker: None, extensions: None,
             principal: JsNum(bal), balance: JsNum(bal), ratePct: JsNum(take_rate), spread: JsNum(MINI_PERM_SPREAD), ioUntilM: JsNum(month + MINI_PERM_IO_M), amortYears: JsNum(30.0),
             maturityM: JsNum(month + MINI_PERM_TERM_M), monthlyPmt: JsNum(round((bal * take_rate) / 100.0 / 12.0)), capPremium: None, minDSCR: JsNum(1.05), maxLTV: JsNum(0.9), sweep: false,

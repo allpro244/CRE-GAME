@@ -152,7 +152,7 @@ console.log("— (v) the old leak: a junior balloon file's cure prices and retir
 // and, on its own file, its default interest), the senior's after that.
 console.log("— (vi) on the steps the junior takes the first loss, each hole to its own holder —");
 {
-  // To the July sale: the file in foreclosure, the firm with no cash and no line.
+  // To the foreclosure sale: the file in foreclosure, the firm with no cash and no line.
   const toSteps = (junior, o = {}) => {
     const { g: s, bbl: b } = setup();
     const h = s.holdings[b];
@@ -162,15 +162,14 @@ console.log("— (vi) on the steps the junior takes the first loss, each hole to
     if (o.recourse) h.loan.recourse = true;
     E.openWorkout(s, b, "arrears", 1, junior);
     const w = s.workouts[b];
-    w.stage = "foreclosure"; w.saleM = s.month; w.accrued = o.accrued ?? 0;
+    w.stage = "foreclosure"; w.saleM = s.month - 1; w.accrued = o.accrued ?? 0;
     s.cash = 0;
     const owed = Math.round(h.loan.balance + h.mezz.balance + w.accrued);
-    s.auction = { m: s.month, deposit: 0, lots: [{ id: `A${s.month}-${b}`, bbl: b, address: "the test building", kind: "yours", debt: owed, holder: w.lender, borrower: "You", upset: owed, est: asIs }] };
     const sName = E.loanLender(h.loan), mName = h.mezz.holder ?? "Cordage Debt Partners";
     const co = (n) => E.lenderByName(s, n)?.chargeOffsTotal ?? NaN;
     const before = { sen: co(sName), mez: co(mName), cash: s.cash, dep: E.depositsOn(h) };
     const claim = { sen: h.loan.balance + (junior ? 0 : w.accrued), mez: h.mezz.balance + (junior ? w.accrued : 0) };
-    E.tickAuction(s, parcels);
+    E.settleForeclosures(s, parcels);
     const ex = s.exits.at(-1);
     return {
       gone: !s.holdings[b] && !!ex && ex.bbl === b, sName, mName, claim, lender: w.lender,

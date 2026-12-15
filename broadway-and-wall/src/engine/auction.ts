@@ -181,8 +181,8 @@ function estimate(s: GameState, asIs: number): number {
  */
 export const FIRST_SALE_M = 31;
 
-/** Every file whose July has passed, settled on the foreclosing party's credit bid. */
-function foreclosureSales(s: GameState, parcels: ParcelTable) {
+/** Every file whose July has passed, settled on the foreclosing party's credit bid (exported for the tests). */
+export function settleForeclosures(s: GameState, parcels: ParcelTable) {
   const july = s.month - 1;
   let sold = 0;
   // your note on a firm's deed: your credit bid takes it
@@ -356,5 +356,5 @@ export function tickAuction(s: GameState, parcels: ParcelTable) {
   tickBankForeclosures(s, parcels);
   // A funded reinstate pulls your building out of the sale BEFORE it settles.
   reinstateFundedForeclosures(s, parcels);
-  if (s.month >= FIRST_SALE_M && s.month % 12 === 7) foreclosureSales(s, parcels);
+  if (s.month >= FIRST_SALE_M && s.month % 12 === 7) settleForeclosures(s, parcels);
 }

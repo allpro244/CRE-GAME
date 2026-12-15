@@ -57,15 +57,11 @@ const ALLOWED = {
     strikeDeal: "earnest money at the handshake — books to the deed in full at the closing",
     closeAgreed: "the earnest-money credit at the closing (the same dollars as above)",
     forfeitDeposit: "a dead deal's earnest money, reclassified to G&A — no deed",
-    registerAuctionBids: "auction registration deposit — the deed's price books in full at the hammer",
-    resolveAuction: "overbid on your own note's lot — the equity sits in the note",
     buyNote: "a mortgage note, not a deed",
     fundPrivateAsk: "a private loan, not a deed",
     seizeDeposits: "uninsured cash at a failed bank, booked as a claim on the receiver — no deed",
   },
   sold: {
-    registerAuctionBids: "auction registration deposit returned on re-registration",
-    resolveAuction: "auction registration deposit rolled back; a note paid off at the hammer",
     acceptPortfolioBid: "the crossed facility repaid out of package proceeds — pool principal",
     accelerate: "a receiver's surplus on a crossed pool",
     serviceNotes: "note payoffs and sales", modifyNote: "note paydown", sellNote: "note sale",
@@ -144,15 +140,14 @@ const fail = (msg) => { failed = true; console.log(`FAIL  ${msg}`); };
     };
     (g.leasingPayables ??= []).push({ bbl, amount: 50_000, m: g.month });
     E.openWorkout(g, bbl, "arrears", h.loan.monthlyPmt * 3, false);
-    Object.assign(g.workouts[bbl], { stage: "foreclosure", saleM: g.month, accrued: 0 });
-    // no cash and the line fully drawn: nothing pulls the lot off the docket
+    Object.assign(g.workouts[bbl], { stage: "foreclosure", saleM: g.month - 1, accrued: 0 });
+    // no cash and the line fully drawn: nothing pulls the file out of the sale
     g.cash = 0;
     const room = E.locAvailable(g, parcels);
     g.loc = { drawnTotal: 0, interestPaid: 0, ...(g.loc ?? {}), balance: (g.loc?.balance ?? 0) + room };
-    g.auction = { m: g.month, deposit: 0, lots: [{ id: `A${g.month}-${bbl}`, bbl, address: "the forced case", kind: "yours", debt: bal, holder: g.workouts[bbl].lender, borrower: "You", upset: bal, est: asIs }] };
     const p0 = structuredClone(g._deedProbe ?? { tot: {} });
     const lease0 = g.books.at(-1).leasing;
-    E.tickAuction(g, parcels);
+    E.settleForeclosures(g, parcels);
     const exited = !g.holdings[bbl] && g.exits.at(-1)?.bbl === bbl;
     const atExit = { booked: g.books.at(-1).leasing - lease0, tagged: (g._deedProbe.tot.leasing ?? 0) - (p0.tot.leasing ?? 0), owed: structuredClone(g.leasingPayables ?? []) };
     g.cash = 5_000_000;             // the next month the firm has money

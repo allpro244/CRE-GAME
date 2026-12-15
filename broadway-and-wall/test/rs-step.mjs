@@ -59,6 +59,8 @@ const ALL = {
   tickPlanning: (s) => E.tickPlanning(s, parcels, Object.keys(parcels)),
   // a broker's off-market call (actions.ts tickBrokerCalls), over the table's lots in its order
   tickBrokerCalls: (s) => E.tickBrokerCalls(s, parcels, Object.keys(parcels)),
+  // broker.ts tickEarlyLooks: private windows closing (actions.ts tickListingAbsorption's first step)
+  tickEarlyLooks: (s) => E.tickEarlyLooks(s),
   // not a step: whether an off-market ask earns the call on yield (value.ts worthTheCall), on every 17th lot at
   // 0.95, 1.05 and 1.3 times its street value, against the tape as it stands
   worthCallAll: (s) => Object.keys(parcels).filter((_, i) => i % 17 === 3).flatMap((b) => {
@@ -2918,6 +2920,22 @@ const PREP = {
     // an ask whose deed is still the firm's and still free of liens: nobody wrote it
     for (const a of x.privateAsks) if (rand() < 0.5 && a.rivalId !== "gone") { delete x.cityLoans?.[a.bbl]; x.notes = (x.notes ?? []).filter((n) => n.bbl !== a.bbl); if (x.holdings?.[a.bbl]) x.holdings[a.bbl].loan = null; }
     if (rand() < 0.3) x.nextPrivateAskId = 40;
+  },
+  // the tape's listings in private windows: a firm's quiet call closing or not, a broker's early look closing, still
+  // open or never set, on a deed in talks or owned or neither, from a broker with a relationship on file or none
+  tickEarlyLooks: (x) => {
+    const m = x.month;
+    const vias = ["Hollis & Crane", "Marlowe Realty", "Gone Brokers"];
+    x.brokerRel = { "Hollis & Crane": { name: "Hollis & Crane", fees: 1e5, lastFeeM: m - 5, ignores: 1 }, "Marlowe Realty": { name: "Marlowe Realty", fees: 0, lastFeeM: m - 20, ignores: 0 } };
+    const owned = Object.keys(x.holdings ?? {});
+    for (const li of x.listings ?? []) {
+      const u = rand();
+      if (u < 0.25) { li.quietFrom = "firm-x"; li.earlyUntilM = m - 1 + Math.floor(rand() * 3); }
+      else if (u < 0.75) { li.via = vias[Math.floor(rand() * 3)]; li.earlyUntilM = m - 1 + Math.floor(rand() * 3); }
+      else if (u < 0.85) li.via = vias[0];
+      if (rand() < 0.15) (x.talks ??= {})[li.bbl] = { bbl: li.bbl, sellerKind: "local", sellerName: "an owner", yourPrice: 1e6, theirPrice: 1.2e6, round: 1, maxRounds: 4, openedM: m - 1, note: "" };
+    }
+    if (owned.length && x.listings?.length) { x.listings[0].bbl = owned[0]; x.listings[0].via = vias[0]; x.listings[0].earlyUntilM = m; }
   },
   // the line's book (creditAll's) and a facility on two or more of the deeds (one gone): floating or fixed, inside
   // its first year or not, interest-only or amortising, sized under or over the pool, current or months in arrears,

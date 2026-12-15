@@ -18,6 +18,7 @@ pub mod leasing;
 pub mod offmarket;
 pub mod queries;
 pub mod quotes;
+pub mod reputation;
 pub mod settings;
 
 /// What an action answers besides the state.
@@ -88,6 +89,7 @@ const RUNS: &[Run] = &[
     leasing::run,
     offmarket::run,
     queries::run,
+    reputation::run,
     settings::run,
 ];
 

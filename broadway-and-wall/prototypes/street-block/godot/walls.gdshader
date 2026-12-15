@@ -305,6 +305,10 @@ Surf ground_floor(Ctx c, Surf S) {
 		float si = floor(c.m.x / sb);
 		float sx = (fract(c.m.x / sb) - 0.5) * sb;
 		float sr = hash(vec2(si + c.seed * 41.0, c.top));
+		float sth = hash(vec2(si * 1.7 + c.seed * 5.0, 9.1));
+		// the trade: 0 deli, 1 bank, 2 cafe, 3 dry cleaner, 4 pharmacy, 5 boutique, 6 restaurant, 7 other
+		int trade = sth < 0.16 ? 0 : (sth < 0.24 ? 1 : (sth < 0.38 ? 2 : (sth < 0.48 ? 3 : (sth < 0.58 ? 4 : (sth < 0.74 ? 5 : (sth < 0.86 ? 6 : 7))))));
+		if (trade == 1 && !masonry) trade = 4;
 		bool pier = abs(sx) > sb * 0.5 - (masonry ? 0.32 : 0.12) || c.m.x < 0.4 || c.m.x > c.len - 0.4;
 		// which units are empty: the building's vacant share, spread over its units by a fixed order
 		// (world.gd _awnings uses the same rule, so an empty unit has no awning either)
@@ -319,6 +323,8 @@ Surf ground_floor(Ctx c, Surf S) {
 			if (sr > 0.6) sc = vec3(0.06, 0.06, 0.06);
 			if (sr > 0.78) sc = vec3(0.55, 0.42, 0.12);
 			if (sr > 0.9) sc = c.tr * 0.9;
+			if (trade == 1) sc = c.tr * 1.05;   // a bank: a stone frieze, nothing painted on it
+			if (trade == 4) sc = vec3(0.6, 0.62, 0.6);
 			if (pier && masonry) return flat_surf(c.kind == K_CASTIRON ? c.frame : mix(c.wall, c.tr, 0.4), 0.8);
 			if (vacant) sc = mix(c.wall, vec3(0.5, 0.49, 0.47), 0.6) * (0.85 + 0.15 * vnoise(c.m * vec2(3.0, 9.0)));   // the last tenant's board, painted out
 			// a blank painted board (the tenant's name is the life step's): a moulded frame top and
@@ -347,15 +353,25 @@ Surf ground_floor(Ctx c, Surf S) {
 		// 1 an aluminium storefront (thin frame, glass nearly to the pavement), 2 a bodega (a
 		// shutter box under the sign, posters on the glass, a tiled riser), 3 a cafe (a panelled
 		// timber wainscot, a half curtain behind the glass)
-		float sth = hash(vec2(si * 1.7 + c.seed * 5.0, 9.1));
-		int sty = sth < 0.38 ? 0 : (sth < 0.62 ? 1 : (sth < 0.82 ? 2 : 3));
+		// its front: 0 painted timber, 1 aluminium, 2 bodega, 3 cafe wainscot, 4 bank (stone and
+		// bronze), 5 folding glass doors
+		int sty = trade == 0 ? 2 : (trade == 1 ? 4 : (trade == 2 ? 5 : (trade == 3 || trade == 4 ? 1 : (trade == 6 ? 3 : (trade == 5 ? 0 : (hash(vec2(si, c.seed * 3.0)) < 0.5 ? 0 : 1))))));
 		if (c.kind == K_CASTIRON && sty == 1) sty = 0;
+		// a roll-down security gate, part way down (opening up, or the shop between shifts)
+		float gate = hash(vec2(si * 4.1, c.seed * 9.0)) < 0.14 ? 0.4 + 1.2 * hash(vec2(si, c.seed * 23.0)) : 0.0;
 		float pk = hash(vec2(si * 2.3, c.seed * 17.0));
 		vec3 paint = pk < 0.2 ? vec3(0.03, 0.09, 0.05) : (pk < 0.4 ? vec3(0.18, 0.03, 0.03) : (pk < 0.55 ? vec3(0.02, 0.04, 0.1) : (pk < 0.7 ? vec3(0.02) : (pk < 0.85 ? vec3(0.55, 0.5, 0.4) : vec3(0.12, 0.16, 0.18)))));
-		vec3 fc = sty == 0 ? paint : (sty == 1 ? (pk < 0.5 ? vec3(0.5, 0.52, 0.53) : vec3(0.07, 0.06, 0.05)) : (sty == 2 ? vec3(0.4, 0.42, 0.43) : vec3(0.1, 0.06, 0.035)));
-		float fwid = sty == 1 ? 0.035 : 0.06;
-		float rh = sty == 1 ? 0.12 : (sty == 3 ? 0.95 : 0.5);
-		bool tran = sty == 0 || sty == 3;
+		vec3 fc = sty == 0 ? paint : (sty == 1 ? (pk < 0.5 ? vec3(0.5, 0.52, 0.53) : vec3(0.07, 0.06, 0.05)) : (sty == 2 ? vec3(0.4, 0.42, 0.43) : (sty == 4 ? vec3(0.32, 0.2, 0.08) : (sty == 5 ? vec3(0.04) : vec3(0.1, 0.06, 0.035)))));
+		if (trade == 4) fc = vec3(0.75, 0.76, 0.76);   // a pharmacy's white frame
+		float fwid = sty == 1 || sty == 5 ? 0.035 : 0.06;
+		float rh = sty == 1 ? 0.12 : (sty == 3 ? 0.95 : (sty == 5 ? 0.06 : (sty == 4 ? 0.7 : 0.5)));
+		bool tran = sty == 0 || sty == 3 || sty == 4;
+		if (gate > 0.0 && !vacant && py > sy0 - gate && py < sy0) {
+			Surf s = flat_surf(texture(tex_shutter, vec2(c.m.x / 3.0, -py / 3.0)).rgb * 0.6, 0.5);
+			s.metal = 0.4;
+			if (py < sy0 - gate + 0.05) s.alb = vec3(0.15);   // the bottom bar
+			return s;
+		}
 		float sbox = sty == 2 ? 0.38 : 0.0;   // the roller-shutter housing
 		if (sty == 2 && py > sy0 - sbox) {
 			Surf s = flat_surf(vec3(0.42, 0.43, 0.44) * (fract(py / 0.06) < 0.15 ? 0.8 : 1.0), 0.45); s.metal = 0.5;
@@ -378,6 +394,7 @@ Surf ground_floor(Ctx c, Surf S) {
 				s.alb = fc * (field ? (abs(py - rh + 0.17) < 0.02 ? 0.5 : 0.9) : 1.15);
 			}
 			if (sty == 1) s.alb = fc * 0.9;
+			if (sty == 4) { s.alb = vec3(0.09, 0.08, 0.08) * (0.9 + 0.2 * vnoise(c.m * 9.0)); s.rough = 0.15; if (abs(py - rh + 0.06) < 0.03) s.alb = c.tr; }
 			if (abs(py - rh + 0.08) < 0.03 && sty == 0) s.alb *= 1.5;
 			return s;
 		}
@@ -385,6 +402,16 @@ Surf ground_floor(Ctx c, Surf S) {
 		float rev = in_door ? (sty == 1 ? 0.25 : 1.1) : (sty == 1 ? 0.06 : 0.12);
 		vec2 g = q + c.d.xy / c.d.z * rev;
 		if (in_door) {
+			if (g.y < 0.0 && c.d.y < 0.0 && sty != 1) {
+				// the recessed entry's floor: a mosaic threshold (black and white, or terrazzo)
+				float zf = py / (-c.d.y / c.d.z);
+				vec2 fp = vec2(sx + c.d.x / c.d.z * zf, zf);
+				vec2 tl = floor(fp / 0.06);
+				float tk = pk < 0.5 ? mod(tl.x + tl.y, 2.0) : 0.5 + 0.3 * hash(tl);
+				vec3 tc = pk < 0.5 ? mix(vec3(0.06), vec3(0.75, 0.74, 0.7), tk) : vec3(0.55, 0.5, 0.45) * tk;
+				if (abs(fp.y - 0.04) < 0.04) tc = vec3(0.45, 0.4, 0.3);   // the brass nosing
+				return flat_surf(tc * 0.7, 0.3);
+			}
 			if (abs(g.x - dx) > 0.55 || g.y > 2.5) return flat_surf(c.wall * 0.35, 0.8);   // the recess
 			if (abs(g.x - dx) > 0.55 - fwid * 1.3 || g.y > 2.5 - fwid * 1.3 || g.y < 0.1 || (sty != 1 && abs(g.y - 1.05) < 0.05)) return flat_surf(fc, 0.4);
 			if (sty == 1 && abs(g.x - dx - 0.3) < 0.02 && abs(g.y - 1.05) < 0.3) { Surf s = flat_surf(vec3(0.7), 0.2); s.metal = 0.9; return s; }   // the pull
@@ -394,6 +421,8 @@ Surf ground_floor(Ctx c, Surf S) {
 		bool frame = abs(abs(sx) - (sb * 0.5 - 0.42)) < fwid || abs(py - rh - 0.03) < fwid * 0.7 || abs(py - top_g + 0.03) < fwid * 0.7;
 		if (tran) frame = frame || abs(py - tz) < 0.05;
 		if (sty == 1 && sb > 4.2) frame = frame || abs(abs(sx) - sb * 0.22) < fwid * 0.6;   // the storefront's mullions
+		if (sty == 5) frame = frame || abs(fract((sx + sb) / 0.62) - 0.5) > 0.47 || abs(py - 1.0) < 0.02;   // folding glass doors, leaf by leaf
+		if (sty == 4) frame = frame || abs(fract((sx + sb) / 1.2) - 0.5) > 0.47;   // the bank's bronze bars
 		if (tran && !frame && py > tz) frame = abs(fract((sx + sb) / 0.9) - 0.5) > 0.47;   // the transom's bars
 		if (frame) return flat_surf(fc, sty == 1 ? 0.3 : 0.45);
 		if (vacant && vk < 0.6) {
@@ -436,11 +465,43 @@ Surf ground_floor(Ctx c, Surf S) {
 			s.emi = bare * exp(-t * 0.12) * (1.0 - c.fres * 0.8) * 0.45;
 			return s;
 		}
+		// a layer 0.6 m behind the glass: a boutique's mannequins, a dry cleaner's bagged garments
+		if ((trade == 5 || trade == 3) && py > rh) {
+			float zl = 0.6;
+			vec2 lp = vec2(sx, py) + c.d.xy / c.d.z * zl;
+			if (trade == 5) {
+				float mx = fract(lp.x / 1.4 + si * 0.3) * 1.4 - 0.7;
+				float mh = hash(vec2(floor(lp.x / 1.4 + si * 0.3), si));
+				bool fig = (length(vec2(mx, (lp.y - 1.68) * 0.85)) < 0.1)                                 // the head
+					|| (lp.y > 0.95 && lp.y < 1.55 && abs(mx) < 0.17 - 0.06 * smoothstep(1.2, 0.95, lp.y))   // the torso
+					|| (lp.y > 0.35 && lp.y < 0.95 && abs(mx) < 0.2 + 0.08 * (0.95 - lp.y))                 // the dress or coat
+					|| (lp.y < 0.35 && abs(mx) < 0.015);                                                      // the stand
+				if (fig && mh > 0.25) {
+					vec3 cl = vec3(hash(vec2(mh, 1.0)), hash(vec2(mh, 2.0)), hash(vec2(mh, 3.0))) * 0.5;
+					vec3 fcol = lp.y > 1.55 ? vec3(0.85, 0.83, 0.8) : cl;
+					Surf s = flat_surf(c.FD.rgb * 0.1, 0.05); s.spec = 0.3; s.emi = fcol * 0.8 * (1.0 - c.fres * 0.8); return s;
+				}
+			} else if (lp.y > 1.0 && lp.y < 2.2) {
+				float bx = fract(lp.x / 0.12);
+				vec3 bag = vec3(0.7, 0.72, 0.74) * (0.8 + 0.2 * hash(vec2(floor(lp.x / 0.12), 1.0)));
+				if (abs(lp.y - 2.15) < 0.02) bag = vec3(0.3);   // the rail
+				if (bx > 0.1) { Surf s = flat_surf(c.FD.rgb * 0.1, 0.05); s.spec = 0.4; s.emi = bag * 0.7 * (1.0 - c.fres * 0.8); return s; }
+			}
+		}
+		if (trade == 4 && py > top_g - 0.95 && py < top_g - 0.25 && abs(sx) < 0.35) {
+			// a pharmacy's green cross, lit, hung in the window
+			vec2 cp = vec2(sx, py - (top_g - 0.6));
+			if ((abs(cp.x) < 0.1 && abs(cp.y) < 0.3) || (abs(cp.y) < 0.1 && abs(cp.x) < 0.3)) { Surf s = flat_surf(vec3(0.05, 0.5, 0.15), 0.4); s.emi = vec3(0.05, 0.6, 0.15) * 0.8; return s; }
+		}
 		float fr = sr + si * 0.37;
+		if (trade == 1) fr = 4.5 / 26.55;
+		if (trade == 2) fr = 1.5 / 26.55;
+		if (trade == 4) fr = 0.5 / 26.55;
+		if (trade == 3 || trade == 5) fr = 2.5 / 26.55;
 		// the fit-out goes with the front: a bodega is a grocery, a cafe front a cafe or a restaurant
 		// (shop_inside picks kind floor(fract(r * 5.31) * 5): 0 grocery, 1 cafe, 3 restaurant)
 		if (sty == 2) fr = 0.5 / 26.55;
-		if (sty == 3) fr = (sr < 0.5 ? 1.5 : 3.5) / 26.55;
+		if (sty == 3) fr = 3.5 / 26.55;
 		vec3 inside = shop_inside(vec2(g.x, g.y), c.d, sb, fr, lit);
 		s.emi = inside * (1.0 - c.fres * 0.8) * 0.9;
 		return s;

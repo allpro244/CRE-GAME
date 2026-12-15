@@ -238,7 +238,14 @@ func _build_ground() -> void:
 # ------------------------------------------------------------------ buildings
 
 static func _h(s: String) -> float:
-	return float(abs(s.hash()) % 10000) / 10000.0
+	# String.hash is djb2-like: two strings differing only in their last character (neighbouring
+	# lots' bbls, unit 3 and unit 4) hash a few counts apart, so every roll came out the same for a
+	# row of neighbours. An integer finaliser (Wang/Murmur-style) spreads them.
+	var h := s.hash() & 0xffffffff
+	h = (((h >> 16) ^ h) * 0x45d9f3b) & 0xffffffff
+	h = (((h >> 16) ^ h) * 0x45d9f3b) & 0xffffffff
+	h = (h >> 16) ^ h
+	return float(h % 10000) / 10000.0
 
 
 # Families: the pattern book is godot/facades.gd (the old renderer's familyFor, ported, and one
@@ -486,7 +493,7 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 		if not long:
 			if _unit_vacant(vac, seed, si_):
 				continue   # an empty unit (walls.gdshader draws it with the same rule)
-			var hk := _h("%.1f,%.1f,%d" % [p.x, p.y, si_])
+			var hk := _h("%d,awn,%.1f,%.1f" % [si_, p.x, p.y])   # the unit first: String.hash of strings differing only at the end barely differs
 			if hk < 0.22:
 				continue   # this tenant has no awning
 			col = _lin(AWNINGS[int(hk * 977.0) % AWNINGS.size()])

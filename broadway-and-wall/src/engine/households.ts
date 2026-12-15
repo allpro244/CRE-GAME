@@ -73,7 +73,7 @@ import { logBooks } from "./types";
 import { HH_RENT_SHARE0, shortIndexOf, recordDeal, OPENING_VAC, SF_PER_HOME } from "./market";
 import { resolveRecBare, useRentableSf, M_PER_DEG_LAT, HARD_COST_PSF, constructionTypeMult, SOFT_COST, CONTINGENCY } from "./value";
 import { LAND_SHARE_TYPICAL } from "./tax";
-import { flatUnitSf, priceFlats, flatComps, flatWaitAt, heldFlatsDoor, freeWeeksFor, inPlacePsf, MF_EPS, type FlatRoll } from "./streetRolls";
+import { flatUnitSf, priceFlats, flatComps, flatWaitAt, clockWaitAt, heldFlatsDoor, freeWeeksFor, inPlacePsf, MF_EPS, type FlatRoll } from "./streetRolls";
 import { HH_SIZE, INCOME_SIGMA, TAX_INS, DTI, COMMUTE, REF_HOME, medianIncome, mortgageRate, fundamentalHomePsf } from "./homeprice";
 import { hash01 } from "./hash";
 import { gumbel } from "./tenantMarket";
@@ -2047,7 +2047,13 @@ function moveLogOf(a: HouseholdArrays, i: number, rent: number, e: Econ): number
 /**
  * THE RENEWAL A SITTING TENANT IS OFFERED: the new-lease ask less what a turn
  * would cost the landlord spread over the lease (a month made ready and the
- * months its cards say a flat waits for a signer, `fm`). It follows the
+ * months the town's clock says a flat waits for a signer at its ask, `fm`):
+ * the rent a month that keeping the flat let pays as much as a turn does —
+ * a turn's months dark, then a lease at the ask — so
+ * face x LEASE_M / (LEASE_M + turnM). (It was face x (1 - turnM/LEASE_M),
+ * a year's rent against a year's: that counts the turn's dark months but
+ * not the lease the turn buys, and came to nothing at a twelve-month wait.)
+ * It follows the
  * street down as well as up: renewal rents fell with new-lease rents in the
  * soft markets of 2009-10 and 2020 (RealPage and Yardi trade-outs) [S~]. It
  * was held at 97% of the rent paid; once households weighed a renewal
@@ -2059,7 +2065,7 @@ function renewalOffer(b: Block): number {
   // (the face, not the first year's rent: free weeks are a new lease's, step 6; or the face itself where its owner offers that, `ra`)
   if (b.ra) return faceOf(b);
   const turnM = MAKE_READY_M + Math.max(0, b.fm ?? 0);
-  return faceOf(b) * Math.max(0, 1 - turnM / LEASE_M);
+  return faceOf(b) * LEASE_M / (LEASE_M + turnM);
 }
 /**
  * An island household moving for family or other reasons signs another
@@ -5086,7 +5092,8 @@ function writeRolls(s: GameState, r: HouseholdRegister, B: { list: Block[] }, se
     f.ld = door?.x.length ?? 0;
     for (const x of door?.x ?? []) if (x >= rel - 1e-9) f.yes++;
     // ...and how long a flat waits for a signer at the ask the player set (its renewals are priced against it)
-    f.fm = +flatWaitAt(f, door?.u ?? 0, rel, e.rentIdx.multifamily).toFixed(2);
+    // (the town's clock at its ask, as the street's blocks read it, streetRolls.ts `priceFlats`; its own cards before the town has let a flat)
+    f.fm = +(clock !== undefined && (door?.u ?? 0) > 0 ? clockWaitAt(clock, MAKE_READY_M, rel, comp) : flatWaitAt(f, door?.u ?? 0, rel, e.rentIdx.multifamily)).toFixed(2);
     f.ask = +((12 * b.let) / Math.max(1, b.unitSf)).toFixed(2);
     f.mkt = +(f.ask / Math.max(1e-6, b.rel ?? 1)).toFixed(2);
     // its posted free weeks, and the rent they let its households off this month (on the books: value.ts operatingStatement)

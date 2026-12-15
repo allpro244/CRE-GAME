@@ -2647,12 +2647,22 @@ export function priceFlats(roll: FlatRoll, cards: number[] | undefined, free: nu
     const months = 1 + hist.length;
     let Wb = 0;
     for (const p of pts) if (p.x >= (roll.px ?? 0) - 1e-4) Wb += p.w;
-    roll.fm = +Math.min(LEASE_M, waitM(free, Math.max(1e-9, Wb / months))).toFixed(2);
+    // ONE WAIT, THE ONE IT PRICES ON (2026-12-15). Its renewals price a turn
+    // against `fm`; it was read off the block's own cards while its ask was
+    // read off the town's clock — the reading the comment above sets aside
+    // because a few leads a month make a long wait out of a town letting in
+    // days. A block whose cards showed no lead at its ask read twelve months
+    // (the rail), the renewal less a turn came to nothing, an offer of 0
+    // read as "not yet answered", and the household that had chosen to stay
+    // was moved out at its lease end: 40% of the answers, about a third of
+    // the island's moves (seed 0, year 5). Now the wait is the clock's, at
+    // the block's own ask: the same months the ask was stepped on. [D]
+    roll.fm = +(clock !== undefined ? clockWaitAt(clock, readyM, roll.px ?? px0, comp) : Math.min(LEASE_M, waitM(free, Math.max(1e-9, Wb / months)))).toFixed(2);
     roll.ld = now.length;
     return;
   }
   roll.ld = 0;
-  roll.fm = 0;
+  roll.fm = free > 0 && clock !== undefined ? +clockWaitAt(clock, readyM, roll.px ?? px0, comp).toFixed(2) : 0;
   if (free > 0 && clock !== undefined) return;
   if (comp !== undefined) roll.px = +comp.toFixed(5);
 }
@@ -2664,6 +2674,10 @@ export function priceFlats(roll: FlatRoll, cards: number[] | undefined, free: nu
  * Read after `priceFlats` has filed this month's cards. LEASE_M when nobody
  * at that rent came.
  */
+/** The months a flat stands empty past its make-ready at ask `x` (log, over the going rents `comp`), read off the town's clock as `priceFlats` steps on it. */
+export function clockWaitAt(clock: number, readyM: number, x: number, comp: number | undefined): number {
+  return Math.max(0, clock - readyM) * Math.exp(MF_EPS * (x - (comp ?? 0)));
+}
 export function flatWaitAt(roll: FlatRoll, free: number, x: number, idxNow = 1): number {
   // (as `priceFlats`: nothing listed, or nobody ever at the door, is no wait it can read)
   const hist = roll.cq ?? [];

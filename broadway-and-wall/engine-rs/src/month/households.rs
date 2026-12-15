@@ -2199,11 +2199,11 @@ fn break_lease(s: &mut GameState, r: &Reg, a: &mut Cols, i: usize) {
         }
     }
 }
-/// households.ts `renewalOffer`: the new-lease ask less a turn's cost over the lease, or 0.97 of the rent now.
+/// households.ts `renewalOffer`: the rent a month that pays as much as a turn (its months dark, then a lease at the ask), or the face where its owner offers that.
 fn renewal_offer(b: &Block) -> f64 {
     if b.ra { return face_of(b); }
     let turn_m = MAKE_READY_M + max(0.0, b.fm.unwrap_or(0.0));
-    face_of(b) * max(0.0, 1.0 - turn_m / LEASE_M)
+    face_of(b) * LEASE_M / (LEASE_M + turn_m)
 }
 fn move_within(r: &mut Reg, a: &mut Cols, b: &Block, i: usize, m: f64) -> bool {
     a.blk.set(i, b.idx as f64); a.rent.set(i, face_of(b)); a.free.set(i, free_months_of(b)); a.leaseEnd.set(i, m + 12.0); a.renew.set(i, 0.0);
@@ -2261,15 +2261,19 @@ fn price_flats(roll: &mut impl Roll, cards: Option<&Vec<f64>>, free: f64, comp: 
         let bx = roll.px().map_or(0.0, |v| v.0);
         let mut Wb = 0.0;
         for p in &pts { if p.0 >= bx - 1e-4 { Wb += p.1; } }
-        *roll.fm() = Some(JsNum(fixed(min(LEASE_M, wait_m(free, max(1e-9, Wb / months))), 2)));
+        // streetRolls.ts: the wait it prices on, the town's clock at its own ask (its cards before the town has let a flat)
+        let fm = match clock { Some(c) => clock_wait_at(c, ready_m, roll.px().map_or(px0, |v| v.0), comp), None => min(LEASE_M, wait_m(free, max(1e-9, Wb / months))) };
+        *roll.fm() = Some(JsNum(fixed(fm, 2)));
         *roll.ld() = Some(JsNum(now.len() as f64));
         return;
     }
     *roll.ld() = Some(JsNum(0.0));
-    *roll.fm() = Some(JsNum(0.0));
+    *roll.fm() = Some(JsNum(match clock { Some(c) if free > 0.0 => fixed(clock_wait_at(c, ready_m, roll.px().map_or(px0, |v| v.0), comp), 2), _ => 0.0 }));
     if priced { return; }
     if let Some(c) = comp { *roll.px() = Some(JsNum(fixed(c, 5))); }
 }
+/// streetRolls.ts `clockWaitAt`: the months past its make-ready a flat stands empty at ask `x`, off the town's clock.
+fn clock_wait_at(clock: f64, ready_m: f64, x: f64, comp: Option<f64>) -> f64 { max(0.0, clock - ready_m) * exp(MF_EPS * (x - comp.unwrap_or(0.0))) }
 fn flat_wait_at(roll: &mut impl Roll, free: f64, x: f64, idx_now: f64) -> f64 {
     let hist = roll.cq().clone().unwrap_or_default();
     if hist.is_empty() || !(free > 0.0) { return 0.0; }
@@ -2365,7 +2369,8 @@ fn write_rolls(mo: &Mo, s: &mut GameState, r: &Reg, a: &Cols, B: &Blocks, seek_w
         let rel = log(max(1e-6, b.rel.unwrap_or(1.0)));
         f.ld = Some(JsNum(d.map_or(0.0, |d| d.x.len() as f64)));
         if let Some(d) = d { for x in &d.x { if *x >= rel - 1e-9 { f.yes = JsNum(f.yes.0 + 1.0); } } }
-        f.fm = Some(JsNum(fixed(flat_wait_at(&mut f, d.map_or(0.0, |d| d.u), rel, idx_now), 2)));
+        let fm = match clock { Some(c) if d.map_or(0.0, |d| d.u) > 0.0 => clock_wait_at(c, MAKE_READY_M, rel, comp), _ => flat_wait_at(&mut f, d.map_or(0.0, |d| d.u), rel, idx_now) };
+        f.fm = Some(JsNum(fixed(fm, 2)));
         let ask = fixed((12.0 * b.let_) / max(1.0, b.unit_sf), 2);
         f.ask = Some(JsNum(ask));
         f.mkt = Some(JsNum(fixed(ask / max(1e-6, b.rel.unwrap_or(1.0)), 2)));

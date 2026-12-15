@@ -638,6 +638,7 @@ func _markings(mb, M: Dictionary) -> void:
 		var across := Vector2(-u.y, u.x)
 		# stripes run along the traffic: bars 0.5 m wide, 3 m long, every 1.1 m from the kerb
 		var L := a.distance_to(b)
+		crossings.append([(a + b) * 0.5, u, L * 0.5])
 		var s := 0.3
 		while s + 0.5 <= L:
 			var c := a + u * (s + 0.25)
@@ -1358,6 +1359,43 @@ func _place_sheds() -> void:
 		_put_xf("shed_cap", Transform3D(b, g3((e0 if fwd else e1).x, (e0 if fwd else e1).y, KERB_H)))
 
 
+# The angle (radians) the face line turns at vertex i.
+func _bend(pts: PackedVector2Array, i: int) -> float:
+	var d0 := (pts[i] - pts[i - 1]).normalized()
+	var d1 := (pts[i + 1] - pts[i]).normalized()
+	return acos(clampf(d0.dot(d1), -1.0, 1.0))
+
+
+# May a car park here (centre q, the kerb along t, the road toward nrm)? Not within 6 m of a
+# crossing's stripes (nor on them), and wholly in the parking lane: its kerb side by the
+# footway, its own body off it.
+var _cross_grid: Dictionary = {}
+
+func _may_park(q: Vector2, t: Vector2, nrm: Vector2, clen: float) -> bool:
+	if _cross_grid.is_empty():
+		_cross_grid[Vector2i(1 << 20, 0)] = []
+		for cr in crossings:
+			var c: Vector2 = cr[0]
+			var k := Vector2i(floori(c.x / 25.0), floori(c.y / 25.0))
+			if not _cross_grid.has(k):
+				_cross_grid[k] = []
+			_cross_grid[k].append(cr)
+	var k0 := Vector2i(floori(q.x / 25.0), floori(q.y / 25.0))
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			for cr in _cross_grid.get(k0 + Vector2i(dx, dy), []):
+				var c: Vector2 = cr[0]; var u: Vector2 = cr[1]; var half: float = cr[2]
+				var e := Geometry2D.get_closest_point_to_segment(q, c - u * (half + 1.0), c + u * (half + 1.0))
+				# the stripes are 3 m wide (1.5 m either side), the stop line 3.7 m back
+				if q.distance_to(e) < clen * 0.5 + 1.5 + 6.0:
+					return false
+	if on_footway(q) or on_footway(q - nrm * 0.6):
+		return false
+	if not on_footway(q - nrm * 1.6):
+		return false
+	return true
+
+
 # A car's length from its kit model (the life step's bodies), measured once.
 var _car_lens: Dictionary = {}
 
@@ -1661,6 +1699,12 @@ func _faces() -> void:
 			# and the kerb is not a bus or bike lane
 			if road < 4.2 or _lane_kind(a, road) != "":
 				continue
+			# off bends: where the face turns more than ~12 degrees without a corner, keep the
+			# last 8 m before and after the vertex clear (a car there sits out in the road)
+			if not _turn(pts, i, true) and i > 0 and _bend(pts, i) > 0.2:
+				s0 = maxf(s0, 8.0)
+			if not _turn(pts, i + 1, false) and i + 2 < pts.size() and _bend(pts, i + 1) > 0.2:
+				s1 = minf(s1, L - 8.0)
 			# each car takes its own length (the life kit's bodies: van 5.4 m, cab 5.0, sedan
 			# 4.85) and leaves 1.0-1.6 m to the next, as drivers do; an empty slot now and then
 			var s := s0 + 0.5
@@ -1677,6 +1721,8 @@ func _faces() -> void:
 					break
 				var mid_s := s + clen * 0.5
 				var free: bool = absf(mid_s - hyd) > 5.0 and not (mid_s > stop_zone.x and mid_s < stop_zone.y) and absf(mid_s - works) > 8.0
+				if free:
+					free = _may_park(kerb + t * mid_s + nrm * 1.15, t, nrm, clen)
 				if free and slot % 4 == 2:
 					var mq := kerb + t * s - nrm * 0.45
 					_put("meter", g3(mq.x, mq.y, KERB_H), _yaw_of(-nrm) - PI * 0.5)

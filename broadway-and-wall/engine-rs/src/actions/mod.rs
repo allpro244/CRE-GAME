@@ -12,6 +12,7 @@
 use crate::state::types::GameState;
 use serde_json::Value;
 
+pub mod assembly;
 pub mod attention;
 pub mod buy;
 pub mod buying;
@@ -109,6 +110,7 @@ pub fn text(args: &[Value], i: usize) -> String { arg(args, i).as_str().unwrap_o
 /// so the order decides nothing.
 type Run = fn(&str, &mut GameState, &[Value]) -> Option<Outcome>;
 const RUNS: &[Run] = &[
+    assembly::run,
     buy::run,
     buying::run,
     city::run,

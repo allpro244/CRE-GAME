@@ -204,6 +204,9 @@ func build_ground(world) -> void:
 	for gname in ["city_wet", "city_snow", "city_season"]:
 		if not have.has(StringName(gname)):
 			RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.25 if gname == "city_season" else 0.0)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--season="):   # dev pictures: 0 spring .. 1 bare winter
+			RenderingServer.global_shader_parameter_set("city_season", float(a.split("=")[1]))
 	P = world.P
 	_index_sidewalks()
 	_index_ground()

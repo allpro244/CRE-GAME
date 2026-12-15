@@ -711,8 +711,24 @@ func _process(delta: float) -> void:
 
 	var h := _cam_height()
 	var far: float = V["tiers"]["label_far"]
-	for l in district_labels:
-		l.visible = h > far
+	# district names: shown from high up, but never on top of one another (far aerials
+	# squeeze them together): the nearest wins, any whose screen box overlaps it is hidden
+	var shown: Array[Rect2] = []
+	var ds := district_labels.duplicate()
+	ds.sort_custom(func(a, b): return a.global_position.distance_squared_to(cam.global_position) < b.global_position.distance_squared_to(cam.global_position))
+	for l in ds:
+		var vis: bool = h > far and not cam.is_position_behind(l.global_position)
+		if vis:
+			var sp := cam.unproject_position(l.global_position)
+			var w: float = 14.0 * l.text.length() + 20.0
+			var r := Rect2(sp - Vector2(w * 0.5, 22.0), Vector2(w, 44.0))
+			for o in shown:
+				if o.intersects(r):
+					vis = false
+					break
+			if vis:
+				shown.append(r)
+		l.visible = vis
 	# down among the buildings (under ~40 m) the street speaks for itself: no floating names or values
 	var street := walking or h < 40.0
 	for l in near_labels:   # place names: the neighbourhood you are looking at, not the whole city at once

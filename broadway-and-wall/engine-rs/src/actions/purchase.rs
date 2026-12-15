@@ -145,6 +145,10 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     let mut holding: Holding = serde_json::from_value(hj).expect("a holding");
     // the numbers on the struct, not through JSON (a NaN stays a number, as TypeScript keeps it)
     holding.condIdx = Some(JsNum(cond_idx0));
+    // the price's own fields too: at a NaN price TypeScript keeps `assessed` (null in its JSON), where the json! above
+    // would read it back as absent
+    holding.costBasis = JsNum(price + round(price * T::BUY_CLOSING));
+    holding.assessed = Some(JsNum(price));
     if product != "cash" && bq.principal > 0.0 {
         let prod = qt::product_by_id(product).unwrap_or_else(|| qt::products().next().unwrap());
         let uw_basis = bq.uw_basis;

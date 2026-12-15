@@ -20,7 +20,8 @@ const purchaseCase = (x) => {
     : u < 0.86 ? (held(x).length ? pick(held(x)) : "9999999999") : u < 0.9 ? pick([...Object.keys(x.civicLand ?? {}), ...Object.keys(x.cityGroundLeases ?? {}), "0-nowhere"])
     : u < 0.94 && (x.cityJobs ?? []).length ? pick(x.cityJobs).bbl : pick(bbls);
   const ask = li.find((l) => l.bbl === bbl)?.ask ?? 3e6;
-  const price = Math.round(ask * pick([1, 1, 0.67, 3]));
+  // a price that is not a number (a jittered market's NaN): the deed and its books carry it as TypeScript does
+  const price = rand() < 0.08 ? NaN : Math.round(ask * pick([1, 1, 0.67, 3]));
   const product = rand() < 0.35 ? "cash" : pick(E.PRODUCTS).id;
   // a failed firm's deed, which a desk holds as its receiver (portfoliosale.ts buyPortfolio)
   const failed = (x.rivals ?? []).find((r) => r.failedM !== undefined && r.bbls.includes(bbl));

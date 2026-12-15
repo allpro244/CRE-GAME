@@ -689,6 +689,16 @@ func is_unit_vacant(bbl: String, wall_len: float, si: int) -> bool:
 	return _unit_vacant(vac, _tint(bbl).a, si)
 
 
+# The life step's {t:"signs"} items straight from the page: let (0..1) is the leased share of a
+# building's shop floor (absent = fully let). Turns them into set_shop_vacancy's form.
+func set_shop_let(sign_items: Array) -> void:
+	var v := []
+	for it in sign_items:
+		if it.has("let"):
+			v.append({"bbl": str(it["bbl"]), "vacant": 1.0 - float(it["let"])})
+	set_shop_vacancy(v)
+
+
 func set_shop_vacancy(items: Array) -> void:
 	var nv := {}
 	for it in items:

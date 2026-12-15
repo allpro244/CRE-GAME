@@ -290,7 +290,11 @@ def truck(name="car_truck", mixer=False):
          inset=0.03, tumble=0.03, sill=0.75, hatch=True, flat_roof=True, kind="cab", p=p, y0=cy, axles=(cab_L / 2 - 1.3 + 0.0,), rake_f=8.0, rake_r=0.0, corner=0.15)
     for s in (-1, 1):
         p.box((s * W * 0.4, -L / 2 - 0.01, 0.95), (0.22, 0.04, 0.22), TAIL)
-    p.box((0, L / 2 + 0.04, 0.75), (W * 0.98, 0.12, 0.3), BLACK)               # the front bumper
+    # the steel bumper under the cab's own front (car_body.py wraps the cab's cover above it),
+    # flush with the cab's face, on the frame rails
+    p.box((0, L / 2 - 0.06, 0.56), (W * 0.96, 0.16, 0.2), GREY)
+    for s in (-1, 1):
+        p.box((s * 0.45, L / 2 - 0.3, 0.56), (0.12, 0.4, 0.12), BLACK)
     body_L = L - cab_L - 0.25
     by = -L / 2 + body_L / 2
     if mixer:

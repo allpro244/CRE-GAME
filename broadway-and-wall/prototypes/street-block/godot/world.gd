@@ -130,9 +130,25 @@ class MB:
 		vu2.push_back(uv2); vu2.push_back(uv2); vu2.push_back(uv2)
 		vc.push_back(col); vc.push_back(col); vc.push_back(col)
 
+	# a quad as two triangles: the winding is checked once for both (they share the plane), and
+	# the six corners pushed directly (the cells stage builds ~half a million of these)
 	func quad(mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, uv := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], uv2 := Vector2.ZERO, col := Color.WHITE) -> void:
-		tri(mat, a, b, c, n, uv[0], uv[1], uv[2], uv2, col)
-		tri(mat, a, c, d, n, uv[0], uv[2], uv[3], uv2, col)
+		var s := _s(mat)
+		var v: PackedVector3Array = s["v"]
+		var vn: PackedVector3Array = s["n"]
+		var vu: PackedVector2Array = s["uv"]
+		var vu2: PackedVector2Array = s["uv2"]
+		var vc: PackedColorArray = s["c"]
+		var ua: Vector2 = uv[0]; var ub: Vector2 = uv[1]; var uc: Vector2 = uv[2]; var ud: Vector2 = uv[3]
+		if (b - a).cross(c - a).dot(n) > 0.0:
+			# reversed: a, c, b and a, d, c
+			v.push_back(a); v.push_back(c); v.push_back(b); v.push_back(a); v.push_back(d); v.push_back(c)
+			vu.push_back(ua); vu.push_back(uc); vu.push_back(ub); vu.push_back(ua); vu.push_back(ud); vu.push_back(uc)
+		else:
+			v.push_back(a); v.push_back(b); v.push_back(c); v.push_back(a); v.push_back(c); v.push_back(d)
+			vu.push_back(ua); vu.push_back(ub); vu.push_back(uc); vu.push_back(ua); vu.push_back(uc); vu.push_back(ud)
+		for k in 6:
+			vn.push_back(n); vu2.push_back(uv2); vc.push_back(col)
 
 	func commit() -> ArrayMesh:
 		var m := ArrayMesh.new()
@@ -367,6 +383,9 @@ func _bidx_build() -> void:
 			lo = Vector2(min(lo.x, v.x), min(lo.y, v.y))
 			hi = Vector2(max(hi.x, v.x), max(hi.y, v.y))
 		var e := [r, float(b["base"]), float(b["height"]), str(b["bbl"]), Rect2(lo, hi - lo).grow(0.01), bi]
+		if not vols_of_bbl.has(e[3]):
+			vols_of_bbl[e[3]] = []
+		vols_of_bbl[e[3]].append(e)
 		for cx in range(floori(lo.x / 30.0), floori(hi.x / 30.0) + 1):
 			for cy in range(floori(lo.y / 30.0), floori(hi.y / 30.0) + 1):
 				var k := Vector2i(cx, cy)
@@ -680,7 +699,11 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				door_at = L * 0.5
 				if g == G_DOOR and L > 9.0:
 					door_at = L * (0.25 if tint.b < 0.5 else 0.75)
-		var flags := (64 if party[i] else 0) | (32 if street[i] else 0) | clampi(roundi(float(shop_vac.get(bbl, 0.0)) * 15.0), 0, 15)
+		# corners: 16 if the wall before this one also faces the street (a street corner at the
+		# wall's start), 128 if the wall after it does (at its end)
+		var cf0 := 16 if open[(i - 1 + N) % N] and lens[(i - 1 + N) % N] > 2.0 else 0
+		var cf1 := 128 if open[(i + 1) % N] and lens[(i + 1) % N] > 2.0 else 0
+		var flags := (64 if party[i] else 0) | (32 if street[i] else 0) | cf0 | cf1 | clampi(roundi(float(shop_vac.get(bbl, 0.0)) * 15.0), 0, 15)
 		var col := Color(wc.r, wc.g, wc.b, flags / 255.0)
 		var n := Vector3(e.y, 0, e.x) / L
 		var y1 := top + para
@@ -767,20 +790,21 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 
 
 # The rings of the same building's taller volumes standing on this roof (a setback's tower).
+var vols_of_bbl: Dictionary = {}   # bbl -> its volumes' bidx entries (_bidx_build)
+
 func _uppers(ring: PackedVector2Array, top: float, bbl: String, vid: int) -> Array:
 	var out := []
 	if bbl == "" or vid < 0:
 		return out
 	if bidx.is_empty():
 		_bidx_build()
-	var c := _centroid(ring)
-	var seen := {}
-	for v in ring:
-		for it in bidx.get(Vector2i(floori(v.x / 30.0), floori(v.y / 30.0)), []) + bidx.get(Vector2i(floori(c.x / 30.0), floori(c.y / 30.0)), []):
-			if it[3] != bbl or it[5] == vid or seen.has(it[5]) or float(it[1]) < top - 0.6 or float(it[2]) <= top + 1.0:
-				continue
-			seen[it[5]] = true
-			out.append(it[0])
+	var mine: Array = vols_of_bbl.get(bbl, [])
+	if mine.size() < 2:
+		return out
+	for it in mine:
+		if it[5] == vid or float(it[1]) < top - 0.6 or float(it[2]) <= top + 1.0:
+			continue
+		out.append(it[0])
 	return out
 
 
@@ -2202,6 +2226,7 @@ func _kit_materials() -> Dictionary:
 		"pot": _kit(_lin("8a4a2c"), 0.8),
 		"slab": _kit(Color(0.78, 0.78, 0.76), 0.8, 0.0, "concrete_wall_008", 2.0),   # balcony slabs: the slab's own concrete
 		"glass": _kit(Color(0.08, 0.1, 0.12), 0.08, 0.3),
+		"stoop": _kit(Color(0.78, 0.74, 0.66), 0.75),   # dressed limestone, like the door surrounds (untextured: the concrete photo turned it tan)
 		"balslab": _kit(Color(0.72, 0.72, 0.7), 0.7),   # balcony slabs: painted, edge and soffit alike
 		"fascia": _kit(Color("3a3835"), 0.35, 0.6),   # dark bronze-grey metal
 		"railglass": _railglass(),   # balustrade glass: see-through, glossy, a little green

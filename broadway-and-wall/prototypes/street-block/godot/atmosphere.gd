@@ -128,12 +128,14 @@ func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
 	env.glow_hdr_threshold = 1.0
 	env.glow_hdr_scale = 2.0
 	env.adjustment_enabled = true
-	env.ssao_radius = 2.0
-	env.ssao_intensity = 2.2
-	env.ssao_power = 1.6
-	env.ssao_detail = 0.6
+	# contact shade: a tight radius so kerbs, steps and building bases sit on the ground,
+	# and a little of it on direct light too (real contact shadows darken sunlit corners)
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 3.0
+	env.ssao_power = 1.5
+	env.ssao_detail = 1.0
 	env.ssao_horizon = 0.06
-	env.ssao_light_affect = 0.15
+	env.ssao_light_affect = 0.3
 	env.ssil_radius = 6.0
 	env.ssil_intensity = 0.8
 	env.ssr_max_steps = 64

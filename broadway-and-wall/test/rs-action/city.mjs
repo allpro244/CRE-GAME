@@ -12,6 +12,12 @@ function cityState(x) {
   for (const b of bbls.filter((_, i) => i % 211 === 7).slice(0, 3)) if (rand() < 0.5) (x.civicLand ??= {})[b] = { kind: "park", fromM: x.month - 2 };
   if (rand() < 0.3) for (const k of USES) if (x.econ.stock?.[k] !== undefined && rand() < 0.4) x.econ.stock[k] = 0;
 }
+/** cityState, and a register with no mainland market, or none at all (an old save). */
+function hhState(x) {
+  cityState(x);
+  if (x.households && rand() < 0.2) delete x.households.mk;
+  else if (rand() < 0.12) delete x.households;
+}
 const civic = (s) => [...Object.keys(s.civicLand ?? {}).slice(0, 3), ...held(s).slice(0, 2), ...OTHER];
 
 export default {
@@ -26,5 +32,7 @@ export default {
     cases: (s) => [...held(s), "0-none"].flatMap((b) => USES.map((u) => [b, u])) },
   supportableOcc: { read: true, refused: (r) => r === null, ts: (s, [b, u]) => { const r = E.resolveRec(parcels, s, b); return r ? E.supportableOcc(s.econ, r, u) : null; }, prep: cityState,
     cases: (s) => [...held(s), ...OTHER, "0-none"].flatMap((b) => [[b], ...USES.map((u) => [b, u])]) },
+  payInDollars: { read: true, refused: (r) => r === null, ts: (s) => E.payInDollars(s), prep: hhState, cases: () => [[]] },
+  mainlandStats: { read: true, refused: (r) => r === null, ts: (s) => E.mainlandStats(s), prep: hhState, cases: () => [[]] },
   isCivicLand: { read: true, refused: (r) => !r, ts: (s, [b]) => E.isCivicLand(s, b), prep: cityState, cases: (s) => civic(s).map((b) => [b]) },
 };

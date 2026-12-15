@@ -124,6 +124,10 @@ const ALL = {
     }
     return out;
   },
+  // workout.ts tickWorkouts: a month of every default file of the player's
+  tickWorkouts: (s) => E.tickWorkouts(s, parcels),
+  // workout.ts reinstateFundedForeclosures: filings the firm can cure or keep current pulled off the docket
+  reinstateFundedForeclosures: (s) => E.reinstateFundedForeclosures(s, parcels),
   // households.ts tickHouseholdRegister, on a state whose register is seeded
   tickHouseholdRegister: (s) => { if (s.households) E.tickHouseholdRegister(s, parcels); },
   // leasing.ts signLoi on every live letter at the player's buildings (renewals, expansions, new leases, some
@@ -1960,6 +1964,40 @@ const PREP = {
     else if (z < 0.4) { x.cash = 1e4; x.loc.balance = fin(E.locLimit(x, parcels), 0) + 1e6; x.cash = fin(E.monthlyDebtService(x), 0) + 2e5 * rand(); }
     const d0 = Object.values(x.developments ?? {})[0];
     if (d0 && rand() < 0.4) for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.3) x.developments[h.bbl] = { ...JSON.parse(JSON.stringify(d0)), bbl: h.bbl };
+  },
+  // tickLoanAll's notes, and a default file on many of them: every cause and stage, senior or junior, matured or
+  // not (an extension spent or not), serviced for months, due now or later, in its sixth month, a fund or a firm
+  // that bought the paper, desks healthy, stretched or failed, the building's last year covering its coupon or not;
+  // a file on a deed no longer held
+  tickWorkouts: (x) => {
+    PREP.tickLoanAll(x);
+    const m = x.month, causes = ["arrears", "balloon", "covenant"], stages = ["notice", "forbearance", "foreclosure"];
+    const names = (x.lenders ?? []).map((l) => l.name).concat(["Gotham Note Partners", x.rivals?.[0]?.name ?? "A Firm"]);
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (!h.loan && !h.mezz) continue;
+      if (rand() < 0.6) {
+        const junior = !!h.mezz && h.mezz.balance > 0 && rand() < 0.4;
+        (x.workouts ??= {})[h.bbl] = { bbl: h.bbl, lender: names[Math.floor(rand() * names.length)], startM: m - Math.floor(rand() * 13), stage: stages[Math.floor(rand() * 3)],
+          cause: causes[Math.floor(rand() * 3)], cure: 1e5 * rand(), decideM: m + Math.floor(rand() * 5) - 2, asks: Math.floor(rand() * 2), missedMs: 0,
+          ...(junior ? { junior: true } : {}), ...(rand() < 0.4 ? { servicing: true, servicedMs: Math.floor(rand() * 14) } : {}), ...(rand() < 0.5 ? { accrued: 5e4 * rand() } : {}),
+          ...(rand() < 0.3 ? { saleM: m + 3 } : {}) };
+      }
+      const L = h.loan;
+      if (L) {
+        if (rand() < 0.4) L.maturityM = m - Math.floor(rand() * 20);
+        if (rand() < 0.3) L.extensions = 1;
+        if (rand() < 0.3) L.sweep = false;
+        if (rand() < 0.3 && names.length) L.holder = names[Math.floor(rand() * names.length)];
+      }
+      if (rand() < 0.6) h.hist = [[m - 1, 0, 0, (rand() - 0.2) * 1e6]];
+    }
+    if (rand() < 0.3) (x.workouts ??= {})["9999999999"] = { bbl: "9999999999", lender: "First Harbor Bank", startM: m, stage: "notice", cause: "arrears", cure: 1, decideM: m, asks: 0, missedMs: 0 };
+    for (const l of x.lenders ?? []) { const u = rand(); if (u < 0.2) l.capital = l.book * 0.02; else if (u < 0.35) l.delinquent = 0.1; }
+    for (const k of Object.keys(x.lenderRel ?? {})) if (rand() < 0.5) x.lenderRel[k] = Math.floor(rand() * 100);
+  },
+  reinstateFundedForeclosures: (x) => {
+    PREP.tickWorkouts(x);
+    for (const w of Object.values(x.workouts ?? {})) if (rand() < 0.7) w.stage = "foreclosure";
   },
   // the line's books (creditAll's), then every kind of note: floating (its cap expiring, off the short index), fixed,
   // interest-only or amortising, on its holiday or not, a desk that tests LTV or not, held by a firm; appraised long

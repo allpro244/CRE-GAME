@@ -37,6 +37,8 @@ fn product_row(id: &str) -> (&'static str, bool) {
     let r = T::LOAN_PRODUCT_ROWS.iter().find(|r| r.0 == id).unwrap_or(&T::LOAN_PRODUCT_ROWS[0]);
     (r.1, r.2)
 }
+/// debt.ts productById(id).lender
+pub fn product_lender(id: &str) -> &'static str { product_row(id).0 }
 /// debt.ts loanLender
 pub fn loan_lender(l: &Loan) -> String { l.holder.clone().unwrap_or_else(|| product_row(&l.product).0.to_string()) }
 /// debt.ts ltvTested

@@ -378,8 +378,6 @@ for s, k in (("R", 1), ("L", -1)):
     # layered pauldron: a dome over the shoulder, a second plate overlapping below it, a grey rim
     o = dome(X(SH + Vector((0.012, 0, 0.022))), (0.088, 0.094, 0.034), rot=(0, 0.62 * k, 0), segments=36)
     finish(o, "armour", f"upper_arm.{s}")
-    o = dome(X(SH + Vector((0.068, 0, -0.03))), (0.064, 0.078, 0.024), rot=(0, 1.08 * k, 0), segments=32)
-    finish(o, "armour", f"upper_arm.{s}")
     o = dome(X(SH + Vector((0.008, 0, 0.016))), (0.09, 0.096, 0.016), rot=(0, 0.62 * k, 0), flat=1.0, segments=36)
     finish(o, "shell", f"upper_arm.{s}")
     # gloved hand: palm, curled fingers, thumb, an orange knuckle plate. Built for the right

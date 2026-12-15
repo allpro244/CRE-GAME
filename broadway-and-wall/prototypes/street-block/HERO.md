@@ -75,8 +75,9 @@ Keys are ignored while the page is typing (`city._keys_blocked()`).
 
     # all animations, 5 moments each (Vulkan is fine for this small scene)
     godot --path /tmp/godot-dev --resolution 300x380 -s res://hero_view.gd -- --sheet=out.png --frames=5 --yaw=40
-    # the hero in the city (use the OpenGL driver: lavapipe Vulkan is ~10x slower; ~35 s a frame)
-    godot --rendering-driver opengl3 --path /tmp/godot-dev --resolution 960x540 -- --shot=out.png --frames=3 \
+    # the hero in the city: Forward+ (Vulkan, lavapipe) ~2 min a picture; --rendering-driver opengl3 for quick looks
+    # (if facades come out black or magenta, delete the stale wall_tex_v1_* cache in the user:// folder)
+    godot --path /tmp/godot-dev --resolution 1280x720 -- --shot=out.png --frames=2 \
       --payload-file=assets/payload-metro.json --walk=-39,76,30 --cam=30,10 \
       --sim="4,W;2,W;1.2,W+jump;3,W+swing;1.5,W;2.2,W+swing" --cam=f150,-10,1.6 --tier=0
     # the same run headless, printing state/position/speed every 0.25 s

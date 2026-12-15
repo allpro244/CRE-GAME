@@ -59,6 +59,7 @@ var air_t := 0.0
 var perch_check := 0.0
 var perched := false
 var perch_yaw := 0.0
+var perch_gap := 0.0      # metres to the drop when perching: he steps up to the lip first
 var bank := 0.0
 var look_mod: Node = null
 var look_target: Node3D = null
@@ -562,6 +563,11 @@ func _physics(dt: float, jump_key: bool) -> void:
 				move_t += dt
 			else:
 				move_t = max(0.0, move_t - dt * 4.0)
+			if wish == Vector3.ZERO and perched and perch_gap > 0.75:
+				# idle near a roof's edge: walk up to the lip to crouch there
+				var f := Vector3(-sin(perch_yaw), 0, -cos(perch_yaw))
+				wish = f * 0.6
+				perch_gap -= 2.2 * 0.6 * dt
 			var top: float = 1.8 if walk else lerp(5.2, 8.6, clamp((move_t - 2.5) / 2.0, 0.0, 1.0))
 			if move_t < 0.6 and not walk:
 				top = lerp(2.2, 5.2, move_t / 0.6)
@@ -665,8 +671,8 @@ func _physics(dt: float, jump_key: bool) -> void:
 			wall_n = n
 			if pos.y + 0.3 >= wall_top and climbing:
 				pos.y = wall_top
-				pos -= wall_n * (R + 0.5)
-				vel = -wall_n * 3.5 + Vector3(0, 1.0, 0)
+				pos -= wall_n * (R + 0.35)
+				vel = -wall_n * 2.0 + Vector3(0, 1.0, 0)
 				state = AIR
 				return
 			if jump_edge:
@@ -963,7 +969,7 @@ func _animate(delta: float) -> void:
 				perch_check -= delta
 				if perch_check <= 0.0:
 					perch_check = 0.4
-					perched = hv < 0.3 and _at_edge()
+					perched = (hv < 0.3 or (perched and perch_gap > 0.75)) and _at_edge()
 				_anim("perch" if perched and hv < 0.3 else "move")
 		AIR:
 			if anim_state in ["release_flip", "jump"] and air_t < 0.75:
@@ -999,15 +1005,21 @@ func _at_edge() -> bool:
 	if pos.y < 3.0:
 		return false
 	var best := -1
-	for k in 8:
-		var a := facing + k * PI / 4.0
-		var f := Vector3(-sin(a), 0, -cos(a))
-		if _support(pos + f * 1.0, 0.2) < pos.y - 3.0:
-			best = k
+	var gap := 0.0
+	for step_m in [0.7, 1.2, 1.7, 2.2, 2.8, 3.4]:      # the nearest drop within a couple of strides
+		for k in 8:
+			var a := facing + k * PI / 4.0
+			var f := Vector3(-sin(a), 0, -cos(a))
+			if _support(pos + f * step_m, 0.2) < pos.y - 3.0:
+				best = k
+				gap = step_m
+				break
+		if best >= 0:
 			break
 	if best < 0:
 		return false
 	perch_yaw = facing + best * PI / 4.0
+	perch_gap = gap
 	return true
 
 

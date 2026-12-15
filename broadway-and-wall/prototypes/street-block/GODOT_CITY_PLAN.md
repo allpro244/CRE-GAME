@@ -6,6 +6,12 @@ city that looks phenomenal from the skyline down to the sidewalk. Prototype
 branch only: `claude/street-block-prototype`. Nothing goes to `main` without the
 owner asking.
 
+> **NO NIGHT, EVER (owner, 2026-12-15, permanent).** This game will never have
+> night time. No night mode, no dusk, no night lighting, no lit windows at night,
+> no lamp light pools, no night headlights, no `night` uniforms, `--night` flags
+> or code kept "for later". Daylight only: morning to golden hour. Any night code
+> found is deleted, not disabled.
+
 ## How the city gets to the screen (step 1, landed)
 
 - The game (`src/godot/bridge.ts`) sends Godot its city whenever it is generated

@@ -1,0 +1,503 @@
+# Broadway & Wall — the rooftop kit for the run-time city (Godot, world.gd).
+#
+# Small parts the game places on its roofs with MultiMesh, one glTF each in
+# assets/kit/: a timber water tank on a steel stand, a brick stair bulkhead, an
+# elevator machine room, a packaged rooftop unit, a cooling tower and a vent
+# cluster. Every part stands on z = 0 at the origin, metres, its long side on x.
+#
+# Materials are named, not textured: world.gd swaps each by name for its own
+# (timber, steel, brick, coping, door, metal, louvre, fan, roofing), so one
+# material serves every copy in the city. Timber staves carry a vertex colour so
+# the tanks are not one flat brown.
+#
+#   blender -b --python blender/build_kit.py
+import bpy, bmesh, math, os, random
+from mathutils import Vector, Matrix
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(os.path.dirname(HERE), "assets", "kit")
+rng = random.Random(7)
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+MATS = {}
+
+
+def mat(name, col):
+    if name not in MATS:
+        m = bpy.data.materials.new(name)
+        m.use_nodes = True
+        m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*col, 1.0)
+        MATS[name] = m
+    return MATS[name]
+
+
+COLS = {
+    "timber": (0.32, 0.2, 0.12), "steel": (0.08, 0.08, 0.09), "brick": (0.45, 0.2, 0.14),
+    "coping": (0.6, 0.58, 0.54), "door": (0.12, 0.14, 0.13), "metal": (0.55, 0.56, 0.56),
+    "louvre": (0.3, 0.31, 0.32), "fan": (0.04, 0.04, 0.045), "roofing": (0.18, 0.18, 0.19),
+    "pot": (0.55, 0.28, 0.16), "glass": (0.2, 0.25, 0.28), "slab": (0.6, 0.6, 0.58),
+    "railglass": (0.45, 0.52, 0.55), "foliage": (0.1, 0.22, 0.07), "chair": (0.2, 0.2, 0.21),
+    "canvas": (0.85, 0.82, 0.74), "balslab": (0.8, 0.8, 0.78), "fascia": (0.12, 0.12, 0.13),
+    "stoop": (0.42, 0.3, 0.24),
+}
+
+
+class Part:
+    """One kit part: a bmesh with a material slot per name and a vertex colour layer."""
+
+    def __init__(self, name):
+        self.name = name
+        self.bm = bmesh.new()
+        self.col = self.bm.loops.layers.color.new("Col")
+        self.slots = []
+
+    def _slot(self, m):
+        if m not in self.slots:
+            self.slots.append(m)
+        return self.slots.index(m)
+
+    def _paint(self, faces, m, tint):
+        k = self._slot(m)
+        for f in faces:
+            f.material_index = k
+            for lp in f.loops:
+                lp[self.col] = (*tint, 1.0)
+
+    def box(self, m, c, s, rot=0.0, tint=(1, 1, 1)):
+        """an axis box centred at c (x, y, z-centre), size s, turned rot about z"""
+        r = bmesh.ops.create_cube(self.bm, size=1.0)
+        vs = r["verts"]
+        M = Matrix.Translation(Vector(c)) @ Matrix.Rotation(rot, 4, "Z") @ Matrix.Diagonal((*s, 1.0))
+        bmesh.ops.transform(self.bm, matrix=M, verts=vs)
+        self._paint({f for v in vs for f in v.link_faces}, m, tint)
+
+    def beam(self, m, a, b, w):
+        """a square bar from point a to point b, w thick"""
+        a, b = Vector(a), Vector(b)
+        d = b - a
+        r = bmesh.ops.create_cube(self.bm, size=1.0)
+        vs = r["verts"]
+        q = Vector((0, 0, 1)).rotation_difference(d.normalized())
+        M = Matrix.Translation((a + b) / 2) @ q.to_matrix().to_4x4() @ Matrix.Diagonal((w, w, d.length, 1.0))
+        bmesh.ops.transform(self.bm, matrix=M, verts=vs)
+        self._paint({f for v in vs for f in v.link_faces}, m, (1, 1, 1))
+
+    def cyl(self, m, c, r1, r2, h, seg=16, cap=True, tint=(1, 1, 1)):
+        res = bmesh.ops.create_cone(self.bm, cap_ends=cap, cap_tris=False, segments=seg, radius1=r1, radius2=r2, depth=h)
+        vs = res["verts"]
+        bmesh.ops.translate(self.bm, vec=Vector(c) + Vector((0, 0, h / 2)), verts=vs)
+        self._paint({f for v in vs for f in v.link_faces}, m, tint)
+
+    def staves(self, m, z0, r, h, n):
+        """a timber tank wall: n separate staves, each its own shade, slightly proud of the next"""
+        for i in range(n):
+            a0 = i * 2 * math.pi / n
+            a1 = (i + 1) * 2 * math.pi / n
+            rr = r * (1.0 + 0.012 * rng.random())
+            p0 = Vector((math.cos(a0) * rr, math.sin(a0) * rr, 0))
+            p1 = Vector((math.cos(a1) * rr, math.sin(a1) * rr, 0))
+            k = 0.75 + 0.5 * rng.random()
+            shade = (k, k * (0.92 + 0.1 * rng.random()), k * (0.85 + 0.15 * rng.random()))
+            vs = [self.bm.verts.new(p0 + Vector((0, 0, z0))), self.bm.verts.new(p1 + Vector((0, 0, z0))),
+                  self.bm.verts.new(p1 + Vector((0, 0, z0 + h))), self.bm.verts.new(p0 + Vector((0, 0, z0 + h)))]
+            f = self.bm.faces.new(vs)
+            self._paint([f], m, shade)
+
+    def save(self):
+        me = bpy.data.meshes.new(self.name)
+        bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
+        self.bm.to_mesh(me)
+        self.bm.free()
+        if len(me.color_attributes):
+            me.color_attributes.active_color_index = 0
+            me.color_attributes.render_color_index = 0
+        for s in self.slots:
+            me.materials.append(mat(s, COLS[s]))
+        ob = bpy.data.objects.new(self.name, me)
+        bpy.context.scene.collection.objects.link(ob)
+        for p in me.polygons:
+            p.use_smooth = False
+        return ob
+
+
+def water_tank():
+    """the New York roof tank: cedar staves and steel hoops on a braced steel stand, a conical hat"""
+    p = Part("tank")
+    R, Z0, H = 1.75, 3.1, 3.6
+    # the stand: four legs, two cross-braced frames, two beams under the tank, a deck
+    L = 1.35
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            p.beam("steel", (sx * L, sy * L, 0), (sx * L, sy * L, Z0 - 0.25), 0.2)
+            p.box("steel", (sx * L, sy * L, 0.05), (0.45, 0.45, 0.1))   # base plate
+    for s in (-1, 1):
+        p.beam("steel", (-L, s * L, 0.3), (L, s * L, Z0 - 0.5), 0.07)
+        p.beam("steel", (L, s * L, 0.3), (-L, s * L, Z0 - 0.5), 0.07)
+        p.beam("steel", (s * L, -L, 0.3), (s * L, L, Z0 - 0.5), 0.07)
+        p.beam("steel", (s * L, L, 0.3), (s * L, -L, Z0 - 0.5), 0.07)
+        p.box("steel", (0, s * L, Z0 - 0.2), (2 * L + 0.3, 0.22, 0.32))
+        p.box("steel", (s * 0.7, 0, Z0 - 0.02), (0.18, 2 * L + 0.3, 0.12))
+    p.cyl("timber", (0, 0, Z0 - 0.08), R + 0.05, R + 0.05, 0.12, seg=24, tint=(0.7, 0.62, 0.55))   # floor
+    p.staves("timber", Z0, R, H, 28)
+    p.cyl("timber", (0, 0, Z0 + 0.15), R - 0.02, R - 0.02, H - 0.3, seg=28, cap=False, tint=(0.4, 0.33, 0.28))   # inside face
+    for k in range(6):   # steel hoops, closer near the bottom where the pressure is
+        z = Z0 + 0.25 + H * (1 - (1 - k / 6.0) ** 1.4) * 0.92
+        p.cyl("steel", (0, 0, z), R + 0.035, R + 0.035, 0.05, seg=28, cap=False)
+    p.cyl("timber", (0, 0, Z0 + H), R + 0.16, 0.08, 1.25, seg=28, tint=(0.55, 0.47, 0.4))   # the hat
+    p.cyl("steel", (0, 0, Z0 + H + 1.2), 0.07, 0.03, 0.4, seg=6)
+    # the access ladder up one leg
+    x = R + 0.12
+    for s in (-0.22, 0.22):
+        p.beam("steel", (x, s, 0.1), (x, s, Z0 + H + 0.2), 0.04)
+    z = 0.4
+    while z < Z0 + H:
+        p.beam("steel", (x, -0.22, z), (x, 0.22, z), 0.03)
+        z += 0.35
+    return p.save()
+
+
+def bulkhead():
+    """the stair bulkhead: a brick box with a steel door, a slab roof and coping"""
+    p = Part("bulkhead")
+    W, D, H = 3.4, 4.0, 2.9
+    p.box("brick", (0, 0, H / 2), (W, D, H))
+    p.box("coping", (0, 0, H + 0.08), (W + 0.18, D + 0.18, 0.16))
+    p.box("roofing", (0, 0, H + 0.17), (W, D, 0.02))
+    p.box("door", (W / 2 + 0.01, 0.6, 1.05), (0.06, 0.95, 2.1))
+    p.box("coping", (W / 2 + 0.03, 0.6, 2.18), (0.1, 1.15, 0.12))   # lintel
+    p.box("metal", (-W / 2 + 0.6, -D / 2 + 0.6, H + 0.5), (0.35, 0.35, 0.6))   # roof vent
+    return p.save()
+
+
+def machine_room():
+    """the elevator machine room over the shaft: taller, louvred, a hoist beam"""
+    p = Part("machine_room")
+    W, D, H = 4.6, 5.4, 3.8
+    p.box("brick", (0, 0, H / 2), (W, D, H))
+    p.box("coping", (0, 0, H + 0.1), (W + 0.2, D + 0.2, 0.2))
+    p.box("roofing", (0, 0, H + 0.21), (W, D, 0.02))
+    for s in (-1, 1):
+        p.box("louvre", (s * (W / 2 + 0.01), -0.8, H - 1.1), (0.08, 1.6, 0.9))
+    p.box("door", (W / 2 + 0.01, 1.5, 1.05), (0.06, 0.95, 2.1))
+    p.box("metal", (0.8, 0.9, H + 0.75), (1.0, 1.0, 1.1))
+    p.cyl("metal", (-1.2, -1.5, H + 0.2), 0.18, 0.18, 1.4, seg=10)
+    p.cyl("metal", (-1.2, -1.5, H + 1.6), 0.32, 0.32, 0.12, seg=10)
+    return p.save()
+
+
+def rtu():
+    """a packaged rooftop unit on its curb: a long grey box with two fan grilles"""
+    p = Part("rtu")
+    W, D, H = 3.2, 1.6, 1.25
+    p.box("roofing", (0, 0, 0.1), (W + 0.2, D + 0.2, 0.2))
+    p.box("metal", (0, 0, 0.2 + H / 2), (W, D, H))
+    for s in (-1, 1):
+        p.cyl("fan", (s * 0.75, 0, 0.2 + H), 0.5, 0.5, 0.05, seg=16)
+        p.cyl("metal", (s * 0.75, 0, 0.2 + H + 0.05), 0.08, 0.08, 0.06, seg=8)
+    p.box("louvre", (0, D / 2 + 0.01, 0.2 + H * 0.45), (W * 0.8, 0.04, H * 0.6))
+    p.box("louvre", (0, -D / 2 - 0.01, 0.2 + H * 0.45), (W * 0.8, 0.04, H * 0.6))
+    return p.save()
+
+
+def cooling_tower():
+    """an office tower's cooling tower: louvred cell on a steel dunnage, fan stacks on top"""
+    p = Part("cooling_tower")
+    W, D, H, Z = 5.0, 3.2, 3.0, 0.9
+    for x in (-W / 2 + 0.3, 0, W / 2 - 0.3):
+        for y in (-D / 2 + 0.3, D / 2 - 0.3):
+            p.box("steel", (x, y, Z / 2), (0.22, 0.22, Z))
+    for y in (-D / 2 + 0.3, D / 2 - 0.3):
+        p.box("steel", (0, y, Z - 0.1), (W + 0.4, 0.25, 0.25))
+    p.box("metal", (0, 0, Z + H / 2 + 0.3), (W, D, H - 0.6))
+    for s in (-1, 1):
+        p.box("louvre", (0, s * (D / 2 + 0.02), Z + 0.9), (W - 0.2, 0.06, 1.4))
+    for s in (-1, 1):
+        p.cyl("metal", (s * W / 4, 0, Z + H), 1.15, 1.25, 0.9, seg=20)
+        p.cyl("fan", (s * W / 4, 0, Z + H + 0.6), 1.05, 1.05, 0.32, seg=20)
+    return p.save()
+
+
+def vents():
+    """plumbing stacks and a mushroom exhaust, the clutter on every roof"""
+    p = Part("vents")
+    for (x, y, h, r) in ((0, 0, 1.1, 0.08), (0.5, 0.3, 0.8, 0.06), (-0.4, 0.5, 1.3, 0.1)):
+        p.cyl("metal", (x, y, 0), r, r, h, seg=8)
+    p.cyl("metal", (1.3, -0.4, 0), 0.25, 0.25, 0.7, seg=12)
+    p.cyl("metal", (1.3, -0.4, 0.7), 0.5, 0.15, 0.3, seg=12)
+    p.box("roofing", (1.3, -0.4, 0.05), (0.8, 0.8, 0.1))
+    return p.save()
+
+
+def _rail_run(p, a, b, h, posts=True, m="steel"):
+    """a railing from a to b (z = deck level): top rail, mid rail, posts, thin pickets"""
+    a, b = Vector(a), Vector(b)
+    d = b - a
+    L = d.length
+    p.beam(m, a + Vector((0, 0, h)), b + Vector((0, 0, h)), 0.035)
+    p.beam(m, a + Vector((0, 0, 0.12)), b + Vector((0, 0, 0.12)), 0.025)
+    n = max(1, int(L / 0.12))
+    for i in range(n + 1):
+        q = a + d * (i / n)
+        p.beam(m, q + Vector((0, 0, 0.1)), q + Vector((0, 0, h)), 0.016 if (i % 8) else 0.035)
+
+
+def _fire_escape(name, ladder):
+    """one storey of a New York fire escape: a slatted platform the width of two bays, railings
+    round it, and the stair down to the platform below (or, on the lowest, a counterweighted drop
+    ladder). Stands on z = 0 at the wall (y = 0), reaches out along -y; x along the wall."""
+    p = Part(name)
+    W, D, F = 5.4, 1.15, 3.55
+    # the platform: steel bars as a deck, angle frame round it, brackets back into the wall
+    for i in range(14):
+        y = -0.06 - i * (D - 0.1) / 13
+        p.box("steel", (0, y, 0.0), (W, 0.035, 0.03))
+    p.box("steel", (0, -D, 0.0), (W + 0.04, 0.05, 0.08))
+    for x in (-W / 2, W / 2):
+        p.box("steel", (x, -D / 2, 0.0), (0.05, D, 0.08))
+    for x in (-W / 2 + 0.3, 0.0, W / 2 - 0.3):
+        p.beam("steel", (x, -0.02, -0.65), (x, -D + 0.05, -0.02), 0.05)   # diagonal bracket
+    # railings: the front and both ends
+    _rail_run(p, (-W / 2, -D, 0), (W / 2, -D, 0), 0.95)
+    _rail_run(p, (-W / 2, -0.05, 0), (-W / 2, -D, 0), 0.95)
+    _rail_run(p, (W / 2, -0.05, 0), (W / 2, -D, 0), 0.95)
+    if ladder:
+        # the drop ladder, hooked up under the platform's end, and its counterweight arm
+        x0 = W / 2 - 0.55
+        for s in (-0.22, 0.22):
+            p.beam("steel", (x0 + s, -D + 0.25, -2.4), (x0 + s, -D + 0.25, 0.9), 0.035)
+        z = -2.3
+        while z < 0.9:
+            p.beam("steel", (x0 - 0.22, -D + 0.25, z), (x0 + 0.22, -D + 0.25, z), 0.022)
+            z += 0.3
+        p.beam("steel", (x0, -D + 0.25, 0.9), (x0 - 1.2, -D + 0.25, 1.4), 0.04)
+        p.box("steel", (x0 - 1.25, -D + 0.25, 1.4), (0.25, 0.12, 0.2))
+    else:
+        # the stair down to the platform below: stringers and treads, inside the railing line
+        top = Vector((-W / 2 + 0.6, -D + 0.42, 0.0))
+        bot = Vector((W / 2 - 1.0, -D + 0.42, -F))
+        for s in (-0.3, 0.3):
+            p.beam("steel", top + Vector((0, s, 0)), bot + Vector((0, s, 0)), 0.06)
+        n = 13
+        for i in range(1, n):
+            q = top + (bot - top) * (i / n)
+            p.box("steel", (q.x, q.y, q.z), (0.22, 0.62, 0.025))
+        p.beam("steel", top + Vector((0, -0.32, 0.9)), bot + Vector((0, -0.32, 0.9)), 0.03)   # handrail
+    return p.save()
+
+
+def fire_escape_mid():
+    return _fire_escape("fire_escape", False)
+
+
+def fire_escape_low():
+    return _fire_escape("fire_escape_low", True)
+
+
+def canopy():
+    """a lobby's canopy: a slab on two steel rods back to the wall, a lit soffit, a fascia"""
+    p = Part("canopy")
+    W, D = 4.6, 2.6
+    p.box("metal", (0, -D / 2, 0.0), (W, D, 0.32))
+    p.box("fan", (0, -D / 2, -0.17), (W - 0.2, D - 0.2, 0.02))       # dark soffit
+    for x in (-W / 2 + 0.5, W / 2 - 0.5):
+        p.beam("steel", (x, -D + 0.2, 0.15), (x, -0.02, 1.6), 0.04)   # tie rods to the wall
+        p.cyl("metal", (x * 0.6, -D / 2, -0.2), 0.12, 0.12, 0.04, seg=10)   # downlights
+    return p.save()
+
+
+def chimney():
+    """a brick chimney stack on a pre-war party wall: corbelled cap, two clay pots"""
+    p = Part("chimney")
+    W, D, H = 0.9, 0.55, 1.9
+    p.box("brick", (0, 0, H / 2), (W, D, H))
+    p.box("brick", (0, 0, H - 0.12), (W + 0.12, D + 0.12, 0.24))
+    p.box("coping", (0, 0, H + 0.04), (W + 0.06, D + 0.06, 0.08))
+    for x in (-0.2, 0.2):
+        p.cyl("pot", (x, 0, H + 0.08), 0.12, 0.1, 0.45, seg=10)
+    return p.save()
+
+
+def hatch():
+    """a roof hatch and a skylight curb"""
+    p = Part("hatch")
+    p.box("roofing", (0, 0, 0.3), (1.0, 1.0, 0.6))
+    p.box("metal", (0, 0, 0.62), (1.05, 1.05, 0.06))
+    p.box("roofing", (1.6, 0.2, 0.22), (1.4, 1.0, 0.44))
+    p.box("glass", (1.6, 0.2, 0.5), (1.3, 0.9, 0.12))
+    return p.save()
+
+
+def steps():
+    """a walk-up's stoop, on the wall at y = 0 reaching out along -y: a landing at 0.68 m and three
+    more 17 cm risers on 30 cm treads (NYC building code risers 7-7.75 in), in brownstone; each
+    tread's nosing overhangs its riser 4 cm (a shadow line under it) and is worn a centimetre
+    lower in the middle where feet go; cheek walls, iron railings with balusters every 12 cm and a
+    newel post at the foot"""
+    p = Part("steps")
+    W, R, T, LD = 1.8, 0.17, 0.30, 0.95
+    for i in range(4):
+        z = R * (4 - i)
+        d = LD + T * i
+        p.box("stoop", (0, -(d - 0.04) / 2, (z - 0.04) / 2), (W, d - 0.04, z - 0.04))   # the riser and the mass behind it
+        # the tread slab: full width at the ends, a centimetre lower across the worn middle
+        for x0, x1, dz in ((-W / 2, -0.45, 0.0), (-0.45, 0.45, -0.01), (0.45, W / 2, 0.0)):
+            p.box("stoop", ((x0 + x1) / 2, -(d + 0.04) / 2 + 0.02, z - 0.02 + dz / 2), (x1 - x0, d + 0.04, 0.04 + dz))
+    for sx in (-1, 1):
+        x = sx * (W / 2 + 0.11)
+        for i in range(4):   # the cheek wall, stepping with the stair
+            z = R * (4 - i) + 0.12
+            d = LD + T * i
+            p.box("stoop", (x, -d / 2, z / 2), (0.22, d, z))
+        foot = (x, -(LD + T * 3) + 0.06, R + 0.12)
+        top = (x, -LD + 0.1, R * 4 + 0.12)
+        p.box("steel", (foot[0], foot[1], foot[2] + 0.5), (0.07, 0.07, 1.0))      # the newel post
+        p.cyl("steel", (foot[0], foot[1], foot[2] + 1.04), 0.05, 0.05, 0.08, seg=8)
+        rh = 0.9
+        p.beam("steel", (foot[0], foot[1], foot[2] + rh), (top[0], top[1], top[2] + rh), 0.035)
+        p.beam("steel", (top[0], top[1], top[2] + rh), (x, -0.05, top[2] + rh), 0.035)
+        p.beam("steel", (foot[0], foot[1], foot[2] + 0.08), (top[0], top[1], top[2] + 0.08), 0.02)
+        p.beam("steel", (top[0], top[1], top[2] + 0.08), (x, -0.05, top[2] + 0.08), 0.02)
+        n = 20
+        for k in range(1, n):
+            y = foot[1] + (-0.05 - foot[1]) * k / n
+            zb = foot[2] + (top[2] - foot[2]) * min(1.0, (y - foot[1]) / (top[1] - foot[1]))
+            p.box("steel", (x, y, zb + rh / 2), (0.018, 0.018, rh))
+    return p.save()
+
+
+def balcony():
+    """a post-war apartment balcony: a cantilevered slab with a drip edge, a steel rail with a
+    glass or bar infill, on the wall at y = 0, reaching out along -y; x along the wall"""
+    p = Part("balcony")
+    W, D = 2.7, 1.35
+    p.box("balslab", (0, -D / 2, 0.075), (W, D, 0.15))       # a 15 cm slab, painted, flush to the wall
+    p.box("fascia", (0, -D + 0.12, -0.012), (W - 0.04, 0.025, 0.025))   # the drip groove under the edge
+    p.box("steel", (0, -D + 0.05, 1.2), (W, 0.05, 0.05))        # top rail, 1.05 m over the slab
+    for x in (-W / 2 + 0.03, W / 2 - 0.03):
+        p.box("steel", (x, -D / 2, 1.2), (0.05, D, 0.05))
+    for i in range(23):
+        x = -W / 2 + 0.06 + i * (W - 0.12) / 22
+        p.box("steel", (x, -D + 0.05, 0.68), (0.02, 0.02, 1.04))
+    for i in range(10):
+        y = -0.1 - i * (D - 0.2) / 9
+        for x in (-W / 2 + 0.03, W / 2 - 0.03):
+            p.box("steel", (x, y, 0.68), (0.02, 0.02, 1.04))
+    return p.save()
+
+
+def export(ob):
+    for o in bpy.context.scene.objects:
+        o.select_set(o == ob)
+    bpy.context.view_layer.objects.active = ob
+    path = os.path.join(OUT, ob.name + ".glb")
+    bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format="GLB",
+                              export_vertex_color="ACTIVE", export_all_vertex_colors=False,
+                              export_apply=True)
+    print("KIT", path, len(ob.data.polygons), "faces")
+
+
+def balcony_glass():
+    """a post-1990 balcony: the same cantilevered slab, a frameless glass balustrade in a steel
+    shoe with a slim top rail, glass returns at the ends"""
+    p = Part("balcony_glass")
+    W, D = 2.7, 1.5
+    p.box("balslab", (0, -D / 2, 0.09), (W, D, 0.2))            # a 20 cm slab, soffit painted like its edge
+    p.box("fascia", (0, -D - 0.005, 0.165), (W + 0.01, 0.012, 0.05))  # a 5 cm bronze-grey fascia, flush with the edge
+    p.box("fascia", (0, -D + 0.12, -0.022), (W - 0.04, 0.025, 0.025))   # the drip groove
+    p.box("fascia", (0, -D + 0.04, 0.21), (W, 0.05, 0.04))          # the shoe
+    p.box("railglass", (0, -D + 0.04, 0.68), (W - 0.04, 0.02, 0.9))
+    p.box("fascia", (0, -D + 0.04, 1.14), (W, 0.035, 0.03))         # the cap rail
+    for x in (-W / 2 + 0.01, W / 2 - 0.01):
+        p.box("railglass", (x, -D / 2, 0.68), (0.02, D - 0.06, 0.9))
+    return p.save()
+
+
+def bal_plant():
+    """potted plants on a balcony: a big pot with a shrub, a smaller one beside it"""
+    p = Part("bal_plant")
+    p.cyl("pot", (0, 0, 0), 0.22, 0.17, 0.4, seg=10)
+    p.cyl("foliage", (0, 0, 0.38), 0.32, 0.2, 0.75, seg=8)
+    p.cyl("pot", (0.45, 0.05, 0), 0.14, 0.11, 0.28, seg=8)
+    p.cyl("foliage", (0.45, 0.05, 0.26), 0.2, 0.08, 0.4, seg=7)
+    return p.save()
+
+
+def bal_chairs():
+    """a bistro table and two folding chairs"""
+    p = Part("bal_chairs")
+    p.cyl("steel", (0, 0, 0), 0.03, 0.03, 0.72, seg=6)
+    p.cyl("chair", (0, 0, 0.7), 0.32, 0.32, 0.03, seg=12)
+    for x in (-0.55, 0.55):
+        p.box("chair", (x, 0, 0.45), (0.4, 0.4, 0.03))
+        p.box("chair", (x + (0.18 if x > 0 else -0.18), 0, 0.68), (0.03, 0.38, 0.45))
+        for dx in (-0.17, 0.17):
+            for dy in (-0.17, 0.17):
+                p.box("steel", (x + dx, dy, 0.22), (0.025, 0.025, 0.45))
+    return p.save()
+
+
+def bal_bike():
+    """a bicycle leaning on the balustrade"""
+    p = Part("bal_bike")
+    for x in (-0.52, 0.52):
+        p.box("fan", (x, 0, 0.34), (0.68, 0.04, 0.68))             # the wheels, seen side on
+    p.beam("steel", (-0.52, 0, 0.34), (0.0, 0, 0.62), 0.035)
+    p.beam("steel", (0.0, 0, 0.62), (0.52, 0, 0.34), 0.035)
+    p.beam("steel", (-0.1, 0, 0.34), (0.0, 0, 0.62), 0.03)
+    p.beam("steel", (0.45, 0, 0.62), (0.52, 0, 0.34), 0.03)
+    p.beam("steel", (0.0, 0, 0.62), (-0.05, 0, 0.85), 0.03)
+    p.box("chair", (-0.05, 0, 0.88), (0.22, 0.09, 0.05))          # the saddle
+    p.beam("steel", (0.45, -0.25, 0.9), (0.45, 0.25, 0.9), 0.025)   # the bars
+    return p.save()
+
+
+def deck_planter():
+    """a roof-terrace planter: a long cedar box, boxwood and grasses in it (x along it)"""
+    p = Part("deck_planter")
+    p.box("timber", (0, 0, 0.3), (2.4, 0.6, 0.6))
+    p.box("timber", (0, 0, 0.61), (2.46, 0.66, 0.04))
+    for x in (-0.8, 0.0, 0.8):
+        p.cyl("foliage", (x, 0, 0.58), 0.3, 0.18, 0.55, seg=8)
+    return p.save()
+
+
+def deck_umbrella():
+    """a terrace table under a market umbrella, four chairs round it"""
+    p = Part("deck_umbrella")
+    p.cyl("chair", (0, 0, 0.71), 0.45, 0.45, 0.03, seg=12)
+    p.cyl("steel", (0, 0, 0), 0.03, 0.03, 2.4, seg=6)
+    p.cyl("canvas", (0, 0, 2.0), 1.4, 0.05, 0.45, seg=8)
+    p.cyl("steel", (0, 0, 0), 0.25, 0.25, 0.05, seg=8)
+    for k in range(4):
+        a = k * math.pi / 2 + 0.4
+        x, y = math.cos(a) * 0.85, math.sin(a) * 0.85
+        p.box("chair", (x, y, 0.44), (0.42, 0.42, 0.04))
+        p.box("chair", (x * 1.22, y * 1.22, 0.68), (0.42 if abs(y) > abs(x) else 0.04, 0.04 if abs(y) > abs(x) else 0.42, 0.45))
+        for dx in (-0.17, 0.17):
+            for dy in (-0.17, 0.17):
+                p.box("steel", (x + dx, y + dy, 0.21), (0.025, 0.025, 0.42))
+    return p.save()
+
+
+def deck_pergola():
+    """a timber pergola over two loungers: four posts, two beams, slats across"""
+    p = Part("deck_pergola")
+    W, D, H = 3.6, 3.0, 2.5
+    for x in (-W / 2, W / 2):
+        for y in (-D / 2, D / 2):
+            p.box("timber", (x, y, H / 2), (0.12, 0.12, H))
+        p.box("timber", (x, 0, H + 0.1), (0.1, D + 0.4, 0.2))
+    for k in range(12):
+        p.box("timber", (-W / 2 - 0.2 + k * (W + 0.4) / 11, 0, H + 0.25), (0.05, D + 0.2, 0.1))
+    for x in (-0.7, 0.7):
+        p.box("canvas", (x, 0, 0.32), (0.7, 1.9, 0.12))
+        p.box("canvas", (x, 0.8, 0.55), (0.7, 0.4, 0.08))
+        p.box("steel", (x, 0, 0.13), (0.65, 1.8, 0.26))
+    return p.save()
+
+
+os.makedirs(OUT, exist_ok=True)
+for build in (water_tank, bulkhead, machine_room, rtu, cooling_tower, vents,
+              fire_escape_mid, fire_escape_low, canopy, chimney, hatch, steps, balcony,
+              balcony_glass, bal_plant, bal_chairs, bal_bike, deck_planter, deck_umbrella, deck_pergola):
+    export(build())

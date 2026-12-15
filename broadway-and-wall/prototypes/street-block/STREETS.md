@@ -57,18 +57,40 @@ step's (`assets/life`, `blender/life_kit.py`), so there is one car kit.
 
 ## Speed
 
-- `streets.gd` prints `STREETS ms: ...` per phase. Natural village: streets' share ~0.6 s
-  headless (ground ~0.35 s, furniture ~0.2 s, yards ~0.08 s); in Forward+ the furniture's
-  kit load is ~0.3 s.
-- Kit parts are split once into single-surface meshes and every material goes on the
-  MultiMesh instance (`material_override`): never `surface_set_material` on an imported
-  mesh (that compiles pipelines at load). Missing kit parts are skipped with one warning.
+- `streets.gd` prints `STREETS ms: ...` per phase. Natural town, game path (quick renderer):
+  WORLD props ~780-820 ms, streets' share ~430 ms (kit ~100, faces ~85, commit ~100,
+  yards ~80); Forward+ adds shader work (props 1.3-1.4 s there).
+- Each kind is one mesh, a surface a material (its parts' transforms baked in, the swapped
+  materials set on this copy, never on the imported mesh), so a 150 m cell draws a kind
+  with one MultiMesh (2,672 for 33,135 props; it was 7,212, one a surface). MultiMeshes are
+  filled with one buffer write.
+- The Blender kit exports one mesh a material and no emission (a glTF emissive material
+  compiled a whole shader variant at load: 611 ms for the shelter); the lit parts use
+  `glow.gdshader`. Parked cars read life's `cars.bin` (life_meshes.gd), not the glbs.
+- Imported kit meshes are kept alive (freeing them synced with the render thread).
+- Vacant lots (389 in the natural town) are dressed nearest the camera first, 6 ms a frame;
+  all at once for a picture (`--lazy-yards` measures the game path in a picture run). The
+  snowbanks are built the first time snow lies.
 - The ground's and street props' textures are VRAM-compressed with mipmaps
   (`fetch-assets.sh` writes their `.import`): lossless and mipless they took ~0.75 s to load.
 - No threaded loading: `load_threaded_request` of glTF scenes hung the Forward+ renderer, and
   even textures-only deadlocked the merged build.
-- Furniture is MultiMesh per 150 m cell; small parts fade out past 260 m. Trees: the full
-  model (~2,000 faces mature, ~900 young) to 120 m, a LOD from the same skeleton to 1.5 km.
+- Small parts fade out past 260 m. Trees: the full model to 120 m, a LOD to 1.5 km.
+
+## For the other steps
+
+- `footway_obstacles()`: [Vector2 centre (payload frame), radius] of everything standing on
+  the footways (long items as 2-4 circles along their long axis, tree pits as four), for
+  life's pedestrians.
+- `eye_clear_of_cars(pt, eye_y)`: world.eye_outside calls it so a picture's eye never starts
+  inside a parked car or a tree trunk ("SHOT WARNING: camera inside ...").
+- `in_shed(p)`, `near_door(p)`: world's lamps keep out of sheds and doorways.
+- `signal_state(heading, t)`, `_lane_kind(a, road)` (bus / bike / ""): life's traffic can
+  keep its lanes off the kerbside lanes.
+- Parked cars: 6 m clear of every crossing's stripes, off bends, wholly in the parking lane.
+- Centre lines and lane dashes stop at junctions.
+- Props only the Blender block prototype reads (tree_small_02, trashbag, utility_box_01) get
+  a `.gdignore`: Godot neither imports nor packs them (75 MB).
 
 ## Assets (all CC0, Poly Haven, fetched by `tools/fetch-assets.sh`)
 

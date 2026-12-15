@@ -3069,6 +3069,18 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   - Findings: none differ. TRAP: Rust has two shortIndexOf ports (pricing.rs and economy.rs); the query uses
     pricing.rs's, which reads a stored null shortIndex as 0 where TypeScript returns the null itself (no save
     stores one; JSON cannot round-trip the undefined that TypeScript tests for).
+  - history.ts, owners.ts, rivals.ts, actions.ts' sale reads, plates.ts (batch 2, 13985 replays): propertyTimeline
+    841 (holdertax.rs: one row walk now answers both the month's reduced view and the whole events, a comp folded
+    in as a trade with its outcome; an old save with no log, a log and the tape holding the same trade),
+    holderOf 4992 (owners.rs holder_of: the player's, a firm's, the city's, a retired family's pin, a sold deed's
+    salt, a bbl not in the table), ownerOf 4100 (deskcalls.rs owner_of, now pub: two firms listing one deed, the
+    first wins), saleProceedsToSeller 1008 and sellerCashAtClose 1008 (sale.rs, Proceeds now serialises: each
+    deed at seven prices on the debt states, short sales in a workout, kickers, fund deeds), saleClosesIntoExchange
+    720, stacksOf 1316 (lots.rs: the city's buildings and delivered mixes of two and three commercial uses, flats
+    over shops, too few floors for each). Findings: none differ. The timeline's sort is now firmops::js_sort_by
+    (V8's) where it was Rust's stable sort: the same order for any month that is a number. TRAP: the many private
+    `owner_of` copies in month/ are the same rule as deskcalls.rs's; reuse that one. Cost: a query parses the whole
+    state per case in Rust, so holderOf's 5000 cases dominate the run (~20 min for the seven).
 
 #### The phase-4 runner: the month's own glue in Rust (corporate, 2026-12-15)
 

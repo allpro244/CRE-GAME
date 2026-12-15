@@ -41,6 +41,7 @@ var drag_acc := 0.0
 
 
 func _ready() -> void:
+	game_names = true   # the old map's label rules (city.gd _place_names), not the prototype's
 	super._ready()
 	hud.visible = false
 	card.visible = false
@@ -194,7 +195,13 @@ func _on_ipc(msg: String) -> void:
 		"walk":
 			set_walking(bool(m.get("on", not walking)))
 		"lens":
-			pass   # the mode; its colours follow in "lensdata"
+			lens_mode = str(m.get("lens", "none"))   # its colours follow in "lensdata"; names and seams read the mode
+		"names":
+			names_on = bool(m.get("on", true))
+			set_civic_names(m.get("civic", []))
+		"marks":
+			marks_msg = m
+			_build_marks()
 		"lensdata":
 			set_lens_data(m)
 		"owned":
@@ -226,6 +233,7 @@ func _on_ipc(msg: String) -> void:
 				world.set_dyn(dyn_items)
 				_rebuild_pick()
 				_build_owned(owned_list)   # --- buildings: the gold follows a delivered or cleared building
+				_build_marks()
 			if life: life.set_dyn(dyn_items)
 
 
@@ -355,6 +363,7 @@ func _process(delta: float) -> void:
 			super._unhandled_input(mm)
 	last_os = p
 	super._process(delta)
+	_size_pins()
 	var h := ""
 	if hover_i >= 0 and not ui_over:
 		h = str(B[hover_i]["b"]["bbl"])
@@ -403,7 +412,9 @@ func _fit(bbls: Array, off := 0.0) -> void:
 func _fly_to(c: Vector3, d: float, off: float, secs: float) -> void:
 	if off != 0.0:
 		var vs := get_viewport().get_visible_rect().size
-		var hfov := 2.0 * atan(tan(deg_to_rad(cam.fov) * 0.5) * vs.x / maxf(1.0, vs.y))
+		var hfov := deg_to_rad(cam.fov)   # the camera keeps its width: fov is already horizontal
+		if cam.keep_aspect != Camera3D.KEEP_WIDTH:
+			hfov = 2.0 * atan(tan(hfov * 0.5) * vs.x / maxf(1.0, vs.y))
 		var w := 2.0 * d * tan(hfov * 0.5)            # the view's width at the focus
 		var right := Vector3(cos(yaw), 0, -sin(yaw))
 		c -= right * off * w
@@ -513,9 +524,9 @@ func _load_world() -> void:
 func _apply_city(payload: Dictionary) -> void:
 	if world:
 		world.queue_free()
-	for l in district_labels + near_labels + badges:
+	for l in district_labels + near_labels + badges + place_labels + civic_labels:
 		l.queue_free()
-	district_labels = []; near_labels = []; badges = []
+	district_labels = []; near_labels = []; badges = []; place_labels = []; civic_labels = []
 	C = payload
 	parcel_mid = {}
 	proj_key = ""
@@ -557,6 +568,8 @@ func _apply_city(payload: Dictionary) -> void:
 	if overlay_mode > 0 or not lens_data.is_empty():
 		_build_overlay()
 	_build_owned(owned_list)
+	_build_marks()
+	print("NAMES %d place, %d seams" % [place_labels.size(), C.get("seams", []).size()])
 
 
 # back to the game's menu: the town goes (the next run sends its own, even the same one)
@@ -565,9 +578,12 @@ func _clear_city() -> void:
 		world.queue_free()
 		world = null
 	life = null
-	for l in district_labels + near_labels + badges:
+	for l in district_labels + near_labels + badges + place_labels + civic_labels:
 		l.queue_free()
-	district_labels = []; near_labels = []; badges = []
+	district_labels = []; near_labels = []; badges = []; place_labels = []; civic_labels = []
+	if seams_mi: seams_mi.mesh = null
+	marks_msg = {}
+	_build_marks()
 	B = []
 	by_bbl = {}
 	dyn_items = []; vacancy_items = []; sign_items = []; owned_list = []
@@ -750,3 +766,139 @@ func _hero_shot() -> void:
 			var v := a.split("=")[1].split(",")
 			yaw = hero.facing + deg_to_rad(float(v[0].trim_prefix("f")))
 			walk_pitch = deg_to_rad(float(v[1])) if v.size() > 1 else walk_pitch
+
+
+# ------------------------------------------------------------------ pins and the map filter (mapMarks.ts)
+# FOR SALE, pinned over the roof as the old map did (src/map/style.ts bw-forsale): red a
+# building on the tape, green vacant land, violet a motivated seller; a white ring so it
+# reads on stone and glass. ONE FIRM (the map's firm filter): an orange pin on each deed,
+# an orange ring on each crane. Pins lie flat and keep the old circles' size in pixels at
+# each zoom. THE FILTER (Book / Cranes / one firm) dims everything else, without hiding it.
+var marks_msg: Dictionary = {}
+var pin_mm: Array = []          # [halo MultiMeshInstance3D, fill MultiMeshInstance3D]
+var pin_list: Array = []        # [position, fill colour, kind]
+var pin_zoom := -99.0
+var filter_mi: MeshInstance3D
+
+const SALE_COL := {"built": Color("#c8452f"), "land": Color("#3f7f4c"), "offmkt": Color("#7d6a9c")}
+
+func _interp(z: float, stops: Array) -> float:   # MapLibre ["interpolate", ["linear"], ["zoom"], z0, v0, ...]
+	if z <= stops[0]: return stops[1]
+	for i in range(0, stops.size() - 2, 2):
+		if z <= stops[i + 2]:
+			return lerpf(stops[i + 1], stops[i + 3], (z - stops[i]) / (stops[i + 2] - stops[i]))
+	return stops[stops.size() - 1]
+
+
+# a flat disc (inner 0) or ring (inner > 0) of radius 1, facing up
+func _pin_layer(prio: int, inner: float) -> MultiMeshInstance3D:
+	var v := PackedVector3Array()
+	var N := 24
+	for k in N:
+		var a0 := TAU * k / N; var a1 := TAU * (k + 1) / N
+		var o0 := Vector3(cos(a0), 0, sin(a0)); var o1 := Vector3(cos(a1), 0, sin(a1))
+		if inner <= 0.0:
+			v.append_array([Vector3.ZERO, o1, o0])
+		else:
+			v.append_array([o0 * inner, o1, o0, o0 * inner, o1 * inner, o1])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	var disc := ArrayMesh.new()
+	disc.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.disable_fog = true
+	mat.render_priority = prio
+	mat.vertex_color_is_srgb = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	disc.surface_set_material(0, mat)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = disc
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+
+func _build_marks() -> void:
+	if pin_mm.is_empty():
+		pin_mm = [_pin_layer(3, 0.74), _pin_layer(4, 0.0)]
+		filter_mi = MeshInstance3D.new()
+		add_child(filter_mi)
+	pin_list = []
+	if not B.is_empty():
+		for e in marks_msg.get("sale", []):
+			var at := _anchor(str(e[0]))
+			if at != Vector3.INF:
+				pin_list.append([at + Vector3(0, 1.5, 0), SALE_COL.get(str(e[1]), SALE_COL["built"]), "sale"])
+		for e in marks_msg.get("firm", []):
+			var at := _anchor(str(e[0]))
+			if at != Vector3.INF:
+				pin_list.append([at + Vector3(0, 1.8, 0), Color("#f07a12"), str(e[1])])
+	pin_zoom = -99.0
+	_size_pins()
+	# the filter: kept lots stay, the rest go dim; one firm lit orange, your book gold
+	filter_mi.mesh = null
+	var keep = marks_msg.get("keep")
+	if keep == null or B.is_empty():
+		return
+	var kept := {}
+	for b in keep: kept[str(b)] = true
+	var lit: Dictionary = marks_msg.get("lit", {})
+	var shade := Color(0.02, 0.02, 0.03, 1.0 - float(marks_msg.get("dim", 0.55)))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 0
+	for i in B.size():
+		var bbl := str(B[i]["b"]["bbl"])
+		if kept.has(bbl):
+			if lit.has(bbl):
+				_prism_arrays(st, i, 0.3, Color(1.0, 0.5, 0.08, 0.5) if lit[bbl] == "firm" else Color(1.0, 0.8, 0.25, 0.42))
+				n += 1
+			continue
+		_prism_arrays(st, i, 0.3, shade)
+		n += 1
+	if n == 0:
+		return
+	filter_mi.mesh = st.commit()
+	var mat := _flat_material(1.0)
+	mat.disable_fog = true
+	mat.vertex_color_is_srgb = true
+	filter_mi.material_override = mat
+
+
+func _size_pins() -> void:
+	if pin_mm.is_empty() or cam == null:
+		return
+	var z := _map_zoom()
+	if absf(z - pin_zoom) < 0.02:
+		return
+	pin_zoom = z
+	var mpp := _mpp()
+	var show_sale := z >= 11.5
+	var halo: MultiMesh = pin_mm[0].multimesh
+	var fill: MultiMesh = pin_mm[1].multimesh
+	var list := pin_list.filter(func(e): return e[2] != "sale" or show_sale)
+	halo.instance_count = list.size()
+	fill.instance_count = list.size()
+	for k in list.size():
+		var e: Array = list[k]
+		var r_h: float; var r_f: float; var c_h := Color(1, 1, 1, 0.9); var c_f: Color = e[1]
+		if e[2] == "sale":
+			r_h = _interp(z, [12, 3.4, 14, 5.6, 17, 11]) + _interp(z, [12, 1.2, 17, 2.6]) * 0.5
+			r_f = _interp(z, [12, 2.2, 14, 3.8, 17, 7.5])
+		else:
+			r_h = _interp(z, [11, 5, 14, 8, 17, 14]) + _interp(z, [11, 1.6, 17, 3]) * 0.5
+			r_f = _interp(z, [11, 3.6, 14, 6, 17, 11])
+			if e[2] == "crane":   # a crane: the orange ring alone, no dot
+				c_h = Color("#f07a12"); c_f = Color(0, 0, 0, 0)
+		halo.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3(r_h * mpp, 1, r_h * mpp)), e[0]))
+		halo.set_instance_color(k, c_h)
+		fill.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3(r_f * mpp, 1, r_f * mpp)), e[0]))
+		fill.set_instance_color(k, c_f)

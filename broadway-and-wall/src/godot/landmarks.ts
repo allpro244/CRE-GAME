@@ -1,12 +1,12 @@
-// PROTOTYPE: the city's landmark towers for Godot (step 6). The game's own
-// catalogue of signature forms (src/map/real/signature*.ts: the Gothic
-// cathedral, the deco spire, the twin spires, the shard...) and its own choice
-// of which towers wear them (RealCityLayer.planSignatures) are reused as they
-// are: the layer is asked for each form's parts (blocks, lofted shafts,
-// spires, pinnacles, masts) without drawing anything, and the parts go to
-// Godot in the payload's frame (metres from `origin`, x east, y north).
-import { RealCityLayer } from "@/map/real/RealCity";
+// The city's landmark towers for Godot: the game's own catalogue of signature forms
+// (src/godot/signature/: the Gothic cathedral, the deco spire, the twin spires, the shard...)
+// and the old map's own choice of which towers wear them (RealCity planSignatures, ported here
+// line for line), planned without drawing (signature/plan.ts) and sent in the payload's frame
+// (metres from `origin`, x east, y north). No three.js: the old map is not needed to build them.
+import { familyFor } from "@/map/real/facades";
 import type { BuildingVolume } from "@/map/volume";
+import { SIGNATURE_FORMS, SIGNATURE_MIN_H, formInEra, formFits, type SignatureKey } from "./signature/signature";
+import { signaturePlan, hash01, keyOf } from "./signature/plan";
 
 type P2 = [number, number];
 export interface LandmarkPart {
@@ -19,19 +19,67 @@ export interface LandmarkPart {
 }
 export interface Landmark { bbl: string; key: string; fam: string; parts: LandmarkPart[] }
 
-export function landmarks(volumes: BuildingVolume[], origin: P2, seed: number): Landmark[] {
-  const layer = new RealCityLayer(volumes, origin, [], {} as never, seed >>> 0);
-  // the layer's metres use 111,320 m a degree of latitude; the payload's 110,540
+const ringArea = (r: P2[]) => { let a = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+
+export function landmarks(volumes: BuildingVolume[], origin: P2, seed0: number): Landmark[] {
+  const seed = seed0 >>> 0;
+  // the old map's metres (RealCity project: 111,320 m a degree both ways); the payload's use 110,540 north
+  const kx = 111320 * Math.cos((origin[1] * Math.PI) / 180);
+  const project = ([lon, lat]: P2): P2 => [(lon - origin[0]) * kx, (lat - origin[1]) * 111320];
+  const nbOf = (ring: P2[]) => {
+    let cx = 0, cy = 0;
+    for (const [x, y] of ring) { cx += x / ring.length; cy += y / ring.length; }
+    return hash01((Math.floor(cx / 380) * 7919) ^ (Math.floor(cy / 380) * 104729) ^ 0x6e62, seed);
+  };
+  const topZ = new Map<string, number>();
+  for (const v of volumes) if (v.b && !v.k) topZ.set(v.b, Math.max(topZ.get(v.b) ?? 0, v.z1));
+  // WHICH OF THE GENERATED STOCK ARE LANDMARKS (RealCity planSignatures): the towers from
+  // SIGNATURE_MIN_H up, tallest first: the tallest in town always is one, the rest three in five,
+  // each taking a form its own year was building and its footprint can hold, none taken twice
+  const claims = new Set<SignatureKey>();
+  const base = new Map<string, BuildingVolume>();
+  for (const v of volumes) {
+    if (!v.b || v.k || v.d || v.z0 > 0.5 || v.r.length < 3) continue;
+    if ((topZ.get(v.b) ?? 0) < SIGNATURE_MIN_H) continue;
+    const cur = base.get(v.b);
+    if (!cur || Math.abs(ringArea(v.r as P2[])) > Math.abs(ringArea(cur.r as P2[]))) base.set(v.b, v);
+  }
+  const cands = [...base.entries()].map(([b, v]) => ({ b, v, top: topZ.get(b) ?? v.z1 })).sort((x, y) => y.top - x.top || (x.b < y.b ? -1 : 1));
+  const plan = new Map<string, { key: SignatureKey; base: BuildingVolume }>();
+  cands.forEach(({ b, v, top }, i) => {
+    const k = keyOf(b);
+    if (i > 0 && hash01(k ^ 0x5160, seed) > 0.6) return;
+    const ring = (v.r as P2[]).map(project);
+    const fam = familyFor(v.c, v.y || 1950, top, hash01(k ^ 0x3c1f, seed), v.t ?? 4, nbOf(ring));
+    // (RealCity chooseSignature) a stable shuffle by deed, so the same tower takes the same form on every reload
+    const forms = SIGNATURE_FORMS.filter((f) => formInEra(f, v.y || 1950) && formFits(f, top) && !claims.has(f.key));
+    const order = forms.map((f, j) => ({ f, r: hash01(k ^ (0x51a0 + j * 31), seed) })).sort((a, c) => a.r - c.r);
+    let key: SignatureKey | null = null;
+    for (const { f } of order) if (signaturePlan(ring, top, fam, k, f.key, { seed, dry: true })) { key = f.key; break; }
+    if (!key) return;
+    claims.add(key);
+    plan.set(b, { key, base: v });
+  });
+  // each landmark's parts (RealCity godotLandmarks), in the payload's frame
   const ky = 110540 / 111320;
   const r2 = (v: number) => Math.round(v * 100) / 100;
   const flat = (r: P2[]) => r.flatMap(([x, y]) => [r2(x), r2(y * ky)]);
-  type Op = { t: string; r: unknown; z0?: number; z1?: number; secs?: { r: P2[]; z: number }[]; fam?: string; crown?: boolean; cap?: boolean; soffit?: boolean; log?: boolean; col?: number[]; kind?: string; u?: number; v?: number; z?: number; s?: number; sz?: number };
-  return layer.godotLandmarks().map((l) => ({
-    bbl: l.bbl, key: l.key, fam: l.fam,
-    parts: (l.ops as Op[]).map((o): LandmarkPart => o.t === "vol"
-      ? { t: "vol", fam: o.fam, crown: o.crown, r: flat(o.r as P2[]), z0: r2(o.z0!), z1: r2(o.z1!) }
-      : o.t === "loft"
-        ? { t: "loft", fam: o.fam, cap: o.cap, soffit: o.soffit, log: o.log, col: o.col, secs: o.secs!.map((x) => ({ r: flat(x.r), z: r2(x.z) })) }
-        : { t: "inst", kind: o.kind, x: r2(o.u!), y: r2(o.v! * ky), z: r2(o.z!), s: o.s, rot: o.r as number, sz: o.sz, col: o.col }),
-  }));
+  const out: Landmark[] = [];
+  for (const [bbl, sig] of plan) {
+    const v = sig.base;
+    const ring = (v.r as P2[]).map(project);
+    const k = keyOf(bbl), top = topZ.get(bbl) ?? v.z1;
+    const fam0 = familyFor(v.c, v.y || 1950, top, hash01(k ^ 0x3c1f, seed), v.t ?? 4, nbOf(ring));
+    const p = signaturePlan(ring, top, fam0, k, sig.key, { seed });
+    if (!p) continue;
+    out.push({
+      bbl, key: sig.key, fam: p.fam,
+      parts: p.ops.map((o): LandmarkPart => o.t === "vol"
+        ? { t: "vol", fam: o.fam, crown: o.crown, r: flat(p.W(o.r)), z0: r2(o.z0), z1: r2(o.z1) }
+        : o.t === "loft"
+          ? { t: "loft", fam: o.fam, cap: o.cap, soffit: o.soffit, log: o.log, col: o.col, secs: o.secs.map((x) => ({ r: flat(p.W(x.r)), z: r2(x.z) })) }
+          : (() => { const [x, y] = p.W([[o.u, o.v]])[0]; return { t: "inst", kind: o.kind, x: r2(x), y: r2(y * ky), z: r2(o.z), s: o.s, rot: o.r + p.bear, sz: o.sz, col: o.col }; })()),
+    });
+  }
+  return out;
 }

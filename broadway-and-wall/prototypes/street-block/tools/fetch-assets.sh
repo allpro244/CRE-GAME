@@ -29,6 +29,12 @@ for a in street_lamp_01 fire_hydrant metal_trash_can exterior_aircon_unit water_
   echo "$j" | pick "'\n'.join(p+' '+v['url'] for p,v in d['gltf']['1k']['gltf']['include'].items())" |
   while read -r p u; do mkdir -p "props/$a/$(dirname "$p")"; curl -sf -o "props/$a/$p" "$u"; done
 done
+# Props only the Blender block prototype reads (blender/build_block.py): Godot neither imports
+# nor packs them (tree_small_02 alone was 56 MB imported, 97 MB on disk, in the Windows build;
+# the city's trees are the street kit's own, a few hundred KB)
+for a in tree_small_02 trashbag utility_box_01; do
+  [ -d "props/$a" ] && touch "props/$a/.gdignore"
+done
 # The ground's textures (streets.gd) are VRAM-compressed with mipmaps: lossless, mipless
 # imports took ~0.75 s to load and shimmer in the distance. Only these: other steps read
 # their textures' images, which needs the lossless import.

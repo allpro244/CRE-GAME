@@ -1,0 +1,76 @@
+//! The player's filings and withdrawals: a tax appeal (tax.ts fileTaxAppeal) and a deal-by-deal raise withdrawn
+//! (raise.ts cancelRaise). Each as the TypeScript action does it; a refusal hands the state back as it came (the
+//! dispatcher restores it), a success hands back the clone TypeScript works on (no monthReserve: a clone drops it).
+use serde_json::Value;
+use crate::jsnum::{max, min, round};
+use crate::month::{credit, demand::money, lots, streetmonth, value};
+use crate::state::types::*;
+use crate::state::JsNum;
+use super::Outcome;
+
+/// tax.ts COOLDOWN_M: months after an appeal is decided before the same deed can be appealed again.
+const COOLDOWN_M: f64 = 36.0;
+
+fn arg_str(a: &[Value], i: usize) -> &str { a.get(i).and_then(Value::as_str).unwrap_or("") }
+fn info(s: &GameState, text: String, bbl: Option<&str>) -> NewsItem {
+    NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: bbl.map(str::to_string), why: None, lease: None }
+}
+
+/// tax.ts taxAppealQuote: (assessed, target, fee, months, odds), or None where there is nothing to appeal.
+fn tax_appeal_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Option<(f64, f64, f64, f64, f64)> {
+    let h = s.holdings.get(bbl)?.clone();
+    if h.groundLeased == Some(true) || h.taxAppeal.is_some() { return None; }
+    if h.lastTaxAppealM.map_or(f64::NEG_INFINITY, |v| v.0) + COOLDOWN_M > s.month.0 { return None; }
+    let assessed = round(h.assessed.map_or(h.costBasis.0, |v| v.0));
+    let target = round(credit::owned_holding_value(s, dv, p, snap, &h));
+    if !(target > 0.0) || assessed <= target * 1.05 { return None; }
+    let over = assessed / target - 1.0;
+    let annual = round((assessed - target) * value::tax_rate(&s.econ));
+    let fee = round(max(7_500.0, annual * 0.35));
+    let months = round(8.0 + min(10.0, over * 20.0));
+    let odds = max(0.15, min(0.90, 0.25 + over * 1.8));
+    Some((assessed, target, fee, months, odds))
+}
+
+pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
+    let bbl = arg_str(a, 0).to_string();
+    Some(match name {
+        // raise.ts cancelRaise(s, bbl): the raise withdrawn; legal costs sunk, soft commitments released
+        "cancelRaise" => {
+            if !s.raises.as_ref().is_some_and(|r| r.get(&bbl).is_some()) { return Some(Outcome::err("No raise open on that lot.")); }
+            s.monthReserve = None;
+            s.raises.as_mut().unwrap().remove(&bbl);
+            let n = info(s, "Raise withdrawn. Legal costs are sunk; soft commitments released.".into(), None);
+            s.news.insert(0, n);
+            Outcome::ok()
+        }
+        // tax.ts fileTaxAppeal(s, parcels, bbl): the fee paid (the line funds it), the appeal on file
+        "fileTaxAppeal" => lots::with_parcels(|p| {
+            let Some(h) = s.holdings.get(&bbl) else { return Outcome::err("You do not own that property.") };
+            if h.taxAppeal.is_some() { return Outcome::err("That assessment is already under appeal."); }
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let Some((assessed, target, fee, months, odds)) = tax_appeal_quote(s, &mut dv, p, &mut snap, &bbl) else {
+                return Outcome::err("The assessment is not materially above today's market evidence, or the last appeal is too recent.");
+            };
+            let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
+            if total < fee {
+                return Outcome::err(format!("Appeal costs {} up front; available {} ({} cash, {} on the line).", money(fee), money(total), money(cash), money(line)));
+            }
+            s.monthReserve = None;
+            // the clone TypeScript works on is a new state to the line's memo
+            credit::loc_memo_clear();
+            credit::fund_and_book(s, &mut dv, p, &mut snap, fee, "taxes", true, None);
+            let month = s.month.0;
+            s.holdings.get_mut(&bbl).unwrap().taxAppeal = Some(HoldingTaxAppeal {
+                filedM: JsNum(month), decideM: JsNum(month + months), assessedAtFile: JsNum(assessed), target: JsNum(target), fee: JsNum(fee), odds: JsNum(odds),
+            });
+            let text = format!("Tax appeal filed: {} assessment against {} of market evidence. {} spent; the board sits in {} months.",
+                money(assessed), money(target), money(fee), crate::fmt::number_to_string(months));
+            let n = info(s, text, Some(&bbl));
+            s.news.insert(0, n);
+            Outcome { msg: Some("Assessment appealed.".into()), ..Outcome::ok() }
+        }),
+        _ => return None,
+    })
+}

@@ -132,6 +132,26 @@ function settingsState(x) {
   });
   if (own.length && (x.lois ?? []).length) for (const l of x.lois.slice(0, 3)) l.bbl = own[0];
 }
+/**
+ * States for the filings: raises open on the player's lots; assessments well over the market (and not), an appeal
+ * already filed or lately decided, a fee leased out, an empty account and no line (the fee unpaid).
+ */
+function filingsState(x) {
+  const own = Object.keys(x.holdings ?? {});
+  x.raises = {};
+  for (const b of own.slice(0, 2)) x.raises[b] = { bbl: b, target: 1e7, openedM: x.month - 2, deadlineM: x.month + 4, committed: {}, legal: 5e4,
+    job: { use: "office", floors: 10, coverage: 0.6, contract: "gmp", spec: 0.5 } };
+  own.forEach((b, i) => {
+    const h = x.holdings[b];
+    const u = rand();
+    if (i === 0 || u < 0.5) h.assessed = Math.round((h.costBasis ?? 1e6) * (1.6 + rand()));
+    else if (u < 0.6) h.taxAppeal = { filedM: x.month - 1, decideM: x.month + 8, assessedAtFile: 2e6, target: 1.5e6, fee: 9000, odds: 0.5 };
+    else if (u < 0.7) h.lastTaxAppealM = x.month - 10;
+    if (i === 2 && rand() < 0.5) h.groundLeased = true;
+  });
+  // the account empty and the line drawn to the hilt: the fee cannot be paid
+  if (rand() < 0.4) { x.cash = 0; x.loc = { ...(x.loc ?? {}), balance: 1e12, drawnTotal: 1e12 }; }
+}
 const ACTIONS = {
   // credit.ts: the line drawn (nothing, a little, what is left, too much) and paid down
   drawLoc: {
@@ -229,6 +249,11 @@ const ACTIONS = {
   declineSaleOffer: { ts: (s, a) => ({ s: E.declineSaleOffer(s, ...a) }), unchanged: true, prep: settingsState,
     cases: (s) => [...ownSome(s).map((b) => [b]), ["9999999999"]] },
   pullGroundOffer: { ts: (s, a) => E.pullGroundOffer(s, ...a), prep: settingsState,
+    cases: (s) => [...ownSome(s).map((b) => [b]), ["9999999999"]] },
+  // THE PLAYER'S FILINGS (actions/filings.rs): a raise withdrawn; a tax appeal filed (the line pays the fee)
+  cancelRaise: { ts: (s, a) => E.cancelRaise(s, ...a), prep: filingsState,
+    cases: (s) => [...Object.keys(s.raises ?? {}).slice(0, 2).map((b) => [b]), ["9999999999"]] },
+  fileTaxAppeal: { ts: (s, a) => E.fileTaxAppeal(s, parcels, ...a), prep: filingsState,
     cases: (s) => [...ownSome(s).map((b) => [b]), ["9999999999"]] },
 };
 

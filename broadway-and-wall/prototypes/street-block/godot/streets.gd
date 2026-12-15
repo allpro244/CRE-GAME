@@ -250,21 +250,21 @@ func build_ground(world) -> void:
 	_index_ground()
 	_lap("index")
 	var M := {
-		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.78, 0.76, 0.72), 0.25, {"desat": 0.8}),
-		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(0.88, 0.855, 0.81), 0.25, {"desat": 0.8}),
+		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.73, 0.745, 0.765), 0.25, {"desat": 0.95}),
+		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(0.83, 0.845, 0.87), 0.25, {"desat": 0.95}),
 		"grass": _ground_mat("grass_ground", 3.5, Color(0.62, 0.86, 0.5), 0.4, {"dry": 0.3, "lawn": 1.0}),
 		"sand": _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2),
 		"marsh": _ground_mat("grass_ground", 4.0, Color(0.7, 0.8, 0.65), 0.5, {"dry": 1.0}),
 		"rock": _ground_mat("seaside_rock", 5.0, Color(0.85, 0.85, 0.82), 0.3),
 		"asphalt": _ground_mat("asphalt_02", 5.0, Color(0.9, 0.9, 0.9), 0.5, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
 		"alley": _ground_mat("asphalt_02", 4.0, Color(0.8, 0.78, 0.75), 0.6, {"road": 1.0, "patch_tex": _noise_tex(0.03, 12)}),
-		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(0.92, 0.89, 0.85), 0.35, {"stain": 1.0, "footway": 1.0, "desat": 0.75}),
-		"esplanade": _ground_mat("herringbone_pavement", 2.5, Color(0.95, 0.93, 0.89), 0.25, {"desat": 0.7}),
+		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(0.87, 0.885, 0.91), 0.35, {"stain": 1.0, "footway": 1.0, "desat": 0.92}),
+		"esplanade": _ground_mat("herringbone_pavement", 2.5, Color(0.9, 0.9, 0.89), 0.25, {"desat": 0.9}),
 		"kerb": W._std("granite_tile", 1.2, Color(0.9, 0.9, 0.88), 0.7),
 		"gutter": W._std("concrete_floor_02", 2.0, Color(0.42, 0.41, 0.4), 0.45),
 		"granite": W._std("granite_tile", 2.0, Color(0.8, 0.78, 0.76), 0.7),
 		"seawall": W._std("seaworn_stone_tiles", 3.0, Color(0.75, 0.74, 0.72), 0.8),
-		"coping": _ground_mat("cobblestone_large_01", 3.0, Color(0.85, 0.83, 0.8), 0.4, {"desat": 0.6}),
+		"coping": _ground_mat("cobblestone_large_01", 3.0, Color(0.8, 0.8, 0.8), 0.4, {"desat": 0.8}),
 		"deck": W._std("weathered_planks", 2.5, Color(0.9, 0.85, 0.8), 0.85),
 		"fascia": W._flat(Color(0.2, 0.16, 0.12), 0.85),
 		"white": W._flat(Color(0.9, 0.9, 0.87), 0.55),
@@ -280,7 +280,7 @@ func build_ground(world) -> void:
 	water_mat = W._water_mat(0.0)
 	var shallow_mat: ShaderMaterial = W._water_mat(1.0)
 	var sea = W.get_script().MB.new()
-	var R := 4000.0
+	var R := 20000.0      # out past the haze: a 4 km sea ended in a pale strip short of the horizon
 	sea.quad(water_mat, g3(-R, -R, -0.7), g3(R, -R, -0.7), g3(R, R, -0.7), g3(-R, R, -0.7), Vector3.UP)
 	var mb = W.get_script().MB.new()
 	# the generator's "shallows" are not drawn as a raised sheet (its hard edge read as a step
@@ -300,7 +300,7 @@ func build_ground(world) -> void:
 	# modern pavers, bluestone, warm concrete
 	var walk_mats := [M["sidewalk"],
 		_ground_mat("brick_floor_02", 1.6, Color(1.3, 1.08, 0.98), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.25}),
-		_ground_mat("rectangular_paving", 3.0, Color(0.98, 0.96, 0.92), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.6}),
+		_ground_mat("rectangular_paving", 3.0, Color(0.93, 0.93, 0.92), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.8}),
 		_ground_mat("stone_pavers", 2.6, Color(0.86, 0.9, 1.0), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.3}),
 		_ground_mat("concrete_pavement", 4.5, Color(1.06, 1.0, 0.92), 0.35, {"stain": 1.0, "footway": 1.0, "desat": 0.6})]
 	for poly in P["ground"].get("sidewalk", []):

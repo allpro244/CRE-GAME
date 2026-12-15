@@ -21,7 +21,7 @@ pub(crate) fn close_deed_ledger(s: &mut GameState, e: &mut Exit) {
 }
 
 /// types.ts poolDeedLedger: the deed's ledger no longer the deed's alone.
-pub(super) fn pool_deed_ledger(s: &mut GameState, bbl: &str) {
+pub(crate) fn pool_deed_ledger(s: &mut GameState, bbl: &str) {
     let led = s.deedCf.get_or_insert_with(JsMap::new);
     if led.get(bbl).is_none() { led.set(bbl, DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: None, ni: None, nn: None, ox: None, uw: None }); }
     led.get_mut(bbl).unwrap().pooled = Some(JsNum(1.0));

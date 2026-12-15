@@ -3167,7 +3167,19 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   A read-only quote returns its object and leaves the state alone. Each is proved by `test/rs-action.mjs`,
   TypeScript and Rust on the same fuzzed states, the whole state compared, and the run fails an action never
   both done and refused. Debt first (2026-12-15): drawLoc, repayLoc, payOffLoan, paydownLoan, placeMezz,
-  mezzQuote. Not reached by the replays yet: a fund's GP advance cap refusing, Cordage's mezz window shut.
+  mezzQuote; then buyRateCap, refinance, the facility (openFacility, refinanceFacility, repayFacility,
+  releaseFromFacility), the default files (serviceWorkout, cureWorkout, requestForbearance, deedInLieu), the note
+  desk (buyNote, modifyNote, fileOnNote, sellNote, discountedPayoff) and the private desk (fundPrivateAsk,
+  declinePrivateAsk, acceptPrivateBorrowQuote, declinePrivateBorrowQuote). The read-only quotes the debt screens
+  call go through the same entry (`actions/quotes.rs`, the arms in debt.rs): refiQuotes (the whole card, its words
+  included) and deskAdvice, facilityQuotes and facilityStatus, mezzQuote, payoffQuote, noteBid, and the small reads
+  (spendable, locRate, locAvailable, locLimit, locDrawFor, payOffDue, prepayPenalty, facilityMetrics,
+  facilityDrawTerms, creditBookRoom, privateSleeveCapacity, workoutMood, pledgeable; a deed's dscr, ltv,
+  lenderValue, equityCureNeed and covenantNoiYr, on its holding or a what-if one the screen passes). An action that
+  goes through drops the month's noted reserves (`monthReserve`), as types.ts cloneState does from its copy. CI
+  replays them all in four parts (`--shard`, `--cases 3`: a sampled run notes an action not seen both done and
+  refused; the full run fails on it). Not reached by the replays yet: a fund's GP advance cap refusing, Cordage's
+  mezz window shut, the credit book's limit on buyNote, a release price over what the player has.
 - **Read-only queries** (engine-rs `actions/queries.rs`, chained after debt.rs; 2026-12-15): the interface's calls
   that answer a number or an object, each the existing Rust port of the TypeScript function (checked by hand to be
   the same rule, not a firm's or the street's variant), a parcel record passed as its bbl and resolved as the

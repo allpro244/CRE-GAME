@@ -1,7 +1,7 @@
 // PROTOTYPE (branch claude/street-block-prototype only): the game's panels as a
 // transparent web layer over the Godot city. Godot's WebView (godot_wry) injects
 // `window.ipc`; with it present the game skips its own map and talks to Godot:
-//   page → Godot  window.ipc.postMessage(JSON)  {t:"ui",over} {t:"sel",bbl} {t:"lens",lens} {t:"owned",bbls} {t:"ready"}
+//   page → Godot  window.ipc.postMessage(JSON)  {t:"ui",over} {t:"sel",bbl,site,nbrs} {t:"lens",lens} {t:"owned",bbls} {t:"ready"}
 //                 {t:"sky",month,weather,precipitation,overcast,snow} (the month's weather, cityVisualState)
 //   Godot → page  document "message" CustomEvent, detail = JSON  {t:"click"|"dbl"|"hover", bbl}
 import { useStore } from "@/state/store";
@@ -10,6 +10,7 @@ import { dynItems } from "./dynItems";
 import { lifeSync } from "./lifeItems";
 import { landmarks } from "./landmarks";
 import { cityVisualState } from "@/map/cityVisuals";
+import { siteDeeds } from "@/engine/actions";
 import type { BuildingVolume } from "@/map/volume";
 
 type Ipc = { postMessage: (s: string) => void };
@@ -97,11 +98,22 @@ export function startGodotBridge() {
   });
 
   let ownedKey = "";
+  let selKey = "";
   let dynKey = "";
   let skyKey = "";
   let citySent: unknown = null;
   const sync = (s: ReturnType<typeof useStore.getState>, p?: ReturnType<typeof useStore.getState>) => {
-    if (!p || s.selectedBBL !== p.selectedBBL) send({ t: "sel", bbl: s.selectedBBL ?? null });
+    // the selection: the whole assembled site (siteDeeds) and the lots touching it, as MapView
+    // outlines them (gold and teal); resent when the site or the adjacency changes under it
+    if (!p || s.selectedBBL !== p.selectedBBL || s.adjacency !== p.adjacency || s.game?.merged !== p.game?.merged) {
+      const bbl = s.selectedBBL ?? null;
+      const site = bbl && s.game ? siteDeeds(s.game, bbl) : bbl ? [bbl] : [];
+      const inSite = new Set(site);
+      const nbrs: string[] = [];
+      for (const d of site) for (const n of s.adjacency?.[d] ?? []) if (!inSite.has(n) && !nbrs.includes(n)) nbrs.push(n);
+      const k = JSON.stringify([bbl, site, nbrs]);
+      if (k !== selKey) { selKey = k; send({ t: "sel", bbl, site, nbrs }); }
+    }
     if (!p || s.flyTo !== p.flyTo) { if (s.flyTo) send({ t: "fly", bbl: s.flyTo.bbl }); }
     if (!p || s.lens !== p.lens) send({ t: "lens", lens: s.lens });
     // the city itself: sent whole when it is generated or grows; Godot builds it

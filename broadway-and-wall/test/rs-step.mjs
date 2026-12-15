@@ -3810,7 +3810,7 @@ const PREP = {
   // the line's book (creditAll's: a fund, co-owned deeds, deposits, loans and mezz), and every claim on net worth:
   // syndicated deeds (a deal's balances, a period open in surplus or shortfall, a deal whose deed is gone), JV
   // partners, jobs in the ground (the fund's, co-owned, syndicated), notes performing and not, a trust note, a
-  // receiver's claim, earnest money at an auction, brokers owed, a facility
+  // receiver's claim, brokers owed, a facility
   netWorthAll: (x) => {
     PREP.creditAll(x);
     const m = x.month, hs = Object.values(x.holdings ?? {}), keys = Object.keys(parcels);
@@ -3836,7 +3836,7 @@ const PREP = {
       perf: perfs[Math.floor(rand() * 2)], boughtM: m - 3, basis: 1e6 + rand() * 6e6, collected: 0, mods: 0 }));
     if (rand() < 0.3) x.trustNote = { balance: rand() * 2e6, monthly: 1e4, fromM: m - 2 };
     if (rand() < 0.3) x.receivership = [{ from: "First Harbor Bank", amount: 4e5, payM: m + 6, ...(rand() < 0.6 ? { seizedM: m - 1 } : {}) }];
-    if (rand() < 0.3) x.auction = { m, lots: [], deposit: rand() * 5e5 };
+    if (rand() < 0.3) rand(); // (the auction deposit, gone with the auction; the draws are kept so the PREP stream after them does not move)
     if (rand() < 0.3) x.leasingPayables = [{ bbl: keys[0], amount: rand() * 2e5, m }];
     if (rand() < 0.3 && x.facility) x.facility.balance *= rand() * 2;
   },

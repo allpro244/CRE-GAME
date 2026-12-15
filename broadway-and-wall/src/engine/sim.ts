@@ -430,14 +430,12 @@ function listRegisterDeed(
   maybeEarlyLook(s, listing, rec.address);
 }
 
-/** The tape's distress floor: 70% of what the deed conveys today (repriceTape). */
-const ASK_FLOOR = 0.70;
-
 /**
  * THE TAPE AS IT STANDS, RE-READ EACH MONTH (refreshListings): what is on it
  * before anybody new comes to market.
  */
 export function repriceTape(s: GameState, parcels: ParcelTable) {
+  const ASK_FLOOR = 0.70;
   // STALE LISTINGS REPRICE DOWN — TO A FLOOR, NOT TO ZERO.
   //
   // A monthly 1.5% cut compounded for the life of a listing, and the market
@@ -570,6 +568,8 @@ export function repriceTape(s: GameState, parcels: ParcelTable) {
  * court.
  */
 export function listDefaults(s: GameState, parcels: ParcelTable) {
+  // the tape's distress floor (repriceTape's ASK_FLOOR, as refreshListings held it for both)
+  const ASK_FLOOR = 0.70;
   const listed = new Set(s.listings.map((l) => l.bbl));
   const distressList = (bbl: string, rec: ParcelRecord, value: number, lender?: string, balance?: number) => {
     let ask: number;

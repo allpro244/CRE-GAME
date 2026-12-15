@@ -840,6 +840,9 @@ func _add_prop(kind: String, at: Vector3, yaw: float, s := 1.0) -> void:
 	prop_xf[kind][cell].append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), at))
 
 
+var rust_by_bbl: Dictionary = {}   # bbl -> [[a, b, c, d, n, height, fh]] (rust.gdshader under fire escapes)
+var rust_mat: ShaderMaterial
+
 func _build_cell(key: String) -> void:
 	if chunks.has(key):
 		chunks[key].queue_free()
@@ -868,6 +871,12 @@ func _build_cell(key: String) -> void:
 		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)))
 		if not cp.is_empty():
 			_crown(mb, cp, fam, _tint(key2), int(b["year"]))
+		for rq in rust_by_bbl.get(bbl, []):
+			if rust_mat == null:
+				rust_mat = ShaderMaterial.new()
+				rust_mat.shader = load("res://rust.gdshader")
+			var hh: float = rq[5]
+			mb.quad(rust_mat, rq[0], rq[1], rq[2], rq[3], rq[4], [Vector2(0, 0), Vector2(5.6, 0), Vector2(5.6, hh), Vector2(0, hh)], Vector2(rq[6], 5.6))
 	for bbl in dyn:
 		if cell_of_bbl.get(bbl, "") == key:
 			_dyn_building(mb, dyn[bbl])
@@ -1351,11 +1360,21 @@ func _wall_kit(b: Dictionary) -> void:
 				xc = L * (0.68 if dpos < L * 0.5 else (0.32 if dpos > L * 0.5 else 0.5))
 			xc = clamp(xc, 3.0, L - 3.0)
 			var at := p + t * xc + n * 0.03
+			var ytop := 0.0
 			for f in range(1, floors):
 				var y := f * fh + 0.05
 				if y > top - 2.0:
 					break
 				_add_prop("fire_escape_low" if f == 1 else "fire_escape", g3(at.x, at.y, y), yaw)
+				ytop = y
+			if ytop > 0.0:
+				# rust run down the brick under the landings (rust.gdshader, multiplied over the wall)
+				var a0 := p + t * (xc - 2.8) + n * 0.02
+				var a1 := p + t * (xc + 2.8) + n * 0.02
+				var ybot := maxf(fh - 2.5, 0.3)
+				if not rust_by_bbl.has(bbl):
+					rust_by_bbl[bbl] = []
+				rust_by_bbl[bbl].append([g3(a0.x, a0.y, ytop), g3(a1.x, a1.y, ytop), g3(a1.x, a1.y, ybot), g3(a0.x, a0.y, ybot), Vector3(n.x, 0, -n.y), ytop - ybot, fh])
 	# balconies on post-war apartment slabs: every other bay of the street walls, floor 2 up
 	var kind_b: int = si["kind"]
 	if cls in ["multifamily", "residential", "mixed"] and year >= 1950 and floors >= 4 and kind_b in [FAC.K_PRECAST, FAC.K_BRICK, FAC.K_CONTEMP, FAC.K_MIDC] \
@@ -1727,23 +1746,41 @@ func _load_prop(path: String) -> Array:
 # The rooftop kit, made in Blender (blender/build_kit.py -> assets/kit/*.glb). The parts carry
 # material NAMES; each is swapped here for one shared material, so every copy in the city batches.
 func _kit_materials() -> Dictionary:
-	var timber := _flat(_lin("7a5a3e"), 0.9)
-	timber.vertex_color_use_as_albedo = true
-	var brick := _std("red_brick_03", 2.5, Color(0.95, 0.85, 0.8))
+	var timber := _kit(_lin("7a5a3e"), 0.9)
+	timber.set_shader_parameter("vcol", true)
 	return {
 		"timber": timber,
-		"steel": _flat(Color(0.09, 0.09, 0.1), 0.55, 0.6),
-		"brick": brick,
-		"coping": _std("concrete_wall_008", 2.0, Color(0.85, 0.83, 0.78)),
-		"door": _flat(Color(0.12, 0.17, 0.14), 0.6, 0.3),
-		"metal": _flat(Color(0.62, 0.63, 0.63), 0.42, 0.55),
-		"louvre": _flat(Color(0.28, 0.29, 0.3), 0.6, 0.4),
-		"fan": _flat(Color(0.03, 0.03, 0.035), 0.7),
-		"roofing": _flat(Color(0.2, 0.2, 0.21), 0.9),
-		"pot": _flat(_lin("8a4a2c"), 0.8),
-		"slab": _std("concrete_wall_008", 2.0, Color(0.78, 0.78, 0.76)),   # balcony slabs: the slab's own concrete
-		"glass": _flat(Color(0.08, 0.1, 0.12), 0.08, 0.3),
+		"steel": _kit(Color(0.09, 0.09, 0.1), 0.55, 0.6),
+		"brick": _kit(Color(0.95, 0.85, 0.8), 0.8, 0.0, "red_brick_03", 2.5),
+		"coping": _kit(Color(0.85, 0.83, 0.78), 0.8, 0.0, "concrete_wall_008", 2.0),
+		"door": _kit(Color(0.12, 0.17, 0.14), 0.6, 0.3),
+		"metal": _kit(Color(0.62, 0.63, 0.63), 0.42, 0.55),
+		"louvre": _kit(Color(0.28, 0.29, 0.3), 0.6, 0.4),
+		"fan": _kit(Color(0.03, 0.03, 0.035), 0.7),
+		"roofing": _kit(Color(0.2, 0.2, 0.21), 0.9),
+		"pot": _kit(_lin("8a4a2c"), 0.8),
+		"slab": _kit(Color(0.78, 0.78, 0.76), 0.8, 0.0, "concrete_wall_008", 2.0),   # balcony slabs: the slab's own concrete
+		"glass": _kit(Color(0.08, 0.1, 0.12), 0.08, 0.3),
 	}
+
+
+# A kit material: kit.gdshader (a flat colour or a world-triplanar texture, and snow on top).
+var _kit_shader: Shader
+func _kit(col: Color, rough: float, metal := 0.0, tex := "", scale_m := 2.0) -> ShaderMaterial:
+	if _kit_shader == null:
+		_kit_shader = load("res://kit.gdshader")
+	var m := ShaderMaterial.new()
+	m.shader = _kit_shader
+	m.set_shader_parameter("tint", col)
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("metal", metal)
+	if tex != "":
+		var t := _tex(tex)
+		m.set_shader_parameter("textured", true)
+		m.set_shader_parameter("diff", t["diff"])
+		m.set_shader_parameter("arm", t["arm"])
+		m.set_shader_parameter("scale_m", scale_m)
+	return m
 
 
 func _proc_props() -> void:

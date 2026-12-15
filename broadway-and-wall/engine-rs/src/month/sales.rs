@@ -539,6 +539,8 @@ pub fn apply_sale_instructions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if let Some(o) = offer.as_ref().filter(|o| o.contract == Some(true) && o.held != Some(true) && s.month.0 == o.expiresM.0) {
             let addr = address();
             let before = s.clone();
+            // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
+            s.monthReserve = None;
             let r = accept_sale_offer(s, p, bbl);
             let fund_short = vehicle_short_at_close(&before, s);
             let cash_short = s.cash.0 < 0.0 && s.cash.0 < before.cash.0;
@@ -563,6 +565,8 @@ pub fn apply_sale_instructions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if let Some(at) = ins.acceptAtOrAbove.filter(|a| o.price.0 >= a.0) {
             if o.held == Some(true) { continue; }
             let before = s.clone();
+            // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
+            s.monthReserve = None;
             let r = accept_sale_offer(s, p, bbl);
             let fund_short = vehicle_short_at_close(&before, s);
             let cash_short = s.cash.0 < 0.0 && s.cash.0 < before.cash.0;
@@ -575,6 +579,8 @@ pub fn apply_sale_instructions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             }
             news(s, "deal", format!("Your broker accepted {pxs} for {addr} on your standing instruction (anything at or over {}).", money(at.0)));
         } else if let Some(below) = ins.declineBelow.filter(|d| o.price.0 < d.0) {
+            // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
+            s.monthReserve = None;
             decline_sale_offer(s, bbl);
             news(s, "info", format!("Your broker turned down {pxs} for {addr} on your standing instruction (nothing under {}). The listing stays up.", money(below.0)));
         }

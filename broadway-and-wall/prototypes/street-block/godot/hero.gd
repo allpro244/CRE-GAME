@@ -87,6 +87,9 @@ var speed_fx: ColorRect
 var speed_mat: ShaderMaterial
 var held := {}                # keys held by a script (pictures): "W", "jump", "swing" ...
 var trace := OS.get_cmdline_user_args().has("--trace")
+var ready_reported := false
+var frozen_placed := false
+var model_ms := 0.0
 var sim_t := 0.0
 
 
@@ -97,6 +100,7 @@ func _ready() -> void:
 func _load() -> void:
 	if model:
 		return
+	var t0 := Time.get_ticks_usec()
 	# read the .glb itself when it is on disk (dev: always the latest build of hero_kit.py),
 	# the imported scene otherwise (exported game)
 	if FileAccess.file_exists(GLB):
@@ -110,6 +114,7 @@ func _load() -> void:
 		push_error("hero: cannot read " + GLB)
 		return
 	add_child(model)
+	model_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	player = model.find_child("AnimationPlayer", true, false)
 	skeleton = model.find_child("Skeleton3D", true, false)
 	if player:
@@ -201,7 +206,9 @@ func pose_lift(_n: String) -> float:
 
 func begin(c: Node, at: Vector3) -> void:
 	city = c
+	var t0 := Time.get_ticks_usec()
 	_load()
+	var t1 := Time.get_ticks_usec()
 	_build_grid()
 	_build_props()
 	var w = city.get("world")
@@ -209,6 +216,10 @@ func begin(c: Node, at: Vector3) -> void:
 	_make_tree()
 	_make_fx()
 	_make_look()
+	if not ready_reported:
+		ready_reported = true
+		print("HERO ready in %.0f ms (model .glb %.0f ms; grid, furniture, animation tree, effects %.0f ms)" % [
+			model_ms + (Time.get_ticks_usec() - t0) / 1000.0, model_ms, (Time.get_ticks_usec() - t1) / 1000.0])
 	pos = _clear_spot(at)
 	if trace:
 		var n := 0
@@ -309,6 +320,38 @@ func _props_near(p: Vector3, r: float) -> Array:
 	return out
 
 
+# is p inside a vehicle in the traffic (traffic.gd: one buffer per model, 20 floats a car,
+# origin at 3/7/11; parked-away cars have a zero basis)?
+func _in_vehicle(p: Vector3) -> bool:
+	if p.y > 4.0:
+		return false
+	var lf = city.get("life")
+	if lf == null or lf.get("traffic") == null:
+		return false
+	var tr = lf.traffic
+	for m in tr.bufs.size():
+		var b: PackedFloat32Array = tr.bufs[m]
+		var r2 := 7.0 if m == tr.bufs.size() - 1 else 6.5    # metres squared: ~2.6 m round a car
+		var k := 0
+		while k + 11 < b.size():
+			if b[k] != 0.0 or b[k + 2] != 0.0:
+				var dx: float = b[k + 3] - p.x
+				var dz: float = b[k + 11] - p.z
+				if dx * dx + dz * dz < r2:
+					return true
+			k += 20
+	# and not inside a passer-by (people.gd: p_at, payload frame)
+	if p.y < 2.3 and lf.get("people") != null:
+		var at: PackedVector2Array = lf.people.p_at
+		for i in min(at.size(), int(lf.people.n)):
+			var q: Vector2 = at[i]
+			var dx: float = q.x - p.x
+			var dz: float = -q.y - p.z
+			if dx * dx + dz * dz < 1.0:
+				return true
+	return false
+
+
 # a clear spot of pavement near p: outside every building and clear of furniture
 func _clear_spot(p: Vector3) -> Vector3:
 	var w = city.get("world")
@@ -321,8 +364,16 @@ func _clear_spot(p: Vector3) -> Vector3:
 			var q := Vector3(p.x + cos(a) * rad, 0, p.z + sin(a) * rad)
 			q.y = _ground(q)
 			var free := true
-			if footway and not footway.on_footway(Vector2(q.x, -q.z)):   # payload frame: y north = -z
-				continue
+			if footway:   # on the pavement, a metre in from its edge (never the kerb or a lane)
+				var pq := Vector2(q.x, -q.z)   # payload frame: y north = -z
+				if not footway.on_footway(pq):
+					continue
+				var inner := true
+				for off in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+					if not footway.on_footway(pq + off):
+						inner = false; break
+				if not inner:
+					continue
 			for i in grid.get(Vector2i(floori(q.x / CELL), floori(q.z / CELL)), []):
 				if Geometry2D.is_point_in_polygon(Vector2(q.x, q.z), city.B[i]["ring"]):
 					free = false; break
@@ -519,6 +570,9 @@ func step(delta: float) -> void:
 	if not active:
 		return
 	if frozen:
+		if not frozen_placed:   # a picture with no run before it: stand the body where it spawned
+			frozen_placed = true
+			global_transform = Transform3D(Basis(Vector3.UP, facing), pos)
 		_animate(0.0)
 		tree.advance(0.0)
 		_place_camera(delta, true)
@@ -1078,6 +1132,14 @@ func _place_camera(delta: float, snap: bool) -> void:
 	if not hit.is_empty():
 		dist = max(0.6, float(hit["t"]) - 0.3)
 	var eye := cam_target + back * dist
+	# never inside a car or bus driving by: come in toward the hero, or rise over its roof
+	for _try in 6:
+		if not _in_vehicle(eye):
+			break
+		dist = max(0.6, dist * 0.7)
+		eye = cam_target + back * dist
+	if _in_vehicle(eye):
+		eye.y = max(eye.y, 3.6)
 	var floor_y := _support(eye, 0.0) + 0.3
 	eye.y = max(eye.y, floor_y)
 	cam.look_at_from_position(eye, cam_target + Vector3(0, -0.05, 0) - back * 4.0, Vector3.UP)

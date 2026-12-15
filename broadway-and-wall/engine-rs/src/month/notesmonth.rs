@@ -20,11 +20,11 @@ fn news(s: &mut GameState, text: String) {
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, text, bbl: None, why: None, lease: None });
 }
 
-// ---- the loans session's pieces (notes.ts), not yet on main
-/// notes.ts bestPaperBuyer: of `pool`, the firm that values the offer most at or over `px` (paper.rs, the loans session's)
-fn best_paper_buyer(_s: &GameState, _p: &JsMap<ParcelRecord>, _rec: &ParcelRecord, _o: &NoteOffer, _px: f64, _pool: &[usize]) -> Option<usize> {
-    todo!("best_paper_buyer / paper_worth — loans")
-}
+// ---- the loans session's pieces (paper.rs), not yet on main: these stubs carry their final signatures, and go
+// when theirs land (`use super::paper::{best_paper_buyer, loan_to_own_bids, bring_paper_to_market}`)
+#[allow(clippy::too_many_arguments)]
+fn best_paper_buyer(_s: &GameState, _town: &Town, _rec: &ParcelRecord, _bbl: &str, _obligor_id: &str, _face: f64, _performing: bool,
+    _rate_pct: f64, _maturity_m: f64, _px: f64, _pool: &[usize]) -> Option<usize> { todo!("best_paper_buyer — loans") }
 fn loan_to_own_bids(_s: &mut GameState, _p: &JsMap<ParcelRecord>) { todo!("loan_to_own_bids — loans") }
 fn bring_paper_to_market(_s: &mut GameState, _p: &JsMap<ParcelRecord>) { todo!("bring_paper_to_market — loans") }
 
@@ -42,7 +42,7 @@ pub fn expire_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut Town
         if o.perf == NotePerf::Performing {
             let Some(rec) = rec else { continue };
             let pool = paper::paper_buyers(s, &town, px, true, Some(&o.obligorId), None);
-            let Some(bi) = best_paper_buyer(s, p, &rec, &o, px, &pool) else { continue };
+            let Some(bi) = best_paper_buyer(s, &town, &rec, &o.bbl, &o.obligorId, o.face.0, true, o.ratePct.0, o.maturityM.0, px, &pool) else { continue };
             paper::fund_cheque(s, &town, bi, px);
             s.rivals[bi].cash = JsNum(s.rivals[bi].cash.0 - px);
             let (id, name) = (s.rivals[bi].id.clone(), s.rivals[bi].name.clone());
@@ -53,7 +53,7 @@ pub fn expire_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut Town
         }
         let Some(rec) = rec else { continue };
         let pool = paper::paper_buyers(s, &town, px, false, Some(&o.obligorId), Some(&rec));
-        let Some(bi) = best_paper_buyer(s, p, &rec, &o, px, &pool) else { continue };
+        let Some(bi) = best_paper_buyer(s, &town, &rec, &o.bbl, &o.obligorId, o.face.0, false, o.ratePct.0, o.maturityM.0, px, &pool) else { continue };
         let equity = min(max(0.0, s.rivals[bi].cash.0), round(px * 0.35));
         s.rivals[bi].cash = JsNum(s.rivals[bi].cash.0 - equity);
         let (id, name) = (s.rivals[bi].id.clone(), s.rivals[bi].name.clone());

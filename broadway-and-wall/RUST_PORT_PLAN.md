@@ -2513,6 +2513,12 @@ phase 4 three weeks**, then phases 5 and 6 as planned. That is close to the
 first estimate (four to five months from phase 0), with the memos the one
 new item.
 
+- **The tape's private windows** (step `tickEarlyLooks`; `engine-rs/src/month/earlylooks.rs`): broker.ts
+  tickEarlyLooks, the first half of actions.ts tickListingAbsorption. sim.ts now calls its two halves in turn
+  (tickEarlyLooks wrapped, then firmDeals.ts reviewTape, still TypeScript). A firm's quiet call lapses into an
+  ordinary listing; a broker's early look closes, counted as ignored on the broker's file unless the deed is in
+  talks or owned. 48 replays identical; shadowed and driven identical.
+
 ### The month itself: every ported step shadowed in real months (2026-12-15)
 
 `test/rs-step.mjs` proves a step on the states a month ENDS on. Inside a month a step meets the state the steps

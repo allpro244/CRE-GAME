@@ -322,9 +322,13 @@ func _update() -> void:
 	# so shade is blue-grey, not ink). Near sunset the shade leans to the blue zenith,
 	# not the orange horizon, so shadows go cool while sunlit walls go gold.
 	var low_sun := 1.0 - smoothstep(10.0, 24.0, el)
-	env.ambient_light_color = zen.lerp(hor, 0.5)
-	env.ambient_light_sky_contribution = 0.55 - 0.3 * low_sun
-	env.ambient_light_energy = 0.95 * (1.0 + dull * 0.4)
+	# Plus the light bounced off sunlit walls and paving into the shade: warm, and the
+	# reason a shaded street is never ink-blue. SDFGI (tier 2) computes it; below that this
+	# stands in for it (sunlit masonry reflects ~30% of a warm sun).
+	var bounce := _pal(SUNCOL, el) * Color(0.62, 0.56, 0.5) * (1.0 - dull * 0.6)
+	env.ambient_light_color = zen.lerp(hor, 0.5).lerp(bounce, 0.4)
+	env.ambient_light_sky_contribution = 0.45 - 0.25 * low_sun
+	env.ambient_light_energy = 1.1 * (1.0 + dull * 0.3)
 
 	# haze: aerial perspective makes distance read as distance. The horizon's hue but
 	# not its full strength, so a low sun hazes rather than drowns.

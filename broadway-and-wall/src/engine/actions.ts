@@ -3237,7 +3237,7 @@ export function counterFrom(ask: number, price: number): number {
  * number, never past the leader's walk-away: the second-best bid sets the
  * price, as on the tape.
  */
-function quietOffer(
+export function quietOffer(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord, sale: NonNullable<Holding["sale"]>, room: StreetBid[], value: number,
 ): { top: StreetBid; price: number; cover?: StreetBid; open: number; t0: number; rivals: number } | null {
   const ask = sale.ask, t = s.month, hz = classHazard(s, parcels, rec.class);

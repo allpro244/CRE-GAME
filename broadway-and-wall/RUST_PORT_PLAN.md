@@ -1843,6 +1843,16 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   Every branch is reached.
   TRAP: each held lot's view is built first (`firmdeals::default_view`), as TS planValues builds it when handed
   none.
+- **The quiet listing's offer** (reader `quietOfferAll`; `sales.rs` `quiet_offer`, `own_read_on_listing`,
+  `opening_on_listing`). This is actions.ts `quietOffer`: each firm in the room answers your ask on its own line
+  (negotiation.ts `buyerAnswer` on its read of your floor). The best answer from a firm whose number you have not
+  let go is the offer. Two firms that both take the ask push it to the cover's number, never past the leader's
+  walk-away. actions.ts now exports `quietOffer` for the replay (no behaviour change).
+  Until roomForYourSale is ported (it needs `rival_can_close`, from the firms session), the reader hands it a
+  room of the first five living firms with walk-aways around the deed's basis. The PREP gives asks under, at and
+  over what the room pays, firms' first months on the listing, numbers you let go, concessions on your record,
+  and closed-end funds. Every branch is reached: accept, counter, walk; both take the ask; no cover; a number
+  already let go; nobody.
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

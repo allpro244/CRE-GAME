@@ -10,7 +10,7 @@
 // keyed on an object), which the switch-on has to cut.
 //
 //   node tools/engine-rs.mjs --typed-state <dir>
-//   node test/rs-drive.mjs --typed <dir> [--months 3] [--seeds 550991] [--skip a,b] [--only a,b] [--levered]
+//   node test/rs-drive.mjs --typed <dir> [--months 3] [--seeds 550991] [--skip a,b] [--only a,b] [--levered] [--held] [--why]
 //
 // --levered: the player opens with a few levered deeds (test/rs-player.mjs), so the holdings loop's steps run.
 import { assertFreshBundle } from "./fresh.mjs";
@@ -75,13 +75,24 @@ function patchInto(dst, src) {
   return dst;
 }
 function patchValue(a, b) {
+  // a typed column as the replacer wrote it, revived here rather than by JSON.parse's reviver (which makes the
+  // parse of a 5 MB state ~5x slower: a crossing's largest single cost)
+  if (b && typeof b === "object" && typeof b.__ta === "string" && typeof b.b64 === "string") b = reviver("", b);
   if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b)) {
     if (a.constructor === b.constructor && a.length === b.length) { a.set(b); return a; }
     return b;
   }
   if (a && b && typeof a === "object" && typeof b === "object" && !ArrayBuffer.isView(a) && !ArrayBuffer.isView(b)
     && Array.isArray(a) === Array.isArray(b)) return patchInto(a, b);
-  return b;
+  return revived(b);
+}
+/** A new value from a crossing, its typed columns revived (patchValue's job where nothing was there to patch). */
+function revived(v) {
+  if (!v || typeof v !== "object" || ArrayBuffer.isView(v)) return v;
+  if (typeof v.__ta === "string" && typeof v.b64 === "string") return reviver("", v);
+  if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) v[i] = revived(v[i]); return v; }
+  for (const k of Object.keys(v)) v[k] = revived(v[k]);
+  return v;
 }
 const PATCH = !process.argv.includes("--replace");
 
@@ -126,8 +137,26 @@ const SIDE = {
   tickStreetRolls: (s, ret) => ret.forEach((o, i) => { const r = s.rivals[i]; if (r) { E.noteRivalOpex(r, "capex", o.capex); E.noteRivalOpex(r, "leasing", o.leasing); } }),
 };
 const driven = {};
+// --held: the state stays in Rust across consecutive steps and comes back only where TypeScript runs (sim.ts viaTs
+// and monthMark: RUST_PORT_PLAN.md phase 2's held state), as the switch-on will hold it
+const HELD = process.argv.includes("--held");
+let held = false, heldOk = false, tsDepth = 0, crossings = 0;
+/** --why: where the state crossed, and how often (what the port has left to hold) */
+const WHY = {};
+const why = (k) => { WHY[k] = (WHY[k] ?? 0) + 1; };
+/** The held state back into the game's own object (as a crossing patches it), and no longer held. */
+const release = (s) => {
+  if (!held) return;
+  held = false; crossings++;
+  const got = rs.state_release();
+  if (got.startsWith("error: ")) throw new Error(`release: ${got.slice(0, 300)}`);
+  if (PATCH) patchInto(s, JSON.parse(got)); else { const next = JSON.parse(got, reviver); for (const k of Object.keys(s)) delete s[k]; Object.assign(s, next); }
+  E.migrateNegs(s);
+};
+const markTs = (name, s, run) => { if (held) why(`given back for ${name}`); release(s); tsDepth++; try { return run(); } finally { tsDepth--; } };
+const mark = (s, at) => { if (at === "ts" && held) why("given back at a mark"); if (at === "ts") release(s); heldOk = at === "rs"; };
 const drive = (name, s, run, args) => {
-  if (SKIP.has(name) || (ONLY && !ONLY.has(name)) || GAPS[name]?.(s)) return run();
+  if (SKIP.has(name) || (ONLY && !ONLY.has(name)) || GAPS[name]?.(s)) { release(s); return run(); }
   // --roundtrip: no Rust, the state only read back from its own JSON (what any crossing does to it)
   if (process.argv.includes("--roundtrip")) {
     const r = run();
@@ -141,11 +170,22 @@ const drive = (name, s, run, args) => {
     driven[name] = (driven[name] ?? 0) + 1;
     return r;
   }
-  const text = JSON.stringify(s, replacer);
-  const [got, ret] = rs.state_step(args ? `${name}\u0002${JSON.stringify(args(), replacer)}` : name, text).split("\u0001");
+  // a step with arguments reads them off the game's object, so the held state comes back first
+  if (args && held) { why(`given back for ${name}'s arguments`); release(s); }
+  if (HELD && heldOk && tsDepth === 0 && !args) {
+    if (!held) { const e = rs.state_hold(JSON.stringify(s, replacer)); if (e) throw new Error(`hold: ${e}`); held = true; crossings++; }
+    const out = rs.state_step_held(name);
+    if (out.startsWith("error: ")) throw new Error(`${name}: ${out.slice(0, 300)}`);
+    driven[name] = (driven[name] ?? 0) + 1;
+    const back = out ? JSON.parse(out.slice(1), reviver) : undefined;
+    // a step that leaves something outside the state reads the state it left: give it back first
+    if (SIDE[name]) { why(`given back for ${name}'s side effect`); release(s); SIDE[name](s, back); return undefined; }
+    return back;
+  }
+  crossings += 2; why(name + (tsDepth ? " (inside TypeScript)" : heldOk ? "" : " (outside the month)"));
+  const [got, ret] = rs.state_step(args ? `${name}\u0002${JSON.stringify(args(), replacer)}` : name, JSON.stringify(s, replacer)).split("\u0001");
   if (got.startsWith("error: ")) throw new Error(`${name}: ${got.slice(0, 300)}`);
-  const next = JSON.parse(got, reviver);
-  if (PATCH) patchInto(s, next); else { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, next); }
+  if (PATCH) patchInto(s, JSON.parse(got)); else { const next = JSON.parse(got, reviver); for (const k of Object.keys(s)) delete s[k]; Object.assign(s, next); }
   // THE CROSSING IS A SAVE AND A LOAD: JSON writes Infinity as null, and an approached owner's open-ended clock
   // (negs[].T = Infinity) came back as null, so the talk expired the next month (seed 12007, month 3; 550991,
   // month 8). The game's own load fix-up (acquire.ts migrateNegs, run by saves.ts on every load) makes it whole.
@@ -175,6 +215,7 @@ for (const seed of SEEDS) {
   rs.parcels_load(PARCELS_TEXT);
   rs.adjacency_load(JSON.stringify(adjacency ?? null)); // the lot adjacency a firm's scheme assembles on (state::ADJACENCY)
   E.monthStepHook.on = drive;
+  if (HELD) { E.monthMarkHook.ts = markTs; E.monthMarkHook.mark = mark; }
   g = start();
   t = performance.now();
   for (let m = 1; m <= MONTHS; m++) {
@@ -183,10 +224,12 @@ for (const seed of SEEDS) {
     diff(JSON.parse(want[m - 1]), JSON.parse(JSON.stringify(g, replacer)), "$", out);
     if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month}: the Rust-driven month differs\n        ${out.join("\n        ")}`); break; }
   }
-  E.monthStepHook.on = null;
+  E.monthStepHook.on = null; E.monthMarkHook.ts = null; E.monthMarkHook.mark = null;
   if (process.argv.includes("--split")) for (const sp of g.splits ?? []) console.log(`      --split: ${sp.parent} ${sp.done ? "recorded" : sp.lapsed ? `lapsed (${sp.lapsed})` : "pending"}, ${sp.pieces.filter((q) => parcels[q.bbl]).length} of ${sp.pieces.length} pieces in the table`);
-  console.log(`      seed ${seed}: ${MONTHS} month(s), TypeScript ${(tsMs / 1000).toFixed(1)} s, Rust-driven ${((performance.now() - t) / 1000).toFixed(1)} s (the state crossing as JSON at every step)`);
+  console.log(`      seed ${seed}: ${MONTHS} month(s), TypeScript ${(tsMs / 1000).toFixed(1)} s, Rust-driven ${((performance.now() - t) / 1000).toFixed(1)} s (${crossings} crossings of the state as JSON${HELD ? ", held in Rust between steps" : ", at every step"})`);
+  crossings = 0;
 }
 console.log(`      ${Object.keys(driven).length} steps driven by Rust: ${Object.entries(driven).map(([k, n]) => `${k} ${n}`).join(", ")}`);
 if (bad) { console.error(`rs-drive: ${bad} seed(s) differ`); process.exit(1); }
+if (process.argv.includes("--why")) for (const [k, n] of Object.entries(WHY).sort((a, b) => b[1] - a[1])) console.log(`      ${String(n).padStart(4)}  ${k}`);
 console.log("rs-drive: months driven by Rust are the months TypeScript plays");

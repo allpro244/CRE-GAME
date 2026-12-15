@@ -23,6 +23,7 @@
 #
 # Frame: payload metres (x east, y north); Godot (x, up, -y).
 extends Node3D
+const LM := preload("res://life_meshes.gd")   # cars.bin (a const, not a class_name)
 
 const STEP := 2.0
 const ROUTE_W := 4096
@@ -366,10 +367,10 @@ func _pick(wide: bool, lane: int, dem: float) -> int:
 
 static func _load_mesh(path: String) -> Mesh:
 	# cars.bin first (life_meshes.gd: no resource loader), the glb if it is not there
-	var bm: Mesh = LifeMeshes.mesh(path.get_file().get_basename())
+	var bm: Mesh = LM.mesh(path.get_file().get_basename())
 	if bm != null:
 		return bm
-	if LifeMeshes._file != null:
+	if LM._file != null:
 		return null                     # cars.bin is there and has no such model (no *_lo)
 	if not ResourceLoader.exists(path):
 		return null

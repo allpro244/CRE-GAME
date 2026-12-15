@@ -2,7 +2,6 @@
 # writes it beside the glbs): raw triangles with the part colours and UV, made into ArrayMeshes
 # here. Not through the resource loader: the city's other steps load their assets on threads while
 # the world builds, and the first load() of a glb waited ~0.45 s behind them.
-class_name LifeMeshes
 extends RefCounted
 
 static var _cache: Dictionary = {}

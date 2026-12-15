@@ -36,6 +36,8 @@ COLS = {
     "coping": (0.6, 0.58, 0.54), "door": (0.12, 0.14, 0.13), "metal": (0.55, 0.56, 0.56),
     "louvre": (0.3, 0.31, 0.32), "fan": (0.04, 0.04, 0.045), "roofing": (0.18, 0.18, 0.19),
     "pot": (0.55, 0.28, 0.16), "glass": (0.2, 0.25, 0.28), "slab": (0.6, 0.6, 0.58),
+    "railglass": (0.45, 0.52, 0.55), "foliage": (0.1, 0.22, 0.07), "chair": (0.2, 0.2, 0.21),
+    "canvas": (0.85, 0.82, 0.74), "balslab": (0.8, 0.8, 0.78), "fascia": (0.12, 0.12, 0.13),
 }
 
 
@@ -363,8 +365,8 @@ def balcony():
     glass or bar infill, on the wall at y = 0, reaching out along -y; x along the wall"""
     p = Part("balcony")
     W, D = 2.7, 1.35
-    p.box("slab", (0, -D / 2, 0.075), (W, D, 0.15))          # a 15 cm slab, flush to the wall
-    p.box("slab", (0, -D + 0.02, -0.02), (W, 0.04, 0.04))       # the drip
+    p.box("balslab", (0, -D / 2, 0.075), (W, D, 0.15))       # a 15 cm slab, painted, flush to the wall
+    p.box("fascia", (0, -D + 0.12, -0.012), (W - 0.04, 0.025, 0.025))   # the drip groove under the edge
     p.box("steel", (0, -D + 0.05, 1.2), (W, 0.05, 0.05))        # top rail, 1.05 m over the slab
     for x in (-W / 2 + 0.03, W / 2 - 0.03):
         p.box("steel", (x, -D / 2, 1.2), (0.05, D, 0.05))
@@ -389,7 +391,108 @@ def export(ob):
     print("KIT", path, len(ob.data.polygons), "faces")
 
 
+def balcony_glass():
+    """a post-1990 balcony: the same cantilevered slab, a frameless glass balustrade in a steel
+    shoe with a slim top rail, glass returns at the ends"""
+    p = Part("balcony_glass")
+    W, D = 2.7, 1.5
+    p.box("balslab", (0, -D / 2, 0.09), (W, D, 0.2))            # a 20 cm slab, soffit painted like its edge
+    p.box("fascia", (0, -D - 0.005, 0.165), (W + 0.01, 0.012, 0.05))  # a 5 cm bronze-grey fascia, flush with the edge
+    p.box("fascia", (0, -D + 0.12, -0.022), (W - 0.04, 0.025, 0.025))   # the drip groove
+    p.box("fascia", (0, -D + 0.04, 0.21), (W, 0.05, 0.04))          # the shoe
+    p.box("railglass", (0, -D + 0.04, 0.68), (W - 0.04, 0.02, 0.9))
+    p.box("fascia", (0, -D + 0.04, 1.14), (W, 0.035, 0.03))         # the cap rail
+    for x in (-W / 2 + 0.01, W / 2 - 0.01):
+        p.box("railglass", (x, -D / 2, 0.68), (0.02, D - 0.06, 0.9))
+    return p.save()
+
+
+def bal_plant():
+    """potted plants on a balcony: a big pot with a shrub, a smaller one beside it"""
+    p = Part("bal_plant")
+    p.cyl("pot", (0, 0, 0), 0.22, 0.17, 0.4, seg=10)
+    p.cyl("foliage", (0, 0, 0.38), 0.32, 0.2, 0.75, seg=8)
+    p.cyl("pot", (0.45, 0.05, 0), 0.14, 0.11, 0.28, seg=8)
+    p.cyl("foliage", (0.45, 0.05, 0.26), 0.2, 0.08, 0.4, seg=7)
+    return p.save()
+
+
+def bal_chairs():
+    """a bistro table and two folding chairs"""
+    p = Part("bal_chairs")
+    p.cyl("steel", (0, 0, 0), 0.03, 0.03, 0.72, seg=6)
+    p.cyl("chair", (0, 0, 0.7), 0.32, 0.32, 0.03, seg=12)
+    for x in (-0.55, 0.55):
+        p.box("chair", (x, 0, 0.45), (0.4, 0.4, 0.03))
+        p.box("chair", (x + (0.18 if x > 0 else -0.18), 0, 0.68), (0.03, 0.38, 0.45))
+        for dx in (-0.17, 0.17):
+            for dy in (-0.17, 0.17):
+                p.box("steel", (x + dx, dy, 0.22), (0.025, 0.025, 0.45))
+    return p.save()
+
+
+def bal_bike():
+    """a bicycle leaning on the balustrade"""
+    p = Part("bal_bike")
+    for x in (-0.52, 0.52):
+        p.box("fan", (x, 0, 0.34), (0.68, 0.04, 0.68))             # the wheels, seen side on
+    p.beam("steel", (-0.52, 0, 0.34), (0.0, 0, 0.62), 0.035)
+    p.beam("steel", (0.0, 0, 0.62), (0.52, 0, 0.34), 0.035)
+    p.beam("steel", (-0.1, 0, 0.34), (0.0, 0, 0.62), 0.03)
+    p.beam("steel", (0.45, 0, 0.62), (0.52, 0, 0.34), 0.03)
+    p.beam("steel", (0.0, 0, 0.62), (-0.05, 0, 0.85), 0.03)
+    p.box("chair", (-0.05, 0, 0.88), (0.22, 0.09, 0.05))          # the saddle
+    p.beam("steel", (0.45, -0.25, 0.9), (0.45, 0.25, 0.9), 0.025)   # the bars
+    return p.save()
+
+
+def deck_planter():
+    """a roof-terrace planter: a long cedar box, boxwood and grasses in it (x along it)"""
+    p = Part("deck_planter")
+    p.box("timber", (0, 0, 0.3), (2.4, 0.6, 0.6))
+    p.box("timber", (0, 0, 0.61), (2.46, 0.66, 0.04))
+    for x in (-0.8, 0.0, 0.8):
+        p.cyl("foliage", (x, 0, 0.58), 0.3, 0.18, 0.55, seg=8)
+    return p.save()
+
+
+def deck_umbrella():
+    """a terrace table under a market umbrella, four chairs round it"""
+    p = Part("deck_umbrella")
+    p.cyl("chair", (0, 0, 0.71), 0.45, 0.45, 0.03, seg=12)
+    p.cyl("steel", (0, 0, 0), 0.03, 0.03, 2.4, seg=6)
+    p.cyl("canvas", (0, 0, 2.0), 1.4, 0.05, 0.45, seg=8)
+    p.cyl("steel", (0, 0, 0), 0.25, 0.25, 0.05, seg=8)
+    for k in range(4):
+        a = k * math.pi / 2 + 0.4
+        x, y = math.cos(a) * 0.85, math.sin(a) * 0.85
+        p.box("chair", (x, y, 0.44), (0.42, 0.42, 0.04))
+        p.box("chair", (x * 1.22, y * 1.22, 0.68), (0.42 if abs(y) > abs(x) else 0.04, 0.04 if abs(y) > abs(x) else 0.42, 0.45))
+        for dx in (-0.17, 0.17):
+            for dy in (-0.17, 0.17):
+                p.box("steel", (x + dx, y + dy, 0.21), (0.025, 0.025, 0.42))
+    return p.save()
+
+
+def deck_pergola():
+    """a timber pergola over two loungers: four posts, two beams, slats across"""
+    p = Part("deck_pergola")
+    W, D, H = 3.6, 3.0, 2.5
+    for x in (-W / 2, W / 2):
+        for y in (-D / 2, D / 2):
+            p.box("timber", (x, y, H / 2), (0.12, 0.12, H))
+        p.box("timber", (x, 0, H + 0.1), (0.1, D + 0.4, 0.2))
+    for k in range(12):
+        p.box("timber", (-W / 2 - 0.2 + k * (W + 0.4) / 11, 0, H + 0.25), (0.05, D + 0.2, 0.1))
+    for x in (-0.7, 0.7):
+        p.box("canvas", (x, 0, 0.32), (0.7, 1.9, 0.12))
+        p.box("canvas", (x, 0.8, 0.55), (0.7, 0.4, 0.08))
+        p.box("steel", (x, 0, 0.13), (0.65, 1.8, 0.26))
+    return p.save()
+
+
 os.makedirs(OUT, exist_ok=True)
 for build in (water_tank, bulkhead, machine_room, rtu, cooling_tower, vents,
-              fire_escape_mid, fire_escape_low, canopy, chimney, hatch, steps, balcony):
+              fire_escape_mid, fire_escape_low, canopy, chimney, hatch, steps, balcony,
+              balcony_glass, bal_plant, bal_chairs, bal_bike, deck_planter, deck_umbrella, deck_pergola):
     export(build())

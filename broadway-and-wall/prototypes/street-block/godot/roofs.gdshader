@@ -12,6 +12,7 @@
 // Patterns are in world metres, so they line up across one building's volumes, and fade to their
 // average with distance so the overview does not crawl.
 shader_type spatial;
+#include "res://snow.gdshaderinc"
 render_mode cull_back;
 
 varying vec3 wpos;
@@ -112,4 +113,5 @@ void fragment() {
 	c *= 1.0 - pale * 0.32 * (1.0 - smoothstep(0.0, 1.0, edge)) * (0.6 + 0.4 * blot);
 	ALBEDO = c;
 	ROUGHNESS = rough;
+	city_snow_apply(ALBEDO, ROUGHNESS, NORMAL, INV_VIEW_MATRIX, MODEL_MATRIX, VERTEX);   // light's snow.gdshaderinc
 }

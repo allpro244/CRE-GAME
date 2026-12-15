@@ -34,7 +34,8 @@ uniform vec4 fam_d[64];   // glass colour rgb (linear), mullion spacing (curtain
 uniform vec4 fam_e[64];   // frame colour rgb (linear), rusticated base (0/1)
 uniform vec4 fam_f[64];   // texture layer, metres per texture tile, recolour (0..1), staggered windows (share of bay)
 uniform vec4 fam_g[64];
-global uniform float city_wet;   // atmosphere.gd: 0 dry .. 1 raining   // accent colour rgb (linear: spandrels, panels, shutters), pier width (m)
+global uniform float city_wet;   // atmosphere.gd: 0 dry .. 1 raining
+#include "res://snow.gdshaderinc"   // light's city_snow (declares the global itself)   // accent colour rgb (linear: spandrels, panels, shutters), pier width (m)
 
 // kinds
 const int K_BRICK = 0;      // punched windows in brick: walk-ups, row houses, mid-century brick
@@ -1362,6 +1363,21 @@ void fragment() {
 				R.rough = 0.02;
 				R.alb *= 0.8;
 			}
+		}
+	}
+	// snow on the ledges this shader paints (sills, flat and keyed lintels): the face of the wall
+	// itself is vertical and takes none; parapets and cornices are geometry and take it there
+	if (city_snow > 0.001 && far < 0.5) {
+		bool punched = !(c.kind == K_CURTAIN || c.kind == K_FINS || c.kind == K_DIAGRID) && (c.fl >= 1.0 || c.gk == G_NONE);
+		float qx = abs(c.px - c.jit);
+		bool sill = punched && qx < c.hw + 0.1 && c.py > c.y0 - 0.04 && c.py < c.y0;
+		bool head = punched && (c.lint == L_FLAT || c.lint == L_KEY) && qx < c.hw + 0.1 && c.py > c.y1 + 0.2 && c.py < c.y1 + 0.27;
+		if (sill || head) {
+			vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+			float sn = city_snow_amount(vec3(0.0, 1.0, 0.0), wp);
+			R.alb = mix(R.alb, vec3(0.86, 0.88, 0.92), sn);
+			R.rough = mix(R.rough, 0.75, sn);
+			R.nm = mix(R.nm, vec3(0.5, 0.5, 1.0), sn);
 		}
 	}
 	ALBEDO = R.alb;

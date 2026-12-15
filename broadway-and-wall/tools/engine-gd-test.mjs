@@ -8,7 +8,7 @@
 // (Godot: https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip)
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,6 +55,9 @@ for (const [k, v] of [["state", state], ["parcels", parcels], ["adj", adj]]) wri
 writeFileSync(join(DIR, "calls.json"), JSON.stringify(CALLS));
 writeFileSync(join(DIR, "project.godot"), 'config_version=5\n\n[application]\nconfig/name="engine-gd-test"\n');
 writeFileSync(join(DIR, "engine.gdextension"), `[configuration]\nentry_symbol = "gdext_rust_init"\ncompatibility_minimum = 4.1\nreloadable = false\n\n[libraries]\nlinux.debug.x86_64 = "res://libengine_gd.so"\nlinux.release.x86_64 = "res://libengine_gd.so"\n`);
+// a fresh project lists its extensions here (written on import; the test writes it, no import pass)
+mkdirSync(join(DIR, ".godot"), { recursive: true });
+writeFileSync(join(DIR, ".godot", "extension_list.cfg"), "res://engine.gdextension\n");
 writeFileSync(join(DIR, "test.gd"), `extends SceneTree
 # engine-gd-test: every call of calls.json through BwEngine's engine thread, answers to answers.json
 var e
@@ -80,7 +83,7 @@ func _process(_d):
 	if answers.size() == ids.size():
 		var out := []
 		for id in ids:
-			out.append(answers[str(id)])
+			out.append(Marshalls.utf8_to_base64(answers[str(id)]))
 		var f = FileAccess.open("res://answers.json", FileAccess.WRITE)
 		f.store_string(JSON.stringify(out))
 		f.close()
@@ -92,7 +95,8 @@ const t = Date.now();
 const r = spawnSync(GODOT, ["--headless", "--path", DIR, "--script", "res://test.gd"], { encoding: "utf8", timeout: 600_000 });
 const said = (r.stdout + r.stderr).split("\n").filter((l) => /ENGINE-GD|ERROR|error/.test(l)).slice(0, 8).join("\n      ");
 if (r.status !== 0 || !existsSync(join(DIR, "answers.json"))) fail(`Godot exited ${r.status}: ${said}`);
-const got = JSON.parse(readFileSync(join(DIR, "answers.json"), "utf8"));
+// each answer base64 (an answer holds \u0001 separators, which Godot's JSON writes raw)
+const got = JSON.parse(readFileSync(join(DIR, "answers.json"), "utf8")).map((x) => Buffer.from(x, "base64").toString("utf8"));
 
 // 4. the same calls through the WebAssembly build
 const want = CALLS.map(([c, a, b, n, read]) => {

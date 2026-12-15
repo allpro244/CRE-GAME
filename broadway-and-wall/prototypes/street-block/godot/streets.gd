@@ -31,6 +31,20 @@ var street_trees: Array = []     # [Vector2, scale, yaw]: planted along the face
 var crossings: Array = []        # [centre, along (across the street), half length]: zebras drawn here
 
 
+var _t0 := 0
+var _times: Array = []
+
+func _lap(what: String) -> void:
+	var t := Time.get_ticks_usec()
+	if what != "":
+		_times.append("%s %.0f" % [what, (t - _t0) / 1000.0])
+	_t0 = t
+
+
+func timing() -> String:
+	return "STREETS ms: " + ", ".join(_times)
+
+
 static func g3(x: float, y: float, h: float) -> Vector3:
 	return Vector3(x, h, -y)
 
@@ -53,7 +67,20 @@ func _shader(path: String, params: Dictionary) -> ShaderMaterial:
 	return m
 
 
-func _noise_tex(freq: float, seed_: int, normal := false, size := 512) -> NoiseTexture2D:
+var _noise_cache: Dictionary = {}
+
+func _noise_tex(freq: float, seed_: int, normal := false, size := 256) -> NoiseTexture2D:
+	# shared: every ground material samples the same few noises (generating one is the
+	# slow part of the ground's set-up)
+	var key := "%s/%d/%s/%d" % [freq, seed_, normal, size]
+	if _noise_cache.has(key):
+		return _noise_cache[key]
+	var t := _make_noise(freq, seed_, normal, size)
+	_noise_cache[key] = t
+	return t
+
+
+func _make_noise(freq: float, seed_: int, normal: bool, size: int) -> NoiseTexture2D:
 	var n := FastNoiseLite.new()
 	n.seed = seed_
 	n.frequency = freq
@@ -196,8 +223,36 @@ func _on_ground(p: Vector2) -> bool:
 	return false
 
 
+# Everything streets.gd loads, requested on loader threads the moment the build starts:
+# the ground's textures are waited on a moment later, the kit parts (furniture, trees,
+# parked cars) load while world.gd builds the buildings.
+const GROUND_TEX := ["concrete_floor_02", "square_concrete_pavers", "grass_ground", "coast_sand_01", "seaside_rock",
+	"asphalt_02", "concrete_pavement", "herringbone_pavement", "granite_tile", "seaworn_stone_tiles",
+	"cobblestone_large_01", "weathered_planks", "gravel_ground_01", "bark_platanus", "bark_brown_02"]
+const KIT_PARTS := ["bench", "signal", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
+	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit",
+	"tree_plane", "tree_locust", "tree_pear"]
+
+func _prefetch() -> void:
+	var paths := []
+	for t in GROUND_TEX:
+		for m in ["diff", "nor", "arm"]:
+			paths.append("res://tex/%s_%s.jpg" % [t, m])
+	for k in KIT_PARTS:
+		paths.append("res://props/street_kit/%s.glb" % k)
+	for k in LIFE_CARS:
+		paths.append("res://life/%s.glb" % k)
+	for p in ["res://props/fire_hydrant/fire_hydrant.gltf", "res://props/metal_trash_can/metal_trash_can.gltf",
+			"res://props/water_manhole_cover/water_manhole_cover.gltf", "res://props/street_lamp_01/street_lamp_01.gltf"]:
+		paths.append(p)
+	for p in paths:
+		if ResourceLoader.exists(p):
+			ResourceLoader.load_threaded_request(p, "", true)
+
+
 func build_ground(world) -> void:
 	W = world
+	_prefetch()
 	# the weather and season globals ground.gdshader reads: atmosphere.gd (step 4) owns and
 	# sets them; register any it has not, so the ground compiles without it
 	var have := RenderingServer.global_shader_parameter_get_list()
@@ -208,8 +263,10 @@ func build_ground(world) -> void:
 		if a.begins_with("--season="):   # dev pictures: 0 spring .. 1 bare winter
 			RenderingServer.global_shader_parameter_set("city_season", float(a.split("=")[1]))
 	P = world.P
+	_lap("")
 	_index_sidewalks()
 	_index_ground()
+	_lap("index")
 	var M := {
 		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.78, 0.77, 0.74), 0.25),
 		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(1.0, 0.99, 0.97), 0.25),
@@ -236,6 +293,7 @@ func build_ground(world) -> void:
 		"edging": W._flat(Color(0.16, 0.15, 0.14), 0.5, 0.6),
 	}
 	# the water look is step 4's (water.gdshader + atmosphere.gd shore foam): one material set, driven by the atmosphere
+	_lap("materials")
 	water_mat = W._water_mat(0.0)
 	var shallow_mat: ShaderMaterial = W._water_mat(1.0)
 	var sea = W.get_script().MB.new()
@@ -263,9 +321,13 @@ func build_ground(world) -> void:
 	W._ground(mb, "seawall", M["coping"], -0.7, 0.5, M["seawall"])
 	W._ground(mb, "pier", M["deck"], 0.0, 0.6, M["seawall"])
 	_kerbs(mb, M)
+	_lap("kerbs")
 	_markings(mb, M)
+	_lap("markings")
 	_wear(mb)
+	_lap("wear")
 	_plan_trees()
+	_lap("plan_trees")
 	if not P["lines"].has("zebra"):
 		_crossings(mb, M)
 	# park paths: gravel between steel edging strips, and the lawn worn thin and muddy
@@ -280,13 +342,17 @@ func build_ground(world) -> void:
 		for side: float in [-1.0, 1.0]:
 			_dashes(mb, M["edging"], l, 0.07, KERB_H + 0.055, 1.0, 0.0, side * 1.22)
 	_tree_pits(mb, M)
+	_lap("tree_pits")
 	_piers(mb, M)
+	_lap("piers")
 	_shoreline(mb, M["sand"], M["kerb"], _ground_mat("coast_sand_01", 4.0, Color(0.78, 0.7, 0.58), 0.2))
+	_lap("shore_parks_paths")
 	for m in [sea, mb]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = m.commit()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
+	_lap("ground_mesh")
 
 
 # The kerb: a granite edge stone along every kerb line (lighter, 0.3 m, a hair proud of
@@ -620,28 +686,9 @@ func _plan_trees() -> void:
 				street_trees.append([q, sz0 * (0.93 + 0.14 * hsh(q.x, q.y, 63)), hsh(q.x, q.y, 64) * TAU, t, sp])
 
 func _tree_pits(mb, M: Dictionary) -> void:
-	# a pit squared to the kerb: a granite edge 1.5 m, dark mulch inside, a low iron guard
-	for st in street_trees:
-		var p: Vector2 = st[0]
-		var u: Vector2 = st[3]
-		var v := Vector2(-u.y, u.x)
-		var h := KERB_H + 0.004
-		var sq := func(r: float, z: float, mat) -> void:
-			var c0 := p - u * r - v * r; var c1 := p + u * r - v * r; var c2 := p + u * r + v * r; var c3 := p - u * r + v * r
-			mb.quad(mat, g3(c0.x, c0.y, z), g3(c1.x, c1.y, z), g3(c2.x, c2.y, z), g3(c3.x, c3.y, z), Vector3.UP)
-		sq.call(0.75, h, M["kerb"])
-		sq.call(0.62, h + 0.003, M["soil"])
-		var r := 0.66
-		var cs := [p - u * r - v * r, p + u * r - v * r, p + u * r + v * r, p - u * r + v * r]
-		for i in 4:
-			var a: Vector2 = cs[i]; var b: Vector2 = cs[(i + 1) % 4]
-			var t := (b - a).normalized()
-			var n := Vector2(-t.y, t.x)
-			for sgn: float in [1.0, -1.0]:
-				mb.quad(M["grate"], g3(a.x, a.y, h + 0.22), g3(b.x, b.y, h + 0.22), g3(b.x, b.y, h + 0.3), g3(a.x, a.y, h + 0.3), Vector3(n.x * sgn, 0, -n.y * sgn))
-			for k in 5:
-				var q := a.lerp(b, (k + 0.5) / 5.0)
-				mb.quad(M["grate"], g3(q.x - t.x * 0.02, q.y - t.y * 0.02, h), g3(q.x + t.x * 0.02, q.y + t.y * 0.02, h), g3(q.x + t.x * 0.02, q.y + t.y * 0.02, h + 0.3), g3(q.x - t.x * 0.02, q.y - t.y * 0.02, h + 0.3), Vector3(n.x, 0, -n.y))
+	# the pits are a kit part (granite edge, mulch, iron guard) placed with the trees as a
+	# MultiMesh in build_furniture: building them here as ground quads cost ~0.7 s
+	pass
 
 
 # ------------------------------------------------------------------ furniture and cars
@@ -671,8 +718,9 @@ const LIFE_CARS := ["car_sedan", "car_suv", "car_van", "car_taxi"]
 
 func build_furniture(world) -> void:
 	W = world
+	_lap("")
 	var kit := {}
-	for k in ["bench", "signal", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter", "pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack"]:
+	for k in KIT_PARTS:
 		kit[k] = W._load_prop("res://props/street_kit/%s.glb" % k)
 	kit["lamp"] = W._load_prop("res://props/street_lamp_01/street_lamp_01.gltf")
 	for k in LIFE_CARS:
@@ -693,13 +741,21 @@ func build_furniture(world) -> void:
 		var lt := 0.85 + 0.3 * hsh(st[3].x * 91.0, st[3].y * 37.0, 65)
 		var tc := Color(lt * (0.95 + 0.1 * hsh(q.x, q.y, 66)), lt, lt * (0.85 + 0.25 * hsh(st[3].y, st[3].x, 67)))
 		_put(st[4], g3(q.x, q.y, KERB_H), st[2], tc, st[1])
+		_put("treepit", g3(q.x, q.y, KERB_H), _yaw_of(st[3]))
 	kit["rail"] = _rail_section()
+	_lap("load_kit_trees")
 	_faces()
+	_lap("faces")
 	_stations()
+	_lap("stations")
 	_corner_posts()
+	_lap("posts")
 	_waterfront()
+	_lap("waterfront")
 	_harbour()
+	_lap("harbour")
 	_parks()
+	_lap("parks")
 	for q in P["points"].get("bench", []):
 		var yaw := deg_to_rad(float(q[2])) if q.size() > 2 else hsh(q[0], q[1]) * TAU
 		_put("bench", g3(q[0], q[1], KERB_H + 0.02), yaw)
@@ -717,7 +773,10 @@ func build_furniture(world) -> void:
 					var p := a + t * s + Vector2(-t.y, t.x) * side
 					_put("manhole", g3(p.x, p.y, 0.05), hsh(p.x, p.y) * TAU)
 					s += 35.0 + 30.0 * hsh(p.x, p.y, 7)
+	_lap("benches_manholes")
 	_commit(kit)
+	_lap("commit_multimeshes")
+	print(timing())
 
 
 # Along every block face: parked cars in the kerb lane, hydrants, bins and signals at the

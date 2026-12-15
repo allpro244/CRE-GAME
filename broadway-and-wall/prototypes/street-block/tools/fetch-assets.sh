@@ -28,4 +28,19 @@ for a in street_lamp_01 fire_hydrant metal_trash_can exterior_aircon_unit water_
   echo "$j" | pick "'\n'.join(p+' '+v['url'] for p,v in d['gltf']['1k']['gltf']['include'].items())" |
   while read -r p u; do mkdir -p "props/$a/$(dirname "$p")"; curl -sf -o "props/$a/$p" "$u"; done
 done
+# The ground's textures (streets.gd) are VRAM-compressed with mipmaps: lossless, mipless
+# imports took ~0.75 s to load and shimmer in the distance. Only these: other steps read
+# their textures' images, which needs the lossless import.
+for a in concrete_floor_02 square_concrete_pavers grass_ground coast_sand_01 seaside_rock asphalt_02 \
+         concrete_pavement herringbone_pavement granite_tile seaworn_stone_tiles cobblestone_large_01 \
+         weathered_planks gravel_ground_01 bark_platanus bark_brown_02; do
+  for s in diff nor arm; do
+    f="tex/${a}_$s.jpg.import"
+    if [ -f "$f" ]; then
+      sed -i 's/^compress\/mode=0$/compress\/mode=2/; s/^mipmaps\/generate=false$/mipmaps\/generate=true/' "$f"
+    else
+      printf '[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[params]\n\ncompress/mode=2\nmipmaps/generate=true\n' > "$f"
+    fi
+  done
+done
 echo "assets ready: $(ls tex | wc -l) textures, $(ls props | wc -l) props"

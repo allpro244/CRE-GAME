@@ -12,7 +12,6 @@ import type { ParcelTable } from "@/data/types";
 import { monthStepHook, monthMarkHook, restoreCuts } from "./sim";
 import { migrateNegs } from "./acquire";
 import { loanBookTouched } from "./rivalDebt";
-import { noteRivalOpex } from "./rivalLedger";
 import { setLocMemo } from "./credit";
 
 /** The typed Rust engine's entry points (engine-rs src/lib.rs, built with --typed-state). */
@@ -113,11 +112,9 @@ export interface RsDrive {
 }
 
 /**
- * WHAT A STEP LEAVES OUTSIDE THE STATE, put back from what its Rust arm returns. tickStreetRolls books each firm's
- * leasing commissions into rivalLedger.ts's month-long OPEX (module memory, taken by the firm's money block later
- * in the month); the Rust arm returns what it booked, firm by firm, and it is booked here the same way. A lot split
- * writes the parcel table, which is outside the state: it is put into the game's table from the state (restoreCuts,
- * the game's own load path).
+ * WHAT A STEP LEAVES OUTSIDE THE STATE, put back from what its Rust arm returns. A lot split writes the parcel
+ * table, which is outside the state: it is put into the game's table from the state (restoreCuts, the game's own
+ * load path). (The firms' commissions tickStreetRolls books are on the state: GameState.rivalOpex.)
  */
 function sideOf(t: RsTable): Record<string, (s: GameState, ret: unknown) => unknown> {
   return {
@@ -125,10 +122,6 @@ function sideOf(t: RsTable): Record<string, (s: GameState, ret: unknown) => unkn
     // credit.ts's memo of the line's room is module memory too: these steps are handed it and return the one they leave
     holdingsMonth: (s, ret) => { setLocMemo(s, ret as Parameters<typeof setLocMemo>[1]); return ret; },
     debtClaims: (s, ret) => { setLocMemo(s, ret as Parameters<typeof setLocMemo>[1]); return ret; },
-    tickStreetRolls: (s, ret) => (ret as { capex: number; leasing: number }[]).forEach((o, i) => {
-      const r = s.rivals[i];
-      if (r) { noteRivalOpex(r, "capex", o.capex); noteRivalOpex(r, "leasing", o.leasing); }
-    }) as undefined,
   };
 }
 

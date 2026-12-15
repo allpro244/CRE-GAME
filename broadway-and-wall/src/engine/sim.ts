@@ -1238,6 +1238,153 @@ export function expireApproaches(s: GameState, parcels: ParcelTable): void {
   }
 }
 
+/** January: the desks' loan scale, the assessor's roll on the firm's deeds, and last year's income tax. */
+export function yearEndTax(s: GameState, parcels: ParcelTable): void {
+  // ...and the desks re-read what a building in this town is worth
+  s.loanScale = cityLoanScale(s, parcels);
+  let taxable = 0;
+  // THE VEHICLE'S INCOME IS NOT THE SPONSOR'S — AND NOT THE VEHICLE'S TO
+  // PAY TAX ON. A real estate fund is a partnership: it files a return and
+  // pays nothing, and each partner is taxed on its allocated share. A fund
+  // deed's NOI, interest and depreciation are struck on their own line and
+  // the sponsor carries its co-invest share of the result into its own
+  // return (a loss nets against its other income, as a K-1 loss does). The
+  // LPs' shares are taxed on the LPs' returns, off this book. The promote is
+  // taxed when it is paid (fund.ts applyDistribute).
+  const liveFund = s.fund && !s.fund.settled ? s.fund : undefined;
+  let fundTaxable = 0;
+  let firmDepr = 0;
+  for (const h of Object.values(s.holdings)) {
+    const rec = resolveRec(parcels, s, h.bbl);
+    if (!rec) continue;
+    // THE TOWN REVALUES ON A CYCLE, NOT EVERY JANUARY (value.ts
+    // REVAL_YEARS, CGS §12-62(b)). Between revaluations the roll value
+    // stands where the last one left it: in a rising market the bill trails
+    // the price, in a falling one it sits on a value that no longer exists
+    // until the next revaluation — or until the owner files and wins
+    // (tax.ts). A revaluation re-marks to the appraisal in BOTH directions:
+    // Connecticut lets a town phase in increases but not decreases (CGS
+    // §12-62c), and no phase-in is modelled. This used to close 32% of the
+    // gap up and 9% down every January — a ratchet with no statute behind
+    // either number. The city's own grand list follows the same schedule
+    // (citygov.ts), as does every other deed in town.
+    // ...AND THE COUNTY'S VALUE IS ITS OWN (owner, 2026-12-02: "the county
+    // should appraise things differently for property tax purposes"). An
+    // assessor values by mass appraisal: the market rent, vacancy and
+    // expenses typical of the building's class, location and condition,
+    // capitalised — not the owner's own leases, their terms and their
+    // reversion, which is the lender's and the buyer's appraisal
+    // (ownedHoldingValue). The street's buildings were already assessed so
+    // (value.ts annualAppraisals, the assessment roll); the player's were
+    // taxed on their appraisal [S: IAAO Standard on Mass Appraisal of Real
+    // Property 2017, the income approach on market (economic) rent]. A
+    // leased fee keeps its appraisal: the county assesses the fee.
+    const v = h.groundLeased ? ownedHoldingValue(s, parcels, h) : assessedValue(s, rec, h.condition, h.condIdx);
+    h.assessed = isRevaluation(s.month) ? Math.round(v) : (h.assessed ?? h.costBasis);
+    // taxable income: NOI less interest less straight-line depreciation on
+    // the improvement half of the basis.
+    // Taxable income includes the ground coupon on a leased fee — same deed
+    // NOI the header and the debt page use. Vacant freehold dirt still has
+    // no taxable NOI here (carry is not income).
+    const noi = ownedHoldingNoiYr(s, parcels, h);
+    // The junior coupon is interest too — mezz is deductible like the senior.
+    const interest = (h.loan ? (h.loan.balance * h.loan.ratePct) / 100 : 0)
+      + (h.mezz && h.mezz.balance > 0 ? (h.mezz.balance * h.mezz.ratePct) / 100 : 0);
+    // Straight-line over the statutory life, on the IMPROVEMENTS only —
+    // land is never depreciable. Residential rental property runs 27.5
+    // years and everything else 39, which is why an apartment building
+    // shelters materially more income than an office block of the same
+    // price, and why the recapture bill on the way out is larger too.
+    //
+    // The improvement share is ALLOCATED, not assumed — see depreciableBasis
+    // in tax.ts. It was a flat 80% of basis on every deed, which over-
+    // sheltered a downtown tower standing on half its own price and under-
+    // sheltered a shed on cheap ground. `v` is reused as the denominator so
+    // the split reads the same mark the assessment two lines above does.
+    const improvements = depreciableBasis(rec, s.econ, h.costBasis, v);
+    const life = deprLifeYrs(rec.class);
+    const deprCapacity = improvements - (h.deprTaken ?? 0);
+    const depr = Math.max(0, Math.min(improvements / life, deprCapacity));
+    h.deprTaken = (h.deprTaken ?? 0) + depr;
+    h.deprYr = Math.round(depr);
+    const inFund = purseOf(s, h) === "fund";
+    if (!inFund) firmDepr += depr;
+    // A partnership passes its income through: on a JV deed the owner is
+    // taxed on their share (depreciation already runs on their basis alone).
+    if (inFund) { fundTaxable += noi - interest - depr; continue; }
+    // A DEED THE FUND CO-OWNS passes its income through both ways: the
+    // vehicle's share to the fund's partners (the sponsor's co-invest share
+    // of it below), the rest straight to the sponsor.
+    const co = coShareOn(s, h);
+    if (co > 0) {
+      fundTaxable += (noi - interest - depr) * co;
+      taxable += (noi - interest - depr) * (1 - co);
+      continue;
+    }
+    // A syndicated deed's basis is the whole deal's, so its depreciation
+    // passes through at the sponsor's share like the income does.
+    if (s.syndications?.[h.bbl]) { taxable += (noi - interest - depr) * taxShare(s, h); continue; }
+    taxable += (noi - interest) * (1 - partnerShare(s, h)) - depr; // losses net against gains across the portfolio
+  }
+  if (liveFund) taxable += fundTaxable * gpCapitalShare(liveFund);
+  // THE FIRM'S OWN COSTS ARE DEDUCTIBLE. Overhead (last year's G&A), the
+  // pooled facility's interest (its deeds carry no loan of their own) and
+  // the revolver's were never taken off, so a firm running a facility, a
+  // line or an office was taxed on income it had spent.
+  {
+    const lastYr = s.month / 12 - 1;
+    const ga = (s.books ?? []).find((b) => b.yr === lastYr)?.ga ?? 0;
+    const facInt = s.facility && s.facility.balance > 0 ? (s.facility.balance * s.facility.ratePct) / 100 : 0;
+    const locInt = (s.loc?.balance ?? 0) > 0 ? ((s.loc!.balance) * locRate(s)) / 100 : 0;
+    taxable -= ga + facInt + locInt;
+  }
+  // Carried interest received this year — the sponsor's own income.
+  taxable += s.promoteIncomeYr ?? 0;
+  s.promoteIncomeYr = 0;
+  // Fees from the sponsor's own syndicates — earned income (syndicate.ts).
+  taxable += s.feeIncomeYr ?? 0;
+  s.feeIncomeYr = 0;
+  // Deposit interest is ordinary income — the money fund sends a 1099. It
+  // was invisible to the taxman when the deposit paid a flat 1%; now that
+  // the sweep reads the policy rate, the after-tax yield is the honest one:
+  // T-bills at 8% net 6% while a building's paper losses shelter its cash.
+  taxable += s.depositInterestYr ?? 0;
+  s.depositInterestYr = 0;
+  // THE LOSS CARRIES. Netting happens in settleIncomeTax so the cheque, the
+  // news line and the Books page are one answer — see tax.ts for the 80%
+  // §172(a) cap and why there is no expiry.
+  closePnlDepreciation(s, s.month / 12 - 1, firmDepr);
+  const yr = settleIncomeTax(taxable, s.taxLossCarry ?? 0);
+  const priorCarry = Math.max(0, s.taxLossCarry ?? 0);
+  s.taxLossCarry = yr.carry;
+  const M = (n: number) => n >= 1e6 ? `${money(n)}` : `$${Math.round(n / 1000)}K`;
+  if (yr.tax > 1000) {
+    s.cash -= yr.tax;
+    s.taxesPaid = (s.taxesPaid ?? 0) + yr.tax;
+    logBooks(s, "taxes", yr.tax);
+    // A shelter the player cannot see is a shelter they will not plan
+    // around, so the line says what the carry did and what is left of it.
+    const shel = yr.sheltered > 1000
+      ? ` ${M(yr.sheltered)} of carried-forward loss went against it`
+        + (yr.carry > 1000 ? `, ${M(yr.carry)} still banked.` : `, and the bank is now empty.`)
+      : yr.carry > 1000
+        ? ` ${M(yr.carry)} of loss stays banked — a carryforward reaches only 80% of a year's income.`
+        : "";
+    s.news.unshift({
+      q: s.month, kind: "info",
+      text: `Tax season: ${M(yr.tax)} due on last year's income (after interest, overhead and depreciation).${shel}`,
+    });
+  } else if (yr.carry > priorCarry + 100_000) {
+    // A sheltered year used to pass in silence, which is how a player learns
+    // nothing from the best tax outcome the business offers.
+    s.news.unshift({
+      q: s.month, kind: "info",
+      text: `Tax season: no income tax due — depreciation and interest produced a taxable loss. `
+        + `${M(yr.carry - priorCarry)} banked against future income; ${M(yr.carry)} carried forward in all.`,
+    });
+  }
+}
+
 /** One month on `s` in place, pausing where helpers can take work: once, as the firms' turn opens. */
 function* tickMonthSteps(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null,
@@ -1563,151 +1710,7 @@ function* tickMonthSteps(
   expireApproaches(s, parcels);
 
   // January: the assessor and the taxman make their rounds
-  if (s.month % 12 === 0 && s.month > 0) {
-    // ...and the desks re-read what a building in this town is worth
-    s.loanScale = cityLoanScale(s, parcels);
-    let taxable = 0;
-    // THE VEHICLE'S INCOME IS NOT THE SPONSOR'S — AND NOT THE VEHICLE'S TO
-    // PAY TAX ON. A real estate fund is a partnership: it files a return and
-    // pays nothing, and each partner is taxed on its allocated share. A fund
-    // deed's NOI, interest and depreciation are struck on their own line and
-    // the sponsor carries its co-invest share of the result into its own
-    // return (a loss nets against its other income, as a K-1 loss does). The
-    // LPs' shares are taxed on the LPs' returns, off this book. The promote is
-    // taxed when it is paid (fund.ts applyDistribute).
-    const liveFund = s.fund && !s.fund.settled ? s.fund : undefined;
-    let fundTaxable = 0;
-    let firmDepr = 0;
-    for (const h of Object.values(s.holdings)) {
-      const rec = resolveRec(parcels, s, h.bbl);
-      if (!rec) continue;
-      // THE TOWN REVALUES ON A CYCLE, NOT EVERY JANUARY (value.ts
-      // REVAL_YEARS, CGS §12-62(b)). Between revaluations the roll value
-      // stands where the last one left it: in a rising market the bill trails
-      // the price, in a falling one it sits on a value that no longer exists
-      // until the next revaluation — or until the owner files and wins
-      // (tax.ts). A revaluation re-marks to the appraisal in BOTH directions:
-      // Connecticut lets a town phase in increases but not decreases (CGS
-      // §12-62c), and no phase-in is modelled. This used to close 32% of the
-      // gap up and 9% down every January — a ratchet with no statute behind
-      // either number. The city's own grand list follows the same schedule
-      // (citygov.ts), as does every other deed in town.
-      // ...AND THE COUNTY'S VALUE IS ITS OWN (owner, 2026-12-02: "the county
-      // should appraise things differently for property tax purposes"). An
-      // assessor values by mass appraisal: the market rent, vacancy and
-      // expenses typical of the building's class, location and condition,
-      // capitalised — not the owner's own leases, their terms and their
-      // reversion, which is the lender's and the buyer's appraisal
-      // (ownedHoldingValue). The street's buildings were already assessed so
-      // (value.ts annualAppraisals, the assessment roll); the player's were
-      // taxed on their appraisal [S: IAAO Standard on Mass Appraisal of Real
-      // Property 2017, the income approach on market (economic) rent]. A
-      // leased fee keeps its appraisal: the county assesses the fee.
-      const v = h.groundLeased ? ownedHoldingValue(s, parcels, h) : assessedValue(s, rec, h.condition, h.condIdx);
-      h.assessed = isRevaluation(s.month) ? Math.round(v) : (h.assessed ?? h.costBasis);
-      // taxable income: NOI less interest less straight-line depreciation on
-      // the improvement half of the basis.
-      // Taxable income includes the ground coupon on a leased fee — same deed
-      // NOI the header and the debt page use. Vacant freehold dirt still has
-      // no taxable NOI here (carry is not income).
-      const noi = ownedHoldingNoiYr(s, parcels, h);
-      // The junior coupon is interest too — mezz is deductible like the senior.
-      const interest = (h.loan ? (h.loan.balance * h.loan.ratePct) / 100 : 0)
-        + (h.mezz && h.mezz.balance > 0 ? (h.mezz.balance * h.mezz.ratePct) / 100 : 0);
-      // Straight-line over the statutory life, on the IMPROVEMENTS only —
-      // land is never depreciable. Residential rental property runs 27.5
-      // years and everything else 39, which is why an apartment building
-      // shelters materially more income than an office block of the same
-      // price, and why the recapture bill on the way out is larger too.
-      //
-      // The improvement share is ALLOCATED, not assumed — see depreciableBasis
-      // in tax.ts. It was a flat 80% of basis on every deed, which over-
-      // sheltered a downtown tower standing on half its own price and under-
-      // sheltered a shed on cheap ground. `v` is reused as the denominator so
-      // the split reads the same mark the assessment two lines above does.
-      const improvements = depreciableBasis(rec, s.econ, h.costBasis, v);
-      const life = deprLifeYrs(rec.class);
-      const deprCapacity = improvements - (h.deprTaken ?? 0);
-      const depr = Math.max(0, Math.min(improvements / life, deprCapacity));
-      h.deprTaken = (h.deprTaken ?? 0) + depr;
-      h.deprYr = Math.round(depr);
-      const inFund = purseOf(s, h) === "fund";
-      if (!inFund) firmDepr += depr;
-      // A partnership passes its income through: on a JV deed the owner is
-      // taxed on their share (depreciation already runs on their basis alone).
-      if (inFund) { fundTaxable += noi - interest - depr; continue; }
-      // A DEED THE FUND CO-OWNS passes its income through both ways: the
-      // vehicle's share to the fund's partners (the sponsor's co-invest share
-      // of it below), the rest straight to the sponsor.
-      const co = coShareOn(s, h);
-      if (co > 0) {
-        fundTaxable += (noi - interest - depr) * co;
-        taxable += (noi - interest - depr) * (1 - co);
-        continue;
-      }
-      // A syndicated deed's basis is the whole deal's, so its depreciation
-      // passes through at the sponsor's share like the income does.
-      if (s.syndications?.[h.bbl]) { taxable += (noi - interest - depr) * taxShare(s, h); continue; }
-      taxable += (noi - interest) * (1 - partnerShare(s, h)) - depr; // losses net against gains across the portfolio
-    }
-    if (liveFund) taxable += fundTaxable * gpCapitalShare(liveFund);
-    // THE FIRM'S OWN COSTS ARE DEDUCTIBLE. Overhead (last year's G&A), the
-    // pooled facility's interest (its deeds carry no loan of their own) and
-    // the revolver's were never taken off, so a firm running a facility, a
-    // line or an office was taxed on income it had spent.
-    {
-      const lastYr = s.month / 12 - 1;
-      const ga = (s.books ?? []).find((b) => b.yr === lastYr)?.ga ?? 0;
-      const facInt = s.facility && s.facility.balance > 0 ? (s.facility.balance * s.facility.ratePct) / 100 : 0;
-      const locInt = (s.loc?.balance ?? 0) > 0 ? ((s.loc!.balance) * locRate(s)) / 100 : 0;
-      taxable -= ga + facInt + locInt;
-    }
-    // Carried interest received this year — the sponsor's own income.
-    taxable += s.promoteIncomeYr ?? 0;
-    s.promoteIncomeYr = 0;
-    // Fees from the sponsor's own syndicates — earned income (syndicate.ts).
-    taxable += s.feeIncomeYr ?? 0;
-    s.feeIncomeYr = 0;
-    // Deposit interest is ordinary income — the money fund sends a 1099. It
-    // was invisible to the taxman when the deposit paid a flat 1%; now that
-    // the sweep reads the policy rate, the after-tax yield is the honest one:
-    // T-bills at 8% net 6% while a building's paper losses shelter its cash.
-    taxable += s.depositInterestYr ?? 0;
-    s.depositInterestYr = 0;
-    // THE LOSS CARRIES. Netting happens in settleIncomeTax so the cheque, the
-    // news line and the Books page are one answer — see tax.ts for the 80%
-    // §172(a) cap and why there is no expiry.
-    closePnlDepreciation(s, s.month / 12 - 1, firmDepr);
-    const yr = settleIncomeTax(taxable, s.taxLossCarry ?? 0);
-    const priorCarry = Math.max(0, s.taxLossCarry ?? 0);
-    s.taxLossCarry = yr.carry;
-    const M = (n: number) => n >= 1e6 ? `${money(n)}` : `$${Math.round(n / 1000)}K`;
-    if (yr.tax > 1000) {
-      s.cash -= yr.tax;
-      s.taxesPaid = (s.taxesPaid ?? 0) + yr.tax;
-      logBooks(s, "taxes", yr.tax);
-      // A shelter the player cannot see is a shelter they will not plan
-      // around, so the line says what the carry did and what is left of it.
-      const shel = yr.sheltered > 1000
-        ? ` ${M(yr.sheltered)} of carried-forward loss went against it`
-          + (yr.carry > 1000 ? `, ${M(yr.carry)} still banked.` : `, and the bank is now empty.`)
-        : yr.carry > 1000
-          ? ` ${M(yr.carry)} of loss stays banked — a carryforward reaches only 80% of a year's income.`
-          : "";
-      s.news.unshift({
-        q: s.month, kind: "info",
-        text: `Tax season: ${M(yr.tax)} due on last year's income (after interest, overhead and depreciation).${shel}`,
-      });
-    } else if (yr.carry > priorCarry + 100_000) {
-      // A sheltered year used to pass in silence, which is how a player learns
-      // nothing from the best tax outcome the business offers.
-      s.news.unshift({
-        q: s.month, kind: "info",
-        text: `Tax season: no income tax due — depreciation and interest produced a taxable loss. `
-          + `${M(yr.carry - priorCarry)} banked against future income; ${M(yr.carry)} carried forward in all.`,
-      });
-    }
-  }
+  if (s.month % 12 === 0 && s.month > 0) yearEndTax(s, parcels);
   // Appeal decisions follow the annual roll so a successful challenge is not
   // immediately partly undone by the same January reassessment.
   tickTaxAppeals(s, parcels);

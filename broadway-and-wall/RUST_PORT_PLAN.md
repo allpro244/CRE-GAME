@@ -1510,6 +1510,17 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - Stale off-market asks (step `expireApproaches`; acquire.ts `approachLive`, leasing.ts `conveyedValue`).
     126 replays match; asks lapsed on the record's life and on the window, refusals and empty asks kept,
     a lot gone, asks withdrawn on price and kept.
+  - January (step `yearEndTax`): value.ts `cityLoanScale`, the roll on the firm's deeds (`assessedValue` on a
+    revaluation, a leased fee at its appraisal), depreciation (holdertax.rs), the deed's income through every
+    vehicle (the fund's, co-owned, syndicated, a JV), the firm's deductions, books.ts `closePnlDepreciation` and
+    tax.ts `settleIncomeTax`. 126 replays match; counters reached a revaluation, each vehicle, mezz, a capped
+    depreciation, a facility and a line, tax due with and without a carried loss, and loss years banked.
+    The branch "tax due, nothing sheltered, more than $1K still banked" cannot be reached (sheltering under
+    $1K means income under $1,250, whose tax is under $1K).
+    TRAP: the roll is written before the deed's income is read; the income's tax line reads it.
+    FIXED on the way: credit.rs `owned_holding_noi_yr_from_rec` read a lot with no job on it as 0; TS
+    `holdingNOIYr` gives it `lotStatementYr`'s car park less the carry. Every reader of the deed's income
+    (covenant NOI, the line, the leasing month) now matches TS on a held lot.
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

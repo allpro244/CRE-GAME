@@ -112,3 +112,141 @@ pub fn expire_approaches(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         }
     }
 }
+
+fn cond_grade(idx: f64) -> &'static str {
+    for &(g, lo) in super::tables::COND_BANDS { if idx >= lo { return g; } }
+    "obsolete"
+}
+
+/// value.ts cityLoanScale: the median built value of every third lot over a $4M reference, 0.25 to 4.
+pub fn city_loan_scale(s: &GameState, p: &JsMap<ParcelRecord>, town: &Town) -> f64 {
+    let mut vals: Vec<f64> = Vec::new();
+    for (i, bbl) in p.keys().enumerate() {
+        if i % 3 != 0 { continue; }
+        let Some(rec) = town.rec(s, bbl) else { continue };
+        if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
+        let idx = super::stamps::street_cond_idx_at(s, &rec);
+        let v = town.read(s, |lp, _, _| super::value::asset_value(lp, &rec, &s.econ, cond_grade(idx), Some(idx)));
+        if v > 0.0 { vals.push(v); }
+    }
+    if vals.len() < 20 { return 1.0; }
+    super::firmops::js_sort_by(&mut vals, |a, b| a - b);
+    let med = vals[vals.len() / 2];
+    crate::jsnum::fixed(max(0.25, crate::jsnum::min(4.0, med / 4_000_000.0)), 3)
+}
+
+/// tax.ts settleIncomeTax: the year's tax after the carried loss (80% of the income at most).
+struct TaxYear { sheltered: f64, carry: f64, tax: f64 }
+fn settle_income_tax(taxable: f64, carry_in: f64) -> TaxYear {
+    let bank = max(0.0, carry_in);
+    if !(taxable > 0.0) { return TaxYear { sheltered: 0.0, carry: round(bank - crate::jsnum::min(0.0, taxable)), tax: 0.0 }; }
+    let sheltered = crate::jsnum::min(bank, taxable * 0.80);
+    let taxed = taxable - sheltered;
+    TaxYear { sheltered: round(sheltered), carry: round(bank - sheltered), tax: round(taxed * super::tables::INCOME_TAX_RATE) }
+}
+
+/// books.ts closePnlDepreciation: the return just filed replaces the year's accrued depreciation.
+fn close_pnl_depreciation(s: &mut GameState, yr: f64, depr: f64) {
+    if yr < 0.0 { return; }
+    let pnl = s.pnl.get_or_insert_with(Vec::new);
+    if !pnl.iter().any(|x| x.yr.0 == yr) {
+        let z = JsNum(0.0);
+        pnl.push(PnlYear { yr: JsNum(yr), rev: z, noi: z, leasing: z, capex: z, ga: z, intInc: z, intExp: z, depr: z, deprFinal: None, jv: z, fees: None, taxes: z });
+        super::firmops::js_sort_by(pnl, |a, b| a.yr.0 - b.yr.0);
+        while pnl.len() > 120 { pnl.remove(0); }
+    }
+    // (types.ts pnlYear: a year shifted off the end is written to a row no longer on the books)
+    if let Some(e) = pnl.iter_mut().find(|x| x.yr.0 == yr) { e.depr = JsNum(round(depr)); e.deprFinal = Some(true); }
+}
+
+/// sim.ts yearEndTax: January's loan scale, the roll on the firm's deeds, and last year's income tax.
+pub fn year_end_tax(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let town = Town::new(s, p);
+    s.loanScale = Some(JsNum(city_loan_scale(s, p, &town)));
+    let mut taxable = 0.0;
+    let live_fund: Option<PlayerFund> = s.fund.as_ref().and_then(|f| f.val()).filter(|f| f.settled != Some(true)).cloned();
+    let mut fund_taxable = 0.0;
+    let mut firm_depr = 0.0;
+    let m = s.month.0;
+    let reval = m > 0.0 && m % 12.0 == 0.0 && (m / 12.0) % super::tables::REVAL_YEARS == 0.0;
+    let mut snap = lots::TownSnap::new(s, p);
+    let mut dv = streetmonth::DeskViews::new(p);
+    let bbls: Vec<String> = s.holdings.keys().map(|k| k.to_string()).collect();
+    for bbl in bbls {
+        let h = s.holdings.get(&bbl).unwrap().clone();
+        let Some(rec) = lots::resolve_rec(p, s, &mut snap, &h.bbl) else { continue };
+        let v = if h.groundLeased == Some(true) { credit::owned_holding_value(s, &mut dv, p, &mut snap, &h) }
+            else { town.read(s, |lp, _, _| super::value::asset_value(lp, &rec, &s.econ, h.condition.as_str(), h.condIdx.map(|c| c.0)) * super::mark::market_adj(s, &rec)) };
+        let assessed = if reval { round(v) } else { h.assessed.map_or(h.costBasis.0, |a| a.0) };
+        // the roll is written before the deed's income is read (its tax line reads it)
+        s.holdings.get_mut(&bbl).unwrap().assessed = Some(JsNum(assessed));
+        let h = s.holdings.get(&bbl).unwrap().clone();
+        let noi = credit::owned_holding_noi_yr_from_rec(s, &rec, &h);
+        let loan_int = h.loan.val().map_or(0.0, |l| l.balance.0 * l.ratePct.0 / 100.0);
+        let mezz_int = match h.mezz.as_ref().and_then(|x| x.val()) { Some(z) if z.balance.0 > 0.0 => z.balance.0 * z.ratePct.0 / 100.0, _ => 0.0 };
+        let interest = loan_int + mezz_int;
+        let improvements = town.read(s, |lp, _, _| super::holdertax::depreciable_basis(&rec, lp, h.costBasis.0, v));
+        let life = super::holdertax::depr_life_yrs(rec.class.as_str());
+        let taken = h.deprTaken.map_or(0.0, |d| d.0);
+        let depr = max(0.0, crate::jsnum::min(improvements / life, improvements - taken));
+        {
+            let hm = s.holdings.get_mut(&bbl).unwrap();
+            hm.deprTaken = Some(JsNum(taken + depr));
+            hm.deprYr = Some(JsNum(round(depr)));
+        }
+        let in_fund = credit::fund_purse(s, Some(&h));
+        if !in_fund { firm_depr += depr; }
+        if in_fund { fund_taxable += noi - interest - depr; continue; }
+        let co = super::fund::co_share_on(s, &h);
+        if co > 0.0 {
+            fund_taxable += (noi - interest - depr) * co;
+            taxable += (noi - interest - depr) * (1.0 - co);
+            continue;
+        }
+        if let Some(deal) = s.syndications.as_ref().and_then(|m| m.get(&h.bbl)) {
+            let t = deal.lpCap.0 + deal.gpCap.0;
+            let lp_share = if t > 0.0 { deal.lpCap.0 / t } else { 0.0 };
+            taxable += (noi - interest - depr) * (1.0 - lp_share);
+            continue;
+        }
+        let partner = h.jv.as_ref().map_or(0.0, |j| j.share.0);
+        taxable += (noi - interest) * (1.0 - partner) - depr;
+    }
+    if let Some(f) = &live_fund { taxable += fund_taxable * super::fund::gp_capital_share(f); }
+    {
+        let last_yr = m / 12.0 - 1.0;
+        let ga = s.books.iter().find(|b| b.yr.0 == last_yr).map_or(0.0, |b| b.ga.0);
+        let fac_int = match &s.facility { Some(f) if f.balance.0 > 0.0 => f.balance.0 * f.ratePct.0 / 100.0, _ => 0.0 };
+        let loc_int = if s.loc.balance.0 > 0.0 { s.loc.balance.0 * super::pricing::loc_rate(s) / 100.0 } else { 0.0 };
+        taxable -= ga + fac_int + loc_int;
+    }
+    taxable += or0(s.promoteIncomeYr);
+    s.promoteIncomeYr = Some(JsNum(0.0));
+    taxable += or0(s.feeIncomeYr);
+    s.feeIncomeYr = Some(JsNum(0.0));
+    taxable += or0(s.depositInterestYr);
+    s.depositInterestYr = Some(JsNum(0.0));
+    close_pnl_depreciation(s, m / 12.0 - 1.0, firm_depr);
+    let carry_in = or0(s.taxLossCarry);
+    let yr = settle_income_tax(taxable, carry_in);
+    let prior_carry = max(0.0, carry_in);
+    s.taxLossCarry = Some(JsNum(yr.carry));
+    let mm = |n: f64| if n >= 1e6 { money(n) } else { format!("${}K", crate::fmt::number_to_string(round(n / 1000.0))) };
+    if yr.tax > 1000.0 {
+        s.cash = JsNum(s.cash.0 - yr.tax);
+        s.taxesPaid = JsNum(s.taxesPaid.0 + yr.tax);
+        log_books(s, "taxes", yr.tax);
+        let shel = if yr.sheltered > 1000.0 {
+            format!(" {} of carried-forward loss went against it{}", mm(yr.sheltered),
+                if yr.carry > 1000.0 { format!(", {} still banked.", mm(yr.carry)) } else { ", and the bank is now empty.".to_string() })
+        } else if yr.carry > 1000.0 {
+            format!(" {} of loss stays banked — a carryforward reaches only 80% of a year's income.", mm(yr.carry))
+        } else { String::new() };
+        let text = format!("Tax season: {} due on last year's income (after interest, overhead and depreciation).{shel}", mm(yr.tax));
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
+    } else if yr.carry > prior_carry + 100_000.0 {
+        let text = format!("Tax season: no income tax due — depreciation and interest produced a taxable loss. {} banked against future income; {} carried forward in all.",
+            mm(yr.carry - prior_carry), mm(yr.carry));
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
+    }
+}

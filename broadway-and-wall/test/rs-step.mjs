@@ -257,6 +257,8 @@ const ALL = {
   chargeFirmMonth: (s) => E.chargeFirmMonth(s, parcels),
   // stale off-market asks lapsing, on time and on price (sim.ts expireApproaches)
   expireApproaches: (s) => E.expireApproaches(s, parcels),
+  // January: the desks' loan scale, the roll on the firm's deeds and last year's income tax (sim.ts yearEndTax)
+  yearEndTax: (s) => E.yearEndTax(s, parcels),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // the firms' January appraisal of their books (rivals.ts appraiseBooks), and a moved key in any month
   appraiseBooks: (s) => E.appraiseBooks(s, parcels),
@@ -2802,6 +2804,42 @@ const PREP = {
     if (u < 0.4) x.cash = -3e7 * rand(); else if (u < 0.6) x.cash = 2e9 * rand(); else if (u < 0.7) x.cash = 0;
     if (rand() < 0.2) x.setup = { v: 1, field: "standard", inherit: 0, home: "any", ...(x.setup ?? {}), sandbox: true };
     if (rand() < 0.3) delete x.econ.shortIndex;
+  },
+  // January off its path: a revaluation year and not, deeds in every vehicle (the fund's, co-owned, syndicated, a JV, a
+  // leased fee, the firm's own) with loans, mezz and depreciation nearly used up, a facility, a drawn line, last year's
+  // overhead, promote, fees and interest, a carried loss of every size, and incomes that pay tax and that bank a loss
+  yearEndTax: (x) => {
+    x.month += (12 - (x.month % 12)) % 12 || 12;
+    if (rand() < 0.4) x.month += 12 * ((5 - ((x.month / 12) % 5)) % 5);
+    if (rand() < 0.5) prepFund(x);
+    const h0 = Object.values(x.holdings ?? {})[0], keys = Object.keys(parcels);
+    if (h0) for (let i = 1; i < 7; i++) { const b = keys[i * 131]; x.holdings[b] = { ...structuredClone(h0), bbl: b }; }
+    for (const h of Object.values(x.holdings ?? {})) {
+      const u = rand();
+      if (u < 0.15) h.fundOwned = true;
+      else if (u < 0.3) h.fundShare = 0.35;
+      else if (u < 0.45) (x.syndications ??= {})[h.bbl] = { bbl: h.bbl, investor: "x", formedM: x.month - 3, lpShare: 0.8, lpCommit: 3e6, lpCalled: 1e6, lpDist: 0, gpIn: 2e5, gpDist: 0,
+        hurdles: [0.08], promotes: [0.2], lpBal: [1e6], gpBal: 2e5, lpCap: rand() < 0.2 ? 0 : 3e6, gpCap: rand() < 0.2 ? 0 : 1e6, pending: 0, tagged: 0, settled: 0, lpFlows: [], devFee: 0.04 };
+      else if (u < 0.6) h.jv = { partner: "P", share: 0.3, sinceM: x.month - 20, price: 1e6 };
+      else if (u < 0.7) h.groundLeased = true;
+      if (rand() < 0.3) delete h.assessed;
+      if (rand() < 0.3) h.deprTaken = h.costBasis * (0.5 + rand() * 0.5);
+      if (rand() < 0.3) h.mezz = { ...(h.loan ?? {}), product: "mezz", principal: 2e6, balance: rand() < 0.2 ? 0 : 2e6, ratePct: 11, spread: 6, ioUntilM: 0, amortYears: 0, maturityM: x.month + 24, monthlyPmt: 0, minDSCR: 1, maxLTV: 0.9, sweep: false, cleanQs: 0, originM: 0 };
+      if (rand() < 0.3) h.costBasis = rand() * 1e8;
+    }
+    if (rand() < 0.3) x.facility = { bbls: [], balance: rand() < 0.2 ? 0 : 3e7, drawn: 3e7, ratePct: 6.5, lender: "x", productId: "x", originM: 0, maturityM: x.month + 60,
+      ioUntilM: 0, amortYears: 30, monthlyPmt: 2e5, minDSCR: 1.25, maxLTV: 0.65, recourse: false };
+    if (rand() < 0.4) x.loc.balance = rand() * 2e7;
+    const yr = x.month / 12 - 1;
+    if (rand() < 0.5 && x.books.length) x.books[x.books.length - 1].yr = yr;
+    const big = rand() < 0.35;
+    for (const b of x.books) b.ga = rand() * (big ? 6e7 : 3e6);
+    if (rand() < 0.4) x.promoteIncomeYr = rand() * 5e6;
+    if (rand() < 0.4) x.feeIncomeYr = rand() * 1e6;
+    if (rand() < 0.5) x.depositInterestYr = rand() * 1e6;
+    const c = rand();
+    if (c < 0.3) delete x.taxLossCarry; else if (c < 0.5) x.taxLossCarry = -1e5; else if (c < 0.8) x.taxLossCarry = 10 ** (3 + rand() * 5); else x.taxLossCarry = 900;
+    if (rand() < 0.3 && x.pnl) x.pnl = x.pnl.filter((e) => e.yr !== yr);
   },
   // off-market asks of every age (past the record's life, past the number's window, a refusal), asks of every size
   // (none, nothing, far under the deed and over it) on deeds and lots, and one on a lot that is gone

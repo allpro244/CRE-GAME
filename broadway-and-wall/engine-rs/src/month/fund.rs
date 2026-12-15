@@ -203,7 +203,7 @@ fn repay_advance(s: &mut GameState, amt: f64) {
         s.feeIncomeYr = Some(JsNum(or(s.feeIncomeYr, 0.0) + lp));
     }
 }
-fn gp_capital_share(f: &PlayerFund) -> f64 { if !(f.called.0 > 0.0) { 0.0 } else { min(1.0, f.gpCommit.0 / f.called.0) } }
+pub fn gp_capital_share(f: &PlayerFund) -> f64 { if !(f.called.0 > 0.0) { 0.0 } else { min(1.0, f.gpCommit.0 / f.called.0) } }
 struct Fall { pref: f64, capital: f64, split: f64, promote: f64, to_gp: f64, to_lp: f64 }
 /// waterfall: the pref, the capital back, then the split and the promote.
 fn waterfall(f: &PlayerFund, amount: f64) -> Fall {

@@ -3188,7 +3188,7 @@ export function autoLeaseDesk(s: GameState, parcels: ParcelTable) {
     if (res.err) continue;
     // answerAsk drops `asks` when the last one is answered, and Object.assign
     // copies keys without dropping any — hand the state over key by key.
-    for (const k of Object.keys(s) as (keyof GameState)[]) if (!(k in res.s)) delete (s as Partial<GameState>)[k];
+    for (const k of Object.keys(s) as (keyof GameState)[]) if (!(k in res.s) && k !== "monthReserve") delete (s as Partial<GameState>)[k];   // (the month's noted reserves stay on this object: GameState.monthReserve)
     Object.assign(s, res.s);
     madopt(s, res.s);
   }

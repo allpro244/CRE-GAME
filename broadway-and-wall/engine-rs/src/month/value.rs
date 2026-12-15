@@ -84,6 +84,8 @@ pub fn loc_opex_mult(rec: &ParcelRecord, e: &Econ, cls: &str) -> f64 {
 
 /// noiYr for a building (a lot's statement is not ported: callers ask only of buildings).
 pub fn noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, cond_idx: Option<f64>) -> f64 {
+    // a lot (land, or no building): what it earns as a car park less its carry (value.ts noiYr -> lotStatementYr)
+    if is_land(rec) || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return lot_statement_noi(rec, e); }
     let (mut rent_, mut recovered, mut opex) = (0.0, 0.0, 0.0);
     for u in lots::uses(rec) {
         let sf = lots::use_rentable_sf(rec, &u);
@@ -353,4 +355,20 @@ pub fn replacement_cost_psf(rec: &ParcelRecord, e: &Econ) -> f64 {
 pub fn replacement_cost(rec: &ParcelRecord, e: &Econ) -> f64 {
     if !truthy(rec.bldgArea.0) || is_land(rec) { return 0.0; }
     round(replacement_cost_psf(rec, e) * rec.bldgArea.0)
+}
+
+/// value.ts lotStatementYr(rec, econ, site).noi: what a lot earns as a car park (nothing on a site at work) less its
+/// carry, the tax and the idle insurance on its land value. `lp` prices the land on this month's market.
+pub fn lot_statement_noi_at(e: &Econ, lp: &LandPx, rec: &ParcelRecord, site: bool) -> f64 {
+    let park = if site { 0.0 } else {
+        let m = land::market_of(e);
+        match (&m, land::rec_of(rec, e)) { (Some(m), Some(r)) => crate::land::value::interim_use_psf_yr(&r, m) * rec.lotArea.0, _ => f64::NAN }
+    };
+    park - lp.value(rec) * (tax_rate(e) + crate::land::value::IDLE_LAND_INS)
+}
+/// value.ts lotStatementYr(rec, econ).noi, on this month's market.
+pub fn lot_statement_noi(rec: &ParcelRecord, e: &Econ) -> f64 {
+    let m = land::market_of(e);
+    let lp = LandPx::new(e, m.as_ref());
+    lot_statement_noi_at(e, &lp, rec, false)
 }

@@ -5,7 +5,7 @@
 //!
 //! A Rival argument is passed as its id (`s.rivals.find(r => r.id === id)`); a firm not on the street answers
 //! null (the interface never asks it). A parcel record is passed as its bbl (`resolveRec`). Proved by
-//! test/rs-action.mjs (`read: true`).
+//! test/rs-action.mjs (test/rs-action/firmreads.mjs).
 use serde_json::{json, Map, Value};
 use crate::jsnum::round;
 use crate::month::tables as T;
@@ -116,8 +116,6 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let r = firm(s, &id).cloned();
             ans(r.and_then(|r| if with_table { latest_plan(s, &r) } else { None }).unwrap_or(Value::Null))
         }
-        // ---- peers.ts (townName)
-        "cityRankings" => ans(super::peers::city_rankings(s, &a)),
         _ => return None,
     })
 }

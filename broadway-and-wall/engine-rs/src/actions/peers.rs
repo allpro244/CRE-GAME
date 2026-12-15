@@ -1,6 +1,6 @@
 //! peers.ts cityRankings: the town against its real peers (src/data/peerCities.json, read here as the TypeScript
 //! bundle reads it), on this game's world: unemployment, pay and a two-bed rent, the record's years or their last
-//! five years' mean past it. Display only. Proved by test/rs-action.mjs (`read: true`).
+//! five years' mean past it. Display only. Proved by test/rs-action.mjs (test/rs-action/peers.mjs).
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 use crate::fmath;
@@ -63,6 +63,15 @@ fn relative(p: &Value, us: &Value, year: f64, share: bool) -> (f64, bool) {
     let y = max(2000.0, year);
     if y <= l { return (f(y).unwrap_or_else(|| mean_over(f, l - 4.0, l)), false); }
     (mean_over(f, l - 4.0, l), true)
+}
+
+/// The reads this module answers; None for a name it does not know.
+pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<super::Outcome> {
+    match name {
+        // (townName)
+        "cityRankings" => Some(super::Outcome { ret: Some(city_rankings(s, &super::text(args, 0))), ..Default::default() }),
+        _ => None,
+    }
 }
 
 pub fn city_rankings(s: &GameState, town: &str) -> Value {

@@ -133,7 +133,9 @@ function ParcelPanelInner({
   const commercial = isCommercial(rec);
   const leasedSf = holding && commercial ? holding.tenants.reduce((s2, t) => s2 + t.sf, 0) : 0;
   // which floors each lease sits on, for the rent roll (StackingList does the same)
-  if (holding && commercial) assignTenantFloors(rec, holding.tenants);
+  // (on a copy of the roll: a screen must never stamp the store, plates.ts blocksRead)
+  const rollFloors = holding && commercial ? holding.tenants.map((t) => ({ ...t })) : [];
+  if (holding && commercial) assignTenantFloors(rec, rollFloors);
   const d = holding ? dscr(rec, game, holding) : null;
   const l = holding ? ltv(rec, game, holding, parcels) : null;
   const taxAppeal = holding ? taxAppealQuote(game, parcels, selectedBBL) : null;
@@ -739,7 +741,7 @@ function ParcelPanelInner({
                       {yrsIn >= 5 && <span className="dim"> · since {START_YEAR + Math.floor(t.startM / 12)}</span>}
                     </span>
                     <span className="roll-meta mono">
-                      {t.floorLo != null && t.floorHi != null && <>{t.floorLo === t.floorHi ? `Fl ${t.floorLo}` : `Fl ${t.floorLo}–${t.floorHi}`} · </>}
+                      {(({ floorLo: lo, floorHi: hi }) => lo != null && hi != null && <>{lo === hi ? `Fl ${lo}` : `Fl ${lo}–${hi}`} · </>)(rollFloors[i] ?? t)}
                       {sf(t.sf)} · ${t.rentPsf.toFixed(0)} {recoveryOf(t) === "gross" ? "G" : recoveryOf(t).toUpperCase()} · exp {monthLabel(t.endM)}
                       {" "}· {termLeft(t.endM, game.month)}
                       {outgrown && (noRoom

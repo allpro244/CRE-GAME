@@ -329,6 +329,8 @@ const ALL = {
   // the month's close of the deeds that left (sim.ts closeDeedsMonth), and contracts voided (acquire.ts reconcileContracts)
   closeDeedsMonth: (s) => E.closeDeedsMonth(s),
   reconcileContracts: (s) => E.reconcileContracts(s, parcels),
+  // the month's expected tenders struck onto the economy (contractors.ts strikeExpectedTenders)
+  strikeExpectedTenders: (s) => E.strikeExpectedTenders(s),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // the firms' January appraisal of their books (rivals.ts appraiseBooks), and a moved key in any month
   appraiseBooks: (s) => E.appraiseBooks(s, parcels),
@@ -3544,6 +3546,8 @@ const PREP = {
     if (rand() < 0.3) { x.econ.crewWorkforce = 0.5; B.lastEntryM = x.month - 12; }
     if (rand() < 0.3) B.signed = [{ who: "firm", gc: B.firms[0]?.name ?? "x", markup: 0.1, sf: 30000, w: 1.2 }];
   },
+  // the contractors' books off their path (none yet, unfunded, firms broke, a thin workforce), as tickContractors' PREP
+  strikeExpectedTenders: (x) => PREP.tickContractors(x),
   tickBands: (x) => prepBands(x),
   tickBandsNoMonth: (x) => prepBands(x),
   // the city's month off its usual path: a class counted off the map afresh or re-anchored, the street without its

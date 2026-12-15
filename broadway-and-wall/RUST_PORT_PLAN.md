@@ -1670,6 +1670,9 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     (`voidContract`). 252 replays match; counters reached leased fees gone and held (the city's leases opened
     and not), lots left behind with deposits and without (in the fund and not), files with a loan, a mezz and
     nothing, and contracts voided with earnest money and without, on a lot in the table and one gone.
+  - The month's expected tenders (step `strikeExpectedTenders`; contractors.rs, with `expectedLowest` on
+    negotiation.ts `normCdf` as mind.rs has it). 126 replays match; counters reached no book yet, an unfunded
+    book, and bonding that cuts some bidders and all of them.
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

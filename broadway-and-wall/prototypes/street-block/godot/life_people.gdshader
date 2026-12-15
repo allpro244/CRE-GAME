@@ -248,7 +248,7 @@ void fragment() {
 		// a garment or shoes in their own texture, tinted a little per person
 		vec4 t = texture(cloth, vec3(tuv.x, 1.0 - tuv.y, tuv.z));
 		vec3 hue = top_col / max(dot(top_col, vec3(0.333)), 0.04);
-		c = mix(t.rgb, clamp(t.rgb * hue, 0.0, 1.0), 0.35);
+		c = mix(t.rgb, clamp(t.rgb * hue, 0.0, 1.0), 0.5);
 		rough = 0.8; sh = 0.35; h = vnoise(q * 300.0) * 0.3;
 	} else if (r == 21) {
 		// hair cards: the texture's alpha cuts the strands; coloured as the person's hair

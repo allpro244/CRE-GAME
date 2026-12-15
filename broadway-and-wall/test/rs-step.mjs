@@ -329,6 +329,9 @@ const ALL = {
       if (r.s !== s) { for (const key of Object.keys(s)) if (!(key in r.s)) delete s[key]; Object.assign(s, r.s); }
     }
   },
+  // the land tape (sim.ts landSales): each private owner's vacant lot at its review, listed where a builder or a land
+  // fund clears its reservation; the tape it meets is the one refreshListings has built so far
+  landSales: (s) => E.landSales(s, parcels, Object.keys(parcels), new Set(s.listings.map((l) => l.bbl))),
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
   noteStreetSubjectRents: (s) => {
     const owned = new Set();
@@ -2973,6 +2976,24 @@ const PREP = {
       else if (r < 0.5) { (x.deedHolder ??= {})[b] = { id: `x${i % 4}`, m: x.month - 5 }; if (rand() < 0.4) (x.lastTradeM ??= {})[b] = x.month - Math.floor(rand() * 10); }
       else if (r < 0.55) (x.civicLand ??= {})[b] = { kind: "park", fromM: x.month };
       else if (r < 0.6 && x.rivals?.length) x.rivals[Math.floor(rand() * x.rivals.length)].bbls.push(b);
+    }
+  },
+  // lots on their review month (traded two to five years ago), traded a year ago, the city's, firms'; a belief over
+  // the market; land funds that bank and do not build, stressed, short of cash and flush
+  landSales: (x) => {
+    const lots = Object.keys(parcels).filter((b) => parcels[b]?.class === "land" && parcels[b].lotArea > 0);
+    for (const b of lots) {
+      const r = rand();
+      if (r < 0.5) (x.lastTradeM ??= {})[b] = x.month - 12 * (2 + Math.floor(rand() * 4));
+      else if (r < 0.6) (x.lastTradeM ??= {})[b] = x.month - 12;
+      else if (r < 0.63) (x.civicLand ??= {})[b] = { kind: "park", fromM: x.month };
+      else if (r < 0.66 && x.rivals?.length) x.rivals[Math.floor(rand() * x.rivals.length)].bbls.push(b);
+    }
+    if (rand() < 0.5) { x.econ.landMkt = 1 + rand(); x.econ.landBelief = 0.5 + rand(); }
+    for (const r of x.rivals ?? []) {
+      if (r.mind && rand() < 0.4) { r.mind.box.land = "to_bank"; r.mind.build = "none"; }
+      if (rand() < 0.2) r.stressMs = rand() < 0.5 ? 0 : 3;
+      if (rand() < 0.3) r.cash = rand() < 0.5 ? -1e6 : 5e8;
     }
   },
   noteStreetSubjectRents: (x) => {

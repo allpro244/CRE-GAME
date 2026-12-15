@@ -839,7 +839,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
     listed.add(bbl);
     maybeEarlyLook(s, listing, rec.address);
   }
-  landSales(s, parcels, bbls, listed);
+  viaRs("landSales", s, () => landSales(s, parcels, bbls, listed));
 }
 
 /**
@@ -907,14 +907,16 @@ function holderWorks(s: GameState, parcels: ParcelTable, h: { id: string; name: 
  * (holderLife.ts livesOf basis.m) [S law: §1222's one-year holding period
  * and the annual tax-bill cycle an owner reviews a holding on]. The holder's
  * basis is read once and kept, keyed by everything that can change it (a
- * trade, a pin to a retired firm's family, a sale's salt, a new generation),
- * so it is the same on a loaded game as on the one that was saved.
+ * trade, a pin to a retired firm's family, a sale's salt, a new generation,
+ * the lives' anchor), so it is the same on a loaded game as on the one that
+ * was saved, and a pure function of the state (the Rust port's replays read
+ * states whose anchor differs within one process).
  */
 const DEED_BASIS = new Map<string, { hid: string; gen: number; m: number }>();
 function deedBasisMonth(s: GameState, parcels: ParcelTable, bbl: string): number | null {
   const traded = s.lastTradeM?.[bbl];
   if (traded !== undefined) return traded;
-  const key = `${s.seed}|${bbl}|${s.deedSalt?.[bbl] ?? ""}|${s.deedHolder?.[bbl]?.id ?? ""}`;
+  const key = `${s.seed}|${s.lifeAnchorM ?? ""}|${bbl}|${s.deedSalt?.[bbl] ?? ""}|${s.deedHolder?.[bbl]?.id ?? ""}`;
   const got = DEED_BASIS.get(key);
   if (got && (s.holderLife?.[got.hid]?.gen ?? 0) === got.gen) return got.m;
   const h = holderOf(s, parcels, bbl);
@@ -925,7 +927,7 @@ function deedBasisMonth(s: GameState, parcels: ParcelTable, bbl: string): number
   return m;
 }
 const mod12 = (x: number) => ((x % 12) + 12) % 12;
-function landSales(s: GameState, parcels: ParcelTable, bbls: string[], listed: Set<string>) {
+export function landSales(s: GameState, parcels: ParcelTable, bbls: string[], listed: Set<string>) {
   // WHICH LOTS ARE VACANT asks only what stands on each (the bare record, value.ts
   // resolveRecBare) and whether a live job is on it (a set, built once: nothing in this
   // walk starts or ends a job). It used to resolve every deed in full and scan every
@@ -1133,7 +1135,7 @@ function* tickMonthSteps(
   viaRs("tickStreetRolls", s, () => tickStreetRolls(s, parcels));
   // ...and each new lease is evidence on its building's own rent (subjectRent.ts):
   // read against the market the letting read for it (streetRolls.ts bld).
-  {
+  viaRs("noteStreetSubjectRents", s, () => {
     const owned = new Set<string>();
     for (const r of s.rivals ?? []) for (const b of r.bbls) owned.add(b);
     noteStreetSubjectRents(s, (b) => resolveRec(parcels, s, b), (rec, b, k) => {
@@ -1141,7 +1143,7 @@ function* tickMonthSteps(
       const ci = owned.has(b) ? initialCondIdxV(rec, s.month, cond) : condIdxForGradeV({ month: s.month, deedCond: s.deedCond }, rec, cond);
       return useRentPsfYrV(rec, s.econ, cond, k, ci);
     });
-  }
+  });
   viaRs("tickEcon", s, () => tickEcon(s));
   // The plans on file, as this month's public record shows them (step 7 PR 7.06).
   viaRs("syncFiledPlans", s, () => syncFiledPlans(s));

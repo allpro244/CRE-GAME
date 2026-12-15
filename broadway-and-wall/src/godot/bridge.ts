@@ -70,6 +70,27 @@ export function overUi(el: Element | null): boolean {
   return true;
 }
 
+/** How far (a fraction of the window's width) to push a framed lot to the right so it sits in
+ *  the middle of the city left uncovered by the panels: measured, as the old map measured it
+ *  (MapView flyTo), by walking in from each edge along three rows until a pixel is the bare page. */
+function panelOffset(): number {
+  const W = window.innerWidth, H = window.innerHeight;
+  const covered = (fromRight: boolean) => {
+    let most = 0;
+    for (const fy of [0.3, 0.5, 0.7]) {
+      const y = H * fy;
+      let d = 0;
+      for (; d < W * 0.55; d += 12) {
+        const x = fromRight ? W - 2 - d : 2 + d;
+        if (!overUi(document.elementFromPoint(x, y))) break;
+      }
+      most = Math.max(most, d);
+    }
+    return most;
+  };
+  return Math.round(((covered(false) - covered(true)) / 2 / W) * 1000) / 1000;
+}
+
 let started = false;
 (window as unknown as { __bw?: unknown }).__bw = useStore; // debugging handle (prototype)
 export function startGodotBridge() {
@@ -136,7 +157,14 @@ export function startGodotBridge() {
       const k = JSON.stringify(msg);
       if (k !== selKey) { selKey = k; send(msg); }
     }
-    if (!p || s.flyTo !== p.flyTo) { if (s.flyTo) send({ t: "fly", bbl: s.flyTo.bbl }); }
+    // a flight leaves room for the open panel: the lot lands in the middle of what is left
+    if (!p || s.flyTo !== p.flyTo) { if (s.flyTo) send({ t: "fly", bbl: s.flyTo.bbl, off: panelOffset() }); }
+    // "show book on map": the whole book (or one firm's, under the map's firm filter) in frame
+    if (p && s.fitBook !== p.fitBook && s.game) {
+      const firm = s.mapFilter === "firm" ? s.game.rivals.find((r) => r.id === s.mapFirm) : undefined;
+      const bbls = (firm ? firm.bbls : Object.keys(s.game.holdings)).filter((b) => !s.game!.merged?.[b]);
+      if (bbls.length) send({ t: "fit", bbls, off: panelOffset() });
+    }
     if (!p || s.lens !== p.lens) send({ t: "lens", lens: s.lens });
     // step 4 (light): the Graphics setting picks Godot's look (city.gd apply_graphics)
     if (!p || s.graphics !== p.graphics) send({ t: "graphics", q: s.graphics });

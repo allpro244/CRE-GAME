@@ -63,7 +63,8 @@ fn blocked(s: &GameState, r: &Rival) -> bool {
 }
 
 /// What tickTakePrivateApproach reads of takePrivateQuote.
-pub struct Quote { pub available: bool, pub situation: Situation, pub situation_why: String, pub deeds: usize, pub gross: f64, pub debt: f64, pub cash: f64, pub nav: f64, pub keep: f64, pub ask: f64 }
+pub struct Quote { /// the deeds as the quote lists them (by value, highest first)
+    pub deed_bbls: Vec<String>, pub available: bool, pub situation: Situation, pub situation_why: String, pub deeds: usize, pub gross: f64, pub debt: f64, pub cash: f64, pub nav: f64, pub keep: f64, pub ask: f64 }
 
 /// takeprivate.ts takePrivateQuote, the numbers (pure: reads the state, draws nothing, writes nothing). Each deed
 /// as it conveys (the firm's grade), the least each would sell for on the firm's terms, the ask max(NAV, keep).
@@ -72,11 +73,13 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
     let (sit, situation_why) = situation_of(s, r, m.ltv);
     let why = match sit { Situation::Distressed => SaleWhy::Duress, Situation::Strained => SaleWhy::Forced, Situation::Healthy => SaleWhy::Voluntary };
     let (mut deeds, mut gross, mut reserve) = (0usize, 0.0, 0.0);
+    let mut listed: Vec<(String, f64)> = Vec::new();
     for b in &r.bbls {
         let Some(rec): Option<ParcelRecord> = recs(b) else { continue };
         let grade = mark::asset_grade(r, &rec);
         let value = appraise::conveyed_value(s, lp, &rec, false, Some(grade));
         deeds += 1;
+        listed.push((b.clone(), round(value)));
         gross += round(value);
         let lot = mk.and_then(|mk| firmplans::lot_of(s, &rec, mk));
         reserve += seller::seller_terms(s, lp, recs, r, &rec, b, max(1.0, value), why, Some(grade), lot.as_ref()).reserve;
@@ -90,7 +93,9 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
     let cool = s.takePrivate.as_ref().and_then(|t| t.cool.as_ref()).and_then(|c| c.get(&r.id)).map(|v| v.0);
     let available = r.failedM.is_none() && deeds > 0 && capital_of(r) != "owner_user" && !(property_equity <= 0.0)
         && !cool.is_some_and(|c| s.month.0 < c) && !blocked(s, r);
-    Quote { available, situation: sit, situation_why, deeds, gross, debt, cash, nav, keep, ask }
+    // deeds.sort((a, b) => b.value - a.value): stable, a NaN difference equal
+    listed.sort_by(|a, b| { let d = b.1 - a.1; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
+    Quote { deed_bbls: listed.into_iter().map(|x| x.0).collect(), available, situation: sit, situation_why, deeds, gross, debt, cash, nav, keep, ask }
 }
 
 /// takeprivate.ts tickTakePrivateApproach: once a year (July), at most one call every three years, a board whose

@@ -1397,8 +1397,11 @@ func build_furniture(world) -> void:
 	for k in KIT_PARTS:
 		kit[k] = _kit_part("res://props/street_kit/%s.glb" % k)
 	kit["lamp"] = _kit_part("res://props/street_lamp_01/street_lamp_01.gltf")
+	# parked cars: life's own meshes from cars.bin (life_meshes.gd, no resource loader: the
+	# glb's materials compiled a shader variant at load, ~230 ms), the glb if it is missing
 	for k in LIFE_CARS:
-		kit[k] = _kit_part("res://life/%s.glb" % k)
+		var bm: Mesh = LM.mesh(k)
+		kit[k] = [[bm, Transform3D.IDENTITY, null]] if bm != null else _kit_part("res://life/%s.glb" % k)
 	# the CC0 hydrant file holds two side by side, 0.6 m apart: a fresh one and an aged one
 	var hyd := _kit_part("res://props/fire_hydrant/fire_hydrant.gltf")
 	for hk in ["hydrant", "hydrant_aged"]:
@@ -1919,8 +1922,11 @@ func _rail_section() -> Array:
 # whose file is missing (the kit not built: blender/street_kit.py) is skipped, said once.
 var _missing: Array = []
 
+const LM := preload("res://life_meshes.gd")   # life's cars.bin reader
 static var _part_cache: Dictionary = {}   # path -> split parts: a rebuilt city reuses them
-static var _part_keep: Array = []         # the imported meshes the parts were split from
+static var _part_keep: Array = []
+var _kt_list: Array = []
+var _mcount: Dictionary = {}         # the imported meshes the parts were split from
 
 func _kit_part(path: String) -> Array:
 	if _part_cache.has(path):
@@ -1979,6 +1985,10 @@ func _commit(kit: Dictionary) -> void:
 		"plazagranite": W._std("granite_tile", 1.2, Color(1.6, 1.55, 1.5), 0.7),
 		"ventbars": _shader("res://ventbars.gdshader", {}),
 		"weedblade": _shader("res://weeds.gdshader", {}),
+		"advert": _shader("res://glow.gdshader", {"col": Color(0.85, 0.8, 0.6), "glow": Color(0.4, 0.37, 0.28), "strength": 2.0}),
+		"globe": _shader("res://glow.gdshader", {"col": Color(0.3, 0.75, 0.4), "glow": Color(0.2, 0.9, 0.35), "strength": 2.0, "rough": 0.2}),
+		"screen": _shader("res://glow.gdshader", {"col": Color(0.1, 0.12, 0.1), "glow": Color(0.05, 0.1, 0.06), "strength": 2.0, "rough": 0.1}),
+		"shedlight": _shader("res://glow.gdshader", {"col": Color(0.95, 0.95, 0.9), "glow": Color(1.0, 0.97, 0.88), "strength": 2.0}),
 	}
 	_car_mat = ShaderMaterial.new()
 	_car_mat.shader = load("res://life_car.gdshader")
@@ -1996,46 +2006,34 @@ func _batch(kind: String, xs: Array) -> Array:
 	var c := Vector3.ZERO
 	for x in xs: c += x[0].origin
 	c /= max(1, xs.size())
-	# [part, range from, range to]: a tree is its full model near and its LOD beyond
+	# [merged mesh, range from, range to]: a tree is its full model near and its LOD beyond.
+	# Each kind is one mesh, a surface a material (its parts' transforms baked in), so a cell
+	# draws it with one MultiMesh: a MultiMesh a surface made 7,200 of them for 33,000 props
 	var sets := []
 	if kind in TREES:
-		for part in _kit.get(kind, []):
-			sets.append([part, 0.0, TREE_NEAR])
-		for part in _kit.get(kind + "_lod", []):
-			sets.append([part, TREE_NEAR, 1500.0])
+		sets.append([_merged(kind), 0.0, TREE_NEAR])
+		sets.append([_merged(kind + "_lod"), TREE_NEAR, 1500.0])
 	else:
-		for part in _kit.get(kind, []):
-			sets.append([part, 0.0, 0.0])
+		sets.append([_merged(kind), 0.0, 0.0])
 	for st in sets:
-		var part: Array = st[0]
-		var mat: Material = part[2] if part.size() > 2 else null
-		var mname := mat.resource_name if mat else ""
-		if life_car:
-			mat = _car_mat
-		elif mname == "paint" and colored:
-			mat = _paint
-		elif _mats.has(mname):
-			mat = _mats[mname]
-		elif mname == "water" and kind == "fountain":
-			mat = _fountain_water()
-		elif mname == "spill":
-			mat = _spill()
+		var mesh: Mesh = st[0]
+		if mesh == null:
+			continue
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = colored or life_car
 		# life's car shader: paint in the custom data, white instance colour (see traffic.gd)
 		mm.use_custom_data = life_car
-		mm.mesh = part[0]
+		mm.mesh = mesh
 		mm.instance_count = xs.size()
 		# one buffer write, not a call an instance: 12 floats of transform (rows), then the
 		# colour, then the custom data (life cars' paint)
 		var stride := 12 + (4 if mm.use_colors else 0) + (4 if life_car else 0)
 		var buf := PackedFloat32Array()
 		buf.resize(xs.size() * stride)
-		var pxf: Transform3D = part[1]
 		for i in xs.size():
 			var x: Transform3D = xs[i][0]
-			var tx: Transform3D = Transform3D(x.basis, x.origin - c) * pxf
+			var tx := Transform3D(x.basis, x.origin - c)
 			var b0 := i * stride
 			var bx := tx.basis
 			buf[b0] = bx.x.x; buf[b0 + 1] = bx.y.x; buf[b0 + 2] = bx.z.x; buf[b0 + 3] = tx.origin.x
@@ -2052,8 +2050,6 @@ func _batch(kind: String, xs: Array) -> Array:
 		mm.buffer = buf
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		if mat:
-			mmi.material_override = mat
 		mmi.position = c
 		if kind in TREES:
 			# trees read from the air: their own ranges, not the props' tier range
@@ -2066,12 +2062,21 @@ func _batch(kind: String, xs: Array) -> Array:
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "manhole" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			near_props.append(mmi)
 		out.append(mmi)
-		if mname == "chainmesh":
+		if kind == "chainlink":
 			# the blended mesh casts no shadow: a cut-out copy throws the fence's dappled
 			# shadow (else only its rails' would fall on the walk, a lone dark line)
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var sh := MultiMeshInstance3D.new()
-			sh.multimesh = mm
+			var smm := MultiMesh.new()
+			smm.transform_format = MultiMesh.TRANSFORM_3D
+			smm.mesh = _merged("chainlink", "chainmesh")
+			smm.instance_count = xs.size()
+			var sbuf := PackedFloat32Array()
+			sbuf.resize(xs.size() * 12)
+			for i in xs.size():
+				for j in 12:
+					sbuf[i * 12 + j] = buf[i * stride + j]
+			smm.buffer = sbuf
+			sh.multimesh = smm
 			sh.material_override = _chain_shadow()
 			sh.position = c
 			sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -2079,6 +2084,63 @@ func _batch(kind: String, xs: Array) -> Array:
 			near_props.append(sh)
 			out.append(sh)
 	return out
+
+
+# A kind's kit parts as one mesh: a surface each, its transform baked in, its material the
+# swapped one (on this copy, never on the imported mesh). only: keep just that material's
+# surfaces (the fence's shadow caster).
+var _merged_cache: Dictionary = {}
+
+func _merged(kind: String, only := "") -> Mesh:
+	var key := kind + "|" + only
+	if _merged_cache.has(key):
+		return _merged_cache[key]
+	var parts: Array = _kit.get(kind, [])
+	var base := kind.trim_suffix("_lod")
+	var am: ArrayMesh = null
+	for part in parts:
+		var mesh: Mesh = part[0]
+		if mesh == null:
+			continue
+		var pxf: Transform3D = part[1]
+		for si in mesh.get_surface_count():
+			var src: Material = part[2] if part.size() > 2 and part[2] != null else mesh.surface_get_material(si)
+			var mname := src.resource_name if src else ""
+			if only != "" and mname != only:
+				continue
+			var arr := mesh.surface_get_arrays(si)
+			if pxf != Transform3D.IDENTITY:
+				var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				for i in v.size():
+					v[i] = pxf * v[i]
+				arr[Mesh.ARRAY_VERTEX] = v
+				if arr[Mesh.ARRAY_NORMAL] != null:
+					var nn: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+					var nb := pxf.basis.inverse().transposed()
+					for i in nn.size():
+						nn[i] = (nb * nn[i]).normalized()
+					arr[Mesh.ARRAY_NORMAL] = nn
+				arr[Mesh.ARRAY_TANGENT] = null
+			if am == null:
+				am = ArrayMesh.new()
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			am.surface_set_material(am.get_surface_count() - 1, _final_mat(base, mname, src))
+	_merged_cache[key] = am
+	return am
+
+
+func _final_mat(kind: String, mname: String, src: Material) -> Material:
+	if kind in LIFE_CARS:
+		return _car_mat
+	if mname == "paint" and (kind == "boat" or kind in TREES):
+		return _paint
+	if _mats.has(mname):
+		return _mats[mname]
+	if mname == "water" and kind == "fountain":
+		return _fountain_water()
+	if mname == "spill":
+		return _spill()
+	return src
 
 
 var _chs: Material

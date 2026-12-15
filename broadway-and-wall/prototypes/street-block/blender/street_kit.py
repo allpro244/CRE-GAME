@@ -25,9 +25,10 @@ def mat(name, rgb, rough=0.6, metal=0.0, emit=None):
     b.inputs["Base Color"].default_value = (*rgb, 1.0)
     b.inputs["Roughness"].default_value = rough
     b.inputs["Metallic"].default_value = metal
-    if emit:
-        b.inputs["Emission Color"].default_value = (*emit, 1.0)
-        b.inputs["Emission Strength"].default_value = 2.0
+    # no emission in the exported file: a glTF emissive material compiles its own shader
+    # variant in Godot at load (611 ms, the street kit's whole load); streets.gd gives the
+    # glowing parts (advert, globe, screen, shedlight) its glow.gdshader by material name
+    _ = emit
     MATS[name] = m
     return m
 

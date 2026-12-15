@@ -4,8 +4,7 @@
 // Data helpers in src/map (cityVisuals, volume, demandTiers) are fine: they draw nothing.
 //
 // ALLOW holds the imports still pending: the buildings step is moving the landmark generator
-// (the signature forms) out of RealCity.ts into a module without three, and cityPayload.ts
-// still borrows three's polygon triangulator. When each is gone, delete its entry: the test then fails if the import is still there, and also if an
+// (the signature forms) out of RealCity.ts into a module without three. When it is gone, delete its entry: the test then fails if the import is still there, and also if an
 // allowed import is gone but still listed, so this list cannot go stale.
 //   node test/godot-decoupled.mjs
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -17,9 +16,6 @@ const DIR = join(ROOT, "src/godot");
 const ALLOW = {
   // landmarks.ts builds the signature landmarks with RealCityLayer's generator (buildings step)
   "src/godot/landmarks.ts": ["@/map/real/RealCity"],
-  // cityPayload.ts triangulates ground polygons with three's ShapeUtils (earcut inside):
-  // streets step's file. Swap for the earcut package (what ShapeUtils wraps) and drop this.
-  "src/godot/cityPayload.ts": ["three"],
 };
 
 const files = [];

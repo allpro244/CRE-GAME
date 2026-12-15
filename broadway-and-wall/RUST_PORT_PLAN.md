@@ -3246,9 +3246,15 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
       inPlace's disclosed vessel's plan: 75 of 1980 replays differ). Findings: none differ. Finding for
       TypeScript: unitStatus is a read that writes. Through plates.ts blocksOf it sets each tenant's floorLo/floorHi
       and `h.blocks` on the store's own holding; the Rust query reads a copy. A screen read should not move state.
-      Possibly a rule to check in TypeScript (not measured): unitStatusByUse counts a tenant with no `use` under
-      dominantUse, while blocksOf counts it under the first commercial use. On flats over shops the two disagree.
-      TRAPs: value.rs loc_risk_prem and dealview.rs loc_risk_premium are one rule ported twice; networth.rs and
+      Measured (state-ab, sorted keys, --sales, 36 months; unitStatus on every holding after each month against
+      none): 550991 differs in 1 month of 36, 12007 in 5, each gone the next month, since the engine restamps
+      (blocksOf on acquisition, on each signing and in the lease month). The engine reads what it stamps:
+      leasing.ts's LOI block kind takes a cached `h.blocks` first, recombinationCost reads the tenant's floor span,
+      and assignTenantFloors keeps floors already set; the fix waits on the chief.
+      FINDING (owner decides, not changed): unitStatusByUse counts a tenant with no `use` under dominantUse, while
+      blocksOf counts it under the first commercial use. On flats over shops the two disagree.
+      TRAPs: value.rs loc_risk_prem and dealview.rs loc_risk_premium are one rule ported twice (to dedupe in a later
+      PR if they are the same rule); networth.rs and
       sale.rs each port vehicles.ts partnerShare; the `money` helpers in month/ are demand.rs's (money.ts) or
       takeprivate.rs's (its own), so use those. The typed state has no `built[].unitsRes`, and a delivered record
       written with one fails the state check.

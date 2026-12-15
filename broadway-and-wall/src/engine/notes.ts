@@ -230,7 +230,7 @@ export function paperBuyers(
 }
 
 /** Of the firms that would pay the ask for an offer, the one that values it most (ties: the first by id). */
-function bestPaperBuyer(
+export function bestPaperBuyer(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord,
   o: { bbl: string; obligorId: string; face: number; perf: "performing" | "nonperforming"; ratePct: number; maturityM: number },
   px: number, pool: Rival[],
@@ -546,7 +546,7 @@ function wreckedRoll(s: GameState, rec: ParcelRecord, h: Holding, occ: number) {
  * clock (no RNG stream), and only when its book can carry the paper — the
  * test the expiry buyer below already applies.
  */
-function loanToOwnBids(s: GameState, parcels: ParcelTable) {
+export function loanToOwnBids(s: GameState, parcels: ParcelTable) {
   if (!s.noteOffers?.length) return;
   for (let i = s.noteOffers.length - 1; i >= 0; i--) {
     const o = s.noteOffers[i];
@@ -724,7 +724,7 @@ export function takeRivalNotes(s: GameState, parcels: ParcelTable) {
  * 24.4 non-performing, 7.3 performing — which is a real decision about every
  * nineteen months and never an inbox.
  */
-function bringPaperToMarket(s: GameState, parcels: ParcelTable) {
+export function bringPaperToMarket(s: GameState, parcels: ParcelTable) {
   if (s.noteOffers!.length >= MAX_OFFERS) return;
   for (const l of s.lenders ?? []) {
     // THE RECEIVER SELLS THE BOOK. A failed desk used to be skipped here

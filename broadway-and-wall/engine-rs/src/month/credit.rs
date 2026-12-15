@@ -58,13 +58,13 @@ pub fn owned_holding_noi_yr_from_rec(s: &GameState, rec: &ParcelRecord, h: &Hold
     if dirt(rec) && !h.renovatingUntilM.is_some_and(|r| s.month.0 < r.0) && mark::site_at_work(s, &h.bbl) {
         let m = land::market_of(&s.econ);
         let lp = LandPx::new(&s.econ, m.as_ref());
-        return mark::lot_noi_yr(s, &lp, rec, true);
+        return value::lot_statement_noi_at(&s.econ, &lp, rec, true);
     }
     // value.ts holdingNOIYr on a lot (no gut under way): lotStatementYr's car park less the carry
     if dirt(rec) && !h.renovatingUntilM.is_some_and(|r| s.month.0 < r.0) {
         let m = land::market_of(&s.econ);
         let lp = LandPx::new(&s.econ, m.as_ref());
-        return mark::lot_noi_yr(s, &lp, rec, false);
+        return value::lot_statement_noi_at(&s.econ, &lp, rec, false);
     }
     holding::holding_noi_yr(rec, &s.econ, &HoldView::of(h), s.month.0)
 }

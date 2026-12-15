@@ -1412,6 +1412,14 @@ the month much. So:
   TRAP: tickLoan mutates the deed's loan in place while fundableNow walks the book (lineBase reads every
   balance), so the Rust writes through `s.holdings` at each step rather than on a copy. In the renewal the
   new note is on the deed before its fee is drawn (the line's base reads it).
+- **A desk sells the player's loan** (step `maybeSellYourLoan`; `engine-rs/src/month/sellyourloan.rs`): notes.ts
+  `sellYourDefaultToACompetitor` (each debt buyer, `paperBuyers`, that admits the building offers its bid for the
+  deed, `firmLimit`, discounted at its own rate to the July auction and capped at the balance; the bank takes the
+  best if it beats `paperAsk`; the buyer's third in equity and the rest on its line, the bank's loss charged, the
+  file's lender and the loan's holder are the firm's, a firm-held loan row) and the performing loans a pressed desk
+  sells to a debt fund with room, the largest first, one a desk. The plan's shared `Room` is a speed memo only;
+  the Rust prices each firm alone. 48 replays identical (both sales, from five desks); shadowed and driven
+  identical, levered and idle.
 - **The holdings loop in the month** (steps `holdingsMonth` and `debtClaims`; `engine-rs/src/month/holdingsmonth.rs`):
   sim.ts's loop over the player's deeds, moved verbatim into `holdingsMonth` (a renovation finished, the deed's
   income and its trailing twelve months, tickLoan, the books and the income statement's revenue, the lease-up
@@ -1562,6 +1570,13 @@ the month much. So:
   the month's memo (REUSE_MEMO) where an earlier caller asked with the table: what a firm pays for the same paper
   depends on what ran first. paperWorth's users (loanToOwnBids, expireOffers, bringPaperToMarket,
   maybeSellYourLoan) wait on that call.
+- **The paper desk** (steps `paperWorthAll` (a reader), `loanToOwnBids`, `bringPaperToMarket`; paper.rs): notes.ts
+  `paperWorth` (on the town's parcels since its TS fix), `bestPaperBuyer`, `loanToOwnBids` (a hunter buys an open
+  defaulted loan on its line and files, on the file clock hash01 sets), `noteFairPct`, `noteAskPct`,
+  `sellingBecause` and `bringPaperToMarket` (a receiver's filing cabinet, a pressed desk's defaulted or performing
+  loan). TRAP: bringPaperToMarket sorts a receiver's loans with a comparator that is not an order ("watch" and
+  "workout" each sort first against the other), so the order is V8's sort's own: firmops::js_sort_by, which matches
+  it exactly below 64 rows. Every branch counted.
 - **The player's private quotes** (step `tickPrivateBorrow`, in the month through viaRs; privatecredit.rs
   `tick_private_borrow`): privateCredit.ts `tickPrivateBorrow` with `playerNeedsPrivateBorrow` (refiQuotes'
   sheets: a balloon file, a maturity inside six months, a gap to the payoff, the banks shut),
@@ -1771,6 +1786,43 @@ the month much. So:
     panics on that comparator; `js_sort_by` gives V8's order. Found by the replay as a wasm `unreachable`.
   - TRAP: the candidates' order is `y.score - x.score || id`: a NaN score difference falls to the id compare
     (`||`), not to a tie.
+- **Who joins the street** (rivals.ts `maybeNewFirm`, `maybeSuccessorFunds`, `maybeLandFund`, `tickForeignMoney`;
+  `engine-rs/src/month/firmentry.rs`). These fill the four stubs in rivalsmonth.rs (tickRivals), and each is also a
+  step of its own for the replay.
+  - A first close accrues at the street's pitch, and a ready founder takes the slot first: the spinout's name, its
+    record and heritage (reputation.ts `inheritRecord`), its person, and the carry. A new name is the first unused
+    house of its kind (`kindNames`, `firmNameFromFounder`, `spareFirmName`).
+  - Successor funds: on the road, closing pro rata on the pools (`closeSponsorFunds`, fundSize.ts `proRataFill`),
+    the new fund's clock (`startFundClock`, firmMind.ts `refreshHorizon`), and a blocked junior leaving
+    (`blockedJunior`). Firms that ARE the money take their share of their own pools, and the open-end funds' share
+    is tilted by their rank (fundSize.ts `coreFlowFactors`, `trailingReturn`, `downsFlow`).
+  - Land funds raise on dirt listed or held under what a holder would pay (propmarket.ts `entrantBankerView`,
+    value.ts `ownerAskPsf`). The capital wave's funds are raised abroad and called home.
+  - Uses heirfirm.rs `firm_seats` and `investor_seats` (#1307) and investors.rs `draw_rival_raise`.
+  - New tables: the roster's houses by kind (`ROSTER_OPENING_KINDS`, `ROSTER_SPARE_KINDS`, from mindMigrate.ts
+    `legacySource`), `NAME_POOL`, `HOUSES`, the foreign and land funds' names, `OWN_POOLS`, `DOWNS_*`,
+    `RAISE_M`, `FIRST_TIME_SHARE`, `SUCCESSOR_RESERVE`, `SUCCESSOR_DRY_SHARE`, `MIN_TENURE_M`,
+    `RECORD_WINDOW_M` and `OWNER_ERR_SIGMA`.
+  - The PREPs cover:
+    - the street open, open only to distress money, or shut;
+    - founders ready or not, at the end of their window, with or without a person, outlook and lender file;
+    - the pool on, drawn down, or struck afresh;
+    - a crowded street (no seat), and every roster name and founder's form already taken;
+    - a set piece with two open-end funds ranked on a year's record, and a closed-end sponsor whose fund closes
+      with a junior the seat will not reach.
+  - 560 replays match (fuzz 9). Temporary counters reached every branch except these.
+  - Unreachable:
+    - blockedJunior's junior-past-retiring-age guard: closeSponsorFund calls retireAndLog just before it, which
+      retires every principal at that age;
+    - blockedJunior's multiple guard: it runs only once own > street, which already makes the multiple over 1;
+    - firmNameFromFounder's drawn name: the draws pick from the forms its first loop already found taken;
+    - spareFirmName's null (every surname with every other taken).
+  - Not reached by the PREP: spareFirmName's lead-equals-surname skip, and the two pair forms. They take every
+    roster name and every form of the lead's surname to be in use at once.
+  - TRAP: serde_json here keeps object keys sorted (no preserve_order). A `why` event's numbers built from `json!`
+    came out in a different key order than TypeScript's. They are built in order (`nmap`).
+  - TRAP: firmMind.ts `sourceOf` reads `r.capital` before the mind's. A PREP that sets only `mind.capital`
+    changes what `mindOf` says but not `sourceOf`.
 
 - **Foreclosure sales** (step `tickAuction`, run through viaRs; `engine-rs/src/month/auction.rs`). auction.ts as
   #1283 left it, with no courthouse auction:
@@ -1786,7 +1838,8 @@ the month much. So:
   - Uses actions.ts `transferGroundLeaseOffBook` (ported here) and rivaldebt.rs `target_capital` (lenders.ts
     `lenderConstitution().target`).
   - portfoliosale.ts `openReoPortfolio` (a desk that took two or more deeds this August opens a package) is the
-    listings session's (#1317). Until it lands it is a named `todo!`, and the PREP gives each firm's file its own desk.
+    listings session's portfolios.rs (#1317). The replay that first called it found portfolios.rs printing money
+    with two places in the millions; portfoliosale.ts has its own money with one (as takeprivate.ts), now used.
   - The PREP covers:
     - Augusts after the third July, and other months;
     - notes filed and past their July (some worth more than owed);
@@ -2275,6 +2328,34 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   and closed-end funds. Every branch is reached: accept, counter, walk; both take the ask; no cover; a number
   already let go; nobody.
 
+- **The pieces your purchase reads** (reader `buyPiecesAll`; `buy.rs`). These are what actions.ts
+  `executePurchase` reads around the closing, ported ahead of it:
+  - actions.ts `incomingDeposits` and `conveyedGrade` (the paper a deed conveys with);
+  - fund.ts `fundSplitOf`, `fundEntitlement`, `splitCheques` and `recordAllocation`;
+  - broker.ts `creditBrokerFee` (listings.rs `rel_for` is now `pub(super)`);
+  - firm.ts `firmName` and `describeFirm`, with `headlineEpithet`;
+  - investors.ts `heldByRaises`;
+  - debt.ts `playerRate` (balloon.rs `player_offers`, then quote.rs `matched_rate`) and `allInCostPct` (on the
+    table `PRODUCT_POINTS`).
+
+  actions.ts now exports `incomingDeposits` for the replay (no behaviour change). All 28 branches are counted.
+  - TRAP: a fund split of NaN cannot reach either side: JSON writes it as null, so the TS state keeps a
+    `fundSplit: null` key that the typed state drops. `Number.isFinite` in fundSplitOf is a guard against a
+    state the game cannot hold, and the PREP does not set it.
+  - Waiting on loans: `buyQuote` needs debt.ts `quote`'s full result (the binds, the sheet, `statedLtv`,
+    `uwDscr`, the why fields and a stabilised view), which is loans' `PlayerQuote` (#1313). Then
+    `executePurchase` itself, `pub(super)` for the corporate session.
+
+- **A lot's income in value.rs `noi_yr`** (`value.rs` `lot_statement_noi`, `lot_statement_noi_at`). value.ts `noiYr`
+  on a lot (land, or no building) is the lot's statement (`lotStatementYr`): its car park less its carry. value.rs
+  `noi_yr` read the lot's uses, found none, and gave 0. Each caller that could see a lot guarded it with one of
+  three copies of the statement: dealview.rs `lot_statement_noi_yr`, holding.rs `lot_statement_noi` and mark.rs
+  `lot_noi_yr`. Loans' balloon.rs `stab_view_for` had no guard. Now `noi_yr` takes the lot branch first, as TS does,
+  and the three copies are one, value.rs `lot_statement_noi_at` (with the site flag and a land price in hand), plus
+  `lot_statement_noi` on this month's market.
+  - TRAP: a value.rs helper that mirrors a TS one must take every branch the TS one does, including the lot branch
+    its callers usually guard. A caller that forgets the guard gets 0, not an error.
+
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes
   due on its own date and is worked down the ladder: renewed (with cash taken out where the spread pays the
@@ -2560,6 +2641,20 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - The lot index is the parcel table's keys in JS order (integer-like BBLs first), so each
     "reach" knock lands on the same deed in both engines.
 
+- **The firm deals off the tape** (firmDeals.ts `tickOffTape`) are ported in `month/offtape.rs`, on deskcalls.rs:
+  serviceApproach, serviceQuiet, openApproach, ownerRead, deedBids, playerCover, settle, closeApproach, closeQuiet,
+  quietFallsThrough (with rivals.ts listForcedExit), toListingTalk, endTalk, postStanding, pruneFirmNegs,
+  chequeView with equityNeed. sim.ts runs it, and tickRivalAssembly, through `viaRs`.
+  - The step `tickOffTape`: 56 replays match. Its PREP puts some quiet talks at or past the seller's deadline
+    and lists some deeds in an approach, so every branch is reached: talks opened, moved, closed, let go;
+    quiet sales and quiet talks falling to the tape; approaches carried onto a listing.
+  - TRAP: an owner's open-ended clock (`T`) is Infinity, which the state's JSON copy carries as null. Both
+    engines run migrateNegs first, as tickTalks does (`talks::migrate_negs`).
+  - TRAP: a listing built with `json!` loses a NaN reserve (null reads as absent). Set `ask` and `reserve`
+    after (offtape.rs, quiet.rs list_voluntary).
+  - `settle`, `Accept`, `standing`, `post_standing`, `end_talk`, `prune_firm_negs` and `equity_need` are the
+    one copy loan month's reviewTape calls.
+
 - **Fix (room.rs)**: a firm's cheque on a deed of yours under offer read `owned_holding_value`, which stopped
   the port where the deed's appraisal was from an earlier year (value.ts liveHoldingValue). It now reads
   credit.rs `live_holding_value`, on a copy of the state, since room.rs reads `&GameState`. bidAll's PREP gives a
@@ -2686,6 +2781,16 @@ phase 4 three weeks**, then phases 5 and 6 as planned. That is close to the
 first estimate (four to five months from phase 0), with the memos the one
 new item.
 
+- **The player's paper, a month** (step `tickNotes`; `engine-rs/src/month/notesmonth.rs`): notes.ts tickNotes over the
+  loans session's pieces (playernotes.rs serviceNotes and takeRivalNotes, paper.rs loanToOwnBids and
+  bringPaperToMarket) and expireOffers here: a lapsed offer the firm that values it most at the ask takes, a performing
+  loan as a bond (fundCheque, the borrower keeps the deed), a defaulted one loan-to-own (a third equity, the rest on its
+  line, the deed in 9-17 months drawn on the econ stream: notes.ts `rrange`, not draws.rs's leasing one). 48 replays
+  identical; shadowed and driven identical, plain and levered.
+  FINDING (TypeScript, not fixed here): expireOffers' loan-to-own branch is unreachable in the month. loanToOwnBids
+  runs first over the same offers, in the same order, with the same rule (bestPaperBuyer over paperBuyers at the ask),
+  so any defaulted offer a firm would take at expiry it has already taken; only a buyer whose money ran out on another
+  offer in between could differ. The replays reach the performing branch and loanToOwnBids, not that one.
 - **The tape's private windows** (step `tickEarlyLooks`; `engine-rs/src/month/earlylooks.rs`): broker.ts
   tickEarlyLooks, the first half of actions.ts tickListingAbsorption. sim.ts now calls its two halves in turn
   (tickEarlyLooks wrapped, then firmDeals.ts reviewTape, still TypeScript). A firm's quiet call lapses into an
@@ -2795,6 +2900,28 @@ With the levered player (`--levered`, test/rs-player.mjs from the loan-month bra
 the holdings loop around tickLoan (loan month's holdingsMonth), tickAuction (being removed), tickPrivateBorrow /
 tickNotes / maybeSellYourLoan (loans), and playerSpace (wrapped in #1292).
 
+### The state held in Rust between steps, and the marks (2026-12-15)
+
+MEASURED: a month driven by Rust with the state crossing as JSON at every step was **16x slower** than TypeScript
+(rs-drive, seed 550991, 6 months: 148 s against 9 s). The Rust steps are fast; the crossing is not. At month 6 the
+state is ~5 MB of JSON, and one crossing (stringify, Rust's read and write, parse, patch) cost ~0.3 s, at ~75 a
+month. Two fixes, numbers unchanged (rs-drive identical on both seeds, held and per step):
+- JSON.parse with a reviver is ~5x slower than without (78 against 16 ms on that state): the typed columns are now
+  revived inside the patch that already walks the state (rs-drive patchValue / revived). 148 -> 93 s.
+- **The state is held in Rust across consecutive ported steps** (`state_hold` / `state_step_held` /
+  `state_release`, month/mod.rs HELD) and crosses back only where TypeScript still runs. 93 -> 35 s, 872 -> 282
+  crossings. `rs-drive --held` is what CI runs; `--why` lists where the state still crosses.
+
+For that the month must SAY where TypeScript runs. In sim.ts every stretch of the month that reads or writes the
+state outside a viaRs step sits in `viaTs(name, s, run)` or between `monthMark(s, "ts")` and `monthMark(s, "rs")`.
+**Rule for the port sessions: when you port a stretch, turn its viaTs into a viaRs (and drop its marks); when you
+add TypeScript to the month, mark it.** `test/rs-gaps.mjs` FAILS on a change between two steps that no mark covers
+(at 2026-12-15: 9 gaps, every one marked). A READ the marks miss cannot be seen by hashing; rs-drive --held finds
+what it changes. Left to hold (per month): ~12 viaTs stretches and 4 marked blocks (each a release and a re-hold),
+5 steps nested in refreshListings (a full crossing each), and two steps with a side effect outside the state
+(tickStreetRolls' firm OPEX, tickSplits' parcel table), given back to apply it. As the gaps are ported, these go;
+at none, the month is one hold and one release, and phase 4's runner is that.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state
@@ -2828,6 +2955,62 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   interface reads and the calls into the engine.
 - Final proof on whole games: `pnpm conserve:full` (seven seeds × 50 years),
   `pnpm baseline:check`, `pnpm money-audit`, the full nightly suite.
+
+#### The phase-4 runner: the month's own glue in Rust (corporate, 2026-12-15)
+
+The month is sim.ts `tickMonthSteps`: about 90 steps in a fixed order, the conditions around some of them (a
+quarter, a January, a first month), two locals carried between steps (`drawnAtOpen`, `nw`), the bookkeeping
+between steps (the insolvency clocks, the liquidity notice), one yield point (the firms' turn), and the stretches
+still in TypeScript (`viaTs`, `monthMark`, #1318). The runner ports that glue. It does not port any step.
+
+What it is:
+- `month::runner`: one table, `MONTH`, the month in sim.ts order. Each entry is a step name, a kind and a
+  condition:
+  - kinds: a ported step (run_step's arm), a glue block ported here, or a TypeScript stretch, named as its viaTs
+    or its marks name it;
+  - conditions: always; `month % 3 == 0`; January after the first month; "no stockVintage, or January"; "no
+    assessRoll, or January"; "no bandStamp, or January"; cash below zero.
+- `tick_month(s, ctx, from) -> Stop`. It runs the table from `from`: each ported entry in place, checking its
+  condition, until it meets a TypeScript entry. It returns that entry's index and name, or the month's end.
+  `ctx` holds the locals (`drawnAtOpen`, `nw`) and the yield ("firms"). The caller runs the TypeScript stretch
+  and calls again with the next index. Wired into nothing in the game.
+- `month_ts_left()`: the table's TypeScript entries, in order. That is the list the sessions shrink, as
+  test/rs-gaps.mjs measures it from the TypeScript side. A port flips its entry from TypeScript to ported; the
+  table, sim.ts's viaRs and the runner change in the same PR.
+- The glue ported here, each as a named block proved on its own (rs-step, with a PREP):
+  - `monthOpens` (already a step);
+  - the insolvency clocks: underwaterMs/insolventMs, the three-month notice, the two-year end, insolventMs reset.
+    The seizure itself is the chief of staff's `insolvencyMonth`, a TypeScript entry until ported;
+  - the liquidity notice (vacant floors against cash and line, every sixth month);
+  - the quarterly reputation pair's condition, the January tax, and the first-month stamps.
+  - The month's opening fix-ups (freshMonthViews, restoreCuts, setRivalAdjacency, migrateEconomy) and its close
+    (forgetMonthViews) are module memory and save migration. They stay TypeScript until phase 2 holds the state.
+
+The proof, `test/rs-month.mjs`:
+- It plays N months in TypeScript and records the state at every boundary between a ported stretch and a
+  TypeScript one (the hooks monthStepHook, monthMarkHook).
+- At each boundary it starts the runner from TypeScript's state there, with the same ctx, and checks that it
+  stops at the same next boundary with the same state.
+- Every ported stretch of the month is checked as one Rust call, conditions and order included. Seeds 550991
+  and 12007, 12 months (a January, quarters, an August), in CI's replay job once it is fast enough.
+- The reference is rs-drive with the state held (#1318). rs-month adds the runner's order and conditions; the
+  steps themselves are already proved.
+
+The order of PRs:
+1. this section;
+2. the table, `tick_month` and rs-month, with every inline block a TypeScript entry;
+3. the glue blocks one by one (the insolvency clocks, the liquidity notice), each flipping its entry;
+4. as each session lands a port, its entry flips in its own PR.
+
+When `month_ts_left()` is empty, the month is one Rust call (phase 2's crossing once a month).
+
+TRAP found while preparing this (2026-12-15): **module memory a later step reads**. rivals.ts RESERVE is each
+firm's reserve, noted at the opening of tickRivals' firm loop and read for the rest of the month (reserveOf). It
+lives outside the state, so a Rust step after it (tickLandSurvey's landMaxPrice, through fundablePlan) computes
+the reserve fresh. Seed 12007, month 10: firm r39 bid $0 in TypeScript and $82,504 in Rust on one lot, and the
+survey printed a different land level. TypeScript on a fresh copy of the state prints what Rust prints. Every
+memo the month keeps for later steps has to live in the state, or in Rust once the state does. memoCheck does
+not cover this one.
 
 ### Phase 5 — what Rust unlocks (after the port)
 

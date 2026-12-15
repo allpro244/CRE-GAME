@@ -275,7 +275,7 @@ pub fn broker_score(s: &GameState, id: &str) -> f64 {
     if s.month.0 - rel.lastFeeM.0 > FADE_M { raw * 0.5 } else { raw }
 }
 /// broker.ts relFor: the shop's record of you, opened on first use; its name.
-fn rel_for(s: &mut GameState, id: &str) -> String {
+pub(super) fn rel_for(s: &mut GameState, id: &str) -> String {
     let n: f64 = id.get(1..).and_then(|x| x.parse::<f64>().ok()).filter(|v| *v != 0.0 && !v.is_nan()).unwrap_or(0.0);
     let name = house_broker_name(s, n);
     let month = s.month;
@@ -936,4 +936,15 @@ pub fn list_holder_exit(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let (bbls, distress, kind) = tick_holders(s, p);
     let reason = if kind.as_deref() == Some("estate") { "estate" } else { "voluntary" };
     for b in &bbls { list_register_deed(s, p, b, distress, reason, &bbls); }
+}
+
+/// sim.ts refreshListings, the month's (the opening's replays the register's past and stays TypeScript): the
+/// register's exits, the tape re-read, the defaults, the owners' reviews, the denominator effect, the land tape.
+pub fn refresh_listings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    list_holder_exit(s, p);
+    reprice_tape(s, p);
+    list_defaults(s, p);
+    list_reviews(s, p);
+    list_rebalance(s, p);
+    land_sales(s, p);
 }

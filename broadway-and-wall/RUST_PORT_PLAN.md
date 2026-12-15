@@ -3400,6 +3400,11 @@ BLOCKER (found in slice 9): **the opening street**. syncStreetRolls on a town wi
 and flats.rs run with both flags off. inheritPortfolio (slice 9) and firstListings (slice 11) both reach it; the
 growing mode has to be ported into the street's month (about eight branches) before either can be replayed.
 
+OPEN ITEM (phase 5, the desktop app): **saves from older versions**. Rust reads back a save this version wrote
+(creation/load.rs load_save, v40) and refuses an older one; save.ts migrateSaveState's migrations of older saves
+stay in TypeScript. To decide before the switch: whether an old save loads through TypeScript once and is then
+re-saved at the current version (Rust never meets an old one), or whether the migrations are ported.
+
 FINDING (slice 12): mix.ts deriveMix memoises a "mixed" lot's derived mix by bbl in module memory (DERIVED) and
 never clears it, so a second town opened in the same page session reads the first town's mix for a bbl both share
 (bbls repeat between generated towns). No generated town has a "mixed" lot, so only an old table can reach it. Rust

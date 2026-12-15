@@ -400,6 +400,14 @@ func _one_shot(out: String) -> void:
 				apply_tier(int(kv[1]))
 			"--frames":
 				frames = int(kv[1])
+			"--eye":
+				# --eye=x,y,h,look_x,look_y,look_h (payload metres): an exact camera, no labels
+				var v := kv[1].split(",")
+				set_process(false)
+				for l in district_labels + near_labels + badges:
+					l.visible = false
+				cam.look_at_from_position(Vector3(float(v[0]), float(v[2]), -float(v[1])), Vector3(float(v[3]), float(v[5]), -float(v[4])), Vector3.UP)
+				sun.directional_shadow_max_distance = 400.0
 			"--walk":   # --walk=x,y,yaw_deg[,pitch_deg]: stand on the street there
 				var w := kv[1].split(",")
 				focus = Vector3(float(w[0]), 0, -float(w[1]))

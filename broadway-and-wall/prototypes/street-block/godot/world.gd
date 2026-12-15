@@ -84,19 +84,11 @@ func _wall_mat(tex: String, opts: Dictionary) -> ShaderMaterial:
 
 
 func _make_materials() -> void:
-	wall_mats = {
-		"red": _wall_mat("red_brick_03", {"tex_m": 2.5}),
-		"brown": _wall_mat("brown_brick_02", {"tex_m": 2.5}),
-		"dark": _wall_mat("dark_brick_wall", {"tex_m": 2.5, "win_w": 0.6}),
-		"stone": _wall_mat("beige_wall_001", {"tex_m": 4.0, "bay": 2.8, "win_w": 0.46, "win_h": 0.6}),
-		"concrete": _wall_mat("concrete_wall_008", {"tex_m": 4.0, "bay": 3.0, "win_w": 0.7, "win_h": 0.5}),
-		"glass": _wall_mat("concrete_wall_008", {"curtain": 1.0}),
-		"teal": _wall_mat("concrete_wall_008", {"curtain": 1.0, "glass_col": Color(0.12, 0.2, 0.2)}),
-	}
 	trim_mat = _std("concrete_wall_008", 3.0, Color(0.9, 0.88, 0.84))
 	roof_mat = _std("concrete_floor_02", 4.0, Color(0.85, 0.84, 0.82))
 	site_mat = _flat(Color(0.62, 0.62, 0.6), 0.9)
 	crane_mat = _flat(Color(0.95, 0.72, 0.12), 0.5, 0.3)
+	_building_materials()
 
 
 # ------------------------------------------------------------------ mesh helpers
@@ -107,8 +99,16 @@ class MB:
 
 	func _s(mat) -> Dictionary:
 		if not surf.has(mat):
-			surf[mat] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "uv": PackedVector2Array(), "uv2": PackedVector2Array(), "c": PackedColorArray()}
+			surf[mat] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "uv": PackedVector2Array(), "uv2": PackedVector2Array(), "c": PackedColorArray(), "c0": PackedFloat32Array(), "c1": PackedFloat32Array()}
 		return surf[mat]
+
+	# a wall quad: also carries the building's family, ground floor, door, seed (c0) and trim, wear (c1)
+	func wquad(mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, uv: Array, uv2: Vector2, col: Color, c0: Color, c1: Color) -> void:
+		quad(mat, a, b, c, d, n, uv, uv2, col)
+		var s := _s(mat)
+		for i in 6:
+			s["c0"].append_array([c0.r, c0.g, c0.b, c0.a])
+			s["c1"].append_array([c1.r, c1.g, c1.b, c1.a])
 
 	func tri(mat, a: Vector3, b: Vector3, c: Vector3, n: Vector3, ua := Vector2.ZERO, ub := Vector2.ZERO, uc := Vector2.ZERO, uv2 := Vector2.ZERO, col := Color.WHITE) -> void:
 		var s := _s(mat)
@@ -139,7 +139,12 @@ class MB:
 			arr[Mesh.ARRAY_TEX_UV] = s["uv"]
 			arr[Mesh.ARRAY_TEX_UV2] = s["uv2"]
 			arr[Mesh.ARRAY_COLOR] = s["c"]
-			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			var fmt := 0
+			if s["c0"].size() == s["v"].size() * 4:
+				arr[Mesh.ARRAY_CUSTOM0] = s["c0"]
+				arr[Mesh.ARRAY_CUSTOM1] = s["c1"]
+				fmt = (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, fmt)
 			m.surface_set_material(m.get_surface_count() - 1, mat)
 		return m
 
@@ -228,78 +233,399 @@ static func _h(s: String) -> float:
 	return float(abs(s.hash()) % 10000) / 10000.0
 
 
-func _family(cls: String, year: int, floors: int, tone: int, bbl: String, deco: String) -> String:
-	var r := _h(bbl)
+# Families: the pattern book is godot/facades.gd (the old renderer's familyFor, ported, and one
+# row of numbers per family for walls.gdshader). Every wall in the city uses ONE material.
+const FAC := preload("res://facades.gd")
+const ROOFS := ["3b3b3d", "7a756c", "a9aaa8", "57534d", "8c8a86", "c9c7c2", "4a4c4e"]
+const AWNINGS := ["2f5a3c", "7a1f24", "1f2f55", "222222", "b8862b", "a33a2a", "3d6b6b", "5a2f4a", "c8c0a8"]
+const CORNICE_PAINT := ["2f3a33", "3a302a", "8a8478", "c9c0ad", "4a4f55", "5a3a2a"]
+const ZUV := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+enum { G_NONE, G_SHOP, G_LOBBY, G_DOOR, G_LOADING }
+
+var wall_mat: ShaderMaterial        # every wall: family, ground floor and door ride on the vertices
+var fam_id: Dictionary = {}         # family -> row in the shader's tables
+var style_info: Dictionary = {}     # family -> {pal, trim, para, corn, awn, curtain, bay, kind, fh}
+var roofs_mat: ShaderMaterial       # every flat roof: finish and tone by vertex (roofs.gdshader)
+var cornice_mat: ShaderMaterial     # carved cornice members: dentils, modillions, brackets (trim.gdshader)
+var band_mat: StandardMaterial3D    # cornices, courses, coping: per-building colour by vertex
+var awning_mat: StandardMaterial3D
+var bidx: Dictionary = {}           # 30 m cell -> [[ring, base, top, bbl, bbox]] for party-wall tests
+
+
+static func _lin(hex: String) -> Color:
+	return Color.html(hex).srgb_to_linear()
+
+
+func _building_materials() -> void:
+	var t0 := Time.get_ticks_msec()
+	var B := FAC.build_material()
+	wall_mat = B["mat"]
+	fam_id = B["id"]
+	style_info = B["info"]
+	# landmarks.gd lofts skins with a wall material and no per-vertex family: one fixed copy a family
+	for name in fam_id:
+		var m: ShaderMaterial = wall_mat.duplicate()
+		m.set_shader_parameter("fam_fixed", fam_id[name])
+		wall_mats[name] = m
+	var alias := {"red": "brick", "brown": "brick#seg", "dark": "gothic", "teal": "greenglass"}
+	for a in alias:
+		wall_mats[a] = wall_mats[alias[a]]
+		style_info[a] = style_info[alias[a]]
+	band_mat = _std("concrete_wall_008", 3.0)
+	band_mat.vertex_color_use_as_albedo = true
+	cornice_mat = ShaderMaterial.new()
+	cornice_mat.shader = load("res://trim.gdshader")
+	cornice_mat.set_shader_parameter("tex_diff", load("res://tex/concrete_wall_008_diff.jpg"))
+	roofs_mat = ShaderMaterial.new()
+	roofs_mat.shader = load("res://roofs.gdshader")
+	awning_mat = _flat(Color.WHITE, 0.85)
+	awning_mat.vertex_color_use_as_albedo = true
+	awning_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	print("WALLS %d families, materials in %d ms" % [fam_id.size(), Time.get_ticks_msec() - t0])
+
+
+# The family a building wears: facades.gd family_for (the old renderer's decision) from its class,
+# year, height, district and neighbourhood. Decorative volumes (civic halls, sheds, lighthouses) by kind.
+func _family(cls: String, year: int, floors: int, tone: int, bbl: String, deco: String, h := -1.0) -> String:
 	if deco != "":
-		return "stone"
-	match cls:
-		"office":
-			if year >= 1965 and floors >= 10:
-				return "teal" if r < 0.25 else ("glass" if r < 0.8 else "concrete")
-			if year < 1940:
-				return "stone" if r < 0.6 else "brown"
-			return "concrete" if r < 0.5 else "stone"
-		"industrial":
-			return "dark" if r < 0.5 else "red"
-		"retail":
-			return ["red", "stone", "brown"][int(r * 3.0) % 3]
-	# residential, hotel, mixed and the rest
-	if year < 1945:
-		return ["red", "brown", "dark", "red", "stone"][(tone + int(r * 5.0)) % 5]
-	if year < 1980:
-		return "brown" if r < 0.5 else "stone"
-	if floors >= 12:
-		return "glass" if r < 0.5 else "concrete"
-	return "stone" if r < 0.5 else "brown"
+		match deco:
+			"shed": return "shed"
+			"light", "lightcap": return "whitebrick"
+			_: return "stone"
+	if h < 0.0:
+		h = floors * FLOOR_M
+	var nb := 0.5
+	if lot_ring.has(bbl):
+		var c := _centroid(lot_ring[bbl])
+		nb = _h("nb%d,%d" % [floori(c.x / 140.0), floori(c.y / 140.0)])
+	return FAC.family_for(cls, year if year > 1800 else 1950, h, _h(bbl), tone, nb)
 
 
+# Four per-building random numbers (r, g, b, a); _volume turns them into colours from the family's palette.
 func _tint(bbl: String) -> Color:
-	var r := _h(bbl + "t")
-	var k := 0.86 + 0.24 * r
-	return Color(k, k * (0.97 + 0.05 * _h(bbl + "u")), k * 0.97)
+	return Color(_h(bbl + "t"), _h(bbl + "u"), _h(bbl + "v"), _h(bbl + "s"))
 
 
-# One volume: walls (the shader draws the windows), a parapet, a cornice on old masonry, the roof.
-func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: String, tint: Color, shop: bool, old: bool, is_roof: bool) -> void:
-	ring = _ccw(ring)
-	if ring.size() < 3 or top - base < 0.5:
-		return
-	var mat = wall_mats[fam]
-	var para: float = 0.0 if fam == "glass" or fam == "teal" else (0.9 if is_roof else 0.0)
-	var col := Color(tint.r, tint.g, tint.b, 1.0 if shop and base < 0.5 else 0.0)
-	for i in ring.size():
-		var p := ring[i]; var q := ring[(i + 1) % ring.size()]
-		var e := q - p
-		var L := e.length()
-		if L < 0.05:
-			continue
-		var n := Vector3(e.y, 0, e.x) / L
-		var y0 := base
-		var y1 := top + para
-		mb.quad(mat, g3(p.x, p.y, y0), g3(q.x, q.y, y0), g3(q.x, q.y, y1), g3(p.x, p.y, y1), n,
-			[Vector2(0, y0), Vector2(L, y0), Vector2(L, y1), Vector2(0, y1)], Vector2(L, top), col)
-	# coping on the parapet, and a cornice on pre-war masonry
-	if para > 0.0:
-		var bands := [[top + para - 0.12, top + para + 0.05, 0.12]]
-		if old:
-			bands.append([top - 0.7, top - 0.1, 0.45])
-		for bd in bands:
-			var off := Geometry2D.offset_polygon(ring, bd[2])
-			if off.is_empty():
+# The ground floor a building gets on its door wall (low 4 bits) and its other street walls (high bits),
+# from its class, height and age: shopfronts on retail and mixed streets, a lobby under offices,
+# hotels and apartment towers, a front door on walk-ups and row houses, loading doors on industry.
+func _ground_kind(cls: String, floors: int, year: int, bbl: String) -> int:
+	var r := _h(bbl + "g")
+	match cls:
+		"retail":
+			return G_SHOP | (G_SHOP << 4)
+		"mixed":
+			return G_LOBBY | (G_SHOP << 4) if floors >= 7 else G_SHOP | (G_SHOP << 4)
+		"hotel":
+			return G_LOBBY | (G_SHOP << 4)
+		"office":
+			if floors >= 6 or year >= 1946:
+				return G_LOBBY | ((G_SHOP if year < 1965 and r < 0.6 else G_LOBBY) << 4)
+			return G_SHOP | (G_SHOP << 4)
+		"industrial":
+			return G_LOADING | (G_LOADING << 4) if r < 0.75 else G_DOOR | (G_LOADING << 4)
+	# apartments
+	if floors >= 7:
+		return G_LOBBY | ((G_SHOP if r < 0.45 else G_NONE) << 4)
+	if floors >= 3 and r < 0.38:
+		return G_SHOP | (G_SHOP << 4)
+	return G_DOOR | (G_NONE << 4)
+
+
+func _bidx_build() -> void:
+	for bi in P["buildings"].size():
+		var b: Dictionary = P["buildings"][bi]
+		b["_i"] = bi
+		var r: PackedVector2Array = b["r2"] if b.has("r2") else _ring2(b["ring"])
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for v in r:
+			lo = Vector2(min(lo.x, v.x), min(lo.y, v.y))
+			hi = Vector2(max(hi.x, v.x), max(hi.y, v.y))
+		var e := [r, float(b["base"]), float(b["height"]), str(b["bbl"]), Rect2(lo, hi - lo).grow(0.01), bi]
+		for cx in range(floori(lo.x / 30.0), floori(hi.x / 30.0) + 1):
+			for cy in range(floori(lo.y / 30.0), floori(hi.y / 30.0) + 1):
+				var k := Vector2i(cx, cy)
+				if not bidx.has(k):
+					bidx[k] = []
+				bidx[k].append(e)
+	bidx[Vector2i(1 << 20, 0)] = []   # built, even for an empty city
+
+
+# How high the neighbours stand against wall p->q (CCW ring): 0 if any part of it looks onto open air.
+func _cover(p: Vector2, q: Vector2, base: float) -> float:
+	if bidx.is_empty():
+		_bidx_build()
+	var e := q - p
+	var L := e.length()
+	var n2 := Vector2(e.y, -e.x) / L
+	var cov := INF
+	for f in [0.2, 0.5, 0.8]:
+		var s: Vector2 = p + e * f + n2 * 1.2
+		var best := 0.0
+		for it in bidx.get(Vector2i(floori(s.x / 30.0), floori(s.y / 30.0)), []):
+			if it[1] > base + 2.0 or it[2] < base + 2.0 or it[2] <= best or dyn.has(it[3]):
 				continue
-			var o := _ccw(off[0])
-			for i in o.size():
-				var p := o[i]; var q := o[(i + 1) % o.size()]
-				var e := q - p
-				var L := e.length()
-				if L < 0.05:
-					continue
-				var n := Vector3(e.y, 0, e.x) / L
-				mb.quad(trim_mat, g3(p.x, p.y, bd[0]), g3(q.x, q.y, bd[0]), g3(q.x, q.y, bd[1]), g3(p.x, p.y, bd[1]), n)
+			if (it[4] as Rect2).has_point(s) and Geometry2D.is_point_in_polygon(s, it[0]):
+				best = it[2]
+		cov = min(cov, best)
+		if cov <= 0.0:
+			return 0.0
+	return cov
+
+
+# Is wall p->q of volume vid drawn by another volume of the same lot? A tower on its podium comes as
+# two volumes whose walls share a plane; drawing both makes them fight for the same pixels. The wall
+# is left to the volume that stands taller over it (ties to the lower index).
+func _hidden(p: Vector2, q: Vector2, base: float, top: float, bbl: String, vid: int) -> bool:
+	if vid < 0 or bbl == "":
+		return false
+	if bidx.is_empty():
+		_bidx_build()
+	var e := q - p
+	var L := e.length()
+	var n2 := Vector2(e.y, -e.x) / L
+	for f in [0.25, 0.5, 0.75]:
+		var s_in: Vector2 = p + e * f - n2 * 0.15
+		var s_out: Vector2 = p + e * f + n2 * 0.15
+		var found := false
+		for it in bidx.get(Vector2i(floori(s_in.x / 30.0), floori(s_in.y / 30.0)), []):
+			if it[5] == vid or it[3] != bbl or it[1] > base + 0.05 or it[2] < top - 0.05:
+				continue
+			if it[2] < top + 0.05 and it[5] > vid:
+				continue
+			if Geometry2D.is_point_in_polygon(s_in, it[0]) and not Geometry2D.is_point_in_polygon(s_out, it[0]):
+				found = true
+				break
+		if not found:
+			return false
+	return true
+
+
+static func _miter(a: Vector2, b: Vector2) -> Vector2:
+	return (a + b) / max(0.35, 1.0 + a.dot(b))
+
+
+# A projecting band (cornice member, course, coping) along the edges in mask: face, top, soffit, end caps.
+func _band(mb: MB, ring: PackedVector2Array, mask: Array, y0: float, y1: float, out: float, col: Color, prof := 0) -> void:
+	var N := ring.size()
+	var mat = band_mat
+	if prof > 0:
+		mat = cornice_mat
+		col.a = prof / 255.0
+	var nrm := []
+	for i in N:
+		var e := ring[(i + 1) % N] - ring[i]
+		nrm.append(Vector2(e.y, -e.x).normalized() if e.length() > 1e-4 else Vector2.ZERO)
+	for i in N:
+		if not mask[i]:
+			continue
+		var p := ring[i]
+		var q := ring[(i + 1) % N]
+		if p.distance_to(q) < 0.05:
+			continue
+		var n: Vector2 = nrm[i]
+		var t := (q - p).normalized()
+		var ip := (i - 1 + N) % N
+		var iq := (i + 1) % N
+		var op: Vector2 = p + (_miter(nrm[ip], n) if mask[ip] else n) * out
+		var oq: Vector2 = q + (_miter(n, nrm[iq]) if mask[iq] else n) * out
+		var L := op.distance_to(oq)
+		mb.quad(mat, g3(op.x, op.y, y0), g3(oq.x, oq.y, y0), g3(oq.x, oq.y, y1), g3(op.x, op.y, y1), Vector3(n.x, 0, -n.y), [Vector2(0, y0), Vector2(L, y0), Vector2(L, y1), Vector2(0, y1)], Vector2.ZERO, col)
+		mb.quad(mat, g3(p.x, p.y, y1), g3(q.x, q.y, y1), g3(oq.x, oq.y, y1), g3(op.x, op.y, y1), Vector3.UP, ZUV, Vector2.ZERO, col)
+		var Lp := p.distance_to(q)
+		mb.quad(mat, g3(p.x, p.y, y0), g3(q.x, q.y, y0), g3(oq.x, oq.y, y0), g3(op.x, op.y, y0), Vector3.DOWN, [Vector2(0, 0), Vector2(Lp, 0), Vector2(L, out), Vector2(0, out)], Vector2.ZERO, col)
+		if not mask[ip]:
+			mb.quad(mat, g3(p.x, p.y, y0), g3(op.x, op.y, y0), g3(op.x, op.y, y1), g3(p.x, p.y, y1), Vector3(-t.x, 0, t.y), ZUV, Vector2.ZERO, col)
+		if not mask[iq]:
+			mb.quad(mat, g3(q.x, q.y, y0), g3(oq.x, oq.y, y0), g3(oq.x, oq.y, y1), g3(q.x, q.y, y1), Vector3(t.x, 0, -t.y), ZUV, Vector2.ZERO, col)
+
+
+# Shop awnings along one street wall: one per shopfront bay, or one long one.
+func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bool, fh := FLOOR_M) -> void:
+	var e := q - p
+	var L := e.length()
+	var t := e / L
+	var n := Vector2(e.y, -e.x) / L
+	var nb: float = max(1.0, floor(L / bay_m))
+	var b := L / nb
+	var yi := fh * 0.77
+	var yo := fh * 0.58
+	var dep := 1.25
+	var spans := []
+	if long:
+		spans.append(Vector2(0.3, L - 0.3))
+	else:
+		for k in int(nb):
+			spans.append(Vector2((k + 0.5) * b - b * 0.42, (k + 0.5) * b + b * 0.42))
+	var n3 := Vector3(n.x, 0, -n.y)
+	var t3 := Vector3(t.x, 0, -t.y)
+	var up := (n3 * (yi - yo) + Vector3.UP * dep).normalized()
+	for sp: Vector2 in spans:
+		var a0 := p + t * sp.x
+		var a1 := p + t * sp.y
+		var b0 := a0 + n * dep
+		var b1 := a1 + n * dep
+		mb.quad(awning_mat, g3(a0.x, a0.y, yi), g3(a1.x, a1.y, yi), g3(b1.x, b1.y, yo), g3(b0.x, b0.y, yo), up, ZUV, Vector2.ZERO, col)
+		mb.quad(awning_mat, g3(b0.x, b0.y, yo), g3(b1.x, b1.y, yo), g3(b1.x, b1.y, yo - 0.32), g3(b0.x, b0.y, yo - 0.32), n3, ZUV, Vector2.ZERO, col)
+		mb.tri(awning_mat, g3(a0.x, a0.y, yi), g3(b0.x, b0.y, yo), g3(b0.x, b0.y, yo - 0.32), -t3, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col)
+		mb.tri(awning_mat, g3(a1.x, a1.y, yi), g3(b1.x, b1.y, yo), g3(b1.x, b1.y, yo - 0.32), t3, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col)
+
+
+# One volume: walls (the shader draws windows, surrounds, ground floors and wear), then real depth
+# where it reads: parapet coping and its inner face, a cornice on the street sides, a base course,
+# awnings, the roof. gk: the ground floor on the door wall (low 4 bits) and the other street walls.
+func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: String, tint: Color, shop: bool, old: bool, is_roof: bool, gk := -1, year := 1950, bbl := "", vid := -1) -> void:
+	ring = _ccw(ring)
+	if ring.size() < 3 or top - base < 0.2:
+		return
+	if not style_info.has(fam):
+		fam = "stone"
+	var si: Dictionary = style_info[fam]
+	var fid := float(fam_id.get(fam, fam_id.get(fam.split("#")[0], 0)))
+	var pal: Array = si["pal"]
+	var k := 0.9 + 0.2 * tint.g
+	var wc: Color = pal[int(tint.r * pal.size()) % pal.size()]
+	wc = Color(wc.r * k, wc.g * k * (0.97 + 0.06 * tint.b), wc.b * k)
+	var tc: Color = si["trim"]
+	var bc := Color(tc.r * k, tc.g * k, tc.b * k)
+	var wear: float = clamp((2030.0 - year) / 130.0, 0.05, 1.0) * (0.6 + 0.4 * tint.g)
+	if old:
+		wear = max(wear, 0.6)
+	var c1 := Color(bc.r, bc.g, bc.b, wear)
+	if gk < 0:
+		gk = (G_SHOP | (G_SHOP << 4)) if shop else G_NONE
+	var slab := top - base < 1.0         # a job site's floor slab: no trim
+	var para: float = 0.0 if slab else (si["para"] if is_roof else (0.0 if si["curtain"] else 0.45))
+	var N := ring.size()
+	var street := []    # this wall looks onto the street (or a lower roof): cornices go here
+	var open := []      # nothing at all against it: shopfronts, doors and awnings go here
+	var all := []
+	var lens := []
+	var party := []
+	var hid := []
+	for i in N:
+		var p := ring[i]
+		var q := ring[(i + 1) % N]
+		var L := p.distance_to(q)
+		lens.append(L)
+		all.append(true)
+		if L < 0.05:
+			street.append(false); open.append(false); party.append(true); hid.append(true)
+			continue
+		var cv := 0.0 if slab else _cover(p, q, base)
+		party.append(cv > 0.0 and (top < 45.0 or cv > top * 0.6))
+		var h_ := _hidden(p, q, base, top, bbl, vid)
+		hid.append(h_)
+		street.append(cv < top - 1.0 and not h_)
+		open.append(cv <= 0.0 and not h_)
+	# the door goes in the middle of the longest open wall (a row house's to one side)
+	var door_wall := -1
+	if base < 0.5:
+		var best := 3.5
+		for i in N:
+			if open[i] and lens[i] > best:
+				best = lens[i]; door_wall = i
+	for i in N:
+		var L: float = lens[i]
+		if L < 0.05 or hid[i]:
+			continue
+		var p := ring[i]
+		var q := ring[(i + 1) % N]
+		var e := q - p
+		var g := G_NONE
+		var door_at := -1.0
+		if base < 0.5 and open[i] and not slab:
+			g = (gk & 15) if i == door_wall else (gk >> 4)
+			if i == door_wall and (g == G_LOBBY or g == G_DOOR):
+				door_at = L * 0.5
+				if g == G_DOOR and L > 9.0:
+					door_at = L * (0.25 if tint.b < 0.5 else 0.75)
+		var flags := (64 if party[i] else 0) | (32 if street[i] else 0)
+		var col := Color(wc.r, wc.g, wc.b, flags / 255.0)
+		var n := Vector3(e.y, 0, e.x) / L
+		var y1 := top + para
+		mb.wquad(wall_mat, g3(p.x, p.y, base), g3(q.x, q.y, base), g3(q.x, q.y, y1), g3(p.x, p.y, y1), n,
+			[Vector2(0, base), Vector2(L, base), Vector2(L, y1), Vector2(0, y1)], Vector2(L, top), col,
+			Color(fid, float(g), door_at, tint.a), c1)
+		if para > 0.25:
+			# the parapet's inner face, seen from the roof and from above
+			mb.quad(band_mat, g3(p.x, p.y, top), g3(q.x, q.y, top), g3(q.x, q.y, y1), g3(p.x, p.y, y1), -n, ZUV, Vector2.ZERO, wc * 0.8)
+	if slab:
+		_roof(mb, ring, top, tint, fam, year)
+		return
+	if para > 0.0:
+		_band(mb, ring, all, top + para - 0.1, top + para + 0.06, 0.1, bc)
+	if is_roof:
+		var pc := _lin(CORNICE_PAINT[int(tint.b * CORNICE_PAINT.size()) % CORNICE_PAINT.size()])
+		match si["corn"]:
+			"bracket":
+				# a pressed-metal cornice, painted: frieze, bed moulding, deep corona, a cap
+				_band(mb, ring, street, top - 1.0, top - 0.6, 0.12, pc, 3)
+				_band(mb, ring, street, top - 0.6, top - 0.45, 0.3, pc, 1)
+				_band(mb, ring, street, top - 0.45, top - 0.08, 0.7, pc, 2)
+				_band(mb, ring, street, top - 0.08, top + 0.1, 0.8, pc * 0.9, 4)
+			"loft":
+				_band(mb, ring, street, top - 1.3, top - 0.9, 0.22, pc, 3)
+				_band(mb, ring, street, top - 0.9, top - 0.75, 0.45, pc, 1)
+				_band(mb, ring, street, top - 0.75, top - 0.1, 0.85, pc, 2)
+			"stone":
+				_band(mb, ring, street, top - 1.1, top - 0.8, 0.1, bc, 4)
+				_band(mb, ring, street, top - 0.8, top - 0.6, 0.25, bc * 0.95, 1)
+				_band(mb, ring, street, top - 0.6, top - 0.3, 0.5, bc, 2)
+				_band(mb, ring, street, top - 0.3, top - 0.1, 0.62, bc * 1.05, 4)
+			"corbel":
+				_band(mb, ring, street, top - 0.9, top - 0.6, 0.08, wc, 5)
+				_band(mb, ring, street, top - 0.6, top - 0.35, 0.16, wc, 5)
+				_band(mb, ring, street, top - 0.35, top, 0.26, wc * 0.95)
+			"deco":
+				_band(mb, ring, street, top - 0.6, top - 0.3, 0.18, bc)
+				_band(mb, ring, all, top + para * 0.5, top + para * 0.5 + 0.2, 0.1, bc)
+			"tile":
+				_band(mb, ring, street, top - 0.25, top + 0.05, 0.45, _lin("a4502e") * (0.85 + 0.3 * tint.g))
+			"cap":
+				_band(mb, ring, all, top - 0.1, top + 0.45, 0.12, _lin("6a6e72") if si["curtain"] else bc * 0.9)
+	# a base course over the ground floor on masonry styles
+	if base < 0.5 and top > FLOOR_M * 2.0 and si["kind"] in [FAC.K_STONE, FAC.K_CASTIRON, FAC.K_DECO, FAC.K_TERRA, FAC.K_MILL, FAC.K_ROMAN]:
+		_band(mb, ring, open, si["fh"] * 0.98, si["fh"] * 0.98 + 0.4, 0.1, bc)
+	# shop awnings on the shopfront walls
+	if base < 0.5 and top > FLOOR_M * 1.4 and tint.b < si["awn"]:
+		var ac := _lin(AWNINGS[int(tint.r * 97.0) % AWNINGS.size()])
+		for i in N:
+			var g: int = (gk & 15) if i == door_wall else (gk >> 4)
+			if open[i] and g == G_SHOP and lens[i] > 3.5:
+				_awnings(mb, ring[i], ring[(i + 1) % N], 5.6, ac, fposmod(tint.g * 7.0, 1.0) < 0.3, si["fh"])
+	_roof(mb, ring, top, tint, fam, year)
+
+
+# The roof: a flat roof's finish by age and kind (roofs.gdshader): tar and gravel on pre-war roofs,
+# gravel ballast and grey membrane after the war, white membrane, sedum and terrace pavers since 2000.
+const ROOF_TONES := {0: ["c9c9c4", "b4b6b6", "8a8c8e"], 1: ["8a8680", "9a948a", "75726c"], 2: ["3a3a3c", "4a4846", "2e2f31"], 3: ["ffffff"], 4: ["b0a890", "9c9a94", "c0b49c"]}
+
+func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: String, year := 1950) -> void:
+	var r := fposmod(tint.a * 13.7, 1.0)
+	var kind := 1
+	if fam == "concrete":
+		kind = 1
+	elif year < 1946:
+		kind = 2 if r < 0.6 else 1
+	elif year < 2000:
+		kind = 1 if r < 0.5 else 0
+	else:
+		kind = 0 if r < 0.55 else (3 if r < 0.82 else 4)
+	var tones: Array = ROOF_TONES[kind]
+	var rc := _lin(tones[int(tint.g * tones.size()) % tones.size()])
+	rc.a = kind / 255.0
 	var tri := Geometry2D.triangulate_polygon(ring)
-	for k in range(0, tri.size() - 2, 3):
-		var a := ring[tri[k]]; var b := ring[tri[k + 1]]; var c := ring[tri[k + 2]]
-		mb.tri(roof_mat, g3(a.x, a.y, top), g3(b.x, b.y, top), g3(c.x, c.y, top), Vector3.UP)
+	for i in range(0, tri.size() - 2, 3):
+		var a := ring[tri[i]]; var b := ring[tri[i + 1]]; var c := ring[tri[i + 2]]
+		mb.tri(roofs_mat, g3(a.x, a.y, top), g3(b.x, b.y, top), g3(c.x, c.y, top), Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, rc)
+
+
+var top_of_bbl: Dictionary = {}
+
+func _top_of(b: Dictionary) -> float:
+	return float(top_of_bbl.get(str(b["bbl"]), b["height"]))
 
 
 func _cell_key(v: Vector2) -> String:
@@ -330,9 +656,16 @@ func _build_cell(key: String) -> void:
 		var bbl := str(b["bbl"])
 		if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl)):
 			continue
-		var fam := _family(str(b["cls"]), int(b["year"]), int(b["floors"]), int(b["tone"]), bbl if bbl != "" else str(b["ring"][0]), str(b["deco"]))
-		var shop: bool = str(b["cls"]) in ["retail", "office", "mixed", "hotel"] or (str(b["cls"]) == "residential" and int(b["floors"]) <= 6 and _h(bbl + "s") < 0.5)
-		_volume(mb, b["r2"], float(b["base"]), float(b["height"]), fam, _tint(bbl), shop, int(b["year"]) < 1940 and fam in ["red", "brown", "dark", "stone"], int(b["roof"]) == 1 or str(b["deco"]) != "")
+		var key2 := bbl if bbl != "" else str(b["ring"][0])
+		var fam := _family(str(b["cls"]), int(b["year"]), int(b["floors"]), int(b["tone"]), key2, str(b["deco"]), _top_of(b))
+		var gk := _ground_kind(str(b["cls"]), int(b["floors"]), int(b["year"]), key2) if str(b["deco"]) == "" else G_NONE
+		var cp := _crown_plan(b, fam)
+		var roofed: bool = int(b["roof"]) == 1 or str(b["deco"]) != ""
+		if cp.is_empty():
+			_volume(mb, b["r2"], float(b["base"]), float(b["height"]), fam, _tint(key2), false, false, roofed, gk, int(b["year"]), key2, int(b.get("_i", -1)))
+		else:
+			_volume(mb, b["r2"], float(b["base"]), cp["cut"], fam, _tint(key2), false, false, true, gk, int(b["year"]), key2, int(b.get("_i", -1)))
+			_crown(mb, cp, fam, _tint(key2), int(b["year"]))
 	for bbl in dyn:
 		if cell_of_bbl.get(bbl, "") == key:
 			_dyn_building(mb, dyn[bbl])
@@ -348,30 +681,304 @@ func _build_buildings() -> void:
 		lot_ring[str(p["bbl"])] = r
 		cell_of_bbl[str(p["bbl"])] = _cell_key(_centroid(r))
 	for b in P["buildings"]:
+		top_of_bbl[str(b["bbl"])] = max(float(top_of_bbl.get(str(b["bbl"]), 0.0)), float(b["height"]))
+	for b in P["buildings"]:
 		var r := _ring2(b["ring"])
 		b["r2"] = r
 		var key: String = cell_of_bbl.get(str(b["bbl"]), _cell_key(_centroid(r)))
 		if not vols_by_cell.has(key):
 			vols_by_cell[key] = []
 		vols_by_cell[key].append(b)
-		# a water tank on a pre-war roof of five floors or more, a bulkhead on most roofs
 		if int(b["roof"]) == 1 and str(b["deco"]) == "" and not landmark_bbls.has(str(b["bbl"])):
-			var c := _centroid(r)
-			var top := float(b["height"])
-			var bbl := str(b["bbl"])
-			if Geometry2D.is_point_in_polygon(c, r):
-				var off := Vector2(_h(bbl + "x") - 0.5, _h(bbl + "y") - 0.5) * 4.0
-				if int(b["year"]) < 1950 and int(b["floors"]) >= 5 and _h(bbl + "w") < 0.7 and Geometry2D.is_point_in_polygon(c + off, r):
-					_add_prop("tank", g3(c.x + off.x, c.y + off.y, top), _h(bbl) * TAU)
-				elif int(b["floors"]) >= 4:
-					_add_prop("bulkhead", g3(c.x, c.y, top), _h(bbl) * TAU)
-				var n_ac := int(_h(bbl + "a") * 3.0)
-				for k in n_ac:
-					var o := Vector2(_h(bbl + str(k)) - 0.5, _h(bbl + str(k) + "q") - 0.5) * 8.0
-					if Geometry2D.is_point_in_polygon(c + o, r):
-						_add_prop("ac", g3(c.x + o.x, c.y + o.y, top), _h(bbl + str(k) + "r") * TAU)
+			_roof_kit(b, r)
+	if bidx.is_empty():
+		_bidx_build()
+	for b in P["buildings"]:
+		_wall_kit(b)
 	for key in vols_by_cell:
 		_build_cell(key)
+
+
+# CROWNS. A tower's top as the old renderer drew it (RealCity crown kinds, by family): the deco
+# tower steps back in tiers (the 1916 zoning envelope), a stone or terra-cotta tower takes a setback
+# and a steep slate or copper mansard, a glass tower hides its plant behind a louvred screen. The
+# crown is cut from the tower's own height, never added to it. {} when the top stays flat.
+func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
+	if int(b["roof"]) != 1 or str(b["deco"]) != "":
+		return {}
+	var floors := int(b["floors"])
+	var base := float(b["base"])
+	var top := float(b["height"])
+	var bbl := str(b["bbl"])
+	if floors < 10 or top - base < 12.0:
+		return {}
+	var si: Dictionary = style_info.get(fam, {})
+	if si.is_empty():
+		return {}
+	var fh: float = si["fh"]
+	var kind: int = si["kind"]
+	var ring := _ccw(b["r2"])
+	var side := sqrt(_area(ring))
+	var r := _h(bbl + "crown")
+	var tiers := []
+	var plan := {"tiers": tiers, "mansard": [], "screen": []}
+	if kind in [FAC.K_DECO, FAC.K_TERRA] or (kind == FAC.K_STONE and r < 0.45):
+		# tiers of two floors, each set back from the one below
+		var n := 2 + int(r * 2.0) if kind == FAC.K_DECO else 1
+		var step: float = clamp(side * 0.09, 1.6, 3.2)
+		var cut := top - n * 2.0 * fh
+		if cut < base + 2.0 * fh:
+			return {}
+		var z := cut
+		var inset := 0.0
+		for k in n:
+			inset += step
+			var off := Geometry2D.offset_polygon(ring, -inset)
+			if off.is_empty() or _area(off[0]) < _area(ring) * 0.2:
+				break
+			tiers.append([_ccw(off[0]), z, z + 2.0 * fh])
+			z += 2.0 * fh
+		if tiers.is_empty():
+			return {}
+		plan["cut"] = cut
+		if kind != FAC.K_DECO and r < 0.3:
+			plan["mansard"] = [tiers[tiers.size() - 1][0], z, 4.5, 2.0]
+		return plan
+	if kind == FAC.K_STONE or (kind == FAC.K_BRICK and floors >= 12 and r < 0.4):
+		# a mansard over the top floor: the walls stop a storey short and a steep roof rises
+		plan["cut"] = top - fh
+		plan["mansard"] = [ring, top - fh, fh * 1.4, min(2.2, side * 0.12)]
+		return plan
+	if kind in [FAC.K_CURTAIN, FAC.K_FINS, FAC.K_DIAGRID] and floors >= 14:
+		var off := Geometry2D.offset_polygon(ring, -min(3.0, side * 0.12))
+		if off.is_empty():
+			return {}
+		plan["cut"] = top
+		plan["screen"] = [_ccw(off[0]), top, top + 4.5]
+		return plan
+	return {}
+
+
+func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int) -> void:
+	for t in cp["tiers"]:
+		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year)
+	if not cp["mansard"].is_empty():
+		var m: Array = cp["mansard"]
+		var col := _lin(["4a5058", "3e434a", "5f8f7e", "6b9a88"][int(tint.g * 4.0) % 4])   # slate, or copper gone green
+		_mansard(mb, m[0], m[1], m[2], m[3], col)
+	if not cp["screen"].is_empty():
+		var sc: Array = cp["screen"]
+		var all := []
+		for v in sc[0]: all.append(true)
+		_band(mb, sc[0], all, sc[1], sc[2], 0.05, _lin("3a3d40"))
+
+
+# A mansard: steep faces from the ring at z0 to a ring inset by `run` at z0 + h, then a flat top.
+func _mansard(mb: MB, ring: PackedVector2Array, z0: float, h: float, run: float, col: Color) -> void:
+	var off := Geometry2D.offset_polygon(ring, -run)
+	if off.is_empty():
+		return
+	var inner := _ccw(off[0])
+	# the faces: each edge of the outer ring to the matching inner edge (nearest inner vertices)
+	var N := ring.size()
+	for i in N:
+		var p := ring[i]
+		var q := ring[(i + 1) % N]
+		var e := q - p
+		if e.length() < 0.05:
+			continue
+		var n := Vector2(e.y, -e.x).normalized()
+		var pi_ := _nearest(inner, p - n * run)
+		var qi := _nearest(inner, q - n * run)
+		var nn := Vector3(n.x * h, run, -n.y * h).normalized()
+		mb.quad(band_mat, g3(p.x, p.y, z0), g3(q.x, q.y, z0), g3(qi.x, qi.y, z0 + h), g3(pi_.x, pi_.y, z0 + h), nn, ZUV, Vector2.ZERO, col)
+	var tri := Geometry2D.triangulate_polygon(inner)
+	for i in range(0, tri.size() - 2, 3):
+		var a := inner[tri[i]]; var b := inner[tri[i + 1]]; var c := inner[tri[i + 2]]
+		mb.tri(band_mat, g3(a.x, a.y, z0 + h), g3(b.x, b.y, z0 + h), g3(c.x, c.y, z0 + h), Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col * 0.8)
+	# a cresting rail round the top
+	var all := []
+	for v in inner: all.append(true)
+	_band(mb, inner, all, z0 + h, z0 + h + 0.25, 0.06, col * 0.6)
+
+
+static func _nearest(r: PackedVector2Array, p: Vector2) -> Vector2:
+	var best := r[0]
+	for v in r:
+		if v.distance_squared_to(p) < best.distance_squared_to(p):
+			best = v
+	return best
+
+
+# The rooftop kit on one roof, chosen from the building's era, class and height: timber water
+# tanks on pre-war roofs, stair bulkheads, elevator machine rooms over six floors, packaged
+# units and cooling towers on post-war and commercial roofs, vent stacks nearly everywhere.
+# Parts line up with the roof's longest wall, and each one must fit inside the roof.
+func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
+	var bbl := str(b["bbl"])
+	var top := float(b["height"])
+	var floors := int(b["floors"])
+	var year := int(b["year"])
+	var fam := _family(str(b["cls"]), year, floors, int(b["tone"]), bbl, "", _top_of(b))
+	var ring := _ccw(r)
+	var cp := _crown_plan(b, fam)
+	if not cp.is_empty():
+		if not cp["mansard"].is_empty():
+			return
+		if not cp["tiers"].is_empty():
+			var last: Array = cp["tiers"][cp["tiers"].size() - 1]
+			ring = last[0]
+			top = last[2]
+	var c := _centroid(ring)
+	if not Geometry2D.is_point_in_polygon(c, ring):
+		return
+	var best := 0.0
+	var u := Vector2.RIGHT
+	for i in ring.size():
+		var e := ring[(i + 1) % ring.size()] - ring[i]
+		if e.length() > best:
+			best = e.length(); u = e / best
+	var v := Vector2(-u.y, u.x)
+	var yaw := atan2(u.y, u.x)
+	var area := _area(ring)
+	var placed: Array = []   # [centre, radius]
+	var curtain := fam in ["glass", "teal", "darkglass"]
+	var prewar := year < 1946 and not curtain
+	var want: Array = []     # [kind, half size (along u, along v)]
+	if prewar and floors >= 5 and _h(bbl + "w") < 0.8:
+		want.append(["tank", Vector2(2.1, 2.1)])
+		if area > 900.0 and _h(bbl + "w2") < 0.5:
+			want.append(["tank", Vector2(2.1, 2.1)])
+	if floors >= 7:
+		want.append(["machine_room", Vector2(2.5, 2.9)])
+	elif floors >= 4:
+		want.append(["bulkhead", Vector2(1.9, 2.2)])
+	else:
+		want.append(["hatch", Vector2(1.4, 0.8)])
+	if curtain or (str(b["cls"]) == "office" and floors >= 8 and year >= 1946):
+		want.append(["cooling_tower", Vector2(2.8, 1.9)])
+	if not prewar or str(b["cls"]) in ["retail", "office", "industrial"]:
+		var n_rtu: int = clamp(int(area / 260.0), 1, 5) if (year >= 1946 or str(b["cls"]) != "multifamily") else 0
+		for k in n_rtu:
+			want.append(["rtu", Vector2(1.8, 1.0)])
+	if _h(bbl + "v") < 0.75:
+		want.append(["vents", Vector2(1.0, 0.8)])
+	if prewar and floors <= 6 and _h(bbl + "a") < 0.5:
+		want.append(["ac", Vector2(0.6, 0.5)])
+	var tries := 0
+	for w in want:
+		var hs: Vector2 = w[1]
+		for t in 10:
+			tries += 1
+			var o := Vector2(_h(bbl + str(tries) + "x") - 0.5, _h(bbl + str(tries) + "y") - 0.5) * sqrt(area) * 0.7
+			if t == 0 and w[0] in ["tank", "machine_room", "cooling_tower"]:
+				o *= 0.3
+			var at := c + u * o.x + v * o.y
+			var ok := true
+			for cx in [-1.0, 1.0]:
+				for cy in [-1.0, 1.0]:
+					if not Geometry2D.is_point_in_polygon(at + u * hs.x * cx * 1.15 + v * hs.y * cy * 1.15, ring):
+						ok = false
+			for pl in placed:
+				if at.distance_to(pl[0]) < pl[1] + hs.length():
+					ok = false
+			if ok:
+				placed.append([at, hs.length()])
+				var turn := PI if _h(bbl + str(tries) + "t") < 0.5 else 0.0
+				_add_prop(w[0], g3(at.x, at.y, top), yaw + turn)
+				break
+
+
+# The kit on a building's walls, from the same data that drew them: fire escapes up the front of
+# pre-war walk-ups, a canopy over a lobby door, steps to a front door, chimneys on old party walls.
+const WALKUPS := ["brick", "buff", "brownstone", "castiron", "gothic", "romanesque", "georgian", "decobrick"]
+
+func _wall_kit(b: Dictionary) -> void:
+	var bbl := str(b["bbl"])
+	if float(b["base"]) > 0.5 or str(b["deco"]) != "" or landmark_bbls.has(bbl) or bbl == "":
+		return
+	var floors := int(b["floors"])
+	var year := int(b["year"])
+	var cls := str(b["cls"])
+	var top := float(b["height"])
+	var fam := _family(cls, year, floors, int(b["tone"]), bbl, "", _top_of(b))
+	var si: Dictionary = style_info.get(fam, style_info["brick"])
+	var fh: float = si["fh"]
+	var ring := _ccw(b["r2"])
+	var N := ring.size()
+	var tint := _tint(bbl)
+	var opens := []
+	var partys := []
+	for i in N:
+		var p := ring[i]
+		var q := ring[(i + 1) % N]
+		var L := p.distance_to(q)
+		if L < 0.5:
+			continue
+		var cv := _cover(p, q, 0.0)
+		if cv <= 0.0 and not _hidden(p, q, 0.0, top, bbl, int(b.get("_i", -1))):
+			opens.append([L, i])
+		elif cv > 0.0:
+			partys.append([L, i])
+	opens.sort_custom(func(a, c): return a[0] > c[0])
+	var gk := _ground_kind(cls, floors, year, bbl)
+	var dw := -1
+	var dpos := 0.0
+	if not opens.is_empty() and opens[0][0] > 3.5:
+		dw = opens[0][1]
+		var L: float = opens[0][0]
+		dpos = L * 0.5
+		if (gk & 15) == G_DOOR and L > 9.0:
+			dpos = L * (0.25 if tint.b < 0.5 else 0.75)
+	if dw >= 0:
+		var p := ring[dw]
+		var q := ring[(dw + 1) % N]
+		var t := (q - p).normalized()
+		var n := Vector2(t.y, -t.x)
+		var yaw := atan2(n.x, -n.y)
+		var at := p + t * dpos + n * 0.02
+		if (gk & 15) == G_LOBBY and top > 6.0:
+			_add_prop("canopy", g3(at.x, at.y, min(fh * 0.86, 3.4) + 0.55), yaw)
+		elif (gk & 15) == G_DOOR and year < 1960 and cls != "industrial":
+			_add_prop("steps", g3(at.x, at.y, KERB_H - 0.05), yaw)
+	# fire escapes: walk-ups of four to eight floors, built before the 1940s
+	var base_f := fam.split("#")[0]
+	if base_f in WALKUPS and cls in ["multifamily", "mixed", "residential"] and floors >= 4 and floors <= 9 and year < 1940 and _h(bbl + "fe") < 0.75:
+		var wi := -1
+		var L := 0.0
+		for o in opens:
+			if o[0] >= 7.0 and (wi < 0 or (o[1] != dw and _h(bbl + "fw") < 0.4)):
+				wi = o[1]; L = o[0]
+		if wi >= 0:
+			var p := ring[wi]
+			var q := ring[(wi + 1) % N]
+			var t := (q - p).normalized()
+			var n := Vector2(t.y, -t.x)
+			var yaw := atan2(n.x, -n.y)
+			var xc := L * 0.5
+			if wi == dw:
+				xc = L * (0.68 if dpos < L * 0.5 else (0.32 if dpos > L * 0.5 else 0.5))
+			xc = clamp(xc, 3.0, L - 3.0)
+			var at := p + t * xc + n * 0.03
+			for f in range(1, floors):
+				var y := f * fh + 0.05
+				if y > top - 2.0:
+					break
+				_add_prop("fire_escape_low" if f == 1 else "fire_escape", g3(at.x, at.y, y), yaw)
+	# chimneys on the party walls of old, low buildings
+	if year < 1940 and floors <= 7 and base_f in WALKUPS + ["clapboard", "tudor", "stucco"] and not partys.is_empty():
+		var k := 0
+		for pw in partys:
+			if k >= 2 or _h(bbl + "ch" + str(k)) > 0.7:
+				break
+			var p := ring[pw[1]]
+			var q := ring[(pw[1] + 1) % N]
+			var t := (q - p).normalized()
+			var n := Vector2(t.y, -t.x)
+			var at: Vector2 = p + t * (pw[0] * (0.3 + 0.4 * _h(bbl + "cx" + str(k)))) - n * 0.6
+			if Geometry2D.is_point_in_polygon(at, ring):
+				_add_prop("chimney", g3(at.x, at.y, top), atan2(n.x, -n.y))
+			k += 1
 
 
 # A building the game changed: a job site (prog < 1) or a finished building, on the lot's footprint.
@@ -388,8 +995,13 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 	if bool(it.get("cons", false)):
 		_job_site(mb, it, lot, ring, h)
 	else:
-		var fam := _family(str(it["cls"]), int(it.get("year", 2000)), int(it.get("floors", 1)), 0, bbl, "")
-		_volume(mb, ring, 0.0, h, fam, _tint(bbl), str(it["cls"]) in ["retail", "office", "mixed"], int(it.get("year", 2000)) < 1940, true)
+		var year := int(it.get("year", 2000))
+		var fam := _family(str(it["cls"]), year, int(it.get("floors", 1)), 0, bbl, "", h)
+		_volume(mb, ring, 0.0, h, fam, _tint(bbl), false, false, true, _ground_kind(str(it["cls"]), int(it.get("floors", 1)), year, bbl), year, bbl)
+		if int(it.get("floors", 1)) >= 4:
+			var c := _centroid(ring)
+			if Geometry2D.is_point_in_polygon(c, ring):
+				_box(mb, band_mat, Vector3(c.x, h, c.y), Vector2(3.4, 4.0), 2.9)   # the stair bulkhead (props are not rebuilt per lot)
 
 
 # ------------------------------------------------------------------ job sites (step 5: life)
@@ -679,36 +1291,42 @@ func _load_prop(path: String) -> Array:
 	return out
 
 
+# The rooftop kit, made in Blender (blender/build_kit.py -> assets/kit/*.glb). The parts carry
+# material NAMES; each is swapped here for one shared material, so every copy in the city batches.
+func _kit_materials() -> Dictionary:
+	var timber := _flat(_lin("7a5a3e"), 0.9)
+	timber.vertex_color_use_as_albedo = true
+	var brick := _std("red_brick_03", 2.5, Color(0.95, 0.85, 0.8))
+	return {
+		"timber": timber,
+		"steel": _flat(Color(0.09, 0.09, 0.1), 0.55, 0.6),
+		"brick": brick,
+		"coping": _std("concrete_wall_008", 2.0, Color(0.85, 0.83, 0.78)),
+		"door": _flat(Color(0.12, 0.17, 0.14), 0.6, 0.3),
+		"metal": _flat(Color(0.62, 0.63, 0.63), 0.42, 0.55),
+		"louvre": _flat(Color(0.28, 0.29, 0.3), 0.6, 0.4),
+		"fan": _flat(Color(0.03, 0.03, 0.035), 0.7),
+		"roofing": _flat(Color(0.2, 0.2, 0.21), 0.9),
+		"pot": _flat(_lin("8a4a2c"), 0.8),
+		"glass": _flat(Color(0.08, 0.1, 0.12), 0.08, 0.3),
+	}
+
+
 func _proc_props() -> void:
-	# simple stand-ins until the Blender kit (step 2): a timber water tank and a stair bulkhead
-	var wood := _flat(Color(0.42, 0.3, 0.2), 0.85)
-	var steel := _flat(Color(0.25, 0.25, 0.26), 0.6, 0.5)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tank := ArrayMesh.new()
-	var cyl := CylinderMesh.new(); cyl.top_radius = 1.7; cyl.bottom_radius = 1.7; cyl.height = 3.2; cyl.radial_segments = 14
-	var cone := CylinderMesh.new(); cone.top_radius = 0.05; cone.bottom_radius = 1.85; cone.height = 1.1; cone.radial_segments = 14
-	var leg := CylinderMesh.new(); leg.top_radius = 0.12; leg.bottom_radius = 0.12; leg.height = 3.0; leg.radial_segments = 6
-	st.append_from(cyl, 0, Transform3D(Basis(), Vector3(0, 4.6, 0)))
-	st.append_from(cone, 0, Transform3D(Basis(), Vector3(0, 6.75, 0)))
-	var a := st.commit()
-	a.surface_set_material(0, wood)
-	var st2 := SurfaceTool.new()
-	st2.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 4:
-		var ang := k * TAU / 4.0 + 0.785
-		st2.append_from(leg, 0, Transform3D(Basis(), Vector3(cos(ang) * 1.3, 1.5, sin(ang) * 1.3)))
-	st2.commit(a)
-	a.surface_set_material(1, steel)
-	prop_meshes["tank"] = [[a, Transform3D.IDENTITY]]
-	var bx := BoxMesh.new(); bx.size = Vector3(3.2, 2.8, 3.6)
-	var bh := ArrayMesh.new()
-	var st3 := SurfaceTool.new()
-	st3.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st3.append_from(bx, 0, Transform3D(Basis(), Vector3(0, 1.4, 0)))
-	st3.commit(bh)
-	bh.surface_set_material(0, trim_mat)
-	prop_meshes["bulkhead"] = [[bh, Transform3D.IDENTITY]]
+	var mats := _kit_materials()
+	for kind in ["tank", "bulkhead", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps"]:
+		var parts := _load_prop("res://kit/%s.glb" % kind)
+		for part in parts:
+			var mesh: Mesh = part[0]
+			for s in mesh.get_surface_count():
+				var old := mesh.surface_get_material(s)
+				var nm := old.resource_name if old else ""
+				if mats.has(nm):
+					mesh.surface_set_material(s, mats[nm])
+		if not parts.is_empty():
+			prop_meshes[kind] = parts
+	if not prop_meshes.has("tank"):
+		push_warning("rooftop kit missing: run blender/build_kit.py")
 
 
 func _build_props() -> void:

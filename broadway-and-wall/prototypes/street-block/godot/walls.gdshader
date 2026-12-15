@@ -1,86 +1,737 @@
 // Building walls, drawn at run time from the game's footprints (world.gd).
-// UV  = (metres along this wall segment, metres above the street)
-// UV2 = (length of this wall segment, height of the volume's roof)
-// COLOR.rgb = per-building tint, COLOR.a = 1 for a shop / lobby ground floor
-// The windows are drawn here rather than modelled: one wall is two triangles.
+//
+// ONE material for every wall in the city, so a 120 m cell of buildings is one draw call
+// for its walls. What a wall is made of comes from its vertices:
+//   UV      = (metres along this wall segment, metres above the street)
+//   UV2     = (length of this wall segment, height of the volume's roof)
+//   COLOR   = the building's wall colour (linear); a = flags: bit 6 party wall (no windows),
+//             bit 5 the wall looks onto the street, bit 4 a corner building
+//   CUSTOM0 = (family id, ground floor kind, door position along the wall in m or -1, seed 0..1)
+//   CUSTOM1 = (trim colour rgb, wear 0..1)
+// and the family's numbers sit in the uniform tables fam_* (world.gd FAMS fills them), so a new
+// family is a row in world.gd, not a new material.
+//
+// The windows are drawn here rather than modelled: one wall is two triangles. Each window is a
+// recess with a frame and a room behind it (interior mapping: the view ray is traced through a
+// box one bay wide and one floor high, so floors, ceilings and side walls move with the camera).
+// Far away, where a bay covers a few pixels, the wall switches to its average look (glass share,
+// lit rooms) so towers do not shimmer and distant walls cost little.
 shader_type spatial;
 render_mode cull_back;
 
-uniform sampler2D tex_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D tex_nor : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D tex_arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float tex_m = 3.0;        // metres per texture tile
-uniform float bay = 3.3;          // window spacing along the wall
-uniform float win_w = 0.5;        // window width, share of a bay
-uniform float win_h = 0.55;       // window height, share of a floor
-uniform float floor_h = 3.55;     // the game's storey (MapView FLOOR_M)
-uniform float curtain = 0.0;      // 1 = glass curtain wall
-uniform vec3 glass_col : source_color = vec3(0.10, 0.13, 0.16);
-uniform float night = 0.0;
+uniform sampler2DArray tex_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray tex_nor : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray tex_arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_shutter : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 tex_avg[16];         // each layer's mean colour (recolouring divides by it)
+uniform int fam_fixed = -1;       // landmarks.gd lofts: one family for the whole surface, no per-vertex data
+
+// Family tables, one row per family (world.gd FAMS):
+uniform vec4 fam_a[64];   // bay, window width (share of bay), window height (share of floor), window centre (share of floor)
+uniform vec4 fam_b[64];   // floor height, panes across, panes down, reveal depth
+uniform vec4 fam_c[64];   // kind, window shape, lintel, shutters (share of buildings)
+uniform vec4 fam_d[64];   // glass colour rgb (linear), mullion spacing (curtain walls)
+uniform vec4 fam_e[64];   // frame colour rgb (linear), rusticated base (0/1)
+uniform vec4 fam_f[64];   // texture layer, metres per texture tile, recolour (0..1), staggered windows (share of bay)
+uniform vec4 fam_g[64];   // accent colour rgb (linear: spandrels, panels, shutters), pier width (m)
+
+// kinds
+const int K_BRICK = 0;      // punched windows in brick: walk-ups, row houses, mid-century brick
+const int K_CASTIRON = 1;   // the iron front: pilasters every bay, an entablature every floor
+const int K_STONE = 2;      // limestone: architraves, rusticated base, quoins
+const int K_DECO = 3;       // art deco: piers proud, recessed window strips, ornamented spandrels
+const int K_RIBBON = 4;     // International Style: continuous glass bands between spandrel bands
+const int K_CURTAIN = 5;    // the glass box: mullions, spandrels at each slab
+const int K_SHED = 6;       // the industrial shed: clerestory glass, roll-up doors
+const int K_GRID = 7;       // the expressed concrete frame
+const int K_BRUTAL = 8;     // raw concrete, deep coffered openings
+const int K_POMO = 9;       // postmodern granite: punched squares, contrasting bands
+const int K_FINS = 10;      // glass with deep vertical fins
+const int K_CLAP = 11;      // timber clapboard
+const int K_STUCCO = 12;    // Spanish Revival stucco
+const int K_TUDOR = 13;     // half-timber over a brick ground floor
+const int K_DAYLIGHT = 14;  // the daylight factory: concrete frame filled with steel sash
+const int K_MODERNE = 15;   // streamline moderne: speed lines, corner windows
+const int K_PRECAST = 16;   // precast panels with punched windows
+const int K_CONTEMP = 17;   // 2000s-10s panel/brick with staggered windows
+const int K_TERRA = 18;     // glazed terra cotta: piers, ornate spandrels
+const int K_ROMAN = 19;     // Romanesque: rock-faced, round arches in groups
+const int K_DIAGRID = 20;   // glass behind a steel diagrid
+const int K_MIDC = 21;      // mid-century: aluminium frames, coloured enamel spandrels
+const int K_MILL = 22;      // brick mill / warehouse: piers proud, segmental arches, many panes
+const int K_TIMBER = 23;    // contemporary timber slats
+const int K_METAL = 24;     // metal panel with vertical seams
+
+// window shapes
+const int W_RECT = 0; const int W_ARCH = 1; const int W_SEG = 2; const int W_PAIR = 3;
+const int W_POINT = 4; const int W_CHICAGO = 5; const int W_TRIPLE = 6;
+// lintels
+const int L_NONE = 0; const int L_FLAT = 1; const int L_PED = 2; const int L_KEY = 3; const int L_HOOD = 4;
+// ground floors
+const int G_NONE = 0; const int G_SHOP = 1; const int G_LOBBY = 2; const int G_DOOR = 3; const int G_LOADING = 4;
+
+varying vec3 w_n;
+varying flat vec4 v_c0;
+varying flat vec4 v_c1;
+varying flat vec2 v_uv2;   // flat: an interpolated roof height differs in its last bits pixel to pixel, and the hashes amplify that into noise
+
+struct Surf { vec3 alb; vec3 emi; float rough; float metal; float spec; vec3 nm; float ao; };
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
-void fragment() {
-	vec2 m = UV;
-	float len = UV2.x;
-	float top = UV2.y;
-	vec3 wall = texture(tex_diff, m / tex_m).rgb * COLOR.rgb;
-	vec3 arm = texture(tex_arm, m / tex_m).rgb;
-	vec3 nm = texture(tex_nor, m / tex_m).rgb;
-	float n = max(1.0, floor(len / bay));
-	float b = len / n;
-	float cell = floor(m.x / b);
-	float lu = fract(m.x / b);
-	float fl = floor(m.y / floor_h);
-	float fv = fract(m.y / floor_h);
-	bool shop = COLOR.a > 0.5 && m.y < floor_h * 1.15;
-	bool under_roof = m.y < top - 1.1;
-	float r = hash(vec2(cell + top * 7.0, fl + len));
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
 
-	ALBEDO = wall;
-	AO = arm.r;
-	ROUGHNESS = arm.g;
-	METALLIC = 0.0;
-	NORMAL_MAP = nm;
+float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
-	if (curtain > 0.5) {
-		// glass skin: mullions every 1.5 m, a spandrel band at every slab
-		float mu = fract(m.x / 1.5);
-		bool mullion = mu < 0.04 || mu > 0.96;
-		bool spandrel = fv < 0.18;
-		if (under_roof && !mullion && !spandrel) {
-			ALBEDO = glass_col * (0.85 + 0.3 * r);
-			ROUGHNESS = 0.04;
-			METALLIC = 0.85;
-			NORMAL_MAP = vec3(0.5, 0.5, 1.0);
-			AO = 1.0;
-			EMISSION = night * step(0.55, r) * vec3(1.0, 0.82, 0.55) * 1.6;
-		} else {
-			ALBEDO = mullion ? vec3(0.22) : glass_col * 0.6;
-			ROUGHNESS = 0.3;
-			METALLIC = 0.6;
-			NORMAL_MAP = vec3(0.5, 0.5, 1.0);
-		}
-	} else if (len > 1.6 && under_roof) {
-		bool in_x, in_y;
-		if (shop) {
-			// a shopfront or lobby: tall glazing, a sign band above it
-			in_x = abs(lu - 0.5) < 0.42;
-			in_y = m.y > 0.35 && m.y < floor_h * 0.78;
-			if (m.y > floor_h * 0.82 && m.y < floor_h * 1.05) ALBEDO = wall * 0.45;
-		} else {
-			in_x = abs(lu - 0.5) < win_w * 0.5;
-			in_y = abs(fv - 0.52) < win_h * 0.5 && m.y > floor_h * 0.9;
-		}
-		if (in_x && in_y) {
-			ALBEDO = glass_col * (0.7 + 0.6 * r);
-			ROUGHNESS = 0.06;
-			METALLIC = 0.5;
-			NORMAL_MAP = vec3(0.5, 0.5, 1.0);
-			AO = 0.9;
-			EMISSION = night * step(0.45, r) * vec3(1.0, 0.8, 0.5) * (shop ? 2.0 : 1.3);
-		} else if (!shop && in_x && abs(fv - 0.52 + win_h * 0.5 + 0.03) < 0.035 && m.y > floor_h * 0.9) {
-			ALBEDO = mix(wall, vec3(0.78, 0.76, 0.7), 0.7);   // stone sill
+// A room behind the glass. o = point on the glass (x across the bay from its centre, y up from the
+// floor), d = view ray in wall space (z into the building, > 0). Returns the colour seen.
+vec3 room(vec2 o, vec3 d, float w, float h, float depth, float r, bool lit, bool office) {
+	float tx = ((d.x > 0.0 ? w * 0.5 : -w * 0.5) - o.x) / d.x;
+	float ty = ((d.y > 0.0 ? h - 0.35 : 0.0) - o.y) / d.y;
+	float tz = depth / d.z;
+	float t = max(0.0, min(min(tx, ty), tz));
+	vec3 p = vec3(o, 0.0) + d * t;
+	vec3 plaster = mix(vec3(0.62, 0.58, 0.5), vec3(0.5, 0.55, 0.58), step(0.6, r));
+	plaster = mix(plaster, vec3(0.7, 0.68, 0.64), step(0.82, r));
+	if (office) plaster = vec3(0.62, 0.63, 0.64);
+	vec3 c;
+	if (t == tz) {
+		c = plaster;
+		float fx = fract(r * 7.3);
+		if (abs(p.x - (fx - 0.5) * w * 0.6) < w * 0.22 && p.y < 0.85 + 0.9 * step(0.7, fract(r * 3.1))) c = mix(vec3(0.22, 0.17, 0.14), vec3(0.3, 0.32, 0.36), fract(r * 5.7));
+		if (abs(p.y - 1.7) < 0.35 && abs(p.x - (fract(r * 11.0) - 0.5) * w * 0.5) < 0.3 && fract(r * 13.0) > 0.5) c = vec3(0.5, 0.35, 0.25);
+		if (office && abs(p.y - 0.75) < 0.04) c = vec3(0.3);   // desk line
+	} else if (t == ty) {
+		c = d.y > 0.0 ? vec3(0.75, 0.74, 0.72) : (office ? vec3(0.28, 0.29, 0.31) : mix(vec3(0.36, 0.24, 0.15), vec3(0.4, 0.38, 0.35), step(0.5, fract(r * 9.1))));
+		if (d.y > 0.0 && office) c *= 0.85 + 0.25 * step(0.5, fract(p.z * 0.4)) * step(0.3, fract(p.x * 0.5));
+		if (d.y > 0.0 && lit) c += vec3(0.6, 0.5, 0.35) * smoothstep(0.6, 0.0, length(p.xz - vec2(0.0, depth * 0.4)));   // the lamp
+	} else {
+		c = plaster * 0.82;
+	}
+	return c * exp(-t * (lit ? 0.07 : 0.16));
+}
+
+// Is q (x from the opening's centre, y from the floor) inside an opening of this shape?
+bool in_shape(vec2 q, float hw, float y0, float y1, int shape) {
+	if (q.y < y0 || abs(q.x) > hw) return false;
+	if (shape == W_ARCH) {
+		float yc = y1 - hw;
+		return q.y < yc || length(vec2(q.x, q.y - yc)) < hw;
+	}
+	if (shape == W_SEG) return q.y < y1 - 0.22 * hw * (q.x / hw) * (q.x / hw);
+	if (shape == W_POINT) {
+		float yc = y1 - hw * 1.3;
+		if (q.y < yc) return true;
+		return length(vec2(abs(q.x) + hw * 0.5, q.y - yc)) < hw * 1.5 && q.y < y1;
+	}
+	return q.y < y1;
+}
+
+Surf glass_pane(vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, bool lit, bool office, vec4 fd, vec3 frame, float px, float py, float fw, bool blinds, float fres, float wear, float aa) {
+	Surf s;
+	s.nm = vec3(0.5, 0.5, 1.0); s.ao = 1.0;
+	vec2 gl = g - lo;
+	vec2 gs = hi - lo;
+	// frame and glazing bars as coverage (pix = metres a pixel spans): thin bars fade instead of aliasing
+	float pix = max(0.004, (1.0 - aa) * 0.05 + 0.004);
+	float edge = min(min(gl.x, gs.x - gl.x), min(gl.y, gs.y - gl.y));
+	float cov = 1.0 - smoothstep(fw - pix, fw + pix, edge);
+	vec2 pc = gl / gs * vec2(px, py);
+	vec2 pf = abs(fract(pc + 0.5) - 0.5) / vec2(px, py) * gs;
+	float barw = 0.022;
+	if (px > 1.0 && pc.x > 0.2 && pc.x < px - 0.2) cov = max(cov, (1.0 - smoothstep(barw - pix, barw + pix, pf.x)) * mix(0.5, 1.0, aa));
+	if (py > 1.0 && pc.y > 0.2 && pc.y < py - 0.2) cov = max(cov, (1.0 - smoothstep(barw * 1.3 - pix, barw * 1.3 + pix, pf.y)) * mix(0.5, 1.0, aa));
+	if (cov > 0.98) {
+		s.alb = frame; s.rough = 0.5; s.metal = 0.2; s.spec = 0.5; s.emi = vec3(0.0);
+		return s;
+	}
+	vec3 inside = room(vec2(g.x, g.y), d, bw, fh, office ? 8.0 : 4.5, r, lit, office);
+	if (blinds) {
+		float bl = step(0.35, fract(r * 3.7)) * (0.15 + 0.75 * fract(r * 13.3));
+		vec3 blc = mix(vec3(0.78, 0.74, 0.64), vec3(0.62, 0.64, 0.66), step(0.5, fract(r * 23.0)));
+		if (g.y > hi.y - bl * gs.y) inside = blc * 0.6 * (lit ? 1.4 : 1.0);
+		if (fract(r * 31.0) > 0.72 && abs(g.x - (lo.x + hi.x) * 0.5) > gs.x * 0.28) inside = mix(vec3(0.5, 0.22, 0.18), vec3(0.6, 0.55, 0.42), step(0.5, fract(r * 41.0))) * (lit ? 0.9 : 0.5);
+		// a window air conditioner in the lower sash of an old apartment
+		if (!office && fract(r * 53.0) < 0.16 * wear && gl.y < gs.y * 0.3 && abs(g.x - (lo.x + hi.x) * 0.5) < gs.x * 0.36) {
+			s.alb = vec3(0.62, 0.62, 0.6) * (gl.y < gs.y * 0.27 ? 1.0 : 0.6) * (0.85 + 0.15 * step(0.5, fract(g.x * 18.0)));
+			s.rough = 0.5; s.metal = 0.3; s.spec = 0.4; s.emi = vec3(0.0);
+			return s;
 		}
 	}
+	// plain glass: dark, 4% reflective head-on, a mirror only at grazing angles (Fresnel does that)
+	s.alb = fd.rgb * 0.25;
+	s.rough = 0.05 + 0.05 * wear;
+	s.metal = 0.0;
+	s.spec = 0.5;
+	s.emi = inside * (1.0 - fres * 0.8) * 0.1 * (1.0 - cov);
+	s.alb = mix(s.alb, frame, cov);
+	s.rough = mix(s.rough, 0.5, cov);
+	return s;
+}
+
+// Everything a fragment of wall needs to know, worked out once in fragment().
+struct Ctx {
+	vec2 m; float len; float top; float fh; float b; float n; float cell; float px; float py; float fl; float fv;
+	float hw; float y0; float y1; float r; float seed; float wear; vec3 d; float fres; float jit;
+	int kind; int shape; int lint; int gk; float door_at; bool shutters; bool body; bool street; bool lit_floor; float occ;
+	vec3 wall; vec3 tr; vec3 frame; vec3 accent; vec4 FB; vec4 FD; float rustic; float pier; float aa;
+};
+
+Surf flat_surf(vec3 alb, float rough) {
+	Surf s; s.alb = alb; s.emi = vec3(0.0); s.rough = rough; s.metal = 0.0; s.spec = 0.5; s.nm = vec3(0.5, 0.5, 1.0); s.ao = 1.0;
+	return s;
+}
+
+// A shop's interior seen through the window: the room plus shelves and stock along the back wall.
+vec3 shop_inside(vec2 g, vec3 d, float w, float r, bool lit) {
+	float depth = 7.5;
+	vec3 c = room(g, d, w, 3.4, depth, r, lit, true);
+	float t = depth / d.z;
+	vec3 p = vec3(g, 0.0) + d * t;
+	if (abs(p.x) < w * 0.5 && p.y < 2.4 && p.y > 0.3) {
+		float shelf = fract(p.y / 0.45);
+		vec3 stock = vec3(hash(vec2(floor(p.x * 3.0), floor(p.y / 0.45) + r * 9.0)), hash(vec2(floor(p.x * 3.0) + 7.0, r)), hash(vec2(r, floor(p.y / 0.45))));
+		c = shelf < 0.12 ? vec3(0.5) : mix(vec3(0.3), stock, 0.6);
+		c *= exp(-t * (lit ? 0.05 : 0.14));
+	}
+	return c;
+}
+
+// The ground floor: shopfronts, a lobby, a front door or loading doors.
+Surf ground_floor(Ctx c, Surf S) {
+	vec3 flatn = vec3(0.5, 0.5, 1.0);
+	float fh = c.fh;
+	float py = c.m.y;
+	bool masonry = c.kind != K_CURTAIN && c.kind != K_FINS && c.kind != K_DIAGRID;
+	if (c.gk == G_SHOP) {
+		float ns = max(1.0, floor(c.len / 5.6));
+		float sb = c.len / ns;
+		float si = floor(c.m.x / sb);
+		float sx = (fract(c.m.x / sb) - 0.5) * sb;
+		float sr = hash(vec2(si + c.seed * 41.0, c.top));
+		bool pier = abs(sx) > sb * 0.5 - (masonry ? 0.32 : 0.12) || c.m.x < 0.4 || c.m.x > c.len - 0.4;
+		float sy0 = fh * 0.79;
+		if (py > sy0) {
+			// the sign band: a painted fascia, lettered
+			vec3 sc = vec3(0.08, 0.2, 0.14);
+			if (sr > 0.2) sc = vec3(0.35, 0.07, 0.06);
+			if (sr > 0.4) sc = vec3(0.06, 0.09, 0.2);
+			if (sr > 0.6) sc = vec3(0.06, 0.06, 0.06);
+			if (sr > 0.78) sc = vec3(0.55, 0.42, 0.12);
+			if (sr > 0.9) sc = c.tr * 0.9;
+			if (pier && masonry) return flat_surf(c.kind == K_CASTIRON ? c.frame : mix(c.wall, c.tr, 0.4), 0.8);
+			Surf s = flat_surf(sc, 0.4);
+			float ly = (py - sy0) / (fh - sy0);
+			float lx = fract(c.m.x * 1.7);
+			if (abs(sx) < sb * 0.3 && ly > 0.3 && ly < 0.7 && lx < 0.62 && hash(vec2(floor(c.m.x * 1.7), c.seed + si)) > 0.18) {
+				s.alb = sr > 0.9 ? vec3(0.1) : vec3(0.9, 0.85, 0.65);
+			}
+			if (ly < 0.08 || ly > 0.92) s.alb = c.frame * 1.2;
+			return s;
+		}
+		if (pier) {
+			if (c.kind == K_CASTIRON) return flat_surf(c.frame * (abs(sx) > sb * 0.5 - 0.08 ? 0.7 : 1.0), 0.5);
+			Surf s = S;
+			s.alb = masonry ? mix(c.wall, c.tr, 0.25) : c.frame;
+			return s;
+		}
+		// a roller shutter pulled down after hours on some shops
+		if (sr < 0.06) {   // a shop to let: its shutter down
+			Surf s = flat_surf(texture(tex_shutter, vec2(c.m.x / 3.0, -py / 3.0)).rgb * 0.55, 0.5);
+			s.metal = 0.4;
+			return s;
+		}
+		// the door: recessed at one side of the shopfront
+		float dx = (sr > 0.5 ? 1.0 : -1.0) * (sb * 0.5 - 1.1);
+		bool in_door = abs(sx - dx) < 0.55 && py < 2.5 && sb > 3.4;
+		if (py < 0.5 && !in_door) {
+			Surf s = flat_surf(mix(c.frame, c.accent, 0.5) * 0.8, 0.5);   // the stall riser
+			if (abs(py - 0.42) < 0.03) s.alb *= 1.5;
+			return s;
+		}
+		vec2 q = vec2(sx, py);
+		float rev = in_door ? 1.1 : 0.12;
+		vec2 g = q + c.d.xy / c.d.z * rev;
+		if (in_door) {
+			if (abs(g.x - dx) > 0.55 || g.y > 2.5) return flat_surf(c.wall * 0.35, 0.8);   // the recess
+			if (abs(g.x - dx) > 0.47 || g.y > 2.42 || g.y < 0.1 || abs(g.y - 1.05) < 0.05) return flat_surf(c.frame, 0.4);
+		}
+		float tz = fh * 0.66;
+		bool frame = abs(abs(sx) - (sb * 0.5 - 0.42)) < 0.06 || abs(py - tz) < 0.05 || abs(py - 0.53) < 0.04 || abs(py - sy0 + 0.03) < 0.04;
+		if (!frame && py > tz) frame = abs(fract((sx + sb) / 0.9) - 0.5) > 0.47;   // the transom's bars
+		if (frame) return flat_surf(c.frame, 0.45);
+		bool lit = hash(vec2(si, c.seed)) < 0.85;
+		Surf s = flat_surf(c.FD.rgb * 0.2, 0.05);
+		vec3 inside = shop_inside(vec2(g.x, g.y), c.d, sb, sr, lit);
+		s.emi = inside * (1.0 - c.fres * 0.8) * 0.3;
+		return s;
+	}
+	if (c.gk == G_LOADING) {
+		float lb = 4.6;
+		float ln = max(1.0, floor(c.len / lb));
+		float lbb = c.len / ln;
+		float li = floor(c.m.x / lbb);
+		float lx = (fract(c.m.x / lbb) - 0.5) * lbb;
+		if (hash(vec2(li, c.seed * 7.0)) < 0.55 && li > 0.0 && li < ln - 1.0) {
+			if (abs(lx) < 1.7 && py > 1.1 && py < 4.0 && py < fh - 0.2) {
+				Surf s = flat_surf(texture(tex_shutter, vec2(c.m.x / 3.4, -py / 3.4)).rgb * mix(vec3(0.6, 0.62, 0.62), c.accent * 1.6, 0.5), 0.5);
+				s.metal = 0.4;
+				return s;
+			}
+			if (abs(lx) < 1.9 && py > 1.1 && py < min(4.25, fh - 0.05)) return flat_surf(vec3(0.85, 0.7, 0.15) * (fract((c.m.y + c.m.x) * 2.0) < 0.5 ? 1.0 : 0.1), 0.6);   // bumpers and hazard paint
+			if (py < 1.1) return flat_surf(vec3(0.5, 0.5, 0.48) * (abs(lx) < 1.9 ? 0.55 : 0.8), 0.9);   // the dock
+		}
+		return S;   // other bays: the floor above's windows carry on
+	}
+	if (c.gk == G_LOBBY || c.gk == G_DOOR) {
+		float dw = c.gk == G_LOBBY ? 2.6 : 0.75;
+		float dh = c.gk == G_LOBBY ? min(fh * 0.86, 3.4) : 2.45;
+		float dx = c.m.x - c.door_at;
+		if (c.door_at >= 0.0 && abs(dx) < dw + 0.4 && py < dh + 0.7) {
+			vec2 q = vec2(dx, py);
+			// the surround: a stone frame round a front door, a metal frame round a lobby
+			if (abs(dx) > dw || py > dh) {
+				if (c.gk == G_DOOR) {
+					if (c.lint == L_PED && py > dh + 0.15 && py < dh + 0.15 + 0.5 * (1.0 - abs(dx) / (dw + 0.4))) return flat_surf(c.tr, 0.7);
+					if (py < dh + 0.25) return flat_surf(c.tr * (abs(dx) > dw + 0.3 ? 1.0 : 0.92), 0.7);
+					return S;
+				}
+				Surf s = flat_surf(masonry ? c.tr * 0.85 : c.frame, 0.4);
+				if (py > dh + 0.15 && py < dh + 0.55 && abs(dx) < 1.2 && fract(dx * 2.5) < 0.6) {   // the street number
+					s.alb = vec3(0.85, 0.75, 0.5); s.metal = 0.8; s.rough = 0.3;
+				}
+				return s;
+			}
+			vec2 g = q + c.d.xy / c.d.z * 0.35;
+			if (abs(g.x) > dw || g.y > dh) return flat_surf(c.wall * 0.4, 0.8);
+			if (c.gk == G_DOOR) {
+				// a panelled door, the upper half glazed, a transom light above
+				bool tr_l = g.y > 2.0;
+				if (tr_l && abs(g.y - 2.0) > 0.05 && abs(g.x) < dw - 0.06) {
+					Surf s = flat_surf(c.FD.rgb * 0.5, 0.05); s.metal = 0.6;
+					s.emi = vec3(1.0, 0.8, 0.5) * 0.1 * step(0.3, c.seed);
+					return s;
+				}
+				vec3 dc = c.accent;
+				bool glazed = g.y > 1.1 && g.y < 1.85 && abs(abs(g.x) - dw * 0.5) < dw * 0.35;
+				Surf s = flat_surf(dc * (abs(g.x) < 0.02 ? 0.5 : 1.0), 0.45);
+				if (glazed) s.alb = vec3(0.05);
+				if (abs(fract(g.y / 0.55) - 0.5) > 0.46 && g.y < 1.1) s.alb *= 0.7;
+				return s;
+			}
+			// the lobby: bright, a stone floor, a desk; doors in the glass
+			bool fr = abs(fract((g.x + dw) / 1.3) - 0.5) > 0.47 || g.y < 0.08 || abs(g.y - 2.4) < 0.05;
+			if (fr) return flat_surf(c.frame * 1.3, 0.3);
+			Surf s = flat_surf(c.FD.rgb * 0.25, 0.04); s.metal = 0.1;
+			vec3 inside = room(vec2(g.x, g.y), c.d, dw * 2.0, dh, 10.0, 0.95, true, true) * vec3(1.1, 1.0, 0.85);
+			s.emi = inside * (1.0 - c.fres * 0.8) * 0.6;
+			return s;
+		}
+		if (c.gk == G_LOBBY && !masonry) {
+			// the rest of a glass tower's base: tall glass, deep mullions
+			float mu = 3.0;
+			float lx = (fract(c.m.x / mu) - 0.5) * mu;
+			if (abs(lx) > mu * 0.5 - 0.08 || py < 0.1 || py > fh - 0.3) return flat_surf(c.frame, 0.35);
+			Surf s = flat_surf(c.FD.rgb * 0.25, 0.04); s.metal = 0.1;
+			vec2 g = vec2(lx, py) + c.d.xy / c.d.z * 0.2;
+			s.emi = room(g, c.d, mu, fh, 9.0, c.r, true, true) * (1.0 - c.fres * 0.8) * 0.35;
+			return s;
+		}
+	}
+	S.alb.r = -1.0;   // not handled: the caller draws an ordinary storey
+	return S;
+}
+
+// A glass wall: mullions, spandrels at each slab, the floors behind; fins and a diagrid in front.
+Surf curtain_wall(Ctx c, Surf S) {
+	float fh = c.fh;
+	float mu = c.FD.w;
+	float mx = (fract(c.m.x / mu) - 0.5) * mu;
+	bool mull = abs(mx) > mu * 0.5 - 0.05;
+	bool span = c.fv < 0.22;
+	vec3 glass = c.FD.rgb;
+	bool mirror = lum(glass) > 0.2;
+	if (c.kind == K_FINS) {
+		// a fin every bay standing 0.6 m proud: seen edge-on it is a thin line, obliquely a broad face
+		float fx = fract(c.m.x / c.b) * c.b;
+		float side = c.d.x / c.d.z * 0.6;
+		float lo = min(0.0, side) - 0.09;
+		float hi = max(0.0, side) + 0.09;
+		float dx = fx > c.b * 0.5 ? fx - c.b : fx;
+		if (dx > lo && dx < hi) {
+			Surf s = flat_surf(c.accent * (abs(dx) < 0.09 ? 1.0 : 0.75), 0.4);
+			s.metal = 0.5;
+			return s;
+		}
+	}
+	if (c.kind == K_DIAGRID) {
+		float D = fh * 4.0;
+		float u1 = fract((c.m.x + c.m.y) / D);
+		float u2 = fract((c.m.x - c.m.y) / D);
+		float wl = 0.45 / D;
+		if (min(u1, 1.0 - u1) < wl || min(u2, 1.0 - u2) < wl) {
+			Surf s = flat_surf(c.accent, 0.35);
+			s.metal = 0.7;
+			return s;
+		}
+	}
+	if (!c.body) {
+		Surf s = flat_surf(c.frame, 0.35); s.metal = 0.6;
+		return s;
+	}
+	float r = hash(vec2(floor(c.m.x / (mu * 2.0)) + c.seed * 91.0, c.fl + c.top));
+	if (mull || span) {
+		Surf s = flat_surf(mull ? c.frame : glass * 0.5 + vec3(0.02), mull ? 0.3 : 0.12);
+		s.metal = mull ? 0.6 : 0.8;
+		if (span && c.kind == K_CURTAIN && c.accent.r >= 0.0 && fract(c.seed * 7.0) < 0.3) s.alb = c.accent;   // coloured spandrel panels
+		if (span && abs(c.fv - 0.21) < 0.008) s.alb = c.frame;
+		return s;
+	}
+	bool lit = r < c.occ && c.lit_floor;
+	vec2 g = vec2(mx, c.py) + c.d.xy / c.d.z * 0.12;
+	vec3 inside = room(g, c.d, mu * 4.0, fh, 9.0, r, lit, true);
+	float bl = step(0.55, fract(r * 3.7)) * fract(r * 13.3) * 0.7;
+	if (c.py > fh - 0.35 - bl * (fh - 1.0)) inside = vec3(0.55, 0.55, 0.52) * (0.92 + 0.15 * c.aa * (step(0.5, fract(c.py * 12.0)) - 0.5)) * (lit ? 1.3 : 0.8);
+	// coated curtain-wall glass reflects more than plain glass; mirror glass most of all
+	Surf s = flat_surf(glass * (mirror ? 0.6 : 0.35), 0.03 + 0.04 * vnoise(c.m * 0.3) + 0.02 * c.wear);
+	s.metal = mirror ? 0.8 : 0.35;
+	s.spec = 0.8;
+	s.emi = inside * (1.0 - c.fres) * (mirror ? 0.06 : 0.16);
+	return s;
+}
+
+// The solid wall between the windows, by kind: piers, spandrels, bands, joints, siding.
+Surf wall_between(Ctx c, Surf S, vec2 q) {
+	float b = c.b;
+	float px = c.px;
+	float fv = c.fv;
+	float py = c.py;
+	float hw = c.hw;
+	if (c.kind == K_CASTIRON) {
+		if (abs(px) > b * 0.5 - 0.3) {
+			S.alb = mix(c.wall, c.tr, 0.2) * (abs(px) > b * 0.5 - 0.06 ? 0.68 : (fract(px * 12.0) < 0.3 ? 0.88 : 1.0));
+			S.nm = vec3(0.5, 0.5, 1.0);
+		}
+		if (fv > 0.86) { S.alb = mix(c.wall, c.tr, 0.3) * (fv > 0.97 ? 1.15 : (fract(c.m.x * 4.0) < 0.4 && fv < 0.9 ? 0.7 : 1.0)); S.nm = vec3(0.5, 0.5, 1.0); }
+	} else if (c.kind == K_DECO || c.kind == K_TERRA) {
+		bool col = abs(px) < hw + 0.12;
+		if (col) {
+			// the spandrel between windows, recessed and ornamented
+			vec3 sp = c.accent;
+			float o = abs(fract(c.m.x * 1.4) - 0.5);
+			float zig = abs(fract((py * 2.2 + o) ) - 0.5);
+			S.alb = sp * (zig < 0.12 ? 1.35 : 1.0) * (c.kind == K_TERRA ? 1.1 : 0.9);
+			S.rough = c.kind == K_TERRA ? 0.35 : 0.7;
+			S.nm = vec3(0.5, 0.5, 1.0);
+		} else {
+			S.alb = mix(c.wall, c.tr, 0.25) * (abs(abs(px) - (hw + 0.12)) < 0.04 ? 0.6 : 1.04);   // the pier, its edge in shade
+			if (c.kind == K_TERRA) { S.rough = 0.3; S.alb *= fract(px * 8.0) < 0.15 ? 0.9 : 1.0; }
+		}
+	} else if (c.kind == K_RIBBON || c.kind == K_METAL) {
+		float jt = fract(c.m.x / (c.kind == K_METAL ? 0.6 : 1.5));
+		S.alb = c.kind == K_RIBBON ? c.accent * (jt < 0.015 ? 0.7 : 1.0) : c.wall * (jt < 0.04 ? 0.6 : (jt < 0.08 ? 1.1 : 1.0));
+		S.rough = 0.35; S.metal = 0.4; S.nm = vec3(0.5, 0.5, 1.0);
+	} else if (c.kind == K_GRID || c.kind == K_DAYLIGHT || c.kind == K_BRUTAL) {
+		bool colm = abs(px) > b * 0.5 - (c.kind == K_GRID ? 0.3 : 0.42);
+		bool slab = py < (c.kind == K_DAYLIGHT ? 0.95 : 0.55);
+		S.alb = c.wall * (colm || slab ? 1.08 : 0.8);
+		if (colm && abs(abs(px) - (b * 0.5 - 0.42)) < 0.05) S.alb *= 0.7;
+		if (c.kind == K_BRUTAL) S.alb *= 0.92 + 0.08 * step(0.5, fract(c.m.y / 0.15));   // board marks
+	} else if (c.kind == K_PRECAST || c.kind == K_CONTEMP) {
+		float pw = c.kind == K_PRECAST ? b : b * 0.5;
+		float jx = fract(c.m.x / pw);
+		float jy = fract(c.m.y / (c.fh * (c.kind == K_PRECAST ? 1.0 : 0.5)));
+		float ph = hash(vec2(floor(c.m.x / pw), floor(c.m.y / (c.fh * 0.5))) + c.seed);
+		if (c.kind == K_CONTEMP && ph < 0.4) S.alb = mix(S.alb, c.accent * (0.9 + 0.2 * ph), 0.85);
+		S.alb *= (jx < 0.012 || jy < 0.012) ? 0.55 : (0.96 + 0.08 * ph);
+	} else if (c.kind == K_CLAP) {
+		float lap = fract(c.m.y / 0.19);
+		S.alb = c.wall * (0.82 + 0.2 * lap) * (lap < 0.08 ? 0.65 : 1.0);
+		S.nm = vec3(0.5, 0.5, 1.0);
+		S.rough = 0.7;
+		if (c.m.x < 0.14 || c.m.x > c.len - 0.14) S.alb = c.tr;   // corner boards
+	} else if (c.kind == K_TUDOR && c.fl >= 1.0) {
+		// half-timbering: posts, rails at sill and head, a brace in every other panel
+		float pw = 0.9;
+		float tx = fract(c.m.x / pw) * pw;
+		float pi = floor(c.m.x / pw);
+		bool post = tx < 0.17;
+		bool rail = abs(py - (c.y0 - 0.1)) < 0.09 || abs(py - (c.y1 + 0.1)) < 0.09 || py < 0.15;
+		float u = tx / pw;
+		float vv = clamp((py - c.y1 - 0.1) / max(0.01, c.fh - c.y1 - 0.1), 0.0, 1.0);
+		bool brace = mod(pi, 2.0) < 1.0 && py < c.y0 - 0.1 && abs(u - py / max(0.3, c.y0 - 0.1)) < 0.12;
+		S.alb = (post || rail || brace) ? vec3(0.13, 0.09, 0.07) : vec3(0.86, 0.82, 0.72) * (0.92 + 0.08 * vnoise(c.m * 3.0));
+		S.nm = vec3(0.5, 0.5, 1.0);
+		S.rough = 0.85;
+	} else if (c.kind == K_MILL) {
+		if (abs(px) > b * 0.5 - c.pier) S.alb = c.wall * (abs(abs(px) - (b * 0.5 - c.pier)) < 0.05 ? 0.62 : 1.06);
+	} else if (c.kind == K_TIMBER) {
+		float sl = fract(c.m.x / 0.11);
+		S.alb = c.wall * (sl < 0.25 ? 0.5 : 0.95 + 0.1 * hash(vec2(floor(c.m.x / 0.11), 3.0)));
+		S.nm = vec3(0.5, 0.5, 1.0);
+	} else if (c.kind == K_MIDC) {
+		if (abs(px) < hw + 0.05 && py < c.y0) S.alb = c.accent * (py > c.y0 - 0.05 ? 0.6 : 1.0);   // the enamel panel under each window
+	} else if (c.kind == K_MODERNE) {
+		for (int k = 0; k < 3; k++) {
+			if (abs(py - (c.y1 + 0.18 + float(k) * 0.16)) < 0.035) S.alb = c.accent;
+		}
+	} else if (c.kind == K_ROMAN) {
+		float rk = vnoise(c.m * 4.0 + c.seed * 9.0);
+		S.alb = c.wall * (0.75 + 0.45 * rk) * (fract(c.m.y / 0.5) < 0.06 ? 0.6 : 1.0);
+	} else if (c.kind == K_BRICK && c.seed > 0.55 && c.fl == 1.0 && fv > 0.95) {
+		S.alb = c.tr; S.nm = vec3(0.5, 0.5, 1.0);   // a belt course over the first floor
+	} else if (c.kind == K_POMO) {
+		S.rough = 0.3;
+		if (mod(c.fl, 3.0) == 2.0 && fv > 0.88) S.alb = c.accent;
+	}
+	// quoins: long and short stones at the corners of stone and Georgian fronts
+	if (c.street && (c.kind == K_STONE || (c.kind == K_BRICK && c.lint == L_KEY) || c.kind == K_ROMAN)) {
+		float qd = min(c.m.x, c.len - c.m.x);
+		float qc = fract(c.m.y / 0.62);
+		float qw = qc < 0.5 ? 0.85 : 0.55;
+		if (qd < qw) { S.alb = c.tr * (qc < 0.04 || abs(qc - 0.5) < 0.04 ? 0.6 : 1.0); S.nm = vec3(0.5, 0.5, 1.0); }
+	}
+	return S;
+}
+
+Surf storey(Ctx c, Surf S) {
+	vec3 flatn = vec3(0.5, 0.5, 1.0);
+	float fh = c.fh;
+	vec2 q = vec2(c.px - c.jit, c.py);
+	float hw = c.hw; float y0 = c.y0; float y1 = c.y1;
+	int shape = c.shape;
+	// pomo arches its top floor; Romanesque and stucco arch the first floor
+	if (c.kind == K_POMO && c.m.y > c.top - fh * 1.2) shape = W_ARCH;
+	if ((c.kind == K_STUCCO || c.kind == K_ROMAN) && c.fl == 0.0) { shape = W_ARCH; hw = min(c.b * 0.36, 1.4); y1 = fh * 0.88; }
+	// rustication: deep joints every course of the base
+	if (c.rustic > 0.5 && c.fl == 0.0) {
+		float cy = fract(c.m.y / 0.55);
+		float cx = fract(c.m.x / 1.4 + 0.5 * step(0.5, fract(c.m.y / 1.1)));
+		S.alb = mix(c.wall, c.tr, 0.5) * (cy < 0.08 ? 0.42 : 1.0) * (cx < 0.015 ? 0.7 : 1.0);
+		S.nm = flatn;
+	}
+	// a pair or a triple: the opening is split into two or three with a mullion pier between
+	float sub = 0.0;
+	if (shape == W_PAIR) { sub = sign(q.x) * hw * 0.5; q.x -= sub; hw = hw * 0.5 - 0.09; shape = W_RECT; }
+	if (shape == W_TRIPLE) { float tw = 2.0 * hw / 3.0; sub = clamp(round(q.x / tw), -1.0, 1.0) * tw; q.x -= sub; hw = tw * 0.5 - 0.06; shape = W_RECT; }
+	if (shape == W_CHICAGO) shape = W_RECT;
+	bool in_open = in_shape(q, hw, y0, y1, shape);
+	if (!in_open) {
+		Surf W = wall_between(c, S, q);
+		float qx = c.px - c.jit;
+		float ow = c.hw;   // surrounds run round the whole group
+		// sills on everything masonry; lintels by family
+		if (c.kind != K_RIBBON && c.kind != K_GRID && c.kind != K_DAYLIGHT && c.kind != K_MIDC && c.kind != K_METAL) {
+			if (abs(qx) < ow + 0.1 && c.py < y0 && c.py > y0 - 0.1) { W.alb = c.tr * 1.05; W.nm = flatn; }
+			if (abs(qx) < ow + 0.06 && c.py < y0 - 0.1 && c.py > y0 - 0.12) W.alb *= 0.6;   // the sill's shadow line
+		}
+		if (c.lint == L_FLAT && abs(qx) < ow + 0.1 && c.py > y1 && c.py < y1 + 0.24) { W.alb = c.tr; W.nm = flatn; W.rough = 0.8; }
+		if (c.lint == L_KEY) {
+			if (abs(qx) < ow + 0.14 && c.py > y1 && c.py < y1 + 0.28) { W.alb = c.tr * (fract((qx + ow) / 0.3) < 0.08 ? 0.75 : 1.0); W.nm = flatn; }
+			if (abs(qx) < 0.16 && c.py > y1 && c.py < y1 + 0.38) { W.alb = c.tr * 1.12; W.nm = flatn; }
+		}
+		if (c.lint == L_PED) {
+			if (abs(qx) < ow + 0.16 && c.py > y1 && c.py < y1 + 0.16) { W.alb = c.tr; W.nm = flatn; }
+			float ph = 0.42 * (1.0 - abs(qx) / (ow + 0.22));
+			if (c.py > y1 + 0.16 && c.py < y1 + 0.16 + ph) { W.alb = c.tr * (c.py > y1 + 0.16 + ph - 0.07 ? 1.1 : 0.94); W.nm = flatn; }
+		}
+		if (c.lint == L_HOOD) {
+			float arc = 0.12 * (1.0 - (qx / (ow + 0.18)) * (qx / (ow + 0.18)));
+			if (abs(qx) < ow + 0.18 && c.py > y1 + arc - 0.02 && c.py < y1 + arc + 0.26) { W.alb = c.tr * (c.py < y1 + arc + 0.05 ? 0.7 : 1.0); W.nm = flatn; }
+			if (abs(abs(qx) - ow - 0.12) < 0.07 && c.py > y1 - 0.3 && c.py < y1 + 0.1) { W.alb = c.tr * 0.85; W.nm = flatn; }   // the ears
+		}
+		if (c.kind == K_STONE && abs(qx) < ow + 0.16 && c.py > y0 - 0.1 && c.py < y1 + 0.16) { W.alb = c.tr * (abs(qx) < ow + 0.04 && c.py < y1 + 0.04 ? 0.82 : 1.0); W.nm = flatn; }   // the architrave
+		if (shape == W_ARCH && c.kind != K_STUCCO) {
+			// voussoirs round the arch
+			float yc = y1 - hw;
+			float rr = length(vec2(q.x, c.py - yc));
+			if (c.py > yc && rr > hw && rr < hw + 0.24) { W.alb = (c.kind == K_ROMAN ? c.wall * 0.8 : c.tr) * (fract(atan(q.x, c.py - yc) * 3.0) < 0.1 ? 0.7 : 1.0); W.nm = flatn; }
+		}
+		if (shape == W_SEG && (c.kind == K_MILL || c.kind == K_BRICK)) {
+			float ya = y1 - 0.22 * hw * (q.x / hw) * (q.x / hw);
+			if (abs(q.x) < hw + 0.06 && c.py > ya && c.py < ya + 0.24) { W.alb = c.wall * 0.88 * (fract(q.x * 9.0) < 0.15 ? 0.7 : 1.0); }   // a brick arch, headers on end
+		}
+		// shutters either side of the window
+		if (c.shutters && c.py > y0 && c.py < y1 && abs(qx) > ow + 0.04 && abs(qx) < ow * 1.95) {
+			W.alb = c.accent * (fract(c.py / 0.07) < 0.3 ? 0.65 : 1.0) * (abs(abs(qx) - ow * 1.5) < 0.02 ? 0.6 : 1.0);
+			W.nm = flatn; W.rough = 0.6;
+		}
+		// the head throws a little shade on the glass below and the sill stains the wall under it
+		if (abs(qx) < ow && c.py < y0 - 0.1 && c.py > y0 - 0.9) W.alb *= 1.0 - 0.14 * (0.35 + c.wear) * smoothstep(y0 - 0.9, y0, c.py);
+		return W;
+	}
+	// ---- inside the opening: the reveal, then the glass at the back of it
+	float rev = c.FB.w;
+	vec2 g = q + c.d.xy / c.d.z * rev;
+	if (!in_shape(g, hw, y0, y1, shape)) {
+		bool head = g.y > y1 - (shape == W_RECT ? 0.0 : 0.3);
+		vec3 jc = (c.kind == K_STONE || c.kind == K_DECO || c.kind == K_TERRA ? c.tr : c.wall);
+		Surf s = flat_surf(jc * (head ? 0.35 : 0.6), 0.85);
+		return s;
+	}
+	bool lit = c.r < c.occ && c.lit_floor;
+	bool office = c.kind >= K_RIBBON && c.kind != K_CLAP && c.kind != K_STUCCO && c.kind != K_TUDOR && c.kind != K_TERRA && c.kind != K_ROMAN && c.kind != K_MILL;
+	float pxn = c.FB.y; float pyn = c.FB.z;
+	if (c.shape == W_CHICAGO) pxn = 3.0;
+	Surf s = glass_pane(g, vec2(-hw, y0), vec2(hw, y1), c.d, c.b, fh, c.r, lit, office, c.FD, c.frame, pxn, pyn, 0.055, c.kind != K_SHED && c.kind != K_DAYLIGHT && c.kind != K_MILL, c.fres, c.wear, c.aa);
+	if (shape == W_ARCH) {
+		float yc = y1 - hw;
+		if (g.y > yc && length(vec2(g.x, g.y - yc)) > hw - 0.06) { s.alb = c.frame; s.emi = vec3(0.0); s.metal = 0.2; s.rough = 0.5; }
+		if (abs(g.y - yc) < 0.03) { s.alb = c.frame; s.emi = vec3(0.0); }
+	}
+	if (c.kind == K_SHED || c.kind == K_DAYLIGHT || c.kind == K_MILL) {
+		// wired, dusty factory glass: some panes milky, a few broken or painted out
+		float pane = hash(floor(g * vec2(c.FB.y / (2.0 * hw), c.FB.z / (y1 - y0))) + c.seed);
+		if (pane < 0.35 * c.wear) s.emi *= 0.2;
+		s.alb = mix(s.alb, vec3(0.42, 0.46, 0.44), 0.5 * step(0.6, pane));
+		s.rough = 0.25;
+	}
+	return s;
+}
+
+Surf detail(Ctx c, Surf S) {
+	if (c.gk != G_NONE && c.m.y < c.fh && !(c.gk == G_LOADING && c.m.y > c.fh)) {
+		Surf G = ground_floor(c, S);
+		if (G.alb.r >= 0.0) return G;
+	}
+	bool curtain = c.kind == K_CURTAIN || c.kind == K_FINS || c.kind == K_DIAGRID;
+	if (curtain) return curtain_wall(c, S);
+	// a frieze under the roof line of masonry fronts
+	bool masonry = c.kind <= K_STONE || c.kind == K_DECO || c.kind == K_TERRA || c.kind == K_ROMAN || c.kind == K_MILL || c.kind == K_STUCCO;
+	if (masonry && c.len > 1.6 && c.m.y > c.top - 1.05 && c.m.y < c.top - 0.75) { S.alb = c.tr * 0.92; S.nm = vec3(0.5, 0.5, 1.0); return S; }
+	if (!c.body) return S;
+	if (c.kind == K_RIBBON || c.kind == K_METAL) {
+		// a continuous band of glass the wall's whole length
+		if (c.py > c.y0 && c.py < c.y1 && c.m.x > 0.3 && c.m.x < c.len - 0.3) {
+			float mu = 1.5;
+			float mx = (fract(c.m.x / mu) - 0.5) * mu;
+			vec2 g = vec2(mx, c.py) + c.d.xy / c.d.z * 0.1;
+			bool lit = hash(vec2(floor(c.m.x / 3.0) + c.seed * 9.0, c.fl)) < c.occ && c.lit_floor;
+			return glass_pane(g, vec2(-mu * 0.5, c.y0), vec2(mu * 0.5, c.y1), c.d, mu * 3.0, c.fh, c.r, lit, true, c.FD, c.frame, 1.0, 1.0, 0.03, true, c.fres, c.wear, c.aa);
+		}
+		return wall_between(c, S, vec2(c.px, c.py));
+	}
+	return storey(c, S);
+}
+
+void vertex() {
+	w_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	TANGENT = normalize(cross(vec3(0.0, 1.0, 0.0), NORMAL + vec3(1e-4, 0.0, 0.0)));
+	BINORMAL = vec3(0.0, 1.0, 0.0);
+	v_c0 = CUSTOM0;
+	v_c1 = CUSTOM1;
+	v_uv2 = UV2;
+}
+
+void fragment() {
+	vec2 m = UV;
+	float len = v_uv2.x;
+	float top = v_uv2.y;
+	int flags = int(round(COLOR.a * 255.0));
+	bool party = (flags & 64) != 0;
+	int fid = fam_fixed >= 0 ? fam_fixed : int(round(v_c0.x));
+	vec4 FA = fam_a[fid]; vec4 FB = fam_b[fid]; vec4 FC = fam_c[fid]; vec4 FD = fam_d[fid];
+	vec4 FE = fam_e[fid]; vec4 FF = fam_f[fid]; vec4 FG = fam_g[fid];
+
+	Ctx c;
+	c.m = m; c.len = len; c.top = top;
+	c.kind = int(FC.x); c.shape = int(FC.y); c.lint = int(FC.z);
+	c.gk = int(round(v_c0.y)); c.door_at = v_c0.z; c.seed = v_c0.w;
+	c.wear = v_c1.a;
+	vec3 trim_in = v_c1.rgb;
+	if (fam_fixed >= 0) { c.gk = 0; c.door_at = -1.0; c.seed = fract(top * 0.137); c.wear = 0.3; trim_in = vec3(0.75, 0.72, 0.66); }
+	c.fh = FB.x; c.FB = FB; c.FD = FD;
+	c.frame = FE.rgb; c.rustic = FE.a; c.accent = FG.rgb; c.pier = FG.a;
+	c.shutters = c.seed < FC.w;
+	c.street = (flags & 32) != 0;
+
+	// ---- the wall material: a tiling texture recoloured to the building's own colour
+	float layer = FF.x;
+	vec3 tuv = vec3(m.x / FF.y, -m.y / FF.y, layer);
+	vec3 tex = texture(tex_diff, tuv).rgb;
+	vec3 avg = tex_avg[int(layer)];
+	vec3 base = mix(tex, tex / max(avg, vec3(0.04)) * COLOR.rgb, FF.z);
+	vec3 arm = texture(tex_arm, tuv).rgb;
+	float grime = 0.3 + 0.6 * c.wear;
+	float big = vnoise(vec2(m.x * 0.11 + c.seed * 37.0, m.y * 0.09 + c.seed * 13.0));
+	float streak = vnoise(vec2(m.x * 1.9 + c.seed * 11.0, m.y * 0.07));
+	float dirt = grime * (0.26 * smoothstep(1.6, 0.0, m.y) + 0.22 * smoothstep(0.55, 0.95, streak) * smoothstep(0.0, 6.0, top - m.y) + 0.12 * smoothstep(top - 5.0, top + 0.5, m.y));
+	c.wall = base * (0.88 + 0.24 * big) * (1.0 - dirt);
+	c.tr = trim_in * (0.9 + 0.2 * big) * (1.0 - dirt * 0.7);
+
+	Surf S;
+	S.alb = c.wall; S.emi = vec3(0.0); S.rough = arm.g; S.metal = 0.0; S.spec = 0.5;
+	S.nm = texture(tex_nor, tuv).rgb; S.ao = arm.r;
+
+	vec3 vw = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	vec3 tw = normalize(cross(vec3(0.0, 1.0, 0.0), w_n + vec3(1e-4, 0.0, 0.0)));
+	c.d = vec3(dot(-vw, tw), -vw.y, max(0.06, dot(vw, w_n)));
+	c.fres = pow(1.0 - clamp(dot(vw, w_n), 0.0, 1.0), 4.0);
+
+	float fw = max(length(vec2(dFdx(m.x), dFdy(m.x))), length(vec2(dFdx(m.y), dFdy(m.y))));
+	float far = smoothstep(0.07, 0.16, fw);
+	c.aa = 1.0 - smoothstep(0.012, 0.035, fw);   // stripes finer than a few cm fade before they alias   // past this the window detail aliases: antialiased windows take over
+
+	c.fl = floor(m.y / c.fh);
+	c.fv = fract(m.y / c.fh);
+	c.py = c.fv * c.fh;
+	c.body = len > 1.6 && m.y < top - 1.0 && !party;
+	c.occ = 0.5 + 0.4 * c.seed;
+	c.lit_floor = hash(vec2(c.fl, c.seed * 17.0 + top)) < 0.55 + 0.4 * c.occ;
+	float bay = FA.x;
+	c.n = max(1.0, floor(len / bay));
+	c.b = len / c.n;
+	c.cell = floor(m.x / c.b);
+	c.px = (fract(m.x / c.b) - 0.5) * c.b;
+	c.r = hash(vec2(c.cell + c.seed * 91.0, c.fl + top));
+	c.jit = FF.w * c.b * (hash(vec2(c.cell * 3.1 + c.seed, c.fl * 1.7)) - 0.5);
+	c.hw = c.b * FA.y * 0.5;
+	float wcen = FA.w * c.fh;
+	c.y0 = wcen - FA.z * c.fh * 0.5;
+	c.y1 = wcen + FA.z * c.fh * 0.5;
+	if (c.kind == K_MODERNE && (c.cell == 0.0 || c.cell == c.n - 1.0)) { c.hw = c.b * 0.5; c.px = (c.cell == 0.0 ? c.px + c.b * 0.25 : c.px - c.b * 0.25); }   // corner windows
+
+	Surf R = S;
+	if (far < 1.0 || (m.y < c.fh && c.gk != 0)) R = detail(c, S);
+	if (far > 0.0 && c.body && !(m.y < c.fh && c.gk != 0)) {
+		// the middle and far look: each window a box-filtered rectangle (no shimmer), lit or dark
+		// as a whole; once a bay is a few pixels wide, the wall's average
+		bool curtain = c.kind == K_CURTAIN || c.kind == K_FINS || c.kind == K_DIAGRID;
+		float cover = curtain ? 0.78 : clamp((2.0 * c.hw * (c.y1 - c.y0)) / (c.b * c.fh), 0.0, 1.0);
+		float qx = c.px - c.jit;
+		float wx = clamp((c.hw - abs(qx)) / fw + 0.5, 0.0, 1.0);
+		float wy = clamp(min(c.py - c.y0, c.y1 - c.py) / fw + 0.5, 0.0, 1.0);
+		if (c.kind == K_RIBBON || c.kind == K_METAL) { wx = 1.0; cover = (c.y1 - c.y0) / c.fh; }
+		if (curtain) {
+			float mx = abs(fract(m.x / FD.w) - 0.5) * FD.w;
+			wx = clamp((FD.w * 0.5 - 0.05 - mx) / fw + 0.5, 0.0, 1.0);
+			wy = clamp((c.py - c.fh * 0.22) / fw + 0.5, 0.0, 1.0) * clamp((c.fh - c.py) / fw + 0.5, 0.0, 1.0);
+		}
+		float avg = smoothstep(0.25, 0.6, fw / min(c.b, c.fh));
+		float mask = mix(wx * wy, cover, avg);
+		float cellk = curtain ? floor(m.x / (FD.w * 2.0)) : c.cell;
+		bool lit = c.lit_floor && hash(vec2(cellk + c.seed * 91.0, c.fl + top)) < c.occ;
+		float litk = mix(lit ? 1.0 : 0.0, c.occ * 0.8, avg);
+		vec3 g = FD.rgb * (curtain ? 0.7 : 0.3) + vec3(0.008);
+		if (lum(FD.rgb) > 0.2) g = FD.rgb * 0.55;
+		vec3 wavg = (c.kind == K_DECO || c.kind == K_TERRA || c.kind == K_RIBBON || c.kind == K_MIDC) ? mix(c.wall, c.accent, 0.3 * avg) : c.wall;
+		if (curtain) wavg = mix(c.frame, FD.rgb * 0.5, 0.5);
+		Surf F = flat_surf(mix(wavg, g, mask), mix(arm.g, 0.1, mask));
+		F.metal = mask * (curtain ? (lum(FD.rgb) > 0.2 ? 0.8 : 0.35) : 0.0);
+		F.spec = mix(0.5, 0.7, mask);
+		F.emi = mask * vec3(0.03) * (1.0 + c.seed);
+		R.alb = mix(R.alb, F.alb, far); R.emi = mix(R.emi, F.emi, far); R.rough = mix(R.rough, F.rough, far);
+		R.metal = mix(R.metal, F.metal, far); R.nm = mix(R.nm, vec3(0.5, 0.5, 1.0), far); R.ao = mix(R.ao, 1.0, far); R.spec = mix(R.spec, F.spec, far);
+	}
+	ALBEDO = R.alb;
+	EMISSION = R.emi;
+	ROUGHNESS = R.rough;
+	METALLIC = R.metal;
+	SPECULAR = R.spec;
+	NORMAL_MAP = R.nm;
+	AO = R.ao;
 }

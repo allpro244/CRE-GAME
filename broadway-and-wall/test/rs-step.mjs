@@ -1853,6 +1853,7 @@ const ALL = {
     E.setRivalAdjacency(adjacency);
     const n0 = (s.rivals ?? []).length, li0 = new Set(s.listings.map((l) => l.bbl)), q0 = new Set(Object.keys(s.negs ?? {}));
     const live0 = (s.rivals ?? []).filter((r) => r.failedM === undefined).length, deeds0 = (s.rivals ?? []).reduce((a, r) => a + r.bbls.length, 0);
+    const own0 = new Map((s.rivals ?? []).flatMap((r) => r.bbls.map((b) => [b, r.id])));
     E.tickRivals(s, parcels);
     // RS_COVER=1: firms born and failed, deeds listed (by reason), quiet talks opened, deeds that changed hands
     if (process.env.RS_COVER) {
@@ -1862,6 +1863,8 @@ const ALL = {
       for (const l of s.listings) if (!li0.has(l.bbl)) add(`listed (${l.reason ?? "no reason"})`);
       for (const n of Object.values(s.negs ?? {})) if (!q0.has(n.id)) add(`talk opened (${n.via})`);
       add("deeds on firms' books, net change", Math.abs((s.rivals ?? []).reduce((a, r) => a + r.bbls.length, 0) - deeds0));
+      for (const r of s.rivals ?? []) for (const b of r.bbls) { const was = own0.get(b); if (was !== undefined && was !== r.id) add("deed changed hands between firms"); }
+      for (const r of s.rivals ?? []) if (r.failedM === s.month) add(`firm ended (${r.endReason ?? "?"})`);
     }
   },
   // firmDeals.ts tickOffTape: the firm deals off the tape (approaches, quiet talks, the desks' calls, the owners' answers, the closings)
@@ -4246,6 +4249,23 @@ const PREP = {
     for (const r of x.rivals ?? []) if (rand() < 0.6) r.cash = Math.max(r.cash, 0) * 3 + 3e7;
   },
   // tickRivalAssembly: a quarter's first month;  // tickRivalAssembly: a quarter's first month; builders handed the free lots touching a lot of theirs, and the cash
+  // tickRivals: the branches a calm month misses. Some firms at the end of their arrears calendar (the desks take
+  // the relationship: failure) or at a notice quarter (a deed in lieu); an empty firm with no money for its office
+  // (wound up); the entry test's raise all but closed (a firm is born where the street is open)
+  tickRivals: (x) => {
+    const live = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    for (const r of live) {
+      const u = rand();
+      if (u < 0.08) { r.stressMs = E.NOTICE_M + E.FORECLOSE_M; r.cash = Math.min(r.cash, -1e6); }
+      else if (u < 0.16 && r.bbls.length) { r.stressMs = E.NOTICE_M + 2; r.cash = Math.min(r.cash, -1e6); }
+      else if (u < 0.24 && !r.builderProf) {
+        for (const [b, l] of Object.entries(x.cityLoans ?? {})) if (l.obligorId === r.id) delete x.cityLoans[b];
+        if (x.cityJobs) x.cityJobs = x.cityJobs.filter((j) => j.firmId !== r.id);
+        r.bbls = []; r.debt = 0; r.uncalled = 0; r.cash = 0; delete r.stressMs;
+      }
+    }
+    if (rand() < 0.6) x.entryProgress = 0.999;
+  },
   // tickOffTape: some quiet talks at or past the seller's deadline (it takes the bid, or the deed falls to the
   // tape), and some deeds in an approach listed (the talk goes onto the tape)
   tickOffTape: (x) => {

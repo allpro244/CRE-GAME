@@ -46,7 +46,7 @@ pub fn retail_wants_mixed(s: &GameState, rec: &ParcelRecord) -> bool {
 
 /// dev.ts worthClearing: the land market has a builder winning the lot, and its residual less the wreck is more
 /// than the building earns as it stands.
-fn worth_clearing(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market) -> bool {
+pub(super) fn worth_clearing(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market) -> bool {
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return false; }
     let e = &s.econ;
     let kr = super::land::rec_of(rec, e).unwrap_or_else(|| panic!("firmreview: a lot the land kernel will not take"));
@@ -59,7 +59,7 @@ fn worth_clearing(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::M
 
 // TEMP (not to merge): listings.rs owner_ask_psf, copied from the listings session's open PR (#1287) so the replay
 // runs; swapped for `super::listings::owner_ask_psf` once that lands.
-fn owner_ask_psf(lp: &super::value::LandPx, rec: &ParcelRecord, s: &GameState) -> f64 {
+pub(super) fn owner_ask_psf(lp: &super::value::LandPx, rec: &ParcelRecord, s: &GameState) -> f64 {
     let e = &s.econ;
     let belief = match (e.landMkt, e.landBelief) { (Some(m), Some(b)) if m.0 != 0.0 && !m.0.is_nan() && b.0 != 0.0 && !b.0.is_nan() => b.0 / m.0, _ => 1.0 };
     lp.psf(rec) * belief * crate::fmath::exp(0.15 * super::tenant::hash_normal(&rec.bbl))

@@ -1856,6 +1856,14 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   drawn from the firm's own `devScheme` but are not ones the review committed, and most fail the firm's hurdle at
   today's rents. It raises rents on most copies so the start branch fires (10 starts, 3 teardowns, 38 closings over
   36 states). breakCityGround's backdated opening frames are not ported (game creation only).
+- **The town's builders, once a month** (step `tickBuildersAll`; `engine-rs/src/month/founders.rs`: dev.ts
+  `publicOpenings`, `tickBuilders` with `convertRegister`, `tickBuilderFirms` and `foundersFor`). A withdrawn listing
+  whose scheme clears its last ask is an opening. A founder sets up for an opening when its need fits the year's
+  first-time money (rivals.ts `firstCloseOf`, `firstClosedThisYear`, `noteFirstClose`), there is a seat
+  (`firmCeiling`/`firmSeats`) and the scheme passes (`founderScheme`); it is named by `builderName`. A builder with
+  a year of looks and nothing found or held winds up at the January sizing. An old save's register becomes firms.
+  42 replays match; every branch fires in comparable states (15 founded, 9 wound up, 3 public openings, 24 register
+  conversions over 48 states). Carries a marked TEMP copy of investors.rs `draw_rival_raise` (corporate, #1303).
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note).
   - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).

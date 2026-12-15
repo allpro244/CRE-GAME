@@ -181,6 +181,8 @@ const ALL = {
     return out;
   },
   // rivals.ts reviewOwnSites: every living firm's committee on its own lots and buildings, in the roster's order
+  // dev.ts publicOpenings then tickBuilders: the openings, a founder for each that can raise its money, the January wind-up
+  tickBuildersAll: (s) => { E.publicOpenings(s, parcels); E.tickBuilders(s, parcels); },
   // dev.ts breakCommittedPlans: the plans on file whose start month has come start, close on the lot or walk
   breakCommittedPlans: (s) => E.breakCommittedPlans(s, parcels, adjacency),
   // dev.ts firmDevReviews: every living building firm with a team works its looks, prices its sites and commits
@@ -4554,6 +4556,38 @@ const PREP = {
   },
   // reviews due (never reviewed, a year ago, the land market's scheme changed), deeds just bought, rents up on most
   // copies (schemes that pay), firms rich and broke, some under stress, some deeds old one-floor buildings
+  // listings withdrawn last month at asks low and high (land and standing), openings on file, a January or not, seats
+  // on the street or none, first-time money plentiful or spent; builder firms with a year of looks and nothing on
+  // their books; an old save's register on some copies
+  tickBuildersAll: (x) => {
+    const keys = Object.keys(parcels).filter((b) => !x.holdings[b] && !(x.cityJobs ?? []).some((j) => j.bbl === b) && !x.rivals.some((r) => r.bbls.includes(b)));
+    x.withdrawn ??= {};
+    for (let i = 0; i < 12; i++) { const b = keys[Math.floor(rand() * keys.length)]; x.withdrawn[b] = { m: x.month - (rand() < 0.8 ? 1 : 3), ask: Math.round((parcels[b].lotArea || 5000) * (5 + 120 * rand())) }; }
+    x.builderOpenings ??= [];
+    for (let i = 0; i < 5; i++) { const b = keys[Math.floor(rand() * keys.length)]; const basis = 2e6 + 3e7 * rand(); x.builderOpenings.push({ bbl: b, basis: Math.round(basis), ltc: 0.6, m: x.month - 1, ...(rand() < 0.5 ? { land: Math.round(basis * 0.15 * rand()) } : {}) }); }
+    if (rand() < 0.5) x.month = x.month - (x.month % 12) + 12;
+    if (rand() < 0.5) x.firmLive0 = 40;
+    const P = x.investorPool;
+    if (P && rand() < 0.5) for (const k in P.cap) P.cap[k] *= 20;
+    if (rand() < 0.2) x.firstCloseYr = { y: Math.floor(x.month / 12), amt: 1e12 };
+    for (const r of x.rivals ?? []) {
+      if (!r.builderProf || rand() < 0.4) continue;
+      r.devLooks = 12 * (r.devTeam?.L ?? 3) + (rand() < 0.2 ? -1 : 5);
+      if (rand() < 0.7) { delete r.lastPencilM; r.pencils = []; }
+      if (rand() < 0.6 && !(x.cityJobs ?? []).some((j) => j.firmId === r.id) && !(x.cityPlans ?? []).some((p) => p.firmId === r.id)) { r.bbls = []; r.debt = 0; delete r.lineBal; }
+    }
+    // an old save's register: two builders (one on its own money), a job of one's in flight, a plan of each on file
+    if (rand() < 0.2) {
+      x.builderFirms = false;
+      const prof = (ltc) => ({ bar: 1, minDemand: 0, spec: 0.5, maxFloors: 200, ltc, uses: ["office", "retail", "multifamily", "industrial"], outlook: 1, momentum: 0, maxShare: 1 });
+      x.builders = [0, 1].map((i) => ({ id: `b${i}`, name: `Register ${i} Builders`, founder: `Ana Register${i}`, bornM: 0, prof: prof(i ? 0.3 : 0.65), capital: 4e6 * (1 + i), committed: 0,
+        starts: 1, delivered: 0, sfDelivered: 0, underwater: 0, handedBack: 0, profit: 0 }));
+      const j = (x.cityJobs ?? [])[0];
+      if (j && rand() < 0.7) { j.builderId = "b0"; delete j.firmId; j.coInvest = 1.5e6; }
+      x.cityPlans ??= [];
+      for (const i of [0, 1, 2]) { const b = keys[Math.floor(rand() * keys.length)]; x.cityPlans.push({ bbl: b, use: "office", floors: 4, plate: 0.6, spec: 0.5, ltc: 0.6, decidedM: x.month - 3, breakM: x.month + 10, ...(i < 2 ? { builderId: `b${i}` } : {}), lead: "office", sf: 20000 }); }
+    }
+  },
   // plans due on vacant lots and standing buildings (some assembled, some under a land contract with a deposit,
   // a few not yet due), firms rich and broke, some folded; rents up on most copies (schemes that start)
   breakCommittedPlans: (x) => {

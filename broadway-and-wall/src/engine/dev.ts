@@ -457,7 +457,7 @@ function noteOpening(s: GameState, bbl: string, basis: number, ltc: number, land
  * clears its last ask on terms a construction desk would lend on. It keeps
  * entry alive when the roster is empty. It replaced the "nobody" look.
  */
-function publicOpenings(s: GameState, parcels: ParcelTable): void {
+export function publicOpenings(s: GameState, parcels: ParcelTable): void {
   for (const [bbl, x] of Object.entries(s.withdrawn ?? {})) {
     const w = { bbl, ...x };
     if (w.m < s.month - 1) continue;
@@ -587,7 +587,7 @@ function tickBuilderFirms(s: GameState, parcels: ParcelTable | null = null) {
  * firm's, and the register keeps only what its jobs in flight still owe
  * (settleBuilder), so those settle as they always did.
  */
-function tickBuilders(s: GameState, parcels: ParcelTable) {
+export function tickBuilders(s: GameState, parcels: ParcelTable) {
   if (!s.builderFirms) convertRegister(s);
   tickBuilderFirms(s, parcels);
 }

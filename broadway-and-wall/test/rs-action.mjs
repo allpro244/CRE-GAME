@@ -28,6 +28,7 @@ const CASES = Number(arg("--cases", 0));
 // the modules' actions (test/rs-action/<module>.mjs, one per engine-rs actions module), merged in alphabetical order:
 // an action runs on its own seed, so the order moves nothing but which part of a --shard run takes it
 const MODULES = [
+  "acquire",
   "assembly",
   "buy",
   "buybox",

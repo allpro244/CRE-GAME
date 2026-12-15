@@ -3506,6 +3506,13 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   stays single-copy, as today.
 - **Data layout**: the indexes as integer ids and flat arrays (the 20x the
   kernels measured in `tools/lang-bench/`), now native to the language.
+- **Land prices kept per market** (month/value.rs LandPx, the sales session's, 2026-12-15; built on market_of's memo).
+  LandPx memoised value.ts landPsfNow's price per LandPx, and one is made at nearly every call site, so the memo died
+  young. A market market_of makes now carries a number (Market.gen, not serialised), and the prices struck on it are
+  kept by that number and the lot's kernel inputs (rec_buf, bit for bit) for every LandPx made on it, the last four
+  markets' at a time. The price is a pure function of those two, so no number moves. Held Rust steps, median of three
+  against market_of's memo alone: seed 550991 5.26 → 4.92 s, 12007 5.22 → 4.53 s; rs-drive --held --split and
+  rs-shadow identical.
 - No garbage collector: the ~10% of a month it takes today goes.
 
 ### Phase 6 — the desktop app runs the native engine

@@ -2165,7 +2165,7 @@ function* tickMonthSteps(
   // marks at year-end so Books can reopen last December without a second model.
   maybeStampYearEndBalance(s, parcels);
   viaRs("stampPnlMonth", s, () => stampPnlMonth(s));
-  checkMilestones(s, nw);
+  viaRs("checkMilestones", s, () => checkMilestones(s, nw));
   // ...and where that left you on the street, kept for the year's review.
   stampYearMark(s, parcels, nw);
 
@@ -2334,7 +2334,7 @@ export const MILESTONES: { id: string; label: string; test: (s: GameState, nw: n
   { id: "bicent", label: "Two centuries in town", test: (s) => s.month >= 2400 },
 ];
 
-function checkMilestones(s: GameState, nw: number) {
+export function checkMilestones(s: GameState, nw: number) {
   if (s.setup?.sandbox) return;   // a sandbox run scores nothing
   for (const m of MILESTONES) {
     if (s.milestones[m.id] === undefined && m.test(s, nw)) {

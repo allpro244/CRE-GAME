@@ -393,6 +393,8 @@ const ALL = {
   strikeExpectedTenders: (s) => E.strikeExpectedTenders(s),
   // the month's dry-powder ratio over the firms that bid (rivals.ts recordDryPowder)
   recordDryPowder: (s) => E.recordDryPowder(s, parcels),
+  // the milestones passed this month (sim.ts checkMilestones), on the month's mark
+  checkMilestones: (s) => E.checkMilestones(s, E.portfolioMark(s, parcels).nw),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // the firms' January appraisal of their books (rivals.ts appraiseBooks), and a moved key in any month
   appraiseBooks: (s) => E.appraiseBooks(s, parcels),
@@ -3676,6 +3678,24 @@ const PREP = {
   // the contractors' books off their path (none yet, unfunded, firms broke, a thin workforce), as tickContractors' PREP
   strikeExpectedTenders: (x) => PREP.tickContractors(x),
   // the street's money off its path: firms broke and flush, builders (left out), a firm failed, an empty street
+  // every rung reachable: deeds and exits (forced, at a gain, at a 20% IRR), leases signed since purchase, jobs
+  // delivered, a fund returned (failed, in kind), funds raised, a year at the top, the book's size, years in town,
+  // rungs already passed, a sandbox
+  checkMilestones: (x) => {
+    const m = x.month;
+    if (rand() < 0.5) x.milestones = {}; else for (const k of Object.keys(x.milestones)) if (rand() < 0.5) delete x.milestones[k];
+    if (rand() < 0.4) x.exits = [{ bbl: "x", address: "x", boughtM: 0, soldM: m, price: 2e6, basis: 1e6, gain: rand() < 0.5 ? 1e6 : -1e5, ...(rand() < 0.5 ? { irr: rand() < 0.3 ? null : 0.1 + rand() * 0.2 } : {}), ...(rand() < 0.3 ? { forced: true } : {}) }];
+    for (const h of Object.values(x.holdings ?? {})) for (const t of h.tenants) if (rand() < 0.3) t.startM = h.boughtM + 1;
+    if (rand() < 0.4) x.delivered = [0, 1, 30][Math.floor(rand() * 3)];
+    if (rand() < 0.3) { prepFund(x); if (rand() < 0.5) x.fund.settled = true; if (rand() < 0.3) x.fund.failed = true; if (rand() < 0.3) x.fund.inKind = 1; }
+    if (rand() < 0.2) x.fundsRaised = 2;
+    if (rand() < 0.3) x.yearMarks = [{ y: -1, m: 0, nw: 1, rank: 1, of: 5, medianRival: 1, holdings: 0 }, { y: 0, m: 11, nw: 1, rank: rand() < 0.5 ? 1 : 3, of: 5, medianRival: 1, holdings: 0 }];
+    if (rand() < 0.4) x.cash = 10 ** (6 + rand() * 4);
+    const h0 = Object.values(x.holdings ?? {})[0], keys = Object.keys(parcels);
+    if (h0 && rand() < 0.3) for (let i = 1; i < 60; i++) x.holdings[keys[i * 7]] = { ...structuredClone(h0), bbl: keys[i * 7] };
+    if (rand() < 0.3) x.month = [599, 600, 900, 1800, 2400][Math.floor(rand() * 5)];
+    if (rand() < 0.15) x.setup = { v: 1, field: "standard", inherit: 0, home: "any", ...(x.setup ?? {}), sandbox: true };
+  },
   recordDryPowder: (x) => {
     const rv = x.rivals ?? [];
     for (const r of rv) { const u = rand(); if (u < 0.2) r.cash = -1e6; else if (u < 0.4) r.cash *= 5; else if (u < 0.5) r.failedM = x.month - 1; }

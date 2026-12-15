@@ -471,3 +471,43 @@ pub fn record_dry_powder(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let v = if dry + held > 0.0 { round((dry / (dry + held)) * 1e4) / 1e4 } else { 0.0 };
     s.dryHist.get_or_insert_with(Vec::new).push(JsNum(v));
 }
+
+/// sim.ts MILESTONES and checkMilestones: each rung passed is stamped with the month and told once.
+pub fn check_milestones(s: &mut GameState, nw: f64) {
+    if s.setup.as_ref().is_some_and(|g| g.sandbox) { return; }
+    let n_hold = s.holdings.len() as f64;
+    let delivered = or0(s.delivered);
+    let fund = s.fund.as_ref().and_then(|f| f.val());
+    let fund1 = fund.is_some_and(|f| f.settled == Some(true) && f.failed != Some(true) && !f.inKind.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan())) || or0(s.fundsRaised) >= 2.0;
+    let m = s.month.0;
+    let tests: [(&str, &str, bool); 22] = [
+        ("deed1", "First deed recorded", n_hold + s.exits.len() as f64 >= 1.0),
+        ("lease1", "First lease signed", s.holdings.0.iter().any(|(_, h)| h.tenants.iter().any(|t| t.startM.0 > h.boughtM.0))),
+        ("tower1", "First development delivered", delivered >= 1.0),
+        ("exit1", "First profitable exit", s.exits.iter().any(|e| e.forced != Some(true) && e.gain.0 > 0.0)),
+        ("irr20", "An exit at a 20% IRR", s.exits.iter().any(|e| e.forced != Some(true) && e.irr.as_ref().and_then(|x| x.val()).map_or(-1.0, |v| v.0) >= 0.2)),
+        ("nw25", "Net worth $25M", nw >= 25e6),
+        ("nw100", "Net worth $100M", nw >= 100e6),
+        ("fund1", "A fund raised and returned", fund1),
+        ("nw500", "Net worth $500M", nw >= 500e6),
+        ("street1", "Top of the league", s.yearMarks.as_deref().unwrap_or(&[]).iter().any(|x| x.y.0 >= 0.0 && x.rank.0 == 1.0)),
+        ("nw1b", "The billion-dollar book", nw >= 1e9),
+        ("ten", "Ten buildings under management", n_hold >= 10.0),
+        ("twentyfive", "A quarter-hundred holdings", n_hold >= 25.0),
+        ("half", "Fifty years in town", m >= 600.0),
+        ("nw5b", "Five billion under management", nw >= 5e9),
+        ("fifty", "Fifty buildings under management", n_hold >= 50.0),
+        ("hundred", "A hundred deeds recorded", n_hold + s.exits.len() as f64 >= 100.0),
+        ("builder", "Twenty-five buildings of your own making", delivered >= 25.0),
+        ("share", "A twentieth of the city's built stock", n_hold >= max(12.0, 0.05 * (s.builtAtStart.0 + s.built.len() as f64))),
+        ("diamond", "Seventy-five years in town", m >= 900.0),
+        ("sesqui", "A hundred and fifty years in town", m >= 1800.0),
+        ("bicent", "Two centuries in town", m >= 2400.0),
+    ];
+    for (id, label, pass) in tests {
+        if s.milestones.get(id).is_none() && pass {
+            s.milestones.set(id, s.month);
+            s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, text: format!("\u{25c6} Milestone: {label}."), bbl: None, why: None, lease: None });
+        }
+    }
+}

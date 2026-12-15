@@ -340,7 +340,8 @@ func _update() -> void:
 	# the open sky's share is kept small: a large sky term flattens lit and shaded faces
 	# into one colour. The rest is a neutral daylight fill plus the warm bounce.
 	var fill := Color(0.6, 0.62, 0.65).lerp(grey, dull)
-	env.ambient_light_color = fill.lerp(bounce, 0.5)
+	# at low sun the bounce is orange: keep less of it, so the shade stays blue-grey while lit faces glow
+	env.ambient_light_color = fill.lerp(bounce, lerpf(0.5, 0.3, low_sun))
 	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun
 	# measured: shade at street level must land ~35-45% of sunlit on screen (it was 20%)
 	env.ambient_light_energy = 2.0 * (1.0 + dull * 0.2)
@@ -360,19 +361,21 @@ func _update() -> void:
 	# depth haze: clear for the first ~1.2 km (the town reads crisp), then thickening to
 	# the horizon; a fair day's visibility (~30 km) sets how far it goes
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 1200.0 / sqrt(_haze)
-	env.fog_depth_end = 9000.0 / _haze
-	env.fog_depth_curve = 1.6
-	env.fog_density = clampf(0.55 * sqrt(_haze), 0.0, 1.0)
-	env.fog_aerial_perspective = 0.0
+	# aerial perspective: from ~600 m the air starts to show, and by 2-3 km buildings have
+	# faded well toward the horizon (fog blends to the sky's own colour behind them)
+	env.fog_depth_begin = 600.0 / sqrt(_haze)
+	env.fog_depth_end = 6000.0 / _haze
+	env.fog_depth_curve = 1.0
+	env.fog_density = clampf(0.7 * sqrt(_haze), 0.0, 1.0)
+	env.fog_aerial_perspective = 0.5
 	env.fog_sun_scatter = 0.35 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
 	env.fog_height = 25.0
 	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0
 
 	# exposure and grading: rich and warm, never grey; golden hour richer still
-	env.tonemap_exposure = (1.0 + 0.25 * low_sun) * (1.0 + dull * 0.2)
+	env.tonemap_exposure = (1.0 + 0.25 * low_sun) * (1.0 + dull * 0.32)
 	var golden := 1.0 - smoothstep(10.0, 22.0, el)
-	_sat = 1.12 + golden * 0.08 - dull * 0.16 - winter * 0.05 + summer * 0.04
+	_sat = 1.12 + golden * 0.03 - dull * 0.16 - winter * 0.05 + summer * 0.04
 	env.adjustment_saturation = _sat
 	env.adjustment_contrast = 1.1 + golden * 0.04 - dull * 0.06
 	env.adjustment_brightness = 1.0
@@ -449,7 +452,7 @@ func _grade(gold: float, dull: float) -> void:
 	if k == _grade_key:
 		return
 	_grade_key = k
-	var warm := (0.04 + 0.05 * k.x) * (1.0 - k.y * 0.7)
+	var warm := (0.04 + 0.015 * k.x) * (1.0 - k.y * 0.7)
 	var cool := 0.02 * (1.0 - k.y * 0.5)
 	var g := Gradient.new()
 	g.set_color(0, Color(0.0, 0.0, cool * 0.5))
@@ -518,8 +521,9 @@ func _take_water() -> void:
 	_make_cloud_shadows()
 	if probe == null:
 		probe = ReflectionProbe.new()
-		probe.size = Vector3(2400, 500, 2400)
-		probe.max_distance = 2500.0
+		# far bigger than any view, so its box edge never shows as a square on the sea
+		probe.size = Vector3(12000, 800, 12000)
+		probe.max_distance = 8000.0
 		probe.box_projection = false
 		probe.interior = false
 		probe.enable_shadows = false
@@ -608,18 +612,18 @@ static func _fill_ring(img: Image, flat: Array, x0: float, y0: float, k: float, 
 # Cloud shadows: one big decal of soft noise over the town, darkening what it covers,
 # drifting with the wind. Fair-weather cumulus throw distinct shadows; a clear sky none;
 # under full overcast the whole sky is the shade, so they fade out there too.
-const CLOUD_D := 4000.0                      # metres the decal covers
+const CLOUD_D := 16000.0                     # metres the decal covers: its edges stay out in the haze
 const CLOUD_WIND := Vector2(6.0, 2.5)        # m/s, east and north: a light breeze aloft
 func _make_cloud_shadows() -> void:
 	if clouds:
 		return
 	_cloud_noise = FastNoiseLite.new()
 	_cloud_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	_cloud_noise.frequency = 0.012
+	_cloud_noise.frequency = 0.024             # ~650 m cloud shadows at 15.6 m a pixel
 	_cloud_noise.fractal_octaves = 4
 	var nt := NoiseTexture2D.new()
-	nt.width = 512
-	nt.height = 512
+	nt.width = 1024
+	nt.height = 1024
 	nt.seamless = false
 	nt.noise = _cloud_noise
 	nt.color_ramp = Gradient.new()
@@ -667,7 +671,7 @@ func _cloud_shadow_step(delta: float) -> void:
 	# of its size, slide the noise the same distance and bring the decal back (no jump)
 	clouds.position = Vector3(_cloud_drift.x, clouds.position.y, -_cloud_drift.y)
 	if _cloud_drift.length() > CLOUD_D * 0.25:
-		var px := 512.0 / CLOUD_D
+		var px := 1024.0 / CLOUD_D
 		_cloud_noise.offset -= Vector3(_cloud_drift.x * px, -_cloud_drift.y * px, 0.0)
 		_cloud_drift = Vector2.ZERO
 		clouds.position = Vector3(0, clouds.position.y, 0)
@@ -795,12 +799,14 @@ func _rain_kind(snow: bool) -> void:
 		pm.gravity = Vector3(0, -9.8, 0)
 		pm.spread = 3.0
 		pm.turbulence_enabled = false
-		q.size = Vector2(0.02, 0.7)
-		m.albedo_color = Color(0.8, 0.85, 0.95, 0.35)
+		# fine, faint streaks (a raindrop smeared over 1/60 s), many of them: rain reads as a
+		# veil, never as a few bright rods
+		q.size = Vector2(0.008, 0.45)
+		m.albedo_color = Color(0.78, 0.82, 0.9, 0.16)
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 		m.albedo_texture = null
 		rain.lifetime = 2.0
-		rain.amount = 6000
+		rain.amount = 16000
 		pm.emission_box_extents = Vector3(25, 1, 25)
 	# start full, not with the first drops still 25 m up
 	rain.preprocess = rain.lifetime

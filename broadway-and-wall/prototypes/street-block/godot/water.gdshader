@@ -4,7 +4,7 @@
 shader_type spatial;
 render_mode cull_back;
 
-uniform vec3 deep_col : source_color = vec3(0.03, 0.08, 0.1);
+uniform vec3 deep_col : source_color = vec3(0.04, 0.13, 0.15);   // deep blue-green, not navy-black
 uniform vec3 shallow_col : source_color = vec3(0.10, 0.2, 0.22);
 uniform float shallow = 0.0;      // 1 = the lighter shallows band
 uniform float rough = 0.04;
@@ -32,9 +32,12 @@ float vnoise(vec2 p) {
 
 float waves(vec2 p) {
 	float t = TIME;
-	return vnoise(p + vec2(t * 0.18, t * 0.07)) * 0.6
-		+ vnoise(p * 2.3 - vec2(t * 0.11, -t * 0.21)) * 0.3
-		+ vnoise(p * 5.1 + vec2(-t * 0.3, t * 0.25)) * 0.1;
+	// swell, chop and ripples: the small ones keep near water from reading as smooth blobs
+	return vnoise(p + vec2(t * 0.18, t * 0.07)) * 0.45
+		+ vnoise(p * 2.3 - vec2(t * 0.11, -t * 0.21)) * 0.28
+		+ vnoise(p * 5.1 + vec2(-t * 0.3, t * 0.25)) * 0.15
+		+ vnoise(p * 11.7 + vec2(t * 0.45, -t * 0.38)) * 0.08
+		+ vnoise(p * 23.0 - vec2(t * 0.6, t * 0.52)) * 0.04;
 }
 
 void vertex() {
@@ -43,7 +46,7 @@ void vertex() {
 
 void fragment() {
 	vec2 p = wpos.xz / wave_m;
-	float e = 0.08;
+	float e = 0.02;   // small enough for the finest ripples
 	float h0 = waves(p);
 	float hx = waves(p + vec2(e, 0.0));
 	float hz = waves(p + vec2(0.0, e));

@@ -415,6 +415,12 @@ function executePurchaseUncapped(
   // tape, so no listing names the desk; the seller is still the desk.
   opts?: { entity?: boolean; noExchange?: boolean; receiverFor?: string },
 ): { s: GameState; err?: string } {
+  // A PRICE THAT IS NOT A NUMBER IS NOT A PRICE. A market read gone NaN (a
+  // building valued at NaN) must not close: it would book a NaN basis, a NaN
+  // cheque and a NaN line on the books. Refused before anything is read, so a
+  // package's leg (portfoliosale.ts buyPortfolio) or a take-private's
+  // (takeprivate.ts runClose) refuses its whole closing the same way.
+  if (!Number.isFinite(price)) return { s, err: "That price is not a number. Nothing closed." };
   const entity = !!opts?.entity;
   if (s.cityGroundLeases?.[bbl]) {
     return { s, err: "That land is under a ground lease. Not for sale as freehold." };

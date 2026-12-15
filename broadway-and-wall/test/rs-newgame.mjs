@@ -174,7 +174,21 @@ function open(seed, parcels0, setupName, where) {
     if (out.length) { fail(`seed ${seed} ${where?.citySize} setup ${setupName} ${name} month ${s.month}`, out); process.exit(1); }
   };
   // ...and its first listings (sim.ts firstListings), each of its steps replayed the same way
-  try { const g = E.newGame(seed, parcels, cash0, setup, where); if (parcels) E.firstListings(g, parcels, Object.keys(parcels)); } finally { E.newGameStepHook.on = null; E.openingStreetHook.on = null; }
+  let g, f;
+  try { g = E.newGame(seed, parcels, cash0, setup, where); if (parcels) f = E.firstListings(g, parcels, Object.keys(parcels)); } finally { E.newGameStepHook.on = null; E.openingStreetHook.on = null; }
+  // ...AND THE WHOLE GAME AS ONE CALL (creation/mod.rs new_game, first_listings: what the interface will call): the
+  // state newGame returns, and the one firstListings returns on it, against TypeScript's, values and map order
+  if (parcels) rs.parcels_load(PARCELS_TEXT);
+  const text = call("newGame", [seed, cash0, setup ?? null, where ?? null, !!parcels]).ret;
+  const whole = (name, want, got) => {
+    const out = [];
+    diff(JSON.parse(JSON.stringify(want, replacer)), JSON.parse(got), "$", out);
+    order(JSON.parse(JSON.stringify(want, replacer)), JSON.parse(got), "$", out);
+    checked++; ran[name] = (ran[name] ?? 0) + 1; moved[name] = (moved[name] ?? 0) + 1;
+    if (out.length) fail(`seed ${seed} ${where?.citySize ?? "no parcels"} setup ${setupName} ${name} (whole)`, out);
+  };
+  whole("newGame", g, text);
+  if (parcels) whole("firstListings", f, call("firstListings", [], text).state);
 }
 for (const size of SIZES) {
   const t0 = performance.now();

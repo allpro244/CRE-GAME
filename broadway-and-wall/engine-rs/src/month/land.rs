@@ -180,6 +180,13 @@ pub fn residual_scheme(r: &ParcelRecord, e: &Econ, m: &Market) -> Result<Option<
     Ok(crate::land::residual_scheme(&x, &Ctx::new(m)))
 }
 
+/// value.ts residualScheme(rec, econ, rentMult): the residual with the underwriter's rents at `rent_mult`.
+pub fn residual_scheme_at(r: &ParcelRecord, e: &Econ, m: &Market, rent_mult: f64) -> Result<Option<crate::land::ResidualScheme>, ()> {
+    let x = rec_of(r, e).ok_or(())?;
+    let cx = Ctx { m, own: crate::land::market::Rents::of(m), uw: crate::land::value::underwriting_rents(m, rent_mult) };
+    Ok(crate::land::residual_scheme(&x, &cx))
+}
+
 /// proforma.ts asBuiltRec over the lot's record, as the kernel built it (and a product's key and draw).
 pub fn as_built(rec: &ParcelRecord, b: &crate::land::value::Built) -> ParcelRecord {
     use crate::state::{JsMap, JsNum};

@@ -37,9 +37,11 @@ fn gains_tax(s: &mut GameState, town: &Town, i: usize, bbl: &str, rec: Option<&P
     tax
 }
 
-/// devTeam.ts sizeDevTeam: the development team stored (or dropped for a firm that does not build).
-pub fn size_dev_team(s: &mut GameState, i: usize) {
-    match room::dev_team_sized(s, &s.rivals[i]) {
+/// devTeam.ts sizeDevTeam(s, null, r): the development team stored (or dropped for a firm that does not build).
+pub fn size_dev_team(s: &mut GameState, i: usize) { size_dev_team_with(s, i, None) }
+/// devTeam.ts sizeDevTeam(s, parcels, r): as size_dev_team, the firm's money read with the parcel table where given.
+pub fn size_dev_team_with(s: &mut GameState, i: usize, town: Option<&Town>) {
+    match room::dev_team_sized_with(s, &s.rivals[i], town) {
         None => s.rivals[i].devTeam = None,
         Some(t) => s.rivals[i].devTeam = Some(RivalDevTeam { P: JsNum(t.p), slots: JsNum(t.slots), L: JsNum(t.l), D: JsNum(round(t.d * 10.0) / 10.0),
             E: JsNum(if t.e.is_finite() { round(t.e) } else { 0.0 }), sizedM: s.month }),

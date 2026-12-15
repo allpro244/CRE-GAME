@@ -35,3 +35,6 @@ tools/out/
 test/.build-studio.*
 test/.study-evidence.*
 test/.card-shot.*
+
+# The typed Rust engine for the page (pnpm engine:rs --typed-web; ?engine=rs), 13 MB, built on demand.
+public/engine-rs-typed/

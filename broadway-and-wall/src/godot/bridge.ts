@@ -12,6 +12,7 @@ import { dynItems, type LotRings } from "./dynItems";
 import { lifeSync } from "./lifeItems";
 import { lensData } from "./lensItems";
 import { landmarks } from "./landmarks";
+import { projection, type Proj } from "./projection";
 import { cityVisualState } from "@/map/cityVisuals";
 import { selMessage } from "./selMessage";
 import { ownedMessage } from "./ownedMessage";
@@ -113,6 +114,7 @@ export function startGodotBridge() {
       m = typeof d === "string" ? JSON.parse(d) : d;
     } catch { return; }
     if (m.t === "walk") { setWalkState(!!m.on); return; }   // HERO: hotkey bench above, Walk button
+    if (m.t === "proj") { projection.update(m as unknown as Proj); return; }   // the overlays' places on screen
     const st = useStore.getState();
     if (st.phase !== "playing") return;
     if (m.t === "click") { if (m.bbl) st.focus(m.bbl, true); else st.select(null); }
@@ -155,6 +157,7 @@ export function startGodotBridge() {
         (city as unknown as { landmarks: unknown }).landmarks = landmarks(s.city.buildings3d as BuildingVolume[], city.source.origin, s.city.seed);
       } catch (e) { console.warn("godot: landmarks failed", e); }
       send({ t: "city", city });
+      projection.reset();
       console.log(`godot: city sent in ${Math.round(performance.now() - t0)} ms`);
     }
     if (s.game && (!p || s.game !== p.game || s.ownedMark !== p.ownedMark)) {
@@ -172,6 +175,7 @@ export function startGodotBridge() {
       if (sk !== skyKey) { skyKey = sk; send(sky); }
     }
   };
+  projection.attach(send);
   useStore.subscribe((s, p) => sync(s, p));
   useStore.subscribe((s, p) => lifeSync(s.game, p?.game, send));
 
@@ -189,6 +193,7 @@ export function startGodotBridge() {
     if (s.phase === "menu") {
       send({ t: "clear" });
       citySent = null; ownedKey = ""; dynKey = ""; skyKey = "";
+      projection.reset();
     }
   };
   useStore.subscribe((s) => phase(s));

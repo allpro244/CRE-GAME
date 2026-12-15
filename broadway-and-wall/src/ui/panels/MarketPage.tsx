@@ -351,21 +351,15 @@ export function MarketPage() {
     .sort((a, b) => b.off - a.off);
   const { buyStreetBook, offerStreetBook, acceptStreetBook } = useStore.getState();
   // THE DISTRESS PIPELINE, counted once for the line and the panel under it.
-  const liveDocket = !!game.auction && game.month < game.auction.m;
-  // The county calls the list in July; the hammer falls the month after.
-  const nextDocket = game.month + ((6 - (game.month % 12)) + 12) % 12 || 12;
   const cityLoans = Object.values(game.cityLoans ?? {});
   const inWorkout = cityLoans.filter((l) => l.status === "workout");
   const onWatch = cityLoans.filter((l) => l.status === "watch");
-  // COLLAPSIBLE, AND OPEN WHEN IT MATTERS. Opens on a live docket, when
-  // banks have noticed sales, or when a receiver book is upstairs —
+  // COLLAPSIBLE, AND OPEN WHEN IT MATTERS. Opens when banks have noticed
+  // sales, or when a receiver book is upstairs —
   // otherwise eleven months of watchlist stays tucked away.
-  const distressShown = distressOpen ?? !!(liveDocket || bankFcls.length || streetBooks.length || reo.length);
-  const distressLabel = liveDocket
-    ? `Foreclosure auction · ${game.auction!.lots.length} lot${game.auction!.lots.length === 1 ? "" : "s"} · ${monthLabel(game.auction!.m)}`
-    : ["Distress", reo.length ? `${reo.length} REO` : "", bankFcls.length ? `${bankFcls.length} noticed` : "",
-      inWorkout.length ? `${inWorkout.length} workout` : "", onWatch.length ? `${onWatch.length} watch` : "",
-      `auction ${monthLabel(nextDocket)}`].filter(Boolean).join(" · ");
+  const distressShown = distressOpen ?? !!(bankFcls.length || streetBooks.length || reo.length);
+  const distressLabel = ["Distress", reo.length ? `${reo.length} REO` : "", bankFcls.length ? `${bankFcls.length} noticed` : "",
+    inWorkout.length ? `${inWorkout.length} workout` : "", onWatch.length ? `${onWatch.length} watch` : ""].filter(Boolean).join(" · ");
   return (
     <div>
       {/* ONE LINE, NOT A STRIP OF TILES (cleanup plan §3). Five tiles, a
@@ -396,7 +390,7 @@ export function MarketPage() {
           </button>
           <button
             className="btn btn-sm"
-            title={`Brokers ${game.brokersOff ? "off" : "on"} · auction card ${game.auctionQuiet ? "off" : "on"} · change in Settings`}
+            title={`Brokers ${game.brokersOff ? "off" : "on"} · change in Settings`}
             onClick={() => useStore.getState().setPage("settings")}
           >
             {game.brokersOff ? "Brokers off" : "Brokers on"} →
@@ -631,18 +625,10 @@ export function MarketPage() {
         );
         return (
           <div className="deal" style={{ marginBottom: 10 }}>
-            {liveDocket ? (
+            {(
               <>
                 {reoList}
-                <div className="hint">All cash · 10% at registration · as-is</div>
-                <button className="btn btn-buy" onClick={() => useStore.getState().setAuctionOpen(true)}>
-                  Open auction
-                </button>
-              </>
-            ) : (
-              <>
-                {reoList}
-                <div className="hint">No auction this month · list published July, sale in August</div>
+                <div className="hint">A noticed sale settles the August after its July: the lender takes the deed on its credit bid and sells it from REO</div>
                 {bankFcls.length > 0 && (
                   <>
                     <div className="page-section" style={{ marginTop: 8 }}>Noticed for sale · {bankFcls.length}</div>

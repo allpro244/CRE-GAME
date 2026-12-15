@@ -5,7 +5,7 @@
  * priced against what a builder can pay for it (`landRead`, `sitesThatPencil`
  * — the classic Site finder's own reads). Distressed: the pipeline from watch
  * to the courthouse — bank-owned listings, notices of sale, workouts, watch
- * loans, the docket and the notes desks are selling. Books: whole portfolios
+ * loans and the notes desks are selling. Books: whole portfolios
  * for sale, underwritten by `streetBookStats`.
  */
 import { useMemo, useState } from "react";
@@ -107,9 +107,9 @@ export function MarketSites() {
 }
 
 // ---------------------------------------------------------------- distressed
-type DKind = "reo" | "docket" | "noticed" | "workout" | "watch" | "note";
+type DKind = "reo" | "noticed" | "workout" | "watch" | "note";
 interface DRow { key: string; bbl: string; addr: string; kind: DKind; who: string; debt: number | null; price: number | null; mark: number | null; off: number | null; ltv?: number | null; when: number | null; noteId?: string; perf?: string }
-const DK: Record<DKind, string> = { reo: "Bank-owned", docket: "Docket", noticed: "Noticed", workout: "Workout", watch: "Watch", note: "Note" };
+const DK: Record<DKind, string> = { reo: "Bank-owned", noticed: "Noticed", workout: "Workout", watch: "Watch", note: "Note" };
 
 function distressRows(g: GameState, p: ParcelTable): DRow[] {
   return derive(g, "next.distress", () => {
@@ -118,9 +118,6 @@ function distressRows(g: GameState, p: ParcelTable): DRow[] {
     for (const l of g.listings) {
       if (l.reason !== "receiver" || g.holdings[l.bbl]) continue;
       out.push({ key: "reo:" + l.bbl, bbl: l.bbl, addr: addr(l.bbl), kind: "reo", who: l.receiverFor ?? "", debt: null, price: l.ask, mark: l.mark ?? null, off: l.mark && l.mark > 0 ? 1 - l.ask / l.mark : null, when: l.expiresM });
-    }
-    if (g.auction && g.month < g.auction.m) {
-      for (const lot of g.auction.lots) out.push({ key: "auc:" + lot.id, bbl: lot.bbl, addr: lot.address, kind: "docket", who: lot.holder, debt: lot.debt, price: lot.upset, mark: lot.est, off: lot.est > 0 ? 1 - lot.upset / lot.est : null, when: g.auction.m });
     }
     for (const f of g.bankFcls ?? []) out.push({ key: "fcl:" + f.bbl + f.noticedM, bbl: f.bbl, addr: addr(f.bbl), kind: "noticed", who: `${f.lender} · ${f.firm}`, debt: f.debt, price: null, mark: null, off: null, when: f.saleM });
     for (const l of Object.values(g.cityLoans ?? {})) {
@@ -141,7 +138,6 @@ export function MarketDistressed() {
   const [f, setF] = useState<DKind[]>([]);
   const shown = f.length ? rows.filter((r) => f.includes(r.kind)) : rows;
   const n = (k: DKind) => rows.filter((r) => r.kind === k).length;
-  const nextDocket = game.auction && game.month < game.auction.m ? game.auction.m : game.month + (((6 - (game.month % 12)) + 12) % 12 || 12);
   const cols: Col<DRow>[] = [
     { id: "addr", label: "Address", get: (r) => r.addr, cell: (r) => strong(r.addr) },
     { id: "kind", label: "Stage", get: (r) => Object.keys(DK).indexOf(r.kind), cell: (r) => <span className={"nx-stage nx-stage-" + r.kind}>{DK[r.kind]}{r.perf ? " · " + r.perf : ""}</span> },
@@ -161,7 +157,6 @@ export function MarketDistressed() {
         <Stat label="Workout"><Figure value={n("workout")} fmt="n" /></Stat>
         <Stat label="Watch"><Figure value={n("watch")} fmt="n" /></Stat>
         <Stat label="Notes"><Figure value={n("note")} fmt="n" /></Stat>
-        <Stat label="Docket"><Figure value={nextDocket} fmt="n" text={monthLabel(nextDocket)} /></Stat>
       </StatStrip>
       <Chips<DKind> chips={(Object.keys(DK) as DKind[]).map((k) => ({ id: k, label: DK[k], n: n(k) }))} on={f} set={setF} />
       <DataTable id="market-distress" cols={cols} rows={shown} rowKey={(r) => r.key} initialSort={{ col: "kind", dir: 1 }} empty="None"
@@ -169,7 +164,6 @@ export function MarketDistressed() {
         actions={(r) => {
           const st = useStore.getState();
           if (r.kind === "reo") return <button type="button" className="nx-btn nx-sm" title={usd(r.price ?? 0)} onClick={() => { st.select(r.bbl); dealAct(r.bbl, "offer", r.price!); }}>Pay ask</button>;
-          if (r.kind === "docket") return <button type="button" className="nx-btn nx-sm nx-primary" onClick={() => st.setAuctionOpen(true)}>Bid</button>;
           if (r.kind === "note" && r.noteId) return <button type="button" className="nx-btn nx-sm" title={usd(r.price ?? 0)} onClick={() => st.takeNote(r.noteId!)}>Buy</button>;
           return null;
         }} />

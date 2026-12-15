@@ -14,6 +14,7 @@ pub mod brokercalls;
 pub mod sale;
 pub mod deedexit;
 pub mod firmdeals;
+pub mod sales;
 pub mod devdesk;
 pub mod devmonth;
 pub mod devlease;
@@ -210,6 +211,24 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     let lot = m.as_ref().and_then(|mk| firmplans::lot_of(s, &rec, mk));
                     let lim = limit_today(s, &lp, &recs, r, &rec, views[j].as_ref(), lot.as_ref());
                     nums.extend([class_hazard(s, &classes, rec.class.as_str()), lim.0, lim.1, walk_today(s, &lp, &recs, r, &rec, b, lim, *ask, false)]);
+                }
+            }
+            ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: the holdout on each of your deeds (sales.rs; test/rs-step.mjs holdoutAll)
+        "holdoutAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let keys: Vec<String> = s.holdings.keys().map(String::from).collect();
+            let mut nums: Vec<f64> = Vec::new();
+            for b in &keys {
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { nums.push(-2.0); continue };
+                let skip = s.holdings.get(b).and_then(|h| h.holdoutRung.clone()).unwrap_or_default();
+                let a = sales::holdout_assembler(s, p, &mut snap, &rec, b, &skip);
+                nums.extend([a.map_or(-1.0, |x| x.0 as f64), a.map_or(0.0, |x| x.1), a.map_or(0.0, |x| x.2)]);
+                let nb = sales::neighbours(b);
+                for ri in 0..s.rivals.len() {
+                    if s.rivals[ri].failedM.is_some() || !s.rivals[ri].bbls.iter().any(|x| nb.contains(x)) { continue; }
+                    nums.push(sales::assemblage_gain(s, p, &mut snap, ri, &rec));
                 }
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())

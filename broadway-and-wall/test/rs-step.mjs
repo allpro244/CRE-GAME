@@ -4100,7 +4100,7 @@ const PREP = {
     x.portfolios = [];
     if (own.length >= 2 && rand() < 0.6) {
       const bbls = own.slice(0, 2 + Math.floor(rand() * 4));
-      x.portfolios.push(book(bbls, { player: true }));
+      x.portfolios.push(book(bbls, { player: true, ...(rand() < 0.6 ? { ask: 1e5 * bbls.length, reserve: 1e5 } : {}) }));
       for (const b of bbls) if (x.holdings[b]) x.holdings[b].inPackage = true;
       if (rand() < 0.2) delete x.holdings[bbls[bbls.length - 1]];
     }
@@ -6417,7 +6417,7 @@ function diff(a, b, path, out, max = 12) {
     return;
   }
   if (typeof a === "number" && typeof b === "number") { if (!Object.is(a, b)) out.push(`${path}: ${a} (TypeScript) vs ${b} (Rust)`); return; }
-  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") { if (a !== b) out.push(`${path}: ${JSON.stringify(a)?.slice(0, 60)} vs ${JSON.stringify(b)?.slice(0, 60)}`); return; }
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") { if (a !== b) out.push(`${path}: ${JSON.stringify(a)?.slice(0, +(process.env.RS_DIFF_W ?? 60))} vs ${JSON.stringify(b)?.slice(0, +(process.env.RS_DIFF_W ?? 60))}`); return; }
   if (Array.isArray(a) !== Array.isArray(b)) { out.push(`${path}: array vs object`); return; }
   if (Array.isArray(a)) {
     if (a.length !== b.length) { out.push(`${path}: length ${a.length} vs ${b.length}`); return; }
@@ -6516,7 +6516,7 @@ for (const seed of SEEDS) {
       if (step === "tickSplits") rs.parcels_load(PARCELS_TEXT);
       if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} ${step}: ${got}`); process.exit(1); }
       const out = [];
-      diff(want, JSON.parse(got), "$", out);
+      diff(want, JSON.parse(got), "$", out, +(process.env.RS_DIFF_N ?? 12));
       // ...and what the step returned, where it returns something
       if (ret !== undefined || gotRet !== undefined) diff(ret === undefined ? null : JSON.parse(JSON.stringify(ret)), gotRet === undefined ? null : JSON.parse(gotRet, noNegZero), "return", out);
       checked++; ran[step] = (ran[step] ?? 0) + 1;

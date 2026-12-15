@@ -2260,6 +2260,7 @@ const ACTIONS = {
   // actions/notes.rs: the player's paper (notes.ts, privateCredit.ts)
   declinePrivateAsk: {}, declinePrivateBorrowQuote: {},
   buyNote: { parcels: true }, sellNote: { parcels: true }, modifyNote: { parcels: true }, fileOnNote: { parcels: true },
+  fundPrivateAsk: { parcels: true }, acceptPrivateBorrowQuote: { parcels: true },
 };
 const into = (s, n) => { if (n !== s) { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, n); } };
 function actCall(name, s, args) {
@@ -7107,7 +7108,9 @@ Object.assign(ARGS, {
   "act:pullGroundOffer": (x) => { const go = Object.keys(x.holdings).filter((b) => x.holdings[b].groundOffer); return [go.length && arand() < 0.7 ? pickOf(go) : actBbl(x)]; },
   // the player's paper: an open item most of the time, else one that is not there
   "act:declinePrivateAsk": (x) => [x.privateAsks?.length && arand() < 0.85 ? pickOf(x.privateAsks).id : "P-none"],
+  "act:fundPrivateAsk": (x) => [x.privateAsks?.length && arand() < 0.85 ? pickOf(x.privateAsks).id : "P-none"],
   "act:declinePrivateBorrowQuote": (x) => [x.privateBorrowQuotes?.length && arand() < 0.85 ? pickOf(x.privateBorrowQuotes).id : "B-none"],
+  "act:acceptPrivateBorrowQuote": (x) => [x.privateBorrowQuotes?.length && arand() < 0.85 ? pickOf(x.privateBorrowQuotes).id : "B-none"],
   "act:buyNote": (x) => [x.noteOffers?.length && arand() < 0.85 ? pickOf(x.noteOffers).id : "NO-none"],
   "act:sellNote": (x) => [x.notes?.length && arand() < 0.85 ? pickOf(x.notes).id : "N-none"],
   "act:modifyNote": (x) => [x.notes?.length && arand() < 0.85 ? pickOf(x.notes).id : "N-none"],
@@ -7184,7 +7187,7 @@ const loanOn = (x, b) => {
   if (arand() < 0.25) h.mezz = { ...h.loan, product: "cordage", principal: Math.round(bal * 0.2), balance: Math.round(bal * 0.2), ratePct: 11 };
   else if (arand() < 0.2) h.mezz = null;
 };
-PREP["act:declinePrivateAsk"] = (x) => {
+PREP["act:declinePrivateAsk"] = PREP["act:fundPrivateAsk"] = (x) => {
   const lots = rivalLots(x);
   if (!lots.length) return;
   x.privateAsks = [];
@@ -7199,7 +7202,7 @@ PREP["act:declinePrivateAsk"] = (x) => {
   }
   if (arand() < 0.2) notesPrep(x);
 };
-PREP["act:declinePrivateBorrowQuote"] = (x) => {
+PREP["act:declinePrivateBorrowQuote"] = PREP["act:acceptPrivateBorrowQuote"] = (x) => {
   debtMinds(x);
   const own = Object.keys(x.holdings), rivals = x.rivals ?? [];
   if (!rivals.length) return;

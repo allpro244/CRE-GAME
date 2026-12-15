@@ -4,6 +4,8 @@
 //   page → Godot  window.ipc.postMessage(JSON)  {t:"ui",over} {t:"sel",bbl} {t:"lens",lens} {t:"owned",bbls} {t:"ready"}
 //   Godot → page  document "message" CustomEvent, detail = JSON  {t:"click"|"dbl"|"hover", bbl}
 import { useStore } from "@/state/store";
+import { cityPayload } from "./cityPayload";
+import { dynItems } from "./dynItems";
 
 type Ipc = { postMessage: (s: string) => void };
 const ipc = (): Ipc | undefined => (window as unknown as { ipc?: Ipc }).ipc;
@@ -59,11 +61,23 @@ export function startGodotBridge() {
   });
 
   let ownedKey = "";
+  let dynKey = "";
+  let citySent: unknown = null;
   const sync = (s: ReturnType<typeof useStore.getState>, p?: ReturnType<typeof useStore.getState>) => {
     if (!p || s.selectedBBL !== p.selectedBBL) send({ t: "sel", bbl: s.selectedBBL ?? null });
     if (!p || s.flyTo !== p.flyTo) { if (s.flyTo) send({ t: "fly", bbl: s.flyTo.bbl }); }
     if (!p || s.lens !== p.lens) send({ t: "lens", lens: s.lens });
+    // the city itself: sent whole when it is generated or grows; Godot builds it
+    if (s.city && s.city !== citySent) {
+      citySent = s.city;
+      const t0 = performance.now();
+      send({ t: "city", city: cityPayload(s.city) });
+      console.log(`godot: city sent in ${Math.round(performance.now() - t0)} ms`);
+    }
     if (s.game && (!p || s.game !== p.game)) {
+      const items = dynItems(s.game);
+      const dk = JSON.stringify(items);
+      if (dk !== dynKey) { dynKey = dk; send({ t: "dyn", items }); }
       const owned = Object.keys(s.game.holdings ?? {});
       const k = owned.join(",");
       if (k !== ownedKey) { ownedKey = k; send({ t: "owned", bbls: owned }); }
@@ -71,12 +85,11 @@ export function startGodotBridge() {
   };
   useStore.subscribe((s, p) => sync(s, p));
 
-  // The Godot city (prototypes/street-block/assets/city.json) is this exact town:
-  // Somewhere, city size, village, seed 12345, classic streets (makeCity's default).
+  // Godot builds whatever town the game makes; the test run is Somewhere, city size, village, seed 12345.
   const begin = () => {
     const st = useStore.getState();
     if (st.phase === "playing" || st.phase === "generating") return;
-    void st.startRun("somewhere", "city", "village", undefined, { streets: "classic" }, 12345).then(() => {
+    void st.startRun("somewhere", "city", "village", undefined, undefined, 12345).then(() => {
       sync(useStore.getState());
       send({ t: "ready" });
     });

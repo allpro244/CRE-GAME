@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Package "the game's panels over the Godot city" as a Windows program.
-# Needs: everything export-city-godot.sh needs, the godot_wry add-on unpacked at
+# Needs: Godot 4.8 + export templates, the godot_wry add-on unpacked at
 # $WRY (default: scratch download; https://github.com/doceazedo/godot_wry, MIT), and
 # the game's one-file build (pnpm package:onefile -> broadway-and-wall/dist/broadway-and-wall.html).
 # Output: <out>/GodotPanelsTest-windows.zip (exe + godot_wry.dll + READ_ME)
@@ -11,7 +11,10 @@ OUT="${1:-$HERE/out-shell}"
 WRY="${WRY:?set WRY to the unpacked godot_wry/addons/godot_wry folder}"
 P="$OUT/proj"; rm -rf "$P" "$OUT/windows" "$OUT/linux"; mkdir -p "$P/addons/godot_wry/bin" "$P/ui" "$OUT/windows" "$OUT/linux"
 G="$HERE/godot"
-cp -L "$G/city.glb" "$G/city.json" "$G/city_view.json" "$G/city.gd" "$G/shell.gd" "$G/shell.tscn" "$P/"
+# no baked city: the game sends its own and world.gd builds it
+cp -L "$G/city_view.json" "$G/city.gd" "$G/shell.gd" "$G/shell.tscn" "$G/world.gd" "$G/walls.gdshader" "$P/"
+cp -rL "$HERE/assets/tex" "$P/tex"
+cp -rL "$HERE/assets/props" "$P/props"
 cp "$WRY/WRY.gdextension" "$P/addons/godot_wry/"
 cp -r "$WRY/bin/x86_64-pc-windows-msvc" "$WRY/bin/x86_64-unknown-linux-gnu" "$P/addons/godot_wry/bin/"
 [ -d "$WRY/icons" ] && cp -r "$WRY/icons" "$P/addons/godot_wry/"

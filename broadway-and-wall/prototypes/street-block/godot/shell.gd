@@ -21,6 +21,10 @@ var fly_from := {}
 var fly_to := {}
 var fly_t := 1.0
 var status: Label
+var world: Node3D
+var dyn_items: Array = []
+var owned_list: Array = []
+var placed := false
 # The web view forwards clicks but its mouse-move events carry no movement, so a
 # drag is read from the OS cursor while a button is held.
 var last_os := Vector2i.ZERO
@@ -31,14 +35,11 @@ func _ready() -> void:
 	super._ready()
 	hud.visible = false
 	card.visible = false
-	for i in B.size():
-		var bbl := str(B[i]["b"]["bbl"])
-		if bbl != "":
-			if not by_bbl.has(bbl):
-				by_bbl[bbl] = []
-			by_bbl[bbl].append(i)
 	owned_mi = MeshInstance3D.new()
 	add_child(owned_mi)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--payload-file="):
+			_apply_city(JSON.parse_string(FileAccess.get_file_as_string(a.split("=")[1])))
 
 	var layer := CanvasLayer.new()
 	layer.layer = 10
@@ -54,6 +55,10 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("--fake-page"):
 		_fake_page()
 		return
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot="):
+			_one_shot(a.split("=")[1])
+			return
 	if not ClassDB.class_exists("WebView"):
 		status.text = "The web view add-on did not load (godot_wry). The city still works on its own."
 		return
@@ -105,7 +110,15 @@ func _on_ipc(msg: String) -> void:
 				overlay_mode = mode
 				_build_overlay()
 		"owned":
-			_build_owned(m.get("bbls", []))
+			owned_list = m.get("bbls", [])
+			_build_owned(owned_list)
+		"city":
+			_apply_city(m["city"])
+		"dyn":
+			dyn_items = m.get("items", [])
+			if world:
+				world.set_dyn(dyn_items)
+				_rebuild_pick()
 
 
 func _select(i: int) -> void:
@@ -230,15 +243,129 @@ func _fake_page() -> void:
 	var owned := []
 	for k in by_bbl.keys().slice(0, 40):
 		owned.append(k)
+	var a := str(owned[0])
+	var b2 := str(owned[min(1, owned.size() - 1)])
 	var steps := [
-		{"t": "ready"}, {"t": "sel", "bbl": bbl}, {"t": "fly", "bbl": bbl}, {"t": "owned", "bbls": owned},
-		"shot_a", {"t": "lens", "lens": "land"}, "shot_b", {"t": "lens", "lens": "none"}, {"t": "sel", "bbl": null}, "shot_c"]
+		{"t": "ready"}, {"t": "sel", "bbl": bbl}, {"t": "fly", "bbl": bbl}, {"t": "owned", "bbls": owned}, "shot_a",
+		{"t": "dyn", "items": [
+			{"bbl": a, "cls": "office", "h": 140.0, "floors": 39, "year": 2003, "cov": 0.55},
+			{"bbl": b2, "cls": "residential", "h": 70.0, "floors": 20, "year": 2004, "cons": true, "prog": 0.55, "cov": 0.7}]},
+		{"t": "fly", "bbl": a}, "shot_d",
+		{"t": "lens", "lens": "land"}, "shot_b", {"t": "lens", "lens": "none"}, {"t": "sel", "bbl": null}, "shot_c"]
 	for s in steps:
 		await get_tree().create_timer(4.0).timeout
 		if s is String:
 			var img := get_viewport().get_texture().get_image()
-			img.save_png(OS.get_executable_path().get_base_dir() + "/" + s + ".png")
+			var dir := OS.get_executable_path().get_base_dir()
+			for arg in OS.get_cmdline_user_args():
+				if arg.begins_with("--shot-dir="): dir = arg.split("=")[1]
+			img.save_png(dir + "/" + s + ".png")
 			print("FAKE saved ", s, " sel=", sel_i, " overlay=", overlay_mode, " owned=", owned_mi.mesh != null)
 		else:
 			_on_ipc(JSON.stringify(s))
+	get_tree().quit()
+
+
+# ------------------------------------------------------------------ the city, built from the game's data
+
+# No baked city: wait for the game to send its own.
+func _load_world() -> void:
+	C = {"parcels": [], "buildings": [], "labels": []}
+
+
+func _apply_city(payload: Dictionary) -> void:
+	if world:
+		world.queue_free()
+	for l in district_labels + near_labels + badges:
+		l.queue_free()
+	district_labels = []; near_labels = []; badges = []
+	C = payload
+	world = preload("res://world.gd").new()
+	add_child(world)
+	world.build(payload)
+	prop_mm = world.props
+	if not dyn_items.is_empty():
+		world.set_dyn(dyn_items)
+	_rebuild_pick()
+	_make_labels()
+	apply_tier(tier)
+	if not placed:
+		placed = true
+		# start over the most valuable building in town
+		var best := {}
+		for p in C["parcels"]:
+			if best.is_empty() or float(p["assessed"]) > float(best["assessed"]):
+				best = p
+		if not best.is_empty():
+			var c := Vector2.ZERO
+			for q in best["ring"]: c += Vector2(q[0], q[1])
+			c /= best["ring"].size()
+			focus = Vector3(c.x, 0, -c.y)
+			dist = 700.0
+	_select(-1)
+	if overlay_mode > 0:
+		_build_overlay()
+	_build_owned(owned_list)
+
+
+# Picking reads the payload's volumes, with every lot the game changed replaced by what stands there now.
+func _rebuild_pick() -> void:
+	B = []
+	parcel_of = {}
+	_build_pick_data()
+	var changed := {}
+	for it in dyn_items:
+		changed[str(it["bbl"])] = it
+	B = B.filter(func(x): return not changed.has(str(x["b"]["bbl"])))
+	for bbl in changed:
+		var p: Dictionary = parcel_of.get(bbl, {})
+		if p.is_empty():
+			continue
+		var it: Dictionary = changed[bbl]
+		var r := PackedVector2Array()
+		var lo := Vector3(INF, 0, INF)
+		var hi := Vector3(-INF, float(it["h"]), -INF)
+		for q in p["ring"]:
+			var v := Vector2(q[0], -q[1])
+			r.append(v)
+			lo.x = min(lo.x, v.x); lo.z = min(lo.z, v.y)
+			hi.x = max(hi.x, v.x); hi.z = max(hi.z, v.y)
+		B.append({"ring": r, "y0": 0.0, "y1": float(it["h"]), "aabb": AABB(lo, hi - lo), "p": p,
+			"b": {"bbl": bbl, "cls": it["cls"], "floors": it.get("floors", 1), "year": it.get("year", 2000), "height": it["h"]}})
+	by_bbl = {}
+	for i in B.size():
+		var bbl := str(B[i]["b"]["bbl"])
+		if bbl != "":
+			if not by_bbl.has(bbl):
+				by_bbl[bbl] = []
+			by_bbl[bbl].append(i)
+
+
+# --shot=out.png [--view=x,y,dist,yaw_deg,tilt] [--night=0..1] [--tier=0|1|2] [--frames=N]
+# Build the city from --payload-file, put the camera there (payload metres: x east, y north),
+# save one picture and quit. For checking the look without the game.
+func _one_shot(out: String) -> void:
+	status.text = ""
+	var frames := 12
+	for a in OS.get_cmdline_user_args():
+		var kv := a.split("=")
+		if kv.size() < 2:
+			continue
+		match kv[0]:
+			"--view":
+				var v := kv[1].split(",")
+				focus = Vector3(float(v[0]), 0, -float(v[1]))
+				dist = float(v[2])
+				if v.size() > 3: yaw = deg_to_rad(float(v[3]))
+				if v.size() > 4: pitch_off = float(v[4])
+			"--night":
+				if world: world.set_night(float(kv[1]))
+			"--tier":
+				apply_tier(int(kv[1]))
+			"--frames":
+				frames = int(kv[1])
+	for i in frames:
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png(out)
+	print("SHOT saved ", out)
 	get_tree().quit()

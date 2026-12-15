@@ -89,7 +89,6 @@ static func g(p: Array) -> Vector3:
 
 func _ready() -> void:
 	t_start = Time.get_ticks_msec()
-	C = JSON.parse_string(FileAccess.get_file_as_string("res://city.json"))
 	V = JSON.parse_string(FileAccess.get_file_as_string("res://city_view.json"))
 	bench_seconds = float(V["bench_seconds"])
 	for a in OS.get_cmdline_user_args():
@@ -97,13 +96,8 @@ func _ready() -> void:
 		elif a == "--shots": shots = true
 		elif a.begins_with("--bench-seconds="): bench_seconds = float(a.split("=")[1])
 
-	var scene: PackedScene = load("res://city.glb")
-	var city := scene.instantiate()
-	add_child(city)
-	_sort_nodes(city)
-	_build_pick_data()
+	_load_world()
 	_lights_and_sky()
-	_make_labels()
 
 	cam = Camera3D.new()
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
@@ -148,6 +142,17 @@ func _ready() -> void:
 
 
 # ------------------------------------------------------------------ scene set-up
+
+# The baked test city (city.glb + city.json). The game shell (shell.gd) builds its city at run time instead.
+func _load_world() -> void:
+	C = JSON.parse_string(FileAccess.get_file_as_string("res://city.json"))
+	var scene: PackedScene = load("res://city.glb")
+	var city := scene.instantiate()
+	add_child(city)
+	_sort_nodes(city)
+	_build_pick_data()
+	_make_labels()
+
 
 func _sort_nodes(root: Node) -> void:
 	# props: one MultiMesh per (mesh, 100 m cell), so the engine draws each kind in a

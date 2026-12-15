@@ -83,6 +83,8 @@ pub mod seller;
 pub mod negotiation;
 pub mod firmops;
 pub mod listings;
+pub mod holderevents;
+pub mod heirfirm;
 pub mod maturities;
 pub mod payout;
 pub mod stress;

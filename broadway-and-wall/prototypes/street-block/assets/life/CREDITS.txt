@@ -8,4 +8,12 @@ released as CC0 in september 2020" (copyright holders then: Data Collection AB a
 MakeHuman contributors). Fetched by tools/fetch-people.sh. Skeleton, weights, clips, hair,
 clothing regions and accessories are made by people_kit.py.
 
+Clothes (male_elegantsuit01, male_worksuit01, male_casualsuit02/03/05, female_elegantsuit01,
+female_casualsuit01/02), shoes (shoes01/02/03/05), hair (short01/02/03, afro01, bob02, long01,
+ponytail01) and skins (young/middleage african/asian/caucasian, male and female), with their
+diffuse textures, are from MakeHuman's system asset pack
+(files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip),
+each file headed "explicitly released as CC0 in september 2020". Fitted to the bodies and
+built into people.bin and people_tex/ by people_kit.py (generated, not in git: tools/bootstrap.sh).
+
 Vehicles, cranes (blender/life_kit.py): made by the script, no outside assets.

@@ -14,11 +14,13 @@ G="$HERE/godot"
 # no baked city: the game sends its own and world.gd builds it
 cp -L "$G/city_view.json" "$G/shell.tscn" "$P/"
 # every script and shader except the old baked-city/bench mains (steps add their own: landmarks.gd, atmosphere.gd, life.gd...)
-for f in "$G"/*.gd "$G"/*.gdshader; do
+for f in "$G"/*.gd "$G"/*.gdshader "$G"/*.gdshaderinc; do
   case "$(basename "$f")" in main.gd|perf.gd) ;; *) cp -L "$f" "$P/" ;; esac
 done
 # Blender kits the steps generate (assets/kit, assets/life, ...), when present
 for k in kit life street; do [ -d "$HERE/assets/$k" ] && cp -rL "$HERE/assets/$k" "$P/$k"; done
+# the crowd (life): people.bin and people_tex/ are generated (bootstrap.sh: fetch-people.sh + people_kit.py)
+[ -s "$HERE/assets/life/people.bin" ] || echo "WARNING: assets/life/people.bin missing (run fetch-people.sh and blender -b --python blender/people_kit.py): no pedestrians"
 cp -rL "$HERE/assets/tex" "$P/tex"
 cp -rL "$HERE/assets/props" "$P/props"
 cp "$WRY/WRY.gdextension" "$P/addons/godot_wry/"
@@ -27,7 +29,7 @@ cp -r "$WRY/bin/x86_64-pc-windows-msvc" "$WRY/bin/x86_64-unknown-linux-gnu" "$P/
 cp "$APP/dist/broadway-and-wall.html" "$P/ui/index.html"
 sed -e 's|export_path="../out/windows/BroadwayStreetTest.exe"|export_path="../windows/GodotPanelsTest.exe"|' \
     -e 's|export_path="../out/linux/BroadwayStreetTest.x86_64"|export_path="../linux/GodotPanelsTest.x86_64"|' \
-    -e 's|include_filter="\*.json"|include_filter="*.json,ui/*.html"|' \
+    -e 's|include_filter="\*.json"|include_filter="*.json,ui/*.html,life/*.bin"|' \
     "$G/export/export_presets.cfg" > "$P/export_presets.cfg"
 sed -e 's|run/main_scene="res://main.tscn"|run/main_scene="res://shell.tscn"|' \
     -e 's|config/name=.*|config/name="Broadway \& Wall (Godot city, game panels)"|' \

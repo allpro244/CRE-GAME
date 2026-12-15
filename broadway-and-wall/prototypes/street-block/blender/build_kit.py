@@ -35,6 +35,7 @@ COLS = {
     "timber": (0.32, 0.2, 0.12), "steel": (0.08, 0.08, 0.09), "brick": (0.45, 0.2, 0.14),
     "coping": (0.6, 0.58, 0.54), "door": (0.12, 0.14, 0.13), "metal": (0.55, 0.56, 0.56),
     "louvre": (0.3, 0.31, 0.32), "fan": (0.04, 0.04, 0.045), "roofing": (0.18, 0.18, 0.19),
+    "pot": (0.55, 0.28, 0.16), "glass": (0.2, 0.25, 0.28),
 }
 
 
@@ -224,6 +225,116 @@ def vents():
     return p.save()
 
 
+def _rail_run(p, a, b, h, posts=True, m="steel"):
+    """a railing from a to b (z = deck level): top rail, mid rail, posts, thin pickets"""
+    a, b = Vector(a), Vector(b)
+    d = b - a
+    L = d.length
+    p.beam(m, a + Vector((0, 0, h)), b + Vector((0, 0, h)), 0.035)
+    p.beam(m, a + Vector((0, 0, 0.12)), b + Vector((0, 0, 0.12)), 0.025)
+    n = max(1, int(L / 0.12))
+    for i in range(n + 1):
+        q = a + d * (i / n)
+        p.beam(m, q + Vector((0, 0, 0.1)), q + Vector((0, 0, h)), 0.016 if (i % 8) else 0.035)
+
+
+def _fire_escape(name, ladder):
+    """one storey of a New York fire escape: a slatted platform the width of two bays, railings
+    round it, and the stair down to the platform below (or, on the lowest, a counterweighted drop
+    ladder). Stands on z = 0 at the wall (y = 0), reaches out along -y; x along the wall."""
+    p = Part(name)
+    W, D, F = 5.4, 1.15, 3.55
+    # the platform: steel bars as a deck, angle frame round it, brackets back into the wall
+    for i in range(14):
+        y = -0.06 - i * (D - 0.1) / 13
+        p.box("steel", (0, y, 0.0), (W, 0.035, 0.03))
+    p.box("steel", (0, -D, 0.0), (W + 0.04, 0.05, 0.08))
+    for x in (-W / 2, W / 2):
+        p.box("steel", (x, -D / 2, 0.0), (0.05, D, 0.08))
+    for x in (-W / 2 + 0.3, 0.0, W / 2 - 0.3):
+        p.beam("steel", (x, -0.02, -0.65), (x, -D + 0.05, -0.02), 0.05)   # diagonal bracket
+    # railings: the front and both ends
+    _rail_run(p, (-W / 2, -D, 0), (W / 2, -D, 0), 0.95)
+    _rail_run(p, (-W / 2, -0.05, 0), (-W / 2, -D, 0), 0.95)
+    _rail_run(p, (W / 2, -0.05, 0), (W / 2, -D, 0), 0.95)
+    if ladder:
+        # the drop ladder, hooked up under the platform's end, and its counterweight arm
+        x0 = W / 2 - 0.55
+        for s in (-0.22, 0.22):
+            p.beam("steel", (x0 + s, -D + 0.25, -2.4), (x0 + s, -D + 0.25, 0.9), 0.035)
+        z = -2.3
+        while z < 0.9:
+            p.beam("steel", (x0 - 0.22, -D + 0.25, z), (x0 + 0.22, -D + 0.25, z), 0.022)
+            z += 0.3
+        p.beam("steel", (x0, -D + 0.25, 0.9), (x0 - 1.2, -D + 0.25, 1.4), 0.04)
+        p.box("steel", (x0 - 1.25, -D + 0.25, 1.4), (0.25, 0.12, 0.2))
+    else:
+        # the stair down to the platform below: stringers and treads, inside the railing line
+        top = Vector((-W / 2 + 0.6, -D + 0.42, 0.0))
+        bot = Vector((W / 2 - 1.0, -D + 0.42, -F))
+        for s in (-0.3, 0.3):
+            p.beam("steel", top + Vector((0, s, 0)), bot + Vector((0, s, 0)), 0.06)
+        n = 13
+        for i in range(1, n):
+            q = top + (bot - top) * (i / n)
+            p.box("steel", (q.x, q.y, q.z), (0.22, 0.62, 0.025))
+        p.beam("steel", top + Vector((0, -0.32, 0.9)), bot + Vector((0, -0.32, 0.9)), 0.03)   # handrail
+    return p.save()
+
+
+def fire_escape_mid():
+    return _fire_escape("fire_escape", False)
+
+
+def fire_escape_low():
+    return _fire_escape("fire_escape_low", True)
+
+
+def canopy():
+    """a lobby's canopy: a slab on two steel rods back to the wall, a lit soffit, a fascia"""
+    p = Part("canopy")
+    W, D = 4.6, 2.6
+    p.box("metal", (0, -D / 2, 0.0), (W, D, 0.32))
+    p.box("fan", (0, -D / 2, -0.17), (W - 0.2, D - 0.2, 0.02))       # dark soffit
+    for x in (-W / 2 + 0.5, W / 2 - 0.5):
+        p.beam("steel", (x, -D + 0.2, 0.15), (x, -0.02, 1.6), 0.04)   # tie rods to the wall
+        p.cyl("metal", (x * 0.6, -D / 2, -0.2), 0.12, 0.12, 0.04, seg=10)   # downlights
+    return p.save()
+
+
+def chimney():
+    """a brick chimney stack on a pre-war party wall: corbelled cap, two clay pots"""
+    p = Part("chimney")
+    W, D, H = 0.9, 0.55, 1.9
+    p.box("brick", (0, 0, H / 2), (W, D, H))
+    p.box("brick", (0, 0, H - 0.12), (W + 0.12, D + 0.12, 0.24))
+    p.box("coping", (0, 0, H + 0.04), (W + 0.06, D + 0.06, 0.08))
+    for x in (-0.2, 0.2):
+        p.cyl("pot", (x, 0, H + 0.08), 0.12, 0.1, 0.45, seg=10)
+    return p.save()
+
+
+def hatch():
+    """a roof hatch and a skylight curb"""
+    p = Part("hatch")
+    p.box("roofing", (0, 0, 0.3), (1.0, 1.0, 0.6))
+    p.box("metal", (0, 0, 0.62), (1.05, 1.05, 0.06))
+    p.box("roofing", (1.6, 0.2, 0.22), (1.4, 1.0, 0.44))
+    p.box("glass", (1.6, 0.2, 0.5), (1.3, 0.9, 0.12))
+    return p.save()
+
+
+def steps():
+    """two stone steps to a front door, with iron handrails"""
+    p = Part("steps")
+    for i, (d, z) in enumerate(((1.0, 0.16), (0.65, 0.32))):
+        p.box("coping", (0, -d / 2, z / 2), (1.7 - i * 0.1, d, z))
+    for x in (-0.78, 0.78):
+        p.beam("steel", (x, -0.95, 0.16), (x, -0.95, 1.05), 0.03)
+        p.beam("steel", (x, -0.95, 1.05), (x, -0.05, 1.25), 0.03)
+    return p.save()
+
+
 def export(ob):
     for o in bpy.context.scene.objects:
         o.select_set(o == ob)
@@ -236,5 +347,6 @@ def export(ob):
 
 
 os.makedirs(OUT, exist_ok=True)
-for build in (water_tank, bulkhead, machine_room, rtu, cooling_tower, vents):
+for build in (water_tank, bulkhead, machine_room, rtu, cooling_tower, vents,
+              fire_escape_mid, fire_escape_low, canopy, chimney, hatch, steps):
     export(build())

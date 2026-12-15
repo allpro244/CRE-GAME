@@ -720,7 +720,7 @@ void fragment() {
 		float cellk = curtain ? floor(m.x / (FD.w * 2.0)) : c.cell;
 		bool lit = c.lit_floor && hash(vec2(cellk + c.seed * 91.0, c.fl + top)) < c.occ;
 		float litk = mix(lit ? 1.0 : 0.0, c.occ * 0.8, avg);
-		vec3 g = FD.rgb * (curtain ? 0.8 : 0.45) + vec3(0.015);
+		vec3 g = FD.rgb * (curtain ? 0.7 : 0.3) + vec3(0.008);
 		if (lum(FD.rgb) > 0.2) g = FD.rgb * 0.55;
 		vec3 wavg = (c.kind == K_DECO || c.kind == K_TERRA || c.kind == K_RIBBON || c.kind == K_MIDC) ? mix(c.wall, c.accent, 0.3 * avg) : c.wall;
 		if (curtain) wavg = mix(c.frame, FD.rgb * 0.5, 0.5);

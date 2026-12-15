@@ -694,7 +694,13 @@ func _build_cell(key: String) -> void:
 		var key2 := bbl if bbl != "" else str(b["ring"][0])
 		var fam := _family(str(b["cls"]), int(b["year"]), int(b["floors"]), int(b["tone"]), key2, str(b["deco"]), _top_of(b))
 		var gk := _ground_kind(str(b["cls"]), int(b["floors"]), int(b["year"]), key2) if str(b["deco"]) == "" else G_NONE
-		_volume(mb, b["r2"], float(b["base"]), float(b["height"]), fam, _tint(key2), false, false, int(b["roof"]) == 1 or str(b["deco"]) != "", gk, int(b["year"]), key2, int(b.get("_i", -1)))
+		var cp := _crown_plan(b, fam)
+		var roofed: bool = int(b["roof"]) == 1 or str(b["deco"]) != ""
+		if cp.is_empty():
+			_volume(mb, b["r2"], float(b["base"]), float(b["height"]), fam, _tint(key2), false, false, roofed, gk, int(b["year"]), key2, int(b.get("_i", -1)))
+		else:
+			_volume(mb, b["r2"], float(b["base"]), cp["cut"], fam, _tint(key2), false, false, true, gk, int(b["year"]), key2, int(b.get("_i", -1)))
+			_crown(mb, cp, fam, _tint(key2), int(b["year"]))
 	for bbl in dyn:
 		if cell_of_bbl.get(bbl, "") == key:
 			_dyn_building(mb, dyn[bbl])
@@ -722,8 +728,121 @@ func _build_buildings() -> void:
 			_roof_kit(b, r)
 	if bidx.is_empty():
 		_bidx_build()
+	for b in P["buildings"]:
+		_wall_kit(b)
 	for key in vols_by_cell:
 		_build_cell(key)
+
+
+# CROWNS. A tower's top as the old renderer drew it (RealCity crown kinds, by family): the deco
+# tower steps back in tiers (the 1916 zoning envelope), a stone or terra-cotta tower takes a setback
+# and a steep slate or copper mansard, a glass tower hides its plant behind a louvred screen. The
+# crown is cut from the tower's own height, never added to it. {} when the top stays flat.
+func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
+	if int(b["roof"]) != 1 or str(b["deco"]) != "":
+		return {}
+	var floors := int(b["floors"])
+	var base := float(b["base"])
+	var top := float(b["height"])
+	var bbl := str(b["bbl"])
+	if floors < 10 or top - base < 12.0:
+		return {}
+	var si: Dictionary = style_info.get(fam, {})
+	if si.is_empty():
+		return {}
+	var fh: float = si["fh"]
+	var kind: int = si["kind"]
+	var ring := _ccw(b["r2"])
+	var side := sqrt(_area(ring))
+	var r := _h(bbl + "crown")
+	var tiers := []
+	var plan := {"tiers": tiers, "mansard": [], "screen": []}
+	if kind in [FAC.K_DECO, FAC.K_TERRA] or (kind == FAC.K_STONE and r < 0.45):
+		# tiers of two floors, each set back from the one below
+		var n := 2 + int(r * 2.0) if kind == FAC.K_DECO else 1
+		var step: float = clamp(side * 0.09, 1.6, 3.2)
+		var cut := top - n * 2.0 * fh
+		if cut < base + 2.0 * fh:
+			return {}
+		var z := cut
+		var inset := 0.0
+		for k in n:
+			inset += step
+			var off := Geometry2D.offset_polygon(ring, -inset)
+			if off.is_empty() or _area(off[0]) < _area(ring) * 0.2:
+				break
+			tiers.append([_ccw(off[0]), z, z + 2.0 * fh])
+			z += 2.0 * fh
+		if tiers.is_empty():
+			return {}
+		plan["cut"] = cut
+		if kind != FAC.K_DECO and r < 0.3:
+			plan["mansard"] = [tiers[tiers.size() - 1][0], z, 4.5, 2.0]
+		return plan
+	if kind == FAC.K_STONE or (kind == FAC.K_BRICK and floors >= 12 and r < 0.4):
+		# a mansard over the top floor: the walls stop a storey short and a steep roof rises
+		plan["cut"] = top - fh
+		plan["mansard"] = [ring, top - fh, fh * 1.4, min(2.2, side * 0.12)]
+		return plan
+	if kind in [FAC.K_CURTAIN, FAC.K_FINS, FAC.K_DIAGRID] and floors >= 14:
+		var off := Geometry2D.offset_polygon(ring, -min(3.0, side * 0.12))
+		if off.is_empty():
+			return {}
+		plan["cut"] = top
+		plan["screen"] = [_ccw(off[0]), top, top + 4.5]
+		return plan
+	return {}
+
+
+func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int) -> void:
+	for t in cp["tiers"]:
+		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year)
+	if not cp["mansard"].is_empty():
+		var m: Array = cp["mansard"]
+		var col := _lin(["4a5058", "3e434a", "5f8f7e", "6b9a88"][int(tint.g * 4.0) % 4])   # slate, or copper gone green
+		_mansard(mb, m[0], m[1], m[2], m[3], col)
+	if not cp["screen"].is_empty():
+		var sc: Array = cp["screen"]
+		var all := []
+		for v in sc[0]: all.append(true)
+		_band(mb, sc[0], all, sc[1], sc[2], 0.05, _lin("3a3d40"))
+
+
+# A mansard: steep faces from the ring at z0 to a ring inset by `run` at z0 + h, then a flat top.
+func _mansard(mb: MB, ring: PackedVector2Array, z0: float, h: float, run: float, col: Color) -> void:
+	var off := Geometry2D.offset_polygon(ring, -run)
+	if off.is_empty():
+		return
+	var inner := _ccw(off[0])
+	# the faces: each edge of the outer ring to the matching inner edge (nearest inner vertices)
+	var N := ring.size()
+	for i in N:
+		var p := ring[i]
+		var q := ring[(i + 1) % N]
+		var e := q - p
+		if e.length() < 0.05:
+			continue
+		var n := Vector2(e.y, -e.x).normalized()
+		var pi_ := _nearest(inner, p - n * run)
+		var qi := _nearest(inner, q - n * run)
+		var nn := Vector3(n.x * h, run, -n.y * h).normalized()
+		mb.quad(band_mat, g3(p.x, p.y, z0), g3(q.x, q.y, z0), g3(qi.x, qi.y, z0 + h), g3(pi_.x, pi_.y, z0 + h), nn, ZUV, Vector2.ZERO, col)
+	var tri := Geometry2D.triangulate_polygon(inner)
+	for i in range(0, tri.size() - 2, 3):
+		var a := inner[tri[i]]; var b := inner[tri[i + 1]]; var c := inner[tri[i + 2]]
+		mb.tri(band_mat, g3(a.x, a.y, z0 + h), g3(b.x, b.y, z0 + h), g3(c.x, c.y, z0 + h), Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col * 0.8)
+	# a cresting rail round the top
+	var all := []
+	for v in inner: all.append(true)
+	_band(mb, inner, all, z0 + h, z0 + h + 0.25, 0.06, col * 0.6)
+
+
+static func _nearest(r: PackedVector2Array, p: Vector2) -> Vector2:
+	var best := r[0]
+	for v in r:
+		if v.distance_squared_to(p) < best.distance_squared_to(p):
+			best = v
+	return best
 
 
 # The rooftop kit on one roof, chosen from the building's era, class and height: timber water
@@ -737,6 +856,14 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var year := int(b["year"])
 	var fam := _family(str(b["cls"]), year, floors, int(b["tone"]), bbl, "", _top_of(b))
 	var ring := _ccw(r)
+	var cp := _crown_plan(b, fam)
+	if not cp.is_empty():
+		if not cp["mansard"].is_empty():
+			return
+		if not cp["tiers"].is_empty():
+			var last: Array = cp["tiers"][cp["tiers"].size() - 1]
+			ring = last[0]
+			top = last[2]
 	var c := _centroid(ring)
 	if not Geometry2D.is_point_in_polygon(c, ring):
 		return
@@ -761,6 +888,8 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 		want.append(["machine_room", Vector2(2.5, 2.9)])
 	elif floors >= 4:
 		want.append(["bulkhead", Vector2(1.9, 2.2)])
+	else:
+		want.append(["hatch", Vector2(1.4, 0.8)])
 	if curtain or (str(b["cls"]) == "office" and floors >= 8 and year >= 1946):
 		want.append(["cooling_tower", Vector2(2.8, 1.9)])
 	if not prewar or str(b["cls"]) in ["retail", "office", "industrial"]:
@@ -793,6 +922,98 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 				var turn := PI if _h(bbl + str(tries) + "t") < 0.5 else 0.0
 				_add_prop(w[0], g3(at.x, at.y, top), yaw + turn)
 				break
+
+
+# The kit on a building's walls, from the same data that drew them: fire escapes up the front of
+# pre-war walk-ups, a canopy over a lobby door, steps to a front door, chimneys on old party walls.
+const WALKUPS := ["brick", "buff", "brownstone", "castiron", "gothic", "romanesque", "georgian", "decobrick"]
+
+func _wall_kit(b: Dictionary) -> void:
+	var bbl := str(b["bbl"])
+	if float(b["base"]) > 0.5 or str(b["deco"]) != "" or landmark_bbls.has(bbl) or bbl == "":
+		return
+	var floors := int(b["floors"])
+	var year := int(b["year"])
+	var cls := str(b["cls"])
+	var top := float(b["height"])
+	var fam := _family(cls, year, floors, int(b["tone"]), bbl, "", _top_of(b))
+	var si: Dictionary = style_info.get(fam, style_info["brick"])
+	var fh: float = si["fh"]
+	var ring := _ccw(b["r2"])
+	var N := ring.size()
+	var tint := _tint(bbl)
+	var opens := []
+	var partys := []
+	for i in N:
+		var p := ring[i]
+		var q := ring[(i + 1) % N]
+		var L := p.distance_to(q)
+		if L < 0.5:
+			continue
+		var cv := _cover(p, q, 0.0)
+		if cv <= 0.0 and not _hidden(p, q, 0.0, top, bbl, int(b.get("_i", -1))):
+			opens.append([L, i])
+		elif cv > 0.0:
+			partys.append([L, i])
+	opens.sort_custom(func(a, c): return a[0] > c[0])
+	var gk := _ground_kind(cls, floors, year, bbl)
+	var dw := -1
+	var dpos := 0.0
+	if not opens.is_empty() and opens[0][0] > 3.5:
+		dw = opens[0][1]
+		var L: float = opens[0][0]
+		dpos = L * 0.5
+		if (gk & 15) == G_DOOR and L > 9.0:
+			dpos = L * (0.25 if tint.b < 0.5 else 0.75)
+	if dw >= 0:
+		var p := ring[dw]
+		var q := ring[(dw + 1) % N]
+		var t := (q - p).normalized()
+		var n := Vector2(t.y, -t.x)
+		var yaw := atan2(n.x, -n.y)
+		var at := p + t * dpos + n * 0.02
+		if (gk & 15) == G_LOBBY and top > 6.0:
+			_add_prop("canopy", g3(at.x, at.y, min(fh * 0.86, 3.4) + 0.55), yaw)
+		elif (gk & 15) == G_DOOR and year < 1960 and cls != "industrial":
+			_add_prop("steps", g3(at.x, at.y, KERB_H - 0.05), yaw)
+	# fire escapes: walk-ups of four to eight floors, built before the 1940s
+	var base_f := fam.split("#")[0]
+	if base_f in WALKUPS and cls in ["multifamily", "mixed", "residential"] and floors >= 4 and floors <= 9 and year < 1940 and _h(bbl + "fe") < 0.75:
+		var wi := -1
+		var L := 0.0
+		for o in opens:
+			if o[0] >= 7.0 and (wi < 0 or (o[1] != dw and _h(bbl + "fw") < 0.4)):
+				wi = o[1]; L = o[0]
+		if wi >= 0:
+			var p := ring[wi]
+			var q := ring[(wi + 1) % N]
+			var t := (q - p).normalized()
+			var n := Vector2(t.y, -t.x)
+			var yaw := atan2(n.x, -n.y)
+			var xc := L * 0.5
+			if wi == dw:
+				xc = L * (0.68 if dpos < L * 0.5 else (0.32 if dpos > L * 0.5 else 0.5))
+			xc = clamp(xc, 3.0, L - 3.0)
+			var at := p + t * xc + n * 0.03
+			for f in range(1, floors):
+				var y := f * fh + 0.05
+				if y > top - 2.0:
+					break
+				_add_prop("fire_escape_low" if f == 1 else "fire_escape", g3(at.x, at.y, y), yaw)
+	# chimneys on the party walls of old, low buildings
+	if year < 1940 and floors <= 7 and base_f in WALKUPS + ["clapboard", "tudor", "stucco"] and not partys.is_empty():
+		var k := 0
+		for pw in partys:
+			if k >= 2 or _h(bbl + "ch" + str(k)) > 0.7:
+				break
+			var p := ring[pw[1]]
+			var q := ring[(pw[1] + 1) % N]
+			var t := (q - p).normalized()
+			var n := Vector2(t.y, -t.x)
+			var at: Vector2 = p + t * (pw[0] * (0.3 + 0.4 * _h(bbl + "cx" + str(k)))) - n * 0.6
+			if Geometry2D.is_point_in_polygon(at, ring):
+				_add_prop("chimney", g3(at.x, at.y, top), atan2(n.x, -n.y))
+			k += 1
 
 
 # A building the game changed: a job site (prog < 1) or a finished building, on the lot's footprint.
@@ -878,7 +1099,7 @@ func _load_prop(path: String) -> Array:
 # The rooftop kit, made in Blender (blender/build_kit.py -> assets/kit/*.glb). The parts carry
 # material NAMES; each is swapped here for one shared material, so every copy in the city batches.
 func _kit_materials() -> Dictionary:
-	var timber := _flat(_lin("5a3c26"), 0.9)
+	var timber := _flat(_lin("7a5a3e"), 0.9)
 	timber.vertex_color_use_as_albedo = true
 	var brick := _std("red_brick_03", 2.5, Color(0.95, 0.85, 0.8))
 	return {
@@ -891,12 +1112,14 @@ func _kit_materials() -> Dictionary:
 		"louvre": _flat(Color(0.28, 0.29, 0.3), 0.6, 0.4),
 		"fan": _flat(Color(0.03, 0.03, 0.035), 0.7),
 		"roofing": _flat(Color(0.2, 0.2, 0.21), 0.9),
+		"pot": _flat(_lin("8a4a2c"), 0.8),
+		"glass": _flat(Color(0.08, 0.1, 0.12), 0.08, 0.3),
 	}
 
 
 func _proc_props() -> void:
 	var mats := _kit_materials()
-	for kind in ["tank", "bulkhead", "machine_room", "rtu", "cooling_tower", "vents"]:
+	for kind in ["tank", "bulkhead", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps"]:
 		var parts := _load_prop("res://kit/%s.glb" % kind)
 		for part in parts:
 			var mesh: Mesh = part[0]

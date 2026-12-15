@@ -305,8 +305,8 @@ static func build_material() -> Dictionary:
 			# the lightest paints and stones held under ~0.68 sRGB luminance: whiter walls blow out in sun
 			var sc := Color.html(h)
 			var l := sc.get_luminance()
-			if l > 0.68:
-				sc = Color(sc.r * 0.68 / l, sc.g * 0.68 / l, sc.b * 0.68 / l)
+			if l > 0.6:
+				sc = Color(sc.r * 0.6 / l, sc.g * 0.6 / l, sc.b * 0.6 / l)
 			pal.append(sc.srgb_to_linear())
 		info[name] = {"pal": pal, "trim": lin(r["trim"]), "para": r["para"], "corn": r["corn"], "awn": r["awn"],
 			"curtain": r["k"] in [K_CURTAIN, K_FINS, K_DIAGRID], "bay": r["bay"], "kind": r["k"], "fh": r["fh"]}

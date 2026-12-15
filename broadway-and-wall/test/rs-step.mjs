@@ -92,6 +92,17 @@ const ALL = {
   tickConstructionLeasing: (s) => E.tickConstructionLeasing(s, parcels),
   // dev.ts tickBuildToSuit: listed sites drawing tenants, prospects walking
   tickBuildToSuit: (s) => E.tickBuildToSuit(s, parcels),
+  // dev.ts refreshDevelopmentFeasibility (the table's keys as the lots it samples)
+  refreshDevelopmentFeasibility: (s) => E.refreshDevelopmentFeasibility(s, parcels, Object.keys(parcels)),
+  // value.ts refreshLandQueue (the table's keys as the lots it samples)
+  refreshLandQueue: (s) => E.refreshLandQueue(s, parcels, Object.keys(parcels)),
+  // dev.ts tickCrews (the trades' workforce against the order book)
+  tickCrews: (s) => E.tickCrews(s, Object.keys(parcels)),
+  // dev.ts's exit valves, in tickCityGrowth's order: the sheds, every class's glut, the off-map stock
+  tickCityExits: (s) => {
+    const bbls = Object.keys(parcels);
+    E.tickIndustrialExit(s, parcels, bbls); E.tickSurplusExit(s, parcels, bbls); E.retireOffMapSurplus(s, parcels, bbls);
+  },
   // not a step: the desk's plan (dev.ts planDevelopment) and underwriting on a grid of lots (the first six vacant and four
   // built lots over 4,000 sf on the table), uses and heights, and a build-to-suit plan at two credits
   planAll: (s) => {
@@ -3050,6 +3061,48 @@ const PREP = {
     if (rand() < 0.3) (x.btsProspects ??= {})["gone-lot"] = { name: "Gone", sector: "finance", credit: 1, use: "retail", sf: 5000, rentPsf: 30, termM: 180, tiPsf: 24, recovery: "nnn", signedM: 0 };
     if (rand() < 0.5) { const f = rand() < 0.5 ? 2 : 6; for (const k in x.econ.rentIdx) x.econ.rentIdx[k] *= f; if (x.econ.effRentIdx) for (const k in x.econ.effRentIdx) x.econ.effRentIdx[k] *= f; if (rand() < 0.5) for (const k in x.econ.capRate) x.econ.capRate[k] = 3.5; }
   },
+  // the feasibility read due (its January, or never run), on markets that pencil or not, with credit shut on some
+  refreshDevelopmentFeasibility: (x) => {
+    delete x.econ.sitePencil;
+    if (rand() < 0.3) delete x.econ.siteHurdle;
+    if (rand() < 0.3) { for (const k in x.econ.rentIdx) x.econ.rentIdx[k] *= 2.5; if (x.econ.effRentIdx) for (const k in x.econ.effRentIdx) x.econ.effRentIdx[k] *= 2.5; }
+    else if (rand() < 0.2) x.econ.creditIdx = 0.1;
+  },
+  // the trades: an order book owed, crews lost, a first month with no memory
+  tickCrews: (x) => {
+    const e = x.econ;
+    if (rand() < 0.6) e.startOwed = { office: 4e5 * rand(), retail: 1e5 * rand(), multifamily: 6e5 * rand() - 1e5, industrial: 0 };
+    if (rand() < 0.3) { delete e.crewUtil; delete e.buildDemand; delete e.buildNorm; }
+    if (rand() < 0.2) delete e.crewIdx;
+    if (e.gcs && rand() < 0.5) e.gcs.crewLoss = rand() < 0.2 ? 1.2 : 0.2 * rand();
+  },
+  // the valves open: landlords capitulated for years, sheds' trades gone, a glut past the churn, some saves with no off-map count
+  tickCityExits: (x) => {
+    const e = x.econ;
+    e.pkgDeepM = {};
+    for (const k of ["office", "retail", "multifamily", "industrial"]) {
+      if (rand() < 0.7) e.pkgDeepM[k] = 20 + 20 * rand();
+      if (rand() < 0.6) e.occupied[k] = (e.stock[k] ?? 0) * (0.3 + 0.5 * rand());
+    }
+    if (rand() < 0.6) e.industComp = 0.6 + 0.4 * rand();
+    if (rand() < 0.3) { e.structTight = { ...(e.structTight ?? {}), office: 0.2 }; e.cityVac.office = 0.01; }
+    if (rand() < 0.5) delete e.offMapSf;
+    // ...and on half, buildings worth more cleared: old one-floor stores on their lots, at three times the rent
+    if (rand() < 0.5) {
+      for (const [b, r] of Object.entries(parcels)) if (r.class !== "land" && r.bldgArea > 0 && r.lotArea > 3000 && !x.holdings[b]) x.built[b] = { class: r.class, bldgArea: 1500, floors: 1, yearBuilt: 1950 };
+      for (const k in e.rentIdx) e.rentIdx[k] *= 3;
+      if (e.effRentIdx) for (const k in e.effRentIdx) e.effRentIdx[k] *= 3;
+    }
+  },
+  // the land queue with a year of history and more (some with no belief yet, no market level, a short record)
+  refreshLandQueue: (x) => {
+    const h = x.econ.history ?? [];
+    while (h.length && h.length < 14) h.push({ ...h[h.length - 1], q: (h[h.length - 1].q ?? 0) + 1 });
+    for (const p of h) if (rand() < 0.5) { p.abs = { office: 2e4 * rand(), retail: 5e3 * rand(), multifamily: 1e4, industrial: -3e3 }; p.comp = { office: 1e4, multifamily: 2e4 * rand() }; }
+    if (rand() < 0.3) delete x.econ.landBelief;
+    if (rand() < 0.2) delete x.econ.landMkt;
+    if (rand() < 0.2) x.econ.history = h.slice(0, 5);
+  },
   // pre-lease letters on the player's frames: some the frame can take, some too big, one on a job that is gone
   commitPreleaseAll: (x) => {
     PREP.tickConstructionLeasing(x);
@@ -3097,6 +3150,10 @@ const PREP = {
             } catch { /* a use the building has not got */ }
           }
         }
+      } else {
+        // an older save's pre-lets: a size and a discount, no letter (leasing.ts genAnchorTenant), some too big, some too small, some of a use not there
+        d.signed = [["office", 8000, 0.95], ["retail", 3000, 1], ["industrial", 12000, 0.9], ["office", 9e6, 1], ["retail", 200, 1]]
+          .filter(() => rand() < 0.6).map(([use, sf, discount]) => ({ sf, use, discount, name: "Old Save Tenant" }));
       }
     }
   },

@@ -310,24 +310,59 @@ def pile():
 
 
 def boat():
-    """a small motor launch, bow toward +y; the hull's 'paint' takes the instance colour"""
+    """a small motor launch, bow toward +y: a hull that narrows to the bow and flares above
+    the waterline, a rubbing strake, a deck, a cabin with a raked windscreen, seats in the
+    cockpit, an outboard on the transom; the hull's 'paint' takes the instance colour"""
     reset()
     paint = mat("paint", (0.8, 0.8, 0.8), 0.35, 0.1)
-    deck = mat("boatdeck", (0.75, 0.7, 0.6), 0.7)
-    white = mat("cabin", (0.92, 0.92, 0.9), 0.4)
-    glass = mat("glass", (0.05, 0.07, 0.09), 0.08, 0.2)
-    anti = mat("antifoul", (0.35, 0.08, 0.06), 0.8)
+    deck = mat("boatdeck", (0.55, 0.45, 0.32), 0.7)
+    white = mat("cabin", (0.85, 0.85, 0.83), 0.4)
+    glass = mat("glass", (0.02, 0.03, 0.04), 0.08, 0.2)
+    anti = mat("antifoul", (0.2, 0.03, 0.02), 0.8)
+    trim = mat("strake", (0.05, 0.05, 0.05), 0.6)
+    motor = mat("outboard", (0.04, 0.04, 0.045), 0.4, 0.3)
     p = Part()
-    L, W = 8.0, 2.6
-    # the hull in plan: a pointed bow, narrower below the waterline (antifouling red)
-    def plan(k):
-        return [(-W / 2 * k, -L / 2), (W / 2 * k, -L / 2), (W / 2 * k, L / 2 - 2.4), (0.0, L / 2), (-W / 2 * k, L / 2 - 2.4)]
-    p.slab(anti, plan(0.85), -0.35, 0.0)
-    p.slab(paint, plan(1.0), 0.0, 0.75)
-    p.box(deck, (0, -0.4, 0.76), (W - 0.2, L - 2.8, 0.02))
-    p.box(white, (0, -0.6, 1.3), (W - 0.7, 2.6, 1.1))
-    p.box(glass, (0, 0.71, 1.45), (W - 0.75, 0.02, 0.5))
+    L, W = 8.0, 2.7
+
+    def plan(k, bow):
+        # stern square, sides straight to 55% then curving in to a fine bow
+        pts = [(-W / 2 * k, -L / 2), (W / 2 * k, -L / 2)]
+        for t in (0.1, 0.35, 0.6, 0.8, 0.93):
+            y = -L / 2 + L * (0.45 + 0.55 * t)
+            w = W / 2 * k * math.cos(t * math.pi / 2) ** 0.7
+            pts.append((w, y))
+        pts.append((0.0, L / 2 * bow))
+        for t in (0.93, 0.8, 0.6, 0.35, 0.1):
+            y = -L / 2 + L * (0.45 + 0.55 * t)
+            w = W / 2 * k * math.cos(t * math.pi / 2) ** 0.7
+            pts.append((-w, y))
+        return pts
+    p.slab(anti, plan(0.82, 0.92), -0.4, 0.0)
+    p.slab(paint, plan(0.94, 0.97), 0.0, 0.4)
+    p.slab(paint, plan(1.0, 1.0), 0.4, 0.8)
+    p.slab(trim, plan(1.02, 1.01), 0.62, 0.7)
+    p.slab(deck, plan(0.9, 0.93), 0.8, 0.82)
+    # cabin forward of midships, a raked screen, a cockpit with seats behind
+    p.slab(white, [(-0.95, -0.4), (0.95, -0.4), (0.8, 1.6), (-0.8, 1.6)], 0.82, 1.6)
+    p.box(glass, (0, -0.42, 1.25), (1.7, 0.03, 0.5))
+    p.box(glass, (0.96, 0.6, 1.3), (0.02, 1.4, 0.35))
+    p.box(glass, (-0.96, 0.6, 1.3), (0.02, 1.4, 0.35))
+    p.box(white, (0, 0.55, 1.62), (1.75, 2.1, 0.06))
+    for x in (-0.6, 0.6):
+        p.box(white, (x, -1.6, 1.05), (0.6, 0.55, 0.45))
+    p.box(motor, (0, -L / 2 - 0.2, 0.75), (0.4, 0.45, 0.7))
+    p.box(motor, (0, -L / 2 - 0.25, 0.15), (0.12, 0.18, 0.7))
     p.save("boat")
+
+
+def cleat():
+    """a mooring cleat on a pier's edge"""
+    reset()
+    iron = mat("cleat", (0.05, 0.05, 0.05), 0.5, 0.7)
+    p = Part()
+    p.box(iron, (0, 0, 0.05), (0.12, 0.12, 0.1))
+    p.box(iron, (0, 0, 0.12), (0.4, 0.08, 0.05))
+    p.save("cleat")
 
 
 def ferry():
@@ -514,5 +549,5 @@ def street_trees():
     # callery pear: a narrow upright oval, dense
     tree("tree_pear", 13, 1.9, 0.12, (0, 0, 4.4), (1.7, 1.7, 2.8), 100, 1.5, 3, "bark_brown", "leaves_pear")
 
-bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
+bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
 print("KIT done ->", OUT)

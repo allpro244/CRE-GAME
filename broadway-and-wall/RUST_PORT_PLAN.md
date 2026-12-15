@@ -2283,9 +2283,17 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - TRAP: a fund split of NaN cannot reach either side: JSON writes it as null, so the TS state keeps a
     `fundSplit: null` key that the typed state drops. `Number.isFinite` in fundSplitOf is a guard against a
     state the game cannot hold, and the PREP does not set it.
-  - Waiting on loans: `buyQuote` needs debt.ts `quote`'s full result (the binds, the sheet, `statedLtv`,
-    `uwDscr`, the why fields and a stabilised view), which is loans' `PlayerQuote` (#1313). Then
-    `executePurchase` itself, `pub(super)` for the corporate session.
+  - actions.ts `buyQuote` (`buy_quote`, reader `buyQuoteAll`), on loans' `PlayerQuote`. The reader asks every desk
+    and all cash, on the first eight listings, three of your deeds and a deed the table does not know, at full
+    and half leverage and at 25 times the price, with a sponsor worth a little or under water. Every reachable
+    branch is counted, every bind among them. The table `MIN_ACQ_LOAN` is new.
+  - TRAP (fixed in loans' balloon.rs `stab_view_for`): value.ts `noiYr` on a lot is the lot's statement
+    (`lotStatementYr`), but value.rs `noi_yr` reads a lot's uses, of which it has none, and gives 0. So the
+    plan's stabilised view of a lot was missing. It now reads `dealview::lot_statement_noi_yr` for a lot, as
+    dealview.rs's own copy does; loans' refiQuotesAll, saleProceedsAll, tickWorkouts and tickLoanAll replay
+    unchanged. value.rs `noi_yr` itself still has no lot branch, so its callers must guard.
+  - Unreachable: a quote that lends without a stated LTV (`dress` sets it on every path that lends).
+  - Next: `executePurchase` itself, `pub(super)` for the corporate session.
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

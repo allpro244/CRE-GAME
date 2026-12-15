@@ -272,6 +272,22 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
+        // not a step: the loan a desk writes you on a purchase (buy.rs buy_quote; test/rs-step.mjs buyQuoteAll)
+        "buyQuoteAll" => return lots::with_parcels(|p| {
+            let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
+            let mut bs: Vec<(String, f64)> = s.listings.iter().take(8).map(|l| (l.bbl.clone(), l.ask.0)).collect();
+            bs.extend(s.holdings.0.iter().take(3).map(|(_, h)| (h.bbl.clone(), h.costBasis.0)));
+            bs.push(("9999999999".into(), 1e6));
+            let mut ids: Vec<&'static str> = vec!["cash"];
+            ids.extend(quote::products().map(|p| p.id));
+            for (b, ask) in &bs { for id in &ids { for (lev, k) in [(1.0, 1.0), (0.5, 1.33), (1.0, 25.0)] {
+                let q = buy::buy_quote(s, p, b, crate::jsnum::round(ask * k), id, lev);
+                nums.extend([q.principal, q.rate_pct, q.sheet_pct.unwrap_or(-1.0), q.equity, q.deposits, q.cap_premium, q.points_fee, q.ltv_cap, q.uw_dscr, q.appraised,
+                    q.uw_basis, q.overpay, q.all_in_pct, q.uw_noi, q.model_bound as u8 as f64, q.req_dscr, q.stab_value, q.stab_noi]);
+                words.extend([q.bind.to_string(), q.sheet_why.unwrap_or("-".into()), q.advance_why.unwrap_or("-".into()), q.guarantor_why.unwrap_or("-".into())]);
+            } } }
+            ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words))
+        }),
         // not a step: the pieces your purchase reads (buy.rs; test/rs-step.mjs buyPiecesAll)
         "buyPiecesAll" => return lots::with_parcels(|p| {
             let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());

@@ -1916,10 +1916,8 @@ const ALL = {
     return [c.r.id, c.rec.bbl, c.held.id, c.max, c.keep ?? 0, a.refused ? null : [a.reserve, a.quotes, a.ask ?? null, a.value, a.unadvised]];
   }),
   windDownAll: (s) => {
-    for (const r of s.rivals ?? []) {
-      if (r.failedM !== undefined) continue;
-      (s.portfolios ??= []).push({ id: `pf-${r.id}`, bbls: [], ask: 0, gross: 0, reserve: 0, listedM: s.month, expiresM: s.month, cuts: 0, sellerId: r.id, reason: "" });
-    }
+    // (four deeds due at once go as one package where the firms can fund it, portfoliosale.ts listWindDownPackage;
+    // the PREP gives a firm a package already on the market, which keeps it to one at a time)
     const out = [];
     for (const r of s.rivals ?? []) {
       if (r.failedM !== undefined || r.stressMs) continue;
@@ -4331,6 +4329,16 @@ const PREP = {
       const u = rand();
       if (u < 0.25) r.homeBy = x.month - Math.floor(rand() * 30);
       else if (u < 0.45) r.sellByM = x.month + Math.floor(rand() * 18) - 4;
+    }
+    // a firm with four deeds or more due inside the time to sell them one by one (they go as one package where the
+    // firms can fund it: portfoliosale.ts listWindDownPackage), and firms flush enough to close a book
+    const big = (x.rivals ?? []).filter((r) => r.failedM === undefined && r.bbls.length >= 4);
+    if (big.length && rand() < 0.7) {
+      const r = big[Math.floor(rand() * big.length)];
+      delete r.homeBy; r.sellByM = x.month + 1 + Math.floor(rand() * 3); delete r.stressMs;
+      if (rand() < 0.3) (x.portfolios ??= []).push({ id: "pf-old", bbls: r.bbls.slice(0, 2), ask: 1e7, gross: 1e7, listedM: x.month - 1, expiresM: x.month + 6, cuts: 0, sellerId: r.id, reason: "x" });
+      for (const f of x.rivals) if (f !== r && rand() < 0.7) { f.cash = Math.max(f.cash, 0) + 4e8; delete f.stressMs; }
+      if (rand() < 0.3) x.cash = 5e8;
     }
   },
   // rivalBuysAll: firms with the money to close

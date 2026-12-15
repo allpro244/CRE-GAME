@@ -42,6 +42,7 @@ var by_sex: Array = [[], []]        # bucket indices of each build
 var bucket_name: Array = []         # each bucket's "build|outfit"
 var bufs: Array = []
 var cnt: Array = []
+var pend: Array = []                # this frame's figures before their level of detail is chosen
 var eye := Vector3.ZERO             # the camera (life.gd), for each figure's level of detail
 const LOD_M := [22.0, 70.0]
 var buf := PackedFloat32Array()
@@ -404,6 +405,7 @@ func _step(delta: float) -> void:
 			GROUP: d = -t
 		p_at[i] = p
 		_write(i, p, d)
+	_flush()
 	var box := AABB(Vector3(centre.x - radius - 20.0, -2.0, -centre.y - radius - 20.0), Vector3(2.0 * radius + 40.0, 6.0, 2.0 * radius + 40.0))
 	for b in crowd.size():
 		for l in 3:
@@ -436,20 +438,41 @@ func _place_member(i: int, lead: int, slot: int) -> void:
 func _write(i: int, p: Vector2, d: Vector2, hidden := false) -> void:
 	if hidden:
 		return
-	var c: Color = p_custom[i]
-	var seed := fmod(c.a, 1.0)
-	var b := p_bucket[i] if p_bucket[i] < crowd.size() else bucket_of(seed)
-	var dist := eye.distance_to(Vector3(p.x, 1.0, -p.y))
-	var l := 0 if dist < LOD_M[0] else (1 if dist < LOD_M[1] else 2)
-	var buf: PackedFloat32Array = bufs[b][l]
-	var k: int = cnt[b][l] * 20
-	cnt[b][l] += 1
-	var basis := Basis(Vector3.UP, atan2(d.y, d.x) - PI * 0.5)
-	buf[k + 0] = basis.x.x; buf[k + 1] = basis.y.x; buf[k + 2] = basis.z.x; buf[k + 3] = p.x
-	buf[k + 4] = basis.x.y; buf[k + 5] = basis.y.y; buf[k + 6] = basis.z.y; buf[k + 7] = 0.15
-	buf[k + 8] = basis.x.z; buf[k + 9] = basis.y.z; buf[k + 10] = basis.z.z; buf[k + 11] = -p.y
-	buf[k + 12] = 1.0; buf[k + 13] = 1.0; buf[k + 14] = 1.0; buf[k + 15] = 1.0
-	buf[k + 16] = c.r; buf[k + 17] = c.g; buf[k + 18] = c.b; buf[k + 19] = c.a
+	pend.append([eye.distance_squared_to(Vector3(p.x, 1.0, -p.y)), i, p, d])
+
+
+# the frame's figures, nearest first: full detail for the nearest NEAR_MAX (and only they
+# cast shadows), the middle level for the next MID_MAX within LOD_M[1], the far mesh for the rest
+const NEAR_MAX := 40
+const MID_MAX := 120
+
+
+func _flush() -> void:
+	pend.sort_custom(func(a, b): return a[0] < b[0])
+	var n_near := 0; var n_mid := 0
+	for e in pend:
+		var i: int = e[1]
+		var p: Vector2 = e[2]
+		var d: Vector2 = e[3]
+		var dist := sqrt(float(e[0]))
+		var l := 2
+		if dist < LOD_M[0] and n_near < NEAR_MAX:
+			l = 0; n_near += 1
+		elif dist < LOD_M[1] and n_mid < MID_MAX:
+			l = 1; n_mid += 1
+		var c: Color = p_custom[i]
+		var seed := fmod(c.a, 1.0)
+		var b := p_bucket[i] if p_bucket[i] < crowd.size() else bucket_of(seed)
+		var buf: PackedFloat32Array = bufs[b][l]
+		var k: int = cnt[b][l] * 20
+		cnt[b][l] += 1
+		var basis := Basis(Vector3.UP, atan2(d.y, d.x) - PI * 0.5)
+		buf[k + 0] = basis.x.x; buf[k + 1] = basis.y.x; buf[k + 2] = basis.z.x; buf[k + 3] = p.x
+		buf[k + 4] = basis.x.y; buf[k + 5] = basis.y.y; buf[k + 6] = basis.z.y; buf[k + 7] = 0.15
+		buf[k + 8] = basis.x.z; buf[k + 9] = basis.y.z; buf[k + 10] = basis.z.z; buf[k + 11] = -p.y
+		buf[k + 12] = 1.0; buf[k + 13] = 1.0; buf[k + 14] = 1.0; buf[k + 15] = 1.0
+		buf[k + 16] = c.r; buf[k + 17] = c.g; buf[k + 18] = c.b; buf[k + 19] = c.a
+	pend.clear()
 
 
 # ------------------------------------------------------------------ the figures
@@ -597,7 +620,7 @@ func _load_crowd(path: String) -> bool:
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
 			mi.material_override = mats[kind]
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
 			row_mi.append(mi)
 			var bb := PackedFloat32Array(); bb.resize(MAX_PEOPLE * 20)

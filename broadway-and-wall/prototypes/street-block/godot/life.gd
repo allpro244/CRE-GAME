@@ -49,6 +49,12 @@ func build(P: Dictionary) -> void:
 	add_child(signs)
 	signs.build(P)
 	tl.append("signs %d" % (Time.get_ticks_msec() - t0))
+	# measuring: LIFE_HIDE=people,traffic,flow hides those
+	for part in OS.get_environment("LIFE_HIDE").split(",", false):
+		var nd = {"people": people, "traffic": traffic, "flow": flow, "signs": signs}.get(part)
+		if nd:
+			nd.visible = false
+			nd.process_mode = Node.PROCESS_MODE_DISABLED
 	print("LIFE built (ms): ", ", ".join(tl))
 
 
@@ -92,6 +98,7 @@ var prof_n := 0
 func _process(delta: float) -> void:
 	if prof:
 		prof_n += 1
+		print("LIFE_FRAME %d %d ms" % [prof_n, int(delta * 1000.0)])
 		if prof_n % 30 == 0:
 			print("LIFE_CROWD live %d, buckets %s, radius %d" % [people.live, str(people.cnt), people.radius])
 			print("LIFE_PROF traffic %d us, people %d us, life %d us a frame (cars %d, people %d, flow %d)" % [prof_us[0] / 30, prof_us[1] / 30, prof_us[2] / 30, traffic.n, people.live, flow.total])
@@ -115,6 +122,7 @@ func _process(delta: float) -> void:
 	else:
 		flow.set_hole(traffic.centre, traffic.radius * 0.9 if traffic.active else 0.0)
 	people.eye = o
+	traffic.eye = o
 	# at street level the crowd's circle sits ahead of the walker, where they look
 	var pc := focus.lerp(Vector3(o.x, 0, o.z), 0.4)
 	var fwd := Vector3(d.x, 0, d.z)

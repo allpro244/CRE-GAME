@@ -2397,9 +2397,14 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - TRAP: a fund split of NaN cannot reach either side: JSON writes it as null, so the TS state keeps a
     `fundSplit: null` key that the typed state drops. `Number.isFinite` in fundSplitOf is a guard against a
     state the game cannot hold, and the PREP does not set it.
-  - Waiting on loans: `buyQuote` needs debt.ts `quote`'s full result (the binds, the sheet, `statedLtv`,
-    `uwDscr`, the why fields and a stabilised view), which is loans' `PlayerQuote` (#1313). Then
-    `executePurchase` itself, `pub(super)` for the corporate session.
+  - actions.ts `buyQuote` (`buy_quote`, reader `buyQuoteAll`), on loans' `PlayerQuote`. The reader asks every desk
+    and all cash, on the first eight listings, three of your deeds and a deed the table does not know, at full
+    and half leverage and at 25 times the price, with a sponsor worth a little or under water. Every reachable
+    branch is counted, every bind among them. The table `MIN_ACQ_LOAN` is new.
+  - TRAP: the plan's stabilised view of a lot (loans' balloon.rs `stab_view_for`, now `pub(super)`) reads value.rs
+    `noi_yr`, which gave 0 on a lot until #1339 gave it the lot branch value.ts `noiYr` has.
+  - Unreachable: a quote that lends without a stated LTV (`dress` sets it on every path that lends).
+  - Next: `executePurchase` itself, `pub(super)` for the corporate session.
 
 - **A lot's income in value.rs `noi_yr`** (`value.rs` `lot_statement_noi`, `lot_statement_noi_at`). value.ts `noiYr`
   on a lot (land, or no building) is the lot's statement (`lotStatementYr`): its car park less its carry. value.rs

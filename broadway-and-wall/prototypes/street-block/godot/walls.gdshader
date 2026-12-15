@@ -705,9 +705,14 @@ Surf storey(Ctx c, Surf S) {
 	float rev = c.FB.w;
 	vec2 g = q + c.d.xy / c.d.z * rev;
 	if (!in_shape(g, hw, y0, y1, shape)) {
+		// the reveal: the sill catches the sky (a pale stone or painted sill, lit), the jambs are in
+		// half shade, the head in deep shade, darkest right under it where the glass meets it
 		bool head = g.y > y1 - (shape == W_RECT ? 0.0 : 0.3);
+		bool sill = g.y < y0;
 		vec3 jc = (c.kind == K_STONE || c.kind == K_DECO || c.kind == K_TERRA ? c.tr : c.wall);
-		Surf s = flat_surf(jc * (head ? 0.35 : 0.6), 0.85);
+		float k = head ? 0.25 + 0.15 * smoothstep(y1 + rev, y1, g.y) : (sill ? 1.05 : 0.55);
+		Surf s = flat_surf((sill ? mix(jc, c.tr, 0.7) : jc) * k, sill ? 0.6 : 0.85);
+		if (sill) s.nm = vec3(0.5, 0.5, 1.0);
 		return s;
 	}
 	bool lit = c.r < c.occ && c.lit_floor;

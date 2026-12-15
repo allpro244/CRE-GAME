@@ -1867,7 +1867,7 @@ function* tickMonthSteps(
     } else if (s.insolventMs >= 6) {
       // Last draw before the bailiff — if the line still covers the hole,
       // there is nothing to seize.
-      coverCashShortfall(s, parcels);
+      viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
       if (s.cash >= 0) {
         s.insolventMs = 0;
       } else {
@@ -2063,7 +2063,7 @@ function* tickMonthSteps(
         // A seizure can leave cash still short while the revolver still has
         // room (the sale waterfall took the deed; the line was never asked).
         // Draw before the next month's clock reads the balance.
-        coverCashShortfall(s, parcels);
+        viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
         s.news.unshift({
           q: s.month, kind: "warn",
           text: (gpOut
@@ -2084,7 +2084,7 @@ function* tickMonthSteps(
       } else if (locAvailable(s, parcels) > 0 || fundableNow(s, parcels) > 0) {
         // Book empty of seizable deeds (everything in workout / development /
         // coupon-current) but liquidity remains — keep the run alive.
-        coverCashShortfall(s, parcels);
+        viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
         if (s.cash >= 0) s.insolventMs = 0;
       } else if (Object.values(s.developments).some((d) => s.holdings[d.bbl])) {
         // A JOB IN THE GROUND IS STILL AN ASSET. The run used to end here with
@@ -2100,7 +2100,7 @@ function* tickMonthSteps(
           .sort((a, b) => (b.equitySpent + b.drawn) - (a.equitySpent + a.drawn))[0];
         const { address, sunk, gross, surplus, shortfall } = receiverTakesJob(s, parcels, d);
         markSponsor(s, "seized", address, shortfall);
-        coverCashShortfall(s, parcels);
+        viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
         s.news.unshift({
           q: s.month, kind: "warn",
           text: `Receiver took your project at ${address}: site and frame ${Math.round(100 * sunk / Math.max(1, d.costTotal))}% built, valued at ${money(gross)}. `
@@ -2180,7 +2180,7 @@ function* tickMonthSteps(
   // month the gate reads.
   viaRs("reconcileSupplyQueue", s, () => reconcileSupplyQueue(s, parcels));
   // a lot folded into a site after the loan desks' tick: its owner's note was paid at that sale
-  retireFoldedLoans(s, parcels);
+  viaRs("retireFoldedLoans", s, () => retireFoldedLoans(s, parcels));
   // the tender a typical builder expects by the job's size, on the books as the month closes (the land residual's hard cost)
   viaRs("strikeExpectedTenders", s, () => strikeExpectedTenders(s));
   // THE MONTH CLOSES THE SAME WAY HOWEVER MANY MONTHS ARE RUN. Both used to

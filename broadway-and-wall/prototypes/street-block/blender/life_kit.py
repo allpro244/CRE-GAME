@@ -119,8 +119,12 @@ class Part:
         self.bm.to_mesh(me)
         me.color_attributes.active_color_name = "Col"
         me.color_attributes.render_color_index = me.color_attributes.active_color_index
-        for p in me.polygons:
-            p.use_smooth = False
+        if not getattr(self, "smooth_body", False):
+            for p in me.polygons:
+                p.use_smooth = False
+        else:
+            # smooth across a panel, split at a crease (the shoulder, the deck's edge, the screens)
+            me.set_sharp_from_angle(angle=math.radians(32))
         _to_bin(name, me)
         ob = bpy.data.objects.new(name, me)
         bpy.context.scene.collection.objects.link(ob)
@@ -455,6 +459,7 @@ def crane():
 
 
 exec(open(os.path.join(HERE, "car_loft.py")).read())
+exec(open(os.path.join(HERE, "car_body.py")).read())        # car_kit(): the hard-surface bodies
 BIN = {}
 
 
@@ -465,11 +470,13 @@ def _to_bin(name, me):
     col = me.color_attributes.get("Col")
     uvl = me.uv_layers[0].data if me.uv_layers else None
     out = []
+    cn = me.corner_normals if hasattr(me, "corner_normals") else None
     for t in me.loop_triangles:
-        n = me.polygons[t.polygon_index].normal
+        n0 = me.polygons[t.polygon_index].normal
         # (Godot's front faces wind the other way round: as its glTF importer, 0, 2, 1)
         tv = list(zip(t.vertices, t.loops))
         for vi, li in (tv[0], tv[2], tv[1]):
+            n = cn[li].vector if cn is not None else n0
             v = me.vertices[vi].co
             c = col.data[li].color if col is not None and col.domain == "CORNER" else (col.data[vi].color if col is not None else (1, 1, 1, 1))
             uv = uvl[li].uv if uvl else (0.0, 0.0)

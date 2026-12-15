@@ -40,9 +40,9 @@ vec3 vehicle(vec4 vc, vec3 paint, float braking, vec3 mp, vec3 mn, float seed,
 		// glass: a mirror of the sky at a glancing angle (metal, very smooth), dark straight on
 		// (a tinted pane: dark straight on, the sky and street in it at a glance; it read
 		// as plain blue paint when it was a pure mirror)
-		base = vec3(0.025, 0.03, 0.035);
-		rough = 0.02;
-		metal = 0.35;
+		base = vec3(0.02, 0.024, 0.028);
+		rough = 0.06;
+		metal = 0.12;
 		float seat = step(0.95, mp.y) * step(mp.y, 1.25) * (step(abs(mp.z + 0.3), 0.18) + step(abs(mp.z - 0.6), 0.18)) * step(abs(mp.x), 0.6);
 		base = mix(base, vec3(0.04, 0.035, 0.03), clamp(seat, 0.0, 1.0) * 0.8);
 		metal = mix(metal, 0.2, clamp(seat, 0.0, 1.0));

@@ -159,10 +159,10 @@ fn seize_one(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, sna
     let rec = lots::resolve_rec(p, s, snap, &pick).unwrap();
     let gp_out = s.syndications.as_ref().is_some_and(|x| x.get(&pick).is_some());
     let month = s.month.0;
-    let (lien, break_fee) = sale::stack_payoff(&ph, month, &s.econ);
+    let (lien, break_fee) = super::facility::stack_payoff(&ph, month, &s.econ);
     let senior_only = Holding { mezz: None, ..ph.clone() };
-    let (senior_bal, senior_pen) = sale::stack_payoff(&senior_only, month, &s.econ);
-    let release = sale::release_cost(s, dv, p, snap, &pick);
+    let (senior_bal, senior_pen) = super::facility::stack_payoff(&senior_only, month, &s.econ);
+    let release = super::refi::release_cost(s, dv, p, snap, &pick);
     let net_share = sale::sale_tax_quote(&ph, 1_000_000.0, s).0 / 1_000_000.0;
     let claim = ((lien + break_fee + release + max(0.0, -s.cash.0)) / max(1e-6, net_share)).ceil();
     let fsale = if gp_out { None } else {
@@ -172,7 +172,7 @@ fn seize_one(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, sna
     let (net, _, tax, _, _) = sale::sale_tax_quote(&ph, gross, s);
     let shortfall = max(0.0, lien + break_fee - net);
     let secured = ph.loan.val().is_some() || ph.mezz.as_ref().is_some_and(|m| m.val().is_some());
-    let (to_sponsor, to_vehicle, _) = sale::route_proceeds(s, &ph, net - lien - break_fee + (if secured { shortfall } else { 0.0 }) - release);
+    let (to_sponsor, to_vehicle, _) = super::playerexit::route_proceeds(s, Some(&ph), net - lien - break_fee + (if secured { shortfall } else { 0.0 }) - release);
     let to_borrower = to_sponsor + to_vehicle;
     s.cash = JsNum(s.cash.0 + to_borrower);
     if to_borrower >= 0.0 { log_books_deed(s, "sold", to_borrower, &pick, false); } else { log_books_deed(s, "debtSvc", -to_borrower, &pick, false); }

@@ -116,14 +116,25 @@ export interface RsDrive {
  * table, which is outside the state: it is put into the game's table from the state (restoreCuts, the game's own
  * load path). (The firms' commissions tickStreetRolls books are on the state: GameState.rivalOpex.)
  */
-function sideOf(t: RsTable): Record<string, (s: GameState, ret: unknown) => unknown> {
+/** tickSplits' return, `[added, records]`: did it record a lot this month (anything but an empty list)? */
+const recorded = (ret: unknown): boolean => !Array.isArray(ret) || !Array.isArray(ret[0]) || ret[0].length > 0;
+function sideOf(t: RsTable): Record<string, { run: (s: GameState, ret: unknown) => unknown; reads: (ret: unknown) => boolean }> {
   return {
-    tickSplits: (s) => { restoreCuts(s, t.parcels(), t.bbls()); return undefined; },
-    // credit.ts's memo of the line's room is module memory too: these steps are handed it and return the one they leave
-    holdingsMonth: (s, ret) => { setLocMemo(s, ret as Parameters<typeof setLocMemo>[1]); return ret; },
-    debtClaims: (s, ret) => { setLocMemo(s, ret as Parameters<typeof setLocMemo>[1]); return ret; },
+    // the table takes the month's recorded lots from the state: only a month that recorded one needs it back (the
+    // step returns the lots it added; with none, restoreCuts finds nothing it has not drawn at the month's opening)
+    tickSplits: { run: (s, ret) => { if (recorded(ret)) restoreCuts(s, t.parcels(), t.bbls()); return undefined; }, reads: (ret) => recorded(ret) },
+    // credit.ts's memo of the line's room is module memory too: these steps are handed it and return the one they
+    // leave, which never reads the state
+    holdingsMonth: { run: (s, ret) => { setLocMemo(s, ret as Parameters<typeof setLocMemo>[1]); return ret; }, reads: () => false },
+    debtClaims: { run: (s, ret) => { setLocMemo(s, ret as Parameters<typeof setLocMemo>[1]); return ret; }, reads: () => false },
   };
 }
+/**
+ * THE STEPS WHOSE ARGUMENTS NEVER READ THE STATE: module memory (the line's memo, credit.ts locMemoOf) and the
+ * month's locals (`drawnAtOpen`). They run on the held state with their arguments, rather than giving it back to be
+ * read for them (a step whose arguments read the state, a deed or its income, still crosses with it).
+ */
+const HELD_ARGS = new Set(["holdingsMonth", "debtClaims"]);
 
 /**
  * Install the Rust-driven month: the parcel table and adjacency loaded into the Rust engine, and sim.ts's step and
@@ -191,19 +202,21 @@ export function installRsDrive(rs: RsEngine, t: RsTable, adjacency: Record<strin
   } : null;
   monthStepHook.on = (name, s, run, args) => {
     if (o.skip?.has(name) || (o.only && !o.only.has(name))) { release(s); return run(); }
-    // a step handed more than the state (a deed, its month's income) crosses with it: the held state is given back first
-    if (o.held && heldOk && tsDepth === 0 && !args) {
+    // a step handed more than the state (a deed, its month's income) crosses with it: the held state is given back
+    // first, unless its arguments never read the state (HELD_ARGS)
+    if (o.held && heldOk && tsDepth === 0 && (!args || HELD_ARGS.has(name))) {
       if (!held) {
         const e = rs.state_hold(JSON.stringify(s, rsReplacer));
         if (e) throw new Error(`rsDrive: hold: ${e}`);
         held = true; d.crossings++;
       }
-      const out = rs.state_step_held(name);
+      const out = rs.state_step_held(args ? `${name}\u0002${JSON.stringify(args(), rsReplacer)}` : name);
       if (out.startsWith("error: ")) throw new Error(`rsDrive: ${name}: ${out.slice(0, 300)}`);
       d.driven[name] = (d.driven[name] ?? 0) + 1;
       const back = out ? JSON.parse(out.slice(1), rsReviver) : undefined;
-      // a step that leaves something outside the state reads the state it left: give it back first
-      if (side[name]) { why(`given back for ${name}'s side effect`); release(s); return side[name](s, back); }
+      // a step that leaves something outside the state reads the state it left: give it back first, where it reads it
+      const sd = side[name];
+      if (sd) { if (sd.reads(back)) { why(`given back for ${name}'s side effect`); release(s); } return sd.run(s, back); }
       return back;
     }
     if (held) why(`given back for ${name}'s arguments`);
@@ -214,7 +227,7 @@ export function installRsDrive(rs: RsEngine, t: RsTable, adjacency: Record<strin
     land(s, got);
     d.driven[name] = (d.driven[name] ?? 0) + 1;
     const back = ret === undefined ? undefined : JSON.parse(ret, rsReviver);
-    if (side[name]) return side[name](s, back);
+    if (side[name]) return side[name].run(s, back);
     return back;
   };
   return d;

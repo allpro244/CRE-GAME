@@ -22,6 +22,7 @@ pub mod devplan;
 pub mod devfeas;
 pub mod citygrowth;
 pub mod orphans;
+pub mod tenders;
 pub mod groundbreak;
 pub mod ownsites;
 pub mod econ;
@@ -293,6 +294,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickAutoReplace" => devmonth::tick_auto_replace(s),
         "finishRenovations" => devmonth::finish_renovations(s),
         "orphanToTape" => orphans::orphan_to_tape(s),
+        "strikeExpectedTenders" => tenders::strike_expected_tenders(s),
+        "reconcileContracts" => tenders::reconcile_contracts(s),
         "rescueOrphan" => orphans::rescue_orphan(s),
         // rivals.ts reviewOwnSites for every living firm, in the roster's order (as tickRivals calls it)
         "reviewOwnSitesAll" => lots::with_parcels(|p| { for ri in 0..s.rivals.len() { if s.rivals[ri].failedM.is_none() { ownsites::review_own_sites(s, p, ri); } } }),

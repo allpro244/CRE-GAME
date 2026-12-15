@@ -137,6 +137,10 @@ const ALL = {
   tickDevelopments: (s) => E.tickDevelopments(s, parcels),
   // dev.ts tickPrograms: capital programmes finishing on the player's deeds
   tickPrograms: (s) => E.tickPrograms(s, parcels),
+  // contractors.ts strikeExpectedTenders: the tender each job size is expected to draw, struck as the month closes
+  strikeExpectedTenders: (s) => E.strikeExpectedTenders(s),
+  // acquire.ts reconcileContracts: a contract on a listing withdrawn before closing is void, the deposit back
+  reconcileContracts: (s) => E.reconcileContracts(s, parcels),
   // rivals.ts orphanToTape: the receiver lists each stalled frame at the room's second-best number
   orphanToTape: (s) => E.orphanToTape(s, parcels),
   // rivals.ts breakGround: the first building firms on the first free vacant lots and one standing building, each on its plan
@@ -4509,6 +4513,25 @@ const PREP = {
   // rents three times today's on most copies: dirt dear enough that a scheme assembles its vacant neighbours (plottage)
   devSchemeAll: (x) => {
     if (rand() < 0.7) { const e = x.econ; for (const k in e.rentIdx) e.rentIdx[k] *= 3; if (e.effRentIdx) for (const k in e.effRentIdx) e.effRentIdx[k] *= 3; }
+  },
+  // the contractors' books: bonding on or off, firms rich and broke, a workforce large and small, no book at all
+  strikeExpectedTenders: (x) => {
+    const B = x.econ.gcs;
+    if (!B || rand() < 0.1) { delete x.econ.gcs; return; }
+    if (rand() < 0.5) B.funded = true;
+    for (const f of B.firms) { if (rand() < 0.4) f.cash = rand() < 0.5 ? 1e5 * rand() : 5e7 * rand(); if (rand() < 0.1) f.failedM = x.month - 1; }
+    if (rand() < 0.5) x.econ.crewWorkforce = 2 + 60 * rand();
+  },
+  // talks and contracts on lots listed and withdrawn, agreed with a deposit or not, off the market
+  reconcileContracts: (x) => {
+    const listed = x.listings.map((l) => l.bbl), keys = Object.keys(parcels);
+    x.talks = {};
+    for (let i = 0; i < 8; i++) {
+      const bbl = i < 3 && listed[i] ? listed[i] : keys[Math.floor(rand() * keys.length)];
+      x.talks[bbl] = { bbl, sellerKind: "local", sellerName: "the owner", yourPrice: 1e6, theirPrice: 1.2e6, round: 1, maxRounds: 4, openedM: x.month - 2, note: "",
+        ...(rand() < 0.5 ? { agreed: true, deposit: Math.round(5e4 * rand()) } : {}), ...(rand() < 0.2 ? { offMarket: true } : {}) };
+    }
+    if (rand() < 0.15) delete x.talks;
   },
   // stalled frames: some never listed, some listed two years ago and more (relisted), some listed this year (left);
   // some already on the tape or the player's; sponsors alive or not, stressed or not

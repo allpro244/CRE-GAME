@@ -31,6 +31,7 @@ import { gradeOf, ownerOf, receiverDeskFor, forgetDeed, streetSaleCost, noteDepl
 export { packageFinance };
 import { packageBids, sellerTerms, forcedSaleAsk, BUY_CLOSING, dealView, type DealView } from "./propmarket";
 import { lenderByName, lenderPressure, raiseAlert, settleReoSale } from "./lenders";
+import { settleReoSurplus } from "./auction";
 import { financePackage, settleSale } from "./rivalDebt";
 import { acceptSaleOffer, applyExchangeReplacement, executePurchase } from "./actions";
 import { cloneState, madopt, mleg, rk } from "./types";
@@ -326,7 +327,7 @@ export function buyPortfolio(
       };
     }
     cur = r.s;
-    { const bk = p.reoBooks?.[b]; if (bk && p.sellerLender) settleReoSale(cur, { bbl: b, receiverFor: p.sellerLender, ...bk }, share); }
+    { const bk = p.reoBooks?.[b]; if (bk && p.sellerLender) { settleReoSale(cur, { bbl: b, receiverFor: p.sellerLender, ...bk }, share); settleReoSurplus(cur, { bbl: b, ...bk }, share); } }
     taken.push(b);
     conveyed.push({ b, price: share });
   }
@@ -602,7 +603,7 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
           // the desk's REO sale trues its charge-off up, deed by deed, as a
           // single REO listing's sale does (lenders.ts settleReoSale)
           const bk = p.reoBooks?.[b];
-          if (bk && p.sellerLender) settleReoSale(s, { bbl: b, receiverFor: p.sellerLender, ...bk }, shareOf(b));
+          if (bk && p.sellerLender) { settleReoSale(s, { bbl: b, receiverFor: p.sellerLender, ...bk }, shareOf(b)); settleReoSurplus(s, { bbl: b, ...bk }, shareOf(b)); }
           if (!winner.bbls.includes(b)) winner.bbls.push(b);
           (winner.heldSince ??= {})[b] = s.month;
           noteDeal(winner, b, s.month);
@@ -870,8 +871,8 @@ export function openReoPortfolio(
   // the desk's book on each deed travels with the package (settleReoSale at its sale)
   const reoBooks: NonNullable<PortfolioListing["reoBooks"]> = {};
   for (const l of s.listings) {
-    if (clean.includes(l.bbl) && l.receiverFor === lender && l.reoBook && l.reoBook > 0) {
-      reoBooks[l.bbl] = { reoBook: l.reoBook, reoLoss: l.reoLoss, reoShare: l.reoShare };
+    if (clean.includes(l.bbl) && l.receiverFor === lender && ((l.reoBook && l.reoBook > 0) || l.reoSurplus)) {
+      reoBooks[l.bbl] = { reoBook: l.reoBook ?? 0, reoLoss: l.reoLoss, reoShare: l.reoShare, ...(l.reoSurplus ? { reoSurplus: l.reoSurplus } : {}) };
     }
   }
   s.listings = s.listings.filter((l) => !clean.includes(l.bbl));

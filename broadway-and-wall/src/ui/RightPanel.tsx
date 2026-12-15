@@ -26,7 +26,7 @@ import { BanksPage } from "@/ui/panels/BankProfile";
 import { PropertyFileSwitch } from "@/ui/panels/file/PropertyFileSwitch";
 import { BizSheet } from "@/ui/BizSheet";
 import {
-  DecisionModal, AlertModal, AuctionModal, DefaultNoticeModal, GameOverPage,
+  DecisionModal, AlertModal, DefaultNoticeModal, GameOverPage,
 } from "@/ui/panels/modals";
 
 import { DESKS, deskOf, deskLanding, rememberTab, tabCounts, visibleTabs, type Desk } from "@/ui/desks";
@@ -214,7 +214,6 @@ export default function GamePanels() {
       <AlertModal />
       <DefaultNoticeModal />
       <DecisionModal />
-      <AuctionModal />
       {/* yield to the saves page — this used to paint over it at the same
           z-index, leaving every control on it visible and dead */}
       {gameOver && page !== "saves" && <GameOverPage />}

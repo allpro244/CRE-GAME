@@ -6,6 +6,7 @@
 # JSON messages:
 #   page → here   ipc_message      {t:"ui",over} {t:"typing",on} {t:"sel",bbl} {t:"fly",bbl}
 #                                   {t:"lens",lens} {t:"owned",bbls} {t:"ready"} {t:"walk",on}
+#                                   {t:"lensdata",lens,ramp,step,vals,rest,alpha} (city.gd set_lens_data)
 #   here → page   post_message     {t:"click"|"dbl"|"hover", bbl}
 # Every mouse and key event reaches both; the page says when the pointer is over
 # a panel, and the camera ignores the mouse there.
@@ -111,11 +112,9 @@ func _on_ipc(msg: String) -> void:
 		"walk":
 			set_walking(bool(m.get("on", not walking)))
 		"lens":
-			var l := str(m.get("lens", "none"))
-			var mode := 1 if l == "land" else (2 if l == "demand" else 0)
-			if mode != overlay_mode:
-				overlay_mode = mode
-				_build_overlay()
+			pass   # the mode; its colours follow in "lensdata"
+		"lensdata":
+			set_lens_data(m)
 		"owned":
 			owned_list = m.get("bbls", [])
 			_build_owned(owned_list)
@@ -279,7 +278,8 @@ func _fake_page() -> void:
 			{"bbl": a, "cls": "office", "h": 140.0, "floors": 39, "year": 2003, "cov": 0.55},
 			{"bbl": b2, "cls": "residential", "h": 70.0, "floors": 20, "year": 2004, "cons": true, "prog": 0.55, "cov": 0.7}]},
 		{"t": "fly", "bbl": a}, "shot_d",
-		{"t": "lens", "lens": "land"}, "shot_b", {"t": "lens", "lens": "none"}, {"t": "sel", "bbl": null}, "shot_c"]
+		{"t": "lens", "lens": "listings"}, {"t": "lensdata", "lens": "listings", "ramp": ["#d8d4cb", "#c8452f"], "step": true, "vals": {a: 1, b2: 0}, "rest": null, "alpha": 0.52}, "shot_b",
+		{"t": "lens", "lens": "none"}, {"t": "lensdata", "lens": "none", "ramp": [], "step": true, "vals": {}, "rest": null, "alpha": 0},  {"t": "sel", "bbl": null}, "shot_c"]
 	for s in steps:
 		await get_tree().create_timer(4.0).timeout
 		if s is String:
@@ -334,7 +334,8 @@ func _apply_city(payload: Dictionary) -> void:
 			focus = Vector3(c.x, 0, -c.y)
 			dist = 700.0
 	_select(-1)
-	if overlay_mode > 0:
+	_lot_cache = {}
+	if overlay_mode > 0 or not lens_data.is_empty():
 		_build_overlay()
 	_build_owned(owned_list)
 
@@ -381,7 +382,7 @@ func _rebuild_pick() -> void:
 			by_bbl[bbl].append(i)
 
 
-# --shot=out.png [--view=x,y,dist,yaw_deg,tilt] [--time=H] [--month=1..12] [--weather=K] [--tier=0|1|2] [--frames=N]
+# --shot=out.png [--msgs-file=page.json] [--view=x,y,dist,yaw_deg,tilt] [--time=H] [--month=1..12] [--weather=K] [--tier=0|1|2] [--frames=N]
 # Build the city from --payload-file, put the camera there (payload metres: x east, y north),
 # save one picture and quit. For checking the look without the game.
 func _one_shot(out: String) -> void:
@@ -430,6 +431,13 @@ func _one_shot(out: String) -> void:
 						_on_ipc(JSON.stringify(mk))
 				elif j is Array:
 					_on_ipc(JSON.stringify({"t": "dyn", "items": j}))
+			"--msgs-file":
+				# a JSON array of page messages, replayed in order as if the page sent them
+				# (recorded from the real game in a browser: tools/page-msgs.mjs)
+				var j = JSON.parse_string(FileAccess.get_file_as_string(kv[1]))
+				if j is Array:
+					for mm in j:
+						_on_ipc(JSON.stringify(mm))
 			"--pose", "--sim", "--cam":   # the hero (hero.gd): see _hero_shot
 				pass
 	_hero_shot()

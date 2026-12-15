@@ -1784,7 +1784,7 @@ function* tickMonthSteps(
   // The county's calendar: notices of sale on the street, the July docket,
   // and the August hammer. It reads the street the banks have just had, and
   // it must settle BEFORE the note desk services anything it just resolved.
-  tickAuction(s, parcels);
+  viaRs("tickAuction", s, () => tickAuction(s, parcels));
   // Private credit asks spawn from the same stress the banks just revealed;
   // funding writes Notes that tickNotes will service. Phase B borrow quotes
   // read the same month — banks that just refused a takeout.
@@ -1806,7 +1806,7 @@ function* tickMonthSteps(
   // City Hall: the budget, the bonds, the mayor — after the swans have reset
   // the month's job and migration pulls it adds to (citygov.ts).
   viaRs("tickCityGov", s, () => tickCityGov(s));
-  tickCityGrowth(s, parcels, bbls, adjacency);
+  viaRs("tickCityGrowth", s, () => tickCityGrowth(s, parcels, bbls, adjacency));
   viaRs("tickDevelopments", s, () => tickDevelopments(s, parcels));
   // Player site-risk can slip a job after econ settled it. Put the SF back
   // into the queue and out of stock — same identity as city funding slips.
@@ -1834,8 +1834,8 @@ function* tickMonthSteps(
   // other buyers work the tape too (actions.ts tickListingAbsorption, its two steps)
   viaRs("tickEarlyLooks", s, () => tickEarlyLooks(s));
   reviewTape(s, parcels);
-  tickBrokerSurvey(s, parcels);     // every class, each quarter: the brokers' indications
-  tickLandSurvey(s, parcels);       // ...and so does dirt
+  viaRs("tickBrokerSurvey", s, () => tickBrokerSurvey(s, parcels));     // every class, each quarter: the brokers' indications
+  viaRs("tickLandSurvey", s, () => tickLandSurvey(s, parcels));       // ...and so does dirt
   tickPortfolios(s, parcels);        // and the package market, where books trade whole
   viaRs("tickTakePrivateApproach", s, () => tickTakePrivateApproach(s, parcels)); // and a board that wants out rings the buyers who could close
   viaRs("tickTalks", s, () => tickTalks(s, parcels)); // a negotiation left open goes stale

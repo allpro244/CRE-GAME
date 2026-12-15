@@ -3918,6 +3918,24 @@ export function setFlatsPricing(s: GameState, bbl: string, mode: "office" | "set
 }
 
 /**
+ * THE FLATS' POSTED TERMS BEYOND THE ASK (FLATS_SEARCH_PLAN.md step 6): weeks
+ * free on a new lease (0-12; null: none, or the leasing office's own when it
+ * prices from the cards) and the renewal offered a sitting tenant. Posted,
+ * not negotiated: each household takes them or walks.
+ */
+export function setFlatsTerms(s: GameState, bbl: string, t: { freeW?: number | null; renew?: "turn" | "ask" }): GameState {
+  const next = clone(s);
+  const h = next.holdings[bbl];
+  if (!h || h.groundLeased) return next;
+  if (t.freeW !== undefined) {
+    if (t.freeW === null) delete h.flatsFreeW;
+    else h.flatsFreeW = Math.max(0, Math.min(12, Math.round(t.freeW)));
+  }
+  if (t.renew !== undefined) { if (t.renew === "turn") delete h.flatsRenew; else h.flatsRenew = t.renew; }
+  return next;
+}
+
+/**
  * HOW THIS BUILDING IS RUN. Free to change and slow to matter, which is the
  * honest shape: you can switch the service level this afternoon and the
  * tenants will not have noticed for three years.
@@ -5434,7 +5452,7 @@ function ownSiteOnly(s: GameState, r: Rival, rec: ParcelRecord): number | undefi
  * the cursor; draws nothing.
  */
 const DISTRICT_LOTS = new WeakMap<string[], { parcels: ParcelTable; by: Map<string, string[]>; names: string[] }>();
-function canvass(s: GameState, parcels: ParcelTable, bbls: string[], r: Rival, n: number): string[] {
+export function canvass(s: GameState, parcels: ParcelTable, bbls: string[], r: Rival, n: number): string[] {
   if (!(n > 0) || !bbls.length) return [];
   let idx = DISTRICT_LOTS.get(bbls);
   if (!idx || idx.parcels !== parcels) {

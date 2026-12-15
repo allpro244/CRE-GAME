@@ -72,7 +72,7 @@ pub fn deed_sign(key: &str) -> f64 {
     match key { "noi" | "sold" | "borrowed" | "lpCalled" => 1.0, "debtSvc" | "leasing" | "capex" | "dev" | "bought" | "lpDistributed" => -1.0, _ => 0.0 }
 }
 /// tagDeed: the deed's own cash-flow line, one entry a month
-fn tag_deed(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
+pub fn tag_deed(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
     let sign = deed_sign(key);
     if sign == 0.0 || amt == 0.0 || !amt.is_finite() { return; }
     let month = s.month.0;

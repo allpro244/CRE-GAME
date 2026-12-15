@@ -7,6 +7,8 @@
 //   4 pavers on pedestals (a roof terrace)
 //   5 aluminium roof coating over old tar (the silver roofs of pre-war New York)
 //   6 black EPDM rubber, glued in wide sheets
+//   7 dark standing-seam metal (sheds and warehouses)
+// UV = the building's seed: where its drains, walkway pads and stains fall
 // Patterns are in world metres, so they line up across one building's volumes, and fade to their
 // average with distance so the overview does not crawl.
 shader_type spatial;
@@ -69,11 +71,30 @@ void fragment() {
 		float seam = abs(fract(p.y / 3.0 + 0.5 * step(0.5, fract(p.x / 15.0))) - 0.5);
 		c = tone * (1.0 + 0.5 * fine * smoothstep(0.485, 0.5, seam)) * (0.9 + 0.2 * blot);
 		rough = 0.7;
+	} else if (kind == 7) {
+		float rib = fract(p.x / 0.55);
+		c = tone * (rib < 0.08 ? 1.35 : (rib < 0.14 ? 0.7 : 1.0)) * mix(1.0, 0.92 + 0.16 * blot, mid);
+		rough = 0.45;
+		METALLIC = 0.6;
 	} else {
 		vec2 t = fract(p / 0.6);
 		float j = step(min(t.x, t.y), 0.03) * fine;
 		c = tone * (1.0 - 0.35 * j) * (0.92 + 0.16 * mix(0.5, hash(floor(p / 0.6)), mid));
 		rough = 0.8;
+	}
+	// every roof's own furniture, from its seed: drains (dark rings), a walkway of pale pads, and
+	// the dark stains that spread from plant and drains
+	vec2 sd = UV * 97.0;
+	if (kind != 3 && kind != 4) {
+		vec2 dg = (fract((p + sd * 13.0) / 11.0) - 0.5) * 11.0;
+		float dr = length(dg);
+		c *= 1.0 - 0.35 * mid * smoothstep(2.2, 0.4, dr) * (0.5 + 0.5 * blot);   // stain round the drain
+		if (dr < 0.18) c = vec3(0.05);                                          // the drain
+		float lane = abs(fract((p.x + p.y * 0.3 + sd.x * 7.0) / 23.0) - 0.5) * 23.0;
+		if (lane < 0.45 && kind != 7) {
+			vec2 pad = fract(vec2(p.x, p.y) / 0.62);
+			c = mix(c, vec3(0.5, 0.49, 0.46), fine * step(0.06, min(pad.x, pad.y)) * 0.85 + (1.0 - fine) * 0.12);   // walkway pads
+		}
 	}
 	ALBEDO = c;
 	ROUGHNESS = rough;

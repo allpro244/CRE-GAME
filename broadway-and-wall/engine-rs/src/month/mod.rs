@@ -56,6 +56,7 @@ pub mod subject;
 pub mod owners;
 pub mod dealview;
 pub mod holding;
+pub mod notesmonth;
 pub mod households;
 pub mod leasedesk;
 pub mod credit;

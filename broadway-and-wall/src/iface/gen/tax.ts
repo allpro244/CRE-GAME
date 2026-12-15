@@ -4,5 +4,5 @@ export * from "@/engine/tax";
 import * as T from "@/engine/tax";
 import { via } from "../runtime";
 
-export const fileTaxAppeal: typeof T.fileTaxAppeal = via("fileTaxAppeal", T.fileTaxAppeal, {"ret":"act","args":["state","parcels","json"]});
-export const taxAppealQuote: typeof T.taxAppealQuote = via("taxAppealQuote", T.taxAppealQuote, {"ret":"read","args":["state","parcels","json"]});
+export const fileTaxAppeal: typeof T.fileTaxAppeal = via("fileTaxAppeal", T.fileTaxAppeal, {"ret":"act","args":["state","parcels","bbl"]});
+export const taxAppealQuote: typeof T.taxAppealQuote = via("taxAppealQuote", T.taxAppealQuote, {"ret":"read","args":["state","parcels","bbl"]});

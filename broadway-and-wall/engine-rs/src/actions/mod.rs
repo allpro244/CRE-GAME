@@ -217,10 +217,8 @@ fn answer(name: &str, s: &mut GameState, args: &str) -> Result<String, String> {
     // action here may have moved this one before it refused, so a refusal hands back the copy
     let before = s.clone();
     let Some(o) = RUNS.iter().find_map(|run| run(name, s, &args)) else { return Err(format!("no action {name} in Rust")) };
-    if o.err.is_some() && !o.keep { *s = before; }
-    let Some(o) = RUNS.iter().find_map(|run| run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
     if let Some(why) = UNPORTED.with(|u| u.borrow_mut().take()) { return Err(format!("{name}: {why} is not in Rust yet")); }
-    if o.err.is_some() && !o.keep { s = before; }
+    if o.err.is_some() && !o.keep { *s = before; }
     // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
     // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy)
     else if o.err.is_none() && o.ret.is_none() && !o.keep { s.monthReserve = None; }

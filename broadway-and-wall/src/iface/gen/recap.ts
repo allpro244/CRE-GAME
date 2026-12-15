@@ -4,5 +4,5 @@ export * from "@/engine/recap";
 import * as T from "@/engine/recap";
 import { via } from "../runtime";
 
-export const recapBuyout: typeof T.recapBuyout = via("recapBuyout", T.recapBuyout, {"ret":"act","args":["state","parcels","json"]});
-export const recapQuote: typeof T.recapQuote = via("recapQuote", T.recapQuote, {"ret":"read","args":["state","parcels","json"]});
+export const recapBuyout: typeof T.recapBuyout = via("recapBuyout", T.recapBuyout, {"ret":"act","args":["state","parcels","bbl"]});
+export const recapQuote: typeof T.recapQuote = via("recapQuote", T.recapQuote, {"ret":"read","args":["state","parcels","bbl"]});

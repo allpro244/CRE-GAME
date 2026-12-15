@@ -4,5 +4,5 @@ export * from "@/engine/zoning";
 import * as T from "@/engine/zoning";
 import { via } from "../runtime";
 
-export const contestLandmark: typeof T.contestLandmark = via("contestLandmark", T.contestLandmark, {"ret":"act","args":["state","parcels","json"]});
-export const fileVariance: typeof T.fileVariance = via("fileVariance", T.fileVariance, {"ret":"act","args":["state","parcels","json","json"]});
+export const contestLandmark: typeof T.contestLandmark = via("contestLandmark", T.contestLandmark, {"ret":"act","args":["state","parcels","bbl"]});
+export const fileVariance: typeof T.fileVariance = via("fileVariance", T.fileVariance, {"ret":"act","args":["state","parcels","bbl","json"]});

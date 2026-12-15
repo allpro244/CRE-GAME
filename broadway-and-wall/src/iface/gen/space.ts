@@ -5,7 +5,7 @@ import * as T from "@/engine/space";
 import { via } from "../runtime";
 
 export const availability: typeof T.availability = via("availability", T.availability, {"ret":"read","args":["econ","json"]});
-export const blockKey: typeof T.blockKey = via("blockKey", T.blockKey, {"ret":"read","args":["json"]});
+export const blockKey: typeof T.blockKey = via("blockKey", T.blockKey, {"ret":"read","args":["rec"]});
 export const deliverySchedule: typeof T.deliverySchedule = via("deliverySchedule", T.deliverySchedule, {"ret":"read","args":["econ","json","json"]});
 export const legDemand: typeof T.legDemand = via("legDemand", T.legDemand, {"ret":"read","args":["json"]});
 export const legRent: typeof T.legRent = via("legRent", T.legRent, {"ret":"read","args":["json"]});

@@ -4,4 +4,4 @@ export * from "@/engine/raise";
 import * as T from "@/engine/raise";
 import { via } from "../runtime";
 
-export const cancelRaise: typeof T.cancelRaise = via("cancelRaise", T.cancelRaise, {"ret":"act","args":["state","json"]});
+export const cancelRaise: typeof T.cancelRaise = via("cancelRaise", T.cancelRaise, {"ret":"act","args":["state","bbl"]});

@@ -119,15 +119,6 @@ export interface RsDrive {
 /** tickSplits' return, `[added, records]`: did it record a lot this month (anything but an empty list)? */
 const recorded = (ret: unknown): boolean => !Array.isArray(ret) || !Array.isArray(ret[0]) || ret[0].length > 0;
 function sideOf(t: RsTable): Record<string, { run: (s: GameState, ret: unknown) => unknown; reads: (ret: unknown) => boolean }> {
-/**
- * STEPS WHOSE ARGUMENTS READ NO FIELD OF THE STATE, so they run on the held state: what they are handed is module
- * memory keyed on the state's identity (credit.ts locMemoOf) and the month's own locals (drawnAtOpen). Every other
- * step with arguments reads them off the game's object, which is stale while Rust holds it, and crosses.
- */
-const HELD_ARGS = new Set(["holdingsMonth", "debtClaims"]);
-/** Side effects that write only module memory keyed on the state's identity: no need for the state back. */
-const SIDE_STATELESS = new Set(["holdingsMonth", "debtClaims"]);
-function sideOf(t: RsTable): Record<string, (s: GameState, ret: unknown) => unknown> {
   return {
     // the table takes the month's recorded lots from the state: only a month that recorded one needs it back (the
     // step returns the lots it added; with none, restoreCuts finds nothing it has not drawn at the month's opening)
@@ -213,7 +204,6 @@ export function installRsDrive(rs: RsEngine, t: RsTable, adjacency: Record<strin
     if (o.skip?.has(name) || (o.only && !o.only.has(name))) { release(s); return run(); }
     // a step handed more than the state (a deed, its month's income) crosses with it: the held state is given back
     // first, unless its arguments never read the state (HELD_ARGS)
-    // a step handed more than the state (a deed, its month's income) crosses with it: the held state is given back first
     if (o.held && heldOk && tsDepth === 0 && (!args || HELD_ARGS.has(name))) {
       if (!held) {
         const e = rs.state_hold(JSON.stringify(s, rsReplacer));
@@ -227,9 +217,6 @@ export function installRsDrive(rs: RsEngine, t: RsTable, adjacency: Record<strin
       // a step that leaves something outside the state reads the state it left: give it back first, where it reads it
       const sd = side[name];
       if (sd) { if (sd.reads(back)) { why(`given back for ${name}'s side effect`); release(s); } return sd.run(s, back); }
-      // a step that leaves something outside the state reads the state it left: give it back first
-      if (side[name] && SIDE_STATELESS.has(name)) return side[name](s, back);
-      if (side[name]) { why(`given back for ${name}'s side effect`); release(s); return side[name](s, back); }
       return back;
     }
     if (held) why(`given back for ${name}'s arguments`);

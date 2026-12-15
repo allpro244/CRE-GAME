@@ -4,5 +4,5 @@ export * from "@/engine/storyline";
 import * as T from "@/engine/storyline";
 import { via } from "../runtime";
 
-export const beatsBetween: typeof T.beatsBetween = via("beatsBetween", T.beatsBetween, {"ret":"read","args":["state","state"]});
+export const beatsBetween: typeof T.beatsBetween = via("beatsBetween", T.beatsBetween, {"ret":"read","args":["state","json"]});
 export const labelOf: typeof T.labelOf = via("labelOf", T.labelOf, {"ret":"read","args":["json","json"]});

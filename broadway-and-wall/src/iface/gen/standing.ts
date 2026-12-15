@@ -6,9 +6,8 @@ import { via } from "../runtime";
 
 export const firmTier: typeof T.firmTier = via("firmTier", T.firmTier, {"ret":"read","args":["state"]});
 export const ordinal: typeof T.ordinal = via("ordinal", T.ordinal, {"ret":"read","args":["json"]});
-export const periodRecap: typeof T.periodRecap = via("periodRecap", T.periodRecap, {"ret":"read","args":["state","state"]});
-export const positiveLeverage: typeof T.positiveLeverage = via("positiveLeverage", T.positiveLeverage, {"ret":"read","args":["state","parcels"]});
 export const periodRecap: typeof T.periodRecap = via("periodRecap", T.periodRecap, {"ret":"read","args":["state","json"]});
+export const positiveLeverage: typeof T.positiveLeverage = via("positiveLeverage", T.positiveLeverage, {"ret":"read","args":["state","parcels"]});
 export const returnsToDate: typeof T.returnsToDate = via("returnsToDate", T.returnsToDate, {"ret":"read","args":["state","parcels"]});
 export const rivalEquity: typeof T.rivalEquity = via("rivalEquity", T.rivalEquity, {"ret":"read","args":["json","json"]});
 export const streetStanding: typeof T.streetStanding = via("streetStanding", T.streetStanding, {"ret":"read","args":["state","parcels","json"]});

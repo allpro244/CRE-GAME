@@ -4,4 +4,4 @@ export * from "@/engine/deliveryNotice";
 import * as T from "@/engine/deliveryNotice";
 import { via } from "../runtime";
 
-export const deliveryWorthCeremony: typeof T.deliveryWorthCeremony = via("deliveryWorthCeremony", T.deliveryWorthCeremony, {"ret":"read","args":["state","parcels","json"]});
+export const deliveryWorthCeremony: typeof T.deliveryWorthCeremony = via("deliveryWorthCeremony", T.deliveryWorthCeremony, {"ret":"read","args":["state","parcels","bbl"]});

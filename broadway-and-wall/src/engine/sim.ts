@@ -2045,10 +2045,6 @@ function* tickMonthSteps(
   // the line drawn as the month opens (the turn of the month does not move it): read here, in TypeScript, so the
   // month's first step runs inside the Rust stretch rather than crossing on its own
   const drawnAtOpen = s.loc?.drawnTotal ?? 0;
-  // the line's draws as the month opens (read here, in TypeScript: the month's turn below does not move them)
-  const drawnAtOpen = s.loc?.drawnTotal ?? 0;
-  // ...and the month's Rust stretch opens WITH its turn, so monthOpens runs on the held state instead of crossing
-  // on its own (a full crossing a month, ~0.2 s held: RUST_PORT_PLAN.md, the crossing profile)
   monthMark(s, "rs");
   // the month turns (the Rust month's first line; the save fix-ups above change nothing in a game that is current)
   viaRs("monthOpens", s, () => { s.month++; });

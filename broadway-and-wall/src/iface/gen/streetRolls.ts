@@ -4,4 +4,5 @@ export * from "@/engine/streetRolls";
 import * as T from "@/engine/streetRolls";
 import { via } from "../runtime";
 
+export const leaseOutlook: typeof T.leaseOutlook = via("leaseOutlook", T.leaseOutlook, {"ret":"read","args":["state","parcels","bbl","json"]});
 export const lookingFor: typeof T.lookingFor = via("lookingFor", T.lookingFor, {"ret":"read","args":["state","json"]});

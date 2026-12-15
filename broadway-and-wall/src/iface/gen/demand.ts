@@ -6,4 +6,4 @@ import { via } from "../runtime";
 
 export const blockReport: typeof T.blockReport = via("blockReport", T.blockReport, {"ret":"read","args":["state","parcels","json"]});
 export const demandNow: typeof T.demandNow = via("demandNow", T.demandNow, {"ret":"read","args":["state","rec"]});
-export const isCivicLand: typeof T.isCivicLand = via("isCivicLand", T.isCivicLand, {"ret":"read","args":["state","json"]});
+export const isCivicLand: typeof T.isCivicLand = via("isCivicLand", T.isCivicLand, {"ret":"read","args":["state","bbl"]});

@@ -5,9 +5,8 @@ import * as T from "@/engine/debt";
 import { via } from "../runtime";
 
 export const advanceFactor: typeof T.advanceFactor = via("advanceFactor", T.advanceFactor, {"ret":"read","args":["state","json"]});
-export const buyRateCap: typeof T.buyRateCap = via("buyRateCap", T.buyRateCap, {"ret":"act","args":["state","parcels","json"]});
-export const capStrikeFor: typeof T.capStrikeFor = via("capStrikeFor", T.capStrikeFor, {"ret":"read","args":["state","json"]});
 export const buyRateCap: typeof T.buyRateCap = via("buyRateCap", T.buyRateCap, {"ret":"act","args":["state","parcels","bbl"]});
+export const capStrikeFor: typeof T.capStrikeFor = via("capStrikeFor", T.capStrikeFor, {"ret":"read","args":["state","json"]});
 export const covenantNoiYr: typeof T.covenantNoiYr = via("covenantNoiYr", T.covenantNoiYr, {"ret":"read","args":["state","rec","holding"]});
 export const covenantTestMonth: typeof T.covenantTestMonth = via("covenantTestMonth", T.covenantTestMonth, {"ret":"read","args":["json"]});
 export const creditDiscount: typeof T.creditDiscount = via("creditDiscount", T.creditDiscount, {"ret":"read","args":["state","json"]});
@@ -21,9 +20,8 @@ export const loanLender: typeof T.loanLender = via("loanLender", T.loanLender, {
 export const loanMin: typeof T.loanMin = via("loanMin", T.loanMin, {"ret":"read","args":["state","json"]});
 export const ltv: typeof T.ltv = via("ltv", T.ltv, {"ret":"read","args":["rec","state","holding","parcels"]});
 export const ltvTested: typeof T.ltvTested = via("ltvTested", T.ltvTested, {"ret":"read","args":["json"]});
-export const mezzQuote: typeof T.mezzQuote = via("mezzQuote", T.mezzQuote, {"ret":"read","args":["state","parcels","json"]});
-export const onIncome: typeof T.onIncome = via("onIncome", T.onIncome, {"ret":"read","args":["json"]});
 export const mezzQuote: typeof T.mezzQuote = via("mezzQuote", T.mezzQuote, {"ret":"read","args":["state","parcels","bbl"]});
+export const onIncome: typeof T.onIncome = via("onIncome", T.onIncome, {"ret":"read","args":["json"]});
 export const payOffDue: typeof T.payOffDue = via("payOffDue", T.payOffDue, {"ret":"read","args":["json","json","json"]});
 export const payOffLoan: typeof T.payOffLoan = via("payOffLoan", T.payOffLoan, {"ret":"act","args":["json"]});
 export const paydownLoan: typeof T.paydownLoan = via("paydownLoan", T.paydownLoan, {"ret":"act","args":["json"]});
@@ -32,7 +30,6 @@ export const prepayPenalty: typeof T.prepayPenalty = via("prepayPenalty", T.prep
 export const productById: typeof T.productById = via("productById", T.productById, {"ret":"read","args":["json"]});
 export const productSpread: typeof T.productSpread = via("productSpread", T.productSpread, {"ret":"read","args":["state","json","json"]});
 export const rateCapCost: typeof T.rateCapCost = via("rateCapCost", T.rateCapCost, {"ret":"read","args":["json"]});
-export const refiQuotes: typeof T.refiQuotes = via("refiQuotes", T.refiQuotes, {"ret":"read","args":["state","parcels","json"]});
 export const refiQuotes: typeof T.refiQuotes = via("refiQuotes", T.refiQuotes, {"ret":"read","args":["state","parcels","bbl"]});
 export const refinance: typeof T.refinance = via("refinance", T.refinance, {"ret":"act","args":["json"]});
 export const relAdvance: typeof T.relAdvance = via("relAdvance", T.relAdvance, {"ret":"read","args":["state","json"]});

@@ -161,6 +161,7 @@ fn owner_by_id(s: &GameState, p: &JsMap<ParcelRecord>, id: &str) -> Value {
     match h { Some(h) if h.id == id => view_of_holder(s, p, &town, &h, &book), _ => Value::Null }
 }
 
+#[allow(dead_code)]
 fn all_owners(s: &GameState, p: &JsMap<ParcelRecord>) -> Value {
     let idx = owner_index(s, p);
     let town = Town::new(s, p);
@@ -178,7 +179,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
     Some(match name {
         "ownerAt" => lots::with_parcels(|p| owner_at(s, p, arg_str(a, 0))),
         "ownerById" => lots::with_parcels(|p| owner_by_id(s, p, arg_str(a, 0))),
-        "allOwners" => lots::with_parcels(|p| all_owners(s, p)),
+        // allOwners stays in TypeScript until mark_rival marks every firm as markRival does (seed 550991, r30, jittered)
         // ownerIndex(s, parcels): its books as [id, deeds] pairs in their order, and the firms' ids
         "ownerIndex" => lots::with_parcels(|p| {
             let idx = owner_index(s, p);

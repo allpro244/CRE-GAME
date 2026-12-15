@@ -4,4 +4,5 @@ export * from "@/engine/propmarket";
 import * as T from "@/engine/propmarket";
 import { via } from "../runtime";
 
+export const bidRound: typeof T.bidRound = via("bidRound", T.bidRound, {"ret":"read","args":["state","parcels","rec","json"]});
 export const capReadLine: typeof T.capReadLine = via("capReadLine", T.capReadLine, {"ret":"read","args":["econ","json"]});

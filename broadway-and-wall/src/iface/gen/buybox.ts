@@ -5,7 +5,7 @@ import * as T from "@/engine/buybox";
 import { via } from "../runtime";
 
 export const buyBoxSet: typeof T.buyBoxSet = via("buyBoxSet", T.buyBoxSet, {"ret":"read","args":["json"]});
-export const inBuyBox: typeof T.inBuyBox = via("inBuyBox", T.inBuyBox, {"ret":"read","args":["state","parcels","json","json"]});
+export const inBuyBox: typeof T.inBuyBox = via("inBuyBox", T.inBuyBox, {"ret":"read","args":["state","parcels","bbl","json"]});
 export const landPencils: typeof T.landPencils = via("landPencils", T.landPencils, {"ret":"read","args":["rec","econ","json"]});
 export const sitesThatPencil: typeof T.sitesThatPencil = via("sitesThatPencil", T.sitesThatPencil, {"ret":"read","args":["state","parcels","json"]});
 export const suggestBuyBox: typeof T.suggestBuyBox = via("suggestBuyBox", T.suggestBuyBox, {"ret":"read","args":["state","parcels"]});

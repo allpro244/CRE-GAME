@@ -4,4 +4,4 @@ export * from "@/engine/lotsplitGeom";
 import * as T from "@/engine/lotsplitGeom";
 import { via } from "../runtime";
 
-export const siteGeometry: typeof T.siteGeometry = via("siteGeometry", T.siteGeometry, {"ret":"read","args":["json","json","json","json"]});
+export const siteGeometry: typeof T.siteGeometry = via("siteGeometry", T.siteGeometry, {"ret":"read","args":["json","json","json","bbl"]});

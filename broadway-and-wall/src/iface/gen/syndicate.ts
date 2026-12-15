@@ -5,4 +5,4 @@ import * as T from "@/engine/syndicate";
 import { via } from "../runtime";
 
 export const ffAvailable: typeof T.ffAvailable = via("ffAvailable", T.ffAvailable, {"ret":"read","args":["state"]});
-export const syndicateView: typeof T.syndicateView = via("syndicateView", T.syndicateView, {"ret":"read","args":["state","parcels","json"]});
+export const syndicateView: typeof T.syndicateView = via("syndicateView", T.syndicateView, {"ret":"read","args":["state","parcels","bbl"]});

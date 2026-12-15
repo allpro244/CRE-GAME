@@ -4,8 +4,8 @@ export * from "@/engine/jv";
 import * as T from "@/engine/jv";
 import { via } from "../runtime";
 
-export const buyOutPartner: typeof T.buyOutPartner = via("buyOutPartner", T.buyOutPartner, {"ret":"act","args":["state","parcels","json"]});
+export const buyOutPartner: typeof T.buyOutPartner = via("buyOutPartner", T.buyOutPartner, {"ret":"act","args":["state","parcels","bbl"]});
 export const buyoutCost: typeof T.buyoutCost = via("buyoutCost", T.buyoutCost, {"ret":"read","args":["state","parcels","holding"]});
-export const fundTakesSiteShare: typeof T.fundTakesSiteShare = via("fundTakesSiteShare", T.fundTakesSiteShare, {"ret":"act","args":["state","parcels","json","json"]});
-export const sellStake: typeof T.sellStake = via("sellStake", T.sellStake, {"ret":"act","args":["state","parcels","json","json"]});
-export const stakeQuote: typeof T.stakeQuote = via("stakeQuote", T.stakeQuote, {"ret":"read","args":["state","parcels","json","json"]});
+export const fundTakesSiteShare: typeof T.fundTakesSiteShare = via("fundTakesSiteShare", T.fundTakesSiteShare, {"ret":"act","args":["state","parcels","bbl","json"]});
+export const sellStake: typeof T.sellStake = via("sellStake", T.sellStake, {"ret":"act","args":["state","parcels","bbl","json"]});
+export const stakeQuote: typeof T.stakeQuote = via("stakeQuote", T.stakeQuote, {"ret":"read","args":["state","parcels","bbl","json"]});

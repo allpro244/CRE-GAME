@@ -4,7 +4,7 @@ export * from "@/engine/leasehold";
 import * as T from "@/engine/leasehold";
 import { via } from "../runtime";
 
-export const buyLandBack: typeof T.buyLandBack = via("buyLandBack", T.buyLandBack, {"ret":"act","args":["state","parcels","json"]});
+export const buyLandBack: typeof T.buyLandBack = via("buyLandBack", T.buyLandBack, {"ret":"act","args":["state","parcels","bbl"]});
 export const landBuybackCost: typeof T.landBuybackCost = via("landBuybackCost", T.landBuybackCost, {"ret":"read","args":["state","parcels","holding"]});
-export const leaseholdQuote: typeof T.leaseholdQuote = via("leaseholdQuote", T.leaseholdQuote, {"ret":"read","args":["state","parcels","json"]});
-export const sellLandLeaseBack: typeof T.sellLandLeaseBack = via("sellLandLeaseBack", T.sellLandLeaseBack, {"ret":"act","args":["state","parcels","json"]});
+export const leaseholdQuote: typeof T.leaseholdQuote = via("leaseholdQuote", T.leaseholdQuote, {"ret":"read","args":["state","parcels","bbl"]});
+export const sellLandLeaseBack: typeof T.sellLandLeaseBack = via("sellLandLeaseBack", T.sellLandLeaseBack, {"ret":"act","args":["state","parcels","bbl"]});

@@ -411,7 +411,7 @@ func _rebuild_pick() -> void:
 			by_bbl[bbl].append(i)
 
 
-# --shot=out.png [--view=x,y,dist,yaw_deg,tilt] [--time=H] [--month=1..12] [--weather=K] [--tier=0|1|2] [--frames=N]
+# --shot=out.png [--msgs=page_messages.jsonl] [--hover=bbl] [--view=x,y,dist,yaw_deg,tilt] [--time=H] [--month=1..12] [--weather=K] [--tier=0|1|2] [--frames=N]
 # Build the city from --payload-file, put the camera there (payload metres: x east, y north),
 # save one picture and quit. For checking the look without the game.
 func _one_shot(out: String) -> void:
@@ -446,8 +446,9 @@ func _one_shot(out: String) -> void:
 				yaw = deg_to_rad(float(w[2]))
 				set_walking(true)
 				if w.size() > 3: walk_pitch = deg_to_rad(float(w[3]))
-			"--ipc-file":
-				# --- buildings: page messages recorded from the real game (a JSON array, or one per line), replayed in order
+			"--msgs", "--ipc-file":
+				# --- buildings: --msgs=<file>: page→Godot messages (a JSON array, or JSONL: one message a line),
+				# fed in order through the IPC handler after the world is built ({t:"sel",...}, {t:"owned",...}...)
 				var txt := FileAccess.get_file_as_string(kv[1])
 				var arr = JSON.parse_string(txt)
 				if not (arr is Array):

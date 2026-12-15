@@ -2202,6 +2202,7 @@ func _kit_materials() -> Dictionary:
 		"pot": _kit(_lin("8a4a2c"), 0.8),
 		"slab": _kit(Color(0.78, 0.78, 0.76), 0.8, 0.0, "concrete_wall_008", 2.0),   # balcony slabs: the slab's own concrete
 		"glass": _kit(Color(0.08, 0.1, 0.12), 0.08, 0.3),
+		"stoop": _kit(Color(0.86, 0.78, 0.68), 0.8, 0.0, "concrete_wall_008", 1.5),   # dressed limestone, like the door surrounds
 		"balslab": _kit(Color(0.72, 0.72, 0.7), 0.7),   # balcony slabs: painted, edge and soffit alike
 		"fascia": _kit(Color("3a3835"), 0.35, 0.6),   # dark bronze-grey metal
 		"railglass": _railglass(),   # balustrade glass: see-through, glossy, a little green

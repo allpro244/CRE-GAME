@@ -35,7 +35,8 @@ uniform vec4 fam_e[64];   // frame colour rgb (linear), rusticated base (0/1)
 uniform vec4 fam_f[64];   // texture layer, metres per texture tile, recolour (0..1), staggered windows (share of bay)
 uniform vec4 fam_g[64];
 uniform sampler2D ghost_atlas : hint_default_black, filter_linear_mipmap;   // ghost signs' painted words
-const float GHOST_W[24] = float[](0.743, 0.597, 0.429, 0.696, 0.494, 0.525, 0.476, 0.401, 0.675, 0.707, 0.546, 0.804, 0.504, 0.413, 0.287, 0.502, 0.346, 0.360, 0.348, 0.274, 0.466, 0.501, 0.366, 0.556);
+const float GHOST_W[40] = float[](0.743, 0.597, 0.429, 0.696, 0.494, 0.525, 0.476, 0.401, 0.675, 0.707, 0.546, 0.804, 0.829, 0.575, 0.469, 0.775, 0.760, 0.883, 0.630, 0.946, 0.504, 0.413, 0.287, 0.502, 0.346, 0.360, 0.348, 0.274, 0.466, 0.501, 0.366, 0.556, 0.575, 0.369, 0.322, 0.508, 0.518, 0.592, 0.431, 0.656);
+const float GHOST_ROWS = 40.0;   // twenty words a face: 0-11 the ghost signs' trades, 12-19 window lettering
 global uniform float city_wet;   // atmosphere.gd: 0 dry .. 1 raining
 #include "res://snow.gdshaderinc"   // light's city_snow (declares the global itself)   // accent colour rgb (linear: spandrels, panels, shutters), pier width (m)
 
@@ -226,7 +227,9 @@ vec3 enamel(vec3 a, vec2 m, float seed) {
 	vec3 g = mix(a, vec3(lum(a)), 0.4 + 0.15 * pn);
 	g = mix(g, vec3(0.5, 0.5, 0.48), 0.12 + 0.12 * pn);   // chalking
 	g *= 0.92 + 0.12 * vnoise(m * vec2(4.0, 1.0) + seed);
-	return mix(g, vec3(0.22, 0.13, 0.08), 0.25 * smoothstep(0.75, 0.95, vnoise(vec2(m.x * 6.0, m.y * 0.4) + seed * 3.0)));
+	// most buildings keep their panels clean; the odd neglected one shows rust from its fixings
+	float neglect = step(0.75, fract(seed * 13.7));
+	return mix(g, vec3(0.22, 0.13, 0.08), 0.08 * neglect * smoothstep(0.75, 0.95, vnoise(vec2(m.x * 6.0, m.y * 0.4) + seed * 3.0)));
 }
 
 // Graffiti on a closed roll-down gate: bubble-letter tags drawn from the iso-lines of a noise
@@ -1250,7 +1253,9 @@ Surf storey(Ctx c, Surf S) {
 		if (sd < 0.0) sd += fh;
 		float tail = exp(-sd * 0.75) * smoothstep(ow + 0.15, ow * 0.2, abs(qx));
 		float stripe = smoothstep(0.35, 0.85, vnoise(vec2(qx * 7.0 + c.cell * 13.0 + c.seed * 31.0, sd * 0.35 + c.fl * 3.1)));
-		W.alb *= 1.0 - (0.22 + 0.45 * stripe) * (0.35 + c.wear) * tail;
+		// painted metal and glazed panels shed the rain clean: a third of masonry's staining
+		float shed = (c.kind == K_MIDC || c.kind == K_RIBBON || c.kind == K_METAL || c.kind == K_CURTAIN || c.kind == K_CONTEMP) ? 0.33 : 1.0;
+		W.alb *= 1.0 - (0.22 + 0.45 * stripe) * (0.35 + c.wear) * tail * shed;
 		return W;
 	}
 	// a balconette: wrought-iron bars across the lower window on some floors
@@ -1298,20 +1303,18 @@ Surf storey(Ctx c, Surf S) {
 		s.alb = mix(s.alb, vec3(0.30, 0.32, 0.30), milky);
 		s.rough = mix(0.08, 0.2, milky);
 	}
-	// over a shop, the odd upstairs tenant (a tailor, a dentist, a lawyer) gilds its name on the
-	// glass: a line of gold-leaf letters across the middle, shaded edges, not meant to be read
+	// over a shop, the odd upstairs tenant (a tailor, a dentist, a lawyer) gilds its trade on the
+	// glass in sign-writer's letters, one word across the middle of the window
 	if (c.gk == G_SHOP && c.fl == 1.0 && hash(vec2(floor(c.m.x / (c.b * 3.0)), c.seed * 19.0)) < 0.3) {
-		float ly = (g.y - (y0 + (y1 - y0) * 0.45)) / 0.2;
-		if (abs(ly) < 1.0 && abs(g.x) < hw - 0.12) {
-			vec2 lc = vec2(g.x / 0.13, ly * 2.5);
-			float li = floor(lc.x);
-			float lh = hash(vec2(li, c.cell + c.seed * 7.0));
-			vec2 lf = vec2(fract(lc.x), lc.y * 0.5 + 0.5);
-			ivec2 bit = ivec2(int(lf.x * 3.0), int(lf.y * 5.0));
-			int pattern = int(lh * 32767.0);
-			bool on = lf.x > 0.12 && lf.x < 0.88 && ((pattern >> (bit.y * 3 + bit.x)) & 1) != 0;
-			if (lh < 0.12) on = false;   // a space between words
-			if (on) { s.alb = vec3(0.8, 0.6, 0.25); s.metal = 0.9; s.rough = 0.25; s.emi = vec3(0.0); }
+		float tr = floor(hash(vec2(floor(c.m.x / (c.b * 3.0)), c.seed * 23.0)) * 8.0);
+		int row = (hash(vec2(c.seed, 33.0)) < 0.5 ? 0 : 20) + 12 + int(tr);
+		float lw = (2.0 * hw - 0.3);
+		float lh = min(0.22, lw / (GHOST_W[row] * 8.0));   // the word's height: as big as fits
+		float ww = GHOST_W[row] * 8.0 * lh;
+		vec2 gq = vec2((g.x + ww * 0.5) / ww, (g.y - (y0 + (y1 - y0) * 0.45) + lh * 0.5) / lh);
+		if (gq.x > 0.0 && gq.x < 1.0 && gq.y > 0.0 && gq.y < 1.0) {
+			float mk = texture(ghost_atlas, vec2(gq.x * GHOST_W[row], (float(row) + 1.0 - gq.y) / GHOST_ROWS)).r;
+			if (mk > 0.5) { s.alb = vec3(0.8, 0.6, 0.25); s.metal = 0.9; s.rough = 0.25; s.emi = vec3(0.0); }
 		}
 	}
 	return s;
@@ -1366,7 +1369,7 @@ Surf party_wall(Ctx c, Surf S) {
 			float bw = 0.035 * (y1 - y0);
 			if (min(min(x - x0, x1 - x), min(y - y0, y1 - y)) < bw) col = ink;   // the border
 			// one to three lines: the big word on top, smaller under it
-			int face = hash(vec2(c.seed, 33.0)) < 0.5 ? 0 : 12;
+			int face = hash(vec2(c.seed, 33.0)) < 0.5 ? 0 : 20;
 			int nl = 1 + int(floor(hash(vec2(c.seed, 41.0)) * 3.0));
 			float slot = 1.0 / float(nl);
 			for (int k = 0; k < 3; k++) {
@@ -1383,7 +1386,7 @@ Surf party_wall(Ctx c, Surf S) {
 				float cy = y0 + (y1 - y0) * (lv0 + lv1) * 0.5;
 				vec2 g = vec2((x - (cx - ww * 0.5)) / ww, (y - (cy - sh * 0.5)) / sh);
 				if (g.x > 0.0 && g.x < 1.0 && g.y > 0.0 && g.y < 1.0) {
-					vec2 auv = vec2(g.x * GHOST_W[row], (float(row) + 1.0 - g.y) / 24.0);
+					vec2 auv = vec2(g.x * GHOST_W[row], (float(row) + 1.0 - g.y) / GHOST_ROWS);
 					float m = texture(ghost_atlas, auv).r;
 					col = mix(col, ink, m);
 				}
@@ -1599,7 +1602,8 @@ void fragment() {
 	float streak = vnoise(vec2(m.x * 1.9 + c.seed * 11.0, m.y * 0.07));
 	// grime: splash at the foot (darkest in the first half metre), long streaks, soot under the cornice
 	float soot = vnoise(vec2(m.x * 0.9 + c.seed * 7.0, m.y * 0.25));
-	float dirt = grime * (0.22 * smoothstep(1.8, 0.0, m.y) + 0.18 * smoothstep(0.5, 0.0, m.y) + 0.22 * smoothstep(0.55, 0.95, streak) * smoothstep(0.0, 6.0, top - m.y)
+	float shed_k = (int(FC.x) == K_MIDC || int(FC.x) == K_RIBBON || int(FC.x) == K_METAL || int(FC.x) == K_CONTEMP) ? 0.33 : 1.0;   // panels shed streaks
+	float dirt = grime * (0.22 * smoothstep(1.8, 0.0, m.y) + 0.18 * smoothstep(0.5, 0.0, m.y) + 0.22 * shed_k * smoothstep(0.55, 0.95, streak) * smoothstep(0.0, 6.0, top - m.y)
 		+ (0.12 + 0.16 * soot) * smoothstep(top - 4.0, top - 0.6, m.y) * smoothstep(top + 0.5, top - 0.6, m.y));
 	c.wall = base * (0.88 + 0.24 * big) * (1.0 - dirt);
 	c.tr = trim_in * (0.9 + 0.2 * big) * (1.0 - dirt * 0.7);

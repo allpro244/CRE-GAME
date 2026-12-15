@@ -13,14 +13,17 @@ float vnoise(vec2 p) {
 void fragment() {
 	float fh = max(UV2.x, 2.5);
 	float below = mod(UV.y, fh);                        // metres under the landing above
-	// streaks hang from the platform's front bars and bracket feet, uneven in length
-	float col = vnoise(vec2(UV.x * 5.0, floor(UV.y / fh) * 3.1));
-	float len = 0.6 + 1.6 * col;
-	float st = smoothstep(0.6, 0.85, vnoise(vec2(UV.x * 9.0, UV.y * 0.25))) * exp(-below / len);
-	st += 0.3 * exp(-below / 0.2);                    // the stain right under the deck
-	st *= smoothstep(0.0, 0.3, UV.x) * smoothstep(0.0, 0.3, (UV2.y - UV.x));
+	// rust runs only from where the escape is fixed to the wall: the three bracket feet of each
+	// landing (blender/build_kit.py: 0.3 m in from each end and the middle), and fades within 1.5 m
+	float st = 0.0;
+	for (int k = 0; k < 3; k++) {
+		float ax = k == 0 ? 0.4 : (k == 1 ? 2.8 : 5.2);
+		float w = 0.05 + 0.04 * vnoise(vec2(UV.y * 1.5, float(k) * 7.0));
+		float run = exp(-below / (0.5 + 1.0 * vnoise(vec2(float(k), floor(UV.y / fh)))));
+		st += smoothstep(w, 0.0, abs(UV.x - ax - 0.02 * sin(UV.y * 3.0))) * run * smoothstep(0.62, 0.8, below + 0.7);
+	}
 	vec3 rust = vec3(0.2, 0.09, 0.045);
 	ALBEDO = rust * (0.8 + 0.3 * vnoise(UV * 20.0));
 	ROUGHNESS = 0.9;
-	ALPHA = clamp(st * 0.6, 0.0, 0.45);
+	ALPHA = clamp(st * 0.4, 0.0, 0.3);
 }

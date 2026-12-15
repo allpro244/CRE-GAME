@@ -38,6 +38,7 @@ COLS = {
     "pot": (0.55, 0.28, 0.16), "glass": (0.2, 0.25, 0.28), "slab": (0.6, 0.6, 0.58),
     "railglass": (0.45, 0.52, 0.55), "foliage": (0.1, 0.22, 0.07), "chair": (0.2, 0.2, 0.21),
     "canvas": (0.85, 0.82, 0.74), "balslab": (0.8, 0.8, 0.78), "fascia": (0.12, 0.12, 0.13),
+    "stoop": (0.42, 0.3, 0.24),
 }
 
 
@@ -328,21 +329,25 @@ def hatch():
 
 def steps():
     """a walk-up's stoop, on the wall at y = 0 reaching out along -y: a landing at 0.68 m and three
-    more 17 cm risers on 30 cm treads (NYC building code risers 7-7.75 in), brownstone cheek walls,
-    iron railings with balusters every 12 cm and a newel post at the foot"""
+    more 17 cm risers on 30 cm treads (NYC building code risers 7-7.75 in), in brownstone; each
+    tread's nosing overhangs its riser 4 cm (a shadow line under it) and is worn a centimetre
+    lower in the middle where feet go; cheek walls, iron railings with balusters every 12 cm and a
+    newel post at the foot"""
     p = Part("steps")
     W, R, T, LD = 1.8, 0.17, 0.30, 0.95
     for i in range(4):
         z = R * (4 - i)
         d = LD + T * i
-        p.box("coping", (0, -d / 2, z / 2), (W, d, z))
-        p.box("coping", (0, -d + 0.015, z - 0.02), (W + 0.04, 0.05, 0.04))   # the nosing
+        p.box("stoop", (0, -(d - 0.04) / 2, (z - 0.04) / 2), (W, d - 0.04, z - 0.04))   # the riser and the mass behind it
+        # the tread slab: full width at the ends, a centimetre lower across the worn middle
+        for x0, x1, dz in ((-W / 2, -0.45, 0.0), (-0.45, 0.45, -0.01), (0.45, W / 2, 0.0)):
+            p.box("stoop", ((x0 + x1) / 2, -(d + 0.04) / 2 + 0.02, z - 0.02 + dz / 2), (x1 - x0, d + 0.04, 0.04 + dz))
     for sx in (-1, 1):
         x = sx * (W / 2 + 0.11)
         for i in range(4):   # the cheek wall, stepping with the stair
             z = R * (4 - i) + 0.12
             d = LD + T * i
-            p.box("coping", (x, -d / 2, z / 2), (0.22, d, z))
+            p.box("stoop", (x, -d / 2, z / 2), (0.22, d, z))
         foot = (x, -(LD + T * 3) + 0.06, R + 0.12)
         top = (x, -LD + 0.1, R * 4 + 0.12)
         p.box("steel", (foot[0], foot[1], foot[2] + 0.5), (0.07, 0.07, 1.0))      # the newel post

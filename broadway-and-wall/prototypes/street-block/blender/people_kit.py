@@ -70,7 +70,7 @@ def make_armature(fem):
 
 # ------------------------------------------------------------------ the body
 # Region codes (UV2.x) say whose colour a part wears in the shader:
-TOP, BOTTOM, SKIN, HAIR, SHOE, BAG, PACK, PHONE, CANOPY, METAL, EYE, LIP, SLEEVE = range(13)
+TOP, BOTTOM, SKIN, HAIR, SHOE, BAG, PACK, PHONE, CANOPY, METAL, EYE, LIP, SLEEVE, BROW = range(14)
 # Part codes (UV.y) say what may be hidden per person: 0 body, 3 bag, 4 phone, 5 umbrella,
 # 6 long hair, 7 skirt, 8 backpack, 10 short hair; UV.x is the side (-1/+1).
 
@@ -100,7 +100,7 @@ def body(fem):
     neck1 = V((0, 0.012, 1.54), (0.05, 0.05))
     E = [(crotch, pelvis), (pelvis, waist_v), (waist_v, chest_v), (chest_v, top), (top, neck0), (neck0, neck1)]
     for s in (1, -1):
-        sho = V((s * (sh - 0.03), 0, 1.4), (0.065, 0.06))
+        sho = V((s * (sh - 0.03), 0, 1.375), (0.062, 0.058))
         elb = V((s * (sh + 0.02), -0.005, 1.13), (0.042, 0.042))
         wri = V((s * (sh + 0.025), 0.015, 0.9), (0.032, 0.028))
         hip = V((s * hp, 0, 0.88), (0.09, 0.09) if not fem else (0.095, 0.095))
@@ -135,10 +135,29 @@ def head_parts(fem, P):
         P.ellipsoid(c + Vector((s * 0.033, 0.088, 0.02)) * k, (0.012, 0.006, 0.008), EYE, "head", seg=6)
         P.ellipsoid(c + Vector((s * 0.085, 0.0, 0.0)) * k, (0.012, 0.022, 0.03), SKIN, "head", seg=6)
     P.ellipsoid(c + Vector((0, 0.088, -0.048)) * k, (0.022, 0.008, 0.007), LIP, "head", seg=6)
+    for s in (1, -1):
+        P.ellipsoid(c + Vector((s * 0.035, 0.09, 0.043)) * k, (0.022, 0.006, 0.0055), BROW, "head", seg=6)
     # hair: a cap on the crown (everyone), a crop at the back (10) or long hair (6)
-    P.ellipsoid(c + Vector((0, -0.012, 0.03)) * k, (0.092, 0.108, 0.1), HAIR, "head", seg=16, zmin=-0.15, face_cut=0.35)
+    P.ellipsoid(c + Vector((0, -0.008, 0.012)) * k, (0.094, 0.111, 0.124), HAIR, "head", seg=16, zmin=-0.3, face_cut=0.22)
     P.ellipsoid(c + Vector((0, -0.035, -0.01)) * k, (0.088, 0.08, 0.1), HAIR, "head", seg=10, part=10)
     P.ellipsoid(c + Vector((0, -0.045, -0.07)) * k, (0.1, 0.07, 0.17), HAIR, "head", seg=10, part=6)
+
+
+def hands_feet(fem, P):
+    """Shaped hands (a palm, four fingers curling in, a thumb) and shoes over the feet."""
+    k = 0.95 if fem else 1.0
+    sh = 0.175 if fem else 0.2
+    hp = 0.1 if fem else 0.095
+    for s, n in ((1, "R"), (-1, "L")):
+        w = Vector((s * (sh + 0.025), 0.015, 0.895)) * k        # the wrist
+        P.ellipsoid(w + Vector((-s * 0.004, 0.0, -0.045)) * k, (0.016, 0.042, 0.05), SKIN, "hand." + n, seg=8)
+        for i, dy in enumerate((-0.027, -0.009, 0.009, 0.026)):
+            ln = (0.034, 0.04, 0.038, 0.03)[i]
+            P.ellipsoid(w + Vector((-s * 0.008, dy, -0.095 - ln * 0.5)) * k, (0.009, 0.0095, ln * 0.6), SKIN, "hand." + n, seg=6)
+        P.ellipsoid(w + Vector((-s * 0.014, 0.04, -0.05)) * k, (0.01, 0.022, 0.011), SKIN, "hand." + n, seg=6)
+        # a shoe: a rounded toe box and a heel, over the foot
+        P.ellipsoid(Vector((s * hp, 0.055, 0.045)) * k, (0.052, 0.135, 0.05), SHOE, "foot." + n, seg=10)
+        P.ellipsoid(Vector((s * hp, -0.035, 0.05)) * k, (0.046, 0.06, 0.055), SHOE, "shin." + n, seg=8)
 
 
 def accessories(fem, P):
@@ -282,6 +301,7 @@ def build(fem, level):
     # rigid parts
     P = Parts()
     head_parts(fem, P)
+    hands_feet(fem, P)
     accessories(fem, P)
     skirt = bmesh.ops.create_cone(P.bm, cap_ends=False, segments=16, radius1=0.25 * k, radius2=0.15 * k, depth=0.36 * k)
     for v in skirt["verts"]:
@@ -324,8 +344,11 @@ def pose(rig, clip, t, fem):
             rot("thigh." + n, x=0.42 * math.sin(a))
             rot("shin." + n, x=-max(0.0, 0.75 * math.sin(a - 1.2)) - 0.08)
             rot("foot." + n, x=0.25 * math.sin(a - 0.5))
-            rot("upper_arm." + n, x=-0.32 * math.sin(a), z=s * 0.06)
-            rot("forearm." + n, x=0.25 + 0.15 * max(0.0, -math.sin(a)))
+            # arms hang a little away from the body and swing from the shoulder, the elbow
+            # bending more on the forward swing
+            rot("upper_arm." + n, x=-0.3 * math.sin(a), y=s * 0.1, z=s * 0.12)
+            rot("forearm." + n, x=0.3 + 0.3 * max(0.0, -math.sin(a)))
+            rot("hand." + n, x=0.15)
         pb["pelvis"].location = (0, 0.03 * abs(math.sin(w)) - 0.015, 0)
         rot("pelvis", y=0.06 * math.sin(w))
         rot("chest", y=-0.08 * math.sin(w), x=-0.04)
@@ -337,8 +360,9 @@ def pose(rig, clip, t, fem):
         rot("chest", x=0.015 * math.sin(2 * w), z=-0.02 * sway)
         rot("thigh.R", x=0.03, z=-0.02); rot("thigh.L", x=-0.05, z=0.03)
         rot("shin.L", x=-0.1)
-        rot("upper_arm.R", z=0.05); rot("upper_arm.L", z=-0.05)
-        rot("forearm.R", x=0.18); rot("forearm.L", x=0.18)
+        rot("upper_arm.R", z=0.12, y=0.1); rot("upper_arm.L", z=-0.12, y=-0.1)
+        rot("forearm.R", x=0.28); rot("forearm.L", x=0.22)
+        rot("hand.R", x=0.15); rot("hand.L", x=0.15)
         rot("head", x=0.04 * math.sin(w + 1.0), z=0.08 * math.sin(w * 0.5 + 2.0))
         if clip == "talk":
             # gestures with the hands while talking, a nod

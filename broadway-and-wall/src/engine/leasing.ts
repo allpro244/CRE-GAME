@@ -64,7 +64,7 @@ import { recordPropertyEvent, noteTenantMove } from "./history";
 import { flatUnitSf, seekerFirm, releaseSeeker, seekerSigned, playerTenantLeft, offerForPlayer, holdBack, stayOdds, staffMonth, catchShareOf } from "./streetRolls";
 
 import { supportableOcc, currentAskPsfYr, currentPackage } from "./absorption";
-import { assignTenantFloors, blocksOf, blockIdForSf, placeOnStack, matchBlock, typicalSuiteSf, stackForUse, remnantSf, DEMISE_PSF, BLOCK_PREM_GUARD, BLOCK_DISC_GUARD, drawTenantSf, sizeScale, sizeMean } from "./plates";
+import { assignTenantFloors, blocksOf, blocksRead, blockIdForSf, placeOnStack, matchBlock, typicalSuiteSf, stackForUse, remnantSf, DEMISE_PSF, BLOCK_PREM_GUARD, BLOCK_DISC_GUARD, drawTenantSf, sizeScale, sizeMean } from "./plates";
 import { money } from "./money";
 import { purseOf } from "./vehicles";
 import { tenantFin, tickTenantFin, tenantInsolvent, BACKGROUND_FAIL, tenantSqueeze, finGrade } from "./tenantBooks";
@@ -433,7 +433,8 @@ export function unitStatusByUse(rec: ParcelRecord, h: Holding, month: number): U
     }
     const stack = stackForUse(rec, use);
     const sfPer = stack?.plateSf ?? typicalSuiteSf(rec, use);
-    const vacantBlocks = blocksOf(rec, h).filter((b) => b.use === use);
+    // a read: on a copy (plates.ts blocksRead), so opening a screen never moves the game
+    const vacantBlocks = blocksRead(rec, h).filter((b) => b.use === use);
     const leasedN = h.tenants.filter((t) => (t.use ?? dominantUse(rec)) === use).length;
     const total = Math.max(1, leasedN + vacantBlocks.length);
     const leased = leasedN;
@@ -4060,7 +4061,9 @@ function blockShapeMult(s: GameState, rec: ParcelRecord, h: Holding, loi: LOI): 
   const stack = stackForUse(rec, use);
   const plate = stack?.plateSf ?? 0;
   const kind = loi.blockId != null
-    ? (h.blocks ?? blocksOf(rec, h)).find((b) => b.id === loi.blockId)?.kind
+    // the blocks as the building stands now, not `h.blocks`: that cache is refreshed only as a side effect (a
+    // signing, a lease month) and went stale when a tenant left, so the LOI read last month's floors
+    ? blocksOf(rec, h).find((b) => b.id === loi.blockId)?.kind
     : undefined;
   const full = kind === "floors" || (plate > 0 && loi.sf + 0.5 >= plate);
   const odd = kind === "remnant" || (plate > 0 && remnantSf(loi.sf, plate, use));

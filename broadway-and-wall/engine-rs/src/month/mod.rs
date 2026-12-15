@@ -2338,9 +2338,11 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickPortfolio" => lots::with_parcels(|p| portfolio::tick_portfolio(s, p)),
         // sim.ts landSales, on the tape refreshListings has built so far (its `listed`: every listing on it)
         "landSales" => lots::with_parcels(|p| listings::land_sales(s, p)),
-        // sim.ts repriceTape: the tape as it stands, re-read at the top of refreshListings
+        // sim.ts refreshListings (the month's, not the opening's): the six steps below, in its order
+        "refreshListings" => lots::with_parcels(|p| listings::refresh_listings(s, p)),
         // sim.ts listHolderExit (the month's): the register's lives (holderEvents.ts tickHolderLives) and pending exits
         "listHolderExit" => lots::with_parcels(|p| listings::list_holder_exit(s, p)),
+        // sim.ts repriceTape: the tape as it stands, re-read at the top of refreshListings
         "repriceTape" => lots::with_parcels(|p| listings::reprice_tape(s, p)),
         // sim.ts listDefaults: the lenders' and the defaulting owners' listings, after the tape is re-read
         "listDefaults" => lots::with_parcels(|p| listings::list_defaults(s, p)),

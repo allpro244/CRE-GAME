@@ -61,6 +61,20 @@ function diff(a, b, path, out, max = 12) {
   for (const k of Object.keys(b)) if (!(k in a)) out.push(`${path}.${k}: only in Rust`);
 }
 
+/**
+ * Where Rust holds an object's keys sorted and TypeScript does not: a map built through serde_json's Map (which
+ * sorts) instead of in the engine's order, which a later step would walk in the wrong order. (A struct's fields are
+ * written in their declared order, so any other difference in order says nothing.)
+ */
+function order(a, b, path, out, max = 6) {
+  if (out.length >= max || !a || !b || typeof a !== "object" || typeof b !== "object") return;
+  if (Array.isArray(a)) { if (Array.isArray(b)) for (let i = 0; i < Math.min(a.length, b.length); i++) order(a[i], b[i], `${path}[${i}]`, out, max); return; }
+  const ka = Object.keys(a).filter((k) => k in b), kb = Object.keys(b).filter((k) => k in a);
+  const sorted = kb.length > 1 && kb.every((k, i) => !i || kb[i - 1] < k);
+  if (sorted && ka.join() !== kb.join()) out.push(`${path}: keys in order ${ka.slice(0, 6).join(",")} (TypeScript) vs sorted ${kb.slice(0, 6).join(",")} (Rust)`);
+  for (const k of ka) order(a[k], b[k], `${path}.${k}`, out, max);
+}
+
 let checked = 0, bad = 0;
 const fail = (what, out) => { bad++; console.error(`FAIL  ${what}:\n        ${out.join("\n        ")}`); };
 const call = (name, args, text = "null") => {
@@ -88,13 +102,26 @@ console.log(`ok    pieces: normalizeSetup, generateFirmName, shortFirmName`);
 /** The steps replayed, and how often each moved the state. */
 const ran = {}, moved = {};
 /** What each step is handed besides the state, as newGame hands it. */
-const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels] };
+const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels], initLenders: (_c, parcels) => [!!parcels], publishOpeningPrices: () => [] };
 function open(seed, parcels, setupName, where) {
   const setup = SETUPS[setupName];
   const cash0 = 2_500_000 + seed % 7 * 500_000;
   E.newGameStepHook.on = (name, s, run) => {
     const before = JSON.stringify(s, replacer);
     run();
+    // the state as opened: Rust builds it from newGame's own arguments
+    if (name === "openGame") {
+      const out0 = [];
+      const got = JSON.parse(call("openGame", [seed, cash0, setup ?? null, where ?? null, !!parcels]).ret);
+      // ...and in the same key order: a map's order is what a later step walks it in
+      order(JSON.parse(before), got, "$", out0);
+      const out = [];
+      diff(JSON.parse(before), got, "$", out);
+      out.push(...out0);
+      checked++; ran[name] = (ran[name] ?? 0) + 1; moved[name] = (moved[name] ?? 0) + 1;
+      if (out.length) fail(`seed ${seed} ${where?.citySize ?? "no parcels"} setup ${setupName} ${name}`, out);
+      return;
+    }
     if (!ARGS[name] && !["restampOpeningHistory"].includes(name)) return;
     const after = JSON.stringify(s, replacer);
     const args = ARGS[name] ? ARGS[name](setup?.sandbox ? E.SANDBOX_CASH : cash0, parcels) : [];

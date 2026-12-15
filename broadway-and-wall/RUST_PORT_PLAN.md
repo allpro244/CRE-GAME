@@ -3235,7 +3235,9 @@ answers "no action" for one and the caller runs TypeScript.
   rs-action's `purchasePrep` gives a fund (a split, all of it, short, near its cap), a sponsor flush or short, 1031s
   open, listings with paper or none and without a grade, distressed, REO with a surplus, half-built jobs,
   approaches with paper, house rules, landmarks, the city's lots and ground leases, works on a deed, and a failed
-  firm whose deeds a desk holds; `purchaseCase` draws eight purchases a state. RESULT_LINE
+  firm whose deeds a desk holds; `purchaseCase` draws eight purchases a state, a civic lot now and then. 2 seeds ×
+  7 months × 4 copies: 448 replays identical (166 done, 282 refused); the 46 `if`s counted, every reachable
+  outcome reached.
   - TRAP: the tape reads the deed as yours once it is (rawMarketAppraisal: ownedValueParts). `record_comp` would
     stop at tape.rs's "not ported" on your own deed; `record_comp_own` with your own mark (credit.rs
     `owned_value`) is what playernotes.rs `take_deed` does too.

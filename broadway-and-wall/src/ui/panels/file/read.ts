@@ -294,7 +294,9 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
   // ---- the floors
   const floors: FloorRead[] = [];
   const stacks = built ? stacksOf(rec) : [];
-  if (built) assignTenantFloors(rec, h.tenants);
+  // the floors on a copy of the roll: a screen read must never stamp the store (plates.ts blocksRead)
+  const fl = built ? h.tenants.map((t) => ({ ...t })) : [];
+  if (built) assignTenantFloors(rec, fl);
   const units = built ? unitStatusByUse(rec, h, month) : [];
   const mf = units.find((u) => u.use === "multifamily");
   const commFloors = stacks.reduce((a, p) => Math.max(a, p.floorHi), 0);
@@ -318,7 +320,7 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
   // record older than the last re-stack) go to the nearest floor with room.
   // A floor's blocks so add up to its plate, and the empty feet drawn are the
   // engine's, floor for floor.
-  const blocks = built && stacks.length ? blocksOf(rec, h) : [];
+  const blocks = built && stacks.length ? blocksOf(rec, { ...h, tenants: fl }) : [];
   const takes = new Map<number, Map<number, number>>();
   const emptyOn = new Map<string, Map<number, number>>();
   for (const p of stacks) {
@@ -336,7 +338,7 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
       }
     }
     emptyOn.set(p.use, vf);
-    const at = (x: TenantRead) => Math.min(p.floorHi, Math.max(p.floorLo, x.t.floorLo ?? p.floorLo));
+    const at = (x: TenantRead) => Math.min(p.floorHi, Math.max(p.floorLo, (fl[x.idx] ?? x.t).floorLo ?? p.floorLo));
     const mine = tenants.filter((x) => x.use === p.use).sort((a, b) => (at(a) - at(b)) || (b.t.sf - a.t.sf) || (a.idx - b.idx));
     for (const x of mine) {
       const lo = at(x), hi = Math.min(p.floorHi, Math.max(lo, x.t.floorHi ?? lo));

@@ -15,9 +15,11 @@ export function StackingList({
   holding: Holding;
   game: GameState;
 }) {
-  assignTenantFloors(rec, holding.tenants);
+  // the floors and the empty blocks on a copy of the roll: a screen must never stamp the store (plates.ts blocksRead)
+  const fl = holding.tenants.map((t) => ({ ...t }));
+  assignTenantFloors(rec, fl);
   const stacks = stacksOf(rec);
-  const blocks = holding.blocks ?? blocksOf(rec, holding);
+  const blocks = blocksOf(rec, { ...holding, tenants: fl });
   if (!stacks.length) return null;
   const rows: {
     key: string;
@@ -29,17 +31,18 @@ export function StackingList({
     floorLo: number;
     floorHi: number;
   }[] = [];
-  for (const t of vacantOnly ? [] : holding.tenants) {
+  for (const [i, t] of (vacantOnly ? [] : holding.tenants).entries()) {
     if (t.use === "multifamily") continue;
-    if (t.floorLo == null || t.floorHi == null) continue;
+    const { floorLo, floorHi } = fl[i];
+    if (floorLo == null || floorHi == null) continue;
     rows.push({
       key: `t:${t.name}:${t.startM}`,
-      floors: t.floorLo === t.floorHi ? `Fl ${t.floorLo}` : `Fl ${t.floorLo}–${t.floorHi}`,
+      floors: floorLo === floorHi ? `Fl ${floorLo}` : `Fl ${floorLo}–${floorHi}`,
       who: t.name,
       t,
       meta: `${sf(t.sf)} · $${t.rentPsf.toFixed(0)}/sf · exp ${monthLabel(t.endM)}`,
-      floorLo: t.floorLo,
-      floorHi: t.floorHi,
+      floorLo,
+      floorHi,
     });
   }
   for (const b of blocks) {

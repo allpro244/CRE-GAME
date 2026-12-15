@@ -3418,6 +3418,9 @@ answers "no action" for one and the caller runs TypeScript.
     every outcome of its 22 `if`s reached but two that cannot happen (a short sale's deed always still carries its
     loan when the record is written, and a buyer rivalCanClose passed always closes in rivalBuys).
 - **Your purchase** (engine-rs `actions/purchase.rs`, the sales session's; replayed by rs-action as `executePurchase`).
+  A price that is not a finite number is refused first in both engines (#1430: "That price is not a number. Nothing
+  closed."), so a NaN market read never books a NaN basis or a NaN books line; a street book's or take-private's leg
+  refuses its whole closing with it.
   This is actions.ts `executePurchase` with `withinAdvanceCap` (mod.rs `advance_cap_refusal`), `execute_purchase`
   public in the crate for the buying actions and the corporate session. It covers:
   - the refusals: a city ground lease, a civic lot, an unknown lot, a deed you own, a crane on site, a desk that

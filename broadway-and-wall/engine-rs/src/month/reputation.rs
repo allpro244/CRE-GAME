@@ -227,6 +227,12 @@ fn max_band(a: &'static str, b: &'static str) -> &'static str { if band_idx(a) >
 
 /// reputation.ts FirmStanding (what the month reads of it).
 struct Standing { id: String, score: f64, rank: f64, size_rank: f64, band: &'static str }
+/// reputation.ts reputationNow(s): (rank, of) — the player's place on the street today.
+pub(super) fn street_place(s: &GameState) -> (f64, f64) {
+    let st = rank_street(s);
+    let me = st.iter().find(|x| x.id == "you").map_or(0.0, |x| x.rank);
+    (me, st.len() as f64)
+}
 /// reputation.ts rankStreet.
 fn rank_street(s: &GameState) -> Vec<Standing> {
     struct Row { id: String, sc: Score, born: f64, fund: bool, inst: bool, eq: f64 }

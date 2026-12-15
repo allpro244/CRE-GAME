@@ -38,6 +38,8 @@ export const MODULES = [
   "mindMigrate",
   // firmRecord: each firm's partners' flows and its flow-adjusted return (step 9); fundSize: the next fund's size from it (9.02).
   "firmRecord", "fundSize",
+  // rsDrive: the month driven by the Rust engine (phase 4's switch-on; rs-drive.mjs, conserve's RS_TYPED, ?engine=rs).
+  "rsDrive",
   // credibility: Bühlmann-Straub credibility constants from the town's own data (step 9 PR 9.06).
   "credibility",
   // letRecord: each firm's leasing record and the edge it earns (step 9 PR 9.07).

@@ -16,6 +16,8 @@ pub mod rng;
 pub mod state;
 #[cfg(feature = "typed-state")]
 pub mod month;
+#[cfg(feature = "typed-state")]
+pub mod actions;
 
 /// The crate's version, read by the bridge to show the WebAssembly loaded.
 #[wasm_bindgen]
@@ -148,6 +150,14 @@ pub fn land_schemes(id: u32, rec: &[f64]) -> Vec<f64> {
 #[wasm_bindgen]
 pub fn state_step(name: &str, text: &str) -> String {
     month::step_json(name, text).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// Phase 4: one of the player's actions (actions/mod.rs) on a state's JSON with its arguments (a JSON array):
+/// the state after it, "\u{1}", {err?, msg?}, "\u{1}", what else it returned; or "error: ..." (test/rs-action.mjs).
+#[wasm_bindgen]
+pub fn action_json(name: &str, args: &str, text: &str) -> String {
+    actions::action_json(name, args, text).unwrap_or_else(|e| format!("error: {e}"))
 }
 
 #[cfg(feature = "typed-state")]

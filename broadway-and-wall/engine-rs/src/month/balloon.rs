@@ -37,7 +37,7 @@ fn concentration(h: &Holding) -> f64 {
     if total > 0.0 { top / total } else { 0.0 }
 }
 /// leasing.ts walt
-fn walt(h: &Holding, q: f64) -> f64 {
+pub(crate) fn walt(h: &Holding, q: f64) -> f64 {
     let tot = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0);
     if tot == 0.0 || tot.is_nan() { return 0.0; }
     h.tenants.iter().fold(0.0, |a, t| a + ((t.endM.0 - q) / 12.0) * t.sf.0) / tot
@@ -100,7 +100,7 @@ fn season_plan(plan: StabView, age_m: f64) -> Option<StabView> {
     if w > 0.0 { Some(StabView { noi_yr: plan.noi_yr, value: plan.value * w }) } else { None }
 }
 /// debt.ts stabViewFor: the plan's stabilised income (proFormaNOIYr) and its value at the building's cap.
-fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>) -> Option<StabView> {
+pub(super) fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>) -> Option<StabView> {
     let built = rec.class != AssetClass::Land && rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan();
     let tax = if built { basis * super::value::tax_rate(e) * super::value::tax_borne_share(rec) } else { 0.0 };
     let stab_noi = super::value::noi_yr(rec, e, condition, true, None) - tax;

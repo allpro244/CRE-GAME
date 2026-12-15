@@ -148,6 +148,8 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
     // a new state object to the line's memo
     credit::loc_memo_clear();
     let orig = s.clone();
+    // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
+    s.monthReserve = None;
     let restore = |s: &mut GameState, e: String| -> Result<(), String> { *s = orig.clone(); credit::loc_memo_clear(); Err(e) };
     let Some(idx) = s.lois.iter().position(|l| l.id.0 == id) else { return restore(s, "That LOI has expired.".into()) };
     let mut loi = s.lois[idx].clone();

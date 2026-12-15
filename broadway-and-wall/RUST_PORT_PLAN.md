@@ -3006,6 +3006,15 @@ reproduce with `--roundtrip` (JSON only, no Rust):
   Every call site in engine-rs/src/month was checked against the TS file its function ports. The only mismatch is
   portfolios.rs `settle_reo_surplus`, fixed in #1334.
 
+- TRAP: a stale copy in the off-market refusals (found porting submitBlindBid and counterOffMarket, 2026-12-15).
+  When an owner ends the talks, actions.ts `shutDoorWithOwner` calls owners.ts `offend`, whose `hangUpWithHolder`
+  writes a spread copy of every approach to the holder's deeds back into `s.approaches`. The caller then deletes
+  `na.ask` (and `na.reserve`) on the approach object it held before the copy. So where the deed has a named holder,
+  the refused approach keeps its ask and floor; with no holder, they go. The news line's "18+ months" also reads the
+  copy's own cold date (the door), not the holder's longer one. Nothing reads a refused approach's ask, so the game is
+  unchanged. actions/offmarket.rs `shut_door_with_owner` copies it as TypeScript has it (it returns whether the
+  approach was replaced). A TS fix (delete on `s.approaches[bbl]`) would move no number, but it is its own PR.
+
 ### What the month still runs in TypeScript, and who ports it (2026-12-15)
 
 Of the month's 155 calls in sim.ts, 46 run through `viaRs` (proved in the month by rs-shadow and rs-drive). The
@@ -3211,6 +3220,32 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
     missing and both take the next route (tried: a replay that stores a null shortIndex fails on the state itself,
     `$.econ.shortIndex: only in TypeScript`). The query keeps pricing.rs's, proved on the stored, policy and index
     routes; a save never writes a null there.
+  - history.ts, owners.ts, rivals.ts, actions.ts' sale reads, plates.ts (batch 2, 13985 replays): propertyTimeline
+    841 (holdertax.rs: one row walk now answers both the month's reduced view and the whole events, a comp folded
+    in as a trade with its outcome; an old save with no log, a log and the tape holding the same trade),
+    holderOf 4992 (owners.rs holder_of: the player's, a firm's, the city's, a retired family's pin, a sold deed's
+    salt, a bbl not in the table), ownerOf 4100 (deskcalls.rs owner_of, now pub: two firms listing one deed, the
+    first wins), saleProceedsToSeller 1008 and sellerCashAtClose 1008 (sale.rs, Proceeds now serialises: each
+    deed at seven prices on the debt states, short sales in a workout, kickers, fund deeds), saleClosesIntoExchange
+    720, stacksOf 1316 (lots.rs: the city's buildings and delivered mixes of two and three commercial uses, flats
+    over shops, too few floors for each). Findings: none differ. The timeline's sort is now firmops::js_sort_by
+    (V8's) where it was Rust's stable sort: the same order for any month that is a number. TRAP: the many private
+    `owner_of` copies in month/ are the same rule as deskcalls.rs's; reuse that one. Cost: a query parses the whole
+    state per case in Rust, so holderOf's 5000 cases dominate the run (~20 min for the seven).
+  - The screens' summary reads (month/summary.rs, new: none had a Rust port; 1644 replays): portfolioMonthlyCF 84
+    (sim.ts, with portfolioPropertyMonthlyCF: the debt states, the line drawn, construction loans), goalProgress
+    196 and goalVerdict 196 (goals.ts: every goal, met, part, none, settled, past its deadline; a fund vehicle,
+    fund deeds, JV shares), yearReview 1008 (standing.ts, with competitorYear and ordinal: closed years written
+    in, ranks up, down, level and first, 11th-13th and 21st-23rd, a tier off the list, a fractional year;
+    TIER_LABEL is now a generated table), periodRecap 160 (the earlier state passed whole as the argument: the
+    month before, the opening, the same state). A read whose branches turn on the state alone takes `copies`
+    prepped states and a `tag` that counts the answers it reached. Findings: none differ.
+    Skipped: attentionItems (sim.ts, 648 lines, 41 kinds of item: the docket). It would need the bank seizure,
+    the debt kinds (arrears, balloons, the facility's six, mezz, notes, NPLs, REO, sweeps, workouts; the loans
+    session's), the fund's advance, review, idle cash and calls, the deal kinds (offers, contracts, LOIs, talks,
+    private asks, portfolio bids, take-privates, early looks), the lease kinds (renewals, non-renewals, tenant
+    asks, dark tenants, the roll) and the exchange, with their helpers (fundDeployment, locAvailable,
+    balloonLadder, fundAdvanceCap/Room, canClose, inBuyBox, leaseUpRoom, loiNeedsPrincipal, vehicleSigns, ...).
 
 #### The leasing desk as actions (2026-12-15)
 
@@ -3356,6 +3391,14 @@ and never pruned, so a tenant who left mid-month keeps its name taken. Rust mirr
 the caller), but neither side holds it in the state: a crossing between two naming steps rebuilds it, and a departed
 tenant's name could be drawn again. Not seen in a replay (rs-drive --held is clean for 12 months on both seeds).
 Left until one shows it; the fix then is the month's set in the state, or the month's departed names.
+
+- The firms' turn split (corporate, 2026-12-15): the stretch sim.ts held in TypeScript from the yield to the end of
+  the firms' window is now the yield alone (runner.rs `firmsYield`: the helpers seed TypeScript's land memo and write
+  nothing to the state), then `tickRivals` as a viaTs (firms' port flips it), then tickRivalAssembly,
+  tickRivalTakeovers, tickCorporate and tickOffTape held in Rust. The window (rivals.ts withFirmWindow, leasing.ts
+  withConveyedMemo) stays around them in TypeScript: its caches are memo-checked against a fresh read, so they are
+  TypeScript's speed, not a stretch of the month. rs-runner and rs-drive --held pass 12 months on both seeds; the
+  held drive crosses 192 times a seed for 12 months, from 432.
 
 ### Phase 5 — what Rust unlocks (after the port)
 

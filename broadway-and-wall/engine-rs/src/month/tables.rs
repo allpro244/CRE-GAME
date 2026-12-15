@@ -616,3 +616,4 @@ pub const EXCHANGE_WINDOW_M: f64 = 6.0;
 pub const CHASE_M: f64 = 12.0;
 pub const PSA_DEPOSIT_PCT: f64 = 0.015;
 pub const OFFERS_PER_LOOK: f64 = 0.225;
+pub const TIER_LABEL: &'static [&'static str] = &["Startup shop", "Known locally", "Established firm", "Institutional name", "City fixture", "Legacy house"];

@@ -88,7 +88,7 @@ const PATCH = !process.argv.includes("--replace");
 const city = loadCity(0, E.normalizeParcels);
 const { parcels, bbls, adjacency } = city;
 const PARCELS_TEXT = JSON.stringify(parcels);
-const GAPS = { tickStreetLoans: (s) => !s.streetLoans };
+const GAPS = {};
 /**
  * WHAT A STEP LEAVES OUTSIDE THE STATE, put back from what its Rust arm returns. tickStreetRolls books each firm's
  * leasing commissions into rivalLedger.ts's month-long OPEX (module memory, taken by the firm's money block later
@@ -117,7 +117,7 @@ const drive = (name, s, run, args) => {
     return r;
   }
   const text = JSON.stringify(s, replacer);
-  const [got, ret] = (args ? rs.state_step_args(name, text, JSON.stringify(args(), replacer)) : rs.state_step(name, text)).split("\u0001");
+  const [got, ret] = rs.state_step(args ? `${name}\u0002${JSON.stringify(args(), replacer)}` : name, text).split("\u0001");
   if (got.startsWith("error: ")) throw new Error(`${name}: ${got.slice(0, 300)}`);
   const next = JSON.parse(got, reviver);
   if (PATCH) patchInto(s, next); else { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, next); }

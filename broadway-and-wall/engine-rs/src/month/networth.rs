@@ -90,16 +90,6 @@ pub fn sponsor_position(w: &Syndication, equity: f64, month: f64, held: bool) ->
     cash + distribute(&mut t, equity).1
 }
 
-/// fund.ts gpInterestInFund: the GP advance back first, then the promote and the co-invest's share
-pub fn gp_interest_in_fund(f: &PlayerFund, nav: f64) -> f64 {
-    if f.settled == Some(true) || !(nav > 0.0) { return 0.0; }
-    let adv = min(nav, max(0.0, or(f.gpAdvance, 0.0)));
-    let rest = nav - adv;
-    if !(rest > 0.0) { return adv; }
-    let w = fund::waterfall(f, rest);
-    adv + w.promote + w.to_gp
-}
-
 // ---------------------------------------------------------------- vehicles
 /// vehicles.ts partnerShare: a JV partner's share (vehicleOf's order: fund, co-owned, syndicated, JV)
 pub fn partner_share(s: &GameState, h: &Holding) -> f64 {
@@ -168,7 +158,7 @@ pub fn portfolio_mark(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         if !(share > 0.0) { continue; }
         fund_nav += share * max(0.0, d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0 - d.loanBalance.0);
     }
-    if let Some(f) = &live { nw += gp_interest_in_fund(f, fund_nav); }
+    if let Some(f) = &live { nw += fund::gp_interest_in_fund(f, fund_nav); }
     for (_, deal) in s.syndications.as_ref().map_or(&[][..], |m| &m.0[..]).iter() {
         if s.holdings.get(&deal.bbl).is_none() { nw += sponsor_position(deal, 0.0, s.month.0, false); }
     }

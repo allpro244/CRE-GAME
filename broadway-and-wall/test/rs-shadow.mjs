@@ -99,7 +99,7 @@ E.monthStepHook.on = (name, s, run, args) => {
   spent.ts += performance.now() - t;
   const want = JSON.parse(JSON.stringify(s, replacer));
   t = performance.now();
-  const [got, gotRet] = (argText === null ? rs.state_step(name, text) : rs.state_step_args(name, text, argText)).split("\u0001");
+  const [got, gotRet] = rs.state_step(argText === null ? name : `${name}\u0002${argText}`, text).split("\u0001");
   spent.rs += performance.now() - t;
   seen[name] = (seen[name] ?? 0) + 1;
   const out = [];

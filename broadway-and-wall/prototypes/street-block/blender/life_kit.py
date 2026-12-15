@@ -444,10 +444,8 @@ def crane():
     p.export("crane_top")
 
 
-car("car_sedan")
-car("car_taxi", L=4.8, sign=True)
-car("car_suv", L=4.8, W=1.95, tall=True)
-car("car_van", L=5.2, W=2.0, van=True)
+exec(open(os.path.join(HERE, "car_loft.py")).read())
+car_kit()
 bus()
 truck()
 truck("car_mixer", mixer=True)

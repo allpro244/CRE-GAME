@@ -940,7 +940,9 @@ def sidewalk(mb, ring_pts):
     return o
 
 
-SW_OURS = sidewalk(g, block_pts)
+gb = MB()   # the block's own sidewalk, separate so a test can repeat the block
+SW_OURS = sidewalk(gb, block_pts)
+gb.build("block_ground", C_GROUND)
 for cb in DATA["context"]:
     pts = [p for b in cb["buildings"] for p in b["ring"]]
     if len(pts) >= 3:

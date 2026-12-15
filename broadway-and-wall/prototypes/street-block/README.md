@@ -58,6 +58,34 @@ cd godot && godot --path . -- --shots
 SAMPLES=64 blender -b --python blender/build_block.py -- --render
 ```
 
+## Performance test (Godot, on your PC)
+
+A neighbourhood of the detailed block, 7 x 7 = 49 blocks (about half a square
+kilometre at full street-level detail), with an on-screen counter: frames per
+second, the slowest 1% of frames, draw calls, triangles and video memory.
+
+Walk it (1 / 2 / 3 switch Low / Medium / High, G toggles flying with Q / E for
+down / up, H hides the counter):
+
+```bash
+cd godot && godot --path . res://perf.tscn
+```
+
+Benchmark it: flies a fixed route (along the streets, then over the roofs) for
+20 seconds at each quality level, prints the results and saves them to
+`shots/perf_<your graphics card>.json`:
+
+```bash
+cd godot && godot --path . res://perf.tscn -- --bench
+```
+
+Add `--grid=9` for 81 blocks. Quality levels: **High** is the look in the
+comparison shots (real-time bounced light, ambient occlusion, reflections, 8K
+sun shadows); **Medium** drops the bounced light and reflections; **Low** also
+drops ambient occlusion and glow, renders at 75% resolution and shows street
+props only within 90 m. Godot simplifies distant meshes on its own at every
+level.
+
 ## What is in the kit
 
 Everything on the block is built by `build_block.py` from the game's numbers:

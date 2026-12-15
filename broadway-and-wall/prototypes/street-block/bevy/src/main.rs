@@ -17,7 +17,7 @@ use bevy::{
         atmosphere::ScatteringMedium, light_consts::lux, Atmosphere, AtmosphereEnvironmentMapLight,
         CascadeShadowConfigBuilder, SunDisk,
     },
-    pbr::{AtmosphereSettings, ScreenSpaceAmbientOcclusion},
+    pbr::{AtmosphereSettings, ContactShadows, ScreenSpaceAmbientOcclusion},
     post_process::bloom::Bloom,
     prelude::*,
     render::view::screenshot::{save_to_disk, Screenshot},
@@ -167,7 +167,12 @@ fn setup(
     let (az, el) = (sun.azimuth_deg.to_radians(), sun.elevation_deg.to_radians());
     let to_sun = blender_to_bevy([az.sin() * el.cos(), az.cos() * el.cos(), el.sin()]);
     commands.spawn((
-        DirectionalLight { illuminance: lux::RAW_SUNLIGHT, shadow_maps_enabled: true, ..default() },
+        DirectionalLight {
+            illuminance: lux::RAW_SUNLIGHT,
+            shadow_maps_enabled: true,
+            contact_shadows_enabled: true,
+            ..default()
+        },
         Transform::from_translation(to_sun).looking_at(Vec3::ZERO, Vec3::Y),
         SunDisk::EARTH,
         CascadeShadowConfigBuilder {
@@ -188,9 +193,13 @@ fn setup(
         Projection::Perspective(PerspectiveProjection { fov: vfov(72.0), near: 0.05, ..default() }),
         Transform::from_translation(start).looking_at(Vec3::new(4.0, 7.5, 26.0), Vec3::Y),
         AtmosphereSettings::default(),
-        AtmosphereEnvironmentMapLight::default(),
-        Exposure { ev100: if evening { 10.0 } else { 13.0 } },
-        Tonemapping::AgX,
+        // half-strength sky fill: at full strength it lifts every shadow and flattens contrast
+        AtmosphereEnvironmentMapLight { intensity: 0.5, ..default() },
+        // exposure set so mean frame brightness sits beside Godot's (measured round 2:
+        // Bevy 93 / 136 at ev 13 / 10, Godot 53 / 95); auto exposure overshot to 190
+        Exposure { ev100: if evening { 10.8 } else { 13.4 } },
+        ContactShadows::default(),
+        Tonemapping::TonyMcMapface,
         Bloom::NATURAL,
         Msaa::Off,
         TemporalAntiAliasing::default(),
@@ -219,7 +228,7 @@ fn light_lamps(
             commands.entity(e).with_child((
                 PointLight {
                     color: Color::srgb(1.0, 0.78, 0.5),
-                    intensity: 60_000.0,
+                    intensity: 150_000.0,
                     range: 20.0,
                     shadow_maps_enabled: false,
                     ..default()

@@ -1,7 +1,7 @@
-assets/tex/
-assets/props/
+assets/tex
+assets/props
 assets/block.glb
-bevy/target/
+bevy/target
 godot/.godot/
 godot/*.import
 godot/*.jpg

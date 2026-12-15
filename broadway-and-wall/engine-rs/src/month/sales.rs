@@ -38,7 +38,7 @@ pub fn assemblage_gain(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut To
     for (b, pr, v) in &held_lots {
         lot += pr.lotArea.0;
         if pr.bldgArea.0 > 0.0 { demo += super::value::wreck_cost(pr.bldgArea.0, st.econ.costIdx.0); }
-        let o = super::firmplans::PlanOpts { owner: true, held_m: Some(super::seller::deed_held_m(st, r, b)), end_m: super::team::deed_end_m(st, r, b), exit_px: None };
+        let o = super::firmplans::PlanOpts { owner: true, held_m: Some(super::seller::deed_held_m(st, r, b)), end_m: super::team::deed_end_m(st, r, b), exit_px: None, income: false };
         let lt = m.as_ref().and_then(|mk| super::firmplans::lot_of(st, pr, mk));
         held += super::firmplans::firm_limit(st, &lp, &recs, r, pr, v.as_ref(), &o, lt.as_ref()).map_or(0.0, |l| l.max);
     }

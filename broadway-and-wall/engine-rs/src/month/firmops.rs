@@ -36,6 +36,7 @@ fn quarter_end(m: f64) -> f64 { m - (((m % 3.0) + 3.0) % 3.0) + 2.0 }
 pub fn tag_ledger(l: &mut DeedLedger, month: f64, key: &str, amt: f64) {
     let sign = deed_sign(key);
     if sign == 0.0 || amt == 0.0 || amt.is_nan() || !amt.is_finite() { return; }
+    if key == "bought" && amt > 0.0 && l.from.is_none() && !l.stamp.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { l.from = Some(JsNum(month)); }
     if key == "noi" { l.ni = Some(JsNum(l.ni.map_or(0.0, |v| v.0) + amt)); l.nn = Some(JsNum(l.nn.map_or(0.0, |v| v.0) + 1.0)); }
     else if key == "capex" || key == "leasing" { l.ox = Some(JsNum(l.ox.map_or(0.0, |v| v.0) + amt)); }
     let m = if quarterly(key) { quarter_end(month) } else { month };

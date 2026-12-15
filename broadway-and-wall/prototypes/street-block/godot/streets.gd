@@ -1962,6 +1962,7 @@ func _commit(kit: Dictionary) -> void:
 		"ped_stop": _shader("res://signal_lamp.gdshader", {"which": 4}),
 		"chainmesh": _shader("res://chainlink.gdshader", {}),
 		"plate": _shader("res://plate.gdshader", {"noise": _noise_tex(0.08, 61)}),
+		"plazagranite": W._std("granite_tile", 1.2, Color(1.6, 1.55, 1.5), 0.7),
 		"ventbars": _shader("res://ventbars.gdshader", {}),
 	}
 	_car_mat = ShaderMaterial.new()

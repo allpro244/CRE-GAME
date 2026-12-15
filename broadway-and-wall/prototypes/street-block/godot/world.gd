@@ -106,9 +106,11 @@ class MB:
 	func wquad(mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, uv: Array, uv2: Vector2, col: Color, c0: Color, c1: Color) -> void:
 		quad(mat, a, b, c, d, n, uv, uv2, col)
 		var s := _s(mat)
+		var a0: PackedFloat32Array = s["c0"]
+		var a1: PackedFloat32Array = s["c1"]
 		for i in 6:
-			s["c0"].append_array([c0.r, c0.g, c0.b, c0.a])
-			s["c1"].append_array([c1.r, c1.g, c1.b, c1.a])
+			a0.push_back(c0.r); a0.push_back(c0.g); a0.push_back(c0.b); a0.push_back(c0.a)
+			a1.push_back(c1.r); a1.push_back(c1.g); a1.push_back(c1.b); a1.push_back(c1.a)
 
 	func tri(mat, a: Vector3, b: Vector3, c: Vector3, n: Vector3, ua := Vector2.ZERO, ub := Vector2.ZERO, uc := Vector2.ZERO, uv2 := Vector2.ZERO, col := Color.WHITE) -> void:
 		var s := _s(mat)
@@ -116,11 +118,17 @@ class MB:
 		if (b - a).cross(c - a).dot(n) > 0.0:
 			var t := b; b = c; c = t
 			var tu := ub; ub = uc; uc = tu
-		s["v"].append_array([a, b, c])
-		s["n"].append_array([n, n, n])
-		s["uv"].append_array([ua, ub, uc])
-		s["uv2"].append_array([uv2, uv2, uv2])
-		s["c"].append_array([col, col, col])
+		# push_back, not append_array([...]): no temporary Array per triangle (a third of build time)
+		var v: PackedVector3Array = s["v"]
+		var vn: PackedVector3Array = s["n"]
+		var vu: PackedVector2Array = s["uv"]
+		var vu2: PackedVector2Array = s["uv2"]
+		var vc: PackedColorArray = s["c"]
+		v.push_back(a); v.push_back(b); v.push_back(c)
+		vn.push_back(n); vn.push_back(n); vn.push_back(n)
+		vu.push_back(ua); vu.push_back(ub); vu.push_back(uc)
+		vu2.push_back(uv2); vu2.push_back(uv2); vu2.push_back(uv2)
+		vc.push_back(col); vc.push_back(col); vc.push_back(col)
 
 	func quad(mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, uv := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], uv2 := Vector2.ZERO, col := Color.WHITE) -> void:
 		tri(mat, a, b, c, n, uv[0], uv[1], uv[2], uv2, col)
@@ -691,7 +699,10 @@ func _build_cell(key: String) -> void:
 	chunks[key] = mi
 
 
+var bt := {}   # buildings phase timings, ms (printed on the WORLD line)
+
 func _build_buildings() -> void:
+	var t := Time.get_ticks_usec()
 	for p in P["parcels"]:
 		var r := _ring2(p["ring"])
 		lot_ring[str(p["bbl"])] = r
@@ -707,12 +718,16 @@ func _build_buildings() -> void:
 		vols_by_cell[key].append(b)
 		if int(b["roof"]) == 1 and str(b["deco"]) == "" and not landmark_bbls.has(str(b["bbl"])):
 			_roof_kit(b, r)
+	bt["roofkit"] = (Time.get_ticks_usec() - t) / 1000; t = Time.get_ticks_usec()
 	if bidx.is_empty():
 		_bidx_build()
+	bt["bidx"] = (Time.get_ticks_usec() - t) / 1000; t = Time.get_ticks_usec()
 	for b in P["buildings"]:
 		_wall_kit(b)
+	bt["wallkit"] = (Time.get_ticks_usec() - t) / 1000; t = Time.get_ticks_usec()
 	for key in vols_by_cell:
 		_build_cell(key)
+	bt["cells"] = (Time.get_ticks_usec() - t) / 1000
 
 
 # CROWNS. A tower's top as the old renderer drew it (RealCity crown kinds, by family): the deco
@@ -1456,7 +1471,9 @@ func _proc_props() -> void:
 
 
 func _build_props() -> void:
+	var tk := Time.get_ticks_usec()
 	_proc_props()
+	bt["kitload"] = (Time.get_ticks_usec() - tk) / 1000
 	prop_meshes["lamp"] = _load_prop("res://props/street_lamp_01/street_lamp_01.gltf")
 	prop_meshes["ac"] = _load_prop("res://props/exterior_aircon_unit/exterior_aircon_unit.gltf")
 	# the payload's trees (parks, squares) are placed by streets.gd with the game-weight kit tree
@@ -1522,19 +1539,26 @@ func _build_props() -> void:
 
 func build(payload: Dictionary) -> void:
 	var t0 := Time.get_ticks_msec()
+	var ph := {}
+	var tp := Time.get_ticks_msec()
 	P = payload
 	_make_materials()
+	ph["materials"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
 	_build_ground()
+	ph["ground"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
 	for lm in P.get("landmarks", []):
 		landmark_bbls[str(lm["bbl"])] = true
 	_build_buildings()
+	ph["buildings"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
 	if not landmark_bbls.is_empty():
 		var lmn := preload("res://landmarks.gd").new()
 		add_child(lmn)
 		lmn.build(self, P["landmarks"])
+	ph["landmarks"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
 	_build_props()
-	print("WORLD built %s: %d lots, %d volumes, %d chunks, %d prop groups in %d ms" % [
-		P["source"]["name"], P["parcels"].size(), P["buildings"].size(), chunks.size(), props.size(), Time.get_ticks_msec() - t0])
+	ph["props"] = Time.get_ticks_msec() - tp
+	print("WORLD built %s: %d lots, %d volumes, %d chunks, %d prop groups in %d ms %s buildings %s" % [
+		P["source"]["name"], P["parcels"].size(), P["buildings"].size(), chunks.size(), props.size(), Time.get_ticks_msec() - t0, ph, bt])
 
 
 # items: [{bbl, cls, h, floors, year, cons, prog, stopped, cov}] -- every lot the game has changed

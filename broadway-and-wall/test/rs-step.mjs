@@ -67,6 +67,14 @@ const ALL = {
     const v = E.assetValue(rec, s.econ, E.gradeOf(s, rec));
     return [0.95, 1.05, 1.3].map((k) => E.worthTheCall(s, parcels, rec, b, v * k, v) ? 1 : 0);
   }),
+  // not a step: what a sale of each of your deeds nets at three prices (actions.ts saleProceedsToSeller,
+  // sellerCashAtClose, saleClosesIntoExchange, vehicles.ts exchangeMinPrice)
+  saleProceedsAll: (s) => Object.values(s.holdings ?? {}).flatMap((h) => [0.3, 1, 1.6].flatMap((k) => {
+    const px = Math.round(Math.max(1e5, h.costBasis) * k);
+    const x = E.saleProceedsToSeller(s, parcels, h, px);
+    return [x.net, x.gain, x.tax, x.kick, x.breakFee, x.release, x.loanPayoff, x.toSeller, x.partner, x.investors, x.forgiven,
+      E.saleClosesIntoExchange(s, h, x.tax) ? 1 : 0, E.exchangeMinPrice(s, h, px), E.sellerCashAtClose(s, parcels, h, px)];
+  })),
   // lot splits filed in an older save, recorded (lotsplit.ts tickSplits). It writes the parcel table, so it runs on a
   // copy of the table and of the BBL list, and returns what it added to the list and every piece's record after it
   // (the Rust table is loaded again after each replay, below)
@@ -1579,7 +1587,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["refiQuotesAll", "netWorthAll", "playerQuoteAll", "worthCallAll", "planAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["refiQuotesAll", "netWorthAll", "playerQuoteAll", "saleProceedsAll", "worthCallAll", "planAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -3576,6 +3584,43 @@ const PREP = {
   tickPlanning: (x) => prepPlanning(x),
   tickSplits: (x) => prepSplits(x),
   tickBrokerCalls: (x) => prepBrokerCalls(x),
+  // the credit line's books (creditAll's: loans, mezz, fund and co-owned deeds), then JV partners, syndicates (pending
+  // flows either way, several hurdles), kickers, prepayment, workouts (a short sale the lender takes or refuses),
+  // recourse paper, the facility, marketed and quiet sales, depreciation taken, firms you have closed with
+  saleProceedsAll: (x) => {
+    PREP.creditAll(x);
+    const m = x.month;
+    const bbls = Object.keys(x.holdings ?? {});
+    for (const b of bbls) {
+      const h = x.holdings[b];
+      if (h.loan && rand() < 0.3) h.loan.kicker = 0.1 + rand() * 0.3;
+      if (h.loan && rand() < 0.5) { h.loan.prepay = ["open", "stepdown", "yieldmaint"][Math.floor(rand() * 3)]; h.loan.prepayUntilM = m + Math.floor(rand() * 60) - 10; }
+      if (h.loan && rand() < 0.3) h.loan.balance = h.costBasis * (1 + rand());
+      if (h.loan && rand() < 0.3) (x.workouts ??= {})[b] = { bbl: b, lender: "Harbor", startM: m - 3, stage: "notice", cause: "arrears", cure: 1e5, decideM: m + 3, asks: 0, missedMs: 2 };
+      if (h.loan && rand() < 0.2) h.loan.recourse = true;
+      if (rand() < 0.5) h.deprTaken = h.costBasis * rand() * 0.3;
+      if (rand() < 0.3) h.sale = { ask: h.costBasis, listedM: m - 1, ...(rand() < 0.5 ? { mode: "marketed" } : {}) };
+      if (!h.fundOwned && h.fundShare === undefined) {
+        const r = rand();
+        if (r < 0.2) h.jv = { partner: "Partner LP", share: 0.2 + rand() * 0.5, sinceM: m - 10, price: 1e6 };
+        else if (r < 0.4) (x.syndications ??= {})[b] = { bbl: b, investor: "x", formedM: m - 13, lpShare: 0.8, lpCommit: 3e6, lpCalled: 2e6, lpDist: 0, gpIn: 2e5, gpDist: 0,
+          hurdles: rand() < 0.5 ? [0.08] : [0.08, 0.12, 0.18], promotes: rand() < 0.5 ? [0.2] : [0.1, 0.2, 0.3], lpBal: [], gpBal: 3e5 * rand(), lpCap: 2e6, gpCap: 2e5,
+          pending: (rand() - 0.4) * 2e6, tagged: 0, settled: 0, lpFlows: [] };
+      }
+      const d = x.syndications?.[b];
+      if (d) { d.lpBal = d.hurdles.map((_, k) => 2e6 * (1 + 0.3 * k) * rand()); d.promotes = d.hurdles.map((_, k) => d.promotes[k] ?? 0.2); }
+    }
+    if (bbls.length && rand() < 0.6) {
+      const fb = bbls.filter(() => rand() < 0.5);
+      if (fb.length) x.facility = { bbls: fb, balance: 4e6 * rand(), drawn: 4e6, ratePct: 6, lender: "Harbor", productId: "facility", originM: m - 10, maturityM: m + 50, ioUntilM: m, amortYears: 25, monthlyPmt: 6e3, minDSCR: 1.25, maxLTV: 0.65, recourse: false };
+    }
+    x.street ??= {};
+    for (const r of x.rivals ?? []) { if (rand() < 0.5) x.street[r.id] = { deals: Math.floor(rand() * 3), beats: 0, insults: 0, lastM: m }; }
+    if (rand() < 0.3) for (const r of x.rivals ?? []) if (rand() < 0.5) r.builderProf = { bar: 0.1, minDemand: 40, spec: 0.5, maxFloors: 10, ltc: 0.6, uses: ["office"], outlook: 0, momentum: 0, maxShare: 0.3 };
+    if (rand() < 0.3) x.buyerRecord = { player: { signed: 4, failed: rand() < 0.5 ? 2 : 0 } };
+    // a town with no living firm to sell to (the quiet fee is the full brokerage)
+    if (rand() < 0.1) for (const r of x.rivals ?? []) r.failedM ??= m - 1;
+  },
   // a thin tape (under six yields), and listings asking little or much
   worthCallAll: (x) => { if (rand() < 0.3) x.listings = (x.listings ?? []).slice(0, 4); else for (const l of x.listings ?? []) l.ask *= 0.4 + rand() * 1.5; },
   // the construction desks off their path: a bank failed or out of capital, a small book (the hold limit binds), credit

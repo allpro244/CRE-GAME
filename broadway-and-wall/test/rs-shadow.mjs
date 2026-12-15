@@ -1,0 +1,126 @@
+// EVERY PORTED STEP IN RUST, IN THE MONTH ITSELF (RUST_PORT_PLAN.md phase 3).
+//
+// test/rs-step.mjs proves each step on the states a month ENDS on (and jittered
+// copies). A step inside the month meets another state: the one the steps
+// before it in the same month left. This runs real months in TypeScript with
+// sim.ts's monthStepHook on: at every step that has a Rust port (viaRs in
+// sim.ts), the state as the step meets it is copied, the TypeScript step runs
+// on the game as usual, the Rust step runs on the copy, and the two states (and
+// what the step returns) must be identical. The game follows TypeScript
+// throughout, so the first difference is reported at the step and month where
+// it arises, not as a drift some steps later.
+//
+//   node tools/engine-rs.mjs --typed-state <dir>
+//   node test/rs-shadow.mjs --typed <dir> [--months 3] [--seeds 550991,12007] [--skip a,b] [--max 3]
+//
+// --max n: stop after n differing steps (default 3); each is listed with its first differences.
+import { assertFreshBundle } from "./fresh.mjs";
+import { createRequire } from "node:module";
+
+assertFreshBundle();
+const E = await import("./.engine.mjs");
+const { loadCity, appWhere } = await import("./city.mjs");
+const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
+const TYPED = arg("--typed");
+if (!TYPED) { console.error("rs-shadow: --typed <dir> (node tools/engine-rs.mjs --typed-state <dir>)"); process.exit(2); }
+const rs = createRequire(import.meta.url)(`${TYPED}/engine_rs.js`);
+const MONTHS = Number(arg("--months", 3));
+const SEEDS = arg("--seeds", "550991,12007").split(",").map(Number);
+const SKIP = new Set(arg("--skip", "").split(",").filter(Boolean));
+const MAX = Number(arg("--max", 3));
+
+function b64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); }
+const replacer = (_k, v) => ArrayBuffer.isView(v) && !(v instanceof DataView)
+  ? { __ta: v.constructor.name, b64: b64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) } : v;
+const reviveTa = (v) => {
+  const bin = atob(v.b64); const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new globalThis[v.__ta](u8.buffer);
+};
+const noNegZero = (_k, v) => (Object.is(v, -0) ? 0 : v);
+/** Every difference between two values, keys compared as sets (rs-step.mjs `diff`). */
+function diff(a, b, path, out, max = 12) {
+  if (out.length >= max) return;
+  if (a?.__ta && b?.__ta && a.b64 !== b.b64 && a.__ta === b.__ta) {
+    const x = reviveTa(a), y = reviveTa(b);
+    if (x.length !== y.length) { out.push(`${path}: length ${x.length} vs ${y.length}`); return; }
+    for (let i = 0; i < x.length && out.length < max; i++) if (!Object.is(x[i], y[i])) out.push(`${path}[${i}]: ${x[i]} (TypeScript) vs ${y[i]} (Rust)`);
+    return;
+  }
+  if (typeof a === "number" && typeof b === "number") { if (!Object.is(a, b)) out.push(`${path}: ${a} (TypeScript) vs ${b} (Rust)`); return; }
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") { if (a !== b) out.push(`${path}: ${JSON.stringify(a)?.slice(0, 60)} vs ${JSON.stringify(b)?.slice(0, 60)}`); return; }
+  if (Array.isArray(a) !== Array.isArray(b)) { out.push(`${path}: array vs object`); return; }
+  if (Array.isArray(a)) {
+    if (a.length !== b.length) { out.push(`${path}: length ${a.length} vs ${b.length}`); return; }
+    for (let i = 0; i < a.length; i++) diff(a[i], b[i], `${path}[${i}]`, out, max);
+    return;
+  }
+  for (const k of Object.keys(a)) { if (!(k in b)) out.push(`${path}.${k}: only in TypeScript`); else diff(a[k], b[k], `${path}.${k}`, out, max); }
+  for (const k of Object.keys(b)) if (!(k in a)) out.push(`${path}.${k}: only in Rust`);
+}
+
+const city = loadCity(0, E.normalizeParcels);
+const { parcels, bbls, adjacency } = city;
+const PARCELS_TEXT = JSON.stringify(parcels);
+const load = () => { const n = rs.parcels_load(PARCELS_TEXT); if (String(n).startsWith("error")) { console.error(`rs-shadow: parcels_load: ${n}`); process.exit(1); } };
+load();
+
+/**
+ * Branches the Rust port does not have yet, by step: the month runs them in TypeScript alone and they are
+ * listed at the end of every run, so a gap is never silent. Remove an entry when its branch lands.
+ */
+const GAPS = {
+};
+const gapped = {};
+/** Steps whose Rust arm returns something only for rs-step.mjs's replay. */
+const RET_HARNESS = new Set(["tickStreetRolls"]);
+const seen = {}, bad = {}, spent = { ts: 0, rs: 0, copy: 0 };
+let fails = 0, month = 0, seed = 0;
+E.monthStepHook.on = (name, s, run) => {
+  if (SKIP.has(name) || fails >= MAX) return run();
+  if (GAPS[name]?.(s)) { gapped[name] = (gapped[name] ?? 0) + 1; return run(); }
+  let t = performance.now();
+  const text = JSON.stringify(s, replacer);
+  spent.copy += performance.now() - t;
+  t = performance.now();
+  const ret = run();
+  spent.ts += performance.now() - t;
+  const want = JSON.parse(JSON.stringify(s, replacer));
+  t = performance.now();
+  const [got, gotRet] = rs.state_step(name, text).split("\u0001");
+  spent.rs += performance.now() - t;
+  seen[name] = (seen[name] ?? 0) + 1;
+  const out = [];
+  if (got.startsWith("error: ")) out.push(got.slice(0, 300));
+  else {
+    diff(want, JSON.parse(got), "$", out);
+    // a step whose Rust arm returns what rs-step.mjs asks of it, where the month asks nothing (tickStreetRolls: each firm's commissions)
+    if (!(ret === undefined && RET_HARNESS.has(name)) && (ret !== undefined || gotRet !== undefined)) diff(ret === undefined ? null : JSON.parse(JSON.stringify(ret, replacer)), gotRet === undefined ? null : JSON.parse(gotRet, noNegZero), "return", out);
+  }
+  if (out.length) {
+    fails++; bad[name] = (bad[name] ?? 0) + 1;
+    console.error(`FAIL  seed ${seed} month ${month} ${name}:\n        ${out.join("\n        ")}`);
+    if (process.env.RS_FAILDUMP) {
+      const fs = createRequire(import.meta.url)("node:fs");
+      fs.mkdirSync(process.env.RS_FAILDUMP, { recursive: true });
+      fs.writeFileSync(`${process.env.RS_FAILDUMP}/shadow-${name}-${seed}-${month}.json`, text);
+    }
+  }
+  return ret;
+};
+
+for (seed of SEEDS) {
+  E.monthStepHook.on && load();
+  let g = E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls);
+  for (let m = 1; m <= MONTHS && fails < MAX; m++) {
+    month = g.month + 1;
+    g = E.advanceMonth(g, parcels, bbls, adjacency);
+  }
+  console.log(`      seed ${seed}: ${MONTHS} month(s)`);
+}
+const names = Object.keys(seen);
+console.log(`      ${names.length} steps shadowed: ${names.map((n) => `${n} ${seen[n]}${bad[n] ? ` (${bad[n]} differ)` : ""}`).join(", ")}`);
+if (Object.keys(gapped).length) console.log(`      not yet in Rust, run in TypeScript alone: ${Object.entries(gapped).map(([k, n]) => `${k} ${n}`).join(", ")}`);
+console.log(`      time: TypeScript steps ${(spent.ts / 1000).toFixed(1)} s, Rust steps ${(spent.rs / 1000).toFixed(1)} s (each reading the state's JSON), copies ${(spent.copy / 1000).toFixed(1)} s`);
+if (fails) { console.error(`rs-shadow: ${fails} step(s) differ in the month`); process.exit(1); }
+console.log(`rs-shadow: every ported step in the month leaves the state as TypeScript does`);

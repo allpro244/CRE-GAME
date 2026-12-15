@@ -560,3 +560,7 @@ pub const RELEASE_PREMIUM: f64 = 1.15;
 pub const FIRST_CALL_M: f64 = 24.0;
 pub const CLOSE_WINDOW_M: f64 = 3.0;
 pub const OWNER_ROOM: f64 = 0.10392304845413262;
+pub const SALE_FRICTION: f64 = 0.012;
+pub const SALE_BROKERAGE: f64 = 0.015;
+pub const CAP_GAINS_RATE: f64 = 0.2;
+pub const FILE_COST: f64 = 0.02;

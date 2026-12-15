@@ -436,34 +436,61 @@ def bikerack():
     p.save("bikerack")
 
 
-def street_tree():
-    """A street tree at game weight (about 250 triangles): a tapered trunk and leader, and
-    110 leaf cards over the crown and inside it. The cards carry the
-    material 'leaves', which Godot swaps for godot/foliage.gdshader (leaf clumps drawn in
-    the shader, alpha-scissored; the instance colour tints each planting)."""
+def _limb(p, m, a, b, r0, r1, seg=6):
+    """a tapered branch from point a to point b"""
+    from mathutils import Vector
+    a = Vector(a); b = Vector(b)
+    d = b - a
+    res = bmesh.ops.create_cone(p.bm, cap_ends=False, segments=seg, radius1=r0, radius2=r1, depth=d.length)
+    vs = res["verts"]
+    q = Vector((0, 0, 1)).rotation_difference(d.normalized())
+    bmesh.ops.rotate(p.bm, verts=vs, cent=(0, 0, 0), matrix=q.to_matrix())
+    bmesh.ops.translate(p.bm, vec=(a + b) / 2, verts=vs)
+    k = p.mi(m)
+    for f in {f for v in vs for f in v.link_faces}:
+        f.material_index = k
+
+
+def tree(name, seed, trunk_h, trunk_r, crown_c, crown_r, cards, card_size, limbs, bark_name, leaves_name):
+    """A street tree at game weight (a few hundred triangles): a root flare, a tapered trunk,
+    limbs forking up into the crown with a few twigs off them, and leaf cards over the crown
+    and inside it. Materials by name, swapped in Godot: the bark for a bark texture, the
+    leaves for godot/foliage.gdshader (leaf clumps drawn in the shader, alpha-scissored, the
+    instance colour tints each planting)."""
     import random
-    from mathutils import Vector, Matrix
+    from mathutils import Vector
     reset()
-    random.seed(7)
-    bark = mat("bark", (0.07, 0.055, 0.04), 0.9)
-    leaves = mat("leaves", (0.25, 0.4, 0.15), 0.8)
+    random.seed(seed)
+    bark = mat(bark_name, (0.07, 0.055, 0.04), 0.9)
+    leaves = mat(leaves_name, (0.25, 0.4, 0.15), 0.8)
     p = Part()
-    p.cyl(bark, (0, 0, 1.4), 0.16, 2.8, 8, r2=0.11)
-    p.cyl(bark, (0, 0, 3.4), 0.11, 1.6, 6, r2=0.05)
-    C = Vector((0, 0, 5.0)); R = Vector((2.5, 2.5, 2.4))
+    # root flare, then the trunk tapering to the fork
+    p.cyl(bark, (0, 0, 0.18), trunk_r * 1.9, 0.36, 10, r2=trunk_r * 1.05)
+    _limb(p, bark, (0, 0, 0.3), (0, 0, trunk_h), trunk_r, trunk_r * 0.72, 10)
+    C = Vector(crown_c); R = Vector(crown_r)
+    top = Vector((0, 0, trunk_h))
+    for k in range(limbs):
+        a = k * math.tau / limbs + random.uniform(-0.3, 0.3)
+        out = Vector((math.cos(a), math.sin(a), 0))
+        end = C + Vector((out.x * R.x * 0.6, out.y * R.y * 0.6, random.uniform(-0.1, 0.45) * R.z))
+        mid = top + (end - top) * 0.45 + Vector((0, 0, 0.2))
+        _limb(p, bark, top - Vector((0, 0, 0.15)), mid, trunk_r * 0.6, trunk_r * 0.42, 6)
+        _limb(p, bark, mid, end, trunk_r * 0.42, trunk_r * 0.15, 5)
+        # a twig off each limb
+        tw = mid + (end - mid) * 0.5
+        side = Vector((-out.y, out.x, 0.4)) * random.choice([-1, 1])
+        _limb(p, bark, tw, tw + side.normalized() * R.x * 0.45, trunk_r * 0.2, trunk_r * 0.06, 4)
     bmesh.ops.recalc_face_normals(p.bm, faces=p.bm.faces)
-    # leaf cards: points on the crown ellipsoid, each card facing roughly outward
     uv_layer = p.bm.loops.layers.uv.verify()
     kl = p.mi(leaves)
-    for i in range(110):
-        z = random.uniform(-0.75, 1.0)
+    for i in range(cards):
+        z = random.uniform(-0.7, 1.0)
         a = random.uniform(0, math.tau)
         r = math.sqrt(max(0.0, 1 - z * z))
         n = Vector((math.cos(a) * r, math.sin(a) * r, z)).normalized()
-        c = C + Vector((n.x * R.x, n.y * R.y, n.z * R.z)) * (random.uniform(0.75, 1.0) if i < 80 else random.uniform(0.3, 0.7))
-        size = random.uniform(1.5, 2.2)
-        up = Vector((0, 0, 1))
-        tx = up.cross(n)
+        c = C + Vector((n.x * R.x, n.y * R.y, n.z * R.z)) * (random.uniform(0.75, 1.0) if i < cards * 0.72 else random.uniform(0.3, 0.7))
+        size = card_size * random.uniform(0.8, 1.15)
+        tx = Vector((0, 0, 1)).cross(n)
         if tx.length < 0.1:
             tx = Vector((1, 0, 0))
         tx.normalize()
@@ -471,14 +498,21 @@ def street_tree():
         rot = random.uniform(0, math.tau)
         tx, ty = tx * math.cos(rot) + ty * math.sin(rot), ty * math.cos(rot) - tx * math.sin(rot)
         h = size / 2
-        corners = [c - tx * h - ty * h, c + tx * h - ty * h, c + tx * h + ty * h, c - tx * h + ty * h]
-        vv = [p.bm.verts.new(q) for q in corners]
+        vv = [p.bm.verts.new(q) for q in (c - tx * h - ty * h, c + tx * h - ty * h, c + tx * h + ty * h, c - tx * h + ty * h)]
         f = p.bm.faces.new(vv)
         f.material_index = kl
         for loop, uv in zip(f.loops, [(0, 0), (1, 0), (1, 1), (0, 1)]):
             loop[uv_layer].uv = uv
-    p.save("street_tree", recalc=False)
+    p.save(name, recalc=False)
 
 
-bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_tree()
+def street_trees():
+    # London plane: the city's street tree, a broad round crown on a clean mottled trunk
+    tree("tree_plane", 7, 2.9, 0.17, (0, 0, 5.6), (2.8, 2.8, 2.6), 120, 1.9, 4, "bark_plane", "leaves_plane")
+    # honey locust: an airy, spreading vase of small leaves, dark furrowed bark
+    tree("tree_locust", 11, 2.6, 0.14, (0, 0, 5.2), (3.1, 3.1, 2.0), 95, 1.7, 5, "bark_brown", "leaves_locust")
+    # callery pear: a narrow upright oval, dense
+    tree("tree_pear", 13, 1.9, 0.12, (0, 0, 4.4), (1.7, 1.7, 2.8), 100, 1.5, 3, "bark_brown", "leaves_pear")
+
+bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
 print("KIT done ->", OUT)

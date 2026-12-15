@@ -198,19 +198,25 @@ func _on_ground(p: Vector2) -> bool:
 
 func build_ground(world) -> void:
 	W = world
+	# the weather and season globals ground.gdshader reads: atmosphere.gd (step 4) owns and
+	# sets them; register any it has not, so the ground compiles without it
+	var have := RenderingServer.global_shader_parameter_get_list()
+	for gname in ["city_wet", "city_snow", "city_season"]:
+		if not have.has(StringName(gname)):
+			RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.25 if gname == "city_season" else 0.0)
 	P = world.P
 	_index_sidewalks()
 	_index_ground()
 	var M := {
 		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.78, 0.77, 0.74), 0.25),
 		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(1.0, 0.99, 0.97), 0.25),
-		"grass": _ground_mat("grass_ground", 3.5, Color(0.62, 0.86, 0.5), 0.4, {"dry": 0.3}),
+		"grass": _ground_mat("grass_ground", 3.5, Color(0.62, 0.86, 0.5), 0.4, {"dry": 0.3, "lawn": 1.0}),
 		"sand": _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2),
 		"marsh": _ground_mat("grass_ground", 4.0, Color(0.7, 0.8, 0.65), 0.5, {"dry": 1.0}),
 		"rock": _ground_mat("seaside_rock", 5.0, Color(0.85, 0.85, 0.82), 0.3),
 		"asphalt": _ground_mat("asphalt_02", 5.0, Color(0.9, 0.9, 0.9), 0.5, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
 		"alley": _ground_mat("asphalt_02", 4.0, Color(0.8, 0.78, 0.75), 0.6, {"road": 1.0, "patch_tex": _noise_tex(0.03, 12)}),
-		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(1.08, 1.06, 1.02), 0.35, {"stain": 1.0}),
+		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(1.08, 1.06, 1.02), 0.35, {"stain": 1.0, "footway": 1.0}),
 		"esplanade": _ground_mat("herringbone_pavement", 2.5, Color(0.86, 0.85, 0.84), 0.25),
 		"kerb": W._std("granite_tile", 1.2, Color(0.9, 0.9, 0.88), 0.7),
 		"gutter": W._std("concrete_floor_02", 2.0, Color(0.62, 0.61, 0.59), 0.85),
@@ -573,7 +579,12 @@ func _plan_trees() -> void:
 				nrm = -nrm
 				if not on_footway(mid + nrm * swi * 0.5):
 					continue
-			var big := 1.4 if swi >= 3.0 else (1.12 if swi >= 2.5 else 0.85)
+			# one species a face: mostly planes, some honey locusts, a few pears on narrow footways
+			var sp_h := hsh(a.x, a.y, 77)
+			var sp := "tree_plane" if sp_h < 0.5 else ("tree_locust" if sp_h < 0.8 else "tree_pear")
+			if swi < 2.5 and sp == "tree_plane":
+				sp = "tree_pear"
+			var big := 1.15 if swi >= 3.0 else (1.0 if swi >= 2.5 else 0.85)
 			var sz0 := big * (0.78 + 0.32 * hsh(a.x, a.y, 61))
 			var step := 7.5 + 2.0 * hsh(a.x, a.y, 62)
 			var n := floori((L - 12.0) / step)
@@ -587,7 +598,7 @@ func _plan_trees() -> void:
 				var q := kerb + t * s - nrm * off
 				if not on_footway(q):
 					continue
-				street_trees.append([q, sz0 * (0.93 + 0.14 * hsh(q.x, q.y, 63)), hsh(q.x, q.y, 64) * TAU, t])
+				street_trees.append([q, sz0 * (0.93 + 0.14 * hsh(q.x, q.y, 63)), hsh(q.x, q.y, 64) * TAU, t, sp])
 
 func _tree_pits(mb, M: Dictionary) -> void:
 	# a pit squared to the kerb: a granite edge 1.5 m, dark mulch inside, a low iron guard
@@ -635,6 +646,7 @@ const CAR_COLS := [Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 
 # parked cars are the life step's car models (assets/life, blender/life_kit.py), drawn with its
 # car shader: one car kit for the moving and the parked
 const CARS := ["car_sedan", "car_sedan", "car_sedan", "car_suv", "car_suv", "car_van"]
+const TREES := ["tree_plane", "tree_locust", "tree_pear"]
 const LIFE_CARS := ["car_sedan", "car_suv", "car_van", "car_taxi"]
 
 
@@ -648,17 +660,19 @@ func build_furniture(world) -> void:
 	kit["hydrant"] = W._load_prop("res://props/fire_hydrant/fire_hydrant.gltf")
 	kit["bin"] = W._load_prop("res://props/metal_trash_can/metal_trash_can.gltf")
 	kit["manhole"] = W._load_prop("res://props/water_manhole_cover/water_manhole_cover.gltf")
-	kit["street_tree"] = W._load_prop("res://props/street_kit/street_tree.glb")
+	for sp in TREES:
+		kit[sp] = W._load_prop("res://props/street_kit/%s.glb" % sp)
 	# the generator's own trees (parks, squares, yards): bigger, freer, a mix of greens
 	for q in P["points"].get("tree", []):
 		var tc := Color(0.85 + 0.3 * hsh(q[0], q[1], 68), 0.9 + 0.2 * hsh(q[0], q[1], 69), 0.8 + 0.3 * hsh(q[1], q[0], 70))
-		_put("street_tree", g3(q[0], q[1], KERB_H), hsh(q[0], q[1], 75) * TAU, tc, 1.05 + 0.45 * hsh(q[0], q[1], 76))
+		var sp: String = "tree_plane" if hsh(q[0], q[1], 78) < 0.6 else "tree_locust"
+		_put(sp, g3(q[0], q[1], KERB_H), hsh(q[0], q[1], 75) * TAU, tc, 1.0 + 0.35 * hsh(q[0], q[1], 76))
 	for st in street_trees:
 		var q: Vector2 = st[0]
 		# one planting a face: the face's leaf tint, each tree a shade off it
 		var lt := 0.85 + 0.3 * hsh(st[3].x * 91.0, st[3].y * 37.0, 65)
 		var tc := Color(lt * (0.95 + 0.1 * hsh(q.x, q.y, 66)), lt, lt * (0.85 + 0.25 * hsh(st[3].y, st[3].x, 67)))
-		_put("street_tree", g3(q.x, q.y, KERB_H), st[2], tc, st[1])
+		_put(st[4], g3(q.x, q.y, KERB_H), st[2], tc, st[1])
 	kit["rail"] = _rail_section()
 	_faces()
 	_stations()
@@ -947,10 +961,17 @@ func _commit(kit: Dictionary) -> void:
 	paint.vertex_color_use_as_albedo = true
 	paint.roughness = 0.3
 	paint.metallic = 0.35
-	var foliage := _shader("res://foliage.gdshader", {})
+	# each species: its bark texture, its leaf size and green
+	var tree_mats := {
+		"bark_plane": W._std("bark_platanus", 1.4, Color(1, 1, 1), 0.85),
+		"bark_brown": W._std("bark_brown_02", 1.0, Color(0.9, 0.9, 0.9), 0.9),
+		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.27, 0.42, 0.16), "cells": 6.0}),
+		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.4, 0.52, 0.17), "cells": 11.0}),
+		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.2, 0.35, 0.13), "cells": 8.0}),
+	}
 	var car_mat := ShaderMaterial.new()
 	car_mat.shader = load("res://life_car.gdshader")
-	var far := ["street_tree", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile"]
+	var far := ["tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile"]
 	for kind in xf:
 		var parts: Array = kit.get(kind, [])
 		for cell in xf[kind]:
@@ -963,7 +984,7 @@ func _commit(kit: Dictionary) -> void:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
 				var life_car: bool = kind in LIFE_CARS
-				var colored: bool = kind == "boat" or kind == "street_tree"
+				var colored: bool = kind == "boat" or kind in TREES
 				mm.use_colors = colored or life_car
 				# life's car shader: paint in the custom data, white instance colour (see traffic.gd)
 				mm.use_custom_data = life_car
@@ -973,12 +994,12 @@ func _commit(kit: Dictionary) -> void:
 						var sm := mesh.surface_get_material(si)
 						if sm and sm.resource_name == "paint":
 							mesh.surface_set_material(si, paint)
-				if kind == "street_tree":
+				if kind in TREES:
 					mesh = mesh.duplicate() as Mesh
 					for si in mesh.get_surface_count():
 						var sm := mesh.surface_get_material(si)
-						if sm and sm.resource_name == "leaves":
-							mesh.surface_set_material(si, foliage)
+						if sm and tree_mats.has(sm.resource_name):
+							mesh.surface_set_material(si, tree_mats[sm.resource_name])
 				if kind == "fountain":
 					mesh = mesh.duplicate() as Mesh
 					for si in mesh.get_surface_count():

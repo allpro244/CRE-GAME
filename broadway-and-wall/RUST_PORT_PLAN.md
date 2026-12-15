@@ -1618,6 +1618,16 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   use's stack (signing.rs `place_on_stack`, now `pub(super)`), with the vacant-space retry. Deliver's
   last named panic is gone. tickDevelopments' PREP files such pre-lets (too big, too small, a use the
   building has not got); 4 deliveries place them, and 56 replays match.
+- **The auto-lease desk answers pre-lease letters** (autolease.rs `auto_lease_desk_in`, `auto_sign`): a letter on
+  the player's frame is worked as the building it will be (leasing.ts `letterView`). The view's holding stands
+  under the lot while the letter is worked, and the real holding goes back after (the loop body is one labelled
+  block, so every exit restores it). Agreed letters ride on the job (devlease.rs `commit_prelease`); nothing
+  moves until delivery. The desk's two "not ported" stops are gone (respond.rs, the player's own answer, still
+  has its stop). autoLeaseAll's PREP writes the month's letters on the frames plus letters that pass, refer and
+  are agreed; 56 replays match, and tickLeasing (which runs the desk) still matches.
+  TRAP: the desk finds a letter by id. respondAll's PREP numbered letters without moving `nextLoiId`, so a
+  pre-lease letter written after it took id 1 twice and Rust worked the wrong one. Ids are unique in a game
+  (`s.nextLoiId++`); the PREP now moves the counter.
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note) and a product's plan.
   - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).

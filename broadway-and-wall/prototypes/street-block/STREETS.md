@@ -13,13 +13,20 @@ town. `world.gd` hands the ground and the street furniture to **`godot/streets.g
 | Crossings: continental zebras + stop lines | classic plan: generator `zebra`; natural plan: derived at every block corner that turns like a junction, from `faces` (`hw`, `sw`) | `_markings`, `_crossings` |
 | Kerbs 15 cm high (footway slab walls), granite edge stone, concrete gutter, kerb drains short of each corner | `sidewalk` polygons, `curb` lines, `faces` | `_ground`, `_kerbs`, `_faces` |
 | Footways: concrete flags (de-tiled), sparse gum and grime; lot forecourts in pavers | `sidewalk`, `block` | `ground.gdshader` (`stain`, `detile`) |
-| Street trees: one planting a face, 7.5-9.5 m, in granite-edged pits with iron guards | `faces` (footway ≥ 2 m) | `_plan_trees`, `_tree_pits` |
-| Parks: lawn (CC0 grass, worn/dry patches), gravel paths, granite park kerb, benches, fountains, the generator's trees | `park`, `median`, `parkpath`, `parkkerb`, `bench` (with bearing), `tree` | `build_ground`, `_parks` |
-| Water: harbour, shallows, creeks, ponds; a foam wash along every shore edge; wet sand on beaches | `shallows`, `stream`, `pond`; coast = outer rings of land/beach/rock/marsh/seawall whose outside is not ground | `water.gdshader`, `foam.gdshader`, `_shoreline` |
+| Street trees: one species a face (London plane, honey locust, callery pear), 7.5-9.5 m, in granite-edged pits with iron guards; leaves follow `city_season` (autumn colours, bare in winter) | `faces` (footway ≥ 2 m) | `_plan_trees`, `_tree_pits`, `foliage.gdshader` |
+| Parks: lawn (CC0 grass, worn/dry patches, follows `city_season`), gravel paths between steel edging with worn lawn edges, granite park kerb, benches, fountains, the generator's trees (plane and locust) | `park`, `median`, `parkpath`, `parkkerb`, `bench` (with bearing), `tree` | `build_ground`, `_parks` |
+| Water: the material, its shelf colour and shore foam are step 4's (`water.gdshader`, `atmosphere.gd` shore field). Streets draws the geometry: the sea, creeks and ponds, and the shore sloping on down under the water (wet sand off beaches, rock off natural ground) so the waterline follows the coast; the generator's `shallows` are no longer a raised sheet | `stream`, `pond`; coast = outer rings of land/beach/rock/marsh whose outside is not ground | `_shoreline` |
 | Seawall: seaworn stone face, cobbled quay apron, granite coping on the water edge, mooring bollards | `seawall`, `quay` | `build_ground`, `_shoreline`, `_waterfront` |
-| Piers (as the old map: every 70-100 m along the quay where it runs along the shore), piles, moored launches; the ferry terminal and ferry on a long waterfront | `quay` | `_piers`, `_harbour` |
+| Piers (as the old map: every 70-100 m along the quay where it runs along the shore): plank deck on piles, cleats, lamps, rails; moored launches (hull plan with a fine bow, strake, cabin, cockpit, outboard); the ferry terminal and ferry on a long waterfront | `quay` | `_piers`, `_harbour` |
 | Promenade: herringbone paving, the esplanade rail and benches on their bearings | `esplanade`, `rail`, `bench` | |
-| Kerbside: parked cars (6.3 m slots, facing their lane, a cab now and then), pay stations, hydrants, bins, signals with mast arms, signposts, bus shelters, steel corner posts, subway entrances at stations, benches/planters/bike racks on wide footways, road works now and then | `faces`, `station`, crossings | `_faces`, `_stations`, `_corner_posts` |
+| Kerbside: parked cars (the life step's car models and shader; 6.3 m slots, facing their lane, a cab now and then), pay stations, hydrants, bins, signals with mast arms, signposts, bus shelters, steel corner posts, subway entrances at stations, benches/planters/bike racks on wide footways, road works now and then | `faces`, `station`, crossings | `_faces`, `_stations`, `_corner_posts` |
+
+Weather and season: `ground.gdshader` reads step 4's globals `city_snow`, `city_wet`,
+`city_season` (registered by streets.gd if atmosphere.gd has not). Snow lies on lawns and
+footways (shovelled thinner) and is ploughed to grey slush on the roads; wet darkens and
+shines everything, with puddles in the low spots of roads and flags; lawns are fresh in
+spring, tired in autumn, straw in winter. `--season=0..1` sets the season for pictures.
+Daylight only: nothing here has a night path.
 
 Choices the generator does not make (which slot holds a car, where a hydrant stands) are a
 hash of the position (`hsh`), so the same city always looks the same.
@@ -27,12 +34,14 @@ hash of the position (`hsh`), so the same city always looks the same.
 ## Blender street kit
 
 `blender/street_kit.py` writes `assets/props/street_kit/*.glb` (gitignored; `tools/bootstrap.sh`
-runs it): four cars (open wheel arches, rims, plates, mirrors), bench, signal, signpost,
+runs it): bench, signal, signpost,
 shelter, mooring bollard, fountain, subway entrance, steel post, pay station, planter, pile,
-launch, ferry, ferry terminal, kerb drain, cone, barrier, bike rack, and the **street tree**
-(~250 triangles: trunk, leader, 110 leaf cards drawn by `godot/foliage.gdshader`). Godot swaps
-a part's `paint` for the instance colour (cars, launches), `water` for the water shader,
-`leaves` for the foliage shader.
+launch, cleat, ferry, ferry terminal, kerb drain, cone, barrier, bike rack, and three
+**street trees** (~200 faces each: root flare, tapered trunk, limbs and twigs into the crown,
+95-120 leaf cards drawn by `godot/foliage.gdshader`; bark from CC0 bark_platanus /
+bark_brown_02). Godot swaps a part's `paint` for the instance colour (launches), `water` for
+the water shader, the bark and leaves materials per species. Parked cars are the life
+step's (`assets/life`, `blender/life_kit.py`), so there is one car kit.
 
 ## Speed
 
@@ -46,20 +55,18 @@ a part's `paint` for the instance colour (cars, launches), `water` for the water
 
 grass_ground, granite_tile, granite_wall, seaworn_stone_tiles, weathered_planks,
 gravel_ground_01, coast_sand_01, seaside_rock, herringbone_pavement, square_concrete_pavers,
-cobblestone_large_01 (plus the textures and props step 1 already used: asphalt_02,
+cobblestone_large_01, bark_platanus, bark_brown_02 (plus the textures and props step 1 already used: asphalt_02,
 concrete_pavement, concrete_floor_02, concrete_wall_008, fire_hydrant, metal_trash_can,
 water_manhole_cover, street_lamp_01).
 
 ## Pictures
 
-`shots/streets/before_*.jpg` (the prototype branch's ground) and `after_*.jpg`, same views:
-natural-plan overview, a street at eye height (~1.6 m), the square, the harbour, the beach;
-classic-plan street; metropolis overview. Note: in this container Godot falls back to the
-OpenGL 3 (compatibility) renderer under Xvfb, so judge looks, never speed.
+`shots/streets/*.jpg`, Forward+ (lavapipe), 1280x720, midday: a street at eye height, a
+junction with its crossings, park paths, the harbour pier, the square in autumn, a street
+in snow.
 
 ## Not done / next
 
-- Parked cars are still simple shapes beside the street tree's detail.
 - Plazas: lot forecourts are one paver material; the old map's courtyards (garden court,
   paved yard with trees in grates) are a lot-level decision still to carry over.
 - The stepped outline of the generator's seawall polygons shows from above.

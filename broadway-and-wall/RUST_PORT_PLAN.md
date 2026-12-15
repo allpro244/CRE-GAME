@@ -3105,6 +3105,16 @@ harness or the page installs it.
   TypeScript's writer hands a fresh object, and that a reader keeps the old object of as a record, must come back as
   a new object, or the reader compares the record with itself. A writer that starts replacing an econ field whole
   adds it to `REPLACED`.
+- **The page (phase 4, step 3): `?engine=rs` drives the month in Rust in the sim worker.** `pnpm engine:rs
+  --typed-web` builds the typed engine with wasm-bindgen's web glue into `public/engine-rs-typed/`. It is git-ignored
+  and never inlined: `vite.config.ts` sets `copyPublicDir: false`, so neither the playable nor the zip carries it.
+  The sim worker fetches it at run time (`src/engine-rs/typed.ts`) and installs `rsDrive` (held) for its town. It
+  releases the state before posting a month back, and says which engine ran the month (`__sim.engine()`: "month in
+  Rust (typed 13.7 MB)", or "month in TypeScript (no typed build)" when the file is not there).
+  **Size:** 13.71 MB of WebAssembly, 3.79 MB at gzip -9, fetched once; the page's own bundle is unchanged.
+  **Time** (`tools/month-probe.mjs`, headless Chromium on the dev server, the first city, 8 months): TypeScript
+  1.0-1.6 s a month (1.35 s over months 3-8), Rust-driven 4.9-6.0 s (5.65 s over months 3-8), about **4.2x**. As
+  in rs-drive, it is the crossings, not the Rust steps.
 - **The typed build's size against its speed** (2026-12-15, measured; the profile is unchanged). It stays at
   opt-level 2 with no wasm-opt. **Revisit once the month is one Rust call**: today a Rust-driven month's time is
   mostly the JSON crossings, so the Rust code's own speed decides little.
@@ -3170,6 +3180,11 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
     144, assetValue 704, capRateFor 704, plateOf 424, remainingAbatement 288. Not exposed: landRead (its LandRead
     carries the builder's and holder's bids, the scheme and the option; Rust's land_read_full answers the price,
     the winner, the income and the seed only).
+  - leasing.ts, mix.ts, space.ts (7624 replays): walt 288, useVacantSf 576 (with and without the month, make-ready
+    floors tagged and not), minLettableSf 784, loiSigningCost 1152, loiSigningCash 576, bumpOf 672 (letters and
+    leases, a NaN bump), exclusiveFeeRate 1152, isCommercial 424, vacantSf 144, dominantUse 424, uses 424, useSf
+    784, availability 224. A letter is passed whole (the interface holds it): the state's own and one of each kind
+    written per deed, its fee read as the interface reads it.
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 

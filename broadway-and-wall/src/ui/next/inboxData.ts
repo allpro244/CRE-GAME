@@ -334,15 +334,6 @@ function build(g: GameState, p: ParcelTable | null, a: AttentionItem): Omit<Inbo
         verbs: [{ label: "Job file", run: () => S().openProperty(bbl, "build") }],
       };
     }
-    case "auction": {
-      const lots = g.auction?.lots.length ?? 0;
-      return {
-        ...base, real: true,
-        subject: "Foreclosure auction",
-        facts: `${lots} lots · hammer ${mo(Number(parts[1]))}`,
-        verbs: [{ label: "Bid", primary: true, run: () => S().setAuctionOpen(true) }],
-      };
-    }
     default:
       return fallback;
   }

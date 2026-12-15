@@ -3,7 +3,7 @@
 // second opinion about a figure already on the card, never an instruction.
 // Every function here returns null when there is nothing worth saying,
 // because a desk that talks on every card is a desk nobody listens to.
-import type { AuctionLot, GameState, Holding, LOI, Workout } from "@/engine/types";
+import type { GameState, Holding, LOI, Workout } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { bumpOf, netEffectivePsf } from "@/engine/leasing";
 import { ownedHoldingValue } from "@/engine/value";
@@ -133,35 +133,3 @@ export function saleOfferRead(
   return `${vsMark}${basisBit}${clockBit}.`;
 }
 
-/**
- * The broker's read on a docket lot: the daylight between the referee's floor
- * and the flyer's own estimate — the only spread a bidder gets before the
- * room opens its mouth. Your own foreclosure gets silence; you do not bid it.
- */
-export function auctionRead(game: GameState, lot: AuctionLot): string | null {
-  void game;
-  if (lot.kind === "yours") return null;
-  if (lot.kind === "note") {
-    // Your debt already bids here — the read is what the flyer says the
-    // collateral recovers against what the note is owed.
-    if (lot.debt <= 0 || lot.est <= 0) return null;
-    const rel = (lot.est / lot.debt - 1) * 100;
-    if (rel <= -10) {
-      return `The flyer's ${usd(lot.est)} sits ${Math.abs(rel).toFixed(0)}% under the ${usd(lot.debt)} you are owed — if nobody outbids the paper, the recovery is the building.`;
-    }
-    if (rel >= 10) {
-      return `The flyer reads ${usd(lot.est)} against the ${usd(lot.debt)} you are owed — a full-price room pays the note off with change above it.`;
-    }
-    return null;
-  }
-  if (lot.upset <= 0 || lot.est <= 0) return null;
-  const spread = (lot.est / lot.upset - 1) * 100;
-  if (spread >= 15) {
-    return `The flyer guesses ${usd(lot.est)} against a ${usd(lot.upset)} floor — ${spread.toFixed(0)}% of daylight if the room stays quiet.`;
-  }
-  if (spread <= -5) {
-    return `The floor sits ${Math.abs(spread).toFixed(0)}% above the flyer's own estimate — the debt is doing the bidding on this one.`;
-  }
-  // A thin spread is not a story.
-  return null;
-}

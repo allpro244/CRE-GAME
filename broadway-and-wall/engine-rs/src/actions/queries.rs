@@ -27,8 +27,8 @@ fn grade(args: &[Value], i: usize) -> Option<&'static str> { arg(args, i).as_str
 /// `resolveRec(parcels, game, bbl)`, and `f` on it; None where the parcel is not in the table.
 fn with_rec<R>(s: &GameState, bbl: &str, f: impl FnOnce(&ParcelRecord, &JsMap<ParcelRecord>) -> R) -> Option<R> {
     lots::with_parcels(|p| {
-        let mut snap = lots::TownSnap::new(s, p);
-        let rec = lots::resolve_rec(p, s, &mut snap, bbl)?;
+        // the held state's records are resolved once (month/heldviews.rs rec)
+        let rec = crate::month::heldviews::rec(s, bbl, || { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl) })?;
         Some(f(&rec, p))
     })
 }

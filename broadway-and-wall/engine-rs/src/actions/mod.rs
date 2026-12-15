@@ -191,8 +191,12 @@ pub fn call_held(name: &str, args: &str, read: bool) -> Result<String, String> {
         // ~5 ms a call on a 2-month state (tools/iface-probe.mjs)
         if read { return answer_read(name, s, args); }
         let before = serde_json::to_string(&*s).map_err(|e| format!("write: {e}"))?;
+        // an action works on TypeScript's fresh copy (cloneState), whose views start empty: so do the held state's
+        // (month/heldviews.rs), and again after it if it changed the state, which is then a new object to the page
+        crate::month::heldviews::new_hold();
         let out = answer(name, s, args)?;
         let after = serde_json::to_string(&*s).map_err(|e| format!("write: {e}"))?;
+        if after != before { crate::month::heldviews::new_hold(); }
         Ok(format!("{out}\u{1}{}", if after == before { "" } else { after.as_str() }))
     })
 }

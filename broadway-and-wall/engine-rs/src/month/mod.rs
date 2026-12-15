@@ -3010,8 +3010,9 @@ pub fn step_held(name: &str) -> Result<Option<String>, String> {
     })
 }
 /// `f` on the held state (actions/mod.rs call_held: the interface's calls share the month's one copy).
+/// Marked as the held state for its views (heldviews.rs), as step_held marks it.
 pub fn with_held<R>(f: impl FnOnce(&mut GameState) -> Result<R, String>) -> Result<R, String> {
-    HELD.with(|h| f(h.borrow_mut().as_mut().ok_or("no state held")?))
+    HELD.with(|h| { let mut b = h.borrow_mut(); let s = b.as_mut().ok_or("no state held")?; heldviews::on_held(s, f) })
 }
 /// The held state's JSON; it stays held (the interface's after-state of an action).
 pub fn held_json() -> Result<String, String> {
@@ -3022,6 +3023,8 @@ pub fn held_json() -> Result<String, String> {
 pub fn month_run_held(ctx: &str, from: usize) -> Result<String, String> {
     let mut c: runner::Ctx = serde_json::from_str(ctx).map_err(|e| format!("ctx: {e}"))?;
     let stop = with_held(|s| runner::tick_month(s, &mut c, from))?;
+    // the month's state goes back to the page as a new object, whose views TypeScript builds afresh
+    heldviews::new_hold();
     Ok(format!("{{\"at\":{},\"ctx\":{}}}", stop.at.map_or("null".to_string(), |i| i.to_string()), serde_json::to_string(&c).unwrap()))
 }
 /// The held state's JSON, and it is no longer held.

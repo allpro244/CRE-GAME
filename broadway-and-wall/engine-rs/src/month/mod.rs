@@ -21,6 +21,8 @@ pub mod devlease;
 pub mod devplan;
 pub mod devfeas;
 pub mod citygrowth;
+pub mod orphans;
+pub mod tenders;
 pub mod econ;
 pub mod economy;
 pub mod bands;
@@ -266,6 +268,9 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickPrograms" => devmonth::tick_programs(s),
         "tickAutoReplace" => devmonth::tick_auto_replace(s),
         "finishRenovations" => devmonth::finish_renovations(s),
+        "orphanToTape" => orphans::orphan_to_tape(s),
+        "strikeExpectedTenders" => tenders::strike_expected_tenders(s),
+        "reconcileContracts" => tenders::reconcile_contracts(s),
         "tickConstructionLeasing" => devlease::tick_construction_leasing(s),
         "tickBuildToSuit" => devplan::tick_build_to_suit(s),
         "refreshDevelopmentFeasibility" => devfeas::refresh_development_feasibility(s),

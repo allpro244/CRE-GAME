@@ -152,6 +152,7 @@ func _process(delta: float) -> void:
 		var shown := 0
 		var pairs := {}
 		var pin := 0
+		var pst := {}
 		var pus := 0
 		var ppair := 0
 		var pn := 0
@@ -187,8 +188,12 @@ func _process(delta: float) -> void:
 				if OS.get_environment("LIFE_PCHECK") != "" and k % 10 == 0:
 					var r: Array = people.check()
 					pin += r[0]; ppair += r[1]; pn += r[2]
+					var st: Dictionary = people.stats()
+					for kk in st:
+						pst[kk] = pst.get(kk, 0) + st[kk]
 		if OS.get_environment("LIFE_PCHECK") != "":
 			print("LIFE_PCHECK over %.0f s: %d person-seconds inside street furniture, %d walker pairs closer than 0.4 m (of %d person-seconds); people step %.2f ms" % [warp, pin, ppair, pn, pus / 1000.0 / maxf(1.0, warp / 0.1)])
+			print("LIFE_PCHECK near the eye (person-seconds): ", pst)
 			get_tree().quit()
 		if check:
 			print("LIFE_OVERLAP incidents %d (pairs), %d of them with a parked car" % [pairs.size(), npk])

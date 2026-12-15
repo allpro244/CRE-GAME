@@ -373,7 +373,7 @@ func _update() -> void:
 	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0
 
 	# exposure and grading: rich and warm, never grey; golden hour richer still
-	env.tonemap_exposure = (1.0 + 0.25 * low_sun) * (1.0 + dull * 0.2)
+	env.tonemap_exposure = (1.0 + 0.25 * low_sun) * (1.0 + dull * 0.32)
 	var golden := 1.0 - smoothstep(10.0, 22.0, el)
 	_sat = 1.12 + golden * 0.03 - dull * 0.16 - winter * 0.05 + summer * 0.04
 	env.adjustment_saturation = _sat
@@ -798,12 +798,14 @@ func _rain_kind(snow: bool) -> void:
 		pm.gravity = Vector3(0, -9.8, 0)
 		pm.spread = 3.0
 		pm.turbulence_enabled = false
-		q.size = Vector2(0.02, 0.7)
-		m.albedo_color = Color(0.8, 0.85, 0.95, 0.35)
+		# fine, faint streaks (a raindrop smeared over 1/60 s), many of them: rain reads as a
+		# veil, never as a few bright rods
+		q.size = Vector2(0.008, 0.45)
+		m.albedo_color = Color(0.78, 0.82, 0.9, 0.16)
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 		m.albedo_texture = null
 		rain.lifetime = 2.0
-		rain.amount = 6000
+		rain.amount = 16000
 		pm.emission_box_extents = Vector3(25, 1, 25)
 	# start full, not with the first drops still 25 m up
 	rain.preprocess = rain.lifetime

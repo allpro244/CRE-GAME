@@ -105,7 +105,7 @@ void sky() {
 		vec2 w = vec2(fbm(uv * 0.6 + 3.1, 3), fbm(uv * 0.6 - 1.7, 3)) - 0.5;
 		float big = fbm(uv * 0.22 + 7.0, 2);
 		float n = fbm(uv * 1.3 + w * 1.6, oct);
-		float bias = mix(0.78, 0.32, cover);                 // fair (0.38) leaves most of the sky clear
+		float bias = mix(0.7, 0.3, cover);                  // fair (0.38): heaps over a third of the sky
 		float dens = n * 0.65 + big * 0.55 - bias;
 		float c = smoothstep(0.0, 0.12, dens);
 		float thick = smoothstep(0.0, 0.35, dens);

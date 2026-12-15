@@ -30,6 +30,7 @@ var market: Dictionary = {}      # lifeItems.ts marketItem: how busy the streets
 var owned_list: Array = []
 var owned_status: Dictionary = {}   # --- buildings: bbl -> {listed, distress} (the parapet's state)
 var placed := false
+var placed_key := ""           # the town the camera was placed for (name|seed)
 var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): the site gold, neighbours teal, hover white
 # The web view forwards clicks but its mouse-move events carry no movement, so a
 # drag is read from the OS cursor while a button is held.
@@ -69,6 +70,15 @@ func _ready() -> void:
 		if a.begins_with("--shot="):
 			_one_shot(a.split("=")[1])
 			return
+	# DEV BRIDGE (tools/godot-web.mjs): the same messages over a local WebSocket, for working
+	# where the web view cannot run (godot_wry on Linux): the page opens with ?godot=ws://127.0.0.1:PORT
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--ws-bridge="):
+			ws_server = TCPServer.new()
+			ws_server.listen(int(a.split("=")[1]), "127.0.0.1")
+			status.text = "Waiting for the game's page (dev bridge on port %s)…" % a.split("=")[1]
+			return
+	# END DEV BRIDGE
 	if not ClassDB.class_exists("WebView"):
 		status.text = "The web view add-on did not load (godot_wry). The city still works on its own."
 		return
@@ -90,6 +100,39 @@ func _send(m: Dictionary) -> void:
 		web.call("post_message", JSON.stringify(m))
 		if OS.get_cmdline_user_args().has("--ipc-log"):
 			print("GODOT> ", JSON.stringify(m))
+	# DEV BRIDGE
+	elif ws_peer and ws_peer.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		ws_peer.send_text(JSON.stringify(m))
+		if OS.get_cmdline_user_args().has("--ipc-log"):
+			print("GODOT> ", JSON.stringify(m).left(160))
+	# END DEV BRIDGE
+
+
+# DEV BRIDGE: one page at a time; its text frames are ipc messages
+var ws_server: TCPServer
+var ws_peer: WebSocketPeer
+func _ws_poll() -> void:
+	if ws_server.is_connection_available():
+		ws_peer = WebSocketPeer.new()
+		ws_peer.inbound_buffer_size = 64 * 1024 * 1024      # (the city arrives as one message)
+		ws_peer.max_queued_packets = 4096
+		ws_peer.accept_stream(ws_server.take_connection())
+	if ws_peer == null:
+		return
+	ws_peer.poll()
+	while ws_peer.get_available_packet_count() > 0:
+		var txt := ws_peer.get_packet().get_string_from_utf8()
+		if txt.begins_with("{\"t\":\"_shot\""):
+			_ws_shot(JSON.parse_string(txt))     # the harness's own picture of the frame
+		else:
+			_on_ipc(txt)
+
+
+func _ws_shot(m: Dictionary) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(str(m.get("path", "user://shot.png")))
+	_send({"t": "_shot_done", "path": m.get("path", "")})
+# END DEV BRIDGE
 
 
 func _on_ipc(msg: String) -> void:
@@ -103,6 +146,12 @@ func _on_ipc(msg: String) -> void:
 			ui_over = bool(m["over"])
 		"typing":
 			typing = bool(m["on"])
+		"phase":
+			# the game's own start flow: the status text goes once play starts
+			if str(m.get("phase", "")) == "playing":
+				status.text = ""
+		"clear":
+			_clear_city()
 		"ready":
 			status.text = ""
 			if OS.get_cmdline_user_args().has("--ipc-test"):
@@ -207,6 +256,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if ws_server: _ws_poll()     # DEV BRIDGE
 	var p := DisplayServer.mouse_get_position()
 	if drag_l or drag_r:
 		var rel := Vector2(p - last_os)
@@ -361,7 +411,10 @@ func _apply_city(payload: Dictionary) -> void:
 	_rebuild_pick()
 	_make_labels()
 	apply_tier(tier)
-	if not placed:
+	# a new town (not the same one grown): the camera starts over its most valuable building
+	var key := "%s|%s" % [payload.get("source", {}).get("name", ""), payload.get("source", {}).get("seed", "")]
+	if key != placed_key:
+		placed_key = key
 		placed = true
 		# start over the most valuable building in town
 		var best := {}
@@ -379,6 +432,30 @@ func _apply_city(payload: Dictionary) -> void:
 	if overlay_mode > 0:
 		_build_overlay()
 	_build_owned(owned_list)
+
+
+# back to the game's menu: the town goes (the next run sends its own, even the same one)
+func _clear_city() -> void:
+	if world:
+		world.queue_free()
+		world = null
+	life = null
+	for l in district_labels + near_labels + badges:
+		l.queue_free()
+	district_labels = []; near_labels = []; badges = []
+	B = []
+	by_bbl = {}
+	dyn_items = []; vacancy_items = []; sign_items = []; owned_list = []
+	market = {}
+	placed_key = ""
+	hover_i = -1
+	if walking: set_walking(false)
+	overlay_mi.mesh = null
+	if marks:
+		marks.set_parcels([]); marks.set_selection([], []); marks.set_hover("")
+	_select(-1)
+	_build_owned([])
+	status.text = ""
 
 
 func _attach_life(payload: Dictionary) -> void:

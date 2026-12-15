@@ -16,7 +16,26 @@ import { ownedMessage } from "./ownedMessage";
 import type { BuildingVolume } from "@/map/volume";
 
 type Ipc = { postMessage: (s: string) => void };
-const ipc = (): Ipc | undefined => (window as unknown as { ipc?: Ipc }).ipc;
+
+// DEV BRIDGE (prototypes/street-block/tools/godot-web.mjs): where the desktop web view cannot
+// run (godot_wry on Linux), ?godot=ws://127.0.0.1:PORT carries the same messages over a
+// WebSocket to the Godot shell started with --ws-bridge=PORT. Godot's replies arrive as the
+// same document "message" events the web view raises.
+const devWs = ((): Ipc | undefined => {
+  if (typeof window === "undefined") return undefined;
+  const url = new URLSearchParams(location.search).get("godot");
+  if (!url || !url.startsWith("ws://127.0.0.1:")) return undefined;
+  const ws = new WebSocket(url);
+  const queue: string[] = [];
+  ws.onopen = () => { for (const q of queue.splice(0)) ws.send(q); };
+  ws.onmessage = (e) => document.dispatchEvent(new CustomEvent("message", { detail: String(e.data) }));
+  const post = (s: string) => { if (ws.readyState === WebSocket.OPEN) ws.send(s); else queue.push(s); };
+  (window as unknown as { __godotDev?: unknown }).__godotDev = post;   // the harness asks for frames
+  return { postMessage: post };
+})();
+// END DEV BRIDGE
+
+const ipc = (): Ipc | undefined => (window as unknown as { ipc?: Ipc }).ipc ?? devWs;
 
 /** True inside the Godot shell (or with ?godot for testing in a browser). */
 export const GODOT = typeof window !== "undefined" &&
@@ -41,7 +60,7 @@ function setWalkState(on: boolean) {
 // END HERO
 
 /** The pointer is "over the UI" when the element under it is not the bare page. */
-function overUi(el: Element | null): boolean {
+export function overUi(el: Element | null): boolean {
   if (!el) return false;
   if (el === document.documentElement || el === document.body) return false;
   if (el.id === "root" || el.classList.contains("app")) return false;
@@ -145,17 +164,22 @@ export function startGodotBridge() {
   useStore.subscribe((s, p) => sync(s, p));
   useStore.subscribe((s, p) => lifeSync(s.game, p?.game, send));
 
-  // Godot builds whatever town the game makes; the test run is Somewhere, city size, village, seed 12345.
-  const begin = () => {
-    const st = useStore.getState();
-    if (st.phase === "playing" || st.phase === "generating") return;
-    const q = new URLSearchParams(location.search);   // ?dev=metropolis&seed=7 for testing other towns
-    void st.startRun("somewhere", q.get("size") ?? "city", q.get("dev") ?? "village", undefined, undefined, Number(q.get("seed") ?? 12345)).then(() => {
-      sync(useStore.getState());
-      send({ t: "ready" });
-    });
+  // The start flow is the game's own (menu, new game, continue, save slots): Godot draws
+  // whatever town the run is in. It hears each phase (its status text clears once play
+  // starts), and on the way back to the menu it lets the town go: the next run's town, even
+  // the same one, is sent whole.
+  let phaseSent = "";
+  const phase = (s: ReturnType<typeof useStore.getState>) => {
+    if (s.phase === phaseSent) return;
+    phaseSent = s.phase;
+    send({ t: "phase", phase: s.phase });
+    if (s.phase === "playing") send({ t: "ready" });   // (the shell before the phase message)
+    // (on the first menu too: a page reloaded over a shell still showing the last town)
+    if (s.phase === "menu") {
+      send({ t: "clear" });
+      citySent = null; ownedKey = ""; dynKey = ""; skyKey = "";
+    }
   };
-  // bootMenu runs first and may land on the menu; start the run once it settles.
-  const unsub = useStore.subscribe((s) => { if (s.phase === "menu") { unsub(); begin(); } });
-  setTimeout(begin, 1500);
+  useStore.subscribe((s) => phase(s));
+  phase(useStore.getState());
 }

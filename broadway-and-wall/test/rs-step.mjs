@@ -352,6 +352,8 @@ const ALL = {
     ["forced", "deficiency", "seized", "dpo"].forEach((k, i) => E.markSponsor(s, k, `${i + 1} Main St`, 1e6 * (i + 0.3)));
     return v;
   },
+  // privateCredit.ts tickPrivateBorrow: the player's private quotes lapsing, and a new one on a deed no cheaper desk clears
+  tickPrivateBorrow: (s) => E.tickPrivateBorrow(s, parcels),
   // notes.ts pCure and paperBuyers (each price, each kind of loan, with and without the building), then rivals.ts
   // fundCheque on the first firms (the partners, then the line)
   paperAll: (s) => {
@@ -1957,6 +1959,33 @@ function editTa(o, k, f) {
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
 const moved = {}, cover = {}, threw = {}, ran = {}, spent = {};
 const PREP = {
+  // the player's loans near maturity, past their first year or fresh, a balloon in default, the banks shut or the
+  // payoff over what they lend; quotes open and lapsing, deeds cooling, a mezz, a private holder, a bridge lately;
+  // lending firms flush or not
+  tickPrivateBorrow: (x) => {
+    PREP.refiQuotesAll(x);
+    const m = x.month;
+    x.privateBorrowQuotes = [];
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (!h.loan) continue;
+      const u = rand();
+      h.loan.originM = m - (rand() < 0.85 ? 13 + Math.floor(rand() * 40) : 3);
+      if (u < 0.4) h.loan.maturityM = m + 1 + Math.floor(rand() * 6);
+      if (rand() < 0.4) h.loan.balance = h.loan.balance * (1.2 + rand());
+      if (rand() < 0.15) (x.workouts ??= {})[h.bbl] = { bbl: h.bbl, lender: "First Harbor Bank", startM: m - 2, stage: "notice", cause: "balloon", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 1 };
+      if (rand() < 0.1) h.loan.product = "private";
+      if (rand() < 0.08) h.lastPrivateBridgeM = m - 10;
+      if (rand() < 0.1) (x.privateQuoteCool ??= {})[h.bbl] = m + 3;
+      if (rand() < 0.15) x.privateBorrowQuotes.push({ id: "B9", lenderId: "x", lenderName: "Old Lender", bbl: h.bbl, address: "1 Old St", principal: 1e6, ratePct: 11, points: 0.02, termM: 12,
+        ltv: 0.6, asIs: 2e6, why: "", offeredM: m - 3, expiresM: m + (rand() < 0.6 ? 0 : 1) });
+    }
+    if (rand() < 0.3) x.econ.creditIdx = 0.2;
+    for (const r of x.rivals ?? []) {
+      if (rand() < 0.3) r.cash = 5e8;
+      // a mandate that lends (an opportunity fund's buy_debt), its premium in the band or over it
+      if (r.mind && rand() < 0.35) { if (!r.mind.box.plans.includes("buy_debt")) r.mind.box.plans.push("buy_debt"); delete r.stressMs; r.mind.premiumPp = rand() < 0.7 ? 3 + rand() * 4 : 12; }
+    }
+  },
   // firms short of cash, stressed, over their ceiling or flush; uncalled capital to call (some under a partnership's
   // minimum) or none
   paperAll: (x) => {

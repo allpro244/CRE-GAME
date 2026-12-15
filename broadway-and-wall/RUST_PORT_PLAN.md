@@ -1486,6 +1486,23 @@ the month much. So:
   tape.rs `print_trade`/`implied_cap` the player's own mark (credit.rs `owned_value`); every other caller is
   unchanged. TRAP: a deed's `assessed` or cost that is NaN on a jittered market is JSON's null and stays a key, so
   the deed's numbers are set as numbers, not through JSON.
+- **The firms' bought loans foreclosed** (step `takeRivalNotes`; playernotes.rs `take_rival_notes`): notes.ts
+  `takeRivalNotes`, the file on a loan a firm bought comes due and the deed goes on the steps (bidRound, the
+  face as the credit bid): a bid over the face takes it, repays the note and pays the old owner the surplus;
+  else the note's buyer takes the deed. Both outcomes counted.
+- **Who buys paper, and a firm's cheque** (step `paperAll`; `engine-rs/src/month/paper.rs`): notes.ts `pCure`,
+  `paperBuyers` (positionOf's deployable and leverage, the box for loan-to-own) and `holdPaper`; rivals.ts
+  `fundCheque` with `lineDrawFor` (the partners first, then the line). Buyers found, capital called and the line
+  drawn, all counted. FINDING (notes.ts `paperWorth`, for the owner): it calls `firmLimit` with no parcel table,
+  so no equity-room check, and its convert plan reads `reuseScheme(s, undefined, …)`, null on a fresh state but
+  the month's memo (REUSE_MEMO) where an earlier caller asked with the table: what a firm pays for the same paper
+  depends on what ran first. paperWorth's users (loanToOwnBids, expireOffers, bringPaperToMarket,
+  maybeSellYourLoan) wait on that call.
+- **The player's private quotes** (step `tickPrivateBorrow`, in the month through viaRs; privatecredit.rs
+  `tick_private_borrow`): privateCredit.ts `tickPrivateBorrow` with `playerNeedsPrivateBorrow` (refiQuotes'
+  sheets: a balloon file, a maturity inside six months, a gap to the payoff, the banks shut),
+  `rivalLendRatePct`, `rivalCanLend`, `cheapestLender` and debt.ts `isPrivatePaper`. Quotes lapsing and issued,
+  counted.
 - **The line's month-end draw and the folded lots' notes, in the month** (steps `coverCashShortfall`,
   `retireFoldedLoans`; already ported in credit.rs and streetloans.rs): proved on their own and wrapped in viaRs
   (sim.ts, every call in the month). Both of retireFoldedLoans' branches (a named owner closes, the record names

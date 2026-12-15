@@ -2175,6 +2175,13 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
         }),
         // credit.ts tickLoc: the line's month (review, interest, the shortfall drawn, idle cash swept, an over-advance called)
+        // privateCredit.ts tickPrivateBorrow: the player's private quotes lapsing, and a new one where no cheaper desk clears
+        "tickPrivateBorrow" => lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            privatecredit::tick_private_borrow(s, &mut dv, p, &mut snap);
+        }),
         // notes.ts pCure and paperBuyers, then rivals.ts fundCheque on the first firms
         "paperAll" => return lots::with_parcels(|p| {
             let mut out: Vec<f64> = Vec::new();

@@ -1483,6 +1483,31 @@ export const TRIM_PAINTS: { name: string; rgb: number[] }[] = [
 // the shelves the Build desk shows; the later pattern-book families add their own entries below
 export { FACADE_GROUPS, type FacadeGroup } from "./patternbook/types";
 export interface FacadeStyle { key: string; group: FacadeGroup; name: string; era: string; maxFloors: number; variants: string[] }
+/**
+ * FACADES TAKEN OFF THE BUILD DESK (owner, 2026-12-15: "remove what many would
+ * consider near duplicates"). Each is a near copy of another on the shelf, by
+ * the desk's own swatches side by side: the same grid in another tint (the
+ * plain glass curtain wall's own variants are blue, dark, silver and green),
+ * the same X-braced or finned glass, the same red-brick sash front under three
+ * period names. Off the menu only: the city still draws them, and a design
+ * that names one keeps it (the desk shows it while it is the one chosen).
+ * The one kept of each set is first in its comment.
+ */
+export const OFF_THE_DESK = new Set([
+  "blueglass", "greenglass", "silverglass",          // glass curtain wall
+  "roseglass", "goldglass", "goldanodized",          // bronze glass
+  "bracedtube", "hightech",                          // diagrid
+  "wavefins", "baguetteglass",                       // vertical fins
+  "stripglass",                                      // ribbon windows
+  "neogeorgian", "schoolbrick", "federal", "phillyrow", // Colonial Revival (georgian)
+  "pwa",                                             // stripped classical
+  "venetian",                                        // Victorian Gothic
+  "beachdeco",                                       // Streamline Moderne
+  "spanishcolonial", "mission",                      // Spanish Revival (stucco)
+  "tripledecker", "lowcountry",                      // clapboard
+  "terminal",                                        // loft / warehouse
+  "pumphouse", "brewery",                            // power station
+]);
 export const FACADE_STYLES: FacadeStyle[] = [
   { key: "clapboard", group: "street", name: "Clapboard", era: "timber, to 1950", maxFloors: 3, variants: ["Painted boards", "Wide boards, shutters", "Pedimented", "Paired sash, shutters"] },
   { key: "brick", group: "street", name: "Red brick", era: "walk-up, 1870-1930", maxFloors: 14, variants: ["Common red", "Italianate arches", "Federal, shuttered", "Painted, round-arched"] },

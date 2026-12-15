@@ -23,6 +23,9 @@ var fly_t := 1.0
 var status: Label
 var world: Node3D
 var dyn_items: Array = []
+var life: Node3D                 # traffic, people, signs (life.gd), under the world
+var sign_items: Array = []
+var sale_bbls: Array = []
 var owned_list: Array = []
 var placed := false
 # The web view forwards clicks but its mouse-move events carry no movement, so a
@@ -114,6 +117,12 @@ func _on_ipc(msg: String) -> void:
 			_build_owned(owned_list)
 		"city":
 			_apply_city(m["city"])
+		"signs":
+			sign_items = m.get("items", [])
+			if life: life.set_signs(sign_items)
+		"sale":
+			sale_bbls = m.get("bbls", [])
+			if life: life.set_sale(sale_bbls)
 		"dyn":
 			dyn_items = m.get("items", [])
 			if world:
@@ -286,6 +295,7 @@ func _apply_city(payload: Dictionary) -> void:
 	prop_mm = world.props
 	if not dyn_items.is_empty():
 		world.set_dyn(dyn_items)
+	_attach_life(payload)
 	_rebuild_pick()
 	_make_labels()
 	apply_tier(tier)
@@ -306,6 +316,14 @@ func _apply_city(payload: Dictionary) -> void:
 	if overlay_mode > 0:
 		_build_overlay()
 	_build_owned(owned_list)
+
+
+func _attach_life(payload: Dictionary) -> void:
+	life = preload("res://life.gd").new()
+	world.add_child(life)
+	life.build(payload)
+	life.set_signs(sign_items)
+	life.set_sale(sale_bbls)
 
 
 # Picking reads the payload's volumes, with every lot the game changed replaced by what stands there now.
@@ -364,6 +382,15 @@ func _one_shot(out: String) -> void:
 				apply_tier(int(kv[1]))
 			"--frames":
 				frames = int(kv[1])
+			"--dyn-file":
+				# a JSON array of dyn items (dynItems.ts), or {dyn, signs, sale} from tools/life.sh
+				var j = JSON.parse_string(FileAccess.get_file_as_string(kv[1]))
+				if j is Dictionary:
+					_on_ipc(JSON.stringify({"t": "dyn", "items": j.get("dyn", [])}))
+					_on_ipc(JSON.stringify({"t": "signs", "items": j.get("signs", [])}))
+					_on_ipc(JSON.stringify({"t": "sale", "bbls": j.get("sale", [])}))
+				elif j is Array:
+					_on_ipc(JSON.stringify({"t": "dyn", "items": j}))
 	for i in frames:
 		await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png(out)

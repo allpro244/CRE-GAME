@@ -430,25 +430,187 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 	var ring: PackedVector2Array = off[0] if off.size() > 0 else lot
 	var h := float(it["h"])
 	if bool(it.get("cons", false)):
-		var prog := float(it.get("prog", 0.0))
-		var up: float = max(0.3, h * prog)
-		# the frame: slabs every floor up to where work has reached, columns at the corners
-		var f := 0.0
-		while f <= up:
-			_volume(mb, ring, f, f + 0.3, "concrete", Color(0.8, 0.8, 0.8), false, false, false)
-			f += FLOOR_M
-		var c := _centroid(ring)
-		for v in ring:
-			var d := (c - v).normalized() * 0.6
-			_box(mb, site_mat, Vector3(v.x + d.x, 0, v.y + d.y), Vector2(0.6, 0.6), up)
-		if not bool(it.get("stopped", false)):
-			var mast := up + 18.0
-			_box(mb, crane_mat, Vector3(c.x, 0, c.y), Vector2(1.8, 1.8), mast)
-			_box(mb, crane_mat, Vector3(c.x + 14.0, mast, c.y), Vector2(40.0, 1.2), 1.4)
+		_job_site(mb, it, lot, ring, h)
 	else:
 		var fam := _family(str(it["cls"]), int(it.get("year", 2000)), int(it.get("floors", 1)), 0, bbl, "")
 		_volume(mb, ring, 0.0, h, fam, _tint(bbl), str(it["cls"]) in ["retail", "office", "mixed"], int(it.get("year", 2000)) < 1940, true)
 
+
+# ------------------------------------------------------------------ job sites (step 5: life)
+# A site reads as a site: plywood hoarding on the lot line and dirt inside it; the
+# concrete frame rising floor by floor with the job's progress (slabs, columns, the
+# core a floor ahead, formwork on top); the facade closing in three floors behind;
+# scaffold and debris netting up the face; and a tower crane (made in Blender,
+# blender/life_kit.py) for jobs of four floors or more that are not stopped.
+# Cranes are two MultiMeshes for the whole town (mast sections, tops), refreshed
+# once after any rebuild -- no node per site.
+
+var site_mats: Dictionary = {}
+var crane_at: Dictionary = {}       # bbl -> [foot (Godot), mast height, yaw]
+var crane_mmi: Dictionary = {}      # "mast" / "top" -> MultiMeshInstance3D
+var crane_parts: Dictionary = {}
+var crane_dirty := false
+const SITE_PAINT := [Color(0.13, 0.27, 0.42), Color(0.1, 0.3, 0.2), Color(0.45, 0.1, 0.08), Color(0.16, 0.16, 0.17), Color(0.8, 0.8, 0.76), Color(0.75, 0.55, 0.1)]
+const MAST_M := 3.0
+
+
+func _site_mat(key: String) -> Material:
+	if site_mats.has(key):
+		return site_mats[key]
+	var m: Material
+	if key.begins_with("hoard"):
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://site.gdshader")
+		sm.set_shader_parameter("kind", 0)
+		sm.set_shader_parameter("paint", SITE_PAINT[int(key.substr(5))])
+		m = sm
+	elif key == "scaffold":
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://site.gdshader")
+		sm.set_shader_parameter("kind", 1)
+		m = sm
+	elif key == "slab":
+		m = _std("concrete_wall_008", 3.0, Color(0.82, 0.81, 0.78))
+	elif key == "column":
+		m = _std("concrete_wall_008", 2.0, Color(0.92, 0.91, 0.88))
+	elif key == "form":
+		m = _flat(Color(0.62, 0.45, 0.24), 0.85)
+	elif key == "dirt":
+		m = _flat(Color(0.36, 0.29, 0.22), 1.0)
+	site_mats[key] = m
+	return m
+
+
+# a flat-topped prism on a ring, y0 to y1 (edges and the top)
+func _prism(mb: MB, mat, ring: PackedVector2Array, y0: float, y1: float, top := true, uv2 := Vector2.ZERO) -> void:
+	for i in ring.size():
+		var p := ring[i]; var q := ring[(i + 1) % ring.size()]
+		var e := q - p
+		var L := e.length()
+		if L < 0.05:
+			continue
+		var n := Vector3(e.y, 0, e.x) / L
+		mb.quad(mat, g3(p.x, p.y, y0), g3(q.x, q.y, y0), g3(q.x, q.y, y1), g3(p.x, p.y, y1), n,
+			[Vector2(0, y0), Vector2(L, y0), Vector2(L, y1), Vector2(0, y1)], uv2)
+	if top:
+		var tri := Geometry2D.triangulate_polygon(ring)
+		for k in range(0, tri.size() - 2, 3):
+			var a := ring[tri[k]]; var b := ring[tri[k + 1]]; var c := ring[tri[k + 2]]
+			mb.tri(mat, g3(a.x, a.y, y1), g3(b.x, b.y, y1), g3(c.x, c.y, y1), Vector3.UP)
+
+
+func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVector2Array, h: float) -> void:
+	var bbl := str(it["bbl"])
+	var hs := _h(bbl + "site")
+	var prog: float = clamp(float(it.get("prog", 0.0)), 0.0, 1.0)
+	var stopped := bool(it.get("stopped", false))
+	var floors: int = max(1, int(it.get("floors", roundi(h / FLOOR_M))))
+	ring = _ccw(ring)
+	# hoarding just inside the lot line, and the dug-over ground inside it
+	var lo := Geometry2D.offset_polygon(_ccw(lot), -0.25)
+	var lr: PackedVector2Array = _ccw(lo[0]) if lo.size() > 0 else _ccw(lot)
+	_prism(mb, _site_mat("hoard%d" % (int(hs * 6.0) % 6)), lr, 0.0, 2.45, false, Vector2(hs, 0))
+	_prism(mb, _site_mat("dirt"), lr, 0.0, KERB_H + 0.03, true)
+	var area := _area(ring)
+	var c := _centroid(ring)
+	var core := clampf(sqrt(area) * 0.22, 3.0, 9.0)
+	var up: float = h * prog
+	if prog < 0.06 or up < 0.5:
+		crane_at.erase(bbl)
+		_crane_queue()
+		return
+	# the frame: a slab at every floor reached, formwork on the one being poured
+	var n_up := int(floor(up / FLOOR_M))
+	for f in n_up + 1:
+		var y := f * FLOOR_M
+		if y > up + 0.01:
+			break
+		_prism(mb, _site_mat("form" if f == n_up and f > 0 and not stopped else "slab"), ring, max(y - 0.3, KERB_H), y + 0.05 if f > 0 else KERB_H + 0.12)
+	var top_y := n_up * FLOOR_M
+	# columns round the edge every ~6 m, with starter bars above the top slab
+	var col_h := top_y + (1.2 if not stopped else 0.0)
+	for i in ring.size():
+		var p := ring[i]; var q := ring[(i + 1) % ring.size()]
+		var L := p.distance_to(q)
+		var k := maxi(1, int(round(L / 6.0)))
+		for j in k:
+			var v := p.lerp(q, float(j) / k)
+			var d := (c - v).normalized() * 0.45
+			_box(mb, _site_mat("column"), Vector3(v.x + d.x, 0, v.y + d.y), Vector2(0.5, 0.5), col_h)
+	# the core runs a floor ahead of the slabs
+	var core_h: float = min(h, top_y + FLOOR_M) if not stopped else top_y
+	_box(mb, _site_mat("column"), Vector3(c.x, 0, c.y), Vector2(core, core), core_h)
+	# the facade closes in three floors behind the frame
+	var clad := 0.0
+	if prog > 0.3 and n_up > 3:
+		clad = (n_up - 3) * FLOOR_M
+		var fam := _family(str(it["cls"]), int(it.get("year", 2000)), floors, 0, bbl, "")
+		_volume(mb, ring, 0.0, clad, fam, _tint(bbl), str(it["cls"]) in ["retail", "office", "mixed"], false, false)
+	# scaffold and netting up the face, from the facade's edge to above the top slab
+	var sc := Geometry2D.offset_polygon(ring, 1.1)
+	if sc.size() > 0 and top_y > 0.0:
+		var s0: float = 0.0 if floors <= 5 else max(0.0, clad - FLOOR_M)
+		var s1: float = top_y + 1.1
+		var net_to: float = s0 + (s1 - s0) * (0.75 if stopped else 0.55)
+		_prism(mb, _site_mat("scaffold"), _ccw(sc[0]), s0, s1, false, Vector2(hs, net_to))
+	# a tower crane beside the core, for jobs of four floors or more still working
+	if not stopped and floors >= 4 and prog < 0.97:
+		var dir := Vector2.from_angle(hs * TAU)
+		var foot := c + dir * (core * 0.5 + 2.5)
+		if not Geometry2D.is_point_in_polygon(foot, ring):
+			foot = c
+		var mast: float = max(h + 10.0, 24.0) if prog > 0.5 else max(up + 18.0, 24.0)
+		crane_at[bbl] = [g3(foot.x, foot.y, 0.0), mast, _h(bbl + "jib") * TAU]
+	else:
+		crane_at.erase(bbl)
+	_crane_queue()
+
+
+func _crane_queue() -> void:
+	if not crane_dirty:
+		crane_dirty = true
+		call_deferred("_cranes_refresh")
+
+
+func _cranes_refresh() -> void:
+	crane_dirty = false
+	for bbl in crane_at.keys():
+		var it = dyn.get(bbl)
+		if it == null or not bool(it.get("cons", false)) or bool(it.get("stopped", false)):
+			crane_at.erase(bbl)
+	if crane_parts.is_empty():
+		crane_parts = {"mast": _load_prop("res://life/crane_mast.glb"), "top": _load_prop("res://life/crane_top.glb")}
+		var cm := StandardMaterial3D.new()
+		cm.vertex_color_use_as_albedo = true
+		cm.roughness = 0.55
+		cm.metallic = 0.25
+		crane_parts["mat"] = cm
+	var xs := {"mast": [], "top": []}
+	for bbl in crane_at:
+		var a: Array = crane_at[bbl]
+		var b := Basis(Vector3.UP, float(a[2]))
+		var n := int(ceil(float(a[1]) / MAST_M))
+		for k in n:
+			xs["mast"].append(Transform3D(b, a[0] + Vector3(0, k * MAST_M, 0)))
+		xs["top"].append(Transform3D(b, a[0] + Vector3(0, n * MAST_M, 0)))
+	for part in ["mast", "top"]:
+		var parts: Array = crane_parts[part]
+		if parts.is_empty():
+			continue
+		if not crane_mmi.has(part):
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = MultiMesh.new()
+			mmi.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+			mmi.multimesh.mesh = parts[0][0]
+			mmi.material_override = crane_parts["mat"]
+			mmi.visibility_range_end = 3000.0
+			add_child(mmi)
+			crane_mmi[part] = mmi
+		var mm: MultiMesh = crane_mmi[part].multimesh
+		var list: Array = xs[part]
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i] * parts[0][1])
 
 static func _area(r: PackedVector2Array) -> float:
 	var a := 0.0

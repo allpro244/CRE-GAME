@@ -1,0 +1,394 @@
+# Traffic: cars that drive the town's own street network (the payload's centre lines).
+#
+# The centre lines are joined into a graph at their shared ends. A few hundred cars
+# live in a pool near the camera: each drives its lane (a fixed offset to the right
+# of the centre line), follows the car ahead, stops at junctions whose light is red
+# (two phases a junction, by the streets' headings), and picks a street at random
+# at each junction, favouring straight on. A car that falls out of the camera's
+# circle is put back on a street inside it. Every car of a model is one MultiMesh,
+# written as one buffer a frame. Work per frame scales with the pool, never the city.
+#
+# Frame: payload metres (x east, y north); Godot (x, up, -y).
+extends Node3D
+
+const MAX_CARS := 320
+const CELL := 100.0
+const SNAP := 1.0
+const STOP_BACK := 5.5          # the stop line, metres back from the junction's centre
+const GAP := 7.5                # bumper to bumper at a standstill, centre to centre
+const CYCLE := 26.0             # seconds for both phases of a light
+const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_bus"]
+const MODEL_W := [0.46, 0.22, 0.12, 0.16, 0.04]
+const PAINTS := [
+	Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58), Color(0.3, 0.31, 0.33),
+	Color(0.08, 0.14, 0.3), Color(0.5, 0.06, 0.05), Color(0.75, 0.74, 0.7), Color(0.12, 0.2, 0.14),
+	Color(0.35, 0.25, 0.16), Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58)]
+
+# the graph
+var node_pos := PackedVector2Array()
+var node_edges: Array = []          # node -> [edge ids]
+var node_phase := PackedFloat32Array()
+var node_axis := PackedFloat32Array()   # heading (mod PI) of the node's first street
+var e_a := PackedInt32Array()
+var e_b := PackedInt32Array()
+var e_len := PackedFloat32Array()
+var e_lanes := PackedInt32Array()   # lanes each way: 1 or 2
+var e_v := PackedFloat32Array()     # speed limit, m/s
+var cells: Dictionary = {}          # Vector2i -> [edge ids]
+
+# the cars (struct of arrays)
+var n := 0
+var c_edge := PackedInt32Array()
+var c_fwd := PackedInt32Array()     # 1 = a->b, 0 = b->a
+var c_lane := PackedInt32Array()
+var c_s := PackedFloat32Array()     # metres along the edge in its direction of travel
+var c_v := PackedFloat32Array()
+var c_vmax := PackedFloat32Array()
+var c_model := PackedInt32Array()
+var c_slot := PackedInt32Array()    # index inside its model's MultiMesh
+var c_off := PackedVector3Array()   # position offset easing out after a turn
+var c_yaw := PackedFloat32Array()
+var c_col: Array = []
+
+var mmi: Array = []                 # one MultiMeshInstance3D per model
+var bufs: Array = []                # PackedFloat32Array per model
+var mat: ShaderMaterial
+var clock := 0.0
+var centre := Vector2.ZERO          # the camera's circle (payload frame)
+var radius := 380.0
+var active := true
+var rng := RandomNumberGenerator.new()
+var placed_at := Vector2.INF        # where the pool was last dealt out
+
+
+func build(P: Dictionary) -> void:
+	rng.seed = int(P["source"].get("seed", 1))
+	var idx := {}
+	var lines: Array = []
+	for k in ["centerline0", "centerline1", "centerline2"]:
+		for l in P["lines"].get(k, []):
+			lines.append([l, k])
+	for item in lines:
+		var l: Array = item[0]
+		var a := Vector2(l[0][0], l[0][1])
+		var b := Vector2(l[l.size() - 1][0], l[l.size() - 1][1])
+		var L := a.distance_to(b)
+		if L < 4.0:
+			continue
+		var ia := _node(idx, a)
+		var ib := _node(idx, b)
+		if ia == ib:
+			continue
+		var e := e_a.size()
+		e_a.append(ia); e_b.append(ib); e_len.append(L)
+		var wide: bool = item[1] != "centerline0"
+		e_lanes.append(2 if wide else 1)
+		e_v.append(12.5 if wide else 9.5)
+		node_edges[ia].append(e)
+		node_edges[ib].append(e)
+		# file the edge in every cell it crosses (sampled every half cell)
+		var steps := int(ceil(L / (CELL * 0.5))) + 1
+		for s in steps + 1:
+			var p := a.lerp(b, float(s) / steps)
+			var key := Vector2i(floori(p.x / CELL), floori(p.y / CELL))
+			if not cells.has(key):
+				cells[key] = []
+			if cells[key].is_empty() or cells[key][-1] != e:
+				cells[key].append(e)
+	node_phase.resize(node_pos.size())
+	node_axis.resize(node_pos.size())
+	for i in node_pos.size():
+		node_phase[i] = rng.randf() * CYCLE
+		if not node_edges[i].is_empty():
+			node_axis[i] = fposmod(_heading_out(i, node_edges[i][0]), PI)
+	_make_meshes()
+	n = MAX_CARS if e_a.size() > 0 else 0
+	for arr in [c_edge, c_fwd, c_lane, c_model, c_slot]:
+		arr.resize(n)
+	for arr in [c_s, c_v, c_vmax, c_yaw]:
+		arr.resize(n)
+	c_off.resize(n)
+	c_col.resize(n)
+	var counts := []
+	counts.resize(MODELS.size()); counts.fill(0)
+	for i in n:
+		var r := rng.randf()
+		var m := 0
+		var acc := 0.0
+		for k in MODEL_W.size():
+			acc += MODEL_W[k]
+			if r <= acc:
+				m = k
+				break
+		c_model[i] = m
+		c_slot[i] = counts[m]
+		counts[m] += 1
+		var col: Color = PAINTS[rng.randi() % PAINTS.size()]
+		if MODELS[m] == "car_taxi":
+			col = Color(0.95, 0.72, 0.06)
+		elif MODELS[m] == "car_bus":
+			col = Color(0.1, 0.3, 0.62) if rng.randf() < 0.6 else Color(0.85, 0.85, 0.82)
+		c_col[i] = col
+		c_vmax[i] = rng.randf_range(0.85, 1.1)
+	for m in MODELS.size():
+		var b := PackedFloat32Array()
+		b.resize(counts[m] * 16)
+		bufs.append(b)
+		if mmi[m] != null:
+			mmi[m].multimesh.instance_count = counts[m]
+	for i in n:
+		_spawn(i)
+
+
+func _node(idx: Dictionary, p: Vector2) -> int:
+	var k := Vector2i(roundi(p.x / SNAP), roundi(p.y / SNAP))
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			var kk := k + Vector2i(dx, dy)
+			if idx.has(kk):
+				return idx[kk]
+	idx[k] = node_pos.size()
+	node_pos.append(p)
+	node_edges.append([])
+	return node_pos.size() - 1
+
+
+# heading (radians, payload frame) of the edge leaving node i
+func _heading_out(i: int, e: int) -> float:
+	var o: int = e_b[e] if e_a[e] == i else e_a[e]
+	var d := node_pos[o] - node_pos[i]
+	return atan2(d.y, d.x)
+
+
+func _make_meshes() -> void:
+	mat = ShaderMaterial.new()
+	mat.shader = load("res://life_car.gdshader")
+	for m in MODELS:
+		var parts: Array = _load_mesh("res://life/%s.glb" % m)
+		if parts.is_empty():
+			mmi.append(null)
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = parts[0]
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mi.visibility_range_end = 900.0
+		add_child(mi)
+		mmi.append(mi)
+
+
+static func _load_mesh(path: String) -> Array:
+	if not ResourceLoader.exists(path):
+		return []
+	var scene = load(path)
+	if scene == null:
+		return []
+	var root: Node = scene.instantiate()
+	var out := []
+	for c in root.find_children("*", "MeshInstance3D", true, false):
+		out.append((c as MeshInstance3D).mesh)
+		break
+	root.free()
+	return out
+
+
+func _edges_near(p: Vector2, r: float) -> Array:
+	var out := []
+	var k0 := Vector2i(floori((p.x - r) / CELL), floori((p.y - r) / CELL))
+	var k1 := Vector2i(floori((p.x + r) / CELL), floori((p.y + r) / CELL))
+	for x in range(k0.x, k1.x + 1):
+		for y in range(k0.y, k1.y + 1):
+			var l = cells.get(Vector2i(x, y))
+			if l != null:
+				out.append(l)
+	return out
+
+
+func _spawn(i: int) -> void:
+	# a random street inside the circle (a random cell's random edge)
+	var lists := _edges_near(centre, radius * 0.9)
+	var e := 0
+	if lists.is_empty():
+		e = rng.randi() % e_a.size()
+	else:
+		var l: Array = lists[rng.randi() % lists.size()]
+		e = l[rng.randi() % l.size()]
+	c_edge[i] = e
+	c_fwd[i] = rng.randi() % 2
+	c_lane[i] = rng.randi() % e_lanes[e]
+	c_s[i] = rng.randf() * e_len[e]
+	c_v[i] = e_v[e] * 0.6
+	c_off[i] = Vector3.ZERO
+	c_yaw[i] = INF
+
+
+# where car i is (payload frame) and its heading
+func _place(i: int) -> Array:
+	var e := c_edge[i]
+	var a := node_pos[e_a[e]]
+	var b := node_pos[e_b[e]]
+	if c_fwd[i] == 0:
+		var t := a; a = b; b = t
+	var d := (b - a) / e_len[e]
+	var right := Vector2(d.y, -d.x)
+	var lane_off := 1.75 + 3.1 * c_lane[i]
+	var p := a + d * c_s[i] + right * lane_off
+	return [p, atan2(d.y, d.x)]
+
+
+func _green(node: int, e: int) -> bool:
+	if node_edges[node].size() < 3:
+		return true
+	var hd := fposmod(_heading_out(node, e) - node_axis[node], PI)
+	var axis := 0 if (hd < PI * 0.25 or hd > PI * 0.75) else 1
+	var t := fposmod(clock + node_phase[node], CYCLE)
+	var half := CYCLE * 0.5
+	# the last three seconds of each phase are amber: nobody new goes
+	if axis == 0:
+		return t < half - 3.0
+	return t >= half and t < CYCLE - 3.0
+
+
+func set_view(focus_xz: Vector3, cam_h: float) -> void:
+	centre = Vector2(focus_xz.x, -focus_xz.z)
+	# a jump (a fly-to, the first frame): deal the whole pool out round the new spot
+	if placed_at == Vector2.INF or centre.distance_to(placed_at) > radius * 0.8:
+		placed_at = centre
+		for i in n:
+			_spawn(i)
+	radius = clampf(cam_h * 2.2 + 220.0, 260.0, 520.0)
+	var on := cam_h < 900.0
+	if on != active:
+		active = on
+		for m in mmi:
+			if m != null:
+				m.visible = on
+
+
+func _process(delta: float) -> void:
+	if n == 0 or not active:
+		return
+	delta = minf(delta, 0.1)
+	clock += delta
+	# the queue on each lane: (edge, direction, lane) -> cars sorted by s
+	var lanes := {}
+	for i in n:
+		var key := (c_edge[i] * 2 + c_fwd[i]) * 2 + c_lane[i]
+		if lanes.has(key):
+			lanes[key].append(i)
+		else:
+			lanes[key] = [i]
+	var ahead := PackedInt32Array()
+	ahead.resize(n)
+	ahead.fill(-1)
+	for key in lanes:
+		var l: Array = lanes[key]
+		if l.size() > 1:
+			l.sort_custom(func(x, y): return c_s[x] < c_s[y])
+			for k in l.size() - 1:
+				ahead[l[k]] = l[k + 1]
+	var r2 := radius * radius
+	var respawns := 0
+	for i in n:
+		var e := c_edge[i]
+		var L := e_len[e]
+		var vmax := e_v[e] * c_vmax[i]
+		var target := vmax
+		var j := ahead[i]
+		if j >= 0:
+			var gap := c_s[j] - c_s[i] - GAP
+			target = minf(target, maxf(0.0, gap * 0.9))
+		var end_node: int = e_b[e] if c_fwd[i] == 1 else e_a[e]
+		var to_stop := L - STOP_BACK - c_s[i]
+		if to_stop > -1.0 and to_stop < 40.0 and not _green(end_node, e):
+			target = minf(target, maxf(0.0, to_stop * 0.55))
+		# accelerate gently, brake hard
+		var v := c_v[i]
+		v = minf(v + 2.2 * delta, target) if target > v else maxf(target, v - 7.0 * delta)
+		c_v[i] = v
+		var s := c_s[i] + v * delta
+		if s >= L:
+			var before: Array = _place(i)
+			_turn(i, end_node, e)
+			c_s[i] = s - L
+			var after: Array = _place(i)
+			var dp: Vector2 = before[0] - after[0]
+			c_off[i] += Vector3(dp.x, 0, -dp.y)
+		else:
+			c_s[i] = s
+		if c_off[i] != Vector3.ZERO:
+			c_off[i] *= exp(-delta * 2.5)
+			if c_off[i].length_squared() < 0.0004:
+				c_off[i] = Vector3.ZERO
+		var pl: Array = _place(i)
+		var p: Vector2 = pl[0]
+		if (p - centre).length_squared() > r2 and respawns < 6:
+			respawns += 1
+			_spawn(i)
+	_write()
+
+
+func _turn(i: int, node: int, from_e: int) -> void:
+	var opts: Array = node_edges[node]
+	var e := from_e
+	if opts.size() > 1:
+		# straight on is likelier: weight each exit by how little it turns
+		var hin := _heading_out(node, from_e) + PI
+		var best := -1
+		var tot := 0.0
+		var w := []
+		for o in opts:
+			if o == from_e:
+				w.append(0.0)
+				continue
+			var dh := absf(wrapf(_heading_out(node, o) - hin, -PI, PI))
+			var wt := 0.25 + 2.0 * maxf(0.0, cos(dh)) if dh < PI * 0.85 else 0.05
+			w.append(wt)
+			tot += wt
+		var r := rng.randf() * tot
+		for k in opts.size():
+			r -= w[k]
+			if r <= 0.0 and w[k] > 0.0:
+				best = k
+				break
+		if best < 0:
+			for k in opts.size():
+				if opts[k] != from_e:
+					best = k
+		e = opts[best]
+	# a dead end: turn round on the same street
+	c_edge[i] = e
+	c_fwd[i] = 1 if e_a[e] == node else 0
+	c_lane[i] = mini(c_lane[i], e_lanes[e] - 1)
+
+
+func _write() -> void:
+	for i in n:
+		var pl: Array = _place(i)
+		var p: Vector2 = pl[0]
+		var hd: float = pl[1]
+		# ease the body round a turn rather than snap it
+		var yaw := hd
+		if c_yaw[i] != INF:
+			yaw = c_yaw[i] + wrapf(hd - c_yaw[i], -PI, PI) * minf(1.0, get_process_delta_time() * 6.0)
+		c_yaw[i] = yaw
+		# Godot: the model faces -z; heading hd in payload frame -> rotation about up
+		var basis := Basis(Vector3.UP, yaw - PI * 0.5)
+		var o := Vector3(p.x, 0.15, -p.y) + c_off[i]
+		var b: PackedFloat32Array = bufs[c_model[i]]
+		var k := c_slot[i] * 16
+		b[k + 0] = basis.x.x; b[k + 1] = basis.y.x; b[k + 2] = basis.z.x; b[k + 3] = o.x
+		b[k + 4] = basis.x.y; b[k + 5] = basis.y.y; b[k + 6] = basis.z.y; b[k + 7] = o.y
+		b[k + 8] = basis.x.z; b[k + 9] = basis.y.z; b[k + 10] = basis.z.z; b[k + 11] = o.z
+		var col: Color = c_col[i]
+		# custom: paint colour, and whether it is braking (alpha)
+		b[k + 12] = col.r; b[k + 13] = col.g; b[k + 14] = col.b
+		b[k + 15] = 1.0 if c_v[i] < 2.0 else 0.0
+	for m in mmi.size():
+		if mmi[m] != null and bufs[m].size() > 0:
+			mmi[m].multimesh.buffer = bufs[m]
+			mmi[m].custom_aabb = AABB(Vector3(centre.x - radius - 40.0, -5.0, -centre.y - radius - 40.0), Vector3(2.0 * radius + 80.0, 30.0, 2.0 * radius + 80.0))

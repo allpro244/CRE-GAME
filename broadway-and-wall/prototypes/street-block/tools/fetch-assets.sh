@@ -45,4 +45,9 @@ for a in concrete_floor_02 square_concrete_pavers grass_ground coast_sand_01 sea
     fi
   done
 done
+# and the street props' own textures (hydrant, bin, manhole cover, lamp)
+for f in props/fire_hydrant/textures/*.import props/metal_trash_can/textures/*.import \
+         props/water_manhole_cover/textures/*.import props/street_lamp_01/textures/*.import; do
+  [ -f "$f" ] && sed -i 's/^compress\/mode=0$/compress\/mode=2/; s/^mipmaps\/generate=false$/mipmaps\/generate=true/' "$f"
+done
 echo "assets ready: $(ls tex | wc -l) textures, $(ls props | wc -l) props"

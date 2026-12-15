@@ -102,6 +102,8 @@ const ALL = {
   tickDevelopments: (s) => E.tickDevelopments(s, parcels),
   // dev.ts tickPrograms: capital programmes finishing on the player's deeds
   tickPrograms: (s) => E.tickPrograms(s, parcels),
+  // rivals.ts orphanToTape: the receiver lists each stalled frame at the room's second-best number
+  orphanToTape: (s) => E.orphanToTape(s, parcels),
   // dev.ts tickAutoReplace: the deeds on a standing order replace the part furthest past due
   tickAutoReplace: (s) => E.tickAutoReplace(s, parcels),
   // dev.ts finishRenovation on each deed whose gut is done, as sim.ts tickMonth's holdings loop runs it
@@ -3469,6 +3471,21 @@ const PREP = {
   // rents three times today's on most copies: dirt dear enough that a scheme assembles its vacant neighbours (plottage)
   devSchemeAll: (x) => {
     if (rand() < 0.7) { const e = x.econ; for (const k in e.rentIdx) e.rentIdx[k] *= 3; if (e.effRentIdx) for (const k in e.effRentIdx) e.effRentIdx[k] *= 3; }
+  },
+  // stalled frames: some never listed, some listed two years ago and more (relisted), some listed this year (left);
+  // some already on the tape or the player's; sponsors alive or not, stressed or not
+  orphanToTape: (x) => {
+    const m = x.month;
+    for (const j of x.cityJobs ?? []) {
+      if (rand() < 0.6) j.orphaned = true;
+      const u = rand();
+      if (u < 0.4) delete j.listedM; else if (u < 0.8) j.listedM = m - 24 - Math.floor(rand() * 30); else j.listedM = m - 3;
+      j.cost = (j.cost ?? 5e6) * (0.5 + rand());
+      j.spent = (j.cost ?? 0) * rand();
+      if (rand() < 0.3) j.gcBid = 0.07;
+      if (rand() < 0.15) x.listings.push({ bbl: j.bbl, ask: 1e6, listedM: m, expiresM: m + 6 });
+    }
+    for (const r of x.rivals ?? []) if (rand() < 0.2) r.stressMs = 3;
   },
   // standing orders on most deeds, parts worn past due (some just new), the purse short or long, a partner's or the
   // fund's deed, a job already running

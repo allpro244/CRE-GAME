@@ -259,6 +259,9 @@ const ALL = {
   expireApproaches: (s) => E.expireApproaches(s, parcels),
   // January: the desks' loan scale, the roll on the firm's deeds and last year's income tax (sim.ts yearEndTax)
   yearEndTax: (s) => E.yearEndTax(s, parcels),
+  // the player's syndicates settled for the month (syndicate.ts settleSyndications), and their quarterly report
+  settleSyndications: (s) => E.settleSyndications(s, parcels),
+  reviewSyndications: (s) => E.reviewSyndications(s, parcels),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // the firms' January appraisal of their books (rivals.ts appraiseBooks), and a moved key in any month
   appraiseBooks: (s) => E.appraiseBooks(s, parcels),
@@ -2841,6 +2844,13 @@ const PREP = {
     if (c < 0.3) delete x.taxLossCarry; else if (c < 0.5) x.taxLossCarry = -1e5; else if (c < 0.8) x.taxLossCarry = 10 ** (3 + rand() * 5); else x.taxLossCarry = 900;
     if (rand() < 0.3 && x.pnl) x.pnl = x.pnl.filter((e) => e.yr !== yr);
   },
+  // syndicates on the player's deeds and on deeds gone: cash to pay out and calls to fund (room in the commitment
+  // and none), the hurdles owed and paid, an asset-management fee, a job in the ground, money flows that make an
+  // IRR and that do not, a network from friends and family or other sources, a network not yet opened
+  settleSyndications: (x) => prepSyndicates(x),
+  // the quarterly report: late against the pitch (building and delivered), over budget, short of the pitched NOI,
+  // nothing paid for a year, flags already raised
+  reviewSyndications: (x) => prepSyndicates(x),
   // off-market asks of every age (past the record's life, past the number's window, a refusal), asks of every size
   // (none, nothing, far under the deed and over it) on deeds and lots, and one on a lot that is gone
   expireApproaches: (x) => {
@@ -3539,6 +3549,44 @@ function prepBands(x) {
 }
 // a quarter's month; some firms' minds forgotten, with every kind of capital, founder and age
 // the player's fund, the liquidating trust's note, firms holding the player's loans
+function prepSyndicates(x) {
+  const keys = Object.keys(parcels), m = x.month;
+  const h0 = Object.values(x.holdings ?? {})[0];
+  if (h0) for (let i = 1; i < 5; i++) { const b = keys[i * 151]; x.holdings[b] = { ...structuredClone(h0), bbl: b }; }
+  x.syndications = {};
+  const bbls = [...Object.keys(x.holdings ?? {}), keys[7], keys[11]];
+  for (const b of bbls) {
+    if (rand() < 0.15) continue;
+    const lpC = 1e6 + rand() * 4e6, called = lpC * (rand() < 0.3 ? 1 : rand());
+    const flows = [];
+    const u = rand();
+    if (u < 0.4) flows.push(m - 30, -called, m - 6, called * 0.3, m - 1, called * (rand() * 1.5));
+    else if (u < 0.6) flows.push(m - 20, -called);
+    else if (u < 0.8) flows.push(m - 40, -called, m - 20, called * 0.1);
+    const w = { bbl: b, investor: rand() < 0.5 ? "Friends and family" : "Local private investors", formedM: m - 40, lpShare: 0.8, lpCommit: lpC, lpCalled: called,
+      lpDist: rand() * called, gpIn: called / 4, gpDist: 0, hurdles: rand() < 0.5 ? [0.08] : [0.1, 0.12, 0.18], promotes: [0.2], lpBal: [], gpBal: rand() < 0.3 ? 0 : 3e5,
+      lpCap: rand() < 0.1 ? 0 : called, gpCap: called / 4, pending: [0, 4e5, -6e5, 2e6, -3e7][Math.floor(rand() * 5)], tagged: 0, settled: 0, lpFlows: flows };
+    w.promotes = w.hurdles.map((_, k) => [0, 0.2, 0.3][k] ?? 0.2);
+    w.lpBal = w.hurdles.map(() => (rand() < 0.2 ? 0 : called * (1 + rand())));
+    if (rand() < 0.4) w.amFee = 0.0125;
+    if (rand() < 0.4) w.devFee = 0.03;
+    if (rand() < 0.5) w.pitchIrr = 0.14;
+    if (rand() < 0.5) w.pitchDeliverM = m - Math.floor(rand() * 20);
+    if (rand() < 0.5) { w.cashNeed = called * (0.5 + rand()); if (rand() < 0.5) w.landIn = 1e5; }
+    if (rand() < 0.5) w.pitchNoi = [1e3, 1e5, 1e8][Math.floor(rand() * 3)];
+    if (rand() < 0.3) w.flags = ["late"];
+    if (rand() < 0.3) w.building = true;
+    if (rand() < 0.4) w.sources = rand() < 0.5 ? { ff: lpC * 0.4, local: lpC * 0.6 } : { local: lpC };
+    if (rand() < 0.2) w.goneM = m - 1;
+    x.syndications[b] = w;
+    const h = x.holdings[b];
+    if (h && rand() < 0.6) h.deliveredM = m - Math.floor(rand() * 40);
+    if (h && rand() < 0.2 && x.developments) { const d0 = Object.values(x.developments)[0]; if (d0) x.developments[b] = { ...d0, bbl: b }; }
+  }
+  const v = rand();
+  if (v < 0.4) delete x.ffNetwork; else x.ffNetwork = { cap: rand() * 1e7 };
+  if (rand() < 0.3) x.month -= x.month % 3;
+}
 function prepFund(x) {
   const m = x.month, ages = [12, 24, 36, 61, 96, 108, 120, 125, 144, 3, 6, 72];
   const age = ages[Math.floor(rand() * ages.length)], raisedM = m - age;

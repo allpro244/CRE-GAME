@@ -1521,6 +1521,12 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     FIXED on the way: credit.rs `owned_holding_noi_yr_from_rec` read a lot with no job on it as 0; TS
     `holdingNOIYr` gives it `lotStatementYr`'s car park less the carry. Every reader of the deed's income
     (covenant NOI, the line, the leasing month) now matches TS on a held lot.
+  - The player's syndicates (steps `settleSyndications`, `reviewSyndications`; `engine-rs/src/month/syndicate.rs`):
+    waterfall.ts (`accrueMonth`, `contribute`, `distribute`, `settlePeriod`, `seriesIrr`, `lpCapShare`) and
+    syndicate.ts (`settleSyndications` as the month runs it, `chargeDealFee`, `closeSyndication` without a
+    recap, `reviewSyndications`). 252 replays match; counters reached payouts, calls (with room and without),
+    the asset-management fee, deals closing at a gain and a loss with and without an IRR, sourced and
+    unsourced networks, and each of the four flags (and one already raised).
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

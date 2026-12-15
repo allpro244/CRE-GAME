@@ -57,6 +57,7 @@ var land_t := 9.0
 var air_t := 0.0
 var perch_check := 0.0
 var perched := false
+var perch_yaw := 0.0
 var anim_state := "move"
 
 # camera
@@ -117,7 +118,7 @@ func _load() -> void:
 				sm = sm.duplicate()
 				# a rim of sky light so the dark suit reads against dark streets
 				sm.rim_enabled = true
-				sm.rim = 0.5
+				sm.rim = 0.3
 				sm.rim_tint = 0.35
 				if sm.resource_name.begins_with("hero_glow"):
 					sm.emission_energy_multiplier = 3.0
@@ -605,7 +606,9 @@ func _look_dir() -> Vector3:
 func _orient(delta: float) -> void:
 	var hv := Vector3(vel.x, 0, vel.z)
 	var want := facing
-	if state == WALL and climbing:
+	if state == GROUND and perched and hv.length() < 0.3:
+		want = perch_yaw
+	elif state == WALL and climbing:
 		want = atan2(wall_n.x, wall_n.z)          # face the wall: -Z of the model toward it
 	elif hv.length() > 0.4:
 		want = atan2(-hv.x, -hv.z)
@@ -737,11 +740,21 @@ func _swing_phase() -> float:
 	return clamp(0.5 + ang / deg_to_rad(120.0), 0.0, 0.999)
 
 
+# on a roof within a step of a drop: turn to face it (perch). Looks around the hero in 8 directions.
 func _at_edge() -> bool:
 	if pos.y < 3.0:
 		return false
-	var f := Vector3(-sin(facing), 0, -cos(facing))
-	return _support(pos + f * 0.9, 0.2) < pos.y - 3.0
+	var best := -1
+	for k in 8:
+		var a := facing + k * PI / 4.0
+		var f := Vector3(-sin(a), 0, -cos(a))
+		if _support(pos + f * 1.0, 0.2) < pos.y - 3.0:
+			best = k
+			break
+	if best < 0:
+		return false
+	perch_yaw = facing + best * PI / 4.0
+	return true
 
 
 func hand_pos(s: String) -> Vector3:
@@ -978,7 +991,10 @@ func simulate(seconds: float, keys: Array, look_yaw: float = NAN) -> void:
 	for k in keys:
 		held[k] = true
 	var t := 0.0
+	var us := Time.get_ticks_usec()
+	var n := 0
 	while t < seconds:
+		n += 1
 		if not is_nan(look_yaw):
 			city.yaw = look_yaw
 		step(1.0 / 60.0)
@@ -988,4 +1004,6 @@ func simulate(seconds: float, keys: Array, look_yaw: float = NAN) -> void:
 			print("TRACE t=%.2f %s anim=%s pos=(%.1f %.1f %.1f) vel=(%.1f %.1f %.1f) |v|=%.1f line=%s rope=%.1f anchor_y=%.1f" % [
 				sim_t, ["GROUND", "AIR", "SWING", "WALL"][state], anim_state, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, vel.length(),
 				str(line_on and swing_ok), rope, anchor.y])
+	if trace:
+		print("TRACE cost: %.3f ms a frame (controller, camera, effects; %d frames)" % [(Time.get_ticks_usec() - us) / 1000.0 / max(n, 1), n])
 	held.clear()

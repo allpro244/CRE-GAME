@@ -35,7 +35,7 @@ def mat(name, col, rough=0.6, metal=0.0, emit=None, strength=0.0):
     return m
 
 M = {
-    "suit": mat("hero_suit", (0.055, 0.065, 0.085), 0.72),
+    "suit": mat("hero_suit", (0.028, 0.034, 0.05), 0.66),
     "panel": mat("hero_panel", (0.86, 0.30, 0.06), 0.48),
     "trim": mat("hero_trim", (0.42, 0.45, 0.48), 0.38, 0.4),
     "glove": mat("hero_glove", (0.035, 0.035, 0.04), 0.55),

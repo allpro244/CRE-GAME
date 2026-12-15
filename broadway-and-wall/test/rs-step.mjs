@@ -158,6 +158,24 @@ const ALL = {
       E.breakGround(s, parcels, r, b, rec, "office", plan, redev);
     });
   },
+  // dev.ts ownerRedevelopment: the first six building firms weigh every 41st standing building against its best replacement
+  ownerRedevAll: (s) => {
+    const U = ["office", "retail", "multifamily", "industrial"], keys = Object.keys(parcels), out = [];
+    const nums = (x) => [x.sf, x.rentable, x.floors, x.coverage, x.far, x.farMax, x.hardCost, x.softCost, x.contingency, x.demo, x.leaseUp,
+      x.leaseUpForgone, x.leaseUpTauM, x.marketShare, x.leaseUpCovered, x.costTotal, x.landBasis, x.landCarry, x.basisTotal,
+      x.stabNoi, x.exitYield, x.taxYr1, x.marketCap, x.capToday, x.taxLoadPct, x.ltc, x.ltcMax, { cost: 0, value: 1, takeout: 2, lease: 3 }[x.ltcSizedBy?.test ?? "cost"],
+      x.commitment, x.interestReserve, x.ratePct, x.points, x.pointsCost, x.equity, x.equityAtClose, x.months,
+      x.yieldOnCost, x.yieldOnCostExLand, x.exitCap, x.requiredYield, x.hurdleRatio, x.spec, x.btsShare];
+    const firms = s.rivals.filter((r) => r.failedM === undefined && E.mindOf(s, r).build !== "none").slice(0, 6);
+    for (const r of firms) for (let i = 0; i < keys.length; i++) {
+      if (i % 41 !== 7) continue;
+      const rec = E.resolveRec(parcels, s, keys[i]);
+      if (!rec || rec.class === "land") continue;
+      const o = E.ownerRedevelopment(s, parcels, r, keys[i], rec);
+      if (!o) out.push(-9); else out.push(U.indexOf(o.use), o.h, ...nums(o.plan));
+    }
+    return out;
+  },
   // rivals.ts rescueOrphan: a builder takes a frame stalled six months on the list, at the ask or, after a year, its best bid
   rescueOrphan: (s) => E.rescueOrphan(s, parcels),
   // dev.ts tickAutoReplace: the deeds on a standing order replace the part furthest past due
@@ -246,6 +264,12 @@ const ALL = {
       if (!x) out.push(-9); else out.push(...nums(x));
       const w = E.underwriteDevelopment(s, parcels, b, u, 6, 0.62, undefined, spec, 0.6);
       if (!w) out.push(-9); else out.push(...nums(w.plan), w.clears ? 1 : 0, w.financeable ? 1 : 0, w.appetite);
+    }
+    // a mixed programme with a custom split (a leg under 3% dropped), and a conversion of each standing shell (planReuseAt)
+    for (const b of lots) {
+      const x = E.planDevelopment(s, parcels, b, "mixed", 6, 0.6, "gmp", undefined, { mix: { office: 0.5, multifamily: 0.48, retail: 0.02 } });
+      if (!x) out.push(-9); else out.push(...nums(x));
+      for (const t of ["multifamily", "mixed"]) { const y = E.planReuseAt(s, parcels, b, 1e6, t); if (!y) out.push(-9); else out.push(...nums(y)); }
     }
     // the studio's custom grades (part by part, and five equal), on the first two lots
     for (const b of lots.slice(0, 2)) for (const g of [[0.95, 0.15, 0.75, 0.5, 0.95], [0.75, 0.75, 0.75, 0.75, 0.75]]) for (const u of ["office", "multifamily"]) {
@@ -4028,6 +4052,11 @@ const PREP = {
       if (rand() < 0.15) x.listings.push({ bbl: j.bbl, ask: 1e6, listedM: m, expiresM: m + 6 });
     }
     for (const r of x.rivals ?? []) if (rand() < 0.2) r.stressMs = 3;
+  },
+  // standing buildings worth replacing: old one-floor buildings on their lots, on most copies at three times the rent
+  ownerRedevAll: (x) => {
+    if (rand() < 0.7) for (const [b, r] of Object.entries(parcels)) if (r.class !== "land" && r.bldgArea > 0 && r.lotArea > 3000 && !x.holdings[b]) x.built[b] = { class: r.class, bldgArea: 1500, floors: 1, yearBuilt: 1950 };
+    if (rand() < 0.6) { const e = x.econ; for (const k in e.rentIdx) e.rentIdx[k] *= 3; if (e.effRentIdx) for (const k in e.effRentIdx) e.effRentIdx[k] *= 3; }
   },
   // stalled frames on the receiver's list six months and more (some a year): asks low and high, some lapsed;
   // builders with deep pockets or none; a frame on a deed somebody holds

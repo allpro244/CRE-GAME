@@ -115,3 +115,41 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
     };
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("event").unwrap(), text, bbl: None, why: None, lease: None });
 }
+
+/// dev.ts replacementSearch: the best replacement the site takes (each use the firm builds, each rung of the ladder adding
+/// 8% to what stands), against what the standing building is worth as a building (`oc`), on the owner's own hurdle
+/// (rivals.ts firmHurdle): the best clearing scheme, and the best hurdle seen.
+fn replacement_search(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, site: &ParcelRecord, cls: &str, old_all: f64, oc: f64, ri: usize)
+    -> (Option<(super::devplan::Plan, &'static str, f64)>, f64) {
+    let ltc = super::mind::mind_of(s, &s.rivals[ri]).ltvMax.0;
+    let mut best: Option<(super::devplan::Plan, &'static str, f64)> = None;
+    let mut max_h = 0.0f64;
+    let Some(kr) = super::land::rec_of(site, &s.econ) else { return (None, 0.0) };
+    for (ki, k) in super::appr::BUILT_CLASSES.iter().enumerate() {
+        if !super::streetread::box_builds(s, &s.rivals[ri], k) { continue; }
+        let plate = super::devfeas::coverage_of(k);
+        // cityInfillCap (value.ts heightCapFloors: what the plate can stand up) against maxFloorsFor
+        let cap = crate::land::value::physical_max_floors(site.lotArea.0 * 0.62, kr.lot_front, kr.lot_depth);
+        let env = max(1.0, crate::jsnum::min(cap, crate::land::max_floors_for(&kr, plate, ki)));
+        for fl in super::devfeas::floor_ladder(k, env) {
+            if site.lotArea.0 * plate * fl < old_all * 1.08 { continue; }
+            let Some(u) = super::devplan::underwrite_development(s, p, bbl, k, fl, plate, Some(oc), 0.0, None, 0.5, Some(ltc)) else { continue };
+            if !u.financeable && !super::streetread::builds_without_bank(s, &s.rivals[ri]) { continue; }
+            let h = super::streetread::firm_hurdle(s, ri, &super::devfeas::start_plan(&u.plan), k, true, None);
+            max_h = max(max_h, h);
+            if h < 1.0 { continue; }
+            if best.as_ref().map_or(true, |b| h > b.2) { best = Some((u.plan, k, h)); }
+        }
+    }
+    let _ = cls;
+    (best, max_h)
+}
+
+/// dev.ts ownerRedevelopment: an owner weighing its own building against the best building its site now pays for.
+pub fn owner_redevelopment(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: &str, rec: &ParcelRecord) -> Option<(&'static str, super::devplan::Plan, f64)> {
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return None; }
+    let mk = super::land::market_of(&s.econ)?;
+    let oc = super::devfeas::redevelopment_basis(s, rec, &mk);
+    let (best, _) = replacement_search(s, p, bbl, rec, rec.class.as_str(), rec.bldgArea.0, oc, ri);
+    best.map(|(plan, k, h)| (k, plan, h))
+}

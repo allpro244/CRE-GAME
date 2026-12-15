@@ -1700,6 +1700,14 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   carries that bid (devplan.rs `Plan.bid`, contractors.rs `tender_quote`, claimjob.rs `plan_of_json` reads it). The
   replay starts the first building firms on the first free vacant lots and one teardown: 56 replays match, and
   planAll still matches with the bid read.
+- **A mixed programme, a conversion, an owner's redevelopment** (devplan.rs `Ask.mix`/`Ask.shell`, `normalize_mix`,
+  `plan_reuse_at`; groundbreak.rs `owner_redevelopment` with dev.ts `replacementSearch`; step `ownerRedevAll`):
+  planDevelopment for "mixed" with a custom split (proforma.ts normalizeMix) and a standing shell; dev.ts
+  planReuseAt (the shell converted to flats or mixed, cut to what a conversion replaces, the shell's value carried);
+  and an owner weighing its building against every use and rung it builds, on its own hurdle (streetread.rs
+  `firm_hurdle`). planAll adds the mixed plans and conversions; ownerRedevAll's PREP shrinks old buildings so
+  replacements clear. 56 replays each match. (value.ts zoneUseBar and zonePermits hold nothing back here: the
+  town has no use districts, so planDevelopment's zoning test is not ported.)
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note).
   - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).

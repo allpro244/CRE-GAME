@@ -169,7 +169,17 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
     # the nose and tail panels: their own normals (one big panel blended into the curved sides
     # shaded blotchy), cut loose along their rims
     caps = [f for f in caps if f.is_valid]
-    bmesh.ops.split_edges(bm, edges=list({e for f in caps for e in f.edges}))
+    # the deck's edge (the bonnet's and the boot's sides, the wings' tops, the waistline under the
+    # glass) a crisp crease: the run of edges along ring point 6 on each side
+    crease = []
+    for i in range(len(rings) - 1):
+        for j in (6, K - 6):
+            a = rings[i][0][j]; b = rings[i + 1][0][j]
+            if a.is_valid and b.is_valid:
+                e = bm.edges.get((a, b))
+                if e is not None:
+                    crease.append(e)
+    bmesh.ops.split_edges(bm, edges=list({e for f in caps for e in f.edges} | set(crease)))
     # (filled with even triangles, smooth among themselves: the rake bends the panel, and a fan
     # of long thin triangles across it showed as folds)
     tri = bmesh.ops.triangulate(bm, faces=caps, quad_method="BEAUTY", ngon_method="BEAUTY")

@@ -98,10 +98,8 @@ pub fn rival_scale_mult(s: &GameState, r: &Rival) -> f64 {
 pub fn open_sources(s: &mut GameState, band: &str, ff_left: f64, reach: f64) -> Vec<(&'static str, f64)> {
     let mut out = Vec::new();
     if band_idx(band) >= band_idx("Questioned") { out.push(("ff", max(0.0, ff_left))); }
-    // TypeScript strikes the year's pool only through poolLeft, so only when the band opens a type
-    if !INVESTOR_TYPES.iter().any(|(_, _, b)| band_idx(band) >= band_idx(b)) { return out; }
-    let p = investor_pool(s).clone();
-    for (id, _, b) in INVESTOR_TYPES { if band_idx(band) >= band_idx(b) { out.push((id, pool_left(&p, id) * reach)); } }
+    // the pool is struck (investorPool) only when a type of investor is open to this band, as poolLeft reads it
+    for (id, _, b) in INVESTOR_TYPES { if band_idx(band) >= band_idx(b) { let left = pool_left(investor_pool(s), id); out.push((id, left * reach)); } }
     out
 }
 /// investors.ts pitchAppeal: how a pitched return reads against the pref, by the sponsor's band, 0..1.25.

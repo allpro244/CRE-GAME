@@ -6,6 +6,7 @@
 //! best other offer, recorded in the contest).
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::*;
+use super::playerquote::StabView;
 use crate::state::{JsMap, JsNum};
 use super::credit as cr;
 use super::holding::{self, HoldView};
@@ -82,7 +83,7 @@ pub fn collateral_haircut(h: &Holding, month: f64, e: &Econ, rec: &ParcelRecord)
 }
 
 /// debt.ts debtCollateral
-pub struct Collateral { pub value: f64, pub noi: f64, pub vacant_dirt: bool, pub quote_class: String, pub hair: f64, pub stab: Option<f64>, pub cost_cap: Option<f64> }
+pub struct Collateral { pub value: f64, pub noi: f64, pub vacant_dirt: bool, pub quote_class: String, pub hair: f64, pub stab: Option<StabView>, pub cost_cap: Option<f64> }
 /// value.ts isVacantLandLoanCollateral
 fn vacant_dirt(s: &GameState, h: &Holding, rec: &ParcelRecord) -> bool {
     if h.groundLeased == Some(true) && s.groundLeases.as_ref().and_then(|g| g.get(&h.bbl)).map_or(0.0, |g| g.rentYr.0) > 0.0 { return false; }
@@ -93,10 +94,19 @@ fn plan_start_m(h: &Holding) -> f64 {
     max(h.boughtM.0, max(h.deliveredM.map_or(f64::NEG_INFINITY, |v| v.0), h.renovatingUntilM.map_or(f64::NEG_INFINITY, |v| v.0)))
 }
 /// debt.ts seasonPlan (the plan's value)
-fn season_plan(plan: f64, age_m: f64) -> Option<f64> {
+fn season_plan(plan: StabView, age_m: f64) -> Option<StabView> {
     if !(age_m > PLAN_CREDIT_M) { return Some(plan); }
     let w = max(0.0, 1.0 - (age_m - PLAN_CREDIT_M) / PLAN_FADE_M);
-    if w > 0.0 { Some(plan * w) } else { None }
+    if w > 0.0 { Some(StabView { noi_yr: plan.noi_yr, value: plan.value * w }) } else { None }
+}
+/// debt.ts stabViewFor: the plan's stabilised income (proFormaNOIYr) and its value at the building's cap.
+fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>) -> Option<StabView> {
+    let built = rec.class != AssetClass::Land && rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan();
+    let tax = if built { basis * super::value::tax_rate(e) * super::value::tax_borne_share(rec) } else { 0.0 };
+    let stab_noi = super::value::noi_yr(rec, e, condition, true, None) - tax;
+    let stab_cap = super::value::cap_rate_for(rec, e, condition, cond_idx);
+    if !(stab_cap > 0.0 && stab_noi > 0.0) { return None; }
+    Some(StabView { noi_yr: stab_noi, value: (stab_noi / stab_cap) * 100.0 })
 }
 pub fn debt_collateral(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding, rec: &ParcelRecord) -> Collateral {
     let dirt = vacant_dirt(s, h, rec);
@@ -112,7 +122,7 @@ pub fn debt_collateral(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
     let quote_class = if dirt { "land".to_string() } else if rec.class == AssetClass::Land { "office".to_string() } else { rec.class.as_str().to_string() };
     let hair = collateral_haircut(h, month, &s.econ, rec);
     let plan = if !dirt && h.groundLeased != Some(true) && rec.bldgArea.0 > 0.0 {
-        super::dealview::stab_view_for(rec, &s.econ, h.condition.as_str(), value, h.condIdx.map(|v| v.0))
+        stab_view_for(rec, &s.econ, h.condition.as_str(), value, h.condIdx.map(|v| v.0))
     } else { None };
     let stab = plan.and_then(|v| season_plan(v, month - plan_start_m(h)));
     Collateral { value, noi, vacant_dirt: dirt, quote_class, hair, stab, cost_cap }
@@ -134,7 +144,8 @@ pub fn balloon_ladder(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         .filter(|pr| pq::product_open(s, pr) && qt::window_open(s, pr) && pq::condition_ok(pr, Some(cond), spec)).collect();
     let klass = Some(coll.quote_class.as_str());
     let sized: Vec<(Product, f64, f64)> = ladder.iter().map(|pr| {
-        let (pp, r) = pq::quote(s, pr, collateral_for(pr, &coll), coll.noi, klass, coll.stab, Some(cond), Some(guarantor), Some(coll.value));
+        let q = pq::quote(s, pr, collateral_for(pr, &coll), coll.noi, klass, coll.stab, Some(cond), Some(guarantor), Some(coll.value));
+        let (pp, r) = (q.principal, q.rate_pct);
         (*pr, round(pp * coll.hair), r)
     }).collect();
     let mut pick: Option<(Product, f64, f64)> = None;
@@ -144,7 +155,7 @@ pub fn balloon_ladder(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         Some(x) => x,
         None => {
             let pr = qt::products().next().unwrap();
-            let r = pq::quote(s, &pr, coll.value, coll.noi, klass, coll.stab, Some(cond), None, None).1;
+            let r = pq::quote(s, &pr, coll.value, coll.noi, klass, coll.stab, Some(cond), None, None).rate_pct;
             (pr, 0.0, r)
         }
     };
@@ -159,23 +170,25 @@ fn scheduled_payment(balance: f64, rate_pct: f64, io: bool, amort_years: f64) ->
 }
 /// debt.ts playerOffers: every other desk's quote to the player on this building
 #[allow(clippy::too_many_arguments)]
-pub fn player_offers(s: &GameState, chosen: &Product, price: f64, noi_yr: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<f64>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>) -> Vec<Contest> {
+pub fn player_offers(s: &GameState, chosen: &Product, price: f64, noi_yr: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>) -> Vec<Contest> {
     let land = !(noi_yr > 0.0);
     let mut out = Vec::new();
     for pr in qt::products() {
         if pr.lender == chosen.lender { continue; }
         if (qt::loss_class_of(&pr) == "land") != land { continue; }
         if !pq::product_open(s, &pr) || !qt::window_open(s, &pr) || !pq::condition_ok(&pr, condition, spec) { continue; }
-        let (pp, r) = pq::quote(s, &pr, price, noi_yr, klass, if pr.bridge { stab } else { None }, condition, guarantor, appraisal);
+        let q = pq::quote(s, &pr, price, noi_yr, klass, if pr.bridge { stab } else { None }, condition, guarantor, appraisal);
+        let (pp, r) = (q.principal, q.rate_pct);
         if pp > 0.0 { out.push(Contest { lender: pr.lender, product: pr.id, rate_pct: r, principal: pp, room: None }); }
     }
     out
 }
 /// debt.ts originate: the note the player signs, at the coupon the other offers hold it to
 #[allow(clippy::too_many_arguments)]
-pub fn originate(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, lev: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<f64>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>) -> Option<Loan> {
+pub fn originate(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, lev: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>) -> Option<Loan> {
     if !pq::product_open(s, product) || !qt::window_open(s, product) || !pq::condition_ok(product, condition, spec) { return None; }
-    let (full_p, full_r) = pq::quote(s, product, price, noi_yr, klass, stab, condition, guarantor, appraisal);
+    let fq = pq::quote(s, product, price, noi_yr, klass, stab, condition, guarantor, appraisal);
+    let (full_p, full_r) = (fq.principal, fq.rate_pct);
     let principal = round(full_p * max(0.0, min(1.0, lev)));
     if principal < 100_000.0 { return None; }
     let offers = player_offers(s, product, price, noi_yr, condition, klass, stab, guarantor, spec, appraisal);

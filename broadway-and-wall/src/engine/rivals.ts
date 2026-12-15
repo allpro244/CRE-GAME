@@ -3235,7 +3235,7 @@ export function closesAt(s: GameState, bbl: string): number {
  * cheque — which is a real decision with a real cost, and the firms that skip
  * it are marked down for it exactly the way the player is.
  */
-function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
+export function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
   if (!r.bbls.length) { r.occ = undefined; return; }
   // WHAT THEIR BUILDINGS ACTUALLY HOLD (streetRolls.ts), against where the
   // market alone would put the same buildings. The book's occupancy was a
@@ -6466,7 +6466,7 @@ export { deedInLieu as firmDeedInLieu };
  * debt, which is the condition a revolver is supposed to detect and the reason
  * this rung is a real rung rather than a free pass.
  */
-function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: number, noiYr: number, landV: number) {
+export function tickMaturities(s: GameState, parcels: ParcelTable, r: Rival, aum: number, noiYr: number, landV: number) {
   if (aum <= 0 || !r.bbls.length) return;
   // EACH LOAN ON ITS OWN DATE. The balloon is the row's maturity — the term
   // the desk that wrote it agreed — or, on extended paper, the date the desk
@@ -6991,6 +6991,396 @@ export function rivalMoneyMonth(s: GameState, parcels: ParcelTable, r: Rival): {
 }
 
 /**
+ * THE FIRM'S PAYOUT, after its balloons (tickRivals): an empty book's debt
+ * settled, the LPs' annual review of a fund's pace, and the surplus paid down
+ * and distributed as its mandate sends it. Returns the book's leverage after
+ * it, which the rest of the firm's month reads. Pulled out of tickRivals as it
+ * was, for the Rust port's replay (RUST_PORT_PLAN.md). Mutates `s`.
+ */
+export function rivalPayoutMonth(s: GameState, parcels: ParcelTable, r: Rival, aum: number): number {
+  settleEmptyBook(s, r, false);
+  // Leverage as it stands after the maturities, which is what everything
+  // below has to read — a firm that just paid down a balloon or handed a
+  // building back is not the firm `markRival` marked at the top of the tick.
+  let lev = aum > 0 ? r.debt / aum : r.debt > 0 ? 9 : 0;
+
+  // DISTRIBUTIONS. Every firm here answers to somebody — partners, a family,
+  // a pension board — and none of them let a hundred years of free cash flow
+  // sit in a bank account. A shop holds a working reserve and sends the rest
+  // out the door, and that is why dry powder is a real constraint on a real
+  // firm rather than an ever-growing number. Without it these balance sheets
+  // compounded into tens of billions of idle cash, which made every firm
+  // unkillable and every bidding war a foregone conclusion.
+  // WHAT IT KEEPS BACK IS WHAT ITS YEAR'S BILLS NEED (step 6.20): the
+  // reserve its own sources and uses call for (billsOf), read again here
+  // after its obligations for its own payout (its bids keep the month's
+  // opening read, reserveOf). This replaces a
+  // style's working reserve ($2M floor, 4.5-16% of AUM, a $30-45M ceiling)
+  // and a contrarian's boom multiple [none sourced].
+  const bills = billsOf(s, parcels, r);
+  const reserve = bills.reserve;
+  const building = (s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
+  // EXTENDED PAPER IS SWEPT PAPER, and it is swept here. The player's own
+  // forbearance sets `loan.sweep = true` and the phrase in that news line is
+  // the same phrase: a desk that re-papers a maturity it was not repaid takes
+  // the cash flow with it, and the borrower stops paying his partners until
+  // the file is closed. Without it an extension was time for nothing — the
+  // firm went on distributing 35% of its surplus every month it was in
+  // forbearance, which is not something a workout desk has ever allowed.
+  const swept = sweptNow(r);
+  // A FUND IN ITS INVESTMENT PERIOD RECYCLES; IT DOES NOT HAND THE MONEY
+  // BACK. Same LPA the player's own vehicle runs on (fund.ts,
+  // scheduledDistribution; its period is the mind's, rivalPeriodOpen): capital called for deals
+  // stays in the vehicle until the investment period closes. This used to
+  // send 35% of a new fund's called capital above the $2M floor back to its
+  // LPs every month from the month it closed — the first close was gone
+  // before the fund had seen a listing, and because a distribution counted
+  // as "deployed", the empty-book clock below wound it up two years later.
+  // Measured, 6 seeds x 100 years: 72 of the 106 entrants wound up as husks
+  // had never held a deed, and 105 of the 106 had "distributed". Only
+  // vehicles raised on this street carry `uncalled`; the opening roster are
+  // established operators whose current fund is already mid-life.
+  // THE LPs' ANNUAL REVIEW, ON THE PLAYER'S RULEBOOK (fund.ts
+  // FUND_LP_REVIEW_M; PARITY_PLAN.md §3: a fund's terms are one rulebook).
+  // A competitor's fund raises from the same investor pools as the
+  // player's (investors.ts drawRivalRaise), on the same LPA, and its LPs
+  // hold the same no-fault right to end an investment period that is not
+  // putting the money to work: once a year, a full review cycle behind an
+  // even pace on the fund's own ledger (fundDeployed) and the period ends.
+  // From then the fund calls no commitments for new deals (dealCallable),
+  // distributes its surplus (below) and is no longer pressed to deploy
+  // (deployRamp). A fund that owns nothing and builds nothing has its
+  // commitments released, and the husk wind-up below returns the rest.
+  // A fund with buildings keeps its uncalled for what it owns (rescues,
+  // calls for its jobs), as the player's does. A fund closed before the
+  // ledger existed (fundDeployed unset) cannot say what it deployed and is
+  // not reviewed, as an old save's player fund is not.
+  // The period is the closed-end mind's (investEndM, step 6.07); evergreen
+  // money has none to end and is not reviewed (rivalPeriodOpen).
+  const hz = horizonOf(s, r);
+  if (hz.kind === "closed_end" && r.uncalled !== undefined && r.fundEndM === undefined && r.fundDeployed !== undefined && (r.fundSize ?? 0) > 0) {
+    const f0 = hz.vintageM;
+    const age = s.month - f0;
+    if (age > 0 && age % FUND_LP_REVIEW_M === 0 && lpWouldEndPace(f0, hz.investEndM, r.fundSize!, r.fundDeployed, s.month)) {
+      r.fundEndM = s.month;
+      const empty = !r.bbls.length && !(s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
+      if (empty) { mleg(s, rk(r), "uncalled", -(r.uncalled ?? 0), "release", "x:lp"); r.uncalled = 0; }
+      milestone(s, r, `Its LPs ended the investment period: ${money(r.fundDeployed)} of a ${money(r.fundSize!)} fund invested in ${age} months`
+        + (empty ? "; commitments released" : ""));
+    }
+  }
+  const investing = rivalPeriodOpen(s, r);
+  if (r.distRecent) r.distRecent = Math.round(r.distRecent * Math.exp(-1 / 24));
+  // MONEY PUT UP FOR A DEAL IS NOT SURPLUS (2026-11-30). The cheques its
+  // live bids and signed contracts hold (contractedEquity) stay in the
+  // account until they close or lapse, as the equity for its live jobs does
+  // (`building`): paying them out left bids standing on money that was gone.
+  //
+  // THE SURPLUS PAYS DOWN, THEN GOES WHERE ITS MANDATE SENDS IT (step 6.20).
+  //  - Over its leverage target (mind.ltvTarget), the surplus first pays the
+  //    debt down to the target (rivalDebt.ts payDown) [D].
+  //  - Then, at the quarter's end (month 0 is January), by its money:
+  //    a REIT pays out 90% of its taxable income [S: IRC §857(a)(1)]; an
+  //    open-end core fund or a pension's separate account pays the
+  //    quarter's income return, net of the reserve [S~: NCREIF ODCE funds
+  //    distribute their income quarterly]; a syndicator pays its LPs the
+  //    quarter's cash flow the same way [S~: syndication operating
+  //    agreements, quarterly distributions of available cash]; a closed-end
+  //    fund recycles in its investment period and pays out all of its
+  //    surplus after it [S~: ILPA Model LPA, distributions of proceeds after
+  //    the investment period]. A family, a private operator, an owner-user,
+  //    a developer, a merchant builder and cross-border money retain theirs
+  //    to put to work.
+  // The gates stay: nothing goes out while it builds, while its lender
+  // sweeps, or while it is behind. This replaces a tenth of the surplus a
+  // month for every firm [none sourced].
+  const committedEq = contractedEquity(s, parcels, r);
+  let surplus = r.cash - reserve - committedEq;
+  if (surplus > 0 && !r.stressMs && r.debt > 0 && aum > 0 && lev > ltvAim(s, r)) {
+    const paid = payDown(s, r, Math.min(surplus, Math.ceil(r.debt - ltvAim(s, r) * aum)));
+    if (paid > 0) {
+      r.cash -= paid;
+      mleg(s, rk(r), "cash", -paid, "repay", "bank:*");
+      surplus -= paid;
+      lev = r.debt / aum;
+    }
+  }
+  if (s.month % 3 === 2 && !r.stressMs && !building && !swept) {
+    const cap = mindOf(s, r).capital;
+    let out = 0;
+    if (cap === "reit_listed" || cap === "reit_nontraded") {
+      // the statute's payout is owed whatever the reserve: what the account holds beyond its live cheques
+      out = Math.min(Math.max(0, r.cash - committedEq), 0.90 * Math.max(0, bills.taxable) / 4);
+    } else if (cap === "core_open_end" || cap === "pension_sma" || cap === "syndicator") {
+      out = Math.min(surplus, 3 * Math.max(0, bills.incomeMo));
+    } else if (hz.kind === "closed_end") {
+      out = investing ? 0 : surplus;
+    }
+    out = Math.round(out);
+    if (out > 0) {
+      r.cash -= out;
+      mleg(s, rk(r), "cash", -out, "distribution", "x:lp");
+      noteFlow(s, r, -out);
+      r.distributed = (r.distributed ?? 0) + out;
+      r.distRecent = (r.distRecent ?? 0) + out;
+    }
+  }
+  return lev;
+}
+
+/**
+ * THE FIRM IN ARREARS (tickRivals, the end of a firm's month): an overdrawn
+ * account drawn on the line, the month's payments marked, the arrears clock,
+ * a capital call, a sale or a short sale to raise cash, the keys handed back,
+ * the failure; and an empty book's clock and its wind-up. Pulled out of
+ * tickRivals as it was, for the Rust port's replay (RUST_PORT_PLAN.md). `m` is
+ * the firm's money month (rivalMoneyMonth). Mutates `s`.
+ */
+export function rivalStressMonth(s: GameState, parcels: ParcelTable, r: Rival, m: ReturnType<typeof rivalMoneyMonth>): void {
+  const { aum, noiYr, landV, svc, byBbl } = m;
+  if (r.cash < 0 && r.bbls.length) {
+    const room = lineRoom(s, r, aum, noiYr, landV);
+    const draw = Math.min(Math.max(0, room), Math.round(-r.cash + aum * 0.004));
+    if (draw > 0) drawLine(s, r, draw);
+  }
+  // WHICH LOANS WENT UNPAID (rivalDebt.markPayments): what the account is
+  // short after the line falls on the buildings that carry themselves least.
+  r.yrStressMax = Math.max(r.yrStressMax ?? 0, r.stressMs ?? 0);
+  markPayments(s, r, Math.max(0, -r.cash), svc.byRow,
+    (b) => byBbl[b]?.noi ?? 0, (b) => extendedTo(r, b) !== undefined);
+  // A NEGATIVE BALANCE AFTER THE LINE IS A MISSED PAYMENT. Not a mark, not a
+  // covenant — money that was owed this month and did not go out. That is
+  // the only thing that starts a clock in this business.
+  //
+  // AND SO IS A CALLED LOAN THE ACCOUNT COULD NOT CLEAR. When the last
+  // building goes, the lender calls what is left (settleEmptyBook) and the
+  // account is swept to zero against it. A balance of exactly zero with the
+  // call still unpaid read here as "current", reset the arrears clock to
+  // nothing, and gave an insolvent shell a fresh calendar: measured, a firm
+  // six months in arrears sold its last deed, kept $590K owed with no cash
+  // and no income, and sat on the street at negative equity with its clock
+  // at zero (test/rival-husks.mjs, seed 22, month 81). The call is a
+  // payment demanded and not made; the clock keeps running.
+  const calledShort = !r.bbls.length && r.debt > 0 && r.cash <= 0
+    && !(s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
+  if (r.cash < 0 || calledShort) {
+    r.stressMs = (r.stressMs ?? 0) + 1;
+    if (r.stressMs === 1) milestone(s, r, `Fell behind on its debt with ${r.bbls.length} building${r.bbls.length === 1 ? "" : "s"} on the book`);
+    // (There is no hidden backer, step 10.18b: a rescue is what the firm's
+    // own partners can be called for and what its lender will do.)
+    // 1. RING THE INVESTORS FIRST, because a protective call is cheaper than
+    //    anything else on this list and it is what actually happens. A
+    //    sponsor with a record to trade on covers the arrears and a month or
+    //    two of running, and does not sell a building over a bad quarter.
+    //    AND ONLY FOR MONEY THAT CURES THE ARREARS. The well is recallable
+    //    once; a call that leaves the borrower still short has bought a month
+    //    of nothing and spent the only rescue the vehicle had. So the test is
+    //    the shortfall itself — cover the missed payment or do not convene.
+    const need = -r.cash + Math.round(aum * 0.004);
+    const got = recallable(s, r) >= -r.cash ? callCapital(s, r, need) : 0;
+    if (got > 0 && r.cash >= 0 && newsChance(s, "call:" + r.id, 0.2)) {
+      s.news.unshift({
+        q: s.month, kind: "event",
+        text: `Capital call · ${r.name} · ${money(got)} from partners; no forced sale.`,
+      });
+    }
+    // 2. SELL SOMETHING. The one that covers the hole, not one drawn out of a
+    //    hat — see marketAssetToRaise for what the old random pick cost.
+    if (r.cash < 0 && r.stressMs % 2 === 0 && r.bbls.length) {
+      // and where no sale raises cash, shed the building that bleeds most as a short sale
+      if (!marketAssetToRaise(s, parcels, r, need)) listShortSale(s, parcels, r);
+    }
+    // 3. HAND ONE BACK once the desks have filed. This is the move that stops
+    //    the spiral: a forced sale at seventy-eight cents retires debt at par
+    //    against a book marked at a hundred, so every one of them RAISED
+    //    leverage and cut the income that was servicing it — the firm could
+    //    only ever accelerate. Giving the keys back removes the asset AND the
+    //    loan AND the interest on it in one move, and on non-recourse paper
+    //    the shortfall stops being the borrower's problem at the door.
+    //    Each note in default is its own lender's case, so after notice one
+    //    goes every quarter, not just twice (2026-10-14).
+    if (r.stressMs >= NOTICE_M && (r.stressMs - NOTICE_M) % 3 === 0 && r.bbls.length) {
+      deedInLieu(s, parcels, r, `They have missed ${r.stressMs} months of debt service and could not cure.`);
+    }
+    // 4. AND WHEN THE CALENDAR RUNS OUT, the desks stop taking assets one at
+    //    a time and take the relationship. Same clock as the player's.
+    if (r.stressMs > NOTICE_M + FORECLOSE_M) {
+      r.failedM = s.month;
+      r.endReason = "failed";
+      closeRecord(s, r, 0, "failed");
+      spinOnEnd(s, r);
+      milestone(s, r, `Went under — ${r.bbls.length} building${r.bbls.length === 1 ? "" : "s"} to the lenders`);
+      chargeSponsorFailure(s, parcels, r);
+      s.news.unshift({
+        q: s.month, kind: "warn",
+        text: r.bbls.length
+          ? `${r.name} is finished — ${r.bbls.length} building${r.bbls.length === 1 ? "" : "s"} go to the lenders. `
+            + `No payment in ${r.stressMs} months; partners stopped answering; no extension. Receiver sales to follow.`
+          : `${r.name} is wound up. Last building handed back earlier; `
+            + `${r.stressMs} months in arrears, no collateral left for the receiver.`,
+      });
+    }
+  } else if (r.stressMs || r.dumped) {
+    // THE STRETCH IS OVER, so the count of buildings dumped in it goes back
+    // to zero. This used to be reachable only through `r.stressMs` being
+    // truthy, which cannot happen for a firm that never went into arrears —
+    // and the extension branch above could put a solvent firm's building on
+    // the tape, so `dumped` ran to 22 on a shop with money in the bank and
+    // the news line called it "their 22nd building on the tape this stretch".
+    // The branch that did that is gone; this is the belt to its braces.
+    if ((r.stressMs ?? 0) > 1) milestone(s, r, `Caught up on its debt after ${r.stressMs} months behind`);
+    r.stressMs = 0;
+    r.dumped = 0;
+  }
+
+  // AN EMPTY VEHICLE ENDS ON ITS OWN TERMS (competitor rebuild step 9.03).
+  // A firm that has sold its last building, cleared its debt and is not in
+  // arrears winds up, returning its cash and releasing its commitments
+  // (returnCapital), when its vehicle says it is over, not on a clock:
+  //  - A CLOSED-END FUND (a sponsor, a syndicator, a merchant builder's
+  //    vehicle) once its investment period is over — past investEndM on its
+  //    current fund's clock, past the fundEndM its LPs or a key-person event
+  //    set, or running off — with nothing left to sell and no successor
+  //    fund on the road [S: the LPA's term ends the vehicle; ILPA Model LPA
+  //    (2020), "Term" and "Investment Period": no new investments after the
+  //    period, dissolution once the assets are realised].
+  //  - AN EVERGREEN VEHICLE (open-end core, a REIT, a pension account, a
+  //    family, an operator) has no term: it ends when a whole review cycle
+  //    (SITE_REVIEW_M, the annual business plan of step 6.10 [S~], reused)
+  //    has passed with the book empty, no deal taken and no scheme under
+  //    way (a bid that no seller took is not capital put to work) — the board's annual review finding nothing to do
+  //    with the money.
+  // A BUILDER BETWEEN SCHEMES IS NOT A HUSK: a merchant sells what it built
+  // and waits for the next site. Its exit is its own team's record (step 7
+  // PR 7.17, dev.ts tickBuilderFirms): at the January sizing, a year of
+  // looks with no pencil and nothing on its books winds it up; and an
+  // office it cannot pay for closes it above. (The fifteen-year timer went.)
+  if (r.builderProf && r.failedM === undefined && r.bbls.length === 0) {
+    r.emptyMs = 0;
+  } else if (r.failedM === undefined && r.bbls.length === 0 && (r.debt ?? 0) <= 0 && (r.cash ?? 0) >= 0 && !(r.stressMs)) {
+    r.emptyMs = (r.emptyMs ?? 0) + 1;
+    if (vehicleOver(s, r)) {
+      returnCapital(s, r);
+      r.failedM = s.month;
+      r.endReason = "woundUp";
+      s.news.unshift({
+        q: s.month, kind: "event",
+        text: `${r.name} has wound up. Last building sold, debt clear; `
+          + `remaining capital returned to partners.`,
+      });
+    }
+  } else if (r.bbls.length > 0) {
+    r.emptyMs = 0;
+  }
+}
+
+/**
+ * A FAILED FIRM'S MONTH (tickRivals): its record closed, the epilogue told,
+ * the estate paid out, and the receiver's releases (each desk's share of the
+ * book over its REO window, the dearest to carry first). Pulled out of
+ * tickRivals as it was, for the Rust port's replay (RUST_PORT_PLAN.md).
+ * Mutates `s`.
+ */
+export function deadFirmMonth(s: GameState, parcels: ParcelTable, r: Rival): void {
+  deadRecordMonth(s, r);   // the record's safety-net close, and its old flows dropped
+  // THE NAME OUTLIVES THE FIRM. A receivership ends a balance sheet, not a
+  // family — the people who ran the shop are still in town, still known,
+  // and in every real market the interesting second act is the same one:
+  // a few years later the name turns up at the courthouse steps, bidding
+  // small, with whoever still trusts them. One line, once, years out —
+  // the street remembering — and it is how a demoted operator reads as a
+  // person rather than a deleted row. It is told the month the receiver's
+  // book empties (step 6.23): the workout is over and the partners are
+  // free to bid again. It was 24 + a draw of up to 48 months after the
+  // failure. (A save that drew its month keeps it.)
+  if (r.epilogueM === undefined && !r.bbls.length) r.epilogueM = s.month;
+  if (s.month === r.epilogueM) {
+    s.news.unshift({
+      q: s.month, kind: "info",
+      text: `Former partners of ${r.name} (wound up ${START_YEAR + Math.floor(r.failedM! / 12)}) `
+        + `are bidding at foreclosure auctions, small and all cash.`,
+    });
+  }
+  settleEstate(s, r);
+  if (!r.bbls.length) return;
+  // WHAT THE RECEIVER IS CARRYING IT AT. The desks took the whole book
+  // against what was still owed, so the basis in any one building is its
+  // share of that debt by value — the same allocation `chargeSponsorFailure`
+  // uses to decide whose loss it was, because it is the same question.
+  let book = 0;
+  for (const b of r.bbls) {
+    const rr = resolveRec(parcels, s, b);
+    if (rr) book += assetValue(rr, s.econ, initialCondition(rr));
+  }
+  // THE RECEIVER'S PACE (step 6.23): each desk holding the dead firm's
+  // paper sells its share of the book over its REO window (reoTerm: a
+  // listing term, longer the less pressed the desk is), ceil(n / window)
+  // deeds a month, and the ones that cost most to carry go first: the
+  // lowest income on their value [D]. It was one or two a month, picked
+  // by the dice.
+  // n is the desk's whole share of the book; the k it releases are the
+  // ones not already on the market or in a package.
+  const byDesk = new Map<string, { n: number; free: { bbl: string; y: number }[] }>();
+  const onTape = new Set(s.listings.map((l) => l.bbl));
+  for (const b of r.bbls) {
+    const desk = deskFor(s, r, b);
+    let d = byDesk.get(desk);
+    if (!d) byDesk.set(desk, (d = { n: 0, free: [] }));
+    d.n++;
+    if (onTape.has(b) || s.holdings[b] || (s.portfolios ?? []).some((pf) => pf.bbls.includes(b))) continue;
+    const rr = resolveRec(parcels, s, b);
+    if (!rr) continue;
+    const mk = markAsset(s, r, rr);
+    d.free.push({ bbl: b, y: mk.v > 0 ? mk.noi / mk.v : 0 });
+  }
+  const order: string[] = [];
+  for (const desk of [...byDesk.keys()].sort()) {
+    const d = byDesk.get(desk)!;
+    d.free.sort((a, b) => a.y - b.y || (a.bbl < b.bbl ? -1 : 1));
+    const k = Math.ceil(d.n / Math.max(1, reoTerm(s, desk)));
+    for (const x of d.free.slice(0, k)) order.push(x.bbl);
+  }
+  for (const bbl of order) {
+    // A building already inside a receiver's package is not also on the
+    // tape on its own.
+    if ((s.portfolios ?? []).some((pf) => pf.bbls.includes(bbl))) continue;
+    // KEEP THE DEED UNTIL IT CLOSES. This stripped the building out of the
+    // firm's book one line BEFORE pushing the listing, so ownerOf returned
+    // null and the negotiation fell through to an anonymous hash. Measured:
+    // of 348 distress listings a run, five carried a name. The two moments
+    // a rival is most interesting — under duress, and dead — were the exact
+    // two where the game took their name off the ticket.
+    if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec) continue;
+    // The receiver sells the deed as it conveys — nobody has run the plant,
+    // so the building's own age grade, distressed (conveyedValue).
+    const v = conveyedValue(s, rec, bbl, true);
+    // AND THE PRICE IS THE DESK'S, NOT A BAND. What a receiver asks is what
+    // clears the balance sheet of the bank behind it, and how badly it needs
+    // to clear is `lenderPressure` — see reoAsk. A flush desk holding a dead
+    // firm's building markets it properly and there is no bargain in it; an
+    // impaired one puts it out at the loan, which is where the best buying
+    // in this business has always come from.
+    const desk = deskFor(s, r, bbl);
+    // The loan is allocated across the book on the same class value the
+    // book was summed on; only the price is the deed's.
+    const basis = book > 0 ? Math.round(r.debt * (assetValue(rec, s.econ, initialCondition(rec)) / book)) : r.debt;
+    const loanBasis = Math.min(v, Math.max(0, basis));
+    const ask = reoAsk(s, v, basis, desk);
+    s.listings.push({
+      bbl, ask,
+      listedM: s.month, expiresM: s.month + reoTerm(s, desk), distress: true,
+      sellerId: r.id, receiverFor: r.name,
+      reason: "receiver",
+      loanBasis, mark: Math.round(v),
+      // the receiver sells for the desk: its floor on the debt allocated to the deed (holderFloor.ts reoReserve)
+      reserve: reoReserve(s, rec, bbl, desk, basis, v, ask),
+    });
+  }
+}
+
+/**
  * A LIVING FIRM'S OFFICE AND ITS TAX (tickRivals, after its money): false when
  * the empty office could not pay its rent and the firm wound up.
  */
@@ -7099,108 +7489,14 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // sixty-cent buildings made the most reckless strategy in the audit the
     // best one again.
     if (r.failedM !== undefined) {
-      deadRecordMonth(s, r);   // the record's safety-net close, and its old flows dropped
-      // THE NAME OUTLIVES THE FIRM. A receivership ends a balance sheet, not a
-      // family — the people who ran the shop are still in town, still known,
-      // and in every real market the interesting second act is the same one:
-      // a few years later the name turns up at the courthouse steps, bidding
-      // small, with whoever still trusts them. One line, once, years out —
-      // the street remembering — and it is how a demoted operator reads as a
-      // person rather than a deleted row. It is told the month the receiver's
-      // book empties (step 6.23): the workout is over and the partners are
-      // free to bid again. It was 24 + a draw of up to 48 months after the
-      // failure. (A save that drew its month keeps it.)
-      if (r.epilogueM === undefined && !r.bbls.length) r.epilogueM = s.month;
-      if (s.month === r.epilogueM) {
-        s.news.unshift({
-          q: s.month, kind: "info",
-          text: `Former partners of ${r.name} (wound up ${START_YEAR + Math.floor(r.failedM / 12)}) `
-            + `are bidding at foreclosure auctions, small and all cash.`,
-        });
-      }
-      settleEstate(s, r);
-      if (!r.bbls.length) continue;
-      // WHAT THE RECEIVER IS CARRYING IT AT. The desks took the whole book
-      // against what was still owed, so the basis in any one building is its
-      // share of that debt by value — the same allocation `chargeSponsorFailure`
-      // uses to decide whose loss it was, because it is the same question.
-      let book = 0;
-      for (const b of r.bbls) {
-        const rr = resolveRec(parcels, s, b);
-        if (rr) book += assetValue(rr, s.econ, initialCondition(rr));
-      }
-      // THE RECEIVER'S PACE (step 6.23): each desk holding the dead firm's
-      // paper sells its share of the book over its REO window (reoTerm: a
-      // listing term, longer the less pressed the desk is), ceil(n / window)
-      // deeds a month, and the ones that cost most to carry go first: the
-      // lowest income on their value [D]. It was one or two a month, picked
-      // by the dice.
-      // n is the desk's whole share of the book; the k it releases are the
-      // ones not already on the market or in a package.
-      const byDesk = new Map<string, { n: number; free: { bbl: string; y: number }[] }>();
-      const onTape = new Set(s.listings.map((l) => l.bbl));
-      for (const b of r.bbls) {
-        const desk = deskFor(s, r, b);
-        let d = byDesk.get(desk);
-        if (!d) byDesk.set(desk, (d = { n: 0, free: [] }));
-        d.n++;
-        if (onTape.has(b) || s.holdings[b] || (s.portfolios ?? []).some((pf) => pf.bbls.includes(b))) continue;
-        const rr = resolveRec(parcels, s, b);
-        if (!rr) continue;
-        const mk = markAsset(s, r, rr);
-        d.free.push({ bbl: b, y: mk.v > 0 ? mk.noi / mk.v : 0 });
-      }
-      const order: string[] = [];
-      for (const desk of [...byDesk.keys()].sort()) {
-        const d = byDesk.get(desk)!;
-        d.free.sort((a, b) => a.y - b.y || (a.bbl < b.bbl ? -1 : 1));
-        const k = Math.ceil(d.n / Math.max(1, reoTerm(s, desk)));
-        for (const x of d.free.slice(0, k)) order.push(x.bbl);
-      }
-      for (const bbl of order) {
-        // A building already inside a receiver's package is not also on the
-        // tape on its own.
-        if ((s.portfolios ?? []).some((pf) => pf.bbls.includes(bbl))) continue;
-        // KEEP THE DEED UNTIL IT CLOSES. This stripped the building out of the
-        // firm's book one line BEFORE pushing the listing, so ownerOf returned
-        // null and the negotiation fell through to an anonymous hash. Measured:
-        // of 348 distress listings a run, five carried a name. The two moments
-        // a rival is most interesting — under duress, and dead — were the exact
-        // two where the game took their name off the ticket.
-        if (s.holdings[bbl] || s.listings.some((l) => l.bbl === bbl)) continue;
-        const rec = resolveRec(parcels, s, bbl);
-        if (!rec) continue;
-        // The receiver sells the deed as it conveys — nobody has run the plant,
-        // so the building's own age grade, distressed (conveyedValue).
-        const v = conveyedValue(s, rec, bbl, true);
-        // AND THE PRICE IS THE DESK'S, NOT A BAND. What a receiver asks is what
-        // clears the balance sheet of the bank behind it, and how badly it needs
-        // to clear is `lenderPressure` — see reoAsk. A flush desk holding a dead
-        // firm's building markets it properly and there is no bargain in it; an
-        // impaired one puts it out at the loan, which is where the best buying
-        // in this business has always come from.
-        const desk = deskFor(s, r, bbl);
-        // The loan is allocated across the book on the same class value the
-        // book was summed on; only the price is the deed's.
-        const basis = book > 0 ? Math.round(r.debt * (assetValue(rec, s.econ, initialCondition(rec)) / book)) : r.debt;
-        const loanBasis = Math.min(v, Math.max(0, basis));
-        const ask = reoAsk(s, v, basis, desk);
-        s.listings.push({
-          bbl, ask,
-          listedM: s.month, expiresM: s.month + reoTerm(s, desk), distress: true,
-          sellerId: r.id, receiverFor: r.name,
-          reason: "receiver",
-          loanBasis, mark: Math.round(v),
-          // the receiver sells for the desk: its floor on the debt allocated to the deed (holderFloor.ts reoReserve)
-          reserve: reoReserve(s, rec, bbl, desk, basis, v, ask),
-        });
-      }
+      deadFirmMonth(s, parcels, r);
       continue;
     }
     tickAssetManagement(s, parcels, r);
     // BUILD, OR SELL THE DIRT: the owner's review of its own sites (step 6.16).
     reviewOwnSites(s, parcels, r);
-    const { aum, noiYr, landV, interest, onDeposit, svc, byBbl } = rivalMoneyMonth(s, parcels, r);
+    const mo = rivalMoneyMonth(s, parcels, r);
+    const { aum, noiYr, landV, interest, onDeposit } = mo;
 
     if (!rivalOfficeMonth(s, r, aum, noiYr, interest, onDeposit)) continue;
 
@@ -7233,133 +7529,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // calendar below, which winds it up and charges the lender its loss.
     // That calendar counts this month itself (calledShort / cash < 0), so the
     // call here does not start the clock as well (settleEmptyBook).
-    settleEmptyBook(s, r, false);
-    // Leverage as it stands after the maturities, which is what everything
-    // below has to read — a firm that just paid down a balloon or handed a
-    // building back is not the firm `markRival` marked at the top of the tick.
-    let lev = aum > 0 ? r.debt / aum : r.debt > 0 ? 9 : 0;
-
-    // DISTRIBUTIONS. Every firm here answers to somebody — partners, a family,
-    // a pension board — and none of them let a hundred years of free cash flow
-    // sit in a bank account. A shop holds a working reserve and sends the rest
-    // out the door, and that is why dry powder is a real constraint on a real
-    // firm rather than an ever-growing number. Without it these balance sheets
-    // compounded into tens of billions of idle cash, which made every firm
-    // unkillable and every bidding war a foregone conclusion.
-    // WHAT IT KEEPS BACK IS WHAT ITS YEAR'S BILLS NEED (step 6.20): the
-    // reserve its own sources and uses call for (billsOf), read again here
-    // after its obligations for its own payout (its bids keep the month's
-    // opening read, reserveOf). This replaces a
-    // style's working reserve ($2M floor, 4.5-16% of AUM, a $30-45M ceiling)
-    // and a contrarian's boom multiple [none sourced].
-    const bills = billsOf(s, parcels, r);
-    const reserve = bills.reserve;
-    const building = (s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
-    // EXTENDED PAPER IS SWEPT PAPER, and it is swept here. The player's own
-    // forbearance sets `loan.sweep = true` and the phrase in that news line is
-    // the same phrase: a desk that re-papers a maturity it was not repaid takes
-    // the cash flow with it, and the borrower stops paying his partners until
-    // the file is closed. Without it an extension was time for nothing — the
-    // firm went on distributing 35% of its surplus every month it was in
-    // forbearance, which is not something a workout desk has ever allowed.
-    const swept = sweptNow(r);
-    // A FUND IN ITS INVESTMENT PERIOD RECYCLES; IT DOES NOT HAND THE MONEY
-    // BACK. Same LPA the player's own vehicle runs on (fund.ts,
-    // scheduledDistribution; its period is the mind's, rivalPeriodOpen): capital called for deals
-    // stays in the vehicle until the investment period closes. This used to
-    // send 35% of a new fund's called capital above the $2M floor back to its
-    // LPs every month from the month it closed — the first close was gone
-    // before the fund had seen a listing, and because a distribution counted
-    // as "deployed", the empty-book clock below wound it up two years later.
-    // Measured, 6 seeds x 100 years: 72 of the 106 entrants wound up as husks
-    // had never held a deed, and 105 of the 106 had "distributed". Only
-    // vehicles raised on this street carry `uncalled`; the opening roster are
-    // established operators whose current fund is already mid-life.
-    // THE LPs' ANNUAL REVIEW, ON THE PLAYER'S RULEBOOK (fund.ts
-    // FUND_LP_REVIEW_M; PARITY_PLAN.md §3: a fund's terms are one rulebook).
-    // A competitor's fund raises from the same investor pools as the
-    // player's (investors.ts drawRivalRaise), on the same LPA, and its LPs
-    // hold the same no-fault right to end an investment period that is not
-    // putting the money to work: once a year, a full review cycle behind an
-    // even pace on the fund's own ledger (fundDeployed) and the period ends.
-    // From then the fund calls no commitments for new deals (dealCallable),
-    // distributes its surplus (below) and is no longer pressed to deploy
-    // (deployRamp). A fund that owns nothing and builds nothing has its
-    // commitments released, and the husk wind-up below returns the rest.
-    // A fund with buildings keeps its uncalled for what it owns (rescues,
-    // calls for its jobs), as the player's does. A fund closed before the
-    // ledger existed (fundDeployed unset) cannot say what it deployed and is
-    // not reviewed, as an old save's player fund is not.
-    // The period is the closed-end mind's (investEndM, step 6.07); evergreen
-    // money has none to end and is not reviewed (rivalPeriodOpen).
-    const hz = horizonOf(s, r);
-    if (hz.kind === "closed_end" && r.uncalled !== undefined && r.fundEndM === undefined && r.fundDeployed !== undefined && (r.fundSize ?? 0) > 0) {
-      const f0 = hz.vintageM;
-      const age = s.month - f0;
-      if (age > 0 && age % FUND_LP_REVIEW_M === 0 && lpWouldEndPace(f0, hz.investEndM, r.fundSize!, r.fundDeployed, s.month)) {
-        r.fundEndM = s.month;
-        const empty = !r.bbls.length && !(s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
-        if (empty) { mleg(s, rk(r), "uncalled", -(r.uncalled ?? 0), "release", "x:lp"); r.uncalled = 0; }
-        milestone(s, r, `Its LPs ended the investment period: ${money(r.fundDeployed)} of a ${money(r.fundSize!)} fund invested in ${age} months`
-          + (empty ? "; commitments released" : ""));
-      }
-    }
-    const investing = rivalPeriodOpen(s, r);
-    if (r.distRecent) r.distRecent = Math.round(r.distRecent * Math.exp(-1 / 24));
-    // MONEY PUT UP FOR A DEAL IS NOT SURPLUS (2026-11-30). The cheques its
-    // live bids and signed contracts hold (contractedEquity) stay in the
-    // account until they close or lapse, as the equity for its live jobs does
-    // (`building`): paying them out left bids standing on money that was gone.
-    //
-    // THE SURPLUS PAYS DOWN, THEN GOES WHERE ITS MANDATE SENDS IT (step 6.20).
-    //  - Over its leverage target (mind.ltvTarget), the surplus first pays the
-    //    debt down to the target (rivalDebt.ts payDown) [D].
-    //  - Then, at the quarter's end (month 0 is January), by its money:
-    //    a REIT pays out 90% of its taxable income [S: IRC §857(a)(1)]; an
-    //    open-end core fund or a pension's separate account pays the
-    //    quarter's income return, net of the reserve [S~: NCREIF ODCE funds
-    //    distribute their income quarterly]; a syndicator pays its LPs the
-    //    quarter's cash flow the same way [S~: syndication operating
-    //    agreements, quarterly distributions of available cash]; a closed-end
-    //    fund recycles in its investment period and pays out all of its
-    //    surplus after it [S~: ILPA Model LPA, distributions of proceeds after
-    //    the investment period]. A family, a private operator, an owner-user,
-    //    a developer, a merchant builder and cross-border money retain theirs
-    //    to put to work.
-    // The gates stay: nothing goes out while it builds, while its lender
-    // sweeps, or while it is behind. This replaces a tenth of the surplus a
-    // month for every firm [none sourced].
-    const committedEq = contractedEquity(s, parcels, r);
-    let surplus = r.cash - reserve - committedEq;
-    if (surplus > 0 && !r.stressMs && r.debt > 0 && aum > 0 && lev > ltvAim(s, r)) {
-      const paid = payDown(s, r, Math.min(surplus, Math.ceil(r.debt - ltvAim(s, r) * aum)));
-      if (paid > 0) {
-        r.cash -= paid;
-        mleg(s, rk(r), "cash", -paid, "repay", "bank:*");
-        surplus -= paid;
-        lev = r.debt / aum;
-      }
-    }
-    if (s.month % 3 === 2 && !r.stressMs && !building && !swept) {
-      const cap = mindOf(s, r).capital;
-      let out = 0;
-      if (cap === "reit_listed" || cap === "reit_nontraded") {
-        // the statute's payout is owed whatever the reserve: what the account holds beyond its live cheques
-        out = Math.min(Math.max(0, r.cash - committedEq), 0.90 * Math.max(0, bills.taxable) / 4);
-      } else if (cap === "core_open_end" || cap === "pension_sma" || cap === "syndicator") {
-        out = Math.min(surplus, 3 * Math.max(0, bills.incomeMo));
-      } else if (hz.kind === "closed_end") {
-        out = investing ? 0 : surplus;
-      }
-      out = Math.round(out);
-      if (out > 0) {
-        r.cash -= out;
-        mleg(s, rk(r), "cash", -out, "distribution", "x:lp");
-        noteFlow(s, r, -out);
-        r.distributed = (r.distributed ?? 0) + out;
-        r.distRecent = (r.distRecent ?? 0) + out;
-      }
-    }
+    const lev = rivalPayoutMonth(s, parcels, r, aum);
 
     // --- the overreach ---------------------------------------------------
     // Cheap money is a temptation and it is taken at the balloon: a firm that
@@ -7659,140 +7829,7 @@ export function tickRivals(s: GameState, parcels: ParcelTable) {
     // to be the covenant alone, which is a borrowing capacity read out of a
     // personality table with no lender in the room; a firm whose income has
     // stopped covering its debt service cannot draw a line either.
-    if (r.cash < 0 && r.bbls.length) {
-      const room = lineRoom(s, r, aum, noiYr, landV);
-      const draw = Math.min(Math.max(0, room), Math.round(-r.cash + aum * 0.004));
-      if (draw > 0) drawLine(s, r, draw);
-    }
-    // WHICH LOANS WENT UNPAID (rivalDebt.markPayments): what the account is
-    // short after the line falls on the buildings that carry themselves least.
-    r.yrStressMax = Math.max(r.yrStressMax ?? 0, r.stressMs ?? 0);
-    markPayments(s, r, Math.max(0, -r.cash), svc.byRow,
-      (b) => byBbl[b]?.noi ?? 0, (b) => extendedTo(r, b) !== undefined);
-    // A NEGATIVE BALANCE AFTER THE LINE IS A MISSED PAYMENT. Not a mark, not a
-    // covenant — money that was owed this month and did not go out. That is
-    // the only thing that starts a clock in this business.
-    //
-    // AND SO IS A CALLED LOAN THE ACCOUNT COULD NOT CLEAR. When the last
-    // building goes, the lender calls what is left (settleEmptyBook) and the
-    // account is swept to zero against it. A balance of exactly zero with the
-    // call still unpaid read here as "current", reset the arrears clock to
-    // nothing, and gave an insolvent shell a fresh calendar: measured, a firm
-    // six months in arrears sold its last deed, kept $590K owed with no cash
-    // and no income, and sat on the street at negative equity with its clock
-    // at zero (test/rival-husks.mjs, seed 22, month 81). The call is a
-    // payment demanded and not made; the clock keeps running.
-    const calledShort = !r.bbls.length && r.debt > 0 && r.cash <= 0
-      && !(s.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
-    if (r.cash < 0 || calledShort) {
-      r.stressMs = (r.stressMs ?? 0) + 1;
-      if (r.stressMs === 1) milestone(s, r, `Fell behind on its debt with ${r.bbls.length} building${r.bbls.length === 1 ? "" : "s"} on the book`);
-      // (There is no hidden backer, step 10.18b: a rescue is what the firm's
-      // own partners can be called for and what its lender will do.)
-      // 1. RING THE INVESTORS FIRST, because a protective call is cheaper than
-      //    anything else on this list and it is what actually happens. A
-      //    sponsor with a record to trade on covers the arrears and a month or
-      //    two of running, and does not sell a building over a bad quarter.
-      //    AND ONLY FOR MONEY THAT CURES THE ARREARS. The well is recallable
-      //    once; a call that leaves the borrower still short has bought a month
-      //    of nothing and spent the only rescue the vehicle had. So the test is
-      //    the shortfall itself — cover the missed payment or do not convene.
-      const need = -r.cash + Math.round(aum * 0.004);
-      const got = recallable(s, r) >= -r.cash ? callCapital(s, r, need) : 0;
-      if (got > 0 && r.cash >= 0 && newsChance(s, "call:" + r.id, 0.2)) {
-        s.news.unshift({
-          q: s.month, kind: "event",
-          text: `Capital call · ${r.name} · ${money(got)} from partners; no forced sale.`,
-        });
-      }
-      // 2. SELL SOMETHING. The one that covers the hole, not one drawn out of a
-      //    hat — see marketAssetToRaise for what the old random pick cost.
-      if (r.cash < 0 && r.stressMs % 2 === 0 && r.bbls.length) {
-        // and where no sale raises cash, shed the building that bleeds most as a short sale
-        if (!marketAssetToRaise(s, parcels, r, need)) listShortSale(s, parcels, r);
-      }
-      // 3. HAND ONE BACK once the desks have filed. This is the move that stops
-      //    the spiral: a forced sale at seventy-eight cents retires debt at par
-      //    against a book marked at a hundred, so every one of them RAISED
-      //    leverage and cut the income that was servicing it — the firm could
-      //    only ever accelerate. Giving the keys back removes the asset AND the
-      //    loan AND the interest on it in one move, and on non-recourse paper
-      //    the shortfall stops being the borrower's problem at the door.
-      //    Each note in default is its own lender's case, so after notice one
-      //    goes every quarter, not just twice (2026-10-14).
-      if (r.stressMs >= NOTICE_M && (r.stressMs - NOTICE_M) % 3 === 0 && r.bbls.length) {
-        deedInLieu(s, parcels, r, `They have missed ${r.stressMs} months of debt service and could not cure.`);
-      }
-      // 4. AND WHEN THE CALENDAR RUNS OUT, the desks stop taking assets one at
-      //    a time and take the relationship. Same clock as the player's.
-      if (r.stressMs > NOTICE_M + FORECLOSE_M) {
-        r.failedM = s.month;
-        r.endReason = "failed";
-        closeRecord(s, r, 0, "failed");
-        spinOnEnd(s, r);
-        milestone(s, r, `Went under — ${r.bbls.length} building${r.bbls.length === 1 ? "" : "s"} to the lenders`);
-        chargeSponsorFailure(s, parcels, r);
-        s.news.unshift({
-          q: s.month, kind: "warn",
-          text: r.bbls.length
-            ? `${r.name} is finished — ${r.bbls.length} building${r.bbls.length === 1 ? "" : "s"} go to the lenders. `
-              + `No payment in ${r.stressMs} months; partners stopped answering; no extension. Receiver sales to follow.`
-            : `${r.name} is wound up. Last building handed back earlier; `
-              + `${r.stressMs} months in arrears, no collateral left for the receiver.`,
-        });
-      }
-    } else if (r.stressMs || r.dumped) {
-      // THE STRETCH IS OVER, so the count of buildings dumped in it goes back
-      // to zero. This used to be reachable only through `r.stressMs` being
-      // truthy, which cannot happen for a firm that never went into arrears —
-      // and the extension branch above could put a solvent firm's building on
-      // the tape, so `dumped` ran to 22 on a shop with money in the bank and
-      // the news line called it "their 22nd building on the tape this stretch".
-      // The branch that did that is gone; this is the belt to its braces.
-      if ((r.stressMs ?? 0) > 1) milestone(s, r, `Caught up on its debt after ${r.stressMs} months behind`);
-      r.stressMs = 0;
-      r.dumped = 0;
-    }
-
-    // AN EMPTY VEHICLE ENDS ON ITS OWN TERMS (competitor rebuild step 9.03).
-    // A firm that has sold its last building, cleared its debt and is not in
-    // arrears winds up, returning its cash and releasing its commitments
-    // (returnCapital), when its vehicle says it is over, not on a clock:
-    //  - A CLOSED-END FUND (a sponsor, a syndicator, a merchant builder's
-    //    vehicle) once its investment period is over — past investEndM on its
-    //    current fund's clock, past the fundEndM its LPs or a key-person event
-    //    set, or running off — with nothing left to sell and no successor
-    //    fund on the road [S: the LPA's term ends the vehicle; ILPA Model LPA
-    //    (2020), "Term" and "Investment Period": no new investments after the
-    //    period, dissolution once the assets are realised].
-    //  - AN EVERGREEN VEHICLE (open-end core, a REIT, a pension account, a
-    //    family, an operator) has no term: it ends when a whole review cycle
-    //    (SITE_REVIEW_M, the annual business plan of step 6.10 [S~], reused)
-    //    has passed with the book empty, no deal taken and no scheme under
-    //    way (a bid that no seller took is not capital put to work) — the board's annual review finding nothing to do
-    //    with the money.
-    // A BUILDER BETWEEN SCHEMES IS NOT A HUSK: a merchant sells what it built
-    // and waits for the next site. Its exit is its own team's record (step 7
-    // PR 7.17, dev.ts tickBuilderFirms): at the January sizing, a year of
-    // looks with no pencil and nothing on its books winds it up; and an
-    // office it cannot pay for closes it above. (The fifteen-year timer went.)
-    if (r.builderProf && r.failedM === undefined && r.bbls.length === 0) {
-      r.emptyMs = 0;
-    } else if (r.failedM === undefined && r.bbls.length === 0 && (r.debt ?? 0) <= 0 && (r.cash ?? 0) >= 0 && !(r.stressMs)) {
-      r.emptyMs = (r.emptyMs ?? 0) + 1;
-      if (vehicleOver(s, r)) {
-        returnCapital(s, r);
-        r.failedM = s.month;
-        r.endReason = "woundUp";
-        s.news.unshift({
-          q: s.month, kind: "event",
-          text: `${r.name} has wound up. Last building sold, debt clear; `
-            + `remaining capital returned to partners.`,
-        });
-      }
-    } else if (r.bbls.length > 0) {
-      r.emptyMs = 0;
-    }
+    rivalStressMonth(s, parcels, r, mo);
   }
   // THE YEAR ON THE RECORD, once every firm has its year-end on the chart.
   if (s.month > 0 && s.month % 12 === 0) yearOnRecord(s);

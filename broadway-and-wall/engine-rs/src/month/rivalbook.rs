@@ -210,5 +210,5 @@ pub fn rival_money(s: &mut GameState, parcels: &crate::state::JsMap<ParcelRecord
     tag_rival_month(s, &mut r, &mk.by, &by_row, 0.0, 0.0);
     s.rivals[i] = r;
     amortize_rows(s, i);
-    super::firmend::Month { aum: mk.aum, noi: mk.noi, interest, on_deposit }
+    super::firmend::Month { aum: mk.aum, noi: mk.noi, interest, on_deposit, by_row, by: mk.by }
 }

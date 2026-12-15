@@ -96,6 +96,20 @@ const ALL = {
     }
     return nums;
   },
+  // not a step: the holdout (sales.rs): on each of your deeds, the assembler that would ring (actions.ts
+  // holdoutAssembler) and every living firm's assemblage gain where it owns a lot next door (assemblageGain)
+  holdoutAll: (s) => {
+    const nums = [], ix = new Map((s.rivals ?? []).map((r, i) => [r, i]));
+    for (const h of Object.values(s.holdings ?? {})) {
+      const rec = E.resolveRec(parcels, s, h.bbl);
+      if (!rec) { nums.push(-2); continue; }
+      const a = E.holdoutAssembler(s, parcels, adjacency, rec, h.bbl, (h.holdoutRung ?? []));
+      nums.push(a ? ix.get(a.r) : -1, a?.n ?? 0, a?.gain ?? 0);
+      const nb = new Set(adjacency?.[h.bbl] ?? []);
+      for (const r of s.rivals ?? []) if (r.failedM === undefined && r.bbls.some((b) => nb.has(b))) nums.push(E.assemblageGain(s, parcels, adjacency, r, rec));
+    }
+    return nums;
+  },
   // a deed leaving the book, each of yours in turn (deedexit.rs): its brokers paid at the table or accrued
   // (leasing.ts settleDeedPayablesAtExit), its ledger closed into an exit record (types.ts closeDeedLedger), its
   // condition left on the street (value.ts leaveDeedCond); every third deed's ledger pooled first (poolDeedLedger);
@@ -123,6 +137,12 @@ const ALL = {
   tickDevelopments: (s) => E.tickDevelopments(s, parcels),
   // dev.ts tickPrograms: capital programmes finishing on the player's deeds
   tickPrograms: (s) => E.tickPrograms(s, parcels),
+  // contractors.ts strikeExpectedTenders: the tender each job size is expected to draw, struck as the month closes
+  strikeExpectedTenders: (s) => E.strikeExpectedTenders(s),
+  // acquire.ts reconcileContracts: a contract on a listing withdrawn before closing is void, the deposit back
+  reconcileContracts: (s) => E.reconcileContracts(s, parcels),
+  // rivals.ts orphanToTape: the receiver lists each stalled frame at the room's second-best number
+  orphanToTape: (s) => E.orphanToTape(s, parcels),
   // dev.ts tickAutoReplace: the deeds on a standing order replace the part furthest past due
   tickAutoReplace: (s) => E.tickAutoReplace(s, parcels),
   // dev.ts finishRenovation on each deed whose gut is done, as sim.ts tickMonth's holdings loop runs it
@@ -279,6 +299,7 @@ const ALL = {
   tickLetEdges: (s) => E.tickLetEdges(s),
   tickStreetFlats: (s) => E.tickStreetFlats(s, parcels),
   tickFund: (s) => E.tickFund(s),
+  windDownFund: (s) => E.windDownFund(s, parcels),
   syncStreetRolls: (s) => E.syncStreetRolls(s, parcels, Object.keys(parcels)),
   tickLenders: (s) => E.tickLenders(s),
   // streetLoans.ts readHolders, the quarterly read, on a state whose opening book is seeded
@@ -1631,7 +1652,7 @@ ALL.takePrivateQuoteAll = (s) => (s.rivals ?? []).map((r) => {
   return q ? [q.available ? 1 : 0, q.situation, q.situationWhy, q.deeds.length, q.gross, q.debt, q.cash, q.nav, q.keep, q.ask] : null;
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["firmReadsAll", "saleProceedsAll", "worthCallAll", "planAll", "devSchemeAll", "canvassAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "takePrivateQuoteAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["holdoutAll", "firmReadsAll", "saleProceedsAll", "worthCallAll", "planAll", "devSchemeAll", "canvassAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "takePrivateQuoteAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -3172,6 +3193,34 @@ const PREP = {
   },
   // a fund at every stage of its life (the pace review, its last two years, extension, default)
   tickFund: (x) => prepFund(x),
+  // A FUND AT ITS END: ground leases, loans, mezz, workouts, JV and syndicate deeds, ledgers and cheques at the table
+  // (tickGroundLeases', saleProceedsAll', deedExitAll'), then the fund (prepFund) with its extension run out, some
+  // deeds owned and some co-owned, now and then a job in the ground on one, a GP advance, a removed GP, lois on the deeds
+  windDownFund: (x) => {
+    PREP.tickGroundLeases(x);
+    PREP.saleProceedsAll(x);
+    PREP.deedExitAll(x);
+    prepFund(x);
+    const m = x.month, f = x.fund;
+    if (rand() < 0.9) { f.extendedTo = m - Math.floor(rand() * 3); delete f.settled; }
+    if (rand() < 0.3) f.defaultM = m - 4;
+    if (rand() < 0.3) { f.gpAdvance = rand() < 0.5 ? 2e6 : 4e7; f.advInterest = 1e5; }
+    if (rand() < 0.2) f.cash = 0;
+    for (const d of Object.values(x.developments ?? {})) {
+      const h = x.holdings[d.bbl];
+      if (!h) continue;
+      const u = rand();
+      if (u < 0.5) { h.fundOwned = true; delete h.fundShare; } else if (u < 0.65) { delete h.fundOwned; h.fundShare = 0.4; } else { delete h.fundOwned; delete h.fundShare; }
+      if (rand() < 0.3) d.lender = undefined;
+      if (rand() < 0.4) d.loanBalance = (d.costTotal ?? 1e7) * (0.2 + rand());
+    }
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.15 && h.loan) h.loan.balance = h.costBasis * 3;   // underwater: in kind
+      if (h.fundOwned && rand() < 0.3) for (const t of h.tenants ?? []) t.deposit = 1e4 + rand() * 5e4;
+      if (rand() < 0.2 && x.lois?.length) x.lois.push({ ...structuredClone(x.lois[0]), bbl: h.bbl, id: Math.max(...x.lois.map((l) => l.id)) + 1 });
+    }
+    if (rand() < 0.3) x.cash = rand() < 0.5 ? 0 : 1e9;   // can pay for nothing, or for everything
+  },
   tickTrustNote: (x) => prepFund(x),
   // 1031 windows: closing this month and later, nothing bought, part and all replaced, gains of none and some, a
   // nameless sale and a named one
@@ -3552,6 +3601,24 @@ const PREP = {
   tickPlanning: (x) => prepPlanning(x),
   tickSplits: (x) => prepSplits(x),
   tickBrokerCalls: (x) => prepBrokerCalls(x),
+  // your deeds (prepDeeds, and some vacant lots), the lots around them in firms' books, those firms set to
+  // assemble or redevelop (some under stress, some failed, some already turned down), dirt priced up or down
+  holdoutAll: (x) => {
+    prepDeeds(x);
+    const keys = Object.keys(parcels);
+    for (let i = 0; i < 6; i++) { const b = keys[Math.floor(rand() * keys.length)]; if (!x.holdings[b] && parcels[b].class === "land") x.holdings[b] = { bbl: b, boughtM: x.month - 20, costBasis: 1e6, loan: null, condition: "standard", tenants: [], cfHistory: [] }; }
+    const live = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    const taken = new Set((x.rivals ?? []).flatMap((r) => r.bbls));
+    for (const b of Object.keys(x.holdings)) {
+      if (!live.length || rand() < 0.3) continue;
+      const r = live[Math.floor(rand() * live.length)];
+      for (const n of adjacency?.[b] ?? []) if (!taken.has(n) && !x.holdings[n] && rand() < 0.6) { r.bbls.push(n); taken.add(n); }
+      if (r.mind && rand() < 0.7) r.mind.box.plans = [...new Set([...r.mind.box.plans, rand() < 0.5 ? "assemble" : "redevelop"])];
+      if (rand() < 0.15) r.stressMs = 2;
+      if (rand() < 0.15) x.holdings[b].holdoutRung = [r.id];
+    }
+    if (rand() < 0.4) x.econ.landIdx = (x.econ.landIdx ?? 1) * (rand() < 0.5 ? 3 : 0.4);
+  },
   // a street with a dry-powder record (rising, falling, empty), sellers with concessions on record and without,
   // firms that let a pursuit go this month, last month or long ago, closed-end funds near the end of investing,
   // your deeds on the table (prepDeeds), a tape of sales by class
@@ -3716,6 +3783,40 @@ const PREP = {
   // rents three times today's on most copies: dirt dear enough that a scheme assembles its vacant neighbours (plottage)
   devSchemeAll: (x) => {
     if (rand() < 0.7) { const e = x.econ; for (const k in e.rentIdx) e.rentIdx[k] *= 3; if (e.effRentIdx) for (const k in e.effRentIdx) e.effRentIdx[k] *= 3; }
+  },
+  // the contractors' books: bonding on or off, firms rich and broke, a workforce large and small, no book at all
+  strikeExpectedTenders: (x) => {
+    const B = x.econ.gcs;
+    if (!B || rand() < 0.1) { delete x.econ.gcs; return; }
+    if (rand() < 0.5) B.funded = true;
+    for (const f of B.firms) { if (rand() < 0.4) f.cash = rand() < 0.5 ? 1e5 * rand() : 5e7 * rand(); if (rand() < 0.1) f.failedM = x.month - 1; }
+    if (rand() < 0.5) x.econ.crewWorkforce = 2 + 60 * rand();
+  },
+  // talks and contracts on lots listed and withdrawn, agreed with a deposit or not, off the market
+  reconcileContracts: (x) => {
+    const listed = x.listings.map((l) => l.bbl), keys = Object.keys(parcels);
+    x.talks = {};
+    for (let i = 0; i < 8; i++) {
+      const bbl = i < 3 && listed[i] ? listed[i] : keys[Math.floor(rand() * keys.length)];
+      x.talks[bbl] = { bbl, sellerKind: "local", sellerName: "the owner", yourPrice: 1e6, theirPrice: 1.2e6, round: 1, maxRounds: 4, openedM: x.month - 2, note: "",
+        ...(rand() < 0.5 ? { agreed: true, deposit: Math.round(5e4 * rand()) } : {}), ...(rand() < 0.2 ? { offMarket: true } : {}) };
+    }
+    if (rand() < 0.15) delete x.talks;
+  },
+  // stalled frames: some never listed, some listed two years ago and more (relisted), some listed this year (left);
+  // some already on the tape or the player's; sponsors alive or not, stressed or not
+  orphanToTape: (x) => {
+    const m = x.month;
+    for (const j of x.cityJobs ?? []) {
+      if (rand() < 0.6) j.orphaned = true;
+      const u = rand();
+      if (u < 0.4) delete j.listedM; else if (u < 0.8) j.listedM = m - 24 - Math.floor(rand() * 30); else j.listedM = m - 3;
+      j.cost = (j.cost ?? 5e6) * (0.5 + rand());
+      j.spent = (j.cost ?? 0) * rand();
+      if (rand() < 0.3) j.gcBid = 0.07;
+      if (rand() < 0.15) x.listings.push({ bbl: j.bbl, ask: 1e6, listedM: m, expiresM: m + 6 });
+    }
+    for (const r of x.rivals ?? []) if (rand() < 0.2) r.stressMs = 3;
   },
   // standing orders on most deeds, parts worn past due (some just new), the purse short or long, a partner's or the
   // fund's deed, a job already running

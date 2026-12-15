@@ -14,12 +14,15 @@ pub mod brokercalls;
 pub mod sale;
 pub mod deedexit;
 pub mod firmdeals;
+pub mod sales;
 pub mod devdesk;
 pub mod devmonth;
 pub mod devlease;
 pub mod devplan;
 pub mod devfeas;
 pub mod citygrowth;
+pub mod orphans;
+pub mod tenders;
 pub mod econ;
 pub mod economy;
 pub mod bands;
@@ -43,6 +46,7 @@ pub mod forecasts;
 pub mod flats;
 pub mod pricing;
 pub mod fund;
+pub mod winddown;
 pub mod land;
 pub mod value;
 pub mod street;
@@ -215,6 +219,24 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
+        // not a step: the holdout on each of your deeds (sales.rs; test/rs-step.mjs holdoutAll)
+        "holdoutAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let keys: Vec<String> = s.holdings.keys().map(String::from).collect();
+            let mut nums: Vec<f64> = Vec::new();
+            for b in &keys {
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { nums.push(-2.0); continue };
+                let skip = s.holdings.get(b).and_then(|h| h.holdoutRung.clone()).unwrap_or_default();
+                let a = sales::holdout_assembler(s, p, &mut snap, &rec, b, &skip);
+                nums.extend([a.map_or(-1.0, |x| x.0 as f64), a.map_or(0.0, |x| x.1), a.map_or(0.0, |x| x.2)]);
+                let nb = sales::neighbours(b);
+                for ri in 0..s.rivals.len() {
+                    if s.rivals[ri].failedM.is_some() || !s.rivals[ri].bbls.iter().any(|x| nb.contains(x)) { continue; }
+                    nums.push(sales::assemblage_gain(s, p, &mut snap, ri, &rec));
+                }
+            }
+            ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
         // a deed leaving the book, each of yours in turn (deedexit.rs; test/rs-step.mjs deedExitAll)
         "deedExitAll" => return lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
@@ -246,6 +268,9 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickPrograms" => devmonth::tick_programs(s),
         "tickAutoReplace" => devmonth::tick_auto_replace(s),
         "finishRenovations" => devmonth::finish_renovations(s),
+        "orphanToTape" => orphans::orphan_to_tape(s),
+        "strikeExpectedTenders" => tenders::strike_expected_tenders(s),
+        "reconcileContracts" => tenders::reconcile_contracts(s),
         "tickConstructionLeasing" => devlease::tick_construction_leasing(s),
         "tickBuildToSuit" => devplan::tick_build_to_suit(s),
         "refreshDevelopmentFeasibility" => devfeas::refresh_development_feasibility(s),
@@ -623,6 +648,12 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickForecasts" => lots::with_parcels(|p| forecasts::tick_forecasts(s, p)),
         "tickLetEdges" => forecasts::tick_let_edges(s),
         "tickFund" => fund::tick_fund(s),
+        "windDownFund" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            winddown::wind_down_fund(s, &mut dv, p, &mut snap);
+            ret(&())
+        }),
         "closeExchanges" => monthclose::close_exchanges(s),
         "chargeFirmMonth" => lots::with_parcels(|p| monthclose::charge_firm_month(s, p)),
         "expireApproaches" => lots::with_parcels(|p| monthclose::expire_approaches(s, p)),

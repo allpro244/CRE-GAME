@@ -56,15 +56,6 @@ pub fn site_at_work(s: &GameState, bbl: &str) -> bool {
     for j in jobs { if j.bbl == bbl { hit = true; at = at.min(j.startM.0); } }
     hit && at <= s.month.0
 }
-/// lotStatementYr(...).noi: the car park (none on a site at work) less the carry.
-pub fn lot_noi_yr(s: &GameState, lp: &LandPx, rec: &ParcelRecord, site: bool) -> f64 {
-    let m = land::market_of(&s.econ);
-    let park = if site { 0.0 } else {
-        match (&m, land::rec_of(rec, &s.econ)) { (Some(m), Some(r)) => crate::land::value::interim_use_psf_yr(&r, m) * rec.lotArea.0, _ => f64::NAN }
-    };
-    let carry = lp.value(rec) * (value::tax_rate(&s.econ) + crate::land::value::IDLE_LAND_INS);
-    park - carry
-}
 /// One deed's mark: value, contract income, what arrived (None: the income), occupancy (None for dirt).
 pub struct MarkOut { pub v: f64, pub noi: f64, pub cash: Option<f64>, pub occ: Option<f64> }
 /// markAsset (markAssetNow; the window's memo gives the same answer)
@@ -75,7 +66,7 @@ pub fn mark_asset(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fre
     let held = if fresh { None } else { r.marks.as_ref().and_then(|m| m.get(&rec.bbl)).filter(|h| h.k == key).map(|h| h.v.0) };
     let v = held.unwrap_or_else(|| book_appraisal(s, lp, rec, cond));
     if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) {
-        let noi = if site_at_work(s, &rec.bbl) { lot_noi_yr(s, lp, rec, true) } else { lot_noi_yr(s, lp, rec, false) };
+        let noi = if site_at_work(s, &rec.bbl) { value::lot_statement_noi_at(&s.econ, lp, rec, true) } else { value::lot_statement_noi_at(&s.econ, lp, rec, false) };
         return MarkOut { v, noi, cash: None, occ: None };
     }
     let assessed = assessed_value(s, lp, rec, cond);

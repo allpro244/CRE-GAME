@@ -2594,10 +2594,13 @@ export function foundedLtv(s: Pick<GameState, "seed">, id: string, kind: Capital
  * WHERE A FIRM'S BOOK SITS, by district and block — read once a month per
  * firm, because every listing on the tape asks it of every firm.
  */
-const bookIndex = new WeakMap<Rival, { m: number; n: number; byDistrict: Map<string, number>; blocks: Set<string> }>();
+const bookIndex = new WeakMap<Rival, { m: number; n: number; bbls: string[]; byDistrict: Map<string, number>; blocks: Set<string> }>();
 export function bookOf(s: GameState, parcels: ParcelTable, r: Rival) {
   const hit = bookIndex.get(r);
-  if (hit && hit.m === s.month && hit.n === r.bbls.length) return hit;
+  // KEYED ON THE DEEDS THEMSELVES (2026-12-15): it was keyed on their count, so a firm that bought one deed and sold
+  // another in the month read the book it had before both (forgetRivalViews' note), and a copy of the firm (a
+  // crossing to Rust and back, rs-drive --replace) read the book it has: two books for one firm in one state.
+  if (hit && hit.m === s.month && hit.n === r.bbls.length && sameKey(hit.bbls, r.bbls)) return hit;
   const byDistrict = new Map<string, number>();
   const blocks = new Set<string>();
   for (const b of r.bbls) {
@@ -2606,7 +2609,7 @@ export function bookOf(s: GameState, parcels: ParcelTable, r: Rival) {
     byDistrict.set(rec.district, (byDistrict.get(rec.district) ?? 0) + 1);
     if (rec.block) blocks.add(rec.block);
   }
-  const out = { m: s.month, n: r.bbls.length, byDistrict, blocks };
+  const out = { m: s.month, n: r.bbls.length, bbls: r.bbls.slice(), byDistrict, blocks };
   bookIndex.set(r, out);
   return out;
 }
@@ -8680,18 +8683,17 @@ export function billsOf(s: GameState, parcels: ParcelTable | null, r: Rival) {
  * (a clone, a save), it is read fresh. It replaces bidRound's
  * max($500K, 5% of cash), closingFinance's and the land round's.
  */
-const RESERVE = new WeakMap<GameState, { m: number; by: Map<Rival, number> }>();
 export function reserveOf(s: GameState, parcels: ParcelTable | null | undefined, r: Rival): number {
-  const memo = RESERVE.get(s);
-  if (memo && memo.m === s.month) { const v = memo.by.get(r); if (v !== undefined) return v; }
+  // the month's noted reserves, on the state (GameState.monthReserve)
+  const memo = s.monthReserve;
+  if (memo && memo.m === s.month) { const v = memo.by[r.id]; if (v !== undefined) return v; }
   const pm = POSITION.get(s);
   if (pm && pm.m === s.month && pm.parcels === parcels) { const p = pm.by.get(r); if (p) return p.reserve; }
   return billsOf(s, parcels ?? null, r).reserve;
 }
 function noteReserve(s: GameState, r: Rival, v: number): void {
-  let memo = RESERVE.get(s);
-  if (!memo || memo.m !== s.month) RESERVE.set(s, (memo = { m: s.month, by: new Map() }));
-  memo.by.set(r, v);
+  if (!s.monthReserve || s.monthReserve.m !== s.month) s.monthReserve = { m: s.month, by: {} };
+  s.monthReserve.by[r.id] = v;
 }
 
 /**

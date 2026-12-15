@@ -63,7 +63,7 @@ fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str) {
     if to == "player" {
         s.cash = JsNum(s.cash.0 + amt);
         super::fund::log_books(s, "sold", amt);
-        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("The sale of your foreclosed building at {bbl} cleared its debt: {} of surplus comes back to you.", money(amt)), bbl: None, why: None, lease: None });
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("The sale of your foreclosed building at {bbl} cleared its debt: {} of surplus comes back to you.", super::demand::money(amt)), bbl: None, why: None, lease: None });
         return;
     }
     if let Some(id) = to.strip_prefix("firm:") {

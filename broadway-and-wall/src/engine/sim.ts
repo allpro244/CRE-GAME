@@ -1788,7 +1788,7 @@ function* tickMonthSteps(
   monthMark(s, "ts");
   yield "firms";
   withFirmWindow(s, () => withConveyedMemo(s, () => {
-    tickRivals(s, parcels);
+    viaRs("tickRivals", s, () => tickRivals(s, parcels));
     viaRs("tickRivalAssembly", s, () => tickRivalAssembly(s, parcels, adjacency));
     viaRs("tickRivalTakeovers", s, () => tickRivalTakeovers(s, parcels));
     viaRs("tickCorporate", s, () => tickCorporate(s, parcels));

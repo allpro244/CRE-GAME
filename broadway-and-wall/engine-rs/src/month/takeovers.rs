@@ -49,7 +49,7 @@ pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                     let score = (if q.situation == Situation::Distressed { 2.0 } else { 1.0 }) * max(0.0, q.gross - q.debt) / q.ask;
                     cands.push((q, ti, score));
                 }
-                firmops::js_sort_by(&mut cands, |x, y| { let d = y.2 - x.2; if d != 0.0 { d } else if s.rivals[x.1].id < s.rivals[y.1].id { -1.0 } else if s.rivals[x.1].id > s.rivals[y.1].id { 1.0 } else { 0.0 } });
+                firmops::js_sort_by(&mut cands, |x, y| { let d = y.2 - x.2; if d != 0.0 && !d.is_nan() { d } else if s.rivals[x.1].id < s.rivals[y.1].id { -1.0 } else if s.rivals[x.1].id > s.rivals[y.1].id { 1.0 } else { 0.0 } });
                 let n = max(1.0, pos.team.l);
                 let mut pick: Option<(Quote, usize, f64)> = None;
                 for (k, (q, ti, _)) in cands.into_iter().enumerate() {

@@ -1580,7 +1580,7 @@ function* tickMonthSteps(
   withFirmWindow(s, () => withConveyedMemo(s, () => {
     tickRivals(s, parcels);
     tickRivalAssembly(s, parcels, adjacency);
-    tickRivalTakeovers(s, parcels);
+    viaRs("tickRivalTakeovers", s, () => tickRivalTakeovers(s, parcels));
     tickCorporate(s, parcels);
     tickOffTape(s, parcels, adjacency ?? {}); // and their desks ring the owners who have not listed (firmDeals.ts)
   }));

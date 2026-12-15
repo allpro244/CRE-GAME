@@ -4288,7 +4288,7 @@ const PREP = {
     const m = x.month;
     for (const r of (x.rivals ?? []).filter((q) => q.failedM === undefined)) {
       if (r.mind && rand() < 0.6) r.mind.box.plans = [...new Set([...r.mind.box.plans, "buy_debt"])];
-      if (rand() < 0.75) r.heldSince = Object.fromEntries(r.bbls.map((b) => [b, m - 12 - Math.floor(rand() * (rand() < 0.1 ? 1 : 80))]));
+      if (rand() < 0.75) r.heldSince = Object.fromEntries(r.bbls.map((b) => [b, m - (rand() < 0.1 ? Math.floor(rand() * 12) : 12 + Math.floor(rand() * 80))]));
       if (rand() < 0.1) r.builderProf = r.builderProf ?? { bar: 0.1, minDemand: 40, spec: 0.5, maxFloors: 10, ltc: 0.6, uses: ["office"], outlook: 0, momentum: 0, maxShare: 0.3 };
       if (rand() < 0.5) r.cash = (r.aum ?? 1e7) * rand() * 3;
       if (rand() < 0.3 && r.mind) r.mind.ltvMax = 0.6 + rand() * 0.4;

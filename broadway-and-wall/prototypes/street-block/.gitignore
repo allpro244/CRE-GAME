@@ -1,9 +1,27 @@
-assets/tex/
-assets/props/
+assets/tex
+assets/props
 assets/block.glb
-bevy/target/
+assets/city.glb
+out-city
+bevy/target
 godot/.godot/
 godot/*.import
 godot/*.jpg
 godot/*.png
 godot/*.jpg.import
+out
+assets/city.json
+out-shell
+assets/hero/*.glb
+assets/hero/*.import
+assets/payload-*.json
+# generated: Godot import metadata, and the test payloads tools/bootstrap.sh makes
+*.import
+
+# generated test data: payloads by tools/bootstrap.sh (payload.sh), the game's life by tools/life.sh
+assets/life-*.json
+assets/makehuman/
+assets/life/people.bin
+assets/life/cars.bin
+assets/life/people_tex/
+out-release

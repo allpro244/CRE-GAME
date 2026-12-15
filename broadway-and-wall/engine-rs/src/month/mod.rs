@@ -155,6 +155,8 @@ pub mod tables;
 pub mod takeprivate;
 pub mod talks;
 pub mod deskcalls;
+pub mod summary;
+pub mod screens;
 pub mod firmentry;
 pub mod corporate;
 pub mod runner;
@@ -2213,6 +2215,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
         }),
         "tickOffTape" => lots::with_parcels(|p| offtape::tick_off_tape(s, p)),
+        "tickRivals" => lots::with_parcels(|p| rivalsmonth::tick_rivals(s, p)),
         "deskCallsAll" => return lots::with_parcels(|p| {
             let calls = deskcalls::desk_calls(s, p);
             let nn = |v: f64| crate::state::JsNum(v);
@@ -2971,7 +2974,7 @@ mod erased {
 /// A state's JSON, one step run on it in Rust, and its JSON again.
 /// The runner (runner.rs) on a state's JSON from entry `from`, with the locals' JSON: the state, locals and stop.
 pub fn month_run_json(text: &str, ctx: &str, from: usize) -> Result<String, String> {
-    let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
+    let mut s: GameState = crate::state::crossing(text).map_err(|e| format!("typed: {e}"))?;
     let mut c: runner::Ctx = serde_json::from_str(ctx).map_err(|e| format!("ctx: {e}"))?;
     let stop = runner::tick_month(&mut s, &mut c, from)?;
     Ok(format!("{{\"at\":{},\"ctx\":{},\"state\":{}}}", stop.at.map_or("null".to_string(), |i| i.to_string()),
@@ -2980,7 +2983,7 @@ pub fn month_run_json(text: &str, ctx: &str, from: usize) -> Result<String, Stri
 
 /// `name` run `n` times, each on a fresh copy of the state read once (lib.rs state_step_n).
 pub fn step_n(name: &str, text: &str, n: u32) -> Result<u32, String> {
-    let s0: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
+    let s0: GameState = crate::state::crossing(text).map_err(|e| format!("typed: {e}"))?;
     for _ in 0..n {
         let mut s = s0.clone();
         // "__clone": the copy alone, the baseline a step's time is read against
@@ -2998,7 +3001,7 @@ thread_local! {
 }
 /// Read a state into Rust and keep it (replacing any held one).
 pub fn hold_json(text: &str) -> Result<(), String> {
-    let s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
+    let s: GameState = crate::state::crossing(text).map_err(|e| format!("typed: {e}"))?;
     HELD.with(|h| *h.borrow_mut() = Some(s));
     Ok(())
 }
@@ -3017,7 +3020,7 @@ pub fn release_json() -> Result<String, String> {
 }
 
 pub fn step_json(name: &str, text: &str) -> Result<String, String> {
-    let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
+    let mut s: GameState = crate::state::crossing(text).map_err(|e| format!("typed: {e}"))?;
     let Some(ret) = run_step(name, &mut s) else { return Err(format!("no step {name} in Rust")) };
     let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
     // what the step returned, after a \u{1} (which JSON never holds unescaped)

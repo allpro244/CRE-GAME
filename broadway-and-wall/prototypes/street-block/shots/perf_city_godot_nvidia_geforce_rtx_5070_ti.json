@@ -1,0 +1,50 @@
+{
+  "bench_seconds": 40.0,
+  "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor",
+  "driver": "1.4.357",
+  "engine": "godot 4.8-stable (official)",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti",
+  "load_ms": 2146,
+  "resolution": "(2560.0, 1440.0)",
+  "results": [
+    {
+      "avg_ms": 0.968907137356211,
+      "draw_calls": 996.767197475965,
+      "fps": 1032.09065290677,
+      "fps_15_to_150m": 1138.92969395312,
+      "fps_above_150m": 953.741331116063,
+      "fps_below_15m": 1084.28685132668,
+      "frames": 40253,
+      "low1_fps": 699.300699300699,
+      "tier": "low",
+      "triangles_m": 0.967631523687675,
+      "video_mem_mb": 977.701522827148
+    },
+    {
+      "avg_ms": 1.9228307942612,
+      "draw_calls": 1855.05226051373,
+      "fps": 520.066561750809,
+      "fps_15_to_150m": 467.118992730616,
+      "fps_above_150m": 576.402818316123,
+      "fps_below_15m": 466.46266231936,
+      "frames": 20283,
+      "low1_fps": 352.982703847511,
+      "tier": "medium",
+      "triangles_m": 1.87185778509096,
+      "video_mem_mb": 1160.76109313965
+    },
+    {
+      "avg_ms": 4.53006411149828,
+      "draw_calls": 2586.97282229965,
+      "fps": 220.7474277156,
+      "fps_15_to_150m": 191.477952920746,
+      "fps_above_150m": 234.471569452424,
+      "fps_below_15m": 218.702605041133,
+      "frames": 8610,
+      "low1_fps": 130.992926381975,
+      "tier": "high",
+      "triangles_m": 2.66989162229965,
+      "video_mem_mb": 1973.68473815918
+    }
+  ]
+}

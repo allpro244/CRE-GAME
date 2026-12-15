@@ -123,6 +123,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let m = crate::month::playerworkout::workout_mood(s, &lender, bbl.as_deref());
             ret(serde_json::json!({ "willExtend": m.will_extend, "why": m.why, "feePct": m.fee_pct, "bumpPct": m.bump_pct, "paydownPct": m.paydown_pct }))
         }
+        "pledgeable" => { let v = with_town(s, super::quotes::pledgeable); ret(v) }
         "buyRateCap" => buy_rate_cap(s, &super::text(args, 0)),
         "placeMezz" => place_mezz(s, &super::text(args, 0)),
         // read only: the quote the mezz panel shows

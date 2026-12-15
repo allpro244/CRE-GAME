@@ -219,3 +219,23 @@ pub fn facility_status(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &J
     if f.maturityM.0 - month <= 24.0 { return format!("matures {} — start refinancing", crate::month::econ::month_label(f.maturityM.0)); }
     format!("{}x covered, {}% levered", fx(dscr.unwrap_or(0.0), 2), fx(ltv.unwrap_or(0.0) * 100.0, 0))
 }
+
+/// facility.ts pledgeable: the deeds a pool can take today (owned, standing, no file, not for sale, nobody's
+/// consent, the land yours), the most valuable first.
+pub fn pledgeable(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> Value {
+    let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
+    let mut out: Vec<(f64, Value)> = Vec::new();
+    for h in hs {
+        let Some(rec) = lots::resolve_rec(p, s, snap, &h.bbl) else { continue };
+        let gl_income = h.groundLeased == Some(true) && s.groundLeases.as_ref().and_then(|g| g.get(&h.bbl)).map_or(0.0, |g| g.rentYr.0) > 0.0;
+        if !gl_income && (rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan())) { continue; }
+        if s.workouts.as_ref().is_some_and(|w| w.get(&h.bbl).is_some()) { continue; }
+        if h.sale.is_some() { continue; }
+        if super::consent_for(s, Some(&h), super::Consent::Pledge).is_some() || h.groundRentOut.is_some() { continue; }
+        let value = credit::owned_holding_value(s, dv, p, snap, &h);
+        let loan = h.loan.val().map_or(0.0, |l| l.balance.0);
+        out.push((value, json!({ "bbl": h.bbl, "rec": rec, "h": h, "value": n(value), "loan": n(loan) })));
+    }
+    crate::month::firmops::js_sort_by(&mut out, |a, b| b.0 - a.0);
+    Value::Array(out.into_iter().map(|x| x.1).collect())
+}

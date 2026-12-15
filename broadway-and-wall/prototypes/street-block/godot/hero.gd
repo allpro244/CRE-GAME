@@ -59,6 +59,9 @@ var air_t := 0.0
 var perch_check := 0.0
 var perched := false
 var perch_yaw := 0.0
+var bank := 0.0
+var look_mod: Node = null
+var look_target: Node3D = null
 var anim_state := "move"
 
 # camera
@@ -188,6 +191,7 @@ func begin(c: Node, at: Vector3) -> void:
 	_build_grid()
 	_make_tree()
 	_make_fx()
+	_make_look()
 	pos = at
 	pos.y = _support(pos, 3.0)
 	vel = Vector3.ZERO
@@ -648,7 +652,12 @@ func _orient(delta: float) -> void:
 		want = atan2(wall_n.x, wall_n.z)          # face the wall: -Z of the model toward it
 	elif hv.length() > 0.4:
 		want = atan2(-hv.x, -hv.z)
+	var before := facing
 	facing = lerp_angle(facing, want, min(1.0, delta * (14.0 if state == GROUND else 6.0)))
+	# bank into turns: lean by the sideways acceleration a turn at this speed takes (v * yaw rate / g)
+	var yaw_rate: float = wrapf(facing - before, -PI, PI) / max(delta, 1e-4)
+	var lean: float = clamp(atan(hv.length() * yaw_rate / 9.81), -0.6, 0.6) if state != WALL else 0.0
+	bank = lerp(bank, lean, min(1.0, delta * 6.0))
 	var b := Basis(Vector3.UP, facing)
 	if state == SWING and swing_ok and cast_t > 0.1:
 		# hang from the line: the body's up points at the anchor
@@ -666,12 +675,42 @@ func _orient(delta: float) -> void:
 		b = Basis(up.cross(-fwd).normalized(), up, -fwd)
 	elif state == AIR and vel.y < -16.0 and hv.length() < 10.0:
 		b = b * Basis(Vector3.RIGHT, -1.2 * clamp((-vel.y - 16.0) / 10.0, 0.0, 1.0))   # head first
+	if state == GROUND or state == AIR:
+		b = b * Basis(Vector3(0, 0, 1), bank)
+	elif state == SWING:
+		b = b * Basis(Vector3(0, 0, 1), bank * 0.5)
+	# the head turns toward where the player looks (and toward the anchor on a line)
+	if look_mod and look_target:
+		var aim := anchor if state == SWING and swing_ok else pos + Vector3(0, 1.6, 0) + _look_dir() * 10.0
+		look_target.global_position = aim
 	var cur := global_transform.basis.orthonormalized()
 	var q := cur.get_rotation_quaternion().slerp(b.get_rotation_quaternion(), min(1.0, delta * 10.0))
 	var at := pos
 	if state == WALL:
 		at = pos - wall_n * 0.0 + wall_n * 0.0
 	global_transform = Transform3D(Basis(q), at)
+
+
+# the head follows the player's view, within what a neck can turn
+func _make_look() -> void:
+	if look_mod or not skeleton or not ClassDB.class_exists("LookAtModifier3D"):
+		return
+	look_target = Node3D.new()
+	look_target.top_level = true
+	add_child(look_target)
+	look_mod = ClassDB.instantiate("LookAtModifier3D")
+	skeleton.add_child(look_mod)
+	look_mod.set("bone_name", "head")
+	look_mod.set("forward_axis", 4)          # +Z: the face, in the head bone's frame (see hero_kit roll)
+	look_mod.set("target_node", look_mod.get_path_to(look_target))
+	look_mod.set("primary_rotation_axis", 1)   # turn about the neck's up axis first, then nod
+	look_mod.set("use_secondary_rotation", true)
+	look_mod.set("use_angle_limitation", true)
+	look_mod.set("symmetry_limitation", true)
+	look_mod.set("primary_limit_angle", deg_to_rad(120.0))
+	look_mod.set("secondary_limit_angle", deg_to_rad(70.0))
+	look_mod.set("duration", 0.25)
+	look_mod.set("influence", 0.8)
 
 
 func _make_tree() -> void:

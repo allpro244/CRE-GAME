@@ -246,6 +246,13 @@ func set_tier(t: int) -> void:
 	env.ssr_enabled = t >= 1
 	env.ssr_max_steps = 32 if t == 1 else 64
 	env.sdfgi_enabled = t == 2
+	# light shafts (sun through volumetric haze) on high only: they cost a froxel pass
+	env.volumetric_fog_enabled = t == 2
+	env.volumetric_fog_length = 260.0
+	env.volumetric_fog_detail_spread = 2.0
+	env.volumetric_fog_anisotropy = 0.7          # forward-scattering: beams toward the sun
+	env.volumetric_fog_ambient_inject = 0.0
+	env.volumetric_fog_sky_affect = 0.0
 	env.glow_enabled = true
 	for i in 7:
 		env.set_glow_level(i, [0.0, 0.5, 0.8, 1.0, 0.6, 0.3, 0.0][i] if (t >= 1 or i < 5) else 0.0)
@@ -411,6 +418,10 @@ func _update() -> void:
 	RenderingServer.global_shader_parameter_set("city_wet", _wet)
 	RenderingServer.global_shader_parameter_set("city_snow", _snow)
 	_season_look()
+	# golden-hour shafts: a thin warm haze the low sun cuts into beams down the cross streets
+	env.volumetric_fog_density = 0.004 * (0.25 + 0.75 * low_sun) * (1.0 - dull * 0.7)
+	env.volumetric_fog_albedo = Color(1.0, 0.92, 0.82)
+	sun.light_volumetric_fog_energy = 1.0 + 1.5 * low_sun
 	_dev_off()
 	_dev_tonemap()
 	_cloud_shadow_look(dull)
@@ -725,6 +736,14 @@ func _take_leaves() -> void:
 			var mat := m.surface_get_material(si)
 			if mat is StandardMaterial3D and mat.resource_name.contains("leaves"):
 				leaf_mats.append(mat)
+				# cut-out, not blended: blended leaves cast no shadow (no dappled shade under
+				# the trees) and have to be sorted; alpha-to-coverage keeps the edges soft
+				mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				mat.alpha_scissor_threshold = 0.45
+				mat.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+				# sunlit leaves glow yellow-green from behind (thin leaves pass ~10-15% of the light)
+				mat.backlight_enabled = true
+				mat.backlight = Color(0.32, 0.4, 0.08)
 	# a bare copy of each tree mesh (every surface but the leaves), swapped in out of leaf
 	leaf_nodes = []
 	var bare_of := {}

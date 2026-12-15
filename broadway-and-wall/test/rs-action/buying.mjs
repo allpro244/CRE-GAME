@@ -1,5 +1,4 @@
-// THE PLAYER'S ACTIONS IN RUST, the bids that end in your purchase (actions.ts buyListing, buyOffMarket, acquire.ts
-// closeDeal) and a call declined (sim.ts hangUpOnCall; engine-rs
+// THE PLAYER'S ACTIONS IN RUST, the bids that end in your purchase (actions.ts buyListing, buyOffMarket; engine-rs
 // actions/buying.rs): this module's entries in test/rs-action.mjs's ACTIONS, with their states' preps (on the listings
 // session's: buy.mjs buyPrep, offmarket.mjs offPrep).
 import { E, parcels, pick, rand } from "./common.mjs";
@@ -36,27 +35,6 @@ function bidCases(s) {
 }
 
 export default {
-  // a contract you signed, funded (acquire.ts closeDeal): buyPrep's agreed talks (earnest money down or none), a talk
-  // not yet agreed, none; all cash or on a desk, full or part leverage; the purse short or flush
-  closeDeal: {
-    ts: (s, a) => E.closeDeal(s, parcels, ...a),
-    cases: (s) => [...new Set([...Object.keys(s.talks ?? {}).filter((b) => s.talks[b].agreed), ...Object.keys(s.talks ?? {}).slice(0, 4), "9999999999"])]
-      .flatMap((b) => [[b, "cash", 1], [b, pick(E.PRODUCTS).id, pick([1, 0.6])]]),
-    prep: (x) => {
-      buyPrep(x);
-      const talks = x.talks ?? {}, agreed = Object.keys(talks).filter((b) => talks[b].agreed);
-      // the contract the only talk on the desk (closing it leaves none), or one on a lot the table does not know
-      if (agreed.length && rand() < 0.3) { const b = pick(agreed); x.talks = { [b]: talks[b] }; }
-      else if (agreed.length && rand() < 0.3) x.talks["0-split-since"] = { ...talks[agreed[0]], bbl: "0-split-since" };
-      const c = rand(); if (c < 0.25) x.cash = 2e5; else if (c < 0.5) x.cash = 2e8;
-    },
-  },
-  // an owner's inbound call declined (sim.ts hangUpOnCall): a live call with a number, one refused, one with none, none
-  hangUpOnCall: {
-    ts: (s, a) => ({ s: E.hangUpOnCall(s, ...a) }), unchanged: true,
-    cases: (s) => [...Object.keys(s.approaches ?? {}).slice(0, 6), "9999999999"].map((b) => [b]),
-    prep: (x) => { offPrep(x); for (const a of Object.values(x.approaches ?? {})) if (rand() < 0.6) a.inbound = true; },
-  },
   buyListing: { ts: (s, a) => E.buyListing(s, parcels, ...a), cases: bidCases, prep: bidPrep },
   // the owner's number taken (at or over its ask), yours put to it (over its floor, within its room, far under), a
   // blind bid where it asked for one, a lapsed or refused call, not a number; on offPrep's approaches, the purse short or flush

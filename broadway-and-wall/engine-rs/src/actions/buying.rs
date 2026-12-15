@@ -1,5 +1,5 @@
 //! Buying (actions.ts): a bid on a listing (buyListing), and an owner's number taken or yours put to it off the
-//! market (buyOffMarket); a contract you signed, funded (closeDeal); an owner's inbound call declined (hangUpOnCall). The seller answers on its own line (acquire.ts sellerNeeds):
+//! market (buyOffMarket). The seller answers on its own line (acquire.ts sellerNeeds):
 //! at or over what it needs and its floor, the deed closes (purchase.rs execute_purchase); under it, the seller says
 //! what it would take and the ask stands. Each as the TypeScript action does it; test/rs-action.mjs replays them.
 use serde_json::{json, Value};
@@ -108,50 +108,6 @@ fn buy_off_market(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product
     Outcome { msg: Some("Owner ended talks.".into()), ..Default::default() }
 }
 
-/// acquire.ts closeDeal + closeAgreed(s, parcels, bbl, product, lev): fund a contract you signed, at its agreed
-/// price, on the desk and leverage you choose. The earnest money comes back at the table: it is credited before the
-/// funding test and taken off the acquisitions line after, as it is inside the equity cheque.
-fn close_deal(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product: &str, lev: f64) -> Outcome {
-    let Some(t) = s.talks.as_ref().and_then(|x| x.get(bbl)).cloned().filter(|t| t.agreed == Some(true) && t.agreedPrice.is_some()) else {
-        return Outcome::err("Nothing is under contract.");
-    };
-    let Some(rec) = ({ let mut snap = TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, &t.bbl) }) else { return Outcome::err("Unknown parcel.") };
-    // actions.ts clone: the copy it works on carries none of the month's noted reserves (types.ts cloneStateRaw)
-    s.monthReserve = None;
-    let px = t.agreedPrice.unwrap().0;
-    let dep = t.deposit.map_or(0.0, |v| v.0);
-    if dep > 0.0 { s.cash = crate::state::JsNum(s.cash.0 + dep); }
-    // what closeAgreed reads off its working copy, which executePurchase does not touch (it buys on a copy of its own)
-    let who = crate::month::buy::describe_firm(s, true);
-    match super::purchase::execute_purchase(s, p, &t.bbl, px, product, false, lev, &super::purchase::Opts::default()) {
-        Err(e) => {
-            // a refusal hands back the working copy, the deposit taken back off it: the state as it was, less the
-            // clone's reserves (`keep`)
-            if dep > 0.0 { s.cash = crate::state::JsNum(s.cash.0 - dep); }
-            return Outcome { err: Some(e), keep: true, ..Default::default() };
-        }
-        Ok(()) => {}
-    }
-    if dep > 0.0 { crate::month::fund::log_books(s, "bought", -dep); }
-    // `next.talks[bbl].agreed`: the contract was signed (it is, or this would have refused)
-    crate::month::talks::note_psa(s, "player", false);
-    s.listings.retain(|l| l.bbl != t.bbl);
-    if let Some(tk) = s.talks.as_mut() { tk.remove(&t.bbl); if tk.is_empty() { s.talks = None; } }
-    let m = s.month;
-    s.news.insert(0, NewsItem { q: m, kind: NewsItemKind::Deal, text: format!("{who} has bought {} from {} at {}.", rec.address, t.sellerName, crate::month::talks::fmt_m(px)), bbl: None, why: None, lease: None });
-    Outcome { msg: Some(format!("Bought at {}.", crate::month::talks::fmt_m(px))), ..Default::default() }
-}
-
-/// sim.ts hangUpOnCall(s, bbl): an owner's inbound call with a number on it, declined (the call is dropped). It
-/// returns the state alone; one that does not apply leaves it as it was.
-fn hang_up_on_call(s: &mut GameState, bbl: &str) -> Outcome {
-    let live = s.approaches.get(bbl).is_some_and(|a| a.inbound == Some(true) && !a.refused && a.ask.is_some_and(|x| x.0 != 0.0 && !x.0.is_nan()));
-    // TypeScript returns the state itself where nothing applies, and a spread of it (`{ ...s }`, which keeps the
-    // month's noted reserves) where it drops the call: either way the state stays as left here (`keep`)
-    if live { s.approaches.remove(bbl); }
-    Outcome { keep: true, ..Default::default() }
-}
-
 /// The buying actions this module answers; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
     Some(match name {
@@ -171,15 +127,6 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             let bid = a.get(3).cloned();
             lots::with_parcels(|p| buy_off_market(s, p, &bbl, &product, lev, bid.as_ref()))
         }
-        // closeDeal(s, parcels, bbl, product, lev)
-        "closeDeal" => {
-            let bbl = a.first().and_then(Value::as_str).unwrap_or("").to_string();
-            let product = a.get(1).and_then(Value::as_str).unwrap_or("").to_string();
-            let lev = a.get(2).and_then(Value::as_f64).unwrap_or(f64::NAN);
-            lots::with_parcels(|p| close_deal(s, p, &bbl, &product, lev))
-        }
-        // hangUpOnCall(s, bbl)
-        "hangUpOnCall" => hang_up_on_call(s, a.first().and_then(Value::as_str).unwrap_or("")),
         _ => return None,
     })
 }

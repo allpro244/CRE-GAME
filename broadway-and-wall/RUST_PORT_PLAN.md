@@ -3313,6 +3313,14 @@ hands back its working copy (answerAsk's "no longer on the roll", respondLOI's s
 state as the arm left it. Every action that answers on `cloneState` drops `monthReserve`, as the clone does.
 One gap, by design: a pre-lease letter is priced as the building it will be (development); `action_json`
 answers "no action" for one and the caller runs TypeScript.
+- **Reads from the sale desk and the month bar** (engine-rs `actions/deskreads.rs`, the sales session's; replayed by
+  test/rs-action/deskreads.mjs, `read: true`): actions.ts quietFeeRate and saleFeeRate (month/sale.rs), counterTakeOdds,
+  and sim.ts opportunitiesStop, monthCashBit and firmBookStress. The states have the street's record of you, deeds on the
+  market marketed or quiet or not, fund deeds, each of the book's conditions as often as the others, a town whose firms
+  are all gone, and the clock's stop setting. 2 seeds × 7 months × 4 copies: 2584 replays identical; all 13 `if`s reached
+  both ways. counterFrom, saleExchangeNote and firmOverheadMonthly are #1410's. Not here: saleExchangeLadder (it reuses
+  #1410's exchange note once that lands), sim.ts stopRule (a closure over attentionItems, phase 5), and restoreCuts (it
+  rewrites the parcel table, not the state).
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 

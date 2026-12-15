@@ -41,6 +41,7 @@ const MODULES = [
   "leasehold",
   "leasing",
   "lendersreads",
+  "mix",
   "offmarket",
   "peers",
   "portfolio",

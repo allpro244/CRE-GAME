@@ -34,7 +34,7 @@ import { lenderByName, lenderPressure, raiseAlert, settleReoSale } from "./lende
 import { settleReoSurplus } from "./auction";
 import { financePackage, settleSale } from "./rivalDebt";
 import { acceptSaleOffer, applyExchangeReplacement, executePurchase } from "./actions";
-import { cloneState, madopt, mleg, rk } from "./types";
+import { adoptState, cloneState, mleg, rk } from "./types";
 import { sweepLocIdleCash, fundableNow } from "./credit";
 
 const money = (n: number) =>
@@ -464,7 +464,11 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
   s.portfolios ??= [];
 
   // --- 1. does anything on the tape find a buyer this month? ---------------
-  for (const p of [...s.portfolios]) {
+  // BY ID, READ LIVE (2026-12-15): your package's closing copies a finished clone over the state (below), and a
+  // book read from the list as it was before then is a stale copy, so its re-mark, cut or withdrawal never landed.
+  for (const id of s.portfolios.map((x) => x.id)) {
+    const p: PortfolioListing | undefined = s.portfolios.find((x) => x.id === id);
+    if (!p) continue;
     // A PACKAGE CONVEYS ONLY WHAT ITS SELLER STILL OWNS (2026-10-10). A deed
     // can leave the seller while the package sits on the tape — sold on its
     // own, taken by a lender, bought out of a receivership — and the register
@@ -503,7 +507,7 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
     const floorPx = p.reserve ?? p.ask * (p.reo ? 0.88 : 0.92);
     if (top) {
       if (top.bid >= floorPx) {
-        const winner = top.r;
+        let winner = top.r;
         p.ask = top.bid;
         const winDebt = Math.min(p.ask, packageFinance(s, parcels, winner, p.bbls, p.ask).debt);
         const winEq = p.ask - winDebt;
@@ -545,8 +549,15 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
             conveyed++;
           }
           if (!ok || conveyed !== owned.length) continue;
-          Object.assign(s, work);
-          madopt(s, work);
+          // THE CLOSING'S STATE, WHOLE (2026-12-15, types.ts adoptState): Object.assign alone copied the keys the
+          // clone has and kept the ones it dropped, so a ground lease that left with its deed (actions.ts
+          // transferGroundLeaseOffBook deletes an emptied `groundLeases`) stayed on your books. Found by the Rust
+          // port's replay (rs-step tickPortfolios).
+          adoptState(s, work);
+          // ...and the winner is the state's own firm again: the one read before the copy is a stale clone, so the
+          // buyer of your package paid nothing and its register never took the deeds (found by the Rust port's
+          // replay, test/rs-step.mjs tickPortfolios, 2026-12-15).
+          winner = (s.rivals ?? []).find((r) => r.id === top.r.id) ?? winner;
           toYou = Math.max(0, Math.round(s.cash - cash0));
           sweepLocIdleCash(s, { announce: true });
         }

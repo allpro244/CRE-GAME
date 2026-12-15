@@ -15,7 +15,7 @@ use super::{bidder, lenders, mind};
 // and drops at DROP_M; a negative one fades over NEG_FADE_M, misconduct over MISCONDUCT_FADE_M
 const QUIET_M: f64 = 84.0;
 const FADE_M: f64 = 120.0;
-const DROP_M: f64 = 360.0;
+pub(super) const DROP_M: f64 = 360.0;
 const NEG_FADE_M: f64 = 120.0;
 
 /// One piece of evidence on a firm's record (reputation.ts Evidence): its month, weight, size and whether
@@ -129,7 +129,7 @@ pub(super) fn rival_evidence(s: &GameState, r: &Rival) -> Vec<Ev> {
 }
 
 /// reputation.ts scoreOf: (score, n, deals, investorDeals); no rival evidence is misconduct.
-fn score_of(ev: &[Ev], now: f64) -> (f64, f64, f64, f64) {
+pub(super) fn score_of(ev: &[Ev], now: f64) -> (f64, f64, f64, f64) {
     let live: Vec<&Ev> = ev.iter().filter(|e| now - e.m <= DROP_M).collect();
     let last_pos = live.iter().fold(f64::NEG_INFINITY, |a, e| if e.ev > 0.0 { max(a, e.m) } else { a });
     let quiet = now - last_pos;
@@ -147,7 +147,7 @@ fn score_of(ev: &[Ev], now: f64) -> (f64, f64, f64, f64) {
 }
 
 /// reputation.ts floorBand (not a fund; no misconduct on a rival's record).
-fn floor_band(score: f64, n: f64, deals: f64, inv: f64) -> &'static str {
+pub(super) fn floor_band(score: f64, n: f64, deals: f64, inv: f64) -> &'static str {
     if score < -40.0 { return "Toxic"; }
     if score < -10.0 { return "Questioned"; }
     if score >= 40.0 && n >= 8.0 && deals >= 3.0 && (inv >= 1.0 || (n >= 12.0 && deals >= 6.0)) { return "Institutional"; }
@@ -214,10 +214,12 @@ pub fn call_for_short(s: &GameState, r: &Rival, short: f64) -> f64 {
 pub type Recs<'a> = &'a dyn Fn(&str) -> Option<ParcelRecord>;
 
 /// value.ts inPlace(rec, s, bbl, price).noi: the owner's roll, the disclosed roll, or the class's income.
-pub fn in_place_noi(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64) -> f64 {
+pub fn in_place_noi(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64) -> f64 { in_place_noi_as(s, rec, bbl, price, false) }
+/// inPlace's NOI with value.ts asOutsider read as `outside` (your undisclosed deed read as the street reads it).
+pub fn in_place_noi_as(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64, outside: bool) -> f64 {
     use super::{dealview, holding};
     let e = &s.econ;
-    let own = if dealview::hidden_from_street(s, bbl, false) { None } else { s.holdings.get(bbl) };
+    let own = if dealview::hidden_from_street(s, bbl, outside) { None } else { s.holdings.get(bbl) };
     if let Some(o) = own {
         let h = holding::HoldView::of(o);
         if h.ground_leased { return s.groundLeases.as_ref().and_then(|g| g.get(bbl)).map_or(0.0, |g| max(0.0, g.rentYr.0)); }
@@ -233,13 +235,17 @@ pub fn in_place_noi(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64) ->
 }
 
 /// value.ts ownedHoldingValueFromRec: the year's appraisal of a deed of yours, held all year, or what it cost
-/// until its first January. The live mark past that (liveHoldingValue, ownedValueParts) is not ported: a
-/// deed that needs it stops the port here rather than be given another number.
-fn owned_holding_value(s: &GameState, h: &Holding) -> f64 {
+/// until its first January, else its live mark (credit.rs live_holding_value). That reads the state through
+/// `&mut` (its desk views), so it reads a copy here: nothing it writes is a fact of the game.
+fn owned_holding_value(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 {
     let y = (s.month.0 / 12.0).floor();
     if h.yrApprY.is_some_and(|v| v.0 == y) { if let Some(v) = h.yrApprV { return v.0; } }
     if h.yrApprY.is_none() && h.costBasis.0 > 0.0 { return h.costBasis.0; }
-    panic!("not ported: value.ts liveHoldingValue (a deed of yours with no appraisal this year and no cost)");
+    super::lots::with_parcels(|p| {
+        let mut sc = s.clone();
+        let mut dv = super::streetmonth::DeskViews::new(p);
+        super::credit::live_holding_value(&mut sc, &mut dv, rec, h)
+    })
 }
 
 /// rivals.ts acquisitionLoan(s, parcels, rec, price)(r): the loan the desks write a firm on a deed of yours at
@@ -249,7 +255,7 @@ fn acquisition_loan(s: &GameState, rec: &ParcelRecord, price: f64, r: &Rival) ->
     let grade = holding::initial_condition(rec);
     // (marketAppraisal on a deed of yours: the year's appraisal)
     let appraised = match s.holdings.get(&rec.bbl) {
-        Some(h) => owned_holding_value(s, h),
+        Some(h) => owned_holding_value(s, rec, h),
         None => panic!("not ported: value.ts rawMarketAppraisal (a deed in hand is always one of yours)"),
     };
     let uw_basis = if appraised > 0.0 { min(price, appraised) } else { price };
@@ -305,8 +311,11 @@ pub fn contracted_equity(s: &GameState, recs: Recs, r: &Rival, except: Option<&s
     held
 }
 
-/// rivals.ts reserveOf, read fresh (billsOf's reserve: what the firm keeps back).
+/// rivals.ts reserveOf: the reserve tickRivals noted for the firm this month (GameState.monthReserve), else
+/// read fresh (billsOf's reserve: what the firm keeps back). TS's second memo (positionOf's) is set only at the
+/// month's close, so no step of the month reads it.
 pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival) -> f64 {
+    if let Some(v) = s.monthReserve.as_ref().filter(|x| x.m.0 == s.month.0).and_then(|x| x.by.get(&r.id)) { return v.0; }
     super::firmbills::bills_of(s, lp, recs, r).reserve
 }
 
@@ -402,13 +411,16 @@ fn median_of(mut a: Vec<f64>) -> f64 {
 }
 /// devTeam.ts devTeamOf's team: its managers, places, looks a month, pace (months) and cheque.
 pub struct SizedTeam { pub p: f64, pub slots: f64, pub l: f64, pub d: f64, pub e: f64 }
-/// devTeam.ts devTeamOf as teamFor and sizeDevTeam call it (no parcel table): None for a firm gone or that does not build.
-pub fn dev_team_sized(s: &GameState, r: &Rival) -> Option<SizedTeam> {
+/// devTeam.ts devTeamOf with no parcel table (teamFor; sizeDevTeam(s, null, r)): None for a firm gone or that does not build.
+pub fn dev_team_sized(s: &GameState, r: &Rival) -> Option<SizedTeam> { dev_team_sized_with(s, r, None) }
+/// devTeam.ts devTeamOf(s, parcels, r): the firm's money read with the parcel table where it is given (its balloons'
+/// gaps, its line, the cheques it holds), as tickDevTeams, jobDelivered and a groundbreak size it.
+pub fn dev_team_sized_with(s: &GameState, r: &Rival, town: Option<&super::maturities::Town>) -> Option<SizedTeam> {
     if r.failedM.is_some() || r.retiredM.is_some() { return None; }
     if mind::mind_of(s, r).build == BuildMode::None { return None; }
-    dev_team_of(s, r)
+    dev_team_of(s, r, town)
 }
-fn dev_team_of(s: &GameState, r: &Rival) -> Option<SizedTeam> {
+fn dev_team_of(s: &GameState, r: &Rival, with: Option<&super::maturities::Town>) -> Option<SizedTeam> {
     const PROJECTS_PER_PM: f64 = 3.0;
     let m = mind::mind_of(s, r);
     let month = s.month.0;
@@ -456,13 +468,17 @@ fn dev_team_of(s: &GameState, r: &Rival) -> Option<SizedTeam> {
         else if !town_j.is_empty() { median_of(town_j) }
         else if !priced.is_empty() { median_of(priced.iter().map(|j| eq_of(j)).collect()) }
         else { f64::NAN };
-    // positionOf(s, null, r).deployable, as teamFor and sizeDevTeam read it: no parcel table, so no balloon gaps in
-    // the bills (billsOf), no line room and no contracted cheques
-    let dep = {
-        let lp = super::value::LandPx::new(&s.econ, None);
-        let none = |_: &str| -> Option<ParcelRecord> { None };
-        let bills = super::firmbills::bills_of(s, &lp, &none, r);
-        max(0.0, r.cash.0 + deal_callable(s, r) - bills.reserve)
+    // positionOf(s, parcels, r).deployable (TS reads it while the team is being sized, so the position's team room
+    // is none, `sizing`; its deployable does not read the team): with no parcel table (teamFor), no balloon gaps in
+    // the bills, no line room and no contracted cheques
+    let dep = match with {
+        Some(town) => town.read(s, |lp, recs, _| deployable(s, lp, recs, r)),
+        None => {
+            let lp = super::value::LandPx::new(&s.econ, None);
+            let none = |_: &str| -> Option<ParcelRecord> { None };
+            let bills = super::firmbills::bills_of(s, &lp, &none, r);
+            max(0.0, r.cash.0 + deal_callable(s, r) - bills.reserve)
+        }
     };
     let mut returning = 0.0;
     for j in jobs {
@@ -502,6 +518,18 @@ pub fn dev_room(s: &GameState, r: &Rival, at: f64, except: Option<&str>) -> f64 
         if j.firmId.as_deref() == Some(r.id.as_str()) && j.orphaned != Some(true) && Some(j.bbl.as_str()) != except && j.deliverM.0 > at { held += 1.0; }
     }
     slots - held
+}
+
+/// rivals.ts packageRoom: whether the firm's team can take a book of `k` deeds on (a builder's development team, else
+/// the acquisitions team's year and its open slots).
+pub fn package_room(s: &GameState, r: &Rival, k: f64) -> bool {
+    if r.builderProf.is_some() {
+        // builderRoom(s, r)
+        if dev_team_slots(s, r).is_none() { return true; }
+        return max(0.0, dev_room(s, r, s.month.0, None) - deals_in_hand(s, r, None)) >= k;
+    }
+    let (n, slots, yr, recent) = team_load(s, r, None, s.month.0, None);
+    n - yr >= k && slots - recent >= 1.0
 }
 
 /// rivals.ts dealRoom: the deals the firm's team can still take on, read in the month the deal would close.

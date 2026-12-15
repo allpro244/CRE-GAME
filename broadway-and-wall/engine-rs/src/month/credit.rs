@@ -58,13 +58,13 @@ pub fn owned_holding_noi_yr_from_rec(s: &GameState, rec: &ParcelRecord, h: &Hold
     if dirt(rec) && !h.renovatingUntilM.is_some_and(|r| s.month.0 < r.0) && mark::site_at_work(s, &h.bbl) {
         let m = land::market_of(&s.econ);
         let lp = LandPx::new(&s.econ, m.as_ref());
-        return mark::lot_noi_yr(s, &lp, rec, true);
+        return value::lot_statement_noi_at(&s.econ, &lp, rec, true);
     }
     // value.ts holdingNOIYr on a lot (no gut under way): lotStatementYr's car park less the carry
     if dirt(rec) && !h.renovatingUntilM.is_some_and(|r| s.month.0 < r.0) {
         let m = land::market_of(&s.econ);
         let lp = LandPx::new(&s.econ, m.as_ref());
-        return mark::lot_noi_yr(s, &lp, rec, false);
+        return value::lot_statement_noi_at(&s.econ, &lp, rec, false);
     }
     holding::holding_noi_yr(rec, &s.econ, &HoldView::of(h), s.month.0)
 }
@@ -257,6 +257,10 @@ thread_local! {
 }
 /// `_locAvailCache = null`; also the boundary of a new state object
 pub fn loc_memo_clear() { LOC_MEMO.with(|m| *m.borrow_mut() = None); }
+/// credit.ts locMemoOf: the memo as it stands, (month, cash, line, room)
+pub fn loc_memo_get() -> Option<(f64, f64, f64, f64)> { LOC_MEMO.with(|m| *m.borrow()) }
+/// credit.ts setLocMemo: the memo a step is handed (a step run alone starts with none: loc_memo_clear)
+pub fn loc_memo_set(m: Option<(f64, f64, f64, f64)>) { LOC_MEMO.with(|c| *c.borrow_mut() = m); }
 /// credit.ts locAvailable
 pub fn loc_available(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> f64 {
     let bal = s.loc.balance.0;
@@ -278,7 +282,7 @@ fn draw(s: &mut GameState, amt: f64) {
 /// credit.ts fundCashNeed: cash first, then the line, and what is still short is unpaid. Returns what cleared.
 pub fn fund_cash_need(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, amount: f64, allow_loc: bool) -> f64 {
     let need = max(0.0, amount.ceil());
-    if !(need > 0.0) { return 0.0; }
+    if need <= 0.0 { return 0.0; }   // a NaN need runs on and pays NaN, as in TypeScript
     let cash0 = s.cash.0.floor();
     let short = max(0.0, need - cash0);
     let mut drawn = 0.0;
@@ -338,7 +342,7 @@ pub fn cover_cash_shortfall(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Par
 }
 
 /// sponsor.ts sponsorStanding(...).label
-fn standing_label(mark: f64) -> &'static str {
+pub fn standing_label(mark: f64) -> &'static str {
     if mark < 0.25 { "clean" } else if mark < 0.8 { "a mark on the record" } else if mark < 1.6 { "watch-listed" } else if mark < 3.0 { "shut out of institutional money" } else { "untouchable" }
 }
 /// credit.ts drawLoc: the player's draw on the line, refused past what is available (the clone it works on is a

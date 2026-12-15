@@ -1481,7 +1481,7 @@ export function refreshLandQueue(s: GameState, parcels: Record<string, ParcelRec
  * sitting — which is where development profit actually comes from.
  */
 const BELIEF_MONTHLY = 1 - Math.pow(0.6, 1 / 12);
-const OWNER_ERR_SIGMA = 0.15;
+export const OWNER_ERR_SIGMA = 0.15;
 function ownerErr(bbl: string): number {
   return hashNormal(bbl);
 }
@@ -4099,7 +4099,7 @@ function drawGrid(parcels: Record<string, ParcelRecord>): DrawGrid {
   return DRAW_GRID;
 }
 const DRAW_MEMO = new Map<string, number>();
-const DRAW_ON: unknown[] = [null, null, null, NaN, NaN];
+const DRAW_ON: unknown[] = [null, null, NaN, NaN];
 /**
  * THE TOWN AS THE MONTH'S FIRST TRADE-AREA READ FOUND IT: each deed's floor area and floor
  * area x live demand, in grid order, and the whole table's two sums. Every trade area read
@@ -4129,9 +4129,12 @@ function drawSnap(s: GameState, parcels: Record<string, ParcelRecord>, G: DrawGr
   return DRAW_SNAP;
 }
 export function tradeAreaDemand(s: GameState, parcels: Record<string, ParcelRecord>, bbl: string, radiusM: number): number {
-  if (DRAW_ON[0] !== parcels || DRAW_ON[1] !== s.built || DRAW_ON[2] !== s.blockD || DRAW_ON[3] !== s.month || DRAW_ON[4] !== tableVersion(parcels)) {
+  // KEYED ON THE STATE, NOT ON ITS `built` AND `blockD` OBJECTS (2026-12-15): nothing replaces those after a game
+  // is made, so in a game they named the state; a crossing to Rust and back hands them back as new objects, and the
+  // month's town was taken again part-way through the month (test/rs-drive.mjs --replace). Hash-identical.
+  if (DRAW_ON[0] !== parcels || DRAW_ON[1] !== s || DRAW_ON[2] !== s.month || DRAW_ON[3] !== tableVersion(parcels)) {
     DRAW_MEMO.clear(); DRAW_SNAP = null;
-    DRAW_ON[0] = parcels; DRAW_ON[1] = s.built; DRAW_ON[2] = s.blockD; DRAW_ON[3] = s.month; DRAW_ON[4] = tableVersion(parcels);
+    DRAW_ON[0] = parcels; DRAW_ON[1] = s; DRAW_ON[2] = s.month; DRAW_ON[3] = tableVersion(parcels);
   }
   const k = `${bbl}|${radiusM}`;
   const hit = DRAW_MEMO.get(k);

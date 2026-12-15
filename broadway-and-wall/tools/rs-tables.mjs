@@ -281,6 +281,13 @@ const TABLES = [
   // rivals.ts OWN_REVIEW_M (a firm reviews each deed it holds once a year), LISTING_TERM_M (a voluntary listing's term)
   ["OWN_REVIEW_M", E.OWN_REVIEW_M],
   ["LISTING_TERM_M", E.LISTING_TERM_M],
+  // the owners' answer to a firm's call and the desk's leads (actions.ts PRIVATE_VALUATION_AGE_M, QUOTE_HALF_M; value.ts OWNER_ERR_SIGMA;
+  // propmarket.ts LOSS_AVERSION; offmarket.ts WITHDRAWN_LEAD_M)
+  ["PRIVATE_VALUATION_AGE_M", E.PRIVATE_VALUATION_AGE_M],
+  ["QUOTE_HALF_M", E.QUOTE_HALF_M],
+  ["OWNER_ERR_SIGMA", E.OWNER_ERR_SIGMA],
+  ["LOSS_AVERSION", E.LOSS_AVERSION],
+  ["WITHDRAWN_LEAD_M", E.WITHDRAWN_LEAD_M],
   ["PSA_TAPE_M", E.PSA_TAPE_M],
   // dev.ts PROGRAMS (id, $/sf, months): one job per part; "roof" is priced a foot of roof (dev.ts programArea); leasing.ts TI_ASK is above
   ["PROGRAMS", E.PROGRAMS.map((p) => [p.id, p.costPsf, p.months])],
@@ -337,6 +344,8 @@ const TABLES = [
   ["CAP_TERM_M", E.CAP_TERM_M],
   ["DEFAULT_DPD_M", E.DEFAULT_DPD_M],
   ["PRODUCT_POINTS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.points ?? 0]))],
+  // actions.ts MIN_ACQ_LOAN: the smallest cheque any desk writes on a purchase (buyQuote)
+  ["MIN_ACQ_LOAN", E.MIN_ACQ_LOAN],
   ["BILL_FUNDS_GAP_PCT", E.BILL_FUNDS_GAP_PCT],
   // the firms' bills (rivals.ts billsOf): the deposit and sweep yields, the planning team's wage, the income tax, the refinancing lead
   ["MMF_EXPENSE_PCT", E.MMF_EXPENSE_PCT],
@@ -350,6 +359,40 @@ const TABLES = [
   // rivals.ts teamOf: the deal team a plan takes
   ["CLOSES_PER_PRO", E.CLOSES_PER_PRO],
   ["DEAL_WORK_M", E.DEAL_WORK_M],
+  // fundSize.ts: the fund-growth law's slopes (corporate.ts nextTeamWeight)
+  ["CHUNG_B0", E.CHUNG_B0],
+  ["CHUNG_BN", E.CHUNG_BN],
+  ["CHUNG_N_MAX", E.CHUNG_N_MAX],
+  // rivals.ts firmEntryPitch: the coupon a firm pays, the spread at full leverage, the distress pitch, the deals a year a sponsor deploys
+  ["RATE_SPREAD", E.RATE_SPREAD],
+  ["SPREAD_FULL", E.SPREAD_FULL],
+  ["DISTRESS_PITCH", E.DISTRESS_PITCH],
+  ["DEPLOY_YR", E.DEPLOY_YR],
+  // rivals.ts who joins the street: the raise's months, the first-timers' share, the
+  // commitments a new fund holds back, the names of the wave's funds and of land funds; value.ts an owner's misread
+  ["RAISE_M", E.RAISE_M],
+  ["FIRST_TIME_SHARE", E.FIRST_TIME_SHARE],
+  ["SUCCESSOR_RESERVE", E.SUCCESSOR_RESERVE],
+  ["FOREIGN_FUNDS", E.FOREIGN_FUNDS],
+  ["LAND_FUNDS", E.LAND_FUNDS],
+  // rivals.ts the money a firm that IS the money raises from (OWN_POOLS) and a junior's tenure before it spins out;
+  // fundSize.ts the open-end funds' flow on their rank (Downs et al. 2016) and firmRecord.ts the record's window
+  ["OWN_POOLS", E.OWN_POOLS],
+  ["MIN_TENURE_M", E.MIN_TENURE_M],
+  ["SUCCESSOR_DRY_SHARE", E.SUCCESSOR_DRY_SHARE],
+  ["DOWNS_LOW", E.DOWNS_LOW],
+  ["DOWNS_MID", E.DOWNS_MID],
+  ["DOWNS_HIGH", E.DOWNS_HIGH],
+  ["DOWNS_LEVEL", E.DOWNS_LEVEL],
+  ["RECORD_WINDOW_M", E.RECORD_WINDOW_M],
+  // rivals.ts the roster's houses by kind of money, in the opening's order then the spare list's (kindNames; legacySource
+  // reads each one's kind), the surnames a spare name is built from (namePool), and the houses' forms
+  ["ROSTER_OPENING_KINDS", Object.fromEntries(E.FIRMS.map((f) => [f.name, E.legacySource(f)]))],
+  ["ROSTER_SPARE_KINDS", Object.fromEntries(E.NEW_FIRMS.map((f) => [f.name, E.legacySource(f)]))],
+  ["NAME_POOL", E.namePool()],
+  ["HOUSES", E.HOUSES],
+  ["PENSION_HOUSES", E.PENSION_HOUSES],
+  ["REIT_HOUSES", E.REIT_HOUSES],
   // beliefs.ts VALUATION_SD (a bid round's shade) and PREMARKET_M (months a listing goes only to its broker's clients)
   ["VALUATION_SD", E.VALUATION_SD],
   ["PREMARKET_M", E.PREMARKET_M],
@@ -408,6 +451,15 @@ const TABLES = [
   ["LOAN_PRODUCT_ROWS", [...E.PRODUCTS, ...E.INTERNAL_PRODUCTS].map((p) => [p.id, p.lender, !!p.ltvMaintenance])],
   // debt.ts PRODUCTS' closing terms: id, recourse, prepay, prepayM, kicker (-1 none)
   ["PRODUCT_TERMS", E.PRODUCTS.map((p) => [p.id, !!p.recourse, p.prepay, p.prepayM ?? 0, p.kicker ?? -1])],
+  // a desk's name as its sheet prints it (debt.ts quote: "<label> lends on … only")
+  ["PRODUCT_LABELS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.label.split(" · ")[0]]))],
+  // ...and whole, as the refinance and facility desks print it (debt.ts refinance, facility.ts facilityQuotes)
+  ["PRODUCT_FULL_LABELS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.label]))],
+  // the fields the refinance card copies off a sheet as the sheet has them (a missing one stays missing), as JSON
+  // (debt.ts refiQuotes)
+  ["PRODUCT_CARD", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, JSON.stringify({ label: p.label, blurb: p.blurb, lender: p.lender, bridge: p.bridge,
+    maxLTV: p.maxLTV, ltvMaintenance: p.ltvMaintenance, minDSCR: p.minDSCR, ioM: p.ioM, termM: p.termM, amortYears: p.amortYears, points: p.points,
+    recourse: p.recourse, prepay: p.prepay, prepayM: p.prepayM, kicker: p.kicker, floating: p.floating })]))],
   // cityscale.ts sizeAreaScale by declared size (read through debt.ts holdMaxOf on a $1B sheet), and the standard island's lot count
   ["SIZE_AREA_SCALE", Object.fromEntries(["hamlet", "town", "city", "metro", "giant"].map((k) => [k, E.holdMaxOf({ citySize: k, econ: { cpi: 1 } }, { maxLoan: 1e9 }) / 1e9]))],
   ["STANDARD_LOTS", Math.round(2000 / (E.holdMaxOf({ citySize: "none", cityLots: 2000, econ: { cpi: 1 } }, { maxLoan: 1e9 }) / 1e9))],
@@ -426,6 +478,7 @@ const TABLES = [
   ["MILL_RATE", E.MILL_RATE],
   ["APT_RESERVE", E.APT_RESERVE],
   ["ASK_STEP", E.ASK_STEP],
+  ["ASK_MIN_PCT", E.ASK_MIN_PCT],
   // OPS_SERVICE's operating-cost multiple, by service -1, 0, +1
   ["OPS_SERVICE_OPEX", E.OPS_SERVICE.map((o) => o.opex)],
   ["RENEW_STAB", E.CITYGOV_K.RENEW_STAB],
@@ -512,6 +565,10 @@ const TABLES = [
   ["EXCHANGE_WINDOW_M", E.EXCHANGE_WINDOW_M],
   // firmDeals.ts: the longest a firm chases one deal (chaseHorizon)
   ["CHASE_M", E.CHASE_M],
+  // acquire.ts: earnest money on a signed contract (the seller weighs a buyer's deposit)
+  ["PSA_DEPOSIT_PCT", E.PSA_DEPOSIT_PCT],
+  // rivals.ts: the share of the deals a team looks at that it makes an offer on (firmDeals.ts talkRoom)
+  ["OFFERS_PER_LOOK", E.OFFERS_PER_LOOK],
 ];
 for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
 

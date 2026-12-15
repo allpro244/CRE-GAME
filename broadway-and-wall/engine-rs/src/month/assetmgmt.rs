@@ -46,7 +46,7 @@ fn exclusive_gain_m(age_m: f64, months_to_let: f64) -> f64 {
 fn exclusive_pays(age_m: f64, months_to_let: f64, term_m: f64) -> bool { exclusive_gain_m(age_m, months_to_let) > (EXCLUSIVE_FEE - TENANT_REP_FEE) * term_m }
 
 /// rivals.ts lineDrawFor: what the line covers of a cheque the account cannot.
-fn line_draw_for(s: &GameState, town: &Town, r: &Rival, need: f64) -> f64 {
+pub(super) fn line_draw_for(s: &GameState, town: &Town, r: &Rival, need: f64) -> f64 {
     if r.cash.0 >= need { return 0.0; }
     let (aum, noi, land) = match (r.aum, r.markNoi, r.markLand) {
         (Some(a), Some(n), Some(l)) => (a.0, n.0, l.0),
@@ -142,7 +142,7 @@ pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) {
         if bill > 0.0 && s.rivals[i].cash.0 + draw >= bill {
             rivaldebt::draw_line(s, i, draw);
             let id = s.rivals[i].id.clone();
-            super::streetmonth::note_rival_opex(&id, 0, bill);
+            super::streetmonth::note_rival_opex(s, &id, 0, bill);
             let r = &mut s.rivals[i];
             r.cash = JsNum(r.cash.0 - bill);
             r.capexYr = Some(JsNum(r.capexYr.map_or(0.0, |v| v.0) + bill));

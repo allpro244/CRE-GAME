@@ -14,7 +14,7 @@ use super::{fund, lots, negotiation, owners, tables as T};
 const CLOSE_WINDOW_M: f64 = 3.0;
 
 /// acquire.ts Cap.
-fn cap(t: &str) -> String {
+pub(super) fn cap(t: &str) -> String {
     let mut u = t.encode_utf16();
     match u.next() {
         None => String::new(),
@@ -23,7 +23,7 @@ fn cap(t: &str) -> String {
 }
 
 /// acquire.ts fmtM: the unit follows the money.
-fn fmt_m(n: f64) -> String {
+pub(super) fn fmt_m(n: f64) -> String {
     let a = n.abs();
     if a >= 1e9 { return format!("${}B", to_fixed(n / 1e9, 2)); }
     if a >= 1e6 { return super::demand::money(n); }
@@ -192,7 +192,7 @@ fn prune_negs(s: &mut GameState) {
 
 /// acquire.ts migrateNegs (its talks): JSON writes an owner's open-ended clock (T = Infinity) as null, read here as
 /// NaN; the TypeScript state holds Infinity (save.ts restores it on load), so it is restored before the month reads it.
-fn migrate_negs(s: &mut GameState) {
+pub(super) fn migrate_negs(s: &mut GameState) {
     if let Some(negs) = s.negs.as_mut() {
         let ids: Vec<String> = negs.keys().map(|k| k.to_string()).collect();
         for id in ids { let n = negs.get_mut(&id).unwrap(); if n.T.0.is_nan() && n.clock == NegotiationClock::Owner { n.T = JsNum(f64::INFINITY); } }

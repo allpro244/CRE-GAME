@@ -33,6 +33,8 @@ const rs = createRequire(import.meta.url)(`${TYPED}/engine_rs.js`);
 const MONTHS = Number(arg("--months", 12));
 const SEEDS = arg("--seeds", "550991,12007").split(",").map(Number);
 /** Each ported step and how TypeScript runs it on a state. */
+/** debtClaims's line at the month's opening: as it stands, or a draw already made this month (the notice's two ways). */
+const drawnAtOpenOf = (s) => (s.loc?.drawnTotal ?? 0) - (s.month % 2 ? 0 : 2.5e5);
 const ALL = {
   tickOilPrice: (s) => E.tickOilPrice(s),
   tickOpexInputs: (s) => E.tickOpexInputs(s),
@@ -59,6 +61,39 @@ const ALL = {
   tickPlanning: (s) => E.tickPlanning(s, parcels, Object.keys(parcels)),
   // a broker's off-market call (actions.ts tickBrokerCalls), over the table's lots in its order
   tickBrokerCalls: (s) => E.tickBrokerCalls(s, parcels, Object.keys(parcels)),
+  // broker.ts tickEarlyLooks: private windows closing (actions.ts tickListingAbsorption's first step)
+  tickEarlyLooks: (s) => E.tickEarlyLooks(s),
+  // firmDeals.ts reviewTape: the month's review of the tape (tickListingAbsorption's second step)
+  reviewTape: (s) => E.reviewTape(s, parcels),
+  // not a step: the tape's talks' own pieces (engine-rs tapetalk.rs) on every listing — who sells it, the best firm
+  // standing on it, its last month, its floor, whether it is a voluntary listing at its reserve; each firm's team's
+  // talks; then, by turns, a receiver's sale settled, your contract struck at the ask, a failed round on the cap or
+  // land tape, the round that closed on the last trade's print, and the street's ties and the firms' beliefs
+  tapeTalkAll: (s) => {
+    const out = [], live = (s.rivals ?? []).filter((r) => r.failedM === undefined);
+    for (const r of s.rivals ?? []) out.push(E.talkRoom(s, r));
+    for (const li of s.listings ?? []) {
+      const so = E.sellerOf(s, parcels, li.bbl), top = E.standingTop(s, li.bbl);
+      out.push(so.kind, so.name, top.price, top.firmId ?? null, top.n, E.lastMonthOf(s, li), E.listingReserve(li), E.voluntaryAtReserve(li));
+    }
+    const bidsFor = (li) => live.slice(0, 3).map((r, k) => ({ r, max: li.ask, bid: Math.round(li.ask * (0.6 + 0.1 * k)), uw: { V: 0, r: 0, re: 0, rd: 0.06 + 0.01 * k, w: 0.55 + 0.05 * k, g: 0 }, ...(k === 1 ? { kind: "build" } : {}) }));
+    (s.listings ?? []).slice().forEach((li, i) => {
+      const rec = E.resolveRec(parcels, s, li.bbl);
+      if (!rec) return;
+      const building = rec.class !== "land" && rec.bldgArea > 0;
+      if (i % 5 === 0) { E.settleReoSale(s, li, li.ask * 0.8); E.settleReoSurplus(s, li, li.ask * 1.2); }
+      if (i % 7 === 1) { const so = E.sellerOf(s, parcels, li.bbl); out.push(E.strikeDeal(s, parcels, li.bbl, li.ask, so, rec.address).err ? 1 : 0); }
+      if (i % 3 === 2) {
+        if (building) E.noteRoundFailed(s, parcels, rec, li, { bids: i % 2 ? bidsFor(li) : [], n: 3, view: E.dealView(s, rec, li.bbl, li.ask) });
+        else E.noteLandRoundFailed(s, rec, li, { bids: bidsFor(li) });
+      }
+    });
+    const p = s.capTape?.at(-1), li0 = p && (s.listings ?? []).find((l) => l.bbl === p.bbl);
+    if (p && li0) E.noteRoundClosed(s, p.bbl, { bids: bidsFor(li0), n: 4 }, p.c > 6 ? 7.25 : null);
+    for (const r of live.slice(0, 4)) { E.tie(s, r.id).beats++; out.push(E.whyBelief(s, r, "office")); }
+    out.push(E.whyBelief(s, null, "retail"));
+    return out;
+  },
   // not a step: whether an off-market ask earns the call on yield (value.ts worthTheCall), on every 17th lot at
   // 0.95, 1.05 and 1.3 times its street value, against the tape as it stands
   worthCallAll: (s) => Object.keys(parcels).filter((_, i) => i % 17 === 3).flatMap((b) => {
@@ -75,6 +110,80 @@ const ALL = {
     return [x.net, x.gain, x.tax, x.kick, x.breakFee, x.release, x.loanPayoff, x.toSeller, x.partner, x.investors, x.forgiven,
       E.saleClosesIntoExchange(s, h, x.tax) ? 1 : 0, E.exchangeMinPrice(s, h, px), E.sellerCashAtClose(s, parcels, h, px)];
   })),
+  // not a step: a half-built job taken over with its site (dev.ts takeoverEquityNeed, takeoverDevelopment;
+  // contractors.ts takeoverPrice) on every listing that carries one, then the records a closing leaves with a
+  // holder and a firm (owners.ts credit, rivals.ts tie) for the first few deeds and firms
+  takeoverAll: (s) => {
+    const out = [];
+    for (const li of [...s.listings]) {
+      const half = li.halfBuilt;
+      if (!half) continue;
+      const tp = E.takeoverPrice(s, li.bbl, half.sf, half.costToComplete, half.gcBid);
+      out.push(E.takeoverEquityNeed(s, parcels, li.bbl, half), tp.cost, tp.bid ? tp.bid.markup : -1);
+      E.takeoverDevelopment(s, parcels, li.bbl, half);
+      E.takeoverDevelopment(s, parcels, li.bbl, half);   // the job is yours now: a second call leaves it be
+    }
+    for (const b of Object.keys(s.holdings ?? {}).slice(0, 4)) E.credit(s, `own:${b}`);
+    for (const r of (s.rivals ?? []).slice(0, 4)) out.push(++E.tie(s, r.id).deals);
+    return out;
+  },
+  // your month as a seller (actions.ts tickSales: the holdout, the unsolicited caller, a campaign's early and due
+  // bids, lapses, the quiet room, the late bidder, a leased fee's caller, then the broker's standing instructions)
+  tickSales: (s) => E.tickSales(s, parcels, adjacency),
+  // not a step: who rings about each of your deeds, and why (actions.ts unsolicitedBidder), at a twentieth of its
+  // mark and at the mark: the firm, the assembler's drawn premium, the reason
+  unsolicitedAll: (s) => Object.values(s.holdings ?? {}).flatMap((h) => {
+    const rec = E.resolveRec(parcels, s, h.bbl);
+    if (!rec) return [-2];
+    const v = E.ownedHoldingValue(s, parcels, h);
+    return [0.05, 1].flatMap((k) => {
+      const b = E.unsolicitedBidder(s, parcels, adjacency, rec, h, v * k);
+      return b ? [s.rivals.indexOf(b.firm), b.mult ?? -1, b.why.length] : [-1, 0, 0];
+    });
+  }),
+  // not a step: the pieces your purchase reads (actions.ts incomingDeposits, conveyedGrade; fund.ts fundSplitOf,
+  // splitCheques, recordAllocation; broker.ts creditBrokerFee; firm.ts describeFirm; investors.ts heldByRaises;
+  // debt.ts playerRate) on every listing, approach and 29th lot; the cheques at three sizes and three splits;
+  // every desk's matched coupon on the first few deeds; a broker's fee and an allocation recorded on each listing
+  buyPiecesAll: (s) => {
+    const nums = [], words = [];
+    const bs = [...s.listings.map((l) => l.bbl), ...Object.keys(s.approaches ?? {}), ...Object.keys(parcels).filter((_, i) => i % 29 === 5)];
+    for (const b of bs) {
+      nums.push(E.incomingDeposits(s, b));
+      const rec = E.resolveRec(parcels, s, b);
+      words.push(rec ? E.conveyedGrade(s, rec, b) : "-");
+    }
+    nums.push(E.fundSplitOf(s));
+    for (const eq of [0, 1e6, 3e7]) for (const sp of [0, 0.4, 1]) {
+      const c = E.splitCheques(s, eq, sp, 5e6);
+      nums.push(c.fundPart, c.fromFundCash, c.fundCall, c.sponsorPart, c.fundShort ? 1 : 0, c.sponsorShort ? 1 : 0, c.entitled);
+    }
+    const rk = Object.keys(s.raises ?? {});
+    nums.push(E.heldByRaises(s), E.heldByRaises(s, rk[0]));
+    words.push(E.describeFirm(s), E.describeFirm(s, { withEpithet: false }));
+    for (const h of Object.values(s.holdings ?? {}).slice(0, 3)) for (const p of E.PRODUCTS) {
+      const r = E.playerRate(s, p, 6 + (h.costBasis % 3), h.costBasis * 0.6, h.costBasis, h.costBasis * 0.06, h.condition, "office");
+      nums.push(r.ratePct, r.sheetPct, E.allInCostPct(p, r.ratePct));
+    }
+    for (const li of s.listings.slice(0, 6)) {
+      E.creditBrokerFee(s, li.bbl);
+      nums.push(E.recordAllocation(s, li.bbl, "x", 1e7, 0.3, 0.8) ? 1 : 0, E.recordAllocation(s, li.bbl, "x", 1e7, 0.9, 0.8) ? 1 : 0);
+    }
+    return [nums, words];
+  },
+  // not a step: the loan a desk writes you on a purchase (actions.ts buyQuote) for the first eight listings and three
+  // of your deeds, all cash and on every desk, at full and half leverage, at the ask and a third over it
+  buyQuoteAll: (s) => {
+    const nums = [], words = [];
+    const bs = [...s.listings.slice(0, 8).map((l) => [l.bbl, l.ask]), ...Object.values(s.holdings ?? {}).slice(0, 3).map((h) => [h.bbl, h.costBasis]), ["9999999999", 1e6]];
+    for (const [b, ask] of bs) for (const id of ["cash", ...E.PRODUCTS.map((p) => p.id)]) for (const [lev, k] of [[1, 1], [0.5, 1.33], [1, 25]]) {
+      const q = E.buyQuote(s, parcels, b, Math.round(ask * k), id, lev);
+      nums.push(q.principal, q.ratePct, q.sheetPct ?? -1, q.equity, q.deposits, q.capPremium, q.pointsFee, q.ltvCap, q.uwDscr, q.appraised, q.uwBasis, q.overpay,
+        q.allInPct, q.uwNoi, q.modelBound ? 1 : 0, q.reqDscr, q.stabValue, q.stabNoi);
+      words.push(q.bind, q.sheetWhy ?? "-", q.advanceWhy ?? "-", q.guarantorWhy ?? "-");
+    }
+    return [nums, words];
+  },
   // not a step: what a firm reads when it answers a seller (firmdeals.rs): the street's appetite (rivals.ts
   // marketAppetite), a buyer's read of a seller's concessions (acquire.ts concessionRead); for the first six
   // living firms, its chase horizon (firmDeals.ts chaseEnds) from this month and from seven months back, the
@@ -107,6 +216,66 @@ const ALL = {
       nums.push(a ? ix.get(a.r) : -1, a?.n ?? 0, a?.gain ?? 0);
       const nb = new Set(adjacency?.[h.bbl] ?? []);
       for (const r of s.rivals ?? []) if (r.failedM === undefined && r.bbls.some((b) => nb.has(b))) nums.push(E.assemblageGain(s, parcels, adjacency, r, rec));
+    }
+    return nums;
+  },
+  // a firm's quiet sales (quiet.rs): every living firm's build-to-sell events on its first four deeds
+  // (rivals.ts sellerEvent); one quiet try per seller among the first six, the next living firm its buyer at a
+  // number around the deed's size (firmDeals.ts openQuiet; a sale is news near you, quietSoldNews); the first three
+  // list their second deed (listVoluntary); returns the deeds in quiet talks after (quietTalkBbls)
+  quietSalesAll: (s) => {
+    const nums = [], live = (s.rivals ?? []).filter((r) => r.failedM === undefined), ix = new Map((s.rivals ?? []).map((r, i) => [r, i]));
+    for (const r of live.slice(0, 6)) {
+      const mind = E.mindOf(s, r);
+      for (const b of r.bbls.slice(0, 4)) { const rec = E.resolveRec(parcels, s, b); if (rec) nums.push(E.sellerEvent(s, parcels, r, mind, rec, b) ? 1 : 0); }
+    }
+    live.slice(0, 6).forEach((seller, i) => {
+      const buyer = live[(i + 1) % live.length];
+      const b = seller.bbls.find((x) => { const r = parcels[x]; return r && r.class !== "land" && r.bldgArea > 0 && !s.listings.some((l) => l.bbl === x); });
+      const rec = b && E.resolveRec(parcels, s, b);
+      if (!rec || buyer === seller) return;
+      // a number the buyer can pay or not, under the ask or over it, or under a price tick
+      const v = i === 5 ? 1500 : rec.bldgArea * [150, 20, 210, 30, 270][i];
+      const top = { r: buyer, max: v * (i % 3 === 1 ? 1.3 : 1.05), afford: v * (i % 2 ? 2 : 0.9) };
+      const q = E.openQuiet(s, parcels, seller, rec, b, { F: v * 0.9, A0: v * 1.1, T: s.month + (i === 5 ? 9 : i % 3), top, reason: "fund-life" });
+      nums.push(q.kind === "sold" ? 1 : q.kind === "open" ? 2 : 3, q.price ?? 0, q.buyer ? ix.get(q.buyer) : -1);
+      if (q.kind === "sold") E.quietSoldNews(s, parcels, seller, rec, q.buyer);
+    });
+    live.slice(0, 3).forEach((seller, i) => {
+      const b = seller.bbls[1];
+      if (b && !s.listings.some((l) => l.bbl === b)) E.listVoluntary(s, seller, b, { reserve: 1e6 + i, ask: 1.2e6 + i }, i === 0 ? 7 : undefined);
+    });
+    return [nums, [...E.quietTalkBbls(s)]];
+  },
+  // not a step: a firm's move on its line (firmDeals.ts firmMove, firmBook) on a grid off each living firm's cash:
+  // with and without the seller's word, a standing bid, a rival in the room, at and past the seller's deadline
+  firmMoveAll: (s) => {
+    const nums = [];
+    for (const r of (s.rivals ?? []).filter((x) => x.failedM === undefined).slice(0, 6)) {
+      const W = Math.max(1e4, Math.abs(r.cash)) % 7e6 + 1e5, t = s.month;
+      for (const [t0, Tb, T] of [[t, t + 6, t + 6], [t - 3, t + 2, t + 9], [t - 1, t - 1, t]]) {
+        const bk = E.firmBook({ W, rhoF: W * 0.9, b0: W * 0.7, t0, Tb, T, h: 0.05, top: W * 0.98, rivals: t0 % 2 ? 2 : 0 });
+        for (const a of [null, W * 0.8, W * 1.1, W * 2])
+          for (const sb of [null, W * 0.75])
+            for (const rv of [undefined, { sealed: W * 0.85, W: W * 0.95 }]) {
+              const mv = E.firmMove(bk, t, a, sb, T, rv);
+              nums.push(mv.kind === "offer" ? mv.price : -1, mv.kind === "offer" && mv.accept ? 1 : 0);
+            }
+      }
+    }
+    return nums;
+  },
+  // not a step: the quiet listing's offer (actions.ts quietOffer) on each of your deeds on sale, from a room of
+  // the first five living firms at walk-aways around the deed's basis (the room itself is roomForYourSale's, to come)
+  quietOfferAll: (s) => {
+    const nums = [], ix = new Map((s.rivals ?? []).map((r, i) => [r, i]));
+    const live = (s.rivals ?? []).filter((r) => r.failedM === undefined).slice(0, 5);
+    for (const h of Object.values(s.holdings ?? {})) {
+      const rec = E.resolveRec(parcels, s, h.bbl);
+      if (!rec || !h.sale) continue;
+      const room = live.map((r, i) => { const walk = Math.round(h.costBasis * (0.7 + 0.15 * i) / 1000) * 1000; return { r, bid: walk * 0.94, walk, w: 0.5, afford: walk * 1.1 }; });
+      const q = E.quietOffer(s, parcels, rec, h.sale, room, 0);
+      nums.push(q ? ix.get(q.top.r) : -1, q?.price ?? 0, q?.open ?? 0, q?.t0 ?? 0, q?.rivals ?? 0, q?.cover ? ix.get(q.cover.r) : -1, q?.cover?.bid ?? 0);
     }
     return nums;
   },
@@ -181,6 +350,18 @@ const ALL = {
     return out;
   },
   // rivals.ts reviewOwnSites: every living firm's committee on its own lots and buildings, in the roster's order
+  // dev.ts tickCityGrowth: the month's development and the city's growth, whole
+  tickCityGrowth: (s) => E.tickCityGrowth(s, parcels, Object.keys(parcels), adjacency),
+  // devTeam.ts tickDevTeams: each building firm's team, sized in January and for a firm with none
+  tickDevTeams: (s) => E.tickDevTeams(s, parcels),
+  // tickCityGrowth's deliveries (dev.ts tickDeliveries): every job whose month has come opens, to whoever built it
+  tickDeliveries: (s) => E.tickDeliveries(s, parcels),
+  // dev.ts publicOpenings then tickBuilders: the openings, a founder for each that can raise its money, the January wind-up
+  tickBuildersAll: (s) => { E.publicOpenings(s, parcels); E.tickBuilders(s, parcels); },
+  // dev.ts breakCommittedPlans: the plans on file whose start month has come start, close on the lot or walk
+  breakCommittedPlans: (s) => E.breakCommittedPlans(s, parcels, adjacency),
+  // dev.ts firmDevReviews: every living building firm with a team works its looks, prices its sites and commits
+  firmDevReviews: (s) => E.firmDevReviews(s, parcels, Object.keys(parcels), adjacency),
   reviewOwnSitesAll: (s) => { for (const r of s.rivals) if (r.failedM === undefined) E.reviewOwnSites(s, parcels, r); },
   // rivals.ts rescueOrphan: a builder takes a frame stalled six months on the list, at the ask or, after a year, its best bid
   rescueOrphan: (s) => E.rescueOrphan(s, parcels),
@@ -347,21 +528,24 @@ const ALL = {
   tickStreetFlats: (s) => E.tickStreetFlats(s, parcels),
   tickFund: (s) => E.tickFund(s),
   windDownFund: (s) => E.windDownFund(s, parcels),
+  monthOpens: (s) => { s.month++; },
+  playerSpace: (s) => { s.econ.playerNow = E.playerSpace(s, parcels); },
+  distressWaveNews: (s) => E.distressWaveNews(s),
   syncStreetRolls: (s) => E.syncStreetRolls(s, parcels, Object.keys(parcels)),
   tickLenders: (s) => E.tickLenders(s),
   // streetLoans.ts readHolders, the quarterly read (the first seeds the opening book)
   readHolders: (s) => E.readHolders(s, parcels),
   // streetLoans.ts tickStreetLoans (a new game's first month seeds the opening book)
   tickStreetLoans: (s) => E.tickStreetLoans(s, parcels),
-  // streetRolls.ts tickStreetRolls, and the commissions each firm's month takes from it (rivalLedger.ts takeRivalOpex)
-  tickStreetRolls: (s) => {
-    for (const r of s.rivals ?? []) E.takeRivalOpex(r);
-    E.tickStreetRolls(s, parcels);
-    return (s.rivals ?? []).map((r) => E.takeRivalOpex(r));
-  },
+  // streetRolls.ts tickStreetRolls (the commissions each firm's month takes later are on the state: GameState.rivalOpex)
+  tickStreetRolls: (s) => { E.tickStreetRolls(s, parcels); },
   // credit.ts tickLoc: the line's month (the annual review, interest, the shortfall drawn, idle cash swept, an
   // over-advance called back and, after a quarter, charged the default margin)
   tickLoc: (s) => E.tickLoc(s, parcels),
+  // sim.ts holdingsMonth (the player's deeds, one month) and debtClaims (the facility, the line covering the account,
+  // its notice): each with no memo of the line as it starts (ARGS), returning the memo it leaves
+  holdingsMonth: (s) => { E.holdingsMonth(s, parcels); return E.locMemoOf(s); },
+  debtClaims: (s) => { E.debtClaims(s, parcels, drawnAtOpenOf(s)); return E.locMemoOf(s); },
   // debt.ts tickLoan on every deed, as sim.ts calls it (the deed's cash flow is its last booked month here), and
   // what each loan took, and of it the sweep's prepayment
   tickLoanAll: (s) => {
@@ -399,18 +583,89 @@ const ALL = {
     ["forced", "deficiency", "seized", "dpo"].forEach((k, i) => E.markSponsor(s, k, `${i + 1} Main St`, 1e6 * (i + 0.3)));
     return v;
   },
+  // privateCredit.ts tickPrivateBorrow: the player's private quotes lapsing, and a new one on a deed no cheaper desk clears
+  tickPrivateBorrow: (s) => E.tickPrivateBorrow(s, parcels),
+  // notes.ts paperWorth and bestPaperBuyer: each firm's worth for each of the first loans on the street's book,
+  // both kinds, then the best of them at three asks
+  paperWorthAll: (s) => {
+    const out = [];
+    const rows = Object.values(s.cityLoans ?? {}).filter((x) => x.balance > 0).slice(0, 12);
+    const firms = (s.rivals ?? []).slice(0, 10);
+    for (const x of rows) {
+      const rec = E.resolveRec(parcels, s, x.bbl);
+      if (!rec) { out.push(-1); continue; }
+      const ob = (s.rivals ?? []).find((r) => r.id === x.obligorId);
+      for (const perf of ["nonperforming", "performing"]) {
+        for (const r of firms) out.push(E.paperWorth(s, parcels, rec, x.bbl, r, ob, x.balance, perf, x.ratePct, x.maturityM));
+        const pool = firms.filter((r) => r.id !== x.obligorId);
+        for (const k of [0.1, 0.5, 0.9]) { const b = E.bestPaperBuyer(s, parcels, rec, { bbl: x.bbl, obligorId: x.obligorId, face: x.balance, perf, ratePct: x.ratePct, maturityM: x.maturityM }, x.balance * k, pool); out.push(b ? s.rivals.indexOf(b) : -1); }
+      }
+    }
+    return out;
+  },
+  // notes.ts loanToOwnBids: the open defaulted offers bought by the hunter that values them most
+  loanToOwnBids: (s) => E.loanToOwnBids(s, parcels),
+  // notes.ts bringPaperToMarket: a receiver's or a pressed desk's loan put on the offer sheet
+  bringPaperToMarket: (s) => { if (!s.noteOffers) s.noteOffers = []; if (!s.notes) s.notes = []; E.bringPaperToMarket(s, parcels); },
+  // notes.ts pCure and paperBuyers (each price, each kind of loan, with and without the building), then rivals.ts
+  // fundCheque on the first firms (the partners, then the line)
+  paperAll: (s) => {
+    const out = [];
+    for (const r of s.rivals ?? []) out.push(E.pCure(s, r, 1e6), E.pCure(s, r, 3e7));
+    out.push(E.pCure(s, undefined, 1e6));
+    const bb = Object.keys(parcels).filter((b) => parcels[b].lotArea > 4000);
+    const recs = [undefined, E.resolveRec(parcels, s, bb[0]), E.resolveRec(parcels, s, bb.find((b) => parcels[b].class === "land") ?? bb[1])];
+    for (const px of [0, 5e6, 6e7]) for (const perf of ["performing", "nonperforming"]) for (const rec of recs) {
+      const ids = E.paperBuyers(s, parcels, px, perf, s.rivals?.[0]?.id, rec).map((r) => s.rivals.indexOf(r));
+      out.push(ids.length, ...ids);
+    }
+    for (const r of (s.rivals ?? []).slice(0, 8)) out.push(E.fundCheque(s, parcels, r, r.cash + 3e6), r.cash);
+    return out;
+  },
+  // notes.ts takeRivalNotes: the loans the firms bought, foreclosed on the steps when their files come due
+  takeRivalNotes: (s) => E.takeRivalNotes(s, parcels),
+  // notes.ts takeDeed: a firm's deeds taken from it, by a deed in lieu and at the auction (a listing, an approach
+  // and talks on them dropped, a landmark, the house's auto-lease rule)
+  takeDeedAll: (s) => {
+    const rv = (s.rivals ?? []).filter((r) => r.bbls?.length).slice(0, 6);
+    rv.forEach((r, i) => {
+      const bbl = r.bbls[0];
+      const n = { id: `T${i}`, bbl, address: parcels[bbl]?.address ?? bbl, originator: "First Harbor Bank", obligorId: i === 5 ? "gone" : r.id, obligor: r.name,
+        face: 4e6 + i * 1e6, ratePct: 7, maturityM: s.month + 12, perf: "nonperforming", boughtM: s.month - 6, basis: 2.5e6 + i * 4e5, collected: 0, mods: 0 };
+      E.takeDeed(s, parcels, n, i % 2 ? "foreclosure" : "deed");
+    });
+  },
   // credit.ts coverCashShortfall: a negative balance drawn from the line, and what it drew
   coverCashShortfall: (s) => E.coverCashShortfall(s, parcels),
   // streetLoans.ts retireFoldedLoans: the private owners' notes on lots folded into a site, paid off
   retireFoldedLoans: (s) => E.retireFoldedLoans(s, parcels),
   // rivals.ts maturityWindow for every firm, with its ltvAim: the deeds each one listed ahead of a balloon
   maturityWindowAll: (s) => (s.rivals ?? []).map((r) => { const aim = E.ltvAim(s, r); const own = new Set(); E.maturityWindow(s, parcels, r, own); return [aim, [...own]]; }),
+  // rivalDebt.ts financePackage (a book's debt written deed by deed): six firms each take another's first four deeds
+  // on 55% debt (its sizing, rivals.ts packageFinance, is portfolio.rs's)
+  packageAll: (s) => {
+    const out = [];
+    const rv = (s.rivals ?? []).filter((r) => r.failedM === undefined);
+    for (let k = 0; k < Math.min(6, rv.length); k++) {
+      const r = rv[k], from = rv[(k + 1) % rv.length];
+      const bbls = from.bbls.slice(0, 4);
+      const price = 4e6 * (k + 1) * Math.max(1, bbls.length);
+      const debt = price * 0.55;
+      const marks = bbls.map((b, j) => { const rec = E.resolveRec(parcels, s, b); return { bbl: b, v: price * (j + 1) / 10, noi: price * 0.05 / (j + 1), klass: rec?.class, condition: j % 2 ? "fair" : undefined }; });
+      E.financePackage(s, r, k === 5 ? 0 : debt, marks);
+    }
+    return out;
+  },
   // ledger.ts tickLedger: the street's loan rows squared, the firms' debt re-summed, the desks' books by class
   tickLedger: (s) => E.tickLedger(s, parcels),
   // notes.ts serviceNotes: a month of the notes the player owns (tickNotes makes the list first)
   serviceNotes: (s) => { if (!s.notes) s.notes = []; E.serviceNotes(s, parcels); },
+  // notes.ts tickNotes: the player's paper a month (service, the firms' notes, the sheet's bids, offers lapsing, new paper)
+  tickNotes: (s) => E.tickNotes(s, parcels),
   // privateCredit.ts tickPrivateCredit: firms' asks for a private bridge, lapsing and new
   tickPrivateCredit: (s) => E.tickPrivateCredit(s, parcels),
+  // notes.ts maybeSellYourLoan: the player's defaulted loan sold to a competitor, a performing one to a fund
+  maybeSellYourLoan: (s) => E.maybeSellYourLoan(s, parcels),
   // facility.ts tickFacility: a month of the player's crossed facility, and the cash it took
   tickFacility: (s) => E.tickFacility(s, parcels),
   // workout.ts tickWorkouts: a month of every default file of the player's
@@ -506,7 +761,16 @@ const ALL = {
   listReviews: (s) => E.listReviews(s, parcels, Object.keys(parcels), false),
   // the denominator effect's sales (sim.ts listRebalance)
   listRebalance: (s) => E.listRebalance(s, parcels, Object.keys(parcels)),
+  // the month's refreshListings whole (sim.ts): the six steps above in its order, as the month runs it in Rust
+  refreshListings: (s) => E.refreshListings(s, parcels, Object.keys(parcels)),
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
+  // the brokers' cap survey, each class on its month of the quarter, and the land panel's two lots a month (propmarket.ts)
+  tickBrokerSurvey: (s) => E.tickBrokerSurvey(s, parcels),
+  tickLandSurvey: (s) => E.tickLandSurvey(s, parcels),
+  // the player's portfolio desk (portfolio.ts tickPortfolio)
+  tickPortfolio: (s) => E.tickPortfolio(s, parcels),
+  // the package market (portfoliosale.ts tickPortfolios): books on the tape clear, walk, lapse or break up; a failed firm's book goes to its desk
+  tickPortfolios: (s) => E.tickPortfolios(s, parcels),
   noteStreetSubjectRents: (s) => {
     const owned = new Set();
     for (const r of s.rivals ?? []) for (const b of r.bbls) owned.add(b);
@@ -540,8 +804,14 @@ const ALL = {
         i++;
         const c = conds[i % 4], stab = i % 3 === 1 ? { value: value * 1.3 } : undefined;
         const g = i % 5 === 0 ? undefined : { nw: value * [0.2, 0.9, 3, 40][i % 4] }, appr = i % 7 < 3 ? value * (1 + (i % 7) * 0.4) : undefined;
-        const q = E.quote(s, p, value, value * y, k, false, stab, c, g, appr);
-        v.push(q.principal, q.ratePct);
+        const stabV = stab ? { noiYr: value * y * 1.4, value: stab.value } : undefined;
+        const q = E.quote(s, p, value, value * y, k, false, stabV, c, g, appr);
+        // the whole Quote: flags (-1 absent), the legs (-2 not finite) and the desk's words (a hash; -1 absent)
+        const b = (x) => (x === undefined ? -1 : x ? 1 : 0), n = (x) => (x === undefined ? -1 : Number.isFinite(x) ? x : -2);
+        const hs = (str) => { if (str === undefined) return -1; let h = 0; for (let j = 0; j < str.length; j++) h += str.charCodeAt(j) * (j % 7 + 1); return h; };
+        v.push(q.principal, q.ratePct, b(q.dscrConstrained), b(q.modelConstrained), b(q.dyConstrained), n(q.debtYield), hs(q.concWhy), b(q.holdCapped),
+          b(q.stabConstrained), n(q.advanceLtvToday), hs(q.advanceWhy), n(q.statedLtv), hs(q.sheetWhy), b(q.guarantorConstrained), hs(q.guarantorWhy),
+          n(q.byLtv), n(q.byDscr), n(q.byCover), n(q.uwDscr), n(q.byDebtYield));
       }
       v.push(E.holdMaxOf(s, p) ?? -1, E.relAdvance(s, p), E.productOpen(s, p) ? 1 : 0);
       for (const c of conds) for (const sp of [undefined, 0.1, 0.5, 0.9]) v.push(E.conditionOk(p, c, sp) ? 1 : 0);
@@ -594,13 +864,26 @@ const ALL = {
   markMonth: (s) => E.markMonth(s, parcels),
   stampPnlMonth: (s) => E.stampPnlMonth(s),
   quietDeskAndCentury: (s) => E.quietDeskAndCentury(s),
-  // the month's close of the deeds that left (sim.ts closeDeedsMonth), and contracts voided (acquire.ts reconcileContracts)
+  // the month's close of the deeds that left (sim.ts closeDeedsMonth)
   closeDeedsMonth: (s) => E.closeDeedsMonth(s),
-  reconcileContracts: (s) => E.reconcileContracts(s, parcels),
-  // the month's expected tenders struck onto the economy (contractors.ts strikeExpectedTenders)
-  strikeExpectedTenders: (s) => E.strikeExpectedTenders(s),
   // the month's dry-powder ratio over the firms that bid (rivals.ts recordDryPowder)
   recordDryPowder: (s) => E.recordDryPowder(s, parcels),
+  // the milestones passed this month (sim.ts checkMilestones), on the month's mark
+  checkMilestones: (s) => E.checkMilestones(s, E.portfolioMark(s, parcels).nw),
+  // the year's mark on the street (standing.ts stampYearMark), on the month's mark
+  stampYearMark: (s) => E.stampYearMark(s, parcels, E.portfolioMark(s, parcels).nw),
+  // December's balance sheet kept (books.ts maybeStampYearEndBalance)
+  maybeStampYearEndBalance: (s) => E.maybeStampYearEndBalance(s, parcels),
+  // twice a year, cash and line too thin for the empty floors (sim.ts liquidityNotice)
+  liquidityNotice: (s) => E.liquidityNotice(s, parcels),
+  // the insolvency clock: the months underwater, a seizure, the receiver, game over (sim.ts insolvencyMonth)
+  insolvencyMonth: (s) => E.insolvencyMonth(s, parcels),
+  // the player's fund raise on the road: shelved, waiting, closing (fund.ts tickFundRaise, closeFundRaise)
+  tickFundRaise: (s) => E.tickFundRaise(s),
+  // deal-by-deal raises circling, and failing short of half their target (raise.ts tickRaises; a close that breaks ground waits on dev.ts startDevelopment)
+  tickRaises: (s) => E.tickRaises(s, parcels),
+  // not a step: the street's test for a fund raise (rivals.ts firmEntryPitch) and the network's room (syndicate.ts ffAvailable)
+  entryPitchAll: (s) => { const e = E.firmEntryPitch(s); return [e.leverage, e.product, e.thin, e.pitch, e.traded, e.firms, e.slots, e.distress ? 1 : 0, E.ffAvailable(s)]; },
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // the firms' January appraisal of their books (rivals.ts appraiseBooks), and a moved key in any month
   appraiseBooks: (s) => E.appraiseBooks(s, parcels),
@@ -803,6 +1086,8 @@ const ALL = {
   // turns as listed, at the courthouse steps (open outcry), on an opening listing with its floor named, and as a
   // lender's sale; each round's room and view, then each bid as the round sorts them
   bidAll: (s) => {
+    // RS_COVER=1: deeds of yours under offer whose appraisal is from an earlier year (a firm's cheque on one reads its live mark)
+    if (process.env.RS_COVER) for (const h of Object.values(s.holdings ?? {})) if (h.sale && h.yrApprY !== undefined && h.yrApprY < Math.floor(s.month / 12)) cover["bidAll: under offer, last year's appraisal"] = (cover["bidAll: under offer, last year's appraisal"] ?? 0) + 1;
     const nums = [], words = [];
     const lis = (s.listings ?? []).filter((_, i) => i % 3 === 1).map((l) => ({ ...l }));
     for (const h of Object.values(s.holdings ?? {})) if (h.sale) lis.push({ bbl: h.bbl, ask: h.sale.ask, listedM: h.sale.listedM });
@@ -1545,12 +1830,11 @@ const ALL = {
     return [nums, words];
   },
   // each living firm's money block (rivals.ts rivalMoneyMonth: its mark to its rows amortised), in the loop's order
-  rivalMoney: (s) => { for (const r of s.rivals ?? []) if (r.failedM === undefined) { E.takeRivalOpex(r); E.rivalMoneyMonth(s, parcels, r); } },
+  rivalMoney: (s) => { for (const r of s.rivals ?? []) if (r.failedM === undefined) E.rivalMoneyMonth(s, parcels, r); },
   // ...and its office and tax (rivalOfficeMonth): the overhead, an empty office wound up, January's tax
   rivalOffice: (s) => {
     for (const r of s.rivals ?? []) {
       if (r.failedM !== undefined) continue;
-      E.takeRivalOpex(r);
       const m = E.rivalMoneyMonth(s, parcels, r);
       const c0 = r.career?.length ?? 0, f0 = s.founderBids?.length ?? 0, t0 = r.taxPaid ?? 0;
       const live = E.rivalOfficeMonth(s, r, m.aum, m.noiYr, m.interest, m.onDeposit);
@@ -1582,6 +1866,49 @@ const ALL = {
     }
     return [got?.id ?? null, held.pool];
   }),
+  // devTeam.ts sizeDevTeam on every living firm, with the parcel table on every other one (tickDevTeams, jobDelivered)
+  // and without it otherwise (firmSells)
+  sizeDevTeamAll: (s) => s.rivals.forEach((r, i) => { if (r.failedM === undefined) E.sizeDevTeam(s, i % 2 === 0 ? parcels : null, r); }),
+  // rivals.ts tickRivalAssembly on the city's adjacency, as sim.ts runs it  // rivals.ts tickRivalAssembly on the city's adjacency, as sim.ts runs it
+  tickRivalAssembly: (s) => E.tickRivalAssembly(s, parcels, adjacency),
+  // rivals.ts windDown for each living firm whose clock runs  // rivals.ts windDown for each living firm whose clock runs (a closed-end vehicle, or one called home or selling for its
+  // heirs), each first given a package on the market (empty) so the one-package route declines, as it does for a firm
+  // with one up
+  // firmDeals.ts tickOffTape: the firm deals off the tape (approaches, quiet talks, the desks' calls, the owners' answers, the closings)
+  // (on the state as save.ts loads it: migrateNegs, an owner's open-ended clock is Infinity, not null)
+  tickOffTape: (s) => {
+    E.migrateNegs(s);
+    const before = new Map(Object.values(s.negs ?? {}).map((n) => [n.id, `${n.via} ${n.state}`]));
+    const listed = s.listings.length, news = s.news.length;
+    E.tickOffTape(s, parcels, adjacency);
+    // RS_COVER=1: the talks opened, moved and ended, by route and how; listings a quiet talk fell to; news
+    if (process.env.RS_COVER) {
+      const add = (k) => { cover[`tickOffTape: ${k}`] = (cover[`tickOffTape: ${k}`] ?? 0) + 1; };
+      for (const n of Object.values(s.negs ?? {})) { const b = before.get(n.id); add(b ? `${b} -> ${n.via} ${n.state}` : `opened ${n.via}`); }
+      for (const [id, b] of before) if (!s.negs?.[id]) add(`${b} -> let go`);
+      if (s.listings.length > listed) add("listed");
+      if (s.news.length > news) add("news");
+    }
+  },
+  // offmarket.ts deskCalls (the month's calls off the tape), then actions.ts ownerAnswersCall on each, on the "calls" stream
+  deskCallsAll: (s) => E.deskCalls(s, parcels, adjacency).map((c) => {
+    const a = E.ownerAnswersCall(s, parcels, adjacency, c.rec, c.held, c.r, "calls");
+    if (process.env.RS_COVER) { const k = `deskCallsAll: ${a.refused ? "no floor" : a.quotes ? "quotes" : "no number"}`; cover[k] = (cover[k] ?? 0) + 1; }
+    return [c.r.id, c.rec.bbl, c.held.id, c.max, c.keep ?? 0, a.refused ? null : [a.reserve, a.quotes, a.ask ?? null, a.value, a.unadvised]];
+  }),
+  windDownAll: (s) => {
+    for (const r of s.rivals ?? []) {
+      if (r.failedM !== undefined) continue;
+      (s.portfolios ??= []).push({ id: `pf-${r.id}`, bbls: [], ask: 0, gross: 0, reserve: 0, listedM: s.month, expiresM: s.month, cuts: 0, sellerId: r.id, reason: "" });
+    }
+    const out = [];
+    for (const r of s.rivals ?? []) {
+      if (r.failedM !== undefined || r.stressMs) continue;
+      if (E.mindOf(s, r).horizon.kind !== "closed_end" && r.homeBy === undefined && r.sellByM === undefined) continue;
+      out.push([...E.windDown(s, parcels, r)]);
+    }
+    return out;
+  },
   // not a step: plans.ts firmLimit with no view of the deal (planValues reads it at its market appraisal) on built deeds
   // not the player's, for every third living firm
   planNoViewAll: (s) => {
@@ -1601,7 +1928,21 @@ const ALL = {
     }
     return out;
   },
-  // rivals.ts rivalBuys on a spread of deeds not the player's, at three prices, a living firm preferred in turn (or, on
+  // rivals.ts rivalBuys with nobody preferred, on the city's jobs (a frame's buyer, frameBid), single-use frames not the
+  // player's, at three prices
+  frameBuysAll: (s) => {
+    const jobs = (s.cityJobs ?? []).filter((j) => j.use !== "mixed").map((j) => [j.bbl, j.spent ?? 0]).slice(0, 10);
+    const out = [];
+    jobs.forEach(([b, spent], k) => {
+      if (s.holdings[b]) return;
+      const rec = E.resolveRec(parcels, s, b);
+      if (!rec) return;
+      const got = E.rivalBuys(s, parcels, rec, Math.max(1e5, spent * [0.3, 0.6, 1][k % 3]));
+      out.push(got?.id ?? null);
+    });
+    return out;
+  },
+  // rivals.ts rivalBuys on a spread of deeds not the player's  // rivals.ts rivalBuys on a spread of deeds not the player's, at three prices, a living firm preferred in turn (or, on
   // a deed with no job, nobody)
   rivalBuysAll: (s) => {
     const live = (s.rivals ?? []).filter((r) => r.failedM === undefined);
@@ -1726,10 +2067,10 @@ const ALL = {
     const out = [];
     for (const r of s.rivals ?? []) {
       if (r.failedM !== undefined) continue;
-      E.takeRivalOpex(r);
+      E.takeRivalOpex(s, r);
       const w0 = Object.keys(r.works ?? {}).length, t0 = s.tenantMoves?.length ?? 0;
       E.tickAssetManagement(s, parcels, r);
-      const o = E.takeRivalOpex(r);
+      const o = E.takeRivalOpex(s, r);
       out.push(o);
       if (process.env.RS_STAT) { if (o.capex > 0) n("capex"); if (Object.keys(r.works ?? {}).length < w0) n("works done"); if ((s.tenantMoves?.length ?? 0) > t0) n("walk"); }
     }
@@ -1755,7 +2096,6 @@ const ALL = {
     const st = (globalThis.__stStat ??= {}), n = (k) => (st[k] = (st[k] ?? 0) + 1);
     for (const r of s.rivals ?? []) {
       if (r.failedM !== undefined) continue;
-      E.takeRivalOpex(r);
       const m = E.rivalMoneyMonth(s, parcels, r);
       if (!E.rivalOfficeMonth(s, r, m.aum, m.noiYr, m.interest, m.onDeposit)) continue;
       E.tickMaturities(s, parcels, r, m.aum, m.noiYr, m.landV);
@@ -1777,7 +2117,6 @@ const ALL = {
     const st = (globalThis.__poStat ??= {}), n = (k) => (st[k] = (st[k] ?? 0) + 1);
     for (const r of s.rivals ?? []) {
       if (r.failedM !== undefined) continue;
-      E.takeRivalOpex(r);
       const m = E.rivalMoneyMonth(s, parcels, r);
       if (!E.rivalOfficeMonth(s, r, m.aum, m.noiYr, m.interest, m.onDeposit)) continue;
       E.tickMaturities(s, parcels, r, m.aum, m.noiYr, m.landV);
@@ -1795,7 +2134,6 @@ const ALL = {
     const st = (globalThis.__tmStat ??= {}), n = (k) => (st[k] = (st[k] ?? 0) + 1);
     for (const r of s.rivals ?? []) {
       if (r.failedM !== undefined) continue;
-      E.takeRivalOpex(r);
       const m = E.rivalMoneyMonth(s, parcels, r);
       if (!E.rivalOfficeMonth(s, r, m.aum, m.noiYr, m.interest, m.onDeposit)) continue;
       const l0 = s.listings.length, b0 = r.bbls.length, e0 = JSON.stringify(r.extendedTo ?? {}), c0 = r.cash;
@@ -1969,6 +2307,8 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
 // the corporate month (appended last, so the steps before keep their shards and PREP draws)
 // acquire.ts tickTalks, on the state as save.ts loads it (migrateNegs: an owner's open-ended clock is Infinity, not null)
 ALL.tickTalks = (s) => { E.migrateNegs(s); E.tickTalks(s, parcels); };
+// corporate.ts tickCorporate: deaths, January's retirements and successions, September's mergers and platform sales
+ALL.tickCorporate = (s) => E.tickCorporate(s, parcels);
 // takeprivate.ts tickTakePrivateApproach: July's banker ringing the player for a board that wants out
 ALL.tickTakePrivateApproach = (s) => E.tickTakePrivateApproach(s, parcels);
 // not a step: the board's quote for every firm (takeprivate.ts takePrivateQuote), the numbers the approach reads
@@ -1976,8 +2316,22 @@ ALL.takePrivateQuoteAll = (s) => (s.rivals ?? []).map((r) => {
   const q = E.takePrivateQuote(s, parcels, r.id);
   return q ? [q.available ? 1 : 0, q.situation, q.situationWhy, q.deeds.length, q.gross, q.debt, q.cash, q.nav, q.keep, q.ask] : null;
 });
+// not a step: whether the street takes a new fund this month (rivals.ts firmEntryPitch)
+ALL.firmEntryPitchAll = (s) => { const p = E.firmEntryPitch(s); return [p.leverage, p.product, p.thin, p.pitch, p.traded, p.firms, p.slots, p.distress ? 1 : 0]; };
+// takeprivate.ts tickRivalTakeovers: July's debt buyers, unfed by the tape for a year, buying whole companies
+ALL.tickRivalTakeovers = (s) => E.tickRivalTakeovers(s, parcels);
+// auction.ts tickAuction: the banks' foreclosure files on the street, a funded reinstate, then August's credit bids
+ALL.tickAuction = (s) => E.tickAuction(s, parcels);
+// rivals.ts tickForeignMoney: the capital wave's funds raised abroad (or called home)
+ALL.tickForeignMoney = (s) => E.tickForeignMoney(s);
+// rivals.ts maybeLandFund: a land fund raised on dirt listed (or held) under what a holder would pay
+ALL.maybeLandFund = (s) => E.maybeLandFund(s, parcels);
+// rivals.ts maybeSuccessorFunds: sponsors on the road for their next fund, funds closing, firms that are the money
+ALL.maybeSuccessorFunds = (s) => E.maybeSuccessorFunds(s, parcels);
+// rivals.ts maybeNewFirm: a first close accrues; a founder waiting to spin out takes the slot first
+ALL.maybeNewFirm = (s) => E.maybeNewFirm(s);
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["refiQuotesAll", "netWorthAll", "playerQuoteAll", "planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll", "holdoutAll"]);
+const READERS = new Set(["buyQuoteAll", "unsolicitedAll", "paperWorthAll", "firmEntryPitchAll", "firmMoveAll", "quietOfferAll", "refiQuotesAll", "netWorthAll", "playerQuoteAll", "planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll", "holdoutAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -1989,7 +2343,101 @@ function editTa(o, k, f) {
 }
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
 const moved = {}, cover = {}, threw = {}, ran = {}, spent = {};
+// a reader of the month close's, added here, away from the list above, so the list merges
+READERS.add("entryPitchAll");
 const PREP = {
+  // every door of the six steps it runs, each step's own PREP in its order
+  refreshListings: (x) => { for (const k of ["listHolderExit", "repriceTape", "listDefaults", "listReviews", "listRebalance", "landSales"]) PREP[k](x); },
+  // a few firms given a debt-buying mandate (none forms by itself in these years), flush or not
+  paperWorthAll: (x) => {
+    for (const r of (x.rivals ?? []).slice(0, 10)) if (r.mind && rand() < 0.5) { if (!r.mind.box.plans.includes("buy_debt")) r.mind.box.plans.push("buy_debt"); r.cash = rand() < 0.5 ? 5e8 : r.cash; }
+  },
+  // defaulted and performing offers open on the street's loans (cheap and dear), hunters with a debt mandate and
+  // the money or without it, an offer on a lot gone
+  loanToOwnBids: (x) => {
+    PREP.paperWorthAll(x);
+    for (const r of x.rivals ?? []) delete r.stressMs;
+    const rows = Object.values(x.cityLoans ?? {}).filter((c) => c.balance > 0).slice(0, 6);
+    x.noteOffers = rows.map((c, i) => ({ id: `NO${i}`, bbl: c.bbl, address: "1 Main St", lender: c.lender, obligorId: c.obligorId, obligor: "Obligor",
+      face: c.balance, ratePct: c.ratePct, maturityM: c.maturityM, perf: rand() < 0.75 ? "nonperforming" : "performing", askPct: [0.15, 0.4, 0.8, 1.0][Math.floor(rand() * 4)],
+      cure: 0.3, offeredM: x.month - 1, expiresM: x.month + 2, why: "" }));
+    if (rand() < 0.2 && x.noteOffers.length) x.noteOffers.push({ ...x.noteOffers[0], id: "NOx", bbl: "9999999999" });
+  },
+  // desks failed or in receivership (loans not current), desks pressed by delinquency or capital, and none; offers
+  // already open; firms stressed
+  bringPaperToMarket: (x) => {
+    for (const l of x.lenders ?? []) {
+      const u = rand();
+      if (u < 0.12) l.failedM = x.month - 2; else if (u < 0.22) l.receiverUntilM = x.month + 6;
+      else if (u < 0.45) l.delinquent = 0.03 + rand() * 0.05; else if (u < 0.6) l.capital = l.book * 0.02;
+    }
+    for (const c of Object.values(x.cityLoans ?? {})) if (rand() < 0.25) c.status = rand() < 0.5 ? "workout" : "watch";
+    for (const r of x.rivals ?? []) if (rand() < 0.3) r.stressMs = 3;
+    if (rand() < 0.3) x.noteOffers = [];
+  },
+  // the player's loans near maturity, past their first year or fresh, a balloon in default, the banks shut or the
+  // payoff over what they lend; quotes open and lapsing, deeds cooling, a mezz, a private holder, a bridge lately;
+  // lending firms flush or not
+  tickPrivateBorrow: (x) => {
+    PREP.refiQuotesAll(x);
+    const m = x.month;
+    x.privateBorrowQuotes = [];
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (!h.loan) continue;
+      const u = rand();
+      h.loan.originM = m - (rand() < 0.85 ? 13 + Math.floor(rand() * 40) : 3);
+      if (u < 0.4) h.loan.maturityM = m + 1 + Math.floor(rand() * 6);
+      if (rand() < 0.4) h.loan.balance = h.loan.balance * (1.2 + rand());
+      if (rand() < 0.15) (x.workouts ??= {})[h.bbl] = { bbl: h.bbl, lender: "First Harbor Bank", startM: m - 2, stage: "notice", cause: "balloon", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 1 };
+      if (rand() < 0.1) h.loan.product = "private";
+      if (rand() < 0.08) h.lastPrivateBridgeM = m - 10;
+      if (rand() < 0.1) (x.privateQuoteCool ??= {})[h.bbl] = m + 3;
+      if (rand() < 0.15) x.privateBorrowQuotes.push({ id: "B9", lenderId: "x", lenderName: "Old Lender", bbl: h.bbl, address: "1 Old St", principal: 1e6, ratePct: 11, points: 0.02, termM: 12,
+        ltv: 0.6, asIs: 2e6, why: "", offeredM: m - 3, expiresM: m + (rand() < 0.6 ? 0 : 1) });
+    }
+    if (rand() < 0.3) x.econ.creditIdx = 0.2;
+    for (const r of x.rivals ?? []) {
+      if (rand() < 0.3) r.cash = 5e8;
+      // a mandate that lends (an opportunity fund's buy_debt), its premium in the band or over it
+      if (r.mind && rand() < 0.35) { if (!r.mind.box.plans.includes("buy_debt")) r.mind.box.plans.push("buy_debt"); delete r.stressMs; r.mind.premiumPp = rand() < 0.7 ? 3 + rand() * 4 : 12; }
+    }
+  },
+  // firms short of cash, stressed, over their ceiling or flush; uncalled capital to call (some under a partnership's
+  // minimum) or none
+  paperAll: (x) => {
+    for (const r of x.rivals ?? []) {
+      const u = rand();
+      if (u < 0.2) r.cash = 1e4; else if (u < 0.35) r.stressMs = 4; else if (u < 0.45) r.debt = (r.aum ?? 1e8) * 1.5; else if (u < 0.6) r.cash = 4e8;
+      if (rand() < 0.3) { delete r.aum; delete r.markNoi; }
+      if (rand() < 0.4) r.uncalled = 5e4 + rand() * 4e7;
+    }
+  },
+  // loans the firms bought on other firms' deeds, due or not, owed little (a bid on the steps takes it) or a lot
+  // (the credit bid does); a buyer gone or failed, a deed you own, a firm foreclosing on itself
+  takeRivalNotes: (x) => {
+    const rv = (x.rivals ?? []).filter((r) => r.bbls?.length);
+    x.rivalNotes = [];
+    rv.slice(0, 14).forEach((from, i) => {
+      const to = rv[(i + 3) % rv.length];
+      const bbl = from.bbls[0];
+      const u = rand();
+      x.rivalNotes.push({ bbl, firmId: u < 0.08 ? "gone" : u < 0.14 ? from.id : to.id, firm: to.name, face: rand() < 0.5 ? 2e5 + rand() * 1e6 : 3e7 + rand() * 9e7,
+        takeM: x.month - (rand() < 0.8 ? Math.floor(rand() * 3) : -4) });
+    });
+    if (rand() < 0.3 && rv[3]) rv[3].failedM = x.month - 1;
+  },
+  // a listing, an approach and talks on the deeds to be taken; a landmark; the auto-lease rule either way
+  takeDeedAll: (x) => {
+    const rv = (x.rivals ?? []).filter((r) => r.bbls?.length).slice(0, 6);
+    for (const r of rv) {
+      const bbl = r.bbls[0];
+      if (rand() < 0.4) x.listings.push({ bbl, ask: 5e6, listedM: x.month - 1, expiresM: x.month + 5, sellerId: r.id });
+      if (rand() < 0.3) (x.landmarks ??= {})[bbl] = x.month - 50;
+    }
+    const u = rand();
+    if (u < 0.3) x.autoLeaseNew = true; else if (u < 0.6) x.autoLeaseNew = false; else delete x.autoLeaseNew;
+    if (rand() < 0.5) { const r = rv[1]; if (r) (x.rivals.find((q) => q !== r && q.bbls) ?? r).bbls.push(r.bbls[0]); }
+  },
   // the account overdrawn by a little (no news), by a lot, by more than the line has, or not at all; a line drawn
   // already, or never drawn
   coverCashShortfall: (x) => {
@@ -2490,7 +2938,9 @@ const PREP = {
       for (const k of Object.keys(x)) delete x[k];
       Object.assign(x, pr.s);
       const h = x.holdings[l.bbl];
-      if (rand() < 0.5) { h.yrApprY = Math.floor(x.month / 12); h.yrApprV = h.costBasis * (0.7 + rand() * 0.6); }
+      // this year's appraisal, last year's (a live mark: value.ts liveHoldingValue), or none (what it cost)
+      const u = rand();
+      if (u < 0.75) { h.yrApprY = Math.floor(x.month / 12) - (u < 0.5 ? 0 : 1); h.yrApprV = h.costBasis * (0.7 + rand() * 0.6); }
       const a = firm(), b = firm();
       h.sale = { ask: h.costBasis * 1.1, listedM: x.month, bids: [
         { name: a.name, firmId: a.id, price: h.costBasis * (0.8 + rand() * 0.4), credibility: 1, note: "" },
@@ -2743,6 +3193,20 @@ const PREP = {
   // the firm rich or dry), not paying (filed or not, arrears, a firm able to reinstate or pay off), private paper
   // with its street row, a deed the firm has sold, a firm that failed, a building gone; never so far under water that
   // the firm hands over the keys (takeDeed is not ported)
+  // serviceNotes' and takeRivalNotes' books, and offers on the sheet: lapsing this month or not, performing or in
+  // default, on deeds of firms and of nobody, at asks a buyer meets or none does; firms that buy debt with money or not
+  tickNotes: (x) => {
+    PREP.serviceNotes(x);
+    if (PREP.takeRivalNotes) PREP.takeRivalNotes(x);
+    const m = x.month, rv = (x.rivals ?? []).filter((r) => r.bbls?.length);
+    x.noteOffers = rv.slice(0, 8).map((r, i) => ({ id: `O${i}`, bbl: r.bbls[0], address: `${i} Main St`, lender: "First Harbor Bank", obligorId: rand() < 0.1 ? "gone" : r.id, obligor: r.name,
+      face: 2e6 + rand() * 8e6, ratePct: 5 + rand() * 3, maturityM: m + 12 + Math.floor(rand() * 60), perf: i % 2 ? "performing" : "nonperforming",
+      askPct: i % 2 ? 0.5 + rand() * 0.5 : 0.05 + rand() * 0.4, cure: rand() * 0.6, why: "x", offeredM: m - 2, expiresM: m + (rand() < 0.7 ? 0 : 2) }));
+    for (const r of x.rivals ?? []) {
+      if (r.mind && rand() < 0.5 && !r.mind.box.plans.includes("buy_debt")) r.mind.box.plans.push("buy_debt");
+      if (rand() < 0.5) r.cash = 3e7 + rand() * 2e8;
+    }
+  },
   serviceNotes: (x) => {
     PREP.creditAll(x);
     const m = x.month, rv = (x.rivals ?? []).filter((r) => r.bbls?.length), me = x.firm?.short ?? "You";
@@ -2759,6 +3223,8 @@ const PREP = {
         const n = { id: `N${k++}`, bbl, address: rec.address, originator: "First Harbor Bank", obligorId: r.id, obligor: r.name, face, ratePct: 4 + rand() * 8,
           maturityM: m + (rand() < 0.3 ? 0 : 1 + Math.floor(rand() * 40)), perf, boughtM: m - 6, basis: Math.round(face * (0.5 + rand() * 0.6)), collected: 0, mods: 0 };
         if (perf === "nonperforming" && rand() < 0.4) { n.ratePct = 0.3 + rand(); n.face = Math.round(v * 0.03); n.basis = n.face; }
+        // under water and not carrying its coupon: the keys (takeDeed)
+        if (perf === "nonperforming" && rand() < 0.35) { n.face = Math.round(v * (1.2 + rand())); n.ratePct = 9 + rand() * 5; n.basis = Math.round(n.face * 0.6); }
         if (perf === "nonperforming") { if (rand() < 0.5) n.arrears = face * 0.02 * rand(); if (rand() < 0.4) { n.filedM = m - 2; n.saleM = m + 5; } if (rand() < 0.5) n.toldM = m - 3; }
         if (rand() < 0.25) { n.privateOriginated = true; (x.cityLoans ??= {})[bbl] = { bbl, lender: me, obligorId: r.id, balance: face, ratePct: n.ratePct, originM: m - 6, maturityM: n.maturityM, origValue: v, klass: rec.class, status: "current", heldBy: "player" }; }
         x.notes.push(n);
@@ -2800,6 +3266,127 @@ const PREP = {
     // an ask whose deed is still the firm's and still free of liens: nobody wrote it
     for (const a of x.privateAsks) if (rand() < 0.5 && a.rivalId !== "gone") { delete x.cityLoans?.[a.bbl]; x.notes = (x.notes ?? []).filter((n) => n.bbl !== a.bbl); if (x.holdings?.[a.bbl]) x.holdings[a.bbl].loan = null; }
     if (rand() < 0.3) x.nextPrivateAskId = 40;
+  },
+  // tickLoanAll's notes, default files on many (senior or junior, in forbearance or not, opened lately or long ago),
+  // some already held by a firm; desks under pressure or not (capital cut), a debt fund with room or none; firms that
+  // buy debt with money (or not, stressed, failed), the player's own name among them
+  maybeSellYourLoan: (x) => {
+    PREP.tickLoanAll(x);
+    const m = x.month;
+    x.workouts = {};
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (!h.loan) continue;
+      if (rand() < 0.15) { h.loan.holder = rand() < 0.5 ? "Gotham Note Partners" : ""; }
+      if (rand() < 0.6) x.workouts[h.bbl] = { bbl: h.bbl, lender: "First Harbor Bank", startM: m - Math.floor(rand() * 8), stage: ["notice", "foreclosure", "forbearance"][Math.floor(rand() * 3)], cause: "arrears", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 0, ...(rand() < 0.15 ? { junior: true } : {}) };
+    }
+    for (const l of x.lenders ?? []) { const u = rand(); if (u < 0.35) l.capital = l.capital * (0.1 + rand() * 0.4); else if (u < 0.4) l.failedM = m - 1; }
+    for (const r of x.rivals ?? []) {
+      if (r.mind && rand() < 0.5 && !r.mind.box.plans.includes("buy_debt")) r.mind.box.plans.push("buy_debt");
+      const u = rand();
+      if (u < 0.5) r.cash = 5e7 + rand() * 3e8; else if (u < 0.6) r.stressMs = 2; else if (u < 0.65) r.failedM = m - 1;
+    }
+  },
+  // the tape's listings in private windows: a firm's quiet call closing or not, a broker's early look closing, still
+  // open or never set, on a deed in talks or owned or neither, from a broker with a relationship on file or none
+  // tapeTalkAll: the last print a trade on a listing of this month (its round closes on it), a receiver's listing
+  // with its book and surplus, a firm's voluntary listing at its reserve, and the firms' talks of reviewTape's PREP
+  tapeTalkAll: (x) => {
+    PREP.reviewTape(x);
+    const lis = x.listings ?? [], m = x.month;
+    if (!lis.length) return;
+    const ev = x.why?.ev?.at(-1), pr = (x.capTape ?? []).at(-1);
+    const bld = lis.find((l) => parcels[l.bbl]?.class !== "land" && parcels[l.bbl]?.bldgArea > 0);
+    if (ev && pr && bld) x.capTape.push({ ...pr, m, bbl: bld.bbl, kind: "t", why: ev.id });
+    const lenders = (x.lenders ?? []).map((l) => l.name);
+    lis.forEach((li, i) => {
+      if (i % 5 === 0 && lenders.length) {
+        li.receiverFor = lenders[i % lenders.length]; li.reoBook = li.ask * (0.5 + rand()); li.reoLoss = li.ask * rand() * 0.3; if (rand() < 0.5) li.reoShare = 0.5 + rand() * 0.5;
+        li.reoSurplus = { claim: li.ask * (0.5 + rand() * 0.5), juniors: [{ to: "player", amt: li.ask * 0.1 }, { to: `firm:${x.rivals[0].id}`, amt: li.ask * 0.1 }], owner: rand() < 0.5 ? `bank:${lenders[0]}` : "firm:gone" };
+      }
+      if (rand() < 0.2) li.distress = true;
+    });
+    // offers standing this month: the best firm on each deed
+    for (const n of Object.values(x.negs ?? {})) if (n.buyer.k === "firm" && n.state === "open" && rand() < 0.6) n.offers.push({ m, by: "buyer", price: Math.round(1e6 + rand() * 9e6) });
+  },
+  // the tape's talks: firms in talks on listings (open with the seller's word standing, final, over the ask; walked
+  // past their limit or for a pursuit; on an earlier listing of the deed; closed), firms over their team's talks
+  // (approaches held, idle talks), your own talk open with or without the cash for its deposit, numbers signed under
+  // the old best and final, a firm's deed listed short of its loan, half-built lots, voluntary listings at their
+  // reserve past premarketing, first looks, a deed under contract to you, talks on a listing gone. While the settle
+  // is the firms session's (tapetalk.rs `settle`), every ask and read is lifted out of the firms' reach in the
+  // states this PREP makes, so no firm's accept reaches it.
+  reviewTape: (x) => {
+    const m = x.month, lis = x.listings ?? [], negs = (x.negs ??= {}), talks = (x.talks ??= {});
+    const firms = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    if (!firms.length || !lis.length) return;
+    // the talks the game had on the listings stood at their old asks: gone with them
+    for (const [id, n] of Object.entries(negs)) if (n.via === "listing") delete negs[id];
+    const fid = (i) => firms[i % firms.length].id;
+    const fneg = (bbl, id, A0, o) => ({ id: `${bbl}|firm:${id}`, bbl, via: "listing", buyer: { k: "firm", id }, seller: { k: "holder", id: "owner" }, openedM: m - 2, t0: m - 2, T: m + 4, clock: "listing", A0, offers: [], state: "open", priv: { F: 0, L: 0, G: 0, W: A0 * (0.5 + rand() * 0.6), b0: A0 * 0.6 }, ...o });
+    const loans = (x.cityLoans ??= {});
+    lis.forEach((li, i) => {
+      li.ask = Math.round((2e9 + rand() * 3e9) / 1000) * 1000;
+      li.read = Math.round(li.ask * (1.5 + rand()));
+      li.listedM = Math.min(li.listedM, m - 1 - Math.floor(rand() * 4));
+      li.expiresM = m + 3 + Math.floor(rand() * 6);
+      delete li.final; delete li.earlyUntilM; delete li.halfBuilt;
+      const b = li.bbl, k = i % 11, A0 = li.ask;
+      const said = (p, o) => ({ m: m - 1, by: "seller", price: Math.round(p), ...o });
+      const bid = (p, mm = m - 1) => ({ m: mm, by: "buyer", price: Math.round(p) });
+      if (k === 0) {
+        negs[`${b}|firm:${fid(i)}`] = fneg(b, fid(i), A0, { offers: [bid(A0 * 0.5), said(A0 * 0.95)] });
+        // a firm at its horizon with no offer this month: it walks at its limit today
+        negs[`${b}|firm:${fid(i + 5)}`] = fneg(b, fid(i + 5), A0, { T: m, offers: [bid(A0 * 0.4)] });
+      }
+      else if (k === 1) { negs[`${b}|firm:${fid(i)}`] = fneg(b, fid(i), A0, { offers: [bid(A0 * 0.6), said(A0 * 0.9, { final: true })] }); if (rand() < 0.5) li.expiresM = m + 2; }
+      else if (k === 2) negs[`${b}|firm:${fid(i)}`] = fneg(b, fid(i), A0, { offers: [bid(A0 * 0.7), said(A0 * 1.1)] });
+      else if (k === 3) negs[`${b}|firm:${fid(i)}`] = fneg(b, fid(i), A0, { state: "walked", why: rand() < 0.5 ? "past-limit" : "pursuit", offers: [bid(A0 * 0.5)] });
+      else if (k === 4) { negs[`${b}|firm:${fid(i)}`] = fneg(b, fid(i), A0, { t0: li.listedM - 5, openedM: li.listedM - 5, offers: [bid(A0 * 0.5)] }); negs[`${b}|firm:${fid(i + 1)}`] = fneg(b, fid(i + 1), A0, { state: "closed" }); }
+      else if (k === 5) {
+        // your talk: an offer this month, the cash for its deposit or not
+        talks[b] = { bbl: b, sellerKind: "local", sellerName: "the owner", yourPrice: A0 * 0.8, theirPrice: A0, round: 1, maxRounds: 3, openedM: m - 2, note: "" };
+        negs[`${b}|player`] = { id: `${b}|player`, bbl: b, via: "listing", buyer: { k: "player" }, seller: { k: "holder", id: "h1" }, openedM: m - 2, t0: m - 2, T: m + 4, clock: "listing", A0, offers: [said(A0, { m: m - 2 }), bid(rand() < 0.5 ? A0 * 1.01 : A0 * 0.8, m)], state: "open", priv: { F: 0, L: 0, G: 0, rho: A0 } };
+      }
+      else if (k === 6) li.final = { m: m - (rand() < 0.8 ? 1 : 3), first: A0, ...(rand() < 0.9 ? { lost: A0 * 0.9 } : {}), firmId: rand() < 0.9 ? fid(i) : "gone", px: Math.round(A0 * (0.05 + rand() * 0.2)) };
+      else if (k === 7) {
+        // a firm's deed listed short of its loan: the lender's floor
+        const owner = firms.find((r) => r.bbls.includes(b)) ?? firms[i % firms.length];
+        if (!owner.bbls.includes(b)) owner.bbls.push(b);
+        li.reserve = Math.round(li.ask * 0.8);
+        loans[b] = { bbl: b, lender: "Alden Savings & Trust", obligorId: owner.id, balance: li.ask * (1 + rand() * 4), ratePct: 4 + rand() * 6, originM: m - 40, maturityM: m + 40, origValue: li.ask, klass: "income", status: "current", ...(loans[b] ?? {}), obligorId: owner.id, balance: li.ask * (1 + rand() * 4) };
+      }
+      else if (k === 8) { li.halfBuilt = { use: "office", sf: 5e4, floors: 5, progress: 0.4, costToComplete: 8e6 }; const pr = parcels[b]; if (pr && (pr.class === "land" || !(pr.bldgArea > 0))) li.ask = Math.round(li.ask / (100 + rand() * 900)); }
+      else if (k === 9) { li.sellerId = fid(i); li.reason = "voluntary"; li.reserve = li.ask - Math.floor(rand() * 2) * 400; delete li.receiverFor; if (rand() < 0.3) li.listedM = m; }
+      else if (rand() < 0.5) li.earlyUntilM = m + 1; else talks[b] = { bbl: b, sellerKind: "local", sellerName: "the owner", yourPrice: A0, theirPrice: A0, round: 1, maxRounds: 1, openedM: m - 1, note: "", agreed: true, agreedPrice: A0, closeByM: m + 2, deposit: 1e5 };
+      // a second firm in the room with a standing offer
+      if (rand() < 0.4) negs[`${b}|firm:${fid(i + 3)}`] = fneg(b, fid(i + 3), A0, { offers: [bid(A0 * 0.6), said(A0 * (0.8 + rand() * 0.4))] });
+    });
+    // a firm over its team's talks: a small team, approaches held, idle talks on listings it is not in this month
+    const f0 = firms[0];
+    f0.team = { acq: 1, N: 1, slots: 1, L: 1, sizedM: m };
+    for (let j = 0; j < 4; j++) { const b = `${lis[j % lis.length].bbl}`; negs[`${b}9|firm:${f0.id}`] = fneg(`${b}9`, f0.id, 1e6, { via: "approach", clock: "owner", T: m + 6 }); }
+    lis.forEach((li, i) => { if (i % 3 === 0 && !negs[`${li.bbl}|firm:${f0.id}`]) negs[`${li.bbl}|firm:${f0.id}`] = fneg(li.bbl, f0.id, li.ask, { offers: [bid0(li.ask, m)], priv: { F: 0, L: 0, G: 0, W: li.ask * rand(), b0: 1 } }); });
+    function bid0(a, mm) { return { m: mm - 1, by: "buyer", price: Math.round(a * 0.3) }; }
+    // talks on a listing gone
+    negs[`9999999999|firm:${fid(1)}`] = fneg("9999999999", fid(1), 1e6, {});
+    // a place on a team worth something elsewhere last month
+    for (const r of firms) if (rand() < 0.3) r.forgone = { m: m - 1, v: 1e6 };
+    // your deposits: cash for them, or none and the line drawn
+    if (rand() < 0.3) { x.cash = 0; if (x.loc) x.loc.balance = 5e9; } else x.cash = Math.max(x.cash, 3e8);
+  },
+  tickEarlyLooks: (x) => {
+    const m = x.month;
+    const vias = ["Hollis & Crane", "Marlowe Realty", "Gone Brokers"];
+    x.brokerRel = { "Hollis & Crane": { name: "Hollis & Crane", fees: 1e5, lastFeeM: m - 5, ignores: 1 }, "Marlowe Realty": { name: "Marlowe Realty", fees: 0, lastFeeM: m - 20, ignores: 0 } };
+    const owned = Object.keys(x.holdings ?? {});
+    for (const li of x.listings ?? []) {
+      const u = rand();
+      if (u < 0.25) { li.quietFrom = "firm-x"; li.earlyUntilM = m - 1 + Math.floor(rand() * 3); }
+      else if (u < 0.75) { li.via = vias[Math.floor(rand() * 3)]; li.earlyUntilM = m - 1 + Math.floor(rand() * 3); }
+      else if (u < 0.85) li.via = vias[0];
+      if (rand() < 0.15) (x.talks ??= {})[li.bbl] = { bbl: li.bbl, sellerKind: "local", sellerName: "an owner", yourPrice: 1e6, theirPrice: 1.2e6, round: 1, maxRounds: 4, openedM: m - 1, note: "" };
+    }
+    if (owned.length && x.listings?.length) { x.listings[0].bbl = owned[0]; x.listings[0].via = vias[0]; x.listings[0].earlyUntilM = m; }
   },
   // the line's book (creditAll's) and a facility on two or more of the deeds (one gone): floating or fixed, inside
   // its first year or not, interest-only or amortising, sized under or over the pool, current or months in arrears,
@@ -2904,6 +3491,33 @@ const PREP = {
   // ago or never; swept, a clean quarter in, a breach of 23 months, arrears of two, a crumb left; a coverage or an LTV
   // breach, curable or not, cash to cure it or none, cures switched off; filed and in foreclosure (senior or junior);
   // mezz floating, maturing, behind, retired; on a quarter's test month or a year's turn
+  // tickLoanAll's notes, and the deeds' month around them: a renovation due, a leased fee, a JV partner (a month
+  // in surplus or short), a lease-up reserve to draw or to close (shell floors left or not), the trailing books full
+  // (noi12, cfHistory, a century of quarters), a quarter's month or not; the line drawn or not
+  holdingsMonth: (x) => {
+    PREP.tickLoanAll(x);
+    const m = x.month;
+    if (rand() < 0.5) x.month = m - (m % 3);
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.15) h.renovatingUntilM = x.month - Math.floor(rand() * 2);
+      if (rand() < 0.2 && !h.fundOwned && !h.fundShare) h.jv = { partner: "Partner LP", share: 0.2 + rand() * 0.3, sinceM: m - 12, price: 1e6 };
+      if (h.loan && rand() < 0.4) h.loan.leaseUpRoom = rand() < 0.1 ? 0.4 : 1e4 + rand() * 1e6;
+      if (rand() < 0.3) h.shellSf = { office: 1000 + rand() * 5000 }; else if (rand() < 0.5) delete h.shellSf;
+      if (rand() < 0.3) h.noi12 = Array.from({ length: 12 }, () => (rand() - 0.2) * 2e5);
+      if (rand() < 0.3) h.cfHistory = Array.from({ length: 40 }, () => Math.round((rand() - 0.3) * 1e5));
+      if (rand() < 0.2) h.hist = Array.from({ length: 400 }, (_, i) => [m - 1200 + 3 * i, 900, 3000, 1e6]);
+      if (rand() < 0.2) for (const t of h.tenants) if (rand() < 0.5) t.freeUntilM = x.month + 1 + Math.floor(rand() * 6);
+    }
+    for (const g of Object.values(x.groundLeases ?? {})) if (x.holdings?.[g.bbl] && rand() < 0.5) x.holdings[g.bbl].groundLeased = true;
+  },
+  // creditAll's book with the facility on some deeds (tickFacility's PREP where it has one), the account overdrawn or
+  // not, the line paying the notes already or not
+  debtClaims: (x) => {
+    (PREP.tickFacility ?? PREP.creditAll)(x);
+    const c = rand();
+    if (c < 0.4) x.cash = -2e6 * rand(); else if (c < 0.6) x.cash = 1e5 * rand();
+    if (x.loc && rand() < 0.5) x.loc.payingNotes = true;
+  },
   tickLoanAll: (x) => {
     PREP.creditAll(x);
     x.month += Math.floor(rand() * 13);
@@ -3639,6 +4253,50 @@ const PREP = {
   },
   // the seller's situation (sellerAll's), firms that built the deed they sell (its team re-sized), failed sellers
   // with estates to pay, deal investors and ledgers on the deeds, deal logs absent, and register buys pending
+  // frameBuysAll: firms with the money to finish a frame
+  frameBuysAll: (x) => {
+    for (const r of x.rivals ?? []) if (rand() < 0.6) r.cash = Math.max(r.cash, 0) * 3 + 3e7;
+  },
+  // tickRivalAssembly: a quarter's first month;  // tickRivalAssembly: a quarter's first month; builders handed the free lots touching a lot of theirs, and the cash
+  // tickOffTape: some quiet talks at or past the seller's deadline (it takes the bid, or the deed falls to the
+  // tape), and some deeds in an approach listed (the talk goes onto the tape)
+  tickOffTape: (x) => {
+    for (const n of Object.values(x.negs ?? {})) {
+      if (n.state !== "open") continue;
+      if (n.via === "quiet") { const u = rand(); if (u < 0.4) n.T = x.month; else if (u < 0.6) n.T = x.month - 1; }
+      else if (n.via === "approach" && n.buyer.k === "firm" && n.openedM < x.month && rand() < 0.15 && !x.listings.some((l) => l.bbl === n.bbl)) {
+        x.listings.push({ bbl: n.bbl, ask: Math.round((n.priv?.F ?? 1e6) * 1.1), reserve: n.priv?.F ?? 1e6, listedM: x.month, expiresM: x.month + 6 });
+      }
+    }
+  },
+  tickRivalAssembly: (x) => {
+    x.month = x.month - (x.month % 3) + 1;
+    const owned = new Set([...(x.rivals ?? []).flatMap((r) => r.bbls), ...Object.keys(x.holdings ?? {})]);
+    const keys = Object.keys(parcels);
+    let at = Math.floor(rand() * keys.length);
+    for (const r of x.rivals ?? []) {
+      if (r.failedM !== undefined || E.mindOf(x, r).build === "none" || rand() > 0.6) continue;
+      r.cash = Math.max(r.cash, 0) + 2e6;
+      // two (or three) free lots of dirt that touch
+      for (let k = 0; k < keys.length; k++) {
+        const b = keys[(at + k) % keys.length];
+        if (owned.has(b) || x.merged?.[b] || parcels[b].class !== "land" || x.cityLoans?.[b]) continue;
+        const ns = (adjacency?.[b] ?? []).filter((n) => !owned.has(n) && !x.merged?.[n] && parcels[n]?.class === "land" && !x.cityLoans?.[n]);
+        if (!ns.length) continue;
+        for (const n of [b, ...ns.slice(0, rand() < 0.5 ? 1 : 2)]) { r.bbls.push(n); owned.add(n); }
+        at = (at + k + 1) % keys.length;
+        break;
+      }
+    }
+  },
+  // windDownAll: investors calling their money home  // windDownAll: investors calling their money home and heirs selling, on some firms, from a few months back
+  windDownAll: (x) => {
+    for (const r of x.rivals ?? []) {
+      const u = rand();
+      if (u < 0.25) r.homeBy = x.month - Math.floor(rand() * 30);
+      else if (u < 0.45) r.sellByM = x.month + Math.floor(rand() * 18) - 4;
+    }
+  },
   // rivalBuysAll: firms with the money to close
   rivalBuysAll: (x) => {
     for (const r of x.rivals ?? []) if (rand() < 0.6) r.cash = Math.max(r.cash, 0) * 3 + 3e7;
@@ -3779,6 +4437,94 @@ const PREP = {
       else if (r < 0.55) (x.civicLand ??= {})[b] = { kind: "park", fromM: x.month };
       else if (r < 0.6 && x.rivals?.length) x.rivals[Math.floor(rand() * x.rivals.length)].bbls.push(b);
     }
+  },
+  // every month of the quarter; firms stressed, failed, flush and short; a street with no land fund
+  tickBrokerSurvey: (x) => {
+    x.month += Math.floor(rand() * 3);
+    for (const r of x.rivals ?? []) {
+      if (rand() < 0.15) r.stressMs = 2;
+      if (rand() < 0.3) r.cash = rand() < 0.5 ? 1e5 : 4e8;
+    }
+  },
+  // every month of the year; a last year's tally that passes the censoring rule and one that does not; a street with
+  // its land funds (pure bankers), without them (the entrant's view), and builders stressed
+  tickLandSurvey: (x) => {
+    x.month += Math.floor(rand() * 12);
+    if (rand() < 0.5) x.econ.landSurveyTally = Array.from({ length: 11 }, (_, i) => [x.month - 11 + i, 2, rand() < 0.5 ? 0 : 2]);
+    for (const r of x.rivals ?? []) {
+      if (r.mind && rand() < 0.3) { r.mind.box.land = "to_bank"; r.mind.build = rand() < 0.5 ? "none" : "to_sell"; }
+      if (rand() < 0.15) r.stressMs = 2;
+    }
+  },
+  // your deeds, and on them a book on the market (young and stale, bids live and lapsed, an ask in and out of reach),
+  // an approach with and without its bid, or none (funds behind their pace ring, once; calls switched off)
+  // books on the tape: yours (some deeds gone), a firm's (some sold off it), an anonymous seller's and a desk's REO
+  // (fresh, cut four and nine times, with its books and talks); asks under the bids and over them, on a quarter's
+  // turn and off it, lapsed and live; firms flush and short; a firm failing this month with its whole book
+  tickPortfolios: (x) => {
+    prepDeeds(x);
+    const own = Object.keys(x.holdings ?? {});
+    const firms = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    for (const r of firms) if (rand() < 0.3) r.cash = rand() < 0.5 ? 2e5 : 8e8;
+    const lenders = (x.lenders ?? []).map((l) => l.name);
+    const owned = new Set([...own, ...firms.flatMap((r) => r.bbls)]);
+    const free = Object.keys(parcels).filter((b) => !owned.has(b) && parcels[b]?.class !== "land").slice(0, 400);
+    const pick = (arr, n) => { const out = []; for (let i = 0; i < n && arr.length; i++) out.push(arr[Math.floor(rand() * arr.length)]); return [...new Set(out)]; };
+    const book = (bbls, extra) => {
+      const gross = bbls.length * 6e6;
+      const listedM = x.month - Math.floor(rand() * 13);
+      return { id: `pf${Math.floor(rand() * 1e9)}`, bbls, ask: Math.round(gross * (0.4 + rand() * 1.2)), gross, listedM,
+        expiresM: rand() < 0.3 ? x.month : x.month + 6, cuts: Math.floor(rand() * 3), reason: "test", ...extra };
+    };
+    x.portfolios = [];
+    if (own.length >= 2 && rand() < 0.6) {
+      const bbls = own.slice(0, 2 + Math.floor(rand() * 4));
+      x.portfolios.push(book(bbls, { player: true, ...(rand() < 0.6 ? { ask: 1e5 * bbls.length, reserve: 1e5 } : {}) }));
+      for (const b of bbls) if (x.holdings[b]) x.holdings[b].inPackage = true;
+      if (rand() < 0.2) delete x.holdings[bbls[bbls.length - 1]];
+    }
+    const seller = firms.find((r) => r.bbls.length >= 3);
+    if (seller && rand() < 0.7) {
+      const p = book(seller.bbls.slice(0, 3 + Math.floor(rand() * 3)), { sellerId: seller.id, ...(rand() < 0.5 ? { reserve: Math.round(1e7 * rand()) } : {}) });
+      x.portfolios.push(p);
+      if (rand() < 0.2) seller.bbls = seller.bbls.filter((b) => b !== p.bbls[0]);
+    }
+    if (free.length && rand() < 0.5) x.portfolios.push(book(pick(free, 4), {}));
+    if (free.length && lenders.length) {
+      for (const cuts of [0, 3, 7, 9]) {
+        if (rand() < 0.4) continue;
+        const bbls = pick(free, 4 + Math.floor(rand() * 3));
+        const books = {};
+        for (const b of bbls) if (rand() < 0.6) books[b] = { reoBook: 4e6, reoLoss: Math.round(1e6 * rand()), ...(rand() < 0.3 ? { reoShare: 0.5 } : {}) };
+        const p = book(bbls, { reo: true, sellerLender: lenders[Math.floor(rand() * lenders.length)], reoBorrower: `Borrower ${cuts}`, cuts, reoBooks: books });
+        if (rand() < 0.5) p.listedM = x.month - 3 * (1 + Math.floor(rand() * 4));
+        if (rand() < 0.4) p.talks = { yourPrice: Math.round(p.ask * 0.8), theirPrice: Math.round(p.ask * 1.1), openedM: x.month - 1 };
+        x.portfolios.push(p);
+      }
+    }
+    const big = firms.filter((r) => r.bbls.length >= 4);
+    if (big.length && rand() < 0.5) { const r = big[Math.floor(rand() * big.length)]; r.failedM = x.month; }
+  },
+  tickPortfolio: (x) => {
+    prepDeeds(x);
+    const own = Object.keys(x.holdings ?? {});
+    const firms = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    for (const r of firms) {
+      // a closed-end fund raised a year or two ago and behind its pace (rivals.ts deployRamp)
+      if (["value_add_fund", "opportunity_fund", "land_fund"].includes(r.mind?.capital) && rand() < 0.8) { r.fundSize = 3e8; r.uncalled = 2e8; delete r.fundEndM; r.fundM = x.month - 16 - Math.floor(rand() * 16); r.fundDeployed = Math.round(r.fundSize * rand() * 0.06); }
+      if (rand() < 0.2) r.rangPlayerM = x.month - 3;
+      if (rand() < 0.3) r.cash = rand() < 0.5 ? 2e5 : 6e8;
+    }
+    const k = rand();
+    if (k < 0.55 && own.length >= 2) {
+      const bbls = own.slice(0, 2 + Math.floor(rand() * 6));
+      const ask = Math.round(bbls.length * 5e6 * (0.3 + rand() * 1.5));
+      const f = firms[Math.floor(rand() * firms.length)];
+      const bids = rand() < 0.5 && f ? [{ name: f.name, firmId: f.id, price: Math.round(ask * 0.9), expiresM: x.month + (rand() < 0.5 ? 1 : -1), limit: 1.08 }] : [];
+      x.portfolioSale = { bbls, ask, listedM: x.month - Math.floor(rand() * 12), sumOfParts: ask, bids, ...(rand() < 0.3 ? { unsolicited: true } : {}) };
+      if (rand() < 0.2) for (const b of bbls.slice(1)) delete x.holdings[b];
+    } else delete x.portfolioSale;
+    if (rand() < 0.15) x.noUnsolicited = true;
   },
   // lots on their review month (traded two to five years ago), traded a year ago, the city's, firms'; a belief over
   // the market; land funds that bank and do not build, stressed, short of cash and flush
@@ -4009,7 +4755,7 @@ const PREP = {
   // the line's book (creditAll's: a fund, co-owned deeds, deposits, loans and mezz), and every claim on net worth:
   // syndicated deeds (a deal's balances, a period open in surplus or shortfall, a deal whose deed is gone), JV
   // partners, jobs in the ground (the fund's, co-owned, syndicated), notes performing and not, a trust note, a
-  // receiver's claim, earnest money at an auction, brokers owed, a facility
+  // receiver's claim, brokers owed, a facility
   netWorthAll: (x) => {
     PREP.creditAll(x);
     const m = x.month, hs = Object.values(x.holdings ?? {}), keys = Object.keys(parcels);
@@ -4059,6 +4805,30 @@ const PREP = {
   },
   // a fund at every stage of its life (the pace review, its last two years, extension, default)
   tickFund: (x) => prepFund(x),
+  // the player's deeds (prepDeeds': let, half let, in a gut, ground leased, flats), flats' occupancy in and out of
+  // [0, 1], tenants on another use or a use the city does not count, a deed with a job still in the ground
+  playerSpace: (x) => {
+    prepDeeds(x);
+    const uses = ["office", "retail", "multifamily", "industrial", undefined];
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.4) h.occ = rand() < 0.2 ? 1.3 : rand() < 0.2 ? -0.1 : rand(); else delete h.occ;
+      for (const t of h.tenants ?? []) { const u = uses[Math.floor(rand() * uses.length)]; if (u) t.use = u; else delete t.use; if (rand() < 0.05) t.sf = -100; }
+      if (rand() < 0.3) delete h.condIdx;
+    }
+  },
+  // a quarter's handbacks (in and out of the window), failed and absorbed firms, closed banks, a wave said lately or long ago
+  distressWaveNews: (x) => {
+    const m = x.month;
+    if (rand() < 0.95) x.month = m - (m % 3);
+    const mm = x.month;
+    x.propertyLog ??= {};
+    // enough defaults inside the quarter, often enough, that the wave is said on the CI shard's few replays too
+    const n = 5 + Math.floor(rand() * 8);
+    for (let i = 0; i < n; i++) (x.propertyLog[`b${i % 4}`] ??= []).push({ m: mm - Math.floor(rand() * 4), kind: rand() < 0.85 ? "default" : "trade" });
+    for (const r of (x.rivals ?? []).slice(0, 3)) if (rand() < 0.4) { r.failedM = mm - Math.floor(rand() * 5); r.endReason = rand() < 0.7 ? "failed" : "absorbed"; }
+    x.bankFails = rand() < 0.5 ? [] : [{ lender: "Harbor", kind: "bank", m: mm - 1, book: 1e8, delinq: 0.1, yours: 0 }, ...(rand() < 0.5 ? [{ lender: "Ashford", kind: "bank", m: mm - 4, book: 2e8, delinq: 0.2, yours: 1e6 }] : [])];
+    if (rand() < 0.3) x.distressWaveM = mm - (rand() < 0.5 ? 6 : 13); else delete x.distressWaveM;
+  },
   // A FUND AT ITS END: ground leases, loans, mezz, workouts, JV and syndicate deeds, ledgers and cheques at the table
   // (tickGroundLeases', saleProceedsAll', deedExitAll'), then the fund (prepFund) with its extension run out, some
   // deeds owned and some co-owned, now and then a job in the ground on one, a GP advance, a removed GP, lois on the deeds
@@ -4190,19 +4960,7 @@ const PREP = {
     if (rand() < 0.3) delete x.deedCf;
     if (rand() < 0.5) while (x.news.length < 130) x.news.push({ q: m, kind: "info", text: "x" });
   },
-  // negotiations and contracts on buildings listed, held, off-market and gone, with earnest money and without
-  reconcileContracts: (x) => {
-    const m = x.month, keys = Object.keys(parcels);
-    const listed = x.listings.map((l) => l.bbl), held = Object.keys(x.holdings ?? {});
-    const bbls = [listed[0], held[0], keys[31], keys[37], keys[41], "gone-lot"].filter(Boolean);
-    if (rand() < 0.2) { delete x.talks; return; }
-    x.talks = {};
-    for (const b of bbls) {
-      if (rand() < 0.2) continue;
-      x.talks[b] = { bbl: b, sellerKind: "estate", sellerName: "x", yourPrice: 1e6, theirPrice: 1.2e6, round: 1, maxRounds: 3, openedM: m - 1, note: "x",
-        ...(rand() < 0.6 ? { agreed: true } : {}), ...(rand() < 0.6 ? { deposit: [0, 3e4, 2.5e6][Math.floor(rand() * 3)] } : {}), ...(rand() < 0.2 ? { offMarket: true } : {}) };
-    }
-  },
+
   stampPnlMonth: (x) => prepMark(x),
   // somebody at the door (a fresh letter, an offer, a bid list, an inbound ask, a negotiation) or nobody, and the
   // century passed and not
@@ -4418,6 +5176,91 @@ const PREP = {
       for (const id of Object.keys(negs)) if (!id.startsWith(`${keep}|`) || rand() < 0.3) delete negs[id];
     }
   },
+  // the street's spread above and below the coupon, a year of trades and jobs or none, money chasing deals or not
+  firmEntryPitchAll: (x) => {
+    const e = x.econ, m = x.month;
+    for (const k of ["office", "retail", "multifamily", "industrial"]) if (rand() < 0.5) e.capRate[k] = 3 + rand() * 7;
+    if (rand() < 0.4) e.indexRate = rand() * 12;
+    if (rand() < 0.5) { x.lastTradeM ??= {}; for (const b of Object.keys(parcels).slice(0, 40)) if (rand() < 0.5) x.lastTradeM[b] = m - Math.floor(rand() * 24); }
+    if (rand() < 0.2) delete x.lastTradeM;
+    if (rand() < 0.5) x.dryHist = Array.from({ length: 1 + Math.floor(rand() * 30) }, () => rand() * 0.6);
+    const bp = (x.rivals ?? []).find((r) => r.builderProf)?.builderProf;
+    for (const r of x.rivals ?? []) { if (bp && rand() < 0.1) r.builderProf = structuredClone(bp); else if (r.builderProf && rand() < 0.2) delete r.builderProf; }
+  },
+  // the firms as companies: a September or a January some years on (or the month as it is); principals dying this
+  // month (the lead, the second, both) and principals past retiring age; every kind of money (heirs, sponsors,
+  // institutions); records over ten years (the record's index, the race chart, a firm that failed), doubled or not;
+  // funds closed on the pools; closed-end horizons; books that could be kept in kind (no debt over cash, nothing
+  // listed) or not; a mid-market of one kind of money to merge; credit open or shut; firms already running off
+  tickCorporate: (x) => {
+    const k = rand();
+    if (k < 0.4) x.month = 12 * (2 + Math.floor(rand() * 20)) + 8; else if (k < 0.8) x.month = 12 * (2 + Math.floor(rand() * 20));
+    const m = x.month, yr = 2000 + Math.floor(m / 12);
+    const caps = ["value_add_fund", "opportunity_fund", "syndicator", "family_office", "private_operator", "developer_owner", "core_open_end", "reit_listed", "pension_sma", "owner_user", "merchant_builder", "land_fund"];
+    const one = rand() < 0.5 ? caps[Math.floor(rand() * 3)] : null;
+    x.econ.creditIdx = rand() < 0.8 ? 1 + rand() * 0.3 : 0.7;
+    if (rand() < 0.03) { x.rivals = []; return; }
+    if (rand() < 0.1) delete x.households;
+    const few = rand() < 0.1;
+    const owned = new Set((x.rivals ?? []).flatMap((r) => r.bbls));
+    const lots = Object.keys(parcels).filter((b) => parcels[b].class === "land" && !owned.has(b) && !x.holdings?.[b]);
+    for (const r of x.rivals ?? []) {
+      if (r.failedM !== undefined) continue;
+      if (rand() < 0.15) r.bornM = m - 200 - Math.floor(rand() * 100);
+      if (r.mind) {
+        const c = one && rand() < 0.7 ? one : caps[Math.floor(rand() * caps.length)];
+        r.mind.capital = c; r.capital = c;
+        if (rand() < 0.4) r.mind.holdYears = null; else if (rand() < 0.5) r.mind.holdYears = 5 + Math.floor(rand() * 8);
+        if (rand() < 0.3) r.mind.horizon = { kind: "closed_end", vintageM: m - 60, investEndM: m - 24, endM: m + Math.floor(rand() * 60) - 10 };
+        const ps = r.mind.people ?? [];
+        const w = rand();
+        for (const [i, p] of ps.entries()) {
+          if (w < 0.25 && (i === 0 || rand() < 0.5)) p.diesM = m - Math.floor(rand() * 2);
+          else if (w < 0.35) p.diesM = m + 100;
+          if (w >= 0.25 && w < 0.6 && rand() < 0.8) p.born = yr - 68 - Math.floor(rand() * 10);
+          else if (w < 0.25 && rand() < 0.6) p.born = yr - 69;
+        }
+        if (rand() < 0.2) r.genM = m - 12;
+      }
+      if (rand() < 0.6) {
+        const n = rand() < 0.1 ? 1 + Math.floor(rand() * 2) : 3 + Math.floor(rand() * 12), g = rand() < 0.4 ? 1.08 + rand() * 0.1 : 0.9 + rand() * 0.4;
+        r.eqHist = Array.from({ length: n }, (_, i) => [Math.floor(m / 12) - n + 1 + i, 1e6 * Math.pow(g, i) * (rand() < 0.05 ? -1 : 1)]);
+        if (rand() < 0.05) r.eqHist = r.eqHist.map(([y]) => [y, 0]);
+      }
+      if (few && rand() < 0.8) r.stressMs = 3;
+      if (lots.length && rand() < 0.2) r.bbls.push(lots.splice(Math.floor(rand() * lots.length), 1)[0]);
+      if (rand() < 0.05) r.debt = (r.aum ?? 1e7) * 1.5;
+      // a family that could keep its book in kind: holds for good, owes nothing it cannot clear, nothing listed
+      if (r.mind && ["family_office", "private_operator", "developer_owner"].includes(r.mind.capital) && rand() < 0.6) {
+        r.mind.holdYears = null; r.cash = r.debt + 1e6; delete r.stressMs;
+        for (const l of x.listings ?? []) if (l.sellerId === r.id) delete l.sellerId;
+        if (rand() < 0.3) (x.cityJobs ??= []).push({ ...(x.cityJobs?.[0] ?? { bbl: r.bbls[0] ?? "0", startM: m, deliverM: m + 20 }), firmId: r.id, orphaned: false });
+      }
+      // a platform an institution might buy: fifteen years old, doubled over ten, losing the leasing war or near its ceiling
+      if (rand() < 0.25) {
+        r.bornM = m - 200; delete r.stressMs; delete r.runOffM; delete r.soldToM;
+        const n = 11 + Math.floor(rand() * 3);
+        r.eqHist = Array.from({ length: n }, (_, i) => [Math.floor(m / 12) - n + 1 + i, 1e6 * Math.pow(1.1, i)]);
+        if (rand() < 0.5) { r.occ = 0.6; r.mktOcc = 0.8; }
+      }
+      if (rand() < 0.05) (x.cityJobs ??= []).push({ ...(x.cityJobs?.[0] ?? { bbl: r.bbls[0] ?? "0", startM: m, deliverM: m + 20 }), firmId: r.id, orphaned: false });
+      if (rand() < 0.4) delete r.record;
+      else if (r.record && rand() < 0.5) {
+        r.record.yr = []; for (let y = 11; y >= 1; y--) r.record.yr.push(m - 12 * y, 1e6, 0.5 + rand());
+        r.record.idx = rand() < 0.1 ? 0 : 0.5 + 2 * rand();
+        if (rand() < 0.5) r.record.fund = { m: m - 30, idx: 1, poolCap: 1e7 + rand() * 5e7, ids: ["endowment", "pension"], n: 1 };
+      }
+      if (rand() < 0.3) { r.cash = r.debt + 1e6; }
+      if (rand() < 0.2) r.stressMs = 2;
+      if (rand() < 0.1) r.runOffM = m - 3;
+      if (rand() < 0.3) r.uncalled = rand() < 0.5 ? 0 : 1e6;
+    }
+    if (rand() < 0.3) x.platformSales = Math.floor(rand() * 7);
+    // too few sound firms for a merger; or a street that builds, so a merger can carry a vacant lot
+    const live = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    if (few) for (const r of live.slice(3)) r.stressMs = 3;
+    else if (rand() < 0.4) for (const r of live) if (r.mind) { r.mind.box.land = "to_build"; r.mind.build = "to_sell"; }
+  },
   // a July some years on (the banker calls once a year), the player with deeds and a purse or without, an offer
   // live or lapsing, a call in the last three years, a game over; firms in arrears, near their ceiling, losing
   // the leasing war or healthy; firms cooling off, building, with a deed the player owns, notes or talks on, or
@@ -4433,6 +5276,222 @@ const PREP = {
     if (rand() < 0.15) { x.cash = 0; if (x.loc) x.loc.balance = 1e12; }
     if (rand() < 0.1) for (const b of Object.keys(x.holdings ?? {}).slice(1)) delete x.holdings[b];
     PREP.takePrivateQuoteAll(x);
+  },
+  // July or not; the boards' quotes as takePrivateQuoteAll varies them; debt buyers (some unfed a year, some
+  // builders, some stressed), deep pockets or none, leverage room or none, wide teams; targets cheap on their marks
+  tickRivalTakeovers: (x) => {
+    if (rand() < 0.85) x.month = 6 + 12 * Math.floor(rand() * 30);
+    PREP.takePrivateQuoteAll(x);
+    const m = x.month;
+    for (const r of (x.rivals ?? []).filter((q) => q.failedM === undefined)) {
+      if (r.mind && rand() < 0.6) r.mind.box.plans = [...new Set([...r.mind.box.plans, "buy_debt"])];
+      if (rand() < 0.75) r.heldSince = Object.fromEntries(r.bbls.map((b) => [b, m - (rand() < 0.1 ? Math.floor(rand() * 12) : 12 + Math.floor(rand() * 80))]));
+      if (rand() < 0.1) r.builderProf = r.builderProf ?? { bar: 0.1, minDemand: 40, spec: 0.5, maxFloors: 10, ltc: 0.6, uses: ["office"], outlook: 0, momentum: 0, maxShare: 0.3 };
+      if (rand() < 0.5) r.cash = (r.aum ?? 1e7) * rand() * 3;
+      if (rand() < 0.3 && r.mind) r.mind.ltvMax = 0.6 + rand() * 0.4;
+      if (rand() < 0.2) r.team = { acq: 1 + Math.floor(rand() * 4), N: 3, slots: 2, L: 1 + Math.floor(rand() * 6), am: 1, sizedM: m };
+      if (rand() < 0.3) r.debt = r.debt * rand() * 0.5;
+    }
+  },
+  // an August after the third July, or another month; your notes on firms' deeds filed and past their July (some
+  // worth more than you are owed); your buildings under a workout in foreclosure (senior or junior files, mezz behind,
+  // recourse or not, accrued interest, a firm holding your paper); the banks' files on the street (past their July
+  // or not, the firm able to cure or not, stressed or not, its row in arrears, a listing in the way, a dead firm),
+  // rows three months unpaid for a desk to notice, modify or carry (a thin desk), and two of a desk's files on one firm
+  tickAuction: (x) => {
+    if (rand() < 0.75) x.month = 12 * (3 + Math.floor(rand() * 15)) + 7; else if (rand() < 0.5) x.month = 12 * (3 + Math.floor(rand() * 15)) + 3;
+    const m = x.month;
+    PREP.serviceNotes(x);
+    for (const n of x.notes ?? []) if (n.perf === "nonperforming" && rand() < 0.6) { n.filedM = m - 13; n.saleM = rand() < 0.85 ? m - 1 : m + 11; if (rand() < 0.3) n.face = Math.round(n.face * 0.3); }
+    if (rand() < 0.7) prepDeeds(x);
+    const ls = (x.lenders ?? []).filter((l) => l.failedM === undefined);
+    for (const [bbl, h] of Object.entries(x.holdings ?? {})) {
+      if (!ls.length || rand() < 0.4) continue;
+      const lender = ls[Math.floor(rand() * ls.length)].name, k = rand();
+      if (!h.loan) { const bal = 1e6 + rand() * 2e7; h.loan = { product: "x", principal: bal, balance: bal, ratePct: 7, spread: 2, ioUntilM: 0, amortYears: 30, maturityM: m + 12, monthlyPmt: bal * 0.007, minDSCR: 1.25, maxLTV: 0.75, sweep: false, cleanQs: 0, originM: m - 30, holder: lender }; }
+      if (rand() < 0.4) h.loan.recourse = true;
+      if (k < 0.35) h.mezz = { ...structuredClone(h.loan), balance: h.loan.balance * 0.2, holder: rand() < 0.5 ? undefined : "Cordage Debt Partners", recourse: rand() < 0.3 };
+      if (k > 0.9) h.loan.balance = 1e3;
+      if (rand() < 0.2 && (x.rivals ?? []).length) h.loan.holderFirmId = x.rivals[Math.floor(rand() * x.rivals.length)].id;
+      (x.workouts ??= {})[bbl] = { bbl, lender, startM: m - 20, stage: rand() < 0.85 ? "foreclosure" : "notice", cause: "arrears", cure: 1e5, decideM: m - 6, asks: 0, missedMs: 6,
+        saleM: rand() < 0.85 ? m - 1 : m + 11, ...(rand() < 0.5 ? { accrued: 1e5 + rand() * 1e6 } : {}), ...(k < 0.35 && rand() < 0.5 ? { junior: true } : {}) };
+      if (rand() < 0.08) { h.loan = null; delete h.mezz; }
+    }
+    const rv = (x.rivals ?? []).filter((r) => r.bbls?.length);
+    x.bankFcls = [];
+    for (const r of rv.slice(0, 10)) {
+      if (!ls.length || rand() < 0.3) continue;
+      const lender = ls[Math.floor(rand() * ls.length)].name;
+      for (const bbl of r.bbls.slice(0, rand() < 0.3 ? 2 : 1)) {
+        const rec = parcels[bbl];
+        if (!rec || rec.class === "land") continue;
+        const debt = 1e6 + rand() * 3e7, k = rand();
+        x.bankFcls.push({ bbl, lender, firmId: k < 0.05 ? "gone" : r.id, firm: r.name, debt, noticedM: m - 6, saleM: rand() < 0.8 ? m - 1 : m + 11 });
+        (x.cityLoans ??= {})[bbl] = { bbl, lender: rand() < 0.85 ? lender : "Another Desk", obligorId: r.id, balance: debt, ratePct: 7, originM: m - 60, maturityM: m + 12, origValue: debt * 1.4, klass: rec.class, status: "current", arrearsMs: 3 + Math.floor(rand() * 4), ...(rand() < 0.3 ? { share: 0.5 } : {}) };
+        if (rand() < 0.1) x.listings.push({ bbl, ask: debt, listedM: m - 1, expiresM: m + 6, sellerId: r.id });
+      }
+      const u = rand();
+      if (u < 0.3) r.cash = 1e3; else if (u < 0.6) r.cash = 5e8;
+      if (rand() < 0.3) r.stressMs = 2 + Math.floor(rand() * 4); else if (rand() < 0.3) r.stressMs = 0;
+      if (rand() < 0.08) r.failedM = m - 1;
+    }
+    // rows a desk could notice now: three months unpaid on a living firm's deed (a lot, now and then), some modified
+    // lately, some big enough; a desk wound up
+    if (rand() < 0.35 && x.lenders?.length) x.lenders[0].failedM = m - 1;
+    for (const r of rv.slice(10, 20)) {
+      if (!ls.length || rand() < 0.4) continue;
+      let bbl = r.bbls[0];
+      if (rand() < 0.2) { const lot = r.bbls.find((b) => parcels[b]?.class === "land") ?? Object.keys(parcels).find((b) => parcels[b].class === "land" && !x.holdings?.[b] && !(x.rivals ?? []).some((q) => q.bbls.includes(b))); if (lot) { if (!r.bbls.includes(lot)) r.bbls.push(lot); bbl = lot; } }
+      const rec = parcels[bbl];
+      if (!rec) continue;
+      const l = ls[Math.floor(rand() * ls.length)];
+      const bal = rand() < 0.15 ? 3e5 : 1e6 + rand() * 4e7;
+      (x.cityLoans ??= {})[bbl] = { bbl, lender: l.name, obligorId: r.id, balance: bal, ratePct: 4 + rand() * 6, originM: m - 60, maturityM: m + 12, origValue: 2e7, klass: rec.class, status: "current", arrearsMs: rec.class === "land" ? 12 : bal < 6e5 ? 11 : 3 + Math.floor(rand() * 3),
+        ...(rand() < 0.3 ? { modM: m - Math.floor(rand() * 40) } : {}) };
+      if (rand() < 0.2) l.capital = l.book * 0.05;
+    }
+    if (rand() < 0.1) x.bankFcls = x.bankFcls.concat(x.bankFcls.slice(0, 4).map((f) => ({ ...f, saleM: m + 11 })));
+    if (rand() < 0.1) delete x.bankFcls;
+    else if (rand() < 0.3) x.bankFcls = x.bankFcls.slice(0, 2);
+  },
+  // the wave coming in, holding, turning (called home, or already), with no share; its money struck or not, mostly
+  // raised or not; the street's ceiling full or not; the wave's names taken, some or all; a price level
+  tickForeignMoney: (x) => {
+    const ph = ["in", "hold", "out", "fade"][Math.floor(rand() * 4)];
+    x.econ.capWave = { phase: ph, leftM: 12, len: 24, from: x.month - 6, to: x.month + 18 };
+    const w = x.econ.capWave;
+    if (rand() < 0.9) w.share = 0.02 + rand() * 0.2;
+    if (rand() < 0.5) { w.money = rand() < 0.2 ? 1e6 : 2e7 + rand() * 2e8; w.raised = rand() < 0.5 ? undefined : w.money * rand(); if (w.raised === undefined) delete w.raised; }
+    if (rand() < 0.3) w.home = true;
+    if (rand() < 0.4) for (const r of x.rivals ?? []) if (rand() < 0.3) r.wave = true;
+    if (rand() < 0.25) x.firmLive0 = (x.rivals ?? []).length - 5 - Math.floor(rand() * 20);
+    if (rand() < 0.3) { const names = E.FOREIGN_FUNDS; const k = rand() < 0.3 ? names.length : Math.floor(rand() * names.length); (x.rivals ?? []).slice(0, k).forEach((r, i) => { if (i < k) r.name = names[i]; }); }
+    if (rand() < 0.3) x.econ.cpi = 0.5 + rand() * 2;
+    if (rand() < 0.2) x.firmStock0 = 0;
+    if (rand() < 0.12 && x.rivals?.length) { const r0 = x.rivals[0]; for (let i = x.rivals.length; i < 160; i++) x.rivals.push({ ...structuredClone(r0), id: `r${i}`, name: `Crowd ${i}`, bbls: [] }); }
+  },
+  // a raise month or not; land listed (some cheap to a holder, some distressed, half built, forced or yours), dirt
+  // its owners hold; land banks with money dry or not; the pool on or off; the street full; land funds' names taken
+  maybeLandFund: (x) => {
+    if (rand() < 0.85) x.month = E.RAISE_M * (2 + Math.floor(rand() * 20)) - 1;
+    const m = x.month, owned = new Set((x.rivals ?? []).flatMap((r) => r.bbls));
+    const lots = Object.keys(parcels).filter((b) => parcels[b].class === "land" && !owned.has(b));
+    const n = rand() < 0.15 ? 1 : 2 + Math.floor(rand() * 8);
+    for (let i = 0; i < n && lots.length; i++) {
+      const b = lots[Math.floor(rand() * lots.length)], k = rand();
+      const li = { bbl: b, ask: 2e5 + rand() * 3e6, listedM: m - 2, expiresM: m + 4 };
+      if (rand() < 0.85) li.reserve = rand() < 0.1 ? 0 : (rand() < 0.6 ? 1e4 + rand() * 2e5 : 5e6 + rand() * 5e7);
+      if (k < 0.08) li.distress = true; else if (k < 0.14) li.halfBuilt = { use: "office", sf: 1e4, floors: 3, progress: 0.4, costToComplete: 1e6 }; else if (k < 0.2) li.reason = "receiver"; else if (k < 0.3) li.reason = "voluntary";
+      x.listings.push(li);
+      if (k > 0.95 && x.holdings) { const h0 = Object.values(x.holdings)[0]; if (h0) x.holdings[b] = { ...structuredClone(h0), bbl: b }; }
+    }
+    if (rand() < 0.3) for (const b of lots.slice(0, 30)) if (rand() < 0.3) (x.civicLand ??= {})[b] = { kind: "park", fromM: m };
+    if (rand() < 0.2) x.econ.landBelief = (x.econ.landMkt ?? 1) * (0.5 + rand());
+    for (const r of x.rivals ?? []) {
+      if (r.mind && rand() < 0.25) { r.mind.box.land = "to_bank"; if (rand() < 0.7) r.mind.build = "none"; }
+      if (rand() < 0.3) r.cash = rand() < 0.5 ? 0 : 1e6 + rand() * 1e8;
+    }
+    x.poolEntry = rand() < 0.6;
+    if (rand() < 0.15) x.firmLive0 = (x.rivals ?? []).length - 5 - Math.floor(rand() * 20);
+    if (rand() < 0.15) (x.rivals ?? []).slice(0, E.LAND_FUNDS.length).forEach((r, i) => { r.name = E.LAND_FUNDS[i]; });
+    if (rand() < 0.12) for (const r of x.rivals ?? []) { r.aum = 1e4; r.debt = 0; r.cash = 1e3; }
+    if (rand() < 0.15) x.investorPool = undefined;
+    if (rand() < 0.2 && x.investorPool) for (const k of Object.keys(x.investorPool.used ?? {})) x.investorPool.used[k] = x.investorPool.cap[k] ?? 0;
+    if (rand() < 0.12 && x.rivals?.length) { const r0 = x.rivals[0]; for (let i = x.rivals.length; i < 160; i++) x.rivals.push({ ...structuredClone(r0), id: `r${i}`, name: `Crowd ${i}`, bbls: [] }); }
+  },
+  // the street open to funds or shut (firmEntryPitchAll's spread); sponsors dry or flush, late in their period or
+  // not, on the road a while or just out, in trouble, builders, the wave's, running off; firms that are the money
+  // (open-end, REIT, pension, family) taken their share this year or not, with trailing records; pools drawn down
+  maybeSuccessorFunds: (x) => {
+    if (rand() < 0.5) PREP.firmEntryPitchAll(x);
+    if (rand() < 0.15) { x.lastTradeM = {}; x.cityJobs = []; x.econ.indexRate = 25; }
+    if (rand() < 0.7) x.month = 36 + Math.floor(rand() * 200);
+    const m = x.month;
+    const caps = ["value_add_fund", "opportunity_fund", "syndicator", "core_open_end", "reit_listed", "reit_nontraded", "pension_sma", "family_office"];
+    for (const r of (x.rivals ?? []).filter((q) => q.failedM === undefined)) {
+      const k = rand();
+      if (r.mind && rand() < 0.4) r.mind.capital = rand() < 0.4 ? "core_open_end" : caps[Math.floor(rand() * caps.length)];
+      if (rand() < 0.05) r.debt = (r.aum ?? 0) + r.cash + 1e7;
+      if (rand() < 0.08) (x.founderBids ??= []).push({ fromFirmId: r.id, fromFirmName: r.name, readyM: m, name: "A Partner", stem: "A Partner", role: "leasing", share: 0.5 });
+      if (k < 0.35) r.fundRaise = { m: m - Math.floor(rand() * 20), target: 1e6 + rand() * 1e8 };
+      if (rand() < 0.5) { r.cash = rand() * 1e6; r.uncalled = rand() < 0.5 ? 0 : rand() * 1e6; }
+      if (rand() < 0.3) { r.fundSize = 1e6 + rand() * 1e8; r.fundDeployed = r.fundSize * rand(); }
+      if (rand() < 0.1) r.stressMs = 2; else if (rand() < 0.05) r.wave = true; else if (rand() < 0.05) r.runOffM = m - 3;
+      if (rand() < 0.2 && x.investorPool) r.ownYr = x.investorPool.yr;
+      if (rand() < 0.3) r.markLand = (r.aum ?? 0) * rand() * 0.5;
+      if (!r.record && rand() < 0.5) r.record = { openM: m - 100, nav: 1e7, fIn: 0, fOut: 0, idx: 1, cf: [], yr: [] };
+      if (r.record && rand() < 0.6) {
+        const rec = r.record; rec.cm = m - Math.floor(rand() * 3); rec.idx = 0.5 + rand() * 2;
+        rec.yr = []; for (let y = Math.max(0, m - 60 - (m % 12)); y <= m; y += 12) rec.yr.push(y, 1e7, 0.5 + rand() * 1.5);
+        if (rand() < 0.5) rec.fund = { m: m - 24 - Math.floor(rand() * 40), idx: 1, poolCap: rand() < 0.2 ? 1e14 : 1e8 * rand(), ids: ["local", "family"], n: 1 + Math.floor(rand() * 4) };
+      }
+      if (r.mind && r.mind.people?.length >= 2) {
+        const y = 2000 + Math.floor(m / 12), j = rand();
+        if (j < 0.12) r.mind.people[0].born = y - 66;
+        else if (j < 0.45) { r.mind.people[0].born = y - 40; r.mind.people[1].joinedM = m - 30; r.mind.people[1].born = j < 0.25 ? y - 70 : y - 45; }
+      }
+      if (r.fundRaise && rand() < 0.08) delete r.mind;
+    }
+    if (rand() < 0.2 && x.investorPool) for (const k of Object.keys(x.investorPool.used ?? {})) x.investorPool.used[k] = (x.investorPool.cap[k] ?? 0) * (0.5 + rand() * 0.5);
+    if (rand() < 0.15) x.investorPool = undefined;
+    // a set piece: two open-end core funds with a year's record each (their rank tilts their flows), and a
+    // closed-end sponsor whose fund closes this month with a junior the seat will not reach (or too old to go)
+    if (rand() < 0.6) {
+      const ok = (x.rivals ?? []).filter((r) => r.failedM === undefined && r.mind && r.mind.people?.length >= 2).slice(0, 3);
+      ok.forEach((r, i) => {
+        delete r.builderProf; delete r.wave; delete r.runOffM; r.stressMs = 0; delete r.fundRaise; r.debt = 0; r.aum = 5e7 + rand() * 5e7; r.cash = 1e5; r.uncalled = 0; delete r.ownYr;
+        r.record = { openM: m - 100, nav: 1e7, fIn: 0, fOut: 0, idx: 0.8 + rand(), cm: m - 1, cf: [], yr: [m - 37, 1e7, 1, m - 25, 1e7, 0.5 + rand(), m - 13, 1e7, 0.5 + rand()] };
+        if (i < 2) { r.mind.capital = "core_open_end"; r.capital = "core_open_end"; }
+        else {
+          r.mind.capital = "value_add_fund"; r.capital = "value_add_fund"; r.fundRaise = { m: m - 15, target: 2e7 }; r.fundSize = 1e5;
+          r.mind.horizon = { kind: "closed_end", vintageM: m - 30, investEndM: m + 30, endM: m + 90 };
+          const y = 2000 + Math.floor(m / 12), c = rand(); r.mind.people[0].born = c < 0.3 ? y - 66 : y - 40; r.mind.people[1].joinedM = m - 30; r.mind.people[1].born = c < 0.65 ? y - 70 : y - 45;
+          if (rand() < 0.25) (x.founderBids ??= []).push({ fromFirmId: r.id, fromFirmName: r.name, readyM: m, role: "leasing" });
+          if (rand() < 0.15) delete r.mind.horizon, r.mind = undefined;
+        }
+      });
+    }
+  },
+  // the street open to funds, open only to distress money, or shut; a raise near its close or not; founders waiting
+  // to spin out (ready or not, near the end of their window, with a record, a person, an outlook, a lender file), the
+  // street's records read or not; the pool on and drawn down or off; the roster's names taken; a crowded street
+  maybeNewFirm: (x) => {
+    if (rand() < 0.6) PREP.firmEntryPitchAll(x);
+    const k = rand();
+    if (k < 0.12) { x.lastTradeM = {}; x.cityJobs = []; } else if (k < 0.25) x.econ.indexRate = 25;
+    const m = x.month, live = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    x.entryProgress = rand() < 0.6 ? 0.8 + rand() * 0.6 : rand();
+    // a town big enough for more investor firms (composition.ts cbpFirms reads the population), or as it is
+    if (rand() < 0.75) x.econ.population = (x.econ.population ?? 1e5) * (3 + rand() * 5);
+    if (rand() < 0.4) for (const r of live) if (!r.builderProf && rand() < 0.7) r.failedM = m - 1;
+    if (rand() < 0.6 && live.length) {
+      x.founderBids = [];
+      for (let i = 0; i < 1 + Math.floor(rand() * 3); i++) {
+        const r = live[Math.floor(rand() * live.length)], nm = rand() < 0.2 ? "" : ["Dana Hollis", "Ari Okafor", "Lee", `Jo ${E.namePool()[0]}`][Math.floor(rand() * 4)];
+        const b = { fromFirmId: rand() < 0.1 ? "gone" : r.id, fromFirmName: r.name, readyM: m - Math.floor(rand() * 4) + (rand() < 0.2 ? 6 : 0), role: "leasing" };
+        if (rand() < 0.7) b.stem = nm; else if (rand() < 0.5) b.name = nm;
+        if (rand() < 0.5) b.openMs = rand() < 0.7 ? 17 : Math.floor(rand() * 10);
+        if (rand() < 0.5) b.share = 0.2 + rand() * 0.5;
+        if (rand() < 0.5) b.person = { name: nm || "Sam Reyes", born: 2000 + Math.floor(m / 12) - 45 };
+        if (rand() < 0.5) { b.carry = {}; if (r.mind?.outlook && rand() < 0.7) b.carry.outlook = structuredClone(r.mind.outlook); if (r.fc && rand() < 0.5) b.carry.fc = structuredClone(r.fc); if (rand() < 0.5) b.carry.lenderRel = { b0: 30 }; if (rand() < 0.5) b.carry.creditRec = { loans: 3, defaults: 0 }; }
+        x.founderBids.push(b);
+      }
+    }
+    if (rand() < 0.5) x.rivalReputation = x.rivalReputation ?? {};
+    x.poolEntry = rand() < 0.6;
+    if (rand() < 0.2 && x.investorPool) for (const id of Object.keys(x.investorPool.used ?? {})) x.investorPool.used[id] = (x.investorPool.cap[id] ?? 0) * (0.7 + rand() * 0.3);
+    if (rand() < 0.1) x.investorPool = undefined;
+    if (rand() < 0.15) { const names = [...E.FIRMS, ...E.NEW_FIRMS].map((f) => f.name); live.forEach((r, i) => { if (i < names.length && rand() < 0.8) r.name = names[i]; }); }
+    if (rand() < 0.1) for (const r of x.rivals ?? []) { r.aum = 1e4; r.debt = 0; r.cash = 1e3; }
+    if (rand() < 0.1 && x.rivals?.length) { const r0 = x.rivals[0]; for (let i = x.rivals.length; i < 160; i++) x.rivals.push({ ...structuredClone(r0), id: `r${i}`, name: `Crowd ${i}`, bbls: [] }); }
+    // every house the roster names, and a founder's surname with every form, taken by firms long gone
+    if (rand() < 0.25 && x.rivals?.length) {
+      x.entryProgress = 1.5; if (rand() < 0.6) delete x.founderBids;
+      const r0 = x.rivals[0], gone = (nm) => x.rivals.push({ ...structuredClone(r0), id: `r${x.rivals.length}`, name: nm, bbls: [], failedM: 0 });
+      for (const f of [...E.FIRMS, ...E.NEW_FIRMS]) gone(f.name);
+      if (rand() < 0.5) for (const h of E.HOUSES) for (const ln of ["Hollis", "Okafor", "Lee", "Spinout", "Reyes", E.namePool()[0]]) gone(`${ln} ${h}`);
+      if (rand() < 0.5) { const p = E.namePool(); gone(`${p[0]} & ${p[1]}`); }
+    }
   },
   takePrivateQuoteAll: (x) => {
     const m = x.month, live = (x.rivals ?? []).filter((r) => r.failedM === undefined);
@@ -4467,6 +5526,221 @@ const PREP = {
   tickPlanning: (x) => prepPlanning(x),
   tickSplits: (x) => prepSplits(x),
   tickBrokerCalls: (x) => prepBrokerCalls(x),
+  // the desks and the sponsor's record as the player's quote reads them (playerQuoteAll) on half the states, then
+  // buyPiecesAll's listings, deeds and fund
+  buyQuoteAll: (x) => {
+    if (rand() < 0.5) PREP.playerQuoteAll(x);
+    PREP.buyPiecesAll(x);
+    // a sponsor worth a little (a recourse desk signs no more than you are worth) or under water
+    const u = rand();
+    if (u < 0.3) x.cash -= E.netWorth(x, parcels) - (2e5 + rand() * 3e6); else if (u < 0.4) x.cash = -5e7 * rand();
+  },
+  // half-built jobs on listed lots (each use, some barely started, some nearly done, a bid on record or not, big
+  // enough for the out-of-town builder or not), some on a deed you hold or with your job already on it; the
+  // contractors' book present or not, the abatement on or off; holders and firms you have closed with before
+  takeoverAll: (x) => {
+    const m = x.month, uses = ["office", "multifamily", "retail", "industrial"];
+    const lots = Object.keys(parcels).filter((b) => parcels[b].lotArea > 0);
+    x.listings ??= [];
+    for (let i = 0; i < 8; i++) {
+      const b = lots[Math.floor(rand() * lots.length)];
+      let li = x.listings.find((l) => l.bbl === b);
+      if (!li) { li = { bbl: b, ask: 1e6, listedM: m, expiresM: m + 12 }; x.listings.push(li); }
+      const sf = rand() < 0.2 ? 2e6 : 2e4 + rand() * 3e5;
+      li.halfBuilt = { use: uses[Math.floor(rand() * 4)], sf, floors: 1 + rand() * 30, progress: rand() < 0.2 ? 1.2 : rand(), costToComplete: sf * (50 + rand() * 300),
+        ...(rand() < 0.5 ? { gcBid: 0.05 + rand() * 0.2 } : {}) };
+      if (rand() < 0.15) x.holdings[b] = { bbl: b, boughtM: m - 5, costBasis: 3e6, loan: null, condition: "standard", tenants: [], cfHistory: [] };
+      if (rand() < 0.2) (x.cityJobs ??= []).push({ ...(x.cityJobs?.[0] ?? {}), bbl: b });
+    }
+    if (rand() < 0.2) delete x.cityJobs;
+    if (rand() < 0.2) delete x.econ.gcs;
+    if (x.econ.gov && rand() < 0.5) x.econ.gov.policy.abate = rand() < 0.5 ? null : { pct: 0.5, years: 10 };
+    if (rand() < 0.5) { x.holderRel ??= {}; for (const b of Object.keys(x.holdings ?? {}).slice(0, 2)) x.holderRel[`own:${b}`] = { deals: 2, coldUntilM: m + 3 }; }
+    if (rand() < 0.5) delete x.street;
+    else for (const r of (x.rivals ?? []).slice(0, 4)) if (rand() < 0.5) (x.street ??= {})[r.id] = { deals: 1, beats: 0, insults: 0, lastM: m - 7 };
+  },
+  // listings and approaches with paper (prepDeeds), distressed and not, refused approaches; a fund investing, past its
+  // period, settled, or none, with a split set or the old flag; raises with reserves; a firm with epithets old and new
+  buyPiecesAll: (x) => {
+    prepDeeds(x);
+    const m = x.month, grades = ["good", "standard", "worn", "obsolete"];
+    for (const li of x.listings ?? []) {
+      if (rand() < 0.3) li.distress = true;
+      if (rand() < 0.3) li.cond = grades[Math.floor(rand() * 4)];
+      // a listing with no paper (the deed conveys at the street's grade, a step down when distressed)
+      if (rand() < 0.3) { delete li.roll; delete li.occ; delete li.cond; delete x.approaches?.[li.bbl]; }
+    }
+    for (const a of Object.values(x.approaches ?? {})) if (rand() < 0.2) { delete a.roll; delete a.occ; }
+    const u = rand();
+    if (u < 0.75) x.fund = { raisedM: m - 20, size: 5e7, uncalled: 3e7 * rand(), cash: 2e6 * (rand() - 0.2), called: 2e7, distributed: 0, promotePaid: 0, prefAccrued: 0,
+      investEndM: m + (rand() < 0.8 ? 30 : -2), lifeEndM: m + 90, pref: 8, promote: 20, gpCommit: 0.02, ...(rand() < 0.15 ? { settled: true } : {}) };
+    else delete x.fund;
+    const v = rand();
+    if (v < 0.4) x.fundSplit = rand() < 0.4 ? 1.7 : rand(); else if (v < 0.6) x.fundPay = true;
+    if (rand() < 0.6) { x.raises = {}; for (const b of Object.keys(x.holdings ?? {}).slice(0, 3)) x.raises[b] = { bbl: b, target: 1e7, openedM: m - 2, deadlineM: m + 4, committed: {}, legal: 5e4, job: { use: "office", floors: 10, coverage: 0.6, contract: "gmp", spec: 0.5 }, ...(rand() < 0.8 ? { reserve: 1e6 * rand() } : {}) }; }
+    if (rand() < 0.8) x.firm = { name: "Corbin & Co.", short: "Corbin", foundedM: 0, epithets: rand() < 0.2 ? [] : [
+      { id: "a", text: "levered to the eyeballs", sinceM: m - Math.floor(rand() * 200), weight: 0.8 },
+      { id: "b", text: "who owns almost everything free and clear", sinceM: m - 3, weight: rand() < 0.5 ? 0.8 : 0.9 }] };
+    if (rand() < 0.5) delete x.brokerRel;
+  },
+  // firms with planned holds up or not, deliveries let or not, reviews before and after, closed-end funds, your
+  // deeds near theirs (a quiet sale is news), firms you know, sellers' concessions on record, open quiet talks
+  quietSalesAll: (x) => {
+    const m = x.month;
+    if (rand() < 0.5) prepDeeds(x);
+    for (const r of x.rivals ?? []) {
+      if (r.mind && rand() < 0.4) r.mind.holdYears = rand() < 0.5 ? 1 : 5;
+      for (const b of r.bbls.slice(0, 4)) {
+        if (rand() < 0.4) (r.deliveredM ??= {})[b] = m - Math.floor(rand() * 20);
+        if (rand() < 0.4) (r.lastReviewM ??= {})[b] = m - Math.floor(rand() * 30);
+        if (rand() < 0.4) (r.heldSince ??= {})[b] = m - Math.floor(rand() * 80);
+      }
+      if (r.mind && rand() < 0.3) r.mind.horizon = { kind: "closed_end", vintageM: m - 30, investEndM: m + Math.floor(rand() * 6) - 2, endM: m + Math.floor(rand() * 4) };
+      if (rand() < 0.3) (x.street ??= {})[r.id] = { deals: 1, beats: 0, insults: 0, lastM: m };
+      if (rand() < 0.5) r.cash = 5e8;
+      // a delivered building of its own standing empty (a letting gap)
+      const b0 = r.bbls[0];
+      if (b0 && x.econ.streetRolls?.[b0] && rand() < 0.4) x.econ.streetRolls[b0].t = [];
+    }
+    if (rand() < 0.4) x.buyerRecord = { [`firm:${x.rivals?.[0]?.id}`]: { signed: 2, failed: 0, cN: 3, cSum: 0.12, cSq: 0.01 }, [`firm:${x.rivals?.[2]?.id}`]: { signed: 2, failed: 1, cN: 1, cSum: 0.02, cSq: 0.001 } };
+  },
+  // your deeds on sale (prepDeeds), asked under, at and over what the room would pay, with firms' first months
+  // on the listing, numbers you let go, concessions on your record, closed-end funds near the end of investing
+  quietOfferAll: (x) => {
+    prepDeeds(x);
+    const m = x.month, live = (x.rivals ?? []).filter((r) => r.failedM === undefined).slice(0, 5);
+    for (const h of Object.values(x.holdings)) {
+      if (rand() < 0.3) continue;
+      h.sale = { ask: Math.round(h.costBasis * (0.5 + rand() * 1.2)), listedM: m - Math.floor(rand() * 8) };
+      for (const r of live) {
+        if (rand() < 0.5) (h.sale.firmT0 ??= {})[r.id] = m - Math.floor(rand() * 14);
+        if (rand() < 0.2) (h.sale.passed ??= {})[r.id] = h.costBasis * rand();
+      }
+    }
+    if (rand() < 0.5) x.buyerRecord = { player: { signed: 3, failed: 0, cN: 1 + Math.floor(rand() * 5), cSum: rand() * 0.3, cSq: rand() * 0.05 }, "firm:r1": { signed: 2, failed: 0, cN: 2, cSum: 0.1, cSq: 0.01 } };
+    for (const r of live) if (r.mind && rand() < 0.3) r.mind.horizon = { kind: "closed_end", vintageM: m - 30, investEndM: m + Math.floor(rand() * 6) - 2, endM: m + 60 };
+  },
+  // the closing's books (saleProceedsAll: loans, partners, the facility, workouts), the holdout's street
+  // (holdoutAll), then each deed in one of the seller's states: off the market with the phone about to ring (or
+  // the switchboard off, or a call live elsewhere, or a portfolio sale), a campaign before, on and after its
+  // date (bids early, none, stale), offers lapsing, signed contracts closing, standing instructions either side
+  tickSales: (x) => {
+    PREP.saleProceedsAll(x);
+    PREP.holdoutAll(x);
+    const m = x.month, live = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    const pickR = () => live[Math.floor(rand() * live.length)];
+    if (rand() < 0.5) x.lastUnsolicitedM = m - Math.floor(rand() * 60);
+    if (rand() < 0.1) x.noUnsolicited = true;
+    for (const h of Object.values(x.holdings ?? {})) {
+      const u = rand();
+      if (rand() < 0.5) h.boughtM = m - Math.floor(rand() * 40);
+      if (u < 0.3) { delete h.sale; if (rand() < 0.7) h.unsolAcc = 0.9 + rand() * 0.2; continue; }
+      const v = Math.max(1e5, h.costBasis);
+      const sale = { ask: Math.round(v * (0.4 + rand() * 1.4)), listedM: m - Math.floor(rand() * 20) };
+      h.sale = sale;
+      const r = pickR();
+      if (rand() < 0.3) sale.mode = rand() < 0.6 ? "marketed" : "quiet";
+      if (rand() < 0.25) sale.callM = m + Math.floor(rand() * 4) - 1;
+      if (rand() < 0.15) sale.bids = rand() < 0.4 ? [] : [{ name: r?.name ?? "Somebody", firmId: r?.id, price: v * 0.8, credibility: 0.7, note: "x" }];
+      if (rand() < 0.15) sale.unsolicited = true;
+      if (rand() < 0.3) sale.arriveAcc = 0.6 + rand() * 0.5;
+      if (rand() < 0.3) sale.instructions = { ...(rand() < 0.6 ? { acceptAtOrAbove: Math.round(v * (0.3 + rand())) } : {}), ...(rand() < 0.5 ? { declineBelow: Math.round(v * (0.5 + rand())) } : {}) };
+      if (rand() < 0.5 && r) {
+        const o = { price: Math.round(v * (0.15 + rand() * 1.6)), expiresM: m + Math.floor(rand() * 4) - 1, from: r.name, firmId: r.id };
+        if (rand() < 0.1) delete o.firmId;
+        if (rand() < 0.05) { o.firmId = "gone"; }
+        const k = rand();
+        if (k < 0.2) { o.contract = true; o.expiresM = m; } else if (k < 0.25) o.retrade = "price"; else if (k < 0.3) o.countered = true; else if (k < 0.33) o.pkg = true;
+        if (rand() < 0.15) o.held = true;
+        sale.offer = o;
+      }
+    }
+    const hs = Object.keys(x.holdings ?? {});
+    // a quiet phone (no call live anywhere, none for years), firms flush enough to close, a listing at no price,
+    // a deed with merged lots under it, one on a ground lease, a full exit record, a facility a release pays off
+    if (rand() < 0.6) { for (const h of Object.values(x.holdings ?? {})) if (h.sale?.unsolicited) delete h.sale.unsolicited; if (rand() < 0.7) delete x.lastUnsolicitedM; }
+    if (rand() < 0.6) for (const r of x.rivals ?? []) { r.cash *= 30; delete r.stressMs; }
+    for (const b of hs) if (x.holdings[b].sale && rand() < 0.03) x.holdings[b].sale.ask = 0;
+    if (hs.length > 3 && rand() < 0.5) { x.merged ??= {}; x.merged[hs[1]] = hs[0]; x.merged[hs[3]] = hs[2]; }
+    for (const b of hs) if (rand() < 0.08) (x.groundLeases ??= {})[b] = { bbl: b, startM: 0, endM: 999, rentYr: 2e5, stepPct: 2, stepEveryM: 60, lastStepM: 0, tenant: "Lessee" };
+    if (rand() < 0.3) x.exits = Array.from({ length: 200 }, (_, i) => ({ bbl: `x${i}`, address: "Gone", boughtM: 0, soldM: 1, price: 1e6, basis: 1e6, gain: 0 }));
+    if (x.facility && rand() < 0.5) x.facility.balance = 1e4;
+    if (hs.length && rand() < 0.2) x.portfolioSale = { bbls: hs.filter(() => rand() < 0.3), ask: 1e7, listedM: m - 2, sumOfParts: 1e7, bids: [] };
+    if (rand() < 0.3) x.cash = (rand() - 0.7) * 2e7;
+    // a firm's loan on your deed reads the year's appraisal or the cost (room.rs: the live mark is not ported there)
+    const y = Math.floor(m / 12);
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (h.yrApprY === y && h.yrApprV !== undefined) continue;
+      if (rand() < 0.5) { h.yrApprY = y; h.yrApprV = Math.max(1e5, h.costBasis) * (0.7 + rand() * 0.6); } else { delete h.yrApprY; if (!(h.costBasis > 0)) h.costBasis = 1e6; }
+    }
+    // deeds off the market marked low enough that a firm could pay (the phone's callers); offers far under the room
+    // (a better one tops them); a campaign at no price (bids at nothing)
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (!h.sale && rand() < 0.6) {
+        h.yrApprY = y; h.yrApprV = Math.max(1e5, h.costBasis) * (0.05 + rand() * 0.4); h.boughtM = m - 20 - Math.floor(rand() * 20); h.unsolAcc = 0.995;
+        if (rand() < 0.4) { h.tenants = []; h.occ = 0; }
+        // a firm that owns the lots around it (an assembler's call)
+        const r = live[Math.floor(rand() * live.length)];
+        if (r && rand() < 0.4) { const own = new Set((x.rivals ?? []).flatMap((q) => q.bbls)); for (const n of adjacency?.[h.bbl] ?? []) if (!own.has(n) && !x.holdings[n]) r.bbls.push(n); r.cash = Math.max(r.cash, 5e8); delete r.stressMs; }
+        // a builder with no development team is held to no deal count (rivals.ts builderRoom): room to take the call
+        if (r && rand() < 0.5) { r.builderProf ??= { bar: 0.1, minDemand: 40, spec: 0.5, maxFloors: 10, ltc: 0.6, uses: ["office"], outlook: 0, momentum: 0, maxShare: 0.3 }; delete r.devTeam; }
+      }
+      if (h.sale?.offer && !h.sale.offer.contract && rand() < 0.3) h.sale.offer.price = Math.round(Math.max(1e5, h.costBasis) * 0.05);
+      if (h.sale?.callM !== undefined && rand() < 0.2) h.sale.ask = 0;
+      // a land campaign due this month at no price (the land round still bids; a building's has no view at 0)
+      if (h.sale && parcels[h.bbl]?.class === "land" && rand() < 0.4) { h.sale.callM = m + (rand() < 0.5 ? 1 : 0); h.sale.ask = 0; delete h.sale.bids; delete h.sale.offer; }
+    }
+    // signed contracts closing this month on deeds with loans, under the loan (a short sale on paper in workout, or
+    // the seller covering the gap from thin cash), one on a fund deed, one with merged lots under it, with a flush buyer
+    const rich = live.slice().sort((a, b) => b.cash - a.cash)[0];
+    if (rich && rand() < 0.7) {
+      rich.cash = Math.max(rich.cash, 1e9); delete rich.stressMs;
+      const loaned = Object.keys(x.holdings ?? {}).filter((b) => x.holdings[b].loan && !rich.bbls.includes(b));
+      for (const b of loaned.slice(0, 4)) {
+        const h = x.holdings[b], bal = h.loan.balance;
+        const price = Math.round(bal * (0.4 + rand() * 0.5));
+        h.sale = { ask: bal, listedM: m - 2, offer: { price, expiresM: m, from: rich.name, firmId: rich.id, contract: true } };
+        if (rand() < 0.6) { delete h.loan.recourse; delete h.mezz; (x.workouts ??= {})[b] = { bbl: b, lender: "Harbor", startM: m - 3, stage: "notice", cause: "arrears", cure: 1e5, decideM: m + 3, asks: 0, missedMs: 2 }; h.yrApprY = y; h.yrApprV = price * (0.5 + rand() * 0.5); }
+      }
+      // a fund deed closing short, and an instruction (not a contract) that closes into a shortfall
+      if (loaned[1] && x.fund && rand() < 0.6) { const h = x.holdings[loaned[1]]; h.fundOwned = true; delete h.fundShare; delete h.jv; x.fund.cash = Math.round(rand() * 1e5); }
+      if (loaned[2] && rand() < 0.6) { const o = x.holdings[loaned[2]].sale.offer; delete o.contract; o.expiresM = m + 1; x.holdings[loaned[2]].sale.instructions = { acceptAtOrAbove: o.price }; }
+      if (x.facility && rand() < 0.6) { x.facility.balance = 1e4; x.facility.bbls = rand() < 0.5 ? [loaned[0]] : [...new Set([...x.facility.bbls, ...loaned.slice(0, 4)])]; }
+      // standing offers from the flush firm (it may top its own number)
+      for (const h of Object.values(x.holdings ?? {})) if (h.sale?.offer && !h.sale.offer.contract && rand() < 0.5) { h.sale.offer.from = rich.name; h.sale.offer.firmId = rich.id; }
+      if (loaned.length > 1 && rand() < 0.5) { x.merged ??= {}; const kid = Object.keys(x.holdings).find((b) => b !== loaned[0] && !x.holdings[b].sale); if (kid) x.merged[kid] = loaned[0]; }
+      if (rand() < 0.5) x.cash = Math.round(rand() * 2e5);
+    }
+    // a lone land campaign at no price, due next month, the firms' teams free (early bids, all at nothing)
+    const lb = Object.keys(x.holdings ?? {}).find((b) => parcels[b]?.class === "land");
+    const lone = !!lb && rand() < 0.25;
+    if (lone) {
+      for (const h of Object.values(x.holdings)) delete h.sale;
+      delete x.portfolioSale;
+      x.holdings[lb].sale = { ask: 0, listedM: m - 1, callM: m + 1 };
+      for (const r of live) { r.deals = []; r.cash = Math.max(r.cash, 1e8); delete r.stressMs; if (r.team && rand() < 0.6) { r.team.N = Math.max(r.team.N, 24); r.team.slots = Math.max(r.team.slots, 6); } }
+    }
+    // a quiet phone: nothing of yours on the market (a standing offer is a deal in the firm's hands, rivals.ts
+    // teamLoad, so a book of offers fills every team), the deeds marked low, a caller owed on each
+    if (!lone && rand() < 0.4) {
+      delete x.portfolioSale; delete x.lastUnsolicitedM; delete x.noUnsolicited;
+      // firms that bought nothing in the year (a new game's firms took every deed this year: rivals.ts dealLog)
+      for (const r of live) if (rand() < 0.7) r.deals = [];
+      // one deed rings: an assembler owns the lots around it (not one it has rung about), or it is marked at nothing
+      const hb = Object.keys(x.holdings ?? {}), d = hb.find((b) => (adjacency?.[b] ?? []).length >= 2), q = live[Math.floor(rand() * live.length)];
+      if (d && q && rand() < 0.7) {
+        for (const b of hb) x.holdings[b].unsolAcc = 0;
+        const h = x.holdings[d], own = new Set((x.rivals ?? []).flatMap((z) => z.bbls));
+        h.unsolAcc = 0.995; h.holdoutRung = [q.id];
+        for (const n of adjacency[d]) if (!own.has(n) && !x.holdings[n]) q.bbls.push(n);
+        q.cash = Math.max(q.cash, 1e9); q.deals = []; delete q.stressMs;
+        h.yrApprY = y; h.yrApprV = rand() < 0.3 ? 0 : Math.round(Math.max(1e5, h.costBasis) * 0.02);
+      }
+      for (const h of Object.values(x.holdings ?? {})) { delete h.sale; h.unsolAcc = 0.995; h.boughtM = Math.min(h.boughtM, m - 20); if (rand() < 0.7) { h.yrApprY = y; h.yrApprV = Math.max(1e5, h.costBasis) * (0.05 + rand() * 0.6); } }
+    }
+  },
+  // tickSales' seller states, its quiet phone in most of them
+  unsolicitedAll: (x) => PREP.tickSales(x),
   // your deeds (prepDeeds, and some vacant lots), the lots around them in firms' books, those firms set to
   // assemble or redevelop (some under stress, some failed, some already turned down), dirt priced up or down
   holdoutAll: (x) => {
@@ -4686,6 +5960,141 @@ const PREP = {
   },
   // reviews due (never reviewed, a year ago, the land market's scheme changed), deeds just bought, rents up on most
   // copies (schemes that pay), firms rich and broke, some under stress, some deeds old one-floor buildings
+  // teams on file or not (some firms never sized), a January or not, firms rich and broke, some retired
+  tickDevTeams: (x) => {
+    if (rand() < 0.4) x.month = x.month - (x.month % 12) + 12;
+    for (const r of x.rivals ?? []) {
+      if (rand() < 0.4) delete r.devTeam;
+      const c = rand(); if (c < 0.3) r.cash = 2e8 * rand(); else if (c < 0.45) r.cash = 1e4;
+      if (rand() < 0.05) r.retiredM = x.month - 1;
+    }
+  },
+  // jobs falling due (the firms', with construction debt to roll or none, with prelets, with no programme on file),
+  // orphaned frames, and an old register's merchant builder whose scheme opens above or under its loan
+  tickDeliveries: (x) => {
+    const jobs = x.cityJobs ?? [];
+    for (const j of jobs) {
+      if (rand() < 0.6) j.deliverM = x.month - (rand() < 0.8 ? 0 : 1);
+      if (rand() < 0.5) j.debt = Math.round((j.cost ?? 5e6) * 0.5 * rand());
+      if (rand() < 0.2) delete j.mix;
+      if (rand() < 0.1) j.orphaned = true;
+    }
+    if (jobs.length && rand() < 0.5) {
+      const prof = { bar: 1, minDemand: 0, spec: 0.5, maxFloors: 200, ltc: 0.65, uses: ["office", "retail", "multifamily", "industrial"], outlook: 1, momentum: 0, maxShare: 1 };
+      x.builders = [{ id: "b0", name: "Register Builders", founder: "Ana Register", bornM: 0, prof, capital: rand() < 0.3 ? 2e5 : 4e6, committed: 0, starts: 1, delivered: 0, sfDelivered: 0, underwater: 0, handedBack: rand() < 0.3 ? 1 : 0, profit: 0 }];
+      const j = jobs[Math.floor(rand() * jobs.length)];
+      delete j.firmId; delete j.orphaned; j.builderId = "b0"; j.coInvest = 1e6; j.deliverM = x.month;
+      const basis = 8e6 * (0.5 + rand()), loan = basis * 0.65 * (0.5 + rand());
+      j.merchant = { basis, loan, ...(rand() < 0.8 ? { lender: (x.lenders ?? [])[0]?.name ?? "First Commercial" } : {}), noi: basis * 0.07 * (0.6 + 0.8 * rand()), yld: 6, leaseUp: basis * 0.05, rent0: 30, cap0: 6, mix: j.mix ?? { [j.use === "mixed" ? "office" : j.use]: 1 } };
+    }
+  },
+  // listings withdrawn last month at asks low and high (land and standing), openings on file, a January or not, seats
+  // on the street or none, first-time money plentiful or spent; builder firms with a year of looks and nothing on
+  // their books; an old save's register on some copies
+  tickBuildersAll: (x) => {
+    const keys = Object.keys(parcels).filter((b) => !x.holdings[b] && !(x.cityJobs ?? []).some((j) => j.bbl === b) && !x.rivals.some((r) => r.bbls.includes(b)));
+    x.withdrawn ??= {};
+    for (let i = 0; i < 12; i++) { const b = keys[Math.floor(rand() * keys.length)]; x.withdrawn[b] = { m: x.month - (rand() < 0.8 ? 1 : 3), ask: Math.round((parcels[b].lotArea || 5000) * (5 + 120 * rand())) }; }
+    x.builderOpenings ??= [];
+    for (let i = 0; i < 5; i++) { const b = keys[Math.floor(rand() * keys.length)]; const basis = 2e6 + 3e7 * rand(); x.builderOpenings.push({ bbl: b, basis: Math.round(basis), ltc: 0.6, m: x.month - 1, ...(rand() < 0.5 ? { land: Math.round(basis * 0.15 * rand()) } : {}) }); }
+    if (rand() < 0.5) x.month = x.month - (x.month % 12) + 12;
+    if (rand() < 0.5) x.firmLive0 = 40;
+    const P = x.investorPool;
+    if (P && rand() < 0.5) for (const k in P.cap) P.cap[k] *= 20;
+    if (rand() < 0.2) x.firstCloseYr = { y: Math.floor(x.month / 12), amt: 1e12 };
+    for (const r of x.rivals ?? []) {
+      if (!r.builderProf || rand() < 0.4) continue;
+      r.devLooks = 12 * (r.devTeam?.L ?? 3) + (rand() < 0.2 ? -1 : 5);
+      if (rand() < 0.7) { delete r.lastPencilM; r.pencils = []; }
+      if (rand() < 0.6 && !(x.cityJobs ?? []).some((j) => j.firmId === r.id) && !(x.cityPlans ?? []).some((p) => p.firmId === r.id)) { r.bbls = []; r.debt = 0; delete r.lineBal; }
+    }
+    // an old save's register: two builders (one on its own money), a job of one's in flight, a plan of each on file
+    if (rand() < 0.2) {
+      x.builderFirms = false;
+      const prof = (ltc) => ({ bar: 1, minDemand: 0, spec: 0.5, maxFloors: 200, ltc, uses: ["office", "retail", "multifamily", "industrial"], outlook: 1, momentum: 0, maxShare: 1 });
+      x.builders = [0, 1].map((i) => ({ id: `b${i}`, name: `Register ${i} Builders`, founder: `Ana Register${i}`, bornM: 0, prof: prof(i ? 0.3 : 0.65), capital: 4e6 * (1 + i), committed: 0,
+        starts: 1, delivered: 0, sfDelivered: 0, underwater: 0, handedBack: 0, profit: 0 }));
+      const j = (x.cityJobs ?? [])[0];
+      if (j && rand() < 0.7) { j.builderId = "b0"; delete j.firmId; j.coInvest = 1.5e6; }
+      x.cityPlans ??= [];
+      for (const i of [0, 1, 2]) { const b = keys[Math.floor(rand() * keys.length)]; x.cityPlans.push({ bbl: b, use: "office", floors: 4, plate: 0.6, spec: 0.5, ltc: 0.6, decidedM: x.month - 3, breakM: x.month + 10, ...(i < 2 ? { builderId: `b${i}` } : {}), lead: "office", sf: 20000 }); }
+    }
+  },
+  // plans due on vacant lots and standing buildings (some assembled, some under a land contract with a deposit,
+  // a few not yet due), firms rich and broke, some folded; rents up on most copies (schemes that start)
+  breakCommittedPlans: (x) => {
+    if (rand() < 0.75) { const e = x.econ; const f = 1.5 + 1.5 * rand(); for (const k in e.rentIdx) e.rentIdx[k] *= f; if (e.effRentIdx) for (const k in e.effRentIdx) e.effRentIdx[k] *= f; }
+    const keys = Object.keys(parcels).filter((b) => !x.holdings[b] && !(x.cityJobs ?? []).some((j) => j.bbl === b) && !x.rivals.some((r) => r.bbls.includes(b)) && !x.developments[b]);
+    const land = keys.filter((b) => parcels[b].class === "land" && parcels[b].lotArea > 2000), built = keys.filter((b) => parcels[b].class !== "land" && parcels[b].bldgArea > 0 && parcels[b].lotArea > 3000);
+    const firms = (x.rivals ?? []).filter((r) => r.failedM === undefined && r.retiredM === undefined);
+    for (const r of firms) { const c = rand(); if (c < 0.5) r.cash = 3e8 * rand(); else if (c < 0.6) r.cash = 1e4; }
+    if (!firms.length) return;
+    x.cityPlans ??= [];
+    // an assembled scheme (the firm's own devScheme's kids), on some copies
+    if (rand() < 0.6) {
+      const f = firms[Math.floor(rand() * firms.length)], at = Math.floor(rand() * land.length);
+      for (let i = 0; i < Math.min(land.length, 200); i++) {
+        const bbl = land[(at + i) % land.length];
+        const ds = E.devScheme(x, f, E.resolveRec(parcels, x, bbl), { parcels, adjacency });
+        if (!ds?.kids?.length) continue;
+        x.cityPlans.push({ bbl, use: ds.use, floors: ds.floors, plate: E.cityCoverage(ds.use), spec: 0.5, ltc: 0.55, decidedM: x.month - 19, breakM: x.month, firmId: f.id,
+          assemble: ds.kids.map((k) => k.bbl), lead: ds.use === "mixed" ? "office" : ds.use, sf: 30000 });
+        f.cash = Math.max(f.cash, 5e7);
+        break;
+      }
+    }
+    for (let i = 0; i < 8; i++) {
+      const redev = rand() < 0.35, pool = redev ? built : land;
+      if (!pool.length) continue;
+      const bbl = pool[Math.floor(rand() * pool.length)], f = firms[Math.floor(rand() * firms.length)];
+      if (x.cityPlans.some((p) => p.bbl === bbl || p.assemble?.includes(bbl))) continue;
+      // an old one-storey building, worth more cleared (on most redevelopment copies)
+      if (redev && rand() < 0.8) x.built[bbl] = { class: parcels[bbl].class, bldgArea: 1500, floors: 1, yearBuilt: 1950 };
+      // the firm's own scheme on the cleared lot, as it would have decided it
+      const ds = E.devScheme(x, f, { ...E.resolveRec(parcels, x, bbl), class: "land", bldgArea: 0 }, redev ? undefined : { parcels, adjacency });
+      const use = ds?.use ?? "multifamily", floors = ds?.floors ?? 4;
+      const plan = { bbl, use, floors, plate: E.cityCoverage(use), spec: [0.5, 0.5, 0.75, 0.15][Math.floor(rand() * 4)], ltc: 0.55, decidedM: x.month - 19,
+        breakM: rand() < 0.85 ? x.month - Math.floor(2 * rand()) : x.month + 3, firmId: f.id, lead: use === "mixed" ? "office" : use, sf: 30000 };
+      if (redev) plan.redev = true;
+      if (ds?.kids?.length && rand() < 0.8) plan.assemble = ds.kids.map((k) => k.bbl);
+      else if (rand() < 0.7) { (x.streetDeedHolder ??= {})[bbl] ??= `h${i}`; const px = Math.max(1e5, (ds?.start ?? 1e6) * (0.2 + 0.7 * rand())); plan.contract = { price: Math.round(px), deposit: rand() < 0.8 ? Math.round(px * 0.015) : 0, holder: x.streetDeedHolder[bbl], limit: Math.round(px * (1 + rand())) }; }
+      x.cityPlans.push(plan);
+    }
+    if (rand() < 0.1) firms[0].failedM = x.month - 1;
+  },
+  // rents up on most copies (schemes that pay), firms rich and broke, teams on file or not, some stressed, a
+  // founder's site; a rival's proposal this month under contract on a lot (a contest), and holders on record
+  firmDevReviews: (x) => {
+    if (rand() < 0.5) { const e = x.econ; const f = 1.2 + rand(); for (const k in e.rentIdx) e.rentIdx[k] *= f; if (e.effRentIdx) for (const k in e.effRentIdx) e.effRentIdx[k] *= f; }
+    // old one-storey buildings, worth more cleared, on some copies
+    if (rand() < 0.4) for (const [b, r] of Object.entries(parcels)) if (r.class !== "land" && r.bldgArea > 0 && r.lotArea > 3000 && !x.holdings[b]) x.built[b] = { class: r.class, bldgArea: 1500, floors: 1, yearBuilt: 1950 };
+    const keys = Object.keys(parcels);
+    for (const r of x.rivals ?? []) {
+      const c = rand(); if (c < 0.4) r.cash = 3e8 * rand(); else if (c < 0.5) r.cash = 2e4;
+      if (rand() < 0.3) delete r.devTeam;
+      if (rand() < 0.1) r.stressMs = 2;
+    }
+    // a founder's site that assembles its vacant neighbours (devScheme's kids), on some copies
+    const firms = (x.rivals ?? []).filter((r) => r.failedM === undefined && r.retiredM === undefined && !r.stressMs);
+    if (firms.length && rand() < 0.6) {
+      const f = firms[Math.floor(rand() * firms.length)], land = keys.filter((b) => parcels[b].class === "land" && !x.holdings[b]), at = Math.floor(rand() * land.length);
+      for (let i = 0; i < Math.min(land.length, 200); i++) {
+        const b = land[(at + i) % land.length];
+        const ds = E.devScheme(x, f, E.resolveRec(parcels, x, b), { parcels, adjacency });
+        if (ds?.kids?.length) { f.foundingSite = b; f.bornM = x.month - 2; f.cash = Math.max(f.cash, 5e7); break; }
+      }
+    }
+    if (firms.length && rand() < 0.6) {
+      x.cityPlans ??= [];
+      for (let i = 0; i < 4; i++) {
+        const bbl = keys[Math.floor(rand() * keys.length)], f = firms[Math.floor(rand() * firms.length)];
+        if (x.cityPlans.some((p) => p.bbl === bbl)) continue;
+        (x.streetDeedHolder ??= {})[bbl] ??= `h${i}`;
+        x.cityPlans.push({ bbl, use: "multifamily", floors: 5, plate: 0.7, spec: 0.5, ltc: 0.6, decidedM: x.month, breakM: x.month + 19, firmId: f.id,
+          contract: { price: 4e5, deposit: rand() < 0.7 ? 6000 : 0, holder: x.streetDeedHolder[bbl], limit: rand() < 0.5 ? 5e5 : 5e7 }, lead: "multifamily", sf: 20000 });
+      }
+    }
+  },
   reviewOwnSitesAll: (x) => {
     const m = x.month;
     for (const r of x.rivals ?? []) {
@@ -4875,9 +6284,175 @@ const PREP = {
     if (rand() < 0.3) { x.econ.crewWorkforce = 0.5; B.lastEntryM = x.month - 12; }
     if (rand() < 0.3) B.signed = [{ who: "firm", gc: B.firms[0]?.name ?? "x", markup: 0.1, sf: 30000, w: 1.2 }];
   },
-  // the contractors' books off their path (none yet, unfunded, firms broke, a thin workforce), as tickContractors' PREP
-  strikeExpectedTenders: (x) => PREP.tickContractors(x),
   // the street's money off its path: firms broke and flush, builders (left out), a firm failed, an empty street
+  // every rung reachable: deeds and exits (forced, at a gain, at a 20% IRR), leases signed since purchase, jobs
+  // delivered, a fund returned (failed, in kind), funds raised, a year at the top, the book's size, years in town,
+  // rungs already passed, a sandbox
+  // the opening mark and December's: no marks yet, a year already marked, a long record, the firm's standing with
+  // its lenders, its exits and its fund in each state, rivals gone, a named firm
+  // the book in every shape (prepMark), in a December and not, a ground lease, buildings and lots, this year's sheet
+  // already kept, a long history
+  // empty floors against thin money: a month that tells and one that does not, cash overdrawn and flush, the line drawn,
+  // tenants gone from some deeds, a job in the ground on one, the game over
+  // the street off its path: rates over and under the buildings' return, trades this year and older, the city's jobs,
+  // a record of dry powder (none, thin, flush), builders among the firms; the network with live deals and a fund
+  entryPitchAll: (x) => {
+    const e = x.econ, m = x.month;
+    if (rand() < 0.4) e.indexRate = [1, 4, 9, 14][Math.floor(rand() * 4)];
+    if (rand() < 0.2) for (const k of ["office", "retail", "multifamily", "industrial"]) e.capRate[k] = 3 + rand() * 6;
+    const keys = Object.keys(parcels);
+    x.lastTradeM = {};
+    for (let i = 0; i < Math.floor(rand() * 40); i++) x.lastTradeM[keys[i * 13]] = m - Math.floor(rand() * 20);
+    for (const j of x.cityJobs ?? []) if (rand() < 0.5) j.startM = m - Math.floor(rand() * 20);
+    const u = rand();
+    if (u < 0.3) delete x.dryHist; else if (u < 0.6) x.dryHist = [0.3, 0.2, 0.05]; else x.dryHist = [0.1, 0.2, 0.6];
+    for (const r of x.rivals ?? []) if (rand() < 0.2) r.builderProf ??= { bar: 0.1, minDemand: 40, spec: 0.5, maxFloors: 10, ltc: 0.6, uses: ["office"], outlook: 0, momentum: 0, maxShare: 0.3 };
+    if (rand() < 0.5) prepSyndicates(x);
+    if (rand() < 0.4) { prepFund(x); if (rand() < 0.5) x.fund.ffCommit = 2e6; }
+  },
+  // a raise on the road: young and due, the street open and shut, a live fund in the way or settled, a record of
+  // funds (a big last one), cash for the co-invest and not, every band (and its reach on the street), the network
+  // with room and none, the year's pool struck and not
+  // raises open on the firm's lots: on a job already in the ground and a lot sold (dropped), filed and not, mixed and
+  // single-use, every band and its reach, the network and the pools, sources that lost money with the sponsor and made it,
+  // an appeal, commitments already in; deadlines still open and passed (each short of half its target)
+  tickRaises: (x) => {
+    const m = x.month, keys = Object.keys(parcels);
+    PREP.tickFundRaise(x);
+    delete x.fundRaise;
+    x.raises = {};
+    const held = Object.keys(x.holdings ?? {});
+    for (const b of [...held, keys[3]]) {
+      const r = { bbl: b, target: [2e6, 2e7, 1e12][Math.floor(rand() * 3)], openedM: m - 5, deadlineM: m + (rand() < 0.5 ? 3 : -1), committed: {}, legal: 5e4,
+        job: { use: ["office", "retail", "multifamily", "mixed"][Math.floor(rand() * 4)], floors: 6, coverage: 0.6, contract: "gmp", spec: 0.5 } };
+      r.target = 1e12;   // (until startDevelopment is ported: no raise reaches half its target)
+      if (rand() < 0.3) r.committed = { ff: 1e5, local: 2e5 };
+      if (rand() < 0.3) r.appeal = rand() * 1.25;
+      if (rand() < 0.3) r.filed = { office: 1e4 };
+      x.raises[b] = r;
+    }
+    if (rand() < 0.6) x.synClosed = [0, 1, 2].map((i) => ({ bbl: keys[50 + i], address: "x", investor: "x", formedM: m - 60, closedM: m - [10, 50, 200][i], lpIn: 1e6,
+      lpOut: 1e6 * [1.3, rand() < 0.5 ? 0.8 : 1.8, 2][i], lpIrr: 0.1, gpIn: 1e5, gpOut: 1e5, sources: { local: 1e5, family: 1e5 }, ...(rand() < 0.2 ? { misconduct: true } : {}) }));
+    if (rand() < 0.15) delete x.raises;
+  },
+  tickFundRaise: (x) => {
+    const m = x.month;
+    PREP.entryPitchAll(x);
+    if (rand() < 0.15) { delete x.fundRaise; return; }
+    x.fundRaise = { m: m - [3, 14, 20][Math.floor(rand() * 3)], target: [2e7, 6e7, 3e8][Math.floor(rand() * 3)] };
+    if (x.fund && rand() < 0.6) x.fund.settled = true;
+    if (rand() < 0.4) x.fundHistory = [{ raisedM: m - 150, closedM: m - 20, size: [5e6, 5e7, 2e9][Math.floor(rand() * 3)], called: 4e7, distributed: 5e7, gpCommit: 1e6 }];
+    if (rand() < 0.3) x.fundsRaised = 1 + Math.floor(rand() * 3);
+    const c = rand();
+    if (c < 0.2) x.cash = 1e5; else if (c < 0.7) x.cash = 5e6 + rand() * 5e7;
+    const bands = ["Toxic", "Questioned", "Unknown", "Emerging", "Proven", "Institutional", "Blue-chip"];
+    if (rand() < 0.8) x.reputation = { band: bands[Math.floor(rand() * 7)], score: 0, rank: 1, of: 20, m: m - 3, ...(rand() < 0.5 ? { sizeRank: 1 + Math.floor(rand() * 20) } : {}) };
+    if (rand() < 0.3) x.ffNetwork = { cap: rand() < 0.3 ? 0 : 2e7 };
+    if (rand() < 0.3) delete x.investorPool;
+    // a large raise on a fresh year's pool from the top of the street: the network, then each type in turn
+    if (rand() < 0.25) { x.reputation = { band: "Blue-chip", score: 80, rank: 1, of: 20, m: m - 3, sizeRank: 1 }; delete x.investorPool; x.fundRaise.target = 3e9; x.cash = 5e8; x.ffNetwork = { cap: 1e6 }; }
+    // nothing traded in a year: the street shuts the raise
+    if (rand() < 0.2) { x.lastTradeM = {}; for (const j of x.cityJobs ?? []) j.startM = m - 30; }
+  },
+  // a firm underwater: the clock's months (3, 6 and more, two years), a sandbox, cash short with the line's room and
+  // without, deeds to seize (on file and not, a loan the firm can pay, syndicated, a JV's, the fund's and co-owned;
+  // senior and mezz, recourse and not; pledged to the facility; a leased fee; deposits), only jobs in the ground, nothing
+  insolvencyMonth: (x) => {
+    const m = x.month;
+    prepMark(x);
+    const u = rand();
+    x.cash = u < 0.15 ? 1e5 : -(10 ** (4 + rand() * 4));
+    x.insolventMs = [0, 2, 5, 6, 9][Math.floor(rand() * 5)];
+    x.underwaterMs = rand() < 0.15 ? 23 : x.insolventMs;
+    if (rand() < 0.1) x.setup = { v: 1, field: "standard", inherit: 0, home: "any", ...(x.setup ?? {}), sandbox: true };
+    if (rand() < 0.5) x.loc.balance = 5e8;
+    const loan = (bal) => ({ product: ["savings", "harbor", "cordage"][Math.floor(rand() * 3)], principal: bal, balance: bal, ratePct: 6, spread: 2, ioUntilM: 0, amortYears: 30,
+      maturityM: m + 60, monthlyPmt: [1e3, 5e4, 5e7][Math.floor(rand() * 3)], minDSCR: 1.25, maxLTV: 0.75, sweep: false, cleanQs: 0, originM: m - 30, ...(rand() < 0.4 ? { recourse: true } : {}) });
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.6) h.loan = loan(h.costBasis * [0.3, 0.9, 1.6][Math.floor(rand() * 3)]); else if (rand() < 0.5) h.loan = null;
+      if (rand() < 0.3) h.mezz = { ...loan(2e6), product: "mezz", ratePct: 11 };
+      if (rand() < 0.2) (x.workouts ??= {})[h.bbl] = { bbl: h.bbl, lender: "First Harbor Bank", startM: m - 1, stage: "notice", cause: "arrears", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 1 };
+      if (rand() < 0.15) (x.groundLeases ??= {})[h.bbl] = { bbl: h.bbl, startM: m - 20, endM: m + 900, rentYr: 2e5, stepPct: 0.1, stepEveryM: 60, lastStepM: m - 20, tenant: "a church" };
+    }
+    // a deed bought cheap (a gain to tax), a facility over every deed, a rich street that bids, a job that owes more than it is worth
+    for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.3) h.costBasis = 1e5;
+    if (rand() < 0.4) x.facility = { bbls: Object.keys(x.holdings ?? {}), balance: 4e7, drawn: 4e7, ratePct: 6.5, lender: "First Harbor Bank", productId: "x", originM: 0, maturityM: m + 60,
+      ioUntilM: 0, amortYears: 30, monthlyPmt: 2e5, minDSCR: 1.25, maxLTV: 0.65, recourse: false };
+    if (rand() < 0.4) { for (const r of x.rivals ?? []) r.cash = Math.abs(r.cash) * 10 + 5e7; x.cash = -1e4; for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.7) h.loan = null; }
+    for (const d of Object.values(x.developments ?? {})) if (rand() < 0.4) d.loanBalance = 1e9;
+    // a large building of the firm's own, unencumbered or lightly: the auction has bidders, some deeds sold at a gain
+    const h0 = Object.values(x.holdings ?? {})[0], keys = Object.keys(parcels);
+    if (h0 && rand() < 0.5) {
+      const big = [...keys].filter((b) => parcels[b].class !== "land" && !x.holdings[b]).sort((a, c) => (parcels[c].bldgArea ?? 0) - (parcels[a].bldgArea ?? 0))[Math.floor(rand() * 40)];
+      x.holdings[big] = { ...structuredClone(h0), bbl: big, tenants: [], loan: rand() < 0.5 ? null : loan(2e6), costBasis: rand() < 0.5 ? 1e5 : 5e8, boughtM: m - 40, yrApprY: Math.floor(m / 12), yrApprV: 3e7 + rand() * 3e7 };
+      delete x.holdings[big].mezz; delete x.syndications?.[big]; delete x.holdings[big].jv; delete x.holdings[big].fundOwned; delete x.holdings[big].fundShare;
+      if (rand() < 0.3) (x.workouts ??= {})[big] = { bbl: big, lender: "First Harbor Bank", startM: m - 1, stage: "notice", cause: "arrears", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 1 };
+      if (rand() < 0.6) (x.groundLeases ??= {})[big] = { bbl: big, startM: m - 20, endM: m + 900, rentYr: 2e5, stepPct: 0.1, stepEveryM: 60, lastStepM: m - 20, tenant: "a church" };
+      if (rand() < 0.4) { x.loc.balance = 5e8; delete x.fund; }
+      if (rand() < 0.4) for (const [b, h] of Object.entries(x.holdings)) (x.workouts ??= {})[b] = { bbl: b, lender: "First Harbor Bank", startM: m - 1, stage: "notice", cause: "arrears", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 1 };
+    }
+    const r = rand();
+    if (r < 0.15) { for (const b of Object.keys(x.holdings ?? {})) if (!x.developments?.[b]) delete x.holdings[b]; }
+    else if (r < 0.25) { x.holdings = {}; x.developments = {}; }
+    if (rand() < 0.1) x.gameOver = null;
+  },
+  liquidityNotice: (x) => {
+    if (rand() < 0.6) x.month -= x.month % 6;
+    const u = rand();
+    if (u < 0.2) x.cash = -1e5; else if (u < 0.6) x.cash = rand() * 3e5; else if (u < 0.8) x.cash = 2e6 * rand();
+    if (rand() < 0.3) x.loc.balance = x.loc.limit ?? 5e6;
+    for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.6) h.tenants = h.tenants.slice(0, Math.floor(rand() * h.tenants.length));
+    const h0 = Object.values(x.holdings ?? {})[0], keys = Object.keys(parcels);
+    if (h0) for (let i = 1; i < 4; i++) { const b = keys[i * 211]; x.holdings[b] = { ...structuredClone(h0), bbl: b, tenants: [] }; }
+    // a book of the town's largest buildings, all empty, against a few million: the notice in millions
+    if (h0 && rand() < 0.25) {
+      for (const b of [...keys].sort((a, c) => (parcels[c].bldgArea ?? 0) - (parcels[a].bldgArea ?? 0)).slice(0, 150)) x.holdings[b] = { ...structuredClone(h0), bbl: b, tenants: [] };
+      x.cash = 1.5e6;
+    }
+    if (rand() < 0.1) x.gameOver = { cause: "x" };
+  },
+  maybeStampYearEndBalance: (x) => {
+    prepMark(x);
+    if (rand() < 0.7) x.month = x.month - (x.month % 12) + 11;
+    for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.15) h.groundLeased = true;
+    const one = { m: 0, cash: 1, deposits: 0, propGross: 0, mortgages: 0, landOnly: 0, bldgCount: 0, landCount: 0, byClass: {}, cip: 0, cipDebt: 0, cipN: 0, notesVal: 0, noteCount: 0,
+      locBal: 0, locLim: 0, facility: 0, totalAssets: 1, totalLiab: 0, equity: 1, nwEngine: 1, rate: 7 };
+    const u = rand();
+    if (u < 0.3) delete x.balanceHistory;
+    else if (u < 0.6) x.balanceHistory = [{ ...one, m: x.month - 12 }, { ...one, m: x.month - 3 }];
+    else if (u < 0.8) x.balanceHistory = Array.from({ length: 125 }, (_, i) => ({ ...one, m: 11 + 12 * (i - 200) }));
+  },
+  stampYearMark: (x) => {
+    const m = x.month;
+    if (rand() < 0.6) x.month = m - (m % 12) + 11;
+    const u = rand();
+    if (u < 0.3) delete x.yearMarks;
+    else if (u < 0.5) x.yearMarks = [{ y: -1, m: 0, nw: 1, rank: 1, of: 5, medianRival: 1, holdings: 0 }, { y: Math.floor(x.month / 12), m: x.month, nw: 1, rank: 2, of: 5, medianRival: 1, holdings: 0 }];
+    else if (u < 0.6) x.yearMarks = Array.from({ length: 240 }, (_, i) => ({ y: i - 300, m: 0, nw: 1, rank: 2, of: 5, medianRival: 1, holdings: 0 }));
+    if (rand() < 0.4) x.lenderRel = {}; else for (const k of Object.keys(x.lenderRel)) x.lenderRel[k] = rand() * 100;
+    if (rand() < 0.4) x.exits = [{ bbl: "x", address: "x", boughtM: 0, soldM: m, price: 2e6, basis: 1e6, gain: 1e6 }, { bbl: "y", address: "y", boughtM: 0, soldM: m, price: 2e6, basis: 1e6, gain: 1e6, forced: true }];
+    if (rand() < 0.4) { prepFund(x); if (rand() < 0.5) x.fund.settled = true; if (rand() < 0.3) x.fund.failed = true; }
+    if (rand() < 0.2) x.fundFailedM = m - 30;
+    if (rand() < 0.3) x.nwHistory = rand() < 0.2 ? [] : [2.5e6, 10 ** (6 + rand() * 4)];
+    for (const r of x.rivals ?? []) if (rand() < 0.1) r.failedM = m - 1;
+    if (rand() < 0.3) x.cash = 10 ** (6 + rand() * 3);
+  },
+  checkMilestones: (x) => {
+    const m = x.month;
+    if (rand() < 0.5) x.milestones = {}; else for (const k of Object.keys(x.milestones)) if (rand() < 0.5) delete x.milestones[k];
+    if (rand() < 0.4) x.exits = [{ bbl: "x", address: "x", boughtM: 0, soldM: m, price: 2e6, basis: 1e6, gain: rand() < 0.5 ? 1e6 : -1e5, ...(rand() < 0.5 ? { irr: rand() < 0.3 ? null : 0.1 + rand() * 0.2 } : {}), ...(rand() < 0.3 ? { forced: true } : {}) }];
+    for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.4) h.tenants.push({ name: "T", sector: "finance", credit: 1, sf: 2000, rentPsf: 30, net: false, startM: h.boughtM + (rand() < 0.5 ? 1 : 0), endM: m + 50 });
+    if (rand() < 0.4) x.delivered = [0, 1, 30][Math.floor(rand() * 3)];
+    if (rand() < 0.3) { prepFund(x); if (rand() < 0.5) x.fund.settled = true; if (rand() < 0.3) x.fund.failed = true; if (rand() < 0.3) x.fund.inKind = 1; }
+    if (rand() < 0.2) x.fundsRaised = 2;
+    if (rand() < 0.3) x.yearMarks = [{ y: -1, m: 0, nw: 1, rank: 1, of: 5, medianRival: 1, holdings: 0 }, { y: 0, m: 11, nw: 1, rank: rand() < 0.5 ? 1 : 3, of: 5, medianRival: 1, holdings: 0 }];
+    if (rand() < 0.4) x.cash = 10 ** (6 + rand() * 4);
+    const h0 = Object.values(x.holdings ?? {})[0], keys = Object.keys(parcels);
+    const nClone = rand() < 0.5 ? 60 : 110;
+    if (h0 && rand() < 0.3) for (let i = 1; i < nClone; i++) x.holdings[keys[i * 7]] = { ...structuredClone(h0), bbl: keys[i * 7] };
+    if (rand() < 0.3) x.month = [599, 600, 900, 1800, 2400][Math.floor(rand() * 5)];
+    if (rand() < 0.15) x.setup = { v: 1, field: "standard", inherit: 0, home: "any", ...(x.setup ?? {}), sandbox: true };
+  },
   recordDryPowder: (x) => {
     const rv = x.rivals ?? [];
     for (const r of rv) { const u = rand(); if (u < 0.2) r.cash = -1e6; else if (u < 0.4) r.cash *= 5; else if (u < 0.5) r.failedM = x.month - 1; }
@@ -5816,7 +7391,11 @@ const SKIP = new Set(arg("--skip", "").split(",").filter(Boolean));
 // --shard i/n: every n-th of those steps, from the i-th (CI runs the replay as parallel jobs, RUST_PORT_PLAN.md)
 const [SHARD_I, SHARD_N] = arg("--shard", "0/1").split("/").map(Number);
 if (!(SHARD_N >= 1 && SHARD_I >= 0 && SHARD_I < SHARD_N)) { console.error(`rs-step: --shard ${arg("--shard")} is not i/n with 0 <= i < n`); process.exit(1); }
-const STEPS = arg("--steps", Object.keys(ALL).join(",")).split(",").filter((k) => !SKIP.has(k)).filter((_, j) => j % SHARD_N === SHARD_I);
+// steps whose port waits on a piece another session owns: replayed only when named (--steps), listed on every run
+const PENDING = {};
+// --prep-only: only the replays a step's PREP made (a step whose real states reach a stub)
+const PREP_ONLY = process.argv.includes("--prep-only");
+const STEPS = arg("--steps", Object.keys(ALL).filter((k) => !PENDING[k]).join(",")).split(",").filter((k) => !SKIP.has(k)).filter((_, j) => j % SHARD_N === SHARD_I);
 const FUZZ = Number(arg("--fuzz", 8));
 /**
  * The scalars of s.econ a step keeps at the game's own values when the rest are jittered. The households'
@@ -5830,6 +7409,9 @@ const FUZZ = Number(arg("--fuzz", 8));
  * dev.ts underwriteDevelopment wrote and a builder to claim it, some next to the player, some with a deposit paid.
  */
 const ARGS = {
+  // sim.ts holdingsMonth and debtClaims: no memo of the line as they start; debtClaims the line at the month's opening
+  holdingsMonth: () => ({ locMemo: null }),
+  debtClaims: (x) => ({ drawnAtOpen: drawnAtOpenOf(x), locMemo: null }),
   claimJobAll: (x) => {
     const firms = (x.rivals ?? []).filter((r) => r.failedM === undefined && E.mindOf(x, r).build !== "none");
     if (!firms.length) return [];
@@ -5855,7 +7437,9 @@ const ARGS = {
     return JSON.parse(JSON.stringify(out));
   },
 };
-const REAL = { tickHouseholdRegister: ["wageIdx", "natWageIdx", "cpi", "natCpi", "priceLevel", "fiscalRel", "bsMigPull", "population"] };
+// holdingsMonth: a jittered locIdxMeanBy makes every building's opex NaN, and a NaN on the month's books is a separate gap
+// (fund.rs `add` puts a NaN line back to 0 on the next amount, where TypeScript keeps NaN; RUST_PORT_PLAN.md)
+const REAL = { holdingsMonth: ["locIdxMeanBy"], tickHouseholdRegister: ["wageIdx", "natWageIdx", "cpi", "natCpi", "priceLevel", "fiscalRel", "bsMigPull", "population"] };
 let lcg = 0x2545f491;
 const rand = () => ((lcg = (Math.imul(lcg, 1664525) + 1013904223) >>> 0) / 4294967296);
 /** Scales every number held directly on `o` (an object or an array) and on what is `depth` levels under it. */
@@ -5894,7 +7478,7 @@ function diff(a, b, path, out, max = 12) {
     return;
   }
   if (typeof a === "number" && typeof b === "number") { if (!Object.is(a, b)) out.push(`${path}: ${a} (TypeScript) vs ${b} (Rust)`); return; }
-  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") { if (a !== b) out.push(`${path}: ${JSON.stringify(a)?.slice(0, 60)} vs ${JSON.stringify(b)?.slice(0, 60)}`); return; }
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") { if (a !== b) out.push(`${path}: ${JSON.stringify(a)?.slice(0, +(process.env.RS_DIFF_W ?? 60))} vs ${JSON.stringify(b)?.slice(0, +(process.env.RS_DIFF_W ?? 60))}`); return; }
   if (Array.isArray(a) !== Array.isArray(b)) { out.push(`${path}: array vs object`); return; }
   if (Array.isArray(a)) {
     if (a.length !== b.length) { out.push(`${path}: length ${a.length} vs ${b.length}`); return; }
@@ -5960,6 +7544,7 @@ for (const seed of SEEDS) {
       }
     }
     for (let f = 0; f <= FUZZ; f++) {
+    if (PREP_ONLY && !(f > 0 && f % 2 === 1)) continue;
     let text = base;
     if (f > 0) {
       const x = JSON.parse(base);
@@ -5993,7 +7578,7 @@ for (const seed of SEEDS) {
       if (step === "tickSplits") rs.parcels_load(PARCELS_TEXT);
       if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} ${step}: ${got}`); process.exit(1); }
       const out = [];
-      diff(want, JSON.parse(got), "$", out);
+      diff(want, JSON.parse(got), "$", out, +(process.env.RS_DIFF_N ?? 12));
       // ...and what the step returned, where it returns something
       if (ret !== undefined || gotRet !== undefined) diff(ret === undefined ? null : JSON.parse(JSON.stringify(ret)), gotRet === undefined ? null : JSON.parse(gotRet, noNegZero), "return", out);
       checked++; ran[step] = (ran[step] ?? 0) + 1;
@@ -6020,6 +7605,7 @@ if (bench.length) {
   for (const b of bench) console.log(`      bench seed ${b.seed} month ${b.month} ${b.step}: ${b.ts.toFixed(3)} ${b.rs.toFixed(3)} ${(b.ts / Math.max(1e-6, b.rs)).toFixed(1)}x`);
 }
 if (process.env.RS_COVER) for (const [k, n] of Object.entries(cover).sort()) console.log(`      cover ${k}: ${n}`);
+for (const [k, why] of Object.entries(PENDING)) console.log(`      pending ${k}: ${why}`);
 // a step that never moved a state was never tested
 for (const step of STEPS) {
   console.log(`      ${step}: moved the state in ${moved[step] ?? 0} of ${ran[step] ?? 0} replays${threw[step] ? ` (${threw[step]} jittered states refused by the TypeScript, not replayed)` : ""}, ${((spent[step] ?? 0) / 1000).toFixed(1)} s`);

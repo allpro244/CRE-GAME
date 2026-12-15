@@ -113,32 +113,25 @@ pub fn street_refi_proceeds(s: &GameState, value: f64, noi_yr: f64, max_ltv: f64
 
 /// debt.ts stabViewFor: the stabilised value the bridge desk sizes on.
 pub fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>) -> Option<f64> {
-    let tax = if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) { 0.0 } else { basis * value::tax_rate(e) * value::tax_borne_share(rec) };
-    let stab_noi = value::noi_yr(rec, e, condition, true, None) - tax;
+    // value.ts proFormaNOIYr: a lot's is its noiYr, which for a lot is its statement (lotStatementYr), no tax taken again
+    let stab_noi = if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) { value::lot_statement_noi(rec, e) }
+        else { value::noi_yr(rec, e, condition, true, None) - basis * value::tax_rate(e) * value::tax_borne_share(rec) };
     let stab_cap = value::cap_rate_for(rec, e, condition, cond_idx);
     if !(stab_cap > 0.0 && stab_noi > 0.0) { return None; }
     Some((stab_noi / stab_cap) * 100.0)
 }
 
 /// value.ts noiAfterTaxYr: a building's income less the tax the price assesses; a lot's is its noiYr, the lot's
-/// statement (`lot_statement_noi_yr`), with no tax taken off again.
+/// statement (`value::lot_statement_noi`), with no tax taken off again.
 pub fn noi_after_tax_yr(rec: &ParcelRecord, e: &Econ, condition: &str, price: f64) -> f64 {
-    if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return lot_statement_noi_yr(rec, e); }
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return value::lot_statement_noi(rec, e); }
     value::noi_yr(rec, e, condition, false, None) - price * value::tax_rate(e) * value::tax_borne_share(rec)
-}
-/// value.ts lotStatementYr(rec, econ).noi: what the lot earns as a car park less its carry (taxes and insurance on
-/// idle land), on a lot nobody is building on.
-pub fn lot_statement_noi_yr(rec: &ParcelRecord, e: &Econ) -> f64 {
-    let m = super::land::market_of(e);
-    let lp = value::LandPx::new(e, m.as_ref());
-    let park = match (&m, super::land::rec_of(rec, e)) { (Some(m), Some(r)) => crate::land::value::interim_use_psf_yr(&r, m) * rec.lotArea.0, _ => f64::NAN };
-    park - lp.value(rec) * (value::tax_rate(e) + crate::land::value::IDLE_LAND_INS)
 }
 
 /// value.ts noiAfterTaxYr for any deed: a lot (land, or no building) is its lotStatementYr, which carries its own tax.
 pub fn lot_noi_after_tax_yr(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, condition: &str, price: f64) -> f64 {
     let area = rec.bldgArea.0;
-    if rec.class == AssetClass::Land || area == 0.0 || area.is_nan() { return super::mark::lot_noi_yr(s, lp, rec, false); }
+    if rec.class == AssetClass::Land || area == 0.0 || area.is_nan() { return value::lot_statement_noi_at(&s.econ, lp, rec, false); }
     noi_after_tax_yr(rec, &s.econ, condition, price)
 }
 
@@ -170,9 +163,22 @@ fn street_loan(s: &GameState, rec: &ParcelRecord, cond: &str, cond_idx: f64, pri
     street_refi_proceeds(s, price, noi, 0.95, stab, Some(desks))
 }
 
-/// value.ts hiddenFromStreet: the player's deed, read by a firm (`outside`), before it is on offer.
+thread_local! {
+    /// value.ts asOutsider's counter: inside it every read of the player's deed is a firm's (hiddenFromStreet).
+    static OUTSIDE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+/// value.ts asOutsider: `f` reads the player's undisclosed deeds as a firm on the street does, however deep the
+/// read goes (TS keeps this as a counter; the Rust readers also take an explicit `outside`).
+pub fn as_outsider<T>(f: impl FnOnce() -> T) -> T {
+    OUTSIDE.with(|o| o.set(o.get() + 1));
+    let out = f();
+    OUTSIDE.with(|o| o.set(o.get() - 1));
+    out
+}
+/// value.ts hiddenFromStreet: the player's deed, read by a firm (`outside`, or inside `as_outsider`), before it
+/// is on offer.
 pub fn hidden_from_street(s: &GameState, bbl: &str, outside: bool) -> bool {
-    outside && s.holdings.get(bbl).is_some_and(|h| h.sale.is_none())
+    (outside || OUTSIDE.with(|o| o.get()) > 0) && s.holdings.get(bbl).is_some_and(|h| h.sale.is_none())
 }
 
 /// dealView (no `own` paper passed): None for land or a price of nothing. `outside` is a firm's read (value.ts asOutsider).

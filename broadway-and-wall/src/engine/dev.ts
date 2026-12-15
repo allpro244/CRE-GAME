@@ -457,7 +457,7 @@ function noteOpening(s: GameState, bbl: string, basis: number, ltc: number, land
  * clears its last ask on terms a construction desk would lend on. It keeps
  * entry alive when the roster is empty. It replaced the "nobody" look.
  */
-function publicOpenings(s: GameState, parcels: ParcelTable): void {
+export function publicOpenings(s: GameState, parcels: ParcelTable): void {
   for (const [bbl, x] of Object.entries(s.withdrawn ?? {})) {
     const w = { bbl, ...x };
     if (w.m < s.month - 1) continue;
@@ -587,7 +587,7 @@ function tickBuilderFirms(s: GameState, parcels: ParcelTable | null = null) {
  * firm's, and the register keeps only what its jobs in flight still owe
  * (settleBuilder), so those settle as they always did.
  */
-function tickBuilders(s: GameState, parcels: ParcelTable) {
+export function tickBuilders(s: GameState, parcels: ParcelTable) {
   if (!s.builderFirms) convertRegister(s);
   tickBuilderFirms(s, parcels);
 }
@@ -5079,6 +5079,33 @@ export function tickCityGrowth(
   // drawn sample, probe use, score, crew room and the richest builder's claim —
   // and the extra passes in a shortage are gone.
 
+  tickDeliveries(s, parcels);
+
+  // DEVELOPERS LOOK, AND BUILD WHAT PAYS (2026-10-12) — see `developerLook`.
+  // There is no order to fill: what gets started is whatever clears its own
+  // pro forma at the owner's asking price for the dirt, with the pipeline and
+  // the building itself in the vacancy it will lease into.
+  // the month's public openings first (withdrawn listings), so a founder can answer them now
+  publicOpenings(s, parcels);
+  tickBuilders(s, parcels);
+  // every building firm's development team: sized each January, and a firm
+  // not yet sized now (step 7 PR 7.09, devTeam.ts)
+  tickDevTeams(s, parcels);
+  breakCommittedPlans(s, parcels, adjacency);
+  // EVERY BUILDING FIRM REVIEWS, EVERY MONTH (step 7 PR 7.10). How much the
+  // town looks at is its developers' teams (devTeam.ts L_dev); a new shop
+  // sets up for schemes that pay which the firms here cannot take
+  // (`foundersFor`), and a shop whose looks stop finding work closes at the
+  // January sizing (`tickBuilderFirms`). With nobody left in the trade, the
+  // public record still carries the openings (`publicOpenings`).
+  // EACH BUILDING FIRM REVIEWS ITS SITES (step 7 PR 7.10, firmDevReview): every
+  // living firm whose mind builds, sheeted or not, with its own team's looks,
+  // in turn from a different firm each month (no draw on the order)
+  firmDevReviews(s, parcels, bbls, adjacency);
+}
+/** tickCityGrowth's deliveries: every city job whose month has come opens, and goes to whoever built it. */
+export function tickDeliveries(s: GameState, parcels: ParcelTable): void {
+  s.cityJobs ??= [];
   // ---- deliveries first: today's opening was somebody's decision years ago --
   const still: NonNullable<GameState["cityJobs"]> = [];
   for (const j of s.cityJobs) {
@@ -5204,27 +5231,9 @@ export function tickCityGrowth(
     }
   }
   s.cityJobs = still;
-
-  // DEVELOPERS LOOK, AND BUILD WHAT PAYS (2026-10-12) — see `developerLook`.
-  // There is no order to fill: what gets started is whatever clears its own
-  // pro forma at the owner's asking price for the dirt, with the pipeline and
-  // the building itself in the vacancy it will lease into.
-  // the month's public openings first (withdrawn listings), so a founder can answer them now
-  publicOpenings(s, parcels);
-  tickBuilders(s, parcels);
-  // every building firm's development team: sized each January, and a firm
-  // not yet sized now (step 7 PR 7.09, devTeam.ts)
-  tickDevTeams(s, parcels);
-  breakCommittedPlans(s, parcels, adjacency);
-  // EVERY BUILDING FIRM REVIEWS, EVERY MONTH (step 7 PR 7.10). How much the
-  // town looks at is its developers' teams (devTeam.ts L_dev); a new shop
-  // sets up for schemes that pay which the firms here cannot take
-  // (`foundersFor`), and a shop whose looks stop finding work closes at the
-  // January sizing (`tickBuilderFirms`). With nobody left in the trade, the
-  // public record still carries the openings (`publicOpenings`).
-  // EACH BUILDING FIRM REVIEWS ITS SITES (step 7 PR 7.10, firmDevReview): every
-  // living firm whose mind builds, sheeted or not, with its own team's looks,
-  // in turn from a different firm each month (no draw on the order)
+}
+/** Every living firm with a team reviews its sites (firmDevReview), in turn from a different firm each month. */
+export function firmDevReviews(s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null): void {
   const firms = (s.rivals ?? []).filter((r) => r.failedM === undefined && r.retiredM === undefined && !!teamFor(s, r));
   for (let i = 0; i < firms.length; i++) firmDevReview(s, parcels, bbls, adjacency, firms[(i + s.month) % firms.length]);
 }
@@ -5673,7 +5682,7 @@ function dropProposal(s: GameState, p: NonNullable<GameState["cityPlans"]>[numbe
  * otherwise dropped. This replaces SHELVE_AT 0.97 [K] and its stretch term:
  * the deposit and the price are what a squeeze is measured against.
  */
-function breakCommittedPlans(s: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null) {
+export function breakCommittedPlans(s: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null) {
   if (!s.cityPlans?.length) return;
   const keep: NonNullable<GameState["cityPlans"]> = [];
   const ownMoney = streetHasOwnMoney(s);

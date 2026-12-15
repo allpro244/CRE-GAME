@@ -16,6 +16,8 @@ pub mod rng;
 pub mod state;
 #[cfg(feature = "typed-state")]
 pub mod month;
+#[cfg(feature = "typed-state")]
+pub mod actions;
 
 /// The crate's version, read by the bridge to show the WebAssembly loaded.
 #[wasm_bindgen]
@@ -148,6 +150,52 @@ pub fn land_schemes(id: u32, rec: &[f64]) -> Vec<f64> {
 #[wasm_bindgen]
 pub fn state_step(name: &str, text: &str) -> String {
     month::step_json(name, text).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// Phase 4: one of the player's actions (actions/mod.rs) on a state's JSON with its arguments (a JSON array):
+/// the state after it, "\u{1}", {err?, msg?}, "\u{1}", what else it returned; or "error: ..." (test/rs-action.mjs).
+#[wasm_bindgen]
+pub fn action_json(name: &str, args: &str, text: &str) -> String {
+    actions::action_json(name, args, text).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// The state held in Rust between ported steps (month/mod.rs HELD): read it in. "" or "error: ...".
+#[wasm_bindgen]
+pub fn state_hold(text: &str) -> String {
+    month::hold_json(text).err().map(|e| format!("error: {e}")).unwrap_or_default()
+}
+
+#[cfg(feature = "typed-state")]
+/// One ported step on the held state: "\u{1}" and what it returned, "" when it returns nothing, or "error: ...".
+#[wasm_bindgen]
+pub fn state_step_held(name: &str) -> String {
+    match month::step_held(name) { Ok(Some(r)) => format!("\u{1}{r}"), Ok(None) => String::new(), Err(e) => format!("error: {e}") }
+}
+
+#[cfg(feature = "typed-state")]
+/// The held state's JSON, given back (no longer held), or "error: ...".
+#[wasm_bindgen]
+pub fn state_release() -> String {
+    month::release_json().unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// Phase 4's runner (month/runner.rs): the month from entry `from` on a state's JSON and the locals' JSON, run in
+/// Rust to the next TypeScript stretch. Returns `{"at": index | null, "ctx": ..., "state": ...}`, or "error: ...".
+#[wasm_bindgen]
+pub fn month_run(text: &str, ctx: &str, from: u32) -> String {
+    month::month_run_json(text, ctx, from as usize).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// The month's entries (month/runner.rs MONTH): `[[name, "rs" | "ts", when], ...]`, in order.
+#[wasm_bindgen]
+pub fn month_table() -> String {
+    let t: Vec<(&str, &str, String)> = month::runner::MONTH.iter()
+        .map(|e| (e.name, if e.kind == month::runner::Kind::Rs { "rs" } else { "ts" }, format!("{:?}", e.when))).collect();
+    serde_json::to_string(&t).unwrap()
 }
 
 #[cfg(feature = "typed-state")]

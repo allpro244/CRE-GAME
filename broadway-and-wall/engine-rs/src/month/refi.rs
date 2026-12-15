@@ -42,14 +42,14 @@ pub fn release_cost(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     min(bal, round(allocated_amount(s, dv, p, snap, bbl) * RELEASE_PREMIUM))
 }
 /// debt.ts refiFacilityRelease: (price, unwind)
-fn release(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Option<(f64, bool)> {
+pub fn release(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Option<(f64, bool)> {
     let f = s.facility.as_ref().filter(|f| f.bbls.iter().any(|b| b == bbl))?;
     let unwind = f.bbls.len() <= FACILITY_MIN_ASSETS;
     let bal = f.balance.0;
     Some((if unwind { max(0.0, bal) } else { release_cost(s, dv, p, snap, bbl) }, unwind))
 }
 /// debt.ts refiCost: (fee, penalty)
-fn refi_cost(s: &GameState, h: &Holding, pr: &Product, principal: f64) -> (f64, f64) {
+pub fn refi_cost(s: &GameState, h: &Holding, pr: &Product, principal: f64) -> (f64, f64) {
     let mezz = h.mezz.as_ref().and_then(|m| m.val());
     let old_bal = h.loan.val().map_or(0.0, |l| l.balance.0) + mezz.map_or(0.0, |m| m.balance.0);
     let month = s.month.0;
@@ -60,19 +60,29 @@ fn refi_cost(s: &GameState, h: &Holding, pr: &Product, principal: f64) -> (f64, 
 }
 /// debt.ts noOpRefi: is this the same loan again
 fn no_op_refi(s: &GameState, h: &Holding, pledged: bool, pr: &Product, principal: f64, rate_pct: f64) -> bool {
-    let Some(loan) = h.loan.val() else { return false };
-    if loan.product != pr.id { return false; }
-    if loan.holder.as_deref().is_some_and(|x| x != pr.lender) { return false; }
-    if h.mezz.as_ref().and_then(|m| m.val()).is_some_and(|m| m.balance.0 > 0.0) { return false; }
-    if pledged { return false; }
+    no_op_refi_why(s, h, pledged, pr, principal, rate_pct).is_some()
+}
+/// debt.ts noOpRefi, with the desk's words
+pub fn no_op_refi_why(s: &GameState, h: &Holding, pledged: bool, pr: &Product, principal: f64, rate_pct: f64) -> Option<String> {
+    let loan = h.loan.val()?;
+    if loan.product != pr.id { return None; }
+    if loan.holder.as_deref().is_some_and(|x| !x.is_empty() && x != pr.lender) { return None; }
+    if h.mezz.as_ref().and_then(|m| m.val()).is_some_and(|m| m.balance.0 > 0.0) { return None; }
+    if pledged { return None; }
     let month = s.month.0;
-    if loan.maturityM.0 - month <= BALLOON_NOTICE_M { return false; }
-    if month + pr.term_m - loan.maturityM.0 >= BALLOON_NOTICE_M { return false; }
-    let (fee, _) = refi_cost(s, h, pr, principal);
-    if (principal - loan.balance.0).abs() > fee { return false; }
+    if loan.maturityM.0 - month <= BALLOON_NOTICE_M { return None; }
+    if month + pr.term_m - loan.maturityM.0 >= BALLOON_NOTICE_M { return None; }
+    let (fee, penalty) = refi_cost(s, h, pr, principal);
+    if (principal - loan.balance.0).abs() > fee { return None; }
     let cut = if pr.floating && loan.bench != Some(LoanBench::Long) { loan.spread.0 - fixed(rate_pct - short_index_of(&s.econ), 2) } else { loan.ratePct.0 - rate_pct };
     let saving = (cut / 100.0) * principal * (max(0.0, loan.maturityM.0 - month) / 12.0);
-    !(saving > fee)
+    if saving > fee { return None; }
+    let m = super::demand::money;
+    let age = month - loan.originM.0;
+    let ago = if age <= 0.0 { "this month".to_string() } else { format!("{} month{} ago", crate::fmt::number_to_string(age), if age == 1.0 { "" } else { "s" }) };
+    Some(format!("Nothing to refinance: {} wrote this note {} on the same sheet, and today's quote is the same loan — {} against {}, {}% against {}%. Closing it again would only cost {}{}. Pay down, borrow more on another desk, or wait for a better rate; the desk renews in the last {} months before the balloon.",
+        pr.lender, ago, m(principal), m(loan.balance.0), crate::fmt::to_fixed(rate_pct, 2), crate::fmt::to_fixed(loan.ratePct.0, 2), m(fee),
+        if penalty > 0.0 { format!(" ({} of it to prepay the note you have)", m(penalty)) } else { String::new() }, crate::fmt::number_to_string(BALLOON_NOTICE_M)))
 }
 fn collateral_for(pr: &Product, c: &Collateral) -> f64 {
     match c.cost_cap { Some(cap) if qt::loss_class_of(pr) != "junior" => min(c.value, cap), _ => c.value }
@@ -93,7 +103,8 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord
     let mut out = Vec::new();
     for pr in qt::products() {
         let basis = collateral_for(&pr, &coll);
-        let raw = pq::quote(s, &pr, basis, coll.noi, klass, coll.stab, cond, Some(guarantor), Some(coll.value));
+        let rq = pq::quote(s, &pr, basis, coll.noi, klass, coll.stab, cond, Some(guarantor), Some(coll.value));
+        let raw = (rq.principal, rq.rate_pct);
         let principal = round(raw.0 * coll.hair);
         let sheet = raw.1;
         let mut rate = sheet;

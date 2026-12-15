@@ -33,16 +33,41 @@ pub fn rel_advance(s: &GameState, p: &Product) -> f64 {
 }
 /// debt.ts statedLtv for the player (the file's advance; the whole search)
 pub fn stated_ltv(s: &GameState, p: &Product, klass: Option<&str>, condition: Option<&str>, at: LossAt, over: f64) -> f64 {
+    stated_ltv_why(s, p, klass, condition, at, over).0
+}
+fn n2s(x: f64) -> String { crate::fmt::number_to_string(x) }
+/// debt.ts statedLtv with its `why`: how today's sheet was built from the desk's own model, in order.
+pub fn stated_ltv_why(s: &GameState, p: &Product, klass: Option<&str>, condition: Option<&str>, at: LossAt, over: f64) -> (f64, Vec<String>) {
     let worn = if qt::on_income(p) && matches!(condition, Some("worn") | Some("obsolete")) { -T::REPAIRS_HOLDBACK } else { 0.0 };
     let rel = rel_advance(s, p);
     let model = qt::desk_advance(s, p, klass, 0.0, at, None);
     let own = model * max(1.0, over);
-    fixed(max(0.20, min(p.max_ltv - 0.03, own + worn + rel)), 4)
+    let ltv = max(0.20, min(p.max_ltv - 0.03, own + worn + rel));
+    let on = if qt::loss_class_of(p) == "land" { "dirt" } else { klass.unwrap_or("property") };
+    let mut why = vec![if p.mezz { format!("their own risk model: the stack to {}% on {} here", n2s(round(model * 100.0)), on) }
+        else { format!("their own risk model: {}% on {} here", n2s(round(model * 100.0)), on) }];
+    if over > 1.005 && own + worn + rel > p.max_ltv - 0.03 {
+        why.push(format!("that is of the appraisal, {}% over the basis they lend on, so their policy ceiling of {}% of the basis is what binds",
+            n2s(round((over - 1.0) * 100.0)), n2s(round((p.max_ltv - 0.03) * 100.0))));
+    }
+    if worn != 0.0 { why.push(format!("−{} held back for the repairs on the engineer's report", n2s(round(-worn * 100.0)))); }
+    if rel >= 0.005 { why.push(format!("+{} for your file with them", n2s(round(rel * 100.0)))); }
+    (fixed(ltv, 4), why)
+}
+/// debt.ts usdM
+pub fn usd_m(x: f64) -> String {
+    if x >= 1e6 { format!("${}M", crate::fmt::to_fixed(x / 1e6, if x >= 1e7 { 0 } else { 1 })) } else { format!("${}K", n2s(round(x / 1e3))) }
 }
 /// debt.ts concentrationRoom: (the class test's cut, the single-name room)
 pub fn concentration_room(s: &GameState, p: &Product, klass: Option<&str>) -> (f64, f64) {
-    let Some(l) = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == p.lender) else { return (1.0, f64::INFINITY) };
-    if l.book.0 <= 0.0 { return (1.0, f64::INFINITY); }
+    let (m, r, _) = concentration_room_why(s, p, klass);
+    (m, r)
+}
+/// concentrationRoom with its `why` (the class test that cut the advance, where one did)
+pub fn concentration_room_why(s: &GameState, p: &Product, klass: Option<&str>) -> (f64, f64, Option<String>) {
+    let Some(l) = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == p.lender) else { return (1.0, f64::INFINITY, None) };
+    if l.book.0 <= 0.0 { return (1.0, f64::INFINITY, None); }
+    let mut why: Option<String> = None;
     let cap_room = max(0.0, rivaldebt::name_limit(l) - l.yours.0);
     let mut mult = 1.0;
     if let (Some(k), Some(cb), LenderKind::Bank) = (klass, l.classBook.as_ref(), l.kind) {
@@ -56,10 +81,12 @@ pub fn concentration_room(s: &GameState, p: &Product, klass: Option<&str>) -> (f
             if tot > 40_000_000.0 && class_cap < 1.0 && share > class_cap {
                 let over = (share - class_cap) / max(0.05, 1.0 - class_cap);
                 mult = max(0.35, 1.0 - 0.8 * over);
+                why = Some(format!("{} is already {}% {} in this town against a {}% concentration limit — they are full, and new {} paper gets a haircut",
+                    p.lender, crate::fmt::to_fixed(share * 100.0, 0), k, crate::fmt::to_fixed(class_cap * 100.0, 0), k));
             }
         }
     }
-    (mult, cap_room)
+    (mult, cap_room, why)
 }
 /// debt.ts guarantorCap (`nw` the guarantor's net worth)
 pub fn guarantor_cap(nw: Option<f64>, p: &Product) -> f64 {
@@ -86,46 +113,147 @@ pub fn condition_ok(p: &Product, condition: Option<&str>, spec: Option<f64>) -> 
     c == "good" || c == "standard"
 }
 
-/// debt.ts quote for the player: (principal, coupon). `guarantor` is the sponsor's net worth.
+/// debt.ts StabView: the plan's stabilised income and value (a bridge sizes on it).
+#[derive(Clone, Copy, Debug)]
+pub struct StabView { pub noi_yr: f64, pub value: f64 }
+
+/// debt.ts Quote: the loan and how it was sized. `principal` and `rate_pct` are what every caller lends at; the
+/// flags say which test bound, the legs are the sizing in dollars before min(), and the whys are the desk's words.
+#[derive(Clone, Debug, Default)]
+pub struct PlayerQuote {
+    pub principal: f64,
+    pub rate_pct: f64,
+    pub dscr_constrained: bool,
+    pub model_constrained: Option<bool>,
+    pub dy_constrained: bool,
+    pub debt_yield: f64,
+    pub conc_why: Option<String>,
+    pub hold_capped: Option<bool>,
+    pub stab_constrained: Option<bool>,
+    pub advance_ltv_today: Option<f64>,
+    pub advance_why: Option<String>,
+    pub stated_ltv: Option<f64>,
+    pub sheet_why: Option<String>,
+    pub guarantor_constrained: Option<bool>,
+    pub guarantor_why: Option<String>,
+    pub by_ltv: Option<f64>,
+    pub by_dscr: Option<f64>,
+    pub by_cover: Option<f64>,
+    pub uw_dscr: Option<f64>,
+    pub by_debt_yield: Option<f64>,
+}
+
+/// debt.ts sizeRest, whole: the loan sized by coverage, the desk's own model, the debt yield and (a bridge) the
+/// plan's value, with the flag of the test that bound and each leg.
 #[allow(clippy::too_many_arguments)]
-pub fn quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<f64>, condition: Option<&str>, guarantor: Option<f64>, appraisal: Option<f64>) -> (f64, f64) {
+pub fn size_rest_full(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_yr: f64, rate_pct: f64, stab: Option<StabView>, klass: Option<&str>, condition: Option<&str>) -> PlayerQuote {
+    let st = super::lenders::underwriting_standards(s);
+    let (loose, shut) = (max(0.0, st), max(0.0, -st));
+    let uw_rate = if p.floating { max(rate_pct + 1.0, rate_pct - short_index_of(&s.econ) + s.econ.indexRate.0) } else { rate_pct };
+    let yield_pct = if price > 0.0 { 100.0 * max(0.0, noi_yr) / price } else { 0.0 };
+    let k_uw = if p.term_m <= p.io_m { uw_rate / 100.0 } else { 12.0 * qt::monthly_payment(1.0, uw_rate, p.amort_years) };
+    let by_cover = max(0.0, noi_yr) / max(1e-6, k_uw * qt::required_dscr(s, p, condition));
+    let enough = |lo: f64| lo * price >= by_cover;
+    let by_model = if noi_yr > 0.0 && price > 0.0 {
+        qt::desk_advance(s, p, klass, 0.0, LossAt { yield_pct: Some(yield_pct), rate_pct: Some(uw_rate) }, if p.bridge { None } else { Some(&enough) }) * price
+    } else { 0.0 };
+    let by_dscr = if p.bridge { by_model } else { min(by_model, by_cover) };
+    let dy_floor = p.debt_yield * (if klass == Some("multifamily") { 0.85 } else { 1.0 }) * (1.0 + 0.25 * shut - 0.12 * loose);
+    let by_debt_yield = if dy_floor > 0.0 { max(0.0, noi_yr) / dy_floor } else { f64::INFINITY };
+    let in_place = max(0.0, round(min(by_ltv, min(by_dscr, by_debt_yield))));
+    let by_stab = match stab { Some(v) if v.value > 0.0 => max(0.0, round(min(by_ltv, T::STAB_LTV * v.value))), _ => 0.0 };
+    let principal = max(in_place, by_stab);
+    let on_plan = by_stab > in_place;
+    PlayerQuote {
+        principal: if p.min_loan != 0.0 && principal < qt::loan_min(s, p) { 0.0 } else { principal },
+        rate_pct,
+        dscr_constrained: !on_plan && by_dscr < by_ltv && by_dscr <= by_debt_yield,
+        model_constrained: Some(!on_plan && by_dscr < by_ltv && by_dscr <= by_debt_yield && by_model < by_cover),
+        dy_constrained: !on_plan && by_debt_yield < by_ltv && by_debt_yield < by_dscr,
+        stab_constrained: Some(on_plan),
+        debt_yield: if principal > 0.0 { max(0.0, noi_yr) / principal } else { 0.0 },
+        uw_dscr: Some(if principal > 0.0 { max(0.0, noi_yr) / (principal * k_uw) } else { 0.0 }),
+        by_ltv: Some(round(by_ltv)),
+        by_dscr: Some(round(by_dscr)),
+        by_cover: Some(round(by_cover)),
+        by_debt_yield: Some(round(by_debt_yield)),
+        ..Default::default()
+    }
+}
+
+/// debt.ts quote for the player (`street` false), its whole Quote. `guarantor` is the sponsor's net worth (debt.ts
+/// Guarantor.nw); `stab` the plan a bridge may size on.
+#[allow(clippy::too_many_arguments)]
+pub fn quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<StabView>, condition: Option<&str>, guarantor: Option<f64>, appraisal: Option<f64>) -> PlayerQuote {
     let worth = max(price, appraisal.unwrap_or(0.0));
     let over = if price > 0.0 { worth / price } else { 1.0 };
     let st = sponsor_standing(s);
     let rel = rivaldebt::rel_discount_at(s, p, s.creditRec.as_ref());
-    let (cmult, cap_room) = concentration_room(s, p, klass);
+    let (cmult, cap_room, conc_why) = concentration_room_why(s, p, klass);
     let quality_add = if p.min_condition == "standard" && condition == Some("standard") { 0.25 } else { 0.0 };
     let rec = recourse(p);
     let strong_name_at = |ltv: f64| if guarantor.is_some_and(|nw| rec && nw >= 3.0 * ltv * price) { 0.10 } else { 0.0 };
     let bench = if p.floating { short_index_of(&s.econ) } else { s.econ.indexRate.0 };
     let own_yield = if qt::on_income(p) && worth > 0.0 && noi_yr > 0.0 { LossAt { yield_pct: Some(100.0 * noi_yr / worth), rate_pct: None } } else { LossAt::default() };
-    let sheet = stated_ltv(s, p, klass, condition, own_yield, over);
+    let (sheet, sheet_whys) = stated_ltv_why(s, p, klass, condition, own_yield, over);
     let price_at = |ltv: f64| bank_rate_pct(bench, qt::product_spread(s, p, Some(ltv), klass), st.spread_add, rel, quality_add - strong_name_at(ltv));
     let rate_pct = price_at(sheet);
     let by_ltv = min(cap_room, sheet * 1.0 * (1.0 - st.advance_cut) * cmult * price);
-    if !qt::window_open(s, p) { return (0.0, rate_pct); }
-    if !p.classes.is_empty() && !klass.is_some_and(|k| p.classes.split(',').any(|c| c == k)) { return (0.0, rate_pct); }
+    let advance_ltv_today = if price > 0.0 { by_ltv / price } else { 0.0 };
+    let sheet_why = Some(sheet_whys.join(", "));
+    let advance_why = if price <= 0.0 { None } else {
+        let mut parts: Vec<String> = Vec::new();
+        if st.advance_cut > 0.005 { parts.push(format!("your standing takes {}% off the advance", n2s(round(st.advance_cut * 100.0)))); }
+        if cmult < 0.995 { if let Some(w) = &conc_why { parts.push(w.clone()); } }
+        if cap_room.is_finite() && cap_room < sheet * 1.0 * (1.0 - st.advance_cut) * cmult * price {
+            parts.push(format!("{} already holds enough of your paper — {} is all the single-name room they have", p.lender, usd_m(cap_room)));
+        }
+        if parts.is_empty() { None } else { Some(parts.join("; ")) }
+    };
+    let none = |rate_pct: f64, conc_why: Option<String>| PlayerQuote { principal: 0.0, rate_pct, conc_why, ..Default::default() };
+    if !qt::window_open(s, p) { return none(rate_pct, conc_why); }
+    if !p.classes.is_empty() && !klass.is_some_and(|k| p.classes.split(',').any(|c| c == k)) {
+        let label = T::get(T::PRODUCT_LABELS, p.id).unwrap_or(p.id);
+        return none(rate_pct, Some(format!("{} lends on {} only", label, p.classes.split(',').collect::<Vec<_>>().join(", "))));
+    }
     let stab = if p.bridge { stab } else { None };
     let gcap = guarantor_cap(guarantor, p);
-    let with_guarantor = |q: (f64, f64)| if q.0 > gcap { (round(gcap), q.1) } else { q };
+    let with_guarantor = |mut q: PlayerQuote| -> PlayerQuote {
+        if !(q.principal > gcap) { return q; }
+        q.principal = round(gcap);
+        q.guarantor_constrained = Some(true);
+        q.guarantor_why = Some(format!("{} wants a guarantor worth at least the loan — your balance sheet carries {}, so they will sign {}",
+            p.lender, usd_m(guarantor.unwrap_or(f64::NAN)), usd_m(gcap)));
+        q
+    };
+    let dress = |mut q: PlayerQuote| -> PlayerQuote {
+        q.conc_why = conc_why.clone(); q.advance_ltv_today = Some(advance_ltv_today); q.advance_why = advance_why.clone();
+        q.stated_ltv = Some(sheet); q.sheet_why = sheet_why.clone(); q
+    };
     if let Some(hm) = hold_max_of(s, p) {
-        if by_ltv > hm { let q = qt::size_rest(s, p, min(by_ltv, hm), worth, noi_yr, rate_pct, stab, klass, condition); return with_guarantor((q.0, q.1)); }
+        if by_ltv > hm {
+            let mut q = dress(size_rest_full(s, p, min(by_ltv, hm), worth, noi_yr, rate_pct, stab, klass, condition));
+            q.hold_capped = Some(true);
+            return with_guarantor(q);
+        }
     }
-    if p.min_loan != 0.0 && by_ltv < qt::loan_min(s, p) { return (0.0, rate_pct); }
-    if !qt::on_income(p) { return with_guarantor((max(0.0, round(by_ltv)), rate_pct)); }
-    let sz = |by: f64, r: f64| { let q = qt::size_rest(s, p, by, worth, noi_yr, r, stab, klass, condition); (q.0, q.1) };
+    if p.min_loan != 0.0 && by_ltv < qt::loan_min(s, p) { return none(rate_pct, conc_why); }
+    if !qt::on_income(p) {
+        return with_guarantor(dress(PlayerQuote { principal: max(0.0, round(by_ltv)), rate_pct, ..Default::default() }));
+    }
+    let sz = |by: f64, r: f64| size_rest_full(s, p, by, worth, noi_yr, r, stab, klass, condition);
     let mut sized = sz(by_ltv, rate_pct);
     let mut pass = 0;
     while pass < 2 && price > 0.0 {
         pass += 1;
-        let at = sized.0 / price;
+        let at = sized.principal / price;
         if !(at > 0.0) || at >= sheet - 0.005 { break; }
         let r = price_at(at);
-        if (r - sized.1).abs() < 0.005 { break; }
+        if (r - sized.rate_pct).abs() < 0.005 { break; }
         let next = sz(by_ltv, r);
-        let at_next = next.0 / price;
+        let at_next = next.principal / price;
         let r_final = if at_next > at + 0.0005 { price_at(min(sheet, at_next)) } else { r };
-        sized = if r_final > r + 0.0005 { sz(min(by_ltv, next.0), r_final) } else { next };
+        sized = if r_final > r + 0.0005 { sz(min(by_ltv, next.principal), r_final) } else { next };
     }
-    with_guarantor(sized)
+    with_guarantor(dress(sized))
 }

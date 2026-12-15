@@ -6,7 +6,7 @@ import { settleReoSurplus } from "./auction";
 import { FILE_COST } from "./notes";
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
 import type { Bid, BuiltClass, Condition, DevUse, Econ, Exchange1031, Exit, GameState, GroundLease, GroundReview, Holding, Rival, SaleInstructions } from "./types";
-import { coShareOn, logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, SVC_START, START_YEAR, cloneState, closeDeedLedger, mergeDeedLedger, autoLeaseOnClose, nextJulyAfter, madopt, mleg, rk } from "./types";
+import { adoptState, coShareOn, logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, SVC_START, START_YEAR, cloneState, closeDeedLedger, mergeDeedLedger, autoLeaseOnClose, nextJulyAfter, mleg, rk } from "./types";
 import { closeOdds, sellerOf, strikeDeal, approachLive, sellerNeeds, concessionRead } from "./acquire";
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
@@ -53,7 +53,7 @@ export const SALE_FRICTION = 0.012;  // legal, title, diligence — the unavoida
  * `buyQuote.equity` printed a number ~$4–5k above what actually left the
  * account on every occupied close.
  */
-function incomingDeposits(s: GameState, bbl: string): number {
+export function incomingDeposits(s: GameState, bbl: string): number {
   const listing = s.listings.find((l) => l.bbl === bbl);
   const ap = s.approaches[bbl];
   const paper = listing && (listing.roll !== undefined || listing.occ !== undefined) ? listing
@@ -1977,7 +1977,7 @@ function firmValuationAgeM(s: GameState, r: Rival, bbl: string, stressed: boolea
  * which is the right shape for "time since the last event" and puts plenty of
  * owners at two years and a long tail at thirty.
  */
-const PRIVATE_VALUATION_AGE_M = 132;
+export const PRIVATE_VALUATION_AGE_M = 132;
 
 /** Box-Muller, the same way demand.ts draws its normals. */
 function gauss(s: GameState, ch: RngChannel = "sales"): number {
@@ -2090,7 +2090,7 @@ function ownersView(s: GameState, rec: ParcelRecord, value: number, ageM: number
  * the age of its valuation: a firm's mark, or a private holder's own draw
  * (firmValuationAgeM, holderValuationAgeM).
  */
-const QUOTE_HALF_M = 60;
+export const QUOTE_HALF_M = 60;
 
 /**
  * HOW FAR OFF A PROFESSIONAL LEASH THE NUMBER IS, 0 to 1.
@@ -3238,7 +3238,7 @@ export function counterFrom(ask: number, price: number): number {
  * number, never past the leader's walk-away: the second-best bid sets the
  * price, as on the tape.
  */
-function quietOffer(
+export function quietOffer(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord, sale: NonNullable<Holding["sale"]>, room: StreetBid[], value: number,
 ): { top: StreetBid; price: number; cover?: StreetBid; open: number; t0: number; rivals: number } | null {
   const ask = sale.ask, t = s.month, hz = classHazard(s, parcels, rec.class);
@@ -3714,7 +3714,7 @@ export function assemblageGain(s: GameState, parcels: ParcelTable, adjacency: Ad
   return whole - demo - held;
 }
 
-function unsolicitedBidder(
+export function unsolicitedBidder(
   s: GameState, parcels: ParcelTable, adjacency: Adjacency | null, rec: ParcelRecord, h: Holding, value: number,
 ): { firm: Rival; name: string; why: string; mult?: number } | null {
   // Only a firm on the street that could close at the mark picks up the
@@ -4216,15 +4216,7 @@ export function setSaleInstructions(
   return { s: next };
 }
 
-// Replace the working state in place with a successor produced by an action
-// (the monthly tick mutates `s`; the actions return a fresh clone). Same move
-// as the package close in portfoliosale.ts, plus dropping keys the action
-// deleted — `facility` and `exchange` can both go away on a close.
-function adoptState(s: GameState, n: GameState) {
-  for (const k of Object.keys(s) as (keyof GameState)[]) if (!(k in n)) delete (s as Partial<GameState>)[k];
-  Object.assign(s, n);
-  madopt(s, n);
-}
+// (adoptState, types.ts: the working state replaced in place by an action's successor)
 
 /**
  * DID THE CLOSE NEED THE SPONSOR'S MONEY FOR A VEHICLE DEED? A vehicle that

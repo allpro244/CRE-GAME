@@ -121,6 +121,7 @@ class Part:
         me.color_attributes.render_color_index = me.color_attributes.active_color_index
         for p in me.polygons:
             p.use_smooth = False
+        _to_bin(name, me)
         ob = bpy.data.objects.new(name, me)
         bpy.context.scene.collection.objects.link(ob)
         mat = bpy.data.materials.get("life") or bpy.data.materials.new("life")
@@ -454,6 +455,43 @@ def crane():
 
 
 exec(open(os.path.join(HERE, "car_loft.py")).read())
+BIN = {}
+
+
+def _to_bin(name, me):
+    """The vehicle as raw triangles for godot/life_meshes.gd (cars.bin): Godot's frame (y up, the
+    glTF exporter's), flat normals, the part colours, UV with V flipped as glTF has it."""
+    me.calc_loop_triangles()
+    col = me.color_attributes.get("Col")
+    uvl = me.uv_layers[0].data if me.uv_layers else None
+    out = []
+    for t in me.loop_triangles:
+        n = me.polygons[t.polygon_index].normal
+        # (Godot's front faces wind the other way round: as its glTF importer, 0, 2, 1)
+        tv = list(zip(t.vertices, t.loops))
+        for vi, li in (tv[0], tv[2], tv[1]):
+            v = me.vertices[vi].co
+            c = col.data[li].color if col is not None and col.domain == "CORNER" else (col.data[vi].color if col is not None else (1, 1, 1, 1))
+            uv = uvl[li].uv if uvl else (0.0, 0.0)
+            out += [v.x, v.z, -v.y, n.x, n.z, -n.y, c[0], c[1], c[2], c[3], uv[0], 1.0 - uv[1]]
+    BIN[name] = out
+
+
+def _write_bin():
+    import struct
+    path = os.path.join(OUT, "cars.bin")
+    with open(path, "wb") as f:
+        f.write(b"CAR1")
+        f.write(struct.pack("<I", len(BIN)))
+        for name, arr in BIN.items():
+            nb = name.encode()
+            f.write(struct.pack("<I", len(nb)))
+            f.write(nb)
+            f.write(struct.pack("<I", len(arr) // 12))
+            f.write(struct.pack("<%df" % len(arr), *arr))
+    print("LIFE wrote", path, len(BIN), "models")
+
+
 car_kit()
 bus2()
 bus2(lo=True)
@@ -461,4 +499,5 @@ truck()
 truck("car_mixer", mixer=True)
 bike()
 crane()
+_write_bin()
 print("LIFE done")

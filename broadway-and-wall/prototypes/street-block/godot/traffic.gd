@@ -226,6 +226,12 @@ func _make_meshes() -> void:
 
 
 static func _load_mesh(path: String) -> Array:
+	# cars.bin first (life_meshes.gd: no resource loader), the glb if it is not there
+	var bm: Mesh = LifeMeshes.mesh(path.get_file().get_basename())
+	if bm != null:
+		return [bm]
+	if LifeMeshes._file != null:
+		return []                       # cars.bin is there and has no such model (no *_lo)
 	if not ResourceLoader.exists(path):
 		return []
 	var scene = load(path)

@@ -25,6 +25,7 @@ sh "$HERE/tools/fetch-assets.sh"
 # the crowd (step 5, life): MakeHuman's CC0 body, clothes, hair and skins, built into assets/life/people.bin
 sh "$HERE/tools/fetch-people.sh" && (cd "$HERE" && blender -b --python blender/people_kit.py >/dev/null 2>&1 && python3 tools/people-tex-clean.py assets/life/people_tex || echo "people_kit.py failed: no pedestrians")
 blender -b --python "$HERE/blender/street_kit.py" >/dev/null 2>&1   # assets/props/street_kit (step 3)
+blender -b --python "$HERE/blender/life_kit.py" >/dev/null 2>&1     # assets/life/cars.bin: the vehicles, read without the resource loader (step 5)
 (cd "$REPO" && pnpm install --frozen-lockfile >/dev/null 2>&1 || pnpm install >/dev/null)
 "$HERE/tools/payload.sh" 12345 natural city village "$HERE/assets/payload-natural.json"
 "$HERE/tools/payload.sh" 12345 classic city village "$HERE/assets/payload-classic.json"

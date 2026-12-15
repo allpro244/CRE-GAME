@@ -305,6 +305,18 @@ vec3 item_tex(vec2 p, float r) {
 	return col * (0.75 + 0.25 * fy / top);
 }
 
+// a seven-segment digit in q (x -1..1, y -1..1): stencils, house numbers
+bool seg7(vec2 q, int dd) {
+	int segs = dd == 0 ? 63 : (dd == 1 ? 6 : (dd == 2 ? 91 : (dd == 3 ? 79 : (dd == 4 ? 102 : (dd == 5 ? 109 : (dd == 6 ? 125 : (dd == 7 ? 7 : (dd == 8 ? 127 : 111))))))));
+	float tw = 0.2;
+	q = vec2(q.x / 0.6, q.y / 0.9);
+	bool hz = abs(q.x) < 0.75;
+	bool vl = abs(q.x + 0.75) < tw * 1.3, vr = abs(q.x - 0.75) < tw * 1.3;
+	return ((segs & 1) != 0 && hz && abs(q.y - 1.0) < tw) || ((segs & 64) != 0 && hz && abs(q.y) < tw) || ((segs & 8) != 0 && hz && abs(q.y + 1.0) < tw)
+		|| ((segs & 2) != 0 && vr && q.y > 0.0 && q.y < 1.0) || ((segs & 4) != 0 && vr && q.y < 0.0 && q.y > -1.0)
+		|| ((segs & 32) != 0 && vl && q.y > 0.0 && q.y < 1.0) || ((segs & 16) != 0 && vl && q.y < 0.0 && q.y > -1.0);
+}
+
 // a restaurant's walls: a dark timber dado, warm plaster over it (cream, ochre, oxblood or bare
 // brick, by the room), gilt-framed pictures, a glowing sconce between them; one room in three has
 // a back bar instead: lit shelves of bottles before a mirror
@@ -946,19 +958,106 @@ Surf ground_floor(Ctx c, Surf S) {
 		return s;
 	}
 	if (c.gk == G_LOADING) {
+		// a loading front: dock-high doors (the floor 1.2 m up at a truck's bed) in bays of ~4.6 m
 		float lb = 4.6;
 		float ln = max(1.0, floor(c.len / lb));
 		float lbb = c.len / ln;
 		float li = floor(c.m.x / lbb);
 		float lx = (fract(c.m.x / lbb) - 0.5) * lbb;
-		if (hash(vec2(li, c.seed * 7.0)) < 0.55 && li > 0.0 && li < ln - 1.0) {
-			if (abs(lx) < 1.7 && py > 1.1 && py < 4.0 && py < fh - 0.2) {
-				Surf s = flat_surf(texture(tex_shutter, vec2(c.m.x / 3.4, -py / 3.4)).rgb * mix(vec3(0.6, 0.62, 0.62), c.accent * 1.6, 0.5), 0.5);
-				s.metal = 0.4;
+		float ax = abs(lx);
+		bool dock = hash(vec2(li, c.seed * 7.0)) < 0.55 && li > 0.0 && li < ln - 1.0;
+		float dtop = min(4.0, fh - 0.45);
+		const float DH = 1.2;   // the dock's height
+		if (dock) {
+			bool shelter = hash(vec2(li * 2.3, c.seed * 11.0)) < 0.35;
+			float dk = hash(vec2(li * 3.7, c.seed * 13.0));
+			bool open = dk < 0.1;
+			float raised = dk < 0.22 && !open ? 0.5 + 1.2 * fract(dk * 37.0) : 0.0;   // a door left part way up
+			vec3 doorc = mix(vec3(0.62, 0.63, 0.62), c.accent * 1.5, step(0.5, fract(c.seed * 5.3)) * 0.7);
+			// the opening: the roll door, or the warehouse behind it
+			if (ax < 1.7 && py > DH && py < dtop) {
+				float db = DH + raised;
+				if (open || py < db) {
+					// inside: racking going back into the dark, pallets on the floor
+					float zd = 3.0;
+					vec2 g = vec2(lx, py - DH) + c.d.xy / c.d.z * zd;
+					vec3 col = vec3(0.07, 0.07, 0.065);
+					if (g.y > 0.0 && g.y < 6.0) {
+						float rx = fract(g.x / 2.7);
+						if (rx < 0.04) col = vec3(0.1, 0.2, 0.45) * 0.6;                                    // the uprights
+						else if (fract(g.y / 1.5) < 0.07) col = vec3(0.75, 0.35, 0.08) * 0.55;              // the beams
+						else if (fract(g.y / 1.5) < 0.6 && hash(floor(vec2(g.x / 0.9, g.y / 1.5))) < 0.7)
+							col = vec3(0.45, 0.34, 0.22) * (0.4 + 0.25 * hash(floor(vec2(g.x / 0.9, g.y / 1.5)) + 3.0));   // cartons
+					}
+					float fall = exp(-max(0.0, py - DH) * 0.15);
+					Surf s = flat_surf(col * fall, 0.8); s.emi = col * 0.25; return s;
+				}
+				// the roll door: ribbed slats, a row of vision panels, a rubber seal along its foot
+				if (py < db + 0.08) return flat_surf(vec3(0.04), 0.7);
+				Surf s = flat_surf(texture(tex_shutter, vec2(lx / 3.4, -(py - raised) / 3.4)).rgb * doorc, 0.45);
+				s.metal = 0.5;
+				float vp = py - raised - DH;
+				if (hash(vec2(li, c.seed * 17.0)) < 0.6 && vp > 1.35 && vp < 1.6 && abs(fract(lx / 0.68) - 0.5) < 0.38) { s.alb = vec3(0.04, 0.05, 0.06); s.rough = 0.1; s.metal = 0.0; s.spec = 0.6; }
+				if (ax > 1.62) s.alb *= 0.55;   // the guides
+				s.alb *= 0.85 + 0.15 * smoothstep(dtop, dtop - 0.4, py);   // in the head's shadow at the top
 				return s;
 			}
-			if (abs(lx) < 1.9 && py > 1.1 && py < min(4.25, fh - 0.05)) return flat_surf(vec3(0.85, 0.7, 0.15) * (fract((c.m.y + c.m.x) * 2.0) < 0.5 ? 1.0 : 0.1), 0.6);   // bumpers and hazard paint
-			if (py < 1.1) return flat_surf(vec3(0.5, 0.5, 0.48) * (abs(lx) < 1.9 ? 0.55 : 0.8), 0.9);   // the dock
+			// a dock shelter: black vinyl pads round the opening, a yellow guide line down each side
+			if (shelter && ax < 2.05 && py > DH - 0.1 && py < dtop + 0.35) {
+				vec3 vc = vec3(0.045, 0.045, 0.05) * (0.85 + 0.15 * step(0.5, fract(c.m.y * 3.0)));
+				if (ax > 1.7 && ax < 1.78 && py < dtop - 0.2) vc = vec3(0.8, 0.65, 0.1);
+				return flat_surf(vc, 0.75);
+			}
+			// steel jamb guards, painted safety yellow (scuffed where trucks have backed in)
+			if (ax > 1.7 && ax < 1.84 && py > DH && py < dtop + 0.08) {
+				vec3 gc = vec3(0.82, 0.66, 0.12) * (0.75 + 0.25 * vnoise(c.m * vec2(4.0, 1.5)));
+				if (py < DH + 1.2 && vnoise(c.m * vec2(9.0, 3.0)) > 0.62) gc = vec3(0.3, 0.27, 0.22);
+				Surf s = flat_surf(gc, 0.6); s.metal = 0.3; return s;
+			}
+			if (ax < 1.84 && py > dtop - 0.02 && py < dtop + 0.08) return flat_surf(vec3(0.22, 0.23, 0.24), 0.5);   // the head angle
+			// the bay's number, stencilled white on a black plate over the door
+			vec2 np = vec2(lx, py - dtop - 0.42);
+			if (abs(np.x) < 0.3 && abs(np.y) < 0.2 && fh - dtop > 0.75) {
+				float num = li + 1.0;
+				vec2 q2 = vec2((np.x < 0.0 ? np.x + 0.13 : np.x - 0.13) / 0.1, np.y / 0.16);
+				if (num < 10.0) q2 = vec2(np.x / 0.11, np.y / 0.16);
+				float dg = num < 10.0 ? num : (np.x < 0.0 ? floor(num / 10.0) : mod(num, 10.0));
+				bool on = seg7(q2, int(dg)) && abs(q2.x) < 1.0;
+				return flat_surf(on ? vec3(0.88) : vec3(0.05), 0.6);
+			}
+			// a dock light on a swing arm beside the door: the hood, a warm lamp
+			vec2 lp = vec2(lx - 2.05, py - (dtop - 0.1));
+			if (lx > 0.0 && abs(lp.x) < 0.12 && lp.y > -0.1 && lp.y < 0.06) {
+				Surf s = flat_surf(vec3(0.15, 0.2, 0.17), 0.5); s.metal = 0.6;
+				if (lp.y < -0.06 && abs(lp.x) < 0.08) s.emi = vec3(1.2, 1.0, 0.7) * 0.6;
+				return s;
+			}
+			if (lx > 0.0 && abs(lp.x + 0.0) < 0.015 && lp.y > 0.06 && lp.y < 0.35) return flat_surf(vec3(0.1), 0.5);   // its arm
+			if (py < DH) {
+				// the dock face: rubber bumpers either side, the leveler's steel lip, a yellow edge
+				if (ax > 1.1 && ax < 1.42 && py > 0.72 && py < 1.12) return flat_surf(vec3(0.035) * (fract(py / 0.05) < 0.2 ? 0.6 : 1.0), 0.85);
+				if (ax < 1.1 && py > 1.08) { Surf s = flat_surf(vec3(0.3, 0.31, 0.31), 0.45); s.metal = 0.8; if (fract(lx / 0.06) < 0.3) s.alb *= 0.7; return s; }
+				if (py > 1.13) return flat_surf(vec3(0.82, 0.66, 0.12), 0.6);
+				float scuff = smoothstep(0.6, 0.85, vnoise(vec2(lx * 4.0, py * 10.0) + li * 3.0)) * step(ax, 1.5) * step(0.35, py);
+				return flat_surf(vec3(0.44, 0.43, 0.4) * (0.9 + 0.15 * vnoise(c.m * 5.0)) * (1.0 - 0.25 * scuff) * (py < 0.15 ? 0.7 : 1.0), 0.9);
+			}
+			return S;
+		}
+		// between the docks: glass-block clerestories that light the floor and keep the street out
+		if (py > 2.5 && py < min(3.7, fh - 0.4) && ax < lbb * 0.3) {
+			vec2 gb = vec2(lx, py) / 0.2;
+			vec2 gf = fract(gb);
+			if (min(gf.x, gf.y) < 0.1 || ax > lbb * 0.3 - 0.06 || py < 2.56 || py > min(3.7, fh - 0.4) - 0.06) return flat_surf(vec3(0.42, 0.41, 0.38) * (1.0 - 0.3 * c.wear), 0.85);   // mortar and frame, grimed
+			float rip = 0.5 + 0.5 * sin(gf.x * 12.0) * sin(gf.y * 12.0);
+			vec2 cg = gf - 0.5;
+			Surf s = flat_surf(mix(vec3(0.16, 0.2, 0.2), vec3(0.36, 0.42, 0.4), rip) * (0.75 + 0.35 * hash(floor(gb))) * (1.0 - 0.6 * dot(cg, cg)), 0.12);
+			s.spec = 0.6; s.emi = vec3(0.05, 0.06, 0.055) * rip;
+			return s;
+		}
+		if (py > 2.44 && py < 2.5 && ax < lbb * 0.3 + 0.05) return flat_surf(c.tr * 0.9, 0.7);   // the sill
+		if (py < DH && li > 0.0 && li < ln - 1.0) {   // the dock platform runs on under the bays between the doors
+			if (py > 1.13) return flat_surf(vec3(0.82, 0.66, 0.12) * 0.9, 0.6);
+			return flat_surf(vec3(0.44, 0.43, 0.4) * (0.9 + 0.15 * vnoise(c.m * 5.0)) * (py < 0.15 ? 0.7 : 1.0), 0.9);
 		}
 		return S;   // other bays: the floor above's windows carry on
 	}

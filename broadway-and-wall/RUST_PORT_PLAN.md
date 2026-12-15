@@ -3288,6 +3288,23 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
       (blocksOf on acquisition, on each signing and in the lease month). The engine reads what it stamps:
       leasing.ts's LOI block kind takes a cached `h.blocks` first, recombinationCost reads the tenant's floor span,
       and assignTenantFloors keeps floors already set; the fix waits on the chief.
+  - The leasing desk's reads (corporate, 2026-12-15; engine-rs `actions/leasereads.rs`, its own module in RUNS,
+    test/rs-action/leasereads.mjs): leasing.ts askNetFor, autoLeaseRule, autoLeaseYear, blendExtendQuote,
+    buyoutQuote, depositAtSigning, exclusiveGainM, leasableUses, letterView, loiNeedsPrincipal, loiOutcome,
+    marketTiPsfYr, marketedAgeM, netEffectivePsf, notReadySf, preleasedShare (devlease.rs preleased_share, new),
+    renewalIntent, specSuiteQuote, suiteFit, suiteSf, termBandM, termPushBands, unitCount, unitStatusByUse,
+    unlettableRemainderSf (depositsHeld is month close's, #1405). blendExtendQuote and specSuiteQuote are now
+    actions/leasing.rs functions the actions call too (blend_extend_quote, spec_suite_quote: the same arithmetic,
+    lifted out of blendExtend and buildSpecSuites). The PREP writes marketing clocks, make-ready floors with and
+    without a use, staff against the suite, caps on auto-lease, auto-lease logs, deposits, a job of yours under way
+    on a free lot (pre-let and anchored); every read reached its null and its value (a bargain tenant's extension and
+    a cut, a quote too small and one that fits, the rule general, falling and capped).
+    TRAP: a holding the PREP writes must be the type's shape (`mktSince` entries carry `sf`), and a NaN in a log
+    reads back as a missing field: the round trip, not the port, differs.
+    TRAP: letterView's vessel with no holding under it is TypeScript's `{ bbl, costBasis: 0, ... }`; the typed
+    Holding carries boughtM, cfHistory and loan, so the read drops them there.
+    TRAP: a read whose result has a `why` (renewalIntent's reasons) counts as refused in rs-action unless it says
+    what refused is (here a tenant not on the roll, answered null).
       FINDING (owner decides, not changed): unitStatusByUse counts a tenant with no `use` under dominantUse, while
       blocksOf counts it under the first commercial use. On flats over shops the two disagree.
       TRAPs: value.rs loc_risk_prem and dealview.rs loc_risk_premium are one rule ported twice (to dedupe in a later

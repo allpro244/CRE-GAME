@@ -155,6 +155,16 @@ fn news(s: &mut GameState, text: String) {
 }
 
 /// leasing.ts buildSpecSuites (specSuiteQuote inline)
+/// leasing.ts specSuiteQuote: (sf, cost, readyM) of suites pre-built in the vacant space of a use; None where the
+/// use takes none (flats) or the space left is under the smallest lettable suite.
+pub fn spec_suite_quote(s: &GameState, rec: &ParcelRecord, h: &Holding, u: &str, sf: f64) -> Option<(f64, f64, f64)> {
+    let psf = match u { "office" => 95.0, "retail" => 80.0, "industrial" => 5.9, "multifamily" => 0.0, _ => 95.0 };
+    if psf == 0.0 { return None; }
+    let open = lr::use_vacant_sf(rec, h, u, Some(s.month.0));
+    let take = max(0.0, min(round(sf), round(open)));
+    if take < street::min_lettable_sf(rec, u) { None } else { Some((take, round(take * psf * s.econ.costIdx.0), s.month.0 + 4.0)) }
+}
+
 fn spec_suites(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: BuiltClass, sf: f64) -> Outcome {
     let mut snap = lots::TownSnap::new(s, p);
     let rec = if s.holdings.get(bbl).is_some() { lots::resolve_rec(p, s, &mut snap, bbl) } else { None };
@@ -163,13 +173,7 @@ fn spec_suites(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: Buil
     if h.specSuites.is_some() { return Answer::err("Spec suites already under construction here."); }
     if s.developments.get(bbl).is_some() { return Answer::err("Construction is already underway."); }
     let u = use_.as_str();
-    let psf = match u { "office" => 95.0, "retail" => 80.0, "industrial" => 5.9, "multifamily" => 0.0, _ => 95.0 };
-    let quote = if psf == 0.0 { None } else {
-        let open = lr::use_vacant_sf(&rec, h, u, Some(s.month.0));
-        let take = max(0.0, min(round(sf), round(open)));
-        if take < street::min_lettable_sf(&rec, u) { None } else { Some((take, round(take * psf * s.econ.costIdx.0), s.month.0 + 4.0)) }
-    };
-    let Some((q_sf, cost, ready_m)) = quote else { return Answer::err("Not enough vacant space for spec suites, or this building type does not support them.") };
+    let Some((q_sf, cost, ready_m)) = spec_suite_quote(s, &rec, h, u, sf) else { return Answer::err("Not enough vacant space for spec suites, or this building type does not support them.") };
     credit::loc_memo_clear();
     let mut dv = DeskViews::new(p);
     let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
@@ -188,27 +192,34 @@ fn spec_suites(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: Buil
     Answer::msg("Spec suites under way.")
 }
 
-/// leasing.ts blendExtend (blendExtendQuote inline)
+/// leasing.ts blendExtendQuote: what a tenant 9 months to 6 years from expiry takes for more term.
+pub struct BlendQuote { pub idx: usize, pub name: String, pub sf: f64, pub current: f64, pub market: f64, pub new_rent: f64, pub add_m: f64, pub new_end_m: f64, pub give_up: f64, pub cost: f64 }
+pub fn blend_extend_quote(s: &GameState, rec: &ParcelRecord, h: &Holding, idx: f64) -> Option<BlendQuote> {
+    let i = if idx >= 0.0 && idx.fract() == 0.0 { idx as usize } else { return None };
+    let t = h.tenants.get(i)?;
+    let left = (t.endM.0 - s.month.0) / 12.0;
+    if left <= 0.75 || left > 6.0 { return None; }
+    let u = t.r#use.map(|u| u.as_str().to_string()).unwrap_or_else(|| rec.class.as_str().to_string());
+    let market = holding::managed_rent_psf_yr(rec, &s.econ, &holding::HoldView::of(h), &u);
+    let over = t.rentPsf.0 / max(1.0, market);
+    let bargain = over < 0.92;
+    let new_rent = if bargain { t.rentPsf.0 } else {
+        crate::jsnum::fixed(max(market * 0.94, t.rentPsf.0 * if over > 1.15 { 0.88 } else if over > 1.02 { 0.94 } else { 0.975 }), 2)
+    };
+    let add_m = round(max(24.0, min(96.0, 36.0 + 48.0 * (over - 0.95))));
+    let annual_give = round((t.rentPsf.0 - new_rent) * t.sf.0 * left);
+    let give_up = if bargain { max(0.0, round((market - t.rentPsf.0) * t.sf.0 * add_m / 12.0)) } else { max(0.0, annual_give) };
+    let cost = round(new_rent * t.sf.0 * ((left * 12.0 + add_m) / 12.0) * 0.02);
+    Some(BlendQuote { idx: i, name: t.name.clone(), sf: t.sf.0, current: t.rentPsf.0, market, new_rent, add_m, new_end_m: t.endM.0 + add_m, give_up, cost })
+}
+
+/// leasing.ts blendExtend
 fn blend_extend(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, idx: f64) -> Outcome {
     let mut snap = lots::TownSnap::new(s, p);
     let rec = if s.holdings.get(bbl).is_some() { lots::resolve_rec(p, s, &mut snap, bbl) } else { None };
     let (Some(h), Some(rec)) = (s.holdings.get(bbl), rec) else { return Answer::err("You don't own that.") };
     if h.groundLeased == Some(true) { return Answer::err("The ground lessee leases that building."); }
-    let i = if idx >= 0.0 && idx.fract() == 0.0 { Some(idx as usize) } else { None };
-    let quote = i.and_then(|i| h.tenants.get(i).map(|t| (i, t))).and_then(|(i, t)| {
-        let left = (t.endM.0 - s.month.0) / 12.0;
-        if left <= 0.75 || left > 6.0 { return None; }
-        let u = t.r#use.map(|u| u.as_str().to_string()).unwrap_or_else(|| rec.class.as_str().to_string());
-        let market = holding::managed_rent_psf_yr(&rec, &s.econ, &holding::HoldView::of(h), &u);
-        let over = t.rentPsf.0 / max(1.0, market);
-        let bargain = over < 0.92;
-        let new_rent = if bargain { t.rentPsf.0 } else {
-            crate::jsnum::fixed(max(market * 0.94, t.rentPsf.0 * if over > 1.15 { 0.88 } else if over > 1.02 { 0.94 } else { 0.975 }), 2)
-        };
-        let add_m = round(max(24.0, min(96.0, 36.0 + 48.0 * (over - 0.95))));
-        let cost = round(new_rent * t.sf.0 * ((left * 12.0 + add_m) / 12.0) * 0.02);
-        Some((i, t.rentPsf.0, new_rent, add_m, t.endM.0 + add_m, cost))
-    });
+    let quote = blend_extend_quote(s, &rec, h, idx).map(|q| (q.idx, q.current, q.new_rent, q.add_m, q.new_end_m, q.cost));
     let Some((i, current, new_rent, add_m, new_end, cost)) = quote else { return Answer::err("No blend-and-extend available with that tenant now.") };
     credit::loc_memo_clear();
     let mut dv = DeskViews::new(p);

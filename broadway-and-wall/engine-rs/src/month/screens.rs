@@ -116,7 +116,7 @@ pub fn suite_sf(rec: &ParcelRecord) -> f64 {
 }
 /// leasing.ts UnitRow: (use, total, leased, vacant, notReady, sfPer)
 pub struct UnitRow { pub use_: String, pub total: f64, pub leased: f64, pub vacant: f64, pub not_ready: f64, pub sf_per: f64 }
-fn row_json(r: &UnitRow) -> Value {
+pub fn row_json(r: &UnitRow) -> Value {
     json!({ "use": r.use_, "total": n(r.total), "leased": n(r.leased), "vacant": n(r.vacant), "notReady": n(r.not_ready), "sfPer": n(r.sf_per) })
 }
 /// leasing.ts unitStatusByUse. plates.ts blocksOf writes the tenants' floors on the holding: here on a copy.

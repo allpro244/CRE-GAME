@@ -325,13 +325,36 @@ def hatch():
 
 
 def steps():
-    """two stone steps to a front door, with iron handrails"""
+    """a walk-up's stoop, on the wall at y = 0 reaching out along -y: a landing at 0.68 m and three
+    more 17 cm risers on 30 cm treads (NYC building code risers 7-7.75 in), brownstone cheek walls,
+    iron railings with balusters every 12 cm and a newel post at the foot"""
     p = Part("steps")
-    for i, (d, z) in enumerate(((1.0, 0.16), (0.65, 0.32))):
-        p.box("coping", (0, -d / 2, z / 2), (1.7 - i * 0.1, d, z))
-    for x in (-0.78, 0.78):
-        p.beam("steel", (x, -0.95, 0.16), (x, -0.95, 1.05), 0.03)
-        p.beam("steel", (x, -0.95, 1.05), (x, -0.05, 1.25), 0.03)
+    W, R, T, LD = 1.8, 0.17, 0.30, 0.95
+    for i in range(4):
+        z = R * (4 - i)
+        d = LD + T * i
+        p.box("coping", (0, -d / 2, z / 2), (W, d, z))
+        p.box("coping", (0, -d + 0.015, z - 0.02), (W + 0.04, 0.05, 0.04))   # the nosing
+    for sx in (-1, 1):
+        x = sx * (W / 2 + 0.11)
+        for i in range(4):   # the cheek wall, stepping with the stair
+            z = R * (4 - i) + 0.12
+            d = LD + T * i
+            p.box("coping", (x, -d / 2, z / 2), (0.22, d, z))
+        foot = (x, -(LD + T * 3) + 0.06, R + 0.12)
+        top = (x, -LD + 0.1, R * 4 + 0.12)
+        p.box("steel", (foot[0], foot[1], foot[2] + 0.5), (0.07, 0.07, 1.0))      # the newel post
+        p.cyl("steel", (foot[0], foot[1], foot[2] + 1.04), 0.05, 0.05, 0.08, seg=8)
+        rh = 0.9
+        p.beam("steel", (foot[0], foot[1], foot[2] + rh), (top[0], top[1], top[2] + rh), 0.035)
+        p.beam("steel", (top[0], top[1], top[2] + rh), (x, -0.05, top[2] + rh), 0.035)
+        p.beam("steel", (foot[0], foot[1], foot[2] + 0.08), (top[0], top[1], top[2] + 0.08), 0.02)
+        p.beam("steel", (top[0], top[1], top[2] + 0.08), (x, -0.05, top[2] + 0.08), 0.02)
+        n = 20
+        for k in range(1, n):
+            y = foot[1] + (-0.05 - foot[1]) * k / n
+            zb = foot[2] + (top[2] - foot[2]) * min(1.0, (y - foot[1]) / (top[1] - foot[1]))
+            p.box("steel", (x, y, zb + rh / 2), (0.018, 0.018, rh))
     return p.save()
 
 

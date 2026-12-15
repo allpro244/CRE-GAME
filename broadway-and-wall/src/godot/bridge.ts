@@ -136,6 +136,9 @@ export function startGodotBridge() {
     } catch { return; }
     if (m.t === "walk") { setWalkState(!!m.on); return; }   // HERO: hotkey bench above, Walk button
     if (m.t === "proj") { projection.update(m as unknown as Proj); return; }   // the overlays' places on screen
+    // Godot's frame rate, once a second; the store only hears it while the readout is on
+    // (an unconditional setFps re-rendered the top bar every second, as on the old map)
+    if (m.t === "fps") { const s0 = useStore.getState(); if (s0.fpsOn) s0.setFps(Math.round(Number((m as { v?: number }).v ?? 0))); return; }
     const st = useStore.getState();
     if (st.phase !== "playing") return;
     if (m.t === "click") { if (m.bbl) st.focus(m.bbl, true); else st.select(null); }
@@ -202,6 +205,17 @@ export function startGodotBridge() {
     }
   };
   projection.attach(send);
+  // A DESK OVER THE CITY, OR THE CLOCK RUNNING, PAUSES ITS ANIMATION (the old map's rule):
+  // traffic and crowds stop and Godot draws only as often as changes need, so the machine's
+  // effort goes to the page or the month. Photo frame hides Godot's captions with the chrome.
+  let pauseSent: boolean | null = null, photoSent: boolean | null = null;
+  const quiet = (s: ReturnType<typeof useStore.getState>) => {
+    const pause = s.page !== "none" || s.ticking || s.advancing || !!s.autoplay;
+    if (pause !== pauseSent) { pauseSent = pause; send({ t: "pause", on: pause }); }
+    if (s.photoFrame !== photoSent) { photoSent = s.photoFrame; send({ t: "photo", on: s.photoFrame }); }
+  };
+  useStore.subscribe((s) => quiet(s));
+  quiet(useStore.getState());
   useStore.subscribe((s, p) => sync(s, p));
   useStore.subscribe((s, p) => lifeSync(s.game, p?.game, send));
 

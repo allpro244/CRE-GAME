@@ -154,6 +154,16 @@ func _on_ipc(msg: String) -> void:
 				status.text = ""
 		"clear":
 			_clear_city()
+		"pause":
+			# a page over the city, or the clock running: the streets' life stops and the frames
+			# slow to what changes need (the old map's rule); off again when the city is back
+			paused = bool(m.get("on", false))
+			_apply_pause()
+		"photo":
+			# photo frame: Godot's own captions go with the game's chrome
+			photo = bool(m.get("on", false))
+			captions_off = photo
+			status.visible = not photo
 		"watch":
 			# the lots the page pins chips to (Badges, the callout, EventPops): their places on
 			# screen come back as {t:"proj"} whenever the camera moves
@@ -315,9 +325,23 @@ func _project(delta: float) -> void:
 	_send({"t": "proj", "pts": pts, "d": snappedf(cam.global_position.distance_to(focus), 0.1), "walk": walking})
 
 
+var paused := false
+var photo := false
+var fps_t := 0.0
+func _apply_pause() -> void:
+	if life:
+		life.process_mode = Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
+	Engine.max_fps = 12 if paused else 0
+
+
 func _process(delta: float) -> void:
 	if ws_server: _ws_poll()     # DEV BRIDGE
 	_project(delta)
+	# the frame rate for the game's FPS readout, once a second
+	var now := Time.get_ticks_msec() / 1000.0      # (wall time: a slow frame's delta is capped)
+	if now - fps_t >= 1.0:
+		fps_t = now
+		_send({"t": "fps", "v": Engine.get_frames_per_second()})
 	var p := DisplayServer.mouse_get_position()
 	if drag_l or drag_r:
 		var rel := Vector2(p - last_os)
@@ -564,6 +588,7 @@ func _clear_city() -> void:
 func _attach_life(payload: Dictionary) -> void:
 	life = preload("res://life.gd").new()
 	world.add_child(life)
+	_apply_pause.call_deferred()
 	life.build(payload)
 	life.set_signs(sign_items)
 	if not market.is_empty(): life.set_market(market)

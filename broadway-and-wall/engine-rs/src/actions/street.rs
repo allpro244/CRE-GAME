@@ -3,7 +3,7 @@
 //! ceremony, answered as TypeScript answers them and nothing moved (owners.ts coldOnDeed, coldRefuseMsg;
 //! propmarket.ts capReadLine; history.ts distressTally; tenantMarket.ts freeCeilM; broker.ts brokerScore,
 //! houseBrokerName; contractors.ts contractorName; stories.ts storyRank; deliveryNotice.ts deliveryWorthCeremony;
-//! streetRolls.ts lookingFor; jobTrouble.ts jobTrouble; holdSell.ts holdVsSell; attentionRoute.ts routeAttention; plates.ts assignTenantFloors, blocksOf; plans.ts streetReader, ownReadOf; holderLife.ts holdersUnderPressure; holderFloor.ts situationCard; streetRolls.ts leaseOutlook; plans.ts bestPlan).
+//! streetRolls.ts lookingFor; jobTrouble.ts jobTrouble; holdSell.ts holdVsSell; attentionRoute.ts routeAttention; plates.ts assignTenantFloors, blocksOf; plans.ts streetReader, ownReadOf; holderLife.ts holdersUnderPressure; holderFloor.ts situationCard; streetRolls.ts leaseOutlook; plans.ts bestPlan; propmarket.ts bidRound, its bids' own numbers).
 
 use serde_json::{json, Value};
 use crate::fmt::{number_to_string, to_fixed};
@@ -243,6 +243,22 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             lots::with_parcels(|p| crate::month::streetmonth::lease_outlook(s, p, &b, &u)).unwrap_or(Value::Null) }
         // bestPlan(s, parcels, r, rec): the firm by its id, the lot by its bbl
         "bestPlan" => best_plan(s, arg_str(a, 0), arg_str(a, 1)),
+        // bidRound(s, parcels, rec, { bbl, ask, reserve: 0, cond, condIdx }) as the property file asks it: each bid's
+        // firm, number, limit, what it can fund and its plan, and how many were in the room (the round's own numbers;
+        // the firm's whole record and the deal view are the state's and the screens read only these)
+        "bidRound" => {
+            let bbl = arg_str(a, 0).to_string();
+            const CONDS: [&str; 4] = ["obsolete", "worn", "standard", "good"];
+            let cond: Option<&'static str> = a.get(2).and_then(Value::as_str).and_then(|c| CONDS.iter().find(|x| **x == c).copied());
+            let li = crate::month::bidround::RoundListing { bbl: bbl.clone(), ask: arg_num(a, 1), reserve: Some(0.0), cond, cond_idx: a.get(3).and_then(Value::as_f64), ..Default::default() };
+            lots::with_parcels(|p| {
+                let town = crate::month::maturities::Town::new(s, p);
+                let Some(rec) = town.rec(s, &bbl) else { return Value::Null };
+                let (bids, n, _) = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); crate::month::bidround::bid_round(s, lp, recs, &rec, &li, lot.as_ref(), None) });
+                let bids: Vec<Value> = bids.iter().map(|b| json!({ "firm": s.rivals[b.r].id, "max": b.max, "bid": b.bid, "afford": b.afford, "plan": b.plan, "kind": b.kind })).collect();
+                json!({ "bids": bids, "n": n })
+            })
+        }
         "holdersUnderPressure" => lots::with_parcels(|p| crate::month::holderlife::holders_under_pressure(s, p)),
         // streetReader(id, name?): the reader's record as TypeScript builds it (id, name, mind, quirks: no more)
         "streetReader" => {

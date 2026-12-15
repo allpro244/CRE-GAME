@@ -848,7 +848,8 @@ fn fx4(m: &JsMap<JsNum>, n: u32, f: impl Fn(&str, f64) -> f64) -> JsMap<JsNum> {
 fn round4(m: &JsMap<JsNum>) -> JsMap<JsNum> { let mut o = JsMap::new(); for k in BUILT_CLASSES { o.set(k, JsNum(round(gm(m, k).unwrap_or(0.0)))); } o }
 
 /// recordHistory (market.ts): the month's line in the city's record.
-fn record_history(e: &mut Econ, q: f64, abs: &JsMap<JsNum>, comp: &JsMap<JsNum>) {
+/// `abs`/`comp` None: the line written without the month's flows (restampOpeningHistory).
+pub fn record_history(e: &mut Econ, q: f64, abs: Option<&JsMap<JsNum>>, comp: Option<&JsMap<JsNum>>) {
     let sub = e.sublet.clone();
     let stock = e.stock.clone();
     let p = EconHistoryPoint {
@@ -879,8 +880,8 @@ fn record_history(e: &mut Econ, q: f64, abs: &JsMap<JsNum>, comp: &JsMap<JsNum>)
         rent: Some(fx4(&e.rentIdx, 2, |_, v| v)),
         effRent: e.effRentIdx.as_ref().map(|m| fx4(m, 2, |_, v| v)),
         cap: Some(fx4(&e.capRate, 2, |_, v| v)),
-        abs: Some(round4(abs)),
-        comp: Some(round4(comp)),
+        abs: abs.map(round4),
+        comp: comp.map(round4),
         stock: Some(round4(&e.stock)),
         occupied: Some(round4(&e.occupied)),
     };
@@ -968,7 +969,7 @@ pub fn tick_econ(s: &mut GameState) {
     {
         let month = s.month.0;
         let e = &mut s.econ;
-        record_history(e, month, &month_abs, &month_comp);
+        record_history(e, month, Some(&month_abs), Some(&month_comp));
         let cm = o(e.creditIdxMean, 1.0);
         e.creditIdxMean = some(cm + (e.creditIdx.0 - o(e.creditIdxMean, 1.0)) / CREDIT_MEMORY_M);
         if month % 12.0 == 0.0 {

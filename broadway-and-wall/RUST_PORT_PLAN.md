@@ -3189,8 +3189,8 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   buybox.ts `inBuyBox` (`landPencils` on the builder's residual, value.ts `inPlace`'s NOI), the fund's deployment
   pace, credit.ts `operatingReserve` and `parkedOnLine`. rs-action replays it on states that carry a little of every
   kind (`kinds: true` tallies the rows reached): 108 replays, 8 months, 2 seeds, 5 copies, every row the same. Not
-  reached yet: a construction capital call, the fund deeds' signing costs over the fund's reserve, a balloon renewing
-  past the debt policy's coupon jump, the six-month investment-period stop.
+  reached yet: a construction capital call (the replay's states hold no development of the player's), the six-month
+  investment-period stop.
 - **Read-only queries** (engine-rs `actions/queries.rs`, chained after debt.rs; 2026-12-15): the interface's calls
   that answer a number or an object, each the existing Rust port of the TypeScript function (checked by hand to be
   the same rule, not a firm's or the street's variant), a parcel record passed as its bbl and resolved as the

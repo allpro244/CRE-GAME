@@ -510,6 +510,11 @@ const ACTIONS = {
       if (x.facility && rand() < 0.5) x.facility.maturityM = x.month + 1 + Math.floor(12 * rand());
       if (x.facility && rand() < 0.3) x.facility.renewedM = x.month;
       if (x.fund && !x.fund.settled && rand() < 0.5) x.fund.investEndM = x.month + pick([12, 6, 3, 1]);
+      // a balloon whose renewal jumps past the debt policy (an old coupon well under today's), letters on fund deeds
+      // with the vehicle's purse empty, a construction capital call this month
+      for (const h of hs) if (h.loan && rand() < 0.3) { h.loan.ratePct = 0.5; h.loan.maturityM = x.month + 3; x.debtPolicy = { rollMaxJumpBp: 25 }; }
+      if (x.fund && !x.fund.settled && rand() < 0.5) { for (const l of x.lois ?? []) if (x.holdings[l.bbl]) x.holdings[l.bbl].fundOwned = true; x.fund.cash = 0; x.fund.uncalled = 0; }
+      for (const d of Object.values(x.developments ?? {})) if (rand() < 0.6) { d.lastCapitalCallM = x.month; d.lastCapitalCall = pick([4e5, 2.5e6]); }
       // broker files on the phone (some about to lapse), and a fund behind its pace before the LPs meet
       for (const li of lst.slice(0, 3)) if (rand() < 0.5) { x.approaches = x.approaches ?? {}; x.approaches[li.bbl] = { q: x.month - 2, refused: rand() < 0.15, inbound: true, ask: li.ask, askM: x.month - pick([0, 1, 2, 3]) }; }
       if (x.fund && !x.fund.settled && rand() < 0.5) { x.fund.raisedM = x.month - 10; x.fund.investEndM = x.month + 30; x.fund.flows = { call: 6e6, purchase: 0 }; delete x.fund.deployUnmeasured; delete x.fund.lpEndedM; }
@@ -739,7 +744,7 @@ for (const seed of SEEDS) {
           // which refusal (its first words, and whether the standing note rides on it): the branches a replay reached
           { const k = `${name}: ${same ? "unchanged" : err ? err.slice(0, 28) + (/ The bank cut| standing/.test(err) ? " +standing" : "") : `done${msg ? ` · ${msg.replace(/[\d$,.]+/g, "#").slice(0, 34)}` : ""}`}`; why[k] = (why[k] ?? 0) + 1; }
           // a list of docket items: which kinds the replay reached (the key's first word)
-          if (A.kinds && Array.isArray(rest.read)) for (const it of rest.read) { const k = `${name}: kind ${String(it.key).split(":")[0]}${it.critical ? " (critical)" : it.soft ? " (soft)" : ""}`; why[k] = (why[k] ?? 0) + 1; }
+          if (A.kinds && Array.isArray(rest.read)) for (const it of rest.read) { const ks = String(it.key).split(":"); const k = `${name}: kind ${ks[0] === "balloon" ? `balloon:${ks[ks.length - 1]}` : ks[0]}${it.critical ? " (critical)" : it.soft ? " (soft)" : ""}`; why[k] = (why[k] ?? 0) + 1; }
           if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args).slice(0, 80)}):\n        ${out.join("\n        ")}`); }
         }
       }

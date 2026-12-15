@@ -149,6 +149,40 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickBuildToSuit" => devplan::tick_build_to_suit(s),
         "refreshDevelopmentFeasibility" => devfeas::refresh_development_feasibility(s),
         "refreshLandQueue" => devfeas::refresh_land_queue(s),
+        // not a step: plans.ts devScheme (the lot alone) for every building firm on every 23rd lot (rs-step.mjs devSchemeAll)
+        "devSchemeAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let Some(mk) = land::market_of(&s.econ) else { return ret(&Vec::<f64>::new()) };
+            let keys: Vec<String> = p.keys().map(String::from).collect();
+            let mut out: Vec<f64> = Vec::new();
+            for r in s.rivals.iter().filter(|r| r.failedM.is_none()) {
+                for (i, b) in keys.iter().enumerate() {
+                    if i % 23 != 5 { continue; }
+                    let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                    match citygrowth::dev_scheme(s, r, &rec, &mk, None) {
+                        None => out.push(-9.0),
+                        Some(d) => out.extend([d.on.site, d.on.start, d.on.margin, d.on.years, appr::BUILT_CLASSES.iter().position(|c| *c == d.on.use_).map_or(-1.0, |x| x as f64),
+                            d.on.gsf, d.on.noi, d.on.let_m, d.on.non_land, d.floors, d.product.map_or(-1.0, |x| x as f64), d.winner.map_or(-1.0, |x| x as f64)]),
+                    }
+                }
+            }
+            let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone());
+            let map = citygrowth::Map { p, adj: adj.as_ref() };
+            for r in s.rivals.iter().filter(|r| r.failedM.is_none()) {
+                for (i, b) in keys.iter().enumerate() {
+                    if i % 7 != 2 || p.get(b).map_or(true, |x| x.class != crate::state::types::AssetClass::Land) { continue; }
+                    let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                    match citygrowth::dev_scheme(s, r, &rec, &mk, Some(&map)) {
+                        None => out.push(-9.0),
+                        Some(d) => {
+                            out.extend([d.on.site, d.on.start, d.on.margin, appr::BUILT_CLASSES.iter().position(|c| *c == d.on.use_).map_or(-1.0, |x| x as f64), d.on.gsf, d.floors, d.kids.len() as f64]);
+                            for (kb, price, surplus) in &d.kids { out.extend([keys.iter().position(|x| x == kb).map_or(-1.0, |x| x as f64), *price, *surplus]); }
+                        }
+                    }
+                }
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
         "tickCrews" => { let n = lots::with_parcels(|p| p.0.len()); citygrowth::tick_crews(s, n) }
         "tickCityExits" => lots::with_parcels(|p| { let keys: Vec<String> = p.0.iter().map(|(k, _)| k.clone()).collect();
             citygrowth::tick_industrial_exit(s, p, &keys); citygrowth::tick_surplus_exit(s, p, &keys); citygrowth::retire_off_map_surplus(s, p, &keys); }),

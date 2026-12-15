@@ -1,7 +1,7 @@
 //! dev.ts tickCityGrowth and the steps it runs, bottom-up.
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
-use crate::state::JsNum;
+use crate::state::{JsNum, Nullable};
 use super::appr::BUILT_CLASSES;
 use super::tables as tb;
 
@@ -251,4 +251,68 @@ pub fn retire_off_map_surplus(s: &mut GameState, p: &crate::state::JsMap<ParcelR
         super::devmonth::add_stock(&mut s.econ, k, -cut);
         s.econ.offMapSf.as_mut().unwrap().set(k, JsNum(off - cut));
     }
+}
+
+// ---------------------------------------------------------------- the firm's own scheme
+
+/// plans.ts DevScheme: the scheme on site, its floors and product, the market's winning use, and the
+/// neighbours it would assemble (bbl, price, surplus).
+#[derive(Clone, Debug)]
+pub struct DevScheme { pub on: super::firmplans::SchemeOnSite, pub floors: f64, pub product: Option<usize>, pub winner: Option<usize>, pub kids: Vec<(String, f64, f64)> }
+
+/// The best scheme on `site` this firm would build, of the residual's rows (plans.ts devScheme's bestOn).
+fn best_on(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, site: &ParcelRecord, sc: Option<&crate::land::ResidualScheme>) -> Option<(super::firmplans::SchemeOnSite, f64, Option<usize>)> {
+    let mut best: Option<(super::firmplans::SchemeOnSite, f64, Option<usize>)> = None;
+    let Some(sc) = sc else { return None };
+    let month = s.econ.m.map_or(0.0, |v| v.0);
+    for (ui, _, row) in &sc.all {
+        let Some(u) = row else { continue };
+        if !(u.work.exit_yield_pct > 0.0) { continue; }
+        let use_ = super::land::class_of(*ui);
+        if let Nullable::Val(c) = &m.r#box.classes { if !c.iter().any(|x| x.as_str() == use_) { continue; } }
+        if m.build == BuildMode::OwnUse && use_ != "office" && use_ != "industrial" { continue; }
+        let (lease_share, load, loc_g, _) = super::land::scheme_upkeep(&s.econ, &super::land::as_built(site, &u.built), u.work.stab_noi, month);
+        let up = super::firmplans::Upkeep { lease_share, load, loc_g };
+        let b = super::firmplans::scheme_at(s, r, m, ra, site, use_, u.usable, u.cost_psf, &u.work, &up);
+        if let Some(b) = b { if best.as_ref().map_or(true, |x| b.site > x.0.site) { best = Some((b, u.floors, u.product)); } }
+    }
+    best
+}
+
+/// The map a scheme assembles on (plans.ts devScheme's `map`): the parcel table and the lot adjacency.
+pub struct Map<'a> { pub p: &'a crate::state::JsMap<ParcelRecord>, pub adj: Option<&'a crate::state::JsMap<Vec<String>>> }
+
+/// plans.ts devScheme: the firm's own best scheme on the lot, and with the map, each vacant neighbour nobody
+/// holds tried in bbl order, joining while its marginal surplus is positive.
+pub fn dev_scheme(s: &GameState, r: &Rival, rec: &ParcelRecord, mk: &crate::land::market::Market, map: Option<&Map>) -> Option<DevScheme> {
+    let m = super::mind::mind_of(s, r);
+    if m.build == BuildMode::None || !(rec.lotArea.0 > 0.0) { return None; }
+    let ra = super::firmplans::asset_rate(s, r, &m);
+    let scheme = |x: &ParcelRecord| super::land::residual_scheme(x, &s.econ, mk).unwrap_or_else(|_| panic!("devScheme: a lot the land kernel will not take"));
+    let sc = scheme(rec);
+    let (mut best, mut floors, mut product) = best_on(s, r, &m, ra, rec, sc.as_ref())?;
+    let mut cur = rec.clone();
+    let mut kids: Vec<(String, f64, f64)> = Vec::new();
+    if let Some(Map { p, adj: Some(adj) }) = map {
+        let mut ns: Vec<String> = adj.get(&rec.bbl).cloned().unwrap_or_default();
+        ns.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+        let mut snap = super::lots::TownSnap::new(s, p);
+        for n in &ns {
+            if *n == rec.bbl || s.holdings.get(n).is_some() || s.merged.as_ref().is_some_and(|x| x.get(n).is_some()) || owned_by_firm(s, n) || s.developments.get(n).is_some() { continue; }
+            if s.cityJobs.iter().flatten().any(|j| j.bbl == *n) || s.cityPlans.iter().flatten().any(|pl| pl.bbl == *n || pl.assemble.as_ref().is_some_and(|a| a.iter().any(|x| x == n))) { continue; }
+            let Some(kr) = super::lots::resolve_rec(p, s, &mut snap, n) else { continue };
+            if kr.class != AssetClass::Land || !(kr.lotArea.0 > 0.0) { continue; }
+            let price = super::devfeas::redevelopment_basis(s, &kr, mk);
+            let wreck = if kr.bldgArea.0 > 0.0 { super::value::wreck_cost(kr.bldgArea.0, s.econ.costIdx.0) } else { 0.0 };
+            if best.site / cur.lotArea.0 * kr.lotArea.0 - price - wreck < 0.0 { continue; }
+            let mut merged = cur.clone();
+            merged.lotArea = JsNum(cur.lotArea.0 + kr.lotArea.0);
+            let Some((b, fl, pr)) = best_on(s, r, &m, ra, &merged, scheme(&merged).as_ref()) else { continue };
+            let surplus = b.site - best.site - price - wreck;
+            if !(surplus > 0.0) { continue; }
+            kids.push((n.clone(), round(price), round(surplus)));
+            cur = merged; best = b; floors = fl; product = pr;
+        }
+    }
+    Some(DevScheme { on: best, floors, product, winner: sc.as_ref().map(|x| x.use_), kids })
 }

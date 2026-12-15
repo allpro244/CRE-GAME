@@ -1527,6 +1527,22 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   56 replays match. FINDING: this island's largest land lot is 34k sf, so a neighbourhood centre and anything
   bigger never fits, and the trade draw is never read in the replay (pad, strip and flex plans are; pad has no
   trade radius).
+- **A firm's own scheme on a lot** (reader `devSchemeAll`; citygrowth.rs `dev_scheme`): plans.ts `devScheme`. For each
+  use in the firm's box the zoning hosts, the residual's own best scheme for that use is priced on the firm's
+  numbers (firmplans.rs `scheme_at`, now `pub(super)`, visibility only; its upkeep from the row's own building),
+  and the best is its scheme. With the map, each vacant neighbour nobody holds is tried in bbl order and joins
+  while its marginal surplus is positive (devfeas.rs `redevelopment_basis` as the holder's price).
+  - The kernel's `UseScheme` now keeps its building (`built`); land prices are unchanged.
+  - **The lot adjacency is new state**: `state::ADJACENCY`, loaded once by lib.rs `adjacency_load` (the city's
+    `adjacency`, or null), as the parcel table is. The month's wiring must load it.
+  - 56 replays match on two seeds, each reading every living firm on every 23rd lot and, with the map, every 7th
+    vacant lot. The PREP triples rents on most copies, because no scheme assembles at today's rents (at three
+    times, 158 of 545 schemes take one to three neighbours).
+  FINDING (TypeScript, not changed here): after `devScheme` reads on other states in the same process, TypeScript's
+  land memo (value.ts LAND_MEMO / SCHEME_MEMO, gated by `landMarketMatches`) served planDevelopment a land basis
+  about 0.7% off a fresh read of the very same state (seed 12007 month 5, jittered; fresh TypeScript and Rust
+  agree). `swapLandMemo(null)` before the read removes it. In a game that is the same lot priced two ways by the
+  order of the month's reads. The harness clears the memo before planAll; the memo's gate needs its own TS PR.
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note).
   - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).

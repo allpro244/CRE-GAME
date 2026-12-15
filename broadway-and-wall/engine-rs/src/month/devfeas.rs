@@ -37,7 +37,7 @@ fn start_plan(p: &super::devplan::Plan) -> super::streetread::StartPlan {
 fn sort_num(v: &mut [f64]) { v.sort_by(|a, b| { let d = a - b; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } }); }
 
 /// dev.ts redevelopmentBasis: what the site is worth as it stands, against the dirt cleared.
-fn redevelopment_basis(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market) -> f64 {
+pub(super) fn redevelopment_basis(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market) -> f64 {
     let e = &s.econ;
     let lp = super::value::LandPx::new(e, Some(mk));
     let grade = super::flats::grade_of(s, rec);

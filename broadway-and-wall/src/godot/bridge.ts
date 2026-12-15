@@ -3,6 +3,7 @@
 // `window.ipc`; with it present the game skips its own map and talks to Godot:
 //   page → Godot  window.ipc.postMessage(JSON)  {t:"ui",over} {t:"sel",bbl,site,nbrs} {t:"lens",lens} {t:"owned",bbls,status} {t:"ready"}
 //                 {t:"sky",month,weather,precipitation,overcast,snow} (the month's weather, cityVisualState)
+//                 {t:"graphics",q} (Settings → Graphics: low … ultra)
 //   Godot → page  document "message" CustomEvent, detail = JSON  {t:"click"|"dbl"|"hover", bbl}
 import { useStore } from "@/state/store";
 import { cityPayload } from "./cityPayload";
@@ -113,6 +114,8 @@ export function startGodotBridge() {
     }
     if (!p || s.flyTo !== p.flyTo) { if (s.flyTo) send({ t: "fly", bbl: s.flyTo.bbl }); }
     if (!p || s.lens !== p.lens) send({ t: "lens", lens: s.lens });
+    // step 4 (light): the Graphics setting picks Godot's look (city.gd apply_graphics)
+    if (!p || s.graphics !== p.graphics) send({ t: "graphics", q: s.graphics });
     // the city itself: sent whole when it is generated or grows; Godot builds it
     if (s.city && s.city !== citySent) {
       citySent = s.city;

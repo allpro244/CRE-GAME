@@ -10,7 +10,7 @@ use crate::state::types::{CapitalSource, FirmMind, FirmMove, GameState, GameStat
     TakePrivateRecordCapital};
 use crate::state::{JsMap, JsNum, Nullable};
 use super::value::LandPx;
-use super::{appr, buying, maturities, transfer, firmend, firmops, firmplans, holderfloor, holding, investors, life, lots, mark, mind, rivalbook, rivaldebt, room,
+use super::{appr, buying, maturities, transfer, firmend, firmops, firmplans, holderfloor, investors, life, lots, mark, mind, rivalbook, rivaldebt, room,
     tables as T, takeprivate, workout};
 
 type Recs<'a> = room::Recs<'a>;

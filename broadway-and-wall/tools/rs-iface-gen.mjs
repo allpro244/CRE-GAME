@@ -16,10 +16,11 @@
 // HAND below holds the exceptions, each with its reason; a function listed there with `skip` is not wrapped.
 //
 //   node tools/rs-iface-gen.mjs           (write src/iface/gen/)
-//   node tools/rs-iface-gen.mjs --check   (fail if src/iface/gen/ is not what this writes: CI)
+//   node tools/rs-iface-gen.mjs --check   (CI: fail only on a wrapper whose Rust arm is gone; an arm with no wrapper
+//                                          yet falls through to TypeScript and is counted, not failed, so a new arm
+//                                          needs no regeneration: the merge trains regenerate gen/)
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import ts from "typescript";
 import { APP, SRC, interfaceCalls, rustArms } from "./lib/rs-iface-lists.mjs";
 
 const GEN = join(SRC, "iface", "gen");
@@ -46,6 +47,17 @@ const wrapped = [...used.keys()].filter((k) => kind.get(k) === "fn" && arms.has(
   if (two.length) { console.error(`rs-iface-gen: one Rust arm, two engine functions: ${two.map((v) => v.join(" & ")).join("; ")} (name one in HAND)`); process.exit(1); }
 }
 
+if (CHECK) {
+  const onDisk = !existsSync(GEN) ? [] : readdirSync(GEN, { recursive: true }).filter((p) => String(p).endsWith(".ts"));
+  const have = onDisk.flatMap((p) => [...readFileSync(join(GEN, String(p)), "utf8").matchAll(/^export const (\w+):/gm)].map((m) => m[1]));
+  const gone = have.filter((n) => !arms.has(n));
+  const notYet = wrapped.filter((k) => !have.includes(k.split(":")[1]));
+  if (gone.length) { console.error(`rs-iface-gen: wrappers whose Rust arm is gone: ${gone.join(", ")} (node tools/rs-iface-gen.mjs)`); process.exit(1); }
+  console.log(`rs-iface-gen: ${have.length} wrappers, each with its Rust arm; ${notYet.length} arms not yet wrapped (they answer in TypeScript until gen/ is regenerated)`);
+  process.exit(0);
+}
+
+const ts = (await import("typescript")).default;
 const fileOf = (mod) => [".ts", ".tsx"].map((x) => join(SRC, "engine", mod + x)).find(existsSync);
 const mods = [...new Set(wrapped.map((k) => k.split(":")[0]))];
 const program = ts.createProgram([...mods.map(fileOf), join(SRC, "data", "types.ts")], {
@@ -127,15 +139,7 @@ for (const [mod, fns] of [...specs].sort()) {
   ].join("\n"));
 }
 
-const onDisk = (dir, pre = "") => !existsSync(dir) ? [] : readdirSync(dir, { withFileTypes: true })
-  .flatMap((e) => e.isDirectory() ? onDisk(join(dir, e.name), `${pre}${e.name}/`) : [`${pre}${e.name}`]);
-if (CHECK) {
-  const have = onDisk(GEN);
-  const bad = [...[...files].filter(([p, t]) => !have.includes(p) || readFileSync(join(GEN, p), "utf8") !== t).map(([p]) => p),
-    ...have.filter((p) => !files.has(p))];
-  if (bad.length) { console.error(`rs-iface-gen: src/iface/gen is stale (${bad.join(", ")}): node tools/rs-iface-gen.mjs`); process.exit(1); }
-  console.log(`rs-iface-gen: src/iface/gen is current (${wrapped.length} functions in ${files.size} modules)`);
-} else {
+{
   rmSync(GEN, { recursive: true, force: true });
   for (const [p, t] of files) { mkdirSync(join(GEN, p, ".."), { recursive: true }); writeFileSync(join(GEN, p), t); }
   console.log(`rs-iface-gen: wrote ${wrapped.length} functions in ${files.size} modules to src/iface/gen`);

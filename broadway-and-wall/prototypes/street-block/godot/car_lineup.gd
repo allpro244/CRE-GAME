@@ -35,8 +35,8 @@ func _initialize() -> void:
 	root.add_child(ground)
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://life_car.gdshader")
-	var models := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus", "car_bike"]
-	var paints := [Color(0.55, 0.06, 0.05), Color(0.08, 0.14, 0.3), Color(0.95, 0.72, 0.06), Color(0.92, 0.92, 0.9), Color(0.1, 0.25, 0.55), Color(0.1, 0.3, 0.62), Color(0.2, 0.5, 0.3)]
+	var models := ["car_sedan", "car_hatch", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus"]
+	var paints := [Color(0.5, 0.52, 0.55), Color(0.45, 0.05, 0.05), Color(0.04, 0.04, 0.05), Color(0.95, 0.72, 0.06), Color(0.9, 0.9, 0.88), Color(0.1, 0.25, 0.55), Color(0.1, 0.3, 0.62)]
 	var x := -9.0
 	var yaw := deg_to_rad(float(args.get("yaw", "35")))
 	for i in models.size():

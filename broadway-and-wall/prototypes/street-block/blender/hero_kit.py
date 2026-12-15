@@ -716,7 +716,7 @@ action("land", 24, seq([(0, mix(fall(0), TUCK, 0.3)), (0.2, LAND_LOW), (0.55, LA
 def cast(side):
     o = "L" if side == "R" else "R"
     aim = P(**{"spine": [("x", 6), ("z", 14 if side == "R" else -14)], "chest": [("x", 4)], "head": [("x", -14)],
-               f"upper_arm_{side}": [("y", ARM_DOWN - 40), ("x", 150)], f"forearm_{side}": [("x", 8)],
+               f"upper_arm_{side}": [("y", 40), ("x", 142)], f"forearm_{side}": [("x", 6)],
                f"hand_{side}": [("x", -50)],
                f"upper_arm_{o}": [("y", ARM_DOWN - 25), ("x", -20)], f"forearm_{o}": [("x", 50)],
                "sym_thigh": [("x", 10)], "sym_shin": [("x", -20)]})
@@ -740,7 +740,7 @@ def swing(side):
             "loc": (0, 0, 0),
             "hips": [("x", lerp(-20, 25, t))],
             "spine": [("x", lerp(8, -10, t)), ("z", 8 * sx)], "chest": [("x", lerp(6, -6, t))], "head": [("x", lerp(-18, 6, t))],
-            f"upper_arm_{side}": [("y", ARM_DOWN - 30), ("x", 168)], f"forearm_{side}": [("x", 12)], f"hand_{side}": [("x", -20)],
+            f"upper_arm_{side}": [("y", 46), ("x", 168)], f"forearm_{side}": [("x", 10)], f"hand_{side}": [("x", -15)],
             f"upper_arm_{o}": [("y", ARM_DOWN - 75 + 20 * u), ("x", lerp(-10, 40, t))], f"forearm_{o}": [("x", 25 + 40 * u)],
             "thigh_R": [("x", lerp(-25, 65, t) + 45 * u)], "thigh_L": [("x", lerp(-10, 45, t) + 55 * u)],
             "shin_R": [("x", -15 - 95 * u)], "shin_L": [("x", -30 - 90 * u)],

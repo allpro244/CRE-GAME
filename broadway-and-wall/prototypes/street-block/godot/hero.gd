@@ -62,6 +62,8 @@ var perch_yaw := 0.0
 var bank := 0.0
 var look_mod: Node = null
 var look_target: Node3D = null
+var arm_mods := {}
+var arm_target: Node3D = null
 var anim_state := "move"
 
 # camera
@@ -680,6 +682,12 @@ func _orient(delta: float) -> void:
 	elif state == SWING:
 		b = b * Basis(Vector3(0, 0, 1), bank * 0.5)
 	# the head turns toward where the player looks (and toward the anchor on a line)
+	if arm_target:
+		arm_target.global_position = anchor
+		for sd in arm_mods:
+			var want_k := 1.0 if line_on and swing_ok and sd == side and cast_t > 0.08 else 0.0
+			var m: Node = arm_mods[sd]
+			m.set("influence", lerp(float(m.get("influence")), want_k, min(1.0, delta * 12.0)))
 	if look_mod and look_target:
 		var aim := anchor if state == SWING and swing_ok else pos + Vector3(0, 1.6, 0) + _look_dir() * 10.0
 		look_target.global_position = aim
@@ -711,6 +719,23 @@ func _make_look() -> void:
 	look_mod.set("secondary_limit_angle", deg_to_rad(70.0))
 	look_mod.set("duration", 0.25)
 	look_mod.set("influence", 0.8)
+	# the line arm points along the line (upper arm's +Y runs down the bone toward the elbow)
+	for sd in ["L", "R"]:
+		var m: Node = ClassDB.instantiate("LookAtModifier3D")
+		skeleton.add_child(m)
+		m.set("bone_name", "upper_arm." + sd)
+		m.set("forward_axis", 2)
+		m.set("target_node", m.get_path_to(look_target if false else _arm_target()))
+		m.set("influence", 0.0)
+		arm_mods[sd] = m
+
+
+func _arm_target() -> Node3D:
+	if not arm_target:
+		arm_target = Node3D.new()
+		arm_target.top_level = true
+		add_child(arm_target)
+	return arm_target
 
 
 func _make_tree() -> void:
@@ -1090,6 +1115,7 @@ func simulate(seconds: float, keys: Array, look_yaw: float = NAN) -> void:
 				sim_t, ["GROUND", "AIR", "SWING", "WALL"][state], anim_state, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, vel.length(),
 				str(line_on and swing_ok), rope, anchor.y])
 	if trace:
+		print("TRACE hands side=%s L=%s R=%s anchor=%s pos=%s" % [side, hand_pos("L"), hand_pos("R"), anchor, pos])
 		print("TRACE end xf=%s cam=%s fwd=%s" % [global_transform, city.cam.global_position, -city.cam.global_transform.basis.z])
 		print("TRACE cost: %.3f ms a frame (controller, camera, effects; %d frames)" % [(Time.get_ticks_usec() - us) / 1000.0 / max(n, 1), n])
 	held.clear()

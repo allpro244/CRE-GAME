@@ -29,8 +29,9 @@ expected time. Never hand the owner something you could do yourself.
 owner, 2026-12-12: "eventually move to a desktop app so we can utilize the
 player's full PC" — the same web page in a Tauri window with the engine
 ported to Rust, natively on every core; plan: `broadway-and-wall/RUST_PORT_PLAN.md`).
-**The graphics are moving to Bevy with Blender assets** (owner, 2026-12-15:
-"we're going to port this graphic engine to bevy with blender shortly"). Do
+**The graphics are moving to a game engine with Blender assets: Bevy or
+Godot 4, still being tested** (owner, 2026-12-15; the trial is
+`broadway-and-wall/prototypes/street-block/`). Do
 not spend effort polishing the three.js drawing (`src/map/real/`: landmark
 geometry, facade textures, ground floors): it will be replaced. Catalogue and
 Build desk decisions (which forms, landmarks, facades, roofs and crowns

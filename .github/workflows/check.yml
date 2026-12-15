@@ -184,10 +184,12 @@ jobs:
             args: --months 3 --seeds 550991,12007 --split
           # (--split: a firm's lot split recorded in month 2, so the parcel table changes in the month)
           # the month played with Rust's result in place of TypeScript's at every ported step, against the month
-          # TypeScript plays alone (test/rs-drive.mjs; what the switch-on will do, and the crossing's save and load)
+          # TypeScript plays alone (test/rs-drive.mjs; what the switch-on will do, and the crossing's save and load).
+          # --held: the state stays in Rust across consecutive steps and crosses back only where TypeScript runs
+          # (sim.ts viaTs / monthMark), as the switch-on will hold it
           - part: the month driven by Rust
             test: rs-drive.mjs
-            args: --months 3 --seeds 550991,12007 --split
+            args: --months 3 --seeds 550991,12007 --held --split
     name: rust replay (${{ matrix.part }})
     env:
       READERS: resolveRecAll,resolveRecBareAll,rentAll,landAll,valueAll,syncStreetRolls,holdersAll,dealViewAll,valueToAll,appraiseAll,markAll,billsAll,planIncome,planUse,residualAll,roomAll,limitAll,ticketAll,bidAll,tapeAll,landBidAll,holderLifeAll,holderBooksAll,holderTaxAll,holderViewAll,holderFloorAll,streetShopAll,tenantMarketAll,leaseReadsAll,locCtxAll

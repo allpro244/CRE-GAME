@@ -151,11 +151,11 @@ fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
 }
 
 /// rivals.ts tenureStartOf.
-fn tenure_start_of(r: &Rival, p: &Person) -> f64 {
+pub(super) fn tenure_start_of(r: &Rival, p: &Person) -> f64 {
     p.joinedM.map(|v| v.0).or(r.mind.as_ref().map(|m| m.foundedM.0)).unwrap_or(r.bornM.0)
 }
 /// rivals.ts pushLeaver: a principal out to raise a fund of their own.
-fn push_leaver(s: &mut GameState, r: &Rival, p: &Person, why: FounderBidWhy) {
+pub(super) fn push_leaver(s: &mut GameState, r: &Rival, p: &Person, why: FounderBidWhy) {
     let m = super::mind::mind_of(s, r);
     let share = 1.0 / max(1.0, m.people.len() as f64);
     let lender_rel = r.lenderRel.as_ref().map(|l| JsMap::of(l.0.iter().map(|(k, v)| (k.clone(), JsNum(fixed(20.0 + (v.0 - 20.0) * share, 2)))).collect()));

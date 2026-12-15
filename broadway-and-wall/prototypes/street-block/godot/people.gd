@@ -21,9 +21,20 @@ var p_s := PackedFloat32Array()     # metres along the path
 var p_dir := PackedFloat32Array()   # +1 / -1
 var p_v := PackedFloat32Array()
 var p_off := PackedFloat32Array()   # metres in from the kerb
-var p_custom: Array = []            # Color: shirt rgb, a = phase (+2 standing)
+var p_custom: Array = []            # Color: shirt rgb, a = seed (+2 standing)
+# what each one is doing: WALK; SHOP (standing at a window); GROUP (one of 2-3 chatting,
+# placed round their group's first member: slots 10k..10k+2); CROSS (waiting at a corner
+# to cross); ENTER (turning into a shop door and going in); LEAVE (coming out of one)
+enum { WALK, SHOP, GROUP, CROSS, ENTER, LEAVE }
+var p_mode := PackedInt32Array()
+var p_t := PackedFloat32Array()     # seconds left in this mode (SHOP, CROSS, GROUP)
+var p_goal := PackedFloat32Array()  # a door's s on the path this walker is going into, or -1
+var p_depth := PackedFloat32Array() # how far in from the kerb that door is
+var p_at := PackedVector2Array()    # where each one stood last frame (payload frame): groups gather round it
 
 var mmi: MultiMeshInstance3D
+var mat: ShaderMaterial
+var wet := 0.0
 var buf := PackedFloat32Array()
 var centre := Vector2.ZERO
 var radius := 220.0
@@ -84,8 +95,14 @@ func build(P: Dictionary) -> void:
 			side = 1.0 if (best[0] - m).dot(nrm) > 0.0 else -1.0
 			dem = clampf(best[1] / 100.0, 0.1, 1.0)
 		var closed := pts[0].distance_to(pts[pts.size() - 1]) < 0.5
+		# corners: where the kerb turns (a junction's crossing): people wait there
+		var corners := PackedFloat32Array()
+		for v in range(1, pts.size() - 1):
+			var d0 := (pts[v] - pts[v - 1]).normalized(); var d1 := (pts[v + 1] - pts[v]).normalized()
+			if d0.dot(d1) < 0.6:
+				corners.append(cum[v])
 		var id := paths.size()
-		paths.append([pts, cum, side, dem, closed])
+		paths.append([pts, cum, side, dem, closed, corners, []])
 		for i in pts.size():
 			var key := Vector2i(floori(pts[i].x / CELL), floori(pts[i].y / CELL))
 			if not cells.has(key):
@@ -100,9 +117,11 @@ func build(P: Dictionary) -> void:
 	n = MAX_PEOPLE
 	for arr in [p_path, p_seg]:
 		arr.resize(n)
-	for arr in [p_s, p_dir, p_v, p_off]:
+	for arr in [p_s, p_dir, p_v, p_off, p_t, p_goal, p_depth]:
 		arr.resize(n)
 	p_custom.resize(n)
+	p_mode.resize(n)
+	p_at.resize(n)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -113,7 +132,7 @@ func build(P: Dictionary) -> void:
 	mm.instance_count = n
 	mmi = MultiMeshInstance3D.new()
 	mmi.multimesh = mm
-	var mat := ShaderMaterial.new()
+	mat = ShaderMaterial.new()
 	mat.shader = load("res://life_person.gdshader")
 	mmi.material_override = mat
 	mmi.visibility_range_end = 450.0
@@ -139,7 +158,7 @@ static func _load_mesh(path: String) -> Mesh:
 	return out
 
 
-func _spawn(i: int) -> void:
+func _pick_path() -> int:
 	var k0 := Vector2i(floori((centre.x - radius) / CELL), floori((centre.y - radius) / CELL))
 	var k1 := Vector2i(floori((centre.x + radius) / CELL), floori((centre.y + radius) / CELL))
 	var lists := []
@@ -158,17 +177,100 @@ func _spawn(i: int) -> void:
 		# busier streets keep more of the people sent to them
 		if rng.randf() < float(paths[id][3]):
 			break
-	var cum: PackedFloat32Array = paths[id][1]
+	return id
+
+
+func _spawn(i: int) -> void:
+	var slot := i % 10
+	# group members are placed with their group's first member (slot 0)
+	if slot == 1 or slot == 2:
+		p_mode[i] = GROUP
+		_dress(i, true)
+		return
+	var id := _pick_path()
+	var path: Array = paths[id]
+	var cum: PackedFloat32Array = path[1]
+	var L := cum[cum.size() - 1]
 	p_path[i] = id
-	p_s[i] = rng.randf() * cum[cum.size() - 1]
-	p_seg[i] = maxi(0, cum.bsearch(p_s[i]) - 1)
+	p_s[i] = rng.randf() * L
 	p_dir[i] = 1.0 if rng.randf() < 0.5 else -1.0
-	var standing := rng.randf() < 0.12
-	p_v[i] = 0.0 if standing else rng.randf_range(1.05, 1.55)
-	p_off[i] = rng.randf_range(0.9, 1.7)
+	p_v[i] = rng.randf_range(1.1, 1.55)
+	p_off[i] = rng.randf_range(0.9, 1.9)
+	p_goal[i] = -1.0
+	p_mode[i] = WALK
+	var doors: Array = path[6]
+	var corners: PackedFloat32Array = path[5]
+	if slot == 0:
+		# a group of two or three, chatting on the pavement
+		p_mode[i] = GROUP
+		p_t[i] = rng.randf_range(25.0, 90.0)
+		p_off[i] = rng.randf_range(1.6, 2.6)
+	elif slot == 3 and not corners.is_empty():
+		p_mode[i] = CROSS
+		p_s[i] = corners[rng.randi() % corners.size()] + rng.randf_range(-2.5, 2.5)
+		p_off[i] = rng.randf_range(0.45, 1.0)
+		p_t[i] = rng.randf_range(4.0, 25.0)
+	elif slot == 4 and not doors.is_empty():
+		var d: Array = doors[rng.randi() % doors.size()]
+		p_mode[i] = SHOP
+		p_s[i] = d[0] + rng.randf_range(-1.5, 1.5)
+		p_off[i] = d[1] - 0.7
+		p_t[i] = rng.randf_range(8.0, 40.0)
+	elif not doors.is_empty() and rng.randf() < 0.45:
+		# out of a shop door onto the pavement (people appear where people do)
+		var d: Array = doors[rng.randi() % doors.size()]
+		p_mode[i] = LEAVE
+		p_s[i] = d[0]
+		p_depth[i] = rng.randf_range(0.9, 1.9)
+		p_off[i] = d[1] + 0.4
+	if p_mode[i] == WALK and not doors.is_empty() and rng.randf() < 0.35:
+		# going into a shop further along
+		var d: Array = doors[rng.randi() % doors.size()]
+		p_goal[i] = d[0]
+		p_depth[i] = d[1]
+		p_dir[i] = 1.0 if d[0] > p_s[i] else -1.0
+	p_s[i] = clampf(p_s[i], 0.0, L)
+	p_seg[i] = maxi(0, cum.bsearch(p_s[i]) - 1)
+	_dress(i, p_mode[i] != WALK and p_mode[i] != ENTER and p_mode[i] != LEAVE)
+
+
+func _dress(i: int, standing: bool) -> void:
 	var c: Color = SHIRTS[rng.randi() % SHIRTS.size()]
-	c.a = rng.randf() + (2.0 if standing else 0.0)
+	var seed: float = fmod(float(i) * 0.6180339 + 0.137, 1.0) if p_custom[i] == null else fmod(float(p_custom[i].a), 1.0)
+	if p_custom[i] == null or rng.randf() < 0.5:
+		seed = rng.randf()
+	c.a = seed + (2.0 if standing else 0.0)
 	p_custom[i] = c
+
+
+func _standing(i: int, yes: bool) -> void:
+	var c: Color = p_custom[i]
+	c.a = fmod(c.a, 1.0) + (2.0 if yes else 0.0)
+	p_custom[i] = c
+
+
+# shop doors (payload frame) from signs.gd: each filed on the kerb path in front of it,
+# with how far in from the kerb it is
+func set_doors(pts: Array) -> void:
+	for path in paths:
+		path[6] = []
+	for q in pts:
+		var door: Vector2 = q
+		var best := -1; var bd := 9.0; var bs := 0.0
+		var key := Vector2i(floori(door.x / CELL), floori(door.y / CELL))
+		for dx in [-1, 0, 1]:
+			for dy in [-1, 0, 1]:
+				for id in cells.get(key + Vector2i(dx, dy), []):
+					var pts2: PackedVector2Array = paths[id][0]
+					var cum: PackedFloat32Array = paths[id][1]
+					for g in pts2.size() - 1:
+						var a := pts2[g]; var ab := pts2[g + 1] - a
+						var t := clampf((door - a).dot(ab) / maxf(1e-6, ab.length_squared()), 0.0, 1.0)
+						var d := door.distance_to(a + ab * t)
+						if d < bd:
+							bd = d; best = id; bs = cum[g] + ab.length() * t
+		if best >= 0 and bd > 1.5:
+			paths[best][6].append([bs, bd - 0.3])
 
 
 func set_view(focus_xz: Vector3, cam_h: float) -> void:
@@ -213,12 +315,50 @@ func _step(delta: float) -> void:
 	delta = minf(delta, 0.1)
 	var r2 := radius * radius
 	var respawns := 0
+	live = live - live % 10
 	for i in live:
+		var mode := p_mode[i]
+		var slot := i % 10
+		if mode == GROUP and slot != 0:
+			# stand round the group's first member, facing in
+			_place_member(i, i - slot, slot)
+			continue
 		var path: Array = paths[p_path[i]]
 		var pts: PackedVector2Array = path[0]
 		var cum: PackedFloat32Array = path[1]
 		var L := cum[cum.size() - 1]
-		var s := p_s[i] + p_dir[i] * p_v[i] * delta
+		var s := p_s[i]
+		var moving := false
+		match mode:
+			WALK:
+				s += p_dir[i] * p_v[i] * delta
+				moving = true
+				if p_goal[i] >= 0.0 and absf(s - p_goal[i]) < 0.35:
+					p_mode[i] = ENTER
+					s = p_goal[i]
+			SHOP, CROSS, GROUP:
+				p_t[i] -= delta
+				if p_t[i] <= 0.0:
+					if mode == GROUP:
+						_spawn(i)
+						_spawn(i + 1)
+						_spawn(i + 2)
+						continue
+					p_mode[i] = WALK
+					p_goal[i] = -1.0
+					_standing(i, false)
+			ENTER:
+				p_off[i] += p_v[i] * delta
+				moving = true
+				if p_off[i] > p_depth[i] + 0.6:
+					respawns += 1
+					_spawn(i)
+					continue
+			LEAVE:
+				p_off[i] -= p_v[i] * delta
+				moving = true
+				if p_off[i] <= p_depth[i]:
+					p_mode[i] = WALK
 		if s > L or s < 0.0:
 			if path[4]:
 				s = fposmod(s, L)
@@ -241,16 +381,57 @@ func _step(delta: float) -> void:
 		if (p - centre).length_squared() > r2 and respawns < 8:
 			respawns += 1
 			_spawn(i)
+			if slot == 0:
+				_spawn(i + 1); _spawn(i + 2)
 			continue
 		var d := t * p_dir[i]
-		var basis := Basis(Vector3.UP, atan2(d.y, d.x) - PI * 0.5)
-		var k := i * 20
-		buf[k + 0] = basis.x.x; buf[k + 1] = basis.y.x; buf[k + 2] = basis.z.x; buf[k + 3] = p.x
-		buf[k + 4] = basis.x.y; buf[k + 5] = basis.y.y; buf[k + 6] = basis.z.y; buf[k + 7] = 0.15
-		buf[k + 8] = basis.x.z; buf[k + 9] = basis.y.z; buf[k + 10] = basis.z.z; buf[k + 11] = -p.y
-		var c: Color = p_custom[i]
-		buf[k + 12] = 1.0; buf[k + 13] = 1.0; buf[k + 14] = 1.0; buf[k + 15] = 1.0
-		buf[k + 16] = c.r; buf[k + 17] = c.g; buf[k + 18] = c.b; buf[k + 19] = c.a
+		match p_mode[i]:
+			ENTER: d = nrm
+			LEAVE: d = -nrm if p_off[i] > p_depth[i] + 0.8 else (t * p_dir[i] - nrm).normalized()
+			SHOP: d = nrm
+			CROSS: d = -nrm
+			GROUP: d = -t
+		p_at[i] = p
+		_write(i, p, d)
 	mmi.multimesh.buffer = buf
 	mmi.multimesh.visible_instance_count = live
 	mmi.custom_aabb = AABB(Vector3(centre.x - radius - 20.0, -2.0, -centre.y - radius - 20.0), Vector3(2.0 * radius + 40.0, 6.0, 2.0 * radius + 40.0))
+
+
+# a group member: on a little circle with the group's first member, facing its middle
+func _place_member(i: int, lead: int, slot: int) -> void:
+	var c: Vector2 = p_at[lead]
+	var path: Array = paths[p_path[lead]]
+	var pts: PackedVector2Array = path[0]
+	var g := p_seg[lead]
+	var t := (pts[g + 1] - pts[g]).normalized()
+	var nrm := Vector2(-t.y, t.x) * float(path[2])
+	var size := 3 if fmod(float(p_custom[lead].a), 1.0) < 0.5 else 2
+	if slot == 2 and size == 2:
+		# a pair this time: the third is not drawn
+		_write(i, c, Vector2.RIGHT, true)
+		return
+	# the first member stands at angle 0 on the circle; the others round it
+	var mid := c - t * 0.55
+	var ang := TAU * float(slot) / size
+	var pos := mid + (t * cos(ang) + nrm * sin(ang)) * 0.55
+	_write(i, pos, (mid - pos).normalized())
+
+
+func _write(i: int, p: Vector2, d: Vector2, hidden := false) -> void:
+	var basis := Basis(Vector3.UP, atan2(d.y, d.x) - PI * 0.5)
+	if hidden:
+		basis = basis.scaled(Vector3.ZERO)
+	var k := i * 20
+	buf[k + 0] = basis.x.x; buf[k + 1] = basis.y.x; buf[k + 2] = basis.z.x; buf[k + 3] = p.x
+	buf[k + 4] = basis.x.y; buf[k + 5] = basis.y.y; buf[k + 6] = basis.z.y; buf[k + 7] = 0.15
+	buf[k + 8] = basis.x.z; buf[k + 9] = basis.y.z; buf[k + 10] = basis.z.z; buf[k + 11] = -p.y
+	var c: Color = p_custom[i]
+	buf[k + 12] = 1.0; buf[k + 13] = 1.0; buf[k + 14] = 1.0; buf[k + 15] = 1.0
+	buf[k + 16] = c.r; buf[k + 17] = c.g; buf[k + 18] = c.b; buf[k + 19] = c.a
+
+
+func set_wet(v: float) -> void:
+	if v != wet and mat:
+		wet = v
+		mat.set_shader_parameter("wet", v)

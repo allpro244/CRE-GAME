@@ -10,6 +10,7 @@ var lot_c: Dictionary = {}           # bbl -> lot centre (payload frame), for jo
 var people: Node3D
 var signs: Node3D
 var busy := 1.0
+var t_wet := 0.0
 
 
 func build(P: Dictionary) -> void:
@@ -34,6 +35,7 @@ func build(P: Dictionary) -> void:
 
 func set_signs(items: Array) -> void:
 	signs.set_signs(items)
+	people.set_doors(signs.door_points())
 
 
 func set_sale(bbls: Array) -> void:
@@ -76,6 +78,16 @@ func _process(delta: float) -> void:
 			print("LIFE_PROF traffic %d us, people %d us, life %d us a frame (cars %d, people %d, flow %d)" % [prof_us[0] / 30, prof_us[1] / 30, prof_us[2] / 30, traffic.n, people.live, flow.total])
 			prof_us = [0, 0, 0]
 	var t0 := Time.get_ticks_usec()
+	# the weather (atmosphere.gd's global city_wet), twice a second
+	t_wet += delta
+	if t_wet > 0.5:
+		t_wet = 0.0
+		if OS.get_environment("LIFE_WET") != "":
+			people.set_wet(float(OS.get_environment("LIFE_WET")))   # pictures of the rain
+		elif RenderingServer.global_shader_parameter_get_list().has("city_wet"):
+			var w = RenderingServer.global_shader_parameter_get("city_wet")
+			if w != null:
+				people.set_wet(float(w))
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return

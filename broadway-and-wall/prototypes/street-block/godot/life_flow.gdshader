@@ -86,12 +86,15 @@ void fragment() {
 	vec3 em = vec3(0.0);
 	if (k > 0.875) {
 		base = paint;
-		rough = 0.28;
-		metal = 0.35;
+		// car paint: a metallic base under a clear coat
+		rough = 0.32;
+		metal = 0.45;
+		CLEARCOAT = 1.0;
+		CLEARCOAT_ROUGHNESS = 0.06;
 	} else if (k > 0.625) {
-		base = vec3(0.02, 0.03, 0.04);
-		rough = 0.04;
-		metal = 0.6;
+		base = vec3(0.015, 0.02, 0.025);
+		rough = 0.03;
+		metal = 0.85;
 	} else if (k > 0.375) {
 		rough = 0.15;
 		em = vc.rgb * 0.15;

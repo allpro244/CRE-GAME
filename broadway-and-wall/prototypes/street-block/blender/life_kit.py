@@ -176,15 +176,28 @@ def car(name, L=4.6, W=1.8, roof_tint=PAINT, sign=False, van=False, tall=False):
         top = 0.95
     else:
         z0, zb = 0.3 + lift, 0.82 + lift * 2
-        body = [(-h, z0), (h, z0), (h + 0.03, z0 + 0.32), (h - 0.08, zb - 0.06), (h - 1.15, zb + 0.02),
-                (-h + 0.95, zb + 0.04), (-h + 0.06, zb - 0.02), (-h - 0.03, z0 + 0.34)]
-        p.profile(body, W, PAINT, bevel=0.07)
+        # a rounded nose and tail, the bonnet rising to the scuttle, the boot lid falling away
+        body = [(-h, z0), (h, z0), (h + 0.05, z0 + 0.16), (h + 0.04, z0 + 0.32), (h - 0.05, zb - 0.1),
+                (h - 0.3, zb - 0.04), (h - 0.7, zb - 0.01), (h - 1.15, zb + 0.02), (-h + 0.95, zb + 0.04),
+                (-h + 0.5, zb + 0.02), (-h + 0.12, zb - 0.04), (-h - 0.02, z0 + 0.36), (-h - 0.04, z0 + 0.16)]
+        p.profile(body, W, PAINT, bevel=0.1)
         # the glasshouse: windscreen raked back, a flat roof, the rear screen down to the boot
         gh = 0.5 if tall else 0.46
         f = h - 1.15
         r = -h + (1.05 if not tall else 0.5)
         roof_f, roof_r = f - (0.75 if not tall else 0.45), r + (0.55 if not tall else 0.12)
-        p.profile([(f, zb), (r, zb + 0.02), (roof_r, zb + gh), (roof_f, zb + gh)], W * 0.9, GLASS, bevel=0.025, taper=0.86)
+        # the windscreen and rear screen curve into the roof
+        def arc(a, b, bulge, n=4):
+            pts = []
+            for i in range(n + 1):
+                t = i / n
+                y = a[0] + (b[0] - a[0]) * t
+                z = a[1] + (b[1] - a[1]) * t + bulge * math.sin(math.pi * t)
+                pts.append((y, z))
+            return pts
+        gpts = [(f, zb)] + [(r, zb + 0.02)] + arc((r, zb + 0.02), (roof_r, zb + gh), 0.05)[1:] + \
+               arc((roof_r, zb + gh), (roof_f, zb + gh), 0.025)[1:-1] + arc((roof_f, zb + gh), (f, zb), 0.05)[:-1]
+        p.profile(gpts, W * 0.9, GLASS, bevel=0.03, taper=0.84)
         p.profile([(roof_f + 0.02, zb + gh - 0.01), (roof_r - 0.02, zb + gh - 0.01), (roof_r + 0.02, zb + gh + 0.05), (roof_f - 0.02, zb + gh + 0.05)],
                   W * 0.79, roof_tint, bevel=0.025)
         for s in (-1, 1):
@@ -202,13 +215,25 @@ def car(name, L=4.6, W=1.8, roof_tint=PAINT, sign=False, van=False, tall=False):
         p.box((s * W * 0.46, h - 0.02, zl + 0.08), (0.06, 0.07, 0.09), AMBER)
         p.box((s * W * 0.37, -h - 0.02, zl + 0.12), (0.32, 0.05, 0.13), TAIL)
     p.box((0, h + 0.025, zl - 0.02), (W * 0.42, 0.03, 0.15), BLACK)
-    p.box((0, h + 0.05, 0.36 + lift), (W * 0.96, 0.1, 0.16), BLACK)
-    p.box((0, -h - 0.05, 0.36 + lift), (W * 0.96, 0.1, 0.16), BLACK)
+    # bumpers in the body colour, rounded, a black lip under each
+    for e in (1, -1):
+        yb = e * (h + 0.02)
+        p.profile([(yb - e * 0.12, 0.24 + lift), (yb + e * 0.09, 0.24 + lift), (yb + e * 0.1, 0.44 + lift), (yb - e * 0.12, 0.48 + lift)][::e], W * 0.985, PAINT, bevel=0.045)
+        p.box((0, yb + e * 0.02, 0.23 + lift), (W * 0.9, 0.12, 0.06), BLACK)
     p.box((0, h + 0.105, 0.37 + lift), (0.5, 0.01, 0.11), PLATE)
     p.box((0, -h - 0.105, 0.45 + lift), (0.5, 0.01, 0.11), PLATE)
+    # wheel arches: a dark well round each wheel and a painted lip flaring over it
+    rw = 0.34 if tall else 0.32
     for y in (L * 0.31, -L * 0.31):
-        p.box((0, y, 0.36 + lift), (W * 1.005, 0.84, 0.22), BLACK)
-    wheels(p, (-W / 2 + 0.1, W / 2 - 0.1), (L * 0.31, -L * 0.31), r=0.34 if tall else 0.32)
+        well = [(y + (rw + 0.07) * math.cos(a), 0.3 + lift + (rw + 0.07) * math.sin(a)) for a in [i * math.pi / 8 for i in range(9)]]
+        p.profile(well, W * 1.012, BLACK, bevel=0.0)
+        for i in range(8):
+            a0, a1 = i * math.pi / 8, (i + 1) * math.pi / 8
+            r0, r1 = rw + 0.07, rw + 0.14
+            q = [(y + r0 * math.cos(a0), 0.3 + lift + r0 * math.sin(a0)), (y + r1 * math.cos(a0), 0.3 + lift + r1 * math.sin(a0)),
+                 (y + r1 * math.cos(a1), 0.3 + lift + r1 * math.sin(a1)), (y + r0 * math.cos(a1), 0.3 + lift + r0 * math.sin(a1))]
+            p.profile(q, W * 1.03, PAINT, bevel=0.012)
+    wheels(p, (-W / 2 + 0.12, W / 2 - 0.12), (L * 0.31, -L * 0.31), r=rw)
     p.export(name)
 
 

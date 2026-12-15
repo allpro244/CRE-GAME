@@ -686,6 +686,55 @@ def ring_xy(p, m, c, r, th, n=20):
         _limb(p, m, (c[0] + math.cos(a0) * r, c[1] + math.sin(a0) * r, c[2]), (c[0] + math.cos(a1) * r, c[1] + math.sin(a1) * r, c[2]), th / 2, th / 2, 4)
 
 
+def mailbox():
+    """a blue street mailbox (no lettering): a box with a rounded top on four short legs,
+    the pull-down chute on its front (+y)"""
+    reset()
+    blue = mat("mailblue", (0.02, 0.06, 0.25), 0.45, 0.3)
+    dark = mat("mailleg", (0.02, 0.02, 0.025), 0.5, 0.5)
+    p = Part()
+    for x in (-0.22, 0.22):
+        for y in (-0.22, 0.22):
+            p.box(dark, (x, y, 0.12), (0.05, 0.05, 0.24))
+    p.box(blue, (0, 0, 0.72), (0.52, 0.5, 0.96))
+    # the rounded top: a half cylinder along y
+    p.cyl(blue, (0, 0, 1.2), 0.26, 0.5, 14, "Y")
+    p.box(dark, (0, 0.255, 1.02), (0.36, 0.01, 0.14))
+    p.box(blue, (0, 0.27, 1.04), (0.38, 0.03, 0.1))
+    p.save("mailbox")
+
+
+def firealarm():
+    """a fire-alarm pedestal: a red post on a base, a lantern box on top with a white globe"""
+    reset()
+    red = mat("alarmred", (0.45, 0.02, 0.01), 0.4, 0.2)
+    white = mat("alarmglobe", (0.8, 0.8, 0.75), 0.3, emit=(0.0, 0.0, 0.0))
+    p = Part()
+    p.cyl(red, (0, 0, 0.12), 0.2, 0.24, 10, r2=0.14)
+    p.cyl(red, (0, 0, 0.9), 0.07, 1.5, 10)
+    p.box(red, (0, 0, 1.6), (0.24, 0.2, 0.3))
+    p.box(red, (0, 0, 1.77), (0.28, 0.24, 0.04))
+    p.cyl(white, (0, 0, 1.9), 0.09, 0.2, 10)
+    p.cyl(red, (0, 0, 2.02), 0.05, 0.06, 8)
+    p.save("firealarm")
+
+
+def standpipe():
+    """a fire department connection on a building's wall (the wall is at y = 0, the pipe
+    stands out along +y): a Y of brass on a short stem with two capped inlets, a plate"""
+    reset()
+    brass = mat("brass", (0.55, 0.38, 0.12), 0.35, 0.9)
+    iron = mat("pipeiron", (0.08, 0.08, 0.08), 0.5, 0.6)
+    p = Part()
+    p.box(iron, (0, 0.01, 0.6), (0.3, 0.02, 0.36))
+    _limb(p, brass, (0, 0.0, 0.6), (0, 0.18, 0.6), 0.06, 0.06, 8)
+    for sx in (-1, 1):
+        _limb(p, brass, (0, 0.16, 0.6), (sx * 0.16, 0.3, 0.68), 0.05, 0.05, 8)
+        p.cyl(brass, (sx * 0.17, 0.33, 0.69), 0.065, 0.06, 10, "Y")
+        _limb(p, iron, (sx * 0.17, 0.35, 0.69), (sx * 0.17, 0.35, 0.5), 0.006, 0.006, 3)
+    p.save("standpipe")
+
+
 def cone():
     reset()
     org = mat("coneorange", (0.95, 0.35, 0.05), 0.5)
@@ -953,5 +1002,5 @@ def street_trees():
         y.update(trunk=sp["trunk"] * 1.0, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
         grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
-bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
+bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
 print("KIT done ->", OUT)

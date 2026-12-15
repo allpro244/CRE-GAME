@@ -245,7 +245,7 @@ func _on_ground(p: Vector2) -> bool:
 
 const KIT_PARTS := ["bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
-	"kerbramp", "wirebin", "can"]
+	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe"]
 
 
 func build_ground(world) -> void:
@@ -868,7 +868,50 @@ func _tree_pits(mb, M: Dictionary) -> void:
 # 10 m cell: no pole, sign, box or lamp stands within 2 m of one.
 var _doors: Dictionary = {}
 var _doors_built := false
-const AT_DOORS := ["lamp", "signal", "namepost", "sign", "noparking", "oneway", "hydrant", "bin", "wirebin", "meter", "newsboxes", "post", "bikerack", "planter", "bench", "shelter"]
+const AT_DOORS := ["mailbox", "firealarm", "lamp", "signal", "namepost", "sign", "noparking", "oneway", "hydrant", "bin", "wirebin", "meter", "newsboxes", "post", "bikerack", "planter", "bench", "shelter"]
+
+# A subway stair needs its footway clear: drop the small furniture already put within r.
+const SMALL := ["mailbox", "firealarm", "newsboxes", "can", "wirebin", "bench", "planter", "bikerack", "meter", "hydrant", "namepost", "noparking", "oneway", "sign", "post", "lamp"]
+
+func _clear_around(p: Vector2, r: float) -> void:
+	for kind in SMALL:
+		if not xf.has(kind):
+			continue
+		for cell in xf[kind]:
+			var keep := []
+			for it in xf[kind][cell]:
+				var o: Vector3 = it[0].origin
+				if Vector2(o.x, -o.z).distance_to(p) >= r:
+					keep.append(it)
+			xf[kind][cell] = keep
+
+
+# The lot at a point (bbl or ""), by 40 m cell, and each lot's floors.
+var _lot_cells: Dictionary = {}
+var _lot_floors: Dictionary = {}
+
+func _lot_at(p: Vector2) -> String:
+	if _lot_cells.is_empty():
+		for par in P["parcels"]:
+			var k := str(par["bbl"])
+			_lot_floors[k] = int(par.get("floors", 0))
+			var r: PackedVector2Array = W.lot_ring.get(k, PackedVector2Array())
+			if r.size() < 3:
+				continue
+			var lo := Vector2(INF, INF); var hi := -lo
+			for v in r:
+				lo = lo.min(v); hi = hi.max(v)
+			for cx in range(floori(lo.x / 40.0), floori(hi.x / 40.0) + 1):
+				for cy in range(floori(lo.y / 40.0), floori(hi.y / 40.0) + 1):
+					var ck := Vector2i(cx, cy)
+					if not _lot_cells.has(ck):
+						_lot_cells[ck] = []
+					_lot_cells[ck].append(k)
+	for k in _lot_cells.get(Vector2i(floori(p.x / 40.0), floori(p.y / 40.0)), []):
+		if Geometry2D.is_point_in_polygon(p, W.lot_ring[k]):
+			return k
+	return ""
+
 
 func near_door(p: Vector2, r := 2.0) -> bool:
 	if not _doors_built:
@@ -1052,6 +1095,26 @@ func _faces() -> void:
 				for j in 2:
 					var q := a + t * (L * 0.55 + j * 0.62) + nrm * 0.4
 					_put("can", g3(q.x, q.y, KERB_H), hsh(q.x, q.y, 21) * TAU)
+			# a blue mailbox and a red fire-alarm pedestal at some corners
+			if c1 and swi >= 2.8 and hsh(b.x, b.y, 22) < 0.3:
+				var q := kerb + t * (L - 6.0) - nrm * 0.6
+				_put("mailbox", g3(q.x, q.y, KERB_H), _yaw_of(-nrm) - PI * 0.5)
+			if c0 and hsh(a.x, a.y, 23) < 0.16:
+				var q := kerb + t * 8.5 - nrm * 0.5
+				_put("firealarm", g3(q.x, q.y, KERB_H), _yaw_of(t))
+			# a fire department connection on the wall of a taller building
+			if L > 12.0 and hsh(a.x, a.y, 24) < 0.5:
+				var sp_at := a + t * (L * 0.4)
+				var lot := _lot_at(sp_at - nrm * 1.0)
+				if lot != "" and int(_lot_floors.get(lot, 0)) >= 5:
+					var q := sp_at + nrm * 0.02
+					_put("standpipe", g3(q.x, q.y, KERB_H), _yaw_of(nrm) - PI * 0.5)
+			# subway stairs on the avenues, now and then, besides the stations'
+			if road >= 7.0 and swi >= 3.4 and L > 50.0 and hsh(a.x, a.y, 25) < 0.22:
+				var q := a + nrm * (swi * 0.5 - 0.1) + t * (L * 0.35)
+				if on_footway(q):
+					_clear_around(q, 3.2)
+					_put("subway", g3(q.x, q.y, KERB_H), _yaw_of(t) - PI * 0.5)
 			# newspaper boxes by the corner on a good footway, their windows to the walk
 			if c0 and swi >= 2.8 and hsh(a.x, a.y, 19) < 0.45:
 				var q := kerb + t * 5.0 - nrm * 0.6
@@ -1170,6 +1233,7 @@ func _stations() -> void:
 			if not on_footway(at):
 				continue
 			used[c[1]] = true
+			_clear_around(at, 3.2)
 			_put("subway", g3(at.x, at.y, KERB_H), _yaw_of(t) - PI * 0.5)
 
 
@@ -1401,6 +1465,7 @@ func _commit(kit: Dictionary) -> void:
 		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.27, 0.42, 0.16), "cells": 6.0}),
 		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.4, 0.52, 0.17), "cells": 11.0}),
 		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.2, 0.35, 0.13), "cells": 8.0}),
+		"mulch": W._std("brown_mud_leaves_01", 1.2, Color(0.8, 0.75, 0.7), 0.95),
 		"lamp_red": _shader("res://signal_lamp.gdshader", {"which": 0}),
 		"lamp_amber": _shader("res://signal_lamp.gdshader", {"which": 1}),
 		"lamp_green": _shader("res://signal_lamp.gdshader", {"which": 2}),

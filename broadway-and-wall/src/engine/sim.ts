@@ -263,7 +263,7 @@ export function newGame(
   // Make the map agree with itself before anybody looks at it: what is BUILT
   // on a block is part of what makes that block valuable, and the generator's
   // gravity score did not know that. See reconcileDemand.
-  if (parcels) reconcileDemand(s, parcels);
+  step("reconcileDemand", () => { if (parcels) reconcileDemand(s, parcels); });
   if (parcels) settleOpeningRates(s);
   // ...and the firms' opening mortgages are struck on the values the surveys settled (rivals.ts restrikeOpeningBooks).
   if (parcels) restrikeOpeningBooks(s, parcels);

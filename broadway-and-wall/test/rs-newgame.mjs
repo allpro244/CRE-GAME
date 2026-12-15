@@ -102,7 +102,7 @@ console.log(`ok    pieces: normalizeSetup, generateFirmName, shortFirmName`);
 /** The steps replayed, and how often each moved the state. */
 const ran = {}, moved = {};
 /** What each step is handed besides the state, as newGame hands it. */
-const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels], initLenders: (_c, parcels) => [!!parcels], initRivals: (_c, parcels) => [!!parcels], publishOpeningPrices: () => [], ensureMinds: () => [], ensureHolderLives: () => [], openingCapSurvey: (_c, parcels) => [!!parcels], openingLandSurvey: (_c, parcels) => [!!parcels] };
+const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels], initLenders: (_c, parcels) => [!!parcels], initRivals: (_c, parcels) => [!!parcels], publishOpeningPrices: () => [], ensureMinds: () => [], ensureHolderLives: () => [], openingCapSurvey: (_c, parcels) => [!!parcels], openingLandSurvey: (_c, parcels) => [!!parcels], reconcileDemand: (_c, parcels) => [!!parcels] };
 function open(seed, parcels, setupName, where) {
   const setup = SETUPS[setupName];
   const cash0 = 2_500_000 + seed % 7 * 500_000;

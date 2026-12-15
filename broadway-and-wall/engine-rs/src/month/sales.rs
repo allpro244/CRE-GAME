@@ -7,6 +7,7 @@ use crate::state::{JsMap, JsNum};
 use super::lots::{self, TownSnap};
 use super::value::LandPx;
 use super::tables as T;
+use crate::jsnum::{max, min};
 
 /// `adjacency?.[bbl] ?? []` (state::ADJACENCY; none when the city has none, as TS's null).
 pub fn neighbours(bbl: &str) -> Vec<String> {
@@ -394,7 +395,7 @@ fn street_buyer_of(s: &GameState, firm_id: Option<&str>, from: Option<&str>) -> 
 
 /// actions.ts acceptSaleOffer: the deed closes to the buyer behind the offer. On a refusal the state is as it
 /// was (TS returns the state it was given) and the error is the player's.
-pub(super) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Result<(), String> {
+pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Result<(), String> {
     let Some(h) = s.holdings.get(bbl).cloned() else { return Err("No live offer.".into()) };
     let Some(offer) = h.sale.as_ref().and_then(|x| x.offer.clone()) else { return Err("No live offer.".into()) };
     if s.month.0 > offer.expiresM.0 { return Err("That offer lapsed.".into()); }
@@ -818,4 +819,50 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         }
     }
     apply_sale_instructions(s, p);
+}
+
+/// A firm's answer to your number (negotiation.ts BuyerMove): accept, counter (its price, whether final), walk (why).
+#[derive(Clone, Debug, PartialEq)]
+pub struct FirmMove { pub kind: &'static str, pub price: f64, pub fin: bool, pub why: &'static str }
+
+/// actions.ts firmAnswer: the firm behind an offer or a bid answers your number `a` on its own book. `b0` its
+/// opening, `t0` its first month, `cur` the number it stands at, `others` the rival bidders it is told of. None:
+/// nobody to answer (no firm, no deed, nothing to price), or it could not fund any number it would put.
+#[allow(clippy::too_many_arguments)]
+pub fn firm_answer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm_id: &str, b0: f64, t0: f64, a: f64, cur: f64, others: Option<f64>) -> Option<FirmMove> {
+    use super::negotiation as N;
+    let h = s.holdings.get(bbl)?.clone();
+    let ri = s.rivals.iter().position(|x| x.id == firm_id)?;
+    let rec = rec_of(s, p, bbl)?;
+    let (walk, can_close, _) = walk_away_today(s, p, bbl, Some(firm_id), a)?;
+    if s.rivals[ri].failedM.is_some() || !(walk > 0.0) { return Some(FirmMove { kind: "walk", price: f64::NAN, fin: false, why: "past-limit" }); }
+    let asm_w = h.sale.as_ref().and_then(|x| x.offer.as_ref()).filter(|o| o.firmId.as_deref() == Some(firm_id)).and_then(|o| o.asm).map_or(0.0, |v| v.0);
+    let w = max(walk, asm_w);
+    let tb = super::firmdeals::chase_ends(s, &s.rivals[ri], t0);
+    let line_now = N::bid_at(&N::BuyerBook { w, rho_f: 0.0, b0: min(b0, w), t0, tb, top: Some(w), h: 0.0, rivals: None, seller: None, alt: None, fin: false, line: None }, s.month.0);
+    let anchor = cur > line_now;
+    let open = min(if anchor { cur } else { b0 }, w);
+    let t0 = if anchor { s.month.0 } else { t0 };
+    let rho_f = {
+        let m = super::land::market_of(&s.econ);
+        let lp = LandPx::new(&s.econ, m.as_ref());
+        super::sellerread::own_read_of(s, &lp, &s.rivals[ri], &rec, bbl, a, Some(h.condition.as_str()), h.condIdx.map(|v| v.0), None)
+    };
+    let (cr_c, cr_z) = super::firmdeals::concession_read(s, "player");
+    let rivals = others.or_else(|| h.sale.as_ref().and_then(|x| x.offer.as_ref()).and_then(|o| o.rivals).map(|v| v.0)).unwrap_or(0.0);
+    let hz = { let mut snap = TownSnap::new(s, p); let classes = super::firmdeals::tape_classes(s, p, &mut snap); super::firmdeals::class_hazard(s, &classes, rec.class.as_str()) };
+    let bk = N::BuyerBook {
+        w, rho_f, b0: open, t0, tb, top: Some(w), h: hz,
+        rivals: if rivals != 0.0 && !rivals.is_nan() { Some(rivals) } else { None },
+        seller: Some((min(a * crate::fmath::exp(-cr_c.unwrap_or(0.0)), rho_f), T::VALUATION_SD * max(0.0, 1.0 - cr_z).sqrt())),
+        alt: super::firmdeals::forgone_of(s, &s.rivals[ri]), fin: false, line: None,
+    };
+    let (kind, price, fin, why) = N::buyer_answer(&bk, s.month.0, a, false);
+    if kind == "walk" { return Some(FirmMove { kind, price, fin, why }); }
+    if kind == "counter" && cur > 0.0 && cur + N::PRICE_TICK > w { return Some(FirmMove { kind: "counter", price: cur, fin: true, why: "" }); }
+    let step = if kind == "counter" && !fin && cur > 0.0 && price <= cur && cur + N::PRICE_TICK <= min(w, a) { cur + N::PRICE_TICK } else { 0.0 };
+    let px = if kind == "accept" { a } else { max(open, max(price, step)) };
+    let can = |s: &mut GameState, q: f64| if q == a { can_close } else { super::closing::rival_can_close(s, p, ri, &rec, q, false) };
+    if can(s, px) { return Some(if kind == "accept" { FirmMove { kind, price, fin, why } } else { FirmMove { kind: "counter", price: px, fin, why: "" } }); }
+    if px != open && can(s, open) { Some(FirmMove { kind: "counter", price: open, fin: false, why: "" }) } else { None }
 }

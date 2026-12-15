@@ -147,7 +147,7 @@ fn erf_n(x: f64) -> f64 {
 }
 
 /// chairStance (market.ts).
-fn chair_stance(resolve: f64) -> &'static str { if resolve > 1.25 { "hawk" } else if resolve < 0.8 { "dove" } else { "centrist" } }
+pub(crate) fn chair_stance(resolve: f64) -> &'static str { if resolve > 1.25 { "hawk" } else if resolve < 0.8 { "dove" } else { "centrist" } }
 
 /// raiseAlert (types.ts).
 fn raise_alert(s: &mut GameState, kind: AlertKind, tone: AlertTone, title: String, body: String, detail: Option<String>) {

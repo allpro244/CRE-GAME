@@ -112,17 +112,8 @@ pub fn tie<'a>(s: &'a mut GameState, firm: &str) -> &'a mut StreetTie {
 
 // ---------------------------------------------------------------- who sells
 
-/// acquire.ts SELLER_TEXT's labels.
-pub fn seller_label(k: SellerKind) -> &'static str {
-    match k {
-        SellerKind::Estate => "an estate",
-        SellerKind::Institution => "an institutional owner",
-        SellerKind::Partnership => "a partnership in dispute",
-        SellerKind::Developer => "a developer taking profits",
-        SellerKind::Local => "a local family owner",
-        SellerKind::Lender => "a lender's receiver",
-    }
-}
+/// acquire.ts SELLER_TEXT's labels (sellerText(k).label).
+pub fn seller_label(k: SellerKind) -> &'static str { T::get(T::SELLER_TEXT, k.as_str()).unwrap()[0] }
 /// ownership.ts firmSellerKind.
 fn firm_seller_kind(r: &Rival) -> SellerKind {
     match super::mind::source_of(r).as_str() { "family_office" => SellerKind::Local, "developer_owner" | "merchant_builder" => SellerKind::Developer, _ => SellerKind::Institution }
@@ -142,14 +133,19 @@ fn anonymous_owner(rec: Option<&ParcelRecord>, month: f64, r: f64) -> SellerKind
 }
 /// acquire.ts sellerOf: who owns this building (kind, name).
 pub fn seller_of(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> (SellerKind, String) {
+    let (k, name, _) = seller_of_full(s, p, snap, bbl);
+    (k, name)
+}
+/// acquire.ts sellerOf, whole: (kind, name, the register's holder id where a named holder holds it).
+pub fn seller_of_full(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> (SellerKind, String, Option<String>) {
     if let Some(ri) = s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) {
         let r = &s.rivals[ri];
-        if r.failedM.is_some() { return (SellerKind::Lender, format!("the receiver for {}", r.name)); }
+        if r.failedM.is_some() { return (SellerKind::Lender, format!("the receiver for {}", r.name), None); }
         let li0 = s.listings.iter().find(|l| l.bbl == bbl);
         let loan = s.cityLoans.as_ref().and_then(|c| c.get(bbl));
         let short = match (li0, loan) { (Some(li), Some(l)) => l.obligorId == r.id && li.reserve.is_some_and(|v| v.0 < l.balance.0), _ => false };
         let stressed = r.stressMs.is_some_and(|v| v.0 > 4.0);
-        return (if stressed || short { SellerKind::Lender } else { firm_seller_kind(r) }, r.name.clone());
+        return (if stressed || short { SellerKind::Lender } else { firm_seller_kind(r) }, r.name.clone(), None);
     }
     let li = s.listings.iter().find(|l| l.bbl == bbl);
     let mut h: i32 = 2166136261u32 as i32;
@@ -157,13 +153,13 @@ pub fn seller_of(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bb
     let r = ((h as u32) % 1000) as f64 / 1000.0;
     if let Some(li) = li {
         if li.distress == Some(true) && (li.reason.map(|x| x.as_str()) == Some("receiver") || li.receiverFor.as_deref().is_some_and(|x| !x.is_empty()) || li.loanBasis.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan())) {
-            return (SellerKind::Lender, seller_label(SellerKind::Lender).into());
+            return (SellerKind::Lender, seller_label(SellerKind::Lender).into(), None);
         }
     }
-    if let Some(held) = super::owners::holder_of(s, p, snap, bbl) { return (held.kind, held.name); }
+    if let Some(held) = super::owners::holder_of(s, p, snap, bbl) { return (held.kind, held.name, Some(held.id)); }
     let rec = lots::resolve_rec(p, s, snap, bbl);
     let kind = anonymous_owner(rec.as_ref(), s.month.0, r);
-    (kind, seller_label(kind).into())
+    (kind, seller_label(kind).into(), None)
 }
 
 // ---------------------------------------------------------------- the player's contract

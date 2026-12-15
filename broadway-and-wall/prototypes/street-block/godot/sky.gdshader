@@ -69,8 +69,10 @@ void sky() {
 	col = mix(col, horizon_col * 1.08, exp(-max(h, 0.0) * 22.0) * 0.6);
 	col *= mix(1.0, 0.94, smoothstep(0.35, 1.0, h));
 	// haze lit by the sun: the warm half of the sky at sunrise and sunset
-	float az_glow = pow(max(mu * 0.5 + 0.5, 0.0), 3.0);
-	float low = exp(-max(h, 0.0) * 5.0);
+	// the warm glow stays near the sun (within ~20 deg) and in the horizon band; the sky
+	// above ~25 deg and away from the sun stays blue (low sun is golden hour, never sunset)
+	float az_glow = pow(max(mu * 0.5 + 0.5, 0.0), 12.0);
+	float low = exp(-max(h, 0.0) * 8.0);
 	col += glow_col * glow_amt * az_glow * low;
 	col += glow_col * glow_amt * 0.6 * pow(max(mu, 0.0), 24.0) * sun_up;
 	// below the horizon: the far ground and sea in haze
@@ -115,8 +117,12 @@ void sky() {
 		float thick = smoothstep(0.0, 0.35, dens);
 		float n2 = fbm(uv * 1.3 + w * 1.6 + sd.xz * 0.25, oct) * 0.65 + big * 0.55 - bias;
 		float lit = clamp(0.62 + (dens - n2) * 5.0 + (fine - 0.5) * 0.6, 0.0, 1.0);
-		vec3 cc = mix(cloud_shade, cloud_lit, lit);
-		cc = mix(cc, cloud_lit * 1.05, (1.0 - thick) * 0.6);   // thin edges catch the light
+		// golden-hour colour on clouds only toward the sun; elsewhere they stay near white,
+		// so a low sun never turns the whole sky peach
+		vec3 c_lit = mix(vec3(dot(cloud_lit, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.97, 0.98, 1.0),
+				cloud_lit, smoothstep(0.45, 0.95, mu));
+		vec3 cc = mix(cloud_shade, c_lit, lit);
+		cc = mix(cc, c_lit * 1.05, (1.0 - thick) * 0.6);   // thin edges catch the light
 		cc += glow_col * glow_amt * 0.9 * pow(max(mu, 0.0), 6.0) * (1.0 - thick * 0.6);   // silver lining
 		cc *= 1.0 - cloud_dark * 0.55;
 		float fade = smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(0.75, 1.0, h) * 0.3);

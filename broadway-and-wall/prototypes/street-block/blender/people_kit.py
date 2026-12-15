@@ -1254,10 +1254,11 @@ def region_of_body(bone, z, fem, k):
 
 HAIR_M = ["short02", "short01", "short03", "afro01"]
 HAIR_F = ["bob02", "long01", "ponytail01", "afro01"]
-SHOES_M = ["shoes01", "shoes03"]
-SHOES_F = ["shoes02", "shoes05"]
-OUTFITS_M = ["male_elegantsuit01", "male_worksuit01", "male_casualsuit02", "male_casualsuit03", "male_casualsuit05"]
-OUTFITS_F = ["female_elegantsuit01", "female_casualsuit01", "female_casualsuit02"]
+SHOES_M = ["shoes01", "shoes03", "shoes04"]
+SHOES_F = ["shoes02", "shoes05", "shoes06"]
+# every outfit in MakeHuman's CC0 system pack (tools/fetch-people.sh)
+OUTFITS_M = ["male_elegantsuit01", "male_worksuit01", "male_casualsuit01", "male_casualsuit02", "male_casualsuit03", "male_casualsuit04", "male_casualsuit05", "male_casualsuit06"]
+OUTFITS_F = ["female_elegantsuit01", "female_casualsuit01", "female_casualsuit02", "female_sportsuit01"]
 GARMENT, HAIRTEX = 20, 21
 
 

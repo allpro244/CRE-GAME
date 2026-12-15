@@ -27,6 +27,7 @@ var trim_mat: StandardMaterial3D
 var roof_mat: StandardMaterial3D
 var site_mat: StandardMaterial3D
 var crane_mat: StandardMaterial3D
+var eye_boxes: Array = []   # [footprint, y_lo, y_hi]: awnings and canopies the camera must not sit in or under (eye_outside)
 var prop_meshes: Dictionary = {}
 var prop_xf: Dictionary = {}    # kind -> {cell -> [Transform3D]}
 var streets                     # streets.gd: ground and street furniture
@@ -575,6 +576,10 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 			pat = 0 if hk < 0.55 else (1 if hk < 0.8 else 2)
 		var cc := Color(col.r, col.g, col.b, pat / 255.0)
 		var w := sp.y - sp.x
+		# the camera guard's boxes (eye_outside): the canvas from the wall out to its valance
+		var e0 := p + t * sp.x
+		var e1 := p + t * sp.y
+		eye_boxes.append([PackedVector2Array([e0, e1, e1 + n * dep, e0 + n * dep]), yi - drop - val, yi + 0.1])
 		# the slope in strips across, sagging 6 cm in the middle, then the valance
 		var segs := 3   # three strips across hold the sag; six cost ~0.1 s a city
 		for k in segs:
@@ -2400,10 +2405,81 @@ func eye_outside(eye: Vector3, fwd := Vector3.ZERO) -> Vector3:
 			break
 		if not hit:
 			break
+	# nor inside or under anything low built along the street: an awning, a canopy, a kit part
+	# (a stoop, a dumpster, a lamp's head), within 0.3 m of its footprint and below 6 m
+	for _pass in 3:
+		var moved := false
+		for bx in _eye_boxes_near(pt, eye.y):
+			var fp: PackedVector2Array = bx[0]
+			var grown := Geometry2D.offset_polygon(fp, 0.3)
+			if grown.is_empty() or not Geometry2D.is_point_in_polygon(pt, grown[0]):
+				continue
+			var best := INF
+			var to := pt
+			var ring: PackedVector2Array = grown[0]
+			for i in ring.size():
+				var q := Geometry2D.get_closest_point_to_segment(pt, ring[i], ring[(i + 1) % ring.size()])
+				if q.distance_to(pt) < best:
+					best = q.distance_to(pt); to = q + (q - pt).normalized() * 0.5
+			print("SHOT WARNING: camera inside or under ", bx[3], " at ", pt, ", moved to ", to)
+			pt = to
+			moved = true
+			break
+		if not moved:
+			break
+	# nor under a sidewalk shed (streets.gd builds them): step out sideways to the nearest clear spot
+	if streets != null and streets.has_method("in_shed") and eye.y < 6.0 and streets.in_shed(pt, 0.3):
+		var found := false
+		for k in range(1, 13):
+			for a in 8:
+				var q := pt + Vector2.from_angle(a * PI / 4.0) * (k * 0.5)
+				if streets.in_shed(q, 0.3):
+					continue
+				var inb := false
+				for b in P.get("buildings", []):
+					if b.has("r2") and float(b["base"]) <= eye.y and eye.y <= float(b["height"]) and Geometry2D.is_point_in_polygon(q, b["r2"]):
+						inb = true
+						break
+				if not inb:
+					print("SHOT WARNING: camera under a sidewalk shed at ", pt, ", moved to ", q)
+					pt = q
+					found = true
+					break
+			if found:
+				break
 	# --- streets (step 3): nor from inside a parked car
 	if streets != null and streets.has_method("eye_clear_of_cars"):
 		pt = streets.eye_clear_of_cars(pt, eye.y)
 	return Vector3(pt.x, eye.y, -pt.y)
+
+
+# the low boxes near pt the eye could be in or under: awnings (eye_boxes) and the kit's props
+# (each instance's mesh bounds, placed), only those whose top is below 6 m and above the eye - 0.3
+func _eye_boxes_near(pt: Vector2, ey: float) -> Array:
+	var out := []
+	for bx in eye_boxes:
+		var fp: PackedVector2Array = bx[0]
+		if fp[0].distance_to(pt) < 25.0 and ey < float(bx[2]) + 0.3 and ey > float(bx[1]) - 3.0:
+			out.append([fp, bx[1], bx[2], "an awning"])
+	var at := Vector3(pt.x, ey, -pt.y)
+	for kind in prop_xf:
+		var parts: Array = prop_meshes.get(kind, [])
+		for dx in [-1, 0, 1]:
+			for dz in [-1, 0, 1]:
+				var cell := "%d,%d" % [floori(at.x / PROP_CELL) + dx, floori(at.z / PROP_CELL) + dz]
+				var own: Array = prop_own.get(kind, {}).get(cell, [])
+				var xs: Array = prop_xf[kind].get(cell, [])
+				for i in xs.size():
+					var x: Transform3D = xs[i]
+					if x.origin.distance_to(at) > 8.0 or (i < own.size() and own[i] != "" and dyn.has(own[i])):
+						continue
+					for part in parts:
+						var bb: AABB = (x * part[1]) * (part[0] as Mesh).get_aabb()
+						if bb.end.y > 6.0 or ey > bb.end.y + 0.3:
+							continue
+						var fp := PackedVector2Array([Vector2(bb.position.x, -bb.position.z), Vector2(bb.end.x, -bb.position.z), Vector2(bb.end.x, -bb.end.z), Vector2(bb.position.x, -bb.end.z)])
+						out.append([fp, bb.position.y, bb.end.y, "kit %s" % kind])
+	return out
 
 
 # ------------------------------------------------------------------ entry points

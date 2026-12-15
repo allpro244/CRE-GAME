@@ -1,0 +1,128 @@
+//! The appraisers' months: January's appraisals of the player's deeds and the
+//! assessment roll (value.ts annualAppraisals), and the quarterly land comps
+//! desk (comps.ts tickLandComps, landForcedRead, landEvidenceWeight/Adj).
+
+use crate::fmath;
+use crate::fmt::to_precision;
+use crate::jsnum::{min, round};
+use crate::state::types::{EconLandCompsEntry, EconLandForced, GameState, ParcelRecord};
+use crate::state::{JsMap, JsNum};
+use super::appr::js_num;
+use super::{credit, holding, land, lots, mark, streetmonth, value};
+
+const LAND_HALF_LIFE_M: f64 = 12.0;
+const LAND_MAX_AGE_M: f64 = 60.0;
+const LAND_CREDIBILITY: f64 = 3.0;
+
+fn prec(x: f64, p: u32) -> f64 { js_num(&to_precision(x, p)) }
+
+/// value.ts annualAppraisals: each deed's value for the year, and the town's
+/// assessment roll over every building with a street roll.
+pub fn annual_appraisals(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    credit::loc_memo_clear();
+    let y = (s.month.0 / 12.0).floor();
+    let mut snap = lots::TownSnap::new(s, p);
+    let mut dv = streetmonth::DeskViews::new(p);
+    let bbls: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
+    for b in &bbls {
+        let h = s.holdings.get(b).unwrap().clone();
+        if h.yrApprY.is_none() && h.costBasis.0 > 0.0 && h.boughtM.0 >= y * 12.0 { continue; }
+        let Some(rec) = lots::resolve_rec(p, s, &mut snap, &h.bbl) else { continue };
+        let v = round(credit::live_holding_value(s, &mut dv, &rec, &h));
+        let hm = s.holdings.get_mut(b).unwrap();
+        hm.yrApprV = Some(JsNum(v));
+        hm.yrApprY = Some(JsNum(y));
+    }
+    let mut roll: JsMap<JsNum> = JsMap::new();
+    {
+        let st: &GameState = s;
+        let m = land::market_of(&st.econ);
+        let lp = value::LandPx::new(&st.econ, m.as_ref());
+        let keys: Vec<String> = st.econ.streetRolls.as_ref().map_or(vec![], |r| r.keys().map(|k| k.to_string()).collect());
+        for bbl in &keys {
+            let Some(rec) = lots::resolve_rec(p, st, &mut snap, bbl) else { continue };
+            if rec.class.as_str() == "land" || !(rec.bldgArea.0 > 0.0) { continue; }
+            roll.set(bbl, JsNum(round(mark::assessed_value(st, &lp, &rec, holding::initial_condition(&rec)))));
+        }
+    }
+    s.econ.assessRoll = Some(roll);
+}
+
+fn med(a: &[f64]) -> f64 {
+    let mut x = a.to_vec();
+    x.sort_by(|p, q| p.partial_cmp(q).unwrap_or(std::cmp::Ordering::Equal));
+    let n = x.len();
+    if n % 2 == 1 { x[(n - 1) / 2] } else { (x[n / 2 - 1] + x[n / 2]) / 2.0 }
+}
+
+/// comps.ts landForcedRead: how far forced land sales print under free ones.
+fn land_forced_read(s: &GameState) -> Option<EconLandForced> {
+    let (mut free, mut forced) = (Vec::new(), Vec::new());
+    for c in s.comps.iter().flatten() {
+        let age = s.month.0 - c.m.0;
+        if c.sf.0 != 0.0 || c.distress == Some(true) || c.offMarket == Some(true) || age < 0.0 || age > LAND_MAX_AGE_M { continue; }
+        let mk = c.mark.map_or(0.0, |v| v.0);
+        if !(c.price.0 > 0.0) || !(mk > 0.0) || !(c.psf.0 > 0.0) { continue; }
+        let v = fmath::log(c.psf.0 / mk);
+        if c.forced == Some(true) { forced.push(v) } else { free.push(v) }
+    }
+    if (free.len() as f64) < LAND_CREDIBILITY || (forced.len() as f64) < LAND_CREDIBILITY { return None; }
+    let scale = |a: &[f64]| { let m = med(a); let d: Vec<f64> = a.iter().map(|v| (v - m).abs()).collect(); 1.4826 * med(&d) };
+    let (sf, sm) = (scale(&forced), scale(&free));
+    let adj = fmath::exp(med(&free) - med(&forced));
+    let w = if sf > 0.0 { min(1.0, (sm * sm) / (sf * sf)) } else { 1.0 };
+    if !adj.is_finite() || !w.is_finite() { return None; }
+    Some(EconLandForced { adj: JsNum(prec(adj, 4)), w: JsNum(prec(w, 4)), nF: JsNum(forced.len() as f64), nM: JsNum(free.len() as f64) })
+}
+
+fn weighted_median(xs: &[(f64, f64)]) -> f64 {
+    let mut s = xs.to_vec();
+    s.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    let half = s.iter().fold(0.0, |a, x| a + x.1) / 2.0;
+    let mut acc = 0.0;
+    for x in &s { acc += x.1; if acc >= half { return x.0; } }
+    s.last().map_or(f64::NAN, |x| x.0)
+}
+
+/// comps.ts tickLandComps: each quarter, each district's land comps read as
+/// price over the income approach's land value, a weighted median.
+pub fn tick_land_comps(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    if s.month.0 % 3.0 != 0.0 { return; }
+    if s.econ.landSeedM.is_none() { s.econ.landSeedM = Some(s.month); }
+    let seed_age = s.month.0 - s.econ.landSeedM.unwrap().0;
+    s.econ.landSeedW = Some(JsNum(if seed_age > LAND_MAX_AGE_M { 0.0 } else { prec(LAND_CREDIBILITY * fmath::pow(0.5, seed_age / LAND_HALF_LIFE_M), 6) }));
+    s.econ.landForced = land_forced_read(s);
+    let st: &GameState = s;
+    let mut snap = lots::TownSnap::new(st, p);
+    let (lf_w, lf_adj) = st.econ.landForced.as_ref().map_or((None, None), |f| (Some(f.w.0), Some(f.adj.0)));
+    let mut by: Vec<(String, Vec<(f64, f64)>)> = Vec::new();
+    for c in st.comps.iter().flatten() {
+        let age = st.month.0 - c.m.0;
+        if c.sf.0 != 0.0 || age < 0.0 || age > LAND_MAX_AGE_M || !(c.price.0 > 0.0) { continue; }
+        let kind = if c.distress == Some(true) { 0.0 }
+            else if c.forced == Some(true) { lf_w.unwrap_or(0.0) }
+            else if c.offMarket != Some(true) { 1.0 }
+            else {
+                let mk = c.mark.map_or(0.0, |v| v.0);
+                let ratio = if mk > 0.0 { c.psf.0 / mk } else { 1.0 };
+                if ratio >= 1.0 { 0.75 } else { 0.35 }
+            };
+        if !(kind > 0.0) { continue; }
+        let Some(rec) = lots::resolve_rec(p, st, &mut snap, &c.bbl) else { continue };
+        if !(rec.lotArea.0 > 0.0) { continue; }
+        let inc = match c.inc { Some(v) if v.0 > 0.0 => v.0, _ => continue };
+        let adj = if c.forced == Some(true) && c.distress != Some(true) { lf_adj.unwrap_or(1.0) } else { 1.0 };
+        let r = c.price.0 * adj / (inc * rec.lotArea.0);
+        if !(r > 0.0) || !r.is_finite() { continue; }
+        let w = kind * fmath::pow(0.5, age / LAND_HALF_LIFE_M);
+        let d = rec.district.clone();
+        match by.iter_mut().find(|g| g.0 == d) { Some(g) => g.1.push((r, w)), None => by.push((d, vec![(r, w)])) }
+    }
+    let mut out: JsMap<EconLandCompsEntry> = JsMap::new();
+    for (d, g) in &by {
+        let w = g.iter().fold(0.0, |a, x| a + x.1);
+        if !(w > 0.0) { continue; }
+        out.set(d, EconLandCompsEntry { r: JsNum(prec(weighted_median(g), 6)), w: JsNum(prec(w, 4)), n: JsNum(g.len() as f64) });
+    }
+    s.econ.landComps = Some(out);
+}

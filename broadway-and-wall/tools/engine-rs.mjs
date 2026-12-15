@@ -25,12 +25,19 @@ const NAME = "engine_rs";
 const WASM_BINDGEN = "0.2.100";
 const argv = process.argv.slice(2);
 
-/** Every source file of the crate, in a fixed order. */
+/**
+ * Every source file of the build the game ships, in a fixed order. src/month/
+ * and src/state/ are compiled only with the typed-state feature (lib.rs), never
+ * into the pkg, so they are left out: a port of a month step does not touch the
+ * stamp, and parallel ports stop conflicting on it (2026-12-15).
+ */
+const GATED = new Set(["src/month", "src/state"]);
 function sources(dir = CRATE) {
   const out = [];
   for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
     if (e.name === "target" || e.name.startsWith(".")) continue;
     const p = join(dir, e.name);
+    if (GATED.has(relative(CRATE, p).replaceAll("\\", "/"))) continue;
     if (e.isDirectory()) out.push(...sources(p));
     else if (/\.(rs|toml|lock)$/.test(e.name)) out.push(p);
   }

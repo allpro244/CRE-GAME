@@ -1363,6 +1363,49 @@ the month much. So:
   going dark and the major alert, both asks, bumps, remnant and grown expansions, leaving and refused
   renewals, renewal letters, tours read and offered, auto-leased tours).
 
+- **The appraisers' months and the player's ground leases** (steps `annualAppraisals`, `tickLandComps` in
+  `month/apprmonth.rs`; `tickGroundLeases` in `month/groundlease.rs`). January's deed values and the assessment
+  roll; the quarter's land comps by district with the forced-sale read; the ground lots on offer, taken, running
+  out (reverting, bought out, cleared), defaulting, and their rent reviews, with the city's leases.
+  TRAP: `{ ...raw, ...standing }` keeps the parcel's own key wherever the standing building has none (its mix
+  above all), so the Rust merges the two as JSON objects rather than copying fields. TRAP: `START_YEAR` is 2000;
+  read it from `tables.rs`, never retype it. TRAP: `GROUND_TENANTS` is not exported, so its eight rows are
+  copied in `groundlease.rs`; change both together.
+
+- **The black swans** (step `tickBlackSwans` in `month/blackswans.rs`, and `forceSwan*` steps that start each kind
+  without waiting on the dice). The capital wave's phases, the panic and its lender loss, the old campus, the
+  embargo, the arrivals, the five national swans and their published hooks, and the anchor employers (chosen,
+  walking, breaking ground, reviewed, leaving). TRAP: `publishNatSwans` builds the sector maps with
+  `sec[k] = (sec[k] ?? 0) + d`, so their key order is the order the swans first touch each sector; the Rust keeps
+  an ordered list, not a map. TRAP: a "coming" anchor that does not walk falls through into the "here" block in
+  the same month (no `continue`). TRAP: the test towns have fewer than two growth poles, so anchors never fire
+  without the replay's `prepPoles`. TRAP: `ANCHOR_KIND` is not exported; its rows are copied in `blackswans.rs`.
+
+- **The firm's epithets** (step `tickFirm` in `month/firmrep.rs`): what the city says of the player firm
+  (firm.ts `claimsNow`), each claim keeping the month it first came true. TRAP: the class and the tenant industry
+  are read off `[...map.entries()].sort(...)[0]`, a stable sort, so a tie goes to the first inserted; the Rust
+  keeps ordered lists. TRAP: `new Map(epithets.map(...))` keeps the last of a repeated id. firm.ts joined
+  test/entry.mjs's module list so the replay can call it. 126 replays match at six months; every claim is
+  reached except "free and clear" (a book over $20M under 18% leverage, which the early replay months never hold).
+
+- **A sort that sees a NaN** (rivalDebt.ts `pickDesk`, `shopLoan`, `deskQuotes`, the line paydown and the
+  arrears order). TRAP: a jittered book can leave a desk's room or a coupon NaN, and `(a, b) => b.room - a.room`
+  is then not a consistent comparator: the order is whatever V8's TimSort makes of it. Rust's `sort_by` made
+  another, and a refinance went to Ashford instead of Alden (CI's rivalStress, once new steps moved the fuzz
+  stream onto that state). Those sorts now use `firmops::js_sort_by`, which runs V8's algorithm under 64
+  elements. Any port of a numeric `.sort` comparator should use it. TRAP within the trap: V8 reads a NaN
+  from the comparator as 0, a tie (`SortCompareUserFn`: `if (NumberIsNaN(v)) return 0`), not as a failed
+  `< 0`; js_sort_by does the same since a refinance went to First Harbor instead of Ashford (CI's rivalPayout,
+  three desks, one with a NaN room). rivals.ts `lineBankOf` (`x || y` on a NaN first key) uses it too.
+
+- **The city's firms** (economy.ts `tickFirms`, step `tickEconFirms`; `engine-rs/src/month/economy.rs`
+  `tick_firms`): firms gone from the street close their books, new ones get an industry, each industry's
+  heads and the off-map sample, oil, exports and the named links. TRAP: `x[i] += a + b - c` is
+  `x[i] + ((a + b) - c)` in JS, not `((x[i] + a) + b) - c`; the trend and lnNat updates were an ulp off until
+  grouped. TRAP: economy.ts's `Z_RHO`/`Z_SIG` (0.985, 0.033) are not tenantBooks.ts's (`Z_SIG` 0.075); they
+  are exported as `OFF_Z_RHO`/`OFF_Z_SIG`. Replayed 126 of 126 at 6 months, fuzz 8, with the opening, closures,
+  new firms, the first tender and lost customers all reached.
+
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its
   balloons, its squeeze and its reviews.

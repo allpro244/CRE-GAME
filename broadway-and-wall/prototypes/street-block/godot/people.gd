@@ -247,6 +247,9 @@ func _dress(i: int, standing: bool) -> void:
 	c = c.lerp(Color(rng.randf(), rng.randf(), rng.randf()), 0.12)
 	var seed := rng.randf()
 	c.a = seed + (2.0 if standing else 0.0) + (2.0 if p_mode[i] == GROUP else 0.0)
+	# on business blocks the shader dresses more people in trousers (life_people.gdshader: office)
+	if p_path.size() > i and p_path[i] < paths.size() and bool(paths[p_path[i]][7]):
+		c.r = -maxf(c.r, 0.002)
 	p_custom[i] = c
 	p_bucket[i] = _pick_bucket(seed, i)
 	# the pace the shader's walk cycle is timed to (life_people.gdshader: pace)

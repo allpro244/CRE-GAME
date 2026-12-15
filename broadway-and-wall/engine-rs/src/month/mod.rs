@@ -79,6 +79,7 @@ pub mod mark;
 pub mod bidder;
 pub mod firmbills;
 pub mod firmdebt;
+pub mod paper;
 pub mod team;
 pub mod rivalbook;
 pub mod firmend;
@@ -2174,6 +2175,27 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
         }),
         // credit.ts tickLoc: the line's month (review, interest, the shortfall drawn, idle cash swept, an over-advance called)
+        // notes.ts pCure and paperBuyers, then rivals.ts fundCheque on the first firms
+        "paperAll" => return lots::with_parcels(|p| {
+            let mut out: Vec<f64> = Vec::new();
+            for r in &s.rivals { out.push(paper::p_cure(s, Some(r), 1e6)); out.push(paper::p_cure(s, Some(r), 3e7)); }
+            out.push(paper::p_cure(s, None, 1e6));
+            let bb: Vec<&String> = p.0.iter().filter(|(_, r)| r.lotArea.0 > 4000.0).map(|(b, _)| b).collect();
+            let land = bb.iter().find(|b| p.get(b).is_some_and(|r| r.class == crate::state::types::AssetClass::Land)).copied().or(bb.get(1).copied());
+            let town = maturities::Town::new(s, p);
+            let recs = [None, bb.first().and_then(|b| town.rec(s, b)), land.and_then(|b| town.rec(s, b))];
+            let ob = s.rivals.first().map(|r| r.id.clone());
+            for px in [0.0, 5e6, 6e7] { for perf in [true, false] { for rec in &recs {
+                let ids = paper::paper_buyers(s, &town, px, perf, ob.as_deref(), rec.as_ref());
+                out.push(ids.len() as f64); out.extend(ids.iter().map(|&i| i as f64));
+            } } }
+            for i in 0..s.rivals.len().min(8) {
+                let need = s.rivals[i].cash.0 + 3e6;
+                let town = maturities::Town::new(s, p);
+                out.push(paper::fund_cheque(s, &town, i, need)); out.push(s.rivals[i].cash.0);
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
         // notes.ts takeRivalNotes: the loans the firms bought, foreclosed on the steps when their files come due
         "takeRivalNotes" => lots::with_parcels(|p| playernotes::take_rival_notes(s, p)),
         // notes.ts takeDeed: a firm's deeds taken from it, by a deed in lieu and at the auction

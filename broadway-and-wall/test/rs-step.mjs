@@ -352,6 +352,21 @@ const ALL = {
     ["forced", "deficiency", "seized", "dpo"].forEach((k, i) => E.markSponsor(s, k, `${i + 1} Main St`, 1e6 * (i + 0.3)));
     return v;
   },
+  // notes.ts pCure and paperBuyers (each price, each kind of loan, with and without the building), then rivals.ts
+  // fundCheque on the first firms (the partners, then the line)
+  paperAll: (s) => {
+    const out = [];
+    for (const r of s.rivals ?? []) out.push(E.pCure(s, r, 1e6), E.pCure(s, r, 3e7));
+    out.push(E.pCure(s, undefined, 1e6));
+    const bb = Object.keys(parcels).filter((b) => parcels[b].lotArea > 4000);
+    const recs = [undefined, E.resolveRec(parcels, s, bb[0]), E.resolveRec(parcels, s, bb.find((b) => parcels[b].class === "land") ?? bb[1])];
+    for (const px of [0, 5e6, 6e7]) for (const perf of ["performing", "nonperforming"]) for (const rec of recs) {
+      const ids = E.paperBuyers(s, parcels, px, perf, s.rivals?.[0]?.id, rec).map((r) => s.rivals.indexOf(r));
+      out.push(ids.length, ...ids);
+    }
+    for (const r of (s.rivals ?? []).slice(0, 8)) out.push(E.fundCheque(s, parcels, r, r.cash + 3e6), r.cash);
+    return out;
+  },
   // notes.ts takeRivalNotes: the loans the firms bought, foreclosed on the steps when their files come due
   takeRivalNotes: (s) => E.takeRivalNotes(s, parcels),
   // notes.ts takeDeed: a firm's deeds taken from it, by a deed in lieu and at the auction (a listing, an approach
@@ -1942,6 +1957,16 @@ function editTa(o, k, f) {
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
 const moved = {}, cover = {}, threw = {}, ran = {}, spent = {};
 const PREP = {
+  // firms short of cash, stressed, over their ceiling or flush; uncalled capital to call (some under a partnership's
+  // minimum) or none
+  paperAll: (x) => {
+    for (const r of x.rivals ?? []) {
+      const u = rand();
+      if (u < 0.2) r.cash = 1e4; else if (u < 0.35) r.stressMs = 4; else if (u < 0.45) r.debt = (r.aum ?? 1e8) * 1.5; else if (u < 0.6) r.cash = 4e8;
+      if (rand() < 0.3) { delete r.aum; delete r.markNoi; }
+      if (rand() < 0.4) r.uncalled = 5e4 + rand() * 4e7;
+    }
+  },
   // loans the firms bought on other firms' deeds, due or not, owed little (a bid on the steps takes it) or a lot
   // (the credit bid does); a buyer gone or failed, a deed you own, a firm foreclosing on itself
   takeRivalNotes: (x) => {

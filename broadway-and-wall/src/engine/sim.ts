@@ -364,7 +364,7 @@ function holderFloorOn(
   return f ? { reserve: Math.round(f.F / 1000) * 1000, holder: h.id, ...(f.estate ? { dueM: f.estate.dueM } : {}) } : null;
 }
 
-function listHolderExit(s: GameState, parcels: ParcelTable) {
+export function listHolderExit(s: GameState, parcels: ParcelTable) {
   // THE HOLDERS' PEOPLE FIRST (step 8, holderEvents.ts): the month's deaths
   // on the register, applied by the law the holding is in — an estate
   // distributing, heirs buying each other out, a partnership paying a late
@@ -838,8 +838,10 @@ export function listRebalance(s: GameState, parcels: ParcelTable, bbls: string[]
 
 export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string[], opening = false) {
   // The register's own life runs first, so a book that came to market this
-  // month is on the tape the player reads this month.
-  listHolderExit(s, parcels);
+  // month is on the tape the player reads this month. (The opening's replay of
+  // the register's past is not the month's step.)
+  if (opening) listHolderExit(s, parcels);
+  else viaRs("listHolderExit", s, () => listHolderExit(s, parcels));
   // AT THE OPENING THE TAPE HAS A PAST (2026-11-18). Holders leave the market
   // at their own pace — estates, partnerships splitting (holderEvents.ts; the
   // exit dice went in step 8 8.12) — and what they list stays on the tape for a
@@ -1942,7 +1944,7 @@ function* tickMonthSteps(
   withFirmWindow(s, () => withConveyedMemo(s, () => {
     tickRivals(s, parcels);
     tickRivalAssembly(s, parcels, adjacency);
-    tickRivalTakeovers(s, parcels);
+    viaRs("tickRivalTakeovers", s, () => tickRivalTakeovers(s, parcels));
     tickCorporate(s, parcels);
     tickOffTape(s, parcels, adjacency ?? {}); // and their desks ring the owners who have not listed (firmDeals.ts)
   }));
@@ -1967,7 +1969,8 @@ function* tickMonthSteps(
   viaRs("tickFirmHeldLoans", s, () => tickFirmHeldLoans(s));
   viaRs("tickPlanning", s, () => tickPlanning(s, parcels, bbls));
   // lot splits already filed in an older save finish here (lotsplit.ts); new ones are no longer filed
-  tickSplits(s, parcels, bbls);
+  // (a split writes the parcel table, which is outside the state: test/rs-drive.mjs carries Rust's splits into it)
+  viaRs("tickSplits", s, () => tickSplits(s, parcels, bbls));
   // The rare thing that dates a city (blackswans.ts) — before the builders
   // look, so a district that burned this month is dirt they can see.
   viaRs("tickBlackSwans", s, () => tickBlackSwans(s, parcels, bbls, adjacency));

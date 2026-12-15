@@ -2594,10 +2594,13 @@ export function foundedLtv(s: Pick<GameState, "seed">, id: string, kind: Capital
  * WHERE A FIRM'S BOOK SITS, by district and block — read once a month per
  * firm, because every listing on the tape asks it of every firm.
  */
-const bookIndex = new WeakMap<Rival, { m: number; n: number; byDistrict: Map<string, number>; blocks: Set<string> }>();
+const bookIndex = new WeakMap<Rival, { m: number; n: number; bbls: string[]; byDistrict: Map<string, number>; blocks: Set<string> }>();
 export function bookOf(s: GameState, parcels: ParcelTable, r: Rival) {
   const hit = bookIndex.get(r);
-  if (hit && hit.m === s.month && hit.n === r.bbls.length) return hit;
+  // KEYED ON THE DEEDS THEMSELVES (2026-12-15): it was keyed on their count, so a firm that bought one deed and sold
+  // another in the month read the book it had before both (forgetRivalViews' note), and a copy of the firm (a
+  // crossing to Rust and back, rs-drive --replace) read the book it has: two books for one firm in one state.
+  if (hit && hit.m === s.month && hit.n === r.bbls.length && sameKey(hit.bbls, r.bbls)) return hit;
   const byDistrict = new Map<string, number>();
   const blocks = new Set<string>();
   for (const b of r.bbls) {
@@ -2606,7 +2609,7 @@ export function bookOf(s: GameState, parcels: ParcelTable, r: Rival) {
     byDistrict.set(rec.district, (byDistrict.get(rec.district) ?? 0) + 1);
     if (rec.block) blocks.add(rec.block);
   }
-  const out = { m: s.month, n: r.bbls.length, byDistrict, blocks };
+  const out = { m: s.month, n: r.bbls.length, bbls: r.bbls.slice(), byDistrict, blocks };
   bookIndex.set(r, out);
   return out;
 }

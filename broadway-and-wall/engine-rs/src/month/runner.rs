@@ -1,0 +1,207 @@
+//! THE MONTH'S OWN GLUE (RUST_PORT_PLAN.md phase 4, "the phase-4 runner"): sim.ts `tickMonthSteps` as a table, in
+//! its order, with the conditions around its steps and the locals it carries between them. `tick_month` runs the
+//! ported stretch from an entry to the next TypeScript one and says where it stopped; the caller runs that stretch
+//! in TypeScript and calls again from the entry after it. Wired into nothing in the game yet: test/rs-month.mjs
+//! checks every stretch against the TypeScript month.
+
+use crate::state::types::GameState;
+use crate::state::JsNum;
+
+/// What an entry is: a ported step (run_step's arm), or a stretch the month still runs in TypeScript (named as
+/// sim.ts names it: its viaTs, or its monthMark pair).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind { Rs, Ts }
+
+/// When an entry runs (sim.ts's conditions, read on the month after it has turned).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum When {
+    Always,
+    /// `s.month % 3 === 0`
+    Quarter,
+    /// `s.month % 12 === 0 && s.month > 0`
+    JanNotFirst,
+    /// `!s.stockVintage || s.month % 12 === 0`
+    StockVintage,
+    /// `!s.econ.assessRoll || s.month % 12 === 0`
+    AssessRoll,
+    /// `!s.econ.bandStamp || s.month % 12 === 0`
+    BandStamp,
+}
+
+pub struct Entry { pub name: &'static str, pub kind: Kind, pub when: When }
+const fn rs(name: &'static str) -> Entry { Entry { name, kind: Kind::Rs, when: When::Always } }
+const fn rs_if(name: &'static str, when: When) -> Entry { Entry { name, kind: Kind::Rs, when } }
+const fn ts(name: &'static str) -> Entry { Entry { name, kind: Kind::Ts, when: When::Always } }
+
+/// The month, in sim.ts tickMonthSteps' order.
+pub const MONTH: &[Entry] = &[
+    // freshMonthViews, restoreCuts, setRivalAdjacency, migrateEconomy: module memory and a save's fix-ups
+    ts("monthSetup"),
+    rs("monthOpens"),
+    rs("reconcileSupplyQueue"),
+    rs("fundJobs"),
+    rs("reconcileSupplyQueue"),
+    rs("refreshDevelopmentFeasibility"),
+    rs("refreshLandQueue"),
+    rs("playerSpace"),
+    rs("syncStreetRolls"),
+    rs("tickStreetRolls"),
+    rs("noteStreetSubjectRents"),
+    rs("tickEcon"),
+    rs("syncFiledPlans"),
+    rs("tickOilPrice"),
+    rs("tickOpexInputs"),
+    rs("tickStreetFlats"),
+    rs("tickEconFirms"),
+    rs("tickHouseholdRegister"),
+    rs("tickEconomy"),
+    rs("economyToEngine"),
+    rs("tickDemand"),
+    rs("tickApprLag"),
+    rs("tickBeliefs"),
+    rs("tickForecasts"),
+    rs("tickLetEdges"),
+    rs("tickFund"),
+    rs("windDownFund"),
+    ts("tickFundRaise"),
+    rs("tickTrustNote"),
+    rs("tickStreetLoans"),
+    rs("tickLenders"),
+    rs("tickPortfolio"),
+    rs("tickFirm"),
+    // the firms' window: tickRivals, tickRivalAssembly, tickRivalTakeovers, tickCorporate, tickOffTape (and the yield)
+    ts("firmsTurn"),
+    rs("tickLedger"),
+    rs("tickAuction"),
+    rs("tickPrivateCredit"),
+    rs("tickPrivateBorrow"),
+    rs("tickNotes"),
+    rs("maybeSellYourLoan"),
+    rs("tickFirmHeldLoans"),
+    rs("tickPlanning"),
+    rs("tickSplits"),
+    rs("tickBlackSwans"),
+    rs("tickCityGov"),
+    rs("tickCityGrowth"),
+    rs("tickDevelopments"),
+    rs("clawbackSlippedDeliveries"),
+    rs("tickConstructionLeasing"),
+    rs_if("stampStockVintage", When::StockVintage),
+    rs_if("annualAppraisals", When::AssessRoll),
+    rs_if("stampBands", When::BandStamp),
+    rs("distressWaveNews"),
+    rs("tickPrograms"),
+    rs("tickAutoReplace"),
+    rs("tickLeasing"),
+    rs("tickGroundLeases"),
+    rs("tickLeaseholds"),
+    rs("tickBuildToSuit"),
+    ts("tickSales"),
+    rs("tickLandComps"),
+    rs("tickBrokerCalls"),
+    rs("tickEarlyLooks"),
+    ts("reviewTape"),
+    rs("tickBrokerSurvey"),
+    rs("tickLandSurvey"),
+    ts("tickPortfolios"),
+    rs("tickTakePrivateApproach"),
+    rs("tickTalks"),
+    rs("closeExchanges"),
+    rs("holdingsMonth"),
+    rs("debtClaims"),
+    rs("tickWorkouts"),
+    rs("chargeFirmMonth"),
+    rs("expireApproaches"),
+    rs_if("yearEndTax", When::JanNotFirst),
+    rs("tickTaxAppeals"),
+    rs("tickLoc"),
+    rs("settleLeasingPayables"),
+    // the insolvency clocks, the seizure (the chief of staff's insolvencyMonth), the liquidity notice, tickRaises
+    ts("insolvencyMonth"),
+    rs("settleSyndications"),
+    rs_if("reviewSyndications", When::Quarter),
+    rs_if("updateReputation", When::Quarter),
+    rs("markMonth"),
+    ts("maybeStampYearEndBalance"),
+    rs("stampPnlMonth"),
+    ts("checkMilestones"),
+    ts("stampYearMark"),
+    rs("quietDeskAndCentury"),
+    rs("refreshListings"),
+    rs("reconcileContracts"),
+    rs("closeDeedsMonth"),
+    rs("reconcileSupplyQueue"),
+    rs("retireFoldedLoans"),
+    rs("strikeExpectedTenders"),
+    // forgetMonthViews (module memory) sits here
+    rs("recordDryPowder"),
+];
+
+/// The locals sim.ts carries between the month's steps.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[allow(non_snake_case)]
+pub struct Ctx {
+    /// what the line had drawn as the month opened (debtClaims)
+    pub drawnAtOpen: Option<JsNum>,
+    /// the line's memo between holdingsMonth and debtClaims (credit.ts locMemoOf)
+    pub locMemo: Option<[JsNum; 4]>,
+    /// the month's net worth, as markMonth struck it (checkMilestones, stampYearMark)
+    pub nw: Option<serde_json::Value>,
+}
+
+/// Where the runner stopped: the index of the TypeScript entry it met (None at the month's end).
+pub struct Stop { pub at: Option<usize> }
+
+fn runs(s: &GameState, w: When) -> bool {
+    let m = s.month.0;
+    let jan = m % 12.0 == 0.0;
+    match w {
+        When::Always => true,
+        When::Quarter => m % 3.0 == 0.0,
+        When::JanNotFirst => jan && m > 0.0,
+        When::StockVintage => s.stockVintage.is_none() || jan,
+        When::AssessRoll => s.econ.assessRoll.is_none() || jan,
+        When::BandStamp => s.econ.bandStamp.is_none() || jan,
+    }
+}
+
+/// One ported entry on the state, with the locals it reads and writes.
+fn run_entry(name: &'static str, s: &mut GameState, ctx: &mut Ctx) -> Result<(), String> {
+    match name {
+        "monthOpens" => {
+            s.month = JsNum(s.month.0 + 1.0);
+            // `const drawnAtOpen = s.loc?.drawnTotal ?? 0`
+            ctx.drawnAtOpen = Some(JsNum(s.loc.drawnTotal.0));
+            Ok(())
+        }
+        "holdingsMonth" | "debtClaims" => {
+            let args = serde_json::json!({ "drawnAtOpen": ctx.drawnAtOpen, "locMemo": ctx.locMemo });
+            let ret = super::run_step(&format!("{name}\u{2}{args}"), s).ok_or_else(|| format!("no step {name} in Rust"))?;
+            ctx.locMemo = ret.and_then(|t| serde_json::from_str(&t).ok()).flatten();
+            Ok(())
+        }
+        "markMonth" => {
+            let ret = super::run_step(name, s).ok_or_else(|| format!("no step {name} in Rust"))?;
+            ctx.nw = ret.and_then(|t| serde_json::from_str(&t).ok());
+            Ok(())
+        }
+        _ => super::run_step(name, s).map(|_| ()).ok_or_else(|| format!("no step {name} in Rust")),
+    }
+}
+
+/// sim.ts tickMonthSteps from entry `from`: each ported entry whose condition holds, in order, until a TypeScript
+/// entry (its index returned) or the month's end. A game already over does not turn the month.
+pub fn tick_month(s: &mut GameState, ctx: &mut Ctx, from: usize) -> Result<Stop, String> {
+    if from == 0 && s.gameOver.val().is_some() { return Ok(Stop { at: None }); }
+    let mut i = from;
+    while i < MONTH.len() {
+        let e = &MONTH[i];
+        if e.kind == Kind::Ts { return Ok(Stop { at: Some(i) }); }
+        if runs(s, e.when) { run_entry(e.name, s, ctx)?; }
+        i += 1;
+    }
+    Ok(Stop { at: None })
+}
+
+/// The month's entries still in TypeScript, in order.
+pub fn month_ts_left() -> Vec<&'static str> { MONTH.iter().filter(|e| e.kind == Kind::Ts).map(|e| e.name).collect() }

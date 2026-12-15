@@ -840,8 +840,8 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   // The register's own life runs first, so a book that came to market this
   // month is on the tape the player reads this month. (The opening's replay of
   // the register's past is not the month's step.)
-  if (opening) listHolderExit(s, parcels);
-  else viaRs("listHolderExit", s, () => listHolderExit(s, parcels));
+  // (the month's refreshListings runs whole in Rust, sim.ts viaRs "refreshListings"; its six steps are proved one by one in test/rs-step.mjs)
+  listHolderExit(s, parcels);
   // AT THE OPENING THE TAPE HAS A PAST (2026-11-18). Holders leave the market
   // at their own pace — estates, partnerships splitting (holderEvents.ts; the
   // exit dice went in step 8 8.12) — and what they list stays on the tape for a
@@ -857,7 +857,7 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
       for (const l of s.listings) if (!before.has(l.bbl)) { l.listedM -= age; l.expiresM -= age; }
     }
   }
-  viaRs("repriceTape", s, () => repriceTape(s, parcels));
+  repriceTape(s, parcels);
   // OWNERS DECIDE WHAT COMES TO MARKET (2026-11-11, REAL_ECONOMY_PLAN phase 3).
   //
   // The tape used to be a quota: a target count from the cycle and the credit
@@ -877,17 +877,16 @@ export function refreshListings(s: GameState, parcels: ParcelTable, bbls: string
   //   than the street, or a gain they would pay tax on, hold.
   //
   // The register's events (estates, buyouts, windups: listHolderExit) stay.
-  viaRs("listDefaults", s, () => listDefaults(s, parcels));
+  listDefaults(s, parcels);
   // (the opening's reviews have a past, so they are not the month's step)
-  if (opening) listReviews(s, parcels, bbls, true);
-  else viaRs("listReviews", s, () => listReviews(s, parcels, bbls, false));
+  listReviews(s, parcels, bbls, opening);
   // THE DENOMINATOR EFFECT (step 8 8.24, holderAlloc.ts): an institution
   // whose real estate has run over its policy range lists the excess. A
   // seller that must cut its allocation takes the broker's value, not its
   // own keep: its reserve is the lesser of its floor and the value [D].
-  if (!opening) viaRs("listRebalance", s, () => listRebalance(s, parcels, bbls));
+  if (!opening) listRebalance(s, parcels, bbls);
   // (every listing on the tape: what the steps above listed)
-  viaRs("landSales", s, () => landSales(s, parcels, bbls, new Set(s.listings.map((l) => l.bbl))));
+  landSales(s, parcels, bbls, new Set(s.listings.map((l) => l.bbl)));
 }
 
 /**
@@ -1792,7 +1791,7 @@ function* tickMonthSteps(
     tickRivals(s, parcels);
     viaRs("tickRivalAssembly", s, () => tickRivalAssembly(s, parcels, adjacency));
     viaRs("tickRivalTakeovers", s, () => tickRivalTakeovers(s, parcels));
-    tickCorporate(s, parcels);
+    viaRs("tickCorporate", s, () => tickCorporate(s, parcels));
     viaRs("tickOffTape", s, () => tickOffTape(s, parcels, adjacency ?? {})); // and their desks ring the owners who have not listed (firmDeals.ts)
   }));
   monthMark(s, "rs");
@@ -1812,7 +1811,7 @@ function* tickMonthSteps(
   // The paper desk reads the month the banks and the street have just had:
   // whose capital ratio broke, who stopped leasing, whose building sold out
   // from under whose mortgage. It cannot run before either of them.
-  viaTs("tickNotes", s, () => tickNotes(s, parcels));
+  viaRs("tickNotes", s, () => tickNotes(s, parcels));
   viaRs("maybeSellYourLoan", s, () => maybeSellYourLoan(s, parcels));
   viaRs("tickFirmHeldLoans", s, () => tickFirmHeldLoans(s));
   viaRs("tickPlanning", s, () => tickPlanning(s, parcels, bbls));
@@ -1845,14 +1844,14 @@ function* tickMonthSteps(
   viaRs("tickGroundLeases", s, () => tickGroundLeases(s, parcels));
   viaRs("tickLeaseholds", s, () => tickLeaseholds(s, parcels));
   viaRs("tickBuildToSuit", s, () => tickBuildToSuit(s, parcels));
-  viaTs("tickSales", s, () => tickSales(s, parcels, adjacency));
+  viaRs("tickSales", s, () => tickSales(s, parcels, adjacency));
   // The dirt reprices off what the dirt has been fetching — after the month's
   // trades have printed, so a quarter's marks read that quarter's sales.
   viaRs("tickLandComps", s, () => tickLandComps(s, parcels));
   viaRs("tickBrokerCalls", s, () => tickBrokerCalls(s, parcels, bbls));
   // other buyers work the tape too (actions.ts tickListingAbsorption, its two steps)
   viaRs("tickEarlyLooks", s, () => tickEarlyLooks(s));
-  viaTs("reviewTape", s, () => reviewTape(s, parcels));
+  viaRs("reviewTape", s, () => reviewTape(s, parcels));
   viaRs("tickBrokerSurvey", s, () => tickBrokerSurvey(s, parcels));     // every class, each quarter: the brokers' indications
   viaRs("tickLandSurvey", s, () => tickLandSurvey(s, parcels));       // ...and so does dirt
   viaTs("tickPortfolios", s, () => tickPortfolios(s, parcels));        // and the package market, where books trade whole
@@ -2226,7 +2225,7 @@ function* tickMonthSteps(
 
   viaRs("quietDeskAndCentury", s, () => quietDeskAndCentury(s));
 
-  viaTs("refreshListings", s, () => withConveyedMemo(s, () => refreshListings(s, parcels, bbls)));
+  viaRs("refreshListings", s, () => withConveyedMemo(s, () => refreshListings(s, parcels, bbls)));
   // Any route that took a listing out from under a live contract this month
   // voids it and returns the earnest money (acquire.ts reconcileContracts).
   viaRs("reconcileContracts", s, () => reconcileContracts(s, parcels));

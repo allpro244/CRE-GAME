@@ -64,6 +64,7 @@ pub mod subject;
 pub mod owners;
 pub mod dealview;
 pub mod holding;
+pub mod notesmonth;
 pub mod holdingsmonth;
 pub mod earlylooks;
 pub mod households;
@@ -2638,6 +2639,13 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         }),
         // broker.ts tickEarlyLooks: private windows that closed with nothing to show for them
         "tickEarlyLooks" => earlylooks::tick_early_looks(s),
+        // notes.ts tickNotes: the player's paper, a month of it
+        "tickNotes" => lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            notesmonth::tick_notes(s, &mut dv, p, &mut snap)
+        }),
         "tickHouseholdRegister" => { if s.households.is_some() { lots::with_parcels(|p| households::tick_household_register(s, p)) } }
         "tickStreetLoans" => lots::with_parcels(|p| streetloans::tick_street_loans(s, p)),
         "readHolders" => lots::with_parcels(|p| streetloans::read_holders(s, p)),

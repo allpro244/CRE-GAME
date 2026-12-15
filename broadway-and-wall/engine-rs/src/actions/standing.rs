@@ -1,6 +1,6 @@
 //! THE STREET AND THE RECORD, READ: the player's standing, the investors' read of it and the views the Investors and
 //! street pages show, answered as TypeScript answers them and nothing moved (investors.ts cityAttractiveness;
-//! reputation.ts scaleMult, bandIdx, playerTerms, termsLine, rankStreet, nextBandNeeds; syndicate.ts ffAvailable,
+//! reputation.ts scaleMult, bandIdx, playerTerms, termsLine, rankStreet, nextBandNeeds, reputationNow; syndicate.ts ffAvailable,
 //! syndicateView; standing.ts ordinal, rivalEquity, streetStanding, positiveLeverage). A rival TypeScript takes as an
 //! object is asked here by its id.
 
@@ -116,6 +116,7 @@ pub fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         }
         "rankStreet" => reputation::rank_street_view(s),
         "nextBandNeeds" => reputation::next_band_needs(s),
+        "reputationNow" => reputation::reputation_now(s),
         // rivalEquity(markRival(s, parcels, r), r), the rival by id
         "rivalEquity" => {
             let id = arg_str(a, 0);

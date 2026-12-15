@@ -816,6 +816,7 @@ const ACTIONS = {
   playerTerms: { read: true, noWhy: true, ts: (s) => E.playerTerms(s), prep: standingState, cases: () => [[]] },
   rankStreet: { read: true, noWhy: true, ts: (s) => E.rankStreet(s), prep: standingState, cases: () => [[]] },
   nextBandNeeds: { read: true, refused: (r) => r === null, ts: (s) => E.nextBandNeeds(s), prep: standingState, cases: () => [[]] },
+  reputationNow: { read: true, noWhy: true, ts: (s) => E.reputationNow(s), prep: standingState, cases: () => [[]] },
   rivalEquity: { read: true, noWhy: true, ts: (s, [id]) => { const r = s.rivals.find((x) => x.id === id); return r ? E.rivalEquity(E.markRival(s, parcels, r), r) : null; }, prep: standingState,
     cases: (s) => s.rivals.filter((r) => r.failedM === undefined).slice(0, 4).map((r) => [r.id]) },
   streetStanding: { read: true, noWhy: true, ts: (s, a) => E.streetStanding(s, parcels, ...a), prep: standingState, cases: () => [[], [5e6], [-1e6]] },

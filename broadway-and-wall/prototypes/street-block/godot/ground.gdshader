@@ -118,6 +118,9 @@ void fragment() {
 		vec3 spring = col * vec3(1.0, 1.12, 0.78);
 		vec3 autumn = col * vec3(1.22, 1.0, 0.55);
 		vec3 winter = mix(col, vec3(0.42, 0.37, 0.24), 0.65);
+		// mown in stripes through the growing season, a shade lighter and darker by turns
+		float stripe = step(0.5, fract(dot(wp.xz, vec2(0.8, 0.6)) / 5.0));
+		col *= 1.0 + (stripe - 0.5) * 0.09 * (1.0 - smoothstep(0.55, 0.8, sz));
 		vec3 c2 = mix(spring, col, smoothstep(0.0, 0.25, sz));
 		c2 = mix(c2, autumn, smoothstep(0.3, 0.6, sz) * (0.6 + 0.4 * n2));
 		c2 = mix(c2, winter, smoothstep(0.65, 1.0, sz));

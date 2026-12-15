@@ -793,6 +793,17 @@ func build_furniture(world) -> void:
 		_put(st[4] + ("_y" if young else ""), g3(q.x, q.y, KERB_H), st[2], tc, (1.0 if young else 0.85) * clampf(st[1], 0.8, 1.15))
 		_put("treepit", g3(q.x, q.y, KERB_H), _yaw_of(st[3]))
 	kit["rail"] = _rail_section()
+	# leaf litter under every tree, shown by the season (litter.gdshader)
+	var lq := PlaneMesh.new()
+	lq.size = Vector2(7.0, 7.0)
+	var lm := ArrayMesh.new()
+	lm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, lq.get_mesh_arrays())
+	kit["litter"] = [[lm, Transform3D.IDENTITY, _shader("res://litter.gdshader", {})]]
+	for q in P["points"].get("tree", []):
+		_put("litter", g3(q[0], q[1], KERB_H + 0.035), hsh(q[0], q[1], 80) * TAU)
+	for st in street_trees:
+		var q2: Vector2 = st[0]
+		_put("litter", g3(q2.x, q2.y, KERB_H + 0.02), hsh(q2.x, q2.y, 80) * TAU, Color.WHITE, 0.7)
 	_lap("load_kit_trees")
 	_faces()
 	_lap("faces")

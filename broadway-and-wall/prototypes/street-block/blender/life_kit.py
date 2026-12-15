@@ -146,16 +146,26 @@ GREY = (0.5, 0.5, 0.52, 0.0)
 
 
 def wheels(p, xs, ys, r=0.33, w=0.24):
-    """Tyres with a silver rim and a dark hub, and a black arch over each."""
+    """Tyres with a grey-brown sidewall band, a dished silver rim with five spokes over a
+    dark well, and a hub cap."""
     for x in xs:
         sx = 1 if x > 0 else -1
         for y in ys:
-            p.cyl((x, y, r), r, w, BLACK, axis="x", seg=16)
-            p.cyl((x + sx * 0.012, y, r), r * 0.62, w + 0.01, RIM, axis="x", seg=12)
-            p.cyl((x + sx * 0.02, y, r), r * 0.2, w + 0.02, GREY, axis="x", seg=8)
+            p.cyl((x, y, r), r, w, BLACK, axis="x", seg=20)
+            p.cyl((x + sx * 0.006, y, r), r * 0.86, w + 0.004, WALL, axis="x", seg=20)     # sidewall
+            p.cyl((x + sx * 0.01, y, r), r * 0.66, w + 0.008, DARKRIM, axis="x", seg=16)   # the dish, in shadow
+            p.cyl((x + sx * 0.012, y, r), r * 0.62, w - 0.06, RIM, axis="x", seg=16)       # the rim's lip
+            for k in range(5):
+                a = k * 2 * math.pi / 5
+                p.bar((x + sx * (w / 2 + 0.006), y, r), (x + sx * (w / 2 + 0.006), y + r * 0.6 * math.cos(a), r + r * 0.6 * math.sin(a)),
+                      0.045 * r / 0.33, RIM)
+            p.cyl((x + sx * (w / 2 + 0.012), y, r), r * 0.16, 0.03, RIM, axis="x", seg=10)
 
 
-RIM = (0.62, 0.63, 0.65, 0.0)
+RIM = (0.66, 0.67, 0.7, 0.0)
+DARKRIM = (0.05, 0.05, 0.055, 0.0)
+WALL = (0.09, 0.085, 0.08, 0.0)
+CHROME = (0.72, 0.72, 0.74, 0.0)
 PLATE = (0.88, 0.88, 0.82, 0.0)
 AMBER = (0.95, 0.5, 0.05, 0.0)
 
@@ -207,6 +217,13 @@ def car(name, L=4.6, W=1.8, roof_tint=PAINT, sign=False, van=False, tall=False):
             p.bar((s * W * 0.445, r, zb), (s * W * 0.39, roof_r, zb + gh), 0.12, PAINT)
             p.box((s * (W / 2 + 0.07), f - 0.08, zb + 0.06), (0.13, 0.07, 0.09), PAINT)
         top = zb
+        # wipers at the foot of the windscreen; door handles and a black rubbing strip
+        for k in (-0.3, 0.25):
+            p.bar((k * W, f - 0.05, zb + 0.03), (k * W + 0.42, f - 0.17, zb + 0.07), 0.018, BLACK)
+        for s in (-1, 1):
+            for yy in (f - 0.55, (roof_f + roof_r) / 2 - 0.45):
+                p.box((s * (W / 2 + 0.012), yy, zb - 0.1), (0.02, 0.16, 0.03), CHROME)
+            p.box((s * (W / 2 + 0.008), 0.0, 0.5 + lift), (0.02, L * 0.56, 0.05), BLACK)
         if sign:
             p.box((0, (roof_f + roof_r) / 2, zb + gh + 0.16), (0.62, 0.22, 0.22), (1.0, 0.95, 0.75, 0.5))
     zl = 0.55 + lift
@@ -271,6 +288,10 @@ def truck(name="car_truck", mixer=False):
         p.box((s * W * 0.38, L / 2 + 0.01, 1.05), (0.32, 0.04, 0.16), HEAD)
         p.box((s * W * 0.4, -L / 2 - 0.01, 0.95), (0.22, 0.04, 0.22), TAIL)
     p.box((0, L / 2 + 0.04, 0.75), (W * 0.98, 0.12, 0.3), BLACK)
+    # the cab's grille: bars across a dark opening, a badge
+    p.box((0, L / 2 + 0.012, 1.35), (W * 0.6, 0.02, 0.5), BLACK)
+    for k in range(5):
+        p.box((0, L / 2 + 0.025, 1.15 + k * 0.1), (W * 0.58, 0.015, 0.025), CHROME)
     body_L = L - cab_L - 0.25
     by = -L / 2 + body_L / 2
     if mixer:
@@ -285,9 +306,26 @@ def truck(name="car_truck", mixer=False):
         p.box((0, by, 1.05), (W * 0.8, body_L * 0.8, 0.3), PAINT)
     else:
         # the box body: white matte (fleet livery), a roll-up door at the back
-        p.box((0, by, 0.95 + 1.3), (W * 1.02, body_L, 2.6), (0.92, 0.92, 0.9, 0.0))
-        p.box((0, -L / 2 - 0.02, 2.2), (W * 0.9, 0.04, 2.3), (0.7, 0.7, 0.68, 0.0))
-        p.box((0, by, 3.56), (W * 1.02, body_L, 0.04), PAINT)                              # livery stripe
+        BOX = (0.92, 0.92, 0.9, 0.0)
+        p.box((0, by, 0.95 + 1.3), (W * 1.02, body_L, 2.6), BOX)
+        # ribs along the sides, top and bottom rails
+        for k in range(9):
+            yy = by - body_L / 2 + 0.15 + k * (body_L - 0.3) / 8
+            for s in (-1, 1):
+                p.box((s * W * 0.515, yy, 2.25), (0.03, 0.06, 2.55), (0.8, 0.8, 0.78, 0.0))
+        for zz in (0.97, 3.53):
+            p.box((0, by, zz), (W * 1.05, body_L + 0.02, 0.08), (0.75, 0.75, 0.74, 0.0))
+        # the livery: a broad stripe in the fleet colour down each side
+        for s in (-1, 1):
+            p.box((s * W * 0.512, by, 2.0), (0.02, body_L * 0.98, 0.45), PAINT)
+        # rear doors: two leaves, hinges, latch bars, a step
+        ry = -L / 2 - 0.02
+        for s in (-1, 1):
+            p.box((s * W * 0.25, ry, 2.2), (W * 0.48, 0.04, 2.35), (0.85, 0.85, 0.83, 0.0))
+            for zz in (1.3, 2.2, 3.1):
+                p.box((s * W * 0.49, ry - 0.03, zz), (0.06, 0.04, 0.16), BLACK)
+            p.bar((s * W * 0.12, ry - 0.04, 1.15), (s * W * 0.12, ry - 0.04, 3.25), 0.03, CHROME)
+        p.box((0, ry - 0.15, 0.75), (W * 0.6, 0.3, 0.06), BLACK)
     wheels(p, (-W / 2 + 0.15, W / 2 - 0.15), (L / 2 - 1.3,), r=0.5, w=0.3)
     wheels(p, (-W / 2 + 0.15, W / 2 - 0.15), (-L / 2 + 1.6, -L / 2 + (2.9 if mixer else 1.6)), r=0.5, w=0.3)
     p.export(name)

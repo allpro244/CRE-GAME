@@ -12,11 +12,13 @@ func _initialize() -> void:
 	get_root().add_child(root)
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.62, 0.72, 0.85)
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.6, 0.65, 0.75)
-	e.ambient_light_energy = 0.8
+	# a daylight sky, so the paint and glass have something to reflect
+	var sky := Sky.new()
+	sky.sky_material = ProceduralSkyMaterial.new()
+	e.background_mode = Environment.BG_SKY
+	e.sky = sky
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.environment = e
 	root.add_child(env)

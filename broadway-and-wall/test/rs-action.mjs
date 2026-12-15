@@ -29,10 +29,15 @@ const CASES = Number(arg("--cases", 0));
 const MODULES = [
   "buy",
   "buying",
+  "city",
+  "credit",
   "debt",
   "debtreads",
+  "filings",
   "firmreads",
   "fund",
+  "jv",
+  "leasehold",
   "leasing",
   "lendersreads",
   "offmarket",
@@ -40,8 +45,13 @@ const MODULES = [
   "portfolio",
   "purchase",
   "queries",
+  "reads",
+  "recap",
   "sell",
   "settings",
+  "standing",
+  "street",
+  "views",
 ];
 for (const m of MODULES) Object.assign(ACTIONS, (await import(`./rs-action/${m}.mjs`)).default);
 

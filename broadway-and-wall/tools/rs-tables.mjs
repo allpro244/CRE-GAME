@@ -22,6 +22,13 @@ const { FLOOR_PER_RESIDENT } = await import(join(ROOT, "src/citygen/floorDemand.
 /** The tables: a Rust name, and the value (read from the engine). */
 const TABLES = [
   ["SECTORS", E.SECTORS],
+  // reputation.ts BAND_TERMS: what investors sign, by band, a table per term
+  ["BAND_HURDLES", Object.fromEntries(Object.entries(E.BAND_TERMS).map(([b, t]) => [b, t.hurdles]))],
+  ["BAND_PROMOTES", Object.fromEntries(Object.entries(E.BAND_TERMS).map(([b, t]) => [b, t.promotes]))],
+  ["BAND_DEV_FEE", Object.fromEntries(Object.entries(E.BAND_TERMS).map(([b, t]) => [b, t.devFee]))],
+  ["BAND_AM_FEE", Object.fromEntries(Object.entries(E.BAND_TERMS).map(([b, t]) => [b, t.amFee]))],
+  ["BAND_INVESTOR", Object.fromEntries(Object.entries(E.BAND_TERMS).map(([b, t]) => [b, t.investor]))],
+  ["BAND_GUARANTEE", Object.fromEntries(Object.entries(E.BAND_TERMS).map(([b, t]) => [b, t.guarantee]))],
   ["INDUSTRY_VOL", E.INDUSTRY_VOL],
   ["INDUSTRY_LABEL", E.INDUSTRY_LABEL],
   ["INDUSTRY_IDS", E.INDUSTRY_IDS],

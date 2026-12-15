@@ -162,6 +162,10 @@ export const MODULES = [
   "attentionRoute",
   // deliveryNotice — which openings interrupt the player (top 1% by area).
   "deliveryNotice",
+  // jobTrouble — what is wrong with a job on the city's books (the parcel desk; test/rs-action/street.mjs).
+  "jobTrouble",
+  // holdSell — keeping a building against selling it (the sale card; test/rs-action/street.mjs).
+  "holdSell",
   // takeprivate — buying a rival firm whole (test/take-private.mjs).
   "takeprivate",
   // households — the household register (stage 1 shadow; tools/households.mjs).

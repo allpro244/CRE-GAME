@@ -213,9 +213,9 @@ pub fn gp_interest_in_fund(f: &PlayerFund, nav: f64) -> f64 {
     let w = waterfall(f, rest);
     adv + w.promote + w.to_gp
 }
-pub(super) struct Fall { pub pref: f64, pub capital: f64, pub split: f64, pub promote: f64, pub to_gp: f64, pub to_lp: f64 }
+pub(crate) struct Fall { pub pref: f64, pub capital: f64, pub split: f64, pub promote: f64, pub to_gp: f64, pub to_lp: f64 }
 /// waterfall: the pref, the capital back, then the split and the promote.
-pub(super) fn waterfall(f: &PlayerFund, amount: f64) -> Fall {
+pub(crate) fn waterfall(f: &PlayerFund, amount: f64) -> Fall {
     let mut rest = max(0.0, round(amount));
     let pref = min(rest, max(0.0, round(f.prefAccrued.0)));
     rest -= pref;
@@ -262,12 +262,12 @@ pub(crate) fn fund_reserve(s: &GameState) -> f64 {
     }
     if deeds != 0.0 { max(T::FUND_RESERVE_FLOOR, round(6.0 * pmt)) } else { 0.0 }
 }
-fn deployed_of(f: &PlayerFund) -> f64 {
+pub(crate) fn deployed_of(f: &PlayerFund) -> f64 {
     let fl = f.flows.as_ref();
     let get = |k: &str| fl.and_then(|m| m.get(k)).map_or(0.0, |v| nz(v.0));
     max(0.0, -get("purchase") - get("build") + or(f.deedInvested, 0.0))
 }
-fn behind_m(f: &PlayerFund, deployed: f64, month: f64) -> f64 {
+pub(crate) fn behind_m(f: &PlayerFund, deployed: f64, month: f64) -> f64 {
     let elapsed = month - f.raisedM.0;
     let period = max(1.0, f.investEndM.0 - f.raisedM.0);
     elapsed - period * deployed / max(1.0, f.size.0)

@@ -709,7 +709,7 @@ pub fn market_balance(e: &Econ, k: &str) -> (&'static str, bool, f64, f64, f64, 
     };
     (state, state == "tenant's market" || state == "glut", pkg, avail_ch, rent_ch, note)
 }
-fn months_of_supply(e: &Econ, k: &str) -> Option<f64> {
+pub(crate) fn months_of_supply(e: &Econ, k: &str) -> Option<f64> {
     let stock = gm(&e.stock, k).unwrap_or_else(|| get(CITY_STOCK, k));
     let vacant = stock * availability(e, k);
     let pipe = gm(&e.pipeline, k).unwrap_or(0.0);

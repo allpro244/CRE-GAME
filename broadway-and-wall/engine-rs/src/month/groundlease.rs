@@ -36,7 +36,7 @@ fn far_max_for(rec: &ParcelRecord) -> f64 { max(max(rec.farMaxComm.0, rec.farMax
 fn review_of(r: Option<HoldingGroundOfferReview>) -> &'static str { r.map_or("fixed", |r| r.as_str()) }
 
 /// value.ts bareLandRec: the lot as dirt.
-fn bare_land_rec(p: &JsMap<ParcelRecord>, s: &GameState, snap: &mut TownSnap, bbl: &str) -> Option<ParcelRecord> {
+pub(crate) fn bare_land_rec(p: &JsMap<ParcelRecord>, s: &GameState, snap: &mut TownSnap, bbl: &str) -> Option<ParcelRecord> {
     p.get(bbl)?;
     let mut r = lots::resolve_rec(p, s, snap, bbl)?;
     r.class = AssetClass::Land;

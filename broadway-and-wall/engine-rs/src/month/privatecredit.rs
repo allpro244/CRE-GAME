@@ -46,7 +46,7 @@ pub fn private_advance(s: &GameState) -> f64 {
 }
 fn notes(s: &GameState) -> &[Note] { s.notes.as_deref().unwrap_or(&[]) }
 /// privateBookFace
-fn private_book_face(s: &GameState) -> f64 { notes(s).iter().filter(|n| n.privateOriginated == Some(true)).fold(0.0, |a, n| a + n.face.0) }
+pub(crate) fn private_book_face(s: &GameState) -> f64 { notes(s).iter().filter(|n| n.privateOriginated == Some(true)).fold(0.0, |a, n| a + n.face.0) }
 /// creditBookFace
 pub fn credit_book_face(s: &GameState) -> f64 {
     let purchased = notes(s).iter().filter(|n| n.privateOriginated != Some(true)).fold(0.0, |a, n| a + n.basis.0);

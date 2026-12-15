@@ -15,10 +15,15 @@ use serde_json::Value;
 pub mod attention;
 pub mod buy;
 pub mod buying;
+pub mod city;
+pub mod credit;
 pub mod debt;
 pub mod debtreads;
+pub mod filings;
 pub mod firmreads;
 pub mod fund;
+pub mod jv;
+pub mod leasehold;
 pub mod leasing;
 pub mod lendersreads;
 pub mod offmarket;
@@ -27,8 +32,13 @@ pub mod portfolio;
 pub mod purchase;
 pub mod queries;
 pub mod quotes;
+pub mod reads;
+pub mod recap;
 pub mod sell;
 pub mod settings;
+pub mod standing;
+pub mod street;
+pub mod views;
 
 /// What an action answers besides the state.
 #[derive(Default)]
@@ -96,10 +106,15 @@ type Run = fn(&str, &mut GameState, &[Value]) -> Option<Outcome>;
 const RUNS: &[Run] = &[
     buy::run,
     buying::run,
+    city::run,
+    credit::run,
     debt::run,
     debtreads::run,
+    filings::run,
     firmreads::run,
     fund::run,
+    jv::run,
+    leasehold::run,
     leasing::run,
     lendersreads::run,
     offmarket::run,
@@ -107,8 +122,11 @@ const RUNS: &[Run] = &[
     portfolio::run,
     purchase::run,
     queries::run,
+    reads::run,
+    recap::run,
     sell::run,
     settings::run,
+    street::run,
 ];
 
 /// The action `name` on the state `text` with `args`.

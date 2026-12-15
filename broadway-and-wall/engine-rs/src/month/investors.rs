@@ -83,7 +83,7 @@ pub fn draw_rival_raise(s: &mut GameState, equity: f64, ids: &[&str]) -> (Vec<(S
 pub fn pool_left(p: &GameStateInvestorPool, id: &str) -> f64 { max(0.0, p.cap.get(id).map_or(0.0, |v| v.0) - p.used.get(id).map_or(0.0, |v| v.0)) }
 
 /// reputation.ts scaleAt
-pub(super) fn scale_at(size_rank: Option<f64>, of: f64) -> f64 {
+pub(crate) fn scale_at(size_rank: Option<f64>, of: f64) -> f64 {
     let Some(rank) = size_rank.filter(|x| *x != 0.0 && !x.is_nan()) else { return 1.0 };
     if !(of > 1.0) { return 1.0; }
     let pct = (of - rank) / (of - 1.0);

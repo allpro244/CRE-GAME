@@ -462,6 +462,7 @@ const TABLES = [
   ["FUND_INVEST_M", E.FUND_INVEST_M],
   ["FUND_MGMT_FEE", E.FUND_MGMT_FEE],
   ["FUND_RESERVE_FLOOR", E.FUND_RESERVE_FLOOR],
+  ["TRUST_NOTE_M", E.TRUST_NOTE_M],
   // value.ts: a building's income and value (noiYr, capRateFor, incomeValueAsIs)
   ["OPEX_CONTROLLABLE", E.OPEX_CONTROLLABLE],
   ["OPEX_FIXED", E.OPEX_FIXED],

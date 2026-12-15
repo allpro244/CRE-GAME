@@ -96,6 +96,20 @@ const ALL = {
     }
     return nums;
   },
+  // not a step: the holdout (sales.rs): on each of your deeds, the assembler that would ring (actions.ts
+  // holdoutAssembler) and every living firm's assemblage gain where it owns a lot next door (assemblageGain)
+  holdoutAll: (s) => {
+    const nums = [], ix = new Map((s.rivals ?? []).map((r, i) => [r, i]));
+    for (const h of Object.values(s.holdings ?? {})) {
+      const rec = E.resolveRec(parcels, s, h.bbl);
+      if (!rec) { nums.push(-2); continue; }
+      const a = E.holdoutAssembler(s, parcels, adjacency, rec, h.bbl, (h.holdoutRung ?? []));
+      nums.push(a ? ix.get(a.r) : -1, a?.n ?? 0, a?.gain ?? 0);
+      const nb = new Set(adjacency?.[h.bbl] ?? []);
+      for (const r of s.rivals ?? []) if (r.failedM === undefined && r.bbls.some((b) => nb.has(b))) nums.push(E.assemblageGain(s, parcels, adjacency, r, rec));
+    }
+    return nums;
+  },
   // a deed leaving the book, each of yours in turn (deedexit.rs): its brokers paid at the table or accrued
   // (leasing.ts settleDeedPayablesAtExit), its ledger closed into an exit record (types.ts closeDeedLedger), its
   // condition left on the street (value.ts leaveDeedCond); every third deed's ledger pooled first (poolDeedLedger);
@@ -279,6 +293,7 @@ const ALL = {
   tickLetEdges: (s) => E.tickLetEdges(s),
   tickStreetFlats: (s) => E.tickStreetFlats(s, parcels),
   tickFund: (s) => E.tickFund(s),
+  windDownFund: (s) => E.windDownFund(s, parcels),
   syncStreetRolls: (s) => E.syncStreetRolls(s, parcels, Object.keys(parcels)),
   tickLenders: (s) => E.tickLenders(s),
   // streetLoans.ts readHolders, the quarterly read, on a state whose opening book is seeded
@@ -1806,7 +1821,7 @@ ALL.takePrivateQuoteAll = (s) => (s.rivals ?? []).map((r) => {
   return q ? [q.available ? 1 : 0, q.situation, q.situationWhy, q.deeds.length, q.gross, q.debt, q.cash, q.nav, q.keep, q.ask] : null;
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll"]);
+const READERS = new Set(["planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll", "holdoutAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -3385,6 +3400,34 @@ const PREP = {
   },
   // a fund at every stage of its life (the pace review, its last two years, extension, default)
   tickFund: (x) => prepFund(x),
+  // A FUND AT ITS END: ground leases, loans, mezz, workouts, JV and syndicate deeds, ledgers and cheques at the table
+  // (tickGroundLeases', saleProceedsAll', deedExitAll'), then the fund (prepFund) with its extension run out, some
+  // deeds owned and some co-owned, now and then a job in the ground on one, a GP advance, a removed GP, lois on the deeds
+  windDownFund: (x) => {
+    PREP.tickGroundLeases(x);
+    PREP.saleProceedsAll(x);
+    PREP.deedExitAll(x);
+    prepFund(x);
+    const m = x.month, f = x.fund;
+    if (rand() < 0.9) { f.extendedTo = m - Math.floor(rand() * 3); delete f.settled; }
+    if (rand() < 0.3) f.defaultM = m - 4;
+    if (rand() < 0.3) { f.gpAdvance = rand() < 0.5 ? 2e6 : 4e7; f.advInterest = 1e5; }
+    if (rand() < 0.2) f.cash = 0;
+    for (const d of Object.values(x.developments ?? {})) {
+      const h = x.holdings[d.bbl];
+      if (!h) continue;
+      const u = rand();
+      if (u < 0.5) { h.fundOwned = true; delete h.fundShare; } else if (u < 0.65) { delete h.fundOwned; h.fundShare = 0.4; } else { delete h.fundOwned; delete h.fundShare; }
+      if (rand() < 0.3) d.lender = undefined;
+      if (rand() < 0.4) d.loanBalance = (d.costTotal ?? 1e7) * (0.2 + rand());
+    }
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.15 && h.loan) h.loan.balance = h.costBasis * 3;   // underwater: in kind
+      if (h.fundOwned && rand() < 0.3) for (const t of h.tenants ?? []) t.deposit = 1e4 + rand() * 5e4;
+      if (rand() < 0.2 && x.lois?.length) x.lois.push({ ...structuredClone(x.lois[0]), bbl: h.bbl, id: Math.max(...x.lois.map((l) => l.id)) + 1 });
+    }
+    if (rand() < 0.3) x.cash = rand() < 0.5 ? 0 : 1e9;   // can pay for nothing, or for everything
+  },
   tickTrustNote: (x) => prepFund(x),
   // 1031 windows: closing this month and later, nothing bought, part and all replaced, gains of none and some, a
   // nameless sale and a named one
@@ -3765,6 +3808,24 @@ const PREP = {
   tickPlanning: (x) => prepPlanning(x),
   tickSplits: (x) => prepSplits(x),
   tickBrokerCalls: (x) => prepBrokerCalls(x),
+  // your deeds (prepDeeds, and some vacant lots), the lots around them in firms' books, those firms set to
+  // assemble or redevelop (some under stress, some failed, some already turned down), dirt priced up or down
+  holdoutAll: (x) => {
+    prepDeeds(x);
+    const keys = Object.keys(parcels);
+    for (let i = 0; i < 6; i++) { const b = keys[Math.floor(rand() * keys.length)]; if (!x.holdings[b] && parcels[b].class === "land") x.holdings[b] = { bbl: b, boughtM: x.month - 20, costBasis: 1e6, loan: null, condition: "standard", tenants: [], cfHistory: [] }; }
+    const live = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    const taken = new Set((x.rivals ?? []).flatMap((r) => r.bbls));
+    for (const b of Object.keys(x.holdings)) {
+      if (!live.length || rand() < 0.3) continue;
+      const r = live[Math.floor(rand() * live.length)];
+      for (const n of adjacency?.[b] ?? []) if (!taken.has(n) && !x.holdings[n] && rand() < 0.6) { r.bbls.push(n); taken.add(n); }
+      if (r.mind && rand() < 0.7) r.mind.box.plans = [...new Set([...r.mind.box.plans, rand() < 0.5 ? "assemble" : "redevelop"])];
+      if (rand() < 0.15) r.stressMs = 2;
+      if (rand() < 0.15) x.holdings[b].holdoutRung = [r.id];
+    }
+    if (rand() < 0.4) x.econ.landIdx = (x.econ.landIdx ?? 1) * (rand() < 0.5 ? 3 : 0.4);
+  },
   // a street with a dry-powder record (rising, falling, empty), sellers with concessions on record and without,
   // firms that let a pursuit go this month, last month or long ago, closed-end funds near the end of investing,
   // your deeds on the table (prepDeeds), a tape of sales by class

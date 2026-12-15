@@ -540,6 +540,7 @@ pub const RETURN_MIN_M: f64 = 24.0;
 pub const FUND_INVEST_M: f64 = 60.0;
 pub const FUND_MGMT_FEE: f64 = 0.0125;
 pub const FUND_RESERVE_FLOOR: f64 = 250000.0;
+pub const TRUST_NOTE_M: f64 = 12.0;
 pub const OPEX_CONTROLLABLE: &'static [(&'static str, f64)] = &[("office", 4.17), ("retail", 3.2), ("multifamily", 6.21), ("industrial", 0.5)];
 pub const OPEX_FIXED: &'static [(&'static str, f64)] = &[("office", 1.72), ("retail", 1.54), ("multifamily", 2.01), ("industrial", 0.3)];
 pub const OPEX_MIX_LABOUR: &'static [(&'static str, f64)] = &[("office", 0.49), ("retail", 0.45), ("multifamily", 0.6), ("industrial", 0.2)];

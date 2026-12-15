@@ -381,7 +381,8 @@ pub fn nearby_lots(parcels: &JsMap<ParcelRecord>, block: &str) -> Vec<(String, f
 }
 
 /// The town as the month's first trade-area read found it (value.ts drawSnap): each deed's floor area and floor area x live demand.
-pub struct TownSnap { area: Vec<f64>, ad: Vec<f64>, w: f64, d: f64, memo: HashMap<(String, u64), f64> }
+/// (`memo` is read only by key, so it takes the fast hasher: crate::fxhash.)
+pub struct TownSnap { area: Vec<f64>, ad: Vec<f64>, w: f64, d: f64, memo: crate::fxhash::FxMap<(String, u64), f64> }
 impl TownSnap {
     pub fn new(s: &GameState, parcels: &JsMap<ParcelRecord>) -> TownSnap {
         let n = parcels.len();
@@ -394,7 +395,7 @@ impl TownSnap {
             ad[i] = a * live_demand(s, p.demandScore.0, &p.block);
             w += a; d += ad[i];
         }
-        TownSnap { area, ad, w, d, memo: HashMap::new() }
+        TownSnap { area, ad, w, d, memo: Default::default() }
     }
 }
 /// tradeAreaDemand: the demand of the trade area round a lot, weighted by floor area.

@@ -3506,6 +3506,11 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   stays single-copy, as today.
 - **Data layout**: the indexes as integer ids and flat arrays (the 20x the
   kernels measured in `tools/lang-bench/`), now native to the language.
+  First step (2026-12-15, the sales session): the key index of `JsMap` (every parcel, built and merged lookup) and
+  TownSnap's trade-area memo hash with FxHash (`engine-rs/src/fxhash.rs`) instead of std's SipHash, which took ~0.5
+  s of a 3-month held run's Rust time. Both maps are read only by key, never iterated, so no number can move
+  (rs-drive and rs-shadow identical). The held Rust steps, median of three: seed 550991 5.56 → 5.10 s, 12007 5.49
+  → 4.71 s.
 - No garbage collector: the ~10% of a month it takes today goes.
 
 ### Phase 6 — the desktop app runs the native engine

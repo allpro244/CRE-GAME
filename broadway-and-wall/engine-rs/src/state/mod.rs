@@ -93,7 +93,8 @@ pub fn opt_nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Res
 pub struct JsMap<V>(pub Vec<(String, V)>, pub KeyIndex);
 /// The key index of a JsMap (see there): positions by key, and the entries' count it was built on.
 #[derive(Clone, Debug, Default)]
-pub struct KeyIndex(std::cell::RefCell<Option<(usize, std::collections::HashMap<String, usize>)>>);
+/// Read only by key, never iterated, so its hasher is the fast one (crate::fxhash).
+pub struct KeyIndex(std::cell::RefCell<Option<(usize, crate::fxhash::FxMap<String, usize>)>>);
 const INDEX_MIN: usize = 16;
 impl<V: Serialize> Serialize for JsMap<V> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
@@ -139,7 +140,7 @@ impl<V> JsMap<V> {
         if n < INDEX_MIN { return self.0.iter().position(|(x, _)| x == k); }
         let mut ix = self.1 .0.borrow_mut();
         if !matches!(&*ix, Some((len, _)) if *len == n) {
-            let mut m = std::collections::HashMap::with_capacity(n);
+            let mut m = crate::fxhash::FxMap::with_capacity_and_hasher(n, Default::default());
             for (i, (x, _)) in self.0.iter().enumerate() { m.insert(x.clone(), i); }
             *ix = Some((n, m));
         }

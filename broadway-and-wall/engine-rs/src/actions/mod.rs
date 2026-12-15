@@ -21,6 +21,7 @@ pub mod jv;
 pub mod leasehold;
 pub mod leasing;
 pub mod offmarket;
+pub mod owners;
 pub mod queries;
 pub mod quotes;
 pub mod reads;
@@ -102,6 +103,7 @@ const RUNS: &[Run] = &[
     leasehold::run,
     leasing::run,
     offmarket::run,
+    owners::run,
     queries::run,
     reads::run,
     recap::run,

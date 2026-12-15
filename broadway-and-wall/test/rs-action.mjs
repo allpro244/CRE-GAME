@@ -36,6 +36,7 @@ const MODULES = [
   "leasehold",
   "leasing",
   "offmarket",
+  "owners",
   "queries",
   "reads",
   "recap",

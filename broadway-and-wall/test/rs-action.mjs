@@ -187,6 +187,31 @@ function zoningState(x) {
   if (own.length > 1 && rand() < 0.2) (x.merged ??= {})[own[1]] = own[0];
   if (rand() < 0.3) { x.cash = 0; x.loc = { ...(x.loc ?? {}), balance: 1e12, drawnTotal: 1e12 }; }
 }
+/**
+ * States for the partners: a partner in one deed, a fund deed, one pledged to the facility, one on the market, one
+ * being renovated, one on a ground lease; depreciation taken (the recapture); a site with no tenants; a fund
+ * investing (flush or not, past its investment period, settled), and the account and line thin.
+ */
+function jvState(x) {
+  const own = Object.keys(x.holdings ?? {});
+  const m = x.month;
+  own.forEach((b, i) => {
+    const h = x.holdings[b];
+    if (rand() < 0.5) h.deprTaken = Math.round((h.costBasis ?? 1e6) * 0.1 * rand());
+    if (i === 1 || rand() < 0.15) h.jv = { partner: "Merrow Endowment", share: rand() < 0.5 ? 0.25 : 0.49, sinceM: m - 6, price: 1e6 };
+    else if (i === 2 && rand() < 0.5) { if (rand() < 0.5) h.fundOwned = true; else h.fundShare = 0.4; }
+    else if (i === 3 && rand() < 0.4) h.sale = { ask: 4e6, listedM: m - 1, mode: "marketed" };
+    else if (rand() < 0.1) h.renovatingUntilM = m + 3;
+    else if (rand() < 0.08) h.groundLeased = true;
+  });
+  // a site: a deed with no tenants (the fund buys into a site, not a let building)
+  if (own.length && rand() < 0.7) x.holdings[own[0]].tenants = [];
+  if (own.length > 2 && rand() < 0.3) x.facility = { bbls: [own[2]], balance: 1e6, drawn: 1e6, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: m - 10, maturityM: m + 40, ioUntilM: m, amortYears: 30, monthlyPmt: 6e3, minDSCR: 1.2, maxLTV: 0.7, recourse: true };
+  const u = rand();
+  if (u < 0.6) x.fund = { raisedM: m - 20, size: 5e7, uncalled: rand() < 0.2 ? 0 : 3e7 * rand(), cash: rand() < 0.3 ? 0 : 2e6 * rand(), called: 2e7, distributed: 0, promotePaid: 0, prefAccrued: 0,
+    investEndM: rand() < 0.15 ? m - 1 : m + 30, lifeEndM: m + 90, pref: 8, promote: 20, gpCommit: 0.02, ...(rand() < 0.1 ? { settled: true } : {}) };
+  if (rand() < 0.25) { x.cash = 0; x.loc = { ...(x.loc ?? {}), balance: 1e12, drawnTotal: 1e12 }; }
+}
 const ACTIONS = {
   // credit.ts: the line drawn (nothing, a little, what is left, too much) and paid down
   drawLoc: {
@@ -295,6 +320,14 @@ const ACTIONS = {
     cases: (s) => [...Object.keys(s.holdings ?? {}).slice(0, 3).flatMap((b) => [[b], [b, 9], [b, 0.5]]), ["9999999999"]] },
   contestLandmark: { ts: (s, a) => E.contestLandmark(s, parcels, ...a), prep: zoningState,
     cases: (s) => [...Object.keys(s.landmarkCalendar ?? {}).slice(0, 5).map((b) => [b]), ...ownSome(s).map((b) => [b])] },
+  // jv.ts: a minority stake sold (a quarter, just under half, a share it cannot be), the partner bought out, and the
+  // fund taking a share of a site (a part, the whole, none, too much)
+  sellStake: { ts: (s, a) => E.sellStake(s, parcels, ...a), prep: jvState,
+    cases: (s) => [...Object.keys(s.holdings ?? {}).slice(0, 4).flatMap((b) => [[b, 0.25], [b, 0.49]]), [Object.keys(s.holdings ?? {})[0] ?? "9999999999", 0.3], ["9999999999", 0.25]] },
+  buyOutPartner: { ts: (s, a) => E.buyOutPartner(s, parcels, ...a), prep: jvState,
+    cases: (s) => [...Object.keys(s.holdings ?? {}).slice(0, 4).map((b) => [b]), ["9999999999"]] },
+  fundTakesSiteShare: { ts: (s, a) => E.fundTakesSiteShare(s, parcels, ...a), prep: jvState,
+    cases: (s) => [...Object.keys(s.holdings ?? {}).slice(0, 4).flatMap((b) => [[b, 0.5], [b, 1]]), [Object.keys(s.holdings ?? {})[0] ?? "9999999999", 0], ["9999999999", 0.5]] },
 };
 
 function jitter(o, depth) {

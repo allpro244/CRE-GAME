@@ -257,8 +257,13 @@ void fragment() {
 		vec3 hue = top_col / max(dot(top_col, vec3(0.333)), 0.04);
 		rough = 0.8; sh = 0.35; h = vnoise(q * 300.0) * 0.3;
 		if (rest_y > 0.97) {
-			// the top, tinted a little per person
+			// the top, tinted a little per person; the outfits' plain blue tees take the
+			// person's own shirt colour (four in five), keeping their folds and seams
 			c = mix(t.rgb, clamp(t.rgb * hue, 0.0, 1.0), 0.5);
+			if (t.b > t.r + 0.12 && t.b > t.g + 0.05 && hash(seed * 79.1) > 0.2) {
+				float lum = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+				c = top_col * clamp(0.8 + 1.1 * (lum - 0.3), 0.4, 1.4);
+			}
 		} else {
 			c = t.rgb;
 			// trousers: the outfits' bottoms are mostly jeans; most people wear other trousers,

@@ -1759,6 +1759,12 @@ the month much. So:
     `marketAppraisal`, no grade). The replay found mergers and platform sales choosing differently while
     firmplans.rs `plan_values` returned nothing without a view; it now builds that view itself, so
     `firm_limit(.., None, ..)` is the TypeScript call.
+  - Run through viaRs (sim.ts, inside the firms' window). rs-shadow over 12 months × 2 seeds is identical
+    (24 calls). rs-drive needs a SIDE hook: rivalDebt.ts assumeBook bumps the loan book's revision
+    (loanBookTouched), module memory every desk's walk of the record is keyed on, and a Rust run leaves it where
+    it was. tickRivalTakeovers assumes paper the same way and gets the same hook. With it, seed 550991 drives
+    12 months identical. Seed 12007 differs at month 12 by $1K in firms' offers on two lots, and it differs the
+    same way with tickCorporate left in TypeScript (--skip): that one is not this step's.
   - TRAP: retireInKind's name drops the company word by regex, and the leftmost match wins ("X Estate Co." loses
     " Estate Co.", not " Co.").
 
@@ -2829,6 +2835,33 @@ new item.
   (tickEarlyLooks wrapped, then firmDeals.ts reviewTape, still TypeScript). A firm's quiet call lapses into an
   ordinary listing; a broker's early look closes, counted as ignored on the broker's file unless the deed is in
   talks or owned. 48 replays identical; shadowed and driven identical.
+- **The tape's review** (step `reviewTape`; `engine-rs/src/month/reviewtape.rs`, its shared pieces in `tapetalk.rs`):
+  firmDeals.ts reviewTape, the second half of tickListingAbsorption, written in full: honourLegacyFinals, the rooms
+  (bidRound/landBidRound on the tape, a short sale's lender floor, the seller's read), tapePursuits and talkRoom,
+  firmOnListing, the horizon walks, callForBest, sellerReview, signPlayer and strikeDeal, closeOnTape and afterSale
+  (with noteRoundClosed and beliefs.ts whyBelief), the counters, noteRoundFailed / noteLandRoundFailed, the voluntary
+  withdrawals, the half-built lots. sim.ts wraps it (`viaRs("reviewTape", …)`). settle, postStanding, endTalk,
+  pruneFirmNegs, equityNeed and standing are the firms session's offtape.rs (#1324), called from tapetalk.rs.
+  Proved: rs-step `reviewTape` 48 replays identical (3 months, 550991 and 12007, fuzz 5), the real states reaching
+  the firms' accepts, the settle and the closings (counted on 21 month-end states of three seeds: 157 listings sold
+  on the tape, 28 withdrawn at reserve) and the PREP's states reaching firms opening, resuming and walking (pursuit,
+  past their limit at the horizon), counters and finals, your offer taken and signed, sellers coming back to you,
+  short-sale floors, legacy finals and the cap and land tapes. Not reached: "outbid" (your open talk on a deed a firm
+  closes). rs-shadow and rs-drive, plain and `--levered`: identical. The pieces owned here are proved alone by
+  `tapeTalkAll` (sellerOf, standingTop, talkRoom, lastMonthOf, listingReserve, voluntaryAtReserve, strikeDeal,
+  noteRoundFailed/Closed, noteLandRoundFailed, tie, whyBelief): 48 replays identical.
+  - TRAP: **object identity in the rooms.** firmOnListing replaces a firm's talk that is not this listing's (an
+    earlier listing of the deed) or not open with a fresh object; the room's list of talks (onDeed) still holds the
+    old one, and what the review does to it reaches nothing. reviewtape.rs skips a replaced talk there.
+  - TRAP: **rooms is a Map by deed**: a second listing of one deed replaces the room's value at the first one's place
+    (its firms still move, in tapePursuits' order, with no room count). Kept as `Rooms`.
+  - Speed memos only, not ported (checked): withLoanIndexHeld (no loan is written in the rooms), withRoomMemo (line
+    room and ticket read once while no book moves), TALKS_BY_DEED (no talk opened after the rooms; MEMO_CHECK).
+  - credit.ts `_locAvailCache` (module memory keyed on the state object, cash and the line's balance) is read by
+    sellerReview's spendable; the arm clears Rust's at its start, as TypeScript misses on a fresh object.
+  - `equity_need` (firms') strikes chequeView at the price; acceptOf uses the room's view (struck at the ask) where
+    there is one, so tapetalk.rs has `equity_need_on` for that case.
+  - settleReoSale / settleReoSurplus are portfolios.rs's (#1301); afterSale calls them.
 
 ### The month itself: every ported step shadowed in real months (2026-12-15)
 
@@ -3036,23 +3069,37 @@ What it is:
   - The month's opening fix-ups (freshMonthViews, restoreCuts, setRivalAdjacency, migrateEconomy) and its close
     (forgetMonthViews) are module memory and save migration. They stay TypeScript until phase 2 holds the state.
 
-The proof, `test/rs-month.mjs`:
+The proof, `test/rs-runner.mjs`:
 - It plays N months in TypeScript and records the state at every boundary between a ported stretch and a
   TypeScript one (the hooks monthStepHook, monthMarkHook).
 - At each boundary it starts the runner from TypeScript's state there, with the same ctx, and checks that it
   stops at the same next boundary with the same state.
 - Every ported stretch of the month is checked as one Rust call, conditions and order included. Seeds 550991
   and 12007, 12 months (a January, quarters, an August), in CI's replay job once it is fast enough.
-- The reference is rs-drive with the state held (#1318). rs-month adds the runner's order and conditions; the
+- The reference is rs-drive with the state held (#1318). rs-runner adds the runner's order and conditions; the
   steps themselves are already proved.
 
 The order of PRs:
 1. this section;
-2. the table, `tick_month` and rs-month, with every inline block a TypeScript entry;
+2. the table, `tick_month` and rs-runner, with every inline block a TypeScript entry;
 3. the glue blocks one by one (the insolvency clocks, the liquidity notice), each flipping its entry;
 4. as each session lands a port, its entry flips in its own PR.
 
 When `month_ts_left()` is empty, the month is one Rust call (phase 2's crossing once a month).
+
+PR 2 (corporate, 2026-12-15): `engine-rs/src/month/runner.rs` (MONTH: 96 entries, 10 still TypeScript after main ported tickNotes, maybeSellYourLoan and refreshListings),
+`tick_month`, and the wasm calls `month_run(state, ctx, from)` and `month_table()`, with `test/rs-runner.mjs`.
+Results:
+- Seed 550991, 12 months: every stretch matches (the table's order and conditions, the state, the stop, and
+  drawnAtOpen, the line's memo and nw).
+- Seed 12007: matches until month 10, then differs at tickLandSurvey. That is the RESERVE trap below, not the
+  runner.
+- `--levered` 550991 differs in month 1 at tickStreetRolls: the player's levered deeds' held books (heldBooks
+  ask, heldTenants). rs-shadow shows the same on that one step, so it is the step's port, not the runner.
+
+TRAP: **the line's memo (credit.ts locMemoOf) is module memory as well**. The runner carries it in `ctx.locMemo`
+from holdingsMonth to debtClaims. The harness hands it in at a stretch's start from TypeScript's memo. Once the
+stretches before holdingsMonth are Rust, the memo has to be produced in Rust, or kept in the state.
 
 TRAP found while preparing this (2026-12-15): **module memory a later step reads**. rivals.ts RESERVE is each
 firm's reserve, noted at the opening of tickRivals' firm loop and read for the rest of the month (reserveOf). It

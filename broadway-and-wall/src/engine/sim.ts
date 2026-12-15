@@ -1791,7 +1791,7 @@ function* tickMonthSteps(
     tickRivals(s, parcels);
     viaRs("tickRivalAssembly", s, () => tickRivalAssembly(s, parcels, adjacency));
     viaRs("tickRivalTakeovers", s, () => tickRivalTakeovers(s, parcels));
-    tickCorporate(s, parcels);
+    viaRs("tickCorporate", s, () => tickCorporate(s, parcels));
     viaRs("tickOffTape", s, () => tickOffTape(s, parcels, adjacency ?? {})); // and their desks ring the owners who have not listed (firmDeals.ts)
   }));
   monthMark(s, "rs");
@@ -1851,7 +1851,7 @@ function* tickMonthSteps(
   viaRs("tickBrokerCalls", s, () => tickBrokerCalls(s, parcels, bbls));
   // other buyers work the tape too (actions.ts tickListingAbsorption, its two steps)
   viaRs("tickEarlyLooks", s, () => tickEarlyLooks(s));
-  viaTs("reviewTape", s, () => reviewTape(s, parcels));
+  viaRs("reviewTape", s, () => reviewTape(s, parcels));
   viaRs("tickBrokerSurvey", s, () => tickBrokerSurvey(s, parcels));     // every class, each quarter: the brokers' indications
   viaRs("tickLandSurvey", s, () => tickLandSurvey(s, parcels));       // ...and so does dirt
   viaTs("tickPortfolios", s, () => tickPortfolios(s, parcels));        // and the package market, where books trade whole

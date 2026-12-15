@@ -121,7 +121,9 @@ function fileSplit(g, table) {
   }
   return g;
 }
-const GAPS = {};
+/** Steps the Rust port cannot run yet: the month runs them in TypeScript. */
+const GAPS = {
+};
 /**
  * WHAT A STEP LEAVES OUTSIDE THE STATE, put back from what its Rust arm returns. tickStreetRolls books each firm's
  * leasing commissions into rivalLedger.ts's month-long OPEX (module memory, taken by the firm's money block later
@@ -129,6 +131,10 @@ const GAPS = {};
  */
 const SIDE = {
   tickSplits: (s) => { E.restoreCuts(s, parcels, bbls); },
+  // a merger's or a platform's paper moves (rivalDebt.ts assumeBook): the loan book's revision, which every desk's
+  // walk of the record is keyed on, moves with it
+  tickCorporate: () => { E.loanBookTouched(); },
+  tickRivalTakeovers: () => { E.loanBookTouched(); },
   // jobDelivered's takeout (originateRow) and the starts add rows to s.cityLoans in place: TS's loan index must be told (LOAN_REV)
   tickCityGrowth: () => { E.loanBookTouched(); },
   // credit.ts's memo of the line's room is module memory too: these steps are handed it and return the one they leave

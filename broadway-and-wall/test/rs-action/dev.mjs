@@ -69,4 +69,20 @@ export default {
       }
     },
   },
+  // dev.ts clearBuildToSuit: each deed and one not held; on PREP copies listings marketed build-to-suit, terms
+  // signed (one deed's or several, so the book empties or keeps others), both on one deed, and a prospect on a
+  // deed not held
+  clearBuildToSuit: {
+    ts: (s, [b]) => ({ s: E.clearBuildToSuit(s, b) }),
+    cases: (s) => [...held(s).map((b) => [b]), ["9999999999"]],
+    prep: (x) => {
+      const sign = (b) => { x.btsProspects = { ...(x.btsProspects ?? {}), [b]: { name: "Acme", sector: "finance", credit: 0.8, use: "office", sf: 5e4, rentPsf: 60, termM: 240, tiPsf: 40, recovery: "nnn", signedM: x.month - 1 } }; };
+      for (const h of Object.values(x.holdings ?? {})) {
+        const v = rand();
+        if (v < 0.35 || v > 0.85) h.btsOffer = { use: "office", floors: 4, coverage: 0.62, sinceM: x.month - 3, termY: 20, ...(rand() < 0.5 ? { lastWalk: { m: x.month - 1, name: "Acme", needPsf: 40, ceilingPsf: 38 } } : {}) };
+        if (v > 0.6) sign(h.bbl);
+      }
+      if (rand() < 0.5) sign("9999999999");
+    },
+  },
 };

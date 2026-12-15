@@ -1,5 +1,5 @@
 //! The player's development actions (dev.ts): the house policy, a building demolished, a capital job started, a
-//! site marketed build-to-suit. (A landmark contested and a variance filed are filings.rs's.)
+//! site marketed build-to-suit, and that listing withdrawn or its signed terms declined. (A landmark contested and a variance filed are filings.rs's.)
 use serde_json::Value;
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
@@ -14,6 +14,8 @@ fn money(x: f64) -> String { crate::month::demand::money(x) }
 
 /// The dev actions this module answers; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
+    // clearBuildToSuit hands back the state it was given where there is nothing to clear (its reserves kept)
+    if name == "clearBuildToSuit" { return Some(clear_build_to_suit(s, &super::text(args, 0))); }
     let o = run_on(name, s, args)?;
     // each answers on a clone (cloneState), which carries no noted reserves (GameState.monthReserve)
     if o.err.is_none() { s.monthReserve = None; }
@@ -166,6 +168,22 @@ fn start_program_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str,
     s.holdings.get_mut(bbl).unwrap().program = Some(HoldingProgram { id: id.into(), untilM: JsNum(until), grade: g.map(JsNum) });
     let at = g.map_or(String::new(), |g| format!(" to {}", tier_label(g)));
     news(s, format!("{label}{at} started · {} · {}.", rec.address, money(cost)));
+    Outcome::ok()
+}
+
+/// dev.ts clearBuildToSuit: the build-to-suit listing withdrawn, or signed terms declined and the site back to spec.
+/// Nothing to clear hands back the state as given; otherwise a clone (no noted reserves).
+pub fn clear_build_to_suit(s: &mut GameState, bbl: &str) -> Outcome {
+    let had_offer = s.holdings.get(bbl).is_some_and(|h| h.btsOffer.is_some());
+    let had_prospect = s.btsProspects.as_ref().is_some_and(|x| x.get(bbl).is_some());
+    if !had_offer && !had_prospect { return Outcome { keep: true, ..Outcome::ok() }; }
+    s.monthReserve = None;
+    if let Some(h) = s.holdings.get_mut(bbl) { h.btsOffer = None; }
+    // dropBtsProspect: the book goes when its last terms do
+    if let Some(x) = s.btsProspects.as_mut() {
+        x.remove(bbl);
+        if x.is_empty() { s.btsProspects = None; }
+    }
     Outcome::ok()
 }
 

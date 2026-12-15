@@ -41,7 +41,7 @@ pub fn desk_will_extend(s: &GameState, lender: &str, rel: f64, perf: Option<(f64
 }
 
 /// workout.ts extTerms: (fee, bump, paydown) for the desk's kind and condition.
-fn ext_terms(l: Option<&Lender>) -> [f64; 3] {
+pub fn ext_terms(l: Option<&Lender>) -> [f64; 3] {
     let kind = l.map_or("bank", |l| l.kind.as_str());
     let t = T::get(T::EXT_TERMS, kind).or_else(|| T::get(T::EXT_TERMS, "bank")).unwrap();
     let healthy = l.is_some_and(|l| desk_condition(l).0);

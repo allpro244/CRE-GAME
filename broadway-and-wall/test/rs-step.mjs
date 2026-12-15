@@ -4894,12 +4894,10 @@ const PREP = {
     }
     const rv = (x.rivals ?? []).filter((r) => r.bbls?.length);
     x.bankFcls = [];
-    // one file a desk until portfolios.rs's openReoPortfolio lands (a desk that takes two deeds opens a package)
-    for (const [ri, r] of rv.slice(0, Math.min(10, ls.length)).entries()) {
+    for (const r of rv.slice(0, 10)) {
       if (!ls.length || rand() < 0.3) continue;
-      const lender = (rand(), ls[ri].name);
-      // one file a firm until portfolios.rs's openReoPortfolio lands (two on one desk open a package); the draw is kept
-      for (const bbl of r.bbls.slice(0, (rand(), 1))) {
+      const lender = ls[Math.floor(rand() * ls.length)].name;
+      for (const bbl of r.bbls.slice(0, rand() < 0.3 ? 2 : 1)) {
         const rec = parcels[bbl];
         if (!rec || rec.class === "land") continue;
         const debt = 1e6 + rand() * 3e7, k = rand();
@@ -4914,7 +4912,7 @@ const PREP = {
     }
     // rows a desk could notice now: three months unpaid on a living firm's deed (a lot, now and then), some modified
     // lately, some big enough; a desk wound up
-    if (rand() < 0.2 && x.lenders?.length) x.lenders[0].failedM = m - 1;
+    if (rand() < 0.35 && x.lenders?.length) x.lenders[0].failedM = m - 1;
     for (const r of rv.slice(10, 20)) {
       if (!ls.length || rand() < 0.4) continue;
       let bbl = r.bbls[0];
@@ -4922,12 +4920,14 @@ const PREP = {
       const rec = parcels[bbl];
       if (!rec) continue;
       const l = ls[Math.floor(rand() * ls.length)];
-      (x.cityLoans ??= {})[bbl] = { bbl, lender: l.name, obligorId: r.id, balance: rand() < 0.15 ? 3e5 : 1e6 + rand() * 4e7, ratePct: 4 + rand() * 6, originM: m - 60, maturityM: m + 12, origValue: 2e7, klass: rec.class, status: "current", arrearsMs: rec.class === "land" ? 12 : 3 + Math.floor(rand() * 3),
+      const bal = rand() < 0.15 ? 3e5 : 1e6 + rand() * 4e7;
+      (x.cityLoans ??= {})[bbl] = { bbl, lender: l.name, obligorId: r.id, balance: bal, ratePct: 4 + rand() * 6, originM: m - 60, maturityM: m + 12, origValue: 2e7, klass: rec.class, status: "current", arrearsMs: rec.class === "land" ? 12 : bal < 6e5 ? 11 : 3 + Math.floor(rand() * 3),
         ...(rand() < 0.3 ? { modM: m - Math.floor(rand() * 40) } : {}) };
       if (rand() < 0.2) l.capital = l.book * 0.05;
     }
     if (rand() < 0.1) x.bankFcls = x.bankFcls.concat(x.bankFcls.slice(0, 4).map((f) => ({ ...f, saleM: m + 11 })));
     if (rand() < 0.1) delete x.bankFcls;
+    else if (rand() < 0.3) x.bankFcls = x.bankFcls.slice(0, 2);
   },
   takePrivateQuoteAll: (x) => {
     const m = x.month, live = (x.rivals ?? []).filter((r) => r.failedM === undefined);

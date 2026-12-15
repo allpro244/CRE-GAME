@@ -1758,7 +1758,8 @@ the month much. So:
   - Uses actions.ts `transferGroundLeaseOffBook` (ported here) and rivaldebt.rs `target_capital` (lenders.ts
     `lenderConstitution().target`).
   - portfoliosale.ts `openReoPortfolio` (a desk that took two or more deeds this August opens a package) is the
-    listings session's (#1317). Until it lands it is a named `todo!`, and the PREP gives each firm's file its own desk.
+    listings session's portfolios.rs (#1317). The replay that first called it found portfolios.rs printing money
+    with two places in the millions; portfoliosale.ts has its own money with one (as takeprivate.ts), now used.
   - The PREP covers:
     - Augusts after the third July, and other months;
     - notes filed and past their July (some worth more than owed);

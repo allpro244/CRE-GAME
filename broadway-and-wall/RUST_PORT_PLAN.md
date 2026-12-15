@@ -2749,6 +2749,17 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - The lot index is the parcel table's keys in JS order (integer-like BBLs first), so each
     "reach" knock lands on the same deed in both engines.
 
+- **The firms' month** (rivals.ts `tickRivals`, `month/rivalsmonth.rs`) is whole: corporate's firmentry.rs,
+  dev/city's orphans.rs and ownsites.rs, loans' firmdebt.rs and sales' quiet.rs are called, and the step
+  `tickRivals` replays it. 56 replays match. Its PREP puts some firms at the end of their arrears calendar or at
+  a notice quarter, empties some (no deeds, loans, jobs or cash), and all but closes the entry test's raise, so
+  the replays reach: 6 firms born, 27 failed (the desks take the relationship), 29 wound up (an empty office it
+  could not pay for), 27 receiver listings, 100 voluntary and 88 maturity listings, 12 quiet talks opened. Not
+  reached here: a quiet sale that closes at once between two firms (sales' step for openQuiet replays it).
+  - noteReserve (`room::note_reserve`) writes each firm's reserve to `GameState.monthReserve` at the top of the
+    month, as TS does (#1335, #1344), and reserveOf reads it for the rest of the month.
+  - Still a todo: portfoliosale.ts listWindDownPackage (the listings session's), not reached by these replays.
+
 - **The firm deals off the tape** (firmDeals.ts `tickOffTape`) are ported in `month/offtape.rs`, on deskcalls.rs:
   serviceApproach, serviceQuiet, openApproach, ownerRead, deedBids, playerCover, settle, closeApproach, closeQuiet,
   quietFallsThrough (with rivals.ts listForcedExit), toListingTalk, endTalk, postStanding, pruneFirmNegs,
@@ -2773,6 +2784,11 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   tickOffTape's replay. `value::noi_yr` itself is unchanged (35 callers); any new caller on a lot must take the
   lot branch itself.
 - tickRivals' body now calls dev/city's `orphans::rescue_orphan` and `ownsites::review_own_sites`.
+
+- **Fix (firmops.rs)**: a second copy of supply.ts `stallSupplyProject` refreshed `econ.pipeline`; the TS one
+  leaves the month's pipeline snapshot alone. An orphaned city job (rivals.ts orphanCityJob) then moved the
+  pipeline in Rust only. The tickRivals replay found it on a jittered state; firmops now calls
+  `cityjobs::stall_supply_project`, the one copy.
 
 - **Fix (investors.rs)**: investors.ts `openSources` touches the year's pool (`poolLeft` strikes
   it) only for types of investor open to the sponsor's band. `open_sources` struck it every time,

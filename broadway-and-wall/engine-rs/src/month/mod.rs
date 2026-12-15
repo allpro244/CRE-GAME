@@ -2215,6 +2215,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
         }),
         "tickOffTape" => lots::with_parcels(|p| offtape::tick_off_tape(s, p)),
+        "tickRivals" => lots::with_parcels(|p| rivalsmonth::tick_rivals(s, p)),
         "deskCallsAll" => return lots::with_parcels(|p| {
             let calls = deskcalls::desk_calls(s, p);
             let nn = |v: f64| crate::state::JsNum(v);

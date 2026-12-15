@@ -611,6 +611,16 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	# a base course over the ground floor on masonry styles
 	if base < 0.5 and top > FLOOR_M * 2.0 and si["kind"] in [FAC.K_STONE, FAC.K_CASTIRON, FAC.K_DECO, FAC.K_TERRA, FAC.K_MILL, FAC.K_ROMAN]:
 		_band(mb, ring, open, si["fh"] * 0.98, si["fh"] * 0.98 + 0.4, 0.1, bc)
+	# the storefront cornice: a moulded ledge over every shopfront, the sign band under it
+	if base < 0.5 and top > FLOOR_M * 1.4:
+		var shopw := []
+		var any := false
+		for i in N:
+			var g: int = (gk & 15) if i == door_wall else (gk >> 4)
+			shopw.append(open[i] and g == G_SHOP)
+			any = any or shopw[i]
+		if any:
+			_band(mb, ring, shopw, si["fh"] * 0.98, si["fh"] * 0.98 + 0.32, 0.22, bc * 0.95, 4)
 	# shop awnings on the shopfront walls
 	if base < 0.5 and top > FLOOR_M * 1.4 and tint.b < si["awn"]:
 		var ac := _lin(AWNINGS[int(tint.r * 97.0) % AWNINGS.size()])
@@ -787,6 +797,17 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 		plan["cut"] = top
 		plan["screen"] = [_ccw(off[0]), top, top + 3.2]
 		return plan
+	if floors >= 15 and kind not in [FAC.K_CURTAIN, FAC.K_FINS, FAC.K_DIAGRID]:
+		var off := Geometry2D.offset_polygon(ring, -min(3.5, side * 0.15))
+		if off.is_empty() or _area(off[0]) < 80.0:
+			return {}
+		var pr := _ccw(off[0])
+		tiers.append([pr, top - fh, top])
+		plan["cut"] = top - fh
+		var off2 := Geometry2D.offset_polygon(pr, -2.0)
+		if not off2.is_empty():
+			plan["screen"] = [_ccw(off2[0]), top, top + 3.0]
+		return plan
 	if kind in [FAC.K_CURTAIN, FAC.K_FINS, FAC.K_DIAGRID] and floors >= 14:
 		var off := Geometry2D.offset_polygon(ring, -min(3.0, side * 0.12))
 		if off.is_empty():
@@ -825,7 +846,8 @@ func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int) -> void
 		var sc: Array = cp["screen"]
 		var all := []
 		for v in sc[0]: all.append(true)
-		_band(mb, sc[0], all, sc[1], sc[2], 0.05, _lin("3a3d40"))
+		var lc: Color = style_info.get(fam, {}).get("trim", _lin("9a9c9c"))
+		_band(mb, sc[0], all, sc[1], sc[2], 0.05, lc * 0.75, 4)
 
 
 # Piers at `spacing` along every edge of a ring from y0 to y1, standing `d` proud, each topped by a
@@ -1085,6 +1107,8 @@ func _wall_kit(b: Dictionary) -> void:
 	if cls in ["multifamily", "residential", "mixed"] and year >= 1950 and floors >= 4 and kind_b in [FAC.K_PRECAST, FAC.K_BRICK, FAC.K_CONTEMP, FAC.K_MIDC] \
 			and not (kind_b == FAC.K_BRICK and year < 1955) and _h(bbl + "balc") < 0.5:
 		var bay: float = si["bay"]
+		var cpb := _crown_plan(b, fam)
+		var btop: float = cpb["cut"] if not cpb.is_empty() and cpb.has("cut") and cpb["cut"] < top - 0.5 else top   # never on a set-back storey
 		var stack := 2 + int(_h(bbl + "bs") * 2.0)   # a stack of balconies every second or third bay
 		for o in opens:
 			var L: float = o[0]
@@ -1100,12 +1124,17 @@ func _wall_kit(b: Dictionary) -> void:
 			for k in int(nbay):
 				if k % stack != 0 or k == 0 or k == int(nbay) - 1:
 					continue
-				var at := p + t * ((k + 0.5) * bw) + n * 0.02
-				for f in range(1, floors):
+				var at := p + t * ((k + 0.5) * bw) + n * 0.01
+				var hk := _h(bbl + "bk" + str(k) + str(o[1]))
+				var f0 := 1 + int(hk * 2.0)            # some stacks start a floor higher
+				var skip := int(fposmod(hk * 13.0, 1.0) * float(floors))   # one floor of the stack left open
+				for f in range(f0, floors):
 					var y := f * fh
-					if y > top - 2.5:
+					if y > btop - 2.5:
 						break
-					_add_prop("balcony", g3(at.x, at.y, y + 0.02), yaw)
+					if f == skip and floors > 5:
+						continue
+					_add_prop("balcony", g3(at.x, at.y, y), yaw)
 	# chimneys on the party walls of old, low buildings
 	if year < 1940 and floors <= 7 and base_f in WALKUPS + ["clapboard", "tudor", "stucco"] and not partys.is_empty():
 		var k := 0

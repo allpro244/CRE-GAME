@@ -199,7 +199,9 @@ vec3 shop_inside(vec2 g, vec3 d, float w, float r, bool lit) {
 	if (abs(p.x) < w * 0.5 && p.y < 2.4 && p.y > 0.3) {
 		float shelf = fract(p.y / 0.45);
 		vec3 stock = vec3(hash(vec2(floor(p.x * 3.0), floor(p.y / 0.45) + r * 9.0)), hash(vec2(floor(p.x * 3.0) + 7.0, r)), hash(vec2(r, floor(p.y / 0.45))));
-		c = shelf < 0.12 ? vec3(0.5) : mix(vec3(0.3), stock, 0.6);
+		// muted packaging under shop light: colour in small doses, a shelf edge every 45 cm
+		vec3 muted = mix(vec3(lum(stock)), stock, 0.45) * 0.55 + 0.15;
+		c = shelf < 0.1 ? vec3(0.55, 0.55, 0.53) : (shelf > 0.85 ? muted * 0.6 : muted);
 		c *= exp(-t * (lit ? 0.05 : 0.14));
 	}
 	return c;
@@ -270,9 +272,12 @@ Surf ground_floor(Ctx c, Surf S) {
 		if (!frame && py > tz) frame = abs(fract((sx + sb) / 0.9) - 0.5) > 0.47;   // the transom's bars
 		if (frame) return flat_surf(c.frame, 0.45);
 		bool lit = hash(vec2(si, c.seed)) < 0.85;
-		Surf s = flat_surf(c.FD.rgb * 0.2, 0.05);
+		Surf s = flat_surf(c.FD.rgb * 0.15, 0.05);
+		s.spec = 0.3;
 		vec3 inside = shop_inside(vec2(g.x, g.y), c.d, sb, sr, lit);
-		s.emi = inside * (1.0 - c.fres * 0.8) * 0.3;
+		// a display shelf just inside the glass, the shop's goods on it
+		if (g.y < 0.95 && g.y > 0.55 && hash(vec2(si, 4.0)) < 0.6) inside = mix(vec3(0.38, 0.34, 0.3), vec3(hash(vec2(floor(g.x * 4.0), si)), hash(vec2(si, floor(g.x * 4.0))), 0.45), 0.25) * 0.85;
+		s.emi = inside * (1.0 - c.fres * 0.8) * 0.65;
 		return s;
 	}
 	if (c.gk == G_LOADING) {
@@ -344,6 +349,32 @@ Surf ground_floor(Ctx c, Surf S) {
 			Surf s = flat_surf(c.FD.rgb * 0.25, 0.04); s.metal = 0.1;
 			vec2 g = vec2(lx, py) + c.d.xy / c.d.z * 0.2;
 			s.emi = room(g, c.d, mu, fh, 9.0, c.r, true, true) * (1.0 - c.fres * 0.8) * 0.35;
+			return s;
+		}
+		if (c.gk == G_LOBBY) {
+			// an office or bank's base: polished granite, tall recessed windows between pilasters,
+			// a plinth at the foot and a band at the top
+			float pb = 3.6;
+			float pn = max(1.0, floor(c.len / pb));
+			float pw = c.len / pn;
+			float lx = (fract(c.m.x / pw) - 0.5) * pw;
+			vec3 granite = mix(vec3(0.16, 0.15, 0.15), c.tr * 0.55, 0.35) * (0.9 + 0.2 * vnoise(c.m * 6.0));
+			float wy0 = 0.75, wy1 = fh * 0.86;
+			float whw = pw * 0.5 - 0.45;
+			if (py < 0.45 || py > fh - 0.25) return flat_surf(granite * (py < 0.45 ? 0.8 : 1.15), 0.25);
+			if (abs(lx) > whw) {
+				Surf s = flat_surf(granite * (abs(abs(lx) - whw) < 0.05 ? 0.55 : 1.0), 0.2);
+				s.spec = 0.7;
+				return s;
+			}
+			if (py < wy0) return flat_surf(granite * 0.85, 0.2);
+			vec2 g = vec2(lx, py) + c.d.xy / c.d.z * 0.3;
+			if (abs(g.x) > whw || g.y > wy1 || g.y < wy0) return flat_surf(granite * 0.45, 0.4);   // the reveal
+			if (py > wy1) return flat_surf(granite * 1.05, 0.2);
+			if (abs(g.x) > whw - 0.06 || abs(g.y - (wy0 + (wy1 - wy0) * 0.72)) < 0.04 || abs(g.x) < 0.03) return flat_surf(vec3(0.12, 0.12, 0.11), 0.35);
+			Surf s = flat_surf(c.FD.rgb * 0.22, 0.04);
+			s.spec = 0.35;
+			s.emi = room(g, c.d, pw, fh, 8.0, c.r, true, true) * (1.0 - c.fres * 0.8) * 0.45;
 			return s;
 		}
 	}

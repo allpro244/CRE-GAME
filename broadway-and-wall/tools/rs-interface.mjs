@@ -86,16 +86,17 @@ if (process.argv.includes("--open")) {
     if (got.length < 100) break;
   }
   // each PR's arms; a PR stacked on another open PR (that PR's head is an ancestor of its own) is credited only with
-  // the arms it adds, so a stack reads as one answer each and two answers mean two PRs ported the same function
+  // the arms it adds, and an arm two PRs share through a merge (the same commit wrote it) counts once, so two answers
+  // mean two PRs ported the same function
   const heads = [];
   for (const pr of prs.sort((a, b) => a.number - b.number)) {
     const ref = pr.head.ref, at = `refs/remotes/origin/${ref}`;
     try { git("fetch", "-q", "origin", `+refs/heads/${ref}:${at}`); } catch { console.error(`rs-interface: could not fetch ${ref} (#${pr.number})`); continue; }
     let files = [];
     try { files = git("ls-tree", "-r", "--full-tree", "--name-only", at, "--", `${prefix}engine-rs/src/actions/`).split("\n").filter((p) => p.endsWith(".rs")); } catch { /* no actions there */ }
-    const names = new Set();
-    for (const p of files) for (const a of armsIn(git("show", `${at}:${p}`))) names.add(a);
-    heads.push({ pr, ref, at, names });
+    const names = new Set(), fileOf = new Map();
+    for (const p of files) for (const a of armsIn(git("show", `${at}:${p}`))) { names.add(a); fileOf.set(a, p); }
+    heads.push({ pr, ref, at, names, fileOf });
   }
   const isAncestor = (a, b) => { try { git("merge-base", "--is-ancestor", a, b); return true; } catch { return false; } };
   const by = new Map(); // name -> ["#n (branch)"]
@@ -103,9 +104,21 @@ if (process.argv.includes("--open")) {
     const below = heads.filter((o) => o !== h && o.at !== h.at && isAncestor(o.at, h.at));
     for (const n of h.names) {
       if (arms.has(n) || below.some((o) => o.names.has(n))) continue;
-      (by.get(n) ?? by.set(n, []).get(n)).push(`#${h.pr.number} (${h.ref})`);
+      (by.get(n) ?? by.set(n, []).get(n)).push(h);
     }
   }
+  // the same arm reached through a merge (a PR built on another's branch without being its descendant) is the same
+  // port: the commit that wrote `"name" =>` into the file is the same commit on both branches
+  const introOf = (h, n) => {
+    try { return git("log", "--format=%H", "--reverse", `-S"${n}" =>`, h.at, "--", `:(top)${h.fileOf.get(n)}`).split("\n")[0] || null; } catch { return null; }
+  };
+  for (const [n, hs] of by) {
+    if (hs.length < 2) continue;
+    const seen = new Map();
+    for (const h of hs) { const c = introOf(h, n) ?? `#${h.pr.number}`; if (!seen.has(c)) seen.set(c, h); }
+    by.set(n, [...seen.values()]);
+  }
+  for (const [n, hs] of by) by.set(n, hs.map((h) => `#${h.pr.number} (${h.ref})`));
   let taken = 0;
   console.log(`rs-interface: ${prs.length} open PRs read; for each function still in TypeScript here, the open PRs that answer it`);
   for (const k of left.sort()) {

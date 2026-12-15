@@ -45,10 +45,32 @@ pub fn upkeep_of(rec: &ParcelRecord, e: &Econ, c: &str, q: Option<f64>, month: f
 
 /// dev.ts catchUpCapex: the deferred maintenance up to the standard floor, at today's cost index.
 pub fn catch_up_capex(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: f64) -> f64 {
+    catch_up_capex_parts(rec, cond_idx, cost_idx, month, None)
+}
+/// dev.ts programArea: the feet a job is priced on (the footprint for the roof, the building for the rest).
+pub fn program_area(rec: &ParcelRecord, id: &str) -> f64 { if id == "roof" { rec.bldgArea.0 / max(1.0, rec.floors.0) } else { rec.bldgArea.0 } }
+/// value.ts partSpec: what a part was built or last replaced to (its grade, or the one spec).
+pub fn part_spec(rec: &ParcelRecord, id: &str) -> f64 {
+    let one = rec.buildSpec.map_or(0.5, |v| v.0);
+    match &rec.grades { None => one, Some(g) => match id { "roof" => g.roof.0, "facade" => g.facade.0, "systems" | "mech" => g.mech.0, _ => g.lobby.0 } }
+}
+/// proforma.ts specCostMult: a grade's hard-cost multiplier (Standard 1).
+pub fn spec_cost_mult(spec: f64) -> f64 { 1.0 + 0.62 * (crate::land::value::clamp01(spec) - 0.5) }
+/// value.ts partNew: where a part lands when it is replaced.
+pub fn part_new(rec: &ParcelRecord, month: f64) -> f64 { min(rent::cond_ceiling(rec, month), crate::land::value::opening_cond_idx(rec.buildSpec.map(|x| x.0).unwrap_or(0.5))) }
+/// dev.ts catchUpCapex with the building's parts: each part below standard at its job's price per point of its life (no parts: four at the condition).
+pub fn catch_up_capex_parts(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: f64, parts: Option<[f64; 4]>) -> f64 {
     let to = min(T::CATCHUP_TO, rent::cond_ceiling(rec, month));
-    let short = to - cond_idx;
-    if !(short > 0.0) || !(rec.bldgArea.0 > 0.0) { return 0.0; }
-    if T::CATCHUP_PER_PT.is_finite() { rec.bldgArea.0 * T::CATCHUP_PER_PT * short * cost_idx } else { 0.0 }
+    if !(rec.bldgArea.0 > 0.0) { return 0.0; }
+    let span = part_new(rec, month) - T::PART_END;
+    if !(span > 0.0) { return 0.0; }
+    let mut cost = 0.0;
+    for &(id, cost_psf, _) in T::PROGRAMS {
+        let i = match id { "roof" => 0, "facade" => 1, "systems" => 2, _ => 3 };
+        let short = to - parts.map(|p| p[i]).unwrap_or(cond_idx);
+        if short > 0.0 { cost += program_area(rec, id) * cost_psf * spec_cost_mult(part_spec(rec, id)) * cost_idx * short / span; }
+    }
+    cost
 }
 
 /// locRiskPremium: the address's band's premium and its growth against the class.

@@ -81,6 +81,7 @@ pub mod transfer;
 pub mod investors;
 pub mod workout;
 pub mod firmplans;
+pub mod parts;
 pub mod rent;
 pub mod market;
 pub mod nation;

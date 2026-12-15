@@ -2336,6 +2336,7 @@ ALL.tickAuction = (s) => E.tickAuction(s, parcels);
 const ACTIONS = {
   setStance: {}, setOps: {}, setFlatsPricing: {}, setFlatsTerms: {}, setMinLeaseSf: {}, setMinLeaseSfAll: {}, setLeasingHold: {},
   delist: {}, declineSaleOffer: {}, pullGroundOffer: {},
+  executePurchase: { parcels: true },
 };
 const into = (s, n) => { if (n !== s) { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, n); } };
 function actCall(name, s, args) {
@@ -7459,7 +7460,63 @@ const actPrep = (x) => {
   }
   if (own.length && (x.lois ?? []).length && arand() < 0.5) { const b = pickOf(own); for (const l of x.lois.slice(0, 3)) l.bbl = b; }
 };
-for (const k of Object.keys(ARGS)) if (k.startsWith("act:")) PREP[k] = actPrep;
+// executePurchase(s, parcels, bbl, price, product, offMarket, lev?, opts?): a listing (most of the time), an approach, a
+// firm's deed off-market, a deed of your own, a lot the city took or leases, a site with a crane, an unknown lot; at
+// the ask, a third under it and three times it; all cash or on any desk; full or part leverage; an entity deal or not
+ARGS["act:executePurchase"] = (x) => {
+  const li = x.listings ?? [], ap = Object.keys(x.approaches ?? {}), firm = (x.rivals ?? []).flatMap((r) => r.bbls.slice(0, 2));
+  const u = arand();
+  const dead = (x.rivals ?? []).filter((r) => r.failedM !== undefined && r.bbls.length).flatMap((r) => r.bbls);
+  const bbl = u < 0.12 && dead.length ? pickOf(dead) : u < 0.6 && li.length ? pickOf(li).bbl : u < 0.72 && ap.length ? pickOf(ap) : u < 0.82 && firm.length ? pickOf(firm)
+    : u < 0.86 ? actBbl(x) : u < 0.9 ? pickOf([...Object.keys(x.civicLand ?? {}), ...Object.keys(x.cityGroundLeases ?? {}), "0-nowhere"])
+    : u < 0.94 && (x.cityJobs ?? []).length ? pickOf(x.cityJobs).bbl : pickOf(Object.keys(parcels));
+  const ask = li.find((l) => l.bbl === bbl)?.ask ?? 3e6;
+  const price = Math.round(ask * pickOf([1, 1, 0.67, 3]));
+  const product = arand() < 0.35 ? "cash" : pickOf(E.PRODUCTS).id;
+  // a failed firm's deed, which a desk holds as its receiver (portfoliosale.ts buyPortfolio)
+  const failed = (x.rivals ?? []).find((r) => r.failedM !== undefined && r.bbls.includes(bbl));
+  const opts = failed && arand() < 0.7 ? { receiverFor: pickOf(x.lenders ?? [{ name: "Harbor" }]).name }
+    : arand() < 0.25 ? { ...(arand() < 0.5 ? { entity: true } : {}), ...(arand() < 0.5 ? { noExchange: true } : {}), ...(arand() < 0.4 ? { receiverFor: pickOf(x.lenders ?? [{ name: "Harbor" }]).name } : {}) } : undefined;
+  return [bbl, price, product, arand() < 0.3, pickOf([1, 1, 0.6, 0.2]), ...(opts ? [opts] : [])];
+};
+// states for a purchase: the fund investing (a split, all of it, or none; cash short or flush; its GP advance near its
+// cap), the sponsor flush or short, 1031s open, listings with their paper or none, distressed, desks' REO with a
+// surplus, half-built jobs, approaches with paper, house rules for new deeds, landmarks, the city's lots
+const purchasePrep = (x) => {
+  actPrep(x);
+  const m = x.month, grades = ["good", "standard", "worn", "obsolete"];
+  if (arand() < 0.6) x.fund = { raisedM: m - 20, size: 5e7, uncalled: 3e7 * arand(), cash: 6e6 * arand(), called: 2e7, distributed: 0, promotePaid: 0, prefAccrued: 0,
+    investEndM: m + 30, lifeEndM: m + 90, pref: 8, promote: 20, gpCommit: 0.02, ...(arand() < 0.3 ? { gpAdvance: 7.4e6 } : {}), ...(arand() < 0.1 ? { settled: true } : {}) };
+  const v = arand();
+  if (v < 0.3) x.fundSplit = pickOf([0.4, 1, 0.7]); else if (v < 0.4) x.fundPay = true;
+  x.cash = pickOf([5e5, 4e6, 3e7, 2e8]);
+  if (arand() < 0.4) x.exchanges = [{ deferredTax: 8e5, rolledGain: 3e6, minPrice: 6e6, deadlineM: m + 4, what: "1 Main St", replaced: arand() < 0.5 ? 2e6 : 0 }];
+  for (const li of x.listings ?? []) {
+    const r = arand();
+    if (r < 0.3) { delete li.roll; delete li.occ; }
+    if (arand() < 0.25) li.distress = true;
+    if (arand() < 0.2) li.cond = pickOf(grades);
+    if (arand() < 0.1) { li.receiverFor = pickOf(x.lenders ?? [{ name: "Harbor" }]).name; li.reoBook = 2e6 + 4e6 * arand(); li.reoLoss = 5e5; if (arand() < 0.5) li.reoSurplus = { claim: 1e6, juniors: [{ to: "player", amt: 2e5 }], owner: "x:owner" }; }
+    if (arand() < 0.08 && parcels[li.bbl]?.lotArea > 0) li.halfBuilt = { use: pickOf(USES), sf: 4e4 + 2e5 * arand(), floors: 4 + 20 * arand(), progress: arand(), costToComplete: 2e6 + 2e7 * arand() };
+  }
+  for (const a of Object.values(x.approaches ?? {})) if (arand() < 0.3) { a.refused = arand() < 0.5; a.occ = arand(); if (arand() < 0.5) a.cond = pickOf(grades); }
+  if (arand() < 0.4) x.opsPolicy = { service: pickOf([-1, 0, 1]), plan: pickOf([0, 1]), ...(arand() < 0.5 ? { stance: 0.5 } : {}) };
+  if (arand() < 0.3) x.minLeaseDefault = 2500;
+  const u = arand(); if (u < 0.3) x.autoLeaseNew = true; else if (u < 0.5) x.autoLeaseNew = false;
+  for (const li of (x.listings ?? []).slice(0, 3)) if (arand() < 0.3) (x.landmarks ??= {})[li.bbl] = m - 50;
+  if (arand() < 0.3) { const b = pickOf(Object.keys(parcels)); (x.civicLand ??= {})[b] = { kind: "park", fromM: m - 3 }; }
+  if (arand() < 0.3) x.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 };
+  // a fund too small for the deal, or with little cash (a call on commitments)
+  if (x.fund && arand() < 0.3) { x.fund.cash = 1e5; if (arand() < 0.5) { x.fund.uncalled = 2e5; x.fundSplit = pickOf([1, 0.5]); } }
+  // paper with no grade on it; works under way on a deed for sale
+  for (const li of x.listings ?? []) { if (arand() < 0.3) delete li.cond; if (arand() < 0.1) (x.deedWorks ??= {})[li.bbl] = { q: 0.7, doneM: m - 2, cost: 2e5, holderId: "h1" }; }
+  // a failed firm whose deeds a desk holds
+  const fr = (x.rivals ?? []).filter((r) => r.bbls.length);
+  if (fr.length && arand() < 0.4) pickOf(fr).failedM = m - 1;
+  // the city's own ground leases
+  if (arand() < 0.3) { const b = pickOf(Object.keys(parcels)); (x.cityGroundLeases ??= {})[b] = { bbl: b, startM: 0, endM: 999, rentYr: 1e5, stepPct: 2, stepEveryM: 60, lastStepM: 0, tenant: "Lessee" }; }
+};
+for (const k of Object.keys(ARGS)) if (k.startsWith("act:")) PREP[k] = k === "act:executePurchase" ? purchasePrep : actPrep;
 // holdingsMonth: a jittered locIdxMeanBy makes every building's opex NaN, and a NaN on the month's books is a separate gap
 // (fund.rs `add` puts a NaN line back to 0 on the next amount, where TypeScript keeps NaN; RUST_PORT_PLAN.md)
 const REAL = { holdingsMonth: ["locIdxMeanBy"], tickHouseholdRegister: ["wageIdx", "natWageIdx", "cpi", "natCpi", "priceLevel", "fiscalRel", "bsMigPull", "population"] };

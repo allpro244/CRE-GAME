@@ -2464,6 +2464,36 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - TRAP: a value.rs helper that mirrors a TS one must take every branch the TS one does, including the lot branch
     its callers usually guard. A caller that forgets the guard gets 0, not an error.
 
+- **Your purchase** (action `executePurchase`, replayed as `act:executePurchase`; `actions/purchase.rs`). This is
+  actions.ts `executePurchase` with `withinAdvanceCap`, `pub(in month)` for the corporate session. It covers:
+  - the refusals: a city ground lease, a civic lot, an unknown lot, a deed you own, a crane on site, a desk that
+    will not lend, the fund or the sponsor short;
+  - the fund's share and the call on commitments, a co-share's split books, the broker's fee;
+  - the seller: a firm (transfer.rs `firm_sells`), a desk holding a failed firm's deed, a receiver's listing, or
+    the register (`owner_sells`);
+  - the holding with the house rules, the desk's loan (balloon.rs `originate`), the 1031 it completes;
+  - the paper: the listing's or an approach's roll, or one drawn (loans' playernotes.rs `settled_roll`, now
+    `pub(super)` with the distress flag and the fund's deposits, `move_deposit_of`, `take_street_listing_of`);
+  - the desk's REO true-up and surplus, the news, the deed ledger's plan, a half-built job taken over;
+  - the LPs' allocation record and the tape.
+
+  The PREP gives a fund (a split, all of it, short, near its cap), a sponsor flush or short, 1031s open,
+  listings with paper or none and without a grade, distressed, REO with a surplus, half-built jobs, approaches
+  with paper, house rules, landmarks, the city's lots and ground leases, works on a deed, and a failed firm whose
+  deeds a desk holds. 273 replays identical (3 seeds, `--fuzz 12`). Every reachable outcome of every `if` is
+  counted.
+  - TRAP: the tape reads the deed as yours once it is (rawMarketAppraisal: ownedValueParts). `record_comp` would
+    stop at tape.rs's "not ported" on your own deed; `record_comp_own` with your own mark (credit.rs
+    `owned_value`) is what playernotes.rs `take_deed` does too.
+  - Unreachable:
+    - the co-share books of an entity deal (`entity` sets the split to 0);
+    - a desk that will not fund what it quoted, or funds a different amount (`buy_quote` and `originate` size
+      alike);
+    - a deed with no holder after the closing;
+    - a negative deposit balance on paper (the quote's deposits are the same roll's);
+    - withinAdvanceCap's refusal (a purchase the fund cannot pay is refused first, and the call on commitments
+      covers the rest, so the GP advance does not grow).
+
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes
   due on its own date and is worked down the ladder: renewed (with cash taken out where the spread pays the

@@ -194,16 +194,16 @@ pub fn clear_rival_claims(s: &mut GameState, bbl: &str) {
     }
 }
 
-/// leasing.ts genRentRoll(s, rec, h) at a closing (settle): the roll, its tenants' deposits come across on the
-/// settlement statement (moveDeposit on a deed not yet on the book: to cash), and the street's listing with
-/// them (takeStreetListing).
-fn settled_roll(s: &mut GameState, rec: &ParcelRecord, h: &mut Holding) {
-    let roll = super::leasingmonth::gen_rent_roll_unsettled(s, rec, h, false);
+/// leasing.ts genRentRoll(s, rec, h, distressed) at a closing (settle): the roll, its tenants' deposits come across
+/// on the settlement statement (types.ts moveDeposit on the deed, which is not on the book yet: the fund's for a
+/// fund deed, else cash), and the street's listing with them (takeStreetListing).
+pub(super) fn settled_roll(s: &mut GameState, rec: &ParcelRecord, h: &mut Holding, distressed: bool) {
+    let roll = super::leasingmonth::gen_rent_roll_unsettled(s, rec, h, distressed);
     if let Some(o) = roll.occ { h.occ = Some(JsNum(o)); }
     if let Some(r) = roll.res_rent_psf { h.resRentPsf = Some(JsNum(r)); }
     for t in &roll.tenants {
         let d = t.deposit.map_or(0.0, |v| v.0);
-        if d != 0.0 && !d.is_nan() { s.cash = JsNum(s.cash.0 + d); }
+        if d != 0.0 && !d.is_nan() { move_deposit_of(s, h.fundOwned == Some(true), d); }
     }
     h.tenants.extend(roll.tenants);
     // takeStreetListing (a street roll's listing comes with it), then blocksOf (the vacant space, on the holding)
@@ -211,6 +211,20 @@ fn settled_roll(s: &mut GameState, rec: &ParcelRecord, h: &mut Holding) {
         if let Some(street) = s.econ.streetRolls.as_ref().and_then(|r| r.get(&rec.bbl)).cloned() { take_street_listing(s, rec, h, street); }
         super::leasedesk::blocks_of(rec, h);
     }
+}
+/// types.ts moveDeposit on a deed by its vehicle (`fund_owned`): a live fund's deed's deposits are the fund's (a
+/// refund it cannot pay is advanced, vehiclePay), every other deed's are cash. signing.rs move_deposit reads the
+/// deed off the book; this one is handed it.
+pub(super) fn move_deposit_of(s: &mut GameState, fund_owned: bool, amt: f64) {
+    if amt == 0.0 || amt.is_nan() { return; }
+    let live = matches!(s.fund.as_ref().and_then(|f| f.val()), Some(f) if f.settled != Some(true));
+    if fund_owned && live {
+        if amt > 0.0 { fund::move_fund_cash(s.fund.as_mut().unwrap().val_mut().unwrap(), amt, "deposit"); } else { super::signing::vehicle_pay(s, -amt, "deposit"); }
+    } else { s.cash = JsNum(s.cash.0 + amt); }
+}
+/// leasing.ts takeStreetListing: the street roll's ask, vacancy and make-ready come with the deed.
+pub(super) fn take_street_listing_of(s: &GameState, rec: &ParcelRecord, h: &mut Holding) {
+    if let Some(street) = s.econ.streetRolls.as_ref().and_then(|r| r.get(&rec.bbl)).cloned() { take_street_listing(s, rec, h, street); }
 }
 fn take_street_listing(s: &GameState, rec: &ParcelRecord, h: &mut Holding, street: StreetRoll) {
     if let Some(a) = street.ask { h.ask = Some(a); }
@@ -244,7 +258,7 @@ pub fn take_deed(s: &mut GameState, dv: &mut super::streetmonth::DeskViews, p: &
     // set as numbers: a NaN is JSON's null, which the deed keeps as TypeScript does
     h.boughtM = s.month; h.costBasis = JsNum(cost_basis); h.assessed = Some(JsNum(assessed));
     // wreckedRoll: the market roll, culled to what the obligor was running; the deposits of those who left never came across
-    settled_roll(s, &rec, &mut h);
+    settled_roll(s, &rec, &mut h, false);
     let total: f64 = h.tenants.iter().map(|t| t.sf.0).sum();
     let mut cur = total;
     let mut guard = 0;

@@ -840,6 +840,17 @@ export interface Holding {
    * few rich cards for months while nobody touring will pay it.
    */
   flatsPricing?: "office" | "set";
+  /**
+   * THE FLATS' POSTED TERMS BEYOND THE ASK (FLATS_SEARCH_PLAN.md step 6;
+   * owner, 2026-12-14: households take the posted terms or walk, no letters).
+   * `flatsFreeW`: weeks free on a new year's lease, 0-12, the ask being the
+   * face; unset, none ("set") or the leasing office's own (`freeWeeksFor`,
+   * "office"). `flatsRenew`: the renewal offered a sitting tenant — "turn"
+   * (unset): the face less what a turn would cost, as every street landlord
+   * offers; "ask": the face itself.
+   */
+  flatsFreeW?: number;
+  flatsRenew?: "turn" | "ask";
   /** A tax abatement the building was delivered under (citygov.ts: 421-a / ICAP): the share forgiven, until when. */
   taxAbate?: { pct: number; untilM: number };
   stance?: number; // the ask against the market, in units of 8% (value.ts ASK_STEP): +1 the old Push, −1 the old Fill, any number between or beyond
